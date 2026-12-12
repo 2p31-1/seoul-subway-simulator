@@ -2,6 +2,7 @@ import type {Course,Platform} from '../course.ts'
 import {type Network,isToei,type Line,type Stop,mainCode} from '../lines.ts'
 import {canvasMap,font,latin,type Surfaces} from './materials.ts'
 import {displayLine,drawMark,drawOperator} from '../identity.ts'
+import {isEnglish} from '../i18n.ts'
 type Ctx=CanvasRenderingContext2D
 const text=(c:Ctx,t:string,x:number,y:number,size:number,col:string,w:number,align:CanvasTextAlign='center',weight=700,en=false)=>{
   c.fillStyle=col;c.font=weight+' '+size+'px '+(en?latin:font)
@@ -125,12 +126,24 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     for(let i=0;i<h;i+=5){p.fillStyle='#0008';p.fillRect(0,i,w,1.4)}
     for(let i=0;i<w;i+=5){p.fillStyle='#0006';p.fillRect(i,0,1,h)}
   },1.8)
-  const stop=make('stop',256,256,(p,w,h)=>{
+  const stopBoard=(p:Ctx,w:number,h:number)=>{
     p.fillStyle='#f4f4e9';p.fillRect(0,0,w,h)
     p.fillStyle='#18202c';p.fillRect(5,5,246,246)
-    text(p,'停',128,112,166,'#f2f1e9',213)
+    if(isEnglish()){
+      text(p,'停',128,74,119,'#f2f1e9',213)
+      text(p,'STOP',128,169,70,'#f2f1e9',215,'center',800,true)
+    }else text(p,'停',128,112,166,'#f2f1e9',213)
     p.fillStyle=line.color;p.fillRect(0,214,256,42)
-  },.74)
+  }
+  const stop=make('stop',256,256,stopBoard,.74)
+  const refreshLanguage=()=>{
+    // Queued signs pick up the current language when first painted.
+    if(!kit.has(stop))return
+    const texture=kit.material(stop).map!
+    const canvas=texture.image as HTMLCanvasElement
+    stopBoard(canvas.getContext('2d')!,canvas.width,canvas.height)
+    texture.needsUpdate=true
+  }
   const car=make('car',512,160,(p,w,h)=>{
     p.fillStyle=dark;p.fillRect(0,0,w,h)
     p.fillStyle=line.color;p.fillRect(0,0,100,h)
@@ -147,5 +160,5 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
       p.fillStyle='#788088';p.beginPath();p.arc(px,py,4,0,Math.PI*2);p.fill()
     }
   },.73)
-  return {name,pole,platform,exit,map,led,stop,car,operator,dispose:()=>kit.remove(keys)}
+  return {name,pole,platform,exit,map,led,stop,car,operator,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

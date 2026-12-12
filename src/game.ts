@@ -243,6 +243,7 @@ export class Game {
   refreshLanguage(){
     if(!this.hud||!this.world||this.stage==='off')return
     this.hud.refreshLanguage()
+    this.world.refreshLanguage()
     this.hud.view(this.world.mode,this.world.car,this.world.sitting)
     this.hud.update(this.rate)
     if(this.stage==='pause'||this.stage==='finish')this.hud.pause(this.stage==='finish')

@@ -109,7 +109,8 @@ export class RailWorld {
       this.kit.load(v=>{if(!this.closed)progress(tr('照明とマテリアル　','Lighting and materials · ')+Math.round(v*100)+'%')},this.course.line.code==='G'),
       this.city.load(),this.rivers.load(),preloadTrainAds(),
       document.fonts.load('700 45px "Noto Sans JP Variable"',sim.course.line.stops.map(s=>s.name).join('')+'出口停先発各駅停車方面号車優先席'),
-      document.fonts.load('700 45px "Inter Variable"','1234567890 TOKYO SUBWAY')
+      document.fonts.load('700 45px "Inter Variable"','1234567890 TOKYO SUBWAY'),
+      document.fonts.load('600 30px "Barlow Condensed"','0123456789 ABC Ginza')
     ])
     if(this.closed)return
     progress(tr('車両・ホームを配置中','Setting up trains and platforms'))
@@ -153,7 +154,11 @@ export class RailWorld {
       }
     })
   }
-  /** Printed textures and signs depend on the display language. Rebuild
+  refreshLanguage(){
+    this.train?.refreshLanguage()
+    for(const station of this.stations.values())station.labels.refreshLanguage()
+  }
+  /** Printed textures and signs depend on the railway identity. Rebuild
    * only their owners, preserving the exact trip, opposite traffic, camera
    * pose, audio clock and interior selection, including while paused. */
   refreshIdentity(){

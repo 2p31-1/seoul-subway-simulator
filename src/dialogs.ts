@@ -196,7 +196,7 @@ export function help(){
       'Operator names, line names and symbols are fictional. Press H or select the eye icon to hide the controls. Select “Unofficial fan project” at the bottom right to bring them back.')}</p>
     <h3>${tr('運転する','Drive')}</h3><p>${tr(
       'ドアを閉め、戸閉表示を確認してから力行します。速度を保つときは惰行へ。駅の手前では目安速度まで減速し、停止位置の前後 1.25 m 以内で停車してドアを開けます。',
-      'Close the doors and wait for the door indicator to confirm they’re closed. Apply power, then coast when you reach your target speed. Follow the suggested speed as you approach the station. Stop within 1.25 m of the marker and open the doors.')}</p>
+      'Close the doors and wait for the cab display to read “Closed”. Apply power, then coast when you reach the target speed. Slow down as the target speed drops. Look for the black STOP sign with a colored stripe. The distance beside the station name counts down to your stopping point. Stop within 1.25 m of it, then open the doors.')}</p>
     <div class="keys">${[
       ['ドア開閉','Open or close doors','Space'],['力行側へ','More power','↑ / W'],['ブレーキ側へ','More braking','↓ / S'],
       ['惰行に戻す','Coast','N'],['非常ブレーキ','Emergency brake','B'],['視点を切り替え','Change view','V / 1–5'],

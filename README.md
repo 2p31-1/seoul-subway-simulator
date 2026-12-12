@@ -12,7 +12,7 @@ This is an unofficial personal project built with Codex, TypeScript, Three.js an
 
 Select **日本語** or **EN** on the map. During a trip, press **G** to open the map, switch language, then resume in the same seat or cab. The simulator remembers this choice on your device. A shared link ending in `?lang=en` or `?lang=ja` overrides it for that visit. Otherwise, the first visit follows your browser’s language preferences.
 
-Search by English or Japanese station name, or use a station code like **AY09**. The physical environment keeps Japanese ads, cab markings and bilingual station signs. English status messages summarize service conditions.
+Search by English or Japanese station name, or use a station code like **AY09**. In English mode, the cab instruments, switches and stop list are in English. Station signs stay bilingual and the ads stay in Japanese. English status messages summarize service conditions.
 
 ## First ride
 
