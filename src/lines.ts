@@ -1,5 +1,5 @@
 import { getTrainSpec, type TrainSpec } from './train/fleet.ts'
-import { displayLine } from './identity.ts'
+import { lineName, registerStops } from './i18n.ts'
 
 export type Dir = 1 | -1
 export type Stop = { name:string; en:string; code:string; d:number; x:number; y:number; id?:string }
@@ -37,7 +37,7 @@ export const sign = (v:number):Dir=>v<0?-1:1
 export const km = (m:number)=>m>=1000?(m/1000).toFixed(1)+' km':Math.round(m)+' m'
 export const jst = (when:number) => new Date(when+9*3600000).toISOString().slice(11,19)
 export const jp = (s:string)=>s.normalize('NFKC').toLowerCase().replace(/[ヶケ]/g,'け').replace(/[\s・ー‐\-]/g,'')
-export const routeName=(line:Line)=>displayLine(line.code).name
+export const routeName=(line:Line)=>lineName(line.code)
 export const seatName=(plan:Journey)=>plan.line.stops[plan.start].name
 export const destIndex=(plan:Journey)=>plan.train?.destinationIndex??terminal(plan.line,plan.dir)
 export const destName=(plan:Journey)=>plan.line.stops[destIndex(plan)]?.name??plan.line.stops[terminal(plan.line,plan.dir)].name
@@ -63,6 +63,7 @@ export function networkFrom(data:Record<string,Pick<Line,'path'|'stops'>>):Netwo
     const [ja,en,color,max,accel,brake,home]=meta[code]
     const train=getTrainSpec(code)
     const {stops,path}=data[code]
+    registerStops(stops)
     const name=ja+'線'
     const model=train.series+(isToei(code)?'形':'系')
     const operator=isToei(code)?'都営地下鉄':'東京メトロ'

@@ -1,10 +1,16 @@
 # 東京の地下鉄シミュレーター
 
-[ブラウザで遊ぶ](https://tokyo-subway-sim-13r.virtualreality602693.chatgpt.site/) · [English](README.md) · [開発への参加](CONTRIBUTING.md)
+[日本語で遊ぶ](https://tokyo-subway-sim-13r.virtualreality602693.chatgpt.site/?lang=ja) · [Play in English](https://tokyo-subway-sim-13r.virtualreality602693.chatgpt.site/?lang=en) · [English](README.md) · [開発への参加](CONTRIBUTING.md)
 
 東京の地下鉄13路線と方南町支線を、乗客と運転士の視点で走れるブラウザゲームです。駅名・経路には実在の路線を使い、事業者名・路線名・記号は架空のものに統一しました。鉄道事業者とは関係のない、非公式の個人制作作品です。
 
 ![都心環状線の運転台から見る中野坂上駅](docs/images/cab.png)
+
+## v1.1 の言語切り替え
+
+地図上部の「日本語 / EN」で切り替えられます。走行中はGキーで地図に戻って切り替え、同じ列車・視点で再開できます。初回はブラウザの言語を参照し、手動で選んだ言語は端末に保存します。`?lang=ja` または `?lang=en` 付きのURLを開くと、その表示を優先します。
+
+英語表示でも車内広告や運転台の表記は日本語を保ち、駅名標や行先表示には日本語と英語を併記しています。駅名は日本語、ローマ字、駅番号で検索できます。
 
 ## 最初の一駅
 

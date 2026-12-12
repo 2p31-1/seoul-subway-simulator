@@ -220,3 +220,56 @@
   .fictional .game-buttons [data-act=hide]{display:inline-grid}
   .fictional .game-buttons .ib{width:26px}
 }
+
+/* Give long romanized station names room to break at their hyphens. */
+#game:lang(en) .trip-context{grid-template-columns:minmax(0,1fr)}
+#game:lang(en) .trip-dest,#game:lang(en) .next-stop b,#game:lang(en) .next-stop em{
+  white-space:normal;overflow-wrap:anywhere;letter-spacing:0;line-height:1.22
+}
+#game:lang(en) .next-stop b{flex-shrink:1;min-width:0}
+#game:lang(en) .next-stop em{flex-shrink:0;max-width:43%;text-align:right}
+#game:lang(en) .hud-identity{flex-wrap:wrap;row-gap:2px;letter-spacing:0}
+#game:lang(en) .grid-n button:first-child{flex:1}
+#game:lang(en) #heads-up{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;justify-items:center;gap:8px;padding:var(--pad)}
+#game:lang(en) .game-top{position:static;width:100%}
+#game:lang(en) #leg-score{position:static;transform:none;max-width:100%}
+#game:lang(en) #leg-score b{white-space:normal;overflow-wrap:anywhere}
+#game:lang(en) .menu-board,#game:lang(en) .route-board{width:min(440px,calc(100% - 32px));overflow-wrap:anywhere}
+#game:lang(en) .pause-title h2{letter-spacing:0}
+#game:lang(en) .profile>div:last-child{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
+#game:lang(en) .profile small:last-child{text-align:right}
+#game:lang(en) .profile small:nth-child(2){grid-row:2;grid-column:1/-1;text-align:center}
+#game:lang(en) .call-list{min-height:86px}
+#game:lang(en) .call{height:auto;min-height:43px}
+#game:lang(en) .call>span,#game:lang(en) .call small{flex-shrink:0}
+#game:lang(en) .call b{padding-block:6px}
+#game:lang(en) .call em{flex-shrink:0;max-width:28%;text-align:right}
+@media(max-width:1080px){
+  #game:lang(en) .next-stop{display:grid;grid-template-columns:auto 1fr auto;row-gap:2px}
+  #game:lang(en) .next-stop em{grid-column:1/-1;max-width:100%;margin-left:0;text-align:left}
+}
+@media(max-width:665px) and (orientation:portrait){
+  #game:lang(en) .trip-context{width:285px;max-width:min(65%,calc(100% - 130px))}
+  #game:lang(en) .trip-title{display:grid;grid-template-columns:auto 1fr auto;row-gap:2px}
+  #game:lang(en) .trip-title .ico{grid-column:3;grid-row:1}
+  #game:lang(en) .trip-name{white-space:normal}
+  #game:lang(en) .trip-dest{grid-column:2/-1}
+  #game:lang(en) #state-pill{padding-inline:7px;gap:4px}
+  #game:lang(en) #leg-score{gap:10px}
+  #game:lang(en) .views button{padding-inline:2px}
+}
+@media(max-width:375px){
+  #game:lang(en) .grid-n button{font-size:9px}
+  #game:lang(en) .menu-board,#game:lang(en) .route-board{padding:15px}
+  #game:lang(en) .call{gap:5px}
+  #game:lang(en) .call>span{width:21px}
+  #game:lang(en) .call b{font-size:13px}
+  #game:lang(en) .call em{font-size:11px;margin-right:2px}
+}
+@media(orientation:landscape) and (max-height:480px){
+  #game:lang(en) .trip-context{max-width:min(62%,calc(100% - 180px))}
+}
+@media(orientation:landscape) and (max-width:550px){
+  #game:lang(en) .views-and-action{left:calc(50% - 7px)}
+  #game:lang(en) .views button{min-width:27px;padding-inline:4px}
+}

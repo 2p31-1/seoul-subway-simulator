@@ -2,23 +2,27 @@ import '@fontsource-variable/inter'
 import '@fontsource-variable/noto-sans-jp'
 import '@fontsource/barlow-condensed/600.css'
 import './style.css'
+import './language.css'
 import {lines,loadNetwork,mainCode,home,jst,optionsAt,terminal,routeName,destName,destIndex,progressAt,type Feed,type Journey,type Vehicle,type Dir,type Line} from './lines.ts'
 import {RailMap,type Pick} from './map.ts'
 import {icon,$,all,action,badge,jstatus,prefs,savePrefs,toast,showError,escape,basis,rowText,volumeIcon,clockText,operatorLabel,type Preferences} from './ui.ts'
 import {displayCode,displayLine,displayText} from './identity.ts'
 import {search,stationDialog,modal,lineList,trainDialog,settings,serviceDialog,directions,help,credits} from './dialogs.ts'
-import {shell} from './shell.ts'
+import {shell,renderChrome} from './shell.ts'
+import {tr,isEnglish,applyDocumentLanguage,setLanguage,stationName,lineName,operatorName,place,modelName,type Language} from './i18n.ts'
 import type {Mode} from './simulation.ts'
 import type {Game} from './game.ts'
 
 const app=$('#app')
 const delay=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
 async function init(){
+  applyDocumentLanguage()
   const hero=document.createElement('link')
   hero.rel='preload';hero.as='image';hero.href='/art/photo/G.webp'
   document.head.appendChild(hero)
   const net=await loadNetwork()
   app.innerHTML=shell
+  renderChrome()
   let journey=home(net.G)
   let active:Game|undefined
   let feed:Feed|undefined
@@ -41,9 +45,24 @@ async function init(){
     all('.sound').forEach(el=>{
       el.innerHTML=volumeIcon(prefs.muted||!prefs.volume)
       el.setAttribute('aria-pressed',String(!prefs.muted&&!!prefs.volume))
-      el.title=prefs.muted?'音をオン（M）':'音をオフ（M）'
+      el.title=prefs.muted?tr('音をオン（M）','Unmute (M)'):tr('音をオフ（M）','Mute (M)')
+      el.setAttribute('aria-label',el.title)
     })
     all('.full').forEach(el=>el.innerHTML=icon(document.fullscreenElement?'Minimize':'Fullscreen',19))
+  }
+  function changeLanguage(code:Language){
+    setLanguage(code)
+    close()
+    $('#toast').hidden=true
+    renderChrome(!!active?.onMap)
+    renderCard()
+    layers()
+    map.refreshLanguage()
+    active?.refreshLanguage()
+    clock();sync();tools()
+    const control=$('[data-lang="'+code+'"]')
+    control.focus({preventScroll:true})
+    document.fonts.ready.then(()=>map.invalidate())
   }
   function clock(){
     const now=jst(Date.now())
@@ -52,15 +71,19 @@ async function init(){
   function sync(){
     const live=feed?.trains.length??0
     const online=$('#online')
-    const fresh=!!feed&&Date.now()-feed.now<90000
-    const connected=fresh&&Object.values(feed!.feeds).some(x=>x.state==='ok')
+    const freshData=!!feed&&Date.now()-feed.now<90000
+    const connected=freshData&&Object.values(feed!.feeds).some(x=>x.state==='ok')
     const hasPositions=feed?.feeds.toeiTrains?.state==='ok'
     online.className=connected?'live':''
-    $('span',online).textContent=connected?hasPositions?'LIVE':'運行情報':'オフライン'
-    online.title=connected?`${displayLine('A').operator}の実位置 ${live}本 ・ 推定 ${feed!.estimates.length}本　最終照会 ${jst(feed!.now)}`:'リアルタイム情報なし'
+    $('span',online).textContent=connected?hasPositions?'LIVE':tr('運行情報','Status'):tr('オフライン','Offline')
+    online.setAttribute('aria-label',tr('運行状況','Service status')+' · '+$('span',online).textContent)
+    online.title=connected?tr(
+      `${displayLine('A').operator}の実位置 ${live}本 ・ 推定 ${feed!.estimates.length}本　最終照会 ${jst(feed!.now)}`,
+      `${displayLine('A').operatorEn} · ${live} tracked · ${feed!.estimates.length} estimated · Updated ${jst(feed!.now)} JST`
+    ):tr('リアルタイム情報なし','Live data unavailable')
     $('#live-count').textContent=vehicles.length?String(vehicles.length):''
-    $('#number-live').textContent=live+' 本'
-    $('#number-model').textContent=(feed?.estimates.length??0)+' 本'
+    $('#number-live').textContent=live+tr(' 本','')
+    $('#number-model').textContent=(feed?.estimates.length??0)+tr(' 本','')
     $('#service-alert').hidden=!feed||!Object.values(feed.lines).some(s=>s.status==='disrupted')
     if($('#line-status'))$('#line-status').innerHTML=jstatus(feed?.lines[journey.line.code])
     if(dlg.open&&dlg.dataset.kind==='status'){
@@ -96,7 +119,7 @@ async function init(){
         else if(!active){
           const line=journey.line,start=updated?.from??journey.start
           select({line,start,dir:start===line.stops.length-1?-1:start===0?1:journey.dir},'none',false)
-          toast('選択列車の追跡が終了したため、駅からの出発に切り替えました')
+          toast(tr('選択列車の追跡が終了したため、駅からの出発に切り替えました','Train tracking ended. You can start a new trip from this station.'))
         }
       }
     }catch{
@@ -118,48 +141,50 @@ async function init(){
     const code=mainCode(line.code),end=destIndex(journey)
     const label=displayLine(line.code)
     const origin=line.stops[start],destination=line.stops[end]
-    const model=line.model
-    const track=train?rowText(train,line):origin.name
-    const short=train?.destination||destName(journey)
+    const model=modelName(line)
+    const track=train?rowText(train,line):stationName(origin)
+    const rawDest=train?.destination||destName(journey)
+    const short=place(rawDest)
+    const through=rawDest!==destination.name
     document.documentElement.style.setProperty('--route',line.color)
     const img='/art/photo/'+line.code+'.webp'
-    const title=line.code==='Mb'?'方南町支線':label.name
+    const title=lineName(line.code)
     const vehicleText=train?`<button data-do="trains" class="journey-source">${icon('Radio',15)}<b>${escape(train.number)}</b> <span>${basis(train)}${train.basis==='live'?'　'+jst(train.updatedAt):''}</span>${icon('ChevronRight',14)}</button>`:''
     $('#card').innerHTML=`<div class="card-heading">
         <button data-do="lines" id="choose-line">${badge(line,line.code)}
-          <span class="line-name"><span class="operator-name">${operatorLabel(line.code)}</span><strong>${title}</strong><small>${label.en}</small></span>${icon('ChevronDown',16)}</button>
+          <span class="line-name"><span class="operator-name">${operatorLabel(line.code)}</span><strong>${title}</strong><small lang="${tr('en','ja')}">${tr(label.en,label.name)}</small></span>${icon('ChevronDown',16)}</button>
         <button data-do="status" id="line-status">${jstatus(feed?.lines[line.code])}</button>
-        ${action('collapse','X','車両パネルを閉じる',17,'hide-card')}
+        ${action('collapse','X',tr('車両パネルを閉じる','Collapse train panel'),17,'hide-card')}
       </div>
       <div class="art">
-        <img class="train-photo" src="${img}" alt="${label.operator} ${model} 車両イメージ" fetchpriority="high">
-        <div class="art-label"><strong>${model}</strong><span>${line.train.count}両編成</span></div>
-        <button class="switch-model" data-do="trains" title="運行中の列車を選択">${icon('TrainFront',15)}列車選択${icon('ChevronRight',13)}</button>
+        <img class="train-photo" src="${img}" alt="${operatorName(line.code)} ${model}${tr(' 車両イメージ',' train')}" fetchpriority="high">
+        <div class="art-label"><strong>${model}</strong><span>${line.train.count}${tr('両編成',' cars')}</span></div>
+        <button class="switch-model" data-do="trains" title="${tr('運行中の列車を選択','Pick a train on this line')}">${icon('TrainFront',15)}${tr('列車選択','Pick train')}${icon('ChevronRight',13)}</button>
       </div>
       <div class="choices">
         ${vehicleText}
         <div class="journey">
           <div class="dots"><i></i><i></i></div>
-          <button data-do="stations" class="choose" aria-label="出発駅 ${origin.name}">
-            <span>${train?'現在地':'出発駅'}</span>
-            <strong class="${track.length>7?'long':''}">${track}</strong>
+          <button data-do="stations" class="choose" aria-label="${tr('出発駅','From')} ${stationName(origin)}" title="${escape(track)}">
+            <span>${train?tr('現在地','At'):tr('出発駅','From')}</span>
+            <strong class="${track.length>(isEnglish()?13:7)?'long':''}">${escape(track)}</strong>
             ${train?'':'<small>'+displayCode(origin.code)+'</small>'}${icon('ChevronDown',15)}
           </button>
-          <button data-do="directions" class="choose" aria-label="行き先 ${escape(short)}">
-            <span>行き先</span><strong class="${short.length>6?'long':''}">${escape(short)}<em> 行</em></strong>
-            ${short===destination.name?'<small>'+displayCode(destination.code)+'</small>':''}${icon('ChevronDown',15)}
+          <button data-do="directions" class="choose" aria-label="${tr('行き先','To')} ${escape(short)}" title="${escape(short)}">
+            <span>${tr('行き先','To')}</span><strong class="${short.length>(isEnglish()?13:6)?'long':''}">${escape(short)}${tr('<em> 行</em>','')}</strong>
+            ${!through?'<small>'+displayCode(destination.code)+'</small>':''}${icon('ChevronDown',15)}
           </button>
-          ${action('reverse','ArrowUpDown','反対方面に切り替え',17)}
+          ${action('reverse','ArrowUpDown',tr('反対方面に切り替え','Reverse direction'),17)}
         </div>
-        ${train&&short!==destination.name?'<span class="boundary">シミュレーションは '+destination.name+' まで</span>':''}
+        ${train&&through?'<span class="boundary">'+tr('シミュレーションは '+destination.name+' まで','Playable as far as '+stationName(destination))+'</span>':''}
         <div class="actions">
-          <button class="btn light" data-do="ride">${icon('Armchair',19)}乗車する</button>
-          <button class="btn amber" data-do="drive">${icon('Gauge',20,2.1)}運転する</button>
+          <button class="btn light" data-do="ride">${icon('Armchair',19)}${tr('乗車する','Ride')}</button>
+          <button class="btn amber" data-do="drive">${icon('Gauge',20,2.1)}${tr('運転する','Drive')}</button>
         </div>
       </div>`
-    $('#selected-marker button').innerHTML=`<span class="mark-label">${train?icon('TrainFront',16):'<span>'+displayCode(origin.code)+'</span>'}<b>${train?escape(train.number):origin.name}</b></span>`
+    $('#selected-marker button').innerHTML=`<span class="mark-label">${train?icon('TrainFront',16):'<span>'+displayCode(origin.code)+'</span>'}<b>${train?escape(train.number):stationName(origin)}</b></span>`
     $('#selected-marker button').dataset.do=train?'trains':'stations'
-    $('#railbar').innerHTML=`<button class="line-menu" data-do="lines">${icon('List',17)}<span>路線</span></button><div class="line-buttons">${lines.map(k=>
+    $('#railbar').innerHTML=`<button class="line-menu" data-do="lines">${icon('List',17)}<span>${tr('路線','Lines')}</span></button><div class="line-buttons">${lines.map(k=>
       `<button data-line="${k}" title="${routeName(net[k])}" aria-label="${routeName(net[k])}" aria-pressed="${code===k}" class="${k==='A'?'toei':''}" style="--line:${net[k].color}">${badge(net[k],k)}</button>`).join('')}</div>`
     $('#expand').innerHTML=badge(line)+title+icon('ChevronRight',16)
     const list=$('.line-buttons')
@@ -188,7 +213,7 @@ async function init(){
     const line=net[t.line]
     if((t.destinationIndex-t.from)*t.dir<=0){
       chooseStation(line,t.from,'center')
-      toast('この列車は終着です。この駅から新しく出発できます。');return
+      toast(tr('この列車は終着です。この駅から新しく出発できます。','This train has reached its last stop. Start a new trip from here.'));return
     }
     select({line,start:t.from,dir:t.dir,train:t},'center')
   }
@@ -196,19 +221,19 @@ async function init(){
     const name=p.line.stops[p.index].name
     const choices=optionsAt(net,name)
     if(choices.length===1||map.solo){chooseStation(p.line,p.index);return}
-    modal(name+'駅',`<h3>乗車する路線</h3>${choices.map(({line,index,st})=>
+    modal(tr(name+'駅',place(name)+' Station'),`<h3>${tr('乗車する路線','Choose a line')}</h3>${choices.map(({line,index,st})=>
       `<button class="list-row" data-stop="${line.code},${index}">${badge(line,st.code,'num')}
-      <span class="value"><strong>${routeName(line)}</strong><small>${line.code==='E'&&name==='都庁前'?index===0?'新宿西口方面':'新宿・光が丘方面':displayLine(line.code).en}</small></span>${icon('ChevronRight',17)}</button>`).join('')}`,'transfer')
+      <span class="value"><strong>${routeName(line)}</strong><small>${line.code==='E'&&name==='都庁前'?index===0?tr('新宿西口方面','Toward Shinjuku-nishiguchi'):tr('新宿・光が丘方面','Toward Shinjuku and Hikarigaoka'):tr(displayLine(line.code).en,displayLine(line.code).operatorEn)}</small></span>${icon('ChevronRight',17)}</button>`).join('')}`,'transfer')
   }
   map.onPick=p=>p.train?chooseTrain(p.train):clickStation(p)
   map.onStation=clickStation
   map.onBlank=()=>{$('#layers').hidden=true}
   function layers(){
     const layer=$('#layers')
-    layer.innerHTML=`<h3>地図の表示</h3>${([['solo','選択路線のみ',map.solo],['city','市街地',map.cityVisible],['labels','駅名',map.labels]] as const).map(([k,name,state])=>
+    layer.innerHTML=`<h3>${tr('地図の表示','Map layers')}</h3>${([['solo',tr('選択路線のみ','Selected line only'),map.solo],['city',tr('市街地','City map'),map.cityVisible],['labels',tr('駅名','Station names'),map.labels]] as const).map(([k,name,state])=>
      `<button class="check" data-toggle="${k}" role="switch" aria-checked="${state}"><span>${name}</span><i></i></button>`).join('')}
-     <h3>列車の表示</h3><div class="pills">${[['all','すべて'],['live','実データ'],['off','なし']].map(([k,l])=>`<button data-show="${k}" aria-pressed="${map.trains===k}">${l}</button>`).join('')}</div>
-     <button data-do="line-fit" class="link-row">${icon('Route',16)}路線全体を表示</button>`
+     <h3>${tr('列車の表示','Trains')}</h3><div class="pills">${[['all',tr('すべて','All')],['live',tr('実データ','Live')],['off',tr('なし','Off')]].map(([k,l])=>`<button data-show="${k}" aria-pressed="${map.trains===k}">${l}</button>`).join('')}</div>
+     <button data-do="line-fit" class="link-row">${icon('Route',16)}${tr('路線全体を表示','Show whole line')}</button>`
     $('#map-key').hidden=map.trains==='off'
     $('#map-key span:last-child').hidden=map.trains==='live'
   }
@@ -216,10 +241,10 @@ async function init(){
     prefs.muted=!prefs.muted
     if(!prefs.muted&&!prefs.volume)prefs.volume=.5
     savePrefs();tools();active?.applySettings()
-    if(!active)toast(prefs.muted?'走行音をオフにしました':'乗車・運転時の走行音をオンにしました',1700)
+    if(!active)toast(prefs.muted?tr('走行音をオフにしました','Sound off'):tr('乗車・運転時の走行音をオンにしました','Train sounds on'),1700)
   }
   function full(){
-    (document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>toast('このブラウザでは全画面にできません'))
+    (document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>toast(tr('このブラウザでは全画面にできません','Full screen is unavailable in this browser.')))
   }
   function preference(k:keyof Preferences,v:string){
     Object.assign(prefs,{[k]:v==='true'?true:v==='false'?false:v})
@@ -253,8 +278,8 @@ async function init(){
     const token=++request
     $('#continue').hidden=true;map.player=undefined
     $('#loading').hidden=false
-    $('#preparing').textContent=displayLine(plan.line.code).name+'　'+plan.line.model
-    $('#loading-message').textContent='車両を準備中'
+    $('#preparing').textContent=lineName(plan.line.code)+tr('　',' · ')+modelName(plan.line)
+    $('#loading-message').textContent=tr('車両を準備中','Preparing train')
     const audio=active?.audioContext??(!window.AudioContext?undefined:new AudioContext({latencyHint:'interactive'}))
     void audio?.resume().catch(()=>{})
     active?.dispose(true);active=undefined
@@ -290,7 +315,7 @@ async function init(){
       case 'collapse':$('#card').hidden=true;$('#expand').hidden=false;$('#geography').classList.add('reduced');break
       case 'expand':$('#card').hidden=false;$('#expand').hidden=true;$('#geography').classList.remove('reduced');break
       case 'search':search(net,journey);break
-      case 'lines':modal('路線を選択',lineList(net,branchesSorted(),line.code),'lines');break
+      case 'lines':modal(tr('路線を選択','Choose a line'),lineList(net,branchesSorted(),line.code),'lines');break
       case 'stations':stationDialog(net,journey);break
       case 'directions':directions(journey);break
       case 'reverse':{
@@ -324,7 +349,8 @@ async function init(){
     const button=el.closest<HTMLButtonElement>('button')
     if(!button||button.disabled)return
     const a=button.dataset
-    if(a.do)execute(a.do)
+    if(a.lang==='en'||a.lang==='ja')changeLanguage(a.lang)
+    else if(a.do)execute(a.do)
     else if(a.line)select(home(net[a.line]),'fit')
     else if(a.branch)stationDialog(net,home(net[a.branch]))
     else if(a.stop){
@@ -334,7 +360,7 @@ async function init(){
     else if(a.vehicle){
       const t=vehicles.find(v=>v.id===a.vehicle)
       if(t)chooseTrain(t)
-      else{trainDialog(net,journey,vehicles);toast('列車一覧を更新しました')}
+      else{trainDialog(net,journey,vehicles);toast(tr('列車一覧を更新しました','Train list updated'))}
     }else if(a.dir){
       select({...journey,dir:Number(a.dir) as Dir,train:undefined},'reveal')
     }else if(a.pref&&a.val)preference(a.pref as keyof Preferences,a.val)
@@ -373,4 +399,4 @@ async function init(){
   clock();setInterval(clock,500)
   renderCard();tools();void poll()
 }
-init().catch(e=>{console.error(e);app.textContent='起動できませんでした。ローカルサーバーの接続と地図ファイルを確認してください。'})
+init().catch(e=>{console.error(e);app.textContent=tr('起動できませんでした。サーバーの接続と地図ファイルを確認してください。','Unable to load the map. Check your connection and reload the page.')})

@@ -19,11 +19,15 @@ Open [the local game](http://127.0.0.1:5287/). The server uses the built files. 
 
 ## Check a change
 
-1. Start at Ginza (`AY09`) toward Asakusa. Choose **乗車する** to ride. Watch the doors close and the train leave for Kyobashi.
+1. Start at Ginza (`AY09`) toward Asakusa. Choose **Ride** or **乗車する**. Watch the doors close and the train leave for Kyobashi.
 2. Press **1** for the cab, **2** for the passenger area or **4** for an exterior view. Press **C** to switch between riding and driving. Press **G** to check the train on the map.
 3. For a route, train or platform change, try the affected section in both directions. Check the platform edge, door side and signs. For a visual change, compare screenshots from the same view and lighting. For audio or motion, include a short clip if possible.
 
 In the pull request, explain what changed, how to reproduce it, which checks passed and what remains untested. Include the browser and device for graphics or performance reports. Keep unrelated changes separate.
+
+## Interface translations
+
+Keep English and Japanese text together with the helpers in `src/i18n.ts`. Resolve labels when drawing the page or HUD so the map switch works without restarting a trip. Keep original station names and routing keys intact. For a UI change, try both `?lang=en` and `?lang=ja`, including a narrow screen and a long station name such as Nishi-shinjuku-gochome.
 
 ## Assets and data
 

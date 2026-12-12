@@ -1,5 +1,6 @@
 import {City,type Viewport} from './city.ts'
-import {displayLine,displayCode,drawMark} from './identity.ts'
+import {displayCode,drawMark} from './identity.ts'
+import {tr,place,lineName,stationName,isEnglish} from './i18n.ts'
 import {branches,clamp,mainCode,mix,pointAt,position,smoothstep,type Journey,type Line,type Network,type Stop,type Vehicle,type Dir} from './lines.ts'
 
 export type Pick={line:Line;index:number;train?:Vehicle}
@@ -7,9 +8,11 @@ type Hit=Pick&{x:number;y:number;r:number}
 type Box=[x:number,y:number,w:number,h:number]
 type Candidate={line:Line;stop:Stop;index:number;priority:number}
 const hubs=new Set('東京 新宿 渋谷 池袋 銀座 上野 浅草 北千住 大手町 日本橋 新橋 六本木 飯田橋 九段下 表参道 押上 目黒 中野 和光市 荻窪 西船橋 門前仲町 代々木上原 西高島平 光が丘 本八幡 西馬込 新木場 中目黒 赤羽岩淵'.split(' '))
-const landmarks:[string,number,number][]=[
-  ['皇居',70,-627],['新宿御苑',-3560,-566],['代々木公園',-4700,895],['上野公園',2080,-4060],
-  ['東京湾',5400,7290],['明治神宮',-4360,380],['浜離宮',1300,2240],['隅田川',4520,-1670],
+const landmarks:[string,string,number,number][]=[
+  ['皇居','Imperial Palace',70,-627],['新宿御苑','Shinjuku Gyoen',-3560,-566],
+  ['代々木公園','Yoyogi Park',-4700,895],['上野公園','Ueno Park',2080,-4060],
+  ['東京湾','Tokyo Bay',5400,7290],['明治神宮','Meiji Shrine',-4360,380],
+  ['浜離宮','Hama-rikyu Gardens',1300,2240],['隅田川','Sumida River',4520,-1670],
 ]
 const collision=(a:Box,b:Box,space=0)=>a[0]<b[0]+b[2]+space&&a[0]+a[2]+space>b[0]&&a[1]<b[1]+b[3]+space&&a[1]+a[3]+space>b[1]
 const inBox=(b:Box,x:number,y:number)=>x>b[0]&&x<b[0]+b[2]&&y>b[1]&&y<b[1]+b[3]
@@ -38,6 +41,8 @@ export class RailMap {
   private texts:(Box&{hit?:Pick})[]=[]
   private pointers=new Map<number,{x:number;y:number}>()
   private lastTap?:{x:number;y:number;t:number}
+  private compactLandscape=false
+  private pinWidth=0
   private pinch=0
   private click?:{x:number;y:number}
   private unclean=true
@@ -79,6 +84,10 @@ export class RailMap {
       this.candidates.push({line,stop,index,priority})
     })
     new ResizeObserver(()=>this.resize()).observe(host)
+    new ResizeObserver(([entry])=>{
+      this.pinWidth=entry.contentRect.width
+      this.invalidate()
+    }).observe(this.label.firstElementChild!)
     this.resize()
     this.input()
     document.fonts.ready.then(()=>this.invalidate())
@@ -88,15 +97,21 @@ export class RailMap {
     const w=this.base.clientWidth,h=this.base.clientHeight
     if(!w||!h)return
     const v=this.v
+    const oldCenter=this.center,wx=v.x+(this.center.x-v.cx)/v.z,wy=v.y+(this.center.y-v.cy)/v.z
     v.ratio=Math.min(2,window.devicePixelRatio||1)
     for(const canvas of [this.base,this.overlay]){
       canvas.width=Math.round(v.ratio*w);canvas.height=Math.round(v.ratio*h)
     }
     v.w=w;v.h=h;v.cx=w/2;v.cy=h/2
-    const mobile=w<740
-    const inset=mobile?0:Math.min(423,Math.max(334,w*.28))+16
-    this.center={x:w/2+inset*.48,y:mobile?h*.335:h*.477}
-    if(this.first){this.first=false;this.home(false)}else this.invalidate()
+    this.compactLandscape=matchMedia('(max-height:524px) and (min-width:540px)').matches
+    const mobile=w<740&&!this.compactLandscape
+    const inset=mobile?0:this.compactLandscape?clamp(w*.4,264,315):Math.min(423,Math.max(334,w*.28))+16
+    this.center={x:w/2+inset*.48,y:mobile?Math.max(122,(h-250)*.5):h*.477}
+    if(this.first){this.first=false;this.home(false)}
+    else if(this.center.x!==oldCenter.x||this.center.y!==oldCenter.y){
+      this.animation=undefined
+      this.goto(wx,wy,v.z,false)
+    }else this.invalidate()
   }
   setVisible(yes:boolean){this.paused=!yes;if(yes){this.resize();this.invalidate()}}
   setFeed(trains:Vehicle[],time:number){this.feed=trains;this.feedTime=time}
@@ -112,6 +127,7 @@ export class RailMap {
     }
     this.invalidate()
   }
+  refreshLanguage(){this.hideTip();this.invalidate()}
   invalidate(){this.unclean=true}
   showPlayer(line:Line,d:number,dir:Dir){
     const p=pointAt(line.path,d)
@@ -141,7 +157,7 @@ export class RailMap {
     const p=(line?[line]:[...this.lines.keys()]).flatMap(l=>l.path)
     const xs=p.map(a=>a[0]),ys=p.map(a=>a[1])
     const a=Math.min(...xs),b=Math.max(...xs),c=Math.min(...ys),d=Math.max(...ys)
-    const w=this.v.w,h=this.v.h,m=w<740
+    const w=this.v.w,h=this.v.h,m=w<740&&!this.compactLandscape
     this.goto((a+b)/2,(c+d)/2,Math.min((w-(m?55:Math.min(500,w*.38+95)))/(b-a),(h-(m?350:175))/(d-c)))
   }
   zoom(k:number,sx=this.center.x,sy=this.center.y){
@@ -228,9 +244,9 @@ export class RailMap {
     this.overlay.style.cursor=hit?'pointer':'grab'
     if(!hit){this.hideTip();return}
     const {line,index,train}=hit
-    const name=displayLine(line.code).name
-    const msg=train?name+'　'+train.number+'　'+train.destination+'行　'+(train.basis==='live'?'実データ':'推定'):
-      displayCode(line.stops[index].code)+'　'+line.stops[index].name+'　'+name
+    const name=lineName(line.code),sep=tr('　',' · ')
+    const msg=train?[name,train.number,tr(train.destination+'行','to '+place(train.destination)),train.basis==='live'?tr('実データ','Live'):tr('推定','Estimated')].join(sep):
+      [displayCode(line.stops[index].code),stationName(line.stops[index]),name].join(sep)
     if(msg!==this.lastHover){
       this.tooltip.textContent=msg;this.tooltip.hidden=false;this.lastHover=msg
     }
@@ -296,7 +312,8 @@ export class RailMap {
       })
     }
     this.mark=this.marker()
-    this.texts.push([this.mark.x-58,this.mark.y-69,116,84])
+    const markerWidth=Math.max(116,this.pinWidth+10)
+    this.texts.push([this.mark.x-markerWidth/2,this.mark.y-69,markerWidth,84])
     if(this.player){
       const p=this.xy(pointAt(this.player.line.path,this.player.d))
       this.texts.push([p.x-40,p.y-53,80,70])
@@ -317,27 +334,32 @@ export class RailMap {
         if(!big&&z<.027)continue
         const fontSize=(big?14:focus?12.8:med?12:11.4)+(z>.116?1:0)
         c.font=(big||focus?'700 ':'550 ')+fontSize+'px '+labelFont
-        const w=c.measureText(stop.name).width+3,h=fontSize+3
+        const caption=stationName(stop)
+        const w=c.measureText(caption).width+3,h=fontSize+3
         const opts:Box[]=[[x+10,y-h/2,w,h],[x-w-10,y-h/2,w,h],[x-w/2,y-h-10,w,h],[x-w/2,y+10,w,h],
           [x+8,y-h-7,w,h],[x-w-8,y-h-7,w,h],[x+8,y+7,w,h],[x-w-8,y+7,w,h]]
         const candidates=opts.filter(b=>!this.texts.some(r=>collision(b,r,5))&&!dotBoxes.some(r=>collision(b,r,1)))
         if(!candidates.length)continue
-        const box=candidates[0]
+        const box=candidates.find(([bx,by])=>bx>=0&&by>=0&&bx+w<=v.w&&by+h<=v.h)??candidates[0]
         if(!med&&!focus&&z<.092&&this.texts.some(r=>collision(r,box,14)))continue
         c.textAlign='left';c.textBaseline='middle';c.lineJoin='round'
         c.strokeStyle='#101721';c.lineWidth=4
-        c.strokeText(stop.name,box[0]+1,box[1]+h/2+.5)
+        c.strokeText(caption,box[0]+1,box[1]+h/2+.5)
         c.fillStyle=big?'#f5f7fa':focus?'#ffdfa0':med?'#cdd6de':'#a3b0bd'
-        c.fillText(stop.name,box[0]+1,box[1]+h/2+.5)
+        c.fillText(caption,box[0]+1,box[1]+h/2+.5)
         seen.add(stop.name)
         this.texts.push(Object.assign(box,{hit:{line,index}}))
       }
-      for(const [name,wx,wy] of landmarks){
+      for(const [name,en,wx,wy] of landmarks){
+        const caption=tr(name,en)
         const {x,y}=this.xy({x:wx,y:wy})
-        const bx:Box=[x-name.length*6,y-7,name.length*12,14]
+        c.font='500 11px '+labelFont
+        const width=c.measureText(caption).width+3
+        const bx:Box=[x-width/2,y-7,width,14]
         if(z<.063||this.texts.some(o=>collision(o,bx,4))||dotBoxes.some(o=>collision(o,bx,3)))continue
-        c.font='500 11px '+labelFont;c.textAlign='center'
-        c.fillStyle=name.includes('湾')||name.includes('川')?'#6484a5':'#5f887f';c.fillText(name,x,y)
+        c.textAlign='center';c.textBaseline='middle'
+        c.fillStyle=name.includes('湾')||name.includes('川')?'#6484a5':'#5f887f';c.fillText(caption,x,y)
+        this.texts.push(bx)
       }
     }
     const m=[10,20,50,100,200,500,1000,2000,5000].find(d=>d*z>49)??5000
@@ -391,12 +413,17 @@ export class RailMap {
       c.shadowBlur=0
       c.fillStyle='#071820';c.fillRect(-37,-49,74,28)
       c.fillStyle='#83fcff';c.textAlign='center';c.textBaseline='middle';c.font='720 12px '+labelFont
-      c.fillText('自車位置',0,-35)
+      c.fillText(tr('自車位置','Your train'),0,-35)
       c.rotate(a.angle+(this.player.dir>0?0:Math.PI))
       c.fillStyle='#0b2540';c.beginPath();c.moveTo(8,0);c.lineTo(-6,6);c.lineTo(-4,0);c.lineTo(-6,-6);c.fill()
       c.restore()
     }
-    this.label.style.transform='translate3d('+norm(x)+'px,'+norm(y)+'px,0)'
+    const halfWidth=isEnglish()?this.pinWidth/2+8:0
+    const needsSpace=y>v.h-(v.w<740&&!this.compactLandscape?500:275)
+    const reserve=needsSpace&&x<v.w-54?50:0
+    const dx=halfWidth&&x>=0&&x<=v.w?clamp(x,halfWidth,v.w-halfWidth-reserve)-x:0
+    this.label.style.transform='translate3d('+norm(x+dx)+'px,'+norm(y)+'px,0)'
+    this.label.style.setProperty('--pin-shift',-norm(dx)+'px')
     this.label.hidden=overlaps||!this.inView(x,y,90)
     if(this.label.hidden)return
     const r=13+Math.sin(time*.002)*1.25

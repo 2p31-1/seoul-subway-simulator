@@ -5,6 +5,7 @@ import {clamp, mix, smoothstep, type Network, type Vehicle} from '../lines.ts'
 import type {Simulation} from '../simulation.ts'
 import {makeTrain,preloadTrainAds,type Train} from '../train/index.ts'
 import {prefs} from '../ui.ts'
+import {tr} from '../i18n.ts'
 import {Surfaces,lightingMode,type LightMode} from './materials.ts'
 import {PI,type Batch} from './geometry.ts'
 import {gapAt,isTube,trackSection} from './way.ts'
@@ -102,16 +103,16 @@ export class RailWorld {
     this.attach()
   }
   async open(progress:(message:string)=>void){
-    progress('軌道とマテリアルを読み込み中')
+    progress(tr('軌道とマテリアルを読み込み中','Loading track and materials'))
     const sim=this.sim
     await Promise.all([
-      this.kit.load(v=>{if(!this.closed)progress('照明とマテリアル　'+Math.round(v*100)+'%')},this.course.line.code==='G'),
+      this.kit.load(v=>{if(!this.closed)progress(tr('照明とマテリアル　','Lighting and materials · ')+Math.round(v*100)+'%')},this.course.line.code==='G'),
       this.city.load(),this.rivers.load(),preloadTrainAds(),
       document.fonts.load('700 45px "Noto Sans JP Variable"',sim.course.line.stops.map(s=>s.name).join('')+'出口停先発各駅停車方面号車優先席'),
       document.fonts.load('700 45px "Inter Variable"','1234567890 TOKYO SUBWAY')
     ])
     if(this.closed)return
-    progress('車両・ホームを配置中')
+    progress(tr('車両・ホームを配置中','Setting up trains and platforms'))
     this.pmrem=new T.PMREMGenerator(this.renderer)
     this.env=this.pmrem.fromEquirectangular(this.kit.stationEnv)
     this.scene.environment=this.env.texture
@@ -131,7 +132,7 @@ export class RailWorld {
     this.advance()
     this.locate()
     this.lights(false)
-    progress('光源と反射を準備中')
+    progress(tr('光源と反射を準備中','Preparing lights and reflections'))
     try{
       await this.film.prepare(this.scene,this.camera)
     }finally{buildings?.dispose()}
