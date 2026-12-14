@@ -1,3 +1,4 @@
+import {openEnd} from './automated'
 import {metroConsole} from './metro-desk.ts'
 import {metroDesk} from './metro-display.ts'
 import {Vector3} from 'three'
@@ -19,6 +20,7 @@ const ivory=0xd4ceb8
 const bolt=0xbcbcb2
 
 export function cabPosition(f:TrainSpec){
+  if(openEnd(f.code))return new Vector3(0,f.floor+1.394,-f.length/2+1.31)
   if(f.code.startsWith('K'))return new Vector3(-f.width*.129,f.floor+1.39,-f.length/2+1.819)
   return new Vector3(-f.width*.215*drivingSide(f),f.floor+1.357,-f.length/2+1.631)
 }

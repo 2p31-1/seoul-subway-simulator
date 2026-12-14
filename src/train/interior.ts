@@ -1,5 +1,6 @@
 import {seoulSaloon} from './seoul-saloon'
 import type { TrainSpec } from './fleet'
+import {openEnd} from './automated'
 import {pan as panCushion,back as backCushion} from './cushion-data'
 import {
   CoachMesh, TAU, desk, flatAt, frit, light, lining, loop, mix, monitor, pane, plank, rail, rubber, sides, strap,
@@ -164,7 +165,7 @@ function handle(m:CoachMesh,f:TrainSpec,x:number,railY:number,z:number,id:number
 function overhead(m:CoachMesh,f:TrainSpec,g:CarSpace) {
   const {front,back,cabBack,ceiling}=g,b=f.floor
   const len=back-front,mid=(back+front)/2
-  const lead=cabBack+.099,end=back-.09
+  const lead=openEnd(f.code)?front+1.686:cabBack+.099,end=back-(f.code==='Kk'?1.686:.09)
   const stripX=Math.min(.571,g.half*.455)
   const t=ceiling-.032
   const interval=Math.round((end-lead)/2.18)
@@ -223,7 +224,8 @@ function overhead(m:CoachMesh,f:TrainSpec,g:CarSpace) {
   }
   if(f.code.startsWith('K')){
     // A pair of double-sided LCDs in place of the hanging paper advertisements.
-    for(const z of [-4.65,4.65]){
+    const displayZ=openEnd(f.code)?Math.min(4.65,f.length/2-2.302):4.65
+    for(const z of [-displayZ,displayZ]){
       m.housing(desk,0x252c33,[0,t-.227,z],[1.126,.338,.09],.019)
       for(const s of sides){
         m.box(rail,inox,[s*.378,t-.054,z],[.032,.12,.037])
@@ -294,8 +296,8 @@ export function passengerSpace(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
       }
       m.box(light,0xfff7ee,[s*.55,g.ceiling-.045,(back+cabBack)/2],[.14,.034,back-cabBack])
     }
-    m.sheet(lining,ivory,flatAt(back-.028),-w,b,w,g.ceiling)
-    m.sheet(cab?desk:lining,cab?0x383e45:ivory,flatAt(cabBack),-w,b,w,g.ceiling)
+    if(f.code!=='Kk')m.sheet(lining,ivory,flatAt(back-.028),-w,b,w,g.ceiling)
+    if(!cab||!openEnd(f.code))m.sheet(cab?desk:lining,cab?0x383e45:ivory,flatAt(cabBack),-w,b,w,g.ceiling)
     return
   }
   if(f.code==='K1'||f.code==='K2'){
@@ -328,6 +330,6 @@ export function passengerSpace(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
     }
   }
   overhead(m,f,g)
-  endWall(m,f,g,back-.027,false,-1)
-  endWall(m,f,g,cabBack,cab,1)
+  if(f.code!=='Kk')endWall(m,f,g,back-.027,false,-1)
+  if(!cab||!openEnd(f.code))endWall(m,f,g,cabBack,cab,1)
 }

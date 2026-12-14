@@ -1,0 +1,57 @@
+// Exhaustive offline timetable replay. Use a route prefix to narrow it down.
+// node scripts/seoul/audit-operations.mjs [K1...] > outputs/operations.jsonl
+import {readdirSync,readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
+import db from '../../public/data/seoul.json' with {type:'json'}
+import {departure} from '../../src/seoul/network.ts'
+import {Course} from '../../src/course.ts'
+import {Simulation} from '../../src/simulation.ts'
+
+const directory=new URL('../../public/data/service/',import.meta.url)
+const prefixes=process.argv.slice(2)
+let n=0,errors=0
+for(const file of readdirSync(directory).filter(f=>f.endsWith('.bin')).sort()){
+  if(prefixes.length&&!prefixes.some(p=>file.startsWith(p.slice(0,2))))continue
+  const day=Number(file[3])
+  const source=JSON.parse(gunzipSync(readFileSync(new URL(file,directory))))
+  for(const key of new Set(source.map(r=>r[2]))){
+    if(prefixes.length&&!prefixes.some(p=>key.startsWith(p)))continue
+    const runs=source.filter(r=>r[2]===key)
+    for(const run of runs){
+      const [number,type,,dir,rows]=run
+      const start=rows[0][0]
+      const result={key,day,number,type,dir,start}
+      n++
+      try{
+        const {plan,tracks}=departure(db,key,start,dir,{run,day,runs,at:0})
+        const c=new Course(plan.line,dir,tracks)
+        const sim=new Simulation(c,plan,'ride')
+        const scheduled=rows.slice(1).filter(r=>r[1])
+        const deadline=rows.at(-1)[1]-sim.serviceTime+3600
+        let peak=0,drift=0,worst=''
+        let arrivals=0,over=0
+        sim.events=e=>{
+          if(e!=='arrival')return
+          const row=scheduled[arrivals++]
+          const station=sim.current.stop.name
+          if(!row||db[key].stops[row[0]][1]!==station)throw Error('Unexpected arrival at '+station)
+          const delay=sim.serviceTime-row[1]
+          if(Math.abs(delay)>Math.abs(peak)){peak=delay;worst=station}
+          drift=delay
+        }
+        while(sim.phase!=='end'&&sim.elapsed<deadline){
+          sim.step(1)
+          if(sim.velocity>sim.lineSpeed+1)over++
+        }
+        if(arrivals!==scheduled.length||sim.phase!=='end')throw Error('Incomplete run '+arrivals+'/'+scheduled.length)
+        if(sim.results.some(r=>r.corrected))throw Error('Stop correction required')
+        Object.assign(result,{arrivals,peak:Math.round(peak),worst,drift:Math.round(drift),over})
+      }catch(e){
+        errors++;result.error=e.message
+      }
+      console.log(JSON.stringify(result))
+    }
+    console.error(key,day,n,'runs,',errors,'failed')
+  }
+}
+if(!n||errors)process.exitCode=1

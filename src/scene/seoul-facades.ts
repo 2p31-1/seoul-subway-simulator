@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {Batch,random,tint} from './geometry.ts'
+import {onStreet} from './street-finish.ts'
 import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import type {Clearance} from './clearance.ts'
@@ -8,6 +9,7 @@ import {canvasMap,type LightMode,type Surfaces} from './materials.ts'
 // The first six numbers retain the common footprint format. The remaining
 // fields are OSM building use, above-ground storeys, 동 number and offsets.
 export type SeoulBlock=[x:number,z:number,w:number,l:number,yaw:number,h:number,kind?:number,floors?:number,number?:number,outline?:number[]]
+const awning=new T.BoxGeometry()
 const balcony=0,stairs=1,glass=2,brick=3,shops=4,storage=5,end=6,labels=7,bronze=8
 export const mirrorLayer=6
 // A pair of bent, intersecting crowns per instance. Glazing the entire cutout
@@ -46,7 +48,17 @@ export function tree(b:Batch,x:number,y:number,z:number,height:number,rng:()=>nu
   treeMatrix.makeRotationY(rng()*Math.PI)
   treeMatrix.scale(treeScale.set(width*(.86+rng()*.36),height,width))
   treeMatrix.setPosition(x,y-height*(thicket?.235:.085),z)
+  if(onStreet(b.kit,x,z,Math.min(2.2,width*.18)))return
   b.add(shape,'Seoul foliage',treeMatrix,shade)
+  if(!thicket&&height>4.3&&b.kit.has('Seoul bark')){
+    const trunk=new T.Vector3(x,y+height*.29,z)
+    const scale=Math.min(height*.016,.167)
+    b.rod('Seoul bark',new T.Vector3(x,y-.61,z),trunk,scale,0x574b3f)
+    for(const sign of [-1,1]){
+      const arm=new T.Vector3(x+sign*width*.124,y+height*.443,z+sign*width*.071)
+      b.rod('Seoul bark',trunk,arm,scale*.48,0x63564a)
+    }
+  }
 }
 export async function loadSeoulTrees(kit:Surfaces){
   const texture=kit.keep(await new T.TextureLoader().loadAsync('/art/riverside-trees.png'))
@@ -61,6 +73,7 @@ export async function loadSeoulTrees(kit:Surfaces){
   }
   canopy.customProgramCacheKey=()=> 'seoul-canopy'
   kit.set('Seoul foliage',canopy)
+  kit.set('Seoul bark',new T.MeshStandardMaterial({roughness:1}))
 }
 
 // Two matching sheets. Curtains, blinds, lighting and mullions are painted
@@ -155,7 +168,7 @@ function sheets(kit:Surfaces){
       const x=1536+i%2*256,y=384+Math.floor(i/2)*32
       for(const ctx of [wall,light]){
         ctx.fillStyle=ctx===wall?inks[i]:'#080b0e';ctx.fillRect(x,y,256,32)
-        ctx.font='700 23px sans-serif';ctx.textAlign='center'
+        ctx.font='700 23px Seoul,sans-serif';ctx.textAlign='center'
         ctx.fillStyle=ctx===wall?'#fffcf0':'#d9dfd3';ctx.fillText(title,x+128,y+24)
       }
     }
@@ -210,7 +223,7 @@ export function seoulFacade(kit:Surfaces,mode:LightMode){
 }
 
 // Suppress simplified OSM boxes overlapping the full Yongsan station model.
-function stationFootprint(c:Course){
+export function stationFootprint(c:Course){
   const station=c.stations.find(s=>s.stop.name==='용산')
   if(!station)return
   const p=c.frame(station.d)
@@ -218,11 +231,14 @@ function stationFootprint(c:Course){
   const cx=p.x-p.dz*offset,cz=p.z+p.dx*offset
   return (x:number,z:number,w:number,l:number,yaw:number)=>{
     const dx=x-cx,dz=z-cz
-    if(Math.abs(dx)>300||Math.abs(dz)>300)return false
+    if(Math.abs(dx)>320||Math.abs(dz)>320)return false
     const cs=Math.cos(yaw),sn=Math.sin(yaw)
     const a=Math.abs(p.dz*cs-p.dx*sn),b=Math.abs(p.dx*cs+p.dz*sn)
-    return Math.abs(dx*p.dz-dz*p.dx)<110+(w*a+l*b)/2&&Math.abs(dx*p.dx+dz*p.dz)<123+(w*b+l*a)/2&&
-      Math.abs(dx*cs+dz*sn)<w/2+110*a+123*b&&Math.abs(dx*sn-dz*cs)<l/2+110*b+123*a
+    const overlaps=(across:number,along:number)=>
+      Math.abs(dx*p.dz-dz*p.dx)<across+(w*a+l*b)/2&&Math.abs(dx*p.dx+dz*p.dz)<along+(w*b+l*a)/2&&
+      Math.abs(dx*cs+dz*sn)<w/2+across*a+along*b&&Math.abs(dx*sn-dz*cs)<l/2+across*b+along*a
+    // Keep the narrower 14-track approaches clear past the concourse.
+    return overlaps(110,123)||overlaps(64,215)
   }
 }
 
@@ -325,7 +341,8 @@ export class SeoulBlocks extends Batch{
       const skirt=ground+Math.min(h*.1,.68)
       wall(a.x,a.y,b.x,b.y,skirt,top,style,u,u+units*.25,v,v+floors*.125,color,.5)
       wall(a.x,a.y,b.x,b.y,Math.max(clear,base),skirt,end,0,.125,0,.125,plinth,.34)
-      if(near&&retail&&length>7&&i%2===0){
+      const streetSide=near&&onStreet(this.kit,(a.x+b.x)*.5-3.8*dz,(a.y+b.y)*.5+3.8*dx,3.1)
+      if(near&&retail&&length>7&&(i%2===0||streetSide)){
         const width=Math.min(9.8,length*.84),left=(length-width)*.5
         const sx=a.x+left*dx-.16*dz,sz=a.y+left*dz+.16*dx,yaw=-Math.atan2(dz,dx)
         const col=(fascia%2)*.5,row=(3-Math.floor(fascia/2))*.0625
@@ -333,6 +350,28 @@ export class SeoulBlocks extends Batch{
         wall(sx,sz,sx+dx*width,sz+dz*width,ground+3.1,ground+4.16,labels,col+.006,col+.494,row+.003,row+.059,signs,.87)
         this.block('base',mx,ground+3.02,mz,width+.3,.12,.61,accent,yaw)
         this.block('base',mx,ground+4.23,mz,width+.27,.13,.44,0xcac8bd,yaw)
+        // Recessed entrance glazing, stainless frames and a sloping awning.
+        // Seoul's older small commercial blocks open directly onto the walk.
+        const windowHeight=ground+2.97
+        const threshold=Math.min(ground+1.23,Math.max(ground+.21,land!.ground(mx,mz)+.24))
+        wall(sx,sz,sx+dx*width,sz+dz*width,threshold,windowHeight,glass,0,.25,0,.12,signs,.66)
+        const count=Math.max(4,Math.round(width/1.24))
+        for(let k=0;k<=count;k++){
+          const q=width*(k/count-.5)
+          this.block('base',mx+q*dx-.069*dz,(windowHeight+threshold)*.5,mz+q*dz+.069*dx,k%2?.064:.105,windowHeight-threshold,.12,0x38464b,yaw)
+        }
+        const clear=!onStreet(this.kit,mx-1.08*dz,mz+1.08*dx,.16)&&!land!.onTrack(mx,mz,width,3.6,-yaw)
+        if(clear){
+          const color=[0x356d59,0x99392b,0x255581,0x5a4234,0x48525a,0x983a26,0x3c7375,0x434552][fascia]
+          this.block('base',mx-dz*.56,threshold-.158,mz+dx*.56,width,.28,1.26,0x958e82,yaw)
+          if(streetSide||fascia%2){
+            const q=new T.Quaternion().setFromEuler(new T.Euler(.24,yaw,0,'YXZ'))
+            this.add(awning,'base',new T.Matrix4().compose(new T.Vector3(mx-.58*dz,ground+2.86,mz+.58*dx),q,
+              new T.Vector3(width+.38,.116,1.36)),color)
+            this.block('base',mx-1.21*dz,ground+2.64,mz+1.21*dx,width+.38,.23,.076,color,yaw)
+            this.block('light',mx-.41*dz,ground+2.71,mz+.41*dx,width*.73,.03,.09,mode==='day'?0xbdb9ad:0xf9d79f,yaw)
+          }
+        }
       }
       if(apt&&h>28&&length>12){
         // Consistent colour by block, distinct projecting return walls.
@@ -369,6 +408,13 @@ export class SeoulBlocks extends Batch{
             this.block('base',mx-dz*.61,ground+h*.5,mz+dx*.61,2.45,h+1.1,1.42,color,yaw)
             this.block('base',mx+dz*.7,top+1.34,mz-dx*.7,4.3,3.5,5.1,0xafb4ae,yaw)
             this.block('base',mx+dz*.7,top+3.13,mz-dx*.7,4.6,.27,5.5,0x5c6b6c,yaw)
+            if(!onStreet(this.kit,mx-2.1*dz,mz+2.1*dx,.7)&&!land!.onTrack(mx,mz,6.2,6.2,-yaw)){
+              const pad=land!.ground(mx-1.51*dz,mz+1.51*dx)
+              this.block('base',mx-1.42*dz,pad+.081,mz+1.42*dx,4.72,.26,2.97,0x9e978c,yaw)
+              this.block('base',mx-1.35*dz,pad+1.44,mz+1.35*dx,1.98,2.43,.18,0x24303a,yaw)
+              this.block('base',mx-1.82*dz,pad+3.31,mz+1.82*dx,4.15,.41,2.58,accent,yaw)
+              for(const s of [-1,1])this.block('base',mx+s*1.74*dx-2.7*dz,pad+1.64,mz+s*1.74*dz+2.7*dx,.31,3.1,.35,0xafa89f,yaw)
+            }
           }else{
             this.block('base',mx-dz*.26,ground+h*.5,mz+dx*.26,.66,h+.38,.8,color,yaw)
           }
@@ -491,7 +537,7 @@ export class SeoulBlocks extends Batch{
       for(let i=4;i<width;i+=7+rng()*6){
         const tx=x+c*(i-width*.5)-s*offset,tz=z+s*(i-width*.5)+c*offset
         const y=land.ground(tx,tz)
-        if(clearance.floor(tx,tz,8,8,a)>y||land.onTrack(tx,tz,8,8,a))continue
+        if(clearance.floor(tx,tz,8,8,a)>y||land.onTrack(tx,tz,8,8,a)||onStreet(this.kit,tx,tz,2))continue
         tree(this,tx,y,tz,5+rng()*5,rng)
         // Underplanting is lower and set back towards the plinth.
         for(const d of [-1.7,1.7]){

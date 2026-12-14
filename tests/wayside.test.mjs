@@ -19,7 +19,7 @@ test('control changes are symmetric at operator and signalling boundaries',()=>{
   for(const [key,a,b,system] of [
     ['K1','124','125','metro-ats'],['K1S','133','134','ats'],['K1','100-3','100-2','ats'],
     ['K2D','234','234-1','mixed'],['K4','442','443','atc'],['K4','443','444','ats'],
-    ['Kd','K251','K252','ats'],['Ki','S15','S16','atp'],['Ki','S16','S17','cbtc']
+    ['Kd','K251','K252','ats'],['Ki','S15','S16','atp'],['Ki','S16','S17','atp']
   ]){
     assert.equal(controlAt(key,a,b),system)
     assert.equal(controlAt(key,b,a),system)
@@ -27,6 +27,16 @@ test('control changes are symmetric at operator and signalling boundaries',()=>{
   for(const dir of [1,-1]){
     const signals=waysidePlan(ride('K4',dir).course).filter(s=>s.kind==='transition')
     assert.deepEqual(signals.map(s=>s.to),[dir===1?'ats':'atc'])
+  }
+})
+test('Seohae through services use ATP balises on both sides of Sosa',()=>{
+  for(const dir of [1,-1]){
+    const c=ride('Ki',dir).course,sites=waysidePlan(c)
+    const sosa=c.stations.find(s=>s.stop.name==='소사')
+    assert.ok(sites.some(s=>s.kind==='balise'&&s.d<sosa.d))
+    assert.ok(sites.some(s=>s.kind==='balise'&&s.d>sosa.d))
+    assert.ok(!sites.some(s=>s.kind==='transition'||s.kind==='tag'))
+    assert.ok(signals(c).every(s=>s.control==='atp'))
   }
 })
 test('metre boards, grade breaks and speed boards use the actual directional course',()=>{

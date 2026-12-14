@@ -167,7 +167,7 @@ function vestibule(m:CoachMesh,f:TrainSpec,g:CarSpace,z:number,side:number){
     }
   }
   m.sheet(lining,white,at(0),-radius,y+1.992,radius,g.ceiling)
-  m.sticker(sticker,placard.ad3,at(.012),0,y+2.116,side*.538,.137)
+  m.sticker(sticker,first?placard.cabNumber:placard.ad3,at(.012),0,y+2.116,side*.538,.137)
   m.box(rail,steel,[0,y+.009,z],[radius*2,.018,.138])
   if(first){
     m.ring(rail,steel,at(-.024),0,y+1,.829,1.978,.044,.06)

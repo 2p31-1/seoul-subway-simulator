@@ -5,6 +5,7 @@ import {verge,grassClump,trimGrass} from './verge.ts'
 import {ballast,trackBed} from './ballast.ts'
 import * as T from 'three'
 import {railCentre,switches} from './turnout.ts'
+import {tyreGuide,linearMotor} from './guideway.ts'
 import {wayside} from './wayside.ts'
 import {Batch,PI,random,tint,type ProfilePoint} from './geometry.ts'
 import {canvasMap,latin,type Surfaces} from './materials.ts'
@@ -57,6 +58,7 @@ export function isTube(c:Course,d:number){
   return ['E','Z','N','F','Y','I'].includes(c.line.code) || (c.line.code!=='G'&&Math.floor(c.before(d).d/1000)%4===2)
 }
 export function proportions(c:Course){
+  if(c.line.code==='Kn')return {roof:4.53,side:2.49,tubeR:2.63,cy:2.07}
   if(c.line.code.startsWith('K'))return {roof:5.86,side:2.94,tubeR:3.06,cy:2.51}
   const small=c.line.code==='E',older=c.line.code==='G'
   return {roof:small?4.45:older?4.78:5.48,side:small?2.38:2.66,tubeR:small?2.44:2.83,cy:small?1.87:2.2}
@@ -75,6 +77,8 @@ function plate(kit:Surfaces,key:string,text:string,dark=false){
 function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
   const c=b.course,t=c.line.train
   const x0=siding?(d:number)=>siding===1?sidingAt(c,d):gapAt(c,d)-sidingAt(c,d):second?(d:number)=>gapAt(c,d):offset(0)
+  if(t.code==='Kj'||t.code==='Kn')return tyreGuide(b,a,z,x0)
+  if(t.code==='Kk')linearMotor(b,a,z,x0)
   if(t.code==='Kp'){
     b.sweep('cement',a,z,[[-1.12,-.67],[-1.12,-.17],[1.12,-.17],[1.12,-.67]],0xa7a8a9,2,2.5,x0)
     for(const s of [-1,1]){
@@ -90,7 +94,7 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
   const deck=onHan(c,(a+z)/2)
   const covered=c.line.code==='K7'&&metroDeck(c,(a+z)/2)
   const bridge=ground&&(deck||c.line.code==='T'&&onTruss(c,(a+z)/2))
-  const stone=ground&&c.line.code!=='G'&&!bridge
+  const stone=ground&&c.line.code!=='G'&&!bridge&&t.code!=='Kk'
   const width=1.82
   const pat=(d:number)=>covered?.44:ground?1:.54+.12*Math.cos(d*.83)**2
   if(bridge){
@@ -277,6 +281,24 @@ function viaduct(b:Batch,a:number,z:number){
   const c=b.course
   if(onHan(c,(a+z)/2))return
   if(metroDeck(c,(a+z)/2))return metroViaduct(b,a,z)
+  if(c.line.train.code==='Kj'){
+    for(const side of [-1,1]){
+      const x=(d:number)=>side<0?0:gapAt(c,d)
+      const edge=side*1.702
+      b.sweep('cement',a,z,[[-1.88,-1.58],[-1.88,-.41],[1.88,-.41],[1.88,-1.58]],0x9c978b,1.6,2,x)
+      b.sweep('cement',a,z,[[edge,-.42],[edge,.19],[edge+side*.19,.19],[edge+side*.19,-.42]],0xb0a998,1.8,2,x)
+      for(const y of [.44,.75,1.076]){
+        b.sweep('steel',a,z,[[edge,y-.022],[edge,y+.022],[edge+side*.04,y+.022],[edge+side*.04,y-.022]],0x938e83,.85,1.6,x)
+      }
+      interval(a,z,2.5,d=>b.box('steel',d,x(d)+edge,.632,.055,.976,.064,0x958a77))
+    }
+    interval(a,z,23,d=>{
+      const gap=gapAt(c,d)
+      b.box('cement',d,gap/2,-1.65,gap+2.7,.82,1.88,0x878378)
+      b.box('cement',d,gap/2,-9,1.8,14,1.69,0x969086)
+    })
+    return
+  }
   if(c.line.code==='T'&&onTruss(c,(a+z)/2)){
     const width=gapAt(c,(a+z)/2)
     for(const [x,s] of [[-2.42,-1],[width+2.42,1]]){
@@ -515,6 +537,8 @@ function parallelTracks(b:Batch,a:number,z:number,station:boolean){
   supports(a,z,d=>{
     // The footbridge spans the tracks here. Keep the wires running below it.
     if(Math.abs((d-c.track.han!.noryangjin)*c.dir+130)<16)return
+    const fromHall=Math.abs(d-c.track.han!.yongsan)
+    if(fromHall>105&&fromHall<174)return
     const p=roads(d)
     if(deck)hanSupport(b,d,p)
     else support(b,d,p,Math.min(...p)-2.64,Math.max(...p)+2.64)

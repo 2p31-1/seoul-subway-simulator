@@ -21,6 +21,7 @@ python scripts/seoul/timetable.py "$CONVERTED"
 python scripts/seoul/map.py .cache/korea.osm.pbf
 python scripts/seoul/buildings.py .cache/korea.osm.pbf
 python scripts/seoul/roads.py .cache/korea.osm.pbf
+python scripts/seoul/powerlines.py .cache/korea.osm.pbf
 python scripts/seoul/yards.py .cache/korea.osm.pbf
 python scripts/seoul/satellite.py dem
 python scripts/seoul/satellite.py
@@ -30,9 +31,20 @@ python scripts/seoul/satellite.py
 
 `portals.py`는 역번호가 적용된 양방향 선로를 약 8 m마다 표본화하고 최근접 OSM 선로의 터널 속성을 비교합니다. 짧은 교차 잡음을 제거한 뒤 역간 거리에 대한 비율을 `src/seoul/portals.json`에 기록합니다. 런타임에서 정차역 상태와 일치하는 경계만 사용합니다.
 
-좌표는 동쪽을 x, 남쪽을 z로 둔 지역 평면입니다. x는 (경도 − 126.978) × 88400, z는 (37.566 − 위도) × 110990입니다. 지형 타일 한 변은 4096 m이고 높이 표본 간격은 64 m입니다. 위성 영상은 RGB 가시광 합성본을 384 × 384로 재표본화하고 가장자리에 한 픽셀씩 덧붙입니다. `satellite.py cover`는 기존 타일로 수면과 녹지 추정치만 다시 계산합니다. 위성·고도 원본 일부는 `.cache`에 캐시합니다.
+좌표는 동쪽을 x, 남쪽을 z로 둔 지역 평면입니다. x는 (경도 − 126.978) × 88400, z는 (37.566 − 위도) × 110990입니다. 지형 타일 한 변은 4096 m이고 높이 표본 간격은 64 m입니다. 위성 영상은 RGB 가시광 합성본을 384 × 384로 재표본화하고 가장자리에 한 픽셀씩 덧붙입니다. `satellite.py`는 영상 처리 후 ESA WorldCover 2021의 10 m 분류도를 읽습니다. 각 16 m 셀에서 아홉 지점을 표본화해 수면, 수목, 농지, 풀과 관목, 기타 중 가장 많은 분류를 저장합니다. 이 단계만 반복할 때는 `python scripts/seoul/satellite.py cover`를 실행합니다. 위성·고도 원본 일부는 `.cache`에 캐시합니다.
 
 열차 시각은 영업일 자정 기준 초 단위입니다. 다음 날 03시 전 시각은 24시간을 더합니다. 열차가 여러 계통의 공통 구간을 다닐 때는 각 계통에 연결하므로 결과 파일 행 수의 합이 원본 운행 수보다 클 수 있습니다. 정차 시간이 46초 이상인 일반 열차의 정차 중 같은 방향 급행이 지나가거나 먼저 출발하면 대피 후보로 표시합니다. 근거 시각이 없는 대피선 사용 여부는 확정하지 않습니다.
+
+`roads.py`로 도로명과 횡단보도, 도로 선형을 생성한 뒤 `powerlines.py`로 OSM 송전선과 가로변 전주 추정 위치를 계산합니다. 두 파일을 갱신할 때는 같은 지역 추출본을 사용합니다.
+
+## 정차와 시각표 검사
+
+```sh
+mkdir -p outputs
+node scripts/seoul/audit-operations.mjs > outputs/operations.jsonl
+```
+
+전체 검사에는 시간이 걸립니다. 특정 계통만 검사하려면 명령 끝에 `K1 K2`처럼 접두사를 붙입니다. 승객 모드로 각 운행을 시뮬레이션하고 정차 순서와 종착 여부, 정차 위치 강제 보정 여부를 검사합니다. 결과의 `peak`는 절댓값이 가장 큰 도착 시각 차이, `drift`는 종착 시각 차이입니다. 둘 다 초 단위이며 양수는 지연입니다. `over`는 1초 간격 표본 중 속도 제한을 1 km/h 넘게 초과한 횟수입니다. 이 값들은 원인 분석에 사용하며 검사 실패 조건에 포함하지 않습니다.
 
 ## 브라우저 검사
 
@@ -43,6 +55,7 @@ node scripts/seoul/previews.mjs
 node scripts/seoul/smoke.mjs
 node scripts/seoul/check-service.mjs
 node scripts/seoul/check-controls.mjs
+node scripts/seoul/check-environment.mjs
 npm run test:browser
 ```
 

@@ -1,6 +1,7 @@
+import {openEnd} from './automated'
 import type { TrainSpec } from './fleet'
 import {
-  CoachMesh, alloy, chrome, desk, doorLamp, enamel, gel, glassNote, glyph, ink, lining, mix, monitor, paint, rail, rearLamp,
+  CoachMesh, alloy, chrome, darkGlyph, desk, doorLamp, enamel, gel, glassNote, glyph, ink, lining, mix, monitor, paint, rail, rearLamp,
   rubber, sideAt, sides, sticker, tint, trim, window, type Finish, type Surface, type V
 } from './geometry'
 import {placard,screen} from './printing'
@@ -16,14 +17,14 @@ export interface CarSpace {
 }
 export function carSpace(f:TrainSpec,cab:boolean):CarSpace{
   const front=-f.length/2+(cab?.48:.216)
-  const back=f.length/2-.216
-  const cabBack=cab?Math.min(f.doors[0]-f.doorWidth/2-.135,-f.length/2+2.21):front+.05
+  const back=f.code==='Kk'?-front:f.length/2-.216
+  const cabBack=cab&&!openEnd(f.code)?Math.min(f.doors[0]-f.doorWidth/2-.135,-f.length/2+2.21):front+.05
   const eave=f.height-(f.code==='E'?.218:.251)
   const ceiling=Math.min(f.height-.097,f.floor+2.265)
   const doorHeight=f.code==='E'?1.85:f.code==='G'?1.84:1.87
   return {front,back,cabBack,eave,ceiling,doorHeight,half:f.width/2}
 }
-export const painted=(f:TrainSpec)=>('GMA'.includes(f.code)||f.number==='312025')?paint:alloy
+export const painted=(f:TrainSpec)=>(openEnd(f.code)||'GMA'.includes(f.code)||f.number==='312025')?paint:alloy
 const gasket=0x182027
 const cream=0xe6e5df
 function bandProfile(f:TrainSpec):[number,number,number][]{
@@ -38,6 +39,9 @@ function bandProfile(f:TrainSpec):[number,number,number][]{
     case 'Z': return [[.38,.521,b],[.521,.622,a]]
     case 'S': return [[.29,.385,b],[.385,.654,a],[.654,.714,b]]
     case 'N': return [[.286,.371,a],[.371,.407,0xffffff],[.407,.434,0x737578],[.434,.473,0xefefeb],[.473,.561,b]]
+    case 'Kj':return [[.038,.109,0x17489f],[.21,.281,0x6cb449]]
+    case 'Kn':return [[.381,.751,0x446b9a],[.495,.526,0x71b5ee]]
+    case 'Kk':return [[.289,.342,0x72b94c],[.4,.579,0x72b94c]]
     case 'K1':return []
     case 'K2':case 'K4':return [[.281,.573,a],[.598,.653,b]]
     case 'K3':case 'K5':case 'K8':return [[.355,.611,a],[.283,.314,b]]
@@ -74,6 +78,10 @@ function roofBands(m:CoachMesh,f:TrainSpec,x:number,z0:number,z1:number,eave:num
       }
     }
     if(cabBack!==undefined)m.fill(paint,0xe9e7e1,S,[[cabBack-.067,eave-.066],[cabBack+.03,eave-.072],[cabBack+.13,f.floor-.11],[cabBack+.026,f.floor-.11]])
+  }else if(code==='Kj'){
+    b(.231,.011,0xe53940)
+  }else if(code==='Kk'){
+    b(.187,.014,0x17489f)
   }else if(code==='T'){
     b(.137,.028,band);b(.164,.137,0xf2f0eb);b(.188,.164,accent)
   }else if(code==='N'){
@@ -134,7 +142,7 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
   const {half,doorHeight:dh,eave}=g
   const D=f.doorWidth,o=side*half,i=side*(half-.115),b=f.floor,top=b+dh
   const S=sideAt(o)
-  const doorColor=f.code==='K1'?0xc8cfd4:f.code==='A'?f.band:f.body
+  const doorColor=f.code==='Kn'?0x446b9a:f.code==='K1'?0xc8cfd4:f.code==='A'?f.band:f.body
   const liningColor=f.code==='K1'?0xacadae:'GHM'.includes(f.code)?0xe8e4dd:0xe1e1dc
   m.sheet(painted(f),f.body,S,z-D/2,top,z+D/2,eave)
   m.sheet(lining,cream,sideAt(i),z-D/2,top,z+D/2,eave)
@@ -165,7 +173,10 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
       if(f.number==='311047'){
         m.sheet(paint,0x204785,S,lo,b+.018,hi,b+.798)
         m.sheet(paint,0xd75154,S,lo,b+1.746,hi,frameTop)
-      }else if(f.number!=='5111')m.sheet(paint,0xc13e41,S,lo,b+.672,hi,b+.708)
+      }else if(f.number!=='5111'){
+        m.sheet(paint,0xc13e41,S,lo,b+.672,hi,b+.708)
+        m.sheet(paint,0x225893,S,lo,b+.709,hi,b+.751)
+      }
     }
     m.box(rubber,0x161d1b,[side*(half-.055),b+dh/2,a],[.047,dh-.007,.012])
     m.box(trim,0xb2b9bf,[side*(half-.055),b+dh/2,h],[.044,dh-.007,.012])
@@ -262,6 +273,13 @@ function crewSide(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number){
     const z=dc+d*(size/2+.04)
     m.tube(chrome,0xe2e6e7,[[o,b+.289,z],[o+side*.032,b+.32,z],[o+side*.032,b+1.13,z],[o,b+1.158,z]],.011)
   }
+  if(f.code==='K1'){
+    // Crew-door corner posts, running board and stacked side indicators.
+    m.box(rail,0xb4b7b5,[o+side*.008,b-.067,dc],[.036,.035,size+.081])
+    m.box(trim,0x272d31,[o+side*.014,b+1.978,dc-.27],[.037,.187,.089])
+    for(let j=0;j<3;j++)
+      m.box(enamel,[0xa83337,0xe9b02f,0xb1cd8c][j],[o+side*.037,b+1.932+j*.052,dc-.27],[.017,.028,.048])
+  }
   if(!'IAE'.includes(f.code))stripe(m,f,o,front,cabBack)
 }
 export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,reverse:boolean){
@@ -269,24 +287,32 @@ export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,rev
   const D=f.doorWidth,b=f.floor,finish=painted(f)
   for(const side of sides){
     const o=side*half,i=side*(half-.115)
-    if(cab)crewSide(m,f,g,side)
+    if(cab&&!openEnd(f.code))crewSide(m,f,g,side)
     for(let j=0;j<=f.doors.length;j++){
-      const a=j===0?(cab?cabBack:front):f.doors[j-1]+D/2
+      const a=j===0?(cab&&!openEnd(f.code)?cabBack:front):f.doors[j-1]+D/2
       const v=j===f.doors.length?back:f.doors[j]-D/2
       const len=v-a,mid=(a+v)/2,end=j===f.doors.length||j===0
       // Reserve a full door-leaf pocket on both sides so the panel never
       // slides across a clear saloon window, including the Tozai wide doors.
       const width=Math.max(.0,Math.min(len-D-.106,end?1.19:f.code==='K1'?1.734:2.34))
+      const blueWindow=f.code==='Kn'
       const wy=b+1.277
       const porthole=f.code==='M'&&end&&width>.74
-      panel(m,{z0:a,z1:v,bottom:b-.225,top:eave,singlePane:f.code==='K1'||f.code==='K2',wy,ww:porthole?.73:width,wh:porthole?.73:.916,radius:porthole?.359:.054,
-        outer:o,inner:i,skin:finish,color:f.body,inside:['G','M'].includes(f.code)?0xf0e6df:0xe7e9e6})
+      panel(m,{z0:a,z1:v,bottom:b-.225,top:eave,singlePane:f.code==='K1'||f.code==='K2'||openEnd(f.code),wy,ww:porthole?.73:width,wh:porthole?.73:.916,radius:porthole?.359:.054,
+        outer:o,inner:i,skin:finish,color:blueWindow?0x446b9a:f.body,inside:['G','M'].includes(f.code)?0xf0e6df:0xe7e9e6})
+      if(blueWindow){
+        const outside=sideAt(o+side*.002)
+        m.sheet(paint,f.body,outside,a,b-.225,v,b+.382)
+        m.sheet(paint,f.body,outside,a,eave-.227,v,eave)
+      }
       stripe(m,f,o,a,v)
       if(f.code==='K1'){
         if(f.number==='5111'||f.number==='311047'){
           for(let k=0;k<6;k++)m.box(alloy,0xb1b3b2,[o+side*.006,b+.022+k*.122,mid],[.017,.022,len])
         }
-        if(len>2)m.sticker(sticker,placard.ad7,sideAt(o+side*.004),mid,b+.379,side*.601,.202)
+        if(len>2&&j===2)m.sticker(darkGlyph,placard.ad7,sideAt(o+side*.018),mid,b+.379,-side*.757,.245)
+        if(cab&&!reverse&&len>1.9&&j===1)m.sticker(darkGlyph,placard.cabNumber,
+          sideAt(o+side*.021),mid+len*.28,b+.126,-side*.338,.106)
       }
       if(f.code==='I'||f.code==='E'||f.code==='A'){
         const S=sideAt(o+side*.004)
@@ -313,18 +339,18 @@ export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,rev
           if(end)m.sticker(sticker,placard.access,sideAt(i-side*.006),mid,wy+.08,side*.327,.171)
         }
       }
-      if(j===1||(!cab&&j===2)){
+      if(!openEnd(f.code)&&(j===1||(!cab&&j===2))){
         const y=eave-.232
         m.box(rubber,0x172329,[o+side*.007,y,mid],[.015,.185,.738])
         m.sticker(ink,placard.destination,sideAt(o+side*.017),mid,y,-side*.651,.159)
       }
-      if(j===1){
+      if(!openEnd(f.code)&&j===1){
         // Small vitreous-enamel ownership plate alongside the destination LED.
         const z=mid+.642,y=eave-.26
         m.box(trim,0x60686b,[o+side*.006,y,z],[.013,.129,.378])
         m.sticker(ink,placard.operator,sideAt(o+side*.014),z,y,-side*.359,.117)
       }
-      if(j===1&&m.detailed){
+      if(!openEnd(f.code)&&j===1&&m.detailed){
         m.sticker(f.code==='G'?glyph:ink,placard.number,sideAt(o+side*.005),mid,b+.195,-side*.415,.14)
       }
       if(j<f.doors.length)carDoor(m,f,g,side,f.doors[j],j,reverse)
@@ -351,7 +377,7 @@ export function roof(m:CoachMesh,f:TrainSpec,g:CarSpace){
     m.loft(lining,0xd5d5d1,p,p.map(([x,y])=>[x,y,back]))
     if(m.detailed) {
       for(let z=front+1.21;z<back-.62;z+=1.62){
-        m.box(trim,0x69686a,[sign*.69,f.height-.014,z],[.771,.017,.032])
+        m.box(trim,0x69686a,[sign*Math.min(.69,half-.423),f.height-.014,z],[.771,.017,.032])
       }
     }
   }

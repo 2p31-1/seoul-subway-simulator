@@ -38,9 +38,10 @@ export function controlAt(line:string,previous:string,next:string):Control{
     // Suin services share the Ansan corridor between Hanyang Univ.
     // and Oido. Use the Suin equipment west of the Suwon interface.
     case 'Kd':return Math.min(+previous.slice(1),+next.slice(1))>=245?'ats':'atc'
-    case 'Kc':case 'Kf':case 'Kh':return 'atp'
+    // Seohae Rail, 업무보고 2022.9 p.7. Sosa–Wonsi converted to ATP
+    // for through operation over the Daegok extension.
+    case 'Kc':case 'Kf':case 'Kh':case 'Ki':return 'atp'
     case 'Kg':case 'Kk':case 'Km':case 'Kn':case 'Kb':return 'cbtc'
-    case 'Ki':return Math.min(+previous.slice(1),+next.slice(1))>=16?'cbtc':'atp'
     default:return 'ato'
   }
 }

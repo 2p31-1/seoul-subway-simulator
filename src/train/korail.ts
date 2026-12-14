@@ -95,10 +95,10 @@ export function korailNose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean){
     if(blunt)for(const d of sides){
       const x=d*h
       m.patch(paint,0x1161a5,(u,v)=>{
-        const y=mix(base+.086,g.eave,v)
+        const y=mix(base,g.eave,v)
         return [x+d*.006,y,mix(S()(x,y)[2],g.front+.011,u)]
       },1,10)
-      strip(paint,0x1462a4,d*1.277,d*outer,lip,brow,.014)
+      strip(paint,0x1462a4,d*1.253,d*outer,base,brow,.014)
     }
     strip(paint,black,-inner,inner,x=>lip(x)+(white?.073:.025),bottom,.019)
     if(white){
@@ -133,12 +133,12 @@ export function korailNose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean){
     const x=d*(flat?1.064:round?1.012:1.017),y=flat?1.302:round?1.539:white?1.606:1.496
     const width=flat?.505:round?.513:white?.249:.289,height=classic?.274:white?.312:.473
     const r=flat||white?.018:height*.48>width/2?width*.48:height*.48
-    if(round)strip(alloy,0x979a99,d*.997,d*outer,x=>1.346+arc(x),x=>1.67+arc(x),.029)
+    if(round)strip(alloy,0x979a99,d*.997,d*outer,x=>1.359+.049*x*x,x=>1.626+.052*x*x,.029)
     m.round(trim,seal,S(.044),x,y,width+.044,height+.044,r)
     m.round(chrome,0x9da4aa,S(.052),x,y,width,height,r)
     m.round(trim,0x353942,S(.061),x,y,width-.032,height-.032,r*.9)
     for(const e of sides){
-      const a=x+(classic?d*e*.112:0),b=y+(classic?0:e*(white?.069:.109))
+      const a=x+(classic?d*e*(flat?-.112:.112):0),b=y+(classic?0:e*(white?.069:.109))
       const col=e>0?rear?0x525855:0xfffce9:rear?0xff1d13:white?0xb51c33:0x361e21
       const mat=(e>0)!==rear?light:paint
       if(flat||white){
@@ -152,11 +152,12 @@ export function korailNose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean){
     }
     if(classic&&d>0)continue
     const pivot=S(.104)(flat?-.058:round?-.055:d*.09,bottom(0)-.083)
-    const end=S(.117)(d*(flat?.535:.836),flat?2.382:2.366)
+    const lean=flat?1:d
+    const end=S(.117)(lean*(flat?.535:.836),flat?2.382:2.366)
     m.rod(rubber,seal,pivot,end,.016,7)
     const start=flat?.286:.488,stop=flat?.754:1.11
-    m.rod(trim,black,S(.121)(d*start,flat?2.085:2.15),S(.121)(d*stop,flat?2.775:2.562),.014,6)
-    m.rod(trim,0x4a5358,S(.123)(d*start,flat?2.105:2.17),S(.123)(d*stop,flat?2.795:2.582),.005,5)
+    m.rod(trim,black,S(.121)(lean*start,flat?2.085:2.15),S(.121)(lean*stop,flat?2.775:2.562),.014,6)
+    m.rod(trim,0x4a5358,S(.123)(lean*start,flat?2.105:2.17),S(.123)(lean*stop,flat?2.795:2.582),.005,5)
     m.rod(trim,seal,pivot,[pivot[0],pivot[1],pivot[2]-.027],.041,12)
   }
 }

@@ -148,7 +148,7 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
   draw(c,A.service,'#080d14',(w,h)=>{
     if(spec.code==='K1'){
       const digits=service.replace(/\D/g,'').slice(-4)
-      text(c,digits.length>=3&&digits!==spec.number?digits:'0107',128,99,111,'#c5ee8e',600,232)
+      text(c,digits.length>=3&&digits!==spec.number.slice(-4)?digits:'0107',128,99,111,'#c5ee8e',600,232)
       matrix(c,w,h);return
     }
     const id=displayText(service).replace(/\s/g,'').split(/[-／]/).at(-1)?.slice(-6)||'01'
@@ -166,6 +166,20 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
     text(c,route.operator,248,47,39,'#172732',800,235)
     text(c,route.operatorEn,248,91,21,'#344651',600,235)
   })
+  if(spec.code==='Kj'){
+    draw(c,A.operator,'#eeefed',()=>text(c,'U LINE',192,69,114,'#144079',790,362))
+    for(const [label,key] of [['A10','number'],['B10','service']]){
+      draw(c,A[key],'#fff',(w,h)=>text(c,label,w/2,h/2,172,'#15171a',850,w*.92))
+    }
+  }
+  if(spec.code==='Kn'){
+    draw(c,A.operator,'#080b11',(w,h)=>text(c,'신 림 선',w/2,h/2,111,'#ffaf31',690,w*.95))
+    draw(c,A.number,'#080b11',(w,h)=>text(c,'SL308',w/2,h/2,143,'#a7daff',660,w*.94))
+  }
+  if(spec.code==='Kk'){
+    draw(c,A.operator,'#fff',(w,h)=>text(c,'Yongin EverLine',w/2,h/2,99,'#5baf36',580,w*.9))
+    draw(c,A.number,'#030404',(w,h)=>text(c,'105',w/2,h/2,177,'#fff',730,423))
+  }
   if(spec.code==='K1'){
     // Exterior print is needed on distant trains as well as the driver's car.
     const wordmark=(id:string,bg:string,fg:string)=>draw(c,A[id],bg,(w,h)=>{
@@ -176,6 +190,7 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
     wordmark('ad7','#eeeeec','#10469a')
     wordmark('ad4','#08090a','#f7f5ed')
     draw(c,A.setNumber,'#030404',(w,h)=>text(c,spec.number.slice(-2),w/2,h/2,256,'#fff',750,215))
+    draw(c,A.cabNumber,'#e3e4dc',(w,h)=>text(c,spec.number,w/2,h/2,304,'#17191d',650,w*.88))
   }
   if(run?.lowDetail)return {texture,repaintCab:()=>{}}
   draw(c,A.line,'#f9fafa',()=>{
@@ -250,7 +265,7 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
   }
   repaintCab()
   if(spec.code.startsWith('K')){
-    for(let i=0;i<(spec.code==='K1'||spec.code==='K2'?4:8);i++)draw(c,A['ad'+i],'#fff',(w,h)=>campaign(c,i,w,h))
+    for(let i=0;i<(spec.code==='K1'||spec.code==='K2'?3:8);i++)draw(c,A['ad'+i],'#fff',(w,h)=>campaign(c,i,w,h))
     if(spec.code==='K1'||spec.code==='K2'){
       draw(c,A.access,'#343633',(w,h)=>text(c,'♿    교통약자석    Priority Seat',w/2,h/2,75,'#ffffff',580,w-20))
       draw(c,A.ad5,'#f9dcf0',(w)=>{
@@ -262,7 +277,7 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
         text(c,'임산부 배려석',w/2,199,143,'#fff',850,912)
         text(c,'먼저 배려해 주세요',w/2,359,94,'#fff',600,892)
       })
-      draw(c,A.cabNumber,'#e3e4dc',(w,h)=>text(c,spec.number,w/2,h/2,304,'#17191d',650,w*.88))
+      if(spec.code==='K2')draw(c,A.ad3,'#e3e4dc',(w,h)=>text(c,spec.number,w/2,h/2,304,'#17191d',650,w*.88))
       draw(c,A.ad1,'#f5f5f3',(w)=>{
         text(c,'수도권 전철 노선도',w*.5,51,53,'#151b20')
         const rows=[...stops]

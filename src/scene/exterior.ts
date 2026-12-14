@@ -23,9 +23,15 @@ export function exterior(c:Course,front:number,face:number,turn:number,tilt:numb
   }
   const span=mix(mix(tube?1.78:2.08,3.55,open),1.96,near)
   const left=c.line.train.wire?mix(span,Math.min(span,1.61),open):span
-  const right=Math.min(span,gapAt(c,front)-1.9)
+  // Keep the lens inside the centre-column line of Korean box tunnels.
+  // When tracks merge there is no adjacent train to avoid. In particular
+  // the camera's right limit must never force it through a left-hand mast.
+  const gap=gapAt(c,d),korea=c.line.code.startsWith('K')
+  const clearance=korea?mix(1.59,Math.max(1.59,gap-1.9),smoothstep(2.4,3.8,gap)):gap-1.9
+  const right=korea?Math.min(span,clearance,mix(Math.max(1.21,gap*.5-.57),span,open)):Math.min(span,clearance)
   const wall=smoothstep(.01,.73,near)
-  const x=clamp(Math.sin(angle)*length,-mix(left,1.19,station.side<0?wall:0),
+  const safeLeft=korea?Math.min(left,mix(1.36,span,open)):left
+  const x=clamp(Math.sin(angle)*length,-mix(safeLeft,1.19,station.side<0?wall:0),
     mix(right,1.19,station.side>0?wall:0))
   const ceiling=mix(mix(tube?2.98:3.97,4.07,near),5.66,headroom)
   const height=clamp(mix(1.86,1.72,near)-tilt*2.7,1,ceiling)

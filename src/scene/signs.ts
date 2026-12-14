@@ -5,6 +5,7 @@ import {type Network,isToei,type Line,type Stop,mainCode} from '../lines.ts'
 import {canvasMap,font,latin,type Surfaces} from './materials.ts'
 import {displayLine,drawMark,drawOperator} from '../identity.ts'
 import {signText} from '../seoul/ko.ts'
+import {readings} from './signReadings.ts'
 import {isEnglish,isKorean} from '../i18n.ts'
 type Ctx=CanvasRenderingContext2D
 const text=(c:Ctx,t:string,x:number,y:number,size:number,col:string,w:number,align:CanvasTextAlign='center',weight=700,en=false)=>{
@@ -36,6 +37,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     .filter((l,i,list)=>mainCode(l.code)!==mainCode(line.code)&&list.findIndex(a=>mainCode(a.code)===mainCode(l.code))===i)
   const links=transfers(st.stop)
   const ko=korean?koreanSigns(line,st,links):undefined
+  const gangnam=line.code==='K2'&&code==='222'
   const make=(id:string,w:number,h:number,draw:(ctx:Ctx,w:number,h:number)=>void,brightness=.97)=>{
     const key=code+'_'+st.index+'_'+id
     keys.push(key)
@@ -49,8 +51,31 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   // Underground boards face the train from the left tunnel wall even
   // when the island and the passenger doors are on the opposite side.
   const direction=ko&&!st.outside?c.layoutSign(st.d):-c.doorSide(st)
-  const name=make('name',1536,320,(p,w,h)=>{
+  // Gangnam has inset enamel boards with a dotted directional line,
+  // square corners and neighbouring station names below the station ID.
+  const enamel=(p:Ctx,before:Stop|undefined,after:Stop|undefined)=>{
+    p.fillStyle='#fbfaf6';p.fillRect(0,0,960,512)
+    p.strokeStyle=line.color;p.lineWidth=17;p.strokeRect(14,14,932,484)
+    disc(p,line,332,87,51,code)
+    text(p,'강  남',509,90,92,ink,210)
+    text(p,'Gangnam',480,168,46,ink,370)
+    text(p,'江南   カンナム',480,219,35,ink,380)
+    p.strokeStyle=ink;p.lineWidth=7;p.setLineDash([7,9])
+    p.beginPath();p.moveTo(100,274);p.lineTo(860,274);p.stroke();p.setLineDash([])
+    p.fillStyle='#fbfaf6';p.beginPath();p.arc(480,274,14,0,2*Math.PI);p.fill();p.stroke()
+    arrow(p,480+direction*380,274,direction<0?Math.PI:0,28,ink)
+    for(const [stop,x] of [[before,480-direction*227],[after,480+direction*227]] as const){
+      if(!stop)continue
+      const color=stop===after?ink:'#777a77'
+      text(p,stop.name.split('').join('  '),x,348,64,color,343)
+      text(p,stop.en,x,412,32,color,404)
+      text(p,readings[stop.name]??'',x,454,25,color,358)
+    }
+  }
+  const ink='#181a1c'
+  const name=make('name',gangnam?960:1536,gangnam?512:320,(p,w,h)=>{
     const s=st.stop,side=direction
+    if(gangnam)return enamel(p,prev,next)
     if(ko)return ko.board(p,side,prev,next)
     p.fillStyle=ivory;p.fillRect(0,0,w,h)
     p.fillStyle=dark;p.fillRect(0,203,w,118)
@@ -75,7 +100,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   })
   // On the other track both the traveller and the board normal reverse.
   // Keep the stations in geographical order, with the arrow at the new head.
-  const opposite=ko?make('reverse',1536,320,p=>ko.board(p,direction,next,prev)):name
+  const opposite=ko?make('reverse',gangnam?960:1536,gangnam?512:320,p=>gangnam?enamel(p,next,prev):ko.board(p,direction,next,prev)):name
   const nameFor=(other:boolean)=>other?opposite:name
   const pole=make('column',ko?384:256,ko?512:1024,(p,w,h)=>{
     if(ko)return ko.pillar(p)
@@ -199,11 +224,22 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const header=ko?make('header',768,128,ko.header):undefined
   const exterior=ko&&st.stop.name==='노량진'?make('exterior',1280,256,ko.stationFace):name
   const ads=ko?[0,1,2,3].map(i=>make('poster'+i,512,512,p=>poster(p,i),.9)):[]
+  const towerAd=gangnam?make('tower',512,864,p=>{
+    poster(p,0)
+    p.fillStyle='#04345d';p.fillRect(0,512,512,352)
+    text(p,'서울에서 만나는',256,597,49,'#daeff9',445)
+    text(p,'서해의 하루',256,691,74,'#fcfcf6',462)
+    text(p,'오이도역  4호선 · 수인분당선',256,811,32,'#c4e9f1',460)
+  },1.17):undefined
   const updateBoard=(sim:import('../simulation.ts').Simulation)=>board?.update(sim,kit,led)
   const mall=st.stop.name==='용산'?make('mall',768,320,(p,w,h)=>{
     p.fillStyle='#333843';p.fillRect(0,0,w,h)
     text(p,'IPARK',w/2,119,177,ivory,w*.87,'center',650,true)
     text(p,'M A L L',w/2,251,63,ivory,w*.72,'center',540,true)
   }):undefined
-  return {name,nameFor,exterior,ads,updateBoard,pole,platform,exit,map,led,stop,car,operator,mall,header,korail,refreshLanguage,dispose:()=>kit.remove(keys)}
+  const store=mall?make('store',512,196,(p,w,h)=>{
+    p.fillStyle='#eaa42d';p.fillRect(0,0,w,h)
+    text(p,'emart',w/2,h/2,157,'#3a3a35',w*.96,'center',800,true)
+  }):undefined
+  return {name,nameFor,exterior,store,ads,towerAd,updateBoard,pole,platform,exit,map,led,stop,car,operator,mall,header,korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

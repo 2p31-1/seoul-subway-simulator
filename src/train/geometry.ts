@@ -122,7 +122,14 @@ const vertexWeights=[1,1,1,1]
 export class CoachMesh {
   private data={body:new Packed(),glass:new Packed(),atlas:new Packed(),screen:new Packed()}
   slide:UV=[0,0]
-  constructor(public detailed=true,public distant=false,private reversed=false) {}
+  detailed:boolean
+  distant:boolean
+  private reversed:boolean
+  constructor(detailed=true,distant=false,reversed=false) {
+    this.detailed=detailed
+    this.distant=distant
+    this.reversed=reversed
+  }
   build(coatings:Coatings,name:string) {
     const group=new Group()
     group.name=name

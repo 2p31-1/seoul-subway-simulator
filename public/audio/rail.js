@@ -1,5 +1,5 @@
 // Shared by the AudioWorklet, compatibility playback and offline audition.
-// Stereo field recordings, credits and reproduction notes: docs/audio.md.
+// Korean door sound references and timing notes are in docs/seoul-audio.md.
 
 // Sound-design parameters by fleet: effective rolling diameter, gear ratio,
 // electrical cycles/rev, two inverter bands, transition speed, mechanical
@@ -38,40 +38,65 @@ const ramp = (a, b, x) => { const t = unit((x-a)/(b-a)); return t*t*(3-2*t) }
 const smooth = (a, b, t) => a + (b-a)*t
 const saturate = x => Math.abs(x) < .7 ? x : Math.sign(x) * (.7 + .23 * (1 - Math.exp((.7 - Math.abs(x)) / .23)))
 
-// Mono door effects at the field bank's sampling rate. Mechanical timing
-// follows Simulation.step. No source recording is embedded in these samples.
-function koreanDoors(samples, regions, hz, korail) {
-  const length = Math.ceil(3.82*hz), pcm = new Int16Array(samples.length + 4*length)
+// Closing warnings, calibrated from the frequency bands in docs/seoul-audio.md.
+// Play the warning behind the last syllables of the spoken cue and during
+// travel. Opening is mechanical only. Time is relative to the door event.
+function doorWarning(profile,t) {
+  if (t<0 || t>=2.57) return 0
+  const gate = ramp(0,.025,t)*ramp(0,.1,2.57-t)
+  if (profile==='korail') {
+    const phase = 541*t + .077*sin(3.8*t) + .014*sin(13*t)
+    return gate*(.116+.009*sin(6.3*t))*(sin(phase)+.41*sin(3*phase)+.11*sin(5*phase))
+  }
+  if (profile==='metro') {
+    const high = (t%.91)<.495
+    const age = t%.91 - (high ? 0 : .495)
+    const phase = (high ? 823 : 671)*age
+    const edge = ramp(0,.016,age)*ramp(0,.021,(high ? .495 : .415)-age)
+    return gate*edge*(.119+.031*Math.exp(-9*age))*(sin(phase)+.16*sin(2*phase)+.084*sin(3*phase))
+  }
+  const age = t%1.09
+  const bell = (x,f) => x<0 ? 0 : ramp(0,.007,x)*Math.exp(-4.1*x)*(sin(x*f)+.24*sin(x*f*2.008))
+  if (profile==='urban') return gate*(.165*bell(age,836)+.19*bell(age-.294,698))
+  return gate*(.16*bell(t,532)+.17*bell(t-.69,532)+.15*bell(t-1.31,799)+.14*bell(t-1.53,1066))
+}
+
+// Render once when the field bank arrives. The panel and strike timelines
+// follow Simulation.step, including the final mechanical lock at 3.60 s.
+function koreanDoors(samples, regions, hz, code) {
+  const profile = /^K[1cdfhi]/.test(code) ? 'korail' : /^K[234]/.test(code) ? 'metro'
+    : /^K[5678]/.test(code) ? 'urban' : 'other'
+  const close = Math.ceil(3.82*hz), open = Math.ceil(2.36*hz)
+  const pcm = new Int16Array(samples.length+2*(open+close))
   pcm.set(samples)
   let seed = 1911
   for (const opening of [false,true]) {
-    const start = samples.length / 2 + (opening ? length : 0)
+    const start = samples.length/2 + (opening ? close : 0), length = opening ? open : close
     regions[opening ? 'krOpen' : 'krClose'] = [start,length]
-    const from = opening ? .16 : 1.48, to = opening ? 1.95 : 3.36
-    const strike = (t, freq, decay) => t < 0 ? 0 : Math.exp(-decay*t)*Math.sin(2*Math.PI*freq*t)
-    let phase = 0, low = 0
+    const from = opening ? .15 : 1.48, to = opening ? 1.97 : 3.38
+    const echo = Math.round(hz*.019)
+    let phase=0, roller=0, low=0, high=0
     for (let i=0;i<length;i++) {
       seed = (Math.imul(1664525,seed) + 1013904223) | 0
       const noise = seed/2147483648
-      low += .16*(noise-low)
-      const t = i/hz, slide = t-from, hit = t-to
-      const envelope = ramp(0,.24,slide)*ramp(0,.32,-hit)
-      phase += 2*Math.PI*((opening ? 815 : 713) + 86*envelope + 6*Math.sin(36*t))/hz
-      let val = envelope*(.095*Math.sin(phase) + .045*Math.sin(phase*2.008) + .37*low)
-      if (slide > -.09) val += (noise-low)*.46*Math.exp(-6*(slide+.09))
-      for (const d of [hit,hit-.081,slide+.06]) {
-        if (d >= 0) val += .43*strike(d,98,24) + .22*strike(d,297,37) + .51*noise*Math.exp(-48*d)
-      }
-      if (!opening) {
-        if (korail) {
-          const beep = t%.396
-          if (t<1.187) val += .22*ramp(0,.012,beep)*ramp(.17,.198,.367-beep)*Math.sin(2*Math.PI*985*beep)
-        } else {
-          val += .29*(strike(t,530,3.7)+strike(t-.4,670,3.7)+strike(t-.8,530,3.7)
-            +strike(t-1.35,795,3.7)+strike(t-1.6,1065,3.7))
-        }
-      }
-      pcm[2*(start+i)] = pcm[2*(start+i)+1] = 31000*Math.tanh(val)
+      low += .065*(noise-low)
+      high += .4*(noise-high)
+      const t=i/hz, slide=t-from, hit=t-to
+      const speed = ramp(0,.32,slide)*ramp(0,.38,-hit)
+      phase += ((opening ? 292 : 247)+187*speed+5*sin(5*t))/hz
+      roller += (13+19*speed)/hz
+      let val = speed*((.58+.15*sin(roller))*low+.073*(high-low)
+        +.047*sin(phase)+.024*sin(phase*2.012)+.009*sin(phase*4.018))
+      if (slide>-.09 && slide<.72) val += (noise-high)*.33*Math.exp(-7*(slide+.09))
+      // Paired door leaves reach the stops slightly apart. A separate, much
+      // brighter snap marks the interlock after the rubber seal compresses.
+      const knock = (x,f) => x<0 || x>.29 ? 0 :
+        (.43*sin(f*x)+.21*sin(2.91*f*x))*Math.exp(-27*x)+.47*noise*Math.exp(-56*x)
+      val += .46*knock(slide+.071,206) + knock(hit,opening?112:89) + .61*knock(hit-.067,127)
+      val += .49*knock(hit+(opening?-.13:-.22),338)
+      if (!opening) val += doorWarning(profile,t-.92)
+      const reflection = i<echo ? 0 : pcm[2*(start+i-echo)]/32768
+      pcm[2*(start+i)] = pcm[2*(start+i)+1] = 31000*Math.tanh(val+.14*reflection)
     }
   }
   return pcm
@@ -228,7 +253,7 @@ export class RailMixer {
     this.samples = pcm16(pcm)
     this.ratio = index.rate / this.rate
     this.regions = {...index.regions}
-    if (this.code.startsWith('K')) this.samples = koreanDoors(this.samples,this.regions,index.rate,/^K[14cdfhi]/.test(this.code))
+    if (this.code.startsWith('K')) this.samples = koreanDoors(this.samples,this.regions,index.rate,this.code)
     for (const key of ['vent','platform','roll','rail','roar','draft','pass','flange','friction']) {
       const voice = this.loop[key] = new Sample()
       voice.enable(this.regions[key], 0, 1, 0, 0, Infinity, true)
@@ -305,7 +330,9 @@ export class RailMixer {
   event({ name, at, side }) {
     const pan = side * .47, tone = this.stock[7]
     const scatter = this.random() * .027
-    if (this.code.startsWith('K') && (name === 'close' || name === 'unlock')) {
+    const korean = this.code.startsWith('K')
+    if (korean && (name === 'lock' || name === 'opened')) return
+    if (korean && (name === 'close' || name === 'unlock')) {
       this.play(name === 'close' ? 'krClose' : 'krOpen', .68, 1, pan, at)
       return
     }
@@ -333,7 +360,7 @@ export class RailMixer {
         this.play('relay', .1, .87, pan, at)
         break
       case 'depart':
-        this.play('latch', .28, .88, .29, at)
+        if (!korean) this.play('latch', .28, .88, .29, at)
         if (this.random() > -.18) this.play('release', .22, 1.1+scatter, -.28, at+.043, 1.6)
         else this.play('valve', .192, .84+scatter, -.24, at+.06, .94)
         break
@@ -341,7 +368,7 @@ export class RailMixer {
         this.play('relay', .16, .87, .21, at)
         break
       case 'arrival':
-        this.play('open', .22, .72, .1, at)
+        if (!korean) this.play('open', .22, .72, .1, at)
         this.play('breathe', .29, .84, -.31, at+.045)
         this.play('valve', .184, 1.02+scatter, .24, at+.15, .95)
         break
@@ -429,6 +456,7 @@ export class RailMixer {
       const v = this.voices[i]
       if (v.frames) {
         const wall = v.start === this.regions.chime[0] || v.start === this.regions.slide[0]
+          || v.start === this.regions.krOpen?.[0] || v.start === this.regions.krClose?.[0]
         const level = v.level * (wall ? 1 - .26*cab - .17*outside - .32*this.front : 1)
         v.mix(data, left, right, offset, size, t, ratio, level, v.pitch, v.pan * (1-.6*window))
       }

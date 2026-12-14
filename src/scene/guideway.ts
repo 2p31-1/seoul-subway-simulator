@@ -1,0 +1,40 @@
+import type {Batch,ProfilePoint} from './geometry.ts'
+
+// Rubber-tyred U Line and K-AGT. Dimensions approximate the two cab
+// recordings. Both guide faces coincide with the horizontal tyre envelope.
+export function tyreGuide(b:Batch,a:number,z:number,axis:(d:number)=>number){
+  const val=b.course.line.train.code==='Kj'
+  const strip=(material:string,profile:ProfilePoint[],color:number)=>
+    b.sweep(material,a,z,profile,color,1.8,1.25,axis,undefined,true)
+  strip('bed',[[-1.47,-.49],[-1.47,-.283],[1.47,-.283],[1.47,-.49]],0x585756)
+  if(!val)strip('cement',[[-.56,-.27],[-.56,-.126],[.56,-.126],[.56,-.27]],0x97948c)
+  for(const s of [-1,1]){
+    const x=.83*s
+    strip(val?'steel':'cement',[[x-.232,-.256,.3],[x-.232,-.019],[x-.218,0],[x+.218,0],[x+.232,-.019],[x+.232,-.256,.3]],val?0xa5a39c:0xc9c5bf)
+    strip('grime',[[x-.165,.002,.85],[x-.109,.002,.55],[x+.08,.002,.59],[x+.165,.002,.92]],val?0xafaca0:0x898783)
+    const q=1.22*s,r=1.36*s
+    strip('steel',[[q,.127],[q,.338],[r,.338],[r,.307],[q+s*.081,.307],[q+s*.081,.156],[r,.156],[r,.127]],0x8a8a89)
+    strip('chrome',[[q-s*.002,.18],[q-s*.002,.28]],0xb7b6ae)
+    strip('rubber',[[q,-.017],[q,.072],[r,.072],[r,-.017]],0x413935)
+    strip('steel',[[q-.003*s,.033],[q-.003*s,.066]],0xa3a19e)
+    if(val){
+      strip('base',[[.42*s,-.21],[.42*s,-.099],[.5*s,-.099],[.5*s,-.21]],0x847f72)
+      strip('steel',[[.4*s,-.1],[.4*s,-.068],[.53*s,-.068],[.53*s,-.1]],0xababab)
+    }
+    for(let d=Math.ceil(a/1.5)*1.5;d<z;d+=1.5){
+      const roll=b.frame(d).roll*b.course.layoutSign(d)
+      b.box('base',d,axis(d)+r,-.004+r*roll,.103,.596,.128,0x5b5854,0,0,roll)
+      b.box('steel',d,axis(d)+x,-.22+x*roll,.832,.108,.159,0x716d63,0,0,roll)
+    }
+  }
+}
+
+export function linearMotor(b:Batch,a:number,z:number,axis:(d:number)=>number){
+  b.sweep('base',a,z,[[-.234,-.169],[-.234,-.068],[.234,-.068],[.234,-.169]],0x4c4542,1,1.5,axis,undefined,true)
+  b.sweep('steel',a,z,[[-.24,-.072],[-.24,-.036],[.24,-.036],[.24,-.072]],0xd2cfc9,.8,1.5,axis,undefined,true)
+  for(let d=Math.ceil(a/3)*3;d<z;d+=3){
+    const roll=b.frame(d).roll*b.course.layoutSign(d)
+    b.box('rubber',d,axis(d),-.033,.48,.007,.019,0x474039,0,0,roll)
+    for(const x of [-.19,.19])b.box('base',d+.09,axis(d)+x,-.031+x*roll,.023,.012,.028,0x726d5d,0,0,roll)
+  }
+}

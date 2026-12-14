@@ -96,7 +96,7 @@ export class RoadTile{
       if(h>foot+.79&&roof===-Infinity)
         this.pavement.block('base',cx,(h+foot-1)*.5,cz,width*.58,h-foot+.4,1.85,0xa29e95,yaw)
     }
-    const n=forward+back,pitch=(width-.62)/n
+    const n=forward+back,pitch=(width-.62)/n,divided=!!row[24]
     // Roads.py retains the measured OSM crossing nodes and turn lane tags.
     // Clip curbs at intersecting roads instead of blocking the side street.
     const [start=0,stop=0,centre=0,speed=0,turns=0,busLane=0]=row.slice(16,22)
@@ -134,6 +134,11 @@ export class RoadTile{
       const edge=sign*width*.5
       const side=width>=10?2.56:1.64
       paint(edge-sign*.32,.027,.133,bridge||freeway?white:yellow)
+      if(divided&&sign<0&&!bridge&&!freeway){
+        strip(edge,.136,.365,.34,0x98988e,from,to)
+        if(width>=11)strip(edge,.51,.125,.24,0x656e72,from,to)
+        continue
+      }
       if(bridge||freeway){
         strip(edge-sign*.12,.38,.28,.86,0x93948f)
         strip(edge-sign*.12,.87,.13,.14,0xb8bcb8)

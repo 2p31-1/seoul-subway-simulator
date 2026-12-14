@@ -223,7 +223,10 @@ export class Skyline{
     const active=!this.c.tunnel(d)||!this.c.tunnel(d+335)||!this.c.tunnel(d-335)
     const aboveWater=this.c.track.water?.some(([a,b])=>a-225<d&&d<b+220)
     this.land?.update(p.x,p.z,active,time)
-    if(this.land)streetLighting(this.kit,mode)
+    if(this.land){
+      streetLighting(this.kit,mode)
+      if(this.kit.has('Seoul bark'))this.kit.material('Seoul bark').visible=prefs.terrain
+    }
     if(active)this.distanceBlocks(p.x,p.z,mode)
     if(this.horizon)this.horizon.group.visible=active
     if(this.farRoads)this.farRoads.group.visible=active&&prefs.roads

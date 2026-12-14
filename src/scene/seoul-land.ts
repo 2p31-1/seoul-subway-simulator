@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {coverAt,decodeCover,type Cover} from '../seoul/cover.ts'
-import {fields,landMask} from './fields.ts'
+import {fields,landMask,embankments} from './fields.ts'
 import {PowerLines} from './powerlines.ts'
 import {prefs} from '../ui.ts'
 import {RoadTraffic,type TrafficLane} from './road-traffic.ts'
@@ -33,6 +33,7 @@ export class SeoulLand{
   private towers:Sections={}
   private grain?:T.Texture
   private skin=new Map<string,Surface>()
+  private bunds=new Map<string,Batch>()
   private streets=new Map<string,Batch>()
   private decks=new Map<string,RoadTile>()
   private lanes=new Map<string,TrafficLane[]>()
@@ -291,6 +292,7 @@ export class SeoulLand{
     if(changed||this.visibility!==flags){
       this.visibility=flags
       this.kit.material('Seoul foliage').visible=terrain
+      for(const b of this.bunds.values())b.group.visible=terrain
       for(const m of this.skin.values())m.material=terrain?m.userData.skin:this.support
       for(const tile of this.decks.values()){
         tile.street.group.visible=roads
@@ -319,6 +321,17 @@ export class SeoulLand{
         for(const row of this.yards[k]??[])this.sidetrack(b,row)
         const deck=new RoadTile(b,this.roads[k]??[],this,this.envelope,this.scene)
         this.grove(b,i,j,seed)
+        const banks=new Batch(this.c,this.kit,'Fields '+k)
+        const earth=new T.Object3D()
+        embankments(this.cover,i,j,(x,z)=>this.ground(x,z),(x,y,z,yaw,slope,r)=>{
+          earth.position.set(x,y-.09,z);earth.rotation.set(0,yaw,slope,'YXZ')
+          earth.scale.set(4.16,.56+r*.11,.87);earth.updateMatrix()
+          banks.add(paving,'rubber',earth.matrix,r<.48?0x70603a:0x695934)
+          earth.position.y+=.237;earth.scale.set(4.13,.224,.706);earth.updateMatrix()
+          banks.add(paving,'rubber',earth.matrix,r<.32?0x79743c:0x666f2e)
+          if(r<.038)tree(banks,x,y+.19,z,1.3+seed()*2.25,seed,2.3+seed()*3,true)
+        })
+        this.bunds.set(k,banks.finish());this.scene.add(banks.group)
         this.decks.set(k,deck)
         this.lanes.set(k,deck.traffic)
         this.streets.set(k,b.finish());this.scene.add(b.group)
@@ -327,6 +340,7 @@ export class SeoulLand{
     for(const [k,m] of this.skin)if(!keep.has(k)){this.drop(m);this.skin.delete(k)}
     for(const [k,b] of this.streets)if(!keep.has('r'+k)){
       b.dispose();this.streets.delete(k)
+      this.bunds.get(k)?.dispose();this.bunds.delete(k)
       this.decks.get(k)?.dispose();this.decks.delete(k);this.lanes.delete(k)
     }
   }
@@ -339,6 +353,7 @@ export class SeoulLand{
   dispose(){
     for(const m of this.skin.values())this.drop(m)
     for(const b of this.streets.values())b.dispose()
+    for(const b of this.bunds.values())b.dispose()
     for(const b of this.decks.values())b.dispose()
     this.power?.dispose()
     this.traffic?.dispose();this.support.dispose()

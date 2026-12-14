@@ -44,11 +44,43 @@ export function lanePosition(lane:TrafficLane,t:number,out:T.Vector3){
   return out.set(x+dx*d-dz*q,a+(b-a)*t,z+dz*d+dx*q)
 }
 
+type Footprint={x:number,y:number,z:number,dx:number,dz:number,w:number,l:number,next?:Footprint}
+
+// Unconnected OSM lane chains can independently place two vehicles in
+// one junction. Test oriented body boxes, including their height above
+// the DEM, before adding an instance. Preserve traffic on flyovers.
+export class VehicleGrid{
+  private bins=new Map<number,Footprint>()
+  private pool:Footprint[]=[]
+  private count=0
+  clear(){this.count=0;this.bins.clear()}
+  claim(p:T.Vector3,m:T.Matrix4,bus:boolean){
+    const i=Math.floor(p.x/14),j=Math.floor(p.z/14),index=i*65536+j
+    const dx=m.elements[8],dz=m.elements[10],w=bus?1.36:1.02,l=bus?5.72:2.69
+    for(let u=i-1;u<=i+1;u++)for(let v=j-1;v<=j+1;v++){
+      for(let q=this.bins.get(u*65536+v);q;q=q.next){
+        if(Math.abs(p.y-q.y)>3.46)continue
+        const x=p.x-q.x,z=p.z-q.z
+        const c=Math.abs(dx*q.dx+dz*q.dz),s=Math.abs(dx*q.dz-dz*q.dx)
+        if(Math.abs(x*dx+z*dz)<l+q.l*c+q.w*s&&Math.abs(x*dz-z*dx)<w+q.w*c+q.l*s&&
+          Math.abs(x*q.dx+z*q.dz)<q.l+l*c+w*s&&Math.abs(x*q.dz-z*q.dx)<q.w+w*c+l*s)return false
+      }
+    }
+    const item=this.pool[this.count]??={x:0,y:0,z:0,dx,dz,w,l}
+    item.x=p.x;item.z=p.z;item.y=p.y;item.dx=dx;item.dz=dz;item.w=w;item.l=l
+    item.next=this.bins.get(index)
+    this.bins.set(index,item)
+    this.count++
+    return true
+  }
+}
+
 const palette=[0xeceeea,0xc7cbcd,0x283339,0x303237,0x838992,0xdee2e3,0x364354,0xbdbbb5,0x1c1d23,0x772624]
 const kinds:RoadVehicle[]=['sedan','suv','taxi','blue','green']
 const capacity=660
 export class RoadTraffic{
   group=new T.Group()
+  private occupied=new VehicleGrid()
   private models=new Map<RoadVehicle,T.InstancedMesh>()
   private distant=new Map<RoadVehicle,T.InstancedMesh>()
   private contact:T.InstancedMesh
@@ -87,6 +119,7 @@ export class RoadTraffic{
     this.group.visible=visible
     if(!visible||!changed&&!force&&time===this.lastTime)return
     this.lastTime=time
+    this.occupied.clear()
     for(const mesh of this.models.values())mesh.count=0
     for(const mesh of this.distant.values())mesh.count=0
     this.contact.count=0
@@ -105,11 +138,12 @@ export class RoadTraffic{
         const turn=entry*Math.max(0,.5-t*length/10)-exit*Math.max(0,.5-(1-t)*length/10)
         this.orientation.set(-Math.atan2((b-a)*sign,length),Math.atan2(dx*sign,dz*sign)+turn,0)
         this.matrix.makeRotationFromEuler(this.orientation)
+        const bus=kind==='blue'||kind==='green'
+        if(!this.occupied.claim(this.point,this.matrix,bus))return
         this.matrix.setPosition(this.point)
         mesh.setMatrixAt(mesh.count,this.matrix)
         mesh.setColorAt(mesh.count++,this.shade.setHex(kind==='taxi'?0xf17522:palette[(seed>>>10)%palette.length]))
         if(near&&this.contact.count<this.contact.instanceMatrix.count){
-          const bus=kind==='blue'||kind==='green'
           this.point.y+=.045
           this.matrix.setPosition(this.point).scale(this.extent.set(bus?3.7:3.05,1,bus?14:6.8))
           this.contact.setMatrixAt(this.contact.count++,this.matrix)

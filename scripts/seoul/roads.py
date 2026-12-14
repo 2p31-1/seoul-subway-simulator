@@ -1,5 +1,6 @@
 """Extract arterial roads and off-corridor skyline for the daylight scene."""
 import json,gzip,math,osmium,sys
+from pathlib import Path
 from collections import defaultdict
 db=json.load(open('public/data/seoul.json'))
 def tile(x,z):
@@ -76,11 +77,11 @@ for w in stream.with_filter(osmium.filter.KeyFilter('building','highway')):
                 c=(u+v)/2
                 edge=[round(u.real),round(u.imag),round(v.real),round(v.imag),width,bridge,forward,reverse_lanes,freeway]
                 roads['%d,%d'%tile(c.real,c.imag)].append(edge)
+                x,z,end_x,end_z=edge[:4]
+                dx,dz=end_x-x,end_z-z
+                junctions[x,z].append((dx,dz,width))
+                junctions[end_x,end_z].append((-dx,-dz,width))
                 if width>=6:
-                    x,z,end_x,end_z=edge[:4]
-                    dx,dz=end_x-x,end_z-z
-                    junctions[x,z].append((dx,dz,width))
-                    junctions[end_x,end_z].append((-dx,-dz,width))
                     labels[id(edge)]=(name,latin,speed,turn,bus,marked.get((x,z),0),marked.get((end_x,end_z),0))
                     degree[x,z]+=1
                     degree[end_x,end_z]+=1
@@ -103,6 +104,65 @@ for w in stream.with_filter(osmium.filter.KeyFilter('building','highway')):
         if x*z<250 or max(x,z)>165:continue
         c=complex((max(a)+min(a))/2,(max(b)+min(b))/2)*d
         towers['%d,%d'%cell].append([round(c.real),round(c.imag),round(x),round(z),round(math.atan2(d.imag,d.real)*1000),round(h or (48 if building=='apartments' else 22))])
+# OSM frequently places two one-way centrelines close to either side of
+# the median. Expanding each by its whole tagged lane count would overlap
+# traffic in opposing directions. Offset both to the right on shared links.
+bins=defaultdict(list)
+for edge in edges:
+    x,z,u,v,w,bridge,_,back,express=edge[:9]
+    if back:continue
+    mid=complex((x+u)*.5,(z+v)*.5)
+    delta=complex(u-x,v-z)
+    bins[int(mid.real//64),int(mid.imag//64)].append((mid,delta/abs(delta),abs(delta),edge))
+offsets={}
+for (i,j),parts in bins.items():
+    neighbors=[elem for a in range(i-1,i+2) for b in range(j-1,j+2) for elem in bins.get((a,b),())]
+    for mid,axis,length,row in parts:
+        name=labels[id(row)][0]
+        best=1e9
+        for other,heading,extent,candidate in neighbors:
+            if candidate[5]!=row[5] or candidate[8]!=row[8]:continue
+            if (axis*heading.conjugate()).real>-.93:continue
+            if name and name!=labels[id(candidate)][0]:continue
+            relative=(other-mid)*axis.conjugate()
+            span=(candidate[4]+row[4])*.5
+            setback=-relative.imag
+            if not 1<setback<span+3:continue
+            delta=abs(relative.real)
+            if delta>(length+extent)*.5-1:continue
+            score=delta+setback
+            if score>=best:continue
+            best=score
+            offsets[id(row)]=min(row[4]*.4,max(0,(span+.65-setback)*.5))
+
+def divide(ordered):
+    if not any(id(r) in offsets for r in ordered):return
+    points=[complex(*r[:2]) for r in ordered]+[complex(*ordered[-1][2:4])]
+    shifts=[0j]*len(points)
+    for j,r in enumerate(ordered):
+        if id(r) not in offsets:continue
+        delta=points[j+1]-points[j]
+        off=delta/abs(delta)*1j*offsets[id(r)]
+        shifts[j]+=off
+        shifts[j+1]+=off
+        r.extend([0]*max(0,22-len(r)))
+        if len(r)==22:r.extend(['',''])
+        r.append(1)
+    adjusted=[p+off*(.5 if 0<i<len(points)-1 else 1) for i,(p,off) in enumerate(zip(points,shifts))]
+    # Falling back to the mapped centreline is safer than reversing a
+    # very short connector at an abrupt flare.
+    if any(((b-a)/(d-c)).real<.6 for a,b,c,d in zip(adjusted,adjusted[1:],points,points[1:])):return
+    adjusted=[complex(round(p.real,1),round(p.imag,1)) for p in adjusted]
+    distance=0
+    for j,(r,a,b) in enumerate(zip(ordered,adjusted,adjusted[1:])):
+        r[:4]=[a.real,a.imag,b.real,b.imag]
+        r[10]=round(10*distance)
+        if len(r)>18 and r[18]:r[18]=max(0,r[18]+round(10*(abs(b-a)-abs(points[j+1]-points[j]))))
+        if j:
+            change=(b-a)/(a-adjusted[j-1])
+            r[12]=ordered[j-1][13]=round(math.atan2(change.imag,change.real)*100)
+        distance+=abs(b-a)
+
 def heading(index):
     x,z,u,v=edges[index][:4]
     return math.atan2(v-z,u-x)
@@ -127,7 +187,9 @@ def clearance(x,z,dx,dz):
     return span
 def details(r):
     x,z,u,v,w,bridge,forward,back,freeway,salt,offset=r[:11]
-    if bridge or freeway:return
+    if bridge or freeway:
+        r[11]=0
+        return
     name,latin,speed,turn,bus,start,end=labels[id(r)]
     dx,dz=u-x,v-z
     length=math.hypot(dx,dz)
@@ -177,10 +239,14 @@ def chain(i):
         lift[n]=max(lift[n],lift[n+1]-round(math.hypot(r[2]-r[0],r[3]-r[1])*.8))
         if lift[n] or lift[n+1]:r.extend(lift[n:n+2])
         details(r)
+    divide(ordered)
 for index in range(len(edges)):
     if index not in previous:chain(index)
 for index in range(len(edges)):
     if len(edges[index])==9:chain(index)
 print(sum(map(len,roads.values())),sum(map(len,towers.values())))
 payload=json.dumps([roads,towers],separators=(',',':')).encode()
-open('public/data/seoul-streets.bin','wb').write(gzip.compress(payload,mtime=0))
+dest=Path('public/data/seoul-streets.bin')
+tmp=dest.with_suffix('.part')
+tmp.write_bytes(gzip.compress(payload,mtime=0))
+tmp.replace(dest)

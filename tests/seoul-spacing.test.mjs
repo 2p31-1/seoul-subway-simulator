@@ -42,3 +42,16 @@ test('Northern single track, crossing and field heights agree in either directio
     assert.equal(section(.05)[0]?.side,-dir)
   }
 })
+
+test('Exterior lens clears central tunnel columns and stays steerable on single track',async()=>{
+  const {exterior}=await import('../src/scene/exterior.ts')
+  for(const [key,d] of [['Kn',300],['K1',4300]]){
+    const {plan,tracks}=departure(db,key,0,1)
+    const c=new Course(plan.line,1,tracks)
+    for(const side of [-1,1]){
+      const lens=exterior(c,d,0,side,0,0)
+      assert.ok(lens.x*side>1)
+      if(key==='Kn')assert.ok(Math.abs(lens.x)<gapAt(c,d)/2-.45)
+    }
+  }
+})

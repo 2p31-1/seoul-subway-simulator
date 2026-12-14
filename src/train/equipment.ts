@@ -1,3 +1,4 @@
+import {rubberEquipment} from './agt.ts'
 import type { TrainSpec } from './fleet'
 import { CoachMesh, alloy, chrome, enamel, flatAt, paint, rubber, sideAt, sides, tint, trim, type Finish, type V } from './geometry'
 import type {CarSpace} from './shell'
@@ -50,7 +51,7 @@ function couplerDetail(m:CoachMesh,f:TrainSpec,x:number,y:number,z:number){
 }
 
 function bogie(m:CoachMesh,f:TrainSpec,z:number){
-  const r=f.code==='E'?.305:.402,width=f.gauge/2+.031
+  const r=f.code==='E'?.305:f.code==='Kk'?.33:.402,width=f.gauge/2+.031
   const spacing=f.code==='E'?.953:1.052, y=f.floor-.326
   const n=m.detailed?22:10
   m.box(trim,frame,[0,y-.06,z],[1.701,.147,.388])
@@ -175,20 +176,105 @@ function oedoGear(m:CoachMesh,f:TrainSpec,g:CarSpace){
     m.box(casting,0x8b8981,[x,y-.212,z-.154],[.041,.035,.005])
   }
 }
+// The skirt is part of the cab moulding. Its cutout follows the coupler
+// rather than punching an identical opening through each generation.
+function korailApron(m:CoachMesh,f:TrainSpec,front:number,y:number){
+  const flat=f.number==='5111',round=f.number==='311047',old=flat||round
+  const white=f.number==='312025'
+  const rows=round?[[.933,.43],[.822,.446],[.654,.42],[.532,.321],[.465,.161],[.451,.004],[.336,.004]]:
+    flat?[[.933,.39],[.797,.39],[.784,.766],[.537,.736],[.48,.633],[.471,.004],[.208,.004]]:
+    white?[[.933,1.26],[.693,1.268],[.551,1.29],[.514,1.351]]:
+    [[.933,1.256],[.713,1.256],[.517,1.31],[.449,1.369]]
+  const mat=old?alloy:paint
+  const surface=white?f.body:round?0xb5b3aa:flat?0xa9aba4:0x1756a1
+  const fascia=old?.071:.159
+  if(!old){
+    m.housing(rubber,0x16191e,[0,.748,front+.286],[2.692,.562,.244],.084)
+    m.housing(trim,0x343538,[0,.343,front+.375],[2.707,.337,.258],.028)
+    m.box(trim,0x1c2025,[0,.19,front+.264],[2.646,.051,.098])
+  }
+  for(const d of sides){
+    const row=([h,width]:number[]):V[]=>{
+      const k=(.925-h)*.076
+      return [[d*width,h,front+fascia+k],[d*1.374,h,front+.148+k],[d*1.488,h,front+.214+k],
+        [d*1.541,h,front+.305+k],[d*1.56,h,front+.485],[d*1.56,h,front+1.081]]
+    }
+    for(let k=1;k<rows.length;k++){
+      const p=row(rows[k-1]),q=row(rows[k])
+      m.loft(mat,surface,p,q)
+      if(rows[k][1]>.008&&rows[k-1][1]>.008)m.rod(trim,0x494846,p[0],q[0],.012,6)
+    }
+    const lower=row(rows.at(-1)!)
+    for(let i=1;i<lower.length;i++)m.rod(trim,0x696961,lower[i-1],lower[i],.012,6)
+    if(old){
+      // Lifting sockets and recessed inspection covers below the lamps.
+      const u=d*(round?.904:1.022)
+      m.housing(trim,0x525453,[u,.788,front+.117],[.212,.239,.093],.063)
+      m.rod(rubber,dark,[u,.805,front+.084],[u,.805,front+.058],.077,12)
+      m.rod(alloy,0xadaba7,[u,.805,front+.07],[u,.805,front+.042],.041,10)
+      if(flat)m.ring(trim,steel,flatAt(front+.131),d*.832,.398,.25,.279,.011,.006)
+    }else{
+      const u=d*.89
+      m.housing(trim,0x2f3336,[u,.803,front+.115],[.391,.286,.253],.044)
+      for(let k=0;k<5;k++)m.box(trim,0x53565a,[u,.691+k*.055,front-.026],[.344,.022,.072])
+      for(const s of sides)m.rod(alloy,0x959698,[u+s*.164,.686,front+.004],[u+s*.164,.686,front-.019],.019,7)
+      m.box(trim,0x30363b,[d*.359,.75,front+.088],[.092,.445,.143])
+      m.rod(trim,0x575c5d,[d*.42,.813,front-.044],[d*.463,.566,front+.019],.029,7)
+      m.tube(rubber,0x222426,[[d*.326,.79,front+.07],[d*.362,.633,front-.039],[d*.438,.55,front-.076],
+        [d*.682,.488,front-.099],[d*.857,.489,front-.031],[d*.954,.564,front+.027],[d*.978,.715,front+.06]],.024,9)
+      m.box(trim,0x5a5e5d,[d*.402,.612,front-.049],[.145,.067,.093])
+      m.rod(alloy,0x756d56,[d*.473,.552,front-.04],[d*1.082,.378,front+.066],.011,5)
+      for(const s of sides)m.box(trim,0x4d5353,[d*.789+s*.063,.397,front+.224],[.024,.297,.06])
+    }
+  }
+  if(round||white){
+    // A soft protective hood over the mechanical coupler. Unequal folds
+    // keep the raised corners distinct from the flat front of the skirt.
+    const ring=(z:number,w:number,h:number,shift:number):V[]=>{
+      const profile=[[1,.42],[.74,.91],[.02,1],[-.83,.773],[-1,.13],[-.784,-.79],[-.42,-1],[.623,-.971],[.899,-.44]]
+      return profile.map(([a,b],i)=>[w*a+shift,y+b*h-.068,front+z+.036*Math.sin(i*19+z*7)])
+    }
+    const a=ring(.112,.287,.215,0),b=ring(-.197,.263,.213,.021),c=ring(-.356,.181,.201,-.017)
+    m.loft(rubber,0x202328,a,b,true);m.loft(rubber,0x292a2f,b,c,true)
+    for(let i=0;i<c.length;i++){
+      const j=(i+1)%c.length,q:V=[.012,y-.094,front-.336]
+      m.quad(rubber,i%2?0x2f3134:0x222426,c[i],c[j],q,q)
+    }
+  }
+  if(round)m.tube(rubber,dark,[[.536,.862,front+.022],[.575,.525,front-.041],[.69,.493,front-.063],[.969,.527,front-.031],[1.057,.571,front+.012],[1.109,.803,front+.04]],.022)
+  if(flat){
+    // Narrow stepped sill, opening for the automatic coupler and jumper
+    // draped across the skirt on the early 5000-series face.
+    for(const d of sides){
+      m.box(alloy,0x878883,[d*.972,.943,front+.091],[1.155,.143,.087])
+      m.box(chrome,0xb4b6b6,[d*.969,1.016,front+.074],[1.158,.019,.071])
+      m.box(trim,0x494a45,[d*.377,.605,front+.085],[.449,.072,.108])
+      m.box(alloy,0x89867d,[d*.524,.776,front+.083],[.113,.173,.054])
+      m.rod(rubber,dark,[d*.524,.789,front+.067],[d*.524,.789,front+.033],.043,10)
+    }
+    m.rod(alloy,0x858375,[-.623,.831,front+.141],[-.562,.686,front-.088],.051,12)
+    m.tube(rubber,0x202022,[[-.562,.686,front-.088],[-.489,.53,front-.124],[-.358,.406,front-.147],
+      [-.244,.367,front-.151],[-.093,.346,front-.15],[.103,.367,front-.128]],.031,9)
+    m.rod(alloy,0x8a8178,[.078,.367,front-.128],[.231,.403,front-.105],.043,10)
+    m.rod(trim,0x535350,[.184,.403,front-.105],[.195,.56,front+.139],.011,6)
+  }
+}
+
 function endGear(m:CoachMesh,f:TrainSpec,g:CarSpace){
   if(f.code==='E'){oedoGear(m,f,g);return}
   const base=f.floor-.225,front=-f.length/2,y=base-.107
-  m.box(trim,dark,[0,y+.013,front+.321],[1.574,.26,.521])
+  m.box(trim,dark,[0,y+.013,front+(f.code==='K1'?.455:.321)],[1.574,.26,.521])
   if(!'GME'.includes(f.code))m.box(rubber,0x090e13,[0,y-.186,front+.528],[1.841,.59,.128])
   m.box(trim,frame,[0,y,front+.066],[.417,.302,.241])
   m.box(trim,0x777d7c,[0,y,front-.025],[.332,.265,.231])
   const near=front-.15
-  if(m.detailed)couplerDetail(m,f,0,y,near)
+  if(m.detailed&&f.code!=='K1')couplerDetail(m,f,0,y,near)
   m.ring(alloy,0x9f9e96,flatAt(near),0,y,.334,.255,.029,.037)
   m.round(rubber,0x161719,flatAt(near+.005),0,y,.279,.196,.019)
   m.rod(trim,0x888780,[-.062,y,near],[.018,y,near-.149],.077,8,.041)
   m.box(chrome,steel,[.086,y-.033,near-.028],[.085,.086,.089])
   m.box(trim,0x6a7175,[0,y-.196,front-.037],[.331,.099,.157])
+  if(f.code==='K1')return korailApron(m,f,front,y)
   const width=g.half-.044
   for(const d of sides){
     for(const k of sides)m.rod(trim,dark,[.13*d,y+k*.087,near],[.13*d,y+k*.087,near-.013],.018,6)
@@ -202,17 +288,6 @@ function endGear(m:CoachMesh,f:TrainSpec,g:CarSpace){
         m.box(paint,f.body,[d*.788,base-.047,front+.237],[.896,.096,.167])
         m.box(trim,0x1b2221,[d*.781,base+.028,front+.127],[.931,.019,.016])
       }
-      continue
-    }
-    if(f.code==='K1'){
-      const old=f.number==='5111'||f.number==='311047'
-      const edge=old?.51:1.27
-      const row=(y:number,k:number):V[]=>[[d*(edge+k),y,front+.159],[d*1.409,y,front+.213],[d*1.517,y,front+.303],[d*1.55,y,front+.49],[d*1.55,y,front+.923]]
-      m.loft(paint,f.body,row(base+.011,0),row(old?.34:.556,-.072))
-      m.box(trim,old?0x686965:0x262626,[0,.311,front+.365],[2.482,.319,.245])
-      m.box(rubber,dark,[d*.882,.739,front+.149],[.35,.238,.236])
-      for(let k=0;k<5;k++)m.box(trim,0x515256,[d*.882,.642+k*.049,front+.021],[.328,.017,.056])
-      m.tube(rubber,0x232122,[[d*.385,.746,front],[d*.471,.532,front-.038],[d*.708,.462,front-.01],[d*.891,.534,front+.05],[d*.889,.672,front+.086]],.022,8)
       continue
     }
     // Plow/skirt is open at the coupler and follows the front corner taper.
@@ -256,6 +331,26 @@ function connector(m:CoachMesh,f:TrainSpec,z:number,sign:number){
 export function equipment(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
   const b=f.floor,L=f.length
   m.box(trim,frame,[0,b-.198,(g.front+g.back)/2],[f.width-.106,.182,g.back-g.front])
+  if(f.code==='Kj'||f.code==='Kn'){
+    rubberEquipment(m,f)
+    connector(m,f,g.back,1)
+    if(!cab)connector(m,f,g.front,-1)
+    return
+  }
+  if(f.code==='Kk'){
+    // A single ART car has an outward-facing end on both sides, no gangway.
+    for(const d of sides){
+      const z=d*(L/2-2.75)
+      bogie(m,f,z)
+      m.box(trim,0x373d41,[0,.191,z],[.692,.342,1.634])
+      m.box(alloy,0x686963,[0,.003,z],[.591,.038,1.518])
+      m.box(paint,0x184ca4,[d*(g.half-.067),.682,0],[.127,.139,L-.796])
+      m.housing(alloy,0xc9cdcd,[0,f.height+.063,d*4.12],[1.85,.21,3.844],.103)
+      m.box(trim,0x626767,[d*.979,f.height+.03,d*4.12],[.124,.098,3.205])
+    }
+    m.box(trim,steel,[0,.523,0],[2.691,.305,L-8.807])
+    return
+  }
   if(m.distant){
     m.box(trim,0x40474b,[0,b-.411,0],[f.width-.419,.372,L-7.5])
     const radius=f.code==='E'?.305:.398
@@ -299,10 +394,20 @@ export function equipment(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
   else connector(m,f,g.front,-1)
   if(f.wire) {
     if(f.code==='K1'){
-      for(const z of (cab?[-7.58,-1.01,5.96]:[-4.67,4.67])){
-        m.housing(alloy,0xd3d4d2,[0,f.height+.142,z],[1.638,.443,2.747],.167)
+      const legacy=f.number==='5111'||f.number==='311047'
+      const first=legacy?-6.83:-7.78
+      for(const z of (cab?[first,-1.01,5.96]:[-4.67,4.67])){
+        const height=legacy?.382:.515
+        const unit=legacy?0x9e9d99:0xc9cace
+        m.housing(alloy,unit,[0,f.height+height/2-.074,z],[1.638,height,2.747],.176)
+        if(!legacy)m.housing(alloy,0x979b9f,[0,f.height+height/2-.071,z-.823],[1.65,height+.006,.257],.17)
+        if(z===first){
+          m.rod(trim,0xa99d85,[0,f.height-.065,z-1.591],[0,f.height+.102,z-1.591],.085,16)
+          m.rod(alloy,0x9c9994,[0,f.height+.102,z-1.591],[0,f.height+.124,z-1.591],.067,10)
+        }
         for(const d of sides){
           m.box(trim,0x45484a,[d*.823,f.height+.142,z],[.014,.196,1.769])
+          for(let j=0;j<=5;j++)m.box(alloy,unit,[d*.842,f.height+.142,z-.88+.352*j],[.018,.202,.023])
           for(let j=0;j<6;j++)m.box(alloy,steel,[d*.835,f.height+.059+j*.034,z],[.021,.012,1.768])
         }
       }

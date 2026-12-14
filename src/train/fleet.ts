@@ -32,7 +32,7 @@ const silver=0xc8d0d4
 function car(code:string, series:string, number:string, count:number, length:number, width:number,height:number,floor:number,gauge:number,
              doorCount:number,doorWidth:number,body:number,band:number,accent:number,seat:number,back:number,deck:number,grip:number){
   // The same door stations are used on every car, including the two end cars.
-  const pitch=code==='Ka'?4.22:code==='Kj'?4.45:code==='E'?5.11:code==='S'?4.82:doorCount===4?4.72:length===18?6:5.18
+  const pitch=code==='Ka'?4.22:code==='Kj'?3.95:code==='E'?5.11:code==='S'?4.82:doorCount===4?4.72:length===18?6:5.18
   const doors=Array.from({length:doorCount},(_,i)=>(i-(doorCount-1)/2)*pitch)
   const wire=/^K[bj-np]/.test(code)||code==='M'||code==='G'?0:code==='E'?3.60:4.60
   fleet[code]={code,series,number,count,length,width,height,floor,gauge,wire,doors,doorWidth,body,band,accent,seat,back,deck,grip}
@@ -52,11 +52,19 @@ car('I','6500','6510-8',8,20,2.78,3.63,1.13,1.067,4,1.30,silver,0x0068e8,0x124ea
 car('S','10-300','10-450',10,20,2.77,3.64,1.13,1.372,4,1.30,silver,0x7ebc31,0x285d93,0x467e77,0x519171,0x777c77,0xe9e8dd)
 car('E','12-600','12-691',8,16.5,2.49,3.138,.80,1.435,3,1.30,silver,0xb82c61,0xd87192,0x972b53,0xb63968,0x444b60,0xefede2)
 
+// Car pitch, shell width and roof excluding rooftop air conditioners.
+// U Line uses the 26.14 m two-car pitch from the system description.
+// The shell and projecting coupler do not occupy the full pitch.
+const lightRail:Record<string,[number,number,number,number]>={
+  Kj:[13.07,2.076,3.483,3],
+  Kk:[16.13,3.2,3.602,3],
+  Kn:[9.64,2.4,3.5,2]
+}
 for(const [code,[series,count,,body,band,accent,seat]] of Object.entries(stock)){
   const small=/^K[bj-np]/.test(code)
-  const length=small?(code==='Kk'?17:code==='Kj'?11:13.6):code==='Ka'?18:20
-  car(code,series,code==='K1'?'312025':series.slice(0,-2)+'17',count,length,small?2.65:code==='Ka'?2.8:3.12,
-    small?3.51:3.75,small?.98:1.15,1.435,small?code==='Kk'?3:2:4,1.3,body,band,accent,seat,seat,0x858c93,0xececea)
+  const [length,width,height,doors]=lightRail[code]??(small?[13.6,2.65,3.51,2]:code==='Ka'?[18,2.8,3.75,4]:[20,3.12,3.75,4])
+  car(code,series,code==='K1'?'312025':series.slice(0,-2)+'17',count,length,width,height,
+    small?.98:1.15,1.435,doors,1.3,body,band,accent,seat,seat,0x858c93,0xececea)
 }
 
 car('KeX','1000','1017',6,20,3.12,3.75,1.15,1.435,2,1.3,0xe6eef2,0xe98231,0x305380,0x305380,0x426aa0,0x818a99,0xcccccc)

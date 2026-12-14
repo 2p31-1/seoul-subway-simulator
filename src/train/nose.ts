@@ -23,8 +23,6 @@ const styles:Record<string,FaceStyle>={
   Ke:{width:.963,curve:.282,rake:.38,seams:[-.19,.19]},
   Kf:{width:.949,curve:.235,rake:.24,seams:[-.21,.21]},
   Kg:{width:.945,curve:.29,rake:.304,seams:[-.2,.2]},
-  Kj:{width:.971,curve:.115,rake:.07,seams:[-.21,.21]},
-  Kk:{width:.959,curve:.128,rake:.088,seams:[-.22,.22]},
   Ko:{width:.956,curve:.355,rake:.46,seams:[-.23,.23]},
   Kp:{width:.941,curve:.33,rake:.27,seams:[-.18,.18]},
   K2:{width:.942,curve:.28,rake:.09,seams:[-.223,.223]},

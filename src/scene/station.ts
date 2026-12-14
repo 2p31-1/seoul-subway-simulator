@@ -58,6 +58,7 @@ export class Station {
   private readonly stacked:boolean
   private readonly elevated:boolean
   private readonly outdoor:boolean
+  private readonly gangnam:boolean
   private readonly aprons:Apron[]=[]
   private readonly noryangjin?:Apron[]
   private readonly metal:boolean
@@ -87,6 +88,7 @@ export class Station {
     this.shibuya=st.stop.code==='G01'
     this.elevated=st.outside
     this.outdoor=st.outside&&c.line.code.startsWith('K')
+    this.gangnam=c.line.code==='K2'&&st.stop.code==='222'
     this.metal=['H','M','Z','E','N','I'].includes(c.line.code)
     this.gap=st.siding==='outer'?sidingAt(c,st.d):gapAt(c,st.d)
     this.edge=st.edge
@@ -244,7 +246,10 @@ export class Station {
         }
         if(!this.elevated){
           const h=2.49
-          if(isLabel){
+          if(isLabel&&this.gangnam){
+            b.box('steel',d,x+.037*sign,h,.074,1.363,2.48,0x8a8a81)
+            b.face(this.labels.nameFor(sign<0),d,x+.076*sign,h,2.42,1.291,facing)
+          }else if(isLabel){
             b.box('steel',d,x+.073*sign,h,.126,.861,3.96,0x333c44)
             b.face(this.labels.nameFor(sign<0),d,x+.145*sign,h,3.83,.8,facing)
           }else if(index%5===2&&side<0){
@@ -296,6 +301,14 @@ export class Station {
       const x=edgeX+s*.17
       if(korea){
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,this.a,this.z,animated?[this.slideA,this.slideB]:undefined)
+        if(this.gangnam){
+          // White metal lining closes the gap above the doors at Gangnam.
+          const base=f+2.92,q=x-s*.115
+          b.sweep('base',this.a,this.z,[[q,base],[q,this.y],[x+s*.12,this.y],[x+s*.12,base]],0xd9dad3)
+          for(const v of [q-s*.008,x+s*.128])for(let y=base+.12;y<this.y;y+=.334)
+            b.sweep('base',this.a,this.z,[[v,y],[v,y+.012]],0x80827f)
+          for(let t=this.a;t<this.z;t+=2.4)b.box('steel',t,x,(this.y+base)/2,.259,this.y-base,.019,0x858681)
+        }
         return
       }
       let cursor=this.a+.32
@@ -375,10 +388,37 @@ export class Station {
     const height=y-f
     const start=st.d-count*6.2
     const stairs=st.d-9.5
+    // Two banks of eight four-sided screens are set back from the edge
+    // along the Shinbundang transfer at the Yeoksam end of Gangnam.
+    const ad=this.labels.towerAd
+    const pillarX=(x:number)=>x+(x===column?-1:1)*.54
+    if(ad)for(const x of [column,gap-column]){
+      const q=pillarX(x),d=st.d-this.c.dir*7.5*6.2
+      b.box('rubber',d,q,f+2.98,1.65,.42,44.9,0x12181e)
+      b.box('base',d,q,f+3.22,1.71,.08,44.97,0x373a3b)
+      for(const k of [-1,1])b.box('lamp',d,q+k*.812,f+3.11,.047,.105,44.9,0x96cee7)
+    }
     for(let i=0;i<count*2+1;i++){
       const d=start+i*6.2
       const nearStair=d>stairs-1.5&&d<stairs+10.4
       const far=s<0?gap-column:gap-e-2.5
+      const towardYeoksam=(count-i)*this.c.dir
+      if(ad&&towardYeoksam>=4&&towardYeoksam<=11){
+        for(const x of [column,far]){
+          const q=pillarX(x)
+          b.box('base',d,q,(y+f)/2,1.21,height,1.21,0xa0a5a6)
+          b.box('rubber',d,q,f+1.42,1.41,2.84,1.41,0x13171d)
+          b.box('steel',d,q,f+.08,1.42,.16,1.42,0x565e62)
+          for(const k of [-1,1]){
+            b.face(ad,d,q+k*.709,f+1.35,1.28,2.08,k*HALF)
+            b.face(ad,d+k*.709,q,f+1.35,1.28,2.08,k===1?PI:0)
+            b.box('lamp',d,q+k*.708,f+2.58,.016,.17,1.28,0xa4d6fc)
+            b.box('lamp',d+k*.708,q,f+2.58,1.28,.17,.016,0xa4d6fc)
+          }
+          b.face('shadow',d,q,f+.024,2.8,2.8,0,0xffffff,-HALF)
+        }
+        continue
+      }
       for(const x of this.stacked?[column]:[column,far]){
         if(s>0&&Math.abs(x-column)<1&&x!==column)continue
         if(s>0&&nearStair&&Math.abs(x-center)<1.25)continue
@@ -583,6 +623,7 @@ export class Station {
       const h=Math.min(3.96,this.floor+2.57)
       const korea=!!this.labels.header
       if(korea&&d>=st.d-11.8&&d<st.d+1)continue
+      if(this.gangnam&&Math.abs((d-st.d)*this.c.dir+46.5)<25)continue
       const exit=!korea&&j%3===2
       const key=exit?this.labels.exit:this.labels.platform
       const width=exit?2.08:2.54

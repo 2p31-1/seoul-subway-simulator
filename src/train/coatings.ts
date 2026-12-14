@@ -304,9 +304,11 @@ const labels=`
     // Body number on the outer face of the windscreen, viewed from the cab.
     if(vCar.z<.58-railSize.z && vCarEye.z>0.0) discard;
     bool dark=railDarkText||vRail.w==6.0;
-    if(dark ? diffuseColor.r>.70 : diffuseColor.r<.13) discard;
-    outgoingLight=railDarkText?vec3(.011,.009,.008):
-      dark?diffuseColor.rgb*.52+totalDiffuse*.32:diffuseColor.rgb*.49+totalDiffuse*.42+totalSpecular*.16;
+    if(dark ? diffuseColor.r>(railDarkText?.70:.35) : diffuseColor.r<.13) discard;
+    if(railDarkText)outgoingLight=vec3(.011,.009,.008);
+    else if(dark)outgoingLight=diffuseColor.rgb*.25+totalDiffuse*.29;
+    else if(railCloth==4.0)outgoingLight=diffuseColor.rgb*.49+totalDiffuse*.42+totalSpecular*.16;
+    else outgoingLight=diffuseColor.rgb*.31+totalDiffuse*.53+totalSpecular*.27;
   } else {
     outgoingLight=diffuseColor.rgb*.78+totalDiffuse*.43+totalSpecular*.17;
   }
@@ -387,6 +389,13 @@ const glazing=`
   if(windscreen&&outside>.5) {
     float ceramic=smoothstep(1.64,1.924,vHeight);
     outgoingLight*=mix(.88,.56,ceramic);
+    if(railCloth==4.0||railProfile==5.0) {
+      // Graduated blue sun strip, visible only through the outside glass.
+      float screen=smoothstep(1.57,1.74,vHeight);
+      vec3 tint=mix(vec3(.008,.022,.034),vec3(.001,.019,.06),screen);
+      outgoingLight=outgoingLight*vec3(.69,.81,.92)+tint;
+      diffuseColor.a=mix(.938,.972,screen);
+    }
     diffuseColor.a=mix(diffuseColor.a,.94,ceramic);
   }
   if(vRail.w>12.5){
@@ -410,7 +419,7 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
   const bays=new Vector4(spec.doors[0],spec.doors[1]-spec.doors[0],spec.doorWidth/2,0)
   const seat=new Color(spec.back)
   const cloth=spec.code==='K1'?4:spec.code==='G'?0:'MYS'.includes(spec.code)?1:'HCTI'.includes(spec.code)?2:3
-  const profile=({G:1,M:2,H:3,E:4} as Record<string,number>)[spec.code]??0
+  const profile=({G:1,M:2,H:3,E:4,Kj:5,Kn:5,Kk:5} as Record<string,number>)[spec.code]??0
   const benchLength=bays.y-spec.doorWidth-.222
   const pitch=benchLength/Math.max(1,Math.round(benchLength/.457))
   const motion=new Vector4()

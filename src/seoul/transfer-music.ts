@@ -1,6 +1,6 @@
 // Original transfer cues. Each row is an onset in twelfths of a bar,
 // MIDI pitch, length in subdivisions and relative emphasis. The two
-// arrangements share a two-second opening for the following PA voice.
+// arrangements leave space for the following PA voice.
 type Note=[at:number,pitch:number,length:number,accent?:number]
 const rail:Note[]=[
   [0,74,1.8],[1.87,76,.82,.8],[2.91,79,2.7],[5.73,81,.45,.65],[6.09,79,1.65],
@@ -20,6 +20,9 @@ const metro:Note[]=[
 // A small bank of harmonic spectra. Read the same phase from a bright
 // and a pure table so that the upper partials die away after a pluck.
 const sampleRate=24000
+const tempoFor=(rate:number)=>Math.min(1.55,Math.max(1,rate||1))
+const leadBeats=20.4
+export const transferLead=(rate:number)=>leadBeats/(6*tempoFor(rate))
 const size=4096
 function table(partials:number[]){
   const samples=new Float32Array(size)
@@ -123,7 +126,7 @@ function arrange(ctx:AudioContext,korail:boolean,tempo:number){
   }
 
   // A short pair of diffuse reflections and a gentle PA bandwidth limit.
-  // The voice comes forward after the opening bar. Fade out the final chord.
+  // Duck just before the scheduled voice. Fade out the final chord.
   const buffer=ctx.createBuffer(2,frames,sampleRate)
   for(let channel=0;channel<2;channel++){
     const out=buffer.getChannelData(channel)
@@ -135,7 +138,7 @@ function arrange(ctx:AudioContext,korail:boolean,tempo:number){
       low+=.033*(signal-low)
       speaker+=.77*(signal-low-speaker)
       const beat=i/tick
-      const duck=1-.78*Math.min(1,Math.max(0,(beat-10.65)/2.4))
+      const duck=1-.78*Math.min(1,Math.max(0,(beat-leadBeats+2.4)/2.4))
       const tail=Math.min(1,(48-beat)/8)
       out[i]=.34*Math.tanh(speaker*.79)*duck*tail*tail
     }
@@ -146,7 +149,7 @@ function arrange(ctx:AudioContext,korail:boolean,tempo:number){
 const cues=new WeakMap<AudioContext,Map<string,AudioBuffer>>()
 export function transferMusic(ctx:AudioContext,korail:boolean,volume:number,rate:number):()=>void{
   if(!(volume>0)||ctx.state==='closed')return ()=>{}
-  const tempo=Math.min(1.55,Math.max(1,rate||1))
+  const tempo=tempoFor(rate)
   const key=String(korail)+'/'+tempo
   let cache=cues.get(ctx)
   if(!cache){cache=new Map();cues.set(ctx,cache)}

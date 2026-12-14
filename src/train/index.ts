@@ -1,4 +1,5 @@
 import type {CabDisplay} from '../seoul/dispatch.ts'
+import {automatedEnd,openEnd} from './automated'
 import {RouteMonitor} from './metro-desk.ts'
 import {metroDesk} from './metro-display.ts'
 import { Group, Mesh, Vector3, type BufferGeometry } from 'three'
@@ -69,7 +70,10 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
     if(f.code==='Kp'){
       for(const x of [-.92,.92])m.box(alloy,0x44474c,[x,.38,0],[.62,.68,f.length-.35])
     }else equipment(m,f,g,cab)
-    if(cab){
+    if(cab&&openEnd(f.code)){
+      automatedEnd(m,f,g,type==='rear')
+      if(f.code==='Kk')automatedEnd(m,f,g,true,true)
+    }else if(cab){
       nose(m,f,g,type==='rear')
       if(detailed&&type==='lead')driverCab(m,f,g)
       else driverCab(m,f,g,true)
@@ -113,7 +117,7 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
     let saloon=saloons.get(type)
     if(!saloon){
       saloon=buildCoach(type,true)
-      if(type==='lead'){
+      if(type==='lead'&&!openEnd(f.code)){
         const leverMesh=new CoachMesh()
         masterHandle(leverMesh,f.code.startsWith('K'))
         lever=remember(leverMesh.build(materials.coatings,'master controller'))
