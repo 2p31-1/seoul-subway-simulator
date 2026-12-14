@@ -29,15 +29,22 @@ function bench(m:CoachMesh,f:TrainSpec,s:number,a:number,b:number,priority=false
   for(let j=0;j<count;j++){
     const z=a+pitch*(j+.5),pink=!first&&!priority&&j===(s===1?0:count-1)
     const color=pink?0xf183b3:back
-    const shape=(u:number,outer:boolean)=>(outer?shell:face).map(([d,h],k):V=>{
-      const edge=Math.abs(u),t=outer?0:first?.015-.034*edge**6:-.01+.022*edge**3
-      return frame(z+pitch*u*(outer?.498:first?.496:.438),h+(k>=4&&k<=10?t:0),
-        d+(k>=11&&k<=15?t:0)+(outer?0:.009))
+    const shape=(u:number,outer:boolean)=>(first?face:shell).map(([d,h],k):V=>{
+      const edge=Math.abs(u)
+      if(!first){
+        // Identical sample counts keep the white rim aligned to the insert.
+        // The seat and back pads project from the plastic, including the
+        // shallowest point at the centre of the moulded seat.
+        const pad=outer?0:.014+.011*edge**3
+        return frame(z+pitch*u*(outer?.498:.438),h+(k>=4&&k<=10?pad:0),d+(k>=10&&k<=13?pad:0))
+      }
+      const t=.015-.034*edge**6
+      return frame(z+pitch*u*.496,h+(k>=4&&k<=10?t:0),d+(k>=11&&k<=15?t:0)+.009)
     })
     if(!first){
       m.loft(lining,white,shape(-1,true),shape(1,true),true)
       // A narrow white moulding remains visible between adjacent shells.
-      for(const side of sides)m.loft(lining,white,shape(side,true),shape(.93*side,false),true)
+      for(const side of sides)m.loft(lining,white,shape(side,true),shape(side,false),true)
     }
     const finish=first?upholstery:gel
     const steps=first?8:5
@@ -83,9 +90,9 @@ function bench(m:CoachMesh,f:TrainSpec,s:number,a:number,b:number,priority=false
   }
   const A=frame(a,1.793,.142),B=frame(a,2.168,.329)
   m.loft(lining,0xe6e7e5,[A,B],[frame(b,1.793,.142),frame(b,2.168,.329)])
-  if(first&&!priority){
+  if(!priority){
     const p=(k:number,h:number):V=>frame(mid+s*(k-.5)*1.38,1.81+.338*h,.158+.17*h)
-    m.card(sticker,placard.ad2,p(0,1),p(1,1),p(1,0),p(0,0))
+    m.card(sticker,mid*s>0?placard.ad2:placard.ad0,p(0,1),p(1,1),p(1,0),p(0,0))
   }
 }
 
@@ -131,11 +138,16 @@ function ceiling(m:CoachMesh,f:TrainSpec,g:CarSpace){
     for(let j=-6;j<=6;j++)m.box(rail,0xacaeac,[j*.024,t-.069,z],[.011,.02,l/12-.135])
     if(n%3===1)m.rod(lining,0xededec,[.246,t-.062,z],[.246,t-.092,z],.062,14)
   }
-  if(first)for(const z of [-4.6,4.6]){
-    m.housing(lining,white,[0,t-.178,z],[1.091,.264,.118],.024)
+  const legacy=['311047','5111'].includes(f.number)
+  for(const z of [-4.6,4.6]){
+    const y=t-(legacy?.178:.227)
+    m.housing(lining,white,[0,y,z],[1.091,legacy?.264:.346,.118],.021)
+    m.box(rubber,0x25272b,[0,y,z],[1.015,legacy?.207:.306,.124])
     for(const s of sides){
       m.box(rail,steel,[s*.398,t-.051,z],[.031,.116,.064])
-      m.sticker(monitor,screen.travel,flatAt(z+s*.062),0,t-.18,s*.878,.181)
+      m.sticker(monitor,screen.travel,flatAt(z+s*.064),0,y,s*.988,legacy?.181:.278)
+      for(let i=-3;i<=3;i++)
+        m.box(rubber,0x434547,[s*.524,y+i*.017,z],[.017,.006,.12])
     }
   }
 }

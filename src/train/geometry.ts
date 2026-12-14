@@ -32,6 +32,7 @@ export const sticker: Finish = [.5, .02, .54, 0]
 export const monitor: Finish = [.31, .02, 1.5, 0]
 export const board: Finish = [.53, .025, .22, 0]
 export const glyph: Finish = [.36, .33, .16, 0]
+export const darkGlyph: Finish = [.36, .33, .16, 6]
 export const glassNote: Finish = [.57, .02, .51, 11]
 export const ink: Finish = [.51, .05, .10, 0]
 export const pane: Finish = [.09, .01, .01, 0]
@@ -158,7 +159,7 @@ export class CoachMesh {
   quad(f:Finish,c:number,a:V,b:V,d:V,e:V,tex?:UV[],normals?:V[],weights=vertexWeights) {
     if(this.reversed&&f===loop)f=reverseLoop
     if(this.reversed&&f===strap)f=reverseStrap
-    const pack = f===pane||f===window||f===frit ? this.data.glass : f===sticker||f===ink||f===board||f===glyph||f===glassNote ? this.data.atlas : f===monitor ? this.data.screen : this.data.body
+    const pack = f===pane||f===window||f===frit ? this.data.glass : f===sticker||f===ink||f===board||f===glyph||f===darkGlyph||f===glassNote ? this.data.atlas : f===monitor ? this.data.screen : this.data.body
     const i=pack.pos.length/3
     const n=normals ? normals[0] : unit(cross(minus(d,a),minus(e,b)))
     pack.vertex(a,n,tex?.[0]||blankUV,c,f,this.slide,weights[0])

@@ -182,7 +182,7 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
     m.slide=[0,0]
   }
   const ledY=b+dh+.116
-  const boardW=Math.min(D-.07,1.14)
+  const boardW=Math.min(D-.07,f.code.startsWith('K')?.676:1.14)
   if(f.code==='K1'||f.code==='K2'){
     m.box(lining,0xe3e4df,[i-side*.024,ledY,z],[.056,.25,D+.05])
     m.sticker(sticker,placard.ad1,sideAt(i-side*.055),z,ledY,side*1.162,.216)

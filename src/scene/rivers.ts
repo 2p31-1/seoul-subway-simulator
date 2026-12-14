@@ -71,13 +71,17 @@ function structure(c:Course,kit:Surfaces,start:number,end:number,truss:boolean){
   return b.finish()
 }
 const waterVertex=`
+#include <fog_pars_vertex>
 varying vec3 vPos;
 void main(){
   vec4 p=modelMatrix*vec4(position,1.);
   vPos=p.xyz;
-  gl_Position=projectionMatrix*viewMatrix*p;
+  vec4 mvPosition=viewMatrix*p;
+  gl_Position=projectionMatrix*mvPosition;
+  #include <fog_vertex>
 }`
 const waterPixel=`
+#include <fog_pars_fragment>
 varying vec3 vPos;
 uniform float phase;
 uniform vec3 tint;
@@ -128,6 +132,7 @@ void main(){
     light=mix(light,city*vec3(.27,.29,.31),reflection*mask*(.26+.66*f));
   }
   gl_FragColor=vec4(light,1.);
+  #include <fog_fragment>
 }`
 export class Rivers{
   private material:T.ShaderMaterial
@@ -138,6 +143,7 @@ export class Rivers{
   private lastEye=new T.Vector3(Infinity,0,0)
   private lastView=new T.Quaternion()
   private mirrorHeight=0
+  private haze=-1
   private mode?:LightMode
   private sections:[number,number][]=[]
   private meshes:T.Mesh[]=[]
@@ -149,7 +155,8 @@ export class Rivers{
   private scene:T.Scene
   constructor(c:Course,kit:Surfaces,scene:T.Scene){
     this.c=c;this.kit=kit;this.scene=scene;this.events=spans(c)
-    this.material=new T.ShaderMaterial({vertexShader:waterVertex,fragmentShader:waterPixel,uniforms:{
+    this.material=new T.ShaderMaterial({vertexShader:waterVertex,fragmentShader:waterPixel,fog:c.line.code.startsWith('K'),uniforms:{
+      ...T.UniformsUtils.clone(T.UniformsLib.fog),
       phase:{value:0},tint:{value:new T.Color(0xffffff)},
       reflectedCity:{value:null},mirrorVP:{value:new T.Matrix4()},reflection:{value:0}
     }})
@@ -229,9 +236,10 @@ export class Rivers{
     const [a,b]=this.sections[i],y=this.meshes[i].position.y
     if(camera.position.y<y)return
     uniforms.reflection.value=Math.min(1,(d-a+300)/150,(b-d+300)/150)
-    if(this.mode===mode&&this.mirrorHeight===y&&camera.position.distanceToSquared(this.lastEye)<121&&
+    const haze=this.scene.fog instanceof T.FogExp2?this.scene.fog.density:0
+    if(this.haze===haze&&this.mode===mode&&this.mirrorHeight===y&&camera.position.distanceToSquared(this.lastEye)<121&&
       camera.quaternion.angleTo(this.lastView)<.075)return
-    this.mode=mode;this.mirrorHeight=y
+    this.mode=mode;this.mirrorHeight=y;this.haze=haze
     this.lastEye.copy(camera.position);this.lastView.copy(camera.quaternion)
     const view=this.virtual
     view.layers.set(mirrorLayer)

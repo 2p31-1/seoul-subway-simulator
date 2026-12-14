@@ -123,12 +123,12 @@ export class Hud {
             <div id="hint" class="glass"></div>
             <div class="glass views">${views.map(([key,ja,en,ic],i)=>
               `<button type="button" data-view="${key}" aria-label="${tr(ja+'視点',en+' view')}" title="${tr(ja+'（'+(i+1)+'）',en+' ('+(i+1)+')')}">${icon(ic,17)}<span>${tr(ja,en)}</span></button>`
-            ).join('')}</div>
+            ).join('')}${/^K[2-8]/.test(this.sim.plan.line.code)?`<button id="desk-view" data-act="dispatch" title="열차 위치·시각표 (6)" aria-label="열차 위치·시각표">${icon('Route',17)}<span>열차 위치</span></button>`:''}</div>
           </div>
           <div class="console glass">
             <button id="mode-swap" data-act="swap" title="${tr('乗車・運転の切り替え（C）','Switch between riding and driving (C)')}"></button>
             <div id="driver">
-              <button class="key-action" data-act="door" id="door"></button>
+              <div class="departure-keys"><button class="key-action" data-act="door" id="door"></button><button class="key-action" id="ato" data-act="ato" hidden></button></div>
               <div class="keys-drive">
                 <button data-act="brake" title="${tr('ブレーキ側（↓ / S）','Reduce power or increase braking (↓ / S)')}" aria-label="${tr('ブレーキ','Brake')}">${icon('ChevronsDown',19)}<span>${tr('制動','Brake')}</span></button>
                 <button data-act="neutral" title="${tr('惰行（N）','Coast (N)')}" aria-label="${tr('惰行','Coast')}">N</button>
@@ -169,6 +169,7 @@ export class Hud {
     this.prev=''
   }
   view(key:CameraType,car=0,sitting=false){
+    this.root.querySelector('#desk-view')?.setAttribute('aria-pressed','false')
     all('[data-view]',this.root).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===key)))
     $('#in-car').hidden=key!=='passenger'&&key!=='window'
     this.put('car-id',tr((car+1)+' 号車','Car '+(car+1)))
@@ -220,15 +221,16 @@ export class Hud {
     this.put('ideal',String(Math.round(sim.reference)))
     this.put('braking',tr('制動距離','Braking')+' '+Math.round(sim.brakingDistance)+' m')
     this.put('time-rate',rate+'×')
-    this.put('watch',jst(this.clock+sim.elapsed*1000))
+    const origin=sim.course.line.code.startsWith('K')&&!sim.plan.service?sim.environmentStart:this.clock
+    this.put('watch',jst(origin+sim.elapsed*1000))
     const state=$('#state-pill')
-    const label=sim.phase==='driving'?
+    const label=sim.ato?(sim.phase==='closed'?'ATO 출발 대기':sim.autoBraking?'ATO 제동':'ATO 운전'):sim.phase==='driving'?
       (sim.autoBraking?tr('自動制動','Auto braking'):auto?tr('自動運転','Automatic'):tr('手動運転','Manual')):tr(...labels[sim.phase])
     const side=sim.phase==='open'||sim.phase==='opening'?(sim.course.doorSide(sim.current)>0?tr('右側 ',' · right'):tr('左側 ',' · left')):''
     $('span',state).textContent=isEnglish()?label+side:side+label
     state.classList.toggle('alarm',sim.phase==='missed'||sim.overLimit&&sim.phase==='driving')
     const ideal=Math.round(sim.reference)
-    const brake=sim.phase==='driving'&&v>ideal+2&&!sim.driverAssist
+    const brake=sim.phase==='driving'&&v>ideal+2&&!sim.driverAssist&&!sim.ato
     const due=sim.stopped?sim.departureTime:sim.arrivalTime
     const other=sim.stopped&&sim.plan.service?.times[sim.current.i]?.[4]
     const timing=due?(other?other+' 대피 · ':'')+(sim.stopped?'출발 ':'도착 ')+formatTime(due)+
@@ -264,9 +266,17 @@ export class Hud {
     }else{
       const correction=sim.phase==='missed'||(sim.phase==='driving'&&sim.speed<.025&&Math.abs(d)<20)
       const available=sim.phase==='closed'||sim.phase==='driving'
-      const key=sim.phase+correction+sim.driverAssist+available
+      const key=sim.phase+correction+sim.driverAssist+available+sim.canDispatch+sim.ato
       if(key!==this.prev){
         this.prev=key
+        const ato=$<HTMLButtonElement>('#ato')
+        ato.hidden=!sim.atoAvailable
+        if(!ato.hidden){
+          ato.disabled=!sim.canDispatch&&!sim.ato
+          ato.textContent=sim.ato?'ATO 해제':'ATO 출발'
+          ato.setAttribute('aria-pressed',String(sim.ato))
+          ato.title=sim.ato?'자동운전 해제 (F)':'문이 잠긴 후 중립에서 다음 정차역까지 자동운전 (F)'
+        }
         const button=$<HTMLButtonElement>('#door')
         button.disabled=!correction&&!['open','closed','stopped'].includes(sim.phase)
         const label=correction?tr('停止位置を修正','Adjust stop'):sim.phase==='open'?tr('ドアを閉める','Close doors'):sim.phase==='driving'?tr('ドア閉鎖中','Doors locked'):

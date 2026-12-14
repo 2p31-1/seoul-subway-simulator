@@ -219,7 +219,7 @@ export class Station {
       const posters=(d:number,h:number,inset:number)=>{
         for(const dz of [-.84,.84]){
           b.box('steel',d+dz,x+inset*sign,h,.105,1.59,1.59,0x565d64)
-          b.face(this.c.line.code.startsWith('K')?this.labels.map:'ad'+campaign,d+dz,x+(inset+.062)*sign,h,1.47,1.47,facing,tint(0xffffff,.69))
+          b.face(this.labels.ads[campaign]??'ad'+campaign,d+dz,x+(inset+.062)*sign,h,1.47,1.47,facing,tint(0xffffff,.69))
           campaign=(campaign+1)%4
         }
       }
@@ -235,7 +235,7 @@ export class Station {
             b.face('glass',d+2.35,x+.043*sign,2.26,9.29,2.91,facing,0x485667)
           }else if(bay===2||Math.abs(d-st.d)<1||d+2.52>z){
             b.box('steel',d,x+.08*sign,2.48,.127,.846,3.82,0x44494d)
-            b.face(this.labels.name,d,x+.151*sign,2.48,3.74,.775,facing)
+            b.face(this.labels.nameFor(sign<0),d,x+.151*sign,2.48,3.74,.775,facing)
           }else if(bay===5){
             posters(d,2.48,.068)
           }
@@ -246,7 +246,7 @@ export class Station {
           const h=2.49
           if(isLabel){
             b.box('steel',d,x+.073*sign,h,.126,.861,3.96,0x333c44)
-            b.face(this.labels.name,d,x+.145*sign,h,3.83,.8,facing)
+            b.face(this.labels.nameFor(sign<0),d,x+.145*sign,h,3.83,.8,facing)
           }else if(index%5===2&&side<0){
             b.box('paint',d,x+.113*sign,h,.2,1.25,4.64,0x32353d)
             b.face(this.labels.map,d,x+.227*sign,h,4.53,1.13,facing)
@@ -259,7 +259,7 @@ export class Station {
           b.box('steel',d,x+sign*.15,high/2+.66,.17,high+1.4,.14,0x788282)
           if(isLabel){
             b.box('paint',d,x+.21*sign,2.7,.11,.81,3.64,0x1a2025)
-            b.face(this.labels.name,d,x+.28*sign,2.7,3.53,.735,facing)
+            b.face(this.labels.nameFor(sign<0),d,x+.28*sign,2.7,3.53,.735,facing)
           }else if(openBays++%3===0){
             // Paired clip frames on the column, keeping views between bays.
             for(const dy of [-.5,.5])b.box('steel',d,x+.231*sign,2.58+dy,.062,.069,3.22,0x73797a)
@@ -424,10 +424,15 @@ export class Station {
         }
         b.face('shadow',d,x,f+.026,2,1.7,0,0xffffff,-HALF)
         const signX=x+delta*(radius+.025)
-        b.box('steel',d,signX,f+1.6,.042,1.52,.408,0x8d979b)
-        b.face(this.labels.pole,d,signX+delta*.024,f+1.6,.372,1.485,delta*HALF)
-        b.box('steel',d,signX,f+.712,.039,.118,.404,0x84898c)
-        b.face(this.labels.operator,d,signX+delta*.021,f+.712,.382,.104,delta*HALF)
+        if(this.labels.header){
+          b.box('steel',d,signX,f+1.6,.042,.704,.536,0x8d979b)
+          b.face(this.labels.pole,d,signX+delta*.024,f+1.6,.5,.667,delta*HALF)
+        }else{
+          b.box('steel',d,signX,f+1.6,.042,1.52,.408,0x8d979b)
+          b.face(this.labels.pole,d,signX+delta*.024,f+1.6,.372,1.485,delta*HALF)
+          b.box('steel',d,signX,f+.712,.039,.118,.404,0x84898c)
+          b.face(this.labels.operator,d,signX+delta*.021,f+.712,.382,.104,delta*HALF)
+        }
         if(i%4===3){
           b.box('red',d,x-delta*(radius+.04),f+1.14,.12,.48,.23,tint(0x881816,.4))
         }
@@ -462,6 +467,7 @@ export class Station {
     }
     b.box('rubber',d-.48,x,y-.7,width+.29,.56,.14,0x22252a)
     b.face(this.labels.exit,d-.556,x,y-.7,width+.19,.51,0)
+    for(const o of [-1,1])b.box('steel',d-.48,x+o*width*.35,y-.35,.04,.7,.04,0x8a8c8b)
   }
   private bench(d:number,x:number,s:number){
     const {batch:b,floor:f}=this
@@ -575,8 +581,11 @@ export class Station {
     for(let d=st.d+1.97-Math.floor((st.half+.6)/12.4)*12.4;d<z-3.1;d+=12.4,j++){
       const x=s*(e+1.49)
       const h=Math.min(3.96,this.floor+2.57)
-      const key=j%3===2?this.labels.exit:this.labels.platform
-      const width=j%3===2?2.08:2.54
+      const korea=!!this.labels.header
+      if(korea&&d>=st.d-11.8&&d<st.d+1)continue
+      const exit=!korea&&j%3===2
+      const key=exit?this.labels.exit:this.labels.platform
+      const width=exit?2.08:2.54
       b.box('rubber',d,x,h,width,.578,.14,0x343a3f)
       b.face(key,d-.074,x,h,width-.097,.494,0)
       b.face(key,d+.074,x,h,width-.097,.494,PI)
@@ -584,9 +593,9 @@ export class Station {
         b.box('steel',d,x+off,(y+h)/2,.035,y-h,.035,0x7f888b)
       }
       if(j%3===0){
-        b.box('rubber',d+2.15,x,h,2.45,.657,.17,0x131719)
-        b.face(this.labels.led,d+2.058,x,h,2.37,.593,0)
-        b.face(this.labels.led,d+2.242,x,h,2.37,.593,PI)
+        b.box('rubber',d+2.15,x,h,2.46,korea?.75:.657,.17,0x131719)
+        b.face(this.labels.led,d+2.058,x,h,2.38,korea?.67:.593,0)
+        b.face(this.labels.led,d+2.242,x,h,2.38,korea?.67:.593,PI)
         for(const off of [-.72,.72])b.box('steel',d+2.15,x+off,(y+h)/2,.038,y-h,.038,0x8c9194)
       }
       if(this.historic){

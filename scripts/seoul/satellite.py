@@ -118,16 +118,30 @@ def imagery():
     print(len(tiles),'satellite tiles')
 
 def cover():
-    # 32 m cells, classified from surface colour. Not a surveyed shoreline.
+    # 16 m cells. ESA WorldCover 2021 v200 uses 10 m pixels in WGS84.
+    # Sample the modal class of nine subpoints to avoid isolated tree rows
+    # turning a whole field into a forest. See public/licenses/seoul.md.
+    source=cache/'worldcover.tif'
+    if not source.exists() or source.stat().st_size!=87371384:
+        fetch('https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E126_Map.tif',source)
     out={}
-    for i,j in sorted(tiles):
-        with Image.open(f'public/data/satellite/{i}_{j}.webp') as src:
-            rgb=np.asarray(src)[1:-1,1:-1].reshape(128,3,128,3,3).mean(axis=(1,3))
-        r,g,b=rgb.transpose(2,0,1)
-        water=(g<69)&(r<g*.87)&(b>g*.74)&(b<g*1.12)
-        grove=(g>r*1.1)&(b<g*.73)&(g<115)&(g>22)
-        out[f'{i},{j}']=np.where(water,1,np.where(grove,2,0)).ravel().tolist()
-    Path('public/data/seoul-cover.bin').write_bytes(gzip.compress(json.dumps(out,separators=(',',':')).encode(),mtime=0))
+    with rio.open(source) as src:
+        # One byte per cell in the browser, no JSON number arrays.
+        for i,j in sorted(tiles):
+            offset=(np.arange(768)+.5)*size/768
+            u=((126.978+(i*size+offset)/88400-src.bounds.left)/src.res[0]).astype(int)
+            v=((src.bounds.top-37.566+(j*size+offset)/110990)/src.res[1]).astype(int)
+            if u.min()<0 or v.min()<0 or u.max()>=src.width or v.max()>=src.height:
+                raise ValueError((i,j))
+            p,q=u.min(),v.min()
+            cell=src.read(1,window=rio.windows.Window(p,q,u.max()-p+1,v.max()-q+1))
+            cell=cell[np.ix_(v-q,u-p)].reshape(256,3,256,3)
+            votes=np.stack([np.isin(cell,ids).sum(axis=(1,3)) for ids in
+                            ([0,50,60,70,95,100],[80],[10],[40],[20,30,90])])
+            out[f'{i},{j}']=np.argmax(votes,axis=0).astype('uint8').tobytes()
+    names=json.dumps(list(out),separators=(',',':')).encode()
+    payload=len(names).to_bytes(4,'little')+names+b''.join(out.values())
+    Path('public/data/seoul-cover.bin').write_bytes(gzip.compress(payload,mtime=0))
     print(len(out),'land cover tiles')
 
 if __name__=='__main__':

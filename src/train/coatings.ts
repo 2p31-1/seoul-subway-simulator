@@ -303,8 +303,10 @@ const labels=`
   } else if(lumen>.13) {
     // Body number on the outer face of the windscreen, viewed from the cab.
     if(vCar.z<.58-railSize.z && vCarEye.z>0.0) discard;
-    if(railDarkText ? diffuseColor.r>.70 : diffuseColor.r<.13) discard;
-    outgoingLight=railDarkText?vec3(.011,.009,.008):diffuseColor.rgb*.31+totalDiffuse*.53+totalSpecular*.27;
+    bool dark=railDarkText||vRail.w==6.0;
+    if(dark ? diffuseColor.r>.70 : diffuseColor.r<.13) discard;
+    outgoingLight=railDarkText?vec3(.011,.009,.008):
+      dark?diffuseColor.rgb*.52+totalDiffuse*.32:diffuseColor.rgb*.49+totalDiffuse*.42+totalSpecular*.16;
   } else {
     outgoingLight=diffuseColor.rgb*.78+totalDiffuse*.43+totalSpecular*.17;
   }

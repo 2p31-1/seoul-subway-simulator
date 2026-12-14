@@ -1,3 +1,4 @@
+import {environmentalStart,environmentKey} from './seoul/environment.ts'
 import type {Network,Journey,Vehicle} from './lines.ts'
 import type {Mode} from './simulation.ts'
 export interface Host {
@@ -48,8 +49,8 @@ export class Game {
   private lastCamera=0
   private block=0
   private hold=0
-  private quality=prefs.quality
-  private light=prefs.light
+  private settingsKey=environmentKey(prefs)
+  private timeKey=prefs.time+prefs.light
   constructor(net:Network,plan:Journey,mode:Mode,audio:AudioContext|undefined,host:Host){
     this.net=net;this.plan={...plan};this.mode=mode;this.host=host
     this.audioContext=audio;this.audio=new RailAudio(audio,plan.line)
@@ -61,6 +62,7 @@ export class Game {
     const tracks=this.host.tracks??await loadTracks()
     if(this.abort.signal.aborted)return
     this.sim=new Simulation(new Course(this.plan.line,this.plan.dir,tracks),this.plan,this.mode)
+    if(this.plan.line.code.startsWith('K'))this.sim.environmentStart=environmentalStart(prefs,0,Date.now(),this.plan.service?.start)
     this.sim.driverAssist=prefs.assist
     this.sim.events=name=>{
       this.audio.event(name,this.sim)
@@ -76,6 +78,7 @@ export class Game {
   continueTrip(previous:Simulation){
     this.sim.results=previous.results.slice()
     this.sim.distanceTravelled=previous.distanceTravelled
+    this.sim.environmentStart=previous.environmentStart
     this.sim.elapsed=previous.elapsed
   }
   begin(){
@@ -204,8 +207,15 @@ export class Game {
       case 'assist':
         prefs.assist=!prefs.assist;s.driverAssist=prefs.assist;savePrefs()
         toast(prefs.assist?tr('ブレーキ補助をオンにしました','Brake assist on'):tr('ブレーキ補助をオフにしました','Brake assist off'),1800);break
-      case 'power':s.setNotch(s.notch+1);break
-      case 'brake':s.setNotch(s.notch-1);break
+      case 'dispatch':
+        if(!/^K[2-8]/.test(s.plan.line.code))return
+        this.view('cab');this.world.focusDispatch()
+        $('#desk-view').setAttribute('aria-pressed','true')
+        $('[data-view=cab]').setAttribute('aria-pressed','false')
+        break
+      case 'ato':s.operateATO();break
+      case 'power':s.setNotch(s.ato?1:s.notch+1);break
+      case 'brake':s.setNotch(s.ato?-1:s.notch-1);break
       case 'releaseBrake':if(s.notch<0)s.setNotch(s.notch+1);break
       case 'applyBrake':if(s.notch>-8)s.setNotch(Math.min(0,s.notch)-1);break
       case 'neutral':s.setNotch(0);break
@@ -237,12 +247,12 @@ export class Game {
     const mapping:Record<string,string>={
       KeyQ:'brake',KeyA:'neutral',KeyZ:'power',Comma:'releaseBrake',Period:'applyBrake',Slash:'emergency',
       ArrowUp:'power',KeyW:'power',ArrowDown:'brake',KeyS:'brake',
-      KeyN:'neutral',Space:'door',KeyB:'emergency',KeyC:'swap',KeyH:'hide',KeyT:'speed',KeyL:'line',KeyG:'chart'
+      Digit6:'dispatch',KeyF:'ato',KeyN:'neutral',Space:'door',KeyB:'emergency',KeyC:'swap',KeyH:'hide',KeyT:'speed',KeyL:'line',KeyG:'chart'
     }
     if(mapping[code])return this.action(mapping[code])
     if(code==='KeyV')return this.view(views[(views.findIndex(v=>v[0]===this.world.mode)+1)%views.length][0])
     if(/^Digit[1-5]$/.test(code))return this.view(views[Number(code.slice(-1))-1][0])
-    if(code==='KeyR')this.world.reset()
+    if(code==='KeyR'){this.world.reset();this.hud.view(this.world.mode,this.world.car,this.world.sitting)}
   }
   private pause(end=false){
     if(this.hud.hidden)this.hud.toggle()
@@ -284,9 +294,13 @@ export class Game {
   }
   applySettings(){
     if(!this.world||!this.sim)return
-    if(this.quality!==prefs.quality||this.light!==prefs.light){
+    if(this.settingsKey!==environmentKey(prefs)){
+      if(this.plan.line.code.startsWith('K')&&this.timeKey!==prefs.time+prefs.light){
+        this.timeKey=prefs.time+prefs.light
+        this.sim.environmentStart=environmentalStart(prefs,this.sim.elapsed,Date.now(),this.plan.service?.start)
+      }
       this.world.updateSettings()
-      this.quality=prefs.quality;this.light=prefs.light
+      this.settingsKey=environmentKey(prefs)
       if(this.stage!=='loading')this.world.render()
     }
     this.sim.driverAssist=prefs.assist

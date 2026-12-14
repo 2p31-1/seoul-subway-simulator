@@ -1,0 +1,79 @@
+import type {Course,Track} from '../course.ts'
+import {clamp,mix,smoothstep} from '../lines.ts'
+
+type Point=[number,number]
+export interface RunningSection {
+  metres:number
+  // Distances along this direction's track where the loop rails meet.
+  single?:[number,number]
+}
+
+// Median distance to the return alignment away from station throats. Ignore
+// long bridges, passing loops and fan-outs when inferring a typical track pair.
+// Both route directions get the same median even if node density differs.
+function sample(path:Point[],opposite:Point[]){
+  let length=0
+  const ds=path.map(([x,z],i)=>{
+    if(i)length+=Math.hypot(x-path[i-1][0],z-path[i-1][1])
+    return length
+  })
+  const separations:number[]=[]
+  let index=1
+  for(let j=0;j<15;j++){
+    const d=length*(.22+.04*j)
+    while(index<ds.length-1&&ds[index]<d)index++
+    const t=(d-ds[index-1])/(ds[index]-ds[index-1]||1)
+    const x=mix(path[index-1][0],path[index][0],t),z=mix(path[index-1][1],path[index][1],t)
+    let best=Infinity
+    for(let n=1;n<opposite.length;n++){
+      const [a,b]=opposite[n-1]
+      const dx=opposite[n][0]-a,dz=opposite[n][1]-b
+      const u=clamp(((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1),0,1)
+      best=Math.min(best,(x-a-u*dx)**2+(z-b-u*dz)**2)
+    }
+    separations.push(Math.sqrt(best))
+  }
+  return separations
+}
+
+// Lengths of the approach including the platforms. OSM alignment merges and
+// the northbound KORAIL cab ride constrain these approximate turnout locations.
+const loop:Record<string,number>={'연천':375,'전곡':339,'청산':360,'소요산':326,'동두천':555,'문산':445,'운천':234,'임진강':290,'도라산':304}
+const pairs=['연천 전곡','전곡 청산','청산 소요산','소요산 동두천','문산 운천','운천 임진강','임진강 도라산']
+export function fitSections(line:string,stops:{name:string}[],f:Point[][],r:Point[][],tracks:[Track,Track]){
+  if(!/^K[1c-fhi]/.test(line))return
+  const layout:RunningSection[][]=[[],[]]
+  for(let i=0;i<f.length;i++){
+    const j=f.length-i-1
+    const measured=sample(f[i],r[j]).concat(sample(r[j],f[i])).sort((a,b)=>a-b)
+    const median=(measured[14]+measured[15])/2
+    const p=stops[i].name,q=stops[i+1].name
+    // Never infer single track from coincident paths alone. Some route
+    // relations use the same OSM way for both directions of a double track.
+    const shared=pairs.includes(p+' '+q)&&median<.75
+    const metres=median>=3.7&&median<=5.4?Math.max(4,Math.round(median*20)/20):4.3
+    for(const k of [0,1]){
+      const idx=k?j:i,st=tracks[k].stops
+      const fit:RunningSection=layout[k][idx]={metres}
+      if(shared)fit.single=[st[idx].d+loop[k?q:p],st[idx+1].d-loop[k?p:q]]
+    }
+  }
+  tracks[0].sections=layout[0];tracks[1].sections=layout[1]
+}
+
+export function spacing(c:Course,d:number){
+  const sections=c.track.sections
+  if(!sections)return 3.86
+  const s=c.before(d),section=sections[s.index]
+  if(!section)return 3.86
+  const pair=section.single
+  if(pair)return 4.3*smoothstep(0,122,Math.max(pair[0]-d,d-pair[1]))
+  // Bring the tracks back to a common width on either side of a platform
+  // instead of changing lateral position at a station-centre boundary.
+  const next=c.stations[s.index+1],distance=Math.min(d-s.d,next.d-d)
+  return mix(4.3,section.metres,smoothstep(s.half+28,s.half+198,distance))
+}
+export function sharedRoute(c:Course,d:number,margin=0){
+  const section=c.track.sections?.[c.before(d).index]?.single
+  return !!section&&d>=section[0]-margin&&d<=section[1]+margin
+}

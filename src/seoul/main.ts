@@ -5,6 +5,7 @@ import './style.css'
 import {icon,$,prefs,savePrefs,toast,volumeIcon,escape,type Preferences} from '../ui.ts'
 import {jst,pointAt,type Dir} from '../lines.ts'
 import type {Game} from '../game.ts'
+import {validTime,weatherNames,type Weather} from './environment.ts'
 import {branchOptions} from './branches.ts'
 import type {Mode,Simulation} from '../simulation.ts'
 import {boardable,departure,routes,seoulNetwork,type Database} from './network.ts'
@@ -187,26 +188,69 @@ async function init(){
   }
   function help(){
     open('조작 방법',`<p>탑승하면 자동으로 운행합니다. 직접 운전할 때는 스페이스로 문을 닫고 출발 준비가 끝나면 ↑를 누르세요.</p>
-    <p>↑ 가속　↓ 제동　N 타행　B 비상 제동<br>Q 제동 쪽　A 중립　Z 역행 쪽<br>쉼표 완해　마침표 제동　/ 비상 제동<br>Space 문 열기·닫기　C 운전 전환<br>1 운전실　2 객실　3 창가　4 외부　5 전방<br>WASD 객실 이동　드래그 시점 회전<br>G 지도　L 정차역　T 배속　P 일시 정지</p>
+    <p>↑ 가속　↓ 제동　N 타행　B 비상 제동<br>Q 제동 쪽　A 중립　Z 역행 쪽<br>쉼표 완해　마침표 제동　/ 비상 제동<br>Space 문 열기·닫기　C 운전 전환<br>1 운전실　2 객실　3 창가　4 외부　5 전방<br>6 열차 위치·시각표 (2~8호선)　F ATO 출발·해제<br>WASD 객실 이동　드래그 시점 회전<br>G 지도　L 정차역　T 배속　P 일시 정지</p>
+    <p>ATO 지원 차량에서는 문을 닫고 중립에서 F를 누르면 다음 정차역까지 자동으로 운전합니다. 시간표 운행은 출발 시각까지 기다립니다. F를 다시 누르거나 운전대를 조작하면 해제됩니다. 2호선은 실증 운전을 가정합니다.</p>
     <p>자유 운행 중 출입문이 열려 있을 때 왼쪽 분기 버튼으로 행선지를 바꿀 수 있습니다. 현재 역에서 새 계통을 불러오고 이전 운전 기록은 유지됩니다. 시간표 열차는 지정된 계통으로 운행합니다.</p>
-    <p>음성 안내는 브라우저에서 사용 가능한 한국어 음성을 사용합니다.</p>
+    <p>역 접근 시 한국어와 영어가 순서대로 나옵니다. 브라우저에 설치된 음성에 따라 다르게 들릴 수 있습니다. 환경 설정에서 시각, 날씨, 풍경과 승객 표시를 바꿀 수 있습니다.</p>
     <p>시간표에서 열차를 고르면 정차역과 예정 시각을 따라갑니다. 시간표를 선택하지 않으면 자유 운행입니다. 대피는 정차 시각으로 추정하며 실제 운행과 차이가 있습니다. 선로는 OpenStreetMap을 바탕으로 했으며 역사, 차량, 신호와 주변 건물은 근사 모델입니다.</p>
-    <p>Contains modified Copernicus Sentinel data 2025 · Terrain Tiles © Mapzen</p>
+    <p>Contains modified Copernicus Sentinel data 2025 · Terrain Tiles © Mapzen<br>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium</p>
     <a href="/licenses/seoul.md" target="_blank">자료 출처 및 이용 조건</a>　<a href="/tokyo.html">도쿄 시뮬레이터</a>`)
   }
   function settings(){
-    open('환경 설정',`<label>시간대<select id="light"><option value="real">현재 시각</option><option value="day">낮</option><option value="dusk">해질녘</option><option value="night">밤</option></select></label>
-      <label>그래픽<select id="quality"><option value="auto">자동</option><option value="high">높음</option><option value="low">낮음</option></select></label>
-      <label>음량<input type="range" min="0" max="1" step=".01" value="${prefs.volume}"></label>
-      <label><input type="checkbox" ${prefs.assist?'checked':''}> 제동 보조</label>`)
+    const layers=[['terrain','지형','Mountain'],['roads','도로','Milestone'],['cars','자동차·버스','CarFront'],['passengers','승객','Users']] as const
+    const weatherIcons={clear:'Sun',cloudy:'Cloud',rain:'CloudRain',snow:'Snowflake',fog:'CloudFog'} as const
+    const at=prefs.time||({real:jst(Date.now()).slice(0,5),day:'12:00',dusk:'18:00',night:'22:00'})[prefs.light]
+    open('환경 설정',`<section id="environment">
+      <div class="env-row">
+        <label>시간대<select id="light"><option value="real">현재 시각 · 시간표</option><option value="day">낮</option><option value="dusk">해질녘</option><option value="night">밤</option><option value="manual">직접 지정</option></select></label>
+        <label>시각 설정<input type="time" id="scene-time" value="${at}" step="60"></label>
+      </div>
+      <p>시간표 운행 중에는 풍경의 시각만 바뀝니다.</p>
+      <fieldset><legend>날씨</legend><div class="sky-modes">${(Object.keys(weatherNames) as Weather[]).map(k=>
+        `<button data-weather="${k}" aria-pressed="${prefs.weather===k}">${icon(weatherIcons[k],21)}${weatherNames[k]}</button>`).join('')}</div></fieldset>
+      <fieldset><legend>풍경과 승객</legend><div class="env-row">${layers.map(([key,name,image])=>
+        `<label>${icon(image,18)}${name}<input role="switch" type="checkbox" id="${key}" ${prefs[key]?'checked':''}></label>`).join('')}</div></fieldset>
+      <div class="env-row">
+        <label>그래픽<select id="quality"><option value="auto">자동</option><option value="high">높음</option><option value="low">낮음</option></select></label>
+        <label>음량 <output>${Math.round(prefs.volume*100)}%</output><input id="volume" type="range" min="0" max="1" step=".01" value="${prefs.volume}"></label>
+      </div>
+      <div class="env-row env-bottom"><label>제동 보조<input id="env-assist" role="switch" type="checkbox" ${prefs.assist?'checked':''}></label>
+      <button id="env-done">완료</button></div>
+    </section>`)
     const light=$<HTMLSelectElement>('#light'),quality=$<HTMLSelectElement>('#quality')
-    light.value=prefs.light;quality.value=prefs.quality
-    $('article',dialog).oninput=()=>{
-      prefs.light=light.value as Preferences['light'];prefs.quality=quality.value as Preferences['quality']
-      prefs.volume=$<HTMLInputElement>('input[type=range]',dialog).valueAsNumber
-      prefs.assist=$<HTMLInputElement>('input[type=checkbox]',dialog).checked
-      savePrefs();game?.applySettings()
+    const time=$<HTMLInputElement>('#scene-time'),volume=$<HTMLInputElement>('#volume')
+    light.value=prefs.time?'manual':prefs.light
+    quality.value=prefs.quality
+    const apply=()=>{savePrefs();game?.applySettings()}
+    const changeTime=()=>{
+      if(!validTime(time.value))return
+      light.value='manual';prefs.time=time.value;prefs.light='real';apply()
     }
+    time.onchange=changeTime
+    light.onchange=()=>{
+      if(light.value==='manual'){changeTime();time.focus();return}
+      prefs.light=light.value as Preferences['light']
+      prefs.time=''
+      time.value=({real:jst(Date.now()).slice(0,5),day:'12:00',dusk:'18:00',night:'22:00'})[prefs.light]
+      apply()
+    }
+    const weather=dialog.querySelectorAll<HTMLButtonElement>('[data-weather]')
+    for(const button of weather)button.onclick=()=>{
+      prefs.weather=button.dataset.weather as Weather
+      for(const b of weather)b.setAttribute('aria-pressed',String(b===button))
+      apply()
+    }
+    quality.onchange=()=>{prefs.quality=quality.value as Preferences['quality'];apply()}
+    for(const key of [...layers.map(([k])=>k),'assist'] as const){
+      const toggle=$<HTMLInputElement>(key==='assist'?'#env-assist':'#'+key,dialog)
+      toggle.onchange=()=>{prefs[key]=toggle.checked;apply()}
+    }
+    volume.oninput=()=>{
+      prefs.volume=volume.valueAsNumber
+      $('output',dialog).textContent=Math.round(prefs.volume*100)+'%'
+      apply()
+    }
+    $('#env-done').onclick=()=>dialog.close()
   }
   dialog.onclose=()=>{$('article',dialog).oninput=null}
   $('#sound').onclick=()=>sound()

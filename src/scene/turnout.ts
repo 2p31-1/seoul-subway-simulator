@@ -1,0 +1,79 @@
+import type {Batch} from './geometry.ts'
+
+export const headWidth=.067
+export const railCentre=(gauge:number)=>(gauge+headWidth)/2
+
+// Solve for the visible blade and the crossing along the same easing curve
+// used by the centre lines. All offsets are in the local layout frame.
+export function switchGeometry(start:number,end:number,delta:(d:number)=>number,gauge:number){
+  const sign=Math.sign(delta(end))
+  const at=(x:number)=>{
+    let a=start,z=end
+    for(let i=0;i<24;i++){
+      const d=(a+z)/2
+      if(delta(d)*sign<x)a=d
+      else z=d
+    }
+    return (a+z)/2
+  }
+  return {sign,toe:at(.069),crossing:at(2*railCentre(gauge)),dir:Math.sign(end-start)}
+}
+
+type Axis=(d:number)=>number
+export function switches(b:Batch,a:number,z:number,gap:Axis,siding:Axis){
+  const c=b.course
+  if(!c.line.code.startsWith('K')||c.line.code==='Kp')return
+  const fixed=()=>0
+  for(const r of c.track.sections??[]){
+    if(!r.single)continue
+    const [p,q]=r.single
+    if(p>=a&&p<z)junction(b,p,p-122,fixed,gap)
+    if(q>=a&&q<z)junction(b,q,q+122,fixed,gap)
+  }
+  for(const st of c.stations){
+    if(!st.siding)continue
+    for(const side of [-1,1]){
+      const d=st.d+side*(st.half+164)
+      if(d<a||d>=z||Math.abs(siding(d))>.01)continue
+      const end=d-side*140
+      if(Math.abs(siding(end))<2)continue
+      junction(b,d,end,fixed,siding)
+      junction(b,d,end,gap,x=>gap(x)-siding(x))
+    }
+  }
+}
+
+function junction(b:Batch,start:number,end:number,main:Axis,branch:Axis){
+  const half=railCentre(b.course.line.train.gauge)
+  const {sign:s,toe,crossing,dir}=switchGeometry(start,end,d=>branch(d)-main(d),half*2-headWidth)
+  const h=(d:number,x:number)=>Math.sin(b.frame(d).roll)*b.course.layoutSign(d)*x
+  // The tongue gradually thickens towards the heel. The switch machine
+  // and throw rods sit outside/below the two running surfaces.
+  const outside=main(toe)-s*(half+.84)
+  b.box('cement',toe,outside,-.254,.71,.19,1.38,0x837e75)
+  b.box('grime',toe,outside,-.108,.604,.18,1.15,0x46433c)
+  b.box('steel',toe,outside,.011,.61,.075,1.18,0x787774)
+  for(const shift of [-.47,-.36,.36,.47])b.box('rubber',toe+shift,outside,.053,.585,.023,.034,0x312e29)
+  for(const u of [-.16,.16]){
+    const d=toe+u,x=main(d)
+    b.box('steel',d,x-s*.38,-.102,2*half+.83,.043,.045,0x6c665f)
+    for(const k of [-1,1])b.box('grime',d,x+k*half,-.131,.21,.045,.128,0x52483e)
+  }
+  for(let i=0;i<13;i++){
+    const d=toe+dir*(i+.5)*.56,x=main(d)+s*(half-.136-i*.008)
+    b.box('grime',d,x,h(d,x-main(d))-.072,.013+i*.0043,.14,.568,0x745944)
+    b.box('steel',d,x,h(d,x-main(d))-.008,.012+i*.004,.016,.568,0xababa6)
+  }
+  const centre=main(crossing)+s*half
+  b.box('grime',crossing,centre,-.154,.56,.037,4.8,0x4c3c32)
+  for(const side of [-1,1]){
+    const route=side===-1?main:branch
+    const shift=(d:number)=>route(d)+side*s*(half-.125-.087*Math.max(0,Math.abs(d-crossing)-2.38))
+    b.sweep('grime',crossing-3.2,crossing+3.2,[[-.055,-.157],[-.031,-.038],[.031,-.038],[.055,-.157]],0x694637,.8,.25,shift,undefined,true)
+    b.sweep('steel',crossing-3.2,crossing+3.2,[[-.032,-.038],[-.032,-.018],[.032,-.018],[.032,-.038]],0xa89987,1,.25,shift,undefined,true)
+    for(let j=-3;j<=3;j++){
+      const d=crossing+j*.625
+      b.box('steel',d,shift(d),-.131,.247,.025,.189,0x634c39)
+    }
+  }
+}

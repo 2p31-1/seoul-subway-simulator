@@ -5,7 +5,8 @@
 ## 지리 정보와 위성 영상
 
 - © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). [Geofabrik South Korea](https://download.geofabrik.de/asia/south-korea.html)의 2026년 12월 추출본에서 철도 경로, 역, 건물, 도로, 수계를 가공했습니다. OpenStreetMap에서 파생한 데이터베이스에는 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)이 적용됩니다. 변환 코드는 저장소의 `scripts/seoul`에 있습니다.
-- **Contains modified Copernicus Sentinel data 2025**. [Sentinel-2 L2A COG](https://registry.opendata.aws/sentinel-2-l2a-cogs/)의 2025년 7월 10일 가시광 합성 영상에서 선로 주변을 추출해 재투영·재표본화하고 수면과 녹지를 추정했습니다. 원본은 S2C의 타일 52SCG, 52SBG, 52SCF, 52SCH, 52SBF, 52SBH입니다. [Copernicus 이용 조건](https://dataspace.copernicus.eu/terms-and-conditions)
+- **Contains modified Copernicus Sentinel data 2025**. [Sentinel-2 L2A COG](https://registry.opendata.aws/sentinel-2-l2a-cogs/)의 2025년 7월 10일 가시광 합성 영상에서 선로 주변을 추출해 재투영·재표본화했습니다. 원본은 S2C의 타일 52SCG, 52SBG, 52SCF, 52SCH, 52SBF, 52SBH입니다. [Copernicus 이용 조건](https://dataspace.copernicus.eu/terms-and-conditions)
+- © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. [WorldCover 2021 v200](https://doi.org/10.5281/zenodo.7254221) N36E126의 10m급 지도를 16m 격자로 재표본화해 수면·수목·경작지·초지·기타로 통합했습니다. [이용 조건](https://esa-worldcover.org/en/data-access)과 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)이 적용됩니다. 논밭 경계와 작물 배치는 추정입니다.
 - [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) by Mapzen. Terrarium 타일에서 지형 높이를 추출했습니다. [원자료 및 귀속 표시](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)에는 NASA, USGS, SRTM 등을 포함한 출처별 조건이 나와 있습니다.
 - [서울교통공사 지하철역 깊이 정보](https://data.seoul.go.kr/dataList/OA-13305/F/1/datasetView.do)에서 역별 지반고와 레일면고, 깊이, 승강장 형식을 사용했습니다. 지형과 기준을 맞추기 위한 높이 보정, 결측치 추정, 역 사이 구배 보간은 게임 제작 과정에서 수행했습니다. [서울시 한강 하저터널 소개](https://mediahub.seoul.go.kr/news/article/newsArticlePrintPopup.do?articleNo=2007934)도 참고했습니다.
 
@@ -36,3 +37,20 @@
 - [1호선 출입문 녹음 1](https://www.youtube.com/watch?v=DxkCQmPxqfE), [1호선 출입문 녹음 2](https://www.youtube.com/watch?v=6VUVjdaIucQ), [서울교통공사 경고음](https://www.youtube.com/watch?v=5L3wCnFshOw)의 주파수와 시간 간격을 참고해 경고음, 문 구동과 충격음을 합성했습니다. 한국어와 영어 안내는 기기의 음성 합성 기능을 사용합니다.
 - 방음벽의 재질과 좌우 위치는 [경인선](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=2305s), [방학~도봉](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=5530s), [경부선](https://www.youtube.com/watch?v=S9hQu2RW5nw&t=5150s), [장항선](https://www.youtube.com/watch?v=S9hQu2RW5nw&t=8300s) 주행 영상과 OSM의 방음벽 태그를 참고했습니다. 노량진역의 [역사](https://www.openstreetmap.org/way/299211053)와 [육교](https://www.openstreetmap.org/way/299211059)는 [무궁화호 후부 영상](https://www.youtube.com/watch?v=11Lu96qJOYE&t=366s)과 대조했습니다.
 - [국립국악원의 환승음악 소개](https://www.gugak.go.kr/site/program/board/basicboard/view?boardid=47953&boardtypeid=60&lang=ko&menuid=001005006001), [얼씨구야의 악기와 장단](https://www.fnnews.com/news/201502071022223667), [차내 방송 문안 예시](https://seore.org/w/문서:안내방송/열차/도시철도)를 참고했습니다. 게임에서 재생하는 음악은 별도로 작곡하고 합성한 곡입니다.
+
+## 운전대·운전 방식·설비
+
+- [서울시 사령시스템과 신호설비](https://news.seoul.go.kr/citybuild/archives/200445), [2호선 ATO 실증 계획](https://mas.smc.seoul.kr/record/appendixDownload.do?key=5b06bc45ebbfdc04b49e047925c6c72684ef23eedb50b85ff9ce8ca61b4020047d15548a2b883375#page=44), [철도 신호 및 열차 제어방식](https://www.codil.or.kr/filebank/original/RK/OTKCRK210764/OTKCRK210764.pdf#page=31), [도시철도 시스템 일반](https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=330)을 참고했습니다. 2호선은 장치 실증을 가정했습니다. 5~9호선과 인천 1·2호선, 공항철도, 신분당선 및 일부 경전철·자기부상철도는 자동운전 기능을 한 정차역 단위로 단순화했습니다. 차량별 영업 운전 모드, 공압계, 폐색과 연동장치는 근사입니다.
+- 사용자가 제공한 운전대 사진과 [6호선 운전실 영상](https://www.youtube.com/watch?v=avUTO8exvzE&t=613s)을 참고했습니다. 주변 열차는 해당 계통에 수록된 시각표에서 보간합니다. 동일 선로의 다른 계통이나 회송, 실제 지연은 표시되지 않을 수 있습니다. [서울교통공사 실시간 열차 운행 정보](https://smss.seoulmetro.co.kr/traininfo/traininfoUserView.do)는 참고용이며 서버에 연결하지 않습니다.
+- [국가철도공단 전차선로](https://www.kr.or.kr/sub/info.do?m=050406&s=krhome), [서울교통공사 신호설비 현황](https://data.seoul.go.kr/dataList/OA-13229/S/1/datasetView.do)을 참고했습니다. 곡선 반경과 구배·거리 표기는 게임 선형에서 계산합니다. 역 구내 배선과 전선·표지·지상자 위치는 추정치입니다.
+- 객실 LCD는 [신형 1호선](https://www.youtube.com/watch?v=0apTCWFVgrY), [2호선](https://www.youtube.com/watch?v=JyC70rPgBvA), [312016](https://www.youtube.com/watch?v=AUJ-04XdVt8)을 참고했습니다. 광고는 이 프로젝트에서 만든 예시입니다. 역명 표기는 [구로역](https://commons.wikimedia.org/wiki/File:Guro_station_sign.jpg), [강남역](https://commons.wikimedia.org/wiki/File:20250513_2호선_강남역_역명판.jpg) 사진과 [철도 설계 자료](https://www.codil.or.kr/filebank/original/RK/OTKCRK230861/OTKCRK230861.pdf)를 참고했습니다. [코레일체](https://info.korail.com/info/contents.do?key=721)와 [서울서체](https://www.seoul.go.kr/seoul/font.do)는 로컬 설치본을 우선하며, 배포물에 포함하지 않습니다.
+
+## 추가 영상 관찰 기록
+
+| 구간 | 확인한 장면과 한계 |
+| --- | --- |
+| 경원선 전곡 → 연천 | [전곡 구내](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=8650s), [단선과 평야](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=8810s), [하천 인접부](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=8970s), [콘크리트 벽](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=9030s), [투명 상단 방음벽](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=9060s). 시점별 거리와 지면 높이는 DEM과 역간 거리에서 추정했습니다. |
+| 노량진·전곡 | [노량진역 계단과 입구](https://www.youtube.com/watch?v=KelxRJS8FgE&t=116s), [뉴타운 항공 촬영](https://www.youtube.com/watch?v=P9U3-x9UV2A&t=38s), [전곡읍 거리](https://www.youtube.com/watch?v=R-UDOPV_8Y8&t=236s). 항공 촬영은 주변 시가지 참고용입니다. |
+| 4~6·9호선 | [과천선 VR](https://www.youtube.com/watch?v=dICU4n7vUFI&t=225s), [5호선 터널](https://www.youtube.com/watch?v=eQgkIcObkxY&t=55s), [6호선 창문 너머 전방](https://www.youtube.com/watch?v=h6hSkyVX24A&t=95s), [9호선 여의도~노량진](https://www.youtube.com/watch?v=rgWF_vBONXU&t=165s). 6호선은 창문 무늬로 세부 판독이 어렵습니다. |
+| 수도권 도시철도 | [인천 2호선](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=855s), [신분당선](https://www.youtube.com/watch?v=K0zVF_Sr4Hk&t=85s), [우이신설선](https://www.youtube.com/watch?v=RfjamPI-6Vo&t=27s), [신림선](https://www.youtube.com/watch?v=7enmTJVVihw&t=235s), [에버라인](https://www.youtube.com/watch?v=Jt-wJk5vgaQ&t=285s), [김포골드라인](https://www.youtube.com/watch?v=sN0W-XDa-Ws&t=215s), [자기부상철도](https://www.youtube.com/watch?v=BKQa4SI5QPM&t=159s). 전면 창을 통한 주행 장면을 포함합니다. |
+| 일반철도·광역철도 | [ITX-청춘 경춘선](https://www.youtube.com/watch?v=rAkNrb5keQA&t=2305s), [서해선 소사~원시](https://www.youtube.com/watch?v=Ym81vVETkzY&t=47s). 다른 열차의 전면 영상도 포함합니다. |

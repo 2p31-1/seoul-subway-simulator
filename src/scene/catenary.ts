@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type {Course} from '../course.ts'
 import type {Batch} from './geometry.ts'
+import {sharedRoute} from '../seoul/track-spacing.ts'
 import {hanPosition} from './han.ts'
 
 // Common span grid for the station, open line and all Han River decks.
@@ -15,6 +16,22 @@ export function supports(a:number,z:number,visit:(d:number,i:number)=>void){
 const zinc=0xaab1ac,shade=0x6d7776,bright=0xcbd0c7,porcelain=0x835f42
 const copper=0x53433a,messenger=0x4a504f
 
+// The west-side poles between Dongducheon and Yeoncheon stay on the same
+// physical side in both directions. Interpolate attachment coordinates between
+// adjacent supports, including the spans straddling a turnout. Never switch a
+// feed from one side to the other at an arbitrary chunk or turnout boundary.
+function attachment(c:Course,d:number,axis:number){
+  if(c.track?.sections&&sharedRoute(c,d)){
+    const s=-c.dir
+    return {offset:s*1.53,height:6.88,returnOffset:s*2.12}
+  }
+  // At a track fan, split the feed gradually with the second running rail.
+  const side=2*Math.min(1,Math.max(0,axis/3.6))-1
+  // Under portals the auxiliary line is suspended inboard of the
+  // registration tube, clear of the diagonal stay.
+  return {offset:side*.51,height:6.02,returnOffset:0}
+}
+
 export function overhead(c:Course,d:number,axis:number,rigid=false){
   const u=(d-origin)/span,i=Math.floor(u),t=u-i
   const roll=c.frame(d).roll*c.layoutSign(d)
@@ -24,7 +41,12 @@ export function overhead(c:Course,d:number,axis:number,rigid=false){
   const y=h*Math.cos(roll)+stagger*Math.sin(roll)
   // Only the messenger and the feeder sag. The tensioned running
   // wire stays on the pantograph, even on a canted curve.
-  return {x,y,top:y+1.08-1.84*t*(1-t),feed:axis+1.18,height:6.02-1.14*t*(1-t)}
+  const a=attachment(c,supportAt(i),axis),z=attachment(c,supportAt(i+1),axis)
+  const feed=axis+a.offset+(z.offset-a.offset)*t
+  const height=a.height+(z.height-a.height)*t-1.14*t*(1-t)
+  return {x,y,top:y+1.08-1.84*t*(1-t),feed,height,
+    returnX:axis+(a.returnOffset||z.returnOffset),returnY:6.25-.87*t*(1-t),
+    paired:!!(a.returnOffset&&z.returnOffset)}
 }
 
 // Break at every dropper, even when streaming splits a span over multiple
@@ -35,7 +57,14 @@ export function aerial(b:Batch,a:number,z:number,axis:(d:number)=>number,rigid=f
     const p=overhead(c,d,axis(d),rigid)
     return {...p,shoe:b.coord(d,p.x,p.y+.013),high:b.coord(d,p.x,p.top),upper:b.coord(d,p.feed,p.height)}
   }
-  let p=point(a)
+  // Running and messenger wire clips are distinct from the vertical drop
+  // wire. Make the clips once even if a stream boundary hits a dropper.
+  const drop=(q:ReturnType<typeof point>,d:number)=>{
+    b.rod('base',q.shoe,q.high,.01,shade,.02)
+    b.rod('base',q.high,b.coord(d,q.x,q.top-.082),.025,0x8a7457,.055)
+    b.rod('base',q.shoe,b.coord(d,q.x,q.y+.072),.022,0x916842,.045)
+  }
+  let p=point(a),previous=a
   for(let i=Math.floor((a-origin)/step)+1;;i++){
     const d=Math.min(z,origin+step*i),q=point(d)
     b.rod('base',p.shoe,q.shoe,.013,copper,.026)
@@ -45,15 +74,17 @@ export function aerial(b:Batch,a:number,z:number,axis:(d:number)=>number,rigid=f
     }else{
       b.rod('base',p.high,q.high,.014,messenger,.028)
       b.rod('base',p.upper,q.upper,.017,0x474740,.034)
-      if(d<z&&i%6!==0)b.rod('base',q.shoe,q.high,.01,shade,.02)
+      // The second, lower wire ends on the last single-line pole.
+      if(p.paired)b.rod('base',b.coord(previous,p.returnX,p.returnY),
+        b.coord(d,q.returnX,q.returnY),.012,0x5b5752,.024)
+      if(d<z&&i%6!==0)drop(q,d)
     }
     if(d>=z)break
-    p=q
+    p=q;previous=d
   }
   if(!rigid){
     if((a-origin)%step===0&&(a-origin)%span!==0){
-      const q=point(a)
-      b.rod('base',q.shoe,q.high,.01,shade,.02)
+      drop(point(a),a)
     }
     return
   }
@@ -72,12 +103,28 @@ export function aerial(b:Batch,a:number,z:number,axis:(d:number)=>number,rigid=f
   }
 }
 
-function insulator(b:Batch,d:number,x:number,y:number){
-  b.box('base',d,x,y,.085,.38,.085,0x574838)
-  for(let k=-2;k<=2;k++)b.box('paint',d,x,y+k*.069,.168,.032,.168,porcelain,k*.33)
+// One instanced mesh per ribbed porcelain or composite insulator, with its
+// local Y axis running along the tie, including the sloping compression stay.
+const ribs=new T.LatheGeometry(Array.from({length:6},(_,i)=>{
+  const y=(i-3)/6
+  return [new T.Vector2(.041,y),new T.Vector2(.092,y+.047)]
+}).flat().concat(new T.Vector2(.041,.5)),5)
+function insulator(b:Batch,d:number,x:number,y:number,length=.38,angle=0,tint=porcelain){
+  b.place(ribs,'base',d,x,y,1,length,1,tint,0,0,angle)
 }
-function mast(b:Batch,d:number,x:number,top:number){
-  const leg=.174
+function tube(b:Batch,d:number,x:number,y:number,v:number,h:number,r=.026,color=zinc){
+  b.rod('base',b.coord(d,x,y),b.coord(d,v,h),r,color,2*r)
+}
+function register(b:Batch,d:number,p:ReturnType<typeof overhead>,arm:number,height:number){
+  const {x,y,top}=p
+  tube(b,d,arm,height,x,y+.067,.023,bright)
+  // Bronze contact-wire ear, messenger saddle and keeper.
+  b.box('base',d,x,y+.041,.096,.069,.14,0x9d7854)
+  b.box('base',d,x,top,.112,.091,.16,shade)
+  b.box('base',d,arm,height,.112,.1,.13,shade)
+}
+function mast(b:Batch,d:number,x:number,top:number,metro:boolean){
+  const leg=metro?.127:.174
   b.box('cement',d,x,.096,.72,.99,.8,0xb7b4a6)
   b.box('base',d,x,.617,.62,.09,.6,shade)
   for(const s of [-1,1]){
@@ -94,11 +141,18 @@ function mast(b:Batch,d:number,x:number,top:number){
     b.rod('base',b.coord(d,x-off,y),b.coord(d,x+off,y+(top-.66)/n),.024,shade,.052)
   }
   for(const y of [.87,3.4,5.71,top])b.box('base',d,x,y,.47,.089,.36,zinc)
+  if(metro){
+    // Elevated urban viaducts use narrower towers and a small inspection
+    // plate instead of the broad striped yard marker.
+    b.box('base',d-.172,x,2.23,.237,.369,.038,0xe8e8dc)
+    for(const y of [2.15,2.23,2.31])b.box('base',d-.195,x,y,.126,.027,.018,0x3e4243)
+    return
+  }
   b.box('base',d,x,1.67,.39,.51,.35,0x6e746d)
   for(let i=0;i<3;i++)b.box('paint',d,x,1.48+i*.17,.407,.074,.37,0xe4b642)
 }
-function headspan(b:Batch,d:number,left:number,right:number,y:number){
-  const width=right-left,center=(left+right)/2,depth=width>21?.78:.48
+function headspan(b:Batch,d:number,left:number,right:number,y:number,metro:boolean){
+  const width=right-left,center=(left+right)/2,depth=width>21?.78:metro?.338:.48
   const count=Math.max(6,Math.ceil(width/(depth*1.9)))
   for(const side of [-1,1]){
     const at=d+side*.18
@@ -108,45 +162,81 @@ function headspan(b:Batch,d:number,left:number,right:number,y:number){
       b.rod('base',b.coord(at,x,j%2?y+depth:y),b.coord(at,x+width/count,j%2?y:y+depth),.024,zinc,.055)
     }
   }
-  for(const x of [left,right])b.box('base',d,x,y+depth/2,.33,depth+.1,.54,shade)
+  for(const x of [left,right]){
+    const s=x===left?1:-1
+    b.box('base',d,x,y+depth/2,.33,depth+.1,.54,shade)
+    // Knee braces connect the portal beam back to both faces of the mast.
+    for(const z of [d-.18,d+.18]){
+      tube(b,z,x,y-.81,x+s*.78,y,.032,zinc)
+      b.box('base',z,x+s*.75,y,.21,.121,.119,shade)
+    }
+  }
 }
 export function suspension(b:Batch,d:number,axis:number,s:number,top:number){
-  const c=b.course,p=overhead(c,d,axis)
-  const {x,y,feed}=p
-  const arm=x+s*.96
-  // Adjustable drop tube, diagonal stay, registration arm and grips.
-  const bar=(u:number,h:number,v:number,k:number,r:number,color:number)=>
-    b.rod('base',b.coord(d,u,h),b.coord(d,v,k),r,color,2*r)
-  bar(arm,top,arm,y+.23,.036,zinc)
-  bar(arm+s*.91,top,arm,y+.37,.035,shade)
-  bar(arm,y+.29,x,y+.073,.028,zinc)
-  bar(arm,p.top,x-.22*s,p.top,.03,zinc)
-  bar(x,p.top,x,y+.062,.012,shade)
-  insulator(b,d,arm,top-.24)
-  b.box('base',d,arm,top,.22,.089,.48,shade)
-  b.box('paint',d,x,y+.049,.097,.074,.116,0xa28562)
-  b.box('base',d,x,p.top,.1,.089,.122,bright)
-  // The feeder has its own suspension and is never a free wire.
-  bar(feed,top,feed,p.height,.026,shade)
-  for(let k=0;k<3;k++)b.box('paint',d,feed,p.height+.083+k*.063,.125,.035,.125,0x73543b)
-  b.box('base',d,feed,top,.18,.065,.44,shade)
+  const p=overhead(b.course,d,axis),arm=p.x+s*1.05
+  // The beam carries an earthed drop tube. A separate short tension link
+  // restrains its toe. The two insulated arms hold the catenary clear of it.
+  tube(b,d,arm,top,arm,p.y+.34,.042,shade)
+  tube(b,d,arm+s*.75,top,arm,p.y+.45,.026,zinc)
+  tube(b,d,arm,p.top,p.x-.18*s,p.top,.032,bright)
+  insulator(b,d,arm-s*.29,p.top,.34,s*Math.PI/2)
+  insulator(b,d,arm,top-.25,.34)
+  for(const x of [arm,arm+s*.75])b.box('base',d,x,top,.205,.1,.467,shade)
+  register(b,d,p,arm,p.y+.34)
+  tube(b,d,p.feed,top,p.feed,p.height,.022,shade)
+  const length=Math.max(.21,top-p.height-.04)
+  insulator(b,d,p.feed,p.height+length/2+.015,length,0,0x614632)
+  b.box('base',d,p.feed,top,.18,.065,.44,shade)
+  b.box('base',d,p.feed,p.height,.091,.068,.13,zinc)
 }
 
 const concretePole=new T.CylinderGeometry(.355,.5,1,12)
-function bracket(b:Batch,d:number,axis:number,post:number){
-  // Tapered concrete pole, band clamps, tie and compression tube.
-  const s=post>axis?1:-1,reach=axis-s*1.42
-  b.place(concretePole,'base',d,post,3.39,.38,7.43,.38,0xaca89e)
-  b.box('cement',d,post,.02,.61,.86,.67,0x948f81)
-  for(const y of [1.21,3.84,4.16,6.32,6.87]){
-    b.pole('base',d,post,y,.196,.071,shade)
+const steelPole=new T.CylinderGeometry(.47,.5,1,12)
+function bracket(b:Batch,d:number,axis:number,post:number,single=false){
+  const s=post>axis?1:-1,p=overhead(b.course,d,axis)
+  const high=single?7.62:6.87,diameter=single?.287:.354
+  const body=single?0xb6bdbe:0xb2afa5
+  const pole=single?steelPole:concretePole
+  b.place(pole,'base',d,post,(high+.39)/2,diameter,high-.39,diameter,body)
+  const band=(y:number)=>{
+    const width=diameter*(1-y/high*(single?.06:.29))+.034
+    b.place(pole,'base',d,post,y,width,.046,width,shade)
   }
-  b.box('base',d,(post+reach)/2,6.36,Math.abs(reach-post),.083,.089,zinc)
-  b.rod('base',b.coord(d,post,4.15),b.coord(d,post-s*1.27,6.36),.046,zinc,.095)
-  b.rod('base',b.coord(d,post,6.88),b.coord(d,reach,6.36),.026,shade,.052)
-  b.box('paint',d,post,1.95,.34,.55,.37,0x474b49)
-  for(let k=-1;k<=1;k++)b.box('paint',d,post,1.95+k*.171,.35,.071,.38,0xdea32d)
-  suspension(b,d,axis,s,6.36)
+  b.box('cement',d,post,.013,.596,.86,.635,0xa4a098)
+  b.box('base',d,post,.48,.51,.077,.55,shade)
+  for(const x of [-.185,.185])for(const z of [-.213,.213])
+    b.box('base',d+z,post+x,.545,.058,.072,.058,zinc)
+  const upper=p.top+.055,lower=p.y-.225
+  for(const y of [lower,upper,high-.328,high])band(y)
+  // Inclined compression member passes through the messenger saddle and
+  // reaches the upper tie. Insulators follow the slope of each member.
+  const end=p.x-.18*s,dx=end-post,dy=upper-lower
+  const arm=p.x+s*1.02,armHeight=lower+dy*(arm-post)/dx
+  tube(b,d,post,lower,end,upper,.038,bright)
+  tube(b,d,post,upper,end,upper,.027,zinc)
+  tube(b,d,p.x,upper,p.x,p.top,.027,shade)
+  const tint=single?0x596260:porcelain
+  insulator(b,d,post+dx*.205,lower+dy*.205,.414,-Math.atan2(dx,dy),tint)
+  insulator(b,d,post+dx*.205,upper,.407,s*Math.PI/2,tint)
+  for(const y of [lower,upper])
+    b.box('base',d,post-s*.134,y,.188,.13,.108,shade)
+  register(b,d,p,arm,armHeight)
+  // The upper feeder is fastened to the pole cap, independent of the
+  // cantilever. On single track the second wire sits on a shorter arm.
+  tube(b,d,post+s*.137,high-.065,p.feed-.12*s,high-.065,.034)
+  tube(b,d,post,high-.39,p.feed+.22*s,high-.065,.021,shade)
+  tube(b,d,p.feed,high-.065,p.feed,p.height,.019,shade)
+  insulator(b,d,p.feed,(p.height+high-.065)/2,high-p.height-.173,0,tint)
+  b.box('base',d,p.feed,p.height,.122,.084,.124,zinc)
+  if(single){
+    tube(b,d,post,p.returnY-.18,p.returnX,p.returnY-.18,.029)
+    tube(b,d,p.returnX,p.returnY-.18,p.returnX,p.returnY,.033,shade)
+    insulator(b,d,p.returnX,p.returnY-.09,.145,0,tint)
+  }
+  // Identification plate on the driver's side of the pole and band clamps.
+  b.box('base',d-.157,post,2.26,.211,.313,.031,0xedefea)
+  for(let j=-1;j<=1;j++)b.box('base',d-.176,post,2.26+j*.068,.126,.026,.012,shade)
+  for(const y of [2.165,2.353])band(y)
 }
 
 /** Portal shared by station roofs, yard fans, and bridge approaches. */
@@ -157,6 +247,10 @@ export function support(b:Batch,d:number,rails:number[],left:number,right:number
   const c=b.course,station=c.nearest(d),open=Math.abs(station.d-d)>station.half+20
   const live=Array.from(new Set(rails)).sort((a,b)=>a-b)
   const han=c.track.han
+  if(live.length===1&&c.track.sections&&sharedRoute(c,d)){
+    bracket(b,d,live[0],c.dir===1?left:right,true)
+    return
+  }
   if(open&&live.length===2&&width<11&&/^K[1c-fhi]/.test(c.line.code)&&
     (!han||hanPosition(han,d)<0||hanPosition(han,d)>1)){
     bracket(b,d,live[0],left)
@@ -173,8 +267,9 @@ export function support(b:Batch,d:number,rails:number[],left:number,right:number
       if(live[i]-live[i-1]>7.2&&columns.every(p=>Math.abs(x-p)>11))columns.push(x)
     }
   }
-  for(const x of columns)mast(b,d,x,level+(width>21?.91:.63))
-  headspan(b,d,left,right,level)
+  const metro=/^K[23457]/.test(c.line.code)&&width<15
+  for(const x of columns)mast(b,d,x,level+(width>21?.91:metro?.438:.63),metro)
+  headspan(b,d,left,right,level,metro)
   for(let i=0;i<live.length;i++){
     const x=live[i]
     if(i&&x-live[i-1]<.18)continue

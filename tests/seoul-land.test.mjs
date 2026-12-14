@@ -2,13 +2,14 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
+import {decodeCover,coverAt} from '../src/seoul/cover.ts'
 import db from '../public/data/seoul.json' with {type:'json'}
 
 const file=path=>readFileSync(new URL('../public/data/'+path,import.meta.url))
 const read=name=>JSON.parse(gunzipSync(file('seoul-'+name+'.bin')))
 
 test('Seoul terrain coverage, elevation continuity and image tile borders',()=>{
-  const dem=read('dem'),cover=read('cover')
+  const dem=read('dem'),cover=decodeCover(gunzipSync(file('seoul-cover.bin')).buffer)
   const cells=new Set()
   for(const r of Object.values(db))for(const legs of [r.forward,r.back]){
     for(const leg of legs)for(const [x,z] of leg)cells.add(Math.floor(x/4096)+','+Math.floor(z/4096))
@@ -18,8 +19,8 @@ test('Seoul terrain coverage, elevation continuity and image tile borders',()=>{
     const [i,j]=k.split(',').map(Number)
     assert.equal(grid.length,65*65)
     assert.ok(grid.every(Number.isFinite))
-    assert.equal(cover[k].length,128*128)
-    assert.ok(cover[k].every(n=>n===0||n===1||n===2))
+    assert.equal(cover[k].length,256*256)
+    assert.ok(cover[k].every(n=>n>=0&&n<=4))
     const webp=file('satellite/'+i+'_'+j+'.webp')
     assert.equal(webp.toString('ascii',8,12),'WEBP')
     assert.equal(webp.toString('ascii',12,16),'VP8 ')
@@ -34,9 +35,9 @@ test('Seoul terrain coverage, elevation continuity and image tile borders',()=>{
 })
 
 test('Yongsan has station tracks, roads and the Han river beyond the platform',()=>{
-  const [roads]=read('streets'),tracks=read('yards'),cover=read('cover')
+  const [roads]=read('streets'),tracks=read('yards'),cover=decodeCover(gunzipSync(file('seoul-cover.bin')).buffer)
   assert.ok(roads['-6,16'].length)
   assert.ok(tracks['-6,16'].length>20)
-  const water=cover['-1,1'][Math.floor((5000-4096)/32)*128+Math.floor((4096-2700)/32)]
+  const water=coverAt(cover,-2700,5000)
   assert.equal(water,1)
 })

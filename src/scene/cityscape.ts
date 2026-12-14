@@ -1,6 +1,8 @@
 import * as T from 'three'
+import {prefs} from '../ui.ts'
 import {unzip} from '../city.ts'
 import {SeoulBlocks,loadSeoulTrees,type SeoulBlock} from './seoul-facades.ts'
+import {streetLighting} from './street-finish.ts'
 import {SeoulLand} from './seoul-land.ts'
 import {Clearance} from './clearance.ts'
 import {riverData} from './riverside.ts'
@@ -103,6 +105,8 @@ export class Skyline{
   private all=new Map<string,Block[]>()
   private distant:[number,number,number,number,number,number,number][]=[]
   private horizon?:Batch
+  private farRoads?:Batch
+  private parked?:Batch
   private farKey=''
   private built=new Map<string,Batch>()
   private last=''
@@ -152,10 +156,13 @@ export class Skyline{
     if(k===this.farKey)return
     this.farKey=k
     this.horizon?.dispose()
+    this.farRoads?.dispose();this.parked?.dispose()
     const b=this.horizon=this.land?new SeoulBlocks(this.c,this.kit,'Seoul skyline'):new Batch(this.c,this.kit,'Tokyo skyline')
     if(this.land&&b instanceof SeoulBlocks){
       const land=this.land
-      land.skyline(b,cx,cz,row=>{
+      const roads=this.farRoads=new Batch(this.c,this.kit,'Distant road bridges')
+      const parked=this.parked=new Batch(this.c,this.kit,'Parked cars')
+      land.skyline(b,roads,cx,cz,row=>{
         const [x,z,w,l]=row
         const tileRows=this.all.get(key(Math.floor(x/tile),Math.floor(z/tile)))
         if(tileRows?.some(v=>v[0]===x&&v[1]===z&&v[2]===w&&v[3]===l))return
@@ -179,7 +186,8 @@ export class Skyline{
         }
       }
       if(Math.hypot(-3337-cx,5122-cz)<3200)b.tower63(this.land.ground(-3337,5122),mode)
-      if(Math.hypot(-1820-cx,4554-cz)<1300)b.ichon(this.land,this.envelope)
+      if(Math.hypot(-1820-cx,4554-cz)<1300)b.ichon(this.land,this.envelope,roads,parked)
+      this.scene.add(roads.finish().group,parked.finish().group)
       // Jamsil skyline, east and south of Seoul City Hall in map metres.
       const x=11030,z=5938
       if(Math.hypot(x-cx,z-cz)<3100){
@@ -208,15 +216,18 @@ export class Skyline{
     this.scene.add(b.finish().group)
     this.horizon.group.traverse(o=>{o.castShadow=false;o.receiveShadow=false})
   }
-  update(d:number,mode:LightMode){
+  update(d:number,mode:LightMode,time=0){
     if(!this.all.size)return
     const p=this.c.frame(d)
     const i=Math.floor(p.x/tile),j=Math.floor(p.z/tile)
     const active=!this.c.tunnel(d)||!this.c.tunnel(d+335)||!this.c.tunnel(d-335)
     const aboveWater=this.c.track.water?.some(([a,b])=>a-225<d&&d<b+220)
-    this.land?.update(p.x,p.z,active)
+    this.land?.update(p.x,p.z,active,time)
+    if(this.land)streetLighting(this.kit,mode)
     if(active)this.distanceBlocks(p.x,p.z,mode)
     if(this.horizon)this.horizon.group.visible=active
+    if(this.farRoads)this.farRoads.group.visible=active&&prefs.roads
+    if(this.parked)this.parked.group.visible=active&&prefs.cars
     if(this.floor){
       this.floor.position.set(p.x,aboveWater?Math.min(-5,p.y-10):p.y-8.4,p.z)
     }
@@ -277,6 +288,7 @@ export class Skyline{
   dispose(){
     this.land?.dispose()
     this.horizon?.dispose()
+    this.farRoads?.dispose();this.parked?.dispose()
     for(const b of this.built.values())b.dispose()
     if(this.floor){this.floor.removeFromParent();this.floor.geometry.dispose();(this.floor.material as T.Material).dispose()}
   }

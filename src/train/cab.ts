@@ -1,3 +1,5 @@
+import {metroConsole} from './metro-desk.ts'
+import {metroDesk} from './metro-display.ts'
 import {Vector3} from 'three'
 import type { TrainSpec } from './fleet'
 import {
@@ -129,6 +131,7 @@ export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
     m.box(desk,0x4b4d4f,[d*(g.half-.298),b+.619,z+.69],[.299,1.19,.481])
     return
   }
+  if(metroDesk(f.code))return metroConsole(m,x,b,z,f.code==='K6')
   if(f.code.startsWith('K')){
     const modern=f.number.startsWith('312')||f.code!=='K1'
     const gauge=x-.446,consoleX=modern?x+.005:x+.378
@@ -180,7 +183,7 @@ export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
       m.rod(control,[0x939397,0xdd2929,0x29965e,0xd2ac30,0x34926b][j],[cx,b+.748,zz],[cx,b+.757,zz],.018,16)
       m.box(board,ivory,[cx,b+.72,zz+.028],[.028,.002,.009])
     }
-    m.sticker(board,placard.ad3,topAt(b+.723),x-.304,z+.971,.148,-.04)
+    m.sticker(board,f.code==='K1'?placard.cabNumber:placard.ad3,topAt(b+.723),x-.304,z+.971,.148,-.04)
     m.box(chrome,bolt,[x-.019,b+.721,z+.873],[.085,.007,.24])
     m.box(rubber,dark,[x-.019,b+.727,z+.873],[.066,.006,.23])
     m.rod(chrome,bolt,[x+.109,b+.717,z+.886],[x+.109,b+.795,z+.877],.007,8)

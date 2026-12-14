@@ -504,7 +504,7 @@ export class SeoulBlocks extends Batch{
   // Ichon-ro runs immediately west of the tracks, screened by posts,
   // steel lower panels and a row of trees behind the wall.
   // https://map.kakao.com/link/roadview/37.524566,126.957342
-  ichon(land:SeoulLand,clearance:Clearance){
+  ichon(land:SeoulLand,clearance:Clearance,roads:Batch,parked:Batch){
     const rng=random(582)
     const row=(x:number,z:number,u:number,v:number,barrier=false)=>{
       const length=Math.hypot(u-x,v-z),dx=(u-x)/length,dz=(v-z)/length
@@ -556,15 +556,13 @@ export class SeoulBlocks extends Batch{
       for(const sign of [-1,1]){
         const a=x-sign*2.76,b=z+sign*2.76
         if(i%8===0){
-          this.block('steel',a,y+3.5,b,.12,6.9,.12,0x808485)
-          this.block('lamp',a,y+7,b,.35,.15,.9,0xffce8d,-angle)
+          roads.block('steel',a,y+3.5,b,.12,6.9,.12,0x808485)
+          roads.block('lamp',a,y+7,b,.35,.15,.9,0xffce8d,-angle)
           continue
         }
         if(rng()>.7)continue
         const col=[0xd6d6d1,0x334457,0x99968e,0x343537,0xc9cbcb][Math.floor(rng()*5)]
-        this.block('paint',a,y+1.08,b,1.81,.86,4.64,col,-angle)
-        this.block('steel',a,y+1.67,b,1.67,.58,2.96,0x303641,-angle)
-        this.block('base',a,y+1.98,b,1.58,.12,2.68,col,-angle)
+        land.traffic?.park(parked,a,y+.24,b,-angle+(sign<0?Math.PI:0),col,rng()>.63)
       }
     }
   }

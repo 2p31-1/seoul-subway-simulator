@@ -1,13 +1,17 @@
+import {metroDesk,metroTgis,metroSpeed,pressureGauge,arcSpeed} from './metro-display.ts'
+import type {CabDisplay} from '../seoul/dispatch.ts'
 import { CanvasTexture, LinearFilter, SRGBColorSpace } from 'three'
 import {displayCode,displayLine,displayText,drawMark,drawOperator} from '../identity.ts'
 import {signText} from '../seoul/ko.ts'
+import {campaign,passenger} from './lcd.ts'
+import type {Network} from '../lines.ts'
 import {stock} from '../seoul/stock.ts'
 import {isEnglish,isKorean,place,serviceType,tr} from '../i18n.ts'
 import type { TrainSpec } from './fleet'
 import type { Rect } from './geometry'
 
-export interface StopLabel {name:string, code:string, en:string, d?:number}
-export interface RunLabels {vehicle?:string, calls?:readonly StopLabel[], type?:string, lowDetail?:boolean}
+export interface StopLabel {name:string, code:string, en:string, d?:number, transfers?:readonly string[]}
+export interface RunLabels {network?:Network, vehicle?:string, calls?:readonly StopLabel[], type?:string, lowDetail?:boolean}
 type Ctx=CanvasRenderingContext2D
 type Region=[number,number,number,number]
 
@@ -18,14 +22,17 @@ const A:Record<string,Region>={
   caution:[1504,192,64,320], label:[1568,192,480,320],
   ad0:[0,512,1024,512],ad1:[1024,512,1024,512],ad2:[0,1024,1024,512],ad3:[1024,1024,1024,512],
   ad4:[0,1536,1024,512],ad5:[1024,1536,1024,512],ad6:[0,2048,1024,512],ad7:[1024,2048,1024,512],
+  setNumber:[1024,1024,236,320],cabNumber:[1260,1024,788,512],
   cabStrip:[0,2560,1024,256],status:[1024,2560,512,256],staff:[1536,2560,512,256],
   runSheet:[0,2816,400,512], turnLabel:[400,2816,520,88], buttonLabel:[400,2904,520,92],
   lockLabel:[400,2996,520,104], register:[400,3100,520,228],
   notch:[920,2816,144,512], safety:[1064,2816,560,160], key:[1064,2976,560,160],
   driver:[1064,3136,560,192], doorLabel:[1624,2816,424,224], breakers:[1624,3040,424,288]
 }
-const D:Record<string,Region>={speed:[0,0,512,340], consist:[512,0,512,340],travel:[0,340,1024,172],
-  car:[1024,0,128,128],carLabel:[1024,128,128,64]}
+for(let i=0;i<6;i++)A['switch'+i]=[1024+i%3*170,2560+Math.floor(i/3)*128,170,128]
+const D:Record<string,Region>={speed:[0,0,512,340], consist:[512,0,512,340],travel:[0,340,1024,288],
+  speedReadout:[1024,214,128,60],car:[1024,0,128,128],carLabel:[1024,128,128,64]}
+for(let i=0;i<3;i++)D['dial'+i]=[1024,274+i*118,118,118]
 const rects=(regions:Record<string,Region>,width:number,height:number)=>{
   const output:Record<string,Rect>={}
   for(const [key,[x,y,w,h]] of Object.entries(regions)){
@@ -35,7 +42,7 @@ const rects=(regions:Record<string,Region>,width:number,height:number)=>{
   return output
 }
 export const placard=rects(A,2048,3328)
-export const screen=rects(D,1152,512)
+export const screen=rects(D,1152,628)
 const cHex=(n:number)=>'#'+n.toString(16).padStart(6,'0')
 function sheet(width:number,height:number,scale=1) {
   const canvas=document.createElement('canvas')
@@ -140,14 +147,15 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
   })
   draw(c,A.service,'#080d14',(w,h)=>{
     if(spec.code==='K1'){
-      text(c,(/^\d{3,5}$/.test(service)&&service!==spec.number?service:'0107'),128,99,91,'#c5ee8e',600,232)
+      const digits=service.replace(/\D/g,'').slice(-4)
+      text(c,digits.length>=3&&digits!==spec.number?digits:'0107',128,99,111,'#c5ee8e',600,232)
       matrix(c,w,h);return
     }
     const id=displayText(service).replace(/\s/g,'').split(/[-／]/).at(-1)?.slice(-6)||'01'
     text(c,id,128,103,107,spec.code==='S'?'#ff572a':'#f1f3ff',540,227); matrix(c,w,h)
   })
   const historic=spec.code==='K1'&&['5111','311047'].includes(spec.number)
-  draw(c,A.number,historic?spec.number==='5111'?'#c32837':'#d15359':spec.code==='K1'?'#1b2029':spec.code==='G'?cHex(spec.body):'#192329',()=>{
+  draw(c,A.number,historic?'#ffffff':spec.code==='K1'?'#030303':spec.code==='G'?cHex(spec.body):'#192329',()=>{
     text(c,spec.number,241,107,139,historic||spec.code==='G'?'#141516':'#eeeedd',700,433)
   })
   draw(c,A.emblem,'#f2f5f2',()=>{
@@ -158,6 +166,17 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
     text(c,route.operator,248,47,39,'#172732',800,235)
     text(c,route.operatorEn,248,91,21,'#344651',600,235)
   })
+  if(spec.code==='K1'){
+    // Exterior print is needed on distant trains as well as the driver's car.
+    const wordmark=(id:string,bg:string,fg:string)=>draw(c,A[id],bg,(w,h)=>{
+      c.translate(w/2,h/2);c.transform(1,0,-.18,1,0,0)
+      text(c,'KORAIL',0,18,375,fg,900,w*.94)
+      c.strokeStyle=fg;c.lineWidth=18;c.beginPath();c.ellipse(-193,14,177,143,-.36,0,Math.PI*2);c.stroke()
+    })
+    wordmark('ad7','#eeeeec','#10469a')
+    wordmark('ad4','#08090a','#f7f5ed')
+    draw(c,A.setNumber,'#030404',(w,h)=>text(c,spec.number.slice(-2),w/2,h/2,256,'#fff',750,215))
+  }
   if(run?.lowDetail)return {texture,repaintCab:()=>{}}
   draw(c,A.line,'#f9fafa',()=>{
     badge(c,code,66,96,56,line)
@@ -231,14 +250,7 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
   }
   repaintCab()
   if(spec.code.startsWith('K')){
-    const places=['한강','북촌','서울숲','남산','경복궁','잠실','청계천','광화문']
-    places.forEach((place,i)=>draw(c,A['ad'+i],['#074268','#392e63','#174f45','#87354b'][i%4],()=>{
-      circle(c,806,213,153,'#ffce79')
-      for(let j=0;j<4;j++)circle(c,540+j*208,635-j*44,306,'#ffffff28')
-      text(c,'SEOUL    /    0'+(i+1),212,97,34,'#dceef7',600)
-      text(c,place,265,247,114,'#ffffff',800,431)
-      text(c,'지하철로 만나는 서울',254,390,39,'#ffffff',500)
-    }))
+    for(let i=0;i<(spec.code==='K1'||spec.code==='K2'?4:8);i++)draw(c,A['ad'+i],'#fff',(w,h)=>campaign(c,i,w,h))
     if(spec.code==='K1'||spec.code==='K2'){
       draw(c,A.access,'#343633',(w,h)=>text(c,'♿    교통약자석    Priority Seat',w/2,h/2,75,'#ffffff',580,w-20))
       draw(c,A.ad5,'#f9dcf0',(w)=>{
@@ -250,14 +262,7 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
         text(c,'임산부 배려석',w/2,199,143,'#fff',850,912)
         text(c,'먼저 배려해 주세요',w/2,359,94,'#fff',600,892)
       })
-      const wordmark=(id:string,bg:string,fg:string)=>draw(c,A[id],bg,(w,h)=>{
-        c.translate(w/2,h/2);c.transform(1,0,-.18,1,0,0)
-        text(c,'KORAIL',0,18,375,fg,900,w*.94)
-        c.strokeStyle=fg;c.lineWidth=18;c.beginPath();c.ellipse(-193,14,177,143,-.36,0,Math.PI*2);c.stroke()
-      })
-      wordmark('ad7','#eeeeec','#10469a')
-      wordmark('ad4',spec.number==='5111'?'#c32837':spec.number==='311047'?'#d15359':'#1d222b','#f7efde')
-      draw(c,A.ad3,'#e3e4dc',(w,h)=>text(c,spec.number,w/2,h/2,304,'#17191d',650,w*.88))
+      draw(c,A.cabNumber,'#e3e4dc',(w,h)=>text(c,spec.number,w/2,h/2,304,'#17191d',650,w*.88))
       draw(c,A.ad1,'#f5f5f3',(w)=>{
         text(c,'수도권 전철 노선도',w*.5,51,53,'#151b20')
         const rows=[...stops]
@@ -299,6 +304,12 @@ function cabPrints(c:Ctx,spec:TrainSpec,destination:string,service:string,stops:
       else text(c,s,x+76,y+49,39,i===0?'#e3fff1':'#aaa79c')
     })
   })
+  if(metroDesk(spec.code)){
+    const lamps=['비상제동','출입문 닫힘','제동완해','확인','운전모드','경보']
+    lamps.forEach((s,i)=>draw(c,A['switch'+i],'#191d21',(w,h)=>{
+      c.fillStyle='#efeee6';c.font='600 41px "Seoul",sans-serif';c.fillText(s,w/2,h/2,w-8)
+    }))
+  }
   draw(c,A.runSheet,'#e8e4d6',(w,h)=>{
     block(c,0,0,w,11,line)
     const units=stops.findIndex(v=>v.name===destination)
@@ -473,10 +484,12 @@ function speedDial(c:Ctx,speed:number,notch:number,old:boolean,limit:number) {
 }
 export function printing(spec:TrainSpec,destination:string,service:string,stops:readonly StopLabel[],run?:RunLabels,code=spec.code) {
   const {texture:atlas,repaintCab}=decals(spec,destination,service,stops,run,code)
-  const {ctx:c,texture:display}=sheet(1152,512,run?.lowDetail?.125:1)
+  const {ctx:c,texture:display}=sheet(1152,628,run?.lowDetail?.125:1)
   display.minFilter=LinearFilter
   display.generateMipmaps=false
-  let oldKey=''
+  let oldKey='',oldPage='',callIndex=0
+  const calls=run?.calls??stops
+  const lcd=spec.code.startsWith('K')&&!['311047','5111'].includes(spec.number)
   let car=0
   const setCar=(index:number)=>{
     car=index
@@ -485,15 +498,22 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
     draw(c,D.carLabel,'#c9cbc6',()=>text(c,(index+1)+'号車',64,34,34,'#1a2129',700,105))
     display.needsUpdate=true
   }
-  const update=(speed:number,notch:number,left:number,right:number,next:string,atStation=left>.01||right>.01,limit=0)=>{
+  const update=(speed:number,notch:number,left:number,right:number,next:string,atStation=left>.01||right>.01,limit=0,time=0,doorSide=0,remaining=Infinity,dispatch?:CabDisplay)=>{
+    const page=lcd?Math.floor(time/6)%16:0
+    const displayKey=[next,atStation,doorSide,remaining<350,page,left>.01,right>.01].join('|')
     const side=left>.01?'左側':right>.01?'右側':''
-    const key=[Math.round(speed),notch,left>.01,right>.01,next,atStation,limit].join('|')
+    const key=[Math.round(speed),notch,left>.01,right>.01,displayKey,limit,dispatch?.now,dispatch?.ato].join('|')
     if(oldKey===key)return
     oldKey=key
     const station=stops.find(s=>s.name===next)
     const en=isEnglish()||isKorean()
-    draw(c,D.speed,'#0c1522',()=>speedDial(c,speed,notch,['K6','K7','K8'].includes(spec.code)||spec.code==='N'||spec.code==='S',limit))
+    if(metroDesk(spec.code)){
+      draw(c,D.speed,'#0c1522',()=>spec.code==='K6'?arcSpeed(c,speed,limit,notch,dispatch):metroSpeed(c,speed,limit,notch,!!side,dispatch))
+      for(let i=0;i<3;i++)draw(c,D['dial'+i],'#191b1c',()=>pressureGauge(c,i,notch))
+      draw(c,D.speedReadout,'#100f16',(w,h)=>text(c,String(Math.round(speed)).padStart(3,'0'),w/2,h/2,49,'#ff3860'))
+    }else draw(c,D.speed,'#0c1522',()=>speedDial(c,speed,notch,['K6','K7','K8'].includes(spec.code)||spec.code==='N'||spec.code==='S',limit))
     draw(c,D.consist,'#101b25',()=>{
+      if(metroDesk(spec.code))return metroTgis(c,spec,next,service,speed,notch,left,right,atStation,dispatch)
       if(spec.code.startsWith('K'))return tgis(c,spec,next,service,speed,notch,left,right,atStation,limit)
       block(c,0,0,512,44,'#38526f')
       text(c,tr('車両情報','Train status'),en?96:75,23,en?26:22)
@@ -536,7 +556,21 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
         text(c,label,43+i*85,317,18,'#fff',700,74)
       })
     })
-    draw(c,D.travel,'#f9faf5',(w,h)=>{
+    if(oldPage!==displayKey)draw(c,D.travel,'#f9faf5',(w,height)=>{
+      oldPage=displayKey
+      if(lcd){
+        c.scale(w/1280,height/360)
+        // Circular and returning services can visit a named station twice.
+        if(calls[callIndex]?.name!==next){
+          const forward=calls.findIndex((s,i)=>i>=callIndex&&s.name===next)
+          callIndex=forward<0?calls.findIndex(s=>s.name===next):forward
+        }
+        passenger(c,code,calls,run?.network,next||destination,destination,
+          doorSide||(left>.01?-1:right>.01?1:0),atStation,remaining<350,page,callIndex)
+        return
+      }
+      const h=172
+      c.scale(1,height/h)
       if(spec.code==='K1'){
         block(c,0,0,w,h,'#100f11')
         text(c,(atStation?'이번 역  ':'다음 역  ')+(next||destination),w/2,h/2,109,'#ff9536',600,w*.89)
@@ -559,7 +593,7 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
   const refreshLanguage=()=>{
     repaintCab()
     // Force the next frame to refresh both monitors even when stationary.
-    oldKey=''
+    oldKey=oldPage=''
   }
   if(!run?.lowDetail)update(0,0,0,0,stops[0]?.name||destination)
   return {atlas,display,update,setCar,refreshLanguage}

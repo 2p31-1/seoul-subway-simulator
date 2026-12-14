@@ -3,6 +3,7 @@ import type {Track,Tracks} from '../course.ts'
 import {getTrainSpec} from '../train/fleet.ts'
 import {seoulLabel,stock} from './stock.ts'
 
+import {fitSections} from './track-spacing.ts'
 import {applyBooking,type Booking} from './service.ts'
 import levels from './height.json' with {type:'json'}
 import gates from './portals.json' with {type:'json'}
@@ -195,6 +196,15 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     }
     const altitude=rail??ground+(outside[j]?6.5:line.code[1]==='o'?-45:-17)
     profile.push([d,altitude,line.train.length*line.train.count/2+9])
+    // The Chatancheon valley crosses a higher plain within this 8.6 km
+    // station interval. Approximate from 64 m DEM samples and the bridge /
+    // embankment transitions in the Yeoncheon cab ride. Distances are from
+    // the north end in both directions, independent of platform pin offsets.
+    if(next&&line.code.startsWith('K1')&&[name,next.name].includes('연천')&&[name,next.name].includes('전곡')){
+      const plain=[[.118,66],[.21,65],[.30,76],[.461,79],[.68,75],[.82,73],[.928,71]]
+      const south=name==='연천'
+      for(const [u,y] of south?plain:plain.reverse())profile.push([d+(distances[j+1]-d)*(south?u:1-u),y,0])
+    }
     // Approximate low points between the published station elevations.
     if(next&&line.code==='K8'&&[name,next.name].includes('장자호수공원')&&[name,next.name].includes('암사역사공원')){
       profile.push([(d+distances[j+1])/2,-22,0])
@@ -319,6 +329,7 @@ export function departure(db:Database,key:string,start:number,dir:Dir,booking?:B
   }
   const inner=fast||key==='K9X'
   const tracks:Tracks={[key]:[track(line,1,route.forward,sections,inner,type),track(line,-1,route.back,sections,inner,type)]}
+  fitSections(key,line.stops,route.forward,route.back,tracks[key])
   if(booking)applyBooking(plan,tracks[key][dir===1?0:1],booking,index)
   return {plan,tracks}
 }

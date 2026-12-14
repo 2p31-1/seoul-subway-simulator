@@ -1,4 +1,10 @@
 import * as T from 'three'
+import {coverAt,decodeCover,type Cover} from '../seoul/cover.ts'
+import {fields,landMask} from './fields.ts'
+import {PowerLines} from './powerlines.ts'
+import {prefs} from '../ui.ts'
+import {RoadTraffic,type TrafficLane} from './road-traffic.ts'
+import {RoadTile} from './seoul-roads.ts'
 import {unzip} from '../city.ts'
 import {mix,smoothstep} from '../lines.ts'
 import type {Course} from '../course.ts'
@@ -13,74 +19,26 @@ type Surface=T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>
 const size=4096
 const key=(x:number,z:number)=>x+','+z
 const read=async<T>(name:string):Promise<T>=>JSON.parse(new TextDecoder().decode(await unzip('/data/seoul-'+name+'.bin')))
-let loaded:Promise<[Raster,[Sections,Sections],Raster,Sections]>|undefined
-function street(b:Batch,row:number[],land:SeoulLand,envelope:Clearance,seed:()=>number){
-  const [x,z,u,v,w,bridge]=row
-  const a=land.ground(x,z),d=land.ground(u,v)
-  const cx=(x+u)/2,cz=(z+v)/2
-  const dx=u-x,dz=v-z,length=Math.hypot(dx,dz)
-  if(length<1)return
-  const yaw=Math.atan2(dx,dz),h=(a+d)/2+.11+(bridge?3.8:0)
-  if(!bridge&&h<6&&land.water(cx,cz))return
-  const value=envelope.floor(cx,cz,w,length,-yaw)
-  if(value>h&&value<h+8.6)return
-  const axis=new T.Vector3(dx,d-a,dz)
-  const dir=axis.clone().normalize(),normal=new T.Vector3(dz/length,0,-dx/length)
-  const at=(t:number,q:number,y:number)=>new T.Vector3(cx,h+y,cz).addScaledVector(dir,t).addScaledVector(normal,q)
-  const paint=(lo:number,hi:number,q:number,y:number,width:number,depth:number,col:number)=>{
-    b.rod('base',at(lo,q,y),at(hi,q,y),depth/2,col,width)
-  }
-  // Orient the pavement to the slope. The road surface spans the same
-  // world coordinates as the satellite raster.
-  const span=axis.length()/2+.43
-  const block=(offset:number,y:number,width:number,height:number,color:number)=>{
-    const p=at(-span,offset,y),q=at(span,offset,y)
-    const rotation=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(normal,new T.Vector3().crossVectors(dir,normal),dir))
-    b.add(paving,'base',new T.Matrix4().compose(p.lerp(q,.5),rotation,new T.Vector3(width,height,span*2)),color)
-  }
-  block(0,-.28,w,.56,0x505355)
-  if(bridge&&length>8){
-    for(const side of [-1,1])block(side*(w/2-.2),.47,.32,.96,0x9c978d)
-    b.block('cement',cx,h-5.62,cz,Math.max(2,w*.5),10.3,2.2,0x949086,yaw)
-  }
-  if(w<7)return
-  for(const side of [-1,1]){
-    block(side*w*.5,-.12,.62,.49,0xa9a6a0)
-    paint(-span,span,side*(w*.5-.56),.04,.095,.09,0xe6e1d2)
-    paint(-span,span,side*.09,.04,.09,.08,0xe6ae45)
-    if(w>=11)for(let l=-span;l<span-2;l+=7)paint(l,l+2.96,side*w*.247,.06,.096,.095,0xe0ded2)
-    if(!bridge&&h>6.5&&value===-Infinity&&seed()>.25){
-      const p=at(0,side*(w/2+1.5),0)
-      tree(b,p.x,p.y-.35,p.z,4.4+seed()*4.2,seed)
-    }
-    if(seed()<.54&&length>8){
-      const bus=w>=12&&seed()<.12&&length>15
-      const p=at((seed()-.5)*length*.65,side*(w*.5-1.74),0)
-      const car=(offset:number,y:number,width:number,height:number,len:number,color:number)=>{
-        b.block('paint',p.x+dx/length*offset*side,p.y+y,p.z+dz/length*offset*side,width,height,len,color,yaw)
-      }
-      const color=bus?(seed()<.5?0x2368bb:0x4a9f37):[0xc4c8c7,0xecebe6,0x32373c,0xee7928,0x202431][Math.floor(seed()*5)]
-      car(0,.58,bus?2.45:1.84,.79,bus?10.94:4.38,color)
-      car(-.18,bus?1.89:1.14,bus?2.38:1.64,bus?1.86:.57,bus?10.67:2.6,0x263746)
-      car(-.18,bus?2.83:1.45,bus?2.44:1.5,.11,bus?10.75:2.22,bus?0xeaeae6:color)
-      car(0,.16,bus?2.06:1.61,.25,bus?9.6:3.94,0x242323)
-      if(bus)car(0,1.26,2.46,.56,10.87,color)
-    }
-  }
-}
+let loaded:Promise<[Raster,[Sections,Sections],Cover,Sections]>|undefined
 const paving=new T.BoxGeometry()
 
 // Grid heights are projected into the same local metres as the track. Lower
 // only the surface around the railway, leaving the rail profile untouched.
 export class SeoulLand{
+  private power?:PowerLines
   private raster:Raster={}
   private yards:Sections={}
-  private cover:Raster={}
+  private cover:Cover={}
   private roads:Sections={}
   private towers:Sections={}
   private grain?:T.Texture
   private skin=new Map<string,Surface>()
   private streets=new Map<string,Batch>()
+  private decks=new Map<string,RoadTile>()
+  private lanes=new Map<string,TrafficLane[]>()
+  traffic?:RoadTraffic
+  private support=new T.MeshStandardMaterial({color:0x68665b,roughness:1})
+  private visibility=-1
   private cut=new Map<string,number>()
   private last=''
   private scene:T.Scene
@@ -91,11 +49,14 @@ export class SeoulLand{
     this.scene=scene;this.c=course;this.kit=kit;this.envelope=envelope
   }
   async load(){
-    const [raster,[roads,towers],cover,yards]=await (loaded??=Promise.all([read<Raster>('dem'),read<[Sections,Sections]>('streets'),read<Raster>('cover'),read<Sections>('yards')]))
+    const [raster,[roads,towers],cover,yards]=await (loaded??=Promise.all([read<Raster>('dem'),read<[Sections,Sections]>('streets'),unzip('/data/seoul-cover.bin').then(decodeCover),read<Sections>('yards')]))
+    this.traffic=new RoadTraffic(this.scene,this.kit)
     this.yards=yards
     this.cover=cover
     this.raster=raster;this.roads=roads;this.towers=towers
     const c=this.c
+    this.power=new PowerLines(this.scene,this.c,this.kit,this,this.envelope)
+    await this.power.load()
     // The 64 m elevation raster records the water surface (or the
     // bridge deck) at different heights along the same reach. Submerge
     // only water-classified cells inside a rendered river rectangle.
@@ -123,7 +84,9 @@ export class SeoulLand{
       const river=c.track.water?.some(([a,b])=>a-42<d&&d<b+42)
       const range=2
       const i=Math.round(p.x/64),j=Math.round(p.z/64)
-      const target=river?5:Math.min(p.y-2,c.surfaceLevel(d)-.6)
+      const first=c.before(d)
+      const plain=c.line.code.startsWith('K1')&&(first.stop.name==='연천'||c.stations[first.index+1].stop.name==='연천')
+      const target=river?5:plain?p.y-2.1:Math.min(p.y-2,c.surfaceLevel(d)-.6)
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){
         const r=Math.hypot(p.x-u*64,p.z-v*64)
         if(r>130)continue
@@ -208,16 +171,25 @@ export class SeoulLand{
     for(let n=0;n<count;n++)box('sleeper',((n+.5)/count-.5)*span,0,.39,2.34,.13,.22,0x817669)
   }
   private type(x:number,z:number){
-    const a=Math.floor(x/size),b=Math.floor(z/size)
-    return this.cover[key(a,b)]?.[Math.floor((z-b*size)/32)*128+Math.floor((x-a*size)/32)]
+    return coverAt(this.cover,x,z)
   }
   water(x:number,z:number){return this.type(x,z)===1}
   private grove(b:Batch,i:number,j:number,seed:()=>number){
     for(let u=0;u<24;u++)for(let v=0;v<24;v++){
       const x=(i+(u+seed())/24)*250,z=(j+(v+seed())/24)*250
-      if(this.type(x,z)!==2||this.envelope.floor(x,z,13,13,0)!==-Infinity)continue
+      const kind=this.type(x,z)
+      if(kind!==2&&kind!==4||this.envelope.floor(x,z,13,13,0)!==-Infinity)continue
       const y=this.ground(x,z)
       if(y<6)continue
+      if(kind===4){
+        if(seed()<.37&&this.type(x+8,z-11)!==0){
+          for(let n=0;n<3;n++){
+            const tx=x+seed()*7-3.5,tz=z+seed()*6-3
+            tree(b,tx,this.ground(tx,tz),tz,1.3+seed()*2,seed,3+seed()*3,true)
+          }
+        }
+        continue
+      }
       const height=6+seed()*7.2
       tree(b,x,y,z,height,seed,height*1.19,true)
       // Lower vegetation closes the gap below the crown on slopes and
@@ -251,23 +223,26 @@ export class SeoulLand{
       grain.wrapS=grain.wrapT=T.RepeatWrapping
       grain.anisotropy=4
     }
+    const mask=landMask(this.cover,i,j)
     material.onBeforeCompile=shader=>{
+      shader.uniforms.landUse={value:mask}
       shader.uniforms.groundCover={value:this.grain}
-      shader.vertexShader='varying vec2 terrainXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nterrainXZ=(modelMatrix*vec4(position,1.)).xz;')
-      shader.fragmentShader='uniform sampler2D groundCover; varying vec2 terrainXZ;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      shader.vertexShader='varying vec2 terrainXZ,terrainUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nterrainUV=position.xz/4096.+.5;terrainXZ=(modelMatrix*vec4(position,1.)).xz;')
+      shader.fragmentShader='uniform sampler2D groundCover,landUse; varying vec2 terrainXZ,terrainUV;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
         #include <map_fragment>
         vec3 grass=texture2D(groundCover,terrainXZ/5.8).rgb;
         vec3 broad=texture2D(groundCover,mat2(.8,.6,-.6,.8)*terrainXZ/27.).rgb;
         vec3 coarse=texture2D(groundCover,terrainXZ/94.).rgb;
         float pattern=clamp(1.+dot(grass*.48+broad*.32+coarse*.20-vec3(.38),vec3(1.5,2.75,.8)),.36,2.25);
-        float nearGround=1.-smoothstep(45.,470.,length(vViewPosition));
-        diffuseColor.rgb*=mix(vec3(1.),vec3(pattern)+.24*(grass-grass.g),nearGround);
+        ${fields}
       `)
     }
     const result=new T.Mesh(geometry,material)
     result.position.set((i+.5)*size,0,(j+.5)*size)
     result.receiveShadow=true
+    result.userData.mask=mask
+    result.userData.skin=material
     const texture=new T.TextureLoader().load('/data/satellite/'+i+'_'+j+'.webp',()=>{
       if(!result.parent)return
       material.color.setScalar(.61)
@@ -279,7 +254,7 @@ export class SeoulLand{
     this.scene.add(result)
     return result
   }
-  skyline(b:Batch,x:number,z:number,tower:(row:SeoulBlock)=>void){
+  skyline(b:Batch,roads:Batch,x:number,z:number,tower:(row:SeoulBlock)=>void){
     const u=Math.floor(x/250),v=Math.floor(z/250)
     for(let i=u-9;i<=u+9;i++)for(let j=v-9;j<=v+9;j++){
       if(Math.max(Math.abs(i-u),Math.abs(j-v))>2){
@@ -295,8 +270,8 @@ export class SeoulLand{
           if(!bridge||w<7)continue
           const h=(this.ground(x,z)+this.ground(a,d))*.5+3
           const angle=Math.atan2(a-x,d-z)
-          b.block('base',(x+a)/2,h,(z+d)/2,w,2.5,Math.hypot(a-x,d-z)+1,0x60665f,angle)
-          b.block('base',x,h-6,z,w*.62,10,2.5,0x868278,angle)
+          roads.block('base',(x+a)/2,h,(z+d)/2,w,2.5,Math.hypot(a-x,d-z)+1,0x60665f,angle)
+          roads.block('base',x,h-6,z,w*.62,10,2.5,0x868278,angle)
         }
       }
       for(const [a,d,w,l,yaw,h] of this.towers[key(i,j)]??[]){
@@ -304,10 +279,29 @@ export class SeoulLand{
       }
     }
   }
-  update(x:number,z:number,active:boolean){
+  update(x:number,z:number,active:boolean,time:number){
     const u=Math.floor(x/250),v=Math.floor(z/250),token=key(u,v)+active
-    if(this.last===token)return
-    this.last=token
+    const changed=token!==this.last
+    if(changed){
+      this.stream(x,z,active,u,v)
+      this.last=token
+    }
+    const {terrain,roads,cars}=prefs
+    const flags=Number(terrain)+2*Number(roads)+4*Number(cars)
+    if(changed||this.visibility!==flags){
+      this.visibility=flags
+      this.kit.material('Seoul foliage').visible=terrain
+      for(const m of this.skin.values())m.material=terrain?m.userData.skin:this.support
+      for(const tile of this.decks.values()){
+        tile.street.group.visible=roads
+        // Even with fixtures hidden, cars need a surface below their wheels.
+        tile.pavement.group.visible=roads||cars
+      }
+    }
+    this.power?.update(x,z,active&&terrain)
+    this.traffic?.update(x,z,time,active&&cars,this.lanes.values(),changed)
+  }
+  private stream(x:number,z:number,active:boolean,u:number,v:number){
     const keep=new Set<string>()
     if(active){
       for(let i=Math.floor((x-1880)/size);i<=Math.floor((x+1880)/size);i++)for(let j=Math.floor((z-1880)/size);j<=Math.floor((z+1880)/size);j++){
@@ -322,21 +316,31 @@ export class SeoulLand{
         if(this.streets.has(k))continue
         const b=new Batch(this.c,this.kit,'Street '+k)
         const seed=random(i*7821+j*1309)
-        this.grove(b,i,j,seed)
         for(const row of this.yards[k]??[])this.sidetrack(b,row)
-        for(const row of this.roads[k]??[])street(b,row,this,this.envelope,seed)
+        const deck=new RoadTile(b,this.roads[k]??[],this,this.envelope,this.scene)
+        this.grove(b,i,j,seed)
+        this.decks.set(k,deck)
+        this.lanes.set(k,deck.traffic)
         this.streets.set(k,b.finish());this.scene.add(b.group)
       }
     }
     for(const [k,m] of this.skin)if(!keep.has(k)){this.drop(m);this.skin.delete(k)}
-    for(const [k,b] of this.streets)if(!keep.has('r'+k)){b.dispose();this.streets.delete(k)}
+    for(const [k,b] of this.streets)if(!keep.has('r'+k)){
+      b.dispose();this.streets.delete(k)
+      this.decks.get(k)?.dispose();this.decks.delete(k);this.lanes.delete(k)
+    }
   }
   private drop(m:Surface){
+    m.userData.mask.dispose()
     m.removeFromParent()
-    m.geometry.dispose();m.material.map?.dispose();m.material.dispose()
+    const skin=m.userData.skin as T.MeshStandardMaterial
+    m.geometry.dispose();skin.map?.dispose();skin.dispose()
   }
   dispose(){
     for(const m of this.skin.values())this.drop(m)
     for(const b of this.streets.values())b.dispose()
+    for(const b of this.decks.values())b.dispose()
+    this.power?.dispose()
+    this.traffic?.dispose();this.support.dispose()
   }
 }

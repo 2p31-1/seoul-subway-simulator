@@ -3,6 +3,7 @@ import {type Course} from '../course.ts'
 import {clamp,position,segment,mix,type Vehicle} from '../lines.ts'
 import {makeTrain,type Train} from '../train/index.ts'
 import {counterpart} from '../seoul/service.ts'
+import {sharedRoute} from '../seoul/track-spacing.ts'
 import {sidingAt,gapAt,isTube} from './way.ts'
 
 // Snapshot the opposite-direction service spacing once at boarding. Traffic
@@ -42,6 +43,7 @@ export class Traffic {
     // night when there are no trains on the real-world map.
     if(!this.trains.length&&!c.track.service){
       for(let s=Math.min(c.length,start+775);s<=c.length;s+=2550){
+        if(sharedRoute(c,s,c.halfTrain+122))continue
         const target=segment(c.stations,s,z=>z.d)
         this.trains.push({at:s,v:s===c.length?0:12,target,dwell:s===c.length?8:0,calls:[],id:'local'+s,elapsed:0})
       }
@@ -134,7 +136,9 @@ export class Traffic {
       }
     }
     this.beam.intensity=0;this.distance=Infinity
-    if(!run||Math.abs(run.at-d)>480){
+    // The same single-track block cannot contain the player and a phantom
+    // opposing train. Only show a crossing on separated station roads.
+    if(!run||Math.abs(run.at-d)>480||sharedRoute(c,run.at,c.halfTrain+96)){
       for(const car of cars)car.visible=false
       return
     }

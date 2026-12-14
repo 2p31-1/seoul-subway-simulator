@@ -1,3 +1,6 @@
+import type {CabDisplay} from '../seoul/dispatch.ts'
+import {RouteMonitor} from './metro-desk.ts'
+import {metroDesk} from './metro-display.ts'
 import { Group, Mesh, Vector3, type BufferGeometry } from 'three'
 import { getTrainSpec } from './fleet'
 import { alloy, CoachMesh, clamp } from './geometry'
@@ -27,7 +30,7 @@ export interface Train {
   /** Select the visible passenger interior without moving any axle or parent transform. */
   setInteriorCar:(index:number)=>void
   refreshLanguage:()=>void
-  update:(speedKmh:number,notch:number,leftDoor:number,rightDoor:number,timeSeconds:number,stationName:string,atStation?:boolean,lineSpeed?:number)=>void
+  update:(speedKmh:number,notch:number,leftDoor:number,rightDoor:number,timeSeconds:number,stationName:string,atStation?:boolean,lineSpeed?:number,doorSide?:number,remaining?:number,display?:CabDisplay)=>void
   dispose:()=>void
 }
 
@@ -81,6 +84,7 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
   const saloons=new Map<CarType,Group>()
   const middle=buildCoach('coach')
   const role=(index:number):CarType=>index===0?'lead':index===f.count-1?'rear':'coach'
+  let routeMonitor:RouteMonitor|undefined
   let lever:Group|undefined
   let selected=-1
   let disposed=false
@@ -115,6 +119,7 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
         lever=remember(leverMesh.build(materials.coatings,'master controller'))
         lever.position.copy(masterPosition(f))
         saloon.add(lever)
+        if(metroDesk(f.code))routeMonitor=new RouteMonitor(saloon,cabPosition(f).x,f.floor,-f.length/2,f.code==='K6')
       }
       saloons.set(type,saloon)
     }
@@ -125,7 +130,8 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
     cars[index].remove(base[index])
     cars[index].add(saloon)
     prints.setCar(index)
-    materials.motion.w=(firstCard+index)%8
+    // Seoul coach sheets include fixed livery marks and priority placards.
+    materials.motion.w=code.startsWith('K')?0:(firstCard+index)%8
     selected=index
   }
   setInteriorCar(0)
@@ -136,7 +142,7 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
     cab:cabPosition(f),passenger:new Vector3(-.038,f.floor+1.48,f.doors.at(-1)!+.055),
     setInteriorCar,
     refreshLanguage:prints.refreshLanguage,
-    update(speed,notch,left,right,time,next,atStation,lineSpeed){
+    update(speed,notch,left,right,time,next,atStation,lineSpeed,doorSide,remaining,display){
       const l=clamp(left),r=clamp(right)
       materials.doors.set(l,r)
       const dt=clamp(time-(lastTime??time),0,.25)
@@ -148,7 +154,8 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
       lastSpeed=speed
       lastTime=time
       if(lever)lever.rotation.x=-clamp(notch,-9,5)*.069
-      if(!distant)prints.update(speed,Math.round(notch),l,r,next,atStation,Math.round(lineSpeed??0))
+      if(!distant)prints.update(speed,Math.round(notch),l,r,next,atStation,Math.round(lineSpeed??0),time,doorSide,remaining,display)
+      if(selected===0&&display)routeMonitor?.update(code,display,next)
     },
     dispose(){
       if(disposed)return
@@ -158,6 +165,7 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
       geometry.clear()
       saloons.clear()
       base.length=0
+      routeMonitor?.dispose()
       materials.dispose()
     }
   }

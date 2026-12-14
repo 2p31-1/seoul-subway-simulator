@@ -1,8 +1,11 @@
+import {sharedRoute,spacing} from '../seoul/track-spacing.ts'
 import {aerial,hanSupport,support,supports} from './catenary.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
 import {verge,grassClump,trimGrass} from './verge.ts'
 import {ballast,trackBed} from './ballast.ts'
 import * as T from 'three'
+import {railCentre,switches} from './turnout.ts'
+import {wayside} from './wayside.ts'
 import {Batch,PI,random,tint,type ProfilePoint} from './geometry.ts'
 import {canvasMap,latin,type Surfaces} from './materials.ts'
 import {clamp,smoothstep} from '../lines.ts'
@@ -37,14 +40,15 @@ export function gapAt(c:Course,d:number){
   const han=hanLayout(c,d)
   if(han)return han.gap
   const s=c.nearest(d)
-  if(s.siding==='outer'||s.siding==='through')return 3.86+2*sidingAt(c,d)
-  if(s.side<0)return 3.86
-  return 3.86+islandWidth(c,d)
+  const base=spacing(c,d)
+  if(s.siding==='outer'||s.siding==='through')return base+2*sidingAt(c,d)
+  return s.side<0?base:base+islandWidth(c,d)
 }
 const leftEdge=(c:Course,d:number)=>Math.min(0,sidingAt(c,d))
 const rightEdge=(c:Course,d:number)=>gapAt(c,d)-leftEdge(c,d)
 export function isTube(c:Course,d:number){
   if(c.line.code.startsWith('K')){
+    if(sharedRoute(c,d))return true
     if(splitAt(c,d))return false
     if(c.track.changeAt!==undefined&&Math.abs(d-c.track.changeAt)<430)return true
     const n=Number(c.before(d).stop.code)
@@ -79,7 +83,7 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
     }
     return
   }
-  const g=(t.gauge+.067)/2
+  const g=railCentre(t.gauge)
   const m=c.nearest((a+z)/2)
   const ground=!c.tunnel((a+z)*.5)
   const korean=c.line.code.startsWith('K')
@@ -106,8 +110,8 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
   if(!bridge)b.sweep('rubber',a,z,[[-1.77,-.42],[1.77,-.42]],0x252226,1,3,x0)
   for(const s of [-1,1]){
     const x=g*s
-    b.sweep('grime',a,z,[[x-.07,-.15,.4],[x-.068,-.132],[x-.012,-.112],[x-.011,-.052],[x-.035,-.044],[x-.033,-.013],[x+.032,-.013],[x+.035,-.044],[x+.011,-.052],[x+.012,-.112],[x+.071,-.132],[x+.07,-.15,.4]],0xa88570,.65,2.2,x0,undefined,korean)
-    b.sweep('chrome',a,z,[[x-.034,-.02,.55],[x-.032,-.004],[x-.02,0],[x+.022,0],[x+.033,-.004],[x+.034,-.02,.52]],0xeceef2,1,2,x0,undefined,korean)
+    b.sweep('grime',a,z,[[x-.07,-.15,.4],[x-.068,-.132],[x-.012,-.112],[x-.011,-.052],[x-.035,-.044],[x-.0335,-.013],[x+.0335,-.013],[x+.035,-.044],[x+.011,-.052],[x+.012,-.112],[x+.071,-.132],[x+.07,-.15,.4]],0xa88570,.65,2.2,x0,undefined,korean)
+    b.sweep('chrome',a,z,[[x-.0335,-.02,.55],[x-.032,-.004],[x-.02,0],[x+.022,0],[x+.033,-.004],[x+.0335,-.02,.52]],0xeceef2,1,2,x0,undefined,korean)
     b.sweep('rubber',a,z,[[x-.135,-.194,.25],[x,-.195,.06],[x+.135,-.194,.25]],0x392c22,1,2,x0,undefined,korean)
   }
   if(c.line.code==='E'){
@@ -117,7 +121,13 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
   interval(a,z,.625,d=>{
     const x=x0(d),roll=b.frame(d).roll*c.layoutSign(d)
     const concrete=korean&&ground&&!bridge
-    b.box('sleeper',d,x,-.212,concrete?2.47:2.26,.124,concrete?.248:.216,tint(bridge?0x553d32:concrete?0x9e9488:ground?0x716862:0x544f4a,.61+rng()*.42),0,0,roll)
+    // Long timbers and bearers continue under both rails in a turnout.
+    // Skip the overlapping second sleeper instead of drawing two coplanar faces.
+    const single=c.track.sections&&sharedRoute(c,d,122)
+    const spread=single?gapAt(c,d):korean&&splitAt(c,d)?sidingAt(c,d)*(second?-1:1):0
+    if((single&&second||siding)&&Math.abs(spread)<2.47)return
+    const extra=Math.abs(spread)<2.47?spread:0
+    b.box('sleeper',d,x+extra*.5,-.212,(concrete?2.47:2.26)+Math.abs(extra),.124,concrete?.248:.216,tint(bridge?0x553d32:concrete?0x9e9488:ground?0x716862:0x544f4a,.61+rng()*.42),0,0,roll)
     if(second)return
     for(const side of [-1,1]){
       const h=side*g*Math.sin(roll)
@@ -234,7 +244,7 @@ function tunnel(b:Batch,a:number,z:number,tube:boolean){
     b.box('base',d,x-s*.09,y,.07,.12,.022,0x6d7275)
     if(i%2===0)b.box('dim',d,-1.73,.09,.085,.1,.14,0xffdab1)
   },1.25)
-  interval(a,z,50,(d)=>{
+  if(!c.line.code.startsWith('K'))interval(a,z,50,(d)=>{
     const x=intervalX(-1,d)+.34
     const km=Math.floor(c.chainage(d)/100)
     const key=plate(b.kit,'km'+km,(km/10).toFixed(1))
@@ -253,7 +263,6 @@ function tunnel(b:Batch,a:number,z:number,tube:boolean){
       b.box('paint',d,x+.162,1.54,.035,.16,.45,0xd4a72a)
       b.box('lamp',d,x+.21,2.76,.06,.19,.53,0xc1ffd1)
     })
-    interval(a,z,220,d=>seoulSignal(b,d,tube||splitAt(c,d)?left(d)-2.01:gapAt(c,d)/2),36)
     return
   }
   interval(a,z,137.5,d=>{
@@ -264,24 +273,10 @@ function tunnel(b:Batch,a:number,z:number,tube:boolean){
     b.box('base',d-.077,x,1.49,.084,.084,.036,0x422d28)
   },42)
 }
-function seoulSignal(b:Batch,d:number,x:number){
-  b.pole('steel',d,x,.83,.057,2.12,0xb2b8ba)
-  b.box('rubber',d,x,2.06,.37,1.03,.21,0x1a1e1c)
-  for(let i=0;i<3;i++){
-    const y=2.37-i*.31
-    b.rod('rubber',b.coord(d-.09,x,y),b.coord(d-.19,x,y),.136,0x131513)
-    b.rod(i===0?'light':'base',b.coord(d-.188,x,y),b.coord(d-.21,x,y),.098,i===0?0x38ff98:0x40211f)
-    b.box('rubber',d-.25,x,y+.14,.3,.028,.29,0x14191c)
-  }
-  b.box('paint',d,x,1.24,.34,.26,.042,0x333c40)
-  const id=plate(b.kit,'kr-'+Math.round(d),String(Math.floor(Math.abs(d)/100)),true)
-  b.ownSign(id);b.face(id,d-.03,x,1.24,.32,.21,0)
-}
 function viaduct(b:Batch,a:number,z:number){
   const c=b.course
   if(onHan(c,(a+z)/2))return
   if(metroDeck(c,(a+z)/2))return metroViaduct(b,a,z)
-  if(c.line.code.startsWith('K'))interval(a,z,520,d=>seoulSignal(b,d,-2.12),55)
   if(c.line.code==='T'&&onTruss(c,(a+z)/2)){
     const width=gapAt(c,(a+z)/2)
     for(const [x,s] of [[-2.42,-1],[width+2.42,1]]){
@@ -362,7 +357,7 @@ function viaduct(b:Batch,a:number,z:number){
   }
   if(c.line.code.startsWith('K')){
     supports(a,z,d=>{
-      const rails=[0,gapAt(c,d)]
+      const rails=sharedRoute(c,d)?[0]:[0,gapAt(c,d)]
       if(splitAt(c,d))rails.push(sidingAt(c,d),gapAt(c,d)-sidingAt(c,d))
       support(b,d,rails,leftEdge(c,d)-2.41,rightEdge(c,d)+2.41)
     })
@@ -402,6 +397,9 @@ function portal(b:Batch,d:number,narrow:boolean){
 export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   const b=new Batch(c,kit,'Track '+Math.round(a))
   const split:number[]=[a,z]
+  for(const section of c.track.sections??[]){
+    if(section.single)for(const d of section.single)if(d>a&&d<z)split.push(d)
+  }
   const han=c.track.han
   if(han)for(const d of [han.north,han.south,han.yongsan-c.dir*650,han.noryangjin+c.dir*460])if(d>a&&d<z)split.push(d)
   const transitions:number[]=[]
@@ -432,13 +430,15 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
       rails(b,start,end,true,1)
       rails(b,start,end,true,2)
     }
-    if((!underground||!tube||inPlatform)&&!(inPlatform&&st.layout==='stacked'))rails(b,start,end,true)
+    if(!sharedRoute(c,mid)&&(!underground||!tube||inPlatform)&&!(inPlatform&&st.layout==='stacked'))rails(b,start,end,true)
     if(!inPlatform){
       if(underground)tunnel(b,start,end,tube)
       else viaduct(b,start,end)
     }
   }
   for(const d of transitions)portal(b,d,isTube(c,d))
+  switches(b,a,z,d=>gapAt(c,d),d=>sidingAt(c,d))
+  wayside(b,a,z)
   b.finish()
   trimGrass(b)
   return b
@@ -503,8 +503,8 @@ function parallelTracks(b:Batch,a:number,z:number,station:boolean){
     }
     for(const s of [-1,1]){
       const q=s*.751
-      b.sweep('steel',a,z,[[q-.067,-.152],[q-.036,-.02],[q+.036,-.02],[q+.067,-.152]],0x7c523e,1,2.5,axis)
-      b.sweep('chrome',a,z,[[q-.035,-.017],[q-.033,0],[q+.033,0],[q+.035,-.017]],0xd7ccc2,1,2.5,axis)
+      b.sweep('steel',a,z,[[q-.067,-.152],[q-.0335,-.02],[q+.0335,-.02],[q+.067,-.152]],0x7c523e,1,2.5,axis)
+      b.sweep('chrome',a,z,[[q-.0335,-.017],[q-.032,0],[q+.032,0],[q+.0335,-.017]],0xd7ccc2,1,2.5,axis)
       if(deck)b.sweep('steel',a,z,[[q*.65-.036,-.156],[q*.65-.036,-.04],[q*.65+.036,-.04],[q*.65+.036,-.156]],0x735541,1,2,axis)
     }
     interval(a,z,.673,d=>b.box('sleeper',d,axis(d),-.21,2.35,.12,.22,deck?0x593f31:0x8f8171))
@@ -513,6 +513,8 @@ function parallelTracks(b:Batch,a:number,z:number,station:boolean){
   if(station)return
   if(!deck)hanBanks(b,a,z,roads)
   supports(a,z,d=>{
+    // The footbridge spans the tracks here. Keep the wires running below it.
+    if(Math.abs((d-c.track.han!.noryangjin)*c.dir+130)<16)return
     const p=roads(d)
     if(deck)hanSupport(b,d,p)
     else support(b,d,p,Math.min(...p)-2.64,Math.max(...p)+2.64)

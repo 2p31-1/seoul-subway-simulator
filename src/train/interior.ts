@@ -224,10 +224,10 @@ function overhead(m:CoachMesh,f:TrainSpec,g:CarSpace) {
   if(f.code.startsWith('K')){
     // A pair of double-sided LCDs in place of the hanging paper advertisements.
     for(const z of [-4.65,4.65]){
-      m.housing(desk,0x252c33,[0,t-.19,z],[1.126,.263,.09],.019)
+      m.housing(desk,0x252c33,[0,t-.227,z],[1.126,.338,.09],.019)
       for(const s of sides){
         m.box(rail,inox,[s*.378,t-.054,z],[.032,.12,.037])
-        m.sticker(monitor,screen.travel,flatAt(z+s*.047),0,t-.19,s*1.062,.189)
+        m.sticker(monitor,screen.travel,flatAt(z+s*.047),0,t-.227,s*1.062,.299)
       }
     }
     return

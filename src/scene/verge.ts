@@ -6,7 +6,7 @@ import type {Course} from '../course.ts'
 // Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
 // estimated fractions of each station interval. Side is relative to that
 // recording, never to the driver's choice of local/express or direction.
-type Run=[from:number,to:number,side:-1|0|1,style:'grey'|'sand'|'mint'|'glass']
+type Run=[from:number,to:number,side:-1|0|1,style:'grey'|'sand'|'mint'|'glass'|'concrete']
 const walls:Record<string,Run[]>={
   '인천 동인천':[[.66,.96,-1,'grey']],
   '동인천 도원':[[.2,.98,-1,'grey']],
@@ -44,6 +44,8 @@ const walls:Record<string,Run[]>={
   '보산 동두천':[[.05,.58,0,'mint']],
   '동두천 소요산':[[.12,.51,1,'grey']],
   '청산 전곡':[[.52,.94,-1,'glass']],
+  // Short acoustic runs visible at 2:24:10, 2:30:30 and 2:31:00.
+  '전곡 연천':[[.018,.072,-1,'grey'],[.796,.882,0,'concrete'],[.919,.979,1,'glass']],
   // Gyeongbu and Janghang sections, Kwangwoon Univ. → Sinchang
   // S9hQu2RW5nw, station progress strip checked at 3800…8570 s.
   '의왕 성균관대':[[.29,.66,-1,'grey']],
@@ -106,6 +108,12 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
   const x=(d:number)=>axis(d)+side*3.36
   const sweep=(key:string,p:ProfilePoint[],color:number)=>b.sweep(key,a,z,p,color,2.6,2,x)
   sweep('cement',[[-.17,-1.58,.28],[-.17,.28,.72],[.17,.28],[.17,-1.58,.28]],0xa49c8f)
+  if(style==='concrete'){
+    sweep('cement',[[-.15,.21],[-.15,2.17],[.15,2.17],[.15,.21]],0xb0aea4)
+    sweep('steel',[[-.175,2.13],[-.175,2.21],[.175,2.21],[.175,2.13]],0x757775)
+    for(let d=Math.ceil(a/4)*4;d<z;d+=4)b.box('base',d,x(d),1.18,.31,1.87,.028,0x777773)
+    return
+  }
   const color={grey:0xb8b6ac,sand:0xc5af91,mint:0x468d74,glass:0xb1b6b4}[style]
   // The Banghak panels have a clear viewing strip between two green bands.
   const limit=style==='mint'?1.27:style==='glass'?top-1.27:top

@@ -1,4 +1,5 @@
-import {TrainFront,TrainFrontTunnel, TramFront, Map as MapIcon, Activity, Volume2, VolumeOff, Fullscreen, Minimize,
+import {validTime,weatherNames,type Weather} from './seoul/environment.ts'
+import {Cloud,CloudRain,Snowflake,CloudFog,CarFront,Mountain,Milestone,TrainFront,TrainFrontTunnel, TramFront, Map as MapIcon, Activity, Volume2, VolumeOff, Fullscreen, Minimize,
  Settings2, Settings, CircleHelp, Compass, Layers, LocateFixed, Scan, Maximize, Plus, Minus, ChevronDown, ChevronUp, ArrowUpDown,
  ChevronRight, ChevronLeft, Search, X, List, Check, CheckCheck, ArrowRight, ArrowLeft, Radio, RadioTower, Circle,
  Gauge, Armchair, Users, Gamepad2, Pause, Play, FastForward, RotateCcw, RefreshCw, Info, Clock, WifiOff, DoorOpen, DoorClosed,
@@ -8,7 +9,7 @@ import {type Line,type Feed,type Vehicle} from './lines.ts'
 import {displayCode,displayText,operatorSvg} from './identity.ts'
 import {tr,operatorName,stationName,isEnglish} from './i18n.ts'
 
-const icons={TrainFront,TrainFrontTunnel,TramFront,MapIcon,Activity,Volume2,VolumeOff,Fullscreen,Minimize,
+const icons={Cloud,CloudRain,Snowflake,CloudFog,CarFront,Mountain,Milestone,TrainFront,TrainFrontTunnel,TramFront,MapIcon,Activity,Volume2,VolumeOff,Fullscreen,Minimize,
  Settings2, Settings,CircleHelp,Compass,Layers,LocateFixed,Scan,Maximize,Plus,Minus,ChevronDown,ChevronUp,ArrowUpDown,
  ChevronRight,ChevronLeft,Search,X,List,Check,CheckCheck,ArrowRight,ArrowLeft,Radio,RadioTower,Circle,
  Gauge,Armchair,Users,Gamepad2,Pause,Play,FastForward,RotateCcw,RefreshCw,Info,Clock,WifiOff,DoorOpen,DoorClosed,
@@ -38,10 +39,15 @@ export const rowText=(t:Vehicle,line:Line)=>stationName(line.stops[t.from])+(t.t
 export const dataBadge=(t:Vehicle)=>`<em class="src ${t.basis}">${basis(t)}</em>`
 export const volumeIcon=(muted:boolean)=>icon(muted?'VolumeOff':'Volume2',19)
 export function clockText(t:string){return t.slice(0,5)+'<small>'+t.slice(5)+'</small>'}
-export type Preferences={muted:boolean;volume:number;quality:'auto'|'high'|'low';light:'real'|'day'|'dusk'|'night';assist:boolean;shake:boolean}
-export const defaults:Preferences={muted:false,volume:.74,quality:'auto',light:'real',assist:false,shake:true}
+export type Preferences={muted:boolean;volume:number;quality:'auto'|'high'|'low';light:'real'|'day'|'dusk'|'night';assist:boolean;shake:boolean
+  time:string;weather:Weather;terrain:boolean;roads:boolean;cars:boolean;passengers:boolean
+}
+export const defaults:Preferences={muted:false,volume:.74,quality:'auto',light:'real',assist:false,shake:true,
+  time:'',weather:'clear',terrain:true,roads:true,cars:true,passengers:true}
 export const prefs:Preferences={...defaults}
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('ts:prefs:v1')||'{}'))}catch{}
+if(!validTime(prefs.time))prefs.time=''
+if(!Object.hasOwn(weatherNames,prefs.weather))prefs.weather='clear'
 export function savePrefs(){try{localStorage.setItem('ts:prefs:v1',JSON.stringify(prefs))}catch{}}
 let timer=0
 export function toast(message:string,duration=3100){

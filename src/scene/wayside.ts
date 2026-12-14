@@ -1,0 +1,239 @@
+import * as T from 'three'
+import type {Course} from '../course.ts'
+import type {Simulation} from '../simulation.ts'
+import {counterpart} from '../seoul/service.ts'
+import {sharedRoute} from '../seoul/track-spacing.ts'
+import {Batch,HALF,PI} from './geometry.ts'
+import {hanLayout,hanSiding} from './han.ts'
+import {gapAt,isTube,sidingAt} from './way.ts'
+import {sitesIn,type Signal,type Beacon} from './waysidePlan.ts'
+import {identifier,marker} from './waysideBoards.ts'
+
+// One colour buffer per track batch. Only its small lens collection changes
+// when a train moves into another block; the heads and their hoods are static.
+const aperture=new T.CircleGeometry(.5,24)
+const visor=new T.CylinderGeometry(.5,.5,1,16,1,true,-HALF,PI)
+const inactive=new T.Color(0x1c2427)
+const amber=new T.Color(3.45,1.3,.036),green=new T.Color(.014,2.75,.54)
+const red=new T.Color(3.54,.037,.012),white=new T.Color(2.25,2.45,2.53)
+type Aspect='R'|'YY'|'Y'|'YG'|'G'
+type Lamp={signal:Signal;index:number;aspect?:Aspect}
+type Cluster={mesh?:T.InstancedMesh;heads:Lamp[];count:number}
+const lights=new WeakMap<Batch,Cluster>()
+
+// The mast is on the outside of the active road. On a shared single
+// track both directions use axis zero, with heads on opposite sides.
+function runningAxis(c:Course,d:number,reverse:boolean){
+  if(!reverse||sharedRoute(c,d))return 0
+  if(c.tunnel(d)&&isTube(c,d))return
+  const gap=gapAt(c,d)
+  if(gap<3.65)return
+  return gap
+}
+export function postPosition(c:Course,d:number,reverse:boolean,margin:number){
+  const axis=runningAxis(c,d,reverse)
+  if(axis===undefined)return
+  const s=reverse?1:-1
+  const han=hanLayout(c,d)
+  const gap=gapAt(c,d),extra=sidingAt(c,d)
+  const rails=han?[...han.positions,...hanSiding(c,d)]:[0,gap,extra,gap-extra]
+  // In a yard the outside rail may be a passing loop. Shorten the
+  // bracket where possible. Never put the post inside a second loading gauge.
+  for(const f of [s,-s]){
+    if(f!==s&&c.tunnel(d)&&!isTube(c,d)&&!extra)continue
+    let nearest=Infinity
+    for(const x of rails)if((x-axis)*f>.04)nearest=Math.min(nearest,(x-axis)*f)
+    const off=Math.min(2.168,nearest/2)
+    if(off>=1.7+margin)return axis+f*off
+  }
+}
+function housing(b:Batch,h:Signal,x:number,cluster:Cluster){
+  const d=h.d,dir=h.reverse?-1:1,yaw=dir<0?PI:0
+  const tunnel=b.course.tunnel(d),cab=h.role==='route'
+  const base=tunnel?.253:-.27
+  const short=tunnel||h.control==='mixed'
+  const y=h.role==='circuit'?1.73:short||cab?2.21:3.19
+  const pitch=short?.226:.267,r=short?.178:.205
+  const metal=0x858b8b
+  const poleX=x+dir*(tunnel?-.091:.053)
+  b.box('cement',d,poleX,(base-.39)/2,.33,base+.39,.385,0x858581)
+  b.box('steel',d,poleX,base+.039,.262,.078,.29,0x585d60)
+  b.pole('steel',d,poleX,(y+base)/2,short?.063:.08,y-base,metal)
+  if(h.role!=='circuit')for(let i=0;i<4;i++){
+    b.pole('paint',d,poleX,base+.166+i*.095,short?.066:.084,.094,i%2?0x232729:0xd3a739)
+  }
+  if(h.role==='circuit'){
+    identifier(b,h,x,1.73)
+    b.pole('paint',d,poleX,1.22,.073,.07,0x5a5b64)
+    return
+  }
+  if(!short){
+    // Galvanised access ladder and a small service platform.
+    for(const o of [-1,1]){
+      const lx=x+o*.147
+      b.pole('steel',d+dir*.346,lx,y*.52,.016,y*.94,metal)
+      b.box('steel',d+dir*.224,lx,y-.889,.031,.049,.48,metal)
+    }
+    for(let j=0;j<10;j++)b.box('steel',d+dir*.346,x,.26+j*.305,.315,.025,.027,metal)
+    b.box('steel',d+dir*.27,x,y-.846,.418,.04,.35,0x61666a)
+    for(const v of [.23,.72,1.54])b.pole('steel',d,poleX,v,.093,.061,0xa4a7a3)
+  }
+  const count=cab?2:4,span=(count-1)*pitch
+  const at=(dist:number)=>d-dir*dist
+  const disc=(key:string,yy:number,a:number,z:number,radius:number,col:number)=>{
+    b.rod(key,b.coord(at(a),x,yy),b.coord(at(z),x,yy),radius,col)
+  }
+  const mid=at(.151)
+  b.box('rubber',mid,x,y,2*r,span,.155,0x191d20)
+  // Rounded black backing, housings and separately rolled half-cylinder shades.
+  for(const v of [-1,1]){
+    disc('rubber',y+v*span/2,.073,.228,r,0x191d20)
+    b.box('steel',d,poleX,y+v*span*.38,.15,.063,.271,0x74797b)
+  }
+  cluster.heads.push({signal:h,index:cluster.count})
+  cluster.count+=count
+  for(let i=0;i<count;i++){
+    const yy=y+span/2-i*pitch
+    const radius=pitch*.435
+    disc('paint',yy,.213,.249,radius,0x383e40)
+    disc('rubber',yy,.245,.263,radius*.88,0x0c1012)
+    b.place(visor,'rubber',at(.363),x,yy,radius*2,.229,radius*2,0x121719,yaw,-HALF)
+    b.place(aperture,'light',at(.268),x,yy,radius*1.55,radius*1.55,1,inactive,yaw)
+  }
+  identifier(b,h,poleX,y-span*.5-r-.249)
+  if(h.role==='departure'||h.role==='home'){
+    // Relay enclosure on the mast with a folded lid, hinge and latch.
+    const box=d+dir*.61
+    b.box('base',box,poleX,base+.413,.317,.71,.286,0x8e9592)
+    b.box('steel',box,poleX,base+.78,.355,.037,.323,0xb0b6b4)
+    b.box('steel',box+dir*.15,poleX,base+.395,.259,.596,.021,0xbfc2bc)
+    b.box('rubber',box+dir*.171,poleX+.08,base+.41,.026,.11,.028,0x40454c)
+    b.box('rubber',d+dir*.28,poleX,base+.095,.081,.093,.544,0x303539)
+  }
+}
+
+function receiver(b:Batch,site:Beacon){
+  const {kind,d,reverse}=site,c=b.course
+  const axis=runningAxis(c,d,reverse)
+  if(axis===undefined)return
+  const ats=kind==='ats',etcs=kind==='balise',tag=kind==='tag'
+  const right=(reverse?-1:1)*c.layoutSign(d)
+  const x=axis+(ats?.365*right:0)
+  const w=ats?.214:etcs?.457:tag?.268:.302
+  const l=ats?.635:etcs?.383:tag?.308:.412
+  const tint=ats?0xba753a:etcs?0xf3b824:tag?0xebdc9c:0xcab56f
+  // Coils on two mounting straps, below the wheel running surface.
+  b.box('rubber',d,x,-.112,w+.045,.044,l+.035,0x282d32)
+  b.box('paint',d,x,-.064,w,.059,l,tint)
+  b.box('paint',d,x,-.031,w*.77,.009,l*.77,tint)
+  for(const v of [-1,1]){
+    b.box('steel',d+v*l*.33,x,-.159,w+.134,.058,.061,0x737774)
+    for(const u of [-1,1])b.pole('steel',d+v*l*.413,x+u*w*.403,-.03,.012,.013,0xb1aaa1)
+  }
+  if(kind!=='tag'){
+    const start=b.coord(d+l*.46,x,-.086),bend=b.coord(d+l*.5+.227,x,-.129)
+    b.rod('rubber',start,bend,.017,0x27272b)
+    b.rod('rubber',bend,b.coord(d+l*.5+.286,axis+.578*right,-.161),.017,0x383a3e)
+  }
+}
+
+// The timetable is shared by all visible track sections. Sample it once
+// per simulated quarter-second, never once per lens or rendered frame.
+const estimates=new WeakMap<Simulation,{tick:number;centres:number[]}>()
+function opposing(sim:Simulation){
+  const tick=Math.floor(sim.serviceTime*4)
+  const previous=estimates.get(sim)
+  if(previous&&previous.tick===tick)return previous.centres
+  const centres:number[]=[]
+  for(const calls of sim.plan.service?.opposing??[]){
+    const train=counterpart(calls,sim.serviceTime)
+    if(train)centres.push(train.at)
+  }
+  estimates.set(sim,{tick,centres})
+  return centres
+}
+
+// Visual indications for the simulated route. The movement model has
+// separate authority over speed and stopping, including manual operation.
+export function aspectFor(h:Signal,sim:Simulation):Aspect{
+  const half=sim.course.halfTrain
+  const front=sim.position+half,rear=sim.position-half
+  if(!h.reverse){
+    if(front>=h.d&&rear<h.end)return 'R'
+    if(h.role==='departure'){
+      if(h.station===sim.final.index)return 'R'
+      if(sim.current.index===h.station&&sim.stopped&&(sim.phase!=='closed'||sim.serviceTime<(sim.departureTime??0)))return 'R'
+      if(h.single){
+        const [start,end]=h.single
+        if(opposing(sim).some(d=>d+half>start&&d-half<end))return 'R'
+      }
+    }
+    if(h.role==='home'&&sim.target.index===h.station){
+      if(h.station===sim.final.index)return 'YY'
+      return 'Y'
+    }
+    if(front>=h.end&&rear<h.following)return 'Y'
+    if(sim.course.limit(h.end)<sim.course.limit(h.d)-8)return 'YG'
+  }else{
+    if(h.role==='departure'&&h.station===0)return 'R'
+    if(h.single&&front>h.single[0]&&rear<h.single[1])return 'R'
+    let near=false
+    for(const at of opposing(sim)){
+      if(at-half<=h.d&&at+half>h.end)return 'R'
+      if(at-half<=h.end&&at+half>h.following)near=true
+    }
+    if(near)return 'Y'
+  }
+  return 'G'
+}
+export function updateWayside(b:Batch,sim:Simulation){
+  const cluster=lights.get(b)
+  if(!cluster)return
+  if(!cluster.mesh){
+    const mesh=b.group.children.find(m=>m instanceof T.InstancedMesh&&m.geometry===aperture)
+    if(!(mesh instanceof T.InstancedMesh))return
+    cluster.mesh=mesh
+  }
+  const mesh=cluster.mesh
+  let changed=false
+  for(const lamp of cluster.heads){
+    const aspect=aspectFor(lamp.signal,sim)
+    if(aspect===lamp.aspect)continue
+    lamp.aspect=aspect;changed=true
+    const i=lamp.index
+    if(lamp.signal.role==='route'){
+      mesh.setColorAt(i,aspect==='R'?red:inactive)
+      mesh.setColorAt(i+1,aspect==='R'?inactive:white)
+    }else{
+      // Korean four-lens colour-light head, from top to bottom Y R G Y.
+      mesh.setColorAt(i,aspect.startsWith('Y')?amber:inactive)
+      mesh.setColorAt(i+1,aspect==='R'?red:inactive)
+      mesh.setColorAt(i+2,aspect.endsWith('G')?green:inactive)
+      mesh.setColorAt(i+3,aspect==='YY'?amber:inactive)
+    }
+  }
+  if(changed&&mesh.instanceColor)mesh.instanceColor.needsUpdate=true
+}
+export function wayside(b:Batch,a:number,z:number){
+  const c=b.course
+  if(!c.line.code.startsWith('K')||c.line.code==='Kp')return
+  const cluster:Cluster={heads:[],count:0}
+  sitesIn(c,a,z,site=>{
+    if('reverse' in site){
+      receiver(b,site)
+      return
+    }
+    const d=site.kind==='signal'?site.d:site.post??site.d
+    const st=c.nearest(d)
+    if(Math.abs(st.d-d)<st.half+1.2)return
+    if(site.kind==='signal'){
+      const x=postPosition(c,d,site.signal.reverse,.213)
+      if(x!==undefined)housing(b,site.signal,x,cluster)
+      return
+    }
+    const x=postPosition(c,d,false,site.kind==='metres'?.124:.33)
+    if(x===undefined)return
+    marker(b,site,x)
+  })
+  if(cluster.heads.length)lights.set(b,cluster)
+}
