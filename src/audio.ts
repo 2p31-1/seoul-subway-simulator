@@ -1,3 +1,4 @@
+import {StationPA} from './seoul/announcement.ts'
 import type { Line } from './lines.ts'
 import type { Simulation, EventName } from './simulation.ts'
 
@@ -29,7 +30,7 @@ export function acousticFrame(sim:Simulation, camera:Listener, paused:boolean, v
     half:course.halfTrain, earOffset:ear - sim.position, passing,
     rate, paused, volume, station, clearance, tunnel:Number(course.tunnel(ear)), curve,
     power:Math.min(1, traction), brake:Math.min(1.3, Math.max(braking, sim.autoBraking ? -sim.accel : 0)),
-    side:nearest.side, doors:sim.doors, drive, notch:sim.notch,
+    side:course.doorSide(nearest), doors:sim.doors, drive, notch:sim.notch,
   }
 }
 
@@ -40,6 +41,7 @@ const moduleUrl = '/audio/rail.js'
 export class RailAudio {
   private ctx?:AudioContext
   private line:Line
+  private pa?:StationPA
   private connected?:AudioWorkletNode | ScriptProcessorNode
   private post?: (msg:Command)=>void
   private readonly abort = new AbortController()
@@ -50,6 +52,7 @@ export class RailAudio {
   constructor(context:AudioContext | undefined, line:Line) {
     this.ctx = context
     this.line = line
+    if(line.code?.startsWith('K'))this.pa=new StationPA()
   }
   get ready() { return !!this.connected }
   init():Promise<void> {
@@ -114,17 +117,20 @@ export class RailAudio {
   }
   update(sim:Simulation, camera:Listener, paused:boolean, volume:number, rate:number, car = 0, passing = Infinity) {
     if (!this.ctx || this.abort.signal.aborted) return
+    if(paused||!volume)this.pa?.stop()
     this.latest = acousticFrame(sim, camera, paused, volume, rate, car, passing)
     this.post?.(this.latest)
   }
   event(name:EventName, sim:Simulation) {
     if (!this.ctx || this.abort.signal.aborted) return
-    const msg:Command = { type:'event', name, at:sim.elapsed, side:sim.current.side }
+    if(this.latest&&!this.latest.paused)this.pa?.say(name,sim,this.latest.volume,this.latest.rate)
+    const msg:Command = { type:'event', name, at:sim.elapsed, side:sim.course.doorSide(sim.current) }
     if (this.post) this.post(msg)
     else if (this.cues.length < 12) this.cues.push(msg)
   }
   dispose() {
     if (this.abort.signal.aborted) return
+    this.pa?.stop()
     this.abort.abort()
     this.post?.({ type:'dispose' })
     if (this.connected && 'onaudioprocess' in this.connected) this.connected.onaudioprocess = null

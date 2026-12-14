@@ -3,12 +3,14 @@ import {clamp, mix, segment, type Dir, type Line, type Point, type Stop} from '.
 export interface TrackStop {
   d:number;i:number;side:Dir;src:number;span?:number;width?:number;level?:string
   layout?:'side'|'island'|'stacked'|'twin';platform?:string
+  siding?:'outer'|'inner'|'through'|'bypass'|'flank';parallel?:boolean
   ground?:number;railZ?:number;platformDepth?:number;elevationSource?:'toei'|'shared'|'published'|'model'
 }
 export type Platform = TrackStop & {stop:Stop; index:number; half:number; outside:boolean; edge:number}
-export type Track = {path:Point[];stops:TrackStop[];zones:[distance:number,tunnel:0|1,kmh:number][];profile:[d:number,altitude:number,half:number][];water?:[number,number][]}
+export type HanCrossing = {north:number;south:number;yongsan:number;noryangjin:number;road:'main'|'local'|'express'}
+export type Track = {han?:HanCrossing;service?:import('./seoul/service.ts').Service;opposite?:Dir;changeAt?:number;path:Point[];stops:TrackStop[];zones:[distance:number,tunnel:0|1,kmh:number][];profile:[d:number,altitude:number,half:number][];water?:[number,number][]}
 export type Tracks = Record<string,[Track,Track]>
-export type Frame = {x:number;y:number;z:number;dx:number;dz:number;yaw:number;pitch:number}
+export type Frame = {x:number;y:number;z:number;dx:number;dz:number;yaw:number;pitch:number;roll:number}
 export type Profile = {tunnel:boolean;limit:number;curve:number;grade:number}
 const STEP=2
 const margin=500
@@ -45,6 +47,7 @@ export class Course {
   private z:Float64Array
   private y:Float32Array
   private heading:Float64Array
+  private bank:Float32Array
   private curves:Float32Array
   private speed:Float32Array
   private advisory:Float32Array
@@ -89,6 +92,7 @@ export class Course {
       raw[i]=Math.atan2(X[a]-X[b],Z[a]-Z[b])
       H[i]=i>0?mixAngle(H[i-1],raw[i],1):raw[i]
     }
+    this.bank=new Float32Array(n)
     let guide=line.max
     for(let i=n-1;i>=0;i--){
       const a=Math.max(0,i-7),b=Math.min(n-1,i+7)
@@ -98,11 +102,43 @@ export class Course {
       guide=Math.min(Math.sqrt((guide/3.6)**2+1.18*STEP)*3.6,upper)
       signs[i]=guide
     }
+    // Estimate equilibrium cant from signed curvature, then smooth over a
+    // bogie transition. These are design assumptions, not survey data.
+    if(line.code.startsWith('K')&&line.train.gauge>0&&line.code!=='Kp'){
+      const gauge=line.train.gauge+.067
+      const rise=new Float32Array(n)
+      for(let i=0;i<n;i++){
+        const a=Math.max(0,i-16),b=Math.min(n-1,i+16)
+        const curvature=(H[b]-H[a])/((b-a)*STEP)
+        rise[i]=clamp(gauge*curvature*(V[i]*.78/3.6)**2/9.81,-.13,.13)
+      }
+      // Keep the platform and the whole boarding envelope level. Limit
+      // change of rail height to 1.25 mm per metre in both directions.
+      for(const s of data.stops){
+        const half=clamp((s.span||0)/2,this.halfTrain+5,this.halfTrain+16)+35
+        rise.fill(0,this.ix(s.d-half),this.ix(s.d+half)+1)
+      }
+      const rate=.00125*STEP
+      for(let i=1;i<n;i++)rise[i]=clamp(rise[i],Math.min(0,rise[i-1])-rate,Math.max(0,rise[i-1])+rate)
+      for(let i=n-2;i>=0;i--)rise[i]=clamp(rise[i],rise[i+1]-rate,rise[i+1]+rate)
+      for(let i=0,sum=0;i<n;i++){
+        if(!i)for(let j=0;j<=10;j++)sum+=rise[j]
+        else sum+=(rise[i+10]??0)-(rise[i-11]??0)
+        this.bank[i]=Math.asin(sum/(21*gauge))
+      }
+    }
     this.stations=data.stops.map((s,index)=>{
       const half=clamp((s.span||0)/2,this.halfTrain+5,this.halfTrain+16)
       return {...s,stop:line.stops[s.i],half,index,outside:!this.tunnel(s.d),edge:this.platformEdge(s,half)}
     })
   }
+  /** Local layout coordinates put the opposite line at positive x.
+   * Keep signs readable when placing this layout on right-running tracks. */
+  layoutSign(d:number):Dir{
+    const {opposite=1,changeAt}=this.track
+    return changeAt!==undefined&&d>=changeAt?(opposite===1?-1:1):opposite
+  }
+  doorSide(s:TrackStop):Dir{return (s.side*this.layoutSign(s.d)) as Dir}
   /** The wheelsets follow the track. A long rigid coach joins the two
    * bogie pivots on a chord and overhangs the outside of bends at each end. */
   coach(d:number):Frame{
@@ -110,11 +146,12 @@ export class Course {
     const a=this.frame(d-span),b=this.frame(d+span)
     const dx=b.x-a.x,dz=b.z-a.z,n=Math.hypot(dx,dz)||1
     return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2,
-      dx:dx/n,dz:dz/n,yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(b.y-a.y,n)}
+      dx:dx/n,dz:dz/n,yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(b.y-a.y,n),roll:(a.roll+b.roll)/2}
   }
   /** Lateral extent of the coach at the longitudinal coordinate z in that
    * coach's local frame. Used for clearance and retractable boarding plates. */
   bodyEdge(centre:number,z:number,side:Dir,body=this.coach(centre)){
+    side=(side*this.layoutSign(centre)) as Dir
     const p=this.frame(centre-z)
     const x=body.x-body.dx*z-body.dz*side*this.line.train.width*.5
     const y=body.z-body.dz*z+body.dx*side*this.line.train.width*.5
@@ -156,7 +193,7 @@ export class Course {
     const t=clamp((d+margin)/STEP,1,this.x.length-2), i=t|0, f=t-i
     const yaw=mix(this.heading[i],this.heading[i+1],f)
     return {x:mix(this.x[i],this.x[i+1],f),y:mix(this.y[i],this.y[i+1],f),z:mix(this.z[i],this.z[i+1],f),
-      dx:-Math.sin(yaw),dz:-Math.cos(yaw),yaw,pitch:Math.atan(this.grade(d))}
+      dx:-Math.sin(yaw),dz:-Math.cos(yaw),yaw,pitch:Math.atan(this.grade(d)),roll:mix(this.bank[i],this.bank[i+1],f)}
   }
   place(d:number,lateral:number,height=0){
     const p=this.frame(d)

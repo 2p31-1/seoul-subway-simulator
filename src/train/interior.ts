@@ -1,3 +1,4 @@
+import {seoulSaloon} from './seoul-saloon'
 import type { TrainSpec } from './fleet'
 import {pan as panCushion,back as backCushion} from './cushion-data'
 import {
@@ -83,8 +84,16 @@ function bench(m:CoachMesh,f:TrainSpec,g:CarSpace,s:number,a:number,b:number) {
   if(m.detailed) {
     for(let j=0;j<count;j++){
       const z=mix(a,b,j/count),end=mix(a,b,(j+1)/count)
-      m.upholsteredPad(panCushion,f.seat,s,g.half,floor,z,end)
-      m.upholsteredPad(backCushion,f.back,s,g.half,floor,z,end)
+      const seoul=f.code.startsWith('K')
+      const priority=seoul&&count<=4
+      const pink=seoul&&!priority&&j===(s>0?0:count-1)
+      const fabric=pink?0xe275a0:priority?0x9d6b96:f.seat
+      m.upholsteredPad(panCushion,fabric,s,g.half,floor,z,end)
+      m.upholsteredPad(backCushion,pink||priority?fabric:f.back,s,g.half,floor,z,end)
+      if(seoul){
+        m.tube(rail,inox,[[x(.143),floor+.805,z],[x(.23),floor+.45,z],[x(.546),floor+.452,z],[x(.604),floor+.412,z]],.009,7)
+        if(pink)m.sheet(vinyl,0xce6893,topAt(floor+.004),x(.61),z,x(.91),end)
+      }
     }
   } else {
     // Retain the original low-detail extrusions in the unoccupied cars.
@@ -161,6 +170,10 @@ function overhead(m:CoachMesh,f:TrainSpec,g:CarSpace) {
   const interval=Math.round((end-lead)/2.18)
   for(const s of sides) {
     const x=s*stripX
+    if(f.code.startsWith('K')){
+      m.box(lining,f.band,[x+s*.11,t-.01,mid],[.036,.042,len-.11])
+      m.box(light,0xe5f3ff,[x-s*.114,t-.017,mid],[.046,.022,len-.104])
+    }
     m.box(rail,0xa3a39b,[x,t,mid],[.192,.044,len-.104])
     for(let i=0;i<interval;i++) {
       const a=mix(lead,end,i/interval)+.038,v=mix(lead,end,(i+1)/interval)-.038
@@ -207,6 +220,17 @@ function overhead(m:CoachMesh,f:TrainSpec,g:CarSpace) {
       m.rod(rubber,0x272d30,[0,t-.092,z+.541],[0,t-.053,z+.541],.038,12,.052)
       m.rod(lining,0x8f9da6,[0,t-.094,z+.541],[0,t-.089,z+.541],.013,8)
     }
+  }
+  if(f.code.startsWith('K')){
+    // A pair of double-sided LCDs in place of the hanging paper advertisements.
+    for(const z of [-4.65,4.65]){
+      m.housing(desk,0x252c33,[0,t-.19,z],[1.126,.263,.09],.019)
+      for(const s of sides){
+        m.box(rail,inox,[s*.378,t-.054,z],[.032,.12,.037])
+        m.sticker(monitor,screen.travel,flatAt(z+s*.047),0,t-.19,s*1.062,.189)
+      }
+    }
+    return
   }
   const count=Math.round((end-lead)/3.37)
   for(let i=0;i<count;i++) {
@@ -272,6 +296,11 @@ export function passengerSpace(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
     }
     m.sheet(lining,ivory,flatAt(back-.028),-w,b,w,g.ceiling)
     m.sheet(cab?desk:lining,cab?0x383e45:ivory,flatAt(cabBack),-w,b,w,g.ceiling)
+    return
+  }
+  if(f.code==='K1'||f.code==='K2'){
+    seoulSaloon(m,f,g,cab)
+    if(cab)endWall(m,f,g,cabBack,true,1)
     return
   }
   for(const s of sides) {

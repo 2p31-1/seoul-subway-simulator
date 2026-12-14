@@ -82,7 +82,18 @@ const textureLayer=`
       vec2 texel=seatUV*vec2(110.0,138.0);
       float visibility=1.0-smoothstep(.11,.67,max(fwidth(texel.x),fwidth(texel.y)));
       float motif=0.0;
-      if(railCloth<.5){
+      if(railCloth>3.5) {
+        // Pale broken loops in the blue moquette. Stagger successive rows
+        // and fade out the weave before it aliases down the aisle.
+        vec2 uv=vec2(vCar.z,vHeight-abs(vCar.x))*vec2(14.,16.);
+        float fade=1.-smoothstep(.1,.49,max(fwidth(uv.x),fwidth(uv.y)));
+        uv.x+=mod(floor(uv.y),2.)*.5;
+        vec2 p=fract(uv)-.5;
+        p.x+=p.y*.28;
+        float stitch=1.-smoothstep(.033,.079,abs(length(p*vec2(1.22,1.))-.18));
+        stitch*=smoothstep(-.15,-.06,p.x+p.y*.45);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.59,.81,.93),stitch*fade*.69);
+      } else if(railCloth<.5){
         float tuft=texture2D(railNoise,seatUV*vec2(.12,.22)).r;
         // Ginza's warm flecked pile uses short, multidirectional yarns.
         motif=.28*(tuft-.5)+.19*(weave+fleck);
@@ -396,7 +407,7 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
   const size=new Vector4(spec.width/2,spec.floor,spec.length/2,spec.height)
   const bays=new Vector4(spec.doors[0],spec.doors[1]-spec.doors[0],spec.doorWidth/2,0)
   const seat=new Color(spec.back)
-  const cloth=spec.code==='G'?0:'MYS'.includes(spec.code)?1:'HCTI'.includes(spec.code)?2:3
+  const cloth=spec.code==='K1'?4:spec.code==='G'?0:'MYS'.includes(spec.code)?1:'HCTI'.includes(spec.code)?2:3
   const profile=({G:1,M:2,H:3,E:4} as Record<string,number>)[spec.code]??0
   const benchLength=bays.y-spec.doorWidth-.222
   const pitch=benchLength/Math.max(1,Math.round(benchLength/.457))

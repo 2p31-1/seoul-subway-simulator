@@ -1,17 +1,20 @@
 import * as T from 'three'
 import {unzip} from '../city.ts'
+import {SeoulBlocks,loadSeoulTrees,type SeoulBlock} from './seoul-facades.ts'
+import {SeoulLand} from './seoul-land.ts'
 import {Clearance} from './clearance.ts'
 import {riverData} from './riverside.ts'
 import {Batch,random,PI,tint} from './geometry.ts'
 import {canvasMap,type LightMode, type Surfaces} from './materials.ts'
 import type {Course} from '../course.ts'
 
-type Block=[x:number,z:number,w:number,l:number,angle:number,height:number]
+type Block=SeoulBlock
 const tile=176
 const key=(i:number,j:number)=>i+','+j
 let cached:Promise<Map<string,Block[]>>|undefined
-async function parse(){
-  const arr:Block[]=JSON.parse(new TextDecoder().decode(await unzip('/data/buildings.bin')))
+let seoulBlocks:typeof cached
+async function parse(file='/data/buildings.bin'){
+  const arr:Block[]=JSON.parse(new TextDecoder().decode(await unzip(file)))
   const all=new Map<string,Block[]>()
   for(const b of arr){
     const k=key(Math.floor(b[0]/tile),Math.floor(b[1]/tile))
@@ -98,7 +101,7 @@ function facade(kit:Surfaces,n:number,mode:LightMode){
 }
 export class Skyline{
   private all=new Map<string,Block[]>()
-  private distant:[...Block,number][]=[]
+  private distant:[number,number,number,number,number,number,number][]=[]
   private horizon?:Batch
   private farKey=''
   private built=new Map<string,Batch>()
@@ -106,12 +109,19 @@ export class Skyline{
   private scene:T.Scene
   private kit:Surfaces
   private c:Course
+  private land?:SeoulLand
   private floor?:T.Mesh
   private envelope!:Clearance
   constructor(scene:T.Scene,kit:Surfaces,c:Course){this.scene=scene;this.kit=kit;this.c=c}
   async load(){
     if(!this.c.track.zones.some(z=>!z[1]))return
     this.envelope=new Clearance(this.c)
+    if(this.c.line.code.startsWith('K')){
+      this.land=new SeoulLand(this.scene,this.c,this.kit,this.envelope)
+      const [blocks]=await Promise.all([seoulBlocks??=parse('/data/seoul-buildings.bin'),this.land.load(),loadSeoulTrees(this.kit)])
+      this.all=blocks
+      return
+    }
     const [all,sky]=await Promise.all([cached??=parse(),unzip('/data/sky.bin')])
     this.all=all;this.distant=JSON.parse(new TextDecoder().decode(sky))
     if(this.c.line.code==='T'){
@@ -125,7 +135,7 @@ export class Skyline{
   }
   prepare(mode:LightMode){
     if(!this.all.size)return
-    if(!this.floor){
+    if(!this.floor&&!this.land){
       this.floor=new T.Mesh(new T.PlaneGeometry(3800,3800),new T.MeshStandardMaterial({color:0x434a47,roughness:.9}))
       this.floor.rotation.x=-PI/2;this.floor.visible=false;this.scene.add(this.floor)
     }
@@ -136,11 +146,50 @@ export class Skyline{
     return sample
   }
   private distanceBlocks(cx:number,cz:number,mode:LightMode){
-    const k=key(Math.floor(cx/580),Math.floor(cz/580))+mode
+    const interval=this.land?tile:580
+    const k=key(Math.floor(cx/interval),Math.floor(cz/interval))+mode
     if(k===this.farKey)return
     this.farKey=k
     this.horizon?.dispose()
-    const b=this.horizon=new Batch(this.c,this.kit,'Tokyo skyline')
+    const b=this.horizon=this.land?new SeoulBlocks(this.c,this.kit,'Seoul skyline'):new Batch(this.c,this.kit,'Tokyo skyline')
+    if(this.land&&b instanceof SeoulBlocks){
+      this.land.skyline(b,cx,cz,facade(this.kit,2,mode))
+      // The same footprint can be close to another line but distant from
+      // this camera. Keep a cheap silhouette until the detailed block loads.
+      const u=Math.floor(cx/tile),v=Math.floor(cz/tile)
+      const walls=facade(this.kit,1,mode)
+      for(let i=-12;i<=12;i++)for(let j=-12;j<=12;j++){
+        if(Math.max(Math.abs(i),Math.abs(j))<=3)continue
+        const rows=this.all.get(key(u+i,v+j))
+        if(!rows)continue
+        for(const row of rows){
+          const [x,z,w,l,yaw,height]=row
+          const area=w*l
+          if(height<10&&area<235)continue
+          const base=this.land.ground(x,z)
+          if(height<15&&!row[6]){
+            const h=height||Math.min(16,4+Math.sqrt(area)*.34)
+            b.block(walls,x,base+h*.5-3,z,w,h+6,l,0xb5b6b3,-yaw*.001)
+          }else b.building(row,base,mode,false)
+        }
+      }
+      if(Math.hypot(-3337-cx,5122-cz)<3200)b.tower63(this.land.ground(-3337,5122),mode)
+      if(Math.hypot(-1820-cx,4554-cz)<1300)b.ichon(this.land,this.envelope)
+      // Jamsil skyline, east and south of Seoul City Hall in map metres.
+      const x=11030,z=5938
+      if(Math.hypot(x-cx,z-cz)<3100){
+        for(let j=0;j<111;j++){
+          const fraction=j/111
+          const size=82-54*fraction**1.45
+          const split=j>98?(j-98)*1.3:0
+          for(const s of [-1,1]){
+            const dx=s*(size*.25+split)
+            b.block('steel',x+dx,j*5+2.5,z,size*.5,5.1,size*.91,0x8eabbf)
+            b.block('base',x+dx,j*5,z,size*.5+.1,.43,size*.91+.13,0x586e85)
+          }
+        }
+      }
+    }
     for(const [x,y,w,l,azimuth,h,ground] of this.distant){
       if((x-cx)**2+(y-cz)**2>2480**2)continue
       const id=facade(this.kit,h>34?3:h>17?2:h>10?1:0,mode)
@@ -160,6 +209,7 @@ export class Skyline{
     const i=Math.floor(p.x/tile),j=Math.floor(p.z/tile)
     const active=!this.c.tunnel(d)||!this.c.tunnel(d+335)||!this.c.tunnel(d-335)
     const aboveWater=this.c.track.water?.some(([a,b])=>a-225<d&&d<b+220)
+    this.land?.update(p.x,p.z,active)
     if(active)this.distanceBlocks(p.x,p.z,mode)
     if(this.horizon)this.horizon.group.visible=active
     if(this.floor){
@@ -174,20 +224,27 @@ export class Skyline{
     this.last=k
     const need=new Set<string>()
     if(active){
-      this.floor!.position.set(p.x,aboveWater?Math.min(-5,p.y-10):p.y-8.4,p.z)
       for(let a=i-3;a<=i+3;a++)for(let z=j-3;z<=j+3;z++){
         const id=key(a,z)
         need.add(id)
         if(this.built.has(id))continue
         const buildings=this.all.get(id)
-        const b=new Batch(this.c,this.kit,'City '+id)
+        const b=this.land?new SeoulBlocks(this.c,this.kit,'Seoul '+id):new Batch(this.c,this.kit,'City '+id)
         const rng=random(a*27217+z*19183)
-        if(buildings)for(const [x,y,w,l,yaw,height] of buildings){
+        if(buildings)for(const row of buildings){
+          const [x,y,w,l,yaw,height]=row
+          const datum=this.ground(x,y)
+          const low=this.envelope.floor(x,y,w+.2,l+.23,yaw*.001)
+          if(this.land&&b instanceof SeoulBlocks){
+            if(low<=datum&&!this.land.onTrack(x,y,w,l,yaw*.001)){
+              b.building(row,datum,mode,true)
+              b.courtyard(row,this.land,this.envelope)
+            }
+            continue
+          }
           const area=w*l
           const h=height||Math.min(72,Math.round((area>160?2+rng()*Math.sqrt(area)/4:1+rng()*2)*3.1))
           const type=h<=8?0:h<16?1:h<34?2:3
-          const datum=this.ground(x,y)
-          const low=this.envelope.floor(x,y,w+.2,l+.23,yaw*.001)
           const depth=Math.min(54,datum-low)
           const paint=tint([0xd2d6d3,0xffeddf,0xcec8b9,0xe9ded4][rng()*4|0],.57+rng()*.47)
           const bottom=Math.max(datum,low),top=h+datum
@@ -204,6 +261,7 @@ export class Skyline{
     for(const [key,b] of this.built)if(!need.has(key)){b.dispose();this.built.delete(key)}
   }
   private ground(x:number,y:number){
+    if(this.land)return this.land.ground(x,y)
     let best=Infinity,h=0
     for(const p of this.c.track.path){
       const r=(p[0]-x)**2+(p[1]-y)**2
@@ -212,6 +270,7 @@ export class Skyline{
     return h-.4
   }
   dispose(){
+    this.land?.dispose()
     this.horizon?.dispose()
     for(const b of this.built.values())b.dispose()
     if(this.floor){this.floor.removeFromParent();this.floor.geometry.dispose();(this.floor.material as T.Material).dispose()}

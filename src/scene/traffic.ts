@@ -2,7 +2,8 @@ import * as T from 'three'
 import {type Course} from '../course.ts'
 import {clamp,position,segment,mix,type Vehicle} from '../lines.ts'
 import {makeTrain,type Train} from '../train/index.ts'
-import {gapAt,isTube} from './way.ts'
+import {counterpart} from '../seoul/service.ts'
+import {sidingAt,gapAt,isTube} from './way.ts'
 
 // Snapshot the opposite-direction service spacing once at boarding. Traffic
 // proceeds on the same local simulation clock as the player, including pause
@@ -13,6 +14,7 @@ export class Traffic {
   private other:Train
   private trains:PathRun[]=[]
   private beam=new T.SpotLight(0xfff3d8,0,96,.42,.8,1.42)
+  private passing?:Train
   private previous=0
   private scene:T.Scene
   private trajectory?:PathRun
@@ -38,7 +40,7 @@ export class Traffic {
     }
     // A self-contained free run has its own counter service, including at
     // night when there are no trains on the real-world map.
-    if(!this.trains.length){
+    if(!this.trains.length&&!c.track.service){
       for(let s=Math.min(c.length,start+775);s<=c.length;s+=2550){
         const target=segment(c.stations,s,z=>z.d)
         this.trains.push({at:s,v:s===c.length?0:12,target,dwell:s===c.length?8:0,calls:[],id:'local'+s,elapsed:0})
@@ -49,7 +51,7 @@ export class Traffic {
   }
   private buildTrain(){
     const line=this.c.line, reverse=this.c.stations.slice().reverse().map(s=>s.stop)
-    const run={calls:reverse,type:'各駅停車',lowDetail:true}
+    const run={calls:reverse,type:line.code.startsWith('K')?'일반':'各駅停車',lowDetail:true}
     const train=makeTrain(line.code,reverse.at(-1)!.name,'34',line.stops,run)
     for(const car of train.cars){car.visible=false;this.scene.add(car)}
     return train
@@ -78,6 +80,39 @@ export class Traffic {
     }
     this.trains=this.trains.filter(t=>t.target>=0||t.dwell>0)
   }
+  private overtake(d:number,elapsed:number){
+    const c=this.c,service=c.track.service!
+    const station=c.nearest(d)
+    const call=service.times[station.i]
+    const t=service.start+elapsed
+    const arrival=call?.[3],departure=call?.[5]
+    if(!station.siding||!arrival||!departure||t<arrival-26||t>departure+26||Math.abs(station.d-d)>240){
+      this.passing?.cars.forEach(car=>car.visible=false)
+      return
+    }
+    if(!this.passing){
+      const stops=c.stations.map(s=>s.stop)
+      this.passing=makeTrain(c.line.code,stops.at(-1)!.name,call[4]!,c.line.stops,{lowDetail:true,calls:stops,type:'급행'})
+      for(const car of this.passing.cars)this.scene.add(car)
+    }
+    const dt=t<arrival?t-arrival:Math.max(0,t-departure)
+    const stop=departure>arrival
+    const speed=stop?Math.min(16,Math.abs(dt)*.88):18
+    const distance=stop?Math.sign(dt)*(speed*speed/1.76+16*Math.max(0,Math.abs(dt)-16/.88)):dt*speed
+    const center=station.d+distance
+    const point=(p:number)=>c.place(p,sidingAt(c,p)*c.layoutSign(p))
+    this.passing.cars.forEach((car,i)=>{
+      const at=center+c.halfTrain-(i+.5)*c.lengthOfCar
+      car.visible=Math.abs(at-station.d)<station.half+150
+      if(!car.visible)return
+      const pos=point(at),a=point(at-4),b=point(at+4)
+      car.position.set(pos.x,pos.y,pos.z)
+      car.rotation.set(pos.pitch,Math.atan2(a.x-b.x,a.z-b.z),c.frame(at).roll,'YXZ')
+    })
+    const door=station.side>0?clamp(Math.min(t-arrival,departure-t)/2,0,1):0
+    this.passing.update(speed*3.6,0,c.doorSide(station)>0?door:0,c.doorSide(station)<0?door:0,
+      elapsed,station.stop.name,!dt,c.limit(center))
+  }
   update(d:number,elapsed:number){
     if(this.disposed)return
     const c=this.c
@@ -89,13 +124,21 @@ export class Traffic {
     if(!this.trajectory||!this.trains.includes(this.trajectory)){
       this.trajectory=this.trains.filter(t=>t.at>d-c.halfTrain*2-45).sort((a,b)=>Math.abs(a.at-d)-Math.abs(b.at-d))[0]
     }
-    const run=this.trajectory
+    let run:Pick<PathRun,'at'|'v'|'dwell'>|undefined=this.trajectory
+    const service=c.track.service
+    if(service){
+      this.overtake(d,elapsed)
+      for(const calls of service.opposing){
+        const other=counterpart(calls,service.start+elapsed)
+        if(other&&(!run||Math.abs(other.at-d)<Math.abs(run.at-d)))run=other
+      }
+    }
     this.beam.intensity=0;this.distance=Infinity
     if(!run||Math.abs(run.at-d)>480){
       for(const car of cars)car.visible=false
       return
     }
-    const ortho=(p:number)=>c.place(p,gapAt(c,p))
+    const ortho=(p:number)=>c.place(p,gapAt(c,p)*c.layoutSign(p))
     let seen=false
     for(let i=0;i<cars.length;i++){
       const car=cars[i],center=run.at-c.halfTrain+this.other.length*(i+.5)
@@ -106,12 +149,12 @@ export class Traffic {
       seen=true
       const p=ortho(center),a=ortho(center-6),b=ortho(center+6)
       car.position.set(p.x,p.y,p.z)
-      car.rotation.set(-p.pitch,Math.atan2(b.x-a.x,b.z-a.z),0,'YXZ')
+      car.rotation.set(-p.pitch,Math.atan2(b.x-a.x,b.z-a.z),-c.frame(center).roll,'YXZ')
     }
     if(!seen)return
     this.distance=Math.abs(run.at-d)
     const nearest=c.nearest(run.at)
-    const side=nearest.side,door=clamp(Math.min(run.dwell-1,21-run.dwell)/1.9,0,1)
+    const side=c.doorSide(nearest),door=clamp(Math.min(run.dwell-1,21-run.dwell)/1.9,0,1)
     this.other.update(run.v*3.6,0,side<0?door:0,side>0?door:0,elapsed,nearest.stop.name,run.dwell>0,c.limit(run.at))
     if(cars[0].visible){
       const head=run.at-c.halfTrain
@@ -123,6 +166,7 @@ export class Traffic {
   }
   dispose(){
     this.disposed=true
+    this.passing?.dispose()
     this.other.dispose();this.beam.removeFromParent();this.beam.target.removeFromParent()
   }
 }

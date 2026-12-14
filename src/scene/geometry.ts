@@ -45,10 +45,12 @@ export class Batch{
     if(!p){p=this.course.frame(d);this.frames.set(d,p)}
     return p
   }
-  coord(d:number,x:number,y:number){return coord(this.frame(d),x,y)}
+  coord(d:number,x:number,y:number){return coord(this.frame(d),x*this.course.layoutSign(d),y)}
   /** d = distance along track, x = right, y = railhead height. */
   place(shape:T.BufferGeometry,material:string,d:number,x:number,y:number,w:number,h:number,length:number,color:Shade=white,ry=0,rx=0,rz=0){
     const p=this.frame(d)
+    const side=this.course.layoutSign(d)
+    x*=side;ry*=side;rz*=side
     tmp.position.set(p.x-p.dz*x,p.y+y,p.z+p.dx*x)
     tmp.scale.set(w,h,length)
     tmp.rotation.set(rx,p.yaw+ry,rz,'YXZ')
@@ -89,7 +91,7 @@ export class Batch{
     this.rod(key,this.coord(start,x,y),this.coord(end,x,y),r,color)
   }
   /** Sweep a profile through a curve. UVs in metres keep texture detail constant. */
-  sweep(key:string,a:number,b:number,points:ProfilePoint[],color:Shade=white,tile=1,step=3.2,shift?:((d:number)=>number),lum?:((d:number,x:number,y:number)=>number)){
+  sweep(key:string,a:number,b:number,points:ProfilePoint[],color:Shade=white,tile=1,step=3.2,shift?:((d:number)=>number),lum?:((d:number,x:number,y:number)=>number),banked=false){
     if(b<=a+.0001)return
     let buf=this.meshes.get(key)
     if(!buf){buf={p:[],uv:[],c:[],i:[]};this.meshes.set(key,buf)}
@@ -98,12 +100,13 @@ export class Batch{
     for(let j=1;j<span;j++)diffs[j]=diffs[j-1]+Math.hypot(points[j][0]-points[j-1][0],points[j][1]-points[j-1][1])
     for(let i=0;i<=parts;i++){
       const d=a+(b-a)*i/parts,p=this.frame(d),offset=shift?shift(d):0
+      const sine=banked?Math.sin(p.roll):0,cosine=banked?Math.cos(p.roll):1
       for(let j=0;j<span;j++){
         const [xx,y,k]=points[j]
-        const x=xx+offset
+        const x=(xx*cosine+offset)*this.course.layoutSign(d)-y*sine
         const index=buf.p.length/3
         const brightness=(k??1)*(lum?lum(d,x,y):1)
-        buf.p.push(p.x-p.dz*x,p.y+y,p.z+p.dx*x)
+        buf.p.push(p.x-p.dz*x,p.y+y*cosine+xx*this.course.layoutSign(d)*sine,p.z+p.dx*x)
         buf.c.push(rgb.r*brightness,rgb.g*brightness,rgb.b*brightness)
         buf.uv.push(diffs[j]/tile,d/tile)
         // Vertical winding also works for the inside of arches with DoubleSide.

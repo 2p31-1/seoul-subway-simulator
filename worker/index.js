@@ -1,5 +1,5 @@
 import {getLive} from '../server/live.mjs'
-import shell from 'virtual:game-index'
+import shell,{koreanShell} from 'virtual:game-index'
 import {pageMeta} from '../src/page-meta.ts'
 
 // Link previews cannot depend on JavaScript, cookies or the player's preferences.
@@ -22,7 +22,7 @@ export default {
   async fetch(request,env){
     const {pathname,searchParams}=new URL(request.url)
     if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{Allow:'GET, HEAD'}})
-    if(pathname==='/api/health')return json({app:'Tokyo Subway Simulator',status:'ok'})
+    if(pathname==='/api/health')return json({app:'Seoul Subway Simulator',status:'ok'})
     if(pathname==='/api/live'){
       try{
         return json(await getLive())
@@ -30,8 +30,8 @@ export default {
         return Response.json({error:'feed_unavailable'},{status:503,headers:{...headers,'Cache-Control':'no-store'}})
       }
     }
-    if(pathname==='/'||pathname==='/index.html'){
-      const html=searchParams.get('lang')?.toLowerCase()==='en'?englishShell:shell
+    if(pathname==='/'||pathname==='/index.html'||pathname==='/tokyo.html'){
+      const html=pathname==='/tokyo.html'?(searchParams.get('lang')?.toLowerCase()==='en'?englishShell:shell):koreanShell
       return new Response(request.method==='HEAD'?null:html,{headers:{...headers,
         'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}})
     }

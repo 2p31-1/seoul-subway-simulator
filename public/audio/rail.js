@@ -5,6 +5,16 @@
 // electrical cycles/rev, two inverter bands, transition speed, mechanical
 // level, door chime pitch. These approximate timbre, not inverter schematics.
 const STOCK = {
+  K1:[.86, 6.31, 2, 455, 920, 5.8, 1.12, .96],
+  K2:[.86, 7.07, 2, 710, 1380, 5.4, .93, 1.01],
+  K3:[.86, 6.53, 2, 548, 960, 4.9, 1.02, 1.02],
+  K4:[.86, 6.31, 2, 596, 996, 5.1, 1.05, .99],
+  K5:[.86, 7.07, 2, 480, 760, 4.8, 1.11, 1.08],
+  K6:[.86, 7.07, 2, 702, 1260, 4.8, .96, 1.03],
+  K7:[.86, 7.07, 2, 674, 1320, 5.4, .98, 1.04],
+  K8:[.86, 7.07, 2, 526, 860, 5.5, 1.08, 1.07],
+  K9:[.86, 6.53, 2, 745, 1350, 5.9, .91, 1.12],
+  Kp:[.65, 0, 0, 505, 1000, 3.8, .08, 1.07],
   G: [.82, 7.79, 3, 515, 1070, 4.2, 1.04, 1.00],
   M: [.82, 7.79, 3, 661, 1320, 5.2, .92, 1.06],
   H: [.86, 7.07, 3, 740, 1250, 4.6, .93, 1.00],
@@ -28,8 +38,46 @@ const ramp = (a, b, x) => { const t = unit((x-a)/(b-a)); return t*t*(3-2*t) }
 const smooth = (a, b, t) => a + (b-a)*t
 const saturate = x => Math.abs(x) < .7 ? x : Math.sign(x) * (.7 + .23 * (1 - Math.exp((.7 - Math.abs(x)) / .23)))
 
-// Parse only our little-endian PCM16 bank. Keeping the source rate means the
-// same cues start on precisely the same sample at 44.1, 48 or 96 kHz output.
+// Mono door effects at the field bank's sampling rate. Mechanical timing
+// follows Simulation.step. No source recording is embedded in these samples.
+function koreanDoors(samples, regions, hz, korail) {
+  const length = Math.ceil(3.82*hz), pcm = new Int16Array(samples.length + 4*length)
+  pcm.set(samples)
+  let seed = 1911
+  for (const opening of [false,true]) {
+    const start = samples.length / 2 + (opening ? length : 0)
+    regions[opening ? 'krOpen' : 'krClose'] = [start,length]
+    const from = opening ? .16 : 1.48, to = opening ? 1.95 : 3.36
+    const strike = (t, freq, decay) => t < 0 ? 0 : Math.exp(-decay*t)*Math.sin(2*Math.PI*freq*t)
+    let phase = 0, low = 0
+    for (let i=0;i<length;i++) {
+      seed = (Math.imul(1664525,seed) + 1013904223) | 0
+      const noise = seed/2147483648
+      low += .16*(noise-low)
+      const t = i/hz, slide = t-from, hit = t-to
+      const envelope = ramp(0,.24,slide)*ramp(0,.32,-hit)
+      phase += 2*Math.PI*((opening ? 815 : 713) + 86*envelope + 6*Math.sin(36*t))/hz
+      let val = envelope*(.095*Math.sin(phase) + .045*Math.sin(phase*2.008) + .37*low)
+      if (slide > -.09) val += (noise-low)*.46*Math.exp(-6*(slide+.09))
+      for (const d of [hit,hit-.081,slide+.06]) {
+        if (d >= 0) val += .43*strike(d,98,24) + .22*strike(d,297,37) + .51*noise*Math.exp(-48*d)
+      }
+      if (!opening) {
+        if (korail) {
+          const beep = t%.396
+          if (t<1.187) val += .22*ramp(0,.012,beep)*ramp(.17,.198,.367-beep)*Math.sin(2*Math.PI*985*beep)
+        } else {
+          val += .29*(strike(t,530,3.7)+strike(t-.4,670,3.7)+strike(t-.8,530,3.7)
+            +strike(t-1.35,795,3.7)+strike(t-1.6,1065,3.7))
+        }
+      }
+      pcm[2*(start+i)] = pcm[2*(start+i)+1] = 31000*Math.tanh(val)
+    }
+  }
+  return pcm
+}
+
+// Parse the little-endian PCM16 bank at its source rate.
 function pcm16(wav) {
   const view = new DataView(wav)
   for (let i = 12; i + 8 <= view.byteLength;) {
@@ -106,10 +154,10 @@ class Space {
     this.hl = this.hr = this.loL = this.loR = this.dcL = this.dcR = 0
     this.master = 0
   }
-  process(left, right, offset, size, tunnel, platform, outside, opening, volume) {
+  process(left, right, offset, size, tunnel, platform, outside, opening, volume, seoul) {
     const { a,b,c,d } = this
     const tail = .31 + .31 * tunnel + .15 * platform
-    const wet = (.04 + tunnel * .23 + platform * .12) * (.72 + outside * .65)
+    const wet = (seoul ? tunnel*.27 + platform*.062 : .04 + tunnel*.23 + platform*.12) * (.72 + outside * .65)
     const damp = 1 - Math.exp(-TAU * 3650 / this.rate)
     const lp = 1 - Math.exp(-TAU * (3750 + 9700*outside + 2450*opening) / this.rate)
     const hp = 1 - Math.exp(-TAU * 26 / this.rate)
@@ -142,7 +190,7 @@ export class RailMixer {
   constructor(sampleRate, options) {
     this.rate = sampleRate
     this.code = options.code === 'Mb' ? 'M' : options.code
-    this.stock = STOCK[this.code] ?? STOCK.G
+    this.stock = STOCK[this.code] ?? (/^K[bj-n]/.test(this.code)?STOCK.K9:this.code?.startsWith('K')?STOCK.K1:STOCK.G)
     this.linear = this.code === 'E'
     this.space = new Space(sampleRate)
     this.started = this.disposed = false
@@ -179,7 +227,8 @@ export class RailMixer {
   bank({ index, pcm }) {
     this.samples = pcm16(pcm)
     this.ratio = index.rate / this.rate
-    this.regions = index.regions
+    this.regions = {...index.regions}
+    if (this.code.startsWith('K')) this.samples = koreanDoors(this.samples,this.regions,index.rate,/^K[14cdfhi]/.test(this.code))
     for (const key of ['vent','platform','roll','rail','roar','draft','pass','flange','friction']) {
       const voice = this.loop[key] = new Sample()
       voice.enable(this.regions[key], 0, 1, 0, 0, Infinity, true)
@@ -256,6 +305,10 @@ export class RailMixer {
   event({ name, at, side }) {
     const pan = side * .47, tone = this.stock[7]
     const scatter = this.random() * .027
+    if (this.code.startsWith('K') && (name === 'close' || name === 'unlock')) {
+      this.play(name === 'close' ? 'krClose' : 'krOpen', .68, 1, pan, at)
+      return
+    }
     switch (name) {
       case 'close':
         this.play('chime', .6, tone, pan * .5, at)
@@ -503,7 +556,7 @@ export class RailMixer {
     this.position = next
     this.recordings(left, right, offset, size)
     this.traction(left, right, offset, size, dt)
-    this.space.process(left, right, offset, size, this.tunnel, this.station, this.outside, this.opening, this.level)
+    this.space.process(left, right, offset, size, this.tunnel, this.station, this.outside, this.opening, this.level, this.code.startsWith('K'))
     if (!paused) this.time += dt * rate
   }
 }

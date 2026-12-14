@@ -1,7 +1,8 @@
+import {formatTime} from './seoul/service.ts'
 import type {CameraType} from './game.ts'
 import {icon,action,badge,escape,basis,$,all,prefs,identityNotice,operatorLabel,type Icon} from './ui.ts'
 import {displayCode} from './identity.ts'
-import {isEnglish,lineName,modelName,stationName,tr} from './i18n.ts'
+import {isEnglish,isKorean,lineName,modelName,stationName,tr} from './i18n.ts'
 import {type Simulation,type Phase,notchLabel} from './simulation.ts'
 import {clamp,jst,km} from './lines.ts'
 
@@ -211,7 +212,7 @@ export class Hud {
     this.rail.style.width=(nearTerminus?100:sim.progress*100)+'%'
     this.put('kmh',String(Math.round(v)))
     this.put('limit',String(limit))
-    this.put('notch',sim.notch===-9&&isEnglish()?'EB':notchLabel(sim.notch))
+    this.put('notch',sim.notch===-9&&(isEnglish()||isKorean())?'EB':notchLabel(sim.notch))
     this.put('brake-kind',sim.notch===0?tr('惰行','Coast'):sim.notch>0?tr('力行','Power'):tr('制動','Brake'))
     this.arc.style.strokeDasharray=(Math.min(1,v/Math.max(80,limit))*100)+' 100'
     this.root.classList.toggle('overspeed',sim.overLimit&&sim.phase==='driving')
@@ -223,18 +224,22 @@ export class Hud {
     const state=$('#state-pill')
     const label=sim.phase==='driving'?
       (sim.autoBraking?tr('自動制動','Auto braking'):auto?tr('自動運転','Automatic'):tr('手動運転','Manual')):tr(...labels[sim.phase])
-    const side=sim.phase==='open'||sim.phase==='opening'?(sim.current.side>0?tr('右側 ',' · right'):tr('左側 ',' · left')):''
+    const side=sim.phase==='open'||sim.phase==='opening'?(sim.course.doorSide(sim.current)>0?tr('右側 ',' · right'):tr('左側 ',' · left')):''
     $('span',state).textContent=isEnglish()?label+side:side+label
     state.classList.toggle('alarm',sim.phase==='missed'||sim.overLimit&&sim.phase==='driving')
     const ideal=Math.round(sim.reference)
     const brake=sim.phase==='driving'&&v>ideal+2&&!sim.driverAssist
+    const due=sim.stopped?sim.departureTime:sim.arrivalTime
+    const other=sim.stopped&&sim.plan.service?.times[sim.current.i]?.[4]
+    const timing=due?(other?other+' 대피 · ':'')+(sim.stopped?'출발 ':'도착 ')+formatTime(due)+
+      (sim.serviceTime>due?' · '+Math.floor(sim.serviceTime-due)+'초 지연':''):''
     const cue=sim.phase==='missed'?tr('停止位置を修正してください','Adjust your stopping position'):
-      auto?'':sim.phase==='open'?tr('ドアを閉めて発車準備','Close the doors to depart'):
+      auto?timing:sim.phase==='open'?tr('ドアを閉めて発車準備','Close the doors to depart'):
       sim.phase==='closing'?tr('ドアが閉まります','Doors closing'):sim.phase==='closed'?tr('力行で発車','Apply power to depart'):
       sim.phase==='stopped'?tr('ドアを開けましょう','Open the doors'):
       sim.phase==='driving'&&sim.speed<.035&&d<20?tr('停止位置まで '+d.toFixed(1)+' m',Math.abs(d).toFixed(1)+(d<0?' m past the stop marker':' m to the stop marker')):
-      brake?tr('ブレーキ　目安 '+ideal+' km/h','Brake to '+ideal+' km/h'):''
-    const kbd=sim.phase==='open'||sim.phase==='stopped'?'Space':sim.phase==='closed'?'↑':brake?'↓':''
+      brake?tr('ブレーキ　目安 '+ideal+' km/h','Brake to '+ideal+' km/h'):timing
+    const kbd=auto?'':sim.phase==='open'||sim.phase==='stopped'?'Space':sim.phase==='closed'?'↑':brake?'↓':''
     const hint=$('#hint')
     hint.hidden=!cue
     if(cue&&hint.dataset.cue!==cue){
@@ -277,7 +282,7 @@ export class Hud {
   route(){
     const sim=this.sim,l=sim.course.line,train=sim.plan.train
     const dest=stationName(sim.final.stop)
-    const source=train?tr(train.number+' から開始（'+basis(train)+'）','Started on train '+train.number+' ('+basis(train)+')'):tr('フリー走行','Free play')
+    const source=sim.plan.service&&train?train.number+' · '+train.type:train?tr(train.number+' から開始（'+basis(train)+'）','Started on train '+train.number+' ('+basis(train)+')'):tr('フリー走行','Free play')
     const container=$('#route-layer')
     container.hidden=false
     container.innerHTML=`<article class="glass route-board">
@@ -286,11 +291,12 @@ export class Hud {
       ${verticalProfile(sim)}
       <div class="call-list">${sim.calls.map(s=>{
         const state=s.index<sim.current.index?'past':s.index===sim.current.index?'now':s.index===sim.target.index?'next':''
+        const call=sim.plan.service?.times[s.i]
         const depth=s.platformDepth
         const meters=depth==null?'':Math.abs(depth).toFixed(1)+' m'
         const height=depth==null?'':tr((depth>0?'地下':'地上')+meters,depth===0?'Ground level':meters+(depth>0?' deep':' above ground'))
         return `<div class="call ${state}"><span><i></i></span><small>${displayCode(s.stop.code)}</small><b>${escape(stationName(s.stop))}</b>
-          <em>${state==='now'?sim.stopped?tr('停車中','Stopped'):tr('出発済','Departed'):state==='next'?tr('次の停車駅','Next stop'):height||(Math.abs(s.stop.d-sim.calls[0].stop.d)/1000).toFixed(1)+' km'}</em></div>`
+          <em>${call?(call[4]?'대피 '+escape(call[4])+' · ':'')+formatTime(call[2]||call[1]):state==='now'?sim.stopped?tr('停車中','Stopped'):tr('出発済','Departed'):state==='next'?tr('次の停車駅','Next stop'):height||(Math.abs(s.stop.d-sim.calls[0].stop.d)/1000).toFixed(1)+' km'}</em></div>`
       }).join('')}</div>
       <div class="route-footer"><span>${Math.round(sim.distanceTravelled).toLocaleString(tr('ja-JP','en-US'))} m ${tr('走行','traveled')}</span><button data-act="route-close">${tr('走行に戻る','Back to trip')} ${icon('ArrowRight',16)}</button></div>
       <div class="identity-notice menu-identity">${identityNotice()}</div>

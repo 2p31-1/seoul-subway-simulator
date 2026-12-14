@@ -1,6 +1,7 @@
 /** Display identities only. Never use these strings as routing or feed keys. */
 // The shared build always renders fictional names, regardless of the URL or saved preferences.
 // Source names below only translate live messages. Feed identifiers remain unchanged.
+import {seoulLabel,stock} from './seoul/stock.ts'
 type Label = { name:string; en:string; operator:string; operatorEn:string; short:string }
 const real = new Map<string, Label>(), fictional = new Map<string, Label>()
 const routes = [
@@ -29,10 +30,13 @@ for (const [code, name, en, short, photoName, photoEn] of routes) {
 
 const routeKey = (code:string) => code.replace(/-?\d{2}$/, '')
 export function displayLine(code:string):Label {
+  if(/^K[1-9a-p][A-Z]?$/.test(code))return seoulLabel(code)
   return fictional.get(routeKey(code)) ??
     { name:code, en:code, operator:'', operatorEn:'', short:code }
 }
 export function displayCode(code:string) {
+  if(typeof document!=='undefined'&&document.documentElement.lang==='ko'&&/^[A-Z]?\d{3}/.test(code))return code
+  if(/^K[1-9a-p][A-Z]?$/.test(code))return seoulLabel(code).short
   const key = routeKey(code)
   const label = fictional.get(key)
   return label ? label.short + code.slice(key.length) : code
@@ -70,6 +74,16 @@ function markInk(color:string) {
 
 export function drawMark(c:CanvasRenderingContext2D, code:string, x:number, y:number,
   r:number, color:string, led = false) {
+  if(/^(K[1-9a-p][A-Z]?$|[A-Z]?\d{3})/.test(code)){
+    c.save()
+    c.beginPath();c.arc(x,y,r,0,2*Math.PI)
+    c.fillStyle=color;c.fill()
+    c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle'
+    c.font='800 '+r*(code.startsWith('K')?1.25:.82)+'px '+font
+    c.fillText(displayCode(code),x,y+r*.05,1.62*r)
+    c.restore()
+    return
+  }
   const short = displayLine(code).short, number = code.match(/\d{2}$/)?.[0]
   c.save()
   c.translate(x,y)
@@ -117,10 +131,12 @@ const musashi = {
 }
 const symbol = (code:string) => fictional.get(routeKey(code))?.operator === '武蔵都市交通' ? musashi : toshin
 export function operatorSvg(code:string) {
+  if(stock[code.slice(0,2)])return '<span class="operator-symbol">'+seoulLabel(code).short+'</span>'
   const {color,paths} = symbol(code)
   return `<svg class="operator-symbol" aria-hidden="true" width="18" height="18" viewBox="0 0 100 100"><rect x="2" y="2" width="96" height="96" rx="20" fill="${color}" stroke="#ffffff80" stroke-width="3"/>${paths.map(path=>`<path d="${path}" fill="white"/>`).join('')}</svg>`
 }
 export function drawOperator(c:CanvasRenderingContext2D, code:string, x:number, y:number, halfSize:number) {
+  if(stock[code.slice(0,2)])return drawMark(c,code,x,y,halfSize,stock[code.slice(0,2)][2])
   const {color,paths} = symbol(code)
   c.save()
   c.translate(x-halfSize, y-halfSize)

@@ -1,0 +1,301 @@
+import type {Dir, Journey, Line, Point, Stop, Network} from '../lines.ts'
+import type {Track,Tracks} from '../course.ts'
+import {getTrainSpec} from '../train/fleet.ts'
+import {seoulLabel,stock} from './stock.ts'
+
+import {applyBooking,type Booking} from './service.ts'
+import levels from './height.json' with {type:'json'}
+import gates from './portals.json' with {type:'json'}
+const portals:Record<string,number[]>=gates
+const heights:Record<string,number[]>=levels
+type XY=[number,number]
+type Label=[code:string,name:string,en:string]
+type Alignment=[number,XY[][]][]
+type Route={stops:Label[],forward:XY[][],back:XY[][],sections?:string[],fast?:Alignment,limited?:Alignment,north?:Alignment,south?:Alignment}
+export type Database=Record<string,Route>
+export const routes:Record<string,[title:string,origin:string]>={
+  K1:['경원·경인선  /  연천 ↔ 인천','서울역'],
+  K1S:['경원·경부·장항선  /  연천 ↔ 신창','용산'],
+  K1D:['서동탄 지선  /  의정부 ↔ 서동탄','병점'],
+  K1G:['광명 셔틀  /  영등포 ↔ 광명','영등포'],
+  K2:['을지로순환선','강남'],K2S:['성수 지선  /  성수 ↔ 신설동','성수'],K2D:['신정 지선  /  신도림 ↔ 까치산','신도림'],
+  K3:['대화 ↔ 오금','옥수'],K4:['진접 ↔ 오이도','이촌'],
+  K5:['본선  /  방화 ↔ 하남검단산','여의도'],K5M:['마천 지선  /  방화 ↔ 마천','강동'],
+  K6:['응암순환 ↔ 신내','응암'],K7:['장암 ↔ 석남','자양'],K8:['별내 ↔ 모란','별내'],
+  K9:['일반  /  개화 ↔ 중앙보훈병원','김포공항'],K9X:['급행  /  김포공항 ↔ 중앙보훈병원','김포공항'],
+  Ka:['검단호수공원 ↔ 송도달빛축제공원','계양'],
+  Kb:['검단오류 ↔ 운연','검암'],
+  Kc:['문산 ↔ 지평','용산'],
+  Kd:['청량리 ↔ 인천','수원'],
+  Ke:['서울역 ↔ 인천공항2터미널','검암'],
+  Kf:['청량리 ↔ 춘천','가평'],
+  Kg:['신사 ↔ 광교','강남'],
+  Kh:['판교 ↔ 여주','판교'],
+  Ki:['일산 ↔ 원시','일산'],
+  Kj:['발곡 ↔ 탑석','발곡'],
+  Kk:['기흥 ↔ 전대·에버랜드','기흥'],
+  Kl:['북한산우이 ↔ 신설동','북한산우이'],
+  Km:['양촌 ↔ 김포공항','양촌'],
+  Kn:['샛강 ↔ 관악산','샛강'],
+  KjD:['발곡 ↔ 차량기지임시승강장','탑석'],
+  Kp:['관광  /  인천공항1터미널 ↔ 용유','인천공항1터미널'],
+  Ko:['운정중앙 ↔ 서울역','운정중앙'],
+  KcS:['경의선  /  문산 ↔ 서울역','문산'],KcN:['문산 ↔ 임진강','문산'],KcD:['임진강 ↔ 도라산 · 체험','임진강'],
+  KfG:['망우선  /  광운대 ↔ 춘천','광운대'],KoS:['수서 ↔ 동탄','수서']
+}
+const express=new Set('김포공항 마곡나루 가양 염창 당산 여의도 노량진 동작 고속터미널 신논현 선정릉 봉은사 종합운동장 석촌 올림픽공원 중앙보훈병원'.split(' '))
+export const boardable=(key:string,name:string)=>key!=='K9X'||express.has(name)
+const islands=new Set('서울역 종각 종로3가 종로5가 청량리 용산 구로 병점 수원 인천 천안 신창 강남 신도림 성수 대화 구파발 고속터미널 동작 사당 김포공항 여의도 신논현 올림픽공원 응암 신내 모란'.split(' '))
+
+// The platform state anchors the tunnel tags near each end of the leg.
+function openAir(line:string,code:string,name:string){
+  const n=parseInt(code)
+  switch(line){
+    case 'K1':return !(n>=124&&n<=133)&&code!=='P144-1'
+    case 'K2':return n>=209&&n<=215&&code!=='211-3'&&code!=='211-4'||n>=231&&n<=233&&!code.includes('-')||n===237
+    case 'K3':return [314,316,319,335].includes(n)
+    case 'K4':return n>=409&&n<=412||n===431||n>=443
+    case 'K6':return n===648
+    case 'K7':return [709,710,728].includes(n)
+    case 'K8':return n===821
+    case 'K9':return n===901
+    case 'Ka':return ['계양','귤현'].includes(name)
+    case 'Kb':return ['검단오류','왕길','검바위','검암','인천대공원'].includes(name)
+    case 'Kc':return !['홍대입구','가좌','서강대','공덕','효창공원앞'].includes(name)
+    case 'Kd':return ['청량리','왕십리','죽전'].includes(name)||/^K2(4[89]|5.|6[0-7])$/.test(code)
+    case 'Ke':return ['계양','검암','청라국제도시','영종','운서'].includes(name)
+    case 'Kp':case 'Kf':case 'Kj':case 'Kk':return true
+    case 'Kh':return !['판교','성남','이매'].includes(name)
+    case 'Ki':return ['일산','풍산','백마','곡산','대곡','능곡'].includes(name)
+    case 'Kg':return name==='광교'
+    case 'Km':return name==='양촌'
+    default:return false
+  }
+}
+const crossings:Record<string,[number,number]>={
+  '용산 노량진':[.309,.72],'강변 잠실나루':[.19,.78],'당산 합정':[.17,.71],
+  '팔당 운길산':[.8,.92],'운길산 양수':[.21,.74],'청라국제도시 영종':[.22,.67],
+  '가평 굴봉산':[.09,.31],'옥수 압구정':[.08,.64],'이촌 동작':[.39,.89],'자양 청담':[.07,.45]
+}
+function trace(legs:XY[][]){
+  const path:Point[]=[],distances=[0]
+  let d=0
+  for(const leg of legs){
+    for(const [x,z] of leg){
+      const p=path.at(-1)
+      if(p){
+        const gap=Math.hypot(x-p[0],z-p[1])
+        if(gap<.01)continue
+        d+=gap
+      }
+      path.push([x,z,d])
+    }
+    distances.push(d)
+  }
+  return {path,distances}
+}
+function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:boolean,type?:string):Track{
+  const {path,distances}=trace(legs)
+  const markers=distances.slice()
+  const labels=dir===1?line.stops:line.stops.toReversed()
+  // A stop_position at the leading end of a train is not the centre of
+  // its platform. Project the shared map pin back onto each physical rail,
+  // restricting the search window so a neighbouring line cannot win.
+  if(line.code!=='K6'){
+    for(const [index,stop] of labels.entries()){
+      if(!index||index===labels.length-1)continue
+      const target=distances[index]
+      let best=Infinity
+      for(let j=1;j<path.length;j++){
+        const [x,z,a]=path[j-1],[u,v,b]=path[j]
+        if(b<target-235||a>target+235)continue
+        const t=Math.max(0,Math.min(1,((stop.x-x)*(u-x)+(stop.y-z)*(v-z))/(b-a)**2))
+        const error=Math.hypot(x+(u-x)*t-stop.x,z+(v-z)*t-stop.y)
+        const projected=a+t*(b-a)
+        if(error<best&&error<45&&Math.abs(projected-target)<216&&projected-distances[index-1]>320&&markers[index+1]-projected>320){
+          best=error;distances[index]=projected
+        }
+      }
+    }
+  }
+  const tunnelLimit=/^K[oe]/.test(line.code)?line.max:Math.min(80,line.max)
+  const zones:Track['zones']=[],profile:Track['profile']=[],water:[number,number][]=[]
+  let han:Track['han']
+  const outside=labels.map(s=>line.code==='KcS'&&s.name==='가좌'||type==='서울 급행'&&s.name==='서울역'||openAir(line.code.slice(0,2),s.code,s.name))
+  const stops=labels.map(({name},j)=>{
+    const d=distances[j],i=dir===1?j:labels.length-1-j
+    const [ground,recorded,shape]=heights[line.code[1]+name]
+    const rail=type==='서울 급행'&&name==='서울역'?undefined:recorded
+    const sig=sections.get(labels[j].code)?.replace(/^T+|T+$/g,'')??''
+    const gyeongin=line.code==='K1'&&/^1(4[2-9]|5[0-9]|60)$/.test(labels[j].code)
+    const parallel=gyeongin||line.code.startsWith('K1')&&/^P1(4[2-9]|5[0-6])$/.test(labels[j].code)
+    // Normalise each cross section relative to the player's road. The
+    // local and fast trains may use opposite faces of the same island.
+    let siding:Track['stops'][number]['siding']
+    const inner=fast&&(gyeongin||!parallel)
+    if(sig==='XLPLX'||name==='군포')siding='flank'
+    else if(sig==='PLXXLP'||sig==='PRTTRP'||gyeongin&&name==='구일')siding=inner?'bypass':'through'
+    else if(gyeongin||sig.includes('SPRRPS')||sig==='RPRRPR'||sig==='RPSSPR'||sig.includes('LPXXPL')||
+      /^SP.+PS$/.test(sig)||name==='수원'&&line.code.startsWith('K1'))siding=inner?'inner':'outer'
+    const island=line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
+      shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:islands.has(name)
+    const tunnel=outside[j]?0:1
+    const limit=outside[j]?line.max:tunnelLimit
+    const next=labels[j+1]
+    if(!j)zones.push([0,tunnel,limit])
+    if(next){
+      const gap=distances[j+1]-d
+      const f=crossings[name+' '+next.name],r=crossings[next.name+' '+name]
+      if(line.code.startsWith('K1')&&[name,next.name].includes('용산')&&[name,next.name].includes('노량진')){
+        // OSM bridge endpoints. Platform stop_position nodes sit at opposite
+        // ends of the platforms so fixed interstation fractions miss by >300 m.
+        const from=dir===1?d:distances[j+1],to=dir===1?distances[j+1]:d
+        const nearest=(x:number,z:number)=>{
+          let best=Infinity,at=0
+          for(const [u,v,s] of path){
+            if(s<d||s>d+gap)continue
+            const r=(u-x)**2+(v-z)**2
+            if(r<best){best=r;at=s}
+          }
+          return at
+        }
+        const north=nearest(-1908,4695),south=nearest(-2640,5530)
+        const at=path.find(p=>p[2]===north)!
+        // The service label alone cannot distinguish the Gyeongbu and
+        // Gyeongin expresses. Read which of the six rails the path uses.
+        const road=at[0]<-1915?'main':at[0]>-1903?'express':'local'
+        han={north,south,yongsan:from,noryangjin:to,road}
+        water.push([Math.min(north,south),Math.max(north,south)])
+      }else if(f||r){
+        const [a,b]=f??[1-r[1],1-r[0]]
+        water.push([d+gap*a,d+gap*b])
+      }
+      // Use the original leg endpoints for the survey fractions. Moving
+      // a train's stop to the platform centre must not move tunnel mouths.
+      const marks=portals[[line.code==='K9X'?'K9':line.code,labels[j].code,next.code].join(' ')]
+      const endState=outside[j+1]?0:1
+      if(marks&&marks[0]===tunnel&&(tunnel^((marks.length-1)%2))===endState){
+        const clearance=line.train.length*line.train.count/2+18
+        const points=marks.slice(1).map(u=>markers[j]+(markers[j+1]-markers[j])*u)
+        const retained:number[]=[]
+        for(const p of points){
+          const x=Math.min(d+gap-clearance,Math.max(d+clearance,p))
+          if(retained.length&&x-retained.at(-1)!<68)retained.pop()
+          else retained.push(x)
+        }
+        let state:0|1=tunnel
+        for(const p of retained){
+          state=state===0?1:0
+          zones.push([p,state,state?tunnelLimit:line.max])
+        }
+      }else if(outside[j]!==outside[j+1]){
+        const ratio=f||r?(outside[j]?.73:.27):.5
+        zones.push([d+gap*ratio,outside[j+1]?0:1,outside[j+1]?line.max:tunnelLimit])
+      }
+    }
+    const altitude=rail??ground+(outside[j]?6.5:line.code[1]==='o'?-45:-17)
+    profile.push([d,altitude,line.train.length*line.train.count/2+9])
+    // Approximate low points between the published station elevations.
+    if(next&&line.code==='K8'&&[name,next.name].includes('장자호수공원')&&[name,next.name].includes('암사역사공원')){
+      profile.push([(d+distances[j+1])/2,-22,0])
+    }
+    if(next&&line.code.startsWith('K5')){
+      const pair=[name,next.name]
+      if(pair.includes('마포')&&pair.includes('여의나루'))profile.push([(d+distances[j+1])/2,-30,0])
+      if(pair.includes('천호')&&pair.includes('광나루'))profile.push([(d+distances[j+1])/2,-24,0])
+    }
+    const platform=name==='용산'&&line.code.startsWith('K1')?(fast&&line.code==='K1'?3:5)+(dir===1?0:1):
+      name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:dir===1?2:1
+    return {i,d,siding,parallel,src:i,side:(island?1:-1) as Dir,layout:island?'island' as const:'side' as const,
+      ground,railZ:rail,platformDepth:ground-altitude,platform:String(platform),width:island?9:5.8}
+  })
+  // Bound the slope of the eased curve, excluding both flat platform halves.
+  // Clamp only the estimate used for rendering, retaining published railZ.
+  const cap=/^K[14c-io]/.test(line.code)?.02998:.03498
+  for(const step of [1,-1]){
+    for(let i=step===1?1:profile.length-2;profile[i];i+=step){
+      const a=profile[i-step],b=profile[i]
+      const run=Math.abs(b[0]-a[0])-b[2]-a[2]
+      const rise=cap*(run-Math.min(70,run*.145))
+      b[1]=Math.min(b[1],a[1]+rise)
+    }
+  }
+  const fitted=new Map(profile.map(([d,alt])=>[d,alt]))
+  for(const s of stops)s.platformDepth=s.ground-fitted.get(s.d)!
+  const fourth=line.code==='K4'
+  const opposite=/^K[1c-io]/.test(line.code)||fourth&&dir===-1?1:-1
+  const crossing=fourth?labels.findIndex(s=>s.name==='남태령'):-1
+  const changeAt=fourth?(distances[crossing]+distances[crossing+dir])/2:undefined
+  return {path,stops,zones,profile,water,opposite,changeAt,han}
+}
+const rotate=<T>(list:T[],start:number)=>[...list.slice(start),...list.slice(0,start)]
+function prepare(db:Database,key:string,start:number,dir:Dir,booking?:Booking):Route{
+  const base=db[key==='K9X'?'K9':key]
+  const type=booking?.run[1]
+  const fast=key==='K9X'||!!type&&type!=='일반'
+  const alignment=type==='경원 급행'?base.north:type==='서울 급행'?base.limited:
+    key==='Kd'&&booking?.run[4].some(row=>base.stops[row[0]][1]==='오이도')?base.south:base.fast
+  function merge(legs:XY[][],j:number){
+    if(!alignment)return legs
+    const [first,express]=alignment[j]
+    return [...legs.slice(0,first),...express,...legs.slice(first+express.length)]
+  }
+  if(key==='K9X'){
+    const {stops,forward,back}=base
+    return {stops:stops.slice(1),forward:merge(forward,0).slice(1),back:merge(back,1).slice(0,-1)}
+  }
+  const {stops,forward,back}=db[key]
+  if(key==='K2'){
+    const order=rotate(stops.slice(0,-1),start)
+    return {stops:[...order,order[0]],forward:rotate(forward,start),back:rotate(back,back.length-start)}
+  }
+  if(key==='K6'){
+    // A westbound train joins the one-way loop at Eungam. The simulator
+    // indexes the return track in reverse, including the second Eungam visit.
+    const loop=forward.slice(0,6)
+    const reverse=loop.toReversed().map(points=>points.toReversed())
+    return dir===1?{stops,forward,back:[...back,...reverse]}:
+      {stops:[...stops.slice(0,7).toReversed(),...stops.slice(7)],forward:[...reverse,...forward.slice(6)],back:[...back,...loop]}
+  }
+  return fast?{stops,forward:merge(forward,0),back:merge(back,1)}:base
+}
+function buildLine(key:string,route:Route):Line{
+  const label=seoulLabel(key),n=key.slice(0,2)
+  const train=getTrainSpec(key)
+  const {path,distances}=trace(route.forward)
+  const stops:Stop[]=route.stops.map(([code,name,en],i)=>{
+    const [x,y]=i?route.forward[i-1].at(-1)!:route.forward[0][0]
+    // Directional stop markers are often at opposite ends of a platform.
+    // Centre the selectable map pin between them without moving either rail.
+    const [u,v]=i?route.back.at(-i)![0]:route.back.at(-1)!.at(-1)!
+    return {name,en,code,x:(x+u)/2,y:(y+v)/2,d:distances[i]}
+  })
+  return {...label,stops,path,code:key,train,model:train.series+(n==='Kp'?'':'호대'),max:n==='Ko'?180:n==='Kp'?40:n==='Ke'?110:/^K[1c-io]/.test(n)?100:n==='K4'?90:n==='Kj'?70:80,
+    color:stock[n][2],ink:'#fff',accel:3,brake:3.5,length:stops.at(-1)!.d,home:stops.findIndex(s=>s.name===routes[key][1])}
+}
+export function seoulNetwork(db:Database):Network{
+  return Object.fromEntries(Object.keys(routes).map(k=>[k,buildLine(k,prepare(db,k,0,1))]))
+}
+export function departure(db:Database,key:string,start:number,dir:Dir,booking?:Booking,vehicle?:string):{plan:Journey,tracks:Tracks}{
+  const index=start
+  const fast=!!booking&&!['일반','경원 급행'].includes(booking.run[1])
+  const route=prepare(db,key,start,dir,booking),line=buildLine(key,route)
+  if(key.startsWith('K1')){
+    line.train=getTrainSpec(key,vehicle)
+    line.model=line.train.series+'호대 · '+line.train.number
+  }
+  if(key==='K2')start=dir===1?0:line.stops.length-1
+  const stopIndices=key==='K9X'?line.stops.flatMap((s,i)=>express.has(s.name)?[i]:[]):undefined
+  const plan:Journey={line,start,dir,stopIndices}
+  const base=db[key==='K9X'?'K9':key]
+  const sections=new Map(base.stops.map(([id],i)=>[id,base.sections?.[i]??'']))
+  const type=booking?.run[1]
+  if(key==='Ke'&&type==='직통'){
+    line.train=getTrainSpec('KeX')
+    line.model='1000호대 직통'
+  }
+  const inner=fast||key==='K9X'
+  const tracks:Tracks={[key]:[track(line,1,route.forward,sections,inner,type),track(line,-1,route.back,sections,inner,type)]}
+  if(booking)applyBooking(plan,tracks[key][dir===1?0:1],booking,index)
+  return {plan,tracks}
+}

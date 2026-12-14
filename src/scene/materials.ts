@@ -16,9 +16,9 @@ export function canvasMap(w:number,h:number,draw:(ctx:CanvasRenderingContext2D,w
 const names={cement:'concrete_wall_009',liner:'concrete_slab_wall_02',bed:'concrete_floor_03',stone:'gravel_floor',granite:'granite_tile_03',tile:'long_white_tiles',porcelain:'interior_tiles',grime:'metal_plate_02'}
 const dim={cement:1.82,liner:2.1,bed:2.5,stone:1.7,granite:1.8,tile:1.27,porcelain:1.9,grime:2}
 export type LightMode='day'|'dusk'|'night'
-export function lightingMode(choice:Preferences['light']):LightMode{
+export function lightingMode(choice:Preferences['light'],time=Date.now()):LightMode{
   if(choice!=='real')return choice
-  const date=new Date(Date.now()+32400000)
+  const date=new Date(time+32400000)
   const hour=date.getUTCHours()+date.getUTCMinutes()/60
   const k=Math.cos((date.getUTCMonth()-.12)*Math.PI/6)
   const dawn=5.4+1.15*k,dusk=17.6-1.11*k

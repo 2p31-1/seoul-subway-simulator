@@ -9,7 +9,7 @@ try {
   page.on('pageerror',err=>errors.push(err.message))
   page.on('response',r=>{if(r.status()>=400)errors.push([r.status(),new URL(r.url()).pathname])})
   const action=async label=>page.locator('[data-do="'+label+'"]:visible').first().click()
-  await page.goto(base+'/?photo=0',{waitUntil:'domcontentloaded'})
+  await page.goto(base+'/tokyo.html?photo=0',{waitUntil:'domcontentloaded'})
   await page.waitForSelector('#card')
   await page.locator('.train-photo').evaluate(img=>img.decode())
   assert.match(await page.locator('#card').innerText(),/青山線/)

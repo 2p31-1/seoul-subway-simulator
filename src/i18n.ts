@@ -1,3 +1,4 @@
+import {korean} from './seoul/ko.ts'
 import type {Feed,Line,Stop} from './lines.ts'
 import {pageMeta} from './page-meta.ts'
 import {displayLine,displayText} from './identity.ts'
@@ -24,8 +25,9 @@ function initialLanguage():Language{
   return resolveLanguage(location.search,saved,navigator.languages?.length?navigator.languages:[navigator.language])
 }
 let language=initialLanguage()
-export const isEnglish=()=>language==='en'
-export const tr=(ja:string,en:string)=>isEnglish()?en:ja
+export const isEnglish=()=>!isKorean()&&language==='en'
+export const isKorean=()=>typeof document!=='undefined'&&document.documentElement.lang==='ko'
+export const tr=(ja:string,en:string)=>isKorean()?korean(ja,en):isEnglish()?en:ja
 export function applyDocumentLanguage(){
   document.documentElement.lang=language
   const meta=pageMeta[language]

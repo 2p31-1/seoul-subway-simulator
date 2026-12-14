@@ -9,6 +9,7 @@ import {tr} from '../i18n.ts'
 import {Surfaces,lightingMode,type LightMode} from './materials.ts'
 import {PI,type Batch} from './geometry.ts'
 import {gapAt,isTube,trackSection} from './way.ts'
+import {SaloonMonitor} from '../train/cctv.ts'
 import {Station} from './station.ts'
 import {exterior} from './exterior.ts'
 import {Film} from './post.ts'
@@ -87,6 +88,7 @@ export class RailWorld {
     for(const [i,[at,under]] of sim.course.track.zones.entries()){
       if(i&&sim.course.track.zones[i-1][1]!==under)this.portals.push({at,out:under?-1:1})
     }
+    if(this.course.line.code.startsWith('K')){this.camera.far=3450;this.camera.updateProjectionMatrix()}
     this.city=new Skyline(this.scene,this.kit,this.course)
     this.rivers=new Rivers(this.course,this.kit,this.scene)
     this.scene.fog=this.fog
@@ -107,7 +109,7 @@ export class RailWorld {
     const sim=this.sim
     await Promise.all([
       this.kit.load(v=>{if(!this.closed)progress(tr('照明とマテリアル　','Lighting and materials · ')+Math.round(v*100)+'%')},this.course.line.code==='G'),
-      this.city.load(),this.rivers.load(),preloadTrainAds(),
+      this.city.load(),this.rivers.load(),this.course.line.code.startsWith('K')?undefined:preloadTrainAds(),
       document.fonts.load('700 45px "Noto Sans JP Variable"',sim.course.line.stops.map(s=>s.name).join('')+'出口停先発各駅停車方面号車優先席'),
       document.fonts.load('700 45px "Inter Variable"','1234567890 TOKYO SUBWAY'),
       document.fonts.load('600 30px "Barlow Condensed"','0123456789 ABC Ginza')
@@ -141,11 +143,17 @@ export class RailWorld {
     this.loaded=true
     this.render()
   }
+  private saloonMonitor?:SaloonMonitor
   private buildTrain(){
     const sim=this.sim
-    this.train=makeTrain(this.course.line.code,sim.destination,sim.plan.train?.number??'21S',this.course.line.stops,
-      {calls:sim.calls.map(st=>st.stop),type:sim.plan.train?.type})
+    const {train:spec,code,stops}=this.course.line
+    const service=sim.plan.train?.number??(code.startsWith('K1')?'0107':code.startsWith('K')?spec.number:'21S')
+    this.train=makeTrain(spec.code==='KeX'?'KeX':code,sim.destination,service,stops,
+      {vehicle:spec.number,calls:sim.calls.map(st=>st.stop),type:sim.plan.train?.type})
     this.train.setInteriorCar(this.listenerCar)
+    if(spec.code==='K1'&&spec.number.startsWith('312')){
+      this.saloonMonitor=new SaloonMonitor(this.train.cars[0],this.train.cab,this.train.floor,this.train.length)
+    }
     this.scene.add(...this.train.cars)
     for(const car of this.train.cars)car.traverse(o=>{
       if(o instanceof T.Mesh){
@@ -163,6 +171,7 @@ export class RailWorld {
    * pose, audio clock and interior selection, including while paused. */
   refreshIdentity(){
     if(!this.loaded||this.closed)return
+    this.saloonMonitor?.dispose()
     this.train.dispose()
     this.buildTrain()
     this.traffic?.refreshIdentity()
@@ -207,7 +216,7 @@ export class RailWorld {
     this.mode=mode;this.fov=0;this.rot={x:0,y:0};this.offset=0;this.seat=0
     this.train?.setInteriorCar(this.listenerCar)
     this.sitting=false
-    this.aimSide=(this.sim.stopped?this.sim.current:this.sim.target).side
+    this.aimSide=this.course.doorSide(this.sim.stopped?this.sim.current:this.sim.target)
   }
   passengerChoice(index:number,sitting:boolean){
     this.car=clamp(index,0,this.train.cars.length-1)
@@ -239,7 +248,8 @@ export class RailWorld {
     this.camera.aspect=w/h;this.camera.updateProjectionMatrix()
   }
   updateSettings(){
-    this.day=lightingMode(prefs.light)
+    const clock=this.sim.plan.service?(this.sim.serviceTime-32400)*1000:undefined
+    this.day=lightingMode(prefs.light,clock)
     this.reflectionAt=-1
     this.renderer.shadowMap.enabled=prefs.quality!=='low'
     this.resolution.reset()
@@ -249,7 +259,7 @@ export class RailWorld {
     const c=this.course,d=this.sim.position,key=Math.floor(d/len)
     if(key!==this.core){
       this.core=key
-      const back=Math.ceil((c.halfTrain+105)/len),front=Math.ceil((c.halfTrain+330)/len)
+      const back=Math.ceil((c.halfTrain+105)/len),front=Math.ceil((c.halfTrain+(c.line.code.startsWith('K')&&!c.tunnel(d)?620:330))/len)
       for(const [i,b] of this.track)if(i<key-back||i>key+front){b.dispose();this.track.delete(i)}
       for(let i=key-back;i<=key+front;i++){
         if(!this.track.has(i)){
@@ -283,12 +293,12 @@ export class RailWorld {
       const car=t.cars[i],pos=front-t.length*(i+.5),p=c.coach(pos)
       const yaw=p.yaw
       const sway=strength*(Math.sin((time+i*.3)*4.7)*.003+Math.sin(pos*.59)*.0019+Math.sin(pos*.32)*.0015)
-      const cant=clamp(c.curvature(pos)*sim.speed**2*.014,-.036,.036)
+      const cant=c.line.code.startsWith('K')?p.roll:-clamp(c.curvature(pos)*sim.speed**2*.014,-.036,.036)
       car.position.set(p.x,p.y+Math.cos(pos*3.87)*strength*.0017,p.z)
-      car.rotation.set(p.pitch+strength*Math.sin(time*3.8)*.0008,yaw,sway-cant,'YXZ')
+      car.rotation.set(p.pitch+strength*Math.sin(time*3.8)*.0008,yaw,sway+cant,'YXZ')
       const contact=this.contacts[i]
       contact.position.copy(car.position);contact.position.y+=.034
-      contact.rotation.set(p.pitch-PI/2,yaw,0,'YXZ')
+      contact.rotation.copy(car.rotation);contact.rotateX(-PI/2)
     }
     t.update(sim.velocity,sim.notch,sim.left,sim.right,time,sim.stopped?sim.current.stop.name:sim.target.stop.name,sim.stopped,sim.lineSpeed)
     const a=t.cars[this.listenerCar]
@@ -302,14 +312,14 @@ export class RailWorld {
     if(mode==='exterior'){
       const {x:delta,d:pd,height}=exterior(c,front,face,turn,tilt,small)
       this.eyeDistance=pd
-      const p=c.place(pd,delta,height)
+      const p=c.place(pd,delta*c.layoutSign(pd),height)
       this.point.set(p.x,p.y,p.z)
-      const a=c.place(front-1.62,delta*.24,t.height*.5+tilt*.9)
+      const a=c.place(front-1.62,delta*c.layoutSign(pd)*.24,t.height*.5+tilt*.9)
       this.focus.set(a.x,a.y,a.z)
       camera.position.copy(this.point);camera.up.copy(worldUp);camera.lookAt(this.focus)
     }else{
       let yaw=0,pitch=0
-      if(mode==='cab'){this.point.copy(t.cab);pitch=-.127}
+      if(mode==='cab'){this.point.copy(t.cab);pitch=c.line.code.startsWith('K')?-.17:-.127}
       if(mode==='front'){this.point.set(0,t.floor+1.36,-t.length/2-.22);pitch=-.046}
       if(mode==='passenger'){
         this.point.copy(t.passenger);pitch=-.089
@@ -374,16 +384,18 @@ export class RailWorld {
       const inStation=Math.abs(at.d-dist)<at.half
       const side=n%2===0?-1:1
       const x=inStation?(n%2===0?at.side*2.16:-at.side*1.18):side*(isTube(c,dist)?1.94:side>0?gapAt(c,dist)+1.93:1.94)
-      const pos=c.place(dist,x,inStation?3.98:2.55)
+      const pos=c.place(dist,x*c.layoutSign(dist),inStation?3.98:2.55)
       light.color.set(inStation?n%2?0xecf5ff:0xffedcb:0xbbd5ff)
       light.position.set(pos.x,pos.y,pos.z)
-      light.intensity=(inStation?17.8:3.1)*(c.tunnel(dist)?1:.42)*(1-smoothstep(9,15,Math.abs(dist-camd)))
+      light.intensity=(inStation?17.8:3.1)*(c.tunnel(dist)?1:!c.line.code.startsWith('K')?.42:inStation?.21:0)*(1-smoothstep(9,15,Math.abs(dist-camd)))
     }
     const centre=this.train.cars[this.listenerCar].position
     this.bounce.position.copy(centre).y+=this.train.floor+1.82
     this.bounce.intensity=.92+.84*station
     this.fog.color.copy(dark).lerp(inside,station*.65).lerp(nightTime?night:twilight?dusk:skyBlue,outside)
-    this.fog.density=mix(.0175-.0057*station,nightTime?.0045:.00116,outside)
+    const seoul=c.line.code.startsWith('K')
+    this.fog.density=mix(.0175-.0057*station,seoul?(nightTime?.00104:.00073):nightTime?.0045:.00116,outside)
+    if(seoul&&outside&&!nightTime)this.scene.backgroundIntensity*=1.48
     this.film.exposure=mix(.94-.17*station,nightTime?1.01:twilight?.81:.57,outside)
     if(probes&&station>.02&&prefs.quality!=='low'&&this.film.colorSpace==='HDR'){
       if(this.reflectionAt!==s.index)this.captureEnvironment(s.index,s.d)
@@ -431,6 +443,8 @@ export class RailWorld {
     if(prefs.quality==='auto'&&this.resolution.sample(now))this.resize()
     this.advance();this.locate();this.lights()
     this.traffic?.update(this.sim.position,this.sim.elapsed)
+    if(prefs.quality!=='low')this.rivers.reflect(this.renderer,this.camera,this.sim.position,this.day)
+    if(this.mode==='cab')this.saloonMonitor?.update(this.renderer,this.scene,now,prefs.quality==='low')
     this.film.render(this.scene,this.camera)
 
   }
@@ -440,6 +454,7 @@ export class RailWorld {
     for(const b of this.track.values())b.dispose()
     for(const b of this.stations.values())b.dispose()
     this.track.clear();this.stations.clear()
+    this.saloonMonitor?.dispose()
     this.city.dispose();this.rivers.dispose();this.traffic?.dispose();this.train?.dispose();this.env?.dispose();this.pmrem?.dispose()
     this.direct.shadow.dispose();this.lamp.shadow.dispose()
     this.localEnv?.dispose();this.shadowPlane.dispose()

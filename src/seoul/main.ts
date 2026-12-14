@@ -1,0 +1,291 @@
+import '@fontsource-variable/inter'
+import '@fontsource/barlow-condensed/600.css'
+import '../style.css'
+import './style.css'
+import {icon,$,prefs,savePrefs,toast,volumeIcon,escape,type Preferences} from '../ui.ts'
+import {jst,pointAt,type Dir} from '../lines.ts'
+import type {Game} from '../game.ts'
+import {branchOptions} from './branches.ts'
+import type {Mode,Simulation} from '../simulation.ts'
+import {boardable,departure,routes,seoulNetwork,type Database} from './network.ts'
+import {available,formatTime,type Booking} from './service.ts'
+import {picker} from './diagram.ts'
+import {lineOneCars} from '../train/fleet.ts'
+import {MapView} from './map.ts'
+
+async function init(){
+  const db:Database=await (await fetch('/data/seoul.json')).json()
+  const net=seoulNetwork(db)
+  const parameters=new URLSearchParams(location.search)
+  let key=parameters.get('route')||'K1'
+  if(!Object.hasOwn(net,key))key='K1'
+  let vehicle=lineOneCars.find(n=>n===parameters.get('vehicle'))??'312025'
+  let index=net[key].home,dir:Dir=1
+  let booking:Booking|undefined
+  let game:Game|undefined,request=0
+  const hub=document.querySelector('#app')!
+  hub.innerHTML=`
+    <section id="seoul">
+      <header class="s-top">
+        <div class="s-title"><i>${icon('TrainFront',25)}</i><div>서울 지하철 시뮬레이터<small>SEOUL SUBWAY SIMULATOR</small></div></div>
+        <button id="resume" hidden>${icon('Play')} 운행 계속</button>
+        <time id="kst"></time>
+        <button class="ib" id="sound" aria-label="음소거"></button>
+        <button class="ib" id="options" aria-label="설정">${icon('Settings')}</button>
+        <button class="ib" id="guide" aria-label="도움말">${icon('CircleHelp')}</button>
+      </header>
+      <div class="s-layout">
+        <aside>
+          <div class="s-lines">${Object.values(net).filter(l=>/^K[1-9]$/.test(l.code)).map(l=>
+            `<button style="--line:${l.color}" data-key="${l.code}" aria-label="${l.name}">${l.code[1]}</button>`).join('')}</div>
+          <select id="regional" aria-label="수도권 전철 노선">
+            <option value="">그 외 수도권 전철</option>
+            ${Object.values(net).filter(l=>/^K[a-p]$/.test(l.code)).map(l=>`<option value="${l.code}">${l.name}</option>`).join('')}
+          </select>
+          <div id="s-vehicle"></div>
+          <div class="s-form">
+            <label id="vehicle-select" hidden>1호선 차량<select id="car-choice"></select></label>
+            <label>운행 계통<select id="route"></select></label>
+            <label>출발역<select id="station"></select></label>
+            <div class="s-direction">운행 방향<div id="direction"></div></div>
+          </div>
+          <button id="schedule"></button>
+          <div id="s-summary"></div>
+          <div class="s-actions"><button id="ride">${icon('Armchair',20)} 탑승하기</button><button id="drive">${icon('Gauge',21)} 직접 운전</button></div>
+        </aside>
+        <div class="s-map">
+          <canvas id="s-map" aria-label="수도권 전철 지도"></canvas>
+          <button id="find">${icon('Search',18)} 역 이름 · 역번호 검색</button>
+          <div class="s-zoom">
+            <button id="zoom-in" title="확대">${icon('Plus')}</button><button id="zoom-out" title="축소">${icon('Minus')}</button>
+            <button id="locate" title="출발역으로 이동">${icon('LocateFixed')}</button>
+            <button id="fit" title="선택 노선 전체 보기">${icon('Scan')}</button>
+          </div>
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+        </div>
+      </div>
+    </section>
+    <section id="game" hidden></section>
+    <dialog id="sheet"><form method="dialog"><button aria-label="닫기">${icon('X')}</button></form><article></article></dialog>
+    <div id="loading" hidden><div class="loader">${icon('TrainFront',38)}<strong></strong><span></span><div><i></i></div><button>취소</button></div></div>
+    <div class="glass" id="toast" role="status" hidden></div>`
+  const dialog=$<HTMLDialogElement>('#sheet')
+  const station=$<HTMLSelectElement>('#station'),route=$<HTMLSelectElement>('#route')
+  const regional=$<HTMLSelectElement>('#regional')
+  regional.onchange=()=>choose(regional.value||'K1')
+  const map=new MapView($('#s-map'),net,(k,i)=>choose(k,i))
+  const clock=()=>$('#kst').textContent=jst(Date.now())+' KST'
+  clock();setInterval(clock,1000)
+  function sound(toggle=true){
+    if(toggle){prefs.muted=!prefs.muted;savePrefs();game?.applySettings()}
+    for(const el of document.querySelectorAll('#sound, .sound'))el.innerHTML=volumeIcon(prefs.muted)
+  }
+  sound(false)
+  const carChoice=$<HTMLSelectElement>('#car-choice')
+  carChoice.innerHTML=lineOneCars.map(n=>'<option value="'+n+'">'+(n==='5111'?'5000':n.slice(0,3)+'000')+'호대 · '+n+'</option>').join('')
+  carChoice.value=vehicle
+  carChoice.onchange=()=>{vehicle=lineOneCars[carChoice.selectedIndex];showBooking(booking)}
+  let freeSummary=''
+  function showBooking(b?:Booking){
+    booking=b
+    if(b){
+      const calls=b.run[4].slice(b.at)
+      const stopCount=calls.filter(c=>!!c[1]).length-Number(!!calls[0][1])
+      $('#s-summary').textContent=stopCount+'개 구간 · '+formatTime(calls.at(-1)![1])+' 도착 예정'
+    }else $('#s-summary').innerHTML=freeSummary
+    const direct=key==='Ke'&&b?.run[1]==='직통'
+    const first=key.startsWith('K1')
+    $('#vehicle-select').hidden=!first
+    $('#s-vehicle .s-spec b').textContent=first?carChoice.selectedOptions[0].text:(direct?'1000호대 직통':net[key].model)+' 전동차'
+    $<HTMLImageElement>('#s-vehicle img').src='/art/seoul/'+(direct?'eX':first&&vehicle!=='312025'?vehicle:key[1])+'.webp'
+    const btn=$<HTMLButtonElement>('#schedule')
+    btn.disabled=!available(key)
+    btn.classList.toggle('booked',!!b)
+    btn.textContent=b?formatTime(b.run[4][b.at][2])+' · '+b.run[0]+' '+b.run[1]+' · '+net[key].stops[b.run[4].at(-1)![0]-Number(key==='K9X')].name+'행':
+      btn.disabled?'자유 운행 전용':'시간표 · 운행 다이아 보기　›'
+  }
+  $('#schedule').onclick=()=>picker(dialog,net[key],index,dir,booking,showBooking)
+  function choose(k:string,i=net[k].home,d:Dir=1,center=true){
+    const l=net[k],n=l.stops.length
+    key=k;index=k==='K2'?i%(n-1):i;dir=d
+    regional.value=/^K[a-p]/.test(k)?k.slice(0,2):''
+    const origin=l.stops[index]
+    const circular=k==='K2'
+    const valid=(v:number)=>circular||(k==='K6'&&index<=6?v===1:index+v>=0&&index+v<n)
+    if(!valid(dir))dir=dir===1?-1:1
+    const dest=circular?origin:l.stops[dir===1?n-1:0]
+    const next=(v:Dir)=>{
+      const names=circular?[...l.stops.slice(0,-1),...l.stops.slice(0,-1)]:l.stops
+      const start=circular&&v===-1?index+n-1:index
+      for(let j=start+v;names[j];j+=v)if(boardable(k,names[j].name))return names[j].name
+      return ''
+    }
+    $('#seoul').style.setProperty('--tint',l.color)
+    for(const el of document.querySelectorAll<HTMLElement>('[data-key]'))el.setAttribute('aria-pressed',String(el.dataset.key===k.slice(0,2)))
+    $('#s-vehicle').innerHTML=`
+      <div class="s-name"><b>${l.name}</b><span>${l.operator}</span></div>
+      <img src="/art/seoul/${k[1]}.webp" alt="${l.model} 전동차">
+      <div class="s-spec"><b>${l.model} 전동차</b><span>${l.train.count}량 편성</span></div>`
+    showBooking()
+    route.innerHTML=Object.keys(net).filter(id=>id[1]===k[1]).map(id=>`<option value="${id}">${routes[id][0]}</option>`).join('')
+    route.value=k
+    station.innerHTML=l.stops.map((s,j)=>!boardable(k,s.name)||circular&&j===n-1?'':`<option value="${j}">${s.code}　${s.name}${k==='K6'&&s.name==='응암'?(j===0?' · 순환 진입':' · 새절 방면'):''}</option>`).join('')
+    station.value=String(index)
+    $('#direction').innerHTML=([1,-1] as Dir[]).map(v=>{
+      const name=circular?(v===1?'내선순환':'외선순환'):l.stops[v===1?n-1:0].name+(k==='K6'&&v===-1?'순환':'행')
+      return `<button data-dir="${v}" aria-pressed="${v===dir}" ${valid(v)?'':'disabled'}>${name}<small>${valid(v)?next(v)+' 방면':'선택 불가'}</small></button>`
+    }).join('')
+    const calls=circular?n-1:l.stops.filter((s,j)=>(j-index)*dir>0&&boardable(k,s.name)).length
+    const distance=circular?l.length:Math.abs(dest.d-origin.d)
+    freeSummary=$('#s-summary').innerHTML=`${icon('Route',16)} ${circular?'한 바퀴 · ':''}${calls}개 구간 <i></i> ${(distance/1000).toFixed(1)} km`
+    map.select(key,index,center)
+  }
+  const at=net[key].stops.findIndex(s=>s.name===parameters.get('station')&&boardable(key,s.name))
+  choose(key,at>=0?at:net[key].home,parameters.get('dir')==='-1'?-1:1,parameters.has('route'))
+  route.onchange=()=>{
+    const k=route.value
+    const j=net[k].stops.findIndex(s=>s.name===net[key].stops[index].name&&boardable(k,s.name))
+    if(j>=0)choose(k,j,dir)
+    else choose(k)
+  }
+  station.onchange=()=>choose(key,Number(station.value),dir)
+  $('.s-lines').onclick=e=>{
+    const k=(e.target as Element).closest('button')?.dataset.key
+    if(k)choose(k)
+  }
+  $('#direction').onclick=e=>{
+    const v=(e.target as Element).closest('button')?.dataset.dir
+    if(v)choose(key,index,Number(v) as Dir,false)
+  }
+  $('#zoom-in').onclick=()=>map.scale(1.5)
+  $('#zoom-out').onclick=()=>map.scale(1/1.5)
+  $('#fit').onclick=()=>map.fit()
+  $('#locate').onclick=()=>map.select(key,index)
+  const open=(title:string,html:string)=>{
+    $('article',dialog).innerHTML='<h2>'+title+'</h2>'+html
+    dialog.showModal()
+  }
+  $('#find').onclick=()=>{
+    open('역 검색','<input placeholder="서울역, 133, Seoul" autofocus><div class="s-results"></div>')
+    const input=$<HTMLInputElement>('input',dialog)
+    function filter(){
+      const q=input.value.trim().toLowerCase()
+      const results=$('.s-results')
+      results.innerHTML=Object.values(net).flatMap(l=>l.stops.map((s,j)=>{
+        if(!boardable(l.code,s.name)||l.code==='K2'&&j===43||![s.name,s.en,s.code].some(t=>t.toLowerCase().includes(q)))return ''
+        return `<button data-place="${l.code}:${j}"><b style="background:${l.color}">${l.name.slice(0,2)}</b> ${escape(s.name)} <small>${s.code} · ${routes[l.code][0]}</small></button>`
+      })).join('')||'<p>검색 결과가 없습니다.</p>'
+      results.scrollTop=0
+      results.onclick=e=>{
+        const place=(e.target as Element).closest('button')?.dataset.place
+        if(!place)return
+        const [k,j]=place.split(':')
+        dialog.close();choose(k,Number(j))
+      }
+    }
+    input.oninput=filter;input.focus();filter()
+  }
+  function help(){
+    open('조작 방법',`<p>탑승하면 자동으로 운행합니다. 직접 운전할 때는 스페이스로 문을 닫고 출발 준비가 끝나면 ↑를 누르세요.</p>
+    <p>↑ 가속　↓ 제동　N 타행　B 비상 제동<br>Q 제동 쪽　A 중립　Z 역행 쪽<br>쉼표 완해　마침표 제동　/ 비상 제동<br>Space 문 열기·닫기　C 운전 전환<br>1 운전실　2 객실　3 창가　4 외부　5 전방<br>WASD 객실 이동　드래그 시점 회전<br>G 지도　L 정차역　T 배속　P 일시 정지</p>
+    <p>자유 운행 중 출입문이 열려 있을 때 왼쪽 분기 버튼으로 행선지를 바꿀 수 있습니다. 현재 역에서 새 계통을 불러오고 이전 운전 기록은 유지됩니다. 시간표 열차는 지정된 계통으로 운행합니다.</p>
+    <p>음성 안내는 브라우저에서 사용 가능한 한국어 음성을 사용합니다.</p>
+    <p>시간표에서 열차를 고르면 정차역과 예정 시각을 따라갑니다. 시간표를 선택하지 않으면 자유 운행입니다. 대피는 정차 시각으로 추정하며 실제 운행과 차이가 있습니다. 선로는 OpenStreetMap을 바탕으로 했으며 역사, 차량, 신호와 주변 건물은 근사 모델입니다.</p>
+    <p>Contains modified Copernicus Sentinel data 2025 · Terrain Tiles © Mapzen</p>
+    <a href="/licenses/seoul.md" target="_blank">자료 출처 및 이용 조건</a>　<a href="/tokyo.html">도쿄 시뮬레이터</a>`)
+  }
+  function settings(){
+    open('환경 설정',`<label>시간대<select id="light"><option value="real">현재 시각</option><option value="day">낮</option><option value="dusk">해질녘</option><option value="night">밤</option></select></label>
+      <label>그래픽<select id="quality"><option value="auto">자동</option><option value="high">높음</option><option value="low">낮음</option></select></label>
+      <label>음량<input type="range" min="0" max="1" step=".01" value="${prefs.volume}"></label>
+      <label><input type="checkbox" ${prefs.assist?'checked':''}> 제동 보조</label>`)
+    const light=$<HTMLSelectElement>('#light'),quality=$<HTMLSelectElement>('#quality')
+    light.value=prefs.light;quality.value=prefs.quality
+    $('article',dialog).oninput=()=>{
+      prefs.light=light.value as Preferences['light'];prefs.quality=quality.value as Preferences['quality']
+      prefs.volume=$<HTMLInputElement>('input[type=range]',dialog).valueAsNumber
+      prefs.assist=$<HTMLInputElement>('input[type=checkbox]',dialog).checked
+      savePrefs();game?.applySettings()
+    }
+  }
+  dialog.onclose=()=>{$('article',dialog).oninput=null}
+  $('#sound').onclick=()=>sound()
+  $('#options').onclick=settings;$('#guide').onclick=help
+  function visible(inGame:boolean){
+    $('#seoul').hidden=inGame;$('#game').hidden=!inGame
+    $('#loading').hidden=true;$('#resume').hidden=!game?.onMap||inGame
+  }
+  function back(){
+    request++;game?.dispose();game=undefined;visible(false);map.select(key,index)
+  }
+  function resume(){if(game?.onMap){visible(true);game.fromMap()}}
+  async function play(mode:Mode,k=key,i=index,d=dir,b:Booking|undefined=undefined,previous?:Simulation){
+    const token=++request
+    const audio=game?.audioContext??(window.AudioContext?new AudioContext():undefined)
+    void audio?.resume().catch(()=>{})
+    game?.dispose(true);game=undefined
+    $('#loading').hidden=false
+    $('#loading strong').textContent=net[k].name+' · '+(k==='Ke'&&b?.run[1]==='직통'?'1000호대 직통':net[k].model)
+    $('#loading span').textContent='전동차 준비 중'
+    try{
+      const {Game}=await import('../game.ts')
+      if(token!==request){void audio?.close();return}
+      const {plan,tracks}=departure(db,k,i,d,b,vehicle)
+      $('#seoul').hidden=true;$('#game').hidden=false
+      const current=game=new Game(net,plan,mode,audio,{
+        branch:b?undefined:sim=>{
+          document.querySelector('#branch-choice')?.remove()
+          const end=sim.phase==='end'
+          if(!end&&sim.phase!=='open')return
+          const options=branchOptions(net,k,sim.current.stop.name,d)
+          if(!options.length)return
+          const box=document.createElement('div')
+          box.id='branch-choice'
+          for(const opt of options){
+            const button=document.createElement('button')
+            button.type='button'
+            button.textContent=opt.junction+' 분기 · '+opt.destination
+            button.onclick=()=>{
+              if(game!==current||sim.phase!=='open'&&sim.phase!=='end')return
+              choose(opt.key,opt.index,opt.dir,false)
+              void play(sim.mode,opt.key,opt.index,opt.dir,undefined,sim)
+            }
+            box.append(button)
+          }
+          if(end)$('#pause-layer .resume-stats').after(box)
+          else $('#heads-up').append(box)
+        },
+        tracks,back,help,settings,sound,vehicles:()=>({vehicles:[],now:0}),
+        full:()=>void(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()),
+        message:t=>$('#loading span').textContent=t,
+        chart:(line,dist)=>{visible(false);map.select(k,i,true,pointAt(line.path,dist))},
+        restart:(m,p)=>{
+          const start=k==='K2'?i:p.start
+          void play(m,k,start,p.dir,p.service?b:undefined)
+        }
+      })
+      await current.open()
+      if(token!==request)return
+      if(previous)current.continueTrip(previous)
+      visible(true);sound(false);current.begin()
+    }catch(error){
+      if(token!==request)return
+      console.error(error)
+      if(!game)void audio?.close()
+      back();toast('3D 장면을 불러오지 못했습니다. WebGL 2 지원 여부를 확인하세요.',6000)
+    }
+  }
+  $('#ride').onclick=()=>void play('ride',key,index,dir,booking)
+  $('#drive').onclick=()=>void play('drive',key,index,dir,booking)
+  $('#resume').onclick=resume
+  $('#loading button').onclick=back
+  $('#game').onclick=e=>{if((e.target as Element).closest('[data-do=sound]'))sound()}
+  window.onkeydown=e=>{
+    if(dialog.open||!$('#loading').hidden)return
+    if(e.code==='KeyM')sound()
+    else if(game?.onMap){if(e.code==='KeyG'||e.key==='Escape')resume()}
+    else game?.key(e)
+  }
+  document.onvisibilitychange=()=>{if(document.hidden)game?.autoPause()}
+}
+void init().catch(error=>{console.error(error);$('#app').textContent='노선을 불러오지 못했습니다. 새로고침해 주세요.'})

@@ -10,7 +10,7 @@ export type Line = {
   stops:Stop[]; path:Point[]; length:number
 }
 export type Network = Record<string,Line>
-export type Journey = { line:Line; start:number; dir:Dir; train?:Vehicle }
+export type Journey = { service?:import('./seoul/service.ts').Service; line:Line; start:number; dir:Dir; stopIndices?:number[]; train?:Vehicle }
 export type Vehicle = {
   id:string; number:string; line:string; from:number; to:number|null; dir:Dir; destination:string; type:string
   delay:number|null; updatedAt:number; progress:number; segmentSeconds:number; destinationIndex:number
@@ -26,7 +26,7 @@ export type Feed = {
 export const lines = [...'GMHTCYZNFAISE']
 export const branches = [...lines,'Mb']
 export const isToei = (code:string) => ['A','I','S','E'].includes(code)
-export const mainCode = (code:string)=>code==='Mb'?'M':code
+export const mainCode = (code:string)=>code.startsWith('K')?code.slice(0,2):code==='Mb'?'M':code
 export const home = (line:Line):Journey=>({line,start:line.home,dir:line.home===line.stops.length-1?-1:1})
 export const terminal = (line:Line,dir:Dir)=>dir>0 ? line.stops.length-1 : 0
 export const clamp = (v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v))

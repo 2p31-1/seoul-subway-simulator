@@ -34,6 +34,7 @@ export class Simulation {
   overLimit=false
   distanceTravelled=0
   lastError=0
+  private scheduleLoss?:Float64Array
   private announcer=false
   private legTime=0
   private maximum=0
@@ -47,17 +48,30 @@ export class Simulation {
   referenceAge=0
   constructor(course:Course,plan:Journey,mode:Mode){
     this.course=course;this.plan=plan;this.mode=mode
+    // Integrate the time lost to curves and lower line speeds, plus
+    // re-acceleration. This keeps long non-stop runs from coasting early
+    // and arriving late after a series of slow approaches.
+    if(plan.service){
+      const times=this.scheduleLoss=new Float64Array(Math.ceil(course.length/10)+1)
+      const cruise=plan.line.max/3.6
+      let speed=cruise
+      for(let i=1;i<times.length;i++){
+        speed=Math.min(course.suggested(i*10)/3.6,Math.sqrt(speed*speed+12*Math.min(1,11/speed)))
+        times[i]=times[i-1]+10/speed-10/cruise
+      }
+    }
     const stations=course.stations
     const train=plan.train
     const start=course.travelIndex(plan.start)
     const last=course.travelIndex(destIndex(plan))
     this.final=stations[last>start?last:stations.length-1]
     if(start>=this.final.index) throw new RangeError('Choose the other direction at the terminal')
-    const indices=train?.stopIndices??[]
+    const indices=train?.stopIndices??plan.stopIndices??[]
     this.calls=stations.filter(st=>st.index>=start&&st.index<=this.final.index&&
       (st.index===start||st.index===this.final.index||!indices.length||indices.includes(st.i)))
     this.current=this.calls[0];this.target=this.calls[1]
     this.position=this.current.d
+    if(plan.service)this.dwell=Math.max(5,(this.departureTime||0)-this.serviceTime-4.5)
     this.notch=mode==='ride'?-4:0
     this.manual=mode==='drive'
     if(train&&train.to!==null){
@@ -69,6 +83,9 @@ export class Simulation {
       }
     }
   }
+  get serviceTime(){return (this.plan.service?.start??0)+this.elapsed}
+  get departureTime(){return this.plan.service?.times[this.current.i]?.[2]}
+  get arrivalTime(){return this.plan.service?.times[this.target.i]?.[1]}
   get velocity(){return this.speed*3.6}
   get lineSpeed(){return this.course.limit(this.position)}
   get remaining(){return this.target.d-this.position}
@@ -78,8 +95,8 @@ export class Simulation {
   get progress(){return clamp((this.position-this.current.d)/(this.target.d-this.current.d||1),0,1)}
   get brakingDistance(){return this.speed*this.speed/(2*this.course.line.brake/3.6)+this.speed*.45}
   get reference(){return Math.min(this.course.suggested(this.position),Math.sqrt(1.32*Math.max(0,this.remaining))*3.6)}
-  get left(){return this.current.side===-1?this.doors:0}
-  get right(){return this.current.side===1?this.doors:0}
+  get left(){return this.course.doorSide(this.current)===-1?this.doors:0}
+  get right(){return this.course.doorSide(this.current)===1?this.doors:0}
   /** Adapt cruise and dwell only. No received observation may move the train
    * by itself, override a player's controls or advance to a different stop. */
   observe(vehicle:Vehicle|undefined,sourceTime:number,now:number,rate:number){
@@ -115,7 +132,7 @@ export class Simulation {
     this.notch=0
     if(this.mode==='ride'){
       this.manual=false
-      if(this.phase==='open')this.dwell=2.7
+      if(this.phase==='open')this.dwell=Math.max(2.7,(this.departureTime||0)-this.serviceTime-4.5)
     }
     this.events('change')
   }
@@ -172,7 +189,7 @@ export class Simulation {
       case 'opening':
         this.doors=smooth((t-.15)/1.82)
         if(t>=2.1){
-          this.dwell=8.5
+          this.dwell=this.departureTime?Math.max(3,this.departureTime-this.serviceTime-4.5):8.5
           this.setStage(this.current.index===this.final.index?'end':'open')
           this.events('opened')
         }
@@ -186,7 +203,13 @@ export class Simulation {
     }
     const v=this.speed, line=this.course.line, grade=this.course.grade(this.position)
     const maximum=this.reference/3.6, dist=this.remaining
-    const target=this.following&&auto&&dist>v*v/1.24+30?
+    // Reserve time for the final service brake, without exceeding the
+    // curve or speed limit when the train is late.
+    const times=this.scheduleLoss
+    const loss=times?times[Math.floor(this.target.d/10)]-times[Math.floor(this.position/10)]:0
+    const seconds=(this.arrivalTime||0)-this.serviceTime-v/1.33-loss
+    const target=auto&&seconds>0?Math.min(maximum,Math.max(3.5,dist/seconds)):
+      this.following&&auto&&dist>v*v/1.24+30?
       clamp(maximum+this.followError/17,Math.min(4.4,maximum),maximum):maximum
     const power=line.accel/3.6*Math.min(1,11/(v||1))
     const service=line.brake/3.6

@@ -1,6 +1,6 @@
 import { Group, Mesh, Vector3, type BufferGeometry } from 'three'
 import { getTrainSpec } from './fleet'
-import { CoachMesh, clamp } from './geometry'
+import { alloy, CoachMesh, clamp } from './geometry'
 import { makeCoatings } from './coatings'
 import { printing, type StopLabel, type RunLabels } from './printing'
 import { carSpace, roof, sidesAndDoors } from './shell'
@@ -37,7 +37,7 @@ export interface Train {
  * independent local rail-level transform, ready to follow the sampled track.
  */
 export function makeTrain(code:string,destination:string,service:string,stops:readonly StopLabel[]=[],run?:RunLabels):Train {
-  const f=getTrainSpec(code)
+  const f=getTrainSpec(code,run?.vehicle)
   const prints=printing(f,destination,service,stops,run,code)
   // Rotate complete print slots by line and coach. Keep the choice stable
   // across camera changes and the ordinary / photo identity switch.
@@ -63,7 +63,9 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
     sidesAndDoors(m,f,g,cab,type==='rear')
     roof(m,f,g)
     passengerSpace(m,f,g,cab)
-    equipment(m,f,g,cab)
+    if(f.code==='Kp'){
+      for(const x of [-.92,.92])m.box(alloy,0x44474c,[x,.38,0],[.62,.68,f.length-.35])
+    }else equipment(m,f,g,cab)
     if(cab){
       nose(m,f,g,type==='rear')
       if(detailed&&type==='lead')driverCab(m,f,g)
@@ -109,7 +111,7 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
       saloon=buildCoach(type,true)
       if(type==='lead'){
         const leverMesh=new CoachMesh()
-        masterHandle(leverMesh)
+        masterHandle(leverMesh,f.code.startsWith('K'))
         lever=remember(leverMesh.build(materials.coatings,'master controller'))
         lever.position.copy(masterPosition(f))
         saloon.add(lever)

@@ -100,7 +100,7 @@ test('joint impulses are triggered by axles crossing seams, not a metronome', ()
 test('listener changes cars and the opposing train reaches the lead car first', () => {
   const sim = {
     course:{
-      halfTrain:48, lengthOfCar:16, nearest:() => ({ d:130, half:54, side:1 }),
+      halfTrain:48, lengthOfCar:16, doorSide:s=>s.side, nearest:() => ({ d:130, half:54, side:1 }),
       curvature:()=>0, tunnel:d=>d>130, line:{ train:{ count:6, doors:[-5,0,5] }, accel:3.3, brake:3.5 },
     },
     position:100, speed:0, phase:'open', mode:'ride', doors:1, elapsed:0, notch:0, accel:0,

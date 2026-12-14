@@ -1,3 +1,4 @@
+import {korailNose} from './korail'
 import type { TrainSpec } from './fleet'
 import {
   CoachMesh, alloy, chrome, clamp, gel, glassNote, glyph, ink, led, light, mix, paint, pane, rubber, sides,
@@ -15,6 +16,25 @@ interface FaceStyle {
 }
 const oval:FaceStyle={width:.926,curve:.207,rake:.058,seams:[-.114,.446]}
 const styles:Record<string,FaceStyle>={
+  Ka:{width:.927,curve:.348,rake:.19,seams:[-.212,.212]},
+  Kb:{width:.96,curve:.16,rake:.13,seams:[-.2,.2]},
+  Kc:{width:.964,curve:.31,rake:.18,seams:[-.22,.22]},
+  Kd:{width:.967,curve:.14,rake:.036,seams:[-.22,.22]},
+  Ke:{width:.963,curve:.282,rake:.38,seams:[-.19,.19]},
+  Kf:{width:.949,curve:.235,rake:.24,seams:[-.21,.21]},
+  Kg:{width:.945,curve:.29,rake:.304,seams:[-.2,.2]},
+  Kj:{width:.971,curve:.115,rake:.07,seams:[-.21,.21]},
+  Kk:{width:.959,curve:.128,rake:.088,seams:[-.22,.22]},
+  Ko:{width:.956,curve:.355,rake:.46,seams:[-.23,.23]},
+  Kp:{width:.941,curve:.33,rake:.27,seams:[-.18,.18]},
+  K2:{width:.942,curve:.28,rake:.09,seams:[-.223,.223]},
+  K3:{width:.964,curve:.124,rake:.046,seams:[-.214,.214]},
+  K4:{width:.948,curve:.218,rake:.125,seams:[-.202,.202]},
+  K5:{width:.972,curve:.089,rake:.017,seams:[-.215,.215]},
+  K6:{width:.949,curve:.202,rake:.068,seams:[-.207,.207]},
+  K7:{width:.957,curve:.176,rake:.065,seams:[-.196,.196]},
+  K8:{width:.972,curve:.094,rake:.022,seams:[-.215,.215]},
+  K9:{width:.946,curve:.246,rake:.174,seams:[-.218,.218]},
   G:{width:.997,curve:.256,rake:.013,seams:[-.067,.514]},
   M:{width:.966,curve:.202,rake:.09,seams:[-.085,.509]},
   H:{width:.988,curve:.20,rake:.055,seams:[-.059,.474]},
@@ -95,8 +115,9 @@ function oedoPocket(m:CoachMesh,S:(depth?:number)=>Surface,side:number,
 /** Actual apertures are cut between the sill, pillars and header. Every
  * layer conforms to the bodyshell, including the lights, LED masks and wipers. */
 export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
+  if(f.code==='K1')return korailNose(m,f,g,rear)
   const {code:c,body,band,accent,floor:b}=f
-  const style=styles[c],h=g.half,w=h*style.width,front=-f.length/2+.135
+  const style=styles[c]??(f.length<18?styles.K9:styles.K4),h=g.half,w=h*style.width,front=-f.length/2+.135
   const sign=drivingSide(f),base=b-.225,skin=painted(f)
   const face = (x:number,y:number) => {
     const n=Math.abs(x)/h
@@ -107,6 +128,7 @@ export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
   }
   const S=(depth=0):Surface=>(x,y)=>[sign*x,y,face(x,y)-depth]
   const cap=(x:number)=>g.eave+(f.height-g.eave)*Math.pow(Math.max(0,1-(x/h)**2),.29)
+  const rounded=/^K[acefghilmnp]$/.test(c)
   const top=(x:number)=>{
     const q=Math.abs(x/w)
     switch(c) {
@@ -121,7 +143,9 @@ export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
   }
   const low=(x:number)=>{
     const q=Math.abs(x/w)
+    if(rounded)return b+.43+.4*q**3
     switch(c) {
+      case 'K9':return b+.712
       case 'G':return b+.586
       case 'M':return b+.329+.19*q*q+.52*q**5
       case 'H':return b+.695+.03*q*q
@@ -139,6 +163,7 @@ export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
   const head=(x:number)=>Math.min(top(x)-.057,g.eave-(c==='G'?.258:c==='M'?.174:c==='E'?.213:.217))
   const sill=(x:number)=>{
     const q=Math.abs(x/w)
+    if(rounded)return b+.715+.26*q**3
     switch(c){
       case 'G':return b+.717
       case 'M':return b+.768+.115*q*q+.214*q**6
@@ -160,9 +185,11 @@ export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
       return surface(x,mix(a,b,v))
     },m.detailed?n:Math.max(2,Math.ceil(n/2)),k)
   }
-  const lowerColor=c==='E'?band:c==='I'?band:body
+  const seoul=c.startsWith('K')
+  const swept=['K2','K3','K4','K5'].includes(c)
+  const lowerColor=seoul?(c==='K9'?band:body):c==='E'?band:c==='I'?band:body
   const topColor=c==='G'?band:c==='I'?band:c==='E'?band:body
-  const rimColor=c==='I'||c==='T'||c==='Y'||c==='F'||c==='Z'?band:body
+  const rimColor=seoul?body:c==='I'||c==='T'||c==='Y'||c==='F'||c==='Z'?band:body
   const mask=c==='G'?0x241d22:c==='H'?0x14212d:maskBlack
   if(c==='E'){
     // Clear the coupling head and two optical wells before closing the fascia.
@@ -205,8 +232,9 @@ export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
   },30,1)
   // Header, anti-glare pillars and metal/rubber window flange.
   const [l,r]=style.seams.map(x=>x*w)
-  const centerHeader=c==='I'||c==='A'||c==='E'||c==='M'
-  const bounds=[-w,l,...(r<.97*w?[r]:[]),w]
+  const centerHeader=seoul||c==='I'||c==='A'||c==='E'||c==='M'
+  const divider=c==='K9'?.72:.55
+  const bounds=seoul?(swept?[-w,w]:[-w,divider*w,w]):[-w,l,...(r<.97*w?[r]:[]),w]
   for(let i=1;i<bounds.length;i++){
     const left=bounds[i-1],right=bounds[i]
     const a=left+(i===1?.048:.032),v=right-(i===bounds.length-1?.048:.032)
@@ -229,7 +257,7 @@ export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
     if(i===1)strip(rubber,0x122027,a+seal,v-seal,x=>raisedHead(x)-.074,x=>raisedHead(x)-.024,-.035,12)
   }
   const doorBase=c==='E'?b+.151:base+.032
-  for(const x of [l,r]) {
+  if(!seoul)for(const x of [l,r]) {
     if(x>h*.96)continue
     strip(rubber,0x242426,x-.006,x+.006,doorBase,x=>top(x)-.012,.014,1,6)
     strip(chrome,0x858986,x+.006,x+.009,doorBase+.006,x=>top(x)-.037,.0145,1,6)
@@ -237,7 +265,7 @@ export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
   if(c==='E'){
     strip(trim,0x332730,l,w-.054,doorBase-.004,doorBase+.007,.012,24)
     strip(trim,0x342b2c,w-.058,w-.05,doorBase,x=>low(x)-.021,.014,2)
-  }else strip(trim,0x393637,l,Math.min(r,w-.012),base+.029,base+.041,.012,10)
+  }else if(!seoul)strip(trim,0x393637,l,Math.min(r,w-.012),base+.029,base+.041,.012,10)
   if(c==='G'){
     strip(paint,0xfff2d5,-w,w,b+.519,b+.555,.011,42)
     strip(paint,band,-w,w,b+.467,b+.519,.011,42)
@@ -248,6 +276,40 @@ export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
       const y=anti+j*.034
       strip(c==='M'?paint:chrome,c==='M'?0x9b1824:0x9a9d99,-h+.03,h-.03,y-.014,y+.014,.012,36)
       strip(trim,0x393b3e,-h+.03,h-.03,y-.019,y-.013,.016,36)
+    }
+  }
+  if(seoul){
+    if(rounded){
+      const skirt=(x:number)=>b+.296+.395*(x/w)**4
+      strip(paint,band,-w,w,skirt,low,.018,60)
+      strip(paint,accent,-w,w,x=>skirt(x)-.071,skirt,.021,60)
+      if(c==='Kc'||c==='Kf'||c==='Kh')strip(paint,band,-w,w,top,cap,.02,36)
+    }else if(c==='Kd'||c==='Kj'||c==='Kb'||c==='Kk'){
+      strip(paint,maskBlack,-w,w,b+.532,low,.01,36)
+      strip(paint,c==='Kj'?0x7fbd49:band,-w,w,b+.287,b+.532,.02,36)
+      strip(paint,accent,-w,w,b+.22,b+.277,.02,36)
+    }else if(c==='Ko'){
+      const chevron=(x:number)=>b+.074+.531*Math.abs(x/w)
+      strip(paint,band,-w,w,chevron,low,.023,40)
+      strip(paint,accent,-w,w,x=>chevron(x)-.072,chevron,.025,40)
+    }else if(swept){
+      const chin=(x:number)=>b+.06+(c==='K3'?.27:.45)*clamp((Math.abs(x)/w-.64)/.36)
+      strip(paint,mask,-w,w,chin,low,.009,54)
+      if(c!=='K4'){
+        const edge=(x:number)=>chin(x)-(c==='K3'?.33:.19)
+        strip(paint,band,-w,w,edge,x=>chin(x)-.034,.021,54)
+      }else strip(paint,mask,-h,h,b-.016,b+.055,.026)
+    }else if(c==='K9'){
+      strip(paint,body,-w,w,base,b-.056,.02)
+      strip(rubber,mask,-w*.82,w*.82,b+.236,b+.344,.02)
+      m.round(paint,0xf6f5ef,S(.03),0,b+.29,.31,.31,.155)
+    }else{
+      // Two curved ribbons sweep from below the coupler to the right lamp.
+      for(const off of [0,.128]){
+        const rise=(x:number)=>b-.23+off+.55*Math.sin(Math.PI*.5*clamp((.27-x)/.96))
+        strip(paint,band,-w,.27,rise,x=>rise(x)+.095,.021,42)
+      }
+      strip(paint,band,.43,w,b+.31,b+.444,.018)
     }
   }
   if(c==='T') {
@@ -309,12 +371,13 @@ export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
     }
   }
   const displayY=head(0)+(c==='G'?.122:.138)
-  const split=['I','M','A','E'].includes(c)
+  const split=seoul||['I','M','A','E'].includes(c)
   const dx=split?-.208:-.55*w, dw=split?1.082:.848*w
   signCard(placard.destination,dx,displayY,dw,c==='G'?.209:.239)
   const sx=split?.517:.704*w
   signCard(placard.service,sx,displayY,split?.317:.354,c==='G'?.173:.196)
-  if(c==='G')signCard(placard.number,(l+r)/2,b+.177,.388,.127)
+  if(seoul)signCard(placard.number,0,b+(swept?.342:.504),.517,.135)
+  else if(c==='G')signCard(placard.number,(l+r)/2,b+.177,.388,.127)
   else if(c==='M')signCard(placard.number,(l+r)/2,b+.858,.391,.127)
   else if(c==='E')signCard(placard.number,-.285,b+.829,.455,.122)
   else if(c==='I'||c==='A')signCard(placard.number,-.83,b+1.769,.434,.103)
@@ -342,7 +405,7 @@ export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
     }
   }
   wipe(-.671,sill(-.671)-.057,.291,.759)
-  if(['H','I','A','S'].includes(c))wipe(.574,sill(.574)-.051,-.179,.611)
+  if(seoul||['H','I','A','S'].includes(c))wipe(.574,sill(.574)-.051,-.179,.611)
   // Polished lens cups and individual emitters, modeled separately per series.
   const beam=rear?0xf61b16:c==='S'?0xffe3a9:0xf2faff
   const roundLamp=(x:number,y:number,r:number,on=true,depth=.055)=>{
@@ -358,7 +421,24 @@ export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
   }
   for(const d of sides) {
     const x=d*h
-    if(c==='G'){
+    if(seoul){
+      const y=b+(swept?.326:.355)
+      const cx=x*(rounded?.54:swept?.54:.691)
+      if(c==='K9'||c==='K4'||c==='K5'||/^K[befikno]$/.test(c)){
+        m.round(rubber,maskBlack,S(.048),cx,y,.517,.138,.033)
+        for(const off of [-.029,.029])m.round(led,beam,S(.056),cx,y+off,.412,.024,.01)
+        if(c==='K5')m.round(led,beam,S(.054),cx+d*.302,y,.042,.152,.01)
+      }else{
+        m.round(chrome,0xcccccc,S(.026),cx,y,.523,.257,.034)
+        m.round(rubber,maskBlack,S(.038),cx,y,.488,.207,.031)
+        if(swept){
+          for(let j=-2;j<=2;j++)roundLamp(cx+j*.072,y,.031,true,.066)
+        }else{
+          roundLamp(cx-.096,y,.074,true,.066)
+          roundLamp(cx+.096,y,.074,true,.066)
+        }
+      }
+    }else if(c==='G'){
       m.round(rubber,0x24252a,S(.026),.083*d,g.eave+.138,.202,.208,.084)
       if(!rear)roundLamp(.084*d,g.eave+.138,.071,true,.085)
       roundLamp(.789*x,b+.175,.051,rear,.073)

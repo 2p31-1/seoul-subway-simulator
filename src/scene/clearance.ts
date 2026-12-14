@@ -1,9 +1,10 @@
+import {hanLayout,hanSiding} from './han.ts'
 import type {Course} from '../course.ts'
 import {gapAt,proportions} from './way.ts'
 
 const size=60
 const cell=(a:number,b:number)=>a*4096+b
-type Sample={x:number;z:number;roof:number;r:number}
+type Sample={x:number;z:number;roof:number;r:number;rail:number}
 
 /** The scenery footprint files contain plan rectangles only. Limit the
  * vertical extent of those approximations using the two running clearances.
@@ -18,15 +19,29 @@ export class Clearance{
       const gap=gapAt(c,d)
       const station=Math.abs(s.d-d)<s.half+3
       const offsets=station?[0,gap*.5,gap]:[0,gap]
+      const han=hanLayout(c,d)
+      if(han)offsets.push(...han.positions,...hanSiding(c,d))
       if(station&&s.side<0)offsets.push(-3.6,gap+3.6)
-      for(const dx of offsets){
+      for(const local of offsets){
+        const dx=local*c.layoutSign(d)
         const x=p.x-p.dz*dx,z=p.z+p.dx*dx
         const k=cell(Math.floor(x/size),Math.floor(z/size))
         let entries=this.bins.get(k)
         if(!entries)this.bins.set(k,entries=[])
-        entries.push({x,z,roof:p.y+top,r:station?3.85:3.27})
+        entries.push({x,z,rail:p.y,roof:p.y+top,r:station?3.85:3.27})
       }
     }
+  }
+  adjacent(x:number,z:number){
+    let distance=60,height=0
+    const i=Math.floor(x/size),j=Math.floor(z/size)
+    for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){
+      for(const p of this.bins.get(cell(a,b))??[]){
+        const r=Math.hypot(p.x-x,p.z-z)
+        if(r<distance){distance=r;height=p.rail}
+      }
+    }
+    return {distance,height}
   }
   floor(x:number,z:number,w:number,l:number,rotation:number){
     const cs=Math.cos(rotation),sn=Math.sin(rotation)

@@ -17,12 +17,23 @@ const ivory=0xd4ceb8
 const bolt=0xbcbcb2
 
 export function cabPosition(f:TrainSpec){
+  if(f.code.startsWith('K'))return new Vector3(-f.width*.129,f.floor+1.39,-f.length/2+1.819)
   return new Vector3(-f.width*.215*drivingSide(f),f.floor+1.357,-f.length/2+1.631)
 }
 export function masterPosition(f:TrainSpec){
-  return new Vector3(cabPosition(f).x-.022,f.floor+.704,-f.length/2+.896)
+  return new Vector3(cabPosition(f).x-.022,f.floor+(f.code.startsWith('K')?.725:.704),-f.length/2+.896)
 }
-export function masterHandle(m:CoachMesh) {
+export function masterHandle(m:CoachMesh,seoul=false) {
+  if(seoul){
+    m.rod(chrome,0x606873,[0,0,0],[0,.167,0],.012,14)
+    m.rod(trim,dark,[0,.008,0],[0,.118,0],.016,14,.01)
+    m.rod(rubber,rubberBlack,[-.074,.154,0],[.072,.154,0],.026,24)
+    for(const d of sides){
+      m.rod(rail,0x8b8c8e,[d*.066,.154,0],[d*.071,.154,0],.027,18)
+      m.rod(trim,0x222329,[d*.071,.154,0],[d*.083,.154,0],.026,18,.018)
+    }
+    return
+  }
   m.housing(alloy,0x707474,[0,.072,0],[.052,.155,.037],.005)
   m.housing(trim,dark,[0,.098,.02],[.033,.112,.012],.003)
   m.housing(trim,0x292d30,[0,.153,0],[.076,.071,.063],.012)
@@ -41,12 +52,12 @@ export function masterHandle(m:CoachMesh) {
   m.housing(rail,0x9a9b97,[0,.208,.001],[.125,.012,.017],.004,'y')
 }
 /** Slanted monitor bezel, raised screw heads and hardware buttons. */
-function instrument(m:CoachMesh,center:number,floor:number,front:number,label:string){
+function instrument(m:CoachMesh,center:number,floor:number,front:number,label:string,silver=false){
   const face=(dx:number,dy:number,d=0):V=>[center+dx,floor+.908+dy,front+.615-.402*dy+d]
   const layer=(d:number):Surface=>(x,y)=>face(x,y,d)
   m.round(desk,0x121718,layer(.008),0,0,.496,.346,.009)
   m.ring(trim,0x5d6060,layer(.009),0,0,.49,.34,.012,.008,layer(.016))
-  m.ring(control,0x202225,layer(.016),0,0,.475,.325,.008,.022,layer(.023))
+  m.ring(control,silver?0xbac1c4:0x202225,layer(.016),0,0,.475,.325,.008,.022,layer(.023))
   m.ring(trim,0x131718,layer(.023),0,0,.431,.281,.004,.008,layer(.018))
   m.card(monitor,screen[label],face(-.208,.133,.018),face(.208,.133,.018),face(.208,-.133,.018),face(-.208,-.133,.018))
   for(const d of sides)for(const v of sides){
@@ -59,9 +70,47 @@ function instrument(m:CoachMesh,center:number,floor:number,front:number,label:st
     m.housing(control,i===2?0xca9b54:0x6d7376,face(x,-.153,.025),[.029,.012,.008],.002,'z',2)
   }
 }
+// Auxiliary air gauges, switch bank and radio keypad on the extended desk.
+function seoulPanel(m:CoachMesh,x:number,y:number,z:number,color:number,cctv:boolean){
+  if(cctv){
+    // The outboard fascia turns towards the driver and leans back.
+    const face=(depth:number):Surface=>(u,v)=>[x-.046+.886*u+.09*v,y+.932+.981*v,z+.797+.464*u-.173*v+depth]
+    m.housing(desk,color,[x,y+.856,z+.535],[.539,.439,.315],.026)
+    m.round(control,0x26292f,face(-.012),0,0,.494,.335,.019)
+    m.ring(trim,0x101218,face(-.009),0,0,.416,.266,.012,.008)
+    for(const a of sides)for(const b of sides)
+      m.rod(chrome,bolt,face(-.012)(a*.223,b*.142),face(-.006)(a*.223,b*.142),.006,8)
+    m.loft(desk,color,[face(-.012)(-.246,.146),face(-.012)(.246,.146),face(-.012)(.246,-.146)],
+      [[x-.264,y+1.064,z+.491],[x+.259,y+1.064,z+.491],[x+.259,y+.786,z+.491]])
+  }else{
+    m.housing(desk,color,[x,y+.864,z+.593],[.536,.464,.358],.027)
+    m.housing(control,0x1b242a,[x,y+.941,z+.779],[.504,.266,.048],.014)
+    for(const side of sides){
+      const cx=x+side*.119,cy=y+.944
+      const face=(angle:number,r:number,depth:number):V=>[cx+Math.cos(angle)*r,cy+Math.sin(angle)*r,z+depth]
+      m.rod(trim,0x090d10,face(0,0,.798),face(0,0,.823),.106,32)
+      m.rod(chrome,stainless,face(0,0,.822),face(0,0,.83),.096,32)
+      m.rod(board,0xefeadd,face(0,0,.829),face(0,0,.832),.089,32)
+      for(let i=0;i<=40;i++){
+        const angle=Math.PI*(1.22-i*.036)
+        m.rod(rubber,0x222929,face(angle,.08,.834),face(angle,i%5?.074:.063,.834),.0014,4)
+      }
+      m.rod(control,0xaa201c,face(0,0,.837),face(side>0?.81:2.44,.072,.837),.003,6)
+      m.rod(trim,dark,face(0,0,.835),face(0,0,.84),.008,8)
+    }
+  }
+  m.housing(desk,color,[x,y+.65,z+.907],[.546,.13,.38],.014)
+  for(let i=0;i<5;i++)for(let j=0;j<3;j++){
+    m.box(control,0x1b2428,[x-.172+i*.057,y+.719,z+.819+.071*j],[.052,.016,.059])
+    m.box(i===j?light:control,i===j?0x85c8ad:0x919b96,[x-.172+i*.057,y+.734,z+.819+.071*j],[.037,.015,.034])
+  }
+  m.rod(rubber,dark,[x+.163,y+.715,z+.933],[x+.163,y+.76,z+.933],.062,18)
+  m.rod(control,0xbd2e22,[x+.163,y+.758,z+.933],[x+.163,y+.808,z+.933],.046,18)
+}
+
 export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
   const b=f.floor,z=-f.length/2,d=drivingSide(f),x=cabPosition(f).x
-  const body=f.code==='G'?0x676959:f.code==='N'?0x978c7c:0x5b6265
+  const body=f.code.startsWith('K')?0x33353d:f.code==='G'?0x676959:f.code==='N'?0x978c7c:0x5b6265
   const L=x-.614,R=x+.614
   // An equipment pedestal under the console, then a single radiused main fascia.
   m.box(desk,0x343934,[x,b+.376,z+.563],[1.19,.741,.224])
@@ -78,6 +127,78 @@ export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
   if(unoccupied){
     m.box(rubber,0x242a31,[x,b+.819,z+1.594],[.46,.77,.083])
     m.box(desk,0x4b4d4f,[d*(g.half-.298),b+.619,z+.69],[.299,1.19,.481])
+    return
+  }
+  if(f.code.startsWith('K')){
+    const modern=f.number.startsWith('312')||f.code!=='K1'
+    const gauge=x-.446,consoleX=modern?x+.005:x+.378
+    instrument(m,consoleX,b,z,'consist',modern)
+    instrument(m,modern?x-.449:x-.064,b,z,'speed')
+    if(!modern){
+      m.box(desk,body,[x-.719,b+.839,z+.621],[.294,.45,.305])
+      m.housing(control,0x12171f,[x-.699,b+.918,z+.781],[.335,.249,.036],.013)
+      m.housing(trim,0x233944,[x-.699,b+.918,z+.802],[.305,.222,.01],.009)
+    }
+    const bank=modern?x+.398:x-.452
+    m.housing(control,0x191922,[bank,b+.917,z+.642],[.248,.324,.086],.015)
+    for(let row=0;row<3;row++)for(let col=0;col<3;col++){
+      const xx=bank+(col-1)*.07,y=b+1.015-row*.093
+      m.rod(chrome,stainless,[xx,y,z+.68],[xx,y,z+.696],col?.018:.03,16)
+      m.rod(col===0||row===2?light:control,[0x26b186,0xc92325,0xf0c22d][row],[xx,y,z+.695],[xx,y,z+.702],col?.013:.023,16)
+      m.box(board,0xdeded7,[xx,y-.037,z+.686],[.032,.009,.002])
+    }
+    const cctv=f.code==='K1'&&modern
+    seoulPanel(m,x+.89,b,z,body,cctv)
+    if(cctv){
+      const left=x-.804
+      m.housing(desk,body,[left,b+.85,z+.632],[.376,.441,.236],.029)
+      m.housing(control,0x171a21,[left,b+.926,z+.751],[.348,.244,.017],.014)
+      const face=(angle:number,r:number,h:number):V=>[left-.075+r*Math.cos(angle),b+.932+r*Math.sin(angle),z+h]
+      m.rod(chrome,stainless,face(0,0,.758),face(0,0,.786),.076,32)
+      m.rod(board,0x34363c,face(0,0,.786),face(0,0,.789),.069,32)
+      for(let i=0;i<31;i++){
+        const a=Math.PI*(1.22-i*.048)
+        m.rod(board,ivory,face(a,.063,.79),face(a,i%5?.058:.052,.79),.001,5)
+      }
+      m.rod(control,0xff852e,face(0,0,.793),face(2.51,.052,.793),.002,7)
+      for(let i=0;i<3;i++){
+        const y=b+.996-i*.069
+        m.housing(rail,bolt,[left+.081,y,z+.765],[.119,.053,.021],.003)
+        m.box(rubber,dark,[left+.081,y,z+.778],[.106,.041,.007])
+        for(let j=0;j<3;j++)m.box(light,0xdf3726,[left+.058+j*.024,y,z+.783],[.013,.003,.002])
+      }
+    }
+    m.housing(control,0x131920,[x,b+.71,z+.867],[1.16,.014,.284],.009,'y')
+    for(let j=0;j<14;j++){
+      const cx=x-.319+j*.045
+      m.box(rail,stainless,[cx,b+.76,z+.717],[.041,.046,.012])
+      m.box(j%3?control:light,[0xc08d19,0xdb3533,0x25864c,0xebb327][j%4],[cx,b+.764,z+.728],[.033,.031,.012])
+    }
+    for(let j=0;j<5;j++)for(let k=0;k<2;k++){
+      const cx=gauge+.025+j*.056,zz=z+.805+k*.085
+      m.rod(chrome,bolt,[cx,b+.718,zz],[cx,b+.749,zz],.022,16)
+      m.rod(control,[0x939397,0xdd2929,0x29965e,0xd2ac30,0x34926b][j],[cx,b+.748,zz],[cx,b+.757,zz],.018,16)
+      m.box(board,ivory,[cx,b+.72,zz+.028],[.028,.002,.009])
+    }
+    m.sticker(board,placard.ad3,topAt(b+.723),x-.304,z+.971,.148,-.04)
+    m.box(chrome,bolt,[x-.019,b+.721,z+.873],[.085,.007,.24])
+    m.box(rubber,dark,[x-.019,b+.727,z+.873],[.066,.006,.23])
+    m.rod(chrome,bolt,[x+.109,b+.717,z+.886],[x+.109,b+.795,z+.877],.007,8)
+    m.rod(rubber,dark,[x+.109,b+.792,z+.877],[x+.109,b+.816,z+.875],.021,12)
+    for(let i=0;i<4;i++)for(let j=0;j<3;j++){
+      m.box(control,0x353537,[x+.231+i*.041,b+.725,z+.805+j*.064],[.039,.01,.052])
+      m.box(light,i===3&&j===2?0xcc2a2d:0x47b57b,[x+.231+i*.041,b+.737,z+.805+j*.064],[.026,.01,.026])
+    }
+    const a=x+(modern?.438:-.34)
+    const mic=(t:number):V=>[a-.117*t*t,b+.749+t*.425,z+.922-.07*t]
+    m.housing(trim,dark,mic(0),[.065,.057,.063],.008)
+    for(let i=0;i<36;i++)m.rod(rubber,i%2?0x35383d:0x232528,mic(i/36),mic((i+1)/36),.008,8)
+    m.rod(chrome,bolt,mic(1),mic(1.04),.019,12)
+    m.rod(rubber,dark,mic(1.02),mic(1.135),.021,14)
+    m.rod(chrome,bolt,mic(1.13),mic(1.14),.021,14)
+    m.box(desk,body,[x,b+.235,z+1.55],[.332,.445,.359])
+    m.housing(upholstery,0x326dac,[x,b+.478,z+1.536],[.503,.091,.47],.041)
+    m.housing(upholstery,0x326dac,[x,b+.824,z+1.876],[.51,.694,.098],.045)
     return
   }
   instrument(m,x-.298,b,z,'speed')

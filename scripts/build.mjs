@@ -3,14 +3,15 @@ import {readFile,writeFile,copyFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 
 const common={configFile:false,logLevel:'warn'}
-await build({...common,build:{outDir:'dist/client',emptyOutDir:true,chunkSizeWarningLimit:950,target:'es2022'}})
+await build({...common,build:{outDir:'dist/client',emptyOutDir:true,rolldownOptions:{input:['index.html','tokyo.html']},chunkSizeWarningLimit:950,target:'es2022'}})
 await copyFile('LICENSE','dist/client/licenses/MIT.txt')
 await copyFile('ASSETS.md','dist/client/licenses/ASSETS.md')
-const shell=await readFile('dist/client/index.html','utf8')
+const shell=await readFile('dist/client/tokyo.html','utf8')
+const seoul=await readFile('dist/client/index.html','utf8')
 await build({...common,publicDir:false,plugins:[{
   name:'embedded-index',
   resolveId(id){if(id==='virtual:game-index')return '\0game-index'},
-  load(id){if(id==='\0game-index')return 'export default '+JSON.stringify(shell)}
+  load(id){if(id==='\0game-index')return 'export const koreanShell='+JSON.stringify(seoul)+';export default '+JSON.stringify(shell)}
 }],build:{
   outDir:'dist/server',emptyOutDir:true,target:'es2022',minify:true,
   lib:{entry:resolve('worker/index.js'),formats:['es'],fileName:()=> 'index.js'},

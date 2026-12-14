@@ -204,6 +204,17 @@ function endGear(m:CoachMesh,f:TrainSpec,g:CarSpace){
       }
       continue
     }
+    if(f.code==='K1'){
+      const old=f.number==='5111'||f.number==='311047'
+      const edge=old?.51:1.27
+      const row=(y:number,k:number):V[]=>[[d*(edge+k),y,front+.159],[d*1.409,y,front+.213],[d*1.517,y,front+.303],[d*1.55,y,front+.49],[d*1.55,y,front+.923]]
+      m.loft(paint,f.body,row(base+.011,0),row(old?.34:.556,-.072))
+      m.box(trim,old?0x686965:0x262626,[0,.311,front+.365],[2.482,.319,.245])
+      m.box(rubber,dark,[d*.882,.739,front+.149],[.35,.238,.236])
+      for(let k=0;k<5;k++)m.box(trim,0x515256,[d*.882,.642+k*.049,front+.021],[.328,.017,.056])
+      m.tube(rubber,0x232122,[[d*.385,.746,front],[d*.471,.532,front-.038],[d*.708,.462,front-.01],[d*.891,.534,front+.05],[d*.889,.672,front+.086]],.022,8)
+      continue
+    }
     // Plow/skirt is open at the coupler and follows the front corner taper.
     const bottom=f.code==='E'?.206:.185
     const top=base-.051
@@ -287,6 +298,16 @@ export function equipment(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
   if(cab)endGear(m,f,g)
   else connector(m,f,g.front,-1)
   if(f.wire) {
+    if(f.code==='K1'){
+      for(const z of (cab?[-7.58,-1.01,5.96]:[-4.67,4.67])){
+        m.housing(alloy,0xd3d4d2,[0,f.height+.142,z],[1.638,.443,2.747],.167)
+        for(const d of sides){
+          m.box(trim,0x45484a,[d*.823,f.height+.142,z],[.014,.196,1.769])
+          for(let j=0;j<6;j++)m.box(alloy,steel,[d*.835,f.height+.059+j*.034,z],[.021,.012,1.768])
+        }
+      }
+      return
+    }
     const low=f.code==='E',y=f.height
     for(const d of sides){
       const z=d*2.412

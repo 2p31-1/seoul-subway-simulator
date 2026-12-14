@@ -1,0 +1,26 @@
+"""Visible surface railways around the route, including non-passenger yards."""
+import gzip,json,math,osmium,sys
+from collections import defaultdict
+from pathlib import Path
+
+db=json.load(open('public/data/seoul.json'))
+base={(math.floor(x/250),math.floor(z/250)) for r in db.values() for leg in r['forward'] for x,z in leg}
+tiles={(a+i,b+j) for a,b in base for i in range(-2,3) for j in range(-2,3)}
+rows=defaultdict(list)
+stream=osmium.FileProcessor(sys.argv[1],osmium.osm.NODE|osmium.osm.WAY).with_locations()
+for w in stream.with_filter(osmium.filter.EntityFilter(osmium.osm.WAY)).with_filter(osmium.filter.TagFilter(('railway','rail'),('railway','light_rail'),('railway','subway'))):
+    if w.tags.get('tunnel') or w.tags.get('location')=='underground' or w.tags.get('bridge'):continue
+    pts=[complex((n.lon-126.978)*88400,(37.566-n.lat)*110990) for n in w.nodes if n.location.valid()]
+    for a,b in zip(pts,pts[1:]):
+        if abs(b-a)<.1:continue
+        count=math.ceil(abs(b-a)/18)
+        for i in range(count):
+            p=a+(b-a)*i/count
+            q=a+(b-a)*(i+1)/count
+            mid=(p+q)/2
+            cell=math.floor(mid.real/250),math.floor(mid.imag/250)
+            if cell not in tiles:continue
+            rows['%d,%d'%cell].append([round(t,1) for t in [p.real,p.imag,q.real,q.imag]])
+data=json.dumps(rows,separators=(',',':')).encode()
+Path('public/data/seoul-yards.bin').write_bytes(gzip.compress(data,mtime=0))
+print(len(rows),sum(map(len,rows.values())))

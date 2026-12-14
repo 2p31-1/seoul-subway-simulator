@@ -5,12 +5,15 @@ import {gapAt} from './way.ts'
 import {Riverside,arakawa,riverData} from './riverside.ts'
 import type {LightMode,Surfaces} from './materials.ts'
 
+import {seoulBridge} from './seoul-bridges.ts'
+import {mirrorLayer} from './seoul-facades.ts'
 import {spans} from './bridges.ts'
 
 /** Bridge landmarks at surveyed river crossings. Members use a repeating
  * Warren truss module, sized to the real rail corridor in metres. */
 function structure(c:Course,kit:Surfaces,start:number,end:number,truss:boolean){
   const b=new Batch(c,kit,'River crossing')
+  if(c.line.code.startsWith('K'))return seoulBridge(b,start,end)
   if(truss){
     const pitch=(end-start)/120
     const main=0xb8c9d1,trim=0x788a93
@@ -78,6 +81,9 @@ const waterPixel=`
 varying vec3 vPos;
 uniform float phase;
 uniform vec3 tint;
+uniform sampler2D reflectedCity;
+uniform mat4 mirrorVP;
+uniform float reflection;
 float randomWave(vec2 p){
   vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
   q+=dot(q,q.yzx+33.33);
@@ -109,12 +115,30 @@ void main(){
   light+=pow(max(0.,noise+.599),18.)*vec3(.27,.31,.36)*dist;
   light*=.95+.40*noise;
   light=mix(light,vec3(.284,.39,.45),smoothstep(160.,1850.,r)*.64);
-  gl_FragColor=vec4(light*tint,1.);
+  light*=tint;
+  if(reflection>0.){
+    vec4 projected=mirrorVP*vec4(vPos,1.);
+    vec2 uv=.5+.5*projected.xy/projected.w;
+    vec2 edge=min(uv,1.-uv);
+    float mask=smoothstep(.0,.06,min(edge.x,edge.y));
+    vec2 ripple=vec2(noise*.017,(noise+swell*.32-.16)*.095);
+    vec3 city=texture2D(reflectedCity,uv+ripple).rgb;
+    city+=texture2D(reflectedCity,uv+ripple*.52).rgb;
+    city+=texture2D(reflectedCity,uv+ripple*1.35).rgb;
+    light=mix(light,city*vec3(.27,.29,.31),reflection*mask*(.26+.66*f));
+  }
+  gl_FragColor=vec4(light,1.);
 }`
 export class Rivers{
   private material:T.ShaderMaterial
   private mapped?:Riverside
   private disposed=false
+  private mirror?:T.WebGLRenderTarget
+  private virtual=new T.PerspectiveCamera()
+  private lastEye=new T.Vector3(Infinity,0,0)
+  private lastView=new T.Quaternion()
+  private mirrorHeight=0
+  private mode?:LightMode
   private sections:[number,number][]=[]
   private meshes:T.Mesh[]=[]
   private banks:Batch[]=[]
@@ -126,19 +150,22 @@ export class Rivers{
   constructor(c:Course,kit:Surfaces,scene:T.Scene){
     this.c=c;this.kit=kit;this.scene=scene;this.events=spans(c)
     this.material=new T.ShaderMaterial({vertexShader:waterVertex,fragmentShader:waterPixel,uniforms:{
-      phase:{value:0},tint:{value:new T.Color(0xffffff)}
+      phase:{value:0},tint:{value:new T.Color(0xffffff)},
+      reflectedCity:{value:null},mirrorVP:{value:new T.Matrix4()},reflection:{value:0}
     }})
     for(const [a,z] of c.track.water??[]){
       if(arakawa(c,(a+z)/2))continue
       this.sections.push([a,z])
       const p=c.frame((a+z)/2)
       const low=Math.min(c.frame(a).y,c.frame(z).y)
-      const height=Math.min(1.4,low-2.85)
-      const water=new T.Mesh(new T.PlaneGeometry(2160,z-a),this.material)
+      const seoul=c.line.code.startsWith('K')
+      const height=Math.min(seoul?5.7:1.4,low-2.85)
+      const water=new T.Mesh(new T.PlaneGeometry(seoul?3600:2160,z-a+(seoul?1100:0)),this.material)
       water.rotation.set(-PI/2,p.yaw,0,'YXZ')
       water.position.set(p.x,height,p.z)
       this.meshes.push(water);scene.add(water)
       const bank=new Batch(c,kit,'Embankments')
+      if(seoul){this.banks.push(bank);continue}
       const rng=random(a)
       for(const o of [-1,1]){
         const x=p.x+p.dx*o*(z-a)/2,y=p.z+p.dz*o*(z-a)/2
@@ -176,11 +203,12 @@ export class Rivers{
     this.material.uniforms.tint.value.set(mode==='day'?0xe0efff:mode==='dusk'?0xc5a18e:0x223043)
     for(let i=0;i<this.meshes.length;i++){
       const [a,b]=this.sections[i]
-      const visible=a<d+360&&b>d-280
+      const visible=this.c.line.code.startsWith('K')?a<d+2160&&b>d-2160:a<d+360&&b>d-280
       this.meshes[i].visible=this.banks[i].group.visible=visible
     }
     this.events.forEach((q,i)=>{
-      const shown=q.a<d+(q.truss?830:475)&&q.b>d-(q.truss?670:335)
+      const shown=this.c.line.code.startsWith('K')?q.a<d+2160&&q.b>d-2160:
+        q.a<d+(q.truss?830:475)&&q.b>d-(q.truss?670:335)
       if(shown&&!this.current.has(i)){
         const bridge=structure(this.c,this.kit,q.a,q.b,q.truss)
         this.current.set(i,bridge);this.scene.add(bridge.group)
@@ -189,8 +217,47 @@ export class Rivers{
       }
     })
   }
+  // Render just the skyline from below the waterline. Projecting in world
+  // space keeps the reflected towers fixed as the cab turns. Reuse the
+  // small view between updates, while the waves themselves move every frame.
+  reflect(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,d:number,mode:LightMode){
+    const uniforms=this.material.uniforms
+    uniforms.reflection.value=0
+    if(!this.c.line.code.startsWith('K'))return
+    const i=this.sections.findIndex(([a,b])=>a-300<d&&b+300>d)
+    if(i<0)return
+    const [a,b]=this.sections[i],y=this.meshes[i].position.y
+    if(camera.position.y<y)return
+    uniforms.reflection.value=Math.min(1,(d-a+300)/150,(b-d+300)/150)
+    if(this.mode===mode&&this.mirrorHeight===y&&camera.position.distanceToSquared(this.lastEye)<121&&
+      camera.quaternion.angleTo(this.lastView)<.075)return
+    this.mode=mode;this.mirrorHeight=y
+    this.lastEye.copy(camera.position);this.lastView.copy(camera.quaternion)
+    const view=this.virtual
+    view.layers.set(mirrorLayer)
+    view.fov=Math.min(110,camera.fov+12);view.aspect=camera.aspect
+    view.near=.5;view.far=camera.far;view.updateProjectionMatrix()
+    const axis=camera.getWorldDirection(new T.Vector3())
+    axis.y=-axis.y
+    view.position.copy(camera.position);view.position.y=2*y-camera.position.y
+    view.lookAt(axis.add(view.position));view.updateMatrixWorld()
+    uniforms.mirrorVP.value.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse)
+    this.mirror??=new T.WebGLRenderTarget(480,256)
+    uniforms.reflectedCity.value=this.mirror.texture
+    for(const o of this.scene.children)if(o instanceof T.Light)o.layers.enable(mirrorLayer)
+    const previous=renderer.getRenderTarget(),shadows=renderer.shadowMap.autoUpdate
+    try{
+      renderer.shadowMap.autoUpdate=false
+      renderer.setRenderTarget(this.mirror)
+      renderer.render(this.scene,view)
+    }finally{
+      renderer.setRenderTarget(previous)
+      renderer.shadowMap.autoUpdate=shadows
+    }
+  }
   dispose(){
     this.disposed=true
+    this.mirror?.dispose()
     this.mapped?.dispose()
     this.material.dispose()
     for(const water of this.meshes){water.removeFromParent();water.geometry.dispose()}

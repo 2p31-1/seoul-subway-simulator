@@ -23,7 +23,7 @@ export function carSpace(f:TrainSpec,cab:boolean):CarSpace{
   const doorHeight=f.code==='E'?1.85:f.code==='G'?1.84:1.87
   return {front,back,cabBack,eave,ceiling,doorHeight,half:f.width/2}
 }
-export const painted=(f:TrainSpec)=>'GMA'.includes(f.code)?paint:alloy
+export const painted=(f:TrainSpec)=>('GMA'.includes(f.code)||f.number==='312025')?paint:alloy
 const gasket=0x182027
 const cream=0xe6e5df
 function bandProfile(f:TrainSpec):[number,number,number][]{
@@ -38,7 +38,12 @@ function bandProfile(f:TrainSpec):[number,number,number][]{
     case 'Z': return [[.38,.521,b],[.521,.622,a]]
     case 'S': return [[.29,.385,b],[.385,.654,a],[.654,.714,b]]
     case 'N': return [[.286,.371,a],[.371,.407,0xffffff],[.407,.434,0x737578],[.434,.473,0xefefeb],[.473,.561,b]]
-    default:return []
+    case 'K1':return []
+    case 'K2':case 'K4':return [[.281,.573,a],[.598,.653,b]]
+    case 'K3':case 'K5':case 'K8':return [[.355,.611,a],[.283,.314,b]]
+    case 'K6':case 'K7':return [[.394,.632,a],[.31,.364,b]]
+    case 'K9':return [[.253,.491,a],[.491,.661,b]]
+    default:return f.code.startsWith('K')?[[.32,.57,a],[.59,.66,b]]:[]
   }
 }
 function stripe(m:CoachMesh,f:TrainSpec,x:number,z0:number,z1:number){
@@ -79,7 +84,7 @@ function roofBands(m:CoachMesh,f:TrainSpec,x:number,z0:number,z1:number,eave:num
     b(.087,.008,band);b(.124,.087,accent)
   }
 }
-interface Bay {
+interface Bay { singlePane?:boolean;
   z0:number;z1:number;bottom:number;top:number
   wy:number;ww:number;wh:number;radius:number
   skin:Finish;color:number;inside:number;outer:number;inner:number
@@ -103,7 +108,7 @@ function panel(m:CoachMesh,p:Bay) {
   if(m.distant){
     m.ring(rubber,gasket,outside,center,wy,ww,wh,.002,.029,inside,.028,1)
     m.round(window,0x263747,inside,center,wy,ww-.057,wh-.057,.029,1)
-    if(ww>1.43)m.box(trim,0x495258,[outer,wy,center],[.016,wh-.028,.034])
+    if(ww>1.43&&!p.singlePane)m.box(trim,0x495258,[outer,wy,center],[.016,wh-.028,.034])
     return
   }
   const lip=sideAt(outer+dir*.004)
@@ -118,7 +123,7 @@ function panel(m:CoachMesh,p:Bay) {
   m.ring(rail,0xabb2b5,seal,center,wy,ww-.030,wh-.030,radius-.004,.014,glass,radius-.018,k)
   m.ring(rubber,0x1e2224,glass,center,wy,ww-.058,wh-.058,radius-.018,.007,glass,radius-.029,k)
   m.round(window,0x243e49,glass,center,wy,ww-.0715,wh-.0715,radius-.029,k)
-  if(ww>1.43){
+  if(ww>1.43&&!p.singlePane){
     const a=(outer+inner)*.5
     m.box(trim,0x5f6768,[a,wy,center],[Math.abs(outer-inner)+.004,wh-.032,.042])
     m.box(chrome,0xe2e6e4,[inner,wy-.007,center],[.012,wh-.065,.026])
@@ -129,8 +134,8 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
   const {half,doorHeight:dh,eave}=g
   const D=f.doorWidth,o=side*half,i=side*(half-.115),b=f.floor,top=b+dh
   const S=sideAt(o)
-  const doorColor=f.code==='A'?f.band:f.body
-  const liningColor='GHM'.includes(f.code)?0xe8e4dd:0xe1e1dc
+  const doorColor=f.code==='K1'?0xc8cfd4:f.code==='A'?f.band:f.body
+  const liningColor=f.code==='K1'?0xacadae:'GHM'.includes(f.code)?0xe8e4dd:0xe1e1dc
   m.sheet(painted(f),f.body,S,z-D/2,top,z+D/2,eave)
   m.sheet(lining,cream,sideAt(i),z-D/2,top,z+D/2,eave)
   m.sheet(painted(f),f.body,S,z-D/2,b-.225,z+D/2,b)
@@ -155,6 +160,13 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
     const frameTop=b+dh-.004
     const ww=Math.min(.565,w-.142),wy=b+1.25,wh=f.code==='M'?1.071:.946
     panel(m,{z0:lo,z1:hi,bottom:b+.013,top:frameTop,wy,ww,wh,radius:.086,outer,inner,skin:painted(f),color:doorColor,inside:liningColor})
+    if(f.code==='K1'){
+      const S=sideAt(outer+side*.003)
+      if(f.number==='311047'){
+        m.sheet(paint,0x204785,S,lo,b+.018,hi,b+.798)
+        m.sheet(paint,0xd75154,S,lo,b+1.746,hi,frameTop)
+      }else if(f.number!=='5111')m.sheet(paint,0xc13e41,S,lo,b+.672,hi,b+.708)
+    }
     m.box(rubber,0x161d1b,[side*(half-.055),b+dh/2,a],[.047,dh-.007,.012])
     m.box(trim,0xb2b9bf,[side*(half-.055),b+dh/2,h],[.044,dh-.007,.012])
     m.box(enamel,0xf6b700,[inner-side*.002,b+dh/2,a+d*.012],[.006,dh-.016,.015])
@@ -171,8 +183,13 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
   }
   const ledY=b+dh+.116
   const boardW=Math.min(D-.07,1.14)
+  if(f.code==='K1'||f.code==='K2'){
+    m.box(lining,0xe3e4df,[i-side*.024,ledY,z],[.056,.25,D+.05])
+    m.sticker(sticker,placard.ad1,sideAt(i-side*.055),z,ledY,side*1.162,.216)
+  }else{
   m.box(enamel,0x1c2225,[i-side*.024,ledY,z],[.049,.214,boardW+.029])
   if(!m.distant)m.sticker(monitor,screen.travel,sideAt(i-side*.05),z,ledY,side*boardW,.186)
+  }
   m.box(reverse?rearLamp:doorLamp,0xff7724,[i-side*.056,top+.006,z],[.012,.012,.28])
   if(m.detailed) {
     const metal=sideAt(i-side*.014)
@@ -259,12 +276,18 @@ export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,rev
       const len=v-a,mid=(a+v)/2,end=j===f.doors.length||j===0
       // Reserve a full door-leaf pocket on both sides so the panel never
       // slides across a clear saloon window, including the Tozai wide doors.
-      const width=Math.max(.0,Math.min(len-D-.106,end?1.19:2.34))
+      const width=Math.max(.0,Math.min(len-D-.106,end?1.19:f.code==='K1'?1.734:2.34))
       const wy=b+1.277
       const porthole=f.code==='M'&&end&&width>.74
-      panel(m,{z0:a,z1:v,bottom:b-.225,top:eave,wy,ww:porthole?.73:width,wh:porthole?.73:.916,radius:porthole?.359:.054,
+      panel(m,{z0:a,z1:v,bottom:b-.225,top:eave,singlePane:f.code==='K1'||f.code==='K2',wy,ww:porthole?.73:width,wh:porthole?.73:.916,radius:porthole?.359:.054,
         outer:o,inner:i,skin:finish,color:f.body,inside:['G','M'].includes(f.code)?0xf0e6df:0xe7e9e6})
       stripe(m,f,o,a,v)
+      if(f.code==='K1'){
+        if(f.number==='5111'||f.number==='311047'){
+          for(let k=0;k<6;k++)m.box(alloy,0xb1b3b2,[o+side*.006,b+.022+k*.122,mid],[.017,.022,len])
+        }
+        if(len>2)m.sticker(sticker,placard.ad7,sideAt(o+side*.004),mid,b+.379,side*.601,.202)
+      }
       if(f.code==='I'||f.code==='E'||f.code==='A'){
         const S=sideAt(o+side*.004)
         const color=f.code==='A'?0x85817f:f.band
@@ -285,8 +308,8 @@ export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,rev
       if(width>.4){
         m.box(rail,0xd5dbdb,[i-side*.008,wy-.482,mid],[.039,.025,width+.057])
         if(m.detailed){
-          if(!end)m.sticker(sticker,placard['ad'+((j+(side<0?1:3))%8)],sideAt(i-side*.004),v-.275,wy-.089,side*.258,.128)
-          if(j===1)m.sticker(sticker,placard.map,sideAt(i-side*.004),a+.24,wy+.11,side*.32,.219)
+          if(!end&&!/^K[12]$/.test(f.code))m.sticker(sticker,placard['ad'+((j+(side<0?1:3))%8)],sideAt(i-side*.004),v-.275,wy-.089,side*.258,.128)
+          if(j===1&&!/^K[12]$/.test(f.code))m.sticker(sticker,placard.map,sideAt(i-side*.004),a+.24,wy+.11,side*.32,.219)
           if(end)m.sticker(sticker,placard.access,sideAt(i-side*.006),mid,wy+.08,side*.327,.171)
         }
       }

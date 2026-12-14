@@ -3,6 +3,7 @@
  * marker lights), height the roof (excluding HVAC housings and pantographs).
  * See scripts/train/README.md for rolling stock references and approximations.
  */
+import {stock} from '../seoul/stock.ts'
 export interface TrainSpec {
   code:string
   series:string
@@ -31,9 +32,9 @@ const silver=0xc8d0d4
 function car(code:string, series:string, number:string, count:number, length:number, width:number,height:number,floor:number,gauge:number,
              doorCount:number,doorWidth:number,body:number,band:number,accent:number,seat:number,back:number,deck:number,grip:number){
   // The same door stations are used on every car, including the two end cars.
-  const pitch=code==='E'?5.11:code==='S'?4.82:doorCount===4?4.72:length===18?6:5.18
+  const pitch=code==='Ka'?4.22:code==='Kj'?4.45:code==='E'?5.11:code==='S'?4.82:doorCount===4?4.72:length===18?6:5.18
   const doors=Array.from({length:doorCount},(_,i)=>(i-(doorCount-1)/2)*pitch)
-  const wire=code==='M'||code==='G'?0:code==='E'?3.60:4.60
+  const wire=/^K[bj-np]/.test(code)||code==='M'||code==='G'?0:code==='E'?3.60:4.60
   fleet[code]={code,series,number,count,length,width,height,floor,gauge,wire,doors,doorWidth,body,band,accent,seat,back,deck,grip}
 }
 
@@ -51,8 +52,26 @@ car('I','6500','6510-8',8,20,2.78,3.63,1.13,1.067,4,1.30,silver,0x0068e8,0x124ea
 car('S','10-300','10-450',10,20,2.77,3.64,1.13,1.372,4,1.30,silver,0x7ebc31,0x285d93,0x467e77,0x519171,0x777c77,0xe9e8dd)
 car('E','12-600','12-691',8,16.5,2.49,3.138,.80,1.435,3,1.30,silver,0xb82c61,0xd87192,0x972b53,0xb63968,0x444b60,0xefede2)
 
-export function getTrainSpec(code:string):TrainSpec {
-  const spec=fleet[code==='Mb'?'M':code]
+for(const [code,[series,count,,body,band,accent,seat]] of Object.entries(stock)){
+  const small=/^K[bj-np]/.test(code)
+  const length=small?(code==='Kk'?17:code==='Kj'?11:13.6):code==='Ka'?18:20
+  car(code,series,code==='K1'?'312025':series.slice(0,-2)+'17',count,length,small?2.65:code==='Ka'?2.8:3.12,
+    small?3.51:3.75,small?.98:1.15,1.435,small?code==='Kk'?3:2:4,1.3,body,band,accent,seat,seat,0x858c93,0xececea)
+}
+
+car('KeX','1000','1017',6,20,3.12,3.75,1.15,1.435,2,1.3,0xe6eef2,0xe98231,0x305380,0x305380,0x426aa0,0x818a99,0xcccccc)
+fleet.KeX.doors=[-6.72,6.72]
+
+export const lineOneCars=['312025','311047','5111','312014'] as const
+export function getTrainSpec(code:string,vehicle?:string):TrainSpec {
+  const spec=fleet[code]??fleet[code.startsWith('K')?code.slice(0,2):code==='Mb'?'M':code]
   if(!spec) throw new RangeError('Unknown metro line '+code)
-  return {...spec,doors:spec.doors.slice()}
+  const count=code==='K1G'||code==='K2S'?4:code==='K2D'?6:spec.count
+  const result={...spec,count,doors:spec.doors.slice()}
+  if(spec.code==='K1'){
+    result.number=lineOneCars.find(n=>n===vehicle)??'312025'
+    result.series=result.number==='5111'?'5000':result.number.slice(0,3)+'000'
+    result.body=result.number==='312025'?0xe7e6e2:result.number==='312014'?0xa4a4a2:0xb3b4ae
+  }
+  return result
 }

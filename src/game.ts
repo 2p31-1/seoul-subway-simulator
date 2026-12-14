@@ -1,6 +1,8 @@
 import type {Network,Journey,Vehicle} from './lines.ts'
 import type {Mode} from './simulation.ts'
 export interface Host {
+  tracks?:Tracks
+  branch?:(sim:Simulation)=>void
   back:()=>void
   chart:(line:Journey['line'],d:number,dir:Journey['dir'])=>void
   restart:(mode:Mode,plan:Journey)=>void
@@ -13,7 +15,7 @@ export interface Host {
 }
 export type CameraType='cab'|'passenger'|'window'|'exterior'|'front'
 
-import {loadTracks,Course} from './course.ts'
+import {loadTracks,Course,type Tracks} from './course.ts'
 import {Simulation} from './simulation.ts'
 import {RailWorld} from './scene/world.ts'
 import {RailAudio} from './audio.ts'
@@ -56,7 +58,7 @@ export class Game {
   async open(){
     this.host.message(tr('線路を読み込み中','Loading tracks'))
     const initAudio=this.audio.init()
-    const tracks=await loadTracks()
+    const tracks=this.host.tracks??await loadTracks()
     if(this.abort.signal.aborted)return
     this.sim=new Simulation(new Course(this.plan.line,this.plan.dir,tracks),this.plan,this.mode)
     this.sim.driverAssist=prefs.assist
@@ -64,17 +66,23 @@ export class Game {
       this.audio.event(name,this.sim)
       if(name==='arrival')this.hud.arrival()
     }
-    this.hud=new Hud(this.game,this.sim,Date.now())
+    this.hud=new Hud(this.game,this.sim,this.plan.service?(this.plan.service.start-32400)*1000:Date.now())
     this.world=new RailWorld($<HTMLCanvasElement>('#view'),this.sim,this.net,this.mode==='ride'?'passenger':'cab',this.host.vehicles())
     this.hud.view(this.world.mode)
     this.world.onDrag=()=>{if(this.stage==='pause')this.world.render()}
     this.install()
     await Promise.all([this.world.open(this.host.message),initAudio])
   }
+  continueTrip(previous:Simulation){
+    this.sim.results=previous.results.slice()
+    this.sim.distanceTravelled=previous.distanceTravelled
+    this.sim.elapsed=previous.elapsed
+  }
   begin(){
     if(this.abort.signal.aborted)return
     this.stage='on';this.last=performance.now()
     this.hud.update(this.rate)
+    this.host.branch?.(this.sim)
     this.frame(this.last)
     if(!this.audioContext||!this.audio.ready)toast(tr('音声を開始できませんでした。サウンド設定をご確認ください。','Audio couldn’t start. Check your sound settings.'))
   }
@@ -98,7 +106,9 @@ export class Game {
       const n=(k:string)=>Number(this.keys.has(k))
       this.world.walk((n('KeyS')-n('KeyW'))*dt*1.57,(n('KeyD')-n('KeyA'))*dt)
     }
+    const phase=s.phase
     s.step(dt*this.rate)
+    if(s.phase!==phase)this.host.branch?.(s)
     this.world.render(t)
     if(t-this.lastUiTime>40||dt===0){
       this.hud.update(this.rate);this.lastUiTime=t
@@ -196,6 +206,8 @@ export class Game {
         toast(prefs.assist?tr('ブレーキ補助をオンにしました','Brake assist on'):tr('ブレーキ補助をオフにしました','Brake assist off'),1800);break
       case 'power':s.setNotch(s.notch+1);break
       case 'brake':s.setNotch(s.notch-1);break
+      case 'releaseBrake':if(s.notch<0)s.setNotch(s.notch+1);break
+      case 'applyBrake':if(s.notch>-8)s.setNotch(Math.min(0,s.notch)-1);break
       case 'neutral':s.setNotch(0);break
       case 'emergency':s.setNotch(-9);break
       case 'door':
@@ -205,6 +217,7 @@ export class Game {
         break
     }
     this.hud.update(this.rate)
+    if(k==='door')this.host.branch?.(s)
   }
   key(ev:KeyboardEvent){
     if(this.stage==='off'||this.stage==='loading')return
@@ -214,14 +227,15 @@ export class Game {
       if(!ev.repeat)this.togglePause()
       return
     }
-    if(this.stage!=='on')return
+    if(this.stage!=='on'||ev.ctrlKey||ev.metaKey||ev.altKey)return
     if(this.sim.mode==='ride'&&['KeyW','KeyS','KeyA','KeyD'].includes(code)){
       this.keys.add(code);return
     }
-    if(ev.repeat&&!['KeyW','KeyS','ArrowUp','ArrowDown'].includes(code))return
+    if(ev.repeat&&!['KeyW','KeyS','ArrowUp','ArrowDown','KeyQ','KeyZ','Comma','Period'].includes(code))return
     if(ev.repeat&&performance.now()-this.lastCamera<105)return
     if(ev.repeat)this.lastCamera=performance.now()
     const mapping:Record<string,string>={
+      KeyQ:'brake',KeyA:'neutral',KeyZ:'power',Comma:'releaseBrake',Period:'applyBrake',Slash:'emergency',
       ArrowUp:'power',KeyW:'power',ArrowDown:'brake',KeyS:'brake',
       KeyN:'neutral',Space:'door',KeyB:'emergency',KeyC:'swap',KeyH:'hide',KeyT:'speed',KeyL:'line',KeyG:'chart'
     }
@@ -235,6 +249,7 @@ export class Game {
     this.stage=end?'finish':'pause'
     this.keys.clear();this.clearRepeat();this.playAudio()
     this.hud.pause(end)
+    if(end)this.host.branch?.(this.sim)
   }
   autoPause(){
     if(this.stage==='on')this.pause()

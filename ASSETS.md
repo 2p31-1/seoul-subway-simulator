@@ -1,5 +1,7 @@
 # Code, media and data
 
+See [Seoul data and reference credits](public/licenses/seoul.md) for the Korean routes, schedules and satellite scenery.
+
 The MIT license in the repository root covers the original source code and accompanying software documentation. This includes the game logic, rendering code, procedural geometry, audio engine, server, tests and tools. Third-party software and the data and artwork described below have separate terms. Any rights already available under the original licenses remain in effect.
 
 ## Project media
