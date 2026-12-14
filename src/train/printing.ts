@@ -1,4 +1,4 @@
-import {metroDesk,metroTgis,metroSpeed,pressureGauge,arcSpeed} from './metro-display.ts'
+import {cabIndicators,cabLamps,annunciator,digitalRepeater,metroDesk,metroTgis,metroSpeed,pressureGauge,arcSpeed} from './metro-display.ts'
 import type {CabDisplay} from '../seoul/dispatch.ts'
 import { CanvasTexture, LinearFilter, SRGBColorSpace } from 'three'
 import {displayCode,displayLine,displayText,drawMark,drawOperator} from '../identity.ts'
@@ -32,6 +32,7 @@ const A:Record<string,Region>={
 for(let i=0;i<6;i++)A['switch'+i]=[1024+i%3*170,2560+Math.floor(i/3)*128,170,128]
 const D:Record<string,Region>={speed:[0,0,512,340], consist:[512,0,512,340],travel:[0,340,1024,288],
   speedReadout:[1024,214,128,60],car:[1024,0,128,128],carLabel:[1024,128,128,64]}
+for(let i=0;i<6;i++)D['indicator'+i]=[1024+21*i,192,21,22]
 for(let i=0;i<3;i++)D['dial'+i]=[1024,274+i*118,118,118]
 const rects=(regions:Record<string,Region>,width:number,height:number)=>{
   const output:Record<string,Rect>={}
@@ -320,9 +321,9 @@ function cabPrints(c:Ctx,spec:TrainSpec,destination:string,service:string,stops:
     })
   })
   if(metroDesk(spec.code)){
-    const lamps=['비상제동','출입문 닫힘','제동완해','확인','운전모드','경보']
+    const lamps=spec.code==='K2'?cabLamps:['비상제동','출입문 닫힘','제동완해','확인','운전모드','경보']
     lamps.forEach((s,i)=>draw(c,A['switch'+i],'#191d21',(w,h)=>{
-      c.fillStyle='#efeee6';c.font='600 41px "Seoul",sans-serif';c.fillText(s,w/2,h/2,w-8)
+      c.fillStyle='#efeee6';c.font='600 '+(spec.code==='K2'?54:41)+'px "Seoul",sans-serif';c.fillText(s,w/2,h/2,w-8)
     }))
   }
   draw(c,A.runSheet,'#e8e4d6',(w,h)=>{
@@ -388,6 +389,12 @@ function cabPrints(c:Ctx,spec:TrainSpec,destination:string,service:string,stops:
     text(c,tr('起 動　　中 立　　入','START     NEUTRAL     ON'),280,118,36,'#eeeae1',700,538)
   })
   draw(c,A.driver,'#eaebe2',()=>{
+    if(spec.code==='K2'){
+      c.translate(280,96);c.rotate(Math.PI/2)
+      text(c,'출입문 확인',0,-42,64,'#c53124',750,495)
+      text(c,'진로 및 계기 확인',0,39,54,'#202329',600,517)
+      return
+    }
     text(c,tr('指差確認','POINT & CALL'),280,56,59,'#af2925',750,530)
     text(c,tr('戸閉よし　進路よし','Check doors and route'),280,141,41,'#1d2632',700,532)
   })
@@ -517,7 +524,7 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
     const page=lcd?Math.floor(time/6)%16:0
     const displayKey=[next,atStation,doorSide,remaining<350,page,left>.01,right>.01].join('|')
     const side=left>.01?'左側':right>.01?'右側':''
-    const key=[Math.round(speed),notch,left>.01,right>.01,displayKey,limit,dispatch?.now,dispatch?.ato].join('|')
+    const key=[Math.round(speed),spec.code==='K2'&&speed>limit+.4,notch,left>.01,right>.01,displayKey,limit,dispatch?.now,dispatch?.ato].join('|')
     if(oldKey===key)return
     oldKey=key
     const station=stops.find(s=>s.name===next)
@@ -525,7 +532,11 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
     if(metroDesk(spec.code)){
       draw(c,D.speed,'#0c1522',()=>spec.code==='K6'?arcSpeed(c,speed,limit,notch,dispatch):metroSpeed(c,speed,limit,notch,!!side,dispatch))
       for(let i=0;i<3;i++)draw(c,D['dial'+i],'#191b1c',()=>pressureGauge(c,i,notch))
-      draw(c,D.speedReadout,'#100f16',(w,h)=>text(c,String(Math.round(speed)).padStart(3,'0'),w/2,h/2,49,'#ff3860'))
+      if(spec.code==='K2'){
+        draw(c,D.speedReadout,'#150c10',()=>digitalRepeater(c,speed))
+        cabIndicators(speed,limit,notch,!!side,atStation).forEach((on,i)=>
+          draw(c,D['indicator'+i],'#141517',()=>annunciator(c,i,on)))
+      }else draw(c,D.speedReadout,'#100f16',(w,h)=>text(c,String(Math.round(speed)).padStart(3,'0'),w/2,h/2,49,'#ff3860'))
     }else draw(c,D.speed,'#0c1522',()=>speedDial(c,speed,notch,['K6','K7','K8'].includes(spec.code)||spec.code==='N'||spec.code==='S',limit))
     draw(c,D.consist,'#101b25',()=>{
       if(metroDesk(spec.code))return metroTgis(c,spec,next,service,speed,notch,left,right,atStation,dispatch)

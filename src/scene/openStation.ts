@@ -4,6 +4,7 @@ import {support,supports,suspension,aerial} from './catenary.ts'
 import type {Course,Platform} from '../course.ts'
 import {hanLayout,hanSiding} from './han.ts'
 import {gapAt,sidingAt} from './way.ts'
+import {gaehwa} from './gaehwa.ts'
 
 type Signs=ReturnType<typeof signs>
 export type Apron={left:number,right:number,fence:number}
@@ -13,8 +14,8 @@ export type Apron={left:number,right:number,fence:number}
 export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number,s:number,f:number,
   width:number,line:number,a:number,z:number,leaves?:[Batch,Batch]){
   const x=edge+s*.18,top=f+2.27
-  const trim=labels.korail?0x175099:line
-  const metal=labels.korail?0xc6c8c8:0x9b9fa3
+  const trim=labels.warning?0x777a78:labels.korail?0x175099:line
+  const metal=labels.warning?0x48494b:labels.korail?0xc6c8c8:0x9b9fa3
   const xx=x-s*.12
   b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],metal)
   for(const v of [-1,1]){
@@ -50,9 +51,16 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       for(const h of [f+.156,top-.064])leaf.box('rubber',mid,px,h,.046,.082,span,0x202226)
       leaf.box('rubber',d+o*.034,px,f+1.16,.049,2.08,.064,0x1d2226)
       leaf.box('rubber',d+o*(width*.5-.032),px,f+1.16,.049,2.08,.059,0x1d2226)
-      leaf.box('paint',mid,px,f+1.036,.033,.058,span-.106,0xbfe1c8)
-      leaf.box('paint',d+o*.128,px,f+1.36,.04,.143,.098,0xf0f0f0)
-      leaf.box('paint',d+o*.128,px,f+1.344,.042,.051,.076,0x2760a1)
+      if(labels.warning){
+        leaf.box('paint',mid,px,f+1.036,.033,.036,span-.106,0x9c5148)
+        for(const k of [-1,1])leaf.face(labels.warning,mid,px+k*.024,f+1.38,.691,.207,k*HALF)
+        b.box('paint',mid,edge+s*.421,f+.016,.174,.014,.79,0xe5ac38)
+        for(const k of [-1,1])b.box('paint',mid+k*.187,edge+s*.571,f+.022,.069,.012,.48,0xe5ac38,s*k*.69)
+      }else{
+        leaf.box('paint',mid,px,f+1.036,.033,.058,span-.106,0xbfe1c8)
+        leaf.box('paint',d+o*.128,px,f+1.36,.04,.143,.098,0xf0f0f0)
+        leaf.box('paint',d+o*.128,px,f+1.344,.042,.051,.076,0x2760a1)
+      }
       b.box('base',d+o*(width*.5+.023),x,f+1.137,.235,2.274,.111,metal)
       b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
       b.box('base',d+o*width*.5,x,top+.33,.25,.657,.014,0x777f82)
@@ -69,6 +77,11 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
 type Bench=(d:number,x:number,s:number)=>void
 export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,gap:number,bench:Bench){
   const a=st.d-st.half,z=st.d+st.half
+  if(st.stop.code==='901'&&b.course.line.code==='K9'){
+    gaehwa(b,st,gap,f,labels,bench)
+    catenary(b,st,-2.53,gap+2.53,false,false)
+    return
+  }
   const hub=st.stop.name==='용산'
   const noryangjin=st.stop.name==='노량진'&&!!b.course.track.han
   const shed=b.course.line.code.startsWith('K2')&&greenSheds.has(st.stop.name)
@@ -759,6 +772,7 @@ function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:
   const a=st.d-st.half,z=st.d+st.half
   const approach=hub&&c.track.han
   supports(approach?st.d-174:a,approach?st.d+174:z,d=>{
+    if(c.line.code==='K9'&&st.stop.code==='901'&&(d-st.d)*c.dir < -70)return
     const gap=gapAt(c,d),siding=sidingAt(c,d)
     const han=hanLayout(c,d)
     const roads=han?[...han.positions,...hanSiding(c,d)]:[0,gap,...(siding?[siding,gap-siding]:[])]

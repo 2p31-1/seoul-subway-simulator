@@ -60,3 +60,32 @@ test('Line 2 elevated sheds run across the track centre with a glazed ridge',()=
     }
   }
 })
+test('Gaehwa depot remains on the same side from both directions, with a scissors before the turnout',()=>{
+  const coordinates=[]
+  for(const dir of [1,-1]){
+    const c=course('K9',dir)
+    const st=c.stations.find(s=>s.stop.code==='901')
+    const gap=gapAt(c,st.d)
+    const b=new Batch(c,{has:key=>['ballast','blade','depot ballast'].includes(key)})
+    const roads=[],crossings=[]
+    b.add=(_,key,matrix)=>{
+      const m=matrix.elements
+      assert.ok(m.every(Number.isFinite),key)
+      if(key==='depot ballast')roads.push(m.slice(12,15))
+    }
+    b.sweep=(key,a,z,profile,color,tile,step,shift)=>{
+      if(key==='chrome'&&shift){
+        const center=st.d+215*dir
+        assert.ok(a<center&&z>center)
+        assert.ok(Math.abs(shift(center)-gapAt(c,center)/2)<.001)
+        crossings.push(Math.sign(shift(z)-shift(a)))
+      }
+    }
+    openStation(b,st,[{left:st.edge,right:gap-st.edge,fence:0}],
+      {...labels,korail:false},c.line.train.floor-.026,gap,()=>{})
+    assert.ok(roads.length>25)
+    assert.deepEqual(crossings.sort(),[-1,-1,1,1])
+    coordinates.push(roads)
+  }
+  assert.deepEqual(coordinates[0],coordinates[1])
+})

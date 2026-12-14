@@ -131,6 +131,12 @@ export class SeoulLand{
   private sidetrack(b:Batch,row:number[]){
     const [x,z,u,v]=row,dx=u-x,dz=v-z
     const cx=(x+u)/2,cz=(z+v)/2,length=Math.hypot(dx,dz)
+    if(this.c.line.code==='K9'){
+      // Local coordinates along the depot throat. Gaehwa supplies the graded yard.
+      const dx=cx+16016,dz=cz+1380.1
+      const along=-.940686*dx+.339278*dz,across=-.339278*dx-.940686*dz
+      if(along>-155&&along<560&&across>-24&&across<133)return
+    }
     if(length<.4||this.envelope.floor(cx,cz,5,length,-Math.atan2(dx,dz))!==-Infinity)return
     const y=this.formation(x,z),h=this.formation(u,v)
     if(Math.abs(y-h)>.18*length||Math.min(y,h)<6&&this.water(cx,cz))return

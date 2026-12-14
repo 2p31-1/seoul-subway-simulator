@@ -1,4 +1,5 @@
 import {StationBoard} from './board.ts'
+import {FrontSide} from 'three'
 import {isKorail,koreanSigns,poster} from './koreanSigns.ts'
 import type {Course,Platform} from '../course.ts'
 import {type Network,isToei,type Line,type Stop,mainCode} from '../lines.ts'
@@ -41,7 +42,14 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const make=(id:string,w:number,h:number,draw:(ctx:Ctx,w:number,h:number)=>void,brightness=.97)=>{
     const key=code+'_'+st.index+'_'+id
     keys.push(key)
-    const paint=()=>kit.sign(key,canvasMap(w,h,draw),brightness)
+    const paint=()=>{
+      kit.sign(key,canvasMap(w,h,draw),brightness)
+      if(id==='warning'){
+        const sticker=kit.material(key)
+        sticker.side=FrontSide;sticker.alphaTest=.48
+      }
+      return key
+    }
     if(queue)queue.push(paint)
     else paint()
     return key
@@ -222,7 +230,20 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     }
   },.73)
   const header=ko?make('header',768,128,ko.header):undefined
-  const exterior=ko&&st.stop.name==='노량진'?make('exterior',1280,256,ko.stationFace):name
+  const gaehwa=line.code==='K9'&&code==='901'
+  const exterior=gaehwa?make('exterior',1280,256,(p,w,h)=>{
+    p.fillStyle='#252b30';p.fillRect(0,0,w,h)
+    disc(p,line,w*.135,h/2,91,'9')
+    text(p,'개화역',521,127,159,ivory,447)
+    text(p,'Gaehwa',997,138,95,ivory,397,'center',550,true)
+  }):ko&&st.stop.name==='노량진'?make('exterior',1280,256,ko.stationFace):name
+  const warning=gaehwa?make('warning',512,152,p=>{
+    p.fillStyle='#20222c';p.beginPath();p.roundRect(0,0,512,152,76);p.fill()
+    p.fillStyle='#ffe174';p.fill(new Path2D('M30 112L85 29L140 112Z'))
+    text(p,'!',85,87,62,'#24272c',34)
+    text(p,'발빠짐 주의!',319,59,58,'#ffdf73',316)
+    text(p,'Mind the gap',314,111,29,ivory,299,'center',550,true)
+  }):undefined
   const ads=ko?[0,1,2,3].map(i=>make('poster'+i,512,512,p=>poster(p,i),.9)):[]
   const towerAd=gangnam?make('tower',512,864,p=>{
     poster(p,0)
@@ -241,5 +262,5 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     p.fillStyle='#eaa42d';p.fillRect(0,0,w,h)
     text(p,'emart',w/2,h/2,157,'#3a3a35',w*.96,'center',800,true)
   }):undefined
-  return {name,nameFor,exterior,store,ads,towerAd,updateBoard,pole,platform,exit,map,led,stop,car,operator,mall,header,korail,refreshLanguage,dispose:()=>kit.remove(keys)}
+  return {name,nameFor,exterior,warning,store,ads,towerAd,updateBoard,pole,platform,exit,map,led,stop,car,operator,mall,header,korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

@@ -242,6 +242,15 @@ const shading=`
       float hood=1.0-.57*smoothstep(.84,1.11,cabinY)*dashboard;
       vec3 grazing=vec3(.017,.021,.022)*pow(1.0-max(0.0,dot(localEye,localN)),3.0);
       outgoingLight=outgoingLight*hood+grazing;
+      if(railProfile==6.0 && dashboard>.05) {
+        // Within the dark painted control desk the overhead tubes produce
+        // narrow, angle-dependent reflections on rounded edges and switches.
+        float lightPos=vCar.x+bounce.x*(2.08-cabinY)/max(.13,bounce.y);
+        float track=abs(abs(lightPos)-.57);
+        float stripe=1.0-smoothstep(.022,.095+min(.1,fwidth(lightPos)),track);
+        float gloss=(.004+.034*stripe+.011*pow(rim,2.0))*smoothstep(.05,.62,bounce.y);
+        outgoingLight+=dashboard*(vec3(.95,.97,.91)*gloss+diffuseColor.rgb*.23);
+      }
     }
     if(coat>3.5&&coat<4.5){
       float horizon=1.0-abs(localEye.y);
@@ -296,6 +305,12 @@ const labels=`
   if(vRail.w>10.5 && gl_FrontFacing)discard;
   if(lumen>1.15) {
     outgoingLight=diffuseColor.rgb*1.22+totalSpecular*.047;
+    if(railProfile==6.0&&vCar.z<1.05-railSize.z){
+      vec3 eyeRay=normalize(vCarEye);
+      vec3 r=reflect(-eyeRay,normalize(vCarNormal));
+      float strip=1.0-smoothstep(.015,.18,abs(.313-r.x*.75-r.y*.47));
+      outgoingLight+=vec3(.88,.89,.79)*(.004+.018*strip);
+    }
   } else if(lumen>.35) {
     outgoingLight=diffuseColor.rgb*.575+totalDiffuse*.14+totalSpecular*.11;
   } else if(lumen>.18) {
@@ -419,7 +434,7 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
   const bays=new Vector4(spec.doors[0],spec.doors[1]-spec.doors[0],spec.doorWidth/2,0)
   const seat=new Color(spec.back)
   const cloth=spec.code==='K1'?4:spec.code==='G'?0:'MYS'.includes(spec.code)?1:'HCTI'.includes(spec.code)?2:3
-  const profile=({G:1,M:2,H:3,E:4,Kj:5,Kn:5,Kk:5} as Record<string,number>)[spec.code]??0
+  const profile=({G:1,M:2,H:3,E:4,Kj:5,Kn:5,Kk:5,K2:6} as Record<string,number>)[spec.code]??0
   const benchLength=bays.y-spec.doorWidth-.222
   const pitch=benchLength/Math.max(1,Math.round(benchLength/.457))
   const motion=new Vector4()

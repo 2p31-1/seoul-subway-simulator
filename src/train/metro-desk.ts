@@ -1,3 +1,4 @@
+import {metroWorktop} from './line2-controls.ts'
 import {CanvasTexture,Group,Mesh,MeshBasicMaterial,PlaneGeometry,SRGBColorSpace} from 'three'
 import type {CabDisplay} from '../seoul/dispatch.ts'
 import {runCard,trafficDisplay} from './metro-display.ts'
@@ -11,11 +12,14 @@ type Name=keyof typeof panel
 
 // Left and right consoles wrap around the seat. Both the rendered video plane
 // and its bezel use the same surface, including the slope of the fascia.
-export function fascia(x:number,b:number,z:number,key:Name,depth=0,six=false):Surface{
+export function fascia(x:number,b:number,z:number,key:Name,depth=0,six=false,two=false):Surface{
   // Line 6's overhead location tablet has its own stand. The original
   // desk carries a paper card to the right of the air gauges.
   if(six&&key==='map')return (u,v)=>[x+.931+u*.76,b+1.226+v*.73,z+.786+.264*u-.082*v+depth]
   if(six&&key==='sheet')return (u,v)=>[x+.86+u,b+.875+v,z+.834+.467*u-.45*v+depth]
+  // The clip sits forward of the location monitor. Rotate the
+  // paper toward the driver's eye independently of the deeper CRT housing.
+  if(two&&key==='sheet')return (u,v)=>[x+1.278+u,b+.849+v,z+1.055+.899*u-.286*v+depth]
   const [center,width,slope]=panel[key]
   const dz=key==='sheet'?.291:key==='map'?.08:0
   const tilt=key==='sheet'?.48:.358
@@ -38,14 +42,14 @@ export class RouteMonitor {
   private material:MeshBasicMaterial
   private views:Mesh[]=[]
   private key=''
-  constructor(parent:Group,x:number,b:number,z:number,six:boolean){
+  constructor(parent:Group,x:number,b:number,z:number,six:boolean,two=false){
     this.canvas.width=1200;this.canvas.height=594
     this.map=new CanvasTexture(this.canvas)
     this.map.colorSpace=SRGBColorSpace;this.map.anisotropy=4
     this.material=new MeshBasicMaterial({map:this.map,toneMapped:false})
     for(const name of ['map','sheet'] as const){
       const paper=name==='sheet',g=new PlaneGeometry()
-      mountPlane(g,fascia(x,b,z,name,.025,six),paper?.178:.366,paper?.368:.251)
+      mountPlane(g,fascia(x,b,z,name,.025,six,two),paper?two?.192:.178:.366,paper?.368:.251)
       const uv=g.getAttribute('uv')
       for(let i=0;i<4;i++)uv.setX(i,(paper?896+304*uv.getX(i):896*uv.getX(i))/1200)
       const m=new Mesh(g,this.material)
@@ -72,8 +76,8 @@ export class RouteMonitor {
   }
 }
 
-export function metroConsole(m:CoachMesh,x:number,b:number,z:number,six:boolean){
-  const face=(key:Name,d=0)=>fascia(x,b,z,key,d,six)
+export function metroConsole(m:CoachMesh,x:number,b:number,z:number,six:boolean,two=false){
+  const face=(key:Name,d=0)=>fascia(x,b,z,key,d,six,two)
   const gauges=six?'consist':'pressure'
   if(six){
     m.rod(rail,black,[x+.917,b+.713,z+.62],[x+.917,b+1.23,z+.686],.035,12)
@@ -85,18 +89,37 @@ export function metroConsole(m:CoachMesh,x:number,b:number,z:number,six:boolean)
     m.rod(rubber,black,[a-r*.65,h,t+.004],[a+r*.65,h,t+.004],.0007,4)
   }
   for(const key of Object.keys(panel) as Name[]){
-    const [,w]=panel[key],h=key==='sheet'?.405:.323,f=face(key)
+    const w=two&&key==='sheet'?.212:panel[key][1],h=key==='sheet'?.405:.323,f=face(key)
     const frame=(s:Surface)=>[s(-w/2,h/2),s(w/2,h/2),s(w/2,-h/2),s(-w/2,-h/2)]
     const back=frame(f).map(([a,y,t]):V=>[a,y,six&&key==='map'?t-.046:z+.472])
     m.loft(desk,0x30343a,frame(f),back,true)
-    m.round(control,0x1c2025,f,0,0,w,h,.009)
+    m.round(control,two?0x343739:0x1c2025,f,0,0,w,h,.009)
+    if(two&&key!=='sheet'){
+      // Rolled threshold below the windscreen and the thin silver
+      // edging around the removable metal instrument plates.
+      m.rod(control,0x333535,face(key,.014)(-w/2,h/2),face(key,.014)(w/2,h/2),.012,14)
+      m.rod(rail,0x888681,face(key,.008)(-w/2,-h/2),face(key,.008)(w/2,-h/2),.004,9)
+    }
     m.ring(trim,0x53585e,face(key,.003),0,0,w-.004,h-.004,.007,.004,face(key,.008))
     for(const i of sides)for(const j of sides)bolt(face(key,.009),i*(w/2-.015),j*(h/2-.014))
     if(key==='lamps'||key===gauges)continue
     if(key==='sheet'){
-      m.round(board,0xb6b6ad,face(key,.022),0,0,.184,.376,.002)
+      m.round(board,0xb6b6ad,face(key,.022),0,0,two?.198:.184,.376,.002)
+      if(two){
+        m.round(trim,0x606365,face(key,.027),0,.186,.122,.021,.003)
+        for(const d of sides){
+          m.rod(rail,steel,face(key,.033)(d*.044,.188),face(key,.034)(d*.044,.177),.004,8)
+          m.rod(rail,steel,face(key,.03)(d*.075,-.187),face(key,.03)(d*.097,-.167),.002,8)
+        }
+      }
       m.rod(chrome,steel,face(key,.029)(-.05,.186),face(key,.029)(.05,.186),.009,10)
       continue
+    }
+    if(two&&key==='map'){
+      // Recessed barrel lock in the tablet's right border.
+      const a=face(key,.003)(.192,-.098),q=face(key,.017)(.192,-.098)
+      m.rod(rail,steel,a,q,.008,12)
+      m.rod(trim,black,q,face(key,.018)(.192,-.098),.004,10)
     }
     const width=key==='cctv'?.368:key==='map'?.366:w-.043,height=key==='cctv'?.23:.251
     m.ring(rail,0x53585b,face(key,.008),0,0,width+.023,height+.025,.005,.009,face(key,.018))
@@ -113,19 +136,43 @@ export function metroConsole(m:CoachMesh,x:number,b:number,z:number,six:boolean)
     const [cx,cy,cz]=meter(u,.058,0,0)
     m.sticker(monitor,screen['dial'+(i+1)],flatAt(cz),cx,cy,.109,.109)
     m.ring(chrome,steel,flatAt(cz+.001),cx,cy,.118,.118,.058,.006)
+    if(two){
+      m.ring(rail,0xa9a89e,flatAt(cz+.002),cx,cy,.123,.123,.061,.004,flatAt(cz+.004))
+      for(const d of sides)bolt(flatAt(cz+.003),cx+d*.056,cy,.002)
+    }
   }
   const lamp=(key:Name,u:number,v:number,r:number,c:number,on:boolean)=>{
     m.rod(trim,0x424747,face(key,.002)(u,v),face(key,.024)(u,v),r+.005,18)
     m.rod(chrome,steel,face(key,.024)(u,v),face(key,.028)(u,v),r+.002,18)
     m.rod(on?light:control,c,face(key,.028)(u,v),face(key,.036)(u,v),r,18)
   }
-  for(const side of sides)lamp(gauges,side*.137,-.081,.023,0xf7ba33,true)
+  for(const side of sides){
+    const u=side*(two?.109:.137)
+    lamp(gauges,u,-.081,two?.016:.023,two?0xe8ae2b:0xf7ba33,true)
+    if(two){
+      m.ring(rail,steel,face(gauges,.021),u,-.081,.057,.064,.006,.004)
+      for(let j=0;j<3;j++)lamp(gauges,side*.168,-.114+.032*j,.007,[0x7e3430,0x39835e,0x453633][j],false)
+    }
+  }
   m.round(rubber,0x07090a,face(gauges,.014),0,-.081,.133,.057,.008)
   m.sticker(monitor,screen.speedReadout,face(gauges,.016),0,-.081,.12,.045)
   for(let i=0;i<6;i++){
     const u=(i%3-1)*.072,v=i<3?.081:-.034
-    lamp('lamps',u,v,i===1||i>=3?.015:.023,[0x861d1b,0x20aa72,0x7f201b,0x29ad76,0xe9ae2a,0xecb836][i],i>=3)
-    m.sticker(board,placard['switch'+i],face('lamps',.012),u,v-.052,.064,.023)
+    if(two){
+      const r=i===0||i===2?.025:.018
+      m.rod(control,0x151719,face('lamps',.003)(u,v),face('lamps',.025)(u,v),r+.006,24)
+      m.rod(rail,steel,face('lamps',.025)(u,v),face('lamps',.03)(u,v),r+.003,24)
+      const [cx,cy,cz]=face('lamps',.035)(u,v)
+      m.rod(rubber,black,face('lamps',.03)(u,v),[cx,cy,cz],r,24)
+      // Pushbutton lenses are perpendicular to the switch barrels. The
+      // sloped fascia would cut through their upper half at this depth.
+      m.sticker(monitor,screen['indicator'+i],flatAt(cz+.0015),cx,cy,r*1.89,r*1.89)
+      if(i>3){
+        m.ring(rail,0xa1a2a1,face('lamps',.031),u,v,.052,.052,.007,.004)
+        for(const d of sides)m.rod(rail,steel,face('lamps',.032)(u+d*.023,v-.021),face('lamps',.032)(u+d*.023,v+.021),.003,7)
+      }
+    }else lamp('lamps',u,v,i===1||i>=3?.015:.023,[0x861d1b,0x20aa72,0x7f201b,0x29ad76,0xe9ae2a,0xecb836][i],i>=3)
+    m.sticker(board,placard['switch'+i],face('lamps',.012),u,v-.052,.064,two?.036:.023)
   }
   for(let i=-5;i<=5;i++)m.round(light,0x74b785,face('cctv',.023),i*.029,.132,.022,.01,.002)
   // Continuous worktop under the two return wings and the horizontal bank
@@ -139,25 +186,36 @@ export function metroConsole(m:CoachMesh,x:number,b:number,z:number,six:boolean)
   }
   m.housing(desk,0x24262c,[x+.041,b+.639,z+.858],[2.147,.148,.414],.02,'y')
   m.housing(control,0x15181e,[x+.012,b+.715,z+.886],[1.914,.013,.318],.006,'y')
-  m.box(chrome,steel,[x-.019,b+.726,z+.883],[.102,.009,.254])
-  m.box(rubber,black,[x-.019,b+.733,z+.883],[.074,.007,.235])
-  for(let i=0;i<9;i++)m.box(board,0xbcbba7,[x+.025,b+.732,z+.787+i*.023],[.009,.002,.003])
-  for(let i=0;i<7;i++)for(let j=0;j<2;j++){
-    const a=x-.617+.065*i,t=z+.823+.092*j
-    m.rod(chrome,steel,[a,b+.717,t],[a,b+.748,t],.022,14)
-    m.rod(control,[0x272832,0x8e2224,0x246e47,0xe1ac32][(i+3*j)%4],[a,b+.748,t],[a,b+.758,t],.018,14)
-    m.box(board,0xd2d1cb,[a,b+.725,t+.034],[.041,.003,.013])
+  if(two){
+    // Chamfered edge and support under the right return. The tilted
+    // timetable clamps to this wing rather than hovering over the floor.
+    const outer=face('sheet')
+    const a=outer(-.096,-.201),v=outer(.096,-.201)
+    m.quad(desk,0x35373b,[x+.971,b+.67,z+.818],a,v,[x+.971,b+.67,z+1.034])
+    m.rod(control,0x3f4240,[x+.971,b+.642,z+1.034],v,.009,9)
+    metroWorktop(m,x,b,z)
   }
-  m.sticker(board,placard.cabStrip,topAt(b+.724),x+.375,z+.887,.465,-.133)
-  for(let i=0;i<8;i++){
-    const a=x+.171+i*.058
-    m.rod(chrome,steel,[a,b+.726,z+.887],[a,b+.744,z+.887],.017,9)
-    m.rod(trim,i===5?0xc5281c:0x383e44,[a,b+.743,z+.887],[a,b+.781,z+.904],.01,10)
+  else{
+    m.box(chrome,steel,[x-.019,b+.726,z+.883],[.102,.009,.254])
+    m.box(rubber,black,[x-.019,b+.733,z+.883],[.074,.007,.235])
+    for(let i=0;i<9;i++)m.box(board,0xbcbba7,[x+.025,b+.732,z+.787+i*.023],[.009,.002,.003])
+    for(let i=0;i<7;i++)for(let j=0;j<2;j++){
+      const a=x-.617+.065*i,t=z+.823+.092*j
+      m.rod(chrome,steel,[a,b+.717,t],[a,b+.748,t],.022,14)
+      m.rod(control,[0x272832,0x8e2224,0x246e47,0xe1ac32][(i+3*j)%4],[a,b+.748,t],[a,b+.758,t],.018,14)
+      m.box(board,0xd2d1cb,[a,b+.725,t+.034],[.041,.003,.013])
+    }
+    m.sticker(board,placard.cabStrip,topAt(b+.724),x+.375,z+.887,.465,-.133)
+    for(let i=0;i<8;i++){
+      const a=x+.171+i*.058
+      m.rod(chrome,steel,[a,b+.726,z+.887],[a,b+.744,z+.887],.017,9)
+      m.rod(trim,i===5?0xc5281c:0x383e44,[a,b+.743,z+.887],[a,b+.781,z+.904],.01,10)
+    }
+    for(let i=0;i<4;i++)for(let j=0;j<3;j++)
+      m.box(control,0x48505a,[x-.883+i*.049,b+.734,z+.83+j*.066],[.044,.024,.058])
+    m.rod(rail,steel,[x+.708,b+.724,z+.926],[x+.708,b+.756,z+.926],.048,16)
+    m.rod(control,0x8a1e24,[x+.708,b+.75,z+.926],[x+.708,b+.788,z+.926],.036,16)
   }
-  for(let i=0;i<4;i++)for(let j=0;j<3;j++)
-    m.box(control,0x48505a,[x-.883+i*.049,b+.734,z+.83+j*.066],[.044,.024,.058])
-  m.rod(rail,steel,[x+.708,b+.724,z+.926],[x+.708,b+.756,z+.926],.048,16)
-  m.rod(control,0x8a1e24,[x+.708,b+.75,z+.926],[x+.708,b+.788,z+.926],.036,16)
   m.box(desk,black,[x,b+.235,z+1.55],[.332,.445,.359])
   m.housing(upholstery,0x326684,[x,b+.478,z+1.536],[.503,.091,.47],.041)
   m.housing(upholstery,0x326684,[x,b+.824,z+1.876],[.51,.694,.098],.045)

@@ -145,6 +145,12 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
   if(t.wire){
     const h=t.wire
     if(ground&&korean){
+      if(c.line.code==='K9'&&m.stop.code==='901'){
+        const end=m.d-c.dir*85
+        a=c.dir>0?Math.max(a,end):a
+        z=c.dir<0?Math.min(z,end):z
+        if(z<=a)return
+      }
       aerial(b,a,z,x0,covered)
       return
     }
@@ -359,6 +365,12 @@ function viaduct(b:Batch,a:number,z:number){
   for(const side of [-1,1]){
     const edge=side*2.48
     const x0=side===-1?(d:number)=>leftEdge(c,d):(d:number)=>rightEdge(c,d)
+    if(c.line.code==='K9'&&yard.stop.code==='901'&&Math.abs(mid-yard.d)<390){
+      // The throat at Gimpo depot shares an at-grade ballast bed with the sidings.
+      const x=side*2.4
+      b.sweep('stone',a,z,[[x-1.1,-.49],[x+1.1,-.49]],0x918471,1.8,2,x0)
+      continue
+    }
     if(openBank){
       verge(b,a,z,side,x0)
       const profile:ProfilePoint[]=[[1.72,-.31,.55],[2.53,-.44],[3.06,-.48],[4.8,-1.64,.56],[9.1,-8.2,.47],[13,-17,.4]]
@@ -379,6 +391,7 @@ function viaduct(b:Batch,a:number,z:number){
   }
   if(c.line.code.startsWith('K')){
     supports(a,z,d=>{
+      if(c.line.code==='K9'&&yard.stop.code==='901'&&(d-yard.d)*c.dir < -70)return
       const rails=sharedRoute(c,d)?[0]:[0,gapAt(c,d)]
       if(splitAt(c,d))rails.push(sidingAt(c,d),gapAt(c,d)-sidingAt(c,d))
       support(b,d,rails,leftEdge(c,d)-2.41,rightEdge(c,d)+2.41)

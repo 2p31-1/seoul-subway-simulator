@@ -73,6 +73,10 @@ export function metroTgis(p:Ctx,f:TrainSpec,next:string,number:string,speed:numb
   const info=['열번 '+(display?.number||number),f.number+'호',display?.ato?'자동':'수동',display?time(display.now):'',
     stopped?'정차':'다음 역',next,'주간제어기',handle(notch)]
   info.forEach((s,i)=>cell(63+i%4*112,3+(i>>2)*26,112,25,s,'#233c58',i>3?gold:cyan))
+  const two=f.code==='K2'
+  const closed=left<=.01&&right<=.01
+  const rows=two?[notch>0,notch<0,closed,stopped]:[notch>0,notch<0,!left&&!right,notch===-9]
+  const values=[notch>0?handle(notch):'—',notch<0?handle(notch):'완해',closed?'닫힘':'열림',stopped?'정차':'운행']
   const dx=453/f.count
   for(let i=0;i<f.count;i++){
     const x=54+i*dx
@@ -86,10 +90,16 @@ export function metroTgis(p:Ctx,f:TrainSpec,next:string,number:string,speed:numb
         rect(p,x+d*j,115+n*19,d-2,16,door>.01?gold:'#537b84')
       }
     }
-    for(const [j,on] of [notch>0,notch<0,!left&&!right,notch===-9].entries())
-      rect(p,x,162+j*24,dx-2,20,on?(j===3?'#eb4d3e':green):'#334865')
+    for(const [j,on] of rows.entries()){
+      const y=162+j*24
+      const lit=two?j===1&&notch===-9?'#f96454':'#9ade53':j===3?'#eb4d3e':green
+      rect(p,x,y,dx-2,20,on?lit:'#334865')
+      if(two){
+        label(p,values[j],x+(dx-2)/2,y+11,15,on?ink:'#c7d5e6',dx-6,600)
+      }
+    }
   }
-  for(const [i,s] of ['편성','좌문','우문','역행','제동','닫힘','비상'].entries())
+  for(const [i,s] of ['편성','좌문','우문','역행','제동',two?'출입':'닫힘',two?'운행':'비상'].entries())
     label(p,s,27,i===0?90:i<3?104+i*19:100+i*24,15,white,47)
   const call=display?.calls.find(c=>c.name===next&&(c.departure||c.arrival)>=display.now-30)
   const row=call?[next,'도착 '+(call.arrival?time(call.arrival):'—'),'출발 '+(call.departure?time(call.departure):'—')]:
@@ -191,13 +201,16 @@ export function runCard(p:Ctx,display:CabDisplay,next:string,code:string){
   }
   const i=arr.findIndex(c=>c.name===next&&(free||(c.departure||c.arrival)>=display.now-60))
   const selected=i<0?arr.findLastIndex(c=>c.name===next):i
-  const first=Math.max(0,selected-3)
+  const first=Math.max(0,code.startsWith('K2')?Math.min(selected-3,arr.length-16):selected-3)
   const lines=arr.slice(first,first+16)
   for(const [i,s] of ['역  명','도  착','출  발'].entries())label(p,s,53+i*98,102,16,ink)
   lines.forEach((c,i)=>{
     const y=119+28*i
-    if(first+i===selected)rect(p,6,y,292,28,'#ffcea9')
-    label(p,c.name,55,y+15,15,ink,90)
+    if(first+i===selected){
+      rect(p,6,y,292,28,'#ffcea9')
+      if(code.startsWith('K2'))rect(p,6,y,97,28,'#d55346')
+    }
+    label(p,c.name,55,y+15,code.startsWith('K2')?16:15,first+i===selected&&code.startsWith('K2')?white:ink,90)
     label(p,c.arrival?time(c.arrival):'—',152,y+15,17,ink,88)
     label(p,c.departure?time(c.departure):'—',249,y+15,17,ink,88)
     stroke(p,'#91958e',1,6,y,298,y)
@@ -249,4 +262,27 @@ export function arcSpeed(p:Ctx,speed:number,limit:number,notch:number,display?:C
   label(p,'제한',456,46,20)
   label(p,String(limit),458,82,32,gold,81)
   label(p,display?time(display.now):'',256,316,22)
+}
+
+// Indicators use the same door thresholds and speed rounding as the LCD.
+// Their meanings follow available simulation signals, not individual relays.
+export const cabLamps=['비상제동','출입문 닫힘','속도 초과','역행','제동','정차']
+export function cabIndicators(speed:number,limit:number,notch:number,open:boolean,stopped:boolean){
+  return [notch===-9,!open,limit>0&&speed>limit+.4,notch>0,notch<0,stopped]
+}
+export function annunciator(p:Ctx,i:number,on:boolean){
+  const c=i===0||i===2?'#ff4430':i===1||i===3?'#34ef9d':'#ffcc34'
+  const off=i===0||i===2?'#702620':i===1||i===3?'#135337':'#7a531c'
+  disc(p,10.5,11,8.25,on?c:off)
+  disc(p,9,8.5,5.6,on?'rgba(255,255,194,.26)':'rgba(248,246,213,.065)')
+  disc(p,8,6,2.4,'rgba(255,255,255,.23)')
+}
+export function digitalRepeater(p:Ctx,speed:number){
+  const digits=String(Math.round(speed)).padStart(3,'0')
+  const masks=[63,6,91,79,102,109,125,7,127,111]
+  for(let i=0;i<3;i++){
+    const x=15+i*34,mask=masks[Number(digits[i])]
+    const segments=[[0,8,21,8],[22,9,22,28],[22,31,22,51],[0,52,21,52],[0,31,0,51],[0,9,0,28],[0,30,21,30]]
+    segments.forEach(([x0,y0,x1,y1],j)=>stroke(p,mask&(1<<j)?'#ff3063':'#401928',5,x+x0,y0,x+x1,y1))
+  }
 }

@@ -65,3 +65,9 @@
 - [지상역 주행 장면](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=3594s), [역사 참고 영상 1](https://www.youtube.com/watch?v=SpviukGfpmQ), [영상 2](https://www.youtube.com/watch?v=Pe3aee7BBjw), [영상 3](https://www.youtube.com/watch?v=5wGPoBolOuI)을 대조했습니다. 2호선 성수·구의·강변·뚝섬·잠실나루 등은 역마다 차양과 기둥 형상을 달리했습니다.
 - [인천연구원 경전철 자료](https://www.ii.re.kr/storage/board/basic/2025/06/18/BASIC_ATTACH_1750242906429.pdf#page=28)와 [철도산업정보센터 차량도감](https://www.kric.go.kr/jsp/board/portal/sub02/rcd/railDogam6Detail.jsp?p_id=A030504001&seq=89)을 참고했습니다. 의정부경전철은 2량 총장 26.14 m를 사용했고 연결기, 문 간격과 실내 치수는 추정했습니다.
 - [경강선 계획 자료](https://frdb2.ivyro.net/154.htm), [371000호대](https://itwiki.kr/w/한국철도공사_371000호대_전동차), [361000호대](https://itwiki.kr/w/한국철도공사_361000호대_전동차)의 영업 최고속도를 참고해 경강선과 경춘선은 터널을 포함해 상한을 110 km/h로 두었습니다. 실제 지점별 속도표는 확보하지 못해 곡선에서는 게임 선형에서 계산한 권장 속도에 따라 감속합니다.
+
+## 차량기지, 강변과 객실
+
+- 9호선 개화역은 [김포공항에서 진입](https://www.youtube.com/watch?v=1dCc7_OklwE&t=257s), [차량기지와 승강장](https://www.youtube.com/watch?v=F3eXA1j1wWw&t=87s), [반원형 지붕](https://www.youtube.com/watch?v=m8zceTXHcBU&t=130s), [안전문 표지](https://www.youtube.com/watch?v=qI9EvkYQhg0&t=17s)를 참고했습니다. 교차선과 유치선은 경관용입니다. 실제 열차의 승강장 변경과 입출고 운전은 구현하지 않았습니다.
+- [이촌동에서 본 한강](https://www.youtube.com/watch?v=BL5W_VNoN0A&t=88s), [무궁화호 후방 영상](https://www.youtube.com/watch?v=11Lu96qJOYE&t=309s), [파크원 설계사 자료](https://rshp.com/projects/mixed-use/parc-1/), [서울시 원효대교 자료](https://futureheritage.seoul.go.kr/futureHeritageMeet/futureHeritage/view.do?htNo=306)를 참고했습니다. 건물 외장과 원효대교 경간·높이는 추정했습니다.
+- [객실 좌석과 승객 배치](https://www.youtube.com/watch?v=W1RNr8viInU&t=144s)는 자세와 혼잡도 참고용입니다. 승객은 절차적으로 만든 3D 모델로 좌석과 승강장에 배치했습니다. 2호선 운전대는 사용자 사진에서 기기 위치와 크기를 추정했습니다. TGIS의 차량별 상태에는 편성 공통값을 사용합니다.

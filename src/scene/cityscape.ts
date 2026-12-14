@@ -2,6 +2,7 @@ import * as T from 'three'
 import {prefs} from '../ui.ts'
 import {unzip} from '../city.ts'
 import {SeoulBlocks,loadSeoulTrees,type SeoulBlock} from './seoul-facades.ts'
+import {onHorizon,wonhyo} from './seoul-landmarks.ts'
 import {streetLighting} from './street-finish.ts'
 import {SeoulLand} from './seoul-land.ts'
 import {Clearance} from './clearance.ts'
@@ -15,6 +16,7 @@ const tile=176
 const key=(i:number,j:number)=>i+','+j
 let cached:Promise<Map<string,Block[]>>|undefined
 let seoulBlocks:typeof cached
+const skylineTiles=new Map<string,Block[]>()
 async function parse(file='/data/buildings.bin'){
   const arr:Block[]=JSON.parse(new TextDecoder().decode(await unzip(file)))
   const all=new Map<string,Block[]>()
@@ -22,6 +24,10 @@ async function parse(file='/data/buildings.bin'){
     const k=key(Math.floor(b[0]/tile),Math.floor(b[1]/tile))
     if(!all.has(k))all.set(k,[])
     all.get(k)!.push(b)
+    if(file==='/data/seoul-buildings.bin'&&onHorizon(b[0],b[1],b[5])){
+      if(!skylineTiles.has(k))skylineTiles.set(k,[])
+      skylineTiles.get(k)!.push(b)
+    }
   }
   return all
 }
@@ -171,10 +177,12 @@ export class Skyline{
       // The same footprint can be close to another line but distant from
       // this camera. Keep a cheap silhouette until the detailed block loads.
       const u=Math.floor(cx/tile),v=Math.floor(cz/tile)
-      for(let i=-12;i<=12;i++)for(let j=-12;j<=12;j++){
+      // The IFC towers and Parc.1 are 2.5–3 km from the north bank.
+      // Stream their real footprints out to the camera's haze boundary.
+      for(let i=-20;i<=20;i++)for(let j=-20;j<=20;j++){
         const range=Math.max(Math.abs(i),Math.abs(j))
         if(range<=3)continue
-        const rows=this.all.get(key(u+i,v+j))
+        const rows=(range>12?skylineTiles:this.all).get(key(u+i,v+j))
         if(!rows)continue
         for(const row of rows){
           const [x,z,w,l,,height]=row
@@ -186,6 +194,7 @@ export class Skyline{
         }
       }
       if(Math.hypot(-3337-cx,5122-cz)<3200)b.tower63(this.land.ground(-3337,5122),mode)
+      if(this.c.track.han&&Math.hypot(cx+2881,cz-4338)<2700)wonhyo(roads,mode)
       if(Math.hypot(-1820-cx,4554-cz)<1300)b.ichon(this.land,this.envelope,roads,parked)
       this.scene.add(roads.finish().group,parked.finish().group)
       // Jamsil skyline, east and south of Seoul City Hall in map metres.

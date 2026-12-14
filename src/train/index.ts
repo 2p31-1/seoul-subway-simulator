@@ -119,11 +119,11 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
       saloon=buildCoach(type,true)
       if(type==='lead'&&!openEnd(f.code)){
         const leverMesh=new CoachMesh()
-        masterHandle(leverMesh,f.code.startsWith('K'))
+        masterHandle(leverMesh,f.code.startsWith('K'),f.code==='K2')
         lever=remember(leverMesh.build(materials.coatings,'master controller'))
         lever.position.copy(masterPosition(f))
         saloon.add(lever)
-        if(metroDesk(f.code))routeMonitor=new RouteMonitor(saloon,cabPosition(f).x,f.floor,-f.length/2,f.code==='K6')
+        if(metroDesk(f.code))routeMonitor=new RouteMonitor(saloon,cabPosition(f).x,f.floor,-f.length/2,f.code==='K6',f.code==='K2')
       }
       saloons.set(type,saloon)
     }

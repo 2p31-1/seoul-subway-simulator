@@ -1,3 +1,4 @@
+import {metroGrip} from './line2-controls.ts'
 import {openEnd} from './automated'
 import {metroConsole} from './metro-desk.ts'
 import {metroDesk} from './metro-display.ts'
@@ -27,7 +28,8 @@ export function cabPosition(f:TrainSpec){
 export function masterPosition(f:TrainSpec){
   return new Vector3(cabPosition(f).x-.022,f.floor+(f.code.startsWith('K')?.725:.704),-f.length/2+.896)
 }
-export function masterHandle(m:CoachMesh,seoul=false) {
+export function masterHandle(m:CoachMesh,seoul=false,two=false) {
+  if(two)return metroGrip(m)
   if(seoul){
     m.rod(chrome,0x606873,[0,0,0],[0,.167,0],.012,14)
     m.rod(trim,dark,[0,.008,0],[0,.118,0],.016,14,.01)
@@ -133,7 +135,7 @@ export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
     m.box(desk,0x4b4d4f,[d*(g.half-.298),b+.619,z+.69],[.299,1.19,.481])
     return
   }
-  if(metroDesk(f.code))return metroConsole(m,x,b,z,f.code==='K6')
+  if(metroDesk(f.code))return metroConsole(m,x,b,z,f.code==='K6',f.code==='K2')
   if(f.code.startsWith('K')){
     const modern=f.number.startsWith('312')||f.code!=='K1'
     const gauge=x-.446,consoleX=modern?x+.005:x+.378

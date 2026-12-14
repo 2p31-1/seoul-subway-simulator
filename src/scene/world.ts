@@ -257,9 +257,9 @@ export class RailWorld {
   focusDispatch(){
     if(!this.dispatch)return
     this.desk=true
-    const six=this.course.line.code==='K6'
-    this.rot={x:six?-.74:-.85,y:six?-.086:-.166}
-    this.fov=six?-30:-39
+    const six=this.course.line.code==='K6',two=this.course.line.code.startsWith('K2')
+    this.rot={x:six?-.74:two?-.75:-.85,y:six?-.086:-.166}
+    this.fov=six?-30:two?-36:-39
   }
   reset(){
     this.desk=false
@@ -304,8 +304,12 @@ export class RailWorld {
           this.track.set(i,b);this.scene.add(b.group)
         }
       }
-      for(const [i,b] of this.stations)if(b.st.d<d-340||b.st.d>d+740){b.dispose();this.stations.delete(i)}
-      for(const s of c.stations)if(s.d>=d-290&&s.d<d+680&&!this.stations.has(s.index)){
+      // The buildings and sidings attached to Gaehwa extend well beyond the platform.
+      const depot=(s:Course['stations'][number])=>c.line.code==='K9'&&s.stop.code==='901'
+      for(const [i,b] of this.stations)if(depot(b.st)?Math.abs(b.st.d-d)>1260:b.st.d<d-340||b.st.d>d+740){
+        b.dispose();this.stations.delete(i)
+      }
+      for(const s of c.stations)if(!this.stations.has(s.index)&&(depot(s)?Math.abs(s.d-d)<=1200:s.d>=d-290&&s.d<d+680)){
         const station=new Station(c,this.kit,s,this.net,this.scene,this.renderer)
         this.stations.set(s.index,station)
       }
