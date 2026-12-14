@@ -235,7 +235,10 @@ export class Simulation {
       a=-1.36;this.notch=-9
     }
     if(this.overLimit)this.sped+=dt
-    if(v>.5&&dist<Math.max(95,v*14)&&!this.announcer){
+    // Leave time for the interchange motif, both languages and door side.
+    const interchange=this.target.stop.transfers?.length||['강동','성수'].includes(this.target.stop.name)
+    const lead=this.course.line.code.startsWith('K')?(interchange?30:21):14
+    if(v>.5&&dist<Math.max(95,v*lead)&&!this.announcer){
       this.announcer=true;this.events('approach')
     }
     const jerk=auto?2.3:this.notch===-9?6:2.9

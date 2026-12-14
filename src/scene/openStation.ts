@@ -1,6 +1,7 @@
 import {Batch,HALF,PI,type ProfilePoint} from './geometry.ts'
 import type {signs} from './signs.ts'
-import type {Platform} from '../course.ts'
+import {support,supports,suspension,aerial} from './catenary.ts'
+import type {Course,Platform} from '../course.ts'
 import {hanLayout,hanSiding} from './han.ts'
 import {gapAt,sidingAt} from './way.ts'
 
@@ -72,6 +73,7 @@ type Bench=(d:number,x:number,s:number)=>void
 export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,gap:number,bench:Bench){
   const a=st.d-st.half,z=st.d+st.half
   const hub=st.stop.name==='용산'
+  const noryangjin=st.stop.name==='노량진'&&!!b.course.track.han
   const arch=['성수','고잔','상록수'].includes(st.stop.name)
   const suin=['달월','월곶','소래포구','인천논현','호구포','남동인더스파크','원인재'].includes(st.stop.name)
   const gyeonggang=b.course.line.code.startsWith('Kh')
@@ -82,9 +84,11 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   for(const {left,right,fence} of aprons){
     const w=right-left,center=(left+right)/2
     const side=left>0?1:-1
+    const active=left<=st.edge+.05&&right>=-st.edge-.05
     for(const end of [a,z]){
       b.box('cement',end,center,(f-.51)/2,w,f+.51,.16,0x777875)
       b.box('granite',end,center,f-.085,w,.161,.18,0xc9ccc8)
+      if(noryangjin&&end===st.d-b.course.dir*st.half)continue
       for(let j=0;j<4;j++)b.box('steel',end,center,f+.19+j*.31,w,.04,.04,0x899197)
       const n=Math.ceil(w/1.2)
       for(let j=0;j<=n;j++)b.box('steel',end,left+.043+j*(w-.086)/n,f+.56,.05,1.13,.06,0x888d90)
@@ -109,7 +113,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       const panel=(start:number,end:number)=>{
         b.sweep('base',start,end,prof,hub?0x626568:0x858c8c)
       }
-      if(belowConcourse(st))panel(a,z)
+      if(belowConcourse(st)||noryangjin)panel(a,z)
       else{
         panel(a,st.d-6);panel(st.d+6,z)
         for(const dir of [-1,1]){
@@ -132,12 +136,24 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       const x=center+s*(w/2-1.08)
       b.sweep('steel',a,z,[[x-.11,h-.27],[x-.11,h-.18],[x+.11,h-.18],[x+.11,h-.27]],0x83878b)
       for(let d=a+1.5;d<z-1;d+=2.95)b.box('lamp',d,x,h-.29,.144,.047,2.79,0xdce8f9)
+      if(arch)continue
+      const gutter=center+s*(span/2-.09)
+      b.sweep('steel',a,z,[[gutter-.095,h-.02],[gutter-.08,h-.106],[gutter+.075,h-.106],[gutter+.096,h-.02]],0x747c80)
+      const tray=x+s*.34
+      b.sweep('base',a,z,[[tray-.06,h-.21],[tray-.042,h-.301],[tray+.042,h-.301],[tray+.06,h-.21]],0x555c61)
+      for(const k of [-1,1]){
+        const u=tray+k*.107
+        b.sweep('paint',a,z,[[u-.025,h-.248],[u,h-.281],[u+.024,h-.248],[u,h-.217]],k===1?0x805340:0x6e7470)
+      }
     }
     const bays=Math.ceil((z-a)/7.3),pitch=(z-a)/bays
     for(let i=0;i<bays;i++){
       const d=a+(i+.5)*pitch
-      if(belowConcourse(st)||Math.abs(d-st.d)>5.95)b.box('base',d,center,h-.11,span,.206,.174,0x606367)
-      const stairBay=Math.abs(d-st.d)<11
+      if(noryangjin||belowConcourse(st)||Math.abs(d-st.d)>5.95){
+        b.box('base',d,center,h-.11,span,.206,.118,0x606367)
+        b.box('steel',d,center,h-.199,span,.034,.216,0x848b8c)
+      }
+      const stairBay=!noryangjin&&Math.abs(d-st.d)<11
       const xs=stairBay?[center-1.41,center+1.41]:[center]
       for(const x of xs){
         const r=hub?.38:.192
@@ -145,6 +161,15 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         else{
           b.box('paint',d,x,(h+f)/2,.25,h-f,.29,0x909493)
           for(const o of [-1,1])b.box('steel',d+o*.144,x,(h+f)/2,.37,h-f,.037,0xaeb5b5)
+          if(!stairBay&&i%4===0){
+            const drain=d+.25
+            b.pole('base',drain,x,(f+h-.42)/2,.071,h-f-.42,0x798487)
+            for(const t of [.25,1.24,2.24])b.pole('steel',drain,x,f+t,.083,.048,0xb9c1bd)
+            for(const s of [-1,1]){
+              const e=center+s*(span/2-.1)
+              b.rod('base',b.coord(drain,x,h-.42),b.coord(drain,e,h-.066),.052,0x777d7f)
+            }
+          }
         }
         b.pole('steel',d,x,f+.127,r+.031,.254,0x717a82)
         b.face('shadow',d,x,f+.036,2.16,2.8,0,0xffffff,-HALF)
@@ -165,7 +190,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           b.box('steel',mid+o*1.62,center,f+.65,.094,1.3,.094,0x7c8589)
         }
       }else if(i%3===1)bench(mid,center,side)
-      if(i%2===0){
+      if(active&&i%2===0){
         const sign=i%6===0?labels.led:labels.platform
         const x=center-side*.55
         b.box('rubber',d+1.37,x,h-.91,2.505,.578,.17,0x292f33)
@@ -175,10 +200,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         }
       }
     }
-    stairs(b,st,center,f,labels,hub)
+    if(!noryangjin)stairs(b,st,center,f,labels,hub)
   }
   const gapOuter=gapAt(b.course,st.d),outside=Math.min(0,sidingAt(b.course,st.d))
-  const lo=Math.min(aprons[0].left,outside-2),hi=Math.max(aprons.at(-1)!.right,gapOuter-outside+2)
+  const lo=Math.min(...aprons.map(p=>p.left),outside-2.36),hi=Math.max(...aprons.map(p=>p.right),gapOuter-outside+2.36)
   b.sweep('cement',a,z,[[lo,-1.36],[lo,-.42],[hi,-.42],[hi,-1.36]],0x767771,2.2)
   if(!hub&&!labels.korail)for(const x of [lo,hi]){
     const s=x===lo?-1:1
@@ -197,7 +222,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       for(let d=a;d<=z;d+=6.24)b.box('paint',d,x,2.77,.267,6.88,.243,rib)
       b.sweep('glass',a,z,[[x,1.27],[x,5.94]],0x9dc7b1)
     }
-  }else if(hub)yongsan(b,st,labels,gap/2,f)
+  }else if(noryangjin)noryangjinStation(b,st,aprons,f,labels)
+  else if(hub)yongsan(b,st,labels,gap/2,f)
   else if(!belowConcourse(st))overpass(b,st,lo,hi,fascia)
   catenary(b,st,lo,hi,hub,arch)
 }
@@ -247,6 +273,15 @@ function overpass(b:Batch,st:Platform,left:number,right:number,fascia:number){
   b.box('cement',d,x,7.04,span,1.16,14.2,0x8b8984)
   b.box('base',d,x,9.69,span-.44,4.33,13.62,0x9c9fa1)
   b.box('paint',d,x,11.93,span+.64,.36,14.85,fascia)
+  for(const q of [-.36,.36]){
+    const vent=x+q*span
+    b.box('base',d,vent,12.72,2.52,1.24,4.67,0xbec0bb)
+    for(let j=0;j<5;j++)b.box('steel',d,vent,12.34+j*.172,2.17,.113,4.77,0x626c70)
+  }
+  for(let j=-3;j<=3;j++){
+    b.box('base',d+j*2.19,x,6.32,span,.29,.184,0x5f6662)
+    b.box('steel',d+j*2.19,x,6.172,span,.065,.33,0x848e90)
+  }
   for(const s of [-1,1]){
     const end=d+s*6.85
     b.box('steel',end,x,9.54,span-.65,2.5,.09,0x436072)
@@ -257,6 +292,7 @@ function overpass(b:Batch,st:Platform,left:number,right:number,fascia:number){
       b.box('base',end,x+(j-(n-1)/2)*1.52,9.52,.092,2.56,.16,0xbac0c1)
     }
     const col=x+s*(span*.5-.6)
+    for(let j=-1;j<=1;j++)b.pole('steel',d+j*1.1,col+.58*s,5.61,.111,12.31,0x828987)
     for(const t of [-1,1])b.box('cement',d+t*4.61,col,2.1,.77,9.84,.74,0xbab7b0)
     b.box('base',d,col,8.82,1.58,5.04,14,0xbabaaf)
   }
@@ -353,6 +389,15 @@ function yongsan(b:Batch,st:Platform,labels:Signs,origin:number,f:number){
   for(const face of [-1,1]){
     const end=mid+face*dir*97.5
     const side=dir*face
+    for(const off of [-32,-16,0,16,32,48,64]){
+      const q=origin+dir*off
+      if(jungang&&off===-32)continue
+      b.pole('base',end,q,3.31,.54,6.8,0xc5c6bd)
+      for(const k of [-1,1]){
+        b.rod('base',b.coord(end,q,4.44),b.coord(end,q+k*2.87,6.72),.212,0xc5c6bd,.382)
+        b.box('base',end,q+k*2.7,6.63,.94,.23,1.37,0x797d7e)
+      }
+    }
     for(const y of [9.76,14.56,18.53]){
       shell('steel',end,x,y,span-3,2.62,.51,0x394957)
       shell('paint',end,x,y-1.37,span-1,.47,1.16,0xd1d0c9)
@@ -431,36 +476,29 @@ function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:
   const c=b.course,h=c.line.train.wire
   if(!h)return
   const a=st.d-st.half,z=st.d+st.half
-  for(let d=Math.ceil((a-2)/30)*30+2;d<z;d+=30){
+  supports(a,z,d=>{
     const gap=gapAt(c,d),siding=sidingAt(c,d)
     const han=hanLayout(c,d)
     const roads=han?[...han.positions,...hanSiding(c,d)]:[0,gap,...(siding?[siding,gap-siding]:[])]
     if(hub&&c.line.code.startsWith('Kc'))roads.push(...yardRoads(gap/2+32*c.dir,c.dir))
-    const min=Math.min(left,Math.min(...roads)-2.25),max=Math.max(right,Math.max(...roads)+2.25)
-    const span=max-min,center=(max+min)*.5,top=hub?6.04:6.22
+    const min=Math.min(left,Math.min(...roads)-2.61),max=Math.max(right,Math.max(...roads)+2.61)
     if(!hub&&!arch){
-      for(const x of [min,max]){
-        b.box('base',d,x,.04,.39,1.61,.43,0x999b9c)
-        b.box('steel',d,x,top/2,.168,top+.88,.219,0x899293)
-        for(const s of [-1,1])b.box('steel',d+s*.111,x,top/2,.242,top+.88,.027,0x989d9d)
-        const t=x===min?1:-1
-        b.rod('steel',b.coord(d,x,top-.91),b.coord(d,x+t*1.36,top),.053,0x747a7c,.098)
-      }
-      const n=Math.ceil(span/.81)
-      b.box('steel',d,center,top+.426,span,.076,.123,0x838786)
-      for(let i=0;i<n;i++){
-        b.rod('steel',b.coord(d,min+span*i/n,top+(i%2)*.43),
-          b.coord(d,min+span*(i+1)/n,top+((i+1)%2)*.43),.031,0x72797c,.064)
-      }
+      support(b,d,roads,min,max)
+      return
     }
-    b.box('steel',d,center,top,span,.092,.156,0x707776)
-    for(const x of roads){
-      b.pole('base',d,x,(h+1.12+top)/2,.063,top-h-1.09,0x776653)
-      for(let k=0;k<4;k++)b.pole('paint',d,x,top-.085-k*.057,.101,.027,0x8f806c)
-      b.rod('steel',b.coord(d,x-.97,top),b.coord(d,x-.512,h+.093),.023,0x75726d)
-      b.box('steel',d,x-.283,h+.059,.744,.038,.037,0x8c8580)
+    const top=6.32
+    // A roof-mounted suspension has no separate mast. Its channel is
+    // supported off the concourse slab or hung from the curved rafters.
+    b.box('steel',d,(min+max)/2,top,max-min,.123,.32,0x797f81)
+    for(const x of new Set(roads)){
+      const t=2*(x-min)/(max-min)-1
+      const hanger=hub?6.79:st.stop.name==='상록수'?7.68:
+        Math.max(top+.1,5.95+(st.stop.name==='고잔'?3.07:2.68)*(1-t*t))
+      b.box('base',d,x,(top+hanger)/2,.09,hanger-top,.12,0x757f7f)
+      b.box('steel',d,x,top+.093,.52,.086,.37,0x8b9294)
+      suspension(b,d,x,x<(min+max)/2?-1:1,top)
     }
-  }
+  })
 }
 
 // Approximated views across the station yard from Gyeongui–Jungang.
@@ -472,11 +510,9 @@ function stationYard(b:Batch,st:Platform,x:number){
   const a=st.d-137,z=st.d+137
   const roads=yardRoads(x,b.course.dir),lo=Math.min(...roads)-2,hi=Math.max(...roads)+2
   b.sweep('stone',a,z,[[lo,-8],[lo,-.58],[hi,-.58],[hi,-8]],0x80756c,2)
-  for(const d of [a,a+30,z-30,z]){
-    b.box('steel',d,(lo+hi)*.5,6.1,hi-lo+.22,.26,.18,0x838686)
-    for(const u of [lo,hi])b.box('steel',d,u,2.88,.234,6.84,.237,0x878889)
-    for(const q of roads)b.box('steel',d,q,5.4,.041,1.62,.042,0x524a46)
-  }
+  supports(a,z,d=>{
+    if(Math.abs(d-st.d)>st.half)support(b,d,roads,lo-.65,hi+.65)
+  })
   for(const q of roads){
     b.sweep('stone',a,z,[[q-1.92,-.49,.5],[q-1.24,-.26],[q+1.24,-.26],[q+1.92,-.49,.5]],0xb9b5a6,1.73)
     for(const s of [-1,1]){
@@ -486,6 +522,151 @@ function stationYard(b:Batch,st:Platform,x:number){
       b.box('paint',st.d+s*135.68,q,.52,1.96,.24,.17,0xb9772e)
     }
     for(let d=a;d<z;d+=.72)b.box('sleeper',d,q,-.212,2.24,.11,.23,0x817b76)
-    for(const y of [4.6,5.7])b.sweep('steel',a,z,[[q-.018,y-.015],[q,y+.016],[q+.018,y-.015]],0x725e4d)
+    aerial(b,a,z,()=>q)
+  }
+}
+
+// OSM ways 299211048–52, 380135991 and 624851885. The disused sixth
+// face has a fence instead of a second row of screen doors.
+export function noryangjinAprons(c:Course,st:Platform){
+  const p=hanLayout(c,st.d)!.positions,dir=c.dir,e=st.edge
+  const span=(a:number,b:number,fence:number):Apron=>({left:Math.min(a,b),right:Math.max(a,b),fence:fence*dir})
+  return [
+    span(p[0]-dir*6.9,p[0]-dir*e,-1),
+    span(p[0]+dir*e,p[1]-dir*e,-1),
+    span(p[1]+dir*(4.6+e),p[2]-dir*e,0),
+    span(p[3]+dir*e,p[4]-dir*e,1)
+  ]
+}
+
+function noryangjinStation(b:Batch,st:Platform,aprons:Apron[],f:number,labels:Signs){
+  const c=b.course,dir=c.dir
+  const at=(offset:number)=>st.d+dir*offset
+  const zero=hanLayout(c,st.d)!.positions[2]+dir*2.6
+  const x=(u:number)=>zero+u*dir
+  const cream=0xe4e0d2,slate=0x738282,trim=0x528785
+  // 299211053: narrow passage at the Yongsan end, widening into the
+  // ticket hall towards Noryangjin-ro. Chainages are relative to platform centre.
+  const wing=(d:number,q:number,width:number,length:number)=>{
+    const m=at(d),u=x(q)
+    b.box('cement',m,u,7.12,width,.93,length,0x99988f)
+    b.box('base',m,u,9.47,width,3.91,length,cream)
+    b.box('base',m,u,11.49,width+1.12,.28,length+1.12,0xbcc1bb)
+    b.box('paint',m,u,11.76,width+1.37,.32,length+1.37,trim)
+    for(const s of [-1,1]){
+      const end=m+s*(length/2+.075)
+      b.box('steel',end,u,9.58,width-.48,2.01,.18,0x395261)
+      b.box('paint',end,u,8.54,width,.12,.45,0xc1c5bf)
+      const n=Math.ceil(width/1.54)
+      for(let j=0;j<=n;j++){
+        const q=u+(j/n-.5)*(width-.47)
+        b.box('base',end,q,9.57,j%4?.078:.28,2.08,.23,j%4?slate:cream)
+      }
+      for(let k=-2;k<=2;k++)b.box('steel',end,u,9.57+k*.49,width-.54,.032,.24,slate)
+    }
+    for(let j=-1;j<=1;j++)b.box('base',m+j*(length/2-.16),u,6.59,width,.28,.33,0x595e62)
+  }
+  wing(-129.68,-5.12,70.28,7.99)
+  wing(-144.55,-25.55,30.62,22.72)
+  wing(-129.45,-45.08,10.17,13.37)
+  b.box('base',at(-140),x(-25),12.71,15.2,2.04,13.1,0xc8c2b2)
+  b.box('paint',at(-140),x(-25),13.88,16.1,.32,13.92,trim)
+  for(const k of [-1,1]){
+    const d=at(-144.55+k*11.58)
+    b.box('steel',d,x(-25),12.81,7.34,1.53,.19,0x374151)
+    b.face(labels.name,d+k*dir*.117,x(-25),12.81,7.16,1.44,k*dir<0?0:PI)
+  }
+  // Paired columns and inclined access flights from the four islands.
+  for(const {left,right} of aprons){
+    const q=(left+right)/2,w=Math.min(3.55,right-left-1.56)
+    for(const side of [-1,1]){
+      const u=q+side*w*.5
+      for(const t of [-131.9,-127.4]){
+        b.box('base',at(t),u,3.17,.65,7.16,.61,cream)
+        b.box('cement',at(t),u,.14,.83,1.02,.85,0x8d8b84)
+      }
+      b.rod('base',b.coord(at(-127.4),u,4.61),b.coord(at(-125.9),u,6.75),.16,cream,.34)
+    }
+    b.box('base',at(-107.1),q,(f-.53)/2,right-left,f+.53,4.22,0xa8a8a1)
+    // Equipment rooms and ducts sit under the high ends of the flights.
+    const cabinet=at(-122.44)
+    b.box('base',cabinet,q,1.61,w-.18,4.42,6.28,0xbfbfb6)
+    b.box('cement',cabinet,q,.36,w-.1,1.37,6.35,0x7e817d)
+    for(let k=0;k<9;k++){
+      const travel=6.26*(k+.5)/9
+      const height=3.81+travel*.381
+      b.box('base',at(-119.31-travel),q,(height+3.79)/2,w-.18,height-3.79,.7,0xbfbfb6)
+    }
+    for(const side of [-1,1]){
+      const wall=q+side*(w*.5-.087)
+      b.box('steel',cabinet,wall,2.11,.048,1.41,1.08,0x465159)
+      for(let k=0;k<6;k++)b.box('base',cabinet,wall+side*.046,1.58+k*.211,.038,.067,1.02,slate)
+      b.pole('steel',at(-120.21),wall+side*.087,1.87,.081,4.46,0x697174)
+      b.rod('steel',b.coord(at(-121.14),wall,4.52),b.coord(at(-120.21),wall+side*.087,4.06),.081,0x697174)
+    }
+    for(let i=0;i<5;i++){
+      const d=at(-109.74-2.07*i)
+      const top=f+.3+i*.803
+      b.box('base',d,q,(top-.52)/2,w-.34,top+.52,2.08,0xb8b8ad)
+    }
+    for(const side of [-1,1]){
+      const u=(left+right)/2+side*(right-left-.14)/2
+      b.box('steel',at(-107),u,f+.61,.041,1.21,.044,0x868d8f)
+      for(let i=0;i<4;i++)b.box('steel',at(-107),u,f+.28+i*.316,.038,.04,4.16,0xa2a7a7)
+    }
+    const run=16.82,rise=7.66-f
+    for(let i=0;i<42;i++){
+      const d=at(-108.98-run*(i+.5)/42),h=f+rise*(i+1)/42
+      b.box('cement',d,q,h-.17,w,.33,run/42+.03,0xb7b3a9)
+      b.box('base',d+dir*.176,q,h,w,.021,.043,0xdfbb51)
+    }
+    for(const k of [-1,1]){
+      const u=q+k*w*.5
+      for(const y of [-.36,.51,.98])
+        b.rod(y<0?'base':'steel',b.coord(at(-109),u,f+y),b.coord(at(-125.8),u,7.66+y),y<0?.24:.028,y<0?cream:0xc1c5bd,y<0?.23:0)
+      for(let j=0;j<15;j++)b.pole('steel',at(-109-1.2*j),u,f+.44+rise*j/14,.028,1.09,0x969d9b)
+      b.box('steel',at(-107),q+k*.86,f+3.17,.048,1.07,.046,0x838c91)
+    }
+    b.box('rubber',at(-107),q,f+2.43,2.36,.62,.14,0x192432)
+    b.face(labels.exit,at(-106.91),q,f+2.43,2.23,.55,dir===1?PI:0)
+  }
+  for(const q of [-38.4,-32,-23,-8,8,27]){
+    b.box('base',at(-129.65),x(q),6.36,2.06,.69,7.73,0xa59f94)
+    if(q<-31||q>26){
+      b.box('cement',at(-129.65),x(q),2.01,.82,8.15,1.14,0xb7b5ae)
+      if(q<0)for(const d of [-152,-141])b.box('base',at(d),x(q),1.44,.74,10.81,.69,cream)
+    }
+  }
+  // The separate, higher, open-sided crossing (OSM 299211059).
+  const bridge=at(-96.45)
+  b.box('cement',bridge,x(12.9),8.07,110.4,.34,3.64,0xaaa999)
+  for(const sign of [-1,1]){
+    const d=bridge+sign*1.74
+    b.box('base',d,x(12.9),7.67,110.4,.57,.18,0xd6d0bd)
+    for(const h of [7.37,8.31,8.92,9.42])b.box('steel',d,x(12.9),h,110.4,.061,.21,slate)
+    for(let j=0;j<=86;j++)b.box('base',d,x(-42.3+j*110.4/86),8.84,.048,1.24,.05,slate)
+  }
+  for(const u of [-38,-23,-8,8,27,45,65]){
+    const q=x(u)
+    b.box('base',bridge,q,3.47,.63,8.17,.91,cream)
+    b.box('base',bridge,q,7.29,.9,.39,4.05,cream)
+    for(const k of [-1,1])b.rod('base',b.coord(bridge,q,5.94),b.coord(bridge,q+k*1.81,7.75),.112,cream,.23)
+  }
+  const unused=x(27)
+  b.box('cement',st.d,unused,-.156,5.62,1.31,209,0xb6b5ad)
+  for(let j=-9;j<=9;j++){
+    b.pole('base',at(j*11),unused,.83,.52,.73,0x815d46)
+    b.pole('base',at(j*11),unused,1.35,.57,.54,0x495838)
+  }
+  for(const side of [-1,1]){
+    const u=x(side*6.16)
+    for(let j=0;j<3;j++){
+      const q=u+j*.13
+      b.pipe('steel',at(-133.65),at(-125.84),q,6.41,.047,j===0?0x836047:0x585d5b)
+    }
+    for(const t of [-132,-129.7,-127.4]){
+      b.box('steel',at(t),u+.13,6.34,.56,.047,.075,slate)
+      b.box('steel',at(t),u+.32,6.49,.05,.35,.065,slate)
+    }
   }
 }

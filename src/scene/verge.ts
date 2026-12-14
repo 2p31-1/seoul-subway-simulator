@@ -1,0 +1,198 @@
+import * as T from 'three'
+import {Batch,random,tint,type ProfilePoint} from './geometry.ts'
+import {tree} from './seoul-facades.ts'
+import type {Course} from '../course.ts'
+
+// Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
+// estimated fractions of each station interval. Side is relative to that
+// recording, never to the driver's choice of local/express or direction.
+type Run=[from:number,to:number,side:-1|0|1,style:'grey'|'sand'|'mint'|'glass']
+const walls:Record<string,Run[]>={
+  '인천 동인천':[[.66,.96,-1,'grey']],
+  '동인천 도원':[[.2,.98,-1,'grey']],
+  '도원 제물포':[[0,.88,-1,'sand']],
+  '제물포 도화':[[.08,.87,-1,'sand']],
+  '도화 주안':[[0,.84,-1,'grey']],
+  '주안 간석':[[.26,.93,-1,'grey'],[.36,.83,1,'sand']],
+  '간석 동암':[[.04,.74,-1,'sand'],[.14,.93,1,'grey']],
+  '동암 백운':[[0,.86,-1,'grey'],[.34,.75,1,'glass']],
+  '백운 부평':[[.1,.46,1,'grey']],
+  '부평 부개':[[.71,.97,-1,'mint']],
+  '부개 송내':[[.05,.86,-1,'grey']],
+  '송내 중동':[[.05,.83,-1,'grey'],[.37,.85,1,'glass']],
+  '중동 부천':[[.1,.74,-1,'grey'],[.22,.82,1,'grey']],
+  '부천 소사':[[.05,.97,0,'grey']],
+  '소사 역곡':[[0,.56,-1,'sand'],[.31,.85,1,'grey']],
+  '역곡 온수':[[.08,.93,-1,'sand'],[.52,.9,1,'grey']],
+  '온수 오류동':[[0,.65,-1,'sand'],[.13,.54,1,'glass']],
+  '오류동 개봉':[[.14,.72,1,'grey'],[.54,.94,-1,'grey']],
+  '개봉 구일':[[0,.36,-1,'grey']],
+  '광운대 월계':[[.44,.98,-1,'mint']],
+  '월계 녹천':[[.12,.82,-1,'mint']],
+  '녹천 창동':[[.12,.74,-1,'grey']],
+  '창동 방학':[[.08,.96,-1,'mint']],
+  '방학 도봉':[[.05,.96,0,'mint']],
+  '도봉산 망월사':[[.31,.94,0,'mint']],
+  '망월사 회룡':[[.06,.82,-1,'mint'],[.14,.74,1,'glass']],
+  '회룡 의정부':[[.16,.65,-1,'grey']],
+  '가능 녹양':[[.11,.94,1,'mint']],
+  '녹양 양주':[[.06,.65,-1,'mint']],
+  '양주 덕계':[[.54,.91,-1,'grey']],
+  '덕계 덕정':[[.16,.78,-1,'sand'],[.4,.96,1,'grey']],
+  '덕정 지행':[[.18,.83,-1,'sand'],[.26,.94,1,'mint']],
+  '동두천중앙 보산':[[.58,.96,0,'mint']],
+  '보산 동두천':[[.05,.58,0,'mint']],
+  '동두천 소요산':[[.12,.51,1,'grey']],
+  '청산 전곡':[[.52,.94,-1,'glass']],
+  // Gyeongbu and Janghang sections, Kwangwoon Univ. → Sinchang
+  // S9hQu2RW5nw, station progress strip checked at 3800…8570 s.
+  '의왕 성균관대':[[.29,.66,-1,'grey']],
+  '성균관대 화서':[[.14,.72,1,'glass']],
+  '세류 병점':[[.61,.86,-1,'sand']],
+  '병점 세마':[[.09,.57,-1,'mint']],
+  '세마 오산대':[[.5,.98,-1,'mint']],
+  '오산대 오산':[[0,.27,-1,'mint'],[.28,.79,-1,'grey'],[.29,.73,1,'sand']],
+  '서정리 평택지제':[[.15,.51,-1,'grey'],[.19,.42,1,'glass']],
+  '직산 두정':[[.32,.59,-1,'glass']],
+  '두정 천안':[[.12,.46,-1,'grey']],
+  '천안 봉명':[[.07,.95,0,'glass']],
+  '봉명 쌍용':[[.18,.77,-1,'glass'],[.55,.92,1,'grey']],
+  '쌍용 아산':[[.08,.63,0,'glass']],
+  // OSM barrier=wall + wall=noise_barrier, projected onto the adjacent tracks.
+  '왕십리 청량리':[[.22,.4,1,'grey'],[.22,.37,-1,'grey']],
+  '구리 도농':[[.51,.78,-1,'glass'],[.52,.75,1,'glass']],
+  '김포공항 계양':[[.81,.88,1,'grey'],[.79,.81,-1,'grey']],
+  '계양 검암':[[.14,.24,1,'glass']]
+}
+
+export function barriers(c:Course,a:number,z:number){
+  const p=c.before((a+z)/2),q=c.stations[p.index+1]
+  const first=p.stop.name,last=q.stop.name
+  const forward=walls[first+' '+last]
+  const runs=forward??walls[last+' '+first]??[]
+  const sign=c.layoutSign((a+z)/2)*(forward?1:-1)
+  const at=(f:number)=>p.d+(q.d-p.d)*(forward?f:1-f)
+  return runs.flatMap(([start,end,side,style])=>{
+    const u=Math.max(a,at(forward?start:end),p.d+p.half+6)
+    const v=Math.min(z,at(forward?end:start),q.d-q.half-6)
+    return v>u?[{a:u,z:v,side:side*sign,style}]:[]
+  })
+}
+
+// Staggered perforated facing with rain streaks. UVs follow the wall,
+// including on curves. The fine openings merge in the lower mip levels.
+function acousticPanel(b:Batch){
+  if(b.kit.has('absorber'))return 'absorber'
+  const size=512,texels=new Uint8Array(size*size*4),rng=random(4235)
+  for(let y=0;y<size;y++){
+    const wet=.06*Math.sin(y*.041)+.04*Math.sin(y*.17)+rng()*.07
+    for(let x=0;x<size;x++){
+      const offset=(y*size+x)*4
+      const hole=((x+((y>>2)%2)*2)%4-1)**2+(y%4-1)**2
+      const value=(hole===0?101:hole===1?225:244)*(1-wet*(1-x/size))+(rng()-.5)*21
+      texels[offset]=texels[offset+1]=texels[offset+2]=Math.min(255,value)
+      texels[offset+3]=255
+    }
+  }
+  const map=b.kit.keep(new T.DataTexture(texels,size,size))
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.generateMipmaps=true;map.minFilter=T.LinearMipMapLinearFilter;map.magFilter=T.LinearFilter
+  map.anisotropy=4;map.needsUpdate=true
+  return b.kit.set('absorber',new T.MeshStandardMaterial({map,roughness:.79,metalness:.13}))
+}
+
+function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axis:(d:number)=>number){
+  const {a,z,style}=run,top=style==='mint'?3.5:style==='sand'?4.15:3.18
+  const x=(d:number)=>axis(d)+side*3.36
+  const sweep=(key:string,p:ProfilePoint[],color:number)=>b.sweep(key,a,z,p,color,2.6,2,x)
+  sweep('cement',[[-.17,-1.58,.28],[-.17,.28,.72],[.17,.28],[.17,-1.58,.28]],0xa49c8f)
+  const color={grey:0xb8b6ac,sand:0xc5af91,mint:0x468d74,glass:0xb1b6b4}[style]
+  // The Banghak panels have a clear viewing strip between two green bands.
+  const limit=style==='mint'?1.27:style==='glass'?top-1.27:top
+  const upper=style==='mint'?1.91:top
+  const patina=(d:number,_x:number,y:number)=>.91+.06*Math.cos(d*.73)+.03*Math.cos(d*2.7)-.29*Math.exp(-y*1.8)
+  const panel=(bottom:number,height:number,paint:number)=>{
+    const rows=Math.ceil(height/.51),profile:ProfilePoint[]=[]
+    for(let i=0;i<rows;i++){
+      const y=bottom+height*i/rows
+      profile.push([0,y,.43],[-side*.025,y+.019,.99],[-side*.025,y+height/rows,.87])
+    }
+    b.sweep(acousticPanel(b),a,z,profile,paint,2.3,1.1,x,patina)
+  }
+  panel(.25,limit-.25,color)
+  if(upper<top)panel(upper,top-upper,0x6eaa54)
+  if(limit<top){
+    if(!b.kit.has('acrylic'))b.kit.set('acrylic',new T.MeshStandardMaterial({opacity:.39,transparent:true,roughness:.19,metalness:.21,depthWrite:false}))
+    sweep('acrylic',[[0,limit],[0,upper]],0x7d9f9e)
+    for(const y of [limit,upper])sweep('base',[[-.05,y-.04],[-.05,y],[.05,y],[.05,y-.04]],0x7d8381)
+  }
+  sweep('base',[[-.093,top-.085],[-.093,top],[.093,top],[.093,top-.085]],0x676968)
+  for(let d=Math.ceil(a/3)*3;d<z;d+=3){
+    b.box('base',d,x(d),top/2,.174,top+.015,.103,0x777d78)
+    b.box('steel',d,x(d)-side*.087,top/2,.025,top,.137,0x989e99)
+    b.box('steel',d,x(d),.32,.255,.09,.26,0x605e57)
+  }
+}
+
+function blades(){
+  const rng=random(943),xyz:number[]=[],colors:number[]=[]
+  for(let i=0;i<29;i++){
+    const a=i*2.4,s=Math.sin(a),c=Math.cos(a),r=.25*rng()
+    const x=r*c,z=r*s,h=.34+rng()*.68,w=.009+rng()*.022
+    const lean=r+.06+rng()*.28
+    const base=[x-w*s,0,z+w*c],edge=[x+w*s,0,z-w*c]
+    const mid=[x+c*lean*.3,h*.58,z+s*lean*.3],tip=[x+c*lean+.095,h,z+s*lean]
+    const back=[mid[0]+1.28*w*s,mid[1],mid[2]-1.28*w*c]
+    xyz.push(...base,...edge,...mid,...edge,...back,...mid,...mid,...back,...tip)
+    const tone=.52+rng()*.7
+    for(const f of [.21,.23,.89,.23,.89,.89,.89,.89,1.72])colors.push(tone*f,tone*f,tone*f*.84)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.computeVertexNormals()
+  return g
+}
+const tuft=blades()
+// A tuft only spans a few pixels at distance. Cull the whole instanced
+// group per streamed section without throwing away the shared geometry.
+export function trimGrass(b:Batch){
+  for(const mesh of [...b.group.children]){
+    if(!(mesh instanceof T.InstancedMesh)||mesh.geometry!==tuft)continue
+    const lod=new T.LOD()
+    lod.position.copy(mesh.boundingSphere!.center)
+    mesh.position.copy(lod.position).negate()
+    mesh.castShadow=false
+    lod.addLevel(mesh,0)
+    lod.addLevel(new T.Group(),115,.1)
+    b.group.add(lod)
+  }
+}
+export function grassClump(b:Batch,d:number,x:number,y:number,height:number,rng:()=>number){
+  if(!b.kit.has('blade'))b.kit.set('blade',new T.MeshStandardMaterial({vertexColors:true,roughness:1}))
+  const width=.2+height*.81
+  b.place(tuft,'blade',d,x,y-.025,width,height,width,tint(rng()<.21?0xad9054:0x73813b,.62+.49*rng()),rng()*6)
+}
+
+export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>number){
+  const runs=barriers(b.course,a,z).filter(run=>!run.side||run.side===side)
+  for(const run of runs)barrier(b,run,side,axis)
+  // Brambles on the cut slope outside the fence. Leave access to the
+  // drainage walk and avoid shrubs poking through acoustic glazing.
+  const scrub=random(Math.floor(a*211)-side*981)
+  for(let d=a+scrub()*4;d<z;d+=1.1+scrub()*2){
+    if(!b.kit.has('Seoul foliage')||runs.some(r=>d>r.a-2&&d<r.z+2))continue
+    if(Math.sin(d*.066+side*3)+Math.sin(d*.31+side)*.39<scrub()*.88)continue
+    const offset=4.4+scrub()*.55
+    const p=b.coord(d,axis(d)+side*offset,-1.46-(offset-4.5)*.77)
+    tree(b,p.x,p.y,p.z,1.72+scrub()*1.94,scrub,2.55+scrub()*1.56,true)
+  }
+  const rng=random(Math.floor(a*7919)+side*377)
+  for(let d=a+rng();d<z;d+=.27+rng()*.8){
+    const patch=.49+.26*Math.sin(d*.47+side)+.31*Math.sin(d*.124+side*2)
+    if(rng()>patch)continue
+    const u=2.97+rng()*.72
+    grassClump(b,d,axis(d)+side*u,-.48-Math.max(0,u-3.06)*.67,.13+patch*rng()*.66,rng)
+    if(rng()<.44)grassClump(b,d,axis(d)+side*(1.99+rng()*.29),-.35,.09+rng()*.18,rng)
+  }
+}

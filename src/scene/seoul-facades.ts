@@ -8,20 +8,59 @@ import {canvasMap,type LightMode,type Surfaces} from './materials.ts'
 // The first six numbers retain the common footprint format. The remaining
 // fields are OSM building use, above-ground storeys, 동 number and offsets.
 export type SeoulBlock=[x:number,z:number,w:number,l:number,yaw:number,h:number,kind?:number,floors?:number,number?:number,outline?:number[]]
-const balcony=0,stairs=1,glass=2,brick=3,shops=4,storage=5,end=6,labels=7
+const balcony=0,stairs=1,glass=2,brick=3,shops=4,storage=5,end=6,labels=7,bronze=8
 export const mirrorLayer=6
-// Use the existing transparent tree atlas for the planted courtyards.
+// A pair of bent, intersecting crowns per instance. Glazing the entire cutout
+// with one face normal made backlit leaves appear as solid black rectangles.
+// Use a cylindrical lighting gradient and baked occlusion at the base.
 const trees=[0,1,2,3].map(n=>{
-  const g=new T.PlaneGeometry(1,1)
-  const uv=g.attributes.uv
+  const g=new T.BufferGeometry()
   const split=n<2?.51:.552,left=n%2?split:0,right=n%2?1:split
-  for(let i=0;i<uv.count;i++)uv.setXY(i,left+(right-left)*uv.getX(i),n<2?.48+uv.getY(i)*.52:uv.getY(i)*.478)
+  const positions:number[]=[],colors:number[]=[],uv:number[]=[],indices:number[]=[],normals:number[]=[]
+  for(let arm=0;arm<2;arm++){
+    const root=arm?.21:0
+    for(const v of [root,.42,1])for(const u of [0,.5,1]){
+      const a=(u-.5)*(arm?.89:1),b=(u-.5)**2*(arm?-.42:.42)
+      const offset=positions.length/3
+      positions.push(arm?b:a,v*(arm?.96:1),arm?a:b)
+      const lum=(.26+.62*v)*(arm?.95:1)
+      colors.push(lum*.96,lum,lum*.91)
+      normals.push(arm?0:a,.81,arm?a:0)
+      uv.push(left+(right-left)*u,n<2?.48+v*.52:v*.478)
+      if(u&&v>root)indices.push(offset-4,offset-3,offset,offset-4,offset,offset-1)
+    }
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(indices)
   return g
 })
+const treeMatrix=new T.Matrix4(),treeScale=new T.Vector3()
+const foliageColors=[0xe4ead5,0xdee5bb,0xb5d5bd,0xe1d99b,0xadd0ac]
+
+export function tree(b:Batch,x:number,y:number,z:number,height:number,rng:()=>number,width=height,thicket=false){
+  const shape=trees[Math.floor(rng()*trees.length)]
+  const shade=tint(foliageColors[Math.floor(rng()*foliageColors.length)],.31+rng()*.39)
+  treeMatrix.makeRotationY(rng()*Math.PI)
+  treeMatrix.scale(treeScale.set(width*(.86+rng()*.36),height,width))
+  treeMatrix.setPosition(x,y-height*(thicket?.235:.085),z)
+  b.add(shape,'Seoul foliage',treeMatrix,shade)
+}
 export async function loadSeoulTrees(kit:Surfaces){
   const texture=kit.keep(await new T.TextureLoader().loadAsync('/art/riverside-trees.png'))
   texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4
-  kit.set('apartment trees',new T.MeshStandardMaterial({map:texture,alphaTest:.42,roughness:1}))
+  const canopy=new T.MeshStandardMaterial({map:texture,vertexColors:true,alphaTest:.31,roughness:1})
+  canopy.onBeforeCompile=shader=>{
+    // Translucent leaves receive light from above on both sides of a card.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
+      #include <normal_fragment_begin>
+      normal*=faceDirection;
+    `)
+  }
+  canopy.customProgramCacheKey=()=> 'seoul-canopy'
+  kit.set('Seoul foliage',canopy)
 }
 
 // Two matching sheets. Curtains, blinds, lighting and mullions are painted
@@ -108,6 +147,18 @@ function sheets(kit:Surfaces){
     wall.fillStyle='#eaedea';wall.fillRect(1536,0,512,512)
     wall.font='bold 104px sans-serif';wall.textAlign='center';wall.fillStyle='#384650'
     for(let i=0;i<10;i++)wall.fillText(String(i),1600+(i%4)*128,100+Math.floor(i/4)*128)
+    // The last row of the number sheet holds the illuminated fascia
+    // panels. Generic shop types only, no invented business names.
+    const names=['약 국','부동산','세 탁','카 페','문 구','식 당','편 의 점','안 경']
+    const inks=['#277252','#b83a29','#26528b','#453830','#334352','#ae532d','#31707f','#464b55']
+    for(const [i,title] of names.entries()){
+      const x=1536+i%2*256,y=384+Math.floor(i/2)*32
+      for(const ctx of [wall,light]){
+        ctx.fillStyle=ctx===wall?inks[i]:'#080b0e';ctx.fillRect(x,y,256,32)
+        ctx.font='700 23px sans-serif';ctx.textAlign='center'
+        ctx.fillStyle=ctx===wall?'#fffcf0':'#d9dfd3';ctx.fillText(title,x+128,y+24)
+      }
+    }
   }))
   return {albedo,emission}
 }
@@ -122,11 +173,12 @@ export function seoulFacade(kit:Surfaces,mode:LightMode){
     emissiveMap:tex.emission,emissive:0xffffff,emissiveIntensity:mode==='day'?0:mode==='dusk'?.67:1.72})
   mat.customProgramCacheKey=()=> 'seoul-blocks-v1'
   mat.onBeforeCompile=shader=>{
-    shader.vertexShader='attribute float sheet; varying vec2 region;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+    shader.vertexShader='attribute float sheet; varying vec2 region; varying float solarGlass;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
-      region=vec2(mod(sheet,4.),floor(sheet*.25));
+      solarGlass=sheet>7.5?clamp(.45+position.y*.0021,0.,1.):0.;
+      region=sheet>7.5?vec2(2.,0.):vec2(mod(sheet,4.),floor(sheet*.25));
     `)
-    shader.fragmentShader='varying vec2 region;\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec2 region; varying float solarGlass;\n'+shader.fragmentShader
       .replace('#include <map_fragment>',`
         vec2 scale=vec2(.25,.5);
         // Randomly permute source bays in each module. The integer
@@ -140,7 +192,14 @@ export function seoulFacade(kit:Surfaces,mode:LightMode){
         if(region.y<.5||region.x<1.5)uv+=floor(variation*grid)/grid;
         vec2 offset=(region+fract(uv))*scale;
         vec2 dx=dFdx(vMapUv)*scale,dy=dFdy(vMapUv)*scale;
-        diffuseColor*=textureGrad(map,offset,dx,dy);
+        vec4 facade=textureGrad(map,offset,dx,dy);
+        if(solarGlass>0.){
+          // Solar-control glass has a continuous gold reflection; the
+          // office blinds are only faintly visible through its coating.
+          float band=fract(vMapUv.y*8.);
+          facade.rgb=facade.rgb*.135+vec3(solarGlass*(.56+.23*band));
+        }
+        diffuseColor*=facade;
       `)
       .replace('#include <emissivemap_fragment>',`
         totalEmissiveRadiance*=textureGrad(emissiveMap,offset,dx,dy).rgb*(.36+variation.x);
@@ -178,14 +237,44 @@ export class SeoulBlocks extends Batch{
   private idx:number[]=[]
   private geometry?:T.BufferGeometry
   private material=''
+  private feet:number[]=[]
+  private shade:number[]=[]
+  private tris:number[]=[]
+  private contactGeometry?:T.BufferGeometry
   private point(x:number,z:number,y:number,u:number,v:number,type:number,c:T.Color,f:number){
     this.p.push(x,y,z);this.uv.push(u,v);this.sheet.push(type)
     this.colors.push(c.r*f,c.g*f,c.b*f)
   }
-  building(row:SeoulBlock,ground:number,mode:LightMode,near:boolean){
+  // Follow the triangles of the 64 m DEM. A flat quad detached from the
+  // pavement as soon as an apartment stood on sloping ground.
+  private contact(land:SeoulLand,a:T.Vector2,b:T.Vector2,dx:number,dz:number,h:number){
+    const distance=a.distanceTo(b),width=Math.min(5.8,1.1+h*.083)
+    const count=Math.ceil(distance/9)
+    const sample=(x:number,z:number,alpha:number)=>{
+      const u=Math.floor(x/64)*64,v=Math.floor(z/64)*64
+      const s=(x-u)/64,t=(z-v)/64
+      const y=s+t<1?land.ground(u,v)*(1-s-t)+land.ground(u+64,v)*s+land.ground(u,v+64)*t:
+        land.ground(u+64,v+64)*(s+t-1)+land.ground(u+64,v)*(1-t)+land.ground(u,v+64)*(1-s)
+      this.feet.push(x,y+.024,z)
+      this.shade.push(.012,.019,.026,alpha)
+    }
+    for(let j=0;j<=count;j++){
+      const x=a.x+distance*j/count*dx,z=a.y+distance*j/count*dz
+      const k=this.feet.length/3
+      sample(x,z,.63)
+      sample(x-dz*width*.22,z+dx*width*.22,.32)
+      sample(x-dz*width,z+dx*width,0)
+      if(j)for(const n of [k,k+1])this.tris.push(n-3,n-2,n,n,n-2,n+1)
+    }
+  }
+  building(row:SeoulBlock,ground:number,mode:LightMode,land?:SeoulLand,clear=-Infinity){
+    const near=!!land
     const [x,z,w,l,yaw,known,use,levels,number,ring]=row
     const angle=yaw*.001
     if(this.station?.(x,z,w,l,angle)||x===-3337&&z===5122)return
+    // The station and embedded service wing at Noryangjin are part of
+    // its platform model. Suppress both rectangles at every detail level.
+    if((x===-3105&&z===5744||x===-3089&&z===5725)&&this.course.track.han)return
     this.material=seoulFacade(this.kit,mode)
     if(x===-1868&&z===4557)return this.saenamteo(ground,mode)
     const rng=random(Math.imul(x,7819)^Math.imul(z,46187))
@@ -195,6 +284,11 @@ export class SeoulBlocks extends Batch{
     const office=!apt&&(use===2||h>=27)
     const floors=levels||Math.max(1,Math.round(h/(office?4:3)))
     const top=ground+h
+    const styleSeed=(Math.imul(x>>6,4193)^Math.imul(z>>6,9209))>>>0
+    const accent=[0x8ea0ac,0xa38172,0x627d85,0x7e8685,0x9a8a6d][styleSeed%5]
+    const modern=apt&&h>65&&styleSeed%3!==2
+    const retail=!apt&&use!==3&&h>5&&h<=26&&area>=115
+    const fascia=(Math.imul(x,7573)^Math.imul(z,179))&7
     const c=Math.cos(angle),s=Math.sin(angle)
     const outline:T.Vector2[]=[]
     if(ring){
@@ -206,12 +300,16 @@ export class SeoulBlocks extends Batch{
     if(!T.ShapeUtils.isClockWise(outline))outline.reverse()
     const color=new T.Color((apt?[0xf5f5ef,0xfff7e9,0xe4edef,0xf3e7d5]:office?[0xe7edf5,0xd2e8ea,0xb9cece,0xdfddd1]:
       [0xe0d9ce,0xe7d2bd,0xe4e7eb,0xdadbdc])[Math.floor(rng()*4)])
-    const roof=new T.Color(office?0x959797:0x80908c)
+    const roof=new T.Color((office?[0x73777d,0x7e8187,0x858781]:[0x507c70,0x767e7a,0x847c76,0x648d83])[styleSeed%(office?3:4)])
+    const plinth=new T.Color(apt?0x8b857d:0x6f6c67)
+    const signs=new T.Color(0xffffff)
+    const foot=land?outline.map(p=>land.ground(p.x,p.y)):undefined
     for(let i=0;i<outline.length;i++){
       const a=outline[i],b=outline[(i+1)%outline.length]
       const length=a.distanceTo(b),dx=(b.x-a.x)/length,dz=(b.y-a.y)/length
+      if(land&&length>=5&&h>6)this.contact(land,a,b,dx,dz,h)
       const side=apt&&length<Math.min(16,Math.max(w,l)*.55)
-      const style=side?end:apt?(dx>0?balcony:stairs):use===3?storage:office?glass:h<14&&area<300?brick:shops
+      const style=side?end:apt?(modern&&i%3===1?shops:dx>0?balcony:stairs):use===3?storage:office?glass:h<14&&area<300?brick:shops
       const units=Math.max(1,Math.round(length/(style===stairs?8:style===glass?7.4:6.2)))
       const u=Math.floor(rng()*4)*.25,v=Math.floor(rng()*8)*.125
       const wall=(ax:number,az:number,bx:number,bz:number,y:number,high:number,style:number,
@@ -221,8 +319,31 @@ export class SeoulBlocks extends Batch{
         this.point(ax,az,high,left,up,style,shade,1);this.point(bx,bz,high,right,up,style,shade,1)
         this.idx.push(k,k+1,k+2,k+1,k+3,k+2)
       }
-      wall(a.x,a.y,b.x,b.y,ground,top,style,u,u+units*.25,v,v+floors*.125,color,.64)
-      wall(a.x,a.y,b.x,b.y,ground-7,ground,end,0,.125,0,.125,roof,.65)
+      // Keep the sill level, but extend the plinth into the terrain
+      // beneath each edge. Neither the hillside nor a tunnel floor is flat.
+      const base=foot?Math.min(ground,foot[i],foot[(i+1)%foot.length],land!.ground((a.x+b.x)/2,(a.y+b.y)/2))-2:ground-15
+      const skirt=ground+Math.min(h*.1,.68)
+      wall(a.x,a.y,b.x,b.y,skirt,top,style,u,u+units*.25,v,v+floors*.125,color,.5)
+      wall(a.x,a.y,b.x,b.y,Math.max(clear,base),skirt,end,0,.125,0,.125,plinth,.34)
+      if(near&&retail&&length>7&&i%2===0){
+        const width=Math.min(9.8,length*.84),left=(length-width)*.5
+        const sx=a.x+left*dx-.16*dz,sz=a.y+left*dz+.16*dx,yaw=-Math.atan2(dz,dx)
+        const col=(fascia%2)*.5,row=(3-Math.floor(fascia/2))*.0625
+        const mx=sx+dx*width*.5,mz=sz+dz*width*.5
+        wall(sx,sz,sx+dx*width,sz+dz*width,ground+3.1,ground+4.16,labels,col+.006,col+.494,row+.003,row+.059,signs,.87)
+        this.block('base',mx,ground+3.02,mz,width+.3,.12,.61,accent,yaw)
+        this.block('base',mx,ground+4.23,mz,width+.27,.13,.44,0xcac8bd,yaw)
+      }
+      if(apt&&h>28&&length>12){
+        // Consistent colour by block, distinct projecting return walls.
+        const rot=-Math.atan2(dz,dx),width=Math.min(length*.14,modern?2.5:1.15)
+        const x0=a.x+dx*width*.5,z0=a.y+dz*width*.5
+        this.block('base',x0,ground+h*.495,z0,width,h*.99,.35,accent,rot)
+        if(near&&modern){
+          this.block('base',(a.x+b.x)*.5,top-.38,(a.y+b.y)*.5,length,1.16,1.28,accent,rot)
+          this.block('base',x0,top+.72,z0,width+.26,2,1.14,accent,rot)
+        }
+      }
       if(near&&side&&number&&length>7&&h>19){
         const digits=String(number),size=Math.min(2.45,length/(digits.length+1))
         const lo=top-h*.24
@@ -235,7 +356,7 @@ export class SeoulBlocks extends Batch{
       }
       if(near&&side&&length>9&&h>20){
         const yaw=-Math.atan2(dz,dx)
-        this.block('base',a.x+dx*.9-dz*.16,ground+h*.5,a.y+dz*.9+dx*.16,1.8,h+.3,.48,0x9ba9b1,yaw)
+        this.block('base',a.x+dx*.9-dz*.16,ground+h*.5,a.y+dz*.9+dx*.16,1.8,h+.3,.48,accent,yaw)
         for(let j=1;j<floors;j++)this.block('paint',a.x+dx*.88-dz*.43,ground+(j+.48)*h/floors,a.y+dz*.88+dx*.43,.68,.93,.08,0x293c4b,yaw)
       }
       if(near&&apt&&length>13&&h>18){
@@ -257,7 +378,7 @@ export class SeoulBlocks extends Batch{
         this.block('base',(a.x+b.x)/2,top+.14,(a.y+b.y)/2,length+.21,.36,.44,color,-Math.atan2(dz,dx))
       }
     }
-    if(near||h<20){
+    if(near||h<20||!ring){
       const k=this.p.length/3
       for(const point of outline)this.point(point.x,point.y,top,.03,.03,end,roof,1)
       if(!ring)this.idx.push(k,k+1,k+2,k,k+2,k+3)
@@ -345,38 +466,39 @@ export class SeoulBlocks extends Batch{
           const a=(side+j%2)%4
           const dx=a<2?31:-31,dz=(a===0||a===3?1:-1)*(j<2?depth:next)/2
           const u=j%2*(side%2===0?1:2.25),v=(i+Math.floor(j/2))*.125
-          this.point(x+dx*c+dz*s,z-dx*s+dz*c,j<2?y:y+4.1,u,v,glass,color,side%2?1.8:1.1)
+          this.point(x+dx*c+dz*s,z-dx*s+dz*c,j<2?y:y+4.1,u,v,bronze,color,side%2?1.15:.82)
         }
         this.idx.push(k,k+1,k+2,k+1,k+3,k+2)
       }
       this.block('paint',x,y,z,62.28,.34,depth+.2,0x80552a,.67)
+    }
+    for(let i=-10;i<=10;i++)for(const sign of [-1,1]){
+      const offset=sign*14.11
+      this.block('base',x+i*3*c+offset*s,base+151,z-i*3*s+offset*c,.19,190,.26,0x977449,.67)
     }
     this.block('steel',x,base+248,z,60,4,27,0x875728,.67)
     this.block(mode==='day'?'paint':'light',x,base+250,z,61,.7,28,0xf9a148,.67)
     this.block('steel',x,base+251,z,38,2,21,0x594231,.67)
     for(const end of [-1,1])this.block('red',x+end*16*c,base+252,z-end*16*s,.92,.9,.92)
   }
-  private tree(x:number,z:number,y:number,height:number,rng:()=>number){
-    const shape=trees[Math.floor(rng()*trees.length)]
-    const angle=rng()*Math.PI,shade=tint(0xe6ead7,.6+rng()*.49)
-    for(let i=0;i<2;i++){
-      const matrix=new T.Matrix4().makeRotationY(angle+i*1.52)
-      matrix.scale(new T.Vector3(height*(.79+rng()*.35),height,1))
-      matrix.setPosition(x,y+.47*height,z)
-      this.add(shape,'apartment trees',matrix,shade)
-    }
-  }
   courtyard(row:SeoulBlock,land:SeoulLand,clearance:Clearance){
     const [x,z,width,length,yaw,height,kind]=row
-    if(kind!==1||height<25||width<30)return
+    if(kind!==1||height<18||width<21)return
     const rng=random(x*12787+z*1283)
     const a=yaw*.001,c=Math.cos(a),s=Math.sin(a)
-    const offset=(length*.5+3.6)*(c>0?1:-1)
-    for(let i=5;i<width;i+=9+rng()*6){
-      const tx=x+c*(i-width*.5)-s*offset,tz=z+s*(i-width*.5)+c*offset
-      const y=land.ground(tx,tz)
-      if(clearance.floor(tx,tz,8,8,a)>y||land.onTrack(tx,tz,8,8,a))continue
-      this.tree(tx,tz,y,5+rng()*4,rng)
+    for(const side of [-1,1]){
+      const offset=(length*.5+4.8)*side
+      for(let i=4;i<width;i+=7+rng()*6){
+        const tx=x+c*(i-width*.5)-s*offset,tz=z+s*(i-width*.5)+c*offset
+        const y=land.ground(tx,tz)
+        if(clearance.floor(tx,tz,8,8,a)>y||land.onTrack(tx,tz,8,8,a))continue
+        tree(this,tx,y,tz,5+rng()*5,rng)
+        // Underplanting is lower and set back towards the plinth.
+        for(const d of [-1.7,1.7]){
+          const u=tx+d*c+side*1.75*s,v=tz+d*s-side*1.75*c
+          tree(this,u,land.ground(u,v),v,1.55+rng()*1.6,rng,3.6,true)
+        }
+      }
     }
   }
   // Ichon-ro runs immediately west of the tracks, screened by posts,
@@ -399,7 +521,7 @@ export class SeoulBlocks extends Batch{
         }
         if(i%2)continue
         const tx=mx+(barrier?-dz*2.2:0),tz=mz+(barrier?dx*2.2:0)
-        this.tree(tx,tz,base,7.8+rng()*4.6,rng)
+        tree(this,tx,base,tz,7.8+rng()*4.6,rng)
       }
     }
     row(-1813,4561,-1896,4649,true)
@@ -410,6 +532,22 @@ export class SeoulBlocks extends Batch{
     row(-1967,4581,-1902,4648)
     row(-1938,4502,-1873,4565)
     row(-1875,4598,-1954,4517)
+    // Dense riverside willows beside the walking and cycling paths under
+    // the north approach. https://map.kakao.com/link/roadview/37.52315,126.95524
+    const bank=[[-2184,4615],[-2103,4680],[-1987,4713],[-1939,4767],[-1902,4801],[-1848,4847],[-1779,4872],[-1709,4897]]
+    for(let j=1;j<bank.length;j++){
+      const [x,z]=bank[j-1],[u,v]=bank[j]
+      const span=Math.hypot(u-x,v-z),dx=(u-x)/span,dz=(v-z)/span
+      for(let d=0;d<span;d+=2.3+rng()*2.3){
+        const offset=4+rng()*9
+        const a=x+dx*d-dz*offset,b=z+dz*d+dx*offset
+        const y=land.ground(a,b)
+        if(y<5.9||land.water(a,b))continue
+        const height=clearance.floor(a,b,12,12,0)!==-Infinity?3.2:5+rng()*8
+        tree(this,a,y,b,height,rng,height*1.2,true)
+        tree(this,a+1,y,b+1,2+rng()*2,rng,5,true)
+      }
+    }
     // Angled parking courts between the Daelim blocks and Ichon-ro.
     for(let i=0;i<38;i++){
       const x=-2009+i*1.95,z=4528+i*1.93,y=land.ground(x,z)
@@ -443,9 +581,20 @@ export class SeoulBlocks extends Batch{
       this.group.add(mesh)
       this.p=[];this.colors=[];this.uv=[];this.sheet=[];this.idx=[]
     }
+    if(this.feet.length){
+      const key='Seoul contact'
+      if(!this.kit.has(key))this.kit.set(key,new T.MeshBasicMaterial({vertexColors:true,transparent:true,
+        depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}))
+      const g=this.contactGeometry=new T.BufferGeometry()
+      g.setAttribute('position',new T.Float32BufferAttribute(this.feet,3))
+      g.setAttribute('color',new T.Float32BufferAttribute(this.shade,4))
+      g.setIndex(this.tris)
+      this.group.add(new T.Mesh(g,this.kit.material(key)))
+      this.feet=[];this.shade=[];this.tris=[]
+    }
     super.finish()
     this.group.traverse(o=>o.layers.enable(mirrorLayer))
     return this
   }
-  override dispose(){this.geometry?.dispose();super.dispose()}
+  override dispose(){this.geometry?.dispose();this.contactGeometry?.dispose();super.dispose()}
 }

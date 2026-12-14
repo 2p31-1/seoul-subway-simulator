@@ -51,6 +51,7 @@ uniform sampler2D halo;
 uniform sampler2D occlusionMap;
 uniform vec2 px;
 uniform float exposure;
+uniform float daylight;
 uniform float fx;
 varying vec2 vUv;
 float h(vec2 p){return fract(52.982*(fract(dot(p,vec2(.06711056,.00583715)))));}
@@ -83,7 +84,7 @@ void main(){
   vec3 glow=texture2D(halo,tc).rgb;
   float ao=fx>.5?filterAO(tc):1.;
   hdr=hdr*ao+glow*.201;
-  hdr*=exposure*(1.04-.76*dot(v,v));
+  hdr*=exposure*(1.04-mix(.76,.14,daylight)*dot(v,v));
   hdr*=vec3(1.,1.008,1.025);
   vec3 c=curve(hdr);
   float l=dot(c,vec3(.2126,.7152,.0722));
@@ -149,6 +150,7 @@ export class Film {
   private hdr:boolean
   private high=true
   exposure=.8
+  daylight=0
   get colorSpace(){return this.hdr?'HDR':'SDR'}
   constructor(renderer:T.WebGLRenderer){
     this.renderer=renderer
@@ -164,7 +166,7 @@ export class Film {
     }})
     this.result=new T.ShaderMaterial({vertexShader,fragmentShader:post,depthTest:false,depthWrite:false,uniforms:{
       frame:{value:this.main.texture},halo:{value:this.a.texture},occlusionMap:{value:this.ao.texture},
-      exposure:{value:1},fx:{value:1},px:{value:new T.Vector2()}
+      daylight:{value:0},exposure:{value:1},fx:{value:1},px:{value:new T.Vector2()}
     }})
     this.glow=new T.ShaderMaterial({vertexShader,fragmentShader:bright,depthTest:false,depthWrite:false,uniforms:{
       inputFrame:{value:this.main.texture},pixel:{value:new T.Vector2()}
@@ -243,7 +245,7 @@ export class Film {
       r.setRenderTarget(this.ao)
       this.quad.material=this.contact;this.quad.render(r)
     }
-    v.exposure.value=this.exposure;v.fx.value=Number(this.high)
+    v.daylight.value=this.daylight;v.exposure.value=this.exposure;v.fx.value=Number(this.high)
     r.setRenderTarget(null)
     this.quad.material=this.result;this.quad.render(r)
   }

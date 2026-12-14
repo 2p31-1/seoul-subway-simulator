@@ -52,7 +52,7 @@ export class RailAudio {
   constructor(context:AudioContext | undefined, line:Line) {
     this.ctx = context
     this.line = line
-    if(line.code?.startsWith('K'))this.pa=new StationPA()
+    if(context&&line.code?.startsWith('K'))this.pa=new StationPA(context)
   }
   get ready() { return !!this.connected }
   init():Promise<void> {

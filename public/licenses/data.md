@@ -66,6 +66,8 @@
 | [dresden_station_night](https://polyhaven.com/a/dresden_station_night) | Greg Zaal |
 | [granite_tile_03](https://polyhaven.com/a/granite_tile_03) | Charlotte Baglioni |
 | [gravel_floor](https://polyhaven.com/a/gravel_floor) | Jenelle van Heerden, Matterfield |
+| [gravel_floor_02](https://polyhaven.com/a/gravel_floor_02) | Dimitrios Savva, Jenelle van Heerden |
+| [sparse_grass](https://polyhaven.com/a/sparse_grass) | Amal Kumar |
 | [interior_tiles](https://polyhaven.com/a/interior_tiles) | Charlotte Baglioni |
 | [kloofendal_38d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky) | Greg Zaal, Jarod Guest |
 | [long_white_tiles](https://polyhaven.com/a/long_white_tiles) | Jenelle van Heerden, Sergej Majboroda |

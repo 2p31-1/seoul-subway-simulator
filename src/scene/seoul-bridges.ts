@@ -211,18 +211,6 @@ function hanBridge(b:Batch,h:HanCrossing){
         }
       }
       if(truss)b.box('paint',a,x,height,half*2,.39,.38,paint)
-      if(k%4===0){
-        if(!truss){
-          for(const s of [-1,1])if(!shared(s))b.box('steel',a,x+s*half,3.29,.18,6.6,.18,0x59615c)
-          b.box('steel',a,x,6.5,half*2,.24,.21,0x697271)
-        }
-        const top=truss?height:6.5
-        for(const t of single?[i]:[i,j]){
-          b.box('steel',a,p[t],(top+4.76)*.5,.044,top-4.76,.045,dark)
-          b.pole('rubber',a,p[t],6,.107,.41,0x524536)
-          b.box('steel',a,p[t],4.76,1.21,.046,.047,dark)
-        }
-      }
     }
   }
   return b.finish()

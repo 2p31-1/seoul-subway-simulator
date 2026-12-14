@@ -5,7 +5,7 @@ import {sidingAt,gapAt,gateOfTunnel,proportions} from './way.ts'
 import {type Network,clamp} from '../lines.ts'
 import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
-import {openStation,stationDoors,belowConcourse,type Apron} from './openStation.ts'
+import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
 
 const themes:Record<string,[number,number,number,number]>={
  // tile, trim, lower dado, ceiling
@@ -59,6 +59,7 @@ export class Station {
   private readonly elevated:boolean
   private readonly outdoor:boolean
   private readonly aprons:Apron[]=[]
+  private readonly noryangjin?:Apron[]
   private readonly metal:boolean
   private readonly seed:number
   private readonly group:T.Group
@@ -89,6 +90,7 @@ export class Station {
     this.metal=['H','M','Z','E','N','I'].includes(c.line.code)
     this.gap=st.siding==='outer'?sidingAt(c,st.d):gapAt(c,st.d)
     this.edge=st.edge
+    if(st.stop.name==='노량진'&&c.track.han)this.noryangjin=noryangjinAprons(c,st)
     this.floor=this.t.floor-.026
     this.y=proportions(c).roof+(this.luxury?.46:.18)+(this.shibuya?1.25:0)
     const extra=Math.min(0,sidingAt(c,st.d))
@@ -143,8 +145,8 @@ export class Station {
       const sideLight=.35+.5*pool
       return (.91+sideLight*.39)*(['G09','G10','E28'].includes(st.stop.code)?1.25:1)
     }
-    const apron=(left:number,right:number)=>{
-      this.aprons.push({left,right,fence:side>0?0:left===wall?-1:1})
+    const apron=(left:number,right:number,fence=side>0?0:left===wall?-1:1)=>{
+      this.aprons.push({left,right,fence})
       b.sweep('cement',a,z,[[left,-.39,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,-.39,.17]],0xa4a39d,2)
       const floor=(start:number,end:number,l:number,r:number)=>{
         b.sweep('granite',start,end,[[l,f-.16,.55],[l,f],[l+.31,f,.9],[l+1.05,f,1.28],[(l+r)/2,f,1.1],[r-.45,f],[r,f],[r,f-.16,.38]],0xffffff,2.12,1.55,undefined,luminous)
@@ -161,7 +163,7 @@ export class Station {
       }
       for(const s of [-1,1]){
         const x=s<0?left:right
-        if((x===wall||x===farWall)&&side<0)continue
+        if(fence===s)continue
         const mark=x-s*.64
         b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
         const x2=mark-s*.23
@@ -179,7 +181,9 @@ export class Station {
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }
     }
-    if(st.siding==='outer'){
+    if(this.noryangjin){
+      for(const p of this.noryangjin)apron(p.left,p.right,p.fence)
+    }else if(st.siding==='outer'){
       const right=gapAt(this.c,st.d)
       apron(e,gap-e);apron(right-gap+e,right-e)
     }else if(st.siding==='inner'){
@@ -336,6 +340,13 @@ export class Station {
         if(i===positions.length-1&&animated)b.face(this.labels.car,d-width*.5-.62,x-s*.103,f+.71,.86,.267,-s*HALF)
       }
       panel(cursor,this.z-.36)
+    }
+    if(this.noryangjin){
+      for(const {left,right,fence} of this.aprons){
+        if(fence!==-1)pattern(left,1,Math.abs(left-edge)<.01)
+        if(fence!==1)pattern(right,-1,Math.abs(right+edge)<.01)
+      }
+      return
     }
     if(st.siding==='bypass'){
       pattern(-4.15-edge,-1,false);pattern(gap+4.15+edge,1,false)
@@ -610,11 +621,13 @@ export class Station {
       }else if(!this.outdoor){
         b.box('steel',d,center,floor+.65,endWidth,1.22,.1,0x76777b)
       }
+      if(this.noryangjin)continue
       for(const x of [side*(edge+.36),gap-side*(edge+.36)]){
         b.pole('base',d+dir*.5,x,floor+1.32,.054,2.62,0x777875)
         for(let j=0;j<5;j++)b.pole('paint',d+dir*.5,x,floor+.5+j*.34,.061,.16,0xffb535)
       }
     }
+    if(this.noryangjin&&c.track.han?.road==='main')return
     const at=st.d+c.halfTrain+2.7
     b.box('steel',at,x,1.91,.044,1.75,.045,0x625f56)
     b.box('base',at,x,2.602,.44,.443,.08,0x262729)

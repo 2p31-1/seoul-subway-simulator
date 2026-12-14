@@ -204,9 +204,12 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       if(pair.includes('마포')&&pair.includes('여의나루'))profile.push([(d+distances[j+1])/2,-30,0])
       if(pair.includes('천호')&&pair.includes('광나루'))profile.push([(d+distances[j+1])/2,-24,0])
     }
-    const platform=name==='용산'&&line.code.startsWith('K1')?(fast&&line.code==='K1'?3:5)+(dir===1?0:1):
+    const noryangjin=name==='노량진'&&line.code.startsWith('K1')
+    const gyeonginFast=noryangjin&&fast&&line.code==='K1'
+    const platform=noryangjin?(gyeonginFast?1:4)+(dir===1?0:1):
+      name==='용산'&&line.code.startsWith('K1')?(fast&&line.code==='K1'?3:5)+(dir===1?0:1):
       name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:dir===1?2:1
-    return {i,d,siding,parallel,src:i,side:(island?1:-1) as Dir,layout:island?'island' as const:'side' as const,
+    return {i,d,siding,parallel,src:i,side:(island||gyeonginFast&&dir===-1?1:-1) as Dir,layout:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(platform),width:island?9:5.8}
   })
   // Bound the slope of the eased curve, excluding both flat platform halves.
@@ -276,10 +279,30 @@ function buildLine(key:string,route:Route):Line{
 export function seoulNetwork(db:Database):Network{
   return Object.fromEntries(Object.keys(routes).map(k=>[k,buildLine(k,prepare(db,k,0,1))]))
 }
+// Names shared by physically separate stations must not link their lines.
+// Through services and branch variants share the same passenger line.
+function connect(db:Database,line:Line){
+  const interchange=(s:string)=>s==='총신대입구'?'이수':s
+  const links=new Map<string,Set<string>>()
+  for(const [key,route] of Object.entries(db)){
+    const code=key.slice(0,2)
+    if(code===line.code.slice(0,2)||code==='Kp')continue
+    for(const [,name] of route.stops){
+      if(name==='양평'||name==='신촌')continue
+      const id=interchange(name)
+      let lines=links.get(id)
+      if(!lines)links.set(id,lines=new Set())
+      lines.add(code)
+    }
+  }
+  for(const stop of line.stops)stop.transfers=Array.from(links.get(interchange(stop.name))??[])
+}
+
 export function departure(db:Database,key:string,start:number,dir:Dir,booking?:Booking,vehicle?:string):{plan:Journey,tracks:Tracks}{
   const index=start
   const fast=!!booking&&!['일반','경원 급행'].includes(booking.run[1])
   const route=prepare(db,key,start,dir,booking),line=buildLine(key,route)
+  connect(db,line)
   if(key.startsWith('K1')){
     line.train=getTrainSpec(key,vehicle)
     line.model=line.train.series+'호대 · '+line.train.number

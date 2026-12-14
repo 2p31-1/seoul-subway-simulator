@@ -56,6 +56,8 @@ export class RailWorld {
   private fog=new T.FogExp2(0x070c12,.012)
   private pmrem?:T.PMREMGenerator
   private env?:T.WebGLCubeRenderTarget
+  private daylightEnv?:T.WebGLCubeRenderTarget
+  private sunTarget=new T.Vector3()
   private localEnv?:T.WebGLCubeRenderTarget
   private reflectionAt=-1
   private shadowPlane=new T.PlaneGeometry()
@@ -119,6 +121,7 @@ export class RailWorld {
     this.pmrem=new T.PMREMGenerator(this.renderer)
     this.env=this.pmrem.fromEquirectangular(this.kit.stationEnv)
     this.scene.environment=this.env.texture
+    if(this.course.line.code.startsWith('K'))this.daylightEnv=this.pmrem.fromEquirectangular(this.kit.sky)
     this.buildTrain()
     if(this.snapshot)this.traffic=new Traffic(this.scene,this.course,sim.position,this.snapshot.vehicles,this.snapshot.now)
     this.contacts=this.train.cars.map(()=>{
@@ -358,14 +361,29 @@ export class RailWorld {
     this.scene.background=sky>0?skyMap:dark
     this.scene.backgroundIntensity=(nightTime?.022:twilight?.72:.64)*sky
     this.scene.backgroundBlurriness=0
-    this.scene.environment=this.env!.texture
-    this.scene.environmentRotation.y=pt.yaw+PI*.25
+    const surface=this.daylightEnv&&!underground
+    const reflection=surface&&!nightTime?this.daylightEnv:this.env
+    this.scene.environment=reflection!.texture
+    this.scene.environmentRotation.y=surface?0:pt.yaw+PI*.25
     const exteriorLight=outside*sun
-    this.scene.environmentIntensity=.065+.285*station+.36*exteriorLight
-    this.ambient.intensity=.091+.58*station+.99*exteriorLight
-    this.direct.position.set(pt.x-12,pt.y+22,pt.z-12)
-    this.direct.target.position.set(pt.x,pt.y,pt.z)
-    this.direct.intensity=.05+1.42*station+2.46*exteriorLight
+    const interior=station*(this.daylightEnv?1-.86*exteriorLight:1)
+    this.film.daylight=this.daylightEnv?outside:0
+    this.scene.environmentIntensity=.065+.285*interior+(surface?.27:.36)*exteriorLight
+    this.ambient.intensity=.091+.58*interior+(surface?1.15:.99)*exteriorLight
+    // Keep the shadow receiver in front of the eye, including when looking
+    // out of the side windows. Preserve the tighter frustum underground.
+    const radius=surface?38:16,cam=this.direct.shadow.camera
+    if(cam.top!==radius){
+      Object.assign(cam,{top:radius,bottom:-radius,left:-radius,right:radius,far:surface?166:64})
+      cam.updateProjectionMatrix()
+      this.direct.shadow.bias=surface?-.00009:-.00027
+      this.direct.shadow.radius=surface?2.4:4.2
+    }
+    const aim=this.camera.getWorldDirection(this.sunTarget)
+    const dx=pt.x+(surface?aim.x*19:0),dz=pt.z+(surface?aim.z*19:0),scale=surface?2.7:1
+    this.direct.position.set(dx-12*scale,pt.y+22*scale,dz-12*scale)
+    this.direct.target.position.set(dx,pt.y,dz)
+    this.direct.intensity=.05+1.42*interior+(surface?1.97:2.46)*exteriorLight
     this.direct.color.set(0xf2f8ff).lerp(twilight?sunset:nightTime?moonlit:sunlit,outside)
     const luminaire=(light:T.SpotLight,start:number,end:number,sy:number,ey:number)=>{
       const a=c.frame(start),b=c.frame(end)
@@ -397,7 +415,7 @@ export class RailWorld {
     this.fog.density=mix(.0175-.0057*station,seoul?(nightTime?.00104:.00073):nightTime?.0045:.00116,outside)
     if(seoul&&outside&&!nightTime)this.scene.backgroundIntensity*=1.48
     this.film.exposure=mix(.94-.17*station,nightTime?1.01:twilight?.81:.57,outside)
-    if(probes&&station>.02&&prefs.quality!=='low'&&this.film.colorSpace==='HDR'){
+    if(probes&&!surface&&station>.02&&prefs.quality!=='low'&&this.film.colorSpace==='HDR'){
       if(this.reflectionAt!==s.index)this.captureEnvironment(s.index,s.d)
       if(this.localEnv){
         const blend=smoothstep(.02,.96,station)
@@ -455,7 +473,7 @@ export class RailWorld {
     for(const b of this.stations.values())b.dispose()
     this.track.clear();this.stations.clear()
     this.saloonMonitor?.dispose()
-    this.city.dispose();this.rivers.dispose();this.traffic?.dispose();this.train?.dispose();this.env?.dispose();this.pmrem?.dispose()
+    this.city.dispose();this.rivers.dispose();this.traffic?.dispose();this.train?.dispose();this.env?.dispose();this.daylightEnv?.dispose();this.pmrem?.dispose()
     this.direct.shadow.dispose();this.lamp.shadow.dispose()
     this.localEnv?.dispose();this.shadowPlane.dispose()
     this.kit.dispose();this.film.dispose();this.renderer.dispose()

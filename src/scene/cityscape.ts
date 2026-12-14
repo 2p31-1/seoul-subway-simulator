@@ -139,8 +139,9 @@ export class Skyline{
       this.floor=new T.Mesh(new T.PlaneGeometry(3800,3800),new T.MeshStandardMaterial({color:0x434a47,roughness:.9}))
       this.floor.rotation.x=-PI/2;this.floor.visible=false;this.scene.add(this.floor)
     }
-    const sample=new Batch(this.c,this.kit,'Facade materials')
-    for(let n=0;n<4;n++)sample.block(facade(this.kit,n,mode),0,0,0,1,1,1)
+    const sample=this.land?new SeoulBlocks(this.c,this.kit,'Seoul materials'):new Batch(this.c,this.kit,'Facade materials')
+    if(sample instanceof SeoulBlocks)sample.building([0,0,12,14,0,22],0,mode)
+    else for(let n=0;n<4;n++)sample.block(facade(this.kit,n,mode),0,0,0,1,1,1)
     sample.group.visible=false
     this.scene.add(sample.finish().group)
     return sample
@@ -153,24 +154,28 @@ export class Skyline{
     this.horizon?.dispose()
     const b=this.horizon=this.land?new SeoulBlocks(this.c,this.kit,'Seoul skyline'):new Batch(this.c,this.kit,'Tokyo skyline')
     if(this.land&&b instanceof SeoulBlocks){
-      this.land.skyline(b,cx,cz,facade(this.kit,2,mode))
+      const land=this.land
+      land.skyline(b,cx,cz,row=>{
+        const [x,z,w,l]=row
+        const tileRows=this.all.get(key(Math.floor(x/tile),Math.floor(z/tile)))
+        if(tileRows?.some(v=>v[0]===x&&v[1]===z&&v[2]===w&&v[3]===l))return
+        b.building(row,land.ground(x,z),mode)
+      })
       // The same footprint can be close to another line but distant from
       // this camera. Keep a cheap silhouette until the detailed block loads.
       const u=Math.floor(cx/tile),v=Math.floor(cz/tile)
-      const walls=facade(this.kit,1,mode)
       for(let i=-12;i<=12;i++)for(let j=-12;j<=12;j++){
-        if(Math.max(Math.abs(i),Math.abs(j))<=3)continue
+        const range=Math.max(Math.abs(i),Math.abs(j))
+        if(range<=3)continue
         const rows=this.all.get(key(u+i,v+j))
         if(!rows)continue
         for(const row of rows){
-          const [x,z,w,l,yaw,height]=row
-          const area=w*l
-          if(height<10&&area<235)continue
-          const base=this.land.ground(x,z)
-          if(height<15&&!row[6]){
-            const h=height||Math.min(16,4+Math.sqrt(area)*.34)
-            b.block(walls,x,base+h*.5-3,z,w,h+6,l,0xb5b6b3,-yaw*.001)
-          }else b.building(row,base,mode,false)
+          const [x,z,w,l,,height]=row
+          // Retain low shopfronts on the first two rings outside the
+          // detailed tiles, then reduce density as projected area falls.
+          if(height<14&&range>5&&w*l<(range>8?530:240))continue
+          if(height<32&&i*i+j*j>144)continue
+          b.building(row,land.ground(x,z),mode)
         }
       }
       if(Math.hypot(-3337-cx,5122-cz)<3200)b.tower63(this.land.ground(-3337,5122),mode)
@@ -237,7 +242,7 @@ export class Skyline{
           const low=this.envelope.floor(x,y,w+.2,l+.23,yaw*.001)
           if(this.land&&b instanceof SeoulBlocks){
             if(low<=datum&&!this.land.onTrack(x,y,w,l,yaw*.001)){
-              b.building(row,datum,mode,true)
+              b.building(row,datum,mode,this.land,low)
               b.courtyard(row,this.land,this.envelope)
             }
             continue

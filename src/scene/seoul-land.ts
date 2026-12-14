@@ -2,7 +2,8 @@ import * as T from 'three'
 import {unzip} from '../city.ts'
 import {mix,smoothstep} from '../lines.ts'
 import type {Course} from '../course.ts'
-import {Batch,random,tint} from './geometry.ts'
+import {tree,type SeoulBlock} from './seoul-facades.ts'
+import {Batch,random} from './geometry.ts'
 import type {Surfaces} from './materials.ts'
 import type {Clearance} from './clearance.ts'
 
@@ -13,24 +14,6 @@ const size=4096
 const key=(x:number,z:number)=>x+','+z
 const read=async<T>(name:string):Promise<T>=>JSON.parse(new TextDecoder().decode(await unzip('/data/seoul-'+name+'.bin')))
 let loaded:Promise<[Raster,[Sections,Sections],Raster,Sections]>|undefined
-const foliage=new T.IcosahedronGeometry(1,0)
-const canopy=new T.DodecahedronGeometry(1,1)
-const crownMatrix=new T.Matrix4()
-const slots=new T.Quaternion()
-const up=new T.Vector3(0,1,0)
-
-function tree(b:Batch,x:number,y:number,z:number,h:number,seed:()=>number){
-  const trunk=h*.54
-  b.block('base',x,y+trunk*.5,z,.21,trunk,.22,0x594732)
-  const leaf=[0x33512b,0x607537,0x365937,0x475f28,0x6b7939][Math.floor(seed()*5)]
-  for(let i=0;i<5;i++){
-    const r=h*(.16+seed()*.09)
-    const angle=i*2.39
-    const position=new T.Vector3(x+(i?Math.sin(angle)*h*.163:0),y+h*(i?.58+seed()*.12:.8),z+(i?Math.cos(angle)*h*.163:0))
-    crownMatrix.compose(position,slots.setFromAxisAngle(up,angle),new T.Vector3(r,r*1.28,r))
-    b.add(canopy,'rubber',crownMatrix,tint(leaf,i?.58+seed()*.62:1.17))
-  }
-}
 function street(b:Batch,row:number[],land:SeoulLand,envelope:Clearance,seed:()=>number){
   const [x,z,u,v,w,bridge]=row
   const a=land.ground(x,z),d=land.ground(u,v)
@@ -95,6 +78,7 @@ export class SeoulLand{
   private cover:Raster={}
   private roads:Sections={}
   private towers:Sections={}
+  private grain?:T.Texture
   private skin=new Map<string,Surface>()
   private streets=new Map<string,Batch>()
   private cut=new Map<string,number>()
@@ -206,9 +190,10 @@ export class SeoulLand{
       for(const side of [1,-1]){
         const q=side*2.32
         if(this.envelope.floor(x+normal.x*q,z+normal.z*q,.38,.38,0)!==-Infinity)continue
-        box('steel',-span/2,q,3.44,.18,6.52,.18,0x696d69)
+        box('base',-span/2,q,3.44,.21,6.52,.21,0x979a95)
+        for(const level of [2.1,5.3,6.58])box('base',-span/2,q,level,.252,.092,.252,0x60605a)
         box('cement',-span/2,q,.73,.42,1.12,.42,0x938f84)
-        box('steel',-span/2,side*.95,6.62,3.03,.11,.11,0x636862)
+        box('base',-span/2,side*.95,6.62,3.03,.11,.11,0x999b94)
         box('rubber',-span/2,0,6.32,.134,.57,.14,0x50432f)
         box('steel',-span/2,0,5.65,.055,.95,.055,0x484542)
         box('steel',-span/2,side*.53,5.31,1.54,.06,.07,0x5c5a53)
@@ -233,10 +218,14 @@ export class SeoulLand{
       if(this.type(x,z)!==2||this.envelope.floor(x,z,13,13,0)!==-Infinity)continue
       const y=this.ground(x,z)
       if(y<6)continue
-      const radius=3+seed()*4.1
-      const position=new T.Vector3(x,y+radius*.69,z)
-      crownMatrix.compose(position,slots.setFromAxisAngle(up,seed()*6.28),new T.Vector3(radius,radius*(1+seed()*.44),radius))
-      b.add(foliage,'rubber',crownMatrix,tint(seed()>.6?0x526332:0x384e29,.53+seed()*.7))
+      const height=6+seed()*7.2
+      tree(b,x,y,z,height,seed,height*1.19,true)
+      // Lower vegetation closes the gap below the crown on slopes and
+      // breaks up the regular grid along the Han riverbanks.
+      if(seed()<.43){
+        const tx=x+seed()*6-3,tz=z+seed()*6-3
+        tree(b,tx,this.ground(tx,tz),tz,2.4+seed()*2.9,seed,6.5,true)
+      }
     }
   }
   private raw(i:number,j:number){
@@ -249,18 +238,39 @@ export class SeoulLand{
     return mix(mix(this.level(i,j),this.level(i+1,j),u),mix(this.level(i,j+1),this.level(i+1,j+1),u),v)
   }
   private mesh(i:number,j:number){
-    const geometry=new T.PlaneGeometry(size,size,64,64)
+    const geometry=new T.PlaneGeometry(size,size,128,128)
     geometry.rotateX(-Math.PI/2)
     const pos=geometry.attributes.position
-    for(let n=0;n<pos.count;n++)pos.setY(n,this.level(i*64+n%65,j*64+Math.floor(n/65)))
+    for(let n=0;n<pos.count;n++)pos.setY(n,this.ground((i+.5)*size+pos.getX(n),(j+.5)*size+pos.getZ(n)))
     geometry.computeVertexNormals()
     const material=new T.MeshStandardMaterial({color:0x556344,roughness:1})
+    // Retain satellite colours at distance. Near the railway use two world
+    // scales so the same tuft does not recur along a visible tile boundary.
+    if(!this.grain){
+      const grain=this.grain=this.kit.keep(new T.TextureLoader().load('/materials/sparse_grass_diff_1k.jpg'))
+      grain.wrapS=grain.wrapT=T.RepeatWrapping
+      grain.anisotropy=4
+    }
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.groundCover={value:this.grain}
+      shader.vertexShader='varying vec2 terrainXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nterrainXZ=(modelMatrix*vec4(position,1.)).xz;')
+      shader.fragmentShader='uniform sampler2D groundCover; varying vec2 terrainXZ;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        vec3 grass=texture2D(groundCover,terrainXZ/5.8).rgb;
+        vec3 broad=texture2D(groundCover,mat2(.8,.6,-.6,.8)*terrainXZ/27.).rgb;
+        vec3 coarse=texture2D(groundCover,terrainXZ/94.).rgb;
+        float pattern=clamp(1.+dot(grass*.48+broad*.32+coarse*.20-vec3(.38),vec3(1.5,2.75,.8)),.36,2.25);
+        float nearGround=1.-smoothstep(45.,470.,length(vViewPosition));
+        diffuseColor.rgb*=mix(vec3(1.),vec3(pattern)+.24*(grass-grass.g),nearGround);
+      `)
+    }
     const result=new T.Mesh(geometry,material)
     result.position.set((i+.5)*size,0,(j+.5)*size)
     result.receiveShadow=true
     const texture=new T.TextureLoader().load('/data/satellite/'+i+'_'+j+'.webp',()=>{
       if(!result.parent)return
-      material.color.setScalar(.44)
+      material.color.setScalar(.61)
       material.needsUpdate=true
     })
     texture.colorSpace=T.SRGBColorSpace
@@ -269,7 +279,7 @@ export class SeoulLand{
     this.scene.add(result)
     return result
   }
-  skyline(b:Batch,x:number,z:number,material:string){
+  skyline(b:Batch,x:number,z:number,tower:(row:SeoulBlock)=>void){
     const u=Math.floor(x/250),v=Math.floor(z/250)
     for(let i=u-9;i<=u+9;i++)for(let j=v-9;j<=v+9;j++){
       if(Math.max(Math.abs(i-u),Math.abs(j-v))>2){
@@ -279,9 +289,7 @@ export class SeoulLand{
           if(this.type(tx,tz)!==2)continue
           const y=this.ground(tx,tz)
           if(y<6)continue
-          const p=new T.Vector3(tx,y+3.6,tz)
-          crownMatrix.compose(p,slots.setFromAxisAngle(up,seed()*6.28),new T.Vector3(13,5+seed()*5.8,13))
-          b.add(foliage,'rubber',crownMatrix,tint(0x465636,.53+seed()*.49))
+          tree(b,tx,y,tz,10+seed()*7,seed,22+seed()*10,true)
         }
         for(const [x,z,a,d,w,bridge] of this.roads[key(i,j)]??[]){
           if(!bridge||w<7)continue
@@ -292,8 +300,7 @@ export class SeoulLand{
         }
       }
       for(const [a,d,w,l,yaw,h] of this.towers[key(i,j)]??[]){
-        const y=this.ground(a,d)
-        b.block(material,a,y+h/2-3,d,w,h+6,l,0xb6c2c9,-yaw*.001)
+        tower([a,d,w,l,yaw,h])
       }
     }
   }

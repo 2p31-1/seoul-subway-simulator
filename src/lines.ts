@@ -2,7 +2,7 @@ import { getTrainSpec, type TrainSpec } from './train/fleet.ts'
 import { lineName, registerStops } from './i18n.ts'
 
 export type Dir = 1 | -1
-export type Stop = { name:string; en:string; code:string; d:number; x:number; y:number; id?:string }
+export type Stop = { name:string; en:string; code:string; d:number; x:number; y:number; id?:string; transfers?:string[] }
 export type Point = [x:number, y:number, d:number]
 export type Line = {
   code:string; name:string; en:string; color:string; ink:string; operator:string

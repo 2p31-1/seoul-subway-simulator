@@ -1,5 +1,7 @@
+import {aerial,hanSupport,support,supports} from './catenary.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
-import {ballast} from './ballast.ts'
+import {verge,grassClump,trimGrass} from './verge.ts'
+import {ballast,trackBed} from './ballast.ts'
 import * as T from 'three'
 import {Batch,PI,random,tint,type ProfilePoint} from './geometry.ts'
 import {canvasMap,latin,type Surfaces} from './materials.ts'
@@ -99,7 +101,7 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
     b.sweep('grime',a,z,[[-.23,-.124],[.23,-.124]],0x9d8171,.91,2.3,x0)
     interval(a,z,1.25,d=>b.box('steel',d,x0(d),-.118,.466,.015,.023,0x4d413c))
   }else if(stone&&korean){
-    b.sweep(ballast(b.kit),a,z,[[-1.93,-.405,.64],[-1.34,-.237,1.09],[-.99,-.214],[0,-.228],[1,-.214],[1.36,-.232,1.09],[1.93,-.405,.62]],0xe3d8cc,1.84,2.5,x0,pat,true)
+    trackBed(b,a,z,x0,!second,pat((a+z)/2))
   }else b.sweep(stone?'stone':'bed',a,z,[[-width,-.32,.2],[-1.34,-.274,.64],[-1,-.264],[-.5,-.29],[0,-.28],[1.1,-.275],[1.5,-.28,.55],[width,-.32,.2]],stone?0xada9a5:0x9d9b99,stone?1.35:2.4,2.5,x0,pat)
   if(!bridge)b.sweep('rubber',a,z,[[-1.77,-.42],[1.77,-.42]],0x252226,1,3,x0)
   for(const s of [-1,1]){
@@ -115,7 +117,7 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
   interval(a,z,.625,d=>{
     const x=x0(d),roll=b.frame(d).roll*c.layoutSign(d)
     const concrete=korean&&ground&&!bridge
-    b.box('sleeper',d,x,-.212,concrete?2.47:2.26,.124,concrete?.248:.216,tint(bridge?0x553d32:concrete?0xb0a79a:ground?0x716862:0x544f4a,.61+rng()*.42),0,0,roll)
+    b.box('sleeper',d,x,-.212,concrete?2.47:2.26,.124,concrete?.248:.216,tint(bridge?0x553d32:concrete?0x9e9488:ground?0x716862:0x544f4a,.61+rng()*.42),0,0,roll)
     if(second)return
     for(const side of [-1,1]){
       const h=side*g*Math.sin(roll)
@@ -128,22 +130,16 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
   })
   if(t.wire){
     const h=t.wire
-    b.sweep('steel',a,z,[[-.019,h-.013,.64],[-.012,h+.02],[.012,h+.02],[.019,h-.013,.64]],0x958679,1,2,x0)
-    if(ground&&korean&&!covered){
-      const messenger=(d:number)=>{
-        const u=((d-2)%30+30)%30/30
-        return b.coord(d,x0(d),h+1.1-2.55*u*(1-u))
-      }
-      const n=Math.ceil((z-a)/3)
-      for(let j=0;j<n;j++)b.rod('steel',messenger(a+(z-a)*j/n),messenger(a+(z-a)*(j+1)/n),.017,0x3c3730)
-      interval(a,z,5,d=>b.rod('steel',b.coord(d,x0(d),h),messenger(d),.013,0x585551),2)
+    if(ground&&korean){
+      aerial(b,a,z,x0,covered)
       return
     }
+    b.sweep('steel',a,z,[[-.019,h-.013,.64],[-.012,h+.02],[.012,h+.02],[.019,h-.013,.64]],0x958679,1,2,x0)
     b.sweep('steel',a,z,[[-.035,h+.045],[-.035,h+.13],[.035,h+.13],[.035,h+.045]],0x75756e,1,2,x0)
     interval(a,z,7.5,d=>{
-      const x=x0(d),top=covered?6.82:proportions(c).roof
+      const x=x0(d),top=proportions(c).roof
       b.box('steel',d,x,h+.141,.23,.055,.126,0xa8acac)
-      if(covered||c.tunnel(d)||Math.abs(d-m.d)<=m.half){
+      if(c.tunnel(d)||Math.abs(d-m.d)<=m.half){
         b.box('steel',d,x,(top+h)/2,.053,top-h-.2,.05,0x515357)
         b.pole('base',d,x,h+.26,.077,.16,0x968c6e)
         b.box('steel',d,x,top-.17,1.75,.087,.08,0x7b7d7c)
@@ -317,10 +313,7 @@ function viaduct(b:Batch,a:number,z:number){
       b.sweep('cement',a,z,[[-.23,-.44],[-.23,-.234],[-.18,-.234],[-.18,-.41],[.18,-.41],[.18,-.234],[.23,-.234],[.23,-.44]],0x898575,.8,2,shift)
       interval(a,z,1.3,d=>{
         if(rng()>.64)return
-        for(let i=0;i<5;i++){
-          const h=.07+rng()*.25
-          b.box('base',d+rng()*.66,shift(d)+sign*(.36+rng()*.57),h*.5-.54,.051,h,.11,rng()<.6?0x647035:0x796942,0,rng()-.5,rng()-.5)
-        }
+        grassClump(b,d,shift(d)+sign*(.36+rng()*.57),-.57,.18+rng()*.35,rng)
       })
     }
   }
@@ -350,6 +343,7 @@ function viaduct(b:Batch,a:number,z:number){
     const edge=side*2.48
     const x0=side===-1?(d:number)=>leftEdge(c,d):(d:number)=>rightEdge(c,d)
     if(openBank){
+      verge(b,a,z,side,x0)
       const profile:ProfilePoint[]=[[1.72,-.31,.55],[2.53,-.44],[3.06,-.48],[4.8,-1.64,.56],[9.1,-8.2,.47],[13,-17,.4]]
       b.sweep('stone',a,z,side===1?profile:profile.map(([x,y,k])=>[-x,y,k] as ProfilePoint).reverse(),0x988b75,2.15,2.5,x0)
       const q=side*2.69
@@ -366,28 +360,25 @@ function viaduct(b:Batch,a:number,z:number){
     for(const y of [1.02,1.23])b.sweep('steel',a,z,[[edge,y-.03],[edge,y+.03],[edge+.04,y+.03]],0xbec6c6,1,2,x0)
     interval(a,z,2.4,d=>b.box('steel',d,x0(d)+edge,1.02,.05,.5,.05,0x6b7073))
   }
+  if(c.line.code.startsWith('K')){
+    supports(a,z,d=>{
+      const rails=[0,gapAt(c,d)]
+      if(splitAt(c,d))rails.push(sidingAt(c,d),gapAt(c,d)-sidingAt(c,d))
+      support(b,d,rails,leftEdge(c,d)-2.41,rightEdge(c,d)+2.41)
+    })
+    return
+  }
   interval(a,z,30,d=>{
     if(c.line.code==='T'&&c.track.water?.some(([u,v])=>v-u>400&&Math.abs((u+v)*.5-d)<529))return
     const h=6.5
     for(const x of [leftEdge(c,d)-2.29,rightEdge(c,d)+2.29]){
       b.box('steel',d,x,h*.5,.18,h,.18,0x737778)
       b.box('base',d,x,.45,.33,.92,.33,0x999a91)
-      if(c.line.code.startsWith('K')){
-        for(const k of [-1,1])b.box('steel',d+.12*k,x,h*.5,.29,h,.047,0x949395)
-        const inner=x+(x<0?1:-1)*1.51
-        b.rod('steel',b.coord(d,x,h-1.73),b.coord(d,inner,h-.3),.068,0x5f6869,.105)
-        b.box('steel',d,x,.96,.42,.087,.4,0x53524d)
-      }
     }
     b.box('steel',d,gapAt(c,d)/2,h-.18,rightEdge(c,d)-leftEdge(c,d)+4.86,.31,.21,0x777f83)
     for(const x of [0,rightEdge(c,d)]){
       b.box('rubber',d,x,5.42,.039,1.66,.039,0x474b47)
       b.pole('paint',d,x,5.9,.09,.42,0xada99f)
-      if(c.line.code.startsWith('K')){
-        for(let n=0;n<6;n++)b.pole('paint',d,x,5.68+n*.078,.149,.041,0x726451)
-        const anchor=x===0?leftEdge(c,d)-2.29:rightEdge(c,d)+2.29
-        b.rod('steel',b.coord(d,x,4.72),b.coord(d,anchor,5.17),.043,0x777a76)
-      }
     }
   },2)
 }
@@ -448,7 +439,9 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
     }
   }
   for(const d of transitions)portal(b,d,isTube(c,d))
-  return b.finish()
+  b.finish()
+  trimGrass(b)
+  return b
 }
 export function gateOfTunnel(b:Batch,d:number){
   if(b.course.tunnel(d))portal(b,d,isTube(b.course,d))
@@ -460,7 +453,7 @@ function parallelTracks(b:Batch,a:number,z:number,station:boolean){
   const c=b.course,mid=(a+z)/2
   const layout=hanLayout(c,mid)
   if(!layout)return
-  const h=c.line.train.wire||4.6,deck=onHan(c,mid)
+  const deck=onHan(c,mid)
   const memo=new Map<number,number[]>()
   const roads=(d:number)=>{
     let p=memo.get(d)
@@ -478,8 +471,8 @@ function parallelTracks(b:Batch,a:number,z:number,station:boolean){
     b.sweep(ballast(b.kit),a,z,[[-11,-14,.32],[-4,-.72,.59],[-2,-.46],[0,-.46]],0x9c937c,2.2,2,lo)
     b.sweep(ballast(b.kit),a,z,[[0,-.46],[2,-.46],[4,-.72,.59],[11,-14,.32]],0x9c937c,2.2,2,hi)
     const parts=Math.ceil((z-a)/3)
-    const grass=smoothstep(185,486,Math.abs(layout.y))
-    const fill=new T.Color(0x93826a).lerp(new T.Color(0x78733e),grass)
+    const grass=smoothstep(185,486,Math.abs(layout.y))*smoothstep(154,218,Math.abs(mid-c.track.han!.noryangjin))
+    const fill=new T.Color(0xbba890).lerp(new T.Color(0xaca581),grass)
     const seed=random(Math.floor(a*137))
     for(let i=0;i<parts;i++){
       const start=a+i*(z-a)/parts,end=a+(i+1)*(z-a)/parts,d=(start+end)/2
@@ -492,11 +485,10 @@ function parallelTracks(b:Batch,a:number,z:number,station:boolean){
       const axes=roads(d)
       for(let x=left;x<right;x+=.8+seed()){
         if(axes.some(u=>Math.abs(x-u)<2.22)||seed()>.48)continue
-        const count=3+seed()*6
+        const count=1+seed()*1.5
         for(let k=0;k<count;k++){
           const h=(.08+seed()*.35)*grass
-          b.box('base',d+seed()*.63,x+seed()*.59,h*.5-.54,.062,h,.125,
-            seed()>.44?0x687137:0x72683b,0,seed()-.5,seed()-.5)
+          grassClump(b,d+seed()*.63,x+seed()*.59,-.52,h,seed)
         }
       }
     }
@@ -504,7 +496,7 @@ function parallelTracks(b:Batch,a:number,z:number,station:boolean){
   for(let i=0;i<roads(mid).length;i++){
     if(i===layout.pair||i===layout.pair+1)continue
     const axis=(d:number)=>roads(d)[i]
-    const anchor=i<6?(i<layout.pair?layout.pair:layout.pair+1):i<10-layout.pair?0:5
+    const anchor=i===14?1:i===15?5:i<6?(i<layout.pair?layout.pair:layout.pair+1):i<10-layout.pair?0:5
     if([a,mid,z].every(d=>Math.abs(axis(d)-roads(d)[anchor])<.026))continue
     if(!deck){
       b.sweep(ballast(b.kit),a,z,[[-1.91,-.46,.56],[-1.35,-.24],[1.35,-.24],[1.91,-.46,.56]],0xcfc6b9,1.83,2.5,axis)
@@ -516,36 +508,15 @@ function parallelTracks(b:Batch,a:number,z:number,station:boolean){
       if(deck)b.sweep('steel',a,z,[[q*.65-.036,-.156],[q*.65-.036,-.04],[q*.65+.036,-.04],[q*.65+.036,-.156]],0x735541,1,2,axis)
     }
     interval(a,z,.673,d=>b.box('sleeper',d,axis(d),-.21,2.35,.12,.22,deck?0x593f31:0x8f8171))
-    b.sweep('steel',a,z,[[-.02,h-.015],[-.016,h+.02],[.016,h+.02],[.02,h-.015]],0x554a3d,1,2,axis)
-    const height=(d:number)=>{
-      const u=((d-2)%30+30)%30/30
-      return h+1.1-2.55*u*(1-u)
-    }
-    const point=(d:number)=>b.coord(d,axis(d),height(d))
-    const parts=Math.ceil((z-a)/4)
-    for(let j=0;j<parts;j++)b.rod('steel',point(a+(z-a)*j/parts),point(a+(z-a)*(j+1)/parts),.017,0x49433c,.034)
-    interval(a,z,5,d=>b.rod('steel',b.coord(d,axis(d),h),point(d),.014,0x55504a,.028),2)
+    aerial(b,a,z,axis)
   }
-  if(deck||station)return
-  hanBanks(b,a,z,roads)
-  interval(a,z,30,d=>{
+  if(station)return
+  if(!deck)hanBanks(b,a,z,roads)
+  supports(a,z,d=>{
     const p=roads(d)
-    const left=Math.min(...p)-2.64,right=Math.max(...p)+2.64
-    for(const side of [left,right]){
-      b.box('cement',d,side,.03,.64,.88,.61,0x8e8c80)
-      for(const sign of [-1,1])b.box('steel',d,side+sign*.151,3.43,.1,6.5,.17,0x626763)
-      for(let k=0;k<10;k++)b.rod('steel',b.coord(d,side-.15,.22+k*.64),b.coord(d,side+.15,.86+k*.64),.035,0x69716f,.068)
-    }
-    const width=right-left,n=Math.ceil(width/1.4)
-    for(const y of [6.21,6.86])b.box('steel',d,(left+right)/2,y,width+.36,.079,.154,0x535c5c)
-    for(let i=0;i<n;i++)b.rod('steel',b.coord(d,left+width*i/n,i%2===0?6.21:6.86),b.coord(d,left+width*(i+1)/n,i%2===0?6.86:6.21),.034,0x5d6464,.07)
-    for(const x of new Set(p)){
-      b.box('steel',d,x,5.45,.052,1.55,.05,0x383d39)
-      b.pole('paint',d,x,5.95,.093,.44,0x554831)
-      b.box('steel',d,x,h+.12,1.65,.047,.049,0x383c39)
-      b.rod('steel',b.coord(d,x-.78,h+.12),b.coord(d,x-1.42,6.24),.034,0x45484a,.067)
-    }
-  },2)
+    if(deck)hanSupport(b,d,p)
+    else support(b,d,p,Math.min(...p)-2.64,Math.max(...p)+2.64)
+  })
 }
 
 function hanBanks(b:Batch,a:number,z:number,roads:(d:number)=>number[]){
@@ -607,7 +578,7 @@ function metroViaduct(b:Batch,a:number,z:number){
   const c=b.course,code=c.line.code,mid=(a+z)*.5
   const covered=code==='K7',dongjak=code==='K4'
   const jamsil=code==='K2'&&c.frame(mid).x>0
-  const gap=gapAt(c,mid),h=c.line.train.wire||4.6
+  const gap=gapAt(c,mid)
   const blue=dongjak?0x426f90:jamsil?0x396691:0x696d69
   const edge=2.61
   b.sweep('cement',a,z,[[-edge,-1.71],[-edge,-.43],[gap+edge,-.43],[gap+edge,-1.71]],covered?0x676763:0x90887c,2.5)
@@ -638,32 +609,5 @@ function metroViaduct(b:Batch,a:number,z:number){
       b.sweep('grime',a,z,[[u-.045,-.17],[u-.045,-.052],[u+.045,-.052],[u+.045,-.17]],0x714835,.81,2.4)
     }
   }
-  if(covered)return
-  interval(a,z,30,(d,i)=>{
-    const lo=-2.46,hi=gap+2.46
-    for(const s of [-1,1]){
-      const x=s<0?lo:hi
-      b.box('cement',d,x,.35,.54,.79,.56,0x989287)
-      for(const u of [-1,1]){
-        b.box('steel',d,x+u*.15,3.62,.056,6.01,.179,0x686e6c)
-        b.box('steel',d+u*.145,x,3.62,.33,5.98,.036,0x707474)
-      }
-      for(let k=0;k<9;k++){
-        const q=k%2===0?1:-1
-        b.rod('steel',b.coord(d,x+q*.15,.72+k*.65),b.coord(d,x-q*.15,1.37+k*.65),.023,0x4d5558,.048)
-      }
-      const wire=s<0?0:gap
-      const reach=wire+s*.21*(i%2===0?1:-1)
-      b.rod('steel',b.coord(d,x,5.94),b.coord(d,reach,5.72),.043,0x5c605f,.073)
-      b.rod('steel',b.coord(d,x,4.28),b.coord(d,reach,5.72),.046,0x5e6769,.067)
-      b.rod('steel',b.coord(d,x,4.87),b.coord(d,wire,h+.083),.032,0x575956,.072)
-      b.box('rubber',d,wire,5.58,.039,1.84,.039,0x4e4643)
-      for(let k=0;k<5;k++)b.pole('paint',d,wire,5.82+k*.071,.118,.046,0x786657)
-    }
-    for(const y of [6.39,6.81])b.box('steel',d,gap*.5,y,hi-lo+.46,.083,.13,0x6d7071)
-    for(let j=0;j<12;j++){
-      const x=lo+(hi-lo)*j/12
-      b.rod('steel',b.coord(d,x,j%2===0?6.39:6.81),b.coord(d,x+(hi-lo)/12,j%2===0?6.81:6.39),.032,0x585f61,.051)
-    }
-  },2)
+  if(!covered)supports(a,z,d=>support(b,d,[0,gap],-2.47,gap+2.47))
 }
