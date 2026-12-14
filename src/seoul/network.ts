@@ -119,7 +119,9 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       }
     }
   }
-  const tunnelLimit=/^K[oe]/.test(line.code)?line.max:Math.min(80,line.max)
+  // A mountain tunnel on Gyeongchun or Gyeonggang is still a mainline
+  // section. Keep the same rolling stock cap and curve advisory as outside.
+  const tunnelLimit=/^K[oefh]/.test(line.code)?line.max:Math.min(80,line.max)
   const zones:Track['zones']=[],profile:Track['profile']=[],water:[number,number][]=[]
   let han:Track['han']
   const outside=labels.map(s=>line.code==='KcS'&&s.name==='가좌'||type==='서울 급행'&&s.name==='서울역'||openAir(line.code.slice(0,2),s.code,s.name))
@@ -283,7 +285,7 @@ function buildLine(key:string,route:Route):Line{
     const [u,v]=i?route.back.at(-i)![0]:route.back.at(-1)!.at(-1)!
     return {name,en,code,x:(x+u)/2,y:(y+v)/2,d:distances[i]}
   })
-  return {...label,stops,path,code:key,train,model:train.series+(n==='Kp'?'':'호대'),max:n==='Ko'?180:n==='Kp'?40:n==='Ke'?110:/^K[1c-io]/.test(n)?100:n==='K4'?90:n==='Kj'?70:80,
+  return {...label,stops,path,code:key,train,model:train.series+(n==='Kp'?'':'호대'),max:n==='Ko'?180:n==='Kp'?40:/^K[efh]/.test(n)?110:/^K[1c-io]/.test(n)?100:n==='K4'?90:n==='Kj'?70:80,
     color:stock[n][2],ink:'#fff',accel:3,brake:3.5,length:stops.at(-1)!.d,home:stops.findIndex(s=>s.name===routes[key][1])}
 }
 export function seoulNetwork(db:Database):Network{

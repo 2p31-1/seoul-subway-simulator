@@ -93,3 +93,18 @@ test('Counter service uses the same clock and stops for a dwell',()=>{
   assert.equal(counterpart(calls,61).dwell,19)
   assert.equal(counterpart(calls,131),undefined)
 })
+test('Intercity mountain tunnels retain line speed with separate curve guidance',()=>{
+  for (const [key,origin,dir,no] of [['Kf','춘천',-1,'K8402'],['Kh','판교',1,'K7511']]) {
+    const s=board(key,origin,dir,r=>r[0]===no)
+    const c=s.course
+    let tunnels=0,restricted=0
+    for(let d=0;d<c.length;d+=20) {
+      if(!c.tunnel(d))continue
+      tunnels++
+      assert.equal(c.limit(d),110)
+      if(c.suggested(d)<100)restricted++
+    }
+    assert.ok(tunnels>50 && restricted>0)
+    assert.ok(Math.abs(finish(s))<20)
+  }
+})
