@@ -154,3 +154,13 @@ node tests/incident-hud.browser.mjs
 ```
 
 첫 검사는 키보드 입력만으로 장암 출발 과속, 탑석 출발 차막이 충돌, 청산 출발 비상제동 회피, 도봉산·신포·동인천 출발 종점 방호를 검사합니다. 화면은 `outputs/seoul/derailment`에 저장합니다. 두 번째는 브라우저에서 경고·충돌·차막이 직전의 상태를 설정하고 운행 종료, 재시작과 노선도 복귀를 확인합니다. 열차 접촉은 마주 오는 차체를 의도적으로 겹쳐 검사합니다.
+
+## 차량 외형과 양쪽 출입문
+
+개발 서버를 켜고 다음 명령을 실행합니다. 첫 명령은 36개 선택지의 전후면과 좌우 문 개폐 상태를 `outputs/seoul/fleet`에 저장합니다. 양쪽에서 문을 열기 전과 후의 렌더 결과가 같거나 브라우저 오류가 있으면 실패합니다. 두 번째 명령은 지정한 차량만 검사하는 예입니다. 마지막 명령은 선택 화면의 WebP를 새로 만듭니다.
+
+```sh
+node scripts/seoul/previews.mjs --inspect
+node scripts/seoul/previews.mjs --inspect 2 2S 2D c d
+node scripts/seoul/previews.mjs
+```
