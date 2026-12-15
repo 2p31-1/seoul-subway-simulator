@@ -11,7 +11,7 @@ import {Simulation} from '../src/simulation.ts'
 import {Course} from '../src/course.ts'
 
 const net=seoulNetwork(db)
-const file=path=>readFileSync(new URL('../public'+path,import.meta.url))
+const file=path=>readFileSync(new URL('../public/'+path.replace(/^\//,''),import.meta.url))
 const schedule=(key,day)=>JSON.parse(gunzipSync(file('/data/service/'+key.slice(0,2)+'-'+day+'.bin')))
 function play(key,booking){
   const {plan,tracks}=departure(db,key,booking?.run[4][0][0]??0,booking?.run[3]??1,booking)

@@ -17,6 +17,7 @@ const key=(i:number,j:number)=>i+','+j
 let cached:Promise<Map<string,Block[]>>|undefined
 let seoulBlocks:typeof cached
 const skylineTiles=new Map<string,Block[]>()
+const seoulBuildings='./data/seoul-buildings.bin'
 async function parse(file='/data/buildings.bin'){
   const arr:Block[]=JSON.parse(new TextDecoder().decode(await unzip(file)))
   const all=new Map<string,Block[]>()
@@ -24,7 +25,7 @@ async function parse(file='/data/buildings.bin'){
     const k=key(Math.floor(b[0]/tile),Math.floor(b[1]/tile))
     if(!all.has(k))all.set(k,[])
     all.get(k)!.push(b)
-    if(file==='/data/seoul-buildings.bin'&&onHorizon(b[0],b[1],b[5])){
+    if(file===seoulBuildings&&onHorizon(b[0],b[1],b[5])){
       if(!skylineTiles.has(k))skylineTiles.set(k,[])
       skylineTiles.get(k)!.push(b)
     }
@@ -128,7 +129,7 @@ export class Skyline{
     this.envelope=new Clearance(this.c)
     if(this.c.line.code.startsWith('K')){
       this.land=new SeoulLand(this.scene,this.c,this.kit,this.envelope)
-      const [blocks]=await Promise.all([seoulBlocks??=parse('/data/seoul-buildings.bin'),this.land.load(),loadSeoulTrees(this.kit)])
+      const [blocks]=await Promise.all([seoulBlocks??=parse(seoulBuildings),this.land.load(),loadSeoulTrees(this.kit)])
       this.all=blocks
       return
     }

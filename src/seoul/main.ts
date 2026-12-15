@@ -16,7 +16,7 @@ import {MapView} from './map.ts'
 import {installGuide,standalone} from './install.ts'
 
 async function init(){
-  const db:Database=await (await fetch('/data/seoul.json')).json()
+  const db:Database=await (await fetch('./data/seoul.json')).json()
   const net=seoulNetwork(db)
   const parameters=new URLSearchParams(location.search)
   let key=parameters.get('route')||'K1'
@@ -102,7 +102,7 @@ async function init(){
     const first=key.startsWith('K1')
     $('#vehicle-select').hidden=!first
     $('#s-vehicle .s-spec b').textContent=first?carChoice.selectedOptions[0].text:(direct?'1000호대 직통':net[key].model)+' 전동차'
-    $<HTMLImageElement>('#s-vehicle img').src='/art/seoul/'+(direct?'eX':first&&vehicle!=='312025'?vehicle:key[1])+'.webp'
+    $<HTMLImageElement>('#s-vehicle img').src='./art/seoul/'+(direct?'eX':first&&vehicle!=='312025'?vehicle:key[1])+'.webp'
     const btn=$<HTMLButtonElement>('#schedule')
     btn.disabled=!available(key)
     btn.classList.toggle('booked',!!b)
@@ -129,7 +129,7 @@ async function init(){
     for(const el of document.querySelectorAll<HTMLElement>('[data-key]'))el.setAttribute('aria-pressed',String(el.dataset.key===k.slice(0,2)))
     $('#s-vehicle').innerHTML=`
       <div class="s-name"><b>${l.name}</b><span>${l.operator}</span></div>
-      <img src="/art/seoul/${k[1]}.webp" alt="${l.model} 전동차">
+      <img src="./art/seoul/${k[1]}.webp" alt="${l.model} 전동차">
       <div class="s-spec"><b>${l.model} 전동차</b><span>${l.train.count}량 편성</span></div>`
     showBooking()
     route.innerHTML=Object.keys(net).filter(id=>id[1]===k[1]).map(id=>`<option value="${id}">${routes[id][0]}</option>`).join('')
@@ -200,7 +200,7 @@ async function init(){
     <p>역 접근 시 한국어와 영어가 순서대로 나옵니다. 브라우저에 설치된 음성에 따라 다르게 들릴 수 있습니다. 환경 설정에서 시각, 날씨, 풍경과 승객 표시를 바꿀 수 있습니다.</p>
     <p>시간표에서 열차를 고르면 정차역과 예정 시각을 따라갑니다. 시간표를 선택하지 않으면 자유 운행입니다. 대피는 정차 시각으로 추정하며 실제 운행과 차이가 있습니다. 선로는 OpenStreetMap을 바탕으로 했으며 역사, 차량, 신호와 주변 건물은 근사 모델입니다.</p>
     <p>Contains modified Copernicus Sentinel data 2025 · Terrain Tiles © Mapzen<br>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium</p>
-    <a href="/licenses/seoul.md" target="_blank">자료 출처 및 이용 조건</a>　<a href="/tokyo.html">도쿄 시뮬레이터</a>`)
+    <a href="./licenses/seoul.md" target="_blank">자료 출처 및 이용 조건</a>${import.meta.env.BASE_URL==='/'?'　<a href="./tokyo.html">도쿄 시뮬레이터</a>':''}`)
   }
   function settings(){
     const layers=[['terrain','지형','Mountain'],['roads','도로','Milestone'],['cars','자동차·버스','CarFront'],['passengers','승객','Users']] as const

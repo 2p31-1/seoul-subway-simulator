@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import {chromium,devices,errors} from 'playwright'
 
-const base='http://127.0.0.1:'+Number(process.env.PORT||5297)
+const path=(process.env.BASE_PATH||'/').replace(/\/?$/,'/')
+const base='http://127.0.0.1:'+Number(process.env.PORT||5297)+path
 const browser=await chromium.launch({executablePath:process.env.CHROME})
 const ios=devices['iPhone 13'],android=devices['Pixel 7']
 
@@ -11,7 +12,7 @@ async function check(label,profile,test){
   const context=await browser.newContext({...profile,locale:'ko-KR'})
   const failures=[]
   context.on('weberror',e=>failures.push(e.error().message))
-  context.on('console',m=>{if(m.type()==='error')failures.push(m.text().slice(0,400))})
+  context.on('console',m=>{if(m.type()==='error')failures.push(m.location().url+' '+m.text().slice(0,400))})
   context.setDefaultTimeout(30000)
   try{
     await test(context)
@@ -100,16 +101,27 @@ try{
   }
 
   await check('manifest, service worker and offline home relaunch',android,async context=>{
+    // Cache Storage is origin-wide, including unrelated project sites.
+    const otherCache=path==='/'?'seoul-sim:/other/:old':'seoul-sim-older'
+    const seed=await context.newPage()
+    await seed.route(base+'pwa-test',route=>route.fulfill({contentType:'text/html',body:'<link rel="icon" href="data:,">'}))
+    await seed.goto(base+'pwa-test')
+    await seed.evaluate(async name=>{await caches.open(name)},otherCache)
+    await seed.close()
     const {page}=await home(context)
+    const icon=page.locator('#install-seoul img')
+    await icon.waitFor()
+    assert.equal(await icon.evaluate(img=>img.src),base+'icons/seoul-192.png')
     const href=await page.locator('link[rel=manifest]').getAttribute('href')
-    assert.equal(new URL(href,base).pathname,'/seoul.webmanifest')
-    const manifest=await context.request.get(base+'/seoul.webmanifest')
+    assert.equal(new URL(href,base).href,base+'seoul.webmanifest')
+    const manifest=await context.request.get(base+'seoul.webmanifest')
     assert.ok(manifest.ok())
     const app=await manifest.json()
     assert.equal(app.display,'standalone')
-    assert.equal(new URL(app.start_url,base).href,base+'/')
+    for(const field of ['start_url','scope','id'])assert.equal(app[field],path)
     for(const size of ['192x192','512x512'])assert.ok(app.icons.some(icon=>icon.sizes===size))
     for(const icon of app.icons){
+      assert.ok(new URL(icon.src,manifest.url()).href.startsWith(base+'icons/'))
       const size=await page.evaluate(async src=>{
         const image=new Image()
         image.src=src
@@ -123,7 +135,9 @@ try{
     await page.reload()
     await page.locator('#s-map').waitFor()
     await page.waitForLoadState('networkidle')
-    assert.equal(await page.evaluate(()=>new URL(navigator.serviceWorker.controller.scriptURL).pathname),'/seoul-sw.js')
+    assert.equal(await page.evaluate(()=>navigator.serviceWorker.controller.scriptURL),base+'seoul-sw.js')
+    assert.equal(await page.evaluate(async()=>(await navigator.serviceWorker.ready).scope),base)
+    assert.ok(await page.evaluate(name=>caches.has(name),otherCache))
     await page.close()
     await context.setOffline(true)
     const offline=await home(context)

@@ -29,7 +29,7 @@ export function corridorRuns(data:Run[],key:string){
 }
 
 export async function readRuns(key:string,day:number){
-  const data:Run[]=JSON.parse(new TextDecoder().decode(await unzip('/data/service/'+key.slice(0,2)+'-'+day+'.bin')))
+  const data:Run[]=JSON.parse(new TextDecoder().decode(await unzip('./data/service/'+key.slice(0,2)+'-'+day+'.bin')))
   return corridorRuns(data,key)
 }
 export function departures(runs:Run[],key:string,index:number,dir:Dir,day:number){

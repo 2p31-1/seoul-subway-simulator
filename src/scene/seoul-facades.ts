@@ -67,7 +67,7 @@ export function tree(b:Batch,x:number,y:number,z:number,height:number,rng:()=>nu
   }
 }
 export async function loadSeoulTrees(kit:Surfaces){
-  const texture=kit.keep(await new T.TextureLoader().loadAsync('/art/riverside-trees.png'))
+  const texture=kit.keep(await new T.TextureLoader().loadAsync('./art/riverside-trees.png'))
   texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4
   const canopy=new T.MeshStandardMaterial({map:texture,vertexColors:true,alphaTest:.31,roughness:1})
   canopy.onBeforeCompile=shader=>{

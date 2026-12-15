@@ -43,7 +43,7 @@ export function acousticFrame(sim:Simulation, camera:Listener, paused:boolean, v
 }
 
 const workletModules = new WeakMap<BaseAudioContext, Promise<void>>()
-const moduleUrl = '/audio/rail.js'
+const moduleUrl = './audio/rail.js'
 
 /** One mixer per ride. Context ownership remains with the game. */
 export class RailAudio {
@@ -73,7 +73,7 @@ export class RailAudio {
     if (!ctx || this.abort.signal.aborted || ctx.state === 'closed') return
     const signal = this.abort.signal
     const load = async (file:string) => {
-      const response = await fetch('/audio/' + file, { signal })
+      const response = await fetch('./audio/' + file, { signal })
       if (!response.ok) throw Error(file + ' HTTP ' + response.status)
       return response
     }

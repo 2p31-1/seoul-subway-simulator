@@ -18,7 +18,7 @@ export class MapView {
   constructor(canvas:HTMLCanvasElement,net:Network,pick:(key:string,i:number)=>void){
     this.canvas=canvas;this.net=net
     new ResizeObserver(()=>this.draw()).observe(canvas)
-    void fetch('/data/seoul-map.json').then(r=>r.json()).then((layers:number[][][][])=>{
+    void fetch('./data/seoul-map.json').then(r=>r.json()).then((layers:number[][][][])=>{
       this.roads=layers.map(layer=>{
         const path=new Path2D()
         for(const line of layer)line.forEach(([x,y],i)=>i?path.lineTo(x,y):path.moveTo(x,y))

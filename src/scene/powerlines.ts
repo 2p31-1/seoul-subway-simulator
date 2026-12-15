@@ -14,7 +14,7 @@ type Data={nodes:Support[],grids:Map<number,Cell>[]}
 const key=(i:number,j:number)=>i*8192+j
 let loading:Promise<Data>|undefined
 async function read():Promise<Data>{
-  const [nodes,spans]:[Support[],Span[]]=JSON.parse(new TextDecoder().decode(await unzip('/data/seoul-power.bin')))
+  const [nodes,spans]:[Support[],Span[]]=JSON.parse(new TextDecoder().decode(await unzip('./data/seoul-power.bin')))
   const grids=[new Map<number,Cell>(),new Map<number,Cell>()]
   const cell=(x:number,z:number,kind:number)=>{
     const grid=grids[kind>=2?1:0],k=key(Math.floor(x/250),Math.floor(z/250))

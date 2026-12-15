@@ -134,12 +134,12 @@ export class Surfaces{
     const hdr=new HDRLoader()
     const step=()=>progress(++this.progress/(ginza?30:29))
     const environment=async(key:'stationEnv'|'sky'|'darkSky',name:string)=>{
-      const map=this.keep(await hdr.loadAsync('/materials/'+name+'.hdr'))
+      const map=this.keep(await hdr.loadAsync('./materials/'+name+'.hdr'))
       map.mapping=T.EquirectangularReflectionMapping
       this[key]=map;step()
     }
     const print=async()=>{
-      const img=this.keep(await loader.loadAsync('/art/posters.png'))
+      const img=this.keep(await loader.loadAsync('./art/posters.png'))
       img.colorSpace=T.SRGBColorSpace;img.anisotropy=8
       for(let n=0;n<4;n++){
         const t=this.keep(img.clone())
@@ -149,7 +149,7 @@ export class Surfaces{
       step()
     }
     await Promise.all([
-      ginza?loader.loadAsync('/art/boulevard.png').then(tex=>{
+      ginza?loader.loadAsync('./art/boulevard.png').then(tex=>{
         tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8
         this.sign('street-print',tex,.57)
         for(const amber of [false,true]){
@@ -174,12 +174,12 @@ export class Surfaces{
       }):undefined,
       environment('stationEnv','dresden_station_night'),environment('sky','kloofendal_38d_partly_cloudy_puresky'),
       environment('darkSky','qwantani_dusk_1_puresky'),print(),
-      loader.loadAsync('/art/facades.png').then(tex=>{
+      loader.loadAsync('./art/facades.png').then(tex=>{
         tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;this.facades=this.keep(tex);step()
       }),
       ...Object.entries(names).map(async([key,name])=>{
         const [map,normalMap,roughnessMap]=await Promise.all(['Diffuse','nor_gl','Rough'].map(async type=>{
-          const tex=this.keep(await loader.loadAsync('/materials/'+name+'_'+type+'.jpg'))
+          const tex=this.keep(await loader.loadAsync('./materials/'+name+'_'+type+'.jpg'))
           tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=type==='Diffuse'?8:4
           if(type==='Diffuse')tex.colorSpace=T.SRGBColorSpace
           step();return tex

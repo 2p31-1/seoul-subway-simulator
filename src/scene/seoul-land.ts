@@ -60,7 +60,7 @@ export function bridgeRoads(c:Course,roads:Sections){
   }
   return result
 }
-const read=async<T>(name:string):Promise<T>=>JSON.parse(new TextDecoder().decode(await unzip('/data/seoul-'+name+'.bin')))
+const read=async<T>(name:string):Promise<T>=>JSON.parse(new TextDecoder().decode(await unzip('./data/seoul-'+name+'.bin')))
 let loaded:Promise<[Raster,[Sections,Sections],Cover,Sections]>|undefined
 const paving=new T.BoxGeometry()
 
@@ -94,7 +94,7 @@ export class SeoulLand{
     this.scene=scene;this.c=course;this.kit=kit;this.envelope=envelope
   }
   async load(){
-    const [raster,[roads,towers],cover,yards]=await (loaded??=Promise.all([read<Raster>('dem'),read<[Sections,Sections]>('streets'),unzip('/data/seoul-cover.bin').then(decodeCover),read<Sections>('yards')]))
+    const [raster,[roads,towers],cover,yards]=await (loaded??=Promise.all([read<Raster>('dem'),read<[Sections,Sections]>('streets'),unzip('./data/seoul-cover.bin').then(decodeCover),read<Sections>('yards')]))
     this.traffic=new RoadTraffic(this.scene,this.kit)
     this.yards=yards
     this.cover=cover
@@ -362,7 +362,7 @@ export class SeoulLand{
     // Retain satellite colours at distance. Near the railway use two world
     // scales so the same tuft does not recur along a visible tile boundary.
     if(!this.grain){
-      const grain=this.grain=this.kit.keep(new T.TextureLoader().load('/materials/sparse_grass_diff_1k.jpg'))
+      const grain=this.grain=this.kit.keep(new T.TextureLoader().load('./materials/sparse_grass_diff_1k.jpg'))
       grain.wrapS=grain.wrapT=T.RepeatWrapping
       grain.anisotropy=4
     }
@@ -385,7 +385,7 @@ export class SeoulLand{
     result.receiveShadow=true
     result.userData.mask=mask
     result.userData.skin=material
-    const texture=new T.TextureLoader().load('/data/satellite/'+i+'_'+j+'.webp',()=>{
+    const texture=new T.TextureLoader().load('./data/satellite/'+i+'_'+j+'.webp',()=>{
       if(!result.parent)return
       material.color.setScalar(.61)
       material.needsUpdate=true

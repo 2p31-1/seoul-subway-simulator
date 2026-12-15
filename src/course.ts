@@ -17,7 +17,7 @@ const margin=500
 
 let promise:Promise<Tracks>|null=null
 export function loadTracks(){
-  if(!promise) promise=fetch('/data/courses.json').then(r=>r.json()).catch(e=>{promise=null;throw e})
+  if(!promise) promise=fetch('./data/courses.json').then(r=>r.json()).catch(e=>{promise=null;throw e})
   return promise!
 }
 const range=(arr:{d:number}[],d:number)=>segment(arr,d,s=>s.d)

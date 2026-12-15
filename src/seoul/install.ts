@@ -5,7 +5,8 @@ interface InstallPrompt extends Event{
   userChoice:Promise<{outcome:'accepted'|'dismissed'}>
 }
 
-const key='seoul:install-guide:v1'
+const base=import.meta.env.BASE_URL
+const key='seoul:install-guide:v1'+(base==='/'?'':':'+base)
 const ios=/iP(ad|hone|od)/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1
 const mobile=ios||/Android|Mobile/i.test(navigator.userAgent)||matchMedia('(pointer: coarse) and (max-width: 1024px)').matches
 let prompt:InstallPrompt|undefined,installed=false
@@ -39,7 +40,7 @@ window.addEventListener('appinstalled',()=>{
 
 // Register only the built worker. A development tab should never cache Vite modules.
 if(import.meta.env.PROD&&window.isSecureContext&&'serviceWorker' in navigator){
-  navigator.serviceWorker.register('/seoul-sw.js',{updateViaCache:'none'})
+  navigator.serviceWorker.register(base+'seoul-sw.js',{scope:base,updateViaCache:'none'})
     .catch(error=>console.warn('홈 화면 오프라인 저장을 시작하지 못했습니다.',error))
 }
 
@@ -58,7 +59,7 @@ export function installGuide(automatic=false){
   dialog.id='install-seoul'
   dialog.setAttribute('aria-labelledby','install-title')
   dialog.innerHTML=`
-    <div class="install-head"><img src="/icons/seoul-192.png" width="56" height="56" alt="">
+    <div class="install-head"><img src="${base}icons/seoul-192.png" width="56" height="56" alt="">
     <h2 id="install-title">서울 지하철 시뮬레이터<small>홈 화면에서 바로 시작하세요</small></h2></div>
     <p class="install-steps">${instructions}</p>
     <div class="install-actions"><button id="install-dismiss">확인</button><button id="install-confirm" hidden>앱 설치</button></div>`
