@@ -11,6 +11,21 @@ export const views:[CameraType,string,string,Icon][]=[
   ['cab','運転台','Cab','Gauge'],['passenger','客室','Interior','Armchair'],['window','窓際','Window','Eye'],
   ['exterior','車外','Exterior','TrainFront'],['front','前面','Front','Route']
 ]
+function flightControls(drone:boolean){
+  const button=(action:string,key:string,label:string,ic:Icon)=>
+    `<button type="button" data-flight="${action}" title="${label} (${key})">${icon(ic,18)}${label}</button>`
+  return `<div class="flight-keys">${drone?'W/S·휠 거리 조절 · A/D·드래그 회전':'WASD 이동 · 드래그 회전 · 휠 화각'}
+    <br>E 상승 · Q 하강 · Shift 가속 · R 초기화</div>
+    <div class="flight-pad">
+      ${button('left','A',drone?'좌회전':'왼쪽','ChevronLeft')}
+      ${button('forward','W',drone?'가까이':'전진',drone?'Plus':'ChevronUp')}
+      ${button('back','S',drone?'멀리':'후진',drone?'Minus':'ChevronDown')}
+      ${button('right','D',drone?'우회전':'오른쪽','ChevronRight')}
+      ${button('up','E','상승','ChevronsUp')}
+      ${button('down','Q','하강','ChevronsDown')}
+      ${button('reset','R','초기화','RotateCcw')}
+    </div>`
+}
 function verticalProfile(sim:Simulation){
   const c=sim.course
   const begin=sim.calls[0].d
@@ -92,6 +107,7 @@ export class Hud {
   // listeners and the player's current view in place while the map is open.
   refreshLanguage(){
     const game=this.root
+    const seoul=this.sim.plan.line.code.startsWith('K')
     const scoreVisible=$('#leg-score',game)?.hidden===false
     this.text.clear()
     // Closed menus are rendered on demand. Discard labels from the last visit.
@@ -133,13 +149,17 @@ export class Hud {
             </div>
           </div>
         </div>
-        <div class="drive-bottom">
+        <div class="drive-bottom${seoul?' seoul-controls':''}">
           ${gaugeHTML(!!this.sim.changeover)}
           <div class="views-and-action">
             <div id="hint" class="glass"></div>
+            ${seoul?'<div id="flight" class="glass" role="group" aria-label="카메라 조작" hidden></div>':''}
             <div class="glass views">${views.map(([key,ja,en,ic],i)=>
               `<button type="button" data-view="${key}" aria-label="${tr(ja+'視点',en+' view')}" title="${tr(ja+'（'+(i+1)+'）',en+' ('+(i+1)+')')}">${icon(ic,17)}<span>${tr(ja,en)}</span></button>`
-            ).join('')}${/^K[2-8]/.test(this.sim.plan.line.code)?`<button id="desk-view" data-act="dispatch" title="열차 위치·시각표 (6)" aria-label="열차 위치·시각표">${icon('Route',17)}<span>열차 위치</span></button>`:''}</div>
+            ).join('')}${/^K[2-8]/.test(this.sim.plan.line.code)?`<button id="desk-view" data-act="dispatch" title="열차 위치·시각표 (6)" aria-label="열차 위치·시각표">${icon('LocateFixed',17)}<span>열차 위치</span></button>`:''}
+            ${seoul?`<button type="button" data-view="drone" title="드론 시점 (7)" aria-label="드론 시점">${icon('Drone',17)}<span>드론</span></button>
+              <button type="button" data-view="free" title="자유 시점 (8)" aria-label="자유 시점">${icon('Move',17)}<span>자유</span></button>`:''}
+            </div>
           </div>
           <div class="console glass">
             <button id="mode-swap" data-act="swap" title="${tr('乗車・運転の切り替え（C）','Switch between riding and driving (C)')}"></button>
@@ -221,6 +241,14 @@ export class Hud {
   view(key:CameraType,car=0,sitting=false){
     this.root.querySelector('#desk-view')?.setAttribute('aria-pressed','false')
     all('[data-view]',this.root).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===key)))
+    const flight=this.root.querySelector<HTMLElement>('#flight')
+    if(flight){
+      flight.hidden=key!=='drone'&&key!=='free'
+      if(!flight.hidden&&flight.dataset.camera!==key){
+        flight.dataset.camera=key
+        flight.innerHTML=flightControls(key==='drone')
+      }
+    }
     $('#in-car').hidden=key!=='passenger'&&key!=='window'
     this.put('car-id',tr((car+1)+' 号車','Car '+(car+1)))
     this.put('sit',sitting?tr('立つ','Stand'):tr('座る','Sit'))

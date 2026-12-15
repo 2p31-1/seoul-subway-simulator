@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type {Batch} from './geometry.ts'
+import {skylineFog} from './seoul-landmarks.ts'
 import {gapAt} from './way.ts'
 
 // The two OSM motorway carriageways cross the Han about 1.4 km west of
@@ -22,12 +23,29 @@ export function banghwaDeck(row:number[]){
 // https://www.kroad.or.kr/journal/170th_06road_essay.pdf
 // https://www.codil.or.kr/filebank/original/RK/OTKHRK500026/OTKHRK500026.pdf
 function banghwa(b:Batch){
+  // At 1.4 km, local track fog used to erase most of the red arch and
+  // its supports. Keep their material properties and share the same
+  // weather-dependent attenuation as the distant Han bridges.
+  const finish=(key:string)=>{
+    const id='Banghwa '+key
+    if(!b.kit?.has)return key
+    if(!b.kit.has(id)){
+      const m=b.kit.material(key).clone()
+      m.customProgramCacheKey=()=> 'banghwa'
+      m.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',skylineFog)
+      }
+      b.kit.set(id,m)
+    }
+    return id
+  }
+  const paint=finish('paint'),cement=finish('cement'),strip=finish('strip'),steel=finish('steel')
   const point=(s:number,x:number,h:number)=>new T.Vector3(centreX+s*dx+x*dz,h,centreZ+s*dz-x*dx)
   const red=0xcf4026
   for(const d of [-270,-192,-90,90,192,270]){
     const p=point(d,0,0)
-    b.block('cement',p.x,10,p.z,16,15,4.5,0x908e83,heading)
-    b.block('cement',p.x,18.8,p.z,25,3,5,0xb0afa6,heading)
+    b.block(cement,p.x,10,p.z,16,15,4.5,0x908e83,heading)
+    b.block(cement,p.x,18.8,p.z,25,3,5,0xb0afa6,heading)
   }
   for(const side of [-1,1]){
     const x=side*11.8
@@ -37,13 +55,13 @@ function banghwa(b:Batch){
       const a=i*9-270,z=a+9
       const lo=point(a,x,lower(a)),hi=point(a,x,upper(a))
       const next=point(z,x,upper(z)),foot=point(z,x,lower(z))
-      b.rod('paint',hi,next,.93,red,1.45)
-      b.rod('paint',lo,foot,.78,red,1.32)
-      b.rod('paint',i%2?lo:hi,i%2?next:foot,.44,red,.73)
-      b.rod('strip',point(a,x+side*.82,upper(a)),point(z,x+side*.82,upper(z)),.26,0xff5629,.36)
+      b.rod(paint,hi,next,.93,red,1.45)
+      b.rod(paint,lo,foot,.78,red,1.32)
+      b.rod(paint,i%2?lo:hi,i%2?next:foot,.44,red,.73)
+      b.rod(strip,point(a,x+side*.82,upper(a)),point(z,x+side*.82,upper(z)),.26,0xff5629,.36)
       if(Math.abs(a)<90){
-        b.rod('steel',point(a,x,22),lo,.18,0x803f31,.27)
-        if(side===1&&i%2===0)b.rod('paint',hi,point(a,-x,upper(a)),.53,red,1.06)
+        b.rod(steel,point(a,x,22),lo,.18,0x803f31,.27)
+        if(side===1&&i%2===0)b.rod(paint,hi,point(a,-x,upper(a)),.53,red,1.06)
       }
     }
   }

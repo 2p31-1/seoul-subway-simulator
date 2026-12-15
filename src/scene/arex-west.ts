@@ -4,6 +4,7 @@ import {mix,smoothstep} from '../lines.ts'
 import {spacing} from '../seoul/track-spacing.ts'
 import {aerial,support,supports} from './catenary.ts'
 import {railCentre} from './turnout.ts'
+import {railAbutment,railCrosshead,railFoot,railPierSite} from './rail-ground.ts'
 
 // Distances and offsets projected onto the airport-bound OSM alignment from
 // A04. Map the same observations onto the two slightly different running lengths.
@@ -83,6 +84,18 @@ function connection(b:Batch,a:number,z:number,s:Section,row:number[][]){
 }
 
 // Open track and the short underpass are separated by OSM 484938579/566.
+// OSM bridge ways 1078962699/703, 484938587/561/538/518/499, 484898234.
+// The two Susaek spans end on opposite sides of the short formation
+// shared with the connectors (1011917964, 1011917965).
+const decks=[[2051,2093],[2202,2226],[2268,2575],[2732,3110],[3137,3390],
+  [3487,3678],[3879,4060],[4210,4397]]
+const deckAt=(t:number)=>decks.find(([u,v])=>t>=u&&t<v)
+
+export function arexWestCuts(c:Course){
+  const s=section(c)
+  return s?decks.flatMap(([u,v])=>[s.at(u),s.at(v)]):[]
+}
+
 // The change from open fencing to grey noise panels beside the connector
 // is estimated from https://www.youtube.com/watch?v=JE5gdh1exTA&t=35s
 export function arexWest(b:Batch,a:number,z:number){
@@ -95,7 +108,7 @@ export function arexWest(b:Batch,a:number,z:number){
     const row=side===c.dir?north:south,t=s.metres(d)
     // The wing wall opens before the mouth of each connecting tunnel.
     const extra=offset(row,t)*smoothstep(row[0][0]-82,row[0][0]-8,t)
-    return (side<0?0:gap)+side*(extra+3.18)
+    return (side<0?0:spacing(c,d))+side*(extra+3.18)
   }
   // Gravel in the widening space between the two pairs of tracks, with a
   // covered cable trough beside each running rail. Taper before the points.
@@ -125,6 +138,10 @@ export function arexWest(b:Batch,a:number,z:number){
       const delta=edge(d+step/2,side)-edge(d-step/2,side)
       const yaw=-Math.atan2(delta,step),len=Math.hypot(delta,step)+.05
       b.box('cement',d,at,(height-1.34)/2,.28,height+1.34,len,0xb8b9b1,yaw)
+      if(!deckAt(t)){
+        const foot=Math.min(-1.52,railFoot(c,d,at,-10,.42+Math.abs(delta),len+.12))
+        b.box('cement',d,at,(foot-1.26)/2,.42,-1.26-foot,len+.12,0xa4a399,yaw)
+      }
       b.box('steel',d,at,height,.34,.095,len,0x828b87,yaw)
       if(t>=2770&&t<3490){
         b.box('base',d,at,1.68,.138,1.84,len,0x98a09c,yaw)
@@ -139,14 +156,23 @@ export function arexWest(b:Batch,a:number,z:number){
   supports(a,z,d=>{
     const rails=[0,gap,...susaekRails(c,d)]
     support(b,d,rails,Math.min(...rails)-2.54,Math.max(...rails)+2.54)
-    const t=s.metres(d)
-    // OSM bridge ways 484938587/561/538/518/499, 484898234.
-    const span=t>=2268&&t<=2575||t>=2732&&t<=3390||t>=3487&&t<=3678||
-      t>=3879&&t<=4060||t>=4210&&t<=4397
-    if(span){
-      const left=edge(d,-1),right=edge(d,1)
-      b.box('cement',d,(left+right)/2,-1.93,right-left,.99,1.61,0xa2a29c)
-      b.box('column',d,(left+right)/2,-7.1,2.14,9.53,1.6,0x95958c)
+  })
+  const centre=(d:number)=>(edge(d,-1)+edge(d,1))*.5
+  const run=deckAt(s.metres(mid))
+  if(run)for(const d of [a,z]){
+    if(run.some(t=>s.at(t)===d))railAbutment(b,d,centre(d),edge(d,1)-edge(d,-1)+.42)
+  }
+  supports(a-12,z+12,at=>{
+    const deck=deckAt(s.metres(at))
+    if(!deck||deck[1]-deck[0]<30)return
+    const site=railPierSite(c,at,centre)
+    if(!site||site.d<a||site.d>=z||deckAt(s.metres(site.d))!==deck)return
+    const {d,posts}=site,x=centre(d)
+    const left=Math.min(edge(d,-1),x+posts[0]-1.48),right=Math.max(edge(d,1),x+posts[posts.length-1]+1.48)
+    const top=railCrosshead(b,d,(left+right)/2,-1.435,right-left,.99,1.61,0xa2a29c)+.09
+    for(const offset of posts){
+      const foot=Math.min(top-.52,railFoot(c,d,x+offset,-11.865,2.14,1.6))
+      b.box('column',d,x+offset,(foot+top)/2,2.14,top-foot,1.6,0x95958c)
     }
   })
   return true

@@ -2,11 +2,12 @@ import * as T from 'three'
 import {Batch,random,tint,type ProfilePoint} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
 import {gyeonguiBank,gyeonguiMargin,outerRail} from './gyeongui.ts'
+import {weatherAbsorber} from './concrete-weathering.ts'
 import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 
 // Track batches can be built before the closest road tile is visible.
-export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partial<Pick<SeoulLand,'ground'>>>()
+export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partial<Pick<SeoulLand,'ground'|'railPierClear'>>>()
 
 // Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
 // estimated fractions of each station interval. Side is relative to that
@@ -106,11 +107,10 @@ function acousticPanel(b:Batch){
   if(b.kit.has('absorber'))return 'absorber'
   const size=512,texels=new Uint8Array(size*size*4),rng=random(4235)
   for(let y=0;y<size;y++){
-    const wet=.06*Math.sin(y*.041)+.04*Math.sin(y*.17)+rng()*.07
     for(let x=0;x<size;x++){
       const offset=(y*size+x)*4
       const hole=((x+((y>>2)%2)*2)%4-1)**2+(y%4-1)**2
-      const value=(hole===0?101:hole===1?225:244)*(1-wet*(1-x/size))+(rng()-.5)*21
+      const value=(hole===0?101:hole===1?225:244)+(rng()-.5)*21
       texels[offset]=texels[offset+1]=texels[offset+2]=Math.min(255,value)
       texels[offset+3]=255
     }
@@ -119,11 +119,14 @@ function acousticPanel(b:Batch){
   map.wrapS=map.wrapT=T.RepeatWrapping
   map.generateMipmaps=true;map.minFilter=T.LinearMipMapLinearFilter;map.magFilter=T.LinearFilter
   map.anisotropy=4;map.needsUpdate=true
-  return b.kit.set('absorber',new T.MeshStandardMaterial({map,roughness:.79,metalness:.13}))
+  const key=b.kit.set('absorber',new T.MeshStandardMaterial({map,roughness:.79,metalness:.13}))
+  weatherAbsorber(b.kit)
+  return key
 }
 
 function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axis:(d:number)=>number){
   const {a,z,style}=run,top=style==='hood'?4.7:style==='stripe'?4.4:style==='mint'?3.5:style==='sand'?4.15:3.18
+  const dir=b.course.dir,origin=(dir>0?run.first:run.last)-dir*(side*dir*b.course.layoutSign((a+z)/2)>0?67:0)
   const x=(d:number)=>side*(Math.max(side*axis(d),outerRail(b.course,d,side))+(style==='hood'?3.87:3.36))
   const base=outerRail(b.course,(a+z)/2,side)>6?-12:-1.58
   const sweep=(key:string,p:ProfilePoint[],color:number)=>b.sweep(key,a,z,p,color,2.6,2,x)
@@ -142,7 +145,7 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
     // projecting coping on both sides of the Yeoncheon approach.
     const profile:ProfilePoint[]=[[-.15,.25,.57],[-.15,.53,.82],[-.15,2.01],[-.15,2.13,.72],
       [.15,2.13,.72],[.15,2.01],[.15,.53,.82],[.15,.25,.57]]
-    b.sweep('cement',a,z,profile,0xb8b8ae,2.6,1.1,x,d=>.95+.04*Math.sin(d*.57)+.024*Math.cos(d*3.1))
+    b.sweep('cast-panel',a,z,profile,0x999d9c,2.6,1.1,x,undefined,false,undefined,origin)
     sweep('cement',[[-.19,2.1,.57],[-.19,2.21],[-.16,2.235],[.16,2.235],[.19,2.21],[.19,2.1,.57]],0xc7c7bb)
     joints(4,d=>b.box('base',d,x(d),1.18,.316,1.87,.029,0x767778))
     return
@@ -158,7 +161,7 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
       const y=bottom+height*i/rows
       profile.push([0,y,.43],[-side*.025,y+.019,.99],[-side*.025,y+height/rows,.87])
     }
-    b.sweep(acousticPanel(b),a,z,profile,paint,2.3,1.1,x,patina)
+    b.sweep(acousticPanel(b),a,z,profile,paint,2.3,1.1,x,patina,false,undefined,origin)
   }
   if(style==='stripe'){
     panel(.25,.98,color)
@@ -226,10 +229,11 @@ export function grassClump(b:Batch,d:number,x:number,y:number,height:number,rng:
   b.place(tuft,'blade',d,x,y-.025,width,height,width,tint(rng()<.21?0xad9054:0x73813b,.62+.49*rng()),rng()*6)
 }
 
-export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>number){
+export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>number,deck=false){
   const runs=barriers(b.course,a-3,z+3).filter(run=>!run.side||run.side===side)
   for(const run of runs)if(run.a<z&&run.z>a)
     barrier(b,{...run,a:Math.max(a,run.a),z:Math.min(z,run.z)},side,axis)
+  if(deck)return false
   const margin=gyeonguiMargin(b.course,(a+z)/2,side)
   if(margin&&margin.kind!=='field'){
     gyeonguiBank(b,a,z,side,axis,margin)

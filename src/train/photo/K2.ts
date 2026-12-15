@@ -10,6 +10,7 @@
 import {rearNumber,type TrainSpec} from '../fleet.ts'
 import type {CarSpace} from '../shell.ts'
 import {placard,type StopLabel} from '../printing.ts'
+import {atlasHeight} from '../carriage-map.ts'
 import {
   type Finish,type Rect,type Surface,type V,CoachMesh,
   alloy,chrome,clamp,desk,gel,glyph,ink,led,light,lining,mix,paint,pane,rubber,sideAt,sides,trim
@@ -26,7 +27,7 @@ const post=0x40464d,green=0x0ca467
 const waist=.506,bandHeight=.221
 // A static operator plaque fits in the service slot. The red LED combines
 // the train number and destination on a single board.
-const logo:Rect=[770/2048,2/3328,252/2048,124/3328]
+const logo:Rect=[770/2048,2/atlasHeight,252/2048,124/atlasHeight]
 const newer=(f:TrainSpec)=>f.count===6
 
 export function decals(c:CanvasRenderingContext2D,f:TrainSpec,destination:string,service:string,code=f.code,stops:readonly StopLabel[]=[]){
@@ -34,9 +35,9 @@ export function decals(c:CanvasRenderingContext2D,f:TrainSpec,destination:string
   function draw(rect:Rect,bg:string,paint:()=>void){
     const [x,y,w,h]=rect
     c.save()
-    c.translate(x*2048,y*3328)
-    c.fillStyle=bg;c.fillRect(-2,-2,w*2048+4,h*3328+4)
-    c.scale(w*2048/768,h*3328/192)
+    c.translate(x*2048,y*atlasHeight)
+    c.fillStyle=bg;c.fillRect(-2,-2,w*2048+4,h*atlasHeight+4)
+    c.scale(w*2048/768,h*atlasHeight/192)
     c.beginPath();c.rect(0,0,768,192);c.clip()
     c.textBaseline='middle';c.textAlign='center'
     paint()

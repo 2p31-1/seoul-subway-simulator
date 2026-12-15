@@ -14,6 +14,12 @@ import levels from './height.json' with {type:'json'}
 import gates from './portals.json' with {type:'json'}
 const portals:Record<string,number[]>=gates
 const heights:Record<string,number[]>=levels
+// The Gyeongwon line follows the river bank, including three grade crossings.
+// Estimated rail levels from the surrounding bare terrain and filmed roads.
+// At Oksu allow for the lower deck beneath the separate Line 3 bridge.
+const gyeongwonLevel:Record<string,number>={
+  K111:18.9,K112:20.8,K113:17.9,K114:16.1,K115:16.6,K116:22.3
+}
 type XY=[number,number]
 type Label=[code:string,name:string,en:string]
 type Alignment=[number,XY[][]][]
@@ -197,7 +203,9 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // The station pin is on top of the department store. Sample the open
     // yard on either side for the tracks underneath the concourse.
     const ydp=line.code.startsWith('K1')&&labels[j].code==='139'
-    const ground=ydp?15.5:terrain
+    const river=line.code==='Kc'?gyeongwonLevel[labels[j].code]:undefined
+    const oksu=river!==undefined&&labels[j].code==='K114'
+    const ground=ydp?15.5:oksu?10.5:river!==undefined?Math.min(terrain,river-1.2):terrain
     const rail=type==='서울 급행'&&name==='서울역'?undefined:recorded
     const sig=sections.get(labels[j].code)?.replace(/^T+|T+$/g,'')??''
     const gyeongin=line.code==='K1'&&/^1(4[2-9]|5[0-9]|60)$/.test(labels[j].code)
@@ -213,6 +221,12 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Gonjiam and Bubal use the centre pair, with a platform and an
     // outer siding on each side. Yeoju has one shared island.
     if(line.code==='Kh'&&(name==='곤지암'||name==='부발'))siding='inner'
+    // OSM 416550385/386: Seobinggo's booked tracks use the inner faces.
+    // At Wangsimni 848399340 serves Kc. The next island belongs to Kd.
+    const seobinggo=river!==undefined&&labels[j].code==='K112'
+    const wangsimni=river!==undefined&&labels[j].code==='K116'
+    if(seobinggo)siding='inner'
+    if(wangsimni)siding=undefined
     const jungnang=labels[j].code==='K119'
     if(jungnang)siding=passJungnang?'bypass':'through'
     const jangam=line.code==='K7'&&labels[j].code==='709'
@@ -223,9 +237,10 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const nine=line.code.startsWith('K9')
     const gimpo=nine&&labels[j].code==='902'||line.code==='Ke'&&labels[j].code==='A05'
     const upper=nine?dir===1:dir===-1
-    const platformLength=gimpo?200:nine&&labels[j].code==='907'?165:undefined
+    const eungbong=river!==undefined&&labels[j].code==='K115'
+    const platformLength=seobinggo?206:wangsimni?230:eungbong?240:oksu?220:gimpo?200:nine&&labels[j].code==='907'?165:undefined
     if(jangam||dobongsan||terminal||gimpo)siding=undefined
-    const island=jangam||dobongsan?false:terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
+    const island=jangam||dobongsan?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
       shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:islands.has(name)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
@@ -288,8 +303,13 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       }
     }
     const gwangmyeong=line.code==='K1G'&&labels[j].code==='P144-1'
-    const altitude=gimpo?ground-(upper?29.9:36.8):ydp?16:rail??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5:line.code[1]==='o'?-45:-17)
+    const altitude=gimpo?ground-(upper?29.9:36.8):ydp?16:rail??river??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5:line.code[1]==='o'?-45:-17)
     profile.push([d,altitude,platformLength?platformLength/2+4:ydp?400:gwangmyeong?300:jungnang?105:line.train.length*line.train.count/2+9])
+    if(line.code==='Kc'&&next&&[labels[j].code,next.code].includes('K110')&&[labels[j].code,next.code].includes('K111')){
+      // The Baekbin crossing (nodes 4077492290 and 4077486488) sits
+      // below Hangang-daero, rather than up on the station embankment.
+      profile.push([labels[j].code==='K110'?d+648:distances[j+1]-655,17.4,12])
+    }
     // Both routes occupy the same deck up to the Mangwoo crossover
     // (OSM 404546101). The intermediate rail height is an estimate.
     if(next&&(jungnang&&next.code==='K120'||labels[j].code==='K120'&&next.code==='K119')){
@@ -341,7 +361,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const platform=ydp?ydpPlatform:gwangmyeong?(dir===1?5:6):jangam?1:jungnang||terminal&&labels[j].code==='A10'?(dir===1?1:2):
       line.code==='Kh'&&name==='부발'?(dir===1?3:2):noryangjin?(gyeonginFast?1:4)+(dir===1?0:1):
       name==='용산'&&line.code.startsWith('K1')?(gyeonginRoad?3:5)+(dir===1?0:1):
-      name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:dir===1?2:1
+      river!==undefined||name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:dir===1?2:1
     const sindorim=line.code.startsWith('K1')&&labels[j].code==='140'&&type!=='서울 급행'
     const innerPair=gyeonginRoad||line.code==='K1G'
     const face=line.code==='K1'?gyeonginPlatform(labels[j].code,dir,fast,type==='구로 착발'):undefined
@@ -352,7 +372,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
-      width:jangam?3.2:jungnang?4.4:island?9:5.8,...face}
+      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:jungnang?4.4:island?9:5.8,...face}
   })
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)
   if(line.code.startsWith('K1'))fitGuroProfile(line,dir,stops,profile,fast,type)

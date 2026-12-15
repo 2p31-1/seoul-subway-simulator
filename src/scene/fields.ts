@@ -106,8 +106,24 @@ export const fields=/* glsl */`
     *(1.-smoothstep(.24,1.42,dot(fwidth(terrainXZ),vec2(.17,1.))));
   vec3 lake=vec3(.029,.068,.083)*(.95+.11*patches+.08*ripples);
   soil=mix(soil,lake,smoothstep(.26,.68,classes.r));
-  float strength=1.-smoothstep(230.,1390.,distanceM);
-  diffuseColor.rgb=mix(mapped,soil,strength);
+  // At drone height, even a field two kilometres away can span 30 pixels.
+  // Keep its headlands and colour while they are resolved. The underlying
+  // 10 m image supplies broad tone, never a full-bright roof stretched
+  // across a vacant lot. At grazing angles average the parcels instead.
+  float visiblePlot=1.-smoothstep(7.,32.,max(footprint.x,footprint.y));
+  float distant=smoothstep(400.,1090.,distanceM);
+  float built=1.-clamp(dot(classes,vec4(1.)),0.,1.);
+  vec3 town=mix(vec3(.098,.096,.084),tint,.37)*clamp(.84+rough*.16,.8,1.18);
+  vec3 farSoil=mix(soil,town,built);
+  farSoil=mix(farSoil,vec3(.051,.072,.026),crops*(1.-visiblePlot));
+  // A darker crown layer continues the tree line as the 3-D groves thin
+  // out. Its fine variations fade with the same derivative as the fields.
+  float canopy=clamp(.48+patches*.95+.25*grain,.10,.96);
+  vec3 woodland=mix(vec3(.008,.019,.007),vec3(.032,.064,.016),canopy);
+  farSoil=mix(farSoil,woodland,classes.g);
+  float imageWeight=.17+.23*smoothstep(1100.,3800.,distanceM);
+  vec3 aerial=mix(farSoil,clamp(mapped,vec3(.005),vec3(.18)),imageWeight);
+  diffuseColor.rgb=mix(soil,aerial,distant);
 `
 
 // A raised earth bund with an irrigation lip and small irregular clumps of

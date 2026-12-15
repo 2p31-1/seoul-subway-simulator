@@ -24,11 +24,15 @@ import {canvasMap,latin,type Surfaces} from './materials.ts'
 import {clamp,smoothstep} from '../lines.ts'
 import {Course,type Platform} from '../course.ts'
 import {spans,onTruss,cheongdamRoofEnd,coveredCheongdam} from './bridges.ts'
-import {arexWest} from './arex-west.ts'
+import {arexWest,arexWestCuts} from './arex-west.ts'
 import {yeongjongSpan,yeongjongBridge} from './yeongjong.ts'
 import {namwiryeApproach} from './namwirye.ts'
 import {rigidOcs,tunnelOcs} from './rigid-ocs.ts'
 import {jungangViaduct} from './jungang.ts'
+import {railAbutment,railBank,railCrosshead,railDecks,railFoot,railPierSite,railViaduct,suburbanBank} from './rail-ground.ts'
+import {hanyangSide} from './hanyang-yard.ts'
+import {gyeongwonCuts,gyeongwonRiver,gyeongwonShoulder} from './gyeongwon-river.ts'
+import {gyeongwonExtra} from './gyeongwon-yard.ts'
 import {gwangmyeongLayout} from './gwangmyeong.ts'
 import {bufferSite} from './buffer-stop.ts'
 import {endOfTrack} from './buffer-stop-model.ts'
@@ -466,10 +470,24 @@ export function viaduct(b:Batch,a:number,z:number){
       }
       interval(a,z,2.5,d=>b.box('steel',d,x(d)+edge,.632,.055,.976,.064,0x958a77))
     }
-    interval(a,z,23,d=>{
-      const gap=gapAt(c,d)
-      b.box('cement',d,gap/2,-1.65,gap+2.7,.82,1.88,0x878378)
-      b.box('cement',d,gap/2,-9,1.8,14,1.69,0x969086)
+    const depot=railDecks(c)[0]
+    if(depot){
+      if(z<=depot.a||a>=depot.z)return railBank(b,a,z,()=>.66,d=>gapAt(c,d)-.66)
+      const d=c.dir===1?depot.z:depot.a
+      if(a===d||z===d)railAbutment(b,d,gapAt(c,d)/2,gapAt(c,d)+4.18)
+    }
+    const centre=(d:number)=>gapAt(c,d)/2
+    interval(a-9,z+9,23,s=>{
+      if(depot&&(s<depot.a||s>=depot.z))return
+      const site=railPierSite(c,s,centre)
+      if(!site||site.d<a||site.d>=z)return
+      const {d,posts}=site,x=centre(d)
+      const left=Math.min(-1.35,x+posts[0]-1.28),right=Math.max(2*x+1.35,x+posts[posts.length-1]+1.28)
+      const top=railCrosshead(b,d,(left+right)/2,-1.24,right-left,.82,1.88,0x878378)+.06
+      for(const at of posts){
+        const foot=Math.min(top-.6,railFoot(c,d,x+at,-16,1.8,1.69))
+        b.box('column',d,x+at,(foot+top)/2,1.8,top-foot,1.69,0x969086)
+      }
     })
     return
   }
@@ -491,14 +509,22 @@ export function viaduct(b:Batch,a:number,z:number){
   // From an open portal the rails climb through a concrete cutting before
   // reaching viaduct level. Follow the modelled ground instead of the camera.
   const mid=(a+z)/2
-  const openBank=/^K[1c-fhi]/.test(c.line.code)&&!c.track.water?.some(([q,r])=>mid>q-30&&mid<r+30)
-    &&!jungangViaduct(b,a,z)
+  const riverSpan=c.track.water?.length&&spans(c).some(s=>mid>=s.a&&mid<s.b)
   const yard=c.nearest(mid)
+  const ansan=c.line.code==='Kd'&&/^K25[1-8]$/.test(yard.stop.code)
+  const suburban=!ansan&&/^K[1c-fhi]/.test(c.line.code)
+  const jungang=suburban&&!riverSpan&&jungangViaduct(b,a,z)
+  const deck=!riverSpan&&!jungang&&railDecks(c).some(span=>mid>=span.a&&mid<span.z)
+  const openBank=suburban&&!riverSpan&&!jungang&&!deck
   if(c.line.code==='Kc'&&yard.stop.name==='용산'){
     const at=(mid-yard.d)*c.dir
     if(at>=-965&&at< -185)return
   }
   if(hanLayout(c,mid)||oryuSection(c,mid))return
+  // Keep the sloped shoulders, parapets and catenary portals outside the
+  // additional Hanyang loops while the running slabs stay on their own axes.
+  const left=(d:number)=>leftEdge(c,d)-hanyangSide(c,d,-1)
+  const right=(d:number)=>rightEdge(c,d)+hanyangSide(c,d,1)
   if(openBank&&yard.stop.name==='용산'&&Math.abs(mid-yard.d)<490){
     const width=34+Math.max(0,27-Math.abs(mid-yard.d)/10)
     b.sweep(ballast(b.kit),a,z,[[-width,-.72,.33],[-width*.7,-.61,.54],[-4,-.59,.88],[4,-.56,.89],[width*.7,-.61,.51],[width,-.7,.37]],0xc6c0b9,1.48)
@@ -520,7 +546,7 @@ export function viaduct(b:Batch,a:number,z:number){
     const upper=c.surfaceLevel(d)-p.y
     const river=c.track.water?.some(([q,r])=>d>q-10&&d<r+10)
     for(const s of [-1,1]){
-      const x=s<0?leftEdge(c,d)-2.83:rightEdge(c,d)+2.83
+      const x=s<0?left(d)-2.83:right(d)+2.83
       if(upper>-.8){
         b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,0x958d82)
         b.box('column',d,x,upper+.45,.46,.78,span,0x777675)
@@ -540,9 +566,12 @@ export function viaduct(b:Batch,a:number,z:number){
     b.sweep('cement',a,z,[[-2.52,-1.33],[-2.52,-.35],[2.72,-.35],[2.72,-1.33]],0xacaaa2,2,3.2,d=>rightEdge(c,d))
   }
   const northAxes=yongsanNorthAxes(c,mid)
+  if(deck)railViaduct(b,a,z,left,right,suburban)
+  else if(!riverSpan&&!jungang&&!openBank&&c.line.code.startsWith('K'))
+    railBank(b,a,z,left,right)
   for(const side of [-1,1]){
     const edge=side*2.48
-    const x0=side===-1?(d:number)=>leftEdge(c,d):(d:number)=>rightEdge(c,d)
+    const x0=side===-1?left:right
     if(northAxes?.some(x=>side*(x-x0(mid))>1))continue
     if(c.line.code==='K9'&&yard.stop.code==='901'&&Math.abs(mid-yard.d)<390){
       // The throat at Gimpo depot shares an at-grade ballast bed with the sidings.
@@ -550,10 +579,10 @@ export function viaduct(b:Batch,a:number,z:number){
       b.sweep('stone',a,z,[[x-1.1,-.49],[x+1.1,-.49]],0x918471,1.8,2,x0)
       continue
     }
+    if(deck&&suburban)verge(b,a,z,side,x0,true)
     if(openBank){
-      if(verge(b,a,z,side,x0))continue
-      const profile:ProfilePoint[]=[[1.72,-.31,.55],[2.53,-.44],[3.06,-.48],[4.8,-1.64,.56],[9.1,-8.2,.47],[13,-17,.4]]
-      b.sweep('stone',a,z,side===1?profile:profile.map(([x,y,k])=>[-x,y,k] as ProfilePoint).reverse(),0x988b75,2.15,2.5,x0)
+      if(c.line.code==='Kc'&&gyeongwonShoulder(b,a,z,side,x0))continue
+      if(suburbanBank(b,a,z,side,x0))continue
       const q=side*2.69
       b.sweep('cement',a,z,[[q-.22,-.42],[q-.22,-.19],[q+.22,-.19],[q+.22,-.42]],0xb5afa1,1,2,x0)
       interval(a,z,1.54,d=>b.box('base',d,x0(d)+q,-.18,.44,.025,.021,0x413e36))
@@ -577,6 +606,13 @@ export function viaduct(b:Batch,a:number,z:number){
       if(c.line.code==='K9'&&yard.stop.code==='901'&&(d-yard.d)*c.dir < -70)return
       const rails=sharedRoute(c,d)?[0]:[0,gapAt(c,d)]
       if(splitAt(c,d))rails.push(sidingAt(c,d),gapAt(c,d)-sidingAt(c,d))
+      if(c.line.code==='Kc'){
+        const extra=gyeongwonExtra(c,d)
+        if(extra.length){
+          rails.push(...extra)
+          return support(b,d,rails,Math.min(...rails)-2.61,Math.max(...rails)+2.61)
+        }
+      }
       if(c.line.code==='K9'&&yard.stop.code==='901'){
         const t=(d-yard.d)*c.dir,lead=gimpoLead(c.dir)
         if(t<lead.end&&lead.spread(t)>.35){
@@ -584,7 +620,7 @@ export function viaduct(b:Batch,a:number,z:number){
           return support(b,d,rails,Math.min(...rails)-2.41,Math.max(...rails)+2.41)
         }
       }
-      support(b,d,rails,leftEdge(c,d)-2.41,rightEdge(c,d)+2.41)
+      support(b,d,rails,left(d)-2.41,right(d)+2.41)
     })
     return
   }
@@ -654,6 +690,7 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   const hall=shuttle&&gwangmyeongLayout(shuttle.d,c.dir)
   if(hall)for(const d of [hall.start,hall.end])if(d>a&&d<z)split.push(d)
   if(sea)for(const d of [sea.a,sea.b])if(d>a&&d<z)split.push(d)
+  if(c.line.code==='Ke')for(const d of arexWestCuts(c))if(d>a&&d<z)split.push(d)
   if(c.line.code==='K7')for(const span of spans(c)){
     const d=cheongdamRoofEnd(c,span)
     if(d>a&&d<z)split.push(d)
@@ -662,13 +699,16 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
     if(section.single)for(const d of section.single)if(d>a&&d<z)split.push(d)
   }
   if(c.line.code==='Kc'){
+    for(const d of gyeongwonCuts(c))if(d>a&&d<z)split.push(d)
+    gyeongwonRiver(b,a,z)
     const ys=c.stations.find(st=>st.stop.name==='용산')
     if(ys)for(const d of [ys.d-c.dir*965,ys.d-c.dir*185])if(d>a&&d<z)split.push(d)
   }
   const han=c.track.han
   if(han)for(const d of [han.north,han.south,han.yongsan-c.dir*1100,han.yongsan-c.dir*650,han.yongsan-c.dir*260,han.yongsan-c.dir*180,han.noryangjin+c.dir*460])if(d>a&&d<z)split.push(d)
   const transitions:number[]=[]
-  if(c.line.code==='T'||/^K[2347]$/.test(c.line.code))for(const span of spans(c))if(span.truss||c.line.code!=='T')for(const d of [span.a,span.b])if(d>a&&d<z)split.push(d)
+  if(c.line.code==='T'||c.line.code.startsWith('K'))for(const span of spans(c))if(span.truss||c.line.code!=='T')for(const d of [span.a,span.b])if(d>a&&d<z)split.push(d)
+  for(const span of railDecks(c))for(const d of [span.a,span.z])if(d>a&&d<z)split.push(d)
   for(const st of c.stations){
     if(gimpoLevel(st))for(const d of [st.d-gimpoReach,st.d+gimpoReach]){
       if(d>a&&d<z)split.push(d)
@@ -727,7 +767,10 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
       rails(b,start,end,true,2)
     }
     if(!sharedRoute(c,mid)&&(!underground||!tube||inPlatform||boreAt(c,mid))&&!(inPlatform&&st.layout==='stacked'))rails(b,start,end,true)
-    if(!inPlatform){
+    if(inPlatform&&!underground&&c.line.code.startsWith('K2')&&!metroDeck(c,mid)&&
+      railDecks(c).some(span=>mid>=span.a&&mid<span.z)){
+      railViaduct(b,start,end,d=>leftEdge(c,d),d=>rightEdge(c,d),false,st)
+    }else if(!inPlatform){
       if(underground)tunnel(b,start,end,tube)
       else if(c.line.code==='K8'&&st.stop.code==='821')namwiryeApproach(b,start,end,st)
       else if(sea&&mid>=sea.a&&mid<=sea.b)yeongjongBridge(b,start,end,sea)

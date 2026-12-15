@@ -1,8 +1,18 @@
+import {oksuPark} from './oksu-park.ts'
+import {oksuMapped} from './oksu-station.ts'
+import {ttukseomPaved,ttukseomRoads} from './ttukseom.ts'
+import {oksuGround,oksuPath,oksuRailLevel} from './oksu-bank.ts'
+import {FarCorridor,corridorReach,distantProfile} from './far-corridor.ts'
+import {FarLand} from './far-land.ts'
+import {farBridgeDeck} from './han-crossings.ts'
 import * as T from 'three'
+import {SidetrackLevels,drawSidetrackBed,sidetrackMastClear} from './sidetrack-support.ts'
+import {hanyangOverlay} from './hanyang-yard.ts'
+import {woodland,type Woodland} from './woodland.ts'
 import {coverAt,decodeCover,type Cover} from '../seoul/cover.ts'
 import {fields,landMask,embankments} from './fields.ts'
 import {farmStructures,jeongokLots,soilShade} from './farmland.ts'
-import {pavement,ridgeRoof} from './seoul-landmarks.ts'
+import {pavement,ridgeRoof,skylineFog} from './seoul-landmarks.ts'
 import {onStreet} from './street-finish.ts'
 import {vergeLand} from './verge.ts'
 import {PowerLines} from './powerlines.ts'
@@ -16,19 +26,21 @@ import {banghwaDeck} from './magok.ts'
 import {mountainSection} from './mountain-tunnel.ts'
 import {metroBridgeRoads} from './seoul-bridges.ts'
 import {spans} from './bridges.ts'
-import {waterLevel} from './riverside.ts'
+import {waterLevel,riverCover,riverBed,loadHanWater,shoreCover,tidalGrove} from './riverside.ts'
 import {yeongdeungpoMapped} from './yeongdeungpo.ts'
 import {oryuMappedYard} from './oryu-yard.ts'
 import {guroRightOfWay} from './guro-junction.ts'
 import {anyangX} from './guil.ts'
 import {yongsanTracks,type YongsanPoint} from './yongsan-tracks.ts'
 import {yongsanNorthMapped} from './yongsan-north-yard.ts'
+import {gyeongwonRoads,oksuApproachRoads,seobinggoRoadCut} from './gyeongwon-road.ts'
+import {gyeongwonBuilding,gyeongwonCutting,gyeongwonMapped} from './gyeongwon-yard.ts'
 import {unzip} from '../city.ts'
 import {mix,smoothstep} from '../lines.ts'
 import type {Course} from '../course.ts'
 import {tree,type SeoulBlock} from './seoul-facades.ts'
 import {Batch,random} from './geometry.ts'
-import type {Surfaces} from './materials.ts'
+import type {LightMode,Surfaces} from './materials.ts'
 import type {Clearance} from './clearance.ts'
 
 type Raster=Record<string,number[]>
@@ -41,7 +53,9 @@ const key=(x:number,z:number)=>x+','+z
 // in seoulBridge. Generic OSM road heights would draw another deck below.
 // Keep crossing streets, ramps and the original shared map for other lines.
 export function bridgeRoads(c:Course,roads:Sections){
-  if(/^K[234]$/.test(c.line.code))return metroBridgeRoads(c,roads)
+  if(c.line.code==='K7')return ttukseomRoads(roads)
+  if(c.line.code==='Kc')return gyeongwonRoads(roads)
+  if(/^K[234]$/.test(c.line.code))return metroBridgeRoads(c,c.line.code==='K3'?oksuApproachRoads(roads):roads)
   if(c.line.code!=='Ke')return roads
   const result:Sections=Object.create(roads)
   for(const {a,b,mid} of spans(c)){
@@ -71,7 +85,7 @@ export function bridgeRoads(c:Course,roads:Sections){
   return result
 }
 const read=async<T>(name:string):Promise<T>=>JSON.parse(new TextDecoder().decode(await unzip('./data/seoul-'+name+'.bin')))
-let loaded:Promise<[Raster,[Sections,Sections],Cover,Sections,void,void]>|undefined
+let loaded:Promise<[Raster,[Sections,Sections],Cover,Sections,void,void,Woodland,void]>|undefined
 const paving=new T.BoxGeometry()
 
 // Grid heights are projected into the same local metres as the track. Lower
@@ -87,10 +101,14 @@ function excludeTunnel(shader:GroundShader){
 
 export class SeoulLand{
   private tunnelNodes=new Map<number,{range:number,x:number,y:number,inside:number}>()
+  private far?:FarLand
+  private corridor?:FarCorridor
+  private spans?:Batch
   private power?:PowerLines
   private raster:Raster={}
   private yards:Sections={}
   private cover:Cover={}
+  private woodland:Woodland={}
   private roads:Sections={}
   private hamlet?:SeoulBlock[]
   private towers:Sections={}
@@ -118,10 +136,11 @@ export class SeoulLand{
     this.scene=scene;this.c=course;this.kit=kit;this.envelope=envelope
   }
   async load(){
-    const [raster,[roads,towers],cover,yards]=await (loaded??=Promise.all([read<Raster>('dem'),read<[Sections,Sections]>('streets'),unzip('./data/seoul-cover.bin').then(decodeCover),read<Sections>('yards'),loadRoadFeatures(),loadShopMap()]))
+    const [raster,[roads,towers],cover,yards,,,trees]=await (loaded??=Promise.all([read<Raster>('dem'),read<[Sections,Sections]>('streets'),unzip('./data/seoul-cover.bin').then(decodeCover),read<Sections>('yards'),loadRoadFeatures(),loadShopMap(),read<Woodland>('woodland'),loadHanWater()]))
     this.traffic=new RoadTraffic(this.scene,this.kit)
     this.yards=yards
-    this.cover=cover
+    this.cover=riverCover(this.c,cover)
+    this.woodland=trees
     vergeLand.set(this.c,this)
     const c=this.c
     this.raster=raster;this.roads=bridgeRoads(c,roads);this.towers=towers
@@ -129,7 +148,10 @@ export class SeoulLand{
     await this.power.load()
     this.shapeTerrain()
     this.roadSurface=roadGrade(this.c,this,this.envelope,this.roads)
+    this.corridor=new FarCorridor(this.scene,this.c,this,this.roads,this.roadSurface)
     this.terrainNodes.clear()
+    this.far=new FarLand(this.scene,this.c,this,this.raster,this.cover,this.skin)
+    await this.far.load()
   }
   private shapeTerrain(){
     const c=this.c
@@ -157,6 +179,10 @@ export class SeoulLand{
     }
     const yardRange=new Map<string,number>()
     const yongsan=c.stations.find(s=>s.stop.name==='용산')?.d
+    const hannam=c.line.code==='Kc'?c.stations.find(s=>s.stop.code==='K113')?.d:undefined
+    const wangsimni=c.line.code==='Kc'?c.stations.find(s=>s.stop.code==='K116')?.d:undefined
+    gyeongwonCutting(c,this.tunnelNodes)
+    if(hannam!==undefined)seobinggoRoadCut(this.tunnelNodes)
     const portals=c.track.zones.filter((zone,i,zones)=>i>0&&zone[1]!==zones[i-1][1]).map(([d])=>d)
     for(let d=-128;d<c.length+128;d+=24){
       // A DEM triangle crossing the track behind a tunnel mouth can
@@ -178,6 +204,11 @@ export class SeoulLand{
       const i=Math.round(p.x/64),j=Math.round(p.z/64)
       const first=c.before(d)
       const plain=c.line.code.startsWith('K1')&&(first.stop.name==='연천'||c.stations[first.index+1].stop.name==='연천')
+      // From the Baekbin approach to Hannam the transverse roads and the
+      // station yards sit on the ground. Keep the adjacent DEM triangles
+      // close to the ballast, preserving river banks beyond the railway.
+      const gyeongwon=hannam!==undefined&&yongsan!==undefined&&(d-yongsan)*c.dir>=460&&(d-hannam)*c.dir<150
+        ||wangsimni!==undefined&&(d-wangsimni)*c.dir>=-155&&(d-wangsimni)*c.dir<234
       const target=river?5:plain?p.y-2.1:Math.min(p.y-2,c.surfaceLevel(d)-.6)
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){
         const r=Math.hypot(p.x-u*64,p.z-v*64)
@@ -185,7 +216,13 @@ export class SeoulLand{
         const k=key(u,v)
         const raw=this.raw(u,v)
         const yard=yongsan!==undefined&&c.line.code.startsWith('K1')&&(d-yongsan)*c.dir>-740&&(d-yongsan)*c.dir<510
-        if(yard){
+        if(gyeongwon&&r<112){
+          if(r<(yardRange.get(k)??Infinity)){
+            const level=p.y-.78
+            this.cut.set(k,mix(level,Math.min(level,raw),smoothstep(55,112,r)))
+            yardRange.set(k,r)
+          }
+        }else if(yard){
           // Adjacent track samples share terrain vertices. The closest
           // sample controls the flat yard, including at oblique crossings.
           if(r<(yardRange.get(k)??Infinity)){
@@ -262,6 +299,7 @@ export class SeoulLand{
   }
   // Keep simplified building rectangles out of the surface track footprint.
   onTrack(x:number,z:number,w:number,l:number,angle:number){
+    if(this.c.line.code==='Kc'&&gyeongwonBuilding(x,z))return true
     const cs=Math.cos(angle),sn=Math.sin(angle)
     const radius=(w+l)*.5+14
     for(let i=Math.floor((x-radius)/250);i<=Math.floor((x+radius)/250);i++){
@@ -274,17 +312,21 @@ export class SeoulLand{
     }
     return false
   }
+  private sideLevels=new SidetrackLevels()
   private formation(x:number,z:number){
-    const {distance,height}=this.envelope.adjacent(x,z)
-    const ground=this.ground(x,z)
-    if(Math.abs(height-ground)>13||!/^K[1c-fhi]/.test(this.c.line.code))return ground
-    return mix(height-.58,ground,smoothstep(23,58,distance))
+    return this.sideLevels.at(this,this.yards,this.envelope,this.c,x,z)
   }
   // These tracks are scenery only. Player and traffic geometry use the route file.
-  private sidetrack(b:Batch,row:number[]){
+  private sideTrackProfile(row:number[]){
+    const lead=this.c.line.code==='K4'||this.c.line.code==='Kd'
+      ?hanyangOverlay(this.c,row,(x,z)=>this.formation(x,z)):undefined
+    if(lead===null)return
+    if(lead)row=lead.row
     const [x,z,u,v]=row,dx=u-x,dz=v-z
     const cx=(x+u)/2,cz=(z+v)/2,length=Math.hypot(dx,dz)
     if(yongsanNorthMapped(this.c,cx,cz))return
+    if(gyeongwonMapped(this.c,cx,cz))return
+    if(oksuMapped(this.c,cx,cz))return
     if(this.c.line.code.startsWith('K1')&&yeongdeungpoMapped(cx,cz)||oryuMappedYard(this.c,cx,cz))return
     if(guroRightOfWay(this.c,cx,cz))return
     if(this.c.line.code==='K1'){
@@ -297,10 +339,23 @@ export class SeoulLand{
       const along=-.940686*dx+.339278*dz,across=-.339278*dx-.940686*dz
       if(along>-155&&along<560&&across>-24&&across<133)return
     }
-    if(length<.4||this.envelope.floor(cx,cz,5,length,-Math.atan2(dx,dz))!==-Infinity)return
-    const y=this.formation(x,z),h=this.formation(u,v)
+    if(length<.4||!lead&&this.envelope.floor(cx,cz,5,length,-Math.atan2(dx,dz))!==-Infinity)return
+    const y=lead?.y??oksuRailLevel(this.c,x,z,this.formation(x,z))
+    const h=lead?.h??oksuRailLevel(this.c,u,v,this.formation(u,v))
     if(this.onJunction(cx,(y+h)/2+.593,cz))return
     if(Math.abs(y-h)>.18*length||Math.min(y,h)<6&&this.water(cx,cz))return
+    return {row,x,z,u,v,dx,dz,cx,cz,y,h,length}
+  }
+  *backgroundTracks(i:number,j:number){
+    for(const row of this.yards[key(i,j)]??[]){
+      const track=this.sideTrackProfile(row)
+      if(track)yield track
+    }
+  }
+  private sidetrack(b:Batch,source:number[]){
+    const track=this.sideTrackProfile(source)
+    if(!track)return
+    const {row,x,z,dx,dz,cx,cz,y,h,length}=track
     const axis=new T.Vector3(dx,h-y,dz),span=axis.length()
     const dir=axis.normalize(),normal=new T.Vector3(dz/length,0,-dx/length)
     const rot=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(normal,new T.Vector3().crossVectors(dir,normal),dir))
@@ -308,8 +363,7 @@ export class SeoulLand{
       const p=new T.Vector3(cx,(y+h)*.5+level,cz).addScaledVector(dir,t).addScaledVector(normal,q)
       b.add(paving,material,new T.Matrix4().compose(p,rot,new T.Vector3(w,height,l)),color)
     }
-    const depth=Math.max(0,(y+h)/2-this.ground(cx,cz))
-    box('stone',0,0,.035-depth/2,3.85,.61+depth,span+.04,0x716962)
+    drawSidetrackBed(b,paving,this,row,y,h)
     // Contact wire and headspan. The two ends of every span share
     // the adjacent track elevation, even on sloped or curved sections.
     box('steel',0,0,5.19,.044,.044,span+.05,0x443d34)
@@ -317,13 +371,14 @@ export class SeoulLand{
     const droppers=Math.ceil(span/5)
     for(let n=0;n<droppers;n++)box('steel',((n+.5)/droppers-.5)*span,0,5.58,.028,.79,.028,0x46443f)
     if(span>6){
-      // Keep the mast itself clear of the railway the player follows.
-      for(const side of [1,-1]){
-        const q=side*2.32
-        if(this.envelope.floor(x+normal.x*q,z+normal.z*q,.38,.38,0)!==-Infinity)continue
+      // Try either shoulder, then the narrower gap in a parallel yard.
+      for(const q of [2.32,-2.32,2,-2]){
+        const side=Math.sign(q),px=x+normal.x*q,pz=z+normal.z*q
+        if(this.envelope.floor(px,pz,1.52,1.52,0)!==-Infinity||!sidetrackMastClear(this.yards,px,pz))continue
         box('base',-span/2,q,3.44,.21,6.52,.21,0x979a95)
         for(const level of [2.1,5.3,6.58])box('base',-span/2,q,level,.252,.092,.252,0x60605a)
         box('cement',-span/2,q,.73,.42,1.12,.42,0x938f84)
+        box('cement',-span/2,q-side*.22,.12,.98,.32,.74,0x8c8980)
         box('base',-span/2,side*.95,6.62,3.03,.11,.11,0x999b94)
         box('rubber',-span/2,0,6.32,.134,.57,.14,0x50432f)
         box('steel',-span/2,0,5.65,.055,.95,.055,0x484542)
@@ -353,6 +408,10 @@ export class SeoulLand{
     for(let i=Math.floor((x-radius)/16);i<=Math.floor((x+radius)/16);i++)
       for(let j=Math.floor((z-radius)/16);j<=Math.floor((z+radius)/16);j++)
         if(this.water(i*16+8,j*16+8))return false
+    return this.railPierClear(x,z,radius+.4)
+  }
+  // Also keep support columns out of service tracks in the yard overlay.
+  railPierClear(x:number,z:number,radius:number){
     const reach=radius+50
     for(let i=Math.floor((x-reach)/250);i<=Math.floor((x+reach)/250);i++){
       for(let j=Math.floor((z-reach)/250);j<=Math.floor((z+reach)/250);j++){
@@ -362,7 +421,7 @@ export class SeoulLand{
           for(const [a,b,u,v,w=4] of rows){
             const dx=u-a,dz=v-b
             const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)))
-            if((x-a-dx*t)**2+(z-b-dz*t)**2<(w*.5+radius+.4)**2)return false
+            if((x-a-dx*t)**2+(z-b-dz*t)**2<(w*.5+radius)**2)return false
           }
         }
       }
@@ -370,10 +429,12 @@ export class SeoulLand{
     return true
   }
   private root(x:number,z:number,width:number){
+    if(this.c.line?.code==='K7'&&ttukseomPaved(x,z))return
+    if((this.c.line?.code==='Kc'||this.c.line?.code==='K3')&&oksuPath(x,z))return
     const span=1.26*width
     if(!this.plantingClear(x,z,width)||this.envelope.floor(x,z,span,span,0)!==-Infinity)return
     const y=pavement(this,x,z)
-    if(y>=6)return y
+    if(y>=6||y>.5&&this.c.line?.code==='Ke'&&tidalGrove(x,z,.63*width))return y
   }
   private plant(b:Batch,x:number,z:number,height:number,width:number,seed:()=>number,shade=false){
     const y=this.root(x,z,width)
@@ -418,6 +479,7 @@ export class SeoulLand{
   }
   private grove(b:Batch,i:number,j:number,seed:()=>number){
     this.forest(b,i,j,true)
+    woodland(this.woodland,this.cover,i,j,(x,z,h,w,rng)=>this.plant(b,x,z,h,w,rng,true))
     // Mixed bare ground and scrub between the mapped field edges and
     // village. Cluster the low brush along ditches, clear of the houses.
     if(i>=29&&i<=33&&j>=-210&&j<=-207){
@@ -444,9 +506,16 @@ export class SeoulLand{
       }
     }
   }
+  get backgroundTowers(){return this.towers}
   private raw(i:number,j:number){
     const x=Math.floor(i/64),z=Math.floor(j/64)
-    return this.raster[key(x,z)]?.[(j-z*64)*65+i-x*64]??0
+    const u=i-x*64,v=j-z*64
+    // The last row and column are shared with neighbouring DEM tiles.
+    // Only fall back to them when a neighbouring tile is absent.
+    return this.raster[key(x,z)]?.[v*65+u]??
+      (u===0?this.raster[key(x-1,z)]?.[v*65+64]:undefined)??
+      (v===0?this.raster[key(x,z-1)]?.[64*65+u]:undefined)??
+      (u===0&&v===0?this.raster[key(x-1,z-1)]?.[65*65-1]:undefined)??0
   }
   private level(i:number,j:number){return this.cut.get(key(i,j))??this.raw(i,j)}
   // The road profile is solved against the original railway cut. Sample
@@ -456,7 +525,7 @@ export class SeoulLand{
     let h=this.terrainNodes.get(id)
     if(h===undefined){
       const x=i*32,z=j*32
-      h=this.roadSurface!.cut(x,z,this.roadBase(x,z))
+      h=this.roadSurface!.cut(x,z,oksuGround(this.c,x,z,riverBed(this.c,x,z,this.roadBase(x,z))))
       this.terrainNodes.set(id,h)
     }
     return h
@@ -497,9 +566,10 @@ export class SeoulLand{
       grain.wrapS=grain.wrapT=T.RepeatWrapping
       grain.anisotropy=4
     }
-    const mask=landMask(this.cover,i,j)
+    const mask=landMask(shoreCover(this.cover),i,j)
     material.onBeforeCompile=shader=>{
       excludeTunnel(shader)
+      shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',skylineFog)
       shader.uniforms.landUse={value:mask}
       shader.uniforms.groundCover={value:this.grain}
       shader.vertexShader='varying vec2 terrainXZ,terrainUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',
@@ -528,7 +598,7 @@ export class SeoulLand{
     this.scene.add(result)
     return result
   }
-  skyline(b:Batch,roads:Batch,x:number,z:number,tower:(row:SeoulBlock)=>void){
+  skyline(b:Batch,x:number,z:number,tower:(row:SeoulBlock)=>void){
     const u=Math.floor(x/250),v=Math.floor(z/250)
     // OSM has just one building in this area. Keep the low-rise infill
     // independent of which 250 m road tiles are currently resident.
@@ -558,26 +628,10 @@ export class SeoulLand{
     }
     // Only the entering row of 250 m cells needs new terrain and road tests.
     // Discard cells beyond the skyline when the camera moves.
-    const grade=roadGrade(this.c,this,this.envelope,this.roads)
     const visible=new Map<string,Crown[]>()
     for(let i=u-9;i<=u+9;i++)for(let j=v-9;j<=v+9;j++){
       if(Math.max(Math.abs(i-u),Math.abs(j-v))>2){
         this.forest(b,i,j,false)
-        for(const row of this.roads[key(i,j)]??[]){
-          const [x,z,a,d,w,bridge]=row
-          if(!bridge||w<7)continue
-          const angle=Math.atan2(a-x,d-z)
-          const banghwa=this.c.line.code==='Ke'?banghwaDeck(row):undefined
-          const {a:from,b:to,upper}=grade.profile(row)
-          const length=Math.hypot(a-x,d-z),cx=(x+a)/2,cz=(z+d)/2,top=(from+to)/2
-          const mat=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.atan2(from-to,length),angle,0,'YXZ'))
-          mat.scale(new T.Vector3(upper?13.5:w,1.6,Math.hypot(length,from-to)+2)).setPosition(cx,top-.8,cz)
-          roads.add(paving,'base',mat,0x60665f)
-          if(!banghwa?.truss&&(!upper||cz<3900||cz>4780)&&this.envelope.floor(cx,cz,w,5,-angle)===-Infinity){
-            const foot=this.ground(cx,cz)-1
-            if(foot<top-1.5)roads.block('base',cx,(top-1.5+foot)/2,cz,w*.58,top-1.5-foot,2,0x868278,angle)
-          }
-        }
       }
       const k=key(i,j),crowns=this.crowns.get(k)
       if(crowns)visible.set(k,crowns)
@@ -587,8 +641,44 @@ export class SeoulLand{
     }
     this.crowns=visible
   }
-  update(x:number,z:number,active:boolean,time:number){
-    const u=Math.floor(x/250),v=Math.floor(z/250),token=key(u,v)+active
+  // Decks and approach streets must change detail on the same 250 m
+  // boundary. Building tiles are 176 m wide and do not share that edge.
+  private bridgeSpans(u:number,v:number){
+    const roads=this.spans=new Batch(this.c,this.kit,'Distant bridge decks')
+    const surface='Seoul distant deck'
+    if(!this.kit.has(surface)){
+      const material=new T.MeshStandardMaterial({roughness:.92})
+      material.customProgramCacheKey=()=> 'seoul-distant-deck'
+      material.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',skylineFog)
+      }
+      this.kit.set(surface,material)
+    }
+    const grade=roadGrade(this.c,this,this.envelope,this.roads)
+    const reach=corridorReach(prefs.quality==='low'||prefs.weather!=='clear')
+    for(let i=u-reach;i<=u+reach;i++)for(let j=v-reach;j<=v+reach;j++){
+      if(Math.max(Math.abs(i-u),Math.abs(j-v))<=2)continue
+      for(const row of this.roads[key(i,j)]??[]){
+        const [x,z,a,d,w,bridge]=row
+        if(!bridge||w<7||farBridgeDeck(row,this.c))continue
+        const angle=Math.atan2(a-x,d-z)
+        const banghwa=this.c.line.code==='Ke'?banghwaDeck(row):undefined
+        const {a:from,b:to,upper}=distantProfile(this,grade,row)
+        const length=Math.hypot(a-x,d-z),cx=(x+a)/2,cz=(z+d)/2,top=(from+to)/2
+        const mat=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.atan2(from-to,length),angle,0,'YXZ'))
+        mat.scale(new T.Vector3(upper?13.5:w,1.6,Math.hypot(length,from-to)+2)).setPosition(cx,top-.8,cz)
+        roads.add(paving,surface,mat,0x5b5c5e)
+        if(!banghwa?.truss&&(!upper||cz<3900||cz>4780)&&this.envelope.floor(cx,cz,w,5,-angle)===-Infinity){
+          const foot=this.ground(cx,cz)-1
+          if(foot<top-1.5)roads.block(surface,cx,(top-1.5+foot)/2,cz,w*.58,top-1.5-foot,2,0x868278,angle)
+        }
+      }
+    }
+    this.scene.add(roads.finish().group)
+  }
+  update(x:number,z:number,active:boolean,time:number,mode:LightMode='day',extent?:readonly [number,number],d?:number){
+    const u=Math.floor(x/250),v=Math.floor(z/250)
+    const token=key(u,v)+active+corridorReach(prefs.quality==='low'||prefs.weather!=='clear')
     const changed=token!==this.last
     if(changed){
       this.stream(x,z,active,u,v)
@@ -607,12 +697,17 @@ export class SeoulLand{
         tile.pavement.group.visible=roads||cars
       }
     }
+    if(this.spans)this.spans.group.visible=roads||cars
+    this.corridor?.update(x,z,active&&prefs.weather==='clear',roads||cars,prefs.quality==='low',mode,extent,d,prefs.roads)
+    this.far?.update(x,z,mode,active&&terrain&&prefs.weather==='clear')
     this.power?.update(x,z,active&&terrain)
     this.traffic?.update(x,z,time,active&&cars,this.lanes.values(),changed)
   }
   private stream(x:number,z:number,active:boolean,u:number,v:number){
     const keep=new Set<string>()
+    this.spans?.dispose();this.spans=undefined
     if(active){
+      this.bridgeSpans(u,v)
       for(let i=Math.floor((x-1880)/size);i<=Math.floor((x+1880)/size);i++)for(let j=Math.floor((z-1880)/size);j<=Math.floor((z+1880)/size);j++){
         const k=key(i,j)
         if(!this.raster[k])continue
@@ -626,11 +721,12 @@ export class SeoulLand{
         const b=new Batch(this.c,this.kit,'Street '+k)
         const seed=random(i*7821+j*1309)
         for(const row of this.yards[k]??[])this.sidetrack(b,row)
-        const deck=new RoadTile(b,this.roads[k]??[],this,this.envelope,this.scene,this.roads)
+        const deck=new RoadTile(b,this.roads[k]??[],this,this.envelope,this.scene,this.roads,[i,j])
         koreanStalls(b,this,i,j)
         const banks=new Batch(this.c,this.kit,'Fields '+k)
         this.grove(banks,i,j,seed)
         farmStructures(banks,this,this.cover,i,j,this.envelope)
+        oksuPark(banks,this,i,j)
         const earth=new T.Object3D()
         embankments(this.cover,i,j,(x,z)=>pavement(this,x,z),(x,y,z,yaw,slope,r)=>{
           if(onStreet(this.kit,x,z,.69)||this.envelope.floor(x,z,4.3,2,-yaw)!==-Infinity)return
@@ -669,6 +765,8 @@ export class SeoulLand{
     for(const b of this.decks.values())b.dispose()
     this.crowns.clear()
     if(vergeLand.get(this.c)===this)vergeLand.delete(this.c)
+    this.far?.dispose()
+    this.spans?.dispose();this.corridor?.dispose()
     this.power?.dispose()
     this.traffic?.dispose();this.support.dispose()
   }

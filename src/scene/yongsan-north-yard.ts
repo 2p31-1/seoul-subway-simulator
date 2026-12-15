@@ -3,6 +3,7 @@ import {mix,smoothstep} from '../lines.ts'
 import type {Batch} from './geometry.ts'
 import {hanLayout,hanSiding} from './han.ts'
 import {yongsanTracks} from './yongsan-tracks.ts'
+import {railFoot} from './rail-ground.ts'
 
 // Sections normal to OSM 308993740, in metres before Yongsan station.
 // From east to west: Gyeongbu I down (27694985), relief (380059565),
@@ -179,7 +180,11 @@ export function yongsanNorthYard(b:Batch,a:number,z:number){
   // Preserve metre-scale ballast UVs as the formation changes width.
   const width=bounds((u+v)/2).width,w=width/2
   b.sweep('stone',Math.min(u,v),Math.max(u,v),[[-w,-2.35],[-w,-.585],[w,-.585],[w,-2.35]],
-    0x867c72,2,3,d=>bounds(d).mid,undefined,false,d=>bounds(d).width/width)
+    0x867c72,2,3,d=>bounds(d).mid,undefined,false,d=>bounds(d).width/width,0,(d,x,y)=>{
+      if(y> -2)return y
+      const q=bounds(d)
+      return Math.min(y,railFoot(c,d,q.mid+x*q.width/width,y))
+    })
   for(const r of tracks){
     const u=Math.max(lo,r.from),v=Math.min(hi,r.to)
     if(v-u<.001)continue

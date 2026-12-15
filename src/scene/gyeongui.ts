@@ -1,5 +1,6 @@
 import {random,tint,type Batch,type ProfilePoint,type Shade} from './geometry.ts'
 import type {Course} from '../course.ts'
+import {bankFoot} from './rail-ground.ts'
 
 // Bearings and legs are from Munsan towards Seoul. Fractions are estimates
 // along each leg; the two directions have independently traced centre lines.
@@ -147,11 +148,13 @@ export function gyeonguiBank(b:Batch,a:number,z:number,side:number,axis:(d:numbe
   const span=cut?5.7:margin.kind==='parallel'?10:14.6
   const profile:ProfilePoint[]=[[1.72,-.31,.61],[2.68,-.42],[3.9,-.51,.87],[span,-.75,.68],[span+5,-13,.36]]
   if(margin.kind==='parallel')profile.pop()
-  b.sweep('stone',a,z,profile.map(([x,y,k])=>[x*side,y,k]),cut?0x988c7d:0x867969,2.1,2.5,axis)
+  b.sweep('stone',a,z,profile.map(([x,y,k])=>[x*side,y,k]),cut?0x988c7d:0x867969,2.1,2.5,axis,
+    undefined,false,undefined,0,bankFoot(b,axis))
   if(margin.kind==='parallel'){
     const stretch=(d:number)=>Math.max(3,outerRail(b.course,d,side)+5-Math.abs(axis(d))-span)
+    const shoulder=(d:number)=>axis(d)+side*span
     b.sweep('stone',a,z,[[0,-.75,.68],[side*.46,-.88,.57],[side,-3.2,.48],[side*1.25,-13,.36]],
-      0x867969,2.1,2.5,d=>axis(d)+side*span,undefined,false,stretch)
+      0x867969,2.1,2.5,shoulder,undefined,false,stretch,0,bankFoot(b,shoulder,stretch))
   }
   const q=side*2.74
   b.sweep('cement',a,z,[[q-.21,-.44],[q-.21,-.25],[q+.21,-.25],[q+.21,-.44]],0xa8a69c,1,2,axis)

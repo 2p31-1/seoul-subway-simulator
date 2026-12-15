@@ -6,6 +6,7 @@ import {spans} from './bridges.ts'
 import {cheongdamBridge} from './cheongdam.ts'
 import {gapAt} from './way.ts'
 import {jungangBridge} from './jungang.ts'
+import {donghoPiers,donghoTruss} from './dongho-truss.ts'
 
 type Roads=Record<string,number[][]>
 type Anchor={x:number,z:number,y:number}
@@ -105,15 +106,16 @@ export function seoulBridge(b:Batch,start:number,end:number){
   if(c.track.han)return hanBridge(b,c.track.han)
   if(code==='Kc'&&jungangBridge(b,start,end))return b.finish()
   if(code==='K7')return cheongdamBridge(b,start,end)
+  const dongho=code==='K3'
   const dongjak=code==='K4'
   const jamsil=code==='K2'&&c.frame(start).x>0
-  const roadway=code==='K3'||dongjak||jamsil
+  const roadway=dongho||dongjak||jamsil
   // The three long river-channel spans of Dongjak carry Langer
   // arches. The approaches are shorter plate girders.
   const modules=jamsil?27:Math.max(1,Math.round((end-start)/(dongjak?40:56)))
   const archStart=Math.round((modules-6)/2)*8
   const panel=(end-start)/modules/8
-  const blue=dongjak?0x3589b2:code==='K2'?0x426c91:0x819a9a
+  const blue=dongjak?0x3589b2:dongho?0x6ea4b5:code==='K2'?0x426c91:0x819a9a
   const edge=gapAt(c,(start+end)/2),middle=edge/2
   const beam=(a:number,x:number,y:number,z:number,u:number,v:number,w:number,h:number,color:number)=>{
     b.rod('paint',b.coord(a,x,y),b.coord(z,u,v),h/2,color,w)
@@ -143,6 +145,10 @@ export function seoulBridge(b:Batch,start:number,end:number){
       const cycle=jamsil&&side*c.layoutSign(start)*c.dir>0
       member('base',centre,y-.83,width,1.63,0x666664)
       member('cement',centre+side*width/2,y+.37,.42,.86,0xc0bfb5)
+      if(dongho){
+        member('paint',centre+side*width/2,y-.95,.26,1.43,blue)
+        member('strip',centre+side*(width/2+.15),y-.63,.086,.33,0x497dff)
+      }
       if(cycle){
         b.sweep('paint',start,end,[[centre-2.12,deckTop+.009],[centre+2.12,deckTop+.009]],0x956358,2,panel/2)
         member('paint',centre-side*.7,y+.005,.088,.014,0xe5daba)
@@ -150,11 +156,21 @@ export function seoulBridge(b:Batch,start:number,end:number){
       }
     }
   }
-  const pier=(d:number,x:number,w:number,road=false)=>{
+  const pier=(d:number,x:number,w:number,road=false,extension=false)=>{
     const height=Math.max(2,c.frame(d).y-2.2)
-    b.box('cement',d,x,-2.09,w+1.2,1.22,3.24,0x969080)
-    b.box('column',d,x,-2.64-height/2,w-.72,height,2.64,0x948f86)
-    b.box('cement',d,x,-height+.8,w+.64,2.06,3.75,0x6e7167)
+    if(extension)b.box('cement',d,x,-2.09,w+1.16,1.21,4.16,0x969080)
+    else{
+      b.box('cement',d,x,-2.09,w+1.2,1.22,3.24,0x969080)
+      const northDistance=c.dir>0?d-start:end-d
+      if(dongho&&northDistance>190&&northDistance<1030){
+        b.box('column',d,x,-2.64-height/2,3.6,height,3.2,0x948f86)
+        for(const sign of [-1,1]){
+          const p=b.coord(d,x,-5.87),q=b.coord(d,x+sign*3.71,-2.7)
+          b.rod('cement',p,q,1.42,0xa9a48f,2.9)
+        }
+      }else b.box('column',d,x,-2.64-height/2,w-.72,height,2.64,0x948f86)
+      b.box('cement',d,x,-height+.8,w+.64,2.06,3.75,0x6e7167)
+    }
     // Estimated steel bearing plates and elastomeric pads take up the
     // difference between the pier cap (-1.48 m) and deck soffit (-.985 m).
     if(road)for(const s of [-1,1]){
@@ -166,10 +182,32 @@ export function seoulBridge(b:Batch,start:number,end:number){
     else if(code==='Kf'||code==='KfG')
       for(const axis of [0,edge])b.box('steel',d,axis,-1.405,1.12,.19,1.55,0x505e67)
   }
+  if(dongho){
+    // The active crossing starts 20 m south of the end of Oksu's deck.
+    const at=(d:number)=>c.dir>0?start+d-20:end-(d-20)
+    donghoTruss((a,x,y,z,u,v,w,h,color)=>{
+      beam(at(a),middle+x,y,at(z),middle+u,v,w,h,color)
+      if(x===u&&(y>8||v>8)){
+        const cap=y>8&&v>8
+        const outside=middle+x+Math.sign(x)*(w/2+.025)
+        b.rod(cap?'strip':'dim',b.coord(at(a),outside,y),b.coord(at(z),outside,v),
+          cap?.1:.071,0xffb349,.09)
+        if(cap)b.box('lamp',at(a),outside,y,.17,.34,.43,0xffb651)
+      }
+    },false)
+    // The northern cap cantilevers back to the abutment, without
+    // putting a column in Ttukseom-ro beneath it.
+    const extension=at(21.9)
+    for(const p of [extension,...donghoPiers.map(at),c.dir>0?end:start]){
+      if(p<start||p>end)continue
+      pier(p,middle,edge+5.8,false,p===extension)
+      for(const side of [-1,1])pier(p,middle+side*(middle+2.93+5.9),width-1,true,p===extension)
+    }
+  }
   for(let i=0;i<modules*8;i++){
     const a=start+panel*i,z=a+panel,d=(a+z)/2
     const arch=dongjak&&i>=archStart&&i<archStart+48
-    const footing=arch?(i-archStart)%16===0:i%8===0
+    const footing=!dongho&&(arch?(i-archStart)%16===0:i%8===0)
     if(footing)pier(a,middle,edge+5.8)
     for(const side of [-1,1]){
       const x=middle+side*(middle+2.93)
@@ -224,8 +262,8 @@ export function seoulBridge(b:Batch,start:number,end:number){
     }
   }
   // A loop over panel starts never visits the far abutment.
-  pier(end,middle,edge+5.8)
-  if(roadway)for(const side of [-1,1])
+  if(!dongho)pier(end,middle,edge+5.8)
+  if(roadway&&!dongho)for(const side of [-1,1])
     pier(end,middle+side*(middle+2.93+(jamsil?2.4:5.9)),width-1,true)
   return b.finish()
 }

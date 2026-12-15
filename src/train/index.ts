@@ -13,6 +13,7 @@ import { makeCoatings } from './coatings'
 import { printing, type StopLabel, type RunLabels } from './printing'
 import { carSpace, roof, sidesAndDoors } from './shell'
 import { passengerSpace } from './interior'
+import { individualEndBay } from './seoul-saloon.ts'
 import { nose } from './nose'
 import { cabPosition, driverCab, masterHandle, masterPosition } from './cab'
 import { equipment, pantograph } from './equipment'
@@ -110,6 +111,13 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
     const model=role(i)==='coach'?remember(middle.clone()):buildCoach(role(i))
     base.push(model)
     anchor.add(model)
+    if((f.code==='Ko'||f.code==='K3')&&!distant){
+      const bay=new CoachMesh(true)
+      individualEndBay(bay,f,carSpace(f,role(i)!=='coach'),i)
+      const fixtures=remember(bay.build(materials.coatings,f.series+' / end bay'))
+      if(role(i)==='rear')fixtures.rotation.y=Math.PI
+      anchor.add(fixtures)
+    }
     if(f.code==='K5'&&!distant){
       const plates=new CoachMesh(false)
       woojinNumbers(plates,f,i)

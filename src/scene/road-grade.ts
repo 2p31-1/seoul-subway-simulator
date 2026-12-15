@@ -4,6 +4,10 @@ import type {SeoulLand} from './seoul-land.ts'
 import {cheongdamRoad} from './cheongdam.ts'
 import {banghwaDeck} from './magok.ts'
 import {metroDeckLevel} from './seoul-bridges.ts'
+import {donghoApproach,hallimLevel,hanDeckFloor} from './han-crossings.ts'
+import {gyeongwonOverpass} from './gyeongwon-road.ts'
+import {oksuRoadLevel} from './oksu-bank.ts'
+import {ttukseomRoadLevel} from './ttukseom.ts'
 import {surveyRoads} from './road-survey.ts'
 
 // The DEM is coarser than a carriageway. Account for the high side of a
@@ -114,17 +118,19 @@ export class RoadGrade{
       const box=cheongdamRoad(c,r,x,z,level+.1*lift)
       if(han!==undefined)deck++
       if(box!==undefined&&i===0)upper=true
-      const y=box??(han===undefined?level+.1*lift:level+(han-level)*lift/38)
-      const metro=metroDeckLevel(c,r,x,z)
+      const local=box??(han===undefined?level+.1*lift:level+(han-level)*lift/38)
+      const y=bridge?Math.max(local,hanDeckFloor(c,r,x,z)??local):local
+      const metro=metroDeckLevel(c,r,x,z)??donghoApproach(c,r,x,z)??oksuRoadLevel(c,r,x,z)??ttukseomRoadLevel(c,r,x,z)
       if(metro!==undefined)roof=-Infinity
-      const fixed=metro??(banghwa?(i?banghwa.end:banghwa.y):box!==undefined&&z>=3950&&z<=4780?box:undefined)
+      const fixed=metro??hallimLevel(r,x,z)??(banghwa?(i?banghwa.end:banghwa.y):box!==undefined&&z>=3950&&z<=4780?box:undefined)
       if(fixed!==undefined){p.cap=Math.min(p.cap,fixed);p.fixed=fixed}
       if((bridge||han!==undefined)&&lift===38)p.floor=Math.max(p.floor,y)
       p.base=Math.max(p.base,fixed??y)
       return y
     }
     const a=initialLevel(first,0,x,z),b=initialLevel(last,1,u,v)
-    const overpass=!!bridge&&deck===2
+    const gw=gyeongwonOverpass(c,r)
+    const overpass=!!bridge&&(deck===2||gw)
     if(roof!==-Infinity){
       // The wide street and its side roads east of Sinnae run over a
       // shallow tunnel. The low DEM south of the portal would otherwise
@@ -141,7 +147,7 @@ export class RoadGrade{
         last.fixed=Math.max(last.fixed??-Infinity,top)
         first.cap=first.fixed
         last.cap=last.fixed
-      }else if(roof>=Math.max(a,b)+(bridge&&!overpass&&!upper?5.5:9.1)){
+      }else if(!gw&&roof>=Math.max(a,b)+(bridge&&!overpass&&!upper?5.5:9.1)){
         // A road under a viaduct must not be promoted onto the tracks.
         first.cap=Math.min(first.cap,roof-9.1)
         last.cap=Math.min(last.cap,roof-9.1)
@@ -297,7 +303,28 @@ export class RoadGrade{
       const mouth=76+.84*Math.max(0,Math.max(across,inside)-12)
       base=Math.max(base,Math.min(field,mouth))
     }
-    return Math.min(base,this.cuts.get(x/32*65536+z/32)??base)
+    const carved=Math.min(base,this.cuts.get(x/32*65536+z/32)??base)
+    // Do not extend the adjacent hillside's street grade below the
+    // six level Oksu apron vertices. It cuts a false trench up to 4 m
+    // deep through the steps and through Hallimmal-gil itself.
+    if(x>=3456&&x<=3520&&z>=2688&&z<=2752){
+      const line=this.c.line.code
+      if(x<=3488&&(line==='K3'||line==='Kc'))return Math.min(base,13.14)
+      // The Line 3 cut reaches the east end of the street in two cells.
+      if(x===3520&&z>=2720&&line==='K3')return Math.max(carved,12.45)
+    }
+    return carved
+  }
+  // A distant row may be outside the solved tiles. Looking it up must
+  // never add a new edge to the already graded network.
+  knownHeight(x:number,z:number){
+    this.solve()
+    const h=this.points.get(x+','+z)?.y
+    return h!==-Infinity?h:undefined
+  }
+  known(row:number[]){
+    this.solve()
+    return this.edges.has(row)?this.profile(row):undefined
   }
   profile(row:number[]){
     this.solve()

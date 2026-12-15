@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {SeoulLand} from '../src/scene/seoul-land.ts'
 
 test('road cut matches both triangles of the terrain mesh across negative tile edges',()=>{
-  const land=new SeoulLand({}, {}, {}, {})
+  const land=new SeoulLand({}, {line:{code:'K1'}}, {}, {})
   land.level=()=>15
   const sampled=[]
   assert.equal(land.ground(-16,-16),15)

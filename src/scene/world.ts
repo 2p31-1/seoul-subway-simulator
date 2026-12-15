@@ -1,5 +1,8 @@
+import {riverSurface} from './riverside.ts'
+import {updateGyeongwonCrossings} from './gyeongwon-river.ts'
 import * as T from 'three'
 import {Passengers} from './passengers.ts'
+import {passengerSeat} from '../train/saloon-profile.ts'
 import {updateWayside} from './wayside.ts'
 import {WeatherEffects} from './weather.ts'
 import {Dispatch} from '../seoul/dispatch.ts'
@@ -26,11 +29,13 @@ import {Traffic} from './traffic.ts'
 import {IntercityTraffic} from './intercity.ts'
 import {airportLight} from './airport-stations.ts'
 import {gwangmyeongLayout} from './gwangmyeong.ts'
+import {Flight} from './flight.ts'
+import {RiverBus} from './riverbus.ts'
 import {Rivers} from './rivers.ts'
 
 const worldUp=new T.Vector3(0,1,0)
 const len=60
-const viewSettings={passenger:65,cab:68,window:61,exterior:53,front:67}
+const viewSettings={passenger:65,cab:68,window:61,exterior:53,front:67,drone:57,free:66}
 const skyBlue=new T.Color(0x91b2ca),night=new T.Color(0x17283c),dusk=new T.Color(0xb38f88)
 const dark=new T.Color(0x060910),inside=new T.Color(0x101a23)
 const sunlit=new T.Color(0xfff4e5),sunset=new T.Color(0xffc8a0),moonlit=new T.Color(0x94b6ef)
@@ -51,8 +56,22 @@ export class RailWorld {
   private stations=new Map<number,Station>()
   private track=new Map<number,Batch>()
   private core=-999
+  private riverBus?:RiverBus
+  private extent:[number,number]=[0,0]
   private city:Skyline
   private rivers:Rivers
+  private flight:Flight
+  get flying(){return this.mode==='free'||this.mode==='drone'}
+  get audioMode(){return this.mode==='free'||this.mode==='drone'?'exterior':this.mode}
+  get audibility(){
+    if(!this.flying)return 1
+    let nearest=Infinity
+    for(const car of this.train.cars)nearest=Math.min(nearest,this.camera.position.distanceToSquared(car.position))
+    return Math.min(1,25/Math.sqrt(nearest+1))
+  }
+  moveFlight(dt:number,held:(key:string)=>boolean){
+    if(this.mode==='free'||this.mode==='drone')this.flight.move(this.mode,dt,held)
+  }
   traffic?:Traffic
   private intercity?:IntercityTraffic
   private snapshot?:{vehicles:Vehicle[],now:number}
@@ -106,9 +125,12 @@ export class RailWorld {
     for(const [i,[at,under]] of sim.course.track.zones.entries()){
       if(i&&sim.course.track.zones[i-1][1]!==under)this.portals.push({at,out:under?-1:1})
     }
-    if(this.course.line.code.startsWith('K')){this.camera.far=3450;this.camera.updateProjectionMatrix()}
+    if(this.course.line.code.startsWith('K')){this.camera.far=13000;this.camera.updateProjectionMatrix()}
     this.city=new Skyline(this.scene,this.kit,this.course)
+    this.flight=new Flight(this.course,(x,z)=>this.course.line.code.startsWith('K')
+      ?Math.max(this.city.ground(x,z),riverSurface(x,z)):this.city.ground(x,z))
     this.rivers=new Rivers(this.course,this.kit,this.scene)
+    if(this.course.line.code.startsWith('K'))this.riverBus=new RiverBus(this.scene)
     this.scene.fog=this.fog
     this.direct.castShadow=true
     this.direct.shadow.mapSize.set(2048,2048)
@@ -175,7 +197,8 @@ export class RailWorld {
     const {train:spec,code,stops}=this.course.line
     const service=sim.plan.train?.number??(code.startsWith('K1')?'0107':code.startsWith('K')?spec.number:'21S')
     this.train=makeTrain(spec.code==='KeX'?'KeX':code,sim.destination,service,stops,
-      {vehicle:spec.number,network:this.net,calls:sim.calls.map(st=>st.stop),type:sim.plan.train?.type})
+      {vehicle:spec.number,network:this.net,calls:sim.calls.map(st=>st.stop),type:sim.plan.train?.type,
+        clock:()=>sim.plan.service?sim.serviceTime:sim.environmentStart/1000+9*3600+sim.elapsed})
     this.train.setInteriorCar(this.listenerCar)
     if(spec.code==='K1'&&spec.number.startsWith('312')||/^K[2-8]/.test(code)){
       this.saloonMonitor=new SaloonMonitor(this.train.cars[0],this.train.cab,this.train.floor,this.train.length,spec.code!=='K1')
@@ -225,7 +248,7 @@ export class RailWorld {
       if(pointers.size===2){
         const [a,b]=[...pointers.values()]
         const dist=Math.hypot(a[0]-b[0],a[1]-b[1])
-        if(previous)this.fov=clamp(this.fov-(dist-previous)*.22,-43,22)
+        if(previous)this.zoom((previous-dist)*7.5)
         previous=dist
       }else{
         this.look(dx,dy)
@@ -233,14 +256,23 @@ export class RailWorld {
       this.onDrag()
     },{signal})
     for(const k of ['pointerup','pointercancel'] as const)c.addEventListener(k,e=>pointers.delete(e.pointerId),{signal})
-    c.addEventListener('wheel',e=>{e.preventDefault();this.fov=clamp(this.fov+e.deltaY*.029,-43,22);this.onDrag()},{signal,passive:false})
+    c.addEventListener('wheel',e=>{e.preventDefault();this.zoom(e.deltaY);this.onDrag()},{signal,passive:false})
     c.addEventListener('dblclick',()=>{this.reset();this.onDrag()},{signal})
   }
+  private zoom(amount:number){
+    if(this.mode==='drone')this.flight.zoom(amount)
+    else this.fov=clamp(this.fov+amount*.029,-43,22)
+  }
   look(dx:number,dy:number){
+    if(this.mode==='free'||this.mode==='drone')return this.flight.look(this.mode,dx,dy)
     this.rot.x+=dx*.00435;this.rot.y=clamp(this.rot.y+dy*.0038,-1.18,1.18)
     if(this.mode==='cab'||this.mode==='front')this.rot.x=clamp(this.rot.x,-1.46,1.46)
   }
   switchTo(mode:CameraType){
+    if(mode==='free'||mode==='drone'||this.flying)this.core=-999
+    if(mode==='free'||mode==='drone'){
+      this.flight.reset(mode,this.sim.position,mode==='free'&&this.mode==='drone'?this.camera:undefined)
+    }
     this.desk=false
     this.mode=mode;this.fov=0;this.rot={x:0,y:0};this.offset=0;this.seat=0
     this.train?.setInteriorCar(this.listenerCar)
@@ -271,6 +303,7 @@ export class RailWorld {
     this.fov=six?-34:-36
   }
   reset(){
+    if(this.mode==='free'||this.mode==='drone')this.flight.reset(this.mode,this.sim.position)
     this.desk=false
     this.fov=0;this.rot={x:0,y:0};this.offset=0;this.seat=0
   }
@@ -303,10 +336,13 @@ export class RailWorld {
   }
   private advance(){
     this.updateDay()
-    const c=this.course,d=this.sim.position,key=Math.floor(d/len)
+    if(this.mode==='free'||this.mode==='drone')this.flight.update(this.mode,this.sim.position)
+    const c=this.course,d=this.flying?this.flight.distance:this.sim.position,key=Math.floor(d/len)
     if(key!==this.core){
       this.core=key
-      const back=Math.ceil((c.halfTrain+105)/len),front=Math.ceil((c.halfTrain+(c.line.code.startsWith('K')&&!c.tunnel(d)?620:330))/len)
+      const back=Math.ceil((c.halfTrain+(this.flying?570:105))/len)
+      const front=Math.ceil((c.halfTrain+(this.flying||c.line.code.startsWith('K')&&!c.tunnel(d)?620:330))/len)
+      this.extent=[(key-back)*len,(key+front+1)*len]
       for(const [i,b] of this.track)if(i<key-back||i>key+front){b.dispose();this.track.delete(i)}
       for(let i=key-back;i<=key+front;i++){
         if(!this.track.has(i)){
@@ -315,11 +351,12 @@ export class RailWorld {
         }
       }
       // The buildings and sidings attached to Gaehwa extend well beyond the platform.
-      const depot=(s:Course['stations'][number])=>c.line.code==='K9'&&s.stop.code==='901'
-      for(const [i,b] of this.stations)if(depot(b.st)?Math.abs(b.st.d-d)>1260:b.st.d<d-340||b.st.d>d+740){
+      const depot=(s:Course['stations'][number])=>c.line.code==='K9'&&s.stop.code==='901'||
+        (c.line.code==='K4'||c.line.code==='Kd')&&s.stop.name==='한대앞'
+      for(const [i,b] of this.stations)if(depot(b.st)?Math.abs(b.st.d-d)>1260:b.st.d<d-(this.flying?740:340)||b.st.d>d+740){
         b.dispose();this.stations.delete(i)
       }
-      for(const s of c.stations)if(!this.stations.has(s.index)&&(depot(s)?Math.abs(s.d-d)<=1200:s.d>=d-290&&s.d<d+680)){
+      for(const s of c.stations)if(!this.stations.has(s.index)&&(depot(s)?Math.abs(s.d-d)<=1200:s.d>=d-(this.flying?680:290)&&s.d<d+680)){
         const station=new Station(c,this.kit,s,this.net,this.scene,this.renderer)
         this.stations.set(s.index,station)
       }
@@ -335,8 +372,11 @@ export class RailWorld {
         s.labels.updateBoard?.(this.sim)
       }
     }
-    for(const b of this.track.values())updateWayside(b,this.sim)
-    this.city.update(d,this.day,this.sim.elapsed)
+    for(const b of this.track.values()){
+      updateWayside(b,this.sim)
+      if(c.line.code==='Kc')updateGyeongwonCrossings(b,this.sim)
+    }
+    this.city.update(d,this.day,this.sim.elapsed,this.flying&&this.flight.sky?this.flight.position:undefined,this.extent)
     this.rivers.update(d,this.sim.elapsed,this.day)
   }
   private locate(){
@@ -368,11 +408,19 @@ export class RailWorld {
     const small=Math.max(0,1.28-camera.aspect)
     const portrait=this.desk?clamp(1-camera.aspect,0,1):0
     camera.fov=clamp(viewSettings[mode]+this.fov+small*17+portrait*(c.line.code==='K6'?0:15),25,92)
+    // At aerial heights the cab's 35 mm near plane loses metres of
+    // depth precision across the Han, causing the river bed to flicker.
+    const eye=this.flight.position
+    const altitude=this.flying&&this.flight.sky?eye.y-this.city.ground(eye.x,eye.z):0
+    camera.near=clamp((altitude-20)*.023,.035,8)
     camera.updateProjectionMatrix()
     const face=sim.stopped?sim.current.side:mix(sim.current.side,sim.target.side,smoothstep(.24,.76,sim.progress))
     const turn=this.rot.x-portrait*.1
     const tilt=this.rot.y
-    if(mode==='exterior'){
+    if(mode==='drone'||mode==='free'){
+      this.eyeDistance=this.flight.distance
+      this.flight.place(camera,mode)
+    }else if(mode==='exterior'){
       const {x:delta,d:pd,height}=exterior(c,front,face,turn,incident?-.48:tilt,small)
       this.eyeDistance=pd
       const p=c.place(pd,delta*c.layoutSign(pd),height)
@@ -416,8 +464,9 @@ export class RailWorld {
       if(mode==='passenger'){
         this.point.copy(t.passenger);pitch=-.089
         if(this.sitting){
-          this.point.set(-this.aimSide*(t.width/2-.432),t.floor+1.13,t.doors.length===4?0:(t.doors[1]+t.doors[2])/2)
-          yaw=-this.aimSide*1.16;pitch=-.012
+          const seat=passengerSeat(c.line.train,this.listenerCar,-this.aimSide)
+          this.point.set(seat.side*(t.width/2-.432),t.floor+1.13,seat.z)
+          yaw=seat.side*1.16;pitch=-.012
         }
       }
       if(mode==='window'){this.point.set(.12*this.aimSide,t.floor+1.4,t.doors.at(-1)!-.08);yaw=-this.aimSide*1.32;pitch=-.04}
@@ -433,10 +482,14 @@ export class RailWorld {
     const sim=this.sim,c=this.course,head=sim.position+c.halfTrain
     const camd=this.eyeDistance
     const s=c.nearest(camd),pt=c.frame(camd)
-    const underground=c.tunnel(camd)
+    const airborne=this.flying&&this.flight.sky
+    const underground=this.flying?!airborne:c.tunnel(camd)
     const hall=s.stop.code==='P144-1'?gwangmyeongLayout(s.d,c.dir):undefined
-    const atrium=hall?smoothstep(hall.start-10,hall.start+16,camd)*(1-smoothstep(hall.end-16,hall.end+10,camd)):0
-    const station=Math.max(atrium,1-smoothstep(s.half-2,s.half+19,Math.abs(camd-s.d)))
+    const atrium=hall&&!airborne?smoothstep(hall.start-10,hall.start+16,camd)*(1-smoothstep(hall.end-16,hall.end+10,camd)):0
+    const south=(camd-s.d)*c.dir
+    const roof=!airborne&&s.stop.name==='용산'
+      ?1-smoothstep(-10,5,Math.abs(south)-(c.track.han?(south>0?177.8:174):134)):0
+    const station=airborne?0:Math.max(atrium,roof,1-smoothstep(s.half-2,s.half+19,Math.abs(camd-s.d)))
     const light=this.day,nightTime=light==='night',twilight=light==='dusk'
     const sun=nightTime?.028:twilight?.42:1
     if(hall&&this.kit.has('gwangmyeong-glazing')){
@@ -448,7 +501,7 @@ export class RailWorld {
     // tunnel when the cab has already emerged. The sky can be visible long
     // before direct sun reaches the current eye position.
     let outside=underground?0:1,sky=outside
-    for(const gate of this.portals){
+    if(!airborne)for(const gate of this.portals){
       const ray=(camd-gate.at)*gate.out
       if(Math.abs(ray)<28)outside=smoothstep(-19,17,ray)
       if(underground&&ray<=1)sky=Math.max(sky,smoothstep(-210,-42,ray))
@@ -467,7 +520,7 @@ export class RailWorld {
     const interior=station*(this.daylightEnv?1-outside:1)
     this.film.daylight=this.daylightEnv?outside:0
     this.scene.environmentIntensity=.065+.285*interior+(surface?.27:.36)*exteriorLight
-    this.ambient.intensity=.091+.58*interior+(surface?1.15:.99)*exteriorLight
+    this.ambient.intensity=.091+.58*interior+(surface?1.15:.99)*exteriorLight*(1-.44*roof)
     // Keep the shadow receiver in front of the eye, including when looking
     // out of the side windows. Preserve the tighter frustum underground.
     const radius=surface?38:16,cam=this.direct.shadow.camera
@@ -481,7 +534,7 @@ export class RailWorld {
     const dx=pt.x+(surface?aim.x*19:0),dz=pt.z+(surface?aim.z*19:0),scale=surface?2.7:1
     this.direct.position.set(dx-12*scale,pt.y+22*scale,dz-12*scale)
     this.direct.target.position.set(dx,pt.y,dz)
-    this.direct.intensity=.05+1.42*interior+(surface?1.97:2.46)*exteriorLight
+    this.direct.intensity=(.05+1.42*interior+(surface?1.97:2.46)*exteriorLight)*(1-.94*roof)
     this.direct.color.set(0xf2f8ff).lerp(twilight?sunset:nightTime?moonlit:sunlit,outside)
     const luminaire=(light:T.SpotLight,start:number,end:number,sy:number,ey:number)=>{
       const a=c.frame(start),b=c.frame(end)
@@ -503,7 +556,7 @@ export class RailWorld {
       const pos=c.place(dist,x*c.layoutSign(dist),inStation?3.98:2.55)
       light.color.set(inStation?n%2?0xecf5ff:0xffedcb:0xbbd5ff)
       light.position.set(pos.x,pos.y,pos.z)
-      const fixture=c.tunnel(dist)?1:!this.daylightEnv?.42:inStation?mix(.94,.21,sun):0
+      const fixture=c.tunnel(dist)?1:roof>.2?.8*roof:!this.daylightEnv?.42:inStation?mix(.94,.21,sun):0
       light.intensity=(inStation?17.8:3.1)*fixture*(1-smoothstep(9,15,Math.abs(dist-camd)))
     }
     const centre=this.train.cars[this.listenerCar].position
@@ -574,7 +627,12 @@ export class RailWorld {
       this.traffic?.update(this.sim.position,this.sim.elapsed)
       this.intercity?.update(this.sim,this.traffic?.cars)
     }
-    if(prefs.quality!=='low')this.rivers.reflect(this.renderer,this.camera,this.sim.position,this.day)
+    if(this.riverBus){
+      const s=this.sim
+      const clock=s.plan.service?s.serviceTime:s.environmentStart/1000+9*3600+s.elapsed
+      this.riverBus.update(this.camera.position,clock,this.day,prefs.quality==='low')
+    }
+    if(prefs.quality!=='low')this.rivers.reflect(this.renderer,this.camera,this.flying?this.eyeDistance:this.sim.position,this.day)
     if(this.mode==='cab')this.saloonMonitor?.update(this.renderer,this.scene,now,prefs.quality==='low')
     this.film.render(this.scene,this.camera)
 
@@ -589,7 +647,7 @@ export class RailWorld {
     this.saloonMonitor?.dispose()
     this.weather?.dispose()
     this.intercity?.dispose()
-    this.city.dispose();this.rivers.dispose();this.traffic?.dispose();this.train?.dispose();this.env?.dispose();this.daylightEnv?.dispose();this.pmrem?.dispose()
+    this.city.dispose();this.riverBus?.dispose();this.rivers.dispose();this.traffic?.dispose();this.train?.dispose();this.env?.dispose();this.daylightEnv?.dispose();this.pmrem?.dispose()
     this.direct.shadow.dispose();this.lamp.shadow.dispose()
     this.localEnv?.dispose();this.shadowPlane.dispose()
     this.kit.dispose();this.film.dispose();this.renderer.dispose()

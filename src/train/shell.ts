@@ -8,6 +8,10 @@ import {
   rubber, sideAt, sides, sticker, tint, trim, window, type Finish, type Surface, type V
 } from './geometry'
 import {placard,screen} from './printing'
+import {gangwayLed as hasGangwayLed} from './lcd.ts'
+import {doorMonitor,lightRailProfile,saloonProfile} from './saloon-profile.ts'
+import {lightRailDoor,lightRailEnds} from './light-rail-interior.ts'
+import {gtxDisplay,gtxVestibule} from './gtx-interior.ts'
 
 export interface CarSpace {
   front:number
@@ -107,7 +111,16 @@ function roofBands(m:CoachMesh,f:TrainSpec,x:number,z0:number,z1:number,eave:num
     b(.087,.008,band);b(.124,.087,accent)
   }
 }
+// Door etching stays on the inside skin and travels with the leaf. The
+// fourth finish component selects the motif in the car material.
+const etching:Record<string,Finish>={
+  K7:[.34,.65,.58,16],
+  Ki:[.34,.65,.58,16],
+  K9:[.36,.65,.58,17]
+}
 interface Bay {
+  interiorFinish?:Finish
+  mouldedReveal?:boolean
   singlePane?:boolean
   darkFrame?:boolean
   windowZ?:number
@@ -134,7 +147,7 @@ function panel(m:CoachMesh,p:Bay) {
     m.sheet(f,surround,S,b,l,z1,h)
   }
   skin(p.skin,p.color,outside)
-  skin(lining,p.inside,inside)
+  skin(p.interiorFinish??lining,p.inside,inside)
   if(ww<=.15)return
   if(m.distant){
     m.ring(rubber,gasket,outside,center,wy,ww,wh,.002,.029,inside,.028,1)
@@ -149,9 +162,16 @@ function panel(m:CoachMesh,p:Bay) {
   m.ring(p.skin,p.darkFrame?blackFrame:p.color,outside,center,wy,ww,wh,.001,.007,lip,radius,k)
   m.ring(p.darkFrame?rubber:chrome,p.darkFrame?blackFrame:0xd7dadb,lip,center,wy,ww-.014,wh-.014,radius,.011,lip,radius-.011,k)
   m.ring(rubber,gasket,lip,center,wy,ww-.036,wh-.036,radius-.011,.018,glass,radius-.029,k)
-  m.ring(lining,p.inside,inside,center,wy,ww,wh,.001,.009,inside,radius,k)
-  m.ring(rail,0xbac3c5,inside,center,wy,ww-.018,wh-.018,radius,.006,seal,radius-.004,k)
-  m.ring(rail,0xabb2b5,seal,center,wy,ww-.030,wh-.030,radius-.004,.014,glass,radius-.018,k)
+  m.ring(p.interiorFinish??lining,p.inside,inside,center,wy,ww,wh,.001,.009,inside,radius,k)
+  if(p.mouldedReveal){
+    const trim=sideAt(inner-dir*.012)
+    m.ring(lining,0xd5d7d3,inside,center,wy,ww+.014,wh+.014,radius,.012,trim,radius,k)
+    m.ring(lining,0xe7e9e7,trim,center,wy,ww-.010,wh-.010,radius,.017,seal,radius-.009,k)
+    m.ring(lining,0xf1f1ec,seal,center,wy,ww-.044,wh-.044,radius-.009,.007,glass,radius-.018,k)
+  }else{
+    m.ring(rail,0xbac3c5,inside,center,wy,ww-.018,wh-.018,radius,.006,seal,radius-.004,k)
+    m.ring(rail,0xabb2b5,seal,center,wy,ww-.030,wh-.030,radius-.004,.014,glass,radius-.018,k)
+  }
   m.ring(rubber,0x1e2224,glass,center,wy,ww-.058,wh-.058,radius-.018,.007,glass,radius-.029,k)
   m.round(window,0x243e49,glass,center,wy,ww-.0715,wh-.0715,radius-.029,k)
   if(ww>1.43&&!p.singlePane){
@@ -167,12 +187,13 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
   const S=sideAt(o)
   const airport=f.code==='Ke'
   const express=f.code==='KeX',orange=express&&cab&&index===0
+  const plan=saloonProfile(f)
   const steel=steelDoors[f.code]
   const korail=f.code==='K1',legacy=korail&&(f.number==='5111'||f.number==='311047')
   const upperPaint=legacy?(f.number==='5111'?0xcf4943:0xda645b):0x23488a
   const doorColor=steel??(airport?0x171e26:orange?expressOrange:
     f.code==='Kh'?0x224ca0:f.code==='Kn'?sillimBlue:f.code==='A'?f.band:f.body)
-  const liningColor=airport?0x929bb1:f.code==='K5'?0xa5aaac:f.code==='K1'?0xacadae:'GHM'.includes(f.code)?0xe8e4dd:0xe1e1dc
+  const liningColor=airport?0x929bb1:f.code==='K5'?0xa5aaac:plan?0xb1b3b3:'GHM'.includes(f.code)?0xe8e4dd:0xe1e1dc
   const header=orange||f.code==='Kh'?doorColor:f.body
   m.sheet(painted(f),header,S,z-D/2,top,z+D/2,eave)
   if(legacy){
@@ -204,18 +225,37 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
       m.tube(rail,0xd9dddb,[[x+side*.02,b+.36,zc],[x-side*.042,b+.42,zc],[x-side*.042,b+1.53,zc],[x+side*.02,b+1.59,zc]],.011,8)
       m.sticker(sticker,placard.caution,sideAt(i-side*.009),jamb+d*.029,b+1.21,side*.034,.34)
     }
+    if(f.code==='Ko'){
+      // One wide plug leaf. Its signed unit travel fits in the packed
+      // Int16 motion channel. The shader clears the skin before sliding.
+      if(d===1){
+        const travel=z>0?-1:1
+        m.slide=(reverse?-side:side)<0?[travel,0]:[0,travel]
+        const outer=o-side*.003,inner=o-side*.048
+        panel(m,{z0:z-D/2+.004,z1:z+D/2-.004,bottom:b+.012,top:top-.006,
+          wy:b+1.247,ww:.799,wh:.856,radius:.142,outer,inner,
+          skin:paint,color:0xececee,inside:0xe4e2db})
+        for(const x of [outer+side*.002,inner-side*.002])
+          m.sheet(paint,0xce3087,sideAt(x),z-D/2+.004,top-.125,z+D/2-.004,top-.012)
+        for(const u of sides)m.box(rubber,0x242429,[o-side*.025,b+dh/2,z+u*(D/2-.009)],[.045,dh-.024,.016])
+        m.box(rail,0xbdc2c6,[inner-side*.001,b+.053,z],[.004,.08,D-.025])
+        m.slide=[0,0]
+      }
+      continue
+    }
     const w=D/2-.008
     const a=z+d*.005,h=z+d*(D/2-.003)
     const center=z+d*D/4
     const lo=Math.min(a,h),hi=Math.max(a,h)
     m.slide=(reverse?-side:side)<0?[d*w,0]:[0,d*w]
-    const outer=o-side*.029,inner=i+side*.042
+    const outer=f.code==='Kb'?o+side*.059:o-side*.029
+    const inner=f.code==='Kb'?o+side*.027:i+side*.042
     const frameTop=b+dh-.004
     const metro=f.code==='K4'||f.code==='K5',nine=f.code==='K9'
     const ww=Math.min(f.code==='Kn'?.37:f.code==='Kj'?.358:express?.395:nine?.32:metro?.417:.565,w-.142)
     const wy=b+(f.code==='Kn'?1.287:express?1.195:nine?1.245:1.25),wh=f.code==='Kn'?.859:f.code==='Kj'?1.185:express?.75:nine?.73:f.code==='M'?1.071:.946
     panel(m,{z0:lo,z1:hi,bottom:b+.013,top:frameTop,wy,ww,wh,radius:express?.032:metro?.105:.086,
-      outer,inner,skin:korail?paint:steel!==undefined?alloy:painted(f),color:korail?upperPaint:doorColor,inside:liningColor})
+      outer,inner,interiorFinish:m.detailed?etching[f.code]:undefined,skin:korail?paint:steel!==undefined?alloy:painted(f),color:korail?upperPaint:doorColor,inside:liningColor})
     if(korail){
       // See the four dated photographs in korail.ts. Carry the colours with
       // the sliding leaf and leave the glass opening clear above the belt.
@@ -226,8 +266,9 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
         m.sheet(paint,0xd4574c,S,lo,b+.612,hi,b+.692)
       }
     }
-    m.box(rubber,0x161d1b,[side*(half-.055),b+dh/2,a],[.047,dh-.007,.012])
-    m.box(trim,0xb2b9bf,[side*(half-.055),b+dh/2,h],[.044,dh-.007,.012])
+    const centre=(outer+inner)/2
+    m.box(rubber,0x161d1b,[centre,b+dh/2,a],[.047,dh-.007,.012])
+    m.box(trim,0xb2b9bf,[centre,b+dh/2,h],[.044,dh-.007,.012])
     if(f.code!=='K5')m.box(enamel,0xf6b700,[inner-side*.002,b+dh/2,a+d*.012],[.006,dh-.016,.015])
     m.box(rail,0xa4a9aa,[inner-side*.002,b+.04,center],[.005,.056,w-.013])
     if(m.detailed) {
@@ -238,6 +279,18 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
         const face=sideAt(inner-side*.002)
         m.sticker(sticker,placard.ad7,face,center,b+.378,side*d*.597,.624)
         m.sticker(sticker,placard.doornote,face,z+d*.061,b+1.762,side*.087,.087)
+      }else if(plan){
+        // Warning discs and the hotline/coach plate move with the leaves.
+        const inside=sideAt(inner-side*.002)
+        const left=side*d<0
+        m.sticker(sticker,left?placard.doornote:placard.lean,inside,z+d*(nine?.095:.061),b+(nine?.72:1.762),side*.077,.077)
+        if(nine&&!left){
+          // 도시철도 시스템 일반 5-20, fig. 5-11. Number doors from the
+          // car's own front, so a trailing cab also starts at its cab.
+          // https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=81
+          const n=2*index+(side>0?1:2)
+          m.sticker(sticker,placard['door9_'+n],inside,center,b+1.721,side*.337,.112)
+        }else if(!nine&&left&&doorMonitor(f))m.sticker(monitor,screen.hotline,inside,center,b+1.793,side*.298,.079)
       }else{
       m.sticker(glassNote,placard.doornote,sideAt(glass-side*.0007),center,wy+.125,side*.118,.151)
       m.sticker(glassNote,placard.doornote,sideAt(glass+side*.0007),center,wy+.125,-side*.118,.151)
@@ -250,26 +303,52 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
   }
   const ledY=b+dh+.116
   const boardW=Math.min(D-.07,f.code.startsWith('K')?.676:1.14)
-  if(f.code==='K1'||f.code==='K2'){
-    m.box(lining,0xe3e4df,[i-side*.024,ledY,z],[.056,.25,D+.05])
-    m.sticker(sticker,placard.ad1,sideAt(i-side*.055),z,ledY,side*1.162,.216)
-  }else if((f.code==='K5'||f.code==='K6')&&!m.distant){
-    // Two recessed panels, not a single ultrawide screen. The older 6000
-    // housing leaves a broader painted divider between the smaller displays.
-    const five=f.code==='K5',width=five?.457:.381,height=five?.257:.234
-    const y=top+.196,x=i-side*.061
+  if(lightRailProfile(f.code))lightRailDoor(m,f,side,z)
+  else if(f.code==='Ko'){
+    gtxDisplay(m,f,side,z,true)
+    gtxVestibule(m,f,side,z,index)
+  }else if(f.code==='Kg'&&index%2===0){
+    const x=i-side*.042,y=top+.195
+    m.box(lining,0xeaeae6,[i-side*.016,y,z],[.032,.372,D+.014])
+    m.box(rubber,0x38393b,[x+side*.003,y,z],[.015,.263,.447])
+    if(!m.distant)m.sticker(monitor,screen.doorLcd,sideAt(x-side*.005),z,y,side*.413,.232)
+  }else if(f.code==='K9'){
+    // Full width, flush mounted replacement in the 9000 series, e.g. 923.
+    // https://youtu.be/YK4iWpAFJ-Y?t=115 shows the diagram across the seam.
+    const x=i-side*.061,y=top+.176
+    m.box(lining,0xe1e0dd,[i-side*.028,y,z],[.056,.323,D+.018])
+    m.box(rail,0xbfc2c4,[x+side*.002,y,z],[.012,.26,.882])
+    if(!m.distant)m.sticker(monitor,screen.travel,sideAt(x-side*.005),z,y,side*.864,.243)
+    m.box(rail,0xa8acac,[x,top+.022,z],[.014,.011,D+.016])
+    if(m.detailed)for(const q of sides){
+      const screw=z+q*.55
+      m.rod(rail,0x666869,[x,top+.041,screw],[x-side*.009,top+.041,screw],.01,8)
+    }
+  }else if(doorMonitor(f)&&f.code!=='Kg'&&!(f.code==='Kb'&&index===1)&&
+           !(f.code==='Ki'&&index%2===(side>0?1:0))){
+    const endSign=hasGangwayLed(f.code,f.number)
+    const metro=/^K[678]$/.test(f.code)
+    const width=metro?.381:.457,height=metro?.234:.257
+    const y=top+.197,x=i-side*.061
     m.box(trim,0x515458,[i-side*.019,y,z],[.048,.367,D+.026])
-    m.box(lining,five?0xe2e3df:0xeae6de,[i-side*.028,y,z],[.056,.357,D+.018])
+    m.box(lining,metro?0xeae6de:0xe2e3df,[i-side*.028,y,z],[.056,.357,D+.018])
     for(const q of sides){
-      const v=z+q*side*(five?.299:.315)
+      const v=z+q*side*(metro?.315:.299)
       m.box(rubber,0x181c21,[x+side*.003,y,v],[.007,height+.009,width+.009])
-      const uv=q<0?screen.doorLcd:five?screen.doorAd5:screen.doorAd
-      m.sticker(monitor,uv,sideAt(x-side*.0009),v,y,side*width,height)
-      if(m.detailed){
-        m.rod(rail,0x828384,[x,y-.157,v+q*.247],[x+side*.008,y-.157,v+q*.247],.007,8)
-      }
+      const uv=q<0?screen.doorLcd:endSign?screen.doorAd5:screen.doorAd
+      if(!m.distant)m.sticker(monitor,uv,sideAt(x-side*.0009),v,y,side*width,height)
+      if(m.detailed)m.rod(rail,0x828384,[x,y-.157,v+q*.247],[x+side*.008,y-.157,v+q*.247],.007,8)
     }
     m.box(rail,0xb7b9b7,[i-side*.035,top+.021,z],[.049,.013,D+.016])
+  }else if(plan){
+    // The ceiling displays show the next stop. Leave a route strip above
+    // each doorway, alternating local and network maps on KORAIL stock.
+    const y=top+.198
+    m.box(lining,0xe3e4df,[i-side*.024,y,z],[.056,.364,D+.05])
+    m.box(rail,0xb8bcb7,[i-side*.052,y,z],[.004,.243,1.208])
+    const diagram=index%2&&/^K[1cdfhg]$/.test(f.code)?placard.metroStrip:placard.strip
+    if(!m.distant)m.sticker(sticker,diagram,sideAt(i-side*.055),z,y,side*1.196,.231)
+    m.box(trim,0x6c706e,[i-side*.044,top+.021,z],[.018,.011,D+.014])
   }else if(!airport){
     m.box(enamel,0x1c2225,[i-side*.024,ledY,z],[.049,.214,boardW+.029])
     if(!m.distant)m.sticker(monitor,screen.travel,sideAt(i-side*.05),z,ledY,side*boardW,.186)
@@ -299,30 +378,36 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
         m.rod(trim,0x656762,[i-side*.021,b+h,edge+k*.047],[i-side*.024,b+h,edge+k*.047],.0051,6)
         m.rod(chrome,0xa8b2b3,[o+side*.011,b+h,edge+k*.021],[o+side*.017,b+h,edge+k*.021],.0041,6)
       }
-      m.box(rail,0x9da6a7,[i-side*.012,top+.125,edge+k*.074],[.022,.137,.126])
-      for(let j=0;j<6;j++)m.box(trim,0x424849,[i-side*.027,top+.083+j*.016,edge+k*.074],[.007,.006,.093])
-      m.box(rail,0xa7a8a4,[i-side*.008,top+.18,edge+k*.236],[.011,.043,.031])
+      if(f.code!=='K9'&&f.code!=='Ko'&&f.code!=='Ki'&&f.code!=='Kc'){
+        m.box(rail,0x9da6a7,[i-side*.012,top+.125,edge+k*.074],[.022,.137,.126])
+        for(let j=0;j<6;j++)m.box(trim,0x424849,[i-side*.027,top+.083+j*.016,edge+k*.074],[.007,.006,.093])
+        m.box(rail,0xa7a8a4,[i-side*.008,top+.18,edge+k*.236],[.011,.043,.031])
+      }
       m.box(lining,0xbfc0bc,[i+side*.0001,b+1.296,edge+k*.44],[.003,.886,.008])
       m.box(rail,0xbabcbf,[o+side*.01,top+.017,edge-k*.053],[.024,.029,.146])
     }
-    m.sticker(sticker,placard.doorLabel,metal,z+D/2+.201,b+1.612,side*.174,.113)
-    m.ring(rail,0xaeb4b1,metal,z+D/2+.201,b+1.612,.185,.125,.003,.005)
+    if(!plan||index===0||index===f.doors.length-1){
+      m.sticker(sticker,placard.doorLabel,metal,z+D/2+.201,b+1.612,side*.174,.113)
+      m.ring(rail,0xaeb4b1,metal,z+D/2+.201,b+1.612,.185,.125,.003,.005)
+    }
     m.box(rail,0xc2c7c5,[o+side*.014,top+.091,z],[.034,.029,D+.108])
     m.box(trim,0x444d52,[o+side*.016,top+.073,z],[.027,.01,D+.106])
     if(f.code!=='K5'&&!airport&&!express&&!openEnd(f.code)&&index===0)m.sticker(ink,placard.line,exterior,z+D/2+.234,b+1.459,-side*.176,.099)
   }
   if(m.detailed){
-    m.sticker(sticker,placard.call,sideAt(i-side*.008),z-D/2-.19,b+1.57,side*.089,.14)
-    const call=z-D/2-.19
-    m.housing(trim,0x85898b,[i-side*.007,b+1.435,call],[.015,.144,.096],.007,'x')
-    m.housing(gel,0xe6e1ce,[i-side*.02,b+1.435,call],[.024,.136,.09],.007,'x')
-    m.rod(rail,0x8e8b84,[i-side*.032,b+1.46,call],[i-side*.037,b+1.46,call],.025,16)
-    m.rod(rubber,0x232829,[i-side*.036,b+1.46,call],[i-side*.038,b+1.46,call],.02,16)
-    m.rod(gel,0xb42521,[i-side*.038,b+1.46,call],[i-side*.047,b+1.46,call],.017,16,.014)
-    for(let j=0;j<5;j++)m.box(rubber,0x282927,[i-side*.033,b+1.387+j*.007,call],[.002,.003,.032])
-    for(const u of sides)for(const v of sides)m.rod(trim,0x686866,[i-side*.032,b+1.435+v*.05,call+u*.032],[i-side*.033,b+1.435+v*.05,call+u*.032],.003,6)
+    if(!plan||index===(side>0?f.doors.length-1:0)){
+      m.sticker(sticker,placard.call,sideAt(i-side*.008),z-D/2-.19,b+1.57,side*.089,.14)
+      const call=z-D/2-.19
+      m.housing(trim,0x85898b,[i-side*.007,b+1.435,call],[.015,.144,.096],.007,'x')
+      m.housing(gel,0xe6e1ce,[i-side*.02,b+1.435,call],[.024,.136,.09],.007,'x')
+      m.rod(rail,0x8e8b84,[i-side*.032,b+1.46,call],[i-side*.037,b+1.46,call],.025,16)
+      m.rod(rubber,0x232829,[i-side*.036,b+1.46,call],[i-side*.038,b+1.46,call],.02,16)
+      m.rod(gel,0xb42521,[i-side*.038,b+1.46,call],[i-side*.047,b+1.46,call],.017,16,.014)
+      for(let j=0;j<5;j++)m.box(rubber,0x282927,[i-side*.033,b+1.387+j*.007,call],[.002,.003,.032])
+      for(const u of sides)for(const v of sides)m.rod(trim,0x686866,[i-side*.032,b+1.435+v*.05,call+u*.032],[i-side*.033,b+1.435+v*.05,call+u*.032],.003,6)
+    }
     if(f.code!=='K5'&&!airport&&!express&&!openEnd(f.code))m.sticker(monitor,screen.car,sideAt(o+side*.006),z-D/2-.216,b+1.706,-side*.127,.127)
-    if(index===0&&!express&&!openEnd(f.code))m.sticker(ink,placard.access,sideAt(o+side*.006),z+D/2+.236,b+1.662,-side*.212,.114)
+    if(index===0&&f.code!=='Ko'&&!express&&!openEnd(f.code))m.sticker(ink,placard.access,sideAt(o+side*.006),z+D/2+.236,b+1.662,-side*.212,.114)
   }
 }
 function crewSide(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number){
@@ -418,7 +503,27 @@ export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,rev
   const singlePane=f.code.startsWith('K')&&!['K6','Ka','Kd','Ko'].includes(f.code)
   const genericSigns=!airport&&!express&&!/^K[45io]$/.test(f.code)&&!openEnd(f.code)&&!(f.code==='K1'&&f.number.startsWith('312'))
   const D=f.doorWidth,b=f.floor,finish=painted(f)
-  if(f.code==='K5'&&m.detailed)gangwayLed(m,f,g,reverse)
+  if(hasGangwayLed(f.code,f.number)&&m.detailed)gangwayLed(m,f,g,reverse)
+  if(lightRailProfile(f.code))lightRailEnds(m,f,g,reverse)
+  if(f.code==='K1'&&m.detailed){
+    // The selected coach can change without rebuilding its geometry.
+    for(const s of sides){
+      if(cab&&s>0)continue
+      const z=s>0?g.cabBack+.017:g.back-.048
+      m.sticker(monitor,screen.carLabel,flatAt(z),0,b+2.116,s*.306,.102)
+    }
+  }
+  const cabin=saloonProfile(f)
+  if(cabin&&m.detailed&&!doorMonitor(f)&&!(f.code==='K1'&&cabin.trim==='legacy')&&f.code!=='Kc'){
+    // Physical arrows flank both monitors and follow the door on the
+    // viewer's side of the coach, including the reversed trailing cab.
+    for(const z of [-4.6,4.6])for(const face of sides)for(const q of sides){
+      const at=flatAt(z+face*.065)
+      const y=g.ceiling-.227
+      const edge=cabin.trim==='rotem'||cabin.trim==='incheon'?.436:.506
+      m.fill(reverse?rearLamp:doorLamp,cabin.trim==='incheon'?0xf02823:0xff792a,at,[[q*edge,y-.056],[q*(edge+.04),y],[q*edge,y+.056]])
+    }
+  }
   for(const side of sides){
     const o=side*half,i=side*(half-.115)
     if(cab&&!openEnd(f.code))crewSide(m,f,g,side)
@@ -437,7 +542,19 @@ export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,rev
         outer:o,inner:i,skin:finish,color:airport?0x171e26:blueWindow?sillimBlue:express&&cab&&j===0?expressOrange:f.body,
         inside:['G','M'].includes(f.code)?0xf0e6df:0xe7e9e6}
       if(f.code==='K1'&&f.number==='5111')bay.singlePane=false
-      if(f.code==='Kk'&&!end){
+      if(f.code==='Ki'||f.code==='Kc'||f.code==='K3'){
+        bay.mouldedReveal=true
+        bay.radius=.103
+      }
+      if(f.code==='Ko'){
+        if(end)panel(m,{...bay,ww:width,radius:.105})
+        else{
+          // Two independent fixed lights over each seven-place seat bank.
+          const ww=1.65
+          for(const s of sides)panel(m,{...bay,z0:s<0?a:mid,z1:s<0?mid:v,
+            windowZ:mid+s*(ww/2+.165),ww,wh:.914,radius:.132,singlePane:true})
+        }
+      }else if(f.code==='Kk'&&!end){
         // Three fixed lights between the two doorway pockets on ART 105.
         const pitch=(len-D-.16)/3
         for(const n of [-1,0,1]){
@@ -503,12 +620,21 @@ export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,rev
         m.box(rail,0xb9bfc0,[i-side*.002,b+.054,mid],[.014,.108,len])
         m.box(rubber,0x635f5d,[i-side*.012,b+.011,mid],[.012,.018,len])
       }
-      if(width>.4){
+      if(width>.4&&f.code!=='Ko'){
         m.box(rail,0xd5dbdb,[i-side*.008,wy-.482,mid],[.039,.025,width+.057])
         if(m.detailed){
-          if(!end&&!/^K[125]$/.test(f.code))m.sticker(sticker,placard['ad'+((j+(side<0?1:3))%8)],sideAt(i-side*.004),v-.275,wy-.089,side*.258,.128)
-          if(j===1&&!/^K[125]$/.test(f.code))m.sticker(sticker,placard.map,sideAt(i-side*.004),a+.24,wy+.11,side*.32,.219)
-          if(end)m.sticker(sticker,placard.access,sideAt(i-side*.006),mid,wy+.08,side*.327,.171)
+          if(!end&&!cabin&&f.code!=='K5')m.sticker(sticker,placard['ad'+((j+(side<0?1:3))%8)],sideAt(i-side*.004),v-.275,wy-.089,side*.258,.128)
+          if(j===1&&cabin){
+            const y=wy-.027
+            m.ring(rail,0xb6bbbd,sideAt(i-side*.008),v-.44,y,.493,.331,.009,.008)
+            m.sticker(sticker,placard.map,sideAt(i-side*.006),v-.44,y,side*.478,.315)
+          }else if(j===1&&f.code!=='K5')m.sticker(sticker,placard.map,sideAt(i-side*.004),a+.24,wy+.11,side*.32,.219)
+          // Line 3's rear-left bay has either seats or a wheelchair space.
+          // Its notice is attached to the removable fittings.
+          if(end&&!(f.code==='K3'&&j===f.doors.length&&side<0)){
+            const label=cabin?placard.accessBar:placard.access
+            m.sticker(sticker,label,sideAt(i-side*.006),mid,wy+.08,side*(cabin?.476:.327),cabin?.105:.171)
+          }
         }
       }
       if(genericSigns&&(j===1||(!cab&&j===2))){

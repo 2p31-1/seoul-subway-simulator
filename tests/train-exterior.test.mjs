@@ -37,10 +37,16 @@ test('both door channels on each new model clear the crew and saloon windows whe
     for(const reverse of [false,true]){
       const {f,panes}=inspect(code,true,reverse,true)
       const moving=panes.filter(p=>p.slide.some(Boolean))
-      assert.equal(moving.length,f.doors.length*4,code)
+      assert.equal(moving.length,f.doors.length*(code==='Ko'?2:4),code)
       for(const p of moving){
         const channel=(reverse?-p.x:p.x)<0?0:1
         assert.equal(p.slide[1-channel],0,code)
+        if(code==='Ko'){
+          // The single plug leaf clears the entire car side before sliding.
+          assert.equal(Math.abs(p.slide[channel]),1)
+          assert.ok(Math.abs(p.x)+.082>f.width/2+.025)
+          continue
+        }
         const opened=p.z+p.slide[channel]
         for(const fixed of panes)if(fixed.x*p.x>0&&!fixed.slide.some(Boolean)){
           assert.ok(Math.abs(opened-fixed.z)>(p.w+fixed.w)/2,code)
@@ -60,8 +66,26 @@ test('painted Seoul bodies have bare metal door leaves and single glazing where 
   }
   assert.equal(painted(getTrainSpec('K2')),alloy)
   assert.equal(painted(getTrainSpec('K2D')),paint)
-  for(const code of ['K7','K8','K9','Kc','Ki'])assert.equal(inspect(code).bars.length,0,code)
-  for(const code of ['K6','Kd','Ko'])assert.equal(inspect(code).bars.length,6,code)
+  for(const code of ['K7','K8','K9','Kc','Ki','Ko'])assert.equal(inspect(code).bars.length,0,code)
+  for(const code of ['K6','Kd'])assert.equal(inspect(code).bars.length,6,code)
+})
+
+test('GTX-A has three plug doors, four central lights and two smaller end windows per side',()=>{
+  for(const reverse of [false,true]){
+    const {f,panes}=inspect('Ko',false,reverse)
+    assert.deepEqual(f.doors,[-6.2,0,6.2])
+    assert.equal(f.doorWidth,1.3)
+    for(const s of [-1,1]){
+      const windows=panes.filter(p=>p.x*s>0&&!p.slide.some(Boolean))
+      assert.equal(windows.length,6)
+      assert.equal(windows.filter(p=>p.w>1.5).length,4)
+      for(const z of f.doors){
+        const panel=panes.filter(p=>p.x*s>0&&p.slide.some(Boolean)&&close(p.z,z))
+        assert.equal(panel.length,1)
+        assert.ok(panel[0].w>.71)
+      }
+    }
+  }
 })
 
 test('AREX express keeps six clear saloon windows per side and orange cab doors only on the end car',()=>{

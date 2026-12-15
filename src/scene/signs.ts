@@ -1,7 +1,8 @@
 import {StationBoard} from './board.ts'
 import {nineSigns} from './nine-signs.ts'
+import {airportDiagram,columnPlaque,stationPlaque} from './station-plaques.ts'
 import {FrontSide} from 'three'
-import {isKorail,koreanSigns,namwiryeReading,poster,stationFont} from './koreanSigns.ts'
+import {isKorail,koreanSigns,namwiryeReading,poster,signOperator,stationFont} from './koreanSigns.ts'
 import type {Course,Platform} from '../course.ts'
 import {type Network,isToei,type Line,type Stop,mainCode} from '../lines.ts'
 import {canvasMap,font,latin,type Surfaces} from './materials.ts'
@@ -24,6 +25,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const route=displayLine(line.code)
   const korean=line.code.startsWith('K')
   const korail=isKorail(line,code,st.outside)
+  const agency=signOperator(line,code,st.outside)
   const text=(p:Ctx,t:string,x:number,y:number,size:number,col:string,w:number,align:CanvasTextAlign='center',weight=700,en=false)=>{
     const value=isKorean()?signText(t):t
     p.fillStyle=col;p.font=weight+' '+size+'px '+(en?latin:korean?stationFont(korail,value):font)
@@ -40,10 +42,16 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     .filter((l,i,list)=>mainCode(l.code)!==mainCode(line.code)&&list.findIndex(a=>mainCode(a.code)===mainCode(l.code))===i)
   const links=transfers(st.stop)
   const ko=korean?koreanSigns(line,st,links):undefined
+  const plaque=korean?stationPlaque(line,st):undefined
+  const column=korean?columnPlaque(line,st):undefined
   const kh=line.code==='Kh'
   const gangnam=line.code==='K2'&&code==='222'
   const namwirye=line.code==='K8'&&code==='821'
   const square=gangnam||namwirye
+  const cityHall=line.code==='K2'&&code==='201'
+  const jayang=line.code==='K7'&&code==='728'
+  const oksu3=line.code==='K3'&&code==='335'
+  const oksuRail=line.code==='Kc'&&code==='K114'
   const make=(id:string,w:number,h:number,draw:(ctx:Ctx,w:number,h:number)=>void,brightness=.97)=>{
     const key=code+'_'+st.index+'_'+id
     keys.push(key)
@@ -54,7 +62,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         // the screen doors. Two-sided frames have a separate face per side.
         const material=kit.material(key)
         material.side=FrontSide
-        if(id==='warning'||id==='lift-name')material.alphaTest=.48
+        if(id==='warning'||id==='lift-name'||id==='arrival-sticker'||jayang&&id==='exterior'
+          ||(oksu3||ko?.unseo||plaque&&plaque.edge==null)&&(id==='name'||id==='reverse'))material.alphaTest=.48
       }
       return key
     }
@@ -88,7 +97,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
       text(p,readings[stop.name]??'',x,454,25,color,358)
     }
   }
-  const ink='#181a1c'
+  const ink='#181a1c',white='#fffefa',yellow='#ffcc21'
   // Suspended navy sign at Yeoju (Yeoju_stn_1.jpg) and the boarding
   // direction signs at Samdong (Samdong_stn_3.jpg).
   const yeoju=kh&&code==='K420'
@@ -111,11 +120,17 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     }
   }
   const nine=!st.outside&&(line.code==='K9'||line.code==='K9X')?nineSigns(c,st,net.K9?.stops??line.stops,links,make):undefined
-  const name=nine?.name??make('name',square?960:1536,square?512:320,(p,w,h)=>{
+  const boardWidth=plaque?.px??(square?960:oksuRail?920:1536)
+  const boardHeight=plaque?.py??(square?512:oksu3?256:320)
+  function paintKorean(p:Ctx,before?:Stop,after?:Stop){
+    if(plaque)return plaque.paint(p,direction,before,after)
+    if(yeoju)return endBoard(p,before,after)
+    if(square)return enamel(p,before,after)
+    ko?.board(p,direction,before,after)
+  }
+  const name=nine?.name??make('name',boardWidth,boardHeight,(p,w,h)=>{
     const s=st.stop,side=direction
-    if(yeoju)return endBoard(p,prev,next)
-    if(square)return enamel(p,prev,next)
-    if(ko)return ko.board(p,side,prev,next)
+    if(ko)return paintKorean(p,prev,next)
     p.fillStyle=ivory;p.fillRect(0,0,w,h)
     p.fillStyle=dark;p.fillRect(0,203,w,118)
     p.fillStyle=line.color;p.fillRect(0,184,w,19)
@@ -139,10 +154,14 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   })
   // On the other track both the traveller and the board normal reverse.
   // Keep the stations in geographical order, with the arrow at the new head.
-  const opposite=nine?.opposite??(ko?make('reverse',square?960:1536,square?512:320,p=>yeoju?endBoard(p,next,prev):square?enamel(p,next,prev):ko.board(p,direction,next,prev)):name)
+  const opposite=nine?.opposite??(ko?make('reverse',boardWidth,boardHeight,p=>paintKorean(p,next,prev)):name)
   const nameFor=(other:boolean)=>other?opposite:name
-  const pole=nine?.pole??make('column',ko?384:256,ko?512:1024,(p,w,h)=>{
-    if(ko)return ko.pillar(p)
+  const colWidth=column?.px??(oksuRail?288:ko&&!oksu3?384:256)
+  const colHeight=column?.py??(ko&&!oksuRail?512:1024)
+  const colDirection=column||cityHall?-c.doorSide(st):direction
+  const pole=nine?.pole??make('column',colWidth,colHeight,(p,w,h)=>{
+    if(column)return column.paint(p,colDirection,prev,next)
+    if(ko)return ko.pillar(p,colDirection,prev,next)
     p.fillStyle=dark;p.fillRect(0,0,w,h)
     p.fillStyle=line.color;p.fillRect(0,0,w,34)
     disc(p,line,w/2,151,89,code)
@@ -151,6 +170,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,st.stop.en,w/2,920,27,'#fff',232,'center',510,true)
     p.fillStyle=line.color;p.fillRect(0,989,w,35)
   },.71)
+  const farPole=(jayang||cityHall||column)&&ko?make('column-back',colWidth,colHeight,p=>
+    column?column.paint(p,colDirection,next,prev):ko.pillar(p,colDirection,next,prev),.71):pole
   const platform=nine?.platform??make('platform',1280,256,(p,w,h)=>{
     p.fillStyle=dark;p.fillRect(0,0,w,h)
     if(ko)return ko.platform(p,number,next,last,c.dir)
@@ -162,6 +183,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,route.name,202,232,29,dark,427,'left',750)
     text(p,route.en,w-25,233,27,dark,544,'right',690,true)
   },1.23)
+  const farPlatform=(jayang||oksu3||oksuRail)&&ko?make('platform-back',1280,256,p=>
+    ko.platform(p,number==='1'?'2':'1',prev,c.stations[0].stop,-c.dir),1.23):nine?.farPlatform
   const exit=nine?.exit??make('exit',1024,256,(p,w,h)=>{
     if(ko)return ko.exit(p)
     p.fillStyle='#ffda27';p.fillRect(0,0,w,h)
@@ -177,16 +200,115 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
       text(p,'Ticket Gates',549,181,43,dark,391,'left',520,true)
     }
   },1.18)
+  const farExit=jayang&&ko?make('exit-park',1024,256,p=>ko.exit(p,true),1.18):exit
+  // Oksu, KRIC theme essay 4099, photos 105, 114, 120 and 124. These
+  // belong to the individual concourses rather than the whole network.
+  const waiting=oksu3?make('waiting',1280,160,(p,w,h)=>{
+    p.fillStyle='#3d53af';p.fillRect(0,0,w,h)
+    p.fillStyle=white;p.beginPath();p.roundRect(290,44,69,69,9);p.fill()
+    p.fillStyle='#3d53af';p.beginPath();p.arc(311,62,8,0,Math.PI*2);p.fill()
+    p.fill(new Path2D('M303 73H319V84H339L346 102H335L329 92H303Z M295 69H299V97H322V103H295Z'))
+    text(p,'고객 대기실',550,79,72,white,344)
+    text(p,'Waiting Room',873,91,42,white,286,'center',500)
+  }):undefined
+  const daiso=oksu3||oksuRail?make('daiso',1280,224,(p,w,h)=>{
+    const red='#ce151f'
+    p.fillStyle=white;p.fillRect(0,0,w,h)
+    p.fillStyle=red;p.beginPath();p.roundRect(45,30,172,166,11);p.fill()
+    p.strokeStyle=white;p.lineWidth=7
+    for(let i=0;i<6;i++){
+      p.beginPath();p.arc(82+i%3*49,63+Math.floor(i/3)*46,12,0,Math.PI*2);p.stroke()
+    }
+    text(p,'daiso',131,158,43,white,138,'center',700,true)
+    text(p,'다이소',523,111,146,red,534,'center',900)
+    p.fillStyle='#212532';p.fillRect(849,0,431,h)
+    text(p,'다이소',983,66,61,white,218)
+    text(p,'매장입구',983,151,55,white,221)
+    for(const x of [1150,1218])arrow(p,x,113,0,44,yellow)
+  }):undefined
+  const office=oksuRail?make('station-office',960,240,(p,w,h)=>{
+    const navy='#18223c'
+    p.fillStyle='#f5f5fa';p.fillRect(0,0,w,h)
+    p.fillStyle=navy;p.beginPath();p.roundRect(45,38,155,159,18);p.fill()
+    p.fillStyle=white;p.beginPath();p.arc(122,98,21,0,Math.PI*2);p.fill()
+    p.fill(new Path2D('M91 64L152 68L145 83H99Z M90 172V133L109 124H134L154 133V172H139V144H135V178H109V144H105V172Z'))
+    text(p,'역무실',398,88,83,navy,278)
+    text(p,'Station Room',418,176,47,navy,311,'center',500)
+    text(p,'车站服务中心  駅務室',756,179,34,navy,323,'center',500)
+  }):undefined
+  const yongsanTransfer=oksuRail?make('transfer-notice',480,736,(p,w,h)=>{
+    p.fillStyle='#0a3873';p.fillRect(0,0,w,h)
+    text(p,'환 승 안 내',240,88,74,white,410)
+    const red='#ff9181'
+    text(p,'경부선',129,214,44,white,132)
+    text(p,'천안, 수원,',297,214,44,red,183)
+    text(p,'영등포 방면',117,284,44,red,199)
+    text(p,'이나 경인선',338,284,44,white,218)
+    text(p,'인천 방면',111,354,44,red,184)
+    text(p,'으로 가실 분은',339,354,43,white,251)
+    text(p,'용산역에서',240,445,63,'#ffe03d',344)
+    text(p,'갈아타시기 바랍니다.',240,518,44,white,441)
+    text(p,'옥 수 역 장',240,656,42,white,263)
+  }):undefined
   const map=make('map',2048,512,(p,w,h)=>{
+    if(line.code==='Ke')return airportDiagram(p,line.stops,code)
     p.fillStyle='#eef1ed';p.fillRect(0,0,w,h)
     p.fillStyle=dark;p.fillRect(0,0,w,88)
     disc(p,line,63,44,36,line.code)
     text(p,route.name,116,42,43,'#fff',430,'left')
-    drawOperator(p,line.code,w/2-146,44,34)
-    text(p,route.operator,w/2+34,42,35,'#f4f7f5',284,'center',700)
+    if(korean){
+      p.fillStyle='#c04834';p.beginPath();p.roundRect(534,21,119,47,6);p.fill()
+      text(p,'현재역',594,45,29,white,97)
+      text(p,st.stop.name,674,45,38,white,194,'left')
+    }else drawOperator(p,line.code,w/2-146,44,34)
+    text(p,agency.ko,w/2+34,42,35,'#f4f7f5',284,'center',700)
     text(p,route.en,w-39,46,33,'#fff',552,'right',600,true)
     const order=c.doorSide(st)===1?[...c.stations].reverse():c.stations
-    const delta=(w-125)/(order.length-1)
+    const delta=(w-125)/Math.max(1,order.length-1)
+    // Preserve station codes such as D07 and S01. They are not Tokyo
+    // line initials, even though they share a letter and two digits.
+    function stationCode(value:string,x:number,y:number,r:number){
+      if(!korean)return disc(p,line,x,y,r,value)
+      p.fillStyle=line.color;p.beginPath();p.arc(x,y,r,0,2*Math.PI);p.fill()
+      p.lineWidth=Math.max(1.5,r*.09);p.strokeStyle=white;p.stroke()
+      text(p,value,x,y+1,r*.88,white,1.7*r)
+    }
+    if(korean&&(loop||order.length>46)){
+      // A single strip leaves less than 25 pixels for each of the 80
+      // addresses on the Sinchang service. Fold without cutting the line.
+      // Rotate Line 2 back to City Hall even when the trip began elsewhere.
+      const sequence=loop?order.slice(0,-1):order
+      const first=loop?Math.max(0,sequence.findIndex(item=>item.stop.code==='201')):0
+      const stops=first?sequence.slice(first).concat(sequence.slice(0,first)):sequence
+      const count=Math.ceil(stops.length/2),start=loop?148:63,end=1900
+      p.strokeStyle=line.color;p.lineWidth=16
+      p.beginPath();p.moveTo(start,221);p.lineTo(end,221)
+      p.bezierCurveTo(2048,221,2048,441,end,441);p.lineTo(start,441)
+      if(loop)p.bezierCurveTo(0,441,0,221,start,221)
+      p.stroke()
+      for(const [row,items] of [stops.slice(0,count),stops.slice(count)].entries()){
+        const pitch=(end-start)/(items.length-1),y=221+row*220
+        items.forEach((item,i)=>{
+          const x=row?end-i*pitch:start+i*pitch,r=Math.min(22,pitch*.445)
+          const hot=loop?item.stop.code===code:item.index===st.index,stop=item.stop,size=Math.min(27,88/stop.name.length)
+          if(hot){
+            p.fillStyle='#d94128';p.beginPath();p.arc(x,y,r+5,0,2*Math.PI);p.fill()
+          }
+          ;[...stop.name].forEach((a,j)=>text(p,a,x,y-110+size*j,size,hot?'#b72718':ink,pitch-7))
+          stationCode(stop.code,x,y,r)
+          const links=transfers(stop)
+          if(!links.length)return
+          const cols=Math.min(links.length,Math.max(Math.ceil(links.length/2),Math.floor((pitch-4)/21)))
+          const span=Math.min(cols===links.length?33:20,(pitch-3)/cols)
+          links.forEach((l,j)=>{
+            const n=j<cols?cols:links.length-cols
+            const offset=cols===links.length?41:j<cols?34:54
+            disc(p,l,x+(j%cols-(n-1)*.5)*span,y+offset,span*.47,l.code)
+          })
+        })
+      }
+      return
+    }
     p.fillStyle=line.color;p.fillRect(62,320,w-125,24)
     order.forEach((item,i)=>{
       const x=i*delta+62
@@ -196,9 +318,11 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
       }
       const size=Math.min(31,143/item.stop.name.length)
       ;[...item.stop.name].forEach((a,k)=>text(p,a,x,138+k*size,size,hot?'#b72718':'#101923',delta-4))
-      disc(p,line,x,331,Math.min(34,delta*.4),item.stop.code)
+      stationCode(item.stop.code,x,331,Math.min(34,delta*.4))
       const options=transfers(item.stop)
-      options.slice(0,3).forEach((l,k)=>disc(p,l,x,392+k*43,20,l.code))
+      const count=korean?options.length:Math.min(3,options.length)
+      const step=korean?Math.min(43,132/Math.max(1,count),delta*.95):43
+      options.slice(0,count).forEach((l,k)=>disc(p,l,x,392+k*step,korean?Math.min(20,step*.46):20,l.code))
     })
   },.79)
   const board=korean?new StationBoard(c,st,korail):undefined
@@ -238,6 +362,29 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     stopBoard(canvas.getContext('2d')!,canvas.width,canvas.height)
     texture.needsUpdate=true
   }
+  // Seoul City's 2023 pilot at City Hall uses separate decals bonded to the glass.
+  const cityGlass=cityHall?{
+    name:make('arrival-sticker',512,196,p=>{
+      p.fillStyle='#ecf3f4';p.beginPath();p.roundRect(1,1,510,194,97);p.fill()
+      p.strokeStyle='#149557';p.lineWidth=16;p.beginPath();p.roundRect(12,12,488,172,86);p.stroke()
+      text(p,'시   청',256,76,84,ink,291)
+      text(p,'City Hall',256,145,43,ink,263,'center',500)
+    }),
+    gap:make('platform-gap',512,302,p=>{
+      p.fillStyle='#ffdc0c';p.fillRect(0,0,512,302)
+      text(p,'MIND THE GAP',256,38,45,ink,467,'center',850,true)
+      text(p,'승강장 발빠짐 주의',256,94,57,ink,468)
+      for(const x of [24,193,362]){
+        p.fillStyle='#fffef6';p.fillRect(x,141,126,143)
+        p.fillStyle='#646768';p.fillRect(x+3,228,69,31)
+        p.fillStyle='#db9136';p.fillRect(x+3,223,69,9)
+        p.fillStyle='#818a8f';p.fillRect(x+96,153,27,122)
+        p.fillStyle='#e54329';p.beginPath();p.moveTo(x+48,189);p.lineTo(x+94,189)
+        p.lineTo(x+82,221);p.fill()
+        text(p,'!',x+75,174,35,'#d22713',44)
+      }
+    })
+  }:undefined
   const car=make('car',512,160,(p,w,h)=>{
     p.fillStyle=dark;p.fillRect(0,0,w,h)
     p.fillStyle=line.color;p.fillRect(0,0,100,h)
@@ -254,8 +401,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
       return
     }
     drawOperator(p,line.code,87,h/2,72)
-    text(p,route.operator,393,63,63,dark,403,'center',760)
-    text(p,route.operatorEn,393,128,32,dark,404,'center',580,true)
+    text(p,agency.ko,393,63,63,dark,403,'center',760)
+    text(p,agency.en,393,128,32,dark,404,'center',580,true)
     for(const px of [10,w-10])for(const py of [10,h-10]){
       p.fillStyle='#788088';p.beginPath();p.arc(px,py,4,0,Math.PI*2);p.fill()
     }
@@ -319,7 +466,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'출입구',1100,63,31,ivory,115)
     text(p,'Entrance',1100,107,26,ivory,118,'center',600,true)
     text(p,'2',1209,84,96,ivory,78)
-  }):ko&&line.code==='Kh'&&st.outside?make('exterior',1280,256,ko.stationFace):name
+  }):ko&&(line.code==='Kh'||jayang)&&st.outside?make('exterior',1280,256,ko.stationFace):name
   const warning=gaehwa?make('warning',512,152,p=>{
     p.fillStyle='#20222c';p.beginPath();p.roundRect(0,0,512,152,76);p.fill()
     p.fillStyle='#ffe174';p.fill(new Path2D('M30 112L85 29L140 112Z'))
@@ -345,5 +492,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     p.fillStyle='#eaa42d';p.fillRect(0,0,w,h)
     text(p,'emart',w/2,h/2,157,'#3a3a35',w*.96,'center',800,true)
   }):undefined
-  return {...nine,name,nameFor,exterior,liftName,warning,store,ads,towerAd,gangnamGuide,updateBoard,pole,platform,exit,map,led,stop,car,operator,mall,header,farHeader,wayfinding,korail,refreshLanguage,dispose:()=>kit.remove(keys)}
+  return {...nine,name,nameFor,plaque,cityGlass,exterior,liftName,warning,store,ads,towerAd,gangnamGuide,updateBoard,
+    column,pole,farPole,platform,farPlatform,exit,farExit,waiting,daiso,office,yongsanTransfer,
+    map,led,stop,car,operator,mall,header,farHeader,wayfinding,
+    korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

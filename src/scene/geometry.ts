@@ -58,6 +58,12 @@ export class Batch{
     this.add(shape,material,tmp.matrix,color)
   }
   add(shape:T.BufferGeometry,key:string,matrix:T.Matrix4,color:Shade){
+    // Narrow tunnel columns and fence posts share the original finish.
+    // Split the pier batch before looking up the instanced mesh.
+    if(key==='column'&&this.course.line.code.startsWith('K')){
+      const e=matrix.elements
+      if(Math.hypot(e[0],e[1],e[2])>=.8)key='seoul-pier'
+    }
     const hash=shape.id+'-'+key
     let col=this.collections.get(hash)
     if(!col){
@@ -90,11 +96,24 @@ export class Batch{
   pipe(key:string,start:number,end:number,x:number,y:number,r:number,color:Shade=white){
     this.rod(key,this.coord(start,x,y),this.coord(end,x,y),r,color)
   }
+  private meshBuffer(key:string){
+    let buf=this.meshes.get(key)
+    if(!buf){buf={p:[],uv:[],c:[],i:[]};this.meshes.set(key,buf)}
+    return buf
+  }
+  /** World-space corners in perimeter order, with U along AB and V along AD. */
+  quad(key:string,a:T.Vector3,b:T.Vector3,c:T.Vector3,d:T.Vector3,color:Shade,tile=1){
+    const buf=this.meshBuffer(key),i=buf.p.length/3,rgb=new T.Color(color)
+    const u=a.distanceTo(b)/tile,v=a.distanceTo(d)/tile
+    buf.p.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z,d.x,d.y,d.z)
+    buf.uv.push(0,0,u,0,u,v,0,v)
+    for(let j=0;j<4;j++)buf.c.push(rgb.r,rgb.g,rgb.b)
+    buf.i.push(i,i+1,i+2,i,i+2,i+3)
+  }
   /** Sweep a profile through a curve. UVs in metres keep texture detail constant. */
   sweep(key:string,a:number,b:number,points:ProfilePoint[],color:Shade=white,tile=1,step=3.2,shift?:((d:number)=>number),lum?:((d:number,x:number,y:number)=>number),banked=false,stretch?:((d:number)=>number),uvOrigin=0,height?:(d:number,x:number,y:number)=>number){
     if(b<=a+.0001)return
-    let buf=this.meshes.get(key)
-    if(!buf){buf={p:[],uv:[],c:[],i:[]};this.meshes.set(key,buf)}
+    const buf=this.meshBuffer(key)
     const rgb=new T.Color(color),parts=Math.ceil((b-a)/step),span=points.length
     const diffs=[0]
     for(let j=1;j<span;j++)diffs[j]=diffs[j-1]+Math.hypot(points[j][0]-points[j-1][0],points[j][1]-points[j-1][1])

@@ -2,9 +2,10 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import type {Simulation} from '../simulation.ts'
 import type {Train} from '../train/index.ts'
-import {random} from './geometry.ts'
+import {seatDensity,seatPlan} from '../train/seated-load.ts'
 import {Boarding,type Rider} from './boarding.ts'
-import {korailBench} from '../train/korail-seats.ts'
+import {hasLongBench,lightRailProfile,mouldedSeat,saloonProfile} from '../train/saloon-profile.ts'
+import {lineFiveBench} from '../train/line5.ts'
 import {airportBench} from '../train/airport-interior.ts'
 
 type Point=[number,number,number]
@@ -203,7 +204,7 @@ export class Passengers {
     // Simulation.arrive snaps to the stop marker. A changed train position
     // can leave the same boarding revision visible for several frames.
     const aligned=s.current===st&&s.position===st.d&&!s.speed
-    const density=peak?.71:empty?.16:.41
+    const density=seatDensity(hour)
     const movement=this.boarding.update(s,st,t.cars.length*t.doors.length,density)
     const carBody=t.cars[car]
     // Seated instances inherit the bogie yaw, body roll and vertical movement.
@@ -219,19 +220,24 @@ export class Passengers {
     for(const [id,m] of this.people)if(rebuild||id<8||id>=16){m.count=0;m.visible=false}
     if(!enabled)return
     const spec=c.line.train
-    const bench=spec.code==='K1'?korailBench(spec.number):spec.code==='Ke'?airportBench:undefined
+    const bench=spec.code==='Ke'?airportBench:saloonProfile(spec)??lightRailProfile(spec.code)
     // Leave a gap at the player's seat and at the vertical handrails.
-    const rng=random(341+car*169)
+    const nextSeat=seatPlan(car,density)
     if(rebuild)for(const sign of [-1,1])for(let j=1;j<t.doors.length;j++){
       const edge=spec.doorWidth*.5+.088
       const a=t.doors[j-1]+edge,b=t.doors[j]-edge
-      const count=bench?.count??Math.min(6,Math.floor((b-a)/.438))
+      const mid=(a+b)/2
+      if(!hasLongBench(spec.code,sign,mid,car===t.cars.length-1))continue
+      const five=spec.code==='K5'?lineFiveBench(a,b):undefined
+      const count=five?.length??bench?.count??Math.min(6,Math.floor((b-a)/.438))
       const pitch=bench?.pitch??(b-a)/count
       for(let k=0;k<count;k++){
-        const z=(a+b)/2+(k-(count-1)/2)*pitch
-        if(rng()>density||(!bench&&Math.abs(z)<.31))continue
+        const z=five?(five[k].from+five[k].to)/2:spec.code==='K3'?mouldedSeat(spec,sign,mid,k).z:
+          mid+(k-(count-1)/2)*pitch
+        const occupant=nextSeat(!!bench||!!five||Math.abs(z)>=.31)
+        if(!occupant)continue
         point.set(sign*(t.width/2-.398),t.floor,z)
-        const id=(Math.floor(8*rng())+(sign>0?2:0)+k)%8,h=.977+rng()*.055
+        const id=(occupant.style+(sign>0?2:0)+k)%8,h=occupant.height
         if(!inside||Math.hypot(point.x-ex*.1,z-ez*.1)>.62)this.add(id,true,-sign*Math.PI/2,h)
       }
     }

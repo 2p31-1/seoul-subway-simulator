@@ -342,7 +342,8 @@ export class WeatherEffects{
     const course=sim.course
     this.field.visible=this.sky.visible=this.beads.visible=false
     this.groundCover.value.set(0,0)
-    if(outside<=0||course.tunnel(d))return
+    const flying=mode==='drone'||mode==='free'
+    if(outside<=0||!flying&&course.tunnel(d))return
     // RailWorld restores the base illumination each frame. Increase the
     // sky contribution in daylight, keeping the cab instruments emissive
     // and allowing the existing portal adaptation to finish gradually.
@@ -410,7 +411,7 @@ export class WeatherEffects{
       const r=q.distanceToSquared(camera.position)
       if(r<range){range=r;closest=car}
     }
-    if(snow||station>.98||mode==='exterior'||mode==='front')return
+    if(flying||snow||station>.98||mode==='exterior'||mode==='front')return
     const sheltered=(band:T.Vector4)=>band.x<=0&&band.y>=0&&Math.abs(band.z)<band.w
     if(sheltered(deck)||sheltered(road))return
     const glass=this.beads.material.uniforms

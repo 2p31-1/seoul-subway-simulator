@@ -36,7 +36,7 @@ export function stripe(m:CoachMesh,f:TrainSpec,x:number,z0:number,z1:number){
     return
   }
   const mid=(z0+z1)/2,len=z1-z0
-  const edge=f.length/2-3.6,near=Math.abs(mid)>edge
+  const edge=f.length/2-4,near=Math.abs(mid)>edge
   const blue=near?sky:white
   const door=f.doors.find(d=>Math.abs(d-f.doorWidth/2-z1)<.001)
   if(door!==undefined){
@@ -46,7 +46,9 @@ export function stripe(m:CoachMesh,f:TrainSpec,x:number,z0:number,z1:number){
   }
   band(z0,z1,-.225,.811,blue)
   band(z0,z1,1.746,2.349,blue)
-  const halfWindow=Math.max(0,Math.min(len-f.doorWidth-.106,near?1.19:2.34))/2
+  // Two 1.65 m lights and their 330 mm body-colour pillar between doors.
+  // https://tech.hyundai-rotem.com/wp-content/uploads/2024/07/6-3.jpg
+  const halfWindow=Math.max(0,Math.min(len-f.doorWidth-.106,near?1.19:3.63))/2
   if(halfWindow>.075){
     band(z0,mid-halfWindow,.811,1.746,blue)
     band(mid+halfWindow,z1,.811,1.746,blue)

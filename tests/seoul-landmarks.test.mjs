@@ -1,10 +1,11 @@
+import {FarBridges} from '../src/scene/far-bridges.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {gunzipSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
 import * as T from 'three'
 import {Batch} from '../src/scene/geometry.ts'
-import {estates,ichonEstate,officeCrown,onHorizon,pavement,ridgeRoof,towerType,wonhyo} from '../src/scene/seoul-landmarks.ts'
+import {estates,ichonEstate,officeCrown,onHorizon,pavement,ridgeRoof,towerType} from '../src/scene/seoul-landmarks.ts'
 
 test('apartment contact shadows lie on the rendered 32 m triangles even across the prime tile boundary',()=>{
   const land={ground:(x,z)=>(x+32)*z/1024}
@@ -22,6 +23,8 @@ function batch(){
 
 test('all Ichon labels and Yeouido crowns still have a matching footprint in the shipped OSM bank',()=>{
   const rows=JSON.parse(gunzipSync(readFileSync('public/data/seoul-buildings.bin')))
+  // Seobinggo's grounds are tagged building=no (OSM 1571979552).
+  assert.ok(!rows.some(([x,z,w,d])=>x===587&&z===5266&&w===177&&d===128))
   const apartments=rows.filter(([x,z])=>ichonEstate(x,z)!==undefined)
   assert.deepEqual(estates.map((_,i)=>apartments.filter(([x,z])=>ichonEstate(x,z)===i).length),[4,6,4,2])
   assert.ok(apartments.every(r=>r[6]===1&&r[8]>0))
@@ -44,15 +47,16 @@ test('all Ichon labels and Yeouido crowns still have a matching footprint in the
   b.dispose()
 })
 
-test('Wonhyo is aligned to the OSM river crossing and includes supports below water',()=>{
-  const b=batch()
-  wonhyo(b,'night')
-  b.finish()
-  const bounds=new T.Box3().setFromObject(b.group)
+test('Wonhyo crosses the river and continues onto both banks in one draw',()=>{
+  const scene=new T.Scene()
+  const bridges=new FarBridges(scene,{line:{code:'Kc'},track:{}})
+  bridges.update(-3000,4338,'night',true,0)
+  const model=scene.getObjectByName('원효대교')
+  assert.ok(model?.isInstancedMesh)
+  const bounds=new T.Box3().setFromObject(model)
   assert.ok(bounds.min.y<4.6&&bounds.max.y>18)
-  assert.ok(bounds.min.x>-3350&&bounds.min.x<-3320)
-  assert.ok(bounds.max.x<-2400&&bounds.max.x>-2440)
-  assert.ok(bounds.min.z>4010&&bounds.max.z<4660)
-  assert.ok(b.group.children.length<5)
-  b.dispose()
+  assert.ok(bounds.min.x<-3720&&bounds.max.x>-2320)
+  assert.ok(bounds.min.z<3980&&bounds.max.z>4910)
+  bridges.dispose()
+  assert.equal(scene.children.length,0)
 })

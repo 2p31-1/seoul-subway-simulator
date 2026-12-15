@@ -46,6 +46,7 @@ export class Clearance{
     return {distance,height}
   }
   floor(x:number,z:number,w:number,l:number,rotation:number){
+    if(!Number.isFinite(x+z+w+l+rotation))throw new RangeError("Invalid scenery footprint")
     const cs=Math.cos(rotation),sn=Math.sin(rotation)
     const ex=(Math.abs(cs)*w+Math.abs(sn)*l)*.5+4
     const ez=(Math.abs(sn)*w+Math.abs(cs)*l)*.5+4

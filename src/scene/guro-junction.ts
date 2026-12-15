@@ -168,6 +168,10 @@ function layout(c:Course,j:Junction){
   if(!plan){plan=build(c,j);plans.set(c,plan)}
   return plan
 }
+export {layout as guroJunctionLayout}
+export function guroUpperRoad(id:number,t:number){
+  return (id===0||id===2||id===4)&&t>262||id===3&&t>620||id===8&&t>515||id===atlas.length
+}
 
 // Interpolate on the same five-metre chords used to draw the rails.
 export function guroTraffic(c:Course,d:number,inner:boolean){
@@ -225,7 +229,7 @@ export function guroJunction(b:Batch,a:number,z:number,j:Junction){
       const normal=new T.Vector3(-delta.z,0,delta.x).normalize()
       const at=(f:number,x:number,h:number)=>u.clone().lerp(v,f).addScaledVector(normal,x).addScaledVector(up,h)
       const slab=(key:string,x:number,y:number,w:number,h:number,col:number)=>beam(at(0,x,y),at(1,x,y),key,w,h,col)
-      const high=(id===0||id===2||id===4)&&t>262||id===3&&t>620||id===8&&t>515||id===atlas.length
+      const high=guroUpperRoad(id,t)
       if(!player){
         slab('stone',0,-.345,3.49,.18,0x9d8e7b)
         for(const s of [-1,1]){

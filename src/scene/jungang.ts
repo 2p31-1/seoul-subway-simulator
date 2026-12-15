@@ -1,8 +1,8 @@
 import * as T from 'three'
-import type {Course} from '../course.ts'
 import type {Batch} from './geometry.ts'
 import {waterLevel} from './riverside.ts'
 import {gapAt,sidingAt} from './way.ts'
+import {railAbutment,railDecks,railFoot,railPierSite} from './rail-ground.ts'
 
 // OSM 272810686 (timber cycleway), 1086379961 (Yangsu railway
 // bridge). The old alignment runs obliquely south of the new railway.
@@ -131,50 +131,11 @@ export function jungangBridge(b:Batch,start:number,end:number){
   return false
 }
 
-// OpenStreetMap railway=rail, bridge=yes. Distances are projections
-// onto the two game paths relative to the stop, positive towards Jipyeong.
-// Short gaps between adjoining decks are closed. Spans are estimates from
-// BR2al-OK2RI (00:55–01:30, 02:35–03:55, 07:25–07:55).
-const approaches:[station:string,west:number,east:number,span:number][]=[
-  ['K118',541,1035,29],     // 405047362 Hoegi
-  ['K119',-711,-328,35],    // 1540099750 Hancheon
-  ['K119',-185,400,27],     // 405047359, 404546104
-  ['K123',-1034,-44,26],    // 404546067, 1414146923 Guri
-  ['K123',376,641,33],      // 404228929 Wangsucheon
-  ['K125',-1226,-1053,29],  // 404227939 Bongducheon
-  ['K125',-122,188,27],     // 404084112 Sampae
-  ['K127',-109,707,28],     // 403212908, 403212906 Dogok
-  ['K128',-2044,-1786,29],  // 403212874
-  ['K131',-981,-687,33],    // 398965987
-  ['K133',521,944,30],      // 400290742
-  ['K134',120,978,32],      // 400404647
-  ['K135',1211,2077,31],    // 400419512
-  ['K136',1182,1933,32],    // 400419537
-  ['K137',-1131,-577,31],   // 400419554
-  ['K137',1008,1353,31],    // 335212752
-  ['K138',-711,-640,35],    // 403234816
-]
-type Deck={a:number;z:number;span:number}
-const plans=new WeakMap<Course,Deck[]>()
-function decks(c:Course){
-  let plan=plans.get(c)
-  if(plan)return plan
-  plan=[]
-  for(const [code,west,east,span] of approaches){
-    const st=c.stations.find(s=>s.stop.code===code)
-    if(!st)continue
-    const x=st.d+c.dir*west,y=st.d+c.dir*east
-    const a=Math.min(x,y),z=Math.max(x,y)
-    plan.push({a,z,span:(z-a)/Math.round((z-a)/span)})
-  }
-  plans.set(c,plan)
-  return plan
-}
 export function jungangViaduct(b:Batch,start:number,end:number){
   const c=b.course,mid=(start+end)/2
   if((c.line.code!=='Kc'&&c.line.code!=='Kf')||c.tunnel(mid))return false
-  const deck=decks(c).find(q=>mid>=q.a&&mid<q.z)
-  if(!deck){
+  const deck=railDecks(c).find(q=>q.span&&mid>=q.a&&mid<q.z)
+  if(!deck?.span){
     // The river bitmap starts east of the actual west abutment.
     const st=c.nearest(mid),offset=c.dir*(mid-st.d)
     return st.stop.code==='K129'&&offset>=310&&offset<=440
@@ -191,19 +152,27 @@ export function jungangViaduct(b:Batch,start:number,end:number){
     b.sweep('steel',start,end,[[-.21,-.56],[-.21,-.46],[.21,-.46],[.21,-.56]],0x8b9292,1,3,edge)
   }
   const {a,z,span}=deck
-  for(let i=Math.max(0,Math.ceil((start-a)/span));a+i*span<end;i++){
-    const d=a+i*span
-    if(d>z+.01)break
-    const x=centre(d),w=width(d)
-    const h=Math.max(4.1,b.frame(d).y-c.surfaceLevel(d)+1.5)
-    b.box('cement',d,x,-2.1,w-.58,.94,2.14,0xbcb7a9)
-    const count=Math.max(1,Math.round(w/8))
-    for(let j=0;j<count;j++){
-      const at=x+w*((j+.5)/count-.5)
+  for(const d of [start,end]){
+    if(d===a||d===z)railAbutment(b,d,centre(d),width(d),true)
+  }
+  for(let i=Math.max(1,Math.ceil((start-12-a)/span));a+i*span<end+12;i++){
+    const s=a+i*span
+    if(s>=z-.01)break
+    const w=width(s),count=Math.max(1,Math.round(w/8))
+    const bearings=Array.from({length:count},(_,j)=>w*((j+.5)/count-.5))
+    const site=railPierSite(c,s,centre,bearings)
+    if(!site||site.d<start||site.d>=end)continue
+    const {d,posts}=site,x=centre(d),half=width(d)/2-.29
+    const left=Math.min(-half,posts[0]-1.92),right=Math.max(half,posts[posts.length-1]+1.92)
+    const estimate=Math.max(4.1,b.frame(d).y-c.surfaceLevel(d)+1.5)
+    b.box('cement',d,x+(left+right)*.5,-2.1,right-left,.94,2.14,0xbcb7a9)
+    for(const offset of posts){
+      const at=x+offset
+      const h=Math.max(.5,-2.56-railFoot(c,d,at,-2.56-estimate,2.25,1.84))
       b.box('column',d,at,-2.56-h/2,2.25,h,1.84,0x9f9c91)
       b.box('cement',d,at,-2.76,3.72,.49,1.94,0xb3ae9f)
-      for(const side of [-1,1])b.box('steel',d,at+side*1.19,-1.58,.74,.18,.95,0x565958)
     }
+    for(const at of bearings)for(const side of [-1,1])b.box('steel',d,x+at+side*1.19,-1.58,.74,.18,.95,0x565958)
   }
   return true
 }

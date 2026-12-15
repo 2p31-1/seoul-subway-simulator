@@ -361,7 +361,7 @@
 .touch-cab .keys-drive button:nth-child(2){font-size:17px}
 .touch-cab .grid-n button{font-size:12px}
 .touch-cab .grid-n button:first-child{flex:.8}
-.touch-cab .departure-keys .key-action{width:auto;flex:1;font-size:11px}
+.seoul-controls .departure-keys .key-action{width:auto;flex:1}
 .touch-cab #door .ico,.touch-cab .drive-bottom kbd{display:none}
 .touch-cab #heads-up #changeover.thumb-keys{
   position:static;width:100%;grid-template-columns:repeat(3,1fr);gap:5px;
@@ -411,6 +411,52 @@
   .touch-cab .speedo #brake-blend{padding:5px 8px;row-gap:0}
 }
 
+/* Use the actual gap between the dial and the controller for the camera menu. */
+.seoul-controls .views-and-action{
+  position:static;transform:none;flex:1;min-width:0;margin-inline:6px;gap:6px;container-type:inline-size
+}
+.seoul-controls .views{display:flex;padding:3px;gap:2px}
+#flight{padding:3px}
+.flight-keys{font-size:12px;line-height:1.6;padding:3px 10px;text-align:center;word-break:keep-all}
+.flight-pad{display:none;gap:2px}
+.flight-pad button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  background:#ffffff0d;border-radius:10px;color:#d5e2ef;font-size:10px;font-weight:600;
+  width:44px;height:44px;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none
+}
+.flight-pad [data-flight=reset]{color:#ffbd59}
+.flight-pad button:active{color:white;background:#ffffff35}
+@media(any-pointer:coarse){
+  .flight-pad{display:grid;grid-template-columns:repeat(7,44px)}
+  .flight-keys{display:none}
+}
+@media(orientation:portrait) and (max-width:665px),(orientation:landscape) and (max-height:480px){
+  #heads-up:has(#flight:not([hidden])) .game-buttons [data-act=hide]{display:inline-grid}
+  #heads-up:has(#flight:not([hidden])) .game-buttons .ib{width:25px}
+}
+@container (max-width:740px){
+  .seoul-controls .views button{min-width:44px;height:44px;flex-direction:column;gap:2px;padding:0 2px;font-size:10px}
+}
+@container (max-width:373px){
+  .seoul-controls .views{display:grid;grid-template-columns:repeat(4,1fr);width:min(100%,250px)}
+}
+@container (max-width:327px){
+  .flight-pad{grid-template-columns:repeat(4,44px)}
+  .flight-pad [data-flight=reset]{grid-column:span 2;width:auto}
+}
+@media(orientation:portrait) and (max-width:665px){
+  .seoul-controls{flex-wrap:wrap}
+  #game[data-mode] .seoul-controls :is(.speedo,.console){margin-bottom:0}
+  .seoul-controls .views-and-action{order:1;flex:0 0 100%;margin:6px 0 0}
+  .seoul-controls .views{width:100%}
+}
+@media(orientation:portrait) and (max-height:640px){
+  .seoul-controls:has(#flight:not([hidden])) #hint{display:none}
+  .seoul-controls #flight{padding-inline:0}
+  .flight-pad{grid-template-columns:repeat(7,44px);gap:0}
+  .flight-pad [data-flight=reset]{grid-column:auto}
+}
+
 /* Keep speed changes and express timings with the stop marker. */
 .trip-context:has(#drive-guide:not([hidden])){width:336px;anchor-name:--trip-card}
 .trip:has(#drive-guide:not([hidden])) #when{color:#b9cfdf}
@@ -452,4 +498,9 @@
   #heads-up:has(#drive-guide:not([hidden])) #branch-choice{
     top:123px;top:calc(anchor(--trip-card bottom) + 4px);flex-direction:row;max-width:calc(100% - 205px)
   }
+}
+@media(orientation:landscape) and (max-height:360px){
+  .seoul-controls :is(.views,#flight){padding-block:1px}
+  #heads-up:has(#flight:not([hidden])) #branch-choice{flex-direction:column;gap:3px}
+  #heads-up:has(#flight:not([hidden])) #branch-choice button{padding:4px 6px;font-size:11px}
 }

@@ -1,11 +1,13 @@
 import {airportInterior} from './airport-interior.ts'
 import {woojinBench,chargingBay} from './woojin-interior'
+import {lightRailProfile,saloonProfile} from './saloon-profile.ts'
+import {lightRailBench} from './light-rail-interior.ts'
 import {seoulSaloon} from './seoul-saloon'
 import type { TrainSpec } from './fleet'
 import {openEnd} from './automated'
 import {pan as panCushion,back as backCushion} from './cushion-data'
 import {
-  CoachMesh, TAU, desk, flatAt, frit, light, lining, loop, mix, monitor, pane, plank, rail, rubber, sides, strap,
+  CoachMesh, TAU, desk, flatAt, frit, gel, light, lining, loop, mix, monitor, pane, plank, rail, rubber, sides, strap,
   sticker, tint, topAt, upholstery, vinyl, window, type UV, type V
 } from './geometry'
 import {placard,screen} from './printing'
@@ -157,10 +159,11 @@ function handle(m:CoachMesh,f:TrainSpec,x:number,railY:number,z:number,id:number
   const point=(a:number,b:number):V=>[cx+a*Math.cos(theta),stem+b,cz+a*Math.sin(theta)]
   const shape:UV[]=f.code==='M'?Array.from({length:16},(_,i)=>[.063*Math.sin(TAU*i/16),-.065+.066*Math.cos(TAU*i/16)]):
     [[-.017,.002],[.017,.002],[.063,-.077],[.069,-.091],[.066,-.106],[.055,-.115],[-.055,-.115],[-.066,-.106],[-.069,-.091],[-.063,-.077]]
-  m.tube(loop,f.grip,shape.map(([a,b])=>point(a,b)),.0091,8,true)
+  const grip=lightRailProfile(f.code)?.strap??f.grip
+  m.tube(loop,grip,shape.map(([a,b])=>point(a,b)),.0091,8,true)
   const strapColor='MYF'.includes(f.code)?0x39312f:0xe0ddd5
   m.box(strap,strapColor,[(cx+x)/2,(railY+stem)/2,z],[.012,railY-stem,.026])
-  m.box(loop,tint(f.grip,.83),[cx,stem+.004,cz],[.033,.023,.036])
+  m.box(loop,tint(grip,.83),[cx,stem+.004,cz],[.033,.023,.036])
   m.rod(loop,0x9a9c9a,[cx-.011,stem+.038,cz],[cx+.011,stem+.038,cz],.0045,6)
   m.rod(rail,inox,[x,railY,z-.015],[x,railY,z+.015],.021,6)
 }
@@ -171,7 +174,8 @@ function overhead(m:CoachMesh,f:TrainSpec,g:CarSpace) {
   const lead=openEnd(f.code)?front+1.686:cabBack+(f.code==='K5'?.214:.099)
   const end=back-(f.code==='Kk'?1.686:f.code==='K5'?.219:.09)
   const stripX=Math.min(.571,g.half*.455)
-  const t=ceiling-.032,sideLcd=f.code==='K5'||f.code==='K6'
+  const compact=lightRailProfile(f.code)
+  const t=ceiling-.032,sideLcd=f.code==='K5'||f.code==='K6'||!!compact
   const interval=Math.round((end-lead)/2.18)
   for(const s of sides) {
     const x=s*stripX
@@ -200,7 +204,8 @@ function overhead(m:CoachMesh,f:TrainSpec,g:CarSpace) {
     const straps=Math.round((end-lead)/.346)
     for(let j=0;j<straps;j++) {
       const z=mix(lead,end,(j+.5)/straps)
-      if(sideLcd&&f.doors.some(door=>Math.abs(door-z)<.25))continue
+      if(f.code==='Kk'||f.code==='Kj')continue
+      if(sideLcd&&f.doors.some(door=>Math.abs(door-z)<(compact?.545:.25)))continue
       handle(m,f,railX,railY,z,j)
     }
     for(let j=0;j<=interval;j++){
@@ -293,13 +298,19 @@ export function passengerSpace(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
   const b=f.floor,w=half-.11
   // Interior deck and threshold strips. Directional vinyl reflections are in coatings.ts.
   const floor=topAt(b)
-  m.sheet(vinyl,f.deck,floor,-w,front,w,back)
+  const compact=lightRailProfile(f.code)
+  const deck=compact?.deck??f.deck
+  m.sheet(vinyl,deck,floor,-w,front,w,back)
+  const plan=saloonProfile(f)
   if(m.distant) {
+    const moulded=plan?.trim==='bucket'||plan?.trim==='moulded'
+    const material=plan?.trim==='stainless'?rail:moulded?gel:upholstery
+    const color=plan?.trim==='bucket'?0xe2e3df:plan?.seat
     for(const s of sides){
       for(let i=0;i<f.doors.length-1;i++){
         const a=f.doors[i]+f.doorWidth/2+.101,v=f.doors[i+1]-f.doorWidth/2-.101
-        m.box(upholstery,f.seat,[s*(w-.251),b+.412,(a+v)/2],[.473,.073,v-a])
-        m.box(upholstery,f.back,[s*(w-.086),b+.607,(a+v)/2],[.141,.393,v-a])
+        m.box(material,color??f.seat,[s*(w-.251),b+.412,(a+v)/2],[.473,.073,v-a])
+        m.box(material,color??f.back,[s*(w-.086),b+.607,(a+v)/2],[.141,.393,v-a])
       }
       m.box(light,0xfff7ee,[s*.55,g.ceiling-.045,(back+cabBack)/2],[.14,.034,back-cabBack])
     }
@@ -308,14 +319,14 @@ export function passengerSpace(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
     return
   }
   if(f.code==='Ke')return airportInterior(m,f,g,cab)
-  if(f.code==='K1'||f.code==='K2'){
+  if(plan){
     seoulSaloon(m,f,g,cab)
     if(cab)endWall(m,f,g,cabBack,true,1)
     return
   }
   for(const s of sides) {
-    m.sheet(vinyl,tint(f.deck,.76),topAt(b+.002),s*.728,front,s*w,back)
-    m.sheet(rubber,tint(f.deck,.72),topAt(b+.001),s*.51,front,s*.513,back)
+    m.sheet(vinyl,tint(deck,.76),topAt(b+.002),s*.728,front,s*w,back)
+    m.sheet(rubber,tint(deck,.72),topAt(b+.001),s*.51,front,s*.513,back)
     for(const z of f.doors){
       const width=f.doorWidth+.077
       if(f.code==='K5')m.sheet(vinyl,0x366bb2,topAt(b+.004),s*.656,z-width/2,s*w,z+width/2)
@@ -329,9 +340,16 @@ export function passengerSpace(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
     }
     for(let i=0;i<f.doors.length-1;i++) {
       const a=f.doors[i]+f.doorWidth/2+.111,v=f.doors[i+1]-f.doorWidth/2-.111
-      bench(m,f,g,s,a,v)
+      if(compact)lightRailBench(m,f,s,(a+v)/2)
+      else bench(m,f,g,s,a,v)
     }
     const last=f.doors.at(-1)!+f.doorWidth/2+.111
+    if(compact){
+      if(f.code==='Kn'||f.code==='Kj'){
+        m.housing(gel,compact.seat,[s*(w-.059),b+.74,(last+back)/2],[.119,.135,back-last-.226],.044,'x')
+      }
+      continue
+    }
     if(f.code==='K5'&&!cab)bench(m,f,g,s,front+.17,-last)
     if(f.code==='K5'&&s<0)chargingBay(m,f,s,(last+back-.17)/2)
     else if(s>0&&back-.17-last>.37)bench(m,f,g,s,last,back-.17)

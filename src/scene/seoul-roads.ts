@@ -7,6 +7,9 @@ import {fixtures} from './road-crossing.ts'
 import {roadFeatures} from './road-features.ts'
 import {lanes,type TrafficLane} from './road-traffic.ts'
 import {corrected,roadGrade,type Roads,type RoadGrade} from './road-grade.ts'
+import {donghoPier,farBridgeDeck} from './han-crossings.ts'
+import {oksuPier,oksuRamps} from './oksu-park.ts'
+import {ttukseomBarrier,ttukseomRampPier} from './ttukseom.ts'
 export {hanOverpass,roadGrade} from './road-grade.ts'
 import {nearbyBusStops,type BusStop} from './bus-routes.ts'
 import {busBerth,shelter,type Berth} from './bus-shelter.ts'
@@ -81,7 +84,7 @@ export class RoadTile{
   readonly pavement:Batch
   readonly street:Batch
   readonly traffic:TrafficLane[]=[]
-  constructor(b:Batch,rows:number[][],land:SeoulLand,clearance:Clearance,scene:T.Scene,roads?:Roads){
+  constructor(b:Batch,rows:number[][],land:SeoulLand,clearance:Clearance,scene:T.Scene,roads?:Roads,cell?:[number,number]){
     const stops=roads&&roadStops(rows,roads)
     rows=corrected(rows)
     this.rows=rows
@@ -93,6 +96,7 @@ export class RoadTile{
     const grade=roadGrade(b.course,land,clearance,roads??{})
     if(!roads)for(const row of rows)grade.original(row)
     for(const row of rows)this.segment(b,row,land,clearance,grade,stops?.get(row))
+    if(cell)oksuRamps(this.pavement,land,...cell)
     scene.add(this.pavement.finish().group,this.street.finish().group)
     for(const group of [this.pavement.group,this.street.group])group.traverse(o=>o.castShadow=false)
   }
@@ -142,11 +146,39 @@ export class RoadTile{
     }
     strip(0,-base*.5,width,base,bridge?0xe2e6e8:0xe6e6e5,-overlap,length+overlap,this.pavement,asphalt)
     const control=roadFeatures(this.street,row,a,b)
-    if(raised&&!overpass&&length>12&&(!upper||cz<3900||cz>4780)){
+    if(raised&&!ttukseomRampPier(this.pavement,row,land,h)&&!overpass&&length>12&&(!upper||cz<3900||cz>4780)&&
+       !farBridgeDeck(row,grove.course)&&!oksuPier(this.pavement,row,a,b,land)){
       const foot=Math.min(a,b,ground)
-      if(h>foot+.79&&roof===-Infinity)
-        this.pavement.block('cement',cx,(h+foot-1)*.5,cz,width*.58,h-foot+.4,1.85,0xa29e95,yaw)
+      if(h>foot+.79&&roof===-Infinity){
+        const d=donghoPier(row,length)
+        if(d!==null){
+          const pier=at(d,0,0)
+          this.pavement.block('cement',pier.x,(pier.y+foot-1)*.5,pier.z,width*.58,pier.y-foot+.4,1.85,0xa29e95,yaw)
+        }
+      }
     }
+    if(overpass){
+      for(const q of [-width*.35,0,width*.35]){
+        strip(q,-1.11,.47,.91,0x4f615b,-overlap,length+overlap)
+        strip(q,-1.57,.77,.12,0x627770,-overlap,length+overlap)
+      }
+      // Place the cap on the nearest free part of this span. A long
+      // diagonal span can cross several of the six running lines.
+      for(const t of [.5,.18,.82]){
+        const p=at(t*length,0,0)
+        // At Eungbong the centre of this span sits over the river cycleway.
+        if(salt===4642&&x>5109&&x<5110&&z>1741&&z<1742&&t===.5)continue
+        // Leave the rail fan clear, including the conventional lines
+        // beyond the player's own clearance envelope.
+        if(p.x>-6460&&p.x<-6225&&p.z>5640&&p.z<5690&&grove.course.line.code.startsWith('K1'))continue
+        if(clearance.floor(p.x,p.z,width,5,-yaw)!==-Infinity)continue
+        const foot=Math.min(p.y-3,land.ground(p.x,p.z)-1)
+        this.pavement.block('cement',p.x,p.y-1.95,p.z,width-.46,.74,3.4,0x898880,yaw)
+        this.pavement.block('cement',p.x,(p.y-2.22+foot)/2,p.z,width*.58,p.y-2.22-foot,1.99,0x999994,yaw)
+        break
+      }
+    }
+    // Narrow Seobinggo ramps also need girders and supports.
     if(width<6)return
     const firstLane=this.traffic.length
     if(row.length>=12&&Math.abs(a-b)<length*.19&&ground<h+.12){
@@ -160,25 +192,6 @@ export class RoadTile{
       for(const q of [-5.5,-1.3,3.4]){
         strip(q,-1.36,1.55,.8,0x50615d,-overlap,length+overlap)
         strip(q,-1.8,1.8,.1,0x667774,-overlap,length+overlap)
-      }
-    }
-    if(overpass){
-      for(const q of [-width*.35,0,width*.35]){
-        strip(q,-1.11,.47,.91,0x4f615b,-overlap,length+overlap)
-        strip(q,-1.57,.77,.12,0x627770,-overlap,length+overlap)
-      }
-      // Place the cap on the nearest free part of this span. A long
-      // diagonal span can cross several of the six running lines.
-      for(const t of [.5,.18,.82]){
-        const p=at(t*length,0,0)
-        // Leave the rail fan clear, including the conventional lines
-        // beyond the player's own clearance envelope.
-        if(p.x>-6460&&p.x<-6225&&p.z>5640&&p.z<5690&&grove.course.line.code.startsWith('K1'))continue
-        if(clearance.floor(p.x,p.z,width,5,-yaw)!==-Infinity)continue
-        const foot=Math.min(p.y-3,land.ground(p.x,p.z)-1)
-        this.pavement.block('cement',p.x,p.y-1.95,p.z,width-.46,.74,3.4,0x898880,yaw)
-        this.pavement.block('cement',p.x,(p.y-2.22+foot)/2,p.z,width*.58,p.y-2.22-foot,1.99,0x999994,yaw)
-        break
       }
     }
     const n=forward+back,pitch=(width-.62)/n,divided=!!row[24]
@@ -248,8 +261,14 @@ export class RoadTile{
         continue
       }
       if(bridge||freeway){
-        strip(edge-sign*.12,.38,.28,.86,0x93948f)
-        strip(edge-sign*.12,.87,.13,.14,0xb8bcb8)
+        const joint=(angle:number)=>.02+Math.min(1.5,Math.max(0,sign*Math.tan(angle/2)*width*.5))
+        const barrier=(lo:number,hi:number)=>{
+          strip(edge-sign*.12,.38,.28,.86,0x93948f,lo,hi)
+          strip(edge-sign*.12,.87,.13,.14,0xb8bcb8,lo,hi)
+        }
+        const lo=-joint(entry),hi=length+joint(exit)
+        if(grove.course.line.code==='K7')ttukseomBarrier(row,sign,lo,hi,barrier)
+        else barrier(lo,hi)
       }else{
         strip(edge+sign*(side*.5+.1),-.19,side,.65,0xffffff,from,to,this.street,sidewalk)
         strip(edge+sign*.075,.07,.198,.236,0xc6c4bd,from,to)

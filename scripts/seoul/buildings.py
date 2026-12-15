@@ -40,7 +40,10 @@ for w in stream:
     if (math.floor(x/250),math.floor(y/250)) not in tiles:continue
     tags=w.tags
     kind=tags.get('building')
-    if kind in ('roof','construction','underground') or tags.get('location')=='underground':continue
+    # Seobinggo's sports grounds (way 1571979552) explicitly negate the
+    # building tag. Ruins and footprints of future buildings lack a full shell.
+    if kind in ('no','false','roof','construction','underground','ruins','proposed','demolished','destroyed','razed'):continue
+    if tags.get('location')=='underground':continue
     pts=[complex((n.lon-126.978)*88400,(37.566-n.lat)*110990) for n in w.nodes if n.location.valid()]
     edge=max((b-a for a,b in zip(pts,pts[1:])),key=abs,default=0)
     if abs(edge)<6:continue

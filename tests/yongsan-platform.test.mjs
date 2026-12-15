@@ -47,8 +47,50 @@ test('Yongsan platform extensions follow both rails through the fan at their pro
       for(const rail of [...hanLayout(c,d).positions,...hanSiding(c,d)])
         assert.ok(Math.abs(rail-x)-w/2>1.64)
     }
-    const roof=sweeps.filter(s=>s.key==='glass'&&s.profile[0][1]>10)
-    assert.ok(roof.filter(s=>(s.profile[0][0]-5.97)*dir>18).length>roof.length/2)
+  }
+})
+
+test('Yongsan south tracks pass under the mall parking floors up to the mapped facade',()=>{
+  for(const dir of [1,-1]){
+    const {c,st,sweeps,boxes}=station(dir,'용산')
+    const front=177.8
+    const deck=boxes.find(b=>b.key==='cement'&&b.t>110&&b.w>110&&b.l>50)
+    assert.ok(deck)
+    assert.ok(Math.abs(deck.t+deck.l/2-front)<.01)
+    assert.ok(deck.y-deck.h/2>6.7)
+    const facade=boxes.filter(b=>Math.abs(b.t-front)<.01&&b.w>110&&b.h>1&&b.h<1.6)
+    assert.equal(facade.length,4)
+    assert.ok(boxes.some(b=>Math.abs(b.t+b.l/2-front)<.01&&b.w>110&&b.y>24&&b.h>10))
+    assert.ok(!sweeps.some(s=>s.key==='glass'&&s.profile[0][1]>10&&
+      Math.max((s.a-st.d)*dir,(s.z-st.d)*dir)>105))
+    const piers=boxes.filter(b=>b.t>110&&b.y-b.h/2<0&&b.y+b.h/2>=7&&b.w>1)
+    assert.ok(piers.length>=30)
+    for(const {d,x,w,l} of piers)for(const at of [d-l/2,d,d+l/2]){
+      for(const rail of [...hanLayout(c,at).positions,...hanSiding(c,at)])
+        assert.ok(Math.abs(rail-x)-w/2>1.64)
+    }
+    // Droppers must meet the underside of the slab, with no free-standing
+    // roof supports between the slab and the upper floors.
+    const hangers=boxes.filter(b=>b.t>117&&b.w===.09&&b.l===.12&&Math.abs(b.y-b.h/2-6.32)<.01)
+    assert.ok(hangers.length>=14)
+    for(const b of hangers)assert.ok(Math.abs(b.y+b.h/2-(deck.y-deck.h/2))<.01)
+  }
+})
+
+test('Yongsan rooftop courts stay on their two decks without overlapping',()=>{
+  for(const dir of [1,-1]){
+    const {boxes}=station(dir,'용산')
+    const courts=boxes.filter(b=>b.key==='base'&&b.h===.16&&b.y>32&&b.w>15&&b.l>15)
+    assert.equal(courts.filter(b=>b.y<40).length,5)
+    assert.equal(courts.filter(b=>b.y>40).length,2)
+    for(const [i,a] of courts.entries()){
+      const south=a.y<40
+      assert.ok(a.t-a.l/2>(south?80:0))
+      assert.ok(a.t+a.l/2<(south?177.8:79.5))
+      for(const b of courts.slice(i+1)){
+        assert.ok(Math.abs(a.t-b.t)>(a.l+b.l)/2||Math.abs(a.x-b.x)>(a.w+b.w)/2)
+      }
+    }
   }
 })
 

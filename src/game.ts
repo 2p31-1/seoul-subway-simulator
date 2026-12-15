@@ -14,7 +14,8 @@ export interface Host {
   sound:()=>void
   vehicles:()=>{vehicles:Vehicle[];now:number}
 }
-export type CameraType='cab'|'passenger'|'window'|'exterior'|'front'
+import {flightKeys,type FlightMode} from './scene/flight.ts'
+export type CameraType=FlightMode|'cab'|'passenger'|'window'|'exterior'|'front'
 
 import {loadTracks,Course,type Tracks} from './course.ts'
 import {Simulation} from './simulation.ts'
@@ -40,6 +41,16 @@ export class Game {
   private hud!:Hud
   private stage:'loading'|'on'|'pause'|'route'|'chart'|'finish'|'off'='loading'
   private keys=new Set<string>()
+  private flightTouches=new Map<number,string>()
+  private clearInput(){
+    this.keys.clear()
+    this.flightTouches.clear()
+  }
+  private flyingHeld=(key:string)=>{
+    for(const code of this.keys)if(flightKeys[code]===key)return true
+    for(const held of this.flightTouches.values())if(held===key)return true
+    return false
+  }
   private abort=new AbortController()
   private raf=0
   private last=0
@@ -67,7 +78,7 @@ export class Game {
     this.sim.events=name=>{
       if(name==='derail'){
         this.rate=1
-        this.keys.clear();this.clearRepeat()
+        this.clearInput();this.clearRepeat()
         this.world.switchTo('exterior')
         this.hud.view('exterior')
         this.hud.update(1)
@@ -112,7 +123,8 @@ export class Game {
       s.observe(data.vehicles.find(v=>v.id===s.plan.train?.id),data.now,Date.now(),this.rate)
       this.lastObservation=t
     }
-    if(this.keys.size){
+    if(this.world.flying)this.world.moveFlight(dt,this.flyingHeld)
+    else if(this.keys.size){
       const n=(k:string)=>Number(this.keys.has(k))
       this.world.walk((n('KeyS')-n('KeyW'))*dt*1.57,(n('KeyD')-n('KeyA'))*dt)
     }
@@ -128,26 +140,37 @@ export class Game {
     if(s.phase==='end')this.pause(true)
   }
   private playAudio(){
-    if(this.sim&&this.world)this.audio.update(this.sim,this.world.mode,this.stage!=='on',prefs.muted?0:prefs.volume,this.rate,this.world.listenerCar,this.world.traffic?.distance)
+    if(this.sim&&this.world)this.audio.update(this.sim,this.world.audioMode,this.stage!=='on',prefs.muted?0:prefs.volume*this.world.audibility,this.rate,this.world.listenerCar,this.world.traffic?.distance)
   }
   private install(){
     const signal=this.abort.signal
     const resize=()=>{this.hud.layoutControls();this.world.resize();if(this.stage!=='loading')this.world.render()}
     window.addEventListener('resize',resize,{signal})
     window.addEventListener('keyup',e=>this.keys.delete(e.code),{signal})
-    window.addEventListener('blur',()=>{this.keys.clear();this.clearRepeat()},{signal})
+    window.addEventListener('blur',()=>{this.clearInput();this.clearRepeat()},{signal})
     window.addEventListener('pointerup',this.clearRepeat,{signal})
     window.addEventListener('pointercancel',this.clearRepeat,{signal})
+    for(const event of ['pointerup','pointercancel','lostpointercapture'] as const)
+      window.addEventListener(event,e=>this.flightTouches.delete(e.pointerId),{signal})
     this.game.addEventListener('click',e=>{
       const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button')
       if(!button||button.disabled)return
       button.blur()
-      const {act,view}=button.dataset
+      const {act,view,flight}=button.dataset
+      if(flight&&this.stage==='on'&&this.world.flying){
+        if(flight==='reset')this.world.reset()
+        else if(e.detail===0)this.world.moveFlight(.16,k=>k===flight)
+      }
       if(view&&!this.sim.derailment)this.view(view as CameraType)
       if(act&&(!this.block||performance.now()-this.block>260||!['brake','power'].includes(act)))this.action(act)
     },{signal})
     this.game.addEventListener('pointerdown',e=>{
       const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('button')
+      if(btn?.dataset.flight&&this.stage==='on'&&this.world.flying){
+        btn.setPointerCapture(e.pointerId)
+        this.flightTouches.set(e.pointerId,btn.dataset.flight)
+        return
+      }
       const act=btn?.dataset.act
       if(btn?.disabled||!act||!['brake','power'].includes(act))return
       this.clearRepeat()
@@ -167,7 +190,7 @@ export class Game {
   }
   private clearRepeat=()=>{window.clearTimeout(this.hold);this.hold=0}
   private view(mode:CameraType){
-    this.world.switchTo(mode);this.hud.view(mode,this.world.car);this.keys.clear();this.playAudio()
+    this.world.switchTo(mode);this.hud.view(mode,this.world.car);this.clearInput();this.playAudio()
   }
   private speed(){this.rate=this.rate===1?2:this.rate===2?4:1;this.hud.update(this.rate)}
   private swap(){
@@ -184,7 +207,7 @@ export class Game {
       case 'exit':this.host.back();return
       case 'chart':
         if(this.stage==='on'){
-          this.stage='chart';this.keys.clear();this.clearRepeat();this.playAudio()
+          this.stage='chart';this.clearInput();this.clearRepeat();this.playAudio()
           this.host.chart(s.course.line,s.course.chainage(s.position),s.course.dir)
         }
         return
@@ -250,6 +273,11 @@ export class Game {
       return
     }
     if(this.stage!=='on'||this.sim.derailment||ev.ctrlKey||ev.metaKey||ev.altKey)return
+    if(this.world.flying&&Object.hasOwn(flightKeys,code)){
+      ev.preventDefault()
+      this.keys.add(code)
+      return
+    }
     if(this.sim.mode==='ride'&&['KeyW','KeyS','KeyA','KeyD'].includes(code)){
       this.keys.add(code);return
     }
@@ -263,14 +291,20 @@ export class Game {
       Digit6:'dispatch',KeyF:'ato',KeyN:'neutral',Space:'door',KeyB:'emergency',KeyC:'swap',KeyH:'hide',KeyT:'speed',KeyL:'line',KeyG:'chart'
     }
     if(mapping[code])return this.action(mapping[code])
-    if(code==='KeyV')return this.view(views[(views.findIndex(v=>v[0]===this.world.mode)+1)%views.length][0])
+    const seoul=this.plan.line.code.startsWith('K')
+    if(seoul&&(code==='Digit7'||code==='Digit8'))return this.view(code==='Digit7'?'drone':'free')
+    if(code==='KeyV'){
+      const cycle=views.map(v=>v[0])
+      if(seoul)cycle.push('drone','free')
+      return this.view(cycle[(cycle.indexOf(this.world.mode)+1)%cycle.length])
+    }
     if(/^Digit[1-5]$/.test(code))return this.view(views[Number(code.slice(-1))-1][0])
     if(code==='KeyR'){this.world.reset();this.hud.view(this.world.mode,this.world.car,this.world.sitting)}
   }
   private pause(end=false){
     if(this.hud.hidden)this.hud.toggle()
     this.stage=end?'finish':'pause'
-    this.keys.clear();this.clearRepeat();this.playAudio()
+    this.clearInput();this.clearRepeat();this.playAudio()
     this.hud.pause(end)
     if(end)this.host.branch?.(this.sim)
   }
@@ -297,7 +331,7 @@ export class Game {
     else if(this.stage==='pause'||this.stage==='route')this.resume()
   }
   private route(){
-    this.stage='route';this.keys.clear();this.clearRepeat();this.hud.route();this.playAudio()
+    this.stage='route';this.clearInput();this.clearRepeat();this.hud.route();this.playAudio()
   }
   private resume(){
     $('#route-layer').hidden=true;$('#pause-layer').hidden=true

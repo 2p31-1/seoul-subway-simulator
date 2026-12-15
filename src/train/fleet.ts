@@ -57,6 +57,9 @@ car('E','12-600','12-691',8,16.5,2.49,3.138,.80,1.435,3,1.30,silver,0xb82c61,0xd
 // U Line uses the 26.14 m two-car pitch from the system description.
 // The shell and projecting coupler do not occupy the full pitch.
 const lightRail:Record<string,[number,number,number,number]>={
+  // Incheon 2. A two-car 34.4 m train with 1.30 m outside sliding doors.
+  // https://www.ictr.or.kr/main/railway/major_facility/electric2.jsp
+  Kb:[17.2,2.65,3.6,3],
   Kj:[13.07,2.076,3.483,3],
   Kk:[16.13,3.2,3.602,2],
   Kn:[9.64,2.4,3.5,2]
@@ -72,6 +75,17 @@ for(const [code,[series,count,,body,band,accent,seat]] of Object.entries(stock))
   car(code,series,leadNumbers[code]??series.slice(0,-2)+'17',count,length,width,height,
     small?.98:1.15,1.435,doors,1.3,body,band,accent,seat,seat,0x858c93,0xececea)
 }
+
+// Approximate centre spacing from the equipment bays in the side views.
+// https://2427junction.com/koreaincheon02.html
+fleet.Kb.doors=[-4.65,0,4.65]
+
+// GTX-A has three 1.3 m single-leaf plug doors per side. Approximate the
+// centre spacing from Hyundai Rotem's side elevation. Keep the 20 m pitch
+// between car centres (19.57 m body plus the inter-car gap in this model).
+// https://tech.hyundai-rotem.com/wp-content/uploads/2024/07/6-3.jpg
+fleet.Ko.doors=[-6.2,0,6.2]
+fleet.Ko.height=3.7
 
 // AREX local set 223, airport end first. Car numbers skip positions 5 and 6.
 export const airportCars=['2823','2723','2423','2323','2223','2123'] as const

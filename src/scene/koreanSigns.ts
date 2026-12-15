@@ -7,12 +7,48 @@ type Ctx=CanvasRenderingContext2D
 const blue='#07559d',ink='#181f26',white='#fcfcf8',yellow='#ffd327'
 // As printed on the window board (Commons: Namwirye station 821.jpg).
 export const namwiryeReading='南慰礼   ナムイレ'
+// The space and size available inside a transfer rondel differ from a map key.
+// Keep the pair of short names together, particularly at Oksu and Wangsimni.
+const transfers:Record<string,string>={
+  Kc:'경의중앙',Kd:'수인분당',Ke:'공항철도',Kf:'경춘',Kg:'신분당',Kh:'경강',Ki:'서해',
+  Kl:'우이신설',Kn:'신림',Ka:'인천1',Kb:'인천2',Ko:'GTX-A'
+}
+const stationReading=(s:Stop)=>{
+  // Some AREX stops share the same characters across the two columns.
+  const value=readings[s.name]??''
+  const [a,b]=value.split(/\s+/)
+  return a===b?a:value
+}
+// The network uses numeric shorthand. On the station sign the number
+// is followed by its Korean reading and the street suffix.
+const streetNames:Record<string,string>={
+  '을지로입구':'Euljiro 1(il)-ga','을지로3가':'Euljiro 3(sam)-ga','을지로4가':'Euljiro 4(sa)-ga',
+  '종로3가':'Jongno 3(sam)-ga','종로5가':'Jongno 5(o)-ga',
+  '동대문역사문화공원':'Dongdaemun History & Culture Park',
+  '홍대입구':'Hongik Univ.', '인천공항2터미널':"Incheon Int'l Airport Terminal 2"
+}
+const english=(s:Stop)=>streetNames[s.name]??s.en
+const shortName=(s:Stop)=>s.name.length===2?s.name.split('').join('  '):s.name
+const cityHall201='市厅   シチョン'
 // "Korail" and "Seoul" are the local faces preloaded by World. Prefer
 // Hangul-capable system fonts before the bundled Japanese glyphs.
 const system='"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR","NanumGothic"'
 export function stationFont(rail:boolean,t:string){
   if(/[一-龥ァ-ヶ]/.test(t))return system+',"Noto Sans JP Variable",sans-serif'
   return (rail?'"Korail","Korail Round Gothic","Korail Round Gothic Bold"':'"Seoul","SeoulNamsan"')+','+system+',sans-serif'
+}
+// AREX's white train, aircraft and track pictogram on the blue disc.
+// Photos: Hongik Univ. 20260829 and Terminal 2 20181120-175312.
+export function airportMark(p:Ctx,x:number,y:number,r:number){
+  p.save();p.translate(x,y);p.scale(r/100,r/100)
+  p.fillStyle='#159fda';p.beginPath();p.arc(0,0,100,0,Math.PI*2);p.fill()
+  p.strokeStyle=white;p.lineWidth=7;p.lineJoin='round'
+  p.stroke(new Path2D('M-36 20 Q-52 16 -42 -49 Q-39 -72 -21 -72 H21 Q39 -72 42 -49 Q52 16 36 20Z M-23 25L-51 72M23 25L51 72M-30 39H30M-42 58H42'))
+  p.fillStyle=white
+  p.fill(new Path2D('M-4 -24V-51Q0 -62 4 -51V-24L31 -10V-4L4 -10V1L13 7H-13L-4 1V-10L-31 -4V-10Z M-46 2H46V22Q46 31 33 31H-33Q-46 31 -46 22Z'))
+  p.fillStyle='#159fda'
+  for(const u of [-29,29]){p.beginPath();p.arc(u,15,6,0,Math.PI*2);p.fill()}
+  p.restore()
 }
 export function isKorail(line:Line,code:string,outside=false){
   // Seoul Metro operates the original core of Line 1, Jichuk and Sadang.
@@ -21,6 +57,16 @@ export function isKorail(line:Line,code:string,outside=false){
     ||line.code.startsWith('K3')&&+code<319||line.code.startsWith('K4')&&+code>=435
     ||displayLine(line.code).operator==='한국철도공사'
 }
+// The operator on a platform sign can differ from both the train operator
+// and the line name. Incheon Transit covers Kkachiul through Seongnam.
+export function signOperator(line:Line,code:string,outside=false){
+  if(isKorail(line,code,outside))return {ko:'한국철도공사',en:'KORAIL'}
+  if(/^K[ab]/.test(line.code)||line.code==='K7'&&+code>=751)
+    return {ko:'인천교통공사',en:'Incheon Transit Corporation'}
+  if(/^K[1-8]/.test(line.code))return {ko:'서울교통공사',en:'Seoul Metro'}
+  const {operator,operatorEn}=displayLine(line.code)
+  return {ko:operator,en:operatorEn}
+}
 
 export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const s=st.stop,rail=isKorail(line,s.code,st.outside),nine=line.code.startsWith('K9')
@@ -28,22 +74,99 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const capsule=metro&&!rail||line.code.startsWith('Kd')&&!st.outside
   const gangnam=line.code==='K2'&&s.code==='222'
   const namwirye=line.code==='K8'&&s.code==='821'
-  const color=line.color,name=s.name,extra=namwirye?namwiryeReading:readings[name]??''
-  const spaced=name.length===2?name.split('').join('  '):name
+  const jayang=line.code==='K7'&&s.code==='728'
+  const cityHall=line.code==='K2'&&s.code==='201'
+  const oksu3=line.code==='K3'&&s.code==='335'
+  const oksuRail=line.code==='Kc'&&s.code==='K114'
+  const color=line.color,name=s.name,extra=namwirye?namwiryeReading:cityHall?cityHall201:stationReading(s)
+  const spaced=shortName(s)
   const kwangwoon=rail&&s.code==='119'
+  const suwon=line.code==='Kd'&&s.code==='K245'
+  const wangsimni=line.code==='Kd'&&s.code==='K210'
+  const arex=line.code==='Ke'
+  const airport=arex&&(s.code==='A10'||s.code==='A11')
+  const hongik=arex&&s.code==='A03',hongikRail=line.code==='Kc'&&s.code==='K314'
+  const unseo=arex&&s.code==='A08'
+  const geumjeong=line.code==='K4'&&s.code==='443'
+  const guroStation=rail&&s.code==='141'
+  const seoulMetro=signOperator(line,s.code,st.outside).ko==='서울교통공사'
+  const directional=seoulMetro||kwangwoon||suwon||hongikRail||rail&&st.outside||airport||hongik||arex&&st.outside
   function label(p:Ctx,t:string,x:number,y:number,size:number,w:number,c=ink,weight=700){
     p.font=weight+' '+size+'px '+stationFont(rail,t)
     p.fillStyle=c;p.textAlign='center';p.textBaseline='middle';p.fillText(t,x,y,w)
   }
-  function badge(p:Ctx,x:number,y:number,r:number,value=s.code,tint=color){
+  function badge(p:Ctx,x:number,y:number,r:number,value=s.code,tint=color,letter=white){
     p.fillStyle=tint;p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.fill()
     p.strokeStyle=white;p.lineWidth=r*.067;p.stroke()
-    label(p,value,x,y+1,r*(value.length<3?1.19:.81),r*1.69,white)
+    label(p,value,x,y+1,r*(value.length<3?1.19:.81),r*1.69,letter)
+  }
+  function transfer(p:Ctx,l:Line,x:number,y:number,r:number){
+    badge(p,x,y,r,transfers[l.code]??displayLine(l.code).short,l.color)
+  }
+  function horizontal(p:Ctx,x:number,y:number,side:number,length:number,hue:string){
+    p.save();p.translate(x,y);p.scale(side*length/50,length/50)
+    p.fillStyle=hue;p.fill(new Path2D('M-25 -2H17L0 -19L3 -22L25 0L3 22L0 19L17 2H-25Z'));p.restore()
+  }
+  function up(p:Ctx,x:number,y:number,r:number,hue:string){
+    p.save();p.translate(x,y);p.scale(r/52,r/52)
+    p.fillStyle=hue;p.fill(new Path2D('M-5 52V-32L-40 3V-11L0-51L40-11V3L5-32V52Z'));p.restore()
   }
   function logo(p:Ctx,x:number,y:number,size:number){
     p.save();p.translate(x,y);p.transform(1,0,-.21,1,0,0)
     p.font='italic 900 '+size+'px Arial';p.fillStyle=white;p.textAlign='center'
     p.fillText('KORAIL',0,0,size*4.5);p.restore()
+  }
+  // Commons: Oksu Station (Gyeongui Jungang Line) 20220430 004.jpg.
+  // The old enamel uses hollow numbered rings and an unbroken yellow blade.
+  function oksuEnamel(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    p.fillStyle='#074396';p.fillRect(0,0,920,320)
+    p.strokeStyle='#f2f2e8';p.lineWidth=3;p.strokeRect(2,2,916,316)
+    function ring(value:string,x:number,y:number,r:number){
+      p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.lineWidth=1.9;p.strokeStyle=white;p.stroke()
+      label(p,value,x,y,Math.round(r*.65),1.71*r,white,500)
+    }
+    ring(s.code,253,118,41)
+    label(p,'옥   수',461,121,130,312,white)
+    label(p,english(s),354,198,57,160,white)
+    label(p,'玉  水',564,198,47,140,white)
+    for(const [o,stop] of [[-side,prev],[side,next]] as const){
+      if(!stop)continue
+      const x=460+o*360
+      ring(stop.code,x,125,23)
+      label(p,shortName(stop),x,177,37,93,white)
+      label(p,english(stop),x-19,211,16,70,white,500)
+      label(p,stationReading(stop).split(' ')[0],x+37,211,13,37,white,500)
+    }
+    p.save();p.translate(460,235);p.scale(side,1);p.fillStyle=yellow
+    p.fill(new Path2D('M-456 0H403L372 36H347L368 13H-456Z'));p.restore()
+    logo(p,460,288,46)
+  }
+  // The long window rail at Oksu has a pale teal transfer strip above
+  // the orange directional panel (20220430 001 and 20221228 002).
+  function oksuWall(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    const orange='#df601c'
+    p.fillStyle='#66b8af';p.fillRect(0,63,1536,45)
+    p.fillStyle=orange;p.fillRect(0,108,1536,77)
+    for(const [o,stop] of [[-side,prev],[side,next]] as const){
+      if(!stop)continue
+      const x=768+o*565
+      p.fillStyle=white;p.beginPath();p.arc(x-137,146,22,0,Math.PI*2);p.fill()
+      label(p,stop.code,x-137,146,21,38,orange)
+      label(p,shortName(stop),x-58,148,41,102,white)
+      label(p,english(stop),x+55,131,21,117,white,500)
+      label(p,stationReading(stop),x+53,161,17,123,white,500)
+      if(stop===next)horizontal(p,x+145,146,side,36,white)
+    }
+    p.fillStyle='#a1d3c6';p.fillRect(1187,63,316,45)
+    horizontal(p,1211,86,-1,31,ink)
+    label(p,'갈아타는 곳',1312,86,27,150)
+    label(p,'Transfer',1443,86,19,97,ink,500)
+    p.fillStyle='#f9f8fb';p.strokeStyle='#cc6614';p.lineWidth=17
+    p.beginPath();p.roundRect(373,32,790,192,96);p.fill();p.stroke()
+    badge(p,457,128,51,'335',orange)
+    label(p,spaced,795,100,62,284)
+    label(p,english(s),795,150,31,242,ink,500)
+    label(p,extra,795,188,26,261,ink,500)
   }
   // Commons: 141 구로 Guro.JPG. The selected route determines whether
   // the southbound panel names Guil (142) or Gasan (P142).
@@ -61,7 +184,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
         label(p,'團地',x+94,y+41,24,135,white,500)
         return
       }
-      label(p,stop.en,x-w*.23,y+(main?38:30),main?58:33,w*.51,white,500)
+      label(p,english(stop),x-w*.23,y+(main?38:30),main?58:33,w*.51,white,500)
       label(p,readings[stop.name]?.split(' ')[0]??'',x+w*.28,y+(main?38:30),main?58:30,w*.41,white,500)
     }
     caption(s,768,true)
@@ -81,11 +204,11 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     if(rail&&!capsule){
       badge(p,x-dir*148,134,43,current.code)
       label(p,current.name,x,108,51,187,hue)
-      label(p,current.en,x,164,28,193,hue,500)
+      label(p,english(current),x,164,28,193,hue,500)
     }else{
       const stripe=!nine&&!capsule
       label(p,current.name,x,138,49,215,stripe?white:hue)
-      label(p,current.en,x,188,26,224,stripe?white:hue,500)
+      label(p,english(current),x,188,26,224,stripe?white:hue,500)
     }
     if(!forward)return
     p.save();p.translate(rail&&!capsule?768+dir*711:x+dir*144,rail&&!capsule?229:159);p.scale(dir,1)
@@ -93,13 +216,77 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     p.fill(new Path2D('M-32 -38 L12 0 L-32 38 L-7 38 L37 0 L-7 -38 Z'));p.restore()
   }
   function board(p:Ctx,side:number,prev?:Stop,next?:Stop){
-    if(rail&&s.code==='141')return guro(p,side,prev,next)
+    if(oksuRail)return oksuEnamel(p,side,prev,next)
+    if(oksu3)return oksuWall(p,side,prev,next)
+    if(guroStation)return guro(p,side,prev,next)
+    if(airport){
+      // The same charcoal wayfinding as the column at Terminal 2, fitted
+      // to the horizontal recess above the doors and on the track wall.
+      const t=s.code==='A10'?'1':'2',to=next?side:-side
+      p.fillStyle='#29323f';p.fillRect(0,0,1536,320)
+      airportMark(p,158,158,111)
+      label(p,'인천공항 '+t+'터미널',615,88,74,575,white)
+      label(p,"Incheon Int'l Airport Terminal "+t,614,172,43,569,white,500)
+      label(p,'仁川国際空港 '+t+'ターミナル   仁川国际机场 '+t+'号航站楼',614,231,30,568,white,500)
+      p.fillStyle=white;p.fillRect(935,32,4,256)
+      const stop=next??prev
+      if(!stop)return
+      const x=1233-to*60,t2=stop.code==='A11'
+      horizontal(p,1233+to*211,162,to,94,white)
+      label(p,stop.name,x,t2?131:83,48,357,white)
+      label(p,english(stop),x,t2?196:137,27,358,white,500)
+      if(!t2){
+        label(p,'서울역',x,210,46,349,white)
+        label(p,'Seoul Station  ソウル駅  首尔站',x,262,25,350,white,500)
+      }
+      return
+    }
+    if(wangsimni){
+      // 20230401 수인분당선 왕십리역 역명판. Dark text on gold badges
+      // and a turned-down end on the yellow blade under the next station.
+      const gold='#ffc328'
+      p.fillStyle='#16498c';p.fillRect(0,0,1536,320)
+      badge(p,530,71,58,s.code,gold,ink)
+      label(p,name,796,69,92,344,white)
+      label(p,english(s),800,142,49,389,white)
+      label(p,extra,800,189,32,361,white,500)
+      for(const [o,stop] of [[-side,prev],[side,next]] as const){
+        if(!stop)continue
+        const x=798+o*530,c=stop===next?white:'#a6b4c3'
+        badge(p,x-137,116,39,stop.code,gold,ink)
+        label(p,stop.name,x,113,49,183,c)
+        label(p,english(stop),x,157,28,213,c,500)
+        label(p,stationReading(stop),x,190,21,193,c,500)
+      }
+      p.fillStyle=gold;p.fillRect(49,219,1438,20)
+      if(next)p.fillRect(side>0?1467:49,219,20,51)
+      logo(p,768,278,39)
+      return
+    }
+    if(unseo){
+      // A08 Unseo Station Sign.JPG predates Yeongjong. Use the current
+      // route's adjacent stations inside the older window-mounted shell.
+      p.fillStyle='#172f46';p.beginPath();p.roundRect(0,0,1536,320,160);p.fill()
+      badge(p,540,147,68,s.code,'#13689c')
+      label(p,spaced,803,108,104,326,white)
+      label(p,english(s),744,224,56,221,'#f7d99a')
+      label(p,'雲西',926,224,47,113,'#f7d99a')
+      for(const [o,stop] of [[-side,prev],[side,next]] as const){
+        if(!stop)continue
+        const x=768+o*490
+        label(p,stop.name,x,105,45,246,white)
+        label(p,stop.code==='A09'?'Cargo Terminal':english(stop),x,159,28,241,white,500)
+        label(p,stationReading(stop).split(' ')[0],x,201,23,219,white,500)
+        if(stop===next)horizontal(p,768+o*667,154,o,75,white)
+      }
+      return
+    }
     p.fillStyle=rail&&!capsule?blue:modern?'#22262b':white;p.fillRect(0,0,1536,320)
     if(rail&&!capsule){
       p.fillStyle=yellow;p.fillRect(54,219,1428,19)
       badge(p,521,113,75)
       label(p,spaced,838,78,94,415,white)
-      label(p,s.en,836,152,39,452,white)
+      label(p,english(s),836,152,39,452,white)
       label(p,extra,836,192,28,443,white,500)
       logo(p,768,281,40)
     }else if(nine){
@@ -107,7 +294,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       p.fillStyle=color;p.fillRect(0,281,1536,18)
       badge(p,481,154,81)
       label(p,name,823,93,105,493,hue)
-      label(p,s.en,823,180,46,495,hue,500)
+      label(p,english(s),823,180,46,495,hue,500)
       label(p,extra,823,234,34,495,hue,500)
       if(st.siding==='inner'||st.siding==='outer')
         label(p,st.siding==='inner'?'급행 Express':'일반 Local',1354,248,32,266,hue)
@@ -120,7 +307,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
         label(p,spaced,778,106,93,240)
         label(p,name==='잠실'?'(송파구청)':'(무역센터)',1017,121,39,190)
       }else label(p,spaced,865,104,96,470)
-      label(p,s.en,865,189,43,473)
+      label(p,english(s),865,189,43,473)
       label(p,extra,865,242,32,467,ink,500)
     }else{
       p.fillStyle=color;p.fillRect(0,86,1536,141)
@@ -128,24 +315,160 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       p.fillStyle=color;p.beginPath();p.roundRect(651,-69,234,158,67);p.fill()
       badge(p,768,54,47)
       label(p,name,768,162,99,545)
-      label(p,s.en,768,242,43,575)
+      label(p,english(s),768,242,43,575)
       label(p,extra,768,294,29,598,ink,500)
     }
     adjacent(p,prev,-side,false);adjacent(p,next,side,true)
   }
-  function pillar(p:Ctx){
+  // City Hall photograph, mediahub.seoul.go.kr/archives/2007663.
+  // Jayang uses the lower dotted station diagram too, with the line number
+  // beside the name to leave room for the two park aliases.
+  function columnDiagram(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    p.fillStyle='#fcfbf9';p.fillRect(0,0,384,512)
+    p.strokeStyle=jayang?'#292a2c':color;p.lineWidth=jayang?9:15;p.strokeRect(4,4,376,504)
+    if(jayang){
+      badge(p,78,87,38,'728','#6b7621')
+      label(p,spaced,225,89,81,186)
+      label(p,'(뚝섬한강공원)',193,178,43,292)
+      label(p,'Jayang',193,232,34,246,ink,500)
+      label(p,'(Ttukseom Hangang Park)',193,264,22,306,ink,500)
+      label(p,extra,193,300,22,254,ink,500)
+    }else{
+      badge(p,192,85,59)
+      label(p,spaced,192,194,88,272)
+      label(p,english(s),192,263,42,286,ink,500)
+      label(p,extra,192,302,31,300,ink,500)
+    }
+    p.strokeStyle='#4e5054';p.lineWidth=2.6;p.setLineDash([3,2])
+    p.beginPath();p.moveTo(38,351);p.lineTo(346,351);p.stroke();p.setLineDash([])
+    p.beginPath();p.arc(192,351,9,0,Math.PI*2);p.fillStyle=white;p.fill();p.stroke()
+    if(next)horizontal(p,192+side*156,351,side,27,ink)
+    for(const [o,stop] of [[-side,prev],[side,next]] as const){
+      if(!stop)continue
+      const x=192+o*86,hue=stop===next?ink:'#747778'
+      p.fillStyle=hue;p.beginPath();p.arc(x,351,5,0,Math.PI*2);p.fill()
+      if(cityHall)badge(p,x,351,18,stop.code)
+      label(p,stop.name,x,402,34,156,hue)
+      label(p,english(stop),x,441,18,159,hue,500)
+      const sub=stop.name==='청담'?'清潭   チョンダム':stop.name==='건대입구'?'建国大学   コンデイック':stationReading(stop)
+      label(p,sub,x,465,14,158,hue,500)
+    }
+  }
+  function pillar(p:Ctx,side=1,prev?:Stop,next?:Stop){
+    if(cityHall||jayang)return columnDiagram(p,side,prev,next)
+    if(oksuRail){
+      // KRIC, 2026-02-27, photograph 124. A vertical station panel
+      // and a separate notice below it, mounted on a steel column.
+      p.fillStyle='#13386e';p.fillRect(0,0,288,1024)
+      label(p,'옥',144,151,168,188,white)
+      label(p,'수',144,562,168,188,white)
+      label(p,'Oksu',144,736,91,224,white)
+      label(p,'玉 水',144,844,77,223,white)
+      logo(p,144,948,53)
+      return
+    }
+    if(oksu3){
+      p.fillStyle='#203438';p.fillRect(0,0,256,512)
+      up(p,128,112,79,white)
+      badge(p,128,285,85,'경의중앙','#5facae')
+      label(p,'갈아타는 곳',128,415,38,228,white)
+      label(p,'Transfer   换乘   乗換',128,464,20,230,white,500)
+      return
+    }
     const dark=rail&&!capsule||modern,hue=dark?white:ink
     p.fillStyle=rail&&!capsule?blue:modern?ink:white;p.fillRect(0,0,384,512)
     p.strokeStyle=rail&&!capsule?white:color;p.lineWidth=9;p.strokeRect(9,9,366,494)
     badge(p,192,126,84)
     label(p,spaced,192,286,89,327,hue)
-    label(p,s.en,192,375,47,339,hue)
+    label(p,english(s),192,375,47,339,hue)
     label(p,extra,192,441,31,336,hue,500)
   }
-  function exit(p:Ctx){
+  // Commons: 20200704 뚝섬유원지역(장암방면). The opposite concourse
+  // has the river exits. Landmark wording on that side is approximate.
+  function jayangExit(p:Ctx,park:boolean){
+    p.fillStyle='#20212b';p.fillRect(0,0,1024,256)
+    p.fillStyle='#ffbd27';p.fillRect(7,8,520,240)
+    label(p,'나가는 곳',264,80,92,365)
+    label(p,'Way Out   出 口',264,189,61,370,ink,600)
+    p.fillStyle=white;p.fillRect(529,8,308,240);p.fillRect(839,8,178,240)
+    const locations=park?[
+      ['2','뚝섬한강공원','Ttukseom Hangang Park'],['3','한강플플','Hangang Play Play']
+    ]:[
+      ['1','자양3동','Jayang 3(sam)-dong'],['4','자양4동','Jayang 4(sa)-dong']
+    ]
+    for(const [i,[n,ko,en]] of locations.entries()){
+      p.strokeStyle=ink;p.lineWidth=3;p.beginPath();p.arc(566,60+110*i,20,0,Math.PI*2);p.stroke()
+      label(p,n,566,61+i*110,29,31)
+      label(p,ko,691,60+i*110,44,199)
+      label(p,en,706,105+i*110,27,234,ink,500)
+    }
+    p.save();p.translate(927,128);p.scale(park?-1:1,1);p.fillStyle=ink
+    p.fill(new Path2D('M-62-16H8L-32-60H9L64 0L9 60H-32L8 16H-62Z'));p.restore()
+  }
+  function exit(p:Ctx,far=false){
     // Kwangwoon (Commons: Seongbuk station exit sign.JPG) has an
     // arrow on yellow. Gangnam has a separate transfer sign before the stairs.
     const combined=!gangnam&&links.length>0
+    if(jayang)return jayangExit(p,far)
+    if(hongik){
+      // 20260829 인천국제공항철도 홍대입구역 승강장.
+      p.fillStyle='#414b51';p.fillRect(0,0,1024,256)
+      up(p,63,127,61,white);up(p,961,127,61,white)
+      badge(p,179,127,61,'경의중앙','#67b1a9')
+      badge(p,845,127,61,'2','#168946')
+      for(const x of [324,700]){
+        label(p,'갈아타는 곳',x,102,30,141,white)
+        label(p,'Transfer',x,147,21,136,white,500)
+      }
+      label(p,'나가는 곳',512,103,43,201,yellow)
+      label(p,'Exit   出口',512,157,29,193,yellow,500)
+      return
+    }
+    if(oksu3||oksuRail){
+      p.fillStyle=oksuRail?'#0d5596':'#f7f5ef';p.fillRect(0,0,1024,256)
+      p.strokeStyle='#292c30';p.lineWidth=11;p.strokeRect(4,4,1016,248)
+      const hue=oksuRail?white:ink
+      if(oksu3){
+        p.fillStyle='#7bc8b1';p.fillRect(453,14,94,228)
+        label(p,'경의',500,101,38,84)
+        label(p,'중앙',500,149,38,84)
+        badge(p,639,127,78,'경의중앙','#66b7ae')
+        up(p,793,125,69,ink)
+        p.fillStyle=yellow;p.fillRect(20,32,230,190)
+        label(p,'나가는 곳',135,101,50,208)
+        label(p,'Exit  出口',135,166,38,208,ink,500)
+        label(p,'갈아타는 곳',352,107,37,191,hue)
+        label(p,'Transfer',352,155,27,191,hue,500)
+      }else{
+        up(p,94,126,76,hue)
+        badge(p,244,125,77,'3','#e86b1b')
+        label(p,'갈아타는 곳',498,95,65,308,hue)
+        label(p,'Transfer   换乘   乗換',498,162,31,312,hue,500)
+        p.fillStyle=yellow;p.fillRect(677,32,211,190)
+        label(p,'나가는 곳',782,102,48,198)
+        label(p,'Exit  出口',782,167,38,197,ink,500)
+      }
+      // Staircase pictogram at the end of the lightbox.
+      const x=oksu3?927:962
+      p.save();p.translate(x,124);p.scale(oksu3?-1.03:.78,1)
+      p.fillStyle=hue;p.fill(new Path2D('M-64 57V37H-22V5H12V-27H43V-57H63V-6H31V26H-2V57Z'))
+      p.restore()
+      return
+    }
+    if(seoulMetro&&combined){
+      // Seoul Institute, 2016-CR-06-02, pp. 17–18. At a transfer the
+      // dark portion and the coloured route symbols have their own space.
+      p.fillStyle='#24272c';p.fillRect(0,0,1024,256)
+      up(p,81,126,74,white)
+      p.fillStyle=yellow;p.fillRect(142,15,369,226)
+      label(p,'나가는 곳',326,95,78,334,ink,600)
+      label(p,'Exit     出口',326,179,45,308,ink,500)
+      const routes=links.slice(0,4),step=Math.min(104,433/routes.length)
+      label(p,'갈아타는 곳',762,51,62,368,white)
+      label(p,'Transfer   换乘   乗換',762,107,33,379,white,500)
+      routes.forEach((l,i)=>transfer(p,l,762+(i-(routes.length-1)/2)*step,184,step*.48))
+      return
+    }
     p.fillStyle=yellow;p.fillRect(0,0,1024,256)
     if(!gangnam){
       p.fillStyle=ink;p.fill(new Path2D('M78 211V93L25 146V106L92 39L159 106V146L106 93V211Z'))
@@ -159,7 +482,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     label(p,'갈아타는 곳',878,49,48,262,white)
     label(p,'Transfer',878,101,34,260,white,500)
     const routes=links.slice(0,4),step=Math.min(114,269/routes.length)
-    routes.forEach((l,i)=>badge(p,878+(i-(routes.length-1)/2)*step,185,step*.46,displayLine(l.code).short,l.color))
+    routes.forEach((l,i)=>transfer(p,l,878+(i-(routes.length-1)/2)*step,185,step*.46))
   }
   // 20260808 2호선 강남역 내선순환 승강장.jpg. The transfer passage
   // lies towards Yeoksam, independently of the direction of travel.
@@ -186,56 +509,269 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     p.restore()
   }
   function stationFace(p:Ctx){
+    if(jayang){
+      // Blue cladding with raised lettering. Jayang Station 20260416.jpg.
+      const navy='#172448'
+      p.strokeStyle='#232e5f';p.lineWidth=14;p.beginPath();p.arc(64,129,44,0,Math.PI*2);p.stroke()
+      p.beginPath();p.moveTo(19,139);p.lineTo(58,131);p.lineTo(70,117);p.lineTo(109,111);p.stroke()
+      label(p,'서울교통공사',255,129,47,265,navy)
+      badge(p,463,127,51,'7','#66761d')
+      label(p,'자 양 역',714,127,104,353,navy)
+      label(p,'(뚝섬한강공원)',1076,133,54,352,navy)
+      return
+    }
     p.fillStyle=blue;p.fillRect(0,0,1280,256)
     label(p,name+'역',640,98,155,792,white)
-    label(p,s.en+' Station',640,212,53,781,white,500)
+    label(p,english(s)+' Station',640,212,53,781,white,500)
     logo(p,131,61,54)
   }
   function platform(p:Ctx,number:string,next:Stop|undefined,last:Stop,dir:number){
+    if(airport||arex&&s.code==='A07'){
+      // 202403 AREX Local Platform 1,2, Terminal 1, and A07 Geomam
+      // Platform 2.JPG. These signs advertise the all-stop service.
+      const towardsSeoul=s.code==='A11'||dir<0
+      const hubs=towardsSeoul?[
+        ['김포공항',"Gimpo Int'l Airport"],['홍대입구','Hongik Univ.'],['서울역','Seoul Station']
+      ]:airport?[['인천공항 2터미널',"Incheon Int'l Airport Terminal 2"]]:
+        [['운서','Unseo'],['공항화물청사','Cargo Terminal'],['인천공항',"Incheon Int'l Airport"]]
+      p.fillStyle='#252936';p.fillRect(0,0,1280,256)
+      const w=887/hubs.length
+      hubs.forEach(([ko,en],i)=>{
+        const x=22+w*(i+.5)
+        if(i){p.fillStyle='#b2b7bd';p.fillRect(20+w*i,62,3,128)}
+        label(p,ko,x,94,60,w-27,white)
+        label(p,en,x,169,31,w-23,white,500)
+      })
+      badge(p,1010,128,87,'일반열차','#10539a')
+      p.strokeStyle=white;p.lineWidth=5;p.strokeRect(1125,54,124,123)
+      label(p,number,1187,115,103,104,white)
+      label(p,'타는 곳',1188,204,26,142,white)
+      return
+    }
+    if(jayang||oksu3){
+      p.fillStyle='#22252c';p.fillRect(0,0,1280,256)
+      p.fillStyle=white;p.fillRect(10,10,1260,236)
+      const atLeft=jayang
+      const x=atLeft?137:1143,center=atLeft?757:523
+      badge(p,x,128,101,jayang?'7':'3',jayang?'#697623':'#e46719')
+      // Fixed wayfinding lists interchange hubs rather than the selected
+      // train's short-working destination. Reverse for the other platform.
+      const [ko,en]=jayang?dir===1?
+        ['청담 · 고속터미널 · 가산디지털단지 · 석남','Cheongdam · Express Bus Terminal · Gasan Digital Complex · Seongnam']:
+        ['건대입구 · 상봉 · 노원 · 장암','Konkuk Univ. · Sangbong · Nowon · Jangam']:
+        dir===1?['압구정 · 교대 · 수서 · 오금','Apgujeong · Seoul Nat\'l Univ. of Education · Suseo · Ogeum']:
+        ['금호 · 충무로 · 종로3가 · 대화','Geumho · Chungmuro · Jongno 3(sam)-ga · Daehwa']
+      label(p,ko,center,97,75,937)
+      label(p,'For '+en,center,180,41,942,ink,500)
+      return
+    }
+    if(oksuRail){
+      p.fillStyle='#0f4d8b';p.fillRect(0,0,1280,256)
+      const hubs=dir===1?['응봉 · 왕십리 · 청량리','Eungbong · Wangsimni · Cheongnyangni']:
+        ['한남 · 이촌 · 용산','Hannam · Ichon · Yongsan']
+      label(p,hubs[0],467,92,81,849,white)
+      label(p,hubs[1],467,176,42,849,white,500)
+      p.strokeStyle=white;p.lineWidth=5;p.strokeRect(933,56,130,144)
+      label(p,number,998,131,103,114,white)
+      horizontal(p,1171,128,1,127,white)
+      return
+    }
+    if(line.code==='K2'){
+      // Jamsil, Seoul Institute 2016-CR-06-02, p. 29. Show the upcoming
+      // interchange hubs on the circular line, even for a short working.
+      const loop=line.stops.slice(0,-1)
+      const hubs=['시청','왕십리','성수','건대입구','잠실','삼성','선릉','강남',
+        '교대','사당','신림','신도림','당산','홍대입구','충정로']
+      const index=loop.findIndex(stop=>stop.code===s.code)
+      const stops=[]
+      for(let i=1;i<loop.length&&stops.length<4;i++){
+        const stop=loop[(index+i*dir+loop.length)%loop.length]
+        if(hubs.includes(stop.name))stops.push(stop)
+      }
+      p.fillStyle='#27282d';p.fillRect(0,0,1280,256)
+      badge(p,121,126,87,'2')
+      label(p,dir>0?'내선순환':'외선순환',343,96,55,218,white)
+      label(p,dir>0?'Inner Circle':'Outer Circle',343,160,30,211,white,500)
+      p.fillStyle=white;p.fillRect(477,42,4,172)
+      stops.forEach((stop,i)=>{
+        const x=590+i*193
+        label(p,stop.name,x,88,48,174,white)
+        label(p,english(stop),x,148,24,175,white,500)
+        label(p,stationReading(stop).split(' ')[0],x,185,26,173,white,500)
+      })
+      return
+    }
     p.fillStyle=rail?blue:ink;p.fillRect(0,0,1280,256)
     p.fillStyle=white;p.fillRect(0,0,188,256)
     label(p,number,94,127,170,149)
-    badge(p,292,120,75,displayLine(line.code).short)
-    const loop=line.code==='K2'
-    const terminal=loop?(dir>0?'내선순환':'외선순환'):last.name+' 방면'
-    const english=loop?(dir>0?'Inner Circle':'Outer Circle'):last.en
+    badge(p,292,120,75,transfers[line.code]??displayLine(line.code).short)
     const via=next&&next.name!==last.name
-    label(p,(via?next.name+' · ':'')+terminal,816,84,74,826,white)
-    label(p,'For '+(via?next.en+' & ':'')+english,816,176,41,827,white,500)
+    label(p,(via?next.name+' · ':'')+last.name+' 방면',816,84,74,826,white)
+    label(p,'For '+(via?english(next)+' & ':'')+english(last),816,176,41,827,white,500)
     p.fillStyle=rail?yellow:color;p.fillRect(188,243,1092,13)
+  }
+  // Fixed addresses stay on the panel when the service is express or turns
+  // short. The screen-door header is viewed from inside the platform.
+  function metroHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    const stripe=/^K[5-8]/.test(line.code)?0:117
+    const tone=jayang?'#697623':color
+    p.fillStyle='#f4f4f2';p.fillRect(0,0,768,128)
+    p.fillStyle=tone;p.fillRect(0,stripe,768,11)
+    const y=stripe===0?69:59
+    badge(p,274,y,jayang?22:20,s.code,tone)
+    if(jayang){
+      label(p,spaced,347,y-17,34,87)
+      label(p,'(뚝섬한강공원)',347,y+18,16,98)
+      label(p,'Jayang',455,y-16,17,95,ink,500)
+      label(p,'(Ttukseom Hangang Park)',456,y+3,12,110,ink,500)
+      label(p,extra,451,y+21,11,91,ink,500)
+    }else if(name.length<=3){
+      label(p,spaced,353,y+2,39,105)
+      label(p,english(s),459,y-12,19,110,ink,500)
+      label(p,extra,460,y+13,15,113,ink,500)
+    }else{
+      label(p,name,403,y-15,36,208)
+      label(p,english(s),403,y+14,17,218,ink,500)
+      label(p,extra,403,y+34,13,218,ink,500)
+    }
+    for(const [o,stop] of [[-side,prev],[side,next]] as const){
+      if(!stop)continue
+      const x=384+o*275
+      badge(p,x-83,y,15,stop.code,tone)
+      label(p,stop.name,x-27,y,23,73)
+      label(p,english(stop),x+57,y-9,13,84,ink,500)
+      label(p,stationReading(stop),x+57,y+10,11,85,ink,500)
+    }
+    if(next)horizontal(p,side>0?536:231,y,side,29,ink)
+  }
+  function railHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    p.fillStyle=oksuRail?'#b7dacb':'#e9e9e7';p.fillRect(0,0,768,128)
+    p.fillStyle=color;p.fillRect(0,116,768,12)
+    function caption(stop:Stop,x:number,large=false){
+      const hue=stop===prev?'#747878':ink
+      badge(p,x+(large?92:70),49,large?24:18,stop.code)
+      label(p,shortName(stop),x,49,large?45:32,large?114:88,hue)
+      label(p,english(stop),x,79,17,153,hue,500)
+      label(p,stationReading(stop).split(' ')[0],x,98,14,146,hue,500)
+    }
+    caption(s,361,true)
+    if(prev)caption(prev,361-230*side)
+    if(next){
+      caption(next,361+230*side)
+      p.save();p.translate(384+side*344,54);p.scale(side,1)
+      p.fillStyle='#e3b324';p.fill(new Path2D('M-15 -13L14 0L-15 13Z'));p.restore()
+    }
   }
   function header(p:Ctx,side=1,prev?:Stop,next?:Stop){
     // Directional door lintels include the adjacent station numbers.
     // Keep the fare gates and exit arrows on the suspended signs.
-    if(gangnam||kwangwoon||namwirye){
+    if(hongikRail){
+      p.fillStyle='#414851';p.fillRect(0,0,768,128)
+      p.fillStyle='#43a5a1';p.fillRect(0,116,768,12)
+      badge(p,282,50,22,s.code,'#43a5a1')
+      label(p,'홍대입구',402,39,44,173,white)
+      label(p,'Hongik Univ.',402,81,21,178,white,500)
+      for(const [station,o] of [[prev,-side],[next,side]] as const){
+        if(!station)continue
+        const x=384+o*246,hue=station===next?white:'#b2b8bd'
+        badge(p,x-55,55,15,station.code,'#43a5a1')
+        label(p,station.name,x+9,41,28,96,hue)
+        label(p,english(station),x+9,75,17,103,hue,500)
+      }
+      if(next)horizontal(p,384+side*351,55,side,33,yellow)
+      return
+    }
+    if(airport||hongik||arex&&st.outside){
+      // Commons: 20250702 공항철도 계양역 스크린도어 and AREX-A11
+      // 20181120-175300. The terminal boards put the two names on
+      // either side of a single arrow. No unused third panel.
+      const terminal=s.code==='A11',blue=airport?'#1257ae':'#50a9d3'
+      const tone=airport?'#989b9f':'#7c8997'
+      p.fillStyle=tone;p.fillRect(0,0,768,128)
+      if(!airport&&!hongik){p.fillStyle='#57badf';p.fillRect(0,114,768,14)}
+      function caption(station:Stop,x:number,main=false){
+        const t=station.code==='A10'?'1':station.code==='A11'?'2':undefined
+        const ko=t?'인천공항 '+t+'터미널':station.name
+        const en=t?"Incheon Int'l Airport Terminal "+t:english(station)
+        const sub=t?'仁川国際空港 '+t+'ターミナル   仁川国际机场 '+t+'号航站楼':stationReading(station)
+        const c=main?white:'#141c25'
+        if(terminal){
+          const right=x>384
+          badge(p,x+(right?137:-137),62,31,station.code,blue)
+          label(p,ko,x+(right?-37:37),36,34,242,c)
+          label(p,en,x+(right?-37:37),72,22,242,c,500)
+          label(p,sub,x+(right?-37:37),98,13,242,c,500)
+        }else if(airport){
+          const w=main?163:146
+          badge(p,x-(main?95:91),59,main?24:20,station.code,blue)
+          label(p,ko,x+22,34,main?28:23,w,c)
+          label(p,en,x+22,66,17,w,c,500)
+          label(p,sub,x+22,90,12,w,c,500)
+        }else if(main&&ko.length>3){
+          badge(p,x-102,60,25,station.code,blue)
+          label(p,ko,x+15,30,30,169,c)
+          label(p,en,x+15,65,19,171,c,500)
+          label(p,sub.split(' ')[0],x+15,90,15,168,c,500)
+        }else{
+          badge(p,x-(main?102:80),60,main?25:20,station.code,blue)
+          label(p,ko,x-(main?24:0),main?60:46,main?36:27,main?87:113,c)
+          if(main){
+            label(p,en,x+66,47,18,86,c)
+            label(p,sub.split(' ')[0],x+66,73,16,85,c)
+          }else label(p,en,x,76,15,116,c,500)
+        }
+      }
+      const to=next?side:-side
+      if(terminal){
+        caption(s,384-to*195,true)
+        const destination=next??prev
+        if(destination)caption(destination,384+to*195)
+        horizontal(p,384,63,to,44,ink)
+      }else{
+        caption(s,384,true)
+        const gap=airport?258:241
+        if(prev)caption(prev,384-side*gap)
+        if(next)caption(next,384+side*gap)
+        if(next)horizontal(p,384+side*(airport?131:359),59,side,25,ink)
+      }
+      return
+    }
+    // The two Guro branches have different lintels (Commons,
+    // Korail-141-Guro-station-sign-20191023-175124 and -175142).
+    // Suwon and Geumjeong use left badges on their light grey fascias.
+    if(gangnam||kwangwoon||namwirye||suwon||geumjeong||guroStation){
+      const rightBadge=kwangwoon||guroStation&&prev?.code!=='P142'&&next?.code!=='P142'
+      const stripe=suwon?'#e6a62d':geumjeong?'#52abc8':color
       p.fillStyle=gangnam?'#f2f3f1':'#e7e8e3';p.fillRect(0,0,768,128)
-      if(!namwirye){p.fillStyle=color;p.fillRect(0,116,768,12)}
-      badge(p,kwangwoon?481:290,48,25)
-      const middle=kwangwoon?371:408
+      if(!namwirye){p.fillStyle=stripe;p.fillRect(0,116,768,12)}
+      badge(p,rightBadge?481:290,43,25,s.code,stripe,suwon?ink:white)
+      const middle=rightBadge?371:408
       label(p,name,middle,33,46,146)
-      label(p,kwangwoon?'Kwangwoon Univ.':s.en,middle,72,21,170)
+      label(p,kwangwoon?'Kwangwoon Univ.':english(s),middle,72,21,170)
       label(p,extra,middle,96,16,175,ink,500)
       for(const [station,o] of [[prev,-side],[next,side]] as const){
         if(!station)continue
         const x=384+o*249,hue=station===next?ink:'#61656b'
-        badge(p,x+(kwangwoon?63:-63),53,18,station.code)
+        badge(p,x+(rightBadge?63:-63),53,18,station.code,stripe,suwon?ink:white)
         label(p,station.name,x,48,30,86,hue)
-        label(p,station.en,x,76,17,126,hue,600)
+        label(p,english(station),x,76,17,126,hue,600)
         label(p,readings[station.name]??'',x,96,13,134,hue,500)
       }
       if(next){
-        p.save();p.translate(384+side*355,53);p.scale(side,1);p.fillStyle=ink
-        p.fill(new Path2D('M-17 -3H6L-5 -15H4L19 0L4 15H-5L6 3H-17Z'));p.restore()
+        p.save();p.translate(384+side*355,53);p.scale(side,1);p.fillStyle=geumjeong?'#dca339':ink
+        p.fill(new Path2D(geumjeong?'M-15 -13L14 0L-15 13Z':'M-17 -3H6L-5 -15H4L19 0L4 15H-5L6 3H-17Z'));p.restore()
       }
       return
     }
+    if(seoulMetro)return metroHeader(p,side,prev,next)
+    if(directional)return railHeader(p,side,prev,next)
     p.fillStyle=rail?'#e7e8e3':ink;p.fillRect(0,0,768,128)
     if(rail){p.fillStyle=blue;p.fillRect(0,118,768,10)}
     badge(p,84,64,53)
     label(p,name,301,66,73,278,rail?ink:white)
-    label(p,s.en,596,64,45,270,rail?ink:white,500)
+    label(p,english(s),596,64,45,270,rail?ink:white,500)
   }
-  return {board,pillar,exit,stationFace,header,platform,gangnamGuide,directional:gangnam||kwangwoon||namwirye}
+  return {board,pillar,exit,stationFace,header,platform,gangnamGuide,directional,unseo}
 }
 
 // Original square poster artwork for the paired wall frames. The route

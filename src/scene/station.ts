@@ -9,6 +9,7 @@ import {sidingAt,gapAt,gateOfTunnel,proportions} from './way.ts'
 import {type Network,clamp} from '../lines.ts'
 import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
+import {singleBoard} from './platform-screens.ts'
 import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {guroAprons} from './guro-station.ts'
@@ -182,6 +183,7 @@ export class Station {
   private platform(){
     const {batch:b,a,z,wall,farWall,side,gap,y,floor:f,st,edge:e}=this
     if(st.stop.code==='142'&&this.c.line.code==='K1')return
+    if(st.stop.code==='728'&&this.c.line.code==='K7')return
     const [tiles,trim,dark]=this.palette
     const luminous=(d:number)=>{
       const pool=Math.cos((d-st.d)*Math.PI/5.8)**2
@@ -261,12 +263,30 @@ export class Station {
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
       const high=this.elevated?(this.shibuya?1.68:f+1.63):y
       const finish=landmarks[st.stop.code]?tiles:this.luxury?0xb8c1ce:tiles
-      b.sweep(wallMat,a,z,[[x,-.36,.19],[x,.86,.52],[x,1.36,.83],[x,2.7,1.19],[x,high,.53]],finish,b.kit.tile[wallMat],1.6,undefined,luminous)
-      const bands=ginza?[[.89,.2,dark],[3.91,.255,trim],[3.73,.052,0x908a7c]]:
+      const panels=this.labels.plaque?.panels
+      if(panels){
+        // Large panels behind the name strip. Keep their joints behind the
+        // enamel bands and terminate them at the existing 4.7 m bay frames.
+        const [pitch,count,shade]=panels,face=x+.008*sign
+        b.sweep('paint',a,z,[[x,-.36,.19],[x,.86,.52],[x,1.36,.86],[x,2.7,1.05],[x,high,.71]],shade,1.4,1.6,undefined,luminous)
+        for(let h=2.49-2.5*pitch;h<high;h+=pitch)
+          b.sweep('base',a,z,[[face,h],[face,h+.009]],0x696968)
+        for(let d=st.d-2.38-Math.ceil(st.half/4.7)*4.7;d<z;d+=4.7/count)
+          if(d>a)b.sweep('base',d-.004,d+.004,[[face,-.36],[face,high]],0x686866)
+      }else{
+        const tileSize=this.labels.plaque?2.4:b.kit.tile[wallMat]
+        b.sweep(wallMat,a,z,[[x,-.36,.19],[x,.86,.52],[x,1.36,.83],[x,2.7,1.19],[x,high,.53]],finish,tileSize,1.6,undefined,luminous)
+      }
+      const bands=this.labels.plaque?[[f+.06,.12,0x2a2829],...(this.labels.plaque.bands??[])]:
+        ginza?[[.89,.2,dark],[3.91,.255,trim],[3.73,.052,0x908a7c]]:
         kyobashi?[[f+.11,.22,dark],[3.53,.17,0x795d41],[3.76,.27,0xb6a28a]]:[[f+.11,.22,dark],[f+.48,.056,trim],[3.34,.11,trim],[3.5,.03,dark]]
       if(kyobashi)b.sweep('strip',a,z,[[x+.037*sign,3.35],[x+.037*sign,3.53]],0xffb260)
       for(const [height,size,color] of bands){
-        if(height<high)b.sweep('paint',a,z,[[x+.022*sign,height-size/2],[x+.022*sign,height+size/2]],color)
+        if(height>=high)continue
+        // Match the light level of the printed sign across wall joints.
+        const enamel=this.labels.plaque?.enamel&&height>f+.1
+        const q=x+.022*sign,light=enamel?.647:1
+        b.sweep(enamel?'strip':'paint',a,z,[[q,height-size/2,light],[q,height+size/2,light]],color)
       }
       if(this.elevated){
         b.sweep('steel',a,z,[[x,high-.03],[x,high+.065]],0x777f86)
@@ -308,6 +328,12 @@ export class Station {
           if(isLabel&&this.gangnam){
             b.box('steel',d,x+.037*sign,h,.074,1.363,2.48,0x8a8a81)
             b.face(this.labels.nameFor(sign<0),d,x+.076*sign,h,2.42,1.291,facing)
+          }else if(isLabel&&this.labels.plaque){
+            const {width,height,edge}=this.labels.plaque
+            if(edge!=null)b.box('steel',d,x+.037*sign,h,.074,height+.054,width+.054,edge)
+            // Allow for the chord of the board against a curved wall.
+            // At Yeonsinnae the arrow otherwise sinks into the colour band.
+            b.face(this.labels.nameFor(sign<0),d,x+.078*sign,h,width,height,facing)
           }else if(isLabel){
             b.box('steel',d,x+.073*sign,h,.126,.861,3.96,0x333c44)
             b.face(this.labels.nameFor(sign<0),d,x+.145*sign,h,3.83,.8,facing)
@@ -555,8 +581,9 @@ export class Station {
         b.face('shadow',d,x,f+.026,2,1.7,0,0xffffff,-HALF)
         const signX=x+delta*(radius+.025)
         if(this.labels.header){
-          b.box('steel',d,signX,f+1.6,.042,.704,.536,0x8d979b)
-          b.face(this.labels.pole,d,signX+delta*.024,f+1.6,.5,.667,delta*HALF)
+          const {width,height}=this.labels.column??{width:.5,height:.667}
+          b.box('steel',d,signX,f+1.6,.042,height+.037,width+.036,0x8d979b)
+          b.face(x===column?this.labels.pole:this.labels.farPole,d,signX+delta*.024,f+1.6,width,height,delta*HALF)
         }else{
           b.box('steel',d,signX,f+1.6,.042,1.52,.408,0x8d979b)
           b.face(this.labels.pole,d,signX+delta*.024,f+1.6,.372,1.485,delta*HALF)
@@ -732,10 +759,12 @@ export class Station {
         b.box('steel',d,x+off,(y+h)/2,.035,y-h,.035,0x7f888b)
       }
       if(!guide&&j%3===0){
-        b.box('rubber',d+2.15,x,h,2.46,korea?.75:.657,.17,0x131719)
-        b.face(this.labels.led,d+2.058,x,h,2.38,korea?.67:.593,0)
-        b.face(this.labels.led,d+2.242,x,h,2.38,korea?.67:.593,PI)
-        for(const off of [-.72,.72])b.box('steel',d+2.15,x+off,(y+h)/2,.038,y-h,.038,0x8c9194)
+        const single=singleBoard(this.c.line.code,st.stop.code)
+        const screen=single?1.19:2.38,hanger=single?.36:.72
+        b.box('rubber',d+2.15,x,h,screen+.08,korea?.75:.657,.17,0x131719)
+        b.face(this.labels.led,d+2.058,x,h,screen,korea?.67:.593,0)
+        b.face(this.labels.led,d+2.242,x,h,screen,korea?.67:.593,PI)
+        for(const off of [-hanger,hanger])b.box('steel',d+2.15,x+off,(y+h)/2,.038,y-h,.038,0x8c9194)
       }
       if(this.historic){
         b.pole('lamp',d+1.8,x+s*.69,3.91,.169,.52,0xff5621)

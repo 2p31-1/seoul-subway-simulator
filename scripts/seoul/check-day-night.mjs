@@ -5,6 +5,15 @@ import {mkdir} from 'node:fs/promises'
 import {chromium} from 'playwright'
 
 const samples=[
+  ['Kc','이촌',1,711,'front'],['Kc','서빙고',-1,333,'drone'],
+  ['Kc','서빙고',1,934,'window'],['Kc','한남',-1,515,'exterior'],
+  ['Kc','옥수',1,0,'front'],['Kc','옥수',-1,0,'drone'],
+  ['Kc','응봉',1,450,'front'],['Kc','왕십리',-1,0,'passenger'],
+  ['K3','옥수',-1,0,'exterior'],['K3','옥수',1,0,'front'],
+  ['K7','자양',1,0,'exterior'],['K7','자양',-1,0,'passenger'],
+  ['K7','자양',1,630,'drone'],['K1','용산',1,0,'drone'],
+  ['K1','용산',1,0,'free'],['K4','한대앞',1,0,'drone'],
+  ['Kd','한대앞',-1,0,'passenger'],['K2','시청',1,0,'exterior'],
   ['K1','남영',1,-693,'front'],['K1G','영등포',1,0,'front'],
   ['K1','신도림',1,350,'front'],['K1','구로',1,295,'front'],
   ['K1S','구로',1,595,'cab'],['K1','구로',1,-315,'front'],

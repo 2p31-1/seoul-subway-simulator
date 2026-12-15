@@ -120,13 +120,13 @@ test('bank shrubs match in both directions and each proposed footprint can be ve
 test('changing the visible area evicts distant crowns and disposal releases the verge mask',()=>{
   const land=plots(),batch={kit:{has:()=>true},add(){}}
   vergeLand.set(land.c,land)
-  land.skyline(batch,batch,-1000,0,()=>{})
+  land.skyline(batch,-1000,0,()=>{})
   const first=land.crowns.get('0,0')
   assert.ok(first.length)
-  land.skyline(batch,batch,-750,0,()=>{})
+  land.skyline(batch,-750,0,()=>{})
   assert.equal(land.crowns.get('0,0'),first)
   assert.ok(land.crowns.size<=19*19)
-  land.skyline(batch,batch,-3100,0,()=>{})
+  land.skyline(batch,-3100,0,()=>{})
   assert.equal(land.crowns.has('0,0'),false)
   land.dispose()
   assert.equal(land.crowns.size,0)

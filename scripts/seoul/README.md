@@ -164,3 +164,45 @@ node scripts/seoul/previews.mjs --inspect
 node scripts/seoul/previews.mjs --inspect 2 2S 2D c d
 node scripts/seoul/previews.mjs
 ```
+
+## 선로 하부와 도심 공백
+
+측선은 지상 배경선 노반 양 끝과 모서리, 본선은 승강장과 전용 교량 등을 구분한 뒤 4m 간격으로 조사합니다. 지도에 있는 교량과 계산상 높이를 구분해 보려면 한국 OSM 추출본을 두고 `--osm`을 지정합니다. 수치에 계통과 방향별 중복이 있습니다. 선로가 실제 지면에 놓인 높이를 측량한 값은 아닙니다.
+
+```sh
+node scripts/seoul/audit-sidetracks.mjs > .cache/sidetracks.jsonl
+PYTHON=.venv/bin/python node scripts/seoul/audit-rail-ground.mjs --express --osm > .cache/rail-ground.jsonl
+```
+
+인접 건물은 40m 격자, 수목은 16m 격자를 사용합니다. 건물·상가·지형·위성 입력 자료에 더해 `scipy`와 [GlobalBuildingMap](https://doi.org/10.14459/2024MP1764505.002)의 ASIAEAST 타일 `.cache/geo/GBM_v1_e125_n40_e130_n35.tif`가 필요합니다. `--check-map`은 표본의 실제 건물 도형 여부를 온라인으로 확인하므로 생성과 분리해 실행합니다. 건물 보강 후 수목 후보를 계산합니다.
+
+```sh
+python scripts/seoul/audit-voids.py --report .cache/voids.json --write
+python scripts/seoul/audit-voids.py --check-map .cache/voids.json --samples 20
+node scripts/seoul/audit-woodland.mjs --before > .cache/gaps.jsonl
+python scripts/seoul/woodland.py .cache/korea.osm.pbf .cache/gaps.jsonl public/data/seoul-woodland.bin
+node scripts/seoul/audit-woodland.mjs > .cache/remaining.jsonl
+```
+
+## 강과 원경, 드론과 자유 시점
+
+`satellite.py`의 DEM과 토지피복을 준비한 뒤 아래 순서로 한강 본류·중랑천·영종대교 수역과 주위 산지를 만듭니다. 원경의 건물은 지상 구간에 쓰는 건물과 도로 데이터에서 꺼내 쓰며, 주요 건물과 다리는 전용 모형을 사용합니다.
+
+```sh
+python scripts/seoul/han-water.py .cache/korea.osm.pbf
+python scripts/seoul/hills.py
+```
+
+개발 서버를 켠 상태에서 다음 명령으로 지상·지하, PC·모바일 크기에서 7번과 8번 시점 진입, 이동, 초기화, 복귀와 노치 유지를 확인합니다. 뒤에 `K1 K7`처럼 계통을 지정하면 해당 조건만 실행합니다.
+
+```sh
+node scripts/seoul/check-flight.mjs
+```
+
+개발 서버에서 원경의 지형과 주행 시점이 맞물리는 구간을 다음과 같이 검사합니다. 첫 명령은 38계통의 대표 위치에서 저·고화질별 근경 인계점을 확인합니다. 두 번째와 세 번째는 이촌·옥수·자양에서 맑은 낮·밤과 안개를 비교하고 건물, 랜드마크, 교량을 숨긴 화면과의 차이를 픽셀 단위로 계산합니다.
+
+```sh
+node scripts/seoul/audit-far-corridor.mjs
+QUALITY=low node scripts/seoul/check-icons.mjs
+QUALITY=high node scripts/seoul/check-icons.mjs
+```

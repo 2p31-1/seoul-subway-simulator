@@ -1,6 +1,7 @@
 import {korailApron} from './korail.ts'
 import {woojinGear} from './woojin'
 import {rubberEquipment} from './agt.ts'
+import {saloonProfile} from './saloon-profile.ts'
 import type { TrainSpec } from './fleet'
 import { CoachMesh, alloy, chrome, enamel, flatAt, paint, rubber, sideAt, sides, tint, trim, type Finish, type V } from './geometry'
 import type {CarSpace} from './shell'
@@ -246,7 +247,8 @@ function endGear(m:CoachMesh,f:TrainSpec,g:CarSpace){
 }
 function connector(m:CoachMesh,f:TrainSpec,z:number,sign:number){
   const b=f.floor,y=b+.96
-  const open=f.code==='Ke'||f.code==='K1'&&f.number.startsWith('312')
+  // Keep the adjacent car visible through both open and glazed gangways.
+  const open=f.code==='Ke'||!!saloonProfile(f)
   const fold=(mat:Finish,col:number,at:number,width:number,height:number,depth:number)=>{
     if(!open)return m.box(mat,col,[0,y,at],[width,height,depth])
     const jamb=(width-1)/2,head=y+height/2,foot=y-height/2

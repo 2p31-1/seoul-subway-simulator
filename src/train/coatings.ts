@@ -2,6 +2,8 @@ import {
   DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshDepthMaterial, MeshStandardMaterial,
   Color, RepeatWrapping, Vector2, Vector4, type Texture
 } from 'three'
+import {atlasHeight} from './carriage-map.ts'
+import {saloonProfile} from './saloon-profile.ts'
 import type { Coatings } from './geometry'
 import type { TrainSpec } from './fleet'
 
@@ -39,13 +41,21 @@ const varyings=`
 const motionUniforms=`
   attribute vec4 railFinish;
   attribute vec2 railSlide;
+  uniform float railPlug;
   uniform vec2 railDoors;
   uniform vec4 railSize;
   uniform vec4 railMotion;
 `
 const deformation=`
   #include <begin_vertex>
-  transformed.z += dot(railDoors, railSlide);
+  float travel=dot(railDoors,railSlide);
+  if(railPlug>0.0){
+    // The GTX plug leaf first swings clear of the car side, then slides
+    // past the adjacent window. Both depth and colour use the same path.
+    transformed.x+=sign(position.x)*.082*smoothstep(0.0,.17,abs(travel));
+    travel=sign(travel)*railPlug*smoothstep(.17,1.0,abs(travel));
+  }
+  transformed.z += travel;
   if (railFinish.w == 9.0 || railFinish.w == 12.0) {
     float direction = railFinish.w == 12.0 ? -1.0 : 1.0;
     float pendulum = clamp(railSize.y+1.884-position.y,0.0,.35);
@@ -141,14 +151,15 @@ const textureLayer=`
       if(railCloth>3.5) {
         // Pale broken loops in the blue moquette. Stagger successive rows
         // and fade out the weave before it aliases down the aisle.
-        vec2 uv=vec2(vCar.z,vHeight-abs(vCar.x))*vec2(14.,16.);
+        vec2 uv=vec2(vCar.z,vHeight-abs(vCar.x))*vec2(15.3,17.2);
         float fade=1.-smoothstep(.1,.49,max(fwidth(uv.x),fwidth(uv.y)));
         uv.x+=mod(floor(uv.y),2.)*.5;
+        vec2 roll=texture2D(railNoise,(floor(uv)+.5)/256.).ra-.5;
         vec2 p=fract(uv)-.5;
-        p.x+=p.y*.28;
+        p.x+=p.y*.28+.038*roll.y;
         float stitch=1.-smoothstep(.033,.079,abs(length(p*vec2(1.22,1.))-.18));
-        stitch*=smoothstep(-.15,-.06,p.x+p.y*.45);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.59,.81,.93),stitch*fade*.69);
+        stitch*=smoothstep(-.13,-.04,p.x+p.y*(.5+roll.x));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.59,.81,.93),stitch*fade*(.56+.20*roll.y+.16*micro));
       } else if(railCloth<.5){
         float tuft=texture2D(railNoise,seatUV*vec2(.12,.22)).r;
         // Ginza's warm flecked pile uses short, multidirectional yarns.
@@ -203,6 +214,26 @@ const textureLayer=`
       float joins=.56+.44*smoothstep(.008,.125,abs(fract(stripZ/2.18)-.5));
       float wet=railProfile==4.0?1.16:railProfile==1.0?.98:.71;
       deckGlow=ao*(.046*wide+wet*joins*line*(.042+.143*pow(1.0-abs(eye.y),2.0)))*(1.0+.25*uneven);
+      if(railFloor.x<0.0){
+        // Matte, mottled floor of GTX-A. Reuse the filtered grain texture
+        // at five scales to retain the larger flakes at aisle distance.
+        float cloud=texture2D(railNoise,vCar.xz*.021).r-.5;
+        float mottling=texture2D(railNoise,vCar.xz*.069).r-.5;
+        float chips=texture2D(railNoise,vCar.xz*.22).r-.5;
+        diffuseColor.rgb*=1.0+.135*cloud+.278*mottling+.361*chips;
+        deckGlow*=.075;
+      }else if(railFloor.x>0.0){
+        // A shinier centre path on the older linoleum. Each light fades at
+        // its actual end cap and fades to an average beyond pixel resolution.
+        float stripPhase=stripZ/railFloor.y;
+        float visible=1.0-smoothstep(.06,.53,fwidth(stripPhase));
+        float joint=smoothstep(.027,.097,abs(fract(stripPhase)-.5));
+        float sharp=1.0-smoothstep(.027,.121+abs(eye.x)*.11,dist);
+        float fresnel=1.0-abs(eye.y);
+        float fleck=1.0+.33*uneven+.24*marks.r;
+        deckGlow+=ao*sharp*railFloor.x*mix(.84,joint,visible)*fleck*
+          (.031+.254*fresnel*fresnel)*step(.02,vCarEye.y);
+      }
     } else if(coat<5.5) {
       float wood=texture2D(railNoise,vec2(vHeight*.15,vCar.x*1.87)).g-.5;
       float grain=texture2D(railNoise,vec2(vHeight*.03,vCar.x*.22)).g-.5;
@@ -214,6 +245,31 @@ const textureLayer=`
       micro = .25*powder.r+.11*powder.a+.044*wear;
       diffuseColor.rgb *= 1.0+micro+.065*wear;
       diffuseColor.rgb += max(0.0,powder.b-.24)*.055;
+    } else if(coat>15.5) {
+      // Seoul's rolled door sheets. vCar is deliberately sampled before
+      // the sliding transform. Fade out fine etching at grazing angles.
+      bool flower=coat>16.5;
+      vec2 cell=vec2(vCar.z,vHeight)*(flower?12.0:24.0);
+      vec2 span=fwidth(cell);
+      float fade=1.0-smoothstep(.10,.48,max(span.x,span.y));
+      if(flower)cell.x+=mod(floor(cell.y),2.0)*.5;
+      vec2 p=fract(cell)-.5;
+      float satin=0.;
+      if(flower){
+        vec2 petal=min(abs(p),vec2(abs(p.x-p.y),abs(p.x+p.y))*.7071);
+        float edge=min(min(petal.x,petal.y),.5);
+        float petalEdge=length(vec2(edge*1.44,length(p)-.248));
+        satin=1.-smoothstep(.094,.125,petalEdge);
+        satin=max(satin,1.-smoothstep(.047,.063,length(p)));
+      }else{
+        vec2 a=abs(p);
+        float crossbar=max(a.x,a.y)-.11;
+        float corner=abs(max(a.x,a.y)-.31);
+        satin=1.-smoothstep(.018,.054,min(abs(crossbar),corner));
+      }
+      vec2 grain=texture2D(railNoise,vec2(vCar.z*.56,vHeight*2.7)).rg-.5;
+      micro=grain.y*.093+satin*fade*.13;
+      diffuseColor.rgb*=.865+.16*grain.x+fade*(satin-.18)*.44;
     } else if(coat>14.5){
       vec2 coords=vCar.xy+vec2(vCar.z,vCar.z*.26);
       vec2 resin=texture2D(railNoise,coords*vec2(1.12,1.54)).ra-.5;
@@ -254,7 +310,8 @@ const shading=`
     float door=(vCar.x<0.0)!=(coat>9.5)?railDoors.x:railDoors.y;
     float closing=step(.01,door)*step(door,.985);
     float on=step(.01,door)*(1.0-closing*.81*step(0.0,sin(railMotion.x*18.85)));
-    outgoingLight=mix(vec3(.046,.019,.011),vec3(3.1,.45,.034),on);
+    vec3 signal=diffuseColor.g<.047?vec3(3.1,.071,.039):vec3(3.1,.45,.034);
+    outgoingLight=mix(vec3(.046,.019,.011),signal,on);
   } else if(lumen > 1.85) {
     outgoingLight += warm*diffuseColor.rgb*lumen;
   } else if(lumen > .13) {
@@ -305,6 +362,10 @@ const shading=`
       float downGlow=1.0-smoothstep(.025,.31,abs(bandAngle+.50));
       float chromeLight=.052+.24*(1.0-windowBand)+1.08*railBands+1.03*bar+.122*downGlow;
       chromeLight=mix(chromeLight,.355,smoothstep(.26,.72,blur));
+      // Satin door sheets and the broad pressed bench have diffuse
+      // reflections, unlike polished rail tubes of the same alloy.
+      if(coat>15.5)chromeLight=mix(chromeLight,.83,.78);
+      else if(railSeoul&&vRail.x>.35&&lumen>.5)chromeLight=mix(chromeLight,.73,.53);
       indoors=diffuseColor.rgb*vec3(.953,.974,1.0)*chromeLight+railSeat*.043*downGlow;
     }
     float attenuation=lumen<.40?.305:.162;
@@ -587,19 +648,25 @@ const glazing=`
 
 export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
   const doors=new Vector2()
+  const plug=spec.code==='Ko'?spec.doorWidth+.039:0
   const size=new Vector4(spec.width/2,spec.floor,spec.length/2,spec.height)
   const bays=new Vector4(spec.doors[0],spec.doors[1]-spec.doors[0],spec.doorWidth/2,0)
-  const seat=new Color(spec.back)
+  const plan=saloonProfile(spec)
+  const seat=new Color(plan?.trim==='bucket'?0xe2e3df:plan?.seat??spec.back)
+  const gloss=plan?.trim==='stainless'||plan?.trim==='regional'||plan?.trim==='rotem'?1:plan?.trim==='nine'?.16:plan?.trim==='legacy'?.65:plan?.trim==='bucket'?.42:0
+  const lamps=plan?.trim==='stainless'?12:plan?.trim==='nine'?13:10
+  const floor=new Vector2(plan?.trim==='gtx'?-1:gloss,(spec.length-.55)/lamps)
   const cloth=spec.code==='K1'?4:spec.code==='G'?0:'MYS'.includes(spec.code)?1:'HCTI'.includes(spec.code)?2:3
   const profile=spec.code==='K1'?
     ({312025:7,312014:8,311047:9,5111:10} as Record<string,number>)[spec.number]??0:
     ({G:1,M:2,H:3,E:4,Kj:5,Kn:5,Kk:5,K2:6,K5:11} as Record<string,number>)[spec.code]??0
   const benchLength=bays.y-spec.doorWidth-.222
-  const pitch=benchLength/Math.max(1,Math.round(benchLength/.457))
+  const pitch=plan?.pitch??benchLength/Math.max(1,Math.round(benchLength/.457))
   const motion=new Vector4()
   const depth=new MeshDepthMaterial()
   depth.customProgramCacheKey=()=> 'rail-depth'
   depth.onBeforeCompile=shader=>{
+    shader.uniforms.railPlug={value:plug}
     shader.uniforms.railDoors={value:doors}
     shader.uniforms.railSize={value:size}
     shader.uniforms.railMotion={value:motion}
@@ -622,6 +689,8 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
       shader.uniforms.railSize={value:size}
       shader.uniforms.railBays={value:bays}
       shader.uniforms.railSeat={value:seat}
+      shader.uniforms.railPlug={value:plug}
+      shader.uniforms.railFloor={value:floor}
       shader.uniforms.railCloth={value:cloth}
       shader.uniforms.railProfile={value:profile}
       shader.uniforms.railSeoul={value:spec.code.startsWith('K')}
@@ -644,15 +713,15 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
       `)
       // The 2 × 4 campaign grid occupies rows 512–2559 of the print atlas.
       // Switch slots in the vertex stage so the same geometry, print file and
-      // mipmaps serve every car without repainting a 26 MiB canvas on each cut.
+      // mipmaps serve every car without repainting the whole canvas on each cut.
       if(key==='atlas')shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
         #include <uv_vertex>
-        vec2 card=vec2(vMapUv.x*2.0,(1.0-vMapUv.y)*6.5-1.0);
+        vec2 card=vec2(vMapUv.x*2.0,(1.0-vMapUv.y)*${(atlasHeight/512).toFixed(1)}-1.0);
         if(card.y>0.0 && card.y<4.0){
           vec2 tile=floor(card);
           float slot=mod(tile.x+2.0*tile.y+railMotion.w,8.0);
           vec2 targetCard=vec2(mod(slot,2.0),floor(slot*.5));
-          vMapUv+=(targetCard-tile)*vec2(.5,-1.0/6.5);
+          vMapUv+=(targetCard-tile)*vec2(.5,-1.0/${(atlasHeight/512).toFixed(1)});
         }
       `)
       shader.fragmentShader=`
@@ -661,6 +730,7 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
         uniform vec4 railMotion;
         uniform vec2 railDoors;
         uniform vec3 railSeat;
+        uniform vec2 railFloor;
         uniform float railCloth;
         uniform float railProfile;
         uniform bool railSeoul;

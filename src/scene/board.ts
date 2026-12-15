@@ -1,72 +1,129 @@
 import type {Course,Platform} from '../course.ts'
 import type {Simulation} from '../simulation.ts'
 import type {Surfaces} from './materials.ts'
-import {campaign,label,rect,strip} from '../train/lcd.ts'
+import type {Call} from '../seoul/service.ts'
+import type {Stop} from '../lines.ts'
+import {PlatformScreen} from './platform-screens.ts'
 
 type Ctx=CanvasRenderingContext2D
-const yellow='#ffea5e',white='#f7f9ff',dark='#080b13'
 const clock=(seconds:number)=>new Date(seconds*1000).toISOString().slice(11,16)
-type Arrival={at:number,ko:string,en:string}
-type Display={page:number,dest:string,status:string,marker:number,type?:string,express?:boolean,now?:string,second?:string,due?:string}
+// Hanam Pungsan prints late departures as 24:xx. Samsan Gymnasium
+// shows 00:xx on the same page. Both live clocks still roll over.
+function departureTime(code:string,seconds:number){
+  const value=clock(seconds)
+  return code.startsWith('K5')&&seconds>=86400?Math.floor(seconds/3600)+value.slice(2):value
+}
+type Arrival={at:number,ko:string,en:string,history?:Call[]}
+type Timetable={rows:Arrival[],circle:boolean,first?:Arrival,last?:Arrival}
+
+// A train routed over the express tracks can still stop at every station.
+const rapid=(type='')=>!type.startsWith('일반')&&/급행|특급/.test(type)
 
 // Use the raw timetable index at this platform. The playable Line 2 course
 // starts at the selected station and repeats it at the other end of the lap.
 function timetable(course:Course,st:Platform,sim:Simulation){
   const service=sim.plan.service,own=service?.times[st.i]
-  const rows:Arrival[]=[]
-  let circle=false
-  if(!own||!service?.runs)return {rows,circle}
+  const table:Timetable={rows:[],circle:false}
+  if(!own||!service?.runs)return table
   const loop=course.line.code==='K2'?course.stations.length-1:0
   for(const [id,type,key,dir,calls] of service.runs){
     if(dir!==course.dir)continue
     const [end,,departure]=calls.at(-1)!
     const fullLap=!!loop&&end===calls[0][0]
-    if(id===sim.plan.train?.number){
-      // The player may board a circular service part way through its lap.
-      circle=fullLap
-      continue
-    }
-    for(const [i,arrival] of calls){
-      if(i!==own[0]||arrival<=(own[2]||own[1]))continue
+    const player=id===sim.plan.train?.number
+    if(player)table.circle=fullLap
+    for(const [index,[i,arrival,leave]] of calls.entries()){
+      if(i!==own[0]||!arrival&&index!==0)continue
       // The other Line 5 branch is clipped at Gangdong. Only the
       // direction beyond the junction is known, not the terminal.
+      let ko:string,en:string
       if(key!==course.line.code&&departure&&end===38&&key.startsWith('K5')){
         const macheon=key==='K5M'
-        rows.push({at:arrival,ko:macheon?'둔촌동 방면':'길동 방면',en:macheon?'Toward Dunchon-dong':'Toward Gil-dong'})
-        continue
+        ko=macheon?'둔촌동 방면':'길동 방면'
+        en=macheon?'Toward Dunchon-dong':'Toward Gil-dong'
+      }else{
+        const continuing=fullLap&&i!==end
+        const to=continuing?course.stations[(st.index+1)%loop].stop:
+          loop?course.stations[(st.index+dir*(end-i)+loop)%loop].stop:course.line.stops[end]
+        if(!to)continue
+        ko=(rapid(type)?'급행 ':'')+to.name+(continuing?' 방면':'행')
+        en=(rapid(type)?'Exp. ':'')+(continuing?'Toward ':'For ')+to.en
       }
-      const continuing=fullLap&&i!==end
-      const to=continuing?course.stations[(st.index+1)%loop].stop:
-        loop?course.stations[(st.index+dir*(end-i)+loop)%loop].stop:course.line.stops[end]
-      const express=type.includes('급행')
-      rows.push({at:arrival,ko:(express?'급행 ':'')+to.name+(continuing?' 방면':'행'),
-        en:(express?'Exp. ':'')+(continuing?'Toward ':'For ')+to.en})
+      // A pass and a train finishing here are not first/last departures.
+      if(leave){
+        if(!table.first||leave<table.first.at)table.first={at:leave,ko,en}
+        if(!table.last||leave>table.last.at)table.last={at:leave,ko,en}
+      }
+      if(!player&&arrival>(own[2]||own[1])){
+        const history=loop?calls.slice(Math.max(0,index-3),index+1):undefined
+        table.rows.push({at:arrival,ko,en,history})
+      }
     }
   }
-  rows.sort((a,b)=>a.at-b.at)
-  return {rows,circle}
+  table.rows.sort((a,b)=>a.at-b.at)
+  return table
 }
 
-// Paired LCDs. Seoul Metro's newer screens show the approaching train's
-// location above a fixed map ending at this platform. Line 2 reference
-// https://www.youtube.com/watch?v=JyC70rPgBvA
+// A Line 2 run has one call per station, but its raw index can wrap at
+// City Hall or be unrelated to the starting index of a playable lap.
+function follow(course:Course,st:Platform,history:Call[]|undefined,now:number){
+  if(!history)return
+  const n=course.stations.length-1
+  for(let i=0;i<history.length-1;i++){
+    const [id,a,b]=history[i], [next,arr]=history[i+1]
+    if(now<(a||b)||now>=arr||!b||arr<=b||(id+course.dir-next)%n!==0)continue
+    const at=st.index-(history.length-1-i)
+    const stop=course.stations[(at+n)%n]?.stop
+    if(stop)return {stop,dwell:now<=b,marker:at+Math.round(8*Math.max(0,now-b)/(arr-b))/8}
+  }
+}
+
+// The game retains chainages, rather than the full timetable, on AREX and
+// Lines 1 and 9. Use only genuine calls in the requested direction here.
+function services(course:Course,st:Platform,sim:Simulation){
+  const rows:{at:number,leave:number,stop:Stop,express?:boolean}[]=[]
+  const service=sim.plan.service
+  if(!service)return rows
+  const airport=course.line.code==='Ke'
+  const own=service.times[st.i]
+  const after=own&&(own[2]||own[1])
+  const add=(calls:Call[],express?:boolean)=>{
+    const here=calls.find(([d,at])=>d===st.d&&at>0)
+    if(!here||!airport&&(!after||here[1]<=after))return
+    const [end,,departure]=calls.at(-1)!
+    // K9X clips a local train's final leg to Gaehwa. A call with a
+    // departure is not its destination, even if it ends this slice.
+    if(departure)return
+    const stop=course.stations.find(s=>s.d===end)
+    if(stop)rows.push({at:here[1],leave:here[2]||here[1],stop:stop.stop,express})
+  }
+  if(airport)for(const calls of service.opposing??[])add(calls)
+  else for(const run of service.signalTrains??[])if(!run.reverse){
+    // Signal routing tracks the rail pair. A Gyeongwon express on
+    // local tracks still skips stops, unlike a local on express tracks.
+    const skips=run.calls.some(([,arrival],i)=>i>0&&!arrival)
+    add(run.calls,course.line.code.startsWith('K1')?skips:run.express)
+  }
+  return rows.sort((a,b)=>a.at-b.at)
+}
+
 export class StationBoard {
   private last=''
-  private stops
   private course:Course
   private st:Platform
-  private korail:boolean
+  private screen:PlatformScreen
+  private nearby?:ReturnType<typeof services>
   private metro:boolean
   private schedule?:ReturnType<typeof timetable>
   constructor(course:Course,st:Platform,korail:boolean){
     this.course=course
     this.st=st
-    this.korail=korail
-    this.metro=!korail&&/^K[2-8]/.test(course.line.code)
-    this.stops=course.stations.map(s=>s.stop)
+    this.screen=new PlatformScreen(course,st,korail)
+    this.metro=!korail&&/^K[1-8]/.test(course.line.code)
   }
   paint(p:Ctx){
-    this.draw(p,{page:0,dest:'열차 운행 안내',status:'잠시만 기다려 주십시오',marker:-1})
+    this.last=''
+    this.screen.draw(p,{page:0,dest:'열차 운행 안내',status:'잠시만 기다려 주십시오'})
   }
   update(sim:Simulation,kit:Surfaces,key:string){
     if(!kit.has(key))return
@@ -95,94 +152,51 @@ export class StationBoard {
       tr(sim.current.stop.name+' 출발','Left '+sim.current.stop.en)
     if(this.metro&&sim.plan.service?.runs)this.schedule??=timetable(course,st,sim)
     const loop=course.line.code==='K2'&&(this.schedule?.circle||sim.calls[0].stop.name===sim.destination)
-    const nextStop=loop&&st.index<sim.final.index&&this.stops[st.index+1]
+    const nextStop=loop&&st.index<sim.final.index&&course.stations[st.index+1].stop
     const dest=nextStop?tr(nextStop.name+' 방면','Toward '+nextStop.en):
       tr(sim.destination+'행','For '+sim.final.stop.en)
     const from=course.before(sim.position),to=course.stations[from.index+1]
     const fraction=to?(sim.position-from.d)/(to.d-from.d):0
-    const marker=this.metro?(departed?-1:here?st.index:from.index+Math.round(8*fraction)/8):
-      here||arriving?st.index:from.index
-    const express=sim.plan.train?.type?.includes('급행')||course.line.code.endsWith('X')
-    const type=express?tr('급행','Exp.'):tr('일반','Local')
-    const now=this.metro?clock(sim.plan.service?sim.serviceTime:sim.environmentStart/1000+9*3600+sim.elapsed):''
+    const marker=departed?undefined:here?st.index:from.index+Math.round(8*fraction)/8
+    const kind=sim.plan.train?.type
+    const express=rapid(kind)||course.line.code.endsWith('X')
+    const type=kind==='직통'?tr('직통','Express'):kind?.includes('특급')?tr('특급','Rapid'):
+      express?tr('급행','Exp.'):tr('일반','Local')
+    const local=(sim.environmentStart||0)/1000+9*3600+sim.elapsed
+    const now=clock(sim.plan.service?sim.serviceTime:local)
     // The following service is scheduled, not observed. Never extrapolate
     // another train from the player's speed or a nominal headway.
     const next=this.schedule?.rows.find(r=>r.at>sim.serviceTime)
     const second=next&&!arriving&&!pass?tr(next.ko,next.en):''
     const due=second&&next?clock(next.at):''
-    const state=[page,dest,status,marker,type,now,second,due].join('|')
+    const nextMinutes=second&&next?Math.ceil((next.at-sim.serviceTime)/60):0
+    const rem=!here&&!departed&&!pass&&!arriving&&minutes>0?minutes:0
+    const following=second?follow(course,st,next?.history,sim.serviceTime):undefined
+    const airport=course.line.code==='Ke'
+    if((airport||this.screen.style==='nine'||this.screen.style==='cityHall')&&sim.plan.service){
+      this.nearby??=services(course,st,sim)
+    }
+    const other=pass&&!airport?undefined:
+      this.nearby?.find(row=>(airport?row.leave>=sim.serviceTime:row.at>sim.serviceTime))
+    const otherMinutes=other?Math.max(0,Math.ceil((other.at-sim.serviceTime)/60)):0
+    const previous=!pass&&!arriving&&!sim.stopped&&sim.current.index===st.index-1&&delta>0
+    const state=[page,dest,status,marker,type,now,second,due,rem,nextMinutes,other?.at,otherMinutes,
+      following?.marker,following?.dwell,previous].join('|')
     if(this.last===state)return
     const texture=kit.material(key).map
     if(!texture)return
     const p=(texture.image as HTMLCanvasElement).getContext('2d')!
-    this.draw(p,{page,dest,status,marker,type,express,now,second,due})
+    const {first,last}=pass?{}:this.schedule??{}
+    const nextCall=here?sim.calls.find(v=>v.index>st.index)?.stop:undefined
+    const otherTrain=other?{where:tr(other.stop.name+'행','For '+other.stop.en),
+      due:otherMinutes,express:other.express}:undefined
+    this.screen.draw(p,{page,dest,status,marker,type,express,now,second,due,minutes:rem,
+      nextMinutes,arriving:arriving&&!here&&!pass,here,next:nextCall,otherTrain,following,previous,
+      date:sim.environmentStart?new Date(local*1000):undefined,
+      number:sim.plan.train?.number,
+      first:first&&{name:tr(first.ko,first.en),time:departureTime(course.line.code,first.at)},
+      last:last&&last.at!==first?.at?{name:tr(last.ko,last.en),time:departureTime(course.line.code,last.at)}:undefined})
     this.last=state
     texture.needsUpdate=true
-  }
-  private location(p:Ctx,marker:number,en:boolean){
-    const {st,stops}=this,loop=this.course.line.code==='K2'
-    const count=loop?Math.min(4,stops.length-1):Math.min(4,st.index+1)
-    const step=620/count,start=st.index-count+1
-    rect(p,0,287,640,15,this.course.line.color)
-    for(let k=0;k<count;k++){
-      const i=start+k,x=(k+.5)*step,station=stops[i<0?i+stops.length-1:i]
-      const color=i===st.index?yellow:white
-      rect(p,x-11,284,22,22,color,11)
-      rect(p,x-6,289,12,12,dark,6)
-      label(p,en?station.en:station.name,x,332,en?21:26,color,step-12)
-    }
-    if(marker<0||marker<start||marker>st.index)return
-    const x=(marker-start+.5)*step
-    rect(p,x-24,247,48,35,white,8)
-    rect(p,x-20,251,40,17,'#30435f',4)
-    rect(p,x-15,272,7,5,'#ed402f',2)
-    rect(p,x+8,272,7,5,'#ed402f',2)
-  }
-  private draw(p:Ctx,{page,dest,status,marker,type,express,now='',second,due=''}:Display){
-    const en=page%2===1,line=this.course.line
-    const bar=this.korail?'#104b91':line.color
-    p.save()
-    rect(p,0,0,1280,360,dark)
-    if(this.metro){
-      const {stop,platform}=this.st
-      rect(p,15,10,74,38,bar,19)
-      label(p,stop.code,52,30,23,white,66)
-      label(p,en?stop.en:stop.name,165,30,24,white,135)
-      label(p,now,315,30,34,white,140)
-      if(express&&type){
-        rect(p,461,10,116,38,'#d43435',9)
-        label(p,type,519,30,25,white,110)
-      }else if(platform)label(p,en?'Platform '+platform:platform+'번 승강장',519,30,22,white,188)
-      if(second){
-        label(p,dest,148,107,43,yellow,266)
-        label(p,status,451,107,38,white,310)
-        rect(p,23,149,582,2,'#526074')
-        label(p,second,148,199,39,yellow,266)
-        label(p,due,359,199,37,white,131)
-        label(p,en?'Scheduled':'도착 예정',522,199,33,white,170)
-      }else{
-        label(p,dest,316,109,57,yellow,578)
-        label(p,status,316,193,52,white,584)
-      }
-      this.location(p,marker,en)
-    }else{
-      rect(p,0,0,640,65,bar)
-      label(p,this.st.stop.code,64,35,34,white,103)
-      label(p,en?this.st.stop.en:this.st.stop.name,316,35,40,white,358)
-      label(p,this.st.platform||'',557,35,34,white,106)
-      if(type){
-        rect(p,40,107,104,54,express?'#d43435':'#177ac3',22)
-        label(p,type,92,136,31,white,94)
-      }
-      label(p,dest,375,135,64,yellow,436)
-      label(p,status,318,217,51,white,571)
-      strip(p,this.stops,marker,298,bar,en)
-    }
-    p.translate(640,0)
-    campaign(p,Math.floor(page/2)+this.st.index,640,304)
-    rect(p,0,304,640,56,this.korail?'#104b91':'#a83117')
-    label(p,en?'Please stand behind the yellow line':'안전선 안쪽에서 기다려 주시기 바랍니다',320,333,26,yellow,596)
-    rect(p,-9,0,18,360,'#13161c')
-    p.restore()
   }
 }

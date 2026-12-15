@@ -41,9 +41,13 @@ export function onHorizon(x:number,z:number,height:number){
 export const skylineFog=`
   #if defined(USE_FOG) && defined(FOG_EXP2)
     float weatherHaze=smoothstep(.00105,.00165,fogDensity);
-    float distanceFade=smoothstep(2700.,3360.,vFogDepth);
+    float distanceFade=smoothstep(9800.,11900.,vFogDepth);
     float clear=(1.-max(weatherHaze,distanceFade))*smoothstep(130.,650.,vFogDepth);
-    float density=fogDensity*(1.-.53*clear);
+    // Optical depth increases more slowly above the local street haze.
+    // Preserve contrast at 3–8 km without changing rain or tunnel fog.
+    float skylineDistance=vFogDepth/2300.;
+    float attenuation=mix(.42,.335,smoothstep(1800.,4700.,vFogDepth));
+    float density=fogDensity*mix(1.,attenuation*inversesqrt(1.+skylineDistance*skylineDistance),clear);
     float haze=1.-exp(-density*density*vFogDepth*vFogDepth);
     vec3 cloud=mix(fogColor,vec3(dot(fogColor,vec3(.25,.5,.25))),.39*clear);
     gl_FragColor.rgb=mix(gl_FragColor.rgb,cloud,haze);
@@ -322,33 +326,6 @@ export function ruralRoof(b:Batch,row:SeoulBlock,top:number,spans:number,shed:bo
       const gate=Math.min(5,depth*.56)
       b.block('base',u,top-2.35,v,.33,3.75,gate,0x677474,-angle)
       b.block('base',u,top-.5,v,1.55,.2,gate+.6,color,-angle)
-    }
-  }
-}
-
-// Oblique western view from the Han railway bridge. Cover the thin far
-// road strips with the visible side girders, paired raking legs and lamps.
-// OSM way 875036745 and https://futureheritage.seoul.go.kr/futureHeritageMeet/futureHeritage/view.do?htNo=306
-export function wonhyo(b:Batch,mode:LightMode){
-  const edge=finish(b.kit,false),lamp=finish(b.kit,mode!=='day')
-  const a=-2434,z=4046,angle=-.579,dx=-Math.cos(angle),dz=-Math.sin(angle)
-  const length=1070,spans=11,step=length/spans
-  const at=(d:number,q:number,h:number)=>new T.Vector3(a+d*dx-q*dz,h,z+d*dz+q*dx)
-  const line=(d:number,q:number,y:number,w:number,h:number,l:number,col:number,key=edge)=>{
-    const p=at(d,q,y)
-    b.block(key,p.x,p.y,p.z,w,h,l,col,-angle)
-  }
-  line(length/2,0,9.1,length,1.5,20,0x666f75)
-  for(const side of [-1,1]){
-    line(length/2,side*9.94,10,length,1.15,.27,0xb7b4a9)
-    for(let i=0;i<spans;i++){
-      const d=(i+.5)*step
-      for(const s of [-1,1]){
-        b.rod(edge,at(d+s*2,side*5.5,2.6),at(d+s*10,side*5.5,9),2.3,0xa8a7a0,4.8)
-        const pole=d+s*step*.25
-        line(pole,side*9.5,14,.28,9.1,.28,0x686f70)
-        line(pole,side*8.29,18.7,.6,.49,2.96,0xffdb95,lamp)
-      }
     }
   }
 }

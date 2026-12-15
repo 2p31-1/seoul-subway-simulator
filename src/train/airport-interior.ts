@@ -5,7 +5,7 @@ import {
   rail,rubber,sides,sticker,strap,topAt,upholstery,vinyl
 } from './geometry.ts'
 import {pan,back} from './cushion-data.ts'
-import {placard,screen} from './printing.ts'
+import {airportPlacard,placard,screen} from './printing.ts'
 
 // Series 2000 fourth batch. The seat width is published. Heights, bay
 // margins, materials and luggage racks are estimates from photographs.
@@ -67,10 +67,11 @@ function seats(m:CoachMesh,f:TrainSpec,s:number,mid:number,priority=false){
     for(const pad of [pan,back])m.upholsteredPad(pad,color,s,f.width/2,f.floor,start,start+pitch)
     if(reserved){
       m.sheet(vinyl,0xc52e5d,topAt(f.floor+.006),s*.28,start,s*.91,start+pitch)
-      m.sticker(sticker,placard.access,topAt(f.floor+.008),s*.591,start+pitch/2,s*.45,.143)
+      m.sticker(sticker,placard.maternityFloor,(u,v)=>[s*(.591-v),f.floor+.008,start+pitch/2-s*u],0,0,.45,.45)
     }
   }
   for(const z of [a-.027,b+.005])divider(m,f,s,z)
+  if(priority)m.sticker(sticker,airportPlacard.priorityFloor,topAt(f.floor+.008),s*.599,mid,.343,-.998)
   if(!priority)m.tube(rail,steel,[at(.41,.318),at(.584,.312),at(.628,.327),at(.655,.363),at(.657,1.494),
     at(.674,1.556),at(.844,1.779),at(.86,1.846),at(.86,2.265)],.016,8)
 }
@@ -83,6 +84,10 @@ function ceiling(m:CoachMesh,f:TrainSpec,g:CarSpace){
     m.box(rail,steel,[s*.824,t-.115,mid],[.014,.026,len])
     m.box(rubber,0x585c61,[s*.335,t-.017,mid],[.022,.018,len])
     if(!m.detailed)continue
+    // The wide network map sits on the canted panel above the centre seats.
+    const panel=(depth:number):Surface=>(u,v)=>[s*(g.half-.247-depth-v*.59),t-.286+v,u]
+    m.ring(lining,white,panel(0),0,0,1.31,.388,.052,.025)
+    m.sticker(sticker,placard.airportMap,panel(.004),0,0,s*1.237,.361)
     const x=s*.696,y=f.floor+1.917
     m.rod(rail,steel,[x,y,a],[x,y,b],.017,10)
     for(let k=0;k<=11;k++){
@@ -145,9 +150,26 @@ function passage(m:CoachMesh,f:TrainSpec,g:CarSpace,z:number,side:number){
     if(!m.detailed)continue
     const x=s*.734
     m.tube(rail,steel,[[x,y+.234,z],[x,y+.289,z+side*.098],[x,y+1.731,z+side*.098],[x,y+1.787,z]],.018,8)
-    m.sticker(sticker,placard.call,flatAt(z+side*.01),s*1.225,y+1.144,side*.152,.217)
-    m.sticker(sticker,placard.map,flatAt(z+side*.009),s*1.12,y+1.57,side*.414,.218)
-    m.sticker(monitor,screen.carLabel,flatAt(z+side*.009),s*1.12,y+1.878,side*.275,.086)
+    const wall=flatAt(z+side*.009)
+    if(side!==s){
+      m.ring(rail,steel,wall,s*1.144,y+1.503,.43,.715,.009,.005)
+      m.sticker(sticker,airportPlacard.panto,wall,s*.991,y+1.067,side*.114,.04)
+      continue
+    }
+    // Set 223: the map, CCTV notice, intercom and car number share the
+    // right cabinet. They don't repeat on the opposite inspection hatch.
+    m.ring(rail,steel,wall,s*1.13,y+1.041,.523,1.659,.009,.004)
+    m.sticker(sticker,airportPlacard.maker,wall,s*.996,y+2.072,side*.171,.092)
+    m.sticker(monitor,side>0?screen.carLabel:screen.hotline,wall,s*1.047,y+1.952,side*.284,.074)
+    m.sticker(sticker,airportPlacard.cctv,wall,s*1.021,y+1.78,side*.166,.104)
+    m.sticker(sticker,airportPlacard.controller,wall,s*1.294,y+1.801,side*.14,.068)
+    m.sticker(sticker,placard.airportChart,wall,s*1.143,y+1.577,side*.428,.223)
+    m.sticker(sticker,airportPlacard.intercom,wall,s*1.117,y+1.209,side*.204,.162)
+    m.sticker(sticker,airportPlacard.extinguisher,wall,s*1.001,y+.943,side*.188,.138)
+    m.box(rail,steel,[s*.944,y+1.22,z+side*.009],[.114,.19,.016])
+    m.rod(rail,0x2c343b,[s*.944,y+1.23,z+side*.018],[s*.944,y+1.23,z+side*.026],.012,9)
+    for(const h of [1.169,1.281])for(const k of [-1,0,1])
+      m.rod(rubber,0x24272b,[s*(.944+k*.012),y+h,z+side*.018],[s*(.944+k*.012),y+h,z+side*.02],.003,5)
   }
   m.sheet(lining,white,flatAt(z),-.618,y+2.008,.618,g.ceiling)
   m.box(rail,steel,[0,y+.012,z],[1.186,.024,.203])

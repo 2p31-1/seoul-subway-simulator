@@ -2,7 +2,7 @@ import * as T from 'three'
 import {type Course} from '../course.ts'
 import {Batch,PI,random} from './geometry.ts'
 import {gapAt} from './way.ts'
-import {Riverside,arakawa,riverData,waterLevel} from './riverside.ts'
+import {Riverside,arakawa,riverData,waterLevel,hanLevel,hanWater,loadHanWater,seoulWater} from './riverside.ts'
 import type {LightMode,Surfaces} from './materials.ts'
 
 import {seoulBridge} from './seoul-bridges.ts'
@@ -94,6 +94,7 @@ uniform vec3 tint;
 uniform sampler2D reflectedCity;
 uniform mat4 mirrorVP;
 uniform float reflection;
+uniform float mirrorLevel;
 float randomWave(vec2 p){
   vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
   q+=dot(q,q.yzx+33.33);
@@ -121,7 +122,11 @@ void main(){
     *(1.-smoothstep(.3,1.9,footprint));
   float swell=(wavesAt(p*vec2(.18,.43)+vec2(-phase*.12,phase*.33))-.5)
     *(1.-smoothstep(1.3,10.,footprint));
-  float noise=chop*.49+wave*.46+swell*.29;
+  // Long streaks of wind roughen a patch of water even when a single
+  // pixel covers several metres. These also work without a mirror pass.
+  float wind=(wavesAt(p*vec2(.016,.105)+vec2(.028,-.165)*phase)-.5)
+    *(1.-smoothstep(9.,65.,footprint));
+  float noise=chop*.49+wave*.46+swell*.29+wind*.17;
   float f=pow(1.-clamp(eye.y+noise*.32,0.,1.),4.);
   vec3 base=vec3(.039,.083,.091)*(1.+noise*.92);
   vec3 sky=mix(vec3(.19,.28,.38),vec3(.39,.47,.52),.5+.5*eye.x);
@@ -130,7 +135,8 @@ void main(){
     vec4 projected=mirrorVP*vec4(vPos,1.);
     vec2 uv=.5+.5*projected.xy/max(.001,projected.w);
     vec2 edge=min(uv,1.-uv);
-    float mask=smoothstep(.0,.062,min(edge.x,edge.y));
+    float mask=smoothstep(.0,.062,min(edge.x,edge.y))
+      *(1.-smoothstep(.02,.5,abs(vPos.y-mirrorLevel)));
     // Larger vertical scattering than lateral drift preserves the spacing
     // of the piers and breaks the city lights into short, uneven streaks.
     vec2 ripple=vec2((wave-chop)*.008,noise*.075);
@@ -138,7 +144,7 @@ void main(){
     vec3 city=texture2D(reflectedCity,uv+ripple).rgb*.5;
     city+=texture2D(reflectedCity,uv+ripple+spread).rgb*.25;
     city+=texture2D(reflectedCity,uv+ripple-spread).rgb*.25;
-    light=mix(light,city*vec3(.68,.74,.78),reflection*mask*(.14+.8*f));
+    light=mix(light,city*vec3(.68,.74,.78),reflection*mask*(.21+.68*f));
   }
   light*=1.+.43*noise;
 #else
@@ -162,6 +168,23 @@ void main(){
   gl_FragColor=vec4(light,1.);
   #include <fog_fragment>
 }`
+// A route may parallel the Han for kilometres without crossing it.
+// Sample rays in the visible part of the water plane, so a train inland
+// or facing away from the river doesn't trigger another render pass.
+export function hanInView(camera:T.PerspectiveCamera){
+  const eye=camera.position,h=eye.y-hanLevel
+  if(h<=.05||eye.z< -6500||eye.z>9500||eye.x< -23000||eye.x>22000)return false
+  const half=Math.tan(camera.fov*Math.PI/360)
+  const ray=new T.Vector3()
+  for(const y of [-.5,0,-.93,.55])for(const x of [0,-.78,.78]){
+    ray.set(x*camera.aspect*half,y*half,-1).applyQuaternion(camera.quaternion)
+    if(ray.y>=0)continue
+    const distance=-h/ray.y
+    if(distance<2300&&hanWater(eye.x+distance*ray.x,eye.z+distance*ray.z))return true
+  }
+  return false
+}
+
 export class Rivers{
   private material:T.ShaderMaterial
   private mapped?:Riverside
@@ -171,10 +194,12 @@ export class Rivers{
   private lastEye=new T.Vector3(Infinity,0,0)
   private lastView=new T.Quaternion()
   private mirrorHeight=0
+  private mirroredAt=-1
   private haze=-1
   private mode?:LightMode
   private sections:[number,number][]=[]
   private meshes:T.Mesh[]=[]
+  private channels:T.Mesh[]=[]
   private banks:Batch[]=[]
   private events:ReturnType<typeof spans>
   private current=new Map<number,Batch>()
@@ -187,7 +212,7 @@ export class Rivers{
     this.material=new T.ShaderMaterial({vertexShader:waterVertex,fragmentShader:waterPixel,fog:seoul,defines:seoul?{SEOUL:1}:{},uniforms:{
       ...T.UniformsUtils.clone(T.UniformsLib.fog),
       phase:{value:0},tint:{value:new T.Color(0xffffff)},
-      reflectedCity:{value:null},mirrorVP:{value:new T.Matrix4()},reflection:{value:0}
+      reflectedCity:{value:null},mirrorVP:{value:new T.Matrix4()},reflection:{value:0},mirrorLevel:{value:0}
     }})
     for(const [a,z] of c.track.water??[]){
       if(arakawa(c,(a+z)/2))continue
@@ -228,6 +253,17 @@ export class Rivers{
     }
   }
   async load(){
+    if(this.c.line.code.startsWith('K')){
+      await loadHanWater()
+      if(this.disposed)return
+      // Reflection windows still refer to their respective bridge spans.
+      // The water itself follows the mapped channel even on lines parallel
+      // to the Han. Keep separate planes for the upper pools and the sea.
+      for(const mesh of this.meshes)if(mesh.position.y===hanLevel)mesh.removeFromParent()
+      this.channels=[seoulWater(false,this.material),seoulWater(true,this.material)]
+      this.scene.add(...this.channels)
+      return
+    }
     if(this.c.line.code!=='T')return
     const [data,atlas]=await Promise.all([riverData(),new T.TextureLoader().loadAsync('/art/riverside-trees.png')])
     if(this.disposed){atlas.dispose();return}
@@ -263,15 +299,21 @@ export class Rivers{
     uniforms.reflection.value=0
     if(!this.c.line.code.startsWith('K'))return
     const i=this.sections.findIndex(([a,b])=>a-300<d&&b+300>d)
-    if(i<0)return
-    const [a,b]=this.sections[i],y=this.meshes[i].position.y
+    const y=i<0?hanLevel:this.meshes[i].position.y
     if(camera.position.y<=y+.05)return
-    uniforms.reflection.value=Math.min(1,(d-a+300)/150,(b-d+300)/150)
+    const strength=i<0?0:Math.min(1,(d-this.sections[i][0]+300)/150,(this.sections[i][1]-d+300)/150)
+    const shore=this.channels.length>0&&y===hanLevel&&strength<1&&hanInView(camera)
+    if(!shore&&!strength)return
+    uniforms.reflection.value=shore?1:strength
+    uniforms.mirrorLevel.value=y
     const haze=this.scene.fog instanceof T.FogExp2?this.scene.fog.density:0
     const view=this.virtual,fov=Math.min(110,camera.fov+12)
-    if(this.haze===haze&&this.mode===mode&&this.mirrorHeight===y&&view.aspect===camera.aspect&&view.fov===fov&&
+    // Refresh even a stationary observer's view while boats move.
+    const now=performance.now()
+    if(now-this.mirroredAt<450&&this.haze===haze&&this.mode===mode&&this.mirrorHeight===y&&view.aspect===camera.aspect&&view.fov===fov&&
       camera.position.distanceToSquared(this.lastEye)<9&&
       camera.quaternion.angleTo(this.lastView)<.075)return
+    this.mirroredAt=now
     this.mode=mode;this.mirrorHeight=y;this.haze=haze
     this.lastEye.copy(camera.position);this.lastView.copy(camera.quaternion)
     view.layers.set(mirrorLayer)
@@ -314,6 +356,7 @@ export class Rivers{
     this.mirror?.dispose()
     this.mapped?.dispose()
     this.material.dispose()
+    for(const water of this.channels){water.removeFromParent();water.geometry.dispose()}
     for(const water of this.meshes){water.removeFromParent();water.geometry.dispose()}
     for(const b of this.banks)b.dispose()
     for(const b of this.current.values())b.dispose()

@@ -74,7 +74,7 @@ export async function loadSeoulTrees(kit:Surfaces){
   const canopy=new T.MeshStandardMaterial({map:texture,vertexColors:true,alphaTest:.31,roughness:1})
   canopy.onBeforeCompile=shader=>{
     // Translucent leaves receive light from above on both sides of a card.
-    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
+    shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',skylineFog).replace('#include <normal_fragment_begin>',`
       #include <normal_fragment_begin>
       normal*=faceDirection;
     `)
@@ -375,7 +375,9 @@ export class SeoulBlocks extends Batch{
     const angle=yaw*.001
     if(this.station?.(x,z,w,l,angle)||x===-3337&&z===5122)return
     if(this.course.line.code==='Kh'&&gyeonggangHalls.get(x)===z)return
-    if(this.course.line.code==='K7'&&x===7738&&z===3922)return // Jabeolle observatory
+    if(this.course.line.code==='K7'&&(
+      x===7738&&z===3922||x===7933&&z===3995||x===7976&&z===4008||
+      x===7986&&z===4038||x===7960&&z===4058))return // Jabeolle and pool facilities
     // The platform scene builds Jangam's hall and the depot workshops.
     if(this.course.line.code==='K7'&&(x===6680&&z===-14887||x===6563&&z===-14892||
       x===6583&&z===-15055||x===6528&&z===-14923))return

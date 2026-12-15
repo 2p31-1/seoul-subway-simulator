@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
 import {random} from './geometry.ts'
+import {castFinish} from './concrete-weathering.ts'
 import type {Preferences} from '../ui.ts'
 export const font='"Noto Sans JP Variable","Yu Gothic UI",sans-serif'
 export const latin='"Inter Variable",Arial,sans-serif'
@@ -261,6 +262,8 @@ export class Surfaces{
       `)
     }
     this.set('column',new T.MeshStandardMaterial({roughness:.83}))
+    castFinish(this,'seoul-pier')
+    castFinish(this,'cast-panel')
     for(const [key,amount] of Object.entries(railParts)){
       const m=this.material(key)
       m.customProgramCacheKey=()=> 'built-surface-v1'

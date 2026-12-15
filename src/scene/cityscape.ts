@@ -1,8 +1,13 @@
+import {FarBridges} from './far-bridges.ts'
+import {DistantCity} from './distant-city.ts'
+import {riverBusFootprint} from './riverbus.ts'
+import {SeoulIcons,seoulIcon} from './seoul-icons.ts'
 import * as T from 'three'
 import {prefs} from '../ui.ts'
+import {loadSeoulBuildings} from './infill.ts'
 import {unzip} from '../city.ts'
 import {SeoulBlocks,loadSeoulTrees,type SeoulBlock} from './seoul-facades.ts'
-import {noryangjinMarket,onHorizon,wonhyo} from './seoul-landmarks.ts'
+import {noryangjinMarket,onHorizon} from './seoul-landmarks.ts'
 import {streetLighting} from './street-finish.ts'
 import {SeoulLand} from './seoul-land.ts'
 import {Clearance} from './clearance.ts'
@@ -19,13 +24,14 @@ let seoulBlocks:typeof cached
 const skylineTiles=new Map<string,Block[]>()
 const seoulBuildings='./data/seoul-buildings.bin'
 async function parse(file='/data/buildings.bin'){
-  const arr:Block[]=JSON.parse(new TextDecoder().decode(await unzip(file)))
+  const arr:Block[]=file===seoulBuildings?await loadSeoulBuildings(file):JSON.parse(new TextDecoder().decode(await unzip(file)))
   const all=new Map<string,Block[]>()
   for(const b of arr){
+    if(file===seoulBuildings&&(riverBusFootprint(b[0],b[1])||seoulIcon(b[0],b[1])))continue
     const k=key(Math.floor(b[0]/tile),Math.floor(b[1]/tile))
     if(!all.has(k))all.set(k,[])
     all.get(k)!.push(b)
-    if(file===seoulBuildings&&onHorizon(b[0],b[1],b[5])){
+    if(file===seoulBuildings&&(onHorizon(b[0],b[1],b[5])||seoulIcon(b[0],b[1],true))){
       if(!skylineTiles.has(k))skylineTiles.set(k,[])
       skylineTiles.get(k)!.push(b)
     }
@@ -115,6 +121,10 @@ export class Skyline{
   private farRoads?:Batch
   private parked?:Batch
   private farKey=''
+  private distantCity?:DistantCity
+  private icons?:SeoulIcons
+  private bridges?:FarBridges
+  private origin={x:0,z:0}
   private built=new Map<string,Batch>()
   private last=''
   private scene:T.Scene
@@ -131,6 +141,18 @@ export class Skyline{
       this.land=new SeoulLand(this.scene,this.c,this.kit,this.envelope)
       const [blocks]=await Promise.all([seoulBlocks??=parse(seoulBuildings),this.land.load(),loadSeoulTrees(this.kit)])
       this.all=blocks
+      const land=this.land
+      this.bridges=new FarBridges(this.scene,this.c)
+      this.icons=new SeoulIcons(this.scene,(x,z)=>land.ground(x,z))
+      const distant=this.distantCity=new DistantCity(this.scene,(x,z)=>land.roadBase(x,z))
+      for(const rows of blocks.values())for(const row of rows){
+        if(row[5]>=22&&!seoulIcon(row[0],row[1],true))distant.add(row)
+      }
+      for(const rows of Object.values(land.backgroundTowers))for(const [x,z,w,l,yaw,h] of rows){
+        if(h<22||seoulIcon(x,z,true)||riverBusFootprint(x,z))continue
+        if(blocks.get(key(Math.floor(x/tile),Math.floor(z/tile)))?.some(r=>r[0]===x&&r[1]===z))continue
+        distant.add([x,z,w,l,yaw,h],true)
+      }
       return
     }
     const [all,sky]=await Promise.all([cached??=parse(),unzip('/data/sky.bin')])
@@ -162,6 +184,7 @@ export class Skyline{
     const k=key(Math.floor(cx/interval),Math.floor(cz/interval))+mode
     if(k===this.farKey)return
     this.farKey=k
+    this.origin={x:cx,z:cz}
     this.horizon?.dispose()
     this.farRoads?.dispose();this.parked?.dispose()
     const b=this.horizon=this.land?new SeoulBlocks(this.c,this.kit,'Seoul skyline'):new Batch(this.c,this.kit,'Tokyo skyline')
@@ -169,8 +192,9 @@ export class Skyline{
       const land=this.land
       const roads=this.farRoads=new Batch(this.c,this.kit,'Distant road bridges')
       const parked=this.parked=new Batch(this.c,this.kit,'Parked cars')
-      land.skyline(b,roads,cx,cz,row=>{
+      land.skyline(b,cx,cz,row=>{
         const [x,z,w,l]=row
+        if(riverBusFootprint(x,z)||seoulIcon(x,z,Math.hypot(cx-x,cz-z)>=3200))return
         const tileRows=this.all.get(key(Math.floor(x/tile),Math.floor(z/tile)))
         if(tileRows?.some(v=>v[0]===x&&v[1]===z&&v[2]===w&&v[3]===l))return
         b.building(row,land.ground(x,z),mode)
@@ -190,29 +214,16 @@ export class Skyline{
           // Retain low shopfronts on the first two rings outside the
           // detailed tiles, then reduce density as projected area falls.
           if(height<14&&range>5&&w*l<(range>8?530:240))continue
-          if(height<32&&i*i+j*j>144)continue
+          if(seoulIcon(x,z,true)){
+            if(Math.hypot(cx-x,cz-z)>=3200)continue
+          }else if(height<32&&i*i+j*j>144)continue
           b.building(row,land.ground(x,z),mode)
         }
       }
       if(Math.hypot(-3337-cx,5122-cz)<3200)b.tower63(this.land.ground(-3337,5122),mode)
       if(Math.hypot(cx+3558,cz-5695)<2400)noryangjinMarket(b,land.ground(-3558,5695),mode)
-      if(this.c.track.han&&Math.hypot(cx+2881,cz-4338)<2700)wonhyo(roads,mode)
       if(Math.hypot(-1820-cx,4554-cz)<1300)b.ichon(this.land,this.envelope,roads,parked)
       this.scene.add(roads.finish().group,parked.finish().group)
-      // Jamsil skyline, east and south of Seoul City Hall in map metres.
-      const x=11030,z=5938
-      if(Math.hypot(x-cx,z-cz)<3100){
-        for(let j=0;j<111;j++){
-          const fraction=j/111
-          const size=82-54*fraction**1.45
-          const split=j>98?(j-98)*1.3:0
-          for(const s of [-1,1]){
-            const dx=s*(size*.25+split)
-            b.block('steel',x+dx,j*5+2.5,z,size*.5,5.1,size*.91,0x8eabbf)
-            b.block('base',x+dx,j*5,z,size*.5+.1,.43,size*.91+.13,0x586e85)
-          }
-        }
-      }
     }
     for(const [x,y,w,l,azimuth,h,ground] of this.distant){
       if((x-cx)**2+(y-cz)**2>2480**2)continue
@@ -227,18 +238,27 @@ export class Skyline{
     this.scene.add(b.finish().group)
     this.horizon.group.traverse(o=>{o.castShadow=false;o.receiveShadow=false})
   }
-  update(d:number,mode:LightMode,time=0){
+  update(d:number,mode:LightMode,time=0,eye?:{x:number,y:number,z:number},extent?:readonly [number,number]){
     if(!this.all.size)return
-    const p=this.c.frame(d)
+    const p=eye??this.c.frame(d)
     const i=Math.floor(p.x/tile),j=Math.floor(p.z/tile)
-    const active=!this.c.tunnel(d)||!this.c.tunnel(d+335)||!this.c.tunnel(d-335)
+    const active=!!eye||!this.c.tunnel(d)||!this.c.tunnel(d+335)||!this.c.tunnel(d-335)
     const aboveWater=this.c.track.water?.some(([a,b])=>a-225<d&&d<b+220)
-    this.land?.update(p.x,p.z,active,time)
+    this.land?.update(p.x,p.z,active,time,mode,extent,d)
     if(this.land){
       streetLighting(this.kit,mode,prefs.weather)
       if(this.kit.has('Seoul bark'))this.kit.material('Seoul bark').visible=prefs.terrain
     }
     if(active)this.distanceBlocks(p.x,p.z,mode)
+    const {x,z}=this.origin
+    this.icons?.update(x,z,mode,active)
+    this.bridges?.update(p.x,p.z,mode,active&&prefs.roads,d)
+    this.distantCity?.update(x,z,mode,active&&prefs.weather==='clear',prefs.quality==='low',(u,v,h,bg)=>{
+      if(bg)return Math.max(Math.abs(Math.floor(u/250)-Math.floor(x/250)),Math.abs(Math.floor(v/250)-Math.floor(z/250)))<=9
+      const dx=Math.floor(u/tile)-i,dz=Math.floor(v/tile)-j
+      const r=Math.max(Math.abs(dx),Math.abs(dz))
+      return r<=12&&(h>=32||dx*dx+dz*dz<=144)||r<=20&&onHorizon(u,v,h)
+    })
     if(this.horizon)this.horizon.group.visible=active
     if(this.farRoads)this.farRoads.group.visible=active&&prefs.roads
     if(this.parked)this.parked.group.visible=active&&prefs.cars
@@ -290,8 +310,9 @@ export class Skyline{
     if(this.floor)this.floor.visible=active
     for(const [key,b] of this.built)if(!need.has(key)){b.dispose();this.built.delete(key)}
   }
-  private ground(x:number,y:number){
+  ground(x:number,y:number){
     if(this.land)return this.land.ground(x,y)
+    if(this.c.line.code.startsWith('K'))return Infinity
     let best=Infinity,h=0
     for(const p of this.c.track.path){
       const r=(p[0]-x)**2+(p[1]-y)**2
@@ -301,6 +322,8 @@ export class Skyline{
   }
   dispose(){
     this.land?.dispose()
+    this.bridges?.dispose()
+    this.icons?.dispose();this.distantCity?.dispose()
     this.horizon?.dispose()
     this.farRoads?.dispose();this.parked?.dispose()
     for(const b of this.built.values())b.dispose()
