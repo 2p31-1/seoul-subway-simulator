@@ -3,7 +3,7 @@ import {CoachMesh,flatAt,gel,lining,pane,rail,rubber,sideAt,sides,sticker,uphols
   type Finish,type V,type UV} from './geometry.ts'
 import {pan,back} from './cushion-data.ts'
 import {placard} from './printing.ts'
-import {maternitySeat,saloonProfile} from './saloon-profile.ts'
+import {seatKind,seatColour,saloonProfile} from './saloon-profile.ts'
 
 const stainless=0xc7c8c8
 const brushed:Finish=[.38,.72,.54,2]
@@ -41,14 +41,18 @@ export function shapedBench(m:CoachMesh,f:TrainSpec,s:number,mid:number,priority
   const central=f.code==='Kc',seohae=trim==='seohae'
   const inner=metal&&f.code==='K6'
   const seat=priority?plan.priority:plan.seat
+  const tint=(i:number)=>seatColour(plan,seatKind(f,s,mid,i,priority))
   const point=(d:number,h:number,z:number):V=>[s*(f.width/2-d),f.floor+h,z]
   const mount=metal&&!inner
   m.box(rail,0x898c8e,point(.346,.315,mid),[.452,.052,width])
   m.box(rubber,0x555454,point(.325,.171,mid),[.381,.262,mount?width-.06:width*.58])
   if(!m.detailed){
     const finish=metal?brushed:upholstery
-    m.box(finish,seat,point(.36,.402,mid),[.481,.109,width])
-    m.box(finish,seat,point(.17,.61,mid),[.094,.409,width])
+    for(let i=0;i<count;i++){
+      const z=a+(i+.5)*pitch
+      m.box(finish,tint(i),point(.36,.402,z),[.481,.109,pitch])
+      m.box(finish,tint(i),point(.17,.61,z),[.094,.409,pitch])
+    }
     for(const z of [a-.026,b+.026]){
       m.box(lining,0xe2e2db,point(.347,.408,z),[.444,.328,.042])
       m.rod(rail,stainless,point(.594,.475,z),point(.55,1.756,z),.016,5)
@@ -66,7 +70,7 @@ export function shapedBench(m:CoachMesh,f:TrainSpec,s:number,mid:number,priority
   }
   for(let i=0;i<count;i++){
     const z=a+(i+.5)*pitch
-    const pink=!priority&&maternitySeat(plan,s,mid,i)
+    const pink=seatKind(f,s,mid,i,priority)==='maternity'
     if(metal){
       // A continuous pressed stainless shell. The rounded valleys are
       // shallow enough for the highlights to flow across seat boundaries.
@@ -78,14 +82,14 @@ export function shapedBench(m:CoachMesh,f:TrainSpec,s:number,mid:number,priority
       // Share the tangent at each fold instead of reflecting the lights
       // in four broad, flat faces. The raised lips meet horizontally.
       const last=pressed.length-1
-      m.patch(brushed,seat,(u,v)=>{
+      m.patch(pink?lining:brushed,tint(i),(u,v)=>{
         const t=v*last,j=Math.min(last-1,Math.floor(t))
         const lo=rib(u*2-1,j),hi=rib(u*2-1,j+1)
         return [lo[0]+(t-j)*(hi[0]-lo[0]),lo[1]+(t-j)*(hi[1]-lo[1]),lo[2]]
       },6,last)
       m.quad(brushed,seat,rib(-1,last),rib(-1,0),rib(1,0),rib(1,last))
     }else{
-      const colour=pink&&trim==='seohae'?0xbe337e:pink&&nine?0xc25879:dx&&(s>0?i<2:i>=count-2)?plan.priority:seat
+      const colour=!pink&&dx&&(s>0?i<2:i>=count-2)?plan.priority:tint(i)
       for(const part of [pan,back])m.upholsteredPad(part,colour,s,f.width/2,f.floor,z-pitch/2,z+pitch/2)
     }
     if(pink)maternityMark(m,f,s,z)

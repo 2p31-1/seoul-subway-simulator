@@ -236,3 +236,24 @@ test('Line 9 uses service time, stops served, direction and per-car occupancy',(
   assert.ok(cars(8).indexOf('6칸')<cars(8).indexOf('1칸'))
   assert.ok(occupiedSeats(0,seatDensity(8),42)>occupiedSeats(0,seatDensity(23),42))
 })
+
+test('coach labels follow the seated riders, including minute, interchange and travel direction',()=>{
+  for(const [line,name,connections,page,number,count,banks,cars] of [
+    ['K9','여의도',['K5'],3,'9017',7,6,6],
+    ['K7','노원',['K4'],4,'7062',7,6,8],
+    ['K3','옥수',['Kc'],6,'3001',6,6,10],
+    ['Ko','서울역',['K1','K4'],1,'A017',7,4,8]
+  ]){
+    for(const hour of [5.75,9.5,13.25,18,23.75]){
+      const board=frame(line,name,page,{remaining:line==='Ko',now:hour*3600,transfers:connections,car:'2'})
+      const labels=board.text.map(v=>v.s).filter(s=>['여유','보통','혼잡'].includes(s))
+      const expected=Array.from({length:cars},(_,i)=>{
+        const density=seatDensity(hour,name,connections.length)
+        const spec={code:line,number},n=count*banks
+        const riders=occupiedSeats(i,density,n,spec,count),total=occupiedSeats(i,1,n,spec,count)
+        return riders>total*.75?'혼잡':riders>total*.5?'보통':'여유'
+      })
+      assert.deepEqual(labels,line==='K9'?expected.reverse():expected,line+' '+hour)
+    }
+  }
+})

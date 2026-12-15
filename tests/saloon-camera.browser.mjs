@@ -40,7 +40,7 @@ try{
     await page.goto('http://127.0.0.1:'+(process.env.PORT||5287)+'/?'+new URLSearchParams({route,station,dir:'1'}))
     await page.click('#drive')
     await page.waitForFunction(()=>window.ride?.stage==='on')
-    await page.keyboard.press('2')
+    await page.keyboard.press('3')
     await page.click('#sit')
     await page.waitForFunction(()=>window.ride.world.sitting)
     await page.keyboard.press('h')

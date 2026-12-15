@@ -7,7 +7,8 @@ struct Camera {
     forward:vec4<f32>,
     lamp:vec4<f32>,
     direction:vec4<f32>,
-    mode:vec4<f32>
+    mode:vec4<f32>,
+    sun:vec4<f32>
 }
 @group(0) @binding(0) var<uniform> camera:Camera;
 @group(0) @binding(1) var panel:texture_2d<f32>;
@@ -67,9 +68,12 @@ struct Full {
     out.clip=vec4f(out.xy,1.,1.);
     return out;
 }
-const sun=vec3f(0.424,0.734,-0.53);
+
 const haze=vec3f(0.70,0.80,0.89);
-fn horizon()->vec3f{return mix(haze,vec3f(0.019,0.032,0.067),camera.mode.x);}
+fn horizon()->vec3f{
+    let warm=mix(haze,vec3f(1.,0.53,0.32),camera.sun.w);
+    return mix(warm,vec3f(0.019,0.032,0.067),camera.mode.x);
+}
 fn hash(p:vec2f)->f32{
     let v=fract(vec3f(p.x,p.y,p.x)*0.1031);
     let k=v+dot(v,v.yzx+33.33);
@@ -84,6 +88,7 @@ fn noise(p:vec2f)->f32{
 }
 @fragment fn sky(v:Full)->@location(0) vec4f{
     let ray=normalize(camera.forward.xyz+v.xy.x*camera.right.xyz+v.xy.y*camera.up.xyz);
+    let sun=camera.sun.xyz;
     let night=camera.mode.x;
     let y=max(0.,ray.y);
     let deep=mix(vec3f(0.093,0.284,0.575),vec3f(0.001,0.003,0.011),night);
@@ -138,6 +143,7 @@ struct Out {
     let is_tree=(o.flags&128u)!=0u;
     // A canopy shares diffuse light across intersecting planes.
     let n=select(select(-o.normal,o.normal,dot(o.normal,v)>=0.),vec3f(0.,1.,0.),is_tree);
+    let sun=camera.sun.xyz;
     let night=camera.mode.x;
     let tunnel=camera.mode.y;
     let day=(1.-night)*(1.-tunnel);
@@ -145,7 +151,7 @@ struct Out {
     if(day>0.){exposed=visibility(o.world,n);}
     let sunlit=max(dot(sun,n),0.)*exposed;
     let ambient=vec3f(0.38,0.45,0.54)*(0.75+n.y*0.25)*(0.84+0.16*exposed);
-    let main=ambient+vec3f(0.93,0.81,0.68)*sunlit;
+    let main=ambient+mix(vec3f(0.93,0.81,0.68),vec3f(1.,0.47,0.20),camera.sun.w)*sunlit;
     let dark=mix(vec3f(0.083,0.101,0.17),vec3f(0.21,0.2,0.19),tunnel);
     var irradiance=mix(dark,main,day);
     let ray=o.world-camera.lamp.xyz;

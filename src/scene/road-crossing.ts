@@ -1,56 +1,9 @@
 import * as T from 'three'
 import {aspect,phase,cycle,walkStart,walkEnd,type Crossing} from './road-flow.ts'
-import type {Batch} from './geometry.ts'
-import type {Control} from './road-features.ts'
+import {countdown,signalLayout,signalKey,headHeight,lensPitch,type SignalSite as Site} from './street-signals.ts'
+export {fixtures} from './street-signals.ts'
 
-const cream=0xe5e2d6,casing=0x22282a
-type Site=Crossing&{control?:Control}
-const countdown=(c:Site)=>c.control==='signal'&&c.forward+c.back>=6
-const face=new T.CylinderGeometry(.169,.169,.058,18).rotateX(Math.PI/2)
-const shade=new T.CylinderGeometry(.184,.197,.288,14,1,true,-Math.PI/2,Math.PI)
-  .rotateX(-Math.PI/2)
-const curb=(c:Crossing,sign:number)=>sign*(c.width*.5+(sign<0&&c.divided?.12:.62))
-const centre=(c:Crossing,sign:number)=>sign*(c.width-.62)*.5*(1-(sign>0?c.forward:c.back)/(c.forward+c.back))
-// Three horizontal lenses facing upstream. The opposite pavement carries
-// its own pedestrian signal at eye level and a yellow call button.
-export function fixtures(b:Batch,c:Site){
-  if(c.control==='uncontrolled')return
-  const {x,y,z,dx,dz}=c,yaw=Math.atan2(dx,dz)
-  const block=(s:number,q:number,h:number,w:number,r:number,d:number,color:number)=>{
-    b.block('base',x+dx*s-dz*q,y+h+s*c.grade,z+dz*s+dx*q,w,r,d,color,yaw)
-  }
-  const mat=new T.Matrix4()
-  const panels=countdown(c)?[2.6,2.2,1.78]:[2.6,2.2]
-  for(const sign of [1,-1]){
-    const q=curb(c,sign),s=sign*2.54
-    if(sign>0?c.forward:c.back){
-      const target=centre(c,sign)
-      block(s,q,3.22,.17,6.45,.17,0x8b9392)
-      block(s,q,.52,.29,1.06,.29,0x62686a)
-      block(s,(q+target)*.5-sign*.65,6.17,Math.abs(q-target)+1.48,.14,.14,0x8c9091)
-      block(s,target,5.96,.093,.52,.086,casing)
-      block(s,target,5.66,1.51,.53,.25,casing)
-      mat.makeRotationY(yaw+(sign<0?Math.PI:0))
-      for(const i of [-1,0,1]){
-        const across=target+i*.469
-        const lens=(setback:number)=>{
-          const t=s-sign*setback
-          return mat.setPosition(x+dx*t-dz*across,y+5.66+s*c.grade,z+dz*t+dx*across)
-        }
-        b.add(face,'rubber',lens(.143),0x0d1315)
-        b.add(shade,'rubber',lens(.297),0x1b2023)
-      }
-    }else if(c.control!=='junction')block(s,q,1.51,.1,3.02,.1,0x828684)
-    if(c.control==='junction')continue
-    for(const h of panels){
-      block(s,q-sign*.21,h,.25,.393,.395,casing)
-      block(s,q-sign*.342,h,.026,.354,.353,0x10141a)
-      block(s,q-sign*.4,h+.183,.19,.027,.395,0x191b20)
-    }
-    block(s,q-sign*.135,1.06,.16,.33,.17,0xe4bc38)
-  }
-}
-
+const cream=0xe5e2d6
 // Wait on the footway, cross with an individual stride, and walk away
 // along the opposite footway. The final walkers clear before traffic moves.
 export function walking(time:number,width:number,id:number){
@@ -130,8 +83,8 @@ export function secondsLeft(t:number){
   return Math.ceil(k<walkStart?walkStart-k:k<walkEnd?walkEnd-k:cycle+walkStart-k)
 }
 export class RoadCrossings{
-  private lights=new T.InstancedMesh(new T.SphereGeometry(.155,12,8),new T.MeshBasicMaterial(),660)
-  private leds=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),3600)
+  private lights=new T.InstancedMesh(new T.CylinderGeometry(.157,.157,.085,18).rotateX(Math.PI/2),new T.MeshBasicMaterial(),1200)
+  private leds=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),5000)
   private walkers=new T.InstancedMesh(new T.CylinderGeometry(.426,.49,1,7),new T.MeshStandardMaterial({roughness:.85}),4800)
   private shape=new T.Object3D()
   private color=new T.Color()
@@ -150,7 +103,12 @@ export class RoadCrossings{
   }
   index(rows:Iterable<{crossing?:Crossing}[]>){
     this.points.clear()
-    for(const tile of rows)for(const lane of tile)if(lane.crossing)this.points.add(lane.crossing)
+    const seen=new Set<string>()
+    for(const tile of rows)for(const {crossing:c} of tile){
+      if(!c||this.points.has(c)||!signalLayout(c).length)continue
+      const key=signalKey(c)
+      if(!seen.has(key)){this.points.add(c);seen.add(key)}
+    }
     this.pairs=crossingPairs(this.points)
     this.last=NaN
   }
@@ -162,7 +120,7 @@ export class RoadCrossings{
     const tick=phase(time),green=tick>=walkStart&&tick<walkEnd
     for(const c of this.points){
       const dist=(x-c.x)**2+(z-c.z)**2
-      if(dist>380**2||!c.visible.visible)continue
+      if(!c.visible.visible)continue
       const {dx,dz}=c,yaw=Math.atan2(dx,dz)
       let pose:ReturnType<typeof walkerLocation>
       const draw=(s:number,q:number,y:number,w:number,h:number,d:number,col:number,light=false,tilt=0)=>{
@@ -181,16 +139,49 @@ export class RoadCrossings{
         if(light)this.color.multiplyScalar(2.7)
         m.setColorAt(m.count++,this.color)
       }
-      for(const sign of [1,-1]){
-        const s=sign*2.54
-        if(sign>0?c.forward:c.back){
-          const light=aspect(time,c.axis)
-          const i=light==='red'?-1:light==='amber'?0:1
-          draw(s-sign*.176,centre(c,sign)+sign*i*.469,5.66,1,1,.21,i===0?0xffae1d:i<0?0xff2009:0x00e770,true)
+      const light=aspect(time,c.axis)
+      for(const {sign,s,heads,arrow,q:kerb} of signalLayout(c)){
+        const base=c.y+c.grade*s
+        for(const r of heads){
+          const i=light==='red'?0:light==='amber'?1:arrow?3:2
+          const target=r+sign*(i-(arrow?1.5:1))*lensPitch
+          draw(s-sign*.176,target,headHeight+sign*.176*c.grade,1,1,.24,
+            light==='amber'?0xffae1d:light==='red'?0xff2009:0x00e770,true)
+          // The game has a shared through/left movement. Do not invent
+          // an extra green phase that the traffic simulation cannot follow.
+          if(arrow&&light==='green'){
+            const m=this.leds
+            this.color.setHex(0x00eb77).multiplyScalar(2.75)
+            for(const wing of [0,-1,1]){
+              if(m.count>=m.instanceMatrix.count)break
+              const q=r+sign*(lensPitch*.5-(wing?.061:0)),t=s-sign*.176
+              this.shape.position.set(c.x+dx*t-dz*q,base+headHeight+wing*.043,c.z+dz*t+dx*q)
+              this.shape.scale.set(wing?.134:.241,.039,.013)
+              this.shape.rotation.set(0,yaw,-wing*sign*.768,'YXZ')
+              this.shape.updateMatrix()
+              m.setMatrixAt(m.count,this.shape.matrix)
+              m.setColorAt(m.count++,this.color)
+            }
+          }
         }
         if(dist>205**2||c.control==='junction')continue
-        const q=curb(c,sign)-sign*.365,base=c.y+c.grade*s
+        const q=kerb-sign*.365
         this.color.setHex(green?0x15f686:0xeb2017).multiplyScalar(2.65)
+        // Seoul smart crossings repeat the pedestrian phase in the paving.
+        // https://mediahub.seoul.go.kr/archives/2000416
+        // Use wide marked crossings as a proxy. Leave the median free.
+        if(c.control==='signal'&&c.width>=14&&!(sign<0&&c.divided)&&dist<150**2){
+          const m=this.leds,r=sign*(c.width*.5+.266)
+          this.shape.rotation.set(-Math.atan(c.grade),yaw,0,'YXZ')
+          this.shape.scale.set(.112,.022,.722)
+          for(const t of [-1.14,-.38,.38,1.14]){
+            if(m.count>=m.instanceMatrix.count)break
+            this.shape.position.set(c.x+dx*t-dz*r,c.y+.168+c.grade*t,c.z+dz*t+dx*r)
+            this.shape.updateMatrix()
+            m.setMatrixAt(m.count,this.shape.matrix)
+            m.setColorAt(m.count++,this.color)
+          }
+        }
         const led=(u:number,h:number,w:number,r:number,angle=0)=>{
           const m=this.leds
           if(m.count>=m.instanceMatrix.count)return

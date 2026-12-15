@@ -148,6 +148,11 @@ try{
       return instance.exports.travel(10,12,2)
     })
     assert.equal(distance,22,'cached WASM integrates displacement offline')
+    const campus=await offline.page.evaluate(async()=>{
+      const ways=await (await fetch('./data/seoul-campus.json')).json()
+      return ['steps','footway','service'].every(kind=>ways.some(w=>w[1]===kind))
+    })
+    assert.ok(campus,'campus paths and access roads are available offline')
     await noInvite(offline.page)
   })
 }finally{await browser.close()}

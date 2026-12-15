@@ -9,17 +9,18 @@ const ivory=0xecebe5,metal=0xd1d5d3
 /** The moulded pan, lumbar curve and upright back form a continuous shell.
  * The softer insert narrows near the top of the back and around the lip. */
 export function woojinBench(m:CoachMesh,f:TrainSpec,s:number,a:number,b:number){
-  const seats=lineFiveBench(a,b)
+  const seats=lineFiveBench(a,b,s)
   if(!seats.length)return
   const mid=(a+b)/2,half=f.width/2,y=f.floor
   const x=(d:number)=>s*(half-d)
   const pt=(d:number,h:number,z:number):V=>[x(d),y+h,z]
   const begin=seats[0].from,end=seats.at(-1)!.to
-  const color=seats[0].color
   m.box(rail,0x909799,pt(.317,.31,mid),[.355,.118,end-begin-.07])
   if(!m.detailed){
-    m.box(lining,color,pt(.396,.402,mid),[.452,.088,end-begin])
-    m.box(lining,color,pt(.171,.601,mid),[.083,.412,end-begin])
+    for(const {color,from,to} of seats){
+      m.box(lining,color,pt(.396,.402,(from+to)/2),[.452,.088,to-from])
+      m.box(lining,color,pt(.171,.601,(from+to)/2),[.083,.412,to-from])
+    }
     return
   }
   const section:UV[]=[[.122,.817],[.152,.821],[.169,.805],[.18,.756],[.194,.643],
@@ -43,6 +44,7 @@ export function woojinBench(m:CoachMesh,f:TrainSpec,s:number,a:number,b:number){
     if(seat.color===lineFiveSeats.pregnant){
       m.housing(rail,0xb7b9b5,pt(.123,1.032,c),[.014,.366,.361],.02,'x')
       m.sticker(sticker,placard.ad5,sideAt(x(.132)),c,y+1.032,s*.311,.307)
+      m.sticker(sticker,placard.maternityFloor,(u,v)=>[s*(half-.828-v),y+.007,c-s*u],0,0,.432,.362)
     }
   }
   if(seats.length===6){

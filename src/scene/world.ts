@@ -3,6 +3,7 @@ import {openEnd} from '../train/automated.ts'
 import {riverSurface} from './riverside.ts'
 import {updateGyeongwonCrossings} from './gyeongwon-river.ts'
 import * as T from 'three'
+import {updateStreetWalkers,disposeStreetWalkers} from './street-walkers.ts'
 import {Passengers} from './passengers.ts'
 import {passengerSeat} from '../train/saloon-profile.ts'
 import {updateWayside} from './wayside.ts'
@@ -31,13 +32,14 @@ import {Traffic} from './traffic.ts'
 import {IntercityTraffic} from './intercity.ts'
 import {airportLight} from './airport-stations.ts'
 import {gwangmyeongLayout} from './gwangmyeong.ts'
-import {Flight} from './flight.ts'
+import {Flight,type FlightMode} from './flight.ts'
 import {RiverBus} from './riverbus.ts'
 import {Rivers} from './rivers.ts'
 
 const worldUp=new T.Vector3(0,1,0)
 const len=60
-const viewSettings={passenger:65,cab:68,window:61,exterior:53,front:67,drone:57,free:66}
+function airborneView(mode:CameraType):mode is FlightMode{return mode==='free'||mode==='drone'||mode==='glide'}
+const viewSettings={passenger:65,cab:68,window:61,exterior:53,front:67,drone:57,free:66,glide:80}
 const skyBlue=new T.Color(0x91b2ca),night=new T.Color(0x17283c),dusk=new T.Color(0xb38f88)
 const dark=new T.Color(0x060910),inside=new T.Color(0x101a23)
 const sunlit=new T.Color(0xfff4e5),sunset=new T.Color(0xffc8a0),moonlit=new T.Color(0x94b6ef)
@@ -63,8 +65,27 @@ export class RailWorld {
   private city:Skyline
   private rivers:Rivers
   private flight:Flight
-  get flying(){return this.mode==='free'||this.mode==='drone'}
-  get audioMode(){return this.mode==='free'||this.mode==='drone'?'exterior':this.mode}
+  get glide(){return this.flight.glide}
+  private gaze=new T.Vector2()
+  private gazeTarget=new T.Vector2()
+  followMouse(x:number,y:number){
+    // Ease in near the centre so small pointer movements leave the line visible.
+    const curve=(v:number)=>Math.sign(v)*Math.pow(clamp((Math.abs(v)-.055)/.945,0,1),1.35)
+    this.gazeTarget.set(curve(x),curve(y))
+  }
+  releaseMouse(){
+    this.gazeTarget.set(0,0)
+    this.gaze.set(0,0)
+  }
+  trackMouse(dt:number){
+    if(!prefs.mouseLook||this.desk||this.sim.derailment){this.releaseMouse();return}
+    const {x,y}=this.gaze
+    this.gaze.lerp(this.gazeTarget,1-Math.exp(-12*dt))
+    if(this.mode==='glide')this.flight.look(this.mode,this.gaze.x*230*dt,this.gaze.y*150*dt)
+    else if(airborneView(this.mode))this.flight.look(this.mode,(this.gaze.x-x)*185,(this.gaze.y-y)*105)
+  }
+  get flying(){return airborneView(this.mode)}
+  get audioMode(){return airborneView(this.mode)?'exterior':this.mode}
   get audibility(){
     if(!this.flying)return 1
     let nearest=Infinity
@@ -72,7 +93,7 @@ export class RailWorld {
     return Math.min(1,25/Math.sqrt(nearest+1))
   }
   moveFlight(dt:number,held:(key:string)=>boolean){
-    if(this.mode==='free'||this.mode==='drone')this.flight.move(this.mode,dt,held)
+    if(airborneView(this.mode))this.flight.move(this.mode,dt,held)
   }
   traffic?:Traffic
   private intercity?:IntercityTraffic
@@ -130,7 +151,7 @@ export class RailWorld {
     if(this.course.line.code.startsWith('K')){this.camera.far=13000;this.camera.updateProjectionMatrix()}
     this.city=new Skyline(this.scene,this.kit,this.course)
     this.flight=new Flight(this.course,(x,z)=>this.course.line.code.startsWith('K')
-      ?Math.max(this.city.ground(x,z),riverSurface(x,z)):this.city.ground(x,z))
+      ?Math.max(this.city.ground(x,z),riverSurface(x,z)):this.city.ground(x,z),(x,z)=>this.city.roof(x,z))
     this.rivers=new Rivers(this.course,this.kit,this.scene)
     if(this.course.line.code.startsWith('K'))this.riverBus=new RiverBus(this.scene)
     this.scene.fog=this.fog
@@ -280,7 +301,7 @@ export class RailWorld {
   }
   turnHead(left:number,up:number){
     const gain=Math.min(1,this.camera.fov/65)
-    if(this.mode==='free'||this.mode==='drone')this.flight.look(this.mode,-left*gain/.005,-up*gain/.004)
+    if(airborneView(this.mode))this.flight.look(this.mode,-left*gain/.005,-up*gain/.004)
     else this.look(left*gain/.00435,up*gain/.0038)
   }
   private baseFov(){
@@ -296,15 +317,16 @@ export class RailWorld {
     }
   }
   look(dx:number,dy:number){
-    if(this.mode==='free'||this.mode==='drone')return this.flight.look(this.mode,dx,dy)
+    if(airborneView(this.mode))return this.flight.look(this.mode,dx,dy)
     this.rot.x+=dx*.00435;this.rot.y=clamp(this.rot.y+dy*.0038,-1.18,1.18)
     if(this.mode==='cab')this.rot.x=clamp(this.rot.x,-2.10,2.10)
     else if(this.mode==='front')this.rot.x=clamp(this.rot.x,-1.46,1.46)
   }
   switchTo(mode:CameraType){
-    if(mode==='free'||mode==='drone'||this.flying)this.core=-999
-    if(mode==='free'||mode==='drone'){
-      this.flight.reset(mode,this.sim.position,mode==='free'&&this.mode==='drone'?this.camera:undefined)
+    this.releaseMouse()
+    if(airborneView(mode)||this.flying)this.core=-999
+    if(airborneView(mode)){
+      this.flight.reset(mode,this.sim.position,mode==='free'&&this.flying&&this.mode!=='free'?this.camera:undefined)
     }
     this.desk=false
     this.mode=mode;this.fov=0;this.rot={x:0,y:0};this.offset=0;this.seat=0
@@ -336,7 +358,8 @@ export class RailWorld {
     this.fov=six?-34:-36
   }
   reset(){
-    if(this.mode==='free'||this.mode==='drone')this.flight.reset(this.mode,this.sim.position)
+    this.releaseMouse()
+    if(airborneView(this.mode))this.flight.reset(this.mode,this.sim.position)
     this.desk=false
     this.fov=0;this.rot={x:0,y:0};this.offset=0;this.seat=0
   }
@@ -369,7 +392,7 @@ export class RailWorld {
   }
   private advance(){
     this.updateDay()
-    if(this.mode==='free'||this.mode==='drone')this.flight.update(this.mode,this.sim.position)
+    if(airborneView(this.mode))this.flight.update(this.mode,this.sim.position)
     const c=this.course,d=this.flying?this.flight.distance:this.sim.position,key=Math.floor(d/len)
     if(key!==this.core){
       this.core=key
@@ -450,9 +473,10 @@ export class RailWorld {
     camera.near=clamp((altitude-20)*.023,.035,8)
     camera.updateProjectionMatrix()
     const face=sim.stopped?sim.current.side:mix(sim.current.side,sim.target.side,smoothstep(.24,.76,sim.progress))
-    const turn=this.rot.x-portrait*.1
-    const tilt=this.rot.y
-    if(mode==='drone'||mode==='free'){
+    const gain=Math.min(1,camera.fov/65)
+    const turn=this.rot.x-portrait*.1-this.gaze.x*1.08*gain
+    const tilt=this.rot.y-this.gaze.y*.57*gain
+    if(airborneView(mode)){
       this.eyeDistance=this.flight.distance
       this.flight.place(camera,mode)
     }else if(mode==='exterior'){
@@ -659,11 +683,11 @@ export class RailWorld {
     const hit=trainContact(this.train,this.traffic,this.intercity)
     if(hit)s.derail('collision',hit.car,hit.side)
   }
-  render(now=performance.now()){
+  render(now=performance.now(),unloading=0){
     if(!this.loaded||this.closed)return
     if(prefs.quality==='auto'&&this.resolution.sample(now))this.resize()
     this.advance();this.locate()
-    this.passengers?.update(this.train,this.sim,this.listenerCar,this.camera.position,prefs.passengers)
+    this.passengers?.update(this.train,this.sim,this.listenerCar,this.camera.position,prefs.passengers,unloading)
     this.lights()
     if(this.sim.derailment?.cause!=='collision'){
       this.traffic?.update(this.sim.position,this.sim.elapsed)
@@ -672,6 +696,7 @@ export class RailWorld {
     if(this.riverBus){
       const s=this.sim
       const clock=s.plan.service?s.serviceTime:s.environmentStart/1000+9*3600+s.elapsed
+      updateStreetWalkers(this.kit,this.scene,this.camera.position,s.elapsed,clock,prefs.passengers,prefs.quality==='low')
       this.riverBus.update(this.camera.position,clock,this.day,prefs.quality==='low')
     }
     if(prefs.quality!=='low')this.rivers.reflect(this.renderer,this.camera,this.flying?this.eyeDistance:this.sim.position,this.day)
@@ -689,6 +714,7 @@ export class RailWorld {
     this.saloonMonitor?.dispose()
     this.weather?.dispose()
     this.intercity?.dispose()
+    disposeStreetWalkers(this.kit)
     this.city.dispose();this.riverBus?.dispose();this.rivers.dispose();this.traffic?.dispose();this.train?.dispose();this.env?.dispose();this.daylightEnv?.dispose();this.pmrem?.dispose()
     this.direct.shadow.dispose();this.lamp.shadow.dispose()
     this.localEnv?.dispose();this.shadowPlane.dispose()

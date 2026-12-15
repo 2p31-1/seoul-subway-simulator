@@ -8,6 +8,7 @@ import {donghoApproach,hallimLevel,hanDeckFloor} from './han-crossings.ts'
 import {gyeongwonOverpass} from './gyeongwon-road.ts'
 import {oksuRoadLevel} from './oksu-bank.ts'
 import {ttukseomRoadLevel} from './ttukseom.ts'
+import {campusLinks} from './campus.ts'
 import {surveyRoads} from './road-survey.ts'
 
 // The DEM is coarser than a carriageway. Account for the high side of a
@@ -197,6 +198,7 @@ export class RoadGrade{
       if(!source)continue
       const rows=corrected(source)
       for(let n=0;n<rows.length;n++){
+        if(campusLinks.has(rows[n]))continue
         const edge=this.edge(rows[n])
         if(rows[n]!==source[n])this.edges.set(source[n],edge)
       }

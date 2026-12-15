@@ -17,9 +17,12 @@ export function lineFiveCollector(lead:string,index:number){
 }
 
 export const lineFiveSeats={ordinary:0xb67bc2,pregnant:0xe491ba,accessible:0x90c6da,priority:0xe5bf62}
-export function lineFiveBench(a:number,b:number){
+export function lineFiveBench(a:number,b:number,side=1){
   const mid=(a+b)/2
-  const priority=b-a<2,accessible=Math.abs(mid)<1
+  // The four pale blue seats sit between two wider pink ones on ONE row.
+  // https://mediahub.seoul.go.kr/archives/2003699
+  // https://news.seoul.go.kr/traffic/archives/27958
+  const priority=b-a<2,accessible=side===1&&Math.abs(mid)<1
   const count=priority?Math.min(3,Math.floor((b-a)/.48)):6
   let z=mid-.24*count-(accessible?.05:0)
   return Array.from({length:count},(_,j)=>{

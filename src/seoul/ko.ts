@@ -26,7 +26,7 @@ const labels:Record<string,string>={
   'Stops and current position (L)':'정차역과 현재 위치 (L)','Simulation speed (T)':'시간 배속 (T)','Pause (P)':'일시 정지 (P)',
   'Toggle sound (M)':'소리 전환 (M)','Toggle HUD (H)':'계기판 전환 (H)','Menu (Esc)':'메뉴 (Esc)',
   'Show my position on the network map (G)':'노선도에서 위치 보기 (G)','Previous car':'앞 차량','Next car':'뒤 차량',
-  'Switch between riding and driving (C)':'운전 전환 (C)','Emergency brake (B)':'비상 제동 (B)',
+  'Switch between riding and driving (C)':'운전 전환 (C)','Emergency brake (B)':'비상 제동 (1, B, /)',
   'Reduce power or increase braking (↓ / S)':'제동 (S)','Reduce braking or increase power (↑ / W)':'가속 (W)',
   'Coast (N)':'타행 (N)','Speed limit (km/h)':'제한 속도 (km/h)','Show HUD':'계기판 표시',
 }

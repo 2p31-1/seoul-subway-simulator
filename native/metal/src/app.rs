@@ -1,10 +1,13 @@
 use crate::{Drive, Route, View, render::Renderer};
-use std::{sync::Arc, time::Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 use winit::{
     application::ApplicationHandler,
     dpi::{LogicalSize, PhysicalPosition},
-    event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
-    event_loop::{ActiveEventLoop, EventLoop},
+    event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{KeyCode, PhysicalKey},
     window::{Window, WindowId},
 };
@@ -44,8 +47,51 @@ impl Game {
         use KeyCode::*;
         let (key, i) = self.selection;
         let stops = &self.routes[key].stops;
+        let digit = [
+            Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+            Numpad0, Numpad1, Numpad2, Numpad3, Numpad4, Numpad5, Numpad6, Numpad7, Numpad8,
+            Numpad9,
+        ]
+        .iter()
+        .position(|v| *v == k)
+        .map(|n| n % 10);
+        if let Some(n) = digit {
+            let digits = &mut self.drive.menu_digits;
+            let max = match digits.len() {
+                0 => 2,
+                1 if digits == "2" => 3,
+                2 => 5,
+                _ => 9,
+            };
+            if n <= max {
+                digits.push((b'0' + n as u8) as char);
+            }
+            if digits.len() == 4 {
+                let time = format!("{}:{}", &digits[..2], &digits[2..]);
+                if let Some(minutes) = crate::parse_time(&time) {
+                    self.drive.menu_minutes = minutes;
+                }
+                digits.clear();
+            }
+            return;
+        }
         match k {
+            Backspace => {
+                self.drive.menu_digits.pop();
+            }
             Tab | Escape => self.drive.menu = false,
+            KeyY => self.drive.menu_follow = !self.drive.menu_follow,
+            KeyH | KeyJ | KeyK | KeyL => {
+                self.drive.menu_digits.clear();
+                let delta = match k {
+                    KeyH => -60,
+                    KeyJ => 60,
+                    KeyK => -1,
+                    _ => 1,
+                };
+                self.drive.menu_minutes =
+                    (i32::from(self.drive.menu_minutes) + delta).rem_euclid(1440) as u16;
+            }
             ArrowLeft | ArrowRight => {
                 let n = self.routes.len();
                 let next = (key + if k == ArrowRight { 2 } else { n - 2 }) % n;
@@ -76,7 +122,7 @@ impl Game {
                     .unwrap_or(0);
                 self.selection = (next, index);
             }
-            Enter | NumpadEnter => {
+            Enter | NumpadEnter if self.drive.menu_digits.is_empty() => {
                 self.key = key;
                 self.drive.place(&stops[i]);
             }
@@ -111,7 +157,12 @@ impl Game {
             return;
         }
         if self.drive.menu {
-            if !repeat || matches!(k, ArrowLeft | ArrowRight | ArrowUp | ArrowDown) {
+            if !repeat
+                || matches!(
+                    k,
+                    ArrowLeft | ArrowRight | ArrowUp | ArrowDown | KeyH | KeyJ | KeyK | KeyL
+                )
+            {
                 self.selector(k);
             }
             return;
@@ -127,6 +178,10 @@ impl Game {
         }
         if k == Tab {
             self.selection = (self.key, self.nearest(self.key, self.drive.position));
+            self.drive.menu_digits.clear();
+            self.drive.menu_minutes = self.drive.departure;
+            self.drive.menu_follow = self.drive.follow;
+            self.drive.cursor_target = None;
             self.drive.menu = true;
             self.reset_keys();
             return;
@@ -138,6 +193,8 @@ impl Game {
             k,
             KeyF | KeyN
                 | KeyB
+                | Digit1
+                | Numpad1
                 | Slash
                 | KeyD
                 | Space
@@ -166,7 +223,7 @@ impl Game {
             return;
         }
         match k {
-            KeyB | Slash => d.power(-9),
+            Digit1 | Numpad1 | KeyB | Slash => d.power(-9),
             KeyN => d.power(0),
             KeyF => d.dispatch(&self.routes[self.key]),
             KeyR => {
@@ -186,7 +243,11 @@ impl Game {
             F3 => d.fps = if d.fps.is_some() { None } else { Some(0.) },
             KeyP => d.paused = !d.paused,
             KeyH => d.hud = !d.hud,
-            KeyL => d.night = !d.night,
+            KeyL => d.shift_lighting(),
+            KeyY => {
+                d.follow = !d.follow;
+                d.cursor_target = None;
+            }
             KeyM => d.muted = !d.muted,
             KeyU => d.lights = !d.lights,
             KeyO => d.fog_lights = !d.fog_lights,
@@ -194,10 +255,10 @@ impl Game {
             KeyD | Space => d.toggle_doors(&self.routes[self.key]),
             PageUp => d.move_eye(0.025, self.shift),
             PageDown => d.move_eye(-0.025, self.shift),
-            Digit1 => d.view(View::Cab),
-            Digit2 => d.view(View::Front),
-            Digit3 => d.view(View::Chase),
-            Digit4 => d.view(View::Drone),
+            Digit2 | Numpad2 => d.view(View::Cab),
+            Digit3 | Numpad3 => d.view(View::Front),
+            Digit4 | Numpad4 => d.view(View::Chase),
+            Digit5 | Numpad5 => d.view(View::Drone),
             _ => (),
         }
     }
@@ -210,6 +271,7 @@ impl Game {
             || self.right
             || self.up
             || self.down
+            || d.cursor_target.is_some()
             || self.hold.is_some()
             || d.fps.is_some()
             || (!d.paused
@@ -241,6 +303,7 @@ impl Game {
                 (self.right as i32 - self.left as i32) as f32 * dt as f32 * 1.25,
                 (self.up as i32 - self.down as i32) as f32 * dt as f32,
             );
+            d.follow_step(dt);
             d.advance(&self.routes[self.key], dt);
         }
     }
@@ -255,7 +318,14 @@ impl Game {
             if index >= 0 {
                 self.station(index as usize)
             }
-        } else if (240.0..650.).contains(&x) && (385.0..437.).contains(&y) {
+        } else if (464.0..672.).contains(&x) && (348.0..386.).contains(&y) {
+            self.selector(
+                [KeyCode::KeyH, KeyCode::KeyJ, KeyCode::KeyK, KeyCode::KeyL]
+                    [((x - 464.) / 52.) as usize],
+            );
+        } else if (244.0..675.).contains(&x) && (397.0..435.).contains(&y) {
+            self.selector(KeyCode::KeyY);
+        } else if (240.0..650.).contains(&x) && (298.0..341.).contains(&y) {
             self.selector(if x < 296. {
                 KeyCode::ArrowLeft
             } else if x < 394. {
@@ -283,6 +353,14 @@ struct App {
 }
 
 impl ApplicationHandler for App {
+    fn new_events(&mut self, el: &ActiveEventLoop, cause: StartCause) {
+        if matches!(cause, StartCause::ResumeTimeReached { .. })
+            && let Some(w) = &self.window
+        {
+            el.set_control_flow(ControlFlow::Wait);
+            w.request_redraw();
+        }
+    }
     fn resumed(&mut self, el: &ActiveEventLoop) {
         if self.window.is_some() {
             return;
@@ -315,10 +393,14 @@ impl ApplicationHandler for App {
                 | WindowEvent::Resized(_)
                 | WindowEvent::Occluded(false)
                 | WindowEvent::Focused(_)
-        ) || (self.drag && matches!(&event, WindowEvent::CursorMoved { .. }))
+        ) || ((self.drag || g.drive.follow && !g.drive.menu && !g.drive.help)
+            && matches!(&event, WindowEvent::CursorMoved { .. }))
         {
             if !g.continuous() {
-                self.previous = Instant::now();
+                let now = Instant::now();
+                g.drive
+                    .clock_step(now.duration_since(self.previous).as_secs_f64());
+                self.previous = now;
             }
             renderer.invalidate_ui();
             window.request_redraw();
@@ -336,8 +418,12 @@ impl ApplicationHandler for App {
             }
             WindowEvent::RedrawRequested => {
                 let now = Instant::now();
-                let dt = now.duration_since(self.previous).as_secs_f64().min(0.1);
+                let elapsed = now.duration_since(self.previous).as_secs_f64();
                 self.previous = now;
+                let dt = elapsed.min(0.1);
+                if !g.continuous() {
+                    g.drive.clock_step(elapsed - dt);
+                }
                 g.tick(dt);
                 if self.frames.is_none() {
                     if g.drive.muted {
@@ -376,7 +462,16 @@ impl ApplicationHandler for App {
                     );
                     el.exit()
                 } else if again {
+                    el.set_control_flow(ControlFlow::Wait);
                     window.request_redraw();
+                } else if !g.drive.menu && !g.drive.help && !g.drive.paused {
+                    // Idle trains need only one redraw on each clock tick.
+                    let until = 1. - g.drive.clock.fract();
+                    el.set_control_flow(ControlFlow::WaitUntil(
+                        now + Duration::from_secs_f64(until),
+                    ));
+                } else {
+                    el.set_control_flow(ControlFlow::Wait);
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
@@ -399,8 +494,18 @@ impl ApplicationHandler for App {
                     );
                 }
             }
+            WindowEvent::CursorLeft { .. } => {
+                g.drive.cursor_target = None;
+                self.drag = false;
+            }
             WindowEvent::CursorMoved { position, .. } => {
-                if self.drag && !g.drive.menu && !g.drive.help {
+                if g.drive.follow && !self.drag {
+                    let size = window.inner_size();
+                    g.drive.aim(
+                        2. * position.x as f32 / size.width.max(1) as f32 - 1.,
+                        1. - 2. * position.y as f32 / size.height.max(1) as f32,
+                    );
+                } else if self.drag && !g.drive.menu && !g.drive.help {
                     let scale = g.drive.fov.min(65.).to_radians()
                         / window.inner_size().height.max(1) as f32;
                     g.drive.look(
@@ -867,13 +972,119 @@ mod tests {
     }
 
     #[test]
+    fn emergency_and_camera_digits_cancel_held_traction() {
+        let mut g = session("K3");
+        for k in [Digit1, Numpad1] {
+            tap(&mut g, Numpad5);
+            g.keyboard(KeyW, true, false);
+            tap(&mut g, k);
+            g.tick(2.);
+            assert_eq!(g.drive.notch, -9);
+            assert_eq!(g.drive.view, View::Drone);
+            assert!(g.hold.is_none());
+            tap(&mut g, KeyN);
+        }
+        for (key, v) in [
+            (Numpad2, View::Cab),
+            (Numpad3, View::Front),
+            (Numpad4, View::Chase),
+            (Numpad5, View::Drone),
+        ] {
+            tap(&mut g, key);
+            assert_eq!(g.drive.view, v);
+        }
+    }
+
+    #[test]
+    fn smooth_cursor_follow_is_optional_and_cancellable() {
+        let mut g = session("K3");
+        g.drive.aim(1., 1.);
+        g.tick(0.1);
+        assert_eq!(g.drive.yaw, 0.);
+        tap(&mut g, KeyY);
+        g.drive.aim(0.7, -0.5);
+        assert!(g.continuous());
+        g.tick(0.05);
+        assert!(g.drive.yaw > 0. && g.drive.yaw < 0.805 && g.drive.pitch < 0.);
+        g.tick(1.);
+        assert!(!g.continuous());
+        tap(&mut g, KeyR);
+        assert_eq!(g.drive.yaw, 0.);
+        tap(&mut g, KeyY);
+        g.drive.aim(0.3, 1.);
+        assert!(!g.drive.follow && g.drive.cursor_target.is_none());
+    }
+
+    #[test]
+    fn menu_preserves_choices_and_clock_runs_across_midnight() {
+        assert_eq!(crate::parse_time("23:59"), Some(1439));
+        for invalid in ["24:00", "12:60", "5:00", "--:--"] {
+            assert_eq!(crate::parse_time(invalid), None);
+        }
+        let mut g = session("K3");
+        g.drive.start_time(0);
+        tap(&mut g, Tab);
+        tap(&mut g, KeyK);
+        tap(&mut g, KeyY);
+        assert_eq!(g.drive.menu_minutes, 1439);
+        tap(&mut g, Escape);
+        assert_eq!(g.drive.clock, 0.);
+        assert!(!g.drive.follow);
+        tap(&mut g, Tab);
+        g.click(575., 365.);
+        g.click(330., 415.);
+        tap(&mut g, ArrowRight);
+        tap(&mut g, KeyV);
+        tap(&mut g, Enter);
+        assert_eq!(g.drive.clock, 86340.);
+        assert!(g.drive.follow);
+        g.tick(65.);
+        assert_eq!(g.drive.clock, 5.);
+        tap(&mut g, KeyP);
+        g.tick(4.);
+        tap(&mut g, KeyP);
+        assert_eq!(g.drive.clock, 5.);
+        tap(&mut g, Tab);
+        g.tick(30.);
+        assert_eq!(g.drive.clock, 5.);
+        assert_eq!(g.drive.menu_minutes, 1439);
+        tap(&mut g, KeyL);
+        tap(&mut g, KeyJ);
+        tap(&mut g, KeyH);
+        assert_eq!(g.drive.menu_minutes, 0);
+        tap(&mut g, Escape);
+        assert_eq!(g.drive.departure, 1439);
+        for (hh, shade) in [(0, 1.), (6, 0.5), (12, 0.), (18, 0.5), (22, 1.)] {
+            g.drive.start_time(hh * 60);
+            assert_eq!(g.drive.darkness(), shade);
+        }
+    }
+
+    #[test]
+    fn menu_accepts_hhmm_digits_without_activating_driving_keys() {
+        let mut g = session("K3");
+        tap(&mut g, Tab);
+        for key in [Digit2, Digit4, Backspace, Numpad1, Numpad8, Numpad3] {
+            tap(&mut g, key);
+        }
+        tap(&mut g, Enter);
+        assert!(g.drive.menu);
+        tap(&mut g, Digit5);
+        tap(&mut g, Enter);
+        assert!(!g.drive.menu);
+        assert_eq!(g.drive.departure, 18 * 60 + 35);
+        assert_eq!(g.drive.view, View::Cab);
+        assert_eq!(g.drive.notch, 0);
+    }
+
+    #[test]
     fn camera_keys_and_lights() {
         let mut g = session("K3");
         for (key, view) in [
-            (Digit4, View::Drone),
-            (Digit3, View::Chase),
-            (Digit2, View::Front),
-            (Digit1, View::Cab),
+            (Digit5, View::Drone),
+            (Digit4, View::Chase),
+            (Digit3, View::Front),
+            (Digit2, View::Cab),
         ] {
             tap(&mut g, key);
             assert_eq!(g.drive.view, view);
@@ -901,6 +1112,11 @@ mod tests {
         tap(&mut g, KeyU);
         tap(&mut g, KeyO);
         tap(&mut g, KeyL);
-        assert!(g.drive.fps.is_some() && !g.drive.lights && g.drive.fog_lights && g.drive.night);
+        assert!(
+            g.drive.fps.is_some()
+                && !g.drive.lights
+                && g.drive.fog_lights
+                && g.drive.darkness() == 1.
+        );
     }
 }

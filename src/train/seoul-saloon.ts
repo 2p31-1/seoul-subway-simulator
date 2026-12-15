@@ -3,7 +3,7 @@ import type {CarSpace} from './shell'
 import {CoachMesh,flatAt,gel,light,lining,loop,mix,monitor,pane,rail,rubber,sides,sticker,strap,topAt,upholstery,vinyl,window,type V,type UV} from './geometry.ts'
 import {placard,screen} from './printing.ts'
 import {pan,back as cushionBack} from './cushion-data.ts'
-import {maternitySeat,mouldedSeat,saloonProfile,doorMonitor} from './saloon-profile.ts'
+import {seatKind,seatColour,mouldedSeat,saloonProfile,doorMonitor} from './saloon-profile.ts'
 import {maternityMark,shapedBench} from './saloon-seats.ts'
 import {gtxEndBay,gtxEndLed,gtxSeats} from './gtx-interior.ts'
 
@@ -20,11 +20,17 @@ function korailSeats(m:CoachMesh,f:TrainSpec,s:number,mid:number,priority:boolea
   const point=(d:number,h:number,z:number):V=>[s*(f.width/2-d),f.floor+h,z]
   const finish=modern?lining:upholstery
   const color=modern?0xe2e3df:priority?plan.priority:plan.seat
+  const category=(i:number)=>seatKind(f,s,mid,i,priority)
+  const tintAt=(i:number)=>seatColour(plan,category(i))
   m.box(rail,0x888c8d,point(.354,.309,mid),[.435,.09,width])
   m.box(rubber,0x54595a,point(.272,.156,mid),[.28,.274,width*.63])
   if(!m.detailed){
-    m.box(finish,color,point(.386,.413,mid),[.474,.109,width])
-    m.box(finish,color,point(.18,.626,mid),[.118,.397,width])
+    for(let j=0;j<count;j++){
+      const z=a+pitch*(j+.5)
+      const shell=modern?(category(j)==='maternity'?0xf7b4ca:color):tintAt(j)
+      m.box(finish,shell,point(.386,.413,z),[.474,.109,pitch])
+      m.box(finish,shell,point(.18,.626,z),[.118,.397,pitch])
+    }
     if(modern){
       // The neighbouring coach remains visible through the open gangway.
       m.box(lining,0xd6d9d7,point(.299,1.767,mid),[.354,.022,width+.12])
@@ -34,8 +40,7 @@ function korailSeats(m:CoachMesh,f:TrainSpec,s:number,mid:number,priority:boolea
         m.tube(rail,steel,[point(.636,.54,z),point(.636,1.48,z),point(.473,1.767,z)],.017,4)
       }
       for(let j=0;j<count;j++){
-        const pink=!priority&&maternitySeat(plan,s,mid,j)
-        m.box(gel,pink?0xde5786:plan.seat,point(.245,.675,a+pitch*(j+.5)),[.016,.176,pitch-.066])
+        m.box(gel,tintAt(j),point(.245,.675,a+pitch*(j+.5)),[.016,.176,pitch-.066])
       }
     }
     return
@@ -45,7 +50,7 @@ function korailSeats(m:CoachMesh,f:TrainSpec,s:number,mid:number,priority:boolea
   const shell:UV[]=[[.119,.358],[.594,.358],[.622,.367],[.64,.394],[.641,.423],[.627,.447],[.605,.459],[.564,.46],
     [.436,.438],[.33,.43],[.284,.434],[.249,.452],[.224,.485],[.198,.606],[.162,.791],[.151,.814],[.137,.821],[.119,.814]]
   for(let j=0;j<count;j++){
-    const z=a+pitch*(j+.5),pregnant=!priority&&maternitySeat(plan,s,mid,j)
+    const z=a+pitch*(j+.5),pregnant=category(j)==='maternity'
     if(modern){
       const profile=(u:number)=>shell.map(([d,h],i)=>{
         const lip=.018*u**4
@@ -64,10 +69,10 @@ function korailSeats(m:CoachMesh,f:TrainSpec,s:number,mid:number,priority:boolea
       // Grey back insert let into the off-white bucket, with a shallow rim.
       const pad=(d:number)=>(u:number,v:number):V=>point(d-.195*v+.018*(2*u/pitch)**4,.675+v,z+u)
       m.round(rail,0xaaaead,pad(.192),0,0,pitch-.055,.187,.029)
-      m.round(gel,pregnant?0xde5786:plan.seat,pad(.195),0,0,pitch-.066,.176,.024)
+      m.round(gel,tintAt(j),pad(.195),0,0,pitch-.066,.176,.024)
     }else{
       for(const mesh of [pan,cushionBack])
-        m.upholsteredPad(mesh,color,s,f.width/2,f.floor,z-pitch/2,z+pitch/2)
+        m.upholsteredPad(mesh,tintAt(j),s,f.width/2,f.floor,z-pitch/2,z+pitch/2)
     }
     if(pregnant)maternityMark(m,f,s,z)
   }
@@ -149,8 +154,11 @@ function bench(m:CoachMesh,f:TrainSpec,s:number,a:number,b:number,priority=false
   m.box(rail,0x66696b,frame(mid,.315,.36),[.435,.071,b-a])
   m.box(rubber,0x484b4d,frame(mid,.268,.326),[.383,.127,(b-a)-.13])
   if(!m.detailed){
-    m.box(gel,back,frame(mid,.409,.39),[.464,.105,b-a])
-    m.box(gel,back,frame(mid,.634,.168),[.104,.4,b-a])
+    for(const {z,pitch,pink} of seats){
+      const tint=pink?seatColour(plan,'maternity'):back
+      m.box(gel,tint,frame(z,.409,.39),[.464,.105,pitch])
+      m.box(gel,tint,frame(z,.634,.168),[.104,.4,pitch])
+    }
     return
   }
   // Shallow ventilated enclosures under the moulded seats are suspended,
@@ -161,7 +169,7 @@ function bench(m:CoachMesh,f:TrainSpec,s:number,a:number,b:number,priority=false
   // the top of the backrest. Cross sections narrow towards the seams.
   const shell:UV[]=[[.118,.354],[.59,.354],[.633,.374],[.648,.41],[.642,.44],[.62,.46],[.545,.46],[.37,.431],[.296,.43],[.253,.452],[.234,.491],[.208,.675],[.178,.817],[.15,.844],[.118,.835]]
   for(const {z,pitch,pink} of seats){
-    const color=pink?0xdc296b:back
+    const color=pink?seatColour(plan,'maternity'):back
     const shape=(u:number,outer:boolean)=>shell.map(([d,h],k):V=>{
       // Identical sample counts keep the white rim aligned to the insert.
       const pad=outer?0:.014+.011*Math.abs(u)**3

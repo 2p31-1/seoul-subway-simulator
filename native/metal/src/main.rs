@@ -45,6 +45,16 @@ mod app;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+fn parse_time(text: &str) -> Option<u16> {
+    let (hh, mm) = text.split_once(':')?;
+    if hh.len() != 2 || mm.len() != 2 || !hh.bytes().chain(mm.bytes()).all(|x| x.is_ascii_digit()) {
+        return None;
+    }
+    let h = hh.parse::<u16>().ok()?;
+    let m = mm.parse::<u16>().ok()?;
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
 fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let routes = Arc::new(Route::catalog());
@@ -55,7 +65,7 @@ fn run() -> Result<(), String> {
     let mut frames = None;
     let mut menu = false;
     let mut hidden = false;
-    let mut night = false;
+    let mut departure = 720;
     let mut mute = false;
     let mut ato = false;
     let mut view = View::Cab;
@@ -102,7 +112,11 @@ fn run() -> Result<(), String> {
                 }
             }
             "--menu" => menu = true,
-            "--night" => night = true,
+            "--night" => departure = 1320,
+            "--time" => {
+                let time = value()?;
+                departure = parse_time(&time).ok_or("출발 시각은 HH:MM 형식으로 입력하세요.")?;
+            }
             "--ato" => ato = true,
             "--mute" => mute = true,
             "--hide-hud" => hidden = true,
@@ -121,7 +135,7 @@ fn run() -> Result<(), String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "seoul-metal [--list] [--route K3] [--direction 1|-1] [--station 옥수] [--offset m] [--speed km/h] [--notch -9..5] [--seconds n] [--view cab|front|chase|drone] [--yaw deg] [--pitch deg] [--menu] [--ato] [--night] [--mute] [--hide-hud] [--capture file.png] [--frames n]"
+                    "seoul-metal [--list] [--route K3] [--direction 1|-1] [--station 옥수] [--offset m] [--speed km/h] [--notch -9..5] [--seconds n] [--view cab|front|chase|drone] [--yaw deg] [--pitch deg] [--menu] [--ato] [--time HH:MM] [--night] [--mute] [--hide-hud] [--capture file.png] [--frames n]"
                 );
                 return Ok(());
             }
@@ -145,7 +159,7 @@ fn run() -> Result<(), String> {
     drive.position = (drive.position + offset).clamp(0., route.length as f64);
     drive.view(view);
     drive.look(yaw, pitch);
-    drive.night = night;
+
     drive.muted = mute;
     drive.hud = !hidden;
     // Replays begin after the departure tone. Live keyboard starts must
@@ -153,6 +167,7 @@ fn run() -> Result<(), String> {
     if capture.is_some() || frames.is_some() || ato || speed > 0. || seconds > 0. {
         drive.advance(route, drive.buzzer);
     }
+    drive.start_time(departure);
     drive.speed = speed;
     drive.power(notch);
     if ato {

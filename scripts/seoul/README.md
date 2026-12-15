@@ -23,6 +23,7 @@ python scripts/seoul/timetable.py "$CONVERTED"
 python scripts/seoul/map.py .cache/korea.osm.pbf
 python scripts/seoul/buildings.py .cache/korea.osm.pbf
 python scripts/seoul/roads.py .cache/korea.osm.pbf
+python scripts/seoul/campus.py .cache/korea.osm.pbf
 python scripts/seoul/road-features.py .cache/korea.osm.pbf
 python scripts/seoul/shopfronts.py .cache/korea.osm.pbf .cache/sbiz-20260930.zip
 python scripts/seoul/powerlines.py .cache/korea.osm.pbf
@@ -193,9 +194,10 @@ python scripts/seoul/han-water.py .cache/korea.osm.pbf
 python scripts/seoul/hills.py
 ```
 
-개발 서버를 켠 상태에서 다음 명령으로 지상·지하, PC·모바일 크기에서 7번과 8번 시점 진입, 이동, 초기화, 복귀와 노치 유지를 확인합니다. 뒤에 `K1 K7`처럼 계통을 지정하면 해당 조건만 실행합니다.
+개발 서버를 켠 상태에서 다음 명령으로 지상·지하, PC·모바일 크기에서 8번 드론, 9번 자유, 0번 비행 시점 진입, 이동, 초기화, 복귀와 노치 유지를 확인합니다. 뒤에 `K1 K7`처럼 계통을 지정하면 해당 조건만 실행합니다.
 
 ```sh
+node scripts/seoul/check-launch.mjs
 node scripts/seoul/check-flight.mjs
 ```
 

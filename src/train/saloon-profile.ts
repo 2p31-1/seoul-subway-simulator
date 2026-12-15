@@ -81,13 +81,46 @@ export function saloonProfile(f:Stock):Saloon|undefined{
   return plans[f.code]
 }
 
-// Two designated places in a car, away from the three-place priority bays.
-// Seoul's 1–8 programme: https://news.seoul.go.kr/traffic/archives/27958
+// Seoul Metro marks BOTH ends of the same centre row, distinct from the
+// short protected banks at each end. X+ is the representative car side.
+// https://news.seoul.go.kr/traffic/archives/27958
+// https://news.seoul.go.kr/traffic/archives/13937
+// On KORAIL and other suburban stock the diagonal side is an estimate.
 export function maternitySeat(plan:Saloon,side:number,mid:number,place:number){
   if(plan.trim==='gtx'||plan.trim==='ic2')return mid*side>0&&place===(side===1?plan.count-1:0)
   if(Math.abs(mid)>.01)return false
-  if(plan.trim==='moulded')return side===1&&(place===0||place===plan.count-1)
+  if(plan.trim==='moulded'||plan.trim==='rotem'||plan.trim==='stainless')
+    return side===1&&(place===0||place===plan.count-1)
   return place===(side===1?0:plan.count-1)
+}
+
+/** side is the model's local X sign and place starts at the lowest local Z.
+ * Pass the bench centre in metres and flag the short banks beyond the doors. */
+export function seatKind(f:Stock,side:number,mid:number,place:number,priority=false):'regular'|'maternity'|'priority'{
+  if(priority)return 'priority'
+  if(f.code==='Ke')return Math.abs(mid)>2&&side*mid>0&&place===(side<0?0:5)?'maternity':'regular'
+  if(f.code==='K5')return side===1&&Math.abs(mid)<1&&(place===0||place===5)?'maternity':'regular'
+  const plan=saloonProfile(f)
+  return plan&&maternitySeat(plan,side,mid,place)?'maternity':'regular'
+}
+
+/** Keep the original substrate under the applied seat films on older
+ * stainless cars. Pink locations carry the floor and back decals as well.
+ * https://news.seoul.go.kr/traffic/archives/27958
+ * Tints are visual estimates, not factory paint codes. */
+export function seatColour(plan:Saloon,kind:'regular'|'maternity'|'priority'){
+  if(kind==='regular')return plan.seat
+  if(kind==='priority')return plan.priority
+  switch(plan.trim){
+    case 'bucket':return 0xde5786
+    case 'seohae':return 0xbe337e
+    case 'nine':return 0xc25879
+    case 'gtx':return 0xc45d84
+    case 'moulded':return 0xdc296b
+    case 'stainless':return 0xe982a8
+    case 'rotem':return 0xd15186
+    default:return 0xc34e7d
+  }
 }
 
 // On line 3 both end seats of the designated bank are 510 mm wide.

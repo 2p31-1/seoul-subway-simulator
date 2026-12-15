@@ -46,6 +46,7 @@ export class Game {
   private keys=new Set<string>()
   private flightTouches=new Map<number,string>()
   private clearInput(){
+    this.world?.releaseMouse()
     this.keys.clear()
     this.hold.release()
     this.flightTouches.clear()
@@ -60,6 +61,7 @@ export class Game {
   private last=0
   private rate=1
   private lastUiTime=0
+  private unloading=0
   private lastObservation=-500
   private hold=new NotchHold()
   private settingsKey=environmentKey(prefs)
@@ -118,6 +120,14 @@ export class Game {
     this.raf=requestAnimationFrame(this.frame)
     const dt=Math.max(0,(t-this.last)/1000)
     this.last=Math.max(t,this.last)
+    // Keep the platform moving behind the results without changing trip time.
+    if(this.stage==='finish'&&this.sim.brakes&&!this.sim.derailment&&prefs.passengers&&this.unloading<45){
+      this.unloading+=Math.min(.2,dt)
+      if(t-this.lastUiTime>=50){
+        this.world.render(t,this.unloading)
+        this.lastUiTime=t
+      }
+    }
     if(this.stage!=='on')return
     // The integrator already substeps at 60 Hz. Consume the entire visible
     // frame interval, including a loading hitch. A long OS suspension is
@@ -130,6 +140,7 @@ export class Game {
       this.lastObservation=t
     }
     if(this.keys.size)this.adjustView(Math.min(.09,dt))
+    if(s.brakes)this.world.trackMouse(Math.min(.1,dt))
     if(this.world.flying)this.world.moveFlight(dt,this.flyingHeld)
     else if(this.keys.size){
       const n=(k:string)=>Number(this.keys.has(k))
@@ -143,6 +154,7 @@ export class Game {
     if(dt>0)this.world.checkContact()
     if(t-this.lastUiTime>40||dt===0){
       this.hud.update(this.rate);this.lastUiTime=t
+      if(this.world.mode==='glide')this.hud.gliding(this.world.glide)
       this.playAudio()
     }
     if(s.phase==='end')this.pause(true)
@@ -152,6 +164,14 @@ export class Game {
   }
   private install(){
     const signal=this.abort.signal
+    const canvas=$('#view')
+    canvas.addEventListener('pointermove',e=>{
+      if(!prefs.mouseLook||!this.sim.brakes||this.stage!=='on'||e.pointerType!=='mouse'||e.buttons)return
+      const r=canvas.getBoundingClientRect()
+      this.world.followMouse((e.clientX-r.left)*2/r.width-1,(e.clientY-r.top)*2/r.height-1)
+    },{signal})
+    canvas.addEventListener('pointerleave',()=>this.world.followMouse(0,0),{signal})
+    canvas.addEventListener('pointerdown',()=>this.world.followMouse(0,0),{signal})
     const resize=()=>{this.hud.layoutControls();this.world.resize();if(this.stage!=='loading')this.world.render()}
     window.addEventListener('resize',resize,{signal})
     window.addEventListener('keyup',e=>{
@@ -333,6 +353,13 @@ export class Game {
         const control:Record<string,string>={BracketLeft:'forward',Backslash:'direction-neutral',BracketRight:'reverse',KeyX:'door-auto'}
         if(control[code]){ev.preventDefault();return this.action(control[code])}
       }
+      if(code==='KeyY'){
+        if(ev.repeat)return
+        prefs.mouseLook=!prefs.mouseLook;savePrefs()
+        this.world.releaseMouse()
+        toast('마우스 따라보기 '+(prefs.mouseLook?'켜짐':'꺼짐'),1200)
+        return
+      }
       if(code==='F3'){
         ev.preventDefault()
         if(!ev.repeat)this.hud.toggleFps()
@@ -365,13 +392,20 @@ export class Game {
     const mapping:Record<string,string>={
       Slash:'emergency',
       KeyI:'regen',KeyJ:'switch-power',KeyK:'switch-signal',
-      Digit6:'dispatch',KeyF:'ato',KeyN:'neutral',Space:'door',KeyB:'emergency',KeyC:'swap',KeyH:'hide',KeyT:'speed',KeyL:'line',KeyG:'chart'
+      KeyF:'ato',KeyN:'neutral',Space:'door',KeyB:'emergency',KeyC:'swap',KeyH:'hide',KeyT:'speed',KeyL:'line',KeyG:'chart'
     }
     if(mapping[code])return this.action(mapping[code])
-    if(seoul&&(code==='Digit7'||code==='Digit8'))return this.view(code==='Digit7'?'drone':'free')
+    if(seoul&&/^(Digit|Numpad)[0-9]$/.test(code)){
+      const key=Number(code.slice(-1))
+      ev.preventDefault()
+      if(key===1)return this.action('emergency')
+      if(key===7)return this.action('dispatch')
+      if(key>=2&&key<=6)return this.view(views[key-2][0])
+      return this.view(key===8?'drone':key===9?'free':'glide')
+    }
     if(code==='KeyV'){
       const cycle=views.map(v=>v[0])
-      if(seoul)cycle.push('drone','free')
+      if(seoul)cycle.push('drone','free','glide')
       return this.view(cycle[(cycle.indexOf(this.world.mode)+1)%cycle.length])
     }
     if(/^Digit[1-5]$/.test(code))return this.view(views[Number(code.slice(-1))-1][0])

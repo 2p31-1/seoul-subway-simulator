@@ -1,5 +1,6 @@
 import {formatTime} from './seoul/service.ts'
 import {DriveGuide,type GuideReading} from './seoul/drive-guide.ts'
+import type {Glide} from './scene/glide.ts'
 import type {CameraType} from './game.ts'
 import {icon,action,badge,escape,basis,$,all,prefs,savePrefs,identityNotice,operatorLabel,type Icon} from './ui.ts'
 import {displayCode} from './identity.ts'
@@ -12,18 +13,21 @@ export const views:[CameraType,string,string,Icon][]=[
   ['cab','運転台','Cab','Gauge'],['passenger','客室','Interior','Armchair'],['window','窓際','Window','Eye'],
   ['exterior','車外','Exterior','TrainFront'],['front','前面','Front','Route']
 ]
-function flightControls(drone:boolean){
+function flightControls(key:CameraType){
+  const drone=key==='drone',glide=key==='glide'
   const button=(action:string,key:string,label:string,ic:Icon)=>
     `<button type="button" data-flight="${action}" title="${label} (${key})">${icon(ic,18)}${label}</button>`
-  return `<div class="flight-keys">${drone?'W/S·휠 거리 조절 · A/D·드래그 회전':'WASD 이동 · 드래그 회전 · 휠 화각'}
-    <br>E 상승 · Q 하강 · Shift 가속 · R 초기화</div>
+  return `${glide?'<div id="glide-stats"><b>비행</b><span id="air-speed"></span><span id="air-height"></span><span id="air-boost"></span></div>':''}
+    <div class="flight-keys">${glide?'W/S 가속·감속 · A/D 선회 · 마우스 조향':drone?'W/S·휠 거리 조절 · A/D·드래그 회전':'WASD 이동 · 드래그 회전 · 휠 화각'}
+    <br>E 상승 · Q 하강 · Shift ${glide?'추진':'가속'} · R 초기화</div>
     <div class="flight-pad">
       ${button('left','A',drone?'좌회전':'왼쪽','ChevronLeft')}
-      ${button('forward','W',drone?'가까이':'전진',drone?'Plus':'ChevronUp')}
-      ${button('back','S',drone?'멀리':'후진',drone?'Minus':'ChevronDown')}
+      ${button('forward','W',glide?'가속':drone?'가까이':'전진',drone?'Plus':'ChevronUp')}
+      ${button('back','S',glide?'감속':drone?'멀리':'후진',drone?'Minus':'ChevronDown')}
       ${button('right','D',drone?'우회전':'오른쪽','ChevronRight')}
       ${button('up','E','상승','ChevronsUp')}
       ${button('down','Q','하강','ChevronsDown')}
+      ${glide?button('fast','Shift','추진','Zap'):''}
       ${button('reset','R','초기화','RotateCcw')}
     </div>`
 }
@@ -182,10 +186,11 @@ export class Hud {
             <div id="hint" class="glass"></div>
             ${seoul?'<div id="flight" class="glass" role="group" aria-label="카메라 조작" hidden></div>':''}
             <div class="glass views">${views.map(([key,ja,en,ic],i)=>
-              `<button type="button" data-view="${key}" aria-label="${tr(ja+'視点',en+' view')}" title="${tr(ja+'（'+(i+1)+'）',en+' ('+(i+1)+')')}">${icon(ic,17)}<span>${tr(ja,en)}</span></button>`
-            ).join('')}${/^K[2-8]/.test(this.sim.plan.line.code)?`<button id="desk-view" data-act="dispatch" title="열차 위치·시각표 (6)" aria-label="열차 위치·시각표">${icon('LocateFixed',17)}<span>열차 위치</span></button>`:''}
-            ${seoul?`<button type="button" data-view="drone" title="드론 시점 (7)" aria-label="드론 시점">${icon('Drone',17)}<span>드론</span></button>
-              <button type="button" data-view="free" title="자유 시점 (8)" aria-label="자유 시점">${icon('Move',17)}<span>자유</span></button>`:''}
+              `<button type="button" data-view="${key}" aria-label="${tr(ja+'視点',en+' view')}" title="${tr(ja+'（'+(i+1)+'）',en+' ('+(i+(seoul?2:1))+')')}">${icon(ic,17)}<span>${tr(ja,en)}</span></button>`
+            ).join('')}${/^K[2-8]/.test(this.sim.plan.line.code)?`<button id="desk-view" data-act="dispatch" title="열차 위치·시각표 (7)" aria-label="열차 위치·시각표">${icon('LocateFixed',17)}<span>열차 위치</span></button>`:''}
+            ${seoul?`<button type="button" data-view="drone" title="드론 시점 (8)" aria-label="드론 시점">${icon('Drone',17)}<span>드론</span></button>
+              <button type="button" data-view="free" title="자유 시점 (9)" aria-label="자유 시점">${icon('Move',17)}<span>자유</span></button>
+              <button type="button" data-view="glide" title="비행 모드 (0)" aria-label="비행 모드">${icon('Navigation',17)}<span>비행</span></button>`:''}
             </div>
           </div>
           <div class="console glass">
@@ -304,19 +309,25 @@ export class Hud {
       $('#mode-swap',this.root).after(blend)
     }
   }
+  gliding(g:Glide){
+    this.put('air-speed',Math.round(g.speed*3.6)+' km/h')
+    this.put('air-height','지상 '+Math.round(g.height)+' m')
+    this.put('air-boost',(g.boosting?'추진 중 ':'추진 ')+Math.round(g.boost*100)+'%')
+  }
   view(key:CameraType,car=0,sitting=false){
     this.root.querySelector('#desk-view')?.setAttribute('aria-pressed','false')
     all('[data-view]',this.root).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===key)))
     const flight=this.root.querySelector<HTMLElement>('#flight')
     if(flight){
-      flight.hidden=key!=='drone'&&key!=='free'
+      flight.hidden=key!=='drone'&&key!=='free'&&key!=='glide'
       this.powerKey=flight.hidden?'W':'Z'
       this.brakeKey=flight.hidden?'S':'마침표'
       $('[data-act=power]',this.root).title='가속 ('+this.powerKey+')'
       $('[data-act=brake]',this.root).title='제동 ('+this.brakeKey+')'
       if(!flight.hidden&&flight.dataset.camera!==key){
         flight.dataset.camera=key
-        flight.innerHTML=flightControls(key==='drone')
+        for(const id of ['air-speed','air-height','air-boost'])this.text.delete(id)
+        flight.innerHTML=flightControls(key)
       }
     }
     $('#in-car').hidden=key!=='passenger'&&key!=='window'

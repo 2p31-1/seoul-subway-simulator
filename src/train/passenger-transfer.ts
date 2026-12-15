@@ -1,6 +1,6 @@
 import {type Ctx,dot,ink,metroLabel,path,rect,transferBadge,white} from './passenger-art.ts'
 import {seoulLabel,stock} from '../seoul/stock.ts'
-import {occupiedSeats,seatDensity} from './seated-load.ts'
+import {seatTier,seatDensity} from './seated-load.ts'
 import {saloonProfile} from './saloon-profile.ts'
 import type {StopLabel} from './printing.ts'
 import doors from './transfer-doors.json' with {type:'json'}
@@ -42,8 +42,9 @@ export function transferPlatform(p:Ctx,code:string,stop:StopLabel,links:Connecti
   // Use boarding-position numbering throughout, including branch trains.
   const selected=Number(car)
   const showLoad=now!==undefined&&/^K[23457]$/.test(line)
-  const density=seatDensity(Math.floor((now??0)/3600))
-  const seats=6*(saloonProfile({code:line,number:line==='K2'?'2045':''})?.count??6)
+  const density=seatDensity((now??0)/3600,stop.name,stop.transfers?.length)
+  const spec={code:line,number:line==='K2'?'2045':''}
+  const rowSize=saloonProfile(spec)?.count??6
   const heading=p.createLinearGradient(0,0,640,0)
   heading.addColorStop(0,color);heading.addColorStop(1,'#152238')
   rect(p,0,0,640,360,'#f0f1f2')
@@ -64,13 +65,13 @@ export function transferPlatform(p:Ctx,code:string,stop:StopLabel,links:Connecti
     const x=24+span*i
     const current=selected===i+1
     if(current)rect(p,x-1,213,span+2,74,ink,7)
-    const ratio=showLoad?occupiedSeats(i,density,seats)/seats:0
-    const fill=showLoad?(ratio>.75?'#bd552d':ratio>.5?'#19846b':'#137bb2'):color
+    const tier=showLoad?seatTier(i,density,rowSize,6,spec):0
+    const fill=showLoad?['#137bb2','#19846b','#bd552d'][tier]:color
     rect(p,x+1,220,span-2,62,fill,5)
     metroLabel(p,String(i+1),x+span/2,showLoad?252:260,showLoad?19:24,white,span-6)
     if(showLoad){
       if(current)rect(p,x+1,262,span-2,20,ink)
-      metroLabel(p,ratio>.75?'혼잡':ratio>.5?'보통':'여유',x+span/2,273,14,white,span-6)
+      metroLabel(p,['여유','보통','혼잡'][tier],x+span/2,273,14,white,span-6)
     }
     for(let n=0;n<4;n++){
       const open=links.some(c=>c.car===i+1&&c.door===n+1)

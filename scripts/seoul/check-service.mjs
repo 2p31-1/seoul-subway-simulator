@@ -26,7 +26,7 @@ try{
   await page.waitForSelector('.route-board')
   await shot('calls')
   await page.locator('[data-act=route-close]').first().click()
-  await page.keyboard.press('1')
+  await page.keyboard.press('2')
   await page.keyboard.press('t')
   await page.keyboard.press('t')
   await page.waitForTimeout(1400)

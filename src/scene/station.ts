@@ -10,6 +10,7 @@ import {type Network,clamp} from '../lines.ts'
 import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
 import {fitStopGuide} from './stop-guide.ts'
+import {PlatformBatch} from './platform-access.ts'
 import {singleBoard} from './platform-screens.ts'
 import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
@@ -134,7 +135,8 @@ export class Station {
       this.wall=st.side>0?-2.48:-edge
       this.farWall=st.side>0?edge:2.48
     }
-    this.batch=new Batch(c,kit,'Station / '+st.stop.name)
+    const structure=new PlatformBatch(c,kit,'Station / '+st.stop.name)
+    this.batch=structure
     this.slideA=new Batch(c,kit,'Screen doors A');this.slideB=new Batch(c,kit,'Screen doors B')
     this.steps=new Batch(c,kit,'Gap fillers')
     // Stations can switch from porcelain to glazed tile. Decode the three
@@ -177,6 +179,7 @@ export class Station {
       if(st.stop.code==='139'&&st.platform==='8')return
       fitStopGuide(this.batch,st,this.labels.stop,this.labels.indicator)
     })
+    this.jobs.push(()=>structure.registerExits(st,this.gap,this.aprons))
     for(const b of [this.batch,this.slideA,this.slideB,this.steps])
       this.jobs.push(()=>this.group.add(b.finish().group))
     this.jobs.push(()=>scene.add(this.group))

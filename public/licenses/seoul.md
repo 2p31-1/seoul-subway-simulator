@@ -245,3 +245,7 @@
 - [1호선 운전실 영상](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=4040s)과 [용산역 승강장 배치](https://ko.wikipedia.org/wiki/용산역#승강장)를 참고해 전동열차의 승강장 방향과 출입문 쪽을 구분했습니다.
 - [SR 교재의 정차 위치 표지](https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=260), [한국철도기술연구원 자료](https://www.codil.or.kr/filebank/original/RK/OTKCRK180694/OTKCRK180694.pdf#page=32), [서울시의회 회의록](https://ms.smc.seoul.kr/record/recordView.do?key=66febf907df27571305e43ca9f65583f4c9854197dbfb4f82565f23569a0e030e375c1c595b1238b)을 참고했습니다. 정위치 안내기의 ±400mm 표시 기준과 게임 도착 판정 ±1.25m는 서로 다릅니다. 5~9호선의 검정 바탕 표지와 역별 설치 위치에는 추정이 포함됩니다.
 - [전동차 교재](https://cfile207.uf.daum.net/attach/251DB24B5211C344205BE0#page=7)와 [BVE 조작표](https://bvets.net/en/drive/keys.html)를 참고했습니다. 핸들의 단계와 후진 이동 범위는 게임용으로 통일했습니다.
+
+### 대학 구내 도로와 보행로
+
+[OpenStreetMap 기여자](https://www.openstreetmap.org/copyright)의 도로와 교육시설 경계 자료를 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)에 따라 사용했습니다. `scripts/seoul/campus.py`로 추출한 `seoul-campus.json`에는 원본 way 번호, 도로 종류, 폭과 단순화한 좌표가 들어 있습니다. 폭 태그가 없는 길에는 도로 분류별 추정 폭을 썼습니다.

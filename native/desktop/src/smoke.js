@@ -11,6 +11,34 @@
   const log = (...values) => send('log', values.join(' '))
   addEventListener('error', e => send('fail', e.message || e.error))
   addEventListener('unhandledrejection', e => send('fail', e.reason))
+  // WKWebView suspends animation callbacks on an occluded desktop. Only
+  // the injected debug probe can drive a hidden window from wall time.
+  // Keep native frame IDs so a cancellation retires both callbacks.
+  const request=window.requestAnimationFrame.bind(window)
+  const cancel=window.cancelAnimationFrame.bind(window)
+  const timers=new Map()
+  let reported=false
+  window.cancelAnimationFrame=id=>{
+    clearTimeout(timers.get(id))
+    timers.delete(id)
+    cancel(id)
+  }
+  window.requestAnimationFrame=callback=>{
+    if(!document.hidden)return request(callback)
+    const id=request(t=>{
+      if(!timers.has(id))return
+      clearTimeout(timers.get(id))
+      timers.delete(id)
+      callback(t)
+    })
+    timers.set(id,setTimeout(()=>{
+      window.cancelAnimationFrame(id)
+      if(!reported)log('FRAME','hidden WebKit, using timed frames')
+      reported=true
+      callback(performance.now())
+    },50))
+    return id
+  }
   const report = console.error
   console.error = (...args) => {
     report.apply(console, args)
@@ -28,7 +56,7 @@
       checked=true
     })
   }
-  let lastLoad=''
+  let lastLoad='', nextReport=0
   let state='map', before='', speed=0
   const timer=setInterval(() => {
     if (state==='map' && checked && $('#drive') && $('#s-map')?.width) {
@@ -43,6 +71,7 @@
       if (!gl || gl.isContextLost() || canvas.width<320 || canvas.height<200) return send('fail','No WebGL 2 frame')
       canvas.addEventListener('webglcontextlost', () => send('fail','WebGL context lost'))
       log('CAB',gl.getParameter(gl.VERSION), gl.getParameter(gl.RENDERER),canvas.width+'x'+canvas.height)
+      nextReport=performance.now()+12000
       before=$('#watch').textContent
       if (Number($('#kmh').textContent)!==0) return send('fail','Expected stationary start')
       key('Space',' ')
@@ -52,6 +81,11 @@
       log('LOAD', lastLoad)
     } else if (state==='depart') {
       const kmh=Number($('#kmh').textContent)
+      if (performance.now()>nextReport) {
+        log('DEPART',document.visibilityState,$('#watch').textContent,$('#notch').textContent,
+          $('#state-pill').textContent,$('#pause-layer').hidden?'running':'paused')
+        nextReport=performance.now()+15000
+      }
       key('KeyW','w')
       if (kmh>=8 && kmh>speed && $('#watch').textContent!==before) {
         clearInterval(timer)

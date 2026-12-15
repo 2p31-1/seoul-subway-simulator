@@ -2,7 +2,7 @@ import {seoulLabel} from '../seoul/stock.ts'
 import {boardable} from '../seoul/network.ts'
 import {readings} from '../scene/signReadings.ts'
 import {type Ctx,dot,ink,metroLabel as label,path,rect,transferBadge,white} from './passenger-art.ts'
-import {seatDensity,occupiedSeats} from './seated-load.ts'
+import {seatDensity,seatTier} from './seated-load.ts'
 import {saloonProfile} from './saloon-profile.ts'
 import type {Connection} from './passenger-transfer.ts'
 import type {StopLabel} from './printing.ts'
@@ -102,13 +102,14 @@ function clock(p:Ctx,now:number){
 
 // A game-specific proxy for the occupancy panel. Categories are based on
 // the simulated regular seats, not operator data or passengers standing.
-const seats=6*saloonProfile({code:'K9',number:'9017'})!.count
-function carLoad(p:Ctx,now:number,reverse:boolean,selected:number){
-  const density=seatDensity(Math.floor(now/3600))
+const spec={code:'K9',number:'9017'}
+const rowSize=saloonProfile(spec)!.count
+function carLoad(p:Ctx,now:number,reverse:boolean,selected:number,stop:StopLabel|undefined){
+  const density=seatDensity(now/3600,stop?.name,stop?.transfers?.length)
   for(let k=0;k<6;k++){
     const coach=reverse?k:5-k
-    const fraction=occupiedSeats(coach,density,seats)/seats
-    const x=10+91*k,h=fraction>.75?2:fraction>.5?1:0
+    const h=seatTier(coach,density,rowSize,6,spec)
+    const x=10+91*k
     if(coach+1===selected)rect(p,x-1,104,87,116,ink,11)
     rect(p,x,112,85,103,['#3360b1','#287350','#ba4424'][h],10)
     label(p,(coach+1)+'칸',x+43,139,25,white,75)
@@ -141,7 +142,7 @@ export function lineNine(p:Ctx,stops:readonly StopLabel[],visit:number,next:stri
   label(p,destination+'행',539,72,21,dark,177,550)
 
   if(phase===3&&now!==undefined){
-    carLoad(p,now,Number(stops[0]?.code)>Number(stops.at(-1)?.code),selected)
+    carLoad(p,now,Number(stops[0]?.code)>Number(stops.at(-1)?.code),selected,stop)
   }else if(phase===1&&side){
     doorMessage(p,side)
   }else if(phase===2&&links.length){

@@ -1,7 +1,7 @@
 import type {Course,Platform} from '../course.ts'
 import type {Stop} from '../lines.ts'
 import {campaign,rect} from '../train/lcd.ts'
-import {occupiedSeats,seatDensity} from '../train/seated-load.ts'
+import {seatTier,seatDensity} from '../train/seated-load.ts'
 import {saloonProfile} from '../train/saloon-profile.ts'
 import {stationFont} from './koreanSigns.ts'
 
@@ -397,9 +397,11 @@ export class PlatformScreen{
     const plan=train?.doors?.length&&saloonProfile(train)
     if(!plan||!d.now)return false
     const en=d.page%2===1,step=562/train.count
-    const density=seatDensity(Number(d.now.slice(0,2)))
-    const seats=2*(train.doors.length-1)*plan.count
-    if(!seats)return false
+    const [hour,minute]=d.now.split(':').map(Number)
+    const stop=this.st.stop
+    const density=seatDensity(hour+(minute||0)/60,stop.name,stop.transfers?.length)
+    const banks=2*(train.doors.length-1)
+    if(!banks)return false
     rect(p,0,0,640,308,'#06080d')
     p.save()
     if(this.st.stop.code==='126'){
@@ -419,9 +421,9 @@ export class PlatformScreen{
     text(p,en?'Occupancy':'혼잡도',511,61,33,white,184)
     for(let k=0;k<train.count;k++){
       const car=train.count-k-1
-      const ratio=occupiedSeats(car,density,seats)/seats
+      const tier=seatTier(car,density,plan.count,banks,train)
       const x=39+step*k
-      rect(p,x,112,step-3,64,ratio>.75?'#ff7461':ratio>.5?'#8fe57b':'#24d0ed',3)
+      rect(p,x,112,step-3,64,['#24d0ed','#8fe57b','#ff7461'][tier],3)
       text(p,String(car+1),x+(step-3)/2,146,29,dark,step-9)
     }
     text(p,en?'Estimated from occupied seats':'좌석 이용 현황 기준',320,216,21,white,535)

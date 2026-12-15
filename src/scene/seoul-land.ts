@@ -6,6 +6,7 @@ import {FarCorridor,corridorReach,distantProfile} from './far-corridor.ts'
 import {FarLand} from './far-land.ts'
 import {farBridgeDeck} from './han-crossings.ts'
 import * as T from 'three'
+import {campusLinks,campusRoads} from './campus.ts'
 import {SidetrackLevels,drawSidetrackBed,sidetrackMastClear} from './sidetrack-support.ts'
 import {hanyangOverlay} from './hanyang-yard.ts'
 import {woodland,type Woodland} from './woodland.ts'
@@ -105,6 +106,7 @@ export class SeoulLand{
   private corridor?:FarCorridor
   private spans?:Batch
   private power?:PowerLines
+  roofAt?:(x:number,z:number)=>number
   private raster:Raster={}
   private yards:Sections={}
   private cover:Cover={}
@@ -143,7 +145,7 @@ export class SeoulLand{
     this.woodland=trees
     vergeLand.set(this.c,this)
     const c=this.c
-    this.raster=raster;this.roads=bridgeRoads(c,roads);this.towers=towers
+    this.raster=raster;this.roads=bridgeRoads(c,await campusRoads(roads));this.towers=towers
     this.power=new PowerLines(this.scene,this.c,this.kit,this,this.envelope)
     await this.power.load()
     this.shapeTerrain()
@@ -411,14 +413,16 @@ export class SeoulLand{
     return this.railPierClear(x,z,radius+.4)
   }
   // Also keep support columns out of service tracks in the yard overlay.
-  railPierClear(x:number,z:number,radius:number){
+  railPierClear(x:number,z:number,radius:number,ignorePaths=false){
     const reach=radius+50
     for(let i=Math.floor((x-reach)/250);i<=Math.floor((x+reach)/250);i++){
       for(let j=Math.floor((z-reach)/250);j<=Math.floor((z+reach)/250);j++){
         const k=key(i,j)
         for(const rows of [this.roads[k],this.yards[k]]){
           if(!rows)continue
-          for(const [a,b,u,v,w=4] of rows){
+          for(const row of rows){
+            const [a,b,u,v,w=4]=row
+            if(ignorePaths&&!row[6]&&campusLinks.has(row))continue
             const dx=u-a,dz=v-b
             const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)))
             if((x-a-dx*t)**2+(z-b-dz*t)**2<(w*.5+radius)**2)return false
@@ -507,6 +511,7 @@ export class SeoulLand{
     }
   }
   get backgroundTowers(){return this.towers}
+  get buildingRoads(){return this.roads}
   private raw(i:number,j:number){
     const x=Math.floor(i/64),z=Math.floor(j/64)
     const u=i-x*64,v=j-z*64

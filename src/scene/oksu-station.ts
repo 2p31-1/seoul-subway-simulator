@@ -1,5 +1,6 @@
 import {BoxGeometry,CylinderGeometry,DataTexture,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,Object3D,RepeatWrapping,SRGBColorSpace} from 'three'
 import type {Course,Platform} from '../course.ts'
+import {underpassSteps} from './platform-access.ts'
 import {smoothstep} from '../lines.ts'
 import {HALF,PI,type Batch,type ProfilePoint} from './geometry.ts'
 import type {signs} from './signs.ts'
@@ -318,8 +319,7 @@ function waitingRoom(b:Batch,st:Platform,wall:number,s:number,f:number,labels:La
 
 function downstairs(b:Batch,st:Platform,x:number,f:number,labels:Labels){
   const d=st.d
-  b.box('rubber',d,x,f-.126,2.17,.025,14.05,0x171b20)
-  for(let k=0;k<3;k++)b.box('granite',d-6.85+.3*k,x,f-.017-.042*k,2.15,.034,.3,ivory)
+  underpassSteps(b,d,x,f)
   b.box('bumps',d-7.24,x,f+.011,2.14,.025,.37)
   for(const s of sides){
     const q=x+s*1.09

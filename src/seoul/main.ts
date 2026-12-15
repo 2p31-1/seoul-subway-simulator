@@ -51,6 +51,11 @@ async function init(){
             <label>출발역<select id="station"></select></label>
             <div class="s-direction">운행 방향<div id="direction"></div></div>
           </div>
+          <div class="s-departure">
+            <label for="start-time">${icon('Clock',16)} 출발 시각</label>
+            <input id="start-time" type="time" step="60" aria-label="자유 운행 출발 시각">
+            <button id="start-live" title="현재 시각과 지정 시각 전환"></button>
+          </div>
           <button id="schedule"></button>
           <div id="s-summary"></div>
           <div class="s-actions"><button id="ride">${icon('Armchair',20)} 탑승하기</button><button id="drive">${icon('Gauge',21)} 직접 운전</button></div>
@@ -79,7 +84,30 @@ async function init(){
   // choose() will still reverse at a terminus and on the Eungam loop.
   const selectStop=(k:string,i:number)=>choose(k,i,k[1]===key[1]?dir:1)
   const map=new MapView($('#s-map'),net,selectStop)
-  const clock=()=>$('#kst').textContent=jst(Date.now())+' KST'
+  const startTime=$<HTMLInputElement>('#start-time')
+  const startLive=$<HTMLButtonElement>('#start-live')
+  const preset=()=>prefs.time||({real:'',day:'12:00',dusk:'18:00',night:'22:00'})[prefs.light]
+  function syncDeparture(){
+    const fixed=preset()
+    startTime.value=fixed||jst(Date.now()).slice(0,5)
+    startLive.textContent=fixed?'고정':'실시간'
+    startLive.setAttribute('aria-pressed',String(!!fixed))
+    startLive.title=fixed?'현재 시각으로 돌아가기':'지금 표시된 시각으로 고정'
+  }
+  function pinTime(value:string){
+    prefs.time=validTime(value)?value:''
+    prefs.light='real'
+    savePrefs()
+    syncDeparture()
+  }
+  startTime.onchange=()=>pinTime(startTime.value)
+  startLive.onclick=()=>pinTime(preset()?'':startTime.value)
+  syncDeparture()
+  const clock=()=>{
+    const now=jst(Date.now())
+    $('#kst').textContent=now+' KST'
+    if(!preset()&&document.activeElement!==startTime)startTime.value=now.slice(0,5)
+  }
   clock();setInterval(clock,1000)
   function sound(toggle=true){
     if(toggle){prefs.muted=!prefs.muted;savePrefs();game?.applySettings()}
@@ -93,6 +121,7 @@ async function init(){
   let freeSummary=''
   function showBooking(b?:Booking){
     booking=b
+    $('.s-departure').hidden=!!b
     if(b){
       const calls=b.run[4].slice(b.at)
       const stopCount=calls.filter(c=>!!c[1]).length-Number(!!calls[0][1])
@@ -115,7 +144,7 @@ async function init(){
     btn.textContent=b?formatTime(b.run[4][b.at][2])+' · '+b.run[0]+' '+b.run[1]+' · '+net[key].stops[b.run[4].at(-1)![0]-Number(key==='K9X')].name+'행':
       btn.disabled?'자유 운행 전용':key==='Kg'?'신분당선 시간표 · 운행 연결 추정　›':'시간표 · 운행 다이아 보기　›'
   }
-  $('#schedule').onclick=()=>picker(dialog,net[key],index,dir,booking,showBooking)
+  $('#schedule').onclick=()=>picker(dialog,net[key],index,dir,booking,showBooking,preset())
   function choose(k:string,i=net[k].home,d:Dir=1,center=true){
     const l=net[k],n=l.stops.length
     key=k;index=k==='K2'?i%(n-1):i;dir=d
@@ -198,20 +227,20 @@ async function init(){
   }
   function help(){
     open('조작 방법',`<p>승객 모드는 열차가 자동으로 운행합니다. 직접 운전에서는 Space로 문을 닫고 부저가 끝나면 W로 출발하세요. X로 자동문을 켜도 노치와 역전기는 그대로 유지됩니다.</p>
-    <p><b>운전대</b><br>W 역행 쪽　S 제동 쪽　N 즉시 중립　B 또는 / 비상제동<br>한 번 누르면 한 칸, 길게 누르면 연속으로 이동합니다. A는 중립 쪽으로 한 칸씩 이동해 N에서 멈춥니다.<br>원핸들　Q 제동 쪽　Z 역행 쪽<br>투핸들　Q 역행 감소　Z 역행 증가<br>쉼표 제동 완해　마침표 제동 증가<br>정차 후 노치를 N에 놓고 ↑·↓로 역전기를 한 단계씩 바꾸거나 [ · \\ · ] 로 전진·중립·후진을 직접 선택합니다. 정차점에서 ±1.25 m 이내에 멈춰야 문을 열 수 있습니다. 초과 시 직접 후진해 제동하세요. 후진은 5 km/h까지 가능합니다.</p>
-    <p>U 전조등　O 안개등　F3 FPS 표시<br>Space 문 열기·닫기　C 운전 전환<br>1 운전실　2 객실　3 창가　4 외부　5 전방<br>6 열차 위치·시각표 (2~8호선)　F ATO 출발·해제<br>7 드론　8 자유 시점　R 위치 초기화<br>←·→ 좌우 보기　Shift + ↑·↓ 위아래 보기<br>운전실 앞뒤 이동은 Page Up·Page Down 또는 Shift + 휠입니다. 드래그로 고개를 돌리고 휠·두 손가락·−/＋로 화각을 조절합니다.</p>
-    <p>드론·자유 시점에서는 WASD 이동, E 상승, Q 하강, Shift 빠르게 이동<br>드론에서는 휠과 두 손가락으로 거리를 조절합니다. 드론에서 8을 누르면 그 자리에서 자유롭게 이동합니다.<br>WASD 승객 모드 객실 이동<br>G 지도　L 정차역　T 배속　P 일시 정지</p>
+    <p><b>운전대</b><br>W 역행 쪽　S 제동 쪽　N 즉시 중립　1 · B · / 비상제동<br>한 번 누르면 한 칸, 길게 누르면 연속으로 이동합니다. A는 중립 쪽으로 한 칸씩 이동해 N에서 멈춥니다.<br>원핸들　Q 제동 쪽　Z 역행 쪽<br>투핸들　Q 역행 감소　Z 역행 증가<br>쉼표 제동 완해　마침표 제동 증가<br>정차 후 노치를 N에 놓고 ↑·↓로 역전기를 한 단계씩 바꾸거나 [ · \\ · ] 로 전진·중립·후진을 직접 선택합니다. 정차점에서 ±1.25 m 이내에 멈춰야 문을 열 수 있습니다. 초과 시 직접 후진해 제동하세요. 후진은 5 km/h까지 가능합니다.</p>
+    <p>U 전조등　O 안개등　F3 FPS 표시<br>Space 문 열기·닫기　C 운전 전환<br>2 운전실　3 객실　4 창가　5 외부　6 전방<br>7 열차 위치·시각표 (2~8호선)　F ATO 출발·해제<br>8 드론　9 자유 시점　0 비행　R 위치 초기화<br>Y 마우스 따라보기 켜기·끄기<br>←·→ 좌우 보기　Shift + ↑·↓ 위아래 보기<br>운전실 앞뒤 이동은 Page Up·Page Down 또는 Shift + 휠입니다. 드래그로 고개를 돌리고 휠·두 손가락·−/＋로 화각을 조절합니다.</p>
+    <p>드론·자유 시점에서는 WASD 이동, E 상승, Q 하강, Shift 빠르게 이동<br>드론에서는 휠과 두 손가락으로 거리를 조절합니다. 드론에서 9를 누르면 그 자리에서 자유롭게 이동합니다.<br>비행 중에는 W·S 가속과 감속, A·D 선회, E·Q 상승과 강하, Shift 추진, 마우스로 조향합니다. 추진력은 다시 충전됩니다.<br>WASD 승객 모드 객실 이동<br>G 지도　L 정차역　T 배속　P 일시 정지</p>
     <p>ATO 지원 차량에서는 부저가 끝나고 전진·노치 N에서 F를 누르면 다음 정차역까지 자동으로 운전합니다. 시간표 운행은 출발 시각까지 기다립니다. F를 다시 누르거나 운전대를 조작하면 해제됩니다. 2호선은 실증 운전을 가정합니다.</p>
     <p>1·4호선에서 절연구간 예고가 뜨면 N으로 타행하고 J로 교류·직류를 전환합니다. 신호 전환 예고는 K로 ATS·ATC를 바꿉니다. 승객 모드에서는 자동으로 전환합니다.</p>
     <p>I를 누르면 회생제동을 개방해 공기제동만 사용합니다. 다시 누르면 회생제동이 복귀합니다. 저속이나 절연구간처럼 회생력이 부족한 때도 공기제동이 보충됩니다.</p>
     <p>자유 운행 중 출입문이 열려 있을 때 왼쪽 분기 버튼으로 행선지를 바꿀 수 있습니다. 현재 역에서 새 계통을 불러오고 이전 운전 기록은 유지됩니다. 시간표 열차는 지정된 계통으로 운행합니다.</p>
     <p>역 접근 시 한국어와 영어가 순서대로 나옵니다. 브라우저에 설치된 음성에 따라 다르게 들릴 수 있습니다. 환경 설정에서 시각, 날씨, 풍경과 승객 표시를 바꿀 수 있습니다.</p>
-    <p>시간표에서 열차를 고르면 정차역과 예정 시각을 따라갑니다. 시간표를 선택하지 않으면 자유 운행입니다. 대피는 정차 시각으로 추정하며 실제 운행과 차이가 있습니다. 선로는 OpenStreetMap을 바탕으로 했으며 역사, 차량, 신호와 주변 건물은 근사 모델입니다.</p>
+    <p>출발 시각을 입력하면 자유 운행을 시작할 때마다 그 시각부터 시간이 흐릅니다. 고정 버튼을 누르면 현재 시각으로 돌아갑니다. 시간표에서 열차를 고르면 정차역과 예정 시각을 따라갑니다. 시간표를 선택하지 않으면 자유 운행입니다. 대피는 정차 시각으로 추정하며 실제 운행과 차이가 있습니다. 선로는 OpenStreetMap을 바탕으로 했으며 역사, 차량, 신호와 주변 건물은 근사 모델입니다.</p>
     <p>Contains modified Copernicus Sentinel data 2025 · Terrain Tiles © Mapzen<br>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium</p>
     <a href="./licenses/seoul.md" target="_blank">자료 출처 및 이용 조건</a>${import.meta.env.BASE_URL==='/'?'　<a href="./tokyo.html">도쿄 시뮬레이터</a>':''}`)
   }
   function settings(){
-    const layers=[['terrain','지형','Mountain'],['roads','도로','Milestone'],['cars','자동차·버스','CarFront'],['passengers','승객','Users']] as const
+    const layers=[['terrain','지형','Mountain'],['roads','도로','Milestone'],['cars','자동차·버스','CarFront'],['passengers','승객·보행자','Users']] as const
     const weatherIcons={clear:'Sun',cloudy:'Cloud',rain:'CloudRain',snow:'Snowflake',fog:'CloudFog'} as const
     const at=prefs.time||({real:jst(Date.now()).slice(0,5),day:'12:00',dusk:'18:00',night:'22:00'})[prefs.light]
     open('환경 설정',`<section id="environment">
@@ -230,14 +259,17 @@ async function init(){
         <label title="초당 프레임 수 표시 (F3)">${icon('Activity',18)}FPS 표시 · F3<input id="env-fps" role="switch" type="checkbox" ${prefs.fps?'checked':''}></label>
         <button type="button" id="install-help" style="margin-top:0" ${standalone()?'hidden':''}>홈 화면에 추가</button>
       </div>
-      <div class="env-row env-bottom"><label>제동 보조<input id="env-assist" role="switch" type="checkbox" ${prefs.assist?'checked':''}></label>
+      <div class="env-row">
+        <label title="마우스를 움직여 시선을 돌립니다 (Y)">마우스 따라보기 · Y<input id="env-mouseLook" role="switch" type="checkbox" ${prefs.mouseLook?'checked':''}></label>
+        <label>제동 보조<input id="env-assist" role="switch" type="checkbox" ${prefs.assist?'checked':''}></label>
+      </div><div class="env-row env-bottom">
       <button id="env-done">완료</button></div>
     </section>`)
     const light=$<HTMLSelectElement>('#light'),quality=$<HTMLSelectElement>('#quality')
     const time=$<HTMLInputElement>('#scene-time'),volume=$<HTMLInputElement>('#volume')
     light.value=prefs.time?'manual':prefs.light
     quality.value=prefs.quality
-    const apply=()=>{savePrefs();game?.applySettings()}
+    const apply=()=>{savePrefs();syncDeparture();game?.applySettings()}
     const changeTime=()=>{
       if(!validTime(time.value))return
       light.value='manual';prefs.time=time.value;prefs.light='real';apply()
@@ -257,8 +289,8 @@ async function init(){
       apply()
     }
     quality.onchange=()=>{prefs.quality=quality.value as Preferences['quality'];apply()}
-    for(const key of [...layers.map(([k])=>k),'assist','fps'] as const){
-      const toggle=$<HTMLInputElement>((key==='assist'||key==='fps'?'#env-':'#')+key,dialog)
+    for(const key of [...layers.map(([k])=>k),'assist','fps','mouseLook'] as const){
+      const toggle=$<HTMLInputElement>((key==='assist'||key==='fps'||key==='mouseLook'?'#env-':'#')+key,dialog)
       toggle.onchange=()=>{prefs[key]=toggle.checked;apply()}
     }
     volume.oninput=()=>{

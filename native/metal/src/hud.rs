@@ -135,7 +135,7 @@ impl Canvas {
                 "출입문  수동"
             },
         );
-        entry("1  2  3  4", "시점 전환");
+        entry("2  3  4  5", "시점 전환");
         entry("F1   ·   H", "도움말 · 숨기기");
     }
     fn advisory(&mut self, d: &Drive, r: &Route, limit: f32) {
@@ -185,7 +185,7 @@ impl Canvas {
     pub fn update(&mut self, drive: &Drive, r: &Route, selected: &Route, stop: usize) {
         self.pixels.fill(0);
         if drive.menu {
-            self.selector(selected, stop);
+            self.selector(selected, stop, drive);
             return;
         }
         if drive.help {
@@ -225,6 +225,24 @@ impl Canvas {
             };
             self.text(237, 79, 17., &distance, MINT);
             self.advisory(drive, r, here.limit);
+            let clock = drive.clock as u32;
+            self.panel(885, 20, 116, 46, 13, PANEL, 225);
+            self.text(
+                898,
+                32,
+                20.,
+                &format!(
+                    "{:02}:{:02}:{:02}",
+                    clock / 3600,
+                    clock / 60 % 60,
+                    clock % 60
+                ),
+                WHITE,
+            );
+            if drive.follow {
+                self.panel(885, 75, 116, 34, 9, PANEL, 225);
+                self.text(898, 82, 16., "Y   따라보기", MINT);
+            }
             self.panel(1011, 20, 248, 46, 13, PANEL, 225);
             self.text(1026, 32, 18., drive.view.title(), WHITE);
             self.text(
@@ -356,27 +374,54 @@ impl Canvas {
             self.text(1110, 87, 17., &format!("Metal    {fps:.0} FPS"), MINT);
         }
     }
-    fn selector(&mut self, r: &Route, stop: usize) {
+    fn selector(&mut self, r: &Route, stop: usize, d: &Drive) {
         self.panel(210, 83, 860, 554, 22, 0x0c1623, 249);
         self.text(244, 113, 30., "운행 선택", WHITE);
         self.text(854, 121, 17., "Esc   운전으로 돌아가기", MUTED);
-        self.panel(243, 174, 435, 100, 13, 0x1d3043, 255);
-        self.panel(243, 174, 7, 100, 3, r.color, 255);
-        self.text(268, 190, 26., &r.name, WHITE);
-        self.text(268, 232, 18., &r.title, MUTED);
-        self.text(245, 296, 19., &r.model, WHITE);
-        self.text(
-            246,
-            334,
-            19.,
-            &format!("{}량 편성     {:.1} km", r.cars, r.length / 1000.),
-            MUTED,
+        self.panel(243, 168, 435, 86, 13, 0x1d3043, 255);
+        self.panel(243, 168, 7, 86, 3, r.color, 255);
+        self.text(268, 177, 26., &r.name, WHITE);
+        self.fit(268, 214, 18., 385., &r.title, MUTED);
+        self.fit(
+            245,
+            266,
+            18.,
+            426.,
+            &format!(
+                "{}    {}량 편성     {:.1} km",
+                r.model,
+                r.cars,
+                r.length / 1000.
+            ),
+            WHITE,
         );
-        self.text(245, 393, 19., "←   노선   →         V   방향 전환", MUTED);
-        self.text(244, 444, 18., "출발", MUTED);
-        self.fit(290, 438, 24., 164., &r.stops[stop].name, WHITE);
-        self.text(461, 444, 20., "→", MINT);
-        self.fit(500, 438, 24., 174., &r.stops.last().unwrap().name, WHITE);
+        self.text(245, 305, 19., "←   노선   →         V   방향 전환", MUTED);
+        self.text(245, 355, 18., "출발 시각", MUTED);
+        let time = if d.menu_digits.is_empty() {
+            format!("{:02}:{:02}", d.menu_minutes / 60, d.menu_minutes % 60)
+        } else {
+            let padded = format!("{:_<4}", d.menu_digits);
+            format!("{}:{}", &padded[..2], &padded[2..])
+        };
+        self.text(338, 350, 26., &time, WHITE);
+        for (i, label) in ["H -시", "J +시", "K -분", "L +분"].iter().enumerate() {
+            let x = 464 + 52 * i as i32;
+            self.panel(x, 348, 48, 38, 8, 0x24435d, 255);
+            self.text(x + 6, 358, 15., label, MINT);
+        }
+        self.panel(244, 397, 428, 38, 8, 0x1d3043, 255);
+        self.text(257, 405, 18., "Y   마우스 따라보기", WHITE);
+        self.text(
+            614,
+            405,
+            18.,
+            if d.menu_follow { "켜짐" } else { "꺼짐" },
+            if d.menu_follow { MINT } else { MUTED },
+        );
+        self.text(244, 455, 18., "출발", MUTED);
+        self.fit(290, 449, 24., 164., &r.stops[stop].name, WHITE);
+        self.text(461, 455, 20., "→", MINT);
+        self.fit(500, 449, 24., 174., &r.stops.last().unwrap().name, WHITE);
         self.panel(244, 489, 429, 4, 2, 0x42586b, 255);
         let x0 = 244 + (429. * r.stops[stop].d / r.length) as i32;
         self.panel(x0, 489, 673 - x0, 4, 2, r.color, 255);
@@ -387,7 +432,17 @@ impl Canvas {
         self.panel(x0 - 6, 485, 12, 12, 6, MINT, 255);
 
         self.panel(244, 529, 431, 66, 13, MINT, 255);
-        self.text(270, 548, 23., "Enter   운전 시작", PANEL);
+        self.text(
+            270,
+            548,
+            23.,
+            if d.menu_digits.is_empty() {
+                "Enter   운전 시작"
+            } else {
+                "출발 시각 네 자리를 입력하세요"
+            },
+            PANEL,
+        );
         self.text(704, 168, 17., "↑ ↓   출발역 선택", MUTED);
         for (i, s) in r.stops.iter().enumerate() {
             let y = 366 + (i as i32 - stop as i32) * 43;
@@ -422,9 +477,10 @@ impl Canvas {
             ("↑ / ↓", "정차 및 N에서 역전기 한 단계 이동"),
             (r"[   \   ]", "전진 · 중립 · 후진 직접 선택"),
             ("X", "출입문 자동 · 수동 전환 (±1.25 m)"),
-            ("N / B 또는 /", "중립 · 비상제동"),
+            ("N / 1", "중립 · 비상제동 (B 또는 / 도 가능)"),
             (", / . / Space", "완해 · 제동 · 출입문"),
-            ("1 / 2 / 3 / 4", "운전실 · 전방 · 외부 · 드론"),
+            ("2 / 3 / 4 / 5", "운전실 · 전방 · 외부 · 드론"),
+            ("Y", "마우스 따라보기 켜기 · 끄기"),
             ("← → / 드래그 / 휠", "시선 회전 · 확대 및 축소"),
             ("Shift + ↑ ↓ / R", "상하 시선 · 시점 초기화"),
             ("Page Up / Down", "운전실 앞뒤 이동 · Shift로 높이 조절"),
@@ -436,7 +492,7 @@ impl Canvas {
         .iter()
         .enumerate()
         {
-            let y = 155 + i as i32 * 33;
+            let y = 148 + i as i32 * 31;
             self.text(324, y, 21., key, MINT);
             self.fit(565, y, 21., 400., action, WHITE);
         }

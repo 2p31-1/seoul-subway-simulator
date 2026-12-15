@@ -1,7 +1,7 @@
 import {seoulLabel,stock} from '../seoul/stock.ts'
 import {type Ctx,dot,ink,label,localTime,path,rect,transferBadge,white} from './passenger-art.ts'
 import {saloonProfile} from './saloon-profile.ts'
-import {seatDensity,occupiedSeats} from './seated-load.ts'
+import {seatDensity,seatTier} from './seated-load.ts'
 import type {Network} from '../lines.ts'
 import type {StopLabel} from './printing.ts'
 
@@ -78,14 +78,14 @@ function arrival(p:Ctx,stop:StopLabel|undefined,next:string,side:number,previous
   label(p,left?'왼쪽':'오른쪽',1182,244,27,'#088066',116)
 }
 
-function occupancy(p:Ctx,now:number,next:string){
-  const seats=4*(saloonProfile({code:'Ko',number:'A017'})?.count??7)
-  const density=seatDensity(Math.floor(now/3600))
+function occupancy(p:Ctx,now:number,next:string,transfers:number){
+  const spec={code:'Ko',number:'A017'}
+  const rowSize=saloonProfile(spec)?.count??7
+  const density=seatDensity(now/3600,next,transfers)
   label(p,next.replace(/역$/,'')+'역 안내',1022,105,27,ink,396)
   rect(p,64,148,1152,110,'#cfd7de',52)
   for(let k=0;k<8;k++){
-    const ratio=occupiedSeats(k,density,seats)/seats
-    const tier=ratio>.75?2:ratio>.5?1:0,x=192+k*128
+    const tier=seatTier(k,density,rowSize,4,spec),x=192+k*128
     rect(p,x-60,145,120,100,['#217dc7','#75b349','#df6740'][tier],8)
     label(p,['여유','보통','혼잡'][tier],x,183,29,white,108)
     label(p,(k+1)+'호차',x,222,19,white,105)
@@ -105,7 +105,7 @@ export function gtx(p:Ctx,stops:readonly StopLabel[],network:Network|undefined,i
   label(p,'To '+dest,640,61,23,ink,574)
   if(now!==undefined)label(p,localTime(now,true),1162,27,25,ink,200,500)
   if(arriving&&page%4!==2)arrival(p,stop,next,side,stops[i-1])
-  else if(page%4===1&&now!==undefined)occupancy(p,now,next)
+  else if(page%4===1&&now!==undefined)occupancy(p,now,next,stop?.transfers?.length??0)
   else route(p,stops,network,i)
   rect(p,0,300,1280,60,'#121419')
   const led='#ff9f31'

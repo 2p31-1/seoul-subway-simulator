@@ -49,10 +49,10 @@ try{
       await page.keyboard.press('g')
       await page.click('#resume')
     }
-    await page.keyboard.press('4')
+    await page.keyboard.press('5')
     await page.waitForTimeout(700)
     await shot(key+'-front')
-    await page.keyboard.press('1')
+    await page.keyboard.press('2')
     await page.waitForTimeout(400)
     await shot(key+'-cab')
     await page.keyboard.press('l')

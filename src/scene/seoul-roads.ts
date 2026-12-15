@@ -1,8 +1,12 @@
+import {campusLinks,campusSurface,campusVerge} from './campus.ts'
+import {markingRange} from './road-junction.ts'
+import {streetWalkers} from './street-walkers.ts'
 import * as T from 'three'
 import {Batch,random} from './geometry.ts'
 import type {Clearance} from './clearance.ts'
 import type {SeoulLand} from './seoul-land.ts'
-import {tree} from './seoul-facades.ts'
+import {streetTrees} from './street-trees.ts'
+export {streetTreeBase} from './street-trees.ts'
 import {fixtures} from './road-crossing.ts'
 import {roadFeatures} from './road-features.ts'
 import {lanes,type TrafficLane} from './road-traffic.ts'
@@ -67,17 +71,6 @@ export function roadStops(rows:number[][],roads:Roads){
   return found
 }
 
-// A road may run beside a cutting even when its pavement clears the track.
-// Check each crown against both the active line and the mapped sidings.
-// The same 1.26 factor as SeoulLand.root covers the rotated, bent foliage.
-export function streetTreeBase(land:SeoulLand,clearance:Clearance,p:T.Vector3,width:number){
-  const {x,z}=p,y=land.ground(x,z),span=1.26*width
-  if(Math.abs(y-p.y)>2.1||land.water(x,z)||land.onTrack(x,z,span,span,0))return
-  // Keep street trees over deep tunnels where soil is above the clearance.
-  if(clearance.floor(x,z,span,span,0)>y)return
-  return y
-}
-
 export class RoadTile{
   private rows:number[][]
   private signs:StreetSigns
@@ -107,6 +100,10 @@ export class RoadTile{
     const length=Math.hypot(u-x,v-z)
     if(length<1)return
     const dx=(u-x)/length,dz=(v-z)/length,cx=(x+u)*.5,cz=(z+v)*.5
+    if(campusLinks.has(row)){
+      campusSurface(this.pavement,row,land,clearance)
+      return campusVerge(grove,this.street,row,land,clearance)
+    }
     const {a,b,upper,overpass,roof}=grade.profile(row)
     const h=(a+b)*.5,yaw=Math.atan2(dx,dz)
     if(!bridge&&!freeway&&h<6.3&&land.water(cx,cz))return
@@ -198,10 +195,11 @@ export class RoadTile{
     // Roads.py retains the measured OSM crossing nodes and turn lane tags.
     // Clip curbs at intersecting roads instead of blocking the side street.
     const [start=0,stop=0,centre=0,speed=0,turns=0,busLane=0]=row.slice(16,22)
-    const from=start*.1,to=length-stop*.1
-    const crossingAt=control==='junction'?to-2.5:centre*.1
-    const pedestrian=crossing>0&&crossingAt>2.5
-    const limit=pedestrian||control==='junction'?Math.min(to,crossingAt-2.37):to
+    const {from,to}=markingRange(grade.roads,row)
+    const junction=control==='junction'&&to-from>=5.2
+    const crossingAt=junction?to-2.5:Math.min(centre*.1,to-2.05)
+    const pedestrian=crossing>0&&crossingAt>=from+2.5
+    const limit=pedestrian||junction?Math.min(to,crossingAt-2.37):to
     for(let i=firstLane;i<this.traffic.length;i++){
       const lane=this.traffic[i]
       if(busLane===2)lane.bus=lane.lane===forward-1
@@ -213,6 +211,7 @@ export class RoadTile{
     }
     const white=0xeae9df,yellow=0xe6ac27
     const paint=(q:number,y:number,w:number,color:number,lo=from,hi=limit)=>{
+      lo=Math.max(from,lo);hi=Math.min(to,hi)
       if(hi-lo<.115)return
       mat.compose(at((lo+hi)*.5,q,y),rot,scale.set(w,1,(hi-lo)*Math.hypot(1,(b-a)/length)))
       this.street.add(marking,painted,mat,color)
@@ -332,29 +331,21 @@ export class RoadTile{
       if(lamp&&!blocked(t)&&(bridge||freeway||clear(p,.33)))
         streetLamp(this.street,this.signs,{at,rot,t,edge,outside,width,yaw,roadName,english,atCrossing,
           speed:speed&&speed<=90&&chain<100?speed:0,express:!!(bridge||freeway)})
-      if(!bridge&&!freeway&&to-from>14){
-        for(let u=from+4.6;u<to-2;u+=9.2+seed()*4.6){
-          const p=at(u,edge+sign*(side+.85),0)
-          if(Math.abs(t-u)<1.99||occupied(u,2.45)||onStreet(grove.kit,p.x,p.z,2.1))continue
-          const height=4.7+seed()*4.1,y=streetTreeBase(land,clearance,p,height)
-          if(y===undefined)continue
-          tree(grove,p.x,y,p.z,height,seed)
-          if(seed()>.53){
-            const other=at(u+1.76,edge+sign*(side+.64),0)
-            if(onStreet(grove.kit,other.x,other.z,1.43))continue
-            const base=streetTreeBase(land,clearance,other,3.6)
-            if(base!==undefined)tree(grove,other.x,base,other.z,1.32+seed()*.74,seed,3.6,true)
-          }
-        }
+      if(!bridge&&!freeway&&to-from>10){
+        const verge={at,edge,sign,side,from,to,width,yaw,lampAt:lamp?t:Infinity,
+          crossingAt:pedestrian||junction?crossingAt:Infinity,
+          blocked:(d:number,r:number)=>!!occupied(d,r)}
+        if(!raised)streetTrees(grove,land,clearance,{...verge,seed})
+        streetWalkers(this.street,land,row,{...verge,clear})
       }
     }
     // Guro Health Center crossing: white diamonds, arrows, conspicuous
     // transverse stop lines, and yellow tactile paving behind the kerb.
     // https://go.seoul.co.kr/news/newsView.php?id=20251128500175
-    if(pedestrian||control==='junction'){
+    if(pedestrian||junction){
       if(firstLane<this.traffic.length&&roof===-Infinity&&control!=='uncontrolled'){
         const point=at(crossingAt,0,0)
-        const signal={x:point.x,y:point.y,z:point.z,dx,dz,width,forward,back,divided,control,grade:(b-a)/length,
+        const signal={x:point.x,y:point.y,z:point.z,dx,dz,width,forward,back,divided,control,turns,grade:(b-a)/length,
           axis:Number(Math.abs(dx)<Math.abs(dz)),visible:this.street.group}
         fixtures(this.street,signal)
         for(let k=firstLane;k<this.traffic.length;k++){
@@ -370,7 +361,7 @@ export class RoadTile{
     }else if(stop>=38&&forward&&to-from>2&&!freeway&&!bridge){
       paint((width-.62)*.5-forward*pitch*.5,.06,forward*pitch,white,to-.94,to-.55)
     }
-    if((start===27||start>=38)&&back)paint(-(width-.62)*.5+back*pitch*.5,.059,back*pitch,white,from+.66,from+1.06)
+    if(to-from>=1.1&&(start===27||start>=38)&&back)paint(-(width-.62)*.5+back*pitch*.5,.059,back*pitch,white,from+.66,from+1.06)
     if(!bridge&&!freeway&&(atCrossing||turns||limit-from>29&&chain%1211<290)){
       for(let i=0;i<forward;i++){
         const q=(width-.62)*.5-(i+.5)*pitch

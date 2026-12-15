@@ -34,7 +34,7 @@ try{
       await page.click('#drive')
       await page.waitForFunction(()=>window.metrosim?.stage==='on')
       await page.keyboard.press('h')
-      await page.keyboard.press('8')
+      await page.keyboard.press('9')
       for(const [,,name,eye,target] of shots){
         const tag=[name,quality,light,weather].join('-')
         await page.evaluate(async ([eye,target])=>{

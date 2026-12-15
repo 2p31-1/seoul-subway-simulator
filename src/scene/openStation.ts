@@ -1,5 +1,6 @@
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
+import {underpassSteps} from './platform-access.ts'
 import {oksuStation} from './oksu-station.ts'
 import {gyeongwonAccess,gyeongwonHall,gyeongwonStation} from './gyeongwon-station.ts'
 import {gyeongwonExtra} from './gyeongwon-yard.ts'
@@ -364,8 +365,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
 function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:boolean,roof:number){
   if(belowConcourse(st)){
     const d=platformAccess(b.course,st)
-    b.box('rubber',d,x,f-.139,2.16,.039,14.02,0x202423)
-    for(let j=0;j<3;j++)b.box('paint',d-6.84+j*.306,x,f-.016-.046*j,2.12,.041,.305,0xa6a6a2)
+    underpassSteps(b,d,x,f)
     b.box('bumps',d-7.32,x,f+.013,2.18,.025,.4)
     for(const s of [-1,1]){
       const q=x+s*1.09

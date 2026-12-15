@@ -63,17 +63,17 @@ export function drawDiagram(canvas:HTMLCanvasElement,line:Line,index:number,dir:
   }
   return sections
 }
-export function picker(dialog:HTMLDialogElement,line:Line,index:number,dir:Dir,selected:Booking|undefined,pick:(b?:Booking)=>void){
+export function picker(dialog:HTMLDialogElement,line:Line,index:number,dir:Dir,selected:Booking|undefined,pick:(b?:Booking)=>void,departureTime=''){
   const article=dialog.querySelector('article')!
   const key=line.code
   const station=line.stops[index].name
-  const time=selected?selected.run[4][selected.at][2]:7*3600
+  const time=selected?formatTime(selected.run[4][selected.at][2]).slice(0,5):departureTime||'07:00'
   const direction=key==='K2'?(dir>0?'내선순환':'외선순환'):line.stops[dir>0?line.stops.length-1:0].name+' 방면'
   const other=key==='K5'?'마천 지선':key==='K5M'?'하남 본선':''
   article.innerHTML=`<h2>열차 시간표 · ${station} · ${direction}</h2>
     <div class="d-controls"><select aria-label="운행일"><option value="0">평일</option><option value="1">휴일</option></select>
     <select id="service-kind" aria-label="열차 종류"><option value="">전체</option><option value="local">일반</option><option value="fast">급행·직통</option><option value="wait">대피편</option></select>
-    <input aria-label="출발 시각" type="time" value="${formatTime(time).slice(0,5)}">
+    <input aria-label="출발 시각" type="time" value="${time}">
     <button id="free">자유 운행</button></div>
     <canvas id="diagram" aria-label="운행 다이아"></canvas>
     <div class="d-caption">일반　${other?`<span style="color:#bb9de3">┄ ${other} 공통 구간</span>`:'<span>급행·직통</span>'}　<em>선택 열차</em>${other?'':'　·　대피는 시각표로 추정'}</div>

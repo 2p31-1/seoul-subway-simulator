@@ -581,3 +581,46 @@
   #heads-up:has(#flight:not([hidden])) #branch-choice{flex-direction:column;gap:3px}
   #heads-up:has(#flight:not([hidden])) #branch-choice button{padding:4px 6px;font-size:11px}
 }
+
+#glide-stats{display:flex;align-items:center;justify-content:space-evenly;gap:9px;padding:5px 8px;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#glide-stats b,#air-boost,.flight-pad [data-flight=fast]{color:#9ef1d1}
+@media(any-pointer:coarse){
+  #flight[data-camera=glide] .flight-pad{grid-template-columns:repeat(8,1fr)}
+  #flight[data-camera=glide] .flight-pad button{width:100%;min-width:35px}
+}
+@container(max-width:390px){
+  #flight[data-camera=glide] .flight-pad{grid-template-columns:repeat(4,1fr)}
+  #flight[data-camera=glide] .flight-pad [data-flight=reset]{grid-column:auto}
+  #glide-stats{font-size:11px;gap:5px}
+  .seoul-controls .views:has([data-view=glide]){display:flex;flex-wrap:wrap;justify-content:center}
+  .seoul-controls .views:has([data-view=glide]) button{min-width:31px;flex:1}
+}
+
+/* Keep the skyline in view on phones. Retain the train's emergency
+   brake and the cab shortcut while flying with the touch controls. */
+#heads-up .seoul-controls:has(#flight[data-camera=glide]:not([hidden])) #hint{display:none}
+@media(any-pointer:coarse) and (max-height:520px),(any-pointer:coarse) and (max-width:665px){
+  .touch-cab .seoul-controls:has(#flight[data-camera=glide]:not([hidden])){
+    flex-wrap:nowrap;
+    & .speedo,& .console:has(#driver[hidden]),& .console>:not(#driver),& #driver>:not(.grid-n),& #assist{display:none}
+    & .console{width:64px;padding:5px}
+    & #driver,& .grid-n{margin:0;padding:0;border:0}
+    & .views-and-action{order:0;flex:1;margin:0 6px 0 0;align-items:flex-start}
+    & .views{width:auto;max-width:100%;display:flex}
+    & .views button span{display:none}
+    & #flight{width:min(100%,380px)}
+  }
+}
+@media(any-pointer:coarse) and (orientation:landscape) and (max-height:520px){
+  .touch-cab .seoul-controls:has(#flight[data-camera=glide]:not([hidden])) .views-and-action{
+    flex-direction:row;justify-content:space-between;align-items:flex-end;
+    & .views{display:grid;grid-template-columns:repeat(3,44px)}
+    & #flight{max-width:calc(100% - 154px)}
+  }
+}
+@media(any-pointer:coarse) and (max-width:645px){
+  #flight[data-camera=glide] .flight-pad{grid-template-columns:repeat(4,1fr)}
+}
+@media(any-pointer:coarse) and (orientation:portrait) and (max-width:525px){
+  .touch-cab .seoul-controls:has(#flight[data-camera=glide]:not([hidden])) .views button:not([data-view=cab],[data-view=drone],[data-view=free],[data-view=glide]){display:none}
+}

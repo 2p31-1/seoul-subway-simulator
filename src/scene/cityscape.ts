@@ -6,7 +6,8 @@ import * as T from 'three'
 import {prefs} from '../ui.ts'
 import {loadSeoulBuildings} from './infill.ts'
 import {unzip} from '../city.ts'
-import {SeoulBlocks,loadSeoulTrees,type SeoulBlock} from './seoul-facades.ts'
+import {SeoulBlocks,loadSeoulTrees,seoulBuildingHeight,type SeoulBlock} from './seoul-facades.ts'
+import {fitBuilding,insideBuilding} from './building-clearance.ts'
 import {noryangjinMarket,onHorizon} from './seoul-landmarks.ts'
 import {streetLighting} from './street-finish.ts'
 import {SeoulLand} from './seoul-land.ts'
@@ -131,17 +132,43 @@ export class Skyline{
   private kit:Surfaces
   private c:Course
   private land?:SeoulLand
+  private fitted=new WeakMap<Block,Block>()
+  private footprint(row:Block){
+    if(!this.land)return row
+    let fit=this.fitted.get(row)
+    if(!fit){
+      fit=fitBuilding(row,this.land.buildingRoads)
+      this.fitted.set(row,fit)
+    }
+    return fit
+  }
+  roof(x:number,z:number){
+    if(!this.land)return -Infinity
+    let top=-Infinity
+    const u=Math.floor(x/tile),v=Math.floor(z/tile)
+    for(let i=u-1;i<=u+1;i++)for(let j=v-1;j<=v+1;j++){
+      const rows=this.all.get(key(i,j))
+      if(!rows)continue
+      for(const row of rows){
+        if(!insideBuilding(row,x,z)||!insideBuilding(this.footprint(row),x,z))continue
+        top=Math.max(top,this.ground(row[0],row[1])+seoulBuildingHeight(row))
+      }
+    }
+    return top
+  }
   private floor?:T.Mesh
   private envelope!:Clearance
   constructor(scene:T.Scene,kit:Surfaces,c:Course){this.scene=scene;this.kit=kit;this.c=c}
   async load(){
-    if(!this.c.track.zones.some(z=>!z[1]))return
+    // A glide can start above a fully underground Seoul line.
+    if(!this.c.line.code.startsWith('K')&&!this.c.track.zones.some(z=>!z[1]))return
     this.envelope=new Clearance(this.c)
     if(this.c.line.code.startsWith('K')){
       this.land=new SeoulLand(this.scene,this.c,this.kit,this.envelope)
       const [blocks]=await Promise.all([seoulBlocks??=parse(seoulBuildings),this.land.load(),loadSeoulTrees(this.kit)])
       this.all=blocks
       const land=this.land
+      land.roofAt=(x,z)=>this.roof(x,z)
       this.bridges=new FarBridges(this.scene,this.c)
       this.icons=new SeoulIcons(this.scene,(x,z)=>land.ground(x,z))
       const distant=this.distantCity=new DistantCity(this.scene,(x,z)=>land.roadBase(x,z))
@@ -197,7 +224,7 @@ export class Skyline{
         if(riverBusFootprint(x,z)||seoulIcon(x,z,Math.hypot(cx-x,cz-z)>=3200))return
         const tileRows=this.all.get(key(Math.floor(x/tile),Math.floor(z/tile)))
         if(tileRows?.some(v=>v[0]===x&&v[1]===z&&v[2]===w&&v[3]===l))return
-        b.building(row,land.ground(x,z),mode)
+        b.building(this.footprint(row),land.ground(x,z),mode)
       })
       // The same footprint can be close to another line but distant from
       // this camera. Keep a cheap silhouette until the detailed block loads.
@@ -217,7 +244,7 @@ export class Skyline{
           if(seoulIcon(x,z,true)){
             if(Math.hypot(cx-x,cz-z)>=3200)continue
           }else if(height<32&&i*i+j*j>144)continue
-          b.building(row,land.ground(x,z),mode)
+          b.building(this.footprint(row),land.ground(x,z),mode)
         }
       }
       if(Math.hypot(-3337-cx,5122-cz)<3200)b.tower63(this.land.ground(-3337,5122),mode)
@@ -287,7 +314,7 @@ export class Skyline{
           const low=this.envelope.floor(x,y,w+.2,l+.23,yaw*.001)
           if(this.land&&b instanceof SeoulBlocks){
             if(low<=datum&&!this.land.onTrack(x,y,w,l,yaw*.001)){
-              b.building(row,datum,mode,this.land,low)
+              b.building(this.footprint(row),datum,mode,this.land,low)
               b.courtyard(row,this.land,this.envelope)
             }
             continue

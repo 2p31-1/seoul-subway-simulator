@@ -21,6 +21,7 @@ struct Camera {
     lamp: [f32; 4],
     direction: [f32; 4],
     mode: [f32; 4],
+    sun: [f32; 4],
 }
 fn camera(d: &Drive, r: &Route, aspect: f32) -> Camera {
     let (eye, direction, up) = d.camera(r);
@@ -41,7 +42,16 @@ fn camera(d: &Drive, r: &Route, aspect: f32) -> Camera {
         0.
     };
     // Anchor the solar projection to texels so slow movements don't cause flickering shadows.
-    let sun = Vec3::new(0.424, 0.734, -0.53).normalize();
+    // Approximate Seoul at the equinox. One light vector drives both the
+    // shadow pass and the sky, from east through south to west.
+    let hour = (d.clock as f32 / 3600. - 12.) * std::f32::consts::PI / 12.;
+    let elevation = hour.cos();
+    let sun = Vec3::new(
+        -hour.sin(),
+        (0.793 * elevation).max(0.07),
+        0.609 * elevation,
+    )
+    .normalize();
     let focus = eye + direction * 34.;
     let solar = Mat4::look_to_rh(Vec3::ZERO, -sun, Vec3::Y);
     let anchor = (solar.transform_point3(focus) * 16.).round() / 16.;
@@ -57,8 +67,9 @@ fn camera(d: &Drive, r: &Route, aspect: f32) -> Camera {
         forward: direction.extend(0.).to_array(),
         lamp: lead.at(0., 1.84, r.car_length * 0.5).extend(0.).to_array(),
         direction: lead.f.extend(0.).to_array(),
+        sun: sun.extend(1. - (elevation.abs() * 3.).min(1.)).to_array(),
         mode: [
-            d.night as u8 as f32,
+            d.darkness(),
             tunnel,
             d.lights as u8 as f32,
             d.fog_lights as u8 as f32,
@@ -763,7 +774,7 @@ impl Renderer {
             .unwrap()
             .create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        if !d.night && cam.mode[1] < 1. {
+        if cam.mode[0] < 1. && cam.mode[1] < 1. {
             let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
                 label: Some("Near sunlight"),
                 color_attachments: &[],
@@ -885,7 +896,7 @@ mod tests {
             let index = r.default_stop;
             assert!(r.stops[index].serve && index + 1 < r.stops.len());
             let mut d = Drive::new(&r.stops[index]);
-            d.night = r.dir == -1;
+            d.start_time(if r.dir == -1 { 1320 } else { 720 });
             d.advance(r, 0.8);
             d.power(5);
             d.advance(r, 22.);
@@ -893,7 +904,7 @@ mod tests {
             let file = out.join(format!(
                 "{}-{}.png",
                 r.code,
-                if d.night { "night" } else { "day" }
+                if d.darkness() > 0.5 { "night" } else { "day" }
             ));
             renderer.draw(&runs, key, &d, (key, index), Some(&file), None);
             let scene = renderer.scene.as_ref().unwrap();

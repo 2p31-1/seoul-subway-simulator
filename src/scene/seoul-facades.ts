@@ -13,6 +13,10 @@ import {canvasMap,type LightMode,type Surfaces} from './materials.ts'
 // The first six numbers retain the common footprint format. The remaining
 // fields are OSM building use, above-ground storeys, 동 number and offsets.
 export type SeoulBlock=[x:number,z:number,w:number,l:number,yaw:number,h:number,kind?:number,floors?:number,number?:number,outline?:number[]]
+export function seoulBuildingHeight(row:SeoulBlock,rng=random(Math.imul(row[0],7819)^Math.imul(row[1],46187)),rural=yeoncheonForm(row)){
+  const [,,w,l,,known,use]=row
+  return rural?.height??(known||Math.round(use===3?8+rng()*4:Math.min(38,4+rng()*Math.sqrt(w*l)*.54)))
+}
 const awning=new T.BoxGeometry()
 const balcony=0,stairs=1,glass=2,brick=3,shops=4,storage=5,end=6,labels=7,bronze=8,blueGlass=9
 export const mirrorLayer=6
@@ -371,7 +375,7 @@ export class SeoulBlocks extends Batch{
   }
   building(row:SeoulBlock,ground:number,mode:LightMode,land?:SeoulLand,clear=-Infinity){
     const near=!!land
-    const [x,z,w,l,yaw,known,use,levels,number,ring]=row
+    const [x,z,w,l,yaw,,use,levels,number,ring]=row
     const angle=yaw*.001
     if(this.station?.(x,z,w,l,angle)||x===-3337&&z===5122)return
     if(this.course.line.code==='Kh'&&gyeonggangHalls.get(x)===z)return
@@ -389,7 +393,7 @@ export class SeoulBlocks extends Batch{
     const rng=random(Math.imul(x,7819)^Math.imul(z,46187))
     const area=w*l
     const rural=yeoncheonForm(row)
-    const h=rural?.height??(known||Math.round(use===3?8+rng()*4:Math.min(38,4+rng()*Math.sqrt(area)*.54)))
+    const h=seoulBuildingHeight(row,rng,rural)
     const apt=use===1||!use&&h>28&&Math.max(w,l)>2*Math.min(w,l)
     const office=!apt&&(use===2||h>=27)
     const hotel=use===2?dragonCity(x,z):undefined

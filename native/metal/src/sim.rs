@@ -48,7 +48,13 @@ pub struct Drive {
     pub muted: bool,
     pub seat: f32,
     pub paused: bool,
-    pub night: bool,
+    pub departure: u16,
+    pub clock: f64,
+    pub follow: bool,
+    pub menu_minutes: u16,
+    pub menu_digits: String,
+    pub menu_follow: bool,
+    pub cursor_target: Option<(f32, f32)>,
     pub lights: bool,
     pub fog_lights: bool,
     pub view: View,
@@ -78,7 +84,13 @@ impl Drive {
             muted: false,
             seat: 0.,
             paused: false,
-            night: false,
+            departure: 720,
+            clock: 43200.,
+            follow: false,
+            menu_minutes: 720,
+            menu_digits: String::new(),
+            menu_follow: false,
+            cursor_target: None,
             lights: true,
             fog_lights: false,
             view: View::Cab,
@@ -93,7 +105,41 @@ impl Drive {
         }
     }
 
+    pub fn start_time(&mut self, minutes: u16) {
+        self.departure = minutes % 1440;
+        self.menu_minutes = self.departure;
+        self.clock = f64::from(self.departure) * 60.;
+    }
+    pub fn darkness(&self) -> f32 {
+        let from_noon = (self.clock / 3600. - 12.).abs();
+        let x = ((from_noon - 5.) * 0.5).clamp(0., 1.);
+        (x * x * (3. - 2. * x)) as f32
+    }
+    pub fn shift_lighting(&mut self) {
+        self.clock = (self.clock + 43200.) % 86400.;
+    }
+    pub fn clock_step(&mut self, dt: f64) {
+        if !self.menu && !self.help && !self.paused {
+            self.clock = (self.clock + dt) % 86400.;
+        }
+    }
+    pub fn aim(&mut self, x: f32, y: f32) {
+        if self.follow && !self.menu && !self.help {
+            self.cursor_target = Some((x.clamp(-1., 1.) * 1.15, y.clamp(-1., 1.) * 0.62));
+        }
+    }
+    pub fn follow_step(&mut self, dt: f64) {
+        if let Some((x, y)) = self.cursor_target {
+            let k = 1. - (-10. * dt as f32).exp();
+            self.yaw += (x - self.yaw) * k;
+            self.pitch += (y - self.pitch) * k;
+            if (self.yaw - x).abs() + (self.pitch - y).abs() < 0.0001 {
+                self.cursor_target = None;
+            }
+        }
+    }
     pub fn view(&mut self, view: View) {
+        self.cursor_target = None;
         self.view = view;
         self.yaw = 0.;
         self.pitch = 0.;
@@ -102,6 +148,9 @@ impl Drive {
         self.height = 0.;
     }
     pub fn place(&mut self, stop: &Stop) {
+        self.start_time(self.menu_minutes);
+        self.follow = self.menu_follow;
+        self.cursor_target = None;
         self.ato = None;
         self.position = stop.d as f64;
         self.speed = 0.;
@@ -142,6 +191,9 @@ impl Drive {
         }
     }
     pub fn look(&mut self, x: f32, y: f32) {
+        if x != 0. || y != 0. {
+            self.cursor_target = None;
+        }
         self.yaw += x;
         self.pitch = (self.pitch + y).clamp(-1.10, 1.15);
     }
@@ -212,6 +264,7 @@ impl Drive {
         if self.menu || self.help || self.paused {
             return;
         }
+        self.clock_step(dt);
         let sign = f64::from(self.reverser);
         while dt > 0. {
             if self.doors {

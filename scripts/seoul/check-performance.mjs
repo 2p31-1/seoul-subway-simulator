@@ -88,9 +88,9 @@ try{
       log({type:'frames',...trip,step:++step,view,weather,...result})
     }
     await sample('cab','clear')
-    await page.keyboard.press('2')
+    await page.keyboard.press('3')
     await sample('passenger','clear')
-    await page.keyboard.press('4')
+    await page.keyboard.press('5')
     await sample('exterior','clear')
     for(const weather of ['rain','snow','clear']){
       await page.keyboard.press('p')
@@ -102,7 +102,7 @@ try{
       await page.keyboard.press('p')
       await sample('exterior',weather)
     }
-    await page.keyboard.press('1')
+    await page.keyboard.press('2')
     await sample('cab','clear')
     await page.keyboard.press('p')
     await page.click('[data-act=exit]')
