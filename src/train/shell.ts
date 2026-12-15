@@ -168,11 +168,17 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
   const airport=f.code==='Ke'
   const express=f.code==='KeX',orange=express&&cab&&index===0
   const steel=steelDoors[f.code]
+  const korail=f.code==='K1',legacy=korail&&(f.number==='5111'||f.number==='311047')
+  const upperPaint=legacy?(f.number==='5111'?0xcf4943:0xda645b):0x23488a
   const doorColor=steel??(airport?0x171e26:orange?expressOrange:
     f.code==='Kh'?0x224ca0:f.code==='Kn'?sillimBlue:f.code==='A'?f.band:f.body)
   const liningColor=airport?0x929bb1:f.code==='K5'?0xa5aaac:f.code==='K1'?0xacadae:'GHM'.includes(f.code)?0xe8e4dd:0xe1e1dc
   const header=orange||f.code==='Kh'?doorColor:f.body
   m.sheet(painted(f),header,S,z-D/2,top,z+D/2,eave)
+  if(legacy){
+    m.sheet(paint,upperPaint,sideAt(o+side*.003),z-D/2+.028,top,z+D/2-.028,eave-.052)
+    m.sheet(paint,0x1e3974,sideAt(o+side*.003),z-D/2+.028,b-.186,z+D/2-.028,b)
+  }
   if(f.code==='Kn'){
     const outside=sideAt(o+side*.006)
     m.sheet(paint,sillimBlue,outside,z-D/2,top,z+D/2,2.948)
@@ -209,15 +215,15 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
     const ww=Math.min(f.code==='Kn'?.37:f.code==='Kj'?.358:express?.395:nine?.32:metro?.417:.565,w-.142)
     const wy=b+(f.code==='Kn'?1.287:express?1.195:nine?1.245:1.25),wh=f.code==='Kn'?.859:f.code==='Kj'?1.185:express?.75:nine?.73:f.code==='M'?1.071:.946
     panel(m,{z0:lo,z1:hi,bottom:b+.013,top:frameTop,wy,ww,wh,radius:express?.032:metro?.105:.086,
-      outer,inner,skin:steel!==undefined?alloy:painted(f),color:doorColor,inside:liningColor})
-    if(f.code==='K1'){
+      outer,inner,skin:korail?paint:steel!==undefined?alloy:painted(f),color:korail?upperPaint:doorColor,inside:liningColor})
+    if(korail){
+      // See the four dated photographs in korail.ts. Carry the colours with
+      // the sliding leaf and leave the glass opening clear above the belt.
       const S=sideAt(outer+side*.003)
-      if(f.number==='311047'){
-        m.sheet(paint,0xd75154,S,lo,b+1.746,hi,frameTop)
-        m.sheet(paint,0x243e76,S,lo,b+.72,hi,b+.754)
-      }else if(f.number==='312014'){
-        m.sheet(paint,0xc13e41,S,lo,b+.672,hi,b+.708)
-        m.sheet(paint,0x225893,S,lo,b+.709,hi,b+.751)
+      if(legacy)m.sheet(paint,0x1e3974,S,lo,b+.013,hi,b+.658)
+      else{
+        m.sheet(alloy,0xadb3b7,S,lo,b+.013,hi,b+.612)
+        m.sheet(paint,0xd4574c,S,lo,b+.612,hi,b+.692)
       }
     }
     m.box(rubber,0x161d1b,[side*(half-.055),b+dh/2,a],[.047,dh-.007,.012])
@@ -331,8 +337,11 @@ function crewSide(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number){
     return
   }
   const express=f.code==='KeX',body=express?expressOrange:f.body
-  const size=Math.min(.704,(z1-z0)*.55),dc=z1-size/2-.09
-  panel(m,{z0,z1:dc-size/2,bottom:b-.225,top:eave,wy:b+1.302,ww:express?0:Math.max(.07,dc-size/2-z0-.08),wh:.906,
+  // On Line 1 the crew door sits directly behind the solid cab corner.
+  // Leave room behind its window for the fully open first passenger door.
+  const korail=f.code==='K1'
+  const size=korail?.646:Math.min(.704,(z1-z0)*.55),dc=korail?front+.84:z1-size/2-.09
+  panel(m,{z0,z1:dc-size/2,bottom:b-.225,top:eave,wy:b+1.302,ww:express||korail?0:Math.max(.07,dc-size/2-z0-.08),wh:.906,
     radius:.055,outer:o,inner:i,skin:painted(f),color:f.code==='K5'||f.code==='Ke'?0x171b1f:body,inside:0xa7a491})
   if(f.code==='K5'){
     const face=sideAt(o+side*.006)
@@ -345,7 +354,7 @@ function crewSide(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number){
   const left=dc-glazing/2,right=hasPhotoModel(f.code)?Math.min(dc+glazing/2,f.doors[0]-f.doorWidth+.08):dc+glazing/2
   panel(m,{z0:dc-size/2,z1:dc+size/2,bottom:b-.038,top:b+1.85,wy:b+1.238,windowZ:(left+right)/2,ww:right-left,wh:express?.734:.915,
     radius:express?.029:.048,outer:o-side*.013,inner:i,skin:painted(f),color:f.code==='Ke'?0x171b1f:f.code==='A'?0xcccac1:body,inside:0xcac5b6})
-  m.sheet(painted(f),body,sideAt(o),z1-.091,b-.225,z1,eave)
+  m.sheet(painted(f),body,sideAt(o),korail?dc+size/2-.001:z1-.091,b-.225,z1,eave)
   m.sheet(painted(f),body,sideAt(o),dc-size/2,b-.225,dc+size/2,b-.038)
   m.sheet(painted(f),body,sideAt(o),dc-size/2,b+1.85,dc+size/2,eave)
   m.sheet(desk,0xb4ae9d,sideAt(i),dc-size/2,b+1.85,z1,eave)
@@ -358,12 +367,14 @@ function crewSide(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number){
     const z=dc+d*(size/2+.04)
     m.tube(chrome,0xe2e6e7,[[o,b+.289,z],[o+side*.032,b+.32,z],[o+side*.032,b+1.13,z],[o,b+1.158,z]],.011)
   }
-  if(f.code==='K1'){
+  if(korail){
     // Crew-door corner posts, running board and stacked side indicators.
     m.box(rail,0xb4b7b5,[o+side*.008,b-.067,dc],[.036,.035,size+.081])
-    m.box(trim,0x272d31,[o+side*.014,b+1.978,dc-.27],[.037,.187,.089])
+    const lamp=dc+size/2+.25
+    m.box(trim,0x272d31,[o+side*.014,b+1.978,lamp],[.037,.187,.089])
     for(let j=0;j<3;j++)
-      m.box(enamel,[0xa83337,0xe9b02f,0xb1cd8c][j],[o+side*.037,b+1.932+j*.052,dc-.27],[.017,.028,.048])
+      m.box(enamel,[0xa83337,0xe9b02f,0xb1cd8c][j],[o+side*.037,b+1.932+j*.052,lamp],[.017,.028,.048])
+    korailRibs(m,f,o,dc+size/2+.022,z1)
   }
   if(f.code==='Ke'){
     const face=sideAt(o+side*.005)
@@ -375,6 +386,15 @@ function crewSide(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number){
     m.ring(trim,0x272f37,sideAt(o+side*.015),dc,b+.904,size+.022,1.904,.019,.018)
   }else if(!'IAE'.includes(f.code))stripe(m,f,o,front,cabBack,true)
 }
+
+function korailRibs(m:CoachMesh,f:TrainSpec,o:number,start:number,end:number){
+  if(f.number==='312025')return
+  const side=Math.sign(o),mid=(start+end)/2
+  for(const h of [.025,.211,.397,.762]){
+    m.box(alloy,0xbfc1bf,[o+side*.006,f.floor+h,mid],[.017,.022,end-start])
+  }
+}
+
 // The text faces the reader. The arrows point to the same physical door
 // when looking towards either gangway, including in the reversed rear coach.
 function gangwayLed(m:CoachMesh,f:TrainSpec,g:CarSpace,reverse:boolean){
@@ -396,7 +416,7 @@ export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,rev
   const {front,back,cabBack,eave,half}=g
   const airport=f.code==='Ke',express=f.code==='KeX'
   const singlePane=f.code.startsWith('K')&&!['K6','Ka','Kd','Ko'].includes(f.code)
-  const genericSigns=!airport&&!express&&!/^K[45io]$/.test(f.code)&&!openEnd(f.code)
+  const genericSigns=!airport&&!express&&!/^K[45io]$/.test(f.code)&&!openEnd(f.code)&&!(f.code==='K1'&&f.number.startsWith('312'))
   const D=f.doorWidth,b=f.floor,finish=painted(f)
   if(f.code==='K5'&&m.detailed)gangwayLed(m,f,g,reverse)
   for(const side of sides){
@@ -416,6 +436,7 @@ export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,rev
       const bay:Bay={z0:a,z1:v,bottom:b-.225,top:eave,singlePane,wy,ww:porthole?.73:width,wh:porthole?.73:.916,radius,
         outer:o,inner:i,skin:finish,color:airport?0x171e26:blueWindow?sillimBlue:express&&cab&&j===0?expressOrange:f.body,
         inside:['G','M'].includes(f.code)?0xf0e6df:0xe7e9e6}
+      if(f.code==='K1'&&f.number==='5111')bay.singlePane=false
       if(f.code==='Kk'&&!end){
         // Three fixed lights between the two doorway pockets on ART 105.
         const pitch=(len-D-.16)/3
@@ -459,16 +480,10 @@ export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,rev
       else if(f.code==='Kj')m.sheet(paint,0x17489f,sideAt(o+side*.006),a,1.018,v,1.089)
       else if(!(f.code==='Kk'&&end))stripe(m,f,o,a,v,cab)
       if(f.code==='K1'){
-        if(f.number==='312014'){
-          const face=sideAt(o+side*.003)
-          m.sheet(paint,0xc13e41,face,a,b+.672,v,b+.708)
-          m.sheet(paint,0x225893,face,a,b+.709,v,b+.751)
-        }
-        if(f.number==='5111'||f.number==='311047'){
-          for(let k=0;k<6;k++)m.box(alloy,0xb1b3b2,[o+side*.006,b+.022+k*.122,mid],[.017,.022,len])
-        }
-        if(len>2&&j===2)m.sticker(darkGlyph,placard.ad7,sideAt(o+side*.018),mid,b+.379,-side*.757,.245)
-        if(cab&&!reverse&&len>1.9&&j===1)m.sticker(darkGlyph,placard.cabNumber,
+        // 312014 retains pressed stainless panels. The Cube has smooth white sides.
+        korailRibs(m,f,o,a,v)
+        if(len>2&&(j===1||j===3))m.sticker(darkGlyph,placard.ad7,sideAt(o+side*.018),mid,b+.574,-side*.84,.244)
+        if(cab&&!reverse&&len>1.9&&j===2)m.sticker(darkGlyph,placard.cabNumber,
           sideAt(o+side*.021),mid+len*.28,b+.126,-side*.338,.106)
       }
       if(f.code==='I'||f.code==='E'||f.code==='A'){
@@ -513,6 +528,12 @@ export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,rev
       if(j<f.doors.length)carDoor(m,f,g,side,f.doors[j],j,reverse,cab)
     }
     roofBands(m,f,o,front,back,eave,cab?cabBack:undefined)
+    if(f.code==='K1'&&f.number!=='312025'){
+      const start=cab?front+.528:front
+      for(const y of [eave-.344,eave-.082]){
+        m.box(alloy,0xbfc1bf,[o+side*.005,y,(start+back)/2],[.014,.021,back-start])
+      }
+    }
     m.box(trim,0x737c82,[o-side*.008,b-.222,(front+back)/2],[.024,.023,back-front])
     m.box(chrome,0xcad2d4,[o+side*.005,eave-.013,(front+back)/2],[.013,.024,back-front])
     for(const z of f.doors){

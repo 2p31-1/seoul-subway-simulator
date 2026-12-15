@@ -6,10 +6,10 @@
 
 | 게임 모델 | 노선 | 양 끝 차호와 편성 | 비교 자료 |
 | --- | --- | --- | --- |
-| ![1호선](../public/art/seoul/1.webp) | [1호선](https://2p31-1.github.io/seoul-subway-simulator/?route=K1) | 312025 · 312925<br>10량 | [참고 자료](<https://ko.wikipedia.org/wiki/한국철도공사_311000호대_전동차>) · [형상](../src/train/korail.ts) |
-| ![2호선](../public/art/seoul/2.webp) | [2호선](https://2p31-1.github.io/seoul-subway-simulator/?route=K2) | 2017 · 2917<br>10량 | [참고 자료](<https://commons.wikimedia.org/wiki/File:Seoul_Metro_Line_2_train_arriving_at_Guro_Digital_Complex_(2-68).jpg>) · [형상](../src/train/photo/K2.ts) |
-| ![2호선 성수지선](../public/art/seoul/2S.webp) | [2호선 성수지선](https://2p31-1.github.io/seoul-subway-simulator/?route=K2S) | 2058 · 2358<br>4량 | [참고 자료](<https://commons.wikimedia.org/wiki/File:Seoul-metro-2022-20180916-102152.jpg>) · [형상](../src/train/photo/K2.ts) |
-| ![2호선 신정지선](../public/art/seoul/2D.webp) | [2호선 신정지선](https://2p31-1.github.io/seoul-subway-simulator/?route=K2D) | 2045 · 2545<br>6량 | [참고 자료](<https://commons.wikimedia.org/wiki/File:Seoul_Metro_Line_2_train_arriving_at_Guro_Digital_Complex_(2-09).jpg>) · [형상](../src/train/photo/K2.ts) |
+| ![1호선](../public/art/seoul/1.webp) | [1호선](https://2p31-1.github.io/seoul-subway-simulator/?route=K1) | 312025 · 312925<br>10량 | [참고 자료](<https://hnlee6.tistory.com/1769>) · [형상](../src/train/korail.ts) |
+| ![2호선](../public/art/seoul/2.webp) | [2호선](https://2p31-1.github.io/seoul-subway-simulator/?route=K2) | 2017 · 2917<br>10량 | [참고 자료](<https://www.youtube.com/watch?v=Vn5fVbuJe6c&t=33s>) · [형상](../src/train/photo/K2.ts) |
+| ![2호선 성수지선](../public/art/seoul/2S.webp) | [2호선 성수지선](https://2p31-1.github.io/seoul-subway-simulator/?route=K2S) | 2058 · 2358<br>4량 | [참고 자료](<https://www.youtube.com/watch?v=N1ENLCuaky0&t=8s>) · [형상](../src/train/photo/K2.ts) |
+| ![2호선 신정지선](../public/art/seoul/2D.webp) | [2호선 신정지선](https://2p31-1.github.io/seoul-subway-simulator/?route=K2D) | 2045 · 2545<br>6량 | [참고 자료](<https://www.youtube.com/watch?v=JtqHlg_QkOE&t=35s>) · [형상](../src/train/photo/K2.ts) |
 | ![3호선](../public/art/seoul/3.webp) | [3호선](https://2p31-1.github.io/seoul-subway-simulator/?route=K3) | 3016 · 3916<br>10량 | [참고 자료](<https://www.korea.net/NewsFocus/Korea_in_photos/view?articleId=210686>) · [형상](../src/train/photo/K3.ts) |
 | ![4호선](../public/art/seoul/4.webp) | [4호선](https://2p31-1.github.io/seoul-subway-simulator/?route=K4) | 4058 · 4958<br>10량 | [참고 자료](<https://commons.wikimedia.org/wiki/File:서울교통공사_(신)458편성.jpg>) · [형상](../src/train/photo/K4.ts) |
 | ![5호선](../public/art/seoul/5.webp) | [5호선](https://2p31-1.github.io/seoul-subway-simulator/?route=K5) | 5101 · 5001<br>8량 | [참고 자료](<https://mediahub.seoul.go.kr/archives/2003699>) · [형상](../src/train/woojin.ts) |
@@ -35,10 +35,16 @@
 | ![GTX-A](../public/art/seoul/o.webp) | [GTX-A](https://2p31-1.github.io/seoul-subway-simulator/?route=Ko) | A017 · A717<br>8량 | [참고 자료](<https://nimage.newsway.co.kr/photo/2023/09/21/20230921000053_0700.jpg>) · [형상](../src/train/photo/Ko.ts) |
 | ![공항 자기부상](../public/art/seoul/p.webp) | [공항 자기부상](https://2p31-1.github.io/seoul-subway-simulator/?route=Kp) | 1001A · 1001B<br>2량 | [참고 자료](<https://cdn.hellodd.com/news/photo/201310/44071_craw1.jpg>) · [형상](../src/train/photo/Kp.ts) |
 
+## 게임 속의 전면
+
+| 경의중앙선 321017 | 9호선 9017 |
+| --- | --- |
+| ![용산 일대의 321017](images/seoul/korail-321017.jpg) | ![개화 일대의 9017](images/seoul/metro-9017.jpg) |
+
 ## 계통에 따른 차이
 
-- 1호선은 [312025](../public/art/seoul/1.webp), [311047](../public/art/seoul/311047.webp), [5111](../public/art/seoul/5111.webp), [312014](../public/art/seoul/312014.webp)를 선택할 수 있습니다. 광명 셔틀은 4량으로 줄인 게임용 편성입니다.
-- 2호선 본선과 성수지선은 2차분의 차체를 공유합니다. 신정지선의 외형은 같은 제작사의 다른 차수 사진도 참고했습니다.
+- 1호선은 [312025](../public/art/seoul/1.webp), [311047](../public/art/seoul/311047.webp), [5111](../public/art/seoul/5111.webp), [312014](../public/art/seoul/312014.webp)를 선택할 수 있습니다. [5111](https://hnlee6.tistory.com/1767), [311047](https://hnlee6.tistory.com/1768), [312014와 312025](https://hnlee6.tistory.com/1769) 사진을 참고했습니다. 광명 셔틀은 4량으로 줄인 게임용 편성입니다.
+- 2호선 본선과 성수지선은 2차분의 차체를 공유합니다. 신정지선은 [245편성 정면](https://i.ytimg.com/vi/3KAiH97TAZo/sddefault.jpg)과 [측면 시운전 영상](https://www.youtube.com/watch?v=RmKLRV2E2ng&t=29s)을 참고했습니다. 본선과 지선 모두 운행 방향에 따라 선두와 후미 번호를 바꿉니다. 지선의 차호 방향은 영상의 행선 표시와 등화에서 추정했습니다.
 - 5호선은 5101과 5001의 운전실 방향에 맞춰 번호를 바꿉니다. 9호선은 일반과 급행에 같은 6량 모델을 사용합니다.
 - 경의중앙선은 둥근 전면과 위아래로 나뉜 원형 등화를, 수인분당선은 좁은 전면창과 넓은 전면창을 나누는 기둥, 사각 등화와 황색 띠를 적용했습니다. 모든 도입 차수를 바꿔 탈 수 있는 것은 아닙니다.
 - 별도 선로에서 만나는 무궁화호·ITX-새마을·KTX·산천·이음·청룡은 [일반열차와 고속열차 자료](../public/licenses/seoul.md#일반열차와-고속열차-자료)를 참고했습니다.

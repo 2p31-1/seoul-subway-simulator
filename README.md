@@ -199,6 +199,14 @@ npm run dev
 
 ## 1호선과 분기 운전
 
+용산에서 인천 방면으로 142m 진행한 같은 지점에서 **4번** 외부 시점으로 촬영했습니다. 차호를 누르면 해당 차량이 선택됩니다.
+
+| [5111](https://2p31-1.github.io/seoul-subway-simulator/?route=K1&station=용산&vehicle=5111) | [311047](https://2p31-1.github.io/seoul-subway-simulator/?route=K1&station=용산&vehicle=311047) |
+| --- | --- |
+| ![5111의 분할 전면창과 사각 등화](docs/images/seoul/korail-5111.jpg) | ![311047의 붉은 곡면과 원형 등화](docs/images/seoul/korail-311047.jpg) |
+| **[312014](https://2p31-1.github.io/seoul-subway-simulator/?route=K1&station=용산&vehicle=312014)** | **[312025](https://2p31-1.github.io/seoul-subway-simulator/?route=K1&station=용산&vehicle=312025)** |
+| ![312014의 파란 측면 테두리](docs/images/seoul/korail-312014.jpg) | ![312025의 흰 외곽과 중앙 차호](docs/images/seoul/korail-312025.jpg) |
+
 - [용산역에서 312025 운전](https://2p31-1.github.io/seoul-subway-simulator/?route=K1&station=용산&vehicle=312025)을 선택하고 **직접 운전**을 누릅니다. **Space**로 문을 닫고 잠금이 끝나면 **Z**로 출발합니다. **Q**와 **Z**는 제동·역행 방향으로 각각 한 단계씩, **A**는 중립입니다. **쉼표**는 제동 완해, **마침표**는 제동 증가, **/**는 비상제동입니다. 승객 모드에서는 **A**로 왼쪽으로 이동합니다.
 - 첫 화면의 차량 목록에서 312025, 311047, 5111, 312014를 선택합니다. 역사적 도색과 현재 운행을 함께 체험할 수 있습니다. 신형 312025와 312014의 오른쪽 화면은 선두 차량 객실을 비춥니다. TGIS는 속도, 제어기, 역명과 출입문 상태를 시뮬레이션에 연결한 재구성 화면입니다.
 - 자유 운행 중 문을 연 상태에서 왼쪽 분기 버튼을 누르면 현재 역부터 새 운행 계통을 불러옵니다. 정차 기록과 누적 시간·거리는 유지됩니다. [구로](https://2p31-1.github.io/seoul-subway-simulator/?route=K1&station=구로)에서 인천·신창·서동탄·광명 방면, [강동](https://2p31-1.github.io/seoul-subway-simulator/?route=K5&station=강동)에서 하남검단산·마천 방면을 선택할 수 있습니다. 시간표 운행은 지정된 행선지를 따릅니다.
