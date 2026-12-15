@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type {Course} from '../course.ts'
 import type {Simulation} from '../simulation.ts'
-import {counterpart} from '../seoul/service.ts'
+import {aspectFor,gyeonginRoad,type Aspect,type Road} from './signal-traffic.ts'
 import {sharedRoute} from '../seoul/track-spacing.ts'
 import {Batch,HALF,PI} from './geometry.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
@@ -9,6 +9,7 @@ import {gapAt,isTube,sidingAt} from './way.ts'
 import {platformReach,railCentre} from './turnout.ts'
 import {sitesIn,type Signal,type Beacon} from './waysidePlan.ts'
 import {identifier,lens,marker} from './waysideBoards.ts'
+export {aspectFor}
 
 // One colour buffer per track batch. Only its small lens collection changes
 // when a train moves into another block; the heads and their hoods are static.
@@ -18,8 +19,10 @@ const visor=new T.CylinderGeometry(.5,.61,1,24,1,true,-HALF,PI)
 const inactive=new T.Color(0x1c2427)
 const amber=new T.Color(3.45,1.3,.036),green=new T.Color(.014,2.75,.29)
 const red=new T.Color(3.54,.037,.012),white=new T.Color(2.25,2.45,2.53)
-type Aspect='R'|'YY'|'Y'|'YG'|'G'
-type Lamp={signal:Signal;index:number;count:number;aspect?:Aspect}
+// KORAIL cab views vVKWyFbRGKY 20:51, ljT6kYDY1Q4 15:01.
+// Relative tints for readability, not measured lamp chromaticities.
+const proceed={local:new T.Color(.012,2.82,.53),express:new T.Color(.008,2.4,2.1)}
+type Lamp={signal:Signal;index:number;count:number;aspect?:Aspect;road?:Road;adjacent:boolean}
 type Cluster={mesh?:T.InstancedMesh;heads:Lamp[];count:number}
 const lights=new WeakMap<Batch,Cluster>()
 
@@ -32,12 +35,13 @@ function runningAxis(c:Course,d:number,reverse:boolean){
   if(gap<3.65)return
   return gap
 }
-export function postPosition(c:Course,d:number,reverse:boolean,margin:number,height=c.line.train.height){
-  const axis=runningAxis(c,d,reverse)
+export function postPosition(c:Course,d:number,reverse:boolean,margin:number,height=c.line.train.height,adjacent=false){
+  let axis=runningAxis(c,d,reverse)
   if(axis===undefined)return
   const s=reverse?1:-1
   const han=hanLayout(c,d)
   const gap=gapAt(c,d),extra=sidingAt(c,d)
+  if(adjacent)axis-=s*extra
   const rails=han?[...han.positions,...hanSiding(c,d)]:[0,gap,extra,gap-extra]
   // Allow for the tilt of the coach at the top of the board or signal
   // and its end overhang on a curve. The U Line has a narrow guideway.
@@ -60,7 +64,7 @@ const urban=(h:Signal)=>h.control==='mixed'||h.control==='metro-ats'
 function lensCount(h:Signal,tunnel:boolean){
   return h.role==='route'?2:urban(h)&&!tunnel?3:4
 }
-function housing(b:Batch,h:Signal,x:number,cluster:Cluster){
+function housing(b:Batch,h:Signal,x:number,cluster:Cluster,road?:Road,adjacent=false){
   const d=h.d,dir=h.reverse?-1:1,yaw=dir<0?PI:0
   const tunnel=b.course.tunnel(d),cab=h.role==='route'
   const base=tunnel?.253:b.course.line.train.code==='Kj'?.19:-.27
@@ -91,7 +95,7 @@ function housing(b:Batch,h:Signal,x:number,cluster:Cluster){
     b.box('steel',d+dir*.27,x,y-.846,.418,.04,.35,0x61666a)
     for(const v of [.23,.72,1.54])b.pole('steel',d,poleX,v,.093,.061,0xa4a7a3)
   }
-  const count=lensCount(h,tunnel),span=(count-1)*pitch
+  const count=road?3:lensCount(h,tunnel),span=(count-1)*pitch
   const at=(dist:number)=>d-dir*dist
   const disc=(key:string,yy:number,a:number,z:number,radius:number,col:number)=>{
     b.place(barrel,key,at((a+z)/2),x,yy,radius*2,z-a,radius*2,col,yaw,HALF)
@@ -103,7 +107,7 @@ function housing(b:Batch,h:Signal,x:number,cluster:Cluster){
     disc('rubber',y+v*span/2,.073,.228,r,0x191d20)
     b.box('steel',d,poleX,y+v*span*.38,.15,.063,.271,0x74797b)
   }
-  cluster.heads.push({signal:h,index:cluster.count,count})
+  cluster.heads.push({signal:h,index:cluster.count,count,road,adjacent})
   cluster.count+=count
   const glass=lens(b)
   for(let i=0;i<count;i++){
@@ -176,55 +180,6 @@ export function receiver(b:Batch,site:Beacon){
   }
 }
 
-// The timetable is shared by all visible track sections. Sample it once
-// per simulated quarter-second, never once per lens or rendered frame.
-const estimates=new WeakMap<Simulation,{tick:number;centres:number[]}>()
-function opposing(sim:Simulation){
-  const tick=Math.floor(sim.serviceTime*4)
-  const previous=estimates.get(sim)
-  if(previous&&previous.tick===tick)return previous.centres
-  const centres:number[]=[]
-  for(const calls of sim.plan.service?.opposing??[]){
-    const train=counterpart(calls,sim.serviceTime)
-    if(train)centres.push(train.at)
-  }
-  estimates.set(sim,{tick,centres})
-  return centres
-}
-
-// Visual indications for the simulated route. The movement model has
-// separate authority over speed and stopping, including manual operation.
-export function aspectFor(h:Signal,sim:Simulation):Aspect{
-  const half=sim.course.halfTrain
-  const front=sim.position+half,rear=sim.position-half
-  if(!h.reverse){
-    if(front>=h.d&&rear<h.end)return 'R'
-    if(h.role==='departure'){
-      if(h.station===sim.final.index)return 'R'
-      if(sim.current.index===h.station&&sim.stopped&&(sim.phase!=='closed'||sim.serviceTime<(sim.departureTime??0)))return 'R'
-      if(h.single){
-        const [start,end]=h.single
-        if(opposing(sim).some(d=>d+half>start&&d-half<end))return 'R'
-      }
-    }
-    if(h.role==='home'&&sim.target.index===h.station){
-      if(h.station===sim.final.index&&(!urban(h)||sim.course.tunnel(h.d)))return 'YY'
-      return 'Y'
-    }
-    if(front>=h.end&&rear<h.following)return 'Y'
-    if(sim.course.limit(h.end)<sim.course.limit(h.d)-8)return urban(h)&&sim.course.tunnel(h.d)?'Y':'YG'
-  }else{
-    if(h.role==='departure'&&h.station===0)return 'R'
-    if(h.single&&front>h.single[0]&&rear<h.single[1])return 'R'
-    let near=false
-    for(const at of opposing(sim)){
-      if(at-half<=h.d&&at+half>h.end)return 'R'
-      if(at-half<=h.end&&at+half>h.following)near=true
-    }
-    if(near)return 'Y'
-  }
-  return 'G'
-}
 export function updateWayside(b:Batch,sim:Simulation){
   const cluster=lights.get(b)
   if(!cluster)return
@@ -236,7 +191,7 @@ export function updateWayside(b:Batch,sim:Simulation){
   const mesh=cluster.mesh
   let changed=false
   for(const lamp of cluster.heads){
-    const aspect=aspectFor(lamp.signal,sim)
+    const aspect=aspectFor(lamp.signal,sim,lamp.adjacent)
     if(aspect===lamp.aspect)continue
     lamp.aspect=aspect;changed=true
     const i=lamp.index
@@ -247,7 +202,7 @@ export function updateWayside(b:Batch,sim:Simulation){
       // From top to bottom Y R G, plus a second amber for YY.
       mesh.setColorAt(i,aspect.startsWith('Y')?amber:inactive)
       mesh.setColorAt(i+1,aspect==='R'?red:inactive)
-      mesh.setColorAt(i+2,aspect.endsWith('G')?green:inactive)
+      mesh.setColorAt(i+2,aspect.endsWith('G')?(lamp.road?proceed[lamp.road]:green):inactive)
       if(lamp.count===4)mesh.setColorAt(i+3,aspect==='YY'?amber:inactive)
     }
   }
@@ -272,7 +227,17 @@ export function wayside(b:Batch,a:number,z:number){
       // The tunnel mast is offset farther from the head than the open
       // mast. Include the projecting lid of the relay cabinet in both.
       const x=postPosition(c,d,site.signal.reverse,tunnel?.27:.231,top)
-      if(x!==undefined)housing(b,site.signal,x,cluster)
+      const road=gyeonginRoad(c,d)
+      if(x!==undefined)housing(b,site.signal,x,cluster,road)
+      // The two central tracks are present only on the four-track part
+      // of the line. Fit a separate head on the left of each approach.
+      if(road&&Math.abs(sidingAt(c,d))>=4.14){
+        const paired=gyeonginRoad(c,d,true)
+        const other=postPosition(c,d,site.signal.reverse,.231,top,true)
+        if(paired&&other!==undefined&&(x===undefined||Math.abs(other-x)>.6)){
+          housing(b,site.signal,other,cluster,paired,true)
+        }
+      }
       return
     }
     const x=postPosition(c,d,false,site.kind==='metres'?.124:.345,2.12)

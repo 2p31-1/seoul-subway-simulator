@@ -91,7 +91,7 @@ test('both directions on a shared road put masts outside the single set of rails
     assert.notEqual(aspectFor(out,crossing),'R')
   }
 })
-test('player departure, occupied block and next scheduled stop affect the signal lamps',()=>{
+test('departure and occupied blocks affect the lamps independently of intermediate stops',()=>{
   const sim=Object.create(forward),c=sim.course
   const head=signals(c).find(s=>!s.reverse&&s.role==='departure'&&s.station===sim.current.index)
   assert.equal(aspectFor(head,sim),'R')
@@ -100,7 +100,7 @@ test('player departure, occupied block and next scheduled stop affect the signal
   sim.position=head.d
   assert.equal(aspectFor(head,sim),'R')
   const home=signals(c).find(s=>!s.reverse&&s.role==='home'&&s.station===sim.target.index)
-  assert.equal(aspectFor(home,sim),'Y')
+  assert.equal(aspectFor(home,sim),'G')
   sim.target=sim.final
-  assert.notEqual(aspectFor(home,sim),'Y')
+  assert.equal(aspectFor(home,sim),'G')
 })
