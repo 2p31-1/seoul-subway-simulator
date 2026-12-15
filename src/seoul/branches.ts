@@ -11,6 +11,7 @@ export function branchOptions(net:Network,key:string,origin:string,dir:Dir):Bran
   const start=stops.findIndex(s=>s.name===origin)
   if(start<0)return []
   const result:Branch[]=[]
+  const paths=new Set<string>()
   for(const k of Object.keys(net)){
     if(k===key||k.slice(0,2)!==key.slice(0,2))continue
     const target=net[k].stops,index=target.findIndex(s=>s.name===origin)
@@ -18,6 +19,11 @@ export function branchOptions(net:Network,key:string,origin:string,dir:Dir):Bran
     const add=(d:Dir,junction:string)=>{
       const next=target[index+d]??(k==='K2'?target[target.length-2]:undefined)
       if(!next)return
+      // North of Guro the Incheon and Sinchang lines can offer the
+      // exact same continuation from a short working. Show it once.
+      const path=(d===1?target.slice(index):target.slice(0,index+1).reverse()).map(s=>s.name).join('/')
+      if(paths.has(path))return
+      paths.add(path)
       const destination=k==='K2'?next.name+' 방면 순환':target[d===1?target.length-1:0].name+'행'
       result.push({key:k,index,dir:d,junction,destination})
     }

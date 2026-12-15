@@ -11,7 +11,7 @@ export type Service={start:number,times:Record<number,Call>,opposing:Call[][],ru
 export const formatTime=(seconds:number)=>new Date(seconds*1000).toISOString().slice(11,19)
 export const local=(r:Run)=>r[1].startsWith('일반')
 export const corridor=(key:string)=>key==='K9X'?'K9':key
-export const available=(key:string)=>/^K[1-9a-fhi]/.test(key)&&key!=='KcD'
+export const available=(key:string)=>/^K[1-9a-i]/.test(key)&&key!=='KcD'
 
 // The two Line 5 files share indices up to Gangdong and diverge after it.
 // Keep the other branch visible on the shared trunk, but never offer a

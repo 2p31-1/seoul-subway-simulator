@@ -41,7 +41,7 @@ export class Simulation {
       !this.doors&&!this.notch&&!this.speed&&this.current.index<this.final.index
   }
   operateATO(){
-    if(this.ato){this.ato=false;this.notch=0;return}
+    if(this.ato){this.setNotch(0);return}
     if(this.canDispatch)this.ato=true
   }
   driverAssist=false
@@ -143,7 +143,7 @@ export class Simulation {
     this.announcer=false;this.legTime=this.elapsed;this.manual=this.mode==='drive'&&!this.ato
   }
   switchMode(){
-    this.ato=false
+    this.ato=false;this.autoBraking=false
     this.mode=this.mode==='ride'?'drive':'ride'
     this.notch=0
     if(this.mode==='ride'){
@@ -154,7 +154,7 @@ export class Simulation {
   }
   setNotch(n:number){
     if(this.mode==='ride'||(this.phase!=='closed'&&this.phase!=='driving'))return
-    this.ato=false
+    if(this.ato){this.ato=false;this.autoBraking=false}
     this.notch=clamp(Math.round(n),-9,5)
     if(this.notch===-9)this.events('brake')
     if(this.phase==='closed'&&this.notch>0)this.depart()
@@ -203,7 +203,7 @@ export class Simulation {
         if(t>=3.6){this.setStage('closed');this.events('lock')}
         return
       case 'closed':
-        if(auto&&t>.9&&(!this.ato||this.serviceTime>=(this.departureTime??0)))this.depart()
+        if(auto&&t>.9&&this.serviceTime>=(this.departureTime??0))this.depart()
         return
       case 'opening':
         this.doors=smooth((t-.15)/1.82)
@@ -239,7 +239,8 @@ export class Simulation {
     this.autoBraking=false
     this.overLimit=v*3.6>this.lineSpeed+1
     if(auto||this.driverAssist){
-      const demand=(v*v)/(2*Math.max(.03,dist))
+      // Keep braking down to the common stop threshold, even in the final centimetres.
+      const demand=(v*v)/(2*Math.max(.001,dist))
       const brake=approach&&v>0.07||dist<.6
       let command=brake?-demand:clamp((target-v)*1.28,-service,power-drag)
       if(!brake&&v<target-.35)command=Math.max(.09,command)
@@ -273,8 +274,7 @@ export class Simulation {
       if(this.speed<=.02||this.remaining<-Math.min(120,this.course.halfTrain+20)){
         this.speed=0;this.accel=0;this.ato=false;this.setStage('missed');this.events('miss')
       }
-    }else if((this.speed<.04&&this.remaining<=arrivalWindow)||
-      ((auto||this.driverAssist)&&this.remaining<.06&&this.remaining>=-.2&&this.speed<.5)){
+    }else if(this.speed<.04&&this.remaining<=arrivalWindow){
       this.arrive()
     }
   }

@@ -74,7 +74,10 @@ async function init(){
   const station=$<HTMLSelectElement>('#station'),route=$<HTMLSelectElement>('#route')
   const regional=$<HTMLSelectElement>('#regional')
   regional.onchange=()=>choose(regional.value||'K1')
-  const map=new MapView($('#s-map'),net,(k,i)=>choose(k,i))
+  // Keep the selected direction when jumping between stops or branches.
+  // choose() will still reverse at a terminus and on the Eungam loop.
+  const selectStop=(k:string,i:number)=>choose(k,i,k[1]===key[1]?dir:1)
+  const map=new MapView($('#s-map'),net,selectStop)
   const clock=()=>$('#kst').textContent=jst(Date.now())+' KST'
   clock();setInterval(clock,1000)
   function sound(toggle=true){
@@ -103,7 +106,7 @@ async function init(){
     btn.disabled=!available(key)
     btn.classList.toggle('booked',!!b)
     btn.textContent=b?formatTime(b.run[4][b.at][2])+' · '+b.run[0]+' '+b.run[1]+' · '+net[key].stops[b.run[4].at(-1)![0]-Number(key==='K9X')].name+'행':
-      btn.disabled?'자유 운행 전용':'시간표 · 운행 다이아 보기　›'
+      btn.disabled?'자유 운행 전용':key==='Kg'?'신분당선 시간표 · 운행 연결 추정　›':'시간표 · 운행 다이아 보기　›'
   }
   $('#schedule').onclick=()=>picker(dialog,net[key],index,dir,booking,showBooking)
   function choose(k:string,i=net[k].home,d:Dir=1,center=true){
@@ -181,7 +184,7 @@ async function init(){
         const place=(e.target as Element).closest('button')?.dataset.place
         if(!place)return
         const [k,j]=place.split(':')
-        dialog.close();choose(k,Number(j))
+        dialog.close();selectStop(k,Number(j))
       }
     }
     input.oninput=filter;input.focus();filter()

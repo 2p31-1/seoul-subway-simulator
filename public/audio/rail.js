@@ -41,22 +41,22 @@ const saturate = x => Math.abs(x) < .7 ? x : Math.sign(x) * (.7 + .23 * (1 - Mat
 // Closing warnings, calibrated from the frequency bands in docs/seoul-audio.md.
 // Play the warning behind the last syllables of the spoken cue and during
 // travel. Opening is mechanical only. Time is relative to the door event.
-function doorWarning(profile,t) {
+function doorWarning(profile,t,rate) {
   if (t<0 || t>=2.57) return 0
   const gate = ramp(0,.025,t)*ramp(0,.1,2.57-t)
   if (profile==='korail') {
-    const phase = 541*t + .077*sin(3.8*t) + .014*sin(13*t)
+    const phase = 541*t/rate + .077*sin(3.8*t/rate) + .014*sin(13*t/rate)
     return gate*(.116+.009*sin(6.3*t))*(sin(phase)+.41*sin(3*phase)+.11*sin(5*phase))
   }
   if (profile==='metro') {
     const high = (t%.91)<.495
     const age = t%.91 - (high ? 0 : .495)
-    const phase = (high ? 823 : 671)*age
+    const phase = (high ? 823 : 671)*age/rate
     const edge = ramp(0,.016,age)*ramp(0,.021,(high ? .495 : .415)-age)
     return gate*edge*(.119+.031*Math.exp(-9*age))*(sin(phase)+.16*sin(2*phase)+.084*sin(3*phase))
   }
   const age = t%1.09
-  const bell = (x,f) => x<0 ? 0 : ramp(0,.007,x)*Math.exp(-4.1*x)*(sin(x*f)+.24*sin(x*f*2.008))
+  const bell = (x,f) => x<0 ? 0 : ramp(0,.007,x)*Math.exp(-4.1*x)*(sin(x*f/rate)+.24*sin(x*f*2.008/rate))
   if (profile==='urban') return gate*(.165*bell(age,836)+.19*bell(age-.294,698))
   return gate*(.16*bell(t,532)+.17*bell(t-.69,532)+.15*bell(t-1.31,799)+.14*bell(t-1.53,1066))
 }
@@ -66,13 +66,17 @@ function doorWarning(profile,t) {
 function koreanDoors(samples, regions, hz, code) {
   const profile = /^K[1cdfhi]/.test(code) ? 'korail' : /^K[234]/.test(code) ? 'metro'
     : /^K[5678]/.test(code) ? 'urban' : 'other'
-  const close = Math.ceil(3.82*hz), open = Math.ceil(2.36*hz)
-  const pcm = new Int16Array(samples.length+2*(open+close))
+  // Envelope and motion follow simulated seconds. Render oscillators in
+  // real seconds so the warning keeps its pitch even at 4x.
+  const rates = [1,2,4]
+  const frames = rates.reduce((n,r)=>n+Math.ceil(3.82*hz/r)+Math.ceil(2.36*hz/r),0)
+  const pcm = new Int16Array(samples.length+2*frames)
   pcm.set(samples)
   let seed = 1911
-  for (const opening of [false,true]) {
-    const start = samples.length/2 + (opening ? close : 0), length = opening ? open : close
-    regions[opening ? 'krOpen' : 'krClose'] = [start,length]
+  let start = samples.length/2
+  for (const rate of rates) for (const opening of [false,true]) {
+    const length = Math.ceil((opening ? 2.36 : 3.82)*hz/rate)
+    regions[doorKey(opening ? 'krOpen' : 'krClose',rate)] = [start,length]
     const from = opening ? .15 : 1.48, to = opening ? 1.97 : 3.38
     const echo = Math.round(hz*.019)
     let phase=0, roller=0, low=0, high=0
@@ -81,7 +85,7 @@ function koreanDoors(samples, regions, hz, code) {
       const noise = seed/2147483648
       low += .065*(noise-low)
       high += .4*(noise-high)
-      const t=i/hz, slide=t-from, hit=t-to
+      const t=i*rate/hz, slide=t-from, hit=t-to
       const speed = ramp(0,.32,slide)*ramp(0,.38,-hit)
       phase += ((opening ? 292 : 247)+187*speed+5*sin(5*t))/hz
       roller += (13+19*speed)/hz
@@ -91,15 +95,20 @@ function koreanDoors(samples, regions, hz, code) {
       // Paired door leaves reach the stops slightly apart. A separate, much
       // brighter snap marks the interlock after the rubber seal compresses.
       const knock = (x,f) => x<0 || x>.29 ? 0 :
-        (.43*sin(f*x)+.21*sin(2.91*f*x))*Math.exp(-27*x)+.47*noise*Math.exp(-56*x)
+        (.43*sin(f*x/rate)+.21*sin(2.91*f*x/rate))*Math.exp(-27*x)+.47*noise*Math.exp(-56*x)
       val += .46*knock(slide+.071,206) + knock(hit,opening?112:89) + .61*knock(hit-.067,127)
       val += .49*knock(hit+(opening?-.13:-.22),338)
-      if (!opening) val += doorWarning(profile,t-.92)
+      if (!opening) val += doorWarning(profile,t-.92,rate)
       const reflection = i<echo ? 0 : pcm[2*(start+i-echo)]/32768
       pcm[2*(start+i)] = pcm[2*(start+i)+1] = 31000*Math.tanh(val+.14*reflection)
     }
+    start += length
   }
   return pcm
+}
+
+function doorKey(name,rate) {
+  return rate===2 || rate===4 ? name+rate : name
 }
 
 // Parse the little-endian PCM16 bank at its source rate.
@@ -120,8 +129,10 @@ class Sample {
     this.left = this.right = this.level = this.pan = 0
     this.loop = false
     this.end = Infinity
+    this.door = ''
   }
   enable(region, level, pitch, pan, begin, duration, loop = false) {
+    this.door = ''
     this.start = region[0]
     this.frames = region[1]
     this.cursor = 0
@@ -267,7 +278,9 @@ export class RailMixer {
       if (!voice.frames) { quiet = voice; break }
       if (voice.level < quiet.level) quiet = voice
     }
-    quiet.enable(this.regions[key], level, pitch, pan, at, duration)
+    const door = key === 'krOpen' || key === 'krClose'
+    quiet.enable(this.regions[door ? doorKey(key,this.goal?.rate) : key], level, pitch, pan, at, duration)
+    if (door) quiet.door = key
   }
   receive(msg) {
     if (this.disposed) return
@@ -281,6 +294,14 @@ export class RailMixer {
     if (msg.type !== 'frame') return
     const previous = this.goal
     this.goal = msg
+    if (previous?.rate !== msg.rate && this.code.startsWith('K')) {
+      for (const v of this.voices) if (v.frames && v.door) {
+        const [start,frames] = this.regions[doorKey(v.door,msg.rate)]
+        v.cursor *= frames/v.frames
+        v.start = start
+        v.frames = frames
+      }
+    }
     this.time = msg.at
     this.sinceFrame = 0
     if (!previous || Math.abs(msg.position - this.position) > 8) {
@@ -456,7 +477,7 @@ export class RailMixer {
       const v = this.voices[i]
       if (v.frames) {
         const wall = v.start === this.regions.chime[0] || v.start === this.regions.slide[0]
-          || v.start === this.regions.krOpen?.[0] || v.start === this.regions.krClose?.[0]
+          || v.door
         const level = v.level * (wall ? 1 - .26*cab - .17*outside - .32*this.front : 1)
         v.mix(data, left, right, offset, size, t, ratio, level, v.pitch, v.pan * (1-.6*window))
       }

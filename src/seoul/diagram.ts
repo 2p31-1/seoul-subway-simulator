@@ -1,20 +1,26 @@
 import type {Dir,Line} from '../lines.ts'
 import {escape} from '../ui.ts'
-import {departures,formatTime,local,readRuns,type Run,type Booking} from './service.ts'
+import {corridor,departures,formatTime,local,readRuns,type Run,type Booking} from './service.ts'
 
 /** One hour of time–distance data around the chosen station. Horizontal
  * segments are dwell, sloping segments are runs between timing points. */
-function graph(canvas:HTMLCanvasElement,line:Line,index:number,dir:Dir,runs:Run[],time:number,highlight?:Run){
+export function drawDiagram(canvas:HTMLCanvasElement,line:Line,index:number,dir:Dir,runs:Run[],time:number,highlight?:Run){
   const w=canvas.clientWidth,h=canvas.clientHeight
   canvas.width=w*2;canvas.height=h*2
   const c=canvas.getContext('2d')!
   c.scale(2,2)
   const shift=Number(line.code==='K9X')
-  const first=Math.max(0,Math.min(line.stops.length-8,index-3))
-  const last=Math.min(first+7,line.stops.length-1)
+  // Timetable IDs wrap at City Hall. Keep consecutive stations on
+  // consecutive rows across that seam in both directions.
+  const loop=line.code==='K2'
+  const min=line.code==='K6'&&dir<0?6:0
+  const n=line.stops.length-Number(loop)
+  const first=loop?index-3:Math.max(min,Math.min(n-8,index-3))
+  const rows=Array.from({length:Math.min(8,n-min)},(_,i)=>(first+i+n)%n)
+  if(dir<0)rows.reverse()
   const start=Math.floor((time-600)/600)*600
   const x=(t:number)=>86+(t-start)*(w-101)/3600
-  const y=(i:number)=>30+(dir>0?i-first:last-i)*(h-46)/(last-first)
+  const y=(i:number)=>30+i*(h-46)/(rows.length-1)
   c.font='11px sans-serif'
   c.textBaseline='middle'
   for(let t=start;t<=start+3600;t+=600){
@@ -22,24 +28,31 @@ function graph(canvas:HTMLCanvasElement,line:Line,index:number,dir:Dir,runs:Run[
     c.fillStyle='#a1b3c4'
     if(w>500||t%1200===0)c.fillText(formatTime(t).slice(0,5),x(t)-14,11)
   }
-  for(let i=first;i<=last;i++){
-    c.fillStyle=i===index?'#6c8551':'#334353';c.fillRect(84,y(i),w-90,1)
+  const positions=new Map<number,number>()
+  for(const [row,i] of rows.entries()){
+    positions.set(i+shift,y(row))
+    c.fillStyle=i===index?'#6c8551':'#334353';c.fillRect(84,y(row),w-90,1)
     c.fillStyle=i===index?'#dbff77':'#adc1d7'
-    c.fillText(line.stops[i].name,4,y(i),77)
+    const label=line.code==='K6'&&i===0?'응암 · 순환':line.code==='K6'&&i===6&&dir>0?'응암 · 새절 방면':line.stops[i].name
+    c.fillText(label,4,y(row),77)
   }
   c.beginPath();c.rect(85,22,w-85,h-26);c.clip()
   for(const run of [...runs,...(highlight?[highlight]:[])]){
-    if(run[3]!==dir)continue
-    c.strokeStyle=run===highlight?'#d9fc65':local(run)?'#66c4f3':'#ff9265'
+    const calls=run[4]
+    if(run[3]!==dir||calls[0][2]>start+3600||(calls.at(-1)![2]||calls.at(-1)![1])<start)continue
+    const other=run[2]!==corridor(line.code)
+    c.strokeStyle=run===highlight?'#d9fc65':other?'#bb9de3':local(run)?'#66c4f3':'#ff9265'
+    c.setLineDash(other?[4,3]:[])
     c.lineWidth=run===highlight?2.8:1.2
     c.beginPath()
-    let prev=-1
-    for(const [id,a,b] of run[4]){
-      const i=id-shift
-      if(prev<0||Math.abs(i-prev)>20)c.moveTo(x(a||b),y(i))
-      else c.lineTo(x(a||b),y(i))
-      if(b)c.lineTo(x(b),y(i))
-      prev=i
+    let connected=false
+    for(const [id,a,b] of calls){
+      const py=positions.get(id)
+      if(py===undefined){connected=false;continue}
+      if(connected)c.lineTo(x(a||b),py)
+      else c.moveTo(x(a||b),py)
+      if(b)c.lineTo(x(b),py)
+      connected=true
     }
     c.stroke()
   }
@@ -49,13 +62,15 @@ export function picker(dialog:HTMLDialogElement,line:Line,index:number,dir:Dir,s
   const key=line.code
   const station=line.stops[index].name
   const time=selected?selected.run[4][selected.at][2]:7*3600
-  article.innerHTML=`<h2>열차 시간표 · ${station}</h2>
+  const direction=key==='K2'?(dir>0?'내선순환':'외선순환'):line.stops[dir>0?line.stops.length-1:0].name+' 방면'
+  const other=key==='K5'?'마천 지선':key==='K5M'?'하남 본선':''
+  article.innerHTML=`<h2>열차 시간표 · ${station} · ${direction}</h2>
     <div class="d-controls"><select aria-label="운행일"><option value="0">평일</option><option value="1">휴일</option></select>
     <select id="service-kind" aria-label="열차 종류"><option value="">전체</option><option value="local">일반</option><option value="fast">급행·직통</option><option value="wait">대피편</option></select>
     <input aria-label="출발 시각" type="time" value="${formatTime(time).slice(0,5)}">
     <button id="free">자유 운행</button></div>
     <canvas id="diagram" aria-label="운행 다이아"></canvas>
-    <div class="d-caption">일반　<span>급행·직통</span>　<em>선택 열차</em>　·　대피는 시각표로 추정</div>
+    <div class="d-caption">일반　${other?`<span style="color:#bb9de3">┄ ${other} 공통 구간</span>`:'<span>급행·직통</span>'}　<em>선택 열차</em>${other?'':'　·　대피는 시각표로 추정'}</div>
     <div class="s-results d-list"></div>`
   const day=article.querySelector('select')!,input=article.querySelector('input')!
   const kind=article.querySelector<HTMLSelectElement>('#service-kind')!
@@ -73,11 +88,15 @@ export function picker(dialog:HTMLDialogElement,line:Line,index:number,dir:Dir,s
     if(version!==token||!chart.isConnected)return
     const clock=(input.valueAsNumber||0)/1000
     const t=clock+(clock<10800?86400:0)
-    const choices=departures(runs,key,index,dir,+day.value).filter(({run,at})=>{
-      if(kind.value==='wait')return run[4].slice(at).some(c=>c[4])
-      if(kind.value==='fast')return !local(run)
-      return kind.value!=='local'||local(run)
-    })
+    const all=departures(runs,key,index,dir,+day.value)
+    function matches({run,at}:Booking,value:string){
+      if(value==='wait')return run[4].slice(at).some(c=>c[4])
+      if(value==='fast')return !local(run)
+      return value!=='local'||local(run)
+    }
+    for(const option of kind.options)option.disabled=!!option.value&&!all.some(b=>matches(b,option.value))
+    if(kind.selectedOptions[0]?.disabled)kind.value=''
+    const choices=all.filter(b=>matches(b,kind.value))
     const extract=(b:Booking)=>b.run[4][b.at][2]
     const j=choices.findIndex(b=>extract(b)>=t)
     const items=j<0?choices.slice(-12):choices.slice(j)
@@ -92,7 +111,7 @@ export function picker(dialog:HTMLDialogElement,line:Line,index:number,dir:Dir,s
     }).join('')||'이 방향에 해당하는 열차가 없습니다.'
     if(j<0&&items.length)list.insertAdjacentHTML('afterbegin','<p>막차 이전의 열차를 표시합니다.</p>')
     list.scrollTop=0
-    const draw=(i:number)=>graph(chart,line,index,dir,runs,items[i]?extract(items[i]):t,items[i]?.run)
+    const draw=(i:number)=>drawDiagram(chart,line,index,dir,runs,items[i]?extract(items[i]):t,items[i]?.run)
     draw(0)
     list.querySelectorAll('button').forEach((button,i)=>{
       button.onmouseenter=button.onfocus=()=>draw(i)

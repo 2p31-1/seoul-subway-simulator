@@ -4,7 +4,7 @@ import {readFileSync,readdirSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
-import {departures,counterpart} from '../src/seoul/service.ts'
+import {available,departures,counterpart} from '../src/seoul/service.ts'
 import {Simulation} from '../src/simulation.ts'
 import {Course} from '../src/course.ts'
 
@@ -12,7 +12,9 @@ const read=f=>JSON.parse(gunzipSync(readFileSync(new URL('../public/data/service
 test('Every service day has ordered calls, boarding points and monotone times across midnight',()=>{
   let midnight=0
   const files=readdirSync(new URL('../public/data/service/',import.meta.url)).filter(s=>s.endsWith('.bin'))
-  assert.equal(files.length,34)
+  const lines=new Set(Object.keys(db).filter(available).map(k=>k.slice(0,2)))
+  assert.ok(lines.has('Kg'))
+  assert.deepEqual(files.sort(),[...lines].flatMap(k=>[k+'-0.bin',k+'-1.bin']).sort())
   for(const file of files)for(const [number,,key,dir,calls] of read(file)){
     assert.ok(calls.length>=2&&calls[0][2]>0&&calls.at(-1)[1]>0,number)
     let previous=0

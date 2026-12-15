@@ -117,7 +117,7 @@ export class RailAudio {
   }
   update(sim:Simulation, camera:Listener, paused:boolean, volume:number, rate:number, car = 0, passing = Infinity) {
     if (!this.ctx || this.abort.signal.aborted) return
-    if(paused||!volume)this.pa?.stop()
+    this.pa?.setVolume(paused?0:volume)
     this.latest = acousticFrame(sim, camera, paused, volume, rate, car, passing)
     this.post?.(this.latest)
   }

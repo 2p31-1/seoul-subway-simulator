@@ -21,8 +21,8 @@ const metro:Note[]=[
 // and a pure table so that the upper partials die away after a pluck.
 const sampleRate=24000
 const tempoFor=(rate:number)=>Math.min(1.55,Math.max(1,rate||1))
-const leadBeats=20.4
-export const transferLead=(rate:number)=>leadBeats/(6*tempoFor(rate))
+const leadBeats=(rate:number)=>rate>=4?8.4:rate>=2?13.2:20.4
+export const transferLead=(rate:number)=>leadBeats(rate)/(6*tempoFor(rate))
 const size=4096
 function table(partials:number[]){
   const samples=new Float32Array(size)
@@ -45,7 +45,7 @@ type Instrument=keyof typeof timbres
 
 // Render at a fixed pitch, changing note spacing rather than playbackRate.
 // Cache the short stereo buffer, so a busy interchange uses one live source.
-function arrange(ctx:AudioContext,korail:boolean,tempo:number){
+function arrange(ctx:AudioContext,korail:boolean,tempo:number,lead:number){
   const tick=sampleRate/(6*tempo)
   const frames=Math.round(48*tick)
   const dry=new Float32Array(frames)
@@ -111,12 +111,12 @@ function arrange(ctx:AudioContext,korail:boolean,tempo:number){
       }
     }
   }else{
-    // Broader, lilting phrases with a hammered string response. Low
-    // bamboo flute and bowed notes sustain through the plucked gaps.
+    // Daegeum carries the sustained melody above the initial string attack.
+    // A quiet high flute answers the longest notes.
     for(const [at,pitch,len,accent=1] of metro){
-      play('gayageum',at,pitch,len+1.8,accent*.73)
-      play('daegeum',at+.07,pitch-.04,len,accent*.38)
-      if(len>2)play('sogeum',at+.21,pitch+12,len-.23,accent*.095)
+      play('gayageum',at,pitch,len+1.8,accent*.62)
+      play('daegeum',at+.07,pitch-.04,len,accent*.57)
+      if(len>2)play('sogeum',at+.21,pitch+12,len-.23,accent*.13)
     }
     for(const [at,pitch] of [[0,53],[6,60],[12,57],[18,55],[24,53],[30,57],[36,60],[42,53]]){
       play('haegeum',at+.11,pitch,5.66,.18)
@@ -138,7 +138,7 @@ function arrange(ctx:AudioContext,korail:boolean,tempo:number){
       low+=.033*(signal-low)
       speaker+=.77*(signal-low-speaker)
       const beat=i/tick
-      const duck=1-.78*Math.min(1,Math.max(0,(beat-leadBeats+2.4)/2.4))
+      const duck=1-.78*Math.min(1,Math.max(0,(beat-lead+2.4)/2.4))
       const tail=Math.min(1,(48-beat)/8)
       out[i]=.34*Math.tanh(speaker*.79)*duck*tail*tail
     }
@@ -147,16 +147,16 @@ function arrange(ctx:AudioContext,korail:boolean,tempo:number){
 }
 
 const cues=new WeakMap<AudioContext,Map<string,AudioBuffer>>()
-export function transferMusic(ctx:AudioContext,korail:boolean,volume:number,rate:number):()=>void{
-  if(!(volume>0)||ctx.state==='closed')return ()=>{}
-  const tempo=tempoFor(rate)
-  const key=String(korail)+'/'+tempo
+export function transferMusic(ctx:AudioContext,korail:boolean,volume:number,rate:number){
+  if(!(volume>0)||ctx.state==='closed')return Object.assign(()=>{},{setVolume(_level:number){}})
+  const tempo=tempoFor(rate),lead=leadBeats(rate)
+  const key=String(korail)+'/'+tempo+'/'+lead
   let cache=cues.get(ctx)
   if(!cache){cache=new Map();cues.set(ctx,cache)}
   let buffer=cache.get(key)
   if(!buffer){
-    buffer=arrange(ctx,korail,tempo)
-    if(cache.size>=4)cache.clear()
+    buffer=arrange(ctx,korail,tempo,lead)
+    if(cache.size>=6)cache.clear()
     cache.set(key,buffer)
   }
   const player=ctx.createBufferSource(),gain=ctx.createGain()
@@ -169,12 +169,17 @@ export function transferMusic(ctx:AudioContext,korail:boolean,volume:number,rate
     player.disconnect();gain.disconnect()
   }
   player.start()
-  return ()=>{
+  const stop=()=>{
     if(stopped||ctx.state==='closed')return
     stopped=true
     const t=ctx.currentTime
+    gain.gain.cancelScheduledValues?.(t)
     gain.gain.setValueAtTime(gain.gain.value,t)
     gain.gain.linearRampToValueAtTime(0,t+.018)
     player.stop(t+.02)
   }
+  return Object.assign(stop,{setVolume(level:number){
+    if(stopped||ctx.state==='closed')return
+    gain.gain.setTargetAtTime(Math.min(1,Math.max(0,level)),ctx.currentTime,.012)
+  }})
 }

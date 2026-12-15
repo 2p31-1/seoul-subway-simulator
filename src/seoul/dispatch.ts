@@ -1,18 +1,20 @@
 import {clamp,type Dir,type Network} from '../lines.ts'
 import type {Simulation} from '../simulation.ts'
-import {readRuns,type Run} from './service.ts'
+import {corridorRuns,readRuns,type Run} from './service.ts'
+import {serviceClock} from './calendar.ts'
 
 export type CabDisplay={
   stations:string[],position:number,dir:Dir,
-  others:{number:string,position:number,dir:Dir}[],
+  others:{number:string,position:number,dir:Dir,stopped?:boolean}[],
   calls:{name:string,arrival:number,departure:number}[],
   number:string,now:number,ato:boolean,
-  callIndex?:number,itinerary?:string[],markerDir?:Dir
+  callIndex?:number,itinerary?:string[],markerDir?:Dir,
+  stopped?:boolean,delaySeconds?:number
 }
 
 // Use the timetable's original indices. Line 2 in the physics engine is
 // rotated to the player's starting point. It has a duplicate terminal.
-export function estimate(run:Run,time:number,loop:number){
+function locate(run:Run,time:number,loop:number){
   const [,,,dir,rows]=run
   if(time<(rows[0][1]||rows[0][2])||time>(rows.at(-1)![2]||rows.at(-1)![1]))return
   let prev=rows[0]
@@ -23,16 +25,22 @@ export function estimate(run:Run,time:number,loop:number){
       let span=i-prev[0]
       if(loop&&span*dir<0)span+=dir*loop
       const position=prev[0]+span*fraction
-      return loop?(position+loop)%loop:position
+      return {position:loop?(position+loop)%loop:position,stopped:false}
     }
-    if(time<=(dep||arr))return i
+    // Express passes have a time but no arrival. The first row is a
+    // departure from the origin, even when its arrival is also absent.
+    if(time<=(dep||arr))return {position:i,stopped:!!arr||row===rows[0]}
     prev=row
   }
 }
 
+export function estimate(run:Run,time:number,loop:number){
+  return locate(run,time,loop)?.position
+}
+
 export class Dispatch {
   private data:CabDisplay
-  private runs:Run[]=[]
+  private runs:Run[][]=[]
   private loop=0
   private indices:number[]
   private stamp=-1
@@ -49,10 +57,12 @@ export class Dispatch {
     this.data={stations:names,calls,itinerary:sim.calls.map(s=>s.stop.name),number:train?.number??line.train.number,position:0,dir,others:[],now:0,ato:false}
   }
   async load(sim:Simulation){
-    const service=sim.plan.service
-    // A Seoul operating day ends at 03:00 local time.
-    const day=new Date(sim.environmentStart+6*3600000).getUTCDay()
-    this.runs=service?.runs??await readRuns(sim.plan.line.code,Number(day===0||day===6)).catch(()=>[])
+    const {service,line}=sim.plan
+    // Bookings retain their selected day. Free driving can cross 03:00 or
+    // jump to another day via the environment clock while paused.
+    this.runs=service?.runs?[corridorRuns(service.runs,line.code)]:
+      await Promise.all([0,1].map(day=>readRuns(line.code,day).catch(()=>[])))
+    this.stamp=-1
   }
   update(sim:Simulation){
     const d=this.data
@@ -67,17 +77,24 @@ export class Dispatch {
     d.markerDir=inbound&&a.i<=6?1:d.dir
     d.callIndex=sim.calls.indexOf(sim.stopped?sim.current:sim.target)
     d.ato=sim.ato
-    const clock=(sim.environmentStart/1000+32400+sim.elapsed)%86400
-    d.now=Math.floor(sim.plan.service?sim.serviceTime:clock<10800?clock+86400:clock)
-    if(this.stamp!==d.now){
-      this.stamp=d.now
+    const booked=!!sim.plan.service
+    const stamp=Math.floor(booked?sim.serviceTime:sim.environmentStart/1000+sim.elapsed)
+    if(this.stamp!==stamp){
+      this.stamp=stamp
+      const clock=booked?{day:0,now:stamp}:serviceClock(stamp)
+      d.now=clock.now
+      const runs=this.runs[clock.day]
       d.others.length=0
-      for(const run of this.runs){
+      for(const run of runs??[]){
         if(run[0]===sim.plan.train?.number)continue
-        const position=estimate(run,d.now,this.loop)
-        if(position!==undefined)d.others.push({number:run[0],dir:run[3],position})
+        const marker=locate(run,d.now,this.loop)
+        if(marker)d.others.push({number:run[0],dir:run[3],...marker})
       }
     }
+    d.stopped=sim.stopped
+    const call=d.calls[d.callIndex]
+    const due=d.stopped?call?.departure:call?.arrival
+    d.delaySeconds=due?Math.max(0,d.now-due):undefined
     return d
   }
 }

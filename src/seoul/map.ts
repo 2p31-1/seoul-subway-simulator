@@ -93,52 +93,81 @@ export class MapView {
       c.lineWidth=[.8,1.55,Math.max(2,z*68),Math.max(4,z*810)][i]/z
       c.strokeStyle=['#1b2a39','#223343','#1d405e','#1b435f'][i];c.stroke(path)
     })
+    const related=(key:string)=>key.slice(0,2)===this.key.slice(0,2)
     const lines=Object.values(this.net).filter(l=>l.code!==this.key&&l.code!=='K9X')
+    lines.sort((a,b)=>Number(related(a.code))-Number(related(b.code)))
     lines.push(this.net[this.key])
     for(const l of lines){
       const active=l.code===this.key
       c.beginPath()
       l.path.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y))
       c.strokeStyle='#0b1623';c.lineWidth=(active?9:5)/z;c.stroke()
-      c.strokeStyle=(colors[+l.code[1]]??l.color)+(active?'ff':'ac')
-      c.lineWidth=(active?5.4:2.65)/z;c.stroke()
+      c.strokeStyle=(colors[+l.code[1]]??l.color)+(active?'ff':related(l.code)?'dc':'ac')
+      c.lineWidth=(active?5.4:related(l.code)?3.5:2.65)/z;c.stroke()
     }
     c.restore()
     this.hits=[]
     const occupied:number[][]=[]
     const chosen=this.net[this.key].stops[this.index]
     const pin=this.player??chosen,px=pin.x*z+tx,py=pin.y*z+ty
-    occupied.push([px-76,py-65,px+76,py+13])
-    const names=new Set<string>()
+    occupied.push([px-13,py-13,px+13,py+13])
+    const names=new Map<string,Hit[]>()
     for(const l of lines.reverse()){
-      const active=l.code===this.key
       l.stops.forEach((s,index)=>{
         const x=s.x*z+tx,y=s.y*z+ty
         if(x<0||x>w||y<0||y>h||!boardable(l.code,s.name))return
-        this.hits.push({x,y,index,key:l.code})
-        if(names.has(s.name))return
-        names.add(s.name)
-        if(!active&&z<.016&&index%5)return
-        c.beginPath();c.arc(x,y,active?4.8:2.8,0,Math.PI*2)
-        c.fillStyle=active?'#fff':'#172232';c.fill()
-        c.strokeStyle=(colors[+l.code[1]]??l.color);c.lineWidth=active?2.3:1.5;c.stroke()
-        if(!this.player&&s.name===chosen.name||z<.021&&!active)return
-        c.font=(active?'bold 13':'12')+'px sans-serif'
-        const width=c.measureText(s.name).width
-        const left=x+9,top=y-9
-        if(occupied.some(([a,b,u,v])=>left<u+3&&left+width>a-3&&top<v&&top+19>b))return
-        occupied.push([left,top,left+width,top+19])
-        c.lineWidth=3;c.strokeStyle='#111d29';c.strokeText(s.name,left,y+5)
-        c.fillStyle=active?'#fff':'#b5c6d5';c.fillText(s.name,left,y+5)
+        if(!related(l.code)&&z<.016&&index%5)return
+        // Only merge overlapping markers. Sinchon and Yangpyeong each
+        // refer to two separate stations, even at network overview scale.
+        const nearby=names.get(s.name)??[]
+        if(nearby.some(p=>Math.hypot(p.x-x,p.y-y)<10))return
+        const hit={x,y,index,key:l.code}
+        nearby.push(hit);names.set(s.name,nearby)
+        this.hits.push(hit)
+        if(related(l.code))occupied.push([x-6,y-6,x+6,y+6])
       })
     }
+    // Place the callout away from adjacent junctions and their markers.
     const label=this.player?'열차 위치':chosen.code+'  '+chosen.name
     c.font='bold 15px sans-serif'
     const width=c.measureText(label).width+32
+    let boxX=px-width/2,boxY=py-62,dx=0,dy=-1,best=Infinity
+    for(const [u,v] of [[0,-1],[0,1],[1,0],[-1,0]]){
+      const x=px-width/2+u*(width/2+26),y=py-18+v*44
+      let score=x<0||y<0||x+width>w||y+36>h?1000:0
+      for(const hit of this.hits){
+        if(hit.x>x-7&&hit.x<x+width+7&&hit.y>y-7&&hit.y<y+43)score+=related(hit.key)?10:1
+      }
+      if(score<best){best=score;boxX=x;boxY=y;dx=u;dy=v}
+      if(!score)break
+    }
+    occupied.push([boxX,boxY,boxX+width,boxY+36])
+    for(const {key,index,x,y} of this.hits){
+      const l=this.net[key],active=key===this.key,branch=related(key)
+      const name=l.stops[index].name
+      c.beginPath();c.arc(x,y,active?4.8:branch?3.8:2.8,0,Math.PI*2)
+      c.fillStyle=active?'#fff':'#172232';c.fill()
+      c.strokeStyle=colors[+key[1]]??l.color;c.lineWidth=active?2.3:1.5;c.stroke()
+      if(!this.player&&active&&index===this.index||z<.021&&!branch)continue
+      c.font=(active?'bold 13':branch?'bold 12':'12')+'px sans-serif'
+      const width=c.measureText(name).width
+      const places=[[x+9,y-9],[x-9-width,y-9]]
+      if(branch)places.push([x-width/2,y+9],[x-width/2,y-28])
+      for(const [left,top] of places){
+        if(left<2||top<0||left+width>w-2||top+19>h)continue
+        if(occupied.some(([a,b,u,v])=>left<u+3&&left+width>a-3&&top<v&&top+19>b))continue
+        occupied.push([left,top,left+width,top+19])
+        c.lineWidth=3;c.strokeStyle='#111d29';c.strokeText(name,left,top+14)
+        c.fillStyle=active?'#fff':branch?'#e3ecfa':'#b5c6d5';c.fillText(name,left,top+14)
+        break
+      }
+    }
+    c.font='bold 15px sans-serif'
     c.beginPath();c.arc(px,py,11,0,Math.PI*2);c.fillStyle=colors[+this.key[1]]??this.net[this.key].color;c.fill()
     c.strokeStyle='#fff';c.lineWidth=3;c.stroke()
-    c.beginPath();c.roundRect(px-width/2,py-62,width,36,10);c.fillStyle='#fff';c.fill()
-    c.beginPath();c.moveTo(px-7,py-27);c.lineTo(px,py-19);c.lineTo(px+7,py-27);c.fill()
-    c.fillStyle='#142136';c.fillText(label,px-width/2+16,py-39)
+    c.beginPath();c.roundRect(boxX,boxY,width,36,10);c.fillStyle='#fff';c.fill()
+    c.beginPath();c.moveTo(px+27*dx-7*dy,py+27*dy+7*dx)
+    c.lineTo(px+19*dx,py+19*dy);c.lineTo(px+27*dx+7*dy,py+27*dy-7*dx);c.fill()
+    c.fillStyle='#142136';c.fillText(label,boxX+16,boxY+23)
   }
 }

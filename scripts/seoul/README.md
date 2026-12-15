@@ -66,4 +66,17 @@ npm run test:browser
 
 2~8호선 운전실은 정차 시마다 열차 위치 화면의 역, 종이 시각표에 표시되는 행의 역명과 도착 시각을 대조합니다. `positions`는 그때 읽은 주변 열차 마커 수의 합계입니다. 동일한 열차를 여러 시점에 확인할 수 있으며 외부 실시간 운행 정보와 대조한 값은 아닙니다.
 
-제공된 2022년 4월 1일자 2호선 휴일 엑셀의 `휴일_내선` 시트에는 물리적으로 소화하기 어려운 30초짜리 역간 운행이 있습니다. 예를 들어 S2118의 서초 출발과 방배 도착(BF32~BF33), S2052의 뚝섬 출발과 성수 도착(Z90~Z91)입니다. 원본 시각을 유지하므로 자동 운전 중에도 지연이 생깁니다.
+제공된 2022년 4월 1일자 2호선 휴일 엑셀의 `휴일_내선` 시트에는 물리적으로 소화하기 어려운 30초짜리 역간 운행이 있습니다. 예를 들어 S2118의 서초 출발과 방배 도착(BG32~BG33), S2052의 뚝섬 출발과 성수 도착(AA90~AA91)입니다. [서울교통공사 2026년 9월 역별 열차시각표](https://www.data.go.kr/data/15098251/fileData.do)의 토·일요일 자료에도 두 구간 모두 30초로 기록되어 있습니다. 원본 시각을 유지하므로 자동 운전 중에도 지연이 생깁니다.
+
+### 신분당선
+
+[운영사 공지](https://www.shinbundang.co.kr/notice/notice1_view.jsp?viewNo=1358)의 2026년 11월 6일 역별 시각표 ZIP을 사용합니다. Poppler의 `pdftotext`가 필요합니다. 저장소 루트에서 다음 명령으로 신분당선만 다시 생성할 수 있습니다.
+
+```sh
+python3 scripts/seoul/timetable-shinbundang.py '역별 열차시각표1.zip'
+node --test tests/timetable-extra.test.mjs tests/seoul-service.test.mjs
+node scripts/seoul/audit-operations.mjs Kg
+node scripts/seoul/audit-operations.mjs --ato Kg
+```
+
+평일 332편과 휴일 267편의 역별 출발 분, 정자행 여부를 맞췄습니다. DX 번호, 역과 역 사이의 운행 연결, 도착 및 초 단위 시각은 게임용 추정입니다.

@@ -30,7 +30,7 @@ function connection(sim:Simulation){
 function joinEnglish(names:string[]){
   return names.length>1?names.slice(0,-1).join(', ')+' or '+names.at(-1):names[0]
 }
-export function bulletin(name:EventName,sim:Simulation){
+export function bulletin(name:EventName,sim:Simulation,rate=1){
   const key=sim.plan.line.code
   const korail=/^K[1cdfhi]/.test(key)
   let ko='',en='',transfer=false
@@ -64,6 +64,23 @@ export function bulletin(name:EventName,sim:Simulation){
       const srt=['수서','평택지제'].includes(stop.name)
       services.push(srt?'SRT':'KTX')
       english.push(srt?'S R T':'K T X')
+    }
+    // At 4x the nominal 21 s approach window is barely five seconds.
+    // Keep the stop and exit first in both languages. Drop repetitions,
+    // number spelling and courtesy phrases before dropping connections.
+    if(rate>=2){
+      const side=left?'왼쪽':'오른쪽'
+      ko=(terminal?'종착역, ':'')+withStation(stop.name)+'입니다. '+(rate>=4?'':'내리실 문은 ')+side+'입니다.'
+      en=(terminal?'Last stop, ':'')+stop.en+'. Exit '+(left?'left.':'right.')
+      if(branch){
+        services.push(branch[0]+' 방면')
+        english.push('trains for '+branch[1])
+      }
+      if(services.length){
+        ko+=' '+services.join(', ')+' 환승입니다.'
+        en+=' Transfer to '+joinEnglish(english)+'.'
+      }
+      return {ko,en,transfer,korail}
     }
     if(services.length){
       const particle=/(선|인)$/.test(services.at(-1)!)?'으로':'로'
@@ -113,57 +130,118 @@ export class StationPA {
   private synth=globalThis.speechSynthesis
   private timer?:ReturnType<typeof setTimeout>
   private waiting?:()=>void
-  private silence?:()=>void
+  private music?:ReturnType<typeof transferMusic>
+  private volume=0
+  private caption?:HTMLElement
+  private captionTimer?:ReturnType<typeof setTimeout>
   private context:AudioContext
   constructor(context:AudioContext){
     this.context=context
     this.synth?.getVoices()
   }
+  setVolume(volume:number){
+    if(volume===this.volume)return
+    this.volume=volume
+    if(volume<=0)this.stop()
+    else this.music?.setVolume(volume)
+  }
   stop(){
     clearTimeout(this.timer)
+    clearTimeout(this.captionTimer)
+    this.caption?.remove()
+    this.caption=undefined
     if(this.waiting)this.synth.removeEventListener('voiceschanged',this.waiting)
     this.waiting=undefined
-    this.silence?.()
-    this.silence=undefined
+    this.music?.()
+    this.music=undefined
     const speaking=this.active
     this.active=undefined
     if(speaking)this.synth?.cancel()
   }
+  private showCaption(text:string,seconds:number){
+    const hud=globalThis.document?.getElementById('heads-up')
+    if(!hud)return
+    if(!this.caption){
+      const el=document.createElement('div')
+      el.className='glass'
+      el.setAttribute('role','status')
+      Object.assign(el.style,{position:'absolute',left:'50%',transform:'translateX(-50%)',top:'clamp(98px, 15%, 132px)',
+        width:'max-content',maxWidth:'min(78%, 40em)',padding:'8px 14px',textAlign:'center',whiteSpace:'pre-line',
+        fontSize:'clamp(12px, 1.2vw, 16px)',lineHeight:'1.5',wordBreak:'keep-all',overflowWrap:'anywhere'})
+      hud.append(el)
+      this.caption=el
+    }
+    this.caption.textContent=[this.caption.textContent,text].filter(Boolean).join('\n')
+    clearTimeout(this.captionTimer)
+    this.captionTimer=setTimeout(()=>{
+      this.caption?.remove()
+      this.caption=undefined
+    },seconds*1000)
+  }
   say(name:EventName,sim:Simulation,volume:number,rate:number){
     if(volume<=0){this.stop();return}
-    const {ko,en,transfer,korail}=bulletin(name,sim)
+    const {ko,en,transfer,korail}=bulletin(name,sim,rate)
     if(!ko)return
     this.stop()
-    if(transfer)this.silence=transferMusic(this.context,korail,volume,rate)
-    if(!this.synth||typeof SpeechSynthesisUtterance==='undefined')return
-    const speak=(words:string,lang:string,retry=false)=>{
+    this.volume=volume
+    if(transfer)this.music=transferMusic(this.context,korail,volume,rate)
+    const brief=bulletin(name,sim,4)
+    const duration=name==='close'?3.6/rate:Math.max(5,9/rate)
+    const speak=(lang:string,retry=false)=>{
+      const korean=lang==='ko-KR'
+      const next=(failed:boolean)=>{
+        if(failed)this.showCaption(korean?brief.ko:brief.en||'Doors closing.',duration)
+        if(korean&&(en||failed))this.timer=setTimeout(()=>speak('en-US'),failed?0:180/rate)
+      }
+      const voices=this.synth.getVoices()
+      const selected=localVoice(voices,lang)
+      // An explicit English-only list can cause some engines to read the
+      // Korean prompt with an English voice and report success.
+      if(voices.length&&!selected)return next(true)
+      const words=korean?pronounce(ko):en||'Doors closing.'
       const line=new SpeechSynthesisUtterance(words)
       line.lang=lang
-      if(!retry)line.voice=localVoice(this.synth.getVoices(),lang)
-      line.volume=Math.min(1,volume*1.35)
+      if(!retry)line.voice=selected
+      line.volume=Math.min(1,this.volume*1.35)
       const pace=name==='close'?1.22:lang==='ko-KR'?1:1.03
       line.rate=Math.min(1.85,Math.max(.95,rate*pace))
       let started=false
-      line.onstart=()=>{started=true}
+      line.onstart=()=>{
+        if(this.active!==line)return
+        started=true
+        clearTimeout(this.timer)
+      }
       const finish=(failed:boolean)=>{
         if(this.active!==line)return
+        clearTimeout(this.timer)
         this.active=undefined
         // Browser voice lists can include unloaded or unreachable services.
         // Give the platform language fallback one chance before skipping it.
         if(failed&&!started&&line.voice&&!retry){
-          this.timer=setTimeout(()=>speak(words,lang,true),50)
+          this.timer=setTimeout(()=>speak(lang,true),50)
           return
         }
-        if(lang==='ko-KR'&&en)this.timer=setTimeout(()=>speak(en,'en-US'),180)
+        next(failed)
       }
       line.onend=()=>finish(false)
       line.onerror=()=>finish(true)
       this.active=line
+      // A voice service can accept an utterance but never start it.
+      this.timer=setTimeout(()=>{
+        if(this.active!==line)return
+        this.active=undefined
+        this.synth.cancel()
+        next(true)
+      },Math.min(1800,3000/rate))
       try{this.synth.speak(line)}catch{finish(true)}
     }
     const begin=()=>{
-      const start=()=>speak(pronounce(ko),'ko-KR')
-      if(this.synth.getVoices().length||!this.synth.addEventListener)return start()
+      if(!this.synth||typeof SpeechSynthesisUtterance==='undefined'){
+        this.showCaption([brief.ko,brief.en].filter(Boolean).join('\n'),duration)
+        return
+      }
+      const start=()=>speak('ko-KR')
+      if(localVoice(this.synth.getVoices(),'ko-KR')||!this.synth.addEventListener)return start()
       // Chromium often exposes an empty list on the first user gesture.
       // Keep the fallback bounded for engines that never emit this event.
       const ready=()=>{
