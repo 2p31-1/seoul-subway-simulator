@@ -44,3 +44,28 @@ test('a reused chain salt cannot redirect a bridge, side road or opposite direct
     assert.strictEqual(surveyRoads(input),input)
   }
 })
+
+test('Manyang-ro and 14ga-gil clear the oblique junction for bus 8641',()=>{
+  const rows=[
+    [-2983,5852,-2983,5831,7,0,1,1,0,3826,11068,0,0,0,0,0,36,0,0,0,0,0],
+    [-2983,5831,-2983,5820,7,0,1,1,0,3826,11278,2,0,0,0,0,0,41,109,0,0,0],
+    [-2971,5827,-2983,5820,7,0,1,1,0,2315,367,2,-53,0,0,0,27,41,138,0,0,0]
+  ]
+  const roads=surveyRoads(rows)
+  const [previous,main,branch]=roads
+  assert.strictEqual(surveyRoads(roads),roads)
+  assert.deepEqual(previous.slice(2,4),main.slice(0,2))
+  assert.equal(main[10]-previous[10],10*(previous[1]-previous[3]))
+  assert.equal(main[10]+10*(main[1]-main[3]),11388)
+  // Perpendicular distance from each sidewalk corner to the other road.
+  const distance=(along,lateral)=>(along*12-lateral*7)/Math.hypot(12,7)
+  for(const road of [main,branch]){
+    assert.ok(distance(road[17]*.1,3.5+1.64+.1)>=3.5)
+    assert.ok((road[16]+road[17])*.1<Math.hypot(road[2]-road[0],road[3]-road[1]))
+  }
+  assert.equal(branch[11],0)
+  assert.equal(main[11],2)
+  const toJunction=main[1]-main[3]-main[18]*.1
+  assert.ok(distance(toJunction-2.54,3.5+.62)>3.5+.21)
+  assert.ok(distance(toJunction-2.09,3.5+.76+1.59/2)>3.5)
+})

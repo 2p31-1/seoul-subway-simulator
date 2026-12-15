@@ -175,16 +175,20 @@ for junction,exits in starts.items():
         if dot>.54 and i not in next_edge and j not in previous:
             next_edge[i]=j
             previous.add(j)
-def clearance(x,z,dx,dz):
-    # Half-width of the intersecting carriageway, projected onto this road.
-    # Curves and collinear continuations are not side roads.
+def clearance(x,z,dx,dz,road_width):
+    # Project the outer sidewalk corner as well as the crossing carriageway.
+    # The curb tapers away on the obtuse side, so include only positive dots.
+    # Keep paving widths and lip in sync with seoul-roads.ts.
     points=junctions[x,z]
     if len(points)<3:return 0
     span=0
+    reach=road_width*.5+.1+(2.56 if road_width>=10 else 1.64)
     for u,v,width in points:
-        sin=abs(dx*v-dz*u)/max(.1,math.hypot(u,v)*math.hypot(dx,dz))
-        if sin>.54:span=max(span,width/(2*sin))
-    return span
+        length=max(.1,math.hypot(u,v)*math.hypot(dx,dz))
+        sin=abs(dx*v-dz*u)/length
+        cos=max(0,(dx*u+dz*v)/length)
+        if sin>.54:span=max(span,(width*.5+reach*cos)/sin)
+    return math.ceil(span*10)*.1
 def details(r):
     x,z,u,v,w,bridge,forward,back,freeway,salt,offset=r[:11]
     if bridge or freeway:
@@ -193,8 +197,8 @@ def details(r):
     name,latin,speed,turn,bus,start,end=labels[id(r)]
     dx,dz=u-x,v-z
     length=math.hypot(dx,dz)
-    a=clearance(x,z,dx,dz)
-    b=clearance(u,v,dx,dz)
+    a=clearance(x,z,dx,dz,w)
+    b=clearance(u,v,-dx,-dz,w)
     # Mapped crossings take priority. At an unmarked intersection estimate a
     # near-side crossing only if the approach has space beyond the stop bar.
     actual=end==1

@@ -53,6 +53,32 @@ function shift(check:Check,x:number){
 }
 function survey(row:number[]){
   const [x,z,u,v,,bridge,forward,back,freeway,salt]=row
+  // Manyang-ro 14ga-gil merges obliquely into Manyang-ro. Project the
+  // outer sidewalk corner too (7 m carriageway + 1.64 m paving, 10 cm lip).
+  // Both incoming ways share one crossing node. Give the zebra to the
+  // through road alone. Slide its intermediate point south on the straight
+  // by 2 m so the signal (2.54 m beyond the zebra) also clears the branch.
+  const local=row[4]===7&&!bridge&&!freeway&&forward===1&&back===1
+  if(local&&salt===3826&&x===-2983&&u===x&&z===5852&&v===5831){
+    const out=row.slice()
+    out[3]+=2
+    return out
+  }
+  if(local&&u===-2983&&v===5820&&
+     (salt===2315&&x===-2971&&z===5827||salt===3826&&x===-2983&&z===5831)){
+    const setback=Math.ceil(10*(3.5*Math.hypot(12,7)+5.24*7)/12)
+    const centre=salt===2315?0:29
+    if(row[17]>=setback&&row[18]===centre)return row
+    const out=row.slice()
+    if(centre){
+      out[1]+=2
+      out[10]-=20
+    }
+    out[17]=Math.max(row[17]??0,setback)
+    out[11]=centre?2:0
+    out[18]=centre
+    return out
+  }
   const check=checks[salt]
   if(!check||bridge||back||freeway||row[21]===2||forward!==check.original||
      (u>x)!==check.east||(row[22]&&String(row[22])!==check.road))return row
