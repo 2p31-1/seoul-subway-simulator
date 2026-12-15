@@ -72,3 +72,14 @@
 - [이촌동에서 본 한강](https://www.youtube.com/watch?v=BL5W_VNoN0A&t=88s), [무궁화호 후방 영상](https://www.youtube.com/watch?v=11Lu96qJOYE&t=309s), [파크원 설계사 자료](https://rshp.com/projects/mixed-use/parc-1/), [서울시 원효대교 자료](https://futureheritage.seoul.go.kr/futureHeritageMeet/futureHeritage/view.do?htNo=306)를 참고했습니다. 건물 외장과 원효대교 경간·높이는 추정했습니다.
 - [객실 좌석과 승객 배치](https://www.youtube.com/watch?v=W1RNr8viInU&t=144s)는 자세와 혼잡도 참고용입니다. 승객은 절차적으로 만든 3D 모델로 좌석과 승강장에 배치했습니다. 2호선 운전대는 사용자 사진에서 기기 위치와 크기를 추정했습니다. TGIS의 차량별 상태에는 편성 공통값을 사용합니다.
 - [경춘선 청량리 방향 주행 영상](https://www.youtube.com/watch?v=xd6NO3G6Lh8&t=1860s)과 [경강선 여주 방향 주행 영상](https://www.youtube.com/watch?v=y1SC3C0GhiI&t=600s)을 참고했습니다. 경춘선 영상은 춘천발 청량리행 ITX-청춘 운전실에서 촬영한 영상입니다. 복선 산악 터널의 아치 형상과 단선 구간의 갱문, 측벽 케이블과 조명 간격은 추정입니다.
+
+## 5·6호선 행선 안내와 운전실
+
+- 5호선은 [실차 출입문 위 안내](https://www.youtube.com/watch?v=AtS9SYdDJV4&t=42s), [객실 내부](https://www.youtube.com/watch?v=7Xuj0rd0uHI&t=10s), [객실 끝 표시기](https://www.youtube.com/watch?v=4l4nn5IjP1A&t=62s)와 [화면 재현 영상](https://www.youtube.com/watch?v=ws6kmdWqiGo&t=430s)을 참고했습니다. 5017로 표시되는 기존 모델에 4차분의 객실 안내 장치를 적용했습니다. 화면에는 선택한 행선 경로를 그립니다.
+- 6호선은 [실차 안내 1](https://www.youtube.com/watch?v=hu_bGlQ52uw&t=36s), [실차 안내 2](https://www.youtube.com/watch?v=7MeUKei4A1s&t=15s), [실차 안내 3](https://www.youtube.com/watch?v=HKgQL2pHZKA&t=3s), [구산에서 응암](https://www.youtube.com/watch?v=vV0OKyoKTlc&t=11s)을 참고했습니다. 세로 노선과 갈색 띠, 환승 안내를 반영했습니다. 두 노선 모두 광고는 창작했으며 전환 주기는 추정치입니다.
+- 5호선 운전실의 위치 표시는 강동까지 마천·하남 방면 열차를 함께 그립니다. 6호선은 응암 진입 전과 순환 후의 위치를 하나로 연결합니다. 위치 기호와 노선도 비례, 탭은 게임용으로 단순화했습니다.
+
+## 경강선과 경원선·경춘선 추가 참고 자료
+
+- 경강선 지상역 8곳은 [삼동역 드론 영상](https://www.youtube.com/watch?v=oqaX4FKqF3c&t=45s), 한국철도공사의 [삼동](https://www.youtube.com/watch?v=y1SC3C0GhiI&t=470s), [경기광주](https://www.youtube.com/watch?v=y1SC3C0GhiI&t=754s), [초월](https://www.youtube.com/watch?v=y1SC3C0GhiI&t=1054s), [곤지암](https://www.youtube.com/watch?v=y1SC3C0GhiI&t=1412s) 영상과 [삼동 승강장](https://commons.wikimedia.org/wiki/File:Samdong_stn_3.jpg), [곤지암 승강장](https://commons.wikimedia.org/wiki/File:20200725_곤지암역_승강장.jpg), [이천역 전경](https://commons.wikimedia.org/wiki/File:Icheon_Station_Panorama.jpg), [여주역 전경](https://commons.wikimedia.org/wiki/File:Yeoju_stn_1.jpg) 사진 및 OSM 윤곽을 참고했습니다. 지하 초월역은 여주 방향 승강장 끝을 지나 노출됩니다. 분기부 간섭을 피하기 위해 곤지암·부발·여주 승강장을 90m로 축약했습니다. 건물 높이, 조경과 주차장은 추정입니다.
+- [전곡~연천](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=8760s), [경춘선](https://www.youtube.com/watch?v=xd6NO3G6Lh8&t=1400s), [Sentinel-2](https://registry.opendata.aws/sentinel-2-l2a-cogs/), [ESA WorldCover](https://doi.org/10.5281/zenodo.7254221)를 바탕으로 논둑·농로와 구릉 수목을 배치했습니다. 전곡 저층 주택군과 비닐하우스의 개수와 위치, 필지 경계, 작물은 추정입니다.

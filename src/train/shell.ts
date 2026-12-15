@@ -1,7 +1,7 @@
 import {openEnd} from './automated'
 import type { TrainSpec } from './fleet'
 import {
-  CoachMesh, alloy, chrome, darkGlyph, desk, doorLamp, enamel, gel, glassNote, glyph, ink, lining, mix, monitor, paint, rail, rearLamp,
+  CoachMesh, alloy, chrome, darkGlyph, desk, doorLamp, enamel, flatAt, gel, light, glassNote, glyph, ink, lining, mix, monitor, paint, rail, rearLamp,
   rubber, sideAt, sides, sticker, tint, trim, window, type Finish, type Surface, type V
 } from './geometry'
 import {placard,screen} from './printing'
@@ -197,9 +197,26 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
   if(f.code==='K1'||f.code==='K2'){
     m.box(lining,0xe3e4df,[i-side*.024,ledY,z],[.056,.25,D+.05])
     m.sticker(sticker,placard.ad1,sideAt(i-side*.055),z,ledY,side*1.162,.216)
+  }else if((f.code==='K5'||f.code==='K6')&&!m.distant){
+    // Two recessed panels, not a single ultrawide screen. The older 6000
+    // housing leaves a broader painted divider between the smaller displays.
+    const five=f.code==='K5',width=five?.457:.381,height=five?.257:.234
+    const y=top+.196,x=i-side*.061
+    m.box(trim,0x515458,[i-side*.019,y,z],[.048,.367,D+.026])
+    m.box(lining,five?0xe2e3df:0xeae6de,[i-side*.028,y,z],[.056,.357,D+.018])
+    for(const q of sides){
+      const v=z+q*side*(five?.299:.315)
+      m.box(rubber,0x181c21,[x+side*.003,y,v],[.007,height+.009,width+.009])
+      const uv=q<0?screen.doorLcd:five?screen.doorAd5:screen.doorAd
+      m.sticker(monitor,uv,sideAt(x-side*.0009),v,y,side*width,height)
+      if(m.detailed){
+        m.rod(rail,0x828384,[x,y-.157,v+q*.247],[x+side*.008,y-.157,v+q*.247],.007,8)
+      }
+    }
+    m.box(rail,0xb7b9b7,[i-side*.035,top+.021,z],[.049,.013,D+.016])
   }else{
-  m.box(enamel,0x1c2225,[i-side*.024,ledY,z],[.049,.214,boardW+.029])
-  if(!m.distant)m.sticker(monitor,screen.travel,sideAt(i-side*.05),z,ledY,side*boardW,.186)
+    m.box(enamel,0x1c2225,[i-side*.024,ledY,z],[.049,.214,boardW+.029])
+    if(!m.distant)m.sticker(monitor,screen.travel,sideAt(i-side*.05),z,ledY,side*boardW,.186)
   }
   m.box(reverse?rearLamp:doorLamp,0xff7724,[i-side*.056,top+.006,z],[.012,.012,.28])
   if(m.detailed) {
@@ -282,9 +299,27 @@ function crewSide(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number){
   }
   if(!'IAE'.includes(f.code))stripe(m,f,o,front,cabBack)
 }
+// The text faces the reader. The arrows point to the same physical door
+// when looking towards either gangway, including in the reversed rear coach.
+function gangwayLed(m:CoachMesh,f:TrainSpec,g:CarSpace,reverse:boolean){
+  const [u,v,w,h]=screen.endLed5,sign=reverse?-1:1
+  for(const side of sides){
+    const z=side>0?g.cabBack:g.back-.027
+    const y=f.floor+2.094,face=flatAt(z+side*.071)
+    m.box(lining,0xd5d7d4,[0,y,z+side*.033],[1.16,.29,.066])
+    m.box(rubber,0x293438,[0,y+.028,z+side*.066],[.94,.119,.007])
+    m.sticker(monitor,[u+w/8,v,w*.75,h],face,0,y+.028,side*.696,.111)
+    m.sticker(monitor,screen.carLabel,face,0,y-.089,side*.197,.083)
+    for(const q of sides){
+      m.sticker(monitor,[u+(q>0?w*.875:0),v,w/8,h],face,q*sign*.406,y+.028,sign*.116,.111)
+      m.box(light,0xfff9ed,[q*.304,y-.146,z+side*.037],[.049,.004,.041])
+    }
+  }
+}
 export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,reverse:boolean){
   const {front,back,cabBack,eave,half}=g
   const D=f.doorWidth,b=f.floor,finish=painted(f)
+  if(f.code==='K5'&&m.detailed)gangwayLed(m,f,g,reverse)
   for(const side of sides){
     const o=side*half,i=side*(half-.115)
     if(cab&&!openEnd(f.code))crewSide(m,f,g,side)
@@ -369,11 +404,12 @@ export function roof(m:CoachMesh,f:TrainSpec,g:CarSpace){
   const {eave,half,front,back,ceiling}=g
   const color=f.code==='G'?0xa52c29:f.code==='M'?0xd41424:'E'.includes(f.code)?0xa09a94:tint(f.body,.76)
   const crown=f.height-eave
+  const soffit=ceiling-(f.code==='K5'||f.code==='K6'?.019:.087)
   const cap=(a:number,z:number):V=>[half*Math.sin(a),eave+crown*Math.pow(Math.max(0,Math.cos(a)),.58),z]
   m.patch(painted(f),color,(u,v)=>cap((u-.5)*Math.PI,mix(front,back,v)),m.detailed?32:14,1)
   m.box(lining,0xe7e6e0,[0,ceiling+.016,(front+back)/2],[(half-.24)*2,.038,back-front])
   for(const sign of sides) {
-    const p:V[]=[[sign*(half-.116),eave-.006,front],[sign*(half-.193),ceiling-.087,front],[sign*(half-.366),ceiling,front]]
+    const p:V[]=[[sign*(half-.116),eave-.006,front],[sign*(half-.193),soffit,front],[sign*(half-.366),ceiling,front]]
     m.loft(lining,0xd5d5d1,p,p.map(([x,y])=>[x,y,back]))
     if(m.detailed) {
       for(let z=front+1.21;z<back-.62;z+=1.62){

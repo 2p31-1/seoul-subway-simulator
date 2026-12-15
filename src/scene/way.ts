@@ -15,6 +15,7 @@ import {Course} from '../course.ts'
 import {spans,onTruss} from './bridges.ts'
 
 const offset=(x:number)=>()=>x
+const elevatedHall=(c:Course,name:string)=>c.line.code==='Kh'&&(name==='삼동'||name==='경기광주')
 const metroDeck=(c:Course,d:number)=>/^K[2347]$/.test(c.line.code)&&spans(c).some(s=>s.a<=d&&d<=s.b)
 // Section coordinates are relative to the player's road. At a passing
 // loop each extra rail tapers onto the adjoining through road. In a
@@ -375,6 +376,7 @@ function viaduct(b:Batch,a:number,z:number){
       continue
     }
     if(openBank){
+      if(elevatedHall(c,yard.stop.name)&&Math.abs(mid-yard.d)<72)continue
       verge(b,a,z,side,x0)
       const profile:ProfilePoint[]=[[1.72,-.31,.55],[2.53,-.44],[3.06,-.48],[4.8,-1.64,.56],[9.1,-8.2,.47],[13,-17,.4]]
       b.sweep('stone',a,z,side===1?profile:profile.map(([x,y,k])=>[-x,y,k] as ProfilePoint).reverse(),0x988b75,2.15,2.5,x0)
@@ -395,6 +397,7 @@ function viaduct(b:Batch,a:number,z:number){
   if(c.line.code.startsWith('K')){
     supports(a,z,d=>{
       if(c.line.code==='K9'&&yard.stop.code==='901'&&(d-yard.d)*c.dir < -70)return
+      if(c.line.code==='Kh'&&yard.outside&&Math.abs(d-yard.d)<73)return
       const rails=sharedRoute(c,d)?[0]:[0,gapAt(c,d)]
       if(splitAt(c,d))rails.push(sidingAt(c,d),gapAt(c,d)-sidingAt(c,d))
       support(b,d,rails,leftEdge(c,d)-2.41,rightEdge(c,d)+2.41)
@@ -444,6 +447,7 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   const transitions:number[]=[]
   if(c.line.code==='T'||/^K[2347]$/.test(c.line.code))for(const span of spans(c))if(span.truss||c.line.code!=='T')for(const d of [span.a,span.b])if(d>a&&d<z)split.push(d)
   for(const st of c.stations){
+    if(elevatedHall(c,st.stop.name))for(const d of [st.d-72,st.d+72])if(d>a&&d<z)split.push(d)
     if(st.siding)for(const d of [st.d-st.half-164,st.d+st.half+164])if(d>a&&d<z)split.push(d)
     if(st.d-st.half>=z||st.d+st.half<=a)continue
     for(const d of [st.d-st.half,st.d+st.half])if(d>a&&d<z)split.push(d)

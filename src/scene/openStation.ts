@@ -5,6 +5,7 @@ import type {Course,Platform} from '../course.ts'
 import {hanLayout,hanSiding} from './han.ts'
 import {gapAt,sidingAt} from './way.ts'
 import {gaehwa} from './gaehwa.ts'
+import {gyeonggangStation,hallHeight,platformExtent} from './gyeonggang.ts'
 
 type Signs=ReturnType<typeof signs>
 export type Apron={left:number,right:number,fence:number}
@@ -14,8 +15,10 @@ export type Apron={left:number,right:number,fence:number}
 export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number,s:number,f:number,
   width:number,line:number,a:number,z:number,leaves?:[Batch,Batch]){
   const x=edge+s*.18,top=f+2.27
-  const trim=labels.warning?0x777a78:labels.korail?0x175099:line
-  const metal=labels.warning?0x48494b:labels.korail?0xc6c8c8:0x9b9fa3
+  const kh=b.course.line.code==='Kh'
+  const header=kh&&s!==b.course.nearest((a+z)/2).side?labels.farHeader:labels.header
+  const trim=kh?0xb0b2ae:labels.warning?0x777a78:labels.korail?0x175099:line
+  const metal=kh?0xd6d6d0:labels.warning?0x48494b:labels.korail?0xc6c8c8:0x9b9fa3
   const xx=x-s*.12
   b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],metal)
   for(const v of [-1,1]){
@@ -35,8 +38,10 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,0x95abb0)
       for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,0x222528)
       for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,0x222628)
-      b.box('paint',d,pane,f+1.02,.031,.041,l-.11,0x9ebec3)
-      if(j===0&&l>.7)b.face(labels.operator,d,pane-s*.021,f+1.31,.407,.11,-s*HALF)
+      b.box('paint',d,pane,f+1.02,.031,kh?.068:.041,l-.11,kh?0xc03526:0x9ebec3)
+      if(kh){
+        for(const h of [1.14,1.179,1.218])b.box('paint',d,pane,f+h,.033,.016,l-.11,0xd4d8d2)
+      }else if(j===0&&l>.7)b.face(labels.operator,d,pane-s*.021,f+1.31,.407,.11,-s*HALF)
     }
   }
   let cursor=a
@@ -57,7 +62,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         b.box('paint',mid,edge+s*.421,f+.016,.174,.014,.79,0xe5ac38)
         for(const k of [-1,1])b.box('paint',mid+k*.187,edge+s*.571,f+.022,.069,.012,.48,0xe5ac38,s*k*.69)
       }else{
-        leaf.box('paint',mid,px,f+1.036,.033,.058,span-.106,0xbfe1c8)
+        leaf.box('paint',mid,px,f+1.036,.033,.058,span-.106,kh?0xc03526:0xbfe1c8)
         leaf.box('paint',d+o*.128,px,f+1.36,.04,.143,.098,0xf0f0f0)
         leaf.box('paint',d+o*.128,px,f+1.344,.042,.051,.076,0x2760a1)
       }
@@ -69,14 +74,16 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     for(let j=-1;j<=1;j++)b.box('light',d+j*.141,x,top+.675,.248,.029,.126,j===0?0xd48b39:0x539778)
     // Name strips belong on the passenger side of the door head. Keep
     // the rail side clear for the maintenance covers and pilot lights.
-    if(labels.header&&i%2===0)b.face(labels.header,d,x+s*.132,top+.33,2.22,.37,s*HALF)
+    if(header&&i%2===0)b.face(header,d,x+s*.132,top+.33,2.22,.37,s*HALF)
   })
   fixed(cursor,z)
 }
 
 type Bench=(d:number,x:number,s:number)=>void
 export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,gap:number,bench:Bench){
-  const a=st.d-st.half,z=st.d+st.half
+  const gyeonggang=b.course.line.code==='Kh'
+  const half=gyeonggang?platformExtent(st):st.half
+  const a=st.d-half,z=st.d+half
   if(st.stop.code==='901'&&b.course.line.code==='K9'){
     gaehwa(b,st,gap,f,labels,bench)
     catenary(b,st,-2.53,gap+2.53,false,false)
@@ -88,10 +95,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const seongsu=shed&&st.stop.name==='성수'
   const arch=shed||['고잔','상록수'].includes(st.stop.name)
   const suin=['달월','월곶','소래포구','인천논현','호구포','남동인더스파크','원인재'].includes(st.stop.name)
-  const gyeonggang=b.course.line.code.startsWith('Kh')
   const gyeongui=/^K[ci]/.test(b.course.line.code)
   const green=b.course.line.code.startsWith('K2')
-  const fascia=noryangjin?0x4284b4:green?0x337867:suin?0xa8adb1:gyeonggang?0x75879b:gyeongui?0xadb5b9:labels.korail?0x2e5986:0x546780
+  const fascia=noryangjin?0x4284b4:green?0x337867:suin?0xa8adb1:gyeonggang?0xc7cdce:gyeongui?0xadb5b9:labels.korail?0x2e5986:0x546780
   const roof=hub?4.73:suin?5.42:gyeonggang?5.07:gyeongui?4.85:4.62
   for(const {left,right,fence} of aprons){
     const w=right-left,center=(left+right)/2
@@ -125,7 +131,11 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       const panel=(start:number,end:number)=>{
         b.sweep('base',start,end,prof,hub?0x626568:0x858c8c)
       }
-      if(belowConcourse(st)||noryangjin)panel(a,z)
+      const samdong=gyeonggang&&st.stop.name==='삼동'
+      if(samdong){
+        panel(a,st.d-40)
+        panel(st.d+40,z)
+      }else if(belowConcourse(st)||noryangjin)panel(a,z)
       else{
         panel(a,st.d-6);panel(st.d+6,z)
         for(const dir of [-1,1]){
@@ -139,8 +149,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       }
       for(const s of [-1,1]){
         const x=center+s*span/2
-        b.sweep('paint',a,z,[[x,roof-.064,.52],[x,roof+.244],[x-s*.07,roof+.244]],hub?0x51565d:fascia)
-        for(const off of [.1,.19,.31])b.sweep('steel',a,z,[[x+s*.022,roof+off-.083],[x+s*.022,roof+off-.064]],0xbcc0c1)
+        for(const [u,v] of samdong?[[a,st.d-40],[st.d+40,z]]:[[a,z]]){
+          b.sweep('paint',u,v,[[x,roof-.064,.52],[x,roof+.244],[x-s*.07,roof+.244]],hub?0x51565d:fascia)
+          for(const off of [.1,.19,.31])b.sweep('steel',u,v,[[x+s*.022,roof+off-.083],[x+s*.022,roof+off-.064]],0xbcc0c1)
+        }
       }
     }
     const h=arch?5.52:roof
@@ -201,8 +213,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       if(stairBay||i===bays-1)continue
       const mid=d+pitch/2
       if(i%3===0){
-        const suspended=labels.korail&&!fence
-        const x=fence?center+fence*(w*.5-.26):center
+        const suspended=gyeonggang||labels.korail&&!fence
+        const x=gyeonggang?center+fence*(w*.5-.91):fence?center+fence*(w*.5-.26):center
         const y=suspended?Math.min(h-.85,f+2.68):f+1.64
         const bar=suspended?h:f
         b.box('steel',mid,x,y,.136,.78,3.49,0x4a5055)
@@ -210,7 +222,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           b.box('steel',mid+o*1.26,x,(y+bar)/2,.063,Math.abs(bar-y),.063,0x888d92)
           if(o!==fence)b.face(labels.nameFor(o===st.side),mid,x+o*.072,y,3.38,.704,o*HALF)
         }
-      }else if(i%3===1)bench(mid,center,side)
+      }else if(i%3===1&&!(gyeonggang&&Math.abs(Math.abs(mid-st.d)-20)<5))bench(mid,center,side)
       else if(i%6===2&&active){
         const x=center+(fence?fence*(w*.5-.26):0)
         b.box('steel',mid,x,f+1.36,.14,1.48,1.48,0x575c63)
@@ -219,7 +231,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           if(o!==fence)b.face(labels.ads[(i/2+(o+1))%4],mid,x+o*.075,f+1.36,1.4,1.4,o*HALF)
         }
       }
-      if(active&&i%2===0){
+      if(active&&i%2===0&&(!gyeonggang||i%6===0)){
         const screen=i%6===0,sign=screen?labels.led:labels.platform
         const x=center-side*.55
         const y=Math.min(h-.84,f+2.67)
@@ -241,7 +253,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     b.sweep('cement',a,z,[[x-s*.18,-.42],[x-s*.18,.92],[x,.92],[x,-1.32]],0xb1afa9,1.78)
     b.sweep('steel',a,z,[[x,1.02],[x,1.064],[x-s*.096,1.064]],0x777d7e)
   }
-  if(shed)greenShed(b,st,lo,hi)
+  if(gyeonggang)gyeonggangStation(b,st,aprons,labels,a,z,f)
+  else if(shed)greenShed(b,st,lo,hi)
   else if(arch){
     const gojan=st.stop.name==='고잔',sangnok=st.stop.name==='상록수'
     const rib=gojan?0x1f6749:sangnok?0x9d9c8d:0x275b49
@@ -639,6 +652,7 @@ function yongsan(b:Batch,st:Platform,labels:Signs,origin:number,f:number){
 }
 
 const lowConcourse=new Set(['남영','성수','당산','구의','강변','뚝섬','신대방','대림','구로디지털단지','잠실나루',
+  '삼동','경기광주','곤지암','신둔도예촌','이천','부발','세종대왕릉','여주',
   '고잔','상록수','한대앞','중앙','초지','정왕','신길온천','원인재','호구포','월곶','인천논현','소래포구','남동인더스파크','달월'])
 export const belowConcourse=(st:Platform)=>lowConcourse.has(st.stop.name)
 
@@ -771,14 +785,16 @@ function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:
   if(!h)return
   const a=st.d-st.half,z=st.d+st.half
   const approach=hub&&c.track.han
-  supports(approach?st.d-174:a,approach?st.d+174:z,d=>{
+  const kh=c.line.code==='Kh'
+  supports(kh?st.d-73:approach?st.d-174:a,kh?st.d+73:approach?st.d+174:z,d=>{
     if(c.line.code==='K9'&&st.stop.code==='901'&&(d-st.d)*c.dir < -70)return
     const gap=gapAt(c,d),siding=sidingAt(c,d)
     const han=hanLayout(c,d)
     const roads=han?[...han.positions,...hanSiding(c,d)]:[0,gap,...(siding?[siding,gap-siding]:[])]
     if(hub&&c.line.code.startsWith('Kc'))roads.push(...yardRoads(gap/2+32*c.dir,c.dir))
     const min=Math.min(left,Math.min(...roads)-2.61),max=Math.max(right,Math.max(...roads)+2.61)
-    if(!hub&&!arch){
+    const vault=kh?hallHeight(st,d):0
+    if(!hub&&!arch&&!vault){
       support(b,d,roads,min,max)
       return
     }
@@ -796,9 +812,9 @@ function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:
     }
     for(const x of new Set(roads)){
       const t=2*(x-min)/(max-min)-1
-      const hanger=hub?(t< -105?7.16:6.79):greenSheds.has(st.stop.name)?
+      const hanger=vault|| (hub?(t< -105?7.16:6.79):greenSheds.has(st.stop.name)?
         greenRoofHeight(st.stop.name,left,right,x):st.stop.name==='상록수'?7.68:
-        Math.max(top+.1,5.95+(st.stop.name==='고잔'?3.07:2.68)*(1-t*t))
+        Math.max(top+.1,5.95+(st.stop.name==='고잔'?3.07:2.68)*(1-t*t)))
       if(!approach||t<=105)b.box('base',d,x,(top+hanger)/2,.09,hanger-top,.12,0x757f7f)
       b.box('steel',d,x,top+.093,.52,.086,.37,0x8b9294)
       suspension(b,d,x,x<(min+max)/2?-1:1,top)

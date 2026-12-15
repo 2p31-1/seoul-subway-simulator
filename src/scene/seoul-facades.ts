@@ -19,18 +19,20 @@ export const mirrorLayer=6
 const trees=[0,1,2,3].map(n=>{
   const g=new T.BufferGeometry()
   const split=n<2?.51:.552,left=n%2?split:0,right=n%2?1:split
+  // The trunk in each atlas cell is off-centre. Anchor both arms on the
+  // actual root or a second, apparently levitating stem appears on slopes.
+  const rootX=[.263,.743,.315,.757][n]
   const positions:number[]=[],colors:number[]=[],uv:number[]=[],indices:number[]=[],normals:number[]=[]
   for(let arm=0;arm<2;arm++){
-    const root=arm?.21:0
-    for(const v of [root,.42,1])for(const u of [0,.5,1]){
+    for(const v of [0,.42,1])for(const u of [0,.5,1]){
       const a=(u-.5)*(arm?.89:1),b=(u-.5)**2*(arm?-.42:.42)
       const offset=positions.length/3
       positions.push(arm?b:a,v*(arm?.96:1),arm?a:b)
       const lum=(.26+.62*v)*(arm?.95:1)
       colors.push(lum*.96,lum,lum*.91)
       normals.push(arm?0:a,.81,arm?a:0)
-      uv.push(left+(right-left)*u,n<2?.48+v*.52:v*.478)
-      if(u&&v>root)indices.push(offset-4,offset-3,offset,offset-4,offset,offset-1)
+      uv.push(u===.5?rootX:u?right:left,n<2?.48+v*(n===1?.377:.52):v*.478)
+      if(u&&v)indices.push(offset-4,offset-3,offset,offset-4,offset,offset-1)
     }
   }
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
@@ -44,11 +46,13 @@ const treeMatrix=new T.Matrix4(),treeScale=new T.Vector3()
 const foliageColors=[0xe4ead5,0xdee5bb,0xb5d5bd,0xe1d99b,0xadd0ac]
 
 export function tree(b:Batch,x:number,y:number,z:number,height:number,rng:()=>number,width=height,thicket=false){
-  const shape=trees[Math.floor(rng()*trees.length)]
-  const shade=tint(foliageColors[Math.floor(rng()*foliageColors.length)],.31+rng()*.39)
+  // Weeping willows are rare in the upland forest. Keep them more
+  // frequent in low riverside thickets.
+  const shape=trees[Math.floor(rng()*(y>38&&thicket?3.16:4))]
+  const shade=tint(foliageColors[Math.floor(rng()*foliageColors.length)],.39+rng()*.47)
   treeMatrix.makeRotationY(rng()*Math.PI)
   treeMatrix.scale(treeScale.set(width*(.86+rng()*.36),height,width))
-  treeMatrix.setPosition(x,y-height*(thicket?.235:.085),z)
+  treeMatrix.setPosition(x,y-height*(thicket&&height<6?.27:.078),z)
   if(onStreet(b.kit,x,z,Math.min(2.2,width*.18)))return
   b.add(shape,'Seoul foliage',treeMatrix,shade)
   if(!thicket&&height>4.3&&b.kit.has('Seoul bark')){
@@ -252,6 +256,13 @@ export function stationFootprint(c:Course){
   }
 }
 
+// Centres of OSM train_station footprints replaced by purpose-built Kh
+// models. Check both coordinates so neighbouring shops stay in the scene.
+const gyeonggangHalls=new Map([
+  [19917,17469],[24328,18555],[32552,23914],[37770,27806],
+  [41055,33456],[45287,33973],[52394,30202],[57521,31471]
+])
+
 // Draw a complete tile in one indexed mesh. No extra draw call per apartment,
 // projected stair core, window or 동 number. All points are in map metres.
 export class SeoulBlocks extends Batch{
@@ -293,6 +304,7 @@ export class SeoulBlocks extends Batch{
     const [x,z,w,l,yaw,known,use,levels,number,ring]=row
     const angle=yaw*.001
     if(this.station?.(x,z,w,l,angle)||x===-3337&&z===5122)return
+    if(this.course.line.code==='Kh'&&gyeonggangHalls.get(x)===z)return
     // The station and embedded service wing at Noryangjin are part of
     // its platform model. Suppress both rectangles at every detail level.
     if((x===-3105&&z===5744||x===-3089&&z===5725)&&this.course.track.han)return

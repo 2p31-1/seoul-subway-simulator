@@ -89,3 +89,39 @@ test('Gaehwa depot remains on the same side from both directions, with a scissor
   }
   assert.deepEqual(coordinates[0],coordinates[1])
 })
+test('Gyeonggang platform roofs and halls respect both directions and all four running tracks',()=>{
+  for(const dir of [1,-1]){
+    const c=course('Kh',dir)
+    const elevated=c.stations.filter(st=>st.outside)
+    assert.equal(elevated.length,8)
+    for(const st of elevated){
+      const name=st.stop.name
+      const gap=gapAt(c,st.d),siding=sidingAt(c,st.d),edge=st.edge
+      const wall=st.siding==='inner'?siding+edge:-st.width-edge
+      const aprons=st.side>0?[{left:edge,right:gap-edge,fence:0}]:
+        [{left:wall,right:-edge,fence:siding?0:-1},{left:gap+edge,right:gap-wall,fence:siding?0:1}]
+      const b=new Batch(c,{has:key=>key==='ballast'})
+      let roof=0,panels=0,extent=0
+      b.add=(_,key,m)=>assert.ok(m.elements.every(Number.isFinite),name+' '+key)
+      b.sweep=(key,a,z,profile)=>{
+        if(key==='glass')roof=Math.max(roof,...profile.map(p=>p[1]))
+        if(key==='cement')extent=Math.max(extent,z-a)
+      }
+      b.face=key=>{if(key==='exterior')panels++}
+      b.box=(key,d,x,y,w,h)=>{
+        if(y+h/2<.12||y-h/2>4.21)return
+        const g=gapAt(c,d),s=sidingAt(c,d)
+        for(const q of s?[0,g,s,g-s]:[0,g]){
+          assert.ok(Math.abs(q-x)-w/2>=c.line.train.width/2-.001,
+            name+' '+dir+' '+key+' at '+x+' obstructs '+q)
+        }
+      }
+      openStation(b,st,aprons,{...labels,exterior:'exterior'},c.line.train.floor-.026,gap,()=>{})
+      if(name==='삼동'||name==='경기광주'){
+        assert.equal(extent,144)
+        assert.ok(name==='삼동'?roof>8&&roof<9:roof>9)
+      }else assert.ok(roof<7)
+      assert.ok(panels>0,name)
+    }
+  }
+})

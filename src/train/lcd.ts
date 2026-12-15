@@ -114,10 +114,141 @@ export function strip(p:Ctx,stops:readonly StopLabel[],i:number,y:number,color:s
     label(p,en?s.en:s.name,x,y+38,en?20:24,active?yellow:white,121)
   })
 }
+// Side-by-side door pockets on Line 5 (Woojin) and Line 6 (6000 series).
+// The advertising panel stays independent throughout the arrival sequence.
+function transferBadge(p:Ctx,id:string,x:number,y:number,r:number){
+  const color=stock[id]?.[2]??'#2577a1'
+  dot(p,x,y,r,color)
+  dot(p,x,y,r*.81,white)
+  label(p,seoulLabel(id).short,x,y+1,r*1.33,color,r*1.38)
+}
+
+function fiveMap(p:Ctx,stops:readonly StopLabel[],next:string){
+  // The schematic is restricted to this service. Gangdong must never point
+  // to the Hanam branch on a Macheon train, or vice versa.
+  rect(p,0,18,640,342,'#f7f7fa')
+  const n=Math.max(1,Math.ceil(stops.length/4))
+  const dx=556/Math.max(1,n-1),purple='#9668bd'
+  for(let j=0;j<stops.length;j++){
+    const row=Math.floor(j/n),k=j%n,s=stops[j]
+    const dir=row%2?-1:1,x=320+dir*(k-(n-1)/2)*dx,y=88+row*77
+    const active=s.name===next
+    if(j+1<stops.length){
+      if(k===n-1)rect(p,x-3,y,6,77,purple)
+      else rect(p,x,y-3,dx*dir,6,purple)
+    }
+    dot(p,x,y,active?12:8,purple)
+    dot(p,x,y,active?9:6,active?yellow:s.transfers?.length?'#ffce73':white)
+    p.save();p.translate(x+4,y-16);p.rotate(-.61)
+    label(p,s.name,13,0,active?17:14,active?'#621b98':ink,57)
+    p.restore()
+  }
+}
+
+function lineFive(p:Ctx,stops:readonly StopLabel[],i:number,next:string,destination:string,
+  side:number,stopped:boolean,near:boolean,page:number){
+  const stop=stops[i],links=stop?.transfers??[],purple='#a27acc'
+  const phase=page%4
+  const map=!stopped&&!near&&phase===3
+  if(map)fiveMap(p,stops,next)
+  rect(p,0,0,640,15,purple)
+  path(p,purple,513,12,640,12,640,41,536,41)
+  label(p,destination+'행',582,23,20,white,93)
+  if(map)return
+  const first=Math.max(0,Math.min(i-4,stops.length-6))
+  const span=stops.slice(first,first+6),dx=542/Math.max(1,span.length-1)
+  if(span.length>1)rect(p,49,273,542,8,purple)
+  span.forEach((s,k)=>{
+    const active=first+k===i,x=span.length===1?320:49+k*dx
+    dot(p,x,277,18,white)
+    dot(p,x,277,16,active?yellow:purple)
+    label(p,s.code,x,278,14,active?ink:white,29)
+    label(p,s.name,x,312,20,active?yellow:white,95)
+    label(p,s.en,x,336,13,active?yellow:white,92,500)
+  })
+  if(phase===1&&links.length){
+    label(p,'환승',320,55,33)
+    const h=Math.min(65,155/links.length)
+    links.forEach((id,j)=>{
+      const y=159+(j-(links.length-1)*.5)*h,c=stock[id]?.[2]??ink
+      rect(p,0,y-h*.37,640,h*.74,c)
+      transferBadge(p,id,320,y,h*.46)
+      label(p,seoulLabel(id).name,179,y,h*.51,white,194)
+      label(p,seoulLabel(id).en,467,y,h*.43,white,193)
+    })
+  }else if((phase===2||phase===1&&!links.length)&&side){
+    label(p,'내리실 문은',193,129,42,white,205)
+    label(p,side<0?'왼쪽':'오른쪽',370,129,44,yellow,131)
+    label(p,'입니다',509,129,42,white,132)
+    label(p,'Doors are on your '+(side<0?'left':'right'),320,188,34)
+  }else{
+    label(p,near||stopped?'이번역':'다음역',320,56,33)
+    rect(p,0,133,640,43,purple)
+    rect(p,68,90,504,134,purple,65)
+    rect(p,76,98,488,118,white,59)
+    dot(p,136,157,48,'#8756aa')
+    label(p,stop?.code||'5',136,159,36,white,84)
+    label(p,next,364,139,52,ink,331)
+    label(p,stop?.en||'',364,186,25,ink,319,550)
+  }
+}
+
+function lineSix(p:Ctx,stops:readonly StopLabel[],i:number,next:string,destination:string,
+  side:number,stopped:boolean,near:boolean,page:number,now?:number){
+  const stop=stops[i],links=stop?.transfers??[],phase=page%8,en=phase%4===1
+  const dest=destination==='응암'?'응암순환':destination
+  const bg=p.createLinearGradient(0,0,0,169)
+  bg.addColorStop(0,'#163560');bg.addColorStop(1,'#15191f')
+  p.fillStyle=bg;p.fillRect(0,0,640,360)
+  label(p,'서울교통공사',70,26,16,white,118)
+  label(p,en?'To '+(stops.find(s=>s.name===destination)?.en||destination):dest+' 행',313,30,39,white,326,550)
+  if(now!==undefined){
+    const pad=(v:number)=>String(v).padStart(2,'0')
+    label(p,pad(Math.floor(now/3600)%24)+':'+pad(Math.floor(now/60)%60),580,29,31,white,104,500)
+  }
+  // The train advances *up* the orange strip. Select by index rather than
+  // station name to keep the two Eungam visits distinct.
+  const first=Math.max(0,Math.min(i-1,stops.length-4))
+  rect(p,510,65,12,295,'#bb652d')
+  stops.slice(first,first+4).forEach((s,k)=>{
+    const active=first+k===i,y=316-76*k
+    dot(p,516,y,active?7:4,active?yellow:white)
+    const name=en?s.en:s.name
+    label(p,name,580,y,22,active?yellow:white,108,500)
+    s.transfers?.slice(0,3).forEach((id,n)=>transferBadge(p,id,493-n*25,y,12))
+  })
+  if(phase%4===2&&links.length){
+    label(p,'환 승',98,167,48,white,158,500)
+    label(p,'TRANSFER',98,225,29,white,154,500)
+    const d=Math.min(136,223/links.length)
+    links.forEach((id,k)=>transferBadge(p,id,304+d*(k-(links.length-1)*.5),190,d*.47))
+  }else if(!near&&!stopped&&phase>=6){
+    const lines=['쾌적한 지하철을 위해','휴대전화는 진동으로','설정해 주세요.','동영상이나 음악을','감상하실 때에는','이어폰을 이용해 주세요.']
+    for(let k=0;k<4;k++)label(p,lines[k+(phase-6)*2],210,108+60*k,36,white,379,500)
+  }else{
+    const soft='#cacdd0'
+    label(p,en?'STATION':near||stopped?'이 번 역':'다 음 역',86,141,37,soft,147,500)
+    label(p,en?stop?.en||next:next,296,141,56,'#fff26b',239,600)
+    if(side){
+      label(p,en?'DOOR':'내리실문',86,277,37,soft,146,500)
+      label(p,en?(side<0?'LEFT':'RIGHT'):(side<0?'왼 쪽':'오 른 쪽'),296,277,54,'#4eb9ff',231,600)
+    }
+  }
+}
+
 export function passenger(p:Ctx,code:string,stops:readonly StopLabel[],network:Network|undefined,
   next:string,destination:string,side:number,stopped:boolean,near:boolean,page:number,
-  i=stops.findIndex(s=>s.name===next)){
+  i=stops.findIndex(s=>s.name===next),now?:number,ad=Math.floor(page/4)){
   const line=code.slice(0,2),color=network?.[code]?.color||stock[line]?.[2]||'#1356a7'
+  if(line==='K5'||line==='K6'){
+    rect(p,0,0,1280,360,'#08090e')
+    if(line==='K5')lineFive(p,stops,i,next,destination,side,stopped,near,page)
+    else lineSix(p,stops,i,next,destination,side,stopped,near,page,now)
+    p.save();p.translate(640,0)
+    campaign(p,ad,640,line==='K5'?280:360)
+    p.restore()
+    return
+  }
   const stop=stops[i],en=page%2===1
   // Interchange IDs are resolved by the network builder (e.g. distinguish
   // the two unrelated stations named 신촌).

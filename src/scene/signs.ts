@@ -38,6 +38,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     .filter((l,i,list)=>mainCode(l.code)!==mainCode(line.code)&&list.findIndex(a=>mainCode(a.code)===mainCode(l.code))===i)
   const links=transfers(st.stop)
   const ko=korean?koreanSigns(line,st,links):undefined
+  const kh=line.code==='Kh'
   const gangnam=line.code==='K2'&&code==='222'
   const make=(id:string,w:number,h:number,draw:(ctx:Ctx,w:number,h:number)=>void,brightness=.97)=>{
     const key=code+'_'+st.index+'_'+id
@@ -81,8 +82,30 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     }
   }
   const ink='#181a1c'
+  // Suspended navy sign at Yeoju (Yeoju_stn_1.jpg) and the boarding
+  // direction signs at Samdong (Samdong_stn_3.jpg).
+  const yeoju=kh&&code==='K420'
+  const endBoard=(p:Ctx,before?:Stop,after?:Stop)=>{
+    const side=after?direction:-direction
+    const col='#f9f9f4'
+    p.fillStyle='#153464';p.fillRect(0,0,1536,320)
+    p.fillStyle='#ffcd28';p.fillRect(49,261,1438,21)
+    p.fillRect(side>0?1467:49,261,20,49)
+    disc(p,line,529,78,60,code)
+    text(p,'여 주',801,58,97,col,363)
+    text(p,'(여주대)',801,135,62,col,382)
+    text(p,'Yeoju',801,189,46,col,405)
+    text(p,readings['여주']??'',801,231,32,col,413)
+    const stop=before??after
+    if(stop){
+      const x=768+side*525
+      text(p,stop.name,x,164,51,col,326)
+      text(p,stop.en,x,220,34,col,371)
+    }
+  }
   const name=make('name',gangnam?960:1536,gangnam?512:320,(p,w,h)=>{
     const s=st.stop,side=direction
+    if(yeoju)return endBoard(p,prev,next)
     if(gangnam)return enamel(p,prev,next)
     if(ko)return ko.board(p,side,prev,next)
     p.fillStyle=ivory;p.fillRect(0,0,w,h)
@@ -108,7 +131,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   })
   // On the other track both the traveller and the board normal reverse.
   // Keep the stations in geographical order, with the arrow at the new head.
-  const opposite=ko?make('reverse',gangnam?960:1536,gangnam?512:320,p=>gangnam?enamel(p,next,prev):ko.board(p,direction,next,prev)):name
+  const opposite=ko?make('reverse',gangnam?960:1536,gangnam?512:320,p=>yeoju?endBoard(p,next,prev):gangnam?enamel(p,next,prev):ko.board(p,direction,next,prev)):name
   const nameFor=(other:boolean)=>other?opposite:name
   const pole=make('column',ko?384:256,ko?512:1024,(p,w,h)=>{
     if(ko)return ko.pillar(p)
@@ -229,14 +252,40 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
       p.fillStyle='#788088';p.beginPath();p.arc(px,py,4,0,Math.PI*2);p.fill()
     }
   },.73)
-  const header=ko?make('header',768,128,ko.header):undefined
+  const railHeader=(id:string,before?:Stop,after?:Stop)=>make(id,1024,172,(p,w,h)=>{
+    p.fillStyle='#e8e8df';p.fillRect(0,0,w,h)
+    disc(p,line,334,77,36,code)
+    text(p,st.stop.name,532,64,62,ink,277)
+    text(p,st.stop.en,532,119,31,ink,285)
+    for(const [o,stop] of [[-direction,before],[direction,after]] as const){
+      if(!stop)continue
+      const x=512+o*380
+      text(p,stop.name,x,67,38,ink,200)
+      text(p,stop.en,x,110,24,ink,219)
+      if(stop===after)arrow(p,x+o*102,67,o>0?0:Math.PI,16,ink)
+    }
+  })
+  const header=kh?railHeader('header',prev,next):ko?make('header',768,128,ko.header):undefined
+  const farHeader=kh?railHeader('farHeader',next,prev):header
+  const wayfinding=kh&&st.outside?[0,1,2,3].map(i=>make('direction'+i,1024,192,(p,w,h)=>{
+    const side=i%2?1:-1,up=yeoju||(i<2?c.dir:-c.dir)<0
+    const east=Number(code.slice(1))>=418
+    const toward=up?['판교 이매','Pangyo   Imae']:east?['여주','Yeoju']:['부발 여주','Bubal   Yeoju']
+    const x=512-side*86
+    p.fillStyle='#124a85';p.fillRect(0,0,w,h)
+    arrow(p,512+side*414,96,side>0?0:Math.PI,61,ivory)
+    p.strokeStyle=ivory;p.lineWidth=5;p.beginPath();p.arc(x-305,92,63,0,2*Math.PI);p.stroke()
+    text(p,'경강',x-305,94,45,ivory,103)
+    text(p,toward[0],x+66,66,80,ivory,560)
+    text(p,toward[1],x+66,148,37,ivory,560)
+  })):[]
   const gaehwa=line.code==='K9'&&code==='901'
   const exterior=gaehwa?make('exterior',1280,256,(p,w,h)=>{
     p.fillStyle='#252b30';p.fillRect(0,0,w,h)
     disc(p,line,w*.135,h/2,91,'9')
     text(p,'개화역',521,127,159,ivory,447)
     text(p,'Gaehwa',997,138,95,ivory,397,'center',550,true)
-  }):ko&&st.stop.name==='노량진'?make('exterior',1280,256,ko.stationFace):name
+  }):ko&&(st.stop.name==='노량진'||line.code==='Kh'&&st.outside)?make('exterior',1280,256,ko.stationFace):name
   const warning=gaehwa?make('warning',512,152,p=>{
     p.fillStyle='#20222c';p.beginPath();p.roundRect(0,0,512,152,76);p.fill()
     p.fillStyle='#ffe174';p.fill(new Path2D('M30 112L85 29L140 112Z'))
@@ -262,5 +311,5 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     p.fillStyle='#eaa42d';p.fillRect(0,0,w,h)
     text(p,'emart',w/2,h/2,157,'#3a3a35',w*.96,'center',800,true)
   }):undefined
-  return {name,nameFor,exterior,warning,store,ads,towerAd,updateBoard,pole,platform,exit,map,led,stop,car,operator,mall,header,korail,refreshLanguage,dispose:()=>kit.remove(keys)}
+  return {name,nameFor,exterior,warning,store,ads,towerAd,updateBoard,pole,platform,exit,map,led,stop,car,operator,mall,header,farHeader,wayfinding,korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

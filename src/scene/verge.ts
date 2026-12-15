@@ -188,12 +188,23 @@ export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>num
   // Brambles on the cut slope outside the fence. Leave access to the
   // drainage walk and avoid shrubs poking through acoustic glazing.
   const scrub=random(Math.floor(a*211)-side*981)
+  // Dense runs between the breaks in the fields in vVKWyFbRGKY.
+  // Measure from Yeoncheon irrespective of travel direction.
+  const p=b.course.before((a+z)/2),q=b.course.stations[p.index+1]
+  const north=p.stop.name==='연천'&&q.stop.name==='전곡'?p:q.stop.name==='연천'&&p.stop.name==='전곡'?q:undefined
   for(let d=a+scrub()*4;d<z;d+=1.1+scrub()*2){
     if(!b.kit.has('Seoul foliage')||runs.some(r=>d>r.a-2&&d<r.z+2))continue
-    if(Math.sin(d*.066+side*3)+Math.sin(d*.31+side)*.39<scrub()*.88)continue
+    const f=north?Math.abs(d-north.d)/(q.d-p.d):0
+    const dense=f>.24&&f<.43||f>.8&&f<.91
+    if(Math.sin(d*.066+side*3)+Math.sin(d*.31+side)*.39<scrub()*.88-(dense?.68:0))continue
     const offset=4.4+scrub()*.55
-    const p=b.coord(d,axis(d)+side*offset,-1.46-(offset-4.5)*.77)
-    tree(b,p.x,p.y,p.z,1.72+scrub()*1.94,scrub,2.55+scrub()*1.56,true)
+    const shrub=b.coord(d,axis(d)+side*offset,-1.46-(offset-4.5)*.77)
+    tree(b,shrub.x,shrub.y,shrub.z,1.72+scrub()*1.94,scrub,2.55+scrub()*1.56,true)
+    if(dense&&scrub()<.65){
+      const reach=5.1+scrub()*.53
+      const outer=b.coord(d,axis(d)+side*reach,-1.64-(reach-4.8)*1.525)
+      tree(b,outer.x,outer.y,outer.z,3.6+scrub()*2.3,scrub,3.5+scrub()*1.15,true)
+    }
   }
   const rng=random(Math.floor(a*7919)+side*377)
   for(let d=a+rng();d<z;d+=.27+rng()*.8){

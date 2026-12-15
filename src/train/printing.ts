@@ -31,6 +31,7 @@ const A:Record<string,Region>={
 }
 for(let i=0;i<6;i++)A['switch'+i]=[1024+i%3*170,2560+Math.floor(i/3)*128,170,128]
 const D:Record<string,Region>={speed:[0,0,512,340], consist:[512,0,512,340],travel:[0,340,1024,288],
+  doorLcd:[0,340,512,288],doorAd:[512,340,512,288],doorAd5:[512,340,512,224],endLed5:[512,564,512,64],
   speedReadout:[1024,214,128,60],car:[1024,0,128,128],carLabel:[1024,128,128,64]}
 for(let i=0;i<6;i++)D['indicator'+i]=[1024+21*i,192,21,22]
 for(let i=0;i<3;i++)D['dial'+i]=[1024,274+i*118,118,118]
@@ -512,17 +513,26 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
   let oldKey='',oldPage='',callIndex=0
   const calls=run?.calls??stops
   const lcd=spec.code.startsWith('K')&&!['311047','5111'].includes(spec.number)
-  let car=0
+  const sideLcd=spec.code==='K5'||spec.code==='K6'
+  let sequence='',since=0,car=0
   const setCar=(index:number)=>{
     car=index
     oldKey=''
     draw(c,D.car,'#112139',()=>text(c,String(index+1),64,69,91,'#f6f6ec',700,109))
-    draw(c,D.carLabel,'#c9cbc6',()=>text(c,(index+1)+'号車',64,34,34,'#1a2129',700,105))
+    draw(c,D.carLabel,sideLcd?'#e1e1db':'#c9cbc6',()=>{
+      if(sideLcd)text(c,spec.number[0]+index+spec.number.slice(2),64,34,48,'#1a2129',750,121)
+      else text(c,(index+1)+'号車',64,34,34,'#1a2129',700,105)
+    })
     display.needsUpdate=true
   }
   const update=(speed:number,notch:number,left:number,right:number,next:string,atStation=left>.01||right>.01,limit=0,time=0,doorSide=0,remaining=Infinity,dispatch?:CabDisplay)=>{
-    const page=lcd?Math.floor(time/6)%16:0
-    const displayKey=[next,atStation,doorSide,remaining<350,page,left>.01,right>.01].join('|')
+    const visit=sideLcd?dispatch?.callIndex:undefined
+    const phase=[next,atStation,remaining<350,visit].join('|')
+    if(phase!==sequence||time<since){sequence=phase;since=time}
+    const page=sideLcd?Math.floor((time-since)/3)%16:lcd?Math.floor(time/6)%16:0
+    const minute=spec.code==='K6'&&dispatch?Math.floor(dispatch.now/60):''
+    const ad=sideLcd?Math.floor(time/12)%4:undefined
+    const displayKey=[phase,doorSide,page,left>.01,right>.01,minute,ad].join('|')
     const side=left>.01?'左側':right>.01?'右側':''
     const key=[Math.round(speed),spec.code==='K2'&&speed>limit+.4,notch,left>.01,right>.01,displayKey,limit,dispatch?.now,dispatch?.ato].join('|')
     if(oldKey===key)return
@@ -587,12 +597,25 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
       if(lcd){
         c.scale(w/1280,height/360)
         // Circular and returning services can visit a named station twice.
+        if(visit!==undefined&&calls[visit]?.name===next)callIndex=visit
         if(calls[callIndex]?.name!==next){
           const forward=calls.findIndex((s,i)=>i>=callIndex&&s.name===next)
           callIndex=forward<0?calls.findIndex(s=>s.name===next):forward
         }
+        const door=doorSide||(left>.01?-1:right>.01?1:0)
         passenger(c,code,calls,run?.network,next||destination,destination,
-          doorSide||(left>.01?-1:right>.01?1:0),atStation,remaining<350,page,callIndex)
+          door,atStation,remaining<350,page,callIndex,dispatch?.now,ad)
+        if(spec.code==='K5'){
+          // The narrow gangway LED shares the bottom of the ad texture.
+          c.translate(640,280)
+          block(c,0,0,640,80,'#161b21')
+          const en=page%2===1
+          const stationName=en?calls[callIndex]?.en||next:next
+          const prefix=en?(atStation||remaining<350?'Now ':'Next '):(atStation||remaining<350?'이번 역  ':'다음 역  ')
+          text(c,prefix+stationName,320,42,59,'#fff5af',600,469)
+          if(door)text(c,door<0?'◀':'▶',door<0?40:600,40,52)
+          matrix(c,640,80)
+        }
         return
       }
       const h=172

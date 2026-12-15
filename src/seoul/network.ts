@@ -66,7 +66,7 @@ function openAir(line:string,code:string,name:string){
     case 'Kd':return ['청량리','왕십리','죽전'].includes(name)||/^K2(4[89]|5.|6[0-7])$/.test(code)
     case 'Ke':return ['계양','검암','청라국제도시','영종','운서'].includes(name)
     case 'Kp':case 'Kf':case 'Kj':case 'Kk':return true
-    case 'Kh':return !['판교','성남','이매'].includes(name)
+    case 'Kh':return !['판교','성남','이매','초월'].includes(name)
     case 'Ki':return ['일산','풍산','백마','곡산','대곡','능곡'].includes(name)
     case 'Kg':return name==='광교'
     case 'Km':return name==='양촌'
@@ -140,7 +140,10 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     else if(sig==='PLXXLP'||sig==='PRTTRP'||gyeongin&&name==='구일')siding=inner?'bypass':'through'
     else if(gyeongin||sig.includes('SPRRPS')||sig==='RPRRPR'||sig==='RPSSPR'||sig.includes('LPXXPL')||
       /^SP.+PS$/.test(sig)||name==='수원'&&line.code.startsWith('K1'))siding=inner?'inner':'outer'
-    const island=line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
+    // Gonjiam and Bubal use the centre pair, with a platform and an
+    // outer siding on each side. Yeoju has one shared island.
+    if(line.code==='Kh'&&(name==='곤지암'||name==='부발'))siding='inner'
+    const island=line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
       shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:islands.has(name)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
@@ -175,7 +178,13 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       }
       // Use the original leg endpoints for the survey fractions. Moving
       // a train's stop to the platform centre must not move tunnel mouths.
-      const marks=portals[[line.code==='K9X'?'K9':line.code,labels[j].code,next.code].join(' ')]
+      let marks=portals[[line.code==='K9X'?'K9':line.code,labels[j].code,next.code].join(' ')]
+      // The Choweol tunnel tag ends at the station building, before
+      // the covered platforms. Daylight returns just east of the stop.
+      if(line.code==='Kh'&&marks){
+        if(name==='초월')marks=next.name==='경기광주'?[1,...marks.slice(2)]:[1,.019,...marks.slice(1)]
+        if(next.name==='초월')marks=name==='경기광주'?marks.slice(0,-1):[...marks,.981]
+      }
       const endState=outside[j+1]?0:1
       if(marks&&marks[0]===tunnel&&(tunnel^((marks.length-1)%2))===endState){
         const clearance=line.train.length*line.train.count/2+18
@@ -196,7 +205,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
         zones.push([d+gap*ratio,outside[j+1]?0:1,outside[j+1]?line.max:tunnelLimit])
       }
     }
-    const altitude=rail??ground+(outside[j]?6.5:line.code[1]==='o'?-45:-17)
+    const altitude=rail??ground+(name==='초월'?-4.8:outside[j]?6.5:line.code[1]==='o'?-45:-17)
     profile.push([d,altitude,line.train.length*line.train.count/2+9])
     // The Chatancheon valley crosses a higher plain within this 8.6 km
     // station interval. Approximate from 64 m DEM samples and the bridge /
@@ -218,7 +227,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     }
     const noryangjin=name==='노량진'&&line.code.startsWith('K1')
     const gyeonginFast=noryangjin&&fast&&line.code==='K1'
-    const platform=noryangjin?(gyeonginFast?1:4)+(dir===1?0:1):
+    const platform=line.code==='Kh'&&name==='부발'?(dir===1?3:2):noryangjin?(gyeonginFast?1:4)+(dir===1?0:1):
       name==='용산'&&line.code.startsWith('K1')?(fast&&line.code==='K1'?3:5)+(dir===1?0:1):
       name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:dir===1?2:1
     return {i,d,siding,parallel,src:i,side:(island||gyeonginFast&&dir===-1?1:-1) as Dir,layout:island?'island' as const:'side' as const,

@@ -165,9 +165,10 @@ function handle(m:CoachMesh,f:TrainSpec,x:number,railY:number,z:number,id:number
 function overhead(m:CoachMesh,f:TrainSpec,g:CarSpace) {
   const {front,back,cabBack,ceiling}=g,b=f.floor
   const len=back-front,mid=(back+front)/2
-  const lead=openEnd(f.code)?front+1.686:cabBack+.099,end=back-(f.code==='Kk'?1.686:.09)
+  const lead=openEnd(f.code)?front+1.686:cabBack+(f.code==='K5'?.214:.099)
+  const end=back-(f.code==='Kk'?1.686:f.code==='K5'?.219:.09)
   const stripX=Math.min(.571,g.half*.455)
-  const t=ceiling-.032
+  const t=ceiling-.032,sideLcd=f.code==='K5'||f.code==='K6'
   const interval=Math.round((end-lead)/2.18)
   for(const s of sides) {
     const x=s*stripX
@@ -196,12 +197,14 @@ function overhead(m:CoachMesh,f:TrainSpec,g:CarSpace) {
     const straps=Math.round((end-lead)/.346)
     for(let j=0;j<straps;j++) {
       const z=mix(lead,end,(j+.5)/straps)
+      if(sideLcd&&f.doors.some(door=>Math.abs(door-z)<.25))continue
       handle(m,f,railX,railY,z,j)
     }
     for(let j=0;j<=interval;j++){
       const z=mix(lead,end,j/interval)
-      m.tube(rail,inox,[[railX,railY,z],[s*.394,railY+.062,z],[s*.331,ceiling,z]],.014,7)
-      m.box(rail,0xc1c6c8,[s*.331,t-.009,z],[.081,.044,.067])
+      const support=f.code==='K5'&&(j===0||j===interval)?.526:.331
+      m.tube(rail,inox,[[railX,railY,z],[s*(support+.063),railY+.062,z],[s*support,ceiling,z]],.014,7)
+      m.box(rail,0xc1c6c8,[s*support,t-.009,z],[.081,.044,.067])
       m.rod(rail,inox,[railX,railY,z-.023],[railX,railY,z+.023],.024,7)
     }
   }
@@ -222,6 +225,7 @@ function overhead(m:CoachMesh,f:TrainSpec,g:CarSpace) {
       m.rod(lining,0x8f9da6,[0,t-.094,z+.541],[0,t-.089,z+.541],.013,8)
     }
   }
+  if(sideLcd)return
   if(f.code.startsWith('K')){
     // A pair of double-sided LCDs in place of the hanging paper advertisements.
     const displayZ=openEnd(f.code)?Math.min(4.65,f.length/2-2.302):4.65
@@ -272,7 +276,7 @@ function endWall(m:CoachMesh,f:TrainSpec,g:CarSpace,z:number,cab:boolean,side:nu
   m.box(rail,0x959c9f,[0,b+.113,z+side*.011],[.678,.194,.016])
   if(m.detailed){
     if(cab)m.sticker(sticker,placard.staff,flatAt(z+side*.009),0,b+1.817,.32,.123)
-    m.sticker(monitor,screen.carLabel,flatAt(z+side*.012),side*.661,b+1.831,side*.214,.097)
+    if(f.code!=='K5')m.sticker(monitor,screen.carLabel,flatAt(z+side*.012),side*.661,b+1.831,side*.214,.097)
     if(!cab){
       for(const s of sides){
         m.sticker(sticker,placard['ad'+(s>0?4:7)],flatAt(z+side*.01),s*.744,b+1.355,side*.547,.272)

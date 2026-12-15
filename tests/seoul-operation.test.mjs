@@ -50,7 +50,7 @@ test('free 1호선 car number, spoken station name and side follow the selected 
 })
 test('intermediate mountain bores, surface and underground platforms are distinct in both directions',()=>{
   for(const dir of [1,-1]){
-    for(const [key,a,b] of [['K1','청산','소요산'],['K4','수리산','대야미'],['Kh','경기광주','초월'],['Ki','신현','시흥시청']]){
+    for(const [key,a,b] of [['K1','청산','소요산'],['K4','수리산','대야미'],['Kh','곤지암','신둔도예촌'],['Ki','신현','시흥시청']]){
       const c=ride(key,dir>0?a:b,dir).course
       const x=c.stations.find(s=>s.stop.name===a).d,y=c.stations.find(s=>s.stop.name===b).d
       assert.equal(c.tunnel(x),key==='Ki')
@@ -87,5 +87,20 @@ test('Seoul door audio uses generated door regions, preserves other banks and ob
       for(const channel of [l,r])for(const x of channel)peak=Math.max(peak,Math.abs(x))
     }
     assert.ok(peak>.01&&peak<=1)
+  }
+})
+test('Gyeonggang line keeps Choweol covered and stops between the outer sidings',()=>{
+  for(const dir of [1,-1]){
+    const c=ride('Kh','경기광주',dir).course
+    const at=name=>c.stations.find(s=>s.stop.name===name)
+    const d=at('초월').d
+    assert.ok(c.tunnel(d)&&c.tunnel(d-dir*250)&&c.tunnel(d+dir*45))
+    assert.ok(!c.tunnel(d+dir*180)&&c.tunnel(d+dir*2700))
+    for(const name of ['곤지암','부발']){
+      assert.equal(at(name).siding,'inner')
+      assert.equal(at(name).side,-1)
+    }
+    assert.equal(at('여주').layout,'island')
+    for(let d=0;d<c.length;d+=2)assert.ok(Math.abs(c.grade(d))<=.03)
   }
 })

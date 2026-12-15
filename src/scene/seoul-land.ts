@@ -1,6 +1,9 @@
 import * as T from 'three'
 import {coverAt,decodeCover,type Cover} from '../seoul/cover.ts'
 import {fields,landMask,embankments} from './fields.ts'
+import {farmStructures,jeongokLots,soilShade} from './farmland.ts'
+import {pavement,ridgeRoof} from './seoul-landmarks.ts'
+import {onStreet} from './street-finish.ts'
 import {PowerLines} from './powerlines.ts'
 import {prefs} from '../ui.ts'
 import {RoadTraffic,type TrafficLane} from './road-traffic.ts'
@@ -30,6 +33,7 @@ export class SeoulLand{
   private yards:Sections={}
   private cover:Cover={}
   private roads:Sections={}
+  private hamlet?:SeoulBlock[]
   private towers:Sections={}
   private grain?:T.Texture
   private skin=new Map<string,Surface>()
@@ -185,28 +189,49 @@ export class SeoulLand{
   }
   water(x:number,z:number){return this.type(x,z)===1}
   private grove(b:Batch,i:number,j:number,seed:()=>number){
+    // Mixed bare ground and scrub between the mapped field edges and
+    // village. Cluster the low brush along ditches, clear of the houses.
+    if(i>=29&&i<=33&&j>=-210&&j<=-207){
+      const lots=this.hamlet??=jeongokLots(this.cover,this.roads)
+      for(let u=0;u<24;u++)for(let v=0;v<24;v++){
+        const x=(i+(u+seed())/24)*250,z=(j+(v+seed())/24)*250
+        const band=Math.sin((x-z*.16)*.092)+Math.sin(z*.17)*.31
+        if(band<.79||seed()<.41||this.type(x,z)!==0||onStreet(this.kit,x,z,6))continue
+        if(this.envelope.floor(x,z,16,16,0)!==-Infinity||this.onTrack(x,z,14,14,0))continue
+        if(lots.some(([a,c])=>Math.abs(a-x)<17&&Math.abs(c-z)<17)||Math.hypot(x-7648,z+51480)<66)continue
+        for(let k=-1;k<=1;k++){
+          const tx=x+seed()*3-1.5,tz=z+3.1*k
+          const height=seed()<.14?4.8+seed()*4:1.6+seed()*2.4
+          tree(b,tx,pavement(this,tx,tz),tz,height,seed,3.7+seed()*3,true)
+        }
+        soilShade(b,this,x,pavement(this,x,z),z,8)
+      }
+    }
     for(let u=0;u<24;u++)for(let v=0;v<24;v++){
       const x=(i+(u+seed())/24)*250,z=(j+(v+seed())/24)*250
       const kind=this.type(x,z)
       if(kind!==2&&kind!==4||this.envelope.floor(x,z,13,13,0)!==-Infinity)continue
-      const y=this.ground(x,z)
+      const y=pavement(this,x,z)
       if(y<6)continue
       if(kind===4){
         if(seed()<.37&&this.type(x+8,z-11)!==0){
           for(let n=0;n<3;n++){
             const tx=x+seed()*7-3.5,tz=z+seed()*6-3
-            tree(b,tx,this.ground(tx,tz),tz,1.3+seed()*2,seed,3+seed()*3,true)
+            tree(b,tx,pavement(this,tx,tz),tz,1.3+seed()*2,seed,3+seed()*3,true)
           }
+          if(!onStreet(this.kit,x,z,4))soilShade(b,this,x,y,z,7)
         }
         continue
       }
-      const height=6+seed()*7.2
-      tree(b,x,y,z,height,seed,height*1.19,true)
+      const cluster=.5+.24*Math.sin(x*.047+z*.012)+.26*Math.sin(z*.08-x*.026)
+      const height=5.8+seed()*5.3+4.1*cluster
+      tree(b,x,y,z,height,seed,height*(.83+seed()*.41),true)
+      if(!onStreet(this.kit,x,z,4))soilShade(b,this,x,y,z,height*1.05)
       // Lower vegetation closes the gap below the crown on slopes and
       // breaks up the regular grid along the Han riverbanks.
       if(seed()<.43){
         const tx=x+seed()*6-3,tz=z+seed()*6-3
-        tree(b,tx,this.ground(tx,tz),tz,2.4+seed()*2.9,seed,6.5,true)
+        tree(b,tx,pavement(this,tx,tz),tz,2.4+seed()*2.9,seed,6.5,true)
       }
     }
   }
@@ -242,9 +267,8 @@ export class SeoulLand{
       shader.fragmentShader='uniform sampler2D groundCover,landUse; varying vec2 terrainXZ,terrainUV;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
         #include <map_fragment>
         vec3 grass=texture2D(groundCover,terrainXZ/5.8).rgb;
-        vec3 broad=texture2D(groundCover,mat2(.8,.6,-.6,.8)*terrainXZ/27.).rgb;
-        vec3 coarse=texture2D(groundCover,terrainXZ/94.).rgb;
-        float pattern=clamp(1.+dot(grass*.48+broad*.32+coarse*.20-vec3(.38),vec3(1.5,2.75,.8)),.36,2.25);
+        vec3 broad=texture2D(groundCover,mat2(.8,.6,-.6,.8)*terrainXZ/15.7).rgb;
+        vec3 coarse=texture2D(groundCover,terrainXZ/74.2).rgb;
         ${fields}
       `)
     }
@@ -266,15 +290,41 @@ export class SeoulLand{
   }
   skyline(b:Batch,roads:Batch,x:number,z:number,tower:(row:SeoulBlock)=>void){
     const u=Math.floor(x/250),v=Math.floor(z/250)
+    // OSM has just one building in this area. Keep the low-rise infill
+    // independent of which 250 m road tiles are currently resident.
+    if(Math.abs(x-7900)<2100&&Math.abs(z+51800)<2100){
+      for(const row of this.hamlet??=jeongokLots(this.cover,this.roads)){
+        const [tx,tz,w,l,yaw]=row
+        if(this.envelope.floor(tx,tz,w,l,yaw*.001)!==-Infinity||this.onTrack(tx,tz,w,l,yaw*.001))continue
+        tower(row)
+        const seed=random(tx*9183+tz)
+        const ground=this.ground(tx,tz)
+        if(row[5]<=5&&seed()<.76)ridgeRoof(b,row,ground+row[5])
+        soilShade(b,this,tx,pavement(this,tx,tz),tz,Math.max(w,l)*1.73)
+        for(const side of [-1,1]){
+          const a=yaw*.001,offset=w*.5+3,dx=offset*side
+          const px=tx+dx*Math.cos(a),pz=tz+dx*Math.sin(a)
+          if(this.type(px,pz)!==0||this.envelope.floor(px,pz,9,9,0)!==-Infinity)continue
+          const y=pavement(this,px,pz)
+          if(seed()<.68)b.block('base',px,y-.24,pz,.21,2.6,l+2,0x9e998a,-a)
+          for(let i=0;i<3;i++){
+            const d=(i-1+seed()*.4)*l*.43
+            const x=px-d*Math.sin(a),z=pz+d*Math.cos(a)
+            const h=i===1?4+seed()*6:1.9+seed()*2.6
+            tree(b,x,pavement(this,x,z),z,h,seed,h*.64+2.5,true)
+          }
+        }
+      }
+    }
     for(let i=u-9;i<=u+9;i++)for(let j=v-9;j<=v+9;j++){
       if(Math.max(Math.abs(i-u),Math.abs(j-v))>2){
         const seed=random(i*1943-j*2743)
         for(let a=0;a<12;a++)for(let d=0;d<12;d++){
           const tx=(i+(a+seed())/12)*250,tz=(j+(d+seed())/12)*250
           if(this.type(tx,tz)!==2)continue
-          const y=this.ground(tx,tz)
+          const y=pavement(this,tx,tz)
           if(y<6)continue
-          tree(b,tx,y,tz,10+seed()*7,seed,22+seed()*10,true)
+          tree(b,tx,y,tz,9+seed()*7,seed,16+seed()*8,true)
         }
         for(const [x,z,a,d,w,bridge] of this.roads[key(i,j)]??[]){
           if(!bridge||w<7)continue
@@ -329,16 +379,21 @@ export class SeoulLand{
         const seed=random(i*7821+j*1309)
         for(const row of this.yards[k]??[])this.sidetrack(b,row)
         const deck=new RoadTile(b,this.roads[k]??[],this,this.envelope,this.scene)
-        this.grove(b,i,j,seed)
         const banks=new Batch(this.c,this.kit,'Fields '+k)
+        this.grove(banks,i,j,seed)
+        farmStructures(banks,this,this.cover,i,j,this.envelope)
         const earth=new T.Object3D()
-        embankments(this.cover,i,j,(x,z)=>this.ground(x,z),(x,y,z,yaw,slope,r)=>{
+        embankments(this.cover,i,j,(x,z)=>pavement(this,x,z),(x,y,z,yaw,slope,r)=>{
+          if(onStreet(this.kit,x,z,.69)||this.envelope.floor(x,z,4.3,2,-yaw)!==-Infinity)return
           earth.position.set(x,y-.09,z);earth.rotation.set(0,yaw,slope,'YXZ')
           earth.scale.set(4.16,.56+r*.11,.87);earth.updateMatrix()
           banks.add(paving,'rubber',earth.matrix,r<.48?0x70603a:0x695934)
           earth.position.y+=.237;earth.scale.set(4.13,.224,.706);earth.updateMatrix()
           banks.add(paving,'rubber',earth.matrix,r<.32?0x79743c:0x666f2e)
-          if(r<.038)tree(banks,x,y+.19,z,1.3+seed()*2.25,seed,2.3+seed()*3,true)
+          if(r<.058){
+            tree(banks,x,y+.19,z,1.3+seed()*2.25,seed,2.3+seed()*3,true)
+            soilShade(banks,this,x,y,z,4.1)
+          }
         })
         this.bunds.set(k,banks.finish());this.scene.add(banks.group)
         this.decks.set(k,deck)

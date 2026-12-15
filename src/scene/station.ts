@@ -6,6 +6,7 @@ import {type Network,clamp} from '../lines.ts'
 import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
 import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
+import {platformExtent} from './gyeonggang.ts'
 
 const themes:Record<string,[number,number,number,number]>={
  // tile, trim, lower dado, ceiling
@@ -68,7 +69,8 @@ export class Station {
   private jobs:(()=>void)[]=[]
   constructor(c:Course,kit:Surfaces,st:Platform,net:Network,scene:T.Scene,renderer?:T.WebGLRenderer){
     this.st=st;this.c=c;this.t=c.line.train
-    this.a=st.d-st.half;this.z=st.d+st.half
+    const half=c.line.code==='Kh'&&st.outside?platformExtent(st):st.half
+    this.a=st.d-half;this.z=st.d+half
     this.side=st.side
     this.seed=st.i*23+c.line.code.charCodeAt(0)*31
     this.palette=landmarks[st.stop.code]??themes[c.line.code]??[0xe3e6e7,parseInt(c.line.color.slice(1),16),0x506077,0xaab4c0]

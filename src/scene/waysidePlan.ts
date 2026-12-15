@@ -111,7 +111,8 @@ function stationPair(c:Course,s:Platform,t:Platform,reverse:boolean,control:Cont
   out:WaysideSite[],heads:Signal[]){
   const dir=reverse?-1:1
   const single=c.track.sections?.[Math.min(s.index,t.index)]?.single
-  const start=s.d+dir*(s.half+26),end=t.d-dir*(t.half+58)
+  const half=(st:Platform)=>c.line.code==='Kh'&&st.outside?Math.max(72,st.half):st.half
+  const start=s.d+dir*(half(s)+26),end=t.d-dir*(half(t)+58)
   const approach=single?single[reverse?0:1]-dir*54:end
   const span=(approach-start)*dir
   if(span<32)return
