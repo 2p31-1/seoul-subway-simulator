@@ -1,3 +1,4 @@
+import {LatheGeometry,Vector2} from 'three'
 import type {Course,Platform} from '../course.ts'
 import type {Batch} from './geometry.ts'
 
@@ -45,9 +46,59 @@ function sectionAt(c:Course,d:number){
   if(c.line.code!=='Kd'&&c.line.code!=='Ke')return
   return sections(c).find(r=>d>=r.start&&d<r.end)
 }
-export function rigidSection(c:Course,d:number){return !!sectionAt(c,d)}
+export function rigidSection(c:Course,d:number){
+  // Use the exact zone boundary used by the track mesh at Gwanggyo.
+  if(c.line.code==='Kg')return (c.track.zones.findLast(([start])=>start<=d)??c.track.zones[0])[1]===1
+  return !!sectionAt(c,d)
+}
 
 const zinc=0xb5bcbf,shadow=0x656e73,aluminium=0xc3c5c2
+// SR 도시철도 시스템 일반, figs. 7-12 and 7-24: 12 m bars and independent
+// 10 m bracket spacing. The transverse insulator and steel drop are based
+// on the cab view at 01:25. Cross-section and mounting dimensions estimated.
+// https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=192
+// https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=205
+// https://www.youtube.com/watch?v=K0zVF_Sr4Hk&t=85s
+const longRod=new LatheGeometry(Array.from({length:13},(_,i)=>{
+  const y=(i-6.5)/13
+  return [new Vector2(.043,y),new Vector2(.088,y+.025)]
+}).flat().concat(new Vector2(.043,.5)),7)
+
+function shinbundang(b:Batch,a:number,z:number,axis:(d:number)=>number,roof:number){
+  const c=b.course,h=c.line.train.wire
+  // Copper in the two jaws of the extruded lower flange. Sweep about the
+  // same banked axis as the pantograph, separately for each running road.
+  b.sweep('steel',a,z,[[-.011,h+.021],[0,h],[.011,h+.021]],0xbe8256,1,2,axis,undefined,true)
+  b.sweep('steel',a,z,[[-.009,h+.014],[-.028,h+.034,.6],[-.048,h+.031],[-.048,h+.045],
+    [-.026,h+.045,.55],[-.026,h+.127,.66],[-.051,h+.127],[-.051,h+.137],
+    [.051,h+.137],[.051,h+.127],[.026,h+.127,.66],[.026,h+.045,.55],
+    [.048,h+.045],[.048,h+.031],[.028,h+.034,.6],[.009,h+.014]],aluminium,1,2,axis,undefined,true)
+  // Offset the joint grid by one metre so a clamp never shares a joint.
+  for(let d=1+12*Math.ceil((a-1)/12);d<z;d+=12){
+    const roll=b.frame(d).roll*c.layoutSign(d)
+    const x=axis(d)-(h+.083)*Math.sin(roll),y=(h+.083)*Math.cos(roll)
+    b.box('base',d,x,y,.091,.076,.51,shadow,0,0,roll)
+    for(const offset of [-.16,.16])b.box('base',d+offset,x,y,.116,.043,.037,zinc,0,0,roll)
+  }
+  for(let d=10*Math.ceil(a/10);d<z;d+=10){
+    const track=axis(d),side=track>0?1:-1
+    const roll=b.frame(d).roll*c.layoutSign(d)
+    const x=track-(h+.142)*Math.sin(roll),y=(h+.142)*Math.cos(roll)
+    const post=x+side*1.34,arm=y+.109
+    const station=c.nearest(d)
+    const top=roof+(Math.abs(station.d-d)<=station.half?.39:-.015)
+    // Roof plate, flanges and web of the H-shaped drop support.
+    b.box('base',d,post,top-.041,.43,.119,.34,zinc)
+    for(const f of [-1,1])b.box('base',d,post+f*.077,(top+arm-.13)/2,.025,top-arm+.13,.15,zinc)
+    b.box('base',d,post,(top+arm-.13)/2,.149,top-arm+.13,.033,shadow)
+    b.box('base',d,x+side*1.194,arm,.195,.192,.185,shadow)
+    b.place(longRod,'base',d,x+side*.851,arm,1,.57,1,0x443e36,0,0,Math.PI/2)
+    b.box('base',d,x+side*.54,arm,.121,.185,.178,zinc)
+    b.box('base',d,x+side*.142,arm,.723,.072,.12,zinc)
+    b.box('base',d,x,y+.043,.104,.1,.131,shadow)
+    b.box('base',d,x,y,.168,.049,.202,aluminium,0,0,roll)
+  }
+}
 function mast(b:Batch,d:number,x:number,top:number){
   b.pole('cement',d,x,-.21,.29,.82,0xa9a69e)
   b.pole('base',d,x,.242,.234,.093,shadow)
@@ -68,6 +119,11 @@ function bracket(b:Batch,d:number,post:number,x:number,h:number){
 
 export function rigidOcs(b:Batch,a:number,z:number,axis:(d:number)=>number,roof:number){
   const c=b.course,mid=(a+z)/2
+  if(c.line.code==='Kg'){
+    if(!rigidSection(c,mid))return false
+    shinbundang(b,a,z,axis,roof)
+    return true
+  }
   const section=sectionAt(c,mid)
   if(!section)return false
   const {station}=section,h=c.line.train.wire

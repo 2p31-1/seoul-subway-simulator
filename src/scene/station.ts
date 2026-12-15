@@ -1,3 +1,4 @@
+import {incheonTerminal} from './incheon-terminal.ts'
 import * as T from 'three'
 import {Batch,HALF,PI,tint,random,type ProfilePoint} from './geometry.ts'
 import {type Course,type Platform} from '../course.ts'
@@ -7,6 +8,10 @@ import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
 import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
+import {guroAprons} from './guro-station.ts'
+import {guroStation} from './guro-yard.ts'
+import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
+import {sindorimAprons} from './sindorim.ts'
 
 const themes:Record<string,[number,number,number,number]>={
  // tile, trim, lower dado, ceiling
@@ -61,7 +66,8 @@ export class Station {
   private readonly outdoor:boolean
   private readonly gangnam:boolean
   private readonly aprons:Apron[]=[]
-  private readonly noryangjin?:Apron[]
+  private readonly customAprons?:Apron[]
+  private readonly gyeongin:boolean
   private readonly metal:boolean
   private readonly seed:number
   private readonly group:T.Group
@@ -94,7 +100,18 @@ export class Station {
     this.metal=['H','M','Z','E','N','I'].includes(c.line.code)
     this.gap=st.siding==='outer'?sidingAt(c,st.d):gapAt(c,st.d)
     this.edge=st.edge
-    if(st.stop.name==='노량진'&&c.track.han)this.noryangjin=noryangjinAprons(c,st)
+    this.gyeongin=c.line.code==='K1'&&st.layout==='twin'
+    if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
+    if(st.stop.name==='노량진'&&c.track.han)this.customAprons=noryangjinAprons(c,st)
+    if(st.stop.code==='140'&&c.line.code.startsWith('K1')){
+      this.a=st.d-105;this.z=st.d+105
+      this.customAprons=sindorimAprons(c,st)
+    }
+    if(st.stop.code==='141'&&c.line.code.startsWith('K1')){
+      const centre=guroStation(c)!
+      this.a=centre-105;this.z=centre+105
+      this.customAprons=guroAprons(c,st)
+    }
     this.floor=this.t.floor-.026
     this.y=proportions(c).roof+(this.luxury?.46:.18)+(this.shibuya?1.25:0)
     const extra=Math.min(0,sidingAt(c,st.d))
@@ -135,6 +152,9 @@ export class Station {
     // Gwangmyeong builds the outer shuttle platforms and the KTX
     // islands together. There is no screen-door line at this station.
     if(st.stop.code==='P144-1')this.jobs.push(()=>this.canopy())
+    else if(st.stop.code==='161'&&c.line.code==='K1')this.jobs.push(()=>incheonTerminal(
+      this.batch,st,this.labels,this.floor,this.gap,[this.slideA,this.slideB],(d,x,s)=>this.bench(d,x,s),this.steps))
+    else if(st.stop.code==='139'&&c.line.code.startsWith('K1'))this.jobs.push(()=>this.platformDoors(),()=>this.canopy())
     else this.jobs.push(()=>this.platform(),()=>this.platformDoors(),()=>this.furniture(),
       ()=>this.canopy(),()=>this.ends())
     for(const b of [this.batch,this.slideA,this.slideB,this.steps])
@@ -151,6 +171,7 @@ export class Station {
   }
   private platform(){
     const {batch:b,a,z,wall,farWall,side,gap,y,floor:f,st,edge:e}=this
+    if(st.stop.code==='142'&&this.c.line.code==='K1')return
     const [tiles,trim,dark]=this.palette
     const luminous=(d:number)=>{
       const pool=Math.cos((d-st.d)*Math.PI/5.8)**2
@@ -159,7 +180,8 @@ export class Station {
     }
     const apron=(left:number,right:number,fence=side>0?0:left===wall?-1:1)=>{
       this.aprons.push({left,right,fence})
-      b.sweep('cement',a,z,[[left,-.39,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,-.39,.17]],0xa4a39d,2)
+      const base=this.gyeongin?-.59:-.39
+      b.sweep('cement',a,z,[[left,base,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,base,.17]],0xa4a39d,2)
       const floor=(start:number,end:number,l:number,r:number)=>{
         b.sweep('granite',start,end,[[l,f-.16,.55],[l,f],[l+.31,f,.9],[l+1.05,f,1.28],[(l+r)/2,f,1.1],[r-.45,f],[r,f],[r,f-.16,.38]],0xffffff,2.12,1.55,undefined,luminous)
       }
@@ -175,7 +197,10 @@ export class Station {
       }
       for(const s of [-1,1]){
         const x=s<0?left:right
-        if(fence===s)continue
+        if(fence===s){
+          if(!this.gyeongin)continue
+          expressFence(b,a,z,x,s,f)
+        }
         const mark=x-s*.64
         b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
         const x2=mark-s*.23
@@ -193,8 +218,8 @@ export class Station {
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }
     }
-    if(this.noryangjin){
-      for(const p of this.noryangjin)apron(p.left,p.right,p.fence)
+    if(this.customAprons){
+      for(const p of this.customAprons)apron(p.left,p.right,p.fence)
     }else if(st.siding==='outer'){
       const right=gapAt(this.c,st.d)
       apron(e,gap-e);apron(right-gap+e,right-e)
@@ -209,7 +234,13 @@ export class Station {
       else apron(wall,-e,-1)
     }else if(side>0)apron(e,gap-e)
     else {apron(wall,-e);if(!this.stacked)apron(gap+e,farWall)}
-    b.sweep('bed',a,z,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
+    if(this.gyeongin){
+      // The Oryu-dong freight yard spans the station and already owns
+      // the continuous formation under the main lines.
+      if(st.stop.code==='144')return
+      const left=Math.min(0,sidingAt(this.c,st.d)),right=gapAt(this.c,st.d)-left
+      gyeonginBed(b,a,z,()=>left,()=>right)
+    }else b.sweep('bed',a,z,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
     if(this.outdoor)return
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
     const wallMat=this.wallFinish()
@@ -295,6 +326,23 @@ export class Station {
     const width=Math.max(1.96,t.doorWidth+.44)
     const top=f+(full?2.57:1.32)
     const trainHalf=this.c.halfTrain
+    let start=this.a,end=this.z
+    const extensions:{a:number;z:number;doors:number[]}[]=[]
+    // The four-car Gwangmyeong shuttle stops at the centre of Sindorim
+    // and towards one end of Guro. Leave all six unused bays closed.
+    if(this.c.line.code==='K1G'&&['140','141'].includes(st.stop.code)){
+      for(const dir of [-1,1]){
+        const count=st.stop.code==='140'?3:dir===this.c.dir?0:6
+        if(!count)continue
+        const split=st.d+dir*trainHalf,doors:number[]=[]
+        for(let i=0;i<count;i++)for(const dz of t.doors)
+          doors.push(split+dir*(i+.5)*t.length-dz)
+        doors.sort((a,b)=>a-b)
+        extensions.push({a:dir<0?this.a:split,z:dir<0?split:this.z,doors})
+        if(dir<0)start=split
+        else end=split
+      }
+    }
     const positions:number[]=[]
     for(let i=0;i<t.count;i++){
       const centre=st.d+trainHalf-(i+.5)*t.length
@@ -314,7 +362,8 @@ export class Station {
     const pattern=(edgeX:number,s:number,animated:boolean)=>{
       const x=edgeX+s*.17
       if(korea){
-        stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,this.a,this.z,animated?[this.slideA,this.slideB]:undefined)
+        for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
+        stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
         if(this.gangnam){
           // White metal lining closes the gap above the doors at Gangnam.
           const base=f+2.92,q=x-s*.115
@@ -368,7 +417,15 @@ export class Station {
       }
       panel(cursor,this.z-.36)
     }
-    if(this.noryangjin){
+    if(st.stop.code==='139'&&this.c.line.code.startsWith('K1')){
+      if(st.platform!=='8')pattern(edge*side,side,true)
+      return
+    }
+    if(st.stop.code==='142'&&this.c.line.code==='K1'){
+      if(side===-1)pattern(edge*side,side,true)
+      return
+    }
+    if(this.customAprons){
       for(const {left,right,fence} of this.aprons){
         if(fence!==-1)pattern(left,1,Math.abs(left-edge)<.01)
         if(fence!==1)pattern(right,-1,Math.abs(right+edge)<.01)
@@ -568,7 +625,9 @@ export class Station {
     const open=this.elevated&&!this.shibuya
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10',tochomae=st.stop.code==='E28'
     if(this.outdoor){
-      openStation(b,st,this.aprons,this.labels,this.floor,gap,
+      // A through-track fence has its own railing and no rear wall.
+      const aprons=this.gyeongin?this.aprons.map(p=>({...p,fence:0})):this.aprons
+      openStation(b,st,aprons,this.labels,this.floor,gap,
         (d,x,s)=>this.bench(d,x,s))
       return
     }
@@ -691,14 +750,16 @@ export class Station {
       }else if(!this.outdoor){
         b.box('steel',d,center,floor+.65,endWidth,1.22,.1,0x76777b)
       }
-      if(this.noryangjin)continue
+      if(this.customAprons||c.line.code==='K1'&&st.stop.code==='142')continue
       const marker=side*(edge+.36)
       for(const x of this.stacked?[marker]:[marker,gap-marker]){
         b.pole('base',d+dir*.5,x,floor+1.32,.054,2.62,0x777875)
         for(let j=0;j<5;j++)b.pole('paint',d+dir*.5,x,floor+.5+j*.34,.061,.16,0xffb535)
       }
     }
-    if(this.noryangjin&&c.track.han?.road==='main')return
+    if(this.gyeongin){
+      if(side<0&&this.aprons[0].fence)return
+    }else if(this.customAprons&&c.track.han?.road==='main')return
     const at=st.d+c.halfTrain+2.7
     b.box('steel',at,x,1.91,.044,1.75,.045,0x625f56)
     b.box('base',at,x,2.602,.44,.443,.08,0x262729)

@@ -1,0 +1,149 @@
+import type {Course} from '../course.ts'
+import {PI,type Batch,type ProfilePoint} from './geometry.ts'
+import {gapAt,proportions,sidingAt} from './way.ts'
+
+// The same physical pair is numbered in opposite orders on the return run.
+function lineNinePair(c:Course,d:number){
+  const previous=c.before(d)
+  return Math.min(Number(previous.stop.code),Number(c.stations[previous.index+1]?.stop.code))
+}
+
+// Seokchon and Olympic Park shield construction, Seoul Metropolitan Government.
+// https://news.seoul.go.kr/citybuild/archives/215233
+// https://news.seoul.go.kr/citybuild/archives/216475
+// The interstation limits and finished bore diameter are model estimates.
+export function lineNineShield(c:Course,d:number){
+  const pair=lineNinePair(c,d)
+  return pair>=931&&pair<=935
+}
+
+// Cab footage at 00:55 and 02:45 distinguishes the Yeouido box from the
+// twin-track arch beyond Saetgang. Neighbouring stretches and stage 2 use
+// representative section profiles. Pier lengths and spacing are estimates.
+// https://www.youtube.com/watch?v=rgWF_vBONXU&t=165s
+// https://news.seoul.go.kr/citybuild/archives/204495
+export function lineNineArch(c:Course,d:number){
+  const pair=lineNinePair(c,d)
+  return pair>=916&&pair<920||pair>=925&&pair<930
+}
+
+type Shape='box'|'arch'|'shield'
+function repeat(a:number,z:number,pitch:number,draw:(d:number,i:number)=>void,offset=0){
+  for(let i=Math.ceil((a-offset)/pitch);i*pitch+offset<z-1e-5;i++)draw(i*pitch+offset,i)
+}
+
+export function tunnelProfile(shape:Shape,wall:number,roof:number,cy=2.59):ProfilePoint[]{
+  if(shape==='box')return [
+    [-wall,-.4,.49],[-wall,1],[-wall,roof-.55],[-wall+.41,roof,.76],
+    [wall-.41,roof,.76],[wall,roof-.55],[wall,1],[wall,-.4,.49]]
+  const profile:ProfilePoint[]=[]
+  if(shape==='arch'){
+    profile.push([-wall,-.4,.49])
+    for(let i=0;i<=24;i++){
+      const t=PI*i/24
+      profile.push([-wall*Math.cos(t),2.54+4.05*Math.sin(t),.92+.08*Math.cos(t*4)])
+    }
+    profile.push([wall,-.4,.49])
+  }else{
+    for(let i=0;i<=24;i++){
+      const t=PI*(1.33-1.66*i/24)
+      profile.push([wall*Math.cos(t),cy+wall*Math.sin(t)])
+    }
+  }
+  return profile
+}
+
+export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
+  const c=b.course,nine=c.line.code.startsWith('K9')
+  const shape:Shape=tube?'shield':nine&&lineNineArch(c,(a+z)/2)?'arch':'box'
+  const dim=proportions(c),roof=dim.roof,wall=tube?(nine?3.42:dim.tubeR):dim.side
+  const cy=nine?2.59:dim.cy
+  const centre=(d:number)=>tube?0:gapAt(c,d)*.5
+  const half=(d:number)=>wall+centre(d)-(tube?0:Math.min(0,sidingAt(c,d)))
+  const width=(d:number)=>half(d)/wall
+  const pitch=nine?12:15
+  const illumination=(d:number,_x:number,y:number)=>{
+    const pool=.5+.5*Math.cos(2*PI*(d-1.25)/pitch)
+    return (.53+.63*pool*pool)*(.65+.35*Math.min(1,Math.max(0,y)/1.5))
+  }
+  const profile=tunnelProfile(shape,wall,roof,cy)
+  b.sweep(tube?'liner':'cement',a,z,profile,nine?0xc1beb4:0xaaa7a0,4.8,1.5,centre,illumination,false,width)
+  b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,centre,undefined,false,width)
+  if(shape==='box'){
+    // Separate the shuttle approaches where they straddle Gwangmyeong's
+    // high-speed platforms. Follow the moving outer road on the far side.
+    const middle=(a+z)/2
+    const shuttle=c.line.code==='K1G'&&c.nearest(middle).stop.code==='P144-1'&&gapAt(c,middle)>6
+    if(shuttle){
+      b.sweep('cement',a,z,[[2.55,roof],[2.26,roof-.49],[2.26,-.39]],0x928a85,3,1.5,undefined,illumination)
+      b.sweep('cement',a,z,[[-2.26,-.39],[-2.26,roof-.49],[-2.55,roof]],0x948884,3,1.5,d=>gapAt(c,d),illumination)
+    }
+    // Long plain reinforced-concrete piers. No hazard bands on the shaft.
+    repeat(a,z,nine?8:9,(d,i)=>{
+      const x=centre(d),span=half(d)
+      if(!shuttle&&x>1.83&&!sidingAt(c,d)){
+        const length=nine?2.32:1.84
+        b.box('column',d,x,roof*.5-.21,.36,roof+.31,length,i%3?0x94938c:0x898984)
+        b.box('cement',d,x,roof-.54,.58,.87,length+.24,0x86847e)
+        b.box('cement',d,x,.04,.43,.61,length+.09,0x646460)
+      }
+      if(nine){
+        b.box('cement',d,x,roof-.23,span*2-.18,.48,.55,0x96948e)
+        for(const sign of [-1,1]){
+          b.box('cement',d,x+sign*(span-.11),roof*.5,.24,roof,.52,0xa3a096)
+          b.box('cement',d,x+sign*(span-.47),roof-.67,.94,.32,.54,0x96948e,0,0,-sign*.75)
+        }
+      }
+    })
+  }else{
+    // Shallow lining joints and alternating segment seams in the shield.
+    repeat(a,z,tube?1.5:10,(d,i)=>{
+      const span=width(d),mid=centre(d)
+      for(let j=1;j<profile.length;j++){
+        const [x,y]=profile[j-1],[u,v]=profile[j]
+        b.rod('rubber',b.coord(d,mid+x*span,y),b.coord(d,mid+u*span,v),tube?.013:.017,0x504f4b)
+        if(tube&&(j+i%2*2)%4===0){
+          const end=d+1.5
+          b.rod('rubber',b.coord(d,x,y),b.coord(end,x,y),.012,0x565650)
+        }
+      }
+    })
+    // The existing trolley-wire hangers end at the standard box roof.
+    repeat(a,z,7.5,d=>{
+      const span=half(d),x=centre(d)
+      const crown=tube?cy+wall:2.54+4.05*Math.sqrt(1-(x/span)**2)
+      if(crown>roof-.2)for(const rail of tube?[0]:[0,2*x]){
+        b.box('steel',d,rail,(roof-.18+crown)/2,.072,crown-roof+.2,.07,0x646464)
+      }
+    },.23)
+  }
+  for(const sign of [-1,1]){
+    const edge=(d:number)=>centre(d)+sign*(half(d)-(tube?.48:0))
+    const depth=sign*(tube?.59:.71)
+    b.sweep('cement',a,z,[[0,.21],[-depth,.21],[-depth,-.4]],0x83827d,3,2,edge,illumination)
+    // The power and signalling cable racks stay below the inspection lamps.
+    for(let i=0;i<(nine?5:7);i++){
+      const y=.48+i*.132+(i>=4?.25:0),x=-sign*(i<4?.17:.12),r=i<4?.044:.034
+      b.sweep(i<4?'rubber':'steel',a,z,[[x-r,y],[x-r*.64,y+r],[x+r*.64,y+r],[x+r,y],[x+r*.62,y-r],[x-r*.62,y-r],[x-r,y]],
+        i<4?0x2d2d2e:0x565656,1,3,edge)
+    }
+    repeat(a,z,3,(d,i)=>{
+      const x=edge(d)
+      b.box('steel',d,x-sign*.05,.95,.061,1.41,.053,0x61615f)
+      for(const y of [.405,1.18])b.box('steel',d,x-sign*.15,y,.31,.044,.058,0x727370)
+      if(i%16===4&&sign<0){
+        b.box('steel',d,x-sign*.23,1.04,.34,1.58,.77,0x858784)
+        b.box('base',d,x-sign*.41,1.17,.023,.13,.28,0x433c38)
+      }
+    })
+    if(nine&&shape==='box'&&sign>0)continue
+    repeat(a,z,pitch,d=>{
+      const x=edge(d)-sign*(shape==='box'?.28:tube?.12:.19)
+      const y=nine?3.04:tube?cy+.67:2.84
+      b.box('steel',d,x,y,.124,.19,1.48,0x555659)
+      b.box('lamp',d,x-sign*.078,y,.055,.092,1.36,nine?0xf5f4e2:0xc8e2f5)
+      b.box('base',d,x-sign*.09,y,.07,.12,.026,0x717474)
+    },1.25)
+  }
+  return true
+}

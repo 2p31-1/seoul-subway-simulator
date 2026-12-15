@@ -1,3 +1,7 @@
+import {fitGyeonginProfile} from './gyeongin-profile.ts'
+import {gyeonginPlatform} from './gyeongin-platforms.ts'
+import {yongsanProfile} from './yongsan-profile.ts'
+import {fitGuroProfile,guroLocal,guroAlignment} from './guro-profile.ts'
 import {smoothstep,type Dir,type Journey,type Line,type Point,type Stop,type Network} from '../lines.ts'
 import type {Track,Tracks} from '../course.ts'
 import {getTrainSpec} from '../train/fleet.ts'
@@ -176,6 +180,10 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       }
     }
   }
+  if(line.code==='K1G'){
+    const sindorim=labels.findIndex(s=>s.code==='140')
+    if(sindorim>0&&sindorim<distances.length-1)distances[sindorim]+=85*dir
+  }
   // A mountain tunnel on Gyeongchun or Gyeonggang is still a mainline
   // section. Keep the same rolling stock cap and curve advisory as outside.
   const tunnelLimit=/^K[oefh]/.test(line.code)?line.max:Math.min(80,line.max)
@@ -184,7 +192,11 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
   const outside=labels.map(s=>line.code==='KcS'&&s.name==='가좌'||type==='서울 급행'&&s.name==='서울역'||openAir(line.code.slice(0,2),s.code,s.name))
   const stops=labels.map(({name},j)=>{
     const d=distances[j],i=dir===1?j:labels.length-1-j
-    const [ground,recorded,shape]=heights[line.code[1]+name]
+    const [terrain,recorded,shape]=heights[line.code[1]+name]
+    // The station pin is on top of the department store. Sample the open
+    // yard on either side for the tracks underneath the concourse.
+    const ydp=line.code.startsWith('K1')&&labels[j].code==='139'
+    const ground=ydp?15.5:terrain
     const rail=type==='서울 급행'&&name==='서울역'?undefined:recorded
     const sig=sections.get(labels[j].code)?.replace(/^T+|T+$/g,'')??''
     const gyeongin=line.code==='K1'&&/^1(4[2-9]|5[0-9]|60)$/.test(labels[j].code)
@@ -269,8 +281,8 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       }
     }
     const gwangmyeong=line.code==='K1G'&&labels[j].code==='P144-1'
-    const altitude=rail??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5:line.code[1]==='o'?-45:-17)
-    profile.push([d,altitude,gwangmyeong?300:jungnang?105:line.train.length*line.train.count/2+9])
+    const altitude=ydp?16:rail??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5:line.code[1]==='o'?-45:-17)
+    profile.push([d,altitude,ydp?400:gwangmyeong?300:jungnang?105:line.train.length*line.train.count/2+9])
     // Both routes occupy the same deck up to the Mangwoo crossover
     // (OSM 404546101). The intermediate rail height is an estimate.
     if(next&&(jungnang&&next.code==='K120'||labels[j].code==='K120'&&next.code==='K119')){
@@ -318,14 +330,22 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const noryangjin=name==='노량진'&&line.code.startsWith('K1')
     const gyeonginFast=noryangjin&&gyeonginRoad
     // OSM 623814229/228, side platforms 1 and 2, approximately 210 × 4.4 m.
-    const platform=gwangmyeong?(dir===1?5:6):jangam?1:jungnang||terminal&&labels[j].code==='A10'?(dir===1?1:2):
+    const ydpPlatform=line.code==='K1G'?5:type==='서울 급행'?(dir===1?8:5):gyeonginRoad?(dir===1?4:3):(dir===1?2:1)
+    const platform=ydp?ydpPlatform:gwangmyeong?(dir===1?5:6):jangam?1:jungnang||terminal&&labels[j].code==='A10'?(dir===1?1:2):
       line.code==='Kh'&&name==='부발'?(dir===1?3:2):noryangjin?(gyeonginFast?1:4)+(dir===1?0:1):
       name==='용산'&&line.code.startsWith('K1')?(gyeonginRoad?3:5)+(dir===1?0:1):
       name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:dir===1?2:1
-    return {i,d,siding,parallel,src:i,side:(jangam?dir:island||gyeonginFast&&dir===-1?1:-1) as Dir,
+    const sindorim=line.code.startsWith('K1')&&labels[j].code==='140'&&type!=='서울 급행'
+    const innerPair=gyeonginRoad||line.code==='K1G'
+    const face=line.code==='K1'?gyeonginPlatform(labels[j].code,dir,fast,type==='구로 착발'):undefined
+    return {i,d,siding,parallel,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam?'stacked' as const:island?'island' as const:'side' as const,
-      ground,railZ:rail,platformDepth:ground-altitude,platform:String(platform),width:jangam?3.2:jungnang?4.4:island?9:5.8}
+      ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
+      width:jangam?3.2:jungnang?4.4:island?9:5.8,...face}
   })
+  if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)
+  if(line.code.startsWith('K1'))fitGuroProfile(line,dir,stops,profile,fast,type)
+  if(line.code==='K1')fitGyeonginProfile(line,stops,profile)
   // Bound the slope of the eased curve, excluding both flat platform halves.
   // Clamp only the estimate used for rendering, retaining published railZ.
   const cap=/^K[14c-io]/.test(line.code)?.02998:.03498
@@ -348,6 +368,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
 const rotate=<T>(list:T[],start:number)=>[...list.slice(start),...list.slice(0,start)]
 function prepare(db:Database,key:string,start:number,dir:Dir,booking?:Booking):Route{
   const base=db[key==='K9X'?'K9':key]
+  if(guroLocal(booking))return guroAlignment(base)
   const type=booking?.run[1]
   const fast=key==='K9X'||!!type&&type!=='일반'
   const alignment=type==='경원 급행'?base.north:type==='서울 급행'?base.limited:
@@ -396,6 +417,20 @@ function prepare(db:Database,key:string,start:number,dir:Dir,booking?:Booking):R
     const reverse=loop.toReversed().map(points=>points.toReversed())
     return dir===1?{stops,forward,back:[...back,...reverse]}:
       {stops:[...stops.slice(0,7).toReversed(),...stops.slice(7)],forward:[...reverse,...forward.slice(6)],back:[...back,...loop]}
+  }
+  if(key==='K1'&&stops.at(-1)?.[0]==='161'){
+    // Incheon. The inbound marker is at the leading cab, while the
+    // outbound marker predates the platform 2 extension. Keep the two
+    // terminal roads parallel using the last tangent of platform 1.
+    const f=fast?merge(forward,0):forward.slice()
+    const r=fast?merge(back,1):back.slice()
+    const leg=f.at(-1)!,[x,z]=leg.at(-1)!,[u,v]=leg.at(-2)!
+    const length=Math.hypot(x-u,z-v)
+    const dx=(x-u)/length,dz=(z-v)/length
+    const [a,b]=r[0][0]
+    f[f.length-1]=[...leg.slice(0,-1),[x-dx*100,z-dz*100]]
+    r[0]=[[a+dx*80,b+dz*80],...r[0]]
+    return {stops,forward:f,back:r}
   }
   return fast?{stops,forward:merge(forward,0),back:merge(back,1)}:base
 }
@@ -449,7 +484,7 @@ export function departure(db:Database,key:string,start:number,dir:Dir,booking?:B
   const plan:Journey={line,start,dir,stopIndices}
   const base=db[key==='K9X'?'K9':key]
   const sections=new Map(base.stops.map(([id],i)=>[id,base.sections?.[i]??'']))
-  const type=booking?.run[1]
+  const type=guroLocal(booking)?'구로 착발':booking?.run[1]
   if(key==='Ke'&&type==='직통'){
     line.train=getTrainSpec('KeX')
     line.model='1000호대 직통'

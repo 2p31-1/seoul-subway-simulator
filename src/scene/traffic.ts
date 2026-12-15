@@ -5,6 +5,9 @@ import {makeTrain,type Train} from '../train/index.ts'
 import {counterpart} from '../seoul/service.ts'
 import {sharedRoute} from '../seoul/track-spacing.ts'
 import {sidingAt,gapAt,isTube} from './way.ts'
+import {guilAxis,guilLimits} from './guil.ts'
+import {guroTraffic} from './guro-junction.ts'
+import {guroLayout} from './guro-yard.ts'
 
 // Snapshot the opposite-direction service spacing once at boarding. Traffic
 // proceeds on the same local simulation clock as the player, including pause
@@ -12,6 +15,8 @@ import {sidingAt,gapAt,isTube} from './way.ts'
 type PathRun={at:number;v:number;target:number;dwell:number;calls:number[];id:string;elapsed:number}
 export class Traffic {
   private c:Course
+  private guil:ReturnType<typeof guilLimits>
+  private inner=new WeakSet<object>()
   private other:Train
   private trains:PathRun[]=[]
   private beam=new T.SpotLight(0xfff3d8,0,96,.42,.8,1.42)
@@ -26,6 +31,15 @@ export class Traffic {
   distance=Infinity
   constructor(scene:T.Scene,c:Course,start:number,vehicles:Vehicle[]=[],now=0){
     this.scene=scene;this.c=c
+    this.guil=guilLimits(c)
+    if(this.guil){
+      const guro=this.guil.entry-c.dir*1100
+      for(const {calls,reverse,express} of c.track.service?.signalTrains??[]){
+        if(!reverse)continue
+        // Guro short workings call at Guil on the express pair.
+        if(express||(c.dir>0?calls.at(-1):calls[0])?.[0]===guro)this.inner.add(calls)
+      }
+    }
     const line=c.line
     const tt=vehicles.filter(v=>v.line===line.code&&v.dir!==c.dir&&v.from!==v.destinationIndex)
     for(const v of tt){
@@ -103,7 +117,14 @@ export class Traffic {
     const speed=stop?Math.min(16,Math.abs(dt)*.88):18
     const distance=stop?Math.sign(dt)*(speed*speed/1.76+16*Math.max(0,Math.abs(dt)-16/.88)):dt*speed
     const center=station.d+distance
-    const point=(p:number)=>c.place(p,sidingAt(c,p)*c.layoutSign(p))
+    const point=(p:number)=>{
+      const g=this.guil
+      if(g&&p>=g.a&&p<=g.b){
+        const q=guilAxis(c,g,p,c.dir>0?1:2)
+        return c.place(p,q.x*c.layoutSign(p),q.y)
+      }
+      return c.place(p,sidingAt(c,p)*c.layoutSign(p))
+    }
     this.passing.cars.forEach((car,i)=>{
       const at=center+c.halfTrain-(i+.5)*c.lengthOfCar
       car.visible=Math.abs(at-station.d)<station.half+150
@@ -128,12 +149,16 @@ export class Traffic {
       this.trajectory=this.trains.filter(t=>t.at>d-c.halfTrain*2-45).sort((a,b)=>Math.abs(a.at-d)-Math.abs(b.at-d))[0]
     }
     let run:Pick<PathRun,'at'|'v'|'dwell'>|undefined=this.trajectory
+    let inner=false
     const service=c.track.service
     if(service){
       this.overtake(d,elapsed)
       for(const calls of service.opposing){
         const other=counterpart(calls,service.start+elapsed)
-        if(other&&(!run||Math.abs(other.at-d)<Math.abs(run.at-d)))run=other
+        if(other&&(!run||Math.abs(other.at-d)<Math.abs(run.at-d))){
+          run=other
+          inner=this.inner.has(calls)
+        }
       }
     }
     this.beam.intensity=0;this.distance=Infinity
@@ -143,7 +168,25 @@ export class Traffic {
       for(const car of cars)car.visible=false
       return
     }
-    const ortho=(p:number)=>c.place(p,gapAt(c,p)*c.layoutSign(p))
+    const ortho=(p:number)=>{
+      const g=this.guil
+      if(g){
+        if(p>=g.a&&p<=g.b){
+          const q=guilAxis(c,g,p,c.dir>0?(inner?2:3):(inner?1:0))
+          return c.place(p,q.x*c.layoutSign(p),q.y)
+        }
+        const junction=guroTraffic(c,p,inner)
+        if(junction)return junction
+        const yard=guroLayout(c,p)
+        if(yard)return c.place(p,yard.positions[c.dir>0?(inner?5:1):(inner?7:3)]*c.layoutSign(p))
+        const s=c.nearest(p)
+        if((s.d-g.st.d)*c.dir>0&&s.parallel&&s.siding){
+          const express=s.siding==='inner'||s.siding==='bypass'
+          if(inner!==express)return c.place(p,(gapAt(c,p)-sidingAt(c,p))*c.layoutSign(p))
+        }
+      }
+      return c.place(p,gapAt(c,p)*c.layoutSign(p))
+    }
     let seen=false
     for(let i=0;i<cars.length;i++){
       const car=cars[i],center=run.at-c.halfTrain+this.other.length*(i+.5)
@@ -154,7 +197,8 @@ export class Traffic {
       seen=true
       const p=ortho(center),a=ortho(center-6),b=ortho(center+6)
       car.position.set(p.x,p.y,p.z)
-      car.rotation.set(-p.pitch,Math.atan2(b.x-a.x,b.z-a.z),-c.frame(center).roll,'YXZ')
+      const pitch=this.guil?Math.atan2(b.y-a.y,Math.hypot(b.x-a.x,b.z-a.z)):c.frame(center).pitch
+      car.rotation.set(-pitch,Math.atan2(b.x-a.x,b.z-a.z),-c.frame(center).roll,'YXZ')
     }
     if(!seen)return
     this.distance=Math.abs(run.at-d)

@@ -13,6 +13,11 @@ import {cheongdamRoad} from './cheongdam.ts'
 import {banghwaDeck} from './magok.ts'
 import {spans} from './bridges.ts'
 import {waterLevel} from './riverside.ts'
+import {yeongdeungpoMapped} from './yeongdeungpo.ts'
+import {oryuMappedYard} from './oryu-yard.ts'
+import {guroRightOfWay} from './guro-junction.ts'
+import {anyangX} from './guil.ts'
+import {yongsanTracks,type YongsanPoint} from './yongsan-tracks.ts'
 import {unzip} from '../city.ts'
 import {mix,smoothstep} from '../lines.ts'
 import type {Course} from '../course.ts'
@@ -85,6 +90,7 @@ export class SeoulLand{
   private support=new T.MeshStandardMaterial({color:0x68665b,roughness:1})
   private visibility=-1
   private cut=new Map<string,number>()
+  private junction=new Map<string,YongsanPoint[]>()
   private last=''
   private scene:T.Scene
   private c:Course
@@ -167,6 +173,53 @@ export class SeoulLand{
         }
       }
     }
+    // The station building in the DEM spans the entire rail fan. Level
+    // the underlying ground across both sides, including the shuttle stub.
+    const yd=c.line.code.startsWith('K1')&&c.stations.find(s=>s.stop.code==='139')
+    if(yd){
+      const base=c.frame(yd.d).y-.7
+      for(let i=-106;i<=-89;i++)for(let j=81;j<=94;j++){
+        const u=i*64+6249.294,v=j*64-5577.896
+        const t=-.89299*u+.45008*v,q=-.45008*u-.89299*v
+        const r=Math.abs(q+31+Math.max(0,-t-216)*.33)
+        const edge=Math.max(smoothstep(410,503,Math.abs(t)),smoothstep(130,190,r))
+        if(edge<1)this.cut.set(key(i,j),mix(base,this.level(i,j),edge))
+      }
+    }
+    // The local DEM includes the bridge deck and surrounding ramps.
+    // Lower the bed under the narrow Anyangcheon channel at Guil only.
+    if(c.line.code==='K1'){
+      for(let i=-151;i<=-148;i++)for(let j=116;j<=127;j++){
+        const z=j*64,x=i*64-anyangX(z)
+        const edge=Math.max(smoothstep(57,114,Math.abs(x)),smoothstep(212,316,Math.abs(z-7750)))
+        if(edge<1)this.cut.set(key(i,j),Math.min(this.level(i,j),7.5+edge*8))
+      }
+    }
+    const ys=yongsanTracks(c)
+    if(ys){
+      // Keep the ground below the Gyeongui overpass at the Line 1 crossing.
+      for(let i=-14;i<=-10;i++)for(let j=53;j<=59;j++)
+        this.cut.set(key(i,j),Math.min(22.35,this.level(i,j)))
+      for(const line of [ys.ktx,ys.spur,ys.down,ys.up,ys.oneDown,ys.oneUp]){
+        for(const p of line.points){
+          const k=key(Math.floor(p.x/8),Math.floor(p.z/8))
+          if(!this.junction.has(k))this.junction.set(k,[])
+          this.junction.get(k)!.push(p)
+        }
+      }
+    }
+  }
+  private onJunction(x:number,y:number,z:number){
+    if(!this.junction.size)return false
+    for(let i=Math.floor((x-2)/8);i<=Math.floor((x+2)/8);i++)
+      for(let j=Math.floor((z-2)/8);j<=Math.floor((z+2)/8);j++){
+        for(const p of this.junction.get(key(i,j))??[]){
+          if(Math.abs(y-p.y)>=4.5)continue
+          const dx=x-p.x,dz=z-p.z
+          if(Math.abs(dx*p.dx+dz*p.dz)<=1.01&&Math.abs(dx*p.dz-dz*p.dx)<1.7)return true
+        }
+      }
+    return false
   }
   // Keep simplified building rectangles out of the surface track footprint.
   onTrack(x:number,z:number,w:number,l:number,angle:number){
@@ -192,6 +245,12 @@ export class SeoulLand{
   private sidetrack(b:Batch,row:number[]){
     const [x,z,u,v]=row,dx=u-x,dz=v-z
     const cx=(x+u)/2,cz=(z+v)/2,length=Math.hypot(dx,dz)
+    if(this.c.line.code.startsWith('K1')&&yeongdeungpoMapped(cx,cz)||oryuMappedYard(this.c,cx,cz))return
+    if(guroRightOfWay(this.c,cx,cz))return
+    if(this.c.line.code==='K1'){
+      const t=-.866*(cx+9573)+.5*(cz-7760),q=-.5*(cx+9573)-.866*(cz-7760)
+      if(t>=-300&&t<390&&q>-6&&q<31)return
+    }
     if(this.c.line.code==='K9'){
       // Local coordinates along the depot throat. Gaehwa supplies the graded yard.
       const dx=cx+16016,dz=cz+1380.1
@@ -200,6 +259,7 @@ export class SeoulLand{
     }
     if(length<.4||this.envelope.floor(cx,cz,5,length,-Math.atan2(dx,dz))!==-Infinity)return
     const y=this.formation(x,z),h=this.formation(u,v)
+    if(this.onJunction(cx,(y+h)/2+.593,cz))return
     if(Math.abs(y-h)>.18*length||Math.min(y,h)<6&&this.water(cx,cz))return
     const axis=new T.Vector3(dx,h-y,dz),span=axis.length()
     const dir=axis.normalize(),normal=new T.Vector3(dz/length,0,-dx/length)
@@ -239,6 +299,7 @@ export class SeoulLand{
     for(let n=0;n<count;n++)box('sleeper',((n+.5)/count-.5)*span,0,.39,2.34,.13,.22,0x817669)
   }
   private type(x:number,z:number){
+    if(Math.abs(z-7750)<224&&Math.abs(x-anyangX(z))<35)return 1
     return coverAt(this.cover,x,z)
   }
   water(x:number,z:number){return this.type(x,z)===1}

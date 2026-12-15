@@ -121,6 +121,30 @@ test('opposite Line 1 road has four clips per tie with the cast shoulders and in
   b.dispose()
 })
 
+test('parallel Korean ballasted roads share a muted aggregate colour, UV scale and rail seats',()=>{
+  for(const code of ['K1','K7','Ke']){
+    const c={line:{train:{code,gauge:1.435}},layoutSign:()=>1,frame:d=>frame(d,0)}
+    function road(x){
+      const b=new Batch(c,kit)
+      trackBed(b,0,2.5,()=>x,x===0,1)
+      b.finish()
+      const bed=b.group.children.find(m=>m.material?.name==='track-ballast')
+      const {color,uv}=bed.geometry.attributes
+      const stones=b.group.children.find(m=>m.isLOD).levels[0].object
+      assert.ok(stones.count>0)
+      const clips=stones.children[0]
+      assert.equal(clips.count,16)
+      const shoulder=new T.Color().fromBufferAttribute(color,3)
+      assert.ok(shoulder.r>shoulder.g&&shoulder.g>shoulder.b)
+      assert.ok(shoulder.r<.50)
+      b.dispose()
+      return [color.array,uv.array,clips.instanceColor.array]
+    }
+    const primary=road(0)
+    for(const offset of [-4.3,4.3,8.6])assert.deepEqual(road(offset),primary)
+  }
+})
+
 test('ballast texture, weathering and tie shadows remain aligned across UV resets after 100 km',()=>{
   const course={layoutSign:()=>1,frame:d=>frame(d,0)}
   const seam=1000*103.75+.47

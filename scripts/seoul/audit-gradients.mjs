@@ -3,6 +3,7 @@ import {readdirSync,readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import db from '../../public/data/seoul.json' with {type:'json'}
 import {departure,routes} from '../../src/seoul/network.ts'
+import {guroLocal} from '../../src/seoul/guro-profile.ts'
 import {Course} from '../../src/course.ts'
 
 const profile=process.argv.includes('--profile')
@@ -31,7 +32,7 @@ function* journeys(){
     const runs=JSON.parse(gunzipSync(readFileSync(new URL(file,directory))))
     for(const run of runs){
       const [,type,key,dir,rows]=run
-      if(type==='일반'||!selected(key))continue
+      if(!selected(key)||type==='일반'&&!guroLocal({run}))continue
       const south=key==='Kd'&&rows.some(([i])=>db[key].stops[i][1]==='오이도')
       const id=JSON.stringify([key,type,dir,south])
       if(seen.has(id))continue

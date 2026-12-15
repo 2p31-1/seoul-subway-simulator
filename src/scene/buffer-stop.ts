@@ -8,6 +8,10 @@ export function bufferStop(c:Course):number|undefined{
   if(!last)return
   let reach:number
   switch(c.line.code){
+    case 'K1':
+      if(c.dir!==1||last.stop.code!=='161')return
+      reach=118.2 // Track 1 after centring the formation, node 2394400586
+      break
     case 'K9':
       if(c.dir!==-1||last.stop.code!=='901')return
       reach=103.1 // Gaehwa, way 551414364 to node 2351052961

@@ -76,7 +76,7 @@ export function switches(b:Batch,a:number,z:number,gap:Axis,siding:Axis){
   }
 }
 
-function junction(b:Batch,start:number,end:number,main:Axis,branch:Axis){
+export function junction(b:Batch,start:number,end:number,main:Axis,branch:Axis){
   const half=railCentre(b.course.line.train.gauge)
   const {sign:s,toe,crossing,dir}=switchGeometry(start,end,d=>branch(d)-main(d),half*2-headWidth)
   const h=(d:number,x:number)=>Math.sin(b.frame(d).roll)*b.course.layoutSign(d)*x

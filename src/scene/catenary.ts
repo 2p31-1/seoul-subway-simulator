@@ -43,7 +43,11 @@ function attachment(c:Course,d:number,axis:number){
 export function overhead(c:Course,d:number,axis:number,rigid=false){
   const u=(d-origin)/span,i=Math.floor(u),t=u-i
   const roll=c.frame(d).roll*c.layoutSign(d)
-  const stagger=rigid?0:(i%2===0?1:-1)*.155*(1-2*t)
+  // The flexible contact wire runs into the centred rigid conductor
+  // at the Gwanggyo portal, including when a span ends at the portal.
+  const portal=c.line.code==='Kg'&&c.track.zones[1]
+  const taper=portal?Math.min(1,Math.abs(d-portal[0])/12):1
+  const stagger=rigid?0:(i%2===0?1:-1)*.155*(1-2*t)*taper
   const h=c.line.train.wire
   const x=axis-h*Math.sin(roll)+stagger*Math.cos(roll)
   const y=h*Math.cos(roll)+stagger*Math.sin(roll)
@@ -271,7 +275,7 @@ export function suspension(b:Batch,d:number,axis:number,s:number,top:number,edge
 }
 function underslungFeeder(b:Batch,d:number,p:ReturnType<typeof overhead>,top:number){
   tube(b,d,p.feed,top,p.feed,p.height,.022,shade)
-  const length=Math.max(.21,top-p.height-.04)
+  const length=Math.max(.05,Math.min(.67,top-p.height-.04))
   insulator(b,d,p.feed,p.height+length/2+.015,length,0,0x614632)
   b.box('base',d,p.feed,top,.18,.065,.44,shade)
   b.box('base',d,p.feed,p.height,.091,.068,.13,zinc)
@@ -342,11 +346,69 @@ export function support(b:Batch,d:number,rails:number[],left:number,right:number
   if(!b.course.line.train.wire||rigidSection(b.course,d))return
   const c=b.course,station=c.nearest(d)
   const type=supportType(c,d)
-  const open=Math.abs(station.d-d)>platformReach(c,station,d-station.d)+20
+  let open=Math.abs(station.d-d)>platformReach(c,station,d-station.d)+20
   // Match the merge tolerance for the Han approach rails (way.ts).
   const live:number[]=[]
   for(const x of [...rails].sort((a,b)=>a-b)){
     if(!live.length||x-live[live.length-1]>=.026)live.push(x)
+  }
+  if(c.line.code.startsWith('K1')){
+    // The elevated Gyeongui / KTX line crosses the lower approach.
+    if(c.track.han){
+      const {x,y,z}=c.frame(d)
+      const north=(c.track.han.yongsan-d)*c.dir
+      if(north>=500&&north<=630&&x>=-840&&x<=-685&&z>=3520&&z<=3718){
+        // The two skewed spans of the Yongsan flyover carry the lower
+        // contact wires on channels bolted to their girder flanges.
+        if(north>=521&&north<=545||north>=551&&north<=572){
+          const lo=live[0]-2.4,hi=live.at(-1)!+2.4
+          b.box('base',d,(lo+hi)/2,6.44,hi-lo,.197,.261,shade)
+          for(const q of [-.56,3.78]){
+            const top=30.86-y
+            b.box('base',d,q,(6.44+top)/2,.142,top-6.44,.17,zinc)
+            b.box('base',d,q,top-.32,.371,.098,.36,shade)
+          }
+          for(const q of live)suspension(b,d,q,q<(lo+hi)/2?-1:1,6.36)
+        }
+        return
+      }
+    }
+    const id=station.stop.code
+    if(id==='139'&&Math.abs(d-station.d)<475)return
+    // The Guro yard supplies all axes together, including Sindorim.
+    if(id==='140'&&Math.abs(d-station.d)<=110){
+      if(rails.length<=2)return
+      open=false
+      if(c.dir>0)right=Math.max(right,rails[0]+14.7)
+      else left=Math.min(left,rails[0]-14.7)
+      const t=(d-station.d)*c.dir
+      if(t>=-35.5&&t<=16.5){
+        for(const x of live)suspension(b,d,x,x>(left+right)/2?1:-1,7.43)
+        return
+      }
+    }
+    if(id==='141'){
+      const t=(d-station.d)*c.dir+(c.line.code==='K1G'?63:0)
+      if(t<=145&&rails.length<=2)return
+      if(Math.abs(t)<=110){
+        open=false
+        // The outer side platform extends 9.16 m beyond road 1.
+        if(c.dir>0)right=Math.max(right,rails[0]+9.85)
+        else left=Math.min(left,rails[0]-9.85)
+      }
+      // At the transfer bridge and southern concourse, use the two
+      // explicit roof fixings supplied by the yard instead of a portal.
+      const bridge=Math.abs(t+21.6)
+      if(bridge<=3.8||t>=123.4&&t<=146){
+        if(bridge<.001||Math.abs(t-135)<.001){
+          for(const [i,x] of rails.entries()){
+            if(bridge<.001&&i>=8)continue
+            suspension(b,d,x,(i%2?1:-1)*c.dir,6.18)
+          }
+        }
+        return
+      }
+    }
   }
   const han=c.track.han
   const deck=!!han&&hanPosition(han,d)>=0&&hanPosition(han,d)<=1

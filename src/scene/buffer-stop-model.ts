@@ -33,7 +33,7 @@ function finish(b:Batch,striped:boolean){
 
 // d is the leading face of the rubber pads. All hardware is behind it.
 // Dimensions and styles of the frames are estimates for the simulation.
-function stop(b:Batch,d:number,x:number,dir:number){
+export function stop(b:Batch,d:number,x:number,dir:number){
   const tyre=b.course.line.train.code==='Kj'
   const compact=tyre||b.course.line.code==='Kk'
   const w=tyre?1.86:2.28,y=compact?.83:1.03

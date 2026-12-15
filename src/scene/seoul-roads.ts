@@ -54,6 +54,13 @@ function roadLevel(land:SeoulLand,x:number,z:number,width:number,grove:Batch){
 // Estimate a shared deck height above the portals and taper to road grade
 // using the existing ramp weights at each node, even across tile borders.
 export function hanOverpass(c:Course,x:number,z:number,lift:number){
+  // The road curves around the west corner of Yeongdeungpo station.
+  // The ordinary 3.8 m uplift would send cars through the low islands.
+  // Follow the two approach spans out to where the divided roads meet.
+  if(lift&&x>=-6639&&x<=-6163&&z>=5625&&z<=5762&&c.line.code.startsWith('K1')){
+    const level=25.9-.052*Math.max(0,x+6236,-6457-x)
+    if(level>19.2)return level
+  }
   const h=c.track.han
   if(!h||!lift)return
   // Start the descent beyond the outer running tracks, while still
@@ -181,6 +188,9 @@ export class RoadTile{
       // diagonal span can cross several of the six running lines.
       for(const t of [.5,.18,.82]){
         const p=at(t*length,0,0)
+        // Leave the rail fan clear, including the conventional lines
+        // beyond the player's own clearance envelope.
+        if(p.x>-6460&&p.x<-6225&&p.z>5640&&p.z<5690&&grove.course.line.code.startsWith('K1'))continue
         if(clearance.floor(p.x,p.z,width,5,-yaw)!==-Infinity)continue
         const foot=Math.min(p.y-3,land.ground(p.x,p.z)-1)
         this.pavement.block('cement',p.x,p.y-1.95,p.z,width-.46,.74,3.4,0x898880,yaw)

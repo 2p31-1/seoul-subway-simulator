@@ -4,6 +4,7 @@ import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {hanLayout,hanPosition,hanSiding} from '../src/scene/han.ts'
+import {guroLayout,guroStation} from '../src/scene/guro-yard.ts'
 import {hanSupport,overhead,support,supports} from '../src/scene/catenary.ts'
 
 function fittings(course){
@@ -28,13 +29,22 @@ for(const dir of [1,-1]){
   const c=new Course(plan.line,dir,tracks),h=c.track.han
 
   test('Yongsan turnout wires stay in their clips and mast bases reach the fill, direction '+dir,()=>{
-    supports(h.yongsan-520,h.yongsan+520,d=>{
+    supports(h.yongsan-650,h.yongsan+650,d=>{
       if(Math.abs(d-h.yongsan)<174)return
       const axes=[...hanLayout(c,d).positions,...hanSiding(c,d)]
       const b=fittings(c)
       support(b,d,axes,Math.min(...axes)-2.64,Math.max(...axes)+2.64)
-      checkWires(b,d,axes)
       const feet=b.boxes.filter(q=>q.material==='cement')
+      const north=(h.yongsan-d)*dir
+      if(north>=500&&north<=630){
+        assert.equal(feet.length,0)
+        if(north>=521&&north<=545||north>=551&&north<=572){
+          checkWires(b,d,axes)
+          assert.ok(b.boxes.some(q=>q.y+q.h/2+c.frame(d).y>=30.5))
+        }else assert.equal(b.boxes.length,0)
+        return
+      }
+      checkWires(b,d,axes)
       assert.ok(feet.length>=2&&feet.every(q=>q.y-q.h/2<=-.72))
     })
   })
@@ -63,6 +73,41 @@ for(const dir of [1,-1]){
       supports(...section.single,d=>{
         const p=overhead(c,d,0)
         assert.ok(-dir*p.feed<2.41&&-dir*p.returnX>2.41)
+      })
+    }
+  })
+
+  test('Guro and Sindorim portals clear platforms, concourses and turnouts, direction '+dir,()=>{
+    for(const service of ['K1','K1G']){
+      const {plan,tracks}=departure(db,service,0,dir)
+      const route=new Course(plan.line,dir,tracks)
+      const guro=guroStation(route)
+      const sindorim=route.stations.find(st=>st.stop.code==='140').d
+      const yeongdeungpo=route.stations.find(st=>st.stop.code==='139').d
+      for(const d of [guro,sindorim,yeongdeungpo+dir*440]){
+        const b=fittings(route)
+        support(b,d,[0,4],-2.7,6.7)
+        assert.equal(b.boxes.length,0)
+      }
+      for(const [d,count] of [[guro-dir*21.6,8],[guro+dir*135,11],[sindorim,6]]){
+        const axes=guroLayout(route,d).positions
+        const b=fittings(route)
+        support(b,d,axes,0,0)
+        const held=[...new Set(axes)].slice(0,count)
+        assert.equal(held.length,count)
+        checkWires(b,d,held)
+        assert.ok(b.boxes.every(p=>p.material!=='cement'))
+      }
+      supports(Math.min(sindorim,guro)-95,Math.max(sindorim,guro)+95,d=>{
+        const axes=guroLayout(route,d).positions
+        const b=fittings(route)
+        support(b,d,axes,Math.min(...axes)-2.63,Math.max(...axes)+2.63)
+        for(const {x} of b.boxes.filter(p=>p.material==='cement')){
+          assert.ok(axes.every(q=>Math.abs(q-x)>2.6))
+          const outer=(x-axes[0])*dir
+          if(Math.abs(d-sindorim)<=105)assert.ok(outer<0||outer>14)
+          if(Math.abs(d-guro)<=105)assert.ok(outer<0||outer>9.16)
+        }
       })
     }
   })

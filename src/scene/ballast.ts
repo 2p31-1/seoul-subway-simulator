@@ -66,7 +66,7 @@ const distantSpring=new T.TubeGeometry(loop,8,.010,3)
 export function lineOneSleeper(b:Batch,d:number,x:number,extra:number,g:number){
   const roll=b.frame(d).roll*b.course.layoutSign(d),sin=Math.sin(roll),cos=Math.cos(roll)
   const seed=random(Math.imul(Math.round(d/tiePitch),8039081))
-  const concrete=tint(0xb3ada4,.72+.26*seed()+.074*Math.cos(d*.34)+.17*paleStone(b.course,d))
+  const concrete=tint(0x978f83,.72+.26*seed()+.074*Math.cos(d*.34)+.17*paleStone(b.course,d))
   const flip=seed()<.5
   // A single flat bearer spans both roads while a turnout opens.
   b.place(extra?flatBearer:concreteTie,'sleeper',d,x+extra*.5*cos+.251*sin,
@@ -119,7 +119,7 @@ export function ballast(kit:Surfaces){
   if(kit.has(key))return key
   const size=512,grid=32,pitch=size/grid,seed=random(7361)
   const cells=Array.from({length:grid*grid},()=>({
-    x:seed(),y:seed(),tone:99+seed()*68+seed()*43,rust:seed()**6,angle:seed()*6.28
+    x:seed(),y:seed(),tone:83+seed()*63+seed()*37,rust:seed()**6,angle:seed()*6.28
   }))
   const pixels=new Uint8Array(size*size*4),normals=new Uint8Array(size*size*4)
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
@@ -206,10 +206,10 @@ function trackStone(kit:Surfaces){
       float tie=abs(fract(metre.y/${tiePitch}+.5)-.5)*${tiePitch};
       float shadow=(1.-smoothstep(.095,.165,tie))*(1.-smoothstep(1.21,1.31,across));
       float foot=1.-smoothstep(.026,.13,railDistance);
-      vec3 tint=mix(vec3(.99,1.,1.09),vec3(1.,.68,.50),stain);
+      vec3 tint=mix(vec3(.99,1.,1.05),vec3(.96,.67,.50),stain);
       float phase=metre.y*${2*Math.PI/weatherPeriod};
       float weathering=.99+.073*sin(phase*10.+across*2.1)+.057*cos(phase*4.-metre.x*5.);
-      diffuseColor.rgb=(diffuseColor.rgb*.90+.043)*tint*weathering*(1.-.47*shadow)*(1.-.32*foot);
+      diffuseColor.rgb=(diffuseColor.rgb*.98+.011)*tint*weathering*(1.-.47*shadow)*(1.-.32*foot);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor-=.19*smoothstep(.12,.63,grain);
@@ -242,36 +242,36 @@ export function trackBed(b:Batch,a:number,z:number,axis:(d:number)=>number,playe
   const c=b.course
   const origin=Math.floor(a/weatherPeriod)*weatherPeriod
   const pale=paleStone(c,(a+z)/2)
-  const tone=new T.Color(0xd3c9c0).lerp(new T.Color(0xe1ded8),pale)
+  // The Gyeongin four-track section (vVKWyFbRGKY, 2155–2405 s) has a
+  // common dusty grey-brown fill. Reserve lighter stone for the north.
+  const tone=new T.Color(0xa99f92).lerp(new T.Color(0xc3bfb8),pale)
   const profile=pale?bedProfile.map<ProfilePoint>(([x,y,k=1])=>
-    [x,y,k*(1+pale*(.10+.44*T.MathUtils.smoothstep(Math.abs(x),.87,1.31)))]):bedProfile
+    [x,y,k*(1+pale*(.08+.30*T.MathUtils.smoothstep(Math.abs(x),.87,1.31)))]):bedProfile
   b.sweep(trackStone(b.kit),a,z,profile,tone,tile,1.65,axis,()=>dim,true,undefined,origin)
-  const detail=c.line?.train.code==='K1'
+  const detail=c.line?.train.gauge>0
   if(!player&&!detail)return
   const start=Math.floor(a/tiePitch),end=Math.ceil(z/tiePitch)
   if(start===end)return
-  const count=detail?24:9,layer=new T.LOD(),rock=new T.Object3D()
+  // Nearby parallel roads retain the same stone palette and rail hardware.
+  // Only the number of loose fragments and viewing distance change.
+  const dense=player&&detail
+  const [count,inCrib,betweenRails]=dense?[24,14,8]:[9,5,3]
+  const layer=new T.LOD(),rock=new T.Object3D()
   layer.position.copy(b.coord((a+z)/2,axis((a+z)/2),0))
   b.group.add(layer)
-  if(!player){
-    layer.addLevel(new T.Group(),0)
-    layer.addLevel(new T.Group(),54,.1)
-    springClips(b,a,z,axis,layer,false)
-    return
-  }
-  const chips=new T.InstancedMesh(detail?crushed:stone,b.kit.material('base'),(end-start)*count)
+  const chips=new T.InstancedMesh(dense?crushed:stone,b.kit.material('base'),(end-start)*count)
   layer.addLevel(chips,0)
-  layer.addLevel(new T.Group(),82,.1)
+  layer.addLevel(new T.Group(),player?82:54,.1)
   layer.addEventListener('removed',()=>chips.dispose())
   chips.receiveShadow=true
-  if(detail)springClips(b,a,z,axis,layer,true)
+  if(detail)springClips(b,a,z,axis,layer,player)
   let index=0
   for(let i=start;i<end;i++){
     const seed=random(Math.imul(i,3176891)),centre=i*tiePitch
     for(let j=0;j<count;j++){
       const side=seed()<.5?-1:1
-      const crib=j<(detail?14:2)
-      const x=side*(crib?(j<8?seed()*.57:.91+seed()*.31):1.27+seed()*.36)
+      const crib=j<inCrib
+      const x=side*(j<betweenRails?seed()*.57:crib?.91+seed()*.31:1.27+seed()*.36)
       const d=centre+(crib?.163+seed()*.299:seed()*tiePitch)
       // Approximate the 22.4–63 mm grading in KRCS A015 07. Bias the
       // visible layer towards mid-sized chips, with part of each buried.
@@ -280,9 +280,11 @@ export function trackBed(b:Batch,a:number,z:number,axis:(d:number)=>number,playe
       const light=dim*(.77+seed()*.57)*(1+pale*.48)
       rock.rotation.set(seed()*.7,seed()*Math.PI,seed()*.8)
       if(d<a||d>=z)continue
+      const position=axis(d)
+      if(!player&&Math.abs(position)<2.47)continue
       const roll=b.frame(d).roll*c.layoutSign(d),sin=Math.sin(roll),cos=Math.cos(roll)
       const y=surfaceHeight(Math.abs(x))-radius*.23
-      rock.position.copy(b.coord(d,axis(d)+x*cos-y*sin,y*cos+x*sin)).sub(layer.position)
+      rock.position.copy(b.coord(d,position+x*cos-y*sin,y*cos+x*sin)).sub(layer.position)
       rock.scale.set(radius,radius*.72,radius*.86)
       rock.updateMatrix()
       chips.setMatrixAt(index,rock.matrix)

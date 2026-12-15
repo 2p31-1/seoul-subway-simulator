@@ -197,7 +197,12 @@ export class Passengers {
     const hour=Math.floor((s.plan.service?s.serviceTime:s.environmentStart/1000+32400+s.elapsed)/3600)%24
     const peak=hour===7||hour===8||hour===18||hour===19
     const empty=hour<5||hour===23
-    const near=Math.abs(st.d-s.position)<st.half+c.halfTrain+85
+    // The Seoul express bypasses all nine Guro platform faces.
+    const bypass=st.stop?.code==='141'&&c.track.han?.road==='main'
+    const near=!bypass&&Math.abs(st.d-s.position)<st.half+c.halfTrain+85
+    // Simulation.arrive snaps to the stop marker. A changed train position
+    // can leave the same boarding revision visible for several frames.
+    const aligned=s.current===st&&s.position===st.d&&!s.speed
     const density=peak?.71:empty?.16:.41
     const movement=this.boarding.update(s,st,t.cars.length*t.doors.length,density)
     const carBody=t.cars[car]
@@ -207,7 +212,7 @@ export class Passengers {
     carBody.worldToLocal(local)
     const inside=Math.abs(local.x)<t.width/2&&Math.abs(local.z)<t.length/2
     const ex=inside?Math.round(local.x*10):0,ez=inside?Math.round(local.z*10):0
-    const token=enabled?[car,st.index,near,peak,empty,inside,ex,ez].join('/'):'off'
+    const token=enabled?[car,st.index,near,aligned,peak,empty,inside,ex,ez].join('/'):'off'
     const rebuild=this.last!==token
     if(!rebuild&&this.lastMovement===movement)return
     this.last=token;this.lastMovement=movement
@@ -238,6 +243,9 @@ export class Passengers {
       // q goes from the standing place through the centre of the door
       // to the platform. Keep the queue clear of the outward path.
       const show=(person:Rider,q:number,lane:number,leaving:boolean)=>{
+        // Interpolating between separated doorways would put riders in the
+        // track bed. Keep unfinished walkers at their point of departure.
+        if(!aligned&&q>0&&q<1)q=leaving?0:1
         if(!q){
           if(coach!==car)return
           point.set(.03,t.floor,slot)

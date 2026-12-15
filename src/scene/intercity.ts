@@ -6,11 +6,15 @@ import type {IntercityKind,makeIntercity} from '../train/intercity.ts'
 import {hanLayout} from './han.ts'
 import {gapAt,sidingAt} from './way.ts'
 import {gwangmyeongLayout} from './gwangmyeong.ts'
+import {yongsanCars,yongsanTraffic,type YongsanPassage} from './yongsan-traffic.ts'
+import {yeongdeungpoAxis} from './yeongdeungpo.ts'
 
 type Model=ReturnType<typeof makeIntercity>
 type Row={number:string,type:string,line:string,days:string,stops:[string,number][]}
 type Call={at:number,time:number,pass?:boolean}
 type Path={number:string,kind:IntercityKind,days:string,calls:Call[],forward:number,viaGm:boolean,stopGm:boolean}
+type Route=Path|YongsanPassage
+type Pose={i:number,p:Frame,q:Frame}
 const kinds:Record<string,IntercityKind>={'KTX':'ktx','KTX-산천':'sancheon','KTX-이음':'eum','KTX-청룡':'cheongryong','무궁화호':'mugunghwa','ITX-새마을':'itx'}
 const daySeconds=86400
 const weekday=(day:number)=>((day-1)%7+7)%7+1
@@ -90,7 +94,7 @@ export function intercityPaths(c:Course,rows:Row[]){
 // The published calls give one timestamp per stop. Approximate a short
 // dwell around it and join stops with constant acceleration / cruise / brake.
 // Extend just beyond each end so the tail can clear the platform.
-export function intercityPosition(path:Path,time:number){
+export function intercityPosition(path:Pick<Path,'calls'|'forward'>,time:number){
   const {calls,forward}=path
   const first=calls[0],last=calls.at(-1)!
   if(time<first.time-80||time>last.time+80)return
@@ -112,6 +116,12 @@ export function intercityPosition(path:Path,time:number){
   const t=time-start,u=end-time
   const progress=t<rise?t*t/(2*rise):u<fall?duration-u*u/(2*fall):t-rise/2
   return a.at+(b.at-a.at)*progress/duration
+}
+
+function positionOnDay(path:Route,day:number,time:number){
+  const previousDay=time<path.calls[0].time-80
+  if(path.days.includes(String(weekday(day-Number(previousDay)))))
+    return intercityPosition(path,time+(previousDay?daySeconds:0))
 }
 
 // The Jungang and Gyeongchun routes overlap through Jungnang. Beyond the
@@ -141,6 +151,11 @@ export function intercityAxis(c:Course,path:Path,d:number){
     return x
   }
   const station=c.nearest(d)
+  if(station.stop.code==='139'&&c.line.code.startsWith('K1')&&Math.abs(d-station.d)<475){
+    const x=yeongdeungpoAxis(c,station,d,down)
+    if(Math.min(Math.abs(x),Math.abs(x-gapAt(c,d)))<3.6)return
+    return x
+  }
   if(station.stop.name==='광명'&&c.line.code==='K1G'){
     if(!path.viaGm)return
     const gm=gwangmyeongLayout(station.d,c.dir)
@@ -200,7 +215,8 @@ export class IntercityTraffic {
   private course:Course
   private paths:Path[]=[]
   private train?:typeof import('../train/intercity.ts')
-  private models=new Map<Path,Model>()
+  private crossing?:ReturnType<typeof yongsanTraffic>
+  private models=new Map<Route,Model>()
   get activeTrains(){return this.models.values()}
   private closed=false
   constructor(scene:Scene,course:Course){
@@ -218,16 +234,31 @@ export class IntercityTraffic {
     if(this.closed)return
     this.train=train
     this.paths=intercityPaths(this.course,rows as Row[])
+    this.crossing=yongsanTraffic(this.course,rows as Row[])
+  }
+  private place(path:Route,poses:Pose[]){
+    let train=this.models.get(path)
+    if(!train){
+      train=this.train!.makeIntercity(path.kind)
+      this.models.set(path,train)
+      for(const car of train.cars)this.scene.add(car)
+    }
+    for(const car of train.cars)car.visible=false
+    for(const {i,p,q} of poses){
+      const car=train.cars[i]
+      car.visible=true
+      car.position.set((p.x+q.x)/2,(p.y+q.y)/2,(p.z+q.z)/2)
+      car.rotation.set(Math.atan2(q.y-p.y,Math.hypot(q.x-p.x,q.z-p.z)),
+        Math.atan2(p.x-q.x,p.z-q.z),path.forward*(p.roll+q.roll)/2,'YXZ')
+    }
   }
   update(sim:Simulation,opposing:readonly Object3D[]=[]){
     if(this.closed||!this.train)return
     const c=this.course,{day,time}=intercityClock(sim)
-    const active=new Set<Path>()
+    const active=new Set<Route>()
     const occupied:{center:number,half:number,forward:number}[]=[]
     for(const path of this.paths){
-      const nextDay=time<path.calls[0].time-80
-      if(!path.days.includes(String(weekday(day-Number(nextDay)))))continue
-      const at=intercityPosition(path,time+(nextDay?daySeconds:0))
+      const at=positionOnDay(path,day,time)
       if(at===undefined||at<sim.position-440||at>sim.position+850)continue
       const lengths=this.train.intercityLengths(path.kind)
       const half=lengths.reduce((a,b)=>a+b,0)/2
@@ -238,7 +269,7 @@ export class IntercityTraffic {
       const whole=road&&at*c.dir+half>=road.west&&at*c.dir-half<=road.east
       if(whole&&(at<sim.position-c.halfTrain-90||at>sim.position+c.halfTrain+600||
         !clearFormation(c,path,at,half,sim,opposing)))continue
-      const poses:{i:number,p:Frame,q:Frame}[]=[]
+      const poses:Pose[]=[]
       let remaining=half
       for(const [i,length] of lengths.entries()){
         const center=at+path.forward*(remaining-length/2)
@@ -254,21 +285,28 @@ export class IntercityTraffic {
         poses.push({i,p,q})
       }
       if(!poses.length||whole&&poses.length!==lengths.length)continue
-      let train=this.models.get(path)
-      if(!train){
-        train=this.train.makeIntercity(path.kind)
-        this.models.set(path,train)
-        for(const car of train.cars)this.scene.add(car)
-      }
+      this.place(path,poses)
       active.add(path)
       occupied.push({center:at,half,forward:path.forward})
-      for(const car of train.cars)car.visible=false
-      for(const {i,p,q} of poses){
-        const car=train.cars[i]
-        car.visible=true
-        car.position.set((p.x+q.x)/2,(p.y+q.y)/2,(p.z+q.z)/2)
-        car.rotation.set(Math.atan2(q.y-p.y,Math.hypot(q.x-p.x,q.z-p.z)),
-          Math.atan2(p.x-q.x,p.z-q.z),path.forward*(p.roll+q.roll)/2,'YXZ')
+    }
+    const bridge=this.crossing
+    if(bridge&&sim.position>=bridge.rail.from&&sim.position<=bridge.rail.to){
+      for(const path of bridge.paths){
+        const at=positionOnDay(path,day,time)
+        if(at===undefined||at<bridge.rail.start||at>bridge.rail.end)continue
+        const lengths=this.train.intercityLengths(path.kind)
+        // The bridge is streamed in the same sections as the player's rails.
+        // Do not let an entire train appear beyond the last loaded deck.
+        const half=lengths.reduce((a,b)=>a+b,0)/2
+        const center=bridge.rail.yongsan+c.dir*at
+        const back=Math.max(bridge.rail.from,sim.position-c.halfTrain-105)
+        const front=Math.min(bridge.rail.to,sim.position+c.halfTrain+(c.tunnel(sim.position)?330:620))
+        if(center-half<back||center+half>front)continue
+        const poses=yongsanCars(bridge.rail,path,at,lengths)
+        if(!poses)continue
+        this.place(path,poses)
+        active.add(path)
+        break // both directions share the single physical alignment
       }
     }
     for(const [path,train] of this.models)if(!active.has(path)){
@@ -281,5 +319,6 @@ export class IntercityTraffic {
     for(const train of this.models.values())train.dispose()
     this.models.clear()
     this.paths=[]
+    this.crossing=undefined
   }
 }

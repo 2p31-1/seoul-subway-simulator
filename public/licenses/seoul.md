@@ -8,6 +8,8 @@
 - **Contains modified Copernicus Sentinel data 2025**. [Sentinel-2 L2A COG](https://registry.opendata.aws/sentinel-2-l2a-cogs/)의 2025년 7월 10일 가시광 합성 영상에서 선로 주변을 추출해 재투영·재표본화했습니다. 원본은 S2C의 타일 52SCG, 52SBG, 52SCF, 52SCH, 52SBF, 52SBH입니다. [Copernicus 이용 조건](https://dataspace.copernicus.eu/terms-and-conditions)
 - © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. [WorldCover 2021 v200](https://doi.org/10.5281/zenodo.7254221) N36E126의 10m급 지도를 16m 격자로 재표본화해 수면·수목·경작지·초지·기타로 통합했습니다. [이용 조건](https://esa-worldcover.org/en/data-access)과 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)이 적용됩니다. 논밭 경계와 작물 배치는 추정입니다.
 - [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) by Mapzen. Terrarium 타일에서 지형 높이를 추출했습니다. [원자료 및 귀속 표시](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)에는 NASA, USGS, SRTM 등을 포함한 출처별 조건이 나와 있습니다.
+- 경인선 개봉~인천의 지표와 레일 높이는 [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/) 2021 공개본의 N37 E126 표면 높이, Mapzen 지형 표본과 OpenStreetMap 교량·절토부를 대조해 추정했습니다. 건물과 식생도 높이에 포함돼 있어 구간별로 보정했습니다. [자료 사용 조건](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM)
+  > produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - [서울교통공사 지하철역 깊이 정보](https://data.seoul.go.kr/dataList/OA-13305/F/1/datasetView.do)에서 역별 지반고와 레일면고, 깊이, 승강장 형식을 사용했습니다. 지형과 기준을 맞추기 위한 높이 보정, 결측치 추정, 역 사이 구배 보간은 게임 제작 과정에서 수행했습니다. [서울시 한강 하저터널 소개](https://mediahub.seoul.go.kr/news/article/newsArticlePrintPopup.do?articleNo=2007934)도 참고했습니다.
 
 ## 운행 자료
@@ -145,3 +147,22 @@
 | 서울 지상 구간 | [2호선](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=80s)과 [3호선](https://www.youtube.com/watch?v=-9OR7YaHIpM&t=82s) 고가 복선 위의 낮은 빔 |
 | 수도권 | [경의선](https://www.youtube.com/watch?v=Rtw5IQgPVdw&t=560s) 대피선, [안산선](https://www.youtube.com/watch?v=Xb9Mz3hb3k0&t=1570s)과 [경강선](https://www.youtube.com/watch?v=y1SC3C0GhiI&t=1180s) 지상 기둥 |
 | 공항철도 | [수색 부근](https://www.youtube.com/watch?v=JE5gdh1exTA&t=25s)의 방음벽 옆 원형주와 상부 지지대. 분기부는 유사 구간을 바탕으로 추정 |
+
+## 용산 북단과 영등포·신도림
+
+- [용산 북단 운전실 영상](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=4077s)과 OpenStreetMap의 [용산선](https://www.openstreetmap.org/relation/8818553), [고속열차 연결선](https://www.openstreetmap.org/relation/12239797)을 대조해 녹색 거더와 벽식 교각을 배치했다. 철도 선형은 way 308993307·308993311·380059536·380059578을 참고했다. 고가의 높이, 분기부 접속과 지지물 간격은 추정치다. 일반열차 시각표의 서울~청량리 사이 운행 시각은 보간한다.
+- 영등포역은 [전면](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=3368s), [후면](https://www.youtube.com/watch?v=11Lu96qJOYE&t=579s), [고가차도 로드뷰](https://map.kakao.com/?panoid=1212737322&pan=148&zoom=0&map_type=TYPE_MAP&map_attribute=ROADVIEW&urlX=479373.0&urlY=1115800.0)와 OSM 624851875~624851882를 참고했다. 선로 높이는 주변 개활지 표고에서 추정한 16m로 통일했다.
+- 신도림은 [구내 선로 영상](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=3170s), [선상역사](https://www.openstreetmap.org/way/553675216), [Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/101568/223471)를 참고했다. 지붕과 구 승강장 치수는 사진에서 추정했다. 위성사진과 거리 영상은 형태 확인에만 사용했다.
+
+## 구로 분기와 경인선
+
+- 구로 [선상역사](https://www.openstreetmap.org/way/252928033)와 [환승육교](https://www.openstreetmap.org/way/842067227)는 [구로역 로드뷰](https://map.kakao.com/?panoid=1212673747&pan=120&zoom=0&map_type=TYPE_MAP&map_attribute=ROADVIEW&urlX=473537.0&urlY=1112020.0), [경인선 상행](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=2896s)과 대조했다. 남쪽 입체교차는 [경부선 하행](https://www.youtube.com/watch?v=S9hQu2RW5nw&t=1970s)과 OSM 311725666·311725639·315014331·311725625·314992663을 기준으로 구현했다. 분기와 교각 간격은 근사했다.
+- 구일역은 [구로 착발 영상](https://www.youtube.com/watch?v=16R3CetB4Sg), [안양천 쪽 로드뷰](https://map.kakao.com/?panoid=1212851820&pan=359.3&zoom=0&map_type=TYPE_MAP&map_attribute=ROADVIEW&urlX=471557.0&urlY=1110302.0), OSM 311725617·311725620·311725621·311725670을 참고했다. 4번 상층과 1~3번 하층의 높이 차는 8.8m로 추정했다.
+- 개봉~동인천 18개 역은 OSM의 승강장 외곽을 사용했다. 역별 폭과 참조한 way 번호는 [승강장 표](../../src/seoul/gyeongin-platforms.ts)에 있다. 통과선 난간은 [중동역 사진](https://www.fnnews.com/news/202602140727297882)을 참고했다. 오류동 유치선은 [인천연구원 배선도](https://www.ii.re.kr/storage/report/BB0000007691.pdf#page=56), [현장 사진](https://www.codil.or.kr/filebank/original/RK/OTKCRK185143/OTKCRK185143.pdf#page=57), [도로 쪽 시야](https://map.kakao.com/?panoid=1212988073&pan=158&zoom=0&map_type=TYPE_MAP&map_attribute=ROADVIEW&urlX=465608.0&urlY=1110017.0)와 대조했다. 분기 위치와 선간 거리는 게임 안의 승강장과 주행 경로에 맞췄다.
+- 인천역 [배선 자료](https://www.ii.re.kr/storage/report/BB0000013176.pdf), [2번선 직선화 보도](https://www.youtube.com/watch?v=Xfu1MQ4NKJA)와 OSM 차막이 2394400586·2394400540·2394400539를 참고했다. 10량 편성 중심을 기준으로 정차점을 옮기고 시각표에 승강장 정보가 없어 1번 도착, 2번 출발로 정했다.
+- [일반열차 전방](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=1251s), [정차역 진입](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=1467s), [급행 부개 통과](https://www.youtube.com/watch?v=ljT6kYDY1Q4&t=901s), [SR 교재](https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=111)를 참고했다. 3등식 진행등의 녹색과 청록색은 영상에 보이는 색을 근사했다. 공식 색도와 노선별 규격은 확인하지 못했다. 게임의 선행 열차 위치는 시각표에서 추정한다. 자갈과 침목 색은 [소사 부근 영상](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=2305s)을 기준으로 조정했다.
+
+## 지하 터널과 강체 전차선
+
+- 9호선은 [여의도와 샛강 주행 영상](https://www.youtube.com/watch?v=rgWF_vBONXU&t=165s), 서울시의 [2단계 연결](https://news.seoul.go.kr/citybuild/archives/204495), [석촌역~방이사거리 524m](https://news.seoul.go.kr/citybuild/archives/215233), [올림픽공원 1,274m 단선병렬 터널](https://news.seoul.go.kr/citybuild/archives/216475) 자료를 참조했다. 게임은 역 사이 대표 단면을 사용하므로 실제 개착·아치·실드 공법 경계와 다를 수 있다.
+- 신분당선 지하 구간은 [신사~강남 주행 영상](https://www.youtube.com/watch?v=K0zVF_Sr4Hk&t=85s)과 [SR 교재](https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=192)를 참고했다. R-Bar 알루미늄 단면, 전차선, 절연 지지물과 이음부를 각각 모델링했다. 지지 간격과 높이는 추정값이다.

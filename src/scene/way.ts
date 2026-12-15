@@ -1,3 +1,12 @@
+import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
+import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
+import {yongsanFlyover} from './yongsan-flyover.ts'
+import {seoulTunnel,lineNineShield} from './seoul-tunnel.ts'
+import {yeongdeungpoYard} from './yeongdeungpo.ts'
+import {guroYard,guroLayout,guroLimits} from './guro-yard.ts'
+import {guroJunction,guroBounds} from './guro-junction.ts'
+import {guilTrack,guilLimits} from './guil.ts'
+import {oryuYard,oryuSection,oryuLimits} from './oryu-yard.ts'
 import {mountainLining,mountainPortal,mountainSection} from './mountain-tunnel.ts'
 import {sharedRoute,spacing} from '../seoul/track-spacing.ts'
 import {aerial,hanSupport,support,supports} from './catenary.ts'
@@ -33,6 +42,10 @@ const metroDeck=(c:Course,d:number)=>/^K[2347]$/.test(c.line.code)&&spans(c).som
 function splitAt(c:Course,d:number){
   const s=c.nearest(d)
   if(!s.siding)return 0
+  // The east end of Guil has four independent roads up to Guro's
+  // junction. Their projected crossing is on two levels, not a turnout.
+  // Keep the pairs separate for both sleeper sizing and switch placement.
+  if(c.line.code==='K1'&&s.stop.code==='142')return 1
   if(s.stop.code==='K119'){
     // The toe is on a shallow diagonal, easing to parallel at the heel.
     const side=d<s.d?-1:1
@@ -50,11 +63,14 @@ const islandWidth=(c:Course,d:number)=>{
   return (clamp(s.width||8,7.4,11.4)-.92)*(1-smoothstep(length,length+85,Math.abs(d-s.d)))
 }
 export function sidingAt(c:Course,d:number){
+  const crossover=gaebongAt(c,d)
+  if(crossover)return crossover.siding(d)
   const s=c.nearest(d)
   // The Jungnang platform tracks are about 14.5 m apart across the two
   // mains. Their separation contracts again on the Sangbong approach.
   const width=s.stop.code==='K119'?4.95-.8*smoothstep(105,165,(d-s.d)*c.dir):4.15
   const base=width*splitAt(c,d)
+  if(c.line.code==='K1'&&s.layout==='twin')return gyeonginSiding(s,d,base)
   if(s.siding==='outer')return base+islandWidth(c,d)
   if(s.siding==='inner'){
     const length=platformReach(c,s,d-s.d)
@@ -64,6 +80,10 @@ export function sidingAt(c:Course,d:number){
   return -base
 }
 export function gapAt(c:Course,d:number){
+  const crossover=gaebongAt(c,d)
+  if(crossover)return crossover.gap(d)
+  const guro=guroLayout(c,d)
+  if(guro)return guro.gap
   const han=hanLayout(c,d)
   if(han)return han.gap
   const s=c.nearest(d)
@@ -82,17 +102,19 @@ export function gapAt(c:Course,d:number){
   const run=d-s.d,extension=platformReach(c,s,run)-s.half
   const base=spacing(c,extension&&s.stop.code!=='K119'?s.d+Math.sign(run)*Math.max(0,Math.abs(run)-extension):d)
   if(s.siding==='outer'||s.siding==='through')return base+2*sidingAt(c,d)
+  if(c.line.code==='K1'&&s.stop.code==='161')return incheonGap(c,s,d,base)
   return s.side<0?base:base+islandWidth(c,d)
 }
-const leftEdge=(c:Course,d:number)=>Math.min(0,sidingAt(c,d))
+const leftEdge=(c:Course,d:number)=>gaebongAt(c,d)?.left(d)??Math.min(0,sidingAt(c,d))
 const rightEdge=(c:Course,d:number)=>gapAt(c,d)-leftEdge(c,d)
 export function isTube(c:Course,d:number){
   if(c.line.code.startsWith('K')){
     if(sharedRoute(c,d))return true
     if(splitAt(c,d))return false
+    if(c.line.code.startsWith('K9'))return lineNineShield(c,d)
     if(c.track.changeAt!==undefined&&Math.abs(d-c.track.changeAt)<430)return true
     const n=Number(c.before(d).stop.code)
-    return n>=405&&n<=408||n>=554&&n<=558||n>=804&&n<=809||n>=924&&n<=938
+    return n>=405&&n<=408||n>=554&&n<=558||n>=804&&n<=809
   }
   return ['E','Z','N','F','Y','I'].includes(c.line.code) || (c.line.code!=='G'&&Math.floor(c.before(d).d/1000)%4===2)
 }
@@ -154,9 +176,16 @@ function depotTurnout(b:Batch,station:number,a:number,z:number,lead:ReturnType<t
   }
 }
 
-function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
+function runningRail(b:Batch,a:number,z:number,x:number,x0:(d:number)=>number,korean:boolean,banked:boolean){
+  const web=korean?'rail-web':'grime'
+  b.sweep(web,a,z,[[x-.07,-.15,.4],[x-.068,-.132],[x-.012,-.112],[x-.011,-.052],[x-.0335,-.044],[x-.0335,-.013],[x+.0335,-.013],[x+.0335,-.044],[x+.011,-.052],[x+.012,-.112],[x+.071,-.132],[x+.07,-.15,.4]],
+    korean?0x724c36:0xa88570,.65,2.2,x0,undefined,banked,undefined,Math.floor(a/65)*65)
+  b.sweep('chrome',a,z,[[x-.0335,-.013,.42],[x-.032,-.004],[x-.02,0],[x+.022,0],[x+.033,-.004],[x+.0335,-.013,.42]],korean?0xd7c9b5:0xeceef2,1,2,x0,undefined,banked)
+}
+
+function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d:number)=>number){
   const c=b.course,t=c.line.train
-  const x0=siding?(d:number)=>siding===1?sidingAt(c,d):gapAt(c,d)-sidingAt(c,d):second?(d:number)=>gapAt(c,d):offset(0)
+  const x0=axis??(siding?(d:number)=>siding===1?sidingAt(c,d):gapAt(c,d)-sidingAt(c,d):second?(d:number)=>gapAt(c,d):offset(0))
   if(t.code==='Kj'||t.code==='Kn')return tyreGuide(b,a,z,x0)
   if(t.code==='Kk')linearMotor(b,a,z,x0)
   if(t.code==='Kp'){
@@ -196,10 +225,7 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
   if(!bridge)b.sweep('rubber',a,z,[[-1.77,-.42],[1.77,-.42]],0x252226,1,3,x0)
   for(const s of [-1,1]){
     const x=g*s
-    const web=korean?'rail-web':'grime'
-    b.sweep(web,a,z,[[x-.07,-.15,.4],[x-.068,-.132],[x-.012,-.112],[x-.011,-.052],[x-.0335,-.044],[x-.0335,-.013],[x+.0335,-.013],[x+.0335,-.044],[x+.011,-.052],[x+.012,-.112],[x+.071,-.132],[x+.07,-.15,.4]],
-      korean?0x724c36:0xa88570,.65,2.2,x0,undefined,korean,undefined,Math.floor(a/65)*65)
-    b.sweep('chrome',a,z,[[x-.0335,-.013,.42],[x-.032,-.004],[x-.02,0],[x+.022,0],[x+.033,-.004],[x+.0335,-.013,.42]],korean?0xd7c9b5:0xeceef2,1,2,x0,undefined,korean)
+    runningRail(b,a,z,x,x0,korean,korean)
     // The textured bed already shades the rail feet and individual pads.
     if(!(stone&&korean))b.sweep('rubber',a,z,[[x-.135,-.194,.25],[x,-.195,.06],[x+.135,-.194,.25]],0x392c22,1,2,x0,undefined,korean)
   }
@@ -213,10 +239,10 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
     // Long timbers and bearers continue under both rails in a turnout.
     // Skip the overlapping second sleeper instead of drawing two coplanar faces.
     const single=c.track.sections&&sharedRoute(c,d,122)
-    const spread=lead?-c.dir*lead.spread((d-m.d)*c.dir):single?gapAt(c,d):korean&&splitAt(c,d)?sidingAt(c,d)*(second?-1:1):0
+    const spread=axis?0:lead?-c.dir*lead.spread((d-m.d)*c.dir):single?gapAt(c,d):korean&&splitAt(c,d)?sidingAt(c,d)*(second?-1:1):0
     if((single&&second||siding)&&Math.abs(spread)<2.47)return
     const extra=Math.abs(spread)<2.47?spread:0
-    if(concrete&&stone&&t.code==='K1')return lineOneSleeper(b,d,x,extra,g)
+    if(concrete&&stone)return lineOneSleeper(b,d,x,extra,g)
     b.box('sleeper',d,x+extra*.5,-.212,(concrete?2.47:2.26)+Math.abs(extra),.124,concrete?.248:.216,tint(bridge?0x553d32:concrete?0x9e9488:ground?0x716862:0x544f4a,.61+rng()*.42),0,0,roll)
     if(second)return
     for(const side of [-1,1]){
@@ -271,6 +297,7 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
 function tunnel(b:Batch,a:number,z:number,tube:boolean){
   const c=b.course,dim=proportions(c),r=dim.tubeR,cy=dim.cy
   if(!tube&&mountainSection(c,(a+z)/2))return mountainLining(b,a,z,d=>gapAt(c,d))
+  if(c.line.code.startsWith('K'))return seoulTunnel(b,a,z,tube)
   const h=dim.roof,wall=tube?r:dim.side
   const other=(d:number)=>rightEdge(c,d),left=(d:number)=>leftEdge(c,d)
   const pow=(d:number,_x:number,y:number)=>{
@@ -298,25 +325,14 @@ function tunnel(b:Batch,a:number,z:number,tube:boolean){
     })
   }else{
     b.sweep('cement',a,z,[[-wall,-.3,.36],[-wall,.1],[-wall,h-.59],[-wall+.32,h-.25]],0x948884,2.55,1.5,left,pow)
-    // The shuttle tunnels diverge around the high-speed platforms. Keep
-    // the near bore enclosed where the far roof no longer spans the gap.
-    if(c.line.code==='K1G'&&c.nearest((a+z)/2).stop.code==='P144-1'&&other((a+z)/2)>6){
-      b.sweep('cement',a,z,[[2.55,h],[2.26,h-.49],[2.26,-.39]],0x928a85,2.55,1.5,undefined,pow)
-      b.sweep('cement',a,z,[[-2.26,-.39],[-2.26,h-.49],[-2.55,h]],0x948884,2.55,1.5,other,pow)
-    }
     b.sweep('cement',a,z,[[wall-.32,h-.25],[wall,h-.59],[wall,.1],[wall,-.3,.36]],0x928a85,2.55,1.5,other,pow)
     b.sweep('liner',a,z,[[-wall+.25,h-.22,.57],[1.94,h],[wall+32,h+.55,.56]],0x868178,2.55,2.25,left,pow)
     b.sweep('liner',a,z,[[-2.3,h-.015,.57],[wall-.24,h-.21,.57]],0x766e62,2.55,2.25,other,pow)
     b.sweep('bed',a,z,[[.75,-.355],[wall+1,-.355]],0x575450,3.4)
-    const korean=c.line.code.startsWith('K')
-    interval(a,z,korean?6:4.4,(d,i)=>{
+    interval(a,z,4.4,(d,i)=>{
       const x=other(d)/2
       if(x>1.83&&!splitAt(c,d)){
-        b.box('column',d,x,h/2-.27,korean?.4:.28,h+.22,korean?.52:.26,korean?0x918e82:0x494746)
-        if(korean){
-          b.box('cement',d,x,h-.56,.63,.94,.77,0x888982)
-          for(let j=0;j<4;j++)b.box('paint',d,x,.46+j*.16,.404,.144,.524,j%2?0x262719:0xe1b23c)
-        }
+        b.box('column',d,x,h/2-.27,.28,h+.22,.26,0x494746)
         b.box('base',d,x,h-.39,.56,.26,.42,0x5a5149)
         if(i%4===1)b.box('paint',d,x,.81,.306,.116,.274,0xbaa266)
         b.box('base',d,x,h-.24,other(d)+wall*2,.23,.24,0x443e38)
@@ -353,7 +369,7 @@ function tunnel(b:Batch,a:number,z:number,tube:boolean){
     b.box('base',d,x-s*.09,y,.07,.12,.022,0x6d7275)
     if(i%2===0)b.box('dim',d,-1.73,.09,.085,.1,.14,0xffdab1)
   },1.25)
-  if(!c.line.code.startsWith('K'))interval(a,z,50,(d)=>{
+  interval(a,z,50,(d)=>{
     const x=intervalX(-1,d)+.34
     const km=Math.floor(c.chainage(d)/100)
     const key=plate(b.kit,'km'+km,(km/10).toFixed(1))
@@ -361,19 +377,6 @@ function tunnel(b:Batch,a:number,z:number,tube:boolean){
     b.box('paint',d,x,1.83,.38,.22,.045,0x433f39)
     b.face(key,d-.026,x,1.83,.35,.185,0)
   })
-  if(c.line.code.startsWith('K')){
-    // Seoul-style wall-mounted service walkway, power cabinets and repeater lamps.
-    const x=-wall+(tube?.74:.48)
-    b.sweep('cement',a,z,[[x-.46,.26],[x+.34,.26],[x+.34,-.23]],0x73726c,1,3,left)
-    b.sweep('paint',a,z,[[x+.22,.265],[x+.33,.265]],0xe8be32,1,3,left)
-    interval(a,z,24,d=>{
-      if(left(d))return
-      b.box('steel',d,x,1.17,.31,1.46,.82,0x8e948d)
-      b.box('paint',d,x+.162,1.54,.035,.16,.45,0xd4a72a)
-      b.box('lamp',d,x+.21,2.76,.06,.19,.53,0xc1ffd1)
-    })
-    return
-  }
   interval(a,z,137.5,d=>{
     const x=1.8
     b.box('rubber',d,x,1.56,.21,.63,.125,0x151719)
@@ -426,7 +429,11 @@ function viaduct(b:Batch,a:number,z:number){
   const openBank=/^K[1c-fhi]/.test(c.line.code)&&!c.track.water?.some(([q,r])=>mid>q-30&&mid<r+30)
     &&!jungangViaduct(b,a,z)
   const yard=c.nearest(mid)
-  if(hanLayout(c,mid))return
+  if(c.line.code==='Kc'&&yard.stop.name==='용산'){
+    const at=(mid-yard.d)*c.dir
+    if(at>=-965&&at< -185)return
+  }
+  if(hanLayout(c,mid)||oryuSection(c,mid))return
   if(openBank&&yard.stop.name==='용산'&&Math.abs(mid-yard.d)<490){
     const width=34+Math.max(0,27-Math.abs(mid-yard.d)/10)
     b.sweep(ballast(b.kit),a,z,[[-width,-.72,.33],[-width*.7,-.61,.54],[-4,-.59,.88],[4,-.56,.89],[width*.7,-.61,.51],[width,-.7,.37]],0xc6c0b9,1.48)
@@ -461,8 +468,12 @@ function viaduct(b:Batch,a:number,z:number){
       }
     }
   }
-  b.sweep('cement',a,z,[[-2.72,-1.33],[-2.72,-.35],[-2.6,-.35],[2.52,-.35],[2.52,-1.33]],0xacaaa2,2)
-  b.sweep('cement',a,z,[[-2.52,-1.33],[-2.52,-.35],[2.72,-.35],[2.72,-1.33]],0xacaaa2,2,3.2,d=>rightEdge(c,d))
+  if(c.line.code==='K1'&&yard.layout==='twin'){
+    gyeonginBed(b,a,z,d=>leftEdge(c,d),d=>rightEdge(c,d))
+  }else{
+    b.sweep('cement',a,z,[[-2.72,-1.33],[-2.72,-.35],[-2.6,-.35],[2.52,-.35],[2.52,-1.33]],0xacaaa2,2)
+    b.sweep('cement',a,z,[[-2.52,-1.33],[-2.52,-.35],[2.72,-.35],[2.72,-1.33]],0xacaaa2,2,3.2,d=>rightEdge(c,d))
+  }
   for(const side of [-1,1]){
     const edge=side*2.48
     const x0=side===-1?(d:number)=>leftEdge(c,d):(d:number)=>rightEdge(c,d)
@@ -492,6 +503,8 @@ function viaduct(b:Batch,a:number,z:number){
   }
   if(c.line.code.startsWith('K')){
     supports(a,z,d=>{
+      const crossing=gaebongAt(c,d)
+      if(crossing)return support(b,d,crossing.roads.map(x=>x(d)),crossing.left(d)-2.41,crossing.right(d)+2.41)
       if(c.line.code==='K9'&&yard.stop.code==='901'&&(d-yard.d)*c.dir < -70)return
       const rails=sharedRoute(c,d)?[0]:[0,gapAt(c,d)]
       if(splitAt(c,d))rails.push(sidingAt(c,d),gapAt(c,d)-sidingAt(c,d))
@@ -540,7 +553,9 @@ function portal(b:Batch,d:number,narrow:boolean){
 }
 export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   const b=new Batch(c,kit,'Track '+Math.round(a))
-  const buffer=bufferSite(c)
+  // At Incheon each of the three roads has a different end point.
+  const turn=incheonStart(c)
+  const buffer=turn===undefined?bufferSite(c):undefined
   if(buffer){
     const edge=buffer.face+buffer.dir*2.4
     if(buffer.dir>0)z=Math.min(z,edge)
@@ -549,6 +564,14 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
     if(buffer.face>=a&&buffer.face<z)endOfTrack(b,buffer,gapAt(c,buffer.face))
   }
   const split:number[]=[a,z]
+  if(turn!==undefined&&turn>a&&turn<z)split.push(turn)
+  const gaebong=getGaebong(c)
+  if(gaebong)for(const d of [gaebong.a,gaebong.z])if(d>a&&d<z)split.push(d)
+  const fork=guroBounds(c),guil=guilLimits(c)
+  for(const d of [...guroLimits(c),...oryuLimits(c)])if(d>a&&d<z)split.push(d)
+  for(const zone of [fork,guil])if(zone)for(const d of [zone.a,zone.b])if(d>a&&d<z)split.push(d)
+  const ydp=c.line.code.startsWith('K1')&&c.stations.find(s=>s.stop.code==='139')
+  if(ydp)for(const d of [ydp.d-475,ydp.d+475])if(d>a&&d<z)split.push(d)
   const sea=yeongjongSpan(c)
   const shuttle=c.line.code==='K1G'?c.stations.find(s=>s.stop.code==='P144-1'):undefined
   const hall=shuttle&&gwangmyeongLayout(shuttle.d,c.dir)
@@ -561,8 +584,12 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   for(const section of c.track.sections??[]){
     if(section.single)for(const d of section.single)if(d>a&&d<z)split.push(d)
   }
+  if(c.line.code==='Kc'){
+    const ys=c.stations.find(st=>st.stop.name==='용산')
+    if(ys)for(const d of [ys.d-c.dir*965,ys.d-c.dir*185])if(d>a&&d<z)split.push(d)
+  }
   const han=c.track.han
-  if(han)for(const d of [han.north,han.south,han.yongsan-c.dir*650,han.noryangjin+c.dir*460])if(d>a&&d<z)split.push(d)
+  if(han)for(const d of [han.north,han.south,han.yongsan-c.dir*650,han.yongsan-c.dir*260,han.yongsan-c.dir*180,han.noryangjin+c.dir*460])if(d>a&&d<z)split.push(d)
   const transitions:number[]=[]
   if(c.line.code==='T'||/^K[2347]$/.test(c.line.code))for(const span of spans(c))if(span.truss||c.line.code!=='T')for(const d of [span.a,span.b])if(d>a&&d<z)split.push(d)
   for(const st of c.stations){
@@ -590,15 +617,30 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
     const st=c.nearest(mid),inPlatform=Math.abs(st.d-mid)<platformReach(c,st,mid-st.d)
     const underground=c.tunnel(mid)
     const tube=isTube(c,mid)
+    if(gaebong&&mid>=gaebong.a&&mid<=gaebong.z){
+      for(const axis of gaebong.roads)rails(b,start,end,Math.abs(axis(mid))>2.47,0,axis)
+      gaebongJunction(b,start,end,gaebong,runningRail)
+      viaduct(b,start,end)
+      continue
+    }
+    if(turn!==undefined&&(mid-turn)*c.dir>=0){incheonTrack(b,start,end,rails);continue}
     rails(b,start,end,false)
+    if(guil&&mid>=guil.a&&mid<=guil.b){guilTrack(b,start,end,guil);continue}
+    if(fork&&mid>=fork.a&&mid<=fork.b){guroJunction(b,start,end,fork);continue}
+    if(guroYard(b,start,end,inPlatform))continue
+    if(ydp&&Math.abs(mid-ydp.d)<475){
+      yeongdeungpoYard(b,ydp,start,end)
+      if(Number(ydp.platform)<5)rails(b,start,end,true)
+      continue
+    }
     if(hall&&mid>=hall.start&&mid<=hall.end){
       rails(b,start,end,true)
       continue
     }
     if(han)parallelTracks(b,start,end,inPlatform)
     if(splitAt(c,mid)){
-      if(!underground&&!inPlatform)b.sweep('cement',start,end,[[-2.42,-1.33],[-2.42,-.36],[2.42,-.36],[2.42,-1.33]],0xacaaa2,2,3,d=>sidingAt(c,d))
-      if(!underground&&!inPlatform)b.sweep('cement',start,end,[[-2.42,-1.33],[-2.42,-.36],[2.42,-.36],[2.42,-1.33]],0xacaaa2,2,3,d=>gapAt(c,d)-sidingAt(c,d))
+      if(!underground&&!inPlatform&&!(c.line.code==='K1'&&st.layout==='twin'))b.sweep('cement',start,end,[[-2.42,-1.33],[-2.42,-.36],[2.42,-.36],[2.42,-1.33]],0xacaaa2,2,3,d=>sidingAt(c,d))
+      if(!underground&&!inPlatform&&!(c.line.code==='K1'&&st.layout==='twin'))b.sweep('cement',start,end,[[-2.42,-1.33],[-2.42,-.36],[2.42,-.36],[2.42,-1.33]],0xacaaa2,2,3,d=>gapAt(c,d)-sidingAt(c,d))
       rails(b,start,end,true,1)
       rails(b,start,end,true,2)
     }
@@ -614,6 +656,8 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   switches(b,a,z,d=>gapAt(c,d),d=>sidingAt(c,d))
   wayside(b,a,z)
   terminalMarkers(b,a,z)
+  oryuYard(b,a,z)
+  yongsanFlyover(b,a,z)
   if(c.track.han){
     yardSupplies(b,a,z)
     noryangjinMarket(b,a,z)
@@ -672,22 +716,27 @@ function parallelTracks(b:Batch,a:number,z:number,station:boolean){
       }
     }
   }
+  // The upper roads and their overhead fittings are drawn by the
+  // flyover model up to the throat of the eastern platform pair.
+  const active=(i:number)=>i===layout.pair||i===layout.pair+1
+  const lower=(i:number)=>{
+    if(layout.y< -260&&layout.y>=-650)return active(i)
+    if(layout.y>=-260&&layout.y< -180)return active(i)||Math.floor(i/2)!==(layout.pair===0?4:layout.pair===2?3:0)
+    return true
+  }
   for(let i=0;i<roads(mid).length;i++){
-    if(i===layout.pair||i===layout.pair+1)continue
+    if(active(i)||!lower(i))continue
     const axis=(d:number)=>roads(d)[i]
     const anchor=i===14?1:i===15?5:i<6?(i<layout.pair?layout.pair:layout.pair+1):i<10-layout.pair?0:5
     if([a,mid,z].every(d=>Math.abs(axis(d)-roads(d)[anchor])<.026))continue
-    if(!deck){
-      b.sweep(ballast(b.kit),a,z,[[-1.91,-.46,.56],[-1.35,-.24],[1.35,-.24],[1.91,-.46,.56]],0xcfc6b9,1.83,2.5,axis)
-    }
+    if(!deck)trackBed(b,a,z,axis,false,1)
     for(const s of [-1,1]){
       const q=s*.751
-      b.sweep('rail-web',a,z,[[q-.067,-.152],[q-.0335,-.02],[q+.0335,-.02],[q+.067,-.152]],
-        0x714a35,1,2.5,axis,undefined,false,undefined,Math.floor(a/65)*65)
-      b.sweep('chrome',a,z,[[q-.0335,-.017],[q-.032,0],[q+.032,0],[q+.0335,-.017]],0xd7ccc2,1,2.5,axis)
+      runningRail(b,a,z,q,axis,true,!deck)
       if(deck)b.sweep('steel',a,z,[[q*.65-.036,-.156],[q*.65-.036,-.04],[q*.65+.036,-.04],[q*.65+.036,-.156]],0x735541,1,2,axis)
     }
-    interval(a,z,.673,d=>b.box('sleeper',d,axis(d),-.21,2.35,.12,.22,deck?0x593f31:0x8f8171))
+    if(deck)interval(a,z,.673,d=>b.box('sleeper',d,axis(d),-.21,2.35,.12,.22,0x593f31))
+    else interval(a,z,.625,d=>lineOneSleeper(b,d,axis(d),0,.751))
     aerial(b,a,z,axis)
   }
   if(station)return
@@ -697,7 +746,7 @@ function parallelTracks(b:Batch,a:number,z:number,station:boolean){
     if(Math.abs((d-c.track.han!.noryangjin)*c.dir+130)<16)return
     const fromHall=Math.abs(d-c.track.han!.yongsan)
     if(fromHall>105&&fromHall<174)return
-    const p=roads(d)
+    const p=roads(d).filter((_,i)=>lower(i))
     if(deck)hanSupport(b,d,p)
     else support(b,d,p,Math.min(...p)-2.64,Math.max(...p)+2.64)
   })

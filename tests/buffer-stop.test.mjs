@@ -7,7 +7,7 @@ import {bufferSite,bufferStop} from '../src/scene/buffer-stop.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {gapAt,trackSection} from '../src/scene/way.ts'
 
-const ends=[['K9',-1,43.1],['Kd',1,61.1],['Kk',-1,5.135],['KjD',1,9.23]]
+const ends=[['K1',1,18.2],['K9',-1,43.1],['Kd',1,61.1],['Kk',-1,5.135],['KjD',1,9.23]]
 function course(key,dir){
   const line=key==='K9X'?db.K9:db[key]
   const {plan,tracks}=departure(db,key,dir>0?0:line.stops.length-1,dir)
@@ -39,7 +39,7 @@ test('Track chunks draw the pads once and terminate at the back of the frame',t=
   t.mock.method(Batch.prototype,'box',function(key,d,x,y,w,h,l){
     if(key==='rubber'&&w===.34&&l===.178)pads.push({x,d,l})
   })
-  for(const [key,dir] of [...ends,['K9',1]]){
+  for(const [key,dir] of [...ends.filter(([key])=>key!=='K1'),['K9',1]]){
     const c=course(key,dir)
     const site=bufferSite(c)
     const {face}=site

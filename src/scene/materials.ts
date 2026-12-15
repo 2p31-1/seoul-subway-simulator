@@ -64,7 +64,7 @@ function sleeperMaterial(patina:T.Texture){
           float pad=1.-smoothstep(.10,.17,bleed);
           float soiling=smoothstep(.13,.32,dust)*(.38+.62*edge);
           float oil=(1.-smoothstep(.04,.38,abs(vTie.x)+.37*(pore-.2)))*smoothstep(.15,.30,dust);
-          diffuseColor.rgb*=mix(vec3(1.,.94,.88),vec3(.65,.41,.26),rust);
+          diffuseColor.rgb*=mix(vec3(1.,.97,.92),vec3(.68,.46,.30),rust);
           diffuseColor.rgb*=1.-.26*pad-.30*soiling-.44*oil;
           diffuseColor.rgb*=mix(vec3(1.),vec3(.87,.78,.68),side);
         }
@@ -257,7 +257,7 @@ export class Surfaces{
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
         vec3 plate=texture2D(map,vMapUv).rgb;
         float oxide=smoothstep(.034,.105,plate.g);
-        diffuseColor.rgb*=mix(vec3(.57,.49,.44),vec3(1.32,1.38,1.47),oxide);
+        diffuseColor.rgb*=mix(vec3(.51,.47,.42),vec3(1.16,1.26,1.35),oxide);
       `)
     }
     this.set('column',new T.MeshStandardMaterial({roughness:.83}))
