@@ -257,9 +257,9 @@ export class RailWorld {
   focusDispatch(){
     if(!this.dispatch)return
     this.desk=true
-    const six=this.course.line.code==='K6',two=this.course.line.code.startsWith('K2')
-    this.rot={x:six?-.74:two?-.75:-.85,y:six?-.086:-.166}
-    this.fov=six?-30:two?-36:-39
+    const six=this.course.line.code==='K6'
+    this.rot={x:six?-.724:-.75,y:six?-.076:-.166}
+    this.fov=six?-34:-36
   }
   reset(){
     this.desk=false

@@ -101,7 +101,8 @@ export function metroTgis(p:Ctx,f:TrainSpec,next:string,number:string,speed:numb
   }
   for(const [i,s] of ['편성','좌문','우문','역행','제동',two?'출입':'닫힘',two?'운행':'비상'].entries())
     label(p,s,27,i===0?90:i<3?104+i*19:100+i*24,15,white,47)
-  const call=display?.calls.find(c=>c.name===next&&(c.departure||c.arrival)>=display.now-30)
+  const call=display?.callIndex!==undefined?display.calls[display.callIndex]:
+    display?.calls.find(c=>c.name===next&&(c.departure||c.arrival)>=display.now-30)
   const row=call?[next,'도착 '+(call.arrival?time(call.arrival):'—'),'출발 '+(call.departure?time(call.departure):'—')]:
     [next,stopped?'정차 중':'운행 중',left?'왼쪽 열림':right?'오른쪽 열림':'닫힘']
   row.forEach((s,i)=>cell(4+i*168,265,167,29,s,'#113b5b',gold,18))
@@ -136,10 +137,23 @@ export function tracePosition(loop:boolean,count:number,position:number){
   return {x,y,a:0}
 }
 
+// The two Eungam calls occupy one physical point. Draw the one-way
+// loop first, then follow the trunk across two rows to Sinnae.
+export function eungamPosition(count:number,position:number){
+  if(position<6){
+    const a=position*Math.PI/3,r=91
+    return {x:148+r*Math.cos(a),y:277-r*Math.sin(a),a:-a-Math.PI/2}
+  }
+  const u=(position-6)/(count-7)*(506*2+95*Math.PI)
+  if(u<=506)return {x:239+u,y:277,a:0}
+  const t=Math.min(Math.PI,(u-506)/95)
+  return {x:745+95*Math.sin(t)-Math.max(0,u-506-95*Math.PI),y:372-95*Math.cos(t),a:t}
+}
+
 export function trafficDisplay(p:Ctx,code:string,dispatch:CabDisplay){
   const {stations,position,others,dir,number}=dispatch
   const n=stations.length,loop=code==='K2',line=stock[code.slice(0,2)][2]
-  const point=(i:number)=>tracePosition(loop,n,i)
+  const point=(i:number)=>code==='K6'?eungamPosition(n,i):tracePosition(loop,n,i)
   const route=loop?'2호선  '+(dir===1?'내선순환':'외선순환'):code[1]+'호선  '+(stations[dir===1?n-1:0]||'')+' 방면'
   rect(p,0,0,896,594,'#101b3f')
   rect(p,0,0,896,53,'#15254a')
@@ -159,11 +173,13 @@ export function trafficDisplay(p:Ctx,code:string,dispatch:CabDisplay){
   }
   p.stroke()
   for(let i=0;i<n;i++){
+    if(code==='K6'&&!i)continue
     const q=point(i)
     disc(p,q.x,q.y,6,white);disc(p,q.x,q.y,3.6,line)
     p.save()
     const side=Math.abs(Math.sin(q.a))>.38
-    if(!loop&&side)p.translate(q.x+(q.x<448?-43:43),q.y)
+    if(code==='K6'&&i<6)p.translate(q.x+(i===3?-13:0),q.y+(i<3?-35:35))
+    else if(!loop&&side)p.translate(q.x+(q.x<448?-43:43),q.y)
     else p.translate(q.x+Math.sin(q.a)*39,q.y-Math.cos(q.a)*39)
     p.rotate(side&&loop?-.8:-.49)
     label(p,stations[i],0,0,n>47?13:15,white,n>30?51:72,500)
@@ -181,7 +197,7 @@ export function trafficDisplay(p:Ctx,code:string,dispatch:CabDisplay){
     p.restore()
   }
   for(const train of others)marker(train.position,train.dir,false)
-  marker(position,dir,true)
+  marker(position,dispatch.markerDir??dir,true)
   const tabs=['열차위치','운행시간','열차정보','운행공지','운행기록','환경설정','화면전환']
   tabs.forEach((s,i)=>{
     rect(p,4+i*127,535,124,54,i?'#293c65':'#2276ac',6)
@@ -193,15 +209,17 @@ export function runCard(p:Ctx,display:CabDisplay,next:string,code:string){
   label(p,display.calls.length?'열차 운전시각표':'정차역 일람표',152,31,25,ink)
   label(p,'열차번호   '+display.number,152,65,18,ink)
   const free=!display.calls.length
-  const arr=free?display.stations.map(name=>({name,arrival:0,departure:0})):display.calls
+  const arr=free?(display.itinerary??display.stations).map(name=>({name,arrival:0,departure:0})):display.calls
   if(free){
-    if(display.dir<0)arr.reverse()
-    if(code==='K2')arr.push(...arr.slice(0,16))
+    if(!display.itinerary){
+      if(display.dir<0)arr.reverse()
+      if(code==='K2')arr.push(...arr.slice(0,16))
+    }
     label(p,'자유 운전   ·   지정 시각표 없음',152,572,15,ink)
   }
   const i=arr.findIndex(c=>c.name===next&&(free||(c.departure||c.arrival)>=display.now-60))
-  const selected=i<0?arr.findLastIndex(c=>c.name===next):i
-  const first=Math.max(0,code.startsWith('K2')?Math.min(selected-3,arr.length-16):selected-3)
+  const selected=display.callIndex??(i<0?arr.findLastIndex(c=>c.name===next):i)
+  const first=Math.max(0,Math.min(selected-3,arr.length-16))
   const lines=arr.slice(first,first+16)
   for(const [i,s] of ['역  명','도  착','출  발'].entries())label(p,s,53+i*98,102,16,ink)
   lines.forEach((c,i)=>{

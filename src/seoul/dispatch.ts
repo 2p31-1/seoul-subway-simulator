@@ -6,7 +6,8 @@ export type CabDisplay={
   stations:string[],position:number,dir:Dir,
   others:{number:string,position:number,dir:Dir}[],
   calls:{name:string,arrival:number,departure:number}[],
-  number:string,now:number,ato:boolean
+  number:string,now:number,ato:boolean,
+  callIndex?:number,itinerary?:string[],markerDir?:Dir
 }
 
 // Use the timetable's original indices. Line 2 in the physics engine is
@@ -45,11 +46,12 @@ export class Dispatch {
       const [,arrival,departure]=service.times[s.i]
       return {name:s.stop.name,arrival,departure}
     }):[]
-    this.data={stations:names,calls,number:train?.number??line.train.number,position:0,dir,others:[],now:0,ato:false}
+    this.data={stations:names,calls,itinerary:sim.calls.map(s=>s.stop.name),number:train?.number??line.train.number,position:0,dir,others:[],now:0,ato:false}
   }
   async load(sim:Simulation){
     const service=sim.plan.service
-    const day=new Date(sim.environmentStart+32400000).getUTCDay()
+    // A Seoul operating day ends at 03:00 local time.
+    const day=new Date(sim.environmentStart+6*3600000).getUTCDay()
     this.runs=service?.runs??await readRuns(sim.plan.line.code,Number(day===0||day===6)).catch(()=>[])
   }
   update(sim:Simulation){
@@ -57,7 +59,13 @@ export class Dispatch {
     const a=sim.course.before(sim.position),b=sim.course.stations[a.index+1]
     const t=clamp((sim.position-a.d)/(b.d-a.d),0,1)
     const p=this.indices[a.i]
-    d.position=this.loop?(p+d.dir*t+this.loop)%this.loop:p+(this.indices[b.i]-p)*t
+    // On Line 6 an inbound train first reaches Eungam (6) via Saejeol
+    // and then goes round the loop in the same direction as outbound trains.
+    const inbound=sim.plan.line.code==='K6'&&d.dir<0
+    const q=inbound&&a.i===7?6:this.indices[b.i]
+    d.position=this.loop?(p+d.dir*t+this.loop)%this.loop:p+(q-p)*t
+    d.markerDir=inbound&&a.i<=6?1:d.dir
+    d.callIndex=sim.calls.indexOf(sim.stopped?sim.current:sim.target)
     d.ato=sim.ato
     const clock=(sim.environmentStart/1000+32400+sim.elapsed)%86400
     d.now=Math.floor(sim.plan.service?sim.serviceTime:clock<10800?clock+86400:clock)

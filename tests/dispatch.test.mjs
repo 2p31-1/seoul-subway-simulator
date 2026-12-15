@@ -67,3 +67,38 @@ test('Scheduled dispatch holds for departure and displays canonical stations on 
     assert.ok((d.update(s).position-index)*dir>0)
   }
 })
+test('Both Line 5 branches share approaching trains up to Gangdong without offering false destinations',async()=>{
+  const {corridorRuns}=await import('../src/seoul/service.ts')
+  for(const day of [0,1]){
+    const all=JSON.parse(gunzipSync(readFileSync(new URL('../public/data/service/K5-'+day+'.bin',import.meta.url))))
+    for(const key of ['K5','K5M']){
+      const runs=corridorRuns(all,key),boardable=all.filter(r=>r[2]===key)
+      assert.equal(db[key].stops[38][1],'강동')
+      assert.equal(new Set(runs.map(r=>r[0])).size,runs.length)
+      assert.ok(runs.length>boardable.length+100)
+      for(const r of runs.filter(r=>r[2]!==key)){
+        assert.ok(r[4].every(([id])=>id<=38))
+        const end=r[4].at(-1)
+        assert.equal(estimate(r,(end[2]||end[1])+1,0),undefined)
+      }
+      for(const dir of [1,-1]){
+        const choices=departures(runs,key,15,dir,day)
+        assert.equal(choices.length,departures(boardable,key,15,dir,day).length)
+        assert.ok(choices.every(b=>b.run[2]===key))
+      }
+    }
+  }
+})
+test('Reverse Line 6 uses the last trunk segment before entering the one-way loop',()=>{
+  const s=play('K6',-1,9)
+  const d=new Dispatch(s,seoulNetwork(db))
+  const steps=s.course.stations
+  const at=i=>steps.find(p=>p.i===i).d
+  s.position=(at(7)+at(6))/2
+  assert.ok(Math.abs(d.update(s).position-6.5)<1e-6)
+  assert.equal(d.update(s).markerDir,-1)
+  s.position=(at(6)+at(5))/2
+  assert.ok(Math.abs(d.update(s).position-.5)<1e-6)
+  assert.equal(d.update(s).markerDir,1)
+  assert.deepEqual(d.update(s).itinerary.slice(-7),['응암','역촌','불광','독바위','연신내','구산','응암'])
+})

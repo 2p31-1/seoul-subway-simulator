@@ -50,3 +50,15 @@ test('only one occurrence is highlighted in a schedule with a repeated station',
   assert.ok(free.words.includes('역촌'))
   assert.ok(!free.words.some(s=>s.includes(':')))
 })
+test('Eungam loop joins the trunk and both visits share one station label',async()=>{
+  const {eungamPosition}=await import('../src/train/metro-display.ts')
+  const stations=db.K6.stops.map(s=>s[1]),n=stations.length
+  const a=eungamPosition(n,0),b=eungamPosition(n,6)
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<1e-6)
+  const p=context()
+  trafficDisplay(p,'K6',{stations,position:6.5,others:[],number:'S6102',dir:-1,now:30000})
+  assert.equal(p.words.filter(w=>w==='응암').length,1)
+  const q=context()
+  runCard(q,{number:'S6102',calls:[],itinerary:['응암','역촌','불광','독바위','연신내','구산','응암'],callIndex:6,dir:-1},'응암','K6')
+  assert.equal(q.highlights[0].y,119+6*28)
+})

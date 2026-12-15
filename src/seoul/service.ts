@@ -13,14 +13,29 @@ export const local=(r:Run)=>r[1].startsWith('일반')
 export const corridor=(key:string)=>key==='K9X'?'K9':key
 export const available=(key:string)=>/^K[1-9a-fhi]/.test(key)&&key!=='KcD'
 
+// The two Line 5 files share indices up to Gangdong and diverge after it.
+// Keep the other branch visible on the shared trunk, but never offer a
+// truncated run for boarding or interpolate it onto the wrong platform.
+export function corridorRuns(data:Run[],key:string){
+  const base=data.filter(r=>r[2]===corridor(key))
+  if(key!=='K5'&&key!=='K5M')return base
+  const numbers=new Set(base.map(r=>r[0]))
+  for(const [id,type,other,dir,calls] of data){
+    if(other===key||numbers.has(id)||!other.startsWith('K5'))continue
+    const shared=calls.filter(([i])=>i<=38)
+    if(shared.length>1)base.push([id,type,other,dir,shared])
+  }
+  return base
+}
+
 export async function readRuns(key:string,day:number){
   const data:Run[]=JSON.parse(new TextDecoder().decode(await unzip('/data/service/'+key.slice(0,2)+'-'+day+'.bin')))
-  return data.filter(r=>r[2]===corridor(key))
+  return corridorRuns(data,key)
 }
 export function departures(runs:Run[],key:string,index:number,dir:Dir,day:number){
   const station=index+Number(key==='K9X')
   return runs.flatMap(run=>{
-    if(run[3]!==dir||key==='K9X'&&local(run))return []
+    if(run[2]!==corridor(key)||run[3]!==dir||key==='K9X'&&local(run))return []
     const at=run[4].findIndex(([i,a,b],j)=>i===station&&(a||!j)&&b)
     return at<0?[]:[{run,at,day,runs}]
   }).sort((a,b)=>a.run[4][a.at][2]-b.run[4][b.at][2])
