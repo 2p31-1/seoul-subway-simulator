@@ -4,6 +4,8 @@
 
 ## 입력 파일
 
+- [소상공인시장진흥공단 상가(상권)정보](https://www.data.go.kr/data/15083033/fileData.do) 2026년 9월 말 전국 CSV 압축 파일을 `.cache/sbiz-20260930.zip`으로 준비합니다. 건물과 도로 추출을 마친 뒤 같은 OSM 자료로 상가와 도로 시설을 생성합니다. Python 3.11 이상, osmium 4, Shapely 2를 사용합니다.
+
 - [Geofabrik 대한민국 추출본](https://download.geofabrik.de/asia/south-korea.html)을 `.cache/korea.osm.pbf`로 준비합니다. 2026년 12월의 OSM 관계 ID와 정차점에 맞췄습니다. 이후 추출본에서는 관계와 역 순서를 확인합니다.
 - [서울교통공사 역사심도정보](https://data.seoul.go.kr/dataList/OA-13305/F/1/datasetView.do)의 277행 CSV를 CP949로 저장합니다. 지반고와 레일면고에서 100.3 m를 빼 해발고도로 바꿉니다.
 - `RAIL_TOOLS`에는 RailNetwork-Tools 루트를 지정합니다. 역번호와 배선도는 읽기 전용으로 불러옵니다. 시간표는 별도 작업 사본에서 해당 프로젝트의 변환기로 `timetable/timetables/latest`의 엑셀을 변환합니다. `timetable/convert_all.sh`의 노선별 변환과 서울 급행 상하행 병합 절차를 참고합니다. 배포 작업은 필요 없습니다.
@@ -21,6 +23,8 @@ python scripts/seoul/timetable.py "$CONVERTED"
 python scripts/seoul/map.py .cache/korea.osm.pbf
 python scripts/seoul/buildings.py .cache/korea.osm.pbf
 python scripts/seoul/roads.py .cache/korea.osm.pbf
+python scripts/seoul/road-features.py .cache/korea.osm.pbf
+python scripts/seoul/shopfronts.py .cache/korea.osm.pbf .cache/sbiz-20260930.zip
 python scripts/seoul/powerlines.py .cache/korea.osm.pbf
 python scripts/seoul/yards.py .cache/korea.osm.pbf
 python scripts/seoul/satellite.py dem
@@ -105,6 +109,18 @@ node --test tests/intercity-data.test.mjs tests/conventional-model.test.mjs test
 ```
 
 일반열차와 고속열차의 정차 시각은 노선도에서 탑승하는 수도권 전철 시각표와 별도입니다. 분기역을 벗어나 다른 노선으로 계속 운행하는 모습은 표시하지 않습니다.
+
+## 구조물과 지형 검사
+
+```sh
+node scripts/seoul/audit-curves.mjs --services
+node scripts/seoul/audit-gradients.mjs
+node scripts/seoul/audit-structures.mjs
+node scripts/seoul/audit-ocs.mjs
+node scripts/seoul/audit-road-grade.mjs
+```
+
+각 명령은 계통과 방향별로 JSON 행을 출력합니다. 곡선 검사는 동일한 운행 경로에서 보정 전후의 4m당 방향 변화와 횡이동을 비교합니다. 구조 검사는 지정한 고가와 교량의 상판, 받침, 방음벽 등 연결점을, 가선 검사는 접촉선과 집전판 위치를 비교합니다. 도로는 지상 선로 근처의 경사율(%), 동일한 노드의 높이 차와 도로 중심의 지표면 침범을 셉니다. 철로의 구배 단위는 ‰입니다. 서로 다른 운행 조건에서 같은 구간을 여러 번 검사할 수 있습니다.
 
 ## 주야간 비교
 
