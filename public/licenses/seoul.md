@@ -94,3 +94,9 @@
 - [전기버스](https://www.etnews.com/20220418000180), [쏘나타 택시](https://www.hyundai.com/kr/ko/e/vehicles/sonata-taxi/intro), [싼타페](https://www.hyundai.com/kr/ko/e/vehicles/santafe/intro), [구로구 동시 보행신호](https://www.guro.go.kr/www/selectBbsNttView.do?bbsNo=665&key=1793&nttNo=210531&pageIndex=17&pageUnit=10)를 참고했습니다. 신호 주기와 교통량은 추정입니다.
 - [서울시 5호선 전동차](https://mediahub.seoul.go.kr/archives/2003699), [차량 사진](https://www.redaily.co.kr/news/articleView.html?idxno=2761), [코레일 좌석](https://info.korail.com/info/selectBbsNttView.do?bbsNo=199&key=911&nttNo=15924), [구형 객실](https://commons.wikimedia.org/wiki/File:Korail5109_inner.jpg), [신형 객실](https://commons.wikimedia.org/wiki/File:20260905_31234편성_내부.jpg)을 참고했습니다. 일부 차량은 인접 편성의 형식을 사용합니다.
 - 객실 LCD는 [용산](https://www.youtube.com/watch?v=KwMqnVzstEk&t=22s), [강남](https://www.youtube.com/watch?v=B33AjuvCv4U&t=4s), [수서](https://www.youtube.com/watch?v=Ll-mICu7-QQ&t=3s), [동작](https://www.youtube.com/watch?v=JFPudC1PYYY&t=7s), [노원](https://www.youtube.com/watch?v=48NcSGa1jCY&t=71s), [암사](https://www.youtube.com/watch?v=wAvtx0caH6Q&t=2s) 영상을 참고했습니다. 표시 간격과 차량 세대별 세부 항목은 추정입니다. 선행·후속 열차는 [S-NAVI 소개](https://www.kric.go.kr/jsp/board/portal/sub01/railNewsDetail.jsp?p_id1=M01060101&p_id2=619782&p_id3=2025.03.20)를 참고해 저장 시각표를 보간했습니다.
+
+## 일반열차와 고속열차 자료
+
+[한국철도공사 열차운임 및 시간표](https://info.korail.com/info/contents.do?key=857)의 2026년 11월 3일 적용 자료에서 무궁화호, ITX-새마을, KTX, KTX-산천, KTX-이음, KTX-청룡의 열차번호 733개와 정차 시각 2,750건을 추렸습니다. 복합열차 번호를 유지하고 원본 엑셀 파일은 포함하지 않았습니다.
+
+[차량 소개](https://info.korail.com/info/contents.do?key=847), [일반열차](https://info.korail.com/info/contents.do?key=1507), [KTX-이음](https://info.korail.com/info/contents.do?key=1505), [KTX-청룡](https://info.korail.com/info/contents.do?key=2731), [통과 영상](https://www.youtube.com/watch?v=0OUkAdWoBJQ)을 참고해 배경용 차량을 제작했습니다. 무궁화호는 8200호대 기관차와 객차 6량으로 통일했고, 도색과 객차별 길이, 지붕 설비 위치에는 추정이 포함됩니다.
