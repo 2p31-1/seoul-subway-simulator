@@ -30,6 +30,8 @@
 #state-pill i{width:6px;height:6px;border-radius:50%;background:#58e0a8;box-shadow:0 0 8px #58e0a88c}
 #state-pill.alarm{color:#ff976d}
 #state-pill.alarm i{background:#ff7749;box-shadow:0 0 9px #ff825f}
+#heads-up #state-pill.buzzing{color:#ffda8e;font-variant-numeric:tabular-nums;padding-inline:7px;gap:4px}
+#state-pill.buzzing i{background:#ffbc44;box-shadow:0 0 8px #ffbc44}
 #heads-up #state-pill.derail-risk{
   position:relative;padding-bottom:11px;border-radius:10px;font-weight:720;white-space:nowrap;
   color:#fff2db;background:#51181af5;border-color:#ff967e
@@ -134,6 +136,8 @@
 .cab-options [aria-pressed=true]{background:#544321;color:#ffe29d}
 .cab-options button:disabled{opacity:1;color:#dce5ef;background:#ffffff0d;cursor:default}
 .cab-options button:disabled svg{opacity:.5}
+#reverser [aria-pressed=true],#cab-aux [data-act=door-auto][aria-pressed=true]{background:#185143;color:#87f5ce;box-shadow:inset 0 0 0 1px #7aefc844}
+#reverser button:disabled[aria-pressed=false]{color:#8394ab}
 @media(max-width:820px),(max-height:570px){
   .cab-options button{flex-direction:column;gap:1px;font-size:10px}
 }
@@ -422,12 +426,12 @@
   .touch-cab .right-tools{flex-direction:row-reverse}
   .touch-cab #heads-up #in-car{position:absolute;right:0;top:40px}
 }
-@media(orientation:landscape) and (max-height:410px){
+@media(orientation:landscape) and (max-height:460px){
   .touch-cab #heads-up #in-car{right:196px}
 }
-@media(orientation:landscape) and (max-height:410px) and (max-width:670px){
+@media(orientation:landscape) and (max-height:460px) and (max-width:670px){
   .touch-cab #heads-up #in-car{right:170px}
-  .touch-cab #heads-up:has(#in-car:not([hidden])) .trip-context{max-width:calc(100% - 288px)}
+  .touch-cab #heads-up .trip-context{max-width:calc(100% - 315px)}
   .touch-cab .game-buttons .ib{width:25px}
   .touch-cab #heads-up #state-pill{font-size:11px;padding-inline:8px}
 }
@@ -446,6 +450,21 @@
   .touch-cab #heads-up #changeover.thumb-keys,.touch-cab .console :is(#brake-blend,.keys-drive,.grid-n){margin-top:2px}
   .touch-cab .cab-options{margin-bottom:2px}
 }
+/* Leave room for the trip and camera panels on short touch screens. */
+@media(orientation:landscape) and (max-height:424px),(orientation:portrait) and (max-height:690px){
+  .touch-cab .console{position:relative}
+  .touch-cab #cab-aux{
+    position:absolute;right:calc(100% + 6px);top:0;gap:2px;margin:0;
+    grid-template-columns:repeat(3,44px);border-radius:10px;background:var(--hud)
+  }
+}
+@media(orientation:landscape) and (max-height:424px){
+  .touch-cab #heads-up:has(#in-car:not([hidden])) #cab-aux{top:44px}
+}
+@media(orientation:portrait) and (max-height:690px){
+  .touch-cab #cab-aux{top:50px}
+  .touch-cab .seoul-controls:has(#change-alert:not([hidden])) #cab-aux{top:0}
+}
 
 /* Use the actual gap between the dial and the controller for the camera menu. */
 .seoul-controls .views-and-action{
@@ -453,8 +472,14 @@
 }
 .seoul-controls .views{display:flex;padding:3px;gap:2px}
 #heads-up .seoul-controls #hint{max-width:100%;white-space:normal;word-break:keep-all;text-align:center}
-@media(orientation:landscape) and (max-height:365px){
+@media(orientation:landscape) and (max-height:410px){
+  #game:not(.touch-cab) #heads-up:has(.seoul-controls) .right-tools{flex-direction:row-reverse}
+  #game:not(.touch-cab) #heads-up:has(.seoul-controls) .game-buttons .ib{width:25px}
+  #game:not(.touch-cab) #heads-up:has(.seoul-controls) #state-pill{font-size:11px;padding-inline:6px}
   #game:not(.touch-cab) #heads-up:has(.seoul-controls) #in-car{position:absolute;right:161px;top:40px}
+}
+@media(orientation:portrait) and (max-height:610px){
+  #game:not(.touch-cab) .seoul-controls .console{padding-block:6px}
 }
 #flight{padding:3px}
 .flight-keys{font-size:12px;line-height:1.6;padding:3px 10px;text-align:center;word-break:keep-all}
@@ -499,6 +524,18 @@
 
 /* Keep speed changes and express timings with the stop marker. */
 .trip-context:has(#drive-guide:not([hidden])){width:336px;anchor-name:--trip-card}
+@media(max-width:1080px),(max-height:570px){
+  #heads-up:has(.seoul-controls) #leg-score{
+    top:128px;top:calc(anchor(--trip-card bottom) + 4px);left:var(--pad);transform:none;
+    font-size:11px;gap:8px;padding:5px 9px
+  }
+}
+@media(max-width:670px){
+  #heads-up:has(.seoul-controls) #leg-score b{display:none}
+}
+@media(max-height:345px),(orientation:portrait) and (max-height:690px){
+  #heads-up:has(.seoul-controls) #leg-score{padding-block:1px;line-height:1.1}
+}
 .trip:has(#drive-guide:not([hidden])) #when{color:#b9cfdf}
 .trip:has(#drive-guide:not([hidden])) #meters{color:#ecf5ff;font-weight:650;font-variant-numeric:tabular-nums}
 #drive-guide{font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums;color:#c6d6e7}

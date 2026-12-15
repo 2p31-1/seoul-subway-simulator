@@ -1,7 +1,7 @@
 //! On-board PA. All text comes from the web game's announcement-scripts.ts.
 //! A single background worker owns and reaps /usr/bin/say, including when
 //! the train stops and the render loop sleeps between input events.
-use crate::{Drive, Route};
+use crate::{Drive, Route, sim::STOP_TOLERANCE};
 use std::{
     collections::{HashMap, VecDeque},
     process::{Child, Command, Stdio},
@@ -230,11 +230,11 @@ impl Journey {
         self.opened = d.doors;
         let p = d.position as f32;
         let lines = |i: usize| scripts().get(&(r.code.as_str(), r.dir, i));
-        if d.speed < 0.15 {
+        if d.speed == 0. {
             if let Some(idx) = r
                 .stops
                 .iter()
-                .position(|s| s.serve && (s.d - p).abs() <= 5.)
+                .position(|s| s.serve && (f64::from(s.d) - d.position).abs() <= STOP_TOLERANCE)
             {
                 self.ready = (idx + 1 < r.stops.len()).then_some(idx);
                 if closed {
@@ -264,7 +264,7 @@ impl Journey {
             .stops
             .iter()
             .enumerate()
-            .find(|(_, s)| s.serve && s.d > p + 5.)?;
+            .find(|(_, s)| s.serve && f64::from(s.d) > d.position + STOP_TOLERANCE)?;
         if self.announced == Some(index) {
             return None;
         }
@@ -357,6 +357,23 @@ mod tests {
         assert_eq!(ko_only.commands(["", "This stop is Oksu."]).count(), 0);
         let ambiguous = Voices::parse("Shared ko_KR # 안녕\nShared en_US # Hello");
         assert_eq!(ambiguous.commands(["옥수", "Oksu"]).count(), 0);
+    }
+
+    #[test]
+    fn pa_and_doors_use_the_same_station_tolerance() {
+        let routes = Route::catalog();
+        let r = routes
+            .iter()
+            .find(|r| r.code == "K1" && r.dir == 1)
+            .unwrap();
+        for delta in [-1.251, -1.25, -1.1, 1.1, 1.25, 1.251] {
+            let mut trip = Journey::default();
+            let mut d = Drive::new(&r.stops[r.default_stop]);
+            d.position += delta;
+            assert!(trip.cue(&d, r).is_none());
+            assert_eq!(trip.ready.is_some(), d.nearby(r).is_some());
+            assert_eq!(trip.ready.is_some(), delta.abs() <= 1.25);
+        }
     }
 
     #[test]

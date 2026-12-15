@@ -82,8 +82,23 @@ try{
     assert.ok(drag>.13&&drag<.19,'100px drag '+drag)
     await key('r')
     await notch(0)
-    await key('Space')
-    await page.waitForFunction(()=>window.cabTest.sim.phase==='closed')
+    for(const [code,dir] of [[']',-1],['\\',0],['[',1]]){
+      await key(code)
+      assert.equal((await state()).dir,dir)
+    }
+    await key('x')
+    assert.ok(await page.evaluate(()=>window.cabTest.sim.autoDoors))
+    await key('s')
+    await notch(-1)
+    await page.waitForFunction(()=>window.cabTest.sim.phase==='closing')
+    await notch(-1)
+    await key('n')
+    await page.waitForFunction(()=>window.cabTest.sim.buzzer>0)
+    await page.keyboard.down('w')
+    await page.waitForFunction(()=>window.cabTest.sim.tractionReady)
+    await page.waitForTimeout(400)
+    await page.keyboard.up('w')
+    await notch(0)
     await hold('z',()=>window.cabTest.sim.notch===5)
     await key('a')
     await notch(4)
@@ -108,8 +123,24 @@ try{
     await key('/')
     await notch(-9)
     await shot('brake')
+    const stop=await page.evaluate(()=>{
+      const {sim:s}=window.cabTest
+      s.position=s.target.d-.53
+      s.speed=.15
+      s.step(.5)
+      return s.position
+    })
+    await page.waitForFunction(()=>window.cabTest.sim.phase==='open')
+    await notch(-9)
+    await shot('auto-door')
+    await page.waitForFunction(()=>window.cabTest.sim.phase==='closed'&&!window.cabTest.sim.buzzer)
+    await notch(-9)
+    assert.equal(await page.evaluate(()=>window.cabTest.sim.position),stop)
+    await key('Space')
+    assert.equal(await page.evaluate(()=>window.cabTest.sim.autoDoors),false)
+    await notch(-9)
     assert.deepEqual(errors,[])
-    console.log(vehicle,'WASM, controller, hold, direction, lights, FPS, view OK')
+    console.log(vehicle,'WASM, controller, hold, direction, automatic doors, buzzer, manual brake retention, lights, FPS, view OK')
     await page.close()
   }
 }finally{await browser.close()}

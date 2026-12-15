@@ -143,7 +143,7 @@ export class RailAudio {
       return
     }
     if(sim.derailment)return
-    if(this.latest&&!this.latest.paused)this.pa?.say(name,sim,this.latest.volume,this.latest.rate)
+    if(name!=='buzzer'&&this.latest&&!this.latest.paused)this.pa?.say(name,sim,this.latest.volume,this.latest.rate)
     const msg:Command = { type:'event', name, at:sim.elapsed, side:sim.course.doorSide(sim.current) }
     if (this.post) this.post(msg)
     else if (this.cues.length < 12) this.cues.push(msg)

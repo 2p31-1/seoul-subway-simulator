@@ -134,8 +134,18 @@ impl Game {
         if matches!(k, F1 | KeyP) {
             self.reset_keys()
         }
-        if matches!(k, KeyF | KeyN | KeyB | Slash | KeyD | Space)
-            || (!self.shift && matches!(k, ArrowUp | ArrowDown))
+        if matches!(
+            k,
+            KeyF | KeyN
+                | KeyB
+                | Slash
+                | KeyD
+                | Space
+                | KeyX
+                | BracketLeft
+                | Backslash
+                | BracketRight
+        ) || (!self.shift && matches!(k, ArrowUp | ArrowDown))
         {
             self.hold = None;
         }
@@ -145,6 +155,12 @@ impl Game {
             self.routes[self.key].twin,
             if d.ato.is_some() { 0 } else { d.notch },
         ) {
+            // A traction key pressed before clearance must be released and
+            // pressed again. Never turn a rejected input into a delayed start.
+            if matches!(k, KeyW | KeyZ) && !d.traction_ready() {
+                self.hold = None;
+                return;
+            }
             d.power(next);
             self.hold = Some((k, 0.310));
             return;
@@ -159,6 +175,9 @@ impl Game {
             }
             ArrowUp if self.shift => self.up = true,
             ArrowDown if self.shift => self.down = true,
+            BracketLeft => d.set_direction(1),
+            Backslash => d.set_direction(0),
+            BracketRight => d.set_direction(-1),
             ArrowUp => d.direction(false),
             ArrowDown => d.direction(true),
             ArrowLeft => self.left = true,
@@ -171,6 +190,7 @@ impl Game {
             KeyM => d.muted = !d.muted,
             KeyU => d.lights = !d.lights,
             KeyO => d.fog_lights = !d.fog_lights,
+            KeyX => d.toggle_door_mode(&self.routes[self.key]),
             KeyD | Space => d.toggle_doors(&self.routes[self.key]),
             PageUp => d.move_eye(0.025, self.shift),
             PageDown => d.move_eye(-0.025, self.shift),
@@ -192,11 +212,18 @@ impl Game {
             || self.down
             || self.hold.is_some()
             || d.fps.is_some()
-            || (!d.paused && !d.doors && (d.speed > 0. || d.notch > 0 || d.ato.is_some()))
+            || (!d.paused
+                && (d.buzzer > 0.
+                    || d.dwell > 0.
+                    || (!d.doors && (d.speed > 0. || d.notch > 0 || d.ato.is_some()))))
     }
     fn tick(&mut self, dt: f64) {
         let d = &mut self.drive;
         if !d.menu && !d.help {
+            if !d.traction_ready() && matches!(self.hold, Some((KeyCode::KeyW | KeyCode::KeyZ, _)))
+            {
+                self.hold = None;
+            }
             if let Some((k, remaining)) = &mut self.hold {
                 *remaining -= dt;
                 while *remaining <= 0. {
@@ -458,7 +485,8 @@ mod tests {
         let routes = DB.get_or_init(|| Arc::new(Route::catalog())).clone();
         let key = routes.iter().position(|r| r.code == code).unwrap();
         let index = routes[key].default_stop;
-        let drive = Drive::new(&routes[key].stops[index]);
+        let mut drive = Drive::new(&routes[key].stops[index]);
+        drive.advance(&routes[key], 0.8);
         Game {
             routes,
             key,
@@ -526,6 +554,7 @@ mod tests {
         tap(&mut g, KeyF);
         assert!(g.drive.ato.is_none());
         tap(&mut g, Space);
+        g.tick(0.8);
         tap(&mut g, ArrowDown);
         tap(&mut g, KeyF);
         assert!(g.drive.ato.is_none());
@@ -553,6 +582,7 @@ mod tests {
         assert_eq!(g.drive.notch, 0);
         assert_eq!(g.drive.position, start);
         tap(&mut g, Space);
+        g.tick(0.8);
         g.keyboard(KeyW, true, false);
         g.tick(1.);
         g.tick(14.);
@@ -585,8 +615,11 @@ mod tests {
             "moving train cannot reverse direction"
         );
         g.tick(200.);
-        assert_eq!(g.drive.position, start);
-        assert_eq!(g.drive.speed, 0.);
+        assert!(
+            g.drive.position < start,
+            "reverse can pass the station marker"
+        );
+        assert!(g.drive.speed > 0.);
     }
 
     #[test]
@@ -636,6 +669,201 @@ mod tests {
         assert!(!g.continuous());
         tap(&mut g, F3);
         assert!(g.continuous());
+    }
+
+    #[test]
+    fn startup_and_closing_tones_do_not_queue_traction() {
+        for key in [KeyW, KeyZ, KeyF] {
+            let mut g = session("K7");
+            let stop = &g.routes[g.key].stops[g.selection.1];
+            g.drive.place(stop);
+            for _ in 0..2 {
+                let start = g.drive.position;
+                assert!(g.continuous() && g.drive.buzzer == 0.8 && !g.drive.doors);
+                g.tick(0.79);
+                g.keyboard(key, true, false);
+                assert!(g.hold.is_none() && g.drive.ato.is_none());
+                g.tick(1.5);
+                g.keyboard(key, true, true);
+                assert_eq!(
+                    (
+                        g.drive.buzzer,
+                        g.drive.speed,
+                        g.drive.position,
+                        g.drive.notch
+                    ),
+                    (0., 0., start, 0)
+                );
+                g.keyboard(key, false, false);
+                tap(&mut g, key);
+                assert!(g.drive.notch > 0 || g.drive.ato.is_some());
+                tap(&mut g, KeyN);
+                tap(&mut g, Space);
+                assert!(g.drive.doors);
+                tap(&mut g, Space);
+            }
+        }
+    }
+
+    #[test]
+    fn stopped_manual_controls_survive_both_door_modes() {
+        for reverse in [-1, 0, 1] {
+            for notch in [-9, -8, -2, 0] {
+                for auto in [false, true] {
+                    let mut g = session("K3");
+                    let marker = g.drive.position;
+                    g.drive.position += 1.23;
+                    g.drive.set_direction(reverse);
+                    g.drive.power(notch);
+                    let expected = (marker + 1.23, notch, reverse);
+                    if auto {
+                        tap(&mut g, KeyX);
+                    } else {
+                        tap(&mut g, Space);
+                    }
+                    assert!(g.drive.doors);
+                    if auto {
+                        g.tick(8.49);
+                        assert!(g.drive.doors && g.continuous());
+                        g.tick(0.01);
+                    } else {
+                        g.tick(30.);
+                        assert!(g.drive.doors && !g.continuous());
+                        tap(&mut g, Space);
+                    }
+                    assert!(!g.drive.doors && g.drive.buzzer > 0.79);
+                    g.keyboard(KeyW, true, false);
+                    g.tick(12.);
+                    assert_eq!(
+                        (g.drive.position, g.drive.notch, g.drive.reverser),
+                        expected
+                    );
+                    assert!(!g.drive.doors && !g.continuous());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn door_tolerance_and_manual_reopening() {
+        for delta in [-1.251, -1.25, -1.1, 1.1, 1.25, 1.251] {
+            for auto in [true, false] {
+                let mut g = session("K7");
+                g.drive.position += delta;
+                let p = g.drive.position;
+                tap(&mut g, if auto { KeyX } else { Space });
+                assert_eq!(g.drive.doors, delta.abs() <= 1.25);
+                if g.drive.doors {
+                    tap(&mut g, Space);
+                    assert!(!g.drive.doors && g.drive.buzzer == 0.8 && g.drive.auto_doors == auto);
+                    tap(&mut g, Space);
+                    assert!(g.drive.doors && !g.drive.auto_doors && g.drive.buzzer == 0.);
+                    g.tick(10.);
+                    assert!(g.drive.doors && g.drive.dwell == 0.);
+                } else {
+                    tap(&mut g, KeyF);
+                    assert!(g.drive.ato.is_none());
+                }
+                assert_eq!(g.drive.position, p);
+            }
+        }
+    }
+
+    #[test]
+    fn stop_tolerance_selects_the_next_served_station() {
+        let mut g = session("K7");
+        let marker = g.drive.position;
+        let next = g.drive.next(&g.routes[g.key]).d;
+        g.drive.position = marker - 1.1;
+        assert_eq!(g.drive.next(&g.routes[g.key]).d, next);
+        tap(&mut g, KeyF);
+        assert!(g.drive.ato.is_some());
+        g.tick(400.);
+        assert!((g.drive.position - f64::from(next)).abs() < 0.1);
+        g.drive.position = marker + 1.1;
+        tap(&mut g, BracketRight);
+        assert!(f64::from(g.drive.next(&g.routes[g.key]).d) < marker);
+    }
+
+    #[test]
+    fn natural_stop_does_not_move_to_marker_or_change_brake() {
+        for auto in [false, true] {
+            for notch in [-9, -5] {
+                let mut g = session("K3");
+                let marker = g.drive.position;
+                g.drive.position = marker - 1.55;
+                g.drive.speed = 1.;
+                if auto {
+                    tap(&mut g, KeyX);
+                }
+                g.drive.power(notch);
+                g.tick(3.);
+                assert_eq!(g.drive.speed, 0.);
+                assert_eq!(g.drive.notch, notch);
+                assert_eq!(g.drive.doors, auto);
+                assert!(g.drive.position > marker - 1.25 && g.drive.position < marker - 0.1);
+                let actual = g.drive.position;
+                g.tick(19.);
+                assert_eq!(g.drive.position, actual);
+                assert!(!g.drive.doors);
+                assert_eq!(g.drive.notch, notch);
+            }
+        }
+    }
+
+    #[test]
+    fn direct_reverser_and_end_of_route_keep_manual_controls() {
+        let mut g = session("K3");
+        for (key, value) in [(BracketRight, -1), (Backslash, 0), (BracketLeft, 1)] {
+            tap(&mut g, key);
+            assert_eq!(g.drive.reverser, value);
+        }
+        for reverse in [-1, 1] {
+            for brake in [-9, -2] {
+                let mut g = session("K3");
+                g.drive.set_direction(reverse);
+                g.drive.speed = 1.;
+                let end = if reverse < 0 {
+                    0.
+                } else {
+                    f64::from(g.routes[g.key].length)
+                };
+                g.drive.position = end - f64::from(reverse) * 0.02;
+                g.drive.power(brake);
+                g.tick(1.);
+                tap(&mut g, Backslash);
+                assert_eq!(
+                    (
+                        g.drive.position,
+                        g.drive.speed,
+                        g.drive.notch,
+                        g.drive.reverser
+                    ),
+                    (end, 0., brake, reverse)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn one_stop_ato_respects_door_selection() {
+        for auto in [false, true] {
+            let mut g = session("K9X");
+            if auto {
+                tap(&mut g, KeyX);
+                g.tick(9.31);
+            }
+            tap(&mut g, KeyF);
+            assert!(g.drive.ato.is_some());
+            for _ in 0..6000 {
+                g.tick(0.1);
+                if g.drive.ato.is_none() {
+                    break;
+                }
+            }
+            assert_eq!((g.drive.speed, g.drive.notch, g.drive.doors), (0., 0, auto));
+            assert_eq!(g.drive.nearby(&g.routes[g.key]).unwrap().name, "마곡나루");
+        }
     }
 
     #[test]

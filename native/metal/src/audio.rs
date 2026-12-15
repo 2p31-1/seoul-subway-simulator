@@ -38,6 +38,7 @@ struct Input {
     fleet: u8,
     tunnel: bool,
     doors: bool,
+    buzzer: f64,
     cab: bool,
     warning: bool,
     level: f32,
@@ -66,6 +67,11 @@ impl Input {
             },
             tunnel: route.sample(ear).tunnel,
             doors: drive.doors,
+            buzzer: if drive.doors {
+                0.
+            } else {
+                drive.buzzer.clamp(0., 0.8)
+            },
             warning: drive.speed * 3.6 > limit as f64 + 0.5,
             cab: drive.view == View::Cab,
             level: if drive.paused || drive.muted || drive.help || drive.menu {
@@ -256,6 +262,8 @@ struct Synth {
     warning: f32,
     alarm_age: f32,
     door_age: f32,
+    buzzer_left: f64,
+    buzzer_phase: f32,
     servo: Osc,
     low: Osc,
     power: Osc,
@@ -381,7 +389,9 @@ impl Synth {
             *self = Self::new();
         } else {
             if self.last.doors != input.doors {
-                self.door_age = 0.;
+                // The Metal simulation locks instantly. On that edge play
+                // the two latch strikes, not a second pre-close warning.
+                self.door_age = if input.buzzer > 0. { 1.94 } else { 0. };
             }
             if input.notch < 0 && self.last.notch >= 0 || input.notch <= -9 && self.last.notch > -9
             {
@@ -389,6 +399,14 @@ impl Synth {
             } else if input.notch >= 0 && self.last.notch < 0 {
                 self.valve = 0.042;
             }
+        }
+        if input.doors || input.buzzer <= 0. {
+            self.buzzer_left = 0.;
+        } else if input.buzzer != self.last.buzzer {
+            if self.last.buzzer <= 0. {
+                self.buzzer_phase = 0.;
+            }
+            self.buzzer_left = input.buzzer;
         }
         self.last = input;
         if input.level == 0. && self.master < 0.00001 {
@@ -399,6 +417,7 @@ impl Synth {
         if input.speed == 0.
             && self.velocity < 0.001
             && self.door_age >= 2.3
+            && self.buzzer_left <= 0.
             && self.valve < 0.00001
             && !input.warning
             && self.warning < 0.00001
@@ -530,13 +549,32 @@ impl Synth {
             let vibration = motor + gears + 0.08 * load * self.roll;
             let frame_mode = self.body.tick(vibration + 0.42 * rails);
             let cover = self.cover.tick(vibration);
+            // Run on the sample clock between simulation updates. A frame
+            // held on pause must neither restart nor consume the buzzer.
+            let buzzer = if self.buzzer_left > 0. {
+                let t = (0.8 - self.buzzer_left) as f32;
+                let p = self.buzzer_phase;
+                self.buzzer_phase = (p + 420. * DT) % 10.;
+                if input.level > 0. {
+                    self.buzzer_left -= 1. / RATE as f64;
+                }
+                0.105
+                    * ramp(0., 0.012, t)
+                    * ramp(0., 0.016, 0.8 - t)
+                    * (sine(p) + 0.34 * sine(3. * p) + 0.16 * sine(5. * p))
+                    * (1. + 0.13 * sine(p / 10.))
+            } else {
+                0.
+            };
             let center =
                 rails + motor + gears + brakes + door + chirp + 0.46 * frame_mode + 0.24 * cover;
             let (l, r) = self.echo.tick(center, self.tunnel);
             let other = self.random();
-            *left = 0.85 * (self.master * (center + l + wind * noise)).tanh();
+            *left = 0.85 * (self.master * (center + buzzer + l + wind * noise)).tanh();
             *right = 0.85
-                * (self.master * (center + r + wind * other - 0.08 * motor - 0.18 * cover)).tanh();
+                * (self.master
+                    * (center + 0.94 * buzzer + r + wind * other - 0.08 * motor - 0.18 * cover))
+                    .tanh();
         }
     }
 }
@@ -836,6 +874,36 @@ mod tests {
         f.cab = true;
         let clear = listen(&mut s, f, 48000);
         assert!(tone(&clear[24500..28800], 880.) < 0.003);
+    }
+
+    #[test]
+    fn departure_buzzer_lasts_800_ms_once_and_stops_on_reopening() {
+        let mut s = Synth::new();
+        let mut f = frame("K1");
+        f.speed = 0.;
+        f.notch = 0;
+        f.doors = true;
+        listen(&mut s, f, 1024);
+        f.doors = false;
+        f.buzzer = 0.8;
+        let locked = listen(&mut s, f, 48000);
+        assert!(tone(&locked[4800..36000], 420.) > 0.035);
+        assert!(tone(&locked[4800..36000], 541.) < 0.001);
+        assert!(rms(&locked[36000..37440]) > 0.02);
+        assert!(locked[38400..].iter().all(|x| *x == 0.));
+        f.buzzer = 0.;
+        listen(&mut s, f, 1024);
+        f.buzzer = 0.8;
+        listen(&mut s, f, 4800);
+        f.level = 0.;
+        listen(&mut s, f, 48000);
+        assert!((s.buzzer_left - 0.7).abs() < 0.0001);
+        f.level = 0.65;
+        f.doors = true;
+        f.buzzer = 0.;
+        let opened = listen(&mut s, f, 12000);
+        assert_eq!(s.buzzer_left, 0.);
+        assert!(tone(&opened, 420.) < 0.003);
     }
 
     #[test]

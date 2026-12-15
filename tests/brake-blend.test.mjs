@@ -38,7 +38,7 @@ test('Motor car and trailer pressures account for the full requested service bra
 
 test('Cutting regeneration out shifts effort to air and persists until explicitly restored',()=>{
   const s=start('K2','시청'),b=s.brakes
-  s.useDoor();s.step(4);s.setNotch(5);s.step(13);s.setNotch(-4)
+  s.useDoor();s.step(4.5);s.setNotch(5);s.step(13);s.setNotch(-4)
   assert.ok(b.regen>0&&b.air>0)
   assert.ok(b.cars[1].motor&&!b.cars[0].motor)
   assert.ok(b.cars[1].bc<b.cars[0].bc)
@@ -62,7 +62,7 @@ test('Cutting regeneration out shifts effort to air and persists until explicitl
 test('A neutral section temporarily suppresses regeneration independently of cut-out',()=>{
   const s=start('K4','남태령'),b=s.brakes
   const cut=changeoverSections(s.course).find(c=>c.power)
-  s.useDoor();s.step(4);s.setNotch(5)
+  s.useDoor();s.step(4.5);s.setNotch(5)
   s.position=cut.start-3;s.speed=18;s.step(.05)
   s.switchPower();s.setNotch(-2)
   assert.ok(b.regen>0)
@@ -78,7 +78,7 @@ test('Automatic braking keeps the same stop with regeneration available or cut o
   const runs=[false,true].map(cut=>{
     const s=start('K5','방화')
     if(cut)s.toggleRegen()
-    s.useDoor();s.step(4);s.operateATO()
+    s.useDoor();s.step(4.5);s.operateATO()
     let peak=0
     while(s.phase!=='stopped'&&s.elapsed<300){
       s.step(.2)

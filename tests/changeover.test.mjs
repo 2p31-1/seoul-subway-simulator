@@ -14,7 +14,7 @@ function start(key,dir,station,mode='drive'){
   return new Simulation(new Course(plan.line,dir,tracks),plan,mode)
 }
 function depart(s){
-  s.useDoor();s.step(4);s.setNotch(5)
+  s.useDoor();s.step(4.5);s.setNotch(5)
   assert.equal(s.phase,'driving')
 }
 function until(s,done){
@@ -104,7 +104,7 @@ test('Geumjeong signal change is independent of the power gap and required to de
     assert.equal(state.power,'AC')
     assert.equal(state.requiredSignal,target)
     assert.ok(state.tractionBlocked)
-    s.useDoor();s.step(3);s.useDoor();s.step(4);s.setNotch(5)
+    s.useDoor();s.step(3);s.useDoor();s.step(4.5);s.setNotch(5)
     assert.equal(s.phase,'closed')
     s.switchSignal()
     assert.equal(state.signal,target)

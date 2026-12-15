@@ -886,6 +886,7 @@ mod tests {
             assert!(r.stops[index].serve && index + 1 < r.stops.len());
             let mut d = Drive::new(&r.stops[index]);
             d.night = r.dir == -1;
+            d.advance(r, 0.8);
             d.power(5);
             d.advance(r, 22.);
             assert!(d.speed > 1. && d.position > r.stops[index].d as f64);

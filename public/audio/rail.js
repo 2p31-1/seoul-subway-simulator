@@ -545,6 +545,8 @@ export class RailMixer {
     this.derailment = null
     this.seed = 3569 + this.code.charCodeAt(0) * 17881
     this.time = this.liveTime = this.position = this.error = this.sinceFrame = 0
+    this.buzzerAt = -Infinity
+    this.buzzerPhase = 0
     this.speed = this.power = this.brake = this.opening = this.station = this.tunnel = 0
     this.steer = this.outside = this.front = this.cab = this.window = this.level = 0
     this.approach = 1
@@ -627,6 +629,7 @@ export class RailMixer {
       }
     }
     this.time = msg.at
+    if (msg.doors>0 && msg.at>=this.buzzerAt) this.buzzerAt = -Infinity
     this.sinceFrame = 0
     if (!previous || Math.abs(msg.position - this.position) > 8) {
       this.position = msg.position
@@ -690,6 +693,14 @@ export class RailMixer {
   }
   event({ name, at, side }) {
     if (this.derailment) return
+    if (name==='buzzer') {
+      if (this.code.startsWith('K') && this.buzzerAt!==at) {
+        this.buzzerAt = at
+        this.buzzerPhase = 0
+      }
+      return
+    }
+    if (name==='close' || name==='unlock' || name==='depart') this.buzzerAt = -Infinity
     const pan = side * .47, tone = this.stock[7]
     const scatter = this.random() * .027
     const korean = this.code.startsWith('K')
@@ -739,6 +750,24 @@ export class RailMixer {
         this.play('thump', .4, .81, -.08, at)
         this.play('valve', .52, 1.05, -.19, at+.04)
         break
+    }
+  }
+
+  // Post-lock departure buzzer. The envelope uses simulation time, while
+  // the 420 Hz reed and its harmonics run on the physical audio clock.
+  buzzer(left,right,offset,size,rate) {
+    const age = this.time-this.buzzerAt
+    const gain = .085*(.68+.32*this.cab-.26*this.outside)
+    for (let i=0;i<size;i++) {
+      const t = age+i*rate/this.rate
+      if (t>=.8) { this.buzzerAt=-Infinity; break }
+      if (t<0) continue
+      const p = this.buzzerPhase
+      const wave = sin(p)+.34*sin(3*p)+.16*sin(5*p)
+      const sound = gain*ramp(0,.012,t)*ramp(0,.016,.8-t)*wave*(1+.13*sin(p/10))
+      left[offset+i] += sound
+      right[offset+i] += .94*sound
+      this.buzzerPhase = (p+420/this.rate)%10
     }
   }
 
@@ -969,6 +998,7 @@ export class RailMixer {
     this.position = next
     this.recordings(left, right, offset, size)
     this.traction(left, right, offset, size, dt)
+    if (this.buzzerAt!==-Infinity) this.buzzer(left,right,offset,size,paused?0:rate)
     this.space.process(left, right, offset, size, this.tunnel, this.station, this.outside, this.opening, this.level, this.code.startsWith('K'))
     if (!paused) this.time += dt * rate
   }

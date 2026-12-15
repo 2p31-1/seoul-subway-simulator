@@ -13,7 +13,7 @@ function play(key,dir=1,start=0,booking){
   const {plan,tracks}=departure(db,key,start,dir,booking)
   return new Simulation(new Course(plan.line,dir,tracks),plan,'drive')
 }
-const lock=s=>{s.useDoor();s.step(4);assert.equal(s.phase,'closed')}
+const lock=s=>{s.useDoor();s.step(4.5);assert.equal(s.phase,'closed')}
 test('ATO runs for one stop after door lock, hands back at arrival and disengages on intervention',()=>{
   for(const k of ['K1','K3','K4','Kc','Kd'])assert.equal(play(k).atoAvailable,false)
   for(const k of ['K2','K2D','K5','K5M','K6','K7','K8','K9','K9X','Ka','Kb','Ke','Kg','Kj','Kk','Kl','Km','Kn']){

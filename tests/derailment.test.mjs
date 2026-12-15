@@ -10,7 +10,7 @@ function start(key,name,dir=1){
   const {plan,tracks}=departure(db,key,db[key].stops.findIndex(s=>s[1]===name),dir)
   const sim=new Simulation(new Course(plan.line,dir,tracks),plan,'drive')
   sim.useDoor()
-  sim.step(4)
+  sim.step(4.5)
   assert.equal(sim.phase,'closed')
   sim.setNotch(5)
   return sim
@@ -113,7 +113,8 @@ for(const [key,from,dir,system] of [['K1','동인천',1,'ATS'],['Kd','신포',1,
       sim.step(.1)
       if(sim.terminalSignal?.braking){
         braking=true
-        assert.ok(sim.notch<=0)
+        assert.ok(sim.autoBraking)
+        assert.equal(sim.notch,5)
         assert.equal(sim.terminalSignal.system,system)
         sim.setNotch(5)
       }

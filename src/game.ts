@@ -62,7 +62,6 @@ export class Game {
   private lastUiTime=0
   private lastObservation=-500
   private hold=new NotchHold()
-  private reverseStep:1|-1=-1
   private settingsKey=environmentKey(prefs)
   private timeKey=prefs.time+prefs.light
   constructor(net:Network,plan:Journey,mode:Mode,audio:AudioContext|undefined,host:Host){
@@ -87,6 +86,7 @@ export class Game {
         this.hud.view('exterior')
         this.hud.update(1)
       }
+      if(name==='arrival'||name==='lock'||name==='miss')this.hold.release()
       this.audio.event(name,this.sim)
       if(name==='arrival')this.hud.arrival()
     }
@@ -103,6 +103,7 @@ export class Game {
     this.sim.distanceTravelled=previous.distanceTravelled
     this.sim.environmentStart=previous.environmentStart
     this.sim.elapsed=previous.elapsed
+    this.sim.continueAtStation(previous)
   }
   begin(){
     if(this.abort.signal.aborted)return
@@ -212,17 +213,17 @@ export class Game {
     if(this.stage!=='on'||s.derailment||s.mode!=='drive')return
     const line=s.course.line
     const n=nextNotch(s.ato?0:s.notch,action,handleLayout(line.code,line.train.number))
+    if(s.brakes&&!s.tractionReady&&(action==='power'||action==='masterUp'))this.hold.release()
     if(n!==s.notch||s.ato)s.setNotch(n)
     this.hud.update(this.rate)
   }
-  private changeDirection(direction:1|-1){
+  private changeDirection(direction:1|0|-1,direct=false){
     this.hold.release()
     const s=this.sim
-    if(!s.moveReverser(direction)){
+    if(!(direct?s.selectReverser(direction):direction&&s.moveReverser(direction))){
       if(s.reverser!==direction)toast('정차 후 자동운전을 해제하고 노치를 N에 놓으세요.',1700)
       return
     }
-    this.reverseStep=s.reverser===0?direction:s.reverser===1?-1:1
     this.hud.update(this.rate)
   }
   private view(mode:CameraType){
@@ -233,8 +234,7 @@ export class Game {
     const s=this.sim
     const previous=s.mode
     s.switchMode()
-    if(previous===s.mode){toast('후진 중에는 정차 후 승객 모드로 전환하세요.',1700);return}
-    this.reverseStep=-1
+    if(previous===s.mode){toast(s.phase==='missed'?'정차 범위까지 직접 후진하세요.':'후진 중에는 정차 후 승객 모드로 전환하세요.',1700);return}
     this.hud.mode();this.view(s.mode==='ride'?'passenger':'cab')
     this.hud.update(this.rate)
   }
@@ -290,7 +290,10 @@ export class Game {
       case 'switch-power':s.switchPower();break
       case 'switch-signal':s.switchSignal();break
       case 'regen':s.toggleRegen();break
-      case 'reverser':this.changeDirection(this.reverseStep);return
+      case 'forward':this.changeDirection(1,true);return
+      case 'direction-neutral':this.changeDirection(0,true);return
+      case 'reverse':this.changeDirection(-1,true);return
+      case 'door-auto':s.toggleAutoDoors();break
       case 'headlight':case 'foglight':{
         const on=s[k]=!s[k]
         toast((k==='headlight'?'전조등':'안개등')+(on?' 켜짐':' 꺼짐'),1200)
@@ -300,7 +303,7 @@ export class Game {
       case 'emergency':s.setNotch(-9);break
       case 'door':
         if(s.mode==='ride')return
-        if(s.phase==='missed'||s.phase==='driving')s.recover()
+        if(!s.brakes&&(s.phase==='missed'||s.phase==='driving'))s.recover()
         else s.useDoor()
         break
     }
@@ -326,6 +329,10 @@ export class Game {
     }
     const seoul=this.plan.line.code.startsWith('K')
     if(seoul){
+      if(!ev.repeat&&this.sim.mode==='drive'){
+        const control:Record<string,string>={BracketLeft:'forward',Backslash:'direction-neutral',BracketRight:'reverse',KeyX:'door-auto'}
+        if(control[code]){ev.preventDefault();return this.action(control[code])}
+      }
       if(code==='F3'){
         ev.preventDefault()
         if(!ev.repeat)this.hud.toggleFps()

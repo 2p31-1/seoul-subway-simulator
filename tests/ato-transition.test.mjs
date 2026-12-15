@@ -10,7 +10,7 @@ function locked(key='K2',dir=1){
   const {plan,tracks}=departure(db,key,start,dir)
   const s=new Simulation(new Course(plan.line,dir,tracks),plan,'drive')
   s.useDoor()
-  s.step(4)
+  s.step(4.5)
   assert.ok(s.canDispatch)
   return s
 }

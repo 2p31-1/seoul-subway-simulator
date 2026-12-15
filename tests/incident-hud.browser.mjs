@@ -110,7 +110,7 @@ async function check(options,light,cause,reason){
   assert.ok(contrast>34,cause+' camera obstructed, contrast '+contrast)
   await page.evaluate(()=>{
     const t=window.trip
-    t.sim.step(4)
+    t.sim.step(4.5)
     t.frame(t.last)
     cancelAnimationFrame(t.raf)
   })

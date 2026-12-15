@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {RailMixer} from '../public/audio/rail.js'
 import index from '../public/audio/regions.json' with {type:'json'}
-import {acousticFrame} from '../src/audio.ts'
+import {acousticFrame,RailAudio} from '../src/audio.ts'
 import {BrakeBlend} from '../src/seoul/brake-blend.ts'
 import {getTrainSpec} from '../src/train/fleet.ts'
 import {stock} from '../src/seoul/stock.ts'
@@ -273,5 +273,72 @@ test('full stereo mix has headroom through a tunnel pass and settles on pause',(
     assert.ok(peak<.93&&rms>.01&&rms<.30)
     assert.ok(Math.abs(sum/samples.length)<.002)
     assert.ok(samples.subarray(-4800).every(x=>x===0))
+  }
+})
+
+test('the post-lock departure buzzer follows simulation seconds at a fixed 420 Hz',()=>{
+  for(const rate of [1,2,4]){
+    const mix=new RailMixer(hz,{code:'K1',number:'312025'})
+    mix.event({name:'buzzer',at:3.6,side:-1})
+    const n=Math.round(.8*hz/rate)
+    const l=new Float32Array(n+480),r=l.slice()
+    for(let i=0;i<l.length;i+=128){
+      mix.time=3.6+i*rate/hz
+      mix.buzzer(l,r,i,Math.min(128,l.length-i),rate)
+    }
+    assert.ok(tone(l.subarray(0,n),420)>.04)
+    assert.ok(tone(l.subarray(0,n),541)<.003)
+    assert.ok(r.subarray(n-400,n-80).some(x=>Math.abs(x)>.02))
+    assert.ok(l.subarray(n).every(x=>x===0))
+    assert.equal(mix.buzzerAt,-Infinity)
+  }
+})
+
+test('a paused departure buzzer keeps its position, follows rate changes and cancels on reopening',()=>{
+  const mix=new RailMixer(hz,{code:'K2',number:'2045'})
+  const l=new Float32Array(hz),r=l.slice()
+  mix.event({name:'buzzer',at:0,side:1})
+  mix.buzzer(l,r,0,4800,1)
+  mix.time=.2
+  mix.buzzer(l,r,0,hz,0)
+  assert.equal(mix.buzzerAt,0)
+  l.fill(0)
+  mix.buzzer(l,r,0,hz,4)
+  assert.ok(tone(l.subarray(0,3600),420)>.04)
+  assert.ok(l.subarray(3600).every(x=>x===0))
+  mix.event({name:'buzzer',at:2,side:1})
+  mix.event({name:'unlock',at:2.1,side:1})
+  assert.equal(mix.buzzerAt,-Infinity)
+  const tokyo=new RailMixer(hz,{code:'G'})
+  tokyo.event({name:'buzzer',at:0,side:1})
+  assert.equal(tokyo.buzzerAt,-Infinity)
+})
+
+test('the departure event reaches the stereo mixer without interrupting the PA',()=>{
+  const wav=readFileSync('public/audio/field.wav')
+  const pcm=wav.buffer.slice(wav.byteOffset,wav.byteOffset+wav.byteLength)
+  for(const rate of [1,4]){
+    const mix=new RailMixer(hz,{code:'K1',number:'312025',index,pcm})
+    const sim=simulation()
+    sim.phase='closed'
+    sim.notch=sim.speed=0
+    sim.elapsed=3.6
+    const audio=new RailAudio({},sim.course.line)
+    audio.pa={say:()=>assert.fail('no speech for the buzzer'),stop:()=>{},setVolume:()=>{}}
+    audio.post=msg=>mix.receive(msg)
+    audio.update(sim,'cab',false,1,rate)
+    audio.event('buzzer',sim)
+    const length=Math.round(hz*1.2/rate)
+    const l=new Float32Array(length),r=l.slice()
+    for(let i=0;i<length;i+=128){
+      sim.elapsed=3.6+i*rate/hz
+      audio.update(sim,'cab',false,1,rate)
+      mix.render(l,r,i,Math.min(128,length-i))
+    }
+    for(const x of [l,r]){
+      assert.ok(tone(x.subarray(0,.8*hz/rate),420)>.04)
+      assert.ok(tone(x.subarray(.9*hz/rate),420)<.007)
+    }
+    audio.dispose()
   }
 })

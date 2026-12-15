@@ -52,11 +52,15 @@ const ahead=(m:number)=>m>=1000?(m/1000).toFixed(2)+' km':(m<10?m.toFixed(1):Mat
 const reverseLimit=Math.round(reverseSpeed*3.6)
 function directionHint(sim:Simulation,powerKey:string){
   if(!sim.brakes||sim.mode!=='drive')return
+  if(sim.buzzer>0)return {cue:'문 닫힘 부저가 끝나면 출발하세요',key:''}
+  if(sim.autoDoors&&sim.phase==='open')return {cue:'자동문 · 닫힘 대기',key:''}
+  if(sim.autoDoors&&sim.phase==='stopped')return {cue:'자동문 · 열림 대기',key:''}
   if(sim.phase==='missed'){
-    const steps=sim.reverser===1?'노치 N → ↓↓ → ':sim.reverser===0?'↓ → ':''
-    return {cue:steps+powerKey+' 후진 또는 Space 정위치',key:''}
+    const steps=sim.notch!==0?'노치 N → ':''
+    return {cue:steps+(sim.reverser===-1?'':'역전기 후진 → ')+powerKey+'로 정차 위치까지 이동하세요',key:''}
   }
   if(sim.phase!=='closed'&&sim.phase!=='driving')return
+  if(sim.phase==='closed'&&sim.notch>0)return {cue:'노치를 N으로 되돌린 뒤 출발하세요',key:'N'}
   if(sim.reverser===0)return {cue:'운전 방향을 선택하세요',key:'↑ / ↓'}
   if(sim.reverser!==-1)return
   if(sim.atReverseBoundary)return {
@@ -192,8 +196,13 @@ export class Hud {
               <button data-act="regen" aria-keyshortcuts="I"><span id="regen-action"></span><kbd>I</kbd></button>
             </div>`:''}
             <div id="driver">
-              ${seoul?`<div class="cab-options">
-                <button data-act="reverser" title="운전 방향 (↑ / ↓) · 정차 후 N에서 전환" aria-keyshortcuts="ArrowUp ArrowDown">${icon('ArrowUpDown',15)}<span id="reverser"></span></button>
+              ${seoul?`<div class="cab-options" id="reverser" role="group" aria-label="역전기 · 정차 후 노치 N에서 전환">
+                <button data-act="forward" aria-keyshortcuts="[" title="전진 선택 [ · 정차 후 노치 N에서 전환">전진</button>
+                <button data-act="direction-neutral" aria-keyshortcuts="\\" title="역전기 중립 선택 \\ · 정차 후 노치 N에서 전환">중립</button>
+                <button data-act="reverse" aria-keyshortcuts="]" title="후진 선택 ] · 정차 후 노치 N에서 전환">후진</button>
+              </div>
+              <div class="cab-options" id="cab-aux">
+                <button data-act="door-auto" title="자동문 전환 (X)" aria-keyshortcuts="X">${icon('DoorOpen',15)}자동문</button>
                 <button data-act="headlight" title="전조등 (U)" aria-keyshortcuts="U">${icon('Sun',15)}전조등</button>
                 <button data-act="foglight" title="안개등 (O)" aria-keyshortcuts="O">${icon('CloudFog',15)}안개등</button>
               </div>`:''}
@@ -331,7 +340,7 @@ export class Hud {
     if(!r)return
     const box=$('#leg-score')
     const label=escape(tr(r.name+'　停車','Stopped at '+stationName(this.sim.current.stop)))
-    box.innerHTML=`<b>${label}</b><span>${r.corrected?tr('位置修正','Adjusted'):(r.error>=0?'+':'')+r.error.toFixed(2)+' m'}</span><strong>${r.score} ${tr('点',r.score===1?'pt':'pts')}</strong>`
+    box.innerHTML=`<b>${label}</b><span>${!this.sim.brakes&&r.corrected?tr('位置修正','Adjusted'):(r.error>=0?'+':'')+r.error.toFixed(2)+' m'}</span><strong>${r.score} ${tr('点',r.score===1?'pt':'pts')}</strong>`
     box.hidden=false
   }
   private updateChangeover(state:NonNullable<Simulation['changeover']>){
@@ -436,10 +445,13 @@ export class Hud {
     if(sim.brakes)this.updateBrakes(sim.brakes)
     this.put('watch',jst(origin+sim.elapsed*1000))
     const state=$('#state-pill')
-    const label=reversing?(sim.atReverseBoundary?'후진 한계':'후진 중'):sim.ato?(sim.phase==='closed'?'ATO 출발 대기':sim.autoBraking?'ATO 제동':'ATO 운전'):sim.phase==='driving'?
+    const buzzing=sim.buzzer>0
+    const label=buzzing?'문 닫힘 부저 '+(Math.ceil(sim.buzzer*10)/10).toFixed(1)+'초':
+      reversing?(sim.atReverseBoundary?'후진 한계':'후진 중'):sim.ato?(sim.phase==='closed'?'ATO 출발 대기':sim.autoBraking?'ATO 제동':'ATO 운전'):sim.phase==='driving'?
       (sim.autoBraking?tr('自動制動','Auto braking'):auto?tr('自動運転','Automatic'):tr('手動運転','Manual')):tr(...labels[sim.phase])
     const side=sim.phase==='open'||sim.phase==='opening'?(sim.course.doorSide(sim.current)>0?tr('右側 ',' · right'):tr('左側 ',' · left')):''
     state.classList.toggle('alarm',sim.phase==='missed'||overspeed)
+    state.classList.toggle('buzzing',buzzing)
     state.classList.toggle('derail-risk',risk>0)
     if(risk>0)state.style.setProperty('--risk',Math.ceil(risk*100)+'%')
     this.put('state-label',risk>0?(isKorean()?'감속 · 탈선 위험':tr('減速・脱線の危険','Slow down · Derailment risk')):isEnglish()?label+side:side+label)
@@ -450,7 +462,7 @@ export class Hud {
       (sim.serviceTime>due?' · '+Math.floor(sim.serviceTime-due)+'초 지연':''):''
     const blocked=changeover?.tractionBlocked&&!changeover.neutral
     const direction=directionHint(sim,this.powerKey)
-    const cue=direction?direction.cue:sim.phase==='missed'?tr('停止位置を修正してください','Adjust your stopping position'):
+    const cue=direction?direction.cue:!sim.brakes&&sim.phase==='missed'?tr('停止位置を修正してください','Adjust your stopping position'):
       auto?timing:sim.phase==='open'?tr('ドアを閉めて発車準備','Close the doors to depart'):
       sim.phase==='closing'?tr('ドアが閉まります','Doors closing'):sim.phase==='closed'?(blocked?changeover.notice:tr('力行で発車','Apply power to depart')):
       sim.phase==='stopped'?tr('ドアを開けましょう','Open the doors'):
@@ -480,33 +492,36 @@ export class Hud {
         el.innerHTML=icon('Route',15)+info+icon('ChevronRight',14)
       }
     }else{
-      const correction=sim.phase==='missed'||(sim.phase==='driving'&&sim.speed<.025&&Math.abs(d)<20)
+      const correction=!sim.brakes&&(sim.phase==='missed'||(sim.phase==='driving'&&sim.speed<.025&&Math.abs(d)<20))
       const missed=!!sim.brakes&&sim.phase==='missed'
-      const available=sim.phase==='closed'||sim.phase==='driving'||missed
+      const available=sim.brakes?sim.phase!=='end':sim.phase==='closed'||sim.phase==='driving'
       // The power button also releases the brake one notch at a time.
-      const inhibitPower=sim.notch>=0&&(!!blocked||sim.reverser===0||sim.atReverseBoundary||(missed&&sim.reverser!==-1))
+      const inhibitPower=sim.notch>=0&&(!!blocked||sim.reverser===0||sim.atReverseBoundary||(missed&&sim.reverser!==-1)||!!sim.brakes&&!sim.tractionReady)
       const directionLocked=sim.ato||sim.speed!==0||sim.notch!==0
       const key=sim.phase+correction+sim.driverAssist+available+sim.canDispatch+sim.ato+inhibitPower+
-        sim.reverser+directionLocked+sim.headlight+sim.foglight
+        sim.reverser+directionLocked+sim.headlight+sim.foglight+sim.autoDoors+buzzing
       if(key!==this.prev){
         this.prev=key
         if(sim.brakes){
-          this.put('reverser',sim.reverser===1?'전진':sim.reverser===-1?'후진':'중립')
-          $<HTMLButtonElement>('[data-act=reverser]').disabled=directionLocked
+          for(const [i,b] of all<HTMLButtonElement>('#reverser button',this.root).entries()){
+            b.disabled=directionLocked
+            b.setAttribute('aria-pressed',String(sim.reverser===1-i))
+          }
+          $('[data-act=door-auto]').setAttribute('aria-pressed',String(sim.autoDoors))
           $('[data-act=headlight]').setAttribute('aria-pressed',String(sim.headlight))
           $('[data-act=foglight]').setAttribute('aria-pressed',String(sim.foglight))
         }
         const ato=$<HTMLButtonElement>('#ato')
         ato.hidden=!sim.atoAvailable
         if(!ato.hidden){
-          ato.disabled=!sim.canDispatch&&!sim.ato
+          ato.disabled=(!sim.canDispatch||buzzing)&&!sim.ato
           ato.textContent=sim.ato?'ATO 해제':'ATO 출발'
           ato.setAttribute('aria-pressed',String(sim.ato))
-          ato.title=sim.ato?'자동운전 해제 (F)':'문이 잠긴 후 중립에서 다음 정차역까지 자동운전 (F)'
+          ato.title=sim.ato?'자동운전 해제 (F)':'부저가 끝나고 전진·노치 N에서 다음 정차역까지 자동운전 (F)'
         }
         const button=$<HTMLButtonElement>('#door')
         button.disabled=!correction&&!['open','closed','stopped'].includes(sim.phase)
-        const label=correction?tr('停止位置を修正','Adjust stop'):sim.phase==='open'?tr('ドアを閉める','Close doors'):sim.phase==='driving'?tr('ドア閉鎖中','Doors locked'):
+        const label=correction?tr('停止位置を修正','Adjust stop'):sim.phase==='open'?tr('ドアを閉める','Close doors'):sim.phase==='driving'||missed?tr('ドア閉鎖中','Doors locked'):
           sim.phase==='closing'?tr('閉扉中','Closing doors'):sim.phase==='opening'?tr('開扉中','Opening doors'):tr('ドアを開ける','Open doors')
         button.title=button.disabled?label:label+tr('（Space）',' (Space)')
         button.innerHTML=icon(correction?'RotateCcw':sim.phase==='open'?'DoorClosed':'DoorOpen',16)+label

@@ -34,7 +34,7 @@ try{
       await page.waitForFunction(()=>window.trip?.stage==='on')
       const press=key=>page.keyboard.press(key)
       await press('Space')
-      await page.waitForFunction(()=>window.trip.sim.phase==='closed')
+      await page.waitForFunction(()=>window.trip.sim.tractionReady)
       for(let i=0;i<5;i++)await press('z')
       await press('t')
       await press('t')

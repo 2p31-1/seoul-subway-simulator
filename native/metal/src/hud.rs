@@ -96,7 +96,7 @@ impl Canvas {
     }
     fn guide(&mut self, d: &Drive, r: &Route) {
         let extended = d.speed < 0.1;
-        let top = if extended { 531 } else { 620 };
+        let top = if extended { 502 } else { 591 };
         self.panel(985, top, 274, 700 - top, 14, PANEL, 246);
         let mut y = top + 12;
         let mut entry = |keys: &str, text: &str| {
@@ -110,14 +110,31 @@ impl Canvas {
                 "Space",
                 if d.doors {
                     "출입문 닫기"
+                } else if d.auto_doors && d.nearby(r).is_some() {
+                    "수동 재개방"
                 } else if d.nearby(r).is_some() {
                     "출입문 열기"
                 } else {
                     "정차 위치 확인"
                 },
             );
-            entry("↑ / ↓", "전진 · N · 후진");
+            entry(
+                "↑ / ↓",
+                match d.reverser {
+                    -1 => "역전기  후진",
+                    0 => "역전기  중립",
+                    _ => "역전기  전진",
+                },
+            );
         }
+        entry(
+            "X",
+            if d.auto_doors {
+                "출입문  자동"
+            } else {
+                "출입문  수동"
+            },
+        );
         entry("1  2  3  4", "시점 전환");
         entry("F1   ·   H", "도움말 · 숨기기");
     }
@@ -216,6 +233,8 @@ impl Canvas {
                 18.,
                 if drive.paused {
                     "일시정지"
+                } else if drive.buzzer > 0. {
+                    "출발 대기"
                 } else if drive.doors {
                     "문 열림"
                 } else if drive.ato.is_some() {
@@ -229,7 +248,7 @@ impl Canvas {
                         "전진"
                     }
                 },
-                if drive.paused || drive.reverser != 1 || drive.doors {
+                if drive.paused || drive.reverser != 1 || drive.doors || drive.buzzer > 0. {
                     ORANGE
                 } else {
                     MINT
@@ -294,12 +313,21 @@ impl Canvas {
                 if let Some(stop) = drive.nearby(r) {
                     self.panel(427, 640, 426, 57, 13, PANEL, 231);
                     let x = self.fit(446, 655, 24., 184., &stop.name, WHITE);
-                    let message = if drive.doors {
+                    let timing;
+                    let message = if drive.buzzer > 0. {
+                        timing = format!("출발 부저  ·  {:.1}초", drive.buzzer);
+                        &timing
+                    } else if drive.doors && drive.auto_doors {
+                        timing = format!("자동 닫힘까지  {:.1}초", drive.dwell);
+                        &timing
+                    } else if drive.doors {
                         "출입문 열림  ·  Space 닫기"
                     } else if stop.d >= r.length - 1. {
                         "종착역  ·  Tab 운행 선택"
-                    } else if drive.reverser != 1 {
-                        "↑  전진 방향 선택"
+                    } else if drive.reverser == 0 {
+                        "역전기 중립  ·  ↑ 전진"
+                    } else if drive.reverser < 0 {
+                        "후진  ·  최고 5 km/h"
                     } else if drive.ato.is_some() {
                         "ATO 운전  ·  F 해제"
                     } else if drive.notch < 0 {
@@ -314,7 +342,11 @@ impl Canvas {
                         660,
                         17.,
                         message,
-                        if drive.doors { ORANGE } else { MINT },
+                        if drive.doors || drive.buzzer > 0. {
+                            ORANGE
+                        } else {
+                            MINT
+                        },
                     );
                 }
             }
@@ -387,7 +419,9 @@ impl Canvas {
         for (i, (key, action)) in [
             ("W / S", "가속 · 제동 한 단계"),
             ("Z / A / Q", "역행 · 중립 쪽 한 단계 · 제동"),
-            ("↑ / ↓", "정차 및 N에서 전진 · 중립 · 후진"),
+            ("↑ / ↓", "정차 및 N에서 역전기 한 단계 이동"),
+            (r"[   \   ]", "전진 · 중립 · 후진 직접 선택"),
+            ("X", "출입문 자동 · 수동 전환 (±1.25 m)"),
             ("N / B 또는 /", "중립 · 비상제동"),
             (", / . / Space", "완해 · 제동 · 출입문"),
             ("1 / 2 / 3 / 4", "운전실 · 전방 · 외부 · 드론"),
@@ -402,7 +436,7 @@ impl Canvas {
         .iter()
         .enumerate()
         {
-            let y = 155 + i as i32 * 38;
+            let y = 155 + i as i32 * 33;
             self.text(324, y, 21., key, MINT);
             self.fit(565, y, 21., 400., action, WHITE);
         }

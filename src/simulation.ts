@@ -8,7 +8,7 @@ import {bufferStop} from './scene/buffer-stop.ts'
 
 export type Phase='open'|'closing'|'closed'|'driving'|'stopped'|'opening'|'missed'|'derailed'|'end'
 export type Mode='ride'|'drive'
-export type EventName='close'|'lock'|'unlock'|'opened'|'depart'|'arrival'|'brake'|'miss'|'approach'|'change'|'derail'
+export type EventName='close'|'buzzer'|'lock'|'unlock'|'opened'|'depart'|'arrival'|'brake'|'miss'|'approach'|'change'|'derail'
 export type Derailment={
   cause:'overspeed'|'collision'|'buffer'
   speed:number;limit:number;position:number;side:-1|1;elapsed:number;duration:number;car:number
@@ -32,6 +32,8 @@ export class Simulation {
   reverser:1|0|-1=1
   headlight=true
   foglight=false
+  autoDoors=false
+  buzzer=0
   doors=1
   dwell=5
   environmentStart=Date.now()
@@ -81,21 +83,28 @@ export class Simulation {
   get atoAvailable(){
     return /^K[256789abegjklmnp]/.test(this.plan.line.code)
   }
+  get tractionReady(){
+    if(this.phase==='closed'&&this.notch>0)return false
+    return !this.doors&&!this.buzzer&&(this.phase==='closed'||this.phase==='driving'||this.phase==='missed')
+  }
   get canDispatch(){
     return this.mode==='drive'&&this.reverser===1&&this.atoAvailable&&this.phase==='closed'&&
-      !this.doors&&!this.notch&&!this.speed&&this.current.index<this.final.index
+      this.tractionReady&&!this.notch&&!this.speed&&this.current.index<this.final.index
   }
   get atReverseBoundary(){return this.reverser===-1&&this.position<=this.reverseBoundary}
   moveReverser(direction:1|-1):boolean{
-    if(!this.brakes||this.mode!=='drive'||this.ato||this.derailment||this.phase==='end'||
-       this.speed!==0||this.notch!==0||this.towing||(direction!==1&&direction!==-1))return false
     const next=this.reverser+direction
+    return (next===1||next===0||next===-1)&&this.selectReverser(next)
+  }
+  selectReverser(next:1|0|-1):boolean{
+    if(!this.brakes||this.mode!=='drive'||this.ato||this.derailment||this.phase==='end'||
+       this.speed!==0||this.notch!==0||this.towing)return false
     if(next!==1&&next!==0&&next!==-1)return false
     this.reverser=next
     if(next===-1){
-      // A correction stays on this leg, on the same side of any completed
-      // changeover. An overrun can back up only to the missed stop.
-      this.reverseBoundary=this.phase==='missed'?this.target.d:this.current.d
+      // The previous departure and completed changeovers bound this leg.
+      // Passing the target in reverse must not stop the train on the marker.
+      if(this.phase==='closed')this.reverseBoundary=this.position
       if(this.changeover)for(const section of changeoverSections(this.course)){
         if(section.end<=this.position)this.reverseBoundary=Math.max(this.reverseBoundary,section.end)
       }
@@ -152,7 +161,7 @@ export class Simulation {
     this.calls=stations.filter(st=>st.index>=start&&st.index<=this.final.index&&
       (st.index===start||st.index===this.final.index||!indices.length||indices.includes(st.i)))
     this.current=this.calls[0];this.target=this.calls[1]
-    this.position=this.current.d
+    this.reverseBoundary=this.position=this.current.d
     if(plan.service)this.dwell=Math.max(5,(this.departureTime||0)-this.serviceTime-4.5)
     this.notch=mode==='ride'?-4:0
     this.manual=mode==='drive'
@@ -234,7 +243,7 @@ export class Simulation {
     this.announcer=false;this.legTime=this.elapsed;this.manual=this.mode==='drive'&&!this.ato
   }
   switchMode(){
-    if(this.derailment||(this.reverser===-1&&this.speed>0))return
+    if(this.derailment||(this.reverser===-1&&this.speed>0)||(this.brakes&&this.mode==='drive'&&this.phase==='missed'))return
     this.reverser=1
     this.ato=false;this.autoBraking=false;this.derailRisk=0;this.terminalBrake=false
     this.mode=this.mode==='ride'?'drive':'ride'
@@ -249,7 +258,14 @@ export class Simulation {
   }
   setNotch(n:number){
     const missed=this.phase==='missed'&&!!this.brakes
-    if(this.mode==='ride'||(this.phase!=='closed'&&this.phase!=='driving'&&!missed))return
+    if(this.mode==='ride'||this.derailment||this.phase==='end')return
+    if(!this.brakes&&this.phase!=='closed'&&this.phase!=='driving')return
+    if(this.brakes&&n>0&&!this.tractionReady){
+      // A protected stop may leave the handle in power. Reducing it toward
+      // coast must never dispatch the train or queue a restart.
+      if(n<this.notch)this.notch=Math.round(n)
+      return
+    }
     if(this.ato){this.ato=false;this.autoBraking=false}
     if(n<=0)this.towing=false
     if(n>0&&(this.reverser===0||(missed&&this.reverser!==-1)||this.atReverseBoundary))return
@@ -262,40 +278,57 @@ export class Simulation {
     }
     this.notch=clamp(Math.round(n),-9,5)
     if(this.phase==='closed'&&this.notch>0)this.depart()
-    if(missed&&this.notch>0){
-      this.corrected=true
-      this.setStage('driving')
-    }
+    if(missed&&this.notch>0)this.setStage('driving')
     this.updateBrakes(0)
     if(this.notch===-9)this.events('brake')
   }
-  useDoor(){
+  continueAtStation(previous:Simulation){
+    if(!this.brakes)return
+    this.reverseBoundary=this.position=this.current.d+(previous.position-previous.current.d)
+    this.autoDoors=previous.autoDoors
+    if(this.mode==='drive'){
+      this.notch=previous.notch
+      this.reverser=previous.reverser
+      this.updateBrakes(0)
+    }
+  }
+  toggleAutoDoors(){
+    if(!this.brakes||this.mode!=='drive'||this.derailment||this.phase==='end')return
+    this.autoDoors=!this.autoDoors
+    if(this.autoDoors&&this.phase==='open')this.dwell=Math.max(3,this.dwell)
+  }
+  useDoor(automatic=false){
     if(this.derailment)return
     if(this.speed>.01)return
     if(this.phase==='open'){
-      this.notch=0;this.setStage('closing');this.events('close')
+      if(!this.brakes||this.mode==='ride')this.notch=0
+      this.setStage('closing');this.events('close')
     }else if(this.phase==='closed'||this.phase==='stopped'){
       this.ato=false
+      if(!automatic)this.autoDoors=false
+      this.buzzer=0
       this.setStage('opening');this.events('unlock')
     }
   }
   recover(){
-    if(this.reverser===-1&&this.speed>0)return
+    if(this.brakes)return
     if(this.phase==='missed'||(this.phase==='driving'&&this.speed<.025&&Math.abs(this.remaining)<20)){
       this.corrected=true
       this.arrive()
     }
   }
   private arrive(){
+    if(!this.brakes||this.mode==='ride'||this.ato)this.notch=0
     this.derailRisk=0;this.ato=false;this.terminalBrake=false
     this.lastError=this.position-this.target.d
     this.results.push({name:this.target.stop.name,error:this.lastError,corrected:this.corrected,
       time:this.elapsed-this.legTime,maxSpeed:this.maximum,automatic:!this.manual,
       score:this.corrected?0:Math.max(0,Math.round(100-35*Math.abs(this.lastError)-Math.min(40,this.sped*2)))})
-    this.speed=0;this.accel=0;this.notch=0;this.position=this.target.d
+    this.speed=0;this.accel=0
+    if(!this.brakes)this.position=this.target.d
     this.changeover?.update(this.position,this.mode==='ride')
     this.current=this.target;this.target=this.nextStop()
-    this.reverseBoundary=this.current.d
+    this.reverseBoundary=this.position
     this.autoBraking=false;this.overLimit=false
     this.setStage('stopped');this.events('arrival')
   }
@@ -363,11 +396,10 @@ export class Simulation {
     this.maximum=Math.max(this.maximum,this.velocity)
     if(this.atReverseBoundary){
       this.speed=0;this.accel=0;this.autoBraking=false
-      if(this.notch>0)this.notch=0
     }
-    if(this.corrected&&!this.speed&&this.notch<=0){
-      if(this.remaining>=-arrivalWindow)this.arrive()
-      else this.setStage('missed')
+    if(!this.speed&&this.notch<=0){
+      if(Math.abs(this.remaining)<=arrivalWindow)this.arrive()
+      else if(this.remaining< -arrivalWindow)this.setStage('missed')
     }
   }
   /** Pass fixed or variable dt in seconds. Substeps avoid frame-rate dependent braking. */
@@ -394,14 +426,20 @@ export class Simulation {
     const auto=this.mode==='ride'||this.ato,t=this.stage
     switch(this.phase){
       case 'open':
-        if(auto&&(this.dwell-=dt)<=0&&(!this.referenceHold||this.stage>=41))this.useDoor()
+        if((auto||this.autoDoors)&&(this.dwell-=dt)<=0&&(!this.referenceHold||this.stage>=41))this.useDoor(true)
         return
       case 'closing':
         this.doors=1-smooth((t-1.48)/1.9)
-        if(t>=3.6){this.setStage('closed');this.events('lock')}
+        if(t>=3.6){
+          this.setStage('closed')
+          if(this.brakes)this.buzzer=.8
+          this.events('lock')
+          if(this.buzzer)this.events('buzzer')
+        }
         return
       case 'closed':
-        if(auto&&t>.9&&this.serviceTime>=(this.departureTime??0))this.depart()
+        this.buzzer=this.buzzer<=dt+1e-9?0:this.buzzer-dt
+        if(auto&&!this.buzzer&&t>.9&&this.serviceTime>=(this.departureTime??0))this.depart()
         return
       case 'opening':
         this.doors=smooth((t-.15)/1.82)
@@ -412,10 +450,10 @@ export class Simulation {
         }
         return
       case 'stopped':
-        if(auto&&t>.65)this.useDoor()
+        if((auto||this.autoDoors)&&t>.65)this.useDoor(true)
         return
       case 'missed':
-        if(auto&&t>1.2)this.recover()
+        if(!this.brakes&&auto&&t>1.2)this.recover()
         return
     }
     const v=this.speed, line=this.course.line, grade=this.course.grade(this.position)
@@ -442,7 +480,10 @@ export class Simulation {
       // Keep braking down to the common stop threshold, even in the final centimetres.
       const demand=(v*v)/(2*Math.max(.001,dist))
       const brake=approach&&v>0.07||dist<.6
-      let command=brake?-demand:clamp((target-v)*1.28,-service,power-drag)
+      // At walking speed the distance curve tends to zero asymptotically.
+      // Finish braking with a small finite demand, without moving the marker.
+      const finish=this.brakes&&!auto&&dist<=.1&&v<.1
+      let command=brake?-Math.max(demand,finish?.15:0):clamp((target-v)*1.28,-service,power-drag)
       if(!brake&&v<target-.35)command=Math.max(.09,command)
       if(auto || (a>command && (brake||v>=target-.12))){
         a=clamp(command,-1.29,power)
@@ -455,17 +496,18 @@ export class Simulation {
     // Continue to respect a stronger brake command and never add power.
     const terminal=!auto&&this.terminalSignal
     const stopping=v*v>=1.6*dist||dist<=arrivalWindow
-    if(terminal&&v>.01&&(stopping||v*3.6>terminal.limit||(this.terminalBrake&&v*3.6>=terminal.limit-2))){
+    if(terminal&&v>0&&(stopping||v*3.6>terminal.limit||(this.terminalBrake&&v*3.6>=terminal.limit-2))){
       if(!this.terminalBrake)this.events('brake')
       this.terminalBrake=true
-      if(this.notch>0)this.notch=0
       const required=v*v/(2*Math.max(.01,dist))
       a=Math.min(a,stopping?-clamp(required,.5,1.36):-1.05)
       this.autoBraking=true
     }else this.terminalBrake=false
     // Emergency braking for a missed stop, followed by an explicit re-spot.
     if(dist< -arrivalWindow){
-      a=-1.36;this.notch=-9
+      a=-1.36
+      if(this.brakes&&!auto)this.autoBraking=true
+      else this.notch=-9
     }
     if(this.overLimit)this.sped+=dt
     // Leave time for the interchange motif, both languages and door side.
@@ -509,10 +551,11 @@ export class Simulation {
       if(this.derailment)return
     }
     if(this.remaining<-arrivalWindow){
-      if(this.speed<=.02||this.remaining<-Math.min(120,this.course.halfTrain+20)){
-        this.speed=0;this.accel=0;this.ato=false;this.derailRisk=0;this.setStage('missed');this.events('miss')
+      const legacyStop=!this.brakes&&(this.speed<=.02||this.remaining<-Math.min(120,this.course.halfTrain+20))
+      if(!this.speed||legacyStop){
+        this.speed=0;this.accel=0;this.ato=false;this.autoBraking=false;this.derailRisk=0;this.setStage('missed');this.events('miss')
       }
-    }else if(this.speed<.04&&this.remaining<=arrivalWindow){
+    }else if((this.brakes&&!auto?this.speed===0:this.speed<.04)&&this.remaining<=arrivalWindow){
       this.arrive()
     }
   }

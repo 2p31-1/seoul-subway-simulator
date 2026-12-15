@@ -148,6 +148,11 @@ fn run() -> Result<(), String> {
     drive.night = night;
     drive.muted = mute;
     drive.hud = !hidden;
+    // Replays begin after the departure tone. Live keyboard starts must
+    // receive a fresh input once the tone has completed.
+    if capture.is_some() || frames.is_some() || ato || speed > 0. || seconds > 0. {
+        drive.advance(route, drive.buzzer);
+    }
     drive.speed = speed;
     drive.power(notch);
     if ato {

@@ -52,7 +52,7 @@ impl Drive {
             || self.reverser != 1
             || self.notch != 0
             || self.speed != 0.
-            || self.doors
+            || !self.traction_ready()
             || self.paused
         {
             return;
@@ -62,15 +62,23 @@ impl Drive {
             self.ato = Some(AutoRun::plan(r, self.position, f64::from(next.d)));
         }
     }
+    pub fn finish_if_stopped(&mut self) {
+        if self.speed == 0.
+            && self
+                .ato
+                .as_ref()
+                .is_some_and(|a| a.end - self.position <= 0.1)
+        {
+            self.power(0);
+        }
+    }
     pub fn auto_step(&mut self, r: &Route, grade: f64, step: f64) {
         let Some(run) = &mut self.ato else { return };
         let remaining = run.end - self.position;
-        if remaining <= 0. || (remaining <= 0.1 && self.speed < 0.25) {
-            self.position = run.end;
-            self.speed = 0.;
-            self.acceleration = 0.;
-            self.power(0);
-            self.doors = true;
+        // Continue applying the service brake right through zero velocity.
+        // Never substitute the target coordinate for the integrated position.
+        if remaining <= 0.085 && self.speed < 0.45 {
+            self.notch = -6;
             return;
         }
         run.until_control -= step;
@@ -100,9 +108,11 @@ mod tests {
     fn every_supported_leg_obeys_limits_and_serves_only_scheduled_stops() {
         let mut legs = 0;
         let mut skipped = 0;
+        let mut worst = 0_f64;
         for r in &Route::catalog() {
             if !Drive::supports_ato(r) {
                 let mut d = Drive::new(&r.stops[0]);
+                d.advance(r, 0.8);
                 d.dispatch(r);
                 assert!(d.ato.is_none());
                 continue;
@@ -111,6 +121,7 @@ mod tests {
             skipped += r.stops.len() - served.len();
             for leg in served.windows(2) {
                 let mut d = Drive::new(leg[0]);
+                d.advance(r, 0.8);
                 d.dispatch(r);
                 let label = format!("{} {} → {}", r.code, leg[0].name, leg[1].name);
                 assert!(d.ato.is_some(), "{label}");
@@ -125,13 +136,13 @@ mod tests {
                         "{label} speed {} > {limit}",
                         d.speed * 3.6
                     );
-                    if d.doors {
+                    if d.ato.is_none() {
                         assert!(old_speed < 0.6, "{label} stopped abruptly from {old_speed}");
                         break;
                     }
                 }
                 assert!(
-                    d.doors
+                    !d.doors
                         && d.speed == 0.
                         && d.notch == 0
                         && d.ato.is_none()
@@ -141,10 +152,11 @@ mod tests {
                     leg[1].d,
                     d.speed
                 );
+                worst = worst.max((d.position - f64::from(leg[1].d)).abs());
                 legs += 1;
             }
         }
-        eprintln!("{legs} ATO legs with {skipped} skipped stations");
+        eprintln!("{legs} ATO legs with {skipped} skipped stations, max error {worst:.4} m");
         assert!(legs > 500 && skipped > 10);
     }
 }

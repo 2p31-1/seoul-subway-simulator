@@ -27,6 +27,10 @@ pub fn model(f: Frame, scale: f32) -> Mat4 {
     )
 }
 
+pub const STOP_TOLERANCE: f64 = 1.25;
+const BUZZER: f64 = 0.8;
+const DWELL: f64 = 8.5;
+
 pub struct Drive {
     pub ato: Option<crate::ato::AutoRun>,
     pub position: f64,
@@ -34,6 +38,11 @@ pub struct Drive {
     pub notch: i32,
     pub acceleration: f64,
     pub doors: bool,
+    pub auto_doors: bool,
+    pub dwell: f64,
+    pub buzzer: f64,
+    // Do not re-open during a continued stand after closing at this platform.
+    handled: Option<f32>,
     /// -1 reverse, 0 neutral, 1 forward.
     pub reverser: i8,
     pub muted: bool,
@@ -61,6 +70,10 @@ impl Drive {
             notch: 0,
             acceleration: 0.,
             doors: false,
+            auto_doors: false,
+            dwell: 0.,
+            buzzer: BUZZER,
+            handled: None,
             reverser: 1,
             muted: false,
             seat: 0.,
@@ -94,27 +107,32 @@ impl Drive {
         self.speed = 0.;
         self.acceleration = 0.;
         self.notch = 0;
-        self.doors = false;
+        self.doors = self.auto_doors;
+        self.dwell = if self.doors { DWELL } else { 0. };
+        self.buzzer = if self.doors { 0. } else { BUZZER };
+        self.handled = self.doors.then_some(stop.d);
         self.reverser = 1;
         self.paused = false;
         self.menu = false;
     }
-    pub fn power(&mut self, notch: i32) {
-        self.ato = None;
-        self.notch = notch.clamp(
-            -9,
-            if self.doors || self.reverser == 0 {
-                0
-            } else {
-                5
-            },
-        );
+    pub fn traction_ready(&self) -> bool {
+        !self.doors && self.buzzer == 0. && self.reverser != 0
     }
-    pub fn direction(&mut self, back: bool) {
+    pub fn power(&mut self, notch: i32) {
+        if notch > 0 && !self.traction_ready() {
+            return;
+        }
+        self.ato = None;
+        self.notch = notch.clamp(-9, 5);
+    }
+    pub fn set_direction(&mut self, position: i8) {
         if self.ato.is_none() && self.speed == 0. && self.notch == 0 {
-            self.reverser = (self.reverser + if back { -1 } else { 1 }).clamp(-1, 1);
+            self.reverser = position.clamp(-1, 1);
             self.acceleration = 0.;
         }
+    }
+    pub fn direction(&mut self, back: bool) {
+        self.set_direction(self.reverser + if back { -1 } else { 1 });
     }
     pub fn move_eye(&mut self, step: f32, vertical: bool) {
         if self.view == View::Cab && !vertical {
@@ -131,80 +149,149 @@ impl Drive {
     pub fn nearby<'a>(&self, r: &'a Route) -> Option<&'a Stop> {
         r.stops
             .iter()
-            .find(|s| s.serve && (s.d as f64 - self.position).abs() <= 5.)
+            .find(|s| s.serve && (s.d as f64 - self.position).abs() <= STOP_TOLERANCE)
     }
     pub fn next<'a>(&self, r: &'a Route) -> &'a Stop {
         if self.reverser < 0 {
             r.stops
                 .iter()
                 .rev()
-                .find(|s| s.serve && (s.d as f64) < self.position - 0.0001)
+                .find(|s| s.serve && (s.d as f64) < self.position - STOP_TOLERANCE)
                 .unwrap_or(&r.stops[0])
         } else {
             r.stops
                 .iter()
-                .find(|s| s.serve && (s.d as f64) > self.position + 1.)
+                .find(|s| s.serve && (s.d as f64) > self.position + STOP_TOLERANCE)
                 .unwrap_or(r.stops.last().unwrap())
         }
     }
+    fn set_doors(&mut self, open: bool) {
+        self.doors = open;
+        self.dwell = if open && self.auto_doors { DWELL } else { 0. };
+        self.buzzer = if open { 0. } else { BUZZER };
+    }
+    fn automatic_stop(&mut self, r: &Route) {
+        if !self.auto_doors
+            || self.speed != 0.
+            || self.doors
+            || self.notch > 0
+            || self.ato.is_some()
+        {
+            return;
+        }
+        if let Some(stop) = self.nearby(r)
+            && self.handled != Some(stop.d)
+        {
+            self.handled = Some(stop.d);
+            self.set_doors(true);
+        }
+    }
+    pub fn toggle_door_mode(&mut self, r: &Route) {
+        self.auto_doors = !self.auto_doors;
+        if self.doors {
+            self.dwell = if self.auto_doors { DWELL } else { 0. };
+        } else {
+            self.automatic_stop(r);
+        }
+    }
     pub fn toggle_doors(&mut self, r: &Route) {
-        if self.doors || (self.speed < 0.01 && self.nearby(r).is_some()) {
-            self.ato = None;
-            self.doors = !self.doors;
-            self.speed = 0.;
-            self.acceleration = 0.;
-            self.notch = 0;
+        if self.ato.is_some() || self.speed != 0. || self.notch > 0 {
+            return;
+        }
+        if let Some(stop) = self.nearby(r) {
+            // Closing early preserves automatic operation for the next stop.
+            // Reopening by hand must not start a second automatic countdown.
+            if !self.doors {
+                self.auto_doors = false;
+            }
+            self.handled = Some(stop.d);
+            self.set_doors(!self.doors);
         }
     }
     pub fn advance(&mut self, r: &Route, mut dt: f64) {
-        if self.menu || self.help || self.paused || self.doors {
+        if self.menu || self.help || self.paused {
             return;
         }
         let sign = f64::from(self.reverser);
-        if sign == 0. {
-            return;
-        }
-        // Stop at the previous served platform when correcting an overrun.
-        let boundary = if sign < 0. {
-            r.stops
-                .iter()
-                .rev()
-                .find(|s| s.serve && f64::from(s.d) <= self.position)
-                .map_or(0., |s| f64::from(s.d))
-        } else {
-            0.
-        };
         while dt > 0. {
+            if self.doors {
+                if !self.auto_doors {
+                    return;
+                }
+                let t = self.dwell.min(dt);
+                dt -= t;
+                self.dwell -= t;
+                if self.dwell > 1e-9 {
+                    return;
+                }
+                self.set_doors(false);
+            }
+            if self.buzzer > 0. {
+                let t = self.buzzer.min(dt);
+                dt -= t;
+                self.buzzer -= t;
+                if self.buzzer > 1e-9 {
+                    return;
+                }
+                self.buzzer = 0.;
+            }
+            if dt <= 0. || sign == 0. {
+                return;
+            }
             let step = dt.min(1. / 120.);
             dt -= step;
             let grade = r.sample(self.position as f32).grade as f64;
             if self.ato.is_some() {
                 self.auto_step(r, grade, step);
-                if self.doors {
-                    return;
+            }
+            if self.speed == 0. && self.notch <= 0 {
+                self.acceleration = 0.;
+                if self.ato.is_some() {
+                    continue;
                 }
+                self.automatic_stop(r);
+                if self.doors {
+                    continue;
+                }
+                return;
             }
             let target =
                 rail_core::acceleration(self.speed, grade * sign, r.accel, r.brake, self.notch);
             self.acceleration = rail_core::slew(self.acceleration, target, step, 2.9);
-            if self.speed <= 0.001 && self.notch <= 0 {
-                self.speed = 0.;
-                self.acceleration = 0.;
-                continue;
-            }
             let end = rail_core::velocity(
                 self.speed,
                 self.acceleration,
                 step,
-                if self.reverser < 0 { 5. / 3.6 } else { 55. },
+                if sign < 0. { 5. / 3.6 } else { 55. },
             );
-            self.position += sign * rail_core::travel(self.speed, end, step);
+            // Integrate only the moving fraction of the final braking step.
+            let moving = if end == 0. && self.acceleration < 0. {
+                (self.speed / -self.acceleration).min(step)
+            } else {
+                step
+            };
+            self.position += sign * rail_core::travel(self.speed, end, moving);
             self.speed = end;
-            if (sign < 0. && self.position <= boundary) || self.position >= r.length as f64 {
-                self.position = self.position.clamp(boundary, r.length as f64);
+            if self
+                .handled
+                .is_some_and(|d| (self.position - f64::from(d)).abs() > STOP_TOLERANCE)
+            {
+                self.handled = None;
+            }
+            // Only geometric route ends constrain travel. A platform centre
+            // never snaps the position or the driver's controls.
+            if (sign < 0. && self.position <= 0.)
+                || (sign > 0. && self.position >= f64::from(r.length))
+            {
+                self.position = self.position.clamp(0., f64::from(r.length));
                 self.speed = 0.;
+            }
+            if self.speed == 0. {
                 self.acceleration = 0.;
-                self.notch = 0;
+                if self.ato.is_some() {
+                    self.finish_if_stopped();
+                }
+                self.automatic_stop(r);
             }
         }
     }
