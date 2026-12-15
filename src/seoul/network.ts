@@ -3,7 +3,7 @@ import type {Track,Tracks} from '../course.ts'
 import {getTrainSpec} from '../train/fleet.ts'
 import {seoulLabel,stock} from './stock.ts'
 
-import {fitSections} from './track-spacing.ts'
+import {fitSections,jungnangFork} from './track-spacing.ts'
 import {applyBooking,type Booking} from './service.ts'
 import levels from './height.json' with {type:'json'}
 import gates from './portals.json' with {type:'json'}
@@ -98,7 +98,25 @@ function trace(legs:XY[][]){
   }
   return {path,distances}
 }
-function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:boolean,type?:string):Track{
+// The station relation follows the outside platform roads. For a booked
+// non-stop run, splice in the inner Jungang mains between the same switches
+// (OSM 405047359/361). Keep the map pin and the source database unchanged.
+function jungnangMain(legs:XY[][],j:number,dir:Dir){
+  const main:XY[]=dir===1?
+    [[8530.4,-3174.4],[8566.6,-3184.5],[8683.5,-3216.4],[8786.3,-3244.6],[8828.1,-3255.5],[8872,-3266.4]]:
+    [[8873.2,-3262.4],[8829.6,-3251.5],[8787.6,-3239.8],[8684.8,-3212.1],[8567.9,-3180.4],[8531.4,-3170.8]]
+  const mid=dir===1?2:3
+  const west=dir===1?8505:8506.3,east=dir===1?8914.5:8915.5
+  const before=legs[j-1].filter(([x])=>dir===1?x<=west:x>=east)
+  const after=legs[j].filter(([x])=>dir===1?x>=east:x<=west)
+  const result=legs.slice()
+  result[j-1]=[...before,...main.slice(0,mid+1)]
+  result[j]=[...main.slice(mid),...after]
+  return result
+}
+function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:boolean,type?:string,passJungnang=false):Track{
+  const labels=dir===1?line.stops:line.stops.toReversed()
+  if(passJungnang)legs=jungnangMain(legs,labels.findIndex(s=>s.code==='K119'),dir)
   if(line.code==='K1G'&&dir===-1){
     // The mapped switch bends across the north end of platform 6.
     // Extend its tangent past the platform, then distribute the
@@ -135,7 +153,6 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     for(let j=inbound?distances.length-1:1;j<distances.length;j++)distances[j]-=move
   }
   const markers=distances.slice()
-  const labels=dir===1?line.stops:line.stops.toReversed()
   // A stop_position at the leading end of a train is not the centre of
   // its platform. Project the shared map pin back onto each physical rail,
   // restricting the search window so a neighbouring line cannot win.
@@ -180,6 +197,8 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Gonjiam and Bubal use the centre pair, with a platform and an
     // outer siding on each side. Yeoju has one shared island.
     if(line.code==='Kh'&&(name==='곤지암'||name==='부발'))siding='inner'
+    const jungnang=labels[j].code==='K119'
+    if(jungnang)siding=passJungnang?'bypass':'through'
     const jangam=line.code==='K7'&&labels[j].code==='709'
     const dobongsan=line.code==='K7'&&labels[j].code==='710'
     const terminal=line.code==='Ke'&&['A10','A11'].includes(labels[j].code)
@@ -248,7 +267,12 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     }
     const gwangmyeong=line.code==='K1G'&&labels[j].code==='P144-1'
     const altitude=rail??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5:line.code[1]==='o'?-45:-17)
-    profile.push([d,altitude,gwangmyeong?300:line.train.length*line.train.count/2+9])
+    profile.push([d,altitude,gwangmyeong?300:jungnang?105:line.train.length*line.train.count/2+9])
+    // Both routes occupy the same deck up to the Mangwoo crossover
+    // (OSM 404546101). The intermediate rail height is an estimate.
+    if(next&&(jungnang&&next.code==='K120'||labels[j].code==='K120'&&next.code==='K119')){
+      profile.push([jungnang?d+jungnangFork:distances[j+1]-jungnangFork,30.3,0])
+    }
     if(next&&line.code==='Ke'){
       // Heights are estimates. Distances are measured from the same station
       // on either track. spans() adds another 20.4 m at each abutment.
@@ -290,13 +314,14 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     }
     const noryangjin=name==='노량진'&&line.code.startsWith('K1')
     const gyeonginFast=noryangjin&&fast&&line.code==='K1'
-    const platform=gwangmyeong?(dir===1?5:6):jangam?1:terminal&&labels[j].code==='A10'?(dir===1?1:2):
+    // OSM 623814229/228, side platforms 1 and 2, approximately 210 × 4.4 m.
+    const platform=gwangmyeong?(dir===1?5:6):jangam?1:jungnang||terminal&&labels[j].code==='A10'?(dir===1?1:2):
       line.code==='Kh'&&name==='부발'?(dir===1?3:2):noryangjin?(gyeonginFast?1:4)+(dir===1?0:1):
       name==='용산'&&line.code.startsWith('K1')?(fast&&line.code==='K1'?3:5)+(dir===1?0:1):
       name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:dir===1?2:1
     return {i,d,siding,parallel,src:i,side:(jangam?dir:island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam?'stacked' as const:island?'island' as const:'side' as const,
-      ground,railZ:rail,platformDepth:ground-altitude,platform:String(platform),width:jangam?3.2:island?9:5.8}
+      ground,railZ:rail,platformDepth:ground-altitude,platform:String(platform),width:jangam?3.2:jungnang?4.4:island?9:5.8}
   })
   // Bound the slope of the eased curve, excluding both flat platform halves.
   // Clamp only the estimate used for rendering, retaining published railZ.
@@ -404,7 +429,10 @@ export function departure(db:Database,key:string,start:number,dir:Dir,booking?:B
     line.model='1000호대 직통'
   }
   const inner=fast||key==='K9X'
-  const tracks:Tracks={[key]:[track(line,1,route.forward,sections,inner,type),track(line,-1,route.back,sections,inner,type)]}
+  // Some Gyeongui–Jungang expresses call at Jungnang. Use the actual
+  // pass flag, not the service label, to select the platform or main.
+  const pass=booking?.run[4].some(([i,arrival],j)=>j>0&&!arrival&&line.stops[i]?.code==='K119')
+  const tracks:Tracks={[key]:[track(line,1,route.forward,sections,inner,type,pass),track(line,-1,route.back,sections,inner,type,pass)]}
   fitSections(key,line.stops,route.forward,route.back,tracks[key])
   if(booking)applyBooking(plan,tracks[key][dir===1?0:1],booking,index)
   return {plan,tracks}

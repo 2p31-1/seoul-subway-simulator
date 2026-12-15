@@ -2,6 +2,9 @@ import type {Course,Track} from '../course.ts'
 import {clamp,mix,smoothstep} from '../lines.ts'
 
 type Point=[number,number]
+// First junction of the Mangwoo crossover (OSM 404546101), measured
+// eastwards along both tracks from Jungnang's projected station centre.
+export const jungnangFork=465
 export interface RunningSection {
   metres:number
   // Distances along this direction's track where the loop rails meet.
@@ -103,7 +106,14 @@ export function spacing(c:Course,d:number){
   // Bring the tracks back to a common width on either side of a platform
   // instead of changing lateral position at a station-centre boundary.
   const next=c.stations[s.index+1],distance=Math.min(d-s.d-s.half,next.d-next.half-d)
-  return mix(4.3,section.metres,smoothstep(28,198,distance))
+  const typical=mix(4.3,section.metres,smoothstep(28,198,distance))
+  const jungnang=s.stop.code==='K119'?s:next.stop.code==='K119'?next:undefined
+  if(!jungnang)return typical
+  // OSM 405047359/361 are the two through roads. The return paths
+  // sampled above include the platform loops and the Gyeongchun fork.
+  const u=(d-jungnang.d)*c.dir
+  const main=mix(4.6,4.3,smoothstep(105,165,Math.abs(u)))
+  return mix(main,typical,smoothstep(jungnangFork,620,Math.abs(u)))
 }
 export function sharedRoute(c:Course,d:number,margin=0){
   const section=c.track.sections?.[c.before(d).index]?.single

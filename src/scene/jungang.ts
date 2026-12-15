@@ -172,7 +172,7 @@ function decks(c:Course){
 }
 export function jungangViaduct(b:Batch,start:number,end:number){
   const c=b.course,mid=(start+end)/2
-  if(c.line.code!=='Kc'||c.tunnel(mid))return false
+  if((c.line.code!=='Kc'&&c.line.code!=='Kf')||c.tunnel(mid))return false
   const deck=decks(c).find(q=>mid>=q.a&&mid<q.z)
   if(!deck){
     // The river bitmap starts east of the actual west abutment.

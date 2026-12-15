@@ -527,7 +527,7 @@ export class RailWorld {
     this.passengers?.update(this.train,this.sim,this.listenerCar,this.camera.position,prefs.passengers)
     this.lights()
     this.traffic?.update(this.sim.position,this.sim.elapsed)
-    this.intercity?.update(this.sim)
+    this.intercity?.update(this.sim,this.traffic?.cars)
     if(prefs.quality!=='low')this.rivers.reflect(this.renderer,this.camera,this.sim.position,this.day)
     if(this.mode==='cab')this.saloonMonitor?.update(this.renderer,this.scene,now,prefs.quality==='low')
     this.film.render(this.scene,this.camera)

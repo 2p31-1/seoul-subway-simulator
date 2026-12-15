@@ -202,7 +202,8 @@ export class Station {
       const extra=sidingAt(this.c,st.d)
       apron(extra+e,-e);apron(gap+e,gap-extra-e)
     }else if(st.siding==='bypass'){
-      apron(wall,-4.15-e);apron(gap+4.15+e,farWall)
+      const extra=sidingAt(this.c,st.d)
+      apron(wall,extra-e);apron(gap-extra+e,farWall)
     }else if(this.c.line.code==='K7'&&st.stop.code==='709'){
       if(side>0)apron(e,farWall,1)
       else apron(wall,-e,-1)
@@ -375,7 +376,8 @@ export class Station {
       return
     }
     if(st.siding==='bypass'){
-      pattern(-4.15-edge,-1,false);pattern(gap+4.15+edge,1,false)
+      const extra=sidingAt(this.c,st.d)
+      pattern(extra-edge,-1,false);pattern(gap-extra+edge,1,false)
       return
     }
     if(st.siding==='outer'){

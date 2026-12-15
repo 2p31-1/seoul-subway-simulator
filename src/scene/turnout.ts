@@ -5,6 +5,7 @@ import type {Course,Platform} from '../course.ts'
 // 628199084/7) relative to each formation centre. The 5 m clearance
 // at the front of a four-car train at Yeoju is a modelling allowance.
 export function platformReach(c:Course,st:Platform,side:number){
+  if(st.stop.code==='K119')return 105
   if(c.line.code!=='Kh'||!st.outside)return st.half
   switch(st.stop.code){
     case 'K415':return Math.max(st.half,69)
@@ -16,6 +17,13 @@ export function platformReach(c:Course,st:Platform,side:number){
 }
 export function platformEnd(c:Course,st:Platform,side:number){
   return st.d+side*platformReach(c,st,side)
+}
+
+// OSM 405047350 and 405047349 share the same two junctions with the
+// inner roads. From the platform centre, Hoegi is west and Sangbong east.
+export function turnoutEnd(c:Course,st:Platform,side:number){
+  if(st.stop.code==='K119')return st.d+side*(side*c.dir<0?185:239)
+  return platformEnd(c,st,side)+side*164
 }
 
 // Yeoju's two trains stop at opposite ends of one island. Its stairs
@@ -58,9 +66,9 @@ export function switches(b:Batch,a:number,z:number,gap:Axis,siding:Axis){
   for(const st of c.stations){
     if(!st.siding)continue
     for(const side of [-1,1]){
-      const d=platformEnd(c,st,side)+side*164
+      const d=turnoutEnd(c,st,side)
       if(d<a||d>=z||Math.abs(siding(d))>.01)continue
-      const end=d-side*140
+      const end=st.stop.code==='K119'?platformEnd(c,st,side):d-side*140
       if(Math.abs(siding(end))<2)continue
       junction(b,d,end,fixed,siding)
       junction(b,d,end,gap,x=>gap(x)-siding(x))

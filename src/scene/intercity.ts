@@ -1,5 +1,6 @@
-import type {Scene} from 'three'
-import type {Course} from '../course.ts'
+import type {Object3D,Scene} from 'three'
+import type {Course,Frame} from '../course.ts'
+import {jungnangFork} from '../seoul/track-spacing.ts'
 import type {Simulation} from '../simulation.ts'
 import type {IntercityKind,makeIntercity} from '../train/intercity.ts'
 import {hanLayout} from './han.ts'
@@ -39,6 +40,10 @@ const supported=(key:string)=>key.startsWith('K1')||key==='Kc'||key==='Kf'||key=
 export function intercityPaths(c:Course,rows:Row[]){
   const key=c.line.code,one=key.startsWith('K1')
   const positions=new Map(c.stations.map(s=>[s.stop.name,s.d]))
+  // The Kf platform lies on a different branch. Retain Kc's timing
+  // reference for Sangbong, about 816 m east of Jungnang in both directions.
+  // This anchor does not permit rendering beyond the Gyeongchun fork.
+  if(key==='Kf')positions.set('상봉',positions.get('중랑')!+815.6*c.dir)
   if(one){
     const origin=positions.get('용산')??positions.get('영등포')!-offsets.영등포*c.dir
     for(const [station,offset] of Object.entries(offsets))if(!positions.has(station))positions.set(station,origin+offset*c.dir)
@@ -109,6 +114,22 @@ export function intercityPosition(path:Path,time:number){
   return a.at+(b.at-a.at)*progress/duration
 }
 
+// The Jungang and Gyeongchun routes overlap through Jungnang. Beyond the
+// Mangwoo-line crossover (OSM 404546101), a KTX cannot follow the Kf player
+// north to the Gyeongchun platforms. Distances increase towards Mangwoo.
+type Corridor={west:number,east:number}
+const jungangSections=new WeakMap<Course,Corridor>()
+function jungang(c:Course){
+  if(c.line.code!=='Kc'&&c.line.code!=='Kf')return
+  let road=jungangSections.get(c)
+  if(!road){
+    const at=(code:string)=>c.stations.find(s=>s.stop.code===code)!.d*c.dir
+    road={west:at('K118'),east:c.line.code==='Kf'?at('K119')+jungnangFork:at('K121')}
+    jungangSections.set(c,road)
+  }
+  return road
+}
+
 export function intercityAxis(c:Course,path:Path,d:number){
   const down=path.forward*c.dir>0
   const han=hanLayout(c,d)
@@ -126,7 +147,19 @@ export function intercityAxis(c:Course,path:Path,d:number){
     if(d<gm.start||d>gm.end)return
     return gm.tracks[path.stopGm?(down?2:5):(down?3:4)]
   }
-  if(c.tunnel(d)||!station.siding)return
+  if(c.tunnel(d))return
+  const road=jungang(c)
+  if(road){
+    const at=d*c.dir
+    if(c.line.code==='Kf'&&at>road.east)return
+    if(at>=road.west&&at<=road.east){
+      // The two through roads continue across the points. Running out
+      // of siding is not the end of the physical route.
+      const x=station.siding==='through'||station.siding==='outer'?sidingAt(c,d):0
+      return path.forward>0?x:gapAt(c,d)-x
+    }
+  }
+  if(!station.siding)return
   const code=station.stop.code
   if(c.line.code.startsWith('K1')){
     // Never continue a southbound train onto the Incheon or Seodongtan spur.
@@ -140,6 +173,26 @@ export function intercityAxis(c:Course,path:Path,d:number){
   const x=sidingAt(c,d),gap=gapAt(c,d)
   if(Math.min(Math.abs(x),Math.abs(gap-x),Math.abs(gap-2*x))<3.6)return
   return path.forward>0?x:gap-x
+}
+
+// Reserve the whole formation before adding any cars. Through trains can
+// pass a local on its platform road but cannot occupy the same track after
+// the merge. Test the visible opposing train too, including free-run traffic.
+function clearFormation(c:Course,path:Path,at:number,half:number,sim:Simulation,opposing:readonly Object3D[]){
+  const count=Math.ceil(2*half/4)
+  let previous:number|undefined
+  for(let i=0;i<=count;i++){
+    const d=at-half+2*half*i/count
+    const x=intercityAxis(c,path,d)
+    if(x===undefined||previous!==undefined&&Math.abs(x-previous)>1.5)return false
+    previous=x
+    if(Math.abs(x)<3.6&&Math.abs(d-sim.position)<c.halfTrain+6)return false
+    if(opposing.length&&Math.abs(x-gapAt(c,d))<3.6){
+      const p=c.place(d,x*c.layoutSign(d))
+      if(opposing.some(car=>car.visible&&Math.hypot(p.x-car.position.x,p.z-car.position.z)<c.lengthOfCar/2+6))return false
+    }
+  }
+  return true
 }
 
 export class IntercityTraffic {
@@ -165,7 +218,7 @@ export class IntercityTraffic {
     this.train=train
     this.paths=intercityPaths(this.course,rows as Row[])
   }
-  update(sim:Simulation){
+  update(sim:Simulation,opposing:readonly Object3D[]=[]){
     if(this.closed||!this.train)return
     const c=this.course,{day,time}=intercityClock(sim)
     const active=new Set<Path>()
@@ -180,29 +233,36 @@ export class IntercityTraffic {
       // Coupled services can appear under two numbers in the published
       // timetable. Also prevent interpolated trains on one road overlapping.
       if(occupied.some(p=>p.forward===path.forward&&Math.abs(p.center-at)<p.half+half+20))continue
+      const road=jungang(c)
+      const whole=road&&at*c.dir+half>=road.west&&at*c.dir-half<=road.east
+      if(whole&&(at<sim.position-c.halfTrain-90||at>sim.position+c.halfTrain+600||
+        !clearFormation(c,path,at,half,sim,opposing)))continue
+      const poses:{i:number,p:Frame,q:Frame}[]=[]
       let remaining=half
       for(const [i,length] of lengths.entries()){
         const center=at+path.forward*(remaining-length/2)
         remaining-=length
-        if(center<sim.position-c.halfTrain-(c.line.code==='K1G'?300:90)||center>sim.position+c.halfTrain+(c.tunnel(center)?310:600))continue
+        if(!whole&&(center<sim.position-c.halfTrain-(c.line.code==='K1G'?300:90)||center>sim.position+c.halfTrain+(c.tunnel(center)?310:600)))continue
         const span=length*.35*path.forward
         const a=intercityAxis(c,path,center-span),b=intercityAxis(c,path,center+span)
         if(a===undefined||b===undefined||Math.abs(a-b)>3.5)continue
         const s=c.nearest(center),pass=c.track.service?.times[s.i]
         if(path.forward>0&&pass?.[3]&&pass[5]&&sim.serviceTime>=pass[3]-26&&sim.serviceTime<=pass[5]+26)continue
-        let train=this.models.get(path)
-        if(!train){
-          train=this.train.makeIntercity(path.kind)
-          this.models.set(path,train)
-          for(const car of train.cars)this.scene.add(car)
-        }
-        if(!active.has(path)){
-          for(const car of train.cars)car.visible=false
-          active.add(path)
-          occupied.push({center:at,half,forward:path.forward})
-        }
         const p=c.place(center-span,a*c.layoutSign(center-span))
         const q=c.place(center+span,b*c.layoutSign(center+span))
+        poses.push({i,p,q})
+      }
+      if(!poses.length||whole&&poses.length!==lengths.length)continue
+      let train=this.models.get(path)
+      if(!train){
+        train=this.train.makeIntercity(path.kind)
+        this.models.set(path,train)
+        for(const car of train.cars)this.scene.add(car)
+      }
+      active.add(path)
+      occupied.push({center:at,half,forward:path.forward})
+      for(const car of train.cars)car.visible=false
+      for(const {i,p,q} of poses){
         const car=train.cars[i]
         car.visible=true
         car.position.set((p.x+q.x)/2,(p.y+q.y)/2,(p.z+q.z)/2)

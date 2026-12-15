@@ -120,3 +120,74 @@ test('coupled services create one model, follow game time and release scene reso
   traffic.update(sim)
   assert.equal(scene.children.length,0)
 })
+
+for(const key of ['Kc','Kf']){
+  test(key+' Eum 801 keeps all six cars across the Jungnang points',async()=>{
+    const c=course(key,-1),scene=new Scene(),traffic=new IntercityTraffic(scene,c)
+    await traffic.open()
+    const d=station(c,'중랑')
+    const sim={plan:{service:{day:0}},position:d,serviceTime:19894.85}
+    const path=run(traffic.paths,801)
+    const visible=()=>traffic.models.get(path)?.cars.filter(car=>car.visible)??[]
+    assert.ok(Math.abs(intercityPosition(path,sim.serviceTime)-d-159)<1)
+    traffic.update(sim)
+    assert.equal(visible().length,6)
+    const lead=visible()[0]
+    let prev=lead.position.clone()
+    for(let t=19895;t<=19920;t+=.25){
+      sim.serviceTime=t
+      traffic.update(sim)
+      const cars=visible()
+      assert.equal(cars.length,6,'cars at '+t)
+      assert.equal(cars[0],lead)
+      assert.ok(lead.position.distanceTo(prev)<3.5)
+      prev.copy(lead.position)
+      for(let i=1;i<cars.length;i++){
+        const gap=cars[i].position.distanceTo(cars[i-1].position)
+        assert.ok(gap>24&&gap<26,'car spacing at '+t)
+      }
+    }
+    // Only the two main roads continue across the junction. Do not
+    // transfer any part of a KTX to the Gyeongchun branch.
+    assert.equal(intercityAxis(c,path,d-310),gapAt(c,d-310))
+    if(key==='Kf'){
+      assert.equal(intercityAxis(c,path,d-466),undefined)
+      assert.equal(intercityAxis(c,path,station(c,'망우')),undefined)
+      sim.position=d-440
+      sim.serviceTime=19941
+      traffic.update(sim)
+      assert.equal(visible().length,0)
+    }
+    traffic.dispose()
+    assert.equal(scene.children.length,0)
+  })
+}
+
+test('A shared road is reserved for the player or a visible opposing local as a whole',async()=>{
+  for(const dir of [1,-1]){
+    const c=course('Kc',dir),scene=new Scene(),traffic=new IntercityTraffic(scene,c)
+    await traffic.open()
+    const d=station(c,'중랑'),path=run(traffic.paths,801)
+    const sim={plan:{service:{day:0}},position:d,serviceTime:19894.85}
+    const local={visible:true,position:new Vector3()}
+    const place=at=>{
+      const p=c.place(at,gapAt(c,at))
+      local.position.set(p.x,p.y,p.z)
+    }
+    const visible=()=>traffic.models.get(path)?.cars.filter(car=>car.visible).length??0
+    place(d)
+    traffic.update(sim,[local])
+    assert.equal(visible(),6)
+    // Only the rear of the intercity train reaches this occupied section.
+    const occupied=d-dir*220
+    if(dir===1)sim.position=occupied
+    else place(occupied)
+    traffic.update(sim,[local])
+    assert.equal(visible(),0)
+    sim.position=d
+    local.visible=false
+    traffic.update(sim,[local])
+    assert.equal(visible(),6)
+    traffic.dispose()
+  }
+})

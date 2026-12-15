@@ -5,7 +5,7 @@ import {hanLayout,hanSiding,onHan} from './han.ts'
 import {verge,grassClump,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
-import {platformEnd,platformReach,railCentre,switches} from './turnout.ts'
+import {platformEnd,platformReach,railCentre,switches,turnoutEnd} from './turnout.ts'
 import {tyreGuide,linearMotor} from './guideway.ts'
 import {wayside} from './wayside.ts'
 import {Batch,PI,random,tint,type ProfilePoint} from './geometry.ts'
@@ -28,6 +28,12 @@ const metroDeck=(c:Course,d:number)=>/^K[2347]$/.test(c.line.code)&&spans(c).som
 function splitAt(c:Course,d:number){
   const s=c.nearest(d)
   if(!s.siding)return 0
+  if(s.stop.code==='K119'){
+    // The toe is on a shallow diagonal, easing to parallel at the heel.
+    const side=d<s.d?-1:1
+    const t=clamp(side*(turnoutEnd(c,s,side)-d)/(side*c.dir<0?80:62),0,1)
+    return t*(1+t-t*t)
+  }
   const next=c.stations[s.index+(d>s.d?1:-1)]
   if(s.parallel&&next?.parallel&&next.siding)return 1
   const length=platformReach(c,s,d-s.d)
@@ -40,7 +46,10 @@ const islandWidth=(c:Course,d:number)=>{
 }
 export function sidingAt(c:Course,d:number){
   const s=c.nearest(d)
-  const base=4.15*splitAt(c,d)
+  // The Jungnang platform tracks are about 14.5 m apart across the two
+  // mains. Their separation contracts again on the Sangbong approach.
+  const width=s.stop.code==='K119'?4.95-.8*smoothstep(105,165,(d-s.d)*c.dir):4.15
+  const base=width*splitAt(c,d)
   if(s.siding==='outer')return base+islandWidth(c,d)
   if(s.siding==='inner'){
     const length=platformReach(c,s,d-s.d)
@@ -62,7 +71,7 @@ export function gapAt(c:Course,d:number){
   // Delay the return to open-line spacing until the entire platform
   // clears the train, including the longer approach at Bubal.
   const run=d-s.d,extension=platformReach(c,s,run)-s.half
-  const base=spacing(c,extension?s.d+Math.sign(run)*Math.max(0,Math.abs(run)-extension):d)
+  const base=spacing(c,extension&&s.stop.code!=='K119'?s.d+Math.sign(run)*Math.max(0,Math.abs(run)-extension):d)
   if(s.siding==='outer'||s.siding==='through')return base+2*sidingAt(c,d)
   return s.side<0?base:base+islandWidth(c,d)
 }
@@ -404,7 +413,7 @@ function viaduct(b:Batch,a:number,z:number){
   // reaching viaduct level. Follow the modelled ground instead of the camera.
   const mid=(a+z)/2
   const openBank=/^K[1c-fhi]/.test(c.line.code)&&!c.track.water?.some(([q,r])=>mid>q-30&&mid<r+30)
-    &&!(c.line.code==='Kc'&&jungangViaduct(b,a,z))
+    &&!jungangViaduct(b,a,z)
   const yard=c.nearest(mid)
   if(hanLayout(c,mid))return
   if(openBank&&yard.stop.name==='용산'&&Math.abs(mid-yard.d)<490){
@@ -545,7 +554,7 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
       const d=st.d+c.dir*390
       if(d>a&&d<z)split.push(d)
     }
-    if(st.siding)for(const d of [left-164,right+164])if(d>a&&d<z)split.push(d)
+    if(st.siding)for(const d of [turnoutEnd(c,st,-1),turnoutEnd(c,st,1)])if(d>a&&d<z)split.push(d)
     if(left>=z||right<=a)continue
     for(const d of [left,right])if(d>a&&d<z)split.push(d)
   }
