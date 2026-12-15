@@ -1,0 +1,3021 @@
+//! Geometry for a moving window of the native simulator. Distances are
+//! metres along the exported running rail. Objects use the same Seoul
+//! projection as scripts/seoul, so changing direction does not move the city.
+use crate::{Frame, Mesh, Route, Stop};
+use ab_glyph::{Font, ScaleFont};
+use flate2::read::GzDecoder;
+use glam::Vec3;
+use serde::{
+    Deserialize, Deserializer,
+    de::{IgnoredAny, SeqAccess, Visitor},
+};
+use std::{collections::HashMap, fmt, io::Read, sync::OnceLock};
+
+type Cell = (i32, i32);
+type Rows<const N: usize> = HashMap<String, Vec<Row<N>>>;
+const LIT: u32 = 0x1000000;
+const REFLECT: u32 = 0x2000000;
+const GRAIN: u32 = 0x4000000;
+const GROUND: u32 = 0x10000000;
+const LEAVES: u32 = 0x20000000;
+// The two low flag bits select a tree image when bit 7 is set.
+const TREE: u32 = 0x80000000;
+const CONCRETE: u32 = 0x9e9d95;
+const STEEL: u32 = 0x767f7d;
+const INNER_RAIL: f32 = 1.435 / 2.;
+const RAIL_HEAD: f32 = 0.07;
+const TIE_PITCH: f32 = 0.64;
+
+// Keep only the leading numeric fields. In particular, don't materialise
+// 29 MB of street JSON, including names and turn metadata, as a DOM.
+struct Row<const N: usize>([f32; N]);
+impl<'de, const N: usize> Deserialize<'de> for Row<N> {
+    fn deserialize<D: Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        struct Prefix<const K: usize>;
+        impl<'de, const K: usize> Visitor<'de> for Prefix<K> {
+            type Value = Row<K>;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                write!(f, "map feature row")
+            }
+            fn visit_seq<S: SeqAccess<'de>>(self, mut seq: S) -> Result<Self::Value, S::Error> {
+                let mut v = [0.; K];
+                for n in &mut v {
+                    let Some(x) = seq.next_element::<f32>()? else {
+                        return Ok(Row(v));
+                    };
+                    *n = x;
+                }
+                while seq.next_element::<IgnoredAny>()?.is_some() {}
+                Ok(Row(v))
+            }
+        }
+        de.deserialize_seq(Prefix::<N>)
+    }
+}
+
+fn bytes(name: &str) -> Vec<u8> {
+    let load = || -> std::io::Result<Vec<u8>> {
+        let data = std::fs::read(crate::data_path(name))?;
+        let mut out = Vec::new();
+        GzDecoder::new(&data[..]).read_to_end(&mut out)?;
+        Ok(out)
+    };
+    load().unwrap_or_else(|e| {
+        eprintln!("{name}: {e}");
+        Vec::new()
+    })
+}
+fn read<T: serde::de::DeserializeOwned + Default>(name: &str) -> T {
+    serde_json::from_slice(&bytes(name)).unwrap_or_else(|e| {
+        eprintln!("{name}: {e}");
+        T::default()
+    })
+}
+fn cell(k: &str) -> Option<Cell> {
+    let (a, b) = k.split_once(',')?;
+    Some((a.parse().ok()?, b.parse().ok()?))
+}
+fn index<T>(src: HashMap<String, T>) -> HashMap<Cell, T> {
+    src.into_iter()
+        .filter_map(|(k, v)| Some((cell(&k)?, v)))
+        .collect()
+}
+fn tile(x: f32, z: f32) -> Cell {
+    ((x / 250.).floor() as i32, (z / 250.).floor() as i32)
+}
+
+// The 16 m land-cover map sees bridge decks as dry land. Use the vector
+// shore instead, retaining inner rings (including Nodeulseom). Bins allow
+// parity and local bank height queries without scanning the whole Han.
+#[derive(Default)]
+struct River {
+    rows: HashMap<i32, Vec<[f32; 4]>>,
+    shore: HashMap<Cell, Vec<[f32; 4]>>,
+}
+impl River {
+    fn load() -> Self {
+        type Rings = Vec<Vec<Vec<[f32; 2]>>>;
+        let mut map: HashMap<String, HashMap<String, Rings>> = read("seoul-han-water.bin");
+        let mut out = Self::default();
+        if let Some(polys) = map.get_mut("han").and_then(|h| h.remove("banks")) {
+            for ring in polys.into_iter().flatten() {
+                for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+                    let edge = [a[0], a[1], b[0], b[1]];
+                    let x0 = a[0].min(b[0]);
+                    let x1 = a[0].max(b[0]);
+                    let z0 = a[1].min(b[1]);
+                    let z1 = a[1].max(b[1]);
+                    for j in (z0 / 32.).floor() as i32..=(z1 / 32.).floor() as i32 {
+                        out.rows.entry(j).or_default().push(edge);
+                    }
+                    for i in ((x0 - 95.) / 96.).floor() as i32..=((x1 + 95.) / 96.).floor() as i32 {
+                        for j in
+                            ((z0 - 95.) / 96.).floor() as i32..=((z1 + 95.) / 96.).floor() as i32
+                        {
+                            out.shore.entry((i, j)).or_default().push(edge);
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+    fn wet(&self, x: f32, z: f32) -> bool {
+        let Some(edges) = self.rows.get(&((z / 32.).floor() as i32)) else {
+            return false;
+        };
+        let mut inside = false;
+        for &[a, b, u, v] in edges {
+            if (b > z) != (v > z) && x < a + (u - a) * (z - b) / (v - b) {
+                inside = !inside
+            }
+        }
+        inside
+    }
+    fn distance(&self, x: f32, z: f32) -> f32 {
+        let key = ((x / 96.).floor() as i32, (z / 96.).floor() as i32);
+        let Some(edges) = self.shore.get(&key) else {
+            return 96.;
+        };
+        let mut best = 96.0f32.powi(2);
+        for &[a, b, u, v] in edges {
+            let (dx, dz) = (u - a, v - b);
+            let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz).max(0.01)).clamp(0., 1.);
+            best = best.min((a + dx * t - x).powi(2) + (b + dz * t - z).powi(2))
+        }
+        best.sqrt()
+    }
+}
+
+#[derive(Default)]
+struct Atlas {
+    river: River,
+    terrain: HashMap<Cell, Vec<i16>>,
+    hills: HashMap<Cell, Vec<u16>>,
+    cover: HashMap<Cell, Vec<u8>>,
+    buildings: HashMap<Cell, Vec<Row<8>>>,
+    roads: HashMap<Cell, Vec<Row<16>>>,
+    yards: HashMap<Cell, Vec<Row<4>>>,
+}
+impl Atlas {
+    fn load() -> Self {
+        let mut a = Self {
+            river: River::load(),
+            terrain: index(read("seoul-dem.bin")),
+            ..Default::default()
+        };
+        // scripts/seoul/hills.py exports the 128 m apron around the DEM.
+        for row in bytes("seoul-hills.bin").chunks_exact(4 + 33 * 33 * 2) {
+            let key = (
+                i16::from_le_bytes([row[0], row[1]]) as i32,
+                i16::from_le_bytes([row[2], row[3]]) as i32,
+            );
+            let words = row[4..]
+                .chunks_exact(2)
+                .map(|v| u16::from_le_bytes([v[0], v[1]]))
+                .collect();
+            a.hills.insert(key, words);
+        }
+        // seoul-cover.bin starts with a byte count and a JSON array of
+        // keys. Each following block is a 256 x 256 grid of 16 m cells.
+        let raw = bytes("seoul-cover.bin");
+        if let Some(head) = raw.get(..4) {
+            let n = u32::from_le_bytes(head.try_into().unwrap()) as usize;
+            if let Some(keys) = raw
+                .get(4..4 + n)
+                .and_then(|s| serde_json::from_slice::<Vec<String>>(s).ok())
+            {
+                for (name, data) in keys.iter().zip(raw[4 + n..].chunks_exact(65536)) {
+                    if let Some(k) = cell(name) {
+                        a.cover.insert(k, data.to_vec());
+                    }
+                }
+            }
+        }
+        for file in ["seoul-buildings.bin", "seoul-infill.bin"] {
+            for row in read::<Vec<Row<8>>>(file) {
+                a.buildings
+                    .entry(tile(row.0[0], row.0[1]))
+                    .or_default()
+                    .push(row);
+            }
+        }
+        let streets: Result<(Rows<16>, IgnoredAny), _> =
+            serde_json::from_slice(&bytes("seoul-streets.bin"));
+        match streets {
+            Ok((roads, _)) => a.roads = index(roads),
+            Err(e) => eprintln!("seoul-streets.bin: {e}"),
+        }
+        a.yards = index(read("seoul-yards.bin"));
+        a
+    }
+    fn cover(&self, x: f32, z: f32) -> u8 {
+        let i = (x / 16.).floor() as i32;
+        let j = (z / 16.).floor() as i32;
+        self.cover
+            .get(&(i >> 8, j >> 8))
+            .map_or(0, |v| v[((j & 255) * 256 + (i & 255)) as usize])
+    }
+    fn dem(&self, x: f32, z: f32) -> f32 {
+        let x = x / 64.;
+        let z = z / 64.;
+        let (i, j) = (x.floor() as i32, z.floor() as i32);
+        let (u, v) = (x - i as f32, z - j as f32);
+        let Some(values) = self.terrain.get(&(i >> 6, j >> 6)) else {
+            return 0.;
+        };
+        let a = ((j & 63) * 65 + (i & 63)) as usize;
+        let h = |n: usize| values.get(n).copied().unwrap_or(0) as f32;
+        (1. - v) * ((1. - u) * h(a) + u * h(a + 1)) + v * ((1. - u) * h(a + 65) + u * h(a + 66))
+    }
+}
+
+// A coordinate seed keeps colours, street trees and roof equipment stable
+// when the scene window advances or the return service is selected.
+fn hash(i: i32, j: i32) -> u32 {
+    let mut h = (i as u32).wrapping_mul(0x9e3779b9) ^ (j as u32).wrapping_mul(0x7f4a7c15);
+    h = (h ^ (h >> 16)).wrapping_mul(0x85ebca6b);
+    h ^ (h >> 13)
+}
+fn shade(c: u32, k: f32) -> u32 {
+    let rgb = |n: u32| ((((c >> n) & 255) as f32 * k).min(255.) as u32) << n;
+    rgb(16) | rgb(8) | rgb(0)
+}
+fn offset(f: Frame) -> f32 {
+    f.gap * f.side
+}
+fn axis(f: Frame) -> Vec3 {
+    f.at(offset(f) * 0.5, 0., 0.)
+}
+fn width(f: Frame) -> f32 {
+    f.gap * 0.5 + 2.65
+}
+fn block(m: &mut Mesh, f: Frame, pos: [f32; 3], size: [f32; 3], color: u32) {
+    m.cuboid(
+        f.at(pos[0], pos[1], pos[2]),
+        f.r,
+        f.up,
+        f.f,
+        size.into(),
+        color,
+    );
+}
+fn strip(m: &mut Mesh, a: Frame, b: Frame, x: f32, u: f32, y: f32, z: f32, w: f32, h: f32, c: u32) {
+    m.quad(
+        a.at(x, y, 0.),
+        b.at(u, z, 0.),
+        b.at(u + w, z + h, 0.),
+        a.at(x + w, y + h, 0.),
+        c,
+    )
+}
+fn level(m: &mut Mesh, a: Frame, b: Frame, l: f32, r: f32, y: f32, c: u32) {
+    strip(m, a, b, l, l, y, y, r - l, 0., c)
+}
+fn distance2(p: Vec3, x: f32, z: f32) -> f32 {
+    (p.x - x).powi(2) + (p.z - z).powi(2)
+}
+
+struct Land<'a> {
+    atlas: &'a Atlas,
+    samples: Vec<Frame>,
+}
+impl Land<'_> {
+    fn water(&self, x: f32, z: f32) -> bool {
+        self.atlas.river.wet(x, z)
+            || (self.atlas.cover(x, z) == 1 && self.atlas.river.distance(x, z) > 64.)
+    }
+    fn near_siding(&self, p: Vec3, radius: f32) -> bool {
+        let (x, z) = tile(p.x, p.z);
+        let here = glam::Vec2::new(p.x, p.z);
+        for i in x - 1..=x + 1 {
+            for j in z - 1..=z + 1 {
+                let Some(yard) = self.atlas.yards.get(&(i, j)) else {
+                    continue;
+                };
+                for row in yard {
+                    let [a, b, c, d] = row.0;
+                    let start = glam::Vec2::new(a, b);
+                    let delta = glam::Vec2::new(c, d) - start;
+                    let t = ((here - start).dot(delta) / delta.length_squared().max(0.001))
+                        .clamp(0., 1.);
+                    if (start + delta * t).distance_squared(here) < radius * radius {
+                        let (f, dist) = self.nearest((a + c) * 0.5, (b + d) * 0.5);
+                        if !f.tunnel && dist >= width(f) + 1.1 {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+    fn wet(&self, f: Frame) -> bool {
+        let p = axis(f);
+        self.water(p.x, p.z)
+            || [15., 35.].into_iter().any(|r| {
+                self.water(p.x - r * f.r.x, p.z - r * f.r.z)
+                    && self.water(p.x + r * f.r.x, p.z + r * f.r.z)
+            })
+    }
+    fn raised(&self, f: Frame) -> bool {
+        !f.tunnel && (f.p.y - self.atlas.dem(f.p.x, f.p.z) > 4.35 || self.wet(f))
+    }
+    fn nearest(&self, x: f32, z: f32) -> (Frame, f32) {
+        let mut score = f32::MAX;
+        let mut f = self.samples[0];
+        for &s in &self.samples {
+            let dist = distance2(axis(s), x, z);
+            if dist < score {
+                score = dist;
+                f = s;
+            }
+        }
+        let p = axis(f);
+        let t = ((x - p.x) * f.f.x + (z - p.z) * f.f.z).clamp(-12., 12.);
+        (f, distance2(p + f.f * t, x, z).sqrt())
+    }
+    fn ground(&self, x: f32, z: f32) -> f32 {
+        let (f, dist) = self.nearest(x, z);
+        let h = self.atlas.dem(x, z);
+        // A portal and a tunnel can coexist in the same streamed window.
+        // Preserve a full 32 m terrain-cell diagonal of clearance, so a
+        // surface triangle cannot pierce the cab between sampled vertices.
+        if f.tunnel && dist < 54. && h < f.p.y + 14.0 {
+            return f.p.y - 1.6;
+        }
+        if self.atlas.river.wet(x, z) {
+            return 5.7;
+        }
+        let bank = self.atlas.river.distance(x, z);
+        if bank < 58. {
+            let k = ((bank - 14.) / 44.).clamp(0., 1.);
+            let shore = 5.95 + bank.min(14.) * 0.19;
+            return (shore + (h - shore) * k).max(6.06).min(f.p.y - 1.);
+        }
+        if self.water(x, z) {
+            return h.min(f.p.y - 2.).max(-0.3);
+        }
+        if dist > 64. {
+            return h;
+        }
+        if self.raised(f) {
+            return h.min(f.p.y - 2.3);
+        }
+        let grade = axis(f).y - 1.26;
+        let k = ((dist - 29.) / 35.).clamp(0., 1.);
+        grade + (h - grade) * k
+    }
+}
+
+fn tree(m: &mut Mesh, base: Vec3, h: f32, seed: u32, near: bool) {
+    let shrub = h <= 1.6;
+    let base = if shrub {
+        base - Vec3::Y * h * 0.40
+    } else {
+        base
+    };
+    let h = if shrub { h * 1.3 } else { h };
+
+    // Each image has its base at a different horizontal coordinate.
+    // Cross the vertical planes at the root, never at the image centre.
+    let species = if shrub { 2 } else { (seed >> 7) % 4 };
+    let (trunk, ratio) =
+        [(0.455, 0.87), (0.48, 1.04), (0.59, 1.18), (0.51, 0.94)][species as usize];
+    let count = if near { 3 } else { 2 };
+    let tint = shade(0xd5e1cd, 0.82 + (seed % 26) as f32 * 0.012);
+    for i in 0..count {
+        let angle = (seed % 128) as f32 * 0.023 + std::f32::consts::PI * i as f32 / count as f32;
+        let along = Vec3::new(angle.cos(), 0., angle.sin()) * h * ratio;
+        let left = base - along * trunk;
+        let right = left + along;
+        let rise = Vec3::Y * h;
+        m.quad(
+            left,
+            left + rise,
+            right + rise,
+            right,
+            TREE | (species << 24) | tint,
+        );
+    }
+}
+
+fn horizon(m: &mut Mesh, atlas: &Atlas, lo: Vec3, hi: Vec3) {
+    let center = (lo + hi) * 0.5;
+    let gx = (center.x / 128.).round() as i32;
+    let gz = (center.z / 128.).round() as i32;
+    let sample = |i: i32, j: i32| {
+        let (x, z) = ((128 * i) as f32, (128 * j) as f32);
+        let (height, cover) = if let Some(tile) = atlas.hills.get(&(i >> 5, j >> 5)) {
+            let word = tile[((j & 31) * 33 + (i & 31)) as usize];
+            (f32::from(word & 8191) - 1024., (word >> 13) as u8)
+        } else {
+            (atlas.dem(x, z), atlas.cover(x, z))
+        };
+        let delta = (Vec3::new(x, lo.y, z) - Vec3::new(x, lo.y, z).clamp(lo, hi)).length();
+        // Tuck the first coarse triangles underneath the detailed mesh.
+        let y = height - ((1500. - delta) * 0.32).clamp(0., 150.);
+        let color = match cover {
+            1 => 0x4e7187,
+            2 => 0x385939,
+            3 => 0x9e9756,
+            _ => 0x73785e,
+        };
+        (Vec3::new(x, y, z), color, delta)
+    };
+    let row = |j| {
+        (gx - 94..=gx + 94)
+            .map(|i| sample(i, j))
+            .collect::<Vec<_>>()
+    };
+    let mut a = row(gz - 94);
+    for j in gz - 94..gz + 94 {
+        let b = row(j + 1);
+        for k in 0..a.len() - 1 {
+            let corners = [a[k], b[k], b[k + 1], a[k + 1]];
+            if corners.iter().all(|v| v.2 < 1100.) {
+                continue;
+            }
+            m.tinted_quad(corners.map(|v| v.0), corners.map(|v| v.1));
+        }
+        a = b;
+    }
+}
+
+fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
+    let x0 = (lo.x / 32.).floor() as i32;
+    let z0 = (lo.z / 32.).floor() as i32;
+    let x1 = (hi.x / 32.).ceil() as i32;
+    let z1 = (hi.z / 32.).ceil() as i32;
+    let row = |j: i32| {
+        (x0..=x1)
+            .map(|i| {
+                let (x, z) = (i as f32 * 32., j as f32 * 32.);
+                {
+                    let wet = land.atlas.river.wet(x, z);
+                    let h = if wet { 3.55 } else { land.ground(x, z) };
+                    Vec3::new(x, h, z)
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut a = row(z0);
+    for j in z0..z1 {
+        let b = row(j + 1);
+        for (k, i) in (x0..x1).enumerate() {
+            let x = i as f32 * 32. + 16.;
+            let z = j as f32 * 32. + 16.;
+            let (f, d) = land.nearest(x, z);
+            if d > 1570. {
+                continue;
+            }
+            // A portal tile can share vertices with a much higher tunnel roof.
+            // Remove intersecting surface triangles inside the hidden bore.
+            if f.tunnel
+                && d < width(f) + 24.
+                && [a[k], b[k], b[k + 1], a[k + 1]]
+                    .iter()
+                    .any(|p| p.y < f.p.y + 8.5)
+            {
+                continue;
+            }
+            let seed = hash(i, j);
+            let cover = land.atlas.cover(x, z);
+            let river = land.atlas.river.wet(x, z);
+            let wet = land.water(x, z);
+            let near = land.atlas.river.distance(x, z) < 24.;
+            let corners = [a[k], b[k], b[k + 1], a[k + 1]];
+            let [i0, i1, i2, i3] = corners.map(|v| v.with_y(5.70));
+            if river || near {
+                m.quad(i0, i1, i2, i3, 0x08446f84);
+                if corners.iter().all(|p| p.y < 5.70) {
+                    continue;
+                }
+            }
+            if wet && !near && !river {
+                m.quad(a[k], b[k], b[k + 1], a[k + 1], 0x084a7889);
+            } else {
+                // Sample the land-use colour at shared vertices so a field
+                // edge does not appear as an abrupt 32 m square.
+                m.tinted_quad(
+                    corners,
+                    corners.map(|v| {
+                        let colour = match land.atlas.cover(v.x, v.z) {
+                            1 => 0x8a8867,
+                            2 => 0x47653b,
+                            3 => 0x98935d,
+                            4 => 0x707a4f,
+                            5 => 0x959180,
+                            _ if v.y > 72. => 0x607544,
+                            _ => 0x837f69,
+                        };
+                        let tone = 0.91 + (hash(v.x as i32, v.z as i32) % 50) as f32 * 0.003;
+                        shade(colour, tone) | GROUND
+                    }),
+                );
+            }
+            if wet || near || d < width(f) + 18. || d > 720. {
+                continue;
+            }
+            // Keep fields open. Gather low shrubs and grass at a few
+            // margins, and reserve the larger crowns for mapped woodland.
+            let count = match cover {
+                2 if d < 145. => 9,
+                2 if d < 400. => 5,
+                2 if seed % 3 != 0 => 1,
+                3 | 4 if d < 185. && seed % 5 == 1 => 3,
+                _ => 0,
+            };
+            for n in 0..count {
+                let salt = hash(seed as i32, n);
+                let (u, v) = if cover == 2 {
+                    (
+                        ((salt >> 8) % 30) as f32 + 1.,
+                        ((salt >> 17) % 30) as f32 + 1.,
+                    )
+                } else {
+                    (
+                        4. + ((salt >> 8) % 8) as f32,
+                        6. + ((salt >> 17) % 15) as f32,
+                    )
+                };
+                let (tx, tz) = (x + u - 16., z + v - 16.);
+                if land.atlas.cover(tx, tz) != cover || land.water(tx, tz) {
+                    continue;
+                }
+                let (line, clear) = land.nearest(tx, tz);
+                if !line.tunnel && clear < width(line) + 10. {
+                    continue;
+                }
+                // Interpolate on the rendered triangles. The DEM alone
+                // can differ by metres on a hillside and leave trees afloat.
+                let height = if u < v {
+                    a[k].y + (b[k].y - a[k].y) * (v - u) / 32. + (b[k + 1].y - a[k].y) * u / 32.
+                } else {
+                    a[k].y + (a[k + 1].y - a[k].y) * (u - v) / 32. + (b[k + 1].y - a[k].y) * v / 32.
+                };
+                let p = Vec3::new(tx, height - 0.18, tz);
+                let h = if cover == 2 {
+                    7. + (salt % 93) as f32 * 0.117
+                } else {
+                    2.1 + (salt % 67) as f32 * 0.086
+                };
+                tree(m, p, h, salt, d < 105. && cover == 2);
+                if d < 130. {
+                    for k in 0..7 {
+                        let q = hash(salt as i32, k);
+                        let stem = p + Vec3::new(
+                            (q % 400) as f32 * 0.01 - 2.,
+                            0.,
+                            ((q >> 12) % 480) as f32 * 0.01 - 2.4,
+                        );
+                        let c = if q % 3 == 0 { 0x8d844d } else { 0x63753a };
+                        let tip = stem + Vec3::new(-0.11, 0.62 + (q % 48) as f32 * 0.01, 0.04);
+                        let spread = if q & 1 == 0 { Vec3::X } else { Vec3::Z };
+                        m.quad(
+                            stem - spread * 0.42,
+                            tip - spread * 0.09,
+                            tip + spread * 0.10,
+                            stem + spread * 0.37,
+                            c,
+                        );
+                    }
+                }
+            }
+        }
+        a = b;
+    }
+}
+
+fn building(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
+    let [x, z, w, l, yaw, h, kind, floors] = *row;
+    let (f, d) = land.nearest(x, z);
+    if f.tunnel && d < 40. {
+        return;
+    }
+    if d > 1210. || w < 2. || l < 2. || w.max(l) > 210. || d < width(f) + w.hypot(l) * 0.5 + 3. {
+        return;
+    }
+    let seed = hash(x as i32, z as i32);
+    let h = if h > 0. {
+        h
+    } else if floors > 0. {
+        floors * 3.1
+    } else {
+        5. + (seed % 6) as f32 * 2.7
+    };
+    if (d > 490. && h < 24.) || (d > 910. && h < 55.) || land.water(x, z) {
+        return;
+    }
+    let ground = land.ground(x, z);
+    let (sin, cos) = (yaw * 0.001).sin_cos();
+    let right = Vec3::new(cos, 0., -sin);
+    let fwd = Vec3::new(sin, 0., cos);
+    let up = Vec3::Y;
+    let base = Vec3::new(x, ground, z);
+    let glass = kind == 2. || h > 65. && seed % 6 == 0;
+    let tone = if glass {
+        0x708692
+    } else {
+        [0xc3b9ac, 0xc2c1bb, 0xd5d0c3, 0xa69a8d, 0x9b7564, 0xd6d1c4][seed as usize % 6]
+    };
+    m.cuboid(
+        base + up * (h * 0.5 - 1.),
+        right,
+        up,
+        fwd,
+        Vec3::new(w, h + 2., l),
+        tone,
+    );
+    if d > 305. {
+        return;
+    }
+    if d < 210. || h > 38. {
+        m.cuboid(
+            base + up * (h + 0.56),
+            right,
+            up,
+            fwd,
+            Vec3::new(w.min(14.) * 0.43, 1.17, l.min(11.) * 0.53),
+            0x938e84,
+        );
+    }
+    let count = (h / 3.05).round().max(1.) as i32;
+    for (normal, side, depth, span) in [(right, fwd, w, l), (fwd, right, l, w)] {
+        let facing = normal.dot(f.p - base);
+        if facing.abs() < d * 0.12 {
+            continue;
+        }
+        let centre = base + normal * facing.signum() * (depth * 0.5 + 0.08);
+        let rows = if d < 145. {
+            count.min(24)
+        } else {
+            count.min(7)
+        };
+        let floor = h / rows as f32;
+        for n in 0..rows {
+            let a = centre + up * ((n as f32 + 0.25) * floor);
+            let height = up * (if glass { floor * 0.82 } else { floor * 0.49 });
+            let bays = if d < 100. {
+                (span / 4.2).round().clamp(1., 6.) as i32
+            } else {
+                1
+            };
+            for j in 0..bays {
+                let tint = hash(seed as i32, n * 37 + j) % 12;
+                let color = match tint {
+                    0 if d < 115. => LIT | 0xebbc79,
+                    1..=3 => 0x3d5163,
+                    4..=8 => 0x57656b,
+                    _ => 0x758998,
+                };
+                let x = side * (span / bays as f32);
+                let p = a - side * (span * 0.5) + x * (j as f32 + 0.08);
+                let q = p + x * 0.82;
+                m.quad(p, q, q + height, p + height, color | REFLECT);
+            }
+        }
+        if d < 150. && span > 8. && h > 5. {
+            let u = side * (span * 0.47);
+            let p = centre + up * 3.0 + normal * facing.signum() * 0.03;
+            let c = [0x186140, 0x294677, 0x98312a, 0x553f2e][seed as usize % 4];
+            m.quad(p - u, p + u, p + u + up * 0.92, p - u + up * 0.92, c);
+        }
+    }
+}
+
+fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
+    let [
+        x,
+        z,
+        u,
+        v,
+        w,
+        bridge,
+        forward,
+        back,
+        freeway,
+        _,
+        _,
+        _,
+        _,
+        _,
+        lift_a,
+        lift_b,
+    ] = *row;
+    let (cx, cz) = ((x + u) * 0.5, (z + v) * 0.5);
+    let (rail, dist) = land.nearest(cx, cz);
+    let len = (x - u).hypot(z - v);
+    if dist > 405. || w < 2. || len < 1. || dist > 210. && w < 8. {
+        return;
+    }
+    if land.atlas.river.wet(cx, cz) {
+        // The integrated road/rail bridge has its own upper deck.
+        if dist < 48. || bridge == 0. {
+            return;
+        }
+    } else if bridge == 0. && land.water(cx, cz) {
+        return;
+    }
+    let gap = width(rail) + w * 0.5;
+    // The midpoint test uses the full segment envelope, including its
+    // half length. Portal approaches must not inherit a hidden road deck.
+    if rail.tunnel && dist < gap + len * 0.5 + 5. {
+        return;
+    }
+    let along = (rail.f.x * (u - x) + rail.f.z * (v - z)).abs() / len;
+    if dist < gap + 4. && along > 0.78 && !land.raised(rail) {
+        return;
+    }
+    let edge = |x: f32, z: f32, lift: f32| {
+        let g = land.ground(x, z);
+        let mut y = g + 0.19;
+        if bridge != 0. {
+            y += lift.max(35.) * 0.1
+        }
+        let (track, d) = land.nearest(x, z);
+        if d < gap + 30. {
+            if land.raised(track) && g < track.p.y - 6. {
+                y = y.min(track.p.y - 6.5);
+            } else if bridge != 0. {
+                let k = ((gap + 30. - d) / 30.).clamp(0., 1.);
+                y = y.max(g + (track.p.y + 8.25 - g) * k);
+            }
+        }
+        Vec3::new(x, y, z)
+    };
+    let a = edge(x, z, lift_a);
+    let b = edge(u, v, lift_b);
+    let mid = (a + b) * 0.5;
+    if dist < gap + len * 0.5 && mid.y < rail.p.y + 7.5 && mid.y > rail.p.y - 5.5 {
+        return;
+    }
+    let right = (b - a).cross(Vec3::Y).normalize();
+    let f = (b - a).normalize();
+    let up = right.cross(f).normalize();
+    let edge = right * w * 0.5;
+    let ext = f * 0.26;
+    m.quad(
+        a - edge - ext,
+        b - edge + ext,
+        b + edge + ext,
+        a + edge - ext,
+        0x494b4b,
+    );
+    if bridge != 0. {
+        m.beam(a - Vec3::Y * 0.43, b - Vec3::Y * 0.43, w, 0.82, 0x989b95);
+    }
+    if dist > 220. {
+        return;
+    }
+    let n = (forward + back).clamp(1., 8.) as i32;
+    for i in 0..=n {
+        let offset = right * ((i as f32 / n as f32 - 0.5) * (w - 0.56)) + up * 0.048;
+        let color = if back > 0. && i == forward as i32 {
+            0xdfaa4c
+        } else {
+            0xe2e2d9
+        };
+        let tail = if i > 0 && i < n && i != forward as i32 {
+            f * (len * 0.32)
+        } else {
+            Vec3::ZERO
+        };
+        let p = a + offset;
+        let q = b + offset - tail;
+        m.quad(p, q, q + right * 0.13, p + right * 0.13, color);
+    }
+    let seed = hash(cx as i32, cz as i32);
+    if seed % 4 == 0 && len > 13. && dist > gap + 3. {
+        let bus = seed % 20 == 0 && len > 17. && w > 7.;
+        let p = mid + right * (w * 0.5 - w / (2. * n as f32));
+        let c = if bus {
+            0x2359ad
+        } else {
+            [0xbebeb9, 0x242832, 0xe57a32, 0x767d80, 0xebeade][seed as usize % 5]
+        };
+        let len = if bus { 10.6 } else { 4.44 };
+        m.cuboid(
+            p + up * 0.59,
+            right,
+            up,
+            f,
+            Vec3::new(if bus { 2.41 } else { 1.85 }, 0.85, len),
+            c,
+        );
+        let loc = |x: f32, y: f32, z: f32| p + right * x + up * y + f * z;
+        let half = if bus { 1.205 } else { 0.925 };
+        if bus {
+            m.cuboid(
+                loc(0., 1.86, 0.),
+                right,
+                up,
+                f,
+                Vec3::new(2.37, 1.76, 10.36),
+                0x344351 | REFLECT,
+            );
+            m.cuboid(
+                loc(0., 2.76, 0.),
+                right,
+                up,
+                f,
+                Vec3::new(2.4, 0.18, 10.55),
+                0xebebe2,
+            );
+            m.cuboid(
+                loc(0., 2.95, -1.47),
+                right,
+                up,
+                f,
+                Vec3::new(1.75, 0.26, 2.84),
+                0xc9ccc7,
+            );
+            for z in [-4.99, -3.43, -1.71, 0., 1.71, 3.43, 4.99] {
+                m.cuboid(
+                    loc(0., 1.86, z),
+                    right,
+                    up,
+                    f,
+                    Vec3::new(2.399, 1.67, 0.086),
+                    0x232d37,
+                );
+            }
+        } else {
+            let q = |x: f32| loc(x * 0.86, 0.99, 0.);
+            let t = |x: f32| loc(x * 0.734, 1.5, 0.);
+            let glass = 0x344351 | REFLECT;
+            for s in [-1., 1.] {
+                let z = if s > 0. { 1.63 } else { 1.78 };
+                m.quad(
+                    q(s) + f * 1.63,
+                    q(s) - f * 1.78,
+                    t(s) - f * 1.18,
+                    t(s) + f * 0.81,
+                    glass,
+                );
+                m.quad(
+                    q(1.) + f * s * z,
+                    q(-1.) + f * s * z,
+                    t(-1.) + f * s * (if s > 0. { 0.81 } else { 1.18 }),
+                    t(1.) + f * s * (if s > 0. { 0.81 } else { 1.18 }),
+                    glass,
+                );
+                m.beam(q(s), t(s), 0.087, 0.086, 0x303437);
+            }
+            m.cuboid(
+                loc(0., 1.513, -0.185),
+                right,
+                up,
+                f,
+                Vec3::new(1.52, 0.079, 2.043),
+                c,
+            );
+        }
+        for s in [-1., 1.] {
+            let y = if bus { 0.51 } else { 0.33 };
+            let z = s * len * 0.501;
+            let light = if s > 0. {
+                LIT | 0xffebc7
+            } else {
+                LIT | 0xcd361f
+            };
+            for side in [-1., 1.] {
+                let wheel = loc(half * side, y, z * 0.616);
+                m.cuboid(
+                    loc(half * side * 0.71, 0.746, z),
+                    right,
+                    up,
+                    f,
+                    Vec3::new(0.37, 0.14, 0.068),
+                    light,
+                );
+                for j in 0..4 {
+                    let spoke = |k: i32| {
+                        let a = k as f32 * std::f32::consts::FRAC_PI_4;
+                        wheel + (f * a.sin() + up * a.cos()) * y
+                    };
+                    m.quad(
+                        spoke(2 * j),
+                        spoke(2 * j + 1),
+                        spoke(2 * j + 2),
+                        wheel,
+                        0x202428,
+                    );
+                }
+                m.cuboid(
+                    wheel + right * side * 0.01,
+                    right,
+                    up,
+                    f,
+                    Vec3::new(0.051, y * 0.8, y * 0.8),
+                    0x929493,
+                );
+            }
+        }
+    }
+    if (freeway != 0. || w > 7.) && dist < 125. && dist > gap + 3. && len > 16. {
+        let p = mid - edge;
+        let top = p + Vec3::Y * 7.2;
+        m.beam(p, top, 0.12, 0.12, STEEL);
+        m.beam(top, top + right * 1.62, 0.11, 0.16, STEEL);
+        m.box_at(
+            top + right * 1.55,
+            Vec3::new(0.62, 0.11, 0.48),
+            LIT | 0xffedce,
+        );
+    }
+}
+
+fn sidetrack(m: &mut Mesh, land: &Land, row: &[f32; 4]) {
+    let [x, z, u, v] = *row;
+    let (f, dist) = land.nearest((x + u) * 0.5, (z + v) * 0.5);
+    let len = (x - u).hypot(z - v);
+    if f.tunnel || dist < width(f) + 1.1 || dist > 120. || len < 1. || land.water(x, z) {
+        return;
+    }
+    let y = |x: f32, z: f32| land.ground(x, z) + 1.24;
+    let a = Vec3::new(x, y(x, z), z);
+    let b = Vec3::new(u, y(u, v), v);
+    if (a.y - b.y).abs() > len * 0.12 {
+        return;
+    }
+    let r = (b - a).cross(Vec3::Y).normalize();
+    if [a, b].iter().any(|p| {
+        let (r, d) = land.nearest(p.x, p.z);
+        d < width(r) + 1.1
+    }) {
+        return;
+    }
+    m.beam(
+        a - Vec3::Y * 0.96,
+        b - Vec3::Y * 0.96,
+        3.42,
+        1.26,
+        0x675847 | GRAIN,
+    );
+    for sign in [-1., 1.] {
+        let l = r * (sign * (INNER_RAIL + RAIL_HEAD * 0.5));
+        m.beam(
+            a + l - Vec3::Y * 0.09,
+            b + l - Vec3::Y * 0.09,
+            0.08,
+            0.18,
+            0x78533f,
+        );
+    }
+    let n = (len / 0.71).ceil() as i32;
+    for i in 0..n {
+        let p = a.lerp(b, (i as f32 + 0.5) / n as f32) - Vec3::Y * 0.16;
+        let w = r * 1.15;
+        let foot = (b - a) * 0.235 / len;
+        m.quad(p - w, p + w, p + w + foot, p - w + foot, 0x968b78);
+    }
+    let h = Vec3::Y * 5.28;
+    m.beam(a + h, b + h, 0.04, 0.04, 0x4d422e);
+    m.beam(a + h + Vec3::Y, b + h + Vec3::Y, 0.035, 0.035, 0x443d34);
+    m.beam(a + h, a + h + Vec3::Y, 0.035, 0.035, 0x514937);
+}
+
+fn landscape(m: &mut Mesh, land: &Land) {
+    let mut lo = Vec3::splat(f32::MAX);
+    let mut hi = Vec3::splat(f32::MIN);
+    for f in &land.samples {
+        lo = lo.min(f.p);
+        hi = hi.max(f.p);
+    }
+    horizon(m, land.atlas, lo, hi);
+    terrain(m, land, lo - Vec3::splat(1460.), hi + Vec3::splat(1460.));
+    if lo.x < 26000. && hi.x > -26000. && lo.z < 11300. && hi.z > -11700. {
+        for i in ((lo.x - 930.) / 96.).floor() as i32..=((hi.x + 930.) / 96.).ceil() as i32 {
+            for j in ((lo.z - 930.) / 96.).floor() as i32..=((hi.z + 930.) / 96.).ceil() as i32 {
+                riverbank(m, land, (i, j));
+            }
+        }
+    }
+    let (x0, z0) = tile(lo.x, lo.z);
+    let (x1, z1) = tile(hi.x, hi.z);
+    for i in x0 - 5..=x1 + 5 {
+        for j in z0 - 5..=z1 + 5 {
+            let key = (i, j);
+            if let Some(blocks) = land.atlas.buildings.get(&key) {
+                for row in blocks {
+                    building(m, land, &row.0);
+                }
+            }
+            if let Some(roads) = land.atlas.roads.get(&key) {
+                for row in roads {
+                    road(m, land, &row.0);
+                }
+            }
+            if let Some(yards) = land.atlas.yards.get(&key) {
+                for row in yards {
+                    sidetrack(m, land, &row.0);
+                }
+            }
+        }
+    }
+}
+
+// Both running faces are exactly 1435 mm apart. The rail head centre is
+// farther out by half its width, including on superelevated curves.
+fn track(m: &mut Mesh, a: Frame, b: Frame, track: f32, slab: bool, seed: u32) {
+    let x = offset(a) * track;
+    let u = offset(b) * track;
+    let rock = shade(
+        if slab { 0x757674 } else { 0x675b4d },
+        0.94 + (seed % 14) as f32 * 0.01,
+    );
+    let edge = if slab { 1.5 } else { 1.6 };
+    strip(
+        m,
+        a,
+        b,
+        x - edge,
+        u - edge,
+        -0.31,
+        -0.31,
+        edge * 2.,
+        0.,
+        rock | GRAIN,
+    );
+    for sign in [-1., 1.] {
+        strip(
+            m,
+            a,
+            b,
+            x + edge * sign,
+            u + edge * sign,
+            -0.31,
+            -0.31,
+            0.49 * sign,
+            -0.34,
+            rock | GRAIN,
+        );
+        let off = sign * (INNER_RAIL + RAIL_HEAD * 0.5);
+        let (p, q) = (x + off, u + off);
+        // Rolled head, oxidised web and the darker foot of the rail.
+        for s in [-1., 1.] {
+            strip(
+                m,
+                a,
+                b,
+                p + s * 0.023,
+                q + s * 0.023,
+                -0.147,
+                -0.147,
+                0.,
+                0.119,
+                0x7e513d,
+            );
+            strip(
+                m,
+                a,
+                b,
+                p + s * 0.035,
+                q + s * 0.035,
+                -0.049,
+                -0.049,
+                0.,
+                0.049,
+                0x9d6a4e,
+            );
+        }
+        strip(
+            m,
+            a,
+            b,
+            p - 0.078,
+            q - 0.078,
+            -0.145,
+            -0.145,
+            0.156,
+            0.,
+            0x694735,
+        );
+        strip(
+            m,
+            a,
+            b,
+            p - RAIL_HEAD * 0.5,
+            q - RAIL_HEAD * 0.5,
+            0.,
+            0.,
+            RAIL_HEAD,
+            0.,
+            0xccc4af | REFLECT,
+        );
+    }
+}
+
+fn sleeper(m: &mut Mesh, f: Frame, idx: i32, near: bool) {
+    let noise = hash(idx, 341);
+    for track in [0., offset(f)]
+        .into_iter()
+        .take(if f.gap < 0.1 { 1 } else { 2 })
+    {
+        let tone = shade(
+            if f.tunnel { 0x827a70 } else { 0x948477 },
+            0.83 + (noise % 26) as f32 * 0.01,
+        );
+        let p = |x: f32, y: f32, z: f32| f.at(track + x, y, z);
+        let top = -0.167;
+        m.quad(
+            p(-1.21, top, -0.116),
+            p(1.21, top, -0.116),
+            p(1.21, top, 0.116),
+            p(-1.21, top, 0.116),
+            tone | GRAIN,
+        );
+        for dir in [-1., 1.] {
+            let z = dir * 0.116;
+            m.quad(
+                p(-1.21, top, z),
+                p(-1.24, -0.325, z * 1.16),
+                p(1.24, -0.325, z * 1.16),
+                p(1.21, top, z),
+                shade(tone, 0.75),
+            );
+        }
+        if near {
+            for s in [-1., 1.] {
+                let x = s * 0.7525;
+                m.quad(
+                    p(x - 0.21, -0.159, -0.09),
+                    p(x + 0.21, -0.159, -0.09),
+                    p(x + 0.21, -0.159, 0.09),
+                    p(x - 0.21, -0.159, 0.09),
+                    0x3e342e,
+                );
+                for dir in [-1., 1.] {
+                    let u = x + dir * 0.065;
+                    m.quad(
+                        p(u, -0.144, 0.073),
+                        p(u, -0.144, -0.073),
+                        p(u + dir * 0.096, -0.092, -0.051),
+                        p(u + dir * 0.096, -0.092, 0.051),
+                        0x744735,
+                    );
+                }
+            }
+            if !f.tunnel {
+                // Sparse angular chips, varied independently of the sleeper.
+                for i in 0..7 {
+                    let n = hash(idx, i);
+                    let x = (n % 342) as f32 * 0.01 - 1.71;
+                    let z = ((n >> 9) % 20) as f32 * 0.01 + 0.19;
+                    let l = 0.035 + ((n >> 14) % 7) as f32 * 0.009;
+                    let y = -0.302 - (x.abs() - 1.6).max(0.) * 0.66;
+                    let c =
+                        [0x938a7c, 0x806c5d, 0x4c4941, 0x6a6259, 0x9b8c7c][(n >> 17) as usize % 5];
+                    m.quad(
+                        p(x - l, y, z),
+                        p(x, y + l * 0.4, z - l),
+                        p(x + l, y, z),
+                        p(x + l * 0.2, y + l * 0.14, z + l * 0.6),
+                        c,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// Plant on the shoulder triangles themselves. Keep the walkway and
+// maintenance clearance empty, including on steeply canted curves.
+fn verge(m: &mut Mesh, a: Frame, b: Frame, land: &Land<'_>) {
+    for side in [-1., 1.] {
+        let rim = |f: Frame| f.at(offset(f) * 0.5 + side * width(f), -0.65, 0.);
+        let (p, q) = (rim(a), rim(b));
+        let mid = (p + q) * 0.5;
+        if land.water(mid.x, mid.z) || land.near_siding(mid, 5.8) {
+            continue;
+        }
+        let seed = hash(mid.x.floor() as i32, mid.z.floor() as i32);
+        let urban = land.atlas.cover(mid.x, mid.z) == 5;
+        if seed % 100 < if urban { 48 } else { 20 } {
+            continue;
+        }
+        let grass = [0x75783e, 0x8b824b, 0x808549, 0x526d35, 0x5d733d];
+        let clusters = if urban { 2 } else { 4 };
+        if !urban && seed % 9 < 3 {
+            let bank = mid + a.r * side * 1.75;
+            if matches!(land.atlas.cover(bank.x, bank.z), 2..=4) && !land.water(bank.x, bank.z) {
+                let base = bank.with_y(land.ground(bank.x, bank.z) - 0.18);
+                tree(m, base, 1.8 + (seed % 23) as f32 * 0.055, seed, true);
+            }
+        }
+        for k in 0..clusters {
+            let salt = hash(seed as i32, k);
+            let t = 0.07 + 0.86 * ((salt >> 8) % 1000) as f32 * 0.001;
+            let out = 0.13 + 0.56 * ((salt >> 18) % 500) as f32 * 0.002;
+            let slope = |f: Frame| rim(f) + out * (f.r * side - f.up * (2.25 / 3.15));
+            let root = slope(a).lerp(slope(b), t) - Vec3::Y * 0.053;
+            let hue = grass[salt as usize % grass.len()];
+            if !urban && salt.is_multiple_of(9) {
+                tree(m, root, 0.76 + (salt % 37) as f32 * 0.017, salt, false);
+            }
+            for j in 0..9 {
+                let bud = hash(salt as i32, j);
+                let stem = root + a.f * ((bud % 101) as f32 - 50.) * 0.006;
+                let dir = a.r * side;
+                let h = 0.33 + ((bud >> 12) % 55) as f32 * 0.012;
+                let tip = stem
+                    + Vec3::Y * h
+                    + dir * ((bud >> 20) % 32) as f32 * 0.007
+                    + a.f * ((bud >> 7) % 48) as f32 * 0.002;
+                let blade =
+                    (a.f + dir * if bud & 1 == 0 { 0.91 } else { -0.8 }) * (0.011 + h * 0.039);
+                m.quad(
+                    stem - blade,
+                    tip - blade * 0.07,
+                    tip + blade * 0.05,
+                    stem + blade,
+                    LEAVES | shade(hue, 0.84 + 0.011 * (bud % 40) as f32),
+                );
+            }
+        }
+    }
+}
+
+fn base(m: &mut Mesh, a: Frame, b: Frame, raised: bool, station: bool) {
+    let ya = if raised { -1.53 } else { -2.9 };
+    let edge = |f: Frame, s: f32| offset(f) * 0.5 + s * width(f);
+    m.quad(
+        a.at(edge(a, -1.), -0.65, 0.),
+        a.at(edge(a, 1.), -0.65, 0.),
+        b.at(edge(b, 1.), -0.65, 0.),
+        b.at(edge(b, -1.), -0.65, 0.),
+        if raised { 0x87847a } else { 0x665d50 },
+    );
+    for s in [-1., 1.] {
+        let x = edge(a, s);
+        let u = edge(b, s);
+        let extent = if raised { 0. } else { 3.15 * s };
+        strip(
+            m,
+            a,
+            b,
+            x,
+            u,
+            -0.65,
+            -0.65,
+            extent,
+            ya + 0.65,
+            if raised { 0xa09787 } else { GROUND | 0x796a55 },
+        );
+        if station {
+            continue;
+        }
+        strip(
+            m,
+            a,
+            b,
+            x - 0.84 * s,
+            u - 0.84 * s,
+            -0.49,
+            -0.49,
+            0.84 * s,
+            0.,
+            CONCRETE,
+        );
+        strip(
+            m,
+            a,
+            b,
+            x - 0.84 * s,
+            u - 0.84 * s,
+            -0.65,
+            -0.65,
+            0.,
+            0.16,
+            STEEL,
+        );
+        if raised {
+            strip(m, a, b, x, u, -0.61, -0.61, 0., 0.83, 0x8a8980);
+            for y in [0.51, 0.94] {
+                strip(m, a, b, x, u, y, y, 0., 0.055, 0x6a766e)
+            }
+            m.beam(a.at(x, 0.19, 0.), a.at(x, 0.99, 0.), 0.077, 0.07, STEEL);
+        } else {
+            strip(
+                m,
+                a,
+                b,
+                x - 0.38 * s,
+                u - 0.38 * s,
+                -0.482,
+                -0.482,
+                0.046 * s,
+                0.,
+                0x524f4c,
+            );
+        }
+    }
+    if raised {
+        m.quad(
+            a.at(edge(a, -1.), ya, 0.),
+            a.at(edge(a, 1.), ya, 0.),
+            b.at(edge(b, 1.), ya, 0.),
+            b.at(edge(b, -1.), ya, 0.),
+            0x565951,
+        );
+    }
+}
+
+fn pier(m: &mut Mesh, land: &Land, f: Frame, river: bool, station: bool) {
+    let p = axis(f);
+    let foot = land.ground(p.x, p.z).min(p.y - 3.3) - 1.1;
+    let h = p.y - foot;
+    let width = if station { 19.4 } else { 2. * width(f) };
+    let mid = offset(f) * 0.5;
+    block(m, f, [mid, -2.04, 0.], [width, 1.21, 2.73], 0x96948b);
+    for s in [-1., 1.] {
+        let x = mid + s * 2.93;
+        let high = f.at(x, -2.34, 0.);
+        let foot = Vec3::new(high.x, foot, high.z);
+        m.beam(foot, high, 1.84, 2.14, 0xada89c);
+        m.beam(
+            high - Vec3::Y * 1.85,
+            f.at(x + s * 1.45, -2.39, 0.),
+            1.25,
+            2.1,
+            CONCRETE,
+        );
+        if river {
+            block(m, f, [x, -h + 1.68, 0.], [4.89, 2.65, 4.76], 0x68665f);
+        }
+    }
+}
+
+fn railway_bridge(m: &mut Mesh, a: Frame, b: Frame, code: &str, index: i32) {
+    let mid = offset(a) * 0.5;
+    let end = offset(b) * 0.5;
+    match code {
+        "K7" | "Ke" => {
+            // Road deck above the lower rail level of Cheongdam and
+            // Yeongjong. Magok has no upper carriageway.
+            if code == "Ke" && a.p.x > -25000. {
+                return;
+            }
+            let w = if code == "K7" { 12.6 } else { 19. };
+            strip(m, a, b, mid - w, end - w, 7.45, 7.45, w * 2., 0., 0x47484b);
+            strip(m, a, b, mid - w, end - w, 6.96, 6.96, w * 2., 0., 0x71878b);
+            strip(
+                m,
+                a,
+                b,
+                mid - 0.18,
+                end - 0.18,
+                8.22,
+                8.22,
+                0.36,
+                0.,
+                CONCRETE,
+            );
+            strip(m, a, b, mid, end, 7.45, 7.45, 0., 0.77, CONCRETE);
+            for s in [-1., 1.] {
+                strip(
+                    m,
+                    a,
+                    b,
+                    mid + w * s,
+                    end + w * s,
+                    6.96,
+                    6.96,
+                    0.,
+                    1.29,
+                    0x9c9e94,
+                );
+                for k in 1..=3 {
+                    let x = mid + s * (w - 0.5) * k as f32 / 3.;
+                    if k == 3 || index % 2 == 0 {
+                        strip(m, a, b, x, x, 7.48, 7.48, 0.118, 0., 0xebeadd)
+                    }
+                }
+                let seed = hash(index, s as i32);
+                if seed % 6 == 0 {
+                    let lane = (seed % 3) as f32;
+                    let x = mid + s * (lane + 0.5) * (w - 0.5) / 3.;
+                    let c = [0xa7a7a5, 0xe2e0d9, 0x343a47, 0x626879][(seed >> 6) as usize % 4];
+                    block(m, a, [x, 8.04, 0.], [1.84, 0.81, 4.46], c);
+                    block(m, a, [x, 8.64, 0.], [1.72, 0.58, 2.68], REFLECT | 0x38424f);
+                    block(m, a, [x, 8.93, 0.], [1.66, 0.11, 2.5], c);
+                }
+                if index.rem_euclid(6) == 0 {
+                    block(
+                        m,
+                        a,
+                        [mid + s * (w - 0.26), 11.29, 0.],
+                        [0.131, 7.6, 0.131],
+                        STEEL,
+                    );
+                    block(
+                        m,
+                        a,
+                        [mid + s * (w - 1.15), 15.03, 0.],
+                        [1.94, 0.12, 0.12],
+                        STEEL,
+                    );
+                    block(
+                        m,
+                        a,
+                        [mid + s * (w - 2.), 14.93, 0.],
+                        [0.78, 0.15, 0.26],
+                        LIT | 0xffebd2,
+                    );
+                }
+                let x = mid + s * 4.62;
+                strip(m, a, b, x, end + s * 4.62, 6.03, 6.03, 0., 0.95, 0x4d686c);
+                if index.rem_euclid(8) == 0 {
+                    block(m, a, [x, 2.98, 0.], [0.83, 7.8, 1.14], 0x758a88);
+                    for k in [-1., 1.] {
+                        m.beam(
+                            a.at(x, 0.18, 0.),
+                            a.at(x + s * 2.15, 6.7, k * 5.18),
+                            0.62,
+                            1.09,
+                            0xb6b5ac,
+                        )
+                    }
+                    block(m, a, [mid, 6.72, 0.], [2. * w, 0.58, 1.14], 0x6c7879);
+                }
+            }
+        }
+        "K1" | "K1S" | "K1D" | "K1G" | "Kc" | "K2" | "K2D" | "K2S" => {
+            // Riveted through trusses on the Han railway crossing.
+            let color = if code == "K2" { 0x729297 } else { 0x628179 };
+            for s in [-1., 1.] {
+                let x = mid + s * (width(a) + 0.21);
+                let u = end + s * (width(b) + 0.21);
+                strip(m, a, b, x, u, 7.68, 7.68, 0., 0.48, color);
+                let (l, h) = if index & 1 == 0 {
+                    (-0.6, 7.94)
+                } else {
+                    (7.94, -0.6)
+                };
+                m.beam(a.at(x, l, 0.), b.at(u, h, 0.), 0.265, 0.31, color);
+                if index % 2 == 0 {
+                    block(m, a, [x, 3.64, 0.], [0.32, 8.60, 0.35], color);
+                    m.beam(
+                        a.at(x, 5.73, 0.),
+                        a.at(x - s * 1.92, 7.88, 0.),
+                        0.18,
+                        0.19,
+                        color,
+                    );
+                }
+            }
+            if index % 2 == 0 {
+                block(
+                    m,
+                    a,
+                    [mid, 7.9, 0.],
+                    [2. * width(a) + 0.87, 0.36, 0.48],
+                    color,
+                );
+            }
+        }
+        _ => (),
+    }
+}
+
+fn overhead(
+    m: &mut Mesh,
+    a: Frame,
+    b: Frame,
+    d: f32,
+    indoor: bool,
+    station: bool,
+    rigid: bool,
+    next_rigid: bool,
+) {
+    if a.wire <= 0. || b.wire <= 0. {
+        return;
+    }
+    let zig = |d: f32, rigid: bool| {
+        if rigid {
+            0.
+        } else {
+            ((d.rem_euclid(80.) - 40.).abs() * 0.012) - 0.24
+        }
+    };
+    let support = (d / 5.).round() as i32 % 8 == 0;
+    let mid = offset(a) * 0.5;
+    let contact = |f: Frame| f.wire;
+    for axis in [0., 1.]
+        .into_iter()
+        .take(if a.gap.max(b.gap) < 0.1 { 1 } else { 2 })
+    {
+        let (x, u) = (offset(a) * axis, offset(b) * axis);
+        let p = a.at(x + zig(d, rigid), contact(a), 0.);
+        let q = b.at(u + zig(d + 5., next_rigid), contact(b), 0.);
+        m.beam(
+            p,
+            q,
+            if rigid { 0.097 } else { 0.036 },
+            if rigid { 0.10 } else { 0.031 },
+            0x725035,
+        );
+        if rigid {
+            strip(
+                m,
+                a,
+                b,
+                x - 0.065,
+                u - 0.065,
+                contact(a) + 0.08,
+                contact(b) + 0.08,
+                0.13,
+                0.,
+                0xb3b7b0,
+            )
+        } else {
+            let sag = |d: f32| {
+                let t = d.rem_euclid(40.) / 40.;
+                0.85 - 1.84 * t * (1. - t)
+            };
+            let r = p + Vec3::Y * sag(d);
+            m.beam(r, q + Vec3::Y * sag(d + 5.), 0.031, 0.031, 0x413b34);
+            m.beam(p, r, 0.021, 0.021, 0x51463a);
+        }
+        if support {
+            let s = if axis == 0. { -a.side } else { a.side };
+            let top = if indoor || station { 6.59 } else { 7.08 };
+            let h = (top - contact(a) - if rigid { 0.06 } else { 0.87 }).max(0.1);
+            block(m, a, [x, top - h * 0.5, 0.], [0.112, h, 0.128], 0x675245);
+            for i in 1..4 {
+                block(
+                    m,
+                    a,
+                    [x, top - h * (i as f32) * 0.25, 0.],
+                    [0.231, 0.055, 0.231],
+                    0x6e4937,
+                );
+            }
+            m.beam(a.at(x, top - h, 0.), p, 0.044, 0.044, STEEL);
+            if !indoor && !station {
+                m.beam(
+                    p,
+                    a.at(x + s * 2.62, contact(a) + 0.21, 0.),
+                    0.062,
+                    0.071,
+                    STEEL,
+                )
+            }
+        }
+    }
+    if !support {
+        return;
+    }
+    let w = width(a);
+    if indoor || station {
+        block(m, a, [mid, 6.60, 0.], [2. * w, 0.19, 0.22], STEEL);
+        return;
+    }
+    for s in [-1., 1.] {
+        let x = mid + s * (w - 0.38);
+        block(m, a, [x, 0.26, 0.], [0.55, 1.57, 0.57], 0x7b766d);
+        block(m, a, [x, 4.42, 0.], [0.263, 7.02, 0.259], 0xa2a69e);
+        block(m, a, [x, 4.42, 0.], [0.17, 6.95, 0.282], 0x7f8984);
+        for y in [1.27, 1.61, 1.95] {
+            block(m, a, [x, y, 0.], [0.275, 0.17, 0.27], 0x33332f);
+            block(m, a, [x, y + 0.162, 0.], [0.275, 0.145, 0.27], 0xe7ab29);
+        }
+        m.beam(
+            a.at(x, 4.9, 0.),
+            a.at(x - s * 1.39, 7.16, 0.),
+            0.13,
+            0.12,
+            STEEL,
+        );
+    }
+    for y in [7.08, 7.74] {
+        block(m, a, [mid, y, 0.], [2. * w, 0.134, 0.14], 0x909a98);
+    }
+    for i in 0..10 {
+        let p = mid - w + i as f32 * 0.2 * w;
+        let (y, h) = if i % 2 == 0 {
+            (7.11, 7.72)
+        } else {
+            (7.72, 7.11)
+        };
+        m.beam(
+            a.at(p, y, 0.),
+            a.at(p + w * 0.2, h, 0.),
+            0.069,
+            0.073,
+            STEEL,
+        );
+    }
+}
+
+fn tunnel(m: &mut Mesh, a: Frame, b: Frame, index: i32, round: bool, portal: bool) {
+    let mid = offset(a) * 0.5;
+    let end = offset(b) * 0.5;
+    let half = width(a) + 0.44;
+    let half_end = width(b) + 0.44;
+    let wall = if round { 3.8 } else { 6.83 };
+    let base_color = shade(0x716f6b, 1. + (index.rem_euclid(5) as f32 - 2.) * 0.012);
+    for s in [-1., 1.] {
+        let x = mid + s * half;
+        let u = end + s * half_end;
+        strip(m, a, b, x, u, -0.74, -0.74, 0., wall + 0.74, base_color);
+        strip(
+            m,
+            a,
+            b,
+            x - s * 0.09,
+            u - s * 0.09,
+            0.22,
+            0.22,
+            0.,
+            0.32,
+            0x464e4b,
+        );
+        for h in [0.95, 1.24, 2.34] {
+            strip(
+                m,
+                a,
+                b,
+                x - s * 0.19,
+                u - s * 0.19,
+                h,
+                h,
+                0.,
+                0.088,
+                0x3a3d41,
+            )
+        }
+        block(m, a, [x - s * 0.13, 1.51, 0.], [0.26, 2.48, 0.11], 0x626667);
+        if index.rem_euclid(3) == 0 {
+            block(m, a, [x - s * 0.23, 3.03, 0.], [0.3, 0.22, 1.82], 0x60676a);
+            block(
+                m,
+                a,
+                [x - s * 0.38, 3.01, 0.],
+                [0.03, 0.135, 1.57],
+                LIT | 0xe5f5e5,
+            );
+        }
+        if index.rem_euclid(19) == 1 {
+            block(m, a, [x - s * 0.32, 1.52, 0.], [0.41, 0.74, 0.49], 0x973b32);
+            block(
+                m,
+                a,
+                [x - s * 0.56, 1.74, 0.],
+                [0.12, 0.118, 0.16],
+                LIT | 0xff3d28,
+            );
+        }
+        if portal {
+            block(m, a, [x, 3.13, 0.], [0.71, 7.88, 0.88], 0x918a7d)
+        }
+    }
+    if round {
+        let cap = |f: Frame, s: f32| {
+            let t = std::f32::consts::PI * s / 10.;
+            f.at(
+                offset(f) * 0.5 + (width(f) + 0.44) * t.cos(),
+                wall + 3.88 * t.sin(),
+                0.,
+            )
+        };
+        for i in 0..10 {
+            let n = i as f32;
+            m.quad(
+                cap(a, n),
+                cap(b, n),
+                cap(b, n + 1.),
+                cap(a, n + 1.),
+                shade(base_color, 1. - (n - 5.).abs() * 0.025),
+            );
+        }
+    } else {
+        m.quad(
+            a.at(mid - half, wall, 0.),
+            a.at(mid + half, wall, 0.),
+            b.at(end + half_end, wall, 0.),
+            b.at(end - half_end, wall, 0.),
+            base_color,
+        );
+        if index.rem_euclid(3) == 0 {
+            block(
+                m,
+                a,
+                [mid, wall - 0.08, 0.],
+                [half * 2., 0.17, 0.21],
+                0x646567,
+            )
+        }
+    }
+    if portal {
+        block(
+            m,
+            a,
+            [mid, 7.61, 0.],
+            [2. * half + 1.65, 1.88, 0.85],
+            0x8e8980,
+        )
+    }
+}
+
+fn circle_column(m: &mut Mesh, f: Frame, x: f32, y: f32, r: f32, h: f32, c: u32) {
+    let p = |i: i32| {
+        let angle = i as f32 * std::f32::consts::TAU / 10.;
+        f.at(x + r * angle.cos(), y, r * angle.sin())
+    };
+    for i in 0..10 {
+        let (a, b) = (p(i), p(i + 1));
+        let up = f.up * h;
+        m.quad(a, b, b + up, a + up, c)
+    }
+}
+
+// Build the actual stop names from the local Korean typeface. One quad per
+// horizontal ink run avoids a separate texture or text-rendering pipeline.
+fn inscription(
+    m: &mut Mesh,
+    text: &str,
+    origin: Vec3,
+    right: Vec3,
+    up: Vec3,
+    w: f32,
+    height: f32,
+    color: u32,
+) {
+    let font = crate::font().as_scaled(23.);
+    let advance: f32 = text
+        .chars()
+        .map(|ch| font.h_advance(font.glyph_id(ch)))
+        .sum();
+    let k = (w / advance.max(1.)).min(height / 19.);
+    let mut pen = -advance * 0.5;
+    for ch in text.chars() {
+        let g = font.scaled_glyph(ch);
+        let len = font.h_advance(g.id);
+        if let Some(outline) = font.outline_glyph(g) {
+            let b = outline.px_bounds();
+            let width = b.width() as usize;
+            let height = b.height() as usize;
+            let mut pixels = vec![false; (width + 1) * height];
+            outline.draw(|x, y, cov| {
+                if cov > 0.34 {
+                    pixels[y as usize * (width + 1) + x as usize] = true
+                }
+            });
+            for (j, row) in pixels.chunks_exact(width + 1).enumerate() {
+                let y = -(j as f32 + b.min.y) - 6.3;
+                let mut start = None;
+                for (i, &ink) in row.iter().enumerate() {
+                    if ink {
+                        start.get_or_insert(i);
+                    } else if let Some(s) = start.take() {
+                        let p = origin + right * ((pen + b.min.x + s as f32) * k) + up * (y * k);
+                        let q = p + right * ((i - s) as f32 * k);
+                        m.quad(p, q, q - up * k, p - up * k, color);
+                    }
+                }
+            }
+        }
+        pen += len;
+    }
+}
+
+fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, x: f32, side: f32, jayang: bool) {
+    let korail = route.code.starts_with("K1") && !f.tunnel
+        || matches!(route.code.as_str(), "Kc" | "Kf" | "Ki" | "Kh" | "Kd");
+    let (w, h) = if jayang { (0.91, 0.99) } else { (3.2, 0.81) };
+    let y = 2.89;
+    let p = x - side * 0.31;
+    let line = if korail { 0x215780 } else { route.color };
+    block(m, f, [p, y, 0.], [0.112, h + 0.08, w + 0.08], 0x242d37);
+    block(m, f, [p - side * 0.065, y, 0.], [0.035, h, w], 0xe8e9df);
+    block(
+        m,
+        f,
+        [p - side * 0.089, y - h * 0.41, 0.],
+        [0.03, h * 0.18, w],
+        line,
+    );
+    let center = f.at(p - side * 0.105, y + 0.066, 0.);
+    if jayang {
+        inscription(
+            m,
+            &stop.name,
+            center + f.up * 0.073,
+            -f.f * side,
+            f.up,
+            w * 0.84,
+            0.27,
+            0x22272b,
+        );
+        inscription(
+            m,
+            &stop.code,
+            center - f.up * 0.14,
+            -f.f * side,
+            f.up,
+            w * 0.73,
+            0.145,
+            line,
+        );
+    } else {
+        inscription(
+            m,
+            &stop.name,
+            center - f.f * side * 0.295,
+            -f.f * side,
+            f.up,
+            w * 0.69,
+            0.373,
+            0x22272b,
+        );
+        inscription(
+            m,
+            &stop.code,
+            center + f.f * side * 1.14,
+            -f.f * side,
+            f.up,
+            0.61,
+            0.242,
+            line,
+        );
+    }
+}
+
+fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
+    let centre = route.sample(stop.d);
+    let jayang = route.code == "K7" && stop.code == "728";
+    let underground = centre.tunnel;
+    let start = ((stop.d - stop.length * 0.5) / 5.).round() as i32;
+    let end = ((stop.d + stop.length * 0.5) / 5.).round() as i32;
+    let single = centre.gap < 2.;
+    let island = stop.side == centre.side && centre.gap >= 6.;
+    let direction = if island {
+        centre.side
+    } else if single {
+        stop.side
+    } else {
+        -centre.side
+    };
+    let wall = if jayang {
+        0x8bcbb6
+    } else if underground {
+        0xc0bdb2
+    } else {
+        0xbfc5c2
+    };
+    let trim = if jayang { 0x327c83 } else { route.color };
+    let floor = if route.car_length < 17. { 1.03 } else { 1.13 };
+    let ends = if single { 1 } else { 2 };
+    let roof = if underground || jayang { 6.89 } else { 6.42 };
+    for i in start..end {
+        let d = i as f32 * 5.;
+        let a = route.sample(d);
+        let b = route.sample(d + 5.);
+        let post = (i - start) % 2 == 0;
+        if underground || jayang || island {
+            let w = width(a)
+                + if jayang {
+                    2.51
+                } else if island {
+                    0.75
+                } else {
+                    5.94
+                };
+            let mid = offset(a) * 0.5;
+            level(
+                m,
+                a,
+                b,
+                mid - w,
+                mid + w,
+                roof,
+                if jayang { 0x507d80 } else { 0x77766f },
+            );
+            if post {
+                block(m, a, [mid, roof - 0.24, 0.], [2. * w, 0.49, 0.48], 0x868482)
+            }
+            if underground && island {
+                for s in [-1., 1.] {
+                    let x = mid + s * w;
+                    strip(m, a, b, x, x, -0.66, -0.66, 0., roof + 0.66, wall);
+                    strip(
+                        m,
+                        a,
+                        b,
+                        x - s * 0.05,
+                        x - s * 0.05,
+                        2.52,
+                        2.52,
+                        0.,
+                        0.46,
+                        trim,
+                    );
+                }
+            }
+        }
+        for k in 0..ends {
+            let s = if k == 0 { direction } else { -direction };
+            let rail = offset(a) * k as f32;
+            let edge = rail + s * 1.61;
+            let deck = if island {
+                (a.gap * 0.5 - 1.61).max(1.18)
+            } else if jayang {
+                7.71
+            } else {
+                6.01
+            };
+            let outside = edge + s * deck;
+            let column = edge + s * if island { deck * 0.72 } else { 3.37 };
+            let bar = |m: &mut Mesh, t: f32, w: f32, y: f32, c: u32| {
+                level(m, a, b, edge + s * t, edge + s * (t + w), y, c)
+            };
+            bar(m, 0., deck, floor, if jayang { 0xc9c6c0 } else { 0xb5afa6 });
+            bar(m, 0., 0.23, floor + 0.013, 0x636668);
+            bar(m, 0.53, 0.31, floor + 0.019, 0xdca33d);
+            if deck > 2.42 {
+                bar(m, 2.01, 0.31, floor + 0.017, 0xe3b84d)
+            }
+            strip(
+                m,
+                a,
+                b,
+                edge,
+                edge,
+                -0.46,
+                -0.46,
+                0.,
+                floor + 0.46,
+                0x908980,
+            );
+            strip(
+                m,
+                a,
+                b,
+                edge - s * 0.037,
+                edge - s * 0.037,
+                floor - 0.21,
+                floor - 0.21,
+                0.,
+                0.21,
+                0xd4cfc2,
+            );
+            if !island {
+                strip(
+                    m,
+                    a,
+                    b,
+                    outside,
+                    outside,
+                    -1.47,
+                    -1.47,
+                    0.,
+                    floor + 2.47,
+                    wall,
+                );
+                bar(m, 0., deck, -1.45, 0x76736e);
+                if underground {
+                    strip(
+                        m,
+                        a,
+                        b,
+                        outside,
+                        outside,
+                        floor + 1.,
+                        floor + 1.,
+                        0.,
+                        roof - floor - 1.,
+                        wall,
+                    );
+                    strip(
+                        m,
+                        a,
+                        b,
+                        outside - s * 0.054,
+                        outside - s * 0.054,
+                        2.64,
+                        2.64,
+                        0.,
+                        0.42,
+                        route.color,
+                    );
+                } else {
+                    strip(m, a, b, outside, outside, 2.09, 2.09, 0., 1.75, 0x698792);
+                    block(m, a, [outside, 3.06, 0.], [0.12, 2.12, 0.105], trim);
+                    if jayang {
+                        let rib = |f: Frame, j: i32| {
+                            let r = j as f32 * std::f32::consts::FRAC_PI_2 / 6.;
+                            f.at(
+                                column + s * (deck - 3.37) * r.sin(),
+                                3.86 + 3.03 * r.cos(),
+                                0.,
+                            )
+                        };
+                        for j in 0..6 {
+                            m.quad(rib(a, j), rib(a, j + 1), rib(b, j + 1), rib(b, j), 0x568587);
+                            m.beam(rib(a, j), rib(a, j + 1), 0.14, 0.13, trim)
+                        }
+                    }
+                    if !jayang {
+                        bar(m, -0.4, deck + 0.7, roof, 0x8b9493);
+                        strip(
+                            m,
+                            a,
+                            b,
+                            edge - s * 0.41,
+                            edge - s * 0.41,
+                            roof - 0.32,
+                            roof - 0.32,
+                            0.,
+                            0.38,
+                            0x597581,
+                        );
+                    }
+                }
+            }
+            if (i - start) % 8 == 3 && deck > 2.42 {
+                hanging_sign(m, route, stop, a, edge + s * 1.89, 4.98, jayang);
+            }
+            let light = edge + s * 1.76;
+            block(
+                m,
+                a,
+                [light, roof - 0.33, 2.51],
+                [0.19, 0.117, 4.62],
+                LIT | 0xeaf8e9,
+            );
+            if post {
+                if jayang {
+                    circle_column(m, a, column, floor, 0.567, roof - floor, 0x92c8b2);
+                    circle_column(m, a, column, floor, 0.573, 0.96, 0x229e8d);
+                    circle_column(m, a, column, floor + 0.96, 0.575, 0.116, 0xe0e2cc);
+                } else {
+                    block(
+                        m,
+                        a,
+                        [column, (floor + roof) * 0.5, 0.],
+                        [0.51, roof - floor, 0.57],
+                        wall,
+                    );
+                    block(m, a, [column, 1.47, 0.], [0.54, 0.68, 0.61], 0x6f7c80);
+                    block(m, a, [column, 3.36, 0.], [0.56, 0.24, 0.61], trim);
+                }
+                block(
+                    m,
+                    a,
+                    [column - s * 0.86, roof - 0.33, 0.],
+                    [4.79, 0.43, 0.41],
+                    STEEL,
+                );
+                if (i - start) % 8 == 4 {
+                    nameplate(
+                        m,
+                        route,
+                        stop,
+                        a,
+                        column - if jayang { s * 0.28 } else { 0. },
+                        s,
+                        jayang,
+                    );
+                }
+                if (i - start) % 8 == 2 && deck > 3. {
+                    block(
+                        m,
+                        a,
+                        [column + s * 0.51, 1.61, 2.14],
+                        [0.55, 0.15, 2.8],
+                        0x956b47,
+                    );
+                    block(
+                        m,
+                        a,
+                        [column + s * 0.76, 1.89, 2.14],
+                        [0.095, 0.54, 2.8],
+                        0xa87348,
+                    );
+                    for t in [1.21, 3.04] {
+                        block(
+                            m,
+                            a,
+                            [column + s * 0.51, 1.35, t],
+                            [0.37, 0.47, 0.076],
+                            STEEL,
+                        )
+                    }
+                }
+            }
+            // Continuous PSD header on the passenger side. Leave the
+            // middle clear instead of placing an opaque wall on the rail.
+            let casing = if jayang { 0xeeeeec } else { 0xc4c8c8 };
+            let panel = edge + s * 0.16;
+            strip(m, a, b, panel, panel, 3.45, 3.45, 0., 0.45, casing);
+            strip(
+                m,
+                a,
+                b,
+                panel - s * 0.022,
+                panel - s * 0.022,
+                3.79,
+                3.79,
+                0.,
+                0.062,
+                route.color,
+            );
+            strip(m, a, b, panel, panel, 1.23, 1.23, 0., 0.28, 0xa0a7a6);
+            strip(m, a, b, panel, panel, 2.29, 2.29, 0., 0.045, 0x64817d);
+            block(m, a, [panel, 2.49, 0.], [0.128, 2.81, 0.123], casing);
+            // Close the screen-door run at both ends, where the driver's
+            // cab sits beyond the final passenger doorway. Include the
+            // platform end wall, post, service gate and return railing.
+            if i == start || i + 1 == end {
+                let last = i + 1 == end;
+                let frame = if last { b } else { a };
+                let dz = if last { -1. } else { 1. };
+                let back = panel + s * (deck - 0.16) * 0.5;
+                block(m, frame, [panel, 2.49, 0.], [0.19, 2.84, 0.24], 0x929995);
+                block(
+                    m,
+                    frame,
+                    [panel, 2.49, dz * 0.68],
+                    [0.145, 2.81, 0.091],
+                    0x555b59,
+                );
+                block(
+                    m,
+                    frame,
+                    [panel, 2.47, dz * 0.358],
+                    [0.105, 1.96, 0.59],
+                    0x698187,
+                );
+                block(
+                    m,
+                    frame,
+                    [panel, 3.675, dz * 0.364],
+                    [0.182, 0.365, 0.77],
+                    0x566064,
+                );
+                block(
+                    m,
+                    frame,
+                    [panel - s * 0.101, 3.67, dz * 0.367],
+                    [0.018, 0.13, 0.26],
+                    LIT | 0xffbc52,
+                );
+                block(
+                    m,
+                    frame,
+                    [panel - s * 0.063, 2.35, dz * 0.37],
+                    [0.036, 0.34, 0.39],
+                    0xf6ede3,
+                );
+                block(
+                    m,
+                    frame,
+                    [panel - s * 0.085, 2.45, dz * 0.37],
+                    [0.018, 0.086, 0.39],
+                    0xa62617,
+                );
+                for z in [1.56, 2.68] {
+                    block(
+                        m,
+                        frame,
+                        [panel, 2.49, dz * z],
+                        [0.091, 2.81, 0.077],
+                        0x8b9594,
+                    );
+                }
+                let h = if underground { roof } else { floor };
+                let low = if underground { 0. } else { -1.45 };
+                block(
+                    m,
+                    frame,
+                    [edge + s * deck * 0.5, (low + h) * 0.5, 0.],
+                    [deck, h - low, 0.19],
+                    wall,
+                );
+                if !underground {
+                    let n = (deck / 1.22).ceil() as i32;
+                    for j in 0..=n {
+                        let x = panel + s * (deck - 0.16) * j as f32 / n as f32;
+                        block(m, frame, [x, floor + 0.68, 0.], [0.076, 1.41, 0.082], STEEL);
+                    }
+                    for h in [0.19, 0.72, 1.36] {
+                        block(
+                            m,
+                            frame,
+                            [back, floor + h, 0.],
+                            [deck - 0.16, 0.073, 0.068],
+                            STEEL,
+                        );
+                    }
+                    block(
+                        m,
+                        frame,
+                        [column, (floor + roof) * 0.5, 0.],
+                        [0.48, roof - floor, 0.49],
+                        wall,
+                    );
+                    block(
+                        m,
+                        frame,
+                        [column - s * 0.83, roof - 0.19, 0.],
+                        [4.99, 0.44, 0.34],
+                        STEEL,
+                    );
+                }
+            }
+        }
+    }
+    let doors = if route.car_length >= 19. { 4 } else { 3 };
+    for car in 0..route.cars {
+        for j in 0..doors {
+            let d = stop.d
+                + route.car_length
+                    * (car as f32 - route.cars as f32 * 0.5 + (j as f32 + 0.5) / doors as f32);
+            let f = route.sample(d);
+            for k in 0..ends {
+                let side = if k == 0 { direction } else { -direction };
+                let x = offset(f) * k as f32 + side * 1.77;
+                for z in [-0.88, 0.88] {
+                    block(
+                        m,
+                        f,
+                        [x, 2.35, z],
+                        [0.16, 2.41, 0.117],
+                        if jayang { 0xeeeeec } else { 0x899090 },
+                    );
+                }
+                block(
+                    m,
+                    f,
+                    [x - side * 0.111, 3.51, 0.],
+                    [0.07, 0.085, 0.26],
+                    LIT | 0xf5ae32,
+                );
+            }
+        }
+    }
+}
+
+// Passenger wayfinding hangs over the platform, not on the running side
+// of the glass doors. A second face reads correctly on the return service.
+fn hanging_sign(m: &mut Mesh, route: &Route, s: &Stop, f: Frame, x: f32, y: f32, park: bool) {
+    let color = if park { 0x5f7020 } else { route.color };
+    for side in [-1., 1.] {
+        block(
+            m,
+            f,
+            [x + side * 1.04, y + 1.04, 1.64],
+            [0.049, 1.82, 0.049],
+            0x51585a,
+        )
+    }
+    block(m, f, [x, y, 1.64], [3.13, 0.78, 0.141], 0x22272e);
+    block(
+        m,
+        f,
+        [x, y + 0.048, 1.64],
+        [3.05, 0.58, 0.158],
+        if park { 0xdfe6dc } else { 0x1b2633 },
+    );
+    block(m, f, [x, y - 0.26, 1.64], [3.04, 0.11, 0.162], color);
+    for side in [-1., 1.] {
+        let p = f.at(x, y + 0.035, 1.64 - side * 0.098);
+        let r = f.r * side;
+        let ink = if park { 0x18232e } else { LIT | 0xdce5df };
+        inscription(m, &s.name, p + r * 0.36, r, f.up, 2.11, 0.375, ink);
+        inscription(m, &s.code, p - r * 1.03, r, f.up, 0.66, 0.29, ink);
+    }
+}
+
+// Station-specific massing uses the same relative chainages as the web
+// models. Dimensions below are photographic estimates, not survey data.
+fn landmark(m: &mut Mesh, route: &Route, s: &Stop, land: &Land) {
+    let dir = route.dir as f32;
+    let at = |t: f32| route.sample(s.d + t * dir);
+    let f = at(0.);
+    let key = route.code.as_str();
+    if f.tunnel {
+        return;
+    }
+    if key == "K7" && s.code == "728" {
+        // Two blue concourses either side of Gangbyeonbuk-ro.
+        for t in [-54., 55.] {
+            let f = at(t);
+            let mid = offset(f) * 0.5;
+            block(m, f, [mid, -3.78, 0.], [24.9, 5.38, 60.1], 0x449cb5);
+            block(m, f, [mid, -6.78, 0.], [25.32, 0.72, 60.36], 0x8d9da0);
+            for side in [-1., 1.] {
+                let x = mid + side * 12.5;
+                block(m, f, [x, -4.86, 0.], [0.11, 1.61, 60.], REFLECT | 0x385368);
+                for j in -15..=15 {
+                    block(
+                        m,
+                        f,
+                        [x + side * 0.06, -4.86, j as f32 * 1.95],
+                        [0.053, 1.66, 0.064],
+                        0xa0aba9,
+                    );
+                }
+                inscription(
+                    m,
+                    "⑦ 자양역 (뚝섬한강공원)",
+                    f.at(x + side * 0.12, -2.65, 0.),
+                    f.f * side,
+                    f.up,
+                    22.,
+                    1.44,
+                    0x1c3557,
+                );
+                for k in [-20., 0., 20.] {
+                    let p = f.at(mid + side * 8.95, -6.99, k);
+                    let ground = land.ground(p.x, p.z) - 0.94;
+                    m.beam(
+                        p,
+                        Vec3::new(p.x, ground.min(p.y - 0.2), p.z),
+                        1.91,
+                        1.91,
+                        0xaca99e,
+                    );
+                }
+            }
+        }
+        // The station is below the turnaround. Each carriageway has its
+        // own curve and supports as it climbs out over the park.
+        for i in -8..=8 {
+            let a = at(i as f32 * 10.);
+            let b = at(i as f32 * 10. + 10.);
+            for s in [1., -1.] {
+                let x = offset(a) * 0.5 + dir * (3.3 * s - 2.68);
+                let z = offset(b) * 0.5 + dir * (3.3 * s - 2.68);
+                let y = if s > 0. { 10.3 } else { 11.5 + i as f32 * 0.17 };
+                let end = if s > 0. { 10.3 } else { y + 0.17 };
+                strip(m, a, b, x - 3.25, z - 3.25, y, end, 6.5, 0., 0x454749);
+                strip(
+                    m,
+                    a,
+                    b,
+                    x - 3.25,
+                    z - 3.25,
+                    y - 0.71,
+                    end - 0.71,
+                    6.5,
+                    0.,
+                    0x65716e,
+                );
+                for e in [-1., 1.] {
+                    strip(
+                        m,
+                        a,
+                        b,
+                        x + e * 3.25,
+                        z + e * 3.25,
+                        y - 0.72,
+                        end - 0.72,
+                        0.,
+                        1.64,
+                        CONCRETE,
+                    );
+                }
+                if i % 2 == 0 {
+                    block(
+                        m,
+                        a,
+                        [x, (y + 6.16) * 0.5, 0.],
+                        [1.64, y - 6.81, 1.86],
+                        CONCRETE,
+                    )
+                }
+            }
+        }
+    }
+    if !key.starts_with("K1") {
+        return;
+    }
+    if s.code == "135" {
+        // I'Park Mall straddles the tracks. Keep the southern throat open.
+        let mid = offset(f) * 0.5 + dir * 11.;
+        block(m, f, [mid, 9.91, -dir * 29.], [131., 4.8, 106.], 0xb9bab9);
+        block(m, f, [mid, 17.18, -dir * 39.], [128., 10.37, 83.], 0xc7ccce);
+        for y in [14.36, 18.72] {
+            block(
+                m,
+                f,
+                [mid, y, -dir * 39.],
+                [128.2, 2.58, 83.19],
+                REFLECT | 0x617884,
+            );
+        }
+        for dx in [-58., -41., 39., 58.] {
+            for z in [-65., -24., 16.] {
+                block(
+                    m,
+                    f,
+                    [mid + dir * dx, 2.51, dir * z],
+                    [1.48, 10.07, 1.58],
+                    0xaca99e,
+                )
+            }
+        }
+        for sign in [-1., 1.] {
+            let p = f.at(mid, 10.04, -dir * 29. + sign * 53.16);
+            inscription(
+                m,
+                "용산역    I'PARK mall",
+                p,
+                f.r * sign,
+                f.up,
+                27.,
+                2.51,
+                0x1a324d,
+            );
+        }
+    }
+    if s.code == "136" {
+        // Disused conventional platform, kept bare. West of the entrance
+        // the passenger bridge occupies only a short length of the station.
+        for i in -9..9 {
+            let a = at(i as f32 * 10.);
+            let b = at((i + 1) as f32 * 10.);
+            let x = offset(a) * 0.5 + dir * 22.;
+            let z = offset(b) * 0.5 + dir * 22.;
+            strip(m, a, b, x, z, 0.46, 0.46, 5.28 * dir, 0., 0x918b7e);
+            for end in [0., 5.28] {
+                strip(
+                    m,
+                    a,
+                    b,
+                    x + end * dir,
+                    z + end * dir,
+                    0.46,
+                    0.46,
+                    0.,
+                    -1.72,
+                    0x777267,
+                )
+            }
+        }
+        let f = at(-41.);
+        block(
+            m,
+            f,
+            [offset(f) * 0.5, 9.14, 0.],
+            [54., 4.35, 14.46],
+            0xaaa9a3,
+        );
+        block(
+            m,
+            f,
+            [offset(f) * 0.5, 9.58, 0.],
+            [54.1, 1.93, 14.61],
+            REFLECT | 0x50687b,
+        );
+        block(
+            m,
+            f,
+            [offset(f) * 0.5, 11.43, 0.],
+            [55., 0.37, 15.2],
+            0x53788c,
+        );
+    }
+}
+
+fn buffer_stop(m: &mut Mesh, f: Frame) {
+    for side in [-1., 1.] {
+        block(
+            m,
+            f,
+            [side * 0.754, 0.54, 0.],
+            [0.165, 1.32, 0.208],
+            0x4d4d48,
+        );
+        m.beam(
+            f.at(side * 0.754, 1., 0.),
+            f.at(side * 0.754, 0.12, 1.46),
+            0.19,
+            0.17,
+            0x584739,
+        );
+    }
+    block(m, f, [0., 1., 0.], [2.56, 0.3, 0.22], 0xeee7da);
+    for i in [-2, 0, 2] {
+        block(
+            m,
+            f,
+            [i as f32 * 0.487, 1., -0.14],
+            [0.47, 0.3, 0.068],
+            0xaa3029,
+        )
+    }
+    block(m, f, [0., 1.42, 0.], [0.30, 0.36, 0.26], 0x323336);
+    block(m, f, [0., 1.42, -0.16], [0.18, 0.19, 0.062], LIT | 0xff2d24);
+}
+
+fn third_rail(m: &mut Mesh, a: Frame, b: Frame, index: i32) {
+    for k in 0..if a.gap > 0.5 { 2 } else { 1 } {
+        let x = offset(a) * k as f32 + a.side * (1. - 2. * k as f32) * 1.22;
+        let u = offset(b) * k as f32 + b.side * (1. - 2. * k as f32) * 1.22;
+        strip(m, a, b, x - 0.09, u - 0.09, 0.22, 0.22, 0.18, 0., 0x997d49);
+        strip(
+            m,
+            a,
+            b,
+            x - 0.085,
+            u - 0.085,
+            0.21,
+            0.21,
+            0.,
+            -0.14,
+            0x585954,
+        );
+        if index % 2 == 0 {
+            block(m, a, [x, -0.035, 0.], [0.14, 0.46, 0.19], 0x6b4b35)
+        }
+    }
+}
+
+fn screen(m: &mut Mesh, land: &Land, a: Frame, b: Frame, i: i32) {
+    if a.gap > 14. {
+        return;
+    }
+    for s in [-1., 1.] {
+        let x = offset(a) * 0.5 + s * (width(a) + 0.25);
+        let u = offset(b) * 0.5 + s * (width(b) + 0.25);
+        let p = a.at(x, 0., 0.);
+        let (tx, tz) = tile(p.x, p.z);
+        let Some(blocks) = land.atlas.buildings.get(&(tx, tz)) else {
+            continue;
+        };
+        let built = blocks.iter().any(|b| {
+            let q = &b.0;
+            if q[5] < 15. {
+                return false;
+            }
+            let dx = q[0] - p.x;
+            let dz = q[1] - p.z;
+            (dx * dx + dz * dz) < 85. * 85. && (dx * a.r.x + dz * a.r.z) * s > 0.
+        });
+        if !built {
+            continue;
+        }
+        strip(m, a, b, x, u, -0.79, -0.79, 0., 2.29, 0x949c95);
+        strip(m, a, b, x, u, 1.5, 1.5, 0., 1.53, REFLECT | 0x798e94);
+        for y in [0.21, 0.87, 1.48, 2.99] {
+            strip(
+                m,
+                a,
+                b,
+                x - s * 0.054,
+                u - s * 0.054,
+                y,
+                y,
+                0.,
+                0.066,
+                STEEL,
+            )
+        }
+        block(m, a, [x, 1.14, 0.], [0.19, 3.89, 0.14], 0xa4a8a7);
+        if i % 8 == 0 {
+            block(m, a, [x - s * 0.24, 0.38, 2.], [0.36, 1.74, 1.01], 0x90968d);
+            block(m, a, [x - s * 0.44, 0.68, 2.], [0.07, 0.31, 0.52], 0xc8c3b5);
+        }
+    }
+}
+
+// B, A, D (local pair), C (main pair). Same OSM cross sections as
+// src/scene/han.ts. Do not place the player's local on the main girders.
+const HAN: [[f32; 7]; 13] = [
+    [-300., -8.3, -3.9, 0., 4., 8.6, 13.1],
+    [-200., -9., -4.5, 0., 4.4, 9., 13.5],
+    [-100., -12.5, -8.5, 0., 4.2, 13.5, 17.6],
+    [0., -14.8, -10.3, 0., 4.4, 17.1, 21.1],
+    [150., -16.7, -12.6, 0., 4.4, 19.3, 23.4],
+    [340., -33.8, -15.7, 0., 4.4, 21.9, 26.2],
+    [475., -44.2, -17.8, 0., 4.4, 23.8, 28.2],
+    [750., -53.7, -22.2, 0., 4.4, 27.6, 32.3],
+    [1111., -57.5, -28.2, 0., 4.4, 32.3, 37.4],
+    [1211., -58.2, -33.6, 0., 4.6, 28.7, 34.2],
+    [1311., -45.4, -30.9, 0., 4.1, 19.5, 24.4],
+    [1411., -29.9, -22.5, 0., 4.6, 17., 21.7],
+    [1511., -24.4, -14.9, 0., 4.5, 16.7, 21.2],
+];
+fn local_axis(m: f32, road: usize, dir: f32) -> f32 {
+    let k = HAN.partition_point(|p| p[0] < m).clamp(1, HAN.len() - 1);
+    let (a, b) = (HAN[k - 1], HAN[k]);
+    let u = ((m - a[0]) / (b[0] - a[0])).clamp(0., 1.);
+    let row = |i: usize| a[i + 1] + (b[i + 1] - a[i + 1]) * u;
+    (row(road) - row(if dir > 0. { 2 } else { 3 })) * dir
+}
+
+fn adjacent_bridges(m: &mut Mesh, r: &Route, north: f32, start: f32, end: f32) {
+    let dir = r.dir as f32;
+    // The first 45 percent is a girder bridge. The southern ten spans
+    // have seven panels on A/B and eight on C/D.
+    for (i, j) in [(0, 0), (1, 1), (4, 5)] {
+        let single = i == j;
+        let h = if single { 7.22 } else { 8.04 };
+        let half = if single { 2.77 } else { 5.16 };
+        let panels = if single { 7 } else { 8 };
+        let chain = |k: i32| {
+            if k <= 40 {
+                1111. * 0.45 * k as f32 / 40.
+            } else {
+                1111. * (0.45 + 0.55 * (k - 40) as f32 / (10 * panels) as f32)
+            }
+        };
+        for k in -29..40 + 10 * panels + 49 {
+            let t = chain(k);
+            let v = chain(k + 1);
+            let da = north + t * dir;
+            if da < start - 32. || da > end + 32. {
+                continue;
+            }
+            let a = r.sample(da);
+            let b = r.sample(north + v * dir);
+            let u = (local_axis(t, i, dir) + local_axis(t, j, dir)) * 0.5;
+            let q = (local_axis(v, i, dir) + local_axis(v, j, dir)) * 0.5;
+            let bridge = k >= 0 && k < 40 + 10 * panels;
+            let truss = bridge && k >= 40;
+            let w = if single { 2.26 } else { 4.78 };
+            strip(
+                m,
+                a,
+                b,
+                u - w,
+                q - w,
+                -0.33,
+                -0.33,
+                w * 2.,
+                0.,
+                GRAIN | 0x615549,
+            );
+            for road in i..=j {
+                let x = local_axis(t, road, dir);
+                let y = local_axis(v, road, dir);
+                for s in [-1., 1.] {
+                    let z = s * 0.7525;
+                    strip(
+                        m,
+                        a,
+                        b,
+                        x + z - 0.05,
+                        y + z - 0.05,
+                        0.,
+                        0.,
+                        0.1,
+                        0.,
+                        REFLECT | 0x988475,
+                    );
+                }
+                strip(m, a, b, x, y, 5.5, 5.5, 0.047, 0., 0x433933);
+                strip(m, a, b, x, y, 6.19, 6.19, 0.041, 0., 0x52473b);
+                m.quad(
+                    a.at(x, 5.5, 0.),
+                    a.at(x, 6.19, 0.),
+                    a.at(x + 0.037, 6.19, 0.),
+                    a.at(x + 0.037, 5.5, 0.),
+                    0x433933,
+                );
+                let n = ((v - t) / 0.72).round() as i32;
+                for l in 0..n {
+                    let f = (l as f32 + 0.5) / n as f32;
+                    let p = a.at(x, -0.149, 0.).lerp(b.at(y, -0.149, 0.), f);
+                    let edge = a.r * 1.21;
+                    let dz = a.f * 0.244;
+                    m.quad(
+                        p - edge,
+                        p + edge,
+                        p + edge + dz,
+                        p - edge + dz,
+                        GRAIN | 0x908177,
+                    );
+                }
+            }
+            let pole = if truss {
+                (k - 40) % panels == 0
+            } else {
+                k % 3 == 0
+            };
+            if pole {
+                for s in [-1., 1.] {
+                    let x = u + s * half;
+                    if x.abs() < 2.2 || (offset(a) - x).abs() < 2.2 {
+                        continue;
+                    }
+                    block(m, a, [x, 3.38, 0.], [0.191, 7.51, 0.206], STEEL);
+                }
+                block(m, a, [u, 6.98, 0.], [half * 2., 0.18, 0.21], STEEL);
+            }
+            if !bridge {
+                for s in [-1., 1.] {
+                    strip(
+                        m,
+                        a,
+                        b,
+                        u + w * s,
+                        q + w * s,
+                        -0.33,
+                        -0.33,
+                        s * 1.01,
+                        -2.63,
+                        0x746456,
+                    );
+                }
+                continue;
+            }
+            for s in [-1., 1.] {
+                let x = u + half * s;
+                let y = q + half * s;
+                strip(
+                    m,
+                    a,
+                    b,
+                    u + w * s,
+                    q + w * s,
+                    -0.33,
+                    -0.33,
+                    0.,
+                    -1.65,
+                    0x487464,
+                );
+                if !truss {
+                    continue;
+                }
+                let c = 0x469371;
+                strip(m, a, b, x, y, h, h, 0., 0.39, c);
+                let (l, z) = if k % 2 == 0 { (-0.56, h) } else { (h, -0.56) };
+                m.beam(a.at(x, l, 0.), b.at(y, z, 0.), 0.215, 0.254, c);
+                block(m, a, [x, h * 0.5 - 0.11, 0.], [0.28, h + 0.71, 0.28], c);
+            }
+            if truss {
+                block(m, a, [u, h, 0.], [half * 2., 0.29, 0.31], 0x337659)
+            }
+            if pole {
+                let p = a.at(u, -2.1, 0.);
+                let bottom = Vec3::new(p.x, 4.35, p.z);
+                m.beam(p, bottom, 2. * w - 0.47, 2.72, 0xaaa494);
+                block(m, a, [u, -2.16, 0.], [2. * w + 0.45, 0.89, 3.26], 0x97927f);
+            }
+        }
+    }
+}
+
+// The walking and cycling paths are parallel to the mapped shoreline.
+// The offsets and widths are indicative, the banks and islands are from
+// seoul-han-water.bin. Exclude any feature crossing the running tracks.
+fn riverbank(m: &mut Mesh, land: &Land, cell: Cell) {
+    let Some(edges) = land.atlas.river.shore.get(&cell) else {
+        return;
+    };
+    for &[x, z, u, v] in edges {
+        let a = Vec3::new(x, 5.71, z);
+        let b = Vec3::new(u, 5.71, v);
+        let length = a.distance(b);
+        if !(1.2..=240.).contains(&length) {
+            continue;
+        }
+        let p = (a + b) * 0.5;
+        if ((p.x / 96.).floor() as i32, (p.z / 96.).floor() as i32) != cell {
+            continue;
+        }
+        let (_, dist) = land.nearest(p.x, p.z);
+        if !(20.0..900.0).contains(&dist) {
+            continue;
+        }
+        let mut r = (b - a).cross(Vec3::Y).normalize();
+        if land.atlas.river.wet(p.x + r.x, p.z + r.z) {
+            r = -r
+        }
+        let side = |n: f32| r * n + Vec3::Y * (0.27 + n * 0.19);
+        let run = (b - a).normalize() * 0.47;
+        for (lo, hi, color) in [
+            (0., 3.2, 0x969383),
+            (3.2, 6.4, 0xa59f92),
+            (6.4, 7.2, 0x768140),
+            (7.2, 10.6, 0x965c4d),
+        ] {
+            m.quad(
+                a - run + side(lo),
+                b + run + side(lo),
+                b + run + side(hi),
+                a - run + side(hi),
+                color,
+            )
+        }
+        if dist < 420. && length > 14. {
+            let n = (length / 14.).floor() as usize;
+            for j in 0..n {
+                let p = a.lerp(b, (j as f32 + 0.5) / n as f32) + r * 14.;
+                if land.water(p.x, p.z) || land.nearest(p.x, p.z).1 < 15. {
+                    continue;
+                }
+                let salt = hash(p.x as i32, p.z as i32);
+                tree(
+                    m,
+                    p.with_y(land.ground(p.x, p.z) - 0.34),
+                    5.1 + (salt % 37) as f32 * 0.1,
+                    salt,
+                    true,
+                )
+            }
+        }
+    }
+}
+
+fn marker(m: &mut Mesh, f: Frame, code: &str) {
+    let x = if f.gap < 2. { 2.38 } else { -f.side * 2.39 };
+    block(m, f, [x, 1.29, 0.], [0.114, 3.66, 0.12], 0x717778);
+    block(m, f, [x, 0.13, 0.], [0.39, 0.91, 0.39], CONCRETE);
+    block(m, f, [x, 3.34, 0.], [0.443, 1.24, 0.27], 0x22282a);
+    for i in 0..3 {
+        let y = 3.72 - i as f32 * 0.39;
+        block(
+            m,
+            f,
+            [x, y, -0.16],
+            [0.295, 0.266, 0.078],
+            if i == 0 {
+                LIT | if code == "K1D" { 0x4ceab4 } else { 0x74ee85 }
+            } else {
+                0x211e1b
+            },
+        );
+        block(m, f, [x, y + 0.16, -0.235], [0.33, 0.046, 0.24], 0x292a2a);
+    }
+    block(m, f, [x, 2.48, 0.], [0.38, 0.28, 0.14], 0xe1dfce);
+}
+
+pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
+    static MAP: OnceLock<Atlas> = OnceLock::new();
+    if !start.is_finite() || !end.is_finite() || end <= start {
+        return;
+    }
+    let lo = (start / 5.).floor() as i32;
+    let hi = (end / 5.).ceil() as i32;
+    let samples = (lo..=hi)
+        .step_by(4)
+        .map(|i| route.sample(i as f32 * 5.))
+        .collect::<Vec<_>>();
+    let surface = samples.iter().any(|f| !f.tunnel);
+    let land = Land {
+        atlas: MAP.get_or_init(Atlas::load),
+        samples,
+    };
+    if surface {
+        landscape(m, &land);
+    }
+    let stops: Vec<_> = route
+        .stops
+        .iter()
+        .filter(|s| s.d + s.length * 0.5 >= start && s.d - s.length * 0.5 <= end)
+        .collect();
+    for s in &stops {
+        station(m, route, s);
+        if surface {
+            landmark(m, route, s, &land)
+        }
+    }
+    let end_buffer = route.length + route.car_length * route.cars as f32 * 0.5 + 18.;
+    if start < end_buffer && end_buffer < end && route.code != "K2" {
+        buffer_stop(m, route.sample(end_buffer))
+    }
+    let code = route.code.as_str();
+    let jayang = route.stops.iter().find(|s| code == "K7" && s.code == "728");
+    let sari = route
+        .stops
+        .iter()
+        .find(|s| code == "Kd" && s.code == "K250");
+    let rigid =
+        |f: Frame, d: f32| f.tunnel || code == "Kg" || sari.is_some_and(|s| (s.d - d).abs() < 284.);
+    let sample = |s: f32| {
+        let mut f = route.sample(s);
+        if f.wire > 0. {
+            f.wire = (-4..=4)
+                .map(|k| route.sample(s + k as f32 * 5.).wire)
+                .sum::<f32>()
+                / 9.;
+        }
+        f
+    };
+    let north = route
+        .stops
+        .iter()
+        .find(|s| code.starts_with("K1") && s.code == "135")
+        .map(|s| s.d + route.dir as f32 * 995.4);
+    if let Some(north) = north {
+        adjacent_bridges(m, route, north, start, end)
+    }
+    let mut raised = false;
+    for i in lo..hi {
+        let d = i as f32 * 5.;
+        let a = sample(d);
+        let b = sample(d + 5.);
+        let indoor = a.tunnel;
+        let platform = stops
+            .iter()
+            .any(|s| ((s.d - d) - 2.5).abs() <= s.length * 0.5);
+        let cheongdam =
+            jayang.is_some_and(|s| (85.0..990.0).contains(&((d - s.d) * route.dir as f32)));
+        let river_crossing = north.map_or(-1., |n| (d - n) * route.dir as f32);
+        let hangang = (0.0..1111.0).contains(&river_crossing);
+        let viaduct = !indoor && surface && (land.raised(a) || cheongdam || hangang);
+        let river = viaduct && land.wet(a);
+        base(m, a, b, viaduct || indoor, platform || indoor);
+        if !indoor && !b.tunnel && !viaduct && !platform && a.gap.max(b.gap) < 6. {
+            verge(m, a, b, &land);
+        }
+        track(m, a, b, 0., indoor, hash(i, 1));
+        if a.gap.max(b.gap) > 0.1 {
+            track(m, a, b, 1., indoor, hash(i, 2));
+        }
+        if !indoor && viaduct {
+            if !raised || i.rem_euclid(8) == 0 {
+                pier(m, &land, a, river, platform)
+            }
+            if (river && !hangang) || cheongdam || hangang && river_crossing >= 500. {
+                railway_bridge(m, a, b, &route.code, i)
+            }
+        }
+        raised = viaduct;
+        if indoor && !platform {
+            let portal = !route.sample(d - 5.).tunnel || !b.tunnel;
+            let round = matches!(
+                route.code.as_str(),
+                "K9" | "K9X" | "Kg" | "Ke" | "Ko" | "Ki" | "Kc" | "Kf" | "Kh"
+            );
+            tunnel(m, a, b, i, round, portal)
+        }
+        if !indoor && !river && !cheongdam && !hangang && !platform {
+            screen(m, &land, a, b, i)
+        }
+        if !indoor
+            && !platform
+            && i.rem_euclid(74) == 9
+            && matches!(
+                route.code.as_str(),
+                "K1" | "K1S" | "K1D" | "K1G" | "Kc" | "Kf" | "Kd"
+            )
+        {
+            marker(m, a, &route.code)
+        }
+        if a.wire <= 0. || matches!(code, "Kb" | "Kj" | "KjD" | "Kk" | "Kl" | "Km" | "Kn" | "Kp") {
+            third_rail(m, a, b, i)
+        } else {
+            overhead(
+                m,
+                a,
+                b,
+                d,
+                indoor || cheongdam || river && code == "Ke" && a.p.x < -25_000.,
+                platform,
+                rigid(a, d),
+                rigid(b, d + 5.),
+            )
+        }
+    }
+    let focus = (start + end) * 0.5;
+    for i in (start / TIE_PITCH).floor() as i32..(end / TIE_PITCH).ceil() as i32 {
+        let d = i as f32 * TIE_PITCH;
+        sleeper(m, route.sample(d), i, (d - focus).abs() < 360.)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn map_rows_keep_the_numeric_prefix_only() {
+        let row: Row<4> =
+            serde_json::from_str(r#"[0,2,-3.5,5,"한강대로",{"oneway":true}]"#).unwrap();
+        assert_eq!(row.0, [0., 2., -3.5, 5.]);
+        let short: Row<4> = serde_json::from_str("[5,8]").unwrap();
+        assert_eq!(short.0, [5., 8., 0., 0.]);
+        assert_eq!(tile(-1., -251.), (-1, -2));
+    }
+
+    #[test]
+    fn hangang_keeps_local_tracks_on_the_d_bridge_in_both_directions() {
+        for t in (0..=1111).step_by(5) {
+            let m = t as f32;
+            assert_eq!(local_axis(m, 2, 1.), 0.);
+            assert_eq!(local_axis(m, 3, -1.), 0.);
+            assert!((local_axis(m, 3, 1.) - 4.4).abs() < 0.001);
+            assert!((local_axis(m, 2, -1.) - 4.4).abs() < 0.001);
+            for i in 0..5 {
+                let span = local_axis(m, i + 1, 1.) - local_axis(m, i, 1.);
+                let reverse = local_axis(m, i, -1.) - local_axis(m, i + 1, -1.);
+                assert!(span > 3.9 && (span - reverse).abs() < 0.001);
+            }
+        }
+    }
+
+    #[test]
+    fn river_polygon_keeps_nodeulseom_dry() {
+        let han = River::load();
+        assert!(!han.wet(-1700., 5340.));
+        assert!(han.wet(-1730., 5120.));
+        assert!(han.wet(-1730., 5570.));
+    }
+}

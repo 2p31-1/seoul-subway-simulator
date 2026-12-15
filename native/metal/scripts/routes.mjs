@@ -1,0 +1,51 @@
+// Run the simulator's track builder at build time. Native rendering and
+// simulation use a fixed-stride table and need no JS runtime afterwards.
+import {writeFileSync,openSync,closeSync,writeSync,mkdirSync} from 'node:fs'
+import {join} from 'node:path'
+import db from '../../../public/data/seoul.json' with {type:'json'}
+import {Course} from '../../../src/course.ts'
+import {handleLayout} from '../../../src/train/handle-layout.ts'
+import {nextNotch,notchKeys} from '../../../src/seoul/driving-keys.ts'
+import {routes,departure} from '../../../src/seoul/network.ts'
+import {gapAt} from '../../../src/scene/way.ts'
+const dirPath=process.argv[2]
+mkdirSync(dirPath,{recursive:true})
+// Compile the web controller's exact per-key transitions into Rust constants.
+const keyCases=Object.entries(notchKeys).map(([key,action])=>{
+  const table=['single','twin'].map(layout=>Array.from({length:15},(_,i)=>nextNotch(i-9,action,layout)))
+  return '    KeyCode::'+key+' => '+JSON.stringify(table)+'[twin as usize][(notch+9) as usize],'
+})
+writeFileSync(join(dirPath,'controller.rs'),[
+  'fn next_notch(code:KeyCode,twin:bool,notch:i32)->Option<i32>{',
+  '  Some(match code {',...keyCases,'    _=>return None,','  })','}'
+].join('\n'))
+const fd=openSync(join(dirPath,'tracks.bin'),'w')
+const catalog=[]
+let offset=0
+for(const [key,[title,home]] of Object.entries(routes)){
+  const base=db[key==='K9X'?'K9':key]
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,key,dir>0?0:base.stops.length-1,dir)
+    const c=new Course(plan.line,dir,tracks),{line}=plan
+    const stops=c.stations.map(s=>({
+      code:s.stop.code,name:s.stop.name,d:s.d,side:c.doorSide(s),length:s.half*2,
+      serve:!plan.stopIndices||plan.stopIndices.includes(s.i)
+    }))
+    const count=Math.ceil((c.length+480)/4)+1
+    const buffer=Buffer.alloc(count*48)
+    for(let i=0;i<count;i++){
+      const d=i*4-240,p=c.frame(d),tunnel=c.tunnel(d)
+      const row=[p.x,p.y,p.z,p.dx,p.dz,p.pitch,p.roll,gapAt(c,d),c.limit(d),+tunnel,c.layoutSign(d),line.train.wire?(tunnel?line.train.wire:5.5):0]
+      if(!row.every(Number.isFinite))throw Error(key+' '+dir+' '+d+' '+row.join(','))
+      row.forEach((v,k)=>buffer.writeFloatLE(v,i*48+k*4))
+    }
+    catalog.push({key,title,dir,home,twin:handleLayout(key)==='twin',name:line.name,model:line.model,color:parseInt(line.color.slice(1),16),
+      cars:line.train.count,car_length:line.train.length,accel:line.accel,brake:line.brake,
+      length:c.length,offset,count,stops})
+    writeSync(fd,buffer)
+    offset+=buffer.length
+  }
+}
+closeSync(fd)
+writeFileSync(join(dirPath,'routes.json'),JSON.stringify(catalog))
+console.log(catalog.length+' directional routes, '+offset+' bytes')

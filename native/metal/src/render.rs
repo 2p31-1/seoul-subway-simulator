@@ -1,0 +1,903 @@
+use crate::{Drive, Mesh, Route, View, coach, hud, mesh::Vertex, scenery, sim::model};
+use bytemuck::{Pod, Zeroable};
+use glam::{Mat4, Vec3};
+use std::{
+    path::Path,
+    sync::{Arc, mpsc},
+    time::{Duration, Instant},
+};
+use wgpu::{self as g, util::DeviceExt};
+use winit::window::Window;
+
+#[repr(C)]
+#[derive(Copy, Clone, Pod, Zeroable)]
+struct Camera {
+    clip: Mat4,
+    shadow: Mat4,
+    eye: [f32; 4],
+    right: [f32; 4],
+    up: [f32; 4],
+    forward: [f32; 4],
+    lamp: [f32; 4],
+    direction: [f32; 4],
+    mode: [f32; 4],
+}
+fn camera(d: &Drive, r: &Route, aspect: f32) -> Camera {
+    let (eye, direction, up) = d.camera(r);
+    let fov = d.fov.to_radians();
+    let view = Mat4::look_to_rh(Vec3::ZERO, direction, up);
+    let clip = Mat4::perspective_infinite_reverse_rh(fov, aspect, 0.035) * view;
+    let right = direction.cross(up).normalize();
+    let height = (fov * 0.5).tan();
+    let lead = r.sample(d.lead(r));
+    let tunnel = if lead.tunnel {
+        let nearest = r
+            .stops
+            .iter()
+            .map(|s| (s.d - d.lead(r)).abs() - s.length * 0.5)
+            .fold(f32::INFINITY, f32::min);
+        0.43 + 0.57 * (nearest / 30.).clamp(0., 1.)
+    } else {
+        0.
+    };
+    // Anchor the solar projection to texels so slow movements don't cause flickering shadows.
+    let sun = Vec3::new(0.424, 0.734, -0.53).normalize();
+    let focus = eye + direction * 34.;
+    let solar = Mat4::look_to_rh(Vec3::ZERO, -sun, Vec3::Y);
+    let anchor = (solar.transform_point3(focus) * 16.).round() / 16.;
+    let shadow = Mat4::orthographic_rh(-64., 64., -64., 64., 0.5, 500.)
+        * Mat4::from_translation(-anchor - Vec3::Z * 300.)
+        * solar;
+    Camera {
+        clip,
+        shadow,
+        eye: eye.extend(aspect).to_array(),
+        right: (right * height * aspect).extend(0.).to_array(),
+        up: (right.cross(direction) * height).extend(0.).to_array(),
+        forward: direction.extend(0.).to_array(),
+        lamp: lead.at(0., 1.84, r.car_length * 0.5).extend(0.).to_array(),
+        direction: lead.f.extend(0.).to_array(),
+        mode: [
+            d.night as u8 as f32,
+            tunnel,
+            d.lights as u8 as f32,
+            d.fog_lights as u8 as f32,
+        ],
+    }
+}
+
+struct Shape {
+    v: g::Buffer,
+    i: g::Buffer,
+    n: u32,
+}
+impl Shape {
+    fn upload(device: &g::Device, mesh: Mesh) -> Self {
+        let v = device.create_buffer_init(&g::util::BufferInitDescriptor {
+            label: Some("vertices"),
+            contents: bytemuck::cast_slice(&mesh.vertices),
+            usage: g::BufferUsages::VERTEX,
+        });
+        let i = device.create_buffer_init(&g::util::BufferInitDescriptor {
+            label: Some("triangles"),
+            contents: bytemuck::cast_slice(&mesh.indices),
+            usage: g::BufferUsages::INDEX,
+        });
+        Self {
+            v,
+            i,
+            n: mesh.indices.len() as u32,
+        }
+    }
+    fn draw(&self, pass: &mut g::RenderPass, d: u32) {
+        if self.n == 0 {
+            return;
+        }
+        pass.set_vertex_buffer(0, self.v.slice(..));
+        pass.set_index_buffer(self.i.slice(..), g::IndexFormat::Uint32);
+        pass.draw_indexed(0..self.n, 0, d..d + 1);
+    }
+}
+
+struct Scene {
+    route: usize,
+    centre: f32,
+    land: Shape,
+    cab: Shape,
+    nose: Shape,
+    trailer: Shape,
+    pans: Vec<Option<(f32, Shape)>>,
+    stream: Option<mpsc::Receiver<(f32, Mesh)>>,
+}
+fn landscape(r: &Route, centre: f32) -> Mesh {
+    let mut mesh = Mesh::default();
+    scenery::build(
+        &mut mesh,
+        r,
+        (centre - 780.).max(-230.),
+        (centre + 1420.).min(r.length + 230.),
+    );
+    mesh
+}
+impl Scene {
+    fn build(device: &g::Device, key: usize, r: &Route, centre: f32) -> Self {
+        let geometry = landscape(r, centre);
+        let mut cab = Mesh::default();
+        let mut nose = Mesh::default();
+        let mut trailer = Mesh::default();
+        coach::build(&mut cab, &r.code, r.color, true, r);
+        coach::build(&mut nose, &r.code, r.color, false, r);
+        coach::trailer(&mut trailer, &r.code, r.color);
+        println!(
+            "{}  {} m   world {}   cab {}   train {} triangles",
+            r.code,
+            centre.round(),
+            geometry.indices.len() / 3,
+            cab.indices.len() / 3,
+            (nose.indices.len() + trailer.indices.len()) / 3
+        );
+        Self {
+            route: key,
+            centre,
+            land: Shape::upload(device, geometry),
+            cab: Shape::upload(device, cab),
+            nose: Shape::upload(device, nose),
+            trailer: Shape::upload(device, trailer),
+            pans: (0..r.cars).map(|_| None).collect(),
+            stream: None,
+        }
+    }
+    fn train(&self, pass: &mut g::RenderPass, route: &Route) {
+        for car in 0..route.cars {
+            let lead = car == 0 || car + 1 == route.cars;
+            let body = if lead { &self.nose } else { &self.trailer };
+            body.draw(pass, car as u32 + 1);
+            if let Some((_, panto)) = &self.pans[car] {
+                panto.draw(pass, car as u32 + 1);
+            }
+        }
+    }
+    fn update(&mut self, device: &g::Device, routes: &Arc<Vec<Route>>, centre: f32) {
+        if let Some(rx) = &self.stream {
+            match rx.try_recv() {
+                Ok((at, mesh)) => {
+                    self.land = Shape::upload(device, mesh);
+                    self.centre = at;
+                    self.stream = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(mpsc::TryRecvError::Disconnected) => self.stream = None,
+            }
+        }
+        if (self.centre - centre).abs() > 380. {
+            let (tx, rx) = mpsc::sync_channel(1);
+            let key = self.route;
+            let runs = routes.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send((centre, landscape(&runs[key], centre)));
+            });
+            self.stream = Some(rx);
+        }
+    }
+}
+
+fn texture(
+    device: &g::Device,
+    w: u32,
+    h: u32,
+    format: g::TextureFormat,
+    usage: g::TextureUsages,
+    samples: u32,
+) -> g::Texture {
+    device.create_texture(&g::TextureDescriptor {
+        label: None,
+        size: g::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: samples,
+        dimension: g::TextureDimension::D2,
+        format,
+        usage,
+        view_formats: &[],
+    })
+}
+
+// Upload the same transparent tree atlas as the WebGL route scenery.
+// Weight RGB by coverage when reducing each mip to avoid pale cutout edges.
+fn canopy(device: &g::Device, queue: &g::Queue) -> g::TextureView {
+    let png = include_bytes!("../../../public/art/riverside-trees.png");
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png))
+        .read_info()
+        .expect("tree atlas");
+    let mut data = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut data).expect("RGBA tree atlas");
+    assert_eq!(info.color_type, png::ColorType::Rgba);
+    let (mut width, mut height) = (info.width, info.height);
+    let levels = 6;
+    let atlas = device.create_texture(&g::TextureDescriptor {
+        label: Some("Tree atlas"),
+        size: g::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: levels,
+        sample_count: 1,
+        dimension: g::TextureDimension::D2,
+        format: g::TextureFormat::Rgba8UnormSrgb,
+        usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    for level in 0..levels {
+        let mut target = atlas.as_image_copy();
+        target.mip_level = level;
+        queue.write_texture(
+            target,
+            &data,
+            g::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: None,
+            },
+            g::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        if level + 1 == levels {
+            break;
+        }
+        let mut reduced = vec![0; ((width / 2) * (height / 2) * 4) as usize];
+        for y in 0..height / 2 {
+            for x in 0..width / 2 {
+                let mut rgb = [0u32; 3];
+                let mut alpha = 0u32;
+                for offset in [0, 1, width, width + 1] {
+                    let i = ((2 * y * width + x * 2 + offset) * 4) as usize;
+                    let a = data[i + 3] as u32;
+                    alpha += a;
+                    for k in 0..3 {
+                        rgb[k] += a * data[i + k] as u32;
+                    }
+                }
+                let i = ((y * (width / 2) + x) * 4) as usize;
+                for k in 0..3 {
+                    reduced[i + k] = (rgb[k] / alpha.max(1)) as u8;
+                }
+                reduced[i + 3] = (alpha / 4) as u8;
+            }
+        }
+        data = reduced;
+        width /= 2;
+        height /= 2;
+    }
+    atlas.create_view(&Default::default())
+}
+
+const AA: u32 = 4;
+pub struct Renderer {
+    instance: g::Instance,
+    surface: Option<g::Surface<'static>>,
+    config: Option<g::SurfaceConfiguration>,
+    device: g::Device,
+    queue: g::Queue,
+    format: g::TextureFormat,
+    width: u32,
+    height: u32,
+    depth: g::TextureView,
+    msaa: g::TextureView,
+    bindings: g::BindGroup,
+    uniform: g::Buffer,
+    models: g::Buffer,
+    sky: g::RenderPipeline,
+    world: g::RenderPipeline,
+    overlay: g::RenderPipeline,
+    shadow: g::TextureView,
+    shadow_pipeline: g::RenderPipeline,
+    shadow_read: g::BindGroup,
+    scene: Option<Scene>,
+    hud: hud::Canvas,
+    panel: g::Texture,
+    last_ui: Option<Instant>,
+}
+impl Renderer {
+    fn targets(
+        device: &g::Device,
+        w: u32,
+        h: u32,
+        format: g::TextureFormat,
+    ) -> (g::TextureView, g::TextureView) {
+        let view = |f| {
+            texture(device, w, h, f, g::TextureUsages::RENDER_ATTACHMENT, AA)
+                .create_view(&Default::default())
+        };
+        (view(g::TextureFormat::Depth32Float), view(format))
+    }
+    pub fn new(window: Option<Arc<Window>>, width: u32, height: u32) -> Self {
+        let mut desc = g::InstanceDescriptor::new_without_display_handle();
+        desc.backends = g::Backends::METAL;
+        let instance = g::Instance::new(desc);
+        let surface = window.map(|w| instance.create_surface(w).expect("Metal surface"));
+        let adapter = pollster::block_on(instance.request_adapter(&g::RequestAdapterOptions {
+            compatible_surface: surface.as_ref(),
+            power_preference: g::PowerPreference::HighPerformance,
+            force_fallback_adapter: false,
+            ..Default::default()
+        }))
+        .expect("Metal GPU unavailable");
+        let info = adapter.get_info();
+        println!("{}  {:?}", info.name, info.backend);
+        assert_eq!(info.backend, g::Backend::Metal);
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&Default::default())).expect("Metal device");
+        let config = surface.as_ref().map(|s| {
+            let mut config = s
+                .get_default_config(&adapter, width, height)
+                .expect("Unsupported Metal surface");
+            if let Some(fmt) = s
+                .get_capabilities(&adapter)
+                .formats
+                .into_iter()
+                .find(|f| f.is_srgb())
+            {
+                config.format = fmt;
+            }
+            s.configure(&device, &config);
+            config
+        });
+        let format = config
+            .as_ref()
+            .map(|c| c.format)
+            .unwrap_or(g::TextureFormat::Rgba8UnormSrgb);
+        let (depth, msaa) = Self::targets(&device, width, height, format);
+        let layout = device.create_bind_group_layout(&g::BindGroupLayoutDescriptor {
+            label: None,
+            entries: &[
+                g::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: g::ShaderStages::VERTEX_FRAGMENT,
+                    ty: g::BindingType::Buffer {
+                        ty: g::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                g::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: g::ShaderStages::FRAGMENT,
+                    ty: g::BindingType::Texture {
+                        sample_type: g::TextureSampleType::Float { filterable: true },
+                        view_dimension: g::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                g::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: g::ShaderStages::FRAGMENT,
+                    ty: g::BindingType::Texture {
+                        sample_type: g::TextureSampleType::Float { filterable: true },
+                        view_dimension: g::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                g::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: g::ShaderStages::FRAGMENT,
+                    ty: g::BindingType::Sampler(g::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let buffer = |usage, size| {
+            device.create_buffer(&g::BufferDescriptor {
+                label: None,
+                usage: usage | g::BufferUsages::COPY_DST,
+                size,
+                mapped_at_creation: false,
+            })
+        };
+        let uniform = buffer(g::BufferUsages::UNIFORM, size_of::<Camera>() as u64);
+        let models = buffer(g::BufferUsages::VERTEX, 64 * 32);
+        let panel = texture(
+            &device,
+            hud::W as u32,
+            hud::H as u32,
+            g::TextureFormat::Rgba8UnormSrgb,
+            g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
+            1,
+        );
+        let leaves = canopy(&device, &queue);
+        let panel_view = panel.create_view(&Default::default());
+        let sampler = device.create_sampler(&g::SamplerDescriptor {
+            mag_filter: g::FilterMode::Linear,
+            min_filter: g::FilterMode::Linear,
+            ..Default::default()
+        });
+        let bindings = device.create_bind_group(&g::BindGroupDescriptor {
+            label: None,
+            layout: &layout,
+            entries: &[
+                g::BindGroupEntry {
+                    binding: 0,
+                    resource: uniform.as_entire_binding(),
+                },
+                g::BindGroupEntry {
+                    binding: 3,
+                    resource: g::BindingResource::TextureView(&leaves),
+                },
+                g::BindGroupEntry {
+                    binding: 1,
+                    resource: g::BindingResource::TextureView(&panel_view),
+                },
+                g::BindGroupEntry {
+                    binding: 2,
+                    resource: g::BindingResource::Sampler(&sampler),
+                },
+            ],
+        });
+        let shader = device.create_shader_module(g::include_wgsl!("scene.wgsl"));
+        let common = device.create_pipeline_layout(&g::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let shadow = texture(
+            &device,
+            2048,
+            2048,
+            g::TextureFormat::Depth32Float,
+            g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::RENDER_ATTACHMENT,
+            1,
+        )
+        .create_view(&Default::default());
+        let compare = device.create_sampler(&g::SamplerDescriptor {
+            compare: Some(g::CompareFunction::LessEqual),
+            min_filter: g::FilterMode::Linear,
+            mag_filter: g::FilterMode::Linear,
+            ..Default::default()
+        });
+        let shadow_layout = device.create_bind_group_layout(&g::BindGroupLayoutDescriptor {
+            label: None,
+            entries: &[
+                g::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: g::ShaderStages::FRAGMENT,
+                    ty: g::BindingType::Texture {
+                        sample_type: g::TextureSampleType::Depth,
+                        view_dimension: g::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                g::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: g::ShaderStages::FRAGMENT,
+                    ty: g::BindingType::Sampler(g::SamplerBindingType::Comparison),
+                    count: None,
+                },
+            ],
+        });
+        let shadow_read = device.create_bind_group(&g::BindGroupDescriptor {
+            label: None,
+            layout: &shadow_layout,
+            entries: &[
+                g::BindGroupEntry {
+                    binding: 0,
+                    resource: g::BindingResource::TextureView(&shadow),
+                },
+                g::BindGroupEntry {
+                    binding: 1,
+                    resource: g::BindingResource::Sampler(&compare),
+                },
+            ],
+        });
+        let sunlight = device.create_pipeline_layout(&g::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[Some(&layout), Some(&shadow_layout)],
+            immediate_size: 0,
+        });
+        let buffers = [
+            Some(g::VertexBufferLayout {
+                array_stride: size_of::<Vertex>() as u64,
+                step_mode: g::VertexStepMode::Vertex,
+                attributes: &g::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Uint32],
+            }),
+            Some(g::VertexBufferLayout {
+                array_stride: 64,
+                step_mode: g::VertexStepMode::Instance,
+                attributes: &g::vertex_attr_array![3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4],
+            }),
+        ];
+        let shadow_pipeline = device.create_render_pipeline(&g::RenderPipelineDescriptor {
+            label: Some("Sunlight depth"),
+            layout: Some(&common),
+            vertex: g::VertexState {
+                module: &shader,
+                entry_point: Some("caster"),
+                buffers: &buffers,
+                compilation_options: Default::default(),
+            },
+            primitive: Default::default(),
+            depth_stencil: Some(g::DepthStencilState {
+                format: g::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(g::CompareFunction::Less),
+                stencil: Default::default(),
+                bias: g::DepthBiasState {
+                    constant: 2,
+                    slope_scale: 1.8,
+                    clamp: 0.,
+                },
+            }),
+            multisample: Default::default(),
+            fragment: Some(g::FragmentState {
+                module: &shader,
+                entry_point: Some("mask_shadow"),
+                compilation_options: Default::default(),
+                targets: &[],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let pipeline = |entry: &str| {
+            let geometry = entry == "shade";
+            device.create_render_pipeline(&g::RenderPipelineDescriptor {
+                label: Some(entry),
+                layout: Some(if geometry { &sunlight } else { &common }),
+                vertex: g::VertexState {
+                    module: &shader,
+                    entry_point: Some(if geometry { "vertex" } else { "fullscreen" }),
+                    buffers: if geometry { &buffers } else { &[] },
+                    compilation_options: Default::default(),
+                },
+                primitive: Default::default(),
+                depth_stencil: Some(g::DepthStencilState {
+                    format: g::TextureFormat::Depth32Float,
+                    depth_write_enabled: Some(geometry),
+                    depth_compare: Some(if geometry {
+                        g::CompareFunction::Greater
+                    } else {
+                        g::CompareFunction::Always
+                    }),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: g::MultisampleState {
+                    count: AA,
+                    ..Default::default()
+                },
+                fragment: Some(g::FragmentState {
+                    module: &shader,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    targets: &[Some(g::ColorTargetState {
+                        format,
+                        blend: (entry == "overlay").then_some(g::BlendState::ALPHA_BLENDING),
+                        write_mask: g::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let (sky, world, overlay) = (pipeline("sky"), pipeline("shade"), pipeline("overlay"));
+        Self {
+            instance,
+            surface,
+            config,
+            device,
+            queue,
+            format,
+            width,
+            height,
+            depth,
+            msaa,
+            bindings,
+            uniform,
+            models,
+            sky,
+            world,
+            overlay,
+            shadow,
+            shadow_pipeline,
+            shadow_read,
+            scene: None,
+            hud: hud::Canvas::new(),
+            panel,
+            last_ui: None,
+        }
+    }
+    pub fn invalidate_ui(&mut self) {
+        self.last_ui = None;
+    }
+    pub fn resize(&mut self, width: u32, height: u32) {
+        if width == 0 || height == 0 {
+            return;
+        }
+        self.width = width;
+        self.height = height;
+        if let (Some(surface), Some(cfg)) = (&self.surface, &mut self.config) {
+            cfg.width = width;
+            cfg.height = height;
+            surface.configure(&self.device, cfg);
+        }
+        (self.depth, self.msaa) = Self::targets(&self.device, width, height, self.format);
+        self.last_ui = None;
+    }
+
+    pub fn draw(
+        &mut self,
+        runs: &Arc<Vec<Route>>,
+        key: usize,
+        d: &Drive,
+        selection: (usize, usize),
+        save: Option<&Path>,
+        window: Option<&Arc<Window>>,
+    ) {
+        let route = &runs[key];
+        let position = d.position as f32;
+        if self
+            .scene
+            .as_ref()
+            .is_none_or(|s| s.route != key || (s.centre - position).abs() > 650.)
+        {
+            self.scene = Some(Scene::build(&self.device, key, route, position));
+            self.last_ui = None;
+        }
+        let scene = self.scene.as_mut().unwrap();
+        scene.update(&self.device, runs, position);
+        let cam = camera(d, route, self.width as f32 / self.height as f32);
+        self.queue
+            .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&cam));
+        let mut transforms = vec![Mat4::IDENTITY];
+        for car in 0..route.cars {
+            let mut f = route.sample(d.lead(route) - car as f32 * route.car_length);
+            if car % 2 == 1
+                && car + 1 < route.cars
+                && f.wire > 0.
+                && scene.pans[car].as_ref().is_none_or(|(h, _)| *h != f.wire)
+            {
+                let mut panto = Mesh::default();
+                coach::pantograph(&mut panto, &route.code, f.wire);
+                scene.pans[car] = Some((f.wire, Shape::upload(&self.device, panto)));
+            }
+            if car != 0 && car + 1 == route.cars {
+                f.r = -f.r;
+                f.f = -f.f;
+            }
+            // Keep the driver's desk and eye point a constant distance from
+            // the windscreen, even on short light-rail vehicles.
+            if d.view == View::Cab && car == 0 {
+                f.p += f.f * (route.car_length * 0.5 - 10.);
+                transforms.push(model(f, 1.));
+            } else {
+                transforms.push(model(f, route.car_length / 20.));
+            }
+        }
+        self.queue
+            .write_buffer(&self.models, 0, bytemuck::cast_slice(&transforms));
+        let instruments = if d.view == View::Cab {
+            let mut m = Mesh::default();
+            coach::instruments(
+                &mut m,
+                (d.speed * 3.6) as f32,
+                d.notch,
+                d.doors,
+                &route.code,
+                position,
+                route,
+            );
+            Some(Shape::upload(&self.device, m))
+        } else {
+            None
+        };
+        if save.is_some()
+            || self
+                .last_ui
+                .is_none_or(|t| t.elapsed() > Duration::from_millis(45))
+        {
+            self.hud.update(d, route, &runs[selection.0], selection.1);
+            self.queue.write_texture(
+                self.panel.as_image_copy(),
+                &self.hud.pixels,
+                g::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(hud::W as u32 * 4),
+                    rows_per_image: None,
+                },
+                self.panel.size(),
+            );
+            self.last_ui = Some(Instant::now());
+        }
+        let surface = if let Some(surface) = &self.surface {
+            use g::CurrentSurfaceTexture::*;
+            match surface.get_current_texture() {
+                Success(t) | Suboptimal(t) => Some(t),
+                Timeout => {
+                    if let Some(w) = window {
+                        w.request_redraw()
+                    }
+                    return;
+                }
+                Occluded => return,
+                Lost | Outdated => {
+                    if let Some(w) = window {
+                        self.surface = Some(
+                            self.instance
+                                .create_surface(w.clone())
+                                .expect("Metal surface"),
+                        );
+                    }
+                    self.resize(self.width, self.height);
+                    if let Some(w) = window {
+                        w.request_redraw()
+                    }
+                    return;
+                }
+                Validation => panic!("Surface validation failed"),
+            }
+        } else {
+            None
+        };
+        let output = save.map(|_| {
+            texture(
+                &self.device,
+                self.width,
+                self.height,
+                self.format,
+                g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC,
+                1,
+            )
+        });
+        let target = surface
+            .as_ref()
+            .map(|s| &s.texture)
+            .or(output.as_ref())
+            .unwrap()
+            .create_view(&Default::default());
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        if !d.night && cam.mode[1] < 1. {
+            let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+                label: Some("Near sunlight"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(g::RenderPassDepthStencilAttachment {
+                    view: &self.shadow,
+                    depth_ops: Some(g::Operations {
+                        load: g::LoadOp::Clear(1.),
+                        store: g::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.shadow_pipeline);
+            pass.set_bind_group(0, &self.bindings, &[]);
+            pass.set_vertex_buffer(1, self.models.slice(..));
+            scene.land.draw(&mut pass, 0);
+            if matches!(d.view, View::Chase | View::Drone) {
+                scene.train(&mut pass, route);
+            }
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+                color_attachments: &[Some(g::RenderPassColorAttachment {
+                    view: &self.msaa,
+                    depth_slice: None,
+                    resolve_target: Some(&target),
+                    ops: g::Operations {
+                        load: g::LoadOp::Clear(g::Color::BLACK),
+                        store: g::StoreOp::Discard,
+                    },
+                })],
+                depth_stencil_attachment: Some(g::RenderPassDepthStencilAttachment {
+                    view: &self.depth,
+                    depth_ops: Some(g::Operations {
+                        load: g::LoadOp::Clear(0.),
+                        store: g::StoreOp::Discard,
+                    }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+            pass.set_bind_group(0, &self.bindings, &[]);
+            pass.set_pipeline(&self.sky);
+            pass.draw(0..3, 0..1);
+            pass.set_pipeline(&self.world);
+            pass.set_bind_group(1, &self.shadow_read, &[]);
+            pass.set_vertex_buffer(1, self.models.slice(..));
+            scene.land.draw(&mut pass, 0);
+            if let Some(display) = instruments {
+                scene.cab.draw(&mut pass, 1);
+                display.draw(&mut pass, 1);
+            } else if d.view != View::Front {
+                scene.train(&mut pass, route);
+            }
+            pass.set_pipeline(&self.overlay);
+            pass.draw(0..3, 0..1);
+        }
+        if let Some(frame) = surface {
+            self.queue.submit([encoder.finish()]);
+            if let Some(w) = window {
+                w.pre_present_notify()
+            }
+            self.queue.present(frame);
+        } else if let (Some(path), Some(frame)) = (save, output) {
+            let stride = (self.width * 4).next_multiple_of(256);
+            let data = self.device.create_buffer(&g::BufferDescriptor {
+                label: None,
+                size: (self.height * stride) as u64,
+                usage: g::BufferUsages::COPY_DST | g::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            encoder.copy_texture_to_buffer(
+                frame.as_image_copy(),
+                g::TexelCopyBufferInfo {
+                    buffer: &data,
+                    layout: g::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(stride),
+                        rows_per_image: None,
+                    },
+                },
+                frame.size(),
+            );
+            self.queue.submit([encoder.finish()]);
+            data.map_async(g::MapMode::Read, .., |r| r.expect("image readback"));
+            self.device.poll(g::PollType::wait_indefinitely()).unwrap();
+            let bytes = data.slice(..).get_mapped_range().unwrap();
+            let rgba: Vec<_> = bytes
+                .chunks_exact(stride as usize)
+                .flat_map(|line| line[..(self.width * 4) as usize].iter().copied())
+                .collect();
+            let mut png = png::Encoder::new(
+                std::io::BufWriter::new(std::fs::File::create(path).unwrap()),
+                self.width,
+                self.height,
+            );
+            png.set_color(png::ColorType::Rgba);
+            png.set_depth(png::BitDepth::Eight);
+            png.write_header().unwrap().write_image_data(&rgba).unwrap();
+            println!("Saved {}", path.display());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // This exercises the real Apple GPU, not a mock adapter or the browser.
+    #[test]
+    #[ignore = "requires macOS, Metal and the public scenery data"]
+    fn metal_routes() {
+        let out = Path::new("target/check/routes");
+        std::fs::create_dir_all(out).unwrap();
+        let runs = Arc::new(Route::catalog());
+        let mut renderer = Renderer::new(None, 800, 450);
+        for (key, r) in runs.iter().enumerate() {
+            let index = r.default_stop;
+            assert!(r.stops[index].serve && index + 1 < r.stops.len());
+            let mut d = Drive::new(&r.stops[index]);
+            d.night = r.dir == -1;
+            d.power(5);
+            d.advance(r, 22.);
+            assert!(d.speed > 1. && d.position > r.stops[index].d as f64);
+            let file = out.join(format!(
+                "{}-{}.png",
+                r.code,
+                if d.night { "night" } else { "day" }
+            ));
+            renderer.draw(&runs, key, &d, (key, index), Some(&file), None);
+            let scene = renderer.scene.as_ref().unwrap();
+            assert!(scene.land.n > 3000 && scene.nose.n > 1500 && scene.cab.n > 1500);
+            assert!(file.metadata().unwrap().len() > 10000);
+        }
+    }
+}

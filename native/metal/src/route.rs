@@ -1,0 +1,170 @@
+use glam::Vec3;
+use serde_json::Value;
+
+#[derive(Clone, Copy)]
+pub struct Frame {
+    pub p: Vec3,
+    pub f: Vec3,
+    pub r: Vec3,
+    pub up: Vec3,
+    pub tunnel: bool,
+    pub gap: f32,
+    pub side: f32,
+    pub wire: f32,
+    pub limit: f32,
+    pub grade: f32,
+}
+
+impl Frame {
+    pub fn at(&self, x: f32, y: f32, z: f32) -> Vec3 {
+        self.p + x * self.r + y * self.up + z * self.f
+    }
+}
+
+pub struct Stop {
+    pub d: f32,
+    pub name: String,
+    pub code: String,
+    pub side: f32,
+    pub length: f32,
+    pub serve: bool,
+}
+
+pub struct Route {
+    pub code: String,
+    pub name: String,
+    pub title: String,
+    pub model: String,
+    pub default_stop: usize,
+    pub stops: Vec<Stop>,
+    pub length: f32,
+    pub dir: i32,
+    pub color: u32,
+    pub cars: usize,
+    pub twin: bool,
+    pub car_length: f32,
+    pub gap: f32,
+    pub side: f32,
+    pub wire: f32,
+    pub platform: f32,
+    pub accel: f64,
+    pub brake: f64,
+    samples: Vec<[f32; 12]>,
+}
+
+impl Route {
+    pub fn catalog() -> Vec<Self> {
+        let meta: Vec<Value> =
+            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/routes.json"))).unwrap();
+        let binary = include_bytes!(concat!(env!("OUT_DIR"), "/tracks.bin"));
+        meta.into_iter()
+            .map(|v| {
+                let number = |k: &str| v[k].as_f64().unwrap();
+                let text = |k: &str| v[k].as_str().unwrap_or("").to_owned();
+                let offset = number("offset") as usize;
+                let count = number("count") as usize;
+                let samples: Vec<[f32; 12]> = binary[offset..offset + count * 48]
+                    .chunks_exact(48)
+                    .map(|bytes| {
+                        std::array::from_fn(|k| {
+                            f32::from_le_bytes(bytes[k * 4..k * 4 + 4].try_into().unwrap())
+                        })
+                    })
+                    .collect();
+                let stops: Vec<_> = v["stops"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|s| Stop {
+                        name: s["name"].as_str().unwrap().into(),
+                        code: s["code"].as_str().unwrap().into(),
+                        d: s["d"].as_f64().unwrap() as f32,
+                        side: s["side"].as_f64().unwrap() as f32,
+                        length: s["length"].as_f64().unwrap() as f32,
+                        serve: s["serve"].as_bool().unwrap(),
+                    })
+                    .collect();
+                let cars = number("cars") as usize;
+                let car_length = number("car_length") as f32;
+                let home = text("home");
+                let default_stop = stops
+                    .iter()
+                    .take(stops.len() - 1)
+                    .position(|s| s.serve && s.name == home)
+                    .unwrap_or(0);
+                Self {
+                    code: text("key"),
+                    name: text("name"),
+                    title: text("title"),
+                    model: text("model"),
+                    length: number("length") as f32,
+                    dir: number("dir") as i32,
+                    color: number("color") as u32,
+                    twin: v["twin"].as_bool().unwrap(),
+                    cars,
+                    car_length,
+                    default_stop,
+                    gap: samples[60][7],
+                    side: samples[60][10],
+                    wire: samples[60][11],
+                    platform: cars as f32 * car_length + 10.,
+                    accel: number("accel"),
+                    brake: number("brake"),
+                    stops,
+                    samples,
+                }
+            })
+            .collect()
+    }
+
+    pub fn sample(&self, d: f32) -> Frame {
+        let x = ((d + 240.) * 0.25).clamp(0., (self.samples.len() - 1) as f32);
+        let i = (x as usize).min(self.samples.len() - 2);
+        let t = x - i as f32;
+        let a = &self.samples[i];
+        let b = &self.samples[i + 1];
+        let scalar = |k: usize| a[k] + (b[k] - a[k]) * t;
+        let near = if t < 0.5 { a } else { b };
+        let grade = scalar(5).tan();
+        let f = Vec3::new(scalar(3), grade, scalar(4)).normalize_or(Vec3::NEG_Z);
+        let level = f.cross(Vec3::Y).normalize_or(Vec3::X);
+        let (sin, cos) = scalar(6).sin_cos();
+        let r = level * cos + level.cross(f) * sin;
+        Frame {
+            p: Vec3::new(scalar(0), scalar(1), scalar(2)),
+            f,
+            r,
+            up: r.cross(f),
+            grade,
+            gap: scalar(7),
+            limit: near[8],
+            tunnel: near[9] > 0.5,
+            side: near[10],
+            wire: scalar(11),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn continuous_sampled_tracks() {
+        let runs = Route::catalog();
+        assert_eq!(runs.len(), 76);
+        for pair in runs.chunks_exact(2) {
+            assert_eq!(pair[0].code, pair[1].code);
+            assert_eq!(pair[1].dir, -1);
+            for r in pair {
+                assert!(r.length > 100. && r.stops.len() > 1);
+                assert!(r.stops.windows(2).all(|s| s[0].d < s[1].d));
+                for s in &r.stops {
+                    let f = r.sample(s.d);
+                    assert!(f.p.is_finite() && f.f.is_normalized() && f.up.is_normalized());
+                    assert!(f.r.dot(f.f).abs() < 1e-5);
+                    assert!(f.gap.is_finite());
+                }
+            }
+        }
+    }
+}
