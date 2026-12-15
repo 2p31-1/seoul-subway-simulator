@@ -5,6 +5,10 @@ import type {Course,Platform} from '../course.ts'
 import {hanLayout,hanSiding} from './han.ts'
 import {gapAt,sidingAt} from './way.ts'
 import {gaehwa} from './gaehwa.ts'
+import {namwiryeStation} from './namwirye.ts'
+import {airportStation} from './airport-stations.ts'
+import {gwangmyeongStation} from './gwangmyeong.ts'
+import {dobongsanStation,jangamStation} from './dobong.ts'
 import {gyeonggangStation,hallHeight} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 
@@ -17,13 +21,15 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   width:number,line:number,a:number,z:number,leaves?:[Batch,Batch]){
   const x=edge+s*.18,top=f+2.27
   const kh=b.course.line.code==='Kh'
-  const st=kh||labels.farHeader!==labels.header?b.course.nearest((a+z)/2):null
-  const other=st&&s!==st.side
+  const st=b.course.nearest((a+z)/2)
+  const namwirye=b.course.line.code==='K8'&&st.stop.code==='821'
+  const other=s!==st.side
   const header=other?labels.farHeader:labels.header
   // The return train at Yeoju faces the opposite end of the island.
   if(kh&&other&&st.stop.code==='K420')positions=positions.toReversed().map(d=>a+z-d)
-  const trim=kh?0xb0b2ae:labels.warning?0x777a78:labels.korail?0x175099:line
-  const metal=kh?0xd6d6d0:labels.warning?0x48494b:labels.korail?0xc6c8c8:0x9b9fa3
+  const dobong=b.course.line.code==='K7'&&st.stop.code==='710'
+  const trim=dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:labels.korail?0x175099:line
+  const metal=dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:labels.warning?0x48494b:labels.korail?0xc6c8c8:0x9b9fa3
   const xx=x-s*.12
   b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],metal)
   for(const v of [-1,1]){
@@ -89,6 +95,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const gyeonggang=b.course.line.code==='Kh'
   const a=platformEnd(b.course,st,-1),z=platformEnd(b.course,st,1)
   const access=platformAccess(b.course,st)
+  if(b.course.line.code==='K7'&&st.stop.code==='709')return jangamStation(b,st,aprons[0],labels,f)
+  if(st.stop.code==='P144-1')return gwangmyeongStation(b,st,aprons,labels,f,gap,bench)
+  if(b.course.line.code==='Ke'&&['A10','A11'].includes(st.stop.code))return airportStation(b,st,aprons,labels,a,z,f,gap,bench)
+  if(b.course.line.code==='K8'&&st.stop.code==='821')return namwiryeStation(b,st,aprons,labels,f,gap,bench)
   if(st.stop.code==='901'&&b.course.line.code==='K9'){
     gaehwa(b,st,gap,f,labels,bench)
     catenary(b,st,-2.53,gap+2.53,false,false)
@@ -98,7 +108,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const noryangjin=st.stop.name==='노량진'&&!!b.course.track.han
   const shed=b.course.line.code.startsWith('K2')&&greenSheds.has(st.stop.name)
   const seongsu=shed&&st.stop.name==='성수'
-  const arch=shed||['고잔','상록수'].includes(st.stop.name)
+  const dobong=b.course.line.code==='K7'&&st.stop.code==='710'
+  const arch=dobong||shed||['고잔','상록수'].includes(st.stop.name)
   const suin=['달월','월곶','소래포구','인천논현','호구포','남동인더스파크','원인재'].includes(st.stop.name)
   const gyeongui=/^K[ci]/.test(b.course.line.code)
   const green=b.course.line.code.startsWith('K2')
@@ -259,6 +270,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     b.sweep('steel',a,z,[[x,1.02],[x,1.064],[x-s*.096,1.064]],0x777d7e)
   }
   if(gyeonggang)gyeonggangStation(b,st,aprons,labels,a,z,f)
+  else if(dobong)dobongsanStation(b,st,lo,hi,labels)
   else if(shed)greenShed(b,st,lo,hi)
   else if(arch){
     const gojan=st.stop.name==='고잔',sangnok=st.stop.name==='상록수'
@@ -679,7 +691,7 @@ function yongsan(b:Batch,st:Platform,labels:Signs,origin:number,f:number){
 const lowConcourse=new Set(['남영','성수','당산','구의','강변','뚝섬','신대방','대림','구로디지털단지','잠실나루',
   '삼동','경기광주','곤지암','신둔도예촌','이천','부발','세종대왕릉','여주',
   '고잔','상록수','한대앞','중앙','초지','정왕','신길온천','원인재','호구포','월곶','인천논현','소래포구','남동인더스파크','달월'])
-export const belowConcourse=(st:Platform)=>lowConcourse.has(st.stop.name)
+export const belowConcourse=(st:Platform)=>st.stop.code==='710'||lowConcourse.has(st.stop.name)
 
 // Curved rafters and longitudinal purlins follow each platform's curvature.
 // Seongsu has a central roof light, Gojan has green translucent outer spans.
@@ -837,7 +849,7 @@ function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:
     }
     for(const x of new Set(roads)){
       const t=2*(x-min)/(max-min)-1
-      const hanger=vault|| (hub?(t< -105?7.16:6.79):greenSheds.has(st.stop.name)?
+      const hanger=vault|| (hub?(t< -105?7.16:6.79):st.stop.code==='710'?6.54+1.94*(1-t*t):greenSheds.has(st.stop.name)?
         greenRoofHeight(st.stop.name,left,right,x):st.stop.name==='상록수'?7.68:
         Math.max(top+.1,5.95+(st.stop.name==='고잔'?3.07:2.68)*(1-t*t)))
       if(!approach||t<=105)b.box('base',d,x,(top+hanger)/2,.09,hanger-top,.12,0x757f7f)

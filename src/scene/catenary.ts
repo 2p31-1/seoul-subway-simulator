@@ -4,6 +4,7 @@ import type {Batch} from './geometry.ts'
 import {sharedRoute} from '../seoul/track-spacing.ts'
 import {hanPosition} from './han.ts'
 import {platformReach} from './turnout.ts'
+import {rigidSection} from './rigid-ocs.ts'
 
 // Common span grid for the station, open line and all Han River decks.
 // Approximate dimensions in metres. The contact shoe is modelled in
@@ -263,7 +264,7 @@ function bracket(b:Batch,d:number,axis:number,post:number,single=false){
 
 /** Portal shared by station roofs, yard fans, and bridge approaches. */
 export function support(b:Batch,d:number,rails:number[],left:number,right:number){
-  if(!b.course.line.train.wire)return
+  if(!b.course.line.train.wire||rigidSection(b.course,d))return
   const width=right-left
   const level=6.36
   const c=b.course,station=c.nearest(d)

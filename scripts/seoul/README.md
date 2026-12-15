@@ -105,3 +105,25 @@ node --test tests/intercity-data.test.mjs tests/conventional-model.test.mjs test
 ```
 
 일반열차와 고속열차의 정차 시각은 노선도에서 탑승하는 수도권 전철 시각표와 별도입니다. 분기역을 벗어나 다른 노선으로 계속 운행하는 모습은 표시하지 않습니다.
+
+## 주야간 비교
+
+개발 서버를 실행하고 다음 명령을 사용합니다. 동일한 카메라와 열차 위치에서 조명만 바꿔 촬영하고, 화면이 비어 있거나 브라우저 오류가 있으면 실패합니다. 준비된 모든 지점을 검사하려면 첫 명령에서 노선 인자를 생략합니다. 지원하는 검사 지점은 스크립트의 samples 목록입니다.
+
+```sh
+node scripts/seoul/check-day-night.mjs K7 Ke
+WEATHER=rain QUALITY=low node scripts/seoul/check-day-night.mjs
+node scripts/seoul/check-intercity.mjs
+node tests/changeover-hud.browser.mjs
+```
+
+일반열차는 월요일 특정 시각을 지정해 6종을 촬영합니다. 시각표 시각과 조명은 서로 독립적으로 설정합니다. 출력 경로는 각각 `outputs/seoul/lighting`과 `outputs/seoul/intercity`이며 `CAPTURE_DIR`로 바꿀 수 있습니다.
+
+## 서울 버스
+
+서울시 공개자료 두 파일을 준비합니다. Python의 openpyxl, requests, shapely가 필요합니다. 노선 유형과 기종점은 실행 시 TOPIS에서 읽으므로 자료 시점에 따라 바뀔 수 있습니다.
+
+```sh
+python3 scripts/seoul/bus-routes.py '서울시버스정류소위치정보(20261102).xlsx' '서울시버스노선별정류소정보(20261102).xlsx'
+node --test tests/bus-*.test.mjs tests/road*.test.mjs tests/storefronts.test.mjs
+```

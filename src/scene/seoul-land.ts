@@ -9,6 +9,8 @@ import {PowerLines} from './powerlines.ts'
 import {prefs} from '../ui.ts'
 import {RoadTraffic,type TrafficLane} from './road-traffic.ts'
 import {hanOverpass,RoadTile} from './seoul-roads.ts'
+import {cheongdamRoad} from './cheongdam.ts'
+import {banghwaDeck} from './magok.ts'
 import {spans} from './bridges.ts'
 import {waterLevel} from './riverside.ts'
 import {unzip} from '../city.ts'
@@ -25,27 +27,32 @@ type Crown=[x:number,y:number,z:number,height:number,width:number,seed:number]
 type Surface=T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>
 const size=4096
 const key=(x:number,z:number)=>x+','+z
-// Jamsil, Dongho, Dongjak and Cheongdam already include the two roadways
+// Jamsil, Dongho and Dongjak already include the two roadways
 // in seoulBridge. Generic OSM road heights would draw another deck below.
 // Keep crossing streets, ramps and the original shared map for other lines.
 export function bridgeRoads(c:Course,roads:Sections){
-  if(!/^K[2347]$/.test(c.line.code))return roads
+  if(!/^K[234e]$/.test(c.line.code))return roads
   const result:Sections=Object.create(roads)
   for(const {a,b,mid} of spans(c)){
     const p=c.frame(mid)
-    if(c.line.code==='K2'&&p.x<0)continue // rail-only Dangsan
-    const radius=(b-a)/2+40
+    const airport=c.line.code==='Ke'
+    if(c.line.code==='K2'&&p.x<0||airport&&p.x>-25000)continue // rail-only Dangsan / Magok
+    const radius=(b-a)/2+60
     for(let i=Math.floor((p.x-radius)/250);i<=Math.floor((p.x+radius)/250);i++)
       for(let j=Math.floor((p.z-radius)/250);j<=Math.floor((p.z+radius)/250);j++){
         const k=key(i,j),rows=roads[k]
         if(!rows)continue
-        const keep=rows.filter(([x,z,u,v,w,bridge])=>{
-          if(!bridge||w<5)return true
+        const keep=rows.filter(([x,z,u,v,w,bridge,,,freeway])=>{
+          if(!(bridge||airport&&freeway)||w<5)return true
           const cx=(x+u)/2,cz=(z+v)/2
-          const d=mid+(cx-p.x)*p.dx+(cz-p.z)*p.dz
+          let d=mid+(cx-p.x)*p.dx+(cz-p.z)*p.dz
+          if(airport&&d>a-120&&d<b+120){
+            const q=c.frame(d)
+            d+=(cx-q.x)*q.dx+(cz-q.z)*q.dz
+          }
           if(d<a||d>b)return true
           const q=c.frame(d)
-          return Math.hypot(cx-q.x,cz-q.z)>18||
+          return Math.hypot(cx-q.x,cz-q.z)>(airport?50:18)||
             Math.abs((u-x)*q.dx+(v-z)*q.dz)<.95*Math.hypot(u-x,v-z)
         })
         if(keep.length!==rows.length)result[k]=keep
@@ -96,9 +103,17 @@ export class SeoulLand{
     this.raster=raster;this.roads=bridgeRoads(c,roads);this.towers=towers
     this.power=new PowerLines(this.scene,this.c,this.kit,this,this.envelope)
     await this.power.load()
+    this.shapeTerrain()
+  }
+  private shapeTerrain(){
+    const c=this.c
     // The 64 m elevation raster records the water surface (or the
     // bridge deck) at different heights along the same reach. Submerge
     // only water-classified cells inside a rendered river rectangle.
+    // WorldCover classifies the wide road deck over Cheongdam as built-up
+    // land. Look beyond both edges of the deck to recover the channel, but
+    // keep the Ttukseom park under the northern approach above the water.
+    const cheongdam=c.line.code==='K7'
     for(const [a,z] of c.track.water??[]){
       const p=c.frame((a+z)/2)
       const bottom=waterLevel(c,a,z)-1.15
@@ -107,7 +122,10 @@ export class SeoulLand{
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){
         const x=u*64,y=v*64,dx=x-p.x,dz=y-p.z
         if(Math.abs(dx*p.dx+dz*p.dz)>length||Math.abs(dx*p.dz-dz*p.dx)>1760)continue
-        if(!this.water(x,y)&&!(this.water(x-32*p.dz,y+32*p.dx)&&this.water(x+32*p.dz,y-32*p.dx)))continue
+        if(!this.water(x,y)){
+          const across=(r:number)=>this.water(x-r*p.dz,y+r*p.dx)&&this.water(x+r*p.dz,y-r*p.dx)
+          if(!across(32)&&!(cheongdam&&across(64)))continue
+        }
         this.cut.set(key(u,v),Math.min(this.raw(u,v),bottom))
       }
     }
@@ -125,7 +143,7 @@ export class SeoulLand{
       const p=c.frame(d)
       // Upstream of the city the viaduct approaches cross fields and roads.
       // Only the classified channel above should be cut to the waterline.
-      const river=!/^K[cf]/.test(c.line.code)&&c.track.water?.some(([a,b])=>a-42<d&&d<b+42)
+      const river=!cheongdam&&!/^K[cef]/.test(c.line.code)&&c.track.water?.some(([a,b])=>a-42<d&&d<b+42)
       const range=2
       const i=Math.round(p.x/64),j=Math.round(p.z/64)
       const first=c.before(d)
@@ -416,13 +434,16 @@ export class SeoulLand{
           const [x,z,a,d,w,bridge]=row
           if(!bridge||w<7)continue
           const angle=Math.atan2(a-x,d-z)
-          const from=hanOverpass(this.c,x,z,row[14]),to=hanOverpass(this.c,a,d,row[15])
+          const upper=this.c.line.code==='K7'
+          const banghwa=this.c.line.code==='Ke'?banghwaDeck(row):undefined
+          const from=banghwa?banghwa.y:upper?cheongdamRoad(this.c,row,x,z,this.ground(x,z)+3.8):hanOverpass(this.c,x,z,row[14])
+          const to=banghwa?banghwa.end:upper?cheongdamRoad(this.c,row,a,d,this.ground(a,d)+3.8):hanOverpass(this.c,a,d,row[15])
           if(from!==undefined&&to!==undefined){
             const length=Math.hypot(a-x,d-z),cx=(x+a)/2,cz=(z+d)/2,top=(from+to)/2
             const mat=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.atan2(from-to,length),angle,0,'YXZ'))
-            mat.scale(new T.Vector3(w,1.6,Math.hypot(length,from-to)+2)).setPosition(cx,top-.8,cz)
+            mat.scale(new T.Vector3(upper?13.5:w,1.6,Math.hypot(length,from-to)+2)).setPosition(cx,top-.8,cz)
             roads.add(paving,'base',mat,0x60665f)
-            if(this.envelope.floor(cx,cz,w,5,-angle)===-Infinity){
+            if(!banghwa?.truss&&(!upper||cz<3900||cz>4780)&&this.envelope.floor(cx,cz,w,5,-angle)===-Infinity){
               const foot=this.ground(cx,cz)-1
               if(foot<top-1.5)roads.block('base',cx,(top-1.5+foot)/2,cz,w*.58,top-1.5-foot,2,0x868278,angle)
             }
@@ -480,7 +501,7 @@ export class SeoulLand{
         const b=new Batch(this.c,this.kit,'Street '+k)
         const seed=random(i*7821+j*1309)
         for(const row of this.yards[k]??[])this.sidetrack(b,row)
-        const deck=new RoadTile(b,this.roads[k]??[],this,this.envelope,this.scene)
+        const deck=new RoadTile(b,this.roads[k]??[],this,this.envelope,this.scene,this.roads)
         const banks=new Batch(this.c,this.kit,'Fields '+k)
         this.grove(banks,i,j,seed)
         farmStructures(banks,this,this.cover,i,j,this.envelope)

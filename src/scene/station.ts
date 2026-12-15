@@ -87,8 +87,9 @@ export class Station {
     this.luxury=['銀座','表参道','日本橋','三越前','六本木','日比谷','大手町','新宿三丁目','東京'].includes(st.stop.name)
     this.historic=['浅草','田原町','稲荷町','上野','門前仲町','浅草橋'].includes(st.stop.name)
     this.shibuya=st.stop.code==='G01'
-    this.elevated=st.outside
-    this.outdoor=st.outside&&c.line.code.startsWith('K')
+    const airport=c.line.code==='Ke'&&['A10','A11'].includes(st.stop.code)
+    this.elevated=st.outside||airport||st.stop.code==='P144-1'
+    this.outdoor=this.elevated&&c.line.code.startsWith('K')
     this.gangnam=c.line.code==='K2'&&st.stop.code==='222'
     this.metal=['H','M','Z','E','N','I'].includes(c.line.code)
     this.gap=st.siding==='outer'?sidingAt(c,st.d):gapAt(c,st.d)
@@ -99,6 +100,11 @@ export class Station {
     const extra=Math.min(0,sidingAt(c,st.d))
     this.wall=extra+(st.side===1||st.siding==='inner'?-2.48:-this.edge-clamp(st.width||5.3,4.1,7.7))
     this.farWall=this.stacked?(st.side>0?this.gap-this.edge:2.45):gapAt(c,st.d)-this.wall
+    if(c.line.code==='K7'&&st.stop.code==='709'){
+      const edge=st.edge+(st.width||3.2)
+      this.wall=st.side>0?-2.48:-edge
+      this.farWall=st.side>0?edge:2.48
+    }
     this.batch=new Batch(c,kit,'Station / '+st.stop.name)
     this.slideA=new Batch(c,kit,'Screen doors A');this.slideB=new Batch(c,kit,'Screen doors B')
     this.steps=new Batch(c,kit,'Gap fillers')
@@ -126,7 +132,10 @@ export class Station {
         if(renderer)renderer.initTexture(texture)
       })
     }
-    this.jobs.push(()=>this.platform(),()=>this.platformDoors(),()=>this.furniture(),
+    // Gwangmyeong builds the outer shuttle platforms and the KTX
+    // islands together. There is no screen-door line at this station.
+    if(st.stop.code==='P144-1')this.jobs.push(()=>this.canopy())
+    else this.jobs.push(()=>this.platform(),()=>this.platformDoors(),()=>this.furniture(),
       ()=>this.canopy(),()=>this.ends())
     for(const b of [this.batch,this.slideA,this.slideB,this.steps])
       this.jobs.push(()=>this.group.add(b.finish().group))
@@ -194,6 +203,9 @@ export class Station {
       apron(extra+e,-e);apron(gap+e,gap-extra-e)
     }else if(st.siding==='bypass'){
       apron(wall,-4.15-e);apron(gap+4.15+e,farWall)
+    }else if(this.c.line.code==='K7'&&st.stop.code==='709'){
+      if(side>0)apron(e,farWall,1)
+      else apron(wall,-e,-1)
     }else if(side>0)apron(e,gap-e)
     else {apron(wall,-e);if(!this.stacked)apron(gap+e,farWall)}
     b.sweep('bed',a,z,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
@@ -678,7 +690,8 @@ export class Station {
         b.box('steel',d,center,floor+.65,endWidth,1.22,.1,0x76777b)
       }
       if(this.noryangjin)continue
-      for(const x of [side*(edge+.36),gap-side*(edge+.36)]){
+      const marker=side*(edge+.36)
+      for(const x of this.stacked?[marker]:[marker,gap-marker]){
         b.pole('base',d+dir*.5,x,floor+1.32,.054,2.62,0x777875)
         for(let j=0;j<5;j++)b.pole('paint',d+dir*.5,x,floor+.5+j*.34,.061,.16,0xffb535)
       }

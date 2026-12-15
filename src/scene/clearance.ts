@@ -1,4 +1,5 @@
 import {hanLayout,hanSiding} from './han.ts'
+import {susaekRails} from './arex-west.ts'
 import type {Course} from '../course.ts'
 import {gapAt,proportions} from './way.ts'
 
@@ -19,6 +20,7 @@ export class Clearance{
       const gap=gapAt(c,d)
       const station=Math.abs(s.d-d)<s.half+3
       const offsets=station?[0,gap*.5,gap]:[0,gap]
+      if(c.line.code==='Ke')offsets.push(...susaekRails(c,d))
       const han=hanLayout(c,d)
       if(han)offsets.push(...han.positions,...hanSiding(c,d))
       if(station&&s.side<0)offsets.push(-3.6,gap+3.6)

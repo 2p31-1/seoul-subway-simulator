@@ -6,6 +6,7 @@ import {Riverside,arakawa,riverData,waterLevel} from './riverside.ts'
 import type {LightMode,Surfaces} from './materials.ts'
 
 import {seoulBridge} from './seoul-bridges.ts'
+import {magokBridge} from './magok.ts'
 import {mirrorLayer} from './seoul-facades.ts'
 import {spans} from './bridges.ts'
 
@@ -14,7 +15,8 @@ import {spans} from './bridges.ts'
 function structure(c:Course,kit:Surfaces,start:number,end:number,truss:boolean){
   const b=new Batch(c,kit,'River crossing')
   if(c.line.code.startsWith('K')){
-    const bridge=seoulBridge(b,start,end)
+    const magok=c.line.code==='Ke'&&c.frame((start+end)/2).x>-25000
+    const bridge=magok?magokBridge(b,start,end):seoulBridge(b,start,end)
     bridge.group.traverse(o=>o.layers.enable(mirrorLayer))
     return bridge
   }
@@ -192,7 +194,10 @@ export class Rivers{
       this.sections.push([a,z])
       const p=c.frame((a+z)/2)
       const height=waterLevel(c,a,z)
-      const water=new T.Mesh(new T.PlaneGeometry(seoul?3600:2160,z-a+(seoul?1100:0)),this.material)
+      // The Magok approaches are viaducts over land. Extra padding would
+      // carry the water surface back into the south portal cutting.
+      const padding=c.line.code==='Ke'&&p.x>-25000?0:seoul?1100:0
+      const water=new T.Mesh(new T.PlaneGeometry(seoul?3600:2160,z-a+padding),this.material)
       water.rotation.set(-PI/2,p.yaw,0,'YXZ')
       water.position.set(p.x,height,p.z)
       this.meshes.push(water);scene.add(water)

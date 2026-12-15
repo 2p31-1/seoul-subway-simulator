@@ -45,6 +45,11 @@ export const fields=/* glsl */`
   // is 0.24, not 0.5. Centre samples before varying the soil colour.
   float grain=(grass.g-.241)*4.7+(grass.r-.311)*1.9;
   float patches=(broad.g-.241)*3.7+(coarse.g-.241)*2.8;
+  // WeatherEffects runs after this material. Reuse the mip-filtered
+  // texture samples and leave mapped open water free of ground snow.
+  #define SEOUL_GROUND_WEATHER
+  float groundDust=clamp(.13*grain+.32*patches,-.19,.19);
+  float snowRetention=(1.-smoothstep(.22,.70,classes.r))*(1.-.14*classes.g);
   float rough=clamp(1.+grain+.8*patches,.43,1.52);
   float distanceM=length(vViewPosition);
   // The mapped 16 m cells often end partway across a synthetic parcel.

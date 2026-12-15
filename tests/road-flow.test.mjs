@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {RoadFlow,aspect} from '../src/scene/road-flow.ts'
+import {RoadFlow,aspect,vehicleHalf} from '../src/scene/road-flow.ts'
 import {walking} from '../src/scene/road-crossing.ts'
 import {lanes} from '../src/scene/road-traffic.ts'
 
@@ -27,7 +27,7 @@ test('two-way queue stays behind the stop bar across OSM edges and restarts on g
     flow.update([a,b],t,t===72)
     const prev=new Map()
     flow.each((lane,f,kind,seed,slow)=>{
-      const pos=lane.offset+lane.length*f,half=['blue','green'].includes(kind)?5.54:2.46
+      const pos=lane.offset+lane.length*f,half=vehicleHalf[kind]
       const last=prev.get(lane.sign)
       if(last!==undefined)assert.ok((last-pos)*lane.sign>half)
       prev.set(lane.sign,pos-half*lane.sign)
@@ -98,4 +98,39 @@ test('Saechang-ro split carriageway waits for the adjacent crosswalk, keeping th
     })
   }
   assert.ok(deck>0&&go>0)
+})
+
+test('street paint and pavement share a deterministic weathered surface across lighting changes',async()=>{
+  const {roadMaterials,roadWearMap,streetLighting,painted,asphalt}=await import('../src/scene/street-finish.ts')
+  const {ShaderLib,RepeatWrapping}=await import('three')
+  const materials=new Map()
+  const kit={keep:t=>t,set:(k,m)=>materials.set(k,m),has:k=>materials.has(k)}
+  roadMaterials(kit)
+  const base=materials.get(asphalt),paint=materials.get(painted)
+  assert.equal(base.map,paint.map)
+  assert.equal(base.map.wrapS,RepeatWrapping)
+  assert.equal(base.map.wrapT,RepeatWrapping)
+  assert.equal(base.map.image.data.length,512*512*4)
+  let repairs=0
+  const pixels=base.map.image.data
+  const repeat=roadWearMap()
+  assert.deepEqual(repeat.image.data,pixels)
+  repeat.dispose()
+  for(let k=3;k<pixels.length;k+=4)if(pixels[k]>128)repairs++
+  assert.ok(repairs>500&&repairs<9000)
+  const compile=mat=>{
+    const shader={...ShaderLib.standard,uniforms:{}}
+    mat.onBeforeCompile(shader)
+    return shader.uniforms.roadRain
+  }
+  const rain=compile(base),version=base.version
+  assert.equal(compile(paint),rain)
+  streetLighting(kit,'day','rain')
+  assert.deepEqual(rain.value.toArray(),[1,1])
+  streetLighting(kit,'night','rain')
+  assert.ok(rain.value.x===1&&rain.value.y<.25)
+  streetLighting(kit,'day','clear')
+  assert.equal(rain.value.x,0)
+  assert.equal(base.version,version)
+  base.map.dispose();base.dispose();paint.dispose()
 })

@@ -20,6 +20,9 @@ import {Film} from './post.ts'
 import {ResolutionPolicy} from './adaptive.ts'
 import {Skyline} from './cityscape.ts'
 import {Traffic} from './traffic.ts'
+import {IntercityTraffic} from './intercity.ts'
+import {airportLight} from './airport-stations.ts'
+import {gwangmyeongLayout} from './gwangmyeong.ts'
 import {Rivers} from './rivers.ts'
 
 const worldUp=new T.Vector3(0,1,0)
@@ -48,6 +51,7 @@ export class RailWorld {
   private city:Skyline
   private rivers:Rivers
   traffic?:Traffic
+  private intercity?:IntercityTraffic
   private snapshot?:{vehicles:Vehicle[],now:number}
   car=0
   sitting=false
@@ -120,7 +124,9 @@ export class RailWorld {
     const sim=this.sim
     if(sim.course.line.code.startsWith('K'))this.weather=new WeatherEffects(this.scene,this.kit)
     if(/^K[2-8]/.test(sim.course.line.code))this.dispatch=new Dispatch(sim,this.net)
+    if(sim.course.line.code.startsWith('K'))this.intercity=new IntercityTraffic(this.scene,this.course)
     await Promise.all([
+      this.intercity?.open(),
       this.dispatch?.load(sim),
       this.kit.load(v=>{if(!this.closed)progress(tr('照明とマテリアル　','Lighting and materials · ')+Math.round(v*100)+'%')},this.course.line.code==='G'),
       this.city.load(),this.rivers.load(),this.course.line.code.startsWith('K')?undefined:preloadTrainAds(),
@@ -290,6 +296,7 @@ export class RailWorld {
     if(this.lightMinute===minute)return
     this.lightMinute=minute
     this.day=lightingMode(seoul&&prefs.time?'real':prefs.light,clock)
+    if(this.course.line.code==='Ke')airportLight(this.kit,this.day)
   }
   private advance(){
     this.updateDay()
@@ -389,9 +396,16 @@ export class RailWorld {
     const camd=this.eyeDistance
     const s=c.nearest(camd),pt=c.frame(camd)
     const underground=c.tunnel(camd)
-    const station=1-smoothstep(s.half-2,s.half+19,Math.abs(camd-s.d))
+    const hall=s.stop.code==='P144-1'?gwangmyeongLayout(s.d,c.dir):undefined
+    const atrium=hall?smoothstep(hall.start-10,hall.start+16,camd)*(1-smoothstep(hall.end-16,hall.end+10,camd)):0
+    const station=Math.max(atrium,1-smoothstep(s.half-2,s.half+19,Math.abs(camd-s.d)))
     const light=this.day,nightTime=light==='night',twilight=light==='dusk'
     const sun=nightTime?.028:twilight?.42:1
+    if(hall&&this.kit.has('gwangmyeong-glazing')){
+      for(const vertex of [false,true]){
+        this.kit.material('gwangmyeong-glazing',vertex).color.setRGB(.012+.98*sun,.024+.98*sun,.056+.94*sun)
+      }
+    }
     // Camera-relative grading also follows a rear passenger still in the
     // tunnel when the cab has already emerged. The sky can be visible long
     // before direct sun reaches the current eye position.
@@ -409,7 +423,7 @@ export class RailWorld {
     const reflection=surface&&!nightTime?this.daylightEnv:this.env
     this.scene.environment=reflection!.texture
     this.scene.environmentRotation.y=surface?0:pt.yaw+PI*.25
-    const exteriorLight=outside*sun
+    const exteriorLight=(outside+.52*atrium)*sun
     // Overhead station fixtures illuminate the platform, not the whole city.
     // Only the enclosed part of the camera's portal blend needs global fill.
     const interior=station*(this.daylightEnv?1-outside:1)
@@ -460,6 +474,7 @@ export class RailWorld {
     this.fog.color.copy(dark).lerp(inside,station*.65).lerp(nightTime?night:twilight?dusk:skyBlue,outside)
     const seoul=c.line.code.startsWith('K')
     this.fog.density=mix(.0175-.0057*station,seoul?(nightTime?.00104:.00073):nightTime?.0045:.00116,outside)
+    if(atrium)this.fog.density=mix(this.fog.density,.0034,atrium)
     if(seoul&&outside&&!nightTime)this.scene.backgroundIntensity*=1.48
     this.film.exposure=mix(.94-.17*station,nightTime?1.01:twilight?.81:.57,outside)
     this.weather?.update({camera:this.camera,train:this.train,sim,mode:this.mode,weather:prefs.weather,day:this.day,
@@ -512,6 +527,7 @@ export class RailWorld {
     this.passengers?.update(this.train,this.sim,this.listenerCar,this.camera.position,prefs.passengers)
     this.lights()
     this.traffic?.update(this.sim.position,this.sim.elapsed)
+    this.intercity?.update(this.sim)
     if(prefs.quality!=='low')this.rivers.reflect(this.renderer,this.camera,this.sim.position,this.day)
     if(this.mode==='cab')this.saloonMonitor?.update(this.renderer,this.scene,now,prefs.quality==='low')
     this.film.render(this.scene,this.camera)
@@ -526,6 +542,7 @@ export class RailWorld {
     this.passengers?.dispose()
     this.saloonMonitor?.dispose()
     this.weather?.dispose()
+    this.intercity?.dispose()
     this.city.dispose();this.rivers.dispose();this.traffic?.dispose();this.train?.dispose();this.env?.dispose();this.daylightEnv?.dispose();this.pmrem?.dispose()
     this.direct.shadow.dispose();this.lamp.shadow.dispose()
     this.localEnv?.dispose();this.shadowPlane.dispose()

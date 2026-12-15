@@ -7,6 +7,15 @@ import {railCentre} from './turnout.ts'
 // track materials gallery (https://www.kr.or.kr/sub/info.do?m=05040301).
 // The mould and wear are estimates, not a survey of individual sleepers.
 const tiePitch=.625
+// Jeongok to Yeoncheon, cab view at 8650 / 8810 / 8970 s in vVKWyFbRGKY.
+// The pale shoulders fade into older stone south of Jeongok. This is a
+// colour estimate, not the surveyed extent of a track renewal.
+function paleStone(c:Batch['course'],d:number){
+  if(c.line?.train.code!=='K1'||!c.stations?.length)return 0
+  const st=c.stations[0].stop.code==='100-3'?c.stations[1]:
+    c.stations.at(-1)?.stop.code==='100-3'?c.stations.at(-2):undefined
+  return st?1-T.MathUtils.smoothstep((d-st.d)*c.dir,0,1800):0
+}
 function concreteMould(){
   // Retain box UVs and separate face normals, taper the sides, recess the
   // waist and leave flat seats either side of it for the rail pads.
@@ -31,10 +40,11 @@ const spring=new T.TubeGeometry(new T.CatmullRomCurve3([
 export function lineOneSleeper(b:Batch,d:number,x:number,extra:number,second:boolean,g:number){
   const roll=b.frame(d).roll*b.course.layoutSign(d),sin=Math.sin(roll),cos=Math.cos(roll)
   const seed=random(Math.imul(Math.round(d/tiePitch),8039081))
-  const concrete=tint(0xa49f96,.70+.23*seed()+.06*Math.cos(d*.34))
+  const concrete=tint(0xb6b0a7,.77+.19*seed()+.06*Math.cos(d*.34)+.12*paleStone(b.course,d))
+  const flip=seed()<.5
   // A single flat bearer spans both roads while a turnout opens.
   b.place(extra?flatBearer:concreteTie,'sleeper',d,x+extra*.5*cos+.251*sin,
-    extra*.5*sin-.251*cos,2.47+Math.abs(extra),.18,.26,concrete,0,0,roll)
+    extra*.5*sin-.251*cos,2.47+Math.abs(extra),.18,.26,concrete,flip?Math.PI:0,0,flip?-roll:roll)
   for(const side of [-1,1]){
     const centre=side*g
     b.box('rubber',d,x+centre*cos+.155*sin,centre*sin-.155*cos,
@@ -84,7 +94,7 @@ export function ballast(kit:Surfaces){
   if(kit.has(key))return key
   const size=512,grid=32,pitch=size/grid,seed=random(7361)
   const cells=Array.from({length:grid*grid},()=>({
-    x:seed(),y:seed(),tone:77+seed()*89+seed()*51,rust:seed()**4,angle:seed()*6.28
+    x:seed(),y:seed(),tone:99+seed()*68+seed()*43,rust:seed()**6,angle:seed()*6.28
   }))
   const pixels=new Uint8Array(size*size*4),normals=new Uint8Array(size*size*4)
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
@@ -99,10 +109,10 @@ export function ballast(kit:Surfaces){
     const edge=Math.min(1,(next-closest)*5)
     const facet=Math.floor((Math.atan2(dy,dx)+c.angle)*.83)/.83-c.angle
     const nx=Math.cos(facet),ny=Math.sin(facet)
-    const shade=(c.tone+(seed()-.5)*53)*(1+.17*ny-.1*nx)*(.39+.61*edge)
+    const shade=(c.tone+(seed()-.5)*43)*(1+.13*ny-.08*nx)*(.55+.45*edge)
     pixels[i]=Math.min(255,shade*(1+c.rust*.19))
     pixels[i+1]=Math.min(255,shade*(.98-c.rust*.13))
-    pixels[i+2]=Math.min(255,shade*(.94-c.rust*.3))
+    pixels[i+2]=Math.min(255,shade*(.98-c.rust*.3))
     normals[i]=128+nx*68;normals[i+1]=128+ny*68;normals[i+2]=228
     normals[i+3]=pixels[i+3]=255
   }
@@ -146,22 +156,46 @@ function trackStone(kit:Surfaces){
   const map=texture('Diffuse')
   map.colorSpace=T.SRGBColorSpace
   kit.set(key,new T.MeshStandardMaterial({map,normalMap:texture('nor_gl'),
-    normalScale:new T.Vector2(1.28,1.28),roughness:.94}))
+    normalScale:new T.Vector2(.96,.96),roughness:.94}))
   const material=kit.material(key,true)
   material.customProgramCacheKey=()=> 'seoul-ballast'
   material.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    // Offset both existing maps together in the vertex stage. The physical
+    // coordinates for pad shadows stay independent of the texture warp.
+    const metres='varying vec2 vBedMetres;\n'
+    shader.vertexShader=metres+shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      vBedMetres=uv*${tile};
+      vec2 drift=.16*sin(position.xz*.19+position.zx*.11)
+        +.08*cos(position.zx*.31-position.xz*.17);
+      vMapUv+=drift;
+      vNormalMapUv+=drift;
+    `)
+    shader.fragmentShader=metres+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      vec2 metre=vMapUv * ${tile};
+      vec2 metre=vBedMetres;
       float across=abs(metre.x-${half.toFixed(5)});
       float grain=sampledDiffuseColor.g;
-      float stain=1.-smoothstep(.035,.36,abs(across-.751)+.08*(grain-.3));
+      float railDistance=abs(across-.751);
+      float stain=1.-smoothstep(.035,.34,railDistance+.14*(grain-.3));
       float tie=abs(fract(metre.y/${tiePitch}+.5)-.5)*${tiePitch};
-      float shadow=(1.-smoothstep(.105,.178,tie))*(1.-smoothstep(1.21,1.31,across));
-      vec3 tint=mix(vec3(.94,.98,1.08),vec3(.90,.56,.38),stain);
+      float shadow=(1.-smoothstep(.095,.165,tie))*(1.-smoothstep(1.21,1.31,across));
+      float foot=1.-smoothstep(.026,.13,railDistance);
+      vec3 tint=mix(vec3(.99,1.,1.09),vec3(1.,.68,.50),stain);
       float phase=metre.y*${2*Math.PI/weatherPeriod};
-      float weathering=.86+.10*sin(phase*10.+across*2.1)+.07*cos(phase*4.-metre.x*5.);
-      diffuseColor.rgb*=tint*weathering*(1.-.72*shadow)*clamp(.62+grain*.69,.55,1.26);
+      float weathering=.99+.073*sin(phase*10.+across*2.1)+.057*cos(phase*4.-metre.x*5.);
+      diffuseColor.rgb=(diffuseColor.rgb*.90+.043)*tint*weathering*(1.-.47*shadow)*(1.-.32*foot);
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor-=.19*smoothstep(.12,.63,grain);
+    `).replace('#include <normal_fragment_maps>',`
+      // WeatherEffects reduces roughness only on exposed, rain-wet faces
+      // at this hook. Keep dry stone, platform cover and snow unchanged.
+      float dryStone=roughnessFactor;
+      #include <normal_fragment_maps>
+      float sheen=max(dryStone-roughnessFactor,0.)*smoothstep(.10,.44,grain);
+      roughnessFactor=max(.2,roughnessFactor-.31*sheen);
+      normal=normalize(mix(normal,nonPerturbedNormal,.52*sheen));
     `)
   }
   return key
@@ -182,7 +216,11 @@ function surfaceHeight(x:number){
 export function trackBed(b:Batch,a:number,z:number,axis:(d:number)=>number,player:boolean,dim:number){
   const c=b.course
   const origin=Math.floor(a/weatherPeriod)*weatherPeriod
-  b.sweep(trackStone(b.kit),a,z,bedProfile,0xc0b5a8,tile,1.65,axis,()=>dim,true,undefined,origin)
+  const pale=paleStone(c,(a+z)/2)
+  const tone=new T.Color(0xd3c9c0).lerp(new T.Color(0xe1ded8),pale)
+  const profile=pale?bedProfile.map<ProfilePoint>(([x,y,k=1])=>
+    [x,y,k*(1+pale*(.10+.44*T.MathUtils.smoothstep(Math.abs(x),.87,1.31)))]):bedProfile
+  b.sweep(trackStone(b.kit),a,z,profile,tone,tile,1.65,axis,()=>dim,true,undefined,origin)
   if(!player)return
   const start=Math.floor(a/tiePitch),end=Math.ceil(z/tiePitch)
   if(start===end)return
@@ -208,7 +246,7 @@ export function trackBed(b:Batch,a:number,z:number,axis:(d:number)=>number,playe
       // visible layer towards mid-sized chips, with part of each buried.
       const radius=.0112+.0101*(seed()+seed())
       const color=seed()<.16?0x796454:seed()<.43?0x908e89:0x635e58
-      const light=dim*(.58+seed()*.57)
+      const light=dim*(.77+seed()*.57)*(1+pale*.48)
       rock.rotation.set(seed()*.7,seed()*Math.PI,seed()*.8)
       if(d<a||d>=z)continue
       const roll=b.frame(d).roll*c.layoutSign(d),sin=Math.sin(roll),cos=Math.cos(roll)

@@ -4,10 +4,22 @@ import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {Vector3} from 'three'
 import {coverAt,decodeCover} from '../src/seoul/cover.ts'
-import {fieldCos as c,fieldSin as s,cropIndex,embankments} from '../src/scene/fields.ts'
+import {fieldCos as c,fieldSin as s,cropIndex,embankments,landMask} from '../src/scene/fields.ts'
 import {farmLots,jeongokLots,plantBeds} from '../src/scene/farmland.ts'
 
 const cropland={'0,-1':new Uint8Array(65536).fill(3)}
+
+test('snow retention samples the same shoreline on either side of a distant tile seam',()=>{
+  const cover={'31,-23':new Uint8Array(65536).fill(3),'32,-23':new Uint8Array(65536).fill(1)}
+  const west=landMask(cover,31,-23),east=landMask(cover,32,-23)
+  // 131072 m east of origin. Both filters span a cropland cell and a
+  // water cell at the seam, including the one-cell padding of each tile.
+  for(const [mask,x] of [[west,256],[east,0]]){
+    const offset=4*(128*mask.image.width+x)
+    assert.deepEqual([...mask.image.data.slice(offset,offset+8)],[0,0,255,0,255,0,0,0])
+    mask.dispose()
+  }
+})
 
 test('embankments stay clear of both wheel tracks, including at negative parcel indices',()=>{
   let count=0

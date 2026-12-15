@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {Batch,random,tint} from './geometry.ts'
 import {onStreet} from './street-finish.ts'
+import {Storefronts,storefrontSite} from './storefronts.ts'
 import {dragonCity,estates,hotelTrim,ichonEstate,officeCrown,pavement,ridgeRoof,ruralRoof,skylineFog,towerType,yeoncheonForm} from './seoul-landmarks.ts'
 import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
@@ -81,6 +82,20 @@ export async function loadSeoulTrees(kit:Surfaces){
   kit.set('Seoul bark',new T.MeshStandardMaterial({roughness:1}))
 }
 
+// Bake grain into the colour atlas once, with no additional GPU texture.
+function renderGrain(wall:CanvasRenderingContext2D){
+  const tile=document.createElement('canvas')
+  tile.width=tile.height=64
+  const ctx=tile.getContext('2d')!,image=ctx.createImageData(64,64)
+  const rng=random(725)
+  for(let i=0;i<image.data.length;i+=4){
+    image.data[i]=image.data[i+1]=image.data[i+2]=rng()<.6?34:255
+    image.data[i+3]=rng()*13
+  }
+  ctx.putImageData(image,0,0)
+  return wall.createPattern(tile,'repeat')!
+}
+
 // Two matching sheets. Curtains, blinds, lighting and mullions are painted
 // together so light can never spill across a parapet. Modules are four bays
 // wide and eight storeys tall. Ichon-ro reference (apartment access side)
@@ -89,6 +104,7 @@ function sheets(kit:Surfaces){
   const rng=random(17186)
   let wall!:CanvasRenderingContext2D
   const albedo=kit.keep(canvasMap(2048,1024,c=>{wall=c}))
+  const grain=renderGrain(wall)
   const emission=kit.keep(canvasMap(2048,1024,light=>{
     light.fillStyle='black';light.fillRect(0,0,2048,1024)
     for(let style=0;style<=end;style++){
@@ -99,54 +115,98 @@ function sheets(kit:Surfaces){
         }
         const pane=(a:number,b:number,w:number,h:number,n:number)=>{
           const office=style===glass||style===shops
-          const lit=rng()<(office?.29:style===stairs?.32:.38)
+          const lit=rng()<(style===shops?.65:office?.29:style===stairs?.32:.38)
           const color=(office?['#fcc687','#ddf3ff','#f1faff','#c8eafe']:['#f8be7e','#eefcff','#ffdb9c','#ffd89c','#f0ddc0'])[Math.floor(rng()*(office?4:5))]
-          const blinds=rng()<.48?Math.floor(rng()*h*.95):0
-          fill(a-1,b-2,w+2,h+4,'#73767a')
+          const blinds=rng()<(office?.36:.24)?Math.floor(rng()*h*.9):0
+          const curtain=!office&&!blinds&&style!==storage&&rng()<.59?(.1+rng()*.36)*w:0
+          const fabric=['#efe4d3bf','#ccd6dfee','#bfb8abdc','#aba29ddd'][Math.floor(rng()*4)]
+          const scene=.32+rng()*.35,brightness=.32+rng()*.55
+          const frame=Math.max(0,a-1)
+          fill(frame,b-2,Math.min(128,a+w+1)-frame,h+4,'#73767a')
           fill(a,b-1,w,h+2,office?'#324550':'#dee1df')
           for(let j=0;j<n;j++){
             const left=x+a+j*w/n+1,top=y+b+1,s=w/n-2,t=h-2
             const window=wall.createLinearGradient(left,top,left,top+t)
             window.addColorStop(0,office?'#3c5869':'#485459')
-            window.addColorStop(.23,office?'#7594a0':'#8297a0')
-            window.addColorStop(1,office?'#385769':'#506269')
+            window.addColorStop(scene-.14,office?'#91b4be':'#8297a0')
+            window.addColorStop(scene,office?'#415f69':'#44585c')
+            window.addColorStop(1,office?'#203a4a':'#354751')
             wall.fillStyle=window;wall.fillRect(left,top,s,t)
             wall.fillStyle=rng()>.5?'#14253642':'#d8e9ff2a'
             wall.fillRect(left,top,s,t)
-            wall.fillStyle=rng()<.72?'#eadfcfc2':'#b6c3cbd0'
-            wall.fillRect(left,top,s,blinds)
             if(lit){
               const glow=light.createLinearGradient(left,top,left,top+t)
-              glow.addColorStop(0,color);glow.addColorStop(1,color+'65')
-              light.globalAlpha=.19+rng()*.71;light.fillStyle=glow
+              glow.addColorStop(0,color);glow.addColorStop(.46,color+'c5');glow.addColorStop(1,color+'57')
+              light.globalAlpha=brightness*(.83+rng()*.17);light.fillStyle=glow
               light.fillRect(left,top,s,t)
-              light.globalAlpha=1;light.fillStyle='#000b';light.fillRect(left,top,s,blinds)
+              light.globalAlpha=1
               if(office&&blinds<6){light.fillStyle='#e5f7ff';light.fillRect(left+2,top+6,s-4,2)}
-              if(rng()<.53){light.fillStyle='#110b049a';light.fillRect(left,top+t*.67,s*.63,t*.33)}
             }
+            const cover=(u:number,v:number,width:number,height:number,ink:string,shade:string)=>{
+              wall.fillStyle=ink;wall.fillRect(left+u,top+v,width,height)
+              if(lit){light.fillStyle=shade;light.fillRect(left+u,top+v,width,height)}
+            }
+            if(office||rng()<.43){
+              const shelf=1+rng()*t*.32
+              cover(0,t-shelf,s,shelf,'#16212365','#0e0903a0')
+              cover(s*.12,t-shelf-2,s*.44,2,'#15212a68','#0006')
+            }
+            if(blinds){
+              cover(0,0,s,blinds,fabric,'#0009')
+              for(let i=2;i<blinds;i+=3)cover(0,i,s,1,'#493d324c','#0006')
+              cover(0,blinds,s,1,'#343d49a0','#000b')
+            }else if(curtain){
+              // Keep folds continuous across the sash, leaving the frame dark.
+              for(const side of [-1,1]){
+                const width=Math.min(s,curtain-(side<0?j:n-1-j)*w/n)
+                if(width<=0)continue
+                const start=side<0?0:s-width
+                cover(start,0,width,t,fabric,'#0006')
+                for(let i=1;i<width-1;i+=4)cover(start+i,0,1.3,t,'#40383846','#0006')
+              }
+            }
+            cover(0,0,s,1.5,'#14212e81','#0006')
+            wall.fillStyle='#e1f5ff57';wall.fillRect(left,top+2,1,t-2)
           }
         }
         fill(0,0,128,64,['#ebebe5','#e7e6df','#4a646f','#b58874','#bcc1bf','#c2c8c7','#eaedea'][style])
+        if(style===balcony||style===stairs||style===end){
+          wall.fillStyle=grain;wall.fillRect(x,y,128,64)
+          const wash=wall.createLinearGradient(x,y,x,y+64)
+          wash.addColorStop(0,'#2625231a');wash.addColorStop(.35,'#524b4000')
+          wash.addColorStop(1,'#fff8ed24');wall.fillStyle=wash;wall.fillRect(x,y,128,64)
+          for(let i=0;i<10;i++)fill(Math.floor(rng()*122),2,1+rng()*5,4+27*rng(),'#5148390b')
+        }
         fill(0,0,128,3,'#2d323835');fill(0,3,128,4,'#24253010')
         switch(style){
           case balcony:
             pane(2,6,70,46,3);pane(74,6,52,46,3)
-            for(let i=0;i<20;i++)fill(2+i*6.3,37,1,17,'#a3acad')
+            light.fillStyle='#000'
+            for(let i=0;i<20;i++){
+              fill(2+i*6.3,37,1,17,'#a3acad')
+              light.fillRect(x+2+i*6.3,y+37,1,17)
+            }
+            light.fillRect(x,y+36,128,2)
             fill(0,36,128,2,'#c1c9ce');fill(0,53,128,3,'#535f62')
             break
           case stairs:
             pane(3,9,33,25,2);pane(46,9,27,25,2)
             fill(82,0,38,64,'#919ea1');fill(84,0,35,64,'#b7c8cd')
             pane(87,4,29,49,2);fill(119,0,5,64,'#3a3b3c3d')
-            fill(5,41,19,14,'#c3c8ca');fill(7,43,10,10,'#727c80')
+            if(rng()<.65){
+              fill(5,41,19,14,'#c3c8ca');fill(7,43,10,10,'#727c80')
+              for(let k=0;k<5;k++)fill(7,43+2*k,10,1,'#acb4b6')
+            }
             break
           case glass:
             pane(0,3,64,45,3);pane(64,3,64,45,3)
             fill(0,52,128,2,'#adbac2');fill(0,62,128,2,'#273843')
             break
           case brick:
-            for(let j=0;j<16;j++)for(let i=0;i<9;i++)
-              fill(16*i,j*4,15,3,rng()<.4?'#29101138':'#ffc89e40')
+            for(let j=0;j<16;j++)for(let i=0;i<9;i++){
+              const a=16*i-(j%2)*8
+              if(a<128)fill(Math.max(0,a),j*4,Math.min(15,128-a,15+a),3,rng()<.4?'#29101138':'#ffc89e40')
+            }
             pane(10,11,44,30,3);pane(70,11,44,30,3)
             fill(0,58,128,4,'#c6c3be')
             break
@@ -196,8 +256,8 @@ export function seoulFacade(kit:Surfaces,mode:LightMode){
   let tex=textures.get(kit)
   if(!tex){tex=sheets(kit);textures.set(kit,tex)}
   const mat=new T.MeshStandardMaterial({map:tex.albedo,vertexColors:true,roughness:.74,
-    emissiveMap:tex.emission,emissive:0xffffff,emissiveIntensity:mode==='day'?0:mode==='dusk'?.67:1.72})
-  mat.customProgramCacheKey=()=> 'seoul-blocks-v3'
+    emissiveMap:mode==='day'?null:tex.emission,emissive:0xffffff,emissiveIntensity:mode==='day'?0:mode==='dusk'?.67:1.72})
+  mat.customProgramCacheKey=()=>mode==='day'?'seoul-blocks-day-v4':'seoul-blocks-lit-v4'
   mat.onBeforeCompile=shader=>{
     shader.vertexShader='attribute float sheet; varying vec2 region; varying float solarGlass;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
@@ -230,7 +290,11 @@ export function seoulFacade(kit:Surfaces,mode:LightMode){
         }
         diffuseColor*=facade;
       `)
-      .replace('#include <emissivemap_fragment>',`
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        if((region.x==2.&&region.y==0.)||(region.x==0.&&region.y==1.))roughnessFactor=.39;
+      `)
+      .replace('#include <emissivemap_fragment>',mode==='day'?'':`
         totalEmissiveRadiance*=textureGrad(emissiveMap,offset,dx,dy).rgb*(.36+variation.x);
         totalEmissiveRadiance*=mix(vec3(.75,.92,1.11),vec3(1.1,.95,.85),variation.y);
       `)
@@ -269,6 +333,7 @@ const gyeonggangHalls=new Map([
 // projected stair core, window or 동 number. All points are in map metres.
 export class SeoulBlocks extends Batch{
   private station=stationFootprint(this.course)
+  private fronts?:Storefronts
   private p:number[]=[]
   private uv:number[]=[]
   private colors:number[]=[]
@@ -307,6 +372,10 @@ export class SeoulBlocks extends Batch{
     const angle=yaw*.001
     if(this.station?.(x,z,w,l,angle)||x===-3337&&z===5122)return
     if(this.course.line.code==='Kh'&&gyeonggangHalls.get(x)===z)return
+    if(this.course.line.code==='K7'&&x===7738&&z===3922)return // Jabeolle observatory
+    // The platform scene builds Jangam's hall and the depot workshops.
+    if(this.course.line.code==='K7'&&(x===6680&&z===-14887||x===6563&&z===-14892||
+      x===6583&&z===-15055||x===6528&&z===-14923))return
     // The station and embedded service wing at Noryangjin are part of
     // its platform model. Suppress both rectangles at every detail level.
     if((x===-3105&&z===5744||x===-3089&&z===5725)&&this.course.track.han)return
@@ -329,6 +398,9 @@ export class SeoulBlocks extends Batch{
       [0x8ea0ac,0xa38172,0x627d85,0x7e8685,0x9a8a6d][styleSeed%5]
     const modern=apt&&h>65&&styleSeed%3!==2
     const retail=!rural&&!hotel&&!apt&&use!==3&&h>5&&h<=26&&area>=115
+    const site=land&&!rural&&!hotel&&!apt?storefrontSite(row,h):undefined
+    const sill=Math.min(h*.1,.68)
+    const store=site&&land&&(this.fronts??=new Storefronts()).add(this,site,ground+sill+(h-sill)/floors-.05,land,mode)
     const fascia=(Math.imul(x,7573)^Math.imul(z,179))&7
     const c=Math.cos(angle),s=Math.sin(angle)
     const outline:T.Vector2[]=[]
@@ -358,7 +430,9 @@ export class SeoulBlocks extends Batch{
       const daelim=estate===0&&style===stairs
       const cores=daelim?(number===101?2:number===102?4:3):Math.max(1,Math.round(length/19))
       const units=Math.max(1,Math.round(length/(style===stairs?8:style===glass?7.4:6.2)))
-      const u=Math.floor(rng()*4)*.25,v=Math.floor(rng()*8)*.125
+      // Whole modules shift the shader's bay hash between buildings without
+      // moving a mullion or changing the number of texture samples.
+      const u=Math.floor(rng()*128)*.25,v=Math.floor(rng()*128)*.125
       const wall=(ax:number,az:number,bx:number,bz:number,y:number,high:number,style:number,
         left:number,right:number,low:number,up:number,shade:T.Color,bottom:number)=>{
         const k=this.p.length/3
@@ -381,8 +455,9 @@ export class SeoulBlocks extends Batch{
           const panel=(from:number,to:number,type:number)=>{
             const start=(j+from)*span,stop=(j+to)*span
             const strip=(lo:number,hi:number,tone:T.Color)=>{
+              const first=u+j*.25+Math.round(from*10)
               wall(a.x+dx*start,a.y+dz*start,a.x+dx*stop,a.y+dz*stop,
-                skirt+lo*step,skirt+hi*step,type,u+j*.25,u+(j+1)*.25,v+lo*.125,v+hi*.125,tone,lo?.95:.62)
+                skirt+lo*step,skirt+hi*step,type,first,first+.25,v+lo*.125,v+hi*.125,tone,lo?.95:.62)
             }
             strip(0,3,brown)
             strip(3,floors-4,color)
@@ -406,7 +481,7 @@ export class SeoulBlocks extends Batch{
       }else wall(a.x,a.y,b.x,b.y,skirt,top,hotel?blueGlass:style,u,u+units*.25,v,v+floors*.125,color,.5)
       if(!bridge)wall(a.x,a.y,b.x,b.y,Math.max(clear,base),skirt,end,0,.125,0,.125,plinth,.34)
       const streetSide=near&&onStreet(this.kit,(a.x+b.x)*.5-3.8*dz,(a.y+b.y)*.5+3.8*dx,3.1)
-      if(near&&retail&&length>7&&(i%2===0||streetSide)){
+      if(near&&!store&&retail&&length>7&&(i%2===0||streetSide)){
         const width=Math.min(9.8,length*.84),left=(length-width)*.5
         const sx=a.x+left*dx-.16*dz,sz=a.y+left*dz+.16*dx,yaw=-Math.atan2(dz,dx)
         const col=(fascia%2)*.5,row=(3-Math.floor(fascia/2))*.0625
@@ -418,7 +493,7 @@ export class SeoulBlocks extends Batch{
         // Seoul's older small commercial blocks open directly onto the walk.
         const windowHeight=ground+2.97
         const threshold=Math.min(ground+1.23,Math.max(ground+.21,land!.ground(mx,mz)+.24))
-        wall(sx,sz,sx+dx*width,sz+dz*width,threshold,windowHeight,glass,0,.25,0,.12,signs,.66)
+        wall(sx,sz,sx+dx*width,sz+dz*width,threshold,windowHeight,shops,u,u+.25,v,v+.125,signs,.66)
         const count=Math.max(4,Math.round(width/1.24))
         for(let k=0;k<=count;k++){
           const q=width*(k/count-.5)
@@ -427,7 +502,14 @@ export class SeoulBlocks extends Batch{
         const clear=!onStreet(this.kit,mx-1.08*dz,mz+1.08*dx,.16)&&!land!.onTrack(mx,mz,width,3.6,-yaw)
         if(clear){
           const color=[0x356d59,0x99392b,0x255581,0x5a4234,0x48525a,0x983a26,0x3c7375,0x434552][fascia]
-          this.block('base',mx-dz*.56,threshold-.158,mz+dx*.56,width,.28,1.26,0x958e82,yaw)
+          // A level storefront may have its downhill corner above the street.
+          // Extend the existing threshold block to meet the rendered slope.
+          let foot=threshold-.298
+          for(const q of [-width/2,width/2]){
+            foot=Math.min(foot,pavement(land!,mx+dx*q-dz*1.19,mz+dz*q+dx*1.19)-.12)
+          }
+          const sill=threshold-.018
+          this.block('base',mx-dz*.56,(sill+foot)/2,mz+dx*.56,width,sill-foot,1.26,0x958e82,yaw)
           if(streetSide||fascia%2){
             const q=new T.Quaternion().setFromEuler(new T.Euler(.24,yaw,0,'YXZ'))
             this.add(awning,'base',new T.Matrix4().compose(new T.Vector3(mx-.58*dz,ground+2.86,mz+.58*dx),q,
@@ -731,9 +813,10 @@ export class SeoulBlocks extends Batch{
       this.group.add(new T.Mesh(g,this.kit.material(key)))
       this.feet=[];this.shade=[];this.tris=[]
     }
+    this.fronts?.finish(this)
     super.finish()
     this.group.traverse(o=>o.layers.enable(mirrorLayer))
     return this
   }
-  override dispose(){this.geometry?.dispose();this.contactGeometry?.dispose();super.dispose()}
+  override dispose(){this.fronts?.dispose();this.geometry?.dispose();this.contactGeometry?.dispose();super.dispose()}
 }

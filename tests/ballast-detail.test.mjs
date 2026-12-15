@@ -103,3 +103,26 @@ test('ballast texture, weathering and tie shadows remain aligned across UV reset
   close(end-start,25)
   assert.ok(Math.abs((end-start)*4.15/.625-166)<1e-5)
 })
+
+test('pale shoulders follow the Jeongok section on either road and in either direction',()=>{
+  for(const dir of [1,-1]){
+    const stations=[{stop:{code:'100-3'},d:0},{stop:{code:'100-2'},d:8500},{stop:{code:'100-1'},d:14000}]
+    if(dir<0)stations.reverse()
+    const c={dir,stations,line:{train:{code:'K1'}},layoutSign:()=>dir,frame:d=>frame(d,.06)}
+    function tones(south,road){
+      const a=8500+dir*south
+      const b=new Batch(c,kit)
+      trackBed(b,a,a+1,()=>road,false,1)
+      b.finish()
+      const color=b.group.children[0].geometry.attributes.color
+      const shoulder=color.getY(3),centre=color.getY(9)
+      close(shoulder,color.getY(15))
+      b.dispose()
+      return [shoulder,centre]
+    }
+    const north=tones(-4000,0),transition=tones(900,0),south=tones(3000,0)
+    assert.deepEqual(north,tones(-4000,4.5))
+    assert.ok(north[0]>transition[0]&&transition[0]>south[0])
+    assert.ok(north[0]/north[1]>south[0]/south[1])
+  }
+})

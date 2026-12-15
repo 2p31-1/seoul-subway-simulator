@@ -86,3 +86,27 @@ test('the unlabelled Yeoncheon farm plots have low roofs without overriding mapp
     b.dispose()
   }
 })
+
+test('adjacent apartment windows vary by bay and keep their UVs when lighting or detail changes',()=>{
+  const row=rows.find(([x,z])=>x===-1950&&z===4624)
+  const phases=[]
+  for(const [mode,terrain] of [['day',land],['night',land],['night',undefined]]){
+    const b=batch()
+    b.building(row,20,mode,terrain)
+    b.finish()
+    const {uv,sheet}=b.group.children.find(m=>m.geometry.attributes.sheet).geometry.attributes
+    const bays=[]
+    for(let i=0;i<sheet.count;i+=4){
+      if(sheet.getX(i)!==0||uv.getX(i+1)-uv.getX(i)!==.25)continue
+      const u=uv.getX(i)*4,v=uv.getY(i)*8
+      assert.ok(Number.isInteger(u)&&Number.isInteger(v))
+      bays.push([u,v])
+    }
+    assert.equal(bays.length,12)
+    assert.equal(new Set(bays.map(String)).size,bays.length)
+    phases.push(bays)
+    b.dispose()
+  }
+  assert.deepEqual(phases[0],phases[1])
+  assert.deepEqual(phases[0],phases[2])
+})

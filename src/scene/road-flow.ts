@@ -1,5 +1,6 @@
 import type {TrafficLane} from './road-traffic.ts'
 import type {RoadVehicle} from './road-models.ts'
+import {getBusRoute} from './bus-routes.ts'
 
 // Shared all-walk interval as at the Guro public health centre junction.
 // These are simulation timings, not city signal-controller data.
@@ -19,17 +20,38 @@ export function vehicleKind(lane:TrafficLane,id:number){
   let seed=Math.imul(lane.salt+lane.lane*2131+Math.imul(id,34123)+lane.sign*163,0x45d9f3b)
   seed=Math.imul(seed^(seed>>>16),0x45d9f3b)>>>0
   const r=seed%100
-  const kind:RoadVehicle=lane.bus&&r<9?(r<6?'blue':'green'):r>=94?'taxi':r>=62?'suv':'sedan'
+  // Illustrative mix, with delivery vehicles concentrated in the right lane.
+  const kind:RoadVehicle=lane.bus&&r<9?(r<6?'blue':'green'):
+    r>=94?'taxi':r>=64?'suv':r>=58?'van':r>=(lane.lane===0?50:56)?'truck':r>=35?'kia':'sedan'
   return {kind,seed}
 }
-type Driver={s:number;v:number;half:number;kind:RoadVehicle;seed:number}
+// Bumper clearance from the model centre, shared by queue and collision tests.
+export const vehicleHalf:Record<RoadVehicle,number>={
+  sedan:2.46,suv:2.46,taxi:2.46,kia:2.47,truck:2.60,van:2.65,blue:5.54,green:5.54
+}
+type Driver={s:number;v:number;half:number;kind:RoadVehicle;seed:number;route?:string}
 type Gate={stop:number;axis:number;clear:number}
 type Link={lane:TrafficLane;start:number;end:number}
 type Path={links:Link[];gates:Gate[];source?:Gate;drivers:Driver[];start:number;end:number;interval:number;spawn:number;speed:number}
 const start=(lane:TrafficLane)=>lane.sign>0?lane.offset:-lane.offset-lane.length
 function car(path:Path,id:number,s:number):Driver{
   const {kind,seed}=vehicleKind(path.links[0].lane,id)
-  return {s,v:path.speed,half:kind==='blue'||kind==='green'?5.54:2.46,kind,seed}
+  const vehicle:Driver={s,v:path.speed,half:vehicleHalf[kind],kind,seed}
+  // Choose from stops near the actual spawn position only once. A change
+  // of OSM edge, a stream update or a LOD switch must not repaint the bus.
+  if(kind==='blue'||kind==='green'){
+    const link=path.links.find(link=>s<link.end)??path.links.at(-1)!
+    const {x,z,dx,dz,q,sign}=link.lane
+    const d=sign>0?s-link.start:link.end-s
+    const px=x+dx*d-dz*q,pz=z+dz*d+dx*q
+    vehicle.route=getBusRoute(px,pz,kind,seed)
+    if(!vehicle.route){
+      const alternate=kind==='blue'?'green':'blue'
+      vehicle.route=getBusRoute(px,pz,alternate,seed)
+      if(vehicle.route)vehicle.kind=alternate
+    }
+  }
+  return vehicle
 }
 
 // Signed chainage increases in the direction of travel. Reconnect the
@@ -172,14 +194,14 @@ export class RoadFlow{
     }
     this.time=time
   }
-  each(visit:(lane:TrafficLane,t:number,kind:RoadVehicle,seed:number,braking:boolean)=>void){
+  each(visit:(lane:TrafficLane,t:number,kind:RoadVehicle,seed:number,braking:boolean,route?:string)=>void){
     for(const {drivers,links,speed} of this.paths){
       let i=links.length-1
       for(const car of drivers){
         while(i&&links[i].start>car.s)i--
         const {lane,start}=links[i]
         const t=Math.max(0,Math.min(1,(car.s-start)/lane.length))
-        visit(lane,lane.sign>0?t:1-t,car.kind,car.seed,car.v<speed*.64)
+        visit(lane,lane.sign>0?t:1-t,car.kind,car.seed,car.v<speed*.64,car.route)
       }
     }
   }

@@ -12,7 +12,7 @@ export function spans(c:Course){
     const length=b-a,mid=(a+b)/2
     if(c.track.han)return {a,b,mid,truss:false}
     if(c.line.code==='K7'){
-      // The upper road continues beyond the river to the tunnel mouth.
+      // The railway continues beyond the river to the tunnel mouth.
       const station=c.stations.find(s=>s.stop.name==='자양')
       if(station){
         const edge=station.d+c.dir*(station.half+3)
@@ -27,5 +27,13 @@ export function spans(c:Course){
     const size=truss?1236:length+.24*Math.min(170,length)
     return {a:mid-size/2,b:mid+size/2,mid,truss}
   })
+}
+// The road turns away before the south portal (OSM 1042090896).
+// The final open curve is estimated from 2:53–3:00 of GjxTana-niU.
+export function cheongdamRoofEnd(c:Course,span:{a:number,b:number}){
+  return (c.dir===1?span.b:span.a)-104*c.dir
+}
+export function coveredCheongdam(c:Course,d:number){
+  return c.line.code==='K7'&&spans(c).some(s=>s.a<=d&&d<=s.b&&c.dir*(d-cheongdamRoofEnd(c,s))<=0)
 }
 export const onTruss=(c:Course,d:number)=>spans(c).some(s=>s.truss&&s.a<d&&s.b>d)

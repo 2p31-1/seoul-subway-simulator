@@ -1,27 +1,44 @@
 import * as T from 'three'
 import {canvasMap,type Surfaces} from './materials.ts'
+import {commercialBody} from './road-commercial.ts'
+import {busTerminals} from './bus-routes.ts'
 
 // One draw per body type. Paint is the only part tinted per instance.
 // UV tiles for the sign, plate, head and tail lamps share the paint shader.
 const paint=-1,trim=0x19212b,rubber=0x191b20,chrome=0xbbc4ca,window=0x253948
-export type RoadVehicle='sedan'|'suv'|'taxi'|'blue'|'green'
+export type RoadVehicle='sedan'|'suv'|'taxi'|'blue'|'green'|'kia'|'truck'|'van'
+// Three 170×20 cells per row. Route subpanels reuse the same map and
+// emissive shader as the running lights, including when cars are batched.
+const terminals=Object.entries(busTerminals).filter(([,stops])=>stops[0]&&stops[1])
+const routes=new Map(terminals.map(([number],i)=>[number,i]))
+const atlasHeight=2048+20*Math.ceil(terminals.length/3)
+const destination=(stop:string)=>stop.replace(/(광역|버스)?환승센터$|공영차고지$/,'').split('.').filter(Boolean).pop()||stop
 export function fleetMaterial(kit:Surfaces){
   const key='Seoul road vehicles'
   if(kit.has(key))return kit.material(key)
-  const atlas=kit.keep(canvasMap(512,2048,c=>{
+  const atlas=kit.keep(canvasMap(512,atlasHeight,c=>{
+    c.fillStyle='#101817';c.fillRect(0,2048,512,atlasHeight-2048)
+    c.fillStyle='#ffed8c';c.font='bold 15px Seoul,sans-serif';c.textAlign='center'
+    terminals.forEach(([,stops],i)=>{
+      const from=destination(stops[0]),to=destination(stops[1])
+      c.fillText(from+' ↔ '+to,85+i%3*170,2048+Math.floor(i/3)*20+15,162)
+    })
     c.fillStyle='white';c.fillRect(0,0,512,2048)
     const sign=(i:number,text:string,ink:string,paper:string,font=49)=>{
       c.fillStyle=paper;c.fillRect(0,i*64,512,64)
       c.fillStyle=ink;c.textAlign='center';c.font='bold '+font+'px Seoul,sans-serif'
       c.fillText(text,256,i*64+49,490)
     }
-    sign(1,'605   개화동   ↔   후암동','#e6fe90','#101817')
-    sign(2,'5012   가산동   ↔   용산역','#dcff8a','#101817')
+    // A strip of individual LED glyphs keeps hundreds of local route
+    // numbers on the same atlas without baking a texture for every bus.
+    sign(1,'','#e6fe90','#101817',56)
+    for(let n=0;n<10;n++)c.fillText(String(n),51.2*(n+.5),64+52,42)
+    sign(2,'친환경 전기버스','#dcff8a','#101817')
     sign(3,'저상 전기버스    ♿','#f6faf9','#2161bf')
     sign(4,'친환경 전기버스    ♿','#ffffff','#58aa2a')
     sign(5,'서 울   TAXI','#1c2f51','#eeecca')
-    sign(6,'605','#e4ff90','#111c19')
-    sign(7,'5012','#e4ff90','#111c19')
+    sign(6,'하차','#f2f3ef','#101b2a',48)
+    sign(7,'빈 차','#ff6948','#0c1216',56)
     // Reflections and interior fittings share the atlas with the signs.
     // Draw only original shapes so the glass remains readable at mid range.
     for(let tile=8;tile<=10;tile++){
@@ -42,17 +59,23 @@ export function fleetMaterial(kit:Surfaces){
         for(const x of [38,456])c.fillRect(x,0,7,52)
         c.fillStyle='#637480';c.fillRect(323,32,68,18)
         c.fillStyle='#1b2835';c.beginPath();c.ellipse(363,34,18,6,0,0,7);c.fill();c.fillRect(331,39,64,12)
-        c.lineWidth=3;c.strokeStyle='#09131d'
-        for(const x of [114,398]){
-          c.beginPath();c.moveTo(x,59);c.lineTo(256,24);c.stroke()
-          c.beginPath();c.moveTo(x,55);c.lineTo(256,20);c.stroke()
-        }
       }else{
         c.fillStyle='#111d26b8';c.fillRect(0,45,512,19)
         c.fillRect(120,37,86,14);c.fillRect(305,37,86,14)
         if(tile===9){
-          c.fillStyle='#93aaa6';c.fillRect(0,14,512,2)
+          c.fillStyle='#c9d6d2';c.fillRect(0,8,512,2)
+          c.fillStyle='#93aaa6';c.fillRect(0,14,512,1)
           c.fillStyle='#e7c75d90';c.fillRect(360,17,7,40)
+          c.strokeStyle='#b3c3c0';c.lineWidth=2
+          for(const x of [64,162,260,358,456]){
+            c.beginPath();c.moveTo(x,14);c.lineTo(x,18)
+            c.moveTo(x-14,22);c.lineTo(x,18);c.lineTo(x+14,22);c.closePath();c.stroke()
+          }
+          c.fillStyle='#12212aba'
+          for(const x of [148,343]){
+            c.beginPath();c.ellipse(x,36,22,5,0,0,Math.PI*2);c.fill()
+            c.beginPath();c.ellipse(x,44,32,6,0,0,Math.PI*2);c.fill()
+          }
         }
       }
       c.fillStyle='#bfcfd921';c.beginPath();c.moveTo(-80,0);c.lineTo(342,0);c.lineTo(512,58);c.lineTo(385,58);c.fill()
@@ -89,7 +112,7 @@ export function fleetMaterial(kit:Surfaces){
         ['서울 70 사 5631','서울 74 사 1294','서울 31 아 3286','서울 33 사 7192'][i-4]
       sign(n,plate,'#1a222a',i<4?'#eeeee6':'#edbc40',55)
     }
-    for(const n of [1,2,6,7]){
+    for(const n of [1,2]){
       // The dark gutters between cells remain legible on the bus blinds.
       c.fillStyle='#090d123a'
       for(let x=0;x<512;x+=3)c.fillRect(x,n*64,1,64)
@@ -98,7 +121,7 @@ export function fleetMaterial(kit:Surfaces){
   }))
   const material=new T.MeshStandardMaterial({map:atlas,vertexColors:true,roughness:.4,metalness:.19})
   material.onBeforeCompile=shader=>{
-    shader.vertexShader='attribute vec2 finish; varying float lamp;\n'+shader.vertexShader.replace('#include <color_vertex>',`
+    shader.vertexShader='attribute vec2 finish; varying float lamp; varying float enamel;\n'+shader.vertexShader.replace('#include <color_vertex>',`
       vColor=vec4(1.);
       #ifdef USE_COLOR
         vColor.rgb=color;
@@ -112,22 +135,29 @@ export function fleetMaterial(kit:Surfaces){
           float id=fract(dot(instanceColor.rgb,vec3(193.3,71.9,103.)));
           float source=-finish.y;
           float slot=source==11.?24.+floor(id*4.):source==12.?28.+floor(id*2.):30.+floor(id*2.);
-          vMapUv.y+=(source-slot)/32.;
+          vMapUv.y+=(source-slot)*64./${atlasHeight}.;
         }
       #endif
       lamp=finish.y<=-10.?0.:finish.y;
+      enamel=finish.x;
     `)
-    shader.fragmentShader='varying float lamp;\n'+shader.fragmentShader
+    shader.fragmentShader='varying float lamp; varying float enamel;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         if(lamp<0.)roughnessFactor=.18;
+        if(enamel>0.)roughnessFactor=.29;
       `)
       .replace('#include <emissivemap_fragment>', `
         totalEmissiveRadiance+=diffuseColor.rgb*max(lamp,0.);
-        if(lamp<0.){
+        if(lamp < -1.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.43,.39,.32);
+        if(lamp<0.||enamel>0.){
           vec3 sight=normalize(vViewPosition);
           float edge=pow(1.-abs(dot(normal,sight)),3.);
           float sky=smoothstep(-.17,.42,inverseTransformDirection(reflect(-sight,normal),viewMatrix).y);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.36,.47),(.15+.39*edge)*sky);
+          // Modulate the reflected band by illumination through the
+          // diffuse term, so a dark road never self-lights the clear coat.
+          vec3 tint=lamp<0.?vec3(.24,.36,.47):vec3(.54,.62,.71);
+          float gain=lamp<0.?.15+.39*edge:.035+.183*edge;
+          diffuseColor.rgb=mix(diffuseColor.rgb,tint,gain*sky);
         }
       `)
   }
@@ -138,31 +168,36 @@ export function fleetMaterial(kit:Surfaces){
 
 // +Z is the front bumper. Vehicles travel on the right; the boarding
 // doors are therefore on local -X and the driver sits on local +X.
-export function roadBody(kind:RoadVehicle,distant=false){
+export type Point=[number,number,number]
+export function roadKit(distant=false,bus=false){
   const positions:number[]=[],colors:number[]=[],index:number[]=[],uv:number[]=[],finish:number[]=[]
-  type Point=[number,number,number]
   const color=new T.Color()
   const panel=(a:Point,b:Point,c:Point,d:Point,col:number,lamp=0,tile=0)=>{
     const i=positions.length/3
     if(col===window&&!distant&&!tile){
-      tile=kind==='blue'||kind==='green'?9:10
+      tile=bus?9:10
       col=0xb9c9d3
     }
-    if(tile>=8&&tile<=10)lamp=-1
+    if(tile>=8&&tile<=10)lamp=tile===9?-2:-1
     if(tile>=11&&tile<=13)lamp=-tile
+    const endpoint=tile>=42?tile-42:-1
+    const digit=tile>=32&&tile<42?tile-32:-1
+    if(digit>=0)tile=1
     color.setHex(col===paint?0xffffff:col)
     positions.push(...a,...b,...c,...d)
     for(let j=0;j<4;j++){
-      const light=(j<2&&(col===paint||col===0x185ec1||col===0x5eb430))?.68:1
+      const light=(j<2&&a[1]<d[1]&&(col===paint||col===0x185ec1||col===0x5eb430))?.83:1
       colors.push(color.r*light,color.g*light,color.b*light)
       finish.push(col===paint?1:0,lamp)
-      uv.push(j===0||j===3?.01:.99,1-(tile+(j<2?.97:.03))/32)
+      const u=j===0||j===3?.01:.99
+      if(endpoint>=0)uv.push((endpoint%3+u)*170/512,1-(2048+Math.floor(endpoint/3)*20+(j<2?19:1))/atlasHeight)
+      else uv.push(digit<0?u:(digit+u)/10,1-(tile+(j<2?.97:.03))*64/atlasHeight)
     }
     index.push(i,i+1,i+2,i,i+2,i+3)
   }
   // A tapered belt between rectangular cross sections. Roof and glass
   // follow the sloped A and C pillars, including the longer SUV hatch.
-  const belt=(col:number,lo:number,w:number,b:number,f:number,hi:number,W=w,B=b,F=f)=>{
+  const belt=(col:number,lo:number,w:number,b:number,f:number,hi:number,W=w,B=b,F=f,cap=true)=>{
     // Rounded changes in plan between the front, flanks and tail.
     // Preserve a full-width centre pane on glass and bevel the pillars.
     const radius=distant?0:Math.min(Math.min(w,W)*.24,Math.min(f-b,F-B)*.28,col===window?.105:.154)
@@ -183,8 +218,11 @@ export function roadBody(kind:RoadVehicle,distant=false){
       const k=(i+1)%low.length
       const pillar=col===window&&radius&&k%4!==0
       panel(low[k],low[i],high[i],high[k],pillar?trim:col)
+      if(!cap)continue
       // Triangle fan at the top, with no repeated diagonal.
-      if(i%2===0)panel(high[(i+2)%low.length],high[i+1],high[i],[0,hi,(F+B)*.5],col)
+      if(!radius){
+        if(i===0)panel(high[3],high[2],high[1],high[0],col)
+      }else if(i%2===0)panel(high[(i+2)%low.length],high[i+1],high[i],[0,hi,(F+B)*.5],col)
     }
   }
   const end=(z:number,x:number,y:number,w:number,h:number,col:number,light=0,tile=0)=>{
@@ -200,21 +238,61 @@ export function roadBody(kind:RoadVehicle,distant=false){
     const sign=Math.sign(x),n=16
     const point=(a:number,size:number,offset:number):Point=>[x+sign*offset,r+Math.cos(a)*size,z+Math.sin(a)*size]
     for(let j=0;j<n;j++){
-      const a=j*Math.PI*2/n,b=(j+1)*Math.PI*2/n
-      panel(point(a,r,0),point(b,r,0),point(b,r,-.22),point(a,r,-.22),rubber)
+      const a=sign*j*Math.PI*2/n,b=sign*(j+1)*Math.PI*2/n
+      panel(point(b,r,0),point(a,r,0),point(a,r,-.22),point(b,r,-.22),rubber)
       panel(point(a,r,0),point(b,r,0),point(b,.62*r,.015),point(a,.62*r,.015),rubber)
       panel(point(a,.62*r,.015),point(b,.62*r,.015),point(b,.26*r,.03),point(a,.26*r,.03),j%2?0xaaaead:0x495057)
-      panel(point(a,.26*r,.03),point(b,.26*r,.03),point(b,0,.04),point(a,0,.04),chrome)
+      if(j%2===0)panel(point(a,.26*r,.03),point(b,.26*r,.03),point(2*b-a,.26*r,.03),point(a,0,.04),chrome)
     }
   }
   const oval=(x:number,y:number,z:number,rx:number,ry:number,col:number,light=0)=>{
-    const pos=(j:number):Point=>[x+rx*Math.cos(j*Math.PI/5),y+ry*Math.sin(j*Math.PI/5),z]
+    const pos=(j:number):Point=>[x+rx*Math.cos(j*Math.PI/5),y+Math.sign(z)*ry*Math.sin(j*Math.PI/5),z]
     for(let i=0;i<10;i+=2)panel(pos(i),pos(i+1),pos(i+2),[x,y,z],col,light)
+  }
+  const complete=()=>{
+    const geometry=new T.BufferGeometry()
+    geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+    geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+    geometry.setAttribute('finish',new T.Float32BufferAttribute(finish,2))
+    geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    geometry.setIndex(index);geometry.computeVertexNormals()
+    return geometry
+  }
+  return {panel,belt,end,side,wheel,oval,paint,trim,rubber,chrome,window,complete}
+}
+
+export function roadBody(kind:RoadVehicle,distant=false,route?:string){
+  if(kind==='kia'||kind==='truck'||kind==='van')return commercialBody(kind,distant)
+  const {panel,belt,end,side,wheel,oval,complete}=roadKit(distant,kind==='blue'||kind==='green')
+  // Reflect +X trim with the triangle winding reversed on the passenger side.
+  const pair=(a:Point,b:Point,c:Point,d:Point,color:number,lamp=0)=>{
+    const flip=([x,y,z]:Point):Point=>[-x,y,z]
+    panel(a,b,c,d,color,lamp)
+    panel(flip(b),flip(a),flip(d),flip(c),color,lamp)
+  }
+  const arch=(x:number,z:number,r:number,width:number,color:number,n:number)=>{
+    const rim=(i:number,e:number):Point=>[x,r+Math.sin(i*Math.PI/n)*e,z+Math.cos(i*Math.PI/n)*e]
+    for(let i=0;i<n;i++)pair(rim(i,r),rim(i+1,r),rim(i+1,r+width),rim(i,r+width),color)
   }
   if(kind==='blue'||kind==='green'){
     // Roof battery fairing, paired curbside doors and black window band,
     // based on https://www.etnews.com/20220418000180
     const blue=kind==='blue',body=blue?0x185ec1:0x5eb430
+    const number=route&&/^\d{3,4}$/.test(route)?route:''
+    const blind=(face:number,y:number,width:number,height:number,z=0)=>{
+      const front=face>5,edge=Math.abs(face)<2
+      const label=(x:number,w:number,tile:number,light:number)=>{
+        if(edge)side(face,z-Math.sign(face)*x,y,w,height,0xffffff,light,tile)
+        else end(face,Math.sign(face)*x,y,w,height,0xffffff,light,tile)
+      }
+      if(distant)return
+      if(!number){label(0,width,2,.61);return}
+      const endpoints=front?routes.get(number):undefined
+      const step=Math.min(height*.73,width/number.length)
+      const left=endpoints!==undefined?-width/2:-step*number.length/2
+      for(let j=0;j<number.length;j++)label(left+(j+.5)*step,step,32+Number(number[j]),1.34)
+      if(endpoints!==undefined)label(step*number.length/2,width-number.length*step,42+endpoints,.93)
+    }
     belt(body,.29,1.15,-5.36,5.35,.46,1.22,-5.42,5.42)
     belt(body,.46,1.22,-5.42,5.42,1.29)
     // Bow the windscreen surround and carry the roof cap up to the
@@ -231,6 +309,22 @@ export function roadBody(kind:RoadVehicle,distant=false){
       end(5.43,0,.967,2.299,.157,trim)
       end(5.443,0,1.16,1.108,.069,0xffffff,.06,19)
       end(5.437,0,.353,1.247,.024,rubber)
+      for(const axle of [-3.28,2.47])arch(1.254,axle,.53,.072,0x202228,12)
+      // The lower windscreen corners taper into the blue/green cheek
+      // panels. The black insert above each fog lamp wraps round the side.
+      pair([.777,.424,5.43],[1.137,.424,5.43],[1.167,.932,5.418],[.684,.821,5.43],trim)
+      pair([1.137,.424,5.43],[1.22,.5,5.258],[1.22,1.005,5.258],[1.167,.932,5.418],trim)
+      pair([.677,1.123,5.445],[1.127,1.123,5.445],[1.127,1.696,5.41],[1.045,1.366,5.434],body)
+      pair([.677,1.123,5.446],[.767,1.312,5.441],[1.04,1.458,5.426],[1.073,1.399,5.43],trim)
+      pair([.854,.439,5.441],[.879,.439,5.441],[.635,.964,5.441],[.621,.964,5.441],0x233043)
+      // Mirror housings have depth so the return face remains visible.
+      pair([1.058,2.742,5.31],[1.392,2.742,5.465],[1.392,2.852,5.465],[1.058,2.852,5.31],trim)
+      pair([1.29,2.173,5.494],[1.466,2.209,5.494],[1.466,2.735,5.494],[1.29,2.818,5.494],trim)
+      pair([1.466,2.209,5.494],[1.466,2.236,5.32],[1.466,2.735,5.32],[1.466,2.735,5.494],trim)
+      pair([1.466,2.236,5.32],[1.29,2.173,5.32],[1.29,2.818,5.32],[1.466,2.735,5.32],window)
+      // Three-dimensional counter-rotating wiper arms over the glass.
+      pair([.657,1.242,5.455],[.688,1.27,5.455],[.102,2.008,5.417],[.081,1.971,5.417],rubber)
+      pair([.35,1.659,5.449],[.368,1.682,5.449],[.063,2.276,5.404],[.042,2.253,5.404],trim)
     }
     for(const s of [-1,1]){
       const n=distant?1:8
@@ -243,23 +337,11 @@ export function roadBody(kind:RoadVehicle,distant=false){
         side(1.246*s,2.621,1.161,.85,.143,0xf5f2e7)
         if(s>0)side(1.247,3.982,.573,1.424,.576,0xffffff,0,blue?16:17)
         end(5.367,.885*s,2.857,.267,.057,0xecf2ef,.68)
-        for(const axle of [-3.28,2.47]){
-          for(let i=0;i<12;i++){
-            const arch=(j:number,r:number):Point=>[s*1.252,.53+Math.sin(j*Math.PI/12)*r,axle+Math.cos(j*Math.PI/12)*r]
-            panel(arch(i,.51),arch(i+1,.51),arch(i+1,.622),arch(i,.622),0x21242b)
-          }
-        }
         for(const z of [-4.98,-2.55,1.37,4.89])side(1.247*s,z,.57,.13,.067,0xfba436,.63)
         for(const z of [-2.45,-1.28,1.34,3.35])side(1.246*s,z,.56,.022,.73,0x0d3669)
         for(let j=0;j<5;j++)side(s*1.246,-4.61,.64+j*.058,1.03,.031,trim)
-        // Convex mirror and mounting arm.
-        panel([s*1.06,2.78,5.32],[s*1.39,2.78,5.46],[s*1.39,2.89,5.46],[s*1.06,2.89,5.32],trim)
-        end(5.48,s*1.39,2.17,.18,.65,trim)
-        end(5.49,s*1.39,2.24,.14,.07,0xf7a532,.5)
-        panel([1.163*s,.425,5.434],[.881*s,.459,5.434],[.733*s,.864,5.434],[1.162*s,.974,5.434],trim)
+        end(5.498,s*1.39,2.24,.14,.07,0xf7a532,.5)
         for(let j=0;j<7;j++)end(5.453,s*(.674+.068*j),1.035,.029,.025,0xf4f6f7,1.63)
-        panel([.83*s,.472,5.441],[.84*s,.467,5.441],[.62*s,1.006,5.441],[.601*s,1.007,5.441],0x1b3056)
-        panel([.693*s,1.144,5.447],[1.124*s,1.146,5.447],[1.125*s,1.531,5.447],[1.061*s,1.348,5.447],body)
         for(const y of [.59,.81]){
           const cx=(y<.7?.991:.924)*s
           oval(cx,y,5.45,.092,.092,0x737e88)
@@ -267,12 +349,13 @@ export function roadBody(kind:RoadVehicle,distant=false){
         }
       }else end(5.44,.91*s,.56,.44,.13,0xf8f7e5,1.4)
       side(1.242*s,-3.64,1.02,3.04,.32,0xffffff,0,blue?3:4)
-      side(1.242*s,2.72,2.3,1.12,.4,0xffffff,.93,blue?6:7)
+      if(!distant)side(1.242*s,2.72,2.27,1.2,.45,0x101817)
+      blind(1.246*s,2.3,1.12,.4,2.72)
       side(1.24*s,0,.46,10.61,.085,0x262a2b)
       for(const z of [-3.28,2.47])wheel(s*1.27,z,.53)
       if(distant)end(5.44,.95*s,1.05,.46,.04,0xffe6b8,.8)
       end(-5.44,1.08*s,.57,.11,.63,0xec2221,.87)
-      side(s*1.39,5.37,2.22,.23,.47,trim)
+      if(distant)side(s*1.39,5.37,2.22,.23,.47,trim)
     }
     for(const z of [.14,4.48]){
       side(-1.25,z,.36,1.42,2.45,trim)
@@ -286,15 +369,19 @@ export function roadBody(kind:RoadVehicle,distant=false){
         side(-1.27,z,.382,1.27,.051,0xf3bd32)
       }
     }
-    side(-1.279,4.48,2.648,.56,.141,0xffffff,.11,23)
-    end(5.432,0,1.151,2.197,1.513,0xffffff,0,8)
+    if(!distant){
+      side(-1.279,4.48,2.648,.56,.141,0xffffff,.11,23)
+      side(-1.279,.14,2.648,.56,.141,0xffffff,.11,6)
+    }
+    panel([-1.071,1.265,5.439],[1.071,1.265,5.439],[1.039,2.449,5.396],[-1.039,2.449,5.396],0xffffff,0,8)
     end(5.45,0,.81,.79,.17,0xffffff,0,blue?14:15)
     if(!distant){
       oval(0,1.003,5.46,.119,.058,chrome)
       oval(0,1.003,5.47,.092,.04,trim)
     }
     end(5.44,0,1.123,2,.15,0x111a23)
-    end(5.443,0,2.441,1.987,.302,0xffffff,1.04,blue?1:2)
+    end(5.443,0,2.418,2.05,.359,0x101817)
+    blind(5.448,2.441,1.987,.302)
     // Rear engine hatch, roof ventilation and reflective corner strips.
     if(!distant){
       end(-5.44,0,1.27,2.28,.21,body)
@@ -307,54 +394,91 @@ export function roadBody(kind:RoadVehicle,distant=false){
       }
     }
     end(-5.43,0,1.52,2.1,1.03,window)
-    end(-5.44,0,2.32,1.4,.31,0xffffff,.91,blue?6:7)
+    end(-5.44,0,2.29,1.42,.37,0x101817)
+    blind(-5.445,2.32,1.4,.31)
     for(const s of [-1,1])end(s*5.45,0,.51,.54,.199,0xffffff,0,12)
     for(let i=0;i<4;i++)end(-5.44,0,.86+i*.1,1.6,.047,trim)
   }else{
-    // Proportions and lamp arrangements referenced from Hyundai Korea's
-    // Sonata Taxi and Santa Fe exterior catalogues.
+    // Lamp and body studies (not factory meshes)
+    // https://www.hyundai.com/kr/ko/e/vehicles/sonata-taxi/intro
+    // https://www.hyundai.com/kr/ko/e/vehicles/santafe/intro
+    // https://commons.wikimedia.org/wiki/File:2014_Hyundai_Sonata_(YF)_LPi_Taxi_by_seoul.JPG
     const suv=kind==='suv',taxi=kind==='taxi'
-    const h=suv?1.69:1.421,rear=suv?-2.061:-1.07,hood=suv?1.11:1.014,waist=suv?1.033:.882
+    const h=suv?1.69:1.386,rear=suv?-2.061:-.981,hood=suv?1.11:1.086,waist=suv?1.033:.866
     if(!distant){
-      belt(trim,.118,.817,-2.13,2.14,.198,.867,-2.241,2.267)
-      belt(paint,.198,.867,-2.241,2.267,.35,.928,-2.335,2.36)
-      belt(paint,.35,.928,-2.335,2.36,.59,.941,-2.345,2.36)
+      belt(trim,.118,.817,-2.13,2.14,.198,.867,-2.241,2.267,false)
+      belt(paint,.198,.867,-2.241,2.267,.35,.928,-2.335,2.36,false)
+      belt(paint,.35,.928,-2.335,2.36,.59,.941,-2.345,2.36,false)
     }else belt(paint,.149,.851,-2.23,2.19,.59,.941,-2.345,2.36)
-    belt(paint,.59,.941,-2.345,2.36,suv?.91:.715,.928,-2.314,2.323)
+    belt(paint,.59,.941,-2.345,2.36,suv?.91:.715,.928,-2.314,2.323,false)
     belt(paint,suv?.91:.715,.928,-2.314,2.323,waist,.881,-2.18,1.36)
-    belt(window,waist,.867,suv?-2.163:-1.92,hood,h,.715,rear,.34)
-    belt(paint,h,.722,rear,.36,h+.064,.637,rear+.127,.24)
+    belt(window,waist,.867,suv?-2.163:-1.986,hood,h,.715,rear,.34,false)
+    if(suv||distant)belt(paint,h,.722,rear,.36,h+.064,.637,rear+.127,.24)
+    else{
+      belt(paint,h,.723,rear,.36,h+.042,.668,-.87,.264,false)
+      belt(paint,h+.042,.668,-.87,.264,h+.067,.545,-.721,.124)
+    }
+    // Sloping window rubbers and the upper return on each door.
+    for(const [base,top,width,color] of [[hood,.34,.047,paint],[-.211,-.306,.054,trim],
+        [suv?-2.13:-1.946,rear,suv?.06:.132,paint]]){
+      pair([.875,waist,base+width],[.875,waist,base-width],[.723,h,top-width],[.723,h,top+width],color)
+    }
     if(!distant){
-      for(const s of [-1,1]){
-        side(s*.944,.18,.56,2.26,.022,suv?rubber:chrome)
-        side(s*.885,-.39,waist-.017,2.43,.024,chrome)
-        for(const z of [-1.12,.025])side(s*.914,z,waist-.13,.183,.044,chrome)
-        panel([s*.841,waist+.011,.695],[s*1.057,waist+.048,.696],[s*1.064,waist+.156,.692],[s*.871,waist+.126,.696],paint)
-        side(s*1.057,.71,waist+.048,.147,.11,trim)
-        end(.723,s*.986,waist+.086,.147,.018,0xf6f4ea)
-        for(const z of [-.19,.92])side(s*.943,z,.258,.015,.319,trim)
-        if(suv){
-          side(s*.631,-.79,h+.093,2.38,.061,chrome)
-          side(s*.949,.01,.188,2.22,.133,rubber)
-        }
+      if(suv){
+        pair([.875,waist,-1.13],[.875,waist,-1.222],[.723,h,-1.222],[.723,h,-1.13],trim)
+        pair([.614,h+.051,.219],[.614,h+.051,-1.926],[.614,h+.128,-1.884],[.614,h+.128,.08],chrome)
+        pair([.568,h+.129,.08],[.614,h+.129,.08],[.614,h+.129,-1.884],[.568,h+.129,-1.884],trim)
+        end(-2.133,0,h-.042,1.48,.089,trim)
+        end(-2.138,0,h-.026,.569,.034,0xc71c27,.57)
+      }else{
+        // Lip spoiler and lower recess on the boot.
+        belt(paint,.824,.742,-2.231,-2.016,.884,.71,-2.302,-2.022)
+        end(-2.348,0,.457,.792,.039,0x4d5152)
       }
-      end(2.371,0,.231,1.473,.278,0xffffff,0,18)
-      end(-2.353,0,.455,.85,.018,chrome)
-      oval(0,suv?.839:.727,-2.331,.076,.037,chrome)
-      if(suv)end(-2.133,0,h-.042,1.48,.089,trim)
+      for(const z of [-1.46,1.44])arch(.95,z,suv?.38:.334,suv?.065:.029,suv?rubber:paint,12)
+      // Recessed door shut lines follow the side pressings.
+      for(const z of [-.21,.93]){
+        pair([.945,.354,z+.007],[.945,.354,z-.007],[.947,.59,z-.007],[.947,.59,z+.007],0x46494d)
+        pair([.947,.59,z+.007],[.947,.59,z-.007],[.932,suv?.91:.715,z-.007],[.932,suv?.91:.715,z+.007],0x46494d)
+        pair([.932,suv?.91:.715,z+.007],[.932,suv?.91:.715,z-.007],[.887,waist,z-.007],[.887,waist,z+.007],0x46494d)
+      }
+      pair([.886,waist-.009,1.046],[.886,waist-.009,suv?-2:-1.884],[.881,waist+.014,suv?-2:-1.884],[.881,waist+.014,1.046],chrome)
+      pair([.84,waist+.011,.695],[1.044,waist+.048,.696],[1.064,waist+.156,.692],[.871,waist+.126,.696],paint)
+      pair([1.044,waist+.048,.696],[1.044,waist+.048,.561],[1.064,waist+.156,.561],[1.064,waist+.156,.692],trim)
+      pair([1.044,waist+.048,.561],[.866,waist+.048,.561],[.866,waist+.156,.561],[1.064,waist+.156,.561],window)
+      pair([.871,waist+.126,.696],[1.064,waist+.156,.692],[1.064,waist+.156,.561],[.866,waist+.156,.561],paint)
+      for(const s of [-1,1]){
+        side(s*.944,0,.363,2.11,.021,suv?rubber:chrome)
+        for(const z of [-1.09,-.018]){
+          side(s*.928,z,waist-.139,.196,.045,trim)
+          side(s*.934,z,waist-.125,.182,.031,chrome)
+        }
+        end(.723,s*.986,waist+.086,.147,.018,0xf6f4ea)
+        if(suv)side(s*.949,.01,.188,2.22,.133,rubber)
+      }
+      const grille=suv?.72:.804
+      panel([-grille,.214,2.356],[grille,.214,2.356],[.553,.538,2.373],[-.553,.538,2.373],0xffffff,0,18)
+      // Hood press lines converge towards the lamps.
+      const edge=suv?.91:.715
+      pair([.611,edge+.006,2.32],[.645,edge+.006,2.32],[.771,waist+.008,1.355],[.752,waist+.008,1.355],paint)
+      pair([.645,edge+.006,2.32],[.679,edge+.001,2.32],[.803,waist+.001,1.355],[.771,waist+.008,1.355],paint)
+      end(-2.353,0,.303,1.41,.037,trim)
+      oval(0,suv?.839:.751,-2.337,.076,.037,chrome)
+      oval(0,suv?.839:.751,-2.341,.057,.022,trim)
+      end(-2.348,0,.557,1.69,.137,0x261d22)
+      end(-2.374,0,.591,.883,.016,0x21232a)
+      if(!suv){
+        pair([.472,.362,2.377],[.848,.44,2.365],[.858,.591,2.365],[.59,.578,2.374],trim)
+        pair([.672,.264,2.357],[.836,.313,2.358],[.858,.591,2.365],[.826,.439,2.366],0x1e252e)
+        pair([.572,.381,2.378],[.829,.453,2.369],[.831,.473,2.369],[.57,.403,2.378],chrome)
+      }else{
+        pair([.752,.245,2.362],[.835,.245,2.362],[.835,.538,2.364],[.752,.538,2.364],trim)
+        end(2.359,0,.223,1.51,.038,chrome)
+        end(-2.333,0,.753,.897,.041,chrome)
+      }
     }
     for(const s of [-1,1]){
-      const x=s*.875,X=s*.723
-      for(const [lower,upper] of [[hood,.34],[-.21,-.21],[suv?-2.13:-1.89,rear]])
-        panel([x,waist,lower-.055],[x,waist,lower+.055],[X,h,upper+.05],[X,h,upper-.05],lower<0&&lower>-.5?trim:paint)
-      for(const z of [-1.46,1.44]){
-        const r=suv?.38:.334
-        wheel(s*.951,z,r)
-        if(!distant){
-          const ledge=(i:number,e:number):Point=>[s*.949,r+Math.sin(i*Math.PI/10)*e,z+Math.cos(i*Math.PI/10)*e]
-          for(let i=0;i<10;i++)panel(ledge(i,r+.008),ledge(i+1,r+.008),ledge(i+1,r+.047),ledge(i,r+.047),suv?rubber:paint)
-        }
-      }
+      for(const z of [-1.46,1.44])wheel(s*.951,z,suv?.38:.334)
       if(!distant)end(-2.346,s*.679,.297,.218,.044,0xa51d25,.41)
       if(suv){
         end(2.351,s*.714,.612,.331,.27,trim)
@@ -364,30 +488,30 @@ export function roadBody(kind:RoadVehicle,distant=false){
         for(const d of [-1,1])end(-2.372,s*.65+d*.195,.552,.055,.139,0xd61924,.78)
       }else{
         if(!distant){
-          end(2.372,s*.682,.41,.347,.153,trim)
-          end(2.376,s*.705,.421,.214,.047,0xfff6dd,.94)
+          for(let j=0;j<3;j++){
+            const z=2.381-.003*j,x=s*(.609+j*.079)
+            end(z,x,.471,.074,.077,0x617484)
+            end(z+.005,x,.484,.057,.047,0xfff6dd,1.02)
+          }
+          end(-2.37,.784*s,.518,.136,.038,0xd51629,.61)
         }
         end(-2.347,s*.823,.532,.059,.167,0xef1d29,.68)
       }
       end(-2.369,.644*s,.598,.455,.046,0xd51629,.69)
     }
     const lamp=suv?.717:.65,width=suv?1.097:1.735
-    end(2.352,0,lamp-.016,width,suv?.206:.074,suv?0xffffff:trim,0,suv?18:0)
+    end(2.352,0,lamp-(suv?.085:.016),width,suv?.231:.074,suv?0xffffff:trim,0,suv?18:0)
     end(2.356,0,lamp+(suv?.012:.007),width,.028,0xf9f6ec,1.58)
     end(-2.357,0,.611,.91,.028,suv?trim:0xe51c27,suv?0:.74)
     for(const s of [-1,1])end(s*2.384,0,.365,.501,.126,0xffffff,0,taxi?13:11)
     if(taxi){
-      for(const s of [-1,1])side(s*.95,.33,.419,.507,.145,0xffffff,0,22)
-      belt(0xebeee3,h+.075,.28,-.41,-.13,h+.29,.24,-.37,-.14)
-      end(-.42,0,h+.08,.5,.19,0xffffff,.8,5)
-      panel([-.24,h+.08,-.11],[.24,h+.08,-.11],[.24,h+.27,-.11],[-.24,h+.27,-.11],0xffffff,.61,5)
+      for(const s of [-1,1])side(s*.95,.33,.419,.597,.145,0xffffff,0,22)
+      belt(trim,h+.065,.314,-.41,-.137,h+.096,.302,-.399,-.14)
+      belt(0xebeee3,h+.096,.302,-.399,-.14,h+.237,.247,-.37,-.178)
+      end(-.406,0,h+.101,.511,.125,0xffffff,.62,5)
+      panel([-.252,h+.101,-.128],[.252,h+.101,-.128],[.226,h+.227,-.16],[-.226,h+.227,-.16],0xffffff,.68,5)
+      if(!distant)end(1.094,.451,waist+.007,.31,.098,0xffffff,1.01,7)
     }
   }
-  const geometry=new T.BufferGeometry()
-  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  geometry.setAttribute('finish',new T.Float32BufferAttribute(finish,2))
-  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  geometry.setIndex(index);geometry.computeVertexNormals()
-  return geometry
+  return complete()
 }

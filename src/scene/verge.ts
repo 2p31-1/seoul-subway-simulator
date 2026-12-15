@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {Batch,random,tint,type ProfilePoint} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
+import {gyeonguiBank,gyeonguiMargin,outerRail} from './gyeongui.ts'
 import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 
@@ -10,7 +11,7 @@ export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>>()
 // Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
 // estimated fractions of each station interval. Side is relative to that
 // recording, never to the driver's choice of local/express or direction.
-type Run=[from:number,to:number,side:-1|0|1,style:'grey'|'sand'|'mint'|'glass'|'concrete']
+type Run=[from:number,to:number,side:-1|0|1,style:'grey'|'sand'|'mint'|'glass'|'concrete'|'hood'|'stripe']
 const walls:Record<string,Run[]>={
   '인천 동인천':[[.66,.96,-1,'grey']],
   '동인천 도원':[[.2,.98,-1,'grey']],
@@ -64,6 +65,19 @@ const walls:Record<string,Run[]>={
   '천안 봉명':[[.07,.95,0,'glass']],
   '봉명 쌍용':[[.18,.77,-1,'glass'],[.55,.92,1,'grey']],
   '쌍용 아산':[[.08,.63,0,'glass']],
+  // K5031 (0XOtOw_jRxs 560–700 s), right side towards Seoul.
+  '월롱 금촌':[[.67,.94,1,'glass']],
+  '금촌 금릉':[[.08,.31,1,'glass']],
+  // OSM ways 402146077, 402156756, 402156761 and 407977627.
+  // The mapped wall runs are approximate, finish inferred.
+  '야당 탄현':[[.5,.67,-1,'grey']],
+  '탄현 일산':[[.24,.37,-1,'grey'],[.51,.88,-1,'grey']],
+  '대곡 능곡':[[.58,.79,-1,'grey']],
+  // KORAIL Rtw5IQgPVdw: yellow lower panels with angled glazing at
+  // 730 s, cream and teal stripes at 900–1030 s before Korea Aerospace.
+  '능곡 행신':[[.44,.7,-1,'hood']],
+  '행신 강매':[[.2,.79,-1,'sand']],
+  '강매 한국항공대':[[.08,.87,-1,'stripe']],
   // OSM barrier=wall + wall=noise_barrier, projected onto the adjacent tracks.
   '왕십리 청량리':[[.22,.4,1,'grey'],[.22,.37,-1,'grey']],
   '구리 도농':[[.51,.78,-1,'glass'],[.52,.75,1,'glass']],
@@ -109,10 +123,11 @@ function acousticPanel(b:Batch){
 }
 
 function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axis:(d:number)=>number){
-  const {a,z,style}=run,top=style==='mint'?3.5:style==='sand'?4.15:3.18
-  const x=(d:number)=>axis(d)+side*3.36
+  const {a,z,style}=run,top=style==='hood'?4.7:style==='stripe'?4.4:style==='mint'?3.5:style==='sand'?4.15:3.18
+  const x=(d:number)=>side*(Math.max(side*axis(d),outerRail(b.course,d,side))+(style==='hood'?3.87:3.36))
+  const base=outerRail(b.course,(a+z)/2,side)>6?-12:-1.58
   const sweep=(key:string,p:ProfilePoint[],color:number)=>b.sweep(key,a,z,p,color,2.6,2,x)
-  sweep('cement',[[-.17,-1.58,.28],[-.17,.28,.72],[.17,.28],[.17,-1.58,.28]],0xa49c8f)
+  sweep('cement',[[-.17,base,.28],[-.17,-.48,.52],[-.17,.28,.72],[.17,.28],[.17,-.48,.52],[.17,base,.28]],0xa49c8f)
   // Align panel joints to the wall, not the 60 m streaming boundaries.
   const joints=(pitch:number,draw:(d:number)=>void)=>{
     const count=Math.ceil((run.last-run.first)/pitch),span=(run.last-run.first)/count
@@ -132,9 +147,9 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
     joints(4,d=>b.box('base',d,x(d),1.18,.316,1.87,.029,0x767778))
     return
   }
-  const color={grey:0xb8b6ac,sand:0xc5af91,mint:0x468d74,glass:0xb1b6b4}[style]
+  const color={grey:0xb8b6ac,sand:0xc5af91,mint:0x468d74,glass:0xb1b6b4,hood:0xd5a135,stripe:0xc7b596}[style]
   // The Banghak panels have a clear viewing strip between two green bands.
-  const limit=style==='mint'?1.27:style==='glass'?top-1.27:top
+  const limit=style==='hood'?1.73:style==='mint'?1.27:style==='glass'?top-1.27:top
   const upper=style==='mint'?1.91:top
   const patina=(d:number,_x:number,y:number)=>.91+.06*Math.cos(d*.73)+.03*Math.cos(d*2.7)-.29*Math.exp(-y*1.8)
   const panel=(bottom:number,height:number,paint:number)=>{
@@ -145,18 +160,28 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
     }
     b.sweep(acousticPanel(b),a,z,profile,paint,2.3,1.1,x,patina)
   }
-  panel(.25,limit-.25,color)
+  if(style==='stripe'){
+    panel(.25,.98,color)
+    panel(1.23,1.02,0x2f6259)
+    panel(2.25,top-2.25,color)
+  }else panel(.25,limit-.25,color)
   if(upper<top)panel(upper,top-upper,0x6eaa54)
   if(limit<top){
     if(!b.kit.has('acrylic'))b.kit.set('acrylic',new T.MeshStandardMaterial({opacity:.27,transparent:true,roughness:.19,metalness:.21,depthWrite:false}))
     sweep('acrylic',[[0,limit],[0,upper]],0x7d9f9e)
     for(const y of [limit,upper])sweep('base',[[-.05,y-.04],[-.05,y],[.05,y],[.05,y-.04]],0x7d8381)
   }
+  if(style==='hood'){
+    sweep('acrylic',[[0,top],[-side*.48,top+.86]],0x92abad)
+    sweep('steel',[[-side*.54,top+.79],[-side*.54,top+.89],[-side*.42,top+.89]],0x656e68)
+    sweep('steel',[[-.036,3.14],[-.036,3.22],[.036,3.22],[.036,3.14]],0x686f6b)
+  }
   sweep('base',[[-.093,top-.085],[-.093,top],[.093,top],[.093,top-.085]],0x676968)
   joints(3,d=>{
     b.box('base',d,x(d),top/2,.174,top+.015,.103,0x676b69)
     b.box('steel',d,x(d)-side*.087,top/2,.025,top,.137,0x989e99)
     b.box('steel',d,x(d),.32,.255,.09,.26,0x605e57)
+    if(style==='hood')b.box('steel',d,x(d)-side*.24,top+.43,.13,1.02,.115,0x777d78,0,0,side*.509)
     if(limit<top)b.box('rubber',d,x(d),(upper+limit)/2,.037,upper-limit,.183,0x414544)
   })
 }
@@ -205,6 +230,11 @@ export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>num
   const runs=barriers(b.course,a-3,z+3).filter(run=>!run.side||run.side===side)
   for(const run of runs)if(run.a<z&&run.z>a)
     barrier(b,{...run,a:Math.max(a,run.a),z:Math.min(z,run.z)},side,axis)
+  const margin=gyeonguiMargin(b.course,(a+z)/2,side)
+  if(margin&&margin.kind!=='field'){
+    gyeonguiBank(b,a,z,side,axis,margin)
+    return true
+  }
   // Brambles on the cut slope outside the fence. Leave access to the
   // drainage walk and avoid shrubs poking through acoustic glazing.
   // Sample in fixed slots from the same station in both directions.
@@ -223,7 +253,7 @@ export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>num
     // vVKWyFbRGKY 8760–8970 s. Open views across the paddies between
     // two denser patches. Cover and station fractions are estimates.
     const dense=f>.24&&f<.43||f>.8&&f<.91
-    const threshold=dense?-.5:north?.54:.19
+    const threshold=dense?-.5:margin?.kind==='field'?.83:north?.54:.19
     if(Math.sin(s*.066+bank*3)+Math.sin(s*.31+bank)*.39<scrub()*.88+threshold)continue
     const plant=(offset:number,height:number,width:number)=>{
       // Same two straight grades as the open bank in way.ts.
@@ -248,4 +278,5 @@ export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>num
       grassClump(b,d,axis(d)+side*inner,-.31-(inner-1.72)*.13/.81,.09+rng()*.18,rng)
     }
   }
+  return false
 }

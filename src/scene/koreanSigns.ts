@@ -5,6 +5,8 @@ import {readings} from './signReadings.ts'
 
 type Ctx=CanvasRenderingContext2D
 const blue='#07559d',ink='#181f26',white='#fcfcf8',yellow='#ffd327'
+// As printed on the window board (Commons: Namwirye station 821.jpg).
+export const namwiryeReading='南慰礼   ナムイレ'
 // "Korail" and "Seoul" are the local faces preloaded by World. Prefer
 // Hangul-capable system fonts before the bundled Japanese glyphs.
 const system='"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR","NanumGothic"'
@@ -24,9 +26,10 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const s=st.stop,rail=isKorail(line,s.code,st.outside),nine=line.code.startsWith('K9')
   const modern=nine&&+s.code>=931,metro=/^K[1-4]/.test(line.code)
   const capsule=metro&&!rail||line.code.startsWith('Kd')&&!st.outside
-  const color=line.color,name=s.name,extra=readings[name]??''
-  const spaced=name.length===2?name.split('').join('  '):name
   const gangnam=line.code==='K2'&&s.code==='222'
+  const namwirye=line.code==='K8'&&s.code==='821'
+  const color=line.color,name=s.name,extra=namwirye?namwiryeReading:readings[name]??''
+  const spaced=name.length===2?name.split('').join('  '):name
   const kwangwoon=rail&&s.code==='119'
   function label(p:Ctx,t:string,x:number,y:number,size:number,w:number,c=ink,weight=700){
     p.font=weight+' '+size+'px '+stationFont(rail,t)
@@ -202,19 +205,20 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     p.fillStyle=rail?yellow:color;p.fillRect(188,243,1092,13)
   }
   function header(p:Ctx,side=1,prev?:Stop,next?:Stop){
-    // Gangnam and Kwangwoon University have directional door lintels.
+    // Directional door lintels include the adjacent station numbers.
     // Keep the fare gates and exit arrows on the suspended signs.
-    if(gangnam||kwangwoon){
+    if(gangnam||kwangwoon||namwirye){
       p.fillStyle=gangnam?'#f2f3f1':'#e7e8e3';p.fillRect(0,0,768,128)
-      p.fillStyle=color;p.fillRect(0,116,768,12)
-      badge(p,gangnam?290:481,48,25)
-      label(p,name,gangnam?408:371,33,46,146)
-      label(p,gangnam?s.en:'Kwangwoon Univ.',gangnam?408:371,72,21,170)
-      label(p,extra,gangnam?408:371,96,16,175,ink,500)
+      if(!namwirye){p.fillStyle=color;p.fillRect(0,116,768,12)}
+      badge(p,kwangwoon?481:290,48,25)
+      const middle=kwangwoon?371:408
+      label(p,name,middle,33,46,146)
+      label(p,kwangwoon?'Kwangwoon Univ.':s.en,middle,72,21,170)
+      label(p,extra,middle,96,16,175,ink,500)
       for(const [station,o] of [[prev,-side],[next,side]] as const){
         if(!station)continue
         const x=384+o*249,hue=station===next?ink:'#61656b'
-        badge(p,x+(gangnam?-63:63),53,18,station.code)
+        badge(p,x+(kwangwoon?63:-63),53,18,station.code)
         label(p,station.name,x,48,30,86,hue)
         label(p,station.en,x,76,17,126,hue,600)
         label(p,readings[station.name]??'',x,96,13,134,hue,500)
@@ -231,7 +235,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     label(p,name,301,66,73,278,rail?ink:white)
     label(p,s.en,596,64,45,270,rail?ink:white,500)
   }
-  return {board,pillar,exit,stationFace,header,platform,gangnamGuide,directional:gangnam||kwangwoon}
+  return {board,pillar,exit,stationFace,header,platform,gangnamGuide,directional:gangnam||kwangwoon||namwirye}
 }
 
 // Original square poster artwork for the paired wall frames. The route

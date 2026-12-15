@@ -1,6 +1,6 @@
 import {StationBoard} from './board.ts'
 import {FrontSide} from 'three'
-import {isKorail,koreanSigns,poster,stationFont} from './koreanSigns.ts'
+import {isKorail,koreanSigns,namwiryeReading,poster,stationFont} from './koreanSigns.ts'
 import type {Course,Platform} from '../course.ts'
 import {type Network,isToei,type Line,type Stop,mainCode} from '../lines.ts'
 import {canvasMap,font,latin,type Surfaces} from './materials.ts'
@@ -41,6 +41,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const ko=korean?koreanSigns(line,st,links):undefined
   const kh=line.code==='Kh'
   const gangnam=line.code==='K2'&&code==='222'
+  const namwirye=line.code==='K8'&&code==='821'
+  const square=gangnam||namwirye
   const make=(id:string,w:number,h:number,draw:(ctx:Ctx,w:number,h:number)=>void,brightness=.97)=>{
     const key=code+'_'+st.index+'_'+id
     keys.push(key)
@@ -64,21 +66,21 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   // Underground boards face the train from the left tunnel wall even
   // when the island and the passenger doors are on the opposite side.
   const direction=ko&&!st.outside?c.layoutSign(st.d):-c.doorSide(st)
-  // Gangnam has inset enamel boards with a dotted directional line,
-  // square corners and neighbouring station names below the station ID.
+  // Enamel boards at Gangnam and the window-mounted Namwirye station 821.jpg.
   const enamel=(p:Ctx,before:Stop|undefined,after:Stop|undefined)=>{
     p.fillStyle='#fbfaf6';p.fillRect(0,0,960,512)
     p.strokeStyle=line.color;p.lineWidth=17;p.strokeRect(14,14,932,484)
     disc(p,line,332,87,51,code)
-    text(p,'강  남',509,90,92,ink,210)
-    text(p,'Gangnam',480,168,46,ink,370)
-    text(p,'江南   カンナム',480,219,35,ink,380)
+    text(p,st.stop.name.split('').join(namwirye?' ':'  '),namwirye?554:509,90,92,ink,namwirye?305:210)
+    text(p,st.stop.en,480,168,46,ink,370)
+    text(p,namwirye?namwiryeReading:readings[st.stop.name],480,219,35,ink,380)
     p.strokeStyle=ink;p.lineWidth=7;p.setLineDash([7,9])
     p.beginPath();p.moveTo(100,274);p.lineTo(860,274);p.stroke();p.setLineDash([])
     p.fillStyle='#fbfaf6';p.beginPath();p.arc(480,274,14,0,2*Math.PI);p.fill();p.stroke()
     arrow(p,480+direction*380,274,direction<0?Math.PI:0,28,ink)
     for(const [stop,x] of [[before,480-direction*227],[after,480+direction*227]] as const){
       if(!stop)continue
+      if(namwirye)disc(p,line,x,274,27,stop.code)
       const color=stop===after?ink:'#777a77'
       text(p,stop.name.split('').join('  '),x,348,64,color,343)
       text(p,stop.en,x,412,32,color,404)
@@ -107,10 +109,10 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
       text(p,stop.en,x,220,34,col,371)
     }
   }
-  const name=make('name',gangnam?960:1536,gangnam?512:320,(p,w,h)=>{
+  const name=make('name',square?960:1536,square?512:320,(p,w,h)=>{
     const s=st.stop,side=direction
     if(yeoju)return endBoard(p,prev,next)
-    if(gangnam)return enamel(p,prev,next)
+    if(square)return enamel(p,prev,next)
     if(ko)return ko.board(p,side,prev,next)
     p.fillStyle=ivory;p.fillRect(0,0,w,h)
     p.fillStyle=dark;p.fillRect(0,203,w,118)
@@ -135,7 +137,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   })
   // On the other track both the traveller and the board normal reverse.
   // Keep the stations in geographical order, with the arrow at the new head.
-  const opposite=ko?make('reverse',gangnam?960:1536,gangnam?512:320,p=>yeoju?endBoard(p,next,prev):gangnam?enamel(p,next,prev):ko.board(p,direction,next,prev)):name
+  const opposite=ko?make('reverse',square?960:1536,square?512:320,p=>yeoju?endBoard(p,next,prev):square?enamel(p,next,prev):ko.board(p,direction,next,prev)):name
   const nameFor=(other:boolean)=>other?opposite:name
   const pole=make('column',ko?384:256,ko?512:1024,(p,w,h)=>{
     if(ko)return ko.pillar(p)

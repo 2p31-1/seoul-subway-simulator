@@ -234,7 +234,7 @@ export class Skyline{
     const aboveWater=this.c.track.water?.some(([a,b])=>a-225<d&&d<b+220)
     this.land?.update(p.x,p.z,active,time)
     if(this.land){
-      streetLighting(this.kit,mode)
+      streetLighting(this.kit,mode,prefs.weather)
       if(this.kit.has('Seoul bark'))this.kit.material('Seoul bark').visible=prefs.terrain
     }
     if(active)this.distanceBlocks(p.x,p.z,mode)

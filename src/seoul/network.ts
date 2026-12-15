@@ -75,7 +75,7 @@ function openAir(line:string,code:string,name:string){
 }
 const crossings:Record<string,[number,number]>={
   '용산 노량진':[.309,.72],'강변 잠실나루':[.19,.78],'당산 합정':[.17,.71],
-  '팔당 운길산':[.8,.92],'운길산 양수':[.21,.74],'청라국제도시 영종':[.22,.67],
+  '팔당 운길산':[.8,.92],'운길산 양수':[.21,.74],
   // OSM ways 634647642 / 273311554 and 634647657 / 591313380 include
   // the dry approach. Allow for spans() extending each end by 20.4 m
   // and stop short of the nearer tunnel mouth on the reverse track.
@@ -99,6 +99,26 @@ function trace(legs:XY[][]){
   return {path,distances}
 }
 function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:boolean,type?:string):Track{
+  if(line.code==='K1G'&&dir===-1){
+    // The mapped switch bends across the north end of platform 6.
+    // Extend its tangent past the platform, then distribute the
+    // lateral shift over the approach. Rejoin the first full-length link.
+    const leg=legs[0],[[x,z],[u,v]]=leg
+    const index=leg.findIndex(([a,b])=>Math.hypot(a-x,b-z)>400)
+    if(index>1&&index+1<leg.length){
+      const [a,b]=leg[index],[m,n]=leg[index+1]
+      const initial=Math.hypot(u-x,v-z),final=Math.hypot(m-a,n-b)
+      const dx=(u-x)/initial,dz=(v-z)/initial
+      const straight=228,px=x+straight*dx,pz=z+straight*dz
+      const length=Math.hypot(a-px,b-pz)
+      const lead:XY[]=[[x,z]]
+      for(let i=0;i<24;i++){
+        const t=i/24,k=t*t*(3-2*t),entry=t*(1-t)**2*length,exit=t*t*(1-t)*length
+        lead.push([px+k*(a-px)+entry*dx-exit*(m-a)/final,pz+k*(b-pz)+entry*dz-exit*(n-b)/final])
+      }
+      legs=[[...lead,...leg.slice(index)],...legs.slice(1)]
+    }
+  }
   const {path,distances}=trace(legs)
   // At Yeoju the mapped stop nodes are near opposite ends of the
   // island. Locate the formation centres with room for the leading cab.
@@ -160,7 +180,11 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Gonjiam and Bubal use the centre pair, with a platform and an
     // outer siding on each side. Yeoju has one shared island.
     if(line.code==='Kh'&&(name==='곤지암'||name==='부발'))siding='inner'
-    const island=line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
+    const jangam=line.code==='K7'&&labels[j].code==='709'
+    const dobongsan=line.code==='K7'&&labels[j].code==='710'
+    const terminal=line.code==='Ke'&&['A10','A11'].includes(labels[j].code)
+    if(jangam||dobongsan||terminal)siding=undefined
+    const island=jangam||dobongsan?false:terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
       shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:islands.has(name)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
@@ -222,8 +246,30 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
         zones.push([d+gap*ratio,outside[j+1]?0:1,outside[j+1]?line.max:tunnelLimit])
       }
     }
-    const altitude=rail??ground+(name==='초월'?-4.8:outside[j]?6.5:line.code[1]==='o'?-45:-17)
-    profile.push([d,altitude,line.train.length*line.train.count/2+9])
+    const gwangmyeong=line.code==='K1G'&&labels[j].code==='P144-1'
+    const altitude=rail??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5:line.code[1]==='o'?-45:-17)
+    profile.push([d,altitude,gwangmyeong?300:line.train.length*line.train.count/2+9])
+    if(next&&line.code==='Ke'){
+      // Heights are estimates. Distances are measured from the same station
+      // on either track. spans() adds another 20.4 m at each abutment.
+      const approach=(station:string,start:number,end:number,levels:number[][])=>{
+        const forward=name===station,origin=forward?d:distances[j+1]
+        const at=(u:number)=>origin+(forward?u:-u)
+        const a=at(start+20.4),b=at(end-20.4)
+        water.push([Math.min(a,b),Math.max(a,b)])
+        for(const [u,y] of forward?levels:levels.reverse())profile.push([at(u),y,0])
+      }
+      const pair=[name,next.name]
+      if(pair.includes('마곡나루')&&pair.includes('디지털미디어시티')){
+        // OSM 484898237 / 484898240. The south portal is 382 m past
+        // the abutment. Leave the short covered section at Susaek intact.
+        approach('마곡나루',1397,3801,[[1016,7],[1400,16],[1870,22],[2600,22],[3800,19],
+          [5150,18],[5810,13],[6850,8]])
+      }
+      if(pair.includes('청라국제도시')&&pair.includes('영종')){
+        approach('청라국제도시',1670,6090,[[1670,21],[3650,39],[4200,39],[6090,24]])
+      }
+    }
     // The Chatancheon valley crosses a higher plain within this 8.6 km
     // station interval. Approximate from 64 m DEM samples and the bridge /
     // embankment transitions in the Yeoncheon cab ride. Distances are from
@@ -244,11 +290,13 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     }
     const noryangjin=name==='노량진'&&line.code.startsWith('K1')
     const gyeonginFast=noryangjin&&fast&&line.code==='K1'
-    const platform=line.code==='Kh'&&name==='부발'?(dir===1?3:2):noryangjin?(gyeonginFast?1:4)+(dir===1?0:1):
+    const platform=gwangmyeong?(dir===1?5:6):jangam?1:terminal&&labels[j].code==='A10'?(dir===1?1:2):
+      line.code==='Kh'&&name==='부발'?(dir===1?3:2):noryangjin?(gyeonginFast?1:4)+(dir===1?0:1):
       name==='용산'&&line.code.startsWith('K1')?(fast&&line.code==='K1'?3:5)+(dir===1?0:1):
       name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:dir===1?2:1
-    return {i,d,siding,parallel,src:i,side:(island||gyeonginFast&&dir===-1?1:-1) as Dir,layout:island?'island' as const:'side' as const,
-      ground,railZ:rail,platformDepth:ground-altitude,platform:String(platform),width:island?9:5.8}
+    return {i,d,siding,parallel,src:i,side:(jangam?dir:island||gyeonginFast&&dir===-1?1:-1) as Dir,
+      layout:jangam?'stacked' as const:island?'island' as const:'side' as const,
+      ground,railZ:rail,platformDepth:ground-altitude,platform:String(platform),width:jangam?3.2:island?9:5.8}
   })
   // Bound the slope of the eased curve, excluding both flat platform halves.
   // Clamp only the estimate used for rendering, retaining published railZ.

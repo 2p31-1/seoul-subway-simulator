@@ -1,6 +1,6 @@
 # 수도권 전철 주행 영상 관찰 기록
 
-[기존 자료 출처](../public/licenses/seoul.md)에 없는 영상에서 운전석 시야와 선로 주변을 대조할 수 있는 장면을 골랐다. 링크에 표시한 시간은 직접 확인한 표본 프레임의 재생 위치다. 영상 편집과 배속이 있어 운행 시간이나 거리를 뜻하지 않는다. 이 문서는 게임 반영 여부와 별개인 관찰 기록이며 영상과 추출 이미지는 포함하지 않는다.
+[기존 자료 출처](../public/licenses/seoul.md)를 보완하기 위해 운전석 시야와 선로 주변을 대조할 수 있는 장면을 골랐다. 링크에 표시한 시간은 직접 확인한 표본 프레임의 재생 위치다. 영상 편집과 배속이 있어 운행 시간이나 거리를 뜻하지 않는다. 이 문서는 게임 반영 여부와 별개인 관찰 기록이며 영상과 추출 이미지는 포함하지 않는다.
 
 화살표는 열차가 움직이는 방향이다. 후면 영상에서는 열차가 지나온 쪽을 본다. 좌우는 화면 기준이다. 역명과 운행 방향은 게시자의 제목·설명·자막을 따랐고 정확한 위치나 방향을 식별하기 어려운 경우 따로 표시했다.
 
@@ -15,7 +15,7 @@
 
 무궁화호 후면과 KTX 전면은 모두 노량진 쪽을 향한다. 두 영상에서 녹색 트러스가 시야를 둘러싸는 모습과 1호선 전면 영상의 회색 트러스를 구분한다. 영상만으로 교량별 운행 계통 전체나 선로 사이 거리를 확정할 수 없다.
 
-## 2~4·7호선 한강 횡단
+## 2~4호선 한강 횡단
 
 서울교통공사와 레일리즘이 함께 촬영한 운전실 전면 영상이다.
 
@@ -25,7 +25,28 @@
 | 2호선 강변 → 잠실나루 | [00:36](https://www.youtube.com/watch?v=CafPiUl1U5U&t=36s) 잠실철교의 양쪽 흰 난간과 오른쪽 롯데월드타워, [01:27](https://www.youtube.com/watch?v=CafPiUl1U5U&t=87s) 높은 방음벽 사이 곡선, [01:38](https://www.youtube.com/watch?v=CafPiUl1U5U&t=98s) 역 지붕 아래 반대편 열차. |
 | 3호선 압구정 → 옥수 | [00:28](https://www.youtube.com/watch?v=CTe_pWHEQHc&t=28s) 양쪽 도로 사이로 올라오는 선로, [00:50](https://www.youtube.com/watch?v=CTe_pWHEQHc&t=50s) 동호대교 노란 난간, [01:13](https://www.youtube.com/watch?v=CTe_pWHEQHc&t=73s) 노란 트러스, [01:46](https://www.youtube.com/watch?v=CTe_pWHEQHc&t=106s) 옥수역의 둥근 채광 지붕. |
 | 4호선 이촌 → 동작 | [00:16](https://www.youtube.com/watch?v=eJsz525ttzw&t=16s) 높은 측벽, [00:48](https://www.youtube.com/watch?v=eJsz525ttzw&t=48s) 동작대교 푸른 가로보와 아치, [01:42](https://www.youtube.com/watch?v=eJsz525ttzw&t=102s) 맞은편 열차, [01:53](https://www.youtube.com/watch?v=eJsz525ttzw&t=113s) 동작역의 휘어진 승강장과 지붕. 창 얼룩 때문에 작은 표지는 식별하기 어렵다. |
-| 7호선 청담 → 자양 | [00:12](https://www.youtube.com/watch?v=edpYCWUp4gI&t=12s) 오른쪽에서 합쳐지는 상부 도로, [00:37](https://www.youtube.com/watch?v=edpYCWUp4gI&t=37s) 청담대교 하부의 기울어진 지지대, [01:19](https://www.youtube.com/watch?v=edpYCWUp4gI&t=79s) 승강장 지붕, [01:28](https://www.youtube.com/watch?v=edpYCWUp4gI&t=88s) 벽면 채광창. 영상 설명의 역명은 뚝섬유원지다. |
+
+## 7호선 장암과 도봉산, 청담대교 양방향
+
+| 구간과 시점 | 화면에서 대조할 곳 |
+| --- | --- |
+| 장암 → 도봉산 전면 · 철도채널, 2023년 3월 | [00:35](https://www.youtube.com/watch?v=AOLjrHFUV-k&t=35s) 전차선 가로보 아래로 모이는 여러 선로, [00:59](https://www.youtube.com/watch?v=AOLjrHFUV-k&t=59s) 왼쪽 교행 열차, [01:22](https://www.youtube.com/watch?v=AOLjrHFUV-k&t=82s) 녹색 고가를 지나 오른쪽으로 휘는 선로, [02:57](https://www.youtube.com/watch?v=AOLjrHFUV-k&t=177s) 도봉산역 지붕 입구, [03:21](https://www.youtube.com/watch?v=AOLjrHFUV-k&t=201s) 승강장 끝의 좌곡선. |
+| 도봉산 → 수락산 방면 전면 · 같은 영상 | [03:44](https://www.youtube.com/watch?v=AOLjrHFUV-k&t=224s) 양옆 콘크리트 옹벽과 상단 가림판, [04:26](https://www.youtube.com/watch?v=AOLjrHFUV-k&t=266s) 깊어진 절개지 끝의 직사각형 터널 입구. |
+| 건대입구 → 자양 → 청담 방면 전면 · 철도채널, 2022년 10월 | [00:38](https://www.youtube.com/watch?v=GjxTana-niU&t=38s) 채광창이 있는 지상 구간, [01:09](https://www.youtube.com/watch?v=GjxTana-niU&t=69s) 자양역 승강장과 밝은 출구, [02:10](https://www.youtube.com/watch?v=GjxTana-niU&t=130s) 청담대교 상판 아래 양옆이 열린 구간, [02:56](https://www.youtube.com/watch?v=GjxTana-niU&t=176s) 상판 밖으로 나온 뒤의 오른쪽 곡선. |
+| 청담 → 자양 전면 · 서울교통공사와 레일리즘 | [00:12](https://www.youtube.com/watch?v=edpYCWUp4gI&t=12s) 오른쪽에서 선로 위로 이어지는 도로, [00:37](https://www.youtube.com/watch?v=edpYCWUp4gI&t=37s) 청담대교 하부의 기울어진 지지대, [00:54](https://www.youtube.com/watch?v=edpYCWUp4gI&t=54s) 왼쪽 고가와 오른쪽 아파트 단지, [01:19](https://www.youtube.com/watch?v=edpYCWUp4gI&t=79s) 승강장 지붕, [01:28](https://www.youtube.com/watch?v=edpYCWUp4gI&t=88s) 벽면 채광창. 영상 설명의 역명은 뚝섬유원지다. |
+
+철도채널 두 영상은 객실에서 운전실 너머를 촬영했다. 유리 무늬와 출입문 틀이 시야를 가려 세부 배선과 표지 판독에 한계가 있다. 장암 쪽 영상은 촬영 당시의 배치만 보여 준다.
+
+## 공항철도 신규 전동차 도입
+
+공항철도 공식 영상에서 운전대와 전방이 함께 보이는 장면은 **2025년 1월 3일 용유차량기지로 자력 운행한 초도편성**이다. 본선 시운전은 외부 촬영으로 확인했다. 본선 시운전 중 운전실에서 연속 촬영한 전방 영상은 확인하지 못했다.
+
+| 운행과 시점 | 화면에서 대조할 곳 |
+| --- | --- |
+| 2024년 12월 최고속도 주행 시험 · 공항철도 | [02:25](https://www.youtube.com/watch?v=Rr-qd-bRdO8&t=145s) 시험선 옆에서 본 청색 띠와 지붕 장비. 이 장면의 장소와 시험 종류는 영상 자막 기준이다. |
+| 2025년 1월 3일 용유차량기지 반입 · 공항철도 | [01:58](https://www.youtube.com/watch?v=PnVALjQA0xU&t=118s) 운전자 뒤에서 본 나란한 표시기 세 개와 노란 조작부, [02:03](https://www.youtube.com/watch?v=PnVALjQA0xU&t=123s) 야간 전방의 전조등이 비추는 자갈과 오른쪽 평행 선로·가로등, [02:22](https://www.youtube.com/watch?v=PnVALjQA0xU&t=142s) 외부에서 본 기지 진입 곡선과 조명탑. |
+| 자력 운행 장면을 담은 별도 편집본 · 공항철도 | [02:36](https://www.youtube.com/watch?v=Rr-qd-bRdO8&t=156s) 운전대 표시기, [02:37](https://www.youtube.com/watch?v=Rr-qd-bRdO8&t=157s) 전면창의 와이퍼와 터널 측벽 조명. 짧은 컷이라 터널의 정확한 위치는 미확인이다. |
+| 2025년 1월 10일 223편성 본선 시운전 · loveaselin | [00:15](https://www.youtube.com/watch?v=_XKAIfdnQ1o&t=15s) 검암 → 인천공항2터미널 열차의 영종~운서 구간 자막, [00:46](https://www.youtube.com/watch?v=_XKAIfdnQ1o&t=46s) 녹색 울타리와 도로가 나란한 구간의 전두부. 운행일과 편성은 게시자의 설명을 따랐다. |
 
 ## 지상역과 터널
 

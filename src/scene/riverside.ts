@@ -23,7 +23,8 @@ export function arakawa(c:Course,d:number){
 // water cells within 1.28 km of the Gapyeong and Yangsu crossings.
 export function waterLevel(c:Course,a:number,b:number){
   const code=c.line.code
-  const pool=code.startsWith('Kf')?54:code==='Kc'?28:code.startsWith('K')?5.7:1.4
+  const tidal=code==='Ke'&&c.frame((a+b)/2).x<-25000
+  const pool=tidal?0:code.startsWith('Kf')?54:code==='Kc'?28:code.startsWith('K')?5.7:1.4
   return Math.min(pool,Math.min(c.frame(a).y,c.frame(b).y)-2.85)
 }
 

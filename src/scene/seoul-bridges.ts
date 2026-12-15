@@ -2,33 +2,23 @@ import * as T from 'three'
 import {hanLayout} from './han.ts'
 import type {HanCrossing} from '../course.ts'
 import type {Batch} from './geometry.ts'
+import {cheongdamBridge} from './cheongdam.ts'
 import {gapAt} from './way.ts'
+import {jungangBridge} from './jungang.ts'
 
 // Model dimensions are visual estimates. The bridge axes follow the active track.
 export function seoulBridge(b:Batch,start:number,end:number){
   const c=b.course,code=c.line.code
+  if(code==='Ke')return b.finish() // Yeongjong is streamed with the guideway.
   if(c.track.han)return hanBridge(b,c.track.han)
-  const dongjak=code==='K4',upper=code==='K7'
+  if(code==='Kc'&&jungangBridge(b,start,end))return b.finish()
+  if(code==='K7')return cheongdamBridge(b,start,end)
+  const dongjak=code==='K4'
   const jamsil=code==='K2'&&c.frame(start).x>0
-  if(upper){
-    // Wing walls enclose the last few bays where the lower deck
-    // disappears into the Cheongdam portal, in either travel direction.
-    const portal=c.dir===1?end:start
-    for(const s of [-1,1]){
-      const shift=(d:number)=>gapAt(c,d)*.5+s*(4.91+Math.abs(d-portal)*.028)
-      const tip=portal-84*c.dir
-      b.sweep('cement',Math.min(tip,portal),Math.max(tip,portal),
-        [[-.18,-1.44],[-.18,6.82],[.18,6.82],[.18,-1.44]],0x858480,3.25,1.5,shift)
-      for(let i=0;i<14;i++){
-        const d=portal-(i+.5)*6*c.dir
-        b.box('steel',d,shift(d),3.21,.5,7.18,.12,0x646560)
-      }
-    }
-  }
-  const roadway=code==='K3'||dongjak||jamsil||upper
+  const roadway=code==='K3'||dongjak||jamsil
   // The three long river-channel spans of Dongjak carry Langer
   // arches. The approaches are shorter plate girders.
-  const modules=jamsil?27:Math.max(1,Math.round((end-start)/(dongjak?40:upper?43:56)))
+  const modules=jamsil?27:Math.max(1,Math.round((end-start)/(dongjak?40:56)))
   const archStart=Math.round((modules-6)/2)*8
   const panel=(end-start)/modules/8
   const blue=dongjak?0x3589b2:code==='K2'?0x426c91:0x819a9a
@@ -66,36 +56,16 @@ export function seoulBridge(b:Batch,start:number,end:number){
           if(n<12)beam(a,x,height(n),z,2*middle-x,height(n+1),.19,.18,0x4b92b4)
         }
       }
-      if(upper){
-        // Paired V legs and transverse diaphragms carry the road deck
-        // above the railway. The contact rail hangs from the soffit.
-        if(i%8===0){
-          const foot=x+side*.35
-          b.box('column',a,foot,.32,1.44,2.18,2.13,0x878682)
-          for(const sign of [-1,1]){
-            const toe=a+sign*panel*.86
-            if(toe<start||toe>end)continue
-            beam(a,foot,.42,toe,foot,6.69,1.08,1.16,0x878e89)
-            b.box('cement',toe,foot,6.4,1.57,.94,1.82,0x9e9d94)
-          }
-        }
-        for(const at of [x,x+side*4.14,middle+side*2.64]){
-          b.box('paint',d,at,6.54,.47,.87,panel+.15,0x576965)
-          b.box('paint',d,at,6.11,.93,.1,panel+.15,0x6d7d73)
-        }
-        if(side===1)b.box('paint',a,middle,6.29,25.3,.65,.37,0x536562)
-        b.box('paint',a,x,5.98,.62,.24,.89,0x637973)
-      }
       if(roadway){
-        const centre=upper?middle+side*6.5:x+side*(jamsil?2.4:5.9)
-        const width=upper?13:jamsil?4.4:10
-        const y=upper?8.5:.66
+        const centre=x+side*(jamsil?2.4:5.9)
+        const width=jamsil?4.4:10
+        const y=.66
         b.box('base',d,centre,y-.83,width,1.63,panel+.18,0x666664)
         b.box('cement',d,centre+side*width/2,y+.37,.42,.86,panel+.12,0xc0bfb5)
         if(!jamsil)for(const s of [-1,1])b.box('base',d,centre+s*width*.167,y+.02,.16,.035,panel*.48,0xe3dfcc)
-        if(footing&&!upper)pier(centre,width-1)
+        if(footing)pier(centre,width-1)
         const choice=(i*37+side*13+51)%29
-        if(!upper&&choice<7){
+        if(choice<7){
           const lane=centre+(jamsil?0:((i%3)-1)*width*.304)
           const paint=[0xe5e4de,0xbcc0bf,0x232626,0x323b48,0xe2dfda,0x61757c,0xe18632][choice]
           const dir=c.dir*c.layoutSign(a)*side
