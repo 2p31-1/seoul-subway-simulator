@@ -171,6 +171,11 @@ export class Course {
       return {...s,stop:line.stops[s.i],half,index,outside:!this.tunnel(s.d),edge:this.platformEdge(s,half)}
     })
   }
+  // The Seoul circle is rotated to the chosen departure station.
+  // Only a complete circuit shares track on either side of distance zero.
+  get closedCircuit(){
+    return this.line.code==='K2'&&this.line.stops[0].code===this.line.stops.at(-1)!.code
+  }
   /** Local layout coordinates put the opposite line at positive x.
    * Keep signs readable when placing this layout on right-running tracks. */
   layoutSign(d:number):Dir{

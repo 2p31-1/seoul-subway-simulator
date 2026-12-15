@@ -12,6 +12,19 @@ type Way=[id:number,kind:string,width:number,...xy:number[]]
 const cell=(x:number,z:number)=>Math.floor(x/250)+','+Math.floor(z/250)
 export const campusLinks=new WeakSet<number[]>()
 const stairs=new WeakSet<number[]>()
+// Signed longitudinal shift per metre across the way at each endpoint.
+const joins=new WeakMap<number[],{start?:number,end?:number}>()
+function join(a:number[],b:number[]){
+  const x=a[2]-a[0],z=a[3]-a[1],u=b[2]-b[0],v=b[3]-b[1]
+  const l=Math.hypot(x,z),m=Math.hypot(u,v)
+  const sum=l*m+x*u+z*v
+  if(sum<.001)return
+  const tangent=(x*v-z*u)/sum
+  // Retain butt ends for hairpins and tiny legs instead of folding the strip.
+  if(Math.abs(tangent)*a[4]>.9*Math.min(l,m))return
+  joins.set(a,{...joins.get(a),end:-tangent})
+  joins.set(b,{start:tangent})
+}
 const cache=new WeakMap<Roads,Promise<Roads>>()
 
 // The ordinary street extraction excludes service aisles and walkways.
@@ -29,6 +42,7 @@ export function campusNetwork(source:Roads,ways:Way[]){
   }
   for(const [,kind,width,...points] of ways){
     const path=kind==='footway'||kind==='pedestrian'||kind==='path'||kind==='steps'
+    let previous:number[]|undefined
     for(let j=2;j<points.length;j+=2){
       const x=points[j-2],z=points[j-1],dx=points[j]-x,dz=points[j+1]-z
       const len=Math.hypot(dx,dz),count=Math.ceil(len/25)
@@ -56,11 +70,15 @@ export function campusNetwork(source:Roads,ways:Way[]){
               }
             }
           }
-        if(match)continue
+        if(match){previous=undefined;continue}
         const row=[x+dx*i/count,z+dz*i/count,x+dx*(i+1)/count,z+dz*(i+1)/count,
           path?Math.min(4,width):Math.min(5.8,width),0,path?0:1,path?0:1,0]
         add(row)
         if(kind==='steps')stairs.add(row)
+        else{
+          if(previous)join(previous,row)
+          previous=row
+        }
       }
     }
   }
@@ -80,7 +98,9 @@ export function campusRoads(source:Roads){
 // at Hanyang. Sample both edges instead of constructing a raised deck.
 const triangle=new T.BufferGeometry().setFromPoints([
   new T.Vector3(),new T.Vector3(0,0,1),new T.Vector3(1,0,0)])
-triangle.setAttribute('uv',new T.Float32BufferAttribute([0,0,0,1,1,0],2))
+// Negative U selects map-space paving in street-finish. Clipped triangles
+// have arbitrary side lengths, so their axes cannot represent lane width.
+triangle.setAttribute('uv',new T.Float32BufferAttribute([-1,0,-1,0,-1,0],2))
 triangle.computeVertexNormals()
 const up=new T.Vector3(0,1,0)
 export function campusSurface(batch:Batch,row:number[],land:SeoulLand,clearance:Clearance){
@@ -90,7 +110,10 @@ export function campusSurface(batch:Batch,row:number[],land:SeoulLand,clearance:
   const at=(t:number,q:number)=>new T.Vector3(x+t*dx-q*dz,0,z+t*dz+q*dx)
   // Match the 32 m DEM triangles exactly. At an oblique hill crest a
   // straight chord even four metres long can pass underneath the field.
-  let pieces=[[at(-.25,w/2),at(length+.25,w/2),at(length+.25,-w/2),at(-.25,-w/2)]]
+  const seam=joins.get(row)
+  const start=(q:number)=>at(seam?.start===undefined?-.25:seam.start*q,q)
+  const end=(q:number)=>at(length+(seam?.end===undefined ? .25 : seam.end*q),q)
+  let pieces=[[start(w/2),end(w/2),end(-w/2),start(-w/2)]]
   for(const axis of [(p:T.Vector3)=>p.x,(p:T.Vector3)=>p.z,(p:T.Vector3)=>p.x+p.z]){
     const coordinates=pieces.flat().map(axis)
     const end=Math.max(...coordinates)

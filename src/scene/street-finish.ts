@@ -161,7 +161,7 @@ export function roadMaterials(kit:Surfaces){
         vec2 extent=vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz));
         float w=extent.x-.62;
         roadLocal=${paint?`abs(extent.x-1.)<.001?vec4(0.,0.,1.,1.):vec4(position.xz*extent,extent*.5)`
-          :`vec4(position.x*extent.x+w*.5,w/max(1.,floor(w/3.25+.5)),0.,0.)`};
+          :`uv.x<0.?vec4(0.,1.,0.,0.):vec4(position.x*extent.x+w*.5,w/max(1.,floor(w/3.25+.5)),0.,0.)`};
         vMapUv=(modelMatrix*instanceMatrix*vec4(position,1.)).xz/7.68;
       `)
       shader.fragmentShader='uniform vec2 roadRain; varying vec4 roadLocal;\n'+shader.fragmentShader
@@ -234,7 +234,10 @@ export function streetMaterials(kit:Surfaces){
   tile.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
-      vMapUv=(position.xz+.5)*vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz))/3.2;
+      // Campus paths are cut into terrain triangles. Use one continuous
+      // metre grid for all their faces, including the turn at a junction.
+      vMapUv=uv.x<0. ? (modelMatrix*instanceMatrix*vec4(position,1.)).xz/3.2
+        : (position.xz+.5)*vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz))/3.2;
     `)
   }
   kit.set(sidewalk,tile)

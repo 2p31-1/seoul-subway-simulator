@@ -131,6 +131,8 @@ open native/metal/target/release/SeoulMetal.app --args --route K3 --station 옥�
 | 한양대 교내 도로와 보행로 | 회기역 주변 교차로 |
 |---|---|
 | ![한양대 교정의 도로, 계단과 가로수](docs/images/seoul/hanyang-campus.jpg) | ![회기역 앞 차로와 횡단보도](docs/images/seoul/hoegi-streets.jpg) |
+| **한양대역 북쪽 도로와 터널** | **왕십리 방면 운전실 앞에서 본 터널** |
+| ![한양대역 터널과 대학 옆 도로](docs/images/seoul/hanyang-road.jpg) | ![왕십리 방면 전방 시점](docs/images/seoul/hanyang-portal.jpg) |
 | **2호선 한양대역 오전 8시 7분** | **5호선 여의도역 오후 10시 비행** |
 | ![한양대역 정차 중인 객실](docs/images/seoul/hanyang-boarding.jpg) | ![비행 모드로 본 여의도 야경](docs/images/seoul/yeouido-glide.jpg) |
 

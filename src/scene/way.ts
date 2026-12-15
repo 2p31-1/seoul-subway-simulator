@@ -658,6 +658,21 @@ function portal(b:Batch,d:number,narrow:boolean){
 }
 export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   const b=new Batch(c,kit,'Track '+Math.round(a))
+  // Preserve the opposite end's surveyed portals, curvature, overhead
+  // supports and bridge decks in the first and last scenery cells.
+  if(c.closedCircuit){
+    if(a<0)trackSpan(b,c.length+a,c.length+Math.min(z,0))
+    if(z>c.length)trackSpan(b,Math.max(0,a-c.length),z-c.length)
+    a=Math.max(0,a)
+    z=Math.min(c.length,z)
+  }
+  if(z>a)trackSpan(b,a,z)
+  b.finish()
+  trimGrass(b)
+  return b
+}
+function trackSpan(b:Batch,a:number,z:number){
+  const c=b.course
   // At Incheon each of the three roads has a different end point.
   const turn=incheonStart(c)
   const buffer=turn===undefined?bufferSite(c):undefined
@@ -665,7 +680,7 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
     const edge=buffer.face+buffer.dir*2.4
     if(buffer.dir>0)z=Math.min(z,edge)
     else a=Math.max(a,edge)
-    if(z<=a)return b.finish()
+    if(z<=a)return
     if(buffer.face>=a&&buffer.face<z)endOfTrack(b,buffer,gapAt(c,buffer.face))
   }
   const split:number[]=[a,z]
@@ -788,9 +803,6 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
     yardSupplies(b,a,z)
     noryangjinMarket(b,a,z)
   }
-  b.finish()
-  trimGrass(b)
-  return b
 }
 export function gateOfTunnel(b:Batch,d:number){
   if(b.course.tunnel(d))portal(b,d,isTube(b.course,d))

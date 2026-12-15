@@ -75,3 +75,24 @@ test('Mapped outdoor stairs join footways without creating a vehicle lane',()=>{
   assert.ok(treads.length>10)
   assert.ok(treads.slice(1).every(([x,y],i)=>x>treads[i][0]&&y>treads[i][1]))
 })
+
+test('An angled walk shares both corner vertices and a map-space finish across the seam',()=>{
+  for(const sign of [-1,1]){
+    const [a,b]=campusNetwork({},[[1,'footway',2,5,15,15,15,15,15+10*sign]])['0,0']
+    const corners=row=>{
+      const pairs=new Set()
+      campusSurface({add:(shape,key,mat)=>{
+        const pos=shape.attributes.position,e=mat.elements
+        for(let i=0;i<3;i++){
+          assert.ok(shape.attributes.uv.getX(i)<0)
+          const x=e[12]+e[0]*pos.getX(i)+e[8]*pos.getZ(i)
+          const z=e[14]+e[2]*pos.getX(i)+e[10]*pos.getZ(i)
+          pairs.add(x+','+z)
+        }
+      }},row,{ground:()=>0},{floor:()=>-Infinity})
+      return pairs
+    }
+    const shared=corners(a).intersection(corners(b))
+    assert.deepEqual(shared,new Set(['14,'+(15+sign),'16,'+(15-sign)]))
+  }
+})

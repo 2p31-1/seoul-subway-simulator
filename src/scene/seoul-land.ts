@@ -126,6 +126,7 @@ export class SeoulLand{
   private visibility=-1
   private cut=new Map<string,number>()
   private roadSurface?:ReturnType<typeof roadGrade>
+  private campusCover=new Map<number,number>()
   private terrainNodes=new Map<number,number>()
   private junction=new Map<string,YongsanPoint[]>()
   private last=''
@@ -190,11 +191,14 @@ export class SeoulLand{
       // A DEM triangle crossing the track behind a tunnel mouth can
       // hide the rails. Continue the terrain cut through the visible
       // portal throat, until the tunnel itself occludes the surface.
+      if(c.closedCircuit&&(d<0||d>c.length))continue
       const tunnel=c.tunnel(d)
       // Testing just two points misses short stretches of daylight
       // between adjoining cuts, for example south of Gimyujeong.
       if(tunnel&&!portals.some(p=>Math.abs(p-d)<480))continue
-      if(tunnel&&mountainSection(c,d)){
+      // The campus paths climb over the Wangsimni tunnel. Cutting the
+      // whole hill to rail elevation leaves its roof exposed from above.
+      if(tunnel&&(mountainSection(c,d)||c.closedCircuit&&c.nearest(d).stop.code==='209')){
         this.tunnelClearance(d)
         if(!portals.some(p=>Math.abs(p-d)<24))continue
       }
@@ -234,6 +238,21 @@ export class SeoulLand{
         }else if(!yardRange.has(k)){
           this.cut.set(k,Math.min(raw,mix(target,raw,smoothstep(tunnel?95:66,130,r)),this.cut.get(k)??Infinity))
         }
+      }
+    }
+    // Restore the slope above the box tunnel after the open approach
+    // lowers neighbouring DEM vertices. Estimate the slope from the
+    // portal towards the campus without lifting the station end.
+    if(c.closedCircuit)for(const d of portals){
+      if(c.nearest(d).stop.code!=='209')continue
+      const p=c.frame(d),into=c.tunnel(d+4)?1:-1
+      const i=Math.round(p.x/32),j=Math.round(p.z/32)
+      for(let u=i-6;u<=i+6;u++)for(let v=j-6;v<=j+6;v++){
+        const x=u*32-p.x,z=v*32-p.z
+        const depth=(x*p.dx+z*p.dz)*into,side=Math.abs(x*p.dz-z*p.dx)
+        if(depth<=0||depth>180||side>=125)continue
+        const h=this.roadBase(u*32,v*32),top=p.y-2+Math.min(27,depth*.24)
+        if(top>h)this.campusCover.set(u*65536+v,mix(h,top,1-smoothstep(18,75,side)))
       }
     }
     // The station building in the DEM spans the entire rail fan. Level
@@ -530,7 +549,8 @@ export class SeoulLand{
     let h=this.terrainNodes.get(id)
     if(h===undefined){
       const x=i*32,z=j*32
-      h=this.roadSurface!.cut(x,z,oksuGround(this.c,x,z,riverBed(this.c,x,z,this.roadBase(x,z))))
+      const base=this.campusCover.get(id)??this.roadBase(x,z)
+      h=this.roadSurface!.cut(x,z,oksuGround(this.c,x,z,riverBed(this.c,x,z,base)))
       this.terrainNodes.set(id,h)
     }
     return h
