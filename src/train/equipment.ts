@@ -273,15 +273,16 @@ function korailApron(m:CoachMesh,f:TrainSpec,front:number,y:number){
 }
 
 function endGear(m:CoachMesh,f:TrainSpec,g:CarSpace){
-  if(f.code==='Ke')return // Retractable coupler inside the closed 223 nose.
+  // These cab ends include their own exposed or recessed coupling equipment.
+  if(/^K(?:[234679cdfgh]|eX?)$/.test(f.code))return
   if(f.code==='E'){oedoGear(m,f,g);return}
   const base=f.floor-.225,front=-f.length/2,y=base-.107
-  m.box(trim,dark,[0,y+.013,front+(f.code==='K1'?.514:.321)],[1.574,.26,.521])
-  if(!'GME'.includes(f.code))m.box(rubber,0x090e13,[0,y-.186,front+.528],[1.841,.59,.128])
+  m.box(trim,dark,[0,y+.013,front+(f.code==='K1'?.514:.321)],[f.code==='Ka'||f.code==='Kb'?.59:1.574,.26,.521])
+  if(!'GME'.includes(f.code)&&f.code!=='Ka'&&f.code!=='Kb')m.box(rubber,0x090e13,[0,y-.186,front+.528],[1.841,.59,.128])
   m.box(trim,frame,[0,y,front+.066],[.417,.302,.241])
   m.box(trim,0x777d7c,[0,y,front-.025],[.332,.265,.231])
   const near=front-.15
-  if(m.detailed&&f.code!=='K1')couplerDetail(m,f,0,y,near)
+  if(m.detailed&&f.code!=='K1'&&f.code!=='K5')couplerDetail(m,f,0,y,near)
   m.ring(alloy,0x9f9e96,flatAt(near),0,y,.334,.255,.029,.037)
   m.round(rubber,0x161719,flatAt(near+.005),0,y,.279,.196,.019)
   m.rod(trim,0x888780,[-.062,y,near],[.018,y,near-.149],.077,8,.041)
@@ -289,6 +290,7 @@ function endGear(m:CoachMesh,f:TrainSpec,g:CarSpace){
   m.box(trim,0x6a7175,[0,y-.196,front-.037],[.331,.099,.157])
   if(f.code==='K5')return woojinGear(m,f,front,y)
   if(f.code==='K1')return korailApron(m,f,front,y)
+  if(f.code==='K8'||f.code==='Ka'||f.code==='Kb')return
   const width=g.half-.044
   for(const d of sides){
     for(const k of sides)m.rod(trim,dark,[.13*d,y+k*.087,near],[.13*d,y+k*.087,near-.013],.018,6)
@@ -304,6 +306,7 @@ function endGear(m:CoachMesh,f:TrainSpec,g:CarSpace){
       }
       continue
     }
+    if(f.code==='Kl'||f.code==='Km')continue
     // Plow/skirt is open at the coupler and follows the front corner taper.
     const bottom=f.code==='E'?.206:.185
     const top=base-.051

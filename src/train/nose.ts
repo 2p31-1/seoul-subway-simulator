@@ -1,3 +1,4 @@
+import {photoFace} from './photo/index.ts'
 import {woojinFace} from './woojin'
 import {airportNose} from './arex.ts'
 import {korailNose} from './korail'
@@ -46,7 +47,7 @@ const styles:Record<string,FaceStyle>={
   E:{width:.996,curve:.263,rake:.019,seams:[.305,.993]}
 }
 type Profile=(x:number)=>number
-export const drivingSide=(f:TrainSpec)=>f.code==='E'?-1:1
+export const drivingSide=(f:TrainSpec)=>f.code==='E'||f.code==='K7'||f.code==='K9'?-1:1
 const maskBlack=0x151c25
 const undercoat=0x080d13
 const brightMetal=0xc9d1d1
@@ -113,6 +114,7 @@ function oedoPocket(m:CoachMesh,S:(depth?:number)=>Surface,side:number,
 /** Actual apertures are cut between the sill, pillars and header. Every
  * layer conforms to the bodyshell, including the lights, LED masks and wipers. */
 export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
+  if(photoFace(m,f,g,rear))return
   if(f.code==='Ke')return airportNose(m,f,g,rear,placard)
   if(f.code==='K5')return woojinFace(m,f,g,rear)
   if(f.code==='K1')return korailNose(m,f,g,rear)

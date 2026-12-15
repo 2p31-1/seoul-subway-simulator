@@ -32,11 +32,22 @@ export function rubberBogie(m:CoachMesh,f:TrainSpec,z:number){
     m.rod(alloy,0x878988,point(.101),point(.157),r*.56,n)
     m.rod(trim,chassis,point(.158),point(.171),r*.47,n)
     m.rod(trim,0x7d8181,point(.173),point(.203),r*.255,n)
+    // Exposed silver hub and outer tie rod visible below the Sillim skirt.
+    // https://www.sillimlrt.com/kr/img/sub04/sub040301_img01.jpg
+    if(!val&&!m.distant){
+      m.rod(alloy,0xb7b9b7,point(.197),point(.215),r*.41,n)
+      m.rod(trim,steel,point(.215),point(.24),r*.224,n)
+      for(const end of sides){
+        m.rod(trim,steel,[d*1.066,r+.082,z+end*.068],[d*1.068,.331,z+end*.551],.039,8)
+        m.rod(alloy,0x94999b,[d*1.062,.331,z+end*.551],[d*1.111,.331,z+end*.551],.063,10)
+      }
+    }
     if(val)m.rod(trim,steel,point(-.382),point(-.087),.198,12)
     if(m.detailed){
       for(let j=0;j<8;j++){
         const angle=Math.PI*j/4,cy=r+.137*Math.cos(angle),cz=z+.137*Math.sin(angle)
-        m.rod(chrome,0xa5a6a9,[d*(pathX+.167),cy,cz],[d*(pathX+.184),cy,cz],.017,6)
+        const x=pathX+(val?.167:.215)
+        m.rod(chrome,0xa5a6a9,[d*x,cy,cz],[d*(x+.017),cy,cz],.017,6)
       }
       m.rod(rubber,tread,[d*.494,y-.125,z],[d*.494,y+.044,z],.153,12)
       m.box(trim,steel,[d*.581,r-.066,z],[.118,.094,arm*2])
@@ -68,7 +79,7 @@ export function rubberEquipment(m:CoachMesh,f:TrainSpec){
       const z=step*(i-(packs-1)*.5)
       m.box(trim,i%2?steel:0x606265,[d*(x-.386),b-.502,z],[.556,.455,step-.038])
       if(m.distant)continue
-      m.box(alloy,0x777979,[d*(x-.093),b-.472,z],[.032,.314,step-.084])
+      m.box(alloy,val?0x777979:0x929490,[d*(x-.093),b-.472,z],[.032,.314,step-.084])
       for(let k=0;k<6;k++)m.box(trim,0x414747,[d*(x-.071),b-.556+k*.035,z],[.016,.019,step*.68])
     }
     const xx=d*(x-.057)
@@ -76,8 +87,11 @@ export function rubberEquipment(m:CoachMesh,f:TrainSpec){
     if(val){
       m.housing(paint,0xe4e5e1,[0,f.height-.024,2.57*d],[1.739,.438,4.62],.146)
       for(const s of sides){
-        m.box(trim,0x757f80,[s*.869,f.height+.013,2.57*d],[.017,.122,2.02])
-        for(let j=0;j<4;j++)m.box(alloy,0xbcbdba,[s*.88,f.height-.03+j*.029,2.57*d],[.011,.013,2.02])
+        for(const v of sides){
+          const z=2.57*d+v*.421
+          m.box(trim,0x757f80,[s*.869,f.height+.013,z],[.017,.132,.688])
+          if(!m.distant)for(let j=0;j<4;j++)m.box(alloy,0xbcbdba,[s*.88,f.height-.03+j*.029,z],[.011,.013,.692])
+        }
       }
     }
   }

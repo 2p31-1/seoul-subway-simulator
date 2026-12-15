@@ -1,4 +1,4 @@
-import {alloy,clamp,led,mix,monitor,paint,rail,rubber,sideAt,sides,window,
+import {alloy,clamp,led,light,mix,monitor,paint,rail,rubber,sideAt,sides,window,
   type Surface,type V} from './geometry.ts'
 import type {IntercityCar,Railcar} from './intercity.ts'
 
@@ -14,13 +14,13 @@ const mask=0x172330,glazing=0x284156,seal=0x252a31,gold=0xe7bf79
 // Offset from the tip, half width, roof above rail and lower skirt.
 type Section=[number,number,number,number]
 const eum:Section[]=[
-  [0,.63,1.11,.54],[.17,.93,1.32,.46],[.62,1.10,1.56,.40],
+  [0,.47,1.11,.54],[.09,.74,1.22,.49],[.27,.96,1.36,.43],[.62,1.10,1.56,.40],
   [1.12,1.18,1.72,.38],[1.85,1.30,2.01,.38],[2.75,1.42,2.56,.42],
   [3.65,1.51,3.14,.60],[4.6,1.56,3.61,.86],[5.55,half,3.94,.96],
   [6.55,half,4.07,.96],[7.7,half,4.08,.96]
 ]
 const cheong:Section[]=[
-  [0,.57,1.03,.50],[.25,.88,1.25,.43],[.77,1.07,1.54,.38],
+  [0,.42,1.03,.50],[.12,.70,1.17,.46],[.30,.91,1.29,.42],[.77,1.07,1.54,.38],
   [1.31,1.17,1.69,.37],[2.15,1.27,1.88,.37],[3.12,1.40,2.34,.40],
   [4.16,1.51,2.97,.54],[5.22,1.56,3.56,.79],[6.22,half,3.91,.96],
   [7.24,half,4.06,.96],[8.2,half,4.08,.96]
@@ -30,6 +30,12 @@ const cheong:Section[]=[
 // original Cheongryong sets have a wider wave under the window band.
 // https://www.chosun.com/national/weekend/2021/01/16/WYLCBWHZTZGXBIJSPHL6KERBBI/
 // https://www.hyundaimotorgroup.com/ko/news/CONT0000000000145297
+// Front and three-quarter photographs. Both noses have a recessed
+// opening beside the centre seam, below the swept lamp clusters.
+// https://www.mt.co.kr/estate/2022/10/17/2022101708221277428
+// https://www.hochgeschwindigkeitszuege.com/suedkorea/ktx-eum.php
+// https://www.chosun.com/national/transport-environment/2024/04/22/ZEYYPOXP5VG3JLO3R7CXD6ME6M/
+// https://www.fnnews.com/news/202405011449528425
 function shell(m:Railcar,length:number,cab:boolean,dragon:boolean){
   const profile=dragon?cheong:eum
   const silver=dragon?0xb4ccdf:0x97b1d6
@@ -46,8 +52,9 @@ function shell(m:Railcar,length:number,cab:boolean,dragon:boolean){
     const top=h-Math.min(edge,span*.23)
     const step=cab?clamp((d-7.7-shift)/2.7):1
     const band=Math.min(top-.14,1.84+.63*(1-step))
-    const at=(f:number,y:number):V=>[side*Math.min(skin,w)*f,y,z]
-    return [at(0,b),at(.86,b),at(1,b+span*.10),
+    const taper=cab?clamp(1-d/1.35):0
+    const at=(f:number,y:number):V=>[side*Math.min(skin,w)*f,y,z+taper*(.035*f*f+.05*Math.max(0,.67-y))]
+    return [at(0,b),at(.86,b+span*.036*taper),at(1,b+span*(.10+.13*taper)),
       at(1,band-(dragon?.17:.044)*(cab?clamp((d-3)/2,.07):1)),at(1,band),
       at(1,top-.047),at(1,top),at(.96,h-(h-top)*.50),
       at(.84,h-(h-top)*.18),at(.52,h-(h-top)*.04),at(0,h)]
@@ -96,9 +103,15 @@ function windscreen(m:Railcar,dragon:boolean){
   m.patch(window,0x415f74,panel(4.73,5.05,.48,.47,.103),1,4)
   m.patch(led,0xf3fcff,panel(5.55,5.79,.132,.13,.071),1,2)
   for(const side of sides){
-    const lens=(u:number,v:number)=>crown(2.01+dz+u*.47,
-      side*(.59-.045*u)+(v-.5)*(.105+u*.081),.083)
-    m.patch(led,0xebfbff,lens,2,1)
+    const lens=(u:number,v:number)=>crown(1.79+dz+u*.81,
+      side*(.60-.026*u)+(v-.5)*(.12+u*.053),.083)
+    m.patch(window,0x40525c,lens,3,1)
+    for(let i=0;i<4;i++){
+      m.patch(i>=2?light:led,0xebfbff,(u,v)=>{
+        const [x,y,z]=lens((i+.07+u*.86)/4,.09+v*.82)
+        return [x,y+.011,z]
+      },1,1)
+    }
     const arm=[crown(2.84+dz,side*.12,.119),crown(3.24+dz,side*.36,.119),
       crown(4.40+dz,side*.45,.119)]
     m.tube(rubber,seal,arm,.022,4)
@@ -115,11 +128,14 @@ function windscreen(m:Railcar,dragon:boolean){
     m.ring(rubber,0x485465,flank,2.59+dz,1.55,.71,.39,.055,.023,flank,.032,1)
   }
   // Split cover ahead of the two lamp clusters.
-  const seam=profile[3]
+  const seam=profile[4]
   const [d,w,h,b]=seam
   m.patch(rubber,seal,(u,v)=>crown(d+(u-.5)*.043,(v*2-1)*.99,.035),1,16)
   for(const side of sides)m.box(rubber,seal,[side*w,(h+b)/2,start+d],[.035,h-b-.21,.042])
-  m.box(rubber,seal,[0,(profile[0][2]+profile[0][3])/2,start+.003],[.018,.50,.006])
+  const bottom=profile[0][3]
+  m.box(rubber,seal,[0,(profile[0][2]+bottom)/2,start+.003],[.018,.50,.006])
+  m.round(rubber,0x0a131b,(x,y)=>[x,y,start],-.083,bottom+.143,.166,.129,.041,2)
+  m.rod(alloy,0x505766,[-.065,bottom+.14,start+.023],[-.147,bottom-.028,start+.022],.02,5)
   m.patch(rubber,seal,(u,v)=>crown(.005+u*(d-.01),(v-.5)*.018,.022),9,1)
   if(!dragon)lettering(m,(x,y)=>crown(1.18+(y-1.95)*1.1,x*.68,.032),1,.72,false)
 }
@@ -194,6 +210,11 @@ function coach(m:Railcar,length:number,cab:boolean,dragon:boolean,pickup:boolean
   for(const z of cab?[end-.075]:[begin+.075,end-.075])
     m.box(rubber,seal,[0,2.39,z],[2.52,2.8,.15])
   m.box(alloy,0x8195a4,[0,4.11,cab?3.51:0],[1.5,.11,3.6])
+  if(cab){
+    m.box(alloy,0x434d57,[0,4.11,begin+8.91+shift],[1.16,.141,1.27])
+    for(const z of [10.64,11.51])
+      m.rod(paint,0xb1bed2,[0,4.08,begin+z],[0,4.25,begin+z],.109,7,.063)
+  }
   if(pickup)m.pantograph(-7.7,1,4.08)
 }
 

@@ -105,7 +105,7 @@ function finish(rear:boolean){
     shader.vertexShader='attribute vec4 railFinish; varying vec3 vStock;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`#include <begin_vertex>
         vStock=railFinish.xyz;
-        ${rear?'if(position.y>3.35 && vStock.z>60.)vStock.z=-1.;':''}
+        ${rear?'if(vStock.z>60. && (vStock.z<100. || position.y>3.35))vStock.z=-1.;':''}
       `)
     shader.fragmentShader='varying vec3 vStock;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=vStock.x/255.;')
@@ -168,6 +168,10 @@ const white=0xe0e3e4,azure=0x224aa5,indigo=0x3c468d,band=0x1c3b71,grey=0x7e868c,
 // https://info.korail.com/info/contents.do?key=1504
 // https://commons.wikimedia.org/wiki/File:KTX_Engine.JPG
 // https://commons.wikimedia.org/wiki/File:KTX-I_2019-12-01.jpg
+// Rear views show one marker per housing. The outer KTX-I bulb and
+// upper Sancheon bulb use led, the other forward bulbs use light.
+// https://commons.wikimedia.org/wiki/File:Korail_ktx_sancheon_17.jpg
+// https://info.korail.com/crosseditor_u/binary/images/000001/KTX_SANCHEON.jpg
 type Section=[distance:number,half:number,bottom:number,top:number,belt:number]
 const original:Section[]=[
   [0,.22,1.06,1.237,1.12],[.165,.638,.862,1.404,1.1],[.475,.875,.663,1.605,1.085],
@@ -273,8 +277,13 @@ function nose(m:Railcar,san:boolean){
       }
     }
     const first=rings[0]
-    const center:V=[0,first[3][1],tip]
-    for(let j=0;j<11;j++)m.quad(paint,j<3?grey:white,first[j],first[j+1],center,center)
+    const front:V=[0,0,-1]
+    for(let j=0;j<11;j++){
+      const shade=j<2?0x60676c:j===2?grey:j===3?(san?0xaeb8bf:azure):white
+      const a=s>0?j+1:j,b=s>0?j:j+1
+      m.quad(paint,shade,first[a],first[b],[0,first[b][1],tip],[0,first[a][1],tip],
+        undefined,[normals[0][a],normals[0][b],front,front])
+    }
     const wind=rows.findIndex(r=>r[0]===glassStart)
     m.rod(trim,chassis,surface(wind,8,.027),surface(wind,11,.027),.029,5)
     m.rod(trim,tyre,surface(wind,10.17,.041),surface(wind+1,9.056,.042),.017,5)
@@ -284,24 +293,46 @@ function nose(m:Railcar,san:boolean){
       const a=surface(row,k,.024),b=surface(row+1,k,.024),c=surface(row+2,k,.024)
       return v<.5?along(a,b,v*2):along(b,c,v*2-1)
     }
-    const outer=(v:number)=>san?7.47-v*1.33:7.261-v*.62
-    const inner=(v:number)=>san?8.862-v*1.416:10.193-v*.97
+    const outer=(v:number)=>san?7.24-v*1.32:7.261-v*.62
+    const inner=(v:number)=>san?9.11-v*1.49:10.193-v*.97
     const patch=(v:number,u:number)=>point(mix(outer(v),inner(v),u),v)
     for(let a=0;a<6;a++)for(let b=0;b<8;b++){
-      const at=(i:number,j:number)=>patch(.067+.838*i/6,.5+(j/8-.5)*(1-.73*Math.pow((i-3)/3,4)))
+      const at=(i:number,j:number)=>patch(.067+.838*i/6,.5+(j/8-.5)*(1-(san?.22:.73)*Math.pow((i-3)/3,4)))
       m.quad(window,0x17242b,at(a,b),at(a+1,b),at(a+1,b+1),at(a,b+1))
     }
     for(const t of [.36,.655]){
-      const p=patch(san?t:.493,t)
+      const p=patch(san?t:.493,san?.5:t)
       const end:V=[p[0]+s*.012,p[1]+.021,p[2]-.027]
       m.rod(rail,grey,p,end,.092,8)
-      m.rod(t>.5?led:light,0xfff3cf,end,[end[0]+s*.008,end[1]+.012,end[2]-.011],.066,8)
+      m.rod((t>.5)===san?led:light,0xfff3cf,end,[end[0]+s*.008,end[1]+.012,end[2]-.011],.066,8)
     }
     if(!san)for(let q=0;q<5;q++){
       const k=10.417+q*.125
       m.rod(rubber,chassis,point(k,.125),point(k,.668),.015,4)
     }
-    m.tube(trim,0x58606a,[6,7,8,9,10,11].map(k=>surface(row,k,.008)),.009,4)
+    if(san)for(let i=0;i<5;i++)for(let j=0;j<3;j++){
+      const v=.17+i*.108,k=inner(v)+.22+j*.205
+      m.quad(rubber,chassis,point(k,v),point(k+.098,v),point(k+.098,v+.05),point(k,v+.05))
+    }
+    m.tube(trim,0x58606a,[4,5,6,7,8,9,10,11].map(k=>surface(row,k,.009)),.009,4)
+    // Project each access cover onto the tapered flank, including the
+    // skirt below the horizontal waist seam.
+    const flank=(d:number,y:number):V=>{
+      const i=rows.findIndex(r=>r[0]>=d)
+      const t=(d-rows[i-1][0])/(rows[i][0]-rows[i-1][0])
+      const at=(j:number)=>along(rings[i-1][j],rings[i][j],t)
+      let j=1
+      while(j<10&&at(j+1)[1]<y)j++
+      const a=at(j),b=at(j+1)
+      return [mix(a[0],b[0],(y-a[1])/(b[1]-a[1]))+s*.012,y,tip+d]
+    }
+    const hatch=(d:number,y:number,w:number,h:number)=>{
+      m.ring(trim,0x454b52,flank,d,y,w,h,.105,.016,flank,.089,2)
+      for(const v of sides)m.sheet(trim,0x404851,flank,d-w*.43,y+v*h*.31,d-w*.28,y+v*h*.31+.03)
+    }
+    hatch(san?2.36:3.19,san?2.07:1.89,1.08,san?1.11:1.01)
+    hatch(san?1.57:1.92,san?.819:1.416,.616,.351)
+    hatch(san?3.98:4.53,1.715,.31,.327)
     const marker=sideAt(s*(san?1.49:1.413))
     m.ring(trim,0x9d9d9e,marker,tip+7.29,2.027,.711,1.796,.044,.018)
     m.box(trim,tyre,[s*(san?1.497:1.42),2.055,tip+7.553],[.012,.212,.028])

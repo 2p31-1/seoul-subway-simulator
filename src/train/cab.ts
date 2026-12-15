@@ -24,7 +24,7 @@ const bolt=0xbcbcb2
 export function cabPosition(f:TrainSpec){
   if(openEnd(f.code))return new Vector3(0,f.floor+1.394,-f.length/2+1.31)
   if(f.code==='Ke')return new Vector3(-.316,f.floor+1.373,-f.length/2+1.735)
-  if(f.code.startsWith('K'))return new Vector3(-f.width*.129,f.floor+1.39,-f.length/2+1.819)
+  if(f.code.startsWith('K'))return new Vector3(f.code==='Kl'?0:f.code==='K7'?.08:-f.width*.129*drivingSide(f),f.floor+1.39,-f.length/2+1.819)
   return new Vector3(-f.width*.215*drivingSide(f),f.floor+1.357,-f.length/2+1.631)
 }
 export function masterPosition(f:TrainSpec){
@@ -263,7 +263,7 @@ export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
         m.housing(control,0x56575c,[x-.797+j*.039,b+.813,z+.807],[.025,.012,.008],.003)
       m.rod(light,0xec991b,[x-.57,b+.812,z+.803],[x-.57,b+.812,z+.811],.004,8)
     }
-    seoulPanel(m,x+.89,b,z,body,korail&&modern,!modern)
+    seoulPanel(m,x+.89*d,b,z,body,korail&&modern,!modern)
     m.housing(control,0x131920,[x,b+.71,z+.867],[1.16,.014,.284],.009,'y')
     if(korail)korailWorktop(m,x,b,z)
     if(!korail||!modern)for(let j=0;j<14;j++){

@@ -29,6 +29,12 @@ try{
     else await page.click('[data-key='+key.slice(0,2)+']')
     await page.selectOption('#route',key)
     if(key==='K6')await page.selectOption('#station','39')
+    const art=await page.locator('#s-vehicle img').evaluate(async img=>{
+      await img.decode()
+      return new URL(img.currentSrc).pathname.split('/').at(-1)
+    })
+    const variant={K1G:'1G-1',K2D:'2D',K2S:'2S',K9X:'9X'}[key]
+    assert.equal(art,(variant??key[1])+'.webp',key+' vehicle preview')
     await page.click(key==='K1'?'#drive':'#ride')
     await page.waitForSelector('#loading[hidden]',{state:'attached',timeout:90000})
     assert.equal(await page.locator('#view').count(),1,key+' '+await page.locator('#toast').innerText())

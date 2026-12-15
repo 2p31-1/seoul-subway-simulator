@@ -7,7 +7,7 @@ import {tyreGuide} from '../src/scene/guideway.ts'
 
 test('driverless consists retain door pockets inside the body envelope',()=>{
   for(const [key,total,width,count,doors] of [['Kj',26.14,2.076,2,3],['KjD',26.14,2.076,2,3],
-    ['Kn',28.92,2.4,3,2],['Kk',16.13,3.2,1,3]]){
+    ['Kn',28.92,2.4,3,2],['Kk',16.13,3.2,1,2]]){
     const spec=getTrainSpec(key)
     assert.ok(Math.abs(spec.length*spec.count-total)<1e-6)
     assert.equal(spec.count,count)

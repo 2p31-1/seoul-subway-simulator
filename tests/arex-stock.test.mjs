@@ -8,7 +8,7 @@ import {airportNose,airportStripe} from '../src/train/arex.ts'
 const stock=getTrainSpec('Ke')
 const g={front:-9.52,half:stock.width/2,eave:stock.height-.251}
 
-test('AREX 223 has its own six car numbers and leaves the airport express and line 2 unchanged',()=>{
+test('AREX 223, express 101 and Line 2 use separate six- and ten-car identities',()=>{
   assert.equal(stock.series,'2000')
   assert.equal(stock.number,airportCars[0])
   assert.equal(stock.count,6)
@@ -18,7 +18,7 @@ test('AREX 223 has its own six car numbers and leaves the airport express and li
   assert.equal(stock.gauge,1.435)
   assert.equal(stock.doors.length,4)
   const express=getTrainSpec('KeX')
-  assert.equal(express.number,'1017')
+  assert.equal(express.number,'1101')
   assert.equal(express.series,'1000')
   assert.deepEqual(express.doors,[-6.72,6.72])
   assert.equal(getTrainSpec('K2').number,'2017')

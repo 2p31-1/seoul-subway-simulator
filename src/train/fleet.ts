@@ -33,7 +33,7 @@ const silver=0xc8d0d4
 function car(code:string, series:string, number:string, count:number, length:number, width:number,height:number,floor:number,gauge:number,
              doorCount:number,doorWidth:number,body:number,band:number,accent:number,seat:number,back:number,deck:number,grip:number){
   // The same door stations are used on every car, including the two end cars.
-  const pitch=code==='Ka'?4.22:code==='Kj'?3.95:code==='E'?5.11:code==='S'?4.82:doorCount===4?4.72:length===18?6:5.18
+  const pitch=code==='Ka'?4.22:code==='Kj'?3.95:code==='Kk'?8.64:code==='E'?5.11:code==='S'?4.82:doorCount===4?4.72:length===18?6:5.18
   const doors=Array.from({length:doorCount},(_,i)=>(i-(doorCount-1)/2)*pitch)
   const wire=/^K[bj-np]/.test(code)||code==='M'||code==='G'?0:code==='E'?3.60:4.60
   fleet[code]={code,series,number,count,length,width,height,floor,gauge,wire,doors,doorWidth,body,band,accent,seat,back,deck,grip}
@@ -58,13 +58,18 @@ car('E','12-600','12-691',8,16.5,2.49,3.138,.80,1.435,3,1.30,silver,0xb82c61,0xd
 // The shell and projecting coupler do not occupy the full pitch.
 const lightRail:Record<string,[number,number,number,number]>={
   Kj:[13.07,2.076,3.483,3],
-  Kk:[16.13,3.2,3.602,3],
+  Kk:[16.13,3.2,3.602,2],
   Kn:[9.64,2.4,3.5,2]
+}
+const leadNumbers:Record<string,string>={
+  K1:'312025',K2:'2017',K3:'3016',K4:'4058',K5:lineFiveCar('5101',0),K6:'6017',K7:'7062',K8:'8017',K9:'9017',
+  Ka:'1017',Kb:'2017',Kc:'321017',Kd:'351017',Kf:'361004',Kg:'D017',Kh:'371012',Ki:'391017',
+  Kj:'A10',Kk:'105',Kl:'UL114',Km:'1117',Kn:'SL308',Ko:'A017',Kp:'1001A'
 }
 for(const [code,[series,count,,body,band,accent,seat]] of Object.entries(stock)){
   const small=/^K[bj-np]/.test(code)
   const [length,width,height,doors]=lightRail[code]??(small?[13.6,2.65,3.51,2]:code==='Ka'?[18,2.8,3.75,4]:[20,3.12,3.75,4])
-  car(code,series,code==='K1'?'312025':code==='K5'?lineFiveCar('5101',0):series.slice(0,-2)+'17',count,length,width,height,
+  car(code,series,leadNumbers[code]??series.slice(0,-2)+'17',count,length,width,height,
     small?.98:1.15,1.435,doors,1.3,body,band,accent,seat,seat,0x858c93,0xececea)
 }
 
@@ -80,7 +85,7 @@ export function airportCar(lead:string,index:number){
   return airportCars[lead===airportCars[5]?5-index:index]
 }
 fleet.Ke.number=airportCars[0]
-car('KeX','1000','1017',6,20,3.12,3.75,1.15,1.435,2,1.3,0xe6eef2,0xe98231,0x305380,0x305380,0x426aa0,0x818a99,0xcccccc)
+car('KeX','1000','1101',6,20,3.12,3.75,1.15,1.435,2,1.3,0xe6eef2,0xe98231,0x305380,0x305380,0x426aa0,0x818a99,0xcccccc)
 fleet.KeX.doors=[-6.72,6.72]
 
 export const lineOneCars=['312025','311047','5111','312014'] as const
@@ -89,11 +94,42 @@ export const lineOneCars=['312025','311047','5111','312014'] as const
 export function lineOneTail(lead:string) {
   return lead==='5111'?'5011':lead.slice(0,3)+'9'+lead.slice(4)
 }
+// Former SMRT sets run from the 0 end through the highest position to 1.
+// Seoul Metropolitan Rapid Transit, 직원이 알아야 할 Q&A (2016), 차량번호.
+// Line 8 omits positions 3 and 5.
+const positions:Record<string,readonly number[]>={
+  K6:[0,7,6,5,4,3,2,1],K7:[0,7,6,5,4,3,2,1],K8:[0,7,6,4,2,1]
+}
+export function metroCar({code,number}:TrainSpec,index:number){
+  if(code==='K5')return lineFiveCar(number,index)
+  const position=positions[code]?.[index]
+  return position===undefined?undefined:number[0]+position+number.slice(2)
+}
+export function rearNumber(spec:TrainSpec){
+  const {code,number,count}=spec
+  if(code==='K1')return lineOneTail(number)
+  const metro=metroCar(spec,count-1)
+  if(metro)return metro
+  if(code==='Ke')return airportCar(number,count-1)
+  if(code==='KeX')return '1801'
+  if(/^K[cdfhi]$/.test(code))return number.slice(0,3)+'9'+number.slice(4)
+  if(code==='Kj')return 'B10'
+  if(code==='Kl')return 'UL214'
+  if(code==='Km')return '1217'
+  // SL108 + SL208 + SL308, Saetgang https://transphoto.org/articles/9190/?lang=de
+  if(code==='Kn')return 'SL108'
+  if(code==='Kp')return '1001B'
+  if(/^K[abg]$/.test(code))return number[0]+'1'+number.slice(2)
+  if(/^K[2349o]$/.test(code))return number[0]+(count-1)+number.slice(2)
+  return number
+}
 export function getTrainSpec(code:string,vehicle?:string):TrainSpec {
   const spec=fleet[code]??fleet[code.startsWith('K')?code.slice(0,2):code==='Mb'?'M':code]
   if(!spec) throw new RangeError('Unknown metro line '+code)
   const count=code==='K1G'||code==='K2S'?4:code==='K2D'?6:spec.count
   const result={...spec,count,doors:spec.doors.slice()}
+  if(code==='K2S')result.number='2058'
+  if(code==='K2D'){result.number='2045';result.body=0xeeeeef}
   if(spec.code==='K5'&&vehicle==='5001')result.number='5001'
   if(spec.code==='K1'){
     result.number=lineOneCars.find(n=>n===vehicle)??'312025'

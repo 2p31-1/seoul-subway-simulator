@@ -1,5 +1,6 @@
+import {Vector3} from 'three'
 import type {IntercityCar,Railcar} from './intercity.ts'
-import {alloy,flatAt,led,light,mix,monitor,paint,rubber,sideAt,sides,window,type Surface,type V} from './geometry.ts'
+import {alloy,flatAt,led,light,mix,monitor,paint,rubber,sideAt,sides,trim,window,type Surface,type V} from './geometry.ts'
 
 // Representative consists and roof equipment. Korail specifies a 143 m
 // six-car ITX. The split among individual cars is an estimate.
@@ -38,6 +39,9 @@ function korail(m:Railcar,S:Surface,w:number){
   m.quad(paint,blue,at(.79,.86),at(1.31,.69),at(1.87,.12),at(1.43,.37))
 }
 
+// No. 8224 hauling a Mugunghwa. The recessed lamps sit above a solid
+// blue buffer beam with two hose loops and a central coupler.
+// https://yamacyan77.up.seesaa.net/00402266N000000002/8222_mug_1213.jpg
 function locomotive(m:Railcar){
   chassis(m,5.18)
   m.box(paint,blue,[0,1.04,0],[2.98,.54,18.61])
@@ -52,7 +56,12 @@ function locomotive(m:Railcar){
     for(const end of sides){
       m.sheet(paint,0x97999b,side,end*5.94,1.22,end*6.8,3.22)
       m.sheet(paint,ivory,sideAt(s*1.524),end*5.98,1.26,end*6.76,3.21)
-      m.sheet(window,glass,side,end*7.47,2.53,end*8.12,3.22)
+      const door=sideAt(s*1.535)
+      m.round(window,glass,door,end*6.37,2.9,.33,.51,.054,2)
+      m.sheet(alloy,coal,door,end*6.07,2.05,end*6.12,2.24)
+      for(const z of [5.9,6.84])m.sheet(trim,steel,door,end*z,1,end*(z+.033),2.51)
+      m.sheet(trim,coal,side,end*5.94,.83,end*6.83,1.24)
+      for(const y of [.88,1.04,1.20])m.sheet(alloy,steel,door,end*6.01,y,end*6.77,y+.034)
       for(let j=0;j<5;j++){
         const z=end*(4.56+j*.18)
         m.quad(rubber,coal,[1.49*s,3.32,z],[1.49*s,3.32,z+.13],[1.29*s,3.74,z+.13],[1.29*s,3.74,z])
@@ -61,17 +70,30 @@ function locomotive(m:Railcar){
     const face=(offset:number):Surface=>(x,y)=>[x,y,s*(9.32-(y-2.41)*.61+offset)]
     m.sheet(paint,0xe44148,face(0),-1.5,2.41,1.5,3.82)
     m.sheet(rubber,coal,face(.014),-1.29,2.79,1.29,3.82)
+    m.sheet(alloy,0x6a7076,face(.029),-1.285,3.62,1.285,3.82)
+    m.box(paint,blue,[0,.65,s*8.65],[2.97,.31,1.31])
+    m.box(rubber,coal,[0,.46,s*9.13],[2.61,.19,.55])
     for(const h of sides){
       m.quad(paint,0xe44148,[h*1.51,2.41,s*7.62],[h*1.51,2.41,s*9.32],
         [h*1.5,3.82,s*8.46],[h*1.25,3.82,s*7.43])
+      m.sheet(paint,ivory,sideAt(h*1.514),s*7.35,2.41,s*7.87,3.26)
       m.sheet(window,0x385160,face(.028),h*.02,2.84,h*1.23,3.63)
       m.rod(rubber,coal,face(.046)(h*.52,2.75),face(.046)(h*.79,3.48),.019,4)
       const front=flatAt(s*9.328)
       m.sheet(paint,0x992534,front,h*.68,1.39,h*1.28,1.72)
-      for(const x of [.84,1.11])m.round(s<0?light:rubber,s<0?0xfff2cf:0x39313b,flatAt(s*9.35),h*x,1.55,.181,.181,.09,2)
-      m.box(rubber,coal,[h*.74,.95,s*9.37],[.42,.34,.3])
+      m.sheet(rubber,0x462635,flatAt(s*9.34),h*.72,1.43,h*1.24,1.67)
+      for(const x of [.84,1.11]){
+        m.round(alloy,steel,flatAt(s*9.35),h*x,1.55,.19,.19,.094,2)
+        m.round(s<0&&x===.84?light:rubber,s<0&&x===.84?0xfff2cf:0x532c36,flatAt(s*9.36),h*x,1.55,.14,.14,.069,2)
+      }
+      m.box(rubber,coal,[h*.92,1.02,s*9.37],[.51,.33,.29])
+      m.tube(rubber,0x191c20,[[h*1.09,1,s*9.52],[h*1.17,.47,s*9.61],
+        [h*.96,.31,s*9.63],[h*.65,.48,s*9.62],[h*.52,1.04,s*9.54]],.048,5)
+      m.box(alloy,steel,[h*.52,1.06,s*9.47],[.105,.09,.23])
+      m.sheet(rubber,coal,face(.026),h*.39,2.48,h*.49,2.57)
     }
-    m.round(s<0?led:rubber,s<0?0xfff1d1:coal,flatAt(s*9.26),0,2.56,.19,.19,.09,2)
+    m.sheet(paint,0x8b2935,face(.019),-.165,2.42,.165,2.72)
+    m.round(s<0?led:rubber,s<0?0xfff1d1:coal,face(.035),0,2.56,.19,.19,.09,2)
     korail(m,(x,y)=>[s*x,2.07+y,s*9.34],1.56)
     // Fleet number 8224, with twin lower lamp clusters.
     const digit=(x:number,y:number)=>[x,y,s*9.35] as V
@@ -83,6 +105,8 @@ function locomotive(m:Railcar){
       }
     }
     m.box(rubber,coal,[0,.85,s*9.49],[.59,.44,.52])
+    m.box(alloy,0x414448,[0,.85,s*9.75],[.41,.33,.066])
+    m.box(rubber,coal,[s*.075,.85,s*9.784],[.16,.215,.009])
     m.box(alloy,0x4b5359,[0,.33,s*9.18],[2.81,.32,.51])
     m.box(alloy,0x50535b,[0,3.94,s*2.28],[1.31,.22,3.13])
     for(let j=0;j<4;j++)m.box(rubber,coal,[s*.79,4.06,-2.72+1.76*j],[.17,.39,.17])
@@ -160,8 +184,10 @@ function tail(m:Railcar){
   }
 }
 
-// A horizontal half-ellipse at each height blends the low red coupler
-// cover into the swept charcoal windscreen and the straight carriage sides.
+// Iksan rear cab. Split coupler fairing, twin louvred vents, two
+// recessed cylinders per lens and the single wiper parked diagonally.
+// https://dynamic-media-cdn.tripadvisor.com/media/photo-o/08/d5/73/29/itx.jpg
+// https://info.korail.com/crosseditor_u/binary/images/000001/ITX_SM.jpg
 function itxCab(m:Railcar){
   saloon(m,true,true)
   const section=(a:number,y:number,offset=0):V=>{
@@ -180,11 +206,20 @@ function itxCab(m:Railcar){
     }
     return a
   }
-  for(let i=1;i<levels.length;i++){
-    const a=band(levels[i-1]),b=band(levels[i])
+  const rows=levels.map(band)
+  // Keep the highlights continuous across the painted fairing and
+  // around the sweep back from the windscreen to each side window.
+  const tangent=(a:V,b:V)=>new Vector3(...b).sub(new Vector3(...a)).normalize()
+  const normals=rows.map((row,i)=>row.map((p,j):V=>{
+    const across=tangent(row[j-1]??p,row[j+1]??p)
+    const up=tangent(rows[i-1]?.[j]??p,rows[i+1]?.[j]??p)
+    return across.cross(up).normalize().toArray()
+  }))
+  for(let i=1;i<rows.length;i++){
+    const a=rows[i-1],b=rows[i],lo=normals[i-1],hi=normals[i]
     for(let j=0;j<18;j++){
       const red=i<=3||j<2||j>=16
-      m.quad(paint,red?itxRed:0x454958,a[j],a[j+1],b[j+1],b[j])
+      m.quad(paint,red?itxRed:0x454958,a[j],a[j+1],b[j+1],b[j],undefined,[lo[j],lo[j+1],hi[j+1],hi[j]])
     }
   }
   for(const y of [.59,3.69]){
@@ -197,15 +232,30 @@ function itxCab(m:Railcar){
   }
   m.patch(rubber,0x161a21,windshield(1),10,4)
   m.patch(window,0x385061,windshield(0),10,4)
+  const cover:Surface=(a,y)=>section(a,y,.031)
+  for(const [a,b] of [[.59,.86],[.86,1.26],[1.26,1.62],[1.62,1.89],[1.89,2.17]])
+    m.sheet(rubber,coal,cover,-.006,a,.006,b)
+  m.patch(rubber,coal,(u,v)=>cover((u-.5)*1.06,2.17+.013*v),10,1)
+  m.sheet(alloy,steel,cover,-.125,1.13,-.02,1.23)
+  m.tube(rubber,coal,[0,.25,.5,.75,1].map(t=>section(.54*t,2.23+.56*t,.064)),.025,4)
+  m.tube(rubber,coal,[0,.5,1].map(t=>section(.51+.05*t,2.46+.71*t,.072)),.016,4)
   for(const s of sides){
     const lens=(size:number,offset:number):Surface=>(u,v)=>{
       const a=.925+(u-.5)*size
       return section(s*a,2.12+(a-.925)*.79+(v-.5)*size*.74*Math.sin(u*Math.PI),offset)
     }
     m.patch(rubber,0x171c27,lens(.96,.04),9,3)
-    m.patch(led,0xf7ffe8,lens(.51,.064),8,2)
-    m.rod(rubber,coal,section(s*.17,2.22,.075),section(s*.48,2.91,.075),.017,4)
-    m.round(rubber,0x7c1830,(x,y)=>section(x,y,.029),s*.195,.96,.176,.266,.088,2)
+    for(const a of [.78,1.05]){
+      const pane=(offset:number):Surface=>(x,y)=>section(s*(a+.33*x),2.12+(a-.925)*.79+y,offset)
+      m.round(alloy,0x747981,pane(.067),0,0,.228,.228,.113,2)
+      m.round(a>1?led:light,0xf7ffe8,pane(.081),0,0,.171,.171,.085,2)
+    }
+    m.round(rubber,0x7c1830,cover,s*.195,.9,.176,.266,.088,2)
+    for(let j=-3;j<=3;j++){
+      const h=.9+j*.031,w=.079*Math.sqrt(1-j*j/16)
+      m.sheet(rubber,0x22181c,(x,y)=>section(x,y,.044),s*.195-w,h,s*.195+w,h+.013)
+    }
+    m.ring(rubber,coal,cover,s*.38,1.86,.139,.08,.018,.011,cover,.007,1)
   }
 }
 function itxCoach(m:Railcar){saloon(m,true)}

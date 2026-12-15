@@ -72,7 +72,7 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
     roof(m,f,g)
     passengerSpace(m,f,g,cab)
     if(f.code==='Kp'){
-      for(const x of [-.92,.92])m.box(alloy,0x44474c,[x,.38,0],[.62,.68,f.length-.35])
+      for(const x of [-.92,.92])m.box(alloy,0x44474c,[x,.38,0],[.62,.68,f.length-1.24])
     }else equipment(m,f,g,cab)
     if(cab&&openEnd(f.code)){
       automatedEnd(m,f,g,type==='rear')

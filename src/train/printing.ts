@@ -11,7 +11,8 @@ import {campaign,passenger} from './lcd.ts'
 import type {Network} from '../lines.ts'
 import {stock} from '../seoul/stock.ts'
 import {isEnglish,isKorean,place,serviceType,tr} from '../i18n.ts'
-import {airportCar,airportLead,lineOneTail,type TrainSpec} from './fleet.ts'
+import {airportCar,airportLead,metroCar,rearNumber,type TrainSpec} from './fleet.ts'
+import {decals as lineTwoDecals} from './photo/K2.ts'
 import {airportDisplay} from './airport-display.ts'
 import type { Rect } from './geometry'
 
@@ -24,10 +25,10 @@ const A:Record<string,Region>={
   destination:[0,0,768,192], service:[768,0,256,192], number:[1024,0,480,192], emblem:[1504,0,192,192], line:[1696,0,352,192],
   operator:[896,384,384,128],
   doornote:[0,192,256,320], map:[256,192,640,320], access:[896,192,384,192], call:[1280,192,224,320],
-  caution:[1504,192,64,320], label:[1568,192,480,320],
+  caution:[1504,192,64,320], label:[1568,192,480,192],tailNumber:[1568,384,480,128],
   ad0:[0,512,1024,512],ad1:[1024,512,1024,512],ad2:[0,1024,1024,512],ad3:[1024,1024,1024,512],
   ad4:[0,1536,1024,512],ad5:[1024,1536,1024,512],ad6:[0,2048,1024,512],ad7:[1024,2048,1024,512],
-  setNumber:[1024,1024,236,320],tailNumber:[1024,1344,236,192],cabNumber:[1260,1024,788,512],
+  setNumber:[1024,1024,236,320],cabNumber:[1260,1024,788,512],
   cabStrip:[0,2560,1024,256],status:[1024,2560,512,256],staff:[1536,2560,512,256],
   runSheet:[0,2816,400,512], turnLabel:[400,2816,520,88], buttonLabel:[400,2904,520,92],
   lockLabel:[400,2996,520,104], register:[400,3100,520,228],
@@ -109,6 +110,113 @@ function matrix(c:Ctx,w:number,h:number){
   for(let i=0;i<h;i+=5)c.fillRect(0,i,w,1.2)
   for(let i=0;i<w;i+=5)c.fillRect(i,0,1.1,h)
 }
+function metroMark(c:Ctx,x:number,y:number,r:number,bg:string,fg:string){
+  circle(c,x,y,r,bg)
+  c.save()
+  c.translate(x,y);c.scale(r,r);c.transform(1,0,-.32,1,0,0)
+  c.strokeStyle=fg;c.lineWidth=.22;c.beginPath()
+  c.moveTo(.88,-.46);c.lineTo(-.26,-.46)
+  c.bezierCurveTo(-.65,-.46,-.65,0,-.26,0)
+  c.lineTo(.26,0);c.bezierCurveTo(.65,0,.65,.46,.26,.46);c.lineTo(-.88,.46)
+  c.stroke();c.restore()
+}
+const amber='#ff9a30',redLed='#ff4936',greenLed='#c5ee8e'
+const ledColors:Record<string,[string,string]>={
+  K3:['#ff6134','#ff6134'],K4:[greenLed,'#ffce58'],K6:[amber,amber],K7:[amber,amber],
+  K8:[amber,amber],K9:[amber,amber],Ka:['#fff','#fff'],Kb:[amber,amber],
+  Kc:[amber,amber],Kd:[redLed,greenLed],KeX:[greenLed,greenLed],Kf:[amber,amber],
+  Kg:[redLed,redLed],Kh:[amber,amber],Ki:[amber,redLed],Kl:[amber,amber],
+  Km:[amber,amber],Ko:[redLed,'#ffdf48'],Kp:[amber,redLed]
+}
+function exteriorIdentity(c:Ctx,spec:TrainSpec,destination:string,service:string,express:boolean){
+  const code=spec.code,colors=ledColors[code]
+  if(!colors)return
+  const digits=service.replace(/\D/g,'').slice(-4)
+  const train=digits.length>=3&&service!==spec.number?digits.padStart(4,'0'):code==='Kl'?'0606':''
+  const dark=/^K[acdi]$/.test(code)||code==='KeX'
+  const plate=code==='KeX'?'#bfc1c5':dark?'#fafafa':code==='Ko'?'#121823':'#11151b'
+  for(const [key,id] of [['number',spec.number],['tailNumber',rearNumber(spec)]]){
+    draw(c,A[key],plate,(w,h)=>{
+      if(code==='K9')c.transform(1,0,-.16,1,.08*h,0)
+      if(code==='KeX'&&key==='tailNumber'){c.translate(-.05*w,0);c.scale(1.1,1)}
+      // These models use the same geometry at each end. Match the front
+      // letter width even though the rear slot has only 96 drawable rows.
+      const stretch=/^K[glmp]$/.test(code)&&key==='tailNumber'?5/3:1
+      if(stretch!==1){c.translate(w*(1-stretch)/2,0);c.scale(stretch,1)}
+      text(c,id,w/2,h*.53,(h-32)*.95,dark?'#101827':'#ffffff',740,(w-44)/stretch)
+    })
+  }
+  draw(c,A.destination,'#080d14',(w,h)=>{
+    if((code==='K3'||code==='K4')&&train){
+      text(c,destination,242,98,131,colors[0],680,455)
+      text(c,train,622,98,110,colors[1],590,249)
+    }else text(c,code==='Kl'?train:destination,w/2,98,146,colors[0],700,w-48)
+    matrix(c,w,h)
+  })
+  draw(c,A.service,'#080d14',(w,h)=>{
+    text(c,code==='K9'?express?'급행':'일반':train,w/2,100,131,colors[1],650,w-18)
+    matrix(c,w,h)
+  })
+  if(/^K[34678]$/.test(code)){
+    draw(c,A.emblem,'#080d14',()=>{
+      if(code==='K4'){
+        c.scale(.25,1)
+        text(c,'Seoul',162,105,128,'#fff',740,285)
+        metroMark(c,376,96,72,'#fff','#10131c')
+        text(c,'Metro',604,105,128,'#fff',740,288)
+      }else metroMark(c,96,96,82,'#fff','#10131c')
+    })
+    draw(c,A.operator,'#fff',()=>{
+      metroMark(c,65,64,53,'#173e99','#fff')
+      text(c,'서울교통공사',248,50,42,'#233354',750,233)
+      text(c,'Seoul Metro',248,94,29,'#233354',630,229)
+    })
+  }
+  if(code==='K9')draw(c,A.operator,'#050809',()=>{
+    c.transform(1,0,-.19,1,13,0);text(c,'METRO 9',192,69,114,'#fff',800,352)
+  })
+  if(code==='KeX'){
+    draw(c,A.operator,'#101419',()=>{
+      c.fillStyle='#fafbf8';c.beginPath();c.ellipse(192,64,180,61,-.04,0,Math.PI*2);c.fill()
+      c.transform(1,0,-.21,1,14,0)
+      c.fillStyle='#0978bd';c.beginPath();c.moveTo(38,72)
+      c.quadraticCurveTo(53,39,123,29);c.quadraticCurveTo(93,50,109,95)
+      c.quadraticCurveTo(42,89,38,72);c.fill()
+      text(c,'A R E X',218,69,75,'#142d70',800,197)
+    })
+    draw(c,A.service,'#0754ba',()=>{
+      c.scale(.25,1)
+      c.fillStyle='#fff';c.beginPath();c.moveTo(17,73)
+      c.quadraticCurveTo(29,32,153,20);c.quadraticCurveTo(96,52,130,119)
+      c.quadraticCurveTo(22,110,17,73);c.fill()
+      text(c,'A’REX',279,85,111,'#fff',800,261)
+      text(c,'Airport Express',280,155,34,'#fff',680,262)
+      text(c,'EXPRESS',725,102,176,'#ffcf57',840,555)
+    })
+  }
+  if(code==='Kg'){
+    for(const key of ['emblem','operator'])draw(c,A[key],'#fff',(w,h)=>{
+      c.transform(1,0,-.2,1,h*.1,0)
+      text(c,'DX',key==='emblem'?96:94,h*.54,h*.88,'#d71937',900,170)
+      if(key==='operator')text(c,'LINE',275,72,85,'#313d47',800,w-209)
+    })
+  }
+  if(code==='Ko')draw(c,A.emblem,'#56a5de',()=>{
+    c.translate(96,96);c.rotate(-Math.PI/2);c.scale(.25,1);c.transform(1,0,-.2,1,0,0)
+    text(c,'GTX-A',0,6,163,'#ffffff',850,700)
+  })
+  if(/^K[cdfhi]$/.test(code)){
+    for(const key of ['operator','emblem']){
+      const side=key==='operator'
+      draw(c,A[key],side?'#fff':code==='Ki'?'#555864':'#08090a',(w,h)=>{
+        const fg=side?'#10469a':'#f7f5ed'
+        c.scale(w/384,h/128);c.transform(1,0,-.17,1,12,0)
+        text(c,'KORAIL',192,68,104,fg,900,352)
+        c.strokeStyle=fg;c.lineWidth=5;c.beginPath();c.ellipse(124,64,44,36,-.37,0,Math.PI*2);c.stroke()
+      })
+    }
+  }
+}
 const linePalette:Record<string,string>={G:'#ff9c19',M:'#ea1634',H:'#a5b6c6',T:'#009bd7',C:'#00a870',Y:'#c8a556',F:'#9e5b30',Z:'#8f77b8',N:'#00a6a0',A:'#e85a65',I:'#1681c8',S:'#75b73d',E:'#c42e6c'}
 for(const [code,row] of Object.entries(stock))linePalette[code]=row[2]
 linePalette.KeX=stock.Ke[2]
@@ -143,7 +251,8 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
   const {ctx:c,texture}=sheet(2048,3328,run?.lowDetail?.5:1)
   const st=stops.find(s=>s.name===destination)
   const line=linePalette[spec.code], route=displayLine(code), name=route.name
-  draw(c,A.destination,'#070b11',(w,h)=>{
+  const generic=!ledColors[spec.code]&&!['K2','K5','Ke'].includes(spec.code)
+  if(generic)draw(c,A.destination,'#070b11',(w,h)=>{
     const old=spec.code==='S'
     if(spec.code==='K1'){
       text(c,destination,384,94,147,spec.number==='5111'?'#ff4737':'#b5ff9b',750,695);matrix(c,w,h)
@@ -154,7 +263,7 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
     if(st?.en)text(c,st.en.toUpperCase(),465,155,41,'#e1eaf7',530,515)
     matrix(c,w,h)
   })
-  draw(c,A.service,'#080d14',(w,h)=>{
+  if(generic)draw(c,A.service,'#080d14',(w,h)=>{
     if(spec.code==='K1'){
       const digits=service.replace(/\D/g,'').slice(-4)
       text(c,digits.length>=3&&digits!==spec.number.slice(-4)?digits:'0107',128,99,111,'#c5ee8e',600,232)
@@ -164,7 +273,7 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
     text(c,id,128,103,107,spec.code==='S'?'#ff572a':'#f1f3ff',540,227); matrix(c,w,h)
   })
   const historic=spec.code==='K1'&&['5111','311047'].includes(spec.number)
-  draw(c,A.number,historic?'#ffffff':spec.code==='K1'?'#030303':spec.code==='G'?cHex(spec.body):'#192329',()=>{
+  if(generic)draw(c,A.number,historic?'#ffffff':spec.code==='K1'?'#030303':spec.code==='G'?cHex(spec.body):'#192329',()=>{
     text(c,spec.number,241,107,139,historic||spec.code==='G'?'#141516':'#eeeedd',700,433)
   })
   draw(c,A.emblem,'#f2f5f2',()=>{
@@ -175,6 +284,8 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
     text(c,route.operator,248,47,39,'#172732',800,235)
     text(c,route.operatorEn,248,91,21,'#344651',600,235)
   })
+  if(spec.code==='K2')lineTwoDecals(c,spec,destination,service,code,run?.calls??stops)
+  else exteriorIdentity(c,spec,destination,service,code==='K9X'||run?.type==='급행')
   if(spec.code==='Ke'){
     // Reuse the generic exterior regions, leaving all eight ad slots intact.
     for(const [key,id] of [['number',spec.number],['service',airportCar(spec.number,5)]] as const){
@@ -224,17 +335,23 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
   }
   if(spec.code==='Kj'){
     draw(c,A.operator,'#eeefed',()=>text(c,'U LINE',192,69,114,'#144079',790,362))
-    for(const [label,key] of [['A10','number'],['B10','service']]){
+    for(const [label,key] of [[spec.number,'number'],[rearNumber(spec),'service']]){
       draw(c,A[key],'#fff',(w,h)=>text(c,label,w/2,h/2,172,'#15171a',850,w*.92))
     }
   }
   if(spec.code==='Kn'){
     draw(c,A.operator,'#080b11',(w,h)=>text(c,'신 림 선',w/2,h/2,111,'#ffaf31',690,w*.95))
-    draw(c,A.number,'#080b11',(w,h)=>text(c,'SL308',w/2,h/2,143,'#a7daff',660,w*.94))
+    for(const [label,key] of [[spec.number,'number'],[rearNumber(spec),'tailNumber']]){
+      draw(c,A[key],'#080b11',(w,h)=>{
+        c.scale(1,h/192)
+        text(c,label,w/2,96,143,'#a7daff',660,w*.94)
+      })
+    }
   }
   if(spec.code==='Kk'){
     draw(c,A.operator,'#fff',(w,h)=>text(c,'Yongin EverLine',w/2,h/2,99,'#5baf36',580,w*.9))
-    draw(c,A.number,'#030404',(w,h)=>text(c,'105',w/2,h/2,177,'#fff',730,423))
+    draw(c,A.number,'#030404',(w,h)=>text(c,spec.number,w/2,h/2,177,'#fff',730,423))
+    draw(c,A.service,'#fff',(w,h)=>text(c,spec.number,w/2,h/2,163,'#131619',730,233))
   }
   if(spec.code==='K1'){
     // Exterior print is needed on distant trains as well as the driver's car.
@@ -246,8 +363,11 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
     wordmark('ad7','#eeeeec','#10469a')
     wordmark('ad4','#08090a','#f7f5ed')
     draw(c,A.setNumber,'#030404',(w,h)=>text(c,spec.number.slice(-2),w/2,h/2,256,'#fff',750,215))
-    draw(c,A.tailNumber,historic?'#fff':'#030303',w=>
-      text(c,lineOneTail(spec.number),w/2,107,139,historic?'#141516':'#eeeedd',700,199))
+    draw(c,A.tailNumber,historic?'#fff':'#030303',(w,h)=>{
+      // Preserve the original 236 × 192 plate proportions inside the UV inset.
+      c.translate(16,16);c.scale((w-32)/204,(h-32)/160)
+      text(c,rearNumber(spec),102,91,139,historic?'#141516':'#eeeedd',700,199)
+    })
     draw(c,A.cabNumber,'#e3e4dc',(w,h)=>text(c,spec.number,w/2,h/2,304,'#17191d',650,w*.88))
   }
   if(run?.lowDetail)return {texture,repaintCab:()=>{}}
@@ -300,13 +420,14 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
     for(const [i,s] of [...(isKorean()?'⚠손 끼임 주의':'⚠引き込まれ注意')].entries())text(c,s,32,26+i*34,29,'#1b1e26')
   })
   draw(c,A.label,'#fcfbf3',()=>{
+    c.scale(1,.6)
     block(c,0,0,480,55,'#283e5c')
     text(c,'車 内 の ご 案 内',240,29,32)
     text(c,'ご乗車ありがとうございます',240,91,27,'#253852')
     for(let j=0;j<6;j++)for(let i=0;i<27;i++)block(c,29+i*15,130+j*22,12,12,j===1?'#c8604e':'#809096')
     text(c,'Please keep the aisle clear.',240,287,23,'#313746')
   })
-  // Labels facing passengers keep the Japanese setting and bilingual signs.
+  // Passenger-facing labels follow the local language with an English subtitle.
   draw(c,A.staff,'#172232',()=>{
     text(c,'乗 務 員 室',256,82,67)
     text(c,'Crew only',256,180,49)
@@ -385,7 +506,7 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
 }
 
 function cabPrints(c:Ctx,spec:TrainSpec,destination:string,service:string,stops:readonly StopLabel[],run:RunLabels|undefined,code:string){
-  const en=isEnglish()||isKorean(),line=linePalette[spec.code],route=displayLine(code)
+  const ko=spec.code.startsWith('K'),en=isEnglish()||isKorean(),line=linePalette[spec.code],route=displayLine(code)
   draw(c,A.cabStrip,'#262e31',()=>{
     const labels=isKorean()?['전조등','객실등','송풍','냉방','난방','방송','부저','기적']:en?['HEADLIGHTS','LIGHTS','FAN','COOL','HEAT','PA','BUZZER','HORN']:
       ['前照灯','室内灯','送 風','冷 房','暖 房','放 送','合 図','警 笛']
@@ -415,7 +536,11 @@ function cabPrints(c:Ctx,spec:TrainSpec,destination:string,service:string,stops:
   draw(c,A.runSheet,'#e8e4d6',(w,h)=>{
     block(c,0,0,w,11,line)
     const units=stops.findIndex(v=>v.name===destination)
-    if(en){
+    if(ko){
+      const train=service===spec.number&&!run?.type?'자유 운전':'제 '+service+' 열차'
+      text(c,route.name+'   정차역 일람표',w/2,46,30,'#192124',750,368)
+      text(c,[train,run?.type,destination+'행'].filter(Boolean).join('    '),w/2,82,23,'#1a3947',650,368)
+    }else if(en){
       legend(c,route.en+'  ·  Stops',w/2,46,33,'#192124',368)
       const dest=stops[units]?.en||place(destination)
       legend(c,displayText(service)+'   '+serviceType(run?.type||'各駅停車')+' to '+dest,w/2,82,24,'#1a3947',368)
@@ -426,11 +551,11 @@ function cabPrints(c:Ctx,spec:TrainSpec,destination:string,service:string,stops:
     const arr=run?.calls?.length?run.calls:units===0?stops.toReversed():Array.from(stops)
     const cols=arr.length>15?2:1,n=Math.ceil(arr.length/cols)
     const step=Math.min(36,364/Math.max(n,1))
-    if(en){
+    if(ko||en){
       for(let k=0;k<cols;k++){
         const x=13+k*188
-        legend(c,'CODE',x+27,110,17,'#313e40',46)
-        legend(c,'STATION',x+(cols===1?175:118),110,17,'#313e40',90)
+        legend(c,ko?'역번호':'CODE',x+27,110,17,'#313e40',46)
+        legend(c,ko?'역  명':'STATION',x+(cols===1?175:118),110,17,'#313e40',90)
       }
       if(cols===1)legend(c,'km',346,110,17,'#313e40',44)
     }else text(c,cols===1?'駅番号         駅　名         営業キロ':'駅番号       駅 名             駅番号       駅 名',w/2,113,16,'#313e40',650)
@@ -440,10 +565,10 @@ function cabPrints(c:Ctx,spec:TrainSpec,destination:string,service:string,stops:
       block(c,x,y,span,step,a%2===0?'#d1d8cc':'#edebdf')
       stroke(c,'#8d999b',1,[x,y],[x+span,y])
       const size=clampSize(step*.73)
-      if(en){
+      if(ko||en){
         const font=Math.min(24,step*.82)
         legend(c,displayCode(s.code),x+27,y+step/2,font,'#38495a',44)
-        legend(c,s.en||place(s.name),x+(cols===1?175:118),y+step/2,font,'#141b24',cols===1?235:126)
+        legend(c,ko?s.name:s.en||place(s.name),x+(cols===1?175:118),y+step/2,font,'#141b24',cols===1?235:126)
         if(cols===1&&typeof s.d==='number')legend(c,(s.d/1000).toFixed(1),x+333,y+step/2,font,'#243a4a',58)
       }else{
         text(c,displayCode(s.code),x+(cols===1?40:33),y+step/2,size,'#38495a',500,53)
@@ -485,12 +610,12 @@ function cabPrints(c:Ctx,spec:TrainSpec,destination:string,service:string,stops:
     text(c,tr('戸閉よし　進路よし','Check doors and route'),280,141,41,'#1d2632',700,532)
   })
   draw(c,A.breakers,'#cccbbd',()=>{
-    const labels=en?['Lights','Headlights','Markers','PA','Destination','Info']:['室内灯','前照灯','標識灯','車内放送','行先表示','案内表示']
+    const labels=ko?['객실등','전조등','표지등','차내방송','행선표시','안내표시']:en?['Lights','Headlights','Markers','PA','Destination','Info']:['室内灯','前照灯','標識灯','車内放送','行先表示','案内表示']
     block(c,10,14,404,99,'#262925')
     for(let i=0;i<labels.length;i++){
       const x=47+i*66
       block(c,x-28,120,56,152,'#eeecdf')
-      if(en){
+      if(en&&!ko){
         c.save();c.translate(x,196);c.rotate(-Math.PI/2)
         legend(c,labels[i],0,0,30,'#323637',138)
         c.restore()
@@ -509,7 +634,7 @@ function tgis(c:Ctx,f:TrainSpec,next:string,number:string,speed:number,notch:num
   }
   cell(3,3,103,33,'종합 정보','#fff','#415775',19)
   cell(106,3,117,33,'차량 '+f.number)
-  cell(223,3,116,33,'열번 '+number)
+  cell(223,3,116,33,number===f.number?'자유 운전':'열번 '+number)
   cell(339,3,170,33,(atStation?'정차 ':'다음 ')+next,'#ffdc8a',bg,18)
   const dx=438/f.count
   cell(3,44,64,26,'호차')
@@ -615,11 +740,11 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
     draw(c,D.car,'#112139',()=>text(c,String(index+1),64,69,91,'#f6f6ec',700,109))
     draw(c,D.carLabel,spec.code==='Ke'?'#97cc9e':sideLcd?'#e1e1db':'#c9cbc6',()=>{
       if(spec.code==='Ke')text(c,airportCar(spec.number,index),64,34,48,'#141b1e',750,121)
-      else if(sideLcd){
-        const number=spec.code==='K5'?lineFiveCar(spec.number,index):spec.number[0]+index+spec.number.slice(2)
-        text(c,number,64,34,48,'#1a2129',750,121)
+      else {
+        const number=metroCar(spec,index)
+        if(number)text(c,number,64,34,48,'#1a2129',750,121)
+        else text(c,(index+1)+'号車',64,34,34,'#1a2129',700,105)
       }
-      else text(c,(index+1)+'号車',64,34,34,'#1a2129',700,105)
     })
     display.needsUpdate=true
   }

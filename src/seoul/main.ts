@@ -102,7 +102,13 @@ async function init(){
     const first=key.startsWith('K1')
     $('#vehicle-select').hidden=!first
     $('#s-vehicle .s-spec b').textContent=first?carChoice.selectedOptions[0].text:(direct?'1000호대 직통':net[key].model)+' 전동차'
-    $<HTMLImageElement>('#s-vehicle img').src='./art/seoul/'+(direct?'eX':first&&vehicle!=='312025'?vehicle:key[1])+'.webp'
+    const express=key==='K9X'||key==='K9'&&b?.run[1]==='급행'
+    const car=vehicle==='312025'?'1':vehicle
+    const art=first?(key==='K1G'?'1G-'+car:car):direct?'eX':express?'9X':
+      key==='K2S'||key==='K2D'?key.slice(1):key[1]
+    const preview=$<HTMLImageElement>('#s-vehicle img')
+    preview.src='./art/seoul/'+art+'.webp'
+    preview.alt=$('#s-vehicle .s-spec b').textContent??net[key].model
     const btn=$<HTMLButtonElement>('#schedule')
     btn.disabled=!available(key)
     btn.classList.toggle('booked',!!b)
@@ -129,7 +135,7 @@ async function init(){
     for(const el of document.querySelectorAll<HTMLElement>('[data-key]'))el.setAttribute('aria-pressed',String(el.dataset.key===k.slice(0,2)))
     $('#s-vehicle').innerHTML=`
       <div class="s-name"><b>${l.name}</b><span>${l.operator}</span></div>
-      <img src="./art/seoul/${k[1]}.webp" alt="${l.model} 전동차">
+      <img alt="${l.model} 전동차">
       <div class="s-spec"><b>${l.model} 전동차</b><span>${l.train.count}량 편성</span></div>`
     showBooking()
     route.innerHTML=Object.keys(net).filter(id=>id[1]===k[1]).map(id=>`<option value="${id}">${routes[id][0]}</option>`).join('')
