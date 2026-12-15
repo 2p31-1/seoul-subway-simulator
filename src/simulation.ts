@@ -1,5 +1,7 @@
 import {clamp, destIndex, mix, progressAt, type Journey, type Vehicle} from './lines.ts'
 import type {Course,Platform} from './course.ts'
+import {ChangeoverState} from './seoul/changeover.ts'
+import {BrakeBlend} from './seoul/brake-blend.ts'
 
 export type Phase='open'|'closing'|'closed'|'driving'|'stopped'|'opening'|'missed'|'end'
 export type Mode='ride'|'drive'
@@ -33,6 +35,35 @@ export class Simulation {
   // ATO is a single-station command in the driving cab. Ride mode
   // continues to handle the entire journey, including dispatch and dwell.
   ato=false
+  readonly changeover?:ChangeoverState
+  readonly brakes?:BrakeBlend
+  toggleRegen(){
+    if(!this.brakes||this.mode!=='drive')return
+    this.brakes.cutOut=!this.brakes.cutOut
+    this.updateBrakes(0)
+  }
+  private updateBrakes(dt:number){
+    if(!this.brakes)return
+    const emergency=this.notch===-9
+    const manual=clamp(-this.notch/8,0,1)
+    const assist=this.autoBraking?clamp(-this.accel*3.6/this.course.line.brake,0,1):0
+    const demand=emergency?1:this.stopped?Math.max(.28,manual):Math.max(assist,manual)
+    this.brakes.update(dt,demand,this.velocity,emergency,!this.changeover?.tractionBlocked)
+  }
+  switchPower(){
+    const state=this.changeover
+    if(!state?.canSwitchPower)return
+    state.power=state.requiredPower
+    state.update(this.position,false)
+    this.updateBrakes(0)
+  }
+  switchSignal(){
+    const state=this.changeover
+    if(!state?.canSwitchSignal)return
+    state.signal=state.requiredSignal
+    state.update(this.position,false)
+    this.updateBrakes(0)
+  }
   get atoAvailable(){
     return /^K[256789abegjklmnp]/.test(this.plan.line.code)
   }
@@ -58,6 +89,7 @@ export class Simulation {
   private manual=true
   private followError=0
   private referenceHold=false
+  private towing=false
   following=false
   followEnabled=true
   referenceAge=0
@@ -96,6 +128,13 @@ export class Simulation {
         this.speed=Math.min(16,this.lineSpeed/3.6*.85,Math.sqrt(1.1*this.remaining),Math.sqrt(1.3*(this.position-this.current.d)))
         this.doors=0;this.phase='driving';this.notch=0
       }
+    }
+    if(/^K(1[SD]?|4)$/.test(plan.line.code)){
+      this.changeover=new ChangeoverState(course,this.position,this.final.d,mode==='ride')
+    }
+    if(plan.line.code.startsWith('K')){
+      this.brakes=new BrakeBlend(plan.line.train)
+      this.updateBrakes(0)
     }
   }
   get serviceTime(){return (this.plan.service?.start??0)+this.elapsed}
@@ -145,19 +184,30 @@ export class Simulation {
   switchMode(){
     this.ato=false;this.autoBraking=false
     this.mode=this.mode==='ride'?'drive':'ride'
+    this.changeover?.update(this.position,this.mode==='ride')
     this.notch=0
     if(this.mode==='ride'){
       this.manual=false
       if(this.phase==='open')this.dwell=Math.max(2.7,(this.departureTime||0)-this.serviceTime-4.5)
     }
+    this.updateBrakes(0)
     this.events('change')
   }
   setNotch(n:number){
     if(this.mode==='ride'||(this.phase!=='closed'&&this.phase!=='driving'))return
     if(this.ato){this.ato=false;this.autoBraking=false}
+    if(n<=0)this.towing=false
+    if(n>0&&this.changeover?.tractionBlocked){
+      if(this.changeover.neutral&&!this.changeover.canSwitchPower&&this.speed<.04){
+        this.towing=true
+        this.notch=0
+      }
+      return
+    }
     this.notch=clamp(Math.round(n),-9,5)
-    if(this.notch===-9)this.events('brake')
     if(this.phase==='closed'&&this.notch>0)this.depart()
+    this.updateBrakes(0)
+    if(this.notch===-9)this.events('brake')
   }
   useDoor(){
     if(this.speed>.01)return
@@ -181,6 +231,7 @@ export class Simulation {
       time:this.elapsed-this.legTime,maxSpeed:this.maximum,automatic:!this.manual,
       score:this.corrected?0:Math.max(0,Math.round(100-35*Math.abs(this.lastError)-Math.min(40,this.sped*2)))})
     this.speed=0;this.accel=0;this.notch=0;this.position=this.target.d
+    this.changeover?.update(this.position,this.mode==='ride')
     this.current=this.target;this.target=this.nextStop()
     this.autoBraking=false;this.overLimit=false
     this.setStage('stopped');this.events('arrival')
@@ -188,7 +239,10 @@ export class Simulation {
   /** Pass fixed or variable dt in seconds. Substeps avoid frame-rate dependent braking. */
   step(dt:number){
     if(!Number.isFinite(dt)||dt<=0)return
-    for(let i=0,n=Math.ceil(dt*60);i<n;i++)this.integrate(dt/n)
+    for(let i=0,n=Math.ceil(dt*60);i<n;i++){
+      this.integrate(dt/n)
+      if(this.brakes)this.updateBrakes(dt/n)
+    }
   }
   private integrate(dt:number){
     if(this.phase==='end')return
@@ -262,13 +316,28 @@ export class Simulation {
       this.announcer=true;this.events('approach')
     }
     const jerk=auto?2.3:this.notch===-9?6:2.9
+    const change=this.changeover
+    if(change?.tractionBlocked){
+      // Keep rolling resistance, gradient and manual braking during the gap.
+      a=Math.min(a,rolling)
+      if(this.notch>0)this.notch=0
+      // Simulated outside assistance for a train stranded inside the gap.
+      if(auto&&change.neutral&&v<.04)this.towing=true
+      if(this.towing)a=clamp(1.5-v,-.3,.3)
+      else this.accel=Math.min(this.accel,rolling)
+    }
     if((auto||this.driverAssist)&&approach&&dist<12) this.accel=a
     else this.accel+=clamp(a-this.accel,-jerk*dt,jerk*dt)
     if(v<.005&&this.notch<=0&&!auto&&this.accel<0)this.accel=0
     this.speed=clamp(v+this.accel*dt,0,(line.max+5)/3.6)
-    if(!auto&&this.notch<=0&&v<.005)this.speed=0
+    if(!auto&&!this.towing&&this.notch<=0&&v<.005)this.speed=0
     const dx=(v+this.speed)*.5*dt
     this.position+=dx;this.distanceTravelled+=dx
+    change?.update(this.position,auto)
+    if(!change?.neutral)this.towing=false
+    else if(this.towing)change.notice='절연구간 · 구원 이동'
+    else if(this.speed<.04&&!change.canSwitchPower)change.notice='절연구간 정지 · ↑ 구원'
+    if(change?.tractionBlocked&&this.notch>0)this.notch=0
     this.maximum=Math.max(this.maximum,this.velocity)
     if(this.remaining<-arrivalWindow){
       if(this.speed<=.02||this.remaining<-Math.min(120,this.course.halfTrain+20)){

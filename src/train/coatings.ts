@@ -62,12 +62,66 @@ const textureLayer=`
   float lumen = vRail.z;
   float vHeight = vCar.y - railSize.y;
   vec3 eye = normalize(vCarEye);
+  // The older ribbed stainless coaches, the later painted cars and the
+  // Woojin stock share a 20 m body. Local coordinates stay fixed on moving
+  // door leaves. Only the exterior skin uses this finish.
+  bool seoulSkin=railProfile>=7.0 && lumen<.13 && (abs(vCar.x)>railSize.x-.047 ||
+    vHeight<-.225 || vCar.y>railSize.w-.23 || vCar.z<.58-railSize.z);
+  float detail=1.-smoothstep(256.,1600.,dot(vCarEye,vCarEye));
+  bool nearSkin=seoulSkin && detail>0.;
+  float sheetSlope=0.0;
+  float wash=0.0;
+  bool sidePanel=seoulSkin && abs(vCar.x)>railSize.x-.047 && abs(vCarNormal.x)>.84
+                 && vHeight>-.225 && vCar.y<railSize.w-.23;
+  bool roofPanel=seoulSkin && vCar.y>railSize.w-.23;
+  bool pilot=seoulSkin && vCar.z<.58-railSize.z && vHeight<.54;
   if (coat > 0.5) {
     vec2 plane = vec2(vCar.z+vCar.x, vHeight);
     if(coat<2.5) {
-      vec2 grain = texture2D(railNoise, plane * vec2(.40, 2.45)).rg - 0.5;
+      // Top faces use an XZ projection to keep streaks aligned with the
+      // train and to avoid stretching the side grain across the roof.
+      if(roofPanel && abs(vCarNormal.y)>.58)plane=vCar.zx;
+      vec2 grain = texture2D(railNoise, plane * (seoulSkin?vec2(.18,.89):vec2(.40,2.45))).rg - 0.5;
       micro = grain.x * .042 + grain.y * .18;
       diffuseColor.rgb *= 1.0 + micro*(coat>1.5?.84:.30);
+      if(nearSkin && (sidePanel||roofPanel||pilot)){
+        vec3 streak=texture2D(railNoise,plane*(roofPanel?vec2(.042,.127):vec2(.159,.012))).rga-.5;
+        float brushed=step(1.5,coat);
+        if(roofPanel){
+          // Streaks from airborne brake and collector dust, concentrated
+          // at the gutters. The HVAC shrouds stand clear of the gutters.
+          float gutter=smoothstep(.87,1.54,abs(vCar.x));
+          wash=detail*clamp(.33+gutter*.53+.55*streak.r+.28*streak.b,.0,1.);
+          if(railProfile==11.0)wash*=.64;
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.71,.63,.56),wash);
+          micro+=wash*.19;
+          // Longitudinal roof joints at the ends of the transverse straps.
+          // Keep HVAC housings and the front cap free of the joints.
+          if(vCar.y<railSize.w+.001&&abs(vCarNormal.y)>.72){
+            float edge=abs(abs(abs(vCar.x)-.69)-.385);
+            float line=1.-smoothstep(.004,.016,edge);
+            float lip=1.-smoothstep(.003,.012,abs(edge-.021));
+            diffuseColor.rgb*=1.+(.092*lip-.39*line)*detail;
+          }
+        }else if(pilot){
+          float low=1.-smoothstep(-.70,.37,vHeight);
+          wash=low*detail*clamp(.47+.65*streak.r+.54*streak.b,.0,1.);
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.76,.675,.58),wash);
+          micro+=wash*.21;
+        }else{
+          float sill=1.-smoothstep(-.20,.51,vHeight);
+          float runoff=(1.-smoothstep(.18,.84,abs(vHeight-.79)))*smoothstep(.04,.47,streak.r);
+          wash=detail*clamp(.64*sill+.21*runoff+.19*streak.b,.0,1.);
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.85,.79,.71),wash);
+          // Horizontal polishing marks and small differences in pressing
+          // angle spread the specular return on bare stainless steel.
+          float polish=detail*(.059+.139*brushed);
+          float ripple=texture2D(railNoise,plane*vec2(.004,.021)).r-.5;
+          sheetSlope=polish*(.41*ripple+.087*streak.g+.23*grain.y);
+          diffuseColor.rgb*=1.+polish*(.33*streak.r+.82*grain.y+.29*ripple);
+          micro+=.124*wash+polish*(.36*grain.y+.12*streak.r);
+        }
+      }
       // Slight rail-dust patina along the bottom sill.
       if (vHeight<.3) diffuseColor.rgb *= 0.9+smoothstep(-.18,.22,vHeight)*.10;
     } else if(coat<3.5) {
@@ -164,6 +218,22 @@ const textureLayer=`
       micro=.083*resin.x+.042*resin.y;
       diffuseColor.rgb*=1.0+.204*micro;
     }
+  }
+  // Wheel treads polish against the running rail. The cast bogie frame
+  // and equipment cases around them instead pick up warm, gritty dust.
+  bool underframe=seoulSkin && vHeight<-.225 && vCar.z>.62-railSize.z;
+  if(underframe&&nearSkin){
+    // The chrome running band and the exposed edge of the wheel web are
+    // machined surfaces. The web is 70 mm outboard of the wheel centre.
+    float rim=(1.-smoothstep(.003,.012,abs(abs(vCar.x)-.8185)))*step(.5,vRail.y)*step(.97,abs(vCarNormal.x));
+    float tread=max(.68*rim,step(.80,vRail.y));
+    vec3 grime=texture2D(railNoise,(vCar.zy+vCar.x*vec2(.28,.72))*vec2(.095,.13)).rga;
+    wash=detail*(1.-tread)*clamp(.14+.58*grime.r+.27*grime.b-.36*abs(vCarNormal.y),0.,1.);
+    vec3 dust=railProfile==11.0?vec3(.095,.083,.073):vec3(.126,.107,.091);
+    diffuseColor.rgb=mix(diffuseColor.rgb,dust,wash*.39);
+    diffuseColor.rgb*=1.+.14*detail*(grime.g-.5);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.244,.225),tread*.63*detail);
+    micro+=wash*.29;
   }
   float roughnessFactor=clamp(vRail.x+micro, .07, 1.0);
   float metalnessFactor=vRail.y;
@@ -264,7 +334,7 @@ const shading=`
     // The exposed pilot and coupler are ahead of the floor, so they receive
     // more sky and rail-bed bounce than the underfloor traction equipment.
     bool korailEnd=railCloth==4.0 && vCar.z<.58-railSize.z;
-    float under=1.0-(korailEnd?.24:.65)*dust;
+    float under=1.0-(korailEnd?.24:underframe?.4:.65)*dust;
     float horizon=smoothstep(.04,.74,abs(localN.x));
     float skirt=.82+.18*smoothstep(-.24,.51,cabinY);
     outgoingLight=outgoingLight*under*skirt+diffuseColor.rgb*lumen*.65;
@@ -276,13 +346,44 @@ const shading=`
       }
     }
     // Gentle longitudinal reflection falloff and panel ribbing on unpainted metal.
-    if(metalnessFactor>.5){
+    if(metalnessFactor>.5&&!seoulSkin){
       outgoingLight*=mix(.93,.68,horizon);
       outgoingLight*=1.0+.059*cos(vCar.y*22.0)+.032*sin(11.0*vCar.z);
-    }else if(coat>.5 && coat<1.5){
+    }else if(coat>.5 && coat<1.5&&!seoulSkin){
       outgoingLight*=.89+.055*sin(10.0*vCar.y+1.9*vCar.z);
     }
-    if(coat>.5 && coat<2.5){
+    if(seoulSkin&&coat>.5&&coat<2.5){
+      // A rolled panel has a much broader sky return than a polished trim
+      // strip. Use the actual scene lights to fade it in tunnels and at night.
+      float daylight=1.;
+      #if NUM_HEMI_LIGHTS > 0
+        daylight=smoothstep(.48,1.,hemisphereLights[0].skyColor.g);
+      #endif
+      float reflected=bounce.y+sheetSlope*1.45;
+      float sky=smoothstep(-.13,.28,reflected);
+      float fresnel=1.-clamp(dot(localEye,localN),0.,1.);
+      fresnel=.17+.83*fresnel*fresnel;
+      vec3 warmRail=vec3(.121,.094,.068);
+      vec3 coolSky=vec3(.172,.242,.324);
+      vec3 fill=mix(warmRail,coolSky,sky)*daylight;
+      if(sidePanel){
+        float metallic=step(1.5,coat);
+        float field=1.-smoothstep(.025,.31,abs(reflected-.125));
+        outgoingLight+=fill*fresnel*(.37+.54*metallic+.51*field)*(1.-.67*wash);
+        // The long highlight near the eaves follows the bent panel, while
+        // the lower reflection moves across the door insets with the eye.
+        float seam=1.-smoothstep(.008,.093,abs(cabinY-2.187+.047*bounce.y));
+        float lit=1.-smoothstep(.04,.49,abs(vCar.y+reflected*2.6/(abs(bounce.x)+.2)-4.16));
+        outgoingLight+=vec3(.088,.101,.114)*fresnel*(seam+.77*lit)*(.38+.62*daylight);
+      }else if(underframe){
+        outgoingLight+=diffuseColor.rgb*warm*(.04+daylight*.16)*(.59+.41*localN.y);
+      }else if(roofPanel){
+        outgoingLight+=fill*(.21-.17*wash);
+      }else{
+        outgoingLight+=fill*fresnel*(.16+.18*sky);
+        if(pilot)outgoingLight+=vec3(.031,.024,.017)*wash*(.26+.74*daylight);
+      }
+    }else if(coat>.5 && coat<2.5){
       // Large soft reflections of the station light channels on the enamel and
       // aluminium. Their parallax follows the car's longitudinal displacement.
       float ph=abs(bounce.x)+.19;
@@ -368,11 +469,11 @@ const glazing=`
   float soil=max(0.0,scratches.b-.562)+smoothstep(.53,.92,smudges)*.17;
   outgoingLight+=soil*vec3(.064,.067,.068);
   diffuseColor.a+=soil*(windscreen?.023:.11);
-  if(outside>.1&&windscreen&&railCloth==4.0){
+  if(outside>.1&&windscreen&&railProfile>=7.0){
     // The cab looks along the line. The transverse platform strip lights
     // projected onto the side windows do not continue across this pane.
     float sky=smoothstep(-.1,.31,r.y+.05*(vCar.y-2.35));
-    outgoingLight=reflection+soil*vec3(.047,.047,.044)+cold*(.007+.049*sky+.14*graze);
+    outgoingLight=reflection*(1.+.73*daylight)+soil*vec3(.047,.047,.044)+cold*(.007+.073*sky+.14*graze);
   }else if(outside>.1){
     float sideHit=3.18/max(.09,abs(r.x));
     float wy=vCar.y+r.y*sideHit;
@@ -423,7 +524,10 @@ const glazing=`
   if(windscreen&&outside>.5) {
     float ceramic=smoothstep(1.64,1.924,vHeight);
     outgoingLight*=mix(.88,.56,ceramic);
-    if(railCloth==4.0){
+    if(railProfile==11.0){
+      outgoingLight=(outgoingLight*vec3(.88,1.,.96)+vec3(.033,.055,.063))*mix(.07,1.,daylight);
+      diffuseColor.a=mix(.96,.82,daylight);
+    }else if(railCloth==4.0){
       bool classic=railProfile>=9.0;
       float screen=smoothstep(1.53,1.84,vHeight);
       vec3 tint=classic?vec3(.013,.021,.022):vec3(.011,.023,.037);
@@ -474,7 +578,7 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
   const cloth=spec.code==='K1'?4:spec.code==='G'?0:'MYS'.includes(spec.code)?1:'HCTI'.includes(spec.code)?2:3
   const profile=spec.code==='K1'?
     ({312025:7,312014:8,311047:9,5111:10} as Record<string,number>)[spec.number]??0:
-    ({G:1,M:2,H:3,E:4,Kj:5,Kn:5,Kk:5,K2:6} as Record<string,number>)[spec.code]??0
+    ({G:1,M:2,H:3,E:4,Kj:5,Kn:5,Kk:5,K2:6,K5:11} as Record<string,number>)[spec.code]??0
   const benchLength=bays.y-spec.doorWidth-.222
   const pitch=benchLength/Math.max(1,Math.round(benchLength/.457))
   const motion=new Vector4()
@@ -518,6 +622,10 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
         shader.vertexShader='varying vec2 vLensUV;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvLensUV=uv;')
         shader.fragmentShader='varying vec2 vLensUV;\n'+shader.fragmentShader
       }
+      if(key==='body')shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+        #include <normal_fragment_maps>
+        if(sidePanel)normal=normalize(normal+viewMatrix[1].xyz*sheetSlope);
+      `)
       // The 2 × 4 campaign grid occupies rows 512–2559 of the print atlas.
       // Switch slots in the vertex stage so the same geometry, print file and
       // mipmaps serve every car without repainting a 26 MiB canvas on each cut.

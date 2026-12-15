@@ -95,14 +95,30 @@ function image(b:Batch,m:Marker){
       p.lineWidth=6;p.strokeStyle=black;p.strokeRect(5,5,w-10,h-10)
       title(p,m.to.toUpperCase(),w/2,h/2,89,213)
     })
+    case 'power':return board(b,'power-'+m.action+'-'+m.to,1,(p,w,h)=>{
+      if(m.action==='warning'){
+        // Korean Railway Society KSR2015A288, 가선절연구간 예고표지.
+        oval(p,w,h,black,'#ffac1c')
+        p.clip()
+        p.translate(w/2,h/2);p.rotate(-PI/4)
+        p.fillStyle=black
+        for(const x of [-66,26])p.fillRect(x,-h/2,40,h)
+      }else{
+        const coast=m.action==='coast'
+        p.fillStyle=coast?'#ffc32a':white;p.fillRect(0,0,w,h)
+        p.strokeStyle=black;p.lineWidth=8;p.strokeRect(7,7,w-14,h-14)
+        title(p,coast?'타행':'역행',w/2,h*.31,90,w*.84)
+        title(p,m.to,w/2,h*.73,91,w*.84)
+      }
+    })
   }
 }
 export function marker(b:Batch,m:Marker,x:number){
   const d=m.post??m.d,tube=b.course.tunnel(d)
   const [width,height]=m.kind==='metres'?[.215,.215*(String(Math.floor(m.hundreds/10)).length+(m.hundreds%10?1:0))]:
-    m.kind==='grade'?[.592,.444]:m.kind==='curve'?[.66,.42]:m.kind==='speed'?[.547,.547]:[.68,.378]
+    m.kind==='grade'?[.592,.444]:m.kind==='curve'?[.66,.42]:m.kind==='speed'?[.547,.547]:m.kind==='power'?[.64,.64]:[.68,.378]
   const scale=tube?.77:1,w=width*scale,h=height*scale
-  const y=tube?1.62:m.kind==='speed'?1.82:m.kind==='metres'?1.56:1.31
+  const y=tube?1.62:m.kind==='speed'||m.kind==='power'?1.82:m.kind==='metres'?1.56:1.31
   const sign=image(b,m)
   b.box('cement',d,x,-.216,.244,.446,.246,0x999892)
   if(m.kind==='curve'){
@@ -123,7 +139,7 @@ export function marker(b:Batch,m:Marker,x:number){
     return
   }
   b.pole('steel',d,x,y*.5,.036,y+.084,0xacafb2)
-  if(m.kind==='speed')b.rod('steel',b.coord(d-.012,x,y),b.coord(d-.062,x,y),w*.495,0x82888b)
+  if(m.kind==='speed'||m.kind==='power'&&m.action==='warning')b.rod('steel',b.coord(d-.012,x,y),b.coord(d-.062,x,y),w*.495,0x82888b)
   else b.box('base',d-.033,x,y,w+.01,h+.01,.053,0x666d72)
   b.face(sign,d-.069,x,y,w,h,0)
   if(!tube)for(const o of [-1,1])b.box('steel',d+.018,x,y+o*h*.29,w*.78,.028,.044,0x777f81)

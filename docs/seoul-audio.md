@@ -1,6 +1,58 @@
-# 수도권 전철 차내 방송과 출입문 효과음
+# 수도권 전철 구동음, 차내 방송과 출입문 효과음
 
 차내 방송은 기기의 한국어·영어 음성 합성기를 사용한다. 환승곡 두 편은 이 프로젝트를 위해 별도로 작곡했다. 문 경고음과 기계음은 `public/audio/rail.js`가 생성한다. 아래 영상에서 측정한 음역과 시간 간격을 설계에 참고했다. 영상의 음원, 성우 녹음, 운영사의 실제 환승곡은 포함하지 않았다. 주행 및 주변 소리에는 기존 공용 녹음도 사용한다.
+
+## 구동음과 제동음
+
+공개 영상의 오디오를 모노로 변환해 0.2~0.5초 Hann 창을 씌운 뒤 주파수 분석으로 시간에 따라 이어지는 대역을 찾았다. 아래 수치는 녹음에서 관찰한 대략적인 주파수(Hz)다. 주위 열차, 방송과 차체 공진이 함께 잡히므로 인버터의 실제 전기적 스위칭 주파수는 이 값만으로 알 수 없다. 게임에서는 가속 시점을 기준으로 대역별 높이와 세기를 속도에 맞춰 보간한다. 영상의 속도계와 동기화하지 못한 속도 대응, 자료가 없는 구간의 음색과 각 차량 안에서의 음량 차이는 추정이다.
+
+회생제동 중에는 `BrakeBlend`가 계산한 회생량에 따라 전동기음이 커진다. 회생제동 개방, 비상제동, 절연구간에서는 회생량이 0으로 내려가고, 공기제동 분담량과 현재 차량의 제동 실린더 압력에 맞춰 마찰음과 밸브음을 낸다. 회생제동 개방 후에도 역행음은 유지된다. 동력차와 부수차의 전동기음 크기를 구분하며, 내리막에서 타행으로 속도가 오를 때는 역행음을 내지 않는다.
+
+### 1호선 선택 편성
+
+| 차량 | 주파수 관찰 구간 |
+|---|---|
+| 312025 | [월계→녹천 15~21초](https://www.youtube.com/watch?v=_A2dYG-_MAU&t=15s) 가속 중 1,300 유지. [역곡→온수 40~46초](https://www.youtube.com/watch?v=D0440HnGK-0&t=40s) 감속 중 1,400 주변의 두 대역이 중심 쪽으로 접근 |
+| 312014 | [당정→군포 4~16초](https://www.youtube.com/watch?v=wrWZNZO3qjs&t=4s) 1,332 유지 후 1,520·1,762·1,998로 상승. [90~108초](https://www.youtube.com/watch?v=wrWZNZO3qjs&t=90s) 감속 중 약 1,615에서 1,332로 하강 |
+| 311047 | [가속 4~15초](https://www.youtube.com/watch?v=x7xT7VoMLSU&t=4s) 665·735에서 535→962로 바뀌고 저역 228→375 동반. [동일 형식 66~75초](https://www.youtube.com/watch?v=0hNRov7VOpA&t=66s)에서도 550~850 부근의 계단식 변화 |
+| 5111 | [개번 후 311×11 영상 23~38초](https://www.youtube.com/watch?v=GQymQRqkTwk&t=23s) 552→830, 600→795, 590→768로 여러 차례 반복 상승. [중속 이상](https://www.youtube.com/watch?v=n_KKL-cUmZo&t=28s) 약 768→1,185. 옛 차호 사용 당시의 원음은 미확인 |
+
+### 도시철도와 공항철도
+
+| 대표 차량·노선 | 주파수 관찰 구간 |
+|---|---|
+| [2호선 219편성 17~25초](https://www.youtube.com/watch?v=fF3vKXwWXqU&t=17s) | 1,112 부근의 넓은 띠와 560→1,064의 상승음 |
+| [3호선 26~37초](https://www.youtube.com/watch?v=Jmeg19EdSvY&t=26s) | 1,112 유지, 476→1,340 상승 |
+| [4호선 GTO 0~14초](https://www.youtube.com/watch?v=JPjfbAt0c78) | 1,216 유지 후 약화, 444→700과 배음 |
+| [5호선 PMSM 62~73초](https://www.youtube.com/watch?v=6iCiYBEDZuw&t=62s) | 저역 104→476, 66~68초에 632→792 동반 |
+| [6호선 6~16초](https://www.youtube.com/watch?v=NgvugFtRDKw&t=6s) | 522→800 부근에서 잠시 유지한 뒤 1,078까지 상승 |
+| [7호선 1차분 11~18초](https://www.youtube.com/watch?v=X7aC-XZy00s&t=11s) | 395→1,090 위에 428→1,125가 겹침 |
+| [7·8호선 2차분 참고 6~12초](https://www.youtube.com/watch?v=Z1qNJMRCi4U&t=6s) | 8호선에 상단 1,172→1,305와 하단 570→598→565 적용 |
+| [9호선 2~18초](https://www.youtube.com/watch?v=b-e82yPt1I0&t=2s) | 1,110 유지 후 522→1,722로 높아지는 다른 대역이 두드러짐 |
+| [인천 1호선 103편성 13~23초](https://www.youtube.com/watch?v=oL5Xs7P2fck&t=13s) | 1,130→1,890과 335→1,185 |
+| [인천 2호선 9~17초](https://www.youtube.com/watch?v=xMnbJoCk38c&t=9s) | 295→1,505의 연속 상승 |
+| [공항철도 일반 7~27초](https://www.youtube.com/watch?v=k5YLUEJ-tRk&t=7s) | 1,332 고정 뒤 상승, 370→720 동반 |
+| [공항철도 직통 55~67초](https://www.youtube.com/watch?v=UpVs7D8hZao&t=55s) | 1,332 부근보다 450→624→1,126의 상승음이 강함 |
+
+### 광역철도와 경전철
+
+| 대표 차량·노선 | 주파수 관찰 구간 |
+|---|---|
+| [경의중앙 321×21 가속](https://www.youtube.com/watch?v=eXiD_WQRWuA&t=12s)·[321×17 감속](https://www.youtube.com/watch?v=knVxwUI9Aog&t=252s) | 738→862와 1,312→1,400 동반. 감속 때 912→615, 865→752 반복 |
+| [수인분당 351×17](https://www.youtube.com/watch?v=ff5xeLlYD3A&t=29s)·[351×27](https://www.youtube.com/watch?v=QNUwGJLblfA&t=6s) | 외부 발차음 약 728→630→790, 객실에서 저역 188→355와 555→738 동반 |
+| [경춘 361×07 가속](https://www.youtube.com/watch?v=n84eNp-LxII&t=244s)·[감속](https://www.youtube.com/watch?v=n84eNp-LxII&t=184s) | 688→838과 1,252→1,345, 감속 중 638→465 뒤 790→655 |
+| [신분당 10~26초](https://www.youtube.com/watch?v=iI9-XYkNZlM&t=10s) | 가속 초반 1,332 유지, 516→696→1,110→1,646 상승 |
+| [경강 371×11 102~107초](https://www.youtube.com/watch?v=aQAVxss_lfk&t=102s) | 상단 785→860과 하단 558→538이 반대로 이동 |
+| [서해 391×06](https://www.youtube.com/watch?v=mhwfiKG4uJg&t=26s)·[391×14](https://www.youtube.com/watch?v=YxDQCiU3qY0&t=70s) | 저속 758→852와 560→542, 다른 편성의 중속 602→670 및 배음 참고 |
+| [의정부 8~25초](https://www.youtube.com/watch?v=jGDl5g0b_QI&t=8s) | 520→1,375 및 약 1/3 높이의 대역 |
+| [용인 6~26초](https://www.youtube.com/watch?v=RGNV_s4NI4w&t=6s) | 1,255 유지 후 넓은 띠가 1,895까지 상승 |
+| [우이신설 3~16초](https://www.youtube.com/watch?v=dfmCLWDogXw&t=3s) | 1,110 유지 후 445→1,030 상승 |
+| [김포골드 10~17초](https://www.youtube.com/watch?v=UJDtBEDJi1w&t=10s) | 1,110→1,292→1,350 |
+| [신림 15~23초](https://www.youtube.com/watch?v=Ctd6M3Kx5Kc&t=15s)·[다른 편성 참고](https://www.youtube.com/watch?v=Y55kDL-YimM&t=10s) | 1,400 주변에 퍼진 띠와 430→570의 상승음 |
+| [GTX-A 가속](https://www.youtube.com/watch?v=0fekeFGYmqE&t=19s)·[고속 주행](https://www.youtube.com/watch?v=0fekeFGYmqE&t=78s) | 564→720→882, 고속에서 718→752→784로 올라간 뒤 736→656→578로 낮아짐 |
+| [공항 자기부상 12~23초](https://www.youtube.com/watch?v=9qrZtTwCGKo&t=12s) | 1,140→1,064 부근의 약한 하강음. 다른 소리가 섞여 동력과의 연관성은 불확실 |
+
+의정부·신림선 고무차륜에는 타이어 구름 소리를 합성하고 금속성 레일 이음매 충격과 플랜지음을 제외했다. 용인경전철과 공항 자기부상은 선형 전동기로 처리해 감속기 맞물림음을 내지 않는다. 자기부상은 철제 차륜의 구름음도 제외한다.
 
 ## 출입문
 
@@ -35,6 +87,10 @@
 음성 목록이 늦게 준비되는 경우에는 최대 250 ms 기다린다. 한국어와 영어 중 한쪽 음성만 있으면 해당 언어를 읽고 다른 언어는 화면에 짧게 표시한다. 한국어를 사용할 수 없을 때는 문 닫힘도 영어로 알린다. 선택한 음성이 시작 전에 오류를 보내면 언어만 지정해 한 번 더 요청한다. 시작 응답이 없으면 최대 1.8초 뒤 해당 언어를 자막으로 바꾼다. 음성 합성 자체가 없으면 역 안내 두 언어를 함께 표시한다. 음소거, 일시 정지 또는 운행 종료 시 자막과 대기하던 언어 전환, 재시도를 취소한다. 기기별 발화 시간과 재생 중 배속 전환에 따라 다음 방송이 앞 방송을 중단할 수 있다.
 
 ## 확인 방법
+
+`node --test tests/traction-audio.test.mjs`로 1호선 편성별 주파수, 회생제동 개방 전후의 출력 파형과 밸브음, 객실별 압력 전달 및 다른 노선의 합성 출력을 검사한다.
+
+Chrome에서 `RailAudio`에 18km/h, 두 번째 객차, 지상 직선, 음량 1 조건을 입력하고 48kHz 출력에 8,192점 주파수 분석을 적용했다. 312025의 P5에서는 약 1,301Hz, B4에서는 약 1,400Hz가 두드러졌다. 같은 B4에서 회생제동을 개방하면 1,400Hz 부근이 약 26dB 줄었다. 같은 조건의 P5에서 312014는 1,330Hz, 311047은 926Hz, 5111은 621Hz 부근이 두드러졌다. 이 값은 합성 출력의 비교치이며 실제 객실의 음압은 측정하지 않았다.
 
 `node --test tests/audio.test.mjs tests/seoul-audio.test.mjs tests/seoul-operation.test.mjs tests/seoul-verge-pa.test.mjs tests/pa-playback.test.mjs`로 배속별 경고음 주파수, 음성 선택·취소와 대체 자막, 분기 방향, 환승곡 감쇠와 공용 믹서 동작을 확인한다.
 

@@ -35,6 +35,14 @@ export function mountPlane(g:PlaneGeometry,surface:Surface,w:number,h:number){
   g.computeBoundingSphere()
 }
 
+// Four illuminated selector windows share the TGIS's live state. Keep the
+// lenses below the retaining screws and above the upper row of push buttons.
+export function selectorWindows(m:CoachMesh,plate:(depth:number)=>Surface){
+  m.round(rubber,black,plate(.009),0,.126,.202,.036,.003)
+  m.ring(rail,steel,plate(.01),0,.126,.202,.036,.003,.002,plate(.012))
+  m.sticker(monitor,screen.changeover,plate(.013),0,.126,.196,.031)
+}
+
 // The barrels project straight toward the driver. Aligning their lenses with
 // the sloping sheet metal instead cuts off the top of each illuminated button.
 export function indicatorBank(m:CoachMesh,plate:(depth:number)=>Surface,compact=false){
@@ -101,7 +109,8 @@ export class RouteMonitor {
   }
 }
 
-export function metroConsole(m:CoachMesh,x:number,b:number,z:number,six:boolean,two=false){
+export function metroConsole(m:CoachMesh,x:number,b:number,z:number,code:string){
+  const six=code==='K6',two=code==='K2'
   const face=(key:Name,d=0)=>fascia(x,b,z,key,d,six,two)
   const gauges=six?'consist':'pressure'
   if(six){
@@ -181,6 +190,7 @@ export function metroConsole(m:CoachMesh,x:number,b:number,z:number,six:boolean,
   }
   m.round(rubber,0x07090a,face(gauges,.014),0,-.081,.133,.057,.008)
   m.sticker(monitor,screen.speedReadout,face(gauges,.016),0,-.081,.12,.045)
+  if(code==='K4')selectorWindows(m,d=>face('lamps',d))
   if(two)indicatorBank(m,d=>face('lamps',d))
   else for(let i=0;i<6;i++){
     const u=(i%3-1)*.072,v=i<3?.081:-.034

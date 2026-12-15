@@ -346,7 +346,7 @@ export class RailWorld {
       contact.rotation.copy(car.rotation);contact.rotateX(-PI/2)
     }
     t.update(sim.velocity,sim.notch,sim.left,sim.right,time,sim.stopped?sim.current.stop.name:sim.target.stop.name,sim.stopped,sim.lineSpeed,
-      c.doorSide(sim.stopped?sim.current:sim.target),sim.stopped?0:sim.target.d-d,this.dispatch?.update(sim))
+      c.doorSide(sim.stopped?sim.current:sim.target),sim.stopped?0:sim.target.d-d,this.dispatch?.update(sim),sim.changeover,sim.brakes)
     const a=t.cars[this.listenerCar]
     const camera=this.camera,mode=this.mode
     const small=Math.max(0,1.28-camera.aspect)

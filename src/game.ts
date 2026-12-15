@@ -124,7 +124,7 @@ export class Game {
   }
   private install(){
     const signal=this.abort.signal
-    const resize=()=>{this.world.resize();if(this.stage!=='loading')this.world.render()}
+    const resize=()=>{this.hud.layoutControls();this.world.resize();if(this.stage!=='loading')this.world.render()}
     window.addEventListener('resize',resize,{signal})
     window.addEventListener('keyup',e=>this.keys.delete(e.code),{signal})
     window.addEventListener('blur',()=>{this.keys.clear();this.clearRepeat()},{signal})
@@ -214,6 +214,9 @@ export class Game {
         $('[data-view=cab]').setAttribute('aria-pressed','false')
         break
       case 'ato':s.operateATO();break
+      case 'switch-power':s.switchPower();break
+      case 'switch-signal':s.switchSignal();break
+      case 'regen':s.toggleRegen();break
       case 'power':s.setNotch(s.ato?1:s.notch+1);break
       case 'brake':s.setNotch(s.ato?-1:s.notch-1);break
       case 'releaseBrake':if(s.notch<0)s.setNotch(s.notch+1);break
@@ -247,6 +250,7 @@ export class Game {
     const mapping:Record<string,string>={
       KeyQ:'brake',KeyA:'neutral',KeyZ:'power',Comma:'releaseBrake',Period:'applyBrake',Slash:'emergency',
       ArrowUp:'power',KeyW:'power',ArrowDown:'brake',KeyS:'brake',
+      KeyI:'regen',KeyJ:'switch-power',KeyK:'switch-signal',
       Digit6:'dispatch',KeyF:'ato',KeyN:'neutral',Space:'door',KeyB:'emergency',KeyC:'swap',KeyH:'hide',KeyT:'speed',KeyL:'line',KeyG:'chart'
     }
     if(mapping[code])return this.action(mapping[code])

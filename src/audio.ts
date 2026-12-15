@@ -25,11 +25,19 @@ export function acousticFrame(sim:Simulation, camera:Listener, paused:boolean, v
   const drive = sim.phase === 'driving' && sim.mode === 'drive'
   const traction = Math.max(0, drive ? sim.notch / 5 : sim.accel * 3.6 / course.line.accel)
   const braking = Math.max(0, drive ? -sim.notch / 8 : -sim.accel * 3.6 / course.line.brake)
+  const blend = sim.brakes
+  const listener = blend?.cars?.[index]
+  // Gravity can accelerate a coasting train. On Seoul services, use the
+  // actual power command and brake blend, including ATO and neutral sections.
+  const powered = sim.phase === 'driving' && !sim.autoBraking && !sim.changeover?.tractionBlocked
   return {
     type:'frame' as const, at:sim.elapsed, speed:sim.speed, position:centre, camera,
     half:course.halfTrain, earOffset:ear - sim.position, passing,
     rate, paused, volume, station, clearance, tunnel:Number(course.tunnel(ear)), curve,
-    power:Math.min(1, traction), brake:Math.min(1.3, Math.max(braking, sim.autoBraking ? -sim.accel : 0)),
+    power:blend ? (powered ? Math.max(0,sim.notch/5) : 0) : Math.min(1,traction),
+    brake:blend ? blend.regen + blend.air : Math.min(1.3, Math.max(braking, sim.autoBraking ? -sim.accel : 0)),
+    regen:blend?.regen, air:blend?.air, cutOut:blend?.cutOut,
+    carIndex:index, motor:listener?.motor, cylinder:listener?.bc,
     side:course.doorSide(nearest), doors:sim.doors, drive, notch:sim.notch,
   }
 }
@@ -73,8 +81,8 @@ export class RailAudio {
       load('regions.json').then(r=>r.json()), load('field.wav').then(r=>r.arrayBuffer()),
     ])
     if (signal.aborted) return
-    const { code, length } = this.line.train
-    const config = { code, length, index, pcm }
+    const { code, length, number } = this.line.train
+    const config = { code, length, number, index, pcm }
     if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
       try {
         let loaded = workletModules.get(ctx)
@@ -86,7 +94,7 @@ export class RailAudio {
         if (signal.aborted) return
         const node = new AudioWorkletNode(ctx, 'tokyo-rail', {
           numberOfInputs:0, numberOfOutputs:1, outputChannelCount:[2],
-          processorOptions:{ code, length },
+          processorOptions:{ code, length, number },
         })
         node.port.postMessage({ type:'bank', index, pcm }, [pcm])
         this.connected = node
@@ -99,7 +107,8 @@ export class RailAudio {
     if (!this.connected) {
       // For browsers without AudioWorklet, run exactly the same DSP at a
       // larger buffer size. No alternate set of sounds or third-party URL.
-      const { RailMixer } = await import(/* @vite-ignore */ moduleUrl)
+      // Use a full URL so Vite does not append ?import to a public asset.
+      const { RailMixer } = await import(/* @vite-ignore */ new URL(moduleUrl,location.href).href)
       if (signal.aborted) return
       const engine:Fallback = new RailMixer(ctx.sampleRate, config)
       const node = ctx.createScriptProcessor(2048, 0, 2)

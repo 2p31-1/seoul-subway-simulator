@@ -1,4 +1,7 @@
 import {cabIndicators,cabLamps,annunciator,digitalRepeater,metroDesk,metroTgis,metroSpeed,pressureGauge,arcSpeed} from './metro-display.ts'
+import {brakeKey,brakeMatrix,changeoverAlert,changeoverKey,changeoverStrip,switchRegion} from './metro-display.ts'
+import type {BrakeBlend} from '../seoul/brake-blend.ts'
+import type {ChangeoverState} from '../seoul/changeover.ts'
 import type {CabDisplay} from '../seoul/dispatch.ts'
 import { CanvasTexture, LinearFilter, SRGBColorSpace } from 'three'
 import {displayCode,displayLine,displayText,drawMark,drawOperator} from '../identity.ts'
@@ -37,6 +40,7 @@ const D:Record<string,Region>={speed:[0,0,512,340], consist:[512,0,512,340],trav
   speedReadout:[1024,214,128,60],car:[1024,0,128,128],carLabel:[1024,128,128,64]}
 for(let i=0;i<6;i++)D['indicator'+i]=[1024+21*i,192,21,22]
 for(let i=0;i<3;i++)D['dial'+i]=[1024,274+i*118,118,118]
+D.changeover=[D.consist[0]+switchRegion[0],D.consist[1]+switchRegion[1],switchRegion[2],switchRegion[3]]
 const rects=(regions:Record<string,Region>,width:number,height:number)=>{
   const output:Record<string,Rect>={}
   for(const [key,[x,y,w,h]] of Object.entries(regions)){
@@ -468,7 +472,7 @@ function cabPrints(c:Ctx,spec:TrainSpec,destination:string,service:string,stops:
   })
 }
 // Compact consist and equipment pages, using only live simulation inputs.
-function tgis(c:Ctx,f:TrainSpec,next:string,number:string,speed:number,notch:number,left:number,right:number,atStation:boolean,limit:number){
+function tgis(c:Ctx,f:TrainSpec,next:string,number:string,speed:number,notch:number,left:number,right:number,atStation:boolean,limit:number,brakes?:BrakeBlend){
   const bg='#21263a',frame='#718094',cyan='#98e5ff',active='#7ceaac',warn='#ffb349'
   block(c,0,0,512,340,bg)
   const cell=(x:number,y:number,w:number,h:number,label:string,color=cyan,fill=bg,size=16)=>{
@@ -498,16 +502,21 @@ function tgis(c:Ctx,f:TrainSpec,next:string,number:string,speed:number,notch:num
     lamps(121,x,right>.01)
   }
   text(c,'출입문',34,102,17,'#d7dbdb',500)
-  for(const [j,label] of ['좌측문','우측문','제동'].entries()){
-    const y=137+j*28
-    cell(3,y,64,27,label)
-    const on=j===2?notch<0:j===0?left>.01:right>.01
-    for(let i=0;i<f.count;i++)cell(68+i*dx,y,dx-1,27,j===2?on?'체결':'완해':on?'열림':'닫힘',on?warn:active,bg,15)
-  }
-  const handle=notch===-9?'EB':notch<0?'B'+(-notch):notch>0?'P'+notch:'N'
-  for(const [j,[label,value]] of [['속도',Math.round(speed)+' km/h'],['제한',limit+' km/h'],['주간제어기',handle],['출입문',left||right?'열림':'전체 닫힘']].entries()){
-    cell(3+j*127,226,125,24,label,cyan)
-    cell(3+j*127,250,125,36,value,'#fbef98',bg,21)
+  if(brakes){
+    const doors=left>.01?right>.01?'양쪽 열림':'왼쪽 열림':right>.01?'오른쪽 열림':'닫힘'
+    brakeMatrix(c,brakes,false,notch,doors)
+  }else{
+    for(const [j,label] of ['좌측문','우측문','제동'].entries()){
+      const y=137+j*28
+      cell(3,y,64,27,label)
+      const on=j===2?notch<0:j===0?left>.01:right>.01
+      for(let i=0;i<f.count;i++)cell(68+i*dx,y,dx-1,27,j===2?on?'체결':'완해':on?'열림':'닫힘',on?warn:active,bg,15)
+    }
+    const handle=notch===-9?'EB':notch<0?'B'+(-notch):notch>0?'P'+notch:'N'
+    for(const [j,[label,value]] of [['속도',Math.round(speed)+' km/h'],['제한',limit+' km/h'],['주간제어기',handle],['출입문',left||right?'열림':'전체 닫힘']].entries()){
+      cell(3+j*127,226,125,24,label,cyan)
+      cell(3+j*127,250,125,36,value,'#fbef98',bg,21)
+    }
   }
   for(const [i,title] of ['종합','차량','출입문','고장','공조','운전','설정'].entries())cell(3+i*72.5,296,71,40,title,'#f8f9fa',i?'#374760':'#16669c',17)
 }
@@ -583,7 +592,7 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
     })
     display.needsUpdate=true
   }
-  const update=(speed:number,notch:number,left:number,right:number,next:string,atStation=left>.01||right>.01,limit=0,time=0,doorSide=0,remaining=Infinity,dispatch?:CabDisplay)=>{
+  const update=(speed:number,notch:number,left:number,right:number,next:string,atStation=left>.01||right>.01,limit=0,time=0,doorSide=0,remaining=Infinity,dispatch?:CabDisplay,changeover?:ChangeoverState,brakes?:BrakeBlend)=>{
     const visit=arrivalPages?dispatch?.callIndex:undefined
     const phase=[next,atStation,remaining<350,visit].join('|')
     if(phase!==sequence||time<since){sequence=phase;since=time}
@@ -592,15 +601,21 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
     const ad=arrivalPages?Math.floor(time/12)%4:undefined
     const displayKey=[phase,doorSide,page,left>.01,right>.01,minute,ad].join('|')
     const side=left>.01?'左側':right>.01?'右側':''
-    const key=[Math.round(speed),repeaters&&speed>limit+.4,notch,left>.01,right>.01,displayKey,limit,dispatch?.now,dispatch?.ato].join('|')
+    const key=[Math.round(speed),repeaters&&speed>limit+.4,notch,left>.01,right>.01,displayKey,limit,dispatch?.now,dispatch?.ato,
+      changeover&&changeoverKey(changeover),brakes&&brakeKey(brakes)].join('|')
     if(oldKey===key)return
     oldKey=key
     const station=stops.find(s=>s.name===next)
     const en=isEnglish()||isKorean()
-    if(metroDesk(spec.code))draw(c,D.speed,'#0c1522',()=>spec.code==='K6'?arcSpeed(c,speed,limit,notch,dispatch):metroSpeed(c,speed,limit,notch,!!side,dispatch))
-    else draw(c,D.speed,'#0c1522',()=>speedDial(c,speed,notch,['K6','K7','K8'].includes(spec.code)||spec.code==='N'||spec.code==='S',limit))
-    if(metroDesk(spec.code)||spec.code==='K1'){
-      for(let i=0;i<3;i++)draw(c,D['dial'+i],'#191b1c',()=>pressureGauge(c,i,notch))
+    draw(c,D.speed,'#0c1522',()=>{
+      if(spec.code==='K6')arcSpeed(c,speed,limit,notch,dispatch)
+      else if(metroDesk(spec.code))metroSpeed(c,speed,limit,notch,!!side,dispatch)
+      else speedDial(c,speed,notch,spec.code==='N'||spec.code==='S',limit)
+      if(changeover)changeoverAlert(c,changeover,spec.code==='K4')
+    })
+    if(spec.code.startsWith('K')){
+      const dialCount=metroDesk(spec.code)||spec.code==='K1'?3:2
+      for(let i=0;i<dialCount;i++)draw(c,D['dial'+i],'#191b1c',()=>pressureGauge(c,i,brakes))
       if(repeaters){
         draw(c,D.speedReadout,'#150c10',()=>digitalRepeater(c,speed))
         cabIndicators(speed,limit,notch,!!side,atStation).forEach((on,i)=>
@@ -608,8 +623,12 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
       }else draw(c,D.speedReadout,'#100f16',(w,h)=>text(c,String(Math.round(speed)).padStart(3,'0'),w/2,h/2,49,'#ff3860'))
     }
     draw(c,D.consist,'#101b25',()=>{
-      if(metroDesk(spec.code))return metroTgis(c,spec,next,service,speed,notch,left,right,atStation,dispatch)
-      if(spec.code.startsWith('K'))return tgis(c,spec,next,service,speed,notch,left,right,atStation,limit)
+      if(spec.code.startsWith('K')){
+        if(metroDesk(spec.code))metroTgis(c,spec,next,service,speed,notch,left,right,atStation,dispatch,brakes)
+        else tgis(c,spec,next,service,speed,notch,left,right,atStation,limit,brakes)
+        if(spec.code==='K1'||spec.code==='K4')changeoverStrip(c,changeover)
+        return
+      }
       block(c,0,0,512,44,'#38526f')
       text(c,tr('車両情報','Train status'),en?96:75,23,en?26:22)
       text(c,spec.number,435,23,21,'#f4f0b4',500)

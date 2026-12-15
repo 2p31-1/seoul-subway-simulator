@@ -51,6 +51,35 @@
 .notch span{font-size:11px;color:#c3cfdb}
 #guidance{display:flex;align-items:center;justify-content:space-between;position:absolute;bottom:0;left:12px;right:12px;padding:8px 1px 9px;border-top:1px solid #ffffff20;font-size:11px;color:#bdcad9;font-variant-numeric:tabular-nums;white-space:nowrap}
 #ideal{color:#f9fafd}
+#heads-up #changeover{position:absolute;bottom:calc(100% + 8px);left:-1px;width:calc(100% + 2px);display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:5px;border-radius:12px;font-size:12px}
+#changeover button{display:flex;justify-content:center;align-items:center;gap:5px;min-height:35px;border-radius:7px;background:var(--amber);color:#201807;font-weight:600}
+#changeover button:enabled:hover{background:#ffcd76}
+#changeover button:disabled{background:#ffffff0c;color:#aec0d3;opacity:1;cursor:default}
+#changeover button:disabled b{color:#eff6ff}
+#changeover b{font-size:13px;font-variant-numeric:tabular-nums}
+#changeover kbd{height:19px;min-width:18px;padding:0 3px;font-size:10px;color:inherit;border-color:currentColor}
+#game[data-mode=ride] #changeover kbd{display:none}
+#change-alert{grid-column:1/-1;padding:4px 5px;color:#ffcc71;line-height:1.45;word-break:keep-all}
+#change-alert.blocked{color:#ff967f}
+#change-alert div{display:flex;justify-content:space-between;align-items:center;color:#c5d5e7;font-size:11px}
+#change-notice{display:block;margin-top:2px}
+@media(max-width:1080px),(max-height:570px){
+  #heads-up #changeover{gap:3px;font-size:11px;padding:4px;bottom:calc(100% + 5px)}
+  #changeover button{gap:3px;min-height:32px}
+  #changeover b{font-size:11px}
+}
+@media(max-width:820px),(max-height:570px){
+  #changeover button{font-size:10px}
+  #changeover kbd{min-width:13px;height:15px;padding:0 1px;font-size:9px}
+  #change-alert{padding:2px 3px}
+  #change-alert div{font-size:10px}
+}
+@media(max-width:355px),(orientation:landscape) and (max-height:480px){
+  #changeover kbd{display:none}
+}
+@media(orientation:landscape) and (max-height:480px){
+  #heads-up:has(#changeover) #branch-choice{top:105px;left:var(--pad);flex-direction:row;max-width:calc(100% - 185px)}
+}
 .views-and-action{position:absolute;left:50%;bottom:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px}
 .views{padding:5px;gap:2px}
 .views button{gap:6px;white-space:nowrap;border-radius:10px;justify-content:center;font-size:12.5px;height:38px;padding:0 14px;color:#b0becc;font-weight:580}
@@ -64,6 +93,22 @@
 #mode-swap b{font-size:11.5px;font-weight:570;margin-left:auto;color:#ffbd54}
 #mode-swap .ico:last-child{color:#ffbd54}
 #mode-swap:hover b,#mode-swap:hover .ico{color:white}
+#brake-blend{display:grid;grid-template-columns:1fr auto auto;align-items:center;column-gap:10px;margin-top:10px;line-height:1.45;color:#b9c7d8;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:auto}
+#brake-blend b{text-align:right;font-weight:620}
+#brake-blend[data-state="작동"] :is(#regen-state,#regen-level){color:#70e6c5}
+#brake-blend[data-state="개방"] :is(#regen-state,#regen-level){color:#ffc06a}
+#brake-blend button{display:flex;grid-column:3;grid-row:1/3;align-items:center;justify-content:center;gap:6px;align-self:stretch;min-width:70px;min-height:35px;border-radius:8px;background:#263241;color:#e7eef7;font-weight:600}
+#brake-blend button:hover{background:#3b4a5f}
+#brake-blend kbd{min-width:17px;height:18px;padding:0 3px;font-size:10px}
+#game[data-mode=ride] #brake-blend{grid-template-columns:1fr auto}
+@media(max-width:820px),(max-height:570px){
+  #brake-blend{margin-top:6px;font-size:10px;column-gap:5px}
+  #brake-blend button{min-width:53px;min-height:30px;gap:4px}
+}
+@media(max-width:355px),(orientation:landscape) and (max-height:480px){
+  #brake-blend button{min-width:38px}
+  #brake-blend kbd{display:none}
+}
 #driver,#ride-info{border-top:1px solid #fff2;margin-top:12px;padding-top:12px;width:100%}
 #ride-info{justify-content:space-between;gap:8px;font-size:12px;color:#c6d2df}
 .key-action,.keys-drive button,.grid-n button{border-radius:8px;height:35px;font-size:12px;font-weight:650;border:1px solid #ffffff1b;background:#ffffff0f}
@@ -272,4 +317,70 @@
 @media(orientation:landscape) and (max-width:550px){
   #game:lang(en) .views-and-action{left:calc(50% - 7px)}
   #game:lang(en) .views button{min-width:27px;padding-inline:4px}
+}
+
+/* Seoul phone controls. Keep the master controller and switches on the
+   right, clear of the screen edges and of landscape camera controls. */
+.touch-cab :is(.game-top,.drive-bottom){
+  left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))
+}
+.touch-cab .game-top{top:max(8px,env(safe-area-inset-top))}
+.touch-cab .drive-bottom{bottom:max(8px,env(safe-area-inset-bottom))}
+.touch-cab .drive-bottom :is(#driver,.views,#changeover,#brake-blend) button{min-width:44px;min-height:44px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.touch-cab .console{width:clamp(158px,52%,206px);padding:7px}
+.touch-cab #mode-swap{min-height:30px}
+.touch-cab #driver{margin-top:6px;padding-top:6px}
+.touch-cab :is(.keys-drive,.grid-n){gap:5px;margin-top:5px}
+.touch-cab #driver .keys-drive button{flex:1;min-height:50px;font-size:12px}
+.touch-cab .keys-drive button:nth-child(2){font-size:17px}
+.touch-cab .grid-n button{font-size:12px}
+.touch-cab .grid-n button:first-child{flex:.8}
+.touch-cab .departure-keys .key-action{width:auto;flex:1;font-size:11px}
+.touch-cab #door .ico,.touch-cab .drive-bottom kbd{display:none}
+.touch-cab #heads-up #changeover.thumb-keys{
+  position:static;width:100%;grid-template-columns:repeat(3,1fr);gap:5px;
+  margin-top:5px;padding:0;border:0;background:none;box-shadow:none;backdrop-filter:none
+}
+.touch-cab #changeover.thumb-keys button{flex-direction:column;gap:2px;line-height:1.2;font-size:11px}
+.touch-cab #changeover.thumb-keys button b{font-size:12px}
+.touch-cab #changeover.thumb-keys [data-act=regen]{background:#263241;color:#edf4ff;font-weight:700}
+.touch-cab .thumb-keys [data-act=regen]::before{content:"회생";color:#afc4d8}
+.touch-cab .speedo #brake-blend{
+  position:absolute;left:-1px;bottom:calc(100% + 6px);width:calc(100% + 2px);
+  grid-template-columns:1fr auto;gap:2px 6px;padding:7px 10px;font-size:11px;
+  background:var(--hud);border:1px solid #cddff032;border-radius:12px
+}
+.touch-cab #change-alert{padding:0 0 4px}
+.touch-cab .views{padding:3px;gap:2px}
+.touch-cab .views button{padding:0 2px}
+@media(orientation:portrait) and (max-width:665px){
+  .touch-cab .views button{flex-direction:column;gap:2px}
+  .touch-cab .views button span{display:inline;font-size:10px}
+  .touch-cab .views button svg{width:16px;height:16px}
+}
+@media(orientation:landscape){
+  .touch-cab .console{width:188px}
+  .touch-cab .views-and-action{left:calc(50% - 24px)}
+  .touch-cab .views button span{display:none}
+  .touch-cab .views button svg{width:18px;height:18px}
+  .touch-cab #heads-up #hint{max-width:100%;white-space:normal;text-align:center}
+}
+@media(orientation:landscape) and (max-width:670px){
+  .touch-cab .console{width:166px}
+  .touch-cab .views-and-action{left:calc(50% - 12px)}
+  .touch-cab .views{display:grid;grid-template-columns:repeat(3,44px)}
+}
+@media(orientation:landscape) and (max-height:480px){
+  .touch-cab .right-tools{flex-direction:row-reverse}
+  .touch-cab #heads-up #in-car{position:absolute;right:0;top:40px}
+}
+@media(orientation:landscape) and (max-height:340px){
+  .touch-cab #heads-up #in-car{right:174px}
+}
+@media(orientation:landscape) and (max-height:370px){
+  .touch-cab .console{padding:5px}
+  .touch-cab #mode-swap{min-height:24px}
+  .touch-cab #driver{margin-top:4px;padding-top:4px}
+  .touch-cab #driver .keys-drive button{min-height:44px}
+  .touch-cab .speedo #brake-blend{padding:5px 8px;row-gap:0}
 }

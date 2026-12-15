@@ -405,7 +405,7 @@ export function sidesAndDoors(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean,rev
         m.box(trim,0x60686b,[o+side*.006,y,z],[.013,.129,.378])
         m.sticker(ink,placard.operator,sideAt(o+side*.014),z,y,-side*.359,.117)
       }
-      if(f.code!=='K5'&&!openEnd(f.code)&&j===1&&m.detailed){
+      if(f.code!=='K1'&&f.code!=='K5'&&!openEnd(f.code)&&j===1&&m.detailed){
         m.sticker(f.code==='G'?glyph:ink,placard.number,sideAt(o+side*.005),mid,b+.195,-side*.415,.14)
       }
       if(j<f.doors.length)carDoor(m,f,g,side,f.doors[j],j,reverse)

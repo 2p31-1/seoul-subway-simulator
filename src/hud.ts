@@ -30,6 +30,7 @@ function verticalProfile(sim:Simulation){
     '<div><small>'+escape(stationName(sim.calls[0].stop))+'</small><small>'+tr('高低差を強調・概算','Approximate · vertical scale exaggerated')+'</small><small>'+escape(stationName(sim.final.stop))+'</small></div></div>'
 }
 const act=(id:string,title:string,ic:Icon,cls='')=>`<button class="ib ${cls}" data-act="${id}" title="${title}" aria-label="${title}">${icon(ic,19)}</button>`
+const brakeLevel=(value:number)=>value>0&&value<.01?'<1%':Math.round(value*100)+'%'
 const labels:Record<Phase,[string,string]>={
   open:['ドア開','Doors open'],closing:['ドア閉扉中','Doors closing'],closed:['発車準備完了','Ready to depart'],
   driving:['走行中','In motion'],stopped:['停車','Stopped'],opening:['ドア開扉中','Doors opening'],
@@ -43,8 +44,16 @@ const gauge=`<svg class="speed-scale" viewBox="0 0 164 110" aria-hidden="true">
     return `<path d="M ${82+x*r} ${79+y*r} L${82+x*60} ${79+y*60}" stroke="${i%5===0?'#c0c9d1':'#758394'}" stroke-width="1.5"/>`
   }).join('')}
   </svg>`
-function gaugeHTML(){
+function gaugeHTML(changeover:boolean){
   return `<div class="speedo glass">
+      ${changeover?`<div id="changeover" class="glass" role="group" aria-label="전원·신호 절환">
+        <div id="change-alert" hidden>
+          <div><span id="change-location"></span><b id="change-distance"></b></div>
+          <strong id="change-notice" role="status"></strong>
+        </div>
+        <button data-act="switch-power" aria-keyshortcuts="J" title="교직 절환 · AC / DC (J)" disabled>전원 <b id="supply"></b><kbd>J</kbd></button>
+        <button data-act="switch-signal" aria-keyshortcuts="K" title="신호 절환 · ATS / ATC (K)" disabled>신호 <b id="signal-system"></b><kbd>K</kbd></button>
+      </div>`:''}
       <div class="dial">${gauge}<div><strong id="kmh">0</strong><small>km/h</small></div></div>
       <div class="drive-metrics">
         <div class="speed-limit" title="${tr('制限速度（km/h）','Speed limit (km/h)')}"><span id="limit">65</span></div>
@@ -118,7 +127,7 @@ export class Hud {
           </div>
         </div>
         <div class="drive-bottom">
-          ${gaugeHTML()}
+          ${gaugeHTML(!!this.sim.changeover)}
           <div class="views-and-action">
             <div id="hint" class="glass"></div>
             <div class="glass views">${views.map(([key,ja,en,ic],i)=>
@@ -127,6 +136,11 @@ export class Hud {
           </div>
           <div class="console glass">
             <button id="mode-swap" data-act="swap" title="${tr('乗車・運転の切り替え（C）','Switch between riding and driving (C)')}"></button>
+            ${this.sim.brakes?`<div id="brake-blend" role="group" aria-label="최대 상용제동 대비 제동량" title="최대 상용제동 대비 제동량">
+              <span id="regen-state"></span><b id="regen-level"></b>
+              <span>공기 제동</span><b id="air-level"></b>
+              <button data-act="regen" aria-keyshortcuts="I"><span id="regen-action"></span><kbd>I</kbd></button>
+            </div>`:''}
             <div id="driver">
               <div class="departure-keys"><button class="key-action" data-act="door" id="door"></button><button class="key-action" id="ato" data-act="ato" hidden></button></div>
               <div class="keys-drive">
@@ -167,6 +181,35 @@ export class Hud {
     $('#ride-info').hidden=!ride
     $('#follow').hidden=!ride||sim.plan.train?.basis!=='live'
     this.prev=''
+    this.layoutControls()
+  }
+  // The same buttons and live readings survive rotation and mode changes.
+  // Put the three switches within thumb reach, with readings by the dial.
+  layoutControls(){
+    if(!this.sim.brakes)return
+    const touch=matchMedia('(pointer:coarse) and (max-width:1024px)').matches
+    this.root.classList.toggle('touch-cab',touch)
+    if(!this.sim.changeover)return
+    const switches=$('#changeover',this.root)
+    const compact=touch&&this.sim.mode==='drive'
+    if(compact===switches.classList.contains('thumb-keys'))return
+    switches.classList.toggle('thumb-keys',compact)
+    switches.setAttribute('aria-label',compact?'전원·신호·회생제동':'전원·신호 절환')
+    const blend=$('#brake-blend',this.root)
+    const alert=$('#change-alert',this.root)
+    const regen=$('[data-act=regen]',this.root)
+    const dial=$('.speedo',this.root)
+    if(compact){
+      blend.prepend(alert)
+      switches.append(regen)
+      dial.prepend(blend)
+      $('#mode-swap',this.root).after(switches)
+    }else{
+      switches.prepend(alert)
+      blend.append(regen)
+      dial.prepend(switches)
+      $('#mode-swap',this.root).after(blend)
+    }
   }
   view(key:CameraType,car=0,sitting=false){
     this.root.querySelector('#desk-view')?.setAttribute('aria-pressed','false')
@@ -195,6 +238,40 @@ export class Hud {
     box.innerHTML=`<b>${label}</b><span>${r.corrected?tr('位置修正','Adjusted'):(r.error>=0?'+':'')+r.error.toFixed(2)+' m'}</span><strong>${r.score} ${tr('点',r.score===1?'pt':'pts')}</strong>`
     box.hidden=false
   }
+  private updateChangeover(state:NonNullable<Simulation['changeover']>){
+    this.put('supply',state.power)
+    this.put('signal-system',state.signal)
+    const panel=$('#changeover',this.root)
+    const power=$<HTMLButtonElement>('[data-act=switch-power]',panel)
+    const signal=$<HTMLButtonElement>('[data-act=switch-signal]',panel)
+    power.toggleAttribute('disabled',!state.canSwitchPower)
+    signal.toggleAttribute('disabled',!state.canSwitchSignal)
+    const alert=$('#change-alert',this.root)
+    alert.toggleAttribute('hidden',!state.notice)
+    if(!state.notice)return
+    const blocked=state.tractionBlocked&&!state.neutral
+    alert.classList.toggle('blocked',blocked)
+    this.put('change-location',state.location)
+    this.put('change-distance',blocked?'역행 차단':Number.isFinite(state.distance)&&state.distance>0?Math.ceil(state.distance)+' m':'')
+    this.put('change-notice',state.notice)
+  }
+  private updateBrakes(brakes:NonNullable<Simulation['brakes']>){
+    const {regen,air,cutOut}=brakes
+    const panel=$('#brake-blend',this.root)
+    const button=$('[data-act=regen]',this.root)
+    const action=cutOut?'복귀':'개방'
+    const state=cutOut?'개방':regen>0?'작동':'대기'
+    if(panel.dataset.state!==state){
+      panel.dataset.state=state
+      this.put('regen-state','회생 '+state)
+      this.put('regen-action',action)
+      button.title='회생제동 '+action+' (I)'
+      button.setAttribute('aria-label',button.title)
+    }
+    button.toggleAttribute('hidden',this.sim.mode==='ride')
+    this.put('regen-level',brakeLevel(regen))
+    this.put('air-level',brakeLevel(air))
+  }
   update(rate:number){
     const sim=this.sim
     if(this.hidden)return
@@ -221,6 +298,9 @@ export class Hud {
     this.put('ideal',String(Math.round(sim.reference)))
     this.put('braking',tr('制動距離','Braking')+' '+Math.round(sim.brakingDistance)+' m')
     this.put('time-rate',rate+'×')
+    const changeover=sim.changeover
+    if(changeover)this.updateChangeover(changeover)
+    if(sim.brakes)this.updateBrakes(sim.brakes)
     const origin=sim.course.line.code.startsWith('K')&&!sim.plan.service?sim.environmentStart:this.clock
     this.put('watch',jst(origin+sim.elapsed*1000))
     const state=$('#state-pill')
@@ -235,13 +315,15 @@ export class Hud {
     const other=sim.stopped&&sim.plan.service?.times[sim.current.i]?.[4]
     const timing=due?(other?other+' 대피 · ':'')+(sim.stopped?'출발 ':'도착 ')+formatTime(due)+
       (sim.serviceTime>due?' · '+Math.floor(sim.serviceTime-due)+'초 지연':''):''
+    const blocked=changeover?.tractionBlocked&&!changeover.neutral
     const cue=sim.phase==='missed'?tr('停止位置を修正してください','Adjust your stopping position'):
       auto?timing:sim.phase==='open'?tr('ドアを閉めて発車準備','Close the doors to depart'):
-      sim.phase==='closing'?tr('ドアが閉まります','Doors closing'):sim.phase==='closed'?tr('力行で発車','Apply power to depart'):
+      sim.phase==='closing'?tr('ドアが閉まります','Doors closing'):sim.phase==='closed'?(blocked?changeover.notice:tr('力行で発車','Apply power to depart')):
       sim.phase==='stopped'?tr('ドアを開けましょう','Open the doors'):
       sim.phase==='driving'&&sim.speed<.035&&d<20?tr('停止位置まで '+d.toFixed(1)+' m',Math.abs(d).toFixed(1)+(d<0?' m past the stop marker':' m to the stop marker')):
       brake?tr('ブレーキ　目安 '+ideal+' km/h','Brake to '+ideal+' km/h'):timing
-    const kbd=auto?'':sim.phase==='open'||sim.phase==='stopped'?'Space':sim.phase==='closed'?'↑':brake?'↓':''
+    const departureKey=blocked?(changeover.canSwitchPower?'J':'K'):'↑'
+    const kbd=auto?'':sim.phase==='open'||sim.phase==='stopped'?'Space':sim.phase==='closed'?departureKey:brake?'↓':''
     const hint=$('#hint')
     hint.hidden=!cue
     if(cue&&hint.dataset.cue!==cue){
@@ -266,7 +348,9 @@ export class Hud {
     }else{
       const correction=sim.phase==='missed'||(sim.phase==='driving'&&sim.speed<.025&&Math.abs(d)<20)
       const available=sim.phase==='closed'||sim.phase==='driving'
-      const key=sim.phase+correction+sim.driverAssist+available+sim.canDispatch+sim.ato
+      // The power button also releases the brake one notch at a time.
+      const inhibitPower=!!blocked&&sim.notch>=0
+      const key=sim.phase+correction+sim.driverAssist+available+sim.canDispatch+sim.ato+inhibitPower
       if(key!==this.prev){
         this.prev=key
         const ato=$<HTMLButtonElement>('#ato')
@@ -284,6 +368,7 @@ export class Hud {
         button.title=button.disabled?label:label+tr('（Space）',' (Space)')
         button.innerHTML=icon(correction?'RotateCcw':sim.phase==='open'?'DoorClosed':'DoorOpen',16)+label
         all<HTMLButtonElement>('.keys-drive button,[data-act=emergency]').forEach(b=>b.disabled=!available)
+        if(inhibitPower)$<HTMLButtonElement>('[data-act=power]').disabled=true
         $('#assist').setAttribute('aria-pressed',String(sim.driverAssist))
       }
     }

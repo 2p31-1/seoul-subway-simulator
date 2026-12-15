@@ -70,6 +70,7 @@ export function woojinFace(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean){
       m.round(trim,0x495156,S(.022),x,cy,.251,.103,.012)
       const lit=rear?q===s:q!==s
       m.round(gel,lit?(rear?0xaf181b:0xb9bbad):0x232932,S(.025),x,cy,.239,.088,.012)
+      if(lit)m.sticker(pane,[rear?4:2,0,1,1],S(.051),x,cy,.684,.357)
       for(let i=0;i<5;i++)for(const row of sides){
         const px=x+.043*(i-2)+row*.006,py=cy+row*.019
         m.rod(lit?led:chrome,lit?(rear?0xff1827:0xfffbe9):0x868b88,S(.026)(px,py),S(.033)(px,py),.014,7)

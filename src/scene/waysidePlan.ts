@@ -2,6 +2,8 @@ import type {Course,Platform} from '../course.ts'
 import {origin,span as mastSpan} from './catenary.ts'
 import {mix} from '../lines.ts'
 import {platformEnd,platformReach,railCentre} from './turnout.ts'
+import {gwangmyeongLayout} from './gwangmyeong.ts'
+import {changeoverSections,changeoverWarning} from '../seoul/changeover.ts'
 
 // SR 도시철도 시스템 일반 (2022), table 6-3, figures 6-11, 6-33,
 // 6-38, 8-17 to 8-19 and 8-22. Seoul's OA-13229 inventory (2026-02) records
@@ -26,6 +28,7 @@ export type Marker={post?:number}&(
   |{kind:'curve';d:number;radius:number;left:boolean;cant?:number;exit?:boolean}
   |{kind:'metres';d:number;hundreds:number}
   |{kind:'speed';d:number;limit:number}
+  |{kind:'power';d:number;action:'warning'|'coast'|'resume';to:'AC'|'DC'}
   |{kind:'transition';d:number;to:Control})
 export type Beacon={d:number;kind:'ats'|'balise'|'stop'|'tag';reverse:boolean}
 export type WaysideSite=Marker|Beacon|{kind:'signal';d:number;signal:Signal}
@@ -117,12 +120,20 @@ function clearPost(c:Course,d:number,reserved?:Set<number>){
   }
   return d
 }
+function signalBoundary(c:Course,s:Platform,side:number){
+  if(c.line.code==='K1G'&&s.stop.name==='광명'){
+    const hall=gwangmyeongLayout(s.d,c.dir)
+    return side<0?hall.start:hall.end
+  }
+  return platformEnd(c,s,side)
+}
 function stationPair(c:Course,s:Platform,t:Platform,reverse:boolean,control:Control,
   out:WaysideSite[],heads:Signal[]){
   const dir=reverse?-1:1
   const single=c.track.sections?.[Math.min(s.index,t.index)]?.single
-  const start=platformEnd(c,s,dir)+dir*26,end=platformEnd(c,t,-dir)-dir*58
-  const approach=single?single[reverse?0:1]-dir*54:end
+  const start=signalBoundary(c,s,dir)+dir*26,end=signalBoundary(c,t,-dir)-dir*58
+  // Line 7's single road continues through Jangam to the buffer stop.
+  const approach=single&&c.line.code!=='K7'?single[reverse?0:1]-dir*54:end
   const span=(approach-start)*dir
   if(span<32)return
   const colour=trackside(control)
@@ -155,17 +166,22 @@ export function waysidePlan(c:Course):readonly WaysideSite[]{
   if(cached)return cached
   const out:WaysideSite[]=[]
   const forward:Signal[]=[],back:Signal[]=[]
-  let last:Control|undefined
+  // The cab passes each board when the formation centre reaches the event.
+  for(const section of changeoverSections(c)){
+    const entry=section.start+c.halfTrain,warning=entry-changeoverWarning
+    if(section.signal)out.push({kind:'transition',d:warning,to:section.signal==='ATS'?'ats':'atc'})
+    if(section.power){
+      out.push({kind:'power',d:warning,action:'warning',to:section.power},
+        {kind:'power',d:entry,action:'coast',to:section.power},
+        {kind:'power',d:section.end+c.halfTrain,action:'resume',to:section.power})
+    }
+  }
   for(let i=0;i<c.stations.length-1;i++){
     const s=c.stations[i],t=c.stations[i+1]
     const control=controlAt(c.line.code,s.stop.code,t.stop.code)
-    if(last&&control!==last&&s.stop.name==='금정'){
-      out.push({kind:'transition',d:s.d-s.half-35,to:control})
-    }
     stationPair(c,s,t,false,control,out,forward)
     stationPair(c,t,s,true,control,out,back)
     distances(s,t,c,out)
-    last=control
   }
   // A terminal must still show a stop signal beyond its buffer end.
   for(const heads of [forward,back]){
@@ -174,7 +190,7 @@ export function waysidePlan(c:Course):readonly WaysideSite[]{
     const reverse=first.reverse,terminal=c.stations[reverse?0:c.stations.length-1]
     const finalControl=reverse?first.control:heads.at(-1)!.control
     const side=reverse?-1:1
-    const d=clearPost(c,platformEnd(c,terminal,side)+side*24)
+    const d=clearPost(c,signalBoundary(c,terminal,side)+side*24)
     if(trackside(finalControl))heads.push({d,role:'departure',control:finalControl,reverse,id:1,
       station:terminal.index,end:d,following:d})
     heads.sort((a,b)=>a.reverse?b.d-a.d:a.d-b.d)
@@ -192,6 +208,17 @@ export function waysidePlan(c:Course):readonly WaysideSite[]{
   curves(c,out)
   out.sort((a,b)=>a.d-b.d)
   if(c.stations.length){
+    // The two-track template does not represent the eight roads inside
+    // Gwangmyeong. Its dedicated hall supplies the internal equipment.
+    if(c.line.code==='K1G'){
+      const st=c.stations.find(s=>s.stop.name==='광명')
+      if(st){
+        const hall=gwangmyeongLayout(st.d,c.dir)
+        for(let i=out.length-1;i>=0;i--){
+          if(out[i].d>=hall.start-5&&out[i].d<=hall.end+5)out.splice(i,1)
+        }
+      }
+    }
     const reserved=new Set([...forward,...back].map(h=>Math.round(h.d)))
     for(const m of out){
       if(m.kind==='signal'||'reverse' in m)continue

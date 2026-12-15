@@ -1,5 +1,5 @@
 // Shared by the AudioWorklet, compatibility playback and offline audition.
-// Korean door sound references and timing notes are in docs/seoul-audio.md.
+// Korean traction and door sound references are in docs/seoul-audio.md.
 
 // Sound-design parameters by fleet: effective rolling diameter, gear ratio,
 // electrical cycles/rev, two inverter bands, transition speed, mechanical
@@ -14,6 +14,7 @@ const STOCK = {
   K7:[.86, 7.07, 2, 674, 1320, 5.4, .98, 1.04],
   K8:[.86, 7.07, 2, 526, 860, 5.5, 1.08, 1.07],
   K9:[.86, 6.53, 2, 745, 1350, 5.9, .91, 1.12],
+  Kk:[.66, 0, 0, 615, 1210, 5.1, .95, 1.04],
   Kp:[.65, 0, 0, 505, 1000, 3.8, .08, 1.07],
   G: [.82, 7.79, 3, 515, 1070, 4.2, 1.04, 1.00],
   M: [.82, 7.79, 3, 661, 1320, 5.2, .92, 1.06],
@@ -28,6 +29,75 @@ const STOCK = {
   I: [.86, 6.53, 2, 685, 1050, 5.4, .96, 1.14],
   S: [.86, 7.07, 2, 490,  760, 5.0, 1.14, 1.15],
   E: [.61, 0, 0,  625, 1210, 3.8, 1.09, 1.22],
+}
+
+// Approximate audible ridges in the recordings. The speed axis is inferred,
+// not a measured inverter map. Each row gives m/s, two simultaneous pitches
+// in Hz, the upper voice's share, and optionally its pitch in regeneration.
+// Closely spaced points let a new rising band take over at a lower pitch.
+const seoulBands = {
+  '312025': [[0,210,1300,.84,1400],[6,560,1300,.74,1400],[10,950,1300,.63,1400],
+    [15,1380,1690,.33,1610],[22,880,1860,.16]],
+  '312014': [[0,170,1332,.81],[6,540,1332,.72],[8,742,1520,.64],
+    [10,942,1762,.56],[12,1130,1998,.44],[20,810,2180,.2]],
+  '311047': [[0,665,735,.55],[2.5,630,770,.56],[2.7,191,535,.84],
+    [5.2,221,962,.67],[5.4,228,580,.66],[9.6,375,750,.49],
+    [11,424,850,.42],[11.2,430,595,.6],[19,710,1030,.3]],
+  '5111': [[0,655,732,.61],[2,620,780,.57],[2.2,210,552,.8],[4.6,247,830,.74],
+    [4.8,250,600,.73],[6.6,306,795,.63],[6.8,312,590,.72],[9.4,445,768,.48],
+    [11.6,522,850,.43],[17,745,995,.44],[25,1055,1185,.36]],
+  K2:[[0,155,1112,.78],[3.5,560,1112,.65],[5.2,792,1112,.59],[7,1064,1112,.36],
+    [7.3,325,1112,.55],[16,742,1680,.26]],
+  K3:[[0,130,1112,.72],[3,476,1112,.62],[5.5,808,1112,.56],[9.7,1340,1630,.31],
+    [15,1610,1900,.19]],
+  K4:[[0,360,1216,.78],[4,444,1216,.6],[5.6,528,1056,.45],[10.6,700,1400,.29],[17,940,1880,.19]],
+  K5:[[0,70,184,.33],[4,248,632,.41],[5.6,316,792,.38],[9.8,476,1190,.27],[19,812,2030,.15]],
+  K6:[[0,350,320,.64],[2,330,522,.79],[4,310,800,.73],[7,576,800,.69],[9,750,1078,.47],[17,1320,1700,.2]],
+  K7:[[0,180,315,.66],[3,428,890,.7],[4,572,1090,.56],[8,1125,1540,.28],[15,1450,1810,.2]],
+  K8:[[0,455,1130,.63],[2,532,1218,.63],[4,570,1292,.61],[5.7,598,1305,.53],[7,565,1305,.43],[15,1070,1720,.3]],
+  K9:[[0,124,1110,.77],[3.4,522,1110,.63],[5,745,1110,.54],[8.3,1188,1330,.34],[13.3,1722,1850,.18]],
+  Ka:[[0,150,1130,.63],[2,335,1185,.56],[4,562,1277,.54],[6,777,1375,.51],
+    [8,980,1550,.44],[10,1185,1890,.33]],
+  Kb:[[0,150,295,.68],[2.4,305,632,.71],[5,540,1108,.65],[7.5,710,1505,.58],[14,1280,1740,.32]],
+  Kc:[[0,672,1260,.42,725],[2,738,1312,.42,795],[4,782,1340,.41,938],
+    [6,828,1375,.4,995],[6.3,833,1380,.4,752],[8,862,1400,.37,808],
+    [10,950,1460,.33,865],[10.3,962,1470,.32,615],[16,1180,1680,.3,912]],
+  Kd:[[0,180,732,.7],[3,252,640,.66],[4.6,188,555,.62],[6.2,245,738,.61],
+    [7.9,300,600,.54],[9.5,355,710,.48,808],[9.8,362,725,.48,612],[18,600,1060,.4,1010]],
+  Ke:[[0,106,1332,.76],[3.4,370,1332,.63],[6.6,720,1332,.52],[9.2,950,1620,.44],[17,1900,2130,.2]],
+  KeX:[[0,120,1332,.44],[2.8,450,1332,.32],[4.4,624,1332,.3],[8.6,1126,1582,.27],[13,1520,1726,.2]],
+  Kf:[[0,688,1252,.44,732],[3.4,838,1345,.42,1000],[3.7,850,1350,.42,655],
+    [6.7,385,940,.45,790],[7,396,946,.45,465],[10,485,1020,.42,582],
+    [13.3,580,1180,.39,638],[16.6,655,1310,.36,780]],
+  Kg:[[0,140,1332,.58],[4,516,1332,.46],[5.7,696,1332,.42],[7.3,894,1332,.37],
+    [9,1110,1486,.3],[10.7,1306,1762,.28],[14,1646,1970,.23],[19,1810,2110,.18]],
+  Kh:[[0,565,730,.64],[2,558,785,.68,732],[4.5,545,850,.68,855],[6.2,538,860,.68,950],
+    [6.5,542,870,.65,768],[10,670,1040,.61,990],[18,850,1400,.46]],
+  Ki:[[0,560,758,.69],[2,555,810,.66,845],[4,542,852,.62,1005],[4.3,537,860,.6,828],
+    [7.6,460,920,.52,1000],[14,602,1205,.47],[20,670,1342,.39]],
+  Kj:[[0,100,300,.59],[3,173,520,.62],[5,242,725,.59],[7,307,922,.58],
+    [10,388,1165,.51],[13,441,1322,.47],[18,452,1375,.37]],
+  Kk:[[0,200,1255,.83],[7.5,560,1255,.78],[9.5,690,1310,.72],[11.5,810,1422,.7],
+    [13.5,960,1497,.69],[15.5,1110,1772,.67],[17.5,1230,1895,.59]],
+  Kl:[[0,190,1110,.77],[3,445,1110,.53],[5,577,1110,.42],[7,725,1180,.35],
+    [9,862,1340,.3],[13,1030,1620,.21]],
+  Km:[[0,150,1110,.76],[4,520,1110,.72],[6,770,1292,.6],[7,882,1350,.57],[13,1210,1640,.25]],
+  Kn:[[0,165,1400,.8],[5,390,1400,.78],[6.2,430,1190,.58],[7.2,570,1290,.46],[9.6,747,1430,.35]],
+  Ko:[[0,148,1100,.68],[5,564,1210,.51],[7.5,720,1284,.46],[10,882,1310,.42],
+    [15,674,1362,.44],[17.5,760,1544,.39],[20,840,1666,.37],[26,520,1810,.29],
+    [36,656,2020,.25],[44,718,2080,.21],[50,784,2256,.17]],
+  Kp:[[0,410,1140,.65],[4,566,1106,.65],[8,644,1084,.61],[11,704,1064,.57]],
+}
+
+function updateBands(mixer, speed, regen) {
+  const bands = mixer.bands
+  let i = 1
+  while (i < bands.length-1 && speed > bands[i][0]) i++
+  const a = bands[i-1], b = bands[i]
+  const t = unit((speed-a[0])/(b[0]-a[0]))
+  mixer.lowerHz = smooth(a[1],b[1],t)
+  mixer.upperHz = smooth(smooth(a[2],a[4]??a[2],regen),smooth(b[2],b[4]??b[2],regen),t)
+  mixer.upperShare = smooth(a[3],b[3],t)
 }
 const TAU = 2 * Math.PI
 const wave = new Float32Array(16384)
@@ -227,7 +297,13 @@ export class RailMixer {
     this.rate = sampleRate
     this.code = options.code === 'Mb' ? 'M' : options.code
     this.stock = STOCK[this.code] ?? (/^K[bj-n]/.test(this.code)?STOCK.K9:this.code?.startsWith('K')?STOCK.K1:STOCK.G)
-    this.linear = this.code === 'E'
+    this.linear = this.code === 'E' || this.code === 'Kk' || this.code === 'Kp'
+    this.tyres = this.code === 'Kj' || this.code === 'Kn'
+    this.levitated = this.code === 'Kp'
+    this.bands = this.code==='K1' ? seoulBands[options.number] ?? seoulBands['312025'] : seoulBands[this.code]
+    this.lowerHz = this.upperHz = this.upperShare = 0
+    this.regen = this.air = this.pressure = 0
+    this.motorLevel = 1
     this.space = new Space(sampleRate)
     this.started = this.disposed = false
     this.seed = 3569 + this.code.charCodeAt(0) * 17881
@@ -338,12 +414,28 @@ export class RailMixer {
       this.relative = Infinity
       this.crossSpeed = 0
     }
+    // Changing listening position is not a brake application.
+    if (msg.air !== undefined && (!previous || msg.carIndex !== previous.carIndex))
+      this.pressure = msg.cylinder ?? msg.air*360
     if (msg.paused || !previous) return
     if (msg.drive && msg.notch !== previous.notch && msg.camera === 'cab' && msg.at - this.lastClick > .055) {
       this.lastClick = msg.at
       this.play('relay', .21, .86+this.random()*.06, -.48)
     }
-    if (msg.brake > .29 && previous.brake <= .29 && msg.speed > 2 && msg.at-this.lastValve > 3) {
+    if (msg.air !== undefined) {
+      if (msg.cutOut !== previous.cutOut && msg.camera==='cab')
+        this.play('relay', .26, msg.cutOut ? .77 : 1.12, -.38)
+      // Hiss belongs to cylinder filling and release, not the driver
+      // moving the handle when electric braking takes the entire load.
+      const pressure = msg.cylinder ?? msg.air*360
+      const delta = pressure-this.pressure
+      if (msg.speed > .45 && Math.abs(delta) > 31 && msg.at-this.lastValve > .34) {
+        const strength = .1 + .27*unit(Math.abs(delta)/210)
+        this.play(delta>0?'breathe':'release', strength, delta>0?.94:1.08, .27, msg.at, .58)
+        this.lastValve = msg.at
+        this.pressure = pressure
+      } else if (msg.speed <= .45) this.pressure = pressure
+    } else if (msg.brake > .29 && previous.brake <= .29 && msg.speed > 2 && msg.at-this.lastValve > 3) {
       this.lastValve = msg.at
       this.play('breathe', .23, .85 + this.random()*.08, .27)
     }
@@ -402,7 +494,7 @@ export class RailMixer {
   }
 
   joints(from, to, speed, rate) {
-    if (speed < .32 || to <= from) return
+    if (this.levitated || this.tyres || speed < .32 || to <= from) return
     for (let i = 0; i < this.axles.length; i++) {
       // Vary seam strength along the right of way. Most welded seams are
       // almost silent. Turnouts before the platforms produce a harder impact.
@@ -440,16 +532,19 @@ export class RailMixer {
     const cabin = 1 - outside * .72 - window*.13
     const pace = .82 + .19 * run
     const platform = station * (.12 + .37 * opening + outside * .58 + window*.14) * (1-.32*cab-.27*this.front)
-    const slow = movement * (1-.58*fast) * (.24 + .23*run) * (1-.34*outside)
-    const rail = movement * (.07 + run*.43) * (.81 + .25*tube) * (1-.44*outside)
+    const contact = this.levitated ? 0 : this.tyres ? .19 : 1
+    const slow = movement * (1-.58*fast) * (.24 + .23*run) * (1-.34*outside) * contact
+    const rail = movement * (.07 + run*.43) * (.81 + .25*tube) * (1-.44*outside) * contact
     const roar = tube * (.11 + .46*fast) * movement * (this.linear ? 1.17 : 1)
     const draft = movement * (.12 + .88*run) * (.044 + .15*window + .07*tube + .48*outside + .17*this.front + .02*cab)
-    const flange = unit(Math.abs(steer) * 212) * ramp(3, 10, speed)
+    const flange = this.levitated || this.tyres ? 0 : unit(Math.abs(steer) * 212) * ramp(3, 10, speed)
     // Let the descending regenerative sound lead. Only bring up sustained pad
     // friction for the low-speed portion of the stop.
-    const braking = unit(brake*1.5) * ramp(.05, .83, speed) * (1 - ramp(2.3, 8.35, speed))
+    const braking = this.goal.air===undefined
+      ? unit(brake*1.5) * ramp(.05, .83, speed) * (1 - ramp(2.3, 8.35, speed))
+      : this.air * ramp(.05,.83,speed) * (1.47-.69*ramp(2.3,8.35,speed))
     const pressure = .83 + .17 * sin(.44*this.liveTime)**2
-    const friction = (braking * pressure * .22 + flange * .071) * (.86 + .33*outside + .18*window)
+    const friction = (braking * pressure * .22 + flange * .071) * (.86 + .33*outside + .18*window) * contact
     field.vent.mix(data, left, right, offset, size, t, ratio, cabin*(.193 + .021*lfo), .997, -.04)
     field.platform.mix(data, left, right, offset, size, t, ratio, platform, .985, side*.29)
     field.roll.mix(data, left, right, offset, size, t, ratio, slow*rough, .7 + run*.52, .09)
@@ -490,7 +585,7 @@ export class RailMixer {
     const fs = this.rate, inv = 1 / fs
     const progress = unit(speed/22)
     const moving = ramp(.2, 4, speed)
-    const regeneration = unit(brake*1.2) * ramp(.9, 3, speed)
+    const regeneration = this.goal?.regen===undefined ? unit(brake*1.2) * ramp(.9, 3, speed) : this.regen
     const torque = power + .75 * regeneration
     const wheelHz = speed / (Math.PI * diameter)
     const rotor = wheelHz * gear
@@ -500,17 +595,21 @@ export class RailMixer {
     const motorHz = this.linear ? speed*6.8 + 3.7*torque : Math.max(0, rotor*cycles + drift)
     const motorStep = motorHz * inv
     const meshStep = rotor * 14 * inv
-    const lowStep = lowBand * (1 + speed * (this.code === 'A' ? .073 : .012)) * inv
-    const highStep = highBand * (1 + speed * .0104) * inv
-    const swap = ramp(transition-.29, transition+.29, speed)
-    const asynchronous = 1 - ramp(8.8, 13.8, speed)
+    if (this.bands) updateBands(this,speed,ramp(0,.12,regeneration))
+    const lowStep = (this.bands ? this.lowerHz : lowBand * (1 + speed * (this.code === 'A' ? .073 : .012))) * inv
+    const highStep = (this.bands ? this.upperHz : highBand * (1 + speed * .0104)) * inv
+    const swap = this.bands ? this.upperShare : ramp(transition-.29, transition+.29, speed)
+    const asynchronous = this.code==='Ko' ? 1-.54*ramp(15,35,speed)
+      : this.bands ? 1-.87*ramp(10,21,speed) : 1 - ramp(8.8, 13.8, speed)
     const housing = (.033 * torque + .004 * moving) * gain * ramp(9, 32, motorHz)
-    const magnetic = (.018 + .006*(cycles === 2 ? 1 : 0)) * torque * asynchronous * gain
+    const magnetic = (this.bands ? .047 : .018 + .006*(cycles === 2 ? 1 : 0)) * torque * asynchronous * (this.levitated ? .66 : gain)
     const mesh = this.linear ? 0 : (.009 + .015*torque) * moving * (.74 + .26*outside)
-    const bass = moving * (.31 + .83*progress) * (.88 + .21*tunnel)
+    const bass = this.levitated ? 0 : moving * (.31 + .83*progress) * (.88 + .21*tunnel)
+    const tread = this.tyres ? moving*(.042+.096*progress) : 0
+    const spread = this.code==='Kk' ? .68 : .027
     const hum = .0048 * (1-.58*outside)
     const seal = 4 * opening * (1 - opening)
-    const friction = ramp(.15, 1.15, speed)*(1-ramp(2,6,speed))*unit(brake)
+    const friction = this.levitated || this.tyres ? 0 : ramp(.15, 1.15, speed)*(1-ramp(2,6,speed))*(this.goal?.air===undefined ? unit(brake) : this.air)
     const doorStep = (264 + 133*seal) * inv
     const lockStep = (1655 + 46*speed + 23*sin(this.liveTime*.87)) * inv
     const airborne = progress*progress * (.006 + outside*.016)
@@ -521,7 +620,7 @@ export class RailMixer {
     const toneFlutter = .32 + .68 * sin(this.liveTime * .88)**2
     const phaseDelta = (motorStep - this.lastNote) / size
     const wheels = wheelHz * inv
-    const converter = (.95 + .29*outside - .1*cab - .3*this.front)
+    const converter = (.95 + .29*outside - .1*cab - .3*this.front) * this.motorLevel
     for (let i = offset, end = offset + size; i < end; i++) {
       const noise = this.random()
       const other = this.random()
@@ -535,7 +634,7 @@ export class RailMixer {
       this.mesh += meshStep
       this.metal += 583*inv
       this.inverter += lowStep * (1 + .043*this.flutter)
-      this.hf += highStep * (1 + .027*this.flutter)
+      this.hf += highStep * (1 + spread*this.flutter)
       this.fan += 49.97*inv
       this.auxiliary += doorStep
       this.whistle += lockStep * (1 + this.flutter * .22)
@@ -557,7 +656,7 @@ export class RailMixer {
       const inverter = magnetic * pwm * (.82 + .79*sin(3*p) + .26*sin(6*p))
       const gearSound = mesh * (sin(this.mesh + rotorWobble) + .32*sin(2*this.mesh - rotorWobble)) * (1 + .2*sin(this.wheel*4))
       const motor = converter * (housing*poles + inverter + gearSound)
-      const bogie = (this.floor - this.bass) * bass * (1+.097*sin(this.wheel*2))
+      const bogie = (this.floor - this.bass) * bass * (1+.097*sin(this.wheel*2)) + tread*(this.contact-this.floor)
       const wheelImpact = this.impact * (.83*(this.floor-this.bass) + .16*this.contact)
         + this.ringing * (.045*sin(this.metal) + .024*sin(3*this.metal) + .041*noise)
       this.impact *= impactDecay
@@ -589,6 +688,11 @@ export class RailMixer {
     this.speed = smooth(this.speed, g.speed, fast)
     this.power = smooth(this.power, g.power, 1 - Math.exp(-dt * 9))
     this.brake = smooth(this.brake, g.brake, 1 - Math.exp(-dt * 13))
+    if (g.regen !== undefined) {
+      this.regen = smooth(this.regen, g.cutOut ? 0 : unit(g.regen*1.7), fast)
+      this.air = smooth(this.air, .52*g.air + .48*unit((g.cylinder??g.air*360)/360), fast)
+      this.motorLevel = smooth(this.motorLevel, g.motor===false ? .69 : 1.13, slow)
+    }
     this.opening = smooth(this.opening, g.doors, fast)
     this.tunnel = smooth(this.tunnel, g.tunnel, slow)
     this.station = smooth(this.station, g.station, slow)

@@ -1,6 +1,6 @@
 import {metroGrip} from './line2-controls.ts'
 import {openEnd} from './automated'
-import {indicatorBank,metroConsole} from './metro-desk.ts'
+import {indicatorBank,metroConsole,selectorWindows} from './metro-desk.ts'
 import {metroDesk} from './metro-display.ts'
 import {Vector3} from 'three'
 import type { TrainSpec } from './fleet'
@@ -124,6 +124,7 @@ function korailControls(m:CoachMesh,x:number,b:number,z:number,modern:boolean){
   for(const i of sides)for(const j of sides)
     m.rod(rail,bolt,plate(.004)(i*.112,j*.136),plate(.009)(i*.112,j*.136),.004,8)
   indicatorBank(m,plate,true)
+  selectorWindows(m,plate)
   instrument(m,x+(modern?-.291:-.108),b,z,'speed',false,true)
   instrument(m,x+(modern?.111:.321),b,z,'consist',modern,true)
   pressureWing(m,x+(modern?-.805:.89),b,z,modern?.39:.494,modern?-1:1)
@@ -197,13 +198,8 @@ function seoulPanel(m:CoachMesh,x:number,y:number,z:number,color:number,cctv:boo
       const face=(angle:number,r:number,depth:number):V=>[cx+Math.cos(angle)*r,cy+Math.sin(angle)*r,z+depth]
       m.rod(trim,0x090d10,face(0,0,.798),face(0,0,.823),.106,32)
       m.rod(chrome,stainless,face(0,0,.822),face(0,0,.83),.096,32)
-      m.rod(board,0xefeadd,face(0,0,.829),face(0,0,.832),.089,32)
-      for(let i=0;i<=40;i++){
-        const angle=Math.PI*(1.22-i*.036)
-        m.rod(rubber,0x222929,face(angle,.08,.834),face(angle,i%5?.074:.063,.834),.0014,4)
-      }
-      m.rod(control,0xaa201c,face(0,0,.837),face(side>0?.81:2.44,.072,.837),.003,6)
-      m.rod(trim,dark,face(0,0,.835),face(0,0,.84),.008,8)
+      m.sticker(monitor,screen[side<0?'dial0':'dial1'],flatAt(z+.832),cx,cy,.18,.18)
+      m.ring(chrome,stainless,flatAt(z+.833),cx,cy,.188,.188,.094,.006)
     }
   }
   m.housing(desk,color,[x,y+.65,z+.907],[.546,.13,.38],.014)
@@ -238,7 +234,7 @@ export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
     m.box(desk,0x4b4d4f,[d*(g.half-.298),b+.619,z+.69],[.299,1.19,.481])
     return
   }
-  if(metroDesk(f.code))return metroConsole(m,x,b,z,f.code==='K6',f.code==='K2')
+  if(metroDesk(f.code))return metroConsole(m,x,b,z,f.code)
   if(f.code.startsWith('K')){
     const korail=f.code==='K1',modern=f.number.startsWith('312')||!korail
     const gauge=x-.446

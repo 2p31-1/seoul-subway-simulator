@@ -2,6 +2,8 @@
 // the physical panel geometry. Position always uses the timetable's station
 // ordering, never the rotated Line 2 player route.
 import type {CabDisplay} from '../seoul/dispatch.ts'
+import type {ChangeoverState} from '../seoul/changeover.ts'
+import type {BrakeBlend} from '../seoul/brake-blend.ts'
 import type {TrainSpec} from './fleet.ts'
 import {stock} from '../seoul/stock.ts'
 import {label,rect} from './lcd.ts'
@@ -19,6 +21,56 @@ function stroke(p:Ctx,c:string,width:number,...xy:number[]){
   for(let i=0;i<xy.length;i+=2)p.lineTo(xy[i],xy[i+1])
   p.stroke()
 }
+
+// The switch legends describe the selected circuit, even while coasting
+// through a dead section. They are not a measurement of catenary voltage.
+// Reuse this part of the TGIS strip on the adjacent switch panel.
+export const switchRegion=[4,296,208,40] as const
+function approachDistance(s:ChangeoverState){
+  if(!Number.isFinite(s.distance)||s.distance<=0)return ''
+  // Only refresh the cab atlas once per 5 m when the train is coasting.
+  return 5*Math.ceil(s.distance/5)+' m'
+}
+export function changeoverKey(s:ChangeoverState){
+  return [s.power,s.signal,s.neutral,s.tractionBlocked,s.notice,approachDistance(s)].join('/')
+}
+function warningFill(s:ChangeoverState){
+  return s.neutral?'#ffb63e':s.tractionBlocked?'#ff6e5c':gold
+}
+export function changeoverStrip(p:Ctx,s?:ChangeoverState){
+  const [x,y,w,h]=switchRegion
+  rect(p,0,y-2,512,340-y+2,'#101c2a')
+  for(const [i,mode] of ['AC','DC','ATS','ATC'].entries()){
+    const selected=s?.power===mode||s?.signal===mode
+    const color=i<2&&s?.neutral?'#ffbb51':i<2?'#81eeb1':cyan
+    rect(p,x+i*w/4,y,w/4-2,h,selected?color:'#283d4b',2)
+    label(p,mode,x+i*w/4+w/8-1,y+h/2+1,22,selected?ink:'#a0aec3',w/4-6)
+  }
+  if(s?.notice){
+    rect(p,215,y,293,h,warningFill(s))
+    label(p,s.notice,362,y+h/2+1,23,ink,286)
+  }else{
+    for(const [i,tab] of ['종합','차량','출입문','설정'].entries()){
+      rect(p,215+i*74,y,72,h,i?'#374760':'#16669c')
+      label(p,tab,251+i*74,y+h/2+1,18,white,69)
+    }
+  }
+}
+export function changeoverAlert(p:Ctx,s:ChangeoverState,metro:boolean){
+  if(!s.notice)return
+  const distance=approachDistance(s)
+  const warning=s.neutral?'절연구간':s.tractionBlocked?'역행 차단':s.requiredSignal!==s.signal?'신호 전환':'절환 예고'
+  if(metro){
+    rect(p,0,0,512,28,warningFill(s))
+    label(p,s.notice,195,15,22,ink,370)
+    label(p,distance||warning,447,15,22,ink,122)
+  }else{
+    rect(p,6,7,110,74,warningFill(s),4)
+    label(p,warning,61,27,22,ink,104)
+    label(p,distance||'확인',61,60,27,ink,104)
+  }
+}
+
 export function metroSpeed(p:Ctx,speed:number,limit:number,notch:number,open:boolean,display?:CabDisplay){
   rect(p,0,0,512,340,'#d7e7e8')
   rect(p,0,0,512,27,'#40778c')
@@ -75,8 +127,45 @@ function overdue(seconds:number){
   return '지연 '+(mins?mins+'분 ':'')+Math.floor(seconds%60)+'초'
 }
 
+const effort=(v:number)=>v>0&&v<.01?'<1%':Math.round(v*100)+'%'
+
+// Only visible numbers trigger an atlas upload. Recharge changes MR even
+// with the controller and speed unchanged.
+export function brakeKey(b:BrakeBlend){
+  let key=Number(b.cutOut)+'/'+effort(b.air)+'/'+effort(b.regen)
+  for(const c of b.cars)key+='/'+Math.round(c.bc)+','+Math.round(c.mr)+','+(c.motor?effort(c.regen):'-')
+  return key
+}
+
+// Both desk families have a car diagram above the live pressure matrix.
+// Keep each column centred on its own car. Regenerative effort belongs to
+// powered vehicles only, and the footer shows the blend across the train.
+export function brakeMatrix(p:Ctx,b:BrakeBlend,metro:boolean,notch:number,doors:string){
+  const x=metro?59:68,y=metro?149:137,h=metro?24:28
+  const dx=(metro?450:438)/b.cars.length
+  const cell=(x:number,y:number,w:number,h:number,s:string,bg:string,fg:string,size:number)=>{
+    rect(p,x,y,w-2,h-1,bg)
+    label(p,s,x+(w-2)/2,y+h*.53,size,fg,w-5,600)
+  }
+  for(const [i,name] of ['BC kPa','MR kPa','회생'].entries())
+    cell(4,y+i*h,x-4,h,name,'#234463',cyan,15)
+  for(const [i,c] of b.cars.entries()){
+    const u=x+i*dx
+    const bc=Math.round(c.bc),mr=Math.round(c.mr)
+    cell(u,y,dx,h,String(bc),bc?'#76542d':'#304764',bc?gold:white,17)
+    cell(u,y+h,dx,h,String(mr),'#26435b',cyan,17)
+    cell(u,y+2*h,dx,h,c.motor?effort(c.regen):'—',c.regen?'#165538':'#26364a',c.motor?green:'#8199ac',16)
+  }
+  const values=[notch===-9?'비상제동':handle(notch),b.cutOut?'회생제동 개방':'회생 '+effort(b.regen),'공기 '+effort(b.air),doors]
+  const colors=[notch===-9?'#ff7152':cyan,b.cutOut?gold:'#abed52',b.air?gold:cyan,doors==='닫힘'?'#abed52':gold]
+  for(const [i,title] of ['주간제어기','회생제동','공기제동','출입문'].entries()){
+    if(!metro)cell(4+i*126,225,126,24,title,'#304764',cyan,16)
+    cell(4+i*126,metro?224:250,126,metro?30:36,values[i],colors[i],ink,20)
+  }
+}
+
 export function metroTgis(p:Ctx,f:TrainSpec,next:string,number:string,speed:number,notch:number,
-  left:number,right:number,stopped:boolean,display?:CabDisplay){
+  left:number,right:number,stopped:boolean,display?:CabDisplay,brakes?:BrakeBlend){
   const bg='#13233f',base='#234463',dim='#304764',ok='#abed52',alert='#ff7152'
   rect(p,0,0,512,340,bg)
   const cell=(x:number,y:number,w:number,h:number,s:string,bg:string,c=white,size=17)=>{
@@ -120,19 +209,22 @@ export function metroTgis(p:Ctx,f:TrainSpec,next:string,number:string,speed:numb
         }
       }
     }
-    // The same consist command feeds each column. Independent car faults
-    // and individual brake pressures are not available to this display.
-    cell(x,149,dx-2,22,closed?'닫힘':'열림',closed?ok:gold,ink,15)
-    cell(x,172,dx-2,22,handle(n),n===-9?alert:dim,n===-9?ink:white,16)
+    if(!brakes){
+      cell(x,149,dx-2,22,closed?'닫힘':'열림',closed?ok:gold,ink,15)
+      cell(x,172,dx-2,22,handle(n),n===-9?alert:dim,n===-9?ink:white,16)
+    }
   }
-  label(p,'출입문',30,161,15,white)
-  label(p,'지령',30,184,15,white)
-  const values=[handle(n),n>0?'역행':n<0?'제동':'중립',n===-9?'비상제동':n<0?'체결':'완해',open]
-  const lights=[n===-9?alert:cyan,n===-9?alert:n<0?gold:n>0?ok:cyan,n===-9?alert:n<0?gold:ok,closed?ok:gold]
-  ;['주간제어기','운전 지령','제동','출입문'].forEach((s,i)=>{
-    cell(4+i*126,199,125,24,s,base)
-    cell(4+i*126,224,125,30,values[i],lights[i],ink,20)
-  })
+  if(brakes)brakeMatrix(p,brakes,true,n,open)
+  else{
+    label(p,'출입문',30,161,15,white)
+    label(p,'지령',30,184,15,white)
+    const values=[handle(n),n>0?'역행':n<0?'제동':'중립',n===-9?'비상제동':n<0?'체결':'완해',open]
+    const lights=[n===-9?alert:cyan,n===-9?alert:n<0?gold:n>0?ok:cyan,n===-9?alert:n<0?gold:ok,closed?ok:gold]
+    ;['주간제어기','운전 지령','제동','출입문'].forEach((s,i)=>{
+      cell(4+i*126,199,125,24,s,base)
+      cell(4+i*126,224,125,30,values[i],lights[i],ink,20)
+    })
+  }
   const call=display?.calls[selectedVisit(display,next)]
   cell(4,258,250,35,call?'도착 '+(call.arrival?time(call.arrival):'—'):'자유 운전',base,white,20)
   cell(255,258,253,35,call?'출발 '+(call.departure?time(call.departure):'—'):'시각표 없음',base,white,20)
@@ -327,9 +419,12 @@ export function runCard(p:Ctx,display:CabDisplay,next:string,code:string){
   label(p,foot,152,bottom+14,15,ink,250)
 }
 
-// Illustrative analogue scales. The brake-cylinder pointer follows applied
-// braking demand; the game does not simulate the full pneumatic circuit.
-export function pressureGauge(p:Ctx,index:number,notch:number){
+// No brake pipe is simulated. The third dial compares the first powered car
+// against the leading car instead of drawing a fictional BP reading.
+export function pressureGauge(p:Ctx,index:number,brakes?:BrakeBlend){
+  const car=index===2?(brakes?.cars.findIndex((c,i)=>i>0&&c.motor)??-1):0
+  const mr=index===1,max=mr?1200:600
+  const kPa=brakes?.cars[car]?.[mr?'mr':'bc']
   const angle=(i:number)=>Math.PI*(.75+i*.05)
   const point=(i:number,r:number)=>[59+Math.cos(angle(i))*r,59+Math.sin(angle(i))*r]
   disc(p,59,59,57,'#878981')
@@ -338,13 +433,17 @@ export function pressureGauge(p:Ctx,index:number,notch:number){
     stroke(p,ink,i%5?1:2,...point(i,50),...point(i,i%5?46:42))
     if(i%5===0){
       const [x,y]=point(i,35)
-      label(p,String(i/5*(index===0?100:200)),x,y,8,ink,21,550)
+      label(p,String(i*max/30),x,y,8,ink,21,550)
     }
   }
-  label(p,['BC','MR','BP'][index],59,40,10,ink,25)
-  label(p,'kPa',59,80,10,ink,30)
-  const value=index===0?Math.max(0,-notch)*2.7:index===1?22:12.5
-  stroke(p,'#922528',2.3,...point(value,-8),...point(value,42))
+  label(p,(mr?'MR':'BC')+(car>=0?' '+(car+1):''),59,40,10,ink,33)
+  label(p,'kPa',59,78,10,ink,30)
+  rect(p,44,86,30,15,'#323741',2)
+  label(p,kPa===undefined?'—':String(Math.round(kPa)),59,94,12,white,28)
+  if(kPa!==undefined){
+    const value=30*Math.max(0,Math.min(max,kPa))/max
+    stroke(p,'#922528',2.3,...point(value,-8),...point(value,42))
+  }
   disc(p,59,59,4,ink)
 }
 
