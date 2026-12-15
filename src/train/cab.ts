@@ -1,6 +1,6 @@
 import {metroGrip} from './line2-controls.ts'
 import {openEnd} from './automated'
-import {metroConsole} from './metro-desk.ts'
+import {indicatorBank,metroConsole} from './metro-desk.ts'
 import {metroDesk} from './metro-display.ts'
 import {Vector3} from 'three'
 import type { TrainSpec } from './fleet'
@@ -58,8 +58,12 @@ export function masterHandle(m:CoachMesh,seoul=false,two=false) {
   m.housing(rail,0x9a9b97,[0,.208,.001],[.125,.012,.017],.004,'y')
 }
 /** Slanted monitor bezel, raised screw heads and hardware buttons. */
-function instrument(m:CoachMesh,center:number,floor:number,front:number,label:string,silver=false){
-  const face=(dx:number,dy:number,d=0):V=>[center+dx,floor+.908+dy,front+.615-.402*dy+d]
+function instrument(m:CoachMesh,center:number,floor:number,front:number,label:string,silver=false,compact=false){
+  // The narrower KORAIL units sit above the controller grip. Scale the entire
+  // mounting plane (including the key strip), leaving the glass aspect intact.
+  const scale=compact?.79:1
+  const face=(dx:number,dy:number,d=0):V=>[center+scale*dx,floor+.908+(compact?.023:0)+scale*dy,
+    front+.615-.402*scale*dy+d]
   const layer=(d:number):Surface=>(x,y)=>face(x,y,d)
   m.round(desk,0x121718,layer(.008),0,0,.496,.346,.009)
   m.ring(trim,0x5d6060,layer(.009),0,0,.49,.34,.012,.008,layer(.016))
@@ -73,22 +77,119 @@ function instrument(m:CoachMesh,center:number,floor:number,front:number,label:st
   }
   for(let i=0;i<8;i++){
     const x=-.15+i*.041
-    m.housing(control,i===2?0xca9b54:0x6d7376,face(x,-.153,.025),[.029,.012,.008],.002,'z',2)
+    m.housing(control,i===2?0xca9b54:0x6d7376,face(x,-.153,.025),[.029*scale,.012*scale,.008],.002,'z',2)
   }
 }
+// Three pressure faces and a digital repeater share the narrow instrument
+// wing. Older cabs place that wing on the right, opposite the radio panel.
+function pressureWing(m:CoachMesh,x:number,b:number,z:number,width:number,side:number){
+  const skew=side*.48,tilt=.27
+  const face=(d:number):Surface=>(u,v)=>[x+u,b+.921+v,z+.655+skew*u+Math.abs(skew)*width/2-tilt*v+d]
+  const frame=([u,v]:number[])=>face(0)(u*(width/2-.004),v*.15)
+  const rim=[[-1,1],[1,1],[1,-1],[-1,-1]].map(frame)
+  m.loft(desk,0x393b43,rim,rim.map(([a,y]):V=>[a,y,z+.47]),true)
+  m.round(control,0x383b42,face(0),0,0,width,.3,.012)
+  m.ring(rail,0x979a99,face(.003),0,0,width-.011,.288,.009,.003)
+  m.rod(control,0x45474b,rim[0],rim[1],.01,12)
+  for(const d of sides)for(const v of sides){
+    const u=d*(width/2-.019)
+    m.rod(rail,bolt,face(.003)(u,v*.132),face(.007)(u,v*.132),.004,8)
+  }
+  // Orthogonal unit vectors on the angled plate keep the dials circular.
+  const dx=1/Math.hypot(1,skew),dy=1/Math.hypot(1,tilt*dx)
+  const lean=skew*tilt*dx*dx*dy
+  for(let i=0;i<3;i++){
+    const u=(i-1)*width*.305
+    const size=width*.26
+    const dial=(d:number):Surface=>(a,h)=>face(d)(u+dx*a+lean*h,.038+dy*h)
+    m.round(trim,dark,dial(.003),0,0,size+.018,size+.018,(size+.018)/2)
+    m.sticker(monitor,screen['dial'+i],dial(.012),0,0,size,size)
+    m.ring(rail,stainless,dial(.013),0,0,size+.009,size+.009,(size+.009)/2,.006,dial(.017))
+  }
+  m.round(rubber,0x101317,face(.006),0,-.082,.146,.065,.006)
+  m.ring(rail,0x888988,face(.008),0,-.082,.143,.063,.005,.003)
+  m.sticker(monitor,screen.speedReadout,face(.012),0,-.082,.121,.047)
+  // Follow the swept lower edge down to the desk instead of a rectangular
+  // pedestal protruding over the outer bank of switches.
+  const lip=[rim[3],rim[2]]
+  m.loft(desk,0x343740,lip,lip.map(([a,,t]):V=>[a,b+.712,t+.006]))
+  m.housing(desk,0x343740,[x,b+.652,z+.597],[width,.235,.268],.014)
+}
+
+function korailControls(m:CoachMesh,x:number,b:number,z:number,modern:boolean){
+  const bank=x+(modern?.453:-.453)
+  const plate=(d:number):Surface=>(u,v)=>[bank+u,b+.924+v,z+.616-.402*v+d]
+  m.round(control,0x33363a,plate(.003),0,0,.255,.299,.006)
+  m.ring(rail,0xb8b6ae,plate(.005),0,0,.248,.296,.008,.003)
+  for(const i of sides)for(const j of sides)
+    m.rod(rail,bolt,plate(.004)(i*.112,j*.136),plate(.009)(i*.112,j*.136),.004,8)
+  indicatorBank(m,plate,true)
+  instrument(m,x+(modern?-.291:-.108),b,z,'speed',false,true)
+  instrument(m,x+(modern?.111:.321),b,z,'consist',modern,true)
+  pressureWing(m,x+(modern?-.805:.89),b,z,modern?.39:.494,modern?-1:1)
+  // A removable switch strip beside the speed display.
+  if(modern){
+    const stack=(d:number):Surface=>(u,v)=>[x-.551+u,b+.924+v,z+.617-.402*v+d]
+    m.round(control,0x282c30,stack(.003),0,0,.11,.3,.007)
+    m.ring(rail,0xa3a8a8,stack(.006),0,0,.105,.292,.006,.003)
+    for(let i=0;i<3;i++){
+      const v=.088-i*.088
+      m.rod(rail,stainless,stack(.005)(0,v),stack(.023)(0,v),.028,18)
+      m.rod(control,[0x379774,0xbe3029,0xe9b636][i],stack(.022)(0,v),stack(.034)(0,v),.021,18,.018)
+    }
+  }
+}
+
+function korailWorktop(m:CoachMesh,x:number,b:number,z:number){
+  const plate=(u:number,v:number,w:number,h:number)=>{
+    m.housing(desk,0x404247,[x+u,b+.719,z+v],[w,.006,h],.007,'y')
+    m.ring(rail,0x909393,topAt(b+.7225),x+u,z+v,w-.008,h-.008,.008,.002)
+    for(const i of sides)for(const j of sides){
+      const a=x+u+i*(w/2-.012),t=z+v+j*(h/2-.012)
+      m.rod(rail,bolt,[a,b+.722,t],[a,b+.725,t],.004,8)
+      m.rod(trim,dark,[a-.002,b+.725,t],[a+.002,b+.725,t],.0008,4)
+    }
+  }
+  m.housing(desk,0x373a40,[x-.809,b+.659,z+.835],[.404,.119,.393],.021)
+  plate(-.794,.957,.302,.13)
+  plate(-.313,.87,.329,.248)
+  plate(.112,.87,.111,.245)
+  plate(.293,.87,.204,.226)
+  plate(.508,.872,.169,.232)
+  // Fan and saloon switch legends face the driver on the left return.
+  m.sticker(board,placard.cabStrip,topAt(b+.724),x-.794,z+.956,.272,-.102)
+  for(let i=0;i<8;i++){
+    const a=x-.913+i*.034
+    m.rod(rail,stainless,[a,b+.724,z+.968],[a,b+.734,z+.968],.012,10)
+    m.rod(control,i===5?0xa6302a:0x363a40,[a,b+.733,z+.968],[a,b+.764,z+.977],.007,10)
+  }
+  for(const u of [-.365,-.197])for(const d of sides)
+    m.box(rail,0xbebcba,[x+u+d*.025,b+.744,z+.805],[.005,.047,.048])
+  for(const a of [-.064,.026])for(let i=0;i<13;i++)
+    m.box(rail,0xd4cfbf,[x+a,b+.726,z+.774+i*.017],[i===6?.014:.008,.002,.002])
+  for(const a of [.109,.505]){
+    m.rod(rail,stainless,[x+a,b+.722,z+.885],[x+a,b+.731,z+.885],.036,16)
+    m.rod(rubber,dark,[x+a,b+.731,z+.885],[x+a,b+.737,z+.885],.029,16)
+  }
+  m.box(control,0x464749,[x+.505,b+.746,z+.885],[.014,.024,.047])
+}
+
 // Auxiliary air gauges, switch bank and radio keypad on the extended desk.
-function seoulPanel(m:CoachMesh,x:number,y:number,z:number,color:number,cctv:boolean){
+function seoulPanel(m:CoachMesh,x:number,y:number,z:number,color:number,cctv:boolean,legacy:boolean){
   if(cctv){
     // The outboard fascia turns towards the driver and leans back.
     const face=(depth:number):Surface=>(u,v)=>[x-.046+.886*u+.09*v,y+.932+.981*v,z+.797+.464*u-.173*v+depth]
     m.housing(desk,color,[x,y+.856,z+.535],[.539,.439,.315],.026)
     m.round(control,0x26292f,face(-.012),0,0,.494,.335,.019)
-    m.ring(trim,0x101218,face(-.009),0,0,.416,.266,.012,.008)
+    m.ring(rail,0x868888,face(-.009),0,0,.472,.308,.009,.003)
+    m.ring(trim,0x101218,face(-.009),0,0,.418,.268,.012,.009,face(-.002))
     for(const a of sides)for(const b of sides)
       m.rod(chrome,bolt,face(-.012)(a*.223,b*.142),face(-.006)(a*.223,b*.142),.006,8)
-    m.loft(desk,color,[face(-.012)(-.246,.146),face(-.012)(.246,.146),face(-.012)(.246,-.146)],
-      [[x-.264,y+1.064,z+.491],[x+.259,y+1.064,z+.491],[x+.259,y+.786,z+.491]])
-  }else{
+    const corners=[[-.246,.159],[.246,.159],[.246,-.159],[-.246,-.159]]
+    const rim=corners.map(([u,v])=>face(-.012)(u,v))
+    m.loft(desk,color,rim,rim.map(([a,h]):V=>[a,h,z+.491]),true)
+    m.rod(control,0x48494a,rim[0],rim[1],.009,12)
+  }else if(!legacy){
     m.housing(desk,color,[x,y+.864,z+.593],[.536,.464,.358],.027)
     m.housing(control,0x1b242a,[x,y+.941,z+.779],[.504,.266,.048],.014)
     for(const side of sides){
@@ -107,11 +208,13 @@ function seoulPanel(m:CoachMesh,x:number,y:number,z:number,color:number,cctv:boo
   }
   m.housing(desk,color,[x,y+.65,z+.907],[.546,.13,.38],.014)
   for(let i=0;i<5;i++)for(let j=0;j<3;j++){
-    m.box(control,0x1b2428,[x-.172+i*.057,y+.719,z+.819+.071*j],[.052,.016,.059])
-    m.box(i===j?light:control,i===j?0x85c8ad:0x919b96,[x-.172+i*.057,y+.734,z+.819+.071*j],[.037,.015,.034])
+    const t=legacy||cctv?z+.916+.053*j:z+.819+.071*j
+    m.box(control,0x1b2428,[x-.172+i*.057,y+.719,t],[.052,.016,.05])
+    m.box(i===j?light:control,i===j?0x85c8ad:0x919b96,[x-.172+i*.057,y+.734,t],[.037,.015,.034])
   }
-  m.rod(rubber,dark,[x+.163,y+.715,z+.933],[x+.163,y+.76,z+.933],.062,18)
-  m.rod(control,0xbd2e22,[x+.163,y+.758,z+.933],[x+.163,y+.808,z+.933],.046,18)
+  const t=legacy||cctv?z+1.006:z+.933
+  m.rod(rubber,dark,[x+.163,y+.715,t],[x+.163,y+.76,t],.062,18)
+  m.rod(control,0xbd2e22,[x+.163,y+.758,t],[x+.163,y+.808,t],.046,18)
 }
 
 export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
@@ -137,46 +240,34 @@ export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
   }
   if(metroDesk(f.code))return metroConsole(m,x,b,z,f.code==='K6',f.code==='K2')
   if(f.code.startsWith('K')){
-    const modern=f.number.startsWith('312')||f.code!=='K1'
-    const gauge=x-.446,consoleX=modern?x+.005:x+.378
-    instrument(m,consoleX,b,z,'consist',modern)
-    instrument(m,modern?x-.449:x-.064,b,z,'speed')
+    const korail=f.code==='K1',modern=f.number.startsWith('312')||!korail
+    const gauge=x-.446
+    if(korail)korailControls(m,x,b,z,modern)
+    else{
+      instrument(m,x+.005,b,z,'consist',true)
+      instrument(m,x-.449,b,z,'speed')
+      const bank=x+.398
+      m.housing(control,0x191922,[bank,b+.917,z+.642],[.248,.324,.086],.015)
+      for(let row=0;row<3;row++)for(let col=0;col<3;col++){
+        const xx=bank+(col-1)*.07,y=b+1.015-row*.093
+        m.rod(chrome,stainless,[xx,y,z+.68],[xx,y,z+.696],col?.018:.03,16)
+        m.rod(col===0||row===2?light:control,[0x26b186,0xc92325,0xf0c22d][row],[xx,y,z+.695],[xx,y,z+.702],col?.013:.023,16)
+        m.box(board,0xdeded7,[xx,y-.037,z+.686],[.032,.009,.002])
+      }
+    }
     if(!modern){
       m.box(desk,body,[x-.719,b+.839,z+.621],[.294,.45,.305])
       m.housing(control,0x12171f,[x-.699,b+.918,z+.781],[.335,.249,.036],.013)
-      m.housing(trim,0x233944,[x-.699,b+.918,z+.802],[.305,.222,.01],.009)
+      m.housing(trim,0x233944,[x-.699,b+.93,z+.802],[.305,.186,.01],.009)
+      m.ring(rail,0x717477,flatAt(z+.808),x-.699,b+.93,.304,.187,.009,.003)
+      for(let j=0;j<6;j++)
+        m.housing(control,0x56575c,[x-.797+j*.039,b+.813,z+.807],[.025,.012,.008],.003)
+      m.rod(light,0xec991b,[x-.57,b+.812,z+.803],[x-.57,b+.812,z+.811],.004,8)
     }
-    const bank=modern?x+.398:x-.452
-    m.housing(control,0x191922,[bank,b+.917,z+.642],[.248,.324,.086],.015)
-    for(let row=0;row<3;row++)for(let col=0;col<3;col++){
-      const xx=bank+(col-1)*.07,y=b+1.015-row*.093
-      m.rod(chrome,stainless,[xx,y,z+.68],[xx,y,z+.696],col?.018:.03,16)
-      m.rod(col===0||row===2?light:control,[0x26b186,0xc92325,0xf0c22d][row],[xx,y,z+.695],[xx,y,z+.702],col?.013:.023,16)
-      m.box(board,0xdeded7,[xx,y-.037,z+.686],[.032,.009,.002])
-    }
-    const cctv=f.code==='K1'&&modern
-    seoulPanel(m,x+.89,b,z,body,cctv)
-    if(cctv){
-      const left=x-.804
-      m.housing(desk,body,[left,b+.85,z+.632],[.376,.441,.236],.029)
-      m.housing(control,0x171a21,[left,b+.926,z+.751],[.348,.244,.017],.014)
-      const face=(angle:number,r:number,h:number):V=>[left-.075+r*Math.cos(angle),b+.932+r*Math.sin(angle),z+h]
-      m.rod(chrome,stainless,face(0,0,.758),face(0,0,.786),.076,32)
-      m.rod(board,0x34363c,face(0,0,.786),face(0,0,.789),.069,32)
-      for(let i=0;i<31;i++){
-        const a=Math.PI*(1.22-i*.048)
-        m.rod(board,ivory,face(a,.063,.79),face(a,i%5?.058:.052,.79),.001,5)
-      }
-      m.rod(control,0xff852e,face(0,0,.793),face(2.51,.052,.793),.002,7)
-      for(let i=0;i<3;i++){
-        const y=b+.996-i*.069
-        m.housing(rail,bolt,[left+.081,y,z+.765],[.119,.053,.021],.003)
-        m.box(rubber,dark,[left+.081,y,z+.778],[.106,.041,.007])
-        for(let j=0;j<3;j++)m.box(light,0xdf3726,[left+.058+j*.024,y,z+.783],[.013,.003,.002])
-      }
-    }
+    seoulPanel(m,x+.89,b,z,body,korail&&modern,!modern)
     m.housing(control,0x131920,[x,b+.71,z+.867],[1.16,.014,.284],.009,'y')
-    for(let j=0;j<14;j++){
+    if(korail)korailWorktop(m,x,b,z)
+    if(!korail||!modern)for(let j=0;j<14;j++){
       const cx=x-.319+j*.045
       m.box(rail,stainless,[cx,b+.76,z+.717],[.041,.046,.012])
       m.box(j%3?control:light,[0xc08d19,0xdb3533,0x25864c,0xebb327][j%4],[cx,b+.764,z+.728],[.033,.031,.012])
@@ -185,9 +276,9 @@ export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
       const cx=gauge+.025+j*.056,zz=z+.805+k*.085
       m.rod(chrome,bolt,[cx,b+.718,zz],[cx,b+.749,zz],.022,16)
       m.rod(control,[0x939397,0xdd2929,0x29965e,0xd2ac30,0x34926b][j],[cx,b+.748,zz],[cx,b+.757,zz],.018,16)
-      m.box(board,ivory,[cx,b+.72,zz+.028],[.028,.002,.009])
+      m.box(board,ivory,[cx,b+(korail?.724:.72),zz+.028],[.028,.002,.009])
     }
-    m.sticker(board,f.code==='K1'?placard.cabNumber:placard.ad3,topAt(b+.723),x-.304,z+.971,.148,-.04)
+    m.sticker(board,korail?placard.cabNumber:placard.ad3,topAt(b+.724),x-.304,z+.965,.148,-.04)
     m.box(chrome,bolt,[x-.019,b+.721,z+.873],[.085,.007,.24])
     m.box(rubber,dark,[x-.019,b+.727,z+.873],[.066,.006,.23])
     m.rod(chrome,bolt,[x+.109,b+.717,z+.886],[x+.109,b+.795,z+.877],.007,8)
@@ -196,8 +287,8 @@ export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
       m.box(control,0x353537,[x+.231+i*.041,b+.725,z+.805+j*.064],[.039,.01,.052])
       m.box(light,i===3&&j===2?0xcc2a2d:0x47b57b,[x+.231+i*.041,b+.737,z+.805+j*.064],[.026,.01,.026])
     }
-    const a=x+(modern?.438:-.34)
-    const mic=(t:number):V=>[a-.117*t*t,b+.749+t*.425,z+.922-.07*t]
+    const a=x+(korail?modern?.551:-.553:.438)
+    const mic=(t:number):V=>[a+(korail?(modern?-.051:.051):-.117)*t*t,b+.749+t*.425,z+.922-.07*t]
     m.housing(trim,dark,mic(0),[.065,.057,.063],.008)
     for(let i=0;i<36;i++)m.rod(rubber,i%2?0x35383d:0x232528,mic(i/36),mic((i+1)/36),.008,8)
     m.rod(chrome,bolt,mic(1),mic(1.04),.019,12)

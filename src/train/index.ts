@@ -1,4 +1,6 @@
+import {woojinNumbers} from './woojin'
 import type {CabDisplay} from '../seoul/dispatch.ts'
+import {lineFiveCollector,lineFiveLead} from './line5.ts'
 import {automatedEnd,openEnd} from './automated'
 import {RouteMonitor} from './metro-desk.ts'
 import {metroDesk} from './metro-display.ts'
@@ -41,7 +43,7 @@ export interface Train {
  * independent local rail-level transform, ready to follow the sampled track.
  */
 export function makeTrain(code:string,destination:string,service:string,stops:readonly StopLabel[]=[],run?:RunLabels):Train {
-  const f=getTrainSpec(code,run?.vehicle)
+  const f=getTrainSpec(code,code.startsWith('K5')?lineFiveLead(stops,run?.calls,destination):run?.vehicle)
   const prints=printing(f,destination,service,stops,run,code)
   // Rotate complete print slots by line and coach. Keep the choice stable
   // across camera changes and the ordinary / photo identity switch.
@@ -106,7 +108,16 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
     const model=role(i)==='coach'?remember(middle.clone()):buildCoach(role(i))
     base.push(model)
     anchor.add(model)
-    if(collector&&i%3===1&&i<f.count-1)anchor.add(collector.clone())
+    if(f.code==='K5'&&!distant){
+      const plates=new CoachMesh(false)
+      woojinNumbers(plates,f,i)
+      anchor.add(remember(plates.build(materials.coatings,'car number')))
+    }
+    if(collector&&(f.code==='K5'?lineFiveCollector(f.number,i):i%3===1&&i<f.count-1)){
+      const p=collector.clone()
+      if(f.code==='K5'&&f.number==='5001')p.rotation.y=Math.PI
+      anchor.add(p)
+    }
     cars.push(anchor)
   }
   function setInteriorCar(index:number) {

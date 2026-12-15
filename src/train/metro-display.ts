@@ -61,51 +61,81 @@ export function metroSpeed(p:Ctx,speed:number,limit:number,notch:number,open:boo
   label(p,'열차번호   '+(display?.number??'—'),387,313,18,ink,224)
 }
 
+// Match the scheduled visit, not just the station name. In particular, a
+// delayed first visit to Eungam can occur after the second scheduled arrival.
+function selectedVisit(display:CabDisplay,next:string){
+  const {calls,callIndex,now}=display
+  if(callIndex!==undefined)return callIndex
+  const i=calls.findIndex(c=>c.name===next&&(c.departure||c.arrival)>=now-60)
+  return i<0?calls.findLastIndex(c=>c.name===next):i
+}
+
+function overdue(seconds:number){
+  const mins=Math.floor(seconds/60)
+  return '지연 '+(mins?mins+'분 ':'')+Math.floor(seconds%60)+'초'
+}
+
 export function metroTgis(p:Ctx,f:TrainSpec,next:string,number:string,speed:number,notch:number,
   left:number,right:number,stopped:boolean,display?:CabDisplay){
-  rect(p,0,0,512,340,'#1b2441')
-  const cell=(x:number,y:number,w:number,h:number,s:string,bg:string,c=white,size=15)=>{
-    rect(p,x,y,w,h,'#7190ab')
+  const bg='#13233f',base='#234463',dim='#304764',ok='#abed52',alert='#ff7152'
+  rect(p,0,0,512,340,bg)
+  const cell=(x:number,y:number,w:number,h:number,s:string,bg:string,c=white,size=17)=>{
+    rect(p,x,y,w,h,'#698aaa')
     rect(p,x+1,y+1,w-2,h-2,bg)
     label(p,s,x+w*.5,y+h*.53,size,c,w-4,550)
   }
-  cell(2,3,60,51,String(Math.round(speed)),'#1b4e67',white,33)
-  const info=['열번 '+(display?.number||number),f.number+'호',display?.ato?'자동':'수동',display?time(display.now):'',
-    stopped?'정차':'다음 역',next,'주간제어기',handle(notch)]
-  info.forEach((s,i)=>cell(63+i%4*112,3+(i>>2)*26,112,25,s,'#233c58',i>3?gold:cyan))
-  const two=f.code==='K2'
-  const closed=left<=.01&&right<=.01
-  const rows=two?[notch>0,notch<0,closed,stopped]:[notch>0,notch<0,!left&&!right,notch===-9]
-  const values=[notch>0?handle(notch):'—',notch<0?handle(notch):'완해',closed?'닫힘':'열림',stopped?'정차':'운행']
-  const dx=453/f.count
+  rect(p,4,4,75,56,'#0b334b')
+  label(p,String(Math.round(speed)),41,23,33,white,71)
+  label(p,'km/h',41,49,14,cyan)
+  cell(80,4,129,27,display?.calls.length===0?'자유 운전':'열번 '+(display?.number||number),base,cyan)
+  cell(210,4,100,27,f.number+'호',base,cyan)
+  cell(311,4,77,27,display?.ato?'자동':'수동',base)
+  cell(389,4,119,27,display?time(display.now):'',base,gold,19)
+  cell(80,32,91,28,stopped?'정차역':'다음 역',dim)
+  cell(172,32,216,28,next,bg,gold,21)
+  cell(389,32,119,28,stopped?'정차':'운행',dim)
+
+  // Door pairs follow the consist's actual opening fraction. The simulator
+  // supplies one command per side, not independent car fault indications.
+  const doors=[left,right],closed=doors.every(d=>d<=.01)
+  const n=Math.round(notch)
+  const dx=450/f.count
+  const open=left>.01?right>.01?'양쪽 열림':'왼쪽 열림':right>.01?'오른쪽 열림':'닫힘'
+  label(p,'호차',30,105,16,cyan)
+  label(p,'좌문',30,77,16,white)
+  label(p,'우문',30,136,16,white)
   for(let i=0;i<f.count;i++){
-    const x=54+i*dx
-    label(p,String(i+1),x+dx*.5,68,14)
-    rect(p,x,78,dx-2,23,'#d7ded8',i===0||i===f.count-1?6:2)
-    for(let j=0;j<4;j++)rect(p,x+3+j*(dx-6)/4,83,(dx-13)/4,9,'#476075')
-    disc(p,x+.24*dx,102,4,'#90afc9');disc(p,x+.73*dx,102,4,'#90afc9')
-    for(let j=0;j<f.doors.length;j++){
-      for(const [n,door] of [left,right].entries()){
-        const d=(dx-3)/f.doors.length
-        rect(p,x+d*j,115+n*19,d-2,16,door>.01?gold:'#537b84')
+    const x=59+i*dx
+    if(i)rect(p,x-4,102,6,5,'#98b5ca')
+    rect(p,x,89,dx-3,32,i===0?'#72dfff':'#d0e2ec',i===0||i===f.count-1?7:2)
+    label(p,String(i+1),x+(dx-3)*.5,106,21,ink)
+    for(const [side,d] of doors.entries()){
+      const y=67+59*side,width=(dx-2)/f.doors.length
+      for(let j=0;j<f.doors.length;j++){
+        const u=x+j*width
+        rect(p,u,y,width-2,17,d>.01?gold:'#4f8d94')
+        if(d>.01){
+          const gap=1+d*(width-5)
+          rect(p,u+(width-2-gap)/2,y+2,gap,13,bg)
+        }
       }
     }
-    for(const [j,on] of rows.entries()){
-      const y=162+j*24
-      const lit=two?j===1&&notch===-9?'#f96454':'#9ade53':j===3?'#eb4d3e':green
-      rect(p,x,y,dx-2,20,on?lit:'#334865')
-      if(two){
-        label(p,values[j],x+(dx-2)/2,y+11,15,on?ink:'#c7d5e6',dx-6,600)
-      }
-    }
+    // The same consist command feeds each column. Independent car faults
+    // and individual brake pressures are not available to this display.
+    cell(x,149,dx-2,22,closed?'닫힘':'열림',closed?ok:gold,ink,15)
+    cell(x,172,dx-2,22,handle(n),n===-9?alert:dim,n===-9?ink:white,16)
   }
-  for(const [i,s] of ['편성','좌문','우문','역행','제동',two?'출입':'닫힘',two?'운행':'비상'].entries())
-    label(p,s,27,i===0?90:i<3?104+i*19:100+i*24,15,white,47)
-  const call=display?.callIndex!==undefined?display.calls[display.callIndex]:
-    display?.calls.find(c=>c.name===next&&(c.departure||c.arrival)>=display.now-30)
-  const row=call?[next,'도착 '+(call.arrival?time(call.arrival):'—'),'출발 '+(call.departure?time(call.departure):'—')]:
-    [next,stopped?'정차 중':'운행 중',left?'왼쪽 열림':right?'오른쪽 열림':'닫힘']
-  row.forEach((s,i)=>cell(4+i*168,265,167,29,s,'#113b5b',gold,18))
+  label(p,'출입문',30,161,15,white)
+  label(p,'지령',30,184,15,white)
+  const values=[handle(n),n>0?'역행':n<0?'제동':'중립',n===-9?'비상제동':n<0?'체결':'완해',open]
+  const lights=[n===-9?alert:cyan,n===-9?alert:n<0?gold:n>0?ok:cyan,n===-9?alert:n<0?gold:ok,closed?ok:gold]
+  ;['주간제어기','운전 지령','제동','출입문'].forEach((s,i)=>{
+    cell(4+i*126,199,125,24,s,base)
+    cell(4+i*126,224,125,30,values[i],lights[i],ink,20)
+  })
+  const call=display?.calls[selectedVisit(display,next)]
+  cell(4,258,250,35,call?'도착 '+(call.arrival?time(call.arrival):'—'):'자유 운전',base,white,20)
+  cell(255,258,253,35,call?'출발 '+(call.departure?time(call.departure):'—'):'시각표 없음',base,white,20)
   ;['종합','차량','출입문','제동','공조','설정','정보'].forEach((s,i)=>cell(4+i*72,301,71,35,s,i===0?'#1890c7':'#405483',white,16))
 }
 
@@ -140,14 +170,60 @@ export function tracePosition(loop:boolean,count:number,position:number){
 // The two Eungam calls occupy one physical point. Draw the one-way
 // loop first, then follow the trunk across two rows to Sinnae.
 export function eungamPosition(count:number,position:number){
+  const join=212,base=260,r=80,span=506,bend=90
   if(position<6){
-    const a=position*Math.PI/3,r=91
-    return {x:148+r*Math.cos(a),y:277-r*Math.sin(a),a:-a-Math.PI/2}
+    const a=position*Math.PI/3
+    return {x:join-r+r*Math.cos(a),y:base-r*Math.sin(a),a:-a-Math.PI/2}
   }
-  const u=(position-6)/(count-7)*(506*2+95*Math.PI)
-  if(u<=506)return {x:239+u,y:277,a:0}
-  const t=Math.min(Math.PI,(u-506)/95)
-  return {x:745+95*Math.sin(t)-Math.max(0,u-506-95*Math.PI),y:372-95*Math.cos(t),a:t}
+  const u=(position-6)/(count-7)*(span*2+bend*Math.PI)
+  if(u<=span)return {x:join+u,y:base,a:0}
+  const t=Math.min(Math.PI,(u-span)/bend)
+  return {x:join+span+bend*Math.sin(t)-Math.max(0,u-span-bend*Math.PI),y:base+bend*(1-Math.cos(t)),a:t}
+}
+
+type Nearby=CabDisplay['others'][number]
+// Compare fractional station indices along the selected corridor. These
+// values are timetable estimates, not measured distances or headways.
+export function adjacentTrains(code:string,d:CabDisplay){
+  let ahead:Nearby|undefined,behind:Nearby|undefined
+  let front=Infinity,back=-Infinity
+  const n=d.stations.length,dir=d.markerDir??d.dir
+  for(const train of d.others){
+    if(train.dir!==dir)continue
+    let offset=(train.position-d.position)*dir
+    // On the circle assign each train to its nearer side. Never present
+    // the same train as both preceding and following after midnight.
+    if(code==='K2'&&Math.abs(offset)>n/2)offset-=Math.sign(offset)*n
+    if(offset>0&&offset<front){ahead=train;front=offset}
+    if(offset<0&&offset>back){behind=train;back=offset}
+  }
+  return {ahead,behind}
+}
+
+function trafficStrip(p:Ctx,code:string,d:CabDisplay){
+  const {ahead,behind}=adjacentTrains(code,d)
+  const {stations,number,position,markerDir,dir,stopped,delaySeconds}=d
+  const own={number,position,dir:markerDir??dir,stopped}
+  const slot=(x:number,caption:string,t?:Nearby)=>{
+    const self=t===own,c=self?gold:cyan
+    rect(p,x,527,294,62,self?'#1c497b':'#243b61',4)
+    label(p,caption,x+49,544,17,c,87)
+    if(!t){
+      label(p,'—',x+151,560,21,white)
+      return
+    }
+    const at=t.stopped?Math.round(t.position):t.dir>0?Math.floor(t.position)+1:Math.ceil(t.position)-1
+    const i=code==='K2'?(at+stations.length)%stations.length:Math.max(0,Math.min(stations.length-1,at))
+    const name=stations[i]
+    label(p,t.number,x+49,572,21,white,89)
+    label(p,self&&delaySeconds?overdue(delaySeconds):self?'현재 위치':'시각표 추정',
+      x+192,544,17,self&&delaySeconds?'#ff9c75':c,188)
+    label(p,name+(t.stopped?' 정차':' 방면'),x+192,572,23,self?gold:white,187)
+    stroke(p,'#4d6086',1,x+96,534,x+96,582)
+  }
+  slot(4,'후속',behind)
+  slot(301,'본 열차',own)
+  slot(598,'선행',ahead)
 }
 
 export function trafficDisplay(p:Ctx,code:string,dispatch:CabDisplay){
@@ -157,14 +233,14 @@ export function trafficDisplay(p:Ctx,code:string,dispatch:CabDisplay){
   const route=loop?'2호선  '+(dir===1?'내선순환':'외선순환'):code[1]+'호선  '+(stations[dir===1?n-1:0]||'')+' 방면'
   rect(p,0,0,896,594,'#101b3f')
   rect(p,0,0,896,53,'#15254a')
-  label(p,'열차위치정보',139,28,25,white,226)
+  label(p,'열차위치정보',139,28,26,white,226)
   label(p,time(dispatch.now),448,28,35,gold)
   label(p,'서울교통공사',764,28,23)
   rect(p,0,54,896,43,'#324b8a')
   rect(p,12,59,125,33,'#b63866',11)
   label(p,number,75,77,23)
   label(p,route,305,77,23,white,305)
-  label(p,'시각표 기준  '+others.length+'개 열차',718,77,20,white,310)
+  label(p,'시각표 기준  '+others.length+'개 열차',728,77,21,white,310)
   if(!n)return
   p.lineWidth=10;p.strokeStyle=line;p.beginPath()
   for(let i=0;i<=220;i++){
@@ -177,64 +253,78 @@ export function trafficDisplay(p:Ctx,code:string,dispatch:CabDisplay){
     const q=point(i)
     disc(p,q.x,q.y,6,white);disc(p,q.x,q.y,3.6,line)
     p.save()
-    const side=Math.abs(Math.sin(q.a))>.38
-    if(code==='K6'&&i<6)p.translate(q.x+(i===3?-13:0),q.y+(i<3?-35:35))
-    else if(!loop&&side)p.translate(q.x+(q.x<448?-43:43),q.y)
-    else p.translate(q.x+Math.sin(q.a)*39,q.y-Math.cos(q.a)*39)
-    p.rotate(side&&loop?-.8:-.49)
-    label(p,stations[i],0,0,n>47?13:15,white,n>30?51:72,500)
+    const side=Math.abs(Math.sin(q.a))>.43
+    const angle=side?-.71:-.62
+    const outside=q.x<448?-1:1
+    const x=side?q.x+44*outside:q.x
+    const y=q.y+(side?0:q.y>410?40:-41)
+    if(code==='K6'&&i===6)p.translate(q.x+9,q.y-45)
+    else if(code==='K6'&&i<6)p.translate(q.x+(i===3?-13:0),q.y+(i<3?-39:39))
+    else p.translate(Math.max(31,Math.min(864,x)),y)
+    p.rotate(angle)
+    label(p,stations[i],0,0,n>47?16:17,white,n>30?54:70,550)
     p.restore()
   }
-  const marker=(at:number,direction:number,own:boolean)=>{
+  const marker=(at:number,direction:number,own:boolean,stopped?:boolean)=>{
     const q=point(at)
     p.save();p.translate(q.x,q.y);p.rotate(q.a+Math.PI*(direction<0?1:0))
-    p.translate(0,own?14:13)
-    p.fillStyle=own?gold:'#bfedf7'
-    p.beginPath();p.moveTo(12,0);p.lineTo(-8,-7);p.lineTo(-7,7);p.closePath();p.fill()
+    p.translate(0,own?15:13)
+    const color=own?gold:stopped?'#ecf9ff':cyan
+    p.fillStyle=color
+    p.beginPath();p.moveTo(own?13:10,0);p.lineTo(-8,-7);p.lineTo(-8,7);p.closePath();p.fill()
+    if(stopped)rect(p,-8,-7,4,14,own?gold:'#ecf9ff')
     if(own){
-      p.strokeStyle=gold;p.lineWidth=3;p.beginPath();p.arc(0,-14,12,0,2*Math.PI);p.stroke()
+      p.strokeStyle=gold;p.lineWidth=4;p.beginPath();p.arc(0,-15,12,0,2*Math.PI);p.stroke()
+      disc(p,0,-15,6,gold)
     }
     p.restore()
   }
-  for(const train of others)marker(train.position,train.dir,false)
-  marker(position,dispatch.markerDir??dir,true)
-  const tabs=['열차위치','운행시간','열차정보','운행공지','운행기록','환경설정','화면전환']
-  tabs.forEach((s,i)=>{
-    rect(p,4+i*127,535,124,54,i?'#293c65':'#2276ac',6)
-    label(p,s,66+i*127,563,20,i?white:gold,112)
-  })
+  for(const train of others)marker(train.position,train.dir,false,train.stopped)
+  marker(position,dispatch.markerDir??dir,true,dispatch.stopped)
+  trafficStrip(p,code,dispatch)
 }
 export function runCard(p:Ctx,display:CabDisplay,next:string,code:string){
-  rect(p,0,0,304,594,'#ece9df')
-  label(p,display.calls.length?'열차 운전시각표':'정차역 일람표',152,31,25,ink)
-  label(p,'열차번호   '+display.number,152,65,18,ink)
   const free=!display.calls.length
+  rect(p,0,0,304,594,'#f4f1e6')
+  label(p,free?'정차역 일람표':'열차 운전시각표',152,34,24,ink)
+  label(p,code[1]+'호선',49,67,18,ink)
+  label(p,(free?'차량번호   ':'열차번호   ')+display.number,191,67,19,ink,200)
   const arr=free?(display.itinerary??display.stations).map(name=>({name,arrival:0,departure:0})):display.calls
   if(free){
     if(!display.itinerary){
       if(display.dir<0)arr.reverse()
-      if(code==='K2')arr.push(...arr.slice(0,16))
+      if(code==='K2'&&arr.length)arr.push(arr[0])
     }
-    label(p,'자유 운전   ·   지정 시각표 없음',152,572,15,ink)
   }
-  const i=arr.findIndex(c=>c.name===next&&(free||(c.departure||c.arrival)>=display.now-60))
-  const selected=display.callIndex??(i<0?arr.findLastIndex(c=>c.name===next):i)
+  const selected=free?display.callIndex??arr.findIndex(c=>c.name===next):selectedVisit(display,next)
   const first=Math.max(0,Math.min(selected-3,arr.length-16))
   const lines=arr.slice(first,first+16)
-  for(const [i,s] of ['역  명','도  착','출  발'].entries())label(p,s,53+i*98,102,16,ink)
+  const grid='#777c78'
+  const cols=free?[6,67,298]:[6,103,200,298]
+  rect(p,6,88,292,31,'#d4d8d1')
+  const headers=free?['순번','역    명']:['역  명','도  착','출  발']
+  headers.forEach((s,i)=>label(p,s,(cols[i]+cols[i+1])/2,104,17,ink))
   lines.forEach((c,i)=>{
-    const y=119+28*i
-    if(first+i===selected){
+    const y=119+28*i,active=first+i===selected
+    if(active){
       rect(p,6,y,292,28,'#ffcea9')
-      if(code.startsWith('K2'))rect(p,6,y,97,28,'#d55346')
+      rect(p,6,y,cols[1]-6,28,'#b7382c')
+    }else if(i%2)rect(p,6,y,292,28,'#e9e7dc')
+    if(free){
+      label(p,String(first+i+1),37,y+15,17,active?white:ink)
+      label(p,c.name,183,y+15,19,ink,220)
+    }else{
+      label(p,c.name,55,y+15,17,active?white:ink,91)
+      label(p,c.arrival?time(c.arrival):'—',152,y+15,18,ink,90)
+      label(p,c.departure?time(c.departure):'—',249,y+15,18,ink,90)
     }
-    label(p,c.name,55,y+15,code.startsWith('K2')?16:15,first+i===selected&&code.startsWith('K2')?white:ink,90)
-    label(p,c.arrival?time(c.arrival):'—',152,y+15,17,ink,88)
-    label(p,c.departure?time(c.departure):'—',249,y+15,17,ink,88)
-    stroke(p,'#91958e',1,6,y,298,y)
+    stroke(p,grid,1,6,y,298,y)
   })
-  for(const x of [6,103,200,298])stroke(p,'#91958e',1,x,88,x,119+28*lines.length)
-  for(const y of [88,119+28*lines.length])stroke(p,'#91958e',1,6,y,298,y)
+  const bottom=119+28*lines.length
+  for(const x of cols)stroke(p,grid,1,x,88,x,bottom)
+  for(const y of [88,bottom])stroke(p,grid,1,6,y,298,y)
+  const foot=free?'자유 운전   ·   지정 시각표 없음':(first+1)+' – '+(first+lines.length)+'  /  '+arr.length+' 역'
+  label(p,foot,152,bottom+14,15,ink,250)
 }
 
 // Illustrative analogue scales. The brake-cylinder pointer follows applied

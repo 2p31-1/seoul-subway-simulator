@@ -3,6 +3,8 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import type {Simulation} from '../simulation.ts'
 import type {Train} from '../train/index.ts'
 import {random} from './geometry.ts'
+import {Boarding,type Rider} from './boarding.ts'
+import {korailBench} from '../train/korail-seats.ts'
 
 type Point=[number,number,number]
 const clothes=[0x303342,0xb1a392,0x637887,0x272729,0x792938,0xebe2ce,0x36433c,0x353941]
@@ -137,28 +139,55 @@ function commuter(id:number,sitting:boolean){
   }
   const merged=mergeGeometries(parts)
   for(const p of parts)p.dispose()
+  if(!sitting){
+    // Opposing strides and a small lift of the trailing shoe. Instance
+    // weights keep people out of step without cloning the eight outfits.
+    const p=merged.attributes.position
+    const [stride,left,right]=[0,1,2].map(()=>new Float32Array(p.count*3))
+    for(let i=0;i<p.count;i++){
+      const leg=Math.max(0,1-p.getY(i)/hip),side=Math.sign(p.getX(i))
+      stride[3*i+2]=side*.25*leg
+      const lift=side<0?left:right
+      lift[3*i+1]=.07*leg
+    }
+    merged.morphTargetsRelative=true
+    merged.morphAttributes.position=[stride,left,right].map(a=>new T.BufferAttribute(a,3))
+  }
   return merged
 }
 
 const mat=new T.Matrix4(),scale=new T.Vector3(),turn=new T.Quaternion(),up=new T.Vector3(0,1,0)
-const point=new T.Vector3()
+const point=new T.Vector3(),destination=new T.Vector3()
 export class Passengers {
   private scene:T.Scene
   private material=new T.MeshStandardMaterial({vertexColors:true,roughness:.88})
   private people=new Map<number,T.InstancedMesh>()
+  private boarding=new Boarding()
   private last=''
+  private lastMovement=-1
   constructor(scene:T.Scene){this.scene=scene}
-  private add(id:number,seated:boolean,yaw:number,h:number){
-    const key=id+(seated?8:0)
+  private add(id:number,seated:boolean,yaw:number,h:number,standing=false,stride=0,lift=0){
+    const key=id+(seated?8:standing?16:0)
     let mesh=this.people.get(key)
     if(!mesh){
-      mesh=new T.InstancedMesh(commuter(id,seated),this.material,64)
+      const geometry=seated?undefined:standing?this.people.get(id)?.geometry:this.people.get(id+16)?.geometry
+      mesh=new T.InstancedMesh(geometry??commuter(id,seated),this.material,64)
+      if(!seated){
+        mesh.morphTargetInfluences=[0,0,0]
+        mesh.setMorphAt(0,mesh) // Allocate the texture at full capacity.
+      }
       mesh.count=0;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-      mesh.name=seated?'객실 승객':'승강장 승객'
+      mesh.name=seated?'객실 승객':standing?'입석 승객':'승강장 승객'
       mesh.receiveShadow=true
       this.people.set(key,mesh)
     }
     if(mesh.count>=64)return
+    if(mesh.morphTexture){
+      mesh.morphTargetInfluences![0]=stride
+      mesh.morphTargetInfluences![1]=Math.max(0,-lift)
+      mesh.morphTargetInfluences![2]=Math.max(0,lift)
+      mesh.setMorphAt(mesh.count,mesh)
+    }
     mat.compose(point,turn.setFromAxisAngle(up,yaw),scale.set(.98,h,1))
     mesh.setMatrixAt(mesh.count++,mat)
   }
@@ -168,6 +197,8 @@ export class Passengers {
     const peak=hour===7||hour===8||hour===18||hour===19
     const empty=hour<5||hour===23
     const near=Math.abs(st.d-s.position)<st.half+c.halfTrain+85
+    const density=peak?.71:empty?.16:.41
+    const movement=this.boarding.update(s,st,t.cars.length*t.doors.length,density)
     const carBody=t.cars[car]
     // Seated instances inherit the bogie yaw, body roll and vertical movement.
     // Rebuild their matrices only on a change of seat, view or station.
@@ -176,46 +207,83 @@ export class Passengers {
     const inside=Math.abs(local.x)<t.width/2&&Math.abs(local.z)<t.length/2
     const ex=inside?Math.round(local.x*10):0,ez=inside?Math.round(local.z*10):0
     const token=enabled?[car,st.index,near,peak,empty,inside,ex,ez].join('/'):'off'
-    if(this.last===token)return
-    this.last=token
-    for(const m of this.people.values()){m.count=0;m.visible=false}
+    const rebuild=this.last!==token
+    if(!rebuild&&this.lastMovement===movement)return
+    this.last=token;this.lastMovement=movement
+    for(const [id,m] of this.people)if(rebuild||id<8||id>=16){m.count=0;m.visible=false}
     if(!enabled)return
     const spec=c.line.train
-    const density=peak?.71:empty?.16:.41
+    const bench=spec.code==='K1'?korailBench(spec.number):undefined
     // Leave a gap at the player's seat and at the vertical handrails.
     const rng=random(341+car*169)
-    for(const sign of [-1,1])for(let j=1;j<t.doors.length;j++){
+    if(rebuild)for(const sign of [-1,1])for(let j=1;j<t.doors.length;j++){
       const edge=spec.doorWidth*.5+.088
       const a=t.doors[j-1]+edge,b=t.doors[j]-edge
-      const count=Math.min(spec.code==='K1'?7:6,Math.floor((b-a)/.438))
+      const count=bench?.count??Math.min(6,Math.floor((b-a)/.438))
+      const pitch=bench?.pitch??(b-a)/count
       for(let k=0;k<count;k++){
-        const z=a+(k+.5)*(b-a)/count
-        if(rng()>density||Math.abs(z)<.31||spec.code==='K1'&&Math.abs(k+.5-count/2)<.35)continue
+        const z=(a+b)/2+(k-(count-1)/2)*pitch
+        if(rng()>density||(!bench&&Math.abs(z)<.31))continue
         point.set(sign*(t.width/2-.398),t.floor,z)
         const id=(Math.floor(8*rng())+(sign>0?2:0)+k)%8,h=.977+rng()*.055
         if(!inside||Math.hypot(point.x-ex*.1,z-ez*.1)>.62)this.add(id,true,-sign*Math.PI/2,h)
       }
     }
-    if(near){
-      const sign=c.doorSide(st),seed=random(st.i*71+84)
-      for(let car=0;car<t.cars.length;car++)for(const dz of t.doors){
-        const d=st.d+c.halfTrain-(car+.5)*t.length-dz
-        for(const side of [-1,1]){
-          if(seed()>density+.12)continue
-          const p=c.place(d+side*(1.09+seed()*.19),sign*(st.edge+.88+seed()*.4),t.floor-.026)
-          point.set(p.x,p.y,p.z)
-          this.add(Math.floor(8*seed()),false,p.yaw-sign*1.57+side*.4,.917+seed()*.126)
+    const sign=c.doorSide(st)
+    for(const [i,d] of this.boarding.doors.entries()){
+      const coach=Math.floor(i/t.doors.length),dz=t.doors[i%t.doors.length]
+      const distance=st.d+c.halfTrain-(coach+.5)*t.length-dz
+      const slot=dz+Math.sign(dz||1)*.74
+      // q goes from the standing place through the centre of the door
+      // to the platform. Keep the queue clear of the outward path.
+      const show=(person:Rider,q:number,lane:number,leaving:boolean)=>{
+        if(!q){
+          if(coach!==car)return
+          point.set(.03,t.floor,slot)
+          if(!inside||Math.hypot(point.x-ex*.1,slot-ez*.1)>.56)
+            this.add(person.id,false,(person.id%2?1:-1)*1.4,person.height,true)
+          return
         }
+        if(!near)return
+        const p=c.place(distance+lane*1.03,sign*(st.edge+(leaving?1.74:1.04)),t.floor-.026)
+        let yaw=p.yaw+sign*(leaving?1:-1)*(Math.PI/2+lane*.64)
+        let stride=0,lift=0
+        if(q===1)point.set(p.x,p.y,p.z)
+        else{
+          const body=t.cars[coach],f=q*q*(3-2*q)
+          const a=Math.min(1,f*2),b=Math.max(0,f*2-1)
+          point.set(sign*a*t.width/2,t.floor,dz+(slot-dz)*(1-a)**2)
+          body.localToWorld(point)
+          destination.set(p.x,p.y,p.z)
+          // Move away from the centreline only after clearing the screen doors.
+          point.lerp(destination,b)
+          const step=(leaving?q:1-q)*Math.PI*5
+          stride=Math.sin(step)
+          lift=Math.cos(step)*Math.min(1,10*q,10*(1-q))
+          point.y+=.014*stride*stride
+          const heading=sign*(leaving?1:-1)*(Math.PI/2+Math.sign(slot-dz)*(1-a)*.66+lane*b*.64)
+          const delta=(person.id%2?1:-1)*1.4-heading
+          yaw=body.rotation.y+heading+Math.atan2(Math.sin(delta),Math.cos(delta))*Math.max(0,1-5*q)
+          if(inside&&coach===car&&Math.hypot(eye.x-point.x,eye.z-point.z)<.35)return
+        }
+        this.add(person.id,false,yaw,person.height,false,stride,lift)
       }
+      if(d.aboard)show(d.aboard,d.out,0,true)
+      if(d.entering)show(d.entering,1-d.into,d.lane,false)
+      if(d.waiting)show(d.waiting,1,-d.lane,false)
     }
     for(const [id,m] of this.people)if(m.count){
+      if(!rebuild&&id>=8&&id<16)continue
       const parent=id>=8?carBody:this.scene
       if(m.parent!==parent)parent.add(m)
       m.visible=true;m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere()
+      if(m.morphTexture)m.morphTexture.needsUpdate=true
     }
   }
   dispose(){
-    for(const m of this.people.values()){m.removeFromParent();m.geometry.dispose();m.dispose()}
+    const geometries=new Set<T.BufferGeometry>()
+    for(const m of this.people.values()){m.removeFromParent();geometries.add(m.geometry);m.dispose()}
+    for(const g of geometries)g.dispose()
     this.people.clear();this.material.dispose()
   }
 }

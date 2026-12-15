@@ -261,10 +261,20 @@ const shading=`
     outgoingLight+=deckGlow*warm;
   } else {
     float dust=1.0-smoothstep(-.50,-.10,cabinY);
-    float under=1.0-.65*dust;
+    // The exposed pilot and coupler are ahead of the floor, so they receive
+    // more sky and rail-bed bounce than the underfloor traction equipment.
+    bool korailEnd=railCloth==4.0 && vCar.z<.58-railSize.z;
+    float under=1.0-(korailEnd?.24:.65)*dust;
     float horizon=smoothstep(.04,.74,abs(localN.x));
     float skirt=.82+.18*smoothstep(-.24,.51,cabinY);
     outgoingLight=outgoingLight*under*skirt+diffuseColor.rgb*lumen*.65;
+    if(korailEnd){
+      outgoingLight+=dust*diffuseColor.rgb*vec3(.125,.116,.099)*(.74+.25*localN.y);
+      if(railProfile==9.0){
+        float brow=smoothstep(3.21,3.71,vCar.y+.12*abs(vCar.x));
+        outgoingLight*=mix(vec3(1.0),vec3(.82,.736,.636),brow);
+      }
+    }
     // Gentle longitudinal reflection falloff and panel ribbing on unpainted metal.
     if(metalnessFactor>.5){
       outgoingLight*=mix(.93,.68,horizon);
@@ -329,6 +339,10 @@ const labels=`
   }
 `
 const glazing=`
+  float daylight=1.0;
+  #if NUM_HEMI_LIGHTS > 0
+    daylight=smoothstep(.48,1.0,hemisphereLights[0].skyColor.g);
+  #endif
   vec3 eye=normalize(vCarEye);
   vec3 n=normalize(vCarNormal);
   vec3 r=reflect(-eye,n);
@@ -354,7 +368,12 @@ const glazing=`
   float soil=max(0.0,scratches.b-.562)+smoothstep(.53,.92,smudges)*.17;
   outgoingLight+=soil*vec3(.064,.067,.068);
   diffuseColor.a+=soil*(windscreen?.023:.11);
-  if(outside>.1){
+  if(outside>.1&&windscreen&&railCloth==4.0){
+    // The cab looks along the line. The transverse platform strip lights
+    // projected onto the side windows do not continue across this pane.
+    float sky=smoothstep(-.1,.31,r.y+.05*(vCar.y-2.35));
+    outgoingLight=reflection+soil*vec3(.047,.047,.044)+cold*(.007+.049*sky+.14*graze);
+  }else if(outside>.1){
     float sideHit=3.18/max(.09,abs(r.x));
     float wy=vCar.y+r.y*sideHit;
     float wz=vCar.z+r.z*sideHit-railBays.w;
@@ -404,7 +423,17 @@ const glazing=`
   if(windscreen&&outside>.5) {
     float ceramic=smoothstep(1.64,1.924,vHeight);
     outgoingLight*=mix(.88,.56,ceramic);
-    if(railCloth==4.0||railProfile==5.0) {
+    if(railCloth==4.0){
+      bool classic=railProfile>=9.0;
+      float screen=smoothstep(1.53,1.84,vHeight);
+      vec3 tint=classic?vec3(.013,.021,.022):vec3(.011,.023,.037);
+      if(railProfile==7.0){
+        screen=smoothstep(1.49,1.65,vHeight);
+        tint=mix(tint,vec3(.001,.061,.106),screen);
+      }
+      outgoingLight=(outgoingLight*vec3(.72,.88,.97)+tint)*mix(.068,1.,daylight);
+      diffuseColor.a=mix(.97,mix(.855,.93,screen),daylight);
+    }else if(railProfile==5.0) {
       // Graduated blue sun strip, visible only through the outside glass.
       float screen=smoothstep(1.57,1.74,vHeight);
       vec3 tint=mix(vec3(.008,.022,.034),vec3(.001,.019,.06),screen);
@@ -413,7 +442,16 @@ const glazing=`
     }
     diffuseColor.a=mix(diffuseColor.a,.94,ceramic);
   }
-  if(vRail.w>12.5){
+  if(vLensUV.x>1.5){
+    if(vCarEye.z>0.0)discard;
+    bool marker=vLensUV.x>3.5;
+    vec2 local=vLensUV-vec2(marker?4.5:2.5,.5);
+    float radius=length(local);
+    float blur=exp(-radius*radius*43.0)+.26*exp(-radius*radius*14.0);
+    float angle=clamp(dot(n,eye),-1.0,1.0);
+    outgoingLight=marker?vec3(1.25,.004,.002):vec3(1.28,1.23,1.14);
+    diffuseColor.a=blur*mix(.55,.054,daylight)*(.3+.7*angle*angle);
+  }else if(vRail.w>12.5){
     // Printed privacy dots on the seat-end acrylic. Their pitch is in metres.
     vec2 p=vec2(abs(vCar.x),vHeight)*vec2(104.0,106.0);
     float aa=clamp(max(fwidth(p.x),fwidth(p.y)),.02,.8);
@@ -434,7 +472,9 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
   const bays=new Vector4(spec.doors[0],spec.doors[1]-spec.doors[0],spec.doorWidth/2,0)
   const seat=new Color(spec.back)
   const cloth=spec.code==='K1'?4:spec.code==='G'?0:'MYS'.includes(spec.code)?1:'HCTI'.includes(spec.code)?2:3
-  const profile=({G:1,M:2,H:3,E:4,Kj:5,Kn:5,Kk:5,K2:6} as Record<string,number>)[spec.code]??0
+  const profile=spec.code==='K1'?
+    ({312025:7,312014:8,311047:9,5111:10} as Record<string,number>)[spec.number]??0:
+    ({G:1,M:2,H:3,E:4,Kj:5,Kn:5,Kk:5,K2:6} as Record<string,number>)[spec.code]??0
   const benchLength=bays.y-spec.doorWidth-.222
   const pitch=benchLength/Math.max(1,Math.round(benchLength/.457))
   const motion=new Vector4()
@@ -474,6 +514,10 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
         vCarNormal=normal;
         vCarEye=(cameraPosition-(modelMatrix*vec4(transformed,1.0)).xyz)*mat3(modelMatrix);
       `)
+      if(key==='glass'){
+        shader.vertexShader='varying vec2 vLensUV;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvLensUV=uv;')
+        shader.fragmentShader='varying vec2 vLensUV;\n'+shader.fragmentShader
+      }
       // The 2 × 4 campaign grid occupies rows 512–2559 of the print atlas.
       // Switch slots in the vertex stage so the same geometry, print file and
       // mipmaps serve every car without repainting a 26 MiB canvas on each cut.

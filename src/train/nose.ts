@@ -1,3 +1,4 @@
+import {woojinFace} from './woojin'
 import {korailNose} from './korail'
 import type { TrainSpec } from './fleet'
 import {
@@ -28,7 +29,6 @@ const styles:Record<string,FaceStyle>={
   K2:{width:.942,curve:.28,rake:.09,seams:[-.223,.223]},
   K3:{width:.964,curve:.124,rake:.046,seams:[-.214,.214]},
   K4:{width:.948,curve:.218,rake:.125,seams:[-.202,.202]},
-  K5:{width:.972,curve:.089,rake:.017,seams:[-.215,.215]},
   K6:{width:.949,curve:.202,rake:.068,seams:[-.207,.207]},
   K7:{width:.957,curve:.176,rake:.065,seams:[-.196,.196]},
   K8:{width:.972,curve:.094,rake:.022,seams:[-.215,.215]},
@@ -113,6 +113,7 @@ function oedoPocket(m:CoachMesh,S:(depth?:number)=>Surface,side:number,
 /** Actual apertures are cut between the sill, pillars and header. Every
  * layer conforms to the bodyshell, including the lights, LED masks and wipers. */
 export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
+  if(f.code==='K5')return woojinFace(m,f,g,rear)
   if(f.code==='K1')return korailNose(m,f,g,rear)
   const {code:c,body,band,accent,floor:b}=f
   const style=styles[c]??(f.length<18?styles.K9:styles.K4),h=g.half,w=h*style.width,front=-f.length/2+.135
@@ -184,7 +185,7 @@ export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
     },m.detailed?n:Math.max(2,Math.ceil(n/2)),k)
   }
   const seoul=c.startsWith('K')
-  const swept=['K2','K3','K4','K5'].includes(c)
+  const swept=['K2','K3','K4'].includes(c)
   const lowerColor=seoul?(c==='K9'?band:body):c==='E'?band:c==='I'?band:body
   const topColor=c==='G'?band:c==='I'?band:c==='E'?band:body
   const rimColor=seoul?body:c==='I'||c==='T'||c==='Y'||c==='F'||c==='Z'?band:body
@@ -422,10 +423,9 @@ export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
     if(seoul){
       const y=b+(swept?.326:.355)
       const cx=x*(rounded?.54:swept?.54:.691)
-      if(c==='K9'||c==='K4'||c==='K5'||/^K[befikno]$/.test(c)){
+      if(c==='K9'||c==='K4'||/^K[befikno]$/.test(c)){
         m.round(rubber,maskBlack,S(.048),cx,y,.517,.138,.033)
         for(const off of [-.029,.029])m.round(led,beam,S(.056),cx,y+off,.412,.024,.01)
-        if(c==='K5')m.round(led,beam,S(.054),cx+d*.302,y,.042,.152,.01)
       }else{
         m.round(chrome,0xcccccc,S(.026),cx,y,.523,.257,.034)
         m.round(rubber,maskBlack,S(.038),cx,y,.488,.207,.031)

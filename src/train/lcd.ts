@@ -114,8 +114,6 @@ export function strip(p:Ctx,stops:readonly StopLabel[],i:number,y:number,color:s
     label(p,en?s.en:s.name,x,y+38,en?20:24,active?yellow:white,121)
   })
 }
-// Side-by-side door pockets on Line 5 (Woojin) and Line 6 (6000 series).
-// The advertising panel stays independent throughout the arrival sequence.
 function transferBadge(p:Ctx,id:string,x:number,y:number,r:number){
   const color=stock[id]?.[2]??'#2577a1'
   dot(p,x,y,r,color)
@@ -123,45 +121,155 @@ function transferBadge(p:Ctx,id:string,x:number,y:number,r:number){
   label(p,seoulLabel(id).short,x,y+1,r*1.33,color,r*1.38)
 }
 
-function fiveMap(p:Ctx,stops:readonly StopLabel[],next:string){
+// The 312000 and Seoul Metro door displays show four calls, with the
+// highlighted stop second on Line 1 and third on Line 2 when space allows.
+function fourCalls(p:Ctx,stops:readonly StopLabel[],i:number,line:'K1'|'K2'|'K3',en:boolean){
+  if(!stops[i])return
+  const korail=line==='K1',light=line!=='K2'
+  const first=Math.max(0,Math.min(i-(korail?1:2),stops.length-4))
+  const span=stops.slice(first,first+4),dx=640/span.length
+  const y=korail?288:293,color=korail?'#212577':light?'#ba5617':'#43b43c'
+  const bg=light?white:'#08090e',fg=light?ink:white
+  rect(p,0,y-11,640,22,color)
+  span.forEach((s,k)=>{
+    const x=dx*(k+.5),active=first+k===i
+    if(active&&k>0){
+      for(let j=0;j<3;j++){
+        const a=x-dx/2+22*(j-1)
+        path(p,yellow,a-8,y-8,a+2,y-8,a+10,y,a+2,y+8,a-8,y+8,a,y)
+      }
+    }
+    dot(p,x,y,20,bg)
+    dot(p,x,y,18,active?yellow:white)
+    label(p,s.code,x,y+1,15,ink,32)
+    label(p,korail||!en?s.name:s.en||s.name,x,korail?322:335,korail?21:24,
+      active&&!korail?light?color:yellow:fg,dx-24)
+    if(korail)label(p,s.en,x,343,15,fg,dx-24,500)
+  })
+}
+
+// KORAIL, Yongsan (KwMqnVzstEk, 00:22–00:47). The two panels face the
+// passenger in the opposite order to Line 2. Page lengths are approximate.
+function lineOne(p:Ctx,stops:readonly StopLabel[],i:number,next:string,destination:string,
+  side:number,arriving:boolean,page:number){
+  const stop=stops[i],links=stop?.transfers??[],blue='#212577'
+  const destEn=stops.find(s=>s.name===destination)?.en
+  const en=page%2===1,headline=!arriving&&page%4<2
+  rect(p,0,0,640,360,white)
+  path(p,'#eceff8',0,0,640,0,640,124,340,48,0,85)
+  label(p,'KORAIL',554,33,27,blue,125,850)
+  const x=headline?129:49,y=headline?175:42,r=headline?71:24
+  dot(p,x,y,r,blue)
+  label(p,'1호선',x,y+2,r*.71,white,r*1.66)
+  label(p,destination+'행',headline?408:194,headline?148:29,headline?80:30,ink,headline?375:215)
+  if(destEn)label(p,'For '+destEn,headline?408:194,headline?213:59,headline?35:19,ink,headline?375:215,500)
+  if(headline)return
+  label(p,next,320,104,62,ink,575)
+  label(p,stop?.en||'',320,154,30,ink,579,550)
+  if(side){
+    const left=side<0
+    label(p,en?'Doors open on the '+(left?'left':'right'):'내리실 문은 '+(left?'왼쪽':'오른쪽')+'입니다',
+      320,198,33,'#b62240',530)
+    const edge=left?22:618,step=left?21:-21
+    path(p,'#b62240',edge,198,edge+step,184,edge+step,212)
+  }
+  if(links.length){
+    const dx=Math.min(300,595/links.length)
+    links.forEach((id,k)=>{
+      const x=320+dx*(k-(links.length-1)/2),name=seoulLabel(id)
+      transferBadge(p,id,x-dx/2+22,243,20)
+      label(p,en?name.en:name.name,x+21,243,25,ink,dx-49)
+    })
+  }
+  fourCalls(p,stops,i,'K1',en)
+}
+
+// Gangnam (B33AjuvCv4U, 00:04–00:22). The right-hand ad keeps playing
+// during door and transfer notices. Facilities vary by platform and car,
+// so keep the four calls visible in place of an unverified exit diagram.
+// Suseo (Ll-mICu7-QQ, 00:03–00:28) uses a yellow-to-white variant.
+function fourStopPanel(p:Ctx,line:'K2'|'K3',stops:readonly StopLabel[],i:number,next:string,dest:string,
+  side:number,arriving:boolean,page:number){
+  const stop=stops[i],links=stop?.transfers??[],light=line==='K3'
+  const color=light?'#b85811':'#329733',fg=light?ink:white
+  const phase=page%4,en=phase%2===1
+  if(light){
+    const bg=p.createLinearGradient(0,0,0,202)
+    bg.addColorStop(0,'#edc625');bg.addColorStop(1,white)
+    p.fillStyle=bg;p.fillRect(0,0,640,360)
+  }else rect(p,0,0,640,360,'#08090e')
+  rect(p,0,0,640,7,color)
+  path(p,color,412,4,640,4,640,44,455,44)
+  label(p,'서울교통공사',83,30,18,fg,135)
+  label(p,dest,536,24,26,white,166)
+  if(phase===3&&links.length){
+    label(p,'환승',320,56,36,fg)
+    label(p,'Transfer',320,94,25,fg)
+    const h=Math.min(75,144/links.length)
+    links.forEach((id,k)=>{
+      const y=186+h*(k-(links.length-1)/2),name=seoulLabel(id)
+      rect(p,49,y-h*.4,542,h*.8,stock[id]?.[2]??ink,h*.4)
+      transferBadge(p,id,320,y,h*.49)
+      label(p,name.name,167,y,h*.49,white,188)
+      label(p,name.en,472,y,h*.42,white,188)
+    })
+  }else if(side&&(phase===2||phase===3)){
+    const left=side<0
+    label(p,'내리실 문은',159,139,49,fg,251)
+    label(p,left?'왼쪽':'오른쪽',370,137,56,light?color:yellow,164)
+    label(p,'입니다',529,139,49,fg,144)
+    label(p,'Doors open on the '+(left?'left':'right'),320,205,34,fg)
+  }else{
+    label(p,en?(arriving?'This stop':'Next stop'):arriving?'이번역':'다음역',320,63,34,fg)
+    dot(p,101,143,57,color)
+    label(p,stop?.code||line[1],101,145,37,white,98)
+    label(p,en?stop?.en||next:next,390,145,en?58:75,fg,434)
+    label(p,en?next:stop?.en||'',320,227,36,fg,572,550)
+  }
+  fourCalls(p,stops,i,line,en)
+}
+
+function routeDiagram(p:Ctx,stops:readonly StopLabel[],i:number,dark=false){
   // The schematic is restricted to this service. Gangdong must never point
   // to the Hanam branch on a Macheon train, or vice versa.
-  rect(p,0,18,640,342,'#f7f7fa')
+  if(!dark)rect(p,0,18,640,342,'#f7f7fa')
   const n=Math.max(1,Math.ceil(stops.length/4))
-  const dx=556/Math.max(1,n-1),purple='#9668bd'
+  const dx=556/Math.max(1,n-1),color=dark?'#97a649':'#9668bd'
   for(let j=0;j<stops.length;j++){
     const row=Math.floor(j/n),k=j%n,s=stops[j]
     const dir=row%2?-1:1,x=320+dir*(k-(n-1)/2)*dx,y=88+row*77
-    const active=s.name===next
+    const active=j===i
     if(j+1<stops.length){
-      if(k===n-1)rect(p,x-3,y,6,77,purple)
-      else rect(p,x,y-3,dx*dir,6,purple)
+      if(k===n-1)rect(p,x-3,y,6,77,color)
+      else rect(p,x,y-3,dx*dir,6,color)
     }
-    dot(p,x,y,active?12:8,purple)
+    dot(p,x,y,active?12:8,color)
     dot(p,x,y,active?9:6,active?yellow:s.transfers?.length?'#ffce73':white)
     p.save();p.translate(x+4,y-16);p.rotate(-.61)
-    label(p,s.name,13,0,active?17:14,active?'#621b98':ink,57)
+    label(p,s.name,13,0,active?17:14,dark?(active?yellow:white):(active?'#621b98':ink),57)
     p.restore()
   }
 }
 
-function lineFive(p:Ctx,stops:readonly StopLabel[],i:number,next:string,destination:string,
+// Dongjak on set 450 (JFPudC1PYYY, 00:07–00:28) has the same six-call
+// strip and capsule as Line 5. Only the latter shows the branch diagram.
+function sixStopPanel(p:Ctx,line:'K4'|'K5',stops:readonly StopLabel[],i:number,next:string,destination:string,
   side:number,stopped:boolean,near:boolean,page:number){
-  const stop=stops[i],links=stop?.transfers??[],purple='#a27acc'
+  const stop=stops[i],links=stop?.transfers??[],color=line==='K4'?'#77b7e1':'#a27acc'
   const phase=page%4
-  const map=!stopped&&!near&&phase===3
-  if(map)fiveMap(p,stops,next)
-  rect(p,0,0,640,15,purple)
-  path(p,purple,513,12,640,12,640,41,536,41)
+  const map=line==='K5'&&!stopped&&!near&&phase===3
+  if(map)routeDiagram(p,stops,i)
+  rect(p,0,0,640,15,color)
+  path(p,color,513,12,640,12,640,41,536,41)
   label(p,destination+'행',582,23,20,white,93)
   if(map)return
   const first=Math.max(0,Math.min(i-4,stops.length-6))
   const span=stops.slice(first,first+6),dx=542/Math.max(1,span.length-1)
-  if(span.length>1)rect(p,49,273,542,8,purple)
+  if(span.length>1)rect(p,49,273,542,8,color)
   span.forEach((s,k)=>{
     const active=first+k===i,x=span.length===1?320:49+k*dx
     dot(p,x,277,18,white)
-    dot(p,x,277,16,active?yellow:purple)
+    dot(p,x,277,16,active?yellow:color)
     label(p,s.code,x,278,14,active?ink:white,29)
     label(p,s.name,x,312,20,active?yellow:white,95)
     label(p,s.en,x,336,13,active?yellow:white,92,500)
@@ -183,20 +291,24 @@ function lineFive(p:Ctx,stops:readonly StopLabel[],i:number,next:string,destinat
     label(p,'Doors are on your '+(side<0?'left':'right'),320,188,34)
   }else{
     label(p,near||stopped?'이번역':'다음역',320,56,33)
-    rect(p,0,133,640,43,purple)
-    rect(p,68,90,504,134,purple,65)
+    rect(p,0,133,640,43,color)
+    rect(p,68,90,504,134,color,65)
     rect(p,76,98,488,118,white,59)
-    dot(p,136,157,48,'#8756aa')
-    label(p,stop?.code||'5',136,159,36,white,84)
+    dot(p,136,157,48,line==='K4'?'#217ab8':'#8756aa')
+    label(p,stop?.code||line[1],136,159,36,white,84)
     label(p,next,364,139,52,ink,331)
     label(p,stop?.en||'',364,186,25,ink,319,550)
   }
 }
 
-function lineSix(p:Ctx,stops:readonly StopLabel[],i:number,next:string,destination:string,
+// Vertical strips on Line 6 and the older Line 8 fleet (wAvtx0caH6Q,
+// 00:02–00:17). The revised Line 7 page keeps the station above a route
+// diagram or bilingual door message (48NcSGa1jCY, 00:06 and 01:11).
+function verticalPanel(p:Ctx,line:'K6'|'K7'|'K8',stops:readonly StopLabel[],i:number,next:string,destination:string,
   side:number,stopped:boolean,near:boolean,page:number,now?:number){
   const stop=stops[i],links=stop?.transfers??[],phase=page%8,en=phase%4===1
-  const dest=destination==='응암'?'응암순환':destination
+  const dest=line==='K6'&&destination==='응암'?'응암순환':destination
+  const color=line==='K6'?'#bb652d':stock[line][2]
   const bg=p.createLinearGradient(0,0,0,169)
   bg.addColorStop(0,'#163560');bg.addColorStop(1,'#15191f')
   p.fillStyle=bg;p.fillRect(0,0,640,360)
@@ -206,10 +318,10 @@ function lineSix(p:Ctx,stops:readonly StopLabel[],i:number,next:string,destinati
     const pad=(v:number)=>String(v).padStart(2,'0')
     label(p,pad(Math.floor(now/3600)%24)+':'+pad(Math.floor(now/60)%60),580,29,31,white,104,500)
   }
-  // The train advances *up* the orange strip. Select by index rather than
+  // The train advances *up* the strip. Select by index rather than
   // station name to keep the two Eungam visits distinct.
   const first=Math.max(0,Math.min(i-1,stops.length-4))
-  rect(p,510,65,12,295,'#bb652d')
+  rect(p,510,65,12,295,color)
   stops.slice(first,first+4).forEach((s,k)=>{
     const active=first+k===i,y=316-76*k
     dot(p,516,y,active?7:4,active?yellow:white)
@@ -222,6 +334,21 @@ function lineSix(p:Ctx,stops:readonly StopLabel[],i:number,next:string,destinati
     label(p,'TRANSFER',98,225,29,white,154,500)
     const d=Math.min(136,223/links.length)
     links.forEach((id,k)=>transferBadge(p,id,304+d*(k-(links.length-1)*.5),190,d*.47))
+  }else if(line==='K7'){
+    dot(p,121,100,35,color)
+    label(p,stop?.code||'7',121,102,26,white,62)
+    label(p,next,293,83,41,white,247)
+    label(p,stop?.en||'',293,124,24,white,247)
+    if(side&&(near||stopped||phase%4===1)){
+      label(p,'내리실 문은',108,217,33,white,177)
+      label(p,side<0?'왼쪽':'오른쪽',254,215,39,'#59c9fb',111)
+      label(p,'입니다',362,217,33,white,101)
+      label(p,'Doors are on your '+(side<0?'LEFT':'RIGHT'),219,272,29,white,392)
+    }else{
+      p.save();p.translate(0,138);p.scale(.67,.60)
+      routeDiagram(p,stops,i,true)
+      p.restore()
+    }
   }else if(!near&&!stopped&&phase>=6){
     const lines=['쾌적한 지하철을 위해','휴대전화는 진동으로','설정해 주세요.','동영상이나 음악을','감상하실 때에는','이어폰을 이용해 주세요.']
     for(let k=0;k<4;k++)label(p,lines[k+(phase-6)*2],210,108+60*k,36,white,379,500)
@@ -240,13 +367,21 @@ export function passenger(p:Ctx,code:string,stops:readonly StopLabel[],network:N
   next:string,destination:string,side:number,stopped:boolean,near:boolean,page:number,
   i=stops.findIndex(s=>s.name===next),now?:number,ad=Math.floor(page/4)){
   const line=code.slice(0,2),color=network?.[code]?.color||stock[line]?.[2]||'#1356a7'
-  if(line==='K5'||line==='K6'){
+  if(line==='K4'||line==='K5'||line==='K6'||line==='K7'||line==='K8'){
     rect(p,0,0,1280,360,'#08090e')
-    if(line==='K5')lineFive(p,stops,i,next,destination,side,stopped,near,page)
-    else lineSix(p,stops,i,next,destination,side,stopped,near,page,now)
+    if(line==='K4'||line==='K5')sixStopPanel(p,line,stops,i,next,destination,side,stopped,near,page)
+    else verticalPanel(p,line,stops,i,next,destination,side,stopped,near,page,now)
     p.save();p.translate(640,0)
     campaign(p,ad,640,line==='K5'?280:360)
     p.restore()
+    return
+  }
+  if(line==='K1'){
+    campaign(p,ad)
+    p.save();p.translate(640,0)
+    lineOne(p,stops,i,next,destination,side,near||stopped,page)
+    p.restore()
+    rect(p,632,0,16,360,'#121416')
     return
   }
   const stop=stops[i],en=page%2===1
@@ -257,9 +392,17 @@ export function passenger(p:Ctx,code:string,stops:readonly StopLabel[],network:N
   const inner=loop&&[1,-42].includes(+stops[1].code- +stops[0].code)
   const dest=loop?(en?(inner?'Inner Circle':'Outer Circle'):(inner?'내선순환':'외선순환')):
     en?(stops.find(s=>s.name===destination)?.en??destination):destination+'행'
+  if(line==='K2'||line==='K3'){
+    fourStopPanel(p,line,stops,i,next,dest,side,near||stopped,page)
+    p.save();p.translate(640,0)
+    campaign(p,ad)
+    p.restore()
+    rect(p,632,0,16,360,'#121416')
+    return
+  }
   rect(p,0,0,1280,360,ink)
   rect(p,0,0,640,75,color)
-  label(p,en?(stopped?'Now':'Next'):near||stopped?'이번 역':'다음 역',121,40,44,white,195)
+  label(p,en?(near||stopped?'Now':'Next'):near||stopped?'이번 역':'다음 역',121,40,44,white,195)
   label(p,dest,443,40,40,white,337)
   if(stop?.code){
     dot(p,83,175,57,color);dot(p,83,175,50,white)

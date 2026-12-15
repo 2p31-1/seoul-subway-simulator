@@ -1,3 +1,4 @@
+import {woojinBench,chargingBay} from './woojin-interior'
 import {seoulSaloon} from './seoul-saloon'
 import type { TrainSpec } from './fleet'
 import {openEnd} from './automated'
@@ -75,6 +76,7 @@ function divider(m:CoachMesh,f:TrainSpec,g:CarSpace,s:number,z:number) {
 }
 /** Individual contoured seats with a recessed seam between cushions. */
 function bench(m:CoachMesh,f:TrainSpec,g:CarSpace,s:number,a:number,b:number) {
+  if(f.code==='K5')return woojinBench(m,f,s,a,b)
   const count=Math.max(1,Math.round((b-a)/.457)),step=(b-a)/count
   const x=(d:number)=>s*(g.half-d)
   const floor=f.floor
@@ -173,7 +175,7 @@ function overhead(m:CoachMesh,f:TrainSpec,g:CarSpace) {
   for(const s of sides) {
     const x=s*stripX
     if(f.code.startsWith('K')){
-      m.box(lining,f.band,[x+s*.11,t-.01,mid],[.036,.042,len-.11])
+      m.box(lining,f.code==='K5'?0xcfd1cd:f.band,[x+s*.11,t-.01,mid],[.036,.042,len-.11])
       m.box(light,0xe5f3ff,[x-s*.114,t-.017,mid],[.046,.022,len-.104])
     }
     m.box(rail,0xa3a39b,[x,t,mid],[.192,.044,len-.104])
@@ -279,7 +281,7 @@ function endWall(m:CoachMesh,f:TrainSpec,g:CarSpace,z:number,cab:boolean,side:nu
     if(f.code!=='K5')m.sticker(monitor,screen.carLabel,flatAt(z+side*.012),side*.661,b+1.831,side*.214,.097)
     if(!cab){
       for(const s of sides){
-        m.sticker(sticker,placard['ad'+(s>0?4:7)],flatAt(z+side*.01),s*.744,b+1.355,side*.547,.272)
+        m.sticker(sticker,placard['ad'+(s>0?4:f.code==='K5'?2:7)],flatAt(z+side*.01),s*.744,b+1.355,side*.547,.272)
         m.sticker(sticker,placard.label,flatAt(z+side*.01),s*.744,b+.971,side*.365,.239)
       }
     }
@@ -314,6 +316,7 @@ export function passengerSpace(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
     m.sheet(rubber,tint(f.deck,.72),topAt(b+.001),s*.51,front,s*.513,back)
     for(const z of f.doors){
       const width=f.doorWidth+.077
+      if(f.code==='K5')m.sheet(vinyl,0x366bb2,topAt(b+.004),s*.656,z-width/2,s*w,z+width/2)
       if(f.code==='E')m.sheet(vinyl,0xdfb338,topAt(b+.004),s*.691,z-width/2,s*w,z+width/2)
       m.sheet(vinyl,0xecc24b,topAt(b+.005),s*(w-.049),z-width/2,s*w,z+width/2)
       if(m.detailed&&s>0) {
@@ -327,7 +330,9 @@ export function passengerSpace(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
       bench(m,f,g,s,a,v)
     }
     const last=f.doors.at(-1)!+f.doorWidth/2+.111
-    if(s>0&&back-.17-last>.37)bench(m,f,g,s,last,back-.17)
+    if(f.code==='K5'&&!cab)bench(m,f,g,s,front+.17,-last)
+    if(f.code==='K5'&&s<0)chargingBay(m,f,s,(last+back-.17)/2)
+    else if(s>0&&back-.17-last>.37)bench(m,f,g,s,last,back-.17)
     else {
       m.rod(rail,inox,[s*(w-.045),b+.824,last],[s*(w-.045),b+.824,back-.16],.014)
       m.rod(rail,inox,[s*(w-.045),b+.668,last],[s*(w-.045),b+.668,back-.16],.014)

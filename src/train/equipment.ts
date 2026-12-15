@@ -1,3 +1,4 @@
+import {woojinGear} from './woojin'
 import {rubberEquipment} from './agt.ts'
 import type { TrainSpec } from './fleet'
 import { CoachMesh, alloy, chrome, enamel, flatAt, paint, rubber, sideAt, sides, tint, trim, type Finish, type V } from './geometry'
@@ -186,15 +187,23 @@ function korailApron(m:CoachMesh,f:TrainSpec,front:number,y:number){
     white?[[.933,1.26],[.693,1.268],[.551,1.29],[.514,1.351]]:
     [[.933,1.256],[.713,1.256],[.517,1.31],[.449,1.369]]
   const mat=old?alloy:paint
-  const surface=white?f.body:round?0xb5b3aa:flat?0xa9aba4:0x1756a1
+  const surface=white?f.body:round?0xb9b9b4:flat?0xa9aba4:0x1756a1
   const fascia=old?.071:.159
   if(!old){
     m.housing(rubber,0x16191e,[0,.748,front+.286],[2.692,.562,.244],.084)
-    m.housing(trim,0x343538,[0,.343,front+.375],[2.707,.337,.258],.028)
+    m.housing(trim,0x494949,[0,.343,front+.375],[2.707,.337,.258],.028)
     m.box(trim,0x1c2025,[0,.19,front+.264],[2.646,.051,.098])
   }
   for(const d of sides){
     const row=([h,width]:number[]):V[]=>{
+      if(round){
+        const t=(.933-h)/.597
+        // Fold the skirt back under the bulbous cab, lifting the outer
+        // corners clear of the contrasting straight stainless running board.
+        const curve=(x:number,z:number,lift:number):V=>[d*x,h+t**3*lift,front+z+.098*t**3]
+        return [curve(width,.107,0),curve(.942,.146,0),curve(1.271,.219,.014),
+          curve(1.459,.307,.066),curve(1.542,.411,.147),curve(1.56,.513,.193),curve(1.56,1.081,.193)]
+      }
       const k=(.925-h)*.076
       return [[d*width,h,front+fascia+k],[d*1.374,h,front+.148+k],[d*1.488,h,front+.214+k],
         [d*1.541,h,front+.305+k],[d*1.56,h,front+.485],[d*1.56,h,front+1.081]]
@@ -216,14 +225,17 @@ function korailApron(m:CoachMesh,f:TrainSpec,front:number,y:number){
     }else{
       const u=d*.89
       m.housing(trim,0x2f3336,[u,.803,front+.115],[.391,.286,.253],.044)
-      for(let k=0;k<5;k++)m.box(trim,0x53565a,[u,.691+k*.055,front-.026],[.344,.022,.072])
+      for(let k=0;k<5;k++)m.box(trim,0x757676,[u,.691+k*.055,front-.026],[.344,.022,.072])
       for(const s of sides)m.rod(alloy,0x959698,[u+s*.164,.686,front+.004],[u+s*.164,.686,front-.019],.019,7)
       m.box(trim,0x30363b,[d*.359,.75,front+.088],[.092,.445,.143])
       m.rod(trim,0x575c5d,[d*.42,.813,front-.044],[d*.463,.566,front+.019],.029,7)
       m.tube(rubber,0x222426,[[d*.326,.79,front+.07],[d*.362,.633,front-.039],[d*.438,.55,front-.076],
         [d*.682,.488,front-.099],[d*.857,.489,front-.031],[d*.954,.564,front+.027],[d*.978,.715,front+.06]],.024,9)
       m.box(trim,0x5a5e5d,[d*.402,.612,front-.049],[.145,.067,.093])
-      m.rod(alloy,0x756d56,[d*.473,.552,front-.04],[d*1.082,.378,front+.066],.011,5)
+      const chain=(t:number):V=>[d*(.473+.609*t),.552-.174*t-.122*Math.sin(Math.PI*t),front-.04+.106*t]
+      const links=m.detailed?16:3
+      for(let j=0;j<links;j++)
+        m.rod(alloy,j%2?0x756d56:0x979082,chain(j/links),chain((j+1)/links),j%2?.009:.015,5)
       for(const s of sides)m.box(trim,0x4d5353,[d*.789+s*.063,.397,front+.224],[.024,.297,.06])
     }
   }
@@ -263,7 +275,7 @@ function korailApron(m:CoachMesh,f:TrainSpec,front:number,y:number){
 function endGear(m:CoachMesh,f:TrainSpec,g:CarSpace){
   if(f.code==='E'){oedoGear(m,f,g);return}
   const base=f.floor-.225,front=-f.length/2,y=base-.107
-  m.box(trim,dark,[0,y+.013,front+(f.code==='K1'?.455:.321)],[1.574,.26,.521])
+  m.box(trim,dark,[0,y+.013,front+(f.code==='K1'?.514:.321)],[1.574,.26,.521])
   if(!'GME'.includes(f.code))m.box(rubber,0x090e13,[0,y-.186,front+.528],[1.841,.59,.128])
   m.box(trim,frame,[0,y,front+.066],[.417,.302,.241])
   m.box(trim,0x777d7c,[0,y,front-.025],[.332,.265,.231])
@@ -274,6 +286,7 @@ function endGear(m:CoachMesh,f:TrainSpec,g:CarSpace){
   m.rod(trim,0x888780,[-.062,y,near],[.018,y,near-.149],.077,8,.041)
   m.box(chrome,steel,[.086,y-.033,near-.028],[.085,.086,.089])
   m.box(trim,0x6a7175,[0,y-.196,front-.037],[.331,.099,.157])
+  if(f.code==='K5')return woojinGear(m,f,front,y)
   if(f.code==='K1')return korailApron(m,f,front,y)
   const width=g.half-.044
   for(const d of sides){
@@ -323,8 +336,16 @@ function endGear(m:CoachMesh,f:TrainSpec,g:CarSpace){
 }
 function connector(m:CoachMesh,f:TrainSpec,z:number,sign:number){
   const b=f.floor,y=b+.96
-  m.box(rubber,0x202528,[0,y,z+sign*.139],[1.303,2.04,.284])
-  for(let i=0;i<4;i++)m.box(trim,0x353b3e,[0,y,z+sign*(.033+i*.049)],[1.321,2.087,.023])
+  const open=f.code==='K1'&&f.number.startsWith('312')
+  const fold=(mat:Finish,col:number,at:number,width:number,height:number,depth:number)=>{
+    if(!open)return m.box(mat,col,[0,y,at],[width,height,depth])
+    const jamb=(width-1)/2,head=y+height/2,foot=y-height/2
+    for(const d of sides)m.box(mat,col,[d*(.5+jamb/2),y,at],[jamb,height,depth])
+    m.box(mat,col,[0,(head+b+1.97)/2,at],[1,head-b-1.97,depth])
+    m.box(mat,col,[0,(foot+b+.02)/2,at],[1,b+.02-foot,depth])
+  }
+  fold(rubber,0x202528,z+sign*.139,1.303,2.04,.284)
+  for(let i=0;i<4;i++)fold(trim,0x353b3e,z+sign*(.033+i*.049),1.321,2.087,.023)
   m.box(trim,frame,[0,b-.211,z+sign*.18],[.333,.242,.4])
   for(const d of sides)m.box(rubber,0x1b2225,[d*(f.width/2-.067),b+.733,z+sign*.093],[.069,1.841,.23])
 }
@@ -369,7 +390,7 @@ export function equipment(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
   }
   for(const d of sides) {
     bogie(m,f,(L/2-(L<18?2.627:3.036))*d)
-    m.box(trim,dark,[(g.half-.16)*d,b-.221,0],[.19,.143,L-.671])
+    m.box(trim,dark,[(g.half-.16)*d,b-.221,0],[.19,.143,L-(f.number==='311047'?1.04:.671)])
   }
   const packs=L<18?4:5
   for(let j=0;j<packs;j++){
@@ -410,6 +431,19 @@ export function equipment(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
           for(let j=0;j<=5;j++)m.box(alloy,unit,[d*.842,f.height+.142,z-.88+.352*j],[.018,.202,.023])
           for(let j=0;j<6;j++)m.box(alloy,steel,[d*.835,f.height+.059+j*.034,z],[.021,.012,1.768])
         }
+      }
+      return
+    }
+    if(f.code==='K5'){
+      for(const s of sides){
+        const z=3.27*s
+        m.housing(alloy,0xd8d9d5,[0,f.height+.087,z],[1.77,.291,3.257],.107,'x')
+        for(const d of sides){
+          const x=.89*d
+          m.box(trim,0x373e43,[x,f.height+.111,z],[.018,.13,1.719])
+          for(let k=0;k<5;k++)m.box(alloy,0xb1b4b3,[x*1.012,f.height+.056+k*.028,z],[.018,.012,1.73])
+        }
+        if(cab)m.rod(alloy,0xb8b9b6,[s*.68,f.height-.04,g.front+.424],[s*.68,f.height+.107,g.front+.424],.043,10)
       }
       return
     }

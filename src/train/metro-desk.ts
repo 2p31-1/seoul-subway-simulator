@@ -1,5 +1,5 @@
 import {metroWorktop} from './line2-controls.ts'
-import {CanvasTexture,Group,Mesh,MeshBasicMaterial,PlaneGeometry,SRGBColorSpace} from 'three'
+import {CanvasTexture,Group,Mesh,MeshBasicMaterial,MeshLambertMaterial,PlaneGeometry,SRGBColorSpace} from 'three'
 import type {CabDisplay} from '../seoul/dispatch.ts'
 import {runCard,trafficDisplay} from './metro-display.ts'
 import {type CoachMesh,board,chrome,control,desk,flatAt,light,monitor,rail,rubber,sides,topAt,trim,upholstery,type V,type Surface} from './geometry.ts'
@@ -31,7 +31,27 @@ export function mountPlane(g:PlaneGeometry,surface:Surface,w:number,h:number){
   const p=g.getAttribute('position')
   for(let i=0;i<4;i++)p.setXYZ(i,...surface(i%2?w/2:-w/2,i<2?h/2:-h/2))
   p.needsUpdate=true
+  g.computeVertexNormals()
   g.computeBoundingSphere()
+}
+
+// The barrels project straight toward the driver. Aligning their lenses with
+// the sloping sheet metal instead cuts off the top of each illuminated button.
+export function indicatorBank(m:CoachMesh,plate:(depth:number)=>Surface,compact=false){
+  for(let i=0;i<6;i++){
+    const u=(i%3-1)*(compact?.068:.072),v=(i<3?.081:-.034)*(compact?.9:1)
+    const r=(i===0||i===2?.025:.018)*(compact?.89:1)
+    m.rod(control,0x151719,plate(.003)(u,v),plate(.025)(u,v),r+.006,24)
+    m.rod(rail,steel,plate(.025)(u,v),plate(.03)(u,v),r+.003,24)
+    const [cx,cy,cz]=plate(.035)(u,v)
+    m.rod(rubber,black,plate(.03)(u,v),[cx,cy,cz],r,24)
+    m.sticker(monitor,screen['indicator'+i],flatAt(cz+.0015),cx,cy,r*1.89,r*1.89)
+    if(i>3){
+      m.ring(rail,0xa1a2a1,plate(.031),u,v,.052,.052,.007,.004)
+      for(const d of sides)m.rod(rail,steel,plate(.032)(u+d*.023,v-.021),plate(.032)(u+d*.023,v+.021),.003,7)
+    }
+    m.sticker(board,placard['switch'+i],plate(.012),u,v-(compact?.047:.052),.064,.036)
+  }
 }
 
 // A slow-changing location screen and a clipped paper timetable share their
@@ -40,6 +60,7 @@ export class RouteMonitor {
   private canvas=document.createElement('canvas')
   private map:CanvasTexture
   private material:MeshBasicMaterial
+  private card:MeshLambertMaterial
   private views:Mesh[]=[]
   private key=''
   constructor(parent:Group,x:number,b:number,z:number,six:boolean,two=false){
@@ -47,12 +68,16 @@ export class RouteMonitor {
     this.map=new CanvasTexture(this.canvas)
     this.map.colorSpace=SRGBColorSpace;this.map.anisotropy=4
     this.material=new MeshBasicMaterial({map:this.map,toneMapped:false})
+    // A paper timetable catches daylight from the side window. The small
+    // reading lamp keeps the same printed ink legible in tunnels and at night.
+    this.card=new MeshLambertMaterial({map:this.map,color:0xeae9e4,
+      emissiveMap:this.map,emissive:0x827b71,toneMapped:false})
     for(const name of ['map','sheet'] as const){
       const paper=name==='sheet',g=new PlaneGeometry()
       mountPlane(g,fascia(x,b,z,name,.025,six,two),paper?two?.192:.178:.366,paper?.368:.251)
       const uv=g.getAttribute('uv')
       for(let i=0;i<4;i++)uv.setX(i,(paper?896+304*uv.getX(i):896*uv.getX(i))/1200)
-      const m=new Mesh(g,this.material)
+      const m=new Mesh(g,paper?this.card:this.material)
       parent.add(m);this.views.push(m)
     }
   }
@@ -72,7 +97,7 @@ export class RouteMonitor {
   }
   dispose(){
     for(const v of this.views){v.removeFromParent();v.geometry.dispose()}
-    this.material.dispose();this.map.dispose()
+    this.material.dispose();this.card.dispose();this.map.dispose()
   }
 }
 
@@ -156,23 +181,11 @@ export function metroConsole(m:CoachMesh,x:number,b:number,z:number,six:boolean,
   }
   m.round(rubber,0x07090a,face(gauges,.014),0,-.081,.133,.057,.008)
   m.sticker(monitor,screen.speedReadout,face(gauges,.016),0,-.081,.12,.045)
-  for(let i=0;i<6;i++){
+  if(two)indicatorBank(m,d=>face('lamps',d))
+  else for(let i=0;i<6;i++){
     const u=(i%3-1)*.072,v=i<3?.081:-.034
-    if(two){
-      const r=i===0||i===2?.025:.018
-      m.rod(control,0x151719,face('lamps',.003)(u,v),face('lamps',.025)(u,v),r+.006,24)
-      m.rod(rail,steel,face('lamps',.025)(u,v),face('lamps',.03)(u,v),r+.003,24)
-      const [cx,cy,cz]=face('lamps',.035)(u,v)
-      m.rod(rubber,black,face('lamps',.03)(u,v),[cx,cy,cz],r,24)
-      // Pushbutton lenses are perpendicular to the switch barrels. The
-      // sloped fascia would cut through their upper half at this depth.
-      m.sticker(monitor,screen['indicator'+i],flatAt(cz+.0015),cx,cy,r*1.89,r*1.89)
-      if(i>3){
-        m.ring(rail,0xa1a2a1,face('lamps',.031),u,v,.052,.052,.007,.004)
-        for(const d of sides)m.rod(rail,steel,face('lamps',.032)(u+d*.023,v-.021),face('lamps',.032)(u+d*.023,v+.021),.003,7)
-      }
-    }else lamp('lamps',u,v,i===1||i>=3?.015:.023,[0x861d1b,0x20aa72,0x7f201b,0x29ad76,0xe9ae2a,0xecb836][i],i>=3)
-    m.sticker(board,placard['switch'+i],face('lamps',.012),u,v-.052,.064,two?.036:.023)
+    lamp('lamps',u,v,i===1||i>=3?.015:.023,[0x861d1b,0x20aa72,0x7f201b,0x29ad76,0xe9ae2a,0xecb836][i],i>=3)
+    m.sticker(board,placard['switch'+i],face('lamps',.012),u,v-.052,.064,.023)
   }
   for(let i=-5;i<=5;i++)m.round(light,0x74b785,face('cctv',.023),i*.029,.132,.022,.01,.002)
   // Continuous worktop under the two return wings and the horizontal bank

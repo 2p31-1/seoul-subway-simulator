@@ -3,6 +3,7 @@
  * marker lights), height the roof (excluding HVAC housings and pantographs).
  * See scripts/train/README.md for rolling stock references and approximations.
  */
+import {lineFiveCar} from './line5.ts'
 import {stock} from '../seoul/stock.ts'
 export interface TrainSpec {
   code:string
@@ -63,7 +64,7 @@ const lightRail:Record<string,[number,number,number,number]>={
 for(const [code,[series,count,,body,band,accent,seat]] of Object.entries(stock)){
   const small=/^K[bj-np]/.test(code)
   const [length,width,height,doors]=lightRail[code]??(small?[13.6,2.65,3.51,2]:code==='Ka'?[18,2.8,3.75,4]:[20,3.12,3.75,4])
-  car(code,series,code==='K1'?'312025':series.slice(0,-2)+'17',count,length,width,height,
+  car(code,series,code==='K1'?'312025':code==='K5'?lineFiveCar('5101',0):series.slice(0,-2)+'17',count,length,width,height,
     small?.98:1.15,1.435,doors,1.3,body,band,accent,seat,seat,0x858c93,0xececea)
 }
 
@@ -76,6 +77,7 @@ export function getTrainSpec(code:string,vehicle?:string):TrainSpec {
   if(!spec) throw new RangeError('Unknown metro line '+code)
   const count=code==='K1G'||code==='K2S'?4:code==='K2D'?6:spec.count
   const result={...spec,count,doors:spec.doors.slice()}
+  if(spec.code==='K5'&&vehicle==='5001')result.number='5001'
   if(spec.code==='K1'){
     result.number=lineOneCars.find(n=>n===vehicle)??'312025'
     result.series=result.number==='5111'?'5000':result.number.slice(0,3)+'000'
