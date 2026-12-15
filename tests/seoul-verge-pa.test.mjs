@@ -18,7 +18,7 @@ test('Noryangjin PA uses the door side and transfer of the actual target on all 
     const {transfer,korail,ko,en}=bulletin('approach',sim)
     assert.ok(transfer&&korail)
     assert.match(ko,/노량진역.*9호선으로/)
-    assert.match(en,/Noryangjin.*1 3 6.*Line 9/)
+    assert.match(en,/Noryangjin.*1 3 6.*Line number 9/)
     assert.ok(en.includes(sim.course.doorSide(sim.target)<0?'left':'right'))
     assert.equal(bulletin('close',sim).transfer,false)
     assert.doesNotMatch(bulletin('depart',sim).ko,/undefined/)
@@ -37,7 +37,7 @@ test('interchanges include renamed stations, avoid homonyms and deduplicate bran
   assert.match(plain.en,/Namyeong/)
   const metro=bulletin('approach',ride('K2','강남'))
   assert.ok(metro.transfer&&!metro.korail)
-  assert.match(metro.en,/Line 3/)
+  assert.match(metro.en,/Line number 3/)
 })
 test('walls stay on their geographic side, end outside platforms and span both tracks at Banghak',()=>{
   for(const [from,to,dir,expected] of [['소사','역곡',-1,-1],['역곡','소사',1,1],['방학','도봉',-1,0],['도봉','방학',1,0]]){
@@ -58,7 +58,7 @@ test('a branch PA names the other branch only before the split',()=>{
   assert.match(main.ko,/마천행/)
   assert.match(spur.en,/Hanam Geomdansan/)
   assert.equal(bulletin('approach',ride('K5M','둔촌동',-1)).transfer,false)
-  assert.match(bulletin('approach',ride('K5','화곡',1)).ko,/2호선 열차로 갈아타실 수 있는 까치산/)
+  assert.match(bulletin('approach',ride('K5','화곡',1)).ko,/까치산역.*양천구청, 신도림 방면.*2호선 지선 열차/)
 })
 test('the PA queues English after Korean and never resumes a cancelled announcement',async t=>{
   const spoken=[]

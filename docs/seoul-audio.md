@@ -78,6 +78,8 @@
 
 ## 역 안내
 
+[나무위키 도시철도 안내방송 문서의 미러](https://www.namu.moe/w/안내방송/열차/대한민국/도시철도)에서 운영사별 순서를 확인하고, [충무로](https://www.youtube.com/watch?v=W9y8k-sH--8&t=14s), [천호](https://www.youtube.com/watch?v=9uSMD-8j2wE&t=20s), [당산](https://www.youtube.com/watch?v=q1swYL7S_g4&t=2s), [고색 종착](https://www.youtube.com/watch?v=Tjtx7o0xOv0&t=12s), [별내](https://www.youtube.com/watch?v=v3Qw3pJjHSM&t=6s) 차내 영상과 대조했다. [게임용 안내 문안](../src/seoul/announcement-scripts.ts)은 한국어와 영어를 각각 구성한다. 1·3·4호선은 운행표의 K·S 열차번호를 우선 참조하고, 5~8호선은 환승역을 미리 알린다. 9호선은 일반·급행에 따라 다음 정차역과 환승 문안을 달리한다. 부역명과 부가 안내는 일부 사례만 적용했고 GTX-A는 공통 문안을 사용한다.
+
 [용산역 차내 영상](https://www.youtube.com/watch?v=TJTMMTs16fM&t=4s)에서 한국어 역명은 약 4.7초부터, 영어 역명은 [약 18초부터](https://www.youtube.com/watch?v=TJTMMTs16fM&t=18s) 나온다. [노량진역 과거 안내 영상](https://www.youtube.com/watch?v=RoCI8fz_qEY&t=40s)의 영어 안내는 문 방향을 먼저 말한 뒤 9호선 환승을 알린다. 시뮬레이터에서는 오래된 영상의 행선지를 그대로 읽지 않고 이번 운행의 정차역, 출입문 방향, 환승 연결과 분기 방향을 조회한다.
 
 환승역 안내는 기본 배속에서 3.4초간 전주를 들려준다. 한국어가 시작될 때 배경 음악의 음량을 줄이고 8초에 끝낸다. 영어는 한국어 종료 이벤트로부터 180 ms 뒤에 요청한다. 구로·금천구청·병점·가좌·강동에서는 분기 전 진행 방향에서 다른 방면을 알린다.
