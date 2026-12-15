@@ -72,6 +72,11 @@ car('KeX','1000','1017',6,20,3.12,3.75,1.15,1.435,2,1.3,0xe6eef2,0xe98231,0x3053
 fleet.KeX.doors=[-6.72,6.72]
 
 export const lineOneCars=['312025','311047','5111','312014'] as const
+/** Six-digit KORAIL cab cars use 0 and 9 for the car position. The
+ * 5000-series set still carries the older 51xx / 50xx pair of numbers. */
+export function lineOneTail(lead:string) {
+  return lead==='5111'?'5011':lead.slice(0,3)+'9'+lead.slice(4)
+}
 export function getTrainSpec(code:string,vehicle?:string):TrainSpec {
   const spec=fleet[code]??fleet[code.startsWith('K')?code.slice(0,2):code==='Mb'?'M':code]
   if(!spec) throw new RangeError('Unknown metro line '+code)

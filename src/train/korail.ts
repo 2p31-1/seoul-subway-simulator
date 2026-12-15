@@ -109,10 +109,11 @@ export function korailNose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean){
       return edge(x,mix(at(lo,x),at(hi,x),v))
     },Math.max(4,Math.ceil(Math.abs(b-a)*16)),4)
   }
+  const plate=rear?placard.tailNumber:placard.number
   const label=(rect:Rect,x:number,y:number,w:number,height:number)=>{
     const [u,v,du,dv]=rect,face=S(rect===placard.setNumber?.027:.046)
-    const mat=rect===placard.number&&classic?darkGlyph:
-      rect===placard.ad4||rect===placard.number||rect===placard.setNumber?glyph:ink
+    const mat=rect===plate&&classic?darkGlyph:
+      rect===placard.ad4||rect===plate||rect===placard.setNumber?glyph:ink
     for(let i=0;i<12;i++){
       const a=x+w*(.5-i/12),b=a-w/12,t=y+height/2,l=y-height/2
       m.card(mat,[u+i*du/12,v,du/12,dv],face(a,t),face(b,t),face(b,l),face(a,l))
@@ -191,7 +192,7 @@ export function korailNose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean){
       strip(trim,0x54534e,.745,.755,top,brow,.027)
     }
     label(placard.ad4,0,round?1.557:1.229,round?.824:.878,.219)
-    label(placard.number,0,round?1.35:1.468,round?.606:.445,.164)
+    label(plate,0,round?1.35:1.468,round?.606:.445,.164)
     strip(chrome,0xb9bbb8,-outer,outer,x=>lip(x)-.026,lip,.016)
   }else{
     // Deep, convex blue cheeks extend to the side seam on 312014.
@@ -218,7 +219,7 @@ export function korailNose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean){
     if(white)m.fill(paint,red,S(.033),[[-.776,accent(-.776)],[-.838,accent(-.838)+.069],[-.776,accent(-.776)+.069]])
     strip(chrome,0x858b96,-inner,inner,bottom,x=>bottom(x)+.012,.032)
     label(placard.ad4,white?-1.122:0,white?1.876:1.63,white?.392:.699,white?.092:.174)
-    label(placard.number,0,white?1.596:1.42,white?.884:.664,white?.228:.178)
+    label(plate,0,white?1.596:1.42,white?.884:.664,white?.228:.178)
     for(const d of sides){
       strip(rubber,seal,d*.579,d*.592,white?1.398:1.108,white?1.824:1.747,.035)
       strip(trim,0x626975,d*.575,d*.582,white?1.398:1.121,white?1.81:1.717,.036)

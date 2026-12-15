@@ -8,7 +8,7 @@ import {campaign,passenger} from './lcd.ts'
 import type {Network} from '../lines.ts'
 import {stock} from '../seoul/stock.ts'
 import {isEnglish,isKorean,place,serviceType,tr} from '../i18n.ts'
-import type { TrainSpec } from './fleet'
+import {lineOneTail,type TrainSpec} from './fleet.ts'
 import type { Rect } from './geometry'
 
 export interface StopLabel {name:string, code:string, en:string, d?:number, transfers?:readonly string[]}
@@ -23,7 +23,7 @@ const A:Record<string,Region>={
   caution:[1504,192,64,320], label:[1568,192,480,320],
   ad0:[0,512,1024,512],ad1:[1024,512,1024,512],ad2:[0,1024,1024,512],ad3:[1024,1024,1024,512],
   ad4:[0,1536,1024,512],ad5:[1024,1536,1024,512],ad6:[0,2048,1024,512],ad7:[1024,2048,1024,512],
-  setNumber:[1024,1024,236,320],cabNumber:[1260,1024,788,512],
+  setNumber:[1024,1024,236,320],tailNumber:[1024,1344,236,192],cabNumber:[1260,1024,788,512],
   cabStrip:[0,2560,1024,256],status:[1024,2560,512,256],staff:[1536,2560,512,256],
   runSheet:[0,2816,400,512], turnLabel:[400,2816,520,88], buttonLabel:[400,2904,520,92],
   lockLabel:[400,2996,520,104], register:[400,3100,520,228],
@@ -40,7 +40,7 @@ for(let i=0;i<3;i++)D['dial'+i]=[1024,274+i*118,118,118]
 const rects=(regions:Record<string,Region>,width:number,height:number)=>{
   const output:Record<string,Rect>={}
   for(const [key,[x,y,w,h]] of Object.entries(regions)){
-    const pad=key==='number'?16:key==='destination'?7:/^ad\d$/.test(key)?5:2
+    const pad=key==='number'||key==='tailNumber'?16:key==='destination'?7:/^ad\d$/.test(key)?5:2
     output[key]=[(x+pad)/width,(y+pad)/height,(w-pad*2)/width,(h-pad*2)/height]
   }
   return output
@@ -215,6 +215,8 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
     wordmark('ad7','#eeeeec','#10469a')
     wordmark('ad4','#08090a','#f7f5ed')
     draw(c,A.setNumber,'#030404',(w,h)=>text(c,spec.number.slice(-2),w/2,h/2,256,'#fff',750,215))
+    draw(c,A.tailNumber,historic?'#fff':'#030303',w=>
+      text(c,lineOneTail(spec.number),w/2,107,139,historic?'#141516':'#eeeedd',700,199))
     draw(c,A.cabNumber,'#e3e4dc',(w,h)=>text(c,spec.number,w/2,h/2,304,'#17191d',650,w*.88))
   }
   if(run?.lowDetail)return {texture,repaintCab:()=>{}}
