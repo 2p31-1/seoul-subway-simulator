@@ -148,7 +148,7 @@ function trackStone(kit:Surfaces){
   if(kit.has(key))return key
   const loader=new T.TextureLoader()
   const texture=(label:string)=>{
-    const t=kit.keep(loader.load('/materials/gravel_floor_02_'+label+'.jpg'))
+    const t=kit.keep(loader.load('./materials/gravel_floor_02_'+label+'.jpg'))
     t.wrapS=t.wrapT=T.RepeatWrapping
     t.anisotropy=label==='Diffuse'?8:4
     return t

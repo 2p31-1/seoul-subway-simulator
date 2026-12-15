@@ -28,7 +28,7 @@ const up=new T.Vector3(0,1,0)
 // for the surface grain and normal rather than one UV repeat per box.
 function yardMaterials(b:Batch){
   if(b.kit.has('depot ballast'))return
-  const map=b.kit.keep(new T.TextureLoader().load('/materials/sparse_grass_diff_1k.jpg'))
+  const map=b.kit.keep(new T.TextureLoader().load('./materials/sparse_grass_diff_1k.jpg'))
   map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=8
   const turf=new T.MeshStandardMaterial({roughness:1,map})
   const crushed=b.kit.material(ballast(b.kit)).clone() as T.MeshStandardMaterial
