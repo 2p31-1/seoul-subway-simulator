@@ -3,6 +3,7 @@ import {LatheGeometry,Vector2} from 'three'
 import {Batch,HALF,PI,random} from './geometry.ts'
 import {gapAt,sidingAt} from './way.ts'
 import {ballast} from './ballast.ts'
+import {platformAccess,platformEnd} from './turnout.ts'
 import {roadBody} from './road-models.ts'
 import {tree} from './seoul-facades.ts'
 import type {Apron} from './openStation.ts'
@@ -12,12 +13,6 @@ type Labels=ReturnType<typeof signs>
 const porcelain=0xe2e0d4,metal=0xb3b8b6,teal=0x548988,steel=0x737d82
 // KORAIL y1SC3C0GhiI, 07:50, 12:34, 23:32, 34:05 and 50:44.
 // OSM platform outlines 627904277/8, 627907299/300 and 628199134/7.
-// Keep st.half as the operational stop area. Long platform ends extend
-// beyond a four-car train, except where the course's turnout converges.
-export function platformExtent(st:Platform){
-  return !st.siding&&st.layout==='side'&&['삼동','경기광주','신둔도예촌','이천','세종대왕릉'].includes(st.stop.name)?
-    Math.max(st.half,st.stop.name==='세종대왕릉'?70:72):st.half
-}
 
 // Actual section is asymmetric along its length. The high roof covers
 // the hall and the side canopies continue beyond it on the viaduct.
@@ -132,8 +127,8 @@ function gwangjuHall(b:Batch,st:Platform,mid:number,r:number,labels:Labels){
   b.face(labels.exterior,st.d,q+dir*8.36,4.18,12.1,2.42,dir*HALF)
 }
 
-// OSM hall outlines in metres relative to the eastbound stop. For the
-// terminal, arrivals and departures have stop positions 79 m apart.
+// OSM hall outlines in metres relative to the eastbound stop, or
+// relative to the middle of the shared island at Yeoju.
 // The outer colours follow the Wikimedia station panorama photographs.
 const frontage:Record<string,[t:number,q:number,length:number,width:number,h:number,wall:number,trim:number]>={
   '곤지암':[-5,0,78,43,6.11,0xd5cfac,0xe3c738],
@@ -141,7 +136,7 @@ const frontage:Record<string,[t:number,q:number,length:number,width:number,h:num
   '이천':[19,-33,91,18,8.3,0xb7bba6,0xd3ac39],
   '부발':[-21,65,92,17,9.7,0xb4aca2,0xe08730],
   '세종대왕릉':[4,-32,58,16,9.44,0x92523c,0x364555],
-  '여주':[-24,37,88,17,8.41,0xa28b76,0xb74232]
+  '여주':[16.85,37,88,17,8.41,0xa28b76,0xb74232]
 }
 const vase=new LatheGeometry([[9,0],[10.3,2],[11.2,4.7],[11,7],[10.2,10.6],
   [9.3,13.1],[8.3,15.4],[7.7,16.5],[7.8,16.9],[0,16.9]].map(([x,y])=>new Vector2(x,y)),48)
@@ -149,7 +144,8 @@ function forecourt(b:Batch,st:Platform,labels:Labels){
   const name=st.stop.name,dimensions=frontage[name]
   if(!dimensions)return
   const dir=b.course.dir,[t,q,l,w,height,wall,trim]=dimensions
-  const d=st.d+dir*(t+(name==='여주'&&dir<0?79:0)),ground=-6.53
+  const access=platformAccess(b.course,st)
+  const d=access+dir*t,ground=-6.53
   const x=dir*(q-(dir<0?name==='여주'?14.5:4.3:0))
   const s=q<0?-dir:dir,front=x+s*w/2,roof=ground+height
   const side=name==='신둔도예촌'||name==='곤지암'
@@ -175,7 +171,6 @@ function forecourt(b:Batch,st:Platform,labels:Labels){
   }
   if(!side){
     // Covered access from the hall to the stairs under the railway.
-    const access=name==='여주'?st.d-39.5:st.d
     const gap=gapAt(b.course,access)
     const end=x-s*w/2
     b.box('cement',access,(end+gap/2)/2,-3.71,Math.abs(end-gap/2),5.44,9.09,0xb8bdb6)
@@ -227,13 +222,13 @@ function forecourt(b:Batch,st:Platform,labels:Labels){
 function stationDeck(b:Batch,st:Platform){
   const c=b.course,center=(d:number)=>gapAt(c,d)/2
   const width=(d:number)=>center(d)-sidingAt(c,d)+.46
-  const a=st.d-170,z=st.d+170
+  const a=platformEnd(c,st,-1)-137,z=platformEnd(c,st,1)+137
   b.sweep('cement',a,z,[[-1,-1.38],[-1,-.527],[1,-.527],[1,-1.38]],0x8b877e,2,1.7,center,undefined,false,width)
   const r=width(st.d)
   b.sweep(ballast(b.kit),a,z,[[-r,-.484],[-r/2,-.459],[0,-.448],[r/2,-.459],[r,-.484]],
     0xc7bfb3,1.66,1.55,center,undefined,false,d=>width(d)/r)
   for(const k of [-1,1]){
-    const lo=st.d+k*st.half,hi=lo+k*(st.siding?53:37),u=Math.min(lo,hi),v=Math.max(lo,hi)
+    const lo=platformEnd(c,st,k),hi=lo+k*(st.siding?53:37),u=Math.min(lo,hi),v=Math.max(lo,hi)
     for(const s of st.siding?[-1,1]:[0]){
       const axis=(d:number)=>center(d)+s*(center(d)-sidingAt(c,d)/2)
       b.sweep('cement',u,v,[[-.368,-.501],[-.368,-.345],[.368,-.345],[.368,-.501]],0xaaa8a0,1.21,1,axis)
@@ -245,8 +240,9 @@ function stationDeck(b:Batch,st:Platform){
       for(let j=0;j<5;j++)b.box('base',d+k*.546,x,.56+j*.053,.513,.024,.023,steel)
     }
   }
-  for(let i=-7;i<=7;i++){
-    const d=st.d+i*21.53
+  // Centre a full bay over the passage rather than putting a pier in it.
+  const access=platformAccess(c,st),pitch=21.53
+  for(const k of [-1,1])for(let d=access+k*pitch/2;d>a+1&&d<z-1;d+=k*pitch){
     const w=width(d)
     b.box('cement',d,center(d),-1.61,2*w,.56,1.24,0x8c8d86)
     for(const off of w>5?[-.6,.6]:[0])b.pole('cement',d,center(d)+w*off,-4.43,.74,6.32,0xb4b7ae)
@@ -343,7 +339,7 @@ export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labe
     }
     const side=fence||Math.sign(center-mid)||1
     for(const s of [-1,1]){
-      const t=st.d+s*13.1
+      const t=platformAccess(b.course,st)+s*13.1
       const signX=center-side*(fence?.33:2.1)
       b.box('paint',t,signX,f+2.76,2.73,.536,.11,0x1e3964)
       for(const k of [-1,1]){

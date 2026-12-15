@@ -71,6 +71,107 @@ export function towerType(x:number,z:number){
   if(x===-4540&&z===4509)return 'conrad'
 }
 
+// OSM ways 454119919–921, 610238791 and 639333913. The hotel bridge's
+// min_height is lost in buildings.bin. Retain the void under Sky Kingdom.
+// Cladding rhythm estimated from https://sports.khan.co.kr/article/202503280921013
+export function dragonCity(x:number,z:number){
+  if(x===-1504&&z===3756||x===-1425&&z===3774)return 'fins'
+  if(x===-1463&&z===3769)return 'bridge'
+  if(x===-1311&&z===3798)return 'bands'
+  if(x===-1377&&z===3783)return 'podium'
+}
+export function hotelTrim(b:Batch,row:SeoulBlock,ground:number){
+  const [x,z,w,l,yaw,h]=row
+  const part=dragonCity(x,z)
+  const angle=yaw*.001,c=Math.cos(angle),s=Math.sin(angle)
+  const box=(u:number,v:number,y:number,width:number,height:number,depth:number,color:number)=>
+    b.block('base',x+c*u-s*v,ground+y,z+s*u+c*v,width,height,depth,color,-angle)
+  const trim=0xe5dcca
+  if(part==='bridge'){
+    box(0,0,110.4,w+.6,.8,l+.5,0x4a5156)
+    box(0,0,h-.28,w+.6,.56,l+.5,0x61696b)
+  }
+  for(const side of [-1,1]){
+    const v=side*l/2
+    if(part==='bands'){
+      for(let i=1;i<20;i++){
+        const width=w-13-(i%4===0?11:0)
+        box((width-w)/2,v+side*.34,i*h/20,width,1.38,.88,0x23333c)
+      }
+      box(w/2-6,v,h/2,12,h,.6,0x49515a)
+      for(let i=0;i<4;i++)box(w/2-1.6-2.9*i,v+side*.36,h/2,1.4,h-.8,.32,0x92a7b3)
+    }else{
+      const start=part==='bridge'?110:0
+      const height=part==='bridge'?4:part==='podium'?7:h
+      const bays=Math.round(w/3.9)
+      for(let j=0;j<=bays;j++){
+        const u=(j/bays-.5)*(w-1)
+        box(u,v+side*.45,start+height/2,1,height,1.6,trim)
+        if(part==='bridge')box(u,v+side*.45,h-2,1,4,1.6,trim)
+      }
+    }
+  }
+}
+
+// OSM way 606419988, omitted by the extractor's 190 m limit. Local
+// origin at the southwest corner. Two glazed wings flank the open deck.
+// Heights and raked roof edges estimated from the architects' rail view
+// https://www.spacea.com/renew/works_detail.html?idx=645
+export function noryangjinMarket(b:Batch,ground:number,mode:LightMode){
+  const yaw=Math.atan(.199),c=Math.cos(yaw),s=Math.sin(yaw)
+  const at=(u:number,v:number,h:number)=>new T.Vector3(-3693.6+c*u+s*v,ground+h,5736.9-s*u+c*v)
+  const box=(u:number,v:number,h:number,w:number,d:number,rise:number,color:number,key='base')=>{
+    const p=at(u,v,h)
+    b.block(key,p.x,p.y,p.z,w,rise,d,color,yaw)
+  }
+  const white=0xe0e1dc,slate=0x35464e
+  const rim=(a:number,y:number,end:number,top:number,v:number,depth:number)=>{
+    const q=new T.Quaternion().setFromEuler(new T.Euler(0,yaw,Math.atan2(top-y,end-a),'YXZ'))
+    b.add(plane,'base',new T.Matrix4().compose(at((a+end)/2,v,(y+top)/2),q,
+      new T.Vector3(Math.hypot(end-a,top-y)+.6,1.28,depth)),white)
+  }
+  for(const [a,end,front,back] of [[0,99.7,0,-51.9],[99.7,109,0,-42.7],[109,281.1,16.2,-42.7]]){
+    const u=(a+end)/2,v=(front+back)/2,w=end-a,d=front-back
+    box(u,v,1,w,d,32,slate)
+    box(u,v,-3,w+.1,d+.55,19,0x9c9c96)
+    for(const level of [7,12,17])box(u,v,level,w+.35,d+1.9,1.54,white)
+    for(const side of [-1,1]){
+      const z=v+side*d/2
+      for(let j=a+2;j<end;j+=10)box(j,z,11.8,.74,1.18,10,white)
+      box(u,z,9.8,w,.22,1.5,0x82a49f)
+      for(let j=a+5;j<end-3;j+=8){
+        box(j,z+side*.36,3.6,6,.31,4.8,0x465758)
+        box(j,z+side*1.37,6.12,6.5,3.18,.27,0x83a4a8)
+      }
+      if(mode!=='day')box(u,z,15.8,w,.26,.18,0xffe0a6,'light')
+    }
+  }
+  for(const [a,end,front,back,top] of [[7,94,0,-51.9,31],[186,277,16.2,-42.7,34]]){
+    const u=(a+end)/2,v=(front+back)/2,w=end-a,d=front-back
+    // Shear the glass to follow the sloping edge on both end walls.
+    const envelope=new T.Matrix4().makeRotationY(yaw).setPosition(at(u-3.5,v,(top+17)/2))
+    envelope.multiply(new T.Matrix4().set(w,7,0,0, 0,top-17,0,0, 0,0,d,0, 0,0,0,1))
+    b.add(plane,'base',envelope,0x426373)
+    box(u,v,top,w+.5,d+2,1.4,white)
+    for(const side of [-1,1]){
+      const z=v+side*d/2
+      for(const level of [20,24.5,29]){
+        const shift=7*(top-level)/(top-17)
+        box(u-shift,z,level,w,.65,.52,slate)
+        box(u+side*w/2-shift,v,level,.91,d,.52,slate)
+      }
+      for(let j=a-5;j<end-2;j+=3.7){
+        const lo=17+Math.max(0,j+1-end+7)*(top-17)/7
+        const hi=top-Math.max(0,a-j+1)*(top-17)/7
+        box(j,z,(lo+hi)/2,1.5,1.13,hi-lo,0xa8ccc4)
+      }
+    }
+    for(const edge of [a,end])for(const side of [-1,1]){
+      rim(edge-7,17,edge,top,v+side*d/2,2)
+    }
+  }
+}
+
 // Keep the actual footprint and windows in the main mesh. Add the exposed
 // red columns of Parc.1 and the lighter folded edges of IFC above it.
 // https://rshp.com/projects/mixed-use/parc-1/
@@ -108,18 +209,46 @@ export function officeCrown(b:Batch,row:SeoulBlock,base:number,mode:LightMode){
 
 // The signed end walls and ridge roofs of the 1994 Daelim slabs.
 // Roof form and rise from OSM ways 651844341–344.
-export function ridgeRoof(b:Batch,row:SeoulBlock,top:number){
+export function ridgeRoof(b:Batch,row:SeoulBlock,top:number,color=0x354c4d,rise=2){
   const [x,z,w,l,yaw]=row
   const az=yaw*.001
   for(const sign of [-1,1]){
-    const q=new T.Quaternion().setFromEuler(new T.Euler(sign*Math.atan2(2,l*.5),-az,0,'YXZ'))
+    const q=new T.Quaternion().setFromEuler(new T.Euler(sign*Math.atan2(rise,l*.5),-az,0,'YXZ'))
     const d=l*.25*sign
     b.add(plane,'base',new T.Matrix4().compose(
-      new T.Vector3(x-d*Math.sin(az),top+1,z+d*Math.cos(az)),q,
-      new T.Vector3(w+.74,.41,Math.hypot(l*.5,2)+.47)),0x354c4d)
+      new T.Vector3(x-d*Math.sin(az),top+rise*.5,z+d*Math.cos(az)),q,
+      new T.Vector3(w+.74,.41,Math.hypot(l*.5,rise)+.47)),color)
     const g=sign*w*.5
     b.add(gable,'base',new T.Matrix4().makeRotationY(sign*Math.PI/2-az)
-      .scale(new T.Vector3(l,2,1)).setPosition(x+g*Math.cos(az),top,z+g*Math.sin(az)),0xf6f5ea)
+      .scale(new T.Vector3(l,rise,1)).setPosition(x+g*Math.cos(az),top,z+g*Math.sin(az)),0xf6f5ea)
+  }
+}
+
+// OSM 1490558348–349 and 1505415011–018 only say building=yes.
+// Estimate low rural forms from span, without assigning a business or
+// assuming that a large floor area implies a tall office building.
+export function yeoncheonForm(row:SeoulBlock){
+  const [x,z,w,l,,height,use,floors,,outline]=row
+  if(x<8200||x>8800||z< -56410||z> -55600||height||use||floors||outline)return
+  if(w>=32||w>2*l)return {height:l>24?5.6:4.1,spans:Math.max(1,Math.round(l/16)),shed:true}
+  return {height:w*l>420?5.9:3.5,spans:1,shed:false}
+}
+export function ruralRoof(b:Batch,row:SeoulBlock,top:number,spans:number,shed:boolean){
+  const [x,z,w,l,yaw]=row
+  const angle=yaw*.001,depth=l/spans
+  const color=shed?(x%2?0x54768a:0x70827f):0x965844
+  for(let i=0;i<spans;i++){
+    const shift=(i+.5)*depth-l*.5
+    const cx=x-shift*Math.sin(angle),cz=z+shift*Math.cos(angle)
+    ridgeRoof(b,[cx,cz,w,depth,yaw,0],top,color,Math.min(2.4,depth*.13))
+    if(!shed)continue
+    for(const side of [-1,1]){
+      const end=(w*.5+.12)*side
+      const u=cx+end*Math.cos(angle),v=cz+end*Math.sin(angle)
+      const gate=Math.min(5,depth*.56)
+      b.block('base',u,top-2.35,v,.33,3.75,gate,0x677474,-angle)
+      b.block('base',u,top-.5,v,1.55,.2,gate+.6,color,-angle)
+    }
   }
 }
 

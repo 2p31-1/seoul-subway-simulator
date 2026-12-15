@@ -2,7 +2,7 @@ import * as T from 'three'
 import {type Course} from '../course.ts'
 import {Batch,PI,random} from './geometry.ts'
 import {gapAt} from './way.ts'
-import {Riverside,arakawa,riverData} from './riverside.ts'
+import {Riverside,arakawa,riverData,waterLevel} from './riverside.ts'
 import type {LightMode,Surfaces} from './materials.ts'
 
 import {seoulBridge} from './seoul-bridges.ts'
@@ -13,7 +13,11 @@ import {spans} from './bridges.ts'
  * Warren truss module, sized to the real rail corridor in metres. */
 function structure(c:Course,kit:Surfaces,start:number,end:number,truss:boolean){
   const b=new Batch(c,kit,'River crossing')
-  if(c.line.code.startsWith('K'))return seoulBridge(b,start,end)
+  if(c.line.code.startsWith('K')){
+    const bridge=seoulBridge(b,start,end)
+    bridge.group.traverse(o=>o.layers.enable(mirrorLayer))
+    return bridge
+  }
   if(truss){
     const pitch=(end-start)/120
     const main=0xb8c9d1,trim=0x788a93
@@ -104,6 +108,38 @@ void main(){
   vec3 eye=normalize(cameraPosition-vPos);
   float r=length(cameraPosition-vPos);
   vec2 xz=vPos.xz;
+#ifdef SEOUL
+  // Two crossing wave trains keep ripples short even looking along the wind.
+  // Filter each scale before it gets smaller than a pixel near the horizon.
+  vec2 p=mat2(.94,-.342,.342,.94)*xz;
+  float footprint=length(fwidth(p));
+  float chop=(wavesAt(p*vec2(2.1,5.4)+vec2(phase*.35,-phase*1.38))-.5)
+    *(1.-smoothstep(.07,.55,footprint));
+  float wave=(wavesAt(xz*vec2(1.6,.69)+vec2(-phase*.82,phase*.24))-.5)
+    *(1.-smoothstep(.3,1.9,footprint));
+  float swell=(wavesAt(p*vec2(.18,.43)+vec2(-phase*.12,phase*.33))-.5)
+    *(1.-smoothstep(1.3,10.,footprint));
+  float noise=chop*.49+wave*.46+swell*.29;
+  float f=pow(1.-clamp(eye.y+noise*.32,0.,1.),4.);
+  vec3 base=vec3(.039,.083,.091)*(1.+noise*.92);
+  vec3 sky=mix(vec3(.19,.28,.38),vec3(.39,.47,.52),.5+.5*eye.x);
+  vec3 light=mix(base,sky,f)*tint;
+  if(reflection>0.){
+    vec4 projected=mirrorVP*vec4(vPos,1.);
+    vec2 uv=.5+.5*projected.xy/max(.001,projected.w);
+    vec2 edge=min(uv,1.-uv);
+    float mask=smoothstep(.0,.062,min(edge.x,edge.y));
+    // Larger vertical scattering than lateral drift preserves the spacing
+    // of the piers and breaks the city lights into short, uneven streaks.
+    vec2 ripple=vec2((wave-chop)*.008,noise*.075);
+    vec2 spread=vec2(.001,.003+.012*abs(swell));
+    vec3 city=texture2D(reflectedCity,uv+ripple).rgb*.5;
+    city+=texture2D(reflectedCity,uv+ripple+spread).rgb*.25;
+    city+=texture2D(reflectedCity,uv+ripple-spread).rgb*.25;
+    light=mix(light,city*vec3(.68,.74,.78),reflection*mask*(.14+.8*f));
+  }
+  light*=1.+.43*noise;
+#else
   vec2 p=mat2(.73,-.68,.68,.73)*xz;
   float a=wavesAt(p*vec2(.28,2.26)+vec2(phase*.37,-phase*.82));
   float b=wavesAt(p*vec2(1.2,6.2)+vec2(-phase*.31,phase*1.5));
@@ -120,17 +156,7 @@ void main(){
   light*=.95+.40*noise;
   light=mix(light,vec3(.284,.39,.45),smoothstep(160.,1850.,r)*.64);
   light*=tint;
-  if(reflection>0.){
-    vec4 projected=mirrorVP*vec4(vPos,1.);
-    vec2 uv=.5+.5*projected.xy/projected.w;
-    vec2 edge=min(uv,1.-uv);
-    float mask=smoothstep(.0,.06,min(edge.x,edge.y));
-    vec2 ripple=vec2(noise*.017,(noise+swell*.32-.16)*.095);
-    vec3 city=texture2D(reflectedCity,uv+ripple).rgb;
-    city+=texture2D(reflectedCity,uv+ripple*.52).rgb;
-    city+=texture2D(reflectedCity,uv+ripple*1.35).rgb;
-    light=mix(light,city*vec3(.27,.29,.31),reflection*mask*(.26+.66*f));
-  }
+#endif
   gl_FragColor=vec4(light,1.);
   #include <fog_fragment>
 }`
@@ -155,7 +181,8 @@ export class Rivers{
   private scene:T.Scene
   constructor(c:Course,kit:Surfaces,scene:T.Scene){
     this.c=c;this.kit=kit;this.scene=scene;this.events=spans(c)
-    this.material=new T.ShaderMaterial({vertexShader:waterVertex,fragmentShader:waterPixel,fog:c.line.code.startsWith('K'),uniforms:{
+    const seoul=c.line.code.startsWith('K')
+    this.material=new T.ShaderMaterial({vertexShader:waterVertex,fragmentShader:waterPixel,fog:seoul,defines:seoul?{SEOUL:1}:{},uniforms:{
       ...T.UniformsUtils.clone(T.UniformsLib.fog),
       phase:{value:0},tint:{value:new T.Color(0xffffff)},
       reflectedCity:{value:null},mirrorVP:{value:new T.Matrix4()},reflection:{value:0}
@@ -164,9 +191,7 @@ export class Rivers{
       if(arakawa(c,(a+z)/2))continue
       this.sections.push([a,z])
       const p=c.frame((a+z)/2)
-      const low=Math.min(c.frame(a).y,c.frame(z).y)
-      const seoul=c.line.code.startsWith('K')
-      const height=Math.min(seoul?5.7:1.4,low-2.85)
+      const height=waterLevel(c,a,z)
       const water=new T.Mesh(new T.PlaneGeometry(seoul?3600:2160,z-a+(seoul?1100:0)),this.material)
       water.rotation.set(-PI/2,p.yaw,0,'YXZ')
       water.position.set(p.x,height,p.z)
@@ -205,6 +230,8 @@ export class Rivers{
     this.scene.add(this.mapped.root)
   }
   update(d:number,time:number,mode:LightMode){
+    // Low quality skips the reflection pass, including after a quality switch.
+    this.material.uniforms.reflection.value=0
     this.mapped?.update(this.c.frame(d).x,mode==='day'?.9:mode==='dusk'?.36:.029)
     this.material.uniforms.phase.value=time%2056
     this.material.uniforms.tint.value.set(mode==='day'?0xe0efff:mode==='dusk'?0xc5a18e:0x223043)
@@ -224,8 +251,7 @@ export class Rivers{
       }
     })
   }
-  // Render just the skyline from below the waterline. Projecting in world
-  // space keeps the reflected towers fixed as the cab turns. Reuse the
+  // Render the skyline and bridge from below the waterline. Reuse the
   // small view between updates, while the waves themselves move every frame.
   reflect(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,d:number,mode:LightMode){
     const uniforms=this.material.uniforms
@@ -234,21 +260,36 @@ export class Rivers{
     const i=this.sections.findIndex(([a,b])=>a-300<d&&b+300>d)
     if(i<0)return
     const [a,b]=this.sections[i],y=this.meshes[i].position.y
-    if(camera.position.y<y)return
+    if(camera.position.y<=y+.05)return
     uniforms.reflection.value=Math.min(1,(d-a+300)/150,(b-d+300)/150)
     const haze=this.scene.fog instanceof T.FogExp2?this.scene.fog.density:0
-    if(this.haze===haze&&this.mode===mode&&this.mirrorHeight===y&&camera.position.distanceToSquared(this.lastEye)<121&&
+    const view=this.virtual,fov=Math.min(110,camera.fov+12)
+    if(this.haze===haze&&this.mode===mode&&this.mirrorHeight===y&&view.aspect===camera.aspect&&view.fov===fov&&
+      camera.position.distanceToSquared(this.lastEye)<9&&
       camera.quaternion.angleTo(this.lastView)<.075)return
     this.mode=mode;this.mirrorHeight=y;this.haze=haze
     this.lastEye.copy(camera.position);this.lastView.copy(camera.quaternion)
-    const view=this.virtual
     view.layers.set(mirrorLayer)
-    view.fov=Math.min(110,camera.fov+12);view.aspect=camera.aspect
+    view.fov=fov;view.aspect=camera.aspect
     view.near=.5;view.far=camera.far;view.updateProjectionMatrix()
     const axis=camera.getWorldDirection(new T.Vector3())
     axis.y=-axis.y
+    view.up.set(0,1,0).applyQuaternion(camera.quaternion)
+    view.up.x*=-1;view.up.z*=-1
     view.position.copy(camera.position);view.position.y=2*y-camera.position.y
     view.lookAt(axis.add(view.position));view.updateMatrixWorld()
+    // Oblique near plane at the surface. Submerged footings would otherwise
+    // occlude the above-water pier when the virtual eye passes underneath.
+    const plane=new T.Plane(new T.Vector3(0,1,0),-y).applyMatrix4(view.matrixWorldInverse)
+    const clip=new T.Vector4(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant)
+    const corner=new T.Vector4(Math.sign(clip.x),Math.sign(clip.y),1,1).applyMatrix4(view.projectionMatrixInverse)
+    const scale=clip.dot(corner)
+    if(scale>1e-5){
+      clip.multiplyScalar(2/scale)
+      const m=view.projectionMatrix.elements
+      m[2]=clip.x;m[6]=clip.y;m[10]=clip.z+1;m[14]=clip.w
+      view.projectionMatrixInverse.copy(view.projectionMatrix).invert()
+    }
     uniforms.mirrorVP.value.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse)
     this.mirror??=new T.WebGLRenderTarget(480,256)
     uniforms.reflectedCity.value=this.mirror.texture

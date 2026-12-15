@@ -6,7 +6,7 @@ import {type Network,clamp} from '../lines.ts'
 import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
 import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
-import {platformExtent} from './gyeonggang.ts'
+import {platformAccess,platformEnd} from './turnout.ts'
 
 const themes:Record<string,[number,number,number,number]>={
  // tile, trim, lower dado, ceiling
@@ -69,8 +69,7 @@ export class Station {
   private jobs:(()=>void)[]=[]
   constructor(c:Course,kit:Surfaces,st:Platform,net:Network,scene:T.Scene,renderer?:T.WebGLRenderer){
     this.st=st;this.c=c;this.t=c.line.train
-    const half=c.line.code==='Kh'&&st.outside?platformExtent(st):st.half
-    this.a=st.d-half;this.z=st.d+half
+    this.a=platformEnd(c,st,-1);this.z=platformEnd(c,st,1)
     this.side=st.side
     this.seed=st.i*23+c.line.code.charCodeAt(0)*31
     this.palette=landmarks[st.stop.code]??themes[c.line.code]??[0xe3e6e7,parseInt(c.line.color.slice(1),16),0x506077,0xaab4c0]
@@ -156,11 +155,11 @@ export class Station {
         b.sweep('granite',start,end,[[l,f-.16,.55],[l,f],[l+.31,f,.9],[l+1.05,f,1.28],[(l+r)/2,f,1.1],[r-.45,f],[r,f],[r,f-.16,.38]],0xffffff,2.12,1.55,undefined,luminous)
       }
       if(this.outdoor&&belowConcourse(st)){
-        const mid=(left+right)/2
-        floor(a,st.d-7,left,right)
-        floor(st.d-7,st.d+7,left,mid-1.08)
-        floor(st.d-7,st.d+7,mid+1.08,right)
-        floor(st.d+7,z,left,right)
+        const mid=(left+right)/2,d=platformAccess(this.c,st)
+        floor(a,d-7,left,right)
+        floor(d-7,d+7,left,mid-1.08)
+        floor(d-7,d+7,mid+1.08,right)
+        floor(d+7,z,left,right)
       }else floor(a,z,left,right)
       for(const x of [left+.3,right-.3]){
         b.sweep('paint',a,z,[[x-.025,f+.003],[x+.025,f+.003]],0xebe7d6)
@@ -620,8 +619,13 @@ export class Station {
     let j=0
     // Signs and their paired indicators hang between the 6.2 m pillar
     // centres. A cumulative phase error previously intersected end pillars.
-    for(let d=st.d+1.97-Math.floor((st.half+.6)/12.4)*12.4;d<z-3.1;d+=12.4,j++){
-      const x=s*(e+1.49)
+    for(let bay=st.d+1.97-Math.floor((st.half+.6)/12.4)*12.4;bay<z-3.1;bay+=12.4,j++){
+      // Move the sign above the stair opening to the clear bay between
+      // the two preceding columns. Only its approach face points to the exit.
+      const guide=bay>=st.d-11.8&&bay<st.d+1?this.labels.gangnamGuide:undefined
+      const d=guide?st.d-15.5:bay
+      // Clear the 0.31 m deep screen-door heads, including the frame.
+      const x=s*(e+(this.labels.header?1.67:1.49))
       const h=Math.min(3.96,this.floor+2.57)
       const korea=!!this.labels.header
       if(korea&&d>=st.d-11.8&&d<st.d+1)continue
@@ -630,12 +634,12 @@ export class Station {
       const key=exit?this.labels.exit:this.labels.platform
       const width=exit?2.08:2.54
       b.box('rubber',d,x,h,width,.578,.14,0x343a3f)
-      b.face(key,d-.074,x,h,width-.097,.494,0)
+      b.face(guide??key,d-.074,x,h,width-.097,.494,0)
       b.face(key,d+.074,x,h,width-.097,.494,PI)
       for(const off of [-.76,.76]){
         b.box('steel',d,x+off,(y+h)/2,.035,y-h,.035,0x7f888b)
       }
-      if(j%3===0){
+      if(!guide&&j%3===0){
         b.box('rubber',d+2.15,x,h,2.46,korea?.75:.657,.17,0x131719)
         b.face(this.labels.led,d+2.058,x,h,2.38,korea?.67:.593,0)
         b.face(this.labels.led,d+2.242,x,h,2.38,korea?.67:.593,PI)

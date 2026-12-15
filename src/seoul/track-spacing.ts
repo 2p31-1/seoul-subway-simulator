@@ -40,6 +40,14 @@ function sample(path:Point[],opposite:Point[]){
 // the northbound KORAIL cab ride constrain these approximate turnout locations.
 const loop:Record<string,number>={'연천':375,'전곡':339,'청산':360,'소요산':326,'동두천':555,'문산':445,'운천':234,'임진강':290,'도라산':304}
 const pairs=['연천 전곡','전곡 청산','청산 소요산','소요산 동두천','문산 운천','운천 임진강','임진강 도라산']
+
+// On the four-track Gyeongin line the two mapped local roads straddle
+// the express pair. gapAt adds the two 4.15 m offsets in sidingAt, so
+// only the residual centre gap belongs here. Reject station fan-outs
+// unless at least half the samples support a normal adjacent pair.
+const outerRoad=(s:Track['stops'][number])=>s.parallel&&(s.siding==='outer'||s.siding==='through')
+const adjacent=(x:number)=>x>=3.7&&x<=5.4
+
 export function fitSections(line:string,stops:{name:string}[],f:Point[][],r:Point[][],tracks:[Track,Track]){
   if(!/^K[1c-fhi]/.test(line))return
   const layout:RunningSection[][]=[[],[]]
@@ -51,7 +59,10 @@ export function fitSections(line:string,stops:{name:string}[],f:Point[][],r:Poin
     // Never infer single track from coincident paths alone. Some route
     // relations use the same OSM way for both directions of a double track.
     const shared=pairs.includes(p+' '+q)&&median<.75
-    const metres=median>=3.7&&median<=5.4?Math.max(4,Math.round(median*20)/20):4.3
+    const offset=line==='K1'&&outerRoad(tracks[0].stops[i])&&outerRoad(tracks[0].stops[i+1])?2*4.15:0
+    const gap=median-offset
+    const supported=!offset||measured.filter(x=>adjacent(x-offset)).length>=measured.length/2
+    const metres=supported&&adjacent(gap)?Math.max(4,Math.round(gap*20)/20):4.3
     for(const k of [0,1]){
       const idx=k?j:i,st=tracks[k].stops
       const fit:RunningSection=layout[k][idx]={metres}
@@ -70,8 +81,8 @@ export function spacing(c:Course,d:number){
   if(pair)return 4.3*smoothstep(0,122,Math.max(pair[0]-d,d-pair[1]))
   // Bring the tracks back to a common width on either side of a platform
   // instead of changing lateral position at a station-centre boundary.
-  const next=c.stations[s.index+1],distance=Math.min(d-s.d,next.d-d)
-  return mix(4.3,section.metres,smoothstep(s.half+28,s.half+198,distance))
+  const next=c.stations[s.index+1],distance=Math.min(d-s.d-s.half,next.d-next.half-d)
+  return mix(4.3,section.metres,smoothstep(28,198,distance))
 }
 export function sharedRoute(c:Course,d:number,margin=0){
   const section=c.track.sections?.[c.before(d).index]?.single

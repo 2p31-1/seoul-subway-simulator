@@ -1,6 +1,81 @@
 import * as T from 'three'
 import {random,tint,type Batch,type ProfilePoint} from './geometry.ts'
 import type {Surfaces} from './materials.ts'
+import {railCentre} from './turnout.ts'
+
+// A common PC sleeper and spring clip, based on the Korea National Railway
+// track materials gallery (https://www.kr.or.kr/sub/info.do?m=05040301).
+// The mould and wear are estimates, not a survey of individual sleepers.
+const tiePitch=.625
+function concreteMould(){
+  // Retain box UVs and separate face normals, taper the sides, recess the
+  // waist and leave flat seats either side of it for the rail pads.
+  const shape=new T.BoxGeometry(1,1,1,8,1,1)
+  const p=shape.attributes.position
+  for(let i=0;i<p.count;i++){
+    if(p.getY(i)<0)continue
+    const x=p.getX(i),k=Math.round(Math.abs(x)*8)
+    p.setXYZ(i,Math.sign(x)*[0,.12,.218,.402,.497][k],
+      [.32,.32,.5,.5,.4][k],p.getZ(i)*(k<2?.72:.86))
+  }
+  shape.computeVertexNormals()
+  return shape
+}
+const concreteTie=concreteMould(),flatBearer=new T.BoxGeometry()
+const spring=new T.TubeGeometry(new T.CatmullRomCurve3([
+  [.098,-.126,-.041],[.098,-.126,.044],[.118,-.104,.058],
+  [.139,-.109,.014],[.136,-.139,-.041],[.10,-.109,-.058],
+  [.060,-.114,-.041],[.054,-.114,.027]
+].map(p=>new T.Vector3(...p))),12,.010,5)
+
+export function lineOneSleeper(b:Batch,d:number,x:number,extra:number,second:boolean,g:number){
+  const roll=b.frame(d).roll*b.course.layoutSign(d),sin=Math.sin(roll),cos=Math.cos(roll)
+  const seed=random(Math.imul(Math.round(d/tiePitch),8039081))
+  const concrete=tint(0xa49f96,.70+.23*seed()+.06*Math.cos(d*.34))
+  // A single flat bearer spans both roads while a turnout opens.
+  b.place(extra?flatBearer:concreteTie,'sleeper',d,x+extra*.5*cos+.251*sin,
+    extra*.5*sin-.251*cos,2.47+Math.abs(extra),.18,.26,concrete,0,0,roll)
+  for(const side of [-1,1]){
+    const centre=side*g
+    b.box('rubber',d,x+centre*cos+.155*sin,centre*sin-.155*cos,
+      .285,.012,.187,0x382e26,0,0,roll)
+    if(second)continue
+    for(const clip of [-1,1]){
+      const anchor=centre+clip*.098
+      b.box('base',d,x+anchor*cos+.136*sin,anchor*sin-.136*cos,
+        .043,.05,.072,0x48392f,0,0,roll)
+      const toe=centre+clip*.062
+      b.box('base',d,x+toe*cos+.124*sin,toe*sin-.124*cos,
+        .036,.014,.104,0x766654,0,0,roll)
+    }
+  }
+}
+
+// The thin loops disappear into the cast shoulders at a distance. Keep
+// them in the same near-field LOD as the loose stones, out of shadow maps.
+function springClips(b:Batch,a:number,z:number,axis:(d:number)=>number,layer:T.LOD){
+  const start=Math.ceil(a/tiePitch),end=Math.ceil((z-1e-5)/tiePitch)
+  if(end<=start)return
+  const g=railCentre(b.course.line.train.gauge),part=new T.Object3D()
+  const clips=new T.InstancedMesh(spring,b.kit.material('steel'),(end-start)*4)
+  let n=0
+  for(let i=start;i<end;i++){
+    const d=i*tiePitch,p=b.frame(d),sign=b.course.layoutSign(d),seed=random(Math.imul(i,73191))
+    for(const centre of [-g,g]){
+      part.position.copy(b.coord(d,axis(d)+centre*Math.cos(p.roll),centre*sign*Math.sin(p.roll))).sub(layer.position)
+      for(const clip of [-1,1]){
+        // A half turn about the banked normal mirrors the opposite clip.
+        part.rotation.set(0,p.yaw+(clip>0?0:Math.PI),clip*p.roll,'YXZ')
+        part.updateMatrix()
+        clips.setMatrixAt(n,part.matrix)
+        clips.setColorAt(n++,tint(0x74503e,.50+seed()*.53))
+      }
+    }
+  }
+  clips.receiveShadow=true
+  layer.levels[0].object.add(clips)
+  layer.addEventListener('removed',()=>clips.dispose())
+}
 
 // Seamless crushed stone. The nearest two jittered cell centres describe
 // an angular grain and its joints. All lengths below are in texture pixels.
@@ -53,8 +128,10 @@ const bedProfile:ProfilePoint[]=[
   [.75,-.236,.54],[.89,-.219,.78],[1.08,-.209,.94],[1.26,-.206,1.12],
   [1.43,-.233,1.08],[1.67,-.343,.84],[1.93,-.414,.46]
 ]
-const stone=new T.OctahedronGeometry(1,0)
-const tile=7.25
+const stone=new T.OctahedronGeometry(1,0),crushed=new T.IcosahedronGeometry(1,0)
+// Keep UVs local even 100 km into a run. At a reset the shader has
+// completed exactly 25 texture repeats and 166 sleeper intervals.
+const weatherPeriod=166*tiePitch,tile=weatherPeriod/25
 const half=bedProfile.slice(1,10).reduce((n,p,i)=>n+Math.hypot(p[0]-bedProfile[i][0],p[1]-bedProfile[i][1]),0)
 function trackStone(kit:Surfaces){
   const key='track-ballast'
@@ -77,52 +154,71 @@ function trackStone(kit:Surfaces){
       #include <map_fragment>
       vec2 metre=vMapUv * ${tile};
       float across=abs(metre.x-${half.toFixed(5)});
-      float stain=1.-smoothstep(.025,.30,abs(across-.752));
-      float tie=abs(fract(metre.y/.625+.5)-.5)*.625;
-      float shadow=(1.-smoothstep(.104,.201,tie))*(1.-smoothstep(1.21,1.30,across));
-      vec3 tint=mix(vec3(.99,1.,1.04),vec3(.94,.66,.48),stain);
-      float weathering=.91+.085*sin(metre.y*.63+across*2.1)+.06*cos(metre.y*.24-metre.x*5.);
       float grain=sampledDiffuseColor.g;
-      diffuseColor.rgb*=tint*weathering*(1.-.64*shadow)*clamp(.46+grain*1.03,.45,1.38);
+      float stain=1.-smoothstep(.035,.36,abs(across-.751)+.08*(grain-.3));
+      float tie=abs(fract(metre.y/${tiePitch}+.5)-.5)*${tiePitch};
+      float shadow=(1.-smoothstep(.105,.178,tie))*(1.-smoothstep(1.21,1.31,across));
+      vec3 tint=mix(vec3(.94,.98,1.08),vec3(.90,.56,.38),stain);
+      float phase=metre.y*${2*Math.PI/weatherPeriod};
+      float weathering=.86+.10*sin(phase*10.+across*2.1)+.07*cos(phase*4.-metre.x*5.);
+      diffuseColor.rgb*=tint*weathering*(1.-.72*shadow)*clamp(.62+grain*.69,.55,1.26);
     `)
   }
   return key
+}
+
+function surfaceHeight(x:number){
+  for(let i=10;i<bedProfile.length;i++){
+    const [right,y]=bedProfile[i]
+    if(x>right)continue
+    const [left,h]=bedProfile[i-1]
+    return h+(y-h)*(x-left)/(right-left)
+  }
+  return bedProfile.at(-1)![1]
 }
 
 // A sparse layer of angular fragments breaks the straight edge of the
 // textured shoulder. All fragments in a streamed batch share one mesh.
 export function trackBed(b:Batch,a:number,z:number,axis:(d:number)=>number,player:boolean,dim:number){
   const c=b.course
-  b.sweep(trackStone(b.kit),a,z,bedProfile,0xc0b5a8,tile,1.65,axis,()=>dim,true)
+  const origin=Math.floor(a/weatherPeriod)*weatherPeriod
+  b.sweep(trackStone(b.kit),a,z,bedProfile,0xc0b5a8,tile,1.65,axis,()=>dim,true,undefined,origin)
   if(!player)return
-  const start=Math.ceil(a/.625),end=Math.ceil(z/.625)
+  const start=Math.floor(a/tiePitch),end=Math.ceil(z/tiePitch)
   if(start===end)return
-  const count=9,layer=new T.LOD(),rock=new T.Object3D()
-  const chips=new T.InstancedMesh(stone,b.kit.material('base'),(end-start)*count)
+  const detail=c.line?.train.code==='K1'
+  const count=detail?24:9,layer=new T.LOD(),rock=new T.Object3D()
+  const chips=new T.InstancedMesh(detail?crushed:stone,b.kit.material('base'),(end-start)*count)
   layer.position.copy(b.coord((a+z)/2,0,0))
   layer.addLevel(chips,0)
   layer.addLevel(new T.Group(),82,.1)
   layer.addEventListener('removed',()=>chips.dispose())
   chips.receiveShadow=true
   b.group.add(layer)
+  if(detail)springClips(b,a,z,axis,layer)
+  let index=0
   for(let i=start;i<end;i++){
-    const seed=random(Math.imul(i,3176891)),centre=i*.625
-    const p=b.frame(centre),roll=p.roll*c.layoutSign(centre)
+    const seed=random(Math.imul(i,3176891)),centre=i*tiePitch
     for(let j=0;j<count;j++){
       const side=seed()<.5?-1:1
-      const x=j<2?(.14+seed()*.362)*side:(1.235+seed()*.392)*side
-      const d=centre+(j<2?.17+seed()*.28:seed()*.57)
-      const radius=.022+seed()*.026
-      const level=-.21-Math.max(0,Math.abs(x)-1.27)*.315
-      const y=level+x*Math.sin(roll)
-      const color=seed()<.15?0x806756:seed()<.43?0xb8afa2:0x625d57
-      rock.position.copy(b.coord(d,axis(d)+x,y)).sub(layer.position)
-      rock.rotation.set(seed(),seed()*3.14,seed())
-      rock.scale.set(radius*1.34,radius*.82,radius)
+      const crib=j<(detail?14:2)
+      const x=side*(crib?(j<8?seed()*.57:.91+seed()*.31):1.27+seed()*.36)
+      const d=centre+(crib?.163+seed()*.299:seed()*tiePitch)
+      // Approximate the 22.4–63 mm grading in KRCS A015 07. Bias the
+      // visible layer towards mid-sized chips, with part of each buried.
+      const radius=.0112+.0101*(seed()+seed())
+      const color=seed()<.16?0x796454:seed()<.43?0x908e89:0x635e58
+      const light=dim*(.58+seed()*.57)
+      rock.rotation.set(seed()*.7,seed()*Math.PI,seed()*.8)
+      if(d<a||d>=z)continue
+      const roll=b.frame(d).roll*c.layoutSign(d),sin=Math.sin(roll),cos=Math.cos(roll)
+      const y=surfaceHeight(Math.abs(x))-radius*.23
+      rock.position.copy(b.coord(d,axis(d)+x*cos-y*sin,y*cos+x*sin)).sub(layer.position)
+      rock.scale.set(radius,radius*.72,radius*.86)
       rock.updateMatrix()
-      const index=(i-start)*count+j
       chips.setMatrixAt(index,rock.matrix)
-      chips.setColorAt(index,tint(color,dim*(.62+seed()*.75)))
+      chips.setColorAt(index++,tint(color,light))
     }
   }
+  chips.count=index
 }

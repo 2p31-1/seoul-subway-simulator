@@ -1,6 +1,6 @@
 import {StationBoard} from './board.ts'
 import {FrontSide} from 'three'
-import {isKorail,koreanSigns,poster} from './koreanSigns.ts'
+import {isKorail,koreanSigns,poster,stationFont} from './koreanSigns.ts'
 import type {Course,Platform} from '../course.ts'
 import {type Network,isToei,type Line,type Stop,mainCode} from '../lines.ts'
 import {canvasMap,font,latin,type Surfaces} from './materials.ts'
@@ -9,10 +9,6 @@ import {signText} from '../seoul/ko.ts'
 import {readings} from './signReadings.ts'
 import {isEnglish,isKorean} from '../i18n.ts'
 type Ctx=CanvasRenderingContext2D
-const text=(c:Ctx,t:string,x:number,y:number,size:number,col:string,w:number,align:CanvasTextAlign='center',weight=700,en=false)=>{
-  c.fillStyle=col;c.font=weight+' '+size+'px '+(en?latin:font)
-  c.textAlign=align;c.textBaseline='middle';c.fillText(isKorean()?signText(t):t,x,y,w)
-}
 function disc(c:Ctx,line:Line,x:number,y:number,r:number,txt:string){
   drawMark(c,txt,x,y,r*.96,line.color)
 }
@@ -26,7 +22,12 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const code=st.stop.code,line=c.line
   const route=displayLine(line.code)
   const korean=line.code.startsWith('K')
-  const korail=isKorail(line,code)
+  const korail=isKorail(line,code,st.outside)
+  const text=(p:Ctx,t:string,x:number,y:number,size:number,col:string,w:number,align:CanvasTextAlign='center',weight=700,en=false)=>{
+    const value=isKorean()?signText(t):t
+    p.fillStyle=col;p.font=weight+' '+size+'px '+(en?latin:korean?stationFont(korail,value):font)
+    p.textAlign=align;p.textBaseline='middle';p.fillText(value,x,y,w)
+  }
   const toei=isToei(line.code)
   const dark=toei?'#122e3e':'#111e35',ivory='#f4f6f0'
   const loop=line.code==='K2'&&c.stations[0].stop.code===c.stations.at(-1)?.stop.code
@@ -45,9 +46,12 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     keys.push(key)
     const paint=()=>{
       kit.sign(key,canvasMap(w,h,draw),brightness)
-      if(id==='warning'){
-        const sticker=kit.material(key)
-        sticker.side=FrontSide;sticker.alphaTest=.48
+      if(korean){
+        // The reverse of a passenger-facing sign must not show through
+        // the screen doors. Two-sided frames have a separate face per side.
+        const material=kit.material(key)
+        material.side=FrontSide
+        if(id==='warning')material.alphaTest=.48
       }
       return key
     }
@@ -252,12 +256,15 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
       p.fillStyle='#788088';p.beginPath();p.arc(px,py,4,0,Math.PI*2);p.fill()
     }
   },.73)
+  // Door-head panels face passengers on the platform, opposite to a
+  // suspended name board seen from the train.
+  const toward=c.doorSide(st)
   const railHeader=(id:string,before?:Stop,after?:Stop)=>make(id,1024,172,(p,w,h)=>{
     p.fillStyle='#e8e8df';p.fillRect(0,0,w,h)
     disc(p,line,334,77,36,code)
     text(p,st.stop.name,532,64,62,ink,277)
     text(p,st.stop.en,532,119,31,ink,285)
-    for(const [o,stop] of [[-direction,before],[direction,after]] as const){
+    for(const [o,stop] of [[-toward,before],[toward,after]] as const){
       if(!stop)continue
       const x=512+o*380
       text(p,stop.name,x,67,38,ink,200)
@@ -265,8 +272,11 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
       if(stop===after)arrow(p,x+o*102,67,o>0?0:Math.PI,16,ink)
     }
   })
-  const header=kh?railHeader('header',prev,next):ko?make('header',768,128,ko.header):undefined
-  const farHeader=kh?railHeader('farHeader',next,prev):header
+  const doorHeader=(id:string,before?:Stop,after?:Stop)=>kh?railHeader(id,before,after):
+    ko?make(id,768,128,p=>ko.header(p,toward,before,after)):undefined
+  const header=doorHeader('header',prev,next)
+  const farHeader=kh||ko?.directional?doorHeader('farHeader',next,prev):header
+  const gangnamGuide=gangnam&&ko?make('gangnamGuide',1280,256,p=>ko.gangnamGuide(p,c.dir,toward)):undefined
   const wayfinding=kh&&st.outside?[0,1,2,3].map(i=>make('direction'+i,1024,192,(p,w,h)=>{
     const side=i%2?1:-1,up=yeoju||(i<2?c.dir:-c.dir)<0
     const east=Number(code.slice(1))>=418
@@ -311,5 +321,5 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     p.fillStyle='#eaa42d';p.fillRect(0,0,w,h)
     text(p,'emart',w/2,h/2,157,'#3a3a35',w*.96,'center',800,true)
   }):undefined
-  return {name,nameFor,exterior,warning,store,ads,towerAd,updateBoard,pole,platform,exit,map,led,stop,car,operator,mall,header,farHeader,wayfinding,korail,refreshLanguage,dispose:()=>kit.remove(keys)}
+  return {name,nameFor,exterior,warning,store,ads,towerAd,gangnamGuide,updateBoard,pole,platform,exit,map,led,stop,car,operator,mall,header,farHeader,wayfinding,korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

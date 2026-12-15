@@ -19,7 +19,7 @@ class SignSheet{
   constructor(kit:Surfaces){
     this.map=kit.keep(canvasMap(columns*256,rows*64,()=>{}))
     this.ctx=this.map.image.getContext('2d')!
-    const mat=new T.MeshStandardMaterial({map:this.map,roughness:.52,emissiveMap:this.map,emissive:0xffffff,emissiveIntensity:.12})
+    const mat=new T.MeshStandardMaterial({map:this.map,roughness:.52,emissiveMap:this.map,emissive:0xffffff,emissiveIntensity:.12,alphaTest:.46})
     mat.customProgramCacheKey=()=>panels
     mat.onBeforeCompile=shader=>{
       shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
@@ -44,7 +44,15 @@ class SignSheet{
     const text=(value:string,x:number,y:number,size:number,width:number)=>{
       c.font='bold '+size+'px Seoul,sans-serif';c.fillText(value,x,y,width)
     }
-    if(type==='speed'){
+    if(type==='limit'||type==='bus'){
+      c.clearRect(0,0,256,64)
+      c.fillStyle='#f1f0e5'
+      if(type==='limit'){
+        text(name,128,49,48,165)
+        c.strokeStyle='#f1f0e5';c.lineWidth=2.7
+        c.beginPath();c.ellipse(128,32,111,28,0,0,Math.PI*2);c.stroke()
+      }else text('버스전용',128,51,49,225)
+    }else if(type==='speed'){
       c.scale(4,1)
       fill('#34363a')
       c.fillStyle='#c52923';c.beginPath();c.arc(32,32,31,0,7);c.fill()
@@ -78,16 +86,25 @@ export class StreetSigns{
     if(!sheet){sheet=new SignSheet(kit);sheets.set(kit,sheet)}
     this.sheet=sheet
   }
-  post(b:Batch,key:string,p:T.Vector3,yaw:number,w:number,h:number){
+  private color(key:string){
     const n=this.sheet.acquire(key)
     if(n<0)return
     if(this.used.has(key))this.sheet.release(key)
     else this.used.add(key)
+    return new T.Color(n%columns/columns,1-(1+Math.floor(n/columns))/rows,1)
+  }
+  surface(b:Batch,key:string,mat:T.Matrix4){
+    const color=this.color(key)
+    if(color)b.add(marking,panels,mat,color)
+  }
+  post(b:Batch,key:string,p:T.Vector3,yaw:number,w:number,h:number){
+    const color=this.color(key)
+    if(!color)return
     const mat=new T.Matrix4().makeRotationY(yaw)
     mat.scale(new T.Vector3(w,h,1))
     b.block('base',p.x,p.y,p.z,w+.045,h+.04,.085,0x61686a,yaw)
     mat.setPosition(p.x+.049*Math.sin(yaw),p.y,p.z+.049*Math.cos(yaw))
-    b.add(decal,panels,mat,new T.Color(n%columns/columns,1-(1+Math.floor(n/columns))/rows,1))
+    b.add(decal,panels,mat,color)
   }
   dispose(){for(const key of this.used)this.sheet.release(key);this.used.clear()}
 }
@@ -111,9 +128,24 @@ export function streetMaterials(kit:Surfaces){
           c.beginPath();c.ellipse(rng()*512,rng()*512,10+rng()*72,5+rng()*46,0,0,Math.PI*2);c.fill()
         }
       }
+      if(!tile){
+        // Weathered joints and fine asphalt aggregate form one repeating
+        // map. Keep the repairs low-contrast at the train's viewing range.
+        for(let n=0;n<9;n++){
+          let x=rng()*512,y=rng()*512
+          c.beginPath();c.moveTo(x,y)
+          const direction=rng()*6.28
+          for(let k=0;k<23;k++){
+            x+=Math.cos(direction)*4+rng()*6-3
+            y+=Math.sin(direction)*4+rng()*6-3
+            c.lineTo(x,y)
+          }
+          c.strokeStyle='#25272a24';c.lineWidth=1+rng()*2.7;c.stroke()
+        }
+      }
       const pixels=c.getImageData(0,0,512,512)
       for(let i=0;i<pixels.data.length;i+=4){
-        const n=(rng()+rng()-1)*(tile?11:19)
+        const n=(rng()+rng()-1)*(tile?11:27)
         for(let j=0;j<3;j++)pixels.data[i+j]+=n
       }
       c.putImageData(pixels,0,0)
@@ -122,10 +154,20 @@ export function streetMaterials(kit:Surfaces){
     const mat=new T.MeshStandardMaterial({map,roughness:tile?.89:.81})
     mat.customProgramCacheKey=()=>kind
     mat.onBeforeCompile=shader=>{
-      shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+      shader.vertexShader='varying vec2 roadGrain;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
         #include <uv_vertex>
         vec3 localSize=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
-        vMapUv=vec2(position.x+.5,position.z+.5)*localSize.xz/${tile?'3.2':'4.7'};
+        float w=localSize.x-.62;
+        roadGrain=vec2(position.x*localSize.x+w*.5,w/max(1.,floor(w/3.25+.5)));
+        vMapUv=vec2(position.x+.5,position.z+.5)*localSize.xz/${tile?'3.2':'7.6'};
+      `)
+      if(!tile)shader.fragmentShader='varying vec2 roadGrain;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        // Worn wheel paths and repairs following the actual lane pitch.
+        float lateral=abs(fract(roadGrain.x/roadGrain.y)-.5)*roadGrain.y;
+        float tracks=1.-smoothstep(.14,.52,abs(lateral-.836));
+        float fine=fwidth(roadGrain.x);
+        diffuseColor.rgb*=1.-.149*tracks*(1.-smoothstep(.2,1.3,fine))+.034*cos(vMapUv.x*16.);
       `)
     }
     kit.set(kind,mat)
@@ -147,6 +189,12 @@ export function streetLighting(kit:Surfaces,mode:LightMode){
     const m=kit.material(panels) as T.MeshStandardMaterial
     m.emissiveIntensity=mode==='night'?.38:mode==='dusk'?.26:.096
   }
+}
+// Headlamp pools share the time-of-day fade and radial falloff of the
+// street luminaires. The material belongs to the route's surface kit.
+export function roadLightMaterial(kit:Surfaces){
+  streetMaterials(kit)
+  return kit.material(pools)
 }
 export function lampPool(b:Batch,at:T.Vector3,rotation:T.Quaternion){
   b.add(marking,pools,new T.Matrix4().compose(at,rotation,new T.Vector3(10,1,14)),0xffffff)

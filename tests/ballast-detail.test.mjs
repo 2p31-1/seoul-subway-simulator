@@ -1,0 +1,105 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import db from '../public/data/seoul.json' with {type:'json'}
+import {Course} from '../src/course.ts'
+import {departure} from '../src/seoul/network.ts'
+import {trackSection} from '../src/scene/way.ts'
+import {trackBed} from '../src/scene/ballast.ts'
+import {Batch} from '../src/scene/geometry.ts'
+
+const kit={has:()=>true,material:name=>Object.assign(new T.MeshStandardMaterial(),{name})}
+const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} should be ${b}`)
+const frame=(d,roll)=>({x:0,y:0,z:-d,dx:0,dz:-1,yaw:0,roll,pitch:0})
+
+test('Line 1 rail meshes measure 1435 mm inside at 14 mm depth in either direction',()=>{
+  for(const dir of [-1,1]){
+    const {plan,tracks}=departure(db,'K1',0,dir)
+    const c=new Course(plan.line,dir,tracks)
+    const d=Math.ceil(c.stations.find(s=>s.stop.name==='전곡').d/.625)*.625
+    // Use the actual station layout. Move the test section to the origin
+    // to avoid float32 rounding at 55 km and apply a known cant.
+    const roll=.08*dir
+    c.frame=at=>frame(at-d,roll)
+    const b=trackSection(c,kit,d,d+.5)
+    const mesh=name=>b.group.children.find(m=>m.material?.name===name)
+    const local=p=>p.applyAxisAngle(new T.Vector3(0,0,1),-roll)
+    const profile=mesh('grime').geometry.attributes.position
+    const cuts=[]
+    for(let i=1;i<profile.count;i++){
+      const a=local(new T.Vector3().fromBufferAttribute(profile,i-1))
+      const z=local(new T.Vector3().fromBufferAttribute(profile,i))
+      if(a.z||z.z||(a.y+.014)*(z.y+.014)>=0)continue
+      cuts.push(a.x+(-.014-a.y)*(z.x-a.x)/(z.y-a.y))
+    }
+    close(Math.min(...cuts.filter(x=>x>0)),.7175)
+    close(Math.max(...cuts.filter(x=>x<0)),-.7175)
+    const pads=mesh('rubber'),matrix=new T.Matrix4()
+    for(let i=0;i<2;i++){
+      pads.getMatrixAt(i,matrix)
+      const p=local(new T.Vector3().setFromMatrixPosition(matrix))
+      close(Math.abs(p.x),.751)
+      close(p.y,-.155)
+    }
+    const tie=mesh('sleeper').geometry.attributes.position
+    const waist=[],seats=[]
+    for(let i=0;i<tie.count;i++)(tie.getX(i)===0?waist:seats).push(tie.getY(i))
+    assert.ok(Math.max(...waist)<Math.max(...seats))
+    b.dispose()
+  }
+})
+
+test('loose ballast stays clear of sleepers and rail feet across streamed section boundaries',()=>{
+  const roll=.073
+  const course={line:{train:{code:'K1',gauge:1.435}},layoutSign:()=>-1,frame:d=>frame(d,roll)}
+  function section(a,z){
+    const b=new Batch(course,kit)
+    trackBed(b,a,z,()=>0,true,1)
+    b.finish()
+    const lod=b.group.children.find(o=>o.isLOD),chips=lod.levels[0].object
+    const clips=chips.children[0],matrix=new T.Matrix4(),positions=[]
+    assert.equal(clips.count,4*(Math.ceil(z/.625)-Math.ceil(a/.625)))
+    for(let i=0;i<chips.count;i++){
+      chips.getMatrixAt(i,matrix)
+      const p=new T.Vector3().setFromMatrixPosition(matrix).add(lod.position)
+      p.applyAxisAngle(new T.Vector3(0,0,1),-roll)
+      const x=Math.abs(p.x),d=-p.z
+      const diameter=2*new T.Vector3().setFromMatrixScale(matrix).x
+      assert.ok(d>=a&&d<z&&diameter>=.0224&&diameter<=.063)
+      assert.ok(Math.abs(x-.751)>.1)
+      if(x<1.27)assert.ok(Math.abs(d-Math.round(d/.625)*.625)>.16)
+      positions.push([p.x,p.y,d])
+    }
+    let released=false
+    clips.addEventListener('dispose',()=>{released=true})
+    b.dispose()
+    assert.ok(released)
+    return positions
+  }
+  const all=section(-1.25,11.25),split=[...section(-1.25,3.233),...section(3.233,11.25)]
+  assert.ok(all.length>300)
+  assert.equal(all.length,split.length)
+  // Splitting within one crib changes the draw order of its stones.
+  const along=(a,b)=>a[2]-b[2]
+  all.sort(along)
+  split.sort(along)
+  all.forEach((p,i)=>p.forEach((n,j)=>close(n,split[i][j])))
+})
+
+test('ballast texture, weathering and tie shadows remain aligned across UV resets after 100 km',()=>{
+  const course={layoutSign:()=>1,frame:d=>frame(d,0)}
+  const seam=1000*103.75+.47
+  function section(a,z){
+    const b=new Batch(course,kit)
+    trackBed(b,a,z,()=>0,false,1)
+    b.finish()
+    const uv=b.group.children[0].geometry.attributes.uv
+    const result=[uv.getY(0),uv.getY(uv.count-1)]
+    b.dispose()
+    return result
+  }
+  const [,end]=section(seam-60,seam),[start]=section(seam,seam+60)
+  assert.ok(Math.max(Math.abs(end),Math.abs(start))<32)
+  close(end-start,25)
+  assert.ok(Math.abs((end-start)*4.15/.625-166)<1e-5)
+})

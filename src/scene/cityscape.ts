@@ -2,7 +2,7 @@ import * as T from 'three'
 import {prefs} from '../ui.ts'
 import {unzip} from '../city.ts'
 import {SeoulBlocks,loadSeoulTrees,type SeoulBlock} from './seoul-facades.ts'
-import {onHorizon,wonhyo} from './seoul-landmarks.ts'
+import {noryangjinMarket,onHorizon,wonhyo} from './seoul-landmarks.ts'
 import {streetLighting} from './street-finish.ts'
 import {SeoulLand} from './seoul-land.ts'
 import {Clearance} from './clearance.ts'
@@ -194,6 +194,7 @@ export class Skyline{
         }
       }
       if(Math.hypot(-3337-cx,5122-cz)<3200)b.tower63(this.land.ground(-3337,5122),mode)
+      if(Math.hypot(cx+3558,cz-5695)<2400)noryangjinMarket(b,land.ground(-3558,5695),mode)
       if(this.c.track.han&&Math.hypot(cx+2881,cz-4338)<2700)wonhyo(roads,mode)
       if(Math.hypot(-1820-cx,4554-cz)<1300)b.ichon(this.land,this.envelope,roads,parked)
       this.scene.add(roads.finish().group,parked.finish().group)

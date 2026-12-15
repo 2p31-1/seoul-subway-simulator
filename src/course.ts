@@ -1,4 +1,4 @@
-import {clamp, mix, segment, type Dir, type Line, type Point, type Stop} from './lines.ts'
+import {clamp, mix, segment, smoothstep, type Dir, type Line, type Point, type Stop} from './lines.ts'
 
 export interface TrackStop {
   d:number;i:number;side:Dir;src:number;span?:number;width?:number;level?:string
@@ -22,6 +22,21 @@ export function loadTracks(){
 }
 const range=(arr:{d:number}[],d:number)=>segment(arr,d,s=>s.d)
 function mixAngle(a:number,b:number,t:number){return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t}
+
+// The same constraint must apply from either end of an S-bend. Pin a
+// zero between opposite signs before clipping, so a high value on one
+// side cannot force the wrong rail up on the other side.
+function limitCant(rise:Float32Array){
+  const rate=.00125*STEP
+  for(let i=1;i<rise.length;i++){
+    if(rise[i]*rise[i-1]<0){
+      rise[i-1]=Math.sign(rise[i-1])*Math.min(Math.abs(rise[i-1]),rate/2)
+      rise[i]=Math.sign(rise[i])*Math.min(Math.abs(rise[i]),rate/2)
+    }
+  }
+  for(let i=1;i<rise.length;i++)rise[i]=clamp(rise[i],Math.min(0,rise[i-1])-rate,Math.max(0,rise[i-1])+rate)
+  for(let i=rise.length-2;i>=0;i--)rise[i]=clamp(rise[i],Math.min(0,rise[i+1])-rate,Math.max(0,rise[i+1])+rate)
+}
 
 /** Smooth the changes of grade into the level stretches in stations.
  * Heights are based on the GSI surface, public depths and estimates.
@@ -102,6 +117,21 @@ export class Course {
       guide=Math.min(Math.sqrt((guide/3.6)**2+1.18*STEP)*3.6,upper)
       signs[i]=guide
     }
+    // Seoul reports R140 at Gwanghwamun (https://news.seoul.go.kr/citybuild/archives/200564).
+    // The short chord picks up individual map vertices there. Use a longer
+    // heading baseline within the sustained arc, keeping local tangents at
+    // the reverse curves and the original conservative driving advisory.
+    if(line.code.startsWith('K1')){
+      const j=data.stops.findIndex(s=>line.stops[s.i].name===(dir===1?'종각':'시청'))
+      const end=data.stops[j+1]
+      if(j>=0&&end&&line.stops[end.i].name===(dir===1?'시청':'종각')){
+        const half=60/STEP,last=this.ix(end.d)
+        for(let i=this.ix(data.stops[j].d);i<last;i++){
+          const arc=(H[i+half]-H[i-half])/120
+          if(C[i]*arc>0)C[i]=mix(C[i],arc,smoothstep(1/250,1/180,Math.abs(arc)))
+        }
+      }
+    }
     // Estimate equilibrium cant from signed curvature, then smooth over a
     // bogie transition. These are design assumptions, not survey data.
     if(line.code.startsWith('K')&&line.train.gauge>0&&line.code!=='Kp'){
@@ -112,20 +142,24 @@ export class Course {
         const curvature=(H[b]-H[a])/((b-a)*STEP)
         rise[i]=clamp(gauge*curvature*(V[i]*.78/3.6)**2/9.81,-.13,.13)
       }
+      // Positive yaw turns left in this frame, raising the right rail.
+      // The long averaging window can straddle a reversal. Stop the
+      // transition at the local inflection, regardless of running side.
+      const filtered=this.bank
+      for(let i=0,sum=0;i<n;i++){
+        if(!i)for(let j=0;j<=10;j++)sum+=rise[j]
+        else sum+=(rise[i+10]??0)-(rise[i-11]??0)
+        // Straight tangents can carry roundoff of either sign after yaw unwrap.
+        if(Math.abs(C[i])<1e-10||sum*C[i]>=0)filtered[i]=sum/21
+      }
       // Keep the platform and the whole boarding envelope level. Limit
       // change of rail height to 1.25 mm per metre in both directions.
       for(const s of data.stops){
         const half=clamp((s.span||0)/2,this.halfTrain+5,this.halfTrain+16)+35
-        rise.fill(0,this.ix(s.d-half),this.ix(s.d+half)+1)
+        filtered.fill(0,this.ix(s.d-half),this.ix(s.d+half)+1)
       }
-      const rate=.00125*STEP
-      for(let i=1;i<n;i++)rise[i]=clamp(rise[i],Math.min(0,rise[i-1])-rate,Math.max(0,rise[i-1])+rate)
-      for(let i=n-2;i>=0;i--)rise[i]=clamp(rise[i],rise[i+1]-rate,rise[i+1]+rate)
-      for(let i=0,sum=0;i<n;i++){
-        if(!i)for(let j=0;j<=10;j++)sum+=rise[j]
-        else sum+=(rise[i+10]??0)-(rise[i-11]??0)
-        this.bank[i]=Math.asin(sum/(21*gauge))
-      }
+      limitCant(filtered)
+      for(let i=0;i<n;i++)this.bank[i]=Math.asin(filtered[i]/gauge)
     }
     this.stations=data.stops.map((s,index)=>{
       const half=clamp((s.span||0)/2,this.halfTrain+5,this.halfTrain+16)

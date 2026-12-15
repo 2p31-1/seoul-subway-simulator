@@ -3,9 +3,9 @@ import {sharedRoute,spacing} from '../seoul/track-spacing.ts'
 import {aerial,hanSupport,support,supports} from './catenary.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
 import {verge,grassClump,trimGrass} from './verge.ts'
-import {ballast,trackBed} from './ballast.ts'
+import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
-import {railCentre,switches} from './turnout.ts'
+import {platformEnd,platformReach,railCentre,switches} from './turnout.ts'
 import {tyreGuide,linearMotor} from './guideway.ts'
 import {wayside} from './wayside.ts'
 import {Batch,PI,random,tint,type ProfilePoint} from './geometry.ts'
@@ -15,7 +15,6 @@ import {Course} from '../course.ts'
 import {spans,onTruss} from './bridges.ts'
 
 const offset=(x:number)=>()=>x
-const elevatedHall=(c:Course,name:string)=>c.line.code==='Kh'&&(name==='삼동'||name==='경기광주')
 const metroDeck=(c:Course,d:number)=>/^K[2347]$/.test(c.line.code)&&spans(c).some(s=>s.a<=d&&d<=s.b)
 // Section coordinates are relative to the player's road. At a passing
 // loop each extra rail tapers onto the adjoining through road. In a
@@ -25,17 +24,22 @@ function splitAt(c:Course,d:number){
   if(!s.siding)return 0
   const next=c.stations[s.index+(d>s.d?1:-1)]
   if(s.parallel&&next?.parallel&&next.siding)return 1
-  return 1-smoothstep(s.half+24,s.half+164,Math.abs(d-s.d))
+  const length=platformReach(c,s,d-s.d)
+  return 1-smoothstep(length+24,length+164,Math.abs(d-s.d))
 }
 const islandWidth=(c:Course,d:number)=>{
   const s=c.nearest(d)
-  return (clamp(s.width||8,7.4,11.4)-.92)*(1-smoothstep(s.half,s.half+85,Math.abs(d-s.d)))
+  const length=platformReach(c,s,d-s.d)
+  return (clamp(s.width||8,7.4,11.4)-.92)*(1-smoothstep(length,length+85,Math.abs(d-s.d)))
 }
 export function sidingAt(c:Course,d:number){
   const s=c.nearest(d)
   const base=4.15*splitAt(c,d)
   if(s.siding==='outer')return base+islandWidth(c,d)
-  if(s.siding==='inner')return -base-8.08*(1-smoothstep(s.half,s.half+85,Math.abs(d-s.d)))
+  if(s.siding==='inner'){
+    const length=platformReach(c,s,d-s.d)
+    return -base-8.08*(1-smoothstep(length,length+85,Math.abs(d-s.d)))
+  }
   if(s.siding==='through')return base
   return -base
 }
@@ -43,7 +47,10 @@ export function gapAt(c:Course,d:number){
   const han=hanLayout(c,d)
   if(han)return han.gap
   const s=c.nearest(d)
-  const base=spacing(c,d)
+  // Delay the return to open-line spacing until the entire platform
+  // clears the train, including the longer approach at Bubal.
+  const run=d-s.d,extension=platformReach(c,s,run)-s.half
+  const base=spacing(c,extension?s.d+Math.sign(run)*Math.max(0,Math.abs(run)-extension):d)
   if(s.siding==='outer'||s.siding==='through')return base+2*sidingAt(c,d)
   return s.side<0?base:base+islandWidth(c,d)
 }
@@ -76,6 +83,47 @@ function plate(kit:Surfaces,key:string,text:string,dark=false){
   }),dark?.87:.57)
   return key
 }
+// OSM 420058750 leaves the depot-side running road at 333.1 m. The
+// simulated opposite road is drawn at the standard spacing, so the two
+// approaches need different offsets to reach the same yard point (374.1, 3.1).
+function gimpoLead(dir:number){
+  const end=dir>0?374.235:376.32,start=end-41
+  const width=dir>0?5.024:6.59
+  const spread=(t:number)=>{
+    const u=Math.min(1,Math.max(0,(t-start)/41))
+    return u*u*(width*(3-2*u)+41*(dir>0?.214:.207)*(u-1))
+  }
+  return {start,end,spread}
+}
+
+function depotTurnout(b:Batch,station:number,a:number,z:number,lead:ReturnType<typeof gimpoLead>){
+  const c=b.course,dir=c.dir,{start,end,spread}=lead
+  const at=(t:number)=>station+dir*t
+  const lo=Math.max(a,at(dir>0?start:end)),hi=Math.min(z,at(dir>0?end:start))
+  if(hi<=lo)return
+  const road=(d:number)=>dir>0?0:gapAt(c,d)
+  const axis=(d:number)=>road(d)-dir*spread((d-station)*dir)
+  const g=railCentre(c.line.train.gauge)
+  b.sweep(ballast(b.kit),lo,hi,[[-2,-.48],[-1.41,-.262],[1.41,-.262],[2,-.48]],0xb2a692,1.7,1,axis)
+  for(const q of [-g,g]){
+    b.sweep('steel',lo,hi,[[q-.064,-.148],[q-.015,-.11],[q-.015,-.022],[q+.015,-.022],[q+.015,-.11],[q+.064,-.148]],0x835438,1,.72,axis)
+    b.sweep('chrome',lo,hi,[[q-.0335,-.022],[q-.032,0],[q+.032,0],[q+.0335,-.022]],0xc9c6bb,1,.72,axis)
+  }
+  interval(lo,hi,.625,d=>{
+    if(Math.abs(axis(d)-road(d))>=2.47)b.box('sleeper',d,axis(d),-.212,2.47,.124,.248,0x938c81)
+  })
+  for(const h of [4.6,5.58])b.sweep('steel',lo,hi,[[-.016,h-.017],[-.016,h+.017],[.016,h+.017],[.016,h-.017]],0x594f43,1,1,axis)
+  interval(lo,hi,6,d=>b.box('base',d,axis(d),5.09,.027,.98,.027,0x777773))
+  const tip=at(start+4)
+  if(tip>=lo&&tip<hi){
+    const x=road(tip)
+    b.box('base',tip,x+dir*1.78,-.11,.63,.24,1.21,0x434548)
+    b.box('steel',tip,x+dir*1.78,.028,.65,.059,1.22,0x8e9190)
+    for(const j of [-1,1])b.box('steel',tip+j*.22,x+dir*.72,-.11,2.35,.051,.089,0x56575a)
+    b.box('steel',at(start+20),x+dir*(g-.154),-.075,.076,.119,4.7,0x63574a)
+  }
+}
+
 function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
   const c=b.course,t=c.line.train
   const x0=siding?(d:number)=>siding===1?sidingAt(c,d):gapAt(c,d)-sidingAt(c,d):second?(d:number)=>gapAt(c,d):offset(0)
@@ -92,6 +140,8 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
   const g=railCentre(t.gauge)
   const m=c.nearest((a+z)/2)
   const ground=!c.tunnel((a+z)*.5)
+  const lead=ground&&c.line.code==='K9'&&m.stop.code==='901'&&second===(c.dir<0)?gimpoLead(c.dir):undefined
+  if(lead)depotTurnout(b,m.d,a,z,lead)
   const korean=c.line.code.startsWith('K')
   const deck=onHan(c,(a+z)/2)
   const covered=c.line.code==='K7'&&metroDeck(c,(a+z)/2)
@@ -116,7 +166,7 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
   if(!bridge)b.sweep('rubber',a,z,[[-1.77,-.42],[1.77,-.42]],0x252226,1,3,x0)
   for(const s of [-1,1]){
     const x=g*s
-    b.sweep('grime',a,z,[[x-.07,-.15,.4],[x-.068,-.132],[x-.012,-.112],[x-.011,-.052],[x-.035,-.044],[x-.0335,-.013],[x+.0335,-.013],[x+.035,-.044],[x+.011,-.052],[x+.012,-.112],[x+.071,-.132],[x+.07,-.15,.4]],0xa88570,.65,2.2,x0,undefined,korean)
+    b.sweep('grime',a,z,[[x-.07,-.15,.4],[x-.068,-.132],[x-.012,-.112],[x-.011,-.052],[x-.0335,-.044],[x-.0335,-.013],[x+.0335,-.013],[x+.0335,-.044],[x+.011,-.052],[x+.012,-.112],[x+.071,-.132],[x+.07,-.15,.4]],0xa88570,.65,2.2,x0,undefined,korean)
     b.sweep('chrome',a,z,[[x-.0335,-.02,.55],[x-.032,-.004],[x-.02,0],[x+.022,0],[x+.033,-.004],[x+.0335,-.02,.52]],0xeceef2,1,2,x0,undefined,korean)
     b.sweep('rubber',a,z,[[x-.135,-.194,.25],[x,-.195,.06],[x+.135,-.194,.25]],0x392c22,1,2,x0,undefined,korean)
   }
@@ -130,9 +180,10 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
     // Long timbers and bearers continue under both rails in a turnout.
     // Skip the overlapping second sleeper instead of drawing two coplanar faces.
     const single=c.track.sections&&sharedRoute(c,d,122)
-    const spread=single?gapAt(c,d):korean&&splitAt(c,d)?sidingAt(c,d)*(second?-1:1):0
+    const spread=lead?-c.dir*lead.spread((d-m.d)*c.dir):single?gapAt(c,d):korean&&splitAt(c,d)?sidingAt(c,d)*(second?-1:1):0
     if((single&&second||siding)&&Math.abs(spread)<2.47)return
     const extra=Math.abs(spread)<2.47?spread:0
+    if(concrete&&stone&&t.code==='K1')return lineOneSleeper(b,d,x,extra,second,g)
     b.box('sleeper',d,x+extra*.5,-.212,(concrete?2.47:2.26)+Math.abs(extra),.124,concrete?.248:.216,tint(bridge?0x553d32:concrete?0x9e9488:ground?0x716862:0x544f4a,.61+rng()*.42),0,0,roll)
     if(second)return
     for(const side of [-1,1]){
@@ -376,7 +427,6 @@ function viaduct(b:Batch,a:number,z:number){
       continue
     }
     if(openBank){
-      if(elevatedHall(c,yard.stop.name)&&Math.abs(mid-yard.d)<72)continue
       verge(b,a,z,side,x0)
       const profile:ProfilePoint[]=[[1.72,-.31,.55],[2.53,-.44],[3.06,-.48],[4.8,-1.64,.56],[9.1,-8.2,.47],[13,-17,.4]]
       b.sweep('stone',a,z,side===1?profile:profile.map(([x,y,k])=>[-x,y,k] as ProfilePoint).reverse(),0x988b75,2.15,2.5,x0)
@@ -397,9 +447,15 @@ function viaduct(b:Batch,a:number,z:number){
   if(c.line.code.startsWith('K')){
     supports(a,z,d=>{
       if(c.line.code==='K9'&&yard.stop.code==='901'&&(d-yard.d)*c.dir < -70)return
-      if(c.line.code==='Kh'&&yard.outside&&Math.abs(d-yard.d)<73)return
       const rails=sharedRoute(c,d)?[0]:[0,gapAt(c,d)]
       if(splitAt(c,d))rails.push(sidingAt(c,d),gapAt(c,d)-sidingAt(c,d))
+      if(c.line.code==='K9'&&yard.stop.code==='901'){
+        const t=(d-yard.d)*c.dir,lead=gimpoLead(c.dir)
+        if(t<lead.end&&lead.spread(t)>.35){
+          rails.push((c.dir>0?0:gapAt(c,d))-c.dir*lead.spread(t))
+          return support(b,d,rails,Math.min(...rails)-2.41,Math.max(...rails)+2.41)
+        }
+      }
       support(b,d,rails,leftEdge(c,d)-2.41,rightEdge(c,d)+2.41)
     })
     return
@@ -447,10 +503,16 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   const transitions:number[]=[]
   if(c.line.code==='T'||/^K[2347]$/.test(c.line.code))for(const span of spans(c))if(span.truss||c.line.code!=='T')for(const d of [span.a,span.b])if(d>a&&d<z)split.push(d)
   for(const st of c.stations){
-    if(elevatedHall(c,st.stop.name))for(const d of [st.d-72,st.d+72])if(d>a&&d<z)split.push(d)
-    if(st.siding)for(const d of [st.d-st.half-164,st.d+st.half+164])if(d>a&&d<z)split.push(d)
-    if(st.d-st.half>=z||st.d+st.half<=a)continue
-    for(const d of [st.d-st.half,st.d+st.half])if(d>a&&d<z)split.push(d)
+    const left=platformEnd(c,st,-1),right=platformEnd(c,st,1)
+    // Keep the retaining wall out of the depot turnout even if a streamed
+    // section straddles the end of the shared ballast bed.
+    if(c.line.code==='K9'&&st.stop.code==='901'){
+      const d=st.d+c.dir*390
+      if(d>a&&d<z)split.push(d)
+    }
+    if(st.siding)for(const d of [left-164,right+164])if(d>a&&d<z)split.push(d)
+    if(left>=z||right<=a)continue
+    for(const d of [left,right])if(d>a&&d<z)split.push(d)
   }
   for(let i=1;i<c.track.zones.length;i++){
     const d=c.track.zones[i][0]
@@ -462,7 +524,7 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   for(let j=0;j<split.length-1;j++){
     const start=split[j],end=split[j+1],mid=(start+end)/2
     if(end-start<.02)continue
-    const st=c.nearest(mid),inPlatform=Math.abs(st.d-mid)<st.half
+    const st=c.nearest(mid),inPlatform=Math.abs(st.d-mid)<platformReach(c,st,mid-st.d)
     const underground=c.tunnel(mid)
     const tube=isTube(c,mid)
     rails(b,start,end,false)
@@ -582,25 +644,8 @@ function hanBanks(b:Batch,a:number,z:number,roads:(d:number)=>number[]){
     }
     interval(a,z,3.7,d=>b.box('steel',d,wall(d),1.39,.33,3.53,.13,0x797c76))
   }
-  // The crossings on both banks follow the road centre lines in the
-  // streets raster. The DEM lacks the decks over the tracks.
-  for(const [d,width] of [[h.north-177*dir,20],[h.south+274*dir,11]]){
-    if(d<a||d>=z)continue
-    const p=roads(d),lo=Math.min(...p)-5,hi=Math.max(...p)+5
-    const centre=(lo+hi)/2,length=hi-lo+88
-    b.box('cement',d,centre,8.55,length,.64,width,0x999994)
-    for(const edge of [-1,1]){
-      const t=d+edge*width/2
-      b.box('cement',t,centre,9.22,length,.83,.34,0xbab7ae)
-      for(let i=0;i<4;i++)b.box('steel',t,centre,9.76+i*.17,length,.053,.059,0x636966)
-      for(let i=-length/2;i<length/2;i+=2.4)b.box('steel',t,centre+i,9.98,.062,.69,.079,0x61686a)
-    }
-    for(let j=1;j<width;j+=2.13)b.box('paint',d+j-width/2,centre,7.7,length,1.11,.77,0x4f615b)
-    for(const x of [lo-23,lo,hi,hi+23]){
-      b.box('cement',d,x,-.34,2.21,14.1,width-.91,0x898880)
-      b.box('cement',d,x,6.65,4.09,1,width-.31,0x898880)
-    }
-  }
+  // The mapped Ichon-ro and Noryangjin-ro 17-gil overpasses, their
+  // approaches and their traffic share one deck in seoul-roads.ts.
   const verge=north(mid)>=0&&north(mid)<550||south(mid)>=0&&south(mid)<463
   if(!verge)return
   const duct=offset(-2.24)

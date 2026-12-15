@@ -4,10 +4,13 @@ import {fields,landMask,embankments} from './fields.ts'
 import {farmStructures,jeongokLots,soilShade} from './farmland.ts'
 import {pavement,ridgeRoof} from './seoul-landmarks.ts'
 import {onStreet} from './street-finish.ts'
+import {vergeLand} from './verge.ts'
 import {PowerLines} from './powerlines.ts'
 import {prefs} from '../ui.ts'
 import {RoadTraffic,type TrafficLane} from './road-traffic.ts'
-import {RoadTile} from './seoul-roads.ts'
+import {hanOverpass,RoadTile} from './seoul-roads.ts'
+import {spans} from './bridges.ts'
+import {waterLevel} from './riverside.ts'
 import {unzip} from '../city.ts'
 import {mix,smoothstep} from '../lines.ts'
 import type {Course} from '../course.ts'
@@ -18,9 +21,38 @@ import type {Clearance} from './clearance.ts'
 
 type Raster=Record<string,number[]>
 type Sections=Record<string,number[][]>
+type Crown=[x:number,y:number,z:number,height:number,width:number,seed:number]
 type Surface=T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>
 const size=4096
 const key=(x:number,z:number)=>x+','+z
+// Jamsil, Dongho, Dongjak and Cheongdam already include the two roadways
+// in seoulBridge. Generic OSM road heights would draw another deck below.
+// Keep crossing streets, ramps and the original shared map for other lines.
+export function bridgeRoads(c:Course,roads:Sections){
+  if(!/^K[2347]$/.test(c.line.code))return roads
+  const result:Sections=Object.create(roads)
+  for(const {a,b,mid} of spans(c)){
+    const p=c.frame(mid)
+    if(c.line.code==='K2'&&p.x<0)continue // rail-only Dangsan
+    const radius=(b-a)/2+40
+    for(let i=Math.floor((p.x-radius)/250);i<=Math.floor((p.x+radius)/250);i++)
+      for(let j=Math.floor((p.z-radius)/250);j<=Math.floor((p.z+radius)/250);j++){
+        const k=key(i,j),rows=roads[k]
+        if(!rows)continue
+        const keep=rows.filter(([x,z,u,v,w,bridge])=>{
+          if(!bridge||w<5)return true
+          const cx=(x+u)/2,cz=(z+v)/2
+          const d=mid+(cx-p.x)*p.dx+(cz-p.z)*p.dz
+          if(d<a||d>b)return true
+          const q=c.frame(d)
+          return Math.hypot(cx-q.x,cz-q.z)>18||
+            Math.abs((u-x)*q.dx+(v-z)*q.dz)<.95*Math.hypot(u-x,v-z)
+        })
+        if(keep.length!==rows.length)result[k]=keep
+      }
+  }
+  return result
+}
 const read=async<T>(name:string):Promise<T>=>JSON.parse(new TextDecoder().decode(await unzip('/data/seoul-'+name+'.bin')))
 let loaded:Promise<[Raster,[Sections,Sections],Cover,Sections]>|undefined
 const paving=new T.BoxGeometry()
@@ -36,6 +68,7 @@ export class SeoulLand{
   private hamlet?:SeoulBlock[]
   private towers:Sections={}
   private grain?:T.Texture
+  private crowns=new Map<string,Crown[]>()
   private skin=new Map<string,Surface>()
   private bunds=new Map<string,Batch>()
   private streets=new Map<string,Batch>()
@@ -58,8 +91,9 @@ export class SeoulLand{
     this.traffic=new RoadTraffic(this.scene,this.kit)
     this.yards=yards
     this.cover=cover
-    this.raster=raster;this.roads=roads;this.towers=towers
+    vergeLand.set(this.c,this)
     const c=this.c
+    this.raster=raster;this.roads=bridgeRoads(c,roads);this.towers=towers
     this.power=new PowerLines(this.scene,this.c,this.kit,this,this.envelope)
     await this.power.load()
     // The 64 m elevation raster records the water surface (or the
@@ -67,13 +101,13 @@ export class SeoulLand{
     // only water-classified cells inside a rendered river rectangle.
     for(const [a,z] of c.track.water??[]){
       const p=c.frame((a+z)/2)
-      const bottom=Math.min(4.6,c.frame(a).y-4,c.frame(z).y-4)
+      const bottom=waterLevel(c,a,z)-1.15
       const length=(z-a)/2+500,range=Math.ceil(Math.hypot(1770,length)/64)
       const i=Math.round(p.x/64),j=Math.round(p.z/64)
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){
         const x=u*64,y=v*64,dx=x-p.x,dz=y-p.z
         if(Math.abs(dx*p.dx+dz*p.dz)>length||Math.abs(dx*p.dz-dz*p.dx)>1760)continue
-        if(!this.water(x,y)&&!(this.water(x-32,y)&&this.water(x+32,y)))continue
+        if(!this.water(x,y)&&!(this.water(x-32*p.dz,y+32*p.dx)&&this.water(x+32*p.dz,y-32*p.dx)))continue
         this.cut.set(key(u,v),Math.min(this.raw(u,v),bottom))
       }
     }
@@ -89,7 +123,9 @@ export class SeoulLand{
       // between adjoining cuts, for example south of Gimyujeong.
       if(tunnel&&!portals.some(p=>Math.abs(p-d)<480))continue
       const p=c.frame(d)
-      const river=c.track.water?.some(([a,b])=>a-42<d&&d<b+42)
+      // Upstream of the city the viaduct approaches cross fields and roads.
+      // Only the classified channel above should be cut to the waterline.
+      const river=!/^K[cf]/.test(c.line.code)&&c.track.water?.some(([a,b])=>a-42<d&&d<b+42)
       const range=2
       const i=Math.round(p.x/64),j=Math.round(p.z/64)
       const first=c.before(d)
@@ -188,7 +224,81 @@ export class SeoulLand{
     return coverAt(this.cover,x,z)
   }
   water(x:number,z:number){return this.type(x,z)===1}
+  // The road renderer indexes only resident tiles. Check the source segments
+  // here so even distant crowns and the first tile loaded obey the same mask.
+  // roads.py splits at 48 m, with a maximum 34 m carriageway. Allow for
+  // rounding and divided road offsets when looking up midpoint owners.
+  plantingClear(x:number,z:number,width:number){
+    // Includes the maximum random stretch and bend in the foliage atlas.
+    const radius=.63*width
+    for(let i=Math.floor((x-radius)/16);i<=Math.floor((x+radius)/16);i++)
+      for(let j=Math.floor((z-radius)/16);j<=Math.floor((z+radius)/16);j++)
+        if(this.water(i*16+8,j*16+8))return false
+    const reach=radius+50
+    for(let i=Math.floor((x-reach)/250);i<=Math.floor((x+reach)/250);i++){
+      for(let j=Math.floor((z-reach)/250);j<=Math.floor((z+reach)/250);j++){
+        const k=key(i,j)
+        for(const rows of [this.roads[k],this.yards[k]]){
+          if(!rows)continue
+          for(const [a,b,u,v,w=4] of rows){
+            const dx=u-a,dz=v-b
+            const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)))
+            if((x-a-dx*t)**2+(z-b-dz*t)**2<(w*.5+radius+.4)**2)return false
+          }
+        }
+      }
+    }
+    return true
+  }
+  private root(x:number,z:number,width:number){
+    const span=1.26*width
+    if(!this.plantingClear(x,z,width)||this.envelope.floor(x,z,span,span,0)!==-Infinity)return
+    const y=pavement(this,x,z)
+    if(y>=6)return y
+  }
+  private plant(b:Batch,x:number,z:number,height:number,width:number,seed:()=>number,shade=false){
+    const y=this.root(x,z,width)
+    if(y===undefined)return
+    tree(b,x,y,z,height,seed,width,true)
+    if(shade)soilShade(b,this,x,y,z,width)
+  }
+  // ITX cab xd6NO3G6Lh8 (1400 s). Broken canopy on the slopes, lower
+  // thickets in the gaps. Keep the same dominant trees through LOD changes.
+  private forest(b:Batch,i:number,j:number,near:boolean){
+    const k=key(i,j)
+    let crowns=this.crowns.get(k)
+    if(!crowns){
+      crowns=[]
+      const seed=random(i*1943-j*2743)
+      for(let a=0;a<12;a++)for(let d=0;d<12;d++){
+        const x=(i+(a+seed())/12)*250,z=(j+(d+seed())/12)*250
+        if(this.type(x,z)!==2)continue
+        const canopy=.5+.24*Math.sin(x*.047+z*.012)+.26*Math.sin(z*.08-x*.026)
+        const h=7.6+canopy*5.1+seed()*4.5,w=h*(.74+seed()*.38)
+        const y=this.root(x,z,w),salt=seed()*4294967296
+        if(y!==undefined)crowns.push([x,y,z,h,w,salt])
+      }
+      this.crowns.set(k,crowns)
+    }
+    for(const [x,y,z,h,w,salt] of crowns){
+      const local=random(salt)
+      tree(b,x,y,z,h,local,w,true)
+      if(!near)continue
+      soilShade(b,this,x,y,z,w)
+      const n=Math.floor(h*.21+local())
+      const angle=local()*Math.PI*2
+      for(let t=0;t<n;t++){
+        const r=5.2+local()*6.3,theta=angle+t*2.4+local()*.64
+        const tx=x+r*Math.cos(theta),tz=z+r*Math.sin(theta)
+        if(this.type(tx,tz)!==2)continue
+        const height=h*(.42+local()*.45)
+        this.plant(b,tx,tz,height,height*(.7+local()*.48),local,true)
+        if(local()<.38)this.plant(b,(tx+x)*.5,(tz+z)*.5,1.9+local()*2.8,3+local()*2.7,local)
+      }
+    }
+  }
   private grove(b:Batch,i:number,j:number,seed:()=>number){
+    this.forest(b,i,j,true)
     // Mixed bare ground and scrub between the mapped field edges and
     // village. Cluster the low brush along ditches, clear of the houses.
     if(i>=29&&i<=33&&j>=-210&&j<=-207){
@@ -196,42 +306,22 @@ export class SeoulLand{
       for(let u=0;u<24;u++)for(let v=0;v<24;v++){
         const x=(i+(u+seed())/24)*250,z=(j+(v+seed())/24)*250
         const band=Math.sin((x-z*.16)*.092)+Math.sin(z*.17)*.31
-        if(band<.79||seed()<.41||this.type(x,z)!==0||onStreet(this.kit,x,z,6))continue
-        if(this.envelope.floor(x,z,16,16,0)!==-Infinity||this.onTrack(x,z,14,14,0))continue
+        if(band<.79||seed()<.41||this.type(x,z)!==0)continue
         if(lots.some(([a,c])=>Math.abs(a-x)<17&&Math.abs(c-z)<17)||Math.hypot(x-7648,z+51480)<66)continue
         for(let k=-1;k<=1;k++){
           const tx=x+seed()*3-1.5,tz=z+3.1*k
+          if(this.type(tx,tz)!==0)continue
           const height=seed()<.14?4.8+seed()*4:1.6+seed()*2.4
-          tree(b,tx,pavement(this,tx,tz),tz,height,seed,3.7+seed()*3,true)
+          this.plant(b,tx,tz,height,2.5+seed()*2.8,seed,k===0)
         }
-        soilShade(b,this,x,pavement(this,x,z),z,8)
       }
     }
     for(let u=0;u<24;u++)for(let v=0;v<24;v++){
       const x=(i+(u+seed())/24)*250,z=(j+(v+seed())/24)*250
-      const kind=this.type(x,z)
-      if(kind!==2&&kind!==4||this.envelope.floor(x,z,13,13,0)!==-Infinity)continue
-      const y=pavement(this,x,z)
-      if(y<6)continue
-      if(kind===4){
-        if(seed()<.37&&this.type(x+8,z-11)!==0){
-          for(let n=0;n<3;n++){
-            const tx=x+seed()*7-3.5,tz=z+seed()*6-3
-            tree(b,tx,pavement(this,tx,tz),tz,1.3+seed()*2,seed,3+seed()*3,true)
-          }
-          if(!onStreet(this.kit,x,z,4))soilShade(b,this,x,y,z,7)
-        }
-        continue
-      }
-      const cluster=.5+.24*Math.sin(x*.047+z*.012)+.26*Math.sin(z*.08-x*.026)
-      const height=5.8+seed()*5.3+4.1*cluster
-      tree(b,x,y,z,height,seed,height*(.83+seed()*.41),true)
-      if(!onStreet(this.kit,x,z,4))soilShade(b,this,x,y,z,height*1.05)
-      // Lower vegetation closes the gap below the crown on slopes and
-      // breaks up the regular grid along the Han riverbanks.
-      if(seed()<.43){
-        const tx=x+seed()*6-3,tz=z+seed()*6-3
-        tree(b,tx,pavement(this,tx,tz),tz,2.4+seed()*2.9,seed,6.5,true)
+      if(this.type(x,z)!==4||seed()>=.37||this.type(x+8,z-11)===0)continue
+      for(let n=0;n<3;n++){
+        const tx=x+seed()*7-3.5,tz=z+seed()*6-3
+        if(this.type(tx,tz)===4)this.plant(b,tx,tz,1.3+seed()*2,2.3+seed()*2.4,seed,n===0)
       }
     }
   }
@@ -311,33 +401,45 @@ export class SeoulLand{
             const d=(i-1+seed()*.4)*l*.43
             const x=px-d*Math.sin(a),z=pz+d*Math.cos(a)
             const h=i===1?4+seed()*6:1.9+seed()*2.6
-            tree(b,x,pavement(this,x,z),z,h,seed,h*.64+2.5,true)
+            this.plant(b,x,z,h,h*.64+2.5,seed)
           }
         }
       }
     }
+    // Only the entering row of 250 m cells needs new terrain and road tests.
+    // Discard cells beyond the skyline when the camera moves.
+    const visible=new Map<string,Crown[]>()
     for(let i=u-9;i<=u+9;i++)for(let j=v-9;j<=v+9;j++){
       if(Math.max(Math.abs(i-u),Math.abs(j-v))>2){
-        const seed=random(i*1943-j*2743)
-        for(let a=0;a<12;a++)for(let d=0;d<12;d++){
-          const tx=(i+(a+seed())/12)*250,tz=(j+(d+seed())/12)*250
-          if(this.type(tx,tz)!==2)continue
-          const y=pavement(this,tx,tz)
-          if(y<6)continue
-          tree(b,tx,y,tz,9+seed()*7,seed,16+seed()*8,true)
-        }
-        for(const [x,z,a,d,w,bridge] of this.roads[key(i,j)]??[]){
+        this.forest(b,i,j,false)
+        for(const row of this.roads[key(i,j)]??[]){
+          const [x,z,a,d,w,bridge]=row
           if(!bridge||w<7)continue
-          const h=(this.ground(x,z)+this.ground(a,d))*.5+3
           const angle=Math.atan2(a-x,d-z)
+          const from=hanOverpass(this.c,x,z,row[14]),to=hanOverpass(this.c,a,d,row[15])
+          if(from!==undefined&&to!==undefined){
+            const length=Math.hypot(a-x,d-z),cx=(x+a)/2,cz=(z+d)/2,top=(from+to)/2
+            const mat=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.atan2(from-to,length),angle,0,'YXZ'))
+            mat.scale(new T.Vector3(w,1.6,Math.hypot(length,from-to)+2)).setPosition(cx,top-.8,cz)
+            roads.add(paving,'base',mat,0x60665f)
+            if(this.envelope.floor(cx,cz,w,5,-angle)===-Infinity){
+              const foot=this.ground(cx,cz)-1
+              if(foot<top-1.5)roads.block('base',cx,(top-1.5+foot)/2,cz,w*.58,top-1.5-foot,2,0x868278,angle)
+            }
+            continue
+          }
+          const h=(this.ground(x,z)+this.ground(a,d))*.5+3
           roads.block('base',(x+a)/2,h,(z+d)/2,w,2.5,Math.hypot(a-x,d-z)+1,0x60665f,angle)
           roads.block('base',x,h-6,z,w*.62,10,2.5,0x868278,angle)
         }
       }
-      for(const [a,d,w,l,yaw,h] of this.towers[key(i,j)]??[]){
+      const k=key(i,j),crowns=this.crowns.get(k)
+      if(crowns)visible.set(k,crowns)
+      for(const [a,d,w,l,yaw,h] of this.towers[k]??[]){
         tower([a,d,w,l,yaw,h])
       }
     }
+    this.crowns=visible
   }
   update(x:number,z:number,active:boolean,time:number){
     const u=Math.floor(x/250),v=Math.floor(z/250),token=key(u,v)+active
@@ -391,8 +493,7 @@ export class SeoulLand{
           earth.position.y+=.237;earth.scale.set(4.13,.224,.706);earth.updateMatrix()
           banks.add(paving,'rubber',earth.matrix,r<.32?0x79743c:0x666f2e)
           if(r<.058){
-            tree(banks,x,y+.19,z,1.3+seed()*2.25,seed,2.3+seed()*3,true)
-            soilShade(banks,this,x,y,z,4.1)
+            this.plant(banks,x,z,1.3+seed()*2.25,2.3+seed()*3,seed,true)
           }
         })
         this.bunds.set(k,banks.finish());this.scene.add(banks.group)
@@ -419,6 +520,8 @@ export class SeoulLand{
     for(const b of this.streets.values())b.dispose()
     for(const b of this.bunds.values())b.dispose()
     for(const b of this.decks.values())b.dispose()
+    this.crowns.clear()
+    if(vergeLand.get(this.c)===this)vergeLand.delete(this.c)
     this.power?.dispose()
     this.traffic?.dispose();this.support.dispose()
   }

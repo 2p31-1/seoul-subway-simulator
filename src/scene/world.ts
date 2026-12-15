@@ -410,7 +410,9 @@ export class RailWorld {
     this.scene.environment=reflection!.texture
     this.scene.environmentRotation.y=surface?0:pt.yaw+PI*.25
     const exteriorLight=outside*sun
-    const interior=station*(this.daylightEnv?1-.86*exteriorLight:1)
+    // Overhead station fixtures illuminate the platform, not the whole city.
+    // Only the enclosed part of the camera's portal blend needs global fill.
+    const interior=station*(this.daylightEnv?1-outside:1)
     this.film.daylight=this.daylightEnv?outside:0
     this.scene.environmentIntensity=.065+.285*interior+(surface?.27:.36)*exteriorLight
     this.ambient.intensity=.091+.58*interior+(surface?1.15:.99)*exteriorLight
@@ -449,7 +451,8 @@ export class RailWorld {
       const pos=c.place(dist,x*c.layoutSign(dist),inStation?3.98:2.55)
       light.color.set(inStation?n%2?0xecf5ff:0xffedcb:0xbbd5ff)
       light.position.set(pos.x,pos.y,pos.z)
-      light.intensity=(inStation?17.8:3.1)*(c.tunnel(dist)?1:!c.line.code.startsWith('K')?.42:inStation?.21:0)*(1-smoothstep(9,15,Math.abs(dist-camd)))
+      const fixture=c.tunnel(dist)?1:!this.daylightEnv?.42:inStation?mix(.94,.21,sun):0
+      light.intensity=(inStation?17.8:3.1)*fixture*(1-smoothstep(9,15,Math.abs(dist-camd)))
     }
     const centre=this.train.cars[this.listenerCar].position
     this.bounce.position.copy(centre).y+=this.train.floor+1.82

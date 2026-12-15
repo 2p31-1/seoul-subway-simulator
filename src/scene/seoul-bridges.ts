@@ -127,34 +127,70 @@ export function seoulBridge(b:Batch,start:number,end:number){
 // The six tracks themselves, including aerial contact wires, run across
 // both abutments in way.ts. Only the bridge superstructure is batched here.
 const steelSection=new T.BoxGeometry()
+// Batch groups instances by geometry and material. Separate the small
+// fittings into eight ~140 m sections so the camera needs only nearby ones.
+const fittings=Array.from({length:8},()=>new T.BoxGeometry())
 function hanBridge(b:Batch,h:HanCrossing){
   const c=b.course
-  // 20 shorter plate girders in the north and 10 southern truss spans.
-  const count=20*4+10*8
-  const nodes=Array.from({length:count+1},(_,j)=>{
-    const t=j<=80?j*.45/80:.45+(j-80)*.55/80
-    const d=h.north+(h.south-h.north)*t
-    return {d,p:hanLayout(c,d)!.positions}
-  })
+  // Close the cut end of the shared earthwork behind the individual
+  // abutments, including the wide gaps between decks at Noryangjin.
+  for(const a of [h.north,h.south]){
+    const p=hanLayout(c,a)!.positions
+    const land=a+(a===h.north?-1:1)*c.dir
+    b.box('cement',land,(p[0]+p[5])/2,-7.25,Math.abs(p[5]-p[0])+7.8,13.5,2.06,0x958f82)
+  }
+  // AKS E0060958: ten southern truss spans, seven Warren panels on A.
+  // B uses the same single-track model. C and D use double diagonals.
+  // The northern girder spacing and member dimensions are estimates.
   for(const [i,j] of [[0,0],[1,1],[2,3],[4,5]]){
     const local=i===2,single=i===j
+    const panels=single?7:8,count=80+10*panels
+    const nodes=Array.from({length:count+1},(_,k)=>{
+      const t=k<=80?k*.45/80:.45+(k-80)*.55/(10*panels)
+      const d=k===count?h.south:h.north+(h.south-h.north)*t
+      const {positions:p,pair}=hanLayout(c,d)!
+      return {d,p,pair,trim:fittings[Math.min(7,Math.floor(t*8))]}
+    })
     const paint=local?0xb2b9ba:0x4fab80,dark=local?0x616a6e:0x275e49
     const half=single?2.83:5.16
+    const height=single?7.22:8.04
     const centre=(p:number[])=>(p[i]+p[j])/2
     for(let k=0;k<=count;k++){
-      const {d:a,p}=nodes[k],x=centre(p)
+      const {d:a,p,pair,trim}=nodes[k],x=centre(p)
+      const detail=(d:number,at:number,y:number,w:number,h:number,l:number,color:number)=>
+        b.place(trim,'paint',d,at,y,w,h,l,color)
       const truss=k>=80,terminal=k===0||k===count
-      if(k%(truss?8:4)===0){
-        const depth=Math.max(3,c.frame(a).y-1)
-        const width=2*half
-        b.box('cement',a,x,-2.21,width+.81,1.13,3.1,0xb3ada3)
-        b.box('column',a,x,-2.61-depth/2,width-.26,depth,2.52,0x978e81)
-        b.box('cement',a,x,-depth+.48,width+.56,2.74,3.58,0x6b6a64)
-        if(terminal)b.box('cement',a,x,-1.04,width+.85,1.4,3,0x9b968e)
+      const joined=single&&Math.abs(p[0]-p[1])<6.4
+      const mid=joined?(p[0]+p[1])/2:x
+      const width=2*half+(joined?Math.abs(p[0]-p[1]):0)
+      const pier=truss?(k-80)%panels===0:k%4===0
+      // A/B share a cap before the two tracks spread far enough apart.
+      // The wider, stained plinth emerges about a metre above the river.
+      if(pier&&!(joined&&i===1)){
+        const water=5.7-b.frame(a).y,base=water+.94
+        b.box('cement',a,mid,-2.39,width+.71,1.08,3.1,0xb3ada3)
+        b.box('column',a,mid,(base-2.86)/2,width-.26,-2.86-base,2.52,0x978e81)
+        b.box('cement',a,mid,water-.34,width+.7,2.74,3.58,0x65605a)
+        b.box('cement',a,mid,water-.08,width+.78,.78,3.66,0x454640)
+        if(terminal)b.box('cement',a,mid,-1.14,width+.85,1.62,3,0x9b968e)
+      }
+      // Both faces of the final span need a floor beam and end portal.
+      if(!joined||i===0)b.box('paint',a,mid,-1.13,width,.98,.44,paint)
+      if(truss)b.box('paint',a,x,height,half*2,.39,.38,paint)
+      if(truss&&pier&&!single){
+        // Deep transverse portal at the ends of the double-track spans.
+        b.box('paint',a,x,height-.24,half*2,1.33,.54,paint)
+        b.box('paint',a,x,height-.89,half*2,.1,.78,dark)
+        for(let r=-4;r<=4;r++)detail(a,x+r*1.04,height-.24,.082,1.27,.64,dark)
+      }
+      if(pier)for(const side of [-1,1]){
+        const edge=x+side*half
+        b.box('steel',a,edge-side*(joined?1.72:.35),-1.73,.83,.34,1.08,dark)
+        if(truss&&(single||terminal))b.box('paint',a,edge,height/2,.4,height,.42,paint)
       }
       if(k===count)break
       const {d:z,p:q}=nodes[k+1],u=centre(q)
-      const beam=(xx:number,y:number,uu:number,v:number,w:number,height:number,col:number)=>{
+      const beam=(xx:number,y:number,uu:number,v:number,w:number,height:number,col:number,section=steelSection)=>{
         // Keep the wide flange horizontal even when the bridge runs
         // obliquely to the world axes.
         const start=b.coord(a,xx,y),end=b.coord(z,uu,v)
@@ -163,55 +199,66 @@ function hanBridge(b:Batch,h:HanCrossing){
         const across=new T.Vector3(axis.z,0,-axis.x).normalize()
         const m=new T.Matrix4().makeBasis(across,new T.Vector3().crossVectors(axis,across),axis)
         m.scale(new T.Vector3(w,height,length+.032)).setPosition(start.lerp(end,.5))
-        b.add(steelSection,'paint',m,col)
+        b.add(section,'paint',m,col)
       }
       // Longitudinal plate girders and floor beams support all six tracks.
       for(const track of single?[i]:[i,j]){
         for(const side of [-1,1]){
           const offset=side*.78
-          beam(p[track]+offset,-.9,q[track]+offset,-.9,.49,1.23,dark)
+          beam(p[track]+offset,-.87,q[track]+offset,-.87,.49,1.23,dark)
         }
       }
       // The two express decks share an edge where A and B converge.
-      const shared=(s:number)=>single&&s*c.dir===(i===0?1:-1)&&Math.abs(p[0]-p[1])<2*half+.72
+      const shared=(s:number)=>joined&&s*c.dir===(i===0?1:-1)
       if(local){
         beam(x,-.46,u,-.46,9.23,.34,0x50443b)
         beam(x,-.15,u,-.15,.76,.23,0x847c70)
       }
-      b.box('paint',a,x,-1.13,half*2,.98,.44,paint)
-      const height=single?7.22:8.04
       for(const s of [-1,1]){
         if(shared(s))continue
         const left=x+s*half,right=u+s*half
         beam(left,-.64,right,-.64,.31,1.96,dark)
-        beam(left,.35,right,.35,.54,.092,paint)
+        beam(left,.35,right,.35,.54,.092,paint,trim)
         beam(left-s*.63,-.13,right-s*.63,-.13,1.03,.16,local?0xb4b5b1:paint)
-        for(const level of [.52,.92])beam(left,level,right,level,.064,.06,paint)
+        for(const level of [.52,.92])beam(left,level,right,level,.064,.06,paint,trim)
         for(let l=0;l<3;l++){
           const d=a+(z-a)*l/3,at=left+(right-left)*l/3
-          b.box('paint',d,at,.47,.058,.91,.058,paint)
-          b.box('paint',d,at,-.63,.47,1.87,.067,paint)
+          detail(d,at,.47,.058,.91,.058,paint)
+          detail(d,at,-.63,.47,1.87,.067,paint)
         }
         if(!truss)continue
         beam(left,height,right,height,.5,.48,paint)
-        beam(left,height+.25,right,height+.25,.68,.06,dark)
-        const y=k%2?.24:height,v=k%2?height:.24
-        beam(left,y,right,v,.38,.41,paint)
-        if(!single){
-          beam(left,v,right,y,.24,.26,paint)
+        beam(left,height+.25,right,height+.25,.68,.06,dark,trim)
+        if(single){
+          const apex=b.coord((a+z)/2,(left+right)/2,height)
+          b.rod('paint',b.coord(a,left,.24),apex,.2,paint,.38)
+          b.rod('paint',apex,b.coord(z,right,.24),.2,paint,.38)
+        }else{
+          beam(left,.24,right,height,.38,.41,paint)
+          beam(left,height,right,.24,.24,.26,paint)
           b.box('paint',a,left,height*.5,.37,height,.35,paint)
           b.rod('paint',b.coord(a,left,height-1.6),b.coord(a,left-s*1.64,height),.115,paint,.26)
         }
         beam(left,height,u-s*half,height,.13,.16,dark)
         for(const level of [.35,height]){
-          b.box('paint',a,left,level,.59,.95,.93,dark)
-          b.box('paint',a,left-s*.31,level,.075,.87,1.1,paint)
-          if(i===hanLayout(c,a)!.pair)for(let r=-2;r<=2;r++)
-            b.box('steel',a+r*.207,left-s*.36,level-.3,.055,.071,.071,0x717370)
+          detail(a,left,level,.59,.95,.93,dark)
+          detail(a,left-s*.31,level,.075,.87,1.1,paint)
+          if(i===pair+(single&&c.dir===-1?1:0))for(let r=-2;r<=2;r++)
+            detail(a+r*.207,left-s*.36,level-.3,.055,.071,.071,0x717370)
         }
       }
-      if(truss)b.box('paint',a,x,height,half*2,.39,.38,paint)
     }
   }
-  return b.finish()
+  b.finish()
+  for(const mesh of [...b.group.children]){
+    if(!(mesh instanceof T.InstancedMesh)||!fittings.includes(mesh.geometry))continue
+    // Keep world-space instance matrices and Batch ownership for disposal.
+    const lod=new T.LOD()
+    lod.position.copy(mesh.boundingSphere!.center)
+    mesh.position.copy(lod.position).negate()
+    lod.addLevel(mesh,0)
+    lod.addLevel(new T.Group(),220,.08)
+    b.group.add(lod)
+  }
+  return b
 }

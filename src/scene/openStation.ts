@@ -5,7 +5,8 @@ import type {Course,Platform} from '../course.ts'
 import {hanLayout,hanSiding} from './han.ts'
 import {gapAt,sidingAt} from './way.ts'
 import {gaehwa} from './gaehwa.ts'
-import {gyeonggangStation,hallHeight,platformExtent} from './gyeonggang.ts'
+import {gyeonggangStation,hallHeight} from './gyeonggang.ts'
+import {platformAccess,platformEnd} from './turnout.ts'
 
 type Signs=ReturnType<typeof signs>
 export type Apron={left:number,right:number,fence:number}
@@ -16,7 +17,11 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   width:number,line:number,a:number,z:number,leaves?:[Batch,Batch]){
   const x=edge+s*.18,top=f+2.27
   const kh=b.course.line.code==='Kh'
-  const header=kh&&s!==b.course.nearest((a+z)/2).side?labels.farHeader:labels.header
+  const st=kh||labels.farHeader!==labels.header?b.course.nearest((a+z)/2):null
+  const other=st&&s!==st.side
+  const header=other?labels.farHeader:labels.header
+  // The return train at Yeoju faces the opposite end of the island.
+  if(kh&&other&&st.stop.code==='K420')positions=positions.toReversed().map(d=>a+z-d)
   const trim=kh?0xb0b2ae:labels.warning?0x777a78:labels.korail?0x175099:line
   const metal=kh?0xd6d6d0:labels.warning?0x48494b:labels.korail?0xc6c8c8:0x9b9fa3
   const xx=x-s*.12
@@ -41,7 +46,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       b.box('paint',d,pane,f+1.02,.031,kh?.068:.041,l-.11,kh?0xc03526:0x9ebec3)
       if(kh){
         for(const h of [1.14,1.179,1.218])b.box('paint',d,pane,f+h,.033,.016,l-.11,0xd4d8d2)
-      }else if(j===0&&l>.7)b.face(labels.operator,d,pane-s*.021,f+1.31,.407,.11,-s*HALF)
+      }else if(j===0&&l>.7)b.face(labels.operator,d,pane+s*.021,f+1.31,.407,.11,s*HALF)
     }
   }
   let cursor=a
@@ -82,8 +87,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
 type Bench=(d:number,x:number,s:number)=>void
 export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,gap:number,bench:Bench){
   const gyeonggang=b.course.line.code==='Kh'
-  const half=gyeonggang?platformExtent(st):st.half
-  const a=st.d-half,z=st.d+half
+  const a=platformEnd(b.course,st,-1),z=platformEnd(b.course,st,1)
+  const access=platformAccess(b.course,st)
   if(st.stop.code==='901'&&b.course.line.code==='K9'){
     gaehwa(b,st,gap,f,labels,bench)
     catenary(b,st,-2.53,gap+2.53,false,false)
@@ -177,7 +182,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.box('base',d,center,h-.11,span,.206,.118,0x606367)
         b.box('steel',d,center,h-.199,span,.034,.216,0x848b8c)
       }
-      const stairBay=!noryangjin&&Math.abs(d-st.d)<11
+      const stairBay=!noryangjin&&Math.abs(d-access)<11
       const xs=stairBay?[center-1.41,center+1.41]:[center]
       for(const x of xs){
         const r=hub?.38:seongsu?.246:.192
@@ -275,7 +280,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
 
 function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:boolean,roof:number){
   if(belowConcourse(st)){
-    const d=st.d
+    const d=platformAccess(b.course,st)
     b.box('rubber',d,x,f-.139,2.16,.039,14.02,0x202423)
     for(let j=0;j<3;j++)b.box('paint',d-6.84+j*.306,x,f-.016-.046*j,2.12,.041,.305,0xa6a6a2)
     b.box('bumps',d-7.32,x,f+.013,2.18,.025,.4)
@@ -361,20 +366,29 @@ function yongsanApproaches(b:Batch,st:Platform,origin:number,labels:Signs){
     const i=(off+32)/8
     return {q:(row[i]+row[i+1])/2,w:Math.abs(row[i]-row[i+1])-3.38}
   }
-  for(const off of [16,32,48,64])for(const s of [-1,1]){
-    const end=c.track.han?(s<0?(off===16?178:217):off===16?242:off===64?211:205):135
-    const n=Math.ceil((end-103.5)/5),step=(end-103.5)/n
-    for(let j=0;j<n;j++){
-      const t=s*(103.5+step*(j+.5)),{q,w}=island(off,t)
-      const delta=island(off,t+step/2).q-island(off,t-step/2).q
-      const yaw=-dir*Math.atan2(delta,step),len=Math.hypot(delta,step)+.046
-      b.box('cement',at(t),q,-.062,w,1.28,len,0xb0b1aa,yaw)
-      b.box('base',at(t),q,.583,w-.08,.02,len,0xcecaba,yaw)
-      for(const k of [-1,1]){
-        b.box('base',at(t),q+k*(w/2-.085),.478,.23,.23,len,0xbebcb6,yaw)
-        b.box('paint',at(t),q+k*(w/2-.36),.599,.193,.015,len,0xe3b744,yaw)
-      }
+  // Project the ends of ways 624089661/2, 458500959/8 and 428895606
+  // along the southbound track. The intermediate island at +48 m
+  // shares its neighbour's estimated limits. Kc has a shorter static yard.
+  const ends=c.track.han?[[-32,173.7,174.5],[-16,174.8,174.8],[16,178.2,242.2],
+    [32,217.1,205.1],[48,217.1,205.1],[64,216.9,211.2]]:
+    [16,32,48,64].map(off=>[off,135,135])
+  for(const [off,north,south] of ends)for(const s of [-1,1]){
+    const end=s<0?north:south,from=at(s*103.5),to=at(s*end)
+    const a=Math.min(from,to),z=Math.max(from,to)
+    const h=off<0?c.line.train.floor-.026:.58
+    const axis=(d:number)=>island(off,(d-st.d)*dir).q
+    const width=(d:number)=>island(off,(d-st.d)*dir).w
+    // Both edges follow the changing track spacing. Separate rigid slabs
+    // leave transverse cracks where an outer road starts to curve.
+    b.sweep('cement',a,z,[[-.5,-.72],[-.5,h],[.5,h],[.5,-.72]],0xb0b1aa,2,2,axis,undefined,false,width)
+    b.sweep('base',a,z,[[-.5,h+.004],[0,h+.004,1.08],[.5,h+.004]],0xcecaba,2,2,axis,undefined,false,width)
+    for(const k of [-1,1]){
+      const edge=(d:number)=>axis(d)+k*(width(d)/2-.27)
+      b.sweep('paint',a,z,[[-.12,h+.015],[.12,h+.015]],0xebbd47,1,2,edge)
+      b.sweep('base',a,z,[[k*.27,h-.23],[k*.27,h],[k*.06,h]],0xbebcb6,1,2,edge)
     }
+    b.box('cement',to,axis(to),(h-.72)/2,width(to),h+.72,.09,0x959796)
+    if(off<0)continue
     // Blue service cabinets set back from the platform edge.
     const t=s*(end-5),{q}=island(off,t)
     b.box('base',at(t),q,1.63,1.12,2.1,.81,0x1c507c)
@@ -386,34 +400,45 @@ function yongsanApproaches(b:Batch,st:Platform,origin:number,labels:Signs){
   b.box('steel',at(102),center,10.09,111.94,3.83,8.94,0x458082)
   for(let i=-35;i<=35;i++)b.box('base',at(106.51),center+i*1.59,10.07,.099,3.78,.137,steel)
   for(const h of [8.44,10.92,11.92])b.box('steel',at(106.58),center,h,112,.12,.136,steel)
-  for(const off of [16,48]){
+  // In the rear cab view (11Lu96qJOYE) the stairs and escalator stand
+  // side by side on the two islands bordering the departure road.
+  for(const off of [16,32,48]){
     const foot=124.3,top=106.5
+    const side=off===32?-dir:dir
+    const stair=(t:number)=>island(off,t).q-side*.88
+    const escalator=(t:number)=>island(off,t).q+side*1.82
     for(let i=0;i<43;i++){
       const t=foot-(foot-top)*(i+.5)/43
       const h=.59+(8.18-.59)*(i+1)/43
-      b.box('base',at(t),island(off,t).q,h-.245,3.55,.49,.438,0xa6a6a2)
-      b.box('steel',at(t+.206),island(off,t).q,h-.013,3.55,.028,.036,0xcdcfc9)
+      b.box('base',at(t),stair(t),h-.245,3.55,.49,.438,0xa6a6a2)
+      b.box('steel',at(t+.206),stair(t),h-.013,3.55,.028,.036,0xcdcfc9)
+      b.box('rubber',at(t),escalator(t),h-.19,1.13,.38,.428,0x363739)
+      b.box('steel',at(t+.192),escalator(t),h,1.1,.026,.039,0x83837f)
     }
     for(const k of [-1,1]){
-      const lo=island(off,foot).q+k*1.76,hi=island(off,top).q+k*1.76
+      const lo=stair(foot)+k*1.76,hi=stair(top)+k*1.76
+      const x=escalator(foot)+k*.64,y=escalator(top)+k*.64
+      b.rod('steel',b.coord(at(foot),x,.86),b.coord(at(top),y,8.45),.58,0x8f9495,.144)
+      b.rod('rubber',b.coord(at(foot),x,1.56),b.coord(at(top),y,9.15),.067,0x1c2023)
+      b.pole('steel',at(foot),x,1.07,.079,.98,0xa0a6a7)
       for(const h of [-.41,.35,.94]){
         const start=b.coord(at(foot),lo,.59+h),end=b.coord(at(top),hi,8.18+h)
         b.rod(h>0?'steel':'base',start,end,h>.9?.061:.331,h>.9?0x20262d:0xb7bab6,h>.9?0:.137)
       }
       b.pole('steel',at(foot),lo,1.09,.06,.94,0xb8bfbc)
     }
-    const q=island(off,foot).q
+    const q=stair(foot)
     b.box('base',at(foot),q,3.17,3.63,.72,.16,0xdba638)
     b.face(labels.exit,at(foot+.092),q,3.17,3.35,.708,dir>0?PI:0)
     for(const k of [-1,1])b.pole('steel',at(foot),q+k*1.76,6.25,.033,5.89,0x828b8d)
   }
-  // Broad parallel arches separated by open strips of sky, with the
-  // glass roof towards the east and opaque panels over the KTX tracks.
+  // Seen looking north, the west shed has broad translucent panels,
+  // with narrower roof lights over the eastern tracks.
   const end=c.track.han?178:134
   const a=Math.min(at(98),at(end)),z=Math.max(at(98),at(end))
   const bays=c.track.han?5:3
   const frameCenter=origin+dir*11.5
-  for(const [l,r,glass] of [[-53,-20,1],[-18,17,1],[19,76,0]]){
+  for(const [l,r,glass] of [[-53,-20,0],[-18,17,0],[19,76,1]]){
     const parts=12
     const roofX=(j:number)=>origin+dir*(l+(r-l)*j/parts)
     const roofY=(j:number)=>10.61+2.19*(1-(2*j/parts-1)**2)
@@ -450,7 +475,7 @@ function yongsanApproaches(b:Batch,st:Platform,origin:number,labels:Signs){
     }
     for(const off of [-32,-16,16,32,48,64]){
       // Do not put a post in front of an escalator.
-      if((off===16||off===48)&&t<=125)continue
+      if(off>=16&&off<=48&&t<=125)continue
       const {q}=island(off,t)
       for(const k of [-1,1]){
         const u=q+k*.324
@@ -783,10 +808,10 @@ function greenRoofHeight(name:string,lo:number,hi:number,x:number){
 function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:boolean){
   const c=b.course,h=c.line.train.wire
   if(!h)return
-  const a=st.d-st.half,z=st.d+st.half
+  const a=platformEnd(c,st,-1),z=platformEnd(c,st,1)
   const approach=hub&&c.track.han
   const kh=c.line.code==='Kh'
-  supports(kh?st.d-73:approach?st.d-174:a,kh?st.d+73:approach?st.d+174:z,d=>{
+  supports(approach?st.d-174:a,approach?st.d+174:z,d=>{
     if(c.line.code==='K9'&&st.stop.code==='901'&&(d-st.d)*c.dir < -70)return
     const gap=gapAt(c,d),siding=sidingAt(c,d)
     const han=hanLayout(c,d)
@@ -866,6 +891,11 @@ function noryangjinStation(b:Batch,st:Platform,aprons:Apron[],f:number,labels:Si
   const zero=hanLayout(c,st.d)!.positions[2]+dir*2.6
   const x=(u:number)=>zero+u*dir
   const cream=0xe0ded7,slate=0x818383,trim=0xa2a8a6
+  const grade=(t:number)=>c.surfaceLevel(at(t))-c.frame(at(t)).y
+  const footing=(t:number,u:number,top:number,width:number,depth:number)=>{
+    const ground=grade(t)-.25
+    b.box('cement',at(t),x(u),(ground+top)/2,width,top-ground,depth,0xb7b5ae)
+  }
   // 299211053: narrow passage at the Yongsan end, widening into the
   // ticket hall towards Noryangjin-ro. Chainages are relative to platform centre.
   const wing=(d:number,q:number,width:number,length:number)=>{
@@ -896,7 +926,9 @@ function noryangjinStation(b:Batch,st:Platform,aprons:Apron[],f:number,labels:Si
     for(let j=-1;j<=1;j++)b.box('base',m+j*(length/2-.16),u,6.59,width,.28,.33,0x595e62)
   }
   wing(-129.68,-5.12,70.28,7.99)
+  // The mapped ticket hall steps in along the edge of the tracks.
   wing(-144.55,-25.55,30.62,22.72)
+  wing(-141.51,-9.48,1.7,16.35)
   wing(-134.5,-45.08,10.17,3.5)
   const flank=at(-144.55)
   b.box('steel',flank,x(-10.19),9.58,.15,2.22,21.8,0x354749)
@@ -908,12 +940,37 @@ function noryangjinStation(b:Batch,st:Platform,aprons:Apron[],f:number,labels:Si
     b.box('base',at(v),x(u),6.33,1.41,.48,1.63,slate)
   }
   b.box('base',at(-127.65),x(-45.1),11.61,10.4,.35,10.6,cream)
-  for(const v of [-130.4,-123.2])for(const u of [-42,-49.42])
+  for(const v of [-130.4,-123.2])for(const u of [-42,-49.42]){
+    footing(v,u,-.68,.4,.42)
     b.box('paint',at(v),x(u),5.37,.266,12.18,.29,trim)
+  }
   // South street frontage. This is the blue fascia above the public
   // stairs, distinct from the windows facing the running lines.
   const street=at(-126.2)
   const tower=at(-135.41),lift=x(-49.7)
+  footing(-135.41,-49.7,-.76,4.06,3.71)
+  footing(-126.2,-46.03,.01,6.16,13.52)
+  // Stair heights follow the model's street level. The flight from the
+  // entrance down to the street returns alongside the old footbridge.
+  const flight=(t0:number,t1:number,u0:number,u1:number,y0:number,y1:number,w:number)=>{
+    const n=Math.ceil(Math.abs(y1-y0)/.18),step=Math.abs(t1-t0)/n
+    for(let i=0;i<n;i++){
+      const f=(i+.5)/n,d=at(t0+(t1-t0)*f),q=x(u0+(u1-u0)*f)
+      const y=y0+(y1-y0)*f
+      b.box('cement',d,q,y-.16,w,.32,step+.03,0xb8b8ae)
+      b.box('steel',d,q,y,w,.014,.045,0x989c9c)
+    }
+    for(const k of [-1,1]){
+      const a=x(u0+k*w/2),z=x(u1+k*w/2)
+      for(const h of [-.32,.58,1.04]){
+        b.rod(h<0?'base':'steel',b.coord(at(t0),a,y0+h),b.coord(at(t1),z,y1+h),
+          h<0?.24:.04,h<0?cream:slate,h<0?.16:0)
+      }
+      for(let i=0;i<=10;i++)b.pole('steel',at(t0+(t1-t0)*i/10),a+(z-a)*i/10,y0+(y1-y0)*i/10+.47,.036,1.17,slate)
+    }
+  }
+  footing(-118.49,-46.5,0,5.16,2)
+  flight(-117.5,-104.1,-46.5,-47.2,0,grade(-104.1),4.76)
   b.box('steel',tower,lift,5.41,4.06,12.62,3.71,0x306258)
   b.box('paint',tower,lift,11.78,4.33,.42,4.11,0xe6e6de)
   for(const o of [-1,1])for(const i of [-1,0,1]){
@@ -1038,29 +1095,60 @@ function noryangjinStation(b:Batch,st:Platform,aprons:Apron[],f:number,labels:Si
   for(const q of [-38.4,-32,-23,-8,8,27]){
     b.box('base',at(-129.65),x(q),6.36,2.06,.69,7.73,0xa59f94)
     if(q<-31||q>26){
-      b.box('cement',at(-129.65),x(q),2.01,.82,8.15,1.14,0xb7b5ae)
+      footing(-129.65,q,6.07,.82,1.14)
       if(q<0)for(const d of [-152,-141])b.box('base',at(d),x(q),1.44,.74,10.81,.69,cream)
     }
   }
   // The separate, higher, open-sided crossing (OSM 299211059).
-  const bridge=at(-96.45)
-  b.box('cement',bridge,x(12.9),8.07,110.4,.34,3.64,0xaaa999)
+  // Project both OSM endpoints, preserving the 1.8 m skew across the
+  // railway. All parapets and piers use the same slanted centreline.
+  const skew=-1.8/110.26,yaw=Math.atan(skew)
+  const crossing=(u:number)=>-95.67+skew*(u+42.14)
+  const bridge=at(crossing(12.99))
+  b.box('cement',bridge,x(12.99),8.07,110.28,.34,3.64,0xaaa999,yaw)
   for(const sign of [-1,1]){
     const d=bridge+sign*1.74
-    b.box('base',d,x(12.9),7.67,110.4,.57,.18,0xd6d0bd)
+    const exit=sign===dir
+    b.box('base',d,x(12.99),7.67,110.28,.57,.18,0xd6d0bd,yaw)
     for(const u of [-37,-21,-5,11,27,43,59]){
-      b.box('base',d,x(u),9.46,.088,2.37,.07,0x7c8282)
-      b.box('steel',d,x(u),10.61,1.43,.081,.18,0x777977)
+      const post=at(crossing(u))+sign*1.74
+      b.box('base',post,x(u),9.46,.088,2.37,.07,0x7c8282)
+      b.box('steel',post,x(u),10.61,1.43,.081,.18,0x777977,yaw)
     }
-    for(const h of [7.37,8.31,8.92,9.42])b.box('steel',d,x(12.9),h,110.4,.061,.21,slate)
-    for(let j=0;j<=86;j++)b.box('base',d,x(-42.3+j*110.4/86),8.84,.048,1.24,.05,slate)
+    for(const h of [7.37,8.31,8.92,9.42]){
+      if(exit&&h>8){
+        for(const [l,r] of [[-42.14,62.81],[65.27,68.12]]){
+          const u=(l+r)/2
+          b.box('steel',at(crossing(u))+sign*1.74,x(u),h,r-l,.061,.21,slate,yaw)
+        }
+      }else b.box('steel',d,x(12.99),h,110.28,.061,.21,slate,yaw)
+    }
+    for(let j=0;j<=86;j++){
+      const u=-42.14+j*110.26/86
+      if(exit&&u>62.81&&u<65.27)continue
+      b.box('base',at(crossing(u))+sign*1.74,x(u),8.84,.048,1.24,.05,slate)
+    }
   }
-  for(const u of [-38,-23,-8,8,27,45,65]){
-    const q=x(u)
-    b.box('base',bridge,q,3.47,.63,8.17,.91,cream)
-    b.box('base',bridge,q,7.29,.9,.39,4.05,cream)
-    for(const k of [-1,1])b.rod('base',b.coord(bridge,q,5.94),b.coord(bridge,q+k*1.81,7.75),.112,cream,.23)
+  for(const u of [-36.61,-23,-8,8,27,45,65]){
+    const q=x(u),d=at(crossing(u))
+    footing(crossing(u),u,7.55,.63,.91)
+    b.box('base',d,q,7.29,.9,.39,4.05,cream)
+    for(const k of [-1,1])b.rod('base',b.coord(d,q,5.94),b.coord(d,q+k*1.81,7.75),.112,cream,.23)
   }
+  // South return stair, landing and lower flight (299211060,
+  // 469337040, 299211065). The elevations are estimated.
+  b.box('cement',at(-95.67),x(-43.37),8.07,2.46,.34,3.64,0xaaa999)
+  flight(-97.49,-109.25,-43.31,-43.17,8.24,2.81,2.28)
+  b.box('cement',at(-110.8),x(-40.68),2.64,7.36,.34,3.1,0xaaa999)
+  for(const u of [-43.16,-38.23])footing(-110.8,u,2.5,.53,.64)
+  flight(-109.25,-91.2,-38.23,-38.67,2.81,grade(-91.2),2.31)
+  // Return over the verge at the market end. The mapped crossing stops
+  // at the road, so the intermediate landing is an approximation.
+  flight(-95.58,-79.4,64.04,64.04,8.24,.86,2.3)
+  b.box('cement',at(-78.2),x(62.67),.69,5.06,.34,2.4,0xaaa999)
+  for(const u of [61.3,64.04])footing(-78.2,u,.55,.53,.64)
+  flight(-79.4,-95.65,61.3,61.3,.86,grade(-95.65),2.3)
+  for(const h of [8.43,8.92,9.42])b.box('steel',at(-97.47),x(68.12),h,.05,.061,3.5,slate)
   const unused=x(27)
   b.box('cement',st.d,unused,-.156,5.62,1.31,209,0xb6b5ad)
   for(let j=-9;j<=9;j++){

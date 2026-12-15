@@ -19,6 +19,14 @@ export function arakawa(c:Course,d:number){
   return c.line.code==='T'&&Math.abs(c.frame(d).x-8800)<590
 }
 
+// Approximate pool levels from the local 64 m DEM median for WorldCover
+// water cells within 1.28 km of the Gapyeong and Yangsu crossings.
+export function waterLevel(c:Course,a:number,b:number){
+  const code=c.line.code
+  const pool=code.startsWith('Kf')?54:code==='Kc'?28:code.startsWith('K')?5.7:1.4
+  return Math.min(pool,Math.min(c.frame(a).y,c.frame(b).y)-2.85)
+}
+
 // Projected centres from OSM. Road gradients, piers and cable spacing are
 // approximations. Never use these heights in the train or track model.
 function deckHeight(x:number,z:number,main:boolean){

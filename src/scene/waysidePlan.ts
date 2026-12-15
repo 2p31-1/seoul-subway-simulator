@@ -1,9 +1,10 @@
 import type {Course,Platform} from '../course.ts'
 import {origin,span as mastSpan} from './catenary.ts'
 import {mix} from '../lines.ts'
+import {platformEnd,platformReach,railCentre} from './turnout.ts'
 
 // SR 도시철도 시스템 일반 (2022), table 6-3, figures 6-11, 6-33,
-// 6-38, 8-17 to 8-19. Seoul's OA-13229 inventory (2026-02) records
+// 6-38, 8-17 to 8-19 and 8-22. Seoul's OA-13229 inventory (2026-02) records
 // ATS equipment on Lines 1 and 2, including the secondary system on 2.
 // These are visual placements on our alignment, not signalling survey data.
 export type Control='ats'|'metro-ats'|'mixed'|'atc'|'ato'|'atp'|'cbtc'
@@ -22,7 +23,7 @@ export interface Signal {
 }
 export type Marker={post?:number}&(
   |{kind:'grade';d:number;gradient:number;length:number}
-  |{kind:'curve';d:number;radius:number;left:boolean}
+  |{kind:'curve';d:number;radius:number;left:boolean;cant?:number;exit?:boolean}
   |{kind:'metres';d:number;hundreds:number}
   |{kind:'speed';d:number;limit:number}
   |{kind:'transition';d:number;to:Control})
@@ -71,7 +72,16 @@ function curves(c:Course,out:WaysideSite[]){
       samples.sort((a,b)=>a-b)
       const curvature=samples[Math.floor(samples.length*.75)]
       const radius=Math.round(1/curvature/5)*5
-      if(radius>0)out.push({kind:'curve',d:start,radius,left:turn>0})
+      if(radius>0){
+        // Face the radius towards each approach. Use the modelled rise
+        // between the two rail heads near the centre of this curve.
+        const train=c.line?.train
+        const steel=train&&train.gauge>0&&train.code!=='Kj'&&train.code!=='Kn'
+        const cant=steel?Math.round(2000*railCentre(train.gauge)*Math.abs(Math.sin(c.frame((start+end)/2).roll))):undefined
+        const entry:Marker={kind:'curve',d:start,radius,left:turn>0,cant}
+        out.push(entry)
+        if(c.stations.length)out.push({...entry,d:end,exit:true})
+      }
     }
     samples.length=0;turn=0
   }
@@ -111,8 +121,7 @@ function stationPair(c:Course,s:Platform,t:Platform,reverse:boolean,control:Cont
   out:WaysideSite[],heads:Signal[]){
   const dir=reverse?-1:1
   const single=c.track.sections?.[Math.min(s.index,t.index)]?.single
-  const half=(st:Platform)=>c.line.code==='Kh'&&st.outside?Math.max(72,st.half):st.half
-  const start=s.d+dir*(half(s)+26),end=t.d-dir*(half(t)+58)
+  const start=platformEnd(c,s,dir)+dir*26,end=platformEnd(c,t,-dir)-dir*58
   const approach=single?single[reverse?0:1]-dir*54:end
   const span=(approach-start)*dir
   if(span<32)return
@@ -164,7 +173,8 @@ export function waysidePlan(c:Course):readonly WaysideSite[]{
     if(!first)continue
     const reverse=first.reverse,terminal=c.stations[reverse?0:c.stations.length-1]
     const finalControl=reverse?first.control:heads.at(-1)!.control
-    const d=clearPost(c,terminal.d+(reverse?-1:1)*(terminal.half+24))
+    const side=reverse?-1:1
+    const d=clearPost(c,platformEnd(c,terminal,side)+side*24)
     if(trackside(finalControl))heads.push({d,role:'departure',control:finalControl,reverse,id:1,
       station:terminal.index,end:d,following:d})
     heads.sort((a,b)=>a.reverse?b.d-a.d:a.d-b.d)
@@ -182,12 +192,18 @@ export function waysidePlan(c:Course):readonly WaysideSite[]{
   curves(c,out)
   out.sort((a,b)=>a.d-b.d)
   if(c.stations.length){
-    const reserved=new Set(forward.map(h=>Math.round(h.d)))
+    const reserved=new Set([...forward,...back].map(h=>Math.round(h.d)))
     for(const m of out){
       if(m.kind==='signal'||'reverse' in m)continue
       // The plate still reports the alignment at d. Only the physical
       // support shifts a few metres to avoid the nearby obstruction.
-      m.post=clearPost(c,m.d,reserved)
+      let post=m.d
+      if(c.line.code==='Kh'){
+        const st=c.nearest(post),side=post<st.d?-1:1
+        if(st.outside&&Math.abs(post-st.d)<platformReach(c,st,side)+6)
+          post=platformEnd(c,st,side)+side*6
+      }
+      m.post=clearPost(c,post,reserved)
     }
   }
   plans.set(c,out)

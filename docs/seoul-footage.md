@@ -1,0 +1,63 @@
+# 수도권 전철 주행 영상 관찰 기록
+
+[기존 자료 출처](../public/licenses/seoul.md)에 없는 영상에서 운전석 시야와 선로 주변을 대조할 수 있는 장면을 골랐다. 링크에 표시한 시간은 직접 확인한 표본 프레임의 재생 위치다. 영상 편집과 배속이 있어 운행 시간이나 거리를 뜻하지 않는다. 이 문서는 게임 반영 여부와 별개인 관찰 기록이며 영상과 추출 이미지는 포함하지 않는다.
+
+화살표는 열차가 움직이는 방향이다. 후면 영상에서는 열차가 지나온 쪽을 본다. 좌우는 화면 기준이다. 역명과 운행 방향은 게시자의 제목·설명·자막을 따랐고 정확한 위치나 방향을 식별하기 어려운 경우 따로 표시했다.
+
+## 노량진과 용산 사이
+
+| 열차와 시점 | 화면에서 대조할 곳 |
+| --- | --- |
+| 1호선 구로 → 광운대 전면 · 한국철도 | [13:44](https://www.youtube.com/watch?v=gpNHWPGDwVA&t=824s) 노량진 양쪽 승강장 계단과 육교, [14:06](https://www.youtube.com/watch?v=gpNHWPGDwVA&t=846s) 선로 위를 가로지르는 다음 구조물, [14:42](https://www.youtube.com/watch?v=gpNHWPGDwVA&t=882s) 회색 트러스와 양옆 녹색 철교, [16:13](https://www.youtube.com/watch?v=gpNHWPGDwVA&t=973s) 북단 아파트와 낮은 측면 거더, [16:31](https://www.youtube.com/watch?v=gpNHWPGDwVA&t=991s) 횡단 고가, [17:29](https://www.youtube.com/watch?v=gpNHWPGDwVA&t=1049s) 용산역 상부 건물 아래 기둥과 천장. |
+| 1호선 노량진 → 용산 전면 · 레일리즘 | [00:20](https://www.youtube.com/watch?v=1j6Snqi3BiY&t=20s) 맞은편 전동차와 트러스 입구, [00:48](https://www.youtube.com/watch?v=1j6Snqi3BiY&t=48s) 지붕 높이의 가새, [01:30](https://www.youtube.com/watch?v=1j6Snqi3BiY&t=90s) 트러스가 끝난 뒤 개방된 상부. 위 한국철도 영상과 연계 제작한 편집본이라 독립적인 두 번째 주행으로 세지 않는다. |
+| 경부선 무궁화호 영등포 → 용산 후면 | [03:51](https://www.youtube.com/watch?v=guWThbF96Rs&t=231s) 노량진 쪽을 돌아보는 곡선과 인접선, [04:26](https://www.youtube.com/watch?v=guWThbF96Rs&t=266s) 녹색 트러스 안쪽, [05:02](https://www.youtube.com/watch?v=guWThbF96Rs&t=302s) 낮은 녹색 난간과 강 건너 고층 건물, [05:38](https://www.youtube.com/watch?v=guWThbF96Rs&t=338s) 선로를 가로지르는 고가, [06:49](https://www.youtube.com/watch?v=guWThbF96Rs&t=409s) 용산 승강장 지붕. |
+| KTX-산천 용산 → 목포 전면 · 한국철도 | [01:35](https://www.youtube.com/watch?v=t9Lg3MnbU9s&t=95s) 선로를 가로지르는 구조물과 오른쪽 벽, [02:20](https://www.youtube.com/watch?v=t9Lg3MnbU9s&t=140s) 수면 위 선로, [02:35](https://www.youtube.com/watch?v=t9Lg3MnbU9s&t=155s) 녹색 트러스 진입. 비가 내려 전면창에 물방울이 보인다. |
+
+무궁화호 후면과 KTX 전면은 모두 노량진 쪽을 향한다. 두 영상에서 녹색 트러스가 시야를 둘러싸는 모습과 1호선 전면 영상의 회색 트러스를 구분한다. 영상만으로 교량별 운행 계통 전체나 선로 사이 거리를 확정할 수 없다.
+
+## 2~4·7호선 한강 횡단
+
+서울교통공사와 레일리즘이 함께 촬영한 운전실 전면 영상이다.
+
+| 구간 | 화면에서 대조할 곳 |
+| --- | --- |
+| 2호선 합정 → 당산 | [00:12](https://www.youtube.com/watch?v=ngVqFz-l5hg&t=12s) 높은 양쪽 방음벽과 상부 가로대, [00:28](https://www.youtube.com/watch?v=ngVqFz-l5hg&t=28s) 당산철교 위 낮은 난간, [00:53](https://www.youtube.com/watch?v=ngVqFz-l5hg&t=53s) 불투명 측벽과 곡선, [01:09](https://www.youtube.com/watch?v=ngVqFz-l5hg&t=69s) 당산역 지붕과 승강장 안전문. |
+| 2호선 강변 → 잠실나루 | [00:36](https://www.youtube.com/watch?v=CafPiUl1U5U&t=36s) 잠실철교의 양쪽 흰 난간과 오른쪽 롯데월드타워, [01:27](https://www.youtube.com/watch?v=CafPiUl1U5U&t=87s) 높은 방음벽 사이 곡선, [01:38](https://www.youtube.com/watch?v=CafPiUl1U5U&t=98s) 역 지붕 아래 반대편 열차. |
+| 3호선 압구정 → 옥수 | [00:28](https://www.youtube.com/watch?v=CTe_pWHEQHc&t=28s) 양쪽 도로 사이로 올라오는 선로, [00:50](https://www.youtube.com/watch?v=CTe_pWHEQHc&t=50s) 동호대교 노란 난간, [01:13](https://www.youtube.com/watch?v=CTe_pWHEQHc&t=73s) 노란 트러스, [01:46](https://www.youtube.com/watch?v=CTe_pWHEQHc&t=106s) 옥수역의 둥근 채광 지붕. |
+| 4호선 이촌 → 동작 | [00:16](https://www.youtube.com/watch?v=eJsz525ttzw&t=16s) 높은 측벽, [00:48](https://www.youtube.com/watch?v=eJsz525ttzw&t=48s) 동작대교 푸른 가로보와 아치, [01:42](https://www.youtube.com/watch?v=eJsz525ttzw&t=102s) 맞은편 열차, [01:53](https://www.youtube.com/watch?v=eJsz525ttzw&t=113s) 동작역의 휘어진 승강장과 지붕. 창 얼룩 때문에 작은 표지는 식별하기 어렵다. |
+| 7호선 청담 → 자양 | [00:12](https://www.youtube.com/watch?v=edpYCWUp4gI&t=12s) 오른쪽에서 합쳐지는 상부 도로, [00:37](https://www.youtube.com/watch?v=edpYCWUp4gI&t=37s) 청담대교 하부의 기울어진 지지대, [01:19](https://www.youtube.com/watch?v=edpYCWUp4gI&t=79s) 승강장 지붕, [01:28](https://www.youtube.com/watch?v=edpYCWUp4gI&t=88s) 벽면 채광창. 영상 설명의 역명은 뚝섬유원지다. |
+
+## 지상역과 터널
+
+| 구간과 시점 | 화면에서 대조할 곳 |
+| --- | --- |
+| 1호선 인천 → 동인천 후면 · 2017년 | [00:09](https://www.youtube.com/watch?v=IHj1lXqT3zk&t=9s) 인천역 양쪽 승강장 지붕과 난간, [01:06](https://www.youtube.com/watch?v=IHj1lXqT3zk&t=66s) 풀 사이 분기기와 평행 선로, [02:23](https://www.youtube.com/watch?v=IHj1lXqT3zk&t=143s) 녹색 측벽과 곡선, [03:01](https://www.youtube.com/watch?v=IHj1lXqT3zk&t=181s) 콘크리트 옹벽. |
+| 3호선 대곡 → 원당 전면 · 2017년 | [02:10](https://www.youtube.com/watch?v=yHWBW80aEOk&t=130s) 지붕 아래 복선과 운전대, [03:54](https://www.youtube.com/watch?v=yHWBW80aEOk&t=234s) 선로를 비스듬히 가로지르는 고가, [04:46](https://www.youtube.com/watch?v=yHWBW80aEOk&t=286s) 운전대 오른쪽 표시기, [08:15](https://www.youtube.com/watch?v=yHWBW80aEOk&t=495s) 지상 전차선주와 수목. |
+| 5호선 차량기지 → 지하 출고선 전면 | [00:19](https://www.youtube.com/watch?v=f_FGGU_BQcE&t=19s) 차고 출입구, [01:35](https://www.youtube.com/watch?v=f_FGGU_BQcE&t=95s) 나란한 분기기와 전차선 가로보, [03:29](https://www.youtube.com/watch?v=f_FGGU_BQcE&t=209s) 두 선로가 들어가는 아치형 갱문, [07:18](https://www.youtube.com/watch?v=f_FGGU_BQcE&t=438s) 왼쪽 승강장 안전문. 초반에 4배속 표시가 있다. 기지명은 미확인이다. |
+| 5호선 오금 → 군자 후면 | [02:05](https://www.youtube.com/watch?v=R0k4YhYy_ME&t=125s) 터널 안에 늘어선 기둥, [07:41](https://www.youtube.com/watch?v=R0k4YhYy_ME&t=461s) 선로 옆 기둥과 상부 배관, [13:16](https://www.youtube.com/watch?v=R0k4YhYy_ME&t=796s) 곡선을 따라 이어지는 조명. 확대 촬영이라 시야가 좁다. |
+| 8호선 별내 → 다산 전면 | [00:35](https://www.youtube.com/watch?v=ic16Obuq8o8&t=35s) 운전실 너머 양쪽 조명, [01:33](https://www.youtube.com/watch?v=ic16Obuq8o8&t=93s) 터널 안 조명과 레일 위 반사, [02:30](https://www.youtube.com/watch?v=ic16Obuq8o8&t=150s) 오른쪽 밝은 승강장 진입. |
+| 8호선 복정 → 산성 전면 · 2016년 | [00:15](https://www.youtube.com/watch?v=lgiBBeKY1Pk&t=15s) 터널 출구, [00:39](https://www.youtube.com/watch?v=lgiBBeKY1Pk&t=39s) 복선 지상부. 창의 점무늬가 시야를 가린다. 남위례역이 들어서기 전 모습이다. |
+| 9호선 김포공항 → 신논현 급행 전면 · 2009년 | [13:59](https://www.youtube.com/watch?v=-JqPd1wGEGo&t=839s) 밝은 구간의 직선 선로와 벽체, [21:37](https://www.youtube.com/watch?v=-JqPd1wGEGo&t=1297s) 곡선 조명. 푸른 색조가 강해 실제 조명색 판단은 어렵다. |
+| 9호선 가양 → 김포공항 전면 · 2014년 | [03:29](https://www.youtube.com/watch?v=xcH01oJe5EA&t=209s) 신방화, [04:25](https://www.youtube.com/watch?v=xcH01oJe5EA&t=265s) 공항시장 통과 자막과 오른쪽 승강장 안전문. 터널 안은 어두워 분기 위치를 판독하기 어렵다. |
+| 9호선 김포공항 → 개화 전면 · 2014년 | [00:16](https://www.youtube.com/watch?v=_fpy3d6BNwE&t=16s) 터널 벽과 운전대 계기, [01:34](https://www.youtube.com/watch?v=_fpy3d6BNwE&t=94s) 곡선과 조명, [02:08](https://www.youtube.com/watch?v=_fpy3d6BNwE&t=128s) 선로 옆 주황색 구조물. 이 영상의 표본에서는 개화역 지상 분기와 승강장 진로를 확인하지 못했다. |
+
+## 시운전과 차량기지
+
+| 구간과 시점 | 화면에서 대조할 곳 |
+| --- | --- |
+| 6호선 신내차량기지 616편성 시운전 전면 | [00:09](https://www.youtube.com/watch?v=ZImeGto-00E&t=9s) 차고에서 바깥을 보는 시야, [01:05](https://www.youtube.com/watch?v=ZImeGto-00E&t=65s) 여러 선로에 걸친 전차선 가로보, [02:20](https://www.youtube.com/watch?v=ZImeGto-00E&t=140s) 분기기와 기지 건물, [02:57](https://www.youtube.com/watch?v=ZImeGto-00E&t=177s) 선로 위를 건너는 지붕 달린 통로. |
+| 6호선 신내차량기지 621편성 시운전 측면 | [00:51](https://www.youtube.com/watch?v=2BA9HkHXfag&t=51s) 나란한 선로와 붉은 건물, [02:19](https://www.youtube.com/watch?v=2BA9HkHXfag&t=139s) 녹색 반투명 계단과 승강기 통로, [02:34](https://www.youtube.com/watch?v=2BA9HkHXfag&t=154s) 고가 아래 울타리. 두 기지 영상의 정확한 구내 진로는 미확인이다. |
+| 6호선 신내행 시운전 한강진 진입 · 승강장에서 촬영 | [00:05](https://www.youtube.com/watch?v=IrqC5I0h3AY&t=5s) 곡선을 따라 놓인 터널 조명, [00:18](https://www.youtube.com/watch?v=IrqC5I0h3AY&t=18s) 전조등과 레일 반사, [00:25](https://www.youtube.com/watch?v=IrqC5I0h3AY&t=25s) 통과하는 객실 창. |
+| 서해선 원시 → 일산 방면 시운전 · 대곡 승강장에서 촬영 | [00:01](https://www.youtube.com/watch?v=R_UZYGFKdmE&t=1s) 안전문 너머 선로, [00:05](https://www.youtube.com/watch?v=R_UZYGFKdmE&t=5s) 열차 전두부의 연두색 띠, [00:16](https://www.youtube.com/watch?v=R_UZYGFKdmE&t=16s) 안전문과 차체의 상대 높이. 방향은 게시자 설명 기준이다. |
+| 서해선 대곡소사선 시운전 · 곡산·대곡·능곡 승강장 | [00:07](https://www.youtube.com/watch?v=2g4zf-rvdDg&t=7s) 지붕과 안전문 상단 사이의 틈, [01:10](https://www.youtube.com/watch?v=2g4zf-rvdDg&t=70s) 계단과 노란 안내문, [01:58](https://www.youtube.com/watch?v=2g4zf-rvdDg&t=118s) 맞은편 승강장의 난간과 채광 지붕. 여러 역을 편집한 영상이라 장면별 행선은 미확인이다. |
+
+## 경부선·경의선과 강릉행 열차
+
+| 구간과 시점 | 화면에서 대조할 곳 |
+| --- | --- |
+| 새마을호 수원 → 서울 → 임진강 후면 · 2023년 | [16:25](https://www.youtube.com/watch?v=Y2oZuQRNJuY&t=985s) 안양을 지난 뒤 아파트 사이 방음벽, [38:19](https://www.youtube.com/watch?v=Y2oZuQRNJuY&t=2299s) 서울역 지붕 아래 철골과 승강장, [1:22:06](https://www.youtube.com/watch?v=Y2oZuQRNJuY&t=4926s) 경의선 복선 옆 옹벽과 수목, [1:54:57](https://www.youtube.com/watch?v=Y2oZuQRNJuY&t=6897s) 문산역 지붕과 승강장 끝, [2:05:54](https://www.youtube.com/watch?v=Y2oZuQRNJuY&t=7554s) 문산에서 임진강으로 가는 중 터널 안에서 돌아본 개구부. |
+| KTX-이음 서울 → 강릉 전면 · 한국철도 | [05:00](https://www.youtube.com/watch?v=RmnO7vtSdWs&t=300s) 눈에 묻힌 곡선 선로와 건물, [15:00](https://www.youtube.com/watch?v=RmnO7vtSdWs&t=900s) 아파트 옆 전차선주, [25:01](https://www.youtube.com/watch?v=RmnO7vtSdWs&t=1501s) 눈 위로 드러난 레일과 신호기, [35:01](https://www.youtube.com/watch?v=RmnO7vtSdWs&t=2101s) 외곽의 흐릿한 원경. 강설 때의 가시성과 적설 표현 참고용이다. 지점별 역명은 미확인이다. |
+
+## 판독 범위
+
+표에 실은 링크는 모두 영상 장면을 열어 확인했다. [4호선 남태령~선바위 관련 발표 영상](https://www.youtube.com/watch?v=6Hj8ZYxSPwk&t=69s)은 승무원 교육용 가상현실 시연 화면이라 실차 터널의 비교 대상에서 제외했다. 서해선 시운전은 승강장에서 본 장면만 확인했으므로 대곡~소사 운전실에서 보이는 터널과 분기 형상은 추가 확인이 필요하다.

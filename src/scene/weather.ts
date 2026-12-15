@@ -21,10 +21,11 @@ type WeatherFrame={
   eyeDistance:number
 }
 
+const daylightHaze=new T.Color(0xbad4e6)
 const tints={
-  cloudy:{sun:.37,ambient:1.32,fog:.00134,day:0xb6c3ce,dusk:0x7b7881,night:0x202b3f},
-  rain:{sun:.18,ambient:1.14,fog:.00325,day:0x91a4b6,dusk:0x5a6171,night:0x1d293e},
-  snow:{sun:.24,ambient:1.47,fog:.00421,day:0xd1d9df,dusk:0x777f91,night:0x334053},
+  cloudy:{sun:.37,ambient:1.32,fog:.00144,day:0xc3cfd8,dusk:0x7b7881,night:0x202b3f},
+  rain:{sun:.18,ambient:1.14,fog:.00292,day:0xa9b6c1,dusk:0x5a6171,night:0x1d293e},
+  snow:{sun:.24,ambient:1.47,fog:.00375,day:0xd8dfe3,dusk:0x777f91,night:0x334053},
   fog:{sun:.15,ambient:1.35,fog:.0102,day:0xc6cacc,dusk:0x807d85,night:0x364257}
 }
 const skyVertex=`
@@ -140,6 +141,9 @@ uniform vec2 dimensions;
 uniform float seconds,amount;
 uniform vec3 dropColor;
 vec3 bead(vec2 p,float speed){
+  // Measure the footprint before fract(). At a cell boundary the neighbour
+  // belongs to a different drop, which would leave a bright square outline.
+  vec2 pixel=fwidth(p);
   vec2 grid=floor(p);
   vec3 seed=fract(vec3(grid.xyx)*vec3(.1199,.1841,.1177));
   seed+=dot(seed,seed.yzx+13.51);
@@ -147,10 +151,11 @@ vec3 bead(vec2 p,float speed){
   vec2 local=fract(p)-.5-.54*(seed.xy-.5);
   local.y+=.13*sin(seconds*speed+seed.y*141.);
   local.x+=.021*cos(seconds*speed*2.+seed.x*100.);
-  local/=mix(.028,.131,seed.z);
+  float radius=mix(.028,.131,seed.z);
+  local/=radius;
   local.y*=.81;
   float edge=dot(local,local);
-  float feather=max(.045,fwidth(edge));
+  float feather=clamp(max(pixel.x,pixel.y)/radius,.045,1.);
   float mask=(1.-smoothstep(1.-feather,1.+feather,edge))*smoothstep(.24,.83,seed.x);
   float light=1.-smoothstep(.01,.32+feather,length(local-vec2(-.32,.51)));
   return vec3(mask,mask*smoothstep(-.13,.9,-local.y),mask*light);
@@ -257,13 +262,13 @@ export class WeatherEffects{
             (1.-smoothstep(coverRoof.y,coverRoof.y+2.,offset))*(1.-smoothstep(coverRoof.z-1.,coverRoof.z+1.,lateral));
           float upward=smoothstep(.17,.96,(normal*mat3(viewMatrix)).y);
           float exposed=upward*(1.-sheltered)*${weight.toFixed(3)};
-          float wet=precipitation.x*exposed;
           float dust=sin(xz.x*1.51+xz.y*.42)*.075+sin(xz.y*3.71-xz.x*.55)*.046;
           dust+=.087*sin((xz.x+xz.y)*.57)*cos((xz.y-xz.x)*1.68);
-          float snowDepth=precipitation.y*exposed*clamp(.75+dust+diffuseColor.g*.53,.28,.98);
-          vec3 powder=vec3(.74,.82,.89)*(.84+.21*diffuseColor.g);
-          diffuseColor.rgb=mix(diffuseColor.rgb*(1.-wet*.41),powder,snowDepth);
-          roughnessFactor=mix(roughnessFactor,.32,wet);
+          float wet=precipitation.x*exposed*clamp(.86+dust*1.7,.43,1.);
+          float snowDepth=precipitation.y*exposed*clamp(.65+dust*1.4+diffuseColor.g*.65,.25,.98);
+          vec3 powder=vec3(.78,.83,.87)*(.84+.21*diffuseColor.g);
+          diffuseColor.rgb=mix(diffuseColor.rgb*(1.-wet*.36),powder,snowDepth);
+          roughnessFactor=mix(roughnessFactor,.22,wet);
         }
         `)
     }
@@ -274,7 +279,22 @@ export class WeatherEffects{
     const course=sim.course
     this.field.visible=this.sky.visible=this.beads.visible=false
     this.groundCover.value.set(0,0)
-    if(weather==='clear'||outside<=0||course.tunnel(d))return
+    if(outside<=0||course.tunnel(d))return
+    // RailWorld restores the base illumination each frame. Increase the
+    // sky contribution in daylight, keeping the cab instruments emissive
+    // and allowing the existing portal adaptation to finish gradually.
+    if(day==='day'){
+      const open=T.MathUtils.smoothstep(outside,.5,1)
+      ambient.intensity*=1+.38*open
+      direct.intensity*=1+.14*open
+      this.scene.environmentIntensity*=1+.21*open
+      this.scene.backgroundIntensity*=1+.9*open
+      if(weather==='clear'){
+        fog.color.lerp(daylightHaze,open)
+        fog.density+=open*Math.max(0,.00104-fog.density)
+      }
+    }
+    if(weather==='clear')return
     const mood=tints[weather]
     const sunlight=outside*(1-.48*station)
     this.tint.value.setHex(mood[day])

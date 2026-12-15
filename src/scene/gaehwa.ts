@@ -210,24 +210,32 @@ function block(b:Batch,material:string,t:number,q:number,h:number,w:number,y:num
   b.block(material,p.x,p.y,p.z,w,y,l,color,yaw-Math.atan(slope))
 }
 
-// The first two service roads and the front four stabling roads are
-// simplified from 226245433, 420058750 and 1162782623–30. Farther out,
-// the streamed city tiles continue the yard on the underlying terrain.
+// OSM 226245433 is the loop around the sheds. The single access track
+// (420058750) runs beside it, joined by 420058747, then continues past
+// the storage ladder as a headshunt. The first 41 m follow the running
+// road in way.ts. The far side of the depot remains simplified.
 const shedTracks=[62,70.7,76.7,82.7,90.5,96.9,102.8,112,116.1,121,126.4]
-const fan:Point[][]=[
-  [[-120,116],[-112,100],[-102,79],[-89,60],[-73,43],[-52,27],[-29,15],[-5,7.5],[23,5.8],[65,6.09],[355,8.1],[378,9.6],[401,14.7],[424,24.2],[446,32.2],[483,46.9],[548,73.8],[564,80.4]],
-  [[355,8.1],[366,8.05],[390,10.2],[416,16],[448,29],[483,46.9]],
-  [[254,30.9],[350,44.9],[396,51],[431,60.1],[467,70.1],[494,77.8],[538,89.3],[564,96.1]],
+const headshunt:Point[]=[
+  [374.1,3.1],[399.2,8.6],[416.5,15.2],[429.7,19.9],[447.7,28.4],[483.2,46.9],[520.2,62.3],[548.1,73.8],[593.6,92.6],[619,100.9],[644,105.3],[665.8,106.8],[803.2,108.1],[834.3,111.3],[932.5,125.4],[979.1,126.2],[1012.9,125.6],[1050.1,124.2],[1077.6,121.1],[1113.4,114.2]
+]
+// OSM 1162782623–30. Each of the eight buffer roads joins a node
+// on the loop, so a reversing move can reach it from the headshunt.
+const sidings:Point[][]=[
+  [[254.9,30.9],[350.5,44.9],[396,51],[431,60.1],[467,70.1],[494,77.8],[538,89.3],[601.6,105.6]],
   [[250,44.4],[346,58.3],[446,71.4],[494,77.8]],
   [[251,40.6],[347,54.6],[452,67.8],[467,70.1]],
   [[252,37.2],[348,51.2],[431,60.1]],
-  [[335,25.5],[404,35.8],[454,47.7],[501,65],[536,77.7],[564,90]],
-  [[335,29.8],[406,39.6],[474,58.1],[501,65]],
-  [[335,33.3],[396,44],[423,49.3],[467,61],[495,67.9],[529,79.7],[564,91.2]],
+  [[335,25.5],[404,35.8],[454,47.7],[501,65]],
+  [[335,29.8],[406,39.6],[421,42.8],[474,58.1],[501,65],[536.5,77.7]],
+  [[335,33.3],[396.7,43.2],[423,49.3],[467,61],[495,67.9],[529,79.7],[571,93.5]],
   [[334,37.9],[395,47.2],[419,52.9],[529,79.7]],
+]
+const fan:Point[][]=[
+  [[-120,116],[-112,100],[-102,79],[-89,60],[-73,43],[-52,27],[-29,15],[-5,7.5],[23,5.8],[65,6.09],[355,8.1],[378,9.6],[401,14.7],[424,24.2],[446,32.2],[518.2,68.2],[536.5,77.7],[571,93.5],[601.6,105.6],[680.2,121.9]],
+  headshunt,[[446,32.2],[483.2,46.9]],...sidings,
   [[140,62],[160,62.3],[188,64.4],[218,70.5],[246,79.5],[289,96.3],[313,104.9],[345,113.6]],
   [[140,70.7],[161,71],[188,73.7],[215,80.1],[288,100.7],[313,104.9]],
-  [[140,76.7],[161,77],[187,79.7],[213,85.1],[286,105.6],[345,113.6],[436,125.6],[564,126]],
+  [[140,76.7],[161,77],[187,79.7],[213,85.1],[286,105.6],[345,113.6],[436,125.6],[544.1,125.8],[585.7,126.3],[676.2,127.4],[743.7,127],[833.6,128.7],[858.8,129.2],[897.1,130],[950.3,131]],
   [[140,82.7],[162,83],[187,85.5],[211,90.9],[260,103.4]],
   [[140,90.5],[162,90.8],[184,92.4],[260,103.4],[284,110.6],[307,116.2]],
   [[140,96.9],[162,97.3],[183,98.1],[307,116.2],[381,124.2],[436,125.6]],
@@ -235,7 +243,17 @@ const fan:Point[][]=[
   [[140,112],[170,112.4],[216,118.5],[258,124.1],[295,128.9]],
   [[140,116.1],[190,116.9],[216,118.5]],
   [[140,121],[230,122.5],[258,124.1]],
-  [[140,126.4],[175,127],[295,128.9],[310,129.2],[335,126.7],[358,124]]
+  [[140,126.4],[175,127],[295,128.9],[310,129.2],[335,126.7],[358,124]],
+  // Inspection roads, scissors and return to the headshunt (420058745,
+  // 420058770/781/810 and 420058744/748).
+  [[544.1,125.8],[600.9,121.4],[630.7,120.4],[680.2,121.9],[711.8,122.3],[743.7,127]],
+  [[711.8,122.3],[833.8,124.7],[860.7,124.6],[902.7,123.8],[932.5,125.4]],
+  [[858.8,129.2],[876.9,127],[902.7,123.8]],
+  [[860.7,124.6],[876.9,127],[897.1,130]],
+  // Entrances to the three-track service building (420058713).
+  [[520.2,62.3],[559,72.9],[599.5,78.3],[620.4,78.5],[641.5,79.5]],
+  [[559,72.9],[594.5,81.9],[620.8,84.5],[641.1,84.9]],
+  [[548.1,73.8],[593.1,85.7],[621.1,89.3],[640.9,89.7]]
 ]
 
 function tracks(b:Batch,rows:Point[][]){
@@ -274,18 +292,28 @@ function tracks(b:Batch,rows:Point[][]){
         anchors.set(t0,axes)
       }
     }
-    if(row[0][0]>=240&&row[0][0]<340){
-      const [t,x]=row[0]
-      block(b,'steel',t,x,.48,1.86,1.08,.43,0x414749)
-      block(b,'paint',t-.24,x,.93,2.08,.27,.09,0xe5b34e)
-      for(const k of [-1,1])block(b,'rubber',t-.34,x+.61*k,.93,.35,.33,.16,0x252628)
+    if(sidings.includes(row)||row===headshunt){
+      // Stop faces point along the rails towards the train. The headshunt
+      // is the only modelled dead end facing back towards the station.
+      const sign=row===headshunt?-1:1
+      const [t,x]=sign>0?row[0]:row.at(-1)!
+      const [u,z]=sign>0?row[1]:row.at(-2)!
+      const slope=(z-x)/(u-t)
+      block(b,'steel',t,x,.48,1.86,1.08,.43,0x414749,slope)
+      block(b,'paint',t+.24*sign,x+.24*sign*slope,.93,2.08,.27,.09,0xe5b34e,slope)
+      for(const k of [-1,1])block(b,'rubber',t+.34*sign-.61*k*slope,x+.34*sign*slope+.61*k,.93,.35,.33,.16,0x252628,slope)
     }
   }
   for(const [t,list] of anchors){
     list.sort((a,b)=>a-b)
     let left=0
     for(let i=0;i<list.length;i++){
-      if(i+1<list.length&&list[i+1]-list[i]<13&&list[i]-list[left]<28)continue
+      // A mast in a narrow gap would foul the next road. Wait for
+      // sufficient space even if that makes the portal a little wider.
+      if(i+1<list.length){
+        const gap=list[i+1]-list[i]
+        if(gap<5.8||gap<13&&list[i]-list[left]<28)continue
+      }
       const start=list[left],end=list[i]
       const lo=start-2.4,hi=end+2.46,mid=(lo+hi)/2
       const bracket=(q:number)=>{
@@ -352,13 +380,25 @@ function scissors(b:Batch,st:Platform){
     b.box('sleeper',d,span/2,-.214,span-2.4,.124,.248,0x867e73)
 }
 
-// Stationary six-car 9000-series sets on the storage roads. The cabs face
-// the buffer stops. Use a reduced-detail model for the distant depot.
-function stabled(b:Batch,t:number,q:number,slope:number){
+// Stationary six-car sets. Place each car between two points on its own
+// road; the last cars already stand on the curve out of the siding.
+// Reference for the open yard and stop faces: skywalker222.tistory.com/486
+function stabled(b:Batch,row:Point[]){
+  const along=(distance:number):Point=>{
+    for(let i=1;i<row.length;i++){
+      const [t,q]=row[i-1],[u,x]=row[i]
+      const length=Math.hypot(u-t,x-q)
+      if(distance<=length)return [t+(u-t)*distance/length,q+(x-q)*distance/length]
+      distance-=length
+    }
+    return row.at(-1)!
+  }
   for(let car=0;car<6;car++){
-    const start=t+car*19.94
+    const start=3.5+car*19.94
+    const [t,q]=along(start),[u,z]=along(start+19.94)
+    const length=Math.hypot(u-t,z-q),cos=(u-t)/length,sin=(z-q)/length
     const part=(key:string,d:number,x:number,y:number,w:number,h:number,l:number,color:number)=>
-      block(b,key,d+start,q+(d+start-t)*slope+x,y,w,h,l,color,slope)
+      block(b,key,t+d*cos-x*sin,q+d*sin+x*cos,y,w,h,l,color,sin/cos)
     part('base',10,0,2.33,3.09,2.78,19.58,0xbfc1ba)
     part('steel',10,0,3.84,2.88,.28,19.58,0xc6cac4)
     part('base',10,0,.72,2.59,.48,19.57,0x353638)
@@ -436,6 +476,14 @@ function depot(b:Batch){
       block(b,'base',t+j*8,q-width/2,1.89,.66,.17,4.99,ivory)
     }
   }
+  // OSM 1162782617–19 pass through the station end of the shed.
+  for(const q of [79.5,84.9,89.7]){
+    block(b,'rubber',641.33,q,2.25,4.08,5.2,.36,0x21282a)
+    for(const k of [-1,1]){
+      block(b,'base',641.12,q+2.1*k,2.25,.17,5.39,.27,zinc)
+      for(let j=0;j<4;j++)block(b,'paint',640.97,q+2.1*k,.24+.36*j,.18,.15,.06,0xd9ad35)
+    }
+  }
 }
 
 function landscape(b:Batch){
@@ -449,26 +497,33 @@ function landscape(b:Batch){
   for(const [t,u] of [[-156,65],[65,560]]){
     pad(t,u,-72,133,-.664,0x949c75,'depot grass')
     pad(t,u,t<0?-18.64:-14,4.57,-.456,0xbcb2a2,'depot ballast')
-    pad(t,u,13.4,17.48,-.565,0x92918c)
-    for(const q of [13.69,17.2])pad(t,u,q,q+.127,-.548,0xdad4bc)
+    pad(t,Math.min(u,383),13.4,17.48,-.565,0x92918c)
+    for(const q of [13.69,17.2])pad(t,Math.min(u,383),q,q+.127,-.548,0xdad4bc)
     pad(t,u,-32,-28.6,-.571,0x7e786d)
     for(const q of [-71.8,132.83])pad(t,u,q,q+.32,-.762,0x77786d,'cement')
   }
   for(const [t,u] of [[-156,65],[65,560]])
     strip(b,'base',point(t,30,-4.941),point(u,30,-4.941),204,8.44,0x7f795f)
-  strip(b,'depot grass',point(560,30,-.882),point(740,30,-6.19),205,.44,0x949c75)
-  strip(b,'base',point(560,30,-4.941),point(740,30,-10.25),204,8.44,0x777556)
+  // Keep the inspection fan and headshunt on the same embankment as
+  // their rails while the terrain falls away on the main-line side.
+  for(const [t,u,edge] of [[560,710,64],[710,935,95],[935,1119,105]]){
+    pad(t,u,edge,133,-.664,0x949c75,'depot grass')
+    const q=(edge+133)/2
+    strip(b,'base',point(t,q,-4.941),point(u,q,-4.941),133-edge,8.44,0x777556)
+  }
+  strip(b,'depot grass',point(560,-4,-.882),point(740,-4,-6.19),136,.44,0x949c75)
+  strip(b,'base',point(560,-4,-4.941),point(740,-4,-10.25),136,8.44,0x777556)
   for(const q of [-25.6,11.97]){
     for(let i=-29;i<128;i++){
       const t=i*3.25
-      if(q>0&&(t<4||t>382))continue
+      if(q>0&&(t<4||t>368))continue
       block(b,'steel',t,q,.29,.086,1.99,.078,0x477665)
       for(const h of [-.34,.51,1.24])block(b,'steel',t+1.625,q,h,.046,.044,3.26,0x538273)
     }
   }
   // Alternating tree rows and paved service roads, visible in F3eXA1j1wWw.
   if(b.kit.has('Seoul foliage')){
-    for(const [q,a,z] of [[-35,-18,536],[-23,46,540],[20,6,300],[37,4,142],[20,330,387],[22,400,557],[39,508,554]]){
+    for(const [q,a,z] of [[-35,-18,536],[-23,46,540],[20,6,300],[37,4,142],[20,330,387],[22,456,557],[39,508,554]]){
       for(let t=a;t<z;t+=6+rng()*4){
         const p=point(t,q+rng()*1.5,-.66)
         tree(b,p.x,p.y,p.z,4.28+rng()*3.76,rng,3.51+rng()*2.78)
@@ -495,12 +550,13 @@ export function gaehwa(b:Batch,st:Platform,gap:number,f:number,labels:Labels,ben
     b.sweep(ballastKey,a,z,[[s*1.66,-.292],[s*2.1,-.323],[s*2.97,-.367],[s*3.47,-.51]],0xb5a695,1.7,2,rail)
     for(let t=8;t<390;t+=.54+rng()*.78){
       const d=st.d+dir*t
+      if(s===-dir&&t>328&&t<382)continue
       if(rng()>.48)grassClump(b,d,rail(d)+s*(2.8+rng()*.37),-.374,.09+rng()*.25,rng)
     }
   }
   depot(b)
-  stabled(b,258,31.34,.146)
-  stabled(b,338,30.19,.147)
+  stabled(b,sidings[0])
+  stabled(b,sidings[5])
   shelter(b,st,gap/2,f,labels,bench)
   concourse(b,st,gap/2,f,labels)
 }

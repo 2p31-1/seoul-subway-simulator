@@ -2,6 +2,7 @@ import * as T from 'three'
 import {coverAt,type Cover} from '../seoul/cover.ts'
 import {type Batch,random} from './geometry.ts'
 import {onStreet} from './street-finish.ts'
+import {fieldCos as c,fieldSin as s,cropIndex} from './fields.ts'
 import {pavement} from './seoul-landmarks.ts'
 import type {Clearance} from './clearance.ts'
 import type {SeoulBlock} from './seoul-facades.ts'
@@ -42,14 +43,12 @@ const beam=new T.Matrix4()
 const direction=new T.Quaternion()
 const point=new T.Vector3()
 const scale=new T.Vector3()
-const c=.987117014,s=.16
 export interface Farm {x:number;z:number;y:number;length:number;rows:number;pitch:number;style:number}
 
-// A deterministic subset of the mapped cropland. Only the land use is
-// measured; individual structures are plausible rather than surveyed.
-export function farmLots(tiles:Cover,i:number,j:number,height:(x:number,z:number)=>number,
-  clear:(x:number,z:number,radius:number)=>boolean){
-  const lots:Farm[]=[]
+type Height=(x:number,z:number)=>number
+type Clear=(x:number,z:number,radius:number)=>boolean
+
+function* parcels(tiles:Cover,i:number,j:number){
   const x0=i*250,z0=j*250
   const min=c*x0-s*(z0+250),max=c*(x0+250)-s*z0
   const lo=Math.floor((s*x0+c*z0)/92),hi=Math.floor((s*(x0+250)+c*(z0+250))/92)
@@ -57,28 +56,100 @@ export function farmLots(tiles:Cover,i:number,j:number,height:(x:number,z:number
     const a=(u+.5)*39-13*v,b=(v+.5)*92
     const x=c*a+s*b,z=-s*a+c*b
     if(x<x0||x>=x0+250||z<z0||z>=z0+250||coverAt(tiles,x,z)!==3)continue
+    yield {u,v,x,z}
+  }
+}
+
+// The cab views (vVKWyFbRGKY, 8810 s and xd6NO3G6Lh8, 1400 s)
+// show open paddy blocks and groups of pale roofs nearer the settlements.
+// Use the edges of the plain in Sentinel-2 tiles 1_-14, 2_-14 and 8_-4.
+// The exact greenhouses and cultivars are procedural.
+export function farmLots(tiles:Cover,i:number,j:number,height:Height,clear:Clear){
+  const lots:Farm[]=[]
+  for(const {x,z,u,v} of parcels(tiles,i,j)){
+    if(cropIndex(u,v)<7)continue
     const rng=random(Math.imul(v,92989)^Math.imul(u,78571))
-    if(rng()>.105)continue
-    const rows=rng()<.32?3:rng()<.56?2:1,length=24+Math.floor(rng()*20)
+    const plain=z< -52100&&z> -59200&&x>7000&&x<9000
+    const riverside=x>35200&&x<39200&&z< -13000&&z> -18600
+    const fringe=plain&&(x<7610||x>8220||z> -52800||z< -57700)
+    const density=fringe||riverside ? .22 : plain ? .075 : .105
+    if(rng()>density)continue
+    const rows=rng()<.32?3:rng()<.65?2:1,length=26+Math.floor(rng()*24)
     const r=length*.5
     const left=height(x-s*r,z-c*r),right=height(x+s*r,z+c*r)
     if(Math.abs(left-right)>length*.046)continue
     const y=(left+right)*.5,pitch=(right-left)/length
     let valid=true
-    for(const u of [-1,0,1])for(const v of [-1,-.5,0,.5,1]){
-      const a=u*rows*4,b=v*r
+    // Cover the complete footprint including the centre between two
+    // tunnels. A single long house can span several DEM triangles.
+    const steps=Math.ceil(length/8)
+    check:for(let k=0;k<=rows*2;k++)for(let t=0;t<=steps;t++){
+      const a=(k-rows)*4,b=t*length/steps-r
       const tx=x+a*c+b*s,tz=z-a*s+b*c
-      if(coverAt(tiles,tx,tz)!==3||Math.abs(height(tx,tz)-y-pitch*b)>.72||!clear(tx,tz,6))valid=false
+      if(coverAt(tiles,tx,tz)!==3||Math.abs(height(tx,tz)-y-pitch*b)>.52||!clear(tx,tz,5)){
+        valid=false
+        break check
+      }
     }
     if(valid)lots.push({x,z,y,length,rows,pitch,style:rng()})
   }
   return lots
 }
 
+// Eight low ridges per 12 m square. The 1.5 m spacing matches the rows
+// drawn in the ground shader beyond the detailed scenery radius.
+function vegetableBeds(){
+  const vertices:number[]=[],indices:number[]=[]
+  for(let row=0;row<8;row++){
+    const x=(row-3.5)*1.5
+    // Let the ends return to the soil. A road, a bank or a change of
+    // slope can remove the next section and expose its open cross section.
+    const inset=.52+.24*Math.cos(row*17)
+    const stations=[-6,-6+inset,-2,2,6-inset,6]
+    for(const [k,z] of stations.entries()){
+      const p=vertices.length/3
+      const h=Math.abs(z)===6 ? -.16 : .2+.045*Math.sin(row*36+k*13)
+      vertices.push(x-.64,-.16,z,x,h,z,x+.64,-.16,z)
+      if(k)indices.push(p-3,p,p-2,p-2,p,p+1,p-2,p+1,p-1,p-1,p+1,p+2)
+    }
+  }
+  const beds=new T.BufferGeometry()
+  beds.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  beds.setIndex(indices)
+  beds.computeVertexNormals()
+  return beds
+}
+const beds=vegetableBeds()
+
+export function plantBeds(b:Batch,tiles:Cover,i:number,j:number,height:Height,clear:Clear){
+  for(const {x,z,u,v} of parcels(tiles,i,j)){
+    const kind=cropIndex(u,v)
+    if(kind>=7)continue
+    for(let a=-6;a<=6;a+=12)for(let d=-30;d<=30;d+=12){
+      const tx=x+c*a+s*d,tz=z-s*a+c*d
+      if(coverAt(tiles,tx,tz)!==3||!clear(tx,tz,8.5))continue
+      const y=height(tx,tz)
+      const sample=(p:number,q:number)=>height(tx+c*p+s*q,tz-s*p+c*q)
+      const across=(sample(6,0)-sample(-6,0))/12,along=(sample(0,6)-sample(0,-6))/12
+      if(Math.abs(across)+Math.abs(along)>.12)continue
+      let valid=true
+      for(const p of [-6,0,6])for(const q of [-6,0,6]){
+        if(coverAt(tiles,tx+c*p+s*q,tz-s*p+c*q)!==3||
+          Math.abs(sample(p,q)-y-across*p-along*q)>.065)valid=false
+      }
+      if(!valid)continue
+      matrix.set(c,0,s,tx, across,1,along,y, -s,0,c,tz, 0,0,0,1)
+      b.add(beds,'rubber',matrix,kind<3?0x54662f:kind<5?0x596a32:0x50612d)
+    }
+  }
+}
+
 export function farmStructures(b:Batch,land:SeoulLand,tiles:Cover,i:number,j:number,envelope:Clearance){
   const clear=(x:number,z:number,r:number)=>!onStreet(b.kit,x,z,r)&&!land.onTrack(x,z,2*r,2*r,0)
     &&envelope.floor(x,z,2*r,2*r,0)===-Infinity
-  const lots=farmLots(tiles,i,j,(x,z)=>pavement(land,x,z),clear)
+  const height=(x:number,z:number)=>pavement(land,x,z)
+  plantBeds(b,tiles,i,j,height,clear)
+  const lots=farmLots(tiles,i,j,height,clear)
   for(const {x,z,y,length,rows,pitch,style} of lots){
     direction.setFromEuler(new T.Euler(-Math.atan(pitch),Math.atan2(s,c),0,'YXZ'))
     const film=style<.18?0x596667:style<.55?0xc0cac8:0xd7d6c8
@@ -110,18 +181,26 @@ const pockets=[
   [7490,-51778,4,3],[7738,-51741,5,4],[7810,-51629,6,4],
   [8030,-52041,3,2],[8175,-51931,6,4],[8388,-52078,4,3],
   [8360,-51841,6,4],[8165,-51689,5,5],[7976,-51690,3,4],
-  [8498,-51899,4,4],[8293,-51582,4,3],[7840,-51530,6,3]
+  [8498,-51899,4,4],[8293,-51582,4,3],[7840,-51530,6,3],
+  // Smaller houses near the field edges, leaving the meadow unbuilt.
+  [7654,-52238,3,4],[7621,-51931,4,3],[8077,-51984,5,3],
+  [8110,-51807,5,4],[7972,-51772,4,3],[7880,-51642,4,4]
 ]
 export function jeongokLots(tiles:Cover,roads:Record<string,number[][]>){
   const result:SeoulBlock[]=[]
   for(const [x0,z0,cols,rows] of pockets){
     const rng=random(x0*171+z0)
     const angle=(rng()-.6)*.53
+    const small=x0<8100
+    const spacing=small?21:25
     for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
-      const x=x0+(i-cols/2)*25-Math.round(j*angle*25)+Math.round(rng()*11)
-      const z=z0+(j-rows/2)*24+Math.round(i*angle*25)+Math.round(rng()*11)
-      if(rng()<.19||coverAt(tiles,x,z)!==0||Math.hypot(x-7648,z+51480)<65)continue
-      const w=10+Math.round(rng()*8),l=9+Math.round(rng()*9)
+      const x=Math.round(x0+(i-cols/2-j*angle)*spacing+rng()*7)
+      const z=Math.round(z0+(j-rows/2+i*angle)*spacing+rng()*7)
+      if(rng()<.12||coverAt(tiles,x,z)!==0||Math.hypot(x-7648,z+51480)<65)continue
+      const w=(small?9:11)+Math.round(rng()*6),l=(small?8:10)+Math.round(rng()*6)
+      const yaw=angle+rng()*.18-.09
+      const c=Math.cos(yaw),s=Math.sin(yaw)
+      if([-w/2,w/2].some(a=>[-l/2,l/2].some(b=>coverAt(tiles,x+a*c-b*s,z+a*s+b*c)!==0)))continue
       const radius=Math.hypot(w,l)*.5+2
       if(result.some(([a,b,u,v])=>Math.hypot(a-x,b-z)<radius+Math.hypot(u,v)*.5))continue
       let blocked=false
@@ -134,9 +213,9 @@ export function jeongokLots(tiles:Cover,roads:Record<string,number[][]>){
         }
       }
       if(blocked)continue
-      const kind=rng()<.29?3:rng()<.16?2:0
-      const height=kind===3?5:kind===2?10:rng()<.62?4:7
-      result.push([x,z,w,l,Math.round((angle+rng()*.29-.145)*1000),height,kind])
+      const kind=rng()<.29?3:!small&&rng()<.16?2:0
+      const height=kind===3?5:kind===2?10:rng()<(small?.84:.62)?4:7
+      result.push([x,z,w,l,Math.round(yaw*1000),height,kind])
     }
   }
   return result

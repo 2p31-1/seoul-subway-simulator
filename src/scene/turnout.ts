@@ -1,4 +1,29 @@
 import type {Batch} from './geometry.ts'
+import type {Course,Platform} from '../course.ts'
+
+// Projected platform outlines (OSM 627907293/4, 628199122/5 and
+// 628199084/7) relative to each formation centre. The 5 m clearance
+// at the front of a four-car train at Yeoju is a modelling allowance.
+export function platformReach(c:Course,st:Platform,side:number){
+  if(c.line.code!=='Kh'||!st.outside)return st.half
+  switch(st.stop.code){
+    case 'K415':return Math.max(st.half,69)
+    case 'K418':return Math.max(st.half,side*c.dir<0?107.6:72.6)
+    case 'K419':return Math.max(st.half,70)
+    case 'K420':return Math.max(st.half,side<0?96.3:45)
+    default:return Math.max(st.half,72)
+  }
+}
+export function platformEnd(c:Course,st:Platform,side:number){
+  return st.d+side*platformReach(c,st,side)
+}
+
+// Yeoju's two trains stop at opposite ends of one island. Its stairs
+// and covered access stay in the middle when the direction changes.
+export function platformAccess(c:Course,st:Platform){
+  return c.line.code==='Kh'&&st.stop.code==='K420'?
+    (platformEnd(c,st,-1)+platformEnd(c,st,1))/2:st.d
+}
 
 export const headWidth=.067
 export const railCentre=(gauge:number)=>(gauge+headWidth)/2
@@ -33,7 +58,7 @@ export function switches(b:Batch,a:number,z:number,gap:Axis,siding:Axis){
   for(const st of c.stations){
     if(!st.siding)continue
     for(const side of [-1,1]){
-      const d=st.d+side*(st.half+164)
+      const d=platformEnd(c,st,side)+side*164
       if(d<a||d>=z||Math.abs(siding(d))>.01)continue
       const end=d-side*140
       if(Math.abs(siding(end))<2)continue

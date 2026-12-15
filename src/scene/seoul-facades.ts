@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {Batch,random,tint} from './geometry.ts'
 import {onStreet} from './street-finish.ts'
-import {estates,ichonEstate,officeCrown,pavement,ridgeRoof,skylineFog,towerType} from './seoul-landmarks.ts'
+import {dragonCity,estates,hotelTrim,ichonEstate,officeCrown,pavement,ridgeRoof,ruralRoof,skylineFog,towerType,yeoncheonForm} from './seoul-landmarks.ts'
 import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import type {Clearance} from './clearance.ts'
@@ -11,7 +11,7 @@ import {canvasMap,type LightMode,type Surfaces} from './materials.ts'
 // fields are OSM building use, above-ground storeys, 동 number and offsets.
 export type SeoulBlock=[x:number,z:number,w:number,l:number,yaw:number,h:number,kind?:number,floors?:number,number?:number,outline?:number[]]
 const awning=new T.BoxGeometry()
-const balcony=0,stairs=1,glass=2,brick=3,shops=4,storage=5,end=6,labels=7,bronze=8
+const balcony=0,stairs=1,glass=2,brick=3,shops=4,storage=5,end=6,labels=7,bronze=8,blueGlass=9
 export const mirrorLayer=6
 // A pair of bent, intersecting crowns per instance. Glazing the entire cutout
 // with one face normal made backlit leaves appear as solid black rectangles.
@@ -197,11 +197,11 @@ export function seoulFacade(kit:Surfaces,mode:LightMode){
   if(!tex){tex=sheets(kit);textures.set(kit,tex)}
   const mat=new T.MeshStandardMaterial({map:tex.albedo,vertexColors:true,roughness:.74,
     emissiveMap:tex.emission,emissive:0xffffff,emissiveIntensity:mode==='day'?0:mode==='dusk'?.67:1.72})
-  mat.customProgramCacheKey=()=> 'seoul-blocks-v2'
+  mat.customProgramCacheKey=()=> 'seoul-blocks-v3'
   mat.onBeforeCompile=shader=>{
     shader.vertexShader='attribute float sheet; varying vec2 region; varying float solarGlass;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
-      solarGlass=sheet>7.5?clamp(.45+position.y*.0021,0.,1.):0.;
+      solarGlass=sheet>8.5?-1.:sheet>7.5?clamp(.45+position.y*.0021,0.,1.):0.;
       region=sheet>7.5?vec2(2.,0.):vec2(mod(sheet,4.),floor(sheet*.25));
     `)
     shader.fragmentShader='varying vec2 region; varying float solarGlass;\n'+shader.fragmentShader
@@ -225,6 +225,8 @@ export function seoulFacade(kit:Surfaces,mode:LightMode){
           // office blinds are only faintly visible through its coating.
           float band=fract(vMapUv.y*8.);
           facade.rgb=facade.rgb*.135+vec3(solarGlass*(.56+.23*band));
+        }else if(solarGlass<0.){
+          facade.rgb=mix(facade.rgb,vec3(.21,.235,.265),.70);
         }
         diffuseColor*=facade;
       `)
@@ -312,10 +314,13 @@ export class SeoulBlocks extends Batch{
     if(x===-1868&&z===4557)return this.saenamteo(ground,mode)
     const rng=random(Math.imul(x,7819)^Math.imul(z,46187))
     const area=w*l
-    const h=known||Math.round(use===3?8+rng()*4:Math.min(38,4+rng()*Math.sqrt(area)*.54))
+    const rural=yeoncheonForm(row)
+    const h=rural?.height??(known||Math.round(use===3?8+rng()*4:Math.min(38,4+rng()*Math.sqrt(area)*.54)))
     const apt=use===1||!use&&h>28&&Math.max(w,l)>2*Math.min(w,l)
     const office=!apt&&(use===2||h>=27)
-    const floors=levels||Math.max(1,Math.round(h/(office?4:3)))
+    const hotel=use===2?dragonCity(x,z):undefined
+    const bridge=hotel==='bridge'
+    const floors=bridge?4:rural?.shed?1:levels||Math.max(1,Math.round(h/(office?4:3)))
     const top=ground+h
     const styleSeed=(Math.imul(x>>6,4193)^Math.imul(z>>6,9209))>>>0
     const estate=apt?ichonEstate(x,z):undefined
@@ -323,7 +328,7 @@ export class SeoulBlocks extends Batch{
     const accent=estate!==undefined?[0x71868b,0x5f8b83,0x8897ab,0x83a46a][estate]:
       [0x8ea0ac,0xa38172,0x627d85,0x7e8685,0x9a8a6d][styleSeed%5]
     const modern=apt&&h>65&&styleSeed%3!==2
-    const retail=!apt&&use!==3&&h>5&&h<=26&&area>=115
+    const retail=!rural&&!hotel&&!apt&&use!==3&&h>5&&h<=26&&area>=115
     const fascia=(Math.imul(x,7573)^Math.imul(z,179))&7
     const c=Math.cos(angle),s=Math.sin(angle)
     const outline:T.Vector2[]=[]
@@ -338,6 +343,7 @@ export class SeoulBlocks extends Batch{
       [0xe0d9ce,0xe7d2bd,0xe4e7eb,0xdadbdc])[Math.floor(rng()*4)])
     const roof=new T.Color((office?[0x73777d,0x7e8187,0x858781]:[0x507c70,0x767e7a,0x847c76,0x648d83])[styleSeed%(office?3:4)])
     if(crown)color.set(crown==='parc'?0xacc6d3:crown==='conrad'?0x8b9caa:0xe3f1ff)
+    if(hotel)color.set(hotel==='bands'?0xe7f6ff:0xb4cce5)
     if(estate!==undefined)color.set([0xf6f5ea,0xe3efe7,0xf5e9d8,0xf8efd9][estate])
     const plinth=new T.Color(apt?0x8b857d:0x6f6c67)
     const signs=new T.Color(0xffffff)
@@ -346,9 +352,11 @@ export class SeoulBlocks extends Batch{
       const a=outline[i],b=outline[(i+1)%outline.length]
       const length=a.distanceTo(b),dx=(b.x-a.x)/length,dz=(b.y-a.y)/length
       if(!length)continue
-      if(land&&length>=5&&h>6)this.contact(land,a,b,dx,dz,h)
+      if(!bridge&&land&&length>=5&&h>6)this.contact(land,a,b,dx,dz,h)
       const side=apt&&length<Math.min(16,Math.max(w,l)*.55)&&Math.abs(dx*c+dz*s)<.64
-      const style=side?end:apt?(modern&&i%3===1?shops:dx>0?balcony:stairs):use===3?storage:office?glass:h<14&&area<300?brick:shops
+      const style=rural?(rural.shed?storage:brick):side?end:apt?(modern&&i%3===1?shops:dx>0?balcony:stairs):use===3?storage:office?glass:h<14&&area<300?brick:shops
+      const daelim=estate===0&&style===stairs
+      const cores=daelim?(number===101?2:number===102?4:3):Math.max(1,Math.round(length/19))
       const units=Math.max(1,Math.round(length/(style===stairs?8:style===glass?7.4:6.2)))
       const u=Math.floor(rng()*4)*.25,v=Math.floor(rng()*8)*.125
       const wall=(ax:number,az:number,bx:number,bz:number,y:number,high:number,style:number,
@@ -362,9 +370,41 @@ export class SeoulBlocks extends Batch{
       // beneath each edge. Neither the hillside nor a tunnel floor is flat.
       let base=foot?Math.min(ground,foot[i],foot[(i+1)%foot.length])-2:ground-15
       if(land)for(let d=8;d<length;d+=12)base=Math.min(base,pavement(land,a.x+d*dx,a.y+d*dz)-2)
-      const skirt=ground+Math.min(h*.1,.68)
-      wall(a.x,a.y,b.x,b.y,skirt,top,style,u,u+units*.25,v,v+floors*.125,color,.5)
-      wall(a.x,a.y,b.x,b.y,Math.max(clear,base),skirt,end,0,.125,0,.125,plinth,.34)
+      const skirt=ground+(bridge?110:Math.min(h*.1,.68))
+      if(daelim){
+        // Ichon Daelim's rail-facing elevation has broad white piers,
+        // brown lower floors and green heads above the stair windows.
+        // https://v.daum.net/v/20180601094405539
+        const step=(top-skirt)/floors,span=length/cores
+        const brown=new T.Color(0xbd9a85),lime=new T.Color(0xb8cb8e)
+        for(let j=0;j<cores;j++){
+          const panel=(from:number,to:number,type:number)=>{
+            const start=(j+from)*span,stop=(j+to)*span
+            const strip=(lo:number,hi:number,tone:T.Color)=>{
+              wall(a.x+dx*start,a.y+dz*start,a.x+dx*stop,a.y+dz*stop,
+                skirt+lo*step,skirt+hi*step,type,u+j*.25,u+(j+1)*.25,v+lo*.125,v+hi*.125,tone,lo?.95:.62)
+            }
+            strip(0,3,brown)
+            strip(3,floors-4,color)
+            strip(floors-4,floors,type===stairs?lime:color)
+          }
+          panel(0,.14,balcony)
+          panel(.14,.36,end)
+          panel(.36,.64,stairs)
+          panel(.64,.86,end)
+          panel(.86,1,balcony)
+          if(near)for(const f of [.245,.755]){
+            const offset=(j+f)*span
+            for(let k=0;k<floors;k++){
+              const y=skirt+(k+.57)*step
+              this.block('paint',a.x+dx*offset-dz*.08,y,a.y+dz*offset+dx*.08,.76,.51,.12,0x405159,-Math.atan2(dz,dx))
+            }
+          }
+        }
+      }else if(hotel==='fins'&&(w>40?dz<-.9:dz>.9)){
+        wall(a.x,a.y,b.x,b.y,skirt,top,end,0,.25,0,.125,new T.Color(0xede4cd),.87)
+      }else wall(a.x,a.y,b.x,b.y,skirt,top,hotel?blueGlass:style,u,u+units*.25,v,v+floors*.125,color,.5)
+      if(!bridge)wall(a.x,a.y,b.x,b.y,Math.max(clear,base),skirt,end,0,.125,0,.125,plinth,.34)
       const streetSide=near&&onStreet(this.kit,(a.x+b.x)*.5-3.8*dz,(a.y+b.y)*.5+3.8*dx,3.1)
       if(near&&retail&&length>7&&(i%2===0||streetSide)){
         const width=Math.min(9.8,length*.84),left=(length-width)*.5
@@ -430,9 +470,9 @@ export class SeoulBlocks extends Batch{
         for(let j=1;j<floors;j++)this.block('paint',a.x+dx*.88-dz*.43,ground+(j+.48)*h/floors,a.y+dz*.88+dx*.43,.68,.93,.08,0x293c4b,yaw)
       }
       if(near&&apt&&length>13&&h>18){
-        const n=Math.max(1,Math.round(length/19))
+        const n=cores
         const yaw=-Math.atan2(dz,dx)
-        if(estate!==undefined){
+        if(estate!==undefined&&!daelim){
           // The long slabs beside the north abutment have projecting
           // floor edges, with alternating recessed stair / gallery bays.
           const mx=(a.x+b.x)/2,mz=(a.y+b.y)/2
@@ -453,7 +493,13 @@ export class SeoulBlocks extends Batch{
           const mid=(j+.5)*length/n
           const mx=a.x+dx*mid,mz=a.y+dz*mid
           if(style===stairs){
-            this.block('base',mx-dz*.61,ground+h*.5,mz+dx*.61,2.45,h+1.1,1.42,color,yaw)
+            if(daelim){
+              for(const sign of [-1,1]){
+                const d=sign*length/n*.14
+                this.block('base',mx+dx*d-dz*.21,ground+h*.5,mz+dz*d+dx*.21,.34,h,.64,color,yaw)
+                this.block('base',mx+dx*d-dz*.31,top-5,mz+dz*d+dx*.31,.54,10,.86,0x9eb671,yaw)
+              }
+            }else this.block('base',mx-dz*.61,ground+h*.5,mz+dx*.61,2.45,h+1.1,1.42,color,yaw)
             this.block('base',mx+dz*.7,top+1.34,mz-dx*.7,4.3,3.5,5.1,0xafb4ae,yaw)
             this.block('base',mx+dz*.7,top+3.13,mz-dx*.7,4.6,.27,5.5,0x5c6b6c,yaw)
             if(!onStreet(this.kit,mx-2.1*dz,mz+2.1*dx,.7)&&!land!.onTrack(mx,mz,6.2,6.2,-yaw)){
@@ -468,7 +514,7 @@ export class SeoulBlocks extends Batch{
           }
         }
       }
-      if(near&&length>6){
+      if(near&&!rural&&length>6){
         this.block('base',(a.x+b.x)/2,top+.14,(a.y+b.y)/2,length+.21,.36,.44,color,-Math.atan2(dz,dx))
       }
     }
@@ -478,17 +524,19 @@ export class SeoulBlocks extends Batch{
       if(!ring)this.idx.push(k,k+1,k+2,k,k+2,k+3)
       else for(const face of T.ShapeUtils.triangulateShape(outline,[]))this.idx.push(k+face[0],k+face[1],k+face[2])
     }
-    if(near&&!ring&&w>7&&l>6){
+    if(near&&!ring&&!hotel&&!rural&&estate!==0&&w>7&&l>6){
       this.block('base',x,top+1.2,z,Math.min(6,w*.34),2.65,Math.min(6,l*.45),0xa4a29c,-angle)
       for(let i=0;i<Math.min(3,w/8);i++){
         const offset=i*1.58-w*.23
         this.block('base',x+c*offset-s*l*.31,top+.58,z+s*offset+c*l*.31,1.36,1.18,.75,0xd4d5ce,-angle)
       }
     }
-    if(h>65){
+    if(h>65&&!bridge){
       this.block('red',outline[0].x,top+.53,outline[0].y,.68,.58,.68,0xff6561)
     }
     if(estate===0)ridgeRoof(this,row,top)
+    if(rural)ruralRoof(this,row,top,rural.spans,rural.shed)
+    if(hotel)hotelTrim(this,row,ground)
     if(crown)officeCrown(this,row,ground,mode)
   }
   // Saenamteo Memorial Catholic Church. Five rising hip roofs, with the

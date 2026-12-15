@@ -2,6 +2,10 @@ import * as T from 'three'
 import {Batch,random,tint,type ProfilePoint} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
 import type {Course} from '../course.ts'
+import type {SeoulLand} from './seoul-land.ts'
+
+// Track batches can be built before the closest road tile is visible.
+export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>>()
 
 // Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
 // estimated fractions of each station interval. Side is relative to that
@@ -75,9 +79,10 @@ export function barriers(c:Course,a:number,z:number){
   const sign=c.layoutSign((a+z)/2)*(forward?1:-1)
   const at=(f:number)=>p.d+(q.d-p.d)*(forward?f:1-f)
   return runs.flatMap(([start,end,side,style])=>{
-    const u=Math.max(a,at(forward?start:end),p.d+p.half+6)
-    const v=Math.min(z,at(forward?end:start),q.d-q.half-6)
-    return v>u?[{a:u,z:v,side:side*sign,style}]:[]
+    const first=Math.max(at(forward?start:end),p.d+p.half+6)
+    const last=Math.min(at(forward?end:start),q.d-q.half-6)
+    const u=Math.max(a,first),v=Math.min(z,last)
+    return v>u?[{a:u,z:v,side:side*sign,style,first,last}]:[]
   })
 }
 
@@ -108,10 +113,23 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
   const x=(d:number)=>axis(d)+side*3.36
   const sweep=(key:string,p:ProfilePoint[],color:number)=>b.sweep(key,a,z,p,color,2.6,2,x)
   sweep('cement',[[-.17,-1.58,.28],[-.17,.28,.72],[.17,.28],[.17,-1.58,.28]],0xa49c8f)
+  // Align panel joints to the wall, not the 60 m streaming boundaries.
+  const joints=(pitch:number,draw:(d:number)=>void)=>{
+    const count=Math.ceil((run.last-run.first)/pitch),span=(run.last-run.first)/count
+    for(let i=Math.max(0,Math.floor((a-run.first)/span));i<=count;i++){
+      const d=i===count?run.last:run.first+i*span
+      if(d>z||d===z&&z<run.last)break
+      if(d>=a)draw(d)
+    }
+  }
   if(style==='concrete'){
-    sweep('cement',[[-.15,.21],[-.15,2.17],[.15,2.17],[.15,.21]],0xb0aea4)
-    sweep('steel',[[-.175,2.13],[-.175,2.21],[.175,2.21],[.175,2.13]],0x757775)
-    for(let d=Math.ceil(a/4)*4;d<z;d+=4)b.box('base',d,x(d),1.18,.31,1.87,.028,0x777773)
+    // vVKWyFbRGKY 9030 s: plain cast faces, recessed joints and a
+    // projecting coping on both sides of the Yeoncheon approach.
+    const profile:ProfilePoint[]=[[-.15,.25,.57],[-.15,.53,.82],[-.15,2.01],[-.15,2.13,.72],
+      [.15,2.13,.72],[.15,2.01],[.15,.53,.82],[.15,.25,.57]]
+    b.sweep('cement',a,z,profile,0xb8b8ae,2.6,1.1,x,d=>.95+.04*Math.sin(d*.57)+.024*Math.cos(d*3.1))
+    sweep('cement',[[-.19,2.1,.57],[-.19,2.21],[-.16,2.235],[.16,2.235],[.19,2.21],[.19,2.1,.57]],0xc7c7bb)
+    joints(4,d=>b.box('base',d,x(d),1.18,.316,1.87,.029,0x767778))
     return
   }
   const color={grey:0xb8b6ac,sand:0xc5af91,mint:0x468d74,glass:0xb1b6b4}[style]
@@ -130,16 +148,17 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
   panel(.25,limit-.25,color)
   if(upper<top)panel(upper,top-upper,0x6eaa54)
   if(limit<top){
-    if(!b.kit.has('acrylic'))b.kit.set('acrylic',new T.MeshStandardMaterial({opacity:.39,transparent:true,roughness:.19,metalness:.21,depthWrite:false}))
+    if(!b.kit.has('acrylic'))b.kit.set('acrylic',new T.MeshStandardMaterial({opacity:.27,transparent:true,roughness:.19,metalness:.21,depthWrite:false}))
     sweep('acrylic',[[0,limit],[0,upper]],0x7d9f9e)
     for(const y of [limit,upper])sweep('base',[[-.05,y-.04],[-.05,y],[.05,y],[.05,y-.04]],0x7d8381)
   }
   sweep('base',[[-.093,top-.085],[-.093,top],[.093,top],[.093,top-.085]],0x676968)
-  for(let d=Math.ceil(a/3)*3;d<z;d+=3){
-    b.box('base',d,x(d),top/2,.174,top+.015,.103,0x777d78)
+  joints(3,d=>{
+    b.box('base',d,x(d),top/2,.174,top+.015,.103,0x676b69)
     b.box('steel',d,x(d)-side*.087,top/2,.025,top,.137,0x989e99)
     b.box('steel',d,x(d),.32,.255,.09,.26,0x605e57)
-  }
+    if(limit<top)b.box('rubber',d,x(d),(upper+limit)/2,.037,upper-limit,.183,0x414544)
+  })
 }
 
 function blades(){
@@ -183,35 +202,50 @@ export function grassClump(b:Batch,d:number,x:number,y:number,height:number,rng:
 }
 
 export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>number){
-  const runs=barriers(b.course,a,z).filter(run=>!run.side||run.side===side)
-  for(const run of runs)barrier(b,run,side,axis)
+  const runs=barriers(b.course,a-3,z+3).filter(run=>!run.side||run.side===side)
+  for(const run of runs)if(run.a<z&&run.z>a)
+    barrier(b,{...run,a:Math.max(a,run.a),z:Math.min(z,run.z)},side,axis)
   // Brambles on the cut slope outside the fence. Leave access to the
   // drainage walk and avoid shrubs poking through acoustic glazing.
-  const scrub=random(Math.floor(a*211)-side*981)
-  // Dense runs between the breaks in the fields in vVKWyFbRGKY.
-  // Measure from Yeoncheon irrespective of travel direction.
-  const p=b.course.before((a+z)/2),q=b.course.stations[p.index+1]
+  // Sample in fixed slots from the same station in both directions.
+  // A skipped plant must not shift all its neighbours when a section reloads.
+  const c=b.course,p=c.before((a+z)/2),q=c.stations[p.index+1]
   const north=p.stop.name==='연천'&&q.stop.name==='전곡'?p:q.stop.name==='연천'&&p.stop.name==='전곡'?q:undefined
-  for(let d=a+scrub()*4;d<z;d+=1.1+scrub()*2){
-    if(!b.kit.has('Seoul foliage')||runs.some(r=>d>r.a-2&&d<r.z+2))continue
+  const land=vergeLand.get(c),origin=c.dir>0?p.d:q.d
+  const bank=side*c.layoutSign((a+z)/2)*c.dir
+  const start=Math.min((a-origin)*c.dir,(z-origin)*c.dir)
+  const finish=start+z-a
+  if(b.kit.has('Seoul foliage'))for(let i=Math.floor(start/2.1);i*2.1<finish;i++){
+    const scrub=random(Math.imul(i,2654435761)+bank*981)
+    const s=(i+.1+scrub()*.8)*2.1,d=origin+c.dir*s
+    if(d<a||d>=z||runs.some(r=>d>r.first-3&&d<r.last+3))continue
     const f=north?Math.abs(d-north.d)/(q.d-p.d):0
+    // vVKWyFbRGKY 8760–8970 s. Open views across the paddies between
+    // two denser patches. Cover and station fractions are estimates.
     const dense=f>.24&&f<.43||f>.8&&f<.91
-    if(Math.sin(d*.066+side*3)+Math.sin(d*.31+side)*.39<scrub()*.88-(dense?.68:0))continue
-    const offset=4.4+scrub()*.55
-    const shrub=b.coord(d,axis(d)+side*offset,-1.46-(offset-4.5)*.77)
-    tree(b,shrub.x,shrub.y,shrub.z,1.72+scrub()*1.94,scrub,2.55+scrub()*1.56,true)
-    if(dense&&scrub()<.65){
-      const reach=5.1+scrub()*.53
-      const outer=b.coord(d,axis(d)+side*reach,-1.64-(reach-4.8)*1.525)
-      tree(b,outer.x,outer.y,outer.z,3.6+scrub()*2.3,scrub,3.5+scrub()*1.15,true)
+    const threshold=dense?-.5:north?.54:.19
+    if(Math.sin(s*.066+bank*3)+Math.sin(s*.31+bank)*.39<scrub()*.88+threshold)continue
+    const plant=(offset:number,height:number,width:number)=>{
+      // Same two straight grades as the open bank in way.ts.
+      const y=offset<4.8?-.48-(offset-3.06)*1.16/1.74:-1.64-(offset-4.8)*6.56/4.3
+      const pt=b.coord(d,axis(d)+side*offset,y)
+      const salt=scrub()*4294967296
+      if(land&&!land.plantingClear(pt.x,pt.z,width))return
+      tree(b,pt.x,pt.y,pt.z,height,random(salt),width,true)
     }
+    plant(4.43+scrub()*.53,1.6+scrub()*1.92,1.72+scrub()*1.3)
+    if(dense&&scrub()<.53)plant(5.21+scrub()*.64,3.2+scrub()*2.3,2.5+scrub()*1.5)
   }
   const rng=random(Math.floor(a*7919)+side*377)
   for(let d=a+rng();d<z;d+=.27+rng()*.8){
     const patch=.49+.26*Math.sin(d*.47+side)+.31*Math.sin(d*.124+side*2)
     if(rng()>patch)continue
-    const u=2.97+rng()*.72
-    grassClump(b,d,axis(d)+side*u,-.48-Math.max(0,u-3.06)*.67,.13+patch*rng()*.66,rng)
-    if(rng()<.44)grassClump(b,d,axis(d)+side*(1.99+rng()*.29),-.35,.09+rng()*.18,rng)
+    const wall=runs.some(r=>d>=r.a&&d<=r.z)
+    const u=2.97+rng()*(wall?.13:.72)
+    grassClump(b,d,axis(d)+side*u,-.48-Math.max(0,u-3.06)*.67,.13+patch*rng()*(wall?.16:.66),rng)
+    if(rng()<.44){
+      const inner=1.99+rng()*.29
+      grassClump(b,d,axis(d)+side*inner,-.31-(inner-1.72)*.13/.81,.09+rng()*.18,rng)
+    }
   }
 }

@@ -1,11 +1,36 @@
 import {clamp,mix,smoothstep} from '../lines.ts'
 import type {Course,HanCrossing} from '../course.ts'
 
-// Local cross section of the six mapped bridge ways, east to west.
-// OSM ways 298992058,311747034,311747058,37928390,315423454,299211069.
-// B departs from A on the north bank. A single fixed parallel offset
-// cannot represent these spans or the train on either Gyeongin express.
-const spread=[[0,14.8],[.134,16.3],[.311,34.5],[.429,44.7],[.673,54],[1,57.8]]
+// Sections across K1 fast, K1 and K1S limited in seoul.json, projected
+// normal to the outbound D track. Metres from its north abutment, then
+// offsets east to west: B, A, D (down/up), C (down/up). OSM ways
+// 298992058,311747034,311747058,37928390,315423454,299211069.
+// The six roads bunch up before crossing the north bank. On the south
+// bank A first diverges from D and then converges sharply towards it.
+const sections=[
+  [-500,-10.3,-5.2,0,5.7,15.2,22.6],
+  [-450,-10.8,-5.4,0,6.4,11.3,16.8],
+  [-300, -8.3,-3.9,0,4.0, 8.6,13.1],
+  [-200, -9.0,-4.5,0,4.4, 9.0,13.5],
+  [-100,-12.5,-8.5,0,4.2,13.5,17.6],
+  [   0,-14.8,-10.3,0,4.4,17.1,21.1],
+  [ 150,-16.7,-12.6,0,4.4,19.3,23.4],
+  [ 340,-33.8,-15.7,0,4.4,21.9,26.2],
+  [ 475,-44.2,-17.8,0,4.4,23.8,28.2],
+  [ 750,-53.7,-22.2,0,4.4,27.6,32.3],
+  [1111,-57.5,-28.2,0,4.4,32.3,37.4],
+  [1161,-59.5,-31.8,0,4.5,30.1,35.6],
+  [1211,-58.2,-33.6,0,4.6,28.7,34.2],
+  [1261,-54.0,-34.0,0,4.8,24.4,29.4],
+  [1311,-45.4,-30.9,0,4.1,19.5,24.4],
+  [1361,-36.7,-27.8,0,4.1,17.1,21.8],
+  [1411,-29.9,-22.5,0,4.6,17.0,21.7],
+  [1461,-25.7,-16.9,0,4.9,17.1,21.8],
+  [1511,-24.4,-14.9,0,4.5,16.7,21.2]
+]
+// On the curve the same cross section 300 m past D's south abutment
+// lies farther along the outside roads than the inside ones.
+const southRun=[332,319,300,296,287,284]
 export function hanPosition(h:HanCrossing,d:number){
   return (d-h.north)/(h.south-h.north)
 }
@@ -23,29 +48,31 @@ export function hanLayout(c:Course,d:number){
   if(!h)return
   const y=(d-h.yongsan)*c.dir,n=(d-h.noryangjin)*c.dir
   if(y< -650||n>460)return
-  const t=clamp(hanPosition(h,d),0,1)
-  let i=1
-  while(spread[i][0]<t)i++
-  const [a,x]=spread[i-1],[b,z]=spread[i]
-  const express=mix(x,z,(t-a)/(b-a))
+  const t=hanPosition(h,d)
   const pair=h.road==='main'?4:h.road==='local'?2:0
-  const pos=[-express,-10.3-18.1*t,0,4.4-.36*t,17.3+14.9*t,21.2+16*t]
-  const isNorth=t===0
+  const road=pair+(c.dir===1?0:1)
+  const m=t<0?(d-h.north)*c.dir:t>1?1111+(d-h.south)*c.dir*300/southRun[road]:1111*t
+  let i=1
+  while(i<sections.length-1&&sections[i][0]<m)i++
+  const a=sections[i-1],b=sections[i]
+  const f=clamp((m-a[0])/(b[0]-a[0]),0,1)
+  const pos=(j:number)=>mix(a[j+1],b[j+1],f)
+  const isNorth=t<=0
   const yard=isNorth?y:n
   // The unmapped ladder among the platform faces is illustrative.
-  const blend=smoothstep(116,isNorth?Math.abs(h.north-h.yongsan)-35:Math.abs(h.south-h.noryangjin)-30,isNorth?yard:-yard)
+  const blend=smoothstep(116,isNorth?495:260,isNorth?yard:-yard)
   const fade=1-smoothstep(146,isNorth?624:441,Math.max(0,isNorth?-yard:yard))
   const gauge=noryangjin[pair+1]-noryangjin[pair]
   const approach=isNorth?11.94-8.08*smoothstep(105,216,Math.abs(yard)):mix(3.86,gauge,fade)
-  const gap=mix(approach,pos[pair+1]-pos[pair],blend)
+  const gap=mix(approach,pos(pair+1)-pos(pair),blend)
   const centre=c.dir*gap/2
-  const shift=(pos[pair]+pos[pair+1])/2
-  const positions=pos.map((u,j)=>{
-    if(j===pair||j===pair+1)return gap*((j-pair)===(c.dir===1?0:1)?0:1)
+  const shift=(pos(pair)+pos(pair+1))/2
+  const positions=noryangjin.map((_,j)=>{
+    if(j===pair||j===pair+1)return j===road?0:gap
     const side=j<pair?-1:1,step=j<pair?pair-j:j-pair-1
     const far=isNorth?[10,22,26,38][step-1]:Math.abs(noryangjin[j]-noryangjin[pair]-gauge/2)
     const station=side*mix(gap/2,far,fade)
-    return (centre+mix(station,u-shift,blend))*c.dir
+    return (centre+mix(station,pos(j)-shift,blend))*c.dir
   })
   return {positions,pair,gap,y}
 }

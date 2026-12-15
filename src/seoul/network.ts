@@ -76,7 +76,10 @@ function openAir(line:string,code:string,name:string){
 const crossings:Record<string,[number,number]>={
   '용산 노량진':[.309,.72],'강변 잠실나루':[.19,.78],'당산 합정':[.17,.71],
   '팔당 운길산':[.8,.92],'운길산 양수':[.21,.74],'청라국제도시 영종':[.22,.67],
-  '가평 굴봉산':[.09,.31],'옥수 압구정':[.08,.64],'이촌 동작':[.39,.89],'자양 청담':[.07,.45]
+  // OSM ways 634647642 / 273311554 and 634647657 / 591313380 include
+  // the dry approach. Allow for spans() extending each end by 20.4 m
+  // and stop short of the nearer tunnel mouth on the reverse track.
+  '가평 굴봉산':[.083,.424],'옥수 압구정':[.08,.64],'이촌 동작':[.39,.89],'자양 청담':[.07,.45]
 }
 function trace(legs:XY[][]){
   const path:Point[]=[],distances=[0]
@@ -97,6 +100,20 @@ function trace(legs:XY[][]){
 }
 function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:boolean,type?:string):Track{
   const {path,distances}=trace(legs)
+  // At Yeoju the mapped stop nodes are near opposite ends of the
+  // island. Locate the formation centres with room for the leading cab.
+  // Moving the first point changes chainage for every subsequent point.
+  if(line.code==='Kh'){
+    const inbound=dir===1
+    const end=inbound?path.at(-1)!:path[0]
+    const inner=inbound?path.at(-2)!:path[1]
+    const move=inbound?15.2:-11.45
+    const fraction=move/Math.hypot(inner[0]-end[0],inner[1]-end[1])
+    end[0]+=fraction*(inner[0]-end[0])
+    end[1]+=fraction*(inner[1]-end[1])
+    for(let j=inbound?path.length-1:1;j<path.length;j++)path[j][2]-=move
+    for(let j=inbound?distances.length-1:1;j<distances.length;j++)distances[j]-=move
+  }
   const markers=distances.slice()
   const labels=dir===1?line.stops:line.stops.toReversed()
   // A stop_position at the leading end of a train is not the centre of

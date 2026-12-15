@@ -1,8 +1,10 @@
 import * as T from 'three'
 import {Batch,random} from './geometry.ts'
+import type {Course} from '../course.ts'
 import type {Clearance} from './clearance.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import {tree} from './seoul-facades.ts'
+import {fixtures} from './road-crossing.ts'
 import {lanes,type TrafficLane} from './road-traffic.ts'
 
 import {asphalt,sidewalk,marking,streetMaterials,StreetSigns,lampPool,indexStreets,onStreet} from './street-finish.ts'
@@ -41,6 +43,23 @@ function roadLevel(land:SeoulLand,x:number,z:number,width:number,grove:Batch){
   }
   return level
 }
+
+// OSM 315423463/1506939316 (Ichon-ro) and 315423445 (Noryangjin-ro
+// 17-gil). The DEM contains the rail cut. The generic 3.8 m lift leaves
+// gaps when the centre segments are rejected by railway clearance.
+// Estimate a shared deck height above the portals and taper to road grade
+// using the existing ramp weights at each node, even across tile borders.
+export function hanOverpass(c:Course,x:number,z:number,lift:number){
+  const h=c.track.han
+  if(!h||!lift)return
+  // Start the descent beyond the outer running tracks, while still
+  // on the long approach spans. Horizontal distances are map estimates.
+  if(x>=-1840&&x<=-1680&&z>=4522&&z<=4658)
+    return c.frame(h.north-c.dir*177).y+9.6-.14*Math.max(0,-1808-x,x+1751)
+  if(x>=-3018&&x<=-2787&&z>=5603&&z<=5737)
+    return c.frame(h.south+c.dir*350).y+9.6-.14*Math.max(0,-2960-x,x+2891)
+}
+
 export class RoadTile{
   private rows:number[][]
   private signs:StreetSigns
@@ -65,7 +84,11 @@ export class RoadTile{
     const length=Math.hypot(u-x,v-z)
     if(length<1)return
     const dx=(u-x)/length,dz=(v-z)/length,cx=(x+u)*.5,cz=(z+v)*.5
-    const a=roadLevel(land,x,z,width,grove)+lift*.1,b=roadLevel(land,u,v,width,grove)+rise*.1
+    const startDeck=hanOverpass(grove.course,x,z,lift),endDeck=hanOverpass(grove.course,u,v,rise)
+    const overpass=bridge&&startDeck!==undefined&&endDeck!==undefined
+    const fromLevel=roadLevel(land,x,z,width,grove),toLevel=roadLevel(land,u,v,width,grove)
+    const a=startDeck===undefined?fromLevel+lift*.1:T.MathUtils.lerp(fromLevel,startDeck,lift/38)
+    const b=endDeck===undefined?toLevel+rise*.1:T.MathUtils.lerp(toLevel,endDeck,rise/38)
     const h=(a+b)*.5,yaw=Math.atan2(dx,dz)
     if(!bridge&&!freeway&&h<6.3&&land.water(cx,cz))return
     const roof=clearance.floor(cx,cz,width,length,-yaw)
@@ -83,15 +106,31 @@ export class RoadTile{
       mat.compose(p,rot,scale.set(w,d,(hi-lo)*Math.hypot(1,(b-a)/length)))
       batch.add(unit,material,mat,col)
     }
-    const overlap=.21+Math.min(width*.22,width*.5*Math.max(Math.abs(Math.tan(entry/2)),Math.abs(Math.tan(exit/2))))
+    const overlap=.21+Math.min(width*(overpass?.4:.22),width*.5*Math.max(Math.abs(Math.tan(entry/2)),Math.abs(Math.tan(exit/2))))
     const base=bridge?.7:Math.max(.7,h-land.ground(cx,cz)+.9)
     strip(0,-base*.5,width,base,bridge?0xe2e6e8:0xe6e6e5,-overlap,length+overlap,this.pavement,asphalt)
     if(width<6)return
+    const firstLane=this.traffic.length
     if(row.length>=12&&Math.abs(a-b)<length*.19&&land.ground(cx,cz)<h+.12){
       this.traffic.push(...lanes({x,z,a,b,length,dx,dz,width,forward,back,freeway:!!freeway,
         salt,entry,exit,offset:chain*.1}))
     }
-    if(bridge&&length>12){
+    if(overpass){
+      for(const q of [-width*.35,0,width*.35]){
+        strip(q,-1.11,.47,.91,0x4f615b,-overlap,length+overlap)
+        strip(q,-1.57,.77,.12,0x627770,-overlap,length+overlap)
+      }
+      // Place the cap on the nearest free part of this span. A long
+      // diagonal span can cross several of the six running lines.
+      for(const t of [.5,.18,.82]){
+        const p=at(t*length,0,0)
+        if(clearance.floor(p.x,p.z,width,5,-yaw)!==-Infinity)continue
+        const foot=Math.min(p.y-3,land.ground(p.x,p.z)-1)
+        this.pavement.block('cement',p.x,p.y-1.95,p.z,width-.46,.74,3.4,0x898880,yaw)
+        this.pavement.block('cement',p.x,(p.y-2.22+foot)/2,p.z,width*.58,p.y-2.22-foot,1.99,0x999994,yaw)
+        break
+      }
+    }else if(bridge&&length>12){
       const foot=Math.min(a,b,land.ground(cx,cz))
       if(h>foot+.79&&roof===-Infinity)
         this.pavement.block('base',cx,(h+foot-1)*.5,cz,width*.58,h-foot+.4,1.85,0xa29e95,yaw)
@@ -104,6 +143,14 @@ export class RoadTile{
     const crossingAt=centre*.1
     const pedestrian=crossing>0&&crossingAt>2.5
     const limit=pedestrian?Math.min(to,crossingAt-2.37):to
+    for(let i=firstLane;i<this.traffic.length;i++){
+      const lane=this.traffic[i]
+      if(speed)lane.speed=Math.min(lane.speed,speed/3.6)
+      if(!freeway&&!bridge&&!pedestrian&&width>=7){
+        if(lane.sign>0&&stop>=38)lane.stop=lane.offset+to-1.12
+        if(lane.sign<0&&start>=38)lane.stop=lane.offset+from+1.12
+      }
+    }
     const white=0xeae9df,yellow=0xe6ac27
     const paint=(q:number,y:number,w:number,color:number,lo=from,hi=limit)=>{
       if(hi-lo<.115)return
@@ -113,19 +160,33 @@ export class RoadTile{
     for(let i=1;i<n;i++){
       const q=(width-.62)*.5-i*pitch
       if(i===forward){
-        if(width>=10)for(const s of [-1,1])paint(q+s*.11,.029,.132,yellow)
-        else paint(q,.029,.146,yellow)
+        if(width>=10){
+          const hatched=pedestrian&&width>=14&&limit-from>13
+          const gap=hatched?.283:.113
+          for(const s of [-1,1])paint(q+s*gap,.029,.132,yellow)
+          if(hatched){
+            const skew=rot.clone().multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),.68))
+            for(let d=limit-2;d>from+.57;d-=1.24){
+              mat.compose(at(d,q,.031),skew,scale.set(.124,1,.87))
+              this.street.add(marking,'base',mat,yellow)
+            }
+          }
+        }else paint(q,.029,.146,yellow)
       }else if(busLane&&i===1){
         for(const s of [-1,1])paint(q+s*.128,.03,.138,0x288ada)
       }else{
         const period=freeway?12:8,phase=-((chain*.1)%period)
-        for(let t=phase;t<limit;t+=period)
-          paint(q,.028,.134,white,Math.max(from,t),Math.min(limit,t+period*.45))
+        const solid=pedestrian&&i<forward?Math.max(from,limit-10.8):limit
+        for(let t=phase;t<solid;t+=period)
+          paint(q,.028,.134,white,Math.max(from,t),Math.min(solid,t+period*.45))
+        if(solid<limit)paint(q,.028,.136,white,solid,limit-1.4)
       }
     }
     const seed=random(x*15471+z*671)
     const clear=(point:T.Vector3,gap:number)=>!onStreet(this.street.kit,point.x,point.z,gap)&&!land.onTrack(point.x,point.z,gap*2+1,gap*2+1,0)
-    const roadName=String(row[22]??''),english=String(row[23]??'')
+    const roadName=String(row[22]??'')
+    // Several OSM ways have the Korean name duplicated in name:en.
+    const english=String(row[23]??'')===roadName?'':String(row[23]??'')
     const atCrossing=pedestrian||stop>27
     const block=(pos:T.Vector3,w:number,h:number,d:number,color:number,key='base')=>{
       this.street.block(key,pos.x,pos.y,pos.z,w,h,d,color,yaw)
@@ -145,12 +206,21 @@ export class RoadTile{
       }else{
         strip(edge+sign*(side*.5+.1),-.19,side,.65,0xffffff,from,to,this.street,sidewalk)
         strip(edge+sign*.075,.07,.198,.236,0xc6c4bd,from,to)
-        if(side>2&&to-from>3)strip(edge+sign*1.61,.14,.27,.016,0xd4a545,from,to)
+        if(side>2&&to-from>3){
+          strip(edge+sign*1.61,.14,.27,.016,0xd4a545,from,to)
+          for(let d=from+3.75;d<to-1.25;d+=9.1){
+            // Cast-iron storm grates lie at the gutter, outside the edge stripe.
+            paint(edge-sign*.168,.031,.205,0x303034,d-.336,d+.336)
+            for(const dt of [-.24,-.079,.079,.24])
+              paint(edge-sign*.166,.034,.213,0x626368,d+dt-.028,d+dt+.028)
+          }
+        }
         if(pedestrian){
           const p=at(crossingAt,edge+sign*.78,.11)
           if(clear(p,.35)){
             strip(edge+.76*sign,-.18,1.59,.44,0xbcbcb3,crossingAt-2.09,crossingAt+2.09)
-            strip(edge+.66*sign,.065,.56,.031,0xecbb32,crossingAt-1.78,crossingAt+1.78)
+            strip(edge+.66*sign,.154,.56,.031,0xecbb32,crossingAt-1.78,crossingAt+1.78)
+            if(side>2)strip(edge+1.24*sign,.155,.68,.024,0xd5a536,crossingAt-.14,crossingAt+.14)
             for(const s of [-1,1]){
               const q=p.clone().addScaledVector(dir,1.63*s)
               q.y+=.33
@@ -208,11 +278,25 @@ export class RoadTile{
     // transverse stop lines, and yellow tactile paving behind the kerb.
     // https://go.seoul.co.kr/news/newsView.php?id=20251128500175
     if(pedestrian){
+      if(firstLane<this.traffic.length&&roof===-Infinity){
+        const point=at(crossingAt,0,0)
+        const signal={x:point.x,y:point.y,z:point.z,dx,dz,width,forward,back,divided,grade:(b-a)/length,
+          axis:Number(Math.abs(dx)<Math.abs(dz)),visible:this.street.group}
+        fixtures(this.street,signal)
+        for(let k=firstLane;k<this.traffic.length;k++){
+          const lane=this.traffic[k]
+          lane.crossing=signal
+          lane.stop=lane.offset+(lane.sign>0?limit-1.96:crossingAt+4.02)
+        }
+        if(back)paint(-(width-.62)*.5+back*pitch*.5,.061,back*pitch,white,crossingAt+3.38,crossingAt+3.81)
+      }
       for(let q=-width*.5+.67;q<width*.5-.4;q+=.9)
         paint(q,.063,.478,white,crossingAt-1.99,crossingAt+1.99)
       paint((width-.62)*.5-forward*pitch*.5,.06,forward*pitch,white,limit-1.64,limit-1.22)
+    }else if(stop>=38&&forward&&to-from>2&&!freeway&&!bridge){
+      paint((width-.62)*.5-forward*pitch*.5,.06,forward*pitch,white,to-.94,to-.55)
     }
-    if(start===27&&back)paint(-(width-.62)*.5+back*pitch*.5,.059,back*pitch,white,from+.66,from+1.06)
+    if((start===27||start>=38)&&back)paint(-(width-.62)*.5+back*pitch*.5,.059,back*pitch,white,from+.66,from+1.06)
     if(!bridge&&!freeway&&(atCrossing||turns||limit-from>29&&chain%1211<290)){
       for(let i=0;i<forward;i++){
         const q=(width-.62)*.5-(i+.5)*pitch
@@ -227,6 +311,12 @@ export class RoadTile{
           if(routes&4)symbol(turn,limit-5.45)
         }
         if(pedestrian&&limit-from>18)symbol(diamond,limit-14)
+        const busOnly=busLane&&i===0
+        if(limit-from>(pedestrian?25:17)&&(busOnly||speed&&speed<=80&&chain%1633<625)){
+          const t=limit-(pedestrian?21:12)
+          mat.compose(at(t,q,.051),rot,scale.set(busOnly?-2.52:-1.78,1,busOnly?-1.34:-3.21))
+          this.signs.surface(this.street,busOnly?'bus':'limit|'+speed,mat)
+        }
       }
     }
   }

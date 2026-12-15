@@ -3,6 +3,7 @@ import type {Course} from '../course.ts'
 import type {Batch} from './geometry.ts'
 import {sharedRoute} from '../seoul/track-spacing.ts'
 import {hanPosition} from './han.ts'
+import {platformReach} from './turnout.ts'
 
 // Common span grid for the station, open line and all Han River decks.
 // Approximate dimensions in metres. The contact shoe is modelled in
@@ -23,7 +24,10 @@ const copper=0x53433a,messenger=0x4a504f
 function attachment(c:Course,d:number,axis:number){
   if(c.track?.sections&&sharedRoute(c,d)){
     const s=-c.dir
-    return {offset:s*1.53,height:6.88,returnOffset:s*2.12}
+    // Jeongok–Yeoncheon cab views at 8810 and 8970 s show the upper
+    // suspension inboard and a second run outside the mast. Offsets estimated.
+    // https://www.youtube.com/watch?v=vVKWyFbRGKY&t=8970s
+    return {offset:s*1.53,height:6.88,returnOffset:s*(c.line.code.startsWith('K1')?3.04:2.12)}
   }
   // At a track fan, split the feed gradually with the second running rail.
   const side=2*Math.min(1,Math.max(0,axis/3.6))-1
@@ -123,9 +127,17 @@ function register(b:Batch,d:number,p:ReturnType<typeof overhead>,arm:number,heig
   b.box('base',d,x,top,.112,.091,.16,shade)
   b.box('base',d,arm,height,.112,.1,.13,shade)
 }
-function mast(b:Batch,d:number,x:number,top:number,metro:boolean){
+function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean){
   const leg=metro?.127:.174
-  b.box('cement',d,x,.096,.72,.99,.8,0xb7b4a6)
+  // The Yongsan fan sits on fill at -0.52, falling towards the shoulder.
+  // Bridge masts instead bolt through a shoe on the outer girder (top +0.396).
+  if(deck){
+    b.box('base',d,x,.48,.56,.2,.72,shade)
+    for(const side of [-1,1])b.box('base',d+side*.27,x,.382,.41,.44,.06,zinc)
+  }else{
+    const bottom=b.course.line.code.startsWith('K1')?-.81:-.399
+    b.box('cement',d,x,(.591+bottom)/2,.72,.591-bottom,.8,0xb7b4a6)
+  }
   b.box('base',d,x,.617,.62,.09,.6,shade)
   for(const s of [-1,1]){
     b.box('base',d,x+s*leg,(top+.65)/2,.075,top-.63,.24,zinc)
@@ -151,7 +163,7 @@ function mast(b:Batch,d:number,x:number,top:number,metro:boolean){
   b.box('base',d,x,1.67,.39,.51,.35,0x6e746d)
   for(let i=0;i<3;i++)b.box('paint',d,x,1.48+i*.17,.407,.074,.37,0xe4b642)
 }
-function headspan(b:Batch,d:number,left:number,right:number,y:number,metro:boolean){
+function headspan(b:Batch,d:number,left:number,right:number,y:number,metro:boolean,columns:number[]){
   const width=right-left,center=(left+right)/2,depth=width>21?.78:metro?.338:.48
   const count=Math.max(6,Math.ceil(width/(depth*1.9)))
   for(const side of [-1,1]){
@@ -162,26 +174,31 @@ function headspan(b:Batch,d:number,left:number,right:number,y:number,metro:boole
       b.rod('base',b.coord(at,x,j%2?y+depth:y),b.coord(at,x+width/count,j%2?y:y+depth),.024,zinc,.055)
     }
   }
-  for(const x of [left,right]){
-    const s=x===left?1:-1
+  for(const x of columns){
     b.box('base',d,x,y+depth/2,.33,depth+.1,.54,shade)
     // Knee braces connect the portal beam back to both faces of the mast.
-    for(const z of [d-.18,d+.18]){
+    for(const s of [-1,1])for(const z of [d-.18,d+.18]){
+      if(x===left&&s<0||x===right&&s>0)continue
       tube(b,z,x,y-.81,x+s*.78,y,.032,zinc)
       b.box('base',z,x+s*.75,y,.21,.121,.119,shade)
     }
   }
 }
-export function suspension(b:Batch,d:number,axis:number,s:number,top:number){
+export function suspension(b:Batch,d:number,axis:number,s:number,top:number,edge?:number){
   const p=overhead(b.course,d,axis),arm=p.x+s*1.05
+  const reach=edge===undefined ? .75 : Math.min(.75,(edge-arm)*s-.105)
+  const stay=arm+s*reach
+  // Light ribbed strings on the suspended arms above Line 1 platforms.
+  // https://commons.wikimedia.org/wiki/File:20250815_1호선_용산역_승강장.jpg
+  const ceramic=b.course.line.code.startsWith('K1')?0xdedfd4:porcelain
   // The beam carries an earthed drop tube. A separate short tension link
   // restrains its toe. The two insulated arms hold the catenary clear of it.
   tube(b,d,arm,top,arm,p.y+.34,.042,shade)
-  tube(b,d,arm+s*.75,top,arm,p.y+.45,.026,zinc)
+  tube(b,d,stay,top,arm,p.y+.45,.026,zinc)
   tube(b,d,arm,p.top,p.x-.18*s,p.top,.032,bright)
-  insulator(b,d,arm-s*.29,p.top,.34,s*Math.PI/2)
-  insulator(b,d,arm,top-.25,.34)
-  for(const x of [arm,arm+s*.75])b.box('base',d,x,top,.205,.1,.467,shade)
+  insulator(b,d,arm-s*.29,p.top,.34,s*Math.PI/2,ceramic)
+  insulator(b,d,arm,top-.25,.34,0,ceramic)
+  for(const x of [arm,stay])b.box('base',d,x,top,.205,.1,.467,shade)
   register(b,d,p,arm,p.y+.34)
   tube(b,d,p.feed,top,p.feed,p.height,.022,shade)
   const length=Math.max(.21,top-p.height-.04)
@@ -202,7 +219,8 @@ function bracket(b:Batch,d:number,axis:number,post:number,single=false){
     const width=diameter*(1-y/high*(single?.06:.29))+.034
     b.place(pole,'base',d,post,y,width,.046,width,shade)
   }
-  b.box('cement',d,post,.013,.596,.86,.635,0xa4a098)
+  const bottom=b.course.line.code.startsWith('K1')?-.81:-.417
+  b.box('cement',d,post,(.443+bottom)/2,.596,.443-bottom,.635,0xa4a098)
   b.box('base',d,post,.48,.51,.077,.55,shade)
   for(const x of [-.185,.185])for(const z of [-.213,.213])
     b.box('base',d+z,post+x,.545,.058,.072,.058,zinc)
@@ -229,6 +247,10 @@ function bracket(b:Batch,d:number,axis:number,post:number,single=false){
   insulator(b,d,p.feed,(p.height+high-.065)/2,high-p.height-.173,0,tint)
   b.box('base',d,p.feed,p.height,.122,.084,.124,zinc)
   if(single){
+    if(Math.abs(p.returnX-axis)>Math.abs(post-axis)){
+      band(p.returnY-.18)
+      tube(b,d,post,p.returnY-.51,p.returnX-.08*s,p.returnY-.18,.021,shade)
+    }
     tube(b,d,post,p.returnY-.18,p.returnX,p.returnY-.18,.029)
     tube(b,d,p.returnX,p.returnY-.18,p.returnX,p.returnY,.033,shade)
     insulator(b,d,p.returnX,p.returnY-.09,.145,0,tint)
@@ -244,15 +266,20 @@ export function support(b:Batch,d:number,rails:number[],left:number,right:number
   if(!b.course.line.train.wire)return
   const width=right-left
   const level=6.36
-  const c=b.course,station=c.nearest(d),open=Math.abs(station.d-d)>station.half+20
-  const live=Array.from(new Set(rails)).sort((a,b)=>a-b)
+  const c=b.course,station=c.nearest(d)
+  const open=Math.abs(station.d-d)>platformReach(c,station,d-station.d)+20
+  // Match the merge tolerance for the Han approach rails (way.ts).
+  const live:number[]=[]
+  for(const x of [...rails].sort((a,b)=>a-b)){
+    if(!live.length||x-live[live.length-1]>=.026)live.push(x)
+  }
   const han=c.track.han
+  const deck=!!han&&hanPosition(han,d)>=0&&hanPosition(han,d)<=1
   if(live.length===1&&c.track.sections&&sharedRoute(c,d)){
     bracket(b,d,live[0],c.dir===1?left:right,true)
     return
   }
-  if(open&&live.length===2&&width<11&&/^K[1c-fhi]/.test(c.line.code)&&
-    (!han||hanPosition(han,d)<0||hanPosition(han,d)>1)){
+  if(open&&live.length===2&&width<11&&/^K[1c-fhi]/.test(c.line.code)&&!deck){
     bracket(b,d,live[0],left)
     bracket(b,d,live[1],right)
     return
@@ -268,12 +295,15 @@ export function support(b:Batch,d:number,rails:number[],left:number,right:number
     }
   }
   const metro=/^K[23457]/.test(c.line.code)&&width<15
-  for(const x of columns)mast(b,d,x,level+(width>21?.91:metro?.438:.63),metro)
-  headspan(b,d,left,right,level,metro)
+  for(const x of columns)mast(b,d,x,level+(width>21?.91:metro?.438:.63),metro,deck)
+  headspan(b,d,left,right,level,metro,columns)
   for(let i=0;i<live.length;i++){
     const x=live[i]
-    if(i&&x-live[i-1]<.18)continue
-    suspension(b,d,x,x<(left+right)/2?-1:1,level)
+    // Turn hangers away from one another where two running tracks converge.
+    const before=x-(live[i-1]??-Infinity),after=(live[i+1]??Infinity)-x
+    let side=x<(left+right)/2?-1:1
+    if(Math.min(before,after)<1.9)side=before<after?1:-1
+    suspension(b,d,x,side,level)
   }
 }
 
@@ -286,7 +316,7 @@ export function hanSupport(b:Batch,d:number,tracks:number[]){
   for(const indices of pairs){
     const rails=indices.map(i=>tracks[i])
     const center=(rails[0]+rails.at(-1)!)/2
-    const half=rails.length===1?2.83:5.16
+    const half=indices[0]<2?2.83+Math.abs(rails[0]-rails.at(-1)!)/2:5.16
     if(!truss){
       support(b,d,rails,center-half,center+half)
     }else{
@@ -299,7 +329,12 @@ export function hanSupport(b:Batch,d:number,tracks:number[]){
         b.box('base',d,center+side*(half-1.24),(top+6.34)/2,.091,top-6.34,.09,shade)
       }
       b.box('base',d,center,6.37,half*2-1.9,.12,.21,zinc)
-      for(const x of rails)suspension(b,d,x,x<center?-1:1,6.37)
+      for(const x of rails){
+        const side=x<center?-1:1
+        // The lower channel ends 0.95 m inside each truss. Keep both
+        // attachment plates on it even at maximum contact-wire stagger.
+        suspension(b,d,x,side,6.37,center+side*(half-.95))
+      }
     }
   }
 }
