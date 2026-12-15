@@ -5,7 +5,7 @@ import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {gapAt,isTube} from '../src/scene/way.ts'
-import {lineNineArch,seoulTunnel,tunnelProfile} from '../src/scene/seoul-tunnel.ts'
+import {boreAt,earlyBores,lineNineArch,seoulTunnel,tunnelProfile} from '../src/scene/seoul-tunnel.ts'
 
 function route(key,dir){
   const stops=db[key==='K9X'?'K9':key].stops
@@ -74,5 +74,33 @@ test('Urban arch and shield have separate crowns above the rectangular tunnel ro
     assert.ok(profile[0][1]<0&&profile.at(-1)[1]<0)
     assert.ok(Math.max(...profile.map(([,y])=>y))>5.86)
     assert.ok(profile.every(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)))
+  }
+})
+
+test('Gonghang Market has a continuous centre wall and both National Assembly drives have independent bores',()=>{
+  for(const key of ['K9','K9X'])for(const dir of [-1,1]){
+    const c=route(key,dir)
+    const spans=earlyBores(c)
+    assert.deepEqual(spans.map(p=>p.z-p.a),[533,1195,612])
+    for(const bore of spans){
+      const {a,z,from,to,partition}=bore
+      const middle=(a+z)/2
+      assert.ok(a>from&&z<to)
+      assert.equal(boreAt(c,a-1),undefined)
+      assert.equal(boreAt(c,z+1),undefined)
+      assert.equal(isTube(c,middle),!partition)
+      const {boxes,sweeps}=segment(c,middle)
+      assert.equal(boxes.filter(([material])=>material==='column').length,0)
+      if(partition){
+        assert.equal(lineNineArch(c,middle),true)
+        assert.ok(sweeps.some(([material,,,profile])=>material==='cement'&&profile.some(([x,y])=>x===.105&&y>6)))
+      }else{
+        const rings=sweeps.filter(([material])=>material==='liner')
+        assert.equal(rings.length,2)
+        assert.equal(rings[1][7](middle),gapAt(c,middle))
+      }
+      for(let d=a;d<z;d+=2)assert.equal(gapAt(c,d),partition?4.65:8.64)
+      for(const d of [a,z])assert.ok(Math.abs(gapAt(c,d+.05)-gapAt(c,d-.05))<.001)
+    }
   }
 })

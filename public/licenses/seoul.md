@@ -167,6 +167,8 @@
 - 9호선은 [여의도와 샛강 주행 영상](https://www.youtube.com/watch?v=rgWF_vBONXU&t=165s), 서울시의 [2단계 연결](https://news.seoul.go.kr/citybuild/archives/204495), [석촌역~방이사거리 524m](https://news.seoul.go.kr/citybuild/archives/215233), [올림픽공원 1,274m 단선병렬 터널](https://news.seoul.go.kr/citybuild/archives/216475) 자료를 참조했다. 게임은 역 사이 대표 단면을 사용하므로 실제 개착·아치·실드 공법 경계와 다를 수 있다.
 - 신분당선 지하 구간은 [신사~강남 주행 영상](https://www.youtube.com/watch?v=K0zVF_Sr4Hk&t=85s)과 [SR 교재](https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=192)를 참고했다. R-Bar 알루미늄 단면, 전차선, 절연 지지물과 이음부를 각각 모델링했다. 지지 간격과 높이는 추정값이다.
 
+- [한국터널공학회 터널기술 제3권 제4호의 903공구 설계 단면과 환기 계획](https://www.apub.kr/ebook/jkta/tunnel_3-4/tunnel_3-4.pdf#page=7)을 참고해 공항시장~신방화 구간의 복선 아치 중앙에 격벽을 설치했다. 길이는 계획도에서 읽은 약 533m, 선로 중심 간격은 도면 범위 안에서 4.65m로 잡았다. [국회 구간 굴진 기록](https://www.newswire.co.kr/newsRead.php?no=108728)에 나온 상·하행 합계 2,390m와 1,224m를 양방향에 균등 배분해 당산 쪽 1,195m, 여의도 쪽 612m에 각각 원형 터널을 배치했다. 역간 중앙 기준의 시종점과 입구 형상은 게임용 추정이다. [서울시 3단계 시공 안내](https://news.seoul.go.kr/citybuild/archives/210308)의 919~921공구도 참고했다.
+
 ## 9호선 지하 승강장
 
 - 서울시메트로9호선의 [김포공항역 평면·단면도 A-102·103·111](https://www.g2b.go.kr/pn/pnp/pnpe/UntyAtchFile/downloadFile.do?bidPbancNo=20240909684&bidPbancOrd=000&fileSeq=15&fileType=&prcmBsneSeCd=07#page=8), [공항철도 안내](https://www.airportrailroad.com/train/normal/info/050/0), [지하 3층](https://www.youtube.com/watch?v=3AtYkI4Ha9A&t=25s)과 [지하 4층](https://www.youtube.com/watch?v=3AtYkI4Ha9A&t=56s) 영상을 참고했다. 지하 3층은 중앙보훈병원과 서울역 방면, 지하 4층은 개화와 인천공항 방면이다. 승강장 길이 약 200m와 층간 높이 차 약 6.9m를 적용했다. 진입부 단선 구간의 길이와 내부 시설물 위치는 추정했다.

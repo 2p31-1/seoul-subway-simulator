@@ -1,3 +1,5 @@
+import {ExtrudeGeometry,Shape} from 'three'
+import {smoothstep} from '../lines.ts'
 import type {Course} from '../course.ts'
 import {PI,type Batch,type ProfilePoint} from './geometry.ts'
 import {gapAt,proportions,sidingAt} from './way.ts'
@@ -8,13 +10,74 @@ function lineNinePair(c:Course,d:number){
   return Math.min(Number(previous.stop.code),Number(c.stations[previous.index+1]?.stop.code))
 }
 
+// Published distances give lengths, not portal coordinates. Centre each
+// drive between the station markers, preserving the reversing alignment.
+// https://www.apub.kr/ebook/jkta/tunnel_3-4/tunnel_3-4.pdf pp. 7–8
+// https://www.newswire.co.kr/newsRead.php?no=108728
+type Bore={a:number,z:number,from:number,to:number,partition:boolean}
+const designs=new WeakMap<Course,Bore[]>()
+export function earlyBores(c:Course){
+  let segments=designs.get(c)
+  if(segments)return segments
+  segments=[]
+  if(c.line.code.startsWith('K9')){
+    for(const [code,length] of [['903',533],['913',2390/2],['914',1224/2]] as const){
+      const i=c.stations.findIndex(st=>st.stop.code===code)
+      if(i<0)continue
+      const left=c.stations[i],right=c.stations[i+c.dir]
+      if(!right)continue
+      const [start,end]=left.d<right.d?[left,right]:[right,left]
+      const mid=(start.d+end.d)*.5
+      segments.push({a:mid-length/2,z:mid+length/2,from:start.d+start.half,
+        to:end.d-end.half,partition:code==='903'})
+    }
+  }
+  designs.set(c,segments)
+  return segments
+}
+export function boreAt(c:Course,d:number){
+  return earlyBores(c).find(p=>d>=p.a&&d<p.z)
+}
+export function boreSpacing(c:Course,d:number,base:number){
+  const p=earlyBores(c).find(v=>v.from<d&&d<v.to)
+  if(!p)return base
+  const k=smoothstep(p.from,p.a,d)*(1-smoothstep(p.z,p.to,d))
+  // 4.4–4.91 m between centres in the shared vault. Use a wider
+  // separation for two independent segment linings under Yeouido.
+  return base+((p.partition?4.65:8.64)-base)*k
+}
+
+function mouth(){
+  const outline=new Shape()
+  const q=Math.asin(3.04/3.42)
+  outline.moveTo(-4.32,-.45)
+  outline.absarc(0,2.59,3.42,PI+q,-q,true)
+  outline.lineTo(4.32,-.45)
+  outline.lineTo(4.32,6.91)
+  outline.lineTo(-4.32,6.91)
+  outline.closePath()
+  return new ExtrudeGeometry(outline,{depth:.46,curveSegments:24,bevelEnabled:false})
+}
+let surround:ExtrudeGeometry|undefined
+export function borePortal(b:Batch,d:number){
+  surround??=mouth()
+  for(const x of [0,8.64]){
+    b.place(surround,'cement',d-.23,x,0,1,1,1,0x89897f)
+    const profile=tunnelProfile('shield',3.42,5.86)
+    for(let i=1;i<profile.length;i++){
+      const [a,y]=profile[i-1],[z,h]=profile[i]
+      b.rod('steel',b.coord(d,x+a,y),b.coord(d,x+z,h),.09,0x777873)
+    }
+  }
+}
+
 // Seokchon and Olympic Park shield construction, Seoul Metropolitan Government.
 // https://news.seoul.go.kr/citybuild/archives/215233
 // https://news.seoul.go.kr/citybuild/archives/216475
 // The interstation limits and finished bore diameter are model estimates.
 export function lineNineShield(c:Course,d:number){
   const pair=lineNinePair(c,d)
-  return pair>=931&&pair<=935
+  return pair>=931&&pair<=935||boreAt(c,d)?.partition===false
 }
 
 // Cab footage at 00:55 and 02:45 distinguishes the Yeouido box from the
@@ -24,15 +87,15 @@ export function lineNineShield(c:Course,d:number){
 // https://news.seoul.go.kr/citybuild/archives/204495
 export function lineNineArch(c:Course,d:number){
   const pair=lineNinePair(c,d)
-  return pair>=916&&pair<920||pair>=925&&pair<930
+  return pair>=916&&pair<920||pair>=925&&pair<930||!!boreAt(c,d)?.partition
 }
 
-type Shape='box'|'arch'|'shield'
+type TunnelShape='box'|'arch'|'shield'
 function repeat(a:number,z:number,pitch:number,draw:(d:number,i:number)=>void,offset=0){
   for(let i=Math.ceil((a-offset)/pitch);i*pitch+offset<z-1e-5;i++)draw(i*pitch+offset,i)
 }
 
-export function tunnelProfile(shape:Shape,wall:number,roof:number,cy=2.59):ProfilePoint[]{
+export function tunnelProfile(shape:TunnelShape,wall:number,roof:number,cy=2.59):ProfilePoint[]{
   if(shape==='box')return [
     [-wall,-.4,.49],[-wall,1],[-wall,roof-.55],[-wall+.41,roof,.76],
     [wall-.41,roof,.76],[wall,roof-.55],[wall,1],[wall,-.4,.49]]
@@ -56,7 +119,7 @@ export function tunnelProfile(shape:Shape,wall:number,roof:number,cy=2.59):Profi
 export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
   const c=b.course,nine=c.line.code.startsWith('K9')
   const singleBox=tube&&c.nearest((a+z)/2).layout==='stacked'
-  const shape:Shape=singleBox?'box':tube?'shield':nine&&lineNineArch(c,(a+z)/2)?'arch':'box'
+  const shape:TunnelShape=singleBox?'box':tube?'shield':nine&&lineNineArch(c,(a+z)/2)?'arch':'box'
   const dim=proportions(c),roof=dim.roof,wall=shape==='shield'?(nine?3.42:dim.tubeR):dim.side
   const cy=nine?2.59:dim.cy
   const centre=(d:number)=>tube?0:gapAt(c,d)*.5
@@ -70,6 +133,19 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
   const profile=tunnelProfile(shape,wall,roof,cy)
   b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:0xaaa7a0,4.8,1.5,centre,illumination,false,width)
   b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,centre,undefined,false,width)
+  const bore=nine&&boreAt(c,(a+z)/2)
+  if(bore){
+    if(bore.partition){
+      // A single NATM vault, divided all the way up to the crown.
+      b.sweep('cement',a,z,[[-.105,-.39],[-.105,6.59],[.105,6.59],[.105,-.39]],0x948e82,3.2,1.5,centre,illumination)
+      b.sweep('cement',a,z,[[-.19,-.38],[-.19,.19],[.19,.19],[.19,-.38]],0x6b6860,2,1.5,centre)
+      repeat(a,z,6,d=>b.box('base',d,centre(d),3.09,.219,6.92,.018,0x484541))
+    }else{
+      // The second road remains visible through the neighbouring mouth.
+      b.sweep('liner',a,z,profile,0x888782,4.8,1.5,()=>8.64,illumination)
+      b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,()=>8.64)
+    }
+  }
   if(shape==='box'){
     // Separate the shuttle approaches where they straddle Gwangmyeong's
     // high-speed platforms. Follow the moving outer road on the far side.

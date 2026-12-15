@@ -2,7 +2,7 @@ import {gayangSiding,gayangGap} from './gayang.ts'
 import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
 import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
 import {yongsanFlyover} from './yongsan-flyover.ts'
-import {seoulTunnel,lineNineShield} from './seoul-tunnel.ts'
+import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal} from './seoul-tunnel.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
 import {guroYard,guroLayout,guroLimits} from './guro-yard.ts'
 import {guroJunction,guroBounds} from './guro-junction.ts'
@@ -106,7 +106,8 @@ export function gapAt(c:Course,d:number){
   if(s.stop.code==='907'&&c.line.code.startsWith('K9'))return gayangGap(s,d,base,sidingAt(c,d))
   if(s.siding==='outer'||s.siding==='through')return base+2*sidingAt(c,d)
   if(c.line.code==='K1'&&s.stop.code==='161')return incheonGap(c,s,d,base)
-  return s.side<0?base:base+islandWidth(c,d)
+  const gap=s.side<0?base:base+islandWidth(c,d)
+  return c.line.code.startsWith('K9')?boreSpacing(c,d,gap):gap
 }
 const leftEdge=(c:Course,d:number)=>gaebongAt(c,d)?.left(d)??Math.min(0,sidingAt(c,d))
 const rightEdge=(c:Course,d:number)=>gapAt(c,d)-leftEdge(c,d)
@@ -578,6 +579,10 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
     if(buffer.face>=a&&buffer.face<z)endOfTrack(b,buffer,gapAt(c,buffer.face))
   }
   const split:number[]=[a,z]
+  for(const bore of earlyBores(c))for(const d of [bore.a,bore.z]){
+    if(d>a&&d<z)split.push(d)
+    if(!bore.partition&&d>=a&&d<z)borePortal(b,d)
+  }
   if(turn!==undefined&&turn>a&&turn<z)split.push(turn)
   const gaebong=getGaebong(c)
   if(gaebong)for(const d of [gaebong.a,gaebong.z])if(d>a&&d<z)split.push(d)
@@ -661,7 +666,7 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
       rails(b,start,end,true,1)
       rails(b,start,end,true,2)
     }
-    if(!sharedRoute(c,mid)&&(!underground||!tube||inPlatform)&&!(inPlatform&&st.layout==='stacked'))rails(b,start,end,true)
+    if(!sharedRoute(c,mid)&&(!underground||!tube||inPlatform||boreAt(c,mid))&&!(inPlatform&&st.layout==='stacked'))rails(b,start,end,true)
     if(!inPlatform){
       if(underground)tunnel(b,start,end,tube)
       else if(c.line.code==='K8'&&st.stop.code==='821')namwiryeApproach(b,start,end,st)
