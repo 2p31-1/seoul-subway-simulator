@@ -18,6 +18,7 @@ import {oryuMappedYard} from './oryu-yard.ts'
 import {guroRightOfWay} from './guro-junction.ts'
 import {anyangX} from './guil.ts'
 import {yongsanTracks,type YongsanPoint} from './yongsan-tracks.ts'
+import {yongsanNorthMapped} from './yongsan-north-yard.ts'
 import {unzip} from '../city.ts'
 import {mix,smoothstep} from '../lines.ts'
 import type {Course} from '../course.ts'
@@ -245,6 +246,7 @@ export class SeoulLand{
   private sidetrack(b:Batch,row:number[]){
     const [x,z,u,v]=row,dx=u-x,dz=v-z
     const cx=(x+u)/2,cz=(z+v)/2,length=Math.hypot(dx,dz)
+    if(yongsanNorthMapped(this.c,cx,cz))return
     if(this.c.line.code.startsWith('K1')&&yeongdeungpoMapped(cx,cz)||oryuMappedYard(this.c,cx,cz))return
     if(guroRightOfWay(this.c,cx,cz))return
     if(this.c.line.code==='K1'){

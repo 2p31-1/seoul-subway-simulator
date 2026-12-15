@@ -151,6 +151,7 @@
 ## 용산 북단과 영등포·신도림
 
 - [용산 북단 운전실 영상](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=4077s)과 OpenStreetMap의 [용산선](https://www.openstreetmap.org/relation/8818553), [고속열차 연결선](https://www.openstreetmap.org/relation/12239797)을 대조해 녹색 거더와 벽식 교각을 배치했다. 철도 선형은 way 308993307·308993311·380059536·380059578을 참고했다. 고가의 높이, 분기부 접속과 지지물 간격은 추정치다. 일반열차 시각표의 서울~청량리 사이 운행 시각은 보간한다.
+- 용산 북쪽 고가 아래 일반선과 구내선은 [경부1선](https://www.openstreetmap.org/way/27694985), [측선](https://www.openstreetmap.org/way/380059565), [반대 방향 선로](https://www.openstreetmap.org/way/770798673)와 way 380059562·380059550·380059551을 참조했다. 전철선 기준 횡단면 사이를 보간하고 구내 분기와 교각 이격은 게임 선형에 맞췄다.
 - 영등포역은 [전면](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=3368s), [후면](https://www.youtube.com/watch?v=11Lu96qJOYE&t=579s), [고가차도 로드뷰](https://map.kakao.com/?panoid=1212737322&pan=148&zoom=0&map_type=TYPE_MAP&map_attribute=ROADVIEW&urlX=479373.0&urlY=1115800.0)와 OSM 624851875~624851882를 참고했다. 선로 높이는 주변 개활지 표고에서 추정한 16m로 통일했다.
 - 신도림은 [구내 선로 영상](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=3170s), [선상역사](https://www.openstreetmap.org/way/553675216), [Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/101568/223471)를 참고했다. 지붕과 구 승강장 치수는 사진에서 추정했다. 위성사진과 거리 영상은 형태 확인에만 사용했다.
 
@@ -168,6 +169,7 @@
 - 신분당선 지하 구간은 [신사~강남 주행 영상](https://www.youtube.com/watch?v=K0zVF_Sr4Hk&t=85s)과 [SR 교재](https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=192)를 참고했다. R-Bar 알루미늄 단면, 전차선, 절연 지지물과 이음부를 각각 모델링했다. 지지 간격과 높이는 추정값이다.
 
 - [한국터널공학회 터널기술 제3권 제4호의 903공구 설계 단면과 환기 계획](https://www.apub.kr/ebook/jkta/tunnel_3-4/tunnel_3-4.pdf#page=7)을 참고해 공항시장~신방화 구간의 복선 아치 중앙에 격벽을 설치했다. 길이는 계획도에서 읽은 약 533m, 선로 중심 간격은 도면 범위 안에서 4.65m로 잡았다. [국회 구간 굴진 기록](https://www.newswire.co.kr/newsRead.php?no=108728)에 나온 상·하행 합계 2,390m와 1,224m를 양방향에 균등 배분해 당산 쪽 1,195m, 여의도 쪽 612m에 각각 원형 터널을 배치했다. 역간 중앙 기준의 시종점과 입구 형상은 게임용 추정이다. [서울시 3단계 시공 안내](https://news.seoul.go.kr/citybuild/archives/210308)의 919~921공구도 참고했다.
+- [같은 논문의 910공구 설계도 그림 18·21](https://www.apub.kr/ebook/jkta/tunnel_3-4/tunnel_3-4.pdf#page=17)에서 복선 터널 두 구간의 길이 315.42m와 161.376m, 가운데 개착 환기구 길이 31.30m를 읽었다. [샛강역 거리표](https://k-raildex.com/stations/stn-saetgang/) 17.7km를 기준으로 첫 아치 시작을 약 414m 떨어진 지점으로 잡았다. 정차 위치와 환기구 루버 등 세부 형상은 추정했다.
 
 ## 9호선 지하 승강장
 

@@ -5,7 +5,7 @@ import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {gapAt,isTube} from '../src/scene/way.ts'
-import {boreAt,earlyBores,lineNineArch,seoulTunnel,tunnelProfile} from '../src/scene/seoul-tunnel.ts'
+import {boreAt,earlyBores,lineNineArch,saetgangCuts,saetgangPortal,seoulTunnel,tunnelProfile} from '../src/scene/seoul-tunnel.ts'
 
 function route(key,dir){
   const stops=db[key==='K9X'?'K9':key].stops
@@ -103,4 +103,37 @@ test('Gonghang Market has a continuous centre wall and both National Assembly dr
       for(const d of [a,z])assert.ok(Math.abs(gapAt(c,d+.05)-gapAt(c,d-.05))<.001)
     }
   }
+})
+
+test('Saetgang separates two arches and the 916S shaft at the same chainages in both directions',()=>{
+  for(const key of ['K9','K9X'])for(const dir of [-1,1]){
+    const c=route(key,dir)
+    const origin=c.stations.find(s=>s.stop.code==='916').d
+    const cuts=saetgangCuts(c)
+    assert.deepEqual(cuts.map(d=>Math.round((d-origin)*dir*1000)).sort((a,b)=>a-b),[414000,729420,760720,922096])
+    const b=new Batch(c,{}),faces=[]
+    b.place=(...args)=>faces.push(args)
+    for(const d of cuts){
+      assert.notEqual(lineNineArch(c,d-.01),lineNineArch(c,d+.01))
+      saetgangPortal(b,d)
+    }
+    assert.equal(faces.length,4)
+    for(const [mesh,,d,centre,,span] of faces){
+      const vertices=mesh.getAttribute('position')
+      for(let j=0;j<vertices.count;j++){
+        const x=centre+vertices.getX(j)*span,y=vertices.getY(j)
+        const clearance=Math.min(Math.abs(x),Math.abs(x-gapAt(c,d)))
+        if(clearance<1.7)assert.ok(y>c.line.train.height+.12)
+        if(clearance<.25)assert.ok(y>c.line.train.wire+.12)
+      }
+    }
+    for(const [s,arch] of [[340,false],[550,true],[745,false],[829,true],[1000,false]]){
+      const d=origin+s*dir
+      assert.equal(lineNineArch(c,d),arch)
+      const {boxes}=segment(c,d)
+      assert.equal(boxes.some(([name])=>name==='column'),!arch)
+      assert.equal(boxes.filter(([name,,,,,,length])=>name==='rubber'&&length===4.72).length,s===745?6:0)
+    }
+  }
+  assert.deepEqual(saetgangCuts(route('Kg',1)),[])
 })

@@ -56,13 +56,13 @@ function mouth(){
   outline.lineTo(4.32,6.91)
   outline.lineTo(-4.32,6.91)
   outline.closePath()
-  return new ExtrudeGeometry(outline,{depth:.46,curveSegments:24,bevelEnabled:false})
+  return new ExtrudeGeometry(outline,{depth:.46,curveSegments:24,bevelEnabled:false}).translate(0,0,-.23)
 }
 let surround:ExtrudeGeometry|undefined
 export function borePortal(b:Batch,d:number){
   surround??=mouth()
   for(const x of [0,8.64]){
-    b.place(surround,'cement',d-.23,x,0,1,1,1,0x89897f)
+    b.place(surround,'cement',d,x,0,1,1,1,0x89897f)
     const profile=tunnelProfile('shield',3.42,5.86)
     for(let i=1;i<profile.length;i++){
       const [a,y]=profile[i-1],[z,h]=profile[i]
@@ -80,6 +80,39 @@ export function lineNineShield(c:Course,d:number){
   return pair>=931&&pair<=935||boreAt(c,d)?.partition===false
 }
 
+// Section 910, Fig. 18. Use the rounded station chainage (17.7 km)
+// to place the two drives and the cut-and-cover ventilation shaft.
+// https://www.apub.kr/ebook/jkta/tunnel_3-4/tunnel_3-4.pdf#page=17
+const riverCuts=new WeakMap<Course,number[]>()
+export function saetgangCuts(c:Course){
+  let cuts=riverCuts.get(c)
+  if(cuts)return cuts
+  const stop=c.line.code.startsWith('K9')&&c.stations.find(s=>s.stop.code==='916')
+  cuts=stop?[414,729.42,760.72,922.096].map(m=>stop.d+c.dir*m).sort((a,b)=>a-b):[]
+  riverCuts.set(c,cuts)
+  return cuts
+}
+
+// The outer corners above the haunches are closed, with a smooth
+// intrados and a level central soffit. Scale only the horizontal axis.
+let collar:ExtrudeGeometry|undefined
+export function saetgangPortal(b:Batch,d:number){
+  const centre=gapAt(b.course,d)/2,span=centre+proportions(b.course).side
+  if(!collar){
+    const face=new Shape()
+    face.moveTo(-1,2.54)
+    for(let i=1;i<=48;i++){
+      const t=PI*i/48
+      face.lineTo(-Math.cos(t),Math.min(5.66,2.54+4.05*Math.sin(t)))
+    }
+    face.lineTo(1,6.68)
+    face.lineTo(-1,6.68)
+    face.closePath()
+    collar=new ExtrudeGeometry(face,{depth:.58,bevelEnabled:false}).translate(0,0,-.29)
+  }
+  b.place(collar,'cement',d,centre,0,span,1,1,0x85847e)
+}
+
 // Cab footage at 00:55 and 02:45 distinguishes the Yeouido box from the
 // twin-track arch beyond Saetgang. Neighbouring stretches and stage 2 use
 // representative section profiles. Pier lengths and spacing are estimates.
@@ -87,7 +120,11 @@ export function lineNineShield(c:Course,d:number){
 // https://news.seoul.go.kr/citybuild/archives/204495
 export function lineNineArch(c:Course,d:number){
   const pair=lineNinePair(c,d)
-  return pair>=916&&pair<920||pair>=925&&pair<930||!!boreAt(c,d)?.partition
+  if(pair===916){
+    const [a,b,u,v]=saetgangCuts(c)
+    return d>=a&&d<b||d>=u&&d<v
+  }
+  return pair>=917&&pair<920||pair>=925&&pair<930||!!boreAt(c,d)?.partition
 }
 
 type TunnelShape='box'|'arch'|'shield'
@@ -150,6 +187,22 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
     // Separate the shuttle approaches where they straddle Gwangmyeong's
     // high-speed platforms. Follow the moving outer road on the far side.
     const middle=(a+z)/2
+    if(nine){
+      const [,start,end]=saetgangCuts(c)
+      if(middle>=start&&middle<end){
+        // Recessed ventilation louvres along both sides of the shaft.
+        for(const side of [-1,1])for(const delta of [-5,0,5]){
+          const d=(start+end)/2+delta
+          if(d<a||d>=z)continue
+          const x=centre(d)+side*(half(d)-.085)
+          b.box('rubber',d,x,4.13,.1,1.58,4.72,0x242625)
+          for(let i=0;i<10;i++)
+            b.box('steel',d,x-side*.09,3.45+.15*i,.13,.054,4.63,0x72756e)
+          for(const q of [-2.33,0,2.33])
+            b.box('steel',d+q,x-side*.12,4.13,.15,1.62,.075,0x868880)
+        }
+      }
+    }
     const shuttle=c.line.code==='K1G'&&c.nearest(middle).stop.code==='P144-1'&&gapAt(c,middle)>6
     if(shuttle){
       b.sweep('cement',a,z,[[2.55,roof],[2.26,roof-.49],[2.26,-.39]],0x928a85,3,1.5,undefined,illumination)

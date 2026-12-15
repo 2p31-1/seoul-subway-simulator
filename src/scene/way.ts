@@ -2,7 +2,8 @@ import {gayangSiding,gayangGap} from './gayang.ts'
 import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
 import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
 import {yongsanFlyover} from './yongsan-flyover.ts'
-import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal} from './seoul-tunnel.ts'
+import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
+import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal} from './seoul-tunnel.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
 import {guroYard,guroLayout,guroLimits} from './guro-yard.ts'
 import {guroJunction,guroBounds} from './guro-junction.ts'
@@ -489,9 +490,11 @@ function viaduct(b:Batch,a:number,z:number){
     b.sweep('cement',a,z,[[-2.72,-1.33],[-2.72,-.35],[-2.6,-.35],[2.52,-.35],[2.52,-1.33]],0xacaaa2,2)
     b.sweep('cement',a,z,[[-2.52,-1.33],[-2.52,-.35],[2.72,-.35],[2.72,-1.33]],0xacaaa2,2,3.2,d=>rightEdge(c,d))
   }
+  const northAxes=yongsanNorthAxes(c,mid)
   for(const side of [-1,1]){
     const edge=side*2.48
     const x0=side===-1?(d:number)=>leftEdge(c,d):(d:number)=>rightEdge(c,d)
+    if(northAxes?.some(x=>side*(x-x0(mid))>1))continue
     if(c.line.code==='K9'&&yard.stop.code==='901'&&Math.abs(mid-yard.d)<390){
       // The throat at Gimpo depot shares an at-grade ballast bed with the sidings.
       const x=side*2.4
@@ -518,6 +521,8 @@ function viaduct(b:Batch,a:number,z:number){
   }
   if(c.line.code.startsWith('K')){
     supports(a,z,d=>{
+      const north=yongsanNorthAxes(c,d)
+      if(north)return support(b,d,north,Math.min(...north)-2.64,Math.max(...north)+2.64)
       const crossing=gaebongAt(c,d)
       if(crossing)return support(b,d,crossing.roads.map(x=>x(d)),crossing.left(d)-2.41,crossing.right(d)+2.41)
       if(c.line.code==='K9'&&yard.stop.code==='901'&&(d-yard.d)*c.dir < -70)return
@@ -579,6 +584,10 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
     if(buffer.face>=a&&buffer.face<z)endOfTrack(b,buffer,gapAt(c,buffer.face))
   }
   const split:number[]=[a,z]
+  for(const d of saetgangCuts(c)){
+    if(d>a&&d<z)split.push(d)
+    if(d>=a&&d<z)saetgangPortal(b,d)
+  }
   for(const bore of earlyBores(c))for(const d of [bore.a,bore.z]){
     if(d>a&&d<z)split.push(d)
     if(!bore.partition&&d>=a&&d<z)borePortal(b,d)
@@ -608,7 +617,7 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
     if(ys)for(const d of [ys.d-c.dir*965,ys.d-c.dir*185])if(d>a&&d<z)split.push(d)
   }
   const han=c.track.han
-  if(han)for(const d of [han.north,han.south,han.yongsan-c.dir*650,han.yongsan-c.dir*260,han.yongsan-c.dir*180,han.noryangjin+c.dir*460])if(d>a&&d<z)split.push(d)
+  if(han)for(const d of [han.north,han.south,han.yongsan-c.dir*1100,han.yongsan-c.dir*650,han.yongsan-c.dir*260,han.yongsan-c.dir*180,han.noryangjin+c.dir*460])if(d>a&&d<z)split.push(d)
   const transitions:number[]=[]
   if(c.line.code==='T'||/^K[2347]$/.test(c.line.code))for(const span of spans(c))if(span.truss||c.line.code!=='T')for(const d of [span.a,span.b])if(d>a&&d<z)split.push(d)
   for(const st of c.stations){
@@ -680,6 +689,7 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   terminalMarkers(b,a,z)
   oryuYard(b,a,z)
   yongsanFlyover(b,a,z)
+  yongsanNorthYard(b,a,z)
   if(c.track.han){
     yardSupplies(b,a,z)
     noryangjinMarket(b,a,z)
@@ -768,7 +778,7 @@ function parallelTracks(b:Batch,a:number,z:number,station:boolean){
     if(Math.abs((d-c.track.han!.noryangjin)*c.dir+130)<16)return
     const fromHall=Math.abs(d-c.track.han!.yongsan)
     if(fromHall>105&&fromHall<174)return
-    const p=roads(d).filter((_,i)=>lower(i))
+    const p=yongsanNorthAxes(c,d)??roads(d).filter((_,i)=>lower(i))
     if(deck)hanSupport(b,d,p)
     else support(b,d,p,Math.min(...p)-2.64,Math.max(...p)+2.64)
   })
