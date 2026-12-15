@@ -133,7 +133,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       for(const h of [.52,.89,1.27])b.sweep('steel',a,z,[[x,f+h],[x,f+h+.042],[x-fence*.062,f+h+.042]],0x858d93)
       for(let d=a;d<z;d+=1.8)b.box('steel',d,x,f+.8,.091,1.12,.063,0x8d9499)
     }
-    const span=w+(gyeonggang||gyeongui?1.23:.68)
+    const span=w+(gyeonggang||gyeongui?1.23:noryangjin&&fence===b.course.dir?0:.68)
     if(suin){
       curvedCanopy(b,a,z,left-.86,right+.86,roof,.64,0x7d8384)
       if(fence){
@@ -886,14 +886,17 @@ function stationYard(b:Batch,st:Platform,x:number){
 
 // OSM ways 299211048–52, 380135991 and 624851885. The disused sixth
 // face has a fence instead of a second row of screen doors.
+// No. 5 and the retired No. 6 share an island with a step down behind
+// the fence. The split is estimated from the trackside photographs.
+const fifthWidth=5.42
 export function noryangjinAprons(c:Course,st:Platform){
   const p=hanLayout(c,st.d)!.positions,dir=c.dir,e=st.edge
   const span=(a:number,b:number,fence:number):Apron=>({left:Math.min(a,b),right:Math.max(a,b),fence:fence*dir})
   return [
     span(p[0]-dir*6.9,p[0]-dir*e,-1),
     span(p[0]+dir*e,p[1]-dir*e,-1),
-    span(p[1]+dir*(4.6+e),p[2]-dir*e,0),
-    span(p[3]+dir*e,p[4]-dir*e,1)
+    span(p[1]+dir*(4.6+e),p[2]-dir*e,-1),
+    span(p[3]+dir*e,p[3]+dir*(e+fifthWidth),1)
   ]
 }
 
@@ -914,25 +917,23 @@ function noryangjinStation(b:Batch,st:Platform,aprons:Apron[],f:number,labels:Si
     const m=at(d),u=x(q)
     b.box('cement',m,u,7.12,width,.93,length,0x99988f)
     b.box('base',m,u,9.47,width,3.91,length,cream)
-    b.box('base',m,u,11.49,width+1.12,.28,length+1.12,0xbcc1bb)
-    b.box('paint',m,u,11.76,width+1.37,.32,length+1.37,trim)
+    b.box('base',m,u,11.38,width+1.12,.18,length+1.12,0x7d8583)
+    b.box('paint',m,u,11.69,width+1.37,.51,length+1.37,0xc1d5d1)
     for(const s of [-1,1]){
       const end=m+s*(length/2+.075)
-      b.box('steel',end,u,9.58,width-.48,2.32,.18,0x364343)
-      b.box('base',end,u,8.03,width-.43,.677,.181,0xa6593a)
-      for(let k=0;k<8;k++)b.box('paint',end+s*.092,u,7.71+.084*k,width-.46,.007,.015,0xbd9c82)
-      b.box('base',end,u,10.95,width+.23,.581,.323,cream)
-      b.box('paint',end,u,8.54,width,.12,.45,0xc1c5bf)
-      const n=Math.ceil(width/1.54)
-      for(let j=0;j<=n;j++){
-        const q=u+(j/n-.5)*(width-.47)
-        b.box('base',end,q,9.57,j%4?.064:.24,2.31,.23,j%4?slate:cream)
-      }
-      b.box('steel',end,u,10.25,width-.54,.051,.24,slate)
+      // The passage has a continuous pale spandrel and paired narrow
+      // sashes under a dark transom (Noryangjin Station in 2018.jpg).
+      b.box('base',end,u,8.03,width,.96,.32,0xd7d7d1)
+      b.box('paint',end,u,8.49,width,.088,.39,trim)
+      b.box('base',end,u,11.04,width+.23,.51,.33,cream)
+      const n=Math.ceil(width/1.69),pitch=(width-.46)/n
+      b.box('steel',end,u,9.64,width-.42,2.29,.18,0x475457)
+      b.box('steel',end,u,10.38,width-.43,.068,.24,0x373f42)
       for(let j=0;j<n;j++){
-        const q=u+((j+.5)/n-.5)*(width-.47)
-        b.box('paint',end+s*.096,q,10.5,width/n-.18,.408,.026,j%7?0x66818a:0x879191)
-        if(j%8===1)b.box('paint',end+s*.095,q,9.55,width/n-.27,1.54,.04,0x6e7980)
+        const q=u+(j+.5-n/2)*pitch
+        b.box('paint',end+s*.099,q-pitch/4,9.44,pitch*.5-.063,1.747,.036,j%5?0x758487:0x879594)
+        b.box('steel',end,q,9.63,.057,2.27,.252,0x303b40)
+        b.box('base',end,q-pitch*.5,9.63,.062,2.27,.252,0x454e4f)
       }
     }
     for(let j=-1;j<=1;j++)b.box('base',m+j*(length/2-.16),u,6.59,width,.28,.33,0x595e62)
@@ -942,9 +943,17 @@ function noryangjinStation(b:Batch,st:Platform,aprons:Apron[],f:number,labels:Si
   wing(-144.55,-25.55,30.62,22.72)
   wing(-141.51,-9.48,1.7,16.35)
   wing(-134.5,-45.08,10.17,3.5)
+  // End glazing visible from the former mainline platforms.
+  b.box('steel',at(-129.68),x(30.09),9.64,.18,2.29,7.48,0x475457)
+  for(let i=-2;i<=2;i++){
+    const d=at(-129.68+i*1.49)
+    b.box('paint',d-dir*.37,x(30.18),9.44,.039,1.75,.684,0x758487)
+    b.box('steel',d,x(30.12),9.64,.19,2.27,.055,0x373f42)
+  }
+  b.box('steel',at(-129.68),x(30.12),10.38,.21,.068,7.48,0x373f42)
   const flank=at(-144.55)
   b.box('steel',flank,x(-10.19),9.58,.15,2.22,21.8,0x354749)
-  b.box('base',flank,x(-10.19),8.04,.16,.72,21.8,0xa6593a)
+  b.box('base',flank,x(-10.19),8.03,.16,.96,21.8,0xd7d7d1)
   for(let j=-7;j<=7;j++)b.box('paint',flank+j*1.55,x(-10.09),9.58,.07,2.29,j%4?.069:.23,trim)
   for(const h of [8.43,10.26])b.box('paint',flank,x(-10.09),h,.137,.115,21.91,trim)
   for(const v of [-152,-141])for(const u of [-31,-23,-10.78]){
@@ -984,12 +993,19 @@ function noryangjinStation(b:Batch,st:Platform,aprons:Apron[],f:number,labels:Si
   footing(-118.49,-46.5,0,5.16,2)
   flight(-117.5,-104.1,-46.5,-47.2,0,grade(-104.1),4.76)
   b.box('steel',tower,lift,5.41,4.06,12.62,3.71,0x306258)
-  b.box('paint',tower,lift,11.78,4.33,.42,4.11,0xe6e6de)
+  // Lightbox on the street face of the lift shaft, clear of the
+  // track-facing passage. The entrance itself carries a separate strip.
+  b.box('paint',tower,lift,12.69,4.33,2.14,4.11,0xe6e6de)
+  if(labels.liftName)b.face(labels.liftName,tower,lift-dir*2.182,12.69,3.49,1.235,-dir*HALF)
   for(const o of [-1,1])for(const i of [-1,0,1]){
     b.box('paint',tower+o*1.89,lift+1.96*i,5.45,.104,12.53,.118,0xd3d7d1)
     b.box('paint',tower+1.82*i,lift+o*2.062,5.42,.081,12.48,.117,0xd3d7d1)
   }
   for(let j=0;j<=6;j++)b.box('steel',tower,lift,.16+1.86*j,4.227,.091,3.847,0xb3bfb8)
+  for(const k of [-1,1]){
+    b.box('paint',tower+dir*k*.62,lift-dir*2.065,5.42,.074,12.48,.091,0xd3d7d1)
+    b.box('light',tower+dir*k*.91,lift-dir*2.042,8.59,.21,4.79,.018,0x457577)
+  }
   for(let j=0;j<40;j++){
     const d=street+dir*(6.72-.328*j),h=7.66*(j+1)/40
     b.box('cement',d,x(-46.03),h/2,6.16,h,.335,0xb6b6ac)
@@ -1002,9 +1018,17 @@ function noryangjinStation(b:Batch,st:Platform,aprons:Apron[],f:number,labels:Si
   }
   const entrance=at(-132.44)
   b.box('base',entrance,x(-46.03),9.13,6.09,3.01,.9,0x2f4248)
-  for(let i=-2;i<=2;i++)b.box('steel',entrance+dir*.476,x(-46.03+i*1.16),9.07,.069,2.9,.071,0xa7a9a4)
-  b.box('base',entrance+dir*.49,x(-46.03),10.82,6.12,.87,.47,cream)
-  b.face(labels.exterior,entrance+dir*.735,x(-46.03),10.81,5.55,.733,dir>0?PI:0)
+  for(let i=-2;i<=2;i++){
+    const u=x(-46.03+i*1.16)
+    b.box('light',entrance+dir*.462,u,9.05,1.09,2.61,.018,0x567075)
+    b.box('steel',entrance+dir*.476,u+.58,9.07,.069,2.9,.071,0xa7a9a4)
+    b.box('light',entrance+dir*.48,u,10.18,.83,.05,.022,0xcbd9d7)
+  }
+  b.box('paint',entrance+dir*.48,x(-46.03),8.69,5.92,.087,.048,0xced2cb)
+  for(const t of [-129.4,-125.5])b.box('lamp',at(t),x(-46.03),11.39,1.62,.104,.19,0xe7efee)
+  b.box('base',entrance+dir*.49,x(-46.03),10.82,6.12,.97,.47,cream)
+  b.box('steel',entrance+dir*.76,x(-46.03),10.81,5.64,.787,.096,0x3c484c)
+  b.face(labels.exterior,entrance+dir*.817,x(-46.03),10.81,5.55,.733,dir>0?PI:0)
   // Paired columns and inclined access flights from the four islands.
   for(const {left,right} of aprons){
     const q=(left+right)/2,w=Math.min(3.55,right-left-1.56)
@@ -1161,12 +1185,18 @@ function noryangjinStation(b:Batch,st:Platform,aprons:Apron[],f:number,labels:Si
   for(const u of [61.3,64.04])footing(-78.2,u,.55,.53,.64)
   flight(-79.4,-95.65,61.3,61.3,.86,grade(-95.65),2.3)
   for(const h of [8.43,8.92,9.42])b.box('steel',at(-97.47),x(68.12),h,.05,.061,3.5,slate)
-  const unused=x(27)
-  b.box('cement',st.d,unused,-.156,5.62,1.31,209,0xb6b5ad)
-  for(let j=-9;j<=9;j++){
-    b.pole('base',at(j*11),unused,.83,.52,.73,0x815d46)
-    b.pole('base',at(j*11),unused,1.35,.57,.54,0x495838)
+  // Former mainline faces 6 and 7 are bare, low concrete decks.
+  // Keep them out of the high-platform furniture, roof and PSD loops.
+  const p=hanLayout(c,st.d)!.positions
+  const lowDeck=(a:number,z:number)=>{
+    const u=(a+z)/2,w=Math.abs(z-a),length=2*st.half-1
+    const bottom=Math.min(grade(-st.half),grade(st.half))-.25
+    b.box('cement',st.d,u,(bottom+.37)/2,w-.12,.37-bottom,length,0x817f76)
+    b.box('cement',st.d,u,.43,w,.15,length,0xb6b5ad)
+    for(const side of [-1,1])b.box('base',st.d,u+side*(w/2-.12),.507,.24,.017,length,0xc5c2b7)
   }
+  lowDeck(p[3]+dir*(st.edge+fifthWidth),p[4]-dir*st.edge)
+  lowDeck(x(24.19),x(29.81))
   for(const side of [-1,1]){
     const u=x(side*6.16)
     for(let j=0;j<3;j++){

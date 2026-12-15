@@ -24,7 +24,10 @@ test('Line 1 rail meshes measure 1435 mm inside at 14 mm depth in either directi
     const b=trackSection(c,kit,d,d+.5)
     const mesh=name=>b.group.children.find(m=>m.material?.name===name)
     const local=p=>p.applyAxisAngle(new T.Vector3(0,0,1),-roll)
-    const profile=mesh('grime').geometry.attributes.position
+    const web=mesh('rail-web').geometry.attributes
+    const profile=web.position
+    assert.ok(web.color.getX(1)>web.color.getY(1)&&web.color.getY(1)>web.color.getZ(1))
+    assert.ok(mesh('chrome').geometry.attributes.color.getY(2)>web.color.getY(1))
     const cuts=[]
     for(let i=1;i<profile.count;i++){
       const a=local(new T.Vector3().fromBufferAttribute(profile,i-1))
@@ -70,10 +73,14 @@ test('loose ballast stays clear of sleepers and rail feet across streamed sectio
       if(x<1.27)assert.ok(Math.abs(d-Math.round(d/.625)*.625)>.16)
       positions.push([p.x,p.y,d])
     }
-    let released=false
+    const seats=clips.children[0]
+    assert.equal(seats.count,clips.count)
+    assert.equal(seats.instanceMatrix,clips.instanceMatrix)
+    let released=false,seatsReleased=false
     clips.addEventListener('dispose',()=>{released=true})
+    seats.addEventListener('dispose',()=>{seatsReleased=true})
     b.dispose()
-    assert.ok(released)
+    assert.ok(released&&seatsReleased)
     return positions
   }
   const all=section(-1.25,11.25),split=[...section(-1.25,3.233),...section(3.233,11.25)]
@@ -84,6 +91,34 @@ test('loose ballast stays clear of sleepers and rail feet across streamed sectio
   all.sort(along)
   split.sort(along)
   all.forEach((p,i)=>p.forEach((n,j)=>close(n,split[i][j])))
+})
+
+test('opposite Line 1 road has four clips per tie with the cast shoulders and insulators in one near mesh',()=>{
+  const c={line:{train:{code:'K1',gauge:1.435}},layoutSign:()=>1,frame:d=>frame(d,0)}
+  const b=new Batch(c,kit)
+  trackBed(b,0,1.25,()=>4.3,false,1)
+  b.finish()
+  const lod=b.group.children.find(m=>m.isLOD)
+  const clips=lod.levels[0].object.children[0]
+  const seats=clips.children[0]
+  assert.equal(clips.count,8)
+  const rgb=seats.geometry.attributes.color
+  assert.ok(rgb.getY(rgb.count-1)>rgb.getY(0))
+  const m=new T.Matrix4()
+  for(let i=0;i<clips.count;i++){
+    clips.getMatrixAt(i,m)
+    const heel=new T.Vector3(.102,-.136,0).applyMatrix4(m)
+    const toe=new T.Vector3(.058,-.124,0).applyMatrix4(m)
+    close(Math.abs(m.elements[12]),.751)
+    close(Math.abs(heel.x-m.elements[12]),.102)
+    close(Math.abs(toe.x-m.elements[12]),.058)
+  }
+  const camera=new T.PerspectiveCamera()
+  camera.position.z=120
+  camera.updateMatrixWorld()
+  lod.update(camera)
+  assert.equal(lod.levels[0].object.visible,false)
+  b.dispose()
 })
 
 test('ballast texture, weathering and tie shadows remain aligned across UV resets after 100 km',()=>{
@@ -108,13 +143,13 @@ test('pale shoulders follow the Jeongok section on either road and in either dir
   for(const dir of [1,-1]){
     const stations=[{stop:{code:'100-3'},d:0},{stop:{code:'100-2'},d:8500},{stop:{code:'100-1'},d:14000}]
     if(dir<0)stations.reverse()
-    const c={dir,stations,line:{train:{code:'K1'}},layoutSign:()=>dir,frame:d=>frame(d,.06)}
+    const c={dir,stations,line:{train:{code:'K1',gauge:1.435}},layoutSign:()=>dir,frame:d=>frame(d,.06)}
     function tones(south,road){
       const a=8500+dir*south
       const b=new Batch(c,kit)
       trackBed(b,a,a+1,()=>road,false,1)
       b.finish()
-      const color=b.group.children[0].geometry.attributes.color
+      const color=b.group.children.find(m=>m.material?.name==='track-ballast').geometry.attributes.color
       const shoulder=color.getY(3),centre=color.getY(9)
       close(shoulder,color.getY(15))
       b.dispose()

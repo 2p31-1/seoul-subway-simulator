@@ -5,6 +5,7 @@ import {sharedRoute} from '../seoul/track-spacing.ts'
 import {hanPosition} from './han.ts'
 import {platformReach} from './turnout.ts'
 import {rigidSection} from './rigid-ocs.ts'
+import {supportType,feederHeight,type SupportType} from './catenary-types.ts'
 
 // Common span grid for the station, open line and all Han River decks.
 // Approximate dimensions in metres. The contact shoe is modelled in
@@ -34,7 +35,9 @@ function attachment(c:Course,d:number,axis:number){
   const side=2*Math.min(1,Math.max(0,axis/3.6))-1
   // Under portals the auxiliary line is suspended inboard of the
   // registration tube, clear of the diagonal stay.
-  return {offset:side*.51,height:6.02,returnOffset:0}
+  const type=supportType(c,d)
+  const reach=type==='airport'||type==='tube'?1.36:type==='concrete'||type==='lattice'?1.17:.51
+  return {offset:side*reach,height:feederHeight(type),returnOffset:0}
 }
 
 export function overhead(c:Course,d:number,axis:number,rigid=false){
@@ -128,7 +131,7 @@ function register(b:Batch,d:number,p:ReturnType<typeof overhead>,arm:number,heig
   b.box('base',d,x,top,.112,.091,.16,shade)
   b.box('base',d,arm,height,.112,.1,.13,shade)
 }
-function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean){
+function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean,laced=false){
   const leg=metro?.127:.174
   // The Yongsan fan sits on fill at -0.52, falling towards the shoulder.
   // Bridge masts instead bolt through a shoe on the outer girder (top +0.396).
@@ -141,9 +144,14 @@ function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean){
   }
   b.box('base',d,x,.617,.62,.09,.6,shade)
   for(const s of [-1,1]){
-    b.box('base',d,x+s*leg,(top+.65)/2,.075,top-.63,.24,zinc)
+    if(!laced)b.box('base',d,x+s*leg,(top+.65)/2,.075,top-.63,.24,zinc)
     for(const sign of [-1,1]){
-      b.box('base',d+sign*.137,x+s*leg,(top+.65)/2,.12,top-.63,.036,bright)
+      if(laced){
+        // Four open angle sections instead of a solid web. Both the track
+        // face and the return face have diagonal lacing.
+        b.box('base',d+sign*.146,x+s*leg,(top+.65)/2,.083,top-.63,.036,shade)
+        b.box('base',d+sign*.121,x+s*(leg+.024),(top+.65)/2,.038,top-.63,.093,zinc)
+      }else b.box('base',d+sign*.137,x+s*leg,(top+.65)/2,.12,top-.63,.036,bright)
       b.box('base',d+sign*.21,x+s*.216,.7,.054,.125,.054,shade)
     }
   }
@@ -151,9 +159,22 @@ function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean){
   for(let i=0;i<n;i++){
     const off=i%2?leg:-leg
     const y=.66+i*(top-.66)/n
-    b.rod('base',b.coord(d,x-off,y),b.coord(d,x+off,y+(top-.66)/n),.024,shade,.052)
+    const end=y+(top-.66)/n
+    if(laced)for(const side of [-1,1]){
+      tube(b,d+side*.143,x-off,y,x+off,end,.022,shade)
+      b.rod('base',b.coord(d-off*.79,x+side*leg,y),b.coord(d+off*.79,x+side*leg,end),.02,shade,.05)
+    }
+    else if(!metro)tube(b,d,x-off,y,x+off,end,.024,shade)
   }
+  if(metro)b.box('base',d,x,(top+.65)/2,.28,top-.63,.043,shade)
   for(const y of [.87,3.4,5.71,top])b.box('base',d,x,y,.47,.089,.36,zinc)
+  if(laced){
+    b.box('base',d,x,1.02,.45,.75,.36,0x808884)
+    b.box('base',d,x,.72,.54,.14,.43,zinc)
+    b.box('base',d-.179,x,2.24,.246,.394,.035,0xe3e4d6)
+    b.box('base',d-.201,x,2.34,.211,.094,.015,0x38506b)
+    return
+  }
   if(metro){
     // Elevated urban viaducts use narrower towers and a small inspection
     // plate instead of the broad striped yard marker.
@@ -164,15 +185,16 @@ function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean){
   b.box('base',d,x,1.67,.39,.51,.35,0x6e746d)
   for(let i=0;i<3;i++)b.box('paint',d,x,1.48+i*.17,.407,.074,.37,0xe4b642)
 }
-function headspan(b:Batch,d:number,left:number,right:number,y:number,metro:boolean,columns:number[]){
-  const width=right-left,center=(left+right)/2,depth=width>21?.78:metro?.338:.48
-  const count=Math.max(6,Math.ceil(width/(depth*1.9)))
+function headspan(b:Batch,d:number,left:number,right:number,y:number,depth:number,columns:number[]){
+  const width=right-left,center=(left+right)/2
+  const count=Math.max(6,Math.ceil(width/(depth*1.43)))
   for(const side of [-1,1]){
     const at=d+side*.18
     for(const h of [y,y+depth])b.box('base',at,center,h,width+.36,.075,.097,side===1?shade:zinc)
     for(let j=0;j<count;j++){
       const x=left+j*width/count
       b.rod('base',b.coord(at,x,j%2?y+depth:y),b.coord(at,x+width/count,j%2?y:y+depth),.024,zinc,.055)
+      if(j%2===1)b.box('base',at,x,y+depth/2,.042,depth,.058,shade)
     }
   }
   for(const x of columns){
@@ -183,6 +205,50 @@ function headspan(b:Batch,d:number,left:number,right:number,y:number,metro:boole
       tube(b,z,x,y-.81,x+s*.78,y,.032,zinc)
       b.box('base',z,x+s*.75,y,.21,.121,.119,shade)
     }
+  }
+}
+
+// A steel drop post carries two opposing cantilevers. The two lower stays
+// are inclined to the messenger saddles, with separate contact wire ears.
+function doubleCantilever(b:Batch,d:number,left:number,right:number,level:number){
+  const mid=(left+right)/2,lower=4.69,upper=5.8
+  b.box('base',d,mid,level,.57,.14,.48,shade)
+  for(const sign of [-1,1]){
+    const root=mid+sign*.067
+    tube(b,d,mid+sign*.21,level,root,upper,.038,shade)
+    tube(b,d,root,upper,root,lower,.039,shade)
+    const p=overhead(b.course,d,sign<0?left:right)
+    const x=p.x+sign*.44,dx=x-root,dy=p.top-lower
+    const arm=p.x-sign*.88,y=lower+dy*(arm-root)/dx
+    tube(b,d,root,lower,x,p.top,.033,zinc)
+    tube(b,d,root,upper,x,p.top,.027,zinc)
+    tube(b,d,p.x,p.top,p.x,lower+dy*(p.x-root)/dx,.023,shade)
+    tube(b,d,arm,y,p.x-sign*.32,p.top,.023,shade)
+    for(const h of [lower,upper]){
+      const rise=p.top-h
+      insulator(b,d,root+dx*.32,h+rise*.32,.6,-Math.atan2(dx,rise),0x554e44)
+    }
+    register(b,d,p,arm,y)
+    if(p.height<level)underslungFeeder(b,d,p,level)
+  }
+  for(const y of [lower,upper])b.box('base',d,mid,y,.26,.116,.177,shade)
+}
+
+// A separate inverted-U steel frame rises from the upper chord. It carries
+// the insulated feeders above the beam, not between the two running wires.
+function feederFrame(b:Batch,d:number,axes:number[],chord:number){
+  const points=axes.map(x=>overhead(b.course,d,x))
+  const lo=points[0].feed-.58,hi=points.at(-1)!.feed+.58
+  const top=points[0].height+.67
+  for(const x of [lo,hi]){
+    b.box('base',d,x,chord,.197,.099,.48,shade)
+    tube(b,d,x,chord,x,top,.034,shade)
+  }
+  tube(b,d,lo-.055,top,hi+.055,top,.032,shade)
+  for(const {feed,height} of points){
+    tube(b,d,feed,top,feed,height,.021,shade)
+    insulator(b,d,feed,top-.32,.49,0,0x514942)
+    b.box('base',d,feed,height,.091,.068,.13,zinc)
   }
 }
 export function suspension(b:Batch,d:number,axis:number,s:number,top:number,edge?:number){
@@ -201,6 +267,9 @@ export function suspension(b:Batch,d:number,axis:number,s:number,top:number,edge
   insulator(b,d,arm,top-.25,.34,0,ceramic)
   for(const x of [arm,stay])b.box('base',d,x,top,.205,.1,.467,shade)
   register(b,d,p,arm,p.y+.34)
+  if(p.height<top)underslungFeeder(b,d,p,top)
+}
+function underslungFeeder(b:Batch,d:number,p:ReturnType<typeof overhead>,top:number){
   tube(b,d,p.feed,top,p.feed,p.height,.022,shade)
   const length=Math.max(.21,top-p.height-.04)
   insulator(b,d,p.feed,p.height+length/2+.015,length,0,0x614632)
@@ -210,21 +279,26 @@ export function suspension(b:Batch,d:number,axis:number,s:number,top:number,edge
 
 const concretePole=new T.CylinderGeometry(.355,.5,1,12)
 const steelPole=new T.CylinderGeometry(.47,.5,1,12)
-function bracket(b:Batch,d:number,axis:number,post:number,single=false){
+function bracket(b:Batch,d:number,axis:number,post:number,type:SupportType,single=false){
   const s=post>axis?1:-1,p=overhead(b.course,d,axis)
-  const high=single?7.62:6.87,diameter=single?.287:.354
-  const body=single?0xb6bdbe:0xb2afa5
-  const pole=single?steelPole:concretePole
-  b.place(pole,'base',d,post,(high+.39)/2,diameter,high-.39,diameter,body)
+  const steel=single||type==='tube'||type==='airport'
+  const laced=type==='lattice'||type==='han-bank'
+  const high=single?7.62:Math.max(6.87,p.height+.77),diameter=steel?.287:.354
+  const pole=steel?steelPole:concretePole
   const band=(y:number)=>{
-    const width=diameter*(1-y/high*(single?.06:.29))+.034
+    if(laced)return b.box('base',d,post,y,.453,.073,.367,shade)
+    const width=diameter*(1-y/high*(steel?.06:.29))+.034
     b.place(pole,'base',d,post,y,width,.046,width,shade)
   }
-  const bottom=b.course.line.code.startsWith('K1')?-.81:-.417
-  b.box('cement',d,post,(.443+bottom)/2,.596,.443-bottom,.635,0xa4a098)
-  b.box('base',d,post,.48,.51,.077,.55,shade)
-  for(const x of [-.185,.185])for(const z of [-.213,.213])
-    b.box('base',d+z,post+x,.545,.058,.072,.058,zinc)
+  if(laced)mast(b,d,post,high,false,false,true)
+  else{
+    b.place(pole,'base',d,post,(high+.39)/2,diameter,high-.39,diameter,steel?0xb6bdbe:0xb2afa5)
+    const bottom=b.course.line.code.startsWith('K1')?-.81:-.48
+    b.box('cement',d,post,(.443+bottom)/2,.596,.443-bottom,.635,0xa4a098)
+    b.box('base',d,post,.48,.51,.077,.55,shade)
+    for(const x of [-.185,.185])for(const z of [-.213,.213])
+      b.box('base',d+z,post+x,.545,.058,.072,.058,zinc)
+  }
   const upper=p.top+.055,lower=p.y-.225
   for(const y of [lower,upper,high-.328,high])band(y)
   // Inclined compression member passes through the messenger saddle and
@@ -234,7 +308,7 @@ function bracket(b:Batch,d:number,axis:number,post:number,single=false){
   tube(b,d,post,lower,end,upper,.038,bright)
   tube(b,d,post,upper,end,upper,.027,zinc)
   tube(b,d,p.x,upper,p.x,p.top,.027,shade)
-  const tint=single?0x596260:porcelain
+  const tint=steel?0x596260:porcelain
   insulator(b,d,post+dx*.205,lower+dy*.205,.414,-Math.atan2(dx,dy),tint)
   insulator(b,d,post+dx*.205,upper,.407,s*Math.PI/2,tint)
   for(const y of [lower,upper])
@@ -257,6 +331,7 @@ function bracket(b:Batch,d:number,axis:number,post:number,single=false){
     insulator(b,d,p.returnX,p.returnY-.09,.145,0,tint)
   }
   // Identification plate on the driver's side of the pole and band clamps.
+  if(laced)return
   b.box('base',d-.157,post,2.26,.211,.313,.031,0xedefea)
   for(let j=-1;j<=1;j++)b.box('base',d-.176,post,2.26+j*.068,.126,.026,.012,shade)
   for(const y of [2.165,2.353])band(y)
@@ -265,9 +340,8 @@ function bracket(b:Batch,d:number,axis:number,post:number,single=false){
 /** Portal shared by station roofs, yard fans, and bridge approaches. */
 export function support(b:Batch,d:number,rails:number[],left:number,right:number){
   if(!b.course.line.train.wire||rigidSection(b.course,d))return
-  const width=right-left
-  const level=6.36
   const c=b.course,station=c.nearest(d)
+  const type=supportType(c,d)
   const open=Math.abs(station.d-d)>platformReach(c,station,d-station.d)+20
   // Match the merge tolerance for the Han approach rails (way.ts).
   const live:number[]=[]
@@ -276,15 +350,42 @@ export function support(b:Batch,d:number,rails:number[],left:number,right:number
   }
   const han=c.track.han
   const deck=!!han&&hanPosition(han,d)>=0&&hanPosition(han,d)<=1
+  if(han&&Math.abs(d-han.noryangjin)<106){
+    // The outer mainline siding ends beside the disused seventh platform.
+    // Clear its 1.79 m setback and 5.62 m deck in either travel direction.
+    const x=c.dir===1?live.at(-1)!+8.25:live[0]-8.25
+    if(c.dir===1)right=x
+    else left=x
+    const ground=Math.min(-.86,c.surfaceLevel(d)-c.frame(d).y-.3)
+    b.box('cement',d,x,(ground-.58)/2,.81,-.58-ground,.91,0x989992)
+  }
   if(live.length===1&&c.track.sections&&sharedRoute(c,d)){
-    bracket(b,d,live[0],c.dir===1?left:right,true)
+    bracket(b,d,live[0],c.dir===1?left:right,type,true)
     return
   }
-  if(open&&live.length===2&&width<11&&/^K[1c-fhi]/.test(c.line.code)&&!deck){
-    bracket(b,d,live[0],left)
-    bracket(b,d,live[1],right)
+  if(type==='han-bank'){
+    // Each separate deck retains its own support line until the roads
+    // converge. Never straddle the open space between the three formations.
+    for(let i=0;i<live.length;){
+      let j=i+1
+      while(j<live.length&&live[j]-live[j-1]<7.1)j++
+      const lo=live[i]-2.94,hi=live[j-1]+2.94
+      if(j===i+1)bracket(b,d,live[i],i===0?lo:hi,type)
+      else portal(b,d,live.slice(i,j),lo,hi,type,open,deck)
+      i=j
+    }
     return
   }
+  if(open&&live.length===2&&right-left<11&&(/^K[1c-fhi]/.test(c.line.code)||type==='concrete')&&!deck){
+    bracket(b,d,live[0],left,type)
+    bracket(b,d,live[1],right,type)
+    return
+  }
+  portal(b,d,live,left,right,type,open,deck)
+}
+
+function portal(b:Batch,d:number,live:number[],left:number,right:number,type:SupportType,open:boolean,deck:boolean){
+  const width=right-left,level=6.36
   const columns=[left,right]
   // Break up very wide yard portals only where a gap between tracks
   // leaves room for the intermediate footings. Never plant a mast on
@@ -295,16 +396,27 @@ export function support(b:Batch,d:number,rails:number[],left:number,right:number
       if(live[i]-live[i-1]>7.2&&columns.every(p=>Math.abs(x-p)>11))columns.push(x)
     }
   }
-  const metro=/^K[23457]/.test(c.line.code)&&width<15
-  for(const x of columns)mast(b,d,x,level+(width>21?.91:metro?.438:.63),metro,deck)
-  headspan(b,d,left,right,level,metro,columns)
+  const metro=type==='urban'&&width<15
+  const laced=type==='han-bank'||type==='crossbeam'||type==='gyeongin'||type==='lattice'
+  const depth=width>21?.78:metro?.338:laced?.66:.48
+  const top=level+depth
+  for(const x of columns)mast(b,d,x,top+(laced?.53:.13),metro,deck,laced)
+  headspan(b,d,left,right,level,depth,columns)
+  const raised=feederHeight(type)>level
   for(let i=0;i<live.length;i++){
     const x=live[i]
     // Turn hangers away from one another where two running tracks converge.
     const before=x-(live[i-1]??-Infinity),after=(live[i+1]??Infinity)-x
+    if((raised||type==='gyeongin')&&after>=3.55&&after<5.9&&before>2.7&&(live[i+2]??Infinity)-live[i+1]>2.7){
+      doubleCantilever(b,d,x,live[i+1],level)
+      if(raised)feederFrame(b,d,[x,live[i+1]],top)
+      i++
+      continue
+    }
     let side=x<(left+right)/2?-1:1
     if(Math.min(before,after)<1.9)side=before<after?1:-1
     suspension(b,d,x,side,level)
+    if(raised)feederFrame(b,d,[x],top)
   }
 }
 

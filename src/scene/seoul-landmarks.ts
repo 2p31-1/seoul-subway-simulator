@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type {Batch} from './geometry.ts'
 import type {SeoulBlock} from './seoul-facades.ts'
-import type {LightMode,Surfaces} from './materials.ts'
+import {canvasMap,type LightMode,type Surfaces} from './materials.ts'
 
 // Centres from the same OSM footprints as seoul-buildings.bin. Keep these
 // independent of the track direction and the line that streams the tile.
@@ -113,6 +113,32 @@ export function hotelTrim(b:Batch,row:SeoulBlock,ground:number){
   }
 }
 
+const banner=new T.PlaneGeometry()
+const marketSign='noryangjin-market'
+
+// The blue end banners are visible along the track, including after dark.
+// https://sjhitec.co.kr/galleryboard/?bmode=view&idx=6644056
+// https://minio.nculture.org/amsweb-opt/multimedia_assets/118/28918/8834/c/28918-full-size.jpg
+function marketLettering(b:Batch){
+  if(!b.kit.has(marketSign))b.kit.sign(marketSign,canvasMap(1024,128,(ctx,w,h)=>{
+    const blue=ctx.createLinearGradient(0,0,0,h)
+    blue.addColorStop(0,'#275896');blue.addColorStop(1,'#0c255d')
+    ctx.fillStyle=blue;ctx.fillRect(0,0,w,h)
+    ctx.fillStyle='#fff';ctx.textAlign='center'
+    ctx.font='bold 92px "Noto Sans KR", sans-serif'
+    ctx.fillText('노량진수산시장',w/2,89)
+    ctx.font='bold 19px sans-serif'
+    ctx.fillText('N O R Y A N G J I N   F I S H E R I E S   W H O L E S A L E   M A R K E T',w/2,116)
+    for(const x of [26,853]){
+      ctx.strokeStyle='#87d5ed';ctx.lineWidth=7
+      ctx.beginPath();ctx.moveTo(x,67);ctx.bezierCurveTo(x+52,4,x+86,84,x+146,32)
+      ctx.bezierCurveTo(x+95,112,x+53,37,x,85);ctx.stroke()
+    }
+  }),.88)
+  b.ownSign(marketSign)
+  return marketSign
+}
+
 // OSM way 606419988, omitted by the extractor's 190 m limit. Local
 // origin at the southwest corner. Two glazed wings flank the open deck.
 // Heights and raked roof edges estimated from the architects' rail view
@@ -146,28 +172,76 @@ export function noryangjinMarket(b:Batch,ground:number,mode:LightMode){
       if(mode!=='day')box(u,z,15.8,w,.26,.18,0xffe0a6,'light')
     }
   }
-  for(const [a,end,front,back,top] of [[7,94,0,-51.9,31],[186,277,16.2,-42.7,34]]){
-    const u=(a+end)/2,v=(front+back)/2,w=end-a,d=front-back
-    // Shear the glass to follow the sloping edge on both end walls.
-    const envelope=new T.Matrix4().makeRotationY(yaw).setPosition(at(u-3.5,v,(top+17)/2))
-    envelope.multiply(new T.Matrix4().set(w,7,0,0, 0,top-17,0,0, 0,0,d,0, 0,0,0,1))
-    b.add(plane,'base',envelope,0x426373)
-    box(u,v,top,w+.5,d+2,1.4,white)
-    for(const side of [-1,1]){
-      const z=v+side*d/2
-      for(const level of [20,24.5,29]){
-        const shift=7*(top-level)/(top-17)
-        box(u-shift,z,level,w,.65,.52,slate)
-        box(u+side*w/2-shift,v,level,.91,d,.52,slate)
-      }
-      for(let j=a-5;j<end-2;j+=3.7){
-        const lo=17+Math.max(0,j+1-end+7)*(top-17)/7
-        const hi=top-Math.max(0,a-j+1)*(top-17)/7
-        box(j,z,(lo+hi)/2,1.5,1.13,hi-lo,0xa8ccc4)
+  // The terrace between the glazed wings is open towards the railway.
+  box(141,-34,24,111,17,12,0x52818e)
+  box(141,-34,30.3,112,18,.7,white)
+  box(140,-6,17.96,91,20,.35,0x72856b)
+  // The sloped vehicle access and covered loading bays break up the long
+  // parking decks on the side facing the railway.
+  rim(28,6.8,88,12.3,2.4,4.8)
+  rim(88,12.3,114,12.3,2.4,4.8)
+  rim(114,12.3,159,17.4,18.7,4.8)
+  for(const u of [37,52,67,82,97,112,127,142,157]){
+    const top=u<112?6.8+Math.min(60,u-28)*5.5/60:12.3+(u-114)*5.1/45
+    box(u,u<112?3:19,top/2-2,1.11,1.23,top+4,0xb6b8b5)
+  }
+  for(let i=0;i<21;i++){
+    const u=113+8*i
+    box(u,17,8.7,7.81,.24,2.86,0x81a6ae)
+    for(const dx of [-3.8,0])box(u+dx,17.16,8.7,.12,.15,2.94,white)
+    box(u,17.23,13.6,7.3,.33,.59,0x738089)
+    if(mode!=='day'&&i%3)box(u,16.99,5.35,4.81,.11,.19,0xffdba6,'light')
+  }
+  const sign=typeof document!=='undefined'?marketLettering(b):undefined
+  for(const side of [-1,1]){
+    const front=side>0?16.2:0,depth=side>0?58.9:51.9
+    const v=front-depth/2,origin=side>0?281.1:0
+    const u=(d:number)=>origin-side*d
+    const bays=side>0?25:29,top=side>0?34:31
+    const span=(bays-5)*3.35+5
+    const height=(d:number)=>Math.min(top,17+(span+17-d)*(top-17)/17)
+    for(let j=0;j<bays;j++){
+      const x=6+j*3.35,h=height(x)
+      box(u(x),v,(17+h)/2,3.37,depth,h-17,0x426879)
+      for(const f of [-1,1]){
+        const z=v+f*depth/2
+        box(u(x),z,(17+h)/2,1.52,.4,h-17,0xb9d9d5)
+        for(let k=0;k<3;k++){
+          const y=19+k*(top-17)/3
+          if(y+.7>=h)continue
+          const lit=mode!=='day'&&(j*7+k*5)%6===0
+          box(u(x+1.65),z+f*.13,y,1.71,.26,1.29,lit?0xffdfac:0x273e4d,lit?'light':'base')
+        }
       }
     }
-    for(const edge of [a,end])for(const side of [-1,1]){
-      rim(edge-7,17,edge,top,v+side*d/2,2)
+    for(let k=0;k<6;k++){
+      const h=18+k*(top-18)/6,w=span+12.6-17*(h-17)/(top-17)
+      box(u(4.4+w/2),front+.26,h,w,.16,.1,slate)
+    }
+    // Fold the roof around the projecting ends and down to the deck.
+    const outline=[[9,17.4],[5.6,18.1],[1.1,top-2.35],[1.15,top-1.3],
+      [2,top-.35],[3.5,top],[span-3,top],[span,top-.45],[span+2,top-1.32],
+      [span+16,17.9],[span+19,17.4]]
+    for(let j=1;j<outline.length;j++){
+      const [x0,h0]=outline[j-1],[x1,h1]=outline[j]
+      rim(u(x0),h0,u(x1),h1,v,depth+2)
+    }
+    box(u(-.21),v,6.02,.48,depth-1,1.58,white)
+    for(let i=-3;i<=3;i++){
+      const z=v+i*6.35
+      box(u(-.19),z,2.51,.54,5.64,5.66,0x475763)
+      box(u(-.69),z,5.29,1.54,6.01,.2,0x7899a2)
+      box(u(-.18),z,13.8,.56,5.9,2.55,0x526b77)
+      box(u(-.46),z,9.45,.34,5.9,1.72,0x60737e)
+      for(const dx of [-1.48,1.48])box(u(-.53),z+dx,13.8,.14,.12,2.67,white)
+      if(mode!=='day'&&i%2)box(u(-.52),z,14.34,.14,5.77,.34,0xc5dbde,'light')
+    }
+    if(sign){
+      const tilt=Math.atan2(4.5,top-20.45)
+      const matrix=new T.Matrix4().makeRotationY(yaw+side*Math.PI/2).multiply(new T.Matrix4().makeRotationX(tilt))
+      matrix.scale(new T.Vector3(depth+1.9,6.26,1))
+      matrix.setPosition(at(u(1.1+3.3*Math.tan(tilt)-.82),v,top-5.65))
+      b.add(banner,sign,matrix,0xffffff)
     }
   }
 }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {random,tint,type Batch,type ProfilePoint} from './geometry.ts'
 import type {Surfaces} from './materials.ts'
 import {railCentre} from './turnout.ts'
@@ -30,17 +31,42 @@ function concreteMould(){
   shape.computeVertexNormals()
   return shape
 }
-const concreteTie=concreteMould(),flatBearer=new T.BoxGeometry()
-const spring=new T.TubeGeometry(new T.CatmullRomCurve3([
-  [.098,-.126,-.041],[.098,-.126,.044],[.118,-.104,.058],
-  [.139,-.109,.014],[.136,-.139,-.041],[.10,-.109,-.058],
-  [.060,-.114,-.041],[.054,-.114,.027]
-].map(p=>new T.Vector3(...p))),12,.010,5)
+export const concreteTie=concreteMould()
+const flatBearer=new T.BoxGeometry()
+// Cast-in cylindrical shoulder. The middle leg runs down the barrel, the
+// heel seats on the concrete and the toe bears on a pale insulating block.
+function clipSeat(){
+  const shoulder=new T.BoxGeometry(1,1,1,4,1,1)
+  const points=shoulder.attributes.position
+  for(let i=0;i<points.count;i++){
+    if(points.getY(i)>0)points.setY(i,.5-1.55*points.getX(i)**2)
+  }
+  shoulder.computeVertexNormals()
+  shoulder.scale(.051,.05,.071).translate(.102,-.136,0)
+  const toe=new T.BoxGeometry(.041,.015,.104).translate(.058,-.124,0)
+  const assembly=mergeGeometries([shoulder,toe])
+  const color=new T.BufferAttribute(new Float32Array(assembly.attributes.position.count*3),3)
+  const iron=new T.Color(0x654331),insulator=new T.Color(0xd4c499)
+  for(let i=0;i<color.count;i++){
+    const c=i<points.count?iron:insulator
+    color.setXYZ(i,c.r,c.g,c.b)
+  }
+  assembly.setAttribute('color',color)
+  return assembly
+}
+const seat=clipSeat()
+const loop=new T.CatmullRomCurve3([
+  [.102,-.131,-.041],[.102,-.131,.043],[.128,-.118,.061],
+  [.147,-.141,.027],[.146,-.151,.002],[.135,-.117,-.043],
+  [.099,-.093,-.061],[.065,-.101,-.047],[.054,-.108,-.02],[.054,-.108,.028]
+].map(p=>new T.Vector3(...p)))
+const spring=new T.TubeGeometry(loop,16,.010,5)
+const distantSpring=new T.TubeGeometry(loop,8,.010,3)
 
-export function lineOneSleeper(b:Batch,d:number,x:number,extra:number,second:boolean,g:number){
+export function lineOneSleeper(b:Batch,d:number,x:number,extra:number,g:number){
   const roll=b.frame(d).roll*b.course.layoutSign(d),sin=Math.sin(roll),cos=Math.cos(roll)
   const seed=random(Math.imul(Math.round(d/tiePitch),8039081))
-  const concrete=tint(0xb6b0a7,.77+.19*seed()+.06*Math.cos(d*.34)+.12*paleStone(b.course,d))
+  const concrete=tint(0xb3ada4,.72+.26*seed()+.074*Math.cos(d*.34)+.17*paleStone(b.course,d))
   const flip=seed()<.5
   // A single flat bearer spans both roads while a turnout opens.
   b.place(extra?flatBearer:concreteTie,'sleeper',d,x+extra*.5*cos+.251*sin,
@@ -48,43 +74,42 @@ export function lineOneSleeper(b:Batch,d:number,x:number,extra:number,second:boo
   for(const side of [-1,1]){
     const centre=side*g
     b.box('rubber',d,x+centre*cos+.155*sin,centre*sin-.155*cos,
-      .285,.012,.187,0x382e26,0,0,roll)
-    if(second)continue
-    for(const clip of [-1,1]){
-      const anchor=centre+clip*.098
-      b.box('base',d,x+anchor*cos+.136*sin,anchor*sin-.136*cos,
-        .043,.05,.072,0x48392f,0,0,roll)
-      const toe=centre+clip*.062
-      b.box('base',d,x+toe*cos+.124*sin,toe*sin-.124*cos,
-        .036,.014,.104,0x766654,0,0,roll)
-    }
+      .169,.012,.193,0x382e26,0,0,roll)
   }
 }
 
 // The thin loops disappear into the cast shoulders at a distance. Keep
 // them in the same near-field LOD as the loose stones, out of shadow maps.
-function springClips(b:Batch,a:number,z:number,axis:(d:number)=>number,layer:T.LOD){
+function springClips(b:Batch,a:number,z:number,axis:(d:number)=>number,layer:T.LOD,player:boolean){
   const start=Math.ceil(a/tiePitch),end=Math.ceil((z-1e-5)/tiePitch)
   if(end<=start)return
   const g=railCentre(b.course.line.train.gauge),part=new T.Object3D()
-  const clips=new T.InstancedMesh(spring,b.kit.material('steel'),(end-start)*4)
+  const clips=new T.InstancedMesh(player?spring:distantSpring,b.kit.material('base'),(end-start)*4)
+  const seats=new T.InstancedMesh(seat,b.kit.material('base',true),clips.count)
+  seats.instanceMatrix=clips.instanceMatrix
   let n=0
   for(let i=start;i<end;i++){
     const d=i*tiePitch,p=b.frame(d),sign=b.course.layoutSign(d),seed=random(Math.imul(i,73191))
+    const position=axis(d)
+    if(!player&&Math.abs(position)<2.47)continue
     for(const centre of [-g,g]){
-      part.position.copy(b.coord(d,axis(d)+centre*Math.cos(p.roll),centre*sign*Math.sin(p.roll))).sub(layer.position)
+      part.position.copy(b.coord(d,position+centre*Math.cos(p.roll),centre*sign*Math.sin(p.roll))).sub(layer.position)
       for(const clip of [-1,1]){
         // A half turn about the banked normal mirrors the opposite clip.
         part.rotation.set(0,p.yaw+(clip>0?0:Math.PI),clip*p.roll,'YXZ')
         part.updateMatrix()
         clips.setMatrixAt(n,part.matrix)
-        clips.setColorAt(n++,tint(0x74503e,.50+seed()*.53))
+        const green=seed()<.15+.49*paleStone(b.course,d)
+        seats.setColorAt(n,tint(0xffffff,.44+seed()*.38))
+        clips.setColorAt(n++,tint(green?0x385341:0x674533,.61+seed()*.51))
       }
     }
   }
-  clips.receiveShadow=true
+  clips.count=seats.count=n
+  clips.receiveShadow=seats.receiveShadow=true
+  clips.add(seats)
   layer.levels[0].object.add(clips)
-  layer.addEventListener('removed',()=>clips.dispose())
+  layer.addEventListener('removed',()=>{clips.dispose();seats.dispose()})
 }
 
 // Seamless crushed stone. The nearest two jittered cell centres describe
@@ -221,19 +246,25 @@ export function trackBed(b:Batch,a:number,z:number,axis:(d:number)=>number,playe
   const profile=pale?bedProfile.map<ProfilePoint>(([x,y,k=1])=>
     [x,y,k*(1+pale*(.10+.44*T.MathUtils.smoothstep(Math.abs(x),.87,1.31)))]):bedProfile
   b.sweep(trackStone(b.kit),a,z,profile,tone,tile,1.65,axis,()=>dim,true,undefined,origin)
-  if(!player)return
+  const detail=c.line?.train.code==='K1'
+  if(!player&&!detail)return
   const start=Math.floor(a/tiePitch),end=Math.ceil(z/tiePitch)
   if(start===end)return
-  const detail=c.line?.train.code==='K1'
   const count=detail?24:9,layer=new T.LOD(),rock=new T.Object3D()
+  layer.position.copy(b.coord((a+z)/2,axis((a+z)/2),0))
+  b.group.add(layer)
+  if(!player){
+    layer.addLevel(new T.Group(),0)
+    layer.addLevel(new T.Group(),54,.1)
+    springClips(b,a,z,axis,layer,false)
+    return
+  }
   const chips=new T.InstancedMesh(detail?crushed:stone,b.kit.material('base'),(end-start)*count)
-  layer.position.copy(b.coord((a+z)/2,0,0))
   layer.addLevel(chips,0)
   layer.addLevel(new T.Group(),82,.1)
   layer.addEventListener('removed',()=>chips.dispose())
   chips.receiveShadow=true
-  b.group.add(layer)
-  if(detail)springClips(b,a,z,axis,layer)
+  if(detail)springClips(b,a,z,axis,layer,true)
   let index=0
   for(let i=start;i<end;i++){
     const seed=random(Math.imul(i,3176891)),centre=i*tiePitch

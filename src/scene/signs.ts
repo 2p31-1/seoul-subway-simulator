@@ -53,7 +53,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         // the screen doors. Two-sided frames have a separate face per side.
         const material=kit.material(key)
         material.side=FrontSide
-        if(id==='warning')material.alphaTest=.48
+        if(id==='warning'||id==='lift-name')material.alphaTest=.48
       }
       return key
     }
@@ -292,12 +292,32 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,toward[1],x+66,148,37,ivory,560)
   })):[]
   const gaehwa=line.code==='K9'&&code==='901'
+  const noryangjin=code==='136'&&!!c.track.han
+  // Noryangjin-ro entrance 2 has a narrow navy entrance strip.
+  // The larger station name is on the light grey lift shaft beside it.
+  const liftName=noryangjin?make('lift-name',768,272,p=>{
+    p.shadowColor='#243138';p.shadowBlur=12;p.shadowOffsetY=5
+    text(p,'노량진역',384,99,146,ivory,667)
+    p.fillStyle=ivory;p.fillRect(43,172,682,5)
+    text(p,'Noryangjin Station  鷺梁津驛',384,222,49,ivory,675)
+  }):undefined
   const exterior=gaehwa?make('exterior',1280,256,(p,w,h)=>{
     p.fillStyle='#252b30';p.fillRect(0,0,w,h)
     disc(p,line,w*.135,h/2,91,'9')
     text(p,'개화역',521,127,159,ivory,447)
     text(p,'Gaehwa',997,138,95,ivory,397,'center',550,true)
-  }):ko&&(st.stop.name==='노량진'||line.code==='Kh'&&st.outside)?make('exterior',1280,256,ko.stationFace):name
+  }):noryangjin?make('exterior',1280,168,(p,w,h)=>{
+    p.fillStyle='#102e57';p.fillRect(0,0,w,h)
+    p.strokeStyle=ivory;p.lineWidth=4;p.beginPath();p.arc(97,84,59,0,2*Math.PI);p.stroke()
+    text(p,code,97,66,35,ivory,89)
+    text(p,'1호선',97,106,27,ivory,84)
+    text(p,st.stop.name,486,86,93,ivory,286)
+    text(p,st.stop.en,659,59,44,ivory,257,'left',650,true)
+    text(p,readings[st.stop.name],659,113,31,ivory,257,'left')
+    text(p,'출입구',1100,63,31,ivory,115)
+    text(p,'Entrance',1100,107,26,ivory,118,'center',600,true)
+    text(p,'2',1209,84,96,ivory,78)
+  }):ko&&line.code==='Kh'&&st.outside?make('exterior',1280,256,ko.stationFace):name
   const warning=gaehwa?make('warning',512,152,p=>{
     p.fillStyle='#20222c';p.beginPath();p.roundRect(0,0,512,152,76);p.fill()
     p.fillStyle='#ffe174';p.fill(new Path2D('M30 112L85 29L140 112Z'))
@@ -323,5 +343,5 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     p.fillStyle='#eaa42d';p.fillRect(0,0,w,h)
     text(p,'emart',w/2,h/2,157,'#3a3a35',w*.96,'center',800,true)
   }):undefined
-  return {name,nameFor,exterior,warning,store,ads,towerAd,gangnamGuide,updateBoard,pole,platform,exit,map,led,stop,car,operator,mall,header,farHeader,wayfinding,korail,refreshLanguage,dispose:()=>kit.remove(keys)}
+  return {name,nameFor,exterior,liftName,warning,store,ads,towerAd,gangnamGuide,updateBoard,pole,platform,exit,map,led,stop,car,operator,mall,header,farHeader,wayfinding,korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

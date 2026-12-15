@@ -128,3 +128,20 @@
 
 - [서울시 신호 설비](https://news.seoul.go.kr/citybuild/archives/200445)와 [7호선 건설 자료](https://www.codil.or.kr/filebank/construction/SP/CIGCSP510255/CIGCSP510255.pdf#page=2)를 참고해 장암은 ATC와 승강장 통신 루프를 적용했습니다. [경인선](https://k-raildex.com/lines/line-gyeongin/)과 [수인선](https://k-raildex.com/lines/line-suin/)의 인천역은 ATS로 구분했습니다. [SR 자료의 그림 6-33과 표 8-14](https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=260)를 참고해 정차위치표지와 정지 한계표지, 지상자 외형을 만들었습니다. 정차점 기준 위치와 제동 곡선은 게임에서 추정했습니다.
 - 차막이는 OpenStreetMap의 [개화](https://www.openstreetmap.org/node/2351052961), [수인분당선 인천](https://www.openstreetmap.org/node/5910775270), [에버라인 기흥](https://www.openstreetmap.org/node/5892827672), [의정부경전철 차량기지임시승강장](https://www.openstreetmap.org/node/6385356935) 선로 끝을 게임 선형에 투영했습니다. 충격량과 탈선 동작은 시각 효과를 위한 가정입니다.
+
+## 노량진역과 한강철교
+
+- [연천발 인천행](https://www.openstreetmap.org/relation/16850861)과 [청량리발 천안 급행](https://www.openstreetmap.org/relation/10565519)은 D선 하행, [천안발 청량리 급행](https://www.openstreetmap.org/relation/10565521)은 D선 상행을 기준으로 삼았습니다. [서울발](https://www.openstreetmap.org/relation/10685419)·[서울행](https://www.openstreetmap.org/relation/10685420) 경부 급행은 C선, [용산발](https://www.openstreetmap.org/relation/16534787)·[구로발](https://www.openstreetmap.org/relation/16534788) 급행선 운행은 B·A선으로 구분했습니다.
+- [선상역사 사진](https://commons.wikimedia.org/wiki/File:Noryangjin_Station_in_2018.jpg), [출입구와 승강기](https://brunch.co.kr/@soujirou83/421), [승강장 배치](https://ko.wikipedia.org/wiki/노량진역#1호선_승강장), [무궁화호 후부 영상](https://www.youtube.com/watch?v=11Lu96qJOYE&t=366s)을 비교했습니다. 5번 고상홈과 6번 저상홈 단차, 7번 저상홈의 높이와 폭은 추정값입니다.
+- [수산시장 설계사 사진](https://www.spacea.com/renew/works_detail.html?idx=645), [운동장 방구망과 담장](https://sjhitec.co.kr/galleryboard/?bmode=view&idx=6644056), [시장 건물 지도](https://www.openstreetmap.org/way/606419988)에서 외벽, 지붕, 옛 시장 부지의 그물망과 콘크리트 담을 참고했습니다. [국가철도공단 궤도 사진](https://www.kr.or.kr/sub/info.do?m=05040301)을 참고해 PC 침목과 체결구를 모델링했습니다. 예비 레일, 침목, 케이블 릴은 여유 공간에 추정 배치했습니다.
+
+## 지상 구간의 가선 지지물
+
+[SR 도시철도 시스템 일반 7.2.1.2.1](https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=188)의 지지물 구분과 아래 영상을 참고했습니다. 표에 든 구간의 형상을 인근 선로에 적용했습니다. 경간, 높이, 급전선 수와 전주별 위치는 근사값입니다.
+
+| 구간 | 비교한 지점과 외형 |
+| --- | --- |
+| 1호선 | [노량진](https://www.youtube.com/watch?v=11Lu96qJOYE&t=352s) 복선별 빔과 상부 철틀, [경인선](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=2305s) 횡단 트러스, [경부선](https://www.youtube.com/watch?v=S9hQu2RW5nw&t=5150s) 복복선 위 급전선틀, [방학](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=5530s) 원형주와 [의정부](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=6850s) 조합철주 |
+| 서울 지상 구간 | [2호선](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=80s)과 [3호선](https://www.youtube.com/watch?v=-9OR7YaHIpM&t=82s) 고가 복선 위의 낮은 빔 |
+| 수도권 | [경의선](https://www.youtube.com/watch?v=Rtw5IQgPVdw&t=560s) 대피선, [안산선](https://www.youtube.com/watch?v=Xb9Mz3hb3k0&t=1570s)과 [경강선](https://www.youtube.com/watch?v=y1SC3C0GhiI&t=1180s) 지상 기둥 |
+| 공항철도 | [수색 부근](https://www.youtube.com/watch?v=JE5gdh1exTA&t=25s)의 방음벽 옆 원형주와 상부 지지대. 분기부는 유사 구간을 바탕으로 추정 |

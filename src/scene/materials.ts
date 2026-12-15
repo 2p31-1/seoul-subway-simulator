@@ -25,6 +25,55 @@ export function lightingMode(choice:Preferences['light'],time=Date.now()):LightM
   return hour<dawn-.55||hour>dusk+.58?'night':hour<dawn+.52||hour>dusk-.64?'dusk':'day'
 }
 type Mat=T.MeshStandardMaterial|T.MeshBasicMaterial
+
+// Each concrete sleeper samples a different patch of aggregate. Iron
+// deposits migrate from the rail seats toward the waist and the ends.
+function sleeperMaterial(patina:T.Texture){
+  const m=new T.MeshStandardMaterial({roughness:.92})
+  m.customProgramCacheKey=()=> 'weathered-sleeper'
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.patina={value:patina}
+    const varying='varying vec3 vTie; varying vec3 vTiePatch;\n'
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vTie=position;
+      vTiePatch=vec3(0.);
+      #ifdef USE_INSTANCING
+        vec2 seat=instanceMatrix[3].xz;
+        vec2 offset=fract(seat*.37+seat.yx*vec2(-.63,.28));
+        vTiePatch=vec3(offset,length(instanceMatrix[1].xyz));
+        vTie.x*=length(instanceMatrix[0].xyz);
+      #endif
+    `)
+    shader.fragmentShader=varying+'uniform sampler2D patina;\n'+shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        vec2 uvTie=vec2(vTie.x,vTie.z*.26)+vTie.y*vec2(.018,.073);
+        float pore=texture2D(patina,uvTie*1.27+vTiePatch.xy).g;
+        float dust=texture2D(patina,uvTie*.34+vTiePatch.yx).g;
+        float mottling=clamp(.64+.96*pore+.86*dust,.62,1.32);
+        float edge=smoothstep(.31,.46,abs(vTie.z));
+        float side=1.-smoothstep(-.04,.35,vTie.y);
+        diffuseColor.rgb*=mottling*(1.-.18*side-.085*edge);
+        // Wood on the truss deck and shallow tunnel blocks retain their
+        // original colour. PC sleepers are moulded 180 mm deep.
+        if(vTiePatch.z>.17){
+          float distanceToSeat=abs(abs(vTie.x)-.751);
+          float bleed=distanceToSeat+.21*(pore-.2)+.46*(dust-.2);
+          float rust=1.-smoothstep(.08,.47,bleed);
+          float pad=1.-smoothstep(.10,.17,bleed);
+          float soiling=smoothstep(.13,.32,dust)*(.38+.62*edge);
+          float oil=(1.-smoothstep(.04,.38,abs(vTie.x)+.37*(pore-.2)))*smoothstep(.15,.30,dust);
+          diffuseColor.rgb*=mix(vec3(1.,.94,.88),vec3(.65,.41,.26),rust);
+          diffuseColor.rgb*=1.-.26*pad-.30*soiling-.44*oil;
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.87,.78,.68),side);
+        }
+        roughnessFactor=clamp(roughnessFactor+(pore-.20)*.43,.78,1.);
+      `)
+  }
+  return m
+}
+
 export class Surfaces{
   readonly tile=dim
   private textures=new Set<T.Texture>()
@@ -195,8 +244,22 @@ export class Surfaces{
     // Sample in local object metres to avoid stretching a full concrete slab
     // over one clamp, sleeper or steel post.
     const patina=(this.material('bed') as T.MeshStandardMaterial).map!
-    const railParts:Record<string,number>={base:.25,steel:.115,rubber:.17,paint:.085,chrome:.051,sleeper:.49,column:.38}
-    this.set('sleeper',new T.MeshStandardMaterial({roughness:.91}))
+    const railParts:Record<string,number>={base:.25,steel:.115,rubber:.17,paint:.085,chrome:.051,column:.38}
+    this.set('sleeper',sleeperMaterial(patina))
+    // Reuse the metal plate's surface detail, with the matte finish and
+    // warm oxide of the web instead of the polished rail head's reflection.
+    const plate=this.material('grime') as T.MeshStandardMaterial
+    this.set('rail-web',new T.MeshStandardMaterial({map:plate.map,normalMap:plate.normalMap,
+      normalScale:new T.Vector2(.42,.42),roughness:.82,metalness:.14}))
+    const web=this.material('rail-web',true)
+    web.customProgramCacheKey=()=> 'oxidised-rail'
+    web.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+        vec3 plate=texture2D(map,vMapUv).rgb;
+        float oxide=smoothstep(.034,.105,plate.g);
+        diffuseColor.rgb*=mix(vec3(.57,.49,.44),vec3(1.32,1.38,1.47),oxide);
+      `)
+    }
     this.set('column',new T.MeshStandardMaterial({roughness:.83}))
     for(const [key,amount] of Object.entries(railParts)){
       const m=this.material(key)

@@ -18,10 +18,12 @@ import {yeongjongSpan,yeongjongBridge} from './yeongjong.ts'
 import {namwiryeApproach} from './namwirye.ts'
 import {rigidOcs} from './rigid-ocs.ts'
 import {jungangViaduct} from './jungang.ts'
+import {gwangmyeongLayout} from './gwangmyeong.ts'
 import {bufferSite} from './buffer-stop.ts'
 import {endOfTrack} from './buffer-stop-model.ts'
+import {noryangjinMarket} from './noryangjin-market.ts'
+import {yardSupplies} from './yard-supplies.ts'
 import {terminalMarkers} from './terminal-markers.ts'
-import {gwangmyeongLayout} from './gwangmyeong.ts'
 
 const offset=(x:number)=>()=>x
 const metroDeck=(c:Course,d:number)=>/^K[2347]$/.test(c.line.code)&&spans(c).some(s=>s.a<=d&&d<=s.b)
@@ -194,8 +196,10 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
   if(!bridge)b.sweep('rubber',a,z,[[-1.77,-.42],[1.77,-.42]],0x252226,1,3,x0)
   for(const s of [-1,1]){
     const x=g*s
-    b.sweep('grime',a,z,[[x-.07,-.15,.4],[x-.068,-.132],[x-.012,-.112],[x-.011,-.052],[x-.0335,-.044],[x-.0335,-.013],[x+.0335,-.013],[x+.0335,-.044],[x+.011,-.052],[x+.012,-.112],[x+.071,-.132],[x+.07,-.15,.4]],0xa88570,.65,2.2,x0,undefined,korean)
-    b.sweep('chrome',a,z,[[x-.0335,-.02,.55],[x-.032,-.004],[x-.02,0],[x+.022,0],[x+.033,-.004],[x+.0335,-.02,.52]],0xeceef2,1,2,x0,undefined,korean)
+    const web=korean?'rail-web':'grime'
+    b.sweep(web,a,z,[[x-.07,-.15,.4],[x-.068,-.132],[x-.012,-.112],[x-.011,-.052],[x-.0335,-.044],[x-.0335,-.013],[x+.0335,-.013],[x+.0335,-.044],[x+.011,-.052],[x+.012,-.112],[x+.071,-.132],[x+.07,-.15,.4]],
+      korean?0x724c36:0xa88570,.65,2.2,x0,undefined,korean,undefined,Math.floor(a/65)*65)
+    b.sweep('chrome',a,z,[[x-.0335,-.013,.42],[x-.032,-.004],[x-.02,0],[x+.022,0],[x+.033,-.004],[x+.0335,-.013,.42]],korean?0xd7c9b5:0xeceef2,1,2,x0,undefined,korean)
     // The textured bed already shades the rail feet and individual pads.
     if(!(stone&&korean))b.sweep('rubber',a,z,[[x-.135,-.194,.25],[x,-.195,.06],[x+.135,-.194,.25]],0x392c22,1,2,x0,undefined,korean)
   }
@@ -212,7 +216,7 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
     const spread=lead?-c.dir*lead.spread((d-m.d)*c.dir):single?gapAt(c,d):korean&&splitAt(c,d)?sidingAt(c,d)*(second?-1:1):0
     if((single&&second||siding)&&Math.abs(spread)<2.47)return
     const extra=Math.abs(spread)<2.47?spread:0
-    if(concrete&&stone&&t.code==='K1')return lineOneSleeper(b,d,x,extra,second,g)
+    if(concrete&&stone&&t.code==='K1')return lineOneSleeper(b,d,x,extra,g)
     b.box('sleeper',d,x+extra*.5,-.212,(concrete?2.47:2.26)+Math.abs(extra),.124,concrete?.248:.216,tint(bridge?0x553d32:concrete?0x9e9488:ground?0x716862:0x544f4a,.61+rng()*.42),0,0,roll)
     if(second)return
     for(const side of [-1,1]){
@@ -610,6 +614,10 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   switches(b,a,z,d=>gapAt(c,d),d=>sidingAt(c,d))
   wayside(b,a,z)
   terminalMarkers(b,a,z)
+  if(c.track.han){
+    yardSupplies(b,a,z)
+    noryangjinMarket(b,a,z)
+  }
   b.finish()
   trimGrass(b)
   return b
@@ -674,7 +682,8 @@ function parallelTracks(b:Batch,a:number,z:number,station:boolean){
     }
     for(const s of [-1,1]){
       const q=s*.751
-      b.sweep('steel',a,z,[[q-.067,-.152],[q-.0335,-.02],[q+.0335,-.02],[q+.067,-.152]],0x7c523e,1,2.5,axis)
+      b.sweep('rail-web',a,z,[[q-.067,-.152],[q-.0335,-.02],[q+.0335,-.02],[q+.067,-.152]],
+        0x714a35,1,2.5,axis,undefined,false,undefined,Math.floor(a/65)*65)
       b.sweep('chrome',a,z,[[q-.0335,-.017],[q-.032,0],[q+.032,0],[q+.0335,-.017]],0xd7ccc2,1,2.5,axis)
       if(deck)b.sweep('steel',a,z,[[q*.65-.036,-.156],[q*.65-.036,-.04],[q*.65+.036,-.04],[q*.65+.036,-.156]],0x735541,1,2,axis)
     }

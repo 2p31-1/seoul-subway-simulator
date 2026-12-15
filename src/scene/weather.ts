@@ -3,6 +3,9 @@ import type {Train} from '../train/index.ts'
 import type {Simulation} from '../simulation.ts'
 import type {CameraType} from '../game.ts'
 import {mirrorLayer} from './seoul-facades.ts'
+import {cheongdamRoofEnd,spans} from './bridges.ts'
+import {yeongjongSpan} from './yeongjong.ts'
+import {gapAt} from './way.ts'
 import type {LightMode,Surfaces} from './materials.ts'
 import type {Weather} from '../seoul/environment.ts'
 
@@ -67,10 +70,22 @@ void main(){
   #include <colorspace_fragment>
 }`
 
+// Both precipitation and accumulation use the same footprint. Keep the
+// upper roadway exposed, including when viewed from above the bridge.
+const bridgeMask=`
+uniform vec4 deck,carriageway,deckPlane;
+bool belowRoad(float along,float lateral,float y){
+  if(deck.w==0.||y>deckPlane.x+along*deckPlane.y)return false;
+  return (along>=deck.x&&along<=deck.y&&abs(lateral-deck.z-along*deckPlane.z)<deck.w)
+    ||(along>=carriageway.x&&along<=carriageway.y&&abs(lateral-carriageway.z-along*deckPlane.w)<carriageway.w);
+}
+`
+
 // One indexed quad per drop/flake. Wrap a world-anchored field around the
 // viewer rather than moving a screen overlay with the camera. The trail is
 // projected from the relative velocity of the train and falling water.
 const dropsVertex=`
+${bridgeMask}
 attribute vec4 seed;
 uniform float seconds,snow,amount,roofY,speed;
 uniform vec4 track;
@@ -93,6 +108,7 @@ void main(){
   float distance=length(delta);
   density=amount*(1.-smoothstep(20.,35.,distance))*smoothstep(.37,1.65,distance);
   if(along<opening.x||along>opening.y)density=0.;
+  if(belowRoad(along,lateral,p.y))density=0.;
   if(along>platform.x&&along<platform.y&&abs(lateral)<platform.z&&p.y<roofY+2.82)density=0.;
   if(p.y<roofY+.3){
     for(int i=0;i<12;i++){
@@ -192,6 +208,39 @@ export function weatherOpening(course:Simulation['course'],d:number){
   return [limit(-1),limit(1)]
 }
 
+// Local road sections over the two railway decks. Each band contains its
+// longitudinal limits, signed centre and half-width in camera track space.
+// Match the road offsets in cheongdam.ts and yeongjong.ts. Approximate
+// their bends by the tangent across the 35 m precipitation radius.
+function bridgeCover(c:Simulation['course'],d:number,y:number,pitch:number,
+  deck:T.Vector4,road:T.Vector4,plane:T.Vector4){
+  deck.set(0,0,0,0)
+  road.set(0,0,0,0)
+  const code=c.line?.code,dir=c.dir
+  if(code!=='K7'&&code!=='Ke')return
+  const span=code==='Ke'?yeongjongSpan(c):spans(c)[0]
+  if(!span||d<span.a-100||d>span.b+100)return
+  const start=dir===1?span.a:span.b
+  const t=(d-start)*dir,sign=c.layoutSign(d),mid=gapAt(c,d)*.5
+  function band(out:T.Vector4,a:number,b:number,w:number,offset:(m:number)=>number){
+    const lo=(a-t)*dir,hi=(b-t)*dir
+    out.set(Math.min(lo,hi),Math.max(lo,hi),sign*(mid+dir*offset(t)),w)
+    return sign*(offset(t+1)-offset(t-1))*.5
+  }
+  if(code==='K7'){
+    const end=(cheongdamRoofEnd(c,span)-start)*dir
+    const slope=band(deck,0,end,5.6,()=>0)
+    const side=band(road,100,850,11.7,m=>-3.7-1.5*T.MathUtils.smoothstep(m,300,800))
+    plane.set(y+7.1,Math.tan(pitch),slope,side)
+  }else{
+    const length=span.b-span.a
+    const slope=band(deck,0,length,16.4,m=>-55*T.MathUtils.smoothstep(m,3350,4370))
+    // Only the elevated portion of the north carriageway crosses the tracks.
+    const side=band(road,3930,length,5.15,m=>40.2-74*T.MathUtils.smoothstep(m,3640,4320))
+    plane.set(y+8.5,Math.tan(pitch),slope,side)
+  }
+}
+
 export class WeatherEffects{
   private seconds={value:0}
   private tint={value:new T.Color()}
@@ -207,6 +256,7 @@ export class WeatherEffects{
     vertexShader:dropsVertex,fragmentShader:dropsFragment,transparent:true,depthWrite:false,side:T.DoubleSide,
     uniforms:{seconds:this.seconds,dropColor:this.dropColor,snow:{value:0},amount:{value:1},speed:{value:0},
       track:{value:new T.Vector4()},platform:{value:new T.Vector3()},opening:{value:new T.Vector2()},
+      deck:{value:new T.Vector4()},carriageway:{value:new T.Vector4()},deckPlane:{value:new T.Vector4()},
       coaches:{value:this.coaches},carCount:{value:0},halfCoach:{value:new T.Vector2()},roofY:{value:0}}
   }))
   private beads=new T.Mesh(new T.PlaneGeometry(1,1),new T.ShaderMaterial({
@@ -250,17 +300,22 @@ export class WeatherEffects{
       shader.uniforms.precipitation=cover
       shader.uniforms.coverTrack=track.track
       shader.uniforms.coverRoof=track.platform
-      shader.fragmentShader='uniform vec2 precipitation; uniform vec4 coverTrack; uniform vec3 coverRoof;\n'+shader.fragmentShader
+      shader.uniforms.deck=track.deck
+      shader.uniforms.carriageway=track.carriageway
+      shader.uniforms.deckPlane=track.deckPlane
+      shader.fragmentShader=bridgeMask+'uniform vec2 precipitation; uniform vec4 coverTrack; uniform vec3 coverRoof;\n'+shader.fragmentShader
         .replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
         if(precipitation.x+precipitation.y>0.){
           // Subtract the two world origins first. Preserve the local
           // fragment displacement even far from the Seoul map origin.
-          vec2 delta=(cameraPosition.xz-coverTrack.xy)-(vViewPosition*mat3(viewMatrix)).xz;
+          vec3 displacement=vViewPosition*mat3(viewMatrix);
+          vec2 delta=(cameraPosition.xz-coverTrack.xy)-displacement.xz;
           float offset=dot(delta,coverTrack.zw);
-          float lateral=abs(dot(delta,vec2(-coverTrack.w,coverTrack.z)));
+          float lateral=dot(delta,vec2(-coverTrack.w,coverTrack.z));
           float sheltered=smoothstep(coverRoof.x-2.,coverRoof.x,offset)*
-            (1.-smoothstep(coverRoof.y,coverRoof.y+2.,offset))*(1.-smoothstep(coverRoof.z-1.,coverRoof.z+1.,lateral));
+            (1.-smoothstep(coverRoof.y,coverRoof.y+2.,offset))*(1.-smoothstep(coverRoof.z-1.,coverRoof.z+1.,abs(lateral)));
+          if(belowRoad(offset,lateral,cameraPosition.y-displacement.y))sheltered=1.;
           float upward=smoothstep(.17,.96,(normal*mat3(viewMatrix)).y);
           float exposed=upward*(1.-sheltered)*${weight.toFixed(3)};
           #ifdef SEOUL_GROUND_WEATHER
@@ -331,6 +386,8 @@ export class WeatherEffects{
     field.roofY.value=p.y+train.height
     field.track.value.set(p.x,p.z,p.dx,p.dz)
     field.opening.value.set(from,to)
+    const deck=field.deck.value,road=field.carriageway.value
+    bridgeCover(course,d,p.y,p.pitch,deck,road,field.deckPlane.value)
     field.platform.value.set(st.d-st.half-d,st.d+st.half-d,Math.max(8,(st.width??7)+3))
     field.halfCoach.value.set(train.length*.5+.28,train.width*.5+.154)
     this.groundCover.value.set(snow?0:outside,snow?outside:0)
@@ -354,6 +411,8 @@ export class WeatherEffects{
       if(r<range){range=r;closest=car}
     }
     if(snow||station>.98||mode==='exterior'||mode==='front')return
+    const sheltered=(band:T.Vector4)=>band.x<=0&&band.y>=0&&Math.abs(band.z)<band.w
+    if(sheltered(deck)||sheltered(road))return
     const glass=this.beads.material.uniforms
     const cab=mode==='cab'
     const width=cab?train.width*.86:train.length-.92
