@@ -90,6 +90,8 @@ export function mountainPortal(b:Batch,d:number,gap:number,single:boolean){
   }
   const at=(t:number)=>d+into*t
   const rim=radius+.55
+  const portal=b.frame(d)
+  const maseok=Math.hypot(portal.x-31167,portal.z+10131)<10
   // Maseok, eastern portal (37.65730, 127.33056). The road runs along
   // the north shoulder, while the opposite slope carries a wider wood.
   // https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/101432/223791
@@ -124,17 +126,28 @@ export function mountainPortal(b:Batch,d:number,gap:number,single:boolean){
     const width=18+17*smoothstep(1,29,t)+2*Math.sin(t*.18+q*.12)
     const rock=Math.sin(t*.28+q*.47)*.36+Math.cos(q*.37-t*.13)*.76
     const crest=cy+ry+1.7+6*smoothstep(3,48,t)+rock-.11*Math.abs(q)
+    const top=mix(lip,crest,smoothstep(.5,14,t))
+    const weight=1-smoothstep(0,width,side)
+    // The lane at Maseok runs along an open field atop the bore. Grade
+    // the last metres across the skew road, avoiding sawtooth shoulders
+    // where a longitudinal grid would otherwise meet the edge obliquely.
+    if(maseok&&t>12){
+      const p=b.coord(s,x,0)
+      const lane=Math.hypot(p.x-31118.5,Math.max(0,p.z+10069,-10138-p.z))
+      if(lane<29){
+        const bank=mix(floor,top,weight*smoothstep(7,29,lane))
+        return side<=.001?Math.max(cy+ry+.55,bank):bank
+      }
+    }
     // Leave only the structural cover under a road over the bore
     // (Sinnae +900 to +1090 m). Keep the crest below its deck.
     const cover=t>5&&side<=8&&underRoad(s,x,17)?9:Infinity
-    const top=Math.min(cover,mix(lip,crest,smoothstep(.5,14,t)))
-    if(side<=.001)return top
-    const weight=1-smoothstep(0,width,side)
+    if(side<=.001)return Math.min(cover,top)
     if(!weight||side>3&&underRoad(s,x,6))return floor
     // Feather the last row well before the edge of the carriageway.
     const verge=side>6&&underRoad(s,x,13)?.42:1
     const blend=reach<limit?1-smoothstep(end,reach,t):1
-    return mix(floor,top,weight*verge*blend)
+    return mix(floor,Math.min(cover,top),weight*verge*blend)
   }
   // Root shrubs at actual mesh vertices. A smooth equation sampled
   // between vertices can be several metres above a steep cut triangle.

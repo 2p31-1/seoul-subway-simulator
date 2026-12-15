@@ -12,6 +12,11 @@ import {decodeCover} from '../src/seoul/cover.ts'
 import {cheongdamRoad} from '../src/scene/cheongdam.ts'
 import {banghwaDeck} from '../src/scene/magok.ts'
 import {metroDeckLevel} from '../src/scene/seoul-bridges.ts'
+import * as T from 'three'
+import {Batch} from '../src/scene/geometry.ts'
+import {vergeLand} from '../src/scene/verge.ts'
+import {mountainPortal} from '../src/scene/mountain-tunnel.ts'
+import {gapAt} from '../src/scene/way.ts'
 
 const course={line:{code:'K1'},track:{}}
 const flat={ground:()=>10}
@@ -132,7 +137,7 @@ for(const dir of [1,-1]){
     assert.ok(Math.abs(p.a-cheongdamRoad(c,row,row[0],row[1],0))<1e-6)
   })
   test('Pyeongnae-Hopyeong and Maseok hillside roads clear the cut terrain '+dir,()=>{
-    const {grade,land,find}=scene('Kf',dir)
+    const {grade,land,find,c}=scene('Kf',dir)
     for(const [x,z] of [[24655,-9788],[30961,-10259]]){
       const row=find(x,z)
       const [,,u,v,w]=row
@@ -144,6 +149,36 @@ for(const dir of [1,-1]){
         assert.ok(y<a+t*(b-a),'buried at '+[x,z,step,side])
       }
     }
+    // OSM 1227652835 goes over the tunnel. Check the actual portal
+    // triangles as well as the DEM across the full width of the lane.
+    const [d]=c.track.zones.find(([s])=>{
+      const p=c.frame(s)
+      return Math.hypot(p.x-31167,p.z+10131)<10
+    })
+    vergeLand.set(c,land)
+    const material=new T.MeshBasicMaterial({side:T.DoubleSide})
+    const hill=new Batch(c,{material:()=>material})
+    hill.add=()=>{}
+    mountainPortal(hill,d,gapAt(c,d),false)
+    hill.finish()
+    const ray=new T.Raycaster()
+    for(const [x,z] of [[31116,-10069],[31118,-10086],[31119,-10112],[31119,-10138]]){
+      const row=find(x,z)
+      const [,,u,v,w]=row
+      const {a,b,roof}=grade.profile(row)
+      if(z===-10086)assert.ok(Number.isFinite(roof)&&Math.min(a,b)>roof+3.5)
+      assert.ok(slope(row,{a,b})<.071)
+      for(let step=0;step<=12;step++)for(const side of [-1,0,1]){
+        const t=step/12,r=side*w*.5/Math.hypot(u-x,v-z)
+        const px=x+t*(u-x)-r*(v-z),pz=z+t*(v-z)+r*(u-x),y=a+t*(b-a)
+        assert.ok(land.ground(px,pz)<y)
+        ray.set(new T.Vector3(px,130,pz),new T.Vector3(0,-1,0))
+        const earth=ray.intersectObject(hill.group)[0]
+        assert.ok(!earth||earth.point.y<y,'slope buries lane at '+[px,pz])
+      }
+    }
+    hill.dispose()
+    material.dispose()
   })
   test('Sinnae hillside crest and the road above the Gyeongchun tunnel '+dir,()=>{
     const {grade,land,find}=scene('Kf',dir)

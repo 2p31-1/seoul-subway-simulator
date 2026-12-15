@@ -60,7 +60,7 @@ export function corrected(rows:number[][]){
 }
 
 type Point={
-  base:number,cap:number,fixed?:number,floor:number,y:number,eased:number,queued:boolean,
+  local:boolean,base:number,cap:number,fixed?:number,floor:number,y:number,eased:number,queued:boolean,
   links:{to:Point,drop:number}[]
 }
 type Grade={a:number,b:number,upper:boolean,overpass:boolean,roof:number}
@@ -92,7 +92,7 @@ export class RoadGrade{
     const key=x+','+z
     let node=this.points.get(key)
     if(!node){
-      node={base:-Infinity,cap:Infinity,floor:-Infinity,y:-Infinity,eased:0,queued:false,links:[]}
+      node={local:true,base:-Infinity,cap:Infinity,floor:-Infinity,y:-Infinity,eased:0,queued:false,links:[]}
       this.points.set(key,node)
     }
     return node
@@ -130,8 +130,13 @@ export class RoadGrade{
       // shallow tunnel. The low DEM south of the portal would otherwise
       // put the approach on the wrong side of the vault. Allow roughly
       // 12 m above rail level for the bore, soil cover and roadway slab.
-      if(c.line.code.startsWith('Kf')&&x>=11310&&x<=11460&&z>=-6188&&z<=-6020){
-        const top=roof+5.65
+      // OSM 1227652835 west of Maseok's east portal. In November 2025
+      // the lane ran across the field above the bore, open to the sky.
+      // https://map.kakao.com/?panoid=1202946488&pan=354.6&map_attribute=ROADVIEW
+      const gyeongchun=c.line.code.startsWith('Kf')
+      const maseok=gyeongchun&&x===31118&&z===-10086&&u===31119&&v===-10112
+      if(maseok||gyeongchun&&x>=11310&&x<=11460&&z>=-6188&&z<=-6020){
+        const top=roof+(maseok?4:5.65)
         first.fixed=Math.max(first.fixed??-Infinity,top)
         last.fixed=Math.max(last.fixed??-Infinity,top)
         first.cap=first.fixed
@@ -146,7 +151,10 @@ export class RoadGrade{
         last.floor=Math.max(last.floor,floor)
       }
     }
-    const rate=freeway?.055:bridge||w>=12?.07:w>=6?.085:.115
+    if(w>=6||bridge||roof!==-Infinity)first.local=last.local=false
+    // Ease the climb where the narrow field lane levels off at the T.
+    const crest=w===5&&x>=31100&&x<=31135&&z>=-10140&&z<=-10025&&c.line.code.startsWith('Kf')
+    const rate=freeway?.055:bridge||w>=12||crest?.07:w>=6?.085:.115
     const drop=length*rate
     first.links.push({to:last,drop})
     last.links.push({to:first,drop})
@@ -193,7 +201,9 @@ export class RoadGrade{
     const queue=[...this.points.values()]
     for(const p of queue){
       p.queued=true
-      p.cap=Math.min(p.cap,Math.max(3,p.base,p.floor)+11)
+      // Local streets contour the hillside. A full arterial fill here
+      // creates a false viaduct across every low point in a village.
+      p.cap=Math.min(p.cap,Math.max(3,p.base,p.floor)+(p.local?.5:11))
     }
     for(let n=0;n<queue.length;n++){
       const p=queue[n]
@@ -276,6 +286,16 @@ export class RoadGrade{
       // vertex is cached. Each road tile is carved once per course.
       for(let i=Math.floor((u*1024-96)/250);i<=Math.floor((u*1024+1120)/250);i++)
         for(let j=Math.floor((v*1024-96)/250);j<=Math.floor((v*1024+1120)/250);j++)this.cutTile(i,j)
+    }
+    // Restore the field flattened by the coarse portal cut. Follow the
+    // lane's maximum grade to either side, keeping the mouth exposed.
+    // The same road ceiling as elsewhere trims the 32 m triangles.
+    if(Math.abs(x-31119)<180&&Math.abs(z+10100)<180&&this.c.line.code.startsWith('Kf')){
+      const field=95.5-.13*Math.max(0,Math.hypot(x-31119,z+10100)-30)
+      const dx=x-31167,dz=z+10131
+      const across=Math.abs(.588*dx+.809*dz),inside=.588*dz-.809*dx
+      const mouth=76+.84*Math.max(0,Math.max(across,inside)-12)
+      base=Math.max(base,Math.min(field,mouth))
     }
     return Math.min(base,this.cuts.get(x/32*65536+z/32)??base)
   }

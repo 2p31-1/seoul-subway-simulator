@@ -14,6 +14,10 @@ import {busBerth,shelter,type Berth} from './bus-shelter.ts'
 import {asphalt,sidewalk,marking,painted,streetMaterials,StreetSigns,streetLamp,indexStreets,onStreet} from './street-finish.ts'
 
 const unit=new T.BoxGeometry()
+const verge=new T.BoxGeometry()
+const bank=verge.attributes.position
+for(let i=0;i<bank.count;i++)if(bank.getY(i)<0)bank.setX(i,bank.getX(i)*1.65)
+verge.computeVertexNormals()
 const arrow=(path:number[][])=>{
   const shape=new T.Shape(path.map(([x,y])=>new T.Vector2(x,y)))
   return new T.ShapeGeometry(shape).rotateX(-Math.PI/2).rotateY(Math.PI)
@@ -125,8 +129,17 @@ export class RoadTile{
     const ground=land.ground(cx,cz)
     // High approaches need a slab and supports. Continuing a solid
     // embankment through the rail cut would block the space below.
-    const raised=!!bridge||h-ground>3.25||roof!==-Infinity&&h>roof
-    const base=raised?.7:narrow?Math.max(.7,h-ground+.9,a-land.ground(x,z)+.4,b-land.ground(u,v)+.4):Math.max(.7,h-ground+.9)
+    const raised=!!bridge||h-ground>(narrow?6:3.25)||roof!==-Infinity&&h>roof
+    const shoulder=narrow&&!raised&&roof===-Infinity
+    const base=raised?.7:shoulder?.21:Math.max(.7,h-ground+.9)
+    if(shoulder){
+      // Give the blacktop a thin edge over sloped earth where coarse
+      // elevation cells leave daylight underneath a village road.
+      const depth=Math.max(.7,h-ground+.9,a-land.ground(x,z)+.4,b-land.ground(u,v)+.4)
+      const p=at(length/2,0,0).addScaledVector(vertical,-depth*.5-.17)
+      mat.compose(p,rot,scale.set(width+.34,depth,Math.hypot(length,b-a)+overlap*2))
+      this.pavement.add(verge,'base',mat,0x59634e)
+    }
     strip(0,-base*.5,width,base,bridge?0xe2e6e8:0xe6e6e5,-overlap,length+overlap,this.pavement,asphalt)
     const control=roadFeatures(this.street,row,a,b)
     if(raised&&!overpass&&length>12&&(!upper||cz<3900||cz>4780)){
