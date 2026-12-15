@@ -55,8 +55,9 @@ export function tunnelProfile(shape:Shape,wall:number,roof:number,cy=2.59):Profi
 
 export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
   const c=b.course,nine=c.line.code.startsWith('K9')
-  const shape:Shape=tube?'shield':nine&&lineNineArch(c,(a+z)/2)?'arch':'box'
-  const dim=proportions(c),roof=dim.roof,wall=tube?(nine?3.42:dim.tubeR):dim.side
+  const singleBox=tube&&c.nearest((a+z)/2).layout==='stacked'
+  const shape:Shape=singleBox?'box':tube?'shield':nine&&lineNineArch(c,(a+z)/2)?'arch':'box'
+  const dim=proportions(c),roof=dim.roof,wall=shape==='shield'?(nine?3.42:dim.tubeR):dim.side
   const cy=nine?2.59:dim.cy
   const centre=(d:number)=>tube?0:gapAt(c,d)*.5
   const half=(d:number)=>wall+centre(d)-(tube?0:Math.min(0,sidingAt(c,d)))
@@ -67,7 +68,7 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
     return (.53+.63*pool*pool)*(.65+.35*Math.min(1,Math.max(0,y)/1.5))
   }
   const profile=tunnelProfile(shape,wall,roof,cy)
-  b.sweep(tube?'liner':'cement',a,z,profile,nine?0xc1beb4:0xaaa7a0,4.8,1.5,centre,illumination,false,width)
+  b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:0xaaa7a0,4.8,1.5,centre,illumination,false,width)
   b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,centre,undefined,false,width)
   if(shape==='box'){
     // Separate the shuttle approaches where they straddle Gwangmyeong's
@@ -118,7 +119,7 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
     },.23)
   }
   for(const sign of [-1,1]){
-    const edge=(d:number)=>centre(d)+sign*(half(d)-(tube?.48:0))
+    const edge=(d:number)=>centre(d)+sign*(half(d)-(shape==='shield'?.48:0))
     const depth=sign*(tube?.59:.71)
     b.sweep('cement',a,z,[[0,.21],[-depth,.21],[-depth,-.4]],0x83827d,3,2,edge,illumination)
     // The power and signalling cable racks stay below the inspection lamps.

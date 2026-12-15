@@ -1,0 +1,243 @@
+import type {Platform} from '../course.ts'
+import {Batch,HALF,PI} from './geometry.ts'
+import {canvasMap} from './materials.ts'
+import {stationDoors} from './openStation.ts'
+import type {signs} from './signs.ts'
+
+// Seoul Metro 9, Gimpo Airport plans A-102/A-103 and section A-111.
+// https://www.g2b.go.kr/pn/pnp/pnpe/UntyAtchFile/downloadFile.do?bidPbancNo=20240909684&bidPbancOrd=000&fileSeq=15&fileType=&prcmBsneSeCd=07#page=6
+// https://www.airportrailroad.com/train/normal/info/050
+// B3/B4 wayfinding and column finishes: https://www.youtube.com/watch?v=3AtYkI4Ha9A&t=25s
+// Transverse coordinates from the Line 9 centre towards AREX, in metres.
+// The doors face the same island in both basements. The unused platform
+// and siding north of Line 9 exist only on B3. Fixtures are schematic.
+const span=21.25,spare=-11.35
+const gold=0xb89d64,blue=0x008ac1,ivory=0xe9e6db,grey=0x91979a
+type Labels=ReturnType<typeof signs>
+export function gimpoLayout(st:Platform,dir:number){
+  const nine=st.stop.code==='902'
+  const upper=nine?dir>0:dir<0
+  const x=(u:number)=>st.side*(nine?u:span-u)
+  return {upper,nine,x,nineTrack:x(0),airportTrack:x(span),siding:upper?x(spare):undefined}
+}
+
+function directionSign(b:Batch,upper:boolean,nine:boolean){
+  const key='gimpo-'+(upper?'B3':'B4')+(nine?'-9':'-AREX')
+  if(!b.kit.has(key)){
+    const line=nine?'9호선':'공항철도'
+    const to=nine?(upper?'중앙보훈병원':'개화'):(upper?'서울역':'인천공항2터미널')
+    const en=nine?(upper?'VHS Medical Center':'Gaehwa'):(upper?'Seoul Station':'Incheon Airport Terminal 2')
+    b.kit.sign(key,canvasMap(960,160,(ctx,w,h)=>{
+      ctx.fillStyle=nine?'#574b35':'#007fb6';ctx.fillRect(0,0,w,h)
+      ctx.fillStyle=nine?'#be9e58':'#004e82';ctx.fillRect(0,0,154,h)
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff'
+      ctx.font='bold 82px sans-serif';ctx.fillText(upper?'B3':'B4',77,83)
+      ctx.font='bold 58px sans-serif';ctx.fillText(line+'  '+to+' 방면',555,56,775)
+      ctx.font='36px sans-serif';ctx.fillText((nine?'Line 9':'AREX')+'   '+en,555,122,774)
+    }),1.04)
+  }
+  b.ownSign(key)
+  return key
+}
+
+function levelSign(b:Batch,upper:boolean,nine:boolean){
+  const key='gimpo-pillar-'+(upper?'B3':'B4')+(nine?'-9':'-AREX')
+  if(!b.kit.has(key)){
+    b.kit.sign(key,canvasMap(384,480,(ctx,w,h)=>{
+      ctx.fillStyle='#14171c';ctx.fillRect(0,0,w,h)
+      ctx.fillStyle=nine?'#827559':'#5f727d';ctx.fillRect(0,295,w,185)
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffffff'
+      ctx.font='bold 76px sans-serif';ctx.fillText(upper?'지하3층':'지하4층',192,85)
+      ctx.font='bold 100px sans-serif';ctx.fillText(upper?'B3':'B4',192,210)
+      ctx.font='bold 52px sans-serif'
+      ctx.fillText(nine?(upper?'중앙보훈병원':'개화 방면'):(upper?'서울역 방면':'인천공항 방면'),192,357,355)
+      ctx.font='36px sans-serif';ctx.fillText(nine?'9호선  Line 9':'공항철도  AREX',192,426,350)
+    }))
+  }
+  b.ownSign(key)
+  return key
+}
+
+export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:[Batch,Batch],steps:Batch){
+  const c=b.course,t=c.line.train
+  const {upper,nine,x,nineTrack,airportTrack,siding}=gimpoLayout(st,c.dir)
+  const a=st.d-st.half,z=st.d+st.half,e=st.edge,mid=span/2
+  const at=(east:number)=>st.d+east*(upper?1:-1)
+  const roof=5.82,ceiling=f+(upper?4.27:3.16)
+  const left=upper?spare-2.51:-2.55,right=span+2.55
+  const escalators=[-30,29,57].filter(t=>Math.abs(t)+8<=st.half)
+  const strip=(material:string,u:number,v:number,y:number,color:number,start=a,end=z)=>{
+    b.sweep(material,start,end,[[x(u),y],[x(v),y]],color,1.67,1.8)
+  }
+  strip('bed',left,right,-.425,0x585450)
+  strip('liner',left,right,roof,0x959596)
+  // The player's rail and contact wire come from trackSection.
+  for(const q of [nineTrack,airportTrack,siding]){
+    if(q===undefined||q===0)continue
+    b.sweep('cement',a,z,[[q-1.45,-.42],[q-1.26,-.23],[q+1.26,-.23],[q+1.45,-.42]],0x676561)
+    for(const s of [-1,1]){
+      const r=q+s*.751
+      b.sweep('steel',a,z,[[r-.061,-.16],[r-.017,-.1],[r-.035,-.019],[r+.035,-.019],[r+.061,-.16]],0x7d6453)
+      b.sweep('chrome',a,z,[[r-.034,-.018],[r-.032,0],[r+.032,0],[r+.034,-.018]],0xc5bfb7)
+    }
+    for(let d=a+.34;d<z;d+=.63)b.box('sleeper',d,q,-.21,2.39,.11,.21,0x959189)
+    b.sweep('steel',a,z,[[q-.025,4.6],[q-.045,4.7],[q+.045,4.7],[q+.025,4.6]],0x99897a)
+    for(let d=a+5;d<z;d+=9)b.box('steel',d,q,5.24,.09,1.14,.09,grey)
+  }
+  for(const [u,sign] of [[left,1],[right,-1]]){
+    const tint=u===right?blue:gold,face=Math.sign(x(u+sign)-x(u))
+    b.sweep('tile',a,z,[[x(u),-.42,.35],[x(u),1.36,.85],[x(u),3.2,1.14],[x(u),roof,.56]],ivory,1.27)
+    for(const h of [1.32,3.48])b.sweep('paint',a,z,[[x(u)+face*.02,h],[x(u)+face*.02,h+.09]],tint)
+    for(let i=-Math.floor((st.half-4)/7.5);i<=Math.floor((st.half-4)/7.5);i++){
+      const d=at(i*7.5)
+      if(i%2===0&&nine===(u===left)){
+        const w=nine?2.18:3.85,h=nine?1.09:.82
+        b.box('steel',d,x(u)+face*.055,2.47,.108,h+.076,w+.074,0x333839)
+        b.face(labels.nameFor(false),d,x(u)+face*.114,2.47,w,h,face*HALF)
+      }else if(i%2!==0&&labels.ads.length){
+        b.face(labels.ads[Math.abs(i)%labels.ads.length],d,x(u)+face*.03,2.47,1.65,1.65,face*HALF)
+      }
+      b.box('steel',d+2.9,x(u)+face*.05,2.6,.12,6,.035,grey)
+    }
+  }
+  const deck=(u:number,v:number,color:number)=>{
+    b.sweep('cement',a,z,[[x(u),-.42],[x(u),f-.14],[x(v),f-.14],[x(v),-.42]],0x989896)
+    b.sweep('granite',a,z,[[x(u),f-.15],[x(u),f],[x(v),f],[x(v),f-.15]],color,1.72,1.3)
+  }
+  deck(e,mid-3.68,0xe2dfd4)
+  deck(mid+3.68,span-e,0xe2dfd4)
+  for(const s of [-1,1])strip('granite',mid+s*2.15,mid+s*3.68,f,0x8d969a)
+  let start=a
+  if(upper)for(const centre of escalators){
+    strip('granite',mid-2.15,mid+2.15,f,0x8d969a,start,at(centre)-6.94)
+    start=at(centre)+6.94
+  }
+  strip('granite',mid-2.15,mid+2.15,f,0x8d969a,start,z)
+  strip('base',e,span-e,ceiling,0xe0ded5)
+  if(upper){
+    deck(spare+e,-e,0xb2b0ab)
+    strip('base',spare+e,-e,ceiling,0xc8c8c1)
+    for(const u of [spare+e+.16,-e-.16]){
+      for(const h of [.17,.58,1.14])strip('steel',u-.045,u+.045,f+h,grey)
+      for(let d=a+.4;d<z;d+=1.54){
+        b.box('steel',d,x(u),f+.57,.09,1.14,.08,grey)
+        b.box('glass',d+.76,x(u),f+.61,.033,.96,1.46,0x909c98)
+      }
+    }
+    for(let d=a+3.75;d<z;d+=7.5){
+      b.pole('cement',d,x(spare/2),(ceiling+f)/2,.55,ceiling-f,0xc7c4bc)
+      b.box('strip',d,x(spare/2+1.38),ceiling-.07,.14,.084,3.65,0xe0e3db)
+      if(nine){
+        b.box('steel',d,x(-e-.23),f+1.56,.1,.93,1.87,0x262e36)
+        b.face(labels.nameFor(false),d,x(-e-.16),f+1.56,1.76,.88,-Math.sign(x(-e))*HALF)
+      }
+    }
+  }
+  const positions:number[]=[]
+  // AREX non-stop trains have fewer passenger doors. They pass a fixed
+  // set of gates laid out for the four-door commuter stock.
+  const through=t.code==='KeX'
+  const doors=through?[-7.08,-2.36,2.36,7.08]:t.doors
+  for(let i=0;i<t.count;i++){
+    const centre=st.d+c.halfTrain-t.length*(i+.5)
+    for(const dz of doors){
+      const d=centre-dz
+      positions.push(d)
+      if(through)continue
+      const sill=c.bodyEdge(centre,dz,st.side)
+      if(e-sill>.112)steps.box('steel',d,st.side*(sill+.745),f-.014,t.doorWidth+.14,.035,.46,0xc6c9cb,st.side*HALF)
+    }
+  }
+  positions.sort((p,q)=>p-q)
+  const width=Math.max(1.96,t.doorWidth+.44)
+  for(const local of [true,false]){
+    const edge=x(local?e:span-e),s=local===nine?st.side:-st.side
+    const key=directionSign(b,upper,local),line=local?gold:blue,pillar=levelSign(b,upper,local)
+    const boards={...labels,korail:false,warning:undefined,farHeader:key,header:key,
+      operator:local===nine?labels.operator:key}
+    // Eight-car gate banks, but only the six occupied cars open.
+    const reserve=st.half>=81&&t.count===6
+    const split=reserve?60:st.half
+    stationDoors(b,boards,positions,edge,s,f,width,line,st.d-split,st.d+split,!through&&local===nine?leaves:undefined)
+    if(reserve)for(const o of [-1,1]){
+      const unused=doors.map(dz=>st.d+o*70-dz).sort((p,q)=>p-q)
+      stationDoors(b,boards,unused,edge,s,f,width,line,o<0?a:st.d+60,o<0?st.d-60:z)
+    }
+    const q=edge+s*.18
+    b.sweep('base',a,z,[[q-s*.12,f+2.948],[q-s*.12,ceiling],[q+s*.12,ceiling],[q+s*.12,f+2.948]],0xb1b4b4)
+    b.sweep('strip',a,z,[[q+s*.13,f+2.91],[q+s*.13,f+2.998]],0xfff9e8)
+    for(let i=0;i<4;i++){
+      const h=f+2.25+i*.024
+      b.sweep('rubber',a,z,[[q+s*.127,h],[q+s*.127,h+.012]],0x282b30)
+    }
+    if(upper)b.sweep('base',a,z,[[q+s*.14,f+3],[q+s*.24,f+3.48],[q+s*.44,f+3.82],
+      [q+s*.74,f+4.09],[q+s*1.14,ceiling]],ivory)
+    b.sweep('ribs',a,z,[[edge+s*2.95,f+.01],[edge+s*3.23,f+.01]],0xedd188,.3)
+    for(const d of positions){
+      b.sweep('bumps',d-.93,d+.93,[[edge+s*.56,f+.014],[edge+s*.86,f+.014]],0xffd048,.3)
+      if(local&&upper)for(let i=0;i<4;i++)
+        b.box('paint',d+i*.47-.7,edge+s*2.18,f+.019,2.11,.012,.055,i===3?0x279663:0xc24242)
+    }
+    for(let i=-Math.floor((st.half-4)/7.5);i<=Math.floor((st.half-4)/7.5);i++){
+      const d=at(i*7.5),u=local?5.94:14.96
+      b.pole('steel',d,x(u),(ceiling+f)/2,.52,ceiling-f,0xbfc2c1)
+      b.pole('rubber',d,x(u),f+.09,.54,.175,0x33363a)
+      const q=x(u)-s*.531
+      b.box('base',d,q,f+1.81,.045,.88,.71,0x282b2f)
+      b.face(pillar,d,q-s*.025,f+1.81,.7,.875,-s*HALF)
+      for(const offset of [1.62,3.63,5.86]){
+        b.box('base',d,edge+s*offset,ceiling-.061,.37,.115,4.92,grey)
+        b.box('strip',d,edge+s*offset,ceiling-.131,.27,.035,4.75,0xfff8e8)
+      }
+      if(i%2===0){
+        const y=f+2.56
+        b.box('rubber',d,edge+s*2.86,y,2.86,.525,.167,0x252931)
+        for(const o of [-1,1]){
+          b.box('steel',d,edge+s*2.86+o*.96,(ceiling+y)/2,.035,ceiling-y,.04,grey)
+          b.face(key,d+o*.089,edge+s*2.86,y,2.79,.46,o===1?PI:0)
+        }
+      }
+    }
+  }
+  // Paired escalators in the middle, between the two rows of columns.
+  for(const centre of escalators){
+    const d=at(centre)
+    b.box('rubber',d,x(mid),upper?-.38:f+.019,4.31,.023,13.9,0x25292d)
+    for(let i=0;i<42;i++){
+      const y=f+(upper?-1:1)*i*.164
+      if(y<-.29||y>ceiling)break
+      for(const o of [-1,1])b.box('steel',at(centre-6.7+i*.323),x(mid+o),y+.043,1.84,.18,.327,0x61676a)
+    }
+    for(const u of [mid-2,mid,mid+2]){
+      const d1=at(centre-6.93),d2=at(centre+(upper?6.93:-.5))
+      const y0=f+.96,y1=upper?y0:ceiling
+      if(!upper)b.rod('steel',b.coord(d1,x(u),y0-.45),b.coord(d2,x(u),y1-.45),.08,0x9eb7b9,.12)
+      b.rod('rubber',b.coord(d1,x(u),y0),b.coord(d2,x(u),y1),.057,0x222426)
+      if(upper)b.box('steel',d,x(u),f+.48,.125,.96,13.9,0xa8aaaa)
+    }
+  }
+  const lift=at(-49)
+  b.box('steel',lift,x(mid),.5*(f+ceiling),5.23,ceiling-f,4.97,grey)
+  for(const o of [-1,1]){
+    b.box('glass',lift,x(mid+o*2.63),f+1.2,.052,2.32,4.4,0x5d737e)
+    for(const k of [-1,1])b.box('base',lift+k*.47,x(mid+o*2.67),f+1.11,.045,2.19,.92,0xbcbfbf)
+  }
+  // Portal walls close off the passenger spaces, leaving the two live
+  // running roads unobstructed through both ends of the station.
+  for(const d of [a,z]){
+    b.box('cement',d,x(mid),roof/2,span-2*e,roof,.25,0xb1afab)
+    for(const u of [left-.3,right+.3])b.box('cement',d,x(u),2.77,1.55,6.55,.25,0x8d8c89)
+    if(upper)b.box('cement',d,x(spare/2),roof/2,-spare-2*e,roof,.25,0x797c7a)
+    for(const u of upper?[0,span,spare]:[0,span]){
+      b.box('cement',d,x(u),5.42,4.64,.8,.25,0x797b78)
+      if(x(u)!==0)b.box('rubber',d,x(u),2.3,e*2,5.45,.18,0x0f1316)
+    }
+  }
+  // The stopping target belongs to the six-car formation, not the
+  // far end of the reserve gates.
+  const target=st.d+c.halfTrain,post=st.side*(e+.36)
+  b.box('steel',target+2.7,post,1.91,.044,1.75,.045,0x625f56)
+  b.box('base',target+2.7,post,2.602,.44,.443,.08,0x262729)
+  b.face(labels.stop,target+2.656,post,2.602,.407,.407,0)
+  for(const s of [-1,1])b.box('light',target+s*.15,0,.01,.96,.008,.087,0xffbd36)
+}

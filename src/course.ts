@@ -1,7 +1,7 @@
 import {clamp, mix, segment, smoothstep, type Dir, type Line, type Point, type Stop} from './lines.ts'
 
 export interface TrackStop {
-  d:number;i:number;side:Dir;src:number;span?:number;width?:number;level?:string
+  d:number;i:number;side:Dir;src:number;span?:number;platformLength?:number;width?:number;level?:string
   layout?:'side'|'island'|'stacked'|'twin';platform?:string
   siding?:'outer'|'inner'|'through'|'bypass'|'flank';parallel?:boolean
   ground?:number;railZ?:number;platformDepth?:number;elevationSource?:'toei'|'shared'|'published'|'model'
@@ -73,6 +73,10 @@ export class Course {
     this.length=data.stops.at(-1)!.d
     this.halfTrain=line.train.count*line.train.length/2
     this.lengthOfCar=line.train.length
+    // Surveyed station structures can extend beyond a six-car formation.
+    // span is an inferred length, so retain its tighter clamp elsewhere.
+    const halfPlatform=(s:TrackStop)=>s.platformLength!==undefined?s.platformLength*.5:
+      clamp((s.span||0)/2,this.halfTrain+5,this.halfTrain+16)
     const n=Math.ceil((this.length+2*margin)/STEP)+1
     const X=this.x=new Float64Array(n),Z=this.z=new Float64Array(n)
     const H=this.heading=new Float64Array(n),Y=this.y=new Float32Array(n)
@@ -155,14 +159,14 @@ export class Course {
       // Keep the platform and the whole boarding envelope level. Limit
       // change of rail height to 1.25 mm per metre in both directions.
       for(const s of data.stops){
-        const half=clamp((s.span||0)/2,this.halfTrain+5,this.halfTrain+16)+35
+        const half=halfPlatform(s)+35
         filtered.fill(0,this.ix(s.d-half),this.ix(s.d+half)+1)
       }
       limitCant(filtered)
       for(let i=0;i<n;i++)this.bank[i]=Math.asin(filtered[i]/gauge)
     }
     this.stations=data.stops.map((s,index)=>{
-      const half=clamp((s.span||0)/2,this.halfTrain+5,this.halfTrain+16)
+      const half=halfPlatform(s)
       return {...s,stop:line.stops[s.i],half,index,outside:!this.tunnel(s.d),edge:this.platformEdge(s,half)}
     })
   }

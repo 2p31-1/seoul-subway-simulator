@@ -1,3 +1,4 @@
+import {gayangSiding,gayangGap} from './gayang.ts'
 import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
 import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
 import {yongsanFlyover} from './yongsan-flyover.ts'
@@ -20,7 +21,7 @@ import {wayside} from './wayside.ts'
 import {Batch,PI,random,tint,type ProfilePoint} from './geometry.ts'
 import {canvasMap,latin,type Surfaces} from './materials.ts'
 import {clamp,smoothstep} from '../lines.ts'
-import {Course} from '../course.ts'
+import {Course,type Platform} from '../course.ts'
 import {spans,onTruss,cheongdamRoofEnd,coveredCheongdam} from './bridges.ts'
 import {arexWest} from './arex-west.ts'
 import {yeongjongSpan,yeongjongBridge} from './yeongjong.ts'
@@ -70,6 +71,7 @@ export function sidingAt(c:Course,d:number){
   // mains. Their separation contracts again on the Sangbong approach.
   const width=s.stop.code==='K119'?4.95-.8*smoothstep(105,165,(d-s.d)*c.dir):4.15
   const base=width*splitAt(c,d)
+  if(s.stop.code==='907'&&c.line.code.startsWith('K9'))return gayangSiding(s,d,base)
   if(c.line.code==='K1'&&s.layout==='twin')return gyeonginSiding(s,d,base)
   if(s.siding==='outer')return base+islandWidth(c,d)
   if(s.siding==='inner'){
@@ -87,7 +89,7 @@ export function gapAt(c:Course,d:number){
   const han=hanLayout(c,d)
   if(han)return han.gap
   const s=c.nearest(d)
-  if(c.line.code==='K7'&&s.stop.code==='709')return spacing(c,d)
+  if(s.layout==='stacked')return spacing(c,d)
   // At Gaehwa the platform roads remain parallel all the way to the
   // buffers beneath the ticket hall. Only the airport end converges.
   if(c.line.code==='K9'&&s.stop.code==='901'&&(d-s.d)*c.dir<0)
@@ -101,13 +103,25 @@ export function gapAt(c:Course,d:number){
   // clears the train, including the longer approach at Bubal.
   const run=d-s.d,extension=platformReach(c,s,run)-s.half
   const base=spacing(c,extension&&s.stop.code!=='K119'?s.d+Math.sign(run)*Math.max(0,Math.abs(run)-extension):d)
+  if(s.stop.code==='907'&&c.line.code.startsWith('K9'))return gayangGap(s,d,base,sidingAt(c,d))
   if(s.siding==='outer'||s.siding==='through')return base+2*sidingAt(c,d)
   if(c.line.code==='K1'&&s.stop.code==='161')return incheonGap(c,s,d,base)
   return s.side<0?base:base+islandWidth(c,d)
 }
 const leftEdge=(c:Course,d:number)=>gaebongAt(c,d)?.left(d)??Math.min(0,sidingAt(c,d))
 const rightEdge=(c:Course,d:number)=>gapAt(c,d)-leftEdge(c,d)
+// Single-track box approaches to the stacked Gimpo Airport interchange.
+// Length outside the station is estimated. The opposing service runs on
+// the other level, so it must disappear with its track and power rail.
+const gimpoReach=360
+function gimpoLevel(st:Platform){
+  return st.layout==='stacked'&&(st.stop.code==='902'||st.stop.code==='A05')
+}
 export function isTube(c:Course,d:number){
+  if(c.line.code.startsWith('K9')||c.line.code==='Ke'){
+    const st=c.nearest(d)
+    if(gimpoLevel(st)&&Math.abs(st.d-d)<=gimpoReach)return true
+  }
   if(c.line.code.startsWith('K')){
     if(sharedRoute(c,d))return true
     if(splitAt(c,d))return false
@@ -593,6 +607,9 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   const transitions:number[]=[]
   if(c.line.code==='T'||/^K[2347]$/.test(c.line.code))for(const span of spans(c))if(span.truss||c.line.code!=='T')for(const d of [span.a,span.b])if(d>a&&d<z)split.push(d)
   for(const st of c.stations){
+    if(gimpoLevel(st))for(const d of [st.d-gimpoReach,st.d+gimpoReach]){
+      if(d>a&&d<z)split.push(d)
+    }
     const left=platformEnd(c,st,-1),right=platformEnd(c,st,1)
     // Keep the retaining wall out of the depot turnout even if a streamed
     // section straddles the end of the shared ballast bed.

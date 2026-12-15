@@ -51,6 +51,16 @@
 
 9호선 일반과 급행은 같은 역 사이에서 같은 단면을 사용합니다. [서울시 공사 자료와 주행 영상](public/licenses/seoul.md#지하-터널과-강체-전차선)에서 확인한 단면을 역 사이 구간에 적용했습니다. 터널 단면이 바뀌는 위치와 지지물 간격은 추정값입니다.
 
+### 9호선의 일반·급행 승강장
+
+| [가양역 일반](https://2p31-1.github.io/seoul-subway-simulator/?route=K9&station=가양) | [가양역 급행](https://2p31-1.github.io/seoul-subway-simulator/?route=K9X&station=가양) |
+| --- | --- |
+| ![가양역 일반 승강장에서 바라본 급행 안내](docs/images/seoul/gayang-local.jpg) | ![가양역 급행 승강장과 계단](docs/images/seoul/gayang-express.jpg) |
+| **샛강역 1단계 승강장** | **석촌역 3단계 승강장** |
+| ![샛강역의 타일 벽면과 점자블록](docs/images/seoul/saetgang.jpg) | ![석촌역의 기둥과 발광 역명판](docs/images/seoul/seokchon.jpg) |
+
+가양에서는 시각표에 따라 옆 선로에 급행이 정차하면 해당 승강장 안전문도 열립니다. 김포공항은 중앙보훈병원·서울역 방면이 지하 3층, 개화·인천공항 방면이 지하 4층입니다. [설계도와 사진](public/licenses/seoul.md#9호선-지하-승강장)을 바탕으로 가양과 김포공항의 구조를 따로 만들고 다른 지하역에는 건설 단계별 공통 모델을 적용했습니다.
+
 ## 로컬 실행과 배포
 
 Node.js 26과 Chrome에서 확인했습니다. 저장소 루트에서 다음 명령을 실행합니다.

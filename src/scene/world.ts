@@ -331,7 +331,7 @@ export class RailWorld {
         if(budget||immediate){s.prepare(immediate);budget=false}
       }
       if(!s.pending){
-        s.update(s.st.index===this.sim.current.index?this.sim.doors:0)
+        s.update(s.st.index===this.sim.current.index?this.sim.doors:0,this.sim.elapsed)
         s.labels.updateBoard?.(this.sim)
       }
     }

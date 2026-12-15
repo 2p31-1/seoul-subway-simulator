@@ -1,3 +1,6 @@
+import {nineStation} from './nine-station.ts'
+import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
+import {gimpoTransfer} from './gimpo-transfer.ts'
 import {incheonTerminal} from './incheon-terminal.ts'
 import * as T from 'three'
 import {Batch,HALF,PI,tint,random,type ProfilePoint} from './geometry.ts'
@@ -68,6 +71,8 @@ export class Station {
   private readonly aprons:Apron[]=[]
   private readonly customAprons?:Apron[]
   private readonly gyeongin:boolean
+  private readonly gayang:boolean
+  private readonly nine:boolean
   private readonly metal:boolean
   private readonly seed:number
   private readonly group:T.Group
@@ -101,6 +106,9 @@ export class Station {
     this.gap=st.siding==='outer'?sidingAt(c,st.d):gapAt(c,st.d)
     this.edge=st.edge
     this.gyeongin=c.line.code==='K1'&&st.layout==='twin'
+    this.gayang=c.line.code.startsWith('K9')&&st.stop.code==='907'
+    this.nine=c.line.code.startsWith('K9')&&!this.gayang&&!this.stacked&&!this.outdoor
+    if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(st.stop.name==='노량진'&&c.track.han)this.customAprons=noryangjinAprons(c,st)
     if(st.stop.code==='140'&&c.line.code.startsWith('K1')){
@@ -151,7 +159,9 @@ export class Station {
     }
     // Gwangmyeong builds the outer shuttle platforms and the KTX
     // islands together. There is no screen-door line at this station.
-    if(st.stop.code==='P144-1')this.jobs.push(()=>this.canopy())
+    if(this.stacked&&['902','A05'].includes(st.stop.code))this.jobs.push(()=>gimpoTransfer(
+      this.batch,st,this.labels,this.floor,[this.slideA,this.slideB],this.steps))
+    else if(st.stop.code==='P144-1')this.jobs.push(()=>this.canopy())
     else if(st.stop.code==='161'&&c.line.code==='K1')this.jobs.push(()=>incheonTerminal(
       this.batch,st,this.labels,this.floor,this.gap,[this.slideA,this.slideB],(d,x,s)=>this.bench(d,x,s),this.steps))
     else if(st.stop.code==='139'&&c.line.code.startsWith('K1'))this.jobs.push(()=>this.platformDoors(),()=>this.canopy())
@@ -176,9 +186,9 @@ export class Station {
     const luminous=(d:number)=>{
       const pool=Math.cos((d-st.d)*Math.PI/5.8)**2
       const sideLight=.35+.5*pool
-      return (.91+sideLight*.39)*(['G09','G10','E28'].includes(st.stop.code)?1.25:1)
+      return (.91+sideLight*.39)*(this.nine?2.8:['G09','G10','E28'].includes(st.stop.code)?1.25:1)
     }
-    const apron=(left:number,right:number,fence=side>0?0:left===wall?-1:1)=>{
+    const apron=(left:number,right:number,fence=side>0||this.nine&&st.siding==='inner'?0:left===wall?-1:1)=>{
       this.aprons.push({left,right,fence})
       const base=this.gyeongin?-.59:-.39
       b.sweep('cement',a,z,[[left,base,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,base,.17]],0xa4a39d,2)
@@ -196,15 +206,18 @@ export class Station {
         b.sweep('paint',a,z,[[x-.025,f+.003],[x+.025,f+.003]],0xebe7d6)
       }
       for(const s of [-1,1]){
+        if(this.gayang)continue
         const x=s<0?left:right
         if(fence===s){
           if(!this.gyeongin)continue
           expressFence(b,a,z,x,s,f)
         }
-        const mark=x-s*.64
-        b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
-        const x2=mark-s*.23
-        b.sweep('ribs',a,z,[[x2-.068,f+.011],[x2+.068,f+.011]],0xffffff,.29,2)
+        if(!this.nine){
+          const mark=x-s*.64
+          b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
+          const x2=mark-s*.23
+          b.sweep('ribs',a,z,[[x2-.068,f+.011],[x2+.068,f+.011]],0xffffff,.29,2)
+        }
         const strip=x-s*.042
         b.sweep('base',a,z,[[strip-.034,f+.005],[strip+.034,f+.005]],0xe3e1d6)
         b.sweep('steel',a,z,[[x+s*.01,.72],[x+s*.01,.77]],0xb3bcc5)
@@ -213,7 +226,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(left===wall||right===farWall){
+      if(!this.nine&&!this.gayang&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }
@@ -241,7 +254,8 @@ export class Station {
       const left=Math.min(0,sidingAt(this.c,st.d)),right=gapAt(this.c,st.d)-left
       gyeonginBed(b,a,z,()=>left,()=>right)
     }else b.sweep('bed',a,z,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
-    if(this.outdoor)return
+    if(this.outdoor||this.gayang)return
+    if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
     const wallMat=this.wallFinish()
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
@@ -360,6 +374,7 @@ export class Station {
     positions.sort((a,b)=>a-b)
     const strip=this.palette[1]
     const pattern=(edgeX:number,s:number,animated:boolean)=>{
+      if(this.gayang)return gayangDoors(b,this.labels,positions,edgeX,s,f,width,this.a,this.z,animated?[this.slideA,this.slideB]:undefined)
       const x=edgeX+s*.17
       if(korea){
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
@@ -448,6 +463,9 @@ export class Station {
     if(!this.stacked)pattern(gap-edge*side,-side,false)
   }
   private furniture(){
+    if(this.nine)return
+    if(this.gayang)return gayangStation(this.batch,this.st,this.aprons,this.labels,this.a,this.z,
+      this.floor,this.y,this.wall,this.farWall,(d,x,s)=>this.bench(d,x,s))
     const {side:s,batch:b,st,floor:f,y,edge:e,gap}=this
     if(this.outdoor||st.siding==='bypass')return
     const [tiles,trim,dark]=this.palette
@@ -619,6 +637,7 @@ export class Station {
     b.box('light',d+.29,front-s*.045,f+.811,.012,.065,.171,0x90d486)
   }
   private canopy(){
+    if(this.nine||this.gayang)return
     const {batch:b,side:s,st,a,z,gap,wall,farWall,y,edge:e}=this
     const ceiling=this.palette[3]
     const widths=farWall-wall
@@ -740,6 +759,7 @@ export class Station {
       const dir=d===z?-1:1
       const endWidth=side>0?gap-edge*2:-wall-edge
       const center=side>0?gap/2:(wall-edge)/2
+      if(this.gayang)continue
       if(!this.elevated){
         b.box('cement',d,center,(y+floor)/2,endWidth,y-floor+.25,.28,0xa4a8a7)
         b.box('rubber',d+dir*.142,center,floor+1.04,1.22,2.15,.047,0x393e3d)
@@ -769,7 +789,8 @@ export class Station {
       b.box('light',d,0,.01,.96,.008,.087,0xffbd36)
     }
   }
-  update(open:number){
+  update(open:number,elapsed=0){
+    if(this.gayang)updateGayang(this.batch,elapsed)
     if(Math.abs(open-this.last)<.0001)return
     const distance=open*Math.max(.93,this.t.doorWidth*.5+.17)
     this.slideA.slide(-distance);this.slideB.slide(distance)

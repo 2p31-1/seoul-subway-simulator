@@ -27,8 +27,16 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const kh=b.course.line.code==='Kh'
   const st=b.course.nearest((a+z)/2)
   const namwirye=b.course.line.code==='K8'&&st.stop.code==='821'
-  const other=s!==st.side
-  const header=other?labels.farHeader:labels.header
+  // At a four-track station the two faces of each island serve the
+  // same direction. Read the sign for the physical road behind the glass.
+  const paired=!!labels.nineLocalHeader
+  const other=paired?edge>gapAt(b.course,st.d)/2:s!==st.side
+  const rapid=paired&&s===(other?1:-1)
+  const band=rapid?labels.nineExpressBand:labels.nineLocalBand
+  const header=paired?other?
+    (rapid?labels.nineFarExpressHeader:labels.nineFarLocalHeader):
+    (rapid?labels.nineExpressHeader:labels.nineLocalHeader):
+    other?labels.farHeader:labels.header
   // The return train at Yeoju faces the opposite end of the island.
   if(kh&&other&&st.stop.code==='K420')positions=positions.toReversed().map(d=>a+z-d)
   const dobong=b.course.line.code==='K7'&&st.stop.code==='710'
@@ -54,7 +62,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,0x222528)
       for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,0x222628)
       b.box('paint',d,pane,f+1.02,.031,kh?.068:.041,l-.11,kh?0xc03526:0x9ebec3)
-      if(kh){
+      if(band&&l>.8){
+        b.face(band,d,pane+s*.022,f+1.09,.77,.154,s*HALF)
+      }else if(kh){
         for(const h of [1.14,1.179,1.218])b.box('paint',d,pane,f+h,.033,.016,l-.11,0xd4d8d2)
       }else if(j===0&&l>.7)b.face(labels.operator,d,pane+s*.021,f+1.31,.407,.11,s*HALF)
     }

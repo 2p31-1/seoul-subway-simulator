@@ -217,7 +217,13 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const jangam=line.code==='K7'&&labels[j].code==='709'
     const dobongsan=line.code==='K7'&&labels[j].code==='710'
     const terminal=line.code==='Ke'&&['A10','A11'].includes(labels[j].code)
-    if(jangam||dobongsan||terminal)siding=undefined
+    // At Gimpo Airport the two operators share an island on each level.
+    // B3 serves central Seoul and B4 serves Gaehwa and Incheon Airport.
+    const nine=line.code.startsWith('K9')
+    const gimpo=nine&&labels[j].code==='902'||line.code==='Ke'&&labels[j].code==='A05'
+    const upper=nine?dir===1:dir===-1
+    const platformLength=gimpo?200:nine&&labels[j].code==='907'?165:undefined
+    if(jangam||dobongsan||terminal||gimpo)siding=undefined
     const island=jangam||dobongsan?false:terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
       shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:islands.has(name)
     const tunnel=outside[j]?0:1
@@ -281,8 +287,8 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       }
     }
     const gwangmyeong=line.code==='K1G'&&labels[j].code==='P144-1'
-    const altitude=ydp?16:rail??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5:line.code[1]==='o'?-45:-17)
-    profile.push([d,altitude,ydp?400:gwangmyeong?300:jungnang?105:line.train.length*line.train.count/2+9])
+    const altitude=gimpo?ground-(upper?29.9:36.8):ydp?16:rail??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5:line.code[1]==='o'?-45:-17)
+    profile.push([d,altitude,platformLength?platformLength/2+4:ydp?400:gwangmyeong?300:jungnang?105:line.train.length*line.train.count/2+9])
     // Both routes occupy the same deck up to the Mangwoo crossover
     // (OSM 404546101). The intermediate rail height is an estimate.
     if(next&&(jungnang&&next.code==='K120'||labels[j].code==='K120'&&next.code==='K119')){
@@ -338,7 +344,11 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const sindorim=line.code.startsWith('K1')&&labels[j].code==='140'&&type!=='서울 급행'
     const innerPair=gyeonginRoad||line.code==='K1G'
     const face=line.code==='K1'?gyeonginPlatform(labels[j].code,dir,fast,type==='구로 착발'):undefined
-    return {i,d,siding,parallel,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:island||gyeonginFast&&dir===-1?1:-1) as Dir,
+    if(nine&&labels[j].code==='907')return {i,d,src:i,platformLength,siding,side:(inner?-1:1) as Dir,
+      layout:'twin' as const,width:6.15,ground,platformDepth:ground-altitude,platform:String(platform)}
+    if(gimpo)return {i,d,src:i,platformLength,side:(nine?-dir:dir) as Dir,layout:'stacked' as const,
+      level:upper?'B3':'B4',ground,platformDepth:ground-altitude,width:18,platform:String(dir===1?2:1)}
+    return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
       width:jangam?3.2:jungnang?4.4:island?9:5.8,...face}

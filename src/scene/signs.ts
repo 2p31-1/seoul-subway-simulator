@@ -1,4 +1,5 @@
 import {StationBoard} from './board.ts'
+import {nineSigns} from './nine-signs.ts'
 import {FrontSide} from 'three'
 import {isKorail,koreanSigns,namwiryeReading,poster,stationFont} from './koreanSigns.ts'
 import type {Course,Platform} from '../course.ts'
@@ -65,7 +66,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const number=st.platform??((c.dir===1)===lowerNumbers?'1':'2')
   // Underground boards face the train from the left tunnel wall even
   // when the island and the passenger doors are on the opposite side.
-  const direction=ko&&!st.outside?c.layoutSign(st.d):-c.doorSide(st)
+  const direction=code==='A05'&&line.code==='Ke'?c.doorSide(st):ko&&!st.outside?c.layoutSign(st.d):-c.doorSide(st)
   // Enamel boards at Gangnam and the window-mounted Namwirye station 821.jpg.
   const enamel=(p:Ctx,before:Stop|undefined,after:Stop|undefined)=>{
     p.fillStyle='#fbfaf6';p.fillRect(0,0,960,512)
@@ -109,7 +110,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
       text(p,stop.en,x,220,34,col,371)
     }
   }
-  const name=make('name',square?960:1536,square?512:320,(p,w,h)=>{
+  const nine=!st.outside&&(line.code==='K9'||line.code==='K9X')?nineSigns(c,st,net.K9?.stops??line.stops,links,make):undefined
+  const name=nine?.name??make('name',square?960:1536,square?512:320,(p,w,h)=>{
     const s=st.stop,side=direction
     if(yeoju)return endBoard(p,prev,next)
     if(square)return enamel(p,prev,next)
@@ -137,9 +139,9 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   })
   // On the other track both the traveller and the board normal reverse.
   // Keep the stations in geographical order, with the arrow at the new head.
-  const opposite=ko?make('reverse',square?960:1536,square?512:320,p=>yeoju?endBoard(p,next,prev):square?enamel(p,next,prev):ko.board(p,direction,next,prev)):name
+  const opposite=nine?.opposite??(ko?make('reverse',square?960:1536,square?512:320,p=>yeoju?endBoard(p,next,prev):square?enamel(p,next,prev):ko.board(p,direction,next,prev)):name)
   const nameFor=(other:boolean)=>other?opposite:name
-  const pole=make('column',ko?384:256,ko?512:1024,(p,w,h)=>{
+  const pole=nine?.pole??make('column',ko?384:256,ko?512:1024,(p,w,h)=>{
     if(ko)return ko.pillar(p)
     p.fillStyle=dark;p.fillRect(0,0,w,h)
     p.fillStyle=line.color;p.fillRect(0,0,w,34)
@@ -149,7 +151,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,st.stop.en,w/2,920,27,'#fff',232,'center',510,true)
     p.fillStyle=line.color;p.fillRect(0,989,w,35)
   },.71)
-  const platform=make('platform',1280,256,(p,w,h)=>{
+  const platform=nine?.platform??make('platform',1280,256,(p,w,h)=>{
     p.fillStyle=dark;p.fillRect(0,0,w,h)
     if(ko)return ko.platform(p,number,next,last,c.dir)
     p.fillStyle=line.color;p.fillRect(0,211,w,45);p.fillRect(0,0,174,h)
@@ -160,7 +162,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,route.name,202,232,29,dark,427,'left',750)
     text(p,route.en,w-25,233,27,dark,544,'right',690,true)
   },1.23)
-  const exit=make('exit',1024,256,(p,w,h)=>{
+  const exit=nine?.exit??make('exit',1024,256,(p,w,h)=>{
     if(ko)return ko.exit(p)
     p.fillStyle='#ffda27';p.fillRect(0,0,w,h)
     arrow(p,101,123,-Math.PI/2,71,'#101219')
@@ -276,8 +278,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   })
   const doorHeader=(id:string,before?:Stop,after?:Stop)=>kh?railHeader(id,before,after):
     ko?make(id,768,128,p=>ko.header(p,toward,before,after)):undefined
-  const header=doorHeader('header',prev,next)
-  const farHeader=kh||ko?.directional?doorHeader('farHeader',next,prev):header
+  const header=nine?.header??doorHeader('header',prev,next)
+  const farHeader=nine?.farHeader??(kh||ko?.directional?doorHeader('farHeader',next,prev):header)
   const gangnamGuide=gangnam&&ko?make('gangnamGuide',1280,256,p=>ko.gangnamGuide(p,c.dir,toward)):undefined
   const wayfinding=kh&&st.outside?[0,1,2,3].map(i=>make('direction'+i,1024,192,(p,w,h)=>{
     const side=i%2?1:-1,up=yeoju||(i<2?c.dir:-c.dir)<0
@@ -343,5 +345,5 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     p.fillStyle='#eaa42d';p.fillRect(0,0,w,h)
     text(p,'emart',w/2,h/2,157,'#3a3a35',w*.96,'center',800,true)
   }):undefined
-  return {name,nameFor,exterior,liftName,warning,store,ads,towerAd,gangnamGuide,updateBoard,pole,platform,exit,map,led,stop,car,operator,mall,header,farHeader,wayfinding,korail,refreshLanguage,dispose:()=>kit.remove(keys)}
+  return {...nine,name,nameFor,exterior,liftName,warning,store,ads,towerAd,gangnamGuide,updateBoard,pole,platform,exit,map,led,stop,car,operator,mall,header,farHeader,wayfinding,korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }
