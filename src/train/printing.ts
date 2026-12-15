@@ -11,7 +11,8 @@ import {campaign,passenger} from './lcd.ts'
 import type {Network} from '../lines.ts'
 import {stock} from '../seoul/stock.ts'
 import {isEnglish,isKorean,place,serviceType,tr} from '../i18n.ts'
-import {lineOneTail,type TrainSpec} from './fleet.ts'
+import {airportCar,airportLead,lineOneTail,type TrainSpec} from './fleet.ts'
+import {airportDisplay} from './airport-display.ts'
 import type { Rect } from './geometry'
 
 export interface StopLabel {name:string, code:string, en:string, d?:number, transfers?:readonly string[]}
@@ -174,6 +175,32 @@ function decals(spec:TrainSpec,destination:string,service:string,stops:readonly 
     text(c,route.operator,248,47,39,'#172732',800,235)
     text(c,route.operatorEn,248,91,21,'#344651',600,235)
   })
+  if(spec.code==='Ke'){
+    // Reuse the generic exterior regions, leaving all eight ad slots intact.
+    for(const [key,id] of [['number',spec.number],['service',airportCar(spec.number,5)]] as const){
+      draw(c,A[key],'#04080e',(w,h)=>text(c,id,w/2,h*.54,142,'#f6f7fc',750,w-40))
+    }
+    draw(c,A.destination,'#091315',(w,h)=>{
+      // Unscheduled services pass a cab number in place of the A-prefixed run.
+      const train=service.match(/^A(\d{4})$/)?.[1]
+      text(c,destination,train?262:w/2,99,126,'#e3f895',670,train?469:665)
+      if(train)text(c,train,638,99,109,'#e3f895',560,202)
+      matrix(c,w,h)
+    })
+    for(const key of ['operator','emblem']){
+      const front=key==='operator'
+      draw(c,A[key],front?'#081117':'#fff',(w,h)=>{
+        c.scale(w/384,h/128)
+        c.fillStyle=front?'#f9fbff':'#0389d4'
+        c.beginPath()
+        c.moveTo(8,83);c.quadraticCurveTo(29,37,150,19)
+        c.quadraticCurveTo(94,43,103,103);c.quadraticCurveTo(39,106,8,83);c.fill()
+        c.transform(1,0,-.21,1,14,0)
+        text(c,'A R E X',242,73,86,front?'#f9fbff':'#142d70',800,263)
+        stroke(c,front?'#f9fbff':'#f29736',5,[166,22],[178,33],[193,12])
+      })
+    }
+  }
   if(spec.code==='K5'){
     for(const [key,index] of [['number',0],['service',7]] as const){
       draw(c,A[key],'#10141a',(w,h)=>text(c,lineFiveCar(spec.number,index),w/2,h*.53,h*.83,'#f5f6f5',620,w*.94))
@@ -569,6 +596,7 @@ function speedDial(c:Ctx,speed:number,notch:number,old:boolean,limit:number) {
   text(c,brake?tr('ブレーキ','BRAKE'):power?tr('力 行','POWER'):tr('惰 行','COAST'),442,310,isEnglish()?20:17,'#c8deeb',700,108)
 }
 export function printing(spec:TrainSpec,destination:string,service:string,stops:readonly StopLabel[],run?:RunLabels,code=spec.code) {
+  if(spec.code==='Ke')spec={...spec,number:airportLead(stops,run?.calls,destination)}
   const {texture:atlas,repaintCab}=decals(spec,destination,service,stops,run,code)
   const {ctx:c,texture:display}=sheet(1152,628,run?.lowDetail?.125:1)
   display.minFilter=LinearFilter
@@ -577,14 +605,17 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
   const calls=run?.calls??stops
   const lcd=spec.code.startsWith('K')&&!['311047','5111'].includes(spec.number)
   const sideLcd=spec.code==='K5'||spec.code==='K6'
+  const airportCab=spec.code==='Ke'&&!run?.lowDetail
   const arrivalPages=/^K[2-8]$/.test(spec.code),repeaters=spec.code==='K1'||spec.code==='K2'
   let sequence='',since=0,car=0
   const setCar=(index:number)=>{
     car=index
     oldKey=''
+    if(spec.code==='Ke')oldPage=''
     draw(c,D.car,'#112139',()=>text(c,String(index+1),64,69,91,'#f6f6ec',700,109))
-    draw(c,D.carLabel,sideLcd?'#e1e1db':'#c9cbc6',()=>{
-      if(sideLcd){
+    draw(c,D.carLabel,spec.code==='Ke'?'#97cc9e':sideLcd?'#e1e1db':'#c9cbc6',()=>{
+      if(spec.code==='Ke')text(c,airportCar(spec.number,index),64,34,48,'#141b1e',750,121)
+      else if(sideLcd){
         const number=spec.code==='K5'?lineFiveCar(spec.number,index):spec.number[0]+index+spec.number.slice(2)
         text(c,number,64,34,48,'#1a2129',750,121)
       }
@@ -607,13 +638,13 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
     oldKey=key
     const station=stops.find(s=>s.name===next)
     const en=isEnglish()||isKorean()
-    draw(c,D.speed,'#0c1522',()=>{
+    if(!airportCab)draw(c,D.speed,'#0c1522',()=>{
       if(spec.code==='K6')arcSpeed(c,speed,limit,notch,dispatch)
       else if(metroDesk(spec.code))metroSpeed(c,speed,limit,notch,!!side,dispatch)
       else speedDial(c,speed,notch,spec.code==='N'||spec.code==='S',limit)
       if(changeover)changeoverAlert(c,changeover,spec.code==='K4')
     })
-    if(spec.code.startsWith('K')){
+    if(!airportCab&&spec.code.startsWith('K')){
       const dialCount=metroDesk(spec.code)||spec.code==='K1'?3:2
       for(let i=0;i<dialCount;i++)draw(c,D['dial'+i],'#191b1c',()=>pressureGauge(c,i,brakes))
       if(repeaters){
@@ -622,7 +653,7 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
           draw(c,D['indicator'+i],'#141517',()=>annunciator(c,i,on)))
       }else draw(c,D.speedReadout,'#100f16',(w,h)=>text(c,String(Math.round(speed)).padStart(3,'0'),w/2,h/2,49,'#ff3860'))
     }
-    draw(c,D.consist,'#101b25',()=>{
+    if(!airportCab)draw(c,D.consist,'#101b25',()=>{
       if(spec.code.startsWith('K')){
         if(metroDesk(spec.code))metroTgis(c,spec,next,service,speed,notch,left,right,atStation,dispatch,brakes)
         else tgis(c,spec,next,service,speed,notch,left,right,atStation,limit,brakes)
@@ -670,6 +701,7 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
         text(c,label,43+i*85,317,18,'#fff',700,74)
       })
     })
+    if(airportCab)airportDisplay(c,spec,speed,limit,notch,left,right,next,atStation,brakes)
     if(oldPage!==displayKey)draw(c,D.travel,'#f9faf5',(w,height)=>{
       oldPage=displayKey
       if(lcd){
@@ -682,7 +714,8 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
         }
         const door=doorSide||(left>.01?-1:right>.01?1:0)
         passenger(c,code,calls,run?.network,next||destination,destination,
-          door,atStation,remaining<350,page,callIndex,dispatch?.now,ad)
+          door,atStation,remaining<350,page,callIndex,dispatch?.now,ad,
+          spec.code==='Ke'?airportCar(spec.number,car):'',(left>.01?-1:right>.01?1:0)*(car===spec.count-1?-1:1))
         if(spec.code==='K5'){
           // The narrow gangway LED shares the bottom of the ad texture.
           c.translate(640,280)

@@ -273,6 +273,7 @@ function korailApron(m:CoachMesh,f:TrainSpec,front:number,y:number){
 }
 
 function endGear(m:CoachMesh,f:TrainSpec,g:CarSpace){
+  if(f.code==='Ke')return // Retractable coupler inside the closed 223 nose.
   if(f.code==='E'){oedoGear(m,f,g);return}
   const base=f.floor-.225,front=-f.length/2,y=base-.107
   m.box(trim,dark,[0,y+.013,front+(f.code==='K1'?.514:.321)],[1.574,.26,.521])
@@ -336,7 +337,7 @@ function endGear(m:CoachMesh,f:TrainSpec,g:CarSpace){
 }
 function connector(m:CoachMesh,f:TrainSpec,z:number,sign:number){
   const b=f.floor,y=b+.96
-  const open=f.code==='K1'&&f.number.startsWith('312')
+  const open=f.code==='Ke'||f.code==='K1'&&f.number.startsWith('312')
   const fold=(mat:Finish,col:number,at:number,width:number,height:number,depth:number)=>{
     if(!open)return m.box(mat,col,[0,y,at],[width,height,depth])
     const jamb=(width-1)/2,head=y+height/2,foot=y-height/2
@@ -383,7 +384,8 @@ export function equipment(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
         m.rod(trim,0x272a2b,[x-.078,radius,z],[x+.078,radius,z],radius,8)
       }
     }
-    m.box(rubber,dark,[0,b+.876,g.back+.18],[1.408,2.196,.44])
+    if(f.code==='Ke')connector(m,f,g.back,1)
+    else m.box(rubber,dark,[0,b+.876,g.back+.18],[1.408,2.196,.44])
     if(cab)endGear(m,f,g)
     if(f.wire&&f.code!=='E')m.box(trim,steel,[0,f.height+.111,0],[1.492,.337,5.432])
     return

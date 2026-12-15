@@ -363,9 +363,95 @@ function verticalPanel(p:Ctx,line:'K6'|'K7'|'K8',stops:readonly StopLabel[],i:nu
   }
 }
 
+// AREX 223, A2075 Seoul to Hongik Univ. The full diagram and five-stop
+// views, door messages and the gangway ticker share an atlas. The service
+// provides the stop order and transfers. The timing is an approximation.
+// https://wmiraew.tistory.com/374
+// https://www.youtube.com/watch?v=A2Oj4Jx2TTQ
+const airportNames:Record<string,[string,string]>={
+  서울역:['ソウル駅','首尔站'],공덕:['孔徳','孔德'],홍대입구:['弘大入口','弘大入口'],
+  디지털미디어시티:['デジタル メディア シティ','数码媒体城'],마곡나루:['麻谷ナル','麻谷渡口'],
+  김포공항:['金浦空港','金浦机场'],계양:['桂陽','桂阳'],검암:['黔岩','黔岩'],
+  청라국제도시:['青羅 国際都市','青罗国际城'],영종:['永宗','永宗'],운서:['雲西','云西'],
+  공항화물청사:['空港貨物 ターミナル','机场货运楼'],
+  인천공항1터미널:['仁川 国際空港 1ターミナル','仁川机场 1号航站楼'],
+  인천공항2터미널:['仁川 国際空港 2ターミナル','仁川机场 2号航站楼']
+}
+function airportPanel(p:Ctx,stops:readonly StopLabel[],i:number,next:string,dest:string,side:number,
+  arriving:boolean,page:number,car:string,opened:number){
+  const navy='#103574',accent='#007bbf',pale='#b0bdce',black='#15273e'
+  const en=page%2===1,lang=page%4,stop=stops[i]
+  const destination=stops.find(s=>s.name===dest)
+  rect(p,0,0,1280,360,'#dbe4f4')
+  rect(p,16,1,1248,55,navy,10)
+  label(p,'A’REX',100,30,35,white,128,850)
+  rect(p,175,10,2,38,white)
+  label(p,en?'Car No.':'호차번호',220,18,13,white,72)
+  label(p,car,220,39,22,white,72)
+  rect(p,267,10,2,38,white)
+  label(p,en?'To '+(destination?.en||dest):dest+'행',488,30,28,white,398)
+  rect(p,735,10,230,36,'#dfebff',18)
+  rect(p,978,10,262,36,'#dfebff',18)
+  label(p,en?'Railroad Police   1588-7722':'범죄신고   1588-7722',850,29,18,navy,208)
+  label(p,en?'Lost & Found   1599-7788':'콜센터 · 유실물   1599-7788',1109,29,18,navy,238)
+  rect(p,16,66,1248,222,'#f4f7ff',11)
+  const door=side<0?'왼쪽':'오른쪽',english=side<0?'left':'right'
+  const arrival=arriving&&page%4<2
+  if(arrival){
+    label(p,en?'This stop':'이번 역은',231,135,43,black,276)
+    label(p,en?stop?.en||next:next,724,135,67,accent,661)
+    if(!en)label(p,'입니다',1138,136,43,black,163)
+    label(p,en?next:stop?.en||'',640,193,30,black,650,550)
+    if(side)label(p,en?'Doors open on the '+english:'내리실 문은 '+door+'입니다',640,249,35,navy)
+  }else{
+    const span=page%8>=4?5:stops.length
+    const first=Math.max(0,Math.min(i-2,stops.length-span))
+    const list=stops.slice(first,first+span)
+    // The airport is always on the left of the diagram.
+    const order=Object.keys(airportNames)
+    const reverse=order.indexOf(stops[0]?.name??'')<order.indexOf(stops.at(-1)?.name??'')
+    const dx=Math.min(244,1124/Math.max(1,list.length-1))
+    const at=(n:number)=>640+(n-(list.length-1)/2)*dx*(reverse?-1:1)
+    const left=Math.min(at(0),at(list.length-1)),width=dx*(list.length-1)
+    rect(p,left,163,width,14,navy)
+    if(i>first){
+      const end=at(i-first)
+      rect(p,Math.min(at(0),end),163,Math.abs(at(0)-end),14,pale)
+    }
+    list.forEach((call,k)=>{
+      const x=at(k),active=k+first===i,done=k+first<i
+      const c=active?accent:done?'#6a7997':black
+      const translated=airportNames[call.name]?.[lang-2]
+      const name=lang===1?call.en||call.name:translated??call.name
+      const rows=lang===0?name.replace(/^(인천공항|공항화물|청라|디지털|김포)/,'$1 ').split(' '):name.split(' ')
+      const lines=rows.length>3?[rows.slice(0,2).join(' '),rows.slice(2,-1).join(' '),rows.at(-1)!]:rows
+      lines.forEach((line,j)=>label(p,line,x,136-(lines.length-1-j)*23,lang===1?18:21,c,dx-5))
+      dot(p,x,170,active?22:17,active?accent:done?pale:navy)
+      dot(p,x,170,13,white)
+      if(/^(인천공항[12]|김포공항)/.test(call.name))label(p,'✈',x,170,18,navy,22)
+      call.transfers?.slice(0,4).forEach((id,j)=>{
+        const color=stock[id]?.[2]??navy,w=Math.min(dx-5,138)
+        rect(p,x-w/2,195+j*21,w,19,color,9)
+        const transfer=seoulLabel(id)
+        label(p,lang===1?transfer.en:transfer.name,x,205+j*21,15,white,w-7)
+      })
+    })
+  }
+  // Keep the lamp swatches separate from the visible LED on the gangway.
+  rect(p,0,300,1280,60,'#0a111a')
+  const station=en?stop?.en||next:next
+  label(p,station,640,330,47,white,724)
+  if(side)label(p,side<0?'◀◀':'▶▶',side<0?158:1122,330,39,'#53ebc9',94)
+  for(const s of [-1,1])rect(p,s<0?0:1220,300,60,60,opened===s?'#16ff85':'#626c75')
+}
+
 export function passenger(p:Ctx,code:string,stops:readonly StopLabel[],network:Network|undefined,
   next:string,destination:string,side:number,stopped:boolean,near:boolean,page:number,
-  i=stops.findIndex(s=>s.name===next),now?:number,ad=Math.floor(page/4)){
+  i=stops.findIndex(s=>s.name===next),now?:number,ad=Math.floor(page/4),car='',opened=0){
+  if(code==='Ke'){
+    airportPanel(p,stops,i,next,destination,side,near||stopped,page,car,opened)
+    return
+  }
   const line=code.slice(0,2),color=network?.[code]?.color||stock[line]?.[2]||'#1356a7'
   if(line==='K4'||line==='K5'||line==='K6'||line==='K7'||line==='K8'){
     rect(p,0,0,1280,360,'#08090e')

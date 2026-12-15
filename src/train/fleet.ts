@@ -68,6 +68,18 @@ for(const [code,[series,count,,body,band,accent,seat]] of Object.entries(stock))
     small?.98:1.15,1.435,doors,1.3,body,band,accent,seat,seat,0x858c93,0xececea)
 }
 
+// AREX local set 223, airport end first. Car numbers skip positions 5 and 6.
+export const airportCars=['2823','2723','2423','2323','2223','2123'] as const
+type StationName={name:string}
+export function airportLead(route:readonly StationName[],calls:readonly StationName[]|undefined,destination:string){
+  const from=route.findIndex(s=>s.name===calls?.[0]?.name)
+  const to=route.findIndex(s=>s.name===(calls?.at(-1)?.name||destination))
+  return destination==='서울역'||to>=0&&from>to?airportCars[5]:airportCars[0]
+}
+export function airportCar(lead:string,index:number){
+  return airportCars[lead===airportCars[5]?5-index:index]
+}
+fleet.Ke.number=airportCars[0]
 car('KeX','1000','1017',6,20,3.12,3.75,1.15,1.435,2,1.3,0xe6eef2,0xe98231,0x305380,0x305380,0x426aa0,0x818a99,0xcccccc)
 fleet.KeX.doors=[-6.72,6.72]
 

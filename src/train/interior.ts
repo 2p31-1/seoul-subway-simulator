@@ -1,3 +1,4 @@
+import {airportInterior} from './airport-interior.ts'
 import {woojinBench,chargingBay} from './woojin-interior'
 import {seoulSaloon} from './seoul-saloon'
 import type { TrainSpec } from './fleet'
@@ -306,6 +307,7 @@ export function passengerSpace(m:CoachMesh,f:TrainSpec,g:CarSpace,cab:boolean){
     if(!cab||!openEnd(f.code))m.sheet(cab?desk:lining,cab?0x383e45:ivory,flatAt(cabBack),-w,b,w,g.ceiling)
     return
   }
+  if(f.code==='Ke')return airportInterior(m,f,g,cab)
   if(f.code==='K1'||f.code==='K2'){
     seoulSaloon(m,f,g,cab)
     if(cab)endWall(m,f,g,cabBack,true,1)

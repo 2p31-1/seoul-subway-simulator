@@ -1,4 +1,5 @@
 import {metroGrip} from './line2-controls.ts'
+import {airportDesk} from './airport-desk.ts'
 import {openEnd} from './automated'
 import {indicatorBank,metroConsole,selectorWindows} from './metro-desk.ts'
 import {metroDesk} from './metro-display.ts'
@@ -22,6 +23,7 @@ const bolt=0xbcbcb2
 
 export function cabPosition(f:TrainSpec){
   if(openEnd(f.code))return new Vector3(0,f.floor+1.394,-f.length/2+1.31)
+  if(f.code==='Ke')return new Vector3(-.316,f.floor+1.373,-f.length/2+1.735)
   if(f.code.startsWith('K'))return new Vector3(-f.width*.129,f.floor+1.39,-f.length/2+1.819)
   return new Vector3(-f.width*.215*drivingSide(f),f.floor+1.357,-f.length/2+1.631)
 }
@@ -215,6 +217,7 @@ function seoulPanel(m:CoachMesh,x:number,y:number,z:number,color:number,cctv:boo
 
 export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
   const b=f.floor,z=-f.length/2,d=drivingSide(f),x=cabPosition(f).x
+  if(f.code==='Ke'&&!unoccupied)return airportDesk(m,x,b,z)
   const body=f.code.startsWith('K')?0x33353d:f.code==='G'?0x676959:f.code==='N'?0x978c7c:0x5b6265
   const L=x-.614,R=x+.614
   // An equipment pedestal under the console, then a single radiused main fascia.

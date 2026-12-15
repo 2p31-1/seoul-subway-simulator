@@ -5,6 +5,7 @@ import type {Train} from '../train/index.ts'
 import {random} from './geometry.ts'
 import {Boarding,type Rider} from './boarding.ts'
 import {korailBench} from '../train/korail-seats.ts'
+import {airportBench} from '../train/airport-interior.ts'
 
 type Point=[number,number,number]
 const clothes=[0x303342,0xb1a392,0x637887,0x272729,0x792938,0xebe2ce,0x36433c,0x353941]
@@ -213,7 +214,7 @@ export class Passengers {
     for(const [id,m] of this.people)if(rebuild||id<8||id>=16){m.count=0;m.visible=false}
     if(!enabled)return
     const spec=c.line.train
-    const bench=spec.code==='K1'?korailBench(spec.number):undefined
+    const bench=spec.code==='K1'?korailBench(spec.number):spec.code==='Ke'?airportBench:undefined
     // Leave a gap at the player's seat and at the vertical handrails.
     const rng=random(341+car*169)
     if(rebuild)for(const sign of [-1,1])for(let j=1;j<t.doors.length;j++){

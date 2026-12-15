@@ -1,4 +1,5 @@
 import {woojinFace} from './woojin'
+import {airportNose} from './arex.ts'
 import {korailNose} from './korail'
 import type { TrainSpec } from './fleet'
 import {
@@ -21,7 +22,6 @@ const styles:Record<string,FaceStyle>={
   Kb:{width:.96,curve:.16,rake:.13,seams:[-.2,.2]},
   Kc:{width:.964,curve:.31,rake:.18,seams:[-.22,.22]},
   Kd:{width:.967,curve:.14,rake:.036,seams:[-.22,.22]},
-  Ke:{width:.963,curve:.282,rake:.38,seams:[-.19,.19]},
   Kf:{width:.949,curve:.235,rake:.24,seams:[-.21,.21]},
   Kg:{width:.945,curve:.29,rake:.304,seams:[-.2,.2]},
   Ko:{width:.956,curve:.355,rake:.46,seams:[-.23,.23]},
@@ -113,6 +113,7 @@ function oedoPocket(m:CoachMesh,S:(depth?:number)=>Surface,side:number,
 /** Actual apertures are cut between the sill, pillars and header. Every
  * layer conforms to the bodyshell, including the lights, LED masks and wipers. */
 export function nose(m:CoachMesh,f:TrainSpec,g:CarSpace,rear:boolean) {
+  if(f.code==='Ke')return airportNose(m,f,g,rear,placard)
   if(f.code==='K5')return woojinFace(m,f,g,rear)
   if(f.code==='K1')return korailNose(m,f,g,rear)
   const {code:c,body,band,accent,floor:b}=f
