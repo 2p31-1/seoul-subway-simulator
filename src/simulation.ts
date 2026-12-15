@@ -2,10 +2,16 @@ import {clamp, destIndex, mix, progressAt, type Journey, type Vehicle} from './l
 import type {Course,Platform} from './course.ts'
 import {ChangeoverState} from './seoul/changeover.ts'
 import {BrakeBlend} from './seoul/brake-blend.ts'
+import {terminalSystem} from './seoul/terminal.ts'
+import {bufferStop} from './scene/buffer-stop.ts'
 
-export type Phase='open'|'closing'|'closed'|'driving'|'stopped'|'opening'|'missed'|'end'
+export type Phase='open'|'closing'|'closed'|'driving'|'stopped'|'opening'|'missed'|'derailed'|'end'
 export type Mode='ride'|'drive'
-export type EventName='close'|'lock'|'unlock'|'opened'|'depart'|'arrival'|'brake'|'miss'|'approach'|'change'
+export type EventName='close'|'lock'|'unlock'|'opened'|'depart'|'arrival'|'brake'|'miss'|'approach'|'change'|'derail'
+export type Derailment={
+  cause:'overspeed'|'collision'|'buffer'
+  speed:number;limit:number;position:number;side:-1|1;elapsed:number;duration:number;car:number
+}
 export type Result={name:string;error:number;corrected:boolean;time:number;maxSpeed:number;score:number;automatic:boolean}
 export const notchLabel=(n:number)=>n===-9?'非常':n<0?'B'+(-n):n>0?'P'+n:'N'
 export const smooth=(t:number)=>.5-.5*Math.cos(clamp(t,0,1)*Math.PI)
@@ -38,6 +44,7 @@ export class Simulation {
   readonly changeover?:ChangeoverState
   readonly brakes?:BrakeBlend
   toggleRegen(){
+    if(this.derailment)return
     if(!this.brakes||this.mode!=='drive')return
     this.brakes.cutOut=!this.brakes.cutOut
     this.updateBrakes(0)
@@ -51,6 +58,7 @@ export class Simulation {
     this.brakes.update(dt,demand,this.velocity,emergency,!this.changeover?.tractionBlocked)
   }
   switchPower(){
+    if(this.derailment)return
     const state=this.changeover
     if(!state?.canSwitchPower)return
     state.power=state.requiredPower
@@ -58,6 +66,7 @@ export class Simulation {
     this.updateBrakes(0)
   }
   switchSignal(){
+    if(this.derailment)return
     const state=this.changeover
     if(!state?.canSwitchSignal)return
     state.signal=state.requiredSignal
@@ -75,6 +84,9 @@ export class Simulation {
     if(this.ato){this.setNotch(0);return}
     if(this.canDispatch)this.ato=true
   }
+  derailment?:Derailment
+  derailRisk=0
+  private buffer?:number
   driverAssist=false
   autoBraking=false
   overLimit=false
@@ -134,6 +146,7 @@ export class Simulation {
     }
     if(plan.line.code.startsWith('K')){
       this.brakes=new BrakeBlend(plan.line.train)
+      if(this.final===stations.at(-1))this.buffer=bufferStop(course)
       this.updateBrakes(0)
     }
   }
@@ -142,8 +155,24 @@ export class Simulation {
   get arrivalTime(){return this.plan.service?.times[this.target.i]?.[1]}
   get velocity(){return this.speed*3.6}
   get lineSpeed(){return this.course.limit(this.position)}
+  private terminalBrake=false
+  get terminalSignal(){
+    if(this.target!==this.final||this.final!==this.course.stations.at(-1)||this.remaining>1100)return
+    const system=terminalSystem(this.course)
+    if(!system)return
+    const limit=this.remaining<=arrivalWindow?0:Math.min(this.derailLimit,Math.ceil(Math.sqrt(1.6*this.remaining)*3.6))
+    return {system,limit,braking:this.terminalBrake}
+  }
+  get derailLimit(){return this.derailLimitAt(this.position)}
+  derailLimitAt(position:number){
+    // Match Course's local curve advisory, rounded up to the next 5 km/h.
+    // Do not use the approach guide, which falls to zero before a stop.
+    const curve=Math.abs(this.course.curvature(position))
+    const advisory=Math.max(28,Math.sqrt(1.02/Math.max(.0001,curve))*3.6)
+    return Math.min(this.course.limit(position),Math.ceil(advisory/5)*5)
+  }
   get remaining(){return this.target.d-this.position}
-  get stopped(){return this.phase!=='driving'&&this.phase!=='missed'}
+  get stopped(){return this.phase!=='driving'&&this.phase!=='missed'&&this.phase!=='derailed'}
   get score(){return this.results.length?Math.round(this.results.reduce((a,b)=>a+b.score,0)/this.results.length):0}
   get destination(){return this.final.stop.name}
   get progress(){return clamp((this.position-this.current.d)/(this.target.d-this.current.d||1),0,1)}
@@ -182,7 +211,8 @@ export class Simulation {
     this.announcer=false;this.legTime=this.elapsed;this.manual=this.mode==='drive'&&!this.ato
   }
   switchMode(){
-    this.ato=false;this.autoBraking=false
+    if(this.derailment)return
+    this.ato=false;this.autoBraking=false;this.derailRisk=0;this.terminalBrake=false
     this.mode=this.mode==='ride'?'drive':'ride'
     this.changeover?.update(this.position,this.mode==='ride')
     this.notch=0
@@ -210,6 +240,7 @@ export class Simulation {
     if(this.notch===-9)this.events('brake')
   }
   useDoor(){
+    if(this.derailment)return
     if(this.speed>.01)return
     if(this.phase==='open'){
       this.notch=0;this.setStage('closing');this.events('close')
@@ -225,7 +256,7 @@ export class Simulation {
     }
   }
   private arrive(){
-    this.ato=false
+    this.derailRisk=0;this.ato=false;this.terminalBrake=false
     this.lastError=this.position-this.target.d
     this.results.push({name:this.target.stop.name,error:this.lastError,corrected:this.corrected,
       time:this.elapsed-this.legTime,maxSpeed:this.maximum,automatic:!this.manual,
@@ -236,16 +267,70 @@ export class Simulation {
     this.autoBraking=false;this.overLimit=false
     this.setStage('stopped');this.events('arrival')
   }
+  // Gameplay thresholds only. Brief excesses are scored as before. A
+  // sustained large excess builds risk, with quicker onset in tight curves.
+  private checkSpeed(dt:number){
+    const limit=this.derailLimit
+    const excess=this.velocity-limit
+    const threshold=Math.max(14,limit*.2)
+    if(excess<threshold||this.speed<2){
+      this.derailRisk=Math.max(0,this.derailRisk-dt*.75)
+      return
+    }
+    const bend=this.course.curvature(this.position)
+    const severity=clamp((excess-threshold)/32,0,1)
+    const rate=(.12+.22*severity)*(1+Math.min(.45,Math.abs(bend)*100))
+    // Give the player time to respond to a speed drop. Holding a brake
+    // key alone does not help until the train actually slows down.
+    const slowing=clamp((-this.accel-.25)/.9,0,1)
+    this.derailRisk+=dt*rate*(1-.83*slowing)
+    if(this.derailRisk>=1)this.derail('overspeed',0,bend<0?-1:1)
+  }
+  derail(cause:Derailment['cause'],car:number,side:-1|1){
+    if(this.derailment||this.phase!=='driving'||this.mode!=='drive'||this.ato||!this.brakes)return
+    this.derailment={cause,speed:this.velocity,limit:cause==='overspeed'?this.derailLimit:this.lineSpeed,position:this.position,side,
+      elapsed:0,duration:3.6,car}
+    this.setStage('derailed')
+    this.derailRisk=0;this.overLimit=false;this.autoBraking=false
+    this.notch=-9;this.towing=false
+    this.events('derail')
+  }
+  private slide(dt:number,incident:Derailment){
+    // Integrate the ease-out analytically. Impact stops the front at the
+    // contact point. The remaining movement is a local deformation of cars.
+    const elapsed=Math.min(incident.duration,incident.elapsed+dt)
+    const start=incident.speed/3.6
+    const rest=1-elapsed/incident.duration
+    const travel=incident.cause==='overspeed'?start*incident.duration*(1-rest**4)/4:0
+    const next=Math.min(incident.position+travel,this.buffer??Infinity)
+    const sliding=incident.cause==='overspeed'&&next!==this.buffer
+    this.distanceTravelled+=next-this.position
+    this.position=next
+    this.speed=sliding?start*rest**3:0
+    this.accel=sliding?-3*start*rest**2/incident.duration:0
+    incident.elapsed=elapsed
+    if(elapsed>=incident.duration)this.setStage('end')
+  }
   /** Pass fixed or variable dt in seconds. Substeps avoid frame-rate dependent braking. */
   step(dt:number){
     if(!Number.isFinite(dt)||dt<=0)return
     for(let i=0,n=Math.ceil(dt*60);i<n;i++){
+      if(this.phase==='end')break
+      const running=!this.derailment
       this.integrate(dt/n)
       if(this.brakes)this.updateBrakes(dt/n)
+      // Do not consume a fast-forward frame as part of the incident.
+      if(running&&this.derailment)break
     }
   }
   private integrate(dt:number){
     if(this.phase==='end')return
+    if(this.derailment){
+      const delta=Math.min(dt,this.derailment.duration-this.derailment.elapsed)
+      this.elapsed+=delta;this.stage+=delta
+      this.slide(delta,this.derailment)
+      return
+    }
     this.elapsed+=dt;this.stage+=dt
     const auto=this.mode==='ride'||this.ato,t=this.stage
     switch(this.phase){
@@ -304,6 +389,19 @@ export class Simulation {
         if(auto)this.notch=a<-.04?-clamp(Math.round(-a/service*8),1,8):a>.028?clamp(Math.round(a/power*5),1,5):0
       }
     }
+    // Game protection for the three inbound terminal platforms. Use a
+    // separate stop envelope, independent of optional driver assistance.
+    // Continue to respect a stronger brake command and never add power.
+    const terminal=!auto&&this.terminalSignal
+    const stopping=v*v>=1.6*dist||dist<=arrivalWindow
+    if(terminal&&v>.01&&(stopping||v*3.6>terminal.limit||(this.terminalBrake&&v*3.6>=terminal.limit-2))){
+      if(!this.terminalBrake)this.events('brake')
+      this.terminalBrake=true
+      if(this.notch>0)this.notch=0
+      const required=v*v/(2*Math.max(.01,dist))
+      a=Math.min(a,stopping?-clamp(required,.5,1.36):-1.05)
+      this.autoBraking=true
+    }else this.terminalBrake=false
     // Emergency braking for a missed stop, followed by an explicit re-spot.
     if(dist< -arrivalWindow){
       a=-1.36;this.notch=-9
@@ -326,7 +424,7 @@ export class Simulation {
       if(this.towing)a=clamp(1.5-v,-.3,.3)
       else this.accel=Math.min(this.accel,rolling)
     }
-    if((auto||this.driverAssist)&&approach&&dist<12) this.accel=a
+    if(this.terminalBrake||((auto||this.driverAssist)&&approach&&dist<12)) this.accel=a
     else this.accel+=clamp(a-this.accel,-jerk*dt,jerk*dt)
     if(v<.005&&this.notch<=0&&!auto&&this.accel<0)this.accel=0
     this.speed=clamp(v+this.accel*dt,0,(line.max+5)/3.6)
@@ -339,9 +437,19 @@ export class Simulation {
     else if(this.speed<.04&&!change.canSwitchPower)change.notice='절연구간 정지 · ↑ 구원'
     if(change?.tractionBlocked&&this.notch>0)this.notch=0
     this.maximum=Math.max(this.maximum,this.velocity)
+    if(this.brakes&&!auto){
+      if(this.buffer!==undefined&&this.position>=this.buffer){
+        this.distanceTravelled-=this.position-this.buffer
+        this.position=this.buffer
+        this.derail('buffer',0,1)
+        return
+      }
+      this.checkSpeed(dt)
+      if(this.derailment)return
+    }
     if(this.remaining<-arrivalWindow){
       if(this.speed<=.02||this.remaining<-Math.min(120,this.course.halfTrain+20)){
-        this.speed=0;this.accel=0;this.ato=false;this.setStage('missed');this.events('miss')
+        this.speed=0;this.accel=0;this.ato=false;this.derailRisk=0;this.setStage('missed');this.events('miss')
       }
     }else if(this.speed<.04&&this.remaining<=arrivalWindow){
       this.arrive()

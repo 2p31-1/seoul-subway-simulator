@@ -127,3 +127,14 @@ node tests/changeover-hud.browser.mjs
 python3 scripts/seoul/bus-routes.py '서울시버스정류소위치정보(20261102).xlsx' '서울시버스노선별정류소정보(20261102).xlsx'
 node --test tests/bus-*.test.mjs tests/road*.test.mjs tests/storefronts.test.mjs
 ```
+
+## 종점과 탈선 검사
+
+개발 서버를 실행하고 다음 두 명령을 별도 셸에서 실행합니다. Chrome 경로는 환경변수 `CHROME`으로 지정할 수 있습니다.
+
+```sh
+node scripts/seoul/check-derailment.mjs
+node tests/incident-hud.browser.mjs
+```
+
+첫 검사는 키보드 입력만으로 장암 출발 과속, 탑석 출발 차막이 충돌, 청산 출발 비상제동 회피, 도봉산·신포·동인천 출발 종점 방호를 검사합니다. 화면은 `outputs/seoul/derailment`에 저장합니다. 두 번째는 브라우저에서 경고·충돌·차막이 직전의 상태를 설정하고 운행 종료, 재시작과 노선도 복귀를 확인합니다. 열차 접촉은 마주 오는 차체를 의도적으로 겹쳐 검사합니다.

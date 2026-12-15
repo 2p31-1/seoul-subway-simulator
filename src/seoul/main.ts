@@ -287,6 +287,7 @@ async function init(){
       const current=game=new Game(net,plan,mode,audio,{
         branch:b?undefined:sim=>{
           document.querySelector('#branch-choice')?.remove()
+          if(sim.derailment)return
           const end=sim.phase==='end'
           if(!end&&sim.phase!=='open')return
           const options=branchOptions(net,k,sim.current.stop.name,d)

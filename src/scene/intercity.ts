@@ -201,6 +201,7 @@ export class IntercityTraffic {
   private paths:Path[]=[]
   private train?:typeof import('../train/intercity.ts')
   private models=new Map<Path,Model>()
+  get activeTrains(){return this.models.values()}
   private closed=false
   constructor(scene:Scene,course:Course){
     this.scene=scene;this.course=course

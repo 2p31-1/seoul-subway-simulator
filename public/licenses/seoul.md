@@ -123,3 +123,8 @@
 [공항철도 차량기지 반입 영상](https://www.youtube.com/watch?v=PnVALjQA0xU&t=118s), [주행 시험 기록](https://www.youtube.com/watch?v=Rr-qd-bRdO8&t=156s), [외부 촬영](https://www.youtube.com/watch?v=_XKAIfdnQ1o&t=15s), [객실 사진](https://wmiraew.tistory.com/374), [출입문 위 노선도](https://www.youtube.com/watch?v=A2Oj4Jx2TTQ), [신형 전동차 소개](https://www.fnnews.com/news/202509120831124939)를 참고했습니다. 독립 계기 화면 세 개와 보조 모니터, 6인 좌석, 수하물 선반, 개방형 연결통로를 제작했습니다. 표시기 문안과 갱신 주기, 설비 치수와 위치는 사진을 바탕으로 추정했습니다. 적용 대상은 일반열차입니다.
 
 중랑역 [본선](https://www.openstreetmap.org/way/405047359), [대피선](https://www.openstreetmap.org/way/405047350), [망우선 분기](https://www.openstreetmap.org/way/404546101)를 이용해 통과열차가 회기·상봉 방면으로 이어지도록 했습니다. 경춘선과 경의중앙선이 같은 구간에서 만나는 KTX 시각은 상봉역 중심을 기준으로 하며 별도 KTX 저상홈은 생략했습니다.
+
+## 종단 설비와 정차 방호
+
+- [서울시 신호 설비](https://news.seoul.go.kr/citybuild/archives/200445)와 [7호선 건설 자료](https://www.codil.or.kr/filebank/construction/SP/CIGCSP510255/CIGCSP510255.pdf#page=2)를 참고해 장암은 ATC와 승강장 통신 루프를 적용했습니다. [경인선](https://k-raildex.com/lines/line-gyeongin/)과 [수인선](https://k-raildex.com/lines/line-suin/)의 인천역은 ATS로 구분했습니다. [SR 자료의 그림 6-33과 표 8-14](https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=260)를 참고해 정차위치표지와 정지 한계표지, 지상자 외형을 만들었습니다. 정차점 기준 위치와 제동 곡선은 게임에서 추정했습니다.
+- 차막이는 OpenStreetMap의 [개화](https://www.openstreetmap.org/node/2351052961), [수인분당선 인천](https://www.openstreetmap.org/node/5910775270), [에버라인 기흥](https://www.openstreetmap.org/node/5892827672), [의정부경전철 차량기지임시승강장](https://www.openstreetmap.org/node/6385356935) 선로 끝을 게임 선형에 투영했습니다. 충격량과 탈선 동작은 시각 효과를 위한 가정입니다.

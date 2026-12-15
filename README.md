@@ -69,6 +69,46 @@ npm run dev
 | **4호선 동작대교** | **7호선 청담대교** |
 | ![동작대교](docs/images/seoul/dongjak.jpg) | ![청담대교](docs/images/seoul/cheongdam.jpg) |
 
+## 주행 안내와 종점 정지
+
+![9호선 급행 운전실에서 다음 정차역과 공항시장 통과 시각 확인](docs/images/seoul/drive-guide.jpg)
+
+직접 운전하면 왼쪽 위에 정차 목표와 남은 거리, 다음 제한속도와 변경 지점이 표시됩니다. 왼쪽 아래 속도계에서 현재 제한을 확인하세요. 곡선이나 제한속도 변경점에 가까워지면 감속 예고가 켜집니다.
+
+- **급행**은 다음 통과역까지의 거리도 보여줍니다. ‘목표’는 시간표에 기록된 통과 시각이고 ‘추정 목표’는 앞뒤 정차역의 시각과 거리로 보간한 값입니다. 자유 운전 중 ‘도달 예상’은 현재 속도에서 가속해 주행하는 경우의 예상 시각입니다.
+- **종점 방호**는 7호선 장암행에 ATC, 1호선과 수인분당선 인천행에 ATS로 표시됩니다. 해당 종점 진입 시 0 km/h 정지 목표와 허용속도를 표시하고, 제동 보조를 꺼도 과속하면 자동으로 제동합니다. 제동 곡선과 지상 설비 위치는 게임용 추정입니다.
+- **탈선**은 서울 직접 운전에서 선로나 곡선의 제한속도를 크게 넘긴 채 계속 달리거나 다른 열차의 차체 또는 차막이와 충돌하면 발생합니다. 과속 경고 때 실제로 감속하면 위험이 줄어듭니다. 충격 후 3.6초 동안 차량 움직임을 보여 주고 사고 원인과 속도를 기록합니다. 다시 운전하거나 노선도로 돌아갈 수 있습니다.
+- 차막이 충돌은 개화, 수인분당선 인천, 에버라인 기흥, 의정부경전철 차량기지임시승강장의 종착 선로에 적용했습니다. 승객 모드와 ATO 운행에는 탈선을 적용하지 않습니다. 충돌과 탈선은 플레이를 위한 단순화된 모형입니다.
+
+## 노선별 운행 화면
+
+왼쪽은 낮, 오른쪽은 밤에 게임에서 촬영했습니다. 역 이름을 누르면 해당 노선과 출발 방향이 선택됩니다. 거리는 출발역 정차점 기준입니다.
+
+| [8호선 남위례](https://2p31-1.github.io/seoul-subway-simulator/?route=K8&station=남위례&dir=-1) | [7호선 장암 · 눈](https://2p31-1.github.io/seoul-subway-simulator/?route=K7&station=장암&dir=1) |
+| --- | --- |
+| ![8호선 남위례 주간](docs/images/seoul/namwirye.jpg) | ![7호선 장암 · 눈 야간](docs/images/seoul/jangam.jpg) |
+| [공항철도 인천공항1터미널](https://2p31-1.github.io/seoul-subway-simulator/?route=Ke&station=인천공항1터미널&dir=1) | [광명셔틀 광명](https://2p31-1.github.io/seoul-subway-simulator/?route=K1G&station=광명&dir=-1) |
+| ![공항철도 인천공항1터미널 주간](docs/images/seoul/airport-t1.jpg) | ![광명셔틀 광명 야간](docs/images/seoul/gwangmyeong.jpg) |
+| [2호선 당산 +625m](https://2p31-1.github.io/seoul-subway-simulator/?route=K2&station=당산&dir=1) | [4호선 동작 +848m](https://2p31-1.github.io/seoul-subway-simulator/?route=K4&station=동작&dir=-1) |
+| ![2호선 당산 +625m 주간](docs/images/seoul/dangsan.jpg) | ![4호선 동작 +848m 야간](docs/images/seoul/dongjak-night.jpg) |
+| [수인분당선 소래포구 +690m · 흐림](https://2p31-1.github.io/seoul-subway-simulator/?route=Kd&station=소래포구&dir=-1) | [6호선 신내 · 비](https://2p31-1.github.io/seoul-subway-simulator/?route=K6&station=신내&dir=-1) |
+| ![수인분당선 소래포구 +690m · 흐림 주간](docs/images/seoul/soraepogu.jpg) | ![6호선 신내 · 비 야간](docs/images/seoul/sinnae.jpg) |
+
+<details>
+<summary>경의중앙선·공항철도·광화문·가양·가평·의정부시청·기흥·옥수 보기</summary>
+
+| [경의중앙선 운길산 +576m](https://2p31-1.github.io/seoul-subway-simulator/?route=Kc&station=운길산&dir=1) | [공항철도 디지털미디어시티 +3,240m](https://2p31-1.github.io/seoul-subway-simulator/?route=Ke&station=디지털미디어시티&dir=1) |
+| --- | --- |
+| ![경의중앙선 운길산 +576m 주간](docs/images/seoul/ungilsan.jpg) | ![공항철도 디지털미디어시티 +3,240m 야간](docs/images/seoul/dmc.jpg) |
+| [5호선 광화문](https://2p31-1.github.io/seoul-subway-simulator/?route=K5&station=광화문&dir=1) | [9호선 가양](https://2p31-1.github.io/seoul-subway-simulator/?route=K9&station=가양&dir=1) |
+| ![5호선 광화문 주간](docs/images/seoul/gwanghwamun.jpg) | ![9호선 가양 야간](docs/images/seoul/gayang.jpg) |
+| [경춘선 가평 +1,670m](https://2p31-1.github.io/seoul-subway-simulator/?route=Kf&station=가평&dir=1) | [의정부경전철 의정부시청](https://2p31-1.github.io/seoul-subway-simulator/?route=Kj&station=의정부시청&dir=1) |
+| ![경춘선 가평 +1,670m 주간](docs/images/seoul/gapyeong.jpg) | ![의정부경전철 의정부시청 야간](docs/images/seoul/uijeongbu.jpg) |
+| [에버라인 기흥 +260m](https://2p31-1.github.io/seoul-subway-simulator/?route=Kk&station=기흥&dir=1) | [3호선 옥수 +236m](https://2p31-1.github.io/seoul-subway-simulator/?route=K3&station=옥수&dir=1) |
+| ![에버라인 기흥 +260m 주간](docs/images/seoul/giheung.jpg) | ![3호선 옥수 +236m 야간](docs/images/seoul/oksu.jpg) |
+
+</details>
+
 ## 한강과 지상 구간
 
 [자양역에서 청담 방면](https://2p31-1.github.io/seoul-subway-simulator/?route=K7&station=자양)으로 출발해 **5**를 누르면 청담대교 철도층에서 한강을 건넙니다. 위 사진은 자양역 정차점에서 440m 이동한 장면입니다. 위성영상과 토지피복을 대조해 교량 아래 수면과 뚝섬한강공원을 구분했습니다.

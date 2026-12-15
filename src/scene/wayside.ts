@@ -127,7 +127,7 @@ function housing(b:Batch,h:Signal,x:number,cluster:Cluster){
   }
 }
 
-function receiver(b:Batch,site:Beacon){
+export function receiver(b:Batch,site:Beacon){
   const {kind,d,reverse}=site,c=b.course
   const axis=runningAxis(c,d,reverse)
   if(axis===undefined)return

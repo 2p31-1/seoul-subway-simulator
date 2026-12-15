@@ -7,7 +7,7 @@ import {unzip} from '../city.ts'
 export type Call=[station:number,arr:number,dep:number,passAt?:number,other?:string,leave?:number]
 export type Run=[number:string,type:string,key:string,dir:Dir,calls:Call[]]
 export type Booking={run:Run,day:number,at:number,runs:Run[]}
-export type Service={start:number,day?:number,times:Record<number,Call>,opposing:Call[][],runs?:Run[]}
+export type Service={start:number,day?:number,times:Record<number,Call>,passTimes?:Record<number,number>,opposing:Call[][],runs?:Run[]}
 export const formatTime=(seconds:number)=>new Date(seconds*1000).toISOString().slice(11,19)
 export const local=(r:Run)=>r[1].startsWith('일반')
 export const corridor=(key:string)=>key==='K9X'?'K9':key
@@ -47,11 +47,15 @@ export function applyBooking(plan:Journey,track:Track,booking:Booking,index:numb
   const {line,start,dir}=plan
   const key=line.code,shift=Number(key==='K9X')
   const times:Record<number,Call>={}
+  const passTimes:Record<number,number>={}
   const stopIndices:number[]=[]
   for(let j=at;j<raw.length;j++){
     const call=raw[j]
-    if(j!==at&&!call[1])continue
     const i=key==='K2'?start+dir*(j-at):call[0]-shift
+    if(j!==at&&!call[1]){
+      if(call[2])passTimes[i]=call[2]
+      continue
+    }
     times[i]=call
     stopIndices.push(i)
   }
@@ -76,7 +80,7 @@ export function applyBooking(plan:Journey,track:Track,booking:Booking,index:numb
     }
     if(result.length>1)opposing.push(result)
   }
-  track.service=plan.service={times,start:t,day:booking.day,opposing,runs:/^K[2-8]/.test(key)?runs:undefined}
+  track.service=plan.service={times,passTimes,start:t,day:booking.day,opposing,runs:/^K[2-8]/.test(key)?runs:undefined}
 }
 
 // Interpolate a train on the opposite track at simulated service time.

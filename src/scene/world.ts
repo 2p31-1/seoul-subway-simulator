@@ -15,6 +15,9 @@ import {PI,type Batch} from './geometry.ts'
 import {gapAt,isTube,trackSection} from './way.ts'
 import {SaloonMonitor} from '../train/cctv.ts'
 import {Station} from './station.ts'
+import {bufferSite} from './buffer-stop.ts'
+import {derailCar} from './derailment.ts'
+import {trainContact} from './train-contact.ts'
 import {exterior} from './exterior.ts'
 import {Film} from './post.ts'
 import {ResolutionPolicy} from './adaptive.ts'
@@ -340,7 +343,12 @@ export class RailWorld {
     const sim=this.sim,c=this.course,d=sim.position,t=this.train
     const front=d+c.halfTrain
     const moving=Math.min(1,sim.speed*.12),time=sim.elapsed
-    const strength=prefs.shake?moving:0
+    const incident=sim.derailment
+    const strength=prefs.shake&&!incident?moving:0
+    const restricted=incident&&[-c.halfTrain,0,c.halfTrain,c.halfTrain+incident.speed*.25].some(offset=>{
+      const at=incident.position+offset,station=c.nearest(at)
+      return c.tunnel(at)||Math.abs(station.d-at)<station.half+5
+    })
     for(let i=0;i<t.cars.length;i++){
       const car=t.cars[i],pos=front-t.length*(i+.5),p=c.coach(pos)
       const yaw=p.yaw
@@ -348,6 +356,7 @@ export class RailWorld {
       const cant=c.line.code.startsWith('K')?p.roll:-clamp(c.curvature(pos)*sim.speed**2*.014,-.036,.036)
       car.position.set(p.x,p.y+Math.cos(pos*3.87)*strength*.0017,p.z)
       car.rotation.set(p.pitch+strength*Math.sin(time*3.8)*.0008,yaw,sway+cant,'YXZ')
+      if(incident)derailCar(car,i,t.length,incident,!!restricted,t.cars[i-1])
       const contact=this.contacts[i]
       contact.position.copy(car.position);contact.position.y+=.034
       contact.rotation.copy(car.rotation);contact.rotateX(-PI/2)
@@ -364,12 +373,41 @@ export class RailWorld {
     const turn=this.rot.x-portrait*.1
     const tilt=this.rot.y
     if(mode==='exterior'){
-      const {x:delta,d:pd,height}=exterior(c,front,face,turn,tilt,small)
+      const {x:delta,d:pd,height}=exterior(c,front,face,turn,incident?-.48:tilt,small)
       this.eyeDistance=pd
       const p=c.place(pd,delta*c.layoutSign(pd),height)
       this.point.set(p.x,p.y,p.z)
       const a=c.place(front-1.62,delta*c.layoutSign(pd)*.24,t.height*.5+tilt*.9)
       this.focus.set(a.x,a.y,a.z)
+      const stop=bufferSite(c)
+      const endWall=stop?.dir===1&&c.tunnel(stop.face)&&pd>stop.face+1.94
+      if(endWall){
+        // Keep both the free camera and impact replay inside the tunnel.
+        this.eyeDistance=stop.face+1.94
+        const eye=c.place(this.eyeDistance,.86*c.layoutSign(front),2.7)
+        this.point.set(eye.x,eye.y,eye.z)
+        camera.fov=Math.max(camera.fov,87)
+        camera.updateProjectionMatrix()
+      }
+      if(incident){
+        // Back away from the displaced cab without steering the lens through
+        // a platform wall. Track the moving nose, not the original centreline.
+        const lead=t.cars[0]
+        this.focus.set(0,t.height*.47,-t.length/2+1.55).applyQuaternion(lead.quaternion).add(lead.position)
+        if(incident.cause==='collision'){
+          const contact=t.cars[incident.car]
+          this.focus.set(0,t.height*.5,-t.length/2+.55).applyQuaternion(contact.quaternion).add(contact.position)
+          this.eyeDistance=front-incident.car*t.length-1.7
+          const eye=c.place(this.eyeDistance,-incident.side*(restricted?1.97:6.1),restricted?3.58:4.7)
+          this.point.set(eye.x,eye.y,eye.z)
+          camera.fov=restricted?94:72
+          camera.updateProjectionMatrix()
+        }else if(!restricted&&!endWall){
+          this.eyeDistance=pd+3
+          const eye=c.place(this.eyeDistance,-incident.side*2.45,4.1)
+          this.point.set(eye.x,eye.y,eye.z)
+        }
+      }
       camera.position.copy(this.point);camera.up.copy(worldUp);camera.lookAt(this.focus)
     }else{
       let yaw=0,pitch=0
@@ -520,14 +558,22 @@ export class RailWorld {
       target.dispose()
     }
   }
+  checkContact(){
+    const s=this.sim
+    if(!s.brakes||s.mode!=='drive'||s.phase!=='driving'||s.ato)return
+    const hit=trainContact(this.train,this.traffic,this.intercity)
+    if(hit)s.derail('collision',hit.car,hit.side)
+  }
   render(now=performance.now()){
     if(!this.loaded||this.closed)return
     if(prefs.quality==='auto'&&this.resolution.sample(now))this.resize()
     this.advance();this.locate()
     this.passengers?.update(this.train,this.sim,this.listenerCar,this.camera.position,prefs.passengers)
     this.lights()
-    this.traffic?.update(this.sim.position,this.sim.elapsed)
-    this.intercity?.update(this.sim,this.traffic?.cars)
+    if(this.sim.derailment?.cause!=='collision'){
+      this.traffic?.update(this.sim.position,this.sim.elapsed)
+      this.intercity?.update(this.sim,this.traffic?.cars)
+    }
     if(prefs.quality!=='low')this.rivers.reflect(this.renderer,this.camera,this.sim.position,this.day)
     if(this.mode==='cab')this.saloonMonitor?.update(this.renderer,this.scene,now,prefs.quality==='low')
     this.film.render(this.scene,this.camera)

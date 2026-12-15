@@ -132,7 +132,7 @@ function concourse(b:Batch,st:Platform,c:number,f:number,labels:Labels){
   // Open sightline under the hall, visible on 1dCc7_OklwE at 04:51.
   // The upper floors span the tracks. Only the sides reach ground level.
   b.box('cement',at(-71),c,-.711,31.2,.55,76,0x948d82)
-  b.box('cement',at(-120.5),c,-.383,31.2,1.04,75,0xada99a)
+  b.box('cement',at(-133),c,-.383,31.2,1.04,51,0xada99a)
   for(let i=0;i<=14;i++){
     b.box('steel',at(-139),c-14+2*i,.905,.093,1.62,.091,0x515d57)
     if(i===14)continue
@@ -192,17 +192,7 @@ function concourse(b:Batch,st:Platform,c:number,f:number,labels:Labels){
     b.box('base',at(-98),hub,-5.39+j*3.89,40.17,.5,113.6,0xd3d4d1)
   }
   for(let j=0;j<15;j++)b.box('base',at(-42-j*8),hub,1.21,39.98,16.36,.46,ivory)
-  // At the rear of the covered section the two rails end at buffers.
-  const stops=at(-82.5)
-  const gap=gapAt(b.course,stops)
-  for(const q of [0,gap]){
-    b.box('base',stops,q,.72,2.04,1.49,1.1,0x575855)
-    b.box('paint',stops+.58*dir,q,1.05,2.17,.32,.088,0xe5aa38)
-    for(const k of [-1,1])b.box('rubber',stops+.665*dir,q+k*.66,1,.35,.46,.167,0x302f2b)
-    b.pole('steel',stops,q,1.823,.045,.831,0x7a776b)
-    b.box('rubber',stops,q,2.213,.419,.385,.215,0x252628)
-    b.box('red',stops+dir*.111,q,2.213,.292,.229,.038,0xcf3321)
-  }
+  // Track batches supply both terminal buffers at the surveyed end.
 }
 
 function block(b:Batch,material:string,t:number,q:number,h:number,w:number,y:number,l:number,color:number,slope=0){

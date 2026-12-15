@@ -1,4 +1,5 @@
 import {formatTime} from './seoul/service.ts'
+import {DriveGuide,type GuideReading} from './seoul/drive-guide.ts'
 import type {CameraType} from './game.ts'
 import {icon,action,badge,escape,basis,$,all,prefs,identityNotice,operatorLabel,type Icon} from './ui.ts'
 import {displayCode} from './identity.ts'
@@ -31,10 +32,11 @@ function verticalProfile(sim:Simulation){
 }
 const act=(id:string,title:string,ic:Icon,cls='')=>`<button class="ib ${cls}" data-act="${id}" title="${title}" aria-label="${title}">${icon(ic,19)}</button>`
 const brakeLevel=(value:number)=>value>0&&value<.01?'<1%':Math.round(value*100)+'%'
+const ahead=(m:number)=>m>=1000?(m/1000).toFixed(2)+' km':(m<10?m.toFixed(1):Math.ceil(m))+' m'
 const labels:Record<Phase,[string,string]>={
   open:['ドア開','Doors open'],closing:['ドア閉扉中','Doors closing'],closed:['発車準備完了','Ready to depart'],
   driving:['走行中','In motion'],stopped:['停車','Stopped'],opening:['ドア開扉中','Doors opening'],
-  missed:['停止位置超過','Overshot stop'],end:['終点','Last stop']
+  missed:['停止位置超過','Overshot stop'],derailed:['脱線','Derailed'],end:['終点','Last stop']
 }
 const gauge=`<svg class="speed-scale" viewBox="0 0 164 110" aria-hidden="true">
   <path id="gauge-bg" d="M 17,102 A 69,69 0 1 1 147,102" pathLength="100"/>
@@ -65,6 +67,7 @@ function gaugeHTML(changeover:boolean){
 export class Hud {
   root:HTMLElement
   private sim:Simulation
+  private guide?:DriveGuide
   private clock=0
   private prev=''
   private text=new Map<string,HTMLElement>()
@@ -104,6 +107,10 @@ export class Hud {
           <button class="trip glass" data-act="line" title="${tr('停車駅と走行位置','Stops and current position (L)')}">
             <div class="trip-title"></div>
             <div class="next-stop"><span id="when">${tr('次は','Next')}</span><b id="next-name"></b><small id="next-id"></small><em id="meters"></em></div>
+            ${this.sim.brakes?`<div id="drive-guide" hidden>
+              <div id="guide-pass" hidden><span>통과</span><b id="pass-name"></b><span id="pass-distance"></span><time id="pass-time"></time></div>
+              <div id="guide-limit" hidden><span id="limit-kind"></span><b id="upcoming-limit"></b><strong id="limit-notice" role="status"></strong><span id="limit-distance"></span></div>
+            </div>`:''}
             <div id="journey-progress"><i></i></div>
           </button>
           <div class="identity-notice hud-identity"><span id="hud-operator"></span>${identityNotice()}</div>
@@ -117,7 +124,7 @@ export class Hud {
               ${act('pause',tr('メニュー（Esc）','Menu (Esc)'),'Settings','game-settings')}
               ${act('chart',tr('現在地と運行マップ（G）','Show my position on the network map (G)'),'MapIcon')}
             </div>
-            <div id="state-pill" class="glass"><i></i><span></span></div>
+            <div id="state-pill" class="glass"><i></i><span id="state-label" role="status"></span></div>
             <div id="in-car" class="glass" hidden>
               ${act('prev-car',tr('前の号車','Previous car'),'ChevronLeft')}
               <span id="car-id"></span>
@@ -165,7 +172,7 @@ export class Hud {
     const sim=this.sim,line=sim.course.line
     const dest=escape(stationName(sim.final.stop))
     $('.trip-title',this.root).innerHTML=`${badge(line,line.code)}<span class="trip-name">${escape(lineName(line.code))}</span>
-      <span class="trip-dest">${tr(dest+'行','to '+dest)}</span>${icon('ChevronDown',16)}`
+      <span class="trip-dest" id="trip-dest">${tr(dest+'行','to '+dest)}</span>${icon('ChevronDown',16)}`
     $('#hud-operator',this.root).innerHTML=operatorLabel(line.code)
     this.put('next-id',displayCode((sim.stopped?sim.current:sim.target).stop.code))
   }
@@ -222,8 +229,8 @@ export class Hud {
   }
   toggle(){
     this.hidden=!this.hidden
-    $('#heads-up').hidden=this.hidden
-    $('#hud-return').hidden=!this.hidden
+    $('#heads-up').hidden=this.hidden||!!this.sim.derailment
+    $('#hud-return').hidden=!this.hidden||!!this.sim.derailment
   }
   arrival(){
     if(this.sim.mode==='ride')return
@@ -272,45 +279,81 @@ export class Hud {
     this.put('regen-level',brakeLevel(regen))
     this.put('air-level',brakeLevel(air))
   }
+  private updateGuide(reading?:GuideReading){
+    const panel=$('#drive-guide',this.root)
+    panel.toggleAttribute('hidden',!reading)
+    const sim=this.sim
+    this.put('trip-dest',reading&&sim.stopped?sim.current.stop.name+' 정차 중':sim.final.stop.name+'행')
+    if(!reading)return
+    const {pass,next,signal}=reading
+    $('#guide-pass',panel).toggleAttribute('hidden',!pass)
+    if(pass){
+      this.put('pass-name',pass.name)
+      this.put('pass-distance',ahead(pass.distance))
+      const label=pass.basis==='예상'?'도달 예상':pass.basis==='추정'?'추정 목표':'목표'
+      this.put('pass-time',label+' '+formatTime(pass.time))
+    }
+    const row=$('#guide-limit',panel)
+    row.toggleAttribute('hidden',!next)
+    if(!next)return
+    const notice=signal?.braking?'방호제동':next.decelerate?'감속 예고':''
+    row.classList.toggle('caution',!!notice)
+    this.put('limit-kind',signal?signal.system+' 정지':next.kind==='curve'?'곡선 제한':'다음 제한')
+    this.put('upcoming-limit',next.limit+' km/h')
+    this.put('limit-notice',notice)
+    this.put('limit-distance',signal?'':ahead(next.distance)+' 앞')
+  }
   update(rate:number){
     const sim=this.sim
+    if(sim.derailment){
+      $('#heads-up',this.root).hidden=true
+      $('#hud-return',this.root).hidden=true
+      return
+    }
     if(this.hidden)return
-    const d=sim.remaining,v=sim.velocity,limit=sim.lineSpeed
-    const stopped=sim.stopped
+    const d=sim.remaining,v=sim.velocity
     const auto=sim.mode==='ride'
+    const origin=sim.course.line.code.startsWith('K')&&!sim.plan.service?sim.environmentStart:this.clock
+    const guide=sim.brakes&&!auto?
+      (this.guide??=new DriveGuide(sim)).read(origin/1000+32400+sim.elapsed):undefined
+    if(sim.brakes)this.updateGuide(guide)
+    const risk=guide?.risk??0,limit=guide?.limit??sim.lineSpeed
+    const ideal=Math.round(Math.min(limit,sim.reference))
+    const stopped=sim.stopped
     const nearTerminus=sim.current.index===sim.final.index
     const current=sim.current.stop
     const target=nearTerminus?current:sim.target.stop
-    const shown=stopped?current:target
-    const when=nearTerminus?tr('終点','Last stop'):stopped?tr('停車中','At'):d<160?tr('まもなく','Arriving'):tr('次は','Next')
+    const shown=stopped&&!guide?current:target
+    const when=nearTerminus?tr('終点','Last stop'):guide?'정차 목표':stopped?tr('停車中','At'):d<160?tr('まもなく','Arriving'):tr('次は','Next')
     this.put('when',when)
     this.put('next-name',stationName(shown))
     this.put('next-id',displayCode(shown.code))
-    this.put('meters',nearTerminus?tr('到着','Arrived'):stopped?tr('次は ','Next · ')+stationName(target):km(Math.abs(d)))
+    this.put('meters',nearTerminus?tr('到着','Arrived'):guide?ahead(Math.abs(d))+(d<0?' 초과':''):stopped?tr('次は ','Next · ')+stationName(target):km(Math.abs(d)))
     this.rail.style.width=(nearTerminus?100:sim.progress*100)+'%'
     this.put('kmh',String(Math.round(v)))
     this.put('limit',String(limit))
     this.put('notch',sim.notch===-9&&(isEnglish()||isKorean())?'EB':notchLabel(sim.notch))
     this.put('brake-kind',sim.notch===0?tr('惰行','Coast'):sim.notch>0?tr('力行','Power'):tr('制動','Brake'))
     this.arc.style.strokeDasharray=(Math.min(1,v/Math.max(80,limit))*100)+' 100'
-    this.root.classList.toggle('overspeed',sim.overLimit&&sim.phase==='driving')
+    const overspeed=risk>0||sim.phase==='driving'&&(guide?.signal?v>limit:sim.overLimit)
+    this.root.classList.toggle('overspeed',overspeed)
     this.root.dataset.ctrl=sim.notch<0?'brake':sim.notch>0?'power':'coast'
-    this.put('ideal',String(Math.round(sim.reference)))
+    this.put('ideal',String(ideal))
     this.put('braking',tr('制動距離','Braking')+' '+Math.round(sim.brakingDistance)+' m')
     this.put('time-rate',rate+'×')
     const changeover=sim.changeover
     if(changeover)this.updateChangeover(changeover)
     if(sim.brakes)this.updateBrakes(sim.brakes)
-    const origin=sim.course.line.code.startsWith('K')&&!sim.plan.service?sim.environmentStart:this.clock
     this.put('watch',jst(origin+sim.elapsed*1000))
     const state=$('#state-pill')
     const label=sim.ato?(sim.phase==='closed'?'ATO 출발 대기':sim.autoBraking?'ATO 제동':'ATO 운전'):sim.phase==='driving'?
       (sim.autoBraking?tr('自動制動','Auto braking'):auto?tr('自動運転','Automatic'):tr('手動運転','Manual')):tr(...labels[sim.phase])
     const side=sim.phase==='open'||sim.phase==='opening'?(sim.course.doorSide(sim.current)>0?tr('右側 ',' · right'):tr('左側 ',' · left')):''
-    $('span',state).textContent=isEnglish()?label+side:side+label
-    state.classList.toggle('alarm',sim.phase==='missed'||sim.overLimit&&sim.phase==='driving')
-    const ideal=Math.round(sim.reference)
-    const brake=sim.phase==='driving'&&v>ideal+2&&!sim.driverAssist&&!sim.ato
+    state.classList.toggle('alarm',sim.phase==='missed'||overspeed)
+    state.classList.toggle('derail-risk',risk>0)
+    if(risk>0)state.style.setProperty('--risk',Math.ceil(risk*100)+'%')
+    this.put('state-label',risk>0?(isKorean()?'감속 · 탈선 위험':tr('減速・脱線の危険','Slow down · Derailment risk')):isEnglish()?label+side:side+label)
+    const brake=sim.phase==='driving'&&v>ideal+2&&!sim.driverAssist&&!sim.ato&&!guide?.signal?.braking
     const due=sim.stopped?sim.departureTime:sim.arrivalTime
     const other=sim.stopped&&sim.plan.service?.times[sim.current.i]?.[4]
     const timing=due?(other?other+' 대피 · ':'')+(sim.stopped?'출발 ':'도착 ')+formatTime(due)+
@@ -398,12 +441,43 @@ export class Hud {
     </article>`
     $('.call.now')?.scrollIntoView({block:'center'})
   }
+  private incidentReport(incident:NonNullable<Simulation['derailment']>){
+    const {line,stations}=this.sim.course
+    // Include intermediate stations skipped by an express, in travel order.
+    const next=stations.findIndex(s=>s.d>=incident.position)
+    const index=next<0?stations.length-1:Math.max(1,next)
+    const segment=stationName(stations[index-1].stop)+' → '+stationName(stations[index].stop)
+    const cause=incident.cause==='overspeed'?(isKorean()?'제한속도 초과':tr('速度超過','Overspeed')):
+      incident.cause==='buffer'?(isKorean()?'차막이 충돌':tr('車止めに衝突','Buffer stop collision')):
+      (isKorean()?'열차 충돌':tr('列車衝突','Train collision'))
+    return `<article class="glass menu-board incident-report" role="dialog" aria-labelledby="incident-title">
+      <div class="pause-title">${icon('CircleAlert',29)}
+        <h2 id="incident-title">${isKorean()?'탈선으로 운행 종료':tr('脱線により運転終了','Trip ended · Derailment')}</h2>
+      </div>
+      <div class="incident-route">${badge(line)}<span>${escape(lineName(line.code))} · ${escape(segment)}</span></div>
+      <dl>
+        <div><dt>${isKorean()?'사고 원인':tr('事故原因','Cause')}</dt><dd>${cause}</dd></div>
+        <div><dt>${isKorean()?'사고 당시 속도':tr('事故時の速度','Speed at incident')}</dt><dd>${incident.speed.toFixed(1)} km/h</dd></div>
+        <div><dt>${isKorean()?'제한속도':tr('制限速度','Speed limit')}</dt><dd>${incident.limit} km/h</dd></div>
+      </dl>
+      <div class="incident-actions">
+        <button class="btn amber" data-act="restart">${icon('RotateCcw',17)}${tr('最初からやり直す','Restart trip')}</button>
+        <button class="btn light" data-act="exit">${icon('MapIcon',17)}${tr('路線マップに戻る','Back to network map')}</button>
+      </div>
+      <div class="identity-notice menu-identity">${identityNotice()}</div>
+    </article>`
+  }
   pause(end=false){
     const s=this.sim,line=s.course.line
     const layer=$('#pause-layer')
+    layer.hidden=false
+    if(end&&s.derailment){
+      layer.innerHTML=this.incidentReport(s.derailment)
+      $('button[data-act=restart]',layer).focus({preventScroll:true})
+      return
+    }
     const dest=stationName(s.final.stop)
     const summary=`${lineName(line.code)}${tr('　',' · ')}${stationName(s.plan.line.stops[s.plan.start])} → ${dest}`
-    layer.hidden=false
     const manual=s.results.filter(r=>!r.automatic)
     const average=manual.length?Math.round(manual.reduce((n,r)=>n+r.score,0)/manual.length):0
     layer.innerHTML=`<article class="glass menu-board">

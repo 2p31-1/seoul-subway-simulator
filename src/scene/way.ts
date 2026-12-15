@@ -18,6 +18,9 @@ import {yeongjongSpan,yeongjongBridge} from './yeongjong.ts'
 import {namwiryeApproach} from './namwirye.ts'
 import {rigidOcs} from './rigid-ocs.ts'
 import {jungangViaduct} from './jungang.ts'
+import {bufferSite} from './buffer-stop.ts'
+import {endOfTrack} from './buffer-stop-model.ts'
+import {terminalMarkers} from './terminal-markers.ts'
 import {gwangmyeongLayout} from './gwangmyeong.ts'
 
 const offset=(x:number)=>()=>x
@@ -63,6 +66,10 @@ export function gapAt(c:Course,d:number){
   if(han)return han.gap
   const s=c.nearest(d)
   if(c.line.code==='K7'&&s.stop.code==='709')return spacing(c,d)
+  // At Gaehwa the platform roads remain parallel all the way to the
+  // buffers beneath the ticket hall. Only the airport end converges.
+  if(c.line.code==='K9'&&s.stop.code==='901'&&(d-s.d)*c.dir<0)
+    return spacing(c,s.d)+islandWidth(c,s.d)
   if(s.stop.code==='P144-1'){
     const {start,end}=gwangmyeongLayout(s.d,c.dir)
     const depot=smoothstep(start-360,start,d)*(1-smoothstep(end,end+360,d))
@@ -529,6 +536,14 @@ function portal(b:Batch,d:number,narrow:boolean){
 }
 export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   const b=new Batch(c,kit,'Track '+Math.round(a))
+  const buffer=bufferSite(c)
+  if(buffer){
+    const edge=buffer.face+buffer.dir*2.4
+    if(buffer.dir>0)z=Math.min(z,edge)
+    else a=Math.max(a,edge)
+    if(z<=a)return b.finish()
+    if(buffer.face>=a&&buffer.face<z)endOfTrack(b,buffer,gapAt(c,buffer.face))
+  }
   const split:number[]=[a,z]
   const sea=yeongjongSpan(c)
   const shuttle=c.line.code==='K1G'?c.stations.find(s=>s.stop.code==='P144-1'):undefined
@@ -594,6 +609,7 @@ export function trackSection(c:Course,kit:Surfaces,a:number,z:number){
   for(const d of transitions)portal(b,d,isTube(c,d))
   switches(b,a,z,d=>gapAt(c,d),d=>sidingAt(c,d))
   wayside(b,a,z)
+  terminalMarkers(b,a,z)
   b.finish()
   trimGrass(b)
   return b

@@ -10,6 +10,60 @@ import {gapAt} from '../src/scene/way.ts'
 import {spans} from '../src/scene/bridges.ts'
 
 const runs=JSON.parse(gunzipSync(readFileSync(new URL('../public/data/service/K1-0.bin',import.meta.url))))
+function booked(run){
+  const [,,key,dir,calls]=run
+  const {tracks,plan}=departure(db,key,calls[0][0],dir,{run,at:0,runs:[],day:0})
+  return new Course(plan.line,dir,tracks)
+}
+
+for(const dir of [1,-1]){
+  const down=dir===1
+  const select=(key,type)=>runs.find(r=>r[2]===key&&r[1]===type&&r[3]===dir&&
+    r[4].some(([i])=>db[key].stops[i][1]==='노량진'))
+  test('Cheongnyangni express shares the local D road, Seoul express passes on C '+dir,()=>{
+    // OSM relations 16850861/16851104, 10565519/10565521 and 10685419/10685420.
+    const base=booked(select('K1','일반'))
+    for(const type of ['일반','급행']){
+      const c=booked(select('K1S',type))
+      assert.equal(c.track.han.road,'local')
+      for(const [name,platform] of [['용산',down?'5':'6'],['노량진',down?'4':'5']]){
+        const s=c.stations.find(st=>st.stop.name===name)
+        assert.equal(s.platform,platform)
+        assert.ok(c.track.service.times[s.i])
+        const p=c.frame(s.d),q=base.frame(base.stations.find(st=>st.stop.name===name).d)
+        assert.ok(Math.hypot(p.x-q.x,p.z-q.z)<.1)
+      }
+    }
+    const through=runs.filter(r=>r[1]==='서울 급행'&&r[3]===dir)
+    assert.ok(through.length)
+    for(const run of through){
+      const c=booked(run)
+      assert.equal(c.track.han.road,'main')
+      for(const name of ['용산','노량진']){
+        const s=c.stations.find(st=>st.stop.name===name)
+        assert.equal(c.track.service.times[s.i],undefined)
+        assert.ok(c.track.service.passTimes[s.i]>0)
+      }
+    }
+  })
+  test('Yongsan–Guro uses the same B/A alignment in all three timetables '+dir,()=>{
+    const shuttle=select('K1','일반·급행선')
+    const base=booked(shuttle)
+    for(const key of ['K1','K1D','K1S']){
+      const c=booked(runs.find(r=>r[0]===shuttle[0]&&r[2]===key))
+      assert.equal(c.track.han.road,'express')
+      const y=c.stations.find(s=>s.stop.name==='용산'),n=c.stations.find(s=>s.stop.name==='노량진')
+      assert.equal(y.platform,down?'3':'4')
+      assert.equal(n.platform,down?'1':'2')
+      assert.equal(c.doorSide(n),down?-1:1)
+      for(const s of c.stations.filter(st=>c.track.service.times[st.i])){
+        const other=base.stations.find(st=>st.stop.code===s.stop.code)
+        const p=c.frame(s.d),q=base.frame(other.d)
+        assert.ok(Math.hypot(p.x-q.x,p.z-q.z)<.1,key+' '+s.stop.name)
+      }
+    }
+  })
+}
 for(const dir of [1,-1])for(const [line,type,road] of [
   ['K1','일반','local'],['K1','급행','express'],['K1S','서울 급행','main']
 ]){

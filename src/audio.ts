@@ -39,6 +39,7 @@ export function acousticFrame(sim:Simulation, camera:Listener, paused:boolean, v
     regen:blend?.regen, air:blend?.air, cutOut:blend?.cutOut,
     carIndex:index, motor:listener?.motor, cylinder:listener?.bc,
     side:course.doorSide(nearest), doors:sim.doors, drive, notch:sim.notch,
+    derailment:sim.derailment && {...sim.derailment},
   }
 }
 
@@ -126,12 +127,22 @@ export class RailAudio {
   }
   update(sim:Simulation, camera:Listener, paused:boolean, volume:number, rate:number, car = 0, passing = Infinity) {
     if (!this.ctx || this.abort.signal.aborted) return
-    this.pa?.setVolume(paused?0:volume)
+    this.pa?.setVolume(paused||sim.derailment?0:volume)
     this.latest = acousticFrame(sim, camera, paused, volume, rate, car, passing)
     this.post?.(this.latest)
   }
   event(name:EventName, sim:Simulation) {
     if (!this.ctx || this.abort.signal.aborted) return
+    if(name==='derail'){
+      this.pa?.stop()
+      this.cues.length=0
+      // Deliver the first impact immediately, before rendering the next
+      // scene. The simulation returns to 1x at the start of this sequence.
+      const frame=this.latest
+      if(frame)this.update(sim,frame.camera,frame.paused,frame.volume,1,frame.carIndex)
+      return
+    }
+    if(sim.derailment)return
     if(this.latest&&!this.latest.paused)this.pa?.say(name,sim,this.latest.volume,this.latest.rate)
     const msg:Command = { type:'event', name, at:sim.elapsed, side:sim.course.doorSide(sim.current) }
     if (this.post) this.post(msg)

@@ -65,6 +65,13 @@ export class Game {
     if(this.plan.line.code.startsWith('K'))this.sim.environmentStart=environmentalStart(prefs,0,Date.now(),this.plan.service?.start)
     this.sim.driverAssist=prefs.assist
     this.sim.events=name=>{
+      if(name==='derail'){
+        this.rate=1
+        this.keys.clear();this.clearRepeat()
+        this.world.switchTo('exterior')
+        this.hud.view('exterior')
+        this.hud.update(1)
+      }
       this.audio.event(name,this.sim)
       if(name==='arrival')this.hud.arrival()
     }
@@ -113,6 +120,7 @@ export class Game {
     s.step(dt*this.rate)
     if(s.phase!==phase)this.host.branch?.(s)
     this.world.render(t)
+    if(dt>0)this.world.checkContact()
     if(t-this.lastUiTime>40||dt===0){
       this.hud.update(this.rate);this.lastUiTime=t
       this.playAudio()
@@ -135,7 +143,7 @@ export class Game {
       if(!button||button.disabled)return
       button.blur()
       const {act,view}=button.dataset
-      if(view)this.view(view as CameraType)
+      if(view&&!this.sim.derailment)this.view(view as CameraType)
       if(act&&(!this.block||performance.now()-this.block>260||!['brake','power'].includes(act)))this.action(act)
     },{signal})
     this.game.addEventListener('pointerdown',e=>{
@@ -170,6 +178,7 @@ export class Game {
   private action(k:string){
     const s=this.sim
     if(this.stage==='loading'||this.stage==='off')return
+    if(s.derailment&&!['pause','resume','restart','exit','settings','sound','full','help'].includes(k))return
     switch(k){
       case 'pause':case 'resume':this.togglePause();return
       case 'exit':this.host.back();return
@@ -240,7 +249,7 @@ export class Game {
       if(!ev.repeat)this.togglePause()
       return
     }
-    if(this.stage!=='on'||ev.ctrlKey||ev.metaKey||ev.altKey)return
+    if(this.stage!=='on'||this.sim.derailment||ev.ctrlKey||ev.metaKey||ev.altKey)return
     if(this.sim.mode==='ride'&&['KeyW','KeyS','KeyA','KeyD'].includes(code)){
       this.keys.add(code);return
     }

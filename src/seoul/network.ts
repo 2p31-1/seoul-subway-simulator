@@ -1,4 +1,4 @@
-import type {Dir, Journey, Line, Point, Stop, Network} from '../lines.ts'
+import {smoothstep,type Dir,type Journey,type Line,type Point,type Stop,type Network} from '../lines.ts'
 import type {Track,Tracks} from '../course.ts'
 import {getTrainSpec} from '../train/fleet.ts'
 import {seoulLabel,stock} from './stock.ts'
@@ -116,6 +116,9 @@ function jungnangMain(legs:XY[][],j:number,dir:Dir){
 }
 function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:boolean,type?:string,passJungnang=false):Track{
   const labels=dir===1?line.stops:line.stops.toReversed()
+  // The Yongsan–Guro shuttle is listed under all three branches. A
+  // Cheongnyangni express also stops here, but on the local pair (D).
+  const gyeonginRoad=fast&&line.code==='K1'||type==='일반·급행선'
   if(passJungnang)legs=jungnangMain(legs,labels.findIndex(s=>s.code==='K119'),dir)
   if(line.code==='K1G'&&dir===-1){
     // The mapped switch bends across the north end of platform 6.
@@ -313,11 +316,11 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       if(pair.includes('천호')&&pair.includes('광나루'))profile.push([(d+distances[j+1])/2,-24,0])
     }
     const noryangjin=name==='노량진'&&line.code.startsWith('K1')
-    const gyeonginFast=noryangjin&&fast&&line.code==='K1'
+    const gyeonginFast=noryangjin&&gyeonginRoad
     // OSM 623814229/228, side platforms 1 and 2, approximately 210 × 4.4 m.
     const platform=gwangmyeong?(dir===1?5:6):jangam?1:jungnang||terminal&&labels[j].code==='A10'?(dir===1?1:2):
       line.code==='Kh'&&name==='부발'?(dir===1?3:2):noryangjin?(gyeonginFast?1:4)+(dir===1?0:1):
-      name==='용산'&&line.code.startsWith('K1')?(fast&&line.code==='K1'?3:5)+(dir===1?0:1):
+      name==='용산'&&line.code.startsWith('K1')?(gyeonginRoad?3:5)+(dir===1?0:1):
       name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:dir===1?2:1
     return {i,d,siding,parallel,src:i,side:(jangam?dir:island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam?'stacked' as const:island?'island' as const:'side' as const,
@@ -350,6 +353,29 @@ function prepare(db:Database,key:string,start:number,dir:Dir,booking?:Booking):R
   const alignment=type==='경원 급행'?base.north:type==='서울 급행'?base.limited:
     key==='Kd'&&booking?.run[4].some(row=>base.stops[row[0]][1]==='오이도')?base.south:base.fast
   function merge(legs:XY[][],j:number){
+    if(type==='일반·급행선'&&(key==='K1D'||key==='K1S')){
+      // OSM 16534787/8. This short working is the very same train as
+      // on K1. Its B/A rails terminate at Guro, before the lines diverge.
+      const y=base.stops.findIndex(([id])=>id==='135')
+      const g=base.stops.findIndex(([id])=>id==='141')
+      const count=g-y,fast=db.K1.fast![j][1]
+      const shared=j?fast.slice(-count):fast.slice(0,count)
+      const result=legs.slice()
+      result.splice(j?legs.length-g:y,count,...shared)
+      // Guro's northbound marker is at the leading end of the train.
+      // Retain the full platform behind it. Taper the unused continuation
+      // to the selected branch only beyond the edge of the yard.
+      const index=j?legs.length-g-1:g
+      const [x,z]=j?legs[index].at(-1)!:legs[index][0]
+      const [u,v]=j?shared[0][0]:shared.at(-1)!.at(-1)!
+      const end=(j?fast.at(-count-1)!:fast[count]).filter(([a,b])=>Math.hypot(a-u,b-v)<240)
+      const beyond=legs[index].filter(([a,b])=>Math.hypot(a-x,b-z)>=240).map<XY>(([a,b])=>{
+        const f=1-smoothstep(240,720,Math.hypot(a-x,b-z))
+        return [a+f*(u-x),b+f*(v-z)]
+      })
+      result[index]=j?[...beyond,...end]:[...end,...beyond]
+      return result
+    }
     if(!alignment)return legs
     const [first,express]=alignment[j]
     return [...legs.slice(0,first),...express,...legs.slice(first+express.length)]

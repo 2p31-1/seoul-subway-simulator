@@ -21,6 +21,7 @@ export class Traffic {
   private trajectory?:PathRun
   private disposed=false
   get cars(){return this.other.cars}
+  get passingCars(){return this.passing?.cars}
   get light(){return this.beam}
   distance=Infinity
   constructor(scene:T.Scene,c:Course,start:number,vehicles:Vehicle[]=[],now=0){

@@ -292,6 +292,66 @@ class Space {
   }
 }
 
+// A terminal sequence replaces the running mix. No independent source,
+// timeout or queued sample can outlive the ride or start again on resume.
+class DerailmentSound {
+  constructor({cause,speed,side,car,duration},hz) {
+    this.duration = duration
+    this.car = car
+    this.side = side
+    this.strength = .51+.49*unit(speed/110)
+    this.knocks = cause==='collision' ? [0,.087,.26,.54,1.03,1.68]
+      : cause==='buffer' ? [0,.19,.47,.92] : [0,.13,.32,.59,.96,1.45,2.13]
+    this.hz = hz
+    this.low = 1-Math.exp(-TAU*190/hz)
+    this.high = 1-Math.exp(-TAU*2300/hz)
+    this.age = this.next = this.body = this.ring = this.level = 0
+    this.bass = this.metal = this.scrape = this.hit = 0
+    this.stopped = false
+  }
+
+  update(frame) {
+    this.age = Math.max(this.age,frame.derailment?.elapsed ?? 0)
+    if (frame.paused || !frame.volume || this.age>=this.duration) this.stopped = true
+  }
+
+  render(engine,left,right,offset,size) {
+    if (this.stopped) return
+    const frame = engine.goal
+    const distance = Math.abs((frame.carIndex??0)-this.car)
+    const pan = .26*this.side
+    const gain = this.strength*unit(frame.volume)/(1+.12*distance)
+    const inv = 1/this.hz, step = inv*frame.rate
+    const release = Math.exp(-step*14)
+    const fade = 1-Math.exp(-inv*170)
+    for(let i=offset,end=offset+size;i<end;i++){
+      const t = this.age
+      if(t>=this.duration){this.stopped=true;break}
+      // The spacings grow as the car slows. A late frame skips any old
+      // transients instead of stacking them into a single loud impact.
+      while(t>=this.knocks[this.next]){
+        this.hit = Math.exp(-14*(t-this.knocks[this.next]))/(1+.25*this.next)
+        this.next++
+      }
+      const remaining = 1-t/this.duration
+      const noise = engine.random()
+      this.body += this.low*(noise-this.body)
+      this.ring += this.high*(noise-this.ring)
+      this.bass += (54+33*this.hit)*inv
+      this.metal += (285+153*remaining)*inv
+      this.scrape += (710+960*remaining+52*this.ring)*inv
+      this.level += fade*(gain-this.level)
+      const knock = this.hit*(.24*sin(this.bass)+.075*sin(this.metal)+.17*this.ring)
+      const grind = ramp(0,.085,t)*(.11*(this.ring-this.body)+.019*sin(this.scrape))
+      const sample = this.level*remaining*remaining*(knock+grind)
+      left[i] = sample*(1-pan)
+      right[i] = sample*(1+pan)
+      this.age += step
+      this.hit *= release
+    }
+  }
+}
+
 export class RailMixer {
   constructor(sampleRate, options) {
     this.rate = sampleRate
@@ -306,6 +366,7 @@ export class RailMixer {
     this.motorLevel = 1
     this.space = new Space(sampleRate)
     this.started = this.disposed = false
+    this.derailment = null
     this.seed = 3569 + this.code.charCodeAt(0) * 17881
     this.time = this.liveTime = this.position = this.error = this.sinceFrame = 0
     this.speed = this.power = this.brake = this.opening = this.station = this.tunnel = 0
@@ -362,6 +423,7 @@ export class RailMixer {
     if (this.disposed) return
     if (msg.type === 'dispose') {
       this.disposed = true
+      this.derailment = null
       this.samples = null
       return
     }
@@ -370,6 +432,16 @@ export class RailMixer {
     if (msg.type !== 'frame') return
     const previous = this.goal
     this.goal = msg
+    if (msg.derailment || this.derailment) {
+      if (!this.derailment) {
+        this.derailment = new DerailmentSound(msg.derailment,this.rate)
+        for (const v of this.voices) v.frames = 0
+      }
+      this.derailment.update(msg)
+      this.started = true
+      this.sinceFrame = 0
+      return
+    }
     if (previous?.rate !== msg.rate && this.code.startsWith('K')) {
       for (const v of this.voices) if (v.frames && v.door) {
         const [start,frames] = this.regions[doorKey(v.door,msg.rate)]
@@ -441,6 +513,7 @@ export class RailMixer {
     }
   }
   event({ name, at, side }) {
+    if (this.derailment) return
     const pan = side * .47, tone = this.stock[7]
     const scatter = this.random() * .027
     const korean = this.code.startsWith('K')
@@ -679,6 +752,11 @@ export class RailMixer {
     const dt = size / this.rate
     const paused = g.paused || this.sinceFrame > .85
     this.sinceFrame += dt
+    if (this.derailment) {
+      if (paused) this.derailment.stopped = true
+      this.derailment.render(this,left,right,offset,size)
+      return
+    }
     const volume = paused ? 0 : 1.12*unit(g.volume)
     this.level = smooth(this.level, volume, 1 - Math.exp(-dt * 118))
     if (!volume && this.level < .00001) this.level = 0

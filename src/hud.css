@@ -30,6 +30,14 @@
 #state-pill i{width:6px;height:6px;border-radius:50%;background:#58e0a8;box-shadow:0 0 8px #58e0a88c}
 #state-pill.alarm{color:#ff976d}
 #state-pill.alarm i{background:#ff7749;box-shadow:0 0 9px #ff825f}
+#heads-up #state-pill.derail-risk{
+  position:relative;padding-bottom:11px;border-radius:10px;font-weight:720;white-space:nowrap;
+  color:#fff2db;background:#51181af5;border-color:#ff967e
+}
+#state-pill.derail-risk::after{
+  content:"";position:absolute;bottom:4px;left:9px;right:9px;height:4px;border-radius:2px;
+  background:linear-gradient(90deg,#ff9971 var(--risk),#ffffff38 var(--risk))
+}
 .drive-bottom{bottom:var(--pad);align-items:flex-end}
 #game .speedo{min-height:152px;position:relative;align-items:flex-start;gap:5px;padding:6px 15px 34px 5px;pointer-events:none}
 .dial{position:relative;width:158px;height:110px;margin-top:3px}
@@ -141,6 +149,24 @@
 .resume-stats b{font-size:18px;color:white}
 .resume-stats span{display:block;margin-top:3px;color:#97a8bb}
 .menu-board .btn{width:100%;margin-top:10px;height:46px}
+.incident-report .pause-title{color:#ffad95;gap:10px}
+.incident-report h2{margin:0;letter-spacing:0}
+.incident-route{display:flex;align-items:center;gap:8px;margin-top:13px;font-size:14px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+.incident-route .badge{--size:25px;flex-shrink:0}
+#game:lang(ko) :is(.trip-title,.incident-route) .badge{
+  width:auto;min-width:var(--size);white-space:nowrap;border-radius:99px
+}
+.incident-report dl{display:grid;gap:10px;border-block:1px solid var(--stroke);margin:16px 0 6px;padding:15px 0;font-size:14px}
+.incident-report dl div{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.incident-report dt{color:#b6c4d5}
+.incident-report dd{margin:0;font-variant-numeric:tabular-nums;font-weight:680}
+@media(max-height:440px){
+  .incident-report{width:min(430px,calc(100% - 32px));padding:14px 18px;max-height:96dvh}
+  .incident-report dl{gap:6px;margin:9px 0 0;padding:10px 0}
+  .incident-report .menu-identity,.incident-route{margin-top:8px}
+  .incident-actions{display:flex;gap:8px}
+  .incident-actions .btn{flex:1;width:auto;font-size:13px;padding-inline:5px}
+}
 .menu-tools{justify-content:center;margin-top:17px;margin-bottom:-7px}
 .route-board{display:flex;flex-direction:column;max-height:min(72dvh,720px)}
 .route-board header b{flex:1;margin-left:5px}
@@ -383,4 +409,47 @@
   .touch-cab #driver{margin-top:4px;padding-top:4px}
   .touch-cab #driver .keys-drive button{min-height:44px}
   .touch-cab .speedo #brake-blend{padding:5px 8px;row-gap:0}
+}
+
+/* Keep speed changes and express timings with the stop marker. */
+.trip-context:has(#drive-guide:not([hidden])){width:336px;anchor-name:--trip-card}
+.trip:has(#drive-guide:not([hidden])) #when{color:#b9cfdf}
+.trip:has(#drive-guide:not([hidden])) #meters{color:#ecf5ff;font-weight:650;font-variant-numeric:tabular-nums}
+#drive-guide{font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums;color:#c6d6e7}
+#drive-guide>div{display:flex;gap:8px;align-items:baseline;white-space:nowrap;margin-top:7px}
+#drive-guide b{color:#fff;font-weight:680}
+#guide-pass time,#limit-distance{margin-left:auto}
+#guide-pass time{color:#85e5d3}
+#pass-name{white-space:normal;overflow-wrap:anywhere}
+#guide-limit.caution :is(b,strong){color:#ffc371}
+#guide-limit.caution strong{font-size:.93em}
+#limit-notice:empty,#limit-distance:empty{display:none}
+#heads-up:has(#drive-guide:not([hidden])) #branch-choice{
+  top:186px;left:var(--pad);top:calc(anchor(--trip-card bottom) + 6px)
+}
+@media(max-width:1080px){
+  .trip-context:has(#drive-guide:not([hidden])){width:286px}
+  #drive-guide{font-size:12px}
+}
+@media(max-width:820px),(max-height:570px){
+  #drive-guide{font-size:11px}
+  #drive-guide>div{gap:5px;margin-top:4px}
+  .trip:has(#drive-guide:not([hidden])) #next-id{display:none}
+  .trip:has(#drive-guide:not([hidden])) .next-stop b{flex-shrink:1;white-space:normal;overflow-wrap:anywhere}
+  .trip:has(#drive-guide:not([hidden])) #meters{overflow:visible}
+}
+@media(max-width:665px) and (orientation:portrait){
+  .trip-context:has(#drive-guide:not([hidden])){width:260px}
+  #drive-guide>div{row-gap:2px;flex-wrap:wrap}
+  #heads-up:has(#drive-guide:not([hidden])) #branch-choice{top:148px;top:calc(anchor(--trip-card bottom) + 5px)}
+}
+@media(max-width:375px){
+  #drive-guide{font-size:10px}
+  #drive-guide>div{column-gap:4px}
+}
+@media(orientation:landscape) and (max-height:480px){
+  .trip-context:has(#drive-guide:not([hidden])){width:240px}
+  #heads-up:has(#drive-guide:not([hidden])) #branch-choice{
+    top:123px;top:calc(anchor(--trip-card bottom) + 4px);flex-direction:row;max-width:calc(100% - 205px)
+  }
 }
