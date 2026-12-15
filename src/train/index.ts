@@ -15,7 +15,8 @@ import { carSpace, roof, sidesAndDoors } from './shell'
 import { passengerSpace } from './interior'
 import { individualEndBay } from './seoul-saloon.ts'
 import { nose } from './nose'
-import { cabPosition, driverCab, masterHandle, masterPosition } from './cab'
+import { cabPosition, driverCab, masterHandle, masterPosition, rotaryHandle, rotaryPosition } from './cab'
+import { handleAngle, handleLayout } from './handle-layout.ts'
 import { equipment, pantograph } from './equipment'
 
 export { getTrainSpec, type TrainSpec } from './fleet'
@@ -35,6 +36,7 @@ export interface Train {
   passenger:Vector3
   /** Select the visible passenger interior without moving any axle or parent transform. */
   setInteriorCar:(index:number)=>void
+  setLamps:(headlight:boolean,foglight:boolean)=>void
   refreshLanguage:()=>void
   update:(speedKmh:number,notch:number,leftDoor:number,rightDoor:number,timeSeconds:number,stationName:string,atStation?:boolean,lineSpeed?:number,doorSide?:number,remaining?:number,display?:CabDisplay,changeover?:ChangeoverState,brakes?:BrakeBlend)=>void
   dispose:()=>void
@@ -75,11 +77,13 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
     if(f.code==='Kp'){
       for(const x of [-.92,.92])m.box(alloy,0x44474c,[x,.38,0],[.62,.68,f.length-1.24])
     }else equipment(m,f,g,cab)
-    if(cab&&openEnd(f.code)){
-      automatedEnd(m,f,g,type==='rear')
+    if(cab){
+      const drawFace=()=>openEnd(f.code)?automatedEnd(m,f,g,type==='rear'):nose(m,f,g,type==='rear')
+      if(type==='lead'&&f.code.startsWith('K'))m.frontLamps(drawFace)
+      else drawFace()
       if(f.code==='Kk')automatedEnd(m,f,g,true,true)
-    }else if(cab){
-      nose(m,f,g,type==='rear')
+    }
+    if(cab&&!openEnd(f.code)){
       if(detailed&&type==='lead')driverCab(m,f,g)
       else driverCab(m,f,g,true)
     }
@@ -94,7 +98,10 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
   const middle=buildCoach('coach')
   const role=(index:number):CarType=>index===0?'lead':index===f.count-1?'rear':'coach'
   let routeMonitor:RouteMonitor|undefined
+  const seoul=f.code.startsWith('K')
+  const layout=handleLayout(f.code,f.number)
   let lever:Group|undefined
+  let brakeLever:Group|undefined
   let selected=-1
   let disposed=false
   let collector:Group|undefined
@@ -139,11 +146,21 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
     if(!saloon){
       saloon=buildCoach(type,true)
       if(type==='lead'&&!openEnd(f.code)){
-        const leverMesh=new CoachMesh()
-        masterHandle(leverMesh,f.code.startsWith('K'),f.code==='K2')
-        lever=remember(leverMesh.build(materials.coatings,'master controller'))
-        lever.position.copy(masterPosition(f))
+        const makeLever=(brake:boolean)=>{
+          const mesh=new CoachMesh()
+          if(layout==='twin')rotaryHandle(mesh,brake)
+          else masterHandle(mesh,seoul,f.code==='K2')
+          const grip=remember(mesh.build(materials.coatings,brake?'brake controller':'master controller'))
+          grip.position.copy(layout==='twin'?rotaryPosition(f,brake):masterPosition(f))
+          if(layout==='twin')grip.rotation.y=handleAngle(layout,0,brake)
+          return grip
+        }
+        lever=makeLever(false)
         saloon.add(lever)
+        if(layout==='twin'){
+          brakeLever=makeLever(true)
+          saloon.add(brakeLever)
+        }
         if(metroDesk(f.code))routeMonitor=new RouteMonitor(saloon,cabPosition(f).x,f.floor,-f.length/2,f.code==='K6',f.code==='K2')
       }
       saloons.set(type,saloon)
@@ -166,6 +183,9 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
     // keeps the near straps and hanging cards at the scale of the real car.
     cab:cabPosition(f),passenger:new Vector3(-.038,f.floor+1.48,f.doors.at(-1)!+.055),
     setInteriorCar,
+    setLamps(headlight,foglight){
+      if(seoul)materials.headlamps.set(Number(headlight),Number(foglight))
+    },
     refreshLanguage:prints.refreshLanguage,
     update(speed,notch,left,right,time,next,atStation,lineSpeed,doorSide,remaining,display,changeover,brakes){
       const l=clamp(left),r=clamp(right)
@@ -178,7 +198,12 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
       materials.motion.z=clamp(speed/68)*.015
       lastSpeed=speed
       lastTime=time
-      if(lever)lever.rotation.x=-clamp(notch,-9,5)*.069
+      if(lever){
+        if(brakeLever){
+          lever.rotation.y=handleAngle(layout,notch)
+          brakeLever.rotation.y=handleAngle(layout,notch,true)
+        }else lever.rotation.x=seoul?handleAngle(layout,notch):-clamp(notch,-9,5)*.069
+      }
       if(!distant)prints.update(speed,Math.round(notch),l,r,next,atStation,Math.round(lineSpeed??0),time,doorSide,remaining,display,changeover,brakes)
       if(selected===0&&display)routeMonitor?.update(code,display,next)
     },

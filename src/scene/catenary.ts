@@ -5,7 +5,7 @@ import {sharedRoute} from '../seoul/track-spacing.ts'
 import {hanPosition} from './han.ts'
 import {platformReach} from './turnout.ts'
 import {rigidSection} from './rigid-ocs.ts'
-import {spans,cheongdamRoofEnd} from './bridges.ts'
+import {cheongdamRoofEnd,spans} from './bridges.ts'
 import {supportType,feederHeight,type SupportType} from './catenary-types.ts'
 
 // Common span grid for the station, open line and all Han River decks.
@@ -31,9 +31,6 @@ function runIn(c:Course,d:number){
     if(c.line.code==='Ke')for(const s of c.stations){
       if(s.stop.code==='A10'||s.stop.code==='A11')points.push(s.d-s.half,s.d+s.half)
     }
-    if(c.line.code==='K7')for(const s of spans(c)){
-      points.push(c.dir===1?s.a:s.b,cheongdamRoofEnd(c,s))
-    }
     points.sort((a,b)=>a-b)
     joins.set(c,points)
   }
@@ -44,6 +41,23 @@ function runIn(c:Course,d:number){
     else hi=mid
   }
   return Math.min(1,((points[lo]??Infinity)-d)/12,(d-(points[lo-1]??-Infinity))/12)
+}
+
+// The lower railway deck continues after the road swings away. Only the
+// tunnel mouth is an electrical transition. Include Jayang's suspended
+// fittings and interpolate the last span to the portal in both directions.
+const crossings=new WeakMap<Course,{north:number,bridge:number,roof:number,south:number}>()
+function crossing(c:Course){
+  if(c.line.code!=='K7')return
+  let range=crossings.get(c)
+  if(!range){
+    const s=c.stations.find(t=>t.stop.code==='728'),deck=spans(c)[0]
+    if(!s||!deck)return
+    range={north:s.d-c.dir*s.half,bridge:c.dir===1?deck.a:deck.b,
+      roof:cheongdamRoofEnd(c,deck),south:c.dir===1?deck.b:deck.a}
+    crossings.set(c,range)
+  }
+  return range
 }
 
 // The west-side poles between Dongducheon and Yeoncheon stay on the same
@@ -60,6 +74,12 @@ function attachment(c:Course,d:number,axis:number){
   }
   // At a track fan, split the feed gradually with the second running rail.
   const side=2*Math.min(1,Math.max(0,axis/3.6))-1
+  const deck=crossing(c)
+  if(deck&&(d-deck.north)*c.dir>=0&&(d-deck.south)*c.dir<=span){
+    // Keep the two auxiliary runs inboard, clear of the outer pull-offs.
+    const raised=(d-deck.roof)*c.dir>0&&(deck.south-d)*c.dir>.35
+    return {offset:-side*1.12,height:raised?6.85:5.82,returnOffset:0}
+  }
   // Under portals the auxiliary line is suspended inboard of the
   // registration tube, clear of the diagonal stay.
   const type=supportType(c,d)
@@ -67,10 +87,11 @@ function attachment(c:Course,d:number,axis:number){
   return {offset:side*reach,height:feederHeight(type),returnOffset:0}
 }
 
-export function overhead(c:Course,d:number,axis:number,rigid=false){
+export function overhead(c:Course,d:number,axis:number){
   const u=(d-origin)/span,i=Math.floor(u),t=u-i
   const roll=c.frame(d).roll*c.layoutSign(d)
-  const stagger=rigid?0:(i%2===0?1:-1)*.155*(1-2*t)*runIn(c,d)
+  const ramp=runIn(c,d)
+  const stagger=(i%2===0?1:-1)*.155*(1-2*t)*ramp
   const h=c.line.train.wire
   const x=axis-h*Math.sin(roll)+stagger*Math.cos(roll)
   const y=h*Math.cos(roll)+stagger*Math.sin(roll)
@@ -78,18 +99,20 @@ export function overhead(c:Course,d:number,axis:number,rigid=false){
   // wire stays on the pantograph, even on a canted curve.
   const a=attachment(c,supportAt(i),axis),z=attachment(c,supportAt(i+1),axis)
   const feed=axis+a.offset+(z.offset-a.offset)*t
-  const height=a.height+(z.height-a.height)*t-1.14*t*(1-t)
-  return {x,y,top:y+1.08-1.84*t*(1-t),feed,height,
+  // Duck the two upper conductors below the south portal lintel.
+  const deck=crossing(c),dip=deck&&Math.abs(deck.south-d)<12?1-ramp:0
+  const height=a.height+(z.height-a.height)*t-1.14*t*(1-t)-.51*dip
+  return {x,y,top:y+1.08-1.84*t*(1-t)-.41*dip,feed,height,
     returnX:axis+(a.returnOffset||z.returnOffset),returnY:6.25-.87*t*(1-t),
     paired:!!(a.returnOffset&&z.returnOffset)}
 }
 
 // Break at every dropper, even when streaming splits a span over multiple
 // batches. Never approximate the endpoints using a section's midpoint.
-export function aerial(b:Batch,a:number,z:number,axis:(d:number)=>number,rigid=false){
-  const c=b.course,step=rigid?2.5:5
+export function aerial(b:Batch,a:number,z:number,axis:(d:number)=>number){
+  const c=b.course,step=5
   const point=(d:number)=>{
-    const p=overhead(c,d,axis(d),rigid)
+    const p=overhead(c,d,axis(d))
     return {...p,shoe:b.coord(d,p.x,p.y+.013),high:b.coord(d,p.x,p.top),upper:b.coord(d,p.feed,p.height)}
   }
   // Running and messenger wire clips are distinct from the vertical drop
@@ -103,47 +126,23 @@ export function aerial(b:Batch,a:number,z:number,axis:(d:number)=>number,rigid=f
   for(let i=Math.floor((a-origin)/step)+1;;i++){
     const d=Math.min(z,origin+step*i),q=point(d)
     b.rod('base',p.shoe,q.shoe,.013,copper,.026)
-    if(rigid){
-      const prev=Math.max(a,origin+step*(i-1))
-      b.rod('base',b.coord(prev,p.x,p.y+.087),b.coord(d,q.x,q.y+.087),.066,shade,.081)
-    }else{
-      b.rod('base',p.high,q.high,.014,messenger,.028)
-      b.rod('base',p.upper,q.upper,.017,0x474740,.034)
-      // The second, lower wire ends on the last single-line pole.
-      if(p.paired)b.rod('base',b.coord(previous,p.returnX,p.returnY),
-        b.coord(d,q.returnX,q.returnY),.012,0x5b5752,.024)
-      if(d<z&&i%6!==0)drop(q,d)
-    }
+    b.rod('base',p.high,q.high,.014,messenger,.028)
+    b.rod('base',p.upper,q.upper,.017,0x474740,.034)
+    // The second, lower wire ends on the last single-line pole.
+    if(p.paired)b.rod('base',b.coord(previous,p.returnX,p.returnY),
+      b.coord(d,q.returnX,q.returnY),.012,0x5b5752,.024)
+    if(d<z&&i%6!==0)drop(q,d)
     if(d>=z)break
     p=q;previous=d
   }
-  if(!rigid){
-    if((a-origin)%step===0&&(a-origin)%span!==0){
-      drop(point(a),a)
-    }
-    // The flexible side owns the termination. Carry the messenger and
-    // the feeder to a common lug above the incoming rigid conductor.
-    for(const d of [a,z])if(runIn(c,d)===0){
-      const q=point(d),lug=b.coord(d,q.x,q.y+.135)
-      b.rod('base',q.high,lug,.019,shade,.038)
-      b.rod('base',q.upper,q.high,.019,copper,.038)
-      b.box('base',d,q.x,q.y+.079,.09,.15,.28,0x987456)
-    }
-    return
-  }
-  // Rigid conductor on the lower storey of Cheongdam Bridge.
-  for(let i=Math.ceil((a-origin)/7.5);origin+i*7.5<z;i++){
-    const d=origin+i*7.5,q=point(d)
-    const y=q.y+.15
-    for(const side of [-1,1]){
-      b.box('base',d,q.x+side*.54,6.51,.064,.8,.072,shade)
-      b.box('base',d,q.x+side*.54,6.87,.27,.085,.22,bright)
-    }
-    b.box('base',d,q.x,6.11,1.32,.087,.115,zinc)
-    b.box('base',d,q.x,(6.11+y)/2,.049,6.11-y,.05,shade)
-    insulator(b,d,q.x,y+.18)
-    const angle=c.frame(d).roll*c.layoutSign(d)
-    b.box('paint',d,q.x-.15*Math.sin(angle),q.y+.15*Math.cos(angle),.26,.08,.12,bright,0,0,angle)
+  if((a-origin)%step===0&&(a-origin)%span!==0)drop(point(a),a)
+  // The flexible side owns the termination. Carry the messenger and
+  // the feeder to a common lug above the incoming rigid conductor.
+  for(const d of [a,z])if(runIn(c,d)===0){
+    const q=point(d),lug=b.coord(d,q.x,q.y+.135)
+    b.rod('base',q.high,lug,.019,shade,.038)
+    b.rod('base',q.upper,q.high,.019,copper,.038)
+    b.box('base',d,q.x,q.y+.079,.09,.15,.28,0x987456)
   }
 }
 
@@ -167,26 +166,26 @@ function register(b:Batch,d:number,p:ReturnType<typeof overhead>,arm:number,heig
   b.box('base',d,x,top,.112,.091,.16,shade)
   b.box('base',d,arm,height,.112,.1,.13,shade)
 }
-function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean,laced=false){
+function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean,laced=false,finish=zinc){
   const leg=metro?.127:.174
   // The Yongsan fan sits on fill at -0.52, falling towards the shoulder.
   // Bridge masts instead bolt through a shoe on the outer girder (top +0.396).
   if(deck){
     b.box('base',d,x,.48,.56,.2,.72,shade)
-    for(const side of [-1,1])b.box('base',d+side*.27,x,.382,.41,.44,.06,zinc)
+    for(const side of [-1,1])b.box('base',d+side*.27,x,.382,.41,.44,.06,finish)
   }else{
     const bottom=b.course.line.code.startsWith('K1')?-.81:-.399
     b.box('cement',d,x,(.591+bottom)/2,.72,.591-bottom,.8,0xb7b4a6)
   }
   b.box('base',d,x,.617,.62,.09,.6,shade)
   for(const s of [-1,1]){
-    if(!laced)b.box('base',d,x+s*leg,(top+.65)/2,.075,top-.63,.24,zinc)
+    if(!laced)b.box('base',d,x+s*leg,(top+.65)/2,.075,top-.63,.24,finish)
     for(const sign of [-1,1]){
       if(laced){
         // Four open angle sections instead of a solid web. Both the track
         // face and the return face have diagonal lacing.
         b.box('base',d+sign*.146,x+s*leg,(top+.65)/2,.083,top-.63,.036,shade)
-        b.box('base',d+sign*.121,x+s*(leg+.024),(top+.65)/2,.038,top-.63,.093,zinc)
+        b.box('base',d+sign*.121,x+s*(leg+.024),(top+.65)/2,.038,top-.63,.093,finish)
       }else b.box('base',d+sign*.137,x+s*leg,(top+.65)/2,.12,top-.63,.036,bright)
       b.box('base',d+sign*.21,x+s*.216,.7,.054,.125,.054,shade)
     }
@@ -203,10 +202,10 @@ function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean,la
     else if(!metro)tube(b,d,x-off,y,x+off,end,.024,shade)
   }
   if(metro)b.box('base',d,x,(top+.65)/2,.28,top-.63,.043,shade)
-  for(const y of [.87,3.4,5.71,top])b.box('base',d,x,y,.47,.089,.36,zinc)
+  for(const y of [.87,3.4,5.71,top])b.box('base',d,x,y,.47,.089,.36,finish)
   if(laced){
     b.box('base',d,x,1.02,.45,.75,.36,0x808884)
-    b.box('base',d,x,.72,.54,.14,.43,zinc)
+    b.box('base',d,x,.72,.54,.14,.43,finish)
     b.box('base',d-.179,x,2.24,.246,.394,.035,0xe3e4d6)
     b.box('base',d-.201,x,2.34,.211,.094,.015,0x38506b)
     return
@@ -221,15 +220,15 @@ function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean,la
   b.box('base',d,x,1.67,.39,.51,.35,0x6e746d)
   for(let i=0;i<3;i++)b.box('paint',d,x,1.48+i*.17,.407,.074,.37,0xe4b642)
 }
-function headspan(b:Batch,d:number,left:number,right:number,y:number,depth:number,columns:number[]){
+function headspan(b:Batch,d:number,left:number,right:number,y:number,depth:number,columns:number[],finish=zinc){
   const width=right-left,center=(left+right)/2
   const count=Math.max(6,Math.ceil(width/(depth*1.43)))
   for(const side of [-1,1]){
     const at=d+side*.18
-    for(const h of [y,y+depth])b.box('base',at,center,h,width+.36,.075,.097,side===1?shade:zinc)
+    for(const h of [y,y+depth])b.box('base',at,center,h,width+.36,.075,.097,side===1?shade:finish)
     for(let j=0;j<count;j++){
       const x=left+j*width/count
-      b.rod('base',b.coord(at,x,j%2?y+depth:y),b.coord(at,x+width/count,j%2?y:y+depth),.024,zinc,.055)
+      b.rod('base',b.coord(at,x,j%2?y+depth:y),b.coord(at,x+width/count,j%2?y:y+depth),.024,finish,.055)
       if(j%2===1)b.box('base',at,x,y+depth/2,.042,depth,.058,shade)
     }
   }
@@ -238,7 +237,7 @@ function headspan(b:Batch,d:number,left:number,right:number,y:number,depth:numbe
     // Knee braces connect the portal beam back to both faces of the mast.
     for(const s of [-1,1])for(const z of [d-.18,d+.18]){
       if(x===left&&s<0||x===right&&s>0)continue
-      tube(b,z,x,y-.81,x+s*.78,y,.032,zinc)
+      tube(b,z,x,y-.81,x+s*.78,y,.032,finish)
       b.box('base',z,x+s*.75,y,.21,.121,.119,shade)
     }
   }
@@ -373,10 +372,78 @@ function bracket(b:Batch,d:number,axis:number,post:number,type:SupportType,singl
   for(const y of [2.165,2.353])band(y)
 }
 
+// Cheongdam south approach, IMG_2379 and IMG_2424, https://lus-ty.com/67/.
+// Laced posts continue under the highway. Short white disc pairs, Y hangers,
+// bent pull-offs and lights on the mast faces are visible in the photographs.
+// Frame spacing, bracket bends and clearances are visual estimates.
+const discs=new T.LatheGeometry([
+  [-.13,.028],[-.09,.033],[-.078,.098],[-.062,.098],[-.047,.034],
+  [.047,.034],[.062,.098],[.078,.098],[.09,.033],[.13,.028]
+].map(([y,r])=>new T.Vector2(r,y)),9)
+function pullOff(b:Batch,d:number,p:ReturnType<typeof overhead>,arm:number,s:number){
+  const low=p.y+.327,bend=p.x+s*.48
+  tube(b,d,arm,low,bend,low,.024,zinc)
+  tube(b,d,bend,low,bend-s*.17,low+.045,.023,bright)
+  b.place(discs,'base',d,arm-s*.21,low,1,1,1,0xe3e2d6,0,0,Math.PI/2)
+  register(b,d,p,bend-s*.17,low+.045)
+}
+export function cheongdamSuspension(b:Batch,d:number,axis:number,s:number,level:number){
+  const p=overhead(b.course,d,axis),arm=axis+1.26*s
+  for(const sign of [-1,1]){
+    const x=arm+sign*.28
+    b.box('base',d,x,level,.159,.097,.46,shade)
+    tube(b,d,x,level,arm,p.top-.12,.03,shade)
+  }
+  tube(b,d,arm,level,arm,p.y+.327,.037,shade)
+  tube(b,d,arm,p.top,p.x-s*.16,p.top,.026,zinc)
+  b.place(discs,'base',d,arm-s*.21,p.top,1,1,1,0xe3e2d6,0,0,Math.PI/2)
+  pullOff(b,d,p,arm,s)
+  underslungFeeder(b,d,p,level)
+}
+
+function cheongdamPortal(b:Batch,d:number,gap:number,remaining:number){
+  // On the southbound grid one registration point falls inside the
+  // portal lintel. Bolt the droppers to it instead of erecting a mast.
+  if(remaining<.35){
+    cheongdamSuspension(b,d,0,-1,5.56)
+    cheongdamSuspension(b,d,gap,1,5.56)
+    return
+  }
+  // March 2025, Cheongdam road park. The central Y carries the pull-offs.
+  // Two small frames rise above the truss only beyond the highway soffit.
+  // https://i.ytimg.com/vi/TAHFE8Fyupc/maxresdefault.jpg
+  const level=6.04,mid=gap/2,neck=5.29
+  const columns=[-2.15,gap+2.15],finish=0x89766a
+  headspan(b,d,columns[0],columns[1],level,.33,columns,finish)
+  tube(b,d,mid,neck,mid,4.86,.038,shade)
+  for(const s of [-1,1]){
+    const axis=s<0?0:gap,p=overhead(b.course,d,axis)
+    b.box('base',d,mid+s*.29,level,.165,.082,.47,shade)
+    tube(b,d,mid+s*.29,level,mid,neck,.029,zinc)
+    pullOff(b,d,p,mid,-s)
+    b.box('base',d,p.x,level,.15,.077,.46,shade)
+    tube(b,d,p.x,level,p.x,p.top,.023,shade)
+    insulator(b,d,p.x,(level+p.top)/2,.243)
+    if(p.height>level)feederFrame(b,d,[axis],level+.33)
+    else underslungFeeder(b,d,p,level)
+    const x=axis+s*2.15
+    mast(b,d,x,level+.369,false,false,true,finish)
+    b.box('base',d,x-s*.22,1.81,.21,.52,.34,0x6e5d55)
+    // Set the short inward-facing shelf above the canted roof envelope.
+    b.box('steel',d,x-s*.28,4.19,.39,.059,.18,shade)
+    b.box('steel',d,x-s*.42,4.298,.254,.205,.34,0x574c46,0,0,s*.47)
+    b.box('dim',d,x-s*.534,4.24,.021,.157,.298,0xf5dfa9,0,0,s*.47)
+  }
+}
+
 /** Portal shared by station roofs, yard fans, and bridge approaches. */
 export function support(b:Batch,d:number,rails:number[],left:number,right:number){
   if(!b.course.line.train.wire||rigidSection(b.course,d))return
   const c=b.course,station=c.nearest(d)
+  const deckRange=crossing(c)
+  if(deckRange&&rails.length===2&&(d-deckRange.bridge)*c.dir>=0&&(deckRange.south-d)*c.dir>=0){
+    return cheongdamPortal(b,d,rails[1],(deckRange.south-d)*c.dir)
+  }
   const type=supportType(c,d)
   let open=Math.abs(station.d-d)>platformReach(c,station,d-station.d)+20
   // Match the merge tolerance for the Han approach rails (way.ts).

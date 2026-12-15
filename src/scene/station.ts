@@ -9,6 +9,7 @@ import {sidingAt,gapAt,gateOfTunnel,proportions} from './way.ts'
 import {type Network,clamp} from '../lines.ts'
 import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
+import {fitStopGuide} from './stop-guide.ts'
 import {singleBoard} from './platform-screens.ts'
 import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
@@ -16,6 +17,7 @@ import {guroAprons} from './guro-station.ts'
 import {guroStation} from './guro-yard.ts'
 import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
 import {sindorimAprons} from './sindorim.ts'
+import {yongsanAprons} from './han.ts'
 
 const themes:Record<string,[number,number,number,number]>={
  // tile, trim, lower dado, ceiling
@@ -112,6 +114,7 @@ export class Station {
     if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(st.stop.name==='노량진'&&c.track.han)this.customAprons=noryangjinAprons(c,st)
+    if(st.stop.name==='용산'&&c.track.han&&c.track.han.road!=='main')this.customAprons=yongsanAprons(c,st)
     if(st.stop.code==='140'&&c.line.code.startsWith('K1')){
       this.a=st.d-105;this.z=st.d+105
       this.customAprons=sindorimAprons(c,st)
@@ -168,6 +171,12 @@ export class Station {
     else if(st.stop.code==='139'&&c.line.code.startsWith('K1'))this.jobs.push(()=>this.platformDoors(),()=>this.canopy())
     else this.jobs.push(()=>this.platform(),()=>this.platformDoors(),()=>this.furniture(),
       ()=>this.canopy(),()=>this.ends())
+    if(c.line.code.startsWith('K'))this.jobs.push(()=>{
+      if(st.siding==='bypass'||this.gyeongin&&st.side<0&&this.aprons[0]?.fence)return
+      if(this.customAprons&&c.track.han?.road==='main'||st.stop.code==='142'&&st.side===1)return
+      if(st.stop.code==='139'&&st.platform==='8')return
+      fitStopGuide(this.batch,st,this.labels.stop,this.labels.indicator)
+    })
     for(const b of [this.batch,this.slideA,this.slideB,this.steps])
       this.jobs.push(()=>this.group.add(b.finish().group))
     this.jobs.push(()=>scene.add(this.group))
@@ -806,9 +815,7 @@ export class Station {
         for(let j=0;j<5;j++)b.pole('paint',d+dir*.5,x,floor+.5+j*.34,.061,.16,0xffb535)
       }
     }
-    if(this.gyeongin){
-      if(side<0&&this.aprons[0].fence)return
-    }else if(this.customAprons&&c.track.han?.road==='main')return
+    if(c.line.code.startsWith('K'))return
     const at=st.d+c.halfTrain+2.7
     b.box('steel',at,x,1.91,.044,1.75,.045,0x625f56)
     b.box('base',at,x,2.602,.44,.443,.08,0x262729)
@@ -818,8 +825,9 @@ export class Station {
       b.box('light',d,0,.01,.96,.008,.087,0xffbd36)
     }
   }
-  update(open:number,elapsed=0){
+  update(open:number,elapsed=0,position?:number){
     if(this.gayang)updateGayang(this.batch,elapsed)
+    if(position!==undefined&&this.labels.indicator)this.labels.updateGuide(position,open,elapsed)
     if(Math.abs(open-this.last)<.0001)return
     const distance=open*Math.max(.93,this.t.doorWidth*.5+.17)
     this.slideA.slide(-distance);this.slideB.slide(distance)

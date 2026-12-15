@@ -142,6 +142,12 @@ try{
     await context.setOffline(true)
     const offline=await home(context)
     assert.ok(offline.response.fromServiceWorker(),'offline document served by worker')
+    const distance=await offline.page.evaluate(async()=>{
+      const response=await fetch('./wasm/rail_core.wasm')
+      const {instance}=await WebAssembly.instantiateStreaming(response)
+      return instance.exports.travel(10,12,2)
+    })
+    assert.equal(distance,22,'cached WASM integrates displacement offline')
     await noInvite(offline.page)
   })
 }finally{await browser.close()}

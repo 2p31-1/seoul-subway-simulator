@@ -23,7 +23,7 @@ self.addEventListener('fetch',event=>{
   const path=url.pathname.slice(base.length)
   const home=request.mode==='navigate'&&(path===''||path==='index.html')
   // Do not intercept live feeds, non-Seoul pages or other navigations.
-  if(!home&&(request.mode==='navigate'||path!=='seoul.webmanifest'&&!/^(assets|art\/seoul|data|materials|audio|icons)\//.test(path)))return
+  if(!home&&(request.mode==='navigate'||path!=='seoul.webmanifest'&&!/^(assets|art\/seoul|data|materials|wasm|audio|icons)\//.test(path)))return
   event.respondWith((async()=>{
     const cache=await caches.open(version)
     const key=home?base:request

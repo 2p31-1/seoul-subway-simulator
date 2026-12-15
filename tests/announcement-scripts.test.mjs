@@ -120,15 +120,25 @@ test('door warnings and airport train types use the selected service',()=>{
   assert.match(bulletin('close',trip('K9','당산')).en,/doors are closing/)
   assert.equal(bulletin('close',trip('K9','당산'),4).en,'')
 })
+test('English destination and arrival names expand the abbreviations on route maps',()=>{
+  const sim=trip('K2','교대')
+  assert.match(bulletin('approach',sim).en,/Seoul National University of Education/)
+  const line=trip('K3','경찰병원')
+  line.final=line.target
+  assert.match(bulletin('depart',line).en,/bound for National Police Hospital/)
+})
 test('every supported line produces bilingual normal and fast station messages',()=>{
   for(const code of Object.keys(routes)){
     const {plan}=departure(db,code,0,1)
     const calls=plan.line.stops.map(stop=>({stop}))
     const sim={plan,course:{dir:1,doorSide:()=>-1},calls,final:calls.at(-1)}
-    for(const target of calls)for(const rate of [1,4]){
+    for(const target of calls)for(const rate of [1,2,4]){
       const {ko,en}=bulletin('approach',{...sim,target},rate)
       assert.ok(ko.includes(target.stop.name)&&en,code+' '+ko)
       assert.doesNotMatch(ko+en,/undefined|역역|NaN/)
+      const departure=bulletin('depart',{...sim,target,current:calls[0],final:target},rate)
+      assert.match(departure.en,/[a-z]/i,code+' '+departure.ko)
+      assert.doesNotMatch(en+' '+departure.en,/\p{Script=Hangul}|undefined|(?:Nat|Int)['’]l|\bUniv\./u)
     }
   }
 })

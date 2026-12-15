@@ -1,3 +1,6 @@
+import {loadDynamics} from './seoul/dynamics.ts'
+import {NotchHold,nextNotch,notchKeys,type NotchAction} from './seoul/driving-keys.ts'
+import {handleLayout} from './train/handle-layout.ts'
 import {environmentalStart,environmentKey} from './seoul/environment.ts'
 import type {Network,Journey,Vehicle} from './lines.ts'
 import type {Mode} from './simulation.ts'
@@ -44,6 +47,7 @@ export class Game {
   private flightTouches=new Map<number,string>()
   private clearInput(){
     this.keys.clear()
+    this.hold.release()
     this.flightTouches.clear()
   }
   private flyingHeld=(key:string)=>{
@@ -57,9 +61,8 @@ export class Game {
   private rate=1
   private lastUiTime=0
   private lastObservation=-500
-  private lastCamera=0
-  private block=0
-  private hold=0
+  private hold=new NotchHold()
+  private reverseStep:1|-1=-1
   private settingsKey=environmentKey(prefs)
   private timeKey=prefs.time+prefs.light
   constructor(net:Network,plan:Journey,mode:Mode,audio:AudioContext|undefined,host:Host){
@@ -70,6 +73,7 @@ export class Game {
   async open(){
     this.host.message(tr('線路を読み込み中','Loading tracks'))
     const initAudio=this.audio.init()
+    const dynamics=this.plan.line.code.startsWith('K')?loadDynamics():Promise.resolve('js')
     const tracks=this.host.tracks??await loadTracks()
     if(this.abort.signal.aborted)return
     this.sim=new Simulation(new Course(this.plan.line,this.plan.dir,tracks),this.plan,this.mode)
@@ -78,7 +82,7 @@ export class Game {
     this.sim.events=name=>{
       if(name==='derail'){
         this.rate=1
-        this.clearInput();this.clearRepeat()
+        this.clearInput()
         this.world.switchTo('exterior')
         this.hud.view('exterior')
         this.hud.update(1)
@@ -91,7 +95,8 @@ export class Game {
     this.hud.view(this.world.mode)
     this.world.onDrag=()=>{if(this.stage==='pause')this.world.render()}
     this.install()
-    await Promise.all([this.world.open(this.host.message),initAudio])
+    const [engine]=await Promise.all([dynamics,this.world.open(this.host.message),initAudio])
+    if(!this.abort.signal.aborted)this.game.dataset.dynamics=engine
   }
   continueTrip(previous:Simulation){
     this.sim.results=previous.results.slice()
@@ -101,7 +106,7 @@ export class Game {
   }
   begin(){
     if(this.abort.signal.aborted)return
-    this.stage='on';this.last=performance.now()
+    this.stage='on';this.last=performance.now();this.hud.resetFps()
     this.hud.update(this.rate)
     this.host.branch?.(this.sim)
     this.frame(this.last)
@@ -123,6 +128,7 @@ export class Game {
       s.observe(data.vehicles.find(v=>v.id===s.plan.train?.id),data.now,Date.now(),this.rate)
       this.lastObservation=t
     }
+    if(this.keys.size)this.adjustView(Math.min(.09,dt))
     if(this.world.flying)this.world.moveFlight(dt,this.flyingHeld)
     else if(this.keys.size){
       const n=(k:string)=>Number(this.keys.has(k))
@@ -132,6 +138,7 @@ export class Game {
     s.step(dt*this.rate)
     if(s.phase!==phase)this.host.branch?.(s)
     this.world.render(t)
+    this.hud.frame(t)
     if(dt>0)this.world.checkContact()
     if(t-this.lastUiTime>40||dt===0){
       this.hud.update(this.rate);this.lastUiTime=t
@@ -146,12 +153,16 @@ export class Game {
     const signal=this.abort.signal
     const resize=()=>{this.hud.layoutControls();this.world.resize();if(this.stage!=='loading')this.world.render()}
     window.addEventListener('resize',resize,{signal})
-    window.addEventListener('keyup',e=>this.keys.delete(e.code),{signal})
-    window.addEventListener('blur',()=>{this.clearInput();this.clearRepeat()},{signal})
-    window.addEventListener('pointerup',this.clearRepeat,{signal})
-    window.addEventListener('pointercancel',this.clearRepeat,{signal})
+    window.addEventListener('keyup',e=>{
+      this.keys.delete(e.code)
+      this.hold.release(e.code)
+    },{signal})
+    window.addEventListener('blur',()=>{this.clearInput()},{signal})
     for(const event of ['pointerup','pointercancel','lostpointercapture'] as const)
-      window.addEventListener(event,e=>this.flightTouches.delete(e.pointerId),{signal})
+      window.addEventListener(event,e=>{
+        this.flightTouches.delete(e.pointerId)
+        this.hold.release('pointer'+e.pointerId)
+      },{signal})
     this.game.addEventListener('click',e=>{
       const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button')
       if(!button||button.disabled)return
@@ -162,7 +173,11 @@ export class Game {
         else if(e.detail===0)this.world.moveFlight(.16,k=>k===flight)
       }
       if(view&&!this.sim.derailment)this.view(view as CameraType)
-      if(act&&(!this.block||performance.now()-this.block>260||!['brake','power'].includes(act)))this.action(act)
+      if(act==='brake'||act==='power'){
+        // Pointer activation was handled on press. Keyboard and screen reader
+        // clicks have no preceding pointerdown.
+        if(e.detail===0)this.stepHandle(act)
+      }else if(act)this.action(act)
     },{signal})
     this.game.addEventListener('pointerdown',e=>{
       const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('button')
@@ -173,14 +188,9 @@ export class Game {
       }
       const act=btn?.dataset.act
       if(btn?.disabled||!act||!['brake','power'].includes(act))return
-      this.clearRepeat()
-      this.hold=window.setTimeout(()=>{
-        const repeat=()=>{
-          this.block=performance.now();this.action(act)
-          this.hold=window.setTimeout(repeat,135)
-        }
-        repeat()
-      },305)
+      if(e.button!==0||this.stage!=='on')return
+      btn.setPointerCapture(e.pointerId)
+      this.hold.press('pointer'+e.pointerId,()=>this.stepHandle(act as 'power'|'brake'))
     },{signal})
     this.game.addEventListener('contextmenu',e=>e.preventDefault(),{signal})
     $('#view').addEventListener('webglcontextlost',e=>{
@@ -188,26 +198,57 @@ export class Game {
       toast(tr('3D 描画を中断しました。再開できない場合は、設定を軽量にしてやり直してください。','3D rendering stopped. If you can’t resume, lower the graphics quality in Settings and restart your trip.'),7000)
     },{signal})
   }
-  private clearRepeat=()=>{window.clearTimeout(this.hold);this.hold=0}
+  private adjustView(dt:number,only?:string){
+    const held=(k:string)=>Number(only?only===k:this.keys.has(k))
+    const x=held('ArrowLeft')-held('ArrowRight'),y=held('ArrowUp')-held('ArrowDown')
+    if(x||y)this.world.turnHead(x*.91*dt,y*.68*dt)
+    const z=held('PageDown')-held('PageUp')
+    if(z)this.world.moveCab(z*.49*dt)
+    const wheel=held('Minus')-held('Equal')
+    if(wheel)this.world.zoom(wheel*1010*dt)
+  }
+  private stepHandle(action:NotchAction){
+    const s=this.sim
+    if(this.stage!=='on'||s.derailment||s.mode!=='drive')return
+    const line=s.course.line
+    const n=nextNotch(s.ato?0:s.notch,action,handleLayout(line.code,line.train.number))
+    if(n!==s.notch||s.ato)s.setNotch(n)
+    this.hud.update(this.rate)
+  }
+  private changeDirection(direction:1|-1){
+    this.hold.release()
+    const s=this.sim
+    if(!s.moveReverser(direction)){
+      if(s.reverser!==direction)toast('정차 후 자동운전을 해제하고 노치를 N에 놓으세요.',1700)
+      return
+    }
+    this.reverseStep=s.reverser===0?direction:s.reverser===1?-1:1
+    this.hud.update(this.rate)
+  }
   private view(mode:CameraType){
     this.world.switchTo(mode);this.hud.view(mode,this.world.car);this.clearInput();this.playAudio()
   }
   private speed(){this.rate=this.rate===1?2:this.rate===2?4:1;this.hud.update(this.rate)}
   private swap(){
     const s=this.sim
-    s.switchMode();this.hud.mode();this.view(s.mode==='ride'?'passenger':'cab')
+    const previous=s.mode
+    s.switchMode()
+    if(previous===s.mode){toast('후진 중에는 정차 후 승객 모드로 전환하세요.',1700);return}
+    this.reverseStep=-1
+    this.hud.mode();this.view(s.mode==='ride'?'passenger':'cab')
     this.hud.update(this.rate)
   }
   private action(k:string){
     const s=this.sim
     if(this.stage==='loading'||this.stage==='off')return
+    this.hold.release()
     if(s.derailment&&!['pause','resume','restart','exit','settings','sound','full','help'].includes(k))return
     switch(k){
       case 'pause':case 'resume':this.togglePause();return
       case 'exit':this.host.back();return
       case 'chart':
         if(this.stage==='on'){
-          this.stage='chart';this.clearInput();this.clearRepeat();this.playAudio()
+          this.stage='chart';this.clearInput();this.playAudio()
           this.host.chart(s.course.line,s.course.chainage(s.position),s.course.dir)
         }
         return
@@ -249,10 +290,12 @@ export class Game {
       case 'switch-power':s.switchPower();break
       case 'switch-signal':s.switchSignal();break
       case 'regen':s.toggleRegen();break
-      case 'power':s.setNotch(s.ato?1:s.notch+1);break
-      case 'brake':s.setNotch(s.ato?-1:s.notch-1);break
-      case 'releaseBrake':if(s.notch<0)s.setNotch(s.notch+1);break
-      case 'applyBrake':if(s.notch>-8)s.setNotch(Math.min(0,s.notch)-1);break
+      case 'reverser':this.changeDirection(this.reverseStep);return
+      case 'headlight':case 'foglight':{
+        const on=s[k]=!s[k]
+        toast((k==='headlight'?'전조등':'안개등')+(on?' 켜짐':' 꺼짐'),1200)
+        break
+      }
       case 'neutral':s.setNotch(0);break
       case 'emergency':s.setNotch(-9);break
       case 'door':
@@ -281,17 +324,43 @@ export class Game {
     if(this.sim.mode==='ride'&&['KeyW','KeyS','KeyA','KeyD'].includes(code)){
       this.keys.add(code);return
     }
-    if(ev.repeat&&!['KeyW','KeyS','ArrowUp','ArrowDown','KeyQ','KeyZ','Comma','Period'].includes(code))return
-    if(ev.repeat&&performance.now()-this.lastCamera<105)return
-    if(ev.repeat)this.lastCamera=performance.now()
+    const seoul=this.plan.line.code.startsWith('K')
+    if(seoul){
+      if(code==='F3'){
+        ev.preventDefault()
+        if(!ev.repeat)this.hud.toggleFps()
+        return
+      }
+      if(!ev.repeat&&(code==='KeyU'||code==='KeyO'))return this.action(code==='KeyU'?'headlight':'foglight')
+      if(code==='ArrowUp'||code==='ArrowDown'){
+        if(ev.repeat)return
+        if(!ev.shiftKey&&this.sim.mode==='drive'){
+          this.changeDirection(code==='ArrowUp'?1:-1)
+          return
+        }
+      }
+      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown','Minus','Equal'].includes(code)){
+        ev.preventDefault()
+        if(!ev.repeat&&!this.keys.has(code)){
+          this.keys.add(code)
+          this.adjustView(.055,code)
+        }
+        return
+      }
+    }
+    if(ev.repeat)return
+    const move=notchKeys[code]??(code==='ArrowUp'?'power':code==='ArrowDown'?'brake':undefined)
+    if(move){
+      ev.preventDefault()
+      this.hold.press(code,()=>this.stepHandle(move))
+      return
+    }
     const mapping:Record<string,string>={
-      KeyQ:'brake',KeyA:'neutral',KeyZ:'power',Comma:'releaseBrake',Period:'applyBrake',Slash:'emergency',
-      ArrowUp:'power',KeyW:'power',ArrowDown:'brake',KeyS:'brake',
+      Slash:'emergency',
       KeyI:'regen',KeyJ:'switch-power',KeyK:'switch-signal',
       Digit6:'dispatch',KeyF:'ato',KeyN:'neutral',Space:'door',KeyB:'emergency',KeyC:'swap',KeyH:'hide',KeyT:'speed',KeyL:'line',KeyG:'chart'
     }
     if(mapping[code])return this.action(mapping[code])
-    const seoul=this.plan.line.code.startsWith('K')
     if(seoul&&(code==='Digit7'||code==='Digit8'))return this.view(code==='Digit7'?'drone':'free')
     if(code==='KeyV'){
       const cycle=views.map(v=>v[0])
@@ -299,12 +368,12 @@ export class Game {
       return this.view(cycle[(cycle.indexOf(this.world.mode)+1)%cycle.length])
     }
     if(/^Digit[1-5]$/.test(code))return this.view(views[Number(code.slice(-1))-1][0])
-    if(code==='KeyR'){this.world.reset();this.hud.view(this.world.mode,this.world.car,this.world.sitting)}
+    if(code==='KeyR'){this.clearInput();this.world.reset();this.hud.view(this.world.mode,this.world.car,this.world.sitting)}
   }
   private pause(end=false){
     if(this.hud.hidden)this.hud.toggle()
     this.stage=end?'finish':'pause'
-    this.clearInput();this.clearRepeat();this.playAudio()
+    this.clearInput();this.playAudio()
     this.hud.pause(end)
     if(end)this.host.branch?.(this.sim)
   }
@@ -331,11 +400,11 @@ export class Game {
     else if(this.stage==='pause'||this.stage==='route')this.resume()
   }
   private route(){
-    this.stage='route';this.clearInput();this.clearRepeat();this.hud.route();this.playAudio()
+    this.stage='route';this.clearInput();this.hud.route();this.playAudio()
   }
   private resume(){
     $('#route-layer').hidden=true;$('#pause-layer').hidden=true
-    this.stage='on';this.last=performance.now()
+    this.stage='on';this.last=performance.now();this.hud.resetFps()
     if(this.audioContext?.state==='suspended')void this.audioContext.resume().catch(()=>{})
     this.playAudio()
   }
@@ -350,12 +419,13 @@ export class Game {
       this.settingsKey=environmentKey(prefs)
       if(this.stage!=='loading')this.world.render()
     }
+    this.hud.resetFps()
     this.sim.driverAssist=prefs.assist
     if(this.stage==='pause'||this.stage==='finish')this.hud.pause(this.stage==='finish')
     this.playAudio()
   }
   dispose(reuseAudio=false){
-    this.stage='off';this.abort.abort();cancelAnimationFrame(this.raf);this.clearRepeat()
+    this.stage='off';this.abort.abort();cancelAnimationFrame(this.raf);this.clearInput()
     this.audio.dispose()
     if(!reuseAudio)void this.audioContext?.close().catch(()=>{})
     this.world?.dispose();this.game.replaceChildren()

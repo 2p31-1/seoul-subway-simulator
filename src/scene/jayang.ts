@@ -1,7 +1,7 @@
 import {PlaneGeometry,Vector3} from 'three'
 import type {Platform} from '../course.ts'
 import {HALF,PI,tint,type Batch,type ProfilePoint,type Shade} from './geometry.ts'
-import {supports,suspension} from './catenary.ts'
+import {supports,cheongdamSuspension} from './catenary.ts'
 import type {signs} from './signs.ts'
 import {stationFont} from './koreanSigns.ts'
 import {canvasMap} from './materials.ts'
@@ -266,7 +266,7 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
     b.box('steel',d,gap/2,6.419,7.46,.19,.29,0x859695)
     for(const axis of [0,gap]){
       b.box('paint',d,axis,6.593,.143,.36,.149,0x768780)
-      suspension(b,d,axis,axis===0?-1:1,6.407)
+      cheongdamSuspension(b,d,axis,axis===0?-1:1,6.407)
     }
   })
 

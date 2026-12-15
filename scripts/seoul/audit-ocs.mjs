@@ -6,7 +6,7 @@ import {departure,routes} from '../../src/seoul/network.ts'
 import {Course} from '../../src/course.ts'
 import {contactRun,gapAt} from '../../src/scene/way.ts'
 import {overhead,support,supports} from '../../src/scene/catenary.ts'
-import {cheongdamRoofEnd,coveredCheongdam,spans} from '../../src/scene/bridges.ts'
+import {cheongdamRoofEnd,spans} from '../../src/scene/bridges.ts'
 import {rigidSection} from '../../src/scene/rigid-ocs.ts'
 import {gwangmyeongLayout,hallWires} from '../../src/scene/gwangmyeong.ts'
 import {sharedRoute} from '../../src/seoul/track-spacing.ts'
@@ -162,7 +162,7 @@ export function audit(c){
     }
   }
   supports(0,c.length,d=>{
-    if(c.tunnel(d)||coveredCheongdam(c,d)||rigidSection(c,d))return
+    if(c.tunnel(d)||rigidSection(c,d))return
     const error=fittings(c,d)
     if(!Number.isFinite(error))return
     result.poles++

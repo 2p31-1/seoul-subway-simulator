@@ -1,11 +1,12 @@
 import {formatTime} from './seoul/service.ts'
 import {DriveGuide,type GuideReading} from './seoul/drive-guide.ts'
 import type {CameraType} from './game.ts'
-import {icon,action,badge,escape,basis,$,all,prefs,identityNotice,operatorLabel,type Icon} from './ui.ts'
+import {icon,action,badge,escape,basis,$,all,prefs,savePrefs,identityNotice,operatorLabel,type Icon} from './ui.ts'
 import {displayCode} from './identity.ts'
 import {isEnglish,isKorean,lineName,modelName,stationName,tr} from './i18n.ts'
-import {type Simulation,type Phase,notchLabel} from './simulation.ts'
+import {type Simulation,type Phase,notchLabel,reverseSpeed} from './simulation.ts'
 import {clamp,jst,km} from './lines.ts'
+import {handleLayout} from './train/handle-layout.ts'
 
 export const views:[CameraType,string,string,Icon][]=[
   ['cab','運転台','Cab','Gauge'],['passenger','客室','Interior','Armchair'],['window','窓際','Window','Eye'],
@@ -48,6 +49,21 @@ function verticalProfile(sim:Simulation){
 const act=(id:string,title:string,ic:Icon,cls='')=>`<button class="ib ${cls}" data-act="${id}" title="${title}" aria-label="${title}">${icon(ic,19)}</button>`
 const brakeLevel=(value:number)=>value>0&&value<.01?'<1%':Math.round(value*100)+'%'
 const ahead=(m:number)=>m>=1000?(m/1000).toFixed(2)+' km':(m<10?m.toFixed(1):Math.ceil(m))+' m'
+const reverseLimit=Math.round(reverseSpeed*3.6)
+function directionHint(sim:Simulation,powerKey:string){
+  if(!sim.brakes||sim.mode!=='drive')return
+  if(sim.phase==='missed'){
+    const steps=sim.reverser===1?'노치 N → ↓↓ → ':sim.reverser===0?'↓ → ':''
+    return {cue:steps+powerKey+' 후진 또는 Space 정위치',key:''}
+  }
+  if(sim.phase!=='closed'&&sim.phase!=='driving')return
+  if(sim.reverser===0)return {cue:'운전 방향을 선택하세요',key:'↑ / ↓'}
+  if(sim.reverser!==-1)return
+  if(sim.atReverseBoundary)return {
+    cue:(sim.position<=sim.current.d?'출발역 뒤로 이동할 수 없습니다':'더 후진할 수 없습니다')+' · 전진을 선택하세요',key:'↑'
+  }
+  return {cue:'후진 중 · 제한 '+reverseLimit+' km/h',key:''}
+}
 const labels:Record<Phase,[string,string]>={
   open:['ドア開','Doors open'],closing:['ドア閉扉中','Doors closing'],closed:['発車準備完了','Ready to depart'],
   driving:['走行中','In motion'],stopped:['停車','Stopped'],opening:['ドア開扉中','Doors opening'],
@@ -89,6 +105,11 @@ export class Hud {
   private rail!:HTMLElement
   private arc!:SVGElement
   private stamp=0
+  private fps?:HTMLElement
+  private fpsStart?:number
+  private frames=0
+  private powerKey='↑'
+  private brakeKey='↓'
   hidden=false
   constructor(game:HTMLElement,sim:Simulation,start:number){
     this.root=game;this.sim=sim;this.clock=start
@@ -129,7 +150,9 @@ export class Hud {
             </div>`:''}
             <div id="journey-progress"><i></i></div>
           </button>
-          <div class="identity-notice hud-identity"><span id="hud-operator"></span>${identityNotice()}</div>
+          <div class="identity-notice hud-identity"><span id="hud-operator"></span>${identityNotice()}
+            ${seoul?'<span id="fps" title="초당 프레임 수 (F3)" hidden></span>':''}
+          </div>
           </div>
           <div class="right-tools">
             <div class="glass game-buttons">
@@ -169,6 +192,11 @@ export class Hud {
               <button data-act="regen" aria-keyshortcuts="I"><span id="regen-action"></span><kbd>I</kbd></button>
             </div>`:''}
             <div id="driver">
+              ${seoul?`<div class="cab-options">
+                <button data-act="reverser" title="운전 방향 (↑ / ↓) · 정차 후 N에서 전환" aria-keyshortcuts="ArrowUp ArrowDown">${icon('ArrowUpDown',15)}<span id="reverser"></span></button>
+                <button data-act="headlight" title="전조등 (U)" aria-keyshortcuts="U">${icon('Sun',15)}전조등</button>
+                <button data-act="foglight" title="안개등 (O)" aria-keyshortcuts="O">${icon('CloudFog',15)}안개등</button>
+              </div>`:''}
               <div class="departure-keys"><button class="key-action" data-act="door" id="door"></button><button class="key-action" id="ato" data-act="ato" hidden></button></div>
               <div class="keys-drive">
                 <button data-act="brake" title="${tr('ブレーキ側（↓ / S）','Reduce power or increase braking (↓ / S)')}" aria-label="${tr('ブレーキ','Brake')}">${icon('ChevronsDown',19)}<span>${tr('制動','Brake')}</span></button>
@@ -184,6 +212,8 @@ export class Hud {
         <div id="leg-score" class="glass" hidden></div>`
     this.rail=$('#journey-progress i',game)
     this.arc=game.querySelector<SVGElement>('#gauge-fill')!
+    this.fps=seoul?$('#fps',game):undefined
+    this.resetFps()
     this.identity()
     this.mode()
     if(scoreVisible)this.showScore()
@@ -200,10 +230,37 @@ export class Hud {
     let el=this.text.get(id);if(!el){el=$('#'+id,this.root);this.text.set(id,el)}
     if(el.textContent!==value)el.textContent=value
   }
+  resetFps(){
+    this.fpsStart=undefined
+    this.frames=0
+    if(this.fps){
+      this.fps.hidden=!prefs.fps
+      this.fps.textContent='— FPS'
+    }
+  }
+  toggleFps(){
+    if(!this.fps)return
+    prefs.fps=!prefs.fps
+    savePrefs()
+    this.resetFps()
+  }
+  // Count completed render intervals in real time, independent of simulation speed.
+  frame(now:number){
+    if(!this.fps||this.fps.hidden)return
+    if(this.fpsStart===undefined){this.fpsStart=now;return}
+    this.frames++
+    const elapsed=now-this.fpsStart
+    if(elapsed<1000)return
+    this.fps.textContent=Math.round(this.frames*1000/elapsed)+' FPS'
+    this.fpsStart=now
+    this.frames=0
+  }
   mode(){
     const sim=this.sim,ride=sim.mode==='ride'
     this.root.dataset.mode=sim.mode
-    $('#mode-swap').innerHTML=`${icon(ride?'Armchair':'Gauge',17)}<span>${ride?tr('乗車中','Riding'):tr('手動運転','Driving')}</span><b>${ride?tr('運転する','Drive'):tr('乗車に戻る','Ride')}</b>${icon('ArrowRight',14)}`
+    const line=sim.course.line
+    const handle=line.code.startsWith('K')?`<small id="handle-layout">${handleLayout(line.code,line.train.number)==='single'?'원핸들':'투핸들'}</small>`:''
+    $('#mode-swap').innerHTML=`${icon(ride?'Armchair':'Gauge',17)}<span>${ride?tr('乗車中','Riding'):tr('手動運転','Driving')}</span>${handle}<b>${ride?tr('運転する','Drive'):tr('乗車に戻る','Ride')}</b>${icon('ArrowRight',14)}`
     $('#driver').hidden=ride
     $('#ride-info').hidden=!ride
     $('#follow').hidden=!ride||sim.plan.train?.basis!=='live'
@@ -244,6 +301,10 @@ export class Hud {
     const flight=this.root.querySelector<HTMLElement>('#flight')
     if(flight){
       flight.hidden=key!=='drone'&&key!=='free'
+      this.powerKey=flight.hidden?'W':'Z'
+      this.brakeKey=flight.hidden?'S':'마침표'
+      $('[data-act=power]',this.root).title='가속 ('+this.powerKey+')'
+      $('[data-act=brake]',this.root).title='제동 ('+this.brakeKey+')'
       if(!flight.hidden&&flight.dataset.camera!==key){
         flight.dataset.camera=key
         flight.innerHTML=flightControls(key==='drone')
@@ -345,7 +406,8 @@ export class Hud {
     const guide=sim.brakes&&!auto?
       (this.guide??=new DriveGuide(sim)).read(origin/1000+32400+sim.elapsed):undefined
     if(sim.brakes)this.updateGuide(guide)
-    const risk=guide?.risk??0,limit=guide?.limit??sim.lineSpeed
+    const reversing=sim.reverser===-1&&sim.phase==='driving'
+    const risk=guide?.risk??0,limit=reversing?reverseLimit:guide?.limit??sim.lineSpeed
     const ideal=Math.round(Math.min(limit,sim.reference))
     const stopped=sim.stopped
     const nearTerminus=sim.current.index===sim.final.index
@@ -374,7 +436,7 @@ export class Hud {
     if(sim.brakes)this.updateBrakes(sim.brakes)
     this.put('watch',jst(origin+sim.elapsed*1000))
     const state=$('#state-pill')
-    const label=sim.ato?(sim.phase==='closed'?'ATO 출발 대기':sim.autoBraking?'ATO 제동':'ATO 운전'):sim.phase==='driving'?
+    const label=reversing?(sim.atReverseBoundary?'후진 한계':'후진 중'):sim.ato?(sim.phase==='closed'?'ATO 출발 대기':sim.autoBraking?'ATO 제동':'ATO 운전'):sim.phase==='driving'?
       (sim.autoBraking?tr('自動制動','Auto braking'):auto?tr('自動運転','Automatic'):tr('手動運転','Manual')):tr(...labels[sim.phase])
     const side=sim.phase==='open'||sim.phase==='opening'?(sim.course.doorSide(sim.current)>0?tr('右側 ',' · right'):tr('左側 ',' · left')):''
     state.classList.toggle('alarm',sim.phase==='missed'||overspeed)
@@ -387,19 +449,20 @@ export class Hud {
     const timing=due?(other?other+' 대피 · ':'')+(sim.stopped?'출발 ':'도착 ')+formatTime(due)+
       (sim.serviceTime>due?' · '+Math.floor(sim.serviceTime-due)+'초 지연':''):''
     const blocked=changeover?.tractionBlocked&&!changeover.neutral
-    const cue=sim.phase==='missed'?tr('停止位置を修正してください','Adjust your stopping position'):
+    const direction=directionHint(sim,this.powerKey)
+    const cue=direction?direction.cue:sim.phase==='missed'?tr('停止位置を修正してください','Adjust your stopping position'):
       auto?timing:sim.phase==='open'?tr('ドアを閉めて発車準備','Close the doors to depart'):
       sim.phase==='closing'?tr('ドアが閉まります','Doors closing'):sim.phase==='closed'?(blocked?changeover.notice:tr('力行で発車','Apply power to depart')):
       sim.phase==='stopped'?tr('ドアを開けましょう','Open the doors'):
       sim.phase==='driving'&&sim.speed<.035&&d<20?tr('停止位置まで '+d.toFixed(1)+' m',Math.abs(d).toFixed(1)+(d<0?' m past the stop marker':' m to the stop marker')):
       brake?tr('ブレーキ　目安 '+ideal+' km/h','Brake to '+ideal+' km/h'):timing
-    const departureKey=blocked?(changeover.canSwitchPower?'J':'K'):'↑'
-    const kbd=auto?'':sim.phase==='open'||sim.phase==='stopped'?'Space':sim.phase==='closed'?departureKey:brake?'↓':''
+    const departureKey=blocked?(changeover.canSwitchPower?'J':'K'):this.powerKey
+    const kbd=direction?direction.key:auto?'':sim.phase==='open'||sim.phase==='stopped'?'Space':sim.phase==='closed'?departureKey:brake?this.brakeKey:''
     const hint=$('#hint')
     hint.hidden=!cue
-    if(cue&&hint.dataset.cue!==cue){
+    if(cue&&hint.dataset.cue!==cue+kbd){
       hint.innerHTML=escape(cue)+(kbd?'<kbd>'+kbd+'</kbd>':'')
-      hint.dataset.cue=cue
+      hint.dataset.cue=cue+kbd
     }
     if(auto){
       const wait=Math.ceil(Math.max(0,sim.dwell)+4.5)
@@ -418,12 +481,21 @@ export class Hud {
       }
     }else{
       const correction=sim.phase==='missed'||(sim.phase==='driving'&&sim.speed<.025&&Math.abs(d)<20)
-      const available=sim.phase==='closed'||sim.phase==='driving'
+      const missed=!!sim.brakes&&sim.phase==='missed'
+      const available=sim.phase==='closed'||sim.phase==='driving'||missed
       // The power button also releases the brake one notch at a time.
-      const inhibitPower=!!blocked&&sim.notch>=0
-      const key=sim.phase+correction+sim.driverAssist+available+sim.canDispatch+sim.ato+inhibitPower
+      const inhibitPower=sim.notch>=0&&(!!blocked||sim.reverser===0||sim.atReverseBoundary||(missed&&sim.reverser!==-1))
+      const directionLocked=sim.ato||sim.speed!==0||sim.notch!==0
+      const key=sim.phase+correction+sim.driverAssist+available+sim.canDispatch+sim.ato+inhibitPower+
+        sim.reverser+directionLocked+sim.headlight+sim.foglight
       if(key!==this.prev){
         this.prev=key
+        if(sim.brakes){
+          this.put('reverser',sim.reverser===1?'전진':sim.reverser===-1?'후진':'중립')
+          $<HTMLButtonElement>('[data-act=reverser]').disabled=directionLocked
+          $('[data-act=headlight]').setAttribute('aria-pressed',String(sim.headlight))
+          $('[data-act=foglight]').setAttribute('aria-pressed',String(sim.foglight))
+        }
         const ato=$<HTMLButtonElement>('#ato')
         ato.hidden=!sim.atoAvailable
         if(!ato.hidden){
@@ -496,6 +568,7 @@ export class Hud {
     </article>`
   }
   pause(end=false){
+    this.resetFps()
     const s=this.sim,line=s.course.line
     const layer=$('#pause-layer')
     layer.hidden=false

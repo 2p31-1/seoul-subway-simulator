@@ -206,3 +206,22 @@ node scripts/seoul/audit-far-corridor.mjs
 QUALITY=low node scripts/seoul/check-icons.mjs
 QUALITY=high node scripts/seoul/check-icons.mjs
 ```
+
+## Rust 주행 계산과 운전실 조작 검사
+
+기본 웹 빌드는 저장소의 `public/wasm/rail_core.wasm`을 사용합니다. Rust 소스가 바뀌면 루트에서 다음 명령으로 모듈을 갱신하고 주행을 비교합니다. Pages 빌드도 모듈을 새로 만듭니다. `--wasm`은 모듈을 불러오지 못하면 검사를 중단합니다.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo test --locked --manifest-path native/core/Cargo.toml
+node scripts/seoul/build-wasm.mjs
+node --test tests/wasm-dynamics.test.mjs tests/driving-keys.test.mjs tests/reverser.test.mjs
+node scripts/seoul/audit-operations.mjs --wasm K1
+node scripts/seoul/audit-operations.mjs --wasm --ato K2
+```
+
+개발 서버에서 다음 명령은 312025와 311047의 노치, 방향, 등화, 시점, FPS, WASM을 검사합니다. `CHROME`으로 실행 파일 경로, `PORT`로 개발 서버 포트, `CAPTURE_DIR`로 캡처 폴더를 지정할 수 있습니다.
+
+```sh
+node scripts/seoul/check-cab.mjs
+```

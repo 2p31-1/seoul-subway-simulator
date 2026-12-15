@@ -1,4 +1,5 @@
 import {hasPhotoModel,photoStripe} from './photo/index.ts'
+import {crewLimits,crewWindow} from './crew-window.ts'
 import {woojinSide} from './woojin'
 import {airportSide,airportStripe} from './arex.ts'
 import {automatedBay,openEnd,sillimBlue,sillimDoor} from './automated'
@@ -23,10 +24,10 @@ export interface CarSpace {
   half:number
 }
 export function carSpace(f:TrainSpec,cab:boolean):CarSpace{
-  const front=-f.length/2+(cab?.48:.216)
+  const limits=crewLimits(f)
+  const front=cab?limits.front:-f.length/2+.216
   const back=f.code==='Kk'?-front:f.length/2-.216
-  const cabLength=f.code==='K4'?1.91:2.21
-  const cabBack=cab&&!openEnd(f.code)?Math.min(f.doors[0]-f.doorWidth/2-.135,-f.length/2+cabLength):front+.05
+  const cabBack=cab&&!openEnd(f.code)?limits.cabBack:front+.05
   const eave=f.height-(f.code==='E'?.218:.251)
   const ceiling=Math.min(f.height-.097,f.floor+2.265)
   const doorHeight=f.code==='E'?1.85:f.code==='G'?1.84:1.87
@@ -413,7 +414,8 @@ function carDoor(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number,z:number,index:n
 function crewSide(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number){
   const {front,cabBack,eave,half}=g
   const b=f.floor, z0=front,z1=cabBack, o=side*half,i=side*(half-.115)
-  if(/^K[blmp]$/.test(f.code)){
+  const {size,dc,left,right,fixedWidth,single}=crewWindow(f,g)
+  if(single){
     const darkFrame=f.code==='Kb'
     panel(m,{z0,z1,bottom:b-.225,top:eave,wy:b+1.277,ww:z1-z0-.66,wh:.916,
       radius:.085,outer:o,inner:i,skin:painted(f),color:f.body,inside:cream,singlePane:true,darkFrame})
@@ -425,8 +427,7 @@ function crewSide(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number){
   // On Line 1 the crew door sits directly behind the solid cab corner.
   // Leave room behind its window for the fully open first passenger door.
   const korail=f.code==='K1'
-  const size=korail?.646:Math.min(.704,(z1-z0)*.55),dc=korail?front+.84:z1-size/2-.09
-  panel(m,{z0,z1:dc-size/2,bottom:b-.225,top:eave,wy:b+1.302,ww:express||korail?0:Math.max(.07,dc-size/2-z0-.08),wh:.906,
+  panel(m,{z0,z1:dc-size/2,bottom:b-.225,top:eave,wy:b+1.302,ww:fixedWidth,wh:.906,
     radius:.055,outer:o,inner:i,skin:painted(f),color:f.code==='K5'||f.code==='Ke'?0x171b1f:body,inside:0xa7a491})
   if(f.code==='K5'){
     const face=sideAt(o+side*.006)
@@ -435,8 +436,6 @@ function crewSide(m:CoachMesh,f:TrainSpec,g:CarSpace,side:number){
   }
   // Keep the leading passenger door's pocket opaque even when it extends
   // under the aft edge of the crew door. Leave the door stations fixed.
-  const glazing=express?.39:size-.187
-  const left=dc-glazing/2,right=hasPhotoModel(f.code)?Math.min(dc+glazing/2,f.doors[0]-f.doorWidth+.08):dc+glazing/2
   panel(m,{z0:dc-size/2,z1:dc+size/2,bottom:b-.038,top:b+1.85,wy:b+1.238,windowZ:(left+right)/2,ww:right-left,wh:express?.734:.915,
     radius:express?.029:.048,outer:o-side*.013,inner:i,skin:painted(f),color:f.code==='Ke'?0x171b1f:f.code==='A'?0xcccac1:body,inside:0xcac5b6})
   m.sheet(painted(f),body,sideAt(o),korail?dc+size/2-.001:z1-.091,b-.225,z1,eave)

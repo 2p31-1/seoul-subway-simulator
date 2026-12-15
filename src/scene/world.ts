@@ -1,3 +1,5 @@
+import {crewLimits} from '../train/crew-window.ts'
+import {openEnd} from '../train/automated.ts'
 import {riverSurface} from './riverside.ts'
 import {updateGyeongwonCrossings} from './gyeongwon-river.ts'
 import * as T from 'three'
@@ -251,22 +253,53 @@ export class RailWorld {
         if(previous)this.zoom((previous-dist)*7.5)
         previous=dist
       }else{
-        this.look(dx,dy)
+        // Zooming in reduces angular travel per CSS pixel. Keep the
+        // original larger touch target on short phone screens.
+        const gain=(e.pointerType==='touch'?.8:.38)*Math.min(1,this.camera.fov/65)
+        this.look(dx*gain,dy*gain)
       }
       this.onDrag()
     },{signal})
     for(const k of ['pointerup','pointercancel'] as const)c.addEventListener(k,e=>pointers.delete(e.pointerId),{signal})
-    c.addEventListener('wheel',e=>{e.preventDefault();this.zoom(e.deltaY);this.onDrag()},{signal,passive:false})
+    c.addEventListener('wheel',e=>{
+      e.preventDefault()
+      const delta=(e.deltaY||e.deltaX)*(e.deltaMode===1?25:e.deltaMode===2?400:1)
+      if(e.shiftKey&&this.mode==='cab')this.moveCab(delta*.0007)
+      else this.zoom(delta)
+      this.onDrag()
+    },{signal,passive:false})
     c.addEventListener('dblclick',()=>{this.reset();this.onDrag()},{signal})
   }
-  private zoom(amount:number){
+  moveCab(metres:number){
+    if(this.mode!=='cab')return
+    const t=this.train,f=this.course.line.train
+    const open=openEnd(f.code)
+    const rear=crewLimits(f).cabBack
+    const limit=open?.28:clamp(rear-t.cab.z-.07,0,.3)
+    this.offset=clamp(this.offset+metres,open?-.25:f.code==='Ke'?-.35:-.42,limit)
+  }
+  turnHead(left:number,up:number){
+    const gain=Math.min(1,this.camera.fov/65)
+    if(this.mode==='free'||this.mode==='drone')this.flight.look(this.mode,-left*gain/.005,-up*gain/.004)
+    else this.look(left*gain/.00435,up*gain/.0038)
+  }
+  private baseFov(){
+    const aspect=this.camera.aspect
+    const extra=this.desk&&this.course.line.code!=='K6'?clamp(1-aspect,0,1)*15:0
+    return viewSettings[this.mode]+Math.max(0,1.28-aspect)*17+extra
+  }
+  zoom(amount:number){
     if(this.mode==='drone')this.flight.zoom(amount)
-    else this.fov=clamp(this.fov+amount*.029,-43,22)
+    else{
+      const base=this.baseFov()
+      this.fov=clamp(this.fov+amount*.033,25-base,112-base)
+    }
   }
   look(dx:number,dy:number){
     if(this.mode==='free'||this.mode==='drone')return this.flight.look(this.mode,dx,dy)
     this.rot.x+=dx*.00435;this.rot.y=clamp(this.rot.y+dy*.0038,-1.18,1.18)
-    if(this.mode==='cab'||this.mode==='front')this.rot.x=clamp(this.rot.x,-1.46,1.46)
+    if(this.mode==='cab')this.rot.x=clamp(this.rot.x,-2.10,2.10)
+    else if(this.mode==='front')this.rot.x=clamp(this.rot.x,-1.46,1.46)
   }
   switchTo(mode:CameraType){
     if(mode==='free'||mode==='drone'||this.flying)this.core=-999
@@ -368,7 +401,9 @@ export class RailWorld {
         if(budget||immediate){s.prepare(immediate);budget=false}
       }
       if(!s.pending){
-        s.update(s.st.index===this.sim.current.index?this.sim.doors:0,this.sim.elapsed)
+        const active=this.sim.stopped?this.sim.current:this.sim.target
+        s.update(s.st.index===this.sim.current.index?this.sim.doors:0,this.sim.elapsed,
+          s.st.index===active.index?this.sim.position:Infinity)
         s.labels.updateBoard?.(this.sim)
       }
     }
@@ -407,7 +442,7 @@ export class RailWorld {
     const camera=this.camera,mode=this.mode
     const small=Math.max(0,1.28-camera.aspect)
     const portrait=this.desk?clamp(1-camera.aspect,0,1):0
-    camera.fov=clamp(viewSettings[mode]+this.fov+small*17+portrait*(c.line.code==='K6'?0:15),25,92)
+    camera.fov=clamp(this.baseFov()+this.fov,25,112)
     // At aerial heights the cab's 35 mm near plane loses metres of
     // depth precision across the Han, causing the river bed to flicker.
     const eye=this.flight.position
@@ -459,7 +494,7 @@ export class RailWorld {
       camera.position.copy(this.point);camera.up.copy(worldUp);camera.lookAt(this.focus)
     }else{
       let yaw=0,pitch=0
-      if(mode==='cab'){this.point.copy(t.cab);pitch=c.line.code.startsWith('K')?-.17:-.127}
+      if(mode==='cab'){this.point.copy(t.cab);this.point.z+=this.offset;pitch=c.line.code.startsWith('K')?-.17:-.127}
       if(mode==='front'){this.point.set(0,t.floor+1.36,-t.length/2-.22);pitch=-.046}
       if(mode==='passenger'){
         this.point.copy(t.passenger);pitch=-.089
@@ -542,8 +577,15 @@ export class RailWorld {
     }
     luminaire(this.lamp,head+.33,head+29,2.6,1.35)
     luminaire(this.fill,head+.53,head+12,1.37,.67)
-    this.lamp.intensity=mix(132-74*station,nightTime?124:8,outside)
-    this.fill.intensity=mix(63-26*station,nightTime?51:4,outside)
+    const {headlight,foglight}=sim
+    this.train.setLamps(headlight,foglight)
+    this.lamp.intensity=headlight?mix(132-74*station,nightTime?124:8,outside):0
+    // Reuse the lower, wider cone for warm, short-range fog illumination.
+    // Keeping the number of lights constant avoids a shader rebuild.
+    this.fill.color.setHex(foglight?0xffd48b:0xe5ebff)
+    this.fill.distance=foglight?37:78
+    this.fill.angle=foglight?1.04:.72
+    this.fill.intensity=(headlight?mix(63-26*station,nightTime?51:4,outside):0)+(foglight?94:0)
     // Recycle a fitting only where its falloff is zero on BOTH ends.
     const m=Math.floor((camd-1.25)/7.5)
     for(let i=0;i<this.dots.length;i++){

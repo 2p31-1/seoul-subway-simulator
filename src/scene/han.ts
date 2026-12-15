@@ -1,5 +1,5 @@
 import {clamp,mix,smoothstep} from '../lines.ts'
-import type {Course,HanCrossing} from '../course.ts'
+import type {Course,HanCrossing,Platform} from '../course.ts'
 
 // Sections across K1 fast, K1 and K1S limited in seoul.json, projected
 // normal to the outbound D track. Metres from its north abutment, then
@@ -43,6 +43,27 @@ export function onHan(c:Course,d:number){
 // OSM rails 380135998, 380135997, 380136000, 380135999, 45121376,
 // 299211068 and sidings 380136024 and 298992063.
 const noryangjin=[-28,-18,-2.6,2.6,14.8,18.6]
+// East to west under the mall. Platforms 2/3 and 4/5 occupy the
+// wider intervals, followed by the single northbound face of 6.
+// The centre spacings are estimates. Retain both ends of the existing
+// ladder, including the two elevated lines to Hyochang Park.
+const yongsan=[-38,-34,-22,-18,-6,-2,10,22,26,38,42,54,58,70]
+const yongsanCentre=(pair:number)=>(yongsan[pair+2]+yongsan[pair+3])/2
+const yongsanBlend=(pair:number,y:number)=>pair===4?0:1-smoothstep(115,260,Math.abs(y))
+
+// KORAIL cab ride vVKWyFbRGKY at 1:07:20 shows the left-hand
+// screen doors on 6. The opposite platform serves 4 and 5.
+export function yongsanAprons(c:Course,st:Platform){
+  const layout=hanLayout(c,st.d)!
+  const origin=layout.gap/2-c.dir*yongsanCentre(layout.pair)
+  return [1,3,5].map(i=>{
+    const a=origin+c.dir*(yongsan[i]+st.edge)
+    // Leave the back fence of 6 inside the platform, clear of intercity stock.
+    const z=origin+c.dir*(yongsan[i+1]-st.edge-(i===5?.18:0))
+    return {left:Math.min(a,z),right:Math.max(a,z),fence:i===5?c.dir:0}
+  })
+}
+
 export function hanLayout(c:Course,d:number){
   const h=c.track.han
   if(!h)return
@@ -63,16 +84,19 @@ export function hanLayout(c:Course,d:number){
   const blend=smoothstep(116,isNorth?495:260,isNorth?yard:-yard)
   const fade=1-smoothstep(146,isNorth?624:441,Math.max(0,isNorth?-yard:yard))
   const gauge=noryangjin[pair+1]-noryangjin[pair]
-  const approach=isNorth?11.94-8.08*smoothstep(105,216,Math.abs(yard)):mix(3.86,gauge,fade)
+  const spread=pair===4?8.08:.14
+  const approach=isNorth?3.86+spread*(1-smoothstep(105,216,Math.abs(yard))):mix(3.86,gauge,fade)
   const gap=mix(approach,pos(pair+1)-pos(pair),blend)
   const centre=c.dir*gap/2
   const shift=(pos(pair)+pos(pair+1))/2
+  const hub=yongsanBlend(pair,y)
   const positions=noryangjin.map((_,j)=>{
     if(j===pair||j===pair+1)return j===road?0:gap
     const side=j<pair?-1:1,step=j<pair?pair-j:j-pair-1
     const far=isNorth?[10,22,26,38][step-1]:Math.abs(noryangjin[j]-noryangjin[pair]-gauge/2)
     const station=side*mix(gap/2,far,fade)
-    return (centre+mix(station,pos(j)-shift,blend))*c.dir
+    const relative=mix(mix(station,pos(j)-shift,blend),yongsan[j+2]-yongsanCentre(pair),hub)
+    return (centre+relative)*c.dir
   })
   return {positions,pair,gap,y}
 }
@@ -86,12 +110,21 @@ export function hanSiding(c:Course,d:number){
   const {pair,positions:p,y,gap}=h
   const out:number[]=[]
   const spacing=[10,22,26,38,42,54,58,70]
+  const hub=yongsanBlend(pair,y)
   for(const s of [-1,1]){
     const last=s<0?pair:4-pair
     const anchor=s<0?p[0]:p[5]
     for(let i=last;i<(s<0?4:8);i++){
       const cut=1-smoothstep(125+13*(i-last),370+28*(i-last),Math.abs(y))
-      out.push(mix(anchor,gap*.5+s*c.dir*spacing[i],cut))
+      // The express approach has two extra yard roads east of the
+      // active pair and two fewer at the west edge (14 total).
+      let x=s*spacing[i]
+      if(hub){
+        const slot=s<0?pair+1-i:4+pair+i
+        const yard=slot<0?yongsan[0]+4*slot:yongsan[slot]
+        x=mix(x,yard-yongsanCentre(pair),hub)
+      }
+      out.push(mix(anchor,gap*.5+c.dir*x,cut))
     }
   }
   const cut=1-smoothstep(135,326,Math.abs(c.track.han!.noryangjin-d))

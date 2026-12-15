@@ -69,7 +69,8 @@ test('the PA queues English after Korean and never resumes a cancelled announcem
     else delete globalThis[key]
   }))
   globalThis.SpeechSynthesisUtterance=class {constructor(text){this.text=text}}
-  globalThis.speechSynthesis={getVoices:()=>[],speak:u=>spoken.push(u),cancel:()=>{}}
+  const voices=[{lang:'ko-KR',name:'유나'},{lang:'en-US',name:'Samantha'}]
+  globalThis.speechSynthesis={getVoices:()=>voices,speak:u=>spoken.push(u),cancel:()=>{}}
   const sim=ride('K1','용산',-1)
   const pa=new StationPA({})
   pa.say('approach',sim,.8,1)
@@ -77,6 +78,7 @@ test('the PA queues English after Korean and never resumes a cancelled announcem
   spoken[0].onend()
   await new Promise(resolve=>setTimeout(resolve,230))
   assert.equal(spoken[1].lang,'en-US')
+  assert.equal(spoken[1].voice,voices[1])
   assert.match(spoken[1].text,/Namyeong/)
   pa.say('approach',sim,.8,1)
   pa.stop()

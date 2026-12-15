@@ -197,8 +197,10 @@ async function init(){
     input.oninput=filter;input.focus();filter()
   }
   function help(){
-    open('조작 방법',`<p>탑승하면 자동으로 운행합니다. 직접 운전할 때는 스페이스로 문을 닫고 출발 준비가 끝나면 ↑를 누르세요.</p>
-    <p>↑ 가속　↓ 제동　N 타행　B 비상 제동<br>Q 제동 쪽　A 중립　Z 역행 쪽<br>쉼표 완해　마침표 제동　/ 비상 제동<br>Space 문 열기·닫기　C 운전 전환<br>1 운전실　2 객실　3 창가　4 외부　5 전방<br>6 열차 위치·시각표 (2~8호선)　F ATO 출발·해제<br>7 드론　8 자유 시점　R 위치 초기화<br>드론·자유 시점에서는 WASD 이동, E 상승, Q 하강, Shift 빠르게 이동<br>드론에서는 휠과 두 손가락으로 거리를 조절합니다. 드론에서 8을 누르면 그 자리에서 자유롭게 이동합니다.<br>WASD 객실 이동　드래그 시점 회전<br>G 지도　L 정차역　T 배속　P 일시 정지</p>
+    open('조작 방법',`<p>승객 모드는 열차가 자동으로 운행합니다. 직접 운전에서는 Space로 문을 닫고 잠기면 W로 출발하세요.</p>
+    <p><b>운전대</b><br>W 역행 쪽　S 제동 쪽　N 즉시 중립　B 또는 / 비상제동<br>한 번 누르면 한 칸, 길게 누르면 연속으로 이동합니다. A는 중립 쪽으로 한 칸씩 이동해 N에서 멈춥니다.<br>원핸들　Q 제동 쪽　Z 역행 쪽<br>투핸들　Q 역행 감소　Z 역행 증가<br>쉼표 제동 완해　마침표 제동 증가<br>정차 후 노치를 N에 놓고 ↑·↓로 전진·중립·후진을 선택합니다. 후진은 정차 위치 조정용으로 5 km/h까지 가능합니다.</p>
+    <p>U 전조등　O 안개등　F3 FPS 표시<br>Space 문 열기·닫기　C 운전 전환<br>1 운전실　2 객실　3 창가　4 외부　5 전방<br>6 열차 위치·시각표 (2~8호선)　F ATO 출발·해제<br>7 드론　8 자유 시점　R 위치 초기화<br>←·→ 좌우 보기　Shift + ↑·↓ 위아래 보기<br>운전실 앞뒤 이동은 Page Up·Page Down 또는 Shift + 휠입니다. 드래그로 고개를 돌리고 휠·두 손가락·−/＋로 화각을 조절합니다.</p>
+    <p>드론·자유 시점에서는 WASD 이동, E 상승, Q 하강, Shift 빠르게 이동<br>드론에서는 휠과 두 손가락으로 거리를 조절합니다. 드론에서 8을 누르면 그 자리에서 자유롭게 이동합니다.<br>WASD 승객 모드 객실 이동<br>G 지도　L 정차역　T 배속　P 일시 정지</p>
     <p>ATO 지원 차량에서는 문을 닫고 중립에서 F를 누르면 다음 정차역까지 자동으로 운전합니다. 시간표 운행은 출발 시각까지 기다립니다. F를 다시 누르거나 운전대를 조작하면 해제됩니다. 2호선은 실증 운전을 가정합니다.</p>
     <p>1·4호선에서 절연구간 예고가 뜨면 N으로 타행하고 J로 교류·직류를 전환합니다. 신호 전환 예고는 K로 ATS·ATC를 바꿉니다. 승객 모드에서는 자동으로 전환합니다.</p>
     <p>I를 누르면 회생제동을 개방해 공기제동만 사용합니다. 다시 누르면 회생제동이 복귀합니다. 저속이나 절연구간처럼 회생력이 부족한 때도 공기제동이 보충됩니다.</p>
@@ -225,8 +227,9 @@ async function init(){
       <div class="env-row">
         <label>그래픽<select id="quality"><option value="auto">자동</option><option value="high">높음</option><option value="low">낮음</option></select></label>
         <label>음량 <output>${Math.round(prefs.volume*100)}%</output><input id="volume" type="range" min="0" max="1" step=".01" value="${prefs.volume}"></label>
+        <label title="초당 프레임 수 표시 (F3)">${icon('Activity',18)}FPS 표시 · F3<input id="env-fps" role="switch" type="checkbox" ${prefs.fps?'checked':''}></label>
+        <button type="button" id="install-help" style="margin-top:0" ${standalone()?'hidden':''}>홈 화면에 추가</button>
       </div>
-      <button type="button" id="install-help" ${standalone()?'hidden':''}>홈 화면에 추가</button>
       <div class="env-row env-bottom"><label>제동 보조<input id="env-assist" role="switch" type="checkbox" ${prefs.assist?'checked':''}></label>
       <button id="env-done">완료</button></div>
     </section>`)
@@ -254,8 +257,8 @@ async function init(){
       apply()
     }
     quality.onchange=()=>{prefs.quality=quality.value as Preferences['quality'];apply()}
-    for(const key of [...layers.map(([k])=>k),'assist'] as const){
-      const toggle=$<HTMLInputElement>(key==='assist'?'#env-assist':'#'+key,dialog)
+    for(const key of [...layers.map(([k])=>k),'assist','fps'] as const){
+      const toggle=$<HTMLInputElement>((key==='assist'||key==='fps'?'#env-':'#')+key,dialog)
       toggle.onchange=()=>{prefs[key]=toggle.checked;apply()}
     }
     volume.oninput=()=>{

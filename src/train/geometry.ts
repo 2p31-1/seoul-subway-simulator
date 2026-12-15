@@ -130,6 +130,20 @@ export class CoachMesh {
     this.distant=distant
     this.reversed=reversed
   }
+  /** Only the leading face's white emitters are switchable. Tag this span
+   * while packing so cab lamps, red markers and print slots stay independent. */
+  frontLamps(draw:()=>void){
+    const {style,colors}=this.data.body
+    const start=style.length
+    draw()
+    for(let i=start;i<style.length;i+=4){
+      if(style[i+2]<light[2]||style[i+3]!==0)continue
+      // Red and amber signals have very little green compared with a warm
+      // incandescent headlamp. Test the ratio so vertex shading cancels out.
+      const j=i/4*3
+      if(colors[j+1]>.42*colors[j])style[i+3]=14
+    }
+  }
   build(coatings:Coatings,name:string) {
     const group=new Group()
     group.name=name

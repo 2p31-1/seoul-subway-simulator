@@ -233,11 +233,4 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
       if(x(u)!==0)b.box('rubber',d,x(u),2.3,e*2,5.45,.18,0x0f1316)
     }
   }
-  // The stopping target belongs to the six-car formation, not the
-  // far end of the reserve gates.
-  const target=st.d+c.halfTrain,post=st.side*(e+.36)
-  b.box('steel',target+2.7,post,1.91,.044,1.75,.045,0x625f56)
-  b.box('base',target+2.7,post,2.602,.44,.443,.08,0x262729)
-  b.face(labels.stop,target+2.656,post,2.602,.407,.407,0)
-  for(const s of [-1,1])b.box('light',target+s*.15,0,.01,.96,.008,.087,0xffbd36)
 }

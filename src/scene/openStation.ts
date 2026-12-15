@@ -1,4 +1,5 @@
 import {jayangStation} from './jayang.ts'
+import {indicatorDistance} from './stop-guide.ts'
 import {oksuStation} from './oksu-station.ts'
 import {gyeongwonAccess,gyeongwonHall,gyeongwonStation} from './gyeongwon-station.ts'
 import {gyeongwonExtra} from './gyeongwon-yard.ts'
@@ -50,7 +51,11 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const dobong=b.course.line.code==='K7'&&st.stop.code==='710'
   const jayang=b.course.line.code==='K7'&&st.stop.code==='728'
   const hongdae=b.course.line.code==='Kc'&&st.stop.code==='K314'
-  const headerTrim=hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:
+  // The back of Yongsan platform 3 is Gyeongui–Jungang platform 2.
+  // Keep the mint stripe and omit the Line 1 next-station strip here.
+  const transfer=st.stop.name==='용산'&&b.course.track.han&&s===b.course.dir&&
+    Math.abs(edge-hanLayout(b.course,st.d)!.positions[0]+s*(12-st.edge))<.01
+  const headerTrim=transfer?0x76bdae:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
   const trim=jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:line)
   const metal=hongdae?0x535860:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:labels.warning?0x48494b:labels.korail?0xc6c8c8:0x9b9fa3
@@ -62,15 +67,31 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     for(const h of [.32,.55])b.sweep('base',a,z,[[q,top+h],[q,top+h+.009]],0x787e85)
   }
   b.sweep('steel',a,z,[[x-.128,top+.645],[x-.128,top+.678],[x+.128,top+.678],[x+.128,top+.645]],0x646970)
-  const fixed=(lo:number,hi:number)=>{
-    const count=Math.ceil((hi-lo)/1.68)
+  const display=labels.indicator&&s===st.side&&Math.abs(edge-s*st.edge)<.01?
+    indicatorDistance(b.course,st):undefined
+  const fixed=(lo:number,hi:number,recess=false)=>{
+    if(!recess&&display!==undefined&&lo<display-1.55&&hi>display+.39){
+      fixed(lo,display-1.55)
+      fixed(display-1.55,display+.39,true)
+      fixed(display+.39,hi)
+      return
+    }
+    const count=recess?1:Math.ceil((hi-lo)/1.68)
     for(let j=0;j<count;j++){
       const l=(hi-lo)/count,d=lo+(j+.5)*l
       if(l<.15)continue
       const pane=x-s*.045
       b.box('steel',d-l/2+.04,pane,f+1.13,.125,2.26,.08,metal)
       b.box('base',d,pane,f+.094,.092,.188,l,0x93989c)
-      b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,0x95abb0)
+      if(recess){
+        // Service cutout around the angled cab display. Keep the mullion
+        // clear of its face and the full-height passenger leaves intact.
+        b.box('glass',d,pane,f+.8675,.024,1.345,l-.08,0x95abb0)
+        b.box('glass',d-.377,pane,f+1.878,.024,.676,l-.834,0x95abb0)
+        b.box('steel',hi-.415,pane+s*.36,f+1.879,.044,.676,.754,0x424749)
+        for(const h of [1.54,2.206])b.box('steel',hi-.415,pane+s*.18,f+h,.398,.041,.754,metal)
+        b.box('steel',hi-.046,pane+s*.18,f+1.879,.398,.676,.016,metal)
+      }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,0x95abb0)
       for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,0x222528)
       for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,0x222628)
       b.box('paint',d,pane,f+1.02,.031,kh?.068:.041,l-.11,kh?0xc03526:0x9ebec3)
@@ -119,7 +140,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     for(let j=-1;j<=1;j++)b.box('light',d+j*.141,x,top+.675,.248,.029,.126,j===0?0xd48b39:0x539778)
     // Name strips belong on the passenger side of the door head. Keep
     // the rail side clear for the maintenance covers and pilot lights.
-    if(header&&(headerTrim!==undefined||i%2===0))b.face(header,d,x+s*.132,top+.33,2.22,.37,s*HALF)
+    if(!transfer&&header&&(headerTrim!==undefined||i%2===0))b.face(header,d,x+s*.132,top+.33,2.22,.37,s*HALF)
   })
   fixed(cursor,z)
 }
@@ -422,8 +443,9 @@ function yongsanCeiling(t:number){
 // Yongsan station building 210309806 and islands 458500958/9, 428895606.
 // The ends of the long-distance platforms continue past the headhouse.
 // Their widths follow the tracks, which converge outside the station.
-function yongsanApproaches(b:Batch,st:Platform,origin:number,labels:Signs){
+function yongsanApproaches(b:Batch,st:Platform,origin:number,labels:Signs,split:boolean){
   const c=b.course,dir=c.dir,at=(t:number)=>st.d+t*dir
+  const express=c.track.han?.road==='express'
   const rows=new Map<number,number[]>()
   const island=(off:number,t:number)=>{
     if(!c.track.han)return {q:off===-32?gapAt(c,at(t))/2:origin+off*dir,w:8.62}
@@ -434,7 +456,9 @@ function yongsanApproaches(b:Batch,st:Platform,origin:number,labels:Signs){
       row=[...layout.positions,...hanSiding(c,d).slice(0,-2)].sort((a,b)=>(a-b)*dir)
       rows.set(t,row)
     }
-    const i=(off+32)/8
+    // On Line 1 the two shared platforms and the single face of 6
+    // sit one track farther west than the old paired road sections.
+    const i=(off+32)/8+(split&&off<=0?1:0)+(express?2:0)
     return {q:(row[i]+row[i+1])/2,w:Math.abs(row[i]-row[i+1])-3.38}
   }
   // Project the ends of ways 624089661/2, 458500959/8 and 428895606
@@ -444,6 +468,7 @@ function yongsanApproaches(b:Batch,st:Platform,origin:number,labels:Signs){
     [32,217.1,205.1],[48,217.1,205.1],[64,216.9,211.2]]:
     [16,32,48,64].map(off=>[off,135,135])
   for(const [off,north,south] of ends)for(const s of [-1,1]){
+    if(express&&off===64)continue
     const end=s<0?north:south,from=at(s*103.5),to=at(s*end)
     const a=Math.min(from,to),z=Math.max(from,to)
     const h=off<0?c.line.train.floor-.026:.58
@@ -574,6 +599,7 @@ function yongsanApproaches(b:Batch,st:Platform,origin:number,labels:Signs){
     const top=yongsanCeiling(t)
     b.box('cement',d,mid,top-.18,span-.1,.4,.89,0x878c8d)
     for(const off of [-32,-16,0,16,32,48,64]){
+      if(express&&off===64)continue
       if(off>=16&&off<=48&&t<=125)continue
       const {q}=island(off,t)
       // The two clad piers on the intercity side continue up through
@@ -602,6 +628,7 @@ function yongsanApproaches(b:Batch,st:Platform,origin:number,labels:Signs){
   for(let i=1;i<=4;i++){
     const t=-97-length*i/4,d=at(t+.96)
     for(const off of [-32,-16,16,32,48,64]){
+      if(express&&off===64)continue
       const {q}=island(off,t+.96)
       b.pole('cement',d,q,5.16,.495,11.43,0xc9c7bd)
       if(off>0)b.pole('paint',d,q,2.24,.499,.174,0xb04132)
@@ -616,6 +643,11 @@ function yongsan(b:Batch,st:Platform,labels:Signs,origin:number,f:number){
   // commuter/express platforms, then the intercity and high-speed islands.
   const dir=b.course.dir,mid=st.d
   const jungang=b.course.line.code.startsWith('Kc')
+  const split=!!b.course.track.han&&b.course.track.han.road!=='main'
+  const express=b.course.track.han?.road==='express'
+  // Keep the intercity islands and the mall in the same place whether
+  // the player is using the local pair or the Gyeongin express pair.
+  if(split)origin=hanLayout(b.course,mid)!.positions[4]-10*dir
   if(jungang)origin+=32*dir
   const x=origin+dir*12,span=166
   // Keep facade spandrels coplanar. The railway curves through the building.
@@ -625,7 +657,7 @@ function yongsan(b:Batch,st:Platform,labels:Signs,origin:number,f:number){
     b.block(key,p.x+(d-mid)*frame.dx,p.y,p.z+(d-mid)*frame.dz,w,height,l,color,frame.yaw)
   }
   if(jungang)stationYard(b,st,origin)
-  yongsanApproaches(b,st,origin,labels)
+  yongsanApproaches(b,st,origin,labels,split)
   b.sweep('stone',mid-108,mid+108,[[x-85,-.55,.45],[x+85,-.55,.45]],0x675f55,1.5)
   shell('base',mid,x,7.48,span,1.48,197,0x666865)
   shell('base',mid,x,14.39,span-1,12.55,195,0xb7b9b8)
@@ -649,7 +681,10 @@ function yongsan(b:Batch,st:Platform,labels:Signs,origin:number,f:number){
       b.sweep('steel',mid-96,mid+96,[[q-.054,5.61],[q,5.553],[q+.054,5.61],[q,5.67]],j===0?0x755649:0x696a6e)
     }
   }
-  for(const off of [jungang?0:-32,-16,16,32,48,64]){
+  // The station builder supplies 2/3, 4/5 and 6 on Line 1. Only the
+  // outside Gyeongui–Jungang face and the mainline islands remain.
+  const secondary=express?[-52,16,32,48]:split?[-44,16,32,48,64]:[jungang?0:-32,-16,16,32,48,64]
+  for(const off of secondary){
     const q=origin+off*dir
     const commuter=off<=0
     const w=commuter?8.4:8.62
@@ -677,19 +712,24 @@ function yongsan(b:Batch,st:Platform,labels:Signs,origin:number,f:number){
     for(const k of [-1,1]){
       const edge=q+k*(w*.5-.27)
       const lamp=edge-k*.63
+      if(split&&commuter&&k!==dir){
+        for(const h of [.58,1.19])b.sweep('steel',mid-103,mid+103,[[edge,height+h],[edge,height+h+.056]],0x9da2a4)
+        for(let i=-51;i<=51;i++)b.box('steel',mid+i*2,edge,height+.6,.059,1.2,.059,0x9da2a4)
+        continue
+      }
       b.sweep('paint',mid-103,mid+103,[[edge-.12,height+.015],[edge+.12,height+.015]],0xebbd47)
       b.sweep('lamp',mid-101,mid+101,[[lamp-.066,4.71],[lamp+.066,4.71]],0xdde9ff)
       if(commuter){
         const a=mid-101.5,z=mid+101.5
         b.sweep('glass',a,z,[[edge,f+.14],[edge,f+2.23]],0x8ca2a7)
         b.sweep('base',a,z,[[edge-.1,f+2.9],[edge-.1,f+2.21],[edge+.1,f+2.21],[edge+.1,f+2.9]],0xb4babd)
-        b.sweep('paint',a,z,[[edge+k*.11,f+2.27],[edge+k*.11,f+2.31]],off===-32?0x76bdae:0x194881)
+        b.sweep('paint',a,z,[[edge+k*.11,f+2.27],[edge+k*.11,f+2.31]],off<=-32?0x76bdae:0x194881)
         for(const y of [f+.095,f+2.18])b.sweep('rubber',a,z,[[edge,y-.047],[edge,y+.047]],0x26292b)
         for(let j=-60;j<=60;j++){
           const d=mid+j*1.69
           b.box('base',d,edge,f+1.12,.14,2.25,.097,0x8f9498)
           b.box('rubber',d+.058,edge,f+1.12,.057,2.16,.024,0x282d30)
-          if(!(j%4)&&labels.header)b.face(labels.header,d,edge-k*.112,f+2.5,1.98,.33,-k*HALF)
+          if(!split&&!(j%4)&&labels.header)b.face(labels.header,d,edge-k*.112,f+2.5,1.98,.33,-k*HALF)
         }
       }
     }
@@ -708,7 +748,7 @@ function yongsan(b:Batch,st:Platform,labels:Signs,origin:number,f:number){
   for(const face of [-1,1]){
     const end=mid+face*dir*97.5
     const side=dir*face
-    for(const off of [-32,-16,0,16,32,48,64]){
+    for(const off of split?[-28,-12,4,...secondary]:[-32,-16,0,16,32,48,64]){
       const q=origin+dir*off
       b.pole('base',end,q,3.31,.54,6.8,0xc5c6bd)
       for(const k of [-1,1]){

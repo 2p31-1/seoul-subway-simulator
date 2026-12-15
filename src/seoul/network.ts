@@ -240,7 +240,10 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const eungbong=river!==undefined&&labels[j].code==='K115'
     const platformLength=seobinggo?206:wangsimni?230:eungbong?240:oksu?220:gimpo?200:nine&&labels[j].code==='907'?165:undefined
     if(jangam||dobongsan||terminal||gimpo)siding=undefined
-    const island=jangam||dobongsan?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
+    // Yongsan 3/4 and 5/6 face outwards from their respective track
+    // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
+    const yongsan=name==='용산'&&line.code.startsWith('K1')&&type!=='서울 급행'
+    const island=jangam||dobongsan||yongsan?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
       shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:islands.has(name)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
@@ -372,7 +375,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
-      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:jungnang?4.4:island?9:5.8,...face}
+      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:jungnang?4.4:yongsan?8.7:island?9:5.8,...face}
   })
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)
   if(line.code.startsWith('K1'))fitGuroProfile(line,dir,stops,profile,fast,type)

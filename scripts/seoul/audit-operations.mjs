@@ -9,10 +9,16 @@ import {Dispatch} from '../../src/seoul/dispatch.ts'
 import {Course} from '../../src/course.ts'
 import {Simulation} from '../../src/simulation.ts'
 
+import {loadDynamics} from '../../src/seoul/dynamics.ts'
+
+if(process.argv.includes('--wasm')){
+  const bytes=readFileSync(new URL('../../public/wasm/rail_core.wasm',import.meta.url))
+  if(await loadDynamics(bytes)!=='wasm')throw Error('Unable to load rail_core.wasm')
+}
 const net=seoulNetwork(db)
 const directory=new URL('../../public/data/service/',import.meta.url)
 const ato=process.argv.includes('--ato')
-const prefixes=process.argv.slice(2).filter(p=>p!=='--ato')
+const prefixes=process.argv.slice(2).filter(p=>p!=='--ato'&&p!=='--wasm')
 let n=0,errors=0
 for(const file of readdirSync(directory).filter(f=>f.endsWith('.bin')).sort()){
   if(prefixes.length&&!prefixes.some(p=>file.startsWith(p.slice(0,2))))continue

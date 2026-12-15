@@ -1,4 +1,5 @@
 import {StationBoard} from './board.ts'
+import {stopDisplay,stopGuideState,stopPlate} from './stop-guide.ts'
 import {nineSigns} from './nine-signs.ts'
 import {airportDiagram,columnPlaque,stationPlaque} from './station-plaques.ts'
 import {FrontSide} from 'three'
@@ -62,7 +63,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         // the screen doors. Two-sided frames have a separate face per side.
         const material=kit.material(key)
         material.side=FrontSide
-        if(id==='warning'||id==='lift-name'||id==='arrival-sticker'||jayang&&id==='exterior'
+        if(id==='warning'||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||jayang&&id==='exterior'
           ||(oksu3||ko?.unseo||plaque&&plaque.edge==null)&&(id==='name'||id==='reverse'))material.alphaTest=.48
       }
       return key
@@ -339,13 +340,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     for(let i=0;i<w;i+=5){p.fillStyle='#0006';p.fillRect(i,0,1,h)}
   },korean?1.05:1.8)
   const stopBoard=(p:Ctx,w:number,h:number)=>{
+    if(korean)return stopPlate(p,w,h,st.stop.name,line.train.count,code==='P144-1',korail)
     p.fillStyle='#f4f4e9';p.fillRect(0,0,w,h)
-    if(korean){
-      p.fillStyle='#14161b';p.fillRect(5,5,w-10,h-10)
-      text(p,String(line.train.count),128,101,161,'#fff',206,'center',800,true)
-      text(p,'정차위치',128,214,42,'#ffce39',211)
-      return
-    }
     p.fillStyle='#18202c';p.fillRect(5,5,246,246)
     if(isEnglish()){
       text(p,'停',128,74,119,'#f2f1e9',213)
@@ -353,7 +349,21 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     }else text(p,'停',128,112,166,'#f2f1e9',213)
     p.fillStyle=line.color;p.fillRect(0,214,256,42)
   }
-  const stop=make('stop',256,256,stopBoard,.74)
+  const stop=make('stop',256,korean&&code!=='P144-1'?320:256,stopBoard,.74)
+  const indicator=korean&&code!=='P144-1'&&st.siding!=='bypass'?make('stop-guide',320,248,stopDisplay,1.3):undefined
+  const flashError=korail&&/^K[134]/.test(line.code)
+  const bar=line.code.startsWith('K1')&&code==='135'&&c.dir<0
+  let guideKey=''
+  const updateGuide=(position:number,open:number,elapsed:number)=>{
+    if(!indicator||times&&!times[st.i])return
+    const state=stopGuideState(position-st.d,open,elapsed,flashError,st.half+c.halfTrain)
+    const key=state?state.word+state.distance+state.red+state.dim:''
+    if(key===guideKey||!kit.has(indicator))return
+    const texture=kit.material(indicator).map!,canvas=texture.image as HTMLCanvasElement
+    stopDisplay(canvas.getContext('2d')!,canvas.width,canvas.height,state,bar)
+    texture.needsUpdate=true
+    guideKey=key
+  }
   const refreshLanguage=()=>{
     // Queued signs pick up the current language when first painted.
     if(!kit.has(stop))return
@@ -494,6 +504,6 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   }):undefined
   return {...nine,name,nameFor,plaque,cityGlass,exterior,liftName,warning,store,ads,towerAd,gangnamGuide,updateBoard,
     column,pole,farPole,platform,farPlatform,exit,farExit,waiting,daiso,office,yongsanTransfer,
-    map,led,stop,car,operator,mall,header,farHeader,wayfinding,
+    map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,wayfinding,
     korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

@@ -40,10 +40,10 @@ export const dataBadge=(t:Vehicle)=>`<em class="src ${t.basis}">${basis(t)}</em>
 export const volumeIcon=(muted:boolean)=>icon(muted?'VolumeOff':'Volume2',19)
 export function clockText(t:string){return t.slice(0,5)+'<small>'+t.slice(5)+'</small>'}
 export type Preferences={muted:boolean;volume:number;quality:'auto'|'high'|'low';light:'real'|'day'|'dusk'|'night';assist:boolean;shake:boolean
-  time:string;weather:Weather;terrain:boolean;roads:boolean;cars:boolean;passengers:boolean
+  time:string;weather:Weather;terrain:boolean;roads:boolean;cars:boolean;passengers:boolean;fps:boolean
 }
 export const defaults:Preferences={muted:false,volume:.74,quality:'auto',light:'real',assist:false,shake:true,
-  time:'',weather:'clear',terrain:true,roads:true,cars:true,passengers:true}
+  time:'',weather:'clear',terrain:true,roads:true,cars:true,passengers:true,fps:false}
 export const prefs:Preferences={...defaults}
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('ts:prefs:v1')||'{}'))}catch{}
 if(!validTime(prefs.time))prefs.time=''

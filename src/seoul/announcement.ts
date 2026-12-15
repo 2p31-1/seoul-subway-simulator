@@ -11,13 +11,19 @@ function pronounce(text:string){
   return text.replaceAll('GTX-A','지티엑스 에이').replaceAll('SRT','에스알티').replaceAll('KTX','케이티엑스')
     .replaceAll('4.19','사일구').replace(/[1-9](?=호선|가|터미널)/g,n=>'영일이삼사오육칠팔구'[+n])
 }
-function localVoice(voices:SpeechSynthesisVoice[],lang:string){
-  const prefix=lang.slice(0,2)
-  const preferred=prefix==='ko'?/유나|yuna|sunhi|선히|heami/i:/samantha|aria|jenny/i
-  const locale=(v:SpeechSynthesisVoice)=>v.lang.replace('_','-').toLowerCase()
-  const candidates=voices.filter(v=>locale(v).split('-')[0]===prefix)
-  const score=(v:SpeechSynthesisVoice)=>4*Number(!!v.localService)
-    +2*Number(locale(v)===lang.toLowerCase())+Number(preferred.test(v.name))
+
+type Language='ko-KR'|'en-US'
+const locale=(v:SpeechSynthesisVoice)=>v.lang.replaceAll('_','-')
+const matches=(v:SpeechSynthesisVoice,lang:Language)=>locale(v).split('-')[0].toLowerCase()===lang.slice(0,2)
+const voiceId=(v:SpeechSynthesisVoice)=>v.voiceURI||locale(v).toLowerCase()+'/'+v.name
+function localVoice(voices:SpeechSynthesisVoice[],lang:Language,previous?:SpeechSynthesisVoice){
+  // macOS also advertises novelty voices as en-US. Prefer a narrator
+  // in another English locale ahead of those, including on retry.
+  const preferred=lang==='ko-KR'?/유나|yuna|sunhi|선히|heami/i:/\b(samantha|aria|jenny|daniel|karen|moira|ava|alex)\b/i
+  const candidates=voices.filter(v=>matches(v,lang)
+    &&(!previous||voiceId(v)!==voiceId(previous)))
+  const score=(v:SpeechSynthesisVoice)=>8*Number(!!v.localService)+4*Number(preferred.test(v.name))
+    +2*Number(locale(v).toLowerCase()===lang.toLowerCase())+Number(!!v.default)
   return candidates.sort((a,b)=>score(b)-score(a))[0]??null
 }
 
@@ -56,7 +62,7 @@ export class StationPA {
     this.active=undefined
     if(speaking)this.synth?.cancel()
   }
-  private showCaption(text:string,seconds:number){
+  private showCaption(lang:'ko'|'en',text:string,seconds:number){
     const hud=globalThis.document?.getElementById('heads-up')
     if(!hud)return
     if(!this.caption){
@@ -69,12 +75,33 @@ export class StationPA {
       hud.append(el)
       this.caption=el
     }
-    this.caption.textContent=[this.caption.textContent,text].filter(Boolean).join('\n')
+    // A status region may also be spoken by a screen reader. Don't let
+    // English captions inherit the document's Korean language.
+    const part=document.createElement('span')
+    part.lang=lang
+    part.textContent=text
+    if(this.caption.textContent)this.caption.append('\n')
+    this.caption.append(part)
     clearTimeout(this.captionTimer)
     this.captionTimer=setTimeout(()=>{
       this.caption?.remove()
       this.caption=undefined
     },seconds*1000)
+  }
+  private waitForVoice(lang:Language,delay:number,done:()=>void){
+    // Some browsers publish installed and network voices in separate
+    // events. An unrelated update must not end the wait prematurely.
+    const changed=()=>{if(localVoice(this.synth.getVoices(),lang))ready()}
+    const ready=()=>{
+      if(this.waiting!==changed)return
+      this.synth.removeEventListener('voiceschanged',changed)
+      this.waiting=undefined
+      clearTimeout(this.timer)
+      done()
+    }
+    this.waiting=changed
+    this.synth.addEventListener('voiceschanged',changed)
+    this.timer=setTimeout(ready,delay)
   }
   say(name:EventName,sim:Simulation,volume:number,rate:number){
     if(volume<=0){this.stop();return}
@@ -85,21 +112,24 @@ export class StationPA {
     if(transfer)this.music=transferMusic(this.context,korail,volume,rate)
     const brief=bulletin(name,sim,4)
     const duration=name==='close'?3.6/rate:Math.max(5,9/rate)
-    const speak=(lang:string,retry=false)=>{
+    const speak=(lang:Language,wait=true,previous?:SpeechSynthesisVoice)=>{
       const korean=lang==='ko-KR'
       const next=(failed:boolean)=>{
-        if(failed)this.showCaption(korean?brief.ko:brief.en||'Doors closing.',duration)
-        if(korean&&(en||failed))this.timer=setTimeout(()=>speak('en-US'),failed?0:180/rate)
+        if(failed)this.showCaption(korean?'ko':'en',korean?brief.ko:brief.en||'Doors closing.',duration)
+        if(korean&&(en||failed))this.timer=setTimeout(()=>speak('en-US',!failed),failed?0:180/rate)
       }
       const voices=this.synth.getVoices()
-      const selected=localVoice(voices,lang)
-      // An explicit English-only list can cause some engines to read the
-      // Korean prompt with an English voice and report success.
-      if(voices.length&&!selected)return next(true)
+      const selected=localVoice(voices,lang,previous)
+      // An empty list or a failed voice is not permission to use the
+      // system default. It may read the entire message in another language.
+      if(!selected){
+        if(wait&&typeof this.synth.addEventListener==='function'){
+          return this.waitForVoice(lang,voices.length?250:900,()=>speak(lang,false))
+        }
+        return next(true)
+      }
       const words=korean?pronounce(ko):en||'Doors closing.'
       const line=new SpeechSynthesisUtterance(words)
-      line.lang=lang
-      if(!retry)line.voice=selected
       line.volume=Math.min(1,this.volume*1.35)
       const pace=name==='close'?1.22:lang==='ko-KR'?1:1.03
       line.rate=Math.min(1.85,Math.max(.95,rate*pace))
@@ -113,10 +143,8 @@ export class StationPA {
         if(this.active!==line)return
         clearTimeout(this.timer)
         this.active=undefined
-        // Browser voice lists can include unloaded or unreachable services.
-        // Give the platform language fallback one chance before skipping it.
-        if(failed&&!started&&line.voice&&!retry){
-          this.timer=setTimeout(()=>speak(lang,true),50)
+        if(failed&&!started&&!previous){
+          this.timer=setTimeout(()=>speak(lang,false,selected),50)
           return
         }
         next(failed)
@@ -131,27 +159,20 @@ export class StationPA {
         this.synth.cancel()
         next(true)
       },Math.min(1800,3000/rate))
-      try{this.synth.speak(line)}catch{finish(true)}
+      try{
+        line.lang=locale(selected)
+        line.voice=selected
+        if(!line.voice||!matches(line.voice,lang))return finish(true)
+        this.synth.speak(line)
+      }catch{finish(true)}
     }
     const begin=()=>{
       if(!this.synth||typeof SpeechSynthesisUtterance==='undefined'){
-        this.showCaption([brief.ko,brief.en].filter(Boolean).join('\n'),duration)
+        this.showCaption('ko',brief.ko,duration)
+        if(brief.en)this.showCaption('en',brief.en,duration)
         return
       }
-      const start=()=>speak('ko-KR')
-      if(localVoice(this.synth.getVoices(),'ko-KR')||!this.synth.addEventListener)return start()
-      // Chromium often exposes an empty list on the first user gesture.
-      // Keep the fallback bounded for engines that never emit this event.
-      const ready=()=>{
-        if(this.waiting!==ready)return
-        this.synth.removeEventListener('voiceschanged',ready)
-        this.waiting=undefined
-        clearTimeout(this.timer)
-        start()
-      }
-      this.waiting=ready
-      this.synth.addEventListener('voiceschanged',ready)
-      this.timer=setTimeout(ready,250)
+      speak('ko-KR')
     }
     if(transfer)this.timer=setTimeout(begin,1000*transferLead(rate))
     else begin()

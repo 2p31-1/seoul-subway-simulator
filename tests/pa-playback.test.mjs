@@ -9,7 +9,7 @@ import {transferLead,transferMusic} from '../src/seoul/transfer-music.ts'
 const ride={plan:{line:{code:'K1'}},course:{dir:1,doorSide:()=>1},
   target:{stop:{code:'134',name:'남영',en:'Namyeong'}}}
 
-function environment(t,voices){
+function environment(t,voices,Utterance=class {constructor(text){this.text=text}}){
   t.mock.timers.enable({apis:['setTimeout']})
   const spoken=[],captions=[]
   const synth=voices&&Object.assign(new EventTarget(),{
@@ -17,10 +17,19 @@ function environment(t,voices){
   })
   const globals={
     speechSynthesis:synth,
-    SpeechSynthesisUtterance:class {constructor(text){this.text=text}},
+    SpeechSynthesisUtterance:Utterance,
     document:{
       getElementById:()=>({append:el=>captions.push(el)}),
-      createElement:()=>({style:{},setAttribute(){},remove(){captions.splice(captions.indexOf(this),1)}})
+      createElement:()=>({
+        style:{},children:[],textContent:'',setAttribute(){},
+        append(...parts){
+          for(const part of parts){
+            if(typeof part!=='string')this.children.push(part)
+            this.textContent+=part.textContent??part
+          }
+        },
+        remove(){captions.splice(captions.indexOf(this),1)}
+      })
     }
   }
   for(const [key,value] of Object.entries(globals)){
@@ -52,6 +61,105 @@ test('a silent or missing engine preserves the station and exit in both language
   assert.match(captions[0].textContent,/남영역.*오른쪽.*\nNamyeong.*right/)
   t.mock.timers.tick(9100)
   assert.equal(captions.length,0)
+})
+test('a permanently empty voice list never invokes the platform default',t=>{
+  const {pa,spoken,captions}=environment(t,[])
+  pa.say('approach',ride,1,1)
+  t.mock.timers.tick(950)
+  assert.deepEqual(spoken,[])
+  assert.match(captions[0].textContent,/남영역.*오른쪽.*\nNamyeong.*right/)
+  assert.deepEqual(captions[0].children.map(el=>el.lang),['ko','en'])
+})
+test('a Korean-only system captions English, including when an English voice disappears',t=>{
+  const ko={lang:'ko-KR',name:'유나',default:true}
+  const voices=[ko,{lang:'en-US',name:'Samantha'}]
+  const {pa,spoken,captions}=environment(t,voices)
+  pa.say('approach',ride,1,1)
+  voices.pop()
+  spoken[0].onend()
+  t.mock.timers.tick(180)
+  t.mock.timers.tick(250)
+  assert.deepEqual(spoken.map(u=>u.voice),[ko])
+  assert.match(captions[0].textContent,/Namyeong.*right/)
+  assert.equal(captions[0].children[0].lang,'en')
+})
+test('a late British English voice can read a departure without changing the Korean voice',t=>{
+  const ko={lang:'ko_KR',name:'유나',default:true}
+  const en={lang:'en_GB',name:'Daniel'}
+  const voices=[ko]
+  const {pa,spoken,synth,captions}=environment(t,voices)
+  const current={}
+  pa.say('depart',{...ride,current,calls:[current],final:{stop:{name:'인천',en:'Incheon'}}},1,1)
+  spoken[0].onend()
+  t.mock.timers.tick(200)
+  voices.push({lang:'ja-JP',name:'Kyoko'})
+  synth.dispatchEvent(new Event('voiceschanged'))
+  assert.equal(spoken.length,1)
+  voices.push(en)
+  synth.dispatchEvent(new Event('voiceschanged'))
+  assert.deepEqual(spoken.map(u=>u.voice),[ko,en])
+  assert.deepEqual(spoken.map(u=>u.lang),['ko-KR','en-GB'])
+  assert.match(spoken[1].text,/bound for Incheon/)
+  assert.doesNotMatch(spoken[1].text,/\p{Script=Hangul}/u)
+  spoken[1].onend()
+  t.mock.timers.tick(2000)
+  assert.deepEqual(captions,[])
+})
+test('an English failure retries only another English voice and then switches to subtitles',t=>{
+  const ko={lang:'ko-KR',name:'기본',default:true,localService:true}
+  const us={lang:'en-US',name:'Samantha',voiceURI:'v1',localService:true}
+  const au={lang:'en-AU',name:'Karen',voiceURI:'v2',localService:true}
+  const {pa,spoken,captions}=environment(t,[ko,us,{...us},au])
+  pa.say('approach',ride,1,1)
+  spoken[0].onend()
+  t.mock.timers.tick(181)
+  spoken[1].onerror()
+  t.mock.timers.tick(51)
+  assert.deepEqual(spoken.map(u=>u.voice),[ko,us,au])
+  assert.equal(spoken[2].lang,'en-AU')
+  assert.equal(spoken[2].text,spoken[1].text)
+  spoken[2].onerror()
+  t.mock.timers.tick(600)
+  assert.equal(spoken.length,3)
+  assert.match(captions[0].textContent,/Namyeong.*right/)
+})
+test('failure of the sole English voice never issues an unvoiced retry',t=>{
+  const {pa,spoken,captions}=environment(t,[{lang:'ko-KR',name:'유나'},{lang:'en-US',name:'Samantha'}])
+  pa.say('approach',ride,1,1)
+  spoken[0].onend()
+  t.mock.timers.tick(181)
+  spoken[1].onerror()
+  t.mock.timers.tick(600)
+  assert.equal(spoken.length,2)
+  assert.match(captions[0].textContent,/Namyeong.*right/)
+})
+test('a browser that silently substitutes its Korean default is not sent the English prompt',t=>{
+  const ko={lang:'ko-KR',name:'유나'}
+  class FixedVoice {
+    constructor(text){this.text=text}
+    set voice(value){}
+    get voice(){return ko}
+  }
+  const {pa,spoken,captions}=environment(t,[ko,{lang:'en-US',name:'Samantha'}],FixedVoice)
+  pa.say('approach',ride,1,1)
+  spoken[0].onend()
+  t.mock.timers.tick(180)
+  t.mock.timers.tick(50)
+  assert.equal(spoken.length,1)
+  assert.match(captions[0].textContent,/Namyeong.*right/)
+})
+test('mute cancels a pending English voice lookup as well as speech',t=>{
+  const voices=[{lang:'ko-KR',name:'유나'}]
+  const {pa,spoken,captions,synth}=environment(t,voices)
+  pa.say('approach',ride,1,1)
+  spoken[0].onend()
+  t.mock.timers.tick(181)
+  pa.setVolume(0)
+  voices.push({lang:'en-US',name:'Samantha'})
+  synth.dispatchEvent(new Event('voiceschanged'))
+  t.mock.timers.tick(600)
+  assert.deepEqual(captions,[])
+  assert.equal(spoken.length,1)
 })
 test('a voice that never starts cannot block the other language or replay a cancelled utterance',t=>{
   const {pa,spoken,captions}=environment(t,[{lang:'ko-KR',name:'유나'},{lang:'en-US',name:'Samantha'}])

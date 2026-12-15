@@ -306,7 +306,14 @@ const shading=`
   float atDoor=abs(mod(vCar.z-railBays.x+.5*railBays.y,railBays.y)-.5*railBays.y);
   float seatShadow=smoothstep(railBays.z-.02,railBays.z+.27,atDoor);
   float cabinY=vCar.y-railSize.y;
-  if(abs(coat-8.0)<.25 || abs(coat-10.0)<.25) {
+  if(abs(coat-14.0)<.25){
+    // The existing optical group carries both the white beam and the
+    // simulator's softer amber fog beam. Leave a dark reflector when off.
+    vec3 beam=warm*lumen*railHeadlamps.x;
+    // Cap the auxiliary beam so even high-output LED clusters retain colour.
+    beam+=vec3(1.,.67,.29)*min(1.38,.56*lumen)*railHeadlamps.y;
+    outgoingLight=outgoingLight*.16+diffuseColor.rgb*beam;
+  } else if(abs(coat-8.0)<.25 || abs(coat-10.0)<.25) {
     float door=(vCar.x<0.0)!=(coat>9.5)?railDoors.x:railDoors.y;
     float closing=step(.01,door)*step(door,.985);
     float on=step(.01,door)*(1.0-closing*.81*step(0.0,sin(railMotion.x*18.85)));
@@ -629,7 +636,13 @@ const glazing=`
     float radius=length(local);
     float blur=exp(-radius*radius*43.0)+.26*exp(-radius*radius*14.0);
     float angle=clamp(dot(n,eye),-1.0,1.0);
-    outgoingLight=marker?vec3(1.25,.004,.002):vec3(1.28,1.23,1.14);
+    outgoingLight=vec3(1.25,.004,.002);
+    if(!marker){
+      float mainGlow=railHeadlamps.x*blur;
+      float fogGlow=railHeadlamps.y*.69*exp(-radius*radius*17.);
+      blur=mainGlow+fogGlow;
+      outgoingLight=mix(vec3(1.28,1.23,1.14),vec3(1.22,.79,.33),fogGlow/max(.0001,blur));
+    }
     diffuseColor.a=blur*mix(.55,.054,daylight)*(.3+.7*angle*angle);
   }else if(vRail.w>12.5){
     // Printed privacy dots on the seat-end acrylic. Their pitch is in metres.
@@ -648,6 +661,7 @@ const glazing=`
 
 export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
   const doors=new Vector2()
+  const headlamps=new Vector2(1,0)
   const plug=spec.code==='Ko'?spec.doorWidth+.039:0
   const size=new Vector4(spec.width/2,spec.floor,spec.length/2,spec.height)
   const bays=new Vector4(spec.doors[0],spec.doors[1]-spec.doors[0],spec.doorWidth/2,0)
@@ -685,6 +699,7 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
     m.customProgramCacheKey=()=> 'rail-v3-'+key
     m.onBeforeCompile=shader=>{
       shader.uniforms.railDoors={value:doors}
+      shader.uniforms.railHeadlamps={value:headlamps}
       shader.uniforms.railNoise={value:grain}
       shader.uniforms.railSize={value:size}
       shader.uniforms.railBays={value:bays}
@@ -729,6 +744,7 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
         uniform vec4 railBays;
         uniform vec4 railMotion;
         uniform vec2 railDoors;
+        uniform vec2 railHeadlamps;
         uniform vec3 railSeat;
         uniform vec2 railFloor;
         uniform float railCloth;
@@ -749,7 +765,7 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
         .replace('#include <opaque_fragment>',(key==='body'?shading:key==='glass'?glazing:labels)+'\n#include <opaque_fragment>')
     }
   }
-  return {coatings,doors,bays,motion,depth,dispose:()=>{
+  return {coatings,doors,headlamps,bays,motion,depth,dispose:()=>{
     depth.dispose()
     grain.dispose()
     atlas.dispose()

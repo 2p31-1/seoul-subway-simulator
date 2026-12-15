@@ -1,6 +1,7 @@
+import {dynamics} from './seoul/dynamics.ts'
 import {clamp, destIndex, mix, progressAt, type Journey, type Vehicle} from './lines.ts'
 import type {Course,Platform} from './course.ts'
-import {ChangeoverState} from './seoul/changeover.ts'
+import {changeoverSections,ChangeoverState} from './seoul/changeover.ts'
 import {BrakeBlend} from './seoul/brake-blend.ts'
 import {terminalSystem} from './seoul/terminal.ts'
 import {bufferStop} from './scene/buffer-stop.ts'
@@ -16,6 +17,7 @@ export type Result={name:string;error:number;corrected:boolean;time:number;maxSp
 export const notchLabel=(n:number)=>n===-9?'非常':n<0?'B'+(-n):n>0?'P'+n:'N'
 export const smooth=(t:number)=>.5-.5*Math.cos(clamp(t,0,1)*Math.PI)
 export const arrivalWindow=1.25
+export const reverseSpeed=5/3.6
 
 /** All integration is in SI units. Longitudinal position is the middle of the formation. */
 export class Simulation {
@@ -27,6 +29,9 @@ export class Simulation {
   speed=0
   accel=0
   notch=0
+  reverser:1|0|-1=1
+  headlight=true
+  foglight=false
   doors=1
   dwell=5
   environmentStart=Date.now()
@@ -77,8 +82,25 @@ export class Simulation {
     return /^K[256789abegjklmnp]/.test(this.plan.line.code)
   }
   get canDispatch(){
-    return this.mode==='drive'&&this.atoAvailable&&this.phase==='closed'&&
+    return this.mode==='drive'&&this.reverser===1&&this.atoAvailable&&this.phase==='closed'&&
       !this.doors&&!this.notch&&!this.speed&&this.current.index<this.final.index
+  }
+  get atReverseBoundary(){return this.reverser===-1&&this.position<=this.reverseBoundary}
+  moveReverser(direction:1|-1):boolean{
+    if(!this.brakes||this.mode!=='drive'||this.ato||this.derailment||this.phase==='end'||
+       this.speed!==0||this.notch!==0||this.towing||(direction!==1&&direction!==-1))return false
+    const next=this.reverser+direction
+    if(next!==1&&next!==0&&next!==-1)return false
+    this.reverser=next
+    if(next===-1){
+      // A correction stays on this leg, on the same side of any completed
+      // changeover. An overrun can back up only to the missed stop.
+      this.reverseBoundary=this.phase==='missed'?this.target.d:this.current.d
+      if(this.changeover)for(const section of changeoverSections(this.course)){
+        if(section.end<=this.position)this.reverseBoundary=Math.max(this.reverseBoundary,section.end)
+      }
+    }
+    return true
   }
   operateATO(){
     if(this.ato){this.setNotch(0);return}
@@ -102,6 +124,7 @@ export class Simulation {
   private followError=0
   private referenceHold=false
   private towing=false
+  private reverseBoundary=0
   following=false
   followEnabled=true
   referenceAge=0
@@ -211,7 +234,8 @@ export class Simulation {
     this.announcer=false;this.legTime=this.elapsed;this.manual=this.mode==='drive'&&!this.ato
   }
   switchMode(){
-    if(this.derailment)return
+    if(this.derailment||(this.reverser===-1&&this.speed>0))return
+    this.reverser=1
     this.ato=false;this.autoBraking=false;this.derailRisk=0;this.terminalBrake=false
     this.mode=this.mode==='ride'?'drive':'ride'
     this.changeover?.update(this.position,this.mode==='ride')
@@ -224,11 +248,13 @@ export class Simulation {
     this.events('change')
   }
   setNotch(n:number){
-    if(this.mode==='ride'||(this.phase!=='closed'&&this.phase!=='driving'))return
+    const missed=this.phase==='missed'&&!!this.brakes
+    if(this.mode==='ride'||(this.phase!=='closed'&&this.phase!=='driving'&&!missed))return
     if(this.ato){this.ato=false;this.autoBraking=false}
     if(n<=0)this.towing=false
+    if(n>0&&(this.reverser===0||(missed&&this.reverser!==-1)||this.atReverseBoundary))return
     if(n>0&&this.changeover?.tractionBlocked){
-      if(this.changeover.neutral&&!this.changeover.canSwitchPower&&this.speed<.04){
+      if(this.reverser===1&&this.changeover.neutral&&!this.changeover.canSwitchPower&&this.speed<.04){
         this.towing=true
         this.notch=0
       }
@@ -236,6 +262,10 @@ export class Simulation {
     }
     this.notch=clamp(Math.round(n),-9,5)
     if(this.phase==='closed'&&this.notch>0)this.depart()
+    if(missed&&this.notch>0){
+      this.corrected=true
+      this.setStage('driving')
+    }
     this.updateBrakes(0)
     if(this.notch===-9)this.events('brake')
   }
@@ -250,6 +280,7 @@ export class Simulation {
     }
   }
   recover(){
+    if(this.reverser===-1&&this.speed>0)return
     if(this.phase==='missed'||(this.phase==='driving'&&this.speed<.025&&Math.abs(this.remaining)<20)){
       this.corrected=true
       this.arrive()
@@ -264,6 +295,7 @@ export class Simulation {
     this.speed=0;this.accel=0;this.notch=0;this.position=this.target.d
     this.changeover?.update(this.position,this.mode==='ride')
     this.current=this.target;this.target=this.nextStop()
+    this.reverseBoundary=this.current.d
     this.autoBraking=false;this.overLimit=false
     this.setStage('stopped');this.events('arrival')
   }
@@ -310,6 +342,33 @@ export class Simulation {
     this.accel=sliding?-3*start*rest**2/incident.duration:0
     incident.elapsed=elapsed
     if(elapsed>=incident.duration)this.setStage('end')
+  }
+  // Keep speed, brake blending and odometry unsigned. Only the direction
+  // of motion and the gradient change when backing up on the same track.
+  private reverseStep(dt:number,a:number){
+    const v=this.speed,room=Math.max(0,this.position-this.reverseBoundary)
+    const jerk=this.notch===-9?6:2.9
+    this.accel=dynamics.slew(this.accel,a,dt,jerk)
+    const limit=Math.min(reverseSpeed,Math.sqrt(1.6*room))
+    this.speed=dynamics.velocity(v,this.accel,dt,limit)
+    if(v<.005&&this.notch<=0)this.speed=0
+    this.accel=(this.speed-v)/dt
+    this.autoBraking=this.speed===limit&&this.accel<0
+    this.overLimit=false
+    this.terminalBrake=false
+    this.derailRisk=Math.max(0,this.derailRisk-dt*.75)
+    const dx=Math.min(room,dynamics.travel(v,this.speed,dt))
+    this.position-=dx;this.distanceTravelled+=dx
+    this.changeover?.update(this.position,false)
+    this.maximum=Math.max(this.maximum,this.velocity)
+    if(this.atReverseBoundary){
+      this.speed=0;this.accel=0;this.autoBraking=false
+      if(this.notch>0)this.notch=0
+    }
+    if(this.corrected&&!this.speed&&this.notch<=0){
+      if(this.remaining>=-arrivalWindow)this.arrive()
+      else this.setStage('missed')
+    }
   }
   /** Pass fixed or variable dt in seconds. Substeps avoid frame-rate dependent braking. */
   step(dt:number){
@@ -360,6 +419,13 @@ export class Simulation {
         return
     }
     const v=this.speed, line=this.course.line, grade=this.course.grade(this.position)
+    const signedGrade=this.reverser===-1?-grade:grade
+    const power=dynamics.traction(v,line.accel)
+    const service=line.brake/3.6
+    const drag=dynamics.resistance(v)
+    const rolling=dynamics.rolling(v,signedGrade)
+    let a=dynamics.acceleration(v,signedGrade,line.accel,line.brake,this.notch)
+    if(this.reverser===-1)return this.reverseStep(dt,a)
     const maximum=this.reference/3.6, dist=this.remaining
     // Reserve time for the final service brake, without exceeding the
     // curve or speed limit when the train is late.
@@ -369,11 +435,6 @@ export class Simulation {
     const target=auto&&seconds>0?Math.min(maximum,Math.max(3.5,dist/seconds)):
       this.following&&auto&&dist>v*v/1.24+30?
       clamp(maximum+this.followError/17,Math.min(4.4,maximum),maximum):maximum
-    const power=line.accel/3.6*Math.min(1,11/(v||1))
-    const service=line.brake/3.6
-    const drag=.014+.000086*v*v
-    const rolling=-drag-grade*9.806
-    let a=this.notch>0?power*this.notch/5+rolling:this.notch===-9?-1.31+rolling:this.notch*service/8+rolling
     const approach=dist<Math.max(1.3,(v*v)/(2*.665)+v*.14)
     this.autoBraking=false
     this.overLimit=v*3.6>this.lineSpeed+1
@@ -425,16 +486,16 @@ export class Simulation {
       else this.accel=Math.min(this.accel,rolling)
     }
     if(this.terminalBrake||((auto||this.driverAssist)&&approach&&dist<12)) this.accel=a
-    else this.accel+=clamp(a-this.accel,-jerk*dt,jerk*dt)
+    else this.accel=dynamics.slew(this.accel,a,dt,jerk)
     if(v<.005&&this.notch<=0&&!auto&&this.accel<0)this.accel=0
-    this.speed=clamp(v+this.accel*dt,0,(line.max+5)/3.6)
+    this.speed=dynamics.velocity(v,this.accel,dt,(line.max+5)/3.6)
     if(!auto&&!this.towing&&this.notch<=0&&v<.005)this.speed=0
-    const dx=(v+this.speed)*.5*dt
+    const dx=dynamics.travel(v,this.speed,dt)
     this.position+=dx;this.distanceTravelled+=dx
     change?.update(this.position,auto)
     if(!change?.neutral)this.towing=false
     else if(this.towing)change.notice='절연구간 · 구원 이동'
-    else if(this.speed<.04&&!change.canSwitchPower)change.notice='절연구간 정지 · ↑ 구원'
+    else if(this.speed<.04&&!change.canSwitchPower)change.notice='절연구간 정지 · W 구원'
     if(change?.tractionBlocked&&this.notch>0)this.notch=0
     this.maximum=Math.max(this.maximum,this.velocity)
     if(this.brakes&&!auto){

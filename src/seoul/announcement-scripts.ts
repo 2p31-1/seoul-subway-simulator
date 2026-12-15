@@ -10,8 +10,11 @@ import {boardable} from './network.ts'
 type Pair=[ko:string,en:string]
 type Stop=Simulation['target']['stop']
 const withStation=(name:string)=>name.endsWith('역')?name:name+'역'
-const englishName=(name:string)=>name.replace("Int'l",'International').replace('Incheon Airport Terminal','Incheon International Airport Terminal')
-  .replace(/Univ\.(?=\s|$)/g,'University')
+// Expand map abbreviations before both the destination and stop scripts
+// reach an English synthesizer. Some engines spell out “Nat'l” literally.
+const englishName=(name:string)=>name.replace(/Int['’]l/g,'International').replace(/Nat['’]l/g,'National')
+  .replace('Incheon Airport Terminal','Incheon International Airport Terminal')
+  .replace(/Univ\.(?=\s|$)/g,'University').replaceAll('·',', ')
 const railTerminals=new Set(['서울역','용산','영등포','청량리','수원','광명','아산','평택지제','수서','상봉','행신'])
 const regularTrains=new Set(['평택','천안','온양온천','안양'])
 const aliases:Record<string,Pair>={

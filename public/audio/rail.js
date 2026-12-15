@@ -1,5 +1,5 @@
 // Shared by the AudioWorklet, compatibility playback and offline audition.
-// Korean traction and door sound references are in docs/seoul-audio.md.
+// Korean sound references are in docs/seoul-audio.md and docs/traction.md.
 
 // Sound-design parameters by fleet: effective rolling diameter, gear ratio,
 // electrical cycles/rev, two inverter bands, transition speed, mechanical
@@ -34,27 +34,42 @@ const STOCK = {
 // Approximate audible ridges in the recordings. The speed axis is inferred,
 // not a measured inverter map. Each row gives m/s, two simultaneous pitches
 // in Hz, the upper voice's share, and optionally its pitch in regeneration.
-// Closely spaced points let a new rising band take over at a lower pitch.
+// Closely spaced points mark a change of pulse pattern. Both ridges are
+// audible during the exchange, without a rapid downward glissando.
 const seoulBands = {
   '312025': [[0,210,1300,.84,1400],[6,560,1300,.74,1400],[10,950,1300,.63,1400],
     [15,1380,1690,.33,1610],[22,880,1860,.16]],
   '312014': [[0,170,1332,.81],[6,540,1332,.72],[8,742,1520,.64],
     [10,942,1762,.56],[12,1130,1998,.44],[20,810,2180,.2]],
-  '311047': [[0,665,735,.55],[2.5,630,770,.56],[2.7,191,535,.84],
-    [5.2,221,962,.67],[5.4,228,580,.66],[9.6,375,750,.49],
+  '311047': [[0,665,735,.55],[2.5,630,770,.56],[2.7,212,535,.58],
+    [3.5,266,685,.39],[4.3,328,832,.47],[5.2,390,962,.55],[5.4,228,580,.33],[9.6,375,750,.49],
     [11,424,850,.42],[11.2,430,595,.6],[19,710,1030,.3]],
-  '5111': [[0,655,732,.61],[2,620,780,.57],[2.2,210,552,.8],[4.6,247,830,.74],
-    [4.8,250,600,.73],[6.6,306,795,.63],[6.8,312,590,.72],[9.4,445,768,.48],
+  '5111': [[0,655,732,.61],[2,620,780,.57],[2.2,210,552,.8],[4.6,332,830,.66],
+    [4.8,200,600,.53],[6.6,263,795,.61],[6.8,295,590,.55],[9.4,384,768,.48],
     [11.6,522,850,.43],[17,745,995,.44],[25,1055,1185,.36]],
   K2:[[0,155,1112,.78],[3.5,560,1112,.65],[5.2,792,1112,.59],[7,1064,1112,.36],
     [7.3,325,1112,.55],[16,742,1680,.26]],
+  // Sinjeong D245 and Seongsu 258 both report K2 to the mixer. The
+  // former has a narrow 1.6 kHz group on both acceleration and braking.
+  '2045':[[0,150,1600,.64],[3,318,1600,.46],[4,419,1600,.38],[5,526,1600,.34],
+    [6,625,1600,.32],[6.8,720,1600,.24],[7,288,1600,.22],[8,310,1600,.16],
+    [10,379,1310,.13],[12,478,1380,.13],[16,548,1420,.1],[20,664,1330,.09]],
+  '2058':[[0,130,1111,.71],[2,401,1111,.62],[3.6,592,1111,.39],[4.5,701,1111,.36],
+    [5.4,801,1111,.32],[5.6,269,1111,.38],[7,306,1175,.25],[8,338,1113,.23],
+    [10,400,1219,.21],[16,667,1610,.17]],
   K3:[[0,130,1112,.72],[3,476,1112,.62],[5.5,808,1112,.56],[9.7,1340,1630,.31],
     [15,1610,1900,.19]],
   K4:[[0,360,1216,.78],[4,444,1216,.6],[5.6,528,1056,.45],[10.6,700,1400,.29],[17,940,1880,.19]],
   K5:[[0,70,184,.33],[4,248,632,.41],[5.6,316,792,.38],[9.8,476,1190,.27],[19,812,2030,.15]],
   K6:[[0,350,320,.64],[2,330,522,.79],[4,310,800,.73],[7,576,800,.69],[9,750,1078,.47],[17,1320,1700,.2]],
-  K7:[[0,180,315,.66],[3,428,890,.7],[4,572,1090,.56],[8,1125,1540,.28],[15,1450,1810,.2]],
-  K8:[[0,455,1130,.63],[2,532,1218,.63],[4,570,1292,.61],[5.7,598,1305,.53],[7,565,1305,.43],[15,1070,1720,.3]],
+  // Second-batch 762 and 817. In each the rising 1.2–1.4 kHz group
+  // gives way to a quieter rising tone around 0.8 kHz.
+  K7:[[0,350,1125,.64],[2,409,1203,.68],[4,447,1266,.7],[5,501,1304,.56],
+    [5.8,629,1358,.36],[6,643,780,.33],[6.8,649,806,.36],[7,360,824,.44],
+    [8,385,866,.45],[10,389,1050,.36],[15,648,1240,.23]],
+  K8:[[0,455,1123,.61],[1,510,1168,.61],[2,566,1263,.59],[3,572,1268,.62],
+    [4,574,1298,.63],[5,575,1310,.38],[5.2,574,749,.31],[6,573,774,.32],
+    [7,568,828,.4],[7.2,363,839,.43],[8,366,860,.44],[11,399,1112,.37],[15,658,1290,.23]],
   K9:[[0,124,1110,.77],[3.4,522,1110,.63],[5,745,1110,.54],[8.3,1188,1330,.34],[13.3,1722,1850,.18]],
   Ka:[[0,150,1130,.63],[2,335,1185,.56],[4,562,1277,.54],[6,777,1375,.51],
     [8,980,1550,.44],[10,1185,1890,.33]],
@@ -89,16 +104,6 @@ const seoulBands = {
   Kp:[[0,410,1140,.65],[4,566,1106,.65],[8,644,1084,.61],[11,704,1064,.57]],
 }
 
-function updateBands(mixer, speed, regen) {
-  const bands = mixer.bands
-  let i = 1
-  while (i < bands.length-1 && speed > bands[i][0]) i++
-  const a = bands[i-1], b = bands[i]
-  const t = unit((speed-a[0])/(b[0]-a[0]))
-  mixer.lowerHz = smooth(a[1],b[1],t)
-  mixer.upperHz = smooth(smooth(a[2],a[4]??a[2],regen),smooth(b[2],b[4]??b[2],regen),t)
-  mixer.upperShare = smooth(a[3],b[3],t)
-}
 const TAU = 2 * Math.PI
 const wave = new Float32Array(16384)
 for (let i = 0; i < wave.length; i++) wave[i] = Math.sin(TAU * i / wave.length)
@@ -107,6 +112,174 @@ const unit = x => x <= 0 ? 0 : x >= 1 ? 1 : x
 const ramp = (a, b, x) => { const t = unit((x-a)/(b-a)); return t*t*(3-2*t) }
 const smooth = (a, b, t) => a + (b-a)*t
 const saturate = x => Math.abs(x) < .7 ? x : Math.sign(x) * (.7 + .23 * (1 - Math.exp((.7 - Math.abs(x)) / .23)))
+
+// Audible magnetic force components rather than a square-wave inverter
+// output. Each ridge has two phase accumulators so a pulse-pattern change
+// can release the old tone while the new one starts, in either direction.
+class Ridge {
+  constructor(rows, column, rate, spread) {
+    this.hz = rows.map(row => row[column] ?? row[2])
+    this.slots = [0]
+    for (let i=1; i<rows.length; i++) {
+      const jump = rows[i][0]-rows[i-1][0] < .31 && Math.abs(this.hz[i]-this.hz[i-1]) > 90
+      this.slots.push(this.slots[i-1] ^ Number(jump))
+    }
+    this.voices = [0,.31].map(phase => ({phase, step:0, pitch:0, gain:0, level:0}))
+    this.inv = 1/rate
+    this.spread = spread
+    this.slew = 1 - Math.exp(-this.inv/.008)
+    this.fade = 1 - Math.exp(-this.inv/.018)
+    this.quadrature = this.odd = 0
+  }
+  set(i, t, gain, extension) {
+    const first = this.voices[this.slots[i-1]], second = this.voices[this.slots[i]]
+    if (first === second) {
+      first.pitch = (smooth(this.hz[i-1],this.hz[i],t) + extension)*this.inv
+      first.level = gain
+      this.voices[1-this.slots[i]].level = 0
+    } else {
+      first.pitch = this.hz[i-1]*this.inv
+      second.pitch = this.hz[i]*this.inv
+      first.level = gain*Math.sqrt(1-t)
+      second.level = gain*Math.sqrt(t)
+    }
+  }
+  sample(flutter, pwm) {
+    let tone = 0, quad = 0, odd = 0
+    for (let j=0;j<2;j++) {
+      const v = this.voices[j]
+      if (v.gain < .00001) {
+        if (!v.level) continue
+        v.step = v.pitch
+      }
+      v.gain += this.fade*(v.level-v.gain)
+      v.step += this.slew*(v.pitch-v.step)
+      v.phase += v.step*(1+this.spread*flutter)
+      // The measured centre represents 2fc. Wrap after two periods to
+      // keep the odd components at fc and 3fc phase-continuous.
+      if (v.phase >= 2) v.phase -= 2
+      tone += v.gain*sin(v.phase)
+      if (pwm) {
+        quad += v.gain*sin(v.phase+.25)
+        odd += v.gain*(pwm.first*sin(.5*v.phase)+pwm.third*sin(1.5*v.phase))
+      }
+    }
+    this.quadrature = quad
+    this.odd = odd
+    return tone
+  }
+}
+
+// A centred bipolar pulse with duty d has coefficient 4 sin(nπd)/(πn).
+// Project the three phases at the peak of the third electrical order:
+// their relative currents are +½, +½, -1. Keep just the audible odd
+// carrier groups. The measured centre and its sidebands supply order 2.
+function pulseGroup(n, depth) {
+  const w = Math.PI*n
+  return 8/(3*w)*(Math.sin(w*(.5+.25*depth))-Math.sin(w*(.5-.5*depth)))
+}
+
+// Unit-peak bandpass for a damped mechanical mode. Keeping the centre
+// fixed lets rising electrical and tooth orders excite it only in passing.
+class BodyMode {
+  constructor(rate, hz, q) {
+    const w = TAU*hz/rate, alpha = Math.sin(w)/(2*q)
+    this.a = 2*Math.cos(w)/(1+alpha)
+    this.b = (alpha-1)/(1+alpha)
+    this.c = alpha/(1+alpha)
+    this.x = this.xx = this.y = this.yy = 0
+  }
+  sample(x) {
+    const y = this.c*(x-this.xx)+this.a*this.y+this.b*this.yy
+    this.xx = this.x
+    this.x = x
+    this.yy = this.y
+    return this.y = y
+  }
+}
+
+class SeoulDrive {
+  constructor(mixer,key) {
+    const {rate} = mixer
+    const bands = this.rows = seoulBands[key]
+    this.stepped = key==='311047' || key==='5111'
+    this.synchronous = key==='K5'
+    this.end = key==='Ko' ? 56 : Math.max(20,bands.at(-1)[0]+4)
+    // Relative levels of the narrow upper ridge against the broadband
+    // background in the reference clips. The 312025 braking tone is
+    // more prominent than its power tone.
+    this.field = key==='5111' ? .043 : mixer.code==='K2' ? .039 : .027
+    this.upperLevel = key==='312025' ? .61 : key==='312014' ? .58 : key==='311047' ? .79 : 1
+    const spread = key==='K2' || key==='Kk' ? .78 : key==='K9' ? .32
+      : key==='2058' ? .074 : key==='2045' ? .045 : .021
+    this.lower = new Ridge(bands,1,rate,this.stepped ? .06 : .12)
+    this.upper = new Ridge(bands,2,rate,spread)
+    // Some recordings contain a distinct regenerative carrier. Don't
+    // sweep through the intervening frequencies on a notch change.
+    this.braking = bands.some(row=>row[4]) ? new Ridge(bands,4,rate,spread) : null
+    this.frame = new BodyMode(rate,this.stepped ? 242 : 173,3.2)
+    this.cover = new BodyMode(rate,this.synchronous ? 436 : 684,4.6)
+    this.fade = 1-Math.exp(-1/(rate*.026))
+    this.color = 1-Math.exp(-48/rate)
+    this.load = this.gain = this.far = this.first = this.third = 0
+  }
+  prepare(mixer, power, braking, converter) {
+    const {speed} = mixer
+    const rows = this.rows
+    let i = 1
+    while (i < rows.length-1 && speed > rows[i][0]) i++
+    const a = rows[i-1], b = rows[i]
+    const t = unit((speed-a[0])/(b[0]-a[0]))
+    const share = smooth(a[3],b[3],t)
+    // Fade the measured low-speed pattern into rotation-locked orders.
+    // Never hold the last measured pitch indefinitely at line speed.
+    const tail = 1-ramp(.5*this.end,this.end,speed)
+    const extension = Math.max(0,speed-b[0])
+    const drive = unit(power)*ramp(.01,.53,speed)
+    const brake = unit(braking)*ramp(.7,2.2,speed)
+    const total = unit(drive+.88*brake)
+    this.lower.set(i,t,(1-share)*total*tail,extension*34)
+    this.upper.set(i,t,share*(this.braking ? drive : total)*tail,extension*53)
+    if (this.braking) this.braking.set(i,t,share*.88*brake*tail,extension*53)
+    this.target = total
+    const depth = .23+.71*ramp(0,14,speed)
+    this.first = pulseGroup(1,depth)
+    this.third = pulseGroup(3,depth)
+    // Kp's near-zero mechanical level does not attenuate the field of
+    // the linear motor. It has neither tooth sound nor rolling contact.
+    this.level = converter*(mixer.levitated ? .66 : mixer.stock[6])
+    this.gear = mixer.linear ? 0 : ramp(.3,4,speed)*(.7+.3*mixer.outside)
+    this.locked = ramp(4,17,speed)
+  }
+  sample(mixer,p,rotorWobble) {
+    this.load += this.fade*(this.target-this.load)
+    this.gain += this.fade*(this.level-this.gain)
+    const {flutter, secondary, wheel} = mixer
+    const low = this.lower.sample(flutter)
+    const drive = this.upper.sample(flutter,this)
+    const brake = this.braking ? this.braking.sample(flutter,this) : 0
+    // Sidebands of the measured centre move apart by twice the electrical
+    // frequency on each side. Sine and cosine weights let the two sides
+    // differ in strength, as on 312025 under power and in regeneration.
+    const s = sin(2*p), c = sin(2*p+.25)
+    const width = this.synchronous ? .16 : this.stepped ? .32 : .68
+    const upper = this.upperLevel*(drive*(1+width*c)+.26*this.upper.quadrature*s)
+      + brake*(1+1.08*c)
+    const pulses = (this.upper.odd + (this.braking ? this.braking.odd : 0))*sin(3*p)
+    const field = this.field*(upper+low*(1+.21*c)+.65*pulses)
+    const magnetic = this.load*(.011*s+.005*sin(4*p+.11)
+      + (.004+.009*this.locked)*sin(6*p)+.004*this.locked*sin(12*p))
+    const tooth = mixer.mesh+rotorWobble+flutter*1.3
+    const mesh = this.gear*(.003+.007*this.load)*(sin(tooth)+.23*sin(2*tooth))
+      * (1+.13*sin(2*wheel)+.47*mixer.contact)
+    const excitation = field+magnetic+mesh
+    const body = this.frame.sample(excitation+.07*this.load*mixer.contact)
+    const cover = this.cover.sample(excitation+.08*this.load*mixer.contact)
+    this.far = this.gain*(.007*this.load*(sin(2*secondary)+.55*sin(6*secondary))
+      + .35*body-.23*cover)
+    return this.gain*(excitation+.52*body+.26*cover)
+  }
+}
 
 // Closing warnings, calibrated from the frequency bands in docs/seoul-audio.md.
 // Play the warning behind the last syllables of the spoken cue and during
@@ -360,8 +533,11 @@ export class RailMixer {
     this.linear = this.code === 'E' || this.code === 'Kk' || this.code === 'Kp'
     this.tyres = this.code === 'Kj' || this.code === 'Kn'
     this.levitated = this.code === 'Kp'
-    this.bands = this.code==='K1' ? seoulBands[options.number] ?? seoulBands['312025'] : seoulBands[this.code]
-    this.lowerHz = this.upperHz = this.upperShare = 0
+    const number = String(options.number)
+    let key = this.code
+    if (key==='K1') key = ['312014','311047','5111'].includes(number) ? number : '312025'
+    if (key==='K2' && (number==='2045' || number==='2058')) key = number
+    this.drive = seoulBands[key] ? new SeoulDrive(this,key) : null
     this.regen = this.air = this.pressure = 0
     this.motorLevel = 1
     this.space = new Space(sampleRate)
@@ -662,24 +838,22 @@ export class RailMixer {
     const torque = power + .75 * regeneration
     const wheelHz = speed / (Math.PI * diameter)
     const rotor = wheelHz * gear
-    const drift = (power - regeneration) * (cycles === 2 ? 2.25 : 0)
+    const drive = this.drive
+    const drift = (power - regeneration) * (cycles === 2 && !drive?.synchronous ? 2.25 : 0)
     // A linear-motor train has no gear mesh. For the rotating machines the
     // electrical and mechanical orders follow wheel speed independently.
     const motorHz = this.linear ? speed*6.8 + 3.7*torque : Math.max(0, rotor*cycles + drift)
     const motorStep = motorHz * inv
     const meshStep = rotor * 14 * inv
-    if (this.bands) updateBands(this,speed,ramp(0,.12,regeneration))
-    const lowStep = (this.bands ? this.lowerHz : lowBand * (1 + speed * (this.code === 'A' ? .073 : .012))) * inv
-    const highStep = (this.bands ? this.upperHz : highBand * (1 + speed * .0104)) * inv
-    const swap = this.bands ? this.upperShare : ramp(transition-.29, transition+.29, speed)
-    const asynchronous = this.code==='Ko' ? 1-.54*ramp(15,35,speed)
-      : this.bands ? 1-.87*ramp(10,21,speed) : 1 - ramp(8.8, 13.8, speed)
+    const lowStep = lowBand * (1 + speed * (this.code === 'A' ? .073 : .012)) * inv
+    const highStep = highBand * (1 + speed * .0104) * inv
+    const swap = ramp(transition-.29, transition+.29, speed)
+    const asynchronous = 1-ramp(8.8,13.8,speed)
     const housing = (.033 * torque + .004 * moving) * gain * ramp(9, 32, motorHz)
-    const magnetic = (this.bands ? .047 : .018 + .006*(cycles === 2 ? 1 : 0)) * torque * asynchronous * (this.levitated ? .66 : gain)
+    const magnetic = (.018 + .006*(cycles === 2 ? 1 : 0)) * torque * asynchronous * gain
     const mesh = this.linear ? 0 : (.009 + .015*torque) * moving * (.74 + .26*outside)
     const bass = this.levitated ? 0 : moving * (.31 + .83*progress) * (.88 + .21*tunnel)
     const tread = this.tyres ? moving*(.042+.096*progress) : 0
-    const spread = this.code==='Kk' ? .68 : .027
     const hum = .0048 * (1-.58*outside)
     const seal = 4 * opening * (1 - opening)
     const friction = this.levitated || this.tyres ? 0 : ramp(.15, 1.15, speed)*(1-ramp(2,6,speed))*(this.goal?.air===undefined ? unit(brake) : this.air)
@@ -694,41 +868,49 @@ export class RailMixer {
     const phaseDelta = (motorStep - this.lastNote) / size
     const wheels = wheelHz * inv
     const converter = (.95 + .29*outside - .1*cab - .3*this.front) * this.motorLevel
+    if (drive) drive.prepare(this,power,regeneration,converter)
+    const flutterRate = drive ? drive.color : .002
     for (let i = offset, end = offset + size; i < end; i++) {
       const noise = this.random()
       const other = this.random()
       this.bass += lower * (noise - this.bass)
       this.floor += inertia * (noise - this.floor)
       this.contact += rattle * (noise - this.contact)
-      this.flutter += .002 * (other - this.flutter)
+      this.flutter += flutterRate * (other - this.flutter)
       this.wheel += wheels
       this.phase += (this.lastNote += phaseDelta)
       this.secondary += motorStep * 1.0039 + .41*inv
       this.mesh += meshStep
       this.metal += 583*inv
-      this.inverter += lowStep * (1 + .043*this.flutter)
-      this.hf += highStep * (1 + spread*this.flutter)
       this.fan += 49.97*inv
       this.auxiliary += doorStep
       this.whistle += lockStep * (1 + this.flutter * .22)
       if (this.wheel >= 1) this.wheel--
       if (this.phase >= 1) this.phase--
       if (this.secondary >= 1) this.secondary--
-      if (this.inverter >= 1) this.inverter--
       if (this.mesh >= 1) this.mesh--
       if (this.metal >= 1) this.metal--
-      if (this.hf >= 1) this.hf--
       if (this.fan >= 1) this.fan--
       if (this.auxiliary >= 1) this.auxiliary--
       if (this.whistle >= 1) this.whistle--
       const rotorWobble = .027*sin(this.wheel) + this.flutter*.37
       const p = this.phase + .024 * this.flutter
-      const poles = (sin(p*2) + .53*sin(p*4 + .14) + .4*sin(p*6) + .19*sin(this.secondary*6))
-      const far = sin(this.secondary*2) + .55*sin(this.secondary*4)
-      const pwm = smooth(sin(this.inverter), sin(this.hf), swap)
-      const inverter = magnetic * pwm * (.82 + .79*sin(3*p) + .26*sin(6*p))
-      const gearSound = mesh * (sin(this.mesh + rotorWobble) + .32*sin(2*this.mesh - rotorWobble)) * (1 + .2*sin(this.wheel*4))
-      const motor = converter * (housing*poles + inverter + gearSound)
+      let motor, far
+      if (drive) {
+        motor = drive.sample(this,p,rotorWobble)
+        far = drive.far
+      } else {
+        this.inverter += lowStep * (1 + .043*this.flutter)
+        this.hf += highStep * (1 + .027*this.flutter)
+        if (this.inverter >= 1) this.inverter--
+        if (this.hf >= 1) this.hf--
+        const poles = (sin(p*2) + .53*sin(p*4 + .14) + .4*sin(p*6) + .19*sin(this.secondary*6))
+        far = housing*(sin(this.secondary*2) + .55*sin(this.secondary*4))
+        const pwm = smooth(sin(this.inverter), sin(this.hf), swap)
+        const inverter = magnetic * pwm * (.82 + .79*sin(3*p) + .26*sin(6*p))
+        const gearSound = mesh * (sin(this.mesh + rotorWobble) + .32*sin(2*this.mesh - rotorWobble)) * (1 + .2*sin(this.wheel*4))
+        motor = converter * (housing*poles + inverter + gearSound)
+      }
       const bogie = (this.floor - this.bass) * bass * (1+.097*sin(this.wheel*2)) + tread*(this.contact-this.floor)
       const wheelImpact = this.impact * (.83*(this.floor-this.bass) + .16*this.contact)
         + this.ringing * (.045*sin(this.metal) + .024*sin(3*this.metal) + .041*noise)
@@ -738,8 +920,8 @@ export class RailMixer {
       const servo = seal * (.008*sin(this.auxiliary) + .014*this.contact)
       const brakeTone = .011*friction*toneFlutter*(sin(this.whistle)+.23*sin(this.whistle*2 + rotorWobble))
       const center = fan + bogie + wheelImpact + servo + brakeTone
-      left[i] += center + motor + airborne*noise + .23*housing*far
-      right[i] += center + .84*motor + airborne*other + .43*housing*far
+      left[i] += center + motor + airborne*noise + .23*far
+      right[i] += center + .84*motor + airborne*other + .43*far
     }
     this.liveTime += dt
   }

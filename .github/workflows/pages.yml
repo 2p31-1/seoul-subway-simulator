@@ -26,6 +26,11 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
+      - name: Test and compile the shared train dynamics
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo test --locked --manifest-path native/core/Cargo.toml
+          node scripts/seoul/build-wasm.mjs
       - run: npm test
       - uses: actions/configure-pages@v6
         id: pages

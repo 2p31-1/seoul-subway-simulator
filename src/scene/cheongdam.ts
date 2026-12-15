@@ -265,7 +265,7 @@ export function cheongdamBridge(b:Batch,start:number,end:number){
   ttukseom(b)
   const leg=floodlit(b,true),pier=floodlit(b,false)
   const led=b.kit.has('Street LEDs')?'Street LEDs':'dim'
-  // A shallow soffit supports the 6.87 m rigid contact-rail fixings.
+  // Leave the independent railway portals clear beneath the road girders.
   // The curved upper carriageways themselves belong to the road tiles.
   b.sweep('paint',lo,hi,[[-5.6,7.21],[-5.6,6.84],[5.6,6.84],[5.6,7.21]],0x6c7470,2,3,()=>middle)
   // The OSM road midpoint lies 3.7–5.2 m west of the rail pair. Keep
@@ -326,8 +326,10 @@ export function cheongdamBridge(b:Batch,start:number,end:number){
       const wide=n>100&&n<850
       const width=wide?22.4:12
       const x=wide?centre(n):middle
-      b.box('paint',p,x,6.58,width,.92,.33,0x566560)
-      b.box('steel',p,x,6.08,width,.098,.59,0x627471)
+      // The railway beam tops out at 6.454 m. Keep the lower bridge
+      // flange above it, including at coincident transverse frames.
+      b.box('paint',p,x,6.81,width,.48,.33,0x566560)
+      b.box('steel',p,x,6.54,width,.098,.59,0x627471)
     }
     if(river&&previous>=main[0]){
       const mid=at((previous+m)/2)

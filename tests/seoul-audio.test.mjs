@@ -49,7 +49,7 @@ test('a late voice list, missing voice or cancelled retry cannot suppress a new 
   spoken[0].onerror()
   await new Promise(r=>setTimeout(r,90))
   assert.equal(spoken[1].lang,'ko-KR')
-  assert.ok(!spoken[1].voice)
+  assert.equal(spoken[1].voice,voices[0])
   pa.say('close',trip,1,1)
   spoken[2].onerror()
   pa.stop()

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleDisplayName</key><string>서울 지하철 시뮬레이터</string>
+  <key>CFBundleName</key><string>서울 지하철</string>
+  <key>CFBundleExecutable</key><string>seoul-subway-desktop</string>
+  <key>CFBundleIconFile</key><string>SeoulSubway.icns</string>
+  <key>CFBundleIdentifier</key><string>org.seoulsubwaysimulator.desktop</string>
+  <key>CFBundleDevelopmentRegion</key><string>ko</string>
+  <key>CFBundleShortVersionString</key><string>1.1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.simulation-games</string>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppTransportSecurity</key>
+  <dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict>
+</plist>

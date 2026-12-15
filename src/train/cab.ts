@@ -1,6 +1,7 @@
+import {brakePivot,handleAngle,handleLayout,powerPivot} from './handle-layout.ts'
 import {metroGrip} from './line2-controls.ts'
 import {airportDesk} from './airport-desk.ts'
-import {openEnd} from './automated'
+import {koreanEye} from './crew-window.ts'
 import {indicatorBank,metroConsole,selectorWindows} from './metro-desk.ts'
 import {metroDesk} from './metro-display.ts'
 import {Vector3} from 'three'
@@ -22,20 +23,100 @@ const ivory=0xd4ceb8
 const bolt=0xbcbcb2
 
 export function cabPosition(f:TrainSpec){
-  if(openEnd(f.code))return new Vector3(0,f.floor+1.394,-f.length/2+1.31)
-  if(f.code==='Ke')return new Vector3(-.316,f.floor+1.373,-f.length/2+1.735)
-  if(f.code.startsWith('K'))return new Vector3(f.code==='Kl'?0:f.code==='K7'?.08:-f.width*.129*drivingSide(f),f.floor+1.39,-f.length/2+1.819)
+  if(f.code.startsWith('K'))return koreanEye(f)
   return new Vector3(-f.width*.215*drivingSide(f),f.floor+1.357,-f.length/2+1.631)
 }
 export function masterPosition(f:TrainSpec){
-  return new Vector3(cabPosition(f).x-.022,f.floor+(f.code.startsWith('K')?.725:.704),-f.length/2+.896)
+  const seoul=f.code.startsWith('K')
+  const offset=f.code==='Ke'?0:!seoul||f.code==='K2'?-.022:-.019
+  return new Vector3(cabPosition(f).x+offset,f.floor+(seoul?.725:.704),-f.length/2+.896)
 }
-export function masterHandle(m:CoachMesh,seoul=false,two=false) {
-  if(two)return metroGrip(m)
+// The early VVVF desk has two *rotating* arms, a separate direction selector
+// and a dark spherical brake knob. See 전기동차 일반 교재 pp. 7–8.
+// https://cfile207.uf.daum.net/attach/251DB24B5211C344205BE0#page=7
+export function rotaryPosition(f:TrainSpec,brake:boolean){
+  const p=brake?brakePivot:powerPivot
+  return new Vector3(cabPosition(f).x+p.x,f.floor+p.height,-f.length/2+p.z)
+}
+
+export function rotaryHandle(m:CoachMesh,brake:boolean){
+  if(brake){
+    m.rod(rail,stainless,[0,-.012,0],[0,.009,0],.037,24,.033)
+    m.rod(chrome,bolt,[0,.009,0],[0,.016,0],.022,18,.018)
+    m.rod(rail,0xc7c9c5,[.026,0,0],[.144,.01,0],.009,14,.007)
+    m.rod(trim,0x494849,[.117,.008,0],[.126,.009,0],.011,14)
+    // A polished phenolic ball, with normals following the sphere even near
+    // its ends. Stacked cylinders would shade the end facing the driver flat.
+    m.patch(control,0x414147,(u,v)=>{
+      const theta=2*Math.PI*u,phi=(v-.5)*Math.PI,r=.028*Math.cos(phi)
+      return [.148+.028*Math.sin(phi),.01+r*Math.cos(theta),r*Math.sin(theta)]
+    },18,12)
+  }else{
+    m.rod(control,ivory,[0,-.016,0],[0,.012,0],.05,24,.045)
+    m.housing(control,0xcfcdbf,[.015,.012,0],[.108,.022,.034],.006,'y')
+    m.rod(chrome,bolt,[.033,.01,0],[.161,.018,0],.011,16,.009)
+    m.rod(rail,0xd5d8cf,[.133,.016,0],[.178,.021,.03],.01,14)
+    m.rod(chrome,stainless,[.152,.021,.03],[.185,.021,.03],.014,14)
+    m.rod(trim,0x343334,[.145,.021,.03],[.157,.021,.03],.017,16,.019)
+    m.rod(control,0x38373a,[.154,.021,.03],[.232,.021,.03],.019,18,.017)
+    m.rod(trim,0x484849,[.232,.021,.03],[.238,.021,.03],.017,18,.013)
+  }
+}
+
+function twinWorktop(m:CoachMesh,x:number,b:number,z:number,korail:boolean){
+  for(const brake of [false,true]){
+    const pivot=brake?brakePivot:powerPivot
+    const a=x+pivot.x,t=z+pivot.z,r=brake?.056:.051
+    const center=(h:number):V=>[a,b+h,t]
+    const u=a+(brake?.01:.032),v=z+.867
+    m.housing(control,brake?0x292b30:0xd7d6cb,[u,b+.724,v],[.272,.013,.257],.011,'y')
+    m.ring(rail,0x949591,topAt(b+.731),u,v,.266,.25,.01,.002)
+    for(const i of sides)for(const j of sides){
+      const p=u+i*.119,q=v+j*.11
+      m.rod(rail,bolt,[p,b+.73,q],[p,b+.735,q],.006,8)
+      m.rod(trim,dark,[p-.003,b+.735,q],[p+.003,b+.735,q],.0009,4)
+    }
+    m.rod(trim,dark,center(.73),center(.735),r+.018,24)
+    m.rod(rail,stainless,center(.735),center(.748),r+.015,32,r+.008)
+    m.rod(brake?rail:control,brake?0xaaaaa3:0xc4c1b7,center(.748),center(pivot.height-.014),r,24,r-.002)
+    m.rod(trim,0x303030,center(pivot.height-.014),center(pivot.height-.009),r,24)
+    // The index is fixed to the base; the arm points to the active tick.
+    for(let j=0;j<=(brake?9:5);j++){
+      const theta=handleAngle('twin',brake?-j:j,brake)
+      const tick=(radius:number):V=>[a+Math.cos(theta)*radius,b+.732,t-Math.sin(theta)*radius]
+      m.rod(control,j===9?0xb72321:brake?ivory:dark,tick(.078),tick(j===9?.104:.09),.0019,6)
+      if(j===9)continue
+      // Crop the N / P1–P5 / B1–B8 legends from the same vertical scale
+      // used on the airport controller; the rotary desk follows an arc.
+      const [u,v,w,h]=placard.notch,row=8+(brake?-j:j)
+      const [px,,pz]=tick(.103)
+      m.sticker(board,[u+w*.34,v+h*(5+row*36)/512,w*.64,h*32/512],
+        topAt(b+.732),px,pz,.018,-.011)
+    }
+  }
+  // A short, fixed selector mounted behind the traction arm.
+  const ax=x-.257,t=z+.787
+  m.rod(control,ivory,[ax,b+.731,t],[ax,b+.798,t],.033,20,.029)
+  m.rod(chrome,bolt,[ax,b+.798,t],[ax,b+.816,t],.024,18)
+  m.rod(trim,dark,[ax-.016,b+.817,t],[ax+.037,b+.817,t],.01,12)
+  m.housing(control,0x373b41,[x-.015,b+.722,z+.865],[.24,.009,.25],.009,'y')
+  m.ring(rail,0x9b9e9e,topAt(b+.727),x-.015,z+.865,.235,.245,.007,.002)
+  for(let j=0;j<2;j++)for(let i=0;i<4;i++){
+    const c=x-.096+i*.054,h=z+.797+j*.067
+    m.rod(rail,stainless,[c,b+.726,h],[c,b+.734,h],.022,14)
+    m.rod(control,[0x26906a,0x993038,0x404248,0xd2a13a][(i+j)%4],[c,b+.734,h],[c,b+.743,h],.016,14)
+    m.box(board,ivory,[c,b+.729,h+.029],[.033,.002,.009])
+  }
+  const [u,v,w,h]=placard.register
+  m.sticker(board,korail?placard.cabNumber:[u,v+h*.33,w,h*.67],topAt(b+.728),x-.015,z+.942,.158,-.042)
+}
+
+export function masterHandle(m:CoachMesh,seoul=false,lineTwo=false) {
+  if(lineTwo)return metroGrip(m)
   if(seoul){
     m.rod(chrome,0x606873,[0,0,0],[0,.167,0],.012,14)
     m.rod(trim,dark,[0,.008,0],[0,.118,0],.016,14,.01)
-    m.rod(rubber,rubberBlack,[-.074,.154,0],[.072,.154,0],.026,24)
+    m.rod(control,0x34383d,[-.074,.154,0],[.072,.154,0],.026,24)
     for(const d of sides){
       m.rod(rail,0x8b8c8e,[d*.066,.154,0],[d*.071,.154,0],.027,18)
       m.rod(trim,0x222329,[d*.071,.154,0],[d*.083,.154,0],.026,18,.018)
@@ -143,7 +224,7 @@ function korailControls(m:CoachMesh,x:number,b:number,z:number,modern:boolean){
   }
 }
 
-function korailWorktop(m:CoachMesh,x:number,b:number,z:number){
+function korailWorktop(m:CoachMesh,x:number,b:number,z:number,twin:boolean){
   const plate=(u:number,v:number,w:number,h:number)=>{
     m.housing(desk,0x404247,[x+u,b+.719,z+v],[w,.006,h],.007,'y')
     m.ring(rail,0x909393,topAt(b+.7225),x+u,z+v,w-.008,h-.008,.008,.002)
@@ -155,10 +236,6 @@ function korailWorktop(m:CoachMesh,x:number,b:number,z:number){
   }
   m.housing(desk,0x373a40,[x-.809,b+.659,z+.835],[.404,.119,.393],.021)
   plate(-.794,.957,.302,.13)
-  plate(-.313,.87,.329,.248)
-  plate(.112,.87,.111,.245)
-  plate(.293,.87,.204,.226)
-  plate(.508,.872,.169,.232)
   // Fan and saloon switch legends face the driver on the left return.
   m.sticker(board,placard.cabStrip,topAt(b+.724),x-.794,z+.956,.272,-.102)
   for(let i=0;i<8;i++){
@@ -166,6 +243,11 @@ function korailWorktop(m:CoachMesh,x:number,b:number,z:number){
     m.rod(rail,stainless,[a,b+.724,z+.968],[a,b+.734,z+.968],.012,10)
     m.rod(control,i===5?0xa6302a:0x363a40,[a,b+.733,z+.968],[a,b+.764,z+.977],.007,10)
   }
+  if(twin)return
+  plate(-.313,.87,.329,.248)
+  plate(.112,.87,.111,.245)
+  plate(.293,.87,.204,.226)
+  plate(.508,.872,.169,.232)
   for(const u of [-.365,-.197])for(const d of sides)
     m.box(rail,0xbebcba,[x+u+d*.025,b+.744,z+.805],[.005,.047,.048])
   for(const a of [-.064,.026])for(let i=0;i<13;i++)
@@ -265,26 +347,31 @@ export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
     }
     seoulPanel(m,x+.89*d,b,z,body,korail&&modern,!modern)
     m.housing(control,0x131920,[x,b+.71,z+.867],[1.16,.014,.284],.009,'y')
-    if(korail)korailWorktop(m,x,b,z)
+    const twin=handleLayout(f.code,f.number)==='twin'
+    if(korail)korailWorktop(m,x,b,z,twin)
     if(!korail||!modern)for(let j=0;j<14;j++){
       const cx=x-.319+j*.045
       m.box(rail,stainless,[cx,b+.76,z+.717],[.041,.046,.012])
       m.box(j%3?control:light,[0xc08d19,0xdb3533,0x25864c,0xebb327][j%4],[cx,b+.764,z+.728],[.033,.031,.012])
     }
-    for(let j=0;j<5;j++)for(let k=0;k<2;k++){
-      const cx=gauge+.025+j*.056,zz=z+.805+k*.085
-      m.rod(chrome,bolt,[cx,b+.718,zz],[cx,b+.749,zz],.022,16)
-      m.rod(control,[0x939397,0xdd2929,0x29965e,0xd2ac30,0x34926b][j],[cx,b+.748,zz],[cx,b+.757,zz],.018,16)
-      m.box(board,ivory,[cx,b+(korail?.724:.72),zz+.028],[.028,.002,.009])
-    }
-    m.sticker(board,korail?placard.cabNumber:placard.ad3,topAt(b+.724),x-.304,z+.965,.148,-.04)
-    m.box(chrome,bolt,[x-.019,b+.721,z+.873],[.085,.007,.24])
-    m.box(rubber,dark,[x-.019,b+.727,z+.873],[.066,.006,.23])
-    m.rod(chrome,bolt,[x+.109,b+.717,z+.886],[x+.109,b+.795,z+.877],.007,8)
-    m.rod(rubber,dark,[x+.109,b+.792,z+.877],[x+.109,b+.816,z+.875],.021,12)
-    for(let i=0;i<4;i++)for(let j=0;j<3;j++){
-      m.box(control,0x353537,[x+.231+i*.041,b+.725,z+.805+j*.064],[.039,.01,.052])
-      m.box(light,i===3&&j===2?0xcc2a2d:0x47b57b,[x+.231+i*.041,b+.737,z+.805+j*.064],[.026,.01,.026])
+    if(twin)twinWorktop(m,x,b,z,korail)
+    else{
+      for(let j=0;j<5;j++)for(let k=0;k<2;k++){
+        const cx=gauge+.025+j*.056,zz=z+.805+k*.085
+        m.rod(chrome,bolt,[cx,b+.718,zz],[cx,b+.749,zz],.022,16)
+        m.rod(control,[0x939397,0xdd2929,0x29965e,0xd2ac30,0x34926b][j],[cx,b+.748,zz],[cx,b+.757,zz],.018,16)
+        m.box(board,ivory,[cx,b+(korail?.724:.72),zz+.028],[.028,.002,.009])
+      }
+      m.sticker(board,korail?placard.cabNumber:placard.ad3,topAt(b+.724),x-.304,z+.965,.148,-.04)
+      m.box(chrome,bolt,[x-.019,b+.721,z+.873],[.085,.007,.24])
+      m.box(rubber,dark,[x-.019,b+.727,z+.873],[.066,.006,.23])
+      m.sticker(board,placard.notch,topAt(b+.731),x+.028,z+.874,.03,-.214)
+      m.rod(chrome,bolt,[x+.109,b+.717,z+.886],[x+.109,b+.795,z+.877],.007,8)
+      m.rod(rubber,dark,[x+.109,b+.792,z+.877],[x+.109,b+.816,z+.875],.021,12)
+      for(let i=0;i<4;i++)for(let j=0;j<3;j++){
+        m.box(control,0x353537,[x+.231+i*.041,b+.725,z+.805+j*.064],[.039,.01,.052])
+        m.box(light,i===3&&j===2?0xcc2a2d:0x47b57b,[x+.231+i*.041,b+.737,z+.805+j*.064],[.026,.01,.026])
+      }
     }
     const a=x+(korail?modern?.551:-.553:.438)
     const mic=(t:number):V=>[a+(korail?(modern?-.051:.051):-.117)*t*t,b+.749+t*.425,z+.922-.07*t]

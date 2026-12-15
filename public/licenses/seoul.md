@@ -238,3 +238,10 @@
 - 차내 안내는 [1호선 신형](https://www.youtube.com/watch?v=KwMqnVzstEk&t=22s)과 [특급](https://www.youtube.com/watch?v=A4MwjNZlwVE&t=27s), [2호선 구형](https://www.youtube.com/watch?v=qEYiD_ZRFJ8&t=4s)과 [신형](https://www.youtube.com/watch?v=B33AjuvCv4U&t=7s), [7호선](https://www.youtube.com/watch?v=48NcSGa1jCY&t=71s), [경의중앙선](https://www.youtube.com/watch?v=BWuIm-UozYc&t=8s), [수인분당선](https://www.youtube.com/watch?v=W8O1hK-9WRw&t=8s), [GTX-A](https://www.youtube.com/watch?v=oeiz5VCmUB0&t=8s)의 사례를 참고했습니다. 화면 전환 간격과 초록급행 표기 색상은 추정했습니다.
 - 역내 [공항철도 노선도](https://www.airportrailroad.com/train/normal/introduce)에는 직통열차 정차역도 표시됩니다. 승강장 안내는 [사당](https://www.youtube.com/watch?v=JyC70rPgBvA&t=38s)과 [복정](https://www.youtube.com/watch?v=8qo5o6WC-P8)의 표시 방식을 참고했습니다.
 - [3호선 신차 보도](https://www.khan.co.kr/article/202202141014001)를 참고해 임산부석과 충전기를 배치했습니다. 9호선 출입문 번호 순서는 [SR 교재](https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=81)의 사례를 참고한 추정입니다. GTX-A 객실의 편성 전체 좌석 수는 제작사 발표에 맞췄고 호차별 배분은 추정했습니다.
+
+## 정차 위치와 운전실 참고 자료
+
+- [청담대교 남단](https://lus-ty.com/67/)과 [7호선 주행 영상](https://www.youtube.com/watch?v=TAHFE8Fyupc)을 참고해 자양~청담의 가공 전차선과 철제 지지대를 배치했습니다. 경간과 부품 치수는 추정했습니다.
+- [1호선 운전실 영상](https://www.youtube.com/watch?v=vVKWyFbRGKY&t=4040s)과 [용산역 승강장 배치](https://ko.wikipedia.org/wiki/용산역#승강장)를 참고해 전동열차의 승강장 방향과 출입문 쪽을 구분했습니다.
+- [SR 교재의 정차 위치 표지](https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=260), [한국철도기술연구원 자료](https://www.codil.or.kr/filebank/original/RK/OTKCRK180694/OTKCRK180694.pdf#page=32), [서울시의회 회의록](https://ms.smc.seoul.kr/record/recordView.do?key=66febf907df27571305e43ca9f65583f4c9854197dbfb4f82565f23569a0e030e375c1c595b1238b)을 참고했습니다. 정위치 안내기의 ±400mm 표시 기준과 게임 도착 판정 ±1.25m는 서로 다릅니다. 5~9호선의 검정 바탕 표지와 역별 설치 위치에는 추정이 포함됩니다.
+- [전동차 교재](https://cfile207.uf.daum.net/attach/251DB24B5211C344205BE0#page=7)와 [BVE 조작표](https://bvets.net/en/drive/keys.html)를 참고했습니다. 핸들의 단계와 후진 이동 범위는 게임용으로 통일했습니다.

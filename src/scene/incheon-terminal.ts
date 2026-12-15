@@ -311,9 +311,4 @@ export function incheonTerminal(b:Batch,st:Platform,labels:Labels,f:number,gap:n
     b.box('lamp',at(u),q-dir*1.08,f+4.61,.68,.12,.28,0xffedcd)
   }
   concourse(b,g,f,labels)
-  const mark=st.d+c.halfTrain+2.7
-  b.pole('steel',mark,e+.38,1.87,.037,1.8,metal)
-  b.box('base',mark,e+.38,2.62,.45,.45,.08,0x292b2a)
-  b.face(labels.stop,mark-.043,e+.38,2.62,.412,.412,0)
-  for(const sign of [-1,1])b.box('light',mark-2.7+sign*.15,0,.01,.96,.008,.087,0xffbd36)
 }

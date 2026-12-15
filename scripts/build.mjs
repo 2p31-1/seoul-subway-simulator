@@ -21,7 +21,7 @@ manifest.id=manifest.start_url=manifest.scope=base
 await writeFile(manifestFile,JSON.stringify(manifest,null,2)+'\n')
 const offline=await readFile('worker/seoul-sw.js','utf8')
 const revision=createHash('sha256').update(seoul).update(offline)
-const shellFiles=['seoul.webmanifest','data/seoul.json','data/seoul-map.json','art/seoul/1.webp',
+const shellFiles=['seoul.webmanifest','wasm/rail_core.wasm','data/seoul.json','data/seoul-map.json','art/seoul/1.webp',
   'icons/seoul.svg','icons/seoul-192.png','icons/seoul-512.png','icons/seoul-maskable-512.png','icons/apple-touch-icon.png']
 for(const file of shellFiles){
   revision.update(await readFile('dist/client/'+file))

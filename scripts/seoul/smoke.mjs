@@ -43,8 +43,8 @@ try{
     if(key==='K1'){
       await page.keyboard.press('Space')
       await page.waitForFunction(()=>!document.querySelector('[data-act=power]').disabled)
-      await page.keyboard.press('ArrowUp')
-      await page.keyboard.press('ArrowUp')
+      await page.keyboard.press('w')
+      await page.keyboard.press('w')
       await page.waitForFunction(()=>Number(document.querySelector('#kmh').textContent)>0)
       await page.keyboard.press('g')
       await page.click('#resume')

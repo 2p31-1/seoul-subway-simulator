@@ -317,7 +317,7 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d:number
 export function contactRun(b:Batch,a:number,z:number,x0:(d:number)=>number){
   const c=b.course,t=c.line.train,mid=(a+z)/2
   const ground=!undergroundAt(c,mid),korean=c.line.code.startsWith('K')
-  const m=c.nearest(mid),covered=coveredCheongdam(c,mid)
+  const m=c.nearest(mid)
   if(korean&&rigidOcs(b,a,z,x0,proportions(c).roof))return
   const h=t.wire
   if(ground&&korean){
@@ -327,7 +327,7 @@ export function contactRun(b:Batch,a:number,z:number,x0:(d:number)=>number){
       z=c.dir<0?Math.min(z,end):z
       if(z<=a)return
     }
-    aerial(b,a,z,x0,covered)
+    aerial(b,a,z,x0)
     return
   }
   if(korean){
@@ -913,9 +913,8 @@ function hanBanks(b:Batch,a:number,z:number,roads:(d:number)=>number[]){
   }
 }
 
-// Bridge walkways, track power and guard rails. The lower level of
-// Cheongdam carries the contact rail under the road. Free-standing
-// overhead supports resume on the exposed curve before the south portal.
+// At Cheongdam only daylight and cable trays change at the end of the
+// road deck. The same catenary continues over the exposed approach.
 function metroViaduct(b:Batch,a:number,z:number){
   const c=b.course,code=c.line.code,mid=(a+z)*.5
   const covered=coveredCheongdam(c,mid),dongjak=code==='K4'
@@ -941,15 +940,11 @@ function metroViaduct(b:Batch,a:number,z:number){
         const q=x-.15*side,y=.18+i*.089
         b.sweep('rubber',a,z,[[q-.04,y-.03],[q-.04,y+.03],[q+.04,y+.03],[q+.04,y-.03]],0x303534,1)
       }
-      interval(a,z,15,d=>{
-        b.box('steel',d,x,5.78,.36,.22,1.23,0x414845)
-        b.box('dim',d,x,5.65,.22,.052,1.14,0xdbe7d8)
-      },4)
     }
     for(const rail of [-1,1]){
       const u=track+rail*.498
       b.sweep('grime',a,z,[[u-.045,-.17],[u-.045,-.052],[u+.045,-.052],[u+.045,-.17]],0x714835,.81,2.4)
     }
   }
-  if(!covered)supports(a,z,d=>support(b,d,[0,gap],-2.47,gap+2.47))
+  supports(a,z,d=>support(b,d,[0,gap],-2.47,gap+2.47))
 }
