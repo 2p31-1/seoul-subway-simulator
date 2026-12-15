@@ -1,3 +1,4 @@
+import {mountainLining,mountainPortal,mountainSection} from './mountain-tunnel.ts'
 import {sharedRoute,spacing} from '../seoul/track-spacing.ts'
 import {aerial,hanSupport,support,supports} from './catenary.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
@@ -156,8 +157,9 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
     }
     b.sweep('steel',a,z,[[-.019,h-.013,.64],[-.012,h+.02],[.012,h+.02],[.019,h-.013,.64]],0x958679,1,2,x0)
     b.sweep('steel',a,z,[[-.035,h+.045],[-.035,h+.13],[.035,h+.13],[.035,h+.045]],0x75756e,1,2,x0)
+    const vaulted=!ground&&!isTube(c,(a+z)/2)&&mountainSection(c,(a+z)/2)
     interval(a,z,7.5,d=>{
-      const x=x0(d),top=proportions(c).roof
+      const x=x0(d),top=vaulted?6.93:proportions(c).roof
       b.box('steel',d,x,h+.141,.23,.055,.126,0xa8acac)
       if(c.tunnel(d)||Math.abs(d-m.d)<=m.half){
         b.box('steel',d,x,(top+h)/2,.053,top-h-.2,.05,0x515357)
@@ -178,6 +180,7 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0){
 }
 function tunnel(b:Batch,a:number,z:number,tube:boolean){
   const c=b.course,dim=proportions(c),r=dim.tubeR,cy=dim.cy
+  if(!tube&&mountainSection(c,(a+z)/2))return mountainLining(b,a,z,d=>gapAt(c,d))
   const h=dim.roof,wall=tube?r:dim.side
   const other=(d:number)=>rightEdge(c,d),left=(d:number)=>leftEdge(c,d)
   const pow=(d:number,_x:number,y:number)=>{
@@ -415,6 +418,7 @@ function viaduct(b:Batch,a:number,z:number){
 function portal(b:Batch,d:number,narrow:boolean){
   const c=b.course,{roof,side,tubeR,cy}=proportions(c)
   const other=gapAt(c,d)
+  if(mountainSection(c,d))return mountainPortal(b,d,narrow?0:other,narrow)
   const h=narrow?tubeR+cy-.16:roof-.19
   const wall=narrow?tubeR-.1:side
   for(const x of [-wall-.45,wall+other+.45]){

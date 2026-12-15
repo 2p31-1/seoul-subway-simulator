@@ -75,12 +75,15 @@ export class SeoulLand{
     }
     const yardRange=new Map<string,number>()
     const yongsan=c.stations.find(s=>s.stop.name==='용산')?.d
+    const portals=c.track.zones.filter((zone,i,zones)=>i>0&&zone[1]!==zones[i-1][1]).map(([d])=>d)
     for(let d=-128;d<c.length+128;d+=24){
       // A DEM triangle crossing the track behind a tunnel mouth can
       // hide the rails. Continue the terrain cut through the visible
       // portal throat, until the tunnel itself occludes the surface.
       const tunnel=c.tunnel(d)
-      if(tunnel&&c.tunnel(d-360)&&c.tunnel(d+360))continue
+      // Testing just two points misses short stretches of daylight
+      // between adjoining cuts, for example south of Gimyujeong.
+      if(tunnel&&!portals.some(p=>Math.abs(p-d)<480))continue
       const p=c.frame(d)
       const river=c.track.water?.some(([a,b])=>a-42<d&&d<b+42)
       const range=2

@@ -91,7 +91,7 @@ export class Batch{
     this.rod(key,this.coord(start,x,y),this.coord(end,x,y),r,color)
   }
   /** Sweep a profile through a curve. UVs in metres keep texture detail constant. */
-  sweep(key:string,a:number,b:number,points:ProfilePoint[],color:Shade=white,tile=1,step=3.2,shift?:((d:number)=>number),lum?:((d:number,x:number,y:number)=>number),banked=false){
+  sweep(key:string,a:number,b:number,points:ProfilePoint[],color:Shade=white,tile=1,step=3.2,shift?:((d:number)=>number),lum?:((d:number,x:number,y:number)=>number),banked=false,stretch?:((d:number)=>number)){
     if(b<=a+.0001)return
     let buf=this.meshes.get(key)
     if(!buf){buf={p:[],uv:[],c:[],i:[]};this.meshes.set(key,buf)}
@@ -99,11 +99,12 @@ export class Batch{
     const diffs=[0]
     for(let j=1;j<span;j++)diffs[j]=diffs[j-1]+Math.hypot(points[j][0]-points[j-1][0],points[j][1]-points[j-1][1])
     for(let i=0;i<=parts;i++){
-      const d=a+(b-a)*i/parts,p=this.frame(d),offset=shift?shift(d):0
+      const d=a+(b-a)*i/parts,p=this.frame(d)
+      const offset=shift?shift(d):0,width=stretch?stretch(d):1
       const sine=banked?Math.sin(p.roll):0,cosine=banked?Math.cos(p.roll):1
       for(let j=0;j<span;j++){
         const [xx,y,k]=points[j]
-        const x=(xx*cosine+offset)*this.course.layoutSign(d)-y*sine
+        const x=(xx*width*cosine+offset)*this.course.layoutSign(d)-y*sine
         const index=buf.p.length/3
         const brightness=(k??1)*(lum?lum(d,x,y):1)
         buf.p.push(p.x-p.dz*x,p.y+y*cosine+xx*this.course.layoutSign(d)*sine,p.z+p.dx*x)
