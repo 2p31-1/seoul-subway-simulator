@@ -89,7 +89,15 @@ test('Gaehwa depot remains on the same side from both directions, with a scissor
     b.add=(_,key,matrix)=>{
       const m=matrix.elements
       assert.ok(m.every(Number.isFinite),key)
-      if(key==='depot ballast')roads.push(m.slice(12,15))
+      if(key==='depot ballast'){
+        const [x,y,z]=m.slice(12,15)
+        // Only the running-road cut and the first part of the access
+        // track follow the direction-dependent approach elevation.
+        const dx=-Math.sin(1.91694508),dz=-Math.cos(1.91694508)
+        const t=(x+16016)*dx+(z+1380.1)*dz,q=(z+1380.1)*dx-(x+16016)*dz
+        const approach=Math.hypot(m[0],m[1],m[2])>4||t>=374&&t<483.2&&q<5+(t-374)*.4
+        roads.push(approach?[x,z]:[x,y,z])
+      }
     }
     b.sweep=(key,a,z,profile,color,tile,step,shift)=>{
       if(key==='chrome'&&shift){

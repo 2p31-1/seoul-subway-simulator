@@ -1,10 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {Vector3} from 'three'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {gapAt,trackSection} from '../src/scene/way.ts'
+import {gapAt,gimpoLead,trackSection} from '../src/scene/way.ts'
 import {gaehwa} from '../src/scene/gaehwa.ts'
 
 const kit={has:key=>key!=='Seoul foliage',material:key=>({name:key}),ownSign:()=>{}}
@@ -104,5 +105,43 @@ test('All eight stabling tracks and the inspection hall are connected to the hea
   for(const [t,x] of cars){
     const overRails=edges.some(([[a,q],[z,w]])=>a<=t&&t<=z&&Math.abs(q+(w-q)*(t-a)/(z-a)-x)<.4)
     assert.ok(overRails,`car off track at ${t},${x}`)
+  }
+})
+
+for(const dir of [1,-1])test('Gaehwa depot slab clears both running roads and the lead joins in elevation '+dir,()=>{
+  const {c,st}=approach(dir)
+  const b=new Batch(c,kit),pads=[],ends=[],lead=[]
+  b.sweep=()=>{}
+  b.add=(_,key,m)=>{
+    const e=m.elements,w=Math.hypot(e[0],e[1],e[2])
+    if(w>4&&e[5]>.3&&['depot ballast','depot grass','base'].includes(key))pads.push(m.clone().invert())
+    if(!(key==='depot ballast'&&close(w,3.12)||key==='steel'&&close(w,.032)))return
+    const p=new Vector3(0,0,-.5).applyMatrix4(m)
+    const [t,q]=local(p.x,p.z)
+    if(key==='depot ballast'&&t>=374&&t<483&&q<3.2+(t-374)*.4)lead.push(m.clone())
+    if(Math.hypot(t-374.1,q-3.1)<.02)ends.push(p.y+(key==='depot ballast'?.479:0))
+  }
+  gaehwa(b,st,gapAt(c,st.d),c.line.train.floor-.026,{nameFor:()=>''},()=>{})
+  const entry=st.d+dir*gimpoLead(dir).end,y=c.frame(entry).y
+  assert.equal(ends.length,3)
+  for(const height of [0,4.6,5.58])assert.ok(ends.some(v=>close(v,y+height)))
+  assert.ok(pads.length>0)
+  assert.ok(lead.length>=5)
+  for(const m of lead)for(let i=-10;i<=10;i++){
+    const p=new Vector3(0,1,i/20).applyMatrix4(m)
+    for(const inverse of pads){
+      const q=p.clone().applyMatrix4(inverse)
+      if(Math.abs(q.x)<.5&&Math.abs(q.z)<.5)assert.ok(q.y>.5,'yard covers lead at '+local(p.x,p.z))
+    }
+  }
+  for(let t=100;t<=720;t+=2){
+    const d=st.d+t*dir
+    for(const x of [0,gapAt(c,d)])for(const offset of [-.75,.75]){
+      const p=b.coord(d,x+offset,-.17)
+      for(const inverse of pads){
+        const q=p.clone().applyMatrix4(inverse)
+        if(Math.abs(q.x)<.5&&Math.abs(q.z)<.5)assert.ok(q.y>.5,'yard covers rail at '+t)
+      }
+    }
   }
 })

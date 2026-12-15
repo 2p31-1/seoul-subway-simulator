@@ -1,7 +1,38 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {Vector3} from 'three'
+import db from '../public/data/seoul.json' with {type:'json'}
+import {Course} from '../src/course.ts'
+import {departure} from '../src/seoul/network.ts'
+import {Clearance} from '../src/scene/clearance.ts'
 import {SeoulLand} from '../src/scene/seoul-land.ts'
+import {streetTreeBase} from '../src/scene/seoul-roads.ts'
 import {barriers,verge,vergeLand} from '../src/scene/verge.ts'
+
+test('Gaehwa cutting excludes roadside crowns and shrubs crossing the wall in either direction',()=>{
+  const land={ground:()=>3,water:()=>false,onTrack:()=>false}
+  // Street -69,-5. The first trunk clears both tracks, its canopy does not.
+  const first=new Vector3(-17072.70,3,-1091.48)
+  const next=new Vector3(-17093.76,3,-1081.66)
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K9',dir>0?0:db.K9.stops.length-1,dir)
+    const clearance=new Clearance(new Course(plan.line,dir,tracks))
+    assert.equal(clearance.floor(first.x,first.z,.1,.1,0),-Infinity)
+    assert.equal(streetTreeBase(land,clearance,first,7.07),undefined)
+    assert.equal(streetTreeBase(land,clearance,next,6.80),undefined)
+    assert.equal(streetTreeBase(land,clearance,next,3.6),undefined)
+    assert.equal(streetTreeBase(land,clearance,new Vector3(first.x,3,first.z+25),7.07),3)
+  }
+})
+
+test('street planting uses terrain height over tunnels and checks the full crown against sidings',()=>{
+  const p=new Vector3(0,11,0),clearance={floor:()=>8.4}
+  const land={ground:()=>10,water:()=>false,onTrack:()=>false}
+  assert.equal(streetTreeBase(land,clearance,p,7),10)
+  assert.equal(streetTreeBase({...land,onTrack:(x,z,w,l)=>w===l&&w>=8},clearance,p,7),undefined)
+  assert.equal(streetTreeBase({...land,water:()=>true},clearance,p,3.6),undefined)
+  assert.equal(streetTreeBase({...land,ground:()=>14},clearance,p,3.6),undefined)
+})
 
 function plots(){
   const land=new SeoulLand({}, {}, {}, {floor:()=>-Infinity})

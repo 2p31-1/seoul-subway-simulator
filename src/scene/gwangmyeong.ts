@@ -48,10 +48,23 @@ function trackHall(b:Batch,{start,end,center,tracks}:Layout){
     b.sweep('paint',start,end,[[x-.085,1.62],[x-.085,2.15],[x+.085,2.15],[x+.085,1.62]],navy)
     for(let d=start;d<end;d+=4.2)b.box('steel',d,x,1.895,.2,.57,.074,0x969698)
   }
+  hallWires(b,{start,end,center,tracks})
+}
+
+export function hallWires(b:Batch,{start,end,center,tracks}:Layout){
   // Twin cantilevers spring from the island edges and the centre barriers.
+  const shuttle=(x:number)=>x===tracks[0]||x===tracks[7]
+  const height=(x:number)=>shuttle(x)?b.course.line.train.wire:5.08
   for(const x of tracks){
-    for(const y of [5.08,6.18])b.sweep('steel',start,end,[[x-.013,y],[x,y+.021],[x+.013,y]],0x564c45)
-    for(let j=-37;j<=37;j++)b.box('steel',center+j*6,x,5.63,.013,1.1,.013,0x575854)
+    const h=height(x)
+    // The outer commuter roads meet the banked approach wire at both
+    // ends. The six intercity roads retain their higher contact line.
+    b.sweep('steel',start,end,[[-.013,h+.021],[0,h],[.013,h+.021]],0x564c45,1,2,()=>x,undefined,shuttle(x))
+    b.sweep('steel',start,end,[[x-.013,6.18],[x,6.201],[x+.013,6.18]],0x564c45)
+    for(let j=-37;j<=37;j++){
+      const d=center+j*6,roll=shuttle(x)?b.frame(d).roll*b.course.layoutSign(d):0
+      b.rod('steel',b.coord(d,x-h*Math.sin(roll),h*Math.cos(roll)+.011),b.coord(d,x,6.19),.007,0x575854)
+    }
   }
   for(let i=0;i<8;i+=2){
     const x=tracks[i],y=tracks[i+1],side=Math.sign(y-x)
@@ -61,7 +74,8 @@ function trackHall(b:Batch,{start,end,center,tracks}:Layout){
       b.pole('base',d,q,3.25,.105,6.94,0x919495)
       for(const a of [x,y]){
         b.rod('steel',b.coord(d,q,6.48),b.coord(d,a,6.48),.054,0x858483,.095)
-        b.rod('steel',b.coord(d,q,5.9),b.coord(d,a,5.08),.026,0x888688)
+        const h=height(a),roll=shuttle(a)?b.frame(d).roll*b.course.layoutSign(d):0
+        b.rod('steel',b.coord(d,q,5.9),b.coord(d,a-h*Math.sin(roll),h*Math.cos(roll)+.011),.026,0x888688)
         b.box('rubber',d,a,6.345,.11,.32,.115,0x6c5948)
       }
     }

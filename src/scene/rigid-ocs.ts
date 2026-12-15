@@ -64,7 +64,7 @@ const longRod=new LatheGeometry(Array.from({length:13},(_,i)=>{
   return [new Vector2(.043,y),new Vector2(.088,y+.025)]
 }).flat().concat(new Vector2(.043,.5)),7)
 
-function shinbundang(b:Batch,a:number,z:number,axis:(d:number)=>number,roof:number){
+function rBar(b:Batch,a:number,z:number,axis:(d:number)=>number,roof:number,ceiling?:(d:number,x:number)=>number){
   const c=b.course,h=c.line.train.wire
   // Copper in the two jaws of the extruded lower flange. Sweep about the
   // same banked axis as the pantograph, separately for each running road.
@@ -86,7 +86,7 @@ function shinbundang(b:Batch,a:number,z:number,axis:(d:number)=>number,roof:numb
     const x=track-(h+.142)*Math.sin(roll),y=(h+.142)*Math.cos(roll)
     const post=x+side*1.34,arm=y+.109
     const station=c.nearest(d)
-    const top=roof+(Math.abs(station.d-d)<=station.half?.39:-.015)
+    const top=ceiling?ceiling(d,post):roof+(Math.abs(station.d-d)<=station.half?.39:-.015)
     // Roof plate, flanges and web of the H-shaped drop support.
     b.box('base',d,post,top-.041,.43,.119,.34,zinc)
     for(const f of [-1,1])b.box('base',d,post+f*.077,(top+arm-.13)/2,.025,top-arm+.13,.15,zinc)
@@ -99,6 +99,38 @@ function shinbundang(b:Batch,a:number,z:number,axis:(d:number)=>number,roof:numb
     b.box('base',d,x,y,.168,.049,.202,aluminium,0,0,roll)
   }
 }
+
+/** Shared tunnel model. The T-bar's web locks the copper into the top
+ * flange, which in turn is fastened to the tunnel through an insulator.
+ * SR figs. 7-11–12 and §7.2.3.2.2 give a 5 m support spacing for T-bars.
+ * https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=191
+ * Retain the schematic 7.5 m pitch for unverified external corridors. */
+export function tunnelOcs(b:Batch,a:number,z:number,axis:(d:number)=>number,
+                          roof:number,ceiling:(d:number,x:number)=>number){
+  const c=b.course,h=c.line.train.wire,code=c.line.code
+  const station=c.nearest((a+z)/2),id=Number(station.stop.code)
+  if(code==='Kd'||code==='K4'&&id>=435&&id<=442){
+    rBar(b,a,z,axis,roof,ceiling)
+    return
+  }
+  const metro=/^K[2356789a]/.test(code)||code.startsWith('K1')&&id>=124&&id<=133||code==='K4'&&id<435
+  const pitch=metro?5:7.5
+  b.sweep('steel',a,z,[[-.014,h+.023],[0,h],[.014,h+.023]],0x99684e,1,2,axis,undefined,true)
+  b.sweep('steel',a,z,[[-.025,h+.017],[-.025,h+.041],[-.011,h+.041],[-.011,h+.105],
+    [-.061,h+.105],[-.061,h+.128],[.061,h+.128],[.061,h+.105],[.011,h+.105],
+    [.011,h+.041],[.025,h+.041],[.025,h+.017],[-.025,h+.017]],0x939898,1,2,axis,undefined,true)
+  for(let i=Math.ceil((a-.23)/pitch);i*pitch+.23<z;i++){
+    const d=i*pitch+.23,roll=b.frame(d).roll*c.layoutSign(d)
+    const x=axis(d)-(h+.141)*Math.sin(roll),y=(h+.141)*Math.cos(roll)
+    const top=ceiling(d,x)
+    b.box('steel',d,x,y,.23,.055,.126,zinc,0,0,roll)
+    b.pole('base',d,x,y+.116,.07,.201,0x968c6e)
+    b.pole('base',d,x,y+.075,.131,.041,0xc5bdaa)
+    b.box('steel',d,x,(top+y+.1)/2,.061,top-y-.21,.079,shadow)
+    b.box('steel',d,x,top-.05,1.24,.132,.13,0x89908f)
+  }
+}
+
 function mast(b:Batch,d:number,x:number,top:number){
   b.pole('cement',d,x,-.21,.29,.82,0xa9a69e)
   b.pole('base',d,x,.242,.234,.093,shadow)
@@ -121,7 +153,7 @@ export function rigidOcs(b:Batch,a:number,z:number,axis:(d:number)=>number,roof:
   const c=b.course,mid=(a+z)/2
   if(c.line.code==='Kg'){
     if(!rigidSection(c,mid))return false
-    shinbundang(b,a,z,axis,roof)
+    rBar(b,a,z,axis,roof)
     return true
   }
   const section=sectionAt(c,mid)
@@ -139,7 +171,7 @@ export function rigidOcs(b:Batch,a:number,z:number,axis:(d:number)=>number,roof:
     const d=station.d+i*pitch,x=axis(d)
     const roll=b.frame(d).roll*c.layoutSign(d)
     const q=x-h*Math.sin(roll),y=h*Math.cos(roll)
-    b.box('base',d,q,y+.141,.188,.069,.21,shadow)
+    b.box('base',d,q-.141*Math.sin(roll),y+.141*Math.cos(roll),.188,.069,.21,shadow,0,0,roll)
     if(outside){
       if(Math.abs(d-station.d)<=station.half){
         // One centre post shared by both tracks, emitted on the outer pass.

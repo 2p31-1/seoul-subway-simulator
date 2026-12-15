@@ -1,10 +1,102 @@
 import * as T from 'three'
 import {hanLayout} from './han.ts'
-import type {HanCrossing} from '../course.ts'
+import type {Course,HanCrossing} from '../course.ts'
 import type {Batch} from './geometry.ts'
+import {spans} from './bridges.ts'
 import {cheongdamBridge} from './cheongdam.ts'
 import {gapAt} from './way.ts'
 import {jungangBridge} from './jungang.ts'
+
+type Roads=Record<string,number[][]>
+type Anchor={x:number,z:number,y:number}
+const roadEnds=new WeakMap<number[],Anchor>()
+const deckTop=.645
+// OSM node coordinates in seoul-streets.bin, north and south. Locate the
+// shared end of the retained approach, not the nearest point on a curve.
+// At Dongjak the eastern road continues north from a different OSM way.
+const approaches:Record<string,number[][]>={
+  K2:[[-1,10465,3700,10971,4692]],
+  K3:[[1,3537,2842,4093,3834],[-1,3548,2808,4126,3856]],
+  K4:[[1,455,5307,204,6713],[-1,480,5312,226,6710]]
+}
+function deckAnchor(c:Course,d:number,side:number,edge:number):Anchor{
+  const p=c.frame(d)
+  const offset=c.layoutSign(d)*edge/2+c.dir*side*(edge/2+2.93+(c.line.code==='K2'?2.4:5.9))
+  return {x:p.x-p.dz*offset,z:p.z+p.dx*offset,y:p.y+deckTop}
+}
+export function metroDeckLevel(_c:Course,row:number[],x:number,z:number){
+  const anchor=roadEnds.get(row)
+  if(anchor&&anchor.x===x&&anchor.z===z)return anchor.y
+}
+// Only alter the current course's tile view. A shared road from a previous
+// game or opposite direction must never inherit this alignment or level.
+export function metroBridgeRoads(c:Course,roads:Roads){
+  const lines=approaches[c.line.code]
+  if(!lines)return roads
+  const span=spans(c).find(s=>c.line.code!=='K2'||c.frame(s.mid).x>0)
+  if(!span)return roads
+  const {a,b,mid}=span,p=c.frame(mid),radius=(b-a)/2+100
+  const result:Roads=Object.create(roads)
+  const anchors=new Map<string,Anchor&{bank:number}>()
+  const gap=gapAt(c,mid)
+  for(const [side,x,z,u,v] of lines){
+    anchors.set(x+','+z,{...deckAnchor(c,c.dir>0?a:b,side,gap),bank:-1})
+    anchors.set(u+','+v,{...deckAnchor(c,c.dir>0?b:a,side,gap),bank:1})
+  }
+  for(let i=Math.floor((p.x-radius)/250);i<=Math.floor((p.x+radius)/250);i++){
+    for(let j=Math.floor((p.z-radius)/250);j<=Math.floor((p.z+radius)/250);j++){
+      const k=i+','+j,rows=roads[k]
+      if(!rows)continue
+      let changed=false
+      const keep:number[][]=[]
+      for(const row of rows){
+        const [x,z,u,v,w,bridge]=row
+        if(!bridge||w<5){keep.push(row);continue}
+        const cx=(x+u)/2,cz=(z+v)/2
+        let d=mid+(cx-p.x)*p.dx+(cz-p.z)*p.dz
+        const f=c.frame(d)
+        d+=(cx-f.x)*f.dx+(cz-f.z)*f.dz
+        const q=c.frame(d)
+        if(d>=a&&d<=b&&Math.hypot(q.x-cx,q.z-cz)<24&&
+           Math.abs((u-x)*q.dx+(v-z)*q.dz)>.94*Math.hypot(u-x,v-z)){
+          changed=true
+          continue
+        }
+        const first=anchors.get(x+','+z),anchor=first??anchors.get(u+','+v)
+        if(!anchor){keep.push(row);continue}
+        // A short segment can have its midpoint just outside the span
+        // (south-east end at Dongho) but its other end on the bridge.
+        if((first?v-z:z-v)*anchor.bank<0){changed=true;continue}
+        const updated=row.slice()
+        updated[first?0:2]=anchor.x
+        updated[first?1:3]=anchor.z
+        roadEnds.set(updated,anchor)
+        keep.push(updated)
+        changed=true
+      }
+      if(changed)result[k]=keep
+    }
+  }
+  if(c.line.code==='K2'){
+    // The car-only road extractor omitted the west-side path. Follow OSM
+    // 711528038 and 1492216377 to the two banks. Width below six metres
+    // keeps it out of the road traffic generator.
+    const approach=(d:number,points:number[][])=>{
+      const anchor=deckAnchor(c,d,1,gap)
+      let {x,z}=anchor
+      for(const [u,v] of points){
+        const k=Math.floor((x+u)/500)+','+Math.floor((z+v)/500)
+        const row=[x,z,u,v,4.4,1,0,0,0]
+        if(x===anchor.x)roadEnds.set(row,anchor)
+        result[k]=[...(result[k]??[]),row]
+        x=u;z=v
+      }
+    }
+    approach(c.dir>0?a:b,[[10435,3668],[10416,3631],[10410,3621],[10402,3612]])
+    approach(c.dir>0?b:a,[[10965,4716],[10973,4732],[10988,4763],[11003,4794],[11018,4825]])
+  }
+  return result
+}
 
 // Model dimensions are visual estimates. The bridge axes follow the active track.
 export function seoulBridge(b:Batch,start:number,end:number){
@@ -26,21 +118,61 @@ export function seoulBridge(b:Batch,start:number,end:number){
   const beam=(a:number,x:number,y:number,z:number,u:number,v:number,w:number,h:number,color:number)=>{
     b.rod('paint',b.coord(a,x,y),b.coord(z,u,v),h/2,color,w)
   }
+  // A tangent box per panel opens a wedge at every outside corner of a
+  // curve. Shared cross-sections keep the underside and parapets closed,
+  // including the two end faces. Follow the grade along both carriageways.
+  const member=(key:string,x:number,y:number,w:number,h:number,color:number)=>{
+    const l=x-w/2,r=x+w/2,lo=y-h/2,hi=y+h/2
+    // A narrow bevel prevents smooth vertex normals rounding the entire
+    // slab into a tube, particularly at grazing angles from the riverbank.
+    const bevel=Math.min(.018,h*.16,w*.16)
+    b.sweep(key,start,end,[[l,lo+bevel],[l,hi-bevel],[l+bevel,hi],[r-bevel,hi],
+      [r,hi-bevel],[r,lo+bevel],[r-bevel,lo],[l+bevel,lo],[l,lo+bevel]],color,2,panel/2)
+    for(const d of [start,end])b.box(key,d,x,y,w,h,.042,color)
+  }
+  const width=jamsil?4.4:10
+  const y=.66
+  for(const side of [-1,1]){
+    const x=middle+side*(middle+2.93)
+    member('paint',x,-.7,.33,1.95,blue)
+    member('steel',x,.32,.46,.1,0x727e7d)
+    if(roadway){
+      const centre=x+side*(jamsil?2.4:5.9)
+      // The Sincheon-bound road on Jamsil Railway Bridge was converted
+      // to a cycleway. Seoul Future Heritage, htNo=309.
+      const cycle=jamsil&&side*c.layoutSign(start)*c.dir>0
+      member('base',centre,y-.83,width,1.63,0x666664)
+      member('cement',centre+side*width/2,y+.37,.42,.86,0xc0bfb5)
+      if(cycle){
+        b.sweep('paint',start,end,[[centre-2.12,deckTop+.009],[centre+2.12,deckTop+.009]],0x956358,2,panel/2)
+        member('paint',centre-side*.7,y+.005,.088,.014,0xe5daba)
+        member('steel',centre+side*2.17,y+.95,.07,.071,0x9fa7a5)
+      }
+    }
+  }
+  const pier=(d:number,x:number,w:number,road=false)=>{
+    const height=Math.max(2,c.frame(d).y-2.2)
+    b.box('cement',d,x,-2.09,w+1.2,1.22,3.24,0x969080)
+    b.box('column',d,x,-2.64-height/2,w-.72,height,2.64,0x948f86)
+    b.box('cement',d,x,-height+.8,w+.64,2.06,3.75,0x6e7167)
+    // Estimated steel bearing plates and elastomeric pads take up the
+    // difference between the pier cap (-1.48 m) and deck soffit (-.985 m).
+    if(road)for(const s of [-1,1]){
+      const at=x+s*width*.29
+      b.box('steel',d,at,-1.44,1.19,.12,1.42,0x596269)
+      b.box('rubber',d,at,-1.23,.90,.32,1.16,0x272c2a)
+      b.box('steel',d,at,-1.024,1.22,.14,1.44,0x545f67)
+    }
+    else if(code==='Kf'||code==='KfG')
+      for(const axis of [0,edge])b.box('steel',d,axis,-1.405,1.12,.19,1.55,0x505e67)
+  }
   for(let i=0;i<modules*8;i++){
     const a=start+panel*i,z=a+panel,d=(a+z)/2
-    const pier=(x:number,w:number)=>{
-      const height=Math.max(2,c.frame(a).y-2.2)
-      b.box('cement',a,x,-2.09,w+1.2,1.22,3.24,0x969080)
-      b.box('column',a,x,-2.64-height/2,w-.72,height,2.64,0x948f86)
-      b.box('cement',a,x,-height+.8,w+.64,2.06,3.75,0x6e7167)
-    }
     const arch=dongjak&&i>=archStart&&i<archStart+48
     const footing=arch?(i-archStart)%16===0:i%8===0
-    if(footing)pier(middle,edge+5.8)
+    if(footing)pier(a,middle,edge+5.8)
     for(const side of [-1,1]){
       const x=middle+side*(middle+2.93)
-      b.box('paint',d,x,-.7,.33,1.95,panel+.12,blue)
-      b.box('steel',d,x,.32,.46,.1,panel+.1,0x727e7d)
       for(let n=-1;n<=1;n++)b.box('paint',d+panel*n/3,x,-.68,.53,1.9,.093,0x5b7170)
       if(arch){
         const n=(i-archStart)%16
@@ -58,17 +190,17 @@ export function seoulBridge(b:Batch,start:number,end:number){
       }
       if(roadway){
         const centre=x+side*(jamsil?2.4:5.9)
-        const width=jamsil?4.4:10
-        const y=.66
-        b.box('base',d,centre,y-.83,width,1.63,panel+.18,0x666664)
-        b.box('cement',d,centre+side*width/2,y+.37,.42,.86,panel+.12,0xc0bfb5)
         if(!jamsil)for(const s of [-1,1])b.box('base',d,centre+s*width*.167,y+.02,.16,.035,panel*.48,0xe3dfcc)
-        if(footing)pier(centre,width-1)
+        if(footing)pier(a,centre,width-1,true)
         const choice=(i*37+side*13+51)%29
-        if(choice<7){
+        const cycle=jamsil&&side*c.layoutSign(a)*c.dir>0
+        if(cycle){
+          b.box('paint',d,centre+side*.74,y+.005,.09,.014,panel*.51,0xe5daba)
+          for(const shift of [-.25,.25])b.box('steel',d+panel*shift,centre+side*2.17,y+.86,.065,.21,.067,0x919996)
+        }else if(choice<7){
           const lane=centre+(jamsil?0:((i%3)-1)*width*.304)
           const paint=[0xe5e4de,0xbcc0bf,0x232626,0x323b48,0xe2dfda,0x61757c,0xe18632][choice]
-          const dir=c.dir*c.layoutSign(a)*side
+          const dir=c.layoutSign(a)*side
           b.box('rubber',d,lane,y+.26,1.78,.28,4.08,0x2e2a27)
           b.box('paint',d,lane,y+.64,1.83,.74,4.48,paint)
           b.box('steel',d-.19*dir,lane,y+1.19,1.69,.54,2.69,0x253440)
@@ -91,6 +223,10 @@ export function seoulBridge(b:Batch,start:number,end:number){
       }
     }
   }
+  // A loop over panel starts never visits the far abutment.
+  pier(end,middle,edge+5.8)
+  if(roadway)for(const side of [-1,1])
+    pier(end,middle+side*(middle+2.93+(jamsil?2.4:5.9)),width-1,true)
   return b.finish()
 }
 

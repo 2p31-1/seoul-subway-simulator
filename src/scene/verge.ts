@@ -6,7 +6,7 @@ import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 
 // Track batches can be built before the closest road tile is visible.
-export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>>()
+export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partial<Pick<SeoulLand,'ground'>>>()
 
 // Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
 // estimated fractions of each station interval. Side is relative to that

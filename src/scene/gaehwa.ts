@@ -1,4 +1,5 @@
-import {gapAt} from './way.ts'
+import {gapAt,gimpoLead} from './way.ts'
+import {smoothstep} from '../lines.ts'
 import * as T from 'three'
 import type {Platform} from '../course.ts'
 import {Batch,HALF,PI,random} from './geometry.ts'
@@ -246,18 +247,23 @@ const fan:Point[][]=[
   [[548.1,73.8],[593.1,85.7],[621.1,89.3],[640.9,89.7]]
 ]
 
-function tracks(b:Batch,rows:Point[][]){
+function tracks(b:Batch,rows:Point[][],entry:number){
   const grey=0x888e8b
-  const anchors=new Map<number,number[]>()
+  const anchors=new Map<number,{q:number,shift:number}[]>()
+  // The two game directions have different grades. The lead meets the
+  // yard at 374.1 and regains the yard grade before OSM 420058747 joins it.
+  const dip=(t:number)=>entry*(1-smoothstep(headshunt[0][0],headshunt[5][0],t))
   for(const row of rows){
     const near=row[0][1]<50||row[0][0]<0
     for(let i=1;i<row.length;i++){
       const [t,x]=row[i-1],[u,z]=row[i]
       const d=Math.hypot(u-t,z-x)
-      const side=(a:number,q:number,y:number)=>point(t+a*(u-t)-q*(z-x)/d,x+a*(z-x)+q*(u-t)/d,y)
+      const rise=(a:number)=>row===headshunt?dip(t)*(1-a)+dip(u)*a:0
+      const side=(a:number,q:number,y:number)=>point(t+a*(u-t)-q*(z-x)/d,x+a*(z-x)+q*(u-t)/d,y+rise(a))
       const slab=(key:string,q:number,h:number,w:number,height:number,color:number)=>
         strip(b,key,side(0,q,h),side(1,q,h),w,height,color)
       slab('depot ballast',0,-.479,3.12,.49,0xb2a692)
+      if(row===headshunt&&t<headshunt[5][0])slab('base',0,-1.97,3.63,2.61,0x837861)
       for(const k of [-1,1]){
         strip(b,'depot ballast',side(0,k*1.756,-.49),side(1,k*1.756,-.49),.664,.13,0xa99c88,k*.68)
         slab('steel',k*.751,-.089,.082,.156,0x744f36)
@@ -278,7 +284,7 @@ function tracks(b:Batch,rows:Point[][]){
       for(let t0=Math.ceil((t-14)/35)*35+14;t0<u;t0+=35){
         const q=x+(z-x)*(t0-t)/(u-t)
         const axes=anchors.get(t0)??[]
-        if(!axes.some(a=>Math.abs(a-q)<1.3))axes.push(q)
+        if(!axes.some(a=>Math.abs(a.q-q)<1.3))axes.push({q,shift:rise((t0-t)/(u-t))})
         anchors.set(t0,axes)
       }
     }
@@ -295,19 +301,20 @@ function tracks(b:Batch,rows:Point[][]){
     }
   }
   for(const [t,list] of anchors){
-    list.sort((a,b)=>a-b)
+    list.sort((a,b)=>a.q-b.q)
     let left=0
     for(let i=0;i<list.length;i++){
       // A mast in a narrow gap would foul the next road. Wait for
       // sufficient space even if that makes the portal a little wider.
       if(i+1<list.length){
-        const gap=list[i+1]-list[i]
-        if(gap<5.8||gap<13&&list[i]-list[left]<28)continue
+        const gap=list[i+1].q-list[i].q
+        if(gap<5.8||gap<13&&list[i].q-list[left].q<28)continue
       }
-      const start=list[left],end=list[i]
+      const start=list[left].q,end=list[i].q
       const lo=start-2.4,hi=end+2.46,mid=(lo+hi)/2
       const bracket=(q:number)=>{
-        block(b,'cement',t,q,.014,.58,1.22,.64,0x878788)
+        const pier=entry<0&&q<=cutEdge(t)?-entry+.32:.13
+        block(b,'cement',t,q,.014-pier/2,.58,1.22+pier,.64,0x878788)
         block(b,'base',t,q,3.74,.207,6.43,.237,grey)
         for(const k of [-1,1])block(b,'steel',t,q+k*.105,3.74,.061,6.43,.326,0x878e8a)
       }
@@ -324,11 +331,11 @@ function tracks(b:Batch,rows:Point[][]){
         block(b,'base',t,start+.83,6.35,3.29,.112,.119,grey)
         b.rod('steel',point(t,hi,6.89),point(t,start,6.35),.038,grey)
       }
-      for(const q of list.slice(left,i+1)){
-        block(b,'base',t,q,6.01,.065,.87,.068,grey)
+      for(const {q,shift} of list.slice(left,i+1)){
+        block(b,'base',t,q,6.01+shift/2,.065,.87-shift,.068,grey)
         block(b,'rubber',t,q,6.14,.139,.34,.132,0x645347)
-        block(b,'base',t,q+.48,5.46,.059,1.79,.058,grey)
-        block(b,'steel',t,q+.23,4.66,.82,.045,.078,grey)
+        block(b,'base',t,q+.48,5.46+shift/2,.059,1.79-shift,.058,grey)
+        block(b,'steel',t,q+.23,4.625+shift,.82,.045,.078,grey)
       }
       left=i+1
     }
@@ -476,7 +483,12 @@ function depot(b:Batch){
   }
 }
 
-function landscape(b:Batch){
+// Left bank (q=-19) is fixed. Keep the right edge just beyond the
+// diverging road until its ballast clears the yard surface.
+const widths=[[-156,5.25],[65,5.25],[95,5.25],[150,5.25],[230,5.25],
+  [374,8.4],[388,12.8],[403,19.6],[420,25.5],[435,32],[450,15],[483,15],[560,64]]
+const cutEdge=(t:number)=>widths.findLast(([a])=>a<=t)?.[1]??5.25
+function landscape(b:Batch,st:Platform){
   const rng=random(901)
   // Replace the vertical drop to the coarse DEM with a continuous sloping
   // yard. The front third shares the rail datum with the departure track.
@@ -484,16 +496,28 @@ function landscape(b:Batch){
     const mid=(x+q)/2
     strip(b,key,point(a,mid,y-.22),point(z,mid,y-.22),q-x,.44,color)
   }
+  // A single yard-height slab buried both descending running roads.
+  // Open a cut between the service road and the inspection fan. Widen it
+  // along the lead and bring its invert below the rail bed in either view.
+  const c=b.course
+  const shift=(t:number)=>Math.min(0,b.frame(st.d+c.dir*(t+(c.dir<0?2:0))).y-level(t))
+  for(let i=1;i<widths.length;i++){
+    const [t,edge]=widths[i-1],u=widths[i][0]
+    const bottom=(a:number,y:number)=>point(a,(edge-19)/2,y+shift(a))
+    strip(b,'base',bottom(t,-4.941),bottom(u,-4.941),edge+19,8.44,0x7f795f)
+    if(t<450)strip(b,'depot ballast',bottom(t,-.68),bottom(u,-.68),edge+19,.44,0xbcb2a2)
+    else strip(b,'depot grass',bottom(t,-.88),bottom(u,-.88),edge+19,.44,0x949c75)
+    for(const [l,r] of [[-72,-19],[edge,133]]){
+      pad(t,u,l,r,-.664,0x949c75,'depot grass')
+      strip(b,'base',point(t,(l+r)/2,-4.941),point(u,(l+r)/2,-4.941),r-l,8.44,0x7f795f)
+    }
+  }
   for(const [t,u] of [[-156,65],[65,560]]){
-    pad(t,u,-72,133,-.664,0x949c75,'depot grass')
-    pad(t,u,t<0?-18.64:-14,4.57,-.456,0xbcb2a2,'depot ballast')
     pad(t,Math.min(u,383),13.4,17.48,-.565,0x92918c)
     for(const q of [13.69,17.2])pad(t,Math.min(u,383),q,q+.127,-.548,0xdad4bc)
     pad(t,u,-32,-28.6,-.571,0x7e786d)
     for(const q of [-71.8,132.83])pad(t,u,q,q+.32,-.762,0x77786d,'cement')
   }
-  for(const [t,u] of [[-156,65],[65,560]])
-    strip(b,'base',point(t,30,-4.941),point(u,30,-4.941),204,8.44,0x7f795f)
   // Keep the inspection fan and headshunt on the same embankment as
   // their rails while the terrain falls away on the main-line side.
   for(const [t,u,edge] of [[560,710,64],[710,935,95],[935,1119,105]]){
@@ -501,8 +525,8 @@ function landscape(b:Batch){
     const q=(edge+133)/2
     strip(b,'base',point(t,q,-4.941),point(u,q,-4.941),133-edge,8.44,0x777556)
   }
-  strip(b,'depot grass',point(560,-4,-.882),point(740,-4,-6.19),136,.44,0x949c75)
-  strip(b,'base',point(560,-4,-4.941),point(740,-4,-10.25),136,8.44,0x777556)
+  strip(b,'depot grass',point(560,-4,-.882+shift(560)),point(740,-4,-6.19),136,.44,0x949c75)
+  strip(b,'base',point(560,-4,-4.941+shift(560)),point(740,-4,-10.25),136,8.44,0x777556)
   for(const q of [-25.6,11.97]){
     for(let i=-29;i<128;i++){
       const t=i*3.25
@@ -528,8 +552,9 @@ function landscape(b:Batch){
 }
 export function gaehwa(b:Batch,st:Platform,gap:number,f:number,labels:Labels,bench:(d:number,x:number,s:number)=>void){
   yardMaterials(b)
-  landscape(b)
-  tracks(b,fan)
+  landscape(b,st)
+  const lead=gimpoLead(b.course.dir)
+  tracks(b,fan,b.frame(st.d+b.course.dir*lead.end).y-level(headshunt[0][0]))
   scissors(b,st)
   // Finish the platform slab ends and fill the seam between each shoulder
   // and the depot gravel. All offsets here are relative to the running rails.

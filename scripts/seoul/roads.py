@@ -9,6 +9,10 @@ corridor={tile(x,z) for r in db.values() for leg in r['forward'] for x,z in leg}
 near={(x+i,z+j) for x,z in corridor for i in range(-2,3) for j in range(-2,3)}
 far={(x+i,z+j) for x,z in corridor for i in range(-9,10) for j in range(-9,10)}
 streets={'motorway':12,'trunk':11,'primary':16,'secondary':12,'tertiary':8,'residential':5,'unclassified':5}
+# OSM way 1227652836 beside the Maseok tunnel meets two small junctions.
+# Their other arms start outside the railway cells, including the link
+# south to Gyeongchun-ro. Keep the shared nodes on both sides of the cut.
+maseok_links={1227652835,588399501,1190349199,1190349202}
 roads=defaultdict(list)
 # Join fragments with the same lane arrangement so traffic crosses way
 # boundaries and streamed tiles without restarting at each intersection.
@@ -55,7 +59,7 @@ for w in stream.with_filter(osmium.filter.KeyFilter('building','highway')):
         width=round(min(34,max(4,(forward+reverse_lanes)*3.25+.6)))
         if kind=='residential' and 'lanes' not in w.tags:width=5
         bridge=int(w.tags.get('bridge','no') not in ('no','false','0'))
-        if cell not in corridor and width<6:continue
+        if cell not in corridor and width<6 and w.id not in maseok_links:continue
         pts=[complex((n.lon-126.978)*88400,(37.566-n.lat)*110990) for n in w.nodes if n.location.valid()]
         if not pts:continue
         marked={(round((n.lon-126.978)*88400),round((37.566-n.lat)*110990)):marks[n.ref] for n in w.nodes if n.ref in marks and n.location.valid()}

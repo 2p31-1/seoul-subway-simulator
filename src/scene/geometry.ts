@@ -91,7 +91,7 @@ export class Batch{
     this.rod(key,this.coord(start,x,y),this.coord(end,x,y),r,color)
   }
   /** Sweep a profile through a curve. UVs in metres keep texture detail constant. */
-  sweep(key:string,a:number,b:number,points:ProfilePoint[],color:Shade=white,tile=1,step=3.2,shift?:((d:number)=>number),lum?:((d:number,x:number,y:number)=>number),banked=false,stretch?:((d:number)=>number),uvOrigin=0){
+  sweep(key:string,a:number,b:number,points:ProfilePoint[],color:Shade=white,tile=1,step=3.2,shift?:((d:number)=>number),lum?:((d:number,x:number,y:number)=>number),banked=false,stretch?:((d:number)=>number),uvOrigin=0,height?:(d:number,x:number,y:number)=>number){
     if(b<=a+.0001)return
     let buf=this.meshes.get(key)
     if(!buf){buf={p:[],uv:[],c:[],i:[]};this.meshes.set(key,buf)}
@@ -103,7 +103,8 @@ export class Batch{
       const offset=shift?shift(d):0,width=stretch?stretch(d):1
       const sine=banked?Math.sin(p.roll):0,cosine=banked?Math.cos(p.roll):1
       for(let j=0;j<span;j++){
-        const [xx,y,k]=points[j]
+        const [xx,h,k]=points[j]
+        const y=height?height(d,xx,h):h
         const x=(xx*width*cosine+offset)*this.course.layoutSign(d)-y*sine
         const index=buf.p.length/3
         const brightness=(k??1)*(lum?lum(d,x,y):1)

@@ -1,13 +1,13 @@
 import * as T from 'three'
 import {Batch,random} from './geometry.ts'
-import type {Course} from '../course.ts'
 import type {Clearance} from './clearance.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import {tree} from './seoul-facades.ts'
 import {fixtures} from './road-crossing.ts'
+import {roadFeatures} from './road-features.ts'
 import {lanes,type TrafficLane} from './road-traffic.ts'
-import {cheongdamRoad} from './cheongdam.ts'
-import {surveyRoads} from './road-survey.ts'
+import {corrected,roadGrade,type Roads,type RoadGrade} from './road-grade.ts'
+export {hanOverpass,roadGrade} from './road-grade.ts'
 import {nearbyBusStops,type BusStop} from './bus-routes.ts'
 import {busBerth,shelter,type Berth} from './bus-shelter.ts'
 
@@ -27,57 +27,6 @@ const diamond=(()=>{
   return new T.ShapeGeometry(shape).rotateX(-Math.PI/2)
 })()
 
-// The DEM is coarser than a carriageway. Account for the high side of a
-// hillside and river-bank cuts. Use an isotropic sample at shared nodes so
-// even across a change of heading the next segment starts at the same Y.
-function roadLevel(land:SeoulLand,x:number,z:number,width:number,grove:Batch){
-  const y=land.ground(x,z)
-  if(width<6)return y+.16
-  const r=width*.56+2.2
-  const high=Math.max(y,land.ground(x-r,z),land.ground(x+r,z),land.ground(x,z-r),land.ground(x,z+r))
-  const level=Math.min(y+3.4,high)+.29
-  if(level>=6.21)return level
-  // Only raise roads in a rendered river rectangle. Reclaimed land in
-  // Incheon can be below the Han waterline without touching any river.
-  for(const [start,end] of grove.course.track.water??[]){
-    const p=grove.course.frame((start+end)/2)
-    const dx=x-p.x,dz=z-p.z
-    if(Math.abs(dx*p.dx+dz*p.dz)<(end-start)/2+550&&Math.abs(dz*p.dx-dx*p.dz)<1800)
-      return Math.max(level,Math.min(6.21,grove.course.frame(start).y-2.34,grove.course.frame(end).y-2.34))
-  }
-  return level
-}
-
-// OSM 315423463/1506939316 (Ichon-ro) and 315423445 (Noryangjin-ro
-// 17-gil). The DEM contains the rail cut. The generic 3.8 m lift leaves
-// gaps when the centre segments are rejected by railway clearance.
-// Estimate a shared deck height above the portals and taper to road grade
-// using the existing ramp weights at each node, even across tile borders.
-export function hanOverpass(c:Course,x:number,z:number,lift:number){
-  // The road curves around the west corner of Yeongdeungpo station.
-  // The ordinary 3.8 m uplift would send cars through the low islands.
-  // Follow the two approach spans out to where the divided roads meet.
-  if(lift&&x>=-6639&&x<=-6163&&z>=5625&&z<=5762&&c.line.code.startsWith('K1')){
-    const level=25.9-.052*Math.max(0,x+6236,-6457-x)
-    if(level>19.2)return level
-  }
-  const h=c.track.han
-  if(!h||!lift)return
-  // Start the descent beyond the outer running tracks, while still
-  // on the long approach spans. Horizontal distances are map estimates.
-  if(x>=-1840&&x<=-1680&&z>=4522&&z<=4658)
-    return c.frame(h.north-c.dir*177).y+9.6-.14*Math.max(0,-1808-x,x+1751)
-  if(x>=-3018&&x<=-2787&&z>=5603&&z<=5737)
-    return c.frame(h.south+c.dir*350).y+9.6-.14*Math.max(0,-2960-x,x+2891)
-}
-
-type Roads=Record<string,number[][]>
-const surveyed=new WeakMap<number[][],number[][]>()
-function corrected(rows:number[][]){
-  let result=surveyed.get(rows)
-  if(!result){result=surveyRoads(rows);surveyed.set(rows,result)}
-  return result
-}
 // A stop can sit on the other side of a 250 m cell boundary from the
 // road midpoint. Compare all neighbouring segments before choosing a tile.
 const berths=new WeakMap<Roads,Map<BusStop,Berth|null>>()
@@ -111,6 +60,17 @@ export function roadStops(rows:number[][],roads:Roads){
   return found
 }
 
+// A road may run beside a cutting even when its pavement clears the track.
+// Check each crown against both the active line and the mapped sidings.
+// The same 1.26 factor as SeoulLand.root covers the rotated, bent foliage.
+export function streetTreeBase(land:SeoulLand,clearance:Clearance,p:T.Vector3,width:number){
+  const {x,z}=p,y=land.ground(x,z),span=1.26*width
+  if(Math.abs(y-p.y)>2.1||land.water(x,z)||land.onTrack(x,z,span,span,0))return
+  // Keep street trees over deep tunnels where soil is above the clearance.
+  if(clearance.floor(x,z,span,span,0)>y)return
+  return y
+}
+
 export class RoadTile{
   private rows:number[][]
   private signs:StreetSigns
@@ -126,28 +86,25 @@ export class RoadTile{
     indexStreets(b.kit,rows)
     this.pavement=new Batch(b.course,b.kit,'Asphalt')
     this.street=new Batch(b.course,b.kit,'Street fixtures')
-    for(const row of rows)this.segment(b,row,land,clearance,stops?.get(row))
+    const grade=roadGrade(b.course,land,clearance,roads??{})
+    if(!roads)for(const row of rows)grade.original(row)
+    for(const row of rows)this.segment(b,row,land,clearance,grade,stops?.get(row))
     scene.add(this.pavement.finish().group,this.street.finish().group)
     for(const group of [this.pavement.group,this.street.group])group.traverse(o=>o.castShadow=false)
   }
-  private segment(grove:Batch,row:number[],land:SeoulLand,clearance:Clearance,stops?:Berth[]){
+  private segment(grove:Batch,row:number[],land:SeoulLand,clearance:Clearance,grade:RoadGrade,stops?:Berth[]){
     // See scripts/seoul/roads.py. Columns 14–15 are optional
     // approach/deck lifts in decimetres. Turns are signed centiradians.
-    const [x,z,u,v,width,bridge,forward,back,freeway,salt,chain,crossing,begin=0,end=0,lift=0,rise=0]=row
+    const [x,z,u,v,width,bridge,forward,back,freeway,salt,chain,crossing,begin=0,end=0]=row
     const length=Math.hypot(u-x,v-z)
     if(length<1)return
     const dx=(u-x)/length,dz=(v-z)/length,cx=(x+u)*.5,cz=(z+v)*.5
-    const startDeck=hanOverpass(grove.course,x,z,lift),endDeck=hanOverpass(grove.course,u,v,rise)
-    const overpass=bridge&&startDeck!==undefined&&endDeck!==undefined
-    const fromLevel=roadLevel(land,x,z,width,grove),toLevel=roadLevel(land,u,v,width,grove)
-    const upper=cheongdamRoad(grove.course,row,x,z,fromLevel+lift*.1)
-    const a=upper??(startDeck===undefined?fromLevel+lift*.1:T.MathUtils.lerp(fromLevel,startDeck,lift/38))
-    const b=cheongdamRoad(grove.course,row,u,v,toLevel+rise*.1)??
-      (endDeck===undefined?toLevel+rise*.1:T.MathUtils.lerp(toLevel,endDeck,rise/38))
+    const {a,b,upper,overpass,roof}=grade.profile(row)
     const h=(a+b)*.5,yaw=Math.atan2(dx,dz)
     if(!bridge&&!freeway&&h<6.3&&land.water(cx,cz))return
-    const roof=clearance.floor(cx,cz,width,length,-yaw)
-    if(roof>h&&roof<h+9.1)return
+    // Check both ends. A steep span can cross the train clearance even
+    // when its midpoint is above the portal or under the viaduct.
+    if(roof>Math.min(a,b)-.7&&roof<Math.max(a,b)+9.1-1e-6)return
     const entry=begin*.01,exit=end*.01
     const left=new T.Vector3(dz,0,-dx)
     const dir=new T.Vector3(u-x,b-a,v-z).normalize()
@@ -157,20 +114,33 @@ export class RoadTile{
     const at=(t:number,q:number,y:number)=>new T.Vector3(x+dx*t-dz*q,a+t/length*(b-a)+y,z+dz*t+dx*q)
     const strip=(q:number,y:number,w:number,d:number,col:number,lo=0,hi=length,batch=this.street,material='base')=>{
       if(hi-lo<.03)return
-      const p=at((lo+hi)*.5,q,y)
+      const p=at((lo+hi)*.5,q,0).addScaledVector(vertical,y)
       mat.compose(p,rot,scale.set(w,d,(hi-lo)*Math.hypot(1,(b-a)/length)))
       batch.add(unit,material,mat,col)
     }
-    const overlap=.21+Math.min(width*(overpass?.4:.22),width*.5*Math.max(Math.abs(Math.tan(entry/2)),Math.abs(Math.tan(exit/2))))
-    const base=bridge?.7:Math.max(.7,h-land.ground(cx,cz)+.9)
+    // Small access roads do not carry turn angles. Extend their asphalt
+    // across the outside of a bend and sink both ends into the hillside.
+    const narrow=width<6&&!bridge
+    const overlap=narrow?Math.min(.9,length*.35):.21+Math.min(width*(overpass?.4:.22),width*.5*Math.max(Math.abs(Math.tan(entry/2)),Math.abs(Math.tan(exit/2))))
+    const ground=land.ground(cx,cz)
+    // High approaches need a slab and supports. Continuing a solid
+    // embankment through the rail cut would block the space below.
+    const raised=!!bridge||h-ground>3.25||roof!==-Infinity&&h>roof
+    const base=raised?.7:narrow?Math.max(.7,h-ground+.9,a-land.ground(x,z)+.4,b-land.ground(u,v)+.4):Math.max(.7,h-ground+.9)
     strip(0,-base*.5,width,base,bridge?0xe2e6e8:0xe6e6e5,-overlap,length+overlap,this.pavement,asphalt)
+    const control=roadFeatures(this.street,row,a,b)
+    if(raised&&!overpass&&length>12&&(!upper||cz<3900||cz>4780)){
+      const foot=Math.min(a,b,ground)
+      if(h>foot+.79&&roof===-Infinity)
+        this.pavement.block('cement',cx,(h+foot-1)*.5,cz,width*.58,h-foot+.4,1.85,0xa29e95,yaw)
+    }
     if(width<6)return
     const firstLane=this.traffic.length
-    if(row.length>=12&&Math.abs(a-b)<length*.19&&land.ground(cx,cz)<h+.12){
+    if(row.length>=12&&Math.abs(a-b)<length*.19&&ground<h+.12){
       this.traffic.push(...lanes({x,z,a,b,length,dx,dz,width,forward,back,freeway:!!freeway,
         salt,entry,exit,offset:chain*.1}))
     }
-    if(upper!==undefined){
+    if(upper){
       // Half of the 27 m box-girder deck. Both carriageways are one-way.
       // Tie the two soffits across the gap left by the lane-only map.
       strip(-1.3,-.84,13.5,.58,0x7e8783,-overlap,length+overlap)
@@ -197,19 +167,15 @@ export class RoadTile{
         this.pavement.block('cement',p.x,(p.y-2.22+foot)/2,p.z,width*.58,p.y-2.22-foot,1.99,0x999994,yaw)
         break
       }
-    }else if(bridge&&length>12&&(upper===undefined||cz<3900||cz>4780)){
-      const foot=Math.min(a,b,land.ground(cx,cz))
-      if(h>foot+.79&&roof===-Infinity)
-        this.pavement.block('base',cx,(h+foot-1)*.5,cz,width*.58,h-foot+.4,1.85,0xa29e95,yaw)
     }
     const n=forward+back,pitch=(width-.62)/n,divided=!!row[24]
     // Roads.py retains the measured OSM crossing nodes and turn lane tags.
     // Clip curbs at intersecting roads instead of blocking the side street.
     const [start=0,stop=0,centre=0,speed=0,turns=0,busLane=0]=row.slice(16,22)
     const from=start*.1,to=length-stop*.1
-    const crossingAt=centre*.1
+    const crossingAt=control==='junction'?to-2.5:centre*.1
     const pedestrian=crossing>0&&crossingAt>2.5
-    const limit=pedestrian?Math.min(to,crossingAt-2.37):to
+    const limit=pedestrian||control==='junction'?Math.min(to,crossingAt-2.37):to
     for(let i=firstLane;i<this.traffic.length;i++){
       const lane=this.traffic[i]
       if(busLane===2)lane.bus=lane.lane===forward-1
@@ -274,6 +240,12 @@ export class RoadTile{
       }else{
         strip(edge+sign*(side*.5+.1),-.19,side,.65,0xffffff,from,to,this.street,sidewalk)
         strip(edge+sign*.075,.07,.198,.236,0xc6c4bd,from,to)
+        if(raised){
+          const rail=edge+sign*side
+          strip(rail,.29,.21,.38,0xa4a7a5,from,to)
+          for(const y of [.71,1.06])strip(rail,y,.085,.073,0x797f80,from,to)
+          for(let t=from+.25;t<to;t+=2.4)block(at(t,rail,.72),.096,.79,.1,0x747c81)
+        }
         if(side>2&&to-from>3){
           strip(edge+sign*1.61,.14,.27,.016,0xd4a545,from,to)
           for(let d=from+3.75;d<to-1.25;d+=9.1){
@@ -331,13 +303,15 @@ export class RoadTile{
       if(!bridge&&!freeway&&to-from>14){
         for(let u=from+4.6;u<to-2;u+=9.2+seed()*4.6){
           const p=at(u,edge+sign*(side+.85),0)
-          if(Math.abs(t-u)<1.99||occupied(u,2.45)||!clear(p,2.1)||land.water(p.x,p.z))continue
-          const y=land.ground(p.x,p.z)
-          if(Math.abs(y-p.y)>2.1)continue
-          tree(grove,p.x,y,p.z,4.7+seed()*4.1,seed)
+          if(Math.abs(t-u)<1.99||occupied(u,2.45)||onStreet(grove.kit,p.x,p.z,2.1))continue
+          const height=4.7+seed()*4.1,y=streetTreeBase(land,clearance,p,height)
+          if(y===undefined)continue
+          tree(grove,p.x,y,p.z,height,seed)
           if(seed()>.53){
             const other=at(u+1.76,edge+sign*(side+.64),0)
-            if(clear(other,1.43))tree(grove,other.x,land.ground(other.x,other.z),other.z,1.32+seed()*.74,seed,3.6,true)
+            if(onStreet(grove.kit,other.x,other.z,1.43))continue
+            const base=streetTreeBase(land,clearance,other,3.6)
+            if(base!==undefined)tree(grove,other.x,base,other.z,1.32+seed()*.74,seed,3.6,true)
           }
         }
       }
@@ -345,10 +319,10 @@ export class RoadTile{
     // Guro Health Center crossing: white diamonds, arrows, conspicuous
     // transverse stop lines, and yellow tactile paving behind the kerb.
     // https://go.seoul.co.kr/news/newsView.php?id=20251128500175
-    if(pedestrian){
-      if(firstLane<this.traffic.length&&roof===-Infinity){
+    if(pedestrian||control==='junction'){
+      if(firstLane<this.traffic.length&&roof===-Infinity&&control!=='uncontrolled'){
         const point=at(crossingAt,0,0)
-        const signal={x:point.x,y:point.y,z:point.z,dx,dz,width,forward,back,divided,grade:(b-a)/length,
+        const signal={x:point.x,y:point.y,z:point.z,dx,dz,width,forward,back,divided,control,grade:(b-a)/length,
           axis:Number(Math.abs(dx)<Math.abs(dz)),visible:this.street.group}
         fixtures(this.street,signal)
         for(let k=firstLane;k<this.traffic.length;k++){
@@ -358,7 +332,7 @@ export class RoadTile{
         }
         if(back)paint(-(width-.62)*.5+back*pitch*.5,.061,back*pitch,white,crossingAt+3.38,crossingAt+3.81)
       }
-      for(let q=-width*.5+.67;q<width*.5-.4;q+=.9)
+      if(pedestrian)for(let q=-width*.5+.67;q<width*.5-.4;q+=.9)
         paint(q,.063,.478,white,crossingAt-1.99,crossingAt+1.99)
       paint((width-.62)*.5-forward*pitch*.5,.06,forward*pitch,white,limit-1.64,limit-1.22)
     }else if(stop>=38&&forward&&to-from>2&&!freeway&&!bridge){

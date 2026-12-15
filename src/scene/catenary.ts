@@ -5,6 +5,7 @@ import {sharedRoute} from '../seoul/track-spacing.ts'
 import {hanPosition} from './han.ts'
 import {platformReach} from './turnout.ts'
 import {rigidSection} from './rigid-ocs.ts'
+import {spans,cheongdamRoofEnd} from './bridges.ts'
 import {supportType,feederHeight,type SupportType} from './catenary-types.ts'
 
 // Common span grid for the station, open line and all Han River decks.
@@ -18,6 +19,32 @@ export function supports(a:number,z:number,visit:(d:number,i:number)=>void){
 }
 const zinc=0xaab1ac,shade=0x6d7776,bright=0xcbd0c7,porcelain=0x835f42
 const copper=0x53433a,messenger=0x4a504f
+
+// End the stagger at the same section planes used by trackSection.
+// The 12 m run-in is a visual estimate. The bar itself stays centred.
+const joins=new WeakMap<Course,number[]>()
+function runIn(c:Course,d:number){
+  if(!c.track?.zones)return 1
+  let points=joins.get(c)
+  if(!points){
+    points=c.track.zones.flatMap(([p,t],i,z)=>i&&t!==z[i-1][1]?[p]:[])
+    if(c.line.code==='Ke')for(const s of c.stations){
+      if(s.stop.code==='A10'||s.stop.code==='A11')points.push(s.d-s.half,s.d+s.half)
+    }
+    if(c.line.code==='K7')for(const s of spans(c)){
+      points.push(c.dir===1?s.a:s.b,cheongdamRoofEnd(c,s))
+    }
+    points.sort((a,b)=>a-b)
+    joins.set(c,points)
+  }
+  let lo=0,hi=points.length
+  while(lo<hi){
+    const mid=(lo+hi)>>1
+    if(points[mid]<d)lo=mid+1
+    else hi=mid
+  }
+  return Math.min(1,((points[lo]??Infinity)-d)/12,(d-(points[lo-1]??-Infinity))/12)
+}
 
 // The west-side poles between Dongducheon and Yeoncheon stay on the same
 // physical side in both directions. Interpolate attachment coordinates between
@@ -43,11 +70,7 @@ function attachment(c:Course,d:number,axis:number){
 export function overhead(c:Course,d:number,axis:number,rigid=false){
   const u=(d-origin)/span,i=Math.floor(u),t=u-i
   const roll=c.frame(d).roll*c.layoutSign(d)
-  // The flexible contact wire runs into the centred rigid conductor
-  // at the Gwanggyo portal, including when a span ends at the portal.
-  const portal=c.line.code==='Kg'&&c.track.zones[1]
-  const taper=portal?Math.min(1,Math.abs(d-portal[0])/12):1
-  const stagger=rigid?0:(i%2===0?1:-1)*.155*(1-2*t)*taper
+  const stagger=rigid?0:(i%2===0?1:-1)*.155*(1-2*t)*runIn(c,d)
   const h=c.line.train.wire
   const x=axis-h*Math.sin(roll)+stagger*Math.cos(roll)
   const y=h*Math.cos(roll)+stagger*Math.sin(roll)
@@ -98,6 +121,14 @@ export function aerial(b:Batch,a:number,z:number,axis:(d:number)=>number,rigid=f
     if((a-origin)%step===0&&(a-origin)%span!==0){
       drop(point(a),a)
     }
+    // The flexible side owns the termination. Carry the messenger and
+    // the feeder to a common lug above the incoming rigid conductor.
+    for(const d of [a,z])if(runIn(c,d)===0){
+      const q=point(d),lug=b.coord(d,q.x,q.y+.135)
+      b.rod('base',q.high,lug,.019,shade,.038)
+      b.rod('base',q.upper,q.high,.019,copper,.038)
+      b.box('base',d,q.x,q.y+.079,.09,.15,.28,0x987456)
+    }
     return
   }
   // Rigid conductor on the lower storey of Cheongdam Bridge.
@@ -111,7 +142,8 @@ export function aerial(b:Batch,a:number,z:number,axis:(d:number)=>number,rigid=f
     b.box('base',d,q.x,6.11,1.32,.087,.115,zinc)
     b.box('base',d,q.x,(6.11+y)/2,.049,6.11-y,.05,shade)
     insulator(b,d,q.x,y+.18)
-    b.box('paint',d,q.x,y,.26,.08,.12,bright)
+    const angle=c.frame(d).roll*c.layoutSign(d)
+    b.box('paint',d,q.x-.15*Math.sin(angle),q.y+.15*Math.cos(angle),.26,.08,.12,bright,0,0,angle)
   }
 }
 

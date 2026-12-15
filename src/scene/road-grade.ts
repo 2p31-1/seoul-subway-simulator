@@ -1,0 +1,287 @@
+import type {Course} from '../course.ts'
+import type {Clearance} from './clearance.ts'
+import type {SeoulLand} from './seoul-land.ts'
+import {cheongdamRoad} from './cheongdam.ts'
+import {banghwaDeck} from './magok.ts'
+import {metroDeckLevel} from './seoul-bridges.ts'
+import {surveyRoads} from './road-survey.ts'
+
+// The DEM is coarser than a carriageway. Account for the high side of a
+// hillside and river-bank cuts. Use an isotropic sample at shared nodes so
+// even across a change of heading the next segment starts at the same Y.
+function roadLevel(land:SeoulLand,x:number,z:number,width:number,c:Course){
+  const ground=(x:number,z:number)=>land.roadBase?.(x,z)??land.ground(x,z)
+  const y=ground(x,z)
+  if(width<6)return y+.16
+  const r=width*.56+2.2
+  const high=Math.max(y,ground(x-r,z),ground(x+r,z),ground(x,z-r),ground(x,z+r))
+  const level=Math.min(y+3.4,high)+.29
+  if(level>=6.21)return level
+  // Only raise roads in a rendered river rectangle. Reclaimed land in
+  // Incheon can be below the Han waterline without touching any river.
+  for(const [start,end] of c.track.water??[]){
+    const p=c.frame((start+end)/2)
+    const dx=x-p.x,dz=z-p.z
+    if(Math.abs(dx*p.dx+dz*p.dz)<(end-start)/2+550&&Math.abs(dz*p.dx-dx*p.dz)<1800)
+      return Math.max(level,Math.min(6.21,c.frame(start).y-2.34,c.frame(end).y-2.34))
+  }
+  return level
+}
+
+// OSM 315423463/1506939316 (Ichon-ro) and 315423445 (Noryangjin-ro
+// 17-gil). The DEM contains the rail cut. The generic 3.8 m lift leaves
+// gaps when the centre segments are rejected by railway clearance.
+// Estimate a shared deck height above the portals and taper to road grade
+// using the existing ramp weights at each node, even across tile borders.
+export function hanOverpass(c:Course,x:number,z:number,lift:number){
+  // The road curves around the west corner of Yeongdeungpo station.
+  // The ordinary 3.8 m uplift would send cars through the low islands.
+  // Follow the two approach spans out to where the divided roads meet.
+  if(lift&&x>=-6639&&x<=-6163&&z>=5625&&z<=5762&&c.line.code.startsWith('K1')){
+    const level=25.9-.052*Math.max(0,x+6236,-6457-x)
+    if(level>19.2)return level
+  }
+  const h=c.track.han
+  if(!h||!lift)return
+  // Start the descent beyond the outer running tracks, while still
+  // on the long approach spans. Horizontal distances are map estimates.
+  if(x>=-1840&&x<=-1680&&z>=4522&&z<=4658)
+    return c.frame(h.north-c.dir*177).y+9.6-.14*Math.max(0,-1808-x,x+1751)
+  if(x>=-3018&&x<=-2787&&z>=5603&&z<=5737)
+    return c.frame(h.south+c.dir*350).y+9.6-.14*Math.max(0,-2960-x,x+2891)
+}
+
+export type Roads=Record<string,number[][]>
+const surveyed=new WeakMap<number[][],number[][]>()
+export function corrected(rows:number[][]){
+  let result=surveyed.get(rows)
+  if(!result){result=surveyRoads(rows);surveyed.set(rows,result)}
+  return result
+}
+
+type Point={
+  base:number,cap:number,fixed?:number,floor:number,y:number,eased:number,queued:boolean,
+  links:{to:Point,drop:number}[]
+}
+type Grade={a:number,b:number,upper:boolean,overpass:boolean,roof:number}
+type Edge={first:Point,last:Point,initial:Grade,profile?:Grade}
+
+const levels=new WeakMap<SeoulLand,RoadGrade>()
+export function roadGrade(c:Course,land:SeoulLand,clearance:Clearance,roads:Roads){
+  let grade=levels.get(land)
+  if(!grade||grade.roads!==roads||grade.c!==c||grade.clearance!==clearance){
+    grade=new RoadGrade(c,land,clearance,roads)
+    levels.set(land,grade)
+  }
+  return grade
+}
+
+export class RoadGrade{
+  readonly c:Course
+  private land:SeoulLand
+  readonly clearance:Clearance
+  readonly roads:Roads
+  private ready=false
+  private cuts=new Map<number,number>()
+  private points=new Map<string,Point>()
+  private edges=new WeakMap<number[],Edge>()
+  constructor(c:Course,land:SeoulLand,clearance:Clearance,roads:Roads){
+    this.c=c;this.land=land;this.clearance=clearance;this.roads=roads
+  }
+  private node(x:number,z:number){
+    const key=x+','+z
+    let node=this.points.get(key)
+    if(!node){
+      node={base:-Infinity,cap:Infinity,floor:-Infinity,y:-Infinity,eased:0,queued:false,links:[]}
+      this.points.set(key,node)
+    }
+    return node
+  }
+  private edge(r:number[]):Edge{
+    const seen=this.edges.get(r)
+    if(seen)return seen
+    const [x,z,u,v,w,bridge,,,freeway]=r
+    const c=this.c,land=this.land
+    const first=this.node(x,z),last=this.node(u,v)
+    const length=Math.hypot(u-x,v-z)
+    let roof=this.clearance.floor((x+u)/2,(z+v)/2,w,length,-Math.atan2(u-x,v-z))
+    const banghwa=c.line.code==='Ke'?banghwaDeck(r):undefined
+    let upper=false,deck=0
+    const initialLevel=(p:Point,i:number,x:number,z:number)=>{
+      const lift=r[14+i]??0
+      const level=roadLevel(land,x,z,w,c)
+      const han=hanOverpass(c,x,z,lift)
+      const box=cheongdamRoad(c,r,x,z,level+.1*lift)
+      if(han!==undefined)deck++
+      if(box!==undefined&&i===0)upper=true
+      const y=box??(han===undefined?level+.1*lift:level+(han-level)*lift/38)
+      const metro=metroDeckLevel(c,r,x,z)
+      if(metro!==undefined)roof=-Infinity
+      const fixed=metro??(banghwa?(i?banghwa.end:banghwa.y):box!==undefined&&z>=3950&&z<=4780?box:undefined)
+      if(fixed!==undefined){p.cap=Math.min(p.cap,fixed);p.fixed=fixed}
+      if((bridge||han!==undefined)&&lift===38)p.floor=Math.max(p.floor,y)
+      p.base=Math.max(p.base,fixed??y)
+      return y
+    }
+    const a=initialLevel(first,0,x,z),b=initialLevel(last,1,u,v)
+    const overpass=!!bridge&&deck===2
+    if(roof!==-Infinity){
+      // The wide street and its side roads east of Sinnae run over a
+      // shallow tunnel. The low DEM south of the portal would otherwise
+      // put the approach on the wrong side of the vault. Allow roughly
+      // 12 m above rail level for the bore, soil cover and roadway slab.
+      if(c.line.code.startsWith('Kf')&&x>=11310&&x<=11460&&z>=-6188&&z<=-6020){
+        const top=roof+5.65
+        first.fixed=Math.max(first.fixed??-Infinity,top)
+        last.fixed=Math.max(last.fixed??-Infinity,top)
+        first.cap=first.fixed
+        last.cap=last.fixed
+      }else if(roof>=Math.max(a,b)+(bridge&&!overpass&&!upper?5.5:9.1)){
+        // A road under a viaduct must not be promoted onto the tracks.
+        first.cap=Math.min(first.cap,roof-9.1)
+        last.cap=Math.min(last.cap,roof-9.1)
+      }else if(bridge||Math.min(a,b)>=roof){
+        const floor=roof+(overpass||upper?1.88:.86)
+        first.floor=Math.max(first.floor,floor)
+        last.floor=Math.max(last.floor,floor)
+      }
+    }
+    const rate=freeway?.055:bridge||w>=12?.07:w>=6?.085:.115
+    const drop=length*rate
+    first.links.push({to:last,drop})
+    last.links.push({to:first,drop})
+    const edge={first,last,initial:{a,b,upper,overpass,roof}}
+    this.edges.set(r,edge)
+    return edge
+  }
+  private solve(){
+    if(this.ready)return
+    this.ready=true
+    const c=this.c
+    const cells=new Set<string>(),bridges=new Set<string>()
+    if(c.length){
+      // Only 5x5 cells are rendered at street level. Include a one-cell
+      // margin for camera offsets and ramps beyond the visible boundary.
+      let last=''
+      for(let d=0;d<=c.length;d+=50){
+        if(c.tunnel(d))continue
+        const p=c.frame(d),u=Math.floor(p.x/250),v=Math.floor(p.z/250)
+        if(last===u+','+v)continue
+        last=u+','+v
+        for(let i=u-3;i<=u+3;i++)for(let j=v-3;j<=v+3;j++)cells.add(i+','+j)
+        for(let i=u-9;i<=u+9;i++)for(let j=v-9;j<=v+9;j++)bridges.add(i+','+j)
+      }
+    }else for(const key in this.roads)cells.add(key)
+    for(const key of bridges){
+      if(cells.has(key))continue
+      const source=this.roads[key]
+      if(!source)continue
+      for(const row of source)if(row[5]&&row[4]>=7)this.edge(row)
+    }
+    for(const key of cells){
+      const source=this.roads[key]
+      if(!source)continue
+      const rows=corrected(source)
+      for(let n=0;n<rows.length;n++){
+        const edge=this.edge(rows[n])
+        if(rows[n]!==source[n])this.edges.set(source[n],edge)
+      }
+    }
+    // Solve the two grade envelopes across the connected roads. Carry
+    // ceilings down from underpasses first, then extend each climb from
+    // the high end so it can never displace that ceiling further away.
+    const queue=[...this.points.values()]
+    for(const p of queue){
+      p.queued=true
+      p.cap=Math.min(p.cap,Math.max(3,p.base,p.floor)+11)
+    }
+    for(let n=0;n<queue.length;n++){
+      const p=queue[n]
+      p.queued=false
+      for(const {to,drop} of p.links)if(to.cap>p.cap+drop){
+        to.cap=p.cap+drop
+        if(!to.queued){queue.push(to);to.queued=true}
+      }
+    }
+    queue.length=0
+    for(const p of this.points.values()){
+      p.queued=true
+      p.y=p.fixed??Math.min(p.cap,Math.max(p.base,p.floor))
+      queue.push(p)
+    }
+    for(let n=0;n<queue.length;n++){
+      const p=queue[n]
+      p.queued=false
+      for(const {to,drop} of p.links)if(to.fixed===undefined&&to.y<p.y-drop){
+        to.y=p.y-drop
+        if(!to.queued){queue.push(to);to.queued=true}
+      }
+    }
+    // Ease slope changes at shared nodes. Move at most halfway to a
+    // feasible neighbour average so that moving both ends together
+    // cannot exceed the grade limit. Keep surveyed deck anchors fixed.
+    for(const p of this.points.values()){
+      p.eased=p.y
+      if(p.fixed!==undefined||p.links.length<2)continue
+      let lo=p.floor,hi=p.cap,sum=0,weight=0
+      for(const {to,drop} of p.links){
+        lo=Math.max(lo,to.y-drop)
+        hi=Math.min(hi,to.y+drop)
+        const w=1/Math.max(.05,drop)
+        sum+=w*to.y
+        weight+=w
+      }
+      if(lo<hi)p.eased=.5*(p.y+Math.min(hi,Math.max(lo,sum/weight)))
+    }
+    for(const p of this.points.values())p.y=p.eased
+  }
+  original(row:number[]){return this.edge(row).initial}
+  // A tilted road over the 32 m terrain triangles may intersect the
+  // high side even with both endpoints above the sampled DEM. Cut only
+  // the triangles touched by the lanes and never lift terrain to a deck.
+  private cutCells=new Set<string>()
+  private shaped=new Set<number>()
+  private cutTile(i:number,j:number){
+    const key=i+','+j
+    if(this.cutCells.has(key))return
+    this.cutCells.add(key)
+    const rows=this.roads[key]
+    if(!rows)return
+    for(const row of corrected(rows)){
+      if(!this.edges.has(row))continue
+      const [x,z,u,v,w]=row
+      const {a,b,roof}=this.profile(row)
+      if(roof>Math.min(a,b)-.7&&roof<Math.max(a,b)+9.1-1e-6)continue
+      const dx=u-x,dz=v-z,len=Math.hypot(dx,dz)
+      if(len<1)continue
+      const slope=(b-a)/(len*len),count=2*Math.ceil(len/16)
+      for(let n=0;n<=count;n++)for(let side=-1;side<=1;side++){
+        const t=n/count,r=side*w*.5/len
+        const px=x+t*dx-r*dz,pz=z+t*dz+r*dx
+        const i=Math.floor(px/32),j=Math.floor(pz/32)
+        for(let k=i;k<=i+1;k++)for(let l=j;l<=j+1;l++){
+          const cap=a+((k*32-x)*dx+(l*32-z)*dz)*slope-.12
+          const index=k*65536+l
+          if(cap<(this.cuts.get(index)??Infinity))this.cuts.set(index,cap)
+        }
+      }
+    }
+  }
+  cut(x:number,z:number,base:number){
+    const u=Math.floor(x/1024),v=Math.floor(z/1024),id=u*65536+v
+    if(!this.shaped.has(id)){
+      this.solve()
+      this.shaped.add(id)
+      // Include roads in the adjoining cell before any shared 32 m
+      // vertex is cached. Each road tile is carved once per course.
+      for(let i=Math.floor((u*1024-96)/250);i<=Math.floor((u*1024+1120)/250);i++)
+        for(let j=Math.floor((v*1024-96)/250);j<=Math.floor((v*1024+1120)/250);j++)this.cutTile(i,j)
+    }
+    return Math.min(base,this.cuts.get(x/32*65536+z/32)??base)
+  }
+  profile(row:number[]){
+    this.solve()
+    const e=this.edge(row)
+    return e.profile??={...e.initial,a:e.first.y===-Infinity?e.initial.a:e.first.y,b:e.last.y===-Infinity?e.initial.b:e.last.y}
+  }
+}

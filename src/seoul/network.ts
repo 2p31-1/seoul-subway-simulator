@@ -1,6 +1,7 @@
 import {fitGyeonginProfile} from './gyeongin-profile.ts'
 import {gyeonginPlatform} from './gyeongin-platforms.ts'
 import {yongsanProfile} from './yongsan-profile.ts'
+import {joinExpressLeg} from './rail-curves.ts'
 import {fitGuroProfile,guroLocal,guroAlignment} from './guro-profile.ts'
 import {smoothstep,type Dir,type Journey,type Line,type Point,type Stop,type Network} from '../lines.ts'
 import type {Track,Tracks} from '../course.ts'
@@ -378,7 +379,12 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
 const rotate=<T>(list:T[],start:number)=>[...list.slice(start),...list.slice(0,start)]
 function prepare(db:Database,key:string,start:number,dir:Dir,booking?:Booking):Route{
   const base=db[key==='K9X'?'K9':key]
-  if(guroLocal(booking))return guroAlignment(base)
+  if(guroLocal(booking)){
+    const route=guroAlignment(base)
+    // The full course still includes the express lead at Yongsan.
+    route.forward=joinExpressLeg(route.forward,base.fast![0][0])
+    return route
+  }
   const type=booking?.run[1]
   const fast=key==='K9X'||!!type&&type!=='일반'
   const alignment=type==='경원 급행'?base.north:type==='서울 급행'?base.limited:
@@ -405,11 +411,11 @@ function prepare(db:Database,key:string,start:number,dir:Dir,booking?:Booking):R
         return [a+f*(u-x),b+f*(v-z)]
       })
       result[index]=j?[...beyond,...end]:[...end,...beyond]
-      return result
+      return j?result:joinExpressLeg(result,y)
     }
     if(!alignment)return legs
     const [first,express]=alignment[j]
-    return [...legs.slice(0,first),...express,...legs.slice(first+express.length)]
+    return joinExpressLeg([...legs.slice(0,first),...express,...legs.slice(first+express.length)],first)
   }
   if(key==='K9X'){
     const {stops,forward,back}=base

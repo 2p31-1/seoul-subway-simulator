@@ -31,6 +31,19 @@ const samples=[
   ['Kd','사리',1,0,'exterior'],['Kc','풍산',1,310,'front'],
   ['Kc','능곡',1,580,'front'],['Kc','운길산',1,800,'front'],
   ['Kc','양수',-1,790,'cab'],['Kf','가평',1,940,'front'],
+  ['K1','동두천',1,120,'front'],['K9','개화',1,310,'front'],
+  ['Kf','신내',1,550,'front'],['Kf','마석',1,220,'front'],
+  ['K2','뚝섬',1,0,'exterior'],['K2D','신도림',1,0,'exterior'],
+  ['K2S','용답',1,0,'exterior'],['K3','대곡',1,0,'exterior'],
+  ['K4','한성대입구',1,0,'exterior'],['K5','방화',1,0,'exterior'],
+  ['K6','신내',-1,0,'exterior'],['Kc','문산',1,0,'exterior'],
+  ['Ka','검단호수공원',1,0,'exterior'],['Kb','검단오류',1,0,'exterior'],
+  ['Kf','가평',1,0,'exterior'],['Kg','광교',-1,0,'exterior'],
+  ['Kh','여주',-1,0,'exterior'],['Ki','일산',1,0,'exterior'],
+  ['Kj','발곡',1,0,'exterior'],['Kk','기흥',1,0,'exterior'],
+  ['Kl','북한산우이',1,0,'exterior'],['Km','양촌',1,0,'exterior'],
+  ['Kn','샛강',1,0,'exterior'],['KoS','수서',1,0,'exterior'],
+  ['Kp','장기주차장',1,0,'exterior'],
 ]
 const routes=new Set(process.argv.slice(2))
 const dest=process.env.CAPTURE_DIR||'outputs/seoul/lighting'

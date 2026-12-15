@@ -2,6 +2,8 @@ import * as T from 'three'
 import {Batch,random,tint} from './geometry.ts'
 import {onStreet} from './street-finish.ts'
 import {Storefronts,storefrontSite} from './storefronts.ts'
+import {shopsAt} from './shop-map.ts'
+import {Shopfronts,shopLayout} from './shopfronts.ts'
 import {dragonCity,estates,hotelTrim,ichonEstate,officeCrown,pavement,ridgeRoof,ruralRoof,skylineFog,towerType,yeoncheonForm} from './seoul-landmarks.ts'
 import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
@@ -334,6 +336,7 @@ const gyeonggangHalls=new Map([
 export class SeoulBlocks extends Batch{
   private station=stationFootprint(this.course)
   private fronts?:Storefronts
+  private shops?:Shopfronts
   private p:number[]=[]
   private uv:number[]=[]
   private colors:number[]=[]
@@ -401,6 +404,14 @@ export class SeoulBlocks extends Batch{
     const site=land&&!rural&&!hotel&&!apt?storefrontSite(row,h):undefined
     const sill=Math.min(h*.1,.68)
     const store=site&&land&&(this.fronts??=new Storefronts()).add(this,site,ground+sill+(h-sill)/floors-.05,land,mode)
+    const tenants=land&&!rural&&!hotel&&!apt&&!store&&use!==3?shopsAt(x,z):undefined
+    if(land&&tenants?.length){
+      const layout=shopLayout(row,tenants,floors)
+      if(layout.length)(this.shops??=new Shopfronts()).add(this,layout,ground+sill,(h-sill)/floors,land,mode)
+    }
+    // Unmapped buildings only receive a generic shop on one street-facing
+    // wall. Keep blind ends, back alleys and hillside blocks free of signs.
+    let generic=near&&!store&&!tenants?.length&&retail
     const fascia=(Math.imul(x,7573)^Math.imul(z,179))&7
     const c=Math.cos(angle),s=Math.sin(angle)
     const outline:T.Vector2[]=[]
@@ -480,8 +491,8 @@ export class SeoulBlocks extends Batch{
         wall(a.x,a.y,b.x,b.y,skirt,top,end,0,.25,0,.125,new T.Color(0xede4cd),.87)
       }else wall(a.x,a.y,b.x,b.y,skirt,top,hotel?blueGlass:style,u,u+units*.25,v,v+floors*.125,color,.5)
       if(!bridge)wall(a.x,a.y,b.x,b.y,Math.max(clear,base),skirt,end,0,.125,0,.125,plinth,.34)
-      const streetSide=near&&onStreet(this.kit,(a.x+b.x)*.5-3.8*dz,(a.y+b.y)*.5+3.8*dx,3.1)
-      if(near&&!store&&retail&&length>7&&(i%2===0||streetSide)){
+      if(generic&&length>7&&onStreet(this.kit,(a.x+b.x)*.5-3.8*dz,(a.y+b.y)*.5+3.8*dx,3.1)){
+        generic=false
         const width=Math.min(9.8,length*.84),left=(length-width)*.5
         const sx=a.x+left*dx-.16*dz,sz=a.y+left*dz+.16*dx,yaw=-Math.atan2(dz,dx)
         const col=(fascia%2)*.5,row=(3-Math.floor(fascia/2))*.0625
@@ -510,7 +521,7 @@ export class SeoulBlocks extends Batch{
           }
           const sill=threshold-.018
           this.block('base',mx-dz*.56,(sill+foot)/2,mz+dx*.56,width,sill-foot,1.26,0x958e82,yaw)
-          if(streetSide||fascia%2){
+          if(fascia%4!==0){
             const q=new T.Quaternion().setFromEuler(new T.Euler(.24,yaw,0,'YXZ'))
             this.add(awning,'base',new T.Matrix4().compose(new T.Vector3(mx-.58*dz,ground+2.86,mz+.58*dx),q,
               new T.Vector3(width+.38,.116,1.36)),color)
@@ -814,9 +825,14 @@ export class SeoulBlocks extends Batch{
       this.feet=[];this.shade=[];this.tris=[]
     }
     this.fronts?.finish(this)
+    this.shops?.finish(this)
     super.finish()
     this.group.traverse(o=>o.layers.enable(mirrorLayer))
     return this
   }
-  override dispose(){this.fronts?.dispose();this.geometry?.dispose();this.contactGeometry?.dispose();super.dispose()}
+  override dispose(){
+    this.fronts?.dispose();this.shops?.dispose()
+    this.geometry?.dispose();this.contactGeometry?.dispose()
+    super.dispose()
+  }
 }

@@ -1,5 +1,7 @@
 import type {Course} from '../course.ts'
 import {random,type Batch,type ProfilePoint} from './geometry.ts'
+import {smoothstep,mix} from '../lines.ts'
+import {vergeLand} from './verge.ts'
 import {tree} from './seoul-facades.ts'
 
 // KORAIL cab views xd6NO3G6Lh8 and y1SC3C0GhiI. These are scenery profiles
@@ -80,36 +82,100 @@ export function mountainPortal(b:Batch,d:number,gap:number,single:boolean){
     }
     stone(.28,.08,.35,.95,i%3?0xbab4a8:0xc2beb1)
     stone(.55,.66,.44,.74,0x948f80)
-    const point=pos(i+.5,.44,1.6)
-    const top=cy+ry+1.6+rng()*.72-(Math.abs(i-joints/2)/joints)**2*6
-    const x=mid-(radius+.45)*Math.cos((i+.5)*Math.PI/joints)
-    const height=top-(point.y-b.frame(d+into*1.6).y)
-    if(height>.03)b.box('stone',d+into*2.25,x,top-height/2,1.13,height,2.87,0xab996f)
-    if(i%2===0){
-      const p=b.coord(d+into*(1.3+rng()),x,top-.71)
-      tree(b,p.x,p.y,p.z,1.85+rng()*2.8,rng,3.1+rng()*1.6,true)
-    }
   }
+  const land=vergeLand.get(b.course)
+  const ground=(at:number,x:number)=>{
+    const p=b.coord(at,x,0)
+    return land?.ground?land.ground(p.x,p.z)-p.y:-8
+  }
+  const at=(t:number)=>d+into*t
+  const rim=radius+.55
+  // Maseok, eastern portal (37.65730, 127.33056). The road runs along
+  // the north shoulder, while the opposite slope carries a wider wood.
+  // https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/101432/223791
+  // https://map.kakao.com/?panoid=1202946491&pan=105&map_attribute=ROADVIEW
+  // Fit the cut to rendered terrain, including road grading. Nearby bores
+  // meet midway if there isn't enough natural cover between the two mouths.
+  const zones=b.course.track.zones
+  const other=into>0?zones.find(([s,v])=>s>d+1&&!v):zones.findLast(([s,v])=>s<d-1&&v)
+  const limit=Math.min(240,other?Math.abs(other[0]-d)/2+2:240)
+  let end=Math.min(24,limit)
+  while(end<limit&&[-rim,0,rim].some(x=>ground(at(end),mid+x)<cy+ry+8))
+    end=Math.min(limit,end+6)
+  const reach=Math.min(end+12,limit)
+  const shoulders=[1.7,3.5,6,9,12,15,18,21,24,28,33,39]
+  const profile:ProfilePoint[]=[]
+  for(let i=0;i<=joints;i++){
+    const angle=i*Math.PI/joints
+    profile.push([mid-rim*Math.cos(angle),cy+(ry+.55)*Math.sin(angle)])
+  }
+  for(const offset of shoulders){
+    profile.unshift([mid-rim-offset,cy-offset*.48])
+    profile.push([mid+rim+offset,cy-offset*.48])
+  }
+  const underRoad=(s:number,x:number,width:number)=>{
+    if(!land)return false
+    const p=b.coord(s,x,0)
+    return !land.plantingClear(p.x,p.z,width)
+  }
+  const slope=(s:number,x:number,lip:number)=>{
+    const t=(s-d)*into,q=x-mid,side=Math.abs(q)-rim
+    const floor=ground(s,x)-.65
+    const width=18+17*smoothstep(1,29,t)+2*Math.sin(t*.18+q*.12)
+    const rock=Math.sin(t*.28+q*.47)*.36+Math.cos(q*.37-t*.13)*.76
+    const crest=cy+ry+1.7+6*smoothstep(3,48,t)+rock-.11*Math.abs(q)
+    // Leave only the structural cover under a road over the bore
+    // (Sinnae +900 to +1090 m). Keep the crest below its deck.
+    const cover=t>5&&side<=8&&underRoad(s,x,17)?9:Infinity
+    const top=Math.min(cover,mix(lip,crest,smoothstep(.5,14,t)))
+    if(side<=.001)return top
+    const weight=1-smoothstep(0,width,side)
+    if(!weight||side>3&&underRoad(s,x,6))return floor
+    // Feather the last row well before the edge of the carriageway.
+    const verge=side>6&&underRoad(s,x,13)?.42:1
+    const blend=reach<limit?1-smoothstep(end,reach,t):1
+    return mix(floor,top,weight*verge*blend)
+  }
+  // Root shrubs at actual mesh vertices. A smooth equation sampled
+  // between vertices can be several metres above a steep cut triangle.
+  const plant=(s:number,x:number,h:number)=>{
+    const t=(s-d)*into,q=Math.abs(x-mid)
+    if(q<rim&&rng()>.115)return
+    if(rng()>.66||h<ground(s,x)+.55)return
+    const p=b.coord(s,x,h-.17),w=3.8+rng()*3.5
+    // Allow for the sunk base and maximum width of the crossed cards.
+    if(q<rim+.66*w&&h<cy+ry+1.9)return
+    if(land&&!land.plantingClear(p.x,p.z,w+1))return
+    tree(b,p.x,p.y,p.z,3.1+rng()*(t<10?2.4:6.2),rng,w,true)
+  }
+  const surface=(a:number,z:number,points:ProfilePoint[],height:typeof slope,color:number,step:number)=>{
+    b.sweep('stone',Math.min(at(a),at(z)),Math.max(at(a),at(z)),points,color,4,step,
+      undefined,(s,x)=>1+.19*Math.cos(x*.63+s*.42)+.14*Math.sin(s*.3-x*.4),false,undefined,d,
+      (s,x,h)=>{
+        const y=height(s,x,h)
+        if(y>-.5||Math.abs(x-mid)>rim)plant(s,x,y)
+        return y
+      })
+  }
+  surface(.5,reach,profile,slope,0x5e9073,3)
+  // Sink the bridge seat into the ground without drawing a face across
+  // the track opening. The front of each wing flares away from the rails.
+  surface(-.48,.5,[[mid-rim,0],[mid,0],[mid+rim,0]],(s,x)=>
+    mix(-.55,Math.min(-1,ground(at(.5),x)-1.5),smoothstep(-.48,.5,(s-d)*into)),0x998877,4)
   for(const side of [-1,1]){
     const x=mid+side*(radius+.39)
     b.box('cement',d,x,cy/2-.32,.79,cy+.78,1.2,0x999587)
-    for(let i=0;i<10;i++){
-      const q=x+side*(i*1.44+1.19)
-      const top=cy+ry+.42-i*.76+1.24*rng()
-      const bank=(top+9)/2
-      b.box('stone',d+into*3.85,q,top-bank,1.77,bank*2,6.4,0xaa9b76,0,.19*into)
-      const p=b.coord(d-into*rng(),q,top-1.68)
-      tree(b,p.x,p.y,p.z,3.4+rng()*4.7,rng,3.4+rng()*2.8,true)
-      for(let j=0;j<2;j++){
-        const near=b.coord(d-into*(1.3+j*1.7+rng()),q+side*(.8+rng()*1.9),top-4.1-j*2.9)
-        tree(b,near.x,near.y,near.z,4.42+rng()*2.4,rng,4.13+rng()*2.91,true)
-      }
-      if(i<5){
-        const h=cy+1.11-i*.36
-        b.box('cement',d-into*(.29+i*.52),q,h/2-.5,1.59,h,1.1,0xb5b3ad,into*side*.35)
-        b.box('cement',d-into*(.29+i*.52),q,h-.48,1.65,.16,1.18,0xe1dcd1,into*side*.35)
-      }
-    }
+    const wing=side<0?profile.slice(0,shoulders.length+1):profile.slice(-shoulders.length-1)
+    const toe:ProfilePoint=[mid+side*(rim-.19),-1.5]
+    if(side<0)wing.push(toe)
+    else wing.unshift(toe)
+    surface(-19,.5,wing,(s,q,h)=>{
+      const f=ground(s,q)-.75
+      if(Math.abs(q-mid)<rim-.1||Math.abs(q-mid)>rim+3&&underRoad(s,q,6))return f
+      return mix(f,slope(at(.5),q,h),smoothstep(-19,.5,(s-d)*into))
+    },0x70886b,2.8)
+    const base=Math.min(-1,ground(d,x)-1.2)
+    b.box('cement',d,x,(base-.56)*.5,.87,-.56-base,1.2,0x88857e)
     for(let i=0;i<5;i++)b.box('paint',d-into*.63,x,.58+i*.21,.45,.21,.057,i%2?0xedb638:0x333237)
   }
 }

@@ -46,10 +46,15 @@ test('Gwangmyeong hall has four unobstructed platforms, six bridges and overhead
     const b=new Batch(c,{}),platforms=[],wires=[],bridges=[],heads=[],numbers=new Set()
     const labels={nameFor:()=>'',map:'map',ads:['a','b','c','d'],exit:'exit'}
     b.add=()=>{}
-    b.sweep=(key,a,z,points)=>{
+    b.sweep=(key,a,z,points,_color,_tile,_step,axis,_lum,banked)=>{
       assert.ok(a>=start&&z<=end&&a<z)
       if(key==='granite')platforms.push(points)
-      if(key==='steel'&&points[0][1]===5.08)wires.push(points[1][0])
+      if(key==='steel'&&axis&&points[1][1]>=4.6&&points[1][1]<=5.08){
+        const x=axis(st.d),shuttle=x===tracks[0]||x===tracks[7]
+        assert.equal(points[1][1],shuttle?c.line.train.wire:5.08)
+        assert.equal(banked,shuttle)
+        wires.push(x)
+      }
       if(key==='chrome')heads.push(points[0][0])
     }
     b.box=(key,d,x,y,w,h)=>{

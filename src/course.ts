@@ -1,4 +1,5 @@
 import {clamp, mix, segment, smoothstep, type Dir, type Line, type Point, type Stop} from './lines.ts'
+import {smoothRailCurves} from './seoul/rail-curves.ts'
 
 export interface TrackStop {
   d:number;i:number;side:Dir;src:number;span?:number;platformLength?:number;width?:number;level?:string
@@ -67,7 +68,7 @@ export class Course {
   private speed:Float32Array
   private advisory:Float32Array
   private tunnels:Uint8Array
-  constructor(line:Line,dir:Dir,tracks:Tracks) {
+  constructor(line:Line,dir:Dir,tracks:Tracks,{smoothCurves=true}={}) {
     this.line=line;this.dir=dir
     const data=this.track=tracks[line.code][dir>0?0:1]
     this.length=data.stops.at(-1)!.d
@@ -96,8 +97,7 @@ export class Course {
       Y[i]=elevation(data.profile,d)
     }
     const xs=X.slice(),zs=Z.slice()
-    // Flatten cartographic vertices into a continuous tangent. Smoothing is
-    // stronger inside a platform, preventing a sharp kink across a 20 m car.
+    // Flatten cartographic vertices into a continuous tangent.
     for(let i=0;i<n;i++){
       let x=0,z=0,w=0
       for(let h=-17;h<=17;h++){
@@ -106,6 +106,7 @@ export class Course {
       }
       X[i]=x/w; Z[i]=z/w
     }
+    if(smoothCurves&&line.code.startsWith('K'))smoothRailCurves(X,Z,T,line,data,halfPlatform,STEP,margin)
     for(let i=0;i<n;i++){
       const a=Math.max(i-3,0),b=Math.min(n-1,i+3)
       raw[i]=Math.atan2(X[a]-X[b],Z[a]-Z[b])
