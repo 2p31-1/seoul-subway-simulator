@@ -11,7 +11,7 @@ import {campaign,passenger} from './lcd.ts'
 import type {Network} from '../lines.ts'
 import {stock} from '../seoul/stock.ts'
 import {isEnglish,isKorean,place,serviceType,tr} from '../i18n.ts'
-import {airportCar,airportLead,metroCar,rearNumber,type TrainSpec} from './fleet.ts'
+import {airportCar,airportLead,lineTwoReverse,metroCar,rearNumber,type TrainSpec} from './fleet.ts'
 import {decals as lineTwoDecals} from './photo/K2.ts'
 import {airportDisplay} from './airport-display.ts'
 import type { Rect } from './geometry'
@@ -722,6 +722,10 @@ function speedDial(c:Ctx,speed:number,notch:number,old:boolean,limit:number) {
 }
 export function printing(spec:TrainSpec,destination:string,service:string,stops:readonly StopLabel[],run?:RunLabels,code=spec.code) {
   if(spec.code==='Ke')spec={...spec,number:airportLead(stops,run?.calls,destination)}
+  if(spec.code==='K2'&&lineTwoReverse(code,run?.calls??[],destination)){
+    if(service===spec.number)service=''
+    spec={...spec,number:rearNumber(spec)}
+  }
   const {texture:atlas,repaintCab}=decals(spec,destination,service,stops,run,code)
   const {ctx:c,texture:display}=sheet(1152,628,run?.lowDetail?.125:1)
   display.minFilter=LinearFilter
@@ -743,7 +747,7 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
       else {
         const number=metroCar(spec,index)
         if(number)text(c,number,64,34,48,'#1a2129',750,121)
-        else text(c,(index+1)+'号車',64,34,34,'#1a2129',700,105)
+        else text(c,(index+1)+(spec.code.startsWith('K')?'호차':'号車'),64,34,34,'#1a2129',700,105)
       }
     })
     display.needsUpdate=true

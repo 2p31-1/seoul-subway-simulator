@@ -62,10 +62,9 @@ const textureLayer=`
   float lumen = vRail.z;
   float vHeight = vCar.y - railSize.y;
   vec3 eye = normalize(vCarEye);
-  // The older ribbed stainless coaches, the later painted cars and the
-  // Woojin stock share a 20 m body. Local coordinates stay fixed on moving
-  // door leaves. Only the exterior skin uses this finish.
-  bool seoulSkin=railProfile>=7.0 && lumen<.13 && (abs(vCar.x)>railSize.x-.047 ||
+  // Finish the outer shell independently of the cab/interior profile.
+  // Local coordinates stay fixed on moving door leaves.
+  bool seoulSkin=railSeoul && lumen<.13 && (abs(vCar.x)>railSize.x-.047 ||
     vHeight<-.225 || vCar.y>railSize.w-.23 || vCar.z<.58-railSize.z);
   float detail=1.-smoothstep(256.,1600.,dot(vCarEye,vCarEye));
   bool nearSkin=seoulSkin && detail>0.;
@@ -73,14 +72,17 @@ const textureLayer=`
   float wash=0.0;
   bool sidePanel=seoulSkin && abs(vCar.x)>railSize.x-.047 && abs(vCarNormal.x)>.84
                  && vHeight>-.225 && vCar.y<railSize.w-.23;
-  bool roofPanel=seoulSkin && vCar.y>railSize.w-.23;
+  bool roofPanel=seoulSkin && vCar.y>railSize.w-.23 && vCar.z>.58-railSize.z;
   bool pilot=seoulSkin && vCar.z<.58-railSize.z && vHeight<.54;
   if (coat > 0.5) {
     vec2 plane = vec2(vCar.z+vCar.x, vHeight);
     if(coat<2.5) {
-      // Top faces use an XZ projection to keep streaks aligned with the
-      // train and to avoid stretching the side grain across the roof.
-      if(roofPanel && abs(vCarNormal.y)>.58)plane=vCar.zx;
+      // Keep brush marks longitudinal on horizontal panels. On a rounded
+      // nose, adding x and z would collapse the grain on one shoulder.
+      if(seoulSkin){
+        vec3 axis=abs(vCarNormal);
+        plane=axis.y>max(axis.x,axis.z)?vCar.zx:vec2(axis.x>axis.z?vCar.z:vCar.x,vHeight);
+      }
       vec2 grain = texture2D(railNoise, plane * (seoulSkin?vec2(.18,.89):vec2(.40,2.45))).rg - 0.5;
       micro = grain.x * .042 + grain.y * .18;
       diffuseColor.rgb *= 1.0 + micro*(coat>1.5?.84:.30);
@@ -90,14 +92,14 @@ const textureLayer=`
         if(roofPanel){
           // Streaks from airborne brake and collector dust, concentrated
           // at the gutters. The HVAC shrouds stand clear of the gutters.
-          float gutter=smoothstep(.87,1.54,abs(vCar.x));
+          float gutter=smoothstep(.56,.99,abs(vCar.x)/railSize.x);
           wash=detail*clamp(.33+gutter*.53+.55*streak.r+.28*streak.b,.0,1.);
           if(railProfile==11.0)wash*=.64;
           diffuseColor.rgb*=mix(vec3(1.),vec3(.71,.63,.56),wash);
           micro+=wash*.19;
           // Longitudinal roof joints at the ends of the transverse straps.
           // Keep HVAC housings and the front cap free of the joints.
-          if(vCar.y<railSize.w+.001&&abs(vCarNormal.y)>.72){
+          if(railProfile>=7.0&&vCar.y<railSize.w+.001&&abs(vCarNormal.y)>.72){
             float edge=abs(abs(abs(vCar.x)-.69)-.385);
             float line=1.-smoothstep(.004,.016,edge);
             float lip=1.-smoothstep(.003,.012,abs(edge-.021));
@@ -346,10 +348,10 @@ const shading=`
       }
     }
     // Gentle longitudinal reflection falloff and panel ribbing on unpainted metal.
-    if(metalnessFactor>.5&&!seoulSkin){
+    if(metalnessFactor>.5&&!railSeoul){
       outgoingLight*=mix(.93,.68,horizon);
       outgoingLight*=1.0+.059*cos(vCar.y*22.0)+.032*sin(11.0*vCar.z);
-    }else if(coat>.5 && coat<1.5&&!seoulSkin){
+    }else if(coat>.5 && coat<1.5&&!railSeoul){
       outgoingLight*=.89+.055*sin(10.0*vCar.y+1.9*vCar.z);
     }
     if(seoulSkin&&coat>.5&&coat<2.5){
@@ -369,7 +371,10 @@ const shading=`
       if(sidePanel){
         float metallic=step(1.5,coat);
         float field=1.-smoothstep(.025,.31,abs(reflected-.125));
-        outgoingLight+=fill*fresnel*(.37+.54*metallic+.51*field)*(1.-.67*wash);
+        // The broad return from the rail bed is visible on bare stainless
+        // doors even face-on. Let the relief of the pressed sheet break it up.
+        float brushed=metallic*smoothstep(.12,.37,min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b)));
+        outgoingLight+=fill*(fresnel*(.29+.38*metallic+.37*field)+.29*brushed)*(1.-.67*wash);
         // The long highlight near the eaves follows the bent panel, while
         // the lower reflection moves across the door insets with the eye.
         float seam=1.-smoothstep(.008,.093,abs(cabinY-2.187+.047*bounce.y));
@@ -383,7 +388,7 @@ const shading=`
         outgoingLight+=fill*fresnel*(.16+.18*sky);
         if(pilot)outgoingLight+=vec3(.031,.024,.017)*wash*(.26+.74*daylight);
       }
-    }else if(coat>.5 && coat<2.5){
+    }else if(!railSeoul && coat>.5 && coat<2.5){
       // Large soft reflections of the station light channels on the enamel and
       // aluminium. Their parallax follows the car's longitudinal displacement.
       float ph=abs(bounce.x)+.19;
@@ -447,7 +452,7 @@ const glazing=`
   vec3 eye=normalize(vCarEye);
   vec3 n=normalize(vCarNormal);
   vec3 r=reflect(-eye,n);
-  float graze=pow(1.0-abs(dot(n,eye)),3.0);
+  float graze=pow(max(0.0,1.0-abs(dot(n,eye))),3.0);
   vec3 camera=vCar+vCarEye;
   float outside=max(smoothstep(railSize.x-.06,railSize.x+.07,abs(camera.x)),smoothstep(railSize.z-.3,railSize.z,abs(camera.z)));
   bool windscreen=abs(n.z)>.6 && vCar.z<.63-railSize.z;
@@ -463,17 +468,24 @@ const glazing=`
   vec3 windowGlow=vec3(.010,.016,.023)+(.021+.059*lightline)*panel*cold;
   outgoingLight=reflection+mix(windowGlow*.38,windowGlow,outside)*(.39+.61*graze);
   // Light smears and slightly dusty glazing catch specular highlights.
-  vec2 coord=vec2(vCar.z+vCar.x,vCar.y);
+  vec2 coord=railSeoul?(abs(n.x)>abs(n.z)?vCar.zy:vCar.xy):vec2(vCar.z+vCar.x,vCar.y);
   vec4 scratches=texture2D(railNoise,coord*1.23);
   float smudges=texture2D(railNoise,coord*vec2(.08,.026)).r;
   float soil=max(0.0,scratches.b-.562)+smoothstep(.53,.92,smudges)*.17;
   outgoingLight+=soil*vec3(.064,.067,.068);
   diffuseColor.a+=soil*(windscreen?.023:.11);
-  if(outside>.1&&windscreen&&railProfile>=7.0){
+  if(outside>.1&&windscreen&&railSeoul){
     // The cab looks along the line. The transverse platform strip lights
     // projected onto the side windows do not continue across this pane.
     float sky=smoothstep(-.1,.31,r.y+.05*(vCar.y-2.35));
     outgoingLight=reflection*(1.+.73*daylight)+soil*vec3(.047,.047,.044)+cold*(.007+.073*sky+.14*graze);
+  }else if(outside>.1&&railSeoul&&abs(n.x)>.66&&abs(vCar.x)>railSize.x-.13){
+    // Daylight catches the side glass at grazing angles. The saloon lamps
+    // show through after dark, without painting platform lamps on open track.
+    float sky=smoothstep(-.21,.27,r.y);
+    vec3 tint=mix(vec3(.045,.051,.043),vec3(.12,.18,.21),sky);
+    outgoingLight=reflection+vec3(.006,.013,.016)+daylight*tint*(.23+1.34*graze+.17*soil);
+    diffuseColor.a=clamp(.56+.24*daylight+.23*graze,.56,.96);
   }else if(outside>.1){
     float sideHit=3.18/max(.09,abs(r.x));
     float wy=vCar.y+r.y*sideHit;
@@ -537,12 +549,15 @@ const glazing=`
       }
       outgoingLight=(outgoingLight*vec3(.72,.88,.97)+tint)*mix(.068,1.,daylight);
       diffuseColor.a=mix(.97,mix(.855,.93,screen),daylight);
-    }else if(railProfile==5.0) {
-      // Graduated blue sun strip, visible only through the outside glass.
+    }else if(railSeoul){
+      // U Line, EverLine and Sillim have a graduated blue strip and a lit
+      // saloon behind the glass. Preserve the station probe as the sky fades.
+      bool sunStrip=railProfile==5.0;
       float screen=smoothstep(1.57,1.74,vHeight);
-      vec3 tint=mix(vec3(.008,.022,.034),vec3(.001,.019,.06),screen);
-      outgoingLight=outgoingLight*vec3(.69,.81,.92)+tint;
-      diffuseColor.a=mix(.938,.972,screen);
+      vec3 tint=sunStrip?mix(vec3(.008,.022,.034),vec3(.001,.019,.06),screen):vec3(.009,.018,.025);
+      outgoingLight=reflection*.72*(1.-daylight)+
+        (outgoingLight*vec3(.72,.81,.88)+tint)*mix(.073,1.,daylight);
+      diffuseColor.a=sunStrip?mix(.86,mix(.938,.972,screen),daylight):mix(.967,.92,daylight);
     }
     diffuseColor.a=mix(diffuseColor.a,.94,ceramic);
   }
@@ -609,6 +624,7 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
       shader.uniforms.railSeat={value:seat}
       shader.uniforms.railCloth={value:cloth}
       shader.uniforms.railProfile={value:profile}
+      shader.uniforms.railSeoul={value:spec.code.startsWith('K')}
       shader.uniforms.railPitch={value:pitch}
       shader.uniforms.railMotion={value:motion}
       shader.uniforms.railDarkText={value:spec.code==='G'}
@@ -647,6 +663,7 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
         uniform vec3 railSeat;
         uniform float railCloth;
         uniform float railProfile;
+        uniform bool railSeoul;
         uniform float railPitch;
         uniform bool railDarkText;
         uniform sampler2D railNoise;

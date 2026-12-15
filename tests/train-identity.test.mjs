@@ -83,3 +83,16 @@ test('Line 2 reads the actual traversal direction even when the route is stored 
   const calls=[stops[0],stops[2]]
   assert.ok(labels('K2','2017',{calls},'시청',stops).some(([s])=>s==='외선순환'))
 })
+
+test('both cab plates swap on the outer loop and the return trips on both Line 2 branches',()=>{
+  for(const [key,first,second] of [['K2','243','201'],['K2D','234-1','234-2'],['K2S','211','211-1']]){
+    const stops=[{code:first,name:'A'},{code:second,name:'B'}]
+    const [head,tail]=cabs[key]
+    for(const reverse of [false,true]){
+      const calls=reverse?stops.slice().reverse():stops
+      const entries=labels(key,head,{calls},calls[1].name,stops).map(([s])=>s)
+      assert.deepEqual(entries.filter(s=>s===head||s===tail).slice(0,2),
+        reverse?[tail,head]:[head,tail],key)
+    }
+  }
+})

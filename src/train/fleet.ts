@@ -100,6 +100,24 @@ export function lineOneTail(lead:string) {
 const positions:Record<string,readonly number[]>={
   K6:[0,7,6,5,4,3,2,1],K7:[0,7,6,5,4,3,2,1],K8:[0,7,6,4,2,1]
 }
+// Exterior numbers on the outer loop (Gangbyeon) and on the two branches.
+// https://www.youtube.com/watch?v=Vn5fVbuJe6c&t=50s
+// https://www.youtube.com/watch?v=JtqHlg_QkOE&t=35s
+// https://www.youtube.com/watch?v=N1ENLCuaky0&t=8s
+export function lineTwoReverse(code:string,calls:readonly {code:string}[],destination:string){
+  const a=calls[0]?.code,b=calls[1]?.code
+  if(code==='K2'){
+    const step=Number(b)-Number(a)
+    return step===-1||step===42
+  }
+  if(a&&b){
+    const origin=code==='K2D'?'234':'211'
+    const order=(s:string)=>s===origin?0:s.startsWith(origin+'-')?Number(s.slice(4)):NaN
+    const step=order(b)-order(a)
+    if(step)return step<0
+  }
+  return destination===(code==='K2D'?'신도림':'성수')
+}
 export function metroCar({code,number}:TrainSpec,index:number){
   if(code==='K5')return lineFiveCar(number,index)
   const position=positions[code]?.[index]
@@ -112,6 +130,7 @@ export function rearNumber(spec:TrainSpec){
   if(metro)return metro
   if(code==='Ke')return airportCar(number,count-1)
   if(code==='KeX')return '1801'
+  if(code==='K2')return '2'+(number[1]==='0'?count-1:0)+number.slice(2)
   if(/^K[cdfhi]$/.test(code))return number.slice(0,3)+'9'+number.slice(4)
   if(code==='Kj')return 'B10'
   if(code==='Kl')return 'UL214'
@@ -120,7 +139,7 @@ export function rearNumber(spec:TrainSpec){
   if(code==='Kn')return 'SL108'
   if(code==='Kp')return '1001B'
   if(/^K[abg]$/.test(code))return number[0]+'1'+number.slice(2)
-  if(/^K[2349o]$/.test(code))return number[0]+(count-1)+number.slice(2)
+  if(/^K[349o]$/.test(code))return number[0]+(count-1)+number.slice(2)
   return number
 }
 export function getTrainSpec(code:string,vehicle?:string):TrainSpec {
