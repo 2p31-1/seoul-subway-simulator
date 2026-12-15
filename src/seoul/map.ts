@@ -26,29 +26,41 @@ export class MapView {
       })
       this.draw()
     }).catch(()=>{})
-    let drag:Location|undefined,distance=0
+    const pointers=new Map<number,Location>()
+    let distance=0
     canvas.onpointerdown=e=>{
+      if(pointers.size===2)return
       canvas.setPointerCapture(e.pointerId)
-      drag={x:e.clientX,y:e.clientY};distance=0
+      pointers.set(e.pointerId,{x:e.offsetX,y:e.offsetY})
+      distance=pointers.size===1?0:Infinity
     }
     canvas.onpointermove=e=>{
+      const drag=pointers.get(e.pointerId)
       if(!drag)return
-      const dx=e.clientX-drag.x,dy=e.clientY-drag.y
-      this.center.x-=dx/this.zoom;this.center.y-=dy/this.zoom
-      distance+=Math.hypot(dx,dy);drag={x:e.clientX,y:e.clientY}
-      this.draw()
+      const x=e.offsetX,y=e.offsetY,dx=x-drag.x,dy=y-drag.y
+      const other=pointers.size===2?[...pointers.values()].find(p=>p!==drag):undefined
+      pointers.set(e.pointerId,{x,y})
+      distance+=Math.hypot(dx,dy)
+      // Pan by the movement of the midpoint, then scale around its new
+      // position. A two-finger gesture never picks a station on release.
+      this.center.x-=dx/(pointers.size*this.zoom)
+      this.center.y-=dy/(pointers.size*this.zoom)
+      if(other){
+        const before=Math.hypot(drag.x-other.x,drag.y-other.y)
+        const after=Math.hypot(x-other.x,y-other.y)
+        this.scale(after&&before?after/before:1,(x+other.x)/2,(y+other.y)/2)
+      }else this.draw()
     }
-    canvas.onpointercancel=()=>{drag=undefined}
+    canvas.onpointercancel=canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId)}
     canvas.onpointerup=e=>{
-      if(drag&&distance<6){
-        let best:Hit|undefined,min=19
+      if(pointers.delete(e.pointerId)&&distance<(e.pointerType==='touch'?10:6)){
+        let best:Hit|undefined,min=e.pointerType==='touch'?23:19
         for(const hit of this.hits){
           const d=Math.hypot(hit.x-e.offsetX,hit.y-e.offsetY)
           if(d<min){min=d;best=hit}
         }
         if(best)pick(best.key,best.index)
       }
-      drag=undefined
     }
     canvas.onwheel=e=>{e.preventDefault();this.scale(Math.exp(-e.deltaY*.002),e.offsetX,e.offsetY)}
   }
@@ -107,7 +119,12 @@ export class MapView {
     }
     c.restore()
     this.hits=[]
-    const occupied:number[][]=[]
+    const bounds=canvas.getBoundingClientRect()
+    const controls=Array.from(canvas.parentElement?.querySelectorAll('#find,.s-zoom,.s-map a')??[],el=>{
+      const r=el.getBoundingClientRect()
+      return [r.left-bounds.left,r.top-bounds.top,r.right-bounds.left,r.bottom-bounds.top]
+    })
+    const occupied=controls.slice()
     const chosen=this.net[this.key].stops[this.index]
     const pin=this.player??chosen,px=pin.x*z+tx,py=pin.y*z+ty
     occupied.push([px-13,py-13,px+13,py+13])
@@ -135,6 +152,7 @@ export class MapView {
     for(const [u,v] of [[0,-1],[0,1],[1,0],[-1,0]]){
       const x=px-width/2+u*(width/2+26),y=py-18+v*44
       let score=x<0||y<0||x+width>w||y+36>h?1000:0
+      if(controls.some(([a,b,u,v])=>x<u&&x+width>a&&y<v&&y+36>b))score+=500
       for(const hit of this.hits){
         if(hit.x>x-7&&hit.x<x+width+7&&hit.y>y-7&&hit.y<y+43)score+=related(hit.key)?10:1
       }

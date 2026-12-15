@@ -1,0 +1,25 @@
+#install-seoul{
+  position:fixed;inset:0;margin:auto;width:min(400px,calc(100vw - 30px));
+  max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow:auto;box-sizing:border-box;padding:22px;border:1px solid #465466;
+  background:#151f2d;color:#f6f9fc;border-radius:20px;box-shadow:0 18px 60px #03080f80;
+  font-size:15px;line-height:1.65;word-break:keep-all
+}
+#install-seoul::backdrop{background:#060c17a8}
+.install-head,.install-actions{display:flex;align-items:center;gap:13px}
+.install-head img{border-radius:14px}
+#install-title{font-size:17px;font-weight:750;line-height:1.4;margin:0}
+#install-title small{display:block;font-size:14px;font-weight:500;color:#c5d5e8;margin-top:4px}
+.install-steps{margin:18px 0 0;color:#c9d6e5}
+.install-steps b{color:#fff}
+.install-actions{margin-top:20px;gap:9px}
+.install-actions button,#environment #install-help{
+  display:flex;align-items:center;justify-content:center;flex:1;min-height:46px;
+  background:#2b3b50;border-radius:11px;font-size:15px;font-weight:700;color:#fff
+}
+#install-confirm,#install-seoul .install-actions:has(#install-confirm[hidden]) #install-dismiss{background:#d9fc65;color:#122016}
+#environment #install-help{width:100%;margin-top:14px}
+#install-seoul [hidden],#environment #install-help[hidden]{display:none}
+@media(max-width:600px) and (orientation:portrait){
+  #install-seoul{margin:auto auto max(14px,env(safe-area-inset-bottom));padding:19px}
+}

@@ -80,3 +80,17 @@ node scripts/seoul/audit-operations.mjs --ato Kg
 ```
 
 평일 332편과 휴일 267편의 역별 출발 분, 정자행 여부를 맞췄습니다. DX 번호, 역과 역 사이의 운행 연결, 도착 및 초 단위 시각은 게임용 추정입니다.
+
+## 모바일과 설치 검사
+
+두 터미널에서 각각 배포본과 검사를 실행합니다. 기존 개발 서버와 다른 포트를 사용합니다.
+
+```sh
+npm run build && PORT=5297 npm start
+```
+
+```sh
+PORT=5297 node scripts/seoul/check-pwa.mjs
+```
+
+검사에는 Playwright의 Chromium을 사용합니다. 설치 안내, 닫은 뒤 재방문, 수동 열기, 설치된 화면, 앱 아이콘과 오프라인 홈 재시작을 검사합니다. iOS와 Android의 브라우저 환경과 설치 이벤트는 모의합니다. 설치 후 실제 기기에서 아이콘과 독립 실행을 별도로 확인하세요.

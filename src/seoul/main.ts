@@ -13,6 +13,7 @@ import {available,formatTime,type Booking} from './service.ts'
 import {picker} from './diagram.ts'
 import {lineOneCars} from '../train/fleet.ts'
 import {MapView} from './map.ts'
+import {installGuide,standalone} from './install.ts'
 
 async function init(){
   const db:Database=await (await fetch('/data/seoul.json')).json()
@@ -193,6 +194,8 @@ async function init(){
     open('조작 방법',`<p>탑승하면 자동으로 운행합니다. 직접 운전할 때는 스페이스로 문을 닫고 출발 준비가 끝나면 ↑를 누르세요.</p>
     <p>↑ 가속　↓ 제동　N 타행　B 비상 제동<br>Q 제동 쪽　A 중립　Z 역행 쪽<br>쉼표 완해　마침표 제동　/ 비상 제동<br>Space 문 열기·닫기　C 운전 전환<br>1 운전실　2 객실　3 창가　4 외부　5 전방<br>6 열차 위치·시각표 (2~8호선)　F ATO 출발·해제<br>WASD 객실 이동　드래그 시점 회전<br>G 지도　L 정차역　T 배속　P 일시 정지</p>
     <p>ATO 지원 차량에서는 문을 닫고 중립에서 F를 누르면 다음 정차역까지 자동으로 운전합니다. 시간표 운행은 출발 시각까지 기다립니다. F를 다시 누르거나 운전대를 조작하면 해제됩니다. 2호선은 실증 운전을 가정합니다.</p>
+    <p>1·4호선에서 절연구간 예고가 뜨면 N으로 타행하고 J로 교류·직류를 전환합니다. 신호 전환 예고는 K로 ATS·ATC를 바꿉니다. 승객 모드에서는 자동으로 전환합니다.</p>
+    <p>I를 누르면 회생제동을 개방해 공기제동만 사용합니다. 다시 누르면 회생제동이 복귀합니다. 저속이나 절연구간처럼 회생력이 부족한 때도 공기제동이 보충됩니다.</p>
     <p>자유 운행 중 출입문이 열려 있을 때 왼쪽 분기 버튼으로 행선지를 바꿀 수 있습니다. 현재 역에서 새 계통을 불러오고 이전 운전 기록은 유지됩니다. 시간표 열차는 지정된 계통으로 운행합니다.</p>
     <p>역 접근 시 한국어와 영어가 순서대로 나옵니다. 브라우저에 설치된 음성에 따라 다르게 들릴 수 있습니다. 환경 설정에서 시각, 날씨, 풍경과 승객 표시를 바꿀 수 있습니다.</p>
     <p>시간표에서 열차를 고르면 정차역과 예정 시각을 따라갑니다. 시간표를 선택하지 않으면 자유 운행입니다. 대피는 정차 시각으로 추정하며 실제 운행과 차이가 있습니다. 선로는 OpenStreetMap을 바탕으로 했으며 역사, 차량, 신호와 주변 건물은 근사 모델입니다.</p>
@@ -217,6 +220,7 @@ async function init(){
         <label>그래픽<select id="quality"><option value="auto">자동</option><option value="high">높음</option><option value="low">낮음</option></select></label>
         <label>음량 <output>${Math.round(prefs.volume*100)}%</output><input id="volume" type="range" min="0" max="1" step=".01" value="${prefs.volume}"></label>
       </div>
+      <button type="button" id="install-help" ${standalone()?'hidden':''}>홈 화면에 추가</button>
       <div class="env-row env-bottom"><label>제동 보조<input id="env-assist" role="switch" type="checkbox" ${prefs.assist?'checked':''}></label>
       <button id="env-done">완료</button></div>
     </section>`)
@@ -254,6 +258,7 @@ async function init(){
       apply()
     }
     $('#env-done').onclick=()=>dialog.close()
+    $('#install-help').onclick=()=>installGuide()
   }
   dialog.onclose=()=>{$('article',dialog).oninput=null}
   $('#sound').onclick=()=>sound()
@@ -334,5 +339,6 @@ async function init(){
     else game?.key(e)
   }
   document.onvisibilitychange=()=>{if(document.hidden)game?.autoPause()}
+  installGuide(true)
 }
 void init().catch(error=>{console.error(error);$('#app').textContent='노선을 불러오지 못했습니다. 새로고침해 주세요.'})

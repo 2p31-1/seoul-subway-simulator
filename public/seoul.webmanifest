@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "서울 지하철 시뮬레이터",
+  "short_name": "서울 지하철",
+  "description": "서울 지하철과 수도권 전철을 직접 운전하고 탑승하는 3D 시뮬레이터",
+  "lang": "ko-KR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0d141f",
+  "background_color": "#0e1622",
+  "icons": [
+    {"src": "/icons/seoul-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/icons/seoul-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/icons/seoul-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

@@ -37,6 +37,7 @@ export function drawDiagram(canvas:HTMLCanvasElement,line:Line,index:number,dir:
     c.fillText(label,4,y(row),77)
   }
   c.beginPath();c.rect(85,22,w-85,h-26);c.clip()
+  const sections:{run:Run,x1:number,y1:number,x2:number,y2:number}[]=[]
   for(const run of [...runs,...(highlight?[highlight]:[])]){
     const calls=run[4]
     if(run[3]!==dir||calls[0][2]>start+3600||(calls.at(-1)![2]||calls.at(-1)![1])<start)continue
@@ -45,17 +46,22 @@ export function drawDiagram(canvas:HTMLCanvasElement,line:Line,index:number,dir:
     c.setLineDash(other?[4,3]:[])
     c.lineWidth=run===highlight?2.8:1.2
     c.beginPath()
-    let connected=false
+    let prev:{x:number,y:number}|undefined
     for(const [id,a,b] of calls){
       const py=positions.get(id)
-      if(py===undefined){connected=false;continue}
-      if(connected)c.lineTo(x(a||b),py)
-      else c.moveTo(x(a||b),py)
+      if(py===undefined){prev=undefined;continue}
+      const px=x(a||b)
+      if(prev){
+        c.lineTo(px,py)
+        sections.push({run,x1:prev.x,y1:prev.y,x2:px,y2:py})
+      }else c.moveTo(px,py)
       if(b)c.lineTo(x(b),py)
-      connected=true
+      if(a&&b)sections.push({run,x1:px,y1:py,x2:x(b),y2:py})
+      prev={x:x(b||a),y:py}
     }
     c.stroke()
   }
+  return sections
 }
 export function picker(dialog:HTMLDialogElement,line:Line,index:number,dir:Dir,selected:Booking|undefined,pick:(b?:Booking)=>void){
   const article=dialog.querySelector('article')!
@@ -71,6 +77,7 @@ export function picker(dialog:HTMLDialogElement,line:Line,index:number,dir:Dir,s
     <button id="free">자유 운행</button></div>
     <canvas id="diagram" aria-label="운행 다이아"></canvas>
     <div class="d-caption">일반　${other?`<span style="color:#bb9de3">┄ ${other} 공통 구간</span>`:'<span>급행·직통</span>'}　<em>선택 열차</em>${other?'':'　·　대피는 시각표로 추정'}</div>
+    <div class="d-tip">탑승 가능한 열차의 선을 눌러 목록에서 찾으세요.</div>
     <div class="s-results d-list"></div>`
   const day=article.querySelector('select')!,input=article.querySelector('input')!
   const kind=article.querySelector<HTMLSelectElement>('#service-kind')!
@@ -80,11 +87,17 @@ export function picker(dialog:HTMLDialogElement,line:Line,index:number,dir:Dir,s
   function finish(b?:Booking){dialog.close();pick(b)}
   article.querySelector<HTMLButtonElement>('#free')!.onclick=()=>finish()
   let version=0
+  let redraw=()=>{}
+  const observer=new ResizeObserver(()=>redraw())
+  observer.observe(chart)
+  dialog.addEventListener('close',()=>{version++;observer.disconnect()},{once:true})
   async function refresh(){
     const token=++version
+    chart.onclick=null
+    redraw=()=>{}
     list.textContent='열차를 찾고 있습니다.'
     let runs:Run[]
-    try{runs=await readRuns(key,+day.value)}catch{list.textContent='시간표를 불러오지 못했습니다.';return}
+    try{runs=await readRuns(key,+day.value)}catch{if(version===token)list.textContent='시간표를 불러오지 못했습니다.';return}
     if(version!==token||!chart.isConnected)return
     const clock=(input.valueAsNumber||0)/1000
     const t=clock+(clock<10800?86400:0)
@@ -111,9 +124,35 @@ export function picker(dialog:HTMLDialogElement,line:Line,index:number,dir:Dir,s
     }).join('')||'이 방향에 해당하는 열차가 없습니다.'
     if(j<0&&items.length)list.insertAdjacentHTML('afterbegin','<p>막차 이전의 열차를 표시합니다.</p>')
     list.scrollTop=0
-    const draw=(i:number)=>drawDiagram(chart,line,index,dir,runs,items[i]?extract(items[i]):t,items[i]?.run)
+    const buttons=list.querySelectorAll('button')
+    const indices=new Map(items.map((b,i)=>[b.run,i]))
+    let anchor=items.length?extract(items[0]):t,active=0
+    let sections:ReturnType<typeof drawDiagram>
+    redraw=()=>{sections=drawDiagram(chart,line,index,dir,runs,anchor,items[active]?.run)}
+    function draw(i:number,keepTime=false){
+      buttons[active]?.removeAttribute('aria-current')
+      active=i
+      buttons[i]?.setAttribute('aria-current','true')
+      if(!keepTime&&items[i])anchor=extract(items[i])
+      redraw()
+    }
     draw(0)
-    list.querySelectorAll('button').forEach((button,i)=>{
+    chart.onclick=e=>{
+      if(e.offsetX<85)return
+      let closest=15,index=-1
+      for(const {run,x1,y1,x2,y2} of sections){
+        const dx=x2-x1,dy=y2-y1,x=e.offsetX-x1,y=e.offsetY-y1
+        const u=Math.max(0,Math.min(1,(x*dx+y*dy)/(dx*dx+dy*dy||1)))
+        const distance=Math.hypot(x-u*dx,y-u*dy)
+        if(distance<closest){closest=distance;index=indices.get(run)??-1}
+      }
+      if(index<0)return
+      draw(index,true)
+      const button=buttons[index].getBoundingClientRect()
+      list.scrollTop+=button.top-list.getBoundingClientRect().top+(button.height-list.clientHeight)/2
+      list.scrollIntoView({block:'nearest'})
+    }
+    buttons.forEach((button,i)=>{
       button.onmouseenter=button.onfocus=()=>draw(i)
       button.onclick=()=>finish(items[i])
     })
