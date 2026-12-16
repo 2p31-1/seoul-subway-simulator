@@ -65,6 +65,7 @@ mod oksu;
 mod parked;
 mod samdong;
 mod sari;
+mod seated;
 mod seobinggo;
 mod seongsu;
 mod seonyudo;
@@ -2648,28 +2649,21 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                     && deck > 3.
                     && !(oksu && (d + 2.14 - stop.d).abs() < 9.4)
                 {
+                    let x = column + s * 0.51;
+                    let top = floor + 0.46;
+                    block(m, a, [x, top - 0.075, 2.14], [0.55, 0.15, 2.8], 0x956b47);
                     block(
                         m,
                         a,
-                        [column + s * 0.51, 1.61, 2.14],
-                        [0.55, 0.15, 2.8],
-                        0x956b47,
-                    );
-                    block(
-                        m,
-                        a,
-                        [column + s * 0.76, 1.89, 2.14],
+                        [x + s * 0.25, top + 0.205, 2.14],
                         [0.095, 0.54, 2.8],
                         0xa87348,
                     );
                     for t in [1.21, 3.04] {
-                        block(
-                            m,
-                            a,
-                            [column + s * 0.51, 1.35, t],
-                            [0.37, 0.47, 0.076],
-                            STEEL,
-                        )
+                        block(m, a, [x, floor + 0.16, t], [0.37, 0.32, 0.076], STEEL)
+                    }
+                    if stop.serve && !island && !seongsu {
+                        seated::bench(m, a, s, [x, top, 2.14], floor, 0.56);
                     }
                 }
             }

@@ -15,6 +15,8 @@ struct Camera {
     platform:vec4f,
     screen_plane:vec4f,
     coach:vec4f,
+    coach_inverse:mat4x4f,
+    cabin_riders:vec4f,
 }
 @group(0) @binding(0) var<uniform> camera:Camera;
 @group(0) @binding(1) var panel:texture_2d<f32>;
@@ -188,6 +190,12 @@ struct Out {
     out.uv=canopy_uv(i,out.flags);
     out.roomSeed=position.xz+position.y*vec2f(.37,-.67);
     out.coachLocal=vec4f(position.xy/camera.coach.xy,position.z,f32(instance));
+    if(f32(instance)>=camera.cabin_riders.x && f32(instance)<camera.cabin_riders.y){
+        let p=camera.coach_inverse*vec4f(out.world,1.);
+        // Negative instance marks fabric rather than a coach surface.
+        out.coachLocal=vec4f(p.xy/camera.coach.xy,p.z,-1.);
+        out.flags=80u;
+    }
     if(out.flags>=80u && out.flags<=83u){
         out.uv=position.xz;
         out.roomSeed=vec2f(0.,dot(right.xyz,camera.eye.xyz-center.xyz)/camera.coach.x);
@@ -349,6 +357,10 @@ struct Reflection {
         let daylight=(1.-camera.mode.x)*(1.-camera.mode.y);
         let window=daylight*(.5+.5*cos(run*2.66))*smoothstep(.4,1.2,x);
         let bounce=vec3f(.095,.135,.19)*window;
+        // Riders share fluorescent light, not the trim's wear and floor scuffs.
+        if(o.coachLocal.w<0.){
+            return vec4f(o.tint*(vec3f(.93,.97,1.)*(wash+cove)*shade+bounce),1.);
+        }
         // Use interpolated coach coordinates, not world or screen space.
         // Offset the grain per car so the dirt travels with the consist.
         let q=vec2f(local.x+.63*y,run+.47*y)+o.coachLocal.w*vec2f(7.31,13.6);

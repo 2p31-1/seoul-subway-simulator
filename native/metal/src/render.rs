@@ -9,6 +9,7 @@ use std::{
 use wgpu::{self as g, util::DeviceExt};
 mod commuters;
 mod freight;
+mod seated;
 use winit::window::Window;
 
 #[repr(C)]
@@ -30,6 +31,8 @@ struct Camera {
     platform: [f32; 4],
     screen_plane: [f32; 4],
     coach: [f32; 4],
+    coach_inverse: Mat4,
+    cabin_riders: [f32; 4],
 }
 fn camera(d: &Drive, r: &Route, aspect: f32, capture_distance: Option<f32>) -> Camera {
     let (eye, direction, up) = d.camera(r);
@@ -140,6 +143,8 @@ fn camera(d: &Drive, r: &Route, aspect: f32, capture_distance: Option<f32>) -> C
         shadow,
         distant,
         headlight,
+        coach_inverse: model(lead, r.car_length / 20.).inverse(),
+        cabin_riders: [0.; 4],
         eye: eye.extend(aspect).to_array(),
         right: (right * height * aspect).extend(exposure).to_array(),
         up: (right.cross(direction) * height).extend(0.).to_array(),
@@ -218,6 +223,7 @@ struct Scene {
     route: usize,
     centre: f32,
     land: Shape,
+    seats: Vec<(usize, Mat4)>,
     cab: Shape,
     nose: Shape,
     trailer: Shape,
@@ -238,7 +244,7 @@ fn landscape(r: &Route, centre: f32) -> Mesh {
 }
 impl Scene {
     fn build(device: &g::Device, key: usize, r: &Route, centre: f32) -> Self {
-        let geometry = landscape(r, centre);
+        let mut geometry = landscape(r, centre);
         let mut cab = Mesh::default();
         let mut nose = Mesh::default();
         let mut trailer = Mesh::default();
@@ -258,6 +264,7 @@ impl Scene {
         Self {
             route: key,
             centre,
+            seats: std::mem::take(&mut geometry.seated),
             land: Shape::upload(device, geometry),
             cab: Shape::upload(device, cab),
             nose: Shape::upload(device, nose),
@@ -289,7 +296,8 @@ impl Scene {
     fn update(&mut self, device: &g::Device, routes: &Arc<Vec<Route>>, centre: f32) {
         if let Some(rx) = &self.stream {
             match rx.try_recv() {
-                Ok((at, mesh)) => {
+                Ok((at, mut mesh)) => {
+                    self.seats = std::mem::take(&mut mesh.seated);
                     self.land = Shape::upload(device, mesh);
                     self.centre = at;
                     self.stream = None;
@@ -433,6 +441,7 @@ pub struct Renderer {
     projection: g::Buffer,
     models: g::Buffer,
     crowd: commuters::Crowd,
+    seated: seated::Models,
     sky: g::RenderPipeline,
     world: g::RenderPipeline,
     glass: g::RenderPipeline,
@@ -657,9 +666,13 @@ impl Renderer {
         let uniform = buffer(g::BufferUsages::UNIFORM, size_of::<Camera>() as u64);
         let models = buffer(
             g::BufferUsages::VERTEX,
-            64 * (32 + commuters::MAX_RIDERS as u64 + freight::CARS as u64),
+            64 * (32
+                + commuters::MAX_RIDERS as u64
+                + freight::CARS as u64
+                + seated::CAPACITY as u64),
         );
         let crowd = commuters::Crowd::new(&device);
+        let seated = seated::Models::new(&device);
         let leaves = canopy(&device, &queue);
         let environment = device
             .create_texture_with_data(
@@ -1023,6 +1036,7 @@ impl Renderer {
             projection,
             models,
             crowd,
+            seated,
             sky,
             world,
             glass,
@@ -1131,8 +1145,6 @@ impl Renderer {
             0,
             bytemuck::bytes_of(&[focal, optical_weight, 0., 0.]),
         );
-        self.queue
-            .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&cam));
         let mut transforms = vec![Mat4::IDENTITY];
         for car in 0..route.cars {
             let mut f = route.sample(d.lead(route) - car as f32 * route.car_length);
@@ -1170,6 +1182,16 @@ impl Renderer {
             }
         }
         self.crowd.update(route, d, &mut transforms);
+        let cabin = self.seated.update(
+            &scene.seats,
+            route,
+            d,
+            Vec3::from_slice(&cam.eye),
+            &mut transforms,
+        );
+        cam.cabin_riders = [cabin.start as f32, cabin.end as f32, 0., 0.];
+        self.queue
+            .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&cam));
         if let Some(freight) = &mut scene.freight {
             freight.update(route, d, &mut transforms);
         }
@@ -1292,6 +1314,7 @@ impl Renderer {
             pass.set_bind_group(0, &self.bindings, &[]);
             pass.set_vertex_buffer(1, self.models.slice(..));
             scene.land.draw(&mut pass, 0);
+            self.seated.draw(&mut pass);
             self.crowd.draw(&mut pass);
             if let Some(freight) = &scene.freight {
                 freight.draw(&mut pass);
@@ -1351,6 +1374,7 @@ impl Renderer {
             pass.set_vertex_buffer(1, self.models.slice(..));
             scene.land.draw(&mut pass, 0);
             if moving {
+                self.seated.draw(&mut pass);
                 self.crowd.draw(&mut pass);
                 if let Some(freight) = &scene.freight {
                     freight.draw(&mut pass);
@@ -1395,6 +1419,7 @@ impl Renderer {
             pass.set_bind_group(1, &self.shadow_read, &[]);
             pass.set_vertex_buffer(1, self.models.slice(..));
             scene.land.draw(&mut pass, 0);
+            self.seated.draw(&mut pass);
             self.crowd.draw(&mut pass);
             if let Some(freight) = &scene.freight {
                 freight.draw(&mut pass);

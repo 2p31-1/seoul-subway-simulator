@@ -93,6 +93,7 @@ fn main() {
         "scripts/announcement.mjs",
         "scripts/hanyang.mjs",
         "scripts/commuters.mjs",
+        "scripts/seated.mjs",
         "scripts/environment.mjs",
         "../../public/materials/kloofendal_38d_partly_cloudy_puresky.hdr",
         "../../public/materials/qwantani_dusk_1_puresky.hdr",
@@ -120,6 +121,7 @@ fn main() {
         "scripts/announcement.mjs",
         "scripts/hanyang.mjs",
         "scripts/commuters.mjs",
+        "scripts/seated.mjs",
         "scripts/environment.mjs",
     ] {
         let result = Command::new("node")

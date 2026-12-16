@@ -126,7 +126,9 @@ open native/desktop/build/release/SeoulSubway.app
 | --- | --- |
 | ![동호대교의 운전실과 주행 계기](docs/images/seoul/metal/oksu.png) | ![한강철교를 지나는 1호선의 드론 시점](docs/images/seoul/metal/hangang.png) |
 | 경의중앙선 덕소역 부근 | 2호선 객실 |
-| ![원통형 시멘트 화차를 끄는 전기기관차](docs/images/seoul/metal/freight.jpg) | ![2호선 첫 번째 차량의 좌석과 손잡이](docs/images/seoul/metal/K2-saloon.jpg) |
+| ![원통형 시멘트 화차를 끄는 전기기관차](docs/images/seoul/metal/freight.jpg) | ![2호선 첫 번째 차량의 착석 승객과 손잡이](docs/images/seoul/metal/K2-saloon.jpg) |
+
+Metal에서 **7**을 누르면 첫 칸의 긴 좌석에 앉은 승객을 볼 수 있습니다. **6**으로 [건대입구역 승강장](docs/images/seoul/metal/konkuk.jpg)을 보면 철골 지붕 아래 반높이 안전문과 벽 쪽 벤치가 보입니다.
 
 7호선 청담대교 하부와 2호선 당산철교 점검 통로, 노량진수산시장과 옛 시장 터 운동장을 모델링했습니다. 뚝섬·이촌 주차장의 차량은 움직이지 않습니다. 선로 주변 도로에는 폭과 여유 공간에 따라 가로수·가로등·전주·보행자 난간을 배치합니다. 낮에는 지붕 아래와 바깥의 밝기를 달리하고 석재·유리·아스팔트의 반사를 구분합니다.
 

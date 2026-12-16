@@ -24,6 +24,7 @@ mod passenger_signs;
 mod racks;
 mod saloon;
 mod seats;
+pub(crate) use seats::benches;
 mod sill;
 mod transverse;
 mod underfloor;
@@ -1903,7 +1904,7 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
     }
     passenger_signs::passenger_signs(m, code, cab, doors, f.band);
     racks::racks(m, code, cab, doors);
-    seats::seats(m, code, cab, doors);
+    seats::seats(m, code, cab);
     handholds::handholds(m, code, cab, doors);
     transverse::transverse(m, code, cab, doors);
     accessibility::accessibility(m, code, cab, doors);

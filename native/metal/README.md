@@ -121,6 +121,10 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 | 2호선 차량 측면 | 2호선 하부 |
 | ![차체와 출입문](../../docs/images/seoul/metal/K2-flank.jpg) | ![대차와 차륜](../../docs/images/seoul/metal/K2-underfloor.jpg) |
 
+| [2호선 객실](../../docs/images/seoul/metal/K2-saloon.jpg) | [건대입구역 승강장](../../docs/images/seoul/metal/konkuk.jpg) |
+| --- | --- |
+| ![첫 칸의 착석 승객](../../docs/images/seoul/metal/K2-saloon.jpg) | ![건대입구의 반높이 안전문과 벤치](../../docs/images/seoul/metal/konkuk.jpg) |
+
 다른 시점: [청담대교 야간 주행](../../docs/images/seoul/metal/cheongdam-night.png) · [한양대역 승강장](../../docs/images/seoul/metal/hanyang-platform.jpg) · [9호선 급행 자동운전](../../docs/images/seoul/metal/express-ato.png) · [GTX-A 객실](../../docs/images/seoul/metal/Ko-saloon.jpg)
 
 [한양대역](../../public/licenses/seoul.md#2호선-한양대역)은 교정과 도로의 높이 차이, 북쪽 터널과 남쪽 고가를 따로 모델링했습니다. 아래는 1차로 개별 형상을 적용한 **13개 역**입니다. 같은 이름의 다른 노선 승강장까지 바뀌는 것은 아닙니다.
@@ -238,6 +242,7 @@ open target/check/stations/sheets/index.html
 - 실행 중 `public/data/`의 `seoul-buildings.bin`, `seoul-cover.bin`, `seoul-dem.bin`, `seoul-hills.bin`, `seoul-han-water.bin`, `seoul-infill.bin`, `seoul-power.bin`, `seoul-shops.bin`, `seoul-streets.bin`, `seoul-yards.bin`을 읽습니다. `SEOUL_DATA`를 설정하면 해당 폴더를 먼저 사용합니다. 앱 번들은 `Contents/Resources/data/`를 사용합니다. 글꼴은 macOS 시스템 한글 글꼴을 읽습니다. [자료 출처와 라이선스](../../public/licenses/seoul.md)를 참조하세요.
 - 주행 위치 주변 약 2.2km의 지형과 구조물을 이동하면서 백그라운드에서 갱신합니다. 원경 지형은 128m 격자로 약 12km까지 이어지고 한양대 교정은 2m 격자를 사용합니다. 수목은 웹판의 투명 이미지 4종을 사용합니다. 드론은 열차를 따라갑니다.
 - 실내외 HDR 환경광, 근거리·원거리 햇빛과 전조등 그림자, 4배 멀티샘플링, 화면 깊이를 이용한 접촉 음영과 노출 보정을 적용합니다. 바닥의 조명 반사와 유리·수면 반사는 조명 위치와 환경 지도로 근사하며 화면 속 사람이나 물체가 그대로 비치는 방식은 아닙니다. 안내 UI는 후처리 뒤에 그립니다.
-- 상대식 복선 승강장에 시각에 따라 대기 승객을 배치하고 고개와 무게중심을 움직입니다. 정차 상태에서 창에 포커스가 있고 대기 승객을 표시할 때는 초당 최대 약 15회, 그 외 유휴 상태에서는 초 단위로 갱신합니다. FPS 표시와 프레임 검사는 연속 렌더링합니다.
+- 상대식 복선 승강장에 시각에 따라 대기 승객을 배치하고 고개와 무게중심을 움직입니다. 건대입구역과 일부 공용 승강장 벤치에는 앉은 승객도 있습니다. 객실 시점에서는 첫 칸의 긴 좌석에 시각에 따라 승객을 배치하고 임산부석은 비웁니다. GTX-A와 공항철도 직통열차의 독립 좌석에는 배치하지 않습니다.
+- 정차 상태에서 창에 포커스가 있고 대기 승객을 표시할 때는 초당 최대 약 15회, 그 외 유휴 상태에서는 초 단위로 갱신합니다. FPS 표시와 프레임 검사는 연속 렌더링합니다.
 - 차량과 선로 주변은 계통별 데이터를 적용한 공용 형상과 일부 개별 구조물을 사용합니다. 건물 입면과 교각·가선·신호의 위치에는 추정이 포함됩니다. 역이나 터널 입구에서 지형과 구조물이 겹치거나 외부 카메라가 구조물을 통과할 수 있습니다.
 - 네이티브판의 운전 범위는 한 편성의 직접 운전과 한 정차역 ATO입니다. 객실 시점은 첫 번째 차량에 고정됩니다. 웹판의 시각표 기반 주변 열차와 신호 연동, 승하차, 섬식·단선 승강장 대기 승객, 차량 선택, 기상 변화는 포함하지 않습니다. 신호와 기기 표시는 게임용 모사입니다. DLSS나 하드웨어 레이 트레이싱은 사용하지 않습니다.

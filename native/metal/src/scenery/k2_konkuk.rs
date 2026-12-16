@@ -6,7 +6,7 @@ use super::{
     Frame, LIT, Land, Mesh, REFLECT, Route, Stop, TILE, Vec3, axis, block, circle_column, offset,
     strip,
 };
-use crate::mesh::GLASS;
+use crate::mesh::{GLASS, PLATFORM_GLASS};
 
 const STEEL: u32 = 0xb6b6a9;
 const RIM: u32 = REFLECT | 0xd2d3d2;
@@ -171,44 +171,121 @@ pub(super) fn concourse(m: &mut Mesh, route: &Route, stop: &Stop) {
 // doors: https://www.segye.com/newsView/20260619510619 (before replacement).
 const HEIGHT: f32 = 1.65;
 const WHITE: u32 = 0xe6e4dc;
+const GASKET: u32 = 0x292729;
+const BRASS: u32 = REFLECT | 0xd8b366;
 
 pub(super) fn screens(m: &mut Mesh, a: Frame, b: Frame, x: f32, floor: f32) {
-    let top = floor + HEIGHT;
-    strip(m, a, b, x, x, floor, floor, 0., 0.27, WHITE);
+    // Only glass and the narrow sill run through the door openings. The
+    // painted hoods belong to individual drive pockets, not the 5 m bays.
+    m.beam(
+        a.at(x, floor + 0.04, 0.),
+        b.at(x, floor + 0.04, 0.),
+        0.14,
+        0.08,
+        RIM,
+    );
     strip(
         m,
         a,
         b,
         x,
         x,
-        floor + 0.27,
-        floor + 0.27,
+        floor + 0.08,
+        floor + 0.08,
         0.,
-        HEIGHT - 0.34,
-        GLASS | 0x344247,
+        HEIGHT - 0.18,
+        PLATFORM_GLASS | 0x413e40,
     );
     m.beam(
-        a.at(x, top - 0.035, 0.),
-        b.at(x, top - 0.035, 0.),
-        0.11,
-        0.07,
-        WHITE,
+        a.at(x, floor + HEIGHT - 0.12, 0.),
+        b.at(x, floor + HEIGHT - 0.12, 0.),
+        0.068,
+        0.045,
+        RIM,
     );
 }
 
 pub(super) fn door(m: &mut Mesh, f: Frame, x: f32, floor: f32) {
-    for z in [-0.88, 0.88] {
+    let side = (x - offset(f) * 0.5).signum();
+    let mut part = |z, h, width, height, length, color| {
+        block(m, f, [x, floor + h, z], [width, height, length], color);
+    };
+    for sign in [-1., 1.] {
+        // Paired sliding leaves, with a rubber meeting edge and brass shoes.
+        part(sign * 0.4, 0.18, 0.11, 0.17, 0.79, BRASS);
+        part(sign * 0.4, 1.53, 0.092, 0.055, 0.79, BRASS);
+        part(sign * 0.036, 0.88, 0.082, 1.25, 0.042, BRASS);
+        part(sign * 0.011, 0.88, 0.09, 1.25, 0.022, GASKET);
+        part(sign * 0.04, 0.91, 0.11, 0.22, 0.055, GASKET);
+
+        let z = sign * 1.24;
+        part(z, 0.19, 0.29, 0.32, 0.9, WHITE);
+        part(z, 0.055, 0.31, 0.07, 0.93, RIM);
+        part(z, 1.58, 0.30, 0.14, 0.9, WHITE);
+        part(z, 1.49, 0.19, 0.04, 0.86, GASKET);
+        for u in [0.84, 1.64] {
+            part(sign * u, 0.92, 0.18, 1.2, 0.094, WHITE);
+        }
+        for h in [0.64, 0.95, 1.26] {
+            part(sign * 1.7, h, 0.135, 0.054, 0.14, RIM);
+        }
+    }
+    for sign in [-1., 1.] {
+        // The smoked pocket has a reflective back behind the clear leaf.
+        let pane = |u, h| f.at(x - side * 0.055, floor + h, sign * u);
+        m.quad(
+            pane(0.88, 0.34),
+            pane(1.6, 0.34),
+            pane(1.6, 1.48),
+            pane(0.88, 1.48),
+            REFLECT | 0x342f33,
+        );
+        for h in [0.36, 1.46] {
+            block(
+                m,
+                f,
+                [x, floor + h, sign * 1.24],
+                [0.16, 0.04, 0.74],
+                GASKET,
+            );
+        }
         block(
             m,
             f,
-            [x, floor + HEIGHT * 0.5, z],
-            [0.19, HEIGHT, 0.24],
+            [x + side * 0.11, floor + 0.93, sign * 1.53],
+            [0.09, 1.13, 0.21],
             WHITE,
         );
-        block(m, f, [x, floor + 0.24, z], [0.25, 0.48, 0.38], WHITE);
+        block(
+            m,
+            f,
+            [x + side * 0.16, floor + 1.35, sign * 1.53],
+            [0.014, 0.095, 0.14],
+            GASKET,
+        );
     }
-    for y in [0.29, HEIGHT - 0.04] {
-        block(m, f, [x, floor + y, 0.], [0.14, 0.08, 1.52], 0xf6c249);
+}
+
+#[test]
+fn railing_drives_stay_on_the_deck_and_below_the_open_sightline() {
+    for route in Route::catalog().iter().filter(|r| r.code == "K2") {
+        let stop = route.stops.iter().find(|s| s.code == "212").unwrap();
+        let f = route.sample(stop.d);
+        for side in [-1., 1.] {
+            let track = if side == f.side { offset(f) } else { 0. };
+            let edge = track + side * 1.61;
+            let mut mesh = Mesh::default();
+            let panel = edge + side * 0.16;
+            screens(&mut mesh, f, route.sample(stop.d + 5.), panel, 1.13);
+            door(&mut mesh, f, panel, 1.13);
+            assert!(!mesh.glazing.is_empty());
+            for v in &mesh.vertices {
+                let xyz = bytemuck::cast_slice(std::slice::from_ref(v));
+                let local = Vec3::from_slice(xyz) - f.at(edge, 1.13, 0.);
+                assert!(local.dot(f.r) * side >= 0.);
+                assert!((-0.001..=1.651).contains(&local.dot(f.up)));
+            }
+        }
     }
 }
 
@@ -347,6 +424,17 @@ pub(super) fn bay(
         GLASS | 0xc6d2d1,
     );
     strip(m, a, b, wall, wall, head, head, 0., eave - head, 0x484847);
+    for (y, width, height, color) in [
+        (floor + 0.055, 0.17, 0.11, GASKET),
+        (sill, 0.31, 0.085, REFLECT | 0x505763),
+        (sill + 0.19, 0.12, 0.06, RIM),
+        (head, 0.17, 0.11, 0x706b63),
+    ] {
+        m.beam(a.at(wall, y, 0.), b.at(wall, y, 0.), width, height, color);
+    }
+    if !post {
+        seats(m, a, wall, s, floor);
+    }
     for i in 0..4 {
         block(
             m,
@@ -428,6 +516,7 @@ pub(super) fn bay(
         };
         m.beam(node(i, p), node(i + 1, q), 0.065, 0.065, STEEL);
     }
+    services(m, a, b, edge, s, roof, post);
     let light = edge + s * 1.52;
     block(
         m,
@@ -439,9 +528,26 @@ pub(super) fn bay(
 
     if post {
         // Round painted shafts, stainless lower sleeves and paired floodlights.
-        circle_column(m, a, column, floor, 0.29, 1.91, REFLECT | 0xa5abb1);
-        circle_column(m, a, column, floor + 1.91, 0.3, 0.08, RIM);
-        circle_column(m, a, column, floor + 1.99, 0.24, roof - floor - 2.06, STEEL);
+        circle_column(m, a, column, floor, 0.29, 0.32, REFLECT | 0xa5abb1);
+        circle_column(m, a, column, floor + 0.32, 0.3, 0.035, RIM);
+        circle_column(
+            m,
+            a,
+            column,
+            floor + 0.355,
+            0.24,
+            roof - floor - 0.425,
+            WHITE,
+        );
+        let conduit = column + s * 0.245;
+        block(m, a, [conduit, floor + 0.73, 0.], [0.09, 0.15, 0.11], STEEL);
+        m.beam(
+            a.at(conduit, floor + 0.8, 0.),
+            a.at(conduit, roof - 0.85, 0.),
+            0.027,
+            0.027,
+            RIM,
+        );
         let y = roof - 0.85;
         block(m, a, [column, y, 0.], [0.51, 0.29, 0.51], 0x99998f);
         for side in [-1., 1.] {
@@ -449,5 +555,131 @@ pub(super) fn bay(
             block(m, a, [x, y, 0.], [0.39, 0.2, 0.32], 0x545457);
             block(m, a, [x, y - 0.11, 0.], [0.35, 0.025, 0.28], LIT | 0xeae7dd);
         }
+    }
+}
+
+// The photographed seats sit against the tiled parapet, behind the post line.
+// Keep the adjacent bay clear for circulation and the existing island benches.
+fn seats(m: &mut Mesh, f: Frame, wall: f32, s: f32, floor: f32) {
+    let x = wall - s * 0.48;
+    let pitch = 0.49;
+    let top = floor + 0.48;
+    for z in [1.64, 3.36] {
+        block(m, f, [x, floor + 0.18, z], [0.12, 0.36, 0.09], 0x4a4d50);
+        block(m, f, [x, floor + 0.04, z], [0.43, 0.08, 0.13], RIM);
+    }
+    block(m, f, [x, floor + 0.35, 2.5], [0.38, 0.12, 2.46], 0x9e502c);
+    for i in -2..=2 {
+        let z = 2.5 + i as f32 * pitch;
+        let green = if i % 2 == 0 { 0x276859 } else { 0x3e8471 };
+        block(m, f, [x, top - 0.04, z], [0.46, 0.08, 0.46], green);
+        m.beam(
+            f.at(x + s * 0.19, floor + 0.44, z),
+            f.at(x + s * 0.29, floor + 0.89, z),
+            0.46,
+            0.08,
+            green,
+        );
+        block(
+            m,
+            f,
+            [x + s * 0.29, floor + 0.89, z],
+            [0.09, 0.035, 0.46],
+            RIM,
+        );
+    }
+    for z in [1.27, 3.73] {
+        block(m, f, [x, floor + 0.5, z], [0.066, 0.32, 0.046], STEEL);
+        block(m, f, [x, floor + 0.65, z], [0.43, 0.055, 0.055], RIM);
+    }
+    super::seated::bench(m, f, s, [x, top, 2.5], floor, pitch);
+}
+
+#[test]
+fn seated_riders_align_with_wall_seats_only_between_posts() {
+    for route in Route::catalog().iter().filter(|r| r.code == "K2") {
+        let stop = route.stops.iter().find(|s| s.code == "212").unwrap();
+        let f = route.sample(stop.d);
+        for s in [-1., 1.] {
+            let track = if s == f.side { offset(f) } else { 0. };
+            let edge = track + s * 1.61;
+            let origin = f.at(edge + s * (6.01 - 0.48), 1.13, 2.5);
+            for post in [true, false] {
+                let mut m = Mesh::default();
+                bay(
+                    &mut m,
+                    f,
+                    route.sample(stop.d + 5.),
+                    edge,
+                    s,
+                    6.01,
+                    1.13,
+                    7.3,
+                    post,
+                );
+                assert_eq!(m.seated.len(), if post { 0 } else { 4 });
+                for (_, t) in m.seated {
+                    let p = t.transform_point3(Vec3::Y * 0.46) - origin;
+                    let z = p.dot(f.f);
+                    assert!((p.dot(f.up) - 0.48).abs() < 0.002);
+                    assert!((p.dot(f.r) * s + 0.05).abs() < 0.002);
+                    assert!((z - (z / 0.49).round() * 0.49).abs() < 0.002);
+                    assert!(z.abs() + t.x_axis.length() * 0.26 < 1.23 - 0.0275);
+                }
+            }
+        }
+    }
+}
+
+fn services(m: &mut Mesh, a: Frame, b: Frame, edge: f32, s: f32, roof: f32, post: bool) {
+    // Paired conduit runs on a suspended cable tray, below the lower chord.
+    let tray = edge + s * 0.78;
+    let y = roof - 0.78;
+    for (u, w, c) in [
+        (-0.17, 0.055, 0x805340),
+        (0., 0.18, 0x50565b),
+        (0.17, 0.065, 0x858788),
+    ] {
+        let x = tray + u * s;
+        m.beam(a.at(x, y, 0.), b.at(x, y, 0.), w, 0.072, c);
+    }
+    for u in [-0.24, 0.24] {
+        block(m, a, [tray + u, y + 0.12, 0.], [0.025, 0.36, 0.03], STEEL);
+    }
+    block(m, a, [tray, y - 0.055, 0.], [0.54, 0.04, 0.06], STEEL);
+    for (x, u) in [(0., 3.), (3., 0.)] {
+        m.beam(
+            a.at(edge + x * s, roof - 0.56, 0.),
+            b.at(edge + u * s, roof - 0.56, 0.),
+            0.032,
+            0.032,
+            0x858789,
+        );
+    }
+    if post {
+        let column = edge + s * 3.37;
+        for sign in [-1., 1.] {
+            m.beam(
+                a.at(column, roof - 1.49, 0.),
+                a.at(column, roof - 0.12, sign * 1.68),
+                0.11,
+                0.13,
+                STEEL,
+            );
+        }
+        // Pendant camera with stepped white housing and smoked dome.
+        let x = edge + s * 0.28;
+        let base = roof - 2.91;
+        circle_column(m, a, x, base + 0.16, 0.027, 2.29, STEEL);
+        for (h, r, height, color) in [
+            (0.10, 0.08, 0.1, WHITE),
+            (0., 0.15, 0.12, WHITE),
+            (-0.04, 0.164, 0.04, RIM),
+            (-0.11, 0.115, 0.07, 0x282938),
+            (-0.155, 0.085, 0.045, 0x131724),
+        ] {
+            circle_column(m, a, x, base + h, r, height, color);
+        }
+        block(m, a, [x, base - 0.155, 0.], [0.11, 0.02, 0.11], 0x131724);
     }
 }

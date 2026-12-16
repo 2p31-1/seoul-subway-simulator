@@ -71,6 +71,52 @@ fn density(clock: f64) -> f32 {
     0.3 + 0.3 * window(6., 22.) + 0.4 * (window(7., 10.) + window(17., 20.))
 }
 
+// Use the same local frame and shell scale as the first car, including
+// through curves. Don't stretch riders lengthwise with the coach.
+pub(super) fn saloon(route: &Route, drive: &Drive, mut add: impl FnMut(usize, Mat4)) {
+    if drive.view != View::Saloon {
+        return;
+    }
+    let shell = crate::coach::body_scale(&route.code);
+    let car = super::model(route.sample(drive.lead(route)), 1.);
+    let length = route.car_length / 20.;
+    let load = density(drive.clock);
+    let mut seat = 0;
+    crate::coach::benches(&route.code, true, |bench| {
+        let side = bench.side;
+        let pitch = bench.pitch * length;
+        // On short cars skip alternate places instead of narrowing bodies.
+        let step = (0.39 / pitch).ceil() as usize;
+        let yaw = Mat4::from_rotation_y(-side * std::f32::consts::FRAC_PI_2);
+        let chance = load * if bench.end { 0.53 } else { 0.84 };
+        for i in 0..bench.count {
+            let seed = seat;
+            seat += 1;
+            let z = bench.z(i);
+            if bench.maternity(i)
+                || (step > 1 && (i % step != 1 || i + 1 == bench.count))
+                || random(seed, 20) >= chance
+                || (matches!(route.code.as_str(), "K9" | "K9X") && (z - bench.mid).abs() < 0.24)
+            {
+                continue;
+            }
+            // Use the same priority-seat rule as the upholstery.
+            let outfit = if bench.priority(i) {
+                8 + i % 2
+            } else {
+                (seed as usize * 3 + (random(seed, 21) * 3.) as usize) % 8
+            };
+            let pos = Vec3::new(side * 1.17 * shell.x, 1.15 * shell.y, z * length);
+            // Shared platform models sit at 46 cm; here the seat pan
+            // is 43 cm above the floor. Keep the sole on the floor.
+            let stature = shell.y * (0.43 / 0.46);
+            let width = (pitch * step as f32 / 0.46).min(0.98);
+            let body = Mat4::from_scale(Vec3::new(width, stature, shell.x.max(0.9)));
+            add(outfit, car * Mat4::from_translation(pos) * yaw * body);
+        }
+    });
+}
+
 // Flatten the door grid so the last door and the next car's first door
 // bound a bay just like any two doors within a car.
 fn spots(route: &Route, station: u32) -> impl Iterator<Item = (usize, f32, f32)> {
@@ -261,6 +307,59 @@ mod tests {
             }
         }
         clearance
+    }
+
+    #[test]
+    fn seated_riders_follow_real_pans_and_clear_reserved_places() {
+        let mut seniors = 0;
+        for r in Route::catalog() {
+            let mut d = Drive::new(&r.stops[r.default_stop]);
+            d.start_time(8 * 60);
+            d.view(View::Cab);
+            saloon(&r, &d, |_, _| panic!("unexpected cabin passenger"));
+            d.view(View::Saloon);
+            let f = r.sample(d.lead(&r));
+            let shell = crate::coach::body_scale(&r.code);
+            let mut positions = Vec::new();
+            saloon(&r, &d, |id, t| {
+                let sole = t.w_axis.truncate() - f.p;
+                let thigh = t.transform_point3(Vec3::Y * 0.46) - f.p;
+                assert!((sole.dot(f.up) - 1.15 * shell.y).abs() < 0.005);
+                assert!((thigh.dot(f.up) - 1.58 * shell.y).abs() < 0.005);
+                let z = -sole.dot(f.f) * 20. / r.car_length;
+                let side = sole.dot(f.r).signum();
+                assert!(t.z_axis.truncate().dot(f.r) * side < -0.85);
+                let mut matches = 0;
+                crate::coach::benches(&r.code, true, |b| {
+                    for i in 0..b.count {
+                        if side == b.side && (b.z(i) - z).abs() < 0.02 {
+                            assert!(!b.maternity(i));
+                            assert_eq!(id >= 8, b.priority(i));
+                            assert!(id < OUTFITS);
+                            seniors += usize::from(b.end);
+                            matches += 1;
+                        }
+                    }
+                });
+                assert_eq!(matches, 1, "{} {z}", r.code);
+                assert!(
+                    crate::coach::door_centres(&r.code)
+                        .iter()
+                        .all(|door| (door - z).abs() > 0.99)
+                );
+                for &other in &positions {
+                    assert!(sole.distance(other) > 0.38);
+                }
+                positions.push(sole);
+            });
+            assert!(positions.len() <= super::super::seated::CAPACITY);
+            if matches!(r.code.as_str(), "Ko" | "KoS" | "KeX") {
+                assert!(positions.is_empty());
+            } else {
+                assert!(!positions.is_empty(), "{}", r.code);
+            }
+        }
+        assert!(seniors > 0);
     }
 
     #[test]

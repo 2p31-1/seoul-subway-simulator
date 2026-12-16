@@ -19,6 +19,7 @@ pub struct Mesh {
     pub(crate) vertices: Vec<Vertex>,
     pub(crate) indices: Vec<u32>,
     pub(crate) glazing: Vec<u32>,
+    pub(crate) seated: Vec<(usize, glam::Mat4)>,
 }
 
 impl Mesh {

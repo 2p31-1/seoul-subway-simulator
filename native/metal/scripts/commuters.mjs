@@ -5,26 +5,14 @@ import {join} from 'node:path'
 import {Color} from 'three'
 import {commuter} from '../../../src/scene/passengers.ts'
 
-// Keep connected pieces intact (notably long hair and the mask straps).
-// The collar and shoulders end below 1.46 m on the standing models.
+// Only the source knows which pieces move with the skull. Reorder the
+// indices, not the vertices, so the web and Metal attributes stay identical.
 function partition(model){
-  const y=model.attributes.position,indices=model.index.array
-  const head=Array.from({length:y.count},(_,i)=>y.getY(i)>1.46)
-  let changed=true
-  while(changed){
-    changed=false
-    for(let i=0;i<indices.length;i+=3){
-      const a=indices[i],b=indices[i+1],c=indices[i+2]
-      if(head[a]===head[b]&&head[b]===head[c])continue
-      head[a]=head[b]=head[c]=true
-      changed=true
-    }
-  }
-  const body=[],face=[]
-  for(const i of indices)(head[i]?face:body).push(i)
-  indices.set(body)
-  indices.set(face,body.length)
-  return body.length
+  const indices=model.index.array,[first,end]=model.userData.gaze
+  const head=indices.slice(first,end),split=indices.length-head.length
+  indices.copyWithin(first,end)
+  indices.set(head,split)
+  return split
 }
 
 const chunks=[],splits=[]

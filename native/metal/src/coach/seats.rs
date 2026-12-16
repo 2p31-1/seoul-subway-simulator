@@ -164,18 +164,58 @@ fn divider(m: &mut Mesh, side: f32, z: f32, code: &str) {
     }
 }
 
-pub(super) fn seats(m: &mut Mesh, code: &str, cab: bool, doors: &[f32]) {
+pub(crate) struct Bench {
+    pub side: f32,
+    pub mid: f32,
+    pub pitch: f32,
+    pub count: usize,
+    pub end: bool,
+    priority_pair: bool,
+    metro: bool,
+    light: bool,
+    diagonal: bool,
+}
+
+impl Bench {
+    pub fn priority(&self, i: usize) -> bool {
+        let left = if self.side > 0. {
+            i
+        } else {
+            self.count - 1 - i
+        };
+        self.end || (self.priority_pair && left < 2 && !self.maternity(i))
+    }
+
+    pub fn z(&self, i: usize) -> f32 {
+        self.mid + (i as f32 + 0.5 - self.count as f32 * 0.5) * self.pitch
+    }
+
+    pub fn maternity(&self, i: usize) -> bool {
+        if self.end {
+            return false;
+        }
+        let left = if self.side > 0. {
+            i
+        } else {
+            self.count - i - 1
+        };
+        if self.diagonal {
+            self.side * self.mid > 0. && left == self.count - 1
+        } else if self.metro {
+            self.mid.abs() < 0.01 && self.side > 0. && (i == 0 || i == self.count - 1)
+        } else {
+            !self.light && self.mid.abs() < 0.01 && left == 0
+        }
+    }
+}
+
+pub(crate) fn benches(code: &str, cab: bool, mut visit: impl FnMut(Bench)) {
     let code = family(code);
+    let doors = super::door_centres(code);
     if matches!(code, "Ko" | "KeX") || doors.is_empty() {
         return;
     }
-    let (places, regular, priority, pink) = upholstery(code);
-    let shape = match code {
-        "K6" | "K7" | "K8" | "Kk" => Shape::Pressed,
-        "K2D" | "K3" | "K4" | "K5" => Shape::Bucket,
-        c if c.starts_with("K1") => Shape::Bucket,
-        _ => Shape::Cloth,
-    };
+    let places = upholstery(code).0;
     let metro = matches!(
         code,
         "K2" | "K2S" | "K2D" | "K3" | "K4" | "K5" | "K6" | "K7" | "K8"
@@ -206,41 +246,62 @@ pub(super) fn seats(m: &mut Mesh, code: &str, cab: bool, doors: &[f32]) {
             };
             let count = nominal.min((span / 0.4) as usize);
             let pitch = (span / count as f32).min(if places == 6 { 0.48 } else { 0.45 });
-            let width = pitch * count as f32;
-            let center = mid.abs() < 0.01;
-            m.box_at(v(side * 1.26, 1.46, mid), v(0.44, 0.046, width), METAL);
-            let base = if shape == Shape::Pressed {
-                width
-            } else {
-                width * 0.62
-            };
-            m.box_at(v(side * 1.29, 1.32, mid), v(0.38, 0.25, base), 0x62666a);
-            for i in 0..count {
-                let z = mid + (i as f32 + 0.5) * pitch - width * 0.5;
-                let from_left = if side > 0. { i } else { count - i - 1 };
-                let maternity = if matches!(code, "Kb" | "Ke") {
-                    side * mid > 0. && from_left == count - 1
-                } else if metro {
-                    center && side > 0. && (i == 0 || i == count - 1)
-                } else {
-                    !light && center && from_left == 0
-                };
-                let color = if end {
-                    priority
-                } else if maternity {
-                    pink
-                } else if code == "K5" && center && side > 0. {
-                    0x90c6da
-                } else if code == "Kg" && from_left < 2 {
-                    priority
-                } else {
-                    regular
-                };
-                place(m, side, z, pitch, shape, color);
-            }
-            for sign in SIDES {
-                divider(m, side, mid + sign * (width * 0.5 + CHEEK_HALF), code);
-            }
+            visit(Bench {
+                side,
+                mid,
+                pitch,
+                count,
+                end,
+                priority_pair: code == "Kg",
+                metro,
+                light,
+                diagonal: matches!(code, "Kb" | "Ke"),
+            });
         }
     }
+}
+
+pub(super) fn seats(m: &mut Mesh, code: &str, cab: bool) {
+    let code = family(code);
+    let (_, regular, priority, pink) = upholstery(code);
+    let shape = match code {
+        "K6" | "K7" | "K8" | "Kk" => Shape::Pressed,
+        "K2D" | "K3" | "K4" | "K5" => Shape::Bucket,
+        c if c.starts_with("K1") => Shape::Bucket,
+        _ => Shape::Cloth,
+    };
+    benches(code, cab, |bench| {
+        let Bench {
+            side,
+            mid,
+            pitch,
+            count,
+            ..
+        } = bench;
+        let width = pitch * count as f32;
+        let center = mid.abs() < 0.01;
+        m.box_at(v(side * 1.26, 1.46, mid), v(0.44, 0.046, width), METAL);
+        let base = if shape == Shape::Pressed {
+            width
+        } else {
+            width * 0.62
+        };
+        m.box_at(v(side * 1.29, 1.32, mid), v(0.38, 0.25, base), 0x62666a);
+        for i in 0..count {
+            let z = bench.z(i);
+            let color = if bench.priority(i) {
+                priority
+            } else if bench.maternity(i) {
+                pink
+            } else if code == "K5" && center && side > 0. {
+                0x90c6da
+            } else {
+                regular
+            };
+            place(m, side, z, pitch, shape, color);
+        }
+        for sign in SIDES {
+            divider(m, side, mid + sign * (width * 0.5 + CHEEK_HALF), code);
+        }
+    });
 }
