@@ -107,6 +107,12 @@ fn transfers(code: &str) -> &'static [(&'static str, u32)] {
     }
 }
 
+// Horizontal scale for the main Korean name in the 0.94 x 0.231 box: about
+// four Hangul fit at full height. Beyond that, condense, at most to 75%.
+fn condense(name: &str) -> f32 {
+    (4. / name.chars().count() as f32).clamp(0.75, 1.)
+}
+
 // Local right/up are always the reader's, including on the back of a sign.
 struct Panel {
     p: Vec3,
@@ -186,7 +192,14 @@ impl Panel {
         let badge = if classic { 0x1378ab } else { 0x1654ab };
         let [number, ko, en] = board.here;
         self.badge(m, number, -0.521, 0.137, 0.126, badge);
-        self.text(m, ko, 0.118, 0.14, 0.94, 0.231, ink);
+        // Long names keep the same box and narrow their glyphs instead of
+        // shrinking to near the neighbours' height (가산디지털단지).
+        let k = condense(ko);
+        Self {
+            right: self.right * k,
+            ..*self
+        }
+        .text(m, ko, 0.118 / k, 0.14, 0.94 / k, 0.231, ink);
         self.text(m, en, 0.118, -0.065, 0.998, 0.102, ink);
         if classic {
             self.rect_at_depth(m, 0.118, 0.005, 0.99, 0.008, ink);
@@ -341,6 +354,14 @@ mod tests {
         assert!(!applies("K1D", "133", true));
         assert!(applies("K1S", "134", false));
         assert!(!applies("K2", "234", false));
+    }
+
+    #[test]
+    fn only_long_main_names_are_condensed() {
+        assert_eq!(condense("독산"), 1.);
+        assert_eq!(condense("금천구청"), 1.);
+        assert_eq!(condense("가산디지털단지"), 0.75);
+        assert!(condense("영등포") == 1. && condense("신도림") == 1.);
     }
 
     #[test]

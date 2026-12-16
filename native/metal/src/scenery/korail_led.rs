@@ -99,6 +99,15 @@ thread_local! {
 }
 
 fn raster(ch: char) -> Cell {
+    // The face's colon fills the cell like a syllable. Two 2×2 dots at the
+    // syllables' mid-band instead (구로 5번 “이번열차 : 영등포 행”).
+    if ch == ':' {
+        let mut cell = [0; 16];
+        for row in [4, 5, 10, 11] {
+            cell[row] = 0b11 << 7;
+        }
+        return cell;
+    }
     let face = crate::fonts::station("K1", false);
     let font = face.as_scaled(64.);
     let mut cell = [0; 16];
@@ -168,6 +177,33 @@ pub(super) fn board_two_rows(
     let count = fields.iter().map(|(s, _)| s.chars().count()).sum::<usize>();
     let pitch = (2.4 / (18 * count) as f32).min(0.0145);
     dots(m, f, [x, y + 0.135, z], pitch, &fields, false);
+}
+
+/// 구로 5번, K1G shuttle bound for 영등포 only. https://www.youtube.com/watch?v=14DGheZFL3c
+/// (posted 2023-11-30) at 00:00 shows a separate LED reading “이번열차 : 영등포 행”
+/// in one row. Colour and dot pitch are not read from the clip: amber as on
+/// the other Korail destination boards. False (nothing drawn) for any other
+/// route, stop or terminus so the caller keeps its ordinary board.
+pub(super) fn guro_five_shuttle(
+    m: &mut Mesh,
+    route: &Route,
+    stop: &Stop,
+    f: Frame,
+    center: [f32; 3],
+    mounts: [(f32, f32); 2],
+) -> bool {
+    if route.code != "K1G" || stop.code != "141" {
+        return false;
+    }
+    let Some(Service::Local("영등포")) = running(route, stop) else {
+        return false;
+    };
+    housing(m, f, center, mounts);
+    let fields = [("이번열차 : ", AMBER), ("영등포", AMBER), (" 행", AMBER)];
+    let count = fields.iter().map(|(s, _)| s.chars().count()).sum::<usize>();
+    let pitch = (2.4 / (18 * count) as f32).min(0.022);
+    dots(m, f, center, pitch, &fields, false);
+    true
 }
 
 fn housing(m: &mut Mesh, f: Frame, center: [f32; 3], mounts: [(f32, f32); 2]) {
@@ -302,6 +338,43 @@ mod tests {
             assert!(d.dot(f.up) > 0.01 && d.dot(f.up) < 0.27);
             assert!(d.dot(f.r).abs() < 1.23);
         }
+    }
+
+    #[test]
+    fn guro_five_text_only_on_the_yeongdeungpo_shuttle() {
+        let mut drawn = 0;
+        for route in Route::catalog() {
+            for stop in route
+                .stops
+                .iter()
+                .filter(|s| s.code == "141" || s.code == "P142")
+            {
+                let f = route.sample(stop.d);
+                let mut m = Mesh::default();
+                let lit =
+                    guro_five_shuttle(&mut m, &route, stop, f, [0., 4., 0.], [(-1., 5.), (1., 6.)]);
+                let wanted = route.code == "K1G"
+                    && stop.code == "141"
+                    && route.stops.iter().rfind(|s| s.serve).unwrap().name == "영등포";
+                assert_eq!(lit, wanted, "{} {}", route.code, stop.code);
+                if !lit {
+                    assert!(m.vertices.is_empty());
+                    continue;
+                }
+                drawn += 1;
+                let dots: Vec<_> = m.vertices.iter().filter(|v| v.color & LIT != 0).collect();
+                assert!(!dots.is_empty() && dots.iter().all(|v| v.color == AMBER));
+                for v in dots {
+                    let d = glam::Vec3::from_array(v.position) - f.at(0., 4., 0.);
+                    assert!(d.dot(f.r).abs() < 1.23 && d.dot(f.up).abs() < 0.275);
+                }
+            }
+        }
+        assert_eq!(raster(' '), [0; 16]);
+        let colon = raster(':');
+        assert_eq!(colon.iter().map(|r| r.count_ones()).sum::<u32>(), 8);
+        // The 영등포-bound K1G run only; not its 광명-bound reverse or K1.
+        assert_eq!(drawn, 1);
     }
 
     #[test]
