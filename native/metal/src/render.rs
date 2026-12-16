@@ -561,6 +561,7 @@ struct Targets {
 pub struct Renderer {
     instance: g::Instance,
     surface: Option<g::Surface<'static>>,
+    offscreen: Option<g::Texture>,
     config: Option<g::SurfaceConfiguration>,
     device: g::Device,
     queue: g::Queue,
@@ -1157,6 +1158,7 @@ impl Renderer {
         Self {
             instance,
             surface,
+            offscreen: None,
             config,
             device,
             queue,
@@ -1210,6 +1212,7 @@ impl Renderer {
             surface.configure(&self.device, cfg);
         }
         if resized {
+            self.offscreen = None;
             self.width = width;
             self.height = height;
             self.targets = Self::targets(
@@ -1387,7 +1390,7 @@ impl Renderer {
         } else {
             None
         };
-        if save.is_some()
+        if self.surface.is_none()
             || self
                 .last_ui
                 .is_none_or(|t| t.elapsed() > Duration::from_millis(45))
@@ -1435,22 +1438,22 @@ impl Renderer {
         } else {
             None
         };
-        let output = save.map(|_| {
-            texture(
-                &self.device,
-                self.width,
-                self.height,
-                self.format,
-                g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC,
-                1,
-            )
-        });
-        let target = surface
-            .as_ref()
-            .map(|s| &s.texture)
-            .or(output.as_ref())
-            .unwrap()
-            .create_view(&Default::default());
+        // Reuse the same attachment even when only the last frame is read back.
+        let output = if let Some(frame) = &surface {
+            &frame.texture
+        } else {
+            self.offscreen.get_or_insert_with(|| {
+                texture(
+                    &self.device,
+                    self.width,
+                    self.height,
+                    self.format,
+                    g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC,
+                    1,
+                )
+            })
+        };
+        let target = output.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
         for (name, view, pipeline, door) in [
             ("Platform reflection", &self.reflection, &self.mirror, false),
@@ -1657,7 +1660,7 @@ impl Renderer {
                 w.pre_present_notify()
             }
             self.queue.present(frame);
-        } else if let (Some(path), Some(frame)) = (save, output) {
+        } else if let Some(path) = save {
             let stride = (self.width * 4).next_multiple_of(256);
             let data = self.device.create_buffer(&g::BufferDescriptor {
                 label: None,
@@ -1666,7 +1669,7 @@ impl Renderer {
                 mapped_at_creation: false,
             });
             encoder.copy_texture_to_buffer(
-                frame.as_image_copy(),
+                output.as_image_copy(),
                 g::TexelCopyBufferInfo {
                     buffer: &data,
                     layout: g::TexelCopyBufferLayout {
@@ -1675,7 +1678,7 @@ impl Renderer {
                         rows_per_image: None,
                     },
                 },
-                frame.size(),
+                output.size(),
             );
             self.queue.submit([encoder.finish()]);
             data.map_async(g::MapMode::Read, .., |r| r.expect("image readback"));
@@ -1694,6 +1697,9 @@ impl Renderer {
             png.set_depth(png::BitDepth::Eight);
             png.write_header().unwrap().write_image_data(&rgba).unwrap();
             println!("Saved {}", path.display());
+        } else {
+            self.queue.submit([encoder.finish()]);
+            self.device.poll(g::PollType::wait_indefinitely()).unwrap();
         }
     }
 }

@@ -222,10 +222,16 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 
 ### 화면 재현
 
+출시 빌드 후 저장소 루트에서 `open` 대신 실행 파일을 직접 호출하면 창을 만들거나 오디오를 시작하지 않습니다.
+
 ```sh
-./native/metal/scripts/run.sh --route K3 --station 옥수 --offset 417 --view cab \
+native/metal/target/release/seoul-metal --headless --route K3 --station 옥수 --offset 417 --view cab \
   --speed 71 --notch 3 --capture native/metal/target/oksu.png
+native/metal/target/release/seoul-metal --headless --view flight --frames 60 --capture final.png
+native/metal/target/release/seoul-metal --headless --frames 120
 ```
+
+`--headless`에는 `--capture` 또는 `--frames`가 필요합니다. `--capture`만 지정해도 기존처럼 창 없이 한 장을 저장합니다. `--headless --frames N`은 양의 정수 N만큼 각 프레임을 그리기 전에 1/60초씩 진행하며 `--paused` 상태에서는 시간이 흐르지 않습니다. 이때 `--capture`를 더하면 마지막 프레임만 저장합니다. `--headless` 없이 `--frames`와 `--capture`를 함께 쓰면 오류가 납니다.
 
 `--time 07:45`는 시작 시각을 지정합니다. `--night`는 22:00으로 시작합니다. `--ato`는 지원 역에서 자동운전을 시작합니다. `--speed`는 초기 속도(km/h), `--notch`는 초기 노치(-9~5), `--seconds`는 렌더링 전 물리 연산 시간입니다. `--mute`는 소리를 끕니다. `--capture`는 1440×810 PNG를 저장하고 `--frames 120`은 실제 창에서 120프레임 후 종료합니다. 두 검사 모두 무음입니다.
 

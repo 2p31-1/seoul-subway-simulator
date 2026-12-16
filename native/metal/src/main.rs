@@ -123,6 +123,7 @@ fn run() -> Result<(), String> {
     let mut dir = 1;
     let mut station = None;
     let mut capture = None;
+    let mut headless = false;
     let mut camera = CaptureCamera::default();
     let mut frames = None;
     let mut map = false;
@@ -140,7 +141,11 @@ fn run() -> Result<(), String> {
     let mut yaw = 0.;
     let mut pitch = 0.;
     while let Some(arg) = args.next() {
-        let mut value = || args.next().ok_or_else(|| format!("{arg} 값이 필요합니다."));
+        let mut value = || {
+            args.next()
+                .filter(|s| !s.is_empty() && !s.starts_with("--") && s != "-h")
+                .ok_or_else(|| format!("{arg} 값이 필요합니다."))
+        };
         let mut number = || {
             value()?
                 .parse::<f64>()
@@ -158,11 +163,20 @@ fn run() -> Result<(), String> {
                 }
             }
             "--station" => station = Some(value()?),
+            "--headless" => headless = true,
             "--capture" => capture = Some(PathBuf::from(value()?)),
             "--eye" => camera.eye = Some(parse_point(&arg, &value()?)?),
             "--look-at" => camera.target = Some(parse_point(&arg, &value()?)?),
             "--fov" => camera.fov = Some(number()? as f32),
-            "--frames" => frames = Some(value()?.parse::<u64>().map_err(|_| "--frames 형식 오류")?),
+            "--frames" => {
+                frames = Some(
+                    value()?
+                        .parse::<u64>()
+                        .ok()
+                        .filter(|&n| n > 0)
+                        .ok_or("--frames 값은 양의 정수여야 합니다.")?,
+                )
+            }
             "--offset" => offset = number()?,
             "--seconds" => seconds = number()?.clamp(0., 10800.),
             "--notch" => notch = number()? as i32,
@@ -219,7 +233,10 @@ fn run() -> Result<(), String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "seoul-metal [--list] [--route K3] [--direction 1|-1] [--station 옥수] [--offset m] [--speed km/h] [--notch -9..5] [--seconds n] [--view cab|front|chase|drone|platform|saloon|free|flight] [--yaw deg] [--pitch deg] [--menu] [--paused] [--ato] [--time HH:MM] [--night] [--mute] [--hide-hud] [--capture file.png [--eye X,Y,Z --look-at X,Y,Z] [--fov DEGREES]] [--frames n]\n\
+                    "seoul-metal [--list] [--route K3] [--direction 1|-1] [--station 옥수] [--offset m] [--speed km/h] [--notch -9..5] [--seconds n] [--view cab|front|chase|drone|platform|saloon|free|flight] [--yaw deg] [--pitch deg] [--menu] [--paused] [--ato] [--time HH:MM] [--night] [--mute] [--hide-hud] [--headless] [--capture file.png [--eye X,Y,Z --look-at X,Y,Z] [--fov DEGREES]] [--frames n]\n\
+                     --headless: 창·소리 없이 실행 (--capture file.png 또는 --frames N 필요)\n\
+                     --capture file.png: 창 없이 1440×810 PNG 저장 (--headless 생략 가능)\n\
+                     --frames N: 기본은 실제 창. --headless에서는 매 프레임 1/60초 진행하며 --capture 지정 시 마지막 프레임만 저장\n\
                      --map: 열차 위치 지도 (--menu와 함께 사용하면 노선 전체 표시)\n\
                      --sampled-traction on|off: 구동음 샘플 사용(기본 on, 운전 중 T로 전환). 미지원 계통은 합성음만 사용\n\
                      --eye / --look-at: 월드 좌표(m, +Y 위쪽), --view / --yaw / --pitch 대신 사용\n\
@@ -229,6 +246,12 @@ fn run() -> Result<(), String> {
             }
             _ => return Err(format!("알 수 없는 옵션 {arg}")),
         }
+    }
+    if headless && capture.is_none() && frames.is_none() {
+        return Err("--headless에는 --capture file.png 또는 --frames N이 필요합니다.".into());
+    }
+    if !headless && capture.is_some() && frames.is_some() {
+        return Err("--frames와 --capture를 함께 사용하려면 --headless를 지정하세요.".into());
     }
     let key = routes
         .iter()
@@ -288,15 +311,24 @@ fn run() -> Result<(), String> {
             drive.speed * 3.6
         );
     }
-    if let Some(path) = capture {
-        render::Renderer::new(None, 1440, 810).draw(
-            &routes,
-            key,
-            &drive,
-            (key, index),
-            Some(&path),
-            None,
-        );
+    if headless || capture.is_some() {
+        let mut renderer = render::Renderer::new(None, 1440, 810);
+        let count = frames.unwrap_or(1);
+        for frame in 1..=count {
+            // A still captures the configured instant; only frame runs tick.
+            if frames.is_some() {
+                drive.advance(route, 1. / 60.);
+            }
+            let save = capture.as_deref().filter(|_| frame == count);
+            renderer.draw(&routes, key, &drive, (key, index), save, None);
+        }
+        if frames.is_some() {
+            println!(
+                "Metal {count} frames  {:.2}m  {:.1} km/h",
+                drive.position,
+                drive.speed * 3.6
+            );
+        }
         return Ok(());
     }
     app::launch(routes, key, index, drive, frames, sampled_traction, startup)
@@ -320,6 +352,8 @@ mod startup_tests {
                 &[][..],
                 &["--route", "K3"],
                 &["--capture", "scene.png"],
+                &["--headless", "--capture", "scene.png"],
+                &["--headless", "--frames", "2"],
                 &["--frames", "2"],
                 &["--menu"],
                 &["--help"],

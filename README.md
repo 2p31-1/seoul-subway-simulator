@@ -104,6 +104,13 @@ native/desktop/build-app.sh dist/client
 open native/desktop/build/release/SeoulSubway.app
 ```
 
+창이나 소리 없이 Metal 화면만 저장하려면 위 빌드 후 저장소 루트에서 `open` 대신 실행 파일을 직접 호출하세요. `--headless`에는 `--capture` 또는 `--frames`가 필요합니다.
+
+```sh
+native/metal/target/release/seoul-metal --headless --route K3 --station 옥수 --capture oksu.png
+native/metal/target/release/seoul-metal --headless --view flight --frames 60 --capture final.png
+```
+
 두 앱은 로컬 실행용으로 임시 서명하며 Apple 공증은 포함하지 않습니다. Metal 앱은 Apple GPU에서 wgpu의 Metal 백엔드를 사용합니다. 브라우저와 WebKit의 WebGL 2 가속 방식은 기기와 브라우저가 결정합니다. [MetalFX](https://developer.apple.com/documentation/metalfx), [DLSS](https://developer.nvidia.com/rtx/dlss), 레이 트레이싱은 현재 사용하지 않습니다.
 
 #### Metal에서 운전하기
