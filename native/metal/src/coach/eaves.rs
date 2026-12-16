@@ -43,6 +43,10 @@ pub(super) fn eaves(m: &mut Mesh, code: &str, cab: bool, doors: &[f32]) {
             }
 
             // Unlit telltale with a projecting bezel and a shaded lens.
+            // Ki keeps only the drip hood; its door lamps are not centred.
+            if code == "Ki" {
+                continue;
+            }
             let width = if ribbed { 0.118 } else { 0.178 };
             p.block(m, x, 3.273, 0.015, width + 0.024, 0.078, 0.028, STEEL);
             p.block(m, x, 3.273, 0.030, width, 0.064, 0.010, TRIM);

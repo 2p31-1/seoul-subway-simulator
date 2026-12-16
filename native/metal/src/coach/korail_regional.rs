@@ -1,7 +1,7 @@
 //! 321×17, 361×04 and 371×12. See docs/photo-audit/korail-side-regional.md.
 //! Dimensions of film and glazing are visual estimates, not shop drawings.
 use super::livery::{self, INOX, VINYL};
-use super::{BLACK, GLOSS, Mesh, Plane, STEEL, WHITE, door_centres, side_glass, surround};
+use super::{BLACK, GLOSS, LIGHT, Mesh, Plane, STEEL, WHITE, door_centres, side_glass, surround};
 
 const RED: u32 = VINYL | 0xec4536;
 const BLUE: u32 = VINYL | 0x183880;
@@ -147,9 +147,33 @@ pub(super) fn markings(m: &mut Mesh, p: Plane, s: f32, cab: bool, code: &str) {
     let x = s * first;
     p.text(m, x - 0.186, 1.449, 0.011, 0.154, "KORAIL", 0x234587);
     p.text(m, x + 0.385, 1.465, 0.011, 0.081, "코레일", BLACK);
-    // Recessed, unlit destination glazing. No fixed route text on shared cars.
     p.plate(m, x, 3.067, 0.011, 0.64, 0.197, 0.036, BLACK);
     p.plate(m, x, 3.067, 0.013, 0.592, 0.156, 0.024, GLOSS | 0x222e30);
+    // Cheongnyangni 00:04 and Sangbong 00:17.25. Reproduce only the light
+    // behind the diffuser: these meshes are reused across destinations.
+    let (core, edge) = match code {
+        "Kc" => (0xffdb38, 0x985923),
+        "Kf" => (0x9eb298, 0x4c6254),
+        _ => return,
+    };
+    for offset in [-0.091, 0.091] {
+        let point = |dx, dy| p.at(x + offset + dx, 3.067 + dy, 0.015);
+        for row in 0..6 {
+            let y = (row as f32 - 2.5) * 0.018 - 0.007;
+            let tint = if row == 0 || row == 5 { edge } else { core };
+            for (a, b, left, right) in [(-0.074, 0., edge, tint), (0., 0.074, tint, edge)] {
+                m.tinted_quad(
+                    [
+                        point(a, y),
+                        point(b, y),
+                        point(b, y + 0.014),
+                        point(a, y + 0.014),
+                    ],
+                    [left, right, right, left].map(|c| LIGHT | c),
+                );
+            }
+        }
+    }
 }
 
 pub(super) fn numbers(m: &mut Mesh, p: Plane, s: f32, cab: bool, number: &str, code: &str) {

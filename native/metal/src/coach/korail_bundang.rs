@@ -1,7 +1,9 @@
 //! 351x17 in passenger service and the Dawonsys 391x17. See
 //! docs/photo-audit/korail-side-bundang.md for the reference frames.
 use super::livery::{INOX, VINYL};
-use super::{BLACK, METAL, Mesh, Plane, SIDES, TRIM, WHITE, door_centres, side_glass, surround};
+use super::{
+    BLACK, GLOSS, METAL, Mesh, Plane, SIDES, TRIM, WHITE, door_centres, side_glass, surround,
+};
 
 const GRAPHITE: u32 = VINYL | 0x555864;
 const LIME: u32 = VINYL | 0x94d52f;
@@ -195,39 +197,71 @@ pub(super) fn markings(m: &mut Mesh, p: Plane, s: f32, cab: bool, code: &str) {
         if cab {
             p.rect(m, s * 8.5675, 2.435, 0.003, 1.225, 1.01, GRAPHITE);
         }
+        // Daegok 00:27–31: display over the right window, grille and
+        // separate vertical lenses over the middle window. The green flash
+        // at Jeongwang stays fixed in the image as the train passes.
+        let x = (doors[2] + doors[3]) / 2.;
+        p.plate(m, x, 3.116, 0.009, 0.617, 0.204, 0.033, TRIM);
+        p.rect(m, x, 3.116, 0.012, 0.551, 0.153, GLOSS | BLACK);
+        p.rect(m, -0.27, 3.117, 0.012, 0.29, 0.18, METAL);
+        for row in -2..=2 {
+            p.rect(
+                m,
+                -0.27,
+                3.117 + row as f32 * 0.032,
+                0.014,
+                0.265,
+                0.012,
+                TRIM,
+            );
+        }
+        p.block(m, 0.235, 3.117, 0.022, 0.091, 0.298, 0.046, METAL);
+        for (y, lens) in [(3.209, 0xd5d5be), (3.117, 0x953631), (3.025, 0x93402b)] {
+            p.disc(m, 0.235, y, 0.046, 0.032, GLOSS | lens, 10);
+        }
     } else {
-        p.text(m, 0., 1.555, 0.015, 0.145, "KORAIL", 0x164598);
+        // Dujeong 00:22–25: the intermediate car's mark is under the
+        // viewer's right end light, not under the central window pair.
+        let first_bay = -s * (doors[0] + doors[1]) / 2.;
+        let logo = if cab { first_bay } else { 9.024 };
+        p.text(m, logo, 1.335, 0.015, 0.174, "KORAIL", 0x164598);
+        for end in SIDES {
+            let x = end * first_bay;
+            p.plate(m, x, 3.078, 0.008, 0.91, 0.191, 0.028, TRIM);
+            p.rect(m, x, 3.078, 0.011, 0.856, 0.149, BLACK);
+        }
     }
+}
 
-    // Window-top destination housings. Do not freeze a test-run message
-    // into the shared body or mistake the telltales for destination signs.
-    for end in SIDES {
-        let x = end * (doors[0] + doors[1]) / 2.;
-        let y = if code == "Kd" { 3.078 } else { 3.148 };
-        p.plate(m, x, y, 0.008, 0.91, 0.191, 0.028, TRIM);
-        p.rect(m, x, y, 0.011, 0.856, 0.149, BLACK);
+/// Car label (호차) on the side plates, from the fourth digit. Both sets
+/// count from the zero end: Bundang 1 (351017) to 6 (351917), with 351417 = 5;
+/// Seohae 1 (391017) to 4 (391917).
+pub(super) fn car_label(code: &str, place: u8) -> Option<u8> {
+    match (code, place) {
+        ("Kd", 9) => Some(6),
+        ("Kd", 0..=4) => Some(place + 1),
+        ("Ki", 9) => Some(4),
+        ("Ki", 0..=2) => Some(place + 1),
+        _ => None,
     }
 }
 
 pub(super) fn numbers(m: &mut Mesh, p: Plane, s: f32, cab: bool, number: &str, code: &str) {
-    // The old Bundang order runs from car 6 (351017) to 1 (351917);
-    // Seohae runs from 1 (391017) to 4 (391917). See Guryong 00:46
-    // https://youtu.be/BdSlHxDhdy8?t=46 and Daegok https://youtu.be/UHSn_NMgGgQ?t=32.
-    let place = number.as_bytes()[3] - b'0';
-    let car = match (code, place) {
-        ("Kd", 9) => 1,
-        ("Kd", 0..=4) => 6 - place,
-        ("Ki", 9) => 4,
-        ("Ki", 0..=2) => place + 1,
-        _ => return,
+    // Side plates, not platform door positions: 351917 carries 6 and
+    // 391017 carries 1 (https://youtu.be/CqVY8sTqmkI?t=26 and
+    // https://youtu.be/UHSn_NMgGgQ?t=32).
+    let Some(car) = car_label(code, number.as_bytes()[3] - b'0') else {
+        return;
     };
     let digit = car.to_string();
     let ink = if code == "Kd" { BLACK } else { 0x628c36 };
     for end in SIDES {
-        if cab && end < 0. && code == "Kd" {
-            continue;
-        }
-        let x = -s * end * 7.956;
+        let offset = if cab && end < 0. && code == "Kd" {
+            7.9
+        } else {
+            7.956
+        };
+        let x = -s * end * offset;
         p.rect(m, x, 2.702, 0.009, 0.233, 0.237, WHITE);
         p.text(m, x, 2.702, 0.012, 0.169, &digit, ink);
         if code == "Ki" {
@@ -240,7 +274,7 @@ pub(super) fn numbers(m: &mut Mesh, p: Plane, s: f32, cab: bool, number: &str, c
     if code == "Kd" {
         p.rect(m, x + s * 0.98, 3.076, 0.01, 0.667, 0.154, WHITE);
         p.text(m, x + s * 0.98, 3.076, 0.013, 0.105, number, BLACK);
-        p.text(m, x, 1.31, 0.014, 0.098, number, TRIM);
+        p.text(m, 0., 1.31, 0.014, 0.098, number, TRIM);
     } else {
         p.text(m, x, 1.373, 0.012, 0.111, number, TRIM);
     }

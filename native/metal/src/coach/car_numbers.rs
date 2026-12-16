@@ -8,9 +8,6 @@ use super::{
     Mesh, Plane, Route, SIDES, Vec3, door_centres, family, model, nose_badge, shell_scale, v,
 };
 
-/// Placeholder for a car whose number is not evidenced. Nothing is drawn.
-const NONE: u8 = u8::MAX;
-
 struct Formation {
     /// Fourth-digit place of each car, in set order from the zero end.
     places: &'static [u8],
@@ -23,22 +20,29 @@ struct Formation {
 // on both end cars, as before.
 fn formation(code: &str, cars: usize) -> Option<Formation> {
     let (places, zero_leads_dir1): (&'static [u8], bool) = match (code, cars) {
-        // 312000 class, ten-car sets. Which end is 0 has not been checked:
-        // direction 1 keeps 312025 at the front, as before.
+        // 312000 class, ten-car sets; 0 (car 1) is the south end. A
+        // Soyosan-bound train has 312025 (car 1) trailing (youtu.be/T60x14eSzK0
+        // 0:43). K1, K1S and K1D direction 1 all run south, so 0 leads.
+        // The four-car K1G is a game-only short set: it is not the first four
+        // cars of 312x25, so it gets no formation and no invented numbers.
         (c, 10) if c.starts_with("K1") => (&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], true),
-        // The four-car Gwangmyeong shuttle is game-only. Only the two Tc numbers
-        // of the real set exist; the middle cars stay blank, not estimated.
-        ("K1G", 4) => (&[0, NONE, NONE, 9], true),
         // ko.wikipedia 321000 class set tables: eight cars 0–6 and 9, with 0 at
         // the Munsan end. Kc direction 1 leaves Munsan, so 0 trails.
         ("Kc", 8) => (&[0, 1, 2, 3, 4, 5, 6, 9], false),
-        // ko.wikipedia 361000 / 371000 set tables. The zero end has not been
-        // checked yet: direction 1 keeps the representative number in front.
-        ("Kf", 8) => (&[0, 1, 2, 3, 4, 5, 6, 9], true),
+        // ko.wikipedia 361000 set table; 0 is the Cheongnyangni end, read
+        // from video titles and front numbers (medium confidence): a
+        // Sangbong-bound train led by 361004 (youtu.be/Gy1yi9CSsdo 0:15), a
+        // Chuncheon-bound one led by 361904 (youtu.be/MMAHXm1kXwU 0:32). Kf and
+        // KfG direction 1 run to Chuncheon, so 0 trails.
+        ("Kf", 8) => (&[0, 1, 2, 3, 4, 5, 6, 9], false),
+        // ko.wikipedia 371000 set table; 0 is the Yeoju end: a Yeoju-bound
+        // train has 371912 trailing (youtu.be/7taxhseRU9c 0:30). Kh direction 1
+        // runs to Yeoju, so 0 leads.
         ("Kh", 4) => (&[0, 1, 2, 9], true),
         // ko.wikipedia 351000 set table; 0 is the Suwon/Incheon end (Guryong,
         // youtu.be/BdSlHxDhdy8 0:46: last car of a Wangsimni train is 351017).
-        // Kd direction 1 runs towards Incheon, so 0 leads.
+        // Kd direction 1 runs towards Incheon, so 0 leads. Car labels count
+        // from 0 as well: 351417 is car 5 and 351917 car 6.
         ("Kd", 6) => (&[0, 1, 2, 3, 4, 9], true),
         // ko.wikipedia 391000 set table; 0 is the Wonsi end (youtu.be/UHSn_NMgGgQ
         // 0:17 a Daegok train led by 391917, 0:32 391017 trailing). Ki
@@ -62,13 +66,9 @@ fn representative(code: &str, route: &Route) -> &'static str {
 }
 
 /// The car's place in the set (the fourth digit), when it is evidenced.
-/// The game-only K1G shuttle has no real car positions to show.
+/// The game-only K1G shuttle has no formation, so no real car positions.
 pub fn place(code: &str, route: &Route, car: usize) -> Option<u8> {
-    let code = family(code);
-    if code == "K1G" {
-        return None;
-    }
-    set_place(code, route, car)
+    set_place(family(code), route, car)
 }
 fn set_place(code: &str, route: &Route, car: usize) -> Option<u8> {
     let f = formation(code, route.cars)?;
@@ -77,7 +77,7 @@ fn set_place(code: &str, route: &Route, car: usize) -> Option<u8> {
     } else {
         route.cars - 1 - car
     };
-    f.places.get(from_zero).copied().filter(|&p| p != NONE)
+    f.places.get(from_zero).copied()
 }
 
 /// Number painted on car `car` (0 = leading in travel order), if any.
@@ -168,12 +168,18 @@ mod tests {
         back.reverse();
         assert_eq!(numbers("K1", -1), back);
         assert_eq!(numbers("K1S", 1), forward);
+        assert_eq!(numbers("K1D", 1), forward);
+        // Soyosan-bound (direction -1): 312025, car 1, trails.
+        assert_eq!(numbers("K1", -1).last(), Some(&Some("312025".into())));
     }
 
     #[test]
-    fn shuttle_shows_only_the_real_tc_numbers() {
-        assert_eq!(numbers("K1G", 1), all(&["312025", "", "", "312925"]));
-        assert_eq!(numbers("K1G", -1), all(&["312925", "", "", "312025"]));
+    fn shuttle_invents_no_car_numbers() {
+        // Game-only short set: the representative cab number on both ends,
+        // never 312925 or a middle-car number on the fourth car.
+        for dir in [1, -1] {
+            assert_eq!(numbers("K1G", dir), all(&["312025", "", "", "312025"]));
+        }
         let routes = Route::catalog();
         let r = routes.iter().find(|r| r.code == "K1G").unwrap();
         assert!((0..r.cars).all(|car| place(&r.code, r, car).is_none()));
@@ -191,14 +197,35 @@ mod tests {
             numbers("Kd", 1),
             all(&["351017", "351117", "351217", "351317", "351417", "351917"])
         );
+        // Car labels (호차) count from the zero end.
+        let labels = |key: &str| {
+            numbers(key, 1)
+                .iter()
+                .map(|n| {
+                    let n = n.as_deref().unwrap();
+                    super::super::korail_bundang::car_label(key, n.as_bytes()[3] - b'0')
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(labels("Kd"), [1, 2, 3, 4, 5, 6].map(Some));
+        assert_eq!(labels("Ki"), [1, 2, 3, 4].map(Some));
         assert_eq!(
             numbers("Ki", -1),
             all(&["391917", "391217", "391117", "391017"])
         );
+        // Yeoju-bound (direction 1): 371912 trails.
         assert_eq!(
             numbers("Kh", 1),
             all(&["371012", "371112", "371212", "371912"])
         );
+        // 0 at Cheongnyangni: Chuncheon-bound led by 361904, the other way
+        // led by 361004.
+        let kf = all(&[
+            "361904", "361604", "361504", "361404", "361304", "361204", "361104", "361004",
+        ]);
+        assert_eq!(numbers("Kf", 1), kf);
+        assert_eq!(numbers("KfG", 1), kf);
+        assert_eq!(numbers("Kf", -1)[0].as_deref(), Some("361004"));
     }
 
     #[test]

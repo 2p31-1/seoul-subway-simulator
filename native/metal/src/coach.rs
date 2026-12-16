@@ -2016,8 +2016,9 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
             }
             p.rect(m, x, 1.142, 0.013, 1.38, 0.042, 0xd1d4ce);
             p.rect(m, x, 3.214, 0.013, 1.374, 0.027, METAL);
-            // Regional number panels sit beside the doors instead.
-            if one || regional || matches!(code, "K2" | "K2S" | "K2D") {
+            // Regional number panels sit beside the doors instead. Ki shows
+            // no generic per-door lamps (korail_bundang draws its own).
+            if one || regional || matches!(code, "K2" | "K2S" | "K2D" | "Ki") {
                 continue;
             }
             let lamp_height_mm = 3141.;
