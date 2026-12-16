@@ -12,7 +12,7 @@ expected = {(route[:2], code): name for route, data in routes.items()
 rows = Counter()
 linked = set()
 for path in sorted(here.glob("*.md")):
-    if path.name == "index.md":
+    if path.name in {"index.md", "k1-platform-evidence.md"}:
         continue
     route = None
     count = photos = 0
