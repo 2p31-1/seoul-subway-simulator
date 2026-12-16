@@ -125,7 +125,9 @@ struct Full {
 const haze=vec3f(0.70,0.80,0.89);
 fn horizon()->vec3f{
     let warm=mix(haze,vec3f(1.,0.53,0.32),camera.sun.w);
-    return mix(warm,vec3f(0.019,0.032,0.067),camera.mode.x);
+    // Sodium and LED skyglow over Seoul: warmer, not brighter, than the
+    // old blue haze (luminance .032 -> .034), so night fog keeps its depth.
+    return mix(warm,vec3f(.036,.033,.045),camera.mode.x);
 }
 fn hash(p:vec2f)->f32{
     let v=fract(vec3f(p.x,p.y,p.x)*0.1031);
@@ -143,6 +145,141 @@ fn noise(p:vec2f)->f32{
 // in each 4.8 m bay (see scenery/hanyang/ceiling.rs).
 fn troughDistance(south:f32)->f32{
     return abs(fract((south-.61)/4.8+.5)-.5)*4.8;
+}
+// Hours since noon: dusk is about 6, midnight 12 and dawn 18.
+fn night_hours()->f32{return fract(camera.water.z/86400.+.5)*24.;}
+// Horizontal outward normal and the along-facade axis of a wall.
+fn facade_axes(n:vec3f)->vec4f{
+    let h=n.xz;
+    let l=length(h);
+    let o=select(vec2f(1.,0.),h/max(l,1e-4),l>.3);
+    return vec4f(o,-o.y,o.x);
+}
+// Plane offset, along-wall position and height of a window's first
+// vertex. Every storey of a ribbon shares the first two exactly.
+fn facade_frame(world:vec3f,n:vec3f)->vec4f{
+    let a=facade_axes(n);
+    return vec4f(dot(world.xz,a.xy),dot(world.xz,a.zw),world.y,0.);
+}
+// 0: 2700 K incandescent, .5: 4000 K, 1: 6500 K LED panel (linear RGB).
+fn lamp_colour(t:f32)->vec3f{
+    let warm=mix(vec3f(1.,.55,.24),vec3f(1.,.80,.60),saturate(t*2.));
+    return mix(warm,vec3f(.80,.89,1.),saturate(t*2.-1.));
+}
+// Expected shares behind the per-room thresholds in window_light.
+fn home_share(s:f32)->f32{
+    let arrived=saturate((s-5.)/2.2);
+    let awake=1.-pow(saturate((s-9.6)/6.),.556);
+    return max(arrived*awake,.3*saturate((s-16.4)/2.));
+}
+fn office_share(s:f32)->f32{
+    let open=1.-pow(saturate((s-7.)/4.5),.667);
+    return .07+.93*max(open,saturate((s-18.3)/1.5));
+}
+// Interior light seen through one window at the current clock, before
+// night and Fresnel weighting. Building, storey, dwelling and room are
+// keyed to fixed facade coordinates; footprint is metres per pixel
+// along the wall, used to fade rooms to their storey's expectation
+// before they shimmer.
+fn window_light(f:vec4f,normal:vec3f,world:vec3f,uv:vec2f,ribbon:bool,footprint:f32)->vec3f{
+    let s=night_hours();
+    let axes=facade_axes(normal);
+    // Building traits follow the facade plane alone, so the split balcony
+    // banks of one slab and its near panes agree. Each ribbon's exact
+    // start (shared by all its storeys) seeds only its dwellings.
+    let plane=round(f.x*.5);
+    let block=vec2f(plane,plane*.618+7.);
+    let b=vec4f(hash(block),hash(block+vec2f(31.,17.)),hash(block+vec2f(11.,5.)),hash(block+vec2f(2.,13.)));
+    let line=vec2f(plane,select(floor(f.y/45.),round(f.y*2.),ribbon));
+    let seed=vec2f(hash(line+vec2f(5.,3.)),hash(line+vec2f(23.,41.)))*97.+vec2f(3.,5.);
+    let office=b.z<.2;
+    let width=select(mix(2.7,3.9,b.y),mix(4.6,8.,b.y),office);
+    let rooms=2.+floor(fract(b.x*7.31)*2.99);
+    let level=round(f.z*4.)%2048.;
+    let storey=seed+vec2f(level*.37,level*1.31);
+    let occupancy=mix(.5,.93,b.w)*mix(.62,1.3,hash(storey+vec2f(12.,1.)));
+    var room=round(f.y*4.)%4096.;
+    var x=uv.x;
+    var unit=floor(f.y/(width*rooms))%1024.;
+    if(ribbon){
+        let along=(dot(world.xz,axes.zw)-f.y)/width;
+        room=floor(along);
+        x=fract(along);
+        unit=floor(room/rooms);
+    }
+    let fine=1.-smoothstep(.04*width,.16*width,footprint);
+    let coarse=1.-smoothstep(.3*width,.9*width,footprint);
+    let U=storey+vec2f(unit*1.73,unit*.61);
+    let R=storey+vec2f(room*.91,room*2.17);
+    let h=hash(R+vec2f(1.,1.));
+    var glow=0.;
+    var temp=.1;
+    var cover=1.;
+    var fabric=vec3f(1.);
+    // Each room's ceiling fitting sits off the window centre.
+    let lampX=.25+.5*hash(R+vec2f(10.,10.));
+    let spot=mix(1.,.7+.45*exp(-pow((x-lampX)/.3,2.)),fine);
+    var mean=vec3f(0.);
+    if(office){
+        // Whole storeys stay on until the last team leaves; a few remain
+        // lit all night. Zones of desks are switched separately.
+        let late=7.+4.5*pow(hash(storey+vec2f(5.,1.)),1.5);
+        let morning=18.3+1.5*hash(storey+vec2f(8.,4.));
+        let open=s<late || s>morning || hash(storey+vec2f(1.,9.))<.07;
+        glow=select(0.,mix(.46,.64,hash(R+vec2f(3.,3.))),open && h<.84);
+        temp=mix(.6,.92,b.x);
+        cover=mix(1.,.86+.14*spot,fine);
+        mean=lamp_colour(temp)*.55*.84*office_share(s)*mix(.62,1.3,hash(storey+vec2f(12.,1.)));
+    }else{
+        let home=hash(U+vec2f(1.,0.))<occupancy;
+        let arrive=5.+2.2*hash(U+vec2f(2.,0.));
+        let sleep=9.6+6.*pow(hash(U+vec2f(3.,0.)),1.8);
+        let wake=16.4+2.*hash(U+vec2f(4.,0.));
+        let morning=hash(U+vec2f(5.,0.))<.3 && s>wake;
+        let evening=s>arrive && s<sleep;
+        // The living room follows the household; bedrooms switch off
+        // earlier, and a reading lamp or television outlasts bedtime.
+        let living=select(hash(R+vec2f(6.,6.))<.4,room-unit*rooms==floor(hash(U+vec2f(6.,0.))*rooms),ribbon);
+        let bedtime=arrive+(sleep-arrive)*(.3+.7*hash(R+vec2f(2.,2.)));
+        var on=0.;
+        if(home){
+            if(living){
+                on=select(0.,1.,evening || morning);
+            }else if(h<.55 && ((s>arrive && s<bedtime) || (morning && h<.3))){
+                on=1.;
+            }else if(hash(R+vec2f(4.,4.))<.08 && s>sleep && s<sleep+1.+2.*h){
+                on=.28;
+            }
+        }else if(hash(R+vec2f(5.,5.))<.035){
+            on=.2;
+        }
+        // Korean flats favour cool LED panels in the living room and warm
+        // bedroom lamps; each block has its own fitting generation.
+        temp=select(mix(.12,.85,h),mix(.4,1.,.6*hash(R+vec2f(7.,7.))+.4*b.y),living);
+        temp=select(.08,temp,on>.5);
+        glow=on*mix(.48,.8,hash(R+vec2f(8.,8.)));
+        let c=hash(R+vec2f(9.,9.));
+        let fold=.25+.5*hash(R+vec2f(11.,11.));
+        let side=select(x,1.-x,hash(R+vec2f(12.,12.))<.5);
+        let edges=smoothstep(.12,0.,x)+smoothstep(.88,1.,x);
+        if(c<.38){
+            cover=spot;
+        }else if(c<.72){
+            // Sheer curtains diffuse the lamp into an even, tinted glow.
+            cover=.5;
+            fabric=mix(vec3f(1.,.9,.76),vec3f(.96,.97,1.),hash(R+vec2f(13.,13.)));
+        }else if(c<.88){
+            cover=mix(.62,mix(spot,.3,smoothstep(fold-.03,fold+.03,side)),fine);
+        }else{
+            cover=.1+.28*edges*fine;
+            fabric=vec3f(1.,.84,.66);
+        }
+        mean=lamp_colour(.55+.3*b.y)*home_share(s)*occupancy*.62*.66*.62;
+    }
+    // Sill and head frames shade the top and bottom of the opening.
+    let rim=1.-.3*smoothstep(.72,1.,abs(uv.y*2.-1.))*fine;
+    let exact=lamp_colour(temp)*fabric*glow*cover*rim;
+    return mix(mean,exact,coarse);
 }
 fn panorama(ray:vec3f,level:f32,indoor:f32)->vec3f{
     let sun=camera.sun.xyz;
@@ -181,6 +318,7 @@ struct Out {
     @location(4) uv:vec2f,
     @location(5) @interpolate(flat) roomSeed:vec2f,
     @location(6) coachLocal:vec4f,
+    @location(7) @interpolate(flat) facade:vec4f,
 }
 @vertex fn vertex(@builtin(vertex_index) i:u32,@builtin(instance_index) instance:u32,
     @location(0) position:vec3f, @location(1) normal:vec3f, @location(2) rgba:u32,
@@ -212,8 +350,10 @@ struct Out {
         out.uv=position.xz;
         out.roomSeed=vec2f(0.,dot(right.xyz,camera.eye.xyz-center.xyz)/camera.coach.x);
     }
+    out.facade=vec4f(0.);
     if(out.flags==6u || out.flags==7u){
         out.uv=array<vec2f,4>(vec2f(0,0),vec2f(1,0),vec2f(1,1),vec2f(0,1))[i&3u];
+        out.facade=facade_frame(out.world,out.normal);
     }
     if(instance==1u && out.flags==67u){
         out.uv=position.xy;
@@ -242,7 +382,7 @@ struct Reflection {
 
 // The Han pass draws only the static landscape, already in world space.
 // A transparent clear leaves sky visible wherever no bank or bridge projects.
-@vertex fn reflected_river(@location(0) p:vec3f,@location(2) rgba:u32)->Reflection{
+@vertex fn reflected_river(@location(0) p:vec3f,@location(1) normal:vec3f,@location(2) rgba:u32)->Reflection{
     var out:Reflection;
     out.clipDistance=p.y-camera.water.w;
     let mirrored=vec3f(p.x,camera.water.w-out.clipDistance,p.z);
@@ -253,11 +393,9 @@ struct Reflection {
     let lamp=flags==1u || flags==3u;
     out.colour=rgb*rgb*select(mix(.44,.047,night),1.14,lamp);
     if(flags==6u || flags==7u){
-        // Approximate the average glow of distant window ribbons.
-        let id=p.xz+p.y*vec2f(.37,-.67);
-        let warm=hash(id+vec2f(41.,73.));
-        let glow=mix(vec3f(1.,.56,.24),vec3f(.68,.83,1.),warm);
-        out.colour+=glow*night*smoothstep(.57,.86,hash(id))*(.34+.4*warm);
+        // The blurred image needs only each storey's expected glow.
+        let f=facade_frame(p,normal);
+        out.colour+=window_light(f,normal,p,vec2f(.5),false,1e6)*night;
     }
     if(flags==8u || (flags&128u)!=0u){out.clip=vec4f(0.,0.,-1.,1.);}
     return out;
@@ -937,16 +1075,15 @@ struct Reflection {
         lit+=mix(env,env*.23+bounce,cover)*fresnel;
         lit+=vec3f(1.,.92,.8)*gleam*day*sunlit;
     }
-    if(o.flags==6u || o.flags==7u){
-        // The first vertex of each window is shared by both triangles.
-        // Partition distant ribbons into rooms, keeping each pane intact.
-        let count=select(1.,6.,o.flags==7u);
-        let id=o.roomSeed+floor(o.uv.x*count);
-        let warm=hash(id+vec2f(41.,73.));
-        let curtain=fract(o.uv.x*count);
-        let blind=mix(.29,1.,smoothstep(.02,.10,curtain)*(1.-smoothstep(.92,.98,curtain)));
-        let glow=mix(vec3f(1.,.56,.24),vec3f(.68,.83,1.),warm);
-        lit+=glow*blind*night*smoothstep(.57,.86,hash(id))*(.34+.4*warm);
+    if((o.flags==6u || o.flags==7u) && night>0.){
+        // Flat frame from the first vertex, shared by both triangles.
+        // Ribbons split into rooms in metres; near panes stay intact.
+        let axes=facade_axes(o.normal);
+        let footprint=abs(dot(dx.xz,axes.zw))+abs(dot(dy.xz,axes.zw));
+        let room=window_light(o.facade,o.normal,o.world,o.uv,o.flags==7u,footprint);
+        // Interior light crosses the glass the reflection did not take.
+        let grazing=pow(1.-saturate(dot(n,v)),5.);
+        lit+=room*night*(1.-mix(.06,.74,grazing));
     }
     if(o.flags==8u){
         let q=o.world.xz;
@@ -969,7 +1106,10 @@ struct Reflection {
         let sky=mix(horizon(),panorama(rayOut,3.,0.),smoothstep(0.,.32,rayOut.y));
         let grazing=pow(1.-saturate(abs(v.y)+.26*slope),4.);
         let body=lit*vec3f(.62,.52,.43);
-        let open=mix(body,sky*vec3f(.28,.34,.39),.09+.57*grazing);
+        var open=mix(body,sky*vec3f(.28,.34,.39),.09+.57*grazing);
+        // Urban skyglow on the open river: a dim grey sheen between the
+        // reflected lights, strongest at grazing angles.
+        open+=horizon()*camera.mode.x*(1.-tunnel)*(.06+.5*grazing);
         lit=open;
         if(camera.water.x>0. && abs(o.world.y-camera.water.w)<.03){
             let projected=camera.water_clip*vec4f(-view,1.);

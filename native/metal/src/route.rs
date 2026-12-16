@@ -70,6 +70,41 @@ pub struct NoiseRun {
     pub edge: Vec<f32>,
 }
 
+// K4 Namtaeryeong-Seonbawi grade-separated crossing, from
+// src/seoul/namtaeryeong-twist.ts. Chainage follows this route's direction.
+#[derive(Clone, Copy, Debug)]
+pub struct Twist {
+    pub split: f32,
+    pub nose: f32,
+    pub cross: f32,
+    pub tail: f32,
+    pub merge: f32,
+    pub dip: f32,
+    pub upper: bool,
+    pub point: [f32; 2],
+    pub change_at: f32,
+}
+
+impl Twist {
+    fn read(t: &Value) -> Self {
+        let n = |k: &str| t[k].as_f64().unwrap() as f32;
+        Self {
+            split: n("split"),
+            nose: n("nose"),
+            cross: n("cross"),
+            tail: n("tail"),
+            merge: n("merge"),
+            dip: n("dip"),
+            upper: t["upper"].as_bool().unwrap(),
+            point: [
+                t["point"][0].as_f64().unwrap() as f32,
+                t["point"][1].as_f64().unwrap() as f32,
+            ],
+            change_at: n("changeAt"),
+        }
+    }
+}
+
 pub struct Route {
     pub code: String,
     pub name: String,
@@ -90,6 +125,7 @@ pub struct Route {
     pub seongsu: Option<Seongsu>,
     pub east_yard: Option<Seongsu>,
     pub noise: Vec<NoiseRun>,
+    pub twist: Option<Twist>,
     pub accel: f64,
     pub brake: f64,
     samples: Vec<[f32; 12]>,
@@ -181,6 +217,7 @@ impl Route {
                             }
                         })
                         .collect(),
+                    twist: v.get("twist").map(Twist::read),
                     accel: number("accel"),
                     brake: number("brake"),
                     stops,

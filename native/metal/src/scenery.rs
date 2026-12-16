@@ -13,6 +13,8 @@ use std::{collections::HashMap, fmt, io::Read, sync::OnceLock};
 mod airport_t1;
 mod airport_t2;
 mod anyang;
+mod apartment_design;
+mod apartment_sites;
 mod bokjeong;
 mod bubal;
 mod cheongdam;
@@ -37,26 +39,31 @@ mod icheon;
 mod incheon_skylight;
 mod jamsil;
 mod jayang;
+mod k12_anyang;
+mod k12_branch;
+mod k12_bucheon;
+mod k12_central;
+mod k12_central_runs;
+mod k12_cheonan;
+mod k12_dobong;
+mod k12_eulji;
+mod k12_gangnam;
+mod k12_gyeongbu_runs;
+mod k12_hongdae;
+mod k12_incheon;
+mod k12_incheon_runs;
+mod k12_north;
+mod k12_north_runs;
+mod k12_sadang;
+mod k12_south_runs;
+mod k12_suwon;
+mod k12_yongsan;
 mod k1_dongdaemun;
 mod k1_dongmyo;
 mod k1_exterior;
 mod k1_jonggak;
 mod k1_jongno3;
 mod k1_sindorim_guro;
-mod k12_anyang;
-mod k12_branch;
-mod k12_bucheon;
-mod k12_central;
-mod k12_cheonan;
-mod k12_dobong;
-mod k12_eulji;
-mod k12_gangnam;
-mod k12_hongdae;
-mod k12_incheon;
-mod k12_north;
-mod k12_sadang;
-mod k12_suwon;
-mod k12_yongsan;
 mod k2_gangbyeon;
 mod k2_guui;
 mod k2_jamsillaru;
@@ -77,6 +84,7 @@ mod k3_wondang;
 mod k4_changdong;
 mod k4_daylight;
 mod k4_north;
+mod k4_twist;
 mod k5_banghwa;
 mod k5_glass;
 mod k5_gwanghwamun;
@@ -98,6 +106,7 @@ mod kj_skylight;
 mod light_rail_halls;
 mod maglev;
 mod maglev_t1;
+mod midrise_windows;
 mod noise;
 mod noryangjin_market;
 mod oksu;
@@ -1026,6 +1035,17 @@ fn building_with_clearance(
     let depth = land.konkuk.map_or(2., |site| {
         k2_konkuk::foundation(site, base, w.hypot(l) * 0.5)
     });
+    // Mapped complexes (apartment_sites) with a surveyed design replace the
+    // generic shell. apartment_design rejects non-residential blocks itself.
+    let observer = city.eye.unwrap_or_else(|| axis(f));
+    if let Some(hit) = apartment_sites::lookup(x, z)
+        && apartment_design::draw(m, hit, row, base, [right, fwd], h, depth, d, observer)
+    {
+        if d > 305. {
+            midrise_windows::draw(m, row, base, [right, fwd], h, d, observer);
+        }
+        return;
+    }
     m.cuboid(
         base + up * ((h - depth) * 0.5),
         right,
@@ -1035,6 +1055,7 @@ fn building_with_clearance(
         if near && !glass { tone | GRAIN } else { tone },
     );
     if d > 305. {
+        midrise_windows::draw(m, row, base, [right, fwd], h, d, observer);
         return;
     }
     if d < 210. || h > 38. {
@@ -1043,7 +1064,6 @@ fn building_with_clearance(
     let facade = facades::Facade::new(style, h, floors, tone, seed);
     let mut retail =
         kind != 1. && kind != 3. && h > 5. && h <= 26. && w * l >= 115. && facade.pitch >= 2.4;
-    let observer = city.eye.unwrap_or_else(|| axis(f));
     for (outward, depth, span) in [(right, w, l), (-right, w, l), (fwd, l, w), (-fwd, l, w)] {
         let facing = outward.dot(observer - base);
         // A wall seen end-on at the nearest sample is visible on approach
@@ -2723,7 +2743,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
             }
             let mut buried_light = false;
             if let Some(dress) = k12.filter(|_| k12_face(&route.code, &stop.code, k)) {
-                dress(m, route, stop, a, b, edge, s, deck, floor, roof, post, bay, island);
+                dress(
+                    m, route, stop, a, b, edge, s, deck, floor, roof, post, bay, island,
+                );
                 // The light spans 1.665..1.855 m and hangs to roof - 0.389.
                 buried_light = deck > 1.86
                     && k12_soffit(&route.code, &stop.code, roof).is_some_and(|y| y < roof - 0.40);
@@ -3833,6 +3855,11 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
     }
     if surface {
         kj_hoeryong_city_hall::build(m, route, &land, start, end);
+        k12_central_runs::draw(m, route, start, end);
+        k12_north_runs::draw(m, route, start, end);
+        k12_incheon_runs::draw(m, route, start, end);
+        k12_gyeongbu_runs::draw(m, route, start, end);
+        k12_south_runs::draw(m, route, start, end);
         noryangjin_market::build(m, route, &land);
         ttukseom::build(m, &land);
         parked::build(m, &land);
@@ -3894,6 +3921,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
     let upper_deck = yeongjong::lower_decks(m, route, start, end);
     let dongjak = dongjak_bridge::draw(m, route, &land, start, end);
     let gapyeong = gapyeong::draw(m, route, &land, start, end);
+    k4_twist::draw(m, route, start, end);
     let ungilsan = route
         .stops
         .iter()
@@ -3909,8 +3937,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
             raised = true;
             continue;
         }
-        let a = sample(d);
-        let b = sample(d + 5.);
+        let (a, b) = k4_twist::segment(route, d, sample(d), sample(d + 5.));
         let (outer_a, outer_b) = (envelope(a, d), envelope(b, d + 5.));
         let passing = outer_a.gap > a.gap || outer_b.gap > b.gap;
         let inner = near_split(d + 2.5) && (seongsu::split(a) > 0. || seongsu::split(b) > 0.);
@@ -3964,7 +3991,9 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
                 maglev::guideway(m, a, b, offset(a), offset(b));
             }
         } else {
-            track(m, a, b, 0., indoor, hash(i, 1));
+            // The single-track bores have a ballasted bed (2018 photograph).
+            let slab = indoor && !k4_twist::bore(route, d);
+            track(m, a, b, 0., slab, hash(i, 1));
             if a.gap.max(b.gap) > 0.1 {
                 track(m, a, b, 1., indoor, hash(i, 2));
             }
@@ -4009,7 +4038,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
             let round = matches!(
                 route.code.as_str(),
                 "K9" | "K9X" | "Kg" | "Ke" | "Ko" | "Ki" | "Kc" | "Kf" | "Kh"
-            );
+            ) || k4_twist::bore(route, d);
             tunnel(m, a, b, i, round, portal)
         }
         if !indoor && !b.tunnel && (!river || walled) && !crossing && !platform {
@@ -4500,32 +4529,70 @@ mod k12_tests {
         for code in ["100-3", "100-2", "100-1", "100", "101", "109"] {
             assert_eq!(id(k12_bay("K1", code)), north, "{code}");
         }
-        assert_eq!(id(k12_bay("K1", "110")), Some(k12_dobong::bay as K12Bay as usize));
-        assert_eq!(id(k12_bay("K1D", "133")), Some(k12_central::bay as K12Bay as usize));
-        assert_eq!(id(k12_bay("K1", "142")), Some(k12_bucheon::bay as K12Bay as usize));
-        assert_eq!(id(k12_bay("K1", "161")), Some(k12_incheon::bay as K12Bay as usize));
+        assert_eq!(
+            id(k12_bay("K1", "110")),
+            Some(k12_dobong::bay as K12Bay as usize)
+        );
+        assert_eq!(
+            id(k12_bay("K1D", "133")),
+            Some(k12_central::bay as K12Bay as usize)
+        );
+        assert_eq!(
+            id(k12_bay("K1", "142")),
+            Some(k12_bucheon::bay as K12Bay as usize)
+        );
+        assert_eq!(
+            id(k12_bay("K1", "161")),
+            Some(k12_incheon::bay as K12Bay as usize)
+        );
         for code in ["P142", "P144-1", "P150"] {
             assert_eq!(id(k12_bay("K1G", code)), anyang, "{code}");
         }
-        assert_eq!(id(k12_bay("K2", "201")), Some(k12_eulji::bay as K12Bay as usize));
-        assert_eq!(id(k12_bay("K2", "230")), Some(k12_sadang::bay as K12Bay as usize));
-        assert_eq!(id(k12_bay("K2", "216")), Some(k12_gangnam::bay as K12Bay as usize));
-        assert_eq!(id(k12_bay("K1G", "139")), Some(k12_yongsan::bay as K12Bay as usize));
-        assert_eq!(id(k12_bay("K1D", "P157-1")), Some(k12_suwon::bay as K12Bay as usize));
+        assert_eq!(
+            id(k12_bay("K2", "201")),
+            Some(k12_eulji::bay as K12Bay as usize)
+        );
+        assert_eq!(
+            id(k12_bay("K2", "230")),
+            Some(k12_sadang::bay as K12Bay as usize)
+        );
+        assert_eq!(
+            id(k12_bay("K2", "216")),
+            Some(k12_gangnam::bay as K12Bay as usize)
+        );
+        assert_eq!(
+            id(k12_bay("K1G", "139")),
+            Some(k12_yongsan::bay as K12Bay as usize)
+        );
+        assert_eq!(
+            id(k12_bay("K1D", "P157-1")),
+            Some(k12_suwon::bay as K12Bay as usize)
+        );
         let hongdae = Some(k12_hongdae::bay as K12Bay as usize);
         for code in ["234", "236", "238", "243"] {
             assert_eq!(id(k12_bay("K2", code)), hongdae, "{code}");
         }
         let branch = Some(k12_branch::bay as K12Bay as usize);
-        for (route, code) in [("K2S", "211"), ("K2S", "211-4"), ("K2D", "234"), ("K2D", "234-4")] {
+        for (route, code) in [
+            ("K2S", "211"),
+            ("K2S", "211-4"),
+            ("K2D", "234"),
+            ("K2D", "234-4"),
+        ] {
             assert_eq!(id(k12_bay(route, code)), branch, "{route} {code}");
         }
         // Dedicated K2 halls keep their own bays only.
         for code in ["209", "210", "215", "231", "232", "233", "237"] {
             assert_eq!(k12_bay("K2", code).map(|_| ()), None, "{code}");
         }
-        assert_eq!(id(k12_bay("K1S", "P165")), Some(k12_cheonan::bay as K12Bay as usize));
-        assert_eq!(id(k12_bay("K1S", "P177")), Some(k12_cheonan::bay as K12Bay as usize));
+        assert_eq!(
+            id(k12_bay("K1S", "P165")),
+            Some(k12_cheonan::bay as K12Bay as usize)
+        );
+        assert_eq!(
+            id(k12_bay("K1S", "P177")),
+            Some(k12_cheonan::bay as K12Bay as usize)
+        );
         for code in ["P178", "P144-2", "P157-2", "100-4", "X1", ""] {
             assert_eq!(k12_bay("K1S", code).map(|_| ()), None, "{code}");
         }
@@ -4548,15 +4615,36 @@ mod k12_tests {
         let range = |p: &'static str, lo: i32, hi: i32| (lo..=hi).map(move |n| format!("{p}{n}"));
         let groups: Vec<(&str, &[&str], Vec<String>)> = vec![
             ("north", &["K1", "K1S", "K1D", "K1G"], {
-                let mut v: Vec<String> = ["100-3", "100-2", "100-1", "100"].map(String::from).into();
+                let mut v: Vec<String> =
+                    ["100-3", "100-2", "100-1", "100"].map(String::from).into();
                 v.extend(range("", 101, 109));
                 v
             }),
-            ("dobong", &["K1", "K1S", "K1D", "K1G"], range("", 110, 123).collect()),
-            ("central", &["K1", "K1S", "K1D", "K1G"], range("", 124, 133).collect()),
-            ("yongsan", &["K1", "K1S", "K1D", "K1G"], range("", 134, 141).collect()),
-            ("bucheon", &["K1", "K1S", "K1D", "K1G"], range("", 142, 151).collect()),
-            ("incheon", &["K1", "K1S", "K1D", "K1G"], range("", 152, 161).collect()),
+            (
+                "dobong",
+                &["K1", "K1S", "K1D", "K1G"],
+                range("", 110, 123).collect(),
+            ),
+            (
+                "central",
+                &["K1", "K1S", "K1D", "K1G"],
+                range("", 124, 133).collect(),
+            ),
+            (
+                "yongsan",
+                &["K1", "K1S", "K1D", "K1G"],
+                range("", 134, 141).collect(),
+            ),
+            (
+                "bucheon",
+                &["K1", "K1S", "K1D", "K1G"],
+                range("", 142, 151).collect(),
+            ),
+            (
+                "incheon",
+                &["K1", "K1S", "K1D", "K1G"],
+                range("", 152, 161).collect(),
+            ),
             ("anyang", &["K1", "K1S", "K1D", "K1G"], {
                 let mut v: Vec<String> = range("P", 142, 150).collect();
                 v.push("P144-1".into());
@@ -4567,13 +4655,33 @@ mod k12_tests {
                 v.push("P157-1".into());
                 v
             }),
-            ("cheonan", &["K1", "K1S", "K1D", "K1G"], range("P", 165, 177).collect()),
+            (
+                "cheonan",
+                &["K1", "K1S", "K1D", "K1G"],
+                range("P", 165, 177).collect(),
+            ),
             ("eulji", &["K2"], range("", 201, 208).collect()),
             ("gangnam", &["K2"], range("", 216, 223).collect()),
             ("sadang", &["K2"], range("", 224, 230).collect()),
-            ("hongdae", &["K2"], range("", 234, 236).chain(range("", 238, 243)).collect()),
-            ("branch", &["K2S"], ["211", "211-1", "211-2", "211-3", "211-4"].map(String::from).into()),
-            ("branch", &["K2D"], ["234", "234-1", "234-2", "234-3", "234-4"].map(String::from).into()),
+            (
+                "hongdae",
+                &["K2"],
+                range("", 234, 236).chain(range("", 238, 243)).collect(),
+            ),
+            (
+                "branch",
+                &["K2S"],
+                ["211", "211-1", "211-2", "211-3", "211-4"]
+                    .map(String::from)
+                    .into(),
+            ),
+            (
+                "branch",
+                &["K2D"],
+                ["234", "234-1", "234-2", "234-3", "234-4"]
+                    .map(String::from)
+                    .into(),
+            ),
         ];
         groups
             .into_iter()
@@ -4604,7 +4712,9 @@ mod k12_tests {
     #[test]
     fn every_line_one_and_two_stop_is_routed_or_deliberately_excluded() {
         // K2 stations with their own dedicated halls keep only those.
-        let dedicated = ["209", "210", "211", "212", "213", "214", "215", "231", "232", "233", "237"];
+        let dedicated = [
+            "209", "210", "211", "212", "213", "214", "215", "231", "232", "233", "237",
+        ];
         let mut routed = 0;
         for route in Route::catalog() {
             if !route.code.starts_with("K1") && !route.code.starts_with("K2") {
@@ -4638,13 +4748,20 @@ mod k12_tests {
     #[test]
     fn branch_dressing_keeps_to_branch_faces() {
         let catalog = Route::catalog();
-        for route in catalog.iter().filter(|r| matches!(r.code.as_str(), "K2" | "K2S")) {
+        for route in catalog
+            .iter()
+            .filter(|r| matches!(r.code.as_str(), "K2" | "K2S"))
+        {
             let stop = route.stops.iter().find(|s| s.code == "211").unwrap();
             let f = seongsu::outer(route, stop.d);
             let raw = route.sample(stop.d).p;
             // K2 runs on the inner pair (face 2's track), K2S on the outer.
             let own = if route.code == "K2" { 2 } else { 0 };
-            assert!(f.at(track_axis(f, own), 0., 0.).distance(raw) < 0.01, "{}", route.code);
+            assert!(
+                f.at(track_axis(f, own), 0., 0.).distance(raw) < 0.01,
+                "{}",
+                route.code
+            );
         }
         assert!(k12_face("K2S", "211", 0) && k12_face("K2S", "211", 1));
         assert!(!k12_face("K2S", "211", 2) && !k12_face("K2S", "211", 3));
@@ -4652,7 +4769,10 @@ mod k12_tests {
         let ends: Vec<_> = catalog
             .iter()
             .filter(|r| r.code == "K2D")
-            .map(|r| r.sample(r.stops.iter().find(|s| s.code == "234").unwrap().d).p)
+            .map(|r| {
+                r.sample(r.stops.iter().find(|s| s.code == "234").unwrap().d)
+                    .p
+            })
             .collect();
         assert_eq!(ends.len(), 2);
         assert!(ends[0].distance(ends[1]) < 0.05);
@@ -4674,7 +4794,9 @@ mod k12_tests {
                 let (a, b) = (route.sample(d), route.sample(d + 5.));
                 let (edge, s) = (track_axis(a, 0) - a.side * 1.61, -a.side);
                 let mut mesh = Mesh::default();
-                dress(&mut mesh, &route, stop, a, b, edge, s, 6.01, 1.13, roof, true, 4, false);
+                dress(
+                    &mut mesh, &route, stop, a, b, edge, s, 6.01, 1.13, roof, true, 4, false,
+                );
                 // Soffit vertices at the declared height must span the light
                 // (1.665..1.855 m off the edge).
                 let inset: Vec<f32> = mesh
@@ -4723,7 +4845,21 @@ mod k12_tests {
                 let mut extra = Mesh::default();
                 for (k, side) in [(0, -a.side), (1, a.side)] {
                     let edge = track_axis(a, k) + side * 1.61;
-                    dress(&mut extra, &route, stop, a, b, edge, side, 6.01, 1.13, OUTDOOR_ROOF, true, 4, false);
+                    dress(
+                        &mut extra,
+                        &route,
+                        stop,
+                        a,
+                        b,
+                        edge,
+                        side,
+                        6.01,
+                        1.13,
+                        OUTDOOR_ROOF,
+                        true,
+                        4,
+                        false,
+                    );
                 }
                 *drawn.entry(dress as usize).or_default() += extra.vertices.len();
             }
@@ -4744,7 +4880,10 @@ mod k12_tests {
             ("branch", k12_branch::bay),
             ("cheonan", k12_cheonan::bay),
         ] {
-            assert!(drawn.get(&(f as usize)).copied().unwrap_or(0) > 0, "{name} drew nothing");
+            assert!(
+                drawn.get(&(f as usize)).copied().unwrap_or(0) > 0,
+                "{name} drew nothing"
+            );
         }
     }
 }

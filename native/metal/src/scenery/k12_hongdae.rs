@@ -68,7 +68,18 @@ pub(super) fn bay(
         level(m, a, b, x(0.25), x(0.64), roof - 0.15, STEEL);
         // Close the 0.11 m gap up to the panel finish (roof - 0.04).
         for u in [0.25, 0.64] {
-            strip(m, a, b, x(u), x(u), roof - 0.15, roof - 0.15, 0., 0.11, STEEL);
+            strip(
+                m,
+                a,
+                b,
+                x(u),
+                x(u),
+                roof - 0.15,
+                roof - 0.15,
+                0.,
+                0.11,
+                STEEL,
+            );
         }
         if matches!(code, "235" | "238" | "241") {
             block(

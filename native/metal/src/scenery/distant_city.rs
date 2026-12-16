@@ -1,8 +1,8 @@
 //! Mapped silhouettes for the existing 12 km terrain apron. Like
 //! src/scene/distant-city.ts, index only high rises, not every street block.
 use super::{
-    Atlas, Cell, HashMap, LIT, Land, Mesh, Rows, Vec3, WINDOW, building_axes, hanyang, hash, shade,
-    tile, yeouido,
+    Atlas, Cell, HashMap, LIT, Land, Mesh, Rows, Vec3, WINDOW, building_axes, facades::Style,
+    hanyang, hash, shade, tile, yeouido,
 };
 
 const SPAN: f32 = 1408.;
@@ -139,11 +139,10 @@ fn tower(m: &mut Mesh, row: [f32; 8], ground: f32, center: Vec3, distance: f32) 
     } else {
         3.2
     };
-    let rows = ((height - 4.) / storey.max(distance * 0.004))
+    let budget = ((height - 4.) / storey.max(distance * 0.004))
         .floor()
         .clamp(1., 14.) as i32;
-    let pitch = (height - 4.) / rows as f32;
-    let pane = Vec3::Y * (pitch * if glass { 0.54 } else { 0.36 }).min(3.8);
+    let apartment = !glass && Style::new(kind, w, l, h) == Style::Apartment;
     for (normal, half, side, span) in [(right, w * 0.5, forward, l), (forward, l * 0.5, -right, w)]
     {
         let facing = normal.dot(center - roof);
@@ -153,13 +152,41 @@ fn tower(m: &mut Mesh, row: [f32; 8], ground: f32, center: Vec3, distance: f32) 
         }
         let outward = normal * facing.signum();
         let axis = side * facing.signum();
-        let width = span * if glass { 0.91 } else { 0.78 };
+        // As in the Seobinggo photo in facades.rs, a solid pier separates
+        // stacked balcony banks. Trade vertical samples for the second bank
+        // only on broad slabs with enough detail for at least four pairs.
+        let paired = apartment && span >= 32. && budget >= 8;
+        let rows = if paired { budget / 2 } else { budget };
+        let pitch = (height - 4.) / rows as f32;
+        let (coverage, fraction, cap) = if paired {
+            (0.88, 0.36, 7.6)
+        } else if glass {
+            (0.91, 0.54, 3.8)
+        } else {
+            (0.78, 0.36, 3.8)
+        };
+        let pane = Vec3::Y * (pitch * fraction).min(cap);
+        let width = span * coverage;
         let start = roof + outward * (half + 0.08) - axis * (width * 0.5);
+        let split = width * [0.40, 0.46, 0.54, 0.60][((seed >> 5) & 3) as usize];
+        let pier = span * 0.05;
         for i in 0..rows {
-            let tint = [0x435766, 0x566c79, 0x69808b, 0x59666c][hash(seed as i32, i) as usize % 4];
+            let tints = [0x435766, 0x566c79, 0x69808b, 0x59666c];
+            let bits = hash(seed as i32, i) as usize;
             let a = start - Vec3::Y * (1. + (i as f32 + 0.5) * pitch) + pane * 0.5;
             let b = a + axis * width;
-            m.quad(a, b, b - pane, a - pane, tint | WINDOW | LIT);
+            let end = if paired { a + axis * (split - pier) } else { b };
+            m.quad(a, end, end - pane, a - pane, tints[bits & 3] | WINDOW | LIT);
+            if paired {
+                let c = a + axis * (split + pier);
+                m.quad(
+                    c,
+                    b,
+                    b - pane,
+                    c - pane,
+                    tints[(bits >> 2) & 3] | WINDOW | LIT,
+                );
+            }
         }
     }
 }
@@ -261,6 +288,27 @@ mod tests {
             } else {
                 assert_eq!(windows, 0);
                 assert_eq!(mesh.indices.len(), 30);
+            }
+        }
+    }
+
+    #[test]
+    fn apartment_banks_share_a_pier_and_the_original_row_budget() {
+        let mut mesh = Mesh::default();
+        // 60 m of facade at 5.96 m per sample allows ten window quads.
+        let row = [0., 0., 16., 48., 0., 64., 1., 20.];
+        tower(&mut mesh, row, 0., Vec3::X * 1490., 1490.);
+        assert_eq!(mesh.indices.len(), (5 + 10) * 6);
+        assert!(mesh.glazing.is_empty());
+        let windows = &mesh.vertices[20..];
+        let pier = (windows[1].position[2], windows[4].position[2]);
+        assert!(pier.0 < pier.1);
+        for pair in windows.chunks_exact(8) {
+            assert_eq!((pair[1].position[2], pair[4].position[2]), pier);
+            assert_eq!(pair[0].position[1], pair[4].position[1]);
+            for v in pair {
+                assert_eq!(v.color >> 24, (WINDOW | LIT) >> 24);
+                assert!(v.position[1] > 0. && v.position[1] < row[5]);
             }
         }
     }

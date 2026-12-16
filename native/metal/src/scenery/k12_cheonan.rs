@@ -83,7 +83,13 @@ pub(super) fn bay(
         );
     };
     let cross = |m: &mut Mesh, z, drop: f32, h, w, color| {
-        block(m, a, [x(deck * 0.5), roof - drop - 0.008, z], [deck, h, w], color);
+        block(
+            m,
+            a,
+            [x(deck * 0.5), roof - drop - 0.008, z],
+            [deck, h, w],
+            color,
+        );
     };
     // Finish the common slab below the tactile ribs, leaving the nosing intact.
     let paving = |m: &mut Mesh, color| {
