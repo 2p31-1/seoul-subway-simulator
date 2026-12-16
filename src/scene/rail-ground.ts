@@ -5,6 +5,7 @@ import {random,type Batch,type ProfilePoint} from './geometry.ts'
 import {grassClump,verge,vergeLand} from './verge.ts'
 import {tree} from './seoul-facades.ts'
 import {oksuOffset} from './oksu-bank.ts'
+import {konkuk,hallHalf,hallBase} from './konkuk.ts'
 
 // OpenStreetMap contributors, South Korea extract (Dec 2026). Both ends
 // of each bridge run in metres on the same grid as scripts/seoul/extract.py.
@@ -416,13 +417,15 @@ export function railCrosshead(b:Batch,d:number,x:number,top:number,w:number,h:nu
 export function railViaduct(b:Batch,a:number,z:number,left:Axis,right:Axis,gravel=false,platform?:Platform){
   const c=b.course
   const centre=(d:number)=>(left(d)+right(d))*.5
+  const university=platform&&konkuk(c,platform)
   const width=(d:number)=>right(d)-left(d)+(platform?10.48:5.48)
-  // greenShed in openStation.ts encloses a lower concourse on Line 2.
+  // At Konkuk the station supplies the side slabs with stair openings.
+  const slab=university?(d:number)=>right(d)-left(d)+2*platform.edge:width
   // The crossheads meet its floor in the middle and the platform slab
   // at either end. Keep the same pier grid across the platform limits.
-  const hall=platform?.stop.name==='성수'?69:platform&&['뚝섬','구의','강변','잠실나루'].includes(platform.stop.name)?49:0
+  const hall=university?hallHalf:platform?.stop.name==='성수'?69:platform&&['뚝섬','구의','강변','잠실나루'].includes(platform.stop.name)?49:0
   b.sweep('cement',a,z,[[-.5,-1.56],[-.5,-1.18],[.5,-1.18],[.5,-1.56],[-.5,-1.56]],
-    0xb7b6af,2,2.5,centre,undefined,false,width)
+    0xb7b6af,2,2.5,centre,undefined,false,slab)
   const deck=railDecks(c).find(p=>(a+z)*.5>=p.a&&(a+z)*.5<p.z)
   for(const d of [a,z]){
     if(d===a?deck?.a!==d:deck?.z!==d)continue
@@ -442,7 +445,8 @@ export function railViaduct(b:Batch,a:number,z:number,left:Axis,right:Axis,grave
     if(!site||site.d<a||site.d>=z||deck&&(site.d<deck.a+2||site.d>=deck.z-2))continue
     const {d,posts}=site,x=centre(d),half=width(d)*.5-.18
     const lo=Math.min(-half,posts[0]-1.7),hi=Math.max(half,posts[posts.length-1]+1.7)
-    const ceiling=platform&&hall&&Math.abs(d-platform.d)<hall?-4.90:-1.53
+    const underHall=platform&&hall&&Math.abs(d-platform.d)<hall
+    const ceiling=underHall?(university?hallBase:-4.90):-1.53
     const soffit=railCrosshead(b,d,x+(lo+hi)*.5,ceiling,hi-lo,.92,2.2,0xbdb9b2)
     const top=soffit+.05
     for(const at of posts){

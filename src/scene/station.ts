@@ -11,6 +11,7 @@ import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
 import {fitStopGuide} from './stop-guide.ts'
 import {PlatformBatch} from './platform-access.ts'
+import {konkuk,konkukAccess} from './konkuk.ts'
 import {singleBoard} from './platform-screens.ts'
 import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
@@ -202,19 +203,26 @@ export class Station {
       const sideLight=.35+.5*pool
       return (.91+sideLight*.39)*(this.nine?2.8:['G09','G10','E28'].includes(st.stop.code)?1.25:1)
     }
+    const university=konkuk(this.c,st)
     const apron=(left:number,right:number,fence=side>0||this.nine&&st.siding==='inner'?0:left===wall?-1:1)=>{
       this.aprons.push({left,right,fence})
       const base=this.gyeongin?-.59:-.39
-      b.sweep('cement',a,z,[[left,base,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,base,.17]],0xa4a39d,2)
+      if(!university)b.sweep('cement',a,z,[[left,base,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,base,.17]],0xa4a39d,2)
       const floor=(start:number,end:number,l:number,r:number)=>{
+        // Carry the opening through the full depth of the suspended slab.
+        if(university)b.sweep('cement',start,end,[[l,f-.15],[l,-1.36],[r,-1.36],[r,f-.15],[l,f-.15]],0xa4a39d,2)
         b.sweep('granite',start,end,[[l,f-.16,.55],[l,f],[l+.31,f,.9],[l+1.05,f,1.28],[(l+r)/2,f,1.1],[r-.45,f],[r,f],[r,f-.16,.38]],0xffffff,2.12,1.55,undefined,luminous)
       }
       if(this.outdoor&&belowConcourse(st)){
-        const mid=(left+right)/2,d=platformAccess(this.c,st)
-        floor(a,d-7,left,right)
-        floor(d-7,d+7,left,mid-1.08)
-        floor(d-7,d+7,mid+1.08,right)
-        floor(d+7,z,left,right)
+        const mid=(left+right)/2
+        let start=a
+        for(const d of university?konkukAccess(st):[platformAccess(this.c,st)]){
+          floor(start,d-7,left,right)
+          floor(d-7,d+7,left,mid-1.08)
+          floor(d-7,d+7,mid+1.08,right)
+          start=d+7
+        }
+        floor(start,z,left,right)
       }else floor(a,z,left,right)
       for(const x of [left+.3,right-.3]){
         b.sweep('paint',a,z,[[x-.025,f+.003],[x+.025,f+.003]],0xebe7d6)
@@ -235,7 +243,8 @@ export class Station {
         const strip=x-s*.042
         b.sweep('base',a,z,[[strip-.034,f+.005],[strip+.034,f+.005]],0xe3e1d6)
         b.sweep('steel',a,z,[[x+s*.01,.72],[x+s*.01,.77]],0xb3bcc5)
-        b.sweep('reflection',a,z,[[x-s*1.27,f+.022],[x-s*2.48,f+.022]],0xe2ebff,1)
+        const shine=university?(right-left)/2-1.08:2.48
+        b.sweep('reflection',a,z,[[x-s*1.27,f+.022],[x-s*shine,f+.022]],0xe2ebff,1)
         for(let d=a+.3;d<z-.3;d+=.75){
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
@@ -267,6 +276,9 @@ export class Station {
       if(st.stop.code==='144')return
       const left=Math.min(0,sidingAt(this.c,st.d)),right=gapAt(this.c,st.d)-left
       gyeonginBed(b,a,z,()=>left,()=>right)
+    }else if(university){
+      b.sweep('bed',a,z,[[-e,-.41],[gap+e,-.41]],0x4f4e4c,2.8)
+      b.sweep('cement',a,z,[[-e,-1.36],[-e,-.42],[gap+e,-.42],[gap+e,-1.36]],0x767771,2.2)
     }else b.sweep('bed',a,z,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
     if(this.outdoor||this.gayang)return
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))

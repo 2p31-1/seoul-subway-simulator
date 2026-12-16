@@ -1,6 +1,7 @@
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
 import {underpassSteps} from './platform-access.ts'
+import {konkuk,konkukAccess,konkukHall} from './konkuk.ts'
 import {oksuStation} from './oksu-station.ts'
 import {gyeongwonAccess,gyeongwonHall,gyeongwonStation} from './gyeongwon-station.ts'
 import {gyeongwonExtra} from './gyeongwon-yard.ts'
@@ -158,6 +159,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const gyeonggang=b.course.line.code==='Kh'
   const a=platformEnd(b.course,st,-1),z=platformEnd(b.course,st,1)
   const access=gyeongwonAccess(b.course,st)??platformAccess(b.course,st)
+  const university=konkuk(b.course,st)
+  const entrances=university?konkukAccess(st):[access]
   const gyeongwon=gyeongwonStation(b.course,st)
   const seobinggo=gyeongwon&&st.stop.code==='K112'
   if(b.course.line.code==='K7'&&st.stop.code==='709')return jangamStation(b,st,aprons[0],labels,f)
@@ -259,7 +262,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.box('base',d,center,h-.11,span,.206,.118,0x606367)
         b.box('steel',d,center,h-.199,span,.034,.216,0x848b8c)
       }
-      const stairBay=!noryangjin&&Math.abs(d-access)<11
+      const stairBay=!noryangjin&&entrances.some(at=>Math.abs(d-at)<11)
       const xs=stairBay?[center-1.41,center+1.41]:[center]
       for(const x of xs){
         const r=hub?.38:seongsu?.246:.192
@@ -330,11 +333,12 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         }
       }
     }
-    if(!noryangjin&&!gyeongwon)stairs(b,st,center,f,labels,hub,h)
+    if(!noryangjin&&!gyeongwon)for(const at of entrances)stairs(b,st,center,f,labels,hub,h,at)
   }
   const gapOuter=gapAt(b.course,st.d),outside=Math.min(0,sidingAt(b.course,st.d))
   const lo=Math.min(...aprons.map(p=>p.left),outside-2.36),hi=Math.max(...aprons.map(p=>p.right),gapOuter-outside+2.36)
-  if(!(b.course.line.code==='K1'&&st.layout==='twin'))
+  if(university)konkukHall(b,st,lo,hi,f)
+  else if(!(b.course.line.code==='K1'&&st.layout==='twin'))
     b.sweep('cement',a,z,[[lo,-1.36],[lo,-.42],[hi,-.42],[hi,-1.36]],0x767771,2.2)
   if(!hub&&!labels.korail&&!campus)for(const x of [lo,hi]){
     const s=x===lo?-1:1
@@ -365,9 +369,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   catenary(b,st,lo,hi,hub,arch)
 }
 
-function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:boolean,roof:number){
+function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:boolean,roof:number,d:number){
   if(belowConcourse(st)){
-    const d=platformAccess(b.course,st)
     underpassSteps(b,d,x,f)
     b.box('bumps',d-7.32,x,f+.013,2.18,.025,.4)
     for(const s of [-1,1]){
@@ -843,7 +846,7 @@ function yongsan(b:Batch,st:Platform,labels:Signs,origin:number,f:number){
 const lowConcourse=new Set(['남영','성수','당산','구의','강변','뚝섬','신대방','대림','구로디지털단지','잠실나루',
   '삼동','경기광주','곤지암','신둔도예촌','이천','부발','세종대왕릉','여주',
   '고잔','상록수','중앙','초지','정왕','신길온천','원인재','호구포','월곶','인천논현','소래포구','남동인더스파크','달월'])
-export const belowConcourse=(st:Platform)=>st.stop.code==='710'||st.stop.code==='335'||
+export const belowConcourse=(st:Platform)=>st.stop.code==='212'||st.stop.code==='710'||st.stop.code==='335'||
   st.stop.code==='K111'||st.stop.code==='K113'||lowConcourse.has(st.stop.name)
 
 // Curved rafters and longitudinal purlins follow each platform's curvature.

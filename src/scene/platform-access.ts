@@ -13,16 +13,18 @@ type Tread={d:number,x:number,y:number,w:number,l:number}
 
 // The existing 14 m opening has guard rails and tactile paving at d-7.
 // Use two flights with a level landing, down to the underpass.
+const stepCount=38,riser=.156
+export const underpassDrop=stepCount*riser
 export function underpassSteps(b:Batch,d:number,x:number,f:number){
   b.box('rubber',d,x,f-6.17,2.16,.039,14.02,0x202423)
-  for(let i=0;i<38;i++){
+  for(let i=0;i<stepCount;i++){
     const landing=i===18?1.14:0
     const at=d-7+(i+.5)*.32+(i>18?1.14:0)+landing/2
-    const top=f-(i+1)*.156
+    const top=f-(i+1)*riser
     b.box('granite',at,x,top-.115,2.12,.23,.322+landing,0xb7b7b2)
     b.box('steel',at-.137-landing/2,x,top+.002,2.1,.008,.04,0xd6d4d0)
   }
-  b.box('rubber',d+6.65,x,f-5.994,2.14,.132,.7,0x313339)
+  b.box('rubber',d+6.65,x,f-underpassDrop-.066,2.14,.132,.7,0x313339)
   for(const side of [-1,1])b.box('cement',d,x+side*1.08,f-3,.052,6,14,0xa9adab)
 }
 
