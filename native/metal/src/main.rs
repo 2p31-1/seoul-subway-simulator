@@ -121,6 +121,7 @@ fn run() -> Result<(), String> {
     let mut hidden = false;
     let mut departure = 720;
     let mut mute = false;
+    let mut sampled_traction = true;
     let mut ato = false;
     let mut view = View::Cab;
     let mut notch = 0;
@@ -178,6 +179,13 @@ fn run() -> Result<(), String> {
             }
             "--ato" => ato = true,
             "--mute" => mute = true,
+            "--sampled-traction" => {
+                sampled_traction = match value()?.as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err("--sampled-traction on 또는 off".into()),
+                }
+            }
             "--hide-hud" => hidden = true,
             "--list" => {
                 for r in routes.iter().step_by(2) {
@@ -195,6 +203,7 @@ fn run() -> Result<(), String> {
             "--help" | "-h" => {
                 println!(
                     "seoul-metal [--list] [--route K3] [--direction 1|-1] [--station 옥수] [--offset m] [--speed km/h] [--notch -9..5] [--seconds n] [--view cab|front|chase|drone|platform|saloon] [--yaw deg] [--pitch deg] [--menu] [--ato] [--time HH:MM] [--night] [--mute] [--hide-hud] [--capture file.png [--eye X,Y,Z --look-at X,Y,Z] [--fov DEGREES]] [--frames n]\n\
+                     --sampled-traction on|off: 구동음 샘플 사용(기본 on, 운전 중 T로 전환). 미지원 계통은 합성음만 사용\n\
                      --eye / --look-at: 월드 좌표(m, +Y 위쪽), --view / --yaw / --pitch 대신 사용\n\
                      --fov: 수직 시야각(기본 64도, 승강장 49도, 0도 초과 180도 미만)"
                 );
@@ -259,7 +268,7 @@ fn run() -> Result<(), String> {
         );
         return Ok(());
     }
-    app::launch(routes, key, index, drive, frames)
+    app::launch(routes, key, index, drive, frames, sampled_traction)
 }
 
 fn main() {

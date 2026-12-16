@@ -19,6 +19,7 @@ struct Game {
     key: usize,
     selection: (usize, usize),
     drive: Drive,
+    sampled_traction: bool,
     left: bool,
     right: bool,
     up: bool,
@@ -249,6 +250,7 @@ impl Game {
                 d.cursor_target = None;
             }
             KeyM => d.muted = !d.muted,
+            KeyT => self.sampled_traction = !self.sampled_traction,
             KeyU => d.lights = !d.lights,
             KeyO => d.fog_lights = !d.fog_lights,
             KeyX => d.toggle_door_mode(&self.routes[self.key]),
@@ -400,9 +402,12 @@ impl FrameRun {
     }
 }
 
+const TITLE: &str = "서울 지하철 시뮬레이터  ·  Metal";
+
 struct App {
     game: Game,
     audio: Option<crate::audio::Audio>,
+    last_traction: Option<(usize, bool, bool)>,
     pa: Option<crate::announcement::Announcement>,
     renderer: Option<Renderer>,
     window: Option<Arc<Window>>,
@@ -428,7 +433,7 @@ impl ApplicationHandler for App {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title("서울 지하철 시뮬레이터  ·  Metal")
+            .with_title(TITLE)
             .with_inner_size(LogicalSize::new(1280., 720.))
             .with_min_inner_size(LogicalSize::new(800., 450.));
         let window = Arc::new(el.create_window(attrs).expect("macOS window"));
@@ -488,6 +493,28 @@ impl ApplicationHandler for App {
                 }
                 g.tick(dt);
                 if self.frame_run.is_none() {
+                    let traction = (g.key, g.sampled_traction, g.drive.muted);
+                    if self.last_traction != Some(traction) {
+                        self.last_traction = Some(traction);
+                        let status = if g.drive.muted {
+                            if g.sampled_traction {
+                                "ON 설정 · 음소거"
+                            } else {
+                                "OFF · 음소거"
+                            }
+                        } else {
+                            let audio = self.audio.get_or_insert_with(crate::audio::Audio::new);
+                            let enabled = audio.set_sampled(g.sampled_traction);
+                            if !g.sampled_traction {
+                                "OFF · 합성음"
+                            } else if enabled && audio.supports_samples(&g.routes[g.key].code) {
+                                "ON"
+                            } else {
+                                "ON 설정 · 샘플 없음 · 합성음"
+                            }
+                        };
+                        window.set_title(&format!("{TITLE}  ·  [T] 구동음 샘플 {status}"));
+                    }
                     if g.drive.muted {
                         self.audio = None;
                         self.pa = None;
@@ -495,9 +522,9 @@ impl ApplicationHandler for App {
                         self.pa
                             .get_or_insert_with(crate::announcement::Announcement::new)
                             .update(&g.drive, &g.routes[g.key]);
-                        self.audio
-                            .get_or_insert_with(crate::audio::Audio::new)
-                            .update(&g.drive, &g.routes[g.key]);
+                        if let Some(audio) = &mut self.audio {
+                            audio.update(&g.drive, &g.routes[g.key]);
+                        }
                     }
                 }
                 self.fps_count += 1;
@@ -618,6 +645,7 @@ pub fn launch(
     index: usize,
     drive: Drive,
     frames: Option<u64>,
+    sampled_traction: bool,
 ) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     let game = Game {
@@ -625,6 +653,7 @@ pub fn launch(
         key,
         selection: (key, index),
         drive,
+        sampled_traction,
         left: false,
         right: false,
         up: false,
@@ -635,6 +664,7 @@ pub fn launch(
     let now = Instant::now();
     let mut app = App {
         audio: None,
+        last_traction: None,
         pa: None,
         game,
         renderer: None,
@@ -697,6 +727,7 @@ mod tests {
             key,
             selection: (key, index),
             drive,
+            sampled_traction: true,
             left: false,
             right: false,
             up: false,
@@ -709,6 +740,18 @@ mod tests {
     fn tap(game: &mut Game, k: KeyCode) {
         game.keyboard(k, true, false);
         game.keyboard(k, false, false);
+    }
+
+    #[test]
+    fn sampled_traction_toggles_once_without_muting_other_sounds() {
+        let mut g = session("K3");
+        g.keyboard(KeyT, true, false);
+        g.keyboard(KeyT, true, true);
+        assert!(!g.sampled_traction && !g.drive.muted);
+        g.keyboard(KeyT, false, false);
+        tap(&mut g, KeyM);
+        tap(&mut g, KeyT);
+        assert!(g.sampled_traction && g.drive.muted);
     }
 
     #[test]

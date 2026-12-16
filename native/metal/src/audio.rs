@@ -5,10 +5,22 @@
 use crate::{Drive, Route, View};
 use std::f32::consts::{PI, TAU};
 
+mod envelope;
+mod local;
+mod motor;
+mod pattern;
+#[cfg(test)]
+mod preview;
+
+use envelope::Envelope;
+use motor::Motor;
+use pattern::Pattern;
+
 const RATE: f32 = 48000.;
 const DT: f32 = 1. / RATE;
 
 pub struct Audio {
+    sampled: bool,
     #[cfg(target_os = "macos")]
     output: Option<device::Queue>,
 }
@@ -16,15 +28,39 @@ pub struct Audio {
 impl Audio {
     pub fn new() -> Self {
         Self {
+            sampled: true,
             #[cfg(target_os = "macos")]
             output: device::Queue::open(),
         }
     }
 
+    pub fn supports_samples(&self, code: &str) -> bool {
+        #[cfg(target_os = "macos")]
+        return self
+            .output
+            .as_ref()
+            .is_some_and(|q| q.bank().supports(fleet(code)));
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = code;
+            false
+        }
+    }
+
+    pub fn set_sampled(&mut self, enabled: bool) -> bool {
+        self.sampled = enabled;
+        #[cfg(target_os = "macos")]
+        return enabled && self.output.as_ref().is_some_and(|q| !q.bank().is_empty());
+        #[cfg(not(target_os = "macos"))]
+        false
+    }
+
     pub fn update(&mut self, drive: &Drive, route: &Route) {
         #[cfg(target_os = "macos")]
         if let Some(output) = &self.output {
-            output.set(Input::read(drive, route));
+            let mut input = Input::read(drive, route);
+            input.sampled = self.sampled;
+            output.set(input);
         }
         #[cfg(not(target_os = "macos"))]
         let _ = (drive, route);
@@ -40,6 +76,8 @@ struct Input {
     doors: bool,
     buzzer: f64,
     inside: bool,
+    cab: bool,
+    sampled: bool,
     warning: bool,
     level: f32,
 }
@@ -75,6 +113,8 @@ impl Input {
             },
             warning: drive.view == View::Cab && drive.speed * 3.6 > limit as f64 + 0.5,
             inside: matches!(drive.view, View::Cab | View::Saloon),
+            cab: drive.view == View::Cab,
+            sampled: false,
             level: if drive.paused || drive.muted || drive.help || drive.menu {
                 0.
             } else {
@@ -88,12 +128,13 @@ impl Input {
     }
 }
 
-// Line 2 branches use different fleets. The other branches retain the
+// Line 2 branches and AREX express use different fleets. The others retain the
 // parent route's sound, including the four 312025 services on Line 1.
 fn fleet(code: &str) -> u8 {
     match code {
         "K2D" => b'D',
         "K2S" => b'S',
+        "KeX" => b'X',
         _ => code.as_bytes().get(1).copied().unwrap_or_default(),
     }
 }
@@ -128,80 +169,6 @@ impl Osc {
         self.hz += 0.0018 * (target - self.hz);
         self.phase = (self.phase + self.hz * DT).fract();
         self.phase
-    }
-}
-
-struct Pattern {
-    low: f32,
-    upper: f32,
-    brake: f32,
-    gear: f32,
-    handover: f32,
-    next: f32,
-}
-
-impl Pattern {
-    fn at(fleet: u8, v: f32) -> Self {
-        let gear = match fleet {
-            b'k' | b'p' => 0.,
-            b'2' | b'D' | b'S' | b'5'..=b'8' => 7.07,
-            b'3' | b'9' | b'b' | b'j'..=b'n' => 6.53,
-            _ => 6.31,
-        };
-        // Representative lower and upper audible bands, in Hz. Speed
-        // breakpoints and the high-speed continuation are estimates.
-        let (low, upper) = match fleet {
-            b'1' => (210. + 58. * v, 1300. + 74. * (v - 10.).max(0.)),
-            b'D' => (120. + 101. * v, 1600.),
-            b'S' => (130. + 124. * v, 1111.),
-            b'2' | b'3' => (155. + 129. * v, 1112.),
-            b'4' => (360. + 22. * v, 1216.),
-            b'5' => (70. + 44.5 * v, 184. + 112. * v),
-            b'6' => (
-                350. - 5. * v.min(7.),
-                (320. + 120. * v).min(800.) + 45. * (v - 7.).max(0.),
-            ),
-            b'7' => (350. + 24. * v + 145. * ramp(4.6, 6., v), 1126. + 35. * v),
-            b'8' => (455. + 119. * ramp(0., 2.5, v), 1123. + 44. * v),
-            b'9' | b'l' | b'm' => (124. + 124. * v, 1110. + 48. * (v - 6.).max(0.)),
-            b'a' => (150. + 103. * v, 1130. + 34. * v),
-            b'b' => (150. + 78. * v, 295. + 162. * v),
-            b'c' => (672. + 27. * v, 1260. + 19. * v),
-            b'd' => (180. + 22. * v, 732. - 18. * v.min(6.)),
-            b'e' | b'g' => (106. + 95. * v, 1332. + 67. * (v - 7.).max(0.)),
-            b'f' => (688. + 35. * v, 1252. + 27. * v),
-            b'h' | b'i' => (565. - 4. * v, 730. + 24. * v),
-            b'j' => (100. + 28. * v, 300. + 84. * v),
-            b'k' => (200. + 48. * v, 1255. + 44. * (v - 8.).max(0.)),
-            b'n' => (165. + 45. * v, 1400.),
-            b'o' => (148. + 83. * v, 1100. + 22. * v),
-            b'p' => (410. + 30. * v, 1140. - 7. * v),
-            _ => (150. + 80. * v, 1110.),
-        };
-        let brake = if fleet == b'1' {
-            1400. + 42. * (v - 10.).max(0.)
-        } else {
-            upper
-        };
-        // Trade levels between running oscillators at mode changes.
-        // A single oscillator would glide through frequencies not present
-        // in the recordings when a pulse pattern changes.
-        let (handover, next) = match fleet {
-            b'2' | b'S' | b'D' => (ramp(5.5, 7., v), 110. + 29. * v),
-            b'4' => (ramp(4., 5.6, v), 270. + 36. * v),
-            b'7' | b'8' => (ramp(5., 6., v), 606. + 28. * v),
-            b'd' => (ramp(3.5, 4.6, v), 72. + 26. * v),
-            b'f' => (ramp(5.5, 6.8, v), 172. + 31. * v),
-            _ => (0., 0.),
-        };
-        Self {
-            low,
-            upper,
-            brake,
-            gear,
-            handover,
-            next,
-        }
     }
 }
 
@@ -246,12 +213,13 @@ struct Synth {
     last: Input,
     master: f32,
     velocity: f32,
-    traction: f32,
-    regen: f32,
+    envelope: Envelope,
+    motor: Motor,
+    player: local::Player,
+    sample_mix: f32,
     air: f32,
     tunnel: f32,
     inside: f32,
-    switch: f32,
     wheel: f32,
     noise: u32,
     floor: f32,
@@ -266,12 +234,6 @@ struct Synth {
     buzzer_left: f64,
     buzzer_phase: f32,
     servo: Osc,
-    low: Osc,
-    power: Osc,
-    brake: Osc,
-    next: Osc,
-    electrical: Osc,
-    tooth: Osc,
     rub: Osc,
     body: Mode,
     cover: Mode,
@@ -385,7 +347,12 @@ impl Synth {
         slide + hit(t - start, 206.) + hit(t - end, 112.) + hit(t - end - 0.066, 127.) + warn
     }
 
+    #[cfg(test)]
     fn render(&mut self, input: Input, samples: &mut [f32]) {
+        self.render_with_bank(input, samples, &local::Bank::default());
+    }
+
+    fn render_with_bank(&mut self, input: Input, samples: &mut [f32], bank: &local::Bank) {
         if self.last.fleet != input.fleet {
             *self = Self::new();
         } else {
@@ -422,7 +389,7 @@ impl Synth {
             && self.valve < 0.00001
             && !input.warning
             && self.warning < 0.00001
-            && self.traction + self.regen < 0.00001
+            && self.envelope.power + self.envelope.regen < 0.00001
             && self.impact < 0.00001
         {
             // The event loop can sleep at stations for minutes.
@@ -430,80 +397,50 @@ impl Synth {
             return;
         }
         let p = Pattern::at(input.fleet, input.speed);
-        let power = (input.notch as f32 / 5.).clamp(0., 1.) * ramp(0.01, 0.45, input.speed);
-        let brake = (-input.notch as f32 / 8.).clamp(0., 1.);
-        let regen = if input.notch <= -9 {
-            0.
-        } else {
-            brake * ramp(0.7, 2.2, input.speed)
-        };
-        let air = (brake - 0.89 * regen).max(0.);
-        let slip = if input.fleet == b'5' {
-            0.
-        } else {
-            2.25 * (power - regen)
-        };
+        let air = self.envelope.prepare(input, &p);
+        self.motor.prepare(&p, input.speed, input.fleet);
+        let available = bank.supports(input.fleet);
+        let mix = if input.sampled { 1. } else { 0. };
         let inside = if input.inside { 1. } else { 0. };
         let surfaces = match input.fleet {
             b'p' => 0.,
             b'j' | b'n' => 0.24,
             _ => 1.,
         };
-        let electrics = if p.gear > 0. {
-            2. * p.gear / (PI * 0.86)
-        } else {
-            6.8
-        };
-        let mesh = p.gear * 14. / (PI * 0.86);
-        let depth = 0.23 + 0.71 * ramp(0., 14., input.speed);
-        let (first, third) = (pulse(1., depth), pulse(3., depth));
-        let odd = |carrier| first * sine(carrier) + third * sine(3. * carrier);
         for [left, right] in samples.as_chunks_mut::<2>().0 {
             // Smooth in sample time even after the UI stops sending frames.
             self.master += 0.0025 * (input.level - self.master);
             self.velocity += 0.001 * (input.speed - self.velocity);
-            self.traction += 0.0004 * (power - self.traction);
-            self.regen += 0.0006 * (regen - self.regen);
+            self.envelope.tick();
             self.air += 0.0008 * (air - self.air);
             self.tunnel += 0.0002 * (input.tunnel as u8 as f32 - self.tunnel);
             self.inside += 0.0006 * (inside - self.inside);
-            self.switch += 0.0008 * (p.handover - self.switch);
 
             let speed = self.velocity;
             let movement = ramp(0.05, 3., speed);
             let pace = (speed / 23.).min(1.);
-            let load = self.traction + self.regen;
+            let load = self.envelope.power + self.envelope.regen;
             let noise = self.random();
             self.floor += 0.019 * (noise - self.floor);
             self.roll += 0.125 * (noise - self.roll);
             self.treble += 0.53 * (noise - self.treble);
             let hiss = noise - self.treble;
 
-            let phase = self.electrical.step((speed * electrics + slip).max(0.));
-            let (s, c) = (TAU * 2. * phase).sin_cos();
-            // Sidebands track twice the electrical frequency. A separate
-            // regenerative carrier avoids sweeping 1300 to 1400 Hz.
-            let cp = self.power.step(0.5 * p.upper);
-            let cb = self.brake.step(0.5 * p.brake);
-            let (main, quad) = (2. * TAU * cp).sin_cos();
-            let acc = self.traction * (main * (1. + 0.68 * c) + 0.26 * quad * s);
-            let braking = self.regen * sine(2. * cb) * (1. + 1.08 * c);
-            let pulses = (self.traction * odd(cp) + self.regen * odd(cb)) * sine(3. * phase);
-            let lower = load * sine(self.low.step(p.low));
-            let next = load * sine(self.next.step(p.next));
-            let pitch = (0.026 * (acc + braking) + 0.017 * (lower + pulses)) * (1. - self.switch)
-                + 0.032 * next * self.switch;
-            let high = ramp(7., 20., speed);
-            let motor = (1. - high) * pitch
-                + load
-                    * (0.013 * s
-                        + (0.006 + 0.015 * high) * sine(6. * phase)
-                        + 0.004 * sine(12. * phase));
-            let tooth = self.tooth.step(speed * mesh);
-            let gears = movement
-                * (0.004 + 0.008 * load)
-                * (sine(tooth) + 0.24 * sine(tooth * 2.))
-                * (1. + 0.34 * self.roll);
+            let (mut motor, gears) = self.motor.sample(&self.envelope, speed, self.roll);
+            if available {
+                // Keep both timelines moving even in the synth-only comparison.
+                // A 30 ms linear ramp reaches exact zero, unlike a one-pole tail.
+                const STEP: f32 = DT / 0.030;
+                self.sample_mix += (mix - self.sample_mix).clamp(-STEP, STEP);
+                let layer = self.player.tick(
+                    bank,
+                    input.fleet,
+                    speed,
+                    self.envelope.power,
+                    self.envelope.regen,
+                );
+                motor += self.sample_mix * self.envelope.gain * layer;
+            }
             // Two axle impacts per 25 m rail joint; tyres and maglev skip them.
             if surfaces == 1. {
                 let prev = self.wheel;
@@ -547,7 +484,7 @@ impl Synth {
                 self.alarm_age = 0.;
                 0.
             };
-            let vibration = motor + gears + 0.08 * load * self.roll;
+            let vibration = motor + gears + 0.08 * self.envelope.gain * load * self.roll;
             let frame_mode = self.body.tick(vibration + 0.42 * rails);
             let cover = self.cover.tick(vibration);
             // Run on the sample clock between simulation updates. A frame
@@ -582,7 +519,7 @@ impl Synth {
 
 #[cfg(target_os = "macos")]
 mod device {
-    use super::{Input, RATE, Synth};
+    use super::{Input, RATE, Synth, local};
     use std::{
         ffi::c_void,
         ptr,
@@ -643,6 +580,7 @@ mod device {
     }
 
     struct State {
+        bank: local::Bank,
         input: Mutex<(Input, Instant)>,
         synth: Mutex<Synth>,
         closed: AtomicBool,
@@ -654,8 +592,13 @@ mod device {
     }
 
     impl Queue {
+        pub(super) fn bank(&self) -> &local::Bank {
+            &self.state.bank
+        }
+
         pub(super) fn open() -> Option<Self> {
             let state = Arc::new(State {
+                bank: local::Bank::load(),
                 input: Mutex::new((Input::default(), Instant::now())),
                 synth: Mutex::new(Synth::new()),
                 closed: AtomicBool::new(false),
@@ -741,7 +684,7 @@ mod device {
                 }
                 input
             });
-            synth.render(input, samples);
+            synth.render_with_bank(input, samples, &state.bank);
         } else {
             samples.fill(0.);
         }
@@ -828,7 +771,7 @@ mod tests {
         f.notch = -9;
         let air = listen(&mut synth, f, 48000);
         assert!(tone(&air[24000..], 1400.) < 0.002);
-        assert!(rms(&air[..4800]) > 0.01 && synth.regen < 0.001 && synth.air > 0.99);
+        assert!(rms(&air[..4800]) > 0.01 && synth.envelope.regen < 0.001 && synth.air > 0.99);
     }
 
     #[test]
@@ -838,7 +781,7 @@ mod tests {
         f.speed = 1.;
         f.notch = -7;
         let brake = listen(&mut s, f, 48000);
-        assert!(s.air > 0.7 && s.regen < 0.12);
+        assert!(s.air > 0.7 && s.envelope.regen < 0.12);
         assert!(tone(&brake[24000..], 1701.) > 0.003);
         f.notch = 0;
         let coast = listen(&mut s, f, 48000);
@@ -846,8 +789,27 @@ mod tests {
     }
 
     #[test]
+    fn line_seven_launch_fades_in_without_slow_carrier_beats() {
+        let mut f = frame("K7");
+        let mut carrier = |speed| {
+            f.speed = speed;
+            let audio = listen(&mut Synth::new(), f, RATE as usize);
+            let settled = &audio[RATE as usize / 2..];
+            let hz = 1125. + 39. * speed;
+            let offset = 2. * (speed * 7.07 * 2. / (PI * 0.86) + 2.25);
+            let sideband = tone(settled, hz + offset).max(tone(settled, hz - offset));
+            (tone(settled, hz), sideband)
+        };
+        assert_eq!(carrier(0.), (0., 0.));
+        let (early, _) = carrier(0.4);
+        let (full, beat) = carrier(1.);
+        assert!(early > 0.001 && early < 0.7 * full);
+        assert!(full > 0.01 && beat < 0.14 * full, "{full} {beat}");
+    }
+
+    #[test]
     fn branch_and_fleet_specific_departure_bands() {
-        for (code, hz) in [("K2D", 1600.), ("K2S", 1111.), ("K7", 1266.), ("K8", 1299.)] {
+        for (code, hz) in [("K2D", 1600.), ("K2S", 1111.), ("K7", 1266.), ("K8", 1298.)] {
             let mut f = frame(code);
             f.speed = 4.;
             let audio = listen(&mut Synth::new(), f, 36000);
@@ -855,6 +817,7 @@ mod tests {
         }
         assert_eq!(fleet("K5M"), fleet("K5"));
         assert_eq!(fleet("KcS"), fleet("Kc"));
+        assert_ne!(fleet("KeX"), fleet("Ke"));
         assert_eq!(Pattern::at(fleet("Kk"), 5.).gear, 0.);
         assert_eq!(Pattern::at(fleet("Kp"), 5.).gear, 0.);
     }

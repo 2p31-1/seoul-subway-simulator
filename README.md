@@ -110,6 +110,8 @@ open native/desktop/build/release/SeoulSubway.app
 
 인수 없이 열면 3호선 옥수역에서 시작합니다. **Tab**으로 운행 선택을 열고 **← →**로 계통, **↑ ↓**로 출발역, **V**로 방향을 고른 뒤 **Enter**를 누르세요. 출발 부저가 끝나면 **W**로 가속하고 **N**으로 중립, **S**로 제동합니다. **F**는 한 정차역 자동운전, **6**은 승강장, **7**은 객실, **F1**은 [조작 도움말](native/metal/README.md#조작)입니다.
 
+**T**로 [구동음 샘플](native/metal/README.md#음향과-안내)을 켜거나 끕니다(`--sampled-traction on|off`, 기본 `on`). 4호선은 `SEOUL_METAL_K4_WAV`, 5호선은 `SEOUL_METAL_K5_WAV` 환경 변수에 직접 준비한 WAV 파일 경로를 지정할 수 있습니다. 해당 계통에 사용할 샘플이 없으면 합성음만 납니다.
+
 | 3호선 옥수 → 압구정 | 1호선 용산 → 노량진 |
 | --- | --- |
 | ![동호대교의 운전실과 주행 계기](docs/images/seoul/metal/oksu.png) | ![한강철교를 지나는 1호선의 드론 시점](docs/images/seoul/metal/hangang.png) |
