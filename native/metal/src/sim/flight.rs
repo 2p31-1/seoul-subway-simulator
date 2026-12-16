@@ -18,6 +18,15 @@ const ATTACHED: [View; 6] = [
 ];
 
 impl Drive {
+    // Route distance still chooses the track, stations and portal. Only
+    // detached eyes can leave that corridor and need a separate city window.
+    pub(crate) fn detached_eye(&self) -> Option<Vec3> {
+        self.flight
+            .as_ref()
+            .map(|f| f.eye)
+            .or_else(|| self.capture_pose.map(|(eye, _)| eye))
+    }
+
     pub fn camera_index(&self) -> usize {
         match &self.flight {
             Some(f) => ATTACHED.len() + usize::from(f.along_sight),
@@ -52,17 +61,18 @@ impl Drive {
         let fov = self.fov;
         self.view(View::Drone);
         self.fov = fov;
-        self.flight = Some(Flight {
+        let mut flight = Flight {
             eye,
             distance: self.lead(route),
             speed: if along_sight { 32. } else { 14. },
             along_sight,
-        });
+        };
+        flight.project(route);
+        self.flight = Some(flight);
         self.look(
             direction.x.atan2(-direction.z),
             direction.y.clamp(-1., 1.).asin(),
         );
-        self.fly(route, Vec3::ZERO, 0.);
     }
 
     pub fn flight_speed(&self) -> Option<f32> {
@@ -92,9 +102,18 @@ impl Drive {
         };
         let movement = right * axes.x + Vec3::Y * axes.y + forward * axes.z;
         f.eye += movement.clamp_length_max(1.) * (dt * f.speed);
+        // Don't repeatedly project a stationary eye onto a curved railway.
+        if dt > 0. && (movement.x != 0. || movement.z != 0.) {
+            f.project(route);
+        }
+    }
+}
+
+impl Flight {
+    fn project(&mut self, route: &Route) {
         // Project locally to avoid jumping to a different leg at a crossing.
-        let track = route.sample(f.distance);
-        let delta = (f.eye - track.p).with_y(0.).dot(track.f);
-        f.distance = (f.distance + delta).clamp(0., route.length);
+        let track = route.sample(self.distance);
+        let delta = (self.eye - track.p).with_y(0.).dot(track.f);
+        self.distance = (self.distance + delta).clamp(0., route.length);
     }
 }

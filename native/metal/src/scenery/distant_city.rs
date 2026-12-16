@@ -48,13 +48,12 @@ fn visible(distance: f32, height: f32) -> bool {
     distance < RANGE && height >= 22. + (distance - 1800.).max(0.) * 0.0053
 }
 
-// Match building()'s three LOD bands along the entire streamed track, not
-// just around its midpoint. Never fill holes it cuts for track clearance.
-fn detailed(distance: f32, height: f32) -> bool {
+// Share the cutoffs with the detailed mesh so a tower appears exactly once.
+pub(super) fn detailed(distance: f32, height: f32) -> bool {
     distance <= 490. || (height >= 24. && distance <= 910.) || (height >= 55. && distance <= 1210.)
 }
 
-pub(super) fn build(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
+pub(super) fn build(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3, city: super::City) {
     let center = (lo + hi) * 0.5;
     let (a, b) = cell(center.x, center.z);
     let (x0, z0) = tile(lo.x, lo.z);
@@ -74,7 +73,7 @@ pub(super) fn build(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
                 let (u, v) = tile(x, z);
                 if (x0 - 5..=x1 + 5).contains(&u)
                     && (z0 - 5..=z1 + 5).contains(&v)
-                    && detailed(land.nearest(x, z).1, h)
+                    && detailed(city.lod_distance(x, z, || land.nearest(x, z).1), h)
                 {
                     continue;
                 }
@@ -167,7 +166,7 @@ fn tower(m: &mut Mesh, row: [f32; 8], ground: f32, center: Vec3, distance: f32) 
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Frame, Row, building};
+    use super::super::{City, Frame, Row, building_with_clearance};
     use super::*;
 
     #[test]
@@ -200,7 +199,13 @@ mod tests {
             m.vertices.clear();
             m.indices.clear();
             let start = std::time::Instant::now();
-            build(&mut m, &land, land.samples[0].p, land.samples[80].p);
+            build(
+                &mut m,
+                &land,
+                land.samples[0].p,
+                land.samples[80].p,
+                Default::default(),
+            );
             times.push(start.elapsed());
             std::hint::black_box(&m);
         }
@@ -309,21 +314,34 @@ mod tests {
                         grade: 0.,
                     }],
                 };
-                let mut near = Mesh::default();
-                building(&mut near, &land, &row);
-                let mut far = Mesh::default();
-                build(&mut far, &land, Vec3::ZERO, Vec3::ZERO);
-                assert_eq!(near.indices.is_empty(), x > cutoff);
-                assert_eq!(far.indices.is_empty(), x <= cutoff);
-                if x > cutoff {
-                    // One roof, four walls and only window ribbons after them.
-                    assert!(far.indices.len() >= 30);
-                    for quad in far.vertices[20..].chunks_exact(4) {
-                        let words: &[u32] = bytemuck::cast_slice(&quad[..1]);
-                        assert_eq!(words[6] >> 24, (WINDOW | LIT) >> 24);
+                let check = |land: &Land, city: City| {
+                    let mut near = Mesh::default();
+                    building_with_clearance(&mut near, land, &row, None, city);
+                    let mut far = Mesh::default();
+                    build(&mut far, land, Vec3::ZERO, Vec3::ZERO, city);
+                    assert_eq!(near.indices.is_empty(), x > cutoff);
+                    assert_eq!(far.indices.is_empty(), x <= cutoff);
+                    if x > cutoff {
+                        // One roof, four walls and only window ribbons after them.
+                        assert!(far.indices.len() >= 30);
+                        for quad in far.vertices[20..].chunks_exact(4) {
+                            let words: &[u32] = bytemuck::cast_slice(&quad[..1]);
+                            assert_eq!(words[6] >> 24, (WINDOW | LIT) >> 24);
+                        }
                     }
-                }
-                assert!(far.glazing.is_empty());
+                    assert!(far.glazing.is_empty());
+                };
+                check(&land, City::default());
+                // Keep the eye at the origin but move the railway out of range.
+                let mut detached = land;
+                detached.samples[0].p.x = -1800.;
+                check(
+                    &detached,
+                    City {
+                        eye: Some(Vec3::ZERO),
+                        buried: false,
+                    },
+                );
             }
         }
     }

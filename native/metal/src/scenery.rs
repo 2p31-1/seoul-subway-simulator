@@ -397,6 +397,89 @@ fn distance2(p: Vec3, x: f32, z: f32) -> f32 {
     (p.x - x).powi(2) + (p.z - z).powi(2)
 }
 
+// A detached city is one bounded window, not a rectangle stretching
+// from the railway to the eye. Rail clearances still use Land::nearest.
+#[derive(Clone, Copy, Default)]
+struct City {
+    eye: Option<Vec3>,
+    buried: bool,
+}
+
+impl City {
+    // Skyline culling only needs LOD. A detached eye doesn't need to
+    // search every rail sample to decide which mesh owns a tower.
+    fn lod_distance(self, x: f32, z: f32, rail: impl FnOnce() -> f32) -> f32 {
+        self.eye
+            .map_or_else(rail, |eye| distance2(eye, x, z).sqrt())
+    }
+
+    fn distances(self, land: &Land, x: f32, z: f32) -> (Frame, f32, f32) {
+        let (frame, rail) = land.nearest(x, z);
+        let lod = self.lod_distance(x, z, || rail);
+        // A buried line doesn't reserve a strip of empty land overhead.
+        let clearance = if self.buried { f32::INFINITY } else { rail };
+        (frame, clearance, lod)
+    }
+}
+
+#[test]
+fn detached_lod_moves_without_moving_rail_clearance() {
+    let atlas = Atlas::default();
+    let rail = Frame {
+        p: Vec3::new(-10000., 3., -10000.),
+        f: Vec3::Z,
+        r: Vec3::X,
+        up: Vec3::Y,
+        tunnel: false,
+        gap: 4.,
+        side: 1.,
+        wire: 0.,
+        limit: 0.,
+        grade: 0.,
+    };
+    let land = Land {
+        atlas: &atlas,
+        samples: vec![rail],
+        campus: None,
+        konkuk: None,
+    };
+    let eye = rail.p + Vec3::X * 1800.;
+    let city = City {
+        eye: Some(eye),
+        buried: false,
+    };
+    let building_at = |x, city| {
+        let mut mesh = Mesh::default();
+        building_with_clearance(
+            &mut mesh,
+            &land,
+            &[x, eye.z, 10., 8., 0., 12., 0., 4.],
+            None,
+            city,
+        );
+        mesh.indices.len()
+    };
+    assert_eq!(building_at(eye.x, City::default()), 0);
+    assert!(building_at(eye.x + 24., city) > building_at(eye.x + 350., city));
+    assert!(building_at(eye.x + 490., city) > 0);
+    assert_eq!(building_at(eye.x + 491., city), 0);
+    let beside = City {
+        eye: Some(rail.p + Vec3::X * 80.),
+        buried: false,
+    };
+    assert_eq!(building_at(rail.p.x, beside), 0);
+    let mut mesh = Mesh::default();
+    let mut street = [0.; 16];
+    street[..5].copy_from_slice(&[eye.x, eye.z, eye.x, eye.z + 10., 5.]);
+    city_road(&mut mesh, &land, &street, City::default());
+    assert!(mesh.indices.is_empty());
+    city_road(&mut mesh, &land, &street, city);
+    assert!(!mesh.indices.is_empty());
+    let mut ground = Mesh::default();
+    city_terrain(&mut ground, &land, eye, eye + Vec3::splat(32.), city);
+    assert!(!ground.indices.is_empty());
+}
+
 struct Land<'a> {
     atlas: &'a Atlas,
     samples: Vec<Frame>,
@@ -502,6 +585,11 @@ impl Land<'_> {
     fn coarse_ground(&self, x: f32, z: f32) -> f32 {
         let (f, dist) = self.nearest(x, z);
         let h = self.atlas.dem(x, z);
+        // A wholly underground window has no portal to cut through the
+        // DEM. Never pull the street down to the tunnel floor.
+        if f.tunnel && self.samples.iter().all(|s| s.tunnel) {
+            return h;
+        }
         // A portal and a tunnel can coexist in the same streamed window.
         // Preserve a full 32 m terrain-cell diagonal of clearance, so a
         // surface triangle cannot pierce the cab between sampled vertices.
@@ -606,7 +694,12 @@ fn horizon(m: &mut Mesh, atlas: &Atlas, lo: Vec3, hi: Vec3) {
     }
 }
 
+#[cfg(test)]
 fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
+    city_terrain(m, land, lo, hi, City::default())
+}
+
+fn city_terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3, city: City) {
     // Both terrain resolutions share cover samples. Interpolate the coarse
     // corner tints at the finer mesh border rather than drawing a green box.
     let terrain_colour = |v: Vec3| {
@@ -644,7 +737,7 @@ fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
         for (k, i) in (x0..x1).enumerate() {
             let x = i as f32 * 32. + 16.;
             let z = j as f32 * 32. + 16.;
-            let (f, d) = land.nearest(x, z);
+            let (f, rail, d) = city.distances(land, x, z);
             if d > 1570. {
                 continue;
             }
@@ -719,7 +812,7 @@ fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
             // A portal tile can share vertices with a much higher tunnel roof.
             // Remove intersecting surface triangles inside the hidden bore.
             if f.tunnel
-                && d < width(f) + 24.
+                && rail < width(f) + 24.
                 && [a[k], b[k], b[k + 1], a[k + 1]]
                     .iter()
                     .any(|p| p.y < f.p.y + 8.5)
@@ -751,7 +844,7 @@ fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
                 // edge does not appear as an abrupt 32 m square.
                 m.tinted_quad(corners, corners.map(terrain_colour));
             }
-            if wet || near || d < width(f) + 18. || d > 720. {
+            if wet || near || rail < width(f) + 18. || d > 720. {
                 continue;
             }
             // Keep fields open. Gather low shrubs and grass at a few
@@ -831,7 +924,7 @@ fn building_axes(yaw: f32) -> (Vec3, Vec3) {
 }
 
 fn building(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
-    building_with_clearance(m, land, row, None);
+    building_with_clearance(m, land, row, None, City::default());
 }
 
 fn building_with_clearance(
@@ -839,19 +932,20 @@ fn building_with_clearance(
     land: &Land,
     row: &[f32; 8],
     west: Option<&seongsu_blocks::Clearance>,
+    city: City,
 ) {
     if yeoju::hall(m, land, row) {
         return;
     }
     let [x, z, w, l, yaw, h, kind, floors] = *row;
-    let (f, d) = land.nearest(x, z);
-    if f.tunnel && d < 40. {
+    let (f, rail, d) = city.distances(land, x, z);
+    if f.tunnel && rail < 40. {
         return;
     }
     if d > 1210. || w < 2. || l < 2. || w.max(l) > 210. {
         return;
     }
-    if west.is_none() && d < width(f) + w.hypot(l) * 0.5 + 3. {
+    if west.is_none() && rail < width(f) + w.hypot(l) * 0.5 + 3. {
         return;
     }
     let seed = hash(x as i32, z as i32);
@@ -864,7 +958,7 @@ fn building_with_clearance(
     } else {
         5. + (seed % 6) as f32 * 2.7
     };
-    if (d > 490. && h < 24.) || (d > 910. && h < 55.) || land.water(x, z) {
+    if !distant_city::detailed(d, h) || land.water(x, z) {
         return;
     }
     let ground = land.ground(x, z);
@@ -914,8 +1008,9 @@ fn building_with_clearance(
     let facade = facades::Facade::new(style, h, floors, tone, seed);
     let mut retail =
         kind != 1. && kind != 3. && h > 5. && h <= 26. && w * l >= 115. && facade.pitch >= 2.4;
+    let observer = city.eye.unwrap_or_else(|| axis(f));
     for (outward, depth, span) in [(right, w, l), (-right, w, l), (fwd, l, w), (-fwd, l, w)] {
-        let facing = outward.dot(axis(f) - base);
+        let facing = outward.dot(observer - base);
         // A wall seen end-on at the nearest sample is visible on approach
         // and departure. Give these oblique faces the cheaper ribbon mesh.
         if facing < -0.45 * d {
@@ -947,7 +1042,12 @@ fn building_with_clearance(
     }
 }
 
+#[cfg(test)]
 fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
+    city_road(m, land, row, City::default());
+}
+
+fn city_road(m: &mut Mesh, land: &Land, row: &[f32; 16], city: City) {
     let mut row = *row;
     let boulevard = land.campus.is_some()
         && (5700.0..5850.).contains(&row[0])
@@ -985,14 +1085,14 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
         lift_b,
     ] = row;
     let (cx, cz) = ((x + u) * 0.5, (z + v) * 0.5);
-    let (rail, dist) = land.nearest(cx, cz);
+    let (rail, clearance, dist) = city.distances(land, cx, cz);
     let len = (x - u).hypot(z - v);
     if dist > 405. || w < 2. || len < 1. || dist > 210. && w < 8. {
         return;
     }
     if land.atlas.river.wet(cx, cz) {
         // The integrated road/rail bridge has its own upper deck.
-        if dist < 48. || bridge == 0. {
+        if clearance < 48. || bridge == 0. {
             return;
         }
     } else if bridge == 0. && land.water(cx, cz) {
@@ -1001,11 +1101,11 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
     let gap = width(rail) + w * 0.5;
     // The midpoint test uses the full segment envelope, including its
     // half length. Portal approaches must not inherit a hidden road deck.
-    if !boulevard && rail.tunnel && dist < gap + len * 0.5 + 5. {
+    if !boulevard && rail.tunnel && clearance < gap + len * 0.5 + 5. {
         return;
     }
     let along = (rail.f.x * (u - x) + rail.f.z * (v - z)).abs() / len;
-    if dist < gap + 4. && along > 0.78 && !land.raised(rail) {
+    if clearance < gap + 4. && along > 0.78 && !land.raised(rail) {
         return;
     }
     let edge = |x: f32, z: f32, lift: f32| {
@@ -1015,7 +1115,7 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
             y += lift.max(35.) * 0.1
         }
         let (track, d) = land.nearest(x, z);
-        if d < gap + 30. {
+        if !city.buried && d < gap + 30. {
             if land.raised(track) && g < track.p.y - 6. {
                 y = y.min(track.p.y - 6.5);
             } else if bridge != 0. {
@@ -1032,7 +1132,8 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
         (edge(x, z, lift_a), edge(u, v, lift_b))
     };
     let mid = (a + b) * 0.5;
-    if !boulevard && dist < gap + len * 0.5 && mid.y < rail.p.y + 7.5 && mid.y > rail.p.y - 5.5 {
+    if !boulevard && clearance < gap + len * 0.5 && mid.y < rail.p.y + 7.5 && mid.y > rail.p.y - 5.5
+    {
         return;
     }
     let right = (b - a).cross(Vec3::Y).normalize();
@@ -1086,7 +1187,7 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
         }
     }
     let seed = hash(cx as i32, cz as i32);
-    if seed % 4 == 0 && len > 13. && dist > gap + 3. {
+    if seed % 4 == 0 && len > 13. && clearance > gap + 3. {
         let bus = seed % 20 == 0 && len > 17. && w > 7.;
         let p = mid + right * (w * 0.5 - w / (2. * n as f32));
         let c = if bus {
@@ -1266,17 +1367,27 @@ fn sidetrack(m: &mut Mesh, land: &Land, row: &[f32; 4]) {
     m.beam(a + h, a + h + Vec3::Y, 0.035, 0.035, 0x514937);
 }
 
-fn landscape(m: &mut Mesh, land: &Land, route: &Route) {
+fn landscape(m: &mut Mesh, land: &Land, route: &Route, city: City) {
     let mut lo = Vec3::splat(f32::MAX);
     let mut hi = Vec3::splat(f32::MIN);
     for f in &land.samples {
         lo = lo.min(f.p);
         hi = hi.max(f.p);
     }
+    if let Some(eye) = city.eye {
+        lo = eye;
+        hi = eye;
+    }
     horizon(m, land.atlas, lo, hi);
-    distant_city::build(m, land, lo, hi);
+    distant_city::build(m, land, lo, hi, city);
     yeouido::skyline(m, land, lo, hi);
-    terrain(m, land, lo - Vec3::splat(1460.), hi + Vec3::splat(1460.));
+    city_terrain(
+        m,
+        land,
+        lo - Vec3::splat(1460.),
+        hi + Vec3::splat(1460.),
+        city,
+    );
     if let Some(hill) = &land.campus {
         hill.landscape(m);
     }
@@ -1292,7 +1403,7 @@ fn landscape(m: &mut Mesh, land: &Land, route: &Route) {
     let west = seongsu_blocks::Clearance::new(route, lo, hi);
     if let Some(west) = &west {
         for row in &seongsu_blocks::WORKSHOPS {
-            building_with_clearance(m, land, row, Some(west));
+            building_with_clearance(m, land, row, Some(west), city);
         }
     }
     for i in x0 - 5..=x1 + 5 {
@@ -1303,7 +1414,7 @@ fn landscape(m: &mut Mesh, land: &Land, route: &Route) {
                     if let Some(west) = &west
                         && seongsu_blocks::contains(row.0[0], row.0[1])
                     {
-                        building_with_clearance(m, land, &row.0, Some(west));
+                        building_with_clearance(m, land, &row.0, Some(west), city);
                         continue;
                     }
                     if yeouido::replaces(&row.0)
@@ -1311,12 +1422,16 @@ fn landscape(m: &mut Mesh, land: &Land, route: &Route) {
                     {
                         continue;
                     }
-                    shopfronts::draw_block(m, land, &row.0);
+                    if city.eye.is_some() {
+                        building_with_clearance(m, land, &row.0, None, city);
+                    } else {
+                        shopfronts::draw_block(m, land, &row.0);
+                    }
                 }
             }
             if let Some(roads) = land.atlas.roads.get(&key) {
                 for row in roads {
-                    road(m, land, &row.0);
+                    city_road(m, land, &row.0, city);
                 }
             }
             if let Some(yards) = land.atlas.yards.get(&key) {
@@ -3513,7 +3628,7 @@ fn marker(m: &mut Mesh, f: Frame, code: &str) {
     block(m, f, [x, 2.48, 0.], [0.38, 0.28, 0.14], 0xe1dfce);
 }
 
-pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) -> Vec<usize> {
+pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3>) -> Vec<usize> {
     let mut moving = Vec::new();
     static MAP: OnceLock<Atlas> = OnceLock::new();
     if !start.is_finite() || !end.is_finite() || end <= start {
@@ -3575,8 +3690,18 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) -> Vec<usize> {
     {
         land.campus = Some(hanyang::Hill::new(|x, z| land.coarse_ground(x, z)));
     }
+    if surface || eye.is_some() {
+        landscape(
+            m,
+            &land,
+            route,
+            City {
+                eye,
+                buried: !surface,
+            },
+        );
+    }
     if surface {
-        landscape(m, &land, route);
         kj_hoeryong_city_hall::build(m, route, &land, start, end);
         noryangjin_market::build(m, route, &land);
         ttukseom::build(m, &land);

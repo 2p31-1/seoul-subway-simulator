@@ -73,6 +73,8 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 - 마우스를 드래그하지 않고 시선을 돌립니다. **W/S**는 전후, **A/D**는 좌우, **Space 또는 E**는 상승, **Shift 또는 Q**는 하강입니다. 이 키들은 두 시점에서 노치나 문을 조작하지 않습니다.
 - 휠이나 `=` / `-`(숫자패드 `+` / `-`)로 시야각 대신 이동 속도(1~180m/s)를 조절합니다. **R**은 열차 근처의 드론 위치에서 현재 모드를 다시 시작합니다.
 
+선로에서 수평으로 64m 넘게 떨어지거나 지하 선로의 터널 밖으로 나가면 카메라를 중심으로 지형·건물·도로를 표시합니다. 이때 수평 이동이 80m를 넘으면 다음 풍경을 미리 준비합니다. 일시정지 중에도 풍경은 갱신되지만 열차와 출입문, 보행자의 움직임은 멈춰 있습니다.
+
 ### 노선도
 
 **G**를 누르면 지형 위에 노선과 역, 환승역, 선택한 계통의 방향을 표시합니다. 운전 중에는 열차 위치도 표시하며, 지도를 열어 둔 동안 운행은 멈춥니다.
@@ -237,10 +239,12 @@ cd native/metal
 ./scripts/check-station-details.sh
 ./scripts/check-realism.sh
 ./scripts/check-fleet.sh K2 Ko
+cargo test --release --locked metal_flight -- --ignored --nocapture
 ```
 
 | 명령 | 검사 대상과 출력 위치 |
 | --- | --- |
+| `metal_flight` | 건대입구에서 약 700m, 공덕에서 약 1.8km 떨어진 상공으로 이동해 지상 밝기와 건물 표시를 확인합니다. 추가로 110m 이동한 뒤 비동기 갱신과 일시정지 상태 유지, 열차 복귀를 검사합니다(`target/check/flight/`). |
 | `check.sh` | 단위 시험, 출시 빌드, 38개 계통의 정방향 주간·역방향 야간 76장(`target/check/routes/`)과 대표 시점(`target/check/`). 실제 창 검사도 하려면 `WINDOW_TEST=1 ./scripts/check.sh` |
 | `check-station-details.sh` | 11시·22시 화면 **총 114장**. `target/check/station-details/`에 기존 26장(9호선 급행 선유도 통과 전방 포함), 그 아래 `batch2/`에 양방향 88장(승강장 80장과 범골 운동장 8장) |
 | `scripts/check-station-k123.sh` | 1~3호선 14곳의 11시·22시 양방향 승강장 화면 **총 88장**(K1·K1S·K1D 합계 48장, K2 20장, K2S 4장, K3 16장). `batch2/`와 별도로 `target/check/kgroup/`에 저장 |

@@ -36,6 +36,15 @@ struct Camera {
     coach_inverse: Mat4,
     cabin_riders: [f32; 4],
 }
+// The route projection finds the correct portal even at crossings. A
+// detached eye can also leave the bore through its roof or either wall.
+fn outside_bore(eye: Vec3, rail: Vec3) -> f32 {
+    let delta = eye - rail;
+    ((delta.y - 6.) / 3.)
+        .max((delta.with_y(0.).length() - 16.) / 24.)
+        .clamp(0., 1.)
+}
+
 fn camera(d: &Drive, r: &Route, aspect: f32, capture_distance: Option<f32>) -> Camera {
     let (eye, direction, up) = d.camera(r);
     let fov = d.fov.to_radians();
@@ -92,7 +101,8 @@ fn camera(d: &Drive, r: &Route, aspect: f32, capture_distance: Option<f32>) -> C
         let t = grid - grid.floor();
         (weight(0) * (1. - t) + weight(1) * t) * (0.43 + 0.57 * (nearest / 30.).clamp(0., 1.))
     };
-    // Anchor the solar projection to texels so slow movements don't cause flickering shadows.
+    let open_air = capture_distance.map_or(0., |at| outside_bore(eye, r.sample(at).p));
+    let tunnel = tunnel * (1. - open_air);
     // Approximate Seoul at the equinox. One light vector drives both the
     // shadow pass and the sky, from east through south to west.
     let hour = (d.clock as f32 / 3600. - 12.) * std::f32::consts::PI / 12.;
@@ -100,7 +110,7 @@ fn camera(d: &Drive, r: &Route, aspect: f32, capture_distance: Option<f32>) -> C
     // at the same position use the same exposure. Never expose the HUD.
     let platform_depth = stop.length * 0.5 - (eye - centre).dot(frame.f).abs();
     let covered = if campus && eye.y < centre.y + 7. {
-        ((platform_depth + 5.) / 21.).clamp(0., 1.)
+        ((platform_depth + 5.) / 21.).clamp(0., 1.) * (1. - open_air)
     } else {
         0.
     };
@@ -227,6 +237,7 @@ impl Shape {
 struct Scene {
     route: usize,
     centre: f32,
+    focus: Option<Vec3>,
     land: Shape,
     doors: scenery::DoorMotion,
     screens: Vec<Screen>,
@@ -239,7 +250,7 @@ struct Scene {
     leaves: leaves::Leaves,
     freight: Option<freight::Freight>,
     pans: Vec<Option<(f32, Shape)>>,
-    stream: Option<mpsc::Receiver<(f32, Landscape)>>,
+    stream: Option<mpsc::Receiver<Landscape>>,
 }
 struct Screen {
     stop: usize,
@@ -247,6 +258,8 @@ struct Screen {
     leaves: Shape,
 }
 struct Landscape {
+    centre: f32,
+    focus: Option<Vec3>,
     mesh: Mesh,
     leaves: Vec<(usize, Mesh)>,
 }
@@ -278,13 +291,14 @@ impl Landscape {
         (Shape::upload(device, self.mesh), screens, seats, walkers)
     }
 }
-fn landscape(r: &Route, centre: f32) -> Landscape {
+fn landscape(r: &Route, centre: f32, focus: Option<Vec3>) -> Landscape {
     let mut mesh = Mesh::default();
     let stops = scenery::build(
         &mut mesh,
         r,
         (centre - 780.).max(-230.),
         (centre + 1420.).min(r.length + 230.),
+        focus,
     );
     let leaves = stops
         .into_iter()
@@ -294,11 +308,25 @@ fn landscape(r: &Route, centre: f32) -> Landscape {
             (index, m)
         })
         .collect();
-    Landscape { mesh, leaves }
+    Landscape {
+        centre,
+        focus,
+        mesh,
+        leaves,
+    }
 }
+
+fn focus_shift(a: Option<Vec3>, b: Option<Vec3>) -> f32 {
+    match (a, b) {
+        (Some(a), Some(b)) => a.distance(b),
+        (None, None) => 0.,
+        _ => f32::INFINITY,
+    }
+}
+
 impl Scene {
-    fn build(device: &g::Device, key: usize, r: &Route, centre: f32) -> Self {
-        let geometry = landscape(r, centre);
+    fn build(device: &g::Device, key: usize, r: &Route, centre: f32, focus: Option<Vec3>) -> Self {
+        let geometry = landscape(r, centre, focus);
         let mut cab = Mesh::default();
         let mut nose = Mesh::default();
         let mut trailer = Mesh::default();
@@ -319,6 +347,7 @@ impl Scene {
         Self {
             route: key,
             centre,
+            focus,
             seats,
             walkers,
             land,
@@ -359,24 +388,63 @@ impl Scene {
             screen.leaves.draw(pass, 0);
         }
     }
-    fn update(&mut self, device: &g::Device, routes: &Arc<Vec<Route>>, centre: f32) {
-        if let Some(rx) = &self.stream {
+    fn update(
+        &mut self,
+        device: &g::Device,
+        routes: &Arc<Vec<Route>>,
+        centre: f32,
+        focus: Option<Vec3>,
+        redraw: Option<impl FnOnce() + Send + 'static>,
+    ) {
+        // Stay inside the 100 m facade / 210 m minor road LOD bands.
+        // Keep the existing track prefetch and teleport distances.
+        const PREFETCH: f32 = 80.;
+        let shift = focus_shift(self.focus, focus);
+        let along = (self.centre - centre).abs();
+        // Keep the train and door state even on a teleport. A still capture
+        // cannot wait for a later frame to pick up the requested city.
+        let ready = if along > 650.
+            || shift > 300.
+            || redraw.is_none() && (shift > PREFETCH || along > 380.)
+        {
+            self.stream = None;
+            Some(landscape(&routes[self.route], centre, focus))
+        } else if let Some(rx) = &self.stream {
             match rx.try_recv() {
-                Ok((at, mesh)) => {
-                    (self.land, self.screens, self.seats, self.walkers) = mesh.upload(device);
-                    self.centre = at;
+                Ok(mesh) => {
                     self.stream = None;
+                    // The pilot may have turned back while building.
+                    let error =
+                        |at: f32, offset: f32| ((at - centre).abs() / 380.).max(offset / PREFETCH);
+                    (error(mesh.centre, focus_shift(mesh.focus, focus)) < error(self.centre, shift))
+                        .then_some(mesh)
                 }
                 Err(mpsc::TryRecvError::Empty) => return,
-                Err(mpsc::TryRecvError::Disconnected) => self.stream = None,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.stream = None;
+                    None
+                }
             }
+        } else {
+            None
+        };
+        if let Some(mesh) = ready {
+            self.centre = mesh.centre;
+            self.focus = mesh.focus;
+            (self.land, self.screens, self.seats, self.walkers) = mesh.upload(device);
         }
-        if (self.centre - centre).abs() > 380. {
+        if let Some(redraw) = redraw
+            && ((self.centre - centre).abs() > 380. || focus_shift(self.focus, focus) > PREFETCH)
+        {
             let (tx, rx) = mpsc::sync_channel(1);
             let key = self.route;
             let runs = routes.clone();
             std::thread::spawn(move || {
-                let _ = tx.send((centre, landscape(&runs[key], centre)));
+                // An idle or paused window may already be in ControlFlow::Wait.
+                // Wake once after publishing, never poll it at display rate.
+                if tx.send(landscape(&runs[key], centre, focus)).is_ok() {
+                    redraw();
+                }
             });
             self.stream = Some(rx);
         }
@@ -1173,26 +1241,26 @@ impl Renderer {
         let position = d.position as f32;
         let capture_distance = d.capture_distance(route);
         let centre = capture_distance.unwrap_or(position);
-        if self
-            .scene
-            .as_ref()
-            .is_none_or(|s| s.route != key || (s.centre - centre).abs() > 650.)
-        {
-            // A detached camera can reload the landscape while the train
-            // is frozen halfway through a door cycle.
-            let doors = self
-                .scene
-                .take()
-                .filter(|s| s.route == key)
-                .map(|s| s.doors)
-                .unwrap_or_default();
-            let mut scene = Scene::build(&self.device, key, route, centre);
-            scene.doors = doors;
-            self.scene = Some(scene);
+        let focus = d.detached_eye().and_then(|eye| {
+            let rail = route.sample(centre);
+            let lateral = (eye - rail.p).with_y(0.).length();
+            (lateral > 64. || rail.tunnel && outside_bore(eye, rail.p) > 0.)
+                .then_some(eye.with_y(0.))
+        });
+        if self.scene.as_ref().is_none_or(|s| s.route != key) {
+            self.scene = Some(Scene::build(&self.device, key, route, centre, focus));
             self.last_ui = None;
         }
         let scene = self.scene.as_mut().unwrap();
-        scene.update(&self.device, runs, centre);
+        let redraw = window.map(|w| {
+            let weak = Arc::downgrade(w);
+            move || {
+                if let Some(window) = weak.upgrade() {
+                    window.request_redraw();
+                }
+            }
+        });
+        scene.update(&self.device, runs, centre, focus, redraw);
         scene.doors.update(d, route);
         scene
             .leaves
@@ -1633,6 +1701,170 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires Metal and the public scenery data"]
+    fn metal_flight() {
+        let out = Path::new("target/check/flight");
+        std::fs::create_dir_all(out).unwrap();
+        let runs = Arc::new(Route::catalog());
+        let mut renderer = Renderer::new(None, 640, 360);
+        for (code, station, target) in [
+            ("K2", "212", Vec3::new(8416., 90., 2230.)),
+            ("K5", "529", Vec3::new(-3905., 90., 1489.)),
+        ] {
+            let key = runs
+                .iter()
+                .position(|r| r.code == code && r.dir == 1)
+                .unwrap();
+            let route = &runs[key];
+            let index = route.stops.iter().position(|s| s.code == station).unwrap();
+            let stop = &route.stops[index];
+            let mut d = Drive::new(stop);
+            d.start_time(720);
+            d.hud = false;
+            d.toggle_doors(route);
+            let cab = out.join(format!("{code}-cab.png"));
+            renderer.draw(&runs, key, &d, (key, index), Some(&cab), None);
+            let attached = renderer.scene.as_ref().unwrap().land.n;
+            d.toggle_doors(route);
+            let closing = out.join(format!("{code}-closing.png"));
+            renderer.draw(&runs, key, &d, (key, index), Some(&closing), None);
+            d.advance(route, 0.4);
+            d.select_camera(route, 6);
+            let near = d.camera(route).0.with_y(90.);
+            for (label, eye) in [("near", near), ("far", target)] {
+                d.look(-d.yaw, -d.pitch - 1.2);
+                let delta = eye - d.camera(route).0;
+                d.fly(
+                    route,
+                    delta * Vec3::new(1., 1., -1.),
+                    delta.length() / d.flight_speed().unwrap(),
+                );
+                if label == "far" {
+                    d.select_camera(route, 7);
+                    d.advance(route, 5.);
+                }
+                let at = d.capture_distance(route);
+                let cam = camera(&d, route, 16. / 9., at);
+                let path = out.join(format!("{code}-{label}.png"));
+                let start = std::time::Instant::now();
+                renderer.draw(&runs, key, &d, (key, index), Some(&path), None);
+                let scene = renderer.scene.as_ref().unwrap();
+                println!(
+                    "{code}-{label}: eye {:?}, rail {:?}, light {}, triangles {}, {:?}",
+                    cam.eye,
+                    at,
+                    cam.mode[1],
+                    scene.land.n / 3,
+                    start.elapsed()
+                );
+                assert_eq!(cam.mode[1], 0.);
+                assert_eq!(d.nearby(route).unwrap().code, station);
+                assert!((scene.doors.at(stop.d) - 0.5).abs() < 1e-4);
+                if label == "far" || code == "K5" {
+                    assert!(scene.focus.unwrap().distance(eye.with_y(0.)) < 0.01);
+                }
+                if code == "K5" {
+                    assert!(scene.land.n > attached);
+                }
+                // Catch the solid sky/ground frame, not just a successful upload.
+                let mut png =
+                    png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path).unwrap()))
+                        .read_info()
+                        .unwrap();
+                let mut bytes = vec![0; png.output_buffer_size().unwrap()];
+                png.next_frame(&mut bytes).unwrap();
+                let mut luma = [0usize; 256];
+                for pixel in bytes.chunks_exact(4) {
+                    luma[pixel[1] as usize] += 1;
+                }
+                assert!(luma.iter().filter(|&&n| n > 100).count() > 40);
+                d.paused = true;
+            }
+            // A new heading or altitude does not rebuild the same XZ tile.
+            let old = renderer.scene.as_ref().unwrap().land.v.clone();
+            d.look(1., 0.4);
+            d.fly(route, Vec3::Y, 0.5);
+            let path = out.join(format!("{code}-turn.png"));
+            let start = Instant::now();
+            renderer.draw(&runs, key, &d, (key, index), Some(&path), None);
+            let scene = renderer.scene.as_ref().unwrap();
+            println!("{code} cached draw with PNG: {:?}", start.elapsed());
+            assert_eq!(scene.land.v, old);
+            assert!(scene.stream.is_none());
+            // Move one prefetch interval, release the keys and let the
+            // event loop sleep until the worker signals completion.
+            let frozen = (d.clock, d.position);
+            d.fly(route, Vec3::X, 110. / d.flight_speed().unwrap());
+            let eye = d.camera(route).0.with_y(0.);
+            let at = d.capture_distance(route).unwrap();
+            let scene = renderer.scene.as_mut().unwrap();
+            let (tx, rx) = mpsc::channel();
+            let started = Instant::now();
+            scene.update(
+                &renderer.device,
+                &runs,
+                at,
+                Some(eye),
+                Some(move || tx.send(()).unwrap()),
+            );
+            assert_eq!(scene.land.v, old);
+            rx.recv_timeout(Duration::from_secs(30)).unwrap();
+            println!("{code} async landscape CPU: {:?}", started.elapsed());
+            scene.update(
+                &renderer.device,
+                &runs,
+                at,
+                Some(eye),
+                Some(|| panic!("redundant stream")),
+            );
+            assert_eq!(scene.focus, Some(eye));
+            assert_ne!(scene.land.v, old);
+            assert!(scene.stream.is_none());
+            let path = out.join(format!("{code}-paused.png"));
+            renderer.draw(&runs, key, &d, (key, index), Some(&path), None);
+            assert_eq!((d.clock, d.position), frozen);
+            assert!((renderer.scene.as_ref().unwrap().doors.opening() - 0.5).abs() < 1e-4);
+            d.paused = false;
+            d.advance(route, 0.4);
+            d.select_camera(route, 0);
+            let path = out.join(format!("{code}-return.png"));
+            renderer.draw(&runs, key, &d, (key, index), Some(&path), None);
+            let scene = renderer.scene.as_ref().unwrap();
+            assert_eq!(scene.land.n, attached);
+            assert_eq!(scene.doors.opening(), 0.);
+            assert!(scene.focus.is_none());
+        }
+    }
+
+    #[test]
+    fn tunnel_light_follows_detached_eye_not_train() {
+        let runs = Route::catalog();
+        for route in runs.iter().filter(|r| r.code == "K5") {
+            let stop = route.stops.iter().find(|s| s.code == "529").unwrap();
+            let mut drive = Drive::new(stop);
+            let tunnel = |d: &Drive| camera(d, route, 1., d.capture_distance(route)).mode[1];
+            let cab = tunnel(&drive);
+            assert!(cab > 0.4);
+            drive.select_camera(route, 7);
+            let at = drive.capture_distance(route);
+            assert!(tunnel(&drive) > 0.4);
+            let mut last = tunnel(&drive);
+            for _ in 0..32 {
+                drive.fly(route, Vec3::Y, 0.01);
+                assert_eq!(drive.capture_distance(route), at);
+                let weight = tunnel(&drive);
+                assert!(weight <= last && last - weight < 0.12);
+                last = weight;
+            }
+            assert_eq!(last, 0.);
+            drive.fly(route, Vec3::NEG_Y, 0.32);
+            assert!(tunnel(&drive) > 0.4);
+            drive.select_camera(route, 0);
+            assert_eq!(tunnel(&drive), cab);
+        }
+    }
 
     #[test]
     fn campus_exposure_follows_the_camera_in_both_directions() {
