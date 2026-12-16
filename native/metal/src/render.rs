@@ -405,6 +405,8 @@ struct Targets {
     msaa: g::TextureView,
     frame: g::TextureView,
     inputs: g::BindGroup,
+    panel: g::Texture,
+    overlay_inputs: g::BindGroup,
 }
 pub struct Renderer {
     instance: g::Instance,
@@ -440,7 +442,7 @@ pub struct Renderer {
     shadow_read: g::BindGroup,
     scene: Option<Scene>,
     hud: hud::Canvas,
-    panel: g::Texture,
+    scale_factor: f64,
     last_ui: Option<Instant>,
 }
 impl Renderer {
@@ -449,6 +451,7 @@ impl Renderer {
         w: u32,
         h: u32,
         film: &g::RenderPipeline,
+        overlay: &g::RenderPipeline,
         projection: &g::Buffer,
     ) -> Targets {
         let render = g::TextureUsages::RENDER_ATTACHMENT;
@@ -486,14 +489,34 @@ impl Renderer {
                 },
             ],
         });
+        let panel = texture(
+            device,
+            w,
+            h,
+            g::TextureFormat::Rgba8UnormSrgb,
+            g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
+            1,
+        );
+        let overlay_inputs = device.create_bind_group(&g::BindGroupDescriptor {
+            label: Some("HUD input"),
+            layout: &overlay.get_bind_group_layout(0),
+            entries: &[g::BindGroupEntry {
+                binding: 1,
+                resource: g::BindingResource::TextureView(&panel.create_view(&Default::default())),
+            }],
+        });
         Targets {
             depth,
             msaa,
             frame,
             inputs,
+            panel,
+            overlay_inputs,
         }
     }
     pub fn new(window: Option<Arc<Window>>, width: u32, height: u32) -> Self {
+        let scale_factor = window.as_ref().map_or(1.0, |w| w.scale_factor());
+        let (width, height) = (width.max(1), height.max(1));
         let mut desc = g::InstanceDescriptor::new_without_display_handle();
         desc.backends = g::Backends::METAL;
         let instance = g::Instance::new(desc);
@@ -557,7 +580,6 @@ impl Renderer {
             usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let targets = Self::targets(&device, width, height, &film, &projection);
         let layout = device.create_bind_group_layout(&g::BindGroupLayoutDescriptor {
             label: None,
             entries: &[
@@ -568,16 +590,6 @@ impl Renderer {
                         ty: g::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
                         min_binding_size: None,
-                    },
-                    count: None,
-                },
-                g::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: g::ShaderStages::FRAGMENT,
-                    ty: g::BindingType::Texture {
-                        sample_type: g::TextureSampleType::Float { filterable: true },
-                        view_dimension: g::TextureViewDimension::D2,
-                        multisampled: false,
                     },
                     count: None,
                 },
@@ -639,14 +651,6 @@ impl Renderer {
             64 * (32 + commuters::MAX_RIDERS as u64 + freight::CARS as u64),
         );
         let crowd = commuters::Crowd::new(&device);
-        let panel = texture(
-            &device,
-            hud::W as u32,
-            hud::H as u32,
-            g::TextureFormat::Rgba8UnormSrgb,
-            g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
-            1,
-        );
         let leaves = canopy(&device, &queue);
         let environment = device
             .create_texture_with_data(
@@ -699,7 +703,6 @@ impl Renderer {
             anisotropy_clamp: 4,
             ..Default::default()
         });
-        let panel_view = panel.create_view(&Default::default());
         let sampler = device.create_sampler(&g::SamplerDescriptor {
             mag_filter: g::FilterMode::Linear,
             min_filter: g::FilterMode::Linear,
@@ -728,10 +731,6 @@ impl Renderer {
                 g::BindGroupEntry {
                     binding: 3,
                     resource: g::BindingResource::TextureView(&leaves),
-                },
-                g::BindGroupEntry {
-                    binding: 1,
-                    resource: g::BindingResource::TextureView(&panel_view),
                 },
                 g::BindGroupEntry {
                     binding: 2,
@@ -943,11 +942,11 @@ impl Renderer {
             let geometry = matches!(entry, "shade" | "glass") || reflection;
             device.create_render_pipeline(&g::RenderPipelineDescriptor {
                 label: Some(entry),
-                layout: Some(if matches!(entry, "shade" | "glass") {
-                    &sunlight
-                } else {
-                    &common
-                }),
+                layout: match entry {
+                    "overlay" => None,
+                    "shade" | "glass" => Some(&sunlight),
+                    _ => Some(&common),
+                },
                 vertex: g::VertexState {
                     module: &shader,
                     entry_point: Some(match entry {
@@ -998,6 +997,7 @@ impl Renderer {
         let glass = pipeline("glass");
         let mirror = pipeline("mirror");
         let door_mirror = pipeline("door_mirror");
+        let targets = Self::targets(&device, width, height, &film, &overlay, &projection);
         Self {
             instance,
             surface,
@@ -1031,8 +1031,8 @@ impl Renderer {
             shadow_pipeline,
             shadow_read,
             scene: None,
-            hud: hud::Canvas::new(),
-            panel,
+            hud: hud::Canvas::new(width, height, scale_factor),
+            scale_factor,
             last_ui: None,
         }
     }
@@ -1042,19 +1042,33 @@ impl Renderer {
     pub fn has_waiting_passengers(&self) -> bool {
         self.crowd.visible()
     }
-    pub fn resize(&mut self, width: u32, height: u32) {
+    pub fn resize(&mut self, width: u32, height: u32, scale_factor: f64) {
         if width == 0 || height == 0 {
             return;
         }
-        self.width = width;
-        self.height = height;
+        let resized = (self.width, self.height) != (width, height);
         if let (Some(surface), Some(cfg)) = (&self.surface, &mut self.config) {
             cfg.width = width;
             cfg.height = height;
             surface.configure(&self.device, cfg);
         }
-        self.targets = Self::targets(&self.device, width, height, &self.film, &self.projection);
-        self.last_ui = None;
+        if resized {
+            self.width = width;
+            self.height = height;
+            self.targets = Self::targets(
+                &self.device,
+                width,
+                height,
+                &self.film,
+                &self.overlay,
+                &self.projection,
+            );
+        }
+        if resized || self.scale_factor != scale_factor {
+            self.scale_factor = scale_factor;
+            self.hud = hud::Canvas::new(width, height, scale_factor);
+            self.invalidate_ui();
+        }
     }
 
     pub fn draw(
@@ -1162,6 +1176,7 @@ impl Renderer {
                 &route.code,
                 position,
                 route,
+                d.instruments,
             );
             Some(Shape::upload(&self.device, m))
         } else {
@@ -1174,14 +1189,14 @@ impl Renderer {
         {
             self.hud.update(d, route, &runs[selection.0], selection.1);
             self.queue.write_texture(
-                self.panel.as_image_copy(),
+                self.targets.panel.as_image_copy(),
                 &self.hud.pixels,
                 g::TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(hud::W as u32 * 4),
+                    bytes_per_row: Some(self.width * 4),
                     rows_per_image: None,
                 },
-                self.panel.size(),
+                self.targets.panel.size(),
             );
             self.last_ui = Some(Instant::now());
         }
@@ -1204,7 +1219,7 @@ impl Renderer {
                                 .expect("Metal surface"),
                         );
                     }
-                    self.resize(self.width, self.height);
+                    self.resize(self.width, self.height, self.scale_factor);
                     if let Some(w) = window {
                         w.request_redraw()
                     }
@@ -1419,7 +1434,7 @@ impl Renderer {
             pass.set_bind_group(0, &self.targets.inputs, &[]);
             pass.draw(0..3, 0..1);
             pass.set_pipeline(&self.overlay);
-            pass.set_bind_group(0, &self.bindings, &[]);
+            pass.set_bind_group(0, &self.targets.overlay_inputs, &[]);
             pass.draw(0..3, 0..1);
         }
         if let Some(frame) = surface {
@@ -1508,6 +1523,45 @@ mod tests {
             let cam = camera(&drive, r, 16. / 9., anchor);
             assert_eq!(cam.platform[3], r.dir as f32);
             assert!(Vec3::from_slice(&cam.lamp).distance(eye) > 1000.);
+        }
+    }
+
+    #[test]
+    #[ignore = "set METAL_HUD_CAPTURE_DIR to capture HUD layouts on Metal"]
+    fn metal_hud_captures() {
+        let Some(out) = std::env::var_os("METAL_HUD_CAPTURE_DIR") else {
+            return;
+        };
+        let out = Path::new(&out);
+        std::fs::create_dir_all(out).unwrap();
+        let runs = Arc::new(Route::catalog());
+        let route = &runs[0];
+        let index = route.default_stop;
+        let mut drive = Drive::new(&route.stops[index]);
+        drive.start_time(720);
+        drive.advance(route, 0.8);
+        drive.power(5);
+        drive.advance(route, 22.);
+        let mut renderer = Renderer::new(None, 800, 450);
+        for (width, height, scale) in [
+            (800, 450, 1.0),
+            (1440, 810, 1.0),
+            (2880, 1620, 2.0),
+            (2560, 1080, 1.0),
+        ] {
+            // Exercise a display scale change without a physical resize.
+            renderer.resize(width, height, renderer.scale_factor);
+            renderer.resize(width, height, scale);
+            for mode in ["menu", "help", "driving"] {
+                drive.menu = mode == "menu";
+                drive.help = mode == "help";
+                let file = out.join(format!("{width}x{height}@{scale}x-{mode}.png"));
+                renderer.draw(&runs, 0, &drive, (0, index), Some(&file), None);
+                assert_eq!(renderer.hud.pixels.len(), (width * height * 4) as usize);
+                let reader = std::io::BufReader::new(std::fs::File::open(file).unwrap());
+                let png = png::Decoder::new(reader).read_info().unwrap();
+                assert_eq!(png.info().size(), (width, height));
+            }
         }
     }
 

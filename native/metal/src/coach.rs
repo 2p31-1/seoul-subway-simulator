@@ -7,6 +7,8 @@ use glam::{Vec3, vec3 as v};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 mod accessibility;
 mod bogies;
+mod brakes;
+pub use brakes::BrakeState;
 mod door_trim;
 mod eaves;
 mod end_display;
@@ -490,7 +492,7 @@ fn pressure_face(m: &mut Mesh) {
                     y + 0.034 * a.sin(),
                     0.004,
                     0.006,
-                    &(i / 5).to_string(),
+                    &(if y > 0. { i / 5 * 2 } else { i / 5 }).to_string(),
                     0x303a45,
                 )
             }
@@ -979,8 +981,8 @@ fn cab_hardware(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
     m.box_at(v(0., 1.102, -8.671), v(2.94, 0.096, 2.05), 0x696d70);
 }
 
-/// Only the moving faces and controls are uploaded each frame. The
-/// pressure display is a game approximation of brake demand in 100 kPa.
+/// Only the moving faces and controls are uploaded each frame. The handle
+/// shows the command; pressure, blend and current show the measured response.
 pub fn instruments(
     m: &mut Mesh,
     speed: f32,
@@ -989,6 +991,7 @@ pub fn instruments(
     code: &str,
     distance: f32,
     route: &Route,
+    brakes: BrakeState,
 ) {
     let cars = route.cars;
     let speed = if speed.is_finite() {
@@ -1063,7 +1066,6 @@ pub fn instruments(
     }
     let p = panel(TGIS_X);
     let step = 0.324 / cars as f32;
-    let brake = (-notch).max(0) as f32 / 9.;
     for j in 0..cars {
         let x = -0.162 + step * (j as f32 + 0.5);
         let w = step.min(0.046) - 0.003;
@@ -1080,14 +1082,10 @@ pub fn instruments(
                 );
             }
         }
-        let regen = if !motor(code, cars, j) || notch == -9 {
-            0.
-        } else {
-            (speed / 12.).min(1.) * 0.56
-        };
-        let h = 0.002 + brake * (1. - regen) * 0.047;
+        let powered = motor(code, cars, j);
+        let h = 0.002 + (brakes.car_kpa(powered) / brakes::EMERGENCY) as f32 * 0.047;
         p.rect(m, x, -0.059 + h * 0.5, 0.003, w * 0.67, h, AMBER);
-        if motor(code, cars, j) {
+        if powered {
             p.rect(
                 m,
                 x,
@@ -1095,7 +1093,7 @@ pub fn instruments(
                 0.003,
                 w - 0.002,
                 0.011,
-                if regen * brake > 0. {
+                if brakes.regen > 0.001 {
                     GREEN
                 } else {
                     LIGHT | 0x506273
@@ -1104,14 +1102,24 @@ pub fn instruments(
         }
     }
     let p = panel(AIR_X);
-    pointer(m, p, -0.044, 0.07, 0.006, gauge_angle(89.), 0.047, 0xc32928);
+    // MR spans 0–12 and BC 0–6 in units of 100 kPa.
+    pointer(
+        m,
+        p,
+        -0.044,
+        0.07,
+        0.006,
+        gauge_angle(brakes.reservoir_kpa as f32 / 10.),
+        0.047,
+        0xc32928,
+    );
     pointer(
         m,
         p,
         -0.044,
         -0.061,
         0.006,
-        gauge_angle(brake * 86.),
+        gauge_angle(brakes.cylinder_kpa as f32 / 5.),
         0.047,
         BLACK,
     );
@@ -1122,7 +1130,7 @@ pub fn instruments(
         0.,
         0.004,
         0.022,
-        &format!("{}", notch * 83),
+        &brakes.amps().to_string(),
         LIGHT | 0xfd513a,
     );
     p.text(m, 0.068, -0.087, 0.004, 0.022, "100", LIGHT | 0xfd513a);
@@ -2384,7 +2392,9 @@ mod tests {
                 mesh.glazing.clear();
                 build(&mut mesh, code, r.color, cab, r);
                 if cab {
-                    instruments(&mut mesh, 82., -5, false, code, r.length * 0.5, r);
+                    let mut brakes = BrakeState::default();
+                    brakes.step(-5, 82. / 3.6, 1.);
+                    instruments(&mut mesh, 82., -5, false, code, r.length * 0.5, r, brakes);
                 }
                 let triangles = mesh.indices.len() / 3;
                 // Exterior meshes now include a full walk-in cabin, open

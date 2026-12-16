@@ -108,8 +108,15 @@ impl CaptureCamera {
     }
 }
 
+fn startup_args(mut args: impl Iterator<Item = String>) -> (bool, impl Iterator<Item = String>) {
+    // Finder can prepend a process serial number, not a simulator option.
+    let first = args.find(|arg| !arg.starts_with("-psn_"));
+    (first.is_none(), first.into_iter().chain(args))
+}
+
 fn run() -> Result<(), String> {
-    let mut args = std::env::args().skip(1);
+    let (startup, mut args) = startup_args(std::env::args().skip(1));
+    let mut menu = startup;
     let routes = Arc::new(Route::catalog());
     let mut code = "K3".to_string();
     let mut dir = 1;
@@ -117,7 +124,6 @@ fn run() -> Result<(), String> {
     let mut capture = None;
     let mut camera = CaptureCamera::default();
     let mut frames = None;
-    let mut menu = false;
     let mut hidden = false;
     let mut departure = 720;
     let mut mute = false;
@@ -247,16 +253,22 @@ fn run() -> Result<(), String> {
             return Err("ATO 지원 계통의 출발역에서 정차·문 닫힘·중립 상태로 선택하세요.".into());
         }
     }
-    drive.advance(route, seconds);
+    if seconds > 0. {
+        drive.advance(route, seconds);
+    }
     drive.menu = menu;
-    println!(
-        "{} {} → {}  {:.1}m  {:.1}km/h",
-        route.code,
-        route.stops[index].name,
-        route.stops.last().unwrap().name,
-        drive.position,
-        drive.speed * 3.6
-    );
+    if startup {
+        println!("운행 선택 · 노선, 방향, 출발역을 선택하고 Enter로 운전을 시작하세요.");
+    } else {
+        println!(
+            "{} {} → {}  {:.1}m  {:.1}km/h",
+            route.code,
+            route.stops[index].name,
+            route.stops.last().unwrap().name,
+            drive.position,
+            drive.speed * 3.6
+        );
+    }
     if let Some(path) = capture {
         render::Renderer::new(None, 1440, 810).draw(
             &routes,
@@ -268,13 +280,37 @@ fn run() -> Result<(), String> {
         );
         return Ok(());
     }
-    app::launch(routes, key, index, drive, frames, sampled_traction)
+    app::launch(routes, key, index, drive, frames, sampled_traction, startup)
 }
 
 fn main() {
     if let Err(message) = run() {
         eprintln!("{message}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod startup_tests {
+    use super::startup_args;
+
+    #[test]
+    fn only_unconfigured_launches_default_to_the_selector() {
+        for prefix in [vec![], vec!["-psn_0_12345"]] {
+            for options in [
+                &[][..],
+                &["--route", "K3"],
+                &["--capture", "scene.png"],
+                &["--frames", "2"],
+                &["--menu"],
+                &["--help"],
+            ] {
+                let args = prefix.iter().chain(options).map(|s| s.to_string());
+                let (startup, remaining) = startup_args(args);
+                assert_eq!(startup, options.is_empty());
+                assert!(remaining.eq(options.iter().copied()));
+            }
+        }
     }
 }
 

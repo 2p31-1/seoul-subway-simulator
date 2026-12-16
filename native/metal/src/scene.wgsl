@@ -155,10 +155,7 @@ fn panorama(ray:vec3f,level:f32,indoor:f32)->vec3f{
     return vec4f(color*camera.right.w,1.);
 }
 @fragment fn overlay(v:Full)->@location(0) vec4f{
-    let factor=camera.eye.w*(9./16.);
-    let xy=v.xy*max(vec2f(1.),vec2f(factor,1./factor));
-    let color=textureSample(panel,filtered,xy*vec2f(0.5,-0.5)+0.5);
-    return select(color,vec4f(0.),any(abs(xy)>vec2f(1.)));
+    return textureLoad(panel,vec2i(v.clip.xy),0);
 }
 
 struct Out {

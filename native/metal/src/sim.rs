@@ -41,6 +41,7 @@ pub struct Drive {
     pub position: f64,
     pub speed: f64,
     pub notch: i32,
+    pub instruments: crate::coach::BrakeState,
     pub acceleration: f64,
     pub doors: bool,
     pub auto_doors: bool,
@@ -80,6 +81,7 @@ impl Drive {
             position: stop.d as f64,
             speed: 0.,
             notch: 0,
+            instruments: Default::default(),
             acceleration: 0.,
             doors: false,
             auto_doors: false,
@@ -164,6 +166,7 @@ impl Drive {
         self.speed = 0.;
         self.acceleration = 0.;
         self.notch = 0;
+        self.instruments = Default::default();
         self.doors = self.auto_doors;
         self.dwell = if self.doors { DWELL } else { 0. };
         self.buzzer = if self.doors { 0. } else { BUZZER };
@@ -277,9 +280,10 @@ impl Drive {
         while dt > 0. {
             if self.doors {
                 if !self.auto_doors {
-                    return;
+                    break;
                 }
                 let t = self.dwell.min(dt);
+                self.instruments.step(self.notch, self.speed, t);
                 dt -= t;
                 self.dwell -= t;
                 if self.dwell > 1e-9 {
@@ -289,6 +293,7 @@ impl Drive {
             }
             if self.buzzer > 0. {
                 let t = self.buzzer.min(dt);
+                self.instruments.step(self.notch, self.speed, t);
                 dt -= t;
                 self.buzzer -= t;
                 if self.buzzer > 1e-9 {
@@ -297,7 +302,7 @@ impl Drive {
                 self.buzzer = 0.;
             }
             if dt <= 0. || sign == 0. {
-                return;
+                break;
             }
             let step = dt.min(1. / 120.);
             dt -= step;
@@ -305,6 +310,9 @@ impl Drive {
             if self.ato.is_some() {
                 self.auto_step(r, grade, step);
             }
+            // The pneumatic and electric indications follow the selected notch,
+            // never the other way around: keep the core's jerk and EB response.
+            self.instruments.step(self.notch, self.speed, step);
             if self.speed == 0. && self.notch <= 0 {
                 self.acceleration = 0.;
                 if self.ato.is_some() {
@@ -314,7 +322,7 @@ impl Drive {
                 if self.doors {
                     continue;
                 }
-                return;
+                break;
             }
             let target =
                 rail_core::acceleration(self.speed, grade * sign, r.accel, r.brake, self.notch);
@@ -354,6 +362,11 @@ impl Drive {
                 }
                 self.automatic_stop(r);
             }
+        }
+        // Manual doors, neutral reverser or standstill can leave simulation
+        // time unused by motion. The cylinders still fill and exhaust.
+        if dt > 0. {
+            self.instruments.step(self.notch, self.speed, dt);
         }
     }
     pub fn lead(&self, r: &Route) -> f32 {
@@ -488,6 +501,9 @@ impl Drive {
         (p, (f.f * cy + f.r * sy) * cp + f.up * sp, f.up)
     }
 }
+
+#[cfg(test)]
+mod k3_brake_tests;
 
 #[cfg(test)]
 mod tests {

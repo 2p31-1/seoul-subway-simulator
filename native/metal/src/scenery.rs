@@ -50,6 +50,7 @@ mod seonyudo;
 mod sinchon;
 mod solan;
 mod sorae;
+mod stop_target;
 #[cfg(test)]
 mod stream_tests;
 mod suseo;
@@ -2079,7 +2080,16 @@ fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, p: f32, side: f
     }
 }
 
+fn platform_side(centre: Frame, stop: &Stop) -> f32 {
+    if centre.gap < 2. || (stop.side == centre.side && centre.gap >= 6.) {
+        stop.side
+    } else {
+        -centre.side
+    }
+}
+
 fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
+    stop_target::build(m, route, stop);
     if suseo::station(m, route, stop) {
         return;
     }
@@ -2124,13 +2134,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
     let end = ((stop.d + stop.length * 0.5) / 5.).round() as i32;
     let single = centre.gap < 2.;
     let island = stop.side == centre.side && centre.gap >= 6.;
-    let direction = if island {
-        centre.side
-    } else if single {
-        stop.side
-    } else {
-        -centre.side
-    };
+    let direction = platform_side(centre, stop);
     let wall = if jayang {
         0x8bcbb6
     } else if underground {

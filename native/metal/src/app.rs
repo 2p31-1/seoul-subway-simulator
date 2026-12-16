@@ -18,6 +18,7 @@ struct Game {
     routes: Arc<Vec<Route>>,
     key: usize,
     selection: (usize, usize),
+    startup: bool,
     drive: Drive,
     sampled_traction: bool,
     left: bool,
@@ -80,7 +81,7 @@ impl Game {
             Backspace => {
                 self.drive.menu_digits.pop();
             }
-            Tab | Escape => self.drive.menu = false,
+            Tab | Escape if !self.startup => self.drive.menu = false,
             KeyY => self.drive.menu_follow = !self.drive.menu_follow,
             KeyH | KeyJ | KeyK | KeyL => {
                 self.drive.menu_digits.clear();
@@ -124,6 +125,7 @@ impl Game {
                 self.selection = (next, index);
             }
             Enter | NumpadEnter if self.drive.menu_digits.is_empty() => {
+                self.startup = false;
                 self.key = key;
                 self.drive.place(&stops[i]);
             }
@@ -280,6 +282,7 @@ impl Game {
             || d.fps.is_some()
             || (!d.paused
                 && (d.buzzer > 0.
+                    || d.instruments.settling(d.notch, d.speed)
                     || d.dwell > 0.
                     || (!d.doors && (d.speed > 0. || d.notch > 0 || d.ato.is_some()))))
     }
@@ -321,24 +324,27 @@ impl Game {
             let offset =
                 ((y - hud::STATION_CENTER as f64) / hud::STATION_STEP as f64).round() as i32;
             let index = self.selection.1 as i32 + offset;
-            if (-4..=4).contains(&offset) && index >= 0 {
+            let center = (hud::STATION_CENTER + offset * hud::STATION_STEP) as f64;
+            if (-4..=4).contains(&offset)
+                && index >= 0
+                && (center - 19.0..center + 19.).contains(&y)
+            {
                 self.station(index as usize)
             }
-        } else if (464.0..672.).contains(&x) && (348.0..386.).contains(&y) {
+        } else if (464.0..672.).contains(&x) && (348.0..386.).contains(&y) && (x - 464.) % 52. < 48.
+        {
             self.selector(
                 [KeyCode::KeyH, KeyCode::KeyJ, KeyCode::KeyK, KeyCode::KeyL]
                     [((x - 464.) / 52.) as usize],
             );
-        } else if (244.0..675.).contains(&x) && (397.0..435.).contains(&y) {
+        } else if (244.0..672.).contains(&x) && (397.0..435.).contains(&y) {
             self.selector(KeyCode::KeyY);
-        } else if (240.0..650.).contains(&x) && (298.0..341.).contains(&y) {
-            self.selector(if x < 296. {
-                KeyCode::ArrowLeft
-            } else if x < 394. {
-                KeyCode::ArrowRight
-            } else {
-                KeyCode::KeyV
-            });
+        } else if (298.0..340.).contains(&y)
+            && let Some(i) = hud::ROUTE_BUTTONS
+                .iter()
+                .position(|&(left, right)| (left as f64..right as f64).contains(&x))
+        {
+            self.selector([KeyCode::ArrowLeft, KeyCode::ArrowRight, KeyCode::KeyV][i]);
         }
     }
 }
@@ -404,6 +410,13 @@ impl FrameRun {
 
 const TITLE: &str = "서울 지하철 시뮬레이터  ·  Metal";
 
+fn initial_size(screen: LogicalSize<f64>) -> LogicalSize<f64> {
+    // Leave space for the menu bar, Dock and title bar on smaller displays.
+    let scale = (screen.width / 1280.).min(screen.height / 720.) * 0.9;
+    let scale = scale.clamp(800. / 1280., 1.);
+    LogicalSize::new(1280. * scale, 720. * scale)
+}
+
 struct App {
     game: Game,
     audio: Option<crate::audio::Audio>,
@@ -432,9 +445,14 @@ impl ApplicationHandler for App {
         if self.window.is_some() {
             return;
         }
+        let size = el
+            .primary_monitor()
+            .map_or(LogicalSize::new(1280., 720.), |monitor| {
+                initial_size(monitor.size().to_logical(monitor.scale_factor()))
+            });
         let attrs = Window::default_attributes()
             .with_title(TITLE)
-            .with_inner_size(LogicalSize::new(1280., 720.))
+            .with_inner_size(size)
             .with_min_inner_size(LogicalSize::new(800., 450.));
         let window = Arc::new(el.create_window(attrs).expect("macOS window"));
         let size = window.inner_size();
@@ -458,6 +476,7 @@ impl ApplicationHandler for App {
                 | WindowEvent::MouseInput { .. }
                 | WindowEvent::MouseWheel { .. }
                 | WindowEvent::Resized(_)
+                | WindowEvent::ScaleFactorChanged { .. }
                 | WindowEvent::Occluded(false)
                 | WindowEvent::Focused(_)
         ) || ((self.drag || g.drive.follow && !g.drive.menu && !g.drive.help)
@@ -474,7 +493,13 @@ impl ApplicationHandler for App {
         }
         match event {
             WindowEvent::CloseRequested => el.exit(),
-            WindowEvent::Resized(size) => renderer.resize(size.width, size.height),
+            WindowEvent::Resized(size) => {
+                renderer.resize(size.width, size.height, window.scale_factor())
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                let size = window.inner_size();
+                renderer.resize(size.width, size.height, scale_factor);
+            }
             WindowEvent::Focused(false) => {
                 g.reset_keys();
                 g.shift = false;
@@ -492,7 +517,7 @@ impl ApplicationHandler for App {
                     g.drive.clock_step(elapsed - dt);
                 }
                 g.tick(dt);
-                if self.frame_run.is_none() {
+                if self.frame_run.is_none() && !g.startup {
                     let traction = (g.key, g.sampled_traction, g.drive.muted);
                     if self.last_traction != Some(traction) {
                         self.last_traction = Some(traction);
@@ -585,11 +610,14 @@ impl ApplicationHandler for App {
                 self.drag = state == ElementState::Pressed && !g.drive.menu && !g.drive.help;
                 if state == ElementState::Pressed && g.drive.menu {
                     let size = window.inner_size();
-                    let scale = (size.width as f64 / 1280.).min(size.height as f64 / 720.);
-                    g.click(
-                        (self.mouse.x - size.width as f64 * 0.5) / scale + 640.,
-                        (self.mouse.y - size.height as f64 * 0.5) / scale + 360.,
+                    let (x, y) = hud::menu_point(
+                        size.width,
+                        size.height,
+                        window.scale_factor(),
+                        self.mouse.x,
+                        self.mouse.y,
                     );
+                    g.click(x, y);
                 }
             }
             WindowEvent::CursorLeft { .. } => {
@@ -646,12 +674,14 @@ pub fn launch(
     drive: Drive,
     frames: Option<u64>,
     sampled_traction: bool,
+    startup: bool,
 ) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     let game = Game {
         routes,
         key,
         selection: (key, index),
+        startup,
         drive,
         sampled_traction,
         left: false,
@@ -726,6 +756,7 @@ mod tests {
             routes,
             key,
             selection: (key, index),
+            startup: false,
             drive,
             sampled_traction: true,
             left: false,
@@ -898,6 +929,121 @@ mod tests {
         tap(&mut g, Enter);
         assert_eq!(g.key, original ^ 1);
         assert!(!g.drive.menu);
+    }
+
+    #[test]
+    fn startup_requires_confirmation_and_mouse_selects_a_real_run() {
+        for (w, h, scale) in [
+            (800, 450, 1.),
+            (1440, 810, 1.),
+            (2880, 1620, 2.),
+            (2560, 1080, 1.),
+        ] {
+            let mut g = session("K3");
+            g.startup = true;
+            g.drive.menu = true;
+            let initial = (g.key, g.drive.position, g.drive.clock);
+            for key in [Escape, Tab, KeyW, Space] {
+                tap(&mut g, key);
+            }
+            g.tick(20.);
+            assert!(g.drive.menu && !g.continuous());
+            assert_eq!((g.key, g.drive.position, g.drive.clock), initial);
+
+            // Convert button centers to physical pixels using the uniform scale
+            // inferred from the left edge. Also checks vertical centering.
+            let cx = f64::from(w) / 2.;
+            let cy = f64::from(h) / 2.;
+            let pixels = cx / (640. - hud::menu_point(w, h, scale, 0., cy).0);
+            let click = |g: &mut Game, x: f64, y: f64| {
+                let (x, y) = hud::menu_point(
+                    w,
+                    h,
+                    scale,
+                    cx + (x - 640.) * pixels,
+                    cy + (y - 360.) * pixels,
+                );
+                g.click(x, y);
+            };
+            for gap in [378., 516.] {
+                click(&mut g, gap, 319.);
+                assert_eq!(g.selection.0, initial.0);
+            }
+            click(&mut g, 447., 319.);
+            assert_ne!(g.selection.0, initial.0);
+            click(&mut g, 309., 319.);
+            assert_eq!(g.selection.0, initial.0);
+            click(&mut g, 598., 319.);
+            assert_eq!(g.selection.0, initial.0 ^ 1);
+            let previous = g.selection.1;
+            click(&mut g, 851., 423.);
+            assert_eq!(g.selection.1, previous + 1);
+            assert_eq!(g.key, initial.0);
+            click(&mut g, 450., 562.);
+            assert!(!g.startup && !g.drive.menu);
+            assert_eq!(g.key, g.selection.0);
+            assert_eq!(
+                g.drive.position,
+                f64::from(g.routes[g.key].stops[previous + 1].d)
+            );
+            tap(&mut g, Tab);
+            tap(&mut g, Escape);
+            assert!(!g.drive.menu);
+        }
+    }
+
+    #[test]
+    fn departure_selection_skips_pass_stops_and_loop_terminals() {
+        for (code, next) in [("K9X", "당산"), ("K9", "신목동")] {
+            let mut g = session(code);
+            tap(&mut g, Tab);
+            let stops = &g.routes[g.key].stops;
+            g.selection.1 = stops.iter().position(|s| s.name == "염창").unwrap();
+            tap(&mut g, ArrowDown);
+            assert_eq!(g.routes[g.key].stops[g.selection.1].name, next);
+        }
+        let mut g = session("K2");
+        tap(&mut g, Tab);
+        g.selection.1 = 0;
+        for _ in 0..2 {
+            tap(&mut g, KeyV);
+            assert_eq!(g.selection.1, 0);
+            assert_eq!(g.routes[g.selection.0].stops[0].name, "시청");
+        }
+    }
+
+    #[test]
+    fn stationary_brake_instruments_settle_then_sleep() {
+        let mut g = session("K3");
+        tap(&mut g, KeyB);
+        assert!(g.continuous());
+        for _ in 0..600 {
+            if !g.continuous() {
+                break;
+            }
+            g.tick(1. / 60.);
+        }
+        assert_eq!(g.drive.speed, 0.);
+        assert!(!g.continuous());
+    }
+
+    #[test]
+    fn apgujeong_door_interlock_uses_unrounded_distances() {
+        for offset in [-8.5_f64, -1.251, -1.25, 0., 1.25, 1.251, 8.5] {
+            for key in [Space, KeyX] {
+                let mut g = session("K3");
+                let stop = g.routes[g.key]
+                    .stops
+                    .iter()
+                    .find(|s| s.name == "압구정")
+                    .unwrap();
+                g.drive.position = f64::from(stop.d) + offset;
+                let aligned = offset.abs() <= crate::sim::STOP_TOLERANCE;
+                assert_eq!(g.drive.nearby(&g.routes[g.key]).is_some(), aligned);
+                tap(&mut g, key);
+                assert_eq!(g.drive.doors, aligned, "{offset} {key:?}");
+            }
+        }
     }
 
     #[test]

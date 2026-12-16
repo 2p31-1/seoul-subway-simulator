@@ -1,5 +1,5 @@
 use crate::fonts::Weight::{self, Bold, Medium, Regular};
-use crate::{Drive, Route};
+use crate::{Drive, Route, Stop, sim::STOP_TOLERANCE};
 use Column::{Center, Left, Right};
 use ab_glyph::{Font, ScaleFont, point};
 use std::ops::Range;
@@ -15,32 +15,123 @@ const MUTED: u32 = 0xc3d2e1;
 const PANEL: u32 = 0x101b29;
 const MINT: u32 = 0x57e4c1;
 const ORANGE: u32 = 0xffac65;
-pub const W: usize = 1280;
-pub const H: usize = 720;
+const W: f64 = 1280.;
+const H: f64 = 720.;
 pub const STATION_CENTER: i32 = 380;
 pub const STATION_STEP: i32 = 43;
+pub const ROUTE_BUTTONS: [(i32, i32); 3] = [(244, 374), (382, 512), (520, 675)];
+
+// Fit smaller windows, but cap logical size on large displays. Rasterize at
+// the device scale rather than resampling a fixed-resolution overlay.
+fn design_scale(width: u32, height: u32, scale_factor: f64) -> f64 {
+    (width.max(1) as f64 / W)
+        .min(height.max(1) as f64 / H)
+        .min(scale_factor.max(1.) * 0.9)
+}
+
+pub fn menu_point(width: u32, height: u32, scale_factor: f64, x: f64, y: f64) -> (f64, f64) {
+    let scale = design_scale(width, height, scale_factor);
+    (
+        (x - width as f64 * 0.5) / scale + W * 0.5,
+        (y - height as f64 * 0.5) / scale + H * 0.5,
+    )
+}
+
+fn guidance<'a>(drive: &Drive, route: &'a Route) -> (&'a Stop, String, u32) {
+    let sign = if drive.reverser < 0 { -1. } else { 1. };
+    let offset = |s: &Stop| (drive.position - f64::from(s.d)) * sign;
+    if let Some(stop) = drive.nearby(route) {
+        return (stop, format!("정위치 {:+.2} m", offset(stop)), MINT);
+    }
+    // Keep the mark in view while braking past it or stopped on the
+    // platform. Once powering away, show the next served stop instead.
+    if drive.notch < 0 || (drive.speed == 0. && drive.notch == 0) {
+        if let Some(stop) = route.stops.iter().find(|s| {
+            s.serve && offset(s) > STOP_TOLERANCE && offset(s) <= f64::from(s.length) * 0.5
+        }) {
+            return (stop, format!("초과 {:+.1} m", offset(stop)), ORANGE);
+        }
+    }
+    let stop = drive.next(route);
+    let distance = -offset(stop);
+    let remaining = if distance >= 1000. {
+        format!("남음 {:.2} km", distance / 1000.)
+    } else if distance >= 100. {
+        format!("남음 {distance:.0} m")
+    } else {
+        format!("남음 {distance:.1} m")
+    };
+    (stop, remaining, MINT)
+}
+
 pub struct Canvas {
     pub pixels: Vec<u8>,
+    width: i32,
+    height: i32,
+    scale: f32,
+    origin: (f32, f32),
 }
 impl Canvas {
-    pub fn new() -> Self {
+    pub fn new(width: u32, height: u32, scale_factor: f64) -> Self {
         Self {
-            pixels: vec![0; W * H * 4],
+            pixels: vec![0; width as usize * height as usize * 4],
+            width: width as i32,
+            height: height as i32,
+            scale: design_scale(width, height, scale_factor) as f32,
+            origin: (0., 0.),
         }
     }
-    fn pixel(&mut self, x: i32, y: i32, c: u32, a: u8) {
-        if !(0..W as i32).contains(&x) || !(0..H as i32).contains(&y) {
+
+    // Anchor each cluster independently in the extra viewport space.
+    fn anchor(&mut self, x: f32, y: f32) {
+        self.origin = (
+            x * (self.width as f32 - W as f32 * self.scale),
+            y * (self.height as f32 - H as f32 * self.scale),
+        );
+    }
+
+    // The shader expects straight alpha. Preserve the underlying panel
+    // wherever an antialiased edge only partially covers a pixel.
+    fn blend(&mut self, x: i32, y: i32, c: u32, coverage: f32) {
+        if coverage <= 0. || !(0..self.width).contains(&x) || !(0..self.height).contains(&y) {
             return;
         }
-        let i = (y as usize * W + x as usize) * 4;
-        self.pixels[i..i + 4].copy_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8, a]);
+        let i = (y as usize * self.width as usize + x as usize) * 4;
+        let pixel = &mut self.pixels[i..i + 4];
+        let base = pixel[3] as f32 * (1. - coverage) / 255.;
+        let alpha = coverage + base;
+        for (dst, src) in pixel.iter_mut().zip(&c.to_be_bytes()[1..]) {
+            *dst = ((*src as f32 * coverage + *dst as f32 * base) / alpha).round() as u8;
+        }
+        pixel[3] = (alpha * 255.).round() as u8;
     }
     fn panel(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, c: u32, a: u8) {
+        let left = (self.origin.0 + x as f32 * self.scale).round() as i32;
+        let top = (self.origin.1 + y as f32 * self.scale).round() as i32;
+        let w = (w as f32 * self.scale).round() as i32;
+        let h = (h as f32 * self.scale).round() as i32;
+        let radius = (r as f32 * self.scale).min(w.min(h) as f32 * 0.5);
+        let rgba = [(c >> 16) as u8, (c >> 8) as u8, c as u8, a];
         for j in 0..h {
-            let d = (r - j).max(j + r - h + 1).max(0);
-            let edge = r - ((r * r - d * d).max(0) as f32).sqrt().round() as i32;
-            for i in edge..w - edge {
-                self.pixel(x + i, y + j, c, a)
+            let dy = radius - j.min(h - 1 - j) as f32 - 0.5;
+            let edge = if dy > 0. { radius.floor() as i32 } else { 0 };
+            for i in 0..edge {
+                let dx = radius - i as f32 - 0.5;
+                let coverage = (radius + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0., 1.);
+                let alpha = coverage * a as f32 / 255.;
+                self.blend(left + i, top + j, c, alpha);
+                self.blend(left + w - 1 - i, top + j, c, alpha);
+            }
+            let y = top + j;
+            let start = (left + edge).max(0);
+            let end = (left + w - edge).min(self.width);
+            if (0..self.height).contains(&y) && start < end {
+                let row = y as usize * self.width as usize;
+                for pixel in self.pixels[(row + start as usize) * 4..(row + end as usize) * 4]
+                    .chunks_exact_mut(4)
+                {
+                    pixel.copy_from_slice(&rgba);
+                }
             }
         }
     }
@@ -77,66 +168,49 @@ impl Canvas {
         let width = layout(&mut |_, _| {});
         let available = (span.end - span.start) as f32;
         let scale = (size / font.height_unscaled()).min(available / width.max(1.));
-        let face = font.as_scaled(scale * font.height_unscaled());
+        let face = font.as_scaled(scale * font.height_unscaled() * self.scale);
         let x = span.start as f32 + (available - width * scale) * align;
-        let baseline = (mid_y as f32 + (face.ascent() + face.descent()) * 0.5).round();
+        let baseline =
+            (self.origin.1 + mid_y as f32 * self.scale + (face.ascent() + face.descent()) * 0.5)
+                .round();
         layout(&mut |id, offset| {
-            let glyph =
-                id.with_scale_and_position(face.scale(), point(x + offset * scale, baseline));
+            let px = self.origin.0 + (x + offset * scale) * self.scale;
+            let glyph = id.with_scale_and_position(face.scale(), point(px, baseline));
             if let Some(shape) = face.outline_glyph(glyph) {
                 let bounds = shape.px_bounds().min;
                 shape.draw(|u, v, coverage| {
                     let px = u as i32 + bounds.x as i32;
                     let py = v as i32 + bounds.y as i32;
-                    if !(0..W as i32).contains(&px) || !(0..H as i32).contains(&py) {
-                        return;
-                    }
-                    let i = (py as usize * W + px as usize) * 4;
-                    let glyph = [(c >> 16) as u8, (c >> 8) as u8, c as u8];
-                    // Lift light strokes on dark panels before the HUD is downsampled.
-                    let coverage = coverage.clamp(0., 1.);
-                    let coverage = if c == PANEL {
-                        coverage
-                    } else {
-                        coverage.sqrt()
-                    };
-                    let base = self.pixels[i + 3] as f32 / 255.;
-                    let alpha = coverage + base * (1. - coverage);
-                    if alpha <= 0. {
-                        return;
-                    }
-                    for (j, f) in glyph.iter().enumerate() {
-                        self.pixels[i + j] = ((*f as f32 * coverage
-                            + self.pixels[i + j] as f32 * base * (1. - coverage))
-                            / alpha) as u8;
-                    }
-                    self.pixels[i + 3] = (alpha * 255.) as u8;
+                    self.blend(px, py, c, coverage.clamp(0., 1.));
                 });
             }
         });
         (x + width * scale).ceil() as i32
     }
     fn guide(&mut self, d: &Drive, r: &Route) {
-        let extended = d.speed < 0.1;
-        let height = if extended { 198 } else { 110 };
+        let extended = d.speed == 0.;
+        let height = if extended { 158 } else { 86 };
         // Keep the cab's train location display visible below the windscreen.
         let top = if d.view == crate::View::Cab {
             76 + 47 * i32::from(d.fps.is_some()) + 42 * i32::from(d.muted)
         } else {
             700 - height
         };
-        self.panel(985, top, 274, height, 14, PANEL, 246);
-        let mut y = top + 26;
+        self.anchor(1., if d.view == crate::View::Cab { 0. } else { 1. });
+        self.panel(1011, top, 248, height, 12, PANEL, 239);
+        let mut y = top + 19;
         let mut entry = |keys: &str, text: &str| {
-            self.label(Left(1003..1108), y, 21., Bold, keys, MINT);
-            self.label(Left(1116..1247), y, 21., Medium, text, WHITE);
-            y += 29;
+            self.label(Left(1025..1112), y, 19., Bold, keys, MINT);
+            self.label(Left(1120..1247), y, 19., Medium, text, WHITE);
+            y += 24;
         };
         if extended {
             entry("W / S", "가속 · 제동");
             entry(
                 "Space",
-                if d.doors {
+                if d.ato.is_some() || d.notch > 0 {
+                    "수동 조작 불가"
+                } else if d.doors {
                     "출입문 닫기"
                 } else if d.auto_doors && d.nearby(r).is_some() {
                     "수동 재개방"
@@ -221,6 +295,7 @@ impl Canvas {
     }
     pub fn update(&mut self, drive: &Drive, r: &Route, selected: &Route, stop: usize) {
         self.pixels.fill(0);
+        self.anchor(0.5, 0.5);
         if drive.menu {
             self.selector(selected, stop, drive);
             return;
@@ -230,8 +305,8 @@ impl Canvas {
             return;
         }
         if drive.hud {
-            let next = drive.next(r);
-            let dist = (next.d - drive.position as f32).abs();
+            self.anchor(0., 0.);
+            let (target, distance, accent) = guidance(drive, r);
             let speed = drive.speed * 3.6;
             let here = r.sample(drive.position as f32);
             self.panel(20, 20, 315, 103, 15, PANEL, 232);
@@ -258,15 +333,22 @@ impl Canvas {
                 ),
                 MUTED,
             );
-            self.label(Left(34..71), 89, 21., Medium, "다음", MUTED);
-            self.label(Left(79..226), 89, 31., Bold, &next.name, WHITE);
-            let distance = if dist >= 1000. {
-                format!("{:.2} km", dist / 1000.)
-            } else {
-                format!("{dist:.0} m")
-            };
-            self.label(Right(235..321), 89, 21., Bold, &distance, MINT);
+            self.label(Left(34..173), 91, 28., Bold, &target.name, WHITE);
+            self.label(Right(181..321), 81, 21., Bold, &distance, accent);
+            self.label(
+                Right(181..321),
+                105,
+                19.,
+                Medium,
+                if target.side < 0. {
+                    "왼쪽 문"
+                } else {
+                    "오른쪽 문"
+                },
+                MUTED,
+            );
             self.advisory(drive, r, here.limit);
+            self.anchor(1., 0.);
             let clock = drive.clock as u32;
             self.panel(885, 20, 116, 46, 13, PANEL, 225);
             self.label(
@@ -324,6 +406,7 @@ impl Canvas {
                 },
             );
             self.label(Center(1171..1249), 43, 20., Medium, "Tab 운행", MUTED);
+            self.anchor(0., 1.);
             self.panel(20, 583, 246, 117, 15, PANEL, 235);
             let danger = speed > here.limit as f64 + 0.5;
             let x = self.label(
@@ -376,12 +459,14 @@ impl Canvas {
                 MUTED,
             );
             if drive.muted {
+                self.anchor(1., 0.);
                 let y = if drive.fps.is_some() { 123 } else { 76 };
                 self.panel(1158, y, 100, 32, 9, PANEL, 225);
                 self.label(Center(1165..1251), y + 16, 20., Medium, "M  음소거", MUTED);
             }
             self.guide(drive, r);
-            if drive.speed < 0.1 {
+            if drive.speed == 0. {
+                self.anchor(0.5, 1.);
                 if let Some(stop) = drive.nearby(r) {
                     self.panel(427, 643, 426, 57, 13, PANEL, 231);
                     self.label(Center(442..590), 672, 27., Bold, &stop.name, WHITE);
@@ -426,6 +511,7 @@ impl Canvas {
             }
         }
         if let Some(fps) = drive.fps {
+            self.anchor(1., 0.);
             self.panel(1100, 79, 159, 35, 8, PANEL, 229);
             self.label(
                 Center(1109..1250),
@@ -441,11 +527,11 @@ impl Canvas {
         self.panel(210, 83, 860, 554, 22, 0x0c1623, 249);
         self.label(Left(244..675), 129, 35., Bold, "운행 선택", WHITE);
         self.label(
-            Right(828..1033),
+            Right(700..1033),
             129,
             21.,
             Medium,
-            "Esc   운전으로 돌아가기",
+            "출발역 선택 후 Enter로 확정",
             MUTED,
         );
         self.panel(243, 168, 435, 86, 13, 0x1d3043, 255);
@@ -465,8 +551,14 @@ impl Canvas {
             ),
             WHITE,
         );
-        self.label(Left(245..390), 318, 22., Medium, "←   노선   →", MUTED);
-        self.label(Left(399..671), 318, 22., Medium, "V   방향 전환", MUTED);
+        for ((left, right), text) in
+            ROUTE_BUTTONS
+                .into_iter()
+                .zip(["← 이전 노선", "다음 노선 →", "V  방향 전환"])
+        {
+            self.panel(left, 298, right - left, 42, 9, 0x24435d, 255);
+            self.label(Center(left + 8..right - 8), 319, 21., Bold, text, MINT);
+        }
         self.label(Left(245..330), 367, 21., Medium, "출발 시각", MUTED);
         let time = if d.menu_digits.is_empty() {
             format!("{:02}:{:02}", d.menu_minutes / 60, d.menu_minutes % 60)
@@ -544,8 +636,17 @@ impl Canvas {
             if !(-4..=4).contains(&offset) {
                 continue;
             }
-            if i == stop {
-                self.panel(698, y - 19, 335, 38, 8, 0x24435d, 255)
+            let selectable = s.serve && i + 1 < r.stops.len();
+            if selectable {
+                self.panel(
+                    698,
+                    y - 19,
+                    335,
+                    38,
+                    8,
+                    if i == stop { 0x24435d } else { 0x18293b },
+                    255,
+                );
             }
             self.label(
                 Left(711..782),
@@ -561,18 +662,21 @@ impl Canvas {
                 23.,
                 if i == stop { Bold } else { Medium },
                 &s.name,
-                if s.serve { WHITE } else { MUTED },
+                if selectable { WHITE } else { MUTED },
             );
             if !s.serve {
                 self.label(Center(974..1022), y, 20., Bold, "통과", ORANGE);
             } else if i + 1 == r.stops.len() {
                 self.label(Center(974..1022), y, 20., Medium, "종점", MUTED);
+            } else if i == stop {
+                self.label(Center(974..1022), y, 20., Bold, "선택", MINT);
             }
         }
     }
     fn controls(&mut self) {
-        self.panel(290, 55, 700, 610, 22, PANEL, 249);
-        self.label(Left(324..965), 105, 35., Bold, "운전 조작", WHITE);
+        self.panel(324, 114, 632, 492, 18, PANEL, 249);
+        self.label(Left(350..685), 151, 30., Bold, "운전 조작", WHITE);
+        self.label(Right(700..930), 151, 20., Medium, "F1   닫기", MUTED);
         for (i, (key, action)) in [
             ("W / S", "가속 · 제동 한 단계"),
             ("Z / A / Q", "역행 · 중립 쪽 한 단계 · 제동"),
@@ -597,9 +701,70 @@ impl Canvas {
         .iter()
         .enumerate()
         {
-            let y = 154 + i as i32 * 31;
-            self.label(Left(324..535), y, 22., Bold, key, MINT);
-            self.label(Left(547..965), y, 22., Regular, action, WHITE);
+            let y = 190 + i as i32 * 26;
+            self.label(Left(350..520), y, 20., Bold, key, MINT);
+            self.label(Left(532..930), y, 20., Regular, action, WHITE);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn physical_menu_coordinates_and_round_edges() {
+        for (w, h, dpi) in [(800, 600, 1.), (1920, 1080, 1.5), (3200, 1800, 2.)] {
+            let mut canvas = Canvas::new(w, h, dpi);
+            assert_eq!(canvas.pixels.len(), (w * h * 4) as usize);
+            canvas.anchor(0.5, 0.5);
+            let x = canvas.origin.0 + 244. * canvas.scale;
+            let y = canvas.origin.1 + 529. * canvas.scale;
+            let (mx, my) = menu_point(w, h, dpi, x as f64, y as f64);
+            assert!((mx - 244.).abs() < 0.001 && (my - 529.).abs() < 0.001);
+            canvas.panel(244, 529, 431, 66, 13, MINT, 255);
+            let alpha = |i, j| canvas.pixels[((j * w + i) * 4 + 3) as usize];
+            let (left, top) = (x.round() as u32, y.round() as u32);
+            assert_eq!(alpha(left, top), 0);
+            assert_eq!(alpha(left + 40, top + 10), 255);
+            assert!((left..left + 30).any(|i| (1..255).contains(&alpha(i, top))));
+        }
+        assert_eq!(design_scale(3840, 2160, 2.), design_scale(5120, 2880, 2.));
+    }
+
+    #[test]
+    fn apgujeong_stop_mark_departure_and_bypass() {
+        let mut route = Route::catalog()
+            .into_iter()
+            .find(|r| r.code == "K3" && r.stops.last().unwrap().name == "오금")
+            .unwrap();
+        let i = route.stops.iter().position(|s| s.name == "압구정").unwrap();
+        let mut drive = Drive::new(&route.stops[i]);
+        let mark = drive.position;
+        drive.notch = -4;
+        for delta in [-STOP_TOLERANCE, STOP_TOLERANCE] {
+            drive.position = mark + delta;
+            assert!(guidance(&drive, &route).1.starts_with("정위치"));
+        }
+        drive.position = mark - 8.5;
+        assert_eq!(guidance(&drive, &route).1, "남음 8.5 m");
+        drive.position = mark + 8.5;
+        let (stop, status, color) = guidance(&drive, &route);
+        assert_eq!(stop.name, "압구정");
+        assert_eq!(status, "초과 +8.5 m");
+        assert_eq!(color, ORANGE);
+        assert!(drive.nearby(&route).is_none());
+        drive.reverser = -1;
+        assert_eq!(guidance(&drive, &route).1, "남음 8.5 m");
+        drive.reverser = 1;
+        drive.notch = 3;
+        drive.speed = 2.;
+        assert!(guidance(&drive, &route).0.d > route.stops[i].d);
+        drive.notch = -4;
+        route.stops[i].serve = false;
+        for delta in [-8.5, 0., 8.5] {
+            drive.position = mark + delta;
+            assert!(guidance(&drive, &route).0.d > route.stops[i].d);
         }
     }
 }
