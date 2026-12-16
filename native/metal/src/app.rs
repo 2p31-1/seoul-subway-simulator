@@ -6,14 +6,17 @@ use std::{
 use winit::{
     application::ApplicationHandler,
     dpi::{LogicalSize, PhysicalPosition},
-    event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
+    event::{
+        DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent,
+    },
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{KeyCode, PhysicalKey},
-    window::{Window, WindowId},
+    window::{CursorGrabMode, Window, WindowId},
 };
 
 include!(concat!(env!("OUT_DIR"), "/controller.rs"));
 mod map;
+mod navigation;
 pub(crate) use map::{MapSession, open_map};
 
 struct Game {
@@ -28,6 +31,7 @@ struct Game {
     up: bool,
     down: bool,
     shift: bool,
+    movement: std::collections::HashSet<KeyCode>,
     hold: Option<(KeyCode, f64)>,
 }
 
@@ -129,6 +133,8 @@ impl Game {
         }
     }
     fn reset_keys(&mut self) {
+        self.movement.clear();
+        self.drive.cursor_target = None;
         self.left = false;
         self.right = false;
         self.up = false;
@@ -138,6 +144,7 @@ impl Game {
     fn keyboard(&mut self, k: KeyCode, pressed: bool, repeat: bool) {
         use KeyCode::*;
         if !pressed {
+            self.movement.remove(&k);
             if self.hold.is_some_and(|(owner, _)| owner == k) {
                 self.hold = None;
             }
@@ -190,6 +197,9 @@ impl Game {
             if matches!(k, Escape | F1) {
                 self.drive.help = false;
             }
+            return;
+        }
+        if self.navigate(k) {
             return;
         }
         if k == Tab {
@@ -272,21 +282,16 @@ impl Game {
             KeyD | Space => d.toggle_doors(&self.routes[self.key]),
             PageUp => d.move_eye(0.025, self.shift),
             PageDown => d.move_eye(-0.025, self.shift),
-            Digit2 | Numpad2 => d.view(View::Cab),
-            Digit3 | Numpad3 => d.view(View::Front),
-            Digit4 | Numpad4 => d.view(View::Chase),
-            Digit5 | Numpad5 => d.view(View::Drone),
-            Digit6 | Numpad6 => d.view(View::Platform),
-            Digit7 | Numpad7 => d.view(View::Saloon),
             _ => (),
         }
     }
     fn continuous(&self) -> bool {
         let d = &self.drive;
-        if d.menu || d.help {
+        if d.menu || d.help || d.pause_menu.is_some() {
             return false;
         }
         self.left
+            || !self.movement.is_empty()
             || self.right
             || self.up
             || self.down
@@ -300,6 +305,12 @@ impl Game {
                     || (!d.doors && (d.speed > 0. || d.notch > 0 || d.ato.is_some()))))
     }
     fn tick(&mut self, dt: f64) {
+        if self.drive.pause_menu.is_some() {
+            return;
+        }
+        if !self.movement.is_empty() {
+            self.move_camera(dt as f32);
+        }
         let d = &mut self.drive;
         if !d.menu && !d.help {
             if !d.traction_ready() && matches!(self.hold, Some((KeyCode::KeyW | KeyCode::KeyZ, _)))
@@ -329,6 +340,12 @@ impl Game {
     }
     fn click(&mut self, x: f64, y: f64) {
         if !self.drive.menu {
+            if !self.drive.help
+                && self.drive.pause_menu.is_some()
+                && let Some(action) = hud::pause_hit(x, y)
+            {
+                self.pause_action(action);
+            }
             return;
         }
         if hud::map_button(x, y) {
@@ -447,9 +464,75 @@ struct App {
     fps_count: u32,
     mouse: PhysicalPosition<f64>,
     drag: bool,
+    focused: bool,
+    pointer: Pointer,
+}
+
+#[derive(Default, PartialEq)]
+enum Pointer {
+    #[default]
+    Visible,
+    Locked,
+    Recenter,
+    Unconfined,
+}
+
+impl App {
+    fn sync_pointer(&mut self) {
+        let Some(window) = &self.window else { return };
+        let d = &self.game.drive;
+        let wanted = self.focused
+            && d.flight_speed().is_some()
+            && !d.menu
+            && !d.help
+            && d.pause_menu.is_none()
+            && window.has_focus();
+        if !wanted {
+            if self.pointer == Pointer::Locked {
+                let _ = window.set_cursor_grab(CursorGrabMode::None);
+            }
+            if self.pointer != Pointer::Visible {
+                window.set_cursor_visible(true);
+                self.pointer = Pointer::Visible;
+            }
+        } else if self.pointer == Pointer::Visible {
+            self.drag = false;
+            // macOS associates the mouse with the cursor again when warping.
+            // Centre first, then lock and consume only raw device deltas.
+            let size = window.inner_size();
+            let centre = PhysicalPosition::new(size.width as f64 / 2., size.height as f64 / 2.);
+            let centered = window.set_cursor_position(centre).is_ok();
+            if centered {
+                self.mouse = centre;
+            }
+            self.pointer = if window.set_cursor_grab(CursorGrabMode::Locked).is_ok() {
+                Pointer::Locked
+            } else if centered {
+                Pointer::Recenter
+            } else {
+                Pointer::Unconfined
+            };
+            window.set_cursor_visible(self.pointer == Pointer::Unconfined);
+        }
+    }
 }
 
 impl ApplicationHandler for App {
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        self.focused = false;
+        self.sync_pointer();
+    }
+
+    fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        if self.pointer == Pointer::Locked
+            && let DeviceEvent::MouseMotion { delta: (x, y) } = event
+            && let Some(window) = &self.window
+            && window.has_focus()
+        {
+            self.game.drive.look(x as f32 * 0.004, -y as f32 * 0.004);
+            window.request_redraw();
+        }
+    }
     fn new_events(&mut self, el: &ActiveEventLoop, cause: StartCause) {
         if matches!(cause, StartCause::ResumeTimeReached { .. })
             && let Some(w) = &self.window
@@ -499,7 +582,11 @@ impl ApplicationHandler for App {
                 | WindowEvent::Focused(_)
         ) || ((self.drag
             || g.map_dragging()
-            || g.drive.follow && !g.drive.menu && !g.drive.help)
+            || g.drive.follow
+                && !g.drive.menu
+                && !g.drive.help
+                && g.drive.pause_menu.is_none()
+                && self.pointer == Pointer::Visible)
             && matches!(&event, WindowEvent::CursorMoved { .. }))
         {
             if !g.continuous() {
@@ -513,10 +600,14 @@ impl ApplicationHandler for App {
         }
         if g.drive.map.is_some() && g.map_pointer(&event, window.inner_size(), self.mouse) {
             self.drag = false;
+            self.sync_pointer();
             return;
         }
         match event {
-            WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::CloseRequested => {
+                self.focused = false;
+                el.exit();
+            }
             WindowEvent::Resized(size) => {
                 renderer.resize(size.width, size.height, window.scale_factor())
             }
@@ -524,8 +615,19 @@ impl ApplicationHandler for App {
                 let size = window.inner_size();
                 renderer.resize(size.width, size.height, scale_factor);
             }
+            WindowEvent::Focused(true) => self.focused = true,
             WindowEvent::Focused(false) => {
                 g.reset_keys();
+                // macOS winit queues Focused(false) before the first real
+                // focus event. Only pause when leaving an active window.
+                if self.focused
+                    && !g.drive.menu
+                    && !g.drive.help
+                    && g.drive.flight_speed().is_some()
+                {
+                    g.open_pause();
+                }
+                self.focused = false;
                 g.shift = false;
                 self.drag = false;
             }
@@ -621,7 +723,11 @@ impl ApplicationHandler for App {
                     el.set_control_flow(ControlFlow::Wait);
                 }
             }
-            WindowEvent::KeyboardInput { event, .. } => {
+            WindowEvent::KeyboardInput {
+                event,
+                is_synthetic,
+                ..
+            } if !is_synthetic || event.state == ElementState::Released => {
                 if let PhysicalKey::Code(code) = event.physical_key {
                     g.keyboard(code, event.state == ElementState::Pressed, event.repeat);
                 }
@@ -631,8 +737,12 @@ impl ApplicationHandler for App {
                 state,
                 ..
             } => {
-                self.drag = state == ElementState::Pressed && !g.drive.menu && !g.drive.help;
-                if state == ElementState::Pressed && g.drive.menu {
+                let menu = g.drive.menu || g.drive.pause_menu.is_some();
+                self.drag = state == ElementState::Pressed
+                    && !menu
+                    && !g.drive.help
+                    && self.pointer == Pointer::Visible;
+                if state == ElementState::Pressed && menu {
                     let size = window.inner_size();
                     let (x, y) = hud::menu_point(
                         size.width,
@@ -649,13 +759,35 @@ impl ApplicationHandler for App {
                 self.drag = false;
             }
             WindowEvent::CursorMoved { position, .. } => {
-                if g.drive.follow && !self.drag {
+                if self.pointer == Pointer::Locked {
+                    return;
+                }
+                if matches!(self.pointer, Pointer::Recenter | Pointer::Unconfined) {
+                    let scale = 0.004 / window.scale_factor() as f32;
+                    let dx = position.x - self.mouse.x;
+                    let dy = position.y - self.mouse.y;
+                    if dx.abs() + dy.abs() >= 1. {
+                        g.drive.look(dx as f32 * scale, -dy as f32 * scale);
+                        window.request_redraw();
+                        if self.pointer == Pointer::Recenter {
+                            if window.set_cursor_position(self.mouse).is_ok() {
+                                return;
+                            }
+                            self.pointer = Pointer::Unconfined;
+                            window.set_cursor_visible(true);
+                        }
+                    }
+                } else if g.drive.follow && !self.drag {
                     let size = window.inner_size();
                     g.drive.aim(
                         2. * position.x as f32 / size.width.max(1) as f32 - 1.,
                         1. - 2. * position.y as f32 / size.height.max(1) as f32,
                     );
-                } else if self.drag && !g.drive.menu && !g.drive.help {
+                } else if self.drag
+                    && !g.drive.menu
+                    && !g.drive.help
+                    && g.drive.pause_menu.is_none()
+                {
                     let scale = g.drive.fov.min(65.).to_radians()
                         / window.inner_size().height.max(1) as f32;
                     g.drive.look(
@@ -678,8 +810,10 @@ impl ApplicationHandler for App {
                             KeyCode::ArrowDown
                         });
                     }
-                } else if !g.drive.help {
-                    if g.shift && g.drive.view == View::Cab {
+                } else if !g.drive.help && g.drive.pause_menu.is_none() {
+                    if g.drive.flight_speed().is_some() {
+                        g.drive.change_speed(step);
+                    } else if g.shift && g.drive.view == View::Cab {
                         g.drive.move_eye(step * 0.025, false);
                     } else {
                         g.drive.fov = (g.drive.fov - step * 2.5).clamp(24., 112.);
@@ -688,6 +822,7 @@ impl ApplicationHandler for App {
             }
             _ => (),
         }
+        self.sync_pointer();
     }
 }
 
@@ -713,6 +848,7 @@ pub fn launch(
         up: false,
         down: false,
         shift: false,
+        movement: Default::default(),
         hold: None,
     };
     let now = Instant::now();
@@ -729,6 +865,8 @@ pub fn launch(
         fps_count: 0,
         mouse: PhysicalPosition::default(),
         drag: false,
+        focused: false,
+        pointer: Pointer::Visible,
     };
     event_loop.run_app(&mut app).map_err(|e| e.to_string())
 }
@@ -788,6 +926,7 @@ mod tests {
             up: false,
             down: false,
             shift: false,
+            movement: Default::default(),
             hold: None,
         }
     }
@@ -1393,6 +1532,103 @@ mod tests {
             assert_eq!((g.drive.speed, g.drive.notch, g.drive.doors), (0., 0, auto));
             assert_eq!(g.drive.nearby(&g.routes[g.key]).unwrap().name, "마곡나루");
         }
+    }
+
+    #[test]
+    fn paused_flight_is_independent_of_driving_and_clock() {
+        let mut g = session("K3");
+        g.drive.speed = 13.;
+        g.keyboard(KeyW, true, false);
+        let state = |g: &Game| {
+            (
+                g.drive.position,
+                g.drive.speed,
+                g.drive.notch,
+                g.drive.clock,
+                g.drive.doors,
+                g.drive.reverser,
+            )
+        };
+        let before = state(&g);
+        tap(&mut g, Escape);
+        assert_eq!(g.drive.pause_menu, Some(0));
+        assert!(!g.continuous() && g.hold.is_none());
+        tap(&mut g, ArrowDown);
+        tap(&mut g, Enter);
+        assert_eq!(g.drive.camera_title(), "비행");
+        assert!(g.drive.paused && g.drive.pause_menu.is_none());
+        tap(&mut g, KeyZ);
+        tap(&mut g, KeyL);
+        let eye = |g: &Game| g.drive.camera(&g.routes[g.key]).0;
+        let start = eye(&g);
+        for key in [KeyW, KeyD, Space] {
+            g.keyboard(key, true, false);
+        }
+        assert!(g.continuous());
+        g.tick(0.5);
+        assert!(eye(&g).distance(start) > 1.);
+        for key in [KeyW, KeyD, Space] {
+            g.keyboard(key, false, false);
+        }
+        let high = eye(&g);
+        g.keyboard(ShiftLeft, true, false);
+        g.tick(0.1);
+        assert!(eye(&g).y < high.y);
+        tap(&mut g, Escape);
+        assert!(g.movement.is_empty());
+        tap(&mut g, KeyH);
+        assert!(!g.drive.hud);
+        for key in [Tab, KeyG, F1] {
+            tap(&mut g, key);
+            tap(&mut g, Escape);
+            assert_eq!(g.drive.pause_menu, Some(0));
+        }
+        g.click(300., 310.);
+        assert_eq!(g.drive.camera_title(), "운전실");
+        for key in [KeyW, KeyL, KeyD, ArrowDown] {
+            tap(&mut g, key);
+            g.tick(1.);
+        }
+        assert_eq!(state(&g), before);
+        tap(&mut g, KeyP);
+        assert!(!g.drive.paused);
+        assert_eq!(state(&g), before);
+        g.tick(0.1);
+        assert!(g.drive.position > before.0);
+    }
+
+    #[test]
+    fn detached_camera_streams_along_track_and_keeps_emergency_brake() {
+        let mut g = session("K3");
+        for index in 1..=8 {
+            tap(&mut g, KeyV);
+            assert_eq!(g.drive.camera_index(), index % 8);
+        }
+        tap(&mut g, Digit9);
+        let r = &g.routes[g.key];
+        let d = &mut g.drive;
+        let start = d.camera(r).0;
+        let distance = d.capture_distance(r).unwrap();
+        let f = r.sample(distance).f;
+        d.look(1000., 1000.);
+        assert!(d.camera(r).1.is_normalized() && d.pitch < std::f32::consts::FRAC_PI_2);
+        d.yaw = f.x.atan2(-f.z);
+        d.change_speed(100.);
+        for _ in 0..50 {
+            d.fly(r, glam::Vec3::Z, 0.1);
+        }
+        assert_eq!(d.camera(r).0.y, start.y);
+        assert!(d.capture_distance(r).unwrap() > distance + 650.);
+        let moved = d.camera(r);
+        tap(&mut g, Digit0);
+        assert_eq!(g.drive.camera(&g.routes[g.key]), moved);
+        tap(&mut g, Digit1);
+        assert_eq!(g.drive.notch, -9);
+        tap(&mut g, Escape);
+        g.click(330., 510.);
+        tap(&mut g, Enter);
+        assert!(g.drive.flight_speed().is_none() && !g.drive.paused);
+        assert_eq!(g.drive.notch, 0);
     }
 
     #[test]

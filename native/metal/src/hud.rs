@@ -5,7 +5,9 @@ use ab_glyph::{Font, ScaleFont, point};
 use std::ops::Range;
 use winit::keyboard::KeyCode;
 
+mod pause;
 pub mod route_map;
+pub(crate) use pause::{PAUSE_COUNT, pause_hit};
 
 pub fn map_button(x: f64, y: f64) -> bool {
     (515.0..675.).contains(&x) && (108.0..150.).contains(&y)
@@ -233,7 +235,8 @@ impl Canvas {
         (x + width * scale).ceil() as i32
     }
     fn guide(&mut self, d: &Drive, r: &Route) {
-        let extended = d.speed == 0.;
+        let flight = d.flight_speed();
+        let extended = d.speed == 0. || flight.is_some();
         let height = if extended { 158 } else { 86 };
         // Keep the cab's train location display visible below the windscreen.
         let top = if d.view == crate::View::Cab {
@@ -249,6 +252,15 @@ impl Canvas {
             self.label(Left(1120..1247), y, 19., Medium, text, WHITE);
             y += 24;
         };
+        if let Some(speed) = flight {
+            entry("WASD", "이동");
+            entry("E / Space", "상승");
+            entry("Q / Shift", "하강");
+            entry("휠 / − / +", &format!("{speed:.1} m/s"));
+            entry("V", "시점 전환");
+            entry("F1   ·   H", "도움말 · 숨기기");
+            return;
+        }
         if extended {
             entry("W / S", "가속 · 제동");
             entry(
@@ -282,7 +294,7 @@ impl Canvas {
                 "출입문  수동"
             },
         );
-        entry("2 3 4 5 6 7", "시점 전환");
+        entry("V", "시점 전환");
         entry("F1   ·   H", "도움말 · 숨기기");
     }
     fn advisory(&mut self, d: &Drive, r: &Route, limit: f32) {
@@ -381,6 +393,10 @@ impl Canvas {
             self.controls();
             return;
         }
+        if let Some(focus) = drive.pause_menu {
+            self.pause_menu(drive, r, focus);
+            return;
+        }
         if drive.hud {
             self.anchor(0., 0.);
             let (target, distance, accent) = guidance(drive, r);
@@ -451,7 +467,7 @@ impl Canvas {
                 43,
                 21.,
                 Medium,
-                drive.view.title(),
+                drive.camera_title(),
                 WHITE,
             );
             self.label(
@@ -482,7 +498,7 @@ impl Canvas {
                     MINT
                 },
             );
-            self.label(Center(1171..1249), 43, 20., Medium, "Tab 운행", MUTED);
+            self.label(Center(1171..1249), 43, 20., Medium, "Esc 메뉴", MUTED);
             self.anchor(0., 1.);
             self.panel(20, 583, 246, 117, 15, PANEL, 235);
             let danger = speed > here.limit as f64 + 0.5;
@@ -586,18 +602,18 @@ impl Canvas {
                     );
                 }
             }
-        }
-        if let Some(fps) = drive.fps {
-            self.anchor(1., 0.);
-            self.panel(1100, 79, 159, 35, 8, PANEL, 229);
-            self.label(
-                Center(1109..1250),
-                96,
-                20.,
-                Medium,
-                &format!("Metal   {fps:.0} FPS"),
-                MINT,
-            );
+            if let Some(fps) = drive.fps {
+                self.anchor(1., 0.);
+                self.panel(1100, 79, 159, 35, 8, PANEL, 229);
+                self.label(
+                    Center(1109..1250),
+                    96,
+                    20.,
+                    Medium,
+                    &format!("Metal   {fps:.0} FPS"),
+                    MINT,
+                );
+            }
         }
     }
     fn selector(&mut self, r: &Route, stop: usize, d: &Drive) {
@@ -751,9 +767,9 @@ impl Canvas {
         }
     }
     fn controls(&mut self) {
-        self.panel(324, 114, 632, 492, 18, PANEL, 249);
-        self.label(Left(350..685), 151, 30., Bold, "운전 조작", WHITE);
-        self.label(Right(700..930), 151, 20., Medium, "F1   닫기", MUTED);
+        self.panel(236, 50, 808, 620, 18, PANEL, 249);
+        self.label(Left(268..685), 90, 32., Bold, "운전 조작", WHITE);
+        self.label(Right(700..1012), 90, 23., Medium, "F1   닫기", MUTED);
         for (i, (key, action)) in [
             ("W / S", "가속 · 제동 한 단계"),
             ("Z / A / Q", "역행 · 중립 쪽 한 단계 · 제동"),
@@ -762,10 +778,11 @@ impl Canvas {
             ("X", "출입문 자동 · 수동 전환 (±1.25 m)"),
             ("N / 1", "중립 · 비상제동 (B 또는 / 도 가능)"),
             (", / . / Space", "완해 · 제동 · 출입문"),
-            (
-                "2 / 3 / 4 / 5 / 6 / 7",
-                "운전실 · 전방 · 외부 · 드론 · 승강장 · 객실",
-            ),
+            ("Esc / V", "일시정지 메뉴 · 시점 순환"),
+            ("2 / 3 / 4 / 6 / 7", "운전실 · 전방 · 추적 · 승강장 · 객실"),
+            ("8 / 9 / 0", "드론 · 자유 · 비행"),
+            ("WASD / 휠", "자유·비행에서 이동 · 속도 조절"),
+            ("E 또는 Space / Q 또는 Shift", "자유·비행에서 상승 · 하강"),
             ("Y", "마우스 따라보기 켜기 · 끄기"),
             ("← → / 드래그 / 휠", "시선 회전 · 확대 및 축소"),
             ("Shift + ↑ ↓ / R", "상하 시선 · 시점 초기화"),
@@ -778,9 +795,9 @@ impl Canvas {
         .iter()
         .enumerate()
         {
-            let y = 190 + i as i32 * 26;
-            self.label(Left(350..520), y, 20., Bold, key, MINT);
-            self.label(Left(532..930), y, 20., Regular, action, WHITE);
+            let y = 130 + i as i32 * 27;
+            self.label(Left(268..478), y, 23., Bold, key, MINT);
+            self.label(Left(490..1012), y, 23., Regular, action, WHITE);
         }
     }
 }
@@ -788,6 +805,26 @@ impl Canvas {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_hud_clears_previous_frame_including_fps() {
+        let routes = Route::catalog();
+        let route = &routes[0];
+        let index = route.default_stop;
+        let mut drive = Drive::new(&route.stops[index]);
+        drive.fps = Some(60.);
+        drive.follow = true;
+        drive.muted = true;
+        let mut canvas = Canvas::new(800, 450, 1.);
+        canvas.update(&drive, route, route, index);
+        assert!(canvas.pixels.iter().any(|&v| v != 0));
+        drive.hud = false;
+        for paused in [false, true] {
+            drive.paused = paused;
+            canvas.update(&drive, route, route, index);
+            assert!(canvas.pixels.iter().all(|&v| v == 0));
+        }
+    }
 
     #[test]
     fn physical_menu_coordinates_and_round_edges() {

@@ -131,7 +131,8 @@ fn run() -> Result<(), String> {
     let mut mute = false;
     let mut sampled_traction = true;
     let mut ato = false;
-    let mut view = View::Cab;
+    let mut view = 0;
+    let mut paused = false;
     let mut notch = 0;
     let mut speed = 0.;
     let mut seconds = 0.;
@@ -170,16 +171,23 @@ fn run() -> Result<(), String> {
             "--pitch" => pitch = number()?.to_radians() as f32,
             "--view" => {
                 view = match value()?.as_str() {
-                    "cab" => View::Cab,
-                    "front" => View::Front,
-                    "chase" => View::Chase,
-                    "drone" => View::Drone,
-                    "platform" => View::Platform,
-                    "saloon" => View::Saloon,
-                    _ => return Err("--view cab|front|chase|drone|platform|saloon".into()),
+                    "cab" => 0,
+                    "front" => 1,
+                    "chase" => 2,
+                    "drone" => 3,
+                    "platform" => 4,
+                    "saloon" => 5,
+                    "free" => 6,
+                    "flight" => 7,
+                    _ => {
+                        return Err(
+                            "--view cab|front|chase|drone|platform|saloon|free|flight".into()
+                        );
+                    }
                 }
             }
             "--menu" => menu = true,
+            "--paused" => paused = true,
             "--map" => map = true,
             "--night" => departure = 1320,
             "--time" => {
@@ -211,7 +219,7 @@ fn run() -> Result<(), String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "seoul-metal [--list] [--route K3] [--direction 1|-1] [--station 옥수] [--offset m] [--speed km/h] [--notch -9..5] [--seconds n] [--view cab|front|chase|drone|platform|saloon] [--yaw deg] [--pitch deg] [--menu] [--ato] [--time HH:MM] [--night] [--mute] [--hide-hud] [--capture file.png [--eye X,Y,Z --look-at X,Y,Z] [--fov DEGREES]] [--frames n]\n\
+                    "seoul-metal [--list] [--route K3] [--direction 1|-1] [--station 옥수] [--offset m] [--speed km/h] [--notch -9..5] [--seconds n] [--view cab|front|chase|drone|platform|saloon|free|flight] [--yaw deg] [--pitch deg] [--menu] [--paused] [--ato] [--time HH:MM] [--night] [--mute] [--hide-hud] [--capture file.png [--eye X,Y,Z --look-at X,Y,Z] [--fov DEGREES]] [--frames n]\n\
                      --map: 열차 위치 지도 (--menu와 함께 사용하면 노선 전체 표시)\n\
                      --sampled-traction on|off: 구동음 샘플 사용(기본 on, 운전 중 T로 전환). 미지원 계통은 합성음만 사용\n\
                      --eye / --look-at: 월드 좌표(m, +Y 위쪽), --view / --yaw / --pitch 대신 사용\n\
@@ -237,7 +245,7 @@ fn run() -> Result<(), String> {
     };
     let mut drive = Drive::new(&route.stops[index]);
     drive.position = (drive.position + offset).clamp(0., route.length as f64);
-    drive.view(view);
+    drive.select_camera(route, view);
     drive.look(yaw, pitch);
     camera.apply(&mut drive, capture.is_some())?;
 
@@ -261,6 +269,7 @@ fn run() -> Result<(), String> {
         drive.advance(route, seconds);
     }
     drive.menu = menu;
+    drive.paused = paused;
     if map {
         if !menu || index + 1 == route.stops.len() {
             index = route.nearest_departure(drive.position);

@@ -1,5 +1,7 @@
 use crate::{Frame, Route, Stop};
 use glam::{Mat4, Vec3};
+mod flight;
+use flight::Flight;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
@@ -15,7 +17,7 @@ impl View {
         match self {
             Self::Cab => "운전실",
             Self::Front => "전방",
-            Self::Chase => "외부",
+            Self::Chase => "추적",
             Self::Drone => "드론",
             Self::Platform => "승강장",
             Self::Saloon => "객실",
@@ -54,6 +56,7 @@ pub struct Drive {
     pub muted: bool,
     pub seat: f32,
     pub paused: bool,
+    pub pause_menu: Option<usize>,
     pub departure: u16,
     pub clock: f64,
     pub follow: bool,
@@ -69,6 +72,7 @@ pub struct Drive {
     pub height: f32,
     pub fov: f32,
     capture_pose: Option<(Vec3, Vec3)>,
+    flight: Option<Flight>,
     pub fps: Option<f32>,
     pub hud: bool,
     pub menu: bool,
@@ -93,6 +97,7 @@ impl Drive {
             muted: false,
             seat: 0.,
             paused: false,
+            pause_menu: None,
             departure: 720,
             clock: 43200.,
             follow: false,
@@ -108,6 +113,7 @@ impl Drive {
             height: 0.,
             fov: 64.,
             capture_pose: None,
+            flight: None,
             fps: None,
             hud: true,
             menu: false,
@@ -135,7 +141,12 @@ impl Drive {
         }
     }
     pub fn aim(&mut self, x: f32, y: f32) {
-        if self.follow && !self.menu && !self.help {
+        if self.follow
+            && !self.menu
+            && !self.help
+            && self.pause_menu.is_none()
+            && self.flight.is_none()
+        {
             self.cursor_target = Some((x.clamp(-1., 1.) * 1.15, y.clamp(-1., 1.) * 0.62));
         }
     }
@@ -150,6 +161,7 @@ impl Drive {
         }
     }
     pub fn view(&mut self, view: View) {
+        self.flight = None;
         self.capture_pose = None;
         self.cursor_target = None;
         self.view = view;
@@ -160,6 +172,10 @@ impl Drive {
         self.height = 0.;
     }
     pub fn place(&mut self, stop: &Stop) {
+        self.pause_menu = None;
+        if self.flight.is_some() {
+            self.view(View::Cab);
+        }
         self.start_time(self.menu_minutes);
         self.follow = self.menu_follow;
         self.cursor_target = None;
@@ -207,8 +223,12 @@ impl Drive {
         if x != 0. || y != 0. {
             self.cursor_target = None;
         }
-        self.yaw += x;
-        self.pitch = (self.pitch + y).clamp(-1.10, 1.15);
+        self.yaw = (self.yaw + x) % std::f32::consts::TAU;
+        self.pitch = if self.flight.is_some() {
+            (self.pitch + y).clamp(-1.56, 1.56)
+        } else {
+            (self.pitch + y).clamp(-1.10, 1.15)
+        };
     }
 
     pub fn nearby<'a>(&self, r: &'a Route) -> Option<&'a Stop> {
@@ -386,9 +406,12 @@ impl Drive {
         self.capture_pose = Some((eye, direction));
         Ok(())
     }
-    // Fixed photo cameras can be kilometres from the train. Only an
-    // offscreen capture needs a search along the route, never a live frame.
+    // Detached cameras stream scenery around the eye, not the train.
+    // Only an offscreen capture needs a full search along the route.
     pub fn capture_distance(&self, r: &Route) -> Option<f32> {
+        if let Some(flight) = &self.flight {
+            return Some(flight.distance);
+        }
         let (eye, _) = self.capture_pose?;
         (0..=r.length.ceil() as u32)
             .step_by(4)
@@ -439,6 +462,9 @@ impl Drive {
         )
     }
     pub fn camera(&self, r: &Route) -> (Vec3, Vec3, Vec3) {
+        if let Some(flight) = &self.flight {
+            return (flight.eye, self.flight_direction(), Vec3::Y);
+        }
         if let Some((eye, direction)) = self.capture_pose {
             return (eye, direction, Vec3::Y);
         }
