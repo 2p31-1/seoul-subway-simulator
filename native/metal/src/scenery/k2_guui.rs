@@ -1,5 +1,5 @@
 //! Guui (213). Commons: File:Seoul-metro-213-Guui-station-platform-20181122-094816.jpg
-use super::{Frame, LIT, Mesh, REFLECT, TILE, block, strip};
+use super::{Frame, LIT, Mesh, REFLECT, TILE, block, circle_column, strip};
 use crate::mesh::GLASS;
 
 const PAINT: u32 = 0xc6c9ae;
@@ -104,14 +104,24 @@ pub(super) fn bay(
     m.beam(at(column, cap, 0.), at(column, cap, 1.), 0.22, 0.25, PAINT);
     if post {
         let u = x(column);
+        // The post beside the tiled stair enclosure has a round metal foot.
+        let boot = 0.28;
+        circle_column(m, a, u, floor, 0.28, boot, METAL);
         block(
             m,
             a,
-            [u, (floor + cap) * 0.5, 0.],
-            [0.49, cap - floor, 0.46],
+            [u, floor + boot - 0.01, 0.],
+            [0.56, 0.02, 0.56],
+            METAL,
+        );
+        let h = cap - floor - boot;
+        block(
+            m,
+            a,
+            [u, floor + boot + h * 0.5, 0.],
+            [0.49, h, 0.46],
             PAINT,
         );
-        block(m, a, [u, floor + 0.14, 0.], [0.56, 0.28, 0.53], METAL);
         block(m, a, [u, cap - 0.17, 0.], [0.55, 0.28, 0.5], PAINT);
     }
 

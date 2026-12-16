@@ -3,11 +3,112 @@
 //! follow these platform views (dimensions and bay spacing are estimates):
 //! https://commons.wikimedia.org/wiki/File:Seoul-metro-233-Daerim-station-platform-20181121-112312.jpg
 //! https://commons.wikimedia.org/wiki/File:20260730_2호선_당산역_승강장.jpg
-use super::{Frame, LIT, Mesh, TILE, block, strip};
+use super::{Frame, GRANITE, LIT, Mesh, TILE, block, level, strip};
 use crate::mesh::GLASS;
 
 pub(super) fn pitch(roof: f32, inset: f32) -> f32 {
     roof - 0.24 * inset
+}
+
+// The photographed transfer opening is below the louvres, not a break in
+// the canopy. Approximate the southern access by the nearest non-bench bay
+// on either alignment (station centre z ≈ 3455, north is negative z).
+fn transfer_bay(a: Frame, post: bool) -> bool {
+    !post && (a.p.z - 3488.).abs() < 4.2
+}
+
+fn transfer(m: &mut Mesh, a: Frame, b: Frame, wall: f32, s: f32, floor: f32, head: f32) {
+    // Recess the landing behind the mint columns; don't leave an open edge
+    // looking down onto the street. The landing depth is not surveyed.
+    let rear = wall + s * 2.8;
+    level(m, a, b, wall, rear, floor, GRANITE | 0xc8c6bc);
+    level(m, a, b, wall, rear, head, 0x716d64);
+    strip(
+        m,
+        a,
+        b,
+        rear,
+        rear,
+        floor,
+        floor,
+        0.,
+        head - floor,
+        TILE | 0x86847b,
+    );
+    for f in [a, b] {
+        m.quad(
+            f.at(wall, floor, 0.),
+            f.at(rear, floor, 0.),
+            f.at(rear, head, 0.),
+            f.at(wall, head, 0.),
+            TILE | 0xb9b8ad,
+        );
+    }
+    let point = |t: f32, y| a.at(wall, y, 0.).lerp(b.at(wall, y, 0.), t);
+    for t in [0.28, 0.72] {
+        m.beam(
+            point(t, head - 0.04),
+            point(t, head - 0.04) + a.r * s * 2.5,
+            0.13,
+            0.06,
+            LIT | 0xfff5de,
+        );
+    }
+    // The black fascia continues under the yellow exit field. Lettering
+    // faces the aisle on both platforms, including on the return journey.
+    let right = -a.f * s;
+    let centre = point(0.5, head + 0.16) - a.r * s * 0.16;
+    m.cuboid(centre, right, a.up, a.r, [4.4, 0.51, 0.24].into(), 0x191b1c);
+    let face = centre - a.r * s * 0.13;
+    m.cuboid(
+        face + right * 1.28,
+        right,
+        a.up,
+        a.r,
+        [1.65, 0.41, 0.025].into(),
+        LIT | 0xffbe26,
+    );
+    for (t, text, w, ink) in [
+        (-1.46, "9호선", 0.85, LIT | 0xdaba77),
+        (-0.33, "갈아타는 곳", 1.16, LIT | 0xf2f1ed),
+        (1.28, "나가는 곳", 1.14, 0x17191c),
+    ] {
+        crate::fonts::lettering(
+            m,
+            crate::fonts::seoul(),
+            text,
+            face + right * t - a.r * s * 0.023,
+            right,
+            a.up,
+            w,
+            0.23,
+            ink,
+            22.,
+        );
+    }
+}
+
+// Daerim's pale paving grid surrounds groups of dark squares. Use crossing
+// bands rather than a separate mesh for every tile. Stay below tactile pads.
+fn paving(m: &mut Mesh, a: Frame, b: Frame, edge: f32, s: f32, deck: f32, floor: f32) {
+    let x = |t| edge + s * t;
+    let y = floor + 0.005;
+    level(m, a, b, x(0.85), x(deck), y, GRANITE | 0x908987);
+    for i in 0..13 {
+        let t = 0.85 + i as f32 * 0.4;
+        level(m, a, b, x(t), x(t + 0.08), y + 0.002, GRANITE | 0xe8dfce);
+    }
+    let p = |t, u| a.at(x(t), y + 0.004, 0.).lerp(b.at(x(t), y + 0.004, 0.), u);
+    for i in 0..12 {
+        let u = i as f32 / 12.;
+        m.quad(
+            p(0.85, u),
+            p(0.85, u + 0.016),
+            p(deck, u + 0.016),
+            p(deck, u),
+            GRANITE | 0xe8dfce,
+        );
+    }
 }
 
 pub(super) fn bay<const DANGSAN: bool>(
@@ -19,7 +120,7 @@ pub(super) fn bay<const DANGSAN: bool>(
     deck: f32,
     floor: f32,
     roof: f32,
-    _post: bool,
+    post: bool,
 ) {
     let x = |t: f32| edge + s * t;
     let run = |m: &mut Mesh, t, y, w, h, color| {
@@ -33,9 +134,17 @@ pub(super) fn bay<const DANGSAN: bool>(
     let head = floor + if DANGSAN { 2.56 } else { 2.41 };
     let eave = pitch(roof, deck);
     let sash = if DANGSAN { 0x686e70 } else { 0x463f3d };
-    wall(m, 0.025, floor, 1., TILE | 0xddd9c6);
-    wall(m, 0., sill, head - sill, GLASS | 0xc4dadd);
-    run(m, deck - 0.06, sill, 0.2, 0.07, sash);
+    if !DANGSAN {
+        paving(m, a, b, edge, s, deck, floor);
+    }
+    let opening = DANGSAN && transfer_bay(a, post);
+    if opening {
+        transfer(m, a, b, x(deck), s, floor, head);
+    } else {
+        wall(m, 0.025, floor, 1., TILE | 0xddd9c6);
+        wall(m, 0., sill, head - sill, GLASS | 0xc4dadd);
+        run(m, deck - 0.06, sill, 0.2, 0.07, sash);
+    }
     run(m, deck, head, 0.12, 0.09, sash);
     // The louvres tilt inwards above the windows and meet the rafters.
     let jamb = deck - 0.24;
@@ -64,7 +173,9 @@ pub(super) fn bay<const DANGSAN: bool>(
     }
     for i in 1..6 {
         let point = |t, y| a.at(x(t), y, 0.).lerp(b.at(x(t), y, 0.), i as f32 / 6.);
-        m.beam(point(deck, sill), point(deck, head), 0.065, 0.07, sash);
+        if !opening {
+            m.beam(point(deck, sill), point(deck, head), 0.065, 0.07, sash);
+        }
         m.beam(point(deck, head), point(jamb, eave), 0.055, 0.09, 0xb2ad9c);
     }
 
@@ -142,6 +253,18 @@ pub(super) fn bay<const DANGSAN: bool>(
         run(m, t, y, 0.2, 0.1, 0x83878b);
         run(m, t, y - 0.075, 0.15, 0.05, LIT | 0xdce8f9);
         block(m, a, [x(t), y + 0.08, 0.], [0.045, 0.17, 0.045], steel);
+    }
+}
+
+#[test]
+fn transfer_replaces_one_window_bay_per_face() {
+    for route in super::Route::catalog().iter().filter(|r| r.code == "K2") {
+        let stop = route.stops.iter().find(|s| s.code == "237").unwrap();
+        let first = ((stop.d - stop.length * 0.5) / 5.).round() * 5.;
+        let openings = (0..42)
+            .filter(|&i| transfer_bay(route.sample(first + i as f32 * 5.), i % 2 == 0))
+            .count();
+        assert_eq!(openings, 1);
     }
 }
 

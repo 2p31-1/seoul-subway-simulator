@@ -1,6 +1,6 @@
 //! Gangbyeon (K2 214), platform interior, 21 November 2018.
 //! https://commons.wikimedia.org/wiki/File:Seoul-metro-214-Gangbyeon-station-platform-20181121-163702.jpg
-use super::{Frame, LIT, Mesh, REFLECT, TILE, circle_column, offset, strip};
+use super::{Frame, LIT, Mesh, REFLECT, TILE, block, circle_column, offset, strip};
 use crate::mesh::GLASS;
 
 const IRON: u32 = 0x716e69;
@@ -79,15 +79,27 @@ pub(super) fn bay(
         run(m, light + dx, tie - 0.21, 0.084, 0.06, LIT | 0xf5f7ff);
     }
 
-    // Blue-grey shafts with bright metal boots and unpainted-looking heads.
-    // Keep the secondary row on the shared nameplate axis.
-    let support = |m: &mut Mesh, x| {
-        circle_column(m, a, x, floor, 0.26, 0.34, REFLECT | 0xc4c3cb);
+    // In the 2018 window row only the polished boot is round. The exposed
+    // flanges continue past the blue paint line to the roof tie.
+    let pier = wall - s * 0.35;
+    let boot = REFLECT | 0xc4c3cb;
+    circle_column(m, a, pier, floor, 0.26, 0.34, boot);
+    block(m, a, [pier, floor + 0.33, 0.], [0.52, 0.02, 0.52], boot);
+    for (lo, hi, color) in [
+        (floor + 0.34, tie - 0.68, 0x829eac),
+        (tie - 0.68, tie, 0xaaa9a1),
+    ] {
+        let y = (lo + hi) * 0.5;
+        block(m, a, [pier, y, 0.], [0.32, hi - lo, 0.03], color);
+        for dx in [-0.175, 0.175] {
+            block(m, a, [pier + dx, y, 0.], [0.03, hi - lo, 0.30], color);
+        }
+    }
+    if post {
+        // Keep the secondary row on the shared nameplate axis.
+        let x = edge + s * 3.37;
+        circle_column(m, a, x, floor, 0.26, 0.34, boot);
         circle_column(m, a, x, floor + 0.34, 0.23, tie - floor - 1.02, 0x829eac);
         circle_column(m, a, x, tie - 0.68, 0.23, 0.68, 0xaaa9a1);
-    };
-    support(m, wall - s * 0.35);
-    if post {
-        support(m, edge + s * 3.37);
     }
 }

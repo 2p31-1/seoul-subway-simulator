@@ -75,13 +75,24 @@ pub(super) fn bay(
         m.beam(point(a, u, 0.16), point(b, v, 0.16), 0.036, 0.036, 0x8d8b82);
     }
 
-    let pier = deck - 0.17;
-    let upright = |m: &mut Mesh, t, w| {
-        let h = height(t) - 0.32 - floor;
-        block(m, a, [x(t), floor + h * 0.5, 0.], [w, h, w], STEEL);
-        circle_column(m, a, x(t), floor, w * 0.74, 0.32, SILVER);
-    };
-    upright(m, pier, 0.25);
+    // The near window post in the 16:24 view has two exposed flanges
+    // above a round metal boot. Keep the boot clear of the projecting sill.
+    let pier = deck - 0.35;
+    let boot = 0.32;
+    let h = height(pier) - 0.32 - floor - boot;
+    let y = floor + boot + h * 0.5;
+    circle_column(m, a, x(pier), floor, 0.23, boot, SILVER);
+    block(
+        m,
+        a,
+        [x(pier), floor + boot - 0.01, 0.],
+        [0.46, 0.02, 0.46],
+        SILVER,
+    );
+    block(m, a, [x(pier), y, 0.], [0.27, h, 0.03], STEEL);
+    for dx in [-0.15, 0.15] {
+        block(m, a, [x(pier) + dx, y, 0.], [0.03, h, 0.27], STEEL);
+    }
     m.beam(
         point(a, pier, 0.91),
         point(a, pier - 0.68, 0.31),
@@ -91,7 +102,9 @@ pub(super) fn bay(
     );
     if post {
         // Shared nameplate anchor, not a measured position in the photograph.
-        upright(m, 3.37, 0.42);
+        let h = height(3.37) - 0.32 - floor;
+        block(m, a, [x(3.37), floor + h * 0.5, 0.], [0.42, h, 0.42], STEEL);
+        circle_column(m, a, x(3.37), floor, 0.31, boot, SILVER);
     }
 
     // Parallel suspended service runs and the bright twin strip at the PSD side.
