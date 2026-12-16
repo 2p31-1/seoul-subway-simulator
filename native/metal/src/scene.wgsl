@@ -8,13 +8,17 @@ struct Camera {
     lamp:vec4<f32>,
     direction:vec4<f32>,
     mode:vec4<f32>,
-    sun:vec4<f32>
+    sun:vec4<f32>,
+    station:vec4f,
+    platform:vec4f,
 }
 @group(0) @binding(0) var<uniform> camera:Camera;
 @group(0) @binding(1) var panel:texture_2d<f32>;
 @group(0) @binding(2) var filtered:sampler;
 
 @group(0) @binding(3) var trees:texture_2d<f32>;
+@group(0) @binding(4) var surfaces:texture_2d_array<f32>;
+@group(0) @binding(5) var repeatSampler:sampler;
 @group(1) @binding(0) var shadowMap:texture_depth_2d;
 @group(1) @binding(1) var shadowSampler:sampler_comparison;
 
@@ -136,13 +140,51 @@ struct Out {
     out.uv=canopy_uv(i,out.flags);
     return out;
 }
+@fragment fn glass(o:Out)->@location(0) vec4f{
+    let v=normalize(camera.eye.xyz-o.world);
+    let n=normalize(o.normal);
+    let r=reflect(-v,n);
+    let grazing=pow(1.-saturate(abs(dot(v,n))),5.);
+    let day=(1.-camera.mode.x)*(1.-camera.mode.y);
+    let skyLight=mix(horizon(),vec3f(.13,.31,.53)*day,saturate(r.y));
+    let interior=vec3f(.11,.13,.14);
+    let light=mix(interior,skyLight,smoothstep(-.18,.26,r.y));
+    let gleam=pow(saturate(dot(r,camera.sun.xyz)),180.)*day;
+    let dust=noise(o.world.xz*1.6+o.world.y*.7);
+    return vec4f(light*o.tint+vec3f(gleam),.105+.59*grazing+.052*dust);
+}
 @fragment fn shade(o:Out)->@location(0) vec4f{
     let view=camera.eye.xyz-o.world;
     let d=length(view);
     let v=view/max(0.001,d);
     let is_tree=(o.flags&128u)!=0u;
     // A canopy shares diffuse light across intersecting planes.
-    let n=select(select(-o.normal,o.normal,dot(o.normal,v)>=0.),vec3f(0.,1.,0.),is_tree);
+    let face=select(select(-o.normal,o.normal,dot(o.normal,v)>=0.),vec3f(0.,1.,0.),is_tree);
+    var n=face;
+    var albedo=o.tint;
+    var rough=0.7;
+    let mapped=(o.flags&64u)!=0u;
+    // World-space derivatives keep the mip level continuous across the
+    // five-metre mesh segments, even when the streaming window changes.
+    let dx=dpdx(o.world);
+    let dy=dpdy(o.world);
+    if(mapped){
+        let layer=i32(o.flags&3u);
+        let horizontal=abs(n.y)>0.7;
+        let axis=select(select(vec3f(1,0,0),vec3f(0,0,1),abs(n.x)>abs(n.z)),vec3f(1,0,0),horizontal);
+        let vertical=select(vec3f(0,-1,0),vec3f(0,0,1),horizontal);
+        let scale=array<f32,3>(2.12,1.27,3.6)[layer];
+        let uv=vec2f(dot(o.world,axis),dot(o.world,vertical))/scale;
+        let du=vec2f(dot(dx,axis),dot(dx,vertical))/scale;
+        let dv=vec2f(dot(dy,axis),dot(dy,vertical))/scale;
+        let colour=textureSampleGrad(surfaces,repeatSampler,uv,layer*2,du,dv);
+        let tangent=textureSampleGrad(surfaces,repeatSampler,uv,layer*2+1,du,dv).rg*2.-1.;
+        let strength=select(0.75,0.36,layer==0);
+        let bump=axis*tangent.x-vertical*tangent.y;
+        n=normalize(face+strength*(bump-face*dot(face,bump)));
+        rough=clamp(colour.a*select(1.,0.65,layer==0),0.18,0.96);
+        albedo*=pow(colour.rgb,vec3f(2.2))*1.45;
+    }
     let sun=camera.sun.xyz;
     let night=camera.mode.x;
     let tunnel=camera.mode.y;
@@ -154,6 +196,28 @@ struct Out {
     let main=ambient+mix(vec3f(0.93,0.81,0.68),vec3f(1.,0.47,0.20),camera.sun.w)*sunlit;
     let dark=mix(vec3f(0.083,0.101,0.17),vec3f(0.21,0.2,0.19),tunnel);
     var irradiance=mix(dark,main,day);
+    // Approximate the long fluorescent rows as area lights. Transverse
+    // falloff and a separate west window term avoid lighting the whole
+    // station like an outdoor platform. All distances are in metres.
+    let delta=o.world-camera.station.xyz;
+    let across=dot(delta.xz,camera.platform.xy);
+    let along=dot(delta.xz,vec2f(camera.platform.y,-camera.platform.x));
+    let halfWidth=camera.platform.z+4.25;
+    let room=(1.-smoothstep(camera.station.w-2.,camera.station.w+1.,abs(along)))*
+        (1.-smoothstep(halfWidth,halfWidth+.2,abs(across)))*
+        smoothstep(-.7,0.,delta.y)*(1.-smoothstep(6.55,6.85,delta.y));
+    let campus=camera.platform.w!=0.;
+    let enclosed=room*select(tunnel,1.,campus);
+    let lightDist=abs(across)-camera.platform.z;
+    if(enclosed>0.){
+        let window=select(0.,day*smoothstep(-2.,halfWidth,across*camera.platform.w),campus);
+        let falloff=1./(1.+lightDist*lightDist*.23);
+        let fixture=vec3f(0.62,0.68,0.66)*falloff*(.68+.32*n.y);
+        let bounce=vec3f(.12,.125,.12)+vec3f(.29,.34,.39)*window;
+        let contact=mix(.5,1.,smoothstep(0.,.55,halfWidth-abs(across)));
+        let interior=(fixture+bounce)*mix(1.,contact,saturate(n.y))+vec3f(.68,.61,.5)*sunlit*window;
+        irradiance=mix(irradiance,interior,enclosed);
+    }
     let ray=o.world-camera.lamp.xyz;
     let distanceAlong=dot(ray,camera.direction.xyz);
     if(distanceAlong>0.){
@@ -163,7 +227,23 @@ struct Out {
         let energy=low*camera.mode.z/(1.+0.00095*dot(ray,ray))+0.8*flood*camera.mode.w/(1.+0.004*dot(ray,ray));
         irradiance+=vec3f(1.,0.92,0.78)*energy*mix(2.9,0.48,day);
     }
-    var lit=o.tint*irradiance;
+    var lit=albedo*irradiance;
+    if(mapped){
+        let r=reflect(-v,n);
+        let fresnel=0.04+0.72*pow(1.-saturate(dot(v,n)),5.);
+        let specular=pow(saturate(dot(r,sun)),mix(180.,8.,rough));
+        lit+=fresnel*(1.-rough)*(ambient*day+exposed*day*specular*vec3f(3.1,2.8,2.5));
+        if(enclosed>0. && o.flags==64u && r.y>.04){
+            let rayLength=(select(6.56,6.24,campus)-delta.y)/r.y;
+            let hit=delta.xz+r.xz*rayLength;
+            let offset=abs(dot(hit,camera.platform.xy))-camera.platform.z;
+            let longitudinal=dot(hit,vec2f(camera.platform.y,-camera.platform.x));
+            let blur=.12+rough*rayLength*.095;
+            let strip=exp(-offset*offset/(blur*blur))*.15/blur;
+            let end=1.-smoothstep(camera.station.w-2.,camera.station.w,abs(longitudinal));
+            lit+=vec3f(1.15,1.24,1.18)*strip*end*enclosed*(.37+fresnel);
+        }
+    }
     if((o.flags&4u)!=0u){
         let grit=hash(floor(o.world.xz*25.+o.world.y*7.));
         lit*=mix(0.65+0.6*grit,0.95,smoothstep(15.,76.,d));
@@ -192,8 +272,8 @@ struct Out {
         if(leaf.a<0.39){discard;}
         lit*=leaf.rgb*1.28;
     }
-    if(!is_tree && (o.flags&1u)!=0u){lit=o.tint*1.14;}
-    if(!is_tree && (o.flags&2u)!=0u){
+    if(!is_tree && !mapped && (o.flags&1u)!=0u){lit=o.tint*1.14;}
+    if(!is_tree && !mapped && (o.flags&2u)!=0u){
         let reflection=reflect(-v,n);
         let fresnel=0.09+0.78*pow(1.-max(dot(n,v),0.),4.);
         lit+=vec3f(0.6,0.8,1.)*fresnel*(0.06+0.45*day)*smoothstep(-0.2,0.7,reflection.y);

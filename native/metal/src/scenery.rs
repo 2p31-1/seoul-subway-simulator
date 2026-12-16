@@ -11,6 +11,8 @@ use serde::{
 };
 use std::{collections::HashMap, fmt, io::Read, sync::OnceLock};
 
+mod hanyang;
+
 type Cell = (i32, i32);
 type Rows<const N: usize> = HashMap<String, Vec<Row<N>>>;
 const LIT: u32 = 0x1000000;
@@ -18,6 +20,10 @@ const REFLECT: u32 = 0x2000000;
 const GRAIN: u32 = 0x4000000;
 const GROUND: u32 = 0x10000000;
 const LEAVES: u32 = 0x20000000;
+// Bit 6 selects the material array; low bits index the build.rs pairs.
+const GRANITE: u32 = 0x40000000;
+const TILE: u32 = 0x41000000;
+const CAST: u32 = 0x42000000;
 // The two low flag bits select a tree image when bit 7 is set.
 const TREE: u32 = 0x80000000;
 const CONCRETE: u32 = 0x9e9d95;
@@ -279,6 +285,7 @@ fn distance2(p: Vec3, x: f32, z: f32) -> f32 {
 struct Land<'a> {
     atlas: &'a Atlas,
     samples: Vec<Frame>,
+    campus: bool,
 }
 impl Land<'_> {
     fn water(&self, x: f32, z: f32) -> bool {
@@ -336,6 +343,12 @@ impl Land<'_> {
         (f, distance2(p + f.f * t, x, z).sqrt())
     }
     fn ground(&self, x: f32, z: f32) -> f32 {
+        if self.campus && hanyang::patch(x, z) {
+            return hanyang::ground(x, z, self.coarse_ground(x, z));
+        }
+        self.coarse_ground(x, z)
+    }
+    fn coarse_ground(&self, x: f32, z: f32) -> f32 {
         let (f, dist) = self.nearest(x, z);
         let h = self.atlas.dem(x, z);
         // A portal and a tunnel can coexist in the same streamed window.
@@ -467,6 +480,41 @@ fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
             let z = j as f32 * 32. + 16.;
             let (f, d) = land.nearest(x, z);
             if d > 1570. {
+                continue;
+            }
+            if land.campus && hanyang::patch(x, z) {
+                // Restrict the two-metre mesh to the station. Interpolate
+                // its base from the original cell to preserve its outline.
+                let point = |u: usize, v: usize| {
+                    let p = a[k]
+                        .lerp(a[k + 1], u as f32 / 16.)
+                        .lerp(b[k].lerp(b[k + 1], u as f32 / 16.), v as f32 / 16.);
+                    p.with_y(hanyang::ground(p.x, p.z, p.y))
+                };
+                for u in 0..16 {
+                    for v in 0..16 {
+                        let p = [
+                            point(u, v),
+                            point(u, v + 1),
+                            point(u + 1, v + 1),
+                            point(u + 1, v),
+                        ];
+                        let center = (p[0] + p[2]) * 0.5;
+                        let east = center.x
+                            - 5791.3
+                            - (center.z - 1036.) * if center.z < 1036. { 0.092 } else { 0.127 };
+                        // Keep the roof garden, but do not draw sloping
+                        // terrain inside the station or the approach.
+                        if center.z < 1248.
+                            && east.abs() < if center.z < 1034. { 7. } else { 10.6 }
+                            && p.iter().any(|v| v.y < 29.9)
+                            && p.iter().any(|v| v.y > 21.6)
+                        {
+                            continue;
+                        }
+                        m.tinted_quad(p, [GROUND | 0x809059; 4]);
+                    }
+                }
                 continue;
             }
             // A portal tile can share vertices with a much higher tunnel roof.
@@ -685,6 +733,10 @@ fn building(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
 }
 
 fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
+    let mut row = *row;
+    if land.campus && (5700.0..5850.).contains(&row[0]) && (940.0..1400.).contains(&row[1]) {
+        hanyang::road(&mut row);
+    }
     let [
         x,
         z,
@@ -702,7 +754,7 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
         _,
         lift_a,
         lift_b,
-    ] = *row;
+    ] = row;
     let (cx, cz) = ((x + u) * 0.5, (z + v) * 0.5);
     let (rail, dist) = land.nearest(cx, cz);
     let len = (x - u).hypot(z - v);
@@ -1615,7 +1667,7 @@ fn tunnel(m: &mut Mesh, a: Frame, b: Frame, index: i32, round: bool, portal: boo
     let half = width(a) + 0.44;
     let half_end = width(b) + 0.44;
     let wall = if round { 3.8 } else { 6.83 };
-    let base_color = shade(0x716f6b, 1. + (index.rem_euclid(5) as f32 - 2.) * 0.012);
+    let base_color = CAST | shade(0xb5b2ad, 1. + (index.rem_euclid(5) as f32 - 2.) * 0.012);
     for s in [-1., 1.] {
         let x = mid + s * half;
         let u = end + s * half_end;
@@ -1846,6 +1898,10 @@ fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, x: f32, side: f
 fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
     let centre = route.sample(stop.d);
     let jayang = route.code == "K7" && stop.code == "728";
+    let campus = route.code == "K2" && stop.code == "209";
+    if campus {
+        hanyang::station(m, route, stop);
+    }
     let underground = centre.tunnel;
     let start = ((stop.d - stop.length * 0.5) / 5.).round() as i32;
     let end = ((stop.d + stop.length * 0.5) / 5.).round() as i32;
@@ -1868,7 +1924,13 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
     let trim = if jayang { 0x327c83 } else { route.color };
     let floor = if route.car_length < 17. { 1.03 } else { 1.13 };
     let ends = if single { 1 } else { 2 };
-    let roof = if underground || jayang { 6.89 } else { 6.42 };
+    let roof = if campus {
+        6.57
+    } else if underground || jayang {
+        6.89
+    } else {
+        6.42
+    };
     for i in start..end {
         let d = i as f32 * 5.;
         let a = route.sample(d);
@@ -1931,7 +1993,13 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             let bar = |m: &mut Mesh, t: f32, w: f32, y: f32, c: u32| {
                 level(m, a, b, edge + s * t, edge + s * (t + w), y, c)
             };
-            bar(m, 0., deck, floor, if jayang { 0xc9c6c0 } else { 0xb5afa6 });
+            bar(
+                m,
+                0.,
+                deck,
+                floor,
+                GRANITE | if jayang { 0xfffcf4 } else { 0xeee9dc },
+            );
             bar(m, 0., 0.23, floor + 0.013, 0x636668);
             bar(m, 0.53, 0.31, floor + 0.019, 0xdca33d);
             if deck > 2.42 {
@@ -1961,7 +2029,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                 0.21,
                 0xd4cfc2,
             );
-            if !island {
+            if !island && !campus {
                 strip(
                     m,
                     a,
@@ -1986,7 +2054,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                         floor + 1.,
                         0.,
                         roof - floor - 1.,
-                        wall,
+                        TILE | wall,
                     );
                     strip(
                         m,
@@ -2109,6 +2177,20 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             // middle clear instead of placing an opaque wall on the rail.
             let casing = if jayang { 0xeeeeec } else { 0xc4c8c8 };
             let panel = edge + s * 0.16;
+            if campus {
+                strip(
+                    m,
+                    a,
+                    b,
+                    panel,
+                    panel,
+                    1.51,
+                    1.51,
+                    0.,
+                    1.94,
+                    crate::mesh::GLASS | 0xabc9c6,
+                );
+            }
             strip(m, a, b, panel, panel, 3.45, 3.45, 0., 0.45, casing);
             strip(
                 m,
@@ -2184,6 +2266,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                         [0.091, 2.81, 0.077],
                         0x8b9594,
                     );
+                }
+                if campus {
+                    continue;
                 }
                 let h = if underground { roof } else { floor };
                 let low = if underground { 0. } else { -1.45 };
@@ -2861,6 +2946,11 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
     let land = Land {
         atlas: MAP.get_or_init(Atlas::load),
         samples,
+        campus: route.code == "K2"
+            && route
+                .stops
+                .iter()
+                .any(|s| s.code == "209" && s.d >= start - 250. && s.d <= end + 250.),
     };
     if surface {
         landscape(m, &land);
@@ -2911,7 +3001,9 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
         let d = i as f32 * 5.;
         let a = sample(d);
         let b = sample(d + 5.);
-        let indoor = a.tunnel;
+        let throat =
+            land.campus && (1000.0..1038.).contains(&a.p.z) && hanyang::patch(a.p.x, a.p.z);
+        let indoor = a.tunnel || throat;
         let platform = stops
             .iter()
             .any(|s| ((s.d - d) - 2.5).abs() <= s.length * 0.5);
@@ -2939,7 +3031,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
         }
         raised = viaduct;
         if indoor && !platform {
-            let portal = !route.sample(d - 5.).tunnel || !b.tunnel;
+            let portal = !throat && (!route.sample(d - 5.).tunnel || !b.tunnel);
             let round = matches!(
                 route.code.as_str(),
                 "K9" | "K9X" | "Kg" | "Ke" | "Ko" | "Ki" | "Kc" | "Kf" | "Kh"

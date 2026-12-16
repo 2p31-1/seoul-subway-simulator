@@ -1,6 +1,8 @@
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 
+pub const GLASS: u32 = 0x43000000;
+
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub(crate) struct Vertex {
@@ -13,6 +15,7 @@ pub(crate) struct Vertex {
 pub struct Mesh {
     pub(crate) vertices: Vec<Vertex>,
     pub(crate) indices: Vec<u32>,
+    pub(crate) glazing: Vec<u32>,
 }
 
 impl Mesh {
@@ -30,8 +33,12 @@ impl Mesh {
                 normal,
                 color,
             }));
-        self.indices
-            .extend_from_slice(&[i, i + 1, i + 2, i, i + 2, i + 3]);
+        let indices = if colors[0] & 0xff000000 == GLASS {
+            &mut self.glazing
+        } else {
+            &mut self.indices
+        };
+        indices.extend_from_slice(&[i, i + 1, i + 2, i, i + 2, i + 3]);
     }
 
     pub fn cuboid(

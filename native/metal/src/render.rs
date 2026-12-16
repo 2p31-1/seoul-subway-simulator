@@ -22,6 +22,8 @@ struct Camera {
     direction: [f32; 4],
     mode: [f32; 4],
     sun: [f32; 4],
+    station: [f32; 4],
+    platform: [f32; 4],
 }
 fn camera(d: &Drive, r: &Route, aspect: f32) -> Camera {
     let (eye, direction, up) = d.camera(r);
@@ -31,12 +33,22 @@ fn camera(d: &Drive, r: &Route, aspect: f32) -> Camera {
     let right = direction.cross(up).normalize();
     let height = (fov * 0.5).tan();
     let lead = r.sample(d.lead(r));
-    let tunnel = if lead.tunnel {
-        let nearest = r
-            .stops
-            .iter()
-            .map(|s| (s.d - d.lead(r)).abs() - s.length * 0.5)
-            .fold(f32::INFINITY, f32::min);
+    let stop = r
+        .stops
+        .iter()
+        .min_by(|a, b| (a.d - d.lead(r)).abs().total_cmp(&(b.d - d.lead(r)).abs()))
+        .unwrap();
+    let frame = r.sample(stop.d);
+    let centre = frame.at(frame.gap * frame.side * 0.5, 0., 0.);
+    let campus = r.code == "K2" && stop.code == "209";
+    let tunnel = if campus && eye.y > centre.y + 8. {
+        0.
+    } else if campus {
+        let depth = (eye - centre).dot(frame.f) * -(r.dir as f32) - stop.length * 0.5;
+        let t = ((depth + 6.) / 38.).clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    } else if lead.tunnel {
+        let nearest = (stop.d - d.lead(r)).abs() - stop.length * 0.5;
         0.43 + 0.57 * (nearest / 30.).clamp(0., 1.)
     } else {
         0.
@@ -68,6 +80,13 @@ fn camera(d: &Drive, r: &Route, aspect: f32) -> Camera {
         lamp: lead.at(0., 1.84, r.car_length * 0.5).extend(0.).to_array(),
         direction: lead.f.extend(0.).to_array(),
         sun: sun.extend(1. - (elevation.abs() * 3.).min(1.)).to_array(),
+        station: centre.extend(stop.length * 0.5).to_array(),
+        platform: [
+            frame.r.x,
+            frame.r.z,
+            frame.gap * 0.5 + 3.37,
+            if campus { r.dir as f32 } else { 0. },
+        ],
         mode: [
             d.darkness(),
             tunnel,
@@ -81,9 +100,12 @@ struct Shape {
     v: g::Buffer,
     i: g::Buffer,
     n: u32,
+    end: u32,
 }
 impl Shape {
-    fn upload(device: &g::Device, mesh: Mesh) -> Self {
+    fn upload(device: &g::Device, mut mesh: Mesh) -> Self {
+        let n = mesh.indices.len() as u32;
+        mesh.indices.append(&mut mesh.glazing);
         let v = device.create_buffer_init(&g::util::BufferInitDescriptor {
             label: Some("vertices"),
             contents: bytemuck::cast_slice(&mesh.vertices),
@@ -97,16 +119,20 @@ impl Shape {
         Self {
             v,
             i,
-            n: mesh.indices.len() as u32,
+            n,
+            end: mesh.indices.len() as u32,
         }
     }
     fn draw(&self, pass: &mut g::RenderPass, d: u32) {
-        if self.n == 0 {
+        self.draw_range(pass, d, 0..self.n)
+    }
+    fn draw_range(&self, pass: &mut g::RenderPass, d: u32, indices: std::ops::Range<u32>) {
+        if indices.is_empty() {
             return;
         }
         pass.set_vertex_buffer(0, self.v.slice(..));
         pass.set_index_buffer(self.i.slice(..), g::IndexFormat::Uint32);
-        pass.draw_indexed(0..self.n, 0, d..d + 1);
+        pass.draw_indexed(indices, 0, d..d + 1);
     }
 }
 
@@ -306,6 +332,7 @@ pub struct Renderer {
     models: g::Buffer,
     sky: g::RenderPipeline,
     world: g::RenderPipeline,
+    glass: g::RenderPipeline,
     overlay: g::RenderPipeline,
     shadow: g::TextureView,
     shadow_pipeline: g::RenderPipeline,
@@ -389,6 +416,22 @@ impl Renderer {
                     count: None,
                 },
                 g::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: g::ShaderStages::FRAGMENT,
+                    ty: g::BindingType::Texture {
+                        sample_type: g::TextureSampleType::Float { filterable: true },
+                        view_dimension: g::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                g::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: g::ShaderStages::FRAGMENT,
+                    ty: g::BindingType::Sampler(g::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                g::BindGroupLayoutEntry {
                     binding: 3,
                     visibility: g::ShaderStages::FRAGMENT,
                     ty: g::BindingType::Texture {
@@ -425,6 +468,36 @@ impl Renderer {
             1,
         );
         let leaves = canopy(&device, &queue);
+        let materials = device
+            .create_texture_with_data(
+                &queue,
+                &g::TextureDescriptor {
+                    label: Some("Station surfaces: albedo/roughness and tangent normals"),
+                    size: g::Extent3d {
+                        width: 512,
+                        height: 512,
+                        depth_or_array_layers: 6,
+                    },
+                    mip_level_count: 10,
+                    sample_count: 1,
+                    dimension: g::TextureDimension::D2,
+                    format: g::TextureFormat::Rgba8Unorm,
+                    usage: g::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                },
+                g::util::TextureDataOrder::LayerMajor,
+                include_bytes!(concat!(env!("OUT_DIR"), "/surfaces.rgba")),
+            )
+            .create_view(&Default::default());
+        let repeat = device.create_sampler(&g::SamplerDescriptor {
+            address_mode_u: g::AddressMode::Repeat,
+            address_mode_v: g::AddressMode::Repeat,
+            mag_filter: g::FilterMode::Linear,
+            min_filter: g::FilterMode::Linear,
+            mipmap_filter: g::MipmapFilterMode::Linear,
+            anisotropy_clamp: 4,
+            ..Default::default()
+        });
         let panel_view = panel.create_view(&Default::default());
         let sampler = device.create_sampler(&g::SamplerDescriptor {
             mag_filter: g::FilterMode::Linear,
@@ -438,6 +511,14 @@ impl Renderer {
                 g::BindGroupEntry {
                     binding: 0,
                     resource: uniform.as_entire_binding(),
+                },
+                g::BindGroupEntry {
+                    binding: 4,
+                    resource: g::BindingResource::TextureView(&materials),
+                },
+                g::BindGroupEntry {
+                    binding: 5,
+                    resource: g::BindingResource::Sampler(&repeat),
                 },
                 g::BindGroupEntry {
                     binding: 3,
@@ -558,7 +639,7 @@ impl Renderer {
             cache: None,
         });
         let pipeline = |entry: &str| {
-            let geometry = entry == "shade";
+            let geometry = matches!(entry, "shade" | "glass");
             device.create_render_pipeline(&g::RenderPipelineDescriptor {
                 label: Some(entry),
                 layout: Some(if geometry { &sunlight } else { &common }),
@@ -571,7 +652,7 @@ impl Renderer {
                 primitive: Default::default(),
                 depth_stencil: Some(g::DepthStencilState {
                     format: g::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(geometry),
+                    depth_write_enabled: Some(entry == "shade"),
                     depth_compare: Some(if geometry {
                         g::CompareFunction::Greater
                     } else {
@@ -590,7 +671,8 @@ impl Renderer {
                     compilation_options: Default::default(),
                     targets: &[Some(g::ColorTargetState {
                         format,
-                        blend: (entry == "overlay").then_some(g::BlendState::ALPHA_BLENDING),
+                        blend: matches!(entry, "overlay" | "glass")
+                            .then_some(g::BlendState::ALPHA_BLENDING),
                         write_mask: g::ColorWrites::ALL,
                     })],
                 }),
@@ -599,6 +681,7 @@ impl Renderer {
             })
         };
         let (sky, world, overlay) = (pipeline("sky"), pipeline("shade"), pipeline("overlay"));
+        let glass = pipeline("glass");
         Self {
             instance,
             surface,
@@ -615,6 +698,7 @@ impl Renderer {
             models,
             sky,
             world,
+            glass,
             overlay,
             shadow,
             shadow_pipeline,
@@ -829,6 +913,14 @@ impl Renderer {
                 display.draw(&mut pass, 1);
             } else if d.view != View::Front {
                 scene.train(&mut pass, route);
+            }
+            // Draw single-pane architectural glass after train and track,
+            // never into the sun depth map or the opaque depth buffer.
+            if scene.land.n < scene.land.end {
+                pass.set_pipeline(&self.glass);
+                scene
+                    .land
+                    .draw_range(&mut pass, 0, scene.land.n..scene.land.end);
             }
             pass.set_pipeline(&self.overlay);
             pass.draw(0..3, 0..1);
