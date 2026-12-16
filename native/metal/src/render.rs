@@ -15,6 +15,8 @@ use winit::window::Window;
 struct Camera {
     clip: Mat4,
     shadow: Mat4,
+    distant: Mat4,
+    headlight: Mat4,
     eye: [f32; 4],
     right: [f32; 4],
     up: [f32; 4],
@@ -42,22 +44,43 @@ fn camera(d: &Drive, r: &Route, aspect: f32) -> Camera {
     let frame = r.sample(stop.d);
     let centre = frame.at(frame.gap * frame.side * 0.5, 0., 0.);
     let campus = r.code == "K2" && stop.code == "209";
+    // Sample around the camera rather than switching the entire lighting
+    // environment as the leading bogie passes a single four-metre sample.
+    let eye_d = d.lead(r) + (eye - lead.p).dot(lead.f);
     let tunnel = if campus && eye.y > centre.y + 8. {
         0.
     } else if campus {
         let depth = (eye - centre).dot(frame.f) * -(r.dir as f32) - stop.length * 0.5;
         let t = ((depth + 6.) / 38.).clamp(0., 1.);
         t * t * (3. - 2. * t)
-    } else if lead.tunnel {
-        let nearest = (stop.d - d.lead(r)).abs() - stop.length * 0.5;
-        0.43 + 0.57 * (nearest / 30.).clamp(0., 1.)
     } else {
-        0.
+        let nearest = (stop.d - eye_d).abs() - stop.length * 0.5;
+        // Interpolate adjacent filtered samples to avoid a visible step.
+        let grid = eye_d / 4.;
+        let weight = |i: i32| {
+            let centre = grid.floor() as i32 + i;
+            (-4_i32..=4)
+                .filter(|&j| r.sample((centre + j) as f32 * 4.).tunnel)
+                .map(|j| (5 - j.abs()) as f32)
+                .sum::<f32>()
+                / 25.
+        };
+        let t = grid - grid.floor();
+        (weight(0) * (1. - t) + weight(1) * t) * (0.43 + 0.57 * (nearest / 30.).clamp(0., 1.))
     };
     // Anchor the solar projection to texels so slow movements don't cause flickering shadows.
     // Approximate Seoul at the equinox. One light vector drives both the
     // shadow pass and the sky, from east through south to west.
     let hour = (d.clock as f32 / 3600. - 12.) * std::f32::consts::PI / 12.;
+    // Reproducible spatial adaptation: a paused capture and a moving cab
+    // at the same position use the same exposure. Never expose the HUD.
+    let platform_depth = stop.length * 0.5 - (eye - centre).dot(frame.f).abs();
+    let covered = if campus && eye.y < centre.y + 7. {
+        ((platform_depth + 5.) / 21.).clamp(0., 1.)
+    } else {
+        0.
+    };
+    let exposure = 1.0 + 0.21 * d.darkness() + 0.32 * tunnel + 0.12 * covered;
     let elevation = hour.cos();
     let sun = Vec3::new(
         -hour.sin(),
@@ -71,14 +94,27 @@ fn camera(d: &Drive, r: &Route, aspect: f32) -> Camera {
     let shadow = Mat4::orthographic_rh(-64., 64., -64., 64., 0.5, 500.)
         * Mat4::from_translation(-anchor - Vec3::Z * 300.)
         * solar;
+    // Larger texels for the city beyond the near cascade. Snap the
+    // projection independently so cab motion doesn't shake distant roofs.
+    let city = (solar.transform_point3(eye + direction * 105.) * 4.).round() / 4.;
+    let distant = Mat4::orthographic_rh(-256., 256., -256., 256., 0.5, 1200.)
+        * Mat4::from_translation(-city - Vec3::Z * 700.)
+        * solar;
+    let lamp = lead.at(0., 1.84, r.car_length * 0.5);
+    // Offset the projection origin to cover the spread of both lamps
+    // close to the nose. The train itself is excluded from this pass.
+    let headlight = Mat4::perspective_rh(1.15, 1., 5., 190.)
+        * Mat4::look_to_rh(lamp - lead.f * 7., lead.f, lead.up);
     Camera {
         clip,
         shadow,
+        distant,
+        headlight,
         eye: eye.extend(aspect).to_array(),
-        right: (right * height * aspect).extend(0.).to_array(),
+        right: (right * height * aspect).extend(exposure).to_array(),
         up: (right.cross(direction) * height).extend(0.).to_array(),
         forward: direction.extend(0.).to_array(),
-        lamp: lead.at(0., 1.84, r.car_length * 0.5).extend(0.).to_array(),
+        lamp: lamp.extend(0.).to_array(),
         direction: lead.f.extend(0.).to_array(),
         sun: sun.extend(1. - (elevation.abs() * 3.).min(1.)).to_array(),
         station: centre.extend(stop.length * 0.5).to_array(),
@@ -317,6 +353,13 @@ fn canopy(device: &g::Device, queue: &g::Queue) -> g::TextureView {
 }
 
 const AA: u32 = 4;
+const HDR: g::TextureFormat = g::TextureFormat::Rgba16Float;
+struct Targets {
+    depth: g::TextureView,
+    msaa: g::TextureView,
+    frame: g::TextureView,
+    inputs: g::BindGroup,
+}
 pub struct Renderer {
     instance: g::Instance,
     surface: Option<g::Surface<'static>>,
@@ -326,10 +369,11 @@ pub struct Renderer {
     format: g::TextureFormat,
     width: u32,
     height: u32,
-    depth: g::TextureView,
-    msaa: g::TextureView,
+    targets: Targets,
+    film: g::RenderPipeline,
     bindings: g::BindGroup,
     uniform: g::Buffer,
+    projection: g::Buffer,
     models: g::Buffer,
     crowd: commuters::Crowd,
     sky: g::RenderPipeline,
@@ -337,6 +381,10 @@ pub struct Renderer {
     glass: g::RenderPipeline,
     overlay: g::RenderPipeline,
     shadow: g::TextureView,
+    city_depth: g::TextureView,
+    city_pipeline: g::RenderPipeline,
+    lamp_depth: g::TextureView,
+    lamp_pipeline: g::RenderPipeline,
     shadow_pipeline: g::RenderPipeline,
     shadow_read: g::BindGroup,
     scene: Option<Scene>,
@@ -349,13 +397,50 @@ impl Renderer {
         device: &g::Device,
         w: u32,
         h: u32,
-        format: g::TextureFormat,
-    ) -> (g::TextureView, g::TextureView) {
-        let view = |f| {
-            texture(device, w, h, f, g::TextureUsages::RENDER_ATTACHMENT, AA)
-                .create_view(&Default::default())
+        film: &g::RenderPipeline,
+        projection: &g::Buffer,
+    ) -> Targets {
+        let render = g::TextureUsages::RENDER_ATTACHMENT;
+        let sampled = render | g::TextureUsages::TEXTURE_BINDING;
+        let view = |f, usage, samples| {
+            texture(device, w, h, f, usage, samples).create_view(&Default::default())
         };
-        (view(g::TextureFormat::Depth32Float), view(format))
+        let depth = view(g::TextureFormat::Depth32Float, sampled, AA);
+        let msaa = view(HDR, render, AA);
+        let frame = view(HDR, sampled, 1);
+        let sampler = device.create_sampler(&g::SamplerDescriptor {
+            mag_filter: g::FilterMode::Linear,
+            min_filter: g::FilterMode::Linear,
+            ..Default::default()
+        });
+        let inputs = device.create_bind_group(&g::BindGroupDescriptor {
+            label: Some("Film inputs"),
+            layout: &film.get_bind_group_layout(0),
+            entries: &[
+                g::BindGroupEntry {
+                    binding: 0,
+                    resource: g::BindingResource::TextureView(&frame),
+                },
+                g::BindGroupEntry {
+                    binding: 1,
+                    resource: g::BindingResource::TextureView(&depth),
+                },
+                g::BindGroupEntry {
+                    binding: 2,
+                    resource: g::BindingResource::Sampler(&sampler),
+                },
+                g::BindGroupEntry {
+                    binding: 3,
+                    resource: projection.as_entire_binding(),
+                },
+            ],
+        });
+        Targets {
+            depth,
+            msaa,
+            frame,
+            inputs,
+        }
     }
     pub fn new(window: Option<Arc<Window>>, width: u32, height: u32) -> Self {
         let mut desc = g::InstanceDescriptor::new_without_display_handle();
@@ -393,7 +478,35 @@ impl Renderer {
             .as_ref()
             .map(|c| c.format)
             .unwrap_or(g::TextureFormat::Rgba8UnormSrgb);
-        let (depth, msaa) = Self::targets(&device, width, height, format);
+        let optics = device.create_shader_module(g::include_wgsl!("film.wgsl"));
+        let film = device.create_render_pipeline(&g::RenderPipelineDescriptor {
+            label: Some("Develop HDR and contact shadows"),
+            layout: None,
+            vertex: g::VertexState {
+                module: &optics,
+                entry_point: Some("fullscreen"),
+                buffers: &[],
+                compilation_options: Default::default(),
+            },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(g::FragmentState {
+                module: &optics,
+                entry_point: Some("develop"),
+                compilation_options: Default::default(),
+                targets: &[Some(format.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let projection = device.create_buffer(&g::BufferDescriptor {
+            label: Some("Film projection scale"),
+            size: 16,
+            usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let targets = Self::targets(&device, width, height, &film, &projection);
         let layout = device.create_bind_group_layout(&g::BindGroupLayoutDescriptor {
             label: None,
             entries: &[
@@ -513,7 +626,7 @@ impl Renderer {
                     size: g::Extent3d {
                         width: 512,
                         height: 512,
-                        depth_or_array_layers: 6,
+                        depth_or_array_layers: 10,
                     },
                     mip_level_count: 10,
                     sample_count: 1,
@@ -581,15 +694,20 @@ impl Renderer {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let shadow = texture(
-            &device,
-            2048,
-            2048,
-            g::TextureFormat::Depth32Float,
-            g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::RENDER_ATTACHMENT,
-            1,
-        )
-        .create_view(&Default::default());
+        let depth_map = |size| {
+            texture(
+                &device,
+                size,
+                size,
+                g::TextureFormat::Depth32Float,
+                g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::RENDER_ATTACHMENT,
+                1,
+            )
+            .create_view(&Default::default())
+        };
+        let shadow = depth_map(2048);
+        let city_depth = depth_map(2048);
+        let lamp_depth = depth_map(1024);
         let compare = device.create_sampler(&g::SamplerDescriptor {
             compare: Some(g::CompareFunction::LessEqual),
             min_filter: g::FilterMode::Linear,
@@ -599,6 +717,26 @@ impl Renderer {
         let shadow_layout = device.create_bind_group_layout(&g::BindGroupLayoutDescriptor {
             label: None,
             entries: &[
+                g::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: g::ShaderStages::FRAGMENT,
+                    ty: g::BindingType::Texture {
+                        sample_type: g::TextureSampleType::Depth,
+                        view_dimension: g::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                g::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: g::ShaderStages::FRAGMENT,
+                    ty: g::BindingType::Texture {
+                        sample_type: g::TextureSampleType::Depth,
+                        view_dimension: g::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
                 g::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: g::ShaderStages::FRAGMENT,
@@ -621,6 +759,14 @@ impl Renderer {
             label: None,
             layout: &shadow_layout,
             entries: &[
+                g::BindGroupEntry {
+                    binding: 3,
+                    resource: g::BindingResource::TextureView(&city_depth),
+                },
+                g::BindGroupEntry {
+                    binding: 2,
+                    resource: g::BindingResource::TextureView(&lamp_depth),
+                },
                 g::BindGroupEntry {
                     binding: 0,
                     resource: g::BindingResource::TextureView(&shadow),
@@ -648,37 +794,42 @@ impl Renderer {
                 attributes: &g::vertex_attr_array![3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4],
             }),
         ];
-        let shadow_pipeline = device.create_render_pipeline(&g::RenderPipelineDescriptor {
-            label: Some("Sunlight depth"),
-            layout: Some(&common),
-            vertex: g::VertexState {
-                module: &shader,
-                entry_point: Some("caster"),
-                buffers: &buffers,
-                compilation_options: Default::default(),
-            },
-            primitive: Default::default(),
-            depth_stencil: Some(g::DepthStencilState {
-                format: g::TextureFormat::Depth32Float,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(g::CompareFunction::Less),
-                stencil: Default::default(),
-                bias: g::DepthBiasState {
-                    constant: 2,
-                    slope_scale: 1.8,
-                    clamp: 0.,
+        let depth_pipeline = |entry: &str| {
+            device.create_render_pipeline(&g::RenderPipelineDescriptor {
+                label: Some(entry),
+                layout: Some(&common),
+                vertex: g::VertexState {
+                    module: &shader,
+                    entry_point: Some(entry),
+                    buffers: &buffers,
+                    compilation_options: Default::default(),
                 },
-            }),
-            multisample: Default::default(),
-            fragment: Some(g::FragmentState {
-                module: &shader,
-                entry_point: Some("mask_shadow"),
-                compilation_options: Default::default(),
-                targets: &[],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+                primitive: Default::default(),
+                depth_stencil: Some(g::DepthStencilState {
+                    format: g::TextureFormat::Depth32Float,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(g::CompareFunction::Less),
+                    stencil: Default::default(),
+                    bias: g::DepthBiasState {
+                        constant: 2,
+                        slope_scale: 1.8,
+                        clamp: 0.,
+                    },
+                }),
+                multisample: Default::default(),
+                fragment: Some(g::FragmentState {
+                    module: &shader,
+                    entry_point: Some("mask_shadow"),
+                    compilation_options: Default::default(),
+                    targets: &[],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let shadow_pipeline = depth_pipeline("caster");
+        let city_pipeline = depth_pipeline("city_caster");
+        let lamp_pipeline = depth_pipeline("lamp_caster");
         let pipeline = |entry: &str| {
             let geometry = matches!(entry, "shade" | "glass");
             device.create_render_pipeline(&g::RenderPipelineDescriptor {
@@ -691,7 +842,7 @@ impl Renderer {
                     compilation_options: Default::default(),
                 },
                 primitive: Default::default(),
-                depth_stencil: Some(g::DepthStencilState {
+                depth_stencil: (entry != "overlay").then_some(g::DepthStencilState {
                     format: g::TextureFormat::Depth32Float,
                     depth_write_enabled: Some(entry == "shade"),
                     depth_compare: Some(if geometry {
@@ -703,7 +854,7 @@ impl Renderer {
                     bias: Default::default(),
                 }),
                 multisample: g::MultisampleState {
-                    count: AA,
+                    count: if entry == "overlay" { 1 } else { AA },
                     ..Default::default()
                 },
                 fragment: Some(g::FragmentState {
@@ -711,7 +862,7 @@ impl Renderer {
                     entry_point: Some(entry),
                     compilation_options: Default::default(),
                     targets: &[Some(g::ColorTargetState {
-                        format,
+                        format: if entry == "overlay" { format } else { HDR },
                         blend: matches!(entry, "overlay" | "glass")
                             .then_some(g::BlendState::ALPHA_BLENDING),
                         write_mask: g::ColorWrites::ALL,
@@ -732,10 +883,11 @@ impl Renderer {
             format,
             width,
             height,
-            depth,
-            msaa,
+            targets,
+            film,
             bindings,
             uniform,
+            projection,
             models,
             crowd,
             sky,
@@ -743,6 +895,10 @@ impl Renderer {
             glass,
             overlay,
             shadow,
+            city_depth,
+            city_pipeline,
+            lamp_depth,
+            lamp_pipeline,
             shadow_pipeline,
             shadow_read,
             scene: None,
@@ -753,6 +909,9 @@ impl Renderer {
     }
     pub fn invalidate_ui(&mut self) {
         self.last_ui = None;
+    }
+    pub fn has_waiting_passengers(&self) -> bool {
+        self.crowd.visible()
     }
     pub fn resize(&mut self, width: u32, height: u32) {
         if width == 0 || height == 0 {
@@ -765,7 +924,7 @@ impl Renderer {
             cfg.height = height;
             surface.configure(&self.device, cfg);
         }
-        (self.depth, self.msaa) = Self::targets(&self.device, width, height, self.format);
+        self.targets = Self::targets(&self.device, width, height, &self.film, &self.projection);
         self.last_ui = None;
     }
 
@@ -791,6 +950,12 @@ impl Renderer {
         let scene = self.scene.as_mut().unwrap();
         scene.update(&self.device, runs, position);
         let cam = camera(d, route, self.width as f32 / self.height as f32);
+        let focal = 1. / (d.fov.to_radians() * 0.5).tan();
+        self.queue.write_buffer(
+            &self.projection,
+            0,
+            bytemuck::bytes_of(&[focal, 0., 0., 0.]),
+        );
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&cam));
         let mut transforms = vec![Mat4::IDENTITY];
@@ -901,12 +1066,41 @@ impl Renderer {
             .unwrap()
             .create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        if cam.mode[0] < 1. && cam.mode[1] < 1. {
+        let sunlight = cam.mode[0] < 1. && cam.mode[1] < 1.;
+        for (name, enabled, view, pipeline, moving, train) in [
+            (
+                "Near sunlight",
+                sunlight,
+                &self.shadow,
+                &self.shadow_pipeline,
+                true,
+                true,
+            ),
+            (
+                "City sunlight",
+                sunlight,
+                &self.city_depth,
+                &self.city_pipeline,
+                false,
+                false,
+            ),
+            (
+                "Headlight depth",
+                d.lights || d.fog_lights,
+                &self.lamp_depth,
+                &self.lamp_pipeline,
+                true,
+                false,
+            ),
+        ] {
+            if !enabled {
+                continue;
+            }
             let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
-                label: Some("Near sunlight"),
+                label: Some(name),
                 color_attachments: &[],
                 depth_stencil_attachment: Some(g::RenderPassDepthStencilAttachment {
-                    view: &self.shadow,
+                    view,
                     depth_ops: Some(g::Operations {
                         load: g::LoadOp::Clear(1.),
                         store: g::StoreOp::Store,
@@ -915,31 +1109,35 @@ impl Renderer {
                 }),
                 ..Default::default()
             });
-            pass.set_pipeline(&self.shadow_pipeline);
+            pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &self.bindings, &[]);
             pass.set_vertex_buffer(1, self.models.slice(..));
             scene.land.draw(&mut pass, 0);
-            self.crowd.draw(&mut pass);
-            if matches!(d.view, View::Chase | View::Drone) {
+            if moving {
+                self.crowd.draw(&mut pass);
+            }
+            if train && matches!(d.view, View::Chase | View::Drone) {
                 scene.train(&mut pass, route);
+            } else if train && d.view == View::Cab {
+                scene.cab.draw(&mut pass, 1);
             }
         }
         {
             let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
                 color_attachments: &[Some(g::RenderPassColorAttachment {
-                    view: &self.msaa,
+                    view: &self.targets.msaa,
                     depth_slice: None,
-                    resolve_target: Some(&target),
+                    resolve_target: Some(&self.targets.frame),
                     ops: g::Operations {
                         load: g::LoadOp::Clear(g::Color::BLACK),
                         store: g::StoreOp::Discard,
                     },
                 })],
                 depth_stencil_attachment: Some(g::RenderPassDepthStencilAttachment {
-                    view: &self.depth,
+                    view: &self.targets.depth,
                     depth_ops: Some(g::Operations {
                         load: g::LoadOp::Clear(0.),
-                        store: g::StoreOp::Discard,
+                        store: g::StoreOp::Store,
                     }),
                     stencil_ops: None,
                 }),
@@ -961,13 +1159,37 @@ impl Renderer {
             }
             // Draw single-pane architectural glass after train and track,
             // never into the sun depth map or the opaque depth buffer.
-            if scene.land.n < scene.land.end {
+            if scene.land.n < scene.land.end || d.view == View::Cab {
                 pass.set_pipeline(&self.glass);
                 scene
                     .land
                     .draw_range(&mut pass, 0, scene.land.n..scene.land.end);
+                if d.view == View::Cab {
+                    scene
+                        .cab
+                        .draw_range(&mut pass, 1, scene.cab.n..scene.cab.end);
+                }
             }
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+                label: Some("Film and HUD"),
+                color_attachments: &[Some(g::RenderPassColorAttachment {
+                    view: &target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: g::Operations {
+                        load: g::LoadOp::Clear(g::Color::BLACK),
+                        store: g::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.film);
+            pass.set_bind_group(0, &self.targets.inputs, &[]);
+            pass.draw(0..3, 0..1);
             pass.set_pipeline(&self.overlay);
+            pass.set_bind_group(0, &self.bindings, &[]);
             pass.draw(0..3, 0..1);
         }
         if let Some(frame) = surface {
@@ -1020,6 +1242,27 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn campus_exposure_follows_the_camera_in_both_directions() {
+        for route in Route::catalog().iter().filter(|r| r.code == "K2") {
+            let stop = route.stops.iter().find(|s| s.code == "209").unwrap();
+            let mut d = Drive::new(stop);
+            d.view(View::Front);
+            let mut last = 0.;
+            for north in 80..=160 {
+                d.position = (stop.d
+                    - north as f32 * route.dir as f32
+                    - route.cars as f32 * route.car_length * 0.5)
+                    as f64;
+                let cam = camera(&d, route, 16. / 9.);
+                assert!(cam.mode[1] >= last && cam.mode[1] - last < 0.055);
+                assert!(cam.right[3].is_finite() && cam.headlight.is_finite());
+                last = cam.mode[1];
+            }
+            assert_eq!(last, 1.);
+        }
+    }
 
     // This exercises the real Apple GPU, not a mock adapter or the browser.
     #[test]

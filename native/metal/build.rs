@@ -37,7 +37,13 @@ fn channel(out: &Path, name: &str, kind: &str) -> Vec<u8> {
 
 fn materials(out: &Path) {
     let mut bytes = Vec::new();
-    for name in ["granite_tile_03", "long_white_tiles", "concrete_wall_009"] {
+    for name in [
+        "granite_tile_03",
+        "long_white_tiles",
+        "concrete_wall_009",
+        "gravel_floor",
+        "concrete_floor_03",
+    ] {
         let diffuse = channel(out, name, "Diffuse");
         let normal = channel(out, name, "nor_gl");
         let rough = channel(out, name, "Rough");
@@ -102,6 +108,7 @@ fn main() {
         "../../public/data/seoul-streets.bin",
         "../../public/data/seoul.json",
         "../../src/course.ts",
+        "../../src/lines.ts",
         "../../src/train/handle-layout.ts",
         "../../src/seoul",
         "../../src/scene/way.ts",

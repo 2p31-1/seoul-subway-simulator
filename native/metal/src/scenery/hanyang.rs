@@ -1,4 +1,6 @@
-use super::{CAST, Frame, GRAIN, Mesh, REFLECT, Route, STEEL, Stop, block, hash, tree};
+use super::{
+    CAST, Frame, GRAIN, GRANITE, LIT, Mesh, Route, STEEL, Stop, block, hash, level, strip, tree,
+};
 use glam::Vec3;
 use std::sync::OnceLock;
 
@@ -34,6 +36,96 @@ pub(super) fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             }
             a = b;
         }
+    }
+    platform_bays(m, route, stop);
+}
+
+// Hnygunist03/04 on Wikimedia Commons: a folded metal soffit, dark skirting
+// and red call points on the tiled side. Use the exporter's 5 m pier grid,
+// not the rounded route grid used for the common station furniture.
+fn platform_bays(m: &mut Mesh, route: &Route, stop: &Stop) {
+    let dir = route.dir as f32;
+    let sample = |d| route.sample(stop.d + d);
+    let mut a = sample(-105.);
+    for bay in 0..42 {
+        let d = -105. + bay as f32 * 5.;
+        let b = sample(d + 5.);
+        let over_stairs = d + 5. > -3. && d < 7.;
+        let lamp_start = sample(d + 0.35);
+        let lamp_end = sample(d + 4.65);
+        // Keep the track ceiling dark up to the daylight portal, above the
+        // 5.5 m contact wire and its 0.85 m suspension.
+        level(m, a, b, -5.47, 1.61, 6.49, CAST | 0x625f59);
+        for (rail, side) in [(0., 1.), (-3.86, -1.)] {
+            let x = |inset: f32| rail + side * (1.61 + inset);
+            let panel = |m: &mut Mesh, l, r, y, c| level(m, a, b, x(l), x(r), y, c);
+            let fascia =
+                |m: &mut Mesh, inset, y, h, c| strip(m, a, b, x(inset), x(inset), y, y, 0., h, c);
+
+            // Fold up either side of the shared lamp at inset 1.76. The
+            // outer tray continues past the stairs, but not over the hole
+            // (insets 1.825..4.185, distances -3..7 in the exported slab).
+            fascia(m, 0., 6.06, 0.44, 0x564f46);
+            panel(m, 0., 1.51, 6.06, 0xb4a78e);
+            fascia(m, 1.51, 6.06, 0.36, STEEL);
+            if !over_stairs {
+                panel(m, 1.51, 2.01, 6.42, 0x393e40);
+                fascia(m, 2.01, 6.06, 0.36, STEEL);
+                panel(m, 2.01, 4.35, 6.06, 0xb4a78e);
+                level(m, a, sample(d + 0.055), x(2.01), x(4.35), 6.04, 0x6a645c);
+            }
+            fascia(m, 4.35, 5.79, 0.77, 0x81796c);
+            panel(m, 4.35, 6.01, 5.79, 0xaaa18d);
+            panel(m, 4.53, 4.91, 5.765, 0x454846);
+            level(
+                m,
+                lamp_start,
+                lamp_end,
+                x(4.61),
+                x(4.83),
+                5.74,
+                LIT | 0xfff3d6,
+            );
+
+            // Raised rails on the existing ochre band and a granite border.
+            for inset in [0.58, 0.67, 0.76] {
+                panel(m, inset, inset + 0.036, 1.16, 0xffcc55);
+            }
+            panel(m, 0.85, 0.98, 1.15, GRANITE | 0x807a72);
+            fascia(m, 5.97, 1.13, 0.15, 0x484946);
+
+            // Dress the existing wall piers, never the glazing between them.
+            if bay > 0 {
+                block(
+                    m,
+                    a,
+                    [x(5.83), 3.48, 0.],
+                    [0.09, 4.62, 0.45],
+                    GRANITE | 0xede9dc,
+                );
+                block(m, a, [x(5.8), 1.24, 0.], [0.15, 0.22, 0.48], 0x454746);
+            }
+            if side == -dir && bay % 8 == 4 {
+                // East only: an inset call panel, indicator and conduit.
+                block(m, a, [x(5.92), 2.18, 0.67], [0.2, 2.1, 0.62], STEEL);
+                block(m, a, [x(5.97), 4.48, 0.67], [0.08, 2.62, 0.055], STEEL);
+                block(
+                    m,
+                    a,
+                    [x(5.91), 3.68, 0.67],
+                    [0.2, 0.31, 0.32],
+                    LIT | 0xe03337,
+                );
+                let face = |m: &mut Mesh, inset, y: f32, w: f32, h: f32, c| {
+                    let p = |u, v| a.at(x(inset), y + v, 0.67 + u);
+                    m.quad(p(-w, -h), p(w, -h), p(w, h), p(-w, h), c);
+                };
+                face(m, 5.806, 2.47, 0.24, 0.585, 0xa82c30);
+                face(m, 5.792, 2.67, 0.16, 0.045, 0x332f31);
+                face(m, 5.792, 2.88, 0.04, 0.03, LIT | 0x6cef97);
+            }
+        }
+        a = b;
     }
 }
 
@@ -223,7 +315,7 @@ impl Hill {
                         p + half - high,
                         p + half + high,
                         p - half + high,
-                        REFLECT | tint,
+                        super::WINDOW | tint,
                     );
                     m.beam(p - half - high, p + half - high, 0.32, 0.11, 0xc9c6b9);
                     m.beam(p - high, p + high, 0.07, 0.07, STEEL);
@@ -305,6 +397,28 @@ pub(super) fn sidewalk(m: &mut Mesh, a: Vec3, b: Vec3, right: Vec3, width: f32) 
 mod tests {
     use super::*;
     #[test]
+    fn platform_details_fit_both_station_shells() {
+        let mut counts = Vec::new();
+        for route in Route::catalog().iter().filter(|r| r.code == "K2") {
+            let stop = route.stops.iter().find(|s| s.code == "209").unwrap();
+            assert_eq!(stop.length, 210.);
+            for d in [-100., 0., 100.] {
+                let f = route.sample(stop.d + d);
+                assert!((super::super::offset(f) + 3.86).abs() < 0.01);
+                assert!(f.wire + 0.85 < 6.49);
+                assert!(f.r.x * (route.dir as f32) < 0.);
+            }
+            let mut m = Mesh::default();
+            platform_bays(&mut m, route, stop);
+            assert!(m.glazing.is_empty());
+            counts.push(m.indices.len() / 3);
+        }
+        assert_eq!(counts.len(), 2);
+        assert_eq!(counts[0], counts[1]);
+        assert!((1..5500).contains(&counts[0]));
+    }
+
+    #[test]
     fn campus_covers_north_throat_without_raising_road_or_viaduct() {
         assert!(ground(5788., 995., 19.6) > 31.);
         assert!(ground(5820., 1140., 20.) > 30.);
@@ -315,6 +429,26 @@ mod tests {
         road(&mut row);
         assert_eq!(row[6], 3.);
         assert!(row[0] + row[4] * 0.5 + 2.66 < 5808.);
+    }
+
+    #[test]
+    fn fine_grid_joins_the_coarse_terrain_on_all_four_edges() {
+        let base = |x: f32, z: f32| 16. + (x - 5728.) * 0.02 + (z - 896.) * 0.01;
+        let hill = Hill::new(base);
+        for i in 0..=192 {
+            let t = i as f32;
+            for (x, z) in [
+                (5728. + t, 896.),
+                (5728. + t, 1280.),
+                (5728., 896. + 2. * t),
+                (5920., 896. + 2. * t),
+            ] {
+                assert!(
+                    (hill.height(x, z) - base(x, z)).abs() < 0.01,
+                    "seam at {x},{z}"
+                );
+            }
+        }
     }
 
     #[test]

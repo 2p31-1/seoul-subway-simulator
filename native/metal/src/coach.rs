@@ -115,6 +115,31 @@ impl Plane {
             m.quad(o, edge(i), edge(i + 1), edge(i + 2), c)
         }
     }
+    // Join two concentric edges (radius, depth), leaving the centre open.
+    fn ring(
+        self,
+        m: &mut Mesh,
+        x: f32,
+        y: f32,
+        outer: (f32, f32),
+        inner: (f32, f32),
+        c: u32,
+        facets: usize,
+    ) {
+        let o = self.at(x, y, 0.);
+        let edge = |i: usize| {
+            let (s, t) = (TAU * i as f32 / facets as f32).sin_cos();
+            let radial = self.r * t + self.u * s;
+            let point = |(r, z)| o + radial * r + self.n * z;
+            (point(outer), point(inner))
+        };
+        let mut prev = edge(0);
+        for i in 1..=facets {
+            let next = edge(i);
+            m.quad(prev.0, next.0, next.1, prev.1, c);
+            prev = next;
+        }
+    }
     // Filled rounded rectangle with circular corners in the panel plane.
     fn plate(self, m: &mut Mesh, x: f32, y: f32, z: f32, w: f32, h: f32, r: f32, c: u32) {
         let rw = w * 0.5 - r;
@@ -288,6 +313,13 @@ fn gauge_angle(speed: f32) -> f32 {
 fn dial_point(p: Plane, x: f32, y: f32, d: f32, r: f32, a: f32) -> Vec3 {
     p.at(x + r * a.cos(), y + r * a.sin(), d)
 }
+// Printed graduations lie flush with the face, not on individual raised bars.
+fn tick(m: &mut Mesh, p: Plane, x: f32, y: f32, a: f32, inner: f32, outer: f32, w: f32, c: u32) {
+    let u = dial_point(p, x, y, 0.003, inner, a);
+    let v = dial_point(p, x, y, 0.003, outer, a);
+    let half = (p.u * a.cos() - p.r * a.sin()) * (w * 0.5);
+    m.quad(u - half, v - half, v + half, u + half, c);
+}
 fn pointer(m: &mut Mesh, p: Plane, x: f32, y: f32, z: f32, a: f32, r: f32, color: u32) {
     let n = dial_point(p, x, y, z, r, a);
     let s = dial_point(p, x, y, z, -r * 0.18, a);
@@ -319,7 +351,31 @@ fn module(m: &mut Mesh, p: Plane, w: f32, screen: bool) {
         0x242632,
     );
     if screen {
-        p.plate(m, 0., 0., -0.009, w - 0.03, 0.29, 0.006, 0x080a0e);
+        // Moulded shoulder, narrow satin lip and a recessed LCD. Keep the
+        // reveal outside the active area, including the upper TGIS header.
+        let corners = |inset: f32, z: f32| {
+            let x = w * 0.5 - inset;
+            let y = 0.151 - inset;
+            [
+                p.at(-x, -y, z),
+                p.at(x, -y, z),
+                p.at(x, y, z),
+                p.at(-x, y, z),
+            ]
+        };
+        let mut edge = corners(0.010, -0.011);
+        for (inset, z, color) in [
+            (0.015, 0.005, 0x393f49),
+            (0.019, 0.005, 0x50555c),
+            (0.022, 0., 0x090d14),
+        ] {
+            let next = corners(inset, z);
+            for i in 0..4 {
+                let j = (i + 1) % 4;
+                m.quad(edge[i], edge[j], next[j], next[i], color);
+            }
+            edge = next;
+        }
         p.rect(m, 0., 0., 0., w - 0.044, 0.258, LIGHT | 0x101826);
         for j in -4..=4 {
             let x = j as f32 * 0.028;
@@ -374,11 +430,15 @@ fn speed_face(m: &mut Mesh, light: bool) {
         let major = s % 10 == 0;
         let b = if major { 0.097 } else { 0.106 };
         let c = if s >= 110 { LIGHT | 0xe54a3d } else { ink };
-        m.beam(
-            dial_point(p, x, 0., 0.003, b, a),
-            dial_point(p, x, 0., 0.003, 0.114, a),
+        tick(
+            m,
+            p,
+            x,
+            0.,
+            a,
+            b,
+            0.114,
             if major { 0.0022 } else { 0.0011 },
-            0.0008,
             c,
         );
         if major {
@@ -478,16 +538,22 @@ fn pressure_face(m: &mut Mesh) {
     module(m, p, 0.277, false);
     for y in [-0.061, 0.070] {
         let x = -0.044;
-        p.disc(m, x, y, 0., 0.063, 0x949698, 48);
-        p.disc(m, x, y, 0.001, 0.06, BLACK, 48);
+        // Crimped steel rim and black inner seal around the inset dial.
+        p.ring(m, x, y, (0.064, -0.011), (0.063, 0.007), TRIM, 48);
+        p.ring(m, x, y, (0.063, 0.007), (0.060, 0.010), GLOSS | METAL, 48);
+        p.ring(m, x, y, (0.060, 0.010), (0.055, 0.002), BLACK, 48);
         p.disc(m, x, y, 0.002, 0.055, LIGHT | 0xd9dccf, 48);
         for i in 0..=30 {
             let a = gauge_angle(i as f32 * 4.);
             let major = i % 5 == 0;
-            m.beam(
-                dial_point(p, x, y, 0.003, 0.051, a),
-                dial_point(p, x, y, 0.003, if major { 0.04 } else { 0.045 }, a),
-                0.001,
+            tick(
+                m,
+                p,
+                x,
+                y,
+                a,
+                if major { 0.04 } else { 0.045 },
+                0.051,
                 0.001,
                 0x384249,
             );
@@ -528,33 +594,37 @@ fn pressure_face(m: &mut Mesh) {
     }
 }
 
+// One switch profile for both mounting planes. The steel collar seats
+// against the panel; the coloured cap stands proud of its rubber boot.
+fn pushbutton(m: &mut Mesh, p: Plane, x: f32, y: f32, r: f32, color: u32) {
+    let collar = (r, r * 0.56);
+    let lip = (r * 0.88, r * 0.68);
+    let boot = (r * 0.74, r * 0.68);
+    let cap = (r * 0.69, r);
+    p.ring(m, x, y, (r, 0.), collar, STEEL, 12);
+    p.ring(m, x, y, collar, lip, GLOSS | 0xbcbdb9, 12);
+    p.ring(m, x, y, lip, boot, BLACK, 12);
+    p.ring(m, x, y, boot, cap, GLOSS | (color & !LIGHT), 12);
+    p.disc(m, x, y, cap.1, cap.0, color, 12);
+}
+
 fn selector(m: &mut Mesh, x: f32) {
     let p = panel(x);
     module(m, p, 0.17, false);
+    let face = Plane::new(p.at(0., 0., -0.011), p.r, p.u);
     for j in 0..4 {
         for k in 0..3 {
             let y = 0.113 - j as f32 * 0.07;
             let x = (k as f32 - 1.) * 0.049;
             let c = [0xbe3036, 0x209978, 0xcbac46, 0x565961, 0x4a505a][(k + j * 2) % 5];
-            p.disc(m, x, y, 0., 0.018, 0xa6a7aa, 18);
-            p.disc(m, x, y, 0.001, 0.015, BLACK, 18);
-            p.disc(m, x, y, 0.003, 0.012, c, 18);
-            p.disc(
-                m,
-                x - 0.002,
-                y + 0.004,
-                0.004,
-                0.005,
-                if j == 0 { c | LIGHT } else { c },
-                14,
-            );
-            p.rect(m, x, y - 0.024, 0., 0.029, 0.007, 0xb8b9b5);
+            pushbutton(m, face, x, y, 0.018, if j == 0 { c | LIGHT } else { c });
+            face.rect(m, x, y - 0.024, 0.001, 0.029, 0.007, 0xb8b9b5);
             for t in -2..=2 {
-                p.rect(
+                face.rect(
                     m,
                     x + 0.004 * t as f32,
                     y - 0.024,
-                    0.001,
+                    0.002,
                     0.002,
                     0.0025,
                     BLACK,
@@ -717,8 +787,15 @@ fn route_card(m: &mut Mesh, route: &Route) {
 }
 
 fn cab_windows(m: &mut Mesh) {
-    // Deep sill, a rounded gasket and visor. Leave the clear opening
-    // unfilled so it never cuts off distant sky or tunnel lights.
+    // A single pane in the transparent pass; it must never write depth
+    // over distant signals, sunlight or the train's own headlights.
+    m.quad(
+        v(-1.29, 2.23, -9.80),
+        v(1.29, 2.23, -9.80),
+        v(1.29, 3.43, -9.80),
+        v(-1.29, 3.43, -9.80),
+        crate::mesh::GLASS | 0xd2d9d9,
+    );
     for s in SIDES {
         m.box_at(v(1.455 * s, 2.43, -9.653), v(0.195, 2.4, 0.30), 0xc9c8bc);
         m.box_at(v(1.336 * s, 2.83, -9.769), v(0.073, 1.20, 0.085), 0x3a414a);
@@ -852,28 +929,24 @@ fn cab_hardware(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
         .iter()
         .enumerate()
     {
-        m.box_at(v(*x, 1.923, -9.214), v(0.294, 0.019, 0.31), 0x141920);
+        let desk = Plane::new(v(*x, 1.9325, -9.214), Vec3::X, Vec3::NEG_Z);
+        let finish = match i {
+            2 => 0x20242a,
+            3 => 0x292e36,
+            _ => 0x171c22,
+        };
+        m.box_at(v(*x, 1.923, -9.214), v(0.294, 0.019, 0.31), finish);
         for s in SIDES {
-            m.box_at(
-                v(*x + s * 0.145, 1.934, -9.214),
-                v(0.0025, 0.003, 0.306),
-                METAL,
-            );
-            m.box_at(
-                v(*x, 1.934, -9.214 + s * 0.152),
-                v(0.29, 0.003, 0.003),
-                METAL,
-            );
+            desk.rect(m, s * 0.145, 0., 0.0005, 0.0025, 0.306, TRIM);
+            desk.rect(m, 0., s * 0.152, 0.0005, 0.287, 0.003, TRIM);
             for t in SIDES {
-                tube(
-                    m,
-                    v(*x + s * 0.133, 1.932, -9.214 + t * 0.136),
-                    v(*x + s * 0.133, 1.936, -9.214 + t * 0.136),
-                    0.004,
-                    METAL,
-                    8,
-                )
+                desk.disc(m, s * 0.133, t * 0.136, 0.001, 0.004, METAL, 10);
+                desk.rect(m, s * 0.133, t * 0.136, 0.002, 0.005, 0.001, BLACK);
             }
+        }
+        if i == 1 {
+            desk.plate(m, 0., -0.121, 0.001, 0.154, 0.037, 0.004, 0xd7d5c7);
+            desk.text(m, 0., -0.121, 0.002, 0.021, f.number, BLACK);
         }
         if i == 2 {
             for k in 0..15 {
@@ -910,13 +983,12 @@ fn cab_hardware(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
             }
         } else {
             for k in 0..3 {
-                let u = *x + (k as f32 - 1.) * 0.084;
+                let u = (k as f32 - 1.) * 0.084;
                 for j in 0..2 {
-                    let z = -9.278 + j as f32 * 0.114;
+                    let y = 0.064 - j as f32 * 0.114;
                     let c = [0xe2443b, 0xe9c42b, 0x22ad77, 0x252931][(i + j + k) % 4];
-                    tube(m, v(u, 1.932, z), v(u, 1.96, z), 0.029, STEEL, 16);
-                    tube(m, v(u, 1.96, z), v(u, 1.978, z), 0.024, c, 16);
-                    m.box_at(v(u, 1.936, z + 0.044), v(0.045, 0.004, 0.013), 0xd3d2c7)
+                    pushbutton(m, desk, u, y, 0.029, c);
+                    desk.block(m, u, y - 0.039, 0.002, 0.045, 0.013, 0.004, 0xd3d2c7);
                 }
             }
         }

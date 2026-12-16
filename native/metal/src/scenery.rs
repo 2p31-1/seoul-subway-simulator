@@ -18,12 +18,18 @@ type Rows<const N: usize> = HashMap<String, Vec<Row<N>>>;
 const LIT: u32 = 0x1000000;
 const REFLECT: u32 = 0x2000000;
 const GRAIN: u32 = 0x4000000;
+// A window combines the reflective flag with a patterned interior.
+const WINDOW: u32 = GRAIN | REFLECT;
+const ASPHALT: u32 = 0x0c000000;
 const GROUND: u32 = 0x10000000;
 const LEAVES: u32 = 0x20000000;
 // Bit 6 selects the material array; low bits index the build.rs pairs.
 const GRANITE: u32 = 0x40000000;
 const TILE: u32 = 0x41000000;
 const CAST: u32 = 0x42000000;
+// 0x43 is reserved for the transparent pass.
+const BALLAST: u32 = 0x44000000;
+const SLAB: u32 = 0x45000000;
 // The two low flag bits select a tree image when bit 7 is set.
 const TREE: u32 = 0x80000000;
 const CONCRETE: u32 = 0x9e9d95;
@@ -458,6 +464,21 @@ fn horizon(m: &mut Mesh, atlas: &Atlas, lo: Vec3, hi: Vec3) {
 }
 
 fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
+    // Both terrain resolutions share cover samples. Interpolate the coarse
+    // corner tints at the finer mesh border rather than drawing a green box.
+    let terrain_colour = |v: Vec3| {
+        let colour = match land.atlas.cover(v.x, v.z) {
+            1 => 0x8a8867,
+            2 => 0x47653b,
+            3 => 0x98935d,
+            4 => 0x707a4f,
+            5 => 0x959180,
+            _ if v.y > 72. => 0x607544,
+            _ => 0x837f69,
+        };
+        let tone = 0.91 + (hash(v.x as i32, v.z as i32) % 50) as f32 * 0.003;
+        shade(colour, tone) | GROUND
+    };
     let x0 = (lo.x / 32.).floor() as i32;
     let z0 = (lo.z / 32.).floor() as i32;
     let x1 = (hi.x / 32.).ceil() as i32;
@@ -489,20 +510,37 @@ fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
             {
                 // Restrict the two-metre mesh to the station. Interpolate
                 // its base from the original cell to preserve its outline.
+                let colours = [a[k], a[k + 1], b[k], b[k + 1]].map(|p| {
+                    let c = terrain_colour(p);
+                    Vec3::new(
+                        (c >> 16 & 255) as f32,
+                        (c >> 8 & 255) as f32,
+                        (c & 255) as f32,
+                    )
+                });
                 let point = |u: usize, v: usize| {
-                    let p = a[k]
-                        .lerp(a[k + 1], u as f32 / 16.)
-                        .lerp(b[k].lerp(b[k + 1], u as f32 / 16.), v as f32 / 16.);
-                    p.with_y(hill.height(p.x, p.z))
+                    let (u, v) = (u as f32 / 16., v as f32 / 16.);
+                    let p = a[k].lerp(a[k + 1], u).lerp(b[k].lerp(b[k + 1], u), v);
+                    let y = hill.height(p.x, p.z);
+                    let c = colours[0]
+                        .lerp(colours[1], u)
+                        .lerp(colours[2].lerp(colours[3], u), v)
+                        .lerp(Vec3::new(121., 136., 90.), ((y - p.y) / 4.).clamp(0., 1.))
+                        .round();
+                    (
+                        p.with_y(y),
+                        GROUND | (c.x as u32) << 16 | (c.y as u32) << 8 | c.z as u32,
+                    )
                 };
                 for u in 0..16 {
                     for v in 0..16 {
-                        let p = [
+                        let corners = [
                             point(u, v),
                             point(u, v + 1),
                             point(u + 1, v + 1),
                             point(u + 1, v),
                         ];
+                        let p = corners.map(|v| v.0);
                         let center = (p[0] + p[2]) * 0.5;
                         let east = center.x
                             - 5791.3
@@ -516,7 +554,7 @@ fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
                         {
                             continue;
                         }
-                        m.tinted_quad(p, [GROUND | 0x809059; 4]);
+                        m.tinted_quad(p, corners.map(|v| v.1));
                     }
                 }
                 continue;
@@ -549,22 +587,7 @@ fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
             } else {
                 // Sample the land-use colour at shared vertices so a field
                 // edge does not appear as an abrupt 32 m square.
-                m.tinted_quad(
-                    corners,
-                    corners.map(|v| {
-                        let colour = match land.atlas.cover(v.x, v.z) {
-                            1 => 0x8a8867,
-                            2 => 0x47653b,
-                            3 => 0x98935d,
-                            4 => 0x707a4f,
-                            5 => 0x959180,
-                            _ if v.y > 72. => 0x607544,
-                            _ => 0x837f69,
-                        };
-                        let tone = 0.91 + (hash(v.x as i32, v.z as i32) % 50) as f32 * 0.003;
-                        shade(colour, tone) | GROUND
-                    }),
-                );
+                m.tinted_quad(corners, corners.map(terrain_colour));
             }
             if wet || near || d < width(f) + 18. || d > 720. {
                 continue;
@@ -639,6 +662,12 @@ fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
     }
 }
 
+// Map yaw is measured from +X towards +Z, not a rotation about +Y.
+fn building_axes(yaw: f32) -> (Vec3, Vec3) {
+    let (sin, cos) = (yaw * 0.001).sin_cos();
+    (Vec3::new(cos, 0., sin), Vec3::new(-sin, 0., cos))
+}
+
 fn building(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
     let [x, z, w, l, yaw, h, kind, floors] = *row;
     let (f, d) = land.nearest(x, z);
@@ -660,11 +689,10 @@ fn building(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
         return;
     }
     let ground = land.ground(x, z);
-    let (sin, cos) = (yaw * 0.001).sin_cos();
-    let right = Vec3::new(cos, 0., -sin);
-    let fwd = Vec3::new(sin, 0., cos);
+    let (right, fwd) = building_axes(yaw);
     let up = Vec3::Y;
     let base = Vec3::new(x, ground, z);
+    let near = d < 100.;
     let glass = kind == 2. || h > 65. && seed % 6 == 0;
     let tone = if glass {
         0x708692
@@ -677,61 +705,122 @@ fn building(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
         up,
         fwd,
         Vec3::new(w, h + 2., l),
-        tone,
+        if near && !glass { tone | GRAIN } else { tone },
     );
     if d > 305. {
         return;
     }
     if d < 210. || h > 38. {
-        m.cuboid(
-            base + up * (h + 0.56),
-            right,
-            up,
-            fwd,
-            Vec3::new(w.min(14.) * 0.43, 1.17, l.min(11.) * 0.53),
-            0x938e84,
-        );
+        let roof = base + up * h;
+        let core = Vec3::new(w.min(14.) * 0.43, 1.17, l.min(11.) * 0.53);
+        m.cuboid(roof + up * 0.56, right, up, fwd, core, 0x938e84);
+        if near && w > 7. && l > 7. {
+            // Inset waterproofing leaves a light concrete rim. Keep the
+            // condenser clear of both the stair core and the roof edge.
+            let deck = roof + up * 0.04;
+            let a = right * (w * 0.5 - 0.32);
+            let b = fwd * (l * 0.5 - 0.32);
+            let paint = [0x537c71, 0x767e7a, 0x648d83, 0x847c76][seed as usize % 4];
+            m.quad(
+                deck - a - b,
+                deck - a + b,
+                deck + a + b,
+                deck + a - b,
+                paint | GRAIN,
+            );
+            m.cuboid(
+                roof + up * 1.2,
+                right,
+                up,
+                fwd,
+                Vec3::new(core.x + 0.34, 0.16, core.z + 0.34),
+                0xcac8bc,
+            );
+            m.cuboid(
+                roof + fwd * (l * 0.37) + up * 0.5,
+                right,
+                up,
+                fwd,
+                Vec3::new(1.6, 1., 0.86),
+                0xc0c5c1,
+            );
+        }
     }
     let count = (h / 3.05).round().max(1.) as i32;
+    let mut retail = kind != 1. && kind != 3. && h > 5. && h <= 26. && w * l >= 115.;
     for (normal, side, depth, span) in [(right, fwd, w, l), (fwd, right, l, w)] {
         let facing = normal.dot(f.p - base);
         if facing.abs() < d * 0.12 {
             continue;
         }
-        let centre = base + normal * facing.signum() * (depth * 0.5 + 0.08);
+        let outward = normal * facing.signum();
+        let centre = base + outward * (depth * 0.5 + 0.08);
         let rows = if d < 145. {
             count.min(24)
         } else {
             count.min(7)
         };
         let floor = h / rows as f32;
+        let bays = if near {
+            (span / 4.2).round().clamp(1., 6.) as i32
+        } else {
+            1
+        };
+        let x = side * (span / bays as f32);
+        // Three exposed faces per pier, shared by all floors.
+        for j in 1..bays {
+            let p = centre + x * (j as f32 - bays as f32 * 0.5);
+            let edge = side * if glass { 0.07 } else { 0.17 };
+            let front = p + outward * 0.16;
+            let back = p - outward * 0.09;
+            let rise = up * h;
+            let finish = if glass { 0x454e53 } else { shade(tone, 1.09) };
+            for (a, b) in [
+                (back - edge, front - edge),
+                (front - edge, front + edge),
+                (front + edge, back + edge),
+            ] {
+                m.quad(a, b, b + rise, a + rise, finish);
+            }
+        }
         for n in 0..rows {
-            let a = centre + up * ((n as f32 + 0.25) * floor);
+            let sill = if glass { 0.09 } else { 0.25 };
+            let a = centre + up * ((n as f32 + sill) * floor);
             let height = up * (if glass { floor * 0.82 } else { floor * 0.49 });
-            let bays = if d < 100. {
-                (span / 4.2).round().clamp(1., 6.) as i32
-            } else {
-                1
-            };
             for j in 0..bays {
                 let tint = hash(seed as i32, n * 37 + j) % 12;
                 let color = match tint {
-                    0 if d < 115. => LIT | 0xebbc79,
+                    0 if d < 115. => 0x957e69,
                     1..=3 => 0x3d5163,
                     4..=8 => 0x57656b,
                     _ => 0x758998,
                 };
-                let x = side * (span / bays as f32);
                 let p = a - side * (span * 0.5) + x * (j as f32 + 0.08);
                 let q = p + x * 0.82;
-                m.quad(p, q, q + height, p + height, color | REFLECT);
+                let finish = if bays == 1 && span > 12. {
+                    WINDOW | LIT
+                } else {
+                    WINDOW
+                };
+                m.quad(p, q, q + height, p + height, color | finish);
             }
         }
-        if d < 150. && span > 8. && h > 5. {
+        if retail && d < 150. && span > 8. {
+            retail = false;
             let u = side * (span * 0.47);
-            let p = centre + up * 3.0 + normal * facing.signum() * 0.03;
+            let p = centre + up * 3.0 + outward * 0.2;
             let c = [0x186140, 0x294677, 0x98312a, 0x553f2e][seed as usize % 4];
             m.quad(p - u, p + u, p + u + up * 0.92, p - u + up * 0.92, c);
+            if near {
+                m.cuboid(
+                    p + outward * 0.04,
+                    side,
+                    up,
+                    outward,
+                    Vec3::new(span * 0.96, 0.14, 0.72),
+                    shade(c, 0.74),
+                );
+            }
         }
     }
 }
@@ -823,7 +912,7 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
         b - edge + ext,
         b + edge + ext,
         a + edge - ext,
-        0x494b4b,
+        ASPHALT | 0x555658,
     );
     if bridge != 0. {
         m.beam(a - Vec3::Y * 0.43, b - Vec3::Y * 0.43, w, 0.82, 0x989b95);
@@ -1014,7 +1103,7 @@ fn sidetrack(m: &mut Mesh, land: &Land, row: &[f32; 4]) {
         b - Vec3::Y * 0.96,
         3.42,
         1.26,
-        0x675847 | GRAIN,
+        0xc9b097 | BALLAST,
     );
     for sign in [-1., 1.] {
         let l = r * (sign * (INNER_RAIL + RAIL_HEAD * 0.5));
@@ -1091,9 +1180,9 @@ fn track(m: &mut Mesh, a: Frame, b: Frame, track: f32, slab: bool, seed: u32) {
     let x = offset(a) * track;
     let u = offset(b) * track;
     let rock = shade(
-        if slab { 0x757674 } else { 0x675b4d },
+        if slab { 0xb2b2ac } else { 0xcdb9a7 },
         0.94 + (seed % 14) as f32 * 0.01,
-    );
+    ) | if slab { SLAB } else { BALLAST };
     let edge = if slab { 1.5 } else { 1.6 };
     strip(
         m,
@@ -1105,7 +1194,7 @@ fn track(m: &mut Mesh, a: Frame, b: Frame, track: f32, slab: bool, seed: u32) {
         -0.31,
         edge * 2.,
         0.,
-        rock | GRAIN,
+        rock,
     );
     for sign in [-1., 1.] {
         strip(
@@ -1118,7 +1207,7 @@ fn track(m: &mut Mesh, a: Frame, b: Frame, track: f32, slab: bool, seed: u32) {
             -0.31,
             0.49 * sign,
             -0.34,
-            rock | GRAIN,
+            rock,
         );
         let off = sign * (INNER_RAIL + RAIL_HEAD * 0.5);
         let (p, q) = (x + off, u + off);
@@ -3099,6 +3188,14 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn building_corner_matches_web_outline() {
+        // A 20 x 10 m footprint at atan2(3, 4), rounded to milliradians.
+        let (right, fwd) = building_axes(644.);
+        let corner = right * 10. + fwd * 5.;
+        assert!(corner.distance(Vec3::new(5., 0., 10.)) < 0.01);
+    }
 
     #[test]
     fn map_rows_keep_the_numeric_prefix_only() {
