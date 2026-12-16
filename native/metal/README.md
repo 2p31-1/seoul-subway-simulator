@@ -141,11 +141,15 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 
 [성수역 배선](../../docs/seongsu-track-layout.md)은 웹판과 같은 선로 좌표를 사용합니다. 뚝섬 쪽에서는 남측 바깥 선로만 본선 아래로 지나갑니다. 건대입구 쪽에는 평면 건넘선 세 쌍과 바깥 측선 두 곳의 차막이를 표시합니다. 운행 경로와 정차점은 바뀌지 않습니다.
 
+성수역 주변 아차산로는 도로 자료를 바탕으로 차선과 횡단보도, 교차로의 차선이 끊기는 지점을 조정했습니다. 고가 교각은 차도를 피할 공간을 찾아 배치하므로 실측 위치와 다를 수 있습니다.
+
 [선로 주변 코드](src/scenery)는 공용 지형·건물에 동호대교·당산철교·잠실철교와 영종대교의 상하부 구조, 소래포구 갯벌과 뚝섬 강변, 여의도 고층 건물 등을 더합니다. 2차로 의정부경전철(`Kj`·`KjD`) 범골역 서쪽 운동장을 추가했습니다.
 
 - 7호선 청담대교 하층에는 V자 지지대·울타리·배관을, 2호선 당산철교에는 교각과 점검 통로·난간을 표현했습니다. 부재 치수와 간격은 추정치입니다.
 - 노량진수산시장과 1호선에서 보이는 옛 시장 터의 야구장·축구장을 구분했습니다. 뚝섬·이촌 주차장에 세운 차량은 배경이며 실제 주차 현황과 연동하지 않습니다.
 - 선로 주변 도로의 폭과 빈 공간에 따라 가로수·가로등·보행자 난간을 배치합니다. 좁은 도로의 전주는 `seoul-power.bin`의 도로 기반 후보만 사용하며 송전탑과 전선은 그리지 않습니다.
+- 지상 선로에서 85m 안쪽의 일부 건물에는 `seoul-shops.bin`의 상호와 업종을 반영합니다. 간판 위치와 자료에 없는 층은 추정하며 성수역 주변의 별도 외벽과 유리 건물은 제외합니다.
+- 원경에는 최대 11.8km까지 고층 건물의 윤곽을 그립니다. 멀수록 더 높은 건물만 남기며 가까운 건물과 중복되지 않게 합니다.
 - 낮에는 승강장 지붕 아래의 그늘과 측면 채광을 반영하고 실외 노출을 낮춥니다. 석재 바닥과 유리의 반사, 보수한 아스팔트의 광택은 재질별로 다르게 표현합니다.
 
 경의중앙선 본선(`Kc`, 망우~지평)에는 원통형 시멘트 화차가, 경부선(`K1S`, 구로~천안 / `K1D`, 구로~병점)에는 컨테이너 평판화차와 빈 화차가 다닙니다. 맞은편 전기기관차가 14량을 끄는 배경 교통으로 게임 시각 기준 20분 간격, 초속 17m입니다. 실제 운행표나 신호와 연동하지 않습니다.
@@ -208,12 +212,18 @@ python3 scripts/station-sheets.py
 open target/check/stations/sheets/index.html
 ```
 
+### 화면과 사진 비교
+
+출시 빌드와 Pillow, 웹 개발 환경이 필요합니다. 저장소 루트에서 `npm run dev`를 실행한 뒤 다른 터미널에서 `python3 native/metal/scripts/check-photo-web-metal.py`를 실행하세요. [비교 스크립트](scripts/check-photo-web-metal.py)가 출력한 `index.html`을 열면 청담대교·당산철교·노량진의 웹과 Metal 전방 화면을 나란히 볼 수 있습니다. 당산은 출발 기준이 달라 웹 시점이 약 99m 앞섭니다.
+
+건대입구 승강장·도로와 성수 서쪽은 사진을 참고한 고정 시점입니다. `--photo seongsu-west /사진/경로.jpg`처럼 `konkuk-platform`, `konkuk-street`, `seongsu-west`에 로컬 사진을 지정할 수 있습니다. 사진은 복사하거나 업로드하지 않고 원래 경로로 연결합니다.
+
 ## 데이터와 구현 범위
 
 - 메뉴와 운전대는 Pretendard Medium/Bold, 역명판은 서울남산체·코레일체를 우선 사용합니다. `~/Library/Fonts`와 `/Library/Fonts`에 설치한 TTF를 읽으며 전용 서체가 없으면 UI 서체나 macOS 기본 한글 서체로 표시합니다. 글꼴은 앱에 포함하지 않습니다.
 - `scripts/hanyang.mjs`는 한양대역 양방향 단면과 교정 지도를 내보냅니다. `scripts/commuters.mjs`는 공용 승객 모델을, `scripts/environment.mjs`와 `build.rs`는 [Poly Haven 재질과 환경광](../../public/licenses/data.md)을 GPU용으로 변환합니다.
 - 빌드할 때 `scripts/routes.mjs`가 [서울 노선 데이터](../../public/data/seoul.json)와 웹판의 Course·운행계획을 읽어 양방향 선형을 4m 간격으로 표본화합니다. 구배·캔트·궤도 간격·터널·제한속도와 역 위치를 실행 파일에 포함합니다. 웹판의 노치 규칙도 이때 변환합니다. 주행 물리에는 [공유 Rust 모듈](../core)을 씁니다.
-- 실행 중 `public/data/`의 `seoul-buildings.bin`, `seoul-cover.bin`, `seoul-dem.bin`, `seoul-hills.bin`, `seoul-han-water.bin`, `seoul-infill.bin`, `seoul-power.bin`, `seoul-streets.bin`, `seoul-yards.bin`을 읽습니다. `SEOUL_DATA`를 설정하면 해당 폴더를 먼저 사용합니다. 앱 번들은 `Contents/Resources/data/`를 사용합니다. 글꼴은 macOS 시스템 한글 글꼴을 읽습니다. [자료 출처와 라이선스](../../public/licenses/seoul.md)를 참조하세요.
+- 실행 중 `public/data/`의 `seoul-buildings.bin`, `seoul-cover.bin`, `seoul-dem.bin`, `seoul-hills.bin`, `seoul-han-water.bin`, `seoul-infill.bin`, `seoul-power.bin`, `seoul-shops.bin`, `seoul-streets.bin`, `seoul-yards.bin`을 읽습니다. `SEOUL_DATA`를 설정하면 해당 폴더를 먼저 사용합니다. 앱 번들은 `Contents/Resources/data/`를 사용합니다. 글꼴은 macOS 시스템 한글 글꼴을 읽습니다. [자료 출처와 라이선스](../../public/licenses/seoul.md)를 참조하세요.
 - 주행 위치 주변 약 2.2km의 지형과 구조물을 이동하면서 백그라운드에서 갱신합니다. 원경 지형은 128m 격자로 약 12km까지 이어지고 한양대 교정은 2m 격자를 사용합니다. 수목은 웹판의 투명 이미지 4종을 사용합니다. 드론은 열차를 따라갑니다.
 - 실내외 HDR 환경광, 근거리·원거리 햇빛과 전조등 그림자, 4배 멀티샘플링, 화면 깊이를 이용한 접촉 음영과 노출 보정을 적용합니다. 바닥의 조명 반사와 유리·수면 반사는 조명 위치와 환경 지도로 근사하며 화면 속 사람이나 물체가 그대로 비치는 방식은 아닙니다. 안내 UI는 후처리 뒤에 그립니다.
 - 상대식 복선 승강장에 시각에 따라 대기 승객을 배치하고 고개와 무게중심을 움직입니다. 정차 상태에서 창에 포커스가 있고 대기 승객을 표시할 때는 초당 최대 약 15회, 그 외 유휴 상태에서는 초 단위로 갱신합니다. FPS 표시와 프레임 검사는 연속 렌더링합니다.

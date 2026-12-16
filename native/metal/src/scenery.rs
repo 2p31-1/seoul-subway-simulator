@@ -15,6 +15,7 @@ mod anyang;
 mod bokjeong;
 mod cheongdam;
 mod dangsan;
+mod distant_city;
 mod dobong_banks;
 mod dongho;
 mod dongjak;
@@ -35,6 +36,7 @@ mod k2_jamsillaru;
 mod k2_konkuk;
 #[cfg(test)]
 mod k2_konkuk_tests;
+mod k2_seongsu_streets;
 mod k2_ttukseom;
 mod k2_yongdap;
 mod k3_anguk;
@@ -66,6 +68,7 @@ mod sari;
 mod seobinggo;
 mod seongsu;
 mod seonyudo;
+mod shopfronts;
 mod sinchon;
 mod solan;
 mod sorae;
@@ -236,7 +239,9 @@ struct Atlas {
     hills: HashMap<Cell, Vec<u16>>,
     cover: HashMap<Cell, Vec<u8>>,
     buildings: HashMap<Cell, Vec<Row<8>>>,
+    distant: distant_city::Skyline,
     roads: HashMap<Cell, Vec<Row<16>>>,
+    seongsu: k2_seongsu_streets::Streets,
     yards: HashMap<Cell, Vec<Row<4>>>,
 }
 impl Atlas {
@@ -282,10 +287,13 @@ impl Atlas {
                     .push(row);
             }
         }
-        let streets: Result<(Rows<16>, IgnoredAny), _> =
+        let streets: Result<(Rows<19>, Rows<8>), _> =
             serde_json::from_slice(&bytes("seoul-streets.bin"));
         match streets {
-            Ok((roads, _)) => a.roads = index(roads),
+            Ok((roads, towers)) => {
+                a.roads = a.seongsu.index(index(roads));
+                a.distant = distant_city::index(&a, towers);
+            }
             Err(e) => eprintln!("seoul-streets.bin: {e}"),
         }
         a.yards = index(read("seoul-yards.bin"));
@@ -374,6 +382,15 @@ struct Land<'a> {
     konkuk: Option<Frame>,
 }
 impl Land<'_> {
+    // Both K2 services share the junction; the Bundang tunnel below it
+    // must not inherit surface works from the elevated railway.
+    fn seongsu(&self) -> bool {
+        self.konkuk.is_some()
+            || self
+                .samples
+                .iter()
+                .any(|f| !f.tunnel && k2_seongsu_streets::deck(f.p))
+    }
     fn water(&self, x: f32, z: f32) -> bool {
         anyang::water(x, z)
             || self.atlas.river.wet(x, z)
@@ -413,6 +430,9 @@ impl Land<'_> {
             })
     }
     fn raised(&self, f: Frame) -> bool {
+        if k2_seongsu_streets::deck(f.p) {
+            return !f.tunnel;
+        }
         let mut grade = self.atlas.dem(f.p.x, f.p.z);
         if let Some(site) = self.konkuk {
             grade = k2_konkuk::street(site, f.p.x, f.p.z, grade);
@@ -443,6 +463,11 @@ impl Land<'_> {
             return hill.height(x, z);
         }
         let grade = self.coarse_ground(x, z);
+        if let Some(y) = k2_seongsu_streets::ground(x, z, grade)
+            && self.seongsu()
+        {
+            return y;
+        }
         if let Some(site) = self.konkuk {
             return k2_konkuk::street(site, x, z, grade);
         }
@@ -598,6 +623,16 @@ fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
                 continue;
             }
             let corners = [a[k], b[k], b[k + 1], a[k + 1]];
+            if k2_seongsu_streets::paved(x, z) && land.seongsu() {
+                m.quad(
+                    a[k],
+                    b[k],
+                    b[k + 1],
+                    a[k + 1],
+                    ASPHALT | shade(0x918f89, 0.96 + (hash(i, j) % 9) as f32 * 0.01),
+                );
+                continue;
+            }
             if anyang::terrain(m, land, corners) {
                 continue;
             }
@@ -949,6 +984,13 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
     if land.konkuk.is_some() {
         k2_konkuk::achasan(&mut row);
     }
+    let local = row[5] == 0.
+        && row[8] == 0.
+        && k2_seongsu_streets::paved((row[0] + row[2]) * 0.5, (row[1] + row[3]) * 0.5)
+        && land.seongsu();
+    if local {
+        k2_seongsu_streets::survey(&mut row);
+    }
     let [
         x,
         z,
@@ -1008,8 +1050,12 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
         }
         Vec3::new(x, y, z)
     };
-    let a = edge(x, z, lift_a);
-    let b = edge(u, v, lift_b);
+    let (a, b) = if local {
+        let level = |x, z| Vec3::new(x, land.ground(x, z) + if w < 6. { 0.16 } else { 0.29 }, z);
+        (level(x, z), level(u, v))
+    } else {
+        (edge(x, z, lift_a), edge(u, v, lift_b))
+    };
     let mid = (a + b) * 0.5;
     if !boulevard && dist < gap + len * 0.5 && mid.y < rail.p.y + 7.5 && mid.y > rail.p.y - 5.5 {
         return;
@@ -1018,7 +1064,11 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
     let f = (b - a).normalize();
     let up = right.cross(f).normalize();
     let edge = right * w * 0.5;
-    let ext = f * 0.26;
+    let ext = f * if local {
+        k2_seongsu_streets::overlap(&row, len)
+    } else {
+        0.26
+    };
     if boulevard {
         hanyang::sidewalk(m, a, b, right, w);
     }
@@ -1037,21 +1087,25 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
     }
     street_trees::plant(m, land, &row, a, b, right, dist);
     let n = (forward + back).clamp(1., 8.) as i32;
-    for i in 0..=n {
-        let offset = right * ((i as f32 / n as f32 - 0.5) * (w - 0.56)) + up * 0.048;
-        let color = if back > 0. && i == forward as i32 {
-            0xdfaa4c
-        } else {
-            0xe2e2d9
-        };
-        let tail = if i > 0 && i < n && i != forward as i32 {
-            f * (len * 0.32)
-        } else {
-            Vec3::ZERO
-        };
-        let p = a + offset;
-        let q = b + offset - tail;
-        m.quad(p, q, q + right * 0.13, p + right * 0.13, color);
+    if local {
+        land.atlas.seongsu.finish(m, &row, a, b);
+    } else {
+        for i in 0..=n {
+            let offset = right * ((i as f32 / n as f32 - 0.5) * (w - 0.56)) + up * 0.048;
+            let color = if back > 0. && i == forward as i32 {
+                0xdfaa4c
+            } else {
+                0xe2e2d9
+            };
+            let tail = if i > 0 && i < n && i != forward as i32 {
+                f * (len * 0.32)
+            } else {
+                Vec3::ZERO
+            };
+            let p = a + offset;
+            let q = b + offset - tail;
+            m.quad(p, q, q + right * 0.13, p + right * 0.13, color);
+        }
     }
     let seed = hash(cx as i32, cz as i32);
     if seed % 4 == 0 && len > 13. && dist > gap + 3. {
@@ -1242,6 +1296,7 @@ fn landscape(m: &mut Mesh, land: &Land) {
         hi = hi.max(f.p);
     }
     horizon(m, land.atlas, lo, hi);
+    distant_city::build(m, land, lo, hi);
     yeouido::skyline(m, land, lo, hi);
     terrain(m, land, lo - Vec3::splat(1460.), hi + Vec3::splat(1460.));
     if let Some(hill) = &land.campus {
@@ -1266,7 +1321,7 @@ fn landscape(m: &mut Mesh, land: &Land) {
                     {
                         continue;
                     }
-                    building(m, land, &row.0);
+                    shopfronts::draw_block(m, land, &row.0);
                 }
             }
             if let Some(roads) = land.atlas.roads.get(&key) {
@@ -1592,6 +1647,10 @@ fn base(m: &mut Mesh, a: Frame, b: Frame, raised: bool, station: bool) {
 fn pier(m: &mut Mesh, land: &Land, f: Frame, river: bool, station: bool) {
     let p = axis(f);
     if land.konkuk.is_some() && k2_konkuk::pier(m, land, f, p) {
+        return;
+    }
+    if k2_seongsu_streets::deck(p) {
+        land.atlas.seongsu.support(m, land, &[p], f.f, width(f));
         return;
     }
     let foot = land.ground(p.x, p.z).min(p.y - 3.3) - 1.1;

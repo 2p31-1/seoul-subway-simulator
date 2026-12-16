@@ -263,6 +263,25 @@ impl Seongsu {
             if !yard && (k == 1 || k == 2) && (54..=66).contains(&i) {
                 continue;
             }
+            // One bent for the parallel decks, not a post in every lane.
+            // Beyond the flying junction the branch curves away from the
+            // main line, so each branch deck needs its own support again.
+            if super::k2_seongsu_streets::deck(a.p) {
+                let group = if yard {
+                    left..=right
+                } else if i < 54 {
+                    0..=3
+                } else if k == 1 || k == 2 {
+                    1..=2
+                } else {
+                    k..=k
+                };
+                if k == *group.start() {
+                    let seats = group.map(|j| self.road(i, j).p).collect::<Vec<_>>();
+                    land.atlas.seongsu.support(m, land, &seats, a.f, 2.32);
+                }
+                continue;
+            }
             let top = a.at(0., -1.85, 0.);
             let bottom = top.with_y(land.ground(top.x, top.z) - 1.);
             m.beam(top, bottom, 1.72, 1.72, 0x97958e);
