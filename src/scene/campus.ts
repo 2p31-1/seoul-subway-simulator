@@ -14,6 +14,7 @@ type Way=[id:number,kind:string,width:number,...xy:number[]]
 const cell=(x:number,z:number)=>Math.floor(x/250)+','+Math.floor(z/250)
 export const campusLinks=new WeakSet<number[]>()
 const stairs=new WeakSet<number[]>()
+export const campusSteps=(row:number[])=>stairs.has(row)
 // Signed longitudinal shift per metre across the way at each endpoint.
 const joins=new WeakMap<number[],{start?:number,end?:number}>()
 function join(a:number[],b:number[]){

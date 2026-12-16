@@ -285,7 +285,7 @@ fn distance2(p: Vec3, x: f32, z: f32) -> f32 {
 struct Land<'a> {
     atlas: &'a Atlas,
     samples: Vec<Frame>,
-    campus: bool,
+    campus: Option<hanyang::Hill>,
 }
 impl Land<'_> {
     fn water(&self, x: f32, z: f32) -> bool {
@@ -343,8 +343,10 @@ impl Land<'_> {
         (f, distance2(p + f.f * t, x, z).sqrt())
     }
     fn ground(&self, x: f32, z: f32) -> f32 {
-        if self.campus && hanyang::patch(x, z) {
-            return hanyang::ground(x, z, self.coarse_ground(x, z));
+        if let Some(hill) = &self.campus
+            && hanyang::patch(x, z)
+        {
+            return hill.height(x, z);
         }
         self.coarse_ground(x, z)
     }
@@ -482,14 +484,16 @@ fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
             if d > 1570. {
                 continue;
             }
-            if land.campus && hanyang::patch(x, z) {
+            if let Some(hill) = &land.campus
+                && hanyang::patch(x, z)
+            {
                 // Restrict the two-metre mesh to the station. Interpolate
                 // its base from the original cell to preserve its outline.
                 let point = |u: usize, v: usize| {
                     let p = a[k]
                         .lerp(a[k + 1], u as f32 / 16.)
                         .lerp(b[k].lerp(b[k + 1], u as f32 / 16.), v as f32 / 16.);
-                    p.with_y(hanyang::ground(p.x, p.z, p.y))
+                    p.with_y(hill.height(p.x, p.z))
                 };
                 for u in 0..16 {
                     for v in 0..16 {
@@ -734,7 +738,11 @@ fn building(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
 
 fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
     let mut row = *row;
-    if land.campus && (5700.0..5850.).contains(&row[0]) && (940.0..1400.).contains(&row[1]) {
+    let boulevard = land.campus.is_some()
+        && (5700.0..5850.).contains(&row[0])
+        && (940.0..1400.).contains(&row[1])
+        && matches!(row[9] as i32, 242 | 3601);
+    if boulevard {
         hanyang::road(&mut row);
     }
     let [
@@ -772,7 +780,7 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
     let gap = width(rail) + w * 0.5;
     // The midpoint test uses the full segment envelope, including its
     // half length. Portal approaches must not inherit a hidden road deck.
-    if rail.tunnel && dist < gap + len * 0.5 + 5. {
+    if !boulevard && rail.tunnel && dist < gap + len * 0.5 + 5. {
         return;
     }
     let along = (rail.f.x * (u - x) + rail.f.z * (v - z)).abs() / len;
@@ -799,7 +807,7 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
     let a = edge(x, z, lift_a);
     let b = edge(u, v, lift_b);
     let mid = (a + b) * 0.5;
-    if dist < gap + len * 0.5 && mid.y < rail.p.y + 7.5 && mid.y > rail.p.y - 5.5 {
+    if !boulevard && dist < gap + len * 0.5 && mid.y < rail.p.y + 7.5 && mid.y > rail.p.y - 5.5 {
         return;
     }
     let right = (b - a).cross(Vec3::Y).normalize();
@@ -807,6 +815,9 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
     let up = right.cross(f).normalize();
     let edge = right * w * 0.5;
     let ext = f * 0.26;
+    if boulevard {
+        hanyang::sidewalk(m, a, b, right, w);
+    }
     m.quad(
         a - edge - ext,
         b - edge + ext,
@@ -1037,6 +1048,9 @@ fn landscape(m: &mut Mesh, land: &Land) {
     }
     horizon(m, land.atlas, lo, hi);
     terrain(m, land, lo - Vec3::splat(1460.), hi + Vec3::splat(1460.));
+    if let Some(hill) = &land.campus {
+        hill.landscape(m);
+    }
     if lo.x < 26000. && hi.x > -26000. && lo.z < 11300. && hi.z > -11700. {
         for i in ((lo.x - 930.) / 96.).floor() as i32..=((hi.x + 930.) / 96.).ceil() as i32 {
             for j in ((lo.z - 930.) / 96.).floor() as i32..=((hi.z + 930.) / 96.).ceil() as i32 {
@@ -1051,6 +1065,9 @@ fn landscape(m: &mut Mesh, land: &Land) {
             let key = (i, j);
             if let Some(blocks) = land.atlas.buildings.get(&key) {
                 for row in blocks {
+                    if land.campus.is_some() && hanyang::patch(row.0[0], row.0[1]) {
+                        continue;
+                    }
                     building(m, land, &row.0);
                 }
             }
@@ -2943,15 +2960,20 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
         .map(|i| route.sample(i as f32 * 5.))
         .collect::<Vec<_>>();
     let surface = samples.iter().any(|f| !f.tunnel);
-    let land = Land {
+    let mut land = Land {
         atlas: MAP.get_or_init(Atlas::load),
         samples,
-        campus: route.code == "K2"
-            && route
-                .stops
-                .iter()
-                .any(|s| s.code == "209" && s.d >= start - 250. && s.d <= end + 250.),
+        campus: None,
     };
+    if surface
+        && route.code == "K2"
+        && route
+            .stops
+            .iter()
+            .any(|s| s.code == "209" && s.d >= start - 250. && s.d <= end + 250.)
+    {
+        land.campus = Some(hanyang::Hill::new(|x, z| land.coarse_ground(x, z)));
+    }
     if surface {
         landscape(m, &land);
     }
@@ -3001,8 +3023,9 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
         let d = i as f32 * 5.;
         let a = sample(d);
         let b = sample(d + 5.);
-        let throat =
-            land.campus && (1000.0..1038.).contains(&a.p.z) && hanyang::patch(a.p.x, a.p.z);
+        let throat = land.campus.is_some()
+            && (1000.0..1038.).contains(&a.p.z)
+            && hanyang::patch(a.p.x, a.p.z);
         let indoor = a.tunnel || throat;
         let platform = stops
             .iter()
