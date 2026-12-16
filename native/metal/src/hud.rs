@@ -3,6 +3,36 @@ use crate::{Drive, Route, Stop, sim::STOP_TOLERANCE};
 use Column::{Center, Left, Right};
 use ab_glyph::{Font, ScaleFont, point};
 use std::ops::Range;
+use winit::keyboard::KeyCode;
+
+pub mod route_map;
+
+pub fn map_button(x: f64, y: f64) -> bool {
+    (515.0..675.).contains(&x) && (108.0..150.).contains(&y)
+}
+
+const MAP_CONTROLS: &[(i32, i32, &str, KeyCode)] = &[
+    (16, 138, "G  닫기", KeyCode::KeyG),
+    (148, 258, "0  전체", KeyCode::Digit0),
+    (268, 323, "−", KeyCode::Minus),
+    (333, 388, "+", KeyCode::Equal),
+    (398, 528, "R  선택역", KeyCode::KeyR),
+    (550, 640, "← 계통", KeyCode::ArrowLeft),
+    (650, 740, "계통 →", KeyCode::ArrowRight),
+    (750, 858, "V  방향", KeyCode::KeyV),
+    (868, 958, "↑ 이전역", KeyCode::ArrowUp),
+    (968, 1058, "↓ 다음역", KeyCode::ArrowDown),
+    (1080, 1264, "Enter  출발", KeyCode::Enter),
+];
+
+pub fn map_control(x: f32, y: f32) -> Option<KeyCode> {
+    if !(665.0..709.).contains(&y) {
+        return None;
+    }
+    MAP_CONTROLS
+        .iter()
+        .find_map(|&(left, right, _, key)| (left as f32..right as f32).contains(&x).then_some(key))
+}
 
 enum Column {
     Left(Range<i32>),
@@ -21,16 +51,31 @@ pub const STATION_CENTER: i32 = 380;
 pub const STATION_STEP: i32 = 43;
 pub const ROUTE_BUTTONS: [(i32, i32); 3] = [(244, 374), (382, 512), (520, 675)];
 
+fn map_scale(width: u32, height: u32) -> f64 {
+    (width.max(1) as f64 / W).min(height.max(1) as f64 / H)
+}
+
 // Fit smaller windows, but cap logical size on large displays. Rasterize at
 // the device scale rather than resampling a fixed-resolution overlay.
 fn design_scale(width: u32, height: u32, scale_factor: f64) -> f64 {
-    (width.max(1) as f64 / W)
-        .min(height.max(1) as f64 / H)
-        .min(scale_factor.max(1.) * 0.9)
+    map_scale(width, height).min(scale_factor.max(1.) * 0.9)
 }
 
 pub fn menu_point(width: u32, height: u32, scale_factor: f64, x: f64, y: f64) -> (f64, f64) {
-    let scale = design_scale(width, height, scale_factor);
+    centered_point(
+        width,
+        height,
+        design_scale(width, height, scale_factor),
+        x,
+        y,
+    )
+}
+
+pub fn map_point(width: u32, height: u32, x: f64, y: f64) -> (f64, f64) {
+    centered_point(width, height, map_scale(width, height), x, y)
+}
+
+fn centered_point(width: u32, height: u32, scale: f64, x: f64, y: f64) -> (f64, f64) {
     (
         (x - width as f64 * 0.5) / scale + W * 0.5,
         (y - height as f64 * 0.5) / scale + H * 0.5,
@@ -295,9 +340,41 @@ impl Canvas {
     }
     pub fn update(&mut self, drive: &Drive, r: &Route, selected: &Route, stop: usize) {
         self.pixels.fill(0);
+        if let Some(map) = &drive.map {
+            // Unlike the compact HUD the map fills the available 16:9 area.
+            let hud_scale = self.scale;
+            self.scale = map_scale(self.width as u32, self.height as u32) as f32;
+            self.anchor(0.5, 0.5);
+            route_map::draw(self, &map.routes, map.data, &map.view, map.train);
+            self.panel(0, 654, 1280, 66, 0, PANEL, 255);
+            for &(l, r, label, key) in MAP_CONTROLS {
+                let start = key == KeyCode::Enter;
+                self.panel(
+                    l,
+                    665,
+                    r - l,
+                    44,
+                    9,
+                    if start { MINT } else { 0x25394d },
+                    255,
+                );
+                self.label(
+                    Center(l + 6..r - 6),
+                    687,
+                    21.,
+                    Bold,
+                    label,
+                    if start { PANEL } else { WHITE },
+                );
+            }
+            self.scale = hud_scale;
+            return;
+        }
         self.anchor(0.5, 0.5);
         if drive.menu {
             self.selector(selected, stop, drive);
+            self.panel(515, 108, 160, 42, 9, 0x25394d, 255);
+            self.label(Center(520..670), 129, 22., Bold, "G  노선도", MINT);
             return;
         }
         if drive.help {
@@ -695,7 +772,7 @@ impl Canvas {
             ("Page Up / Down", "높이 조절 · 운전실은 앞뒤 (Shift로 높이)"),
             ("U / O / L", "전조등 · 안개등 · 주야간 전환"),
             ("P / H / F3 / M", "일시정지 · HUD · FPS · 음소거"),
-            ("Tab / F1", "운행 선택 · 조작법 닫기"),
+            ("G / Tab / F1", "노선도 · 운행 선택 · 조작법 닫기"),
             ("F", "지원 계통 한 역 ATO · 다시 눌러 해제"),
         ]
         .iter()

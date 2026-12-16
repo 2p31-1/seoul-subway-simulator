@@ -53,6 +53,15 @@ pub struct Route {
 }
 
 impl Route {
+    pub fn nearest_departure(&self, d: f64) -> usize {
+        self.stops
+            .iter()
+            .enumerate()
+            .filter(|(i, s)| s.serve && i + 1 < self.stops.len())
+            .min_by(|(_, a), (_, b)| (a.d as f64 - d).abs().total_cmp(&(b.d as f64 - d).abs()))
+            .map_or(0, |(i, _)| i)
+    }
+
     pub fn catalog() -> Vec<Self> {
         let meta: Vec<Value> =
             serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/routes.json"))).unwrap();

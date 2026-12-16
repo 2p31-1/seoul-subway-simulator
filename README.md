@@ -112,6 +112,8 @@ open native/desktop/build/release/SeoulSubway.app
 
 출발 부저가 끝나면 **W**로 가속하고 **N**으로 중립, **S**로 제동합니다. 운전대 계기는 저속에서 회생제동이 줄고 공기제동이 늘어나는 과정을 보여 줍니다. 왼쪽 위에 **정위치**가 뜨고 완전히 멈추면 **Space**로 문을 여세요. **초과**가 뜨면 [후진해서 다시 정차](native/metal/README.md#정차와-제동)하세요.
 
+**G**로 [노선도](native/metal/README.md#노선도)를 열면 운행 중인 열차의 위치를 확인하거나 역을 골라 새 운행을 시작할 수 있습니다. 기존 운전을 이어가려면 **Enter** 대신 **Esc**로 지도를 닫으세요.
+
 **F**는 한 정차역 자동운전, **6**은 승강장, **7**은 객실, **F1**은 [조작 도움말](native/metal/README.md#조작)입니다.
 
 **T**로 [구동음 샘플](native/metal/README.md#음향과-안내)을 켜거나 끕니다(`--sampled-traction on|off`, 기본 `on`). 4호선은 `SEOUL_METAL_K4_WAV`, 5호선은 `SEOUL_METAL_K5_WAV` 환경 변수에 직접 준비한 WAV 파일 경로를 지정할 수 있습니다. 해당 계통에 사용할 샘플이 없으면 합성음만 납니다.

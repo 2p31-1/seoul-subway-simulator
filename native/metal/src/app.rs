@@ -13,6 +13,8 @@ use winit::{
 };
 
 include!(concat!(env!("OUT_DIR"), "/controller.rs"));
+mod map;
+pub(crate) use map::{MapSession, open_map};
 
 struct Game {
     routes: Arc<Vec<Route>>,
@@ -31,13 +33,7 @@ struct Game {
 
 impl Game {
     fn nearest(&self, key: usize, d: f64) -> usize {
-        let stops = &self.routes[key].stops;
-        stops
-            .iter()
-            .enumerate()
-            .filter(|(i, s)| s.serve && i + 1 < stops.len())
-            .min_by(|(_, a), (_, b)| (a.d as f64 - d).abs().total_cmp(&(b.d as f64 - d).abs()))
-            .map_or(0, |(i, _)| i)
+        self.routes[key].nearest_departure(d)
     }
     fn station(&mut self, i: usize) {
         let stops = &self.routes[self.selection.0].stops;
@@ -157,6 +153,23 @@ impl Game {
             if k == ArrowRight {
                 self.right = false;
             }
+            return;
+        }
+        if self.drive.map.is_some() {
+            self.map_key(k, repeat);
+            return;
+        }
+        if k == KeyG && !repeat && !self.drive.help {
+            if !self.drive.menu {
+                self.selection = (self.key, self.nearest(self.key, self.drive.position));
+            }
+            self.reset_keys();
+            open_map(
+                &mut self.drive,
+                &self.routes,
+                (!self.startup).then_some(self.key),
+                self.selection,
+            );
             return;
         }
         if self.drive.menu {
@@ -318,6 +331,10 @@ impl Game {
         if !self.drive.menu {
             return;
         }
+        if hud::map_button(x, y) {
+            self.keyboard(KeyCode::KeyG, true, false);
+            return;
+        }
         if (244.0..675.).contains(&x) && (529.0..595.).contains(&y) {
             self.selector(KeyCode::Enter);
         } else if (698.0..1033.).contains(&x) {
@@ -475,11 +492,14 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { .. }
                 | WindowEvent::MouseInput { .. }
                 | WindowEvent::MouseWheel { .. }
+                | WindowEvent::PinchGesture { .. }
                 | WindowEvent::Resized(_)
                 | WindowEvent::ScaleFactorChanged { .. }
                 | WindowEvent::Occluded(false)
                 | WindowEvent::Focused(_)
-        ) || ((self.drag || g.drive.follow && !g.drive.menu && !g.drive.help)
+        ) || ((self.drag
+            || g.map_dragging()
+            || g.drive.follow && !g.drive.menu && !g.drive.help)
             && matches!(&event, WindowEvent::CursorMoved { .. }))
         {
             if !g.continuous() {
@@ -490,6 +510,10 @@ impl ApplicationHandler for App {
             }
             renderer.invalidate_ui();
             window.request_redraw();
+        }
+        if g.drive.map.is_some() && g.map_pointer(&event, window.inner_size(), self.mouse) {
+            self.drag = false;
+            return;
         }
         match event {
             WindowEvent::CloseRequested => el.exit(),
@@ -771,6 +795,117 @@ mod tests {
     fn tap(game: &mut Game, k: KeyCode) {
         game.keyboard(k, true, false);
         game.keyboard(k, false, false);
+    }
+
+    #[test]
+    fn map_can_pick_a_different_station_on_the_fitted_route() {
+        let mut g = session("K5M");
+        tap(&mut g, Tab);
+        tap(&mut g, KeyG);
+        let map = g.drive.map.as_ref().unwrap();
+        let mut view = map.view;
+        let candidate = g.selection.1 + 1;
+        view.locate(map.data, g.key, candidate);
+        let hit = hud::route_map::hit(&g.routes, map.data, &view, 640., 367.);
+        assert_eq!(hit, Some((g.key, candidate)));
+        view.reset(map.data);
+        assert_eq!(view.selected, candidate);
+    }
+
+    #[test]
+    fn map_startup_only_enters_service_on_confirmation() {
+        let mut g = session("K5M");
+        g.startup = true;
+        g.drive.menu = true;
+        tap(&mut g, KeyG);
+        assert!(g.drive.map.as_ref().unwrap().train.is_none());
+        tap(&mut g, Escape);
+        assert!(g.startup && g.drive.menu);
+        tap(&mut g, KeyG);
+        tap(&mut g, ArrowDown);
+        tap(&mut g, Enter);
+        assert!(!g.startup && !g.drive.menu && g.drive.map.is_none());
+        assert_eq!(
+            g.drive.position,
+            g.routes[g.key].stops[g.selection.1].d as f64
+        );
+    }
+
+    #[test]
+    fn map_freezes_and_returns_to_the_same_trip() {
+        let mut g = session("K3");
+        g.drive.speed = 12.;
+        let before = (g.key, g.drive.position, g.drive.clock, g.drive.speed);
+        g.keyboard(KeyW, true, false);
+        tap(&mut g, KeyG);
+        assert!(!g.continuous() && g.hold.is_none());
+        tap(&mut g, ArrowRight);
+        tap(&mut g, ArrowDown);
+        tap(&mut g, KeyV);
+        tap(&mut g, KeyB);
+        g.tick(10.);
+        assert_ne!(g.selection.0, g.key);
+        tap(&mut g, Escape);
+        assert!(g.drive.map.is_none() && !g.drive.menu);
+        assert_eq!(
+            before,
+            (g.key, g.drive.position, g.drive.clock, g.drive.speed)
+        );
+        assert_ne!(g.drive.notch, -9);
+    }
+
+    #[test]
+    fn map_selection_respects_express_stops_and_terminal_direction() {
+        let mut g = session("K9X");
+        tap(&mut g, Tab);
+        g.click(580., 129.);
+        let original = g.selection;
+        g.pick_station(g.key, 1);
+        assert_eq!(g.selection, original);
+        let terminal = g.routes[g.key].stops.len() - 1;
+        g.pick_station(g.key, terminal);
+        assert_eq!(g.selection, (g.key ^ 1, 0));
+        tap(&mut g, KeyG);
+        assert!(g.drive.menu && g.drive.map.is_none());
+        tap(&mut g, KeyG);
+        tap(&mut g, Enter);
+        assert_eq!(g.key, original.0 ^ 1);
+        assert!(g.drive.map.is_none() && !g.drive.menu);
+        assert_eq!(g.drive.position, g.routes[g.key].stops[0].d as f64);
+    }
+
+    #[test]
+    fn map_mouse_uses_letterboxed_hud_and_drag_is_not_a_pick() {
+        use winit::{dpi::PhysicalSize, event::DeviceId};
+        let mut g = session("K2");
+        tap(&mut g, KeyG);
+        let size = PhysicalSize::new(2880, 1440);
+        let mouse = |x, y| PhysicalPosition::new(160. + x * 2., y * 2.);
+        let button = |state| WindowEvent::MouseInput {
+            device_id: DeviceId::dummy(),
+            state,
+            button: MouseButton::Left,
+        };
+        let start = mouse(640., 367.);
+        let end = mouse(720., 367.);
+        let before = g.selection;
+        assert!(g.map_pointer(&button(ElementState::Pressed), size, start));
+        assert!(g.map_dragging());
+        g.map_pointer(
+            &WindowEvent::CursorMoved {
+                device_id: DeviceId::dummy(),
+                position: end,
+            },
+            size,
+            start,
+        );
+        g.map_pointer(&button(ElementState::Released), size, end);
+        assert!(!g.map_dragging());
+        assert_eq!(before, g.selection);
+        g.map_pointer(&button(ElementState::Pressed), size, mouse(690., 687.));
+        assert_ne!(before.0, g.selection.0);
+        g.map_pointer(&button(ElementState::Pressed), size, mouse(50., 687.));
+        assert!(!g.drive.menu);
     }
 
     #[test]

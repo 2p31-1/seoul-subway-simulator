@@ -21,12 +21,18 @@ writeFileSync(join(dirPath,'controller.rs'),[
 ].join('\n'))
 const fd=openSync(join(dirPath,'tracks.bin'),'w')
 const catalog=[]
+const map=[]
 let offset=0
 for(const [key,[title,home]] of Object.entries(routes)){
   const base=db[key==='K9X'?'K9':key]
   for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,key,dir>0?0:base.stops.length-1,dir)
     const c=new Course(plan.line,dir,tracks),{line}=plan
+    // Keep the web map's centreline and original chainage separate from
+    // the driving samples, which include track offsets and direction.
+    map.push({path:line.path,stops:c.stations.map(({stop})=>({
+      map:[stop.x,stop.y,stop.d],transfers:stop.transfers
+    }))})
     const stops=c.stations.map(s=>({
       code:s.stop.code,name:s.stop.name,d:s.d,side:c.doorSide(s),length:s.half*2,
       serve:!plan.stopIndices||plan.stopIndices.includes(s.i)
@@ -48,4 +54,5 @@ for(const [key,[title,home]] of Object.entries(routes)){
 }
 closeSync(fd)
 writeFileSync(join(dirPath,'routes.json'),JSON.stringify(catalog))
+writeFileSync(join(dirPath,'map.json'),JSON.stringify(map))
 console.log(catalog.length+' directional routes, '+offset+' bytes')

@@ -72,6 +72,7 @@ pub struct Drive {
     pub fps: Option<f32>,
     pub hud: bool,
     pub menu: bool,
+    pub(crate) map: Option<crate::app::MapSession>,
     pub help: bool,
 }
 impl Drive {
@@ -110,6 +111,7 @@ impl Drive {
             fps: None,
             hud: true,
             menu: false,
+            map: None,
             help: false,
         }
     }

@@ -13,6 +13,8 @@ mkdir -p "$out"
 "$bin" --route K1 --station 용산 --offset 1400 --view drone --capture "$out/hangang.png"
 "$bin" --route K7 --station 자양 --offset 350 --view front --night --speed 61 --capture "$out/cheongdam-night.png"
 "$bin" --route K9X --menu --direction -1 --capture "$out/menu.png"
+"$bin" --route K5M --station 강동 --offset 430 --map --capture "$out/route-map.png"
+"$bin" --route K9X --direction -1 --map --menu --capture "$out/map-fit.png"
 "$bin" --route K9X --station 가양 --ato --seconds 22 --capture "$out/express-ato.png"
 if [ "${WINDOW_TEST:-0}" = 1 ]; then
     "$bin" --route K3 --station 옥수 --speed 60 --notch 3 --frames 120

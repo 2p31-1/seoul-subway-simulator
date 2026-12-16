@@ -4,6 +4,7 @@ mod audio;
 mod coach;
 mod fonts;
 mod hud;
+mod map_data;
 mod mesh;
 mod render;
 mod route;
@@ -124,6 +125,7 @@ fn run() -> Result<(), String> {
     let mut capture = None;
     let mut camera = CaptureCamera::default();
     let mut frames = None;
+    let mut map = false;
     let mut hidden = false;
     let mut departure = 720;
     let mut mute = false;
@@ -178,6 +180,7 @@ fn run() -> Result<(), String> {
                 }
             }
             "--menu" => menu = true,
+            "--map" => map = true,
             "--night" => departure = 1320,
             "--time" => {
                 let time = value()?;
@@ -209,6 +212,7 @@ fn run() -> Result<(), String> {
             "--help" | "-h" => {
                 println!(
                     "seoul-metal [--list] [--route K3] [--direction 1|-1] [--station 옥수] [--offset m] [--speed km/h] [--notch -9..5] [--seconds n] [--view cab|front|chase|drone|platform|saloon] [--yaw deg] [--pitch deg] [--menu] [--ato] [--time HH:MM] [--night] [--mute] [--hide-hud] [--capture file.png [--eye X,Y,Z --look-at X,Y,Z] [--fov DEGREES]] [--frames n]\n\
+                     --map: 열차 위치 지도 (--menu와 함께 사용하면 노선 전체 표시)\n\
                      --sampled-traction on|off: 구동음 샘플 사용(기본 on, 운전 중 T로 전환). 미지원 계통은 합성음만 사용\n\
                      --eye / --look-at: 월드 좌표(m, +Y 위쪽), --view / --yaw / --pitch 대신 사용\n\
                      --fov: 수직 시야각(기본 64도, 승강장 49도, 0도 초과 180도 미만)"
@@ -223,7 +227,7 @@ fn run() -> Result<(), String> {
         .position(|r| r.code == code && r.dir == dir)
         .ok_or_else(|| format!("계통 {code} 없음. --list로 확인하세요."))?;
     let route = &routes[key];
-    let index = match station {
+    let mut index = match station {
         Some(name) => route
             .stops
             .iter()
@@ -257,6 +261,12 @@ fn run() -> Result<(), String> {
         drive.advance(route, seconds);
     }
     drive.menu = menu;
+    if map {
+        if !menu || index + 1 == route.stops.len() {
+            index = route.nearest_departure(drive.position);
+        }
+        app::open_map(&mut drive, &routes, Some(key), (key, index));
+    }
     if startup {
         println!("운행 선택 · 노선, 방향, 출발역을 선택하고 Enter로 운전을 시작하세요.");
     } else {

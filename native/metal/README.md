@@ -52,6 +52,7 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 | P / H / F3 / M | 일시정지 / 운전 안내 표시 / FPS / 음소거 |
 | T | 구동음 샘플 켜기·끄기 |
 | F | 지원 계통에서 다음 정차역까지 ATO 운전 또는 해제 |
+| G | 운행 선택 또는 운전 화면에서 노선도 열기·닫기 |
 | Tab / F1 | 운행 선택 / 조작 도움말 |
 
 수인분당선처럼 손잡이가 분리된 차량에서는 Q가 중립에서 멈추며 제동 중 Z로 제동이 풀리지 않습니다. 쉼표와 마침표로 제동을 조작하거나 W와 S를 사용합니다. 노치 키는 310ms 이후 135ms 간격으로 반복됩니다. Mac 키보드에 따라 기능 키와 Page Up·Down은 Fn 조합이 필요합니다.
@@ -59,6 +60,18 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 마우스 따라보기를 켜면 버튼을 누르지 않아도 커서가 화면 중심에서 벗어나는 정도에 따라 시선이 부드럽게 이동합니다. R로 시선을 초기화합니다. L은 현재 시계를 12시간 이동하며 선택한 출발 시각은 유지합니다.
 
 운전실에서 Shift와 휠을 같이 사용해도 앞뒤로 움직입니다.
+
+### 노선도
+
+**G**를 누르면 지형 위에 노선과 역, 환승역, 선택한 계통의 방향을 표시합니다. 운전 중에는 열차 위치도 표시하며, 지도를 열어 둔 동안 운행은 멈춥니다.
+
+- 드래그로 이동하고 휠이나 트랙패드 핀치로 확대·축소합니다. **0**은 전체 보기, **R**은 선택역 중심 보기입니다.
+- 역을 클릭하거나 **← →**로 계통, **V**로 방향, **↑ ↓**로 출발역을 고릅니다.
+- **Enter**는 선택한 역에서 새 운행을 시작합니다. **G** 또는 **Esc**는 이전 화면으로 돌아가고 **Tab**은 운행 선택을 엽니다.
+
+![강동역에서 마천 방면으로 430m 진행한 열차와 5호선 분기](../../docs/images/seoul/metal/route-map.png)
+
+`scripts/check.sh`가 위 장면을 `target/check/route-map.png`로 다시 생성합니다.
 
 ### 정차와 제동
 
@@ -135,6 +148,7 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 ```sh
 ./native/metal/scripts/run.sh --list
 ./native/metal/scripts/run.sh --menu
+./native/metal/scripts/run.sh --route K5M --station 강동 --offset 430 --map
 ./native/metal/scripts/run.sh --route K2 --station 성수 --view platform --time 11:00
 ./native/metal/scripts/run.sh --route Kc --station 덕소 --time 12:00 --seconds 5 --view front
 ```
