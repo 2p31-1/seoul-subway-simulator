@@ -2,24 +2,12 @@ use super::{BLACK, METAL, Mesh, Plane, SIDES, STEEL, Vec3, WHITE, tube, v};
 
 const RECESS: u32 = 0x494c4b;
 
-pub(super) fn vestibule(m: &mut Mesh, code: &str, _cab: bool, doors: &[f32]) {
-    let finish = if code.starts_with("K1") {
-        0xcbccc9
-    } else {
-        0xb8bdc0
-    };
+pub(super) fn vestibule(m: &mut Mesh, doors: &[f32]) {
     for side in SIDES {
         for &z in doors {
             // Local horizontal runs along the car; positive depth faces the aisle.
             let p = Plane::new(v(side * 1.48, 0., z), side * Vec3::Z, Vec3::Y);
-            p.rect(m, 0., 2.16, 0., 0.032, 2.02, BLACK);
             for sign in SIDES {
-                let leaf = Plane {
-                    o: p.at(sign * 0.325, 0., 0.002),
-                    ..p
-                };
-                door_panel(m, leaf, finish, code);
-
                 // Pocket jamb and the vertical grab rail on its aisle face.
                 let x = sign * 0.735;
                 p.rect(m, sign * 0.644, 2.16, 0., 0.012, 2.02, BLACK);
@@ -74,7 +62,12 @@ pub(super) fn vestibule(m: &mut Mesh, code: &str, _cab: bool, doors: &[f32]) {
     }
 }
 
-fn door_panel(m: &mut Mesh, p: Plane, finish: u32, code: &str) {
+pub(super) fn door_panel(m: &mut Mesh, p: Plane, code: &str) {
+    let finish = if code.starts_with("K1") {
+        0xcbccc9
+    } else {
+        0xb8bdc0
+    };
     // Join successive perimeters rather than putting a solid leaf behind the glass.
     let corners = |w: f32, y: f32, h: f32, depth: f32| {
         [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)]

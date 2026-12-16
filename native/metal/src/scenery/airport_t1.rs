@@ -66,15 +66,9 @@ pub(super) fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
 
             // Stainless door gear, thin red collision stripe and open space
             // above the header on the track side of the suspended ceiling.
-            face(m, 0.16, FLOOR, 0.12, SILVER);
-            face(m, 0.16, FLOOR + 0.12, 2.18, PLATFORM_GLASS | 0xaab9bd);
-            face(m, 0.17, 2.29, 0.047, 0xb36c69);
             face(m, 0.16, 3.43, 0.06, DARK);
             face(m, 0.16, 3.49, 0.48, SILVER);
             face(m, 0.16, 3.97, 0.035, DARK);
-            if i % 5 == 0 {
-                block(m, a, [x(0.16), 2.56, 0.], [0.12, 2.86, 0.09], SILVER);
-            }
 
             // Three rows of square recesses; cross ribs sit below the grid.
             level(m, a, b, mid + side * 1.8, x(0.21), SOFFIT, 0x79756e);
@@ -108,18 +102,17 @@ pub(super) fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
         }
     }
 
+    super::platform_doors::special(m, route, stop);
     for side in [-1., 1.] {
         let panel = mid + side * (edge - 0.16);
-        for car in 0..route.cars {
-            for &z in crate::coach::door_centres(&route.code) {
-                let d = route.car_length * (car as f32 - (route.cars - 1) as f32 * 0.5 + z / 20.);
-                let f = sample(d);
-                for dz in [-0.88, 0., 0.88] {
-                    let width = if dz == 0. { 0.036 } else { 0.11 };
-                    block(m, f, [panel, 2.28, dz], [0.13, 2.3, width], SILVER);
-                }
-                block(m, f, [panel, 3.46, 0.], [0.14, 0.055, 0.21], LIT | 0xffbc54);
-            }
+        for d in super::platform_doors::positions(route, stop) {
+            block(
+                m,
+                route.sample(d),
+                [panel, 3.46, 0.],
+                [0.14, 0.055, 0.21],
+                LIT | 0xffbc54,
+            );
         }
         for i in -6..=6 {
             let f = sample(i as f32 * 10.);

@@ -5,7 +5,7 @@ use super::{
     Frame, GRANITE, LIT, Mesh, Route, STEEL, Stop, block, circle_column, hanging_sign, level,
     nameplate, offset, strip,
 };
-use crate::mesh::{GLASS, PLATFORM_GLASS};
+use crate::mesh::GLASS;
 
 const FLOOR: f32 = 1.13;
 const EDGE: f32 = 1.61;
@@ -57,34 +57,26 @@ pub(super) fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
         }
     }
 
-    for car in 0..route.cars {
-        for &z in crate::coach::door_centres(&route.code) {
-            let d =
-                stop.d + route.car_length * (car as f32 - (route.cars - 1) as f32 * 0.5 + z / 20.);
-            let f = route.sample(d);
-            for (rail, side) in [(0., -f.side), (offset(f), f.side)] {
-                let x = rail + side * PSD;
-                for dz in [-0.88, 0., 0.88] {
-                    let width = if dz == 0. { 0.043 } else { 0.12 };
-                    block(m, f, [x, 2.33, dz], [0.14, 2.4, width], SILVER);
-                }
-                block(
-                    m,
-                    f,
-                    [x - side * 0.08, 3.56, 0.],
-                    [0.04, 0.07, 0.24],
-                    LIT | 0xff7140,
-                );
-                block(m, f, [x, 2.53, 0.], [0.04, 0.11, 1.53], BLUE);
-                // Separate yellow boarding pads, not a continuous edge stripe.
-                block(
-                    m,
-                    f,
-                    [x + side * 0.68, FLOOR + 0.008, 0.],
-                    [0.31, 0.016, 1.73],
-                    0xe6b749,
-                );
-            }
+    super::platform_doors::special(m, route, stop);
+    for d in super::platform_doors::positions(route, stop) {
+        let f = route.sample(d);
+        for (rail, side) in [(0., -f.side), (offset(f), f.side)] {
+            let x = rail + side * PSD;
+            block(
+                m,
+                f,
+                [x - side * 0.08, 3.56, 0.],
+                [0.04, 0.07, 0.24],
+                LIT | 0xff7140,
+            );
+            // Separate yellow boarding pads, not a continuous edge stripe.
+            block(
+                m,
+                f,
+                [x + side * 0.68, FLOOR + 0.008, 0.],
+                [0.31, 0.016, 1.73],
+                0xe6b749,
+            );
         }
     }
 }
@@ -141,8 +133,6 @@ fn platform(m: &mut Mesh, a: Frame, b: Frame, side: f32, rail: f32, i: i32) {
     band(m, EDGE, WALL, FLOOR, GRANITE | 0xe1dcd4);
     band(m, EDGE, PSD, FLOOR + 0.01, STEEL);
     band(m, 4.06, 4.21, FLOOR + 0.01, 0xb9a593);
-    face(m, PSD, FLOOR, 0.14, STEEL);
-    face(m, PSD, FLOOR + 0.14, 2.19, PLATFORM_GLASS | 0x91abae);
     face(m, PSD, 3.46, 0.53, 0xe0e2e2);
     face(m, PSD - 0.02, 3.62, 0.054, BLUE);
     face(m, PSD + 0.02, 3.62, 0.054, BLUE);

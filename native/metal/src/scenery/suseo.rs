@@ -130,8 +130,6 @@ pub(super) fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
             );
             let x = edge + s * 0.16;
             for (y, top, color) in [
-                (FLOOR, 1.24, REFLECT | STEEL),
-                (1.24, 3.36, crate::mesh::PLATFORM_GLASS | 0x9fa6ac),
                 (3.36, 3.49, PURPLE),
                 (3.49, CEILING, 0xf2f1ef),
                 (CEILING, 6.89, 0x787779),
@@ -160,16 +158,12 @@ pub(super) fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
     }
 
     // The three GTX door pairs per car do not follow the ceiling grid.
-    for car in 0..route.cars {
-        let centre = stop.d + (car as f32 - (route.cars - 1) as f32 * 0.5) * route.car_length;
-        for &z in crate::coach::door_centres(&route.code) {
-            let f = route.sample(centre + z * route.car_length / 20.);
-            for x in [stop.side * 1.77, offset(f) - stop.side * 1.77] {
-                block(m, f, [x, 2.30, 0.], [0.04, 2.12, 0.034], STEEL);
-                for side in [-1., 1.] {
-                    block(m, f, [x, 2.30, side * 0.92], [0.09, 2.12, 0.076], STEEL);
-                    block(m, f, [x, 2.25, side * 1.38], [0.17, 2.24, 0.19], PURPLE);
-                }
+    super::platform_doors::special(m, route, stop);
+    for d in super::platform_doors::positions(route, stop) {
+        let f = route.sample(d);
+        for x in [stop.side * 1.77, offset(f) - stop.side * 1.77] {
+            for side in [-1., 1.] {
+                block(m, f, [x, 2.25, side * 1.38], [0.17, 2.24, 0.19], PURPLE);
             }
         }
     }

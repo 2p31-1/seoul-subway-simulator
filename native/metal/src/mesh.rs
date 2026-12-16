@@ -9,7 +9,7 @@ pub const INTERIOR: u32 = 80 << 24;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub(crate) struct Vertex {
-    position: [f32; 3],
+    pub(crate) position: [f32; 3],
     normal: [f32; 3],
     color: u32,
 }

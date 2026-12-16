@@ -2,9 +2,14 @@ use super::super::{hash, level, strip};
 use super::{Mesh, Route, Stop};
 
 pub(super) fn paving(m: &mut Mesh, route: &Route, stop: &Stop) {
+    for dir in [-1., 1.] {
+        edge(m, route, stop, dir);
+    }
+}
+
+fn edge(m: &mut Mesh, route: &Route, stop: &Stop, dir: f32) {
     const POLISHED: u32 = 73u32 << 24;
-    let dir = route.dir as f32;
-    let rail = if route.dir == 1 { -3.86 } else { 0. };
+    let rail = if dir > 0. { -3.86 } else { 0. };
     let x = |inset: f32| rail - dir * (1.61 + inset);
     let sample = |south: f32| route.sample(stop.d + south * dir);
 
@@ -33,16 +38,15 @@ pub(super) fn paving(m: &mut Mesh, route: &Route, stop: &Stop) {
             strip(m, bevel, joint, l, l, 1.153, 1.151, r - l, 0., edge);
             level(m, joint, b, l, r, 1.151, 0x625e58);
 
-            if !door || !(4..=5).contains(&i) {
-                let fill = 0xcfc6bd + (seed % 16) * 0x010101;
-                level(m, a, joint, x(0.93), x(1.02), 1.144, POLISHED | fill);
-                level(m, joint, b, x(0.93), x(1.02), 1.144, 0x696770);
-            }
+            let fill = 0xcfc6bd + (seed % 16) * 0x010101;
+            level(m, a, joint, x(0.93), x(1.02), 1.142, POLISHED | fill);
+            level(m, joint, b, x(0.93), x(1.02), 1.142, 0x696770);
         }
 
         // Two silver leaves share a frame. Fold the bright aisle-side lip
         // down to the seal rather than overlaying a highlight on the lid.
         if door {
+            let start = super::door_position(route, bay) - 2.5;
             let rim = 0x535154;
             for (lo, hi, color) in [
                 (2., 2.01, rim),

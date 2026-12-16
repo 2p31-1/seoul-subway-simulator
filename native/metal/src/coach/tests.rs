@@ -99,9 +99,11 @@ fn transparent_side_windows_per_car() {
         for cab in [true, false] {
             let mut mesh = Mesh::default();
             sides(&mut mesh, &f, code, cab);
+            let (moving, _) = leaves::build(code, 0);
+            assert_eq!(moving.glazing.len(), 2 * leaves * pane.glazing.len());
             let windows = 2 * (leaves + between + if cab { end } else { 2 * end });
             assert_eq!(
-                mesh.glazing.len(),
+                mesh.glazing.len() + moving.glazing.len(),
                 windows * pane.glazing.len(),
                 "{code} cab={cab}: expected {windows} transparent panes"
             );

@@ -4,6 +4,7 @@ use super::{
 use glam::Vec3;
 use std::sync::OnceLock;
 mod ceiling;
+mod envelope;
 mod paving;
 mod screens;
 mod stairs;
@@ -11,6 +12,21 @@ mod wall;
 
 type BoxPart = ([f32; 3], [f32; 3], u32);
 type Sweep = (f32, f32, Vec<[f32; 2]>, u32);
+
+// K2's door pitch within a coach differs from the 5 m structural grid.
+fn door_position(route: &Route, bay: i32) -> f32 {
+    if bay == 0 || bay == 41 {
+        return -102.5 + 5. * bay as f32;
+    }
+    let doors = crate::coach::door_centres(&route.code);
+    let i = (bay - 1) as usize;
+    route.car_length
+        * ((i / doors.len()) as f32 - (route.cars - 1) as f32 * 0.5 + doors[i % doors.len()] / 20.)
+}
+
+pub(super) fn leaves(m: &mut Mesh, route: &Route, stop: &Stop, opening: f32) {
+    screens::leaves(m, route, stop, opening);
+}
 
 pub(super) fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
     let data = if route.dir > 0 {
@@ -25,6 +41,36 @@ pub(super) fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
         block(m, sample(d), [x, y, 0.], size, colour);
     }
     for (start, end, profile, colour) in sweeps {
+        // The two upper glass walls were uninterrupted in the web shell.
+        // Keep the transom but open the last mullion bay at each landing.
+        if colour & 0xff000000 == crate::mesh::GLASS && profile[0][1] > 7. {
+            let x = profile[0][0];
+            strip(
+                m,
+                sample(start),
+                sample(5.),
+                x,
+                x,
+                7.42,
+                7.42,
+                0.,
+                2.93,
+                colour,
+            );
+            strip(
+                m,
+                sample(5.),
+                sample(end),
+                x,
+                x,
+                9.72,
+                9.72,
+                0.,
+                0.63,
+                colour,
+            );
+            continue;
+        }
         let count = ((end - start) / 2.5).ceil() as usize;
         let mut a = sample(start);
         for i in 1..=count {
@@ -48,6 +94,7 @@ pub(super) fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
     ceiling::ceiling(m, route, stop);
     screens::screens(m, route, stop);
     stairs::stairwell(m, route, stop);
+    envelope::build(m, route, stop);
 }
 
 // Hnygunist03/04 on Wikimedia Commons: a folded metal soffit and dark
@@ -417,6 +464,92 @@ pub(super) fn sidewalk(m: &mut Mesh, a: Vec3, b: Vec3, right: Vec3, width: f32) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn both_psd_runs_cover_the_deck_and_meet_every_coach_door() {
+        for route in Route::catalog().iter().filter(|r| r.code == "K2") {
+            let stop = route.stops.iter().find(|s| s.code == "209").unwrap();
+            let mut m = Mesh::default();
+            screens::screens(&mut m, route, stop);
+            let static_end = m.glazing.len();
+            leaves(&mut m, route, stop, 0.);
+            assert_eq!(m.glazing.len() - static_end, 80 * 6);
+            let vertex = |i: u32| {
+                let [x, y, z, nx, ny, nz, c]: [f32; 7] = bytemuck::cast(m.vertices[i as usize]);
+                (Vec3::new(x, y, z), Vec3::new(nx, ny, nz), c.to_bits())
+            };
+            let mut panes = Vec::new();
+            let mut covers = Vec::new();
+            let mut feet = Vec::new();
+            for face in m.glazing.chunks_exact(6).chain(m.indices.chunks_exact(6)) {
+                let (a, n, c) = vertex(face[0]);
+                let b = vertex(face[2]).0;
+                match c {
+                    _ if c & 0xffffff == 0xabc9c6 => panes.push((a, b)),
+                    0xd7e0ed => covers.push((a, b, n)),
+                    0x312d36 => feet.push(a),
+                    _ => {}
+                }
+            }
+            assert_eq!(covers.len(), 84);
+            for side in [-1., 1.] {
+                let rail = if side > 0. { 0. } else { -3.86 };
+                let point = |f: Frame, x, y| f.at(rail + side * x, y, 0.);
+                for bay in 0..42 {
+                    let d = stop.d - 102.5 + bay as f32 * 5.;
+                    let f = route.sample(d);
+                    assert!(covers.iter().any(|&(a, b, n)| n.dot(f.r * side) > 0.99
+                        && ((a + b) / 2.).distance(point(f, 1.94, 3.374)) < 0.04));
+                    for j in 0..20 {
+                        let f = route.sample(d - 2.375 + j as f32 * 0.25);
+                        let p = point(f, 1.77, 2.4);
+                        let count = panes
+                            .iter()
+                            .filter(|&&(a, b)| {
+                                let (l, r) = ((a - p).dot(f.f), (b - p).dot(f.f));
+                                l * r <= 0.
+                                    && (a - p).dot(f.r).abs() < 0.09
+                                    && a.y.min(b.y) < p.y
+                                    && a.y.max(b.y) > p.y
+                            })
+                            .count();
+                        assert_eq!(count, 1, "dir {}, side {side}, bay {bay}.{j}", route.dir);
+                    }
+                }
+                for car in 0..route.cars {
+                    for &z in crate::coach::door_centres("K2") {
+                        let d = stop.d + (car as f32 - 4.5) * route.car_length + z;
+                        let base = point(route.sample(d), 1.705, 1.13);
+                        assert!(
+                            feet.iter().any(|p| p.distance(base) < 0.03),
+                            "floating or missing meeting stile at {d}"
+                        );
+                    }
+                }
+            }
+            for opening in [0.5, 1.] {
+                let mut moving = Mesh::default();
+                leaves(&mut moving, route, stop, opening);
+                assert_eq!(moving.glazing.len(), 80 * 6);
+                for (i, pair) in moving.glazing.chunks_exact(12).enumerate() {
+                    let f = route.sample(stop.d - door_position(route, i as i32 + 1));
+                    for (j, leaf) in pair.chunks_exact(6).enumerate() {
+                        let sign = if j == 0 { 1. } else { -1. };
+                        let mut nearest = f32::INFINITY;
+                        for &index in leaf {
+                            let [x, y, z, nx, ny, nz, _]: [f32; 7] =
+                                bytemuck::cast(moving.vertices[index as usize]);
+                            assert!(Vec3::new(nx, ny, nz).dot(f.r) > 0.99);
+                            let local = Vec3::new(x, y, z) - f.p;
+                            assert!((local.dot(f.r) - 1.705).abs() < 0.002);
+                            nearest = nearest.min(local.dot(f.f) * sign);
+                        }
+                        assert!((nearest - opening).abs() < 0.002);
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn platform_details_fit_both_station_shells() {
         let mut counts = Vec::new();

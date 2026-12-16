@@ -18,6 +18,7 @@ mod fleet_tests;
 mod gangway;
 mod gtx_doors;
 mod handholds;
+pub(crate) mod leaves;
 mod livery;
 mod maglev;
 mod passenger_signs;
@@ -1900,7 +1901,7 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
     let interior = m.vertices.len();
     saloon::saloon(m, code, cab, doors);
     if code != "Ko" {
-        vestibule::vestibule(m, code, cab, doors);
+        vestibule::vestibule(m, doors);
     }
     passenger_signs::passenger_signs(m, code, cab, doors, f.band);
     racks::racks(m, code, cab, doors);
@@ -1970,7 +1971,6 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
                 continue;
             }
             let x = -s * z;
-            p.rect(m, x, 2.16, -0.037, 0.036, 2.075, BLACK);
             for t in SIDES {
                 p.rect(m, x + t * 0.7625, 2.435, 0., 0.225, 1.01, skin);
                 inner.rect(m, x + t * 0.7625, 2.435, 0., 0.225, 1.01, lining);
@@ -1987,29 +1987,6 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
             }
             p.rect(m, x, 1.142, 0.013, 1.38, 0.042, 0xd1d4ce);
             p.rect(m, x, 3.214, 0.013, 1.374, 0.027, METAL);
-            for t in SIDES {
-                let x = x + t * 0.325;
-                let door = Plane {
-                    o: p.at(x, 0., -0.029),
-                    ..p
-                };
-                let (ww, wh, wy) = livery::window(code);
-                surround(
-                    m,
-                    door,
-                    0.,
-                    wy,
-                    ww,
-                    wh,
-                    0.,
-                    [-0.325, 0.325, 1.125, 3.20],
-                    livery::finish(code, f),
-                );
-                door.rect(m, t * 0.296, 2.186, 0.006, 0.021, 1.922, 0x757f81);
-                door.rect(m, 0., 1.224, 0.006, 0.625, 0.036, 0x8a8c8a);
-                livery::belt(m, door, code, f, 0., 0.63, t);
-                side_glass(m, door, 0., wy, ww, wh);
-            }
             if matches!(code, "K2" | "K2S" | "K2D") {
                 continue;
             }

@@ -9,6 +9,7 @@ use std::{
 use wgpu::{self as g, util::DeviceExt};
 mod commuters;
 mod freight;
+mod leaves;
 mod seated;
 use winit::window::Window;
 
@@ -186,13 +187,16 @@ struct Shape {
     end: u32,
 }
 impl Shape {
-    fn upload(device: &g::Device, mut mesh: Mesh) -> Self {
+    fn upload(device: &g::Device, mesh: Mesh) -> Self {
+        Self::upload_with_usage(device, mesh, g::BufferUsages::VERTEX)
+    }
+    fn upload_with_usage(device: &g::Device, mut mesh: Mesh, usage: g::BufferUsages) -> Self {
         let n = mesh.indices.len() as u32;
         mesh.indices.append(&mut mesh.glazing);
         let v = device.create_buffer_init(&g::util::BufferInitDescriptor {
             label: Some("vertices"),
             contents: bytemuck::cast_slice(&mesh.vertices),
-            usage: g::BufferUsages::VERTEX,
+            usage,
         });
         let i = device.create_buffer_init(&g::util::BufferInitDescriptor {
             label: Some("triangles"),
@@ -223,28 +227,67 @@ struct Scene {
     route: usize,
     centre: f32,
     land: Shape,
+    doors: scenery::DoorMotion,
+    screens: Vec<Screen>,
     seats: Vec<(usize, Mat4)>,
     cab: Shape,
     nose: Shape,
     trailer: Shape,
     motor: Shape,
+    leaves: leaves::Leaves,
     freight: Option<freight::Freight>,
     pans: Vec<Option<(f32, Shape)>>,
-    stream: Option<mpsc::Receiver<(f32, Mesh)>>,
+    stream: Option<mpsc::Receiver<(f32, Landscape)>>,
 }
-fn landscape(r: &Route, centre: f32) -> Mesh {
+struct Screen {
+    stop: usize,
+    opening: f32,
+    leaves: Shape,
+}
+struct Landscape {
+    mesh: Mesh,
+    leaves: Vec<(usize, Mesh)>,
+}
+impl Landscape {
+    fn upload(mut self, device: &g::Device) -> (Shape, Vec<Screen>, Vec<(usize, Mat4)>) {
+        let screens = self
+            .leaves
+            .into_iter()
+            .map(|(stop, mesh)| Screen {
+                stop,
+                opening: 0.,
+                leaves: Shape::upload_with_usage(
+                    device,
+                    mesh,
+                    g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST,
+                ),
+            })
+            .collect();
+        let seats = std::mem::take(&mut self.mesh.seated);
+        (Shape::upload(device, self.mesh), screens, seats)
+    }
+}
+fn landscape(r: &Route, centre: f32) -> Landscape {
     let mut mesh = Mesh::default();
-    scenery::build(
+    let stops = scenery::build(
         &mut mesh,
         r,
         (centre - 780.).max(-230.),
         (centre + 1420.).min(r.length + 230.),
     );
-    mesh
+    let leaves = stops
+        .into_iter()
+        .map(|index| {
+            let mut m = Mesh::default();
+            scenery::platform_leaves(&mut m, r, &r.stops[index], 0.);
+            (index, m)
+        })
+        .collect();
+    Landscape { mesh, leaves }
 }
 impl Scene {
     fn build(device: &g::Device, key: usize, r: &Route, centre: f32) -> Self {
-        let mut geometry = landscape(r, centre);
+        let geometry = landscape(r, centre);
         let mut cab = Mesh::default();
         let mut nose = Mesh::default();
         let mut trailer = Mesh::default();
@@ -257,19 +300,23 @@ impl Scene {
             "{}  {} m   world {}   cab {}   train {} triangles",
             r.code,
             centre.round(),
-            geometry.indices.len() / 3,
+            geometry.mesh.indices.len() / 3,
             cab.indices.len() / 3,
             (nose.indices.len() + trailer.indices.len()) / 3
         );
+        let (land, screens, seats) = geometry.upload(device);
         Self {
             route: key,
             centre,
-            seats: std::mem::take(&mut geometry.seated),
-            land: Shape::upload(device, geometry),
+            seats,
+            land,
+            screens,
+            doors: scenery::DoorMotion::default(),
             cab: Shape::upload(device, cab),
             nose: Shape::upload(device, nose),
             trailer: Shape::upload(device, trailer),
             motor: Shape::upload(device, motor),
+            leaves: leaves::Leaves::new(device, r),
             freight: freight::Freight::new(device, r),
             pans: (0..r.cars).map(|_| None).collect(),
             stream: None,
@@ -288,17 +335,23 @@ impl Scene {
         for car in 0..route.cars {
             let body = self.body(route, car);
             body.draw(pass, car as u32 + 1);
+            self.leaves.car(route, car).draw(pass, car as u32 + 1);
             if let Some((_, panto)) = &self.pans[car] {
                 panto.draw(pass, car as u32 + 1);
             }
         }
     }
+    fn world(&self, pass: &mut g::RenderPass) {
+        self.land.draw(pass, 0);
+        for screen in &self.screens {
+            screen.leaves.draw(pass, 0);
+        }
+    }
     fn update(&mut self, device: &g::Device, routes: &Arc<Vec<Route>>, centre: f32) {
         if let Some(rx) = &self.stream {
             match rx.try_recv() {
-                Ok((at, mut mesh)) => {
-                    self.seats = std::mem::take(&mut mesh.seated);
-                    self.land = Shape::upload(device, mesh);
+                Ok((at, mesh)) => {
+                    (self.land, self.screens, self.seats) = mesh.upload(device);
                     self.centre = at;
                     self.stream = None;
                 }
@@ -1112,11 +1165,45 @@ impl Renderer {
             .as_ref()
             .is_none_or(|s| s.route != key || (s.centre - centre).abs() > 650.)
         {
-            self.scene = Some(Scene::build(&self.device, key, route, centre));
+            // A detached camera can reload the landscape while the train
+            // is frozen halfway through a door cycle.
+            let doors = self
+                .scene
+                .take()
+                .filter(|s| s.route == key)
+                .map(|s| s.doors)
+                .unwrap_or_default();
+            let mut scene = Scene::build(&self.device, key, route, centre);
+            scene.doors = doors;
+            self.scene = Some(scene);
             self.last_ui = None;
         }
         let scene = self.scene.as_mut().unwrap();
         scene.update(&self.device, runs, centre);
+        scene.doors.update(d, route);
+        scene
+            .leaves
+            .update(&self.queue, d, route, scene.doors.opening());
+        if scene.doors.moving(d)
+            && let Some(window) = window
+        {
+            // Manual dwell otherwise stops redrawing as soon as the key is released.
+            window.request_redraw();
+        }
+        for screen in &mut scene.screens {
+            let stop = &route.stops[screen.stop];
+            let opening = scene.doors.at(stop.d);
+            if screen.opening != opening {
+                let mut mesh = Mesh::default();
+                scenery::platform_leaves(&mut mesh, route, stop, opening);
+                // Sliding moves vertices only. Keep both index ranges and the
+                // original allocation, including the transparent glass pass.
+                let vertices = bytemuck::cast_slice(&mesh.vertices);
+                debug_assert_eq!(screen.leaves.v.size(), vertices.len() as u64);
+                self.queue.write_buffer(&screen.leaves.v, 0, vertices);
+                screen.opening = opening;
+            }
+        }
         let mut cam = camera(
             d,
             route,
@@ -1313,7 +1400,7 @@ impl Renderer {
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &self.bindings, &[]);
             pass.set_vertex_buffer(1, self.models.slice(..));
-            scene.land.draw(&mut pass, 0);
+            scene.world(&mut pass);
             self.seated.draw(&mut pass);
             self.crowd.draw(&mut pass);
             if let Some(freight) = &scene.freight {
@@ -1372,7 +1459,7 @@ impl Renderer {
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &self.bindings, &[]);
             pass.set_vertex_buffer(1, self.models.slice(..));
-            scene.land.draw(&mut pass, 0);
+            scene.world(&mut pass);
             if moving {
                 self.seated.draw(&mut pass);
                 self.crowd.draw(&mut pass);
@@ -1418,7 +1505,7 @@ impl Renderer {
             pass.set_pipeline(&self.world);
             pass.set_bind_group(1, &self.shadow_read, &[]);
             pass.set_vertex_buffer(1, self.models.slice(..));
-            scene.land.draw(&mut pass, 0);
+            scene.world(&mut pass);
             self.seated.draw(&mut pass);
             self.crowd.draw(&mut pass);
             if let Some(freight) = &scene.freight {
@@ -1432,17 +1519,23 @@ impl Renderer {
             }
             // Draw single-pane architectural glass after train and track,
             // never into the sun depth map or the opaque depth buffer.
-            if scene.land.n < scene.land.end || d.view != View::Front {
+            if scene.land.n < scene.land.end || !scene.screens.is_empty() || d.view != View::Front {
                 pass.set_pipeline(&self.glass);
                 if !matches!(d.view, View::Cab | View::Front) {
                     for car in 0..route.cars {
                         let body = scene.body(route, car);
                         body.draw_range(&mut pass, car as u32 + 1, body.n..body.end);
+                        let leaves = scene.leaves.car(route, car);
+                        leaves.draw_range(&mut pass, car as u32 + 1, leaves.n..leaves.end);
                     }
                 }
                 scene
                     .land
                     .draw_range(&mut pass, 0, scene.land.n..scene.land.end);
+                for screen in &scene.screens {
+                    let leaves = &screen.leaves;
+                    leaves.draw_range(&mut pass, 0, leaves.n..leaves.end);
+                }
                 if d.view == View::Cab {
                     scene
                         .cab

@@ -175,8 +175,7 @@ const GASKET: u32 = 0x292729;
 const BRASS: u32 = REFLECT | 0xd8b366;
 
 pub(super) fn screens(m: &mut Mesh, a: Frame, b: Frame, x: f32, floor: f32) {
-    // Only glass and the narrow sill run through the door openings. The
-    // painted hoods belong to individual drive pockets, not the 5 m bays.
+    // Fixed glass and sill stop at the drive pockets, not at the 5 m bays.
     m.beam(
         a.at(x, floor + 0.04, 0.),
         b.at(x, floor + 0.04, 0.),
@@ -205,19 +204,40 @@ pub(super) fn screens(m: &mut Mesh, a: Frame, b: Frame, x: f32, floor: f32) {
     );
 }
 
-pub(super) fn door(m: &mut Mesh, f: Frame, x: f32, floor: f32) {
-    let side = (x - offset(f) * 0.5).signum();
-    let mut part = |z, h, width, height, length, color| {
-        block(m, f, [x, floor + h, z], [width, height, length], color);
-    };
+pub(super) fn leaves(m: &mut Mesh, f: Frame, floor: f32, opening: f32) {
     for sign in [-1., 1.] {
+        let edge = sign * 0.8 * opening;
+        let pane = |z, h| f.at(0., floor + h, edge + sign * z);
+        m.quad(
+            pane(0., 0.08),
+            pane(0.8, 0.08),
+            pane(0.8, 1.55),
+            pane(0., 1.55),
+            PLATFORM_GLASS | 0x413e40,
+        );
+        let mut part = |z, h, width, height, length, color| {
+            block(
+                m,
+                f,
+                [0., floor + h, edge + z],
+                [width, height, length],
+                color,
+            );
+        };
         // Paired sliding leaves, with a rubber meeting edge and brass shoes.
         part(sign * 0.4, 0.18, 0.11, 0.17, 0.79, BRASS);
         part(sign * 0.4, 1.53, 0.092, 0.055, 0.79, BRASS);
         part(sign * 0.036, 0.88, 0.082, 1.25, 0.042, BRASS);
         part(sign * 0.011, 0.88, 0.09, 1.25, 0.022, GASKET);
         part(sign * 0.04, 0.91, 0.11, 0.22, 0.055, GASKET);
+    }
+}
 
+pub(super) fn door(m: &mut Mesh, f: Frame, x: f32, floor: f32, side: f32) {
+    let mut part = |z, h, width, height, length, color| {
+        block(m, f, [x, floor + h, z], [width, height, length], color);
+    };
+    for sign in [-1., 1.] {
         let z = sign * 1.24;
         part(z, 0.19, 0.29, 0.32, 0.9, WHITE);
         part(z, 0.055, 0.31, 0.07, 0.93, RIM);
@@ -277,7 +297,7 @@ fn railing_drives_stay_on_the_deck_and_below_the_open_sightline() {
             let mut mesh = Mesh::default();
             let panel = edge + side * 0.16;
             screens(&mut mesh, f, route.sample(stop.d + 5.), panel, 1.13);
-            door(&mut mesh, f, panel, 1.13);
+            door(&mut mesh, f, panel, 1.13, side);
             assert!(!mesh.glazing.is_empty());
             for v in &mesh.vertices {
                 let xyz = bytemuck::cast_slice(std::slice::from_ref(v));

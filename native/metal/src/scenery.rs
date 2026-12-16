@@ -19,6 +19,8 @@ mod distant_city;
 mod dobong_banks;
 mod dongho;
 mod dongjak;
+mod door_motion;
+pub(crate) use door_motion::DoorMotion;
 mod gangnam_dx;
 mod geomdan;
 mod gyeyang;
@@ -63,6 +65,8 @@ mod maglev;
 mod noryangjin_market;
 mod oksu;
 mod parked;
+mod platform_doors;
+pub(crate) use platform_doors::leaves as platform_leaves;
 mod samdong;
 mod sari;
 mod seated;
@@ -2216,18 +2220,22 @@ fn platform_bay(route: &str, stop: &str) -> Option<PlatformBay> {
     })
 }
 
-fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
-    stop_target::build(m, route, stop);
+// True when the renderer must also draw a separate set of sliding leaves.
+fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
+    let screens = platform_doors::installed(route, stop);
+    if screens {
+        stop_target::build(m, route, stop);
+    }
     if suseo::station(m, route, stop) {
-        return;
+        return stop.serve;
     }
     if route.code == "Ka" && stop.code == "I110" {
         gyeyang::station(m, route, stop);
-        return;
+        return stop.serve;
     }
     if route.code == "Ke" && stop.code == "A10" {
         airport_t1::station(m, route, stop);
-        return;
+        return stop.serve;
     }
     gangnam_dx::station(m, route, stop);
     let centre = seongsu::outer(route, stop.d);
@@ -2256,7 +2264,6 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
     let open_aisle = gasan || dongdaemun || k8_aisle::matches(route, stop);
     let square_lights = k8_lights::matches(route, stop);
     let door_pads = route.code == "K8" && matches!(stop.code.as_str(), "807" | "808");
-    let (glass, band) = k8_screens::materials(&route.code, &stop.code);
     let seonyudo = matches!(route.code.as_str(), "K9" | "K9X") && stop.code == "912";
     let dongjak = route.code == "K4" && stop.code == "431";
     let custom_fittings = arched || seonyudo || dongjak || gasan || line1_ceiling || line2_canopy;
@@ -2667,57 +2674,12 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                     }
                 }
             }
-            // Continuous PSD header on the passenger side. Leave the
-            // middle clear instead of placing an opaque wall on the rail.
-            let casing = if jayang { 0xeeeeec } else { 0xc4c8c8 };
-            let panel = edge + s * 0.16;
-            if konkuk {
-                k2_konkuk::screens(m, a, b, panel, floor);
-            } else if bokjeong {
-                bokjeong::screen_wall(m, a, b, panel);
-            } else if seonyudo {
-                seonyudo::screens(m, a, b, panel, s, floor);
-            } else {
-                if line5 && matches!(stop.code.as_str(), "547" | "558") {
-                    k5_glass::glazing(m, &stop.code, a, b, panel);
-                } else if let Some(tint) = glass {
-                    strip(m, a, b, panel, panel, 1.51, 1.51, 0., 1.94, tint);
-                } else if campus || arched || gasan || seoknam || line1_ceiling {
-                    strip(
-                        m,
-                        a,
-                        b,
-                        panel,
-                        panel,
-                        1.51,
-                        1.51,
-                        0.,
-                        1.94,
-                        crate::mesh::GLASS | 0xabc9c6,
-                    );
-                }
-                strip(m, a, b, panel, panel, 3.45, 3.45, 0., 0.45, casing);
-                strip(
-                    m,
-                    a,
-                    b,
-                    panel - s * 0.022,
-                    panel - s * 0.022,
-                    3.79,
-                    3.79,
-                    0.,
-                    0.062,
-                    route.color,
-                );
-                strip(m, a, b, panel, panel, 1.23, 1.23, 0., 0.28, 0xa0a7a6);
-                let stripe = if glass.is_some() || gasan || seoknam || line1_ceiling {
-                    panel + s * 0.012
-                } else {
-                    panel
-                };
-                let colour = band.unwrap_or(0x64817d);
-                strip(m, a, b, stripe, stripe, 2.29, 2.29, 0., 0.045, colour);
-                block(m, a, [panel, 2.49, 0.], [0.128, 2.81, 0.123], casing);
+            if campus {
+                // Both faces, including the gates, belong to hanyang::station.
+                continue;
+            }
+            if screens && !konkuk && i == start {
+                platform_doors::run(m, route, stop, k, s, floor, start..end);
             }
             // Close the screen-door run at both ends, where the driver's
             // cab sits beyond the final passenger doorway. Include the
@@ -2725,66 +2687,58 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             if i == start || i + 1 == end {
                 let last = i + 1 == end;
                 let frame = if last { b } else { a };
+                let edge = if konkuk { edge } else { face(frame, k).0 };
+                let panel = edge + s * 0.16;
                 let dz = if last { -1. } else { 1. };
                 let back = panel + s * (deck - 0.16) * 0.5;
                 if konkuk {
                     k2_konkuk::end(m, frame, panel, back, deck, floor);
                     continue;
                 }
-                block(m, frame, [panel, 2.49, 0.], [0.19, 2.84, 0.24], 0x929995);
-                block(
-                    m,
-                    frame,
-                    [panel, 2.49, dz * 0.68],
-                    [0.145, 2.81, 0.091],
-                    0x555b59,
-                );
-                block(
-                    m,
-                    frame,
-                    [panel, 2.47, dz * 0.358],
-                    [0.105, 1.96, 0.59],
-                    0x698187,
-                );
-                block(
-                    m,
-                    frame,
-                    [panel, 3.675, dz * 0.364],
-                    [0.182, 0.365, 0.77],
-                    0x566064,
-                );
-                block(
-                    m,
-                    frame,
-                    [panel - s * 0.101, 3.67, dz * 0.367],
-                    [0.018, 0.13, 0.26],
-                    LIT | 0xffbc52,
-                );
-                block(
-                    m,
-                    frame,
-                    [panel - s * 0.063, 2.35, dz * 0.37],
-                    [0.036, 0.34, 0.39],
-                    0xf6ede3,
-                );
-                block(
-                    m,
-                    frame,
-                    [panel - s * 0.085, 2.45, dz * 0.37],
-                    [0.018, 0.086, 0.39],
-                    0xa62617,
-                );
-                for z in [1.56, 2.68] {
+                if screens {
+                    block(m, frame, [panel, 2.49, 0.], [0.19, 2.84, 0.24], 0x929995);
                     block(
                         m,
                         frame,
-                        [panel, 2.49, dz * z],
-                        [0.091, 2.81, 0.077],
-                        0x8b9594,
+                        [panel, 2.49, dz * platform_doors::GATE],
+                        [0.145, 2.81, 0.091],
+                        0x555b59,
                     );
-                }
-                if campus {
-                    continue;
+                    block(
+                        m,
+                        frame,
+                        [panel, 2.47, dz * 0.358],
+                        [0.105, 1.96, 0.59],
+                        0x698187,
+                    );
+                    block(
+                        m,
+                        frame,
+                        [panel, 3.675, dz * 0.364],
+                        [0.182, 0.365, 0.77],
+                        0x566064,
+                    );
+                    block(
+                        m,
+                        frame,
+                        [panel - s * 0.101, 3.67, dz * 0.367],
+                        [0.018, 0.13, 0.26],
+                        LIT | 0xffbc52,
+                    );
+                    block(
+                        m,
+                        frame,
+                        [panel - s * 0.063, 2.35, dz * 0.37],
+                        [0.036, 0.34, 0.39],
+                        0xf6ede3,
+                    );
+                    block(
+                        m,
+                        frame,
+                        [panel - s * 0.085, 2.45, dz * 0.37],
+                        [0.018, 0.086, 0.39],
+                        0xa62617,
+                    );
                 }
                 let h = if underground { roof } else { floor };
                 let low = if underground { 0. } else { -1.45 };
@@ -2831,44 +2785,19 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             }
         }
     }
-    let doors = crate::coach::door_centres(&route.code);
-    for car in 0..route.cars {
-        for &z in doors {
-            let d =
-                stop.d + route.car_length * (car as f32 - (route.cars - 1) as f32 * 0.5 + z / 20.);
+    if konkuk {
+        platform_doors::special(m, route, stop);
+    }
+    if door_pads {
+        for d in platform_doors::positions(route, stop) {
             let f = seongsu::outer(route, d);
             for k in 0..ends {
                 let (edge, side) = face(f, k);
-                if campus && side == -(route.dir as f32) {
-                    continue;
-                }
-                if door_pads {
-                    k8_tactile::pad(m, f, edge, side, floor);
-                }
-                let x = edge + side * 0.16;
-                if konkuk {
-                    k2_konkuk::door(m, f, x, floor);
-                    continue;
-                }
-                for z in [-0.88, 0.88] {
-                    block(
-                        m,
-                        f,
-                        [x, 2.35, z],
-                        [0.16, 2.41, 0.117],
-                        if jayang { 0xeeeeec } else { 0x899090 },
-                    );
-                }
-                block(
-                    m,
-                    f,
-                    [x - side * 0.111, 3.51, 0.],
-                    [0.07, 0.085, 0.26],
-                    LIT | 0xf5ae32,
-                );
+                k8_tactile::pad(m, f, edge, side, floor);
             }
         }
     }
+    screens && stop.serve
 }
 
 const OUTDOOR_ROOF: f32 = 6.42;
@@ -3544,10 +3473,11 @@ fn marker(m: &mut Mesh, f: Frame, code: &str) {
     block(m, f, [x, 2.48, 0.], [0.38, 0.28, 0.14], 0xe1dfce);
 }
 
-pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
+pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) -> Vec<usize> {
+    let mut moving = Vec::new();
     static MAP: OnceLock<Atlas> = OnceLock::new();
     if !start.is_finite() || !end.is_finite() || end <= start {
-        return;
+        return moving;
     }
     // Terminal routes have only 240 m of extrapolated samples. Use the
     // mapped yard to its actual buffer stops, not the clamped tangent.
@@ -3612,13 +3542,15 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
             _ => {}
         }
     }
-    let stops: Vec<_> = route
-        .stops
-        .iter()
-        .filter(|s| s.d + s.length * 0.5 >= start && s.d - s.length * 0.5 <= end)
-        .collect();
-    for s in &stops {
-        station(m, route, s);
+    let mut stops = Vec::new();
+    for (index, s) in route.stops.iter().enumerate() {
+        if s.d + s.length * 0.5 < start || s.d - s.length * 0.5 > end {
+            continue;
+        }
+        stops.push(s);
+        if station(m, route, s) {
+            moving.push(index);
+        }
         if surface {
             landmark(m, route, s, &land)
         }
@@ -3775,7 +3707,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
         }
     }
     if code == "Kp" {
-        return;
+        return moving;
     }
     let focus = (start + end) * 0.5;
     for i in (start / TIE_PITCH).floor() as i32..(end / TIE_PITCH).ceil() as i32 {
@@ -3790,6 +3722,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
             sleeper(m, seongsu::inner(f), i, near);
         }
     }
+    moving
 }
 
 #[cfg(test)]

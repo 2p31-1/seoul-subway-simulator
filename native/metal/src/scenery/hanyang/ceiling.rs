@@ -27,8 +27,8 @@ pub(super) fn ceiling(m: &mut Mesh, route: &Route, stop: &Stop) {
 
     // Eight 600 mm panels per service bay. Clip the grid at both ends of
     // the stairwell without shifting the lamp phase on the other side.
-    // The exported slab opening is -3..7 along the running direction.
-    let opening = (-3. * dir, 7. * dir);
+    // Below the -3..7 slab opening, clear the first risers as well.
+    let opening = (-5. * dir, 7. * dir);
     for i in -22..=22 {
         let panel_edge = |j: i32| (8 * i + j) as f32 * 0.6;
         let d = panel_edge(0);

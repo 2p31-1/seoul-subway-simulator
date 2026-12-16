@@ -56,6 +56,47 @@ pub(super) fn stairwell(m: &mut Mesh, route: &Route, stop: &Stop) {
     strip(m, north, throat, 0., 0., 2.96, 2.96, 0., 2.44, 0x868372);
     strip(m, throat, south, 0., 0., 0., 0., 0., 5.4, 0x68664f);
 
+    // The shallow side stair ends on a mezzanine, below the through
+    // flights. A closed door marks the limit of the modelled landing.
+    let landing = STEPS as f32 * RISE;
+    block(
+        m,
+        south,
+        [-0.72, landing + 1.08, -0.05],
+        [1.2, 2.16, 0.1],
+        0x42494b,
+    );
+    block(
+        m,
+        south,
+        [-0.72, landing + 1.05, -0.11],
+        [1.07, 2.1, 0.05],
+        STEEL,
+    );
+    block(
+        m,
+        south,
+        [-0.72, landing + 1.57, -0.15],
+        [0.75, 0.58, 0.04],
+        0x3a515d,
+    );
+    block(
+        m,
+        south,
+        [-0.72, landing + 0.93, -0.19],
+        [0.88, 0.06, 0.07],
+        CHROME,
+    );
+    for d in [-53., -50., -47.] {
+        block(
+            m,
+            sample(d),
+            [-0.72, 5.36, 0.],
+            [1.06, 0.08, 0.2],
+            LIT | 0xfff9de,
+        );
+    }
+
     // Splay the first five nosings into the aisle, leaving over 3 m to the
     // screens. Return inside the shaft before the sixth rise (2.96 m soffit).
     let edge = |i: i32| match i {
@@ -123,7 +164,7 @@ pub(super) fn stairwell(m: &mut Mesh, route: &Route, stop: &Stop) {
     // Start beyond the stair opening. In each 40 m repeat wall.rs puts
     // seats, station names and maps from -1 to +8.1 m about the seat datum.
     // Leave those stretches and the central stair opening (-4..7) clear.
-    for datum in [-64., -24., 16., 56.] {
+    for datum in [-104., -64., -24., 16., 56.] {
         for i in 0..7 {
             let d = datum + 12. + 4. * i as f32;
             if !(-5.0..8.0).contains(&d) {

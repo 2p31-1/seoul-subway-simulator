@@ -285,6 +285,11 @@ impl Game {
             _ => (),
         }
     }
+    fn wants_flight_pointer(&self) -> bool {
+        let d = &self.drive;
+        d.flight_speed().is_some() && !d.menu && !d.help && d.pause_menu.is_none()
+    }
+
     fn continuous(&self) -> bool {
         let d = &self.drive;
         if d.menu || d.help || d.pause_menu.is_some() {
@@ -480,13 +485,7 @@ enum Pointer {
 impl App {
     fn sync_pointer(&mut self) {
         let Some(window) = &self.window else { return };
-        let d = &self.game.drive;
-        let wanted = self.focused
-            && d.flight_speed().is_some()
-            && !d.menu
-            && !d.help
-            && d.pause_menu.is_none()
-            && window.has_focus();
+        let wanted = self.focused && self.game.wants_flight_pointer() && window.has_focus();
         if !wanted {
             if self.pointer == Pointer::Locked {
                 let _ = window.set_cursor_grab(CursorGrabMode::None);
@@ -1532,6 +1531,40 @@ mod tests {
             assert_eq!((g.drive.speed, g.drive.notch, g.drive.doors), (0., 0, auto));
             assert_eq!(g.drive.nearby(&g.routes[g.key]).unwrap().name, "마곡나루");
         }
+    }
+
+    #[test]
+    fn escape_and_flight_freeze_a_half_open_door_until_resume() {
+        let mut g = session("K2");
+        let mut motion = crate::scenery::DoorMotion::default();
+        let update = |motion: &mut crate::scenery::DoorMotion, g: &Game| {
+            motion.update(&g.drive, &g.routes[g.key]);
+            motion.opening()
+        };
+        assert_eq!(update(&mut motion, &g), 0.);
+        tap(&mut g, Space);
+        update(&mut motion, &g);
+        g.tick(0.4);
+        assert!((update(&mut motion, &g) - 0.5).abs() < 1e-5);
+        tap(&mut g, Escape);
+        assert_eq!(g.drive.pause_menu, Some(0));
+        assert!(!g.wants_flight_pointer());
+        g.tick(1.);
+        assert!((update(&mut motion, &g) - 0.5).abs() < 1e-5);
+        tap(&mut g, ArrowDown);
+        tap(&mut g, Enter);
+        assert!(g.wants_flight_pointer());
+        g.keyboard(KeyW, true, false);
+        g.tick(2.);
+        assert!(g.drive.paused && !motion.moving(&g.drive));
+        assert!((update(&mut motion, &g) - 0.5).abs() < 1e-5);
+        tap(&mut g, Escape);
+        assert!(!g.wants_flight_pointer() && g.drive.paused);
+        tap(&mut g, Digit2);
+        assert!(!g.wants_flight_pointer() && g.drive.paused);
+        tap(&mut g, KeyP);
+        g.tick(0.4);
+        assert_eq!(update(&mut motion, &g), 1.);
     }
 
     #[test]
