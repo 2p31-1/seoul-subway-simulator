@@ -86,6 +86,8 @@ fn main() {
         "scripts/routes.mjs",
         "scripts/announcement.mjs",
         "scripts/hanyang.mjs",
+        "scripts/commuters.mjs",
+        "../../src/scene/passengers.ts",
         "../../src/scene/hanyang-seoul.ts",
         "../../public/data/seoul-streets.bin",
         "../../public/data/seoul.json",
@@ -100,6 +102,7 @@ fn main() {
         "scripts/routes.mjs",
         "scripts/announcement.mjs",
         "scripts/hanyang.mjs",
+        "scripts/commuters.mjs",
     ] {
         let result = Command::new("node")
             .arg(script)

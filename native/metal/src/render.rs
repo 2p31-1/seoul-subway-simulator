@@ -7,6 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 use wgpu::{self as g, util::DeviceExt};
+mod commuters;
 use winit::window::Window;
 
 #[repr(C)]
@@ -330,6 +331,7 @@ pub struct Renderer {
     bindings: g::BindGroup,
     uniform: g::Buffer,
     models: g::Buffer,
+    crowd: commuters::Crowd,
     sky: g::RenderPipeline,
     world: g::RenderPipeline,
     glass: g::RenderPipeline,
@@ -458,7 +460,11 @@ impl Renderer {
             })
         };
         let uniform = buffer(g::BufferUsages::UNIFORM, size_of::<Camera>() as u64);
-        let models = buffer(g::BufferUsages::VERTEX, 64 * 32);
+        let models = buffer(
+            g::BufferUsages::VERTEX,
+            64 * (32 + commuters::MAX_RIDERS as u64),
+        );
+        let crowd = commuters::Crowd::new(&device);
         let panel = texture(
             &device,
             hud::W as u32,
@@ -696,6 +702,7 @@ impl Renderer {
             bindings,
             uniform,
             models,
+            crowd,
             sky,
             world,
             glass,
@@ -776,6 +783,7 @@ impl Renderer {
                 transforms.push(model(f, route.car_length / 20.));
             }
         }
+        self.crowd.update(route, d, &mut transforms);
         self.queue
             .write_buffer(&self.models, 0, bytemuck::cast_slice(&transforms));
         let instruments = if d.view == View::Cab {
@@ -876,6 +884,7 @@ impl Renderer {
             pass.set_bind_group(0, &self.bindings, &[]);
             pass.set_vertex_buffer(1, self.models.slice(..));
             scene.land.draw(&mut pass, 0);
+            self.crowd.draw(&mut pass);
             if matches!(d.view, View::Chase | View::Drone) {
                 scene.train(&mut pass, route);
             }
@@ -908,6 +917,7 @@ impl Renderer {
             pass.set_bind_group(1, &self.shadow_read, &[]);
             pass.set_vertex_buffer(1, self.models.slice(..));
             scene.land.draw(&mut pass, 0);
+            self.crowd.draw(&mut pass);
             if let Some(display) = instruments {
                 scene.cab.draw(&mut pass, 1);
                 display.draw(&mut pass, 1);

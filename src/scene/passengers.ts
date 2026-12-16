@@ -18,7 +18,7 @@ const tau=2*Math.PI
 
 // Each outfit/pose is one indexed mesh. Local origin at floor, looking +Z.
 // Cross-sections keep jacket shoulders, hips and knees distinct in profile.
-function commuter(id:number,sitting:boolean,chair?:T.BufferGeometry):T.BufferGeometry{
+export function commuter(id:number,sitting:boolean,chair?:T.BufferGeometry):T.BufferGeometry{
   const parts:T.BufferGeometry[]=[]
   const jacket=clothes[id],trousers=jeans[id],face=skin[id%4],long=id%3===1
   const senior=id>=8
