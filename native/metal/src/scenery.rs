@@ -75,6 +75,7 @@ mod kj_hoeryong_city_hall;
 mod light_rail_halls;
 mod maglev;
 mod noryangjin_market;
+mod noise;
 mod oksu;
 mod parked;
 mod platform_doors;
@@ -3316,54 +3317,6 @@ fn third_rail(m: &mut Mesh, a: Frame, b: Frame, index: i32) {
     }
 }
 
-fn screen(m: &mut Mesh, land: &Land, a: Frame, b: Frame, i: i32) {
-    for s in [-1., 1.] {
-        if solan::screen(m, land, a, b, s) || a.gap > 14. {
-            continue;
-        }
-        let x = offset(a) * 0.5 + s * (width(a) + 0.25);
-        let u = offset(b) * 0.5 + s * (width(b) + 0.25);
-        let p = a.at(x, 0., 0.);
-        let (tx, tz) = tile(p.x, p.z);
-        let Some(blocks) = land.atlas.buildings.get(&(tx, tz)) else {
-            continue;
-        };
-        let built = blocks.iter().any(|b| {
-            let q = &b.0;
-            if q[5] < 15. {
-                return false;
-            }
-            let dx = q[0] - p.x;
-            let dz = q[1] - p.z;
-            (dx * dx + dz * dz) < 85. * 85. && (dx * a.r.x + dz * a.r.z) * s > 0.
-        });
-        if !built {
-            continue;
-        }
-        strip(m, a, b, x, u, -0.79, -0.79, 0., 2.29, 0x949c95);
-        strip(m, a, b, x, u, 1.5, 1.5, 0., 1.53, REFLECT | 0x798e94);
-        for y in [0.21, 0.87, 1.48, 2.99] {
-            strip(
-                m,
-                a,
-                b,
-                x - s * 0.054,
-                u - s * 0.054,
-                y,
-                y,
-                0.,
-                0.066,
-                STEEL,
-            )
-        }
-        block(m, a, [x, 1.14, 0.], [0.19, 3.89, 0.14], 0xa4a8a7);
-        if i % 8 == 0 {
-            block(m, a, [x - s * 0.24, 0.38, 2.], [0.36, 1.74, 1.01], 0x90968d);
-            block(m, a, [x - s * 0.44, 0.68, 2.], [0.07, 0.31, 0.52], 0xc8c3b5);
-        }
-    }
-}
-
 // B, A, D (local pair), C (main pair). Same OSM cross sections as
 // src/scene/han.ts. Do not place the player's local on the main girders.
 const HAN: [[f32; 7]; 13] = [
@@ -3856,8 +3809,8 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
             );
             tunnel(m, a, b, i, round, portal)
         }
-        if !indoor && !river && !crossing && !platform {
-            screen(m, &land, outer_a, outer_b, i)
+        if !indoor && !b.tunnel && !river && !crossing && !platform {
+            noise::screen(m, route, &land, outer_a, outer_b, d)
         }
         if !indoor
             && !platform

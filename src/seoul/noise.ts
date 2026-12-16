@@ -1,0 +1,153 @@
+import type {Course,Platform} from '../course.ts'
+import {spans} from '../scene/bridges.ts'
+import {rows as east} from './noise-w1.ts'
+import {rows as west} from './noise-w2.ts'
+import {rows as gyeongchun} from './noise-w3.ts'
+
+// Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
+// estimates, not construction drawings. A bend starts at the last transom.
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh']
+type Point=[out:number,y:number,light:number]
+type Strip=[material:string,rgb:number,points:Point[]]
+// ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
+// from the Dangsan platform end. The river channel has no acoustic face.
+// Each 5 m vertex is [top, inward return, cross tie height (0 if absent)].
+export const dangsan=Array.from({length:1360/5+1},(_,i)=>{
+  if(i<=220/5)return [3.03,0,0]
+  const north=i-(1360-240)/5
+  if(north<0)return [0,0,0]
+  const top=1+4.78*Math.min(1,north/6)
+  const bend=.44*Math.max(0,Math.min(1,(north-8)/3))
+  return [top,bend,north>=12&&i%4===0&&i<272?8.22:0]
+})
+function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
+  const top=panels.at(-1)![0],knee=bend?panels.at(-2)![0]:top
+  const strips:Strip[]=[]
+  const lean=(y:number)=>!bend||y<=knee?0:-bend*(y-knee)/(top-knee)
+  const rail=(y:number,w:number,h:number)=>{
+    const x=lean(y)
+    strips.push(['steel',post,[[x-w,y-h,.6],[x-w,y,1],[x+w,y,1],[x+w,y-h,.72]]])
+  }
+  let bottom=foot
+  const ribs:[number,number,number,number][]=[]
+  for(const [end,color,face] of panels){
+    const height=end-bottom
+    if(face==='glass'){
+      strips.push(['acrylic',color,[[lean(bottom),bottom,1],[lean(end),end,1]]])
+      rail(bottom,.055,.063)
+    }else if(face==='cast'){
+      strips.push(['cast-panel',color,[[-.15,bottom,.57],[-.15,.53,.82],[-.15,2.01,1],[-.15,2.13,.72],
+        [.15,2.13,.72],[.15,2.01,1],[.15,.53,.82],[.15,bottom,.57]]])
+    }else if(face==='mesh'){
+      for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[0,y,.64],[0,y+.021,1]]])
+      ribs.push([bottom,end,0,0])
+    }else{
+      const spacing=face==='vertical'?.85:pitch===2?.23:.51
+      const rows=Math.ceil(height/spacing)
+      const points:Point[]=[]
+      for(let i=0;i<rows;i++){
+        const y=bottom+height*i/rows,z=bottom+height*(i+1)/rows
+        points.push([lean(y),y,.38],[lean(y)-.026,y+.022,1],[lean(z)-.026,z,.84])
+      }
+      strips.push(['absorber',color,points])
+      if(face==='vertical'){
+        const last=ribs.at(-1)
+        if(last&&last[1]===bottom&&end<=knee)last[1]=end
+        else ribs.push([bottom,end,lean(bottom),lean(end)])
+      }
+    }
+    bottom=end
+  }
+  const cast=panels[0][2]==='cast'
+  rail(top,cast?.19:.103,cast?.11:.088)
+  return {strips,ribs,post,pitch,bend,foot,top,knee,cast,setback:bend?3.5:3.16}
+}
+function curved(paint:number,glass:number,vertical=false){
+  return section([[2.1,paint,vertical?'vertical':undefined],[3.19,glass,'glass'],
+    [4.25,glass,'glass']],vertical?0x4a5966:0x596869,2,.32)
+}
+export const sections={
+  grey:section([[3.18,0xb8b6ac]]),
+  sand:section([[4.15,0xc5af91]]),
+  mint:section([[1.27,0x468d74],[1.91,0x98b8b2,'glass'],[3.5,0x6eaa54]]),
+  glass:section([[1.91,0xb1b6b4],[3.18,0x7d9f9e,'glass']]),
+  concrete:section([[2.21,0x999d9c,'cast']],0xc7c7bb,4),
+  hood:section([[1.73,0xd5a135],[3.18,0x7d9f9e,'glass'],[4.7,0x7d9f9e,'glass'],[5.56,0x92abad,'glass']],0x656e68,3,.48),
+  stripe:section([[1.23,0xc7b596],[2.25,0x2f6259],[4.4,0xc7b596]]),
+  silver:curved(0xc1c2bc,0x96b9b4),
+  teal:curved(0xc1c2bc,0x43bbbb),
+  ivory:curved(0xd6d6c9,0xb9b5a0,true),
+  blue:curved(0xd6d6c9,0x8da8b7,true),
+  low:section([[1.75,0xc8cac4]],0x949894,2),
+  lowSand:section([[1.76,0x9e9489,'vertical']],0x766d64,2),
+  upright:section([[1.68,0x9eb9bf,'glass'],[2.86,0x9eb9bf,'glass'],[4,0x9eb9bf,'glass']],0x838c8e,2,0,.61),
+  opaque:section([[3.25,0xd5d5c9,'vertical'],[4.15,0xd5d5c9,'vertical']],0x7e888c,2,.36),
+  beige:section([[3.25,0xcabcaa,'vertical'],[4.15,0xcabcaa,'vertical']],0x847d72,2,.36),
+  charcoal:section([[2.85,0x646664]],0x535558,2),
+  rainbow:section([[1.56,0x72a8c8],[2.23,0xb3cd74],[3.37,0x94b6b3,'glass'],[3.75,0x699d6f]],0x6c8375,2.5,0,1),
+  folded:section([[1.48,0x55805e],[2.36,0x769594,'glass'],[3.05,0xb8ce87,'vertical'],
+    [3.7,0xa8c27e,'vertical']],0x62726a,2.5,.27),
+  pale:section([[3.34,0xbace9d,'vertical'],[4.27,0xbace9d,'vertical']],0x71836c,2.5,.35),
+  clear:section([[.94,0x83ac66,'vertical'],[1.9,0xa4b6b4,'glass'],[2.86,0xa4b6b4,'glass'],
+    [3.82,0xa4b6b4,'glass'],[4.74,0xa4b6b4,'glass'],[4.96,0x799c67]],0x828d85,2.5),
+  lowGlass:section([[.94,0x83ac66],[1.92,0xa4b6b4,'glass'],[2.9,0xa4b6b4,'glass']],0x59705e,2.5),
+  lime:section([[1,0x89afbe,'vertical'],[1.87,0x84a579,'vertical'],[2.76,0xbaca9f,'vertical'],
+    [3.38,0xabbcb6,'vertical'],[4.3,0xb9ca8d,'vertical']],0x889488,2.5),
+  pastel:section([[1.1,0x95bcca],[1.93,0xbaca8e],[2.76,0xd1d8c1],[3.55,0x75a880]],0x718076,2.5,.29),
+  meadow:section([[1.74,0x97bf78,'vertical'],[2.65,0xabc3b7,'glass'],[3.56,0xabc3b7,'glass'],[3.87,0x9abd76]],0x658069,2.5),
+  mosaic:section([[1.64,0x85aa70],[2.51,0xc9c7a4],[4.15,0x8fbfc5]],0x50585b,2),
+  mesh:section([[2.3,0x899192,'mesh']],0x666f72,2.5),
+  greenMesh:section([[2.3,0x588369,'mesh']],0x466750,2.5)
+}
+type Style=keyof typeof sections
+export type NoiseRow=[route:string,from:string,to:string,start:number,end:number,side:-1|0|1,style:Style]
+export type NoiseRun={first:number,last:number,side:number,style:Style}
+const surveyed=[...east,...west,...gyeongchun]
+type Runs=Record<string,[number,number,-1|0|1,Style][]>
+const cache=new WeakMap<Course,NoiseRun[]>()
+
+// network.ts centres intermediate stations, but a rotated loop still
+// begins/ends at the cab marker. Project its map pin onto that tangent.
+export function centre(c:Course,p:Platform){
+  if(!c.closedCircuit||p.index!==0&&p.index!==c.stations.length-1)return p.d
+  const f=c.frame(p.d)
+  return p.d+(p.stop.x-f.x)*f.dx+(p.stop.y-f.z)*f.dz
+}
+
+// Work in station pairs on the actual directional path: K2 rotates at the
+// chosen departure, and the two tracks don't have identical chainages.
+export function noiseRuns(c:Course,legacy:Runs){
+  const saved=cache.get(c)
+  if(saved)return saved
+  const key=c.line?.code??'K1'
+  const rows=surveyed.filter(([line])=>line===key||line==='Kf'&&key==='KfG')
+  const cuts=c.track?spans(c).map(({a,b})=>[a,b]):[]
+  c.track?.zones.forEach(([a,buried],i,zones)=>{
+    if(buried)cuts.push([a-4,(zones[i+1]?.[0]??c.length)+4])
+  })
+  const result:NoiseRun[]=[]
+  for(const [i,p] of c.stations.entries()){
+    const q=c.stations[i+1]
+    if(!q)break
+    for(const dir of [1,-1]){
+      const [a,b]=dir>0?[p,q]:[q,p]
+      const from=a.stop.name,to=b.stop.name
+      const runs:Runs[string]=[]
+      for(const [,u,v,...run] of rows)if(u===from&&v===to)runs.push(run)
+      if(/^(K1[SDG]?|KcS?|Ke|Ki|Kd|KfG?)$/.test(key))runs.push(...legacy[from+' '+to]??[])
+      for(const [start,end,side,style] of runs){
+        const x=centre(c,a),y=centre(c,b)
+        const at=(f:number)=>x+(y-x)*f
+        const first=Math.max(p.d,Math.min(x,y))+p.half+6
+        const last=Math.min(q.d,Math.max(x,y))-q.half-6
+        let pieces=[[Math.max(first,at(dir>0?start:end)),Math.min(last,at(dir>0?end:start))]]
+        for(const [lo,hi] of cuts)pieces=pieces.flatMap(([x,y])=>
+          hi<=x||lo>=y?[[x,y]]:[[x,lo],[hi,y]].filter(([u,v])=>v>u))
+        for(const [x,y] of pieces)if(y>x)
+          result.push({first:x,last:y,side:side*dir*c.layoutSign((x+y)/2),style})
+      }
+    }
+  }
+  cache.set(c,result)
+  return result
+}

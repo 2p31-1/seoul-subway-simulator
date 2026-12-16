@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {Batch,random,tint,type ProfilePoint} from './geometry.ts'
+import {Batch,random,tint} from './geometry.ts'
+import {centre,dangsan,noiseRuns,sections} from '../seoul/noise.ts'
 import {tree} from './seoul-facades.ts'
 import {gyeonguiBank,gyeonguiMargin,outerRail} from './gyeongui.ts'
 import {weatherAbsorber} from './concrete-weathering.ts'
@@ -86,19 +87,51 @@ const walls:Record<string,Run[]>={
   '계양 검암':[[.14,.24,1,'glass']]
 }
 
+export const routeBarriers=(c:Course)=>noiseRuns(c,walls)
 export function barriers(c:Course,a:number,z:number){
-  const p=c.before((a+z)/2),q=c.stations[p.index+1]
-  const first=p.stop.name,last=q.stop.name
-  const forward=walls[first+' '+last]
-  const runs=forward??walls[last+' '+first]??[]
-  const sign=c.layoutSign((a+z)/2)*(forward?1:-1)
-  const at=(f:number)=>p.d+(q.d-p.d)*(forward?f:1-f)
-  return runs.flatMap(([start,end,side,style])=>{
-    const first=Math.max(at(forward?start:end),p.d+p.half+6)
-    const last=Math.min(at(forward?end:start),q.d-q.half-6)
-    const u=Math.max(a,first),v=Math.min(z,last)
-    return v>u?[{a:u,z:v,side:side*sign,style,first,last}]:[]
-  })
+  return routeBarriers(c).filter(r=>r.first<z&&r.last>a)
+    .map(r=>({...r,a:Math.max(a,r.first),z:Math.min(z,r.last)}))
+}
+
+// Only the approach faces cross the boundary between the regular deck
+// and the bridge-specific mesh. The centre keeps its open railings.
+export function dangsanWall(b:Batch,a:number,z:number,side:number,axis:(d:number)=>number){
+  const c=b.course
+  if(c.line.code!=='K2')return false
+  const p=c.before((a+z)/2)
+  const stop=c.dir>0?p:c.stations[p.index+1]
+  if(stop.stop.code!=='237')return false
+  const start=centre(c,stop)+c.dir*stop.half
+  const panel=(d:number)=>(d-start)*c.dir/5
+  const first=panel(c.dir>0?a:z),last=panel(c.dir>0?z:a)
+  let covered=0
+  for(let i=Math.max(0,Math.floor(first));i<last&&i<dangsan.length-1;i++){
+    const [top,bend,tie]=dangsan[i],[end,lean]=dangsan[i+1]
+    if(!top||!end)continue
+    const lo=Math.max(first,i),hi=Math.min(last,i+1)
+    const point=(u:number,t:number,x=0)=>{
+      const d=start+5*c.dir*u,f=u-i
+      const inset=(bend+(lean-bend)*f)*Math.max(0,5*t-4)**2
+      return b.coord(d,axis(d)+side*(2.57-inset+x),.28+(top+(end-top)*f-.28)*t)
+    }
+    const north=i>dangsan.length/2,rows=north?10:5
+    for(let j=0;j<rows;j++){
+      const t=j/rows,s=(j+.06)/rows,v=(j+1)/rows
+      b.quad('steel',point(lo,t),point(hi,t),point(hi,s),point(lo,s),0x586360)
+      b.quad('paint',point(lo,s),point(hi,s),point(hi,v),point(lo,v),north?0x677681:0xbec6bf)
+    }
+    b.quad('steel',point(lo,1,-.08),point(hi,1,-.08),point(hi,1,.08),point(lo,1,.08),0x798482)
+    if(lo===i){
+      for(const [t,v] of [[0,.8],[.8,.9],[.9,1]])b.rod('steel',point(i,t),point(i,v),.07,0x657572,.16)
+      if(tie){
+        const d=start+5*c.dir*i,x=axis(d)+side*(2.57-bend)
+        b.box('steel',d,x,(tie+top)/2,.16,tie-top,.14,0x788282)
+        if(side>0)b.box('steel',d,axis(d)/2,tie+.08,axis(d)+2*(2.65-bend),.16,.18,0x788282)
+      }
+    }
+    covered+=hi-lo
+  }
+  return covered>=last-first-1e-5
 }
 
 // Staggered perforated facing with rain streaks. UVs follow the wall,
@@ -125,12 +158,14 @@ function acousticPanel(b:Batch){
 }
 
 function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axis:(d:number)=>number){
-  const {a,z,style}=run,top=style==='hood'?4.7:style==='stripe'?4.4:style==='mint'?3.5:style==='sand'?4.15:3.18
+  const {a,z,style}=run
+  const {strips,ribs,cast,top,knee,foot,bend,pitch,post,setback}=sections[style]
   const dir=b.course.dir,origin=(dir>0?run.first:run.last)-dir*(side*dir*b.course.layoutSign((a+z)/2)>0?67:0)
-  const x=(d:number)=>side*(Math.max(side*axis(d),outerRail(b.course,d,side))+(style==='hood'?3.87:3.36))
+  const x=(d:number)=>side*(Math.max(side*axis(d),outerRail(b.course,d,side))+setback)
   const base=outerRail(b.course,(a+z)/2,side)>6?-12:-1.58
-  const sweep=(key:string,p:ProfilePoint[],color:number)=>b.sweep(key,a,z,p,color,2.6,2,x)
-  sweep('cement',[[-.17,base,.28],[-.17,-.48,.52],[-.17,.28,.72],[.17,.28],[.17,-.48,.52],[.17,base,.28]],0xa49c8f)
+  b.sweep('cement',a,z,[[-.17,base,.28],[-.17,-.48,.52],[-.17,foot,.72],[.17,foot],[.17,-.48,.52],[.17,base,.28]],0xa49c8f,2.6,2,x)
+  // Carry the plinth back to the viaduct slab, outside the OCS feet.
+  b.sweep('cement',a,z,[[-side*(setback-2.6),-.51],[-side*.17,-.51]],0x96948b,2,2,x)
   // Align panel joints to the wall, not the 60 m streaming boundaries.
   const joints=(pitch:number,draw:(d:number)=>void)=>{
     const count=Math.ceil((run.last-run.first)/pitch),span=(run.last-run.first)/count
@@ -140,52 +175,29 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
       if(d>=a)draw(d)
     }
   }
-  if(style==='concrete'){
-    // vVKWyFbRGKY 9030 s: plain cast faces, recessed joints and a
-    // projecting coping on both sides of the Yeoncheon approach.
-    const profile:ProfilePoint[]=[[-.15,.25,.57],[-.15,.53,.82],[-.15,2.01],[-.15,2.13,.72],
-      [.15,2.13,.72],[.15,2.01],[.15,.53,.82],[.15,.25,.57]]
-    b.sweep('cast-panel',a,z,profile,0x999d9c,2.6,1.1,x,undefined,false,undefined,origin)
-    sweep('cement',[[-.19,2.1,.57],[-.19,2.21],[-.16,2.235],[.16,2.235],[.19,2.21],[.19,2.1,.57]],0xc7c7bb)
-    joints(4,d=>b.box('base',d,x(d),1.18,.316,1.87,.029,0x767778))
-    return
-  }
-  const color={grey:0xb8b6ac,sand:0xc5af91,mint:0x468d74,glass:0xb1b6b4,hood:0xd5a135,stripe:0xc7b596}[style]
-  // The Banghak panels have a clear viewing strip between two green bands.
-  const limit=style==='hood'?1.73:style==='mint'?1.27:style==='glass'?top-1.27:top
-  const upper=style==='mint'?1.91:top
   const patina=(d:number,_x:number,y:number)=>.91+.06*Math.cos(d*.73)+.03*Math.cos(d*2.7)-.29*Math.exp(-y*1.8)
-  const panel=(bottom:number,height:number,paint:number)=>{
-    const rows=Math.ceil(height/.51),profile:ProfilePoint[]=[]
-    for(let i=0;i<rows;i++){
-      const y=bottom+height*i/rows
-      profile.push([0,y,.43],[-side*.025,y+.019,.99],[-side*.025,y+height/rows,.87])
+  for(const [key,color,points] of strips){
+    if(key==='acrylic'&&!b.kit.has(key))b.kit.set(key,new T.MeshStandardMaterial({
+      opacity:.37,transparent:true,roughness:.19,metalness:.21,depthWrite:false
+    }))
+    const panel=key==='absorber'
+    b.sweep(panel?acousticPanel(b):key,a,z,points.map(([u,y,k])=>[side*u,y,k]),color,
+      panel?2.3:2.6,2,x,panel?patina:undefined,false,undefined,origin)
+  }
+  if(ribs.length)joints(.2,d=>{
+    for(const [y,h,u,v] of ribs){
+      const low=x(d)+side*(u-.036),high=x(d)+side*(v-.036)
+      b.quad('steel',b.coord(d,low,y),b.coord(d+.028,low,y),
+        b.coord(d+.028,high,h),b.coord(d,high,h),post)
     }
-    b.sweep(acousticPanel(b),a,z,profile,paint,2.3,1.1,x,patina,false,undefined,origin)
-  }
-  if(style==='stripe'){
-    panel(.25,.98,color)
-    panel(1.23,1.02,0x2f6259)
-    panel(2.25,top-2.25,color)
-  }else panel(.25,limit-.25,color)
-  if(upper<top)panel(upper,top-upper,0x6eaa54)
-  if(limit<top){
-    if(!b.kit.has('acrylic'))b.kit.set('acrylic',new T.MeshStandardMaterial({opacity:.27,transparent:true,roughness:.19,metalness:.21,depthWrite:false}))
-    sweep('acrylic',[[0,limit],[0,upper]],0x7d9f9e)
-    for(const y of [limit,upper])sweep('base',[[-.05,y-.04],[-.05,y],[.05,y],[.05,y-.04]],0x7d8381)
-  }
-  if(style==='hood'){
-    sweep('acrylic',[[0,top],[-side*.48,top+.86]],0x92abad)
-    sweep('steel',[[-side*.54,top+.79],[-side*.54,top+.89],[-side*.42,top+.89]],0x656e68)
-    sweep('steel',[[-.036,3.14],[-.036,3.22],[.036,3.22],[.036,3.14]],0x686f6b)
-  }
-  sweep('base',[[-.093,top-.085],[-.093,top],[.093,top],[.093,top-.085]],0x676968)
-  joints(3,d=>{
-    b.box('base',d,x(d),top/2,.174,top+.015,.103,0x676b69)
-    b.box('steel',d,x(d)-side*.087,top/2,.025,top,.137,0x989e99)
-    b.box('steel',d,x(d),.32,.255,.09,.26,0x605e57)
-    if(style==='hood')b.box('steel',d,x(d)-side*.24,top+.43,.13,1.02,.115,0x777d78,0,0,side*.509)
-    if(limit<top)b.box('rubber',d,x(d),(upper+limit)/2,.037,upper-limit,.183,0x414544)
+  })
+  joints(pitch,d=>{
+    if(cast)return b.box('base',d,x(d),1.18,.316,1.87,.029,0x767778)
+    const mid=(knee+foot)/2
+    b.box('base',d,x(d),mid,.16,knee-foot,.103,post)
+    for(const s of [-1,1])b.box('steel',d,x(d)+s*.087,mid,.025,knee-foot,.153,post)
+    b.box('steel',d,x(d),foot+.04,.255,.09,.26,0x605e57)
+    if(bend)b.box('steel',d,x(d)-side*bend/2,(knee+top)/2,.185,Math.hypot(bend,top-knee),.14,post,0,0,side*Math.atan2(bend,top-knee))
   })
 }
 
@@ -233,7 +245,7 @@ export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>num
   const runs=barriers(b.course,a-3,z+3).filter(run=>!run.side||run.side===side)
   for(const run of runs)if(run.a<z&&run.z>a)
     barrier(b,{...run,a:Math.max(a,run.a),z:Math.min(z,run.z)},side,axis)
-  if(deck)return false
+  if(deck)return runs.some(run=>run.first<=a&&run.last>=z)
   const margin=gyeonguiMargin(b.course,(a+z)/2,side)
   if(margin&&margin.kind!=='field'){
     gyeonguiBank(b,a,z,side,axis,margin)

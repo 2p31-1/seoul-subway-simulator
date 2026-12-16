@@ -7,10 +7,28 @@ import {Course} from '../../../src/course.ts'
 import {handleLayout} from '../../../src/train/handle-layout.ts'
 import {nextNotch,notchKeys} from '../../../src/seoul/driving-keys.ts'
 import {routes,departure} from '../../../src/seoul/network.ts'
-import {gapAt,sidingAt} from '../../../src/scene/way.ts'
+import {gapAt,sidingAt,outerAxis} from '../../../src/scene/way.ts'
+import {routeBarriers} from '../../../src/scene/verge.ts'
+import {outerRail} from '../../../src/scene/gyeongui.ts'
+import {sections,dangsan} from '../../../src/seoul/noise.ts'
 import {eastYard,seongsuRows} from '../../../src/seoul/seongsu.ts'
 const dirPath=process.argv[2]
 mkdirSync(dirPath,{recursive:true})
+writeFileSync(join(dirPath,'noise.json'),JSON.stringify(sections))
+writeFileSync(join(dirPath,'dangsan.rs'),'['+dangsan.map(row=>'['+row.map(n=>n.toFixed(4))+']').join(',')+']')
+// Convert from web layout x to cab x only once. Include the measured outer
+// railway envelope (passing loops and diverging parallel services).
+function noise(c){
+  return routeBarriers(c).flatMap(({first,last,side,style})=>
+    (side?[side]:[-1,1]).map(s=>{
+      const n=Math.ceil((last-first)/5)
+      const edge=Array.from({length:n+1},(_,i)=>{
+        const d=first+(last-first)*i/n
+        return Math.max(s*outerAxis(c,d,s),outerRail(c,d,s))
+      })
+      return [first,last,s*c.layoutSign((first+last)/2),style,edge]
+    }))
+}
 // Compile the web controller's exact per-key transitions into Rust constants.
 const keyCases=Object.entries(notchKeys).map(([key,action])=>{
   const table=['single','twin'].map(layout=>Array.from({length:15},(_,i)=>nextNotch(i-9,action,layout)))
@@ -51,7 +69,7 @@ for(const [key,[title,home]] of Object.entries(routes)){
     }
     catalog.push({key,title,dir,home,twin:handleLayout(key)==='twin',name:line.name,model:line.model,color:parseInt(line.color.slice(1),16),
       cars:line.train.count,car_length:line.train.length,accel:line.accel,brake:line.brake,
-      length:c.length,offset,count,stops,seongsu,eastYard:eastYard(c)})
+      length:c.length,offset,count,stops,seongsu,eastYard:eastYard(c),noise:noise(c)})
     writeSync(fd,buffer)
     offset+=buffer.length
   }

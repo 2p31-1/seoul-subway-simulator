@@ -64,11 +64,8 @@ fn support(m: &mut Mesh, f: Frame, land: &Land, abutment: bool) {
 // docs/seoul-footage.md, Hapjeong → Dangsan: high paired screens with
 // crossbars (00:12), open river (00:28), opaque curve (00:53). End lengths
 // are approximations, not distances inferred from video playback time.
-const SOUTH_END: i32 = 220 / 5;
-const NORTH_START: i32 = PANELS - 240 / 5;
+const SCREEN: [[f32; 3]; PANELS as usize + 1] = include!(concat!(env!("OUT_DIR"), "/dangsan.rs"));
 const CURB: f32 = 0.28;
-const SCREEN_ROW: f32 = 0.55;
-const NORTH_ROWS: i32 = 10;
 
 fn deck_edge(f: Frame, side: f32) -> f32 {
     offset(f) * 0.5 + side * width(f)
@@ -104,7 +101,9 @@ fn walkway(m: &mut Mesh, a: Frame, b: Frame, s: f32, i: i32) {
     band(m, 0.16, CURB, 0.16, 0., CAST | 0xbcb6a6);
     band(m, 0., -0.65, 0., CURB + 0.65, CAST | 0x998674);
 
-    if (SOUTH_END..NORTH_START).contains(&i) {
+    let [top, bend, _] = SCREEN[i as usize];
+    let [end, lean, _] = SCREEN[i as usize + 1];
+    if top == 0. || end == 0. {
         // Two continuous rails as in the web front view, with the fine
         // intermediate pickets visible in the Commons broadside photo.
         for y in [0.36, 0.93] {
@@ -133,27 +132,32 @@ fn walkway(m: &mut Mesh, a: Frame, b: Frame, s: f32, i: i32) {
         return;
     }
 
-    let rows = if i >= NORTH_START { NORTH_ROWS } else { 5 };
-    let top = CURB + rows as f32 * SCREEN_ROW;
-    for j in 0..rows {
-        let y = CURB + j as f32 * SCREEN_ROW;
-        let paint = if j < 2 { 0x929994 } else { 0xbec6bf };
-        band(m, 0.08, y, 0., 0.035, 0x586360);
-        band(m, 0.08, y + 0.035, 0., SCREEN_ROW - 0.035, CAST | paint);
-    }
-    band(m, 0.16, top, 0.16, 0., STEEL);
-    let post = |m: &mut Mesh, f, x| {
-        block(
-            m,
-            f,
-            [x, (top + CURB) * 0.5, 0.],
-            [0.16, top - CURB, 0.14],
-            0x657572,
-        );
+    let north = i > PANELS / 2;
+    let rows = if north { 10 } else { 5 };
+    let at = |f: Frame, x, top, bend, t: f32| {
+        let inset = 0.08 + bend * ((t - 0.8).max(0.) * 5.).powi(2);
+        f.at(x - s * inset, CURB + t * (top - CURB), 0.)
     };
-    post(m, a, x - s * 0.08);
-    if i + 1 == SOUTH_END || i + 1 == PANELS {
-        post(m, b, u - s * 0.08);
+    let p = |t| at(a, x, top, bend, t);
+    let q = |t| at(b, u, end, lean, t);
+    for j in 0..rows {
+        let t = j as f32 / rows as f32;
+        let seam = (j as f32 + 0.06) / rows as f32;
+        let z = (j + 1) as f32 / rows as f32;
+        let paint = if north { 0x677681 } else { 0xbec6bf };
+        m.quad(p(t), q(t), q(seam), p(seam), 0x586360);
+        m.quad(p(seam), q(seam), q(z), p(z), CAST | paint);
+    }
+    let dx = a.r * 0.08;
+    m.quad(p(1.) - dx, q(1.) - dx, q(1.) + dx, p(1.) + dx, STEEL);
+    let post = |m: &mut Mesh, point: &dyn Fn(f32) -> glam::Vec3| {
+        for (lo, hi) in [(0., 0.8), (0.8, 0.9), (0.9, 1.)] {
+            m.beam(point(lo), point(hi), 0.16, 0.14, 0x657572);
+        }
+    };
+    post(m, &p);
+    if i + 1 == PANELS || SCREEN[i as usize + 2][0] == 0. {
+        post(m, &q);
     }
 }
 
@@ -174,15 +178,14 @@ pub(super) fn draw(m: &mut Mesh, route: &Route, d: f32, a: Frame, b: Frame, land
     }
 
     // Keep transverse ties above the shared catenary portals.
-    if i >= NORTH_START && i % 4 == 0 {
+    let [top, bend, tie] = SCREEN[i as usize];
+    if tie > 0. {
         let mid = offset(a) * 0.5;
-        let top = CURB + NORTH_ROWS as f32 * SCREEN_ROW;
-        let tie = 8.22;
         for s in [-1., 1.] {
             block(
                 m,
                 a,
-                [deck_edge(a, s) - s * 0.08, (tie + top) * 0.5, 0.],
+                [deck_edge(a, s) - s * (0.08 + bend), (tie + top) * 0.5, 0.],
                 [0.16, tie - top, 0.14],
                 STEEL,
             );
@@ -191,7 +194,7 @@ pub(super) fn draw(m: &mut Mesh, route: &Route, d: f32, a: Frame, b: Frame, land
             m,
             a,
             [mid, tie + 0.08, 0.],
-            [2. * width(a), 0.16, 0.18],
+            [2. * (width(a) - bend), 0.16, 0.18],
             STEEL,
         );
     }
@@ -300,11 +303,13 @@ mod tests {
                     let height = |f: Frame| (p - f.p).dot(f.up);
                     top = top.max(height(a).min(height(b)));
                 }
-                let expected = if i < SOUTH_END {
+                let expected = if i < 44 {
                     3.03
-                } else if i < NORTH_START {
+                } else if i < 224 {
                     1.0
-                } else if i % 4 == 0 {
+                } else if i < 230 {
+                    1. + (i - 223) as f32 * 4.78 / 6.
+                } else if i >= 236 && i % 4 == 0 {
                     8.38
                 } else {
                     5.78

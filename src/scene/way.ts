@@ -15,7 +15,7 @@ import {mountainLining,mountainPortal,mountainSection} from './mountain-tunnel.t
 import {sharedRoute,spacing} from '../seoul/track-spacing.ts'
 import {aerial,hanSupport,overhead,support,supports} from './catenary.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
-import {verge,grassClump,trimGrass} from './verge.ts'
+import {dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
 import {platformEnd,platformReach,railCentre,switches,turnoutEnd} from './turnout.ts'
@@ -129,6 +129,9 @@ export function gapAt(c:Course,d:number){
 }
 const leftEdge=(c:Course,d:number)=>gaebongAt(c,d)?.left(d)??Math.min(0,sidingAt(c,d))
 const rightEdge=(c:Course,d:number)=>gapAt(c,d)-leftEdge(c,d)
+export function outerAxis(c:Course,d:number,side:number){
+  return side<0?leftEdge(c,d)-hanyangSide(c,d,-1):rightEdge(c,d)+hanyangSide(c,d,1)
+}
 // Single-track box approaches to the stacked Gimpo Airport interchange.
 // Length outside the station is estimated. The opposing service runs on
 // the other level, so it must disappear with its track and power rail.
@@ -530,8 +533,8 @@ export function viaduct(b:Batch,a:number,z:number){
   if(hanLayout(c,mid)||oryuSection(c,mid))return
   // Keep the sloped shoulders, parapets and catenary portals outside the
   // additional Hanyang loops while the running slabs stay on their own axes.
-  const left=(d:number)=>leftEdge(c,d)-hanyangSide(c,d,-1)
-  const right=(d:number)=>rightEdge(c,d)+hanyangSide(c,d,1)
+  const left=(d:number)=>outerAxis(c,d,-1)
+  const right=(d:number)=>outerAxis(c,d,1)
   if(openBank&&yard.stop.name==='용산'&&Math.abs(mid-yard.d)<490){
     const width=34+Math.max(0,27-Math.abs(mid-yard.d)/10)
     b.sweep(ballast(b.kit),a,z,[[-width,-.72,.33],[-width*.7,-.61,.54],[-4,-.59,.88],[4,-.56,.89],[width*.7,-.61,.51],[width,-.7,.37]],0xc6c0b9,1.48)
@@ -586,7 +589,8 @@ export function viaduct(b:Batch,a:number,z:number){
       b.sweep('stone',a,z,[[x-1.1,-.49],[x+1.1,-.49]],0x918471,1.8,2,x0)
       continue
     }
-    if(deck&&suburban)verge(b,a,z,side,x0,true)
+    if(!openBank&&!riverSpan&&!jungang&&c.line.code.startsWith('K')&&
+      (dangsanWall(b,a,z,side,x0)||verge(b,a,z,side,x0,true)))continue
     if(openBank){
       if(c.line.code==='Kc'&&gyeongwonShoulder(b,a,z,side,x0))continue
       if(suburbanBank(b,a,z,side,x0))continue
@@ -987,12 +991,13 @@ function metroViaduct(b:Batch,a:number,z:number){
     const walk=x-side*.42
     b.sweep('cement',a,z,[[walk-.41,-.48],[walk-.41,.06],[walk+.41,.06],[walk+.41,-.48]],covered?0x75746d:0xada9a2,1.4)
     interval(a,z,1.6,d=>b.box('rubber',d,walk,.058,.81,.01,.025,0x403d32))
-    const sidewall=code==='K7'?.61:dongjak?.44:.82
+    const acoustic=!jamsil&&dangsanWall(b,a,z,side,()=>track)
+    const sidewall=acoustic?.28:code==='K7'?.61:dongjak?.44:.82
     b.sweep('paint',a,z,[[x-.084,-.58],[x-.084,sidewall],[x+.084,sidewall],[x+.084,-.58]],blue,1.37)
-    for(const y of [sidewall+.1,sidewall+.36]){
+    for(const y of acoustic?[]:[sidewall+.1,sidewall+.36]){
       b.sweep('steel',a,z,[[x-.027,y-.022],[x-.027,y+.027],[x+.027,y+.027],[x+.027,y-.022]],0x848c8b,1)
     }
-    interval(a,z,2.56,d=>b.box('steel',d,x,sidewall+.18,.067,.44,.065,0x6f7a7b))
+    if(!acoustic)interval(a,z,2.56,d=>b.box('steel',d,x,sidewall+.18,.067,.44,.065,0x6f7a7b))
     if(covered){
       for(let i=0;i<4;i++){
         const q=x-.15*side,y=.18+i*.089

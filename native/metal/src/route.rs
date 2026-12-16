@@ -60,6 +60,14 @@ impl Seongsu {
     }
 }
 
+pub struct NoiseRun {
+    pub first: f32,
+    pub last: f32,
+    pub side: f32,
+    pub style: String,
+    pub edge: Vec<f32>,
+}
+
 pub struct Route {
     pub code: String,
     pub name: String,
@@ -79,6 +87,7 @@ pub struct Route {
     pub platform: f32,
     pub seongsu: Option<Seongsu>,
     pub east_yard: Option<Seongsu>,
+    pub noise: Vec<NoiseRun>,
     pub accel: f64,
     pub brake: f64,
     samples: Vec<[f32; 12]>,
@@ -151,6 +160,22 @@ impl Route {
                     platform: cars as f32 * car_length + 10.,
                     seongsu: v.get("seongsu").map(Seongsu::read),
                     east_yard: v.get("eastYard").map(Seongsu::read),
+                    noise: v["noise"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|row| {
+                            let (first, last, side, style, edge) =
+                                serde_json::from_value(row.clone()).unwrap();
+                            NoiseRun {
+                                first,
+                                last,
+                                side,
+                                style,
+                                edge,
+                            }
+                        })
+                        .collect(),
                     accel: number("accel"),
                     brake: number("brake"),
                     stops,

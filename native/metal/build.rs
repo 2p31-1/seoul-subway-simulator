@@ -113,6 +113,8 @@ fn main() {
         "../../src/train/handle-layout.ts",
         "../../src/seoul",
         "../../src/scene/way.ts",
+        "../../src/scene/verge.ts",
+        "../../src/scene/gyeongui.ts",
     ] {
         println!("cargo:rerun-if-changed={path}");
     }
