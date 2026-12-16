@@ -28,6 +28,8 @@ mod door_motion;
 pub(crate) use door_motion::DoorMotion;
 mod enclosed_shed;
 mod facades;
+#[cfg(test)]
+mod footprint_audit;
 mod gangnam_dx;
 mod gapyeong;
 mod geomdan;
@@ -147,6 +149,7 @@ mod suseo;
 mod tactile;
 mod ttukseom;
 mod yangsu;
+mod yard_track;
 mod yeoju;
 mod yeongjong;
 mod yeouido;
@@ -1086,6 +1089,40 @@ fn building_axes(yaw: f32) -> (Vec3, Vec3) {
     (Vec3::new(cos, 0., sin), Vec3::new(-sin, 0., cos))
 }
 
+/// Lowest terrain under a rotated footprint. city_terrain is planar between
+/// 32 m grid vertices of Land::ground, so its minimum over the box lies on
+/// the outline (sampled every 8 m) or at a grid vertex inside it. A block
+/// set from its centre alone floats over a cutting or hillside: at
+/// (11265, 5588) beside the 잠실나루 descent the ground spans 10–28 m.
+fn footprint_floor(land: &Land, base: Vec3, right: Vec3, fwd: Vec3, w: f32, l: f32) -> f32 {
+    let (hw, hl) = (w * 0.5, l * 0.5);
+    let mut floor = base.y;
+    let mut probe = |p: Vec3| floor = floor.min(land.ground(p.x, p.z));
+    let corner = |u: f32, v: f32| base + right * (hw * u) + fwd * (hl * v);
+    for (a, b) in [
+        (corner(-1., -1.), corner(1., -1.)),
+        (corner(1., -1.), corner(1., 1.)),
+        (corner(1., 1.), corner(-1., 1.)),
+        (corner(-1., 1.), corner(-1., -1.)),
+    ] {
+        let n = (a.distance(b) / 8.).ceil().max(1.) as i32;
+        for k in 0..n {
+            probe(a.lerp(b, k as f32 / n as f32));
+        }
+    }
+    let r = hw.hypot(hl);
+    for i in ((base.x - r) / 32.).ceil() as i32..=((base.x + r) / 32.).floor() as i32 {
+        for j in ((base.z - r) / 32.).ceil() as i32..=((base.z + r) / 32.).floor() as i32 {
+            let p = Vec3::new(i as f32 * 32., base.y, j as f32 * 32.);
+            let d = p - base;
+            if d.dot(right).abs() <= hw && d.dot(fwd).abs() <= hl {
+                probe(p);
+            }
+        }
+    }
+    floor
+}
+
 // Tenant blades reach 1.53 m from the wall (bracket 1.04 + half case 0.49);
 // the generic canopy reaches 0.64 m. Apply the larger reach on every face.
 const FASCIA_REACH: f32 = 1.6;
@@ -1209,6 +1246,12 @@ fn building_with_clearance(
         return;
     }
     let ground = land.ground(x, z);
+    if west.is_none()
+        && let Some(along) = yard_track::shed_axis(land, row)
+    {
+        yard_track::draw_shed(m, row, ground, along);
+        return;
+    }
     if let Some(west) = west {
         if !west.clear(land.atlas, row, ground) {
             return;
@@ -1235,9 +1278,14 @@ fn building_with_clearance(
     };
     // Extend foundations into the lowered street at the edge of the
     // Konkuk grade transition. Keep roofs and facade origins unchanged.
-    let depth = land.konkuk.map_or(2., |site| {
-        k2_konkuk::foundation(site, base, w.hypot(l) * 0.5)
-    });
+    // Also reach the lowest terrain under the footprint, with 0.5 m buried,
+    // so a block on a slope or a cutting edge stands on its ground.
+    let depth = land
+        .konkuk
+        .map_or(2., |site| {
+            k2_konkuk::foundation(site, base, w.hypot(l) * 0.5)
+        })
+        .max(ground - footprint_floor(land, base, right, fwd, w, l) + 0.5);
     // Mapped complexes (apartment_sites) with a surveyed design replace the
     // generic shell. apartment_design rejects non-residential blocks itself.
     let observer = city.eye.unwrap_or_else(|| axis(f));
@@ -1452,35 +1500,11 @@ fn city_road(m: &mut Mesh, land: &Land, row: &[f32; 16], city: City) {
 }
 
 fn sidetrack(m: &mut Mesh, land: &Land, row: &[f32; 4]) {
-    if guro_depot::replaces_yard(row) {
+    let Some((a, b)) = yard_track::ends(land, row) else {
         return;
-    }
-    let [x, z, u, v] = *row;
-    let (f, dist) = land.nearest((x + u) * 0.5, (z + v) * 0.5);
-    let len = (x - u).hypot(z - v);
-    if f.tunnel || dist < width(f) + 1.1 || dist > 120. || len < 1. || land.water(x, z) {
-        return;
-    }
-    if k4_changdong::replaces_yard(f, (x + u) * 0.5, (z + v) * 0.5)
-        || [(x, z), ((x + u) * 0.5, (z + v) * 0.5), (u, v)]
-            .iter()
-            .any(|&(x, z)| guro_junction::replaces_yard(x, z))
-    {
-        return;
-    }
-    let y = |x: f32, z: f32| land.ground(x, z) + 1.24;
-    let a = Vec3::new(x, y(x, z), z);
-    let b = Vec3::new(u, y(u, v), v);
-    if (a.y - b.y).abs() > len * 0.12 {
-        return;
-    }
+    };
+    let len = (a.x - b.x).hypot(a.z - b.z);
     let r = (b - a).cross(Vec3::Y).normalize();
-    if [a, b].iter().any(|p| {
-        let (r, d) = land.nearest(p.x, p.z);
-        d < width(r) + 1.1
-    }) {
-        return;
-    }
     m.beam(
         a - Vec3::Y * 0.96,
         b - Vec3::Y * 0.96,
@@ -1498,12 +1522,19 @@ fn sidetrack(m: &mut Mesh, land: &Land, row: &[f32; 4]) {
             0x78533f,
         );
     }
+    // Turnout timbers reach the sibling branch; see yard_track.
+    let turnout = yard_track::Turnout::new(land, row);
+    let dir = glam::Vec2::new(b.x - a.x, b.z - a.z) / len;
     let n = (len / 0.71).ceil() as i32;
     for i in 0..n {
         let p = a.lerp(b, (i as f32 + 0.5) / n as f32) - Vec3::Y * 0.16;
-        let w = r * 1.15;
+        let Some((left, right)) = turnout.tie(glam::Vec2::new(p.x, p.z), dir) else {
+            continue;
+        };
+        // r points to the right of travel.
+        let (lo, hi) = (p - r * left, p + r * right);
         let foot = (b - a) * 0.235 / len;
-        m.quad(p - w, p + w, p + w + foot, p - w + foot, 0x968b78);
+        m.quad(lo, hi, hi + foot, lo + foot, 0x968b78);
     }
     let h = Vec3::Y * 5.28;
     m.beam(a + h, b + h, 0.04, 0.04, 0x4d422e);
@@ -2700,6 +2731,10 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
         OUTDOOR_ROOF
     };
     let k12 = k12_bay(&route.code, &stop.code);
+    // Ganeung (109), Mangwolsa (112), HUFS (122): k12 modules draw the
+    // outer wall above the deck; keep only the plain plinth beneath it.
+    let open_wall = k12_north::replaces_wall(&route.code, &stop.code)
+        || k12_dobong::replaces_wall(&route.code, &stop.code);
     for i in start..end {
         let d = i as f32 * 5.;
         let a = seongsu::outer(route, d);
@@ -2715,7 +2750,8 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                 && exterior.is_none()
                 && !changdong_islands
                 && yard.is_empty()
-                && gyeongin.is_none());
+                && gyeongin.is_none()
+                && !k12_north::replaces_roof(&route.code, &stop.code));
         // k1_exterior (Gaebong, Dongincheon) owns those two island roofs.
         if let Some(twin) = gyeongin.filter(|_| exterior.is_none()) {
             twin.roof(m, a, b, roof, post);
@@ -2851,7 +2887,31 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
             }
             bar(m, 0., 0.23, floor + 0.013, 0x636668);
             if !campus && !door_pads {
-                tactile::bay(m, a, b, edge, s, floor, deck);
+                // On a narrow island the boxed posts at deck * 0.72 (0.58 m
+                // with a k12 finish) reach over tactile::bay's guide line at
+                // 2.01..2.32 m: Dongam, p1/057-154. Move the line itself to
+                // 0.1 m inside the post where it still clears the warning
+                // tiles by 0.6 m; elsewhere the shared layout is unchanged.
+                let boxed = island
+                    && !custom_supports
+                    && songpa.is_none()
+                    && !(bokjeong
+                        || banghwa
+                        || gwanghwamun
+                        || yeouinaru
+                        || line6_stop == Some("631"));
+                let post_face = (column - edge) * s - 0.29;
+                let guide = post_face - 0.1 - 0.31;
+                if boxed && deck > 2.42 && post_face < 2.32 && guide > 0.84 + 0.6 {
+                    // deck 2.42 keeps the warning tiles and drops the ribs.
+                    tactile::bay(m, a, b, edge, s, floor, 2.42);
+                    bar(m, guide, 0.31, floor + 0.017, 0xd59e38);
+                    for rib in [0.047, 0.137, 0.227] {
+                        bar(m, guide + rib, 0.036, floor + 0.022, 0xffcd61);
+                    }
+                } else {
+                    tactile::bay(m, a, b, edge, s, floor, deck);
+                }
             } else if campus && !outer {
                 bar(m, 0.53, 0.31, floor + 0.019, 0xdca33d);
                 if deck > 2.42 {
@@ -2892,7 +2952,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                     -1.47,
                     -1.47,
                     0.,
-                    floor + if seoknam { 1.47 } else { 2.47 },
+                    floor + if seoknam || open_wall { 1.47 } else { 2.47 },
                     wall,
                 );
                 bar(m, 0., deck, -1.45, 0x76736e);
@@ -2949,8 +3009,10 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                     } else {
                         0x698792
                     };
-                    strip(m, a, b, outside, outside, 2.09, 2.09, 0., 1.75, screen);
-                    block(m, a, [outside, 3.06, 0.], [0.12, 2.12, 0.105], trim);
+                    if !open_wall {
+                        strip(m, a, b, outside, outside, 2.09, 2.09, 0., 1.75, screen);
+                        block(m, a, [outside, 3.06, 0.], [0.12, 2.12, 0.105], trim);
+                    }
                     if jangam {
                         k7_jangam::bay(m, a, b, edge, s, deck, roof, i + 1 == end);
                     } else if !arched && !dongjak {
@@ -5080,6 +5142,54 @@ mod k12_tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn north_replacements_drop_only_the_shared_roof_and_screen() {
+        // Shared island roof and side-platform screen colours (station()).
+        const ROOF: u32 = 0x77766f;
+        const SCREEN: u32 = 0x698792;
+        let has = |m: &Mesh, c: u32| m.vertices.iter().any(|v| v.color == c);
+        let mut seen = [0; 4];
+        let mut kept = [0; 2];
+        for route in Route::catalog() {
+            if !matches!(route.code.as_str(), "K1" | "K1S" | "K1D") {
+                continue;
+            }
+            for stop in &route.stops {
+                let Ok(n) = stop.code.parse::<u32>() else {
+                    continue;
+                };
+                if !(101..=123).contains(&n) {
+                    continue;
+                }
+                let f = route.sample(stop.d);
+                let mut m = Mesh::default();
+                station(&mut m, &route, stop);
+                let tag = format!("{} {} {}", route.code, route.dir, stop.code);
+                let roof = k12_north::replaces_roof(&route.code, &stop.code);
+                let wall = k12_north::replaces_wall(&route.code, &stop.code)
+                    || k12_dobong::replaces_wall(&route.code, &stop.code);
+                if roof {
+                    assert!(!has(&m, ROOF), "{tag}");
+                    seen[0] += 1;
+                } else if wall {
+                    assert!(!has(&m, SCREEN), "{tag}");
+                    seen[if stop.code == "109" { 1 } else { 2 }] += 1;
+                } else if !f.tunnel && f.gap >= 6. && stop.side == f.side {
+                    kept[0] += has(&m, ROOF) as usize;
+                } else if !f.tunnel && f.gap >= 2. {
+                    kept[1] += has(&m, SCREEN) as usize;
+                }
+                if roof || wall {
+                    seen[3] += 1;
+                }
+            }
+        }
+        // 104 and 109 on K1/K1S both ways; 112 and 122 also on K1D.
+        assert_eq!(seen, [4, 4, 12, 20]);
+        // Neighbouring stations still draw the shared parts.
+        assert!(kept.iter().all(|&n| n > 0), "{kept:?}");
     }
 
     #[test]

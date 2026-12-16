@@ -264,6 +264,11 @@ impl Route {
             .collect()
     }
 
+    /// Every 4 m sample along the route, including the run-in and run-out.
+    pub fn frames(&self) -> impl Iterator<Item = Frame> + '_ {
+        (0..self.samples.len()).map(|i| self.sample(i as f32 * 4. - 240.))
+    }
+
     pub fn sample(&self, d: f32) -> Frame {
         let x = ((d + 240.) * 0.25).clamp(0., (self.samples.len() - 1) as f32);
         let i = (x as usize).min(self.samples.len() - 2);

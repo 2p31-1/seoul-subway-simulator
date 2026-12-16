@@ -1,8 +1,105 @@
 //! Gyeongwon line, Yeoncheon to Ganeung. Commons views in docs/photo-audit/k1.md
 //! and k1-platform-evidence.md. Colours, sections and pitches are estimates.
-//! Only dress the boarding face: shared slabs, lighting, signs, doors, columns
-//! and roof remain. A bright soffit represents daylight, not a cut in the roof.
+//! Keep the shared slabs, lighting, signs, doors and columns. Only Jihaeng
+//! replaces the shared island roof; other bright soffits simulate daylight.
 use super::*;
+
+pub(super) fn replaces_roof(route: &str, stop: &str) -> bool {
+    matches!(route, "K1" | "K1S") && stop == "104"
+}
+
+pub(super) fn replaces_wall(route: &str, stop: &str) -> bool {
+    matches!(route, "K1" | "K1S") && stop == "109"
+}
+
+#[test]
+fn north_replacements_match_both_directions_and_platform_layouts() {
+    let mut counts = [0; 4];
+    for route in Route::catalog() {
+        for stop in &route.stops {
+            let roof = replaces_roof(&route.code, &stop.code);
+            let wall = replaces_wall(&route.code, &stop.code)
+                || k12_dobong::replaces_wall(&route.code, &stop.code);
+            if !roof && !wall {
+                continue;
+            }
+            let f = route.sample(stop.d);
+            assert!(!f.tunnel && f.gap >= 2.);
+            assert_eq!(roof, stop.side == f.side && f.gap >= 6.);
+            counts[match stop.code.as_str() {
+                "104" => 0,
+                "109" => 1,
+                "112" => 2,
+                "122" => 3,
+                _ => unreachable!(),
+            }] += 1;
+        }
+    }
+    // K1 and K1S in both directions; K1D also calls at 112 and 122.
+    assert_eq!(counts, [4, 4, 6, 6]);
+}
+
+// Jihaeng_Station_Platforms.JPG (2007-11-24): the two roads share a barrel
+// roof. Direction unidentified; each side contributes half, in either run.
+fn jihaeng(m: &mut Mesh, a: Frame, b: Frame, edge: f32, s: f32, deck: f32, roof: f32, post: bool) {
+    let steel = 0x989fa2;
+    // This island sits between tracks 28.76 m apart. Start at their midpoint
+    // and reach 2.35 m beyond each track, not just to the platform doors.
+    let point = |f: Frame, t: f32| {
+        let mid = offset(f) * 0.5;
+        let x = mid - s * (f.gap * 0.5 + 2.35) * t;
+        // The lower chord above the tracks must clear the 6.695 m wire gantry.
+        f.at(x, roof + 3.25 - 2.38 * t * t, 0.)
+    };
+    let mut left = 0.;
+    for right in [0.13, 0.26, 0.39, 0.52, 0.64, 0.76, 0.88, 1.] {
+        let (p, q) = (point(a, left), point(a, right));
+        let glass = left >= 0.52 && right <= 0.76;
+        let panel = if glass {
+            crate::mesh::GLASS | 0xcce2e9
+        } else {
+            0x81888a
+        };
+        m.quad(p, point(b, left), point(b, right), q, panel);
+        m.beam(p - a.up * 0.12, q - a.up * 0.12, 0.19, 0.26, steel);
+        m.beam(q, point(b, right), 0.11, 0.17, steel);
+        left = right;
+    }
+    // Carry the lamp and the two hanging sign rods below the raised vault.
+    for (inset, y) in [(0.85, 6.93), (1.76, roof - 0.18), (2.93, 6.93)] {
+        let x = edge + s * inset;
+        m.beam(a.at(x, y, 0.), b.at(x, y, 0.), 0.15, 0.19, steel);
+        let t = (deck - inset) / (a.gap * 0.5 + 2.35);
+        m.beam(a.at(x, y, 0.), point(a, t) - a.up * 0.12, 0.1, 0.1, steel);
+    }
+    if post {
+        let foot = a.at(edge + s * deck * 0.72, roof - 0.27, 0.);
+        for t in [0.13, 0.26, 0.39] {
+            m.beam(foot, point(a, t) - a.up * 0.12, 0.31, 0.26, steel);
+        }
+    }
+}
+
+pub(super) fn railing(m: &mut Mesh, a: Frame, b: Frame, x: f32, floor: f32, color: u32) {
+    for h in [0.16, 0.93, 1.12] {
+        m.beam(
+            a.at(x, floor + h, 0.),
+            b.at(x, floor + h, 0.),
+            0.052,
+            0.052,
+            color,
+        );
+    }
+    for i in 0..20 {
+        let p = a.at(x, floor, 0.).lerp(b.at(x, floor, 0.), i as f32 / 20.);
+        let (base, top, w) = if i % 5 == 0 {
+            (0., 1.12, 0.065)
+        } else {
+            (0.16, 0.93, 0.025)
+        };
+        m.beam(p + a.up * base, p + a.up * top, w, w, color);
+    }
+}
 
 pub(super) fn bay(
     m: &mut Mesh,
@@ -35,22 +132,7 @@ pub(super) fn bay(
         run(m, 0.10, roof - 0.18, 0.14, 0.36, color);
         run(m, 0.14, roof - 0.37, 0.25, 0.045, color);
     };
-    let rail = |m: &mut Mesh, color| {
-        let u = deck - 0.19;
-        for h in [0.16, 0.93, 1.12] {
-            run(m, u, floor + h, 0.052, 0.052, color);
-        }
-        for i in 0..20 {
-            let t = i as f32 / 20.;
-            let p = a.at(x(u), floor, 0.).lerp(b.at(x(u), floor, 0.), t);
-            let (base, top, w): (f32, f32, f32) = if i % 5 == 0 {
-                (0., 1.12, 0.065)
-            } else {
-                (0.16, 0.93, 0.025)
-            };
-            m.beam(p + a.up * base, p + a.up * top, w, w, color);
-        }
-    };
+    let rail = |m: &mut Mesh, color| railing(m, a, b, x(deck - 0.19), floor, color);
 
     match stop.code.as_str() {
         // Q483790_Yeoncheon_05.jpg / Q483775_Jeongok_02.jpg (2025-02-07).
@@ -268,14 +350,13 @@ pub(super) fn bay(
                 );
             }
         }
-        // Jihaeng_Station_Platforms.JPG (2007-11-24): deep square haunches
-        // and grid lights. 20210626_덕정역_승강장.jpg (filename date): paired
+        "104" if island => jihaeng(m, a, b, edge, s, deck, roof, post),
+        // 20210626_덕정역_승강장.jpg (filename date): paired
         // curved beams with daylight along doors; not the isolated red kiosk.
         // Deokgye-pf.png (2021-08-23): cream barrel with a brighter crown.
         // Model only the shoulders above the deck, not a cross-track span.
-        "104" | "105" | "106" => {
+        "105" | "106" => {
             let (steel, lining, drop, light) = match stop.code.as_str() {
-                "104" => (0xa6a9a6, 0x777d7d, 0.84, 0.24),
                 "105" => (0xb4aaa0, 0x655f5d, 0.58, 0.12),
                 _ => (0xb0a99b, 0xd3cabc, 0.93, 0.37),
             };
@@ -302,13 +383,6 @@ pub(super) fn bay(
                 rib(m, u, y(prev) - 0.09, v, y(t) - 0.09, 0.16, 0.19, steel);
                 run(m, v - 0.04, y(t) - 0.05, 0.08, 0.12, steel);
                 prev = t;
-            }
-            if post && stop.code == "104" {
-                for side in [-1., 1.] {
-                    let u = axis + side * 0.26;
-                    let v = (axis + side * 1.18).clamp(0.1, deck - 0.08);
-                    rib(m, u, roof - 1.42, v, y(v / deck) - 0.12, 0.36, 0.22, steel);
-                }
             }
         }
         // 20230617_양주역_승강장.jpg (filename date). Dark brown roof
@@ -380,10 +454,12 @@ pub(super) fn bay(
             }
         }
         // 109_Ganeung.jpg (2009-09-13) and Korail_EMU_series_1000(1).JPG
-        // (2012-12-15, location by Commons category). Pale metal mullions
-        // and rail against the existing opaque wall; glazing extent unknown.
+        // (2012-12-15, location by Commons category). Two tiers of daylight
+        // above a solid sill. Direction and extent unknown; repeat on both
+        // outer faces, keeping the metal rail clear of the modern doors.
         "109" if !island => {
-            let wall = deck - 0.08;
+            let wall = deck;
+            strip(m, a, b, x(wall), x(wall), floor, floor, 0., 1., 0xb3aa9a);
             strip(
                 m,
                 a,
@@ -394,7 +470,7 @@ pub(super) fn bay(
                 floor + 1.,
                 0.,
                 1.75,
-                WINDOW | 0xadc9cd,
+                crate::mesh::GLASS | 0xc5e3e6,
             );
             for i in 0..5 {
                 block(
@@ -405,7 +481,9 @@ pub(super) fn bay(
                     0xbdbdb4,
                 );
             }
-            run(m, wall - 0.04, floor + 2.76, 0.1, 0.11, 0xc5c4bd);
+            for h in [1., 1.28, 2.76] {
+                run(m, wall - 0.04, floor + h, 0.1, 0.08, 0xc5c4bd);
+            }
             rail(m, REFLECT | 0x97968d);
         }
         _ => {}

@@ -11,8 +11,8 @@
 //! widths and all heights are web estimates (guil.ts guilStation), not
 //! survey values.
 use super::super::{GROUND, TIE_PITCH, circle_column, hash, nameplate, sleeper, strip, track};
-use super::{CAP, DECK, GREY, GuilData, Junction, Segment, TEAL, WIRE, frame, row, single};
-use crate::mesh::{Mesh, PLATFORM_GLASS};
+use super::{CAP, DECK, GREY, GuilData, Junction, MAST, Segment, TEAL, WIRE, frame, row, single};
+use crate::mesh::{GLASS, Mesh, PLATFORM_GLASS};
 use crate::route::{Frame, Route, Stop};
 use glam::Vec3;
 
@@ -100,8 +100,90 @@ pub(super) fn bay(j: &Junction, m: &mut Mesh, land: &super::super::Land, route: 
             parapet(m, a, b, side);
         }
         j.bent(m, land, a, &s);
-        j.catenary(m, land, a, b, &s);
+        if !station_mast(j, g, m, a, b, &s, [r0, r1]) {
+            j.catenary(m, land, a, b, &s);
+        }
     }
+}
+
+/// Junction::catenary stands its mast 2.4 m to the left of the road. At
+/// the station that lands on a platform, on the warning tiles and in
+/// front of the doors (K1 142 checkpoints m1/p1, 0.7 m from the edge).
+/// On those rows the mast moves back to the face's canopy post line
+/// (island centre, or WIDTH - 0.9 m in on a side platform), mid-bay clear
+/// of the posts and nameplates, and the bracket reaches over the canopy.
+/// Returns false where the generic mast is unaffected.
+fn station_mast(
+    j: &Junction,
+    g: &GuilData,
+    m: &mut Mesh,
+    a: Frame,
+    b: Frame,
+    s: &Segment,
+    rows: [&[f32; 13]; 2],
+) -> bool {
+    let mid = (rows[0][0] + rows[1][0]) * 0.5;
+    if s.k % 6 != 3 || (mid - g.station).abs() >= g.half {
+        return false;
+    }
+    // The same side test as Junction::catenary.
+    let Some(side) = [-1., 1.].into_iter().find(|&x| {
+        j.clear(
+            a.at(x * 2.4, 0., 0.),
+            a.p.y - 0.4,
+            a.p.y + 7.4,
+            1.,
+            Some(s.id),
+        )
+    }) else {
+        return false;
+    };
+    let foot = a.at(side * 2.4, 0., 0.);
+    // The row whose road point is the frame's own (the cab's road samples
+    // the lower chainage of the bay).
+    let r = rows
+        .into_iter()
+        .min_by(|p, q| {
+            let d = |r: &[f32; 13]| row(r, s.id - 100).distance(a.p);
+            d(p).total_cmp(&d(q))
+        })
+        .unwrap();
+    let Some(face) = faces(g, r).into_iter().find(|f| {
+        let across = flat(f.far - f.near);
+        let width = f.near.with_y(0.).distance(f.far.with_y(0.));
+        let w = (foot - f.near).with_y(0.).dot(across);
+        (f.near.y - a.p.y).abs() < 2. && w > -0.2 && w < width + 0.2
+    }) else {
+        return false;
+    };
+    let post = if face.island {
+        (face.near + face.far) * 0.5
+    } else {
+        face.near + flat(face.far - face.near) * (WIDTH - 0.9)
+    };
+    let x = (post - a.p).dot(a.r);
+    let z = 2.5;
+    for h in [5.5, 6.26] {
+        m.beam(a.at(0., h, 0.), b.at(0., h, 0.), 0.034, 0.034, WIRE);
+    }
+    let base = a.at(x, 0., z).with_y(face.near.y + FLOOR);
+    m.beam(base, base.with_y(a.p.y + 7.2), 0.2, 0.2, MAST);
+    m.beam(
+        a.at(x, 6.6, z),
+        a.at(-x.signum() * 0.4, 6.6, z),
+        0.12,
+        0.14,
+        MAST,
+    );
+    m.beam(
+        a.at(x, 5.15, z),
+        a.at(x.signum() * 0.7, 6.6, z),
+        0.07,
+        0.07,
+        MAST,
+    );
+    m.beam(a.at(0., 6.6, z), a.at(0., 6.26, z), 0.04, 0.04, 0x5c4940);
+    true
 }
 
 fn body(m: &mut Mesh, a: Frame, b: Frame) {
@@ -204,11 +286,14 @@ pub(super) fn station(j: &Junction, m: &mut Mesh, route: &Route, stop: &Stop) {
             (mid - g.station).abs() < g.half
         })
         .collect();
-    for &i in &rows {
+    for (index, &i) in rows.iter().enumerate() {
         let (r0, r1) = (&g.rows[i], &g.rows[i + 1]);
         let (f0, f1) = (faces(g, r0), faces(g, r1));
         for (u, v) in f0.iter().zip(&f1) {
             slab(m, g, u, v, i);
+            if !u.island {
+                river_wall(m, u, v, index + 1 == rows.len());
+            }
         }
     }
     // Nameplates under each canopy, a quarter in from each end and at the
@@ -238,6 +323,45 @@ pub(super) fn station(j: &Junction, m: &mut Mesh, route: &Route, stop: &Stop) {
             let _ = next;
             nameplate(m, route, stop, f, x, side, false);
         }
+    }
+}
+
+// Commons Korail_guil_station_platform_{1st,2nd}_floor.jpg: both backs
+// have a solid mint parapet, a low row of lights below the main windows
+// and a pale header. The open rail in the foreground is trackside.
+// Dimensions are estimated; keep the sill behind the 0.9 m mast line.
+fn river_wall(m: &mut Mesh, u: &Face, v: &Face, last: bool) {
+    // Share exact row endpoints even on the curved approach.
+    let base = |f: &Face| f.far + flat(f.near - f.far) * 0.14 + Vec3::Y * FLOOR;
+    let (a, b) = (base(u), base(v));
+    let frame = 0x414e50;
+    let mint = if u.upper { 0xa7d3d3 } else { 0x94bfba };
+    let band = |m: &mut Mesh, bottom: f32, top: f32, color| {
+        let low = Vec3::Y * bottom;
+        let high = Vec3::Y * top;
+        m.quad(a + low, b + low, b + high, a + high, color);
+    };
+    band(m, 0., 0.84, mint);
+    band(m, 0.84, 2.42, GLASS | 0xa7c5cf);
+    band(m, 2.42, POST, 0xcacbc1);
+    // Plinth, projecting handrail, window crossbar and lintel.
+    for (h, width, height, color) in [
+        (0.06, 0.11, 0.12, 0x656c69),
+        (0.84, 0.21, 0.08, 0x858d89),
+        (1.22, 0.08, 0.055, frame),
+        (2.42, 0.09, 0.07, frame),
+    ] {
+        let up = Vec3::Y * h;
+        m.beam(a + up, b + up, width, height, color);
+    }
+    for t in [0.25, 0.5, 0.75] {
+        let p = a.lerp(b, t);
+        m.beam(p + Vec3::Y * 0.84, p + Vec3::Y * 2.42, 0.055, 0.055, frame);
+    }
+    let post = if u.upper { 0x79999a } else { LOWER_POST };
+    m.beam(a, a + Vec3::Y * POST, 0.16, 0.16, post);
+    if last {
+        m.beam(b, b + Vec3::Y * POST, 0.16, 0.16, post);
     }
 }
 
@@ -452,6 +576,128 @@ fn ribbon(m: &mut Mesh, side: f32, profile: &[[f32; 3]], color: u32) {
             } else {
                 m.quad(q[0], q[3], q[2], q[1], color);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{MAST, find};
+    use super::*;
+
+    // Distance in plan from p to the line through a and b.
+    fn off_line(p: Vec3, a: Vec3, b: Vec3) -> f32 {
+        let d = flat(b - a);
+        let q = (p - a).with_y(0.);
+        (q - d * q.dot(d)).length()
+    }
+
+    #[test]
+    fn river_windows_join_over_both_side_platforms_only() {
+        for dir in [1, -1] {
+            let route = Route::catalog()
+                .into_iter()
+                .find(|r| r.code == "K1" && r.dir == dir)
+                .unwrap();
+            let stop = route.stops.iter().find(|s| s.code == "142").unwrap();
+            let j = find(&route).unwrap();
+            let g = j.guil.as_ref().unwrap();
+            let mut m = Mesh::default();
+            station(j, &mut m, &route, stop);
+            let mut panes = m
+                .vertices
+                .chunks_exact(4)
+                .filter(|q| q[0].color >> 24 == GLASS >> 24);
+            let mut previous = [None; 2];
+            for r in g.rows.windows(2) {
+                if ((r[0][0] + r[1][0]) * 0.5 - g.station).abs() >= g.half {
+                    continue;
+                }
+                let [upper, _, lower] = faces(g, &r[0]);
+                for (end, face) in previous.iter_mut().zip([upper, lower]) {
+                    let pane = panes.next().unwrap();
+                    let start = Vec3::from_array(pane[0].position);
+                    if let Some(p) = *end {
+                        assert_eq!(p, start);
+                    }
+                    assert!(start.with_y(face.far.y).distance(face.far) < 0.25);
+                    *end = Some(Vec3::from_array(pane[1].position));
+                }
+            }
+            assert!(previous.iter().all(Option::is_some) && panes.next().is_none());
+        }
+    }
+
+    // No catenary mast stands on a Guil platform within reach of the
+    // warning tiles (0.48–0.79 m) or the doors: K1 142 checkpoints showed
+    // the generic mast 2.4 m off each road landing 0.7 m from the edge.
+    #[test]
+    fn masts_stay_off_the_boarding_strips() {
+        for dir in [1, -1] {
+            let route = Route::catalog()
+                .into_iter()
+                .find(|r| r.code == "K1" && r.dir == dir)
+                .unwrap();
+            let stop = route.stops.iter().find(|s| s.code == "142").unwrap();
+            let g = find(&route).unwrap().guil.as_ref().unwrap();
+            let mut m = Mesh::default();
+            crate::scenery::build(
+                &mut m,
+                &route,
+                stop.d - g.half - 20.,
+                stop.d + g.half + 20.,
+                None,
+            );
+            // Each upright face of a mast as (plan centre, bottom, top).
+            let masts: Vec<(Vec3, f32, f32)> = m
+                .vertices
+                .chunks_exact(4)
+                .filter(|q| q[0].color & 0xffffff == MAST)
+                .map(|q| {
+                    let p = q.iter().map(|v| Vec3::from_array(v.position));
+                    let (lo, hi) = p
+                        .clone()
+                        .fold((f32::MAX, f32::MIN), |(l, h), v| (l.min(v.y), h.max(v.y)));
+                    (p.sum::<Vec3>() * 0.25, lo, hi)
+                })
+                .filter(|&(_, lo, hi)| hi - lo > 2.)
+                .collect();
+            assert!(!masts.is_empty());
+            let mut faces_checked = 0;
+            for i in 0..g.rows.len() - 1 {
+                let (r0, r1) = (&g.rows[i], &g.rows[i + 1]);
+                if ((r0[0] + r1[0]) * 0.5 - g.station).abs() >= g.half {
+                    continue;
+                }
+                for (u, v) in faces(g, r0).iter().zip(&faces(g, r1)) {
+                    faces_checked += 1;
+                    let floor = u.near.y + FLOOR;
+                    let along = flat(v.near - u.near);
+                    let length = u.near.with_y(0.).distance(v.near.with_y(0.));
+                    let across = flat(u.far - u.near);
+                    let width = u.near.with_y(0.).distance(u.far.with_y(0.));
+                    for &(p, lo, hi) in &masts {
+                        if lo > floor + 1. || hi < floor + 1. {
+                            continue;
+                        }
+                        let q = (p - u.near).with_y(0.);
+                        let (t, w) = (q.dot(along), q.dot(across));
+                        if t < 0. || t > length || w < 0. || w > width {
+                            continue;
+                        }
+                        let mut clear = off_line(p, u.near, v.near);
+                        if u.island {
+                            clear = clear.min(off_line(p, u.far, v.far));
+                        }
+                        assert!(
+                            clear > 1.2,
+                            "K1 {dir} Guil road {} face: mast {clear:.2} m from the edge",
+                            u.road
+                        );
+                    }
+                }
+            }
+            assert!(faces_checked > 30);
         }
     }
 }

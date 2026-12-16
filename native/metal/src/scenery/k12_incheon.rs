@@ -33,18 +33,13 @@ pub(super) fn bay(
         3.37_f32.min(deck - 0.3)
     };
     let code = stop.code.as_str();
-    // Reface suspended_sign between its backing and the glyphs.
-    if bay % 8 == 3 && deck >= 3.46 && matches!(code, "152" | "154" | "155" | "158") {
-        let blue = match code {
-            "154" => 0x325b99,
-            "155" => 0x184993,
-            _ => 0x235695,
-        };
-        block(m, a, [x(1.89), 4.98, 1.64], [3.06, 0.7, 0.174], blue);
-        if matches!(code, "154" | "155") {
-            block(m, a, [x(1.89), 4.75, 1.64], [3.04, 0.055, 0.184], 0xe8bd44);
-        }
-    }
+    // No refacing of suspended_sign here. A blue block 0.174 m deep
+    // (0.087 off centre) covered korail_signs::Panel's paper (0.077),
+    // badges (0.081) and glyphs (0.086) on both faces, so 152/154/155/158
+    // showed blank boards (m1/007-154, p1/057-154). At this distance from
+    // the origin f32 positions snap to about 2 mm, too coarse for a layer
+    // between paper and badges; the Panel already draws the blue board
+    // with its yellow rule.
     match code {
         // 20250703_1호선_부평역_승강장.jpg (2025-07-03, filename).
         // Turquoise light well between dark rails. Keep the opaque shared
@@ -380,5 +375,101 @@ fn post_finish(m: &mut Mesh, a: Frame, x: f32, floor: f32, bands: &[(f32, u32)])
             color,
         );
         bottom = top;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Dongam's teal posts no longer stand on the directional guide line
+    // (p1/057-154): in both directions the topmost guide rib on the floor
+    // keeps clear of every post foot, and the original rib under it is
+    // blanked by a higher floor strip.
+    #[test]
+    fn dongam_guide_line_clears_the_posts() {
+        for dir in [1, -1] {
+            let route = Route::catalog()
+                .into_iter()
+                .find(|r| r.code == "K1" && r.dir == dir)
+                .unwrap();
+            let stop = route.stops.iter().find(|s| s.code == "154").unwrap();
+            let mut m = Mesh::default();
+            assert!(crate::scenery::station(&mut m, &route, stop));
+            let f = route.sample(stop.d);
+            // (colour, right min, right max, height) per flat or upright quad.
+            let quads: Vec<(u32, f32, f32, f32, f32)> = m
+                .vertices
+                .chunks_exact(4)
+                .filter_map(|q| {
+                    let p: Vec<Vec3> = q.iter().map(|v| Vec3::from_array(v.position)).collect();
+                    if p.iter().any(|v| (*v - f.p).dot(f.f).abs() > 6.) {
+                        return None;
+                    }
+                    let r = p.iter().map(|v| (*v - f.p).dot(f.r));
+                    let y = p.iter().map(|v| (*v - f.p).dot(f.up));
+                    Some((
+                        q[0].color,
+                        r.clone().fold(f32::MAX, f32::min),
+                        r.fold(f32::MIN, f32::max),
+                        y.clone().fold(f32::MAX, f32::min),
+                        y.fold(f32::MIN, f32::max),
+                    ))
+                })
+                .collect();
+            // Post feet: the dark bottom band of post_finish.
+            let posts: Vec<(f32, f32)> = quads
+                .iter()
+                .filter(|q| q.0 == 0x465362)
+                .map(|q| (q.1, q.2))
+                .collect();
+            assert!(posts.len() >= 2, "K1 {dir}: no Dongam posts");
+            let ribs: Vec<_> = quads.iter().filter(|q| q.0 == 0xd59e38).collect();
+            assert!(ribs.len() >= 2, "K1 {dir}: no guide ribs");
+            for rib in &ribs {
+                assert!(
+                    posts
+                        .iter()
+                        .all(|&(l, r)| rib.2 < l - 0.05 || rib.1 > r + 0.05),
+                    "K1 {dir}: guide rib {:.2}..{:.2} under a post",
+                    rib.1,
+                    rib.2
+                );
+            }
+            // No floor-coloured patch over a buried line (deck at 1.13).
+            assert!(
+                !quads
+                    .iter()
+                    .any(|q| q.0 == GRANITE | 0xeee9dc && q.3 > 1.15 && q.4 < 1.3)
+            );
+        }
+    }
+
+    // The suspended boards at 152/154/155/158 keep their Panel glyphs:
+    // nothing opaque is laid over the paper (m1/007-154 showed blank).
+    #[test]
+    fn suspended_boards_are_not_refaced() {
+        for code in ["152", "154", "155", "158"] {
+            for dir in [1, -1] {
+                let route = Route::catalog()
+                    .into_iter()
+                    .find(|r| r.code == "K1" && r.dir == dir)
+                    .unwrap();
+                let stop = route.stops.iter().find(|s| s.code == code).unwrap();
+                let mut m = Mesh::default();
+                assert!(crate::scenery::station(&mut m, &route, stop));
+                let colours: Vec<u32> = m.vertices.iter().map(|v| v.color).collect();
+                // Panel paper and glyphs are present ...
+                assert!(colours.contains(&0x102650), "{code} {dir}: no board");
+                assert!(
+                    colours.contains(&(LIT | 0xf6f6ef)),
+                    "{code} {dir}: no glyphs"
+                );
+                // ... and none of the old refacing colours.
+                for c in [0x325b99, 0x184993, 0x235695, 0xe8bd44] {
+                    assert!(!colours.contains(&c), "{code} {dir}: refaced with {c:06x}");
+                }
+            }
+        }
     }
 }

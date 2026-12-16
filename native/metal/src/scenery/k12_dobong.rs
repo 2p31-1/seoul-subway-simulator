@@ -5,22 +5,31 @@
 //! deck, structure, screens, signs, lights, seats and tactile paving.
 use super::*;
 
-// A lining on the platform side of the opaque stock screen, not a replacement
-// wall. The blue-grey backing remains visible through the upper panes.
+pub(super) fn replaces_wall(route: &str, stop: &str) -> bool {
+    matches!(route, "K1" | "K1S" | "K1D") && matches!(stop, "112" | "122")
+}
+
+// Mangwolsa replaces the whole opaque screen. Other stations retain the
+// blue-grey backing behind the window lining.
 fn windows(m: &mut Mesh, a: Frame, b: Frame, outside: f32, s: f32, floor: f32, code: &str) {
     let (sill, frame, panel) = match code {
-        "112" => (1.18, 0xabb5b5, TILE | 0xe4c38c),
+        "112" => (1.18, 0xabb5b5, TILE | 0xe6bb61),
         "114" => (1.12, 0x85898a, GRANITE | 0xd8d4cb),
         "115" => (0.94, 0x808e82, 0xdadbd1),
         "117" => (0.87, 0x49795a, 0xd4d9d1),
         _ => return,
     };
-    let x = outside - s * 0.074;
+    let x = if code == "112" {
+        outside
+    } else {
+        outside - s * 0.074
+    };
+    let pane = if code == "112" { 1.54 } else { 1.12 };
     let y = floor + sill;
     strip(m, a, b, x, x, floor, floor, 0., sill, panel);
-    strip(m, a, b, x, x, y, y, 0., 1.12, crate::mesh::GLASS | 0xd0e5eb);
+    strip(m, a, b, x, x, y, y, 0., pane, crate::mesh::GLASS | 0xd0e5eb);
     let rail = x - s * 0.034;
-    for h in [y, y + 1.12] {
+    for h in [y, y + pane] {
         m.beam(a.at(rail, h, 0.), b.at(rail, h, 0.), 0.063, 0.071, frame);
     }
     for i in 0..4 {
@@ -28,7 +37,21 @@ fn windows(m: &mut Mesh, a: Frame, b: Frame, outside: f32, s: f32, floor: f32, c
             .at(rail, floor, 0.)
             .lerp(b.at(rail, floor, 0.), i as f32 / 4.);
         let low = if code == "114" { sill } else { 0. };
-        m.beam(p + a.up * low, p + a.up * (sill + 1.12), 0.062, 0.06, frame);
+        m.beam(p + a.up * low, p + a.up * (sill + pane), 0.062, 0.06, frame);
+    }
+}
+
+// The 2018 Hankuk University view looks past an open rail to foliage.
+// Mirror this section on both outer edges; the photo does not identify a run.
+fn hankuk(m: &mut Mesh, a: Frame, b: Frame, outside: f32, s: f32, floor: f32) {
+    k12_north::railing(m, a, b, outside - s * 0.09, floor, 0x59746a);
+    // Keep even the widest crossed tree card clear of the deck and eaves.
+    let base = a
+        .at(outside + s * 5.6, -1.47, 0.)
+        .lerp(b.at(outside + s * 5.6, -1.47, 0.), 0.5);
+    let seed = hash(base.x.round() as i32, base.z.round() as i32);
+    if seed % 4 != 0 {
+        tree(m, base, 5.4 + (seed % 19) as f32 * 0.1, seed, true);
     }
 }
 
@@ -193,7 +216,11 @@ pub(super) fn bay(
         m.beam(a.at(x(t), y, 0.), b.at(x(t), y, 0.), w, h, colour);
     };
     if !island {
-        windows(m, a, b, x(deck), s, floor, code);
+        if code == "122" {
+            hankuk(m, a, b, x(deck), s, floor);
+        } else {
+            windows(m, a, b, x(deck), s, floor, code);
+        }
     }
     // All finish layers stay below the tactile strips and above the stock slab.
     level(m, a, b, x(0.24), x(deck), floor + 0.006, GRANITE | paving);
@@ -347,8 +374,7 @@ pub(super) fn bay(
             }
         }
         _ => {
-            // Painted longitudinal girders and the visible haunches. Retain
-            // the existing parapet behind 113/122; no guessed second track.
+            // Painted longitudinal girders and the visible haunches.
             run(m, column, soffit - 0.16, 0.32, 0.39, steel);
             run(m, 0.52, soffit, 0.16, 0.24, steel);
             if post {
