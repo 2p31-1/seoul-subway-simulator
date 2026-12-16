@@ -337,6 +337,65 @@ impl Game {
     }
 }
 
+struct FrameRun {
+    limit: u64,
+    count: u64,
+    previous_redraw: Option<Instant>,
+    intervals: Vec<Duration>,
+}
+
+impl FrameRun {
+    const WARMUP: u64 = 10;
+
+    fn new(limit: u64) -> Self {
+        Self {
+            limit,
+            count: 0,
+            previous_redraw: None,
+            intervals: Vec::new(),
+        }
+    }
+
+    // Redraw starts include event-loop waits. The simulation clock can be
+    // reset by input events and its step is capped, so keep a separate baseline.
+    fn record(&mut self, now: Instant) {
+        if let Some(previous) = self.previous_redraw.replace(now)
+            && self.count > Self::WARMUP
+        {
+            self.intervals.push(now.duration_since(previous));
+        }
+        self.count += 1;
+    }
+
+    fn percentiles(&mut self) -> Option<(Duration, Duration)> {
+        let n = self.intervals.len();
+        if n == 0 {
+            return None;
+        }
+        self.intervals.sort_unstable();
+        let nearest_rank = |p: usize| self.intervals[(p * n).div_ceil(100) - 1];
+        Some((nearest_rank(50), nearest_rank(95)))
+    }
+
+    fn report(&mut self) {
+        let label = "Frame intervals (redraw start to start, not GPU time)";
+        if let Some((p50, p95)) = self.percentiles() {
+            println!(
+                "{label}: samples={} warmup={} p50={:.2}ms p95={:.2}ms",
+                self.intervals.len(),
+                Self::WARMUP,
+                p50.as_secs_f64() * 1000.,
+                p95.as_secs_f64() * 1000.
+            );
+        } else {
+            println!(
+                "{label}: samples=0 (need at least {} frames)",
+                Self::WARMUP + 2
+            );
+        }
+    }
+}
+
 struct App {
     game: Game,
     audio: Option<crate::audio::Audio>,
@@ -344,8 +403,7 @@ struct App {
     renderer: Option<Renderer>,
     window: Option<Arc<Window>>,
     previous: Instant,
-    count: u64,
-    frames: Option<u64>,
+    frame_run: Option<FrameRun>,
     fps_start: Instant,
     fps_count: u32,
     mouse: PhysicalPosition<f64>,
@@ -425,7 +483,7 @@ impl ApplicationHandler for App {
                     g.drive.clock_step(elapsed - dt);
                 }
                 g.tick(dt);
-                if self.frames.is_none() {
+                if self.frame_run.is_none() {
                     if g.drive.muted {
                         self.audio = None;
                         self.pa = None;
@@ -447,26 +505,35 @@ impl ApplicationHandler for App {
                     self.fps_count = 0;
                     self.fps_start = now;
                 }
-                let again = g.continuous() || self.frames.is_some();
+                let again = g.continuous() || self.frame_run.is_some();
                 if !again {
                     renderer.invalidate_ui();
                 }
                 renderer.draw(&g.routes, g.key, &g.drive, g.selection, None, Some(window));
-                self.count += 1;
-                if self.frames.is_some_and(|n| self.count >= n) {
-                    println!(
-                        "Metal {} frames  {:.2}m  {:.1} km/h",
-                        self.count,
-                        g.drive.position,
-                        g.drive.speed * 3.6
-                    );
-                    el.exit()
-                } else if again {
+                if let Some(run) = &mut self.frame_run {
+                    run.record(now);
+                    if run.count >= run.limit {
+                        run.report();
+                        println!(
+                            "Metal {} frames  {:.2}m  {:.1} km/h",
+                            run.count,
+                            g.drive.position,
+                            g.drive.speed * 3.6
+                        );
+                        el.exit();
+                        return;
+                    }
+                }
+                if again {
                     el.set_control_flow(ControlFlow::Wait);
                     window.request_redraw();
                 } else if !g.drive.menu && !g.drive.help && !g.drive.paused {
-                    // Idle trains need only one redraw on each clock tick.
-                    let until = 1. - g.drive.clock.fract();
+                    // Keep subtle head motion visible at a standstill without
+                    // running the display at full rate while idle.
+                    let mut until = 1. - g.drive.clock.fract();
+                    if renderer.has_waiting_passengers() && window.has_focus() {
+                        until = until.min(1. / 15.);
+                    }
                     el.set_control_flow(ControlFlow::WaitUntil(
                         now + Duration::from_secs_f64(until),
                     ));
@@ -569,8 +636,7 @@ pub fn launch(
         renderer: None,
         window: None,
         previous: now,
-        count: 0,
-        frames,
+        frame_run: frames.map(FrameRun::new),
         fps_start: now,
         fps_count: 0,
         mouse: PhysicalPosition::default(),
@@ -584,6 +650,36 @@ mod tests {
     use super::*;
     use KeyCode::*;
     use std::sync::OnceLock;
+
+    #[test]
+    fn frame_run_skips_warmup_and_keeps_uncapped_intervals() {
+        let mut run = FrameRun::new(12);
+        let start = Instant::now();
+        for i in 0..=10 {
+            run.record(start + Duration::from_secs(i));
+        }
+        assert_eq!(run.percentiles(), None);
+        run.record(start + Duration::from_millis(10_250));
+        let stall = Duration::from_millis(250);
+        assert_eq!(run.percentiles(), Some((stall, stall)));
+        assert_eq!(run.count, run.limit);
+    }
+
+    #[test]
+    fn frame_run_uses_nearest_rank_for_unsorted_samples() {
+        let mut run = FrameRun::new(31);
+        let mut now = Instant::now();
+        run.record(now);
+        for ms in (1..=30).rev() {
+            now += Duration::from_millis(ms);
+            run.record(now);
+        }
+        assert_eq!(run.intervals.len(), 20);
+        assert_eq!(
+            run.percentiles(),
+            Some((Duration::from_millis(10), Duration::from_millis(19)))
+        );
+    }
 
     fn session(code: &str) -> Game {
         static DB: OnceLock<Arc<Vec<Route>>> = OnceLock::new();
