@@ -90,11 +90,11 @@ macOS에서 다음 두 버전을 실행할 수 있습니다. 먼저 저장소 �
 
 | 버전 | 실행 방법과 범위 |
 | --- | --- |
-| [네이티브 Metal 앱](native/metal/README.md) | Rust와 wgpu로 직접 렌더링합니다. 웹 게임의 선형, 주행 계산, 한양대역 단면, 승객 모델과 환경 자료를 공유합니다. 브라우저 없이 실행합니다. |
+| [네이티브 Metal 앱](native/metal/README.md) | 브라우저 없이 Rust와 wgpu로 그립니다. 웹판과 선형·주행 계산을 공유하며 한 편성을 직접 운전하거나 지원 계통에서 다음 정차역까지 자동운전합니다. |
 | [WebKit 앱](native/desktop/README.md) | Rust로 앱에 동봉한 게임 파일을 제공하고 시스템 WebKit에서 웹 버전 전체를 표시합니다. 별도 개발 서버가 필요 없습니다. |
 
 ```sh
-# 네이티브 앱을 빌드하고 별도 복사본을 검사한 뒤 한양대역에서 출발
+# Metal 앱을 빌드하고 별도 복사본을 검사한 뒤 한양대역에서 시작
 native/package-metal.sh --smoke-test
 open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한양대 --direction -1 --time 08:07
 
@@ -106,35 +106,17 @@ open native/desktop/build/release/SeoulSubway.app
 
 두 앱은 로컬 실행용으로 임시 서명하며 Apple 공증은 포함하지 않습니다. Metal 앱은 Apple GPU에서 wgpu의 Metal 백엔드를 사용합니다. 브라우저와 WebKit의 WebGL 2 가속 방식은 기기와 브라우저가 결정합니다. [MetalFX](https://developer.apple.com/documentation/metalfx), [DLSS](https://developer.nvidia.com/rtx/dlss), 레이 트레이싱은 현재 사용하지 않습니다.
 
-**Metal 앱**은 3호선 옥수역에서 시작합니다. **Tab**으로 38개 계통과 출발역을 고르고 **V**로 운행 방향을 바꿉니다. **Enter**로 선택을 확정하고 문 닫힘 부저가 끝난 뒤 **W**로 출발하세요. 지원 계통에서는 **F**로 다음 정차역까지 자동운전합니다. **L**은 주야간 전환, **M**은 음소거, **F1**은 [Metal 전용 조작 안내](native/metal/README.md#조작)입니다. 시각표에 맞춰 주변 열차와 운전하거나 승강장에서 직접 승하차하려면 웹판 또는 WebKit 앱을 이용하세요.
+#### Metal에서 운전하기
 
-아래 화면은 Apple M2 Pro에서 Metal 앱의 렌더러로 캡처했습니다. 위치와 속도는 재현을 위해 지정했습니다. [비교용 캡처 실행 방법](native/metal/README.md#명령줄과-검사)
-
-![한양대역 승강장 시점](docs/images/seoul/metal/hanyang-platform.jpg)
-
-정차역에서 **6**을 누르면 승강장 시점으로 전환합니다. [전 역 검토 기록](docs/seoul-station-audit.md)의 2,088장은 38개 계통을 양방향으로 촬영한 **시뮬레이터 화면**입니다. 한양대역 등 일부 역은 실제 사진과 대조했지만, 모든 역·선로·주변 풍경을 실사와 대조한 것은 아닙니다. 여러 역이 같은 승강장 구조를 사용하며 건물 외관, 교각과 가선 위치에는 추정이 포함됩니다.
-
-**7**을 누르면 첫 번째 차량의 객실에서 진행 방향 뒤쪽을 바라봅니다. 마우스를 드래그해 출입문과 창밖을 볼 수 있습니다.
-
-경의중앙선 망우~지평과 경부선 구로~천안 구간에서는 맞은편 선로로 화물열차가 지나갑니다. 덕소나 의왕에서 출발 시각을 12:00으로 맞추고 **3**을 누르면 정차 중에도 볼 수 있습니다. 실제 운행표가 아닌 게임용 배차입니다.
-
-![덕소역에서 접근하는 컨테이너 화물열차](docs/images/seoul/metal/freight.jpg)
-
-| 2호선 측면 | 대차와 차륜 |
-| --- | --- |
-| ![2호선 열차 측면](docs/images/seoul/metal/K2-flank.jpg) | ![2호선 대차](docs/images/seoul/metal/K2-underfloor.jpg) |
-| 2호선 객실 | GTX-A 객실 |
-| ![2호선 객실과 손잡이](docs/images/seoul/metal/K2-saloon.jpg) | ![GTX-A 개별 좌석](docs/images/seoul/metal/Ko-saloon.jpg) |
-
-| 한양대역 뚝섬 방향, 도로 쪽 | 한양대역 왕십리 방향, 교정 쪽 |
-| --- | --- |
-| ![내선 승강장과 유리창](docs/images/seoul/metal/hanyang-inner.jpg) | ![외선 승강장과 타일 벽](docs/images/seoul/metal/hanyang-outer.jpg) |
+인수 없이 열면 3호선 옥수역에서 시작합니다. **Tab**으로 운행 선택을 열고 **← →**로 계통, **↑ ↓**로 출발역, **V**로 방향을 고른 뒤 **Enter**를 누르세요. 출발 부저가 끝나면 **W**로 가속하고 **N**으로 중립, **S**로 제동합니다. **F**는 한 정차역 자동운전, **6**은 승강장, **7**은 객실, **F1**은 [조작 도움말](native/metal/README.md#조작)입니다.
 
 | 3호선 옥수 → 압구정 | 1호선 용산 → 노량진 |
 | --- | --- |
 | ![동호대교의 운전실과 주행 계기](docs/images/seoul/metal/oksu.png) | ![한강철교를 지나는 1호선의 드론 시점](docs/images/seoul/metal/hangang.png) |
-| 7호선 자양 → 청담 야간 | 9호선 급행 가양 → 염창 |
-| ![청담대교 하부의 야간 전방 시점](docs/images/seoul/metal/cheongdam-night.png) | ![자동운전 중인 급행의 증미역 통과 예고](docs/images/seoul/metal/express-ato.png) |
+| 경의중앙선 덕소역 부근 | 2호선 객실 |
+| ![원통형 시멘트 화차를 끄는 전기기관차](docs/images/seoul/metal/freight.jpg) | ![2호선 첫 번째 차량의 좌석과 손잡이](docs/images/seoul/metal/K2-saloon.jpg) |
+
+[38개 계통의 양방향 검토 기록](docs/seoul-station-audit.md)은 실제 사진이 아닌 시뮬레이터 화면 2,088장을 기준으로 합니다. 한양대역 외에 **13개 역**의 개별 구조와 **16개 구간 경관 모듈**을 적용했으며 나머지 역은 주로 공용 형상을 씁니다. 맞은편 화물열차는 배경 교통입니다. 시각표에 따른 주변 열차 운행과 승하차는 웹판 또는 WebKit 앱에서 이용하세요. [역·구간별 구현 범위](native/metal/README.md#역과-선로-주변) · [화면 재현과 검사](native/metal/README.md#명령줄과-검사)
 
 ## 모바일에서 시작하기
 

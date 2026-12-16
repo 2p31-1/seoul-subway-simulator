@@ -4,20 +4,11 @@ macOS에서 Rust와 winit으로 창을 열고 wgpu의 Metal 백엔드로 그리�
 
 ## 시작하기
 
-경의중앙선 본선(`Kc`, 망우~지평)과 경부선(`K1S`, 구로~천안 / `K1D`, 구로~병점)에서는 기관차와 컨테이너 화차 14량이 반대편 선로를 따라갑니다. 게임 시각 기준 20분 간격, 초속 17m로 설정한 배경 교통이며 실제 운행표·배선·신호 연동을 재현하지 않습니다. `--route Kc --station 덕소 --time 12:00 --seconds 5 --view front`로 확인할 수 있습니다.
-
-객실에서 앞을 보려면 `--view saloon --yaw 180`을 사용합니다. 신분당선과 우이신설선은 전방 창을 열어 두었고, 나머지는 기본적으로 운전실 격벽을 사용합니다. 다른 무인운전 차종과 편성별 문 형상은 아직 구분하지 않았습니다.
-
-메뉴·주행 안내와 운전대 글자는 Pretendard Medium/Bold, 서울 지하철 역명판은 서울남산체, 코레일 구간 역명판은 코레일체를 우선 사용합니다. `~/Library/Fonts` 또는 `/Library/Fonts`의 설치된 TTF를 읽으며 앱에 글꼴 파일을 포함하지 않습니다. 전용 서체가 없으면 UI 서체로, Pretendard도 없으면 macOS 기본 한글 서체로 표시합니다.
-
 저장소 루트에서 실행합니다. Metal을 지원하는 Mac, Xcode 명령줄 도구, rustup의 stable 도구 모음, TypeScript를 직접 읽을 수 있는 Node.js 22.18 이상과 저장소의 npm 의존성이 필요합니다. Cargo 의존성은 최초 빌드 때 내려받습니다.
 
 ```sh
+npm ci
 ./native/metal/scripts/run.sh
-./native/metal/scripts/run.sh --menu
-./native/metal/scripts/run.sh --list
-./native/metal/scripts/run.sh --route K1 --station 용산 --direction 1 --view cab
-./native/metal/scripts/run.sh --route K7 --station 자양 --offset 360 --view front --night
 ```
 
 기본 위치는 3호선 옥수역 오금 방향입니다. 처음에는 문이 닫혀 있고 역전기는 전진에 있습니다. **0.8초 동안 출발 부저가 울린 뒤** W를 눌러 가속합니다. N으로 역행을 멈추고 S로 제동합니다. 부저가 끝나기 전에 누른 W·Z·F는 예약되지 않으므로 키를 떼고 다시 누르세요.
@@ -28,38 +19,14 @@ Tab으로 **운행 선택**을 열고 ← →로 계통, V로 반대 방향, ↑
 
 운행 선택에서 **출발 시각**을 네 자리로 입력합니다. 예를 들어 `0745`는 오전 7시 45분입니다. H와 J로 한 시간씩, K와 L로 1분씩 앞뒤로 조절하거나 시각 옆 버튼을 누르세요. 기본은 12:00이며 계통이나 방향을 바꿔도 선택한 시각과 마우스 설정을 유지합니다. Enter로 적용하고 Esc로 취소합니다. 주행 중 시계는 정차 중에도 진행하고 일시정지·도움말·운행 선택 중에는 멈춥니다. 해의 방향과 하늘색, 그림자, 낮과 밤의 밝기는 춘분 무렵을 가정한 게임 시계에 따라 변합니다.
 
-루트에서 `native/package-metal.sh`를 실행하면 지형·도로·건물 등 구동 자료를 포함한 `native/metal/target/release/SeoulMetal.app`을 만듭니다. 로컬 임시 서명 앱입니다. 별도 개발 서버 없이 Finder로 열 수 있습니다.
+### Finder에서 실행할 앱 만들기
 
-### 한양대역 기준 장면
-
-기존 WebKit 앱(`SeoulSubway.app`)과 별도인 **SeoulMetal.app**을 사용하세요. 저장소 루트에서 다음 명령으로 패키지를 검사하고 한양대역에서 시작할 수 있습니다.
+저장소 루트에서 지형·도로·건물을 포함한 로컬 임시 서명 앱을 만듭니다. `--smoke-test`는 별도 폴더에 복사한 앱으로 2호선 화면을 저장하고 자료 읽기 오류와 PNG 크기를 검사합니다. 아래 예시는 오전 8시 7분 한양대역에서 시작합니다.
 
 ```sh
 native/package-metal.sh --smoke-test
 open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한양대 --direction -1 --time 08:07
 ```
-
-한양대역에서는 왕십리로 쪽 창문과 교정 쪽 타일 벽, 북쪽 터널과 남쪽 고가를 구분했습니다. 한양대역과 안산의 한대앞역은 다른 역입니다. [실제 역 참고 자료와 추정 범위](../../public/licenses/seoul.md#2호선-한양대역)를 참조하세요.
-
-| 실사 · 2018년 9월 16일 | Metal 렌더링 · 같은 구도를 추정한 장면 |
-| --- | --- |
-| ![LERK 촬영, 한양대역 승강장](../../docs/images/seoul/metal/lerk-hanyang-2018.jpg) | ![한양대역 승강장 네이티브 렌더링](../../docs/images/seoul/metal/hanyang-platform.jpg) |
-
-왼쪽은 [LERK의 사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-209-Hanyang-university-station-platform-20180916-095226.jpg)을 1440×810으로 축소해 다시 인코딩한 것입니다([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). 사진은 비교에만 사용하며 게임에 포함하지 않습니다. 오른쪽은 3D 모델로 그린 화면입니다. 카메라의 위치·화각, 마감재와 조명, 시설물 치수는 추정값입니다.
-
-저장소 루트에서 다음과 같이 재현합니다. 비교 도구는 두 영상을 같은 크기의 sRGB로 변환해 구역별 채널 절대오차, 평균 색상과 명암을 출력합니다. 수치가 비슷해도 문자, 반사, 사람과 물체의 배치는 눈으로 별도 확인해야 합니다.
-
-```sh
-(cd native/metal && cargo build --release --locked)
-native/metal/scripts/hanyang-photo.sh
-swift native/metal/scripts/compare-hanyang.swift \
-  docs/images/seoul/metal/lerk-hanyang-2018.jpg \
-  native/metal/target/hanyang-photo.png
-```
-
-게임에서 `6`키를 누르거나 `--route K2 --station 한양대 --view platform --time 09:52`로 시작하면 같은 위치에서 열차를 볼 수 있습니다. 정차역을 벗어나면 외부 추적 시점으로 바뀝니다. 비교용 스크립트는 열차를 역 밖으로 옮기고 `--eye`, `--look-at`(월드 좌표, m), `--fov`(수직 화각, 도)로 카메라를 고정합니다.
-
-빌드 때 `scripts/hanyang.mjs`가 웹판의 지형·역사·건물 경계 계산을 사용해 양방향 단면과 교정 지도를 내보냅니다. `scripts/commuters.mjs`는 공용 승객 모델을, `scripts/environment.mjs`와 `build.rs`는 [Poly Haven 재질과 환경광](../../public/licenses/data.md)을 GPU용으로 변환합니다. 실행 파일에는 변환된 자료가 들어가며 JavaScript 런타임은 필요 없습니다.
 
 ## 조작
 
@@ -84,7 +51,7 @@ swift native/metal/scripts/compare-hanyang.swift \
 | F | 지원 계통에서 다음 정차역까지 ATO 운전 또는 해제 |
 | Tab / F1 | 운행 선택 / 조작 도움말 |
 
-기본 수인분당선처럼 손잡이가 분리된 차량에서는 Q가 중립에서 멈추며 제동 중 Z로 제동이 풀리지 않습니다. 쉼표와 마침표로 제동을 조작하거나 W와 S를 사용합니다. 노치 키는 310ms 이후 135ms 간격으로 반복됩니다. Mac 키보드에 따라 기능 키와 Page Up·Down은 Fn 조합이 필요합니다.
+수인분당선처럼 손잡이가 분리된 차량에서는 Q가 중립에서 멈추며 제동 중 Z로 제동이 풀리지 않습니다. 쉼표와 마침표로 제동을 조작하거나 W와 S를 사용합니다. 노치 키는 310ms 이후 135ms 간격으로 반복됩니다. Mac 키보드에 따라 기능 키와 Page Up·Down은 Fn 조합이 필요합니다.
 
 마우스 따라보기를 켜면 버튼을 누르지 않아도 커서가 화면 중심에서 벗어나는 정도에 따라 시선이 부드럽게 이동합니다. R로 시선을 초기화합니다. L은 현재 시계를 12시간 이동하며 선택한 출발 시각은 유지합니다.
 
@@ -98,39 +65,88 @@ swift native/metal/scripts/compare-hanyang.swift \
 
 48kHz 스테레오 구동음·제동음과 출입문 경고음은 Rust에서 합성합니다. 녹음에서 확인한 대역과 추정치는 [편성별 구동음](../../docs/traction.md)을 참고하세요. 웹판과 합성 방식과 음색이 일부 다릅니다. 안내 문안은 웹판의 출발·접근 안내를 공유하며 macOS에서 한국어와 영어 음성을 각각 찾아 재생합니다. 설치되지 않은 언어의 음성은 생략합니다. M은 합성음과 안내를 함께 켜거나 끕니다.
 
+## 역과 선로 주변
+
+정차역에서 **6**을 누르면 승강장에서 열차를 볼 수 있습니다. 역을 벗어나면 외부 추적 시점으로 바뀝니다. **7**은 첫 번째 차량에서 뒤를 보는 시점입니다. `--view saloon --yaw 180`으로 앞을 보면 신분당선과 우이신설선은 전방 창, 나머지는 기본적으로 운전실 격벽이 보입니다.
+
+| 한양대역 뚝섬 방향 · 도로 쪽 | 한양대역 왕십리 방향 · 교정 쪽 |
+| --- | --- |
+| ![왕십리로 쪽 유리창](../../docs/images/seoul/metal/hanyang-inner.jpg) | ![교정 쪽 타일 벽](../../docs/images/seoul/metal/hanyang-outer.jpg) |
+| 2호선 차량 측면 | 2호선 하부 |
+| ![차체와 출입문](../../docs/images/seoul/metal/K2-flank.jpg) | ![대차와 차륜](../../docs/images/seoul/metal/K2-underfloor.jpg) |
+
+[한양대역](../../public/licenses/seoul.md#2호선-한양대역)은 교정과 도로의 높이 차이, 북쪽 터널과 남쪽 고가를 따로 모델링했습니다. 이 밖에 **13개 역**은 해당 노선의 승강장이나 역사 일부에 개별 형상을 씁니다. 같은 이름의 다른 노선 승강장까지 바뀌는 것은 아닙니다.
+
+| 노선 | 역별로 구분한 부분 |
+| --- | --- |
+| 2·3호선 | 성수 본선·지선의 두 섬식 승강장과 옥수의 붉은 기둥, 두 역의 곡면 지붕 |
+| 4·7호선 | 동작의 경사진 보와 노출 배관, 자양의 격자형 철골 지붕 |
+| 5·8·9호선 | 여의나루의 기둥 마감, 복정의 안전문, 선유도의 천장과 조명 |
+| 수인분당선·인천1·2호선 | 사리의 녹색 기둥과 난간, 계양의 아치 지붕, 검단오류의 출입 계단과 승강기 |
+| 공항철도·신분당선·GTX-A | 인천공항1터미널 일반열차와 수서 GTX-A의 섬식 승강장, 강남 신분당선의 안전문 |
+
+**16개 구간 경관 모듈**은 [선로 주변 코드](src/scenery)에서 공용 지형·건물에 지역별 구조를 더합니다. 동호대교·당산철교·잠실철교와 영종대교의 상하부 구조, 소래포구 갯벌과 뚝섬 강변, 여의도 고층 건물 등이 예입니다. 모듈 수는 노선 수나 전 구간을 실측한 횟수가 아닙니다.
+
+경의중앙선 본선(`Kc`, 망우~지평)에는 원통형 시멘트 화차가, 경부선(`K1S`, 구로~천안 / `K1D`, 구로~병점)에는 컨테이너 평판화차와 빈 화차가 다닙니다. 맞은편 전기기관차가 14량을 끄는 배경 교통으로 게임 시각 기준 20분 간격, 초속 17m입니다. 실제 운행표나 신호와 연동하지 않습니다.
+
 ## 명령줄과 검사
+
+아래 명령 묶음은 각각 저장소 루트에서 시작합니다. `run.sh`는 출시 빌드를 만든 뒤 호출한 폴더를 기준으로 캡처 경로를 해석합니다.
+
+```sh
+./native/metal/scripts/run.sh --list
+./native/metal/scripts/run.sh --menu
+./native/metal/scripts/run.sh --route K2 --station 성수 --view platform --time 11:00
+./native/metal/scripts/run.sh --route Kc --station 덕소 --time 12:00 --seconds 5 --view front
+```
 
 `--list`에서 계통 코드와 정방향 시종점을 확인합니다. `--direction -1`은 반대 방향입니다. `--station`은 역명 또는 역 번호입니다. `--offset`은 선택한 역에서 운행 방향을 따라 이동하는 거리(m)입니다. `--view`는 `cab`, `front`, `chase`, `drone`, `platform`, `saloon`을 지원합니다. `--yaw`와 `--pitch`는 기본 시선에서 회전할 각도(°)입니다.
 
-`./scripts/check-fleet.sh K1 K2 Ko Kp`는 차량 측면·하부·객실을 `target/check/fleet/`에 캡처합니다. `./scripts/refresh-readme.sh`는 출시 빌드와 검사를 거쳐 두 README의 Metal 화면만 갱신합니다. ImageMagick과 Python 3가 필요합니다. 실사 기준 사진은 교체하지 않습니다.
-
-[전 역 검토 기록](../../docs/seoul-station-audit.md)과 같은 주간 화면을 만들려면 `native/metal`에서 다음을 실행합니다. 두 번째 명령은 Pillow가 설치된 Python 3와 macOS의 Apple SD 산돌고딕 Neo를 사용합니다. 목록에서 역을 클릭하면 512×288 원본을 엽니다.
+### 화면 재현
 
 ```sh
-cargo test --release --locked --offline metal_station_audit -- --ignored --nocapture
+./native/metal/scripts/run.sh --route K3 --station 옥수 --offset 417 --view cab \
+  --speed 71 --notch 3 --capture native/metal/target/oksu.png
+```
+
+`--time 07:45`는 시작 시각을 지정합니다. `--night`는 22:00으로 시작합니다. `--ato`는 지원 역에서 자동운전을 시작합니다. `--speed`는 초기 속도(km/h), `--notch`는 초기 노치(-9~5), `--seconds`는 렌더링 전 물리 연산 시간입니다. `--mute`는 소리를 끕니다. `--capture`는 1440×810 PNG를 저장하고 `--frames 120`은 실제 창에서 120프레임 후 종료합니다. 두 검사 모두 무음입니다.
+
+두 README에 쓰는 Metal 이미지를 **저장소에서 교체**하려면 Python 3와 ImageMagick 7을 설치하고 `./native/metal/scripts/refresh-readme.sh`를 실행합니다. [갱신 스크립트](scripts/refresh-readme.sh)가 출시 빌드와 검사를 거쳐 같은 카메라와 시각으로 화면을 만듭니다. 이미지 파일을 바꾸지 않고 검사하려면 아래 명령을 사용하세요.
+
+### 주행과 장면 검사
+
+```sh
+cd native/metal
+./scripts/check.sh
+./scripts/check-station-details.sh
+./scripts/check-realism.sh
+./scripts/check-fleet.sh K2 Ko
+```
+
+| 명령 | 검사 대상과 출력 위치 |
+| --- | --- |
+| `check.sh` | 단위 시험, 출시 빌드, 38개 계통의 정방향 주간·역방향 야간 76장(`target/check/routes/`)과 대표 시점(`target/check/`). 실제 창 검사도 하려면 `WINDOW_TEST=1 ./scripts/check.sh` |
+| `check-station-details.sh` | 성수·옥수·동작·여의나루·자양·복정·선유도·사리의 11시·22시 화면(`target/check/station-details/`). 선유도를 통과하는 9호선 급행은 전방에서 촬영 |
+| `check-realism.sh` | 한양대역 양방향·주야간과 옥수역 등 13장(`target/realism/`). Swift와 ImageIO로 크기·명암·장면 간 차이 검사 |
+| `check-fleet.sh K2 Ko` | Python 3로 2호선과 GTX-A의 측면·하부·객실 캡처(`target/check/fleet/`) |
+
+렌더링 성공과 화면 내용의 정확성은 별개입니다. `--frames`의 p50·p95는 첫 10개 간격을 제외한 화면 갱신 시작 시각 간 차이로, GPU 실행 시간이나 최소 보장 FPS가 아닙니다.
+
+### 전 역 검색 목록
+
+[전 역 검토 기록](../../docs/seoul-station-audit.md)의 2,088장은 정차역 승강장 2,046장과 9호선 급행 통과역 전방 42장입니다. 아래 명령은 Pillow가 설치된 Python 3와 macOS의 Apple SD 산돌고딕 Neo를 사용합니다. 목록에서 역을 클릭하면 512×288 원본을 엽니다.
+
+```sh
+cd native/metal
+cargo test --release --locked --target-dir target metal_station_audit -- --ignored --nocapture
 python3 scripts/station-sheets.py
 open target/check/stations/sheets/index.html
 ```
 
-```sh
-cd native/metal
-cargo test --release --locked
-./scripts/check.sh
-WINDOW_TEST=1 ./scripts/check.sh
-./scripts/check-realism.sh
-target/release/seoul-metal --route K2 --station 한양대 --view front --offset -65 --speed 28 --time 08:07 --frames 180
-target/release/seoul-metal --route K3 --station 옥수 --notch 5 --seconds 22 --capture target/oksu.png
-target/release/seoul-metal --route K1 --station 용산 --offset 1400 --hide-hud --view drone --capture target/hangang.png
-```
-
-`--time 07:45`는 시작 시각을 지정합니다. `--night`는 22:00으로 시작합니다. `--ato`는 지원 역에서 자동운전을 시작합니다. 캡처·프레임 검사와 초기 속도·시간·ATO를 지정한 재현은 첫 출발 부저 0.8초를 미리 경과시킨 상태에서 시작합니다. `--mute`는 소리를 끕니다. `--capture`와 `--frames` 검사는 무음입니다. `--capture`는 같은 Metal 렌더러로 1440×810 PNG를 저장합니다. `--speed`로 초기 속도(km/h), `--notch`로 초기 노치(-9~5), `--seconds`로 렌더링 전 물리 연산 시간을 지정합니다. `--frames 120`은 실제 창에서 120프레임 후 종료합니다.
-
-일반 단위 시험은 선형·역 선택과 노치 반복, 출입문, 정차·후진, 시점·등화, 유휴 상태를 검사합니다. `check.sh`는 Metal 기기에서 38개 계통의 정방향 주간과 반대 방향 야간마다 P5로 22초 가속한 뒤 화면을 그립니다. `target/check/routes/`에 76장을, `target/check/`에 대표 시점들을 저장합니다. `WINDOW_TEST=1`이면 창을 열어 추가로 실행합니다. 렌더 성공 검사는 구간별 육안 검수와 구분됩니다.
-
-`check-realism.sh`는 `check.sh`로 만든 출시 바이너리에서 한양대역 양방향·승강장·주야간과 옥수역 등 13장을 `target/realism/`에 저장합니다. 승강장에서 정차한 열차를 정면으로 바라보는 장면과 북쪽을 향한 장면도 포함합니다. Swift와 ImageIO로 PNG 크기, 명암과 장면 간 차이를 검사합니다. 같은 구도에서 실사와 얼마나 가까운지 판정하는 검사는 아닙니다. `--frames`의 p50·p95는 첫 10개 간격을 제외한 화면 갱신 시작 시각 간 차이입니다. GPU 실행 시간이나 최소 보장 FPS가 아닙니다.
-
 ## 데이터와 구현 범위
 
+- 메뉴와 운전대는 Pretendard Medium/Bold, 역명판은 서울남산체·코레일체를 우선 사용합니다. `~/Library/Fonts`와 `/Library/Fonts`에 설치한 TTF를 읽으며 전용 서체가 없으면 UI 서체나 macOS 기본 한글 서체로 표시합니다. 글꼴은 앱에 포함하지 않습니다.
+- `scripts/hanyang.mjs`는 한양대역 양방향 단면과 교정 지도를 내보냅니다. `scripts/commuters.mjs`는 공용 승객 모델을, `scripts/environment.mjs`와 `build.rs`는 [Poly Haven 재질과 환경광](../../public/licenses/data.md)을 GPU용으로 변환합니다.
 - 빌드할 때 `scripts/routes.mjs`가 [서울 노선 데이터](../../public/data/seoul.json)와 웹판의 Course·운행계획을 읽어 양방향 선형을 4m 간격으로 표본화합니다. 구배·캔트·궤도 간격·터널·제한속도와 역 위치를 실행 파일에 포함합니다. 웹판의 노치 규칙도 이때 변환합니다. 주행 물리에는 [공유 Rust 모듈](../core)을 씁니다.
 - 실행 중 `public/data/`의 `seoul-buildings.bin`, `seoul-cover.bin`, `seoul-dem.bin`, `seoul-hills.bin`, `seoul-han-water.bin`, `seoul-infill.bin`, `seoul-streets.bin`, `seoul-yards.bin`을 읽습니다. `SEOUL_DATA`를 설정하면 해당 폴더를 먼저 사용합니다. 앱 번들은 `Contents/Resources/data/`를 사용합니다. 글꼴은 macOS 시스템 한글 글꼴을 읽습니다. [자료 출처와 라이선스](../../public/licenses/seoul.md)를 참조하세요.
 - 주행 위치 주변 약 2.2km의 지형과 구조물을 이동하면서 백그라운드에서 갱신합니다. 원경 지형은 128m 격자로 약 12km까지 이어지고 한양대 교정은 2m 격자를 사용합니다. 수목은 웹판의 투명 이미지 4종을 사용합니다. 드론은 열차를 따라갑니다.

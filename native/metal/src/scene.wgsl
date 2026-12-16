@@ -489,6 +489,14 @@ struct Reflection {
     let enclosed=room*select(tunnel,1.,campus);
     let eastHall=campus && across*camera.platform.w < -3.5 && delta.y<4.32;
     let lightDist=abs(across)-camera.platform.z;
+    // Open canopies: light the deck beneath the strips, fading towards
+    // the tracks. Keep upward-facing roof surfaces out of the spill.
+    if(!campus && night>0. && room>0.){
+        let deck=smoothstep(-3.35,-1.5,lightDist)*smoothstep(.1,1.,delta.y);
+        let below=1.-smoothstep(5.6,6.35,delta.y)*saturate(n.y);
+        let strip=(.63+.37*n.y)/(1.+.24*lightDist*lightDist);
+        irradiance+=vec3f(.48,.51,.46)*strip*deck*below*room*night;
+    }
     if(enclosed>0.){
         let window=select(0.,day*smoothstep(-2.,halfWidth,across*camera.platform.w),campus);
         let falloff=1./(1.+lightDist*lightDist*.23);

@@ -26,8 +26,8 @@ fn finishes(code: &str) -> (f32, u32, u32, u32) {
 }
 
 pub(super) fn saloon(m: &mut Mesh, code: &str, cab: bool, doors: &[f32]) {
-    let passenger_front = cab && super::open_front(code);
-    let front = if cab && !passenger_front {
+    let windows = super::front_windows(code).filter(|_| cab);
+    let front = if cab && windows.is_none() {
         -7.96
     } else {
         -9.66
@@ -173,27 +173,178 @@ pub(super) fn saloon(m: &mut Mesh, code: &str, cab: bool, doors: &[f32]) {
         }
     }
 
-    if passenger_front {
+    if let Some(w) = windows {
         let end = Plane::new(v(0., 0., front), Vec3::X, Vec3::Y);
-        end.block(m, 0., 1.54, 0.08, 2.96, 0.78, 0.16, WHITE);
-        end.block(m, 0., 1.94, 0.10, 2.96, 0.055, 0.22, TRIM);
-        end.block(m, 0., 3.16, 0.05, 2.96, 0.3, 0.10, WHITE);
-        for s in SIDES {
-            end.block(m, s * 1.35, 2.49, 0.04, 0.28, 1.08, 0.08, TRIM);
-            end.block(m, s * 0.44, 1.54, 0.17, 0.018, 0.78, 0.025, STEEL);
-        }
-        tube(
-            m,
-            v(-1.42, 1.89, front + 0.33),
-            v(1.42, 1.89, front + 0.33),
-            0.026,
-            METAL,
-            12,
-        );
+        observation_end(m, end, w, code == "Kg");
     } else {
         partition(m, front, 1., cab, steel || code == "Ka");
     }
     partition(m, rear, -1., false, steel || code == "Ka");
+}
+
+fn observation_end(m: &mut Mesh, end: Plane, w: super::FrontWindows, kg: bool) {
+    let height = w.sill - 1.15;
+    let mid = 1.15 + height * 0.5;
+    let glass_y = (w.sill + w.top) * 0.5;
+    end.block(m, 0., mid, 0.04, 2.96, height, 0.08, WHITE);
+    end.block(
+        m,
+        0.,
+        (3.31 + w.top) * 0.5,
+        0.09,
+        2.96,
+        3.31 - w.top,
+        0.18,
+        WHITE,
+    );
+    end.plate(m, 0., 3.155, 0.184, 0.51, 0.24, 0.014, TRIM);
+    end.rect(m, 0., 3.155, 0.187, 0.47, 0.2, GLOSS | 0x344562);
+    for s in SIDES {
+        for (a, b) in [(w.centre, w.inner), (w.outer, 1.48)] {
+            end.block(
+                m,
+                s * (a + b) * 0.5,
+                glass_y,
+                0.04,
+                b - a,
+                w.top - w.sill,
+                0.08,
+                WHITE,
+            );
+        }
+        let width = 1.48 - w.inner;
+        let x = s * (w.inner + width * 0.5);
+        let depth = if !kg {
+            0.55
+        } else if s < 0. {
+            0.89
+        } else {
+            0.43
+        };
+        end.block(m, x, mid, depth * 0.5, width, height, depth, WHITE);
+        end.rect(m, x, 1.195, depth + 0.002, width, 0.09, STEEL);
+        end.plate(
+            m,
+            x,
+            mid + 0.03,
+            depth + 0.003,
+            width - 0.07,
+            height - 0.19,
+            0.02,
+            STEEL,
+        );
+        end.plate(
+            m,
+            x,
+            mid + 0.03,
+            depth + 0.006,
+            width - 0.084,
+            height - 0.204,
+            0.016,
+            WHITE,
+        );
+        end.block(
+            m,
+            s * (w.inner + 0.11),
+            mid,
+            depth + 0.014,
+            0.034,
+            0.108,
+            0.02,
+            TRIM,
+        );
+        if !kg && s > 0. {
+            end.rect(m, x, mid + 0.06, depth + 0.009, width - 0.08, 0.009, STEEL);
+        }
+    }
+    // Rubber seals surround clear holes; only the outer shell carries glass.
+    for (a, b, r) in [
+        (-w.outer, -w.inner, 0.022),
+        (-w.centre, w.centre, if kg { 0.026 } else { 0.048 }),
+        (w.inner, w.outer, 0.022),
+    ] {
+        super::surround(
+            m,
+            end,
+            (a + b) * 0.5,
+            glass_y,
+            b - a,
+            w.top - w.sill,
+            0.087,
+            [a - r, b + r, w.sill - r, w.top + r],
+            super::BLACK,
+        );
+    }
+    if kg {
+        // Recessed centre door, deep left chest and L-shaped right return.
+        for s in SIDES {
+            end.rect(m, s * 0.415, glass_y, 0.084, 0.01, w.top - w.sill, STEEL);
+        }
+        end.rect(m, 0., mid, 0.09, 0.84, height, TRIM);
+        end.block(m, 0., mid, 0.105, 0.82, height - 0.025, 0.025, WHITE);
+        for i in 0..4 {
+            end.rect(m, 0., 1.49 + i as f32 * 0.105, 0.12, 0.8, 0.046, 0xd1d0c7);
+        }
+        end.block(m, 1.24, mid, 0.99, 0.48, height, 1.12, WHITE);
+        end.rect(m, 1.24, 1.195, 1.553, 0.48, 0.09, STEEL);
+        end.plate(m, 1.24, mid + 0.03, 1.555, 0.31, 0.55, 0.056, STEEL);
+        end.block(m, 1.24, 1.77, 1.59, 0.056, 0.045, 0.06, TRIM);
+        end.block(m, 1.22, 1.8, 1.59, 0.12, 0.016, 0.034, super::BLACK);
+        let return_panel = Plane::new(end.at(1., mid, 0.99), Vec3::Z, Vec3::Y);
+        for i in 0..6 {
+            return_panel.rect(m, 0., -0.26 + i as f32 * 0.024, 0.003, 0.91, 0.008, STEEL);
+        }
+        tube(
+            m,
+            end.at(1.24, 1.39, 1.58),
+            end.at(1.24, 1.75, 1.58),
+            0.091,
+            0xb42324,
+            12,
+        );
+        let rail = [
+            (0.71, 1.94, 0.37),
+            (0.71, 2.06, 0.37),
+            (1.04, 2.06, 0.37),
+            (1.04, 2.06, 1.31),
+            (1.04, 1.94, 1.31),
+        ];
+        for pair in rail.windows(2) {
+            let [a, b] = [pair[0], pair[1]].map(|(x, y, z)| end.at(x, y, z));
+            tube(m, a, b, 0.018, METAL, 12);
+        }
+    } else {
+        // Folded escape ramp with exposed metal crosspieces.
+        end.block(
+            m,
+            0.,
+            w.top + 0.015,
+            0.185,
+            0.676,
+            0.03,
+            0.012,
+            super::BLACK,
+        );
+        end.block(
+            m,
+            0.,
+            w.sill - 0.016,
+            0.18,
+            0.676,
+            0.032,
+            0.17,
+            super::BLACK,
+        );
+        end.block(m, 0., mid, 0.17, 0.72, height, 0.18, WHITE);
+        end.rect(m, 0., mid, 0.264, 0.59, 0.89, super::BLACK);
+        for s in SIDES {
+            end.block(m, s * 0.27, mid, 0.28, 0.024, 0.86, 0.03, STEEL);
+        }
+        for y in [1.26, mid, 2.08] {
+            end.block(m, 0., y, 0.286, 0.55, 0.022, 0.035, METAL);
+        }
+        end.block(m, 0., 2.13, 0.278, 0.19, 0.024, 0.04, 0x902225);
+    }
 }
 
 fn skirting(m: &mut Mesh, wall: Plane, x: f32, len: f32, border: u32, weld: u32) {

@@ -1222,8 +1222,34 @@ impl Nose {
         self.strip(m, x0, x1, |_| y, |_| y + h, lift, c);
     }
 }
-fn open_front(code: &str) -> bool {
-    matches!(code, "Kg" | "Kl")
+// Clear apertures in unscaled body coordinates, shared by nose and saloon.
+#[derive(Clone, Copy)]
+struct FrontWindows {
+    centre: f32,
+    inner: f32,
+    outer: f32,
+    sill: f32,
+    top: f32,
+}
+
+fn front_windows(code: &str) -> Option<FrontWindows> {
+    match code {
+        "Kg" => Some(FrontWindows {
+            centre: 0.33,
+            inner: 0.65,
+            outer: 1.23,
+            sill: 1.94,
+            top: 2.92,
+        }),
+        "Kl" => Some(FrontWindows {
+            centre: 0.29,
+            inner: 0.54,
+            outer: 1.17,
+            sill: 2.19,
+            top: 3.01,
+        }),
+        _ => None,
+    }
 }
 
 fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
@@ -1254,9 +1280,14 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
         _ => f.body,
     };
     // Rounded crown, lower apron and shoulders, joined to the extrusion.
-    for i in 0..28 {
-        let x0 = -1.56 + i as f32 * 3.12 / 28.;
-        let x1 = x0 + 3.12 / 28.;
+    let windows = front_windows(code);
+    let mut edges: Vec<_> = (0..=28).map(|i| -1.56 + i as f32 * 3.12 / 28.).collect();
+    if let Some(w) = windows {
+        edges.extend([-w.outer, -w.inner, -w.centre, w.centre, w.inner, w.outer]);
+        edges.sort_by(f32::total_cmp);
+    }
+    for pair in edges.windows(2) {
+        let (x0, x1) = (pair[0], pair[1]);
         let crown = |x: f32| 3.751 - 0.11 * (x / 1.56).powi(2) - 0.20 * (x / 1.56).powi(10);
         let low = |x: f32| 0.89 + 0.12 * (x / 1.56).powi(10);
         let a = q.at(x0, crown(x0), 0.);
@@ -1264,13 +1295,21 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
         let p = q.at(x0, low(x0), 0.);
         let r = q.at(x1, low(x1), 0.);
         // The end is divided vertically to preserve the windscreen rake.
-        if open_front(code) && (3..25).contains(&i) {
+        if let Some(w) = windows {
             let span = |y| [q.at(x0, y, 0.), q.at(x1, y, 0.)];
-            let [l, rim] = span(1.94);
-            let [u, t] = span(3.017);
+            let [l, rim] = span(w.sill);
+            let [u, t] = span(w.top);
+            let x = ((x0 + x1) * 0.5).abs();
+            let finish = if x < w.centre || (w.inner..w.outer).contains(&x) {
+                crate::mesh::TRAIN_GLASS | 0x304952
+            } else if x < 1.45 {
+                BLACK
+            } else {
+                enamel
+            };
             m.quad(p, r, rim, l, enamel);
             m.quad(u, t, b, a, enamel);
-            m.quad(l, rim, t, u, crate::mesh::TRAIN_GLASS | 0x304952);
+            m.quad(l, rim, t, u, finish);
         } else {
             for j in 0..9 {
                 let pt = |x: f32, k: i32| q.at(x, low(x) + (crown(x) - low(x)) * k as f32 / 9., 0.);
@@ -1407,19 +1446,9 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
             )
         }
     } else {
-        if open_front(code) {
-            q.line(m, -1.444, 1.444, 3.017, 0.43, 0.023, 0x242c36);
-            for s in SIDES {
-                q.line(
-                    m,
-                    s * 1.33 - 0.115,
-                    s * 1.33 + 0.115,
-                    1.8,
-                    1.22,
-                    0.023,
-                    BLACK,
-                );
-            }
+        if let Some(w) = windows {
+            q.line(m, -1.444, 1.444, w.top, 3.447 - w.top, 0.023, 0x242c36);
+            q.line(m, -1.444, 1.444, 1.81, w.sill - 1.81, 0.023, BLACK);
         } else {
             q.panel(m, 1.483, 1.444, 2.018, 0.246, 0.023, 0x242c36);
         }
@@ -1440,7 +1469,7 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
         _ if round => 2.02,
         _ => 1.94,
     };
-    if !open_front(code) {
+    if windows.is_none() {
         q.panel(m, sill - 0.026, w, 3.103 - sill, 0.122, 0.055, 0x0d1720);
         q.panel(
             m,
@@ -1451,55 +1480,55 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
             0.063,
             GLOSS | 0x273b4e,
         );
-    }
-    // Muted sky band, sun blinds and a fine glimpse of the driver's desk.
-    q.line(
-        m,
-        -w + 0.082,
-        w - 0.082,
-        2.805,
-        0.152,
-        0.073,
-        GLOSS | 0x19405a,
-    );
-    q.line(m, -w + 0.075, w - 0.075, 2.783, 0.018, 0.077, 0x41718a);
-    q.line(
-        m,
-        -w + 0.112,
-        w - 0.112,
-        sill + 0.028,
-        0.11,
-        0.074,
-        0x263240,
-    );
-    q.line(
-        m,
-        -w + 0.103,
-        w - 0.103,
-        sill + 0.137,
-        0.009,
-        0.075,
-        0x4a5660,
-    );
-    for s in SIDES {
-        let origin = q.at(s * 0.089, sill - 0.015, 0.094);
-        m.beam(origin, q.at(s * 0.657, 2.336, 0.092), 0.023, 0.024, BLACK);
-        m.beam(
-            q.at(s * 0.36, sill + 0.179, 0.092),
-            q.at(s * 1.056, 2.553, 0.092),
-            0.021,
-            0.025,
-            0x101820,
+        // Muted sky band, sun blinds and a fine glimpse of the driver's desk.
+        q.line(
+            m,
+            -w + 0.082,
+            w - 0.082,
+            2.805,
+            0.152,
+            0.073,
+            GLOSS | 0x19405a,
         );
-        tube(m, origin, origin + Vec3::Z * 0.031, 0.039, BLACK, 10)
-    }
-    let seam = match code {
-        "K1" | "K1G" | "K1D" | "K1S" | "K2" | "K2D" | "K2S" | "K4" | "K5" | "Kd" => None,
-        "K3" | "Ke" | "Kc" | "Kf" | "Kh" => Some(-0.671),
-        _ => Some(0.651),
-    };
-    if let Some(x) = seam {
-        q.line(m, x - 0.021, x + 0.021, sill, 3.127 - sill, 0.085, 0x20242c);
+        q.line(m, -w + 0.075, w - 0.075, 2.783, 0.018, 0.077, 0x41718a);
+        q.line(
+            m,
+            -w + 0.112,
+            w - 0.112,
+            sill + 0.028,
+            0.11,
+            0.074,
+            0x263240,
+        );
+        q.line(
+            m,
+            -w + 0.103,
+            w - 0.103,
+            sill + 0.137,
+            0.009,
+            0.075,
+            0x4a5660,
+        );
+        for s in SIDES {
+            let origin = q.at(s * 0.089, sill - 0.015, 0.094);
+            m.beam(origin, q.at(s * 0.657, 2.336, 0.092), 0.023, 0.024, BLACK);
+            m.beam(
+                q.at(s * 0.36, sill + 0.179, 0.092),
+                q.at(s * 1.056, 2.553, 0.092),
+                0.021,
+                0.025,
+                0x101820,
+            );
+            tube(m, origin, origin + Vec3::Z * 0.031, 0.039, BLACK, 10)
+        }
+        let seam = match code {
+            "K1" | "K1G" | "K1D" | "K1S" | "K2" | "K2D" | "K2S" | "K4" | "K5" | "Kd" => None,
+            "K3" | "Ke" | "Kc" | "Kf" | "Kh" => Some(-0.671),
+            _ => Some(0.651),
+        };
+        if let Some(x) = seam {
+            q.line(m, x - 0.021, x + 0.021, sill, 3.127 - sill, 0.085, 0x20242c);
+        }
     }
     q.panel(m, 3.124, 1.111, 0.294, 0.063, 0.053, 0x10161c);
     let service = if route.code.ends_with('X') {

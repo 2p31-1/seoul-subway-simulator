@@ -10,8 +10,40 @@ use serde::{
 };
 use std::{collections::HashMap, fmt, io::Read, sync::OnceLock};
 
+mod airport_t1;
+mod anyang;
+mod bokjeong;
+mod dangsan;
+mod dobong_banks;
+mod dongho;
+mod dongjak;
+mod gangnam_dx;
+mod geomdan;
+mod gyeyang;
 mod hanyang;
+mod icheon;
+mod jamsil;
+mod jayang;
 mod maglev;
+mod oksu;
+mod samdong;
+mod sari;
+mod seobinggo;
+mod seongsu;
+mod seonyudo;
+mod sinchon;
+mod solan;
+mod sorae;
+#[cfg(test)]
+mod stream_tests;
+mod suseo;
+mod tactile;
+mod ttukseom;
+mod yangsu;
+mod yeoju;
+mod yeongjong;
+mod yeouido;
+mod yeouinaru;
 
 type Cell = (i32, i32);
 type Rows<const N: usize> = HashMap<String, Vec<Row<N>>>;
@@ -256,6 +288,15 @@ fn shade(c: u32, k: f32) -> u32 {
 fn offset(f: Frame) -> f32 {
     f.gap * f.side
 }
+// The outer pair is always first. Seongsu also boards the two inner lines.
+fn track_axis(f: Frame, k: i32) -> f32 {
+    match k {
+        0 => 0.,
+        1 => offset(f),
+        2 => f.side * seongsu::split(f),
+        _ => offset(f) - f.side * seongsu::split(f),
+    }
+}
 fn axis(f: Frame) -> Vec3 {
     f.at(offset(f) * 0.5, 0., 0.)
 }
@@ -295,7 +336,8 @@ struct Land<'a> {
 }
 impl Land<'_> {
     fn water(&self, x: f32, z: f32) -> bool {
-        self.atlas.river.wet(x, z)
+        anyang::water(x, z)
+            || self.atlas.river.wet(x, z)
             || (self.atlas.cover(x, z) == 1 && self.atlas.river.distance(x, z) > 64.)
     }
     fn near_siding(&self, p: Vec3, radius: f32) -> bool {
@@ -349,6 +391,9 @@ impl Land<'_> {
         (f, distance2(p + f.f * t, x, z).sqrt())
     }
     fn ground(&self, x: f32, z: f32) -> f32 {
+        if let Some(y) = anyang::ground(self, x, z) {
+            return y;
+        }
         if let Some(hill) = &self.campus
             && hanyang::patch(x, z)
         {
@@ -505,6 +550,10 @@ fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
             if d > 1570. {
                 continue;
             }
+            let corners = [a[k], b[k], b[k + 1], a[k + 1]];
+            if anyang::terrain(m, land, corners) {
+                continue;
+            }
             if let Some(hill) = &land.campus
                 && hanyang::patch(x, z)
             {
@@ -574,7 +623,12 @@ fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
             let river = land.atlas.river.wet(x, z);
             let wet = land.water(x, z);
             let near = land.atlas.river.distance(x, z) < 24.;
-            let corners = [a[k], b[k], b[k + 1], a[k + 1]];
+            if dobong_banks::terrain_cell(m, corners)
+                || samdong::terrain(m, corners, terrain_colour)
+                || sorae::terrain(m, corners)
+            {
+                continue;
+            }
             let [i0, i1, i2, i3] = corners.map(|v| v.with_y(5.70));
             if river || near {
                 m.quad(i0, i1, i2, i3, 0x08446f84);
@@ -669,6 +723,9 @@ fn building_axes(yaw: f32) -> (Vec3, Vec3) {
 }
 
 fn building(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
+    if yeoju::hall(m, land, row) {
+        return;
+    }
     let [x, z, w, l, yaw, h, kind, floors] = *row;
     let (f, d) = land.nearest(x, z);
     if f.tunnel && d < 40. {
@@ -692,6 +749,9 @@ fn building(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
     let (right, fwd) = building_axes(yaw);
     let up = Vec3::Y;
     let base = Vec3::new(x, ground, z);
+    if seobinggo::apartments(m, row, base, right, fwd) {
+        return;
+    }
     let near = d < 100.;
     let glass = kind == 2. || h > 65. && seed % 6 == 0;
     let tone = if glass {
@@ -1136,6 +1196,7 @@ fn landscape(m: &mut Mesh, land: &Land) {
         hi = hi.max(f.p);
     }
     horizon(m, land.atlas, lo, hi);
+    yeouido::skyline(m, land, lo, hi);
     terrain(m, land, lo - Vec3::splat(1460.), hi + Vec3::splat(1460.));
     if let Some(hill) = &land.campus {
         hill.landscape(m);
@@ -1154,7 +1215,9 @@ fn landscape(m: &mut Mesh, land: &Land) {
             let key = (i, j);
             if let Some(blocks) = land.atlas.buildings.get(&key) {
                 for row in blocks {
-                    if land.campus.is_some() && hanyang::patch(row.0[0], row.0[1]) {
+                    if yeouido::replaces(&row.0)
+                        || land.campus.is_some() && hanyang::patch(row.0[0], row.0[1])
+                    {
                         continue;
                     }
                     building(m, land, &row.0);
@@ -1510,11 +1573,7 @@ fn railway_bridge(m: &mut Mesh, a: Frame, b: Frame, code: &str, index: i32) {
     let end = offset(b) * 0.5;
     match code {
         "K7" | "Ke" => {
-            // Road deck above the lower rail level of Cheongdam and
-            // Yeongjong. Magok has no upper carriageway.
-            if code == "Ke" && a.p.x > -25000. {
-                return;
-            }
+            // Road deck above the lower rail level of Cheongdam and Yeongjong.
             let w = if code == "K7" { 12.6 } else { 19. };
             strip(m, a, b, mid - w, end - w, 7.45, 7.45, w * 2., 0., 0x47484b);
             strip(m, a, b, mid - w, end - w, 6.96, 6.96, w * 2., 0., 0x71878b);
@@ -1646,6 +1705,7 @@ fn overhead(
     station: bool,
     rigid: bool,
     next_rigid: bool,
+    inner: bool,
 ) {
     if a.wire <= 0. || b.wire <= 0. {
         return;
@@ -1660,11 +1720,16 @@ fn overhead(
     let support = (d / 5.).round() as i32 % 8 == 0;
     let mid = offset(a) * 0.5;
     let contact = |f: Frame| f.wire;
-    for axis in [0., 1.]
-        .into_iter()
-        .take(if a.gap.max(b.gap) < 0.1 { 1 } else { 2 })
-    {
-        let (x, u) = (offset(a) * axis, offset(b) * axis);
+    let count = if inner {
+        4
+    } else if a.gap.max(b.gap) < 0.1 {
+        1
+    } else {
+        2
+    };
+    for k in 0..count {
+        let x = track_axis(a, k);
+        let u = track_axis(b, k);
         let p = a.at(x + zig(d, rigid), contact(a), 0.);
         let q = b.at(u + zig(d + 5., next_rigid), contact(b), 0.);
         m.beam(
@@ -1697,7 +1762,7 @@ fn overhead(
             m.beam(p, r, 0.021, 0.021, 0x51463a);
         }
         if support {
-            let s = if axis == 0. { -a.side } else { a.side };
+            let s = if k % 2 == 0 { -a.side } else { a.side };
             let top = if indoor || station { 6.59 } else { 7.08 };
             let h = (top - contact(a) - if rigid { 0.06 } else { 0.87 }).max(0.1);
             block(m, a, [x, top - h * 0.5, 0.], [0.112, h, 0.128], 0x675245);
@@ -1711,7 +1776,7 @@ fn overhead(
                 );
             }
             m.beam(a.at(x, top - h, 0.), p, 0.044, 0.044, STEEL);
-            if !indoor && !station {
+            if !indoor && !station && k < 2 {
                 m.beam(
                     p,
                     a.at(x + s * 2.62, contact(a) + 0.21, 0.),
@@ -1929,11 +1994,10 @@ fn inscription_at_scale(
     );
 }
 
-fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, x: f32, side: f32, jayang: bool) {
+fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, p: f32, side: f32, compact: bool) {
     let korail = crate::fonts::korail_sign(&route.code, f.tunnel);
-    let (w, h) = if jayang { (0.91, 0.99) } else { (3.2, 0.81) };
+    let (w, h) = if compact { (0.91, 0.99) } else { (3.2, 0.81) };
     let y = 2.89;
-    let p = x - side * 0.31;
     let line = if korail { 0x215780 } else { route.color };
     block(m, f, [p, y, 0.], [0.112, h + 0.08, w + 0.08], 0x242d37);
     block(m, f, [p - side * 0.065, y, 0.], [0.035, h, w], 0xe8e9df);
@@ -1946,7 +2010,7 @@ fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, x: f32, side: f
     );
     let center = f.at(p - side * 0.105, y + 0.066, 0.);
     let face = crate::fonts::station(&route.code, f.tunnel);
-    if jayang {
+    if compact {
         crate::fonts::lettering(
             m,
             face,
@@ -2000,10 +2064,29 @@ fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, x: f32, side: f
 }
 
 fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
+    if suseo::station(m, route, stop) {
+        return;
+    }
+    if route.code == "Ka" && stop.code == "I110" {
+        gyeyang::station(m, route, stop);
+        return;
+    }
+    if route.code == "Ke" && stop.code == "A10" {
+        airport_t1::station(m, route, stop);
+        return;
+    }
+    gangnam_dx::station(m, route, stop);
     let centre = route.sample(stop.d);
     let oksu = route.code == "K3" && stop.code == "335";
-    let seongsu = route.code.starts_with("K2") && stop.code == "211";
+    let seongsu = seongsu::matches(route, stop);
     let arched = oksu || seongsu;
+    let sari = route.code == "Kd" && stop.code == "K250";
+    let bokjeong = route.code == "K8" && stop.code == "820";
+    let yeouinaru = matches!(route.code.as_str(), "K5" | "K5M") && stop.code == "527";
+    let seonyudo = matches!(route.code.as_str(), "K9" | "K9X") && stop.code == "912";
+    let dongjak = route.code == "K4" && stop.code == "431";
+    let custom_lights = arched || seonyudo || dongjak;
+    let custom_supports = custom_lights || sari;
     let jayang = route.code == "K7" && stop.code == "728";
     let campus = route.code == "K2" && stop.code == "209";
     if campus {
@@ -2030,7 +2113,23 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
     };
     let trim = if jayang { 0x327c83 } else { route.color };
     let floor = if route.car_length < 17. { 1.03 } else { 1.13 };
-    let ends = if single { 1 } else { 2 };
+    // At Seongsu each island has two boarding faces. Build two half-decks
+    // meeting at the post line; only the outer face owns the roof and seats.
+    let ends = if seongsu {
+        4
+    } else if single {
+        1
+    } else {
+        2
+    };
+    let face = |f: Frame, k: i32| {
+        let side = if k == 0 || k == 3 {
+            direction
+        } else {
+            -direction
+        };
+        (track_axis(f, k) + side * 1.61, side)
+    };
     let roof = if campus {
         6.57
     } else if underground || jayang {
@@ -2042,8 +2141,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
         let d = i as f32 * 5.;
         let a = route.sample(d);
         let b = route.sample(d + 5.);
-        let post = (i - start) % 2 == 0;
-        if underground || jayang || (island && !arched) {
+        let bay = i - start;
+        let post = bay % 2 == 0 && !(oksu && (d - stop.d).abs() < 8.);
+        if !arched && !sari && !dongjak && (underground || jayang || island) {
             let w = width(a)
                 + if jayang {
                     2.51
@@ -2085,10 +2185,10 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             }
         }
         for k in 0..ends {
-            let s = if k == 0 { direction } else { -direction };
-            let rail = offset(a) * k as f32;
-            let edge = rail + s * 1.61;
-            let deck = if island {
+            let (edge, s) = face(a, k);
+            let deck = if seongsu {
+                seongsu::split(a) * 0.5 - 1.61
+            } else if island {
                 (a.gap * 0.5 - 1.61).max(1.18)
             } else if jayang {
                 7.71
@@ -2097,40 +2197,37 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             };
             let outside = edge + s * deck;
             let outer = campus && s == -(route.dir as f32);
-            let column = edge + s * if island { deck * 0.72 } else { 3.37 };
-            if arched {
-                // A translucent, ribbed outer bay meets a solid service spine.
-                // The track side must clear the overhead contact wire.
-                let rib = |f: Frame, j: i32| {
-                    let t = j as f32 * std::f32::consts::FRAC_PI_2 / 10.;
-                    f.at(
-                        column + (outside - column) * t.sin(),
-                        3.84 + (roof - 3.84) * t.cos(),
-                        0.,
-                    )
+            let column = edge
+                + s * if seongsu {
+                    deck
+                } else if island {
+                    deck * 0.72
+                } else {
+                    3.37
                 };
-                let enamel = if oksu { 0xac473b } else { 0x46776d };
-                level(m, a, b, edge - s * 0.4, column, roof, 0x494747);
-                for j in 0..10 {
-                    let (p, q) = (rib(a, j), rib(a, j + 1));
-                    let (u, v) = (rib(b, j), rib(b, j + 1));
-                    m.quad(p, q, v, u, (88 << 24) | 0xe1e6da);
-                    m.beam(p, q, 0.105, 0.11, enamel);
-                    m.beam(p.lerp(u, 0.5), q.lerp(v, 0.5), 0.063, 0.076, enamel);
-                    if j % 3 == 0 {
-                        m.beam(p, u, 0.055, 0.054, STEEL);
-                    }
+            if seongsu && k < 2 {
+                seongsu::canopy(m, a, b, edge, column, column + s * deck, floor, roof, post);
+            } else if oksu {
+                if i == start {
+                    let (x, _) = face(centre, k);
+                    oksu::parapet(m, centre, x, x + s * deck, floor);
                 }
-                for dx in [-0.52, 0., 0.52] {
-                    let x = column + dx;
-                    m.beam(
-                        a.at(x, roof - 0.19, 0.),
-                        b.at(x, roof - 0.19, 0.),
-                        0.105,
-                        0.36,
-                        enamel,
-                    );
-                }
+                oksu::canopy(m, a, b, edge, column, outside, floor, roof, post);
+            } else if sari {
+                sari::bay(
+                    m,
+                    a,
+                    b,
+                    [edge, column, outside],
+                    floor,
+                    roof,
+                    post,
+                    i + 1 == end,
+                );
+            } else if seonyudo {
+                seonyudo::bay(m, a, b, edge, s, deck, column, floor, post);
+            } else if dongjak {
+                dongjak::bay(m, a, b, edge, s, post, i + 1 == end);
             }
             let bar = |m: &mut Mesh, t: f32, w: f32, y: f32, c: u32| {
                 level(m, a, b, edge + s * t, edge + s * (t + w), y, c)
@@ -2143,11 +2240,13 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                 GRANITE | if jayang { 0xfffcf4 } else { 0xeee9dc },
             );
             bar(m, 0., 0.23, floor + 0.013, 0x636668);
-            if !outer {
+            if !campus {
+                tactile::bay(m, a, b, edge, s, floor, deck);
+            } else if !outer {
                 bar(m, 0.53, 0.31, floor + 0.019, 0xdca33d);
-            }
-            if deck > 2.42 && !outer {
-                bar(m, 2.01, 0.31, floor + 0.017, 0xe3b84d)
+                if deck > 2.42 {
+                    bar(m, 2.01, 0.31, floor + 0.017, 0xe3b84d)
+                }
             }
             strip(
                 m,
@@ -2173,7 +2272,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                 0.21,
                 0xd4cfc2,
             );
-            if !island && !campus {
+            if !island && !campus && !sari {
                 strip(
                     m,
                     a,
@@ -2221,20 +2320,8 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                     strip(m, a, b, outside, outside, 2.09, 2.09, 0., 1.75, screen);
                     block(m, a, [outside, 3.06, 0.], [0.12, 2.12, 0.105], trim);
                     if jayang {
-                        let rib = |f: Frame, j: i32| {
-                            let r = j as f32 * std::f32::consts::FRAC_PI_2 / 6.;
-                            f.at(
-                                column + s * (deck - 3.37) * r.sin(),
-                                3.86 + 3.03 * r.cos(),
-                                0.,
-                            )
-                        };
-                        for j in 0..6 {
-                            m.quad(rib(a, j), rib(a, j + 1), rib(b, j + 1), rib(b, j), 0x568587);
-                            m.beam(rib(a, j), rib(a, j + 1), 0.14, 0.13, trim)
-                        }
-                    }
-                    if !jayang && !arched {
+                        jayang::canopy(m, a, b, column, outside, roof, post);
+                    } else if !arched && !dongjak {
                         bar(m, -0.4, deck + 0.7, roof, 0x8b9493);
                         strip(
                             m,
@@ -2254,27 +2341,33 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             if outer {
                 continue;
             }
-            if (i - start) % 8 == 3 && deck > 2.42 {
-                hanging_sign(m, route, stop, a, edge + s * 1.89, 4.98, jayang);
+            if bay % 8 == 3 && deck > 2.42 {
+                let x = edge + s * 1.89;
+                if dongjak {
+                    dongjak::display(m, a, x);
+                } else {
+                    let y = if seonyudo { floor + 2.98 } else { 4.98 };
+                    hanging_sign(m, route, stop, a, x, y, jayang);
+                }
             }
-            let light = edge + s * 1.76;
-            block(
-                m,
-                a,
-                [light, roof - 0.33, 2.51],
-                [0.19, 0.117, 4.62],
-                LIT | 0xeaf8e9,
-            );
-            if post {
-                if arched {
-                    let paint = if oksu { 0xbe493c } else { 0xb6bbba };
-                    circle_column(m, a, column, floor, 0.315, roof - floor, (86 << 24) | paint);
-                    circle_column(m, a, column, floor, 0.326, 0.15, 0x343536);
-                    circle_column(m, a, column, roof - 0.66, 0.333, 0.11, STEEL);
+            if !custom_lights {
+                let light = edge + s * 1.76;
+                block(
+                    m,
+                    a,
+                    [light, roof - 0.33, 2.51],
+                    [0.19, 0.117, 4.62],
+                    LIT | 0xeaf8e9,
+                );
+            }
+            let signed = bay % 8 == 4;
+            if post && !custom_supports {
+                if bokjeong {
+                    bokjeong::column(m, a, column, floor, roof, signed);
+                } else if yeouinaru {
+                    yeouinaru::pillar(m, a, column, floor, roof, deck, bay);
                 } else if jayang {
-                    circle_column(m, a, column, floor, 0.567, roof - floor, 0x92c8b2);
-                    circle_column(m, a, column, floor, 0.573, 0.96, 0x229e8d);
-                    circle_column(m, a, column, floor + 0.96, 0.575, 0.116, 0xe0e2cc);
+                    jayang::pillar(m, a, column, floor, roof);
                 } else {
                     block(
                         m,
@@ -2293,18 +2386,35 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                     [4.79, 0.43, 0.41],
                     STEEL,
                 );
-                if (i - start) % 8 == 4 {
+            }
+            if post {
+                if signed && !yeouinaru {
+                    let clearance = if dongjak {
+                        0.51
+                    } else if bokjeong {
+                        bokjeong::RADIUS + 0.06
+                    } else if seonyudo {
+                        0.82
+                    } else {
+                        0.31
+                    };
                     nameplate(
                         m,
                         route,
                         stop,
                         a,
-                        column - if jayang { s * 0.28 } else { 0. },
+                        column - s * clearance,
                         s,
-                        jayang,
+                        jayang || bokjeong,
                     );
                 }
-                if (i - start) % 8 == 2 && deck > 3. {
+                if bokjeong && bay % 8 == 2 {
+                    bokjeong::bench(m, a, column, floor);
+                } else if k < 2
+                    && bay % 8 == 2
+                    && deck > 3.
+                    && !(oksu && (d + 2.14 - stop.d).abs() < 9.4)
+                {
                     block(
                         m,
                         a,
@@ -2334,36 +2444,42 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             // middle clear instead of placing an opaque wall on the rail.
             let casing = if jayang { 0xeeeeec } else { 0xc4c8c8 };
             let panel = edge + s * 0.16;
-            if campus || arched {
+            if bokjeong {
+                bokjeong::screen_wall(m, a, b, panel);
+            } else if seonyudo {
+                seonyudo::screens(m, a, b, panel, s, floor);
+            } else {
+                if campus || arched {
+                    strip(
+                        m,
+                        a,
+                        b,
+                        panel,
+                        panel,
+                        1.51,
+                        1.51,
+                        0.,
+                        1.94,
+                        crate::mesh::GLASS | 0xabc9c6,
+                    );
+                }
+                strip(m, a, b, panel, panel, 3.45, 3.45, 0., 0.45, casing);
                 strip(
                     m,
                     a,
                     b,
-                    panel,
-                    panel,
-                    1.51,
-                    1.51,
+                    panel - s * 0.022,
+                    panel - s * 0.022,
+                    3.79,
+                    3.79,
                     0.,
-                    1.94,
-                    crate::mesh::GLASS | 0xabc9c6,
+                    0.062,
+                    route.color,
                 );
+                strip(m, a, b, panel, panel, 1.23, 1.23, 0., 0.28, 0xa0a7a6);
+                strip(m, a, b, panel, panel, 2.29, 2.29, 0., 0.045, 0x64817d);
+                block(m, a, [panel, 2.49, 0.], [0.128, 2.81, 0.123], casing);
             }
-            strip(m, a, b, panel, panel, 3.45, 3.45, 0., 0.45, casing);
-            strip(
-                m,
-                a,
-                b,
-                panel - s * 0.022,
-                panel - s * 0.022,
-                3.79,
-                3.79,
-                0.,
-                0.062,
-                route.color,
-            );
-            strip(m, a, b, panel, panel, 1.23, 1.23, 0., 0.28, 0xa0a7a6);
-            strip(m, a, b, panel, panel, 2.29, 2.29, 0., 0.045, 0x64817d);
-            block(m, a, [panel, 2.49, 0.], [0.128, 2.81, 0.123], casing);
             // Close the screen-door run at both ends, where the driver's
             // cab sits beyond the final passenger doorway. Include the
             // platform end wall, post, service gate and return railing.
@@ -2451,6 +2567,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                             STEEL,
                         );
                     }
+                    if custom_supports {
+                        continue;
+                    }
                     block(
                         m,
                         frame,
@@ -2476,11 +2595,11 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                 stop.d + route.car_length * (car as f32 - (route.cars - 1) as f32 * 0.5 + z / 20.);
             let f = route.sample(d);
             for k in 0..ends {
-                let side = if k == 0 { direction } else { -direction };
+                let (edge, side) = face(f, k);
                 if campus && side == -(route.dir as f32) {
                     continue;
                 }
-                let x = offset(f) * k as f32 + side * 1.77;
+                let x = edge + side * 0.16;
                 for z in [-0.88, 0.88] {
                     block(
                         m,
@@ -2566,6 +2685,9 @@ fn landmark(m: &mut Mesh, route: &Route, s: &Stop, land: &Land) {
     if f.tunnel {
         return;
     }
+    icheon::landmark(m, route, s, land);
+    sinchon::landmark(m, route, s, land);
+    geomdan::station(m, route, s, land);
     if key == "K7" && s.code == "728" {
         // Two blue concourses either side of Gangbyeonbuk-ro.
         for t in [-54., 55.] {
@@ -2805,10 +2927,10 @@ fn third_rail(m: &mut Mesh, a: Frame, b: Frame, index: i32) {
 }
 
 fn screen(m: &mut Mesh, land: &Land, a: Frame, b: Frame, i: i32) {
-    if a.gap > 14. {
-        return;
-    }
     for s in [-1., 1.] {
+        if solan::screen(m, land, a, b, s) || a.gap > 14. {
+            continue;
+        }
         let x = offset(a) * 0.5 + s * (width(a) + 0.25);
         let u = offset(b) * 0.5 + s * (width(b) + 0.25);
         let p = a.at(x, 0., 0.);
@@ -3143,6 +3265,12 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
     }
     if surface {
         landscape(m, &land);
+        ttukseom::build(m, &land);
+        match route.code.as_str() {
+            "Kc" => yangsu::bridge(m, &land),
+            "Kd" => sorae::build(m, &land),
+            _ => {}
+        }
     }
     let stops: Vec<_> = route
         .stops
@@ -3160,6 +3288,8 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
         buffer_stop(m, route.sample(end_buffer))
     }
     let code = route.code.as_str();
+    let seongsu = route.stops.iter().find(|s| seongsu::matches(route, s));
+    let near_split = |d: f32| seongsu.is_some_and(|s| (s.d - d).abs() < s.length * 0.5 + 175.);
     let jayang = route.stops.iter().find(|s| code == "K7" && s.code == "728");
     let sari = route
         .stops
@@ -3185,11 +3315,13 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
     if let Some(north) = north {
         adjacent_bridges(m, route, north, start, end)
     }
+    let upper_deck = yeongjong::lower_decks(m, route, start, end);
     let mut raised = false;
     for i in lo..hi {
         let d = i as f32 * 5.;
         let a = sample(d);
         let b = sample(d + 5.);
+        let inner = near_split(d + 2.5) && (seongsu::split(a) > 0. || seongsu::split(b) > 0.);
         let throat = land.campus.is_some()
             && (1000.0..1038.).contains(&a.p.z)
             && hanyang::patch(a.p.x, a.p.z);
@@ -3201,9 +3333,17 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
             jayang.is_some_and(|s| (85.0..990.0).contains(&((d - s.d) * route.dir as f32)));
         let river_crossing = north.map_or(-1., |n| (d - n) * route.dir as f32);
         let hangang = (0.0..1111.0).contains(&river_crossing);
-        let viaduct = !indoor && surface && (land.raised(a) || cheongdam || hangang);
+        let jamsil = jamsil::contains(code, a, b);
+        let dongho = !platform && dongho::contains(code, a, b);
+        let dangsan = !indoor && !platform && dangsan::draw(m, route, d, a, b, &land);
+        let covered = cheongdam || upper_deck.contains(&(d + 2.5));
+        let anyang = anyang::contains(code, a, b);
+        let crossing = covered || hangang || jamsil || dongho || dangsan || anyang;
+        let viaduct = !indoor && surface && (land.raised(a) || crossing);
         let river = viaduct && land.wet(a);
-        base(m, a, b, viaduct || indoor, platform || indoor);
+        if !dangsan {
+            base(m, a, b, viaduct || indoor, platform || indoor);
+        }
         if !indoor && !b.tunnel && !viaduct && !platform && a.gap.max(b.gap) < 6. {
             verge(m, a, b, &land);
         }
@@ -3217,12 +3357,24 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
             if a.gap.max(b.gap) > 0.1 {
                 track(m, a, b, 1., indoor, hash(i, 2));
             }
+            if inner {
+                let (a, b) = (seongsu::inner(a), seongsu::inner(b));
+                track(m, a, b, 0., indoor, hash(i, 3));
+                track(m, a, b, 1., indoor, hash(i, 4));
+            }
         }
-        if !indoor && viaduct {
-            if !raised || i.rem_euclid(8) == 0 {
+        if viaduct && dongho {
+            dongho::segment(m, &land, a, b);
+        } else if viaduct && !dangsan {
+            if (!raised || i.rem_euclid(8) == 0) && !samdong::clear_span(a) {
                 pier(m, &land, a, river, platform)
             }
-            if (river && !hangang) || cheongdam || hangang && river_crossing >= 500. {
+            if jamsil {
+                jamsil::bridge(m, a, b, i)
+            } else if covered
+                || (river && !hangang && !anyang && code != "Ke")
+                || hangang && river_crossing >= 500.
+            {
                 railway_bridge(m, a, b, &route.code, i)
             }
         }
@@ -3235,7 +3387,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
             );
             tunnel(m, a, b, i, round, portal)
         }
-        if !indoor && !river && !cheongdam && !hangang && !platform {
+        if !indoor && !river && !crossing && !platform {
             screen(m, &land, a, b, i)
         }
         if !indoor
@@ -3259,10 +3411,11 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
                 a,
                 b,
                 d,
-                indoor || cheongdam || river && code == "Ke" && a.p.x < -25_000.,
+                indoor || covered,
                 platform,
                 rigid(a, d),
                 rigid(b, d + 5.),
+                inner,
             )
         }
     }
@@ -3272,7 +3425,12 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
     let focus = (start + end) * 0.5;
     for i in (start / TIE_PITCH).floor() as i32..(end / TIE_PITCH).ceil() as i32 {
         let d = i as f32 * TIE_PITCH;
-        sleeper(m, route.sample(d), i, (d - focus).abs() < 360.)
+        let f = route.sample(d);
+        let near = (d - focus).abs() < 360.;
+        sleeper(m, f, i, near);
+        if near_split(d) && seongsu::split(f) > 2.48 {
+            sleeper(m, seongsu::inner(f), i, near);
+        }
     }
 }
 

@@ -7,18 +7,35 @@ const PITCH: f32 = 19.8;
 const SPEED: f64 = 17.;
 const PERIOD: f64 = 1200.;
 
+enum Wagon {
+    Cement(u32),
+    // Container centre, length and paint. No loads leaves the frame exposed.
+    Flat(&'static [(f32, f32, u32)]),
+}
+
+const CEMENT: &[Wagon] = &[Wagon::Cement(0xaaa9a4), Wagon::Cement(0x918f89)];
+const INTERMODAL: &[Wagon] = &[
+    Wagon::Flat(&[(-3.05, 12.15, 0x963f32), (6.1, 6.01, 0xd2cfc4)]),
+    Wagon::Flat(&[(3.05, 12.15, 0x28567a)]),
+    Wagon::Flat(&[]),
+    Wagon::Flat(&[(-6.1, 6.01, 0x416856), (6.1, 6.01, 0xb48736)]),
+    Wagon::Flat(&[(-6.1, 6.01, 0x28567a), (3.05, 12.15, 0x773949)]),
+    Wagon::Flat(&[(0., 12.15, 0xbebdb5)]),
+];
+
 struct Corridor {
     start: f32,
     end: f32,
     anchor: f32,
+    wagons: &'static [Wagon],
 }
 
 impl Corridor {
     fn for_route(r: &Route) -> Option<Self> {
-        let (a, b, anchor) = match r.code.as_str() {
-            "Kc" => ("망우", "지평", "덕소"),
-            "K1S" => ("구로", "천안", "의왕"),
-            "K1D" => ("구로", "병점", "의왕"),
+        let (a, b, anchor, wagons) = match r.code.as_str() {
+            "Kc" => ("망우", "지평", "덕소", CEMENT),
+            "K1S" => ("구로", "천안", "의왕", INTERMODAL),
+            "K1D" => ("구로", "병점", "의왕", INTERMODAL),
             _ => return None,
         };
         let at = |name: &str| r.stops.iter().find(|s| s.name == name).map(|s| s.d);
@@ -27,6 +44,7 @@ impl Corridor {
             start: a.min(b),
             end: a.max(b),
             anchor: at(anchor)?,
+            wagons,
         })
     }
 
@@ -41,17 +59,22 @@ impl Corridor {
 pub(super) struct Freight {
     corridor: Corridor,
     engine: Shape,
-    wagons: [Shape; 4],
+    wagons: Vec<Shape>,
     instances: Vec<(usize, u32)>,
 }
 
 impl Freight {
     pub fn new(device: &g::Device, r: &Route) -> Option<Self> {
+        let corridor = Corridor::for_route(r)?;
+        let wagons = corridor
+            .wagons
+            .iter()
+            .map(|wagon| Shape::upload(device, vehicle(Some(wagon))))
+            .collect();
         Some(Self {
-            corridor: Corridor::for_route(r)?,
+            corridor,
             engine: Shape::upload(device, vehicle(None)),
-            wagons: [0x963f32, 0x28567a, 0x416856, 0xa8a9a3]
-                .map(|c| Shape::upload(device, vehicle(Some(c)))),
+            wagons,
             instances: Vec::with_capacity(CARS),
         })
     }
@@ -90,17 +113,27 @@ impl Freight {
             let shape = if car == 0 {
                 &self.engine
             } else {
-                &self.wagons[(car * 7 + car / 3) % 4]
+                &self.wagons[(car - 1) % self.wagons.len()]
             };
             shape.draw(pass, index);
         }
     }
 }
 
-fn vehicle(container: Option<u32>) -> Mesh {
+fn vehicle(wagon: Option<&Wagon>) -> Mesh {
     let mut m = Mesh::default();
     let steel = 0x393735;
-    m.box_at(v(0., 1., 0.), v(2.75, 0.28, 19.2), steel);
+    if wagon.is_none() {
+        m.box_at(v(0., 1., 0.), v(2.75, 0.28, 19.2), steel);
+    } else {
+        for x in [-1.26, 1.26] {
+            m.box_at(v(x, 0.97, 0.), v(0.19, 0.34, 19.2), steel);
+        }
+        for i in -6..=6 {
+            m.box_at(v(0., 1., i as f32 * 1.55), v(2.4, 0.26, 0.24), steel);
+        }
+        m.box_at(v(0., 1.06, 0.), v(0.66, 0.16, 19.2), 0x555453);
+    }
     m.box_at(v(0., 0.81, 0.), v(0.42, 0.34, PITCH), 0x282727);
     for s in [-1., 1.] {
         let z = s * 6.5;
@@ -121,8 +154,10 @@ fn vehicle(container: Option<u32>) -> Mesh {
             }
         }
     }
-    if let Some(paint) = container {
-        for (z, len) in [(-3.05, 12.15), (6.1, 6.01)] {
+    if let Some(Wagon::Cement(paint)) = wagon {
+        cement(&mut m, *paint);
+    } else if let Some(Wagon::Flat(loads)) = wagon {
+        for &(z, len, paint) in *loads {
             m.box_at(v(0., 2.44, z), v(2.43, 2.59, len), paint);
             for s in [-1., 1.] {
                 for j in 0..(len / 0.31) as i32 {
@@ -176,6 +211,76 @@ fn vehicle(container: Option<u32>) -> Mesh {
     m
 }
 
+fn cement(m: &mut Mesh, paint: u32) {
+    // Revolve the tank profile about the wagon axis, including the dished ends.
+    let profile = [
+        (-8.52, 0.),
+        (-8.46, 0.68),
+        (-8.28, 1.17),
+        (-8., 1.4),
+        (8., 1.4),
+        (8.28, 1.17),
+        (8.46, 0.68),
+        (8.52, 0.),
+    ];
+    let steel = 0x605f5b;
+    for i in 0..32 {
+        let radial = |j: i32| {
+            let (s, c) = (j as f32 * std::f32::consts::TAU / 32.).sin_cos();
+            v(c, s, 0.)
+        };
+        let (a, b) = (radial(i), radial(i + 1));
+        let point = |dir: Vec3, (z, radius): (f32, f32)| v(0., 2.53, z) + dir * radius;
+        for pair in profile.windows(2) {
+            let (p, q) = (pair[0], pair[1]);
+            let mut face = [point(a, p), point(b, p), point(b, q), point(a, q)];
+            // Keep the first three vertices distinct for the normal at each pole.
+            if p.1 == 0. {
+                face.rotate_left(1);
+            }
+            m.tinted_quad(face, [paint; 4]);
+        }
+        for z in [-7.8, -3.9, 0., 3.9, 7.8] {
+            let p = (z - 0.05, 1.416);
+            let q = (z + 0.05, 1.416);
+            m.quad(point(a, p), point(b, p), point(b, q), point(a, q), 0x797975);
+        }
+    }
+    for z in [-6.5, 6.5] {
+        m.box_at(v(0., 1.36, z), v(2.38, 0.48, 1.14), steel);
+        m.box_at(v(0., 1.12, z.signum() * 9.), v(2.7, 0.09, 1.1), steel);
+    }
+    for z in [-5., 0., 5.] {
+        m.box_at(v(0., 3.99, z), v(0.73, 0.18, 0.73), steel);
+    }
+    for side in [-1., 1.] {
+        let x = side * 1.04;
+        m.box_at(v(x, 3.76, 0.), v(0.66, 0.09, 15.6), paint);
+        m.box_at(v(x, 4.23, 0.), v(0.045, 0.045, 15.6), steel);
+        for j in -3..=3 {
+            m.box_at(v(x, 4., j as f32 * 2.58), v(0.045, 0.5, 0.045), steel);
+        }
+        for z in [-0.26, 0.26] {
+            m.beam(
+                v(side * 1.46, 1., z),
+                v(side * 1.46, 3.76, z),
+                0.05,
+                0.05,
+                steel,
+            );
+            m.beam(v(side * 1.46, 3.76, z), v(x, 4.23, z), 0.05, 0.05, steel);
+        }
+        for j in 0..10 {
+            m.box_at(
+                v(side * 1.46, 1.24 + j as f32 * 0.26, 0.),
+                v(0.05, 0.05, 0.55),
+                steel,
+            );
+        }
+        m.box_at(v(side * 1.405, 2.75, 2.1), v(0.08, 0.45, 1.48), 0x383a39);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,6 +289,13 @@ mod tests {
         let mut count = 0;
         for r in Route::catalog().iter() {
             if let Some(c) = Corridor::for_route(r) {
+                if r.code == "Kc" {
+                    assert!(c.wagons.iter().all(|w| matches!(w, Wagon::Cement(_))));
+                } else {
+                    assert!(c.wagons.iter().any(|w| matches!(w, Wagon::Flat([]))));
+                    assert!(c.wagons.iter().any(|w| matches!(w, Wagon::Flat([_]))));
+                    assert!(c.wagons.iter().any(|w| matches!(w, Wagon::Flat([_, _]))));
+                }
                 count += 1;
                 assert!(c.start < c.anchor && c.anchor < c.end);
                 let head = c.head(43200., c.anchor);

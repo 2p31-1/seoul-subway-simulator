@@ -9,8 +9,9 @@ mkdir -p "$out"
 ./scripts/check-realism.sh
 ./scripts/hanyang-photo.sh
 ./scripts/check-fleet.sh K2 Ko
-target/release/seoul-metal --route Kc --station 덕소 --time 12:00 --seconds 5 \
-    --view front --hide-hud --capture "$out/freight.png"
+target/release/seoul-metal --route Kc --station 덕소 --time 12:00 \
+    --eye 20563,41,-2182 --look-at 20600,33,-2187 --fov 43 \
+    --hide-hud --capture "$out/freight.png"
 magick "$out/freight.png" -quality 94 "$out/freight.jpg"
 for name in oksu hangang cheongdam-night express-ato; do
     cp "target/check/$name.png" "$out/$name.png"

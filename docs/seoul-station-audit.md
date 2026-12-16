@@ -55,13 +55,20 @@
 
 `sim.rs`는 일반 승강장 카메라를 선로 중심에서 4.05m, 섬식은 2.3m에 둔다. `render/commuters.rs`는 섬식·단선에서 대기 승객을 만들지 않는다. 두 조건이 겹치면 열차는 가깝고 승강장은 비어 보인다. 한양대는 이 카메라 규칙을 쓰지 않으며 실사 사진 대신 별도 형상을 렌더링한다.
 
-## 실사진에서 드러난 구조 차이
+## 1차 검토 당시 사진과 달랐던 점
 
-아래는 1차 검토 당시의 차이다. 이후 성수(2호선 본선·성수지선)와 옥수(3호선)에 곡면 채광 지붕, 금속색·적색 원형 기둥과 오염 표현을 반영했다. 정오와 22시 승강장 시점에서 확인했으며 지붕 치수, 채광량과 마모 정도는 추정이다. 경의중앙선 옥수에는 이 구조를 적용하지 않았다.
+아래는 2,088장을 검토했을 때의 기록이다. 사진의 촬영 시점과 방향이 다르므로 아래 특징을 현재 모든 승강장에 일반화하지 않는다.
 
-사진의 촬영 시점과 방향이 다르므로 아래 특징을 현재 모든 승강장에 일반화하지 않는다.
-
-- [성수](https://commons.wikimedia.org/wiki/File:Seoul-metro-211-Seongsu-station-platform-20181122-100608.jpg)와 [옥수](https://commons.wikimedia.org/wiki/File:3호선_옥수역_승강장.JPG): 실사에는 곡면 지붕과 원형 기둥이 보인다. 현재 Metal 화면은 평지붕과 사각 기둥이다. [동작](https://commons.wikimedia.org/wiki/File:20250721_4호선_동작역_승강장.jpg)도 천장 설비가 단순하다.
+- [성수](https://commons.wikimedia.org/wiki/File:Seoul-metro-211-Seongsu-station-platform-20181122-100608.jpg)와 [옥수](https://commons.wikimedia.org/wiki/File:3호선_옥수역_승강장.JPG): 사진에는 곡면 지붕과 원형 기둥이 보이지만 당시 화면에는 평지붕과 사각 기둥이 있었다. [동작](https://commons.wikimedia.org/wiki/File:20250721_4호선_동작역_승강장.jpg)도 천장 설비가 단순했다.
 - [자양](https://commons.wikimedia.org/wiki/File:Seoul-metro-728-Ttukseom-resort-station-platform-20181123-103934.jpg): 전용 지붕과 원형 기둥은 있으나 노출된 철골 트러스가 단순화됐다.
 - [여의나루](https://commons.wikimedia.org/wiki/File:Seoul-metro-527-Yeouinaru-station-platform-20180915-141340.jpg), [복정](https://commons.wikimedia.org/wiki/File:820_Bokjeong_Platform.JPG), [선유도](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-912-Seonyudo-station-platform-20180914-155830.jpg): 사진의 원형 기둥과 역마다 다른 마감이 공통 사각 기둥에 반영되지 않았다.
 - [사리](https://commons.wikimedia.org/wiki/File:20200917_사리역_승강장.jpg): 사진의 녹색 원형 기둥, 곡선 철골 보와 개방형 난간이 지상역 공통 구조와 다르다.
+
+## 1차 검토 후 반영한 8개 역
+
+- 성수(2호선 본선·성수지선)와 옥수(3호선): 곡면 채광 지붕과 각각 금속색·적색 원형 기둥을 적용했다. 경의중앙선 옥수에는 적용하지 않았다.
+- 동작(4호선)과 자양(7호선): 동작에는 경사진 철골 보와 노출 배관을, 자양에는 지붕 아래 격자형 철골 트러스를 추가했다.
+- 여의나루(5호선), 복정(8호선), 선유도(9호선): 원형 기둥의 마감을 역별로 구분하고 복정의 승강장 안전문과 선유도의 천장·조명을 바꿨다.
+- 사리(수인분당선): 녹색 원형 기둥과 곡선 보, 바깥이 보이는 난간을 적용했다.
+
+치수와 채광량, 마모 정도는 사진을 바탕으로 추정했다. [주야간 검사 스크립트](../native/metal/scripts/check-station-details.sh)는 이 8개 역을 지선·급행까지 포함해 11개 계통에서 11시와 22시에 촬영한다. 선유도를 통과하는 9호선 급행만 진입 전 전방 시점을 쓴다.
