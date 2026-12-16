@@ -3,6 +3,11 @@ use super::{
 };
 use glam::Vec3;
 use std::sync::OnceLock;
+mod ceiling;
+mod paving;
+mod screens;
+mod stairs;
+mod wall;
 
 type BoxPart = ([f32; 3], [f32; 3], u32);
 type Sweep = (f32, f32, Vec<[f32; 2]>, u32);
@@ -38,10 +43,15 @@ pub(super) fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
         }
     }
     platform_bays(m, route, stop);
+    paving::paving(m, route, stop);
+    wall::furnishings(m, route, stop);
+    ceiling::ceiling(m, route, stop);
+    screens::screens(m, route, stop);
+    stairs::stairwell(m, route, stop);
 }
 
-// Hnygunist03/04 on Wikimedia Commons: a folded metal soffit, dark skirting
-// and red call points on the tiled side. Use the exporter's 5 m pier grid,
+// Hnygunist03/04 on Wikimedia Commons: a folded metal soffit and dark
+// skirting on the older side. Use the exporter's 5 m pier grid,
 // not the rounded route grid used for the common station furniture.
 fn platform_bays(m: &mut Mesh, route: &Route, stop: &Stop) {
     let dir = route.dir as f32;
@@ -61,6 +71,36 @@ fn platform_bays(m: &mut Mesh, route: &Route, stop: &Stop) {
             let panel = |m: &mut Mesh, l, r, y, c| level(m, a, b, x(l), x(r), y, c);
             let fascia =
                 |m: &mut Mesh, inset, y, h, c| strip(m, a, b, x(inset), x(inset), y, y, 0., h, c);
+
+            if side == -dir {
+                // The finished outer platform is narrower than the structural
+                // envelope. Continuous masonry, not free-standing columns.
+                let south = (d + 2.5) * dir;
+                if !(-55.0..-45.0).contains(&south) {
+                    fascia(m, 4.34, 1.13, 4.98, 0x46fff2ca);
+                    fascia(m, 4.319, 1.13, 0.085, 0x373037);
+                    fascia(m, 4.316, 1.215, 0.009, 0x655758);
+                }
+                panel(m, 0.21, 4.34, 1.135, 0x47e2d8ca);
+                if (-60.0..-55.0).contains(&south) {
+                    let crossing = sample(-55.62 * dir);
+                    let far = sample(-55.07 * dir);
+                    for (l, r) in [(1.02, 1.69), (2.82, 3.36)] {
+                        level(m, crossing, far, x(l), x(r), 1.153, 0x48b09158);
+                    }
+                    level(
+                        m,
+                        sample(-55.43 * dir),
+                        sample(-55.31 * dir),
+                        x(1.69),
+                        x(2.82),
+                        1.153,
+                        0x48ad8553,
+                    );
+                }
+                panel(m, 0.62, 0.93, 1.155, 0x48e3c27c);
+                continue;
+            }
 
             // Fold up either side of the shared lamp at inset 1.76. The
             // outer tray continues past the stairs, but not over the hole
@@ -104,25 +144,6 @@ fn platform_bays(m: &mut Mesh, route: &Route, stop: &Stop) {
                     GRANITE | 0xede9dc,
                 );
                 block(m, a, [x(5.8), 1.24, 0.], [0.15, 0.22, 0.48], 0x454746);
-            }
-            if side == -dir && bay % 8 == 4 {
-                // East only: an inset call panel, indicator and conduit.
-                block(m, a, [x(5.92), 2.18, 0.67], [0.2, 2.1, 0.62], STEEL);
-                block(m, a, [x(5.97), 4.48, 0.67], [0.08, 2.62, 0.055], STEEL);
-                block(
-                    m,
-                    a,
-                    [x(5.91), 3.68, 0.67],
-                    [0.2, 0.31, 0.32],
-                    LIT | 0xe03337,
-                );
-                let face = |m: &mut Mesh, inset, y: f32, w: f32, h: f32, c| {
-                    let p = |u, v| a.at(x(inset), y + v, 0.67 + u);
-                    m.quad(p(-w, -h), p(w, -h), p(w, h), p(-w, h), c);
-                };
-                face(m, 5.806, 2.47, 0.24, 0.585, 0xa82c30);
-                face(m, 5.792, 2.67, 0.16, 0.045, 0x332f31);
-                face(m, 5.792, 2.88, 0.04, 0.03, LIT | 0x6cef97);
             }
         }
         a = b;

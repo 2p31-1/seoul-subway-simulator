@@ -2,13 +2,13 @@ mod announcement;
 mod ato;
 mod audio;
 mod coach;
+mod fonts;
 mod hud;
 mod mesh;
 mod render;
 mod route;
 mod scenery;
 mod sim;
-pub use hud::font;
 pub use mesh::Mesh;
 pub use route::{Frame, Route, Stop};
 pub use sim::{Drive, View};
@@ -43,6 +43,7 @@ pub fn data_path(name: &str) -> std::path::PathBuf {
 }
 
 mod app;
+use glam::Vec3;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -56,6 +57,57 @@ fn parse_time(text: &str) -> Option<u16> {
     (h < 24 && m < 60).then_some(h * 60 + m)
 }
 
+fn parse_point(arg: &str, text: &str) -> Result<Vec3, String> {
+    let mut parts = text.split(',');
+    let mut xyz = [0.; 3];
+    for component in &mut xyz {
+        *component = parts
+            .next()
+            .and_then(|s| s.trim().parse::<f32>().ok())
+            .filter(|x| x.is_finite())
+            .ok_or_else(|| format!("{arg} X,Y,Z 형식 오류"))?;
+    }
+    if parts.next().is_some() {
+        return Err(format!("{arg} X,Y,Z 형식 오류"));
+    }
+    let point = Vec3::from_array(xyz);
+    // Keep the renderer's four-metre sample indices inside signed i32 range.
+    if point.abs().max_element() > 1e9 {
+        return Err(format!("{arg} 월드 좌표 범위 초과"));
+    }
+    Ok(point)
+}
+
+#[derive(Default)]
+struct CaptureCamera {
+    eye: Option<Vec3>,
+    target: Option<Vec3>,
+    fov: Option<f32>,
+}
+
+impl CaptureCamera {
+    fn apply(self, drive: &mut Drive, capturing: bool) -> Result<(), String> {
+        if !capturing && (self.eye.is_some() || self.target.is_some() || self.fov.is_some()) {
+            return Err("--eye, --look-at, --fov 옵션은 --capture 전용입니다.".into());
+        }
+        if let Some(fov) = self.fov {
+            let focal = (fov.to_radians() * 0.5).tan().recip();
+            if !(0. < fov && fov < 180. && focal.is_finite() && focal > 0.) {
+                return Err("--fov 수직 시야각은 0도 초과 180도 미만이어야 합니다.".into());
+            }
+        }
+        match (self.eye, self.target) {
+            (Some(eye), Some(target)) => drive.capture_from(eye, target)?,
+            (None, None) => {}
+            _ => return Err("--eye와 --look-at을 함께 지정하세요.".into()),
+        }
+        if let Some(fov) = self.fov {
+            drive.fov = fov;
+        }
+        Ok(())
+    }
+}
+
 fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let routes = Arc::new(Route::catalog());
@@ -63,6 +115,7 @@ fn run() -> Result<(), String> {
     let mut dir = 1;
     let mut station = None;
     let mut capture = None;
+    let mut camera = CaptureCamera::default();
     let mut frames = None;
     let mut menu = false;
     let mut hidden = false;
@@ -96,6 +149,9 @@ fn run() -> Result<(), String> {
             }
             "--station" => station = Some(value()?),
             "--capture" => capture = Some(PathBuf::from(value()?)),
+            "--eye" => camera.eye = Some(parse_point(&arg, &value()?)?),
+            "--look-at" => camera.target = Some(parse_point(&arg, &value()?)?),
+            "--fov" => camera.fov = Some(number()? as f32),
             "--frames" => frames = Some(value()?.parse::<u64>().map_err(|_| "--frames 형식 오류")?),
             "--offset" => offset = number()?,
             "--seconds" => seconds = number()?.clamp(0., 10800.),
@@ -109,7 +165,9 @@ fn run() -> Result<(), String> {
                     "front" => View::Front,
                     "chase" => View::Chase,
                     "drone" => View::Drone,
-                    _ => return Err("--view cab|front|chase|drone".into()),
+                    "platform" => View::Platform,
+                    "saloon" => View::Saloon,
+                    _ => return Err("--view cab|front|chase|drone|platform|saloon".into()),
                 }
             }
             "--menu" => menu = true,
@@ -136,7 +194,9 @@ fn run() -> Result<(), String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "seoul-metal [--list] [--route K3] [--direction 1|-1] [--station 옥수] [--offset m] [--speed km/h] [--notch -9..5] [--seconds n] [--view cab|front|chase|drone] [--yaw deg] [--pitch deg] [--menu] [--ato] [--time HH:MM] [--night] [--mute] [--hide-hud] [--capture file.png] [--frames n]"
+                    "seoul-metal [--list] [--route K3] [--direction 1|-1] [--station 옥수] [--offset m] [--speed km/h] [--notch -9..5] [--seconds n] [--view cab|front|chase|drone|platform|saloon] [--yaw deg] [--pitch deg] [--menu] [--ato] [--time HH:MM] [--night] [--mute] [--hide-hud] [--capture file.png [--eye X,Y,Z --look-at X,Y,Z] [--fov DEGREES]] [--frames n]\n\
+                     --eye / --look-at: 월드 좌표(m, +Y 위쪽), --view / --yaw / --pitch 대신 사용\n\
+                     --fov: 수직 시야각(기본 64도, 승강장 49도, 0도 초과 180도 미만)"
                 );
                 return Ok(());
             }
@@ -160,6 +220,7 @@ fn run() -> Result<(), String> {
     drive.position = (drive.position + offset).clamp(0., route.length as f64);
     drive.view(view);
     drive.look(yaw, pitch);
+    camera.apply(&mut drive, capture.is_some())?;
 
     drive.muted = mute;
     drive.hud = !hidden;
@@ -205,5 +266,81 @@ fn main() {
     if let Err(message) = run() {
         eprintln!("{message}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod capture_tests {
+    use super::*;
+
+    #[test]
+    fn point_requires_three_finite_components() {
+        assert_eq!(
+            parse_point("--eye", "-3, 1.65,0").unwrap(),
+            Vec3::new(-3., 1.65, 0.)
+        );
+        for text in ["1,2", "1,,3", "1,2,3,", "1,2,NaN", "inf,2,3", "1,1e12,3"] {
+            assert!(parse_point("--eye", text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn world_camera_is_fixed_and_fov_can_be_used_independently() {
+        let route = &Route::catalog()[0];
+        let mut drive = Drive::new(&route.stops[route.default_stop]);
+        let cab = drive.camera(route);
+        let zoom = CaptureCamera {
+            fov: Some(45.),
+            ..Default::default()
+        };
+        zoom.apply(&mut drive, true).unwrap();
+        assert_eq!(drive.camera(route), cab);
+        assert_eq!(drive.fov, 45.);
+
+        let eye = Vec3::new(-4., 2., 8.);
+        let camera = CaptureCamera {
+            eye: Some(eye),
+            target: Some(eye + Vec3::new(3., -4., 0.)),
+            fov: Some(55.),
+        };
+        camera.apply(&mut drive, true).unwrap();
+        drive.position += 30.;
+        drive.look(1., 0.5);
+        let (p, direction, up) = drive.camera(route);
+        assert_eq!(p, eye);
+        assert!(direction.abs_diff_eq(Vec3::new(0.6, -0.8, 0.), 1e-6));
+        assert_eq!(up, Vec3::Y);
+        assert_eq!(drive.view, View::Drone);
+        assert_eq!(drive.fov, 55.);
+    }
+
+    #[test]
+    fn reject_live_overrides_and_invalid_capture_geometry() {
+        let route = &Route::catalog()[0];
+        let mut drive = Drive::new(&route.stops[route.default_stop]);
+        let pose = |eye, target| CaptureCamera {
+            eye,
+            target,
+            fov: None,
+        };
+        let zoom = |fov| CaptureCamera {
+            fov: Some(fov),
+            ..Default::default()
+        };
+        let eye = Some(Vec3::ZERO);
+        let target = Some(Vec3::X);
+        assert!(pose(eye, target).apply(&mut drive, false).is_err());
+        assert!(zoom(60.).apply(&mut drive, false).is_err());
+        for camera in [
+            pose(eye, None),
+            pose(None, target),
+            pose(eye, eye),
+            pose(eye, Some(Vec3::Y)),
+        ] {
+            assert!(camera.apply(&mut drive, true).is_err());
+        }
+        for fov in [-1., 0., 180., 181., f32::NAN, f32::INFINITY] {
+            assert!(zoom(fov).apply(&mut drive, true).is_err());
+        }
     }
 }

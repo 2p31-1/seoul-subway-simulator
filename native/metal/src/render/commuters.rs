@@ -1,4 +1,4 @@
-use super::{Drive, Mat4, Mesh, Route, Shape, Vec3, Vertex, g};
+use super::{Drive, Mat4, Mesh, Route, Shape, Vec3, Vertex, View, g};
 use std::ops::Range;
 
 const OUTFITS: usize = 10;
@@ -71,24 +71,56 @@ fn density(clock: f64) -> f32 {
     0.3 + 0.3 * window(6., 22.) + 0.4 * (window(7., 10.) + window(17., 20.))
 }
 
-// One slot per side between consecutive door centres. On wider bays
-// some partners share the previous bay, leaving loose clusters and gaps.
-fn spot(i: usize, seed: u32, doors: usize, pitch: f32) -> (f32, f32) {
-    let bay = i / 2 + 1;
-    let centre = (bay as f32 - doors as f32 * 0.5) * pitch;
-    let room = (pitch * 0.5 - 1.4).clamp(0., 1.05);
-    let along = if room < 0.5 {
-        centre + (random(seed, 1) * 2. - 1.) * room
-    } else {
-        let offset = 0.47 + random(seed, 1) * (room - 0.47);
-        if bay.is_multiple_of(2) && random(seed, 2) < 0.55 {
-            centre - pitch + offset
-        } else {
-            centre - offset
-        }
+// Flatten the door grid so the last door and the next car's first door
+// bound a bay just like any two doors within a car.
+fn spots(route: &Route, station: u32) -> impl Iterator<Item = (usize, f32, f32)> {
+    let doors = crate::coach::door_centres(&route.code);
+    let door = move |i: usize| {
+        let car = (i / doors.len()) as f32 - (route.cars - 1) as f32 * 0.5;
+        route.car_length * (car + doors[i % doors.len()] / 20.)
     };
-    // Between the PSD at 1.77 m and the column line at 4.98 m.
-    (along, 2.75 + random(seed, 3) * 0.8)
+    // Keep the peak population even on stock with fewer, wider bays.
+    let per_car = doors.len().max(if route.car_length >= 19. { 4 } else { 3 });
+    let slots = (route.cars * per_car).saturating_sub(1);
+    let bays = (route.cars * doors.len()).saturating_sub(1);
+    (0..SLOTS.min(2 * slots)).filter_map(move |i| {
+        let seed = station + i as u32;
+        let slot = i / 2;
+        let mut bay = slot * bays / slots;
+        // Occasionally pair up in the preceding bay, but only if both
+        // riders fit on opposite halves of that same safe interval.
+        let pair = bays == slots
+            && bay % 2 == 1
+            && random(seed, 2) < 0.55
+            && door(bay) - door(bay - 1) >= 3.81;
+        if pair {
+            bay -= 1;
+        }
+        let (a, b) = (door(bay), door(bay + 1));
+        let room = ((b - a) * 0.5 - 1.4).min(1.05);
+        if room < 0. {
+            return None;
+        }
+        let offset = if bays < slots {
+            // Invert the slot-to-bay mapping. Even the widest express
+            // bays can have three riders; jitter the group as a unit.
+            let first = (bay * slots).div_ceil(bays);
+            let end = ((bay + 1) * slots).div_ceil(bays);
+            let half = (end - first - 1) as f32 * 0.5;
+            if room < half {
+                return None;
+            }
+            let jitter = random(station + (2 * first + i % 2) as u32, 1) * 2. - 1.;
+            (slot - first) as f32 - half + jitter * (room - half)
+        } else if room < 0.5 {
+            (random(seed, 1) * 2. - 1.) * room
+        } else {
+            let distance = 0.47 + random(seed, 1) * (room - 0.47);
+            if pair { distance } else { -distance }
+        };
+        // Between the PSD at 1.77 m and the column line at 4.98 m.
+        Some((i, (a + b) * 0.5 + offset, 2.75 + random(seed, 3) * 0.8))
+    })
 }
 
 fn waiting(route: &Route, drive: &Drive) -> [Vec<Mat4>; OUTFITS * 2] {
@@ -109,9 +141,7 @@ fn waiting(route: &Route, drive: &Drive) -> [Vec<Mat4>; OUTFITS * 2] {
         return groups;
     }
     let floor = if route.car_length < 17. { 1.03 } else { 1.13 };
-    let per_car = if route.car_length >= 19. { 4 } else { 3 };
-    let pitch = route.car_length / per_car as f32;
-    let doors = route.cars * per_car;
+    let camera = matches!(drive.view, View::Platform | View::Drone).then(|| drive.camera(route).0);
     let campus = route.code == "K2" && stop.code == "209";
     let station = route
         .code
@@ -120,12 +150,11 @@ fn waiting(route: &Route, drive: &Drive) -> [Vec<Mat4>; OUTFITS * 2] {
         .fold(0u32, |h, b| (h ^ b as u32).wrapping_mul(16777619))
         & 0x7fff_ffff;
     let density = density(drive.clock) * (0.74 + random(station, 10) * 0.26);
-    for i in 0..SLOTS.min(2 * doors.saturating_sub(1)) {
+    for (i, along, depth) in spots(route, station) {
         let seed = station + i as u32;
         if random(seed, 4) >= density {
             continue;
         }
-        let (along, depth) = spot(i, seed, doors, pitch);
         if (campus && along.abs() < 10.)
             || along.abs() > stop.length * 0.5 - 3.
             || (stop.d + along - eye).abs() > 125.
@@ -145,6 +174,10 @@ fn waiting(route: &Route, drive: &Drive) -> [Vec<Mat4>; OUTFITS * 2] {
         let right = f.up.cross(forward);
         let height = 0.93 + random(seed, 6) * 0.145;
         let pos = f.at(x, floor, 0.);
+        // Keep the foreground clear in platform views and fixed photo captures.
+        if camera.is_some_and(|eye| (pos - eye).with_y(0.).length_squared() < 8. * 8.) {
+            continue;
+        }
         let basis = Mat4::from_cols(
             right.extend(0.),
             f.up.extend(0.),
@@ -218,21 +251,43 @@ impl Crowd {
 mod tests {
     use super::*;
 
+    fn door_clearance(route: &Route, along: f32) -> f32 {
+        let mut clearance = f32::INFINITY;
+        for car in 0..route.cars {
+            let centre = (car as f32 + 0.5 - route.cars as f32 * 0.5) * route.car_length;
+            for z in crate::coach::door_centres(&route.code) {
+                let door = centre + z * route.car_length / 20.;
+                clearance = clearance.min((along - door).abs());
+            }
+        }
+        clearance
+    }
+
     #[test]
     fn slots_leave_room_for_people_doors_and_columns() {
         let mut pairs = 0;
-        for i in 0..78 {
-            let (along, depth) = spot(i, i as u32, 40, 5.);
-            assert!(along.abs() < 100.);
-            assert!((along.rem_euclid(5.) - 2.5).abs() > 1.4);
-            assert!(depth - 1.77 > 0.9 && 4.98 - depth > 1.3);
-            for j in (i % 2..i).step_by(2) {
-                let gap = (along - spot(j, j as u32, 40, 5.).0).abs();
-                assert!(gap > 0.9);
-                pairs += usize::from(gap < 2.);
+        for route in Route::catalog() {
+            let slots: Vec<_> = spots(&route, 0).collect();
+            let per_car = if route.car_length >= 19. { 4 } else { 3 };
+            assert!(
+                slots.len() >= SLOTS.min(2 * (route.cars * per_car - 1)),
+                "{}",
+                route.code
+            );
+            for (n, &(i, along, depth)) in slots.iter().enumerate() {
+                assert!(along.abs() < route.cars as f32 * route.car_length * 0.5);
+                assert!(door_clearance(&route, along) > 1.399);
+                assert!(depth - 1.77 > 0.9 && 4.98 - depth > 1.3);
+                for &(j, other, _) in &slots[..n] {
+                    if i % 2 == j % 2 {
+                        let gap = (along - other).abs();
+                        assert!(gap > 0.9);
+                        pairs += usize::from(gap < 2.);
+                    }
+                }
             }
         }
-        assert!((5..35).contains(&pairs));
+        assert!(pairs > 5);
     }
 
     #[test]
@@ -268,8 +323,11 @@ mod tests {
                 );
                 covered += 1;
                 let floor = if route.car_length < 17. { 1.03 } else { 1.13 };
-                let pitch = route.car_length / if route.car_length >= 19. { 4. } else { 3. };
-                let half_train = route.cars as f32 * route.car_length * 0.5;
+                drive.view(View::Platform);
+                let eye = drive.camera(&route).0;
+                for body in waiting(&route, &drive).iter().step_by(2).flatten() {
+                    assert!((body.w_axis.truncate() - eye).with_y(0.).length() >= 8.);
+                }
                 for body in groups.iter().step_by(2).flatten() {
                     let p = body.w_axis.truncate();
                     // Recover longitudinal position on curved platforms.
@@ -289,13 +347,8 @@ mod tests {
                     );
                     assert!(((p - f.p).dot(f.up) - floor).abs() < 0.03);
                     assert!((d - stop.d).abs() < stop.length * 0.5 - 2.5);
-                    let door_gap = (d - stop.d + half_train).rem_euclid(pitch) - pitch * 0.5;
-                    assert!(
-                        door_gap.abs() > 1.3,
-                        "{} {} {door_gap}",
-                        route.code,
-                        stop.code
-                    );
+                    let door_gap = door_clearance(&route, d - stop.d);
+                    assert!(door_gap > 1.3, "{} {} {door_gap}", route.code, stop.code);
                 }
             }
         }

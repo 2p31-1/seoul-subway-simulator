@@ -2,6 +2,9 @@ use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 
 pub const GLASS: u32 = 0x43000000;
+pub const PLATFORM_GLASS: u32 = 77 << 24;
+pub const TRAIN_GLASS: u32 = 79 << 24;
+pub const INTERIOR: u32 = 80 << 24;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -19,6 +22,12 @@ pub struct Mesh {
 }
 
 impl Mesh {
+    pub fn interior_from(&mut self, start: usize) {
+        for v in &mut self.vertices[start..] {
+            debug_assert!(v.color >> 24 <= 3);
+            v.color |= INTERIOR;
+        }
+    }
     pub fn quad(&mut self, a: Vec3, b: Vec3, c: Vec3, d: Vec3, color: u32) {
         self.tinted_quad([a, b, c, d], [color; 4])
     }
@@ -33,7 +42,7 @@ impl Mesh {
                 normal,
                 color,
             }));
-        let indices = if colors[0] & 0xff000000 == GLASS {
+        let indices = if matches!(colors[0] & 0xff000000, GLASS | PLATFORM_GLASS | TRAIN_GLASS) {
             &mut self.glazing
         } else {
             &mut self.indices

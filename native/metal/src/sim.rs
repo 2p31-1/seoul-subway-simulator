@@ -7,6 +7,8 @@ pub enum View {
     Front,
     Chase,
     Drone,
+    Platform,
+    Saloon,
 }
 impl View {
     pub fn title(self) -> &'static str {
@@ -15,6 +17,8 @@ impl View {
             Self::Front => "전방",
             Self::Chase => "외부",
             Self::Drone => "드론",
+            Self::Platform => "승강장",
+            Self::Saloon => "객실",
         }
     }
 }
@@ -28,6 +32,7 @@ pub fn model(f: Frame, scale: f32) -> Mat4 {
 }
 
 pub const STOP_TOLERANCE: f64 = 1.25;
+pub const SALOON_EYE: Vec3 = Vec3::new(0.25, 2.65, -4.7);
 const BUZZER: f64 = 0.8;
 const DWELL: f64 = 8.5;
 
@@ -62,6 +67,7 @@ pub struct Drive {
     pub pitch: f32,
     pub height: f32,
     pub fov: f32,
+    capture_pose: Option<(Vec3, Vec3)>,
     pub fps: Option<f32>,
     pub hud: bool,
     pub menu: bool,
@@ -98,6 +104,7 @@ impl Drive {
             pitch: 0.,
             height: 0.,
             fov: 64.,
+            capture_pose: None,
             fps: None,
             hud: true,
             menu: false,
@@ -139,11 +146,12 @@ impl Drive {
         }
     }
     pub fn view(&mut self, view: View) {
+        self.capture_pose = None;
         self.cursor_target = None;
         self.view = view;
         self.yaw = 0.;
         self.pitch = 0.;
-        self.fov = 64.;
+        self.fov = if view == View::Platform { 49. } else { 64. };
         self.seat = 0.;
         self.height = 0.;
     }
@@ -351,7 +359,82 @@ impl Drive {
     pub fn lead(&self, r: &Route) -> f32 {
         self.position as f32 + (r.cars as f32 - 1.) * 0.5 * r.car_length
     }
+    pub fn capture_from(&mut self, eye: Vec3, target: Vec3) -> Result<(), String> {
+        let direction = (target - eye)
+            .try_normalize()
+            .ok_or("--eye와 --look-at은 서로 다른 유효한 좌표여야 합니다.")?;
+        if direction.cross(Vec3::Y).try_normalize().is_none() {
+            return Err("--eye와 --look-at의 X 또는 Z 좌표가 달라야 합니다.".into());
+        }
+        // Use exterior train geometry, not the cab instruments or hidden front car.
+        self.view(View::Drone);
+        self.capture_pose = Some((eye, direction));
+        Ok(())
+    }
+    // Fixed photo cameras can be kilometres from the train. Only an
+    // offscreen capture needs a search along the route, never a live frame.
+    pub fn capture_distance(&self, r: &Route) -> Option<f32> {
+        let (eye, _) = self.capture_pose?;
+        (0..=r.length.ceil() as u32)
+            .step_by(4)
+            .map(|d| (d as f32, r.sample(d as f32).p.distance_squared(eye)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(d, _)| d)
+    }
+    fn hanyang_anchors(r: &Route, stop: &Stop) -> (Vec3, Vec3) {
+        if r.dir == -1 {
+            return (
+                Vec3::new(5800.98, 25.19, 1073.00),
+                Vec3::new(5811.93, 20.26, 1113.00),
+            );
+        }
+        // The exports aren't parallel. Projecting the -1 photo anchors onto
+        // (right, up, -forward) at stop.d + 66.5 gives these east/up/south
+        // offsets. In +1 the east rail is at -gap and east is left.
+        let frame = r.sample(stop.d - 66.5);
+        let at = |east, up, south| frame.at(-frame.gap - east, up, south);
+        (at(3.2802515, 2.71, -0.80209), at(8.75139, -2.22, 40.3072))
+    }
+    fn platform_camera(&self, r: &Route, stop: &Stop) -> (Vec3, Vec3, Vec3) {
+        let (eye, target) = if r.code == "K2" && stop.code == "209" {
+            Self::hanyang_anchors(r, stop)
+        } else {
+            // Match scenery::station's platform side; stay between the
+            // screen doors and columns, including on narrow island decks.
+            let centre = r.sample(stop.d);
+            let island = stop.side == centre.side && centre.gap >= 6.;
+            let side = if island || centre.gap < 2. {
+                stop.side
+            } else {
+                -centre.side
+            };
+            let frame = r.sample(stop.d - stop.length * 0.3);
+            let x = side * if island { 2.3 } else { 4.05 };
+            (frame.at(x, 2.71, 0.), frame.at(0., 1.65, 18.))
+        };
+        let direction = (target - eye).normalize();
+        let forward = direction.with_y(0.).normalize();
+        let right = forward.cross(Vec3::Y);
+        let (sy, cy) = self.yaw.sin_cos();
+        let (sp, cp) = (direction.y.asin() + self.pitch).sin_cos();
+        (
+            eye + Vec3::Y * self.height,
+            (forward * cy + right * sy) * cp + Vec3::Y * sp,
+            Vec3::Y,
+        )
+    }
     pub fn camera(&self, r: &Route) -> (Vec3, Vec3, Vec3) {
+        if let Some((eye, direction)) = self.capture_pose {
+            return (eye, direction, Vec3::Y);
+        }
+        if self.view == View::Platform
+            && let Some(stop) = r
+                .stops
+                .iter()
+                .find(|s| s.serve && (s.d - self.position as f32).abs() <= s.length * 0.5)
+        {
+            return self.platform_camera(r, stop);
+        }
         let f = r.sample(self.lead(r));
         let scale = r.car_length / 20.;
         // The normal outside cameras sit beyond the tunnel walls. Use the
@@ -368,17 +451,23 @@ impl Drive {
                 self.yaw,
                 self.pitch - 0.157,
             ),
+            View::Saloon => (
+                model(f, scale).transform_point3(SALOON_EYE * crate::coach::body_scale(&r.code))
+                    + f.up * self.height,
+                self.yaw + std::f32::consts::PI,
+                self.pitch,
+            ),
             View::Front => (
                 f.at(0., 2.65 + self.height, 10. * scale + 0.15),
                 self.yaw,
                 self.pitch - 0.044,
             ),
-            View::Chase if bore || platform => (
+            View::Chase | View::Platform if bore || platform => (
                 f.at(1.3, 2.74 + self.height, 10. * scale + 7.8),
                 self.yaw - 2.976,
                 self.pitch - 0.079,
             ),
-            View::Chase => (
+            View::Chase | View::Platform => (
                 f.at(8., 4.7 + self.height, 23.),
                 self.yaw - 2.78,
                 self.pitch - 0.14,
@@ -397,5 +486,79 @@ impl Drive {
         let (sy, cy) = yaw.sin_cos();
         let (sp, cp) = pitch.sin_cos();
         (p, (f.f * cy + f.r * sy) * cp + f.up * sp, f.up)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saloon_faces_rear_from_the_front_half_of_the_lead_car() {
+        for r in Route::catalog() {
+            let mut drive = Drive::new(&r.stops[r.default_stop]);
+            drive.view(View::Saloon);
+            let f = r.sample(drive.lead(&r));
+            let body = crate::coach::body_scale(&r.code);
+            let pose = drive.camera(&r);
+            let (eye, forward, up) = pose;
+            let expected = f.at(0.25 * body.x, 2.65 * body.y, 4.7 * r.car_length / 20.);
+            assert!(eye.distance(expected) < 0.01, "{}", r.code);
+            assert!(forward.distance(-f.f) < 1e-6);
+            assert_eq!(up, f.up);
+
+            drive.look(0.3, 0.2);
+            drive.move_eye(0.1, false);
+            let (raised, turned, _) = drive.camera(&r);
+            assert!(raised.distance(eye + up * 0.1) < 0.01);
+            assert!(turned.dot(f.r) < 0. && turned.dot(up) > 0.);
+            drive.view(drive.view);
+            assert_eq!(drive.camera(&r), pose);
+        }
+    }
+
+    #[test]
+    fn hanyang_platform_faces_south_in_both_directions() {
+        let routes = Route::catalog();
+        let local_pose = |dir| {
+            let r = routes
+                .iter()
+                .find(|r| r.code == "K2" && r.dir == dir)
+                .unwrap();
+            let stop = r.stops.iter().find(|s| s.code == "209").unwrap();
+            let mut drive = Drive::new(stop);
+            drive.view(View::Platform);
+            let pose = drive.camera(r);
+            let (eye, forward, up) = pose;
+            let (anchor, target) = Drive::hanyang_anchors(r, stop);
+            assert_eq!(eye, anchor);
+            if dir == -1 {
+                assert_eq!(eye, Vec3::new(5800.98, 25.19, 1073.));
+                assert_eq!(target, Vec3::new(5811.93, 20.26, 1113.));
+            }
+            assert!(forward.distance((target - eye).normalize()) < 1e-6);
+            assert_eq!(up, Vec3::Y);
+            drive.position += 15.;
+            assert_eq!(drive.camera(r), pose);
+            drive.look(0.3, 0.2);
+            drive.fov = 30.;
+            let (_, turned, _) = drive.camera(r);
+            assert!(turned.x < forward.x && turned.y > forward.y);
+            drive.view(drive.view);
+            assert_eq!(drive.camera(r), pose);
+            assert_eq!(drive.fov, 49.);
+
+            // Match the east platform's paving and screen doors.
+            let sign = dir as f32;
+            let f = r.sample(stop.d - 66.5 * sign);
+            let rail = f.at(if dir == 1 { -3.86 } else { 0. }, 0., 0.);
+            let local = |v: Vec3| Vec3::new(-sign * v.dot(f.r), v.dot(f.up), sign * v.dot(f.f));
+            (local(eye - rail), local(target - rail), local(forward))
+        };
+        let (eye, target, forward) = local_pose(-1);
+        let (other_eye, other_target, other_forward) = local_pose(1);
+        assert!(eye.distance(other_eye) < 0.001);
+        assert!(target.distance(other_target) < 0.001);
+        assert!(forward.distance(other_forward) < 0.00002);
     }
 }

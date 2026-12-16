@@ -21,3 +21,4 @@ outputs/
 .DS_Store
 Thumbs.db
 .codegraph/
+/.agent-monitor/

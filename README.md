@@ -13,11 +13,11 @@
 | [방학 → 도봉](https://2p31-1.github.io/seoul-subway-simulator/?route=K1&station=방학&dir=-1) | [소사 → 역곡](https://2p31-1.github.io/seoul-subway-simulator/?route=K1&station=소사&dir=-1) |
 | --- | --- |
 | ![창이 있는 양측 방음벽](docs/images/seoul/banghak.jpg) | ![경인선 방음벽과 복복선](docs/images/seoul/sosa.jpg) |
-| [연천 → 전곡](https://2p31-1.github.io/seoul-subway-simulator/?route=K1&station=연천) · [변경 전](docs/images/seoul/yeoncheon-before.jpg) | [용산 → 노량진](https://2p31-1.github.io/seoul-subway-simulator/?route=K1&station=용산) · [변경 전](docs/images/seoul/noryangjin-before.jpg) |
+| [연천 → 전곡](https://2p31-1.github.io/seoul-subway-simulator/?route=K1&station=연천) | [용산 → 노량진](https://2p31-1.github.io/seoul-subway-simulator/?route=K1&station=용산) |
 | ![경원선 전철주와 수목](docs/images/seoul/yeoncheon.jpg) | ![노량진 선상역사](docs/images/seoul/noryangjin.jpg) |
 | ![도봉 접근 운전실](docs/images/seoul/dobong-cab.jpg) | ![야간 한강철교 북단](docs/images/seoul/night-han.jpg) |
 
-같은 시점에서 비교할 수 있도록 Chrome에서 위치를 고정해 촬영했습니다. 1호선과 경의중앙선·수인분당선·공항철도 등 52개 역 사이 구간에 방음벽 위치를 지정했습니다. 영상과 지도에서 확인한 진행 방향을 기준으로 양쪽과 한쪽을 구분했으며, 시종점과 높이는 추정치입니다. 노량진역은 선상역사를 용산 쪽에 두고 완행과 경인 급행 승강장을 구분했습니다.
+Chrome에서 위치를 고정해 촬영했습니다. 1호선과 경의중앙선·수인분당선·공항철도 등 52개 역 사이 구간에 방음벽 위치를 지정했습니다. 영상과 지도에서 확인한 진행 방향을 기준으로 양쪽과 한쪽을 구분했으며, 시종점과 높이는 추정치입니다. 노량진역은 선상역사를 용산 쪽에 두고 완행과 경인 급행 승강장을 구분했습니다.
 
 ### 노량진역에서 보는 선로
 
@@ -106,9 +106,25 @@ open native/desktop/build/release/SeoulSubway.app
 
 두 앱은 로컬 실행용으로 임시 서명하며 Apple 공증은 포함하지 않습니다. Metal 앱은 Apple GPU에서 wgpu의 Metal 백엔드를 사용합니다. 브라우저와 WebKit의 WebGL 2 가속 방식은 기기와 브라우저가 결정합니다. [MetalFX](https://developer.apple.com/documentation/metalfx), [DLSS](https://developer.nvidia.com/rtx/dlss), 레이 트레이싱은 현재 사용하지 않습니다.
 
-**Metal 앱**은 3호선 옥수역에서 시작합니다. **Tab**으로 38개 계통과 출발역을 고르고 **V**로 운행 방향을 바꿉니다. **Enter**로 선택을 확정하고 문 닫힘 부저가 끝난 뒤 **W**로 출발하세요. 지원 계통에서는 **F**로 다음 정차역까지 자동운전합니다. **L**은 주야간 전환, **M**은 음소거, **F1**은 [Metal 전용 조작 안내](native/metal/README.md#조작)입니다. 시각표에 맞춰 주변 열차와 운전하거나 객실에 탑승하려면 웹판 또는 WebKit 앱을 이용하세요.
+**Metal 앱**은 3호선 옥수역에서 시작합니다. **Tab**으로 38개 계통과 출발역을 고르고 **V**로 운행 방향을 바꿉니다. **Enter**로 선택을 확정하고 문 닫힘 부저가 끝난 뒤 **W**로 출발하세요. 지원 계통에서는 **F**로 다음 정차역까지 자동운전합니다. **L**은 주야간 전환, **M**은 음소거, **F1**은 [Metal 전용 조작 안내](native/metal/README.md#조작)입니다. 시각표에 맞춰 주변 열차와 운전하거나 승강장에서 직접 승하차하려면 웹판 또는 WebKit 앱을 이용하세요.
 
 아래 화면은 Apple M2 Pro에서 Metal 앱의 렌더러로 캡처했습니다. 위치와 속도는 재현을 위해 지정했습니다. [비교용 캡처 실행 방법](native/metal/README.md#명령줄과-검사)
+
+![한양대역 승강장 시점](docs/images/seoul/metal/hanyang-platform.jpg)
+
+정차역에서 **6**을 누르면 승강장 시점으로 전환합니다. [전 역 검토 기록](docs/seoul-station-audit.md)의 2,088장은 38개 계통을 양방향으로 촬영한 **시뮬레이터 화면**입니다. 한양대역 등 일부 역은 실제 사진과 대조했지만, 모든 역·선로·주변 풍경을 실사와 대조한 것은 아닙니다. 여러 역이 같은 승강장 구조를 사용하며 건물 외관, 교각과 가선 위치에는 추정이 포함됩니다.
+
+**7**을 누르면 첫 번째 차량의 객실에서 진행 방향 뒤쪽을 바라봅니다. 마우스를 드래그해 출입문과 창밖을 볼 수 있습니다.
+
+경의중앙선 망우~지평과 경부선 구로~천안 구간에서는 맞은편 선로로 화물열차가 지나갑니다. 덕소나 의왕에서 출발 시각을 12:00으로 맞추고 **3**을 누르면 정차 중에도 볼 수 있습니다. 실제 운행표가 아닌 게임용 배차입니다.
+
+![덕소역에서 접근하는 컨테이너 화물열차](docs/images/seoul/metal/freight.jpg)
+
+| 2호선 측면 | 대차와 차륜 |
+| --- | --- |
+| ![2호선 열차 측면](docs/images/seoul/metal/K2-flank.jpg) | ![2호선 대차](docs/images/seoul/metal/K2-underfloor.jpg) |
+| 2호선 객실 | GTX-A 객실 |
+| ![2호선 객실과 손잡이](docs/images/seoul/metal/K2-saloon.jpg) | ![GTX-A 개별 좌석](docs/images/seoul/metal/Ko-saloon.jpg) |
 
 | 한양대역 뚝섬 방향, 도로 쪽 | 한양대역 왕십리 방향, 교정 쪽 |
 | --- | --- |
@@ -179,7 +195,7 @@ open native/desktop/build/release/SeoulSubway.app
 | **수도권 노선도** | **가양역 열차 운행도** |
 | ![노선도](docs/images/seoul/map.jpg) | ![운행도](docs/images/seoul/diagram.jpg) |
 
-위 이미지는 실제 브라우저 렌더링을 캡처했습니다. 일부는 화면 비교를 위해 시험용으로 위치와 시점을 고정했습니다. 같은 방향에서 본 한강철교의 [초기 화면](docs/images/seoul/earlier.jpg)과 [지형·교량 적용 화면](docs/images/seoul/river.jpg)도 비교할 수 있습니다.
+위 이미지는 브라우저에서 캡처했습니다. 일부는 위치와 시점을 고정해 촬영했습니다.
 
 | 312025 전두부 | 1호선 객실 |
 | --- | --- |

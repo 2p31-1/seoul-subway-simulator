@@ -13,6 +13,8 @@ struct Camera {
     sun:vec4<f32>,
     station:vec4f,
     platform:vec4f,
+    screen_plane:vec4f,
+    coach:vec4f,
 }
 @group(0) @binding(0) var<uniform> camera:Camera;
 @group(0) @binding(1) var panel:texture_2d<f32>;
@@ -26,6 +28,8 @@ struct Camera {
 @group(1) @binding(1) var shadowSampler:sampler_comparison;
 @group(1) @binding(2) var lampDepth:texture_depth_2d;
 @group(1) @binding(3) var cityDepth:texture_depth_2d;
+@group(1) @binding(4) var floorView:texture_2d<f32>;
+@group(1) @binding(5) var doorView:texture_2d<f32>;
 
 // Quad corner order follows Mesh::quad. The four crowns have asymmetric
 // transparent margins so a regular 2x2 split cuts off branches and trunks.
@@ -121,6 +125,11 @@ fn noise(p:vec2f)->f32{
     return mix(mix(hash(i),hash(i+vec2f(1.,0.)),t.x),
         mix(hash(i+vec2f(0.,1.)),hash(i+1.),t.x),t.y);
 }
+// The centres of the opal lenses are 0.61 m past the panel datum
+// in each 4.8 m bay (see scenery/hanyang/ceiling.rs).
+fn troughDistance(south:f32)->f32{
+    return abs(fract((south-.61)/4.8+.5)-.5)*4.8;
+}
 fn panorama(ray:vec3f,level:f32,indoor:f32)->vec3f{
     let sun=camera.sun.xyz;
     // Both clear-sky maps have their brightest patch around U=.60.
@@ -160,6 +169,7 @@ struct Out {
     @location(3) @interpolate(flat) flags:u32,
     @location(4) uv:vec2f,
     @location(5) @interpolate(flat) roomSeed:vec2f,
+    @location(6) coachLocal:vec4f,
 }
 @vertex fn vertex(@builtin(vertex_index) i:u32,@builtin(instance_index) instance:u32,
     @location(0) position:vec3f, @location(1) normal:vec3f, @location(2) rgba:u32,
@@ -180,6 +190,11 @@ struct Out {
     out.flags=rgba>>24u;
     out.uv=canopy_uv(i,out.flags);
     out.roomSeed=position.xz+position.y*vec2f(.37,-.67);
+    out.coachLocal=vec4f(position.xy/camera.coach.xy,position.z,f32(instance));
+    if(out.flags>=80u && out.flags<=83u){
+        out.uv=position.xz;
+        out.roomSeed=vec2f(0.,dot(right.xyz,camera.eye.xyz-center.xyz)/camera.coach.x);
+    }
     if(out.flags==6u || out.flags==7u){
         out.uv=array<vec2f,4>(vec2f(0,0),vec2f(1,0),vec2f(1,1),vec2f(0,1))[i&3u];
     }
@@ -189,11 +204,82 @@ struct Out {
     }
     return out;
 }
+struct Reflection {
+    @builtin(position) clip:vec4f,
+    @location(0) colour:vec3f,
+    @location(1) clipDistance:f32,
+}
+@vertex fn reflected(@location(0) p:vec3f,@location(2) rgba:u32,
+    @location(3) right:vec4f,@location(4) up:vec4f,@location(5) back:vec4f,@location(6) center:vec4f
+)->Reflection{
+    var point=mat3x3<f32>(right.xyz,up.xyz,back.xyz)*p+center.xyz;
+    let plane=camera.station.y+1.135;
+    var out:Reflection;
+    let height=point.y-plane;
+    out.clipDistance=height;
+    point.y=plane-height;
+    out.clip=camera.clip*vec4f(point-camera.eye.xyz,1.);
+    let flags=rgba>>24u;
+    let rgb=vec3f(f32(rgba>>16u&255u),f32(rgba>>8u&255u),f32(rgba&255u))/255.;
+    let lamp=flags==1u && height>2.8;
+    out.colour=pow(rgb,vec3f(2.2))*select(.29,4.5,lamp);
+    return out;
+}
+@vertex fn reflected_door(@location(0) p:vec3f,@location(2) rgba:u32,
+    @location(3) right:vec4f,@location(4) up:vec4f,@location(5) back:vec4f,@location(6) center:vec4f
+)->Reflection{
+    let point=mat3x3<f32>(right.xyz,up.xyz,back.xyz)*p+center.xyz;
+    let plane=camera.screen_plane;
+    var out:Reflection;
+    let distance=dot(point-camera.station.xyz,plane.xyz)+plane.w;
+    out.clipDistance=distance-.12;
+    out.clip=camera.clip*vec4f((point-camera.eye.xyz)-2.*plane.xyz*distance,1.);
+    let flags=rgba>>24u;
+    let rgb=vec3f(f32(rgba>>16u&255u),f32(rgba>>8u&255u),f32(rgba&255u))/255.;
+    // The coated side facing the aisle sees the lit face of the trim;
+    // unlit masonry recedes behind the overhead signs in the glass.
+    let yellowPaper=flags==76u && rgb.b<.4;
+    let light=select(.15,1.45,flags==1u);
+    if(flags==70u){
+        let height=point.y-camera.station.y;
+        let brightness=.12+.08*smoothstep(1.15,3.8,height);
+        out.colour=pow(rgb,vec3f(2.2))*brightness;
+        return out;
+    }
+    if(flags==71u || flags==72u || flags==73u){
+        // The dark panes see the lit aisle floor and its ochre safety band.
+        out.colour=pow(rgb,vec3f(2.2))*select(.25,.40,flags==72u);
+        return out;
+    }
+    if(yellowPaper){
+        out.colour=vec3f(1.65,1.48,.065);
+        return out;
+    }
+    out.colour=pow(rgb,vec3f(2.2))*select(light,.28,flags==76u && !yellowPaper);
+    return out;
+}
+@fragment fn mirror(i:Reflection)->@location(0) vec4f{
+    if(i.clipDistance<.024 || i.clipDistance>4.8){discard;}
+    return vec4f(i.colour,1.);
+}
+@fragment fn door_mirror(i:Reflection)->@location(0) vec4f{
+    if(i.clipDistance<.024){discard;}
+    return vec4f(i.colour,1.);
+}
 @fragment fn glass(o:Out)->@location(0) vec4f{
     let v=normalize(camera.eye.xyz-o.world);
     let n=normalize(o.normal);
     let r=reflect(-v,n);
     let grazing=pow(1.-saturate(abs(dot(v,n))),5.);
+    if(o.flags==79u){
+        let reflection=panorama(r,2.,camera.mode.y);
+        let pane=o.coachLocal.zy;
+        let streak=noise(pane*vec2f(55.,3.));
+        let haze=noise(pane*7.)*streak;
+        let opacity=select(.15,.70,dot(v,n)>0.)+.29*grazing;
+        let reflected=mix(vec3f(.025,.034,.04),reflection,.16+.2*grazing);
+        return vec4f(.045*o.tint+reflected+vec3f(.018)*haze,opacity);
+    }
     if(o.flags==68u){
         let dust=noise(o.uv*25.)*noise(o.uv*91.);
         let panel=panorama(r,4.,1.)*.57;
@@ -204,6 +290,24 @@ struct Out {
     let light=panorama(r,1.,max(camera.mode.y,inside))*camera.right.w;
     let gleam=pow(saturate(dot(r,camera.sun.xyz)),180.)*day;
     let dust=noise(o.world.xz*1.6+o.world.y*.7);
+    // Tinted safety glass facing the covered platform. Retain a faint
+    // sightline through to the opposite platform, strongest head-on.
+    let platformEye=dot(camera.eye.xyz-camera.station.xyz,camera.screen_plane.xyz)+camera.screen_plane.w;
+    if(o.flags==77u && platformEye>0. && camera.forward.w>0.){
+        let uv=o.clip.xy/vec2f(camera.forward.w,camera.up.w);
+        // Surface waviness displaces both images together; the rear
+        // image spreads further along the pane at oblique angles.
+        let sheet=vec2f(dot(o.world.xz,vec2f(camera.platform.y,-camera.platform.x)),o.world.y);
+        let ripple=vec2f(noise(sheet*vec2f(1.5,2.8)),noise(sheet*vec2f(2.2,1.8)+3.))-.5;
+        let centre=uv+ripple*(.001+.004*grazing);
+        let image=textureSampleLevel(doorView,filtered,centre,0.).rgb;
+        // Small displacement through the rear surface of laminated glass.
+        let ghost=textureSampleLevel(doorView,filtered,centre+vec2f(.0025,.001)*(1.+grazing),0.).rgb;
+        let incidence=abs(dot(v,n));
+        let transmission=smoothstep(.49,.91,incidence);
+        let tint=vec3f(.009,.006,.012)+mix(image,ghost,.36)*(.34+.97*grazing);
+        return vec4f(tint*(.76+.3*dust),mix(.98+.019*grazing,.36,transmission));
+    }
     return vec4f(light*o.tint+vec3f(gleam),.105+.59*grazing+.052*dust);
 }
 @fragment fn shade(o:Out)->@location(0) vec4f{
@@ -216,12 +320,128 @@ struct Out {
     var n=face;
     var albedo=o.tint;
     var rough=0.7;
-    let mapped=(o.flags&64u)!=0u;
+    let mapped=o.flags>=64u && o.flags<=78u;
     // World-space derivatives keep the mip level continuous across the
     // five-metre mesh segments, even when the streaming window changes.
     let dx=dpdx(o.world);
     let dy=dpdy(o.world);
-    if(mapped){
+    if(o.flags>=80u && o.flags<=83u){
+        // Coach-local lighting stays in register with the fluorescent rows
+        // during curves, tunnels and direction changes.
+        let local=o.coachLocal.xyz;
+        let x=abs(local.x);
+        let y=local.y;
+        let run=local.z;
+        let door=min(abs(abs(run)-camera.coach.z),abs(abs(run)-camera.coach.w));
+        let entrance=1.-smoothstep(.56,.99,door);
+        let wash=.52+.21*n.y;
+        let cove=.38*exp(-pow(abs(x-.6)/.32,2.));
+        let shade=1.-.79*smoothstep(.68,1.18,x)*(1.-smoothstep(1.14,1.68,y))*(1.-.8*entrance);
+        let daylight=(1.-camera.mode.x)*(1.-camera.mode.y);
+        let window=daylight*(.5+.5*cos(run*2.66))*smoothstep(.4,1.2,x);
+        let bounce=vec3f(.095,.135,.19)*window;
+        // Use interpolated coach coordinates, not world or screen space.
+        // Offset the grain per car so the dirt travels with the consist.
+        let q=vec2f(local.x+.63*y,run+.47*y)+o.coachLocal.w*vec2f(7.31,13.6);
+        let footprint=max(length(dx),length(dy));
+        let close=1.-smoothstep(.003,.022,footprint);
+        let fleck=(noise(q*165.)-.5)*close;
+        let patina=noise(q*3.7)*.65+noise(q*14.3)*.35;
+        let edge=smoothstep(1.23,1.475,x);
+        let floor=y<1.195 && abs(n.y)>.75;
+        var surface=o.tint*(.93+.13*patina+.085*fleck);
+        var polish=0.;
+        if(floor){
+            let path=1.-smoothstep(.22,.79,x+.18*(patina-.5));
+            let traffic=max(path,entrance);
+            let dust=(edge*.58+.28*smoothstep(.65,1.,x))*(1.-.78*entrance);
+            // Shoe scuffs cut across the mop direction at the doorways.
+            let grain=noise(q*vec2f(24.,4.));
+            let drag=noise(vec2f(q.x+q.y*.37,q.y)*vec2f(105.,6.));
+            let scuff=smoothstep(.73,.94,drag)*smoothstep(.46,.79,grain)*close;
+            let rub=traffic*(.28+.72*patina);
+            surface=mix(surface,vec3f(.44,.43,.39),.24*rub);
+            surface*=1.-.43*dust-.44*scuff-.18*(grain-.5)+.36*fleck;
+            surface*=mix(vec3f(1.),vec3f(.93,.82,.68),dust);
+            polish=rub;
+        }else if(y<3.12){
+            let lower=1.-smoothstep(1.17,1.58,y);
+            let kick=lower*(.28+.72*patina)*edge;
+            let drip=noise(vec2f(run*58.,y*3.2));
+            let sill=exp(-pow(abs(y-1.93)/.065,2.))*edge;
+            surface*=1.-.41*kick-.22*sill*drip;
+            surface=mix(surface,vec3f(.29,.25,.18),.12*kick);
+            if(x>.91 && y>1.45 && y<2.03 && entrance<.15){
+                surface*=1.+.18*fleck;
+            }
+        }
+        var cabin=surface*(vec3f(.93,.97,1.)*(wash+cove)*shade+bounce);
+        if((o.flags&1u)!=0u){cabin=o.tint*3.2;}
+        if((o.flags&2u)!=0u){
+            let ray=reflect(-v,n);
+            let shine=pow(saturate(ray.y),7.);
+            let metal=pow(1.-saturate(dot(v,n)),3.);
+            cabin+=vec3f(.22,.24,.25)*shine*(.55+.45*cos(run*3.14));
+            cabin+=vec3f(.075,.09,.104)*metal*shade;
+            if(floor && ray.y>.02){
+                let hit=local.x+(local.x-o.roomSeed.y)*(3.24-y)*camera.coach.y/max(.1,camera.eye.y-o.world.y);
+                let broad=exp(-pow(abs(abs(hit)-.57)/(.53-.21*polish),2.));
+                cabin+=vec3f(.09,.105,.12)*broad*shade*(.55+polish);
+            }
+        }
+        return vec4f(cabin,1.);
+    }
+    if(o.flags==78u){
+        rough=.22;
+    }else if(o.flags==76u){
+        rough=.14;
+    }else if(o.flags==74u || o.flags==75u){
+        // Smooth printed acrylic. Its raised rim shades the upper
+        // edge of the diffuser, even when the legend is backlit.
+        rough=.26;
+    }else if(o.flags>=70u && o.flags<=73u){
+        // Hanyang: staggered glazed bricks, polished slabs and studded
+        // warning blocks, in metres in the station's local frame.
+        let axis=vec3f(camera.platform.y,0.,-camera.platform.x);
+        let right=vec3f(camera.platform.x,0.,camera.platform.y);
+        let vertical=select(right,vec3f(0.,1.,0.),o.flags==70u);
+        let q=o.world-camera.station.xyz;
+        let metres=vec2f(dot(q,axis),dot(q,vertical));
+        let pixel=max(vec2f(.0001),abs(vec2f(dot(dx,axis),dot(dx,vertical)))+abs(vec2f(dot(dy,axis),dot(dy,vertical))));
+        if(o.flags==73u){
+            rough=.12;
+            albedo*=.76+.35*noise(metres*84.);
+        }else if(o.flags==72u){
+            let radial=length(fract(metres/.06)-.5);
+            let cap=1.-smoothstep(.17,.27,radial);
+            albedo*=mix(.78,1.04,cap);
+            albedo+=vec3f(.03,.034,.079);
+            rough=.68;
+        }else{
+            let brick=o.flags==70u;
+            let size=select(vec2f(.42),vec2f(.315,.124),brick);
+            var uv=(metres-vec2f(0.,select(0.,.006,brick)))/size;
+            if(brick){uv.x+=.5*floor(uv.y);}
+            let edge=(.5-abs(fract(uv)-.5))*size;
+            let joint=1.-smoothstep(vec2f(.0022),vec2f(.0042)+pixel*.48,edge);
+            let filtered=joint*(1.-smoothstep(vec2f(.008),vec2f(.036),pixel));
+            let grout=max(filtered.x,filtered.y);
+            let variation=hash(floor(uv));
+            let fleck=noise(metres*115.)-.5;
+            if(brick){
+                // Uneven bedding and eased edges break a lamp reflection
+                // into individual glazed faces.
+                let bevel=(1.-smoothstep(vec2f(.001),vec2f(.006),edge))*sign(.5-fract(uv));
+                let tilt=vec2f(variation,hash(floor(uv)+vec2f(17.,8.)))-.5;
+                let ripple=vec2f(noise(metres*14.),noise(metres*19.+7.))-.5;
+                let bend=(bevel*.032+tilt*.024+ripple*.012+fleck*.003)*(1.-smoothstep(7.,15.,d));
+                n=normalize(face+axis*bend.x+vertical*bend.y);
+            }
+            albedo*=mix(.87,1.06,variation)*(1.-grout*select(.26,.98,brick))+
+                fleck*select(.41,.085,brick)*(1.-smoothstep(.005,.028,length(pixel)));
+            rough=select(.46,.28,brick)+variation*.08+grout*.18;
+        }
+    }else if(mapped){
         // 67 is routed to the separate glazing pipeline.
         let layer=i32(o.flags)-select(64,65,o.flags>67u);
         let horizontal=abs(n.y)>0.7;
@@ -267,6 +487,7 @@ struct Out {
         smoothstep(-.7,0.,delta.y)*(1.-smoothstep(6.55,6.85,delta.y));
     let campus=camera.platform.w!=0.;
     let enclosed=room*select(tunnel,1.,campus);
+    let eastHall=campus && across*camera.platform.w < -3.5 && delta.y<4.32;
     let lightDist=abs(across)-camera.platform.z;
     if(enclosed>0.){
         let window=select(0.,day*smoothstep(-2.,halfWidth,across*camera.platform.w),campus);
@@ -274,7 +495,55 @@ struct Out {
         let fixture=vec3f(0.62,0.68,0.66)*falloff*(.68+.32*n.y);
         let bounce=vec3f(.12,.125,.12)+vec3f(.29,.34,.39)*window;
         let contact=mix(.5,1.,smoothstep(0.,.55,halfWidth-abs(across)));
-        let interior=(fixture+bounce)*mix(1.,contact,saturate(n.y))+vec3f(.68,.61,.5)*sunlit*window;
+        var interior=(fixture+bounce)*mix(1.,contact,saturate(n.y))+vec3f(.68,.61,.5)*sunlit*window;
+        if(eastHall){
+            let crossLight=pow(.5+.5*cos((along*camera.platform.w+3.)*.654498),4.);
+            let fall=1.-smoothstep(5.6,8.,abs(across));
+            let pool=.30+.22*fall+.17*crossLight;
+            interior=vec3f(1.,1.045,1.12)*pool*(.82+.18*n.y);
+            if(o.flags==71u){
+                // Diffuse falloff from the overhead trough, including
+                // occlusion beneath the two-seat sets and wall junction.
+                let transverse=abs(across);
+                let south=along*camera.platform.w;
+                let gap=abs(fract((south+63.185)/40.+.5)-.5)*40.;
+                let underBench=(1.-smoothstep(1.52,1.98,gap))*smoothstep(6.56,7.18,transverse);
+                let bounce=mix(vec3f(1.36,1.27,1.42),vec3f(.49,.43,.29),smoothstep(4.58,7.22,transverse));
+                interior*=bounce*(1.-.9*underBench);
+                let aisle=exp(-pow(abs(transverse-4.88)/.39,2.));
+                interior+=vec3f(.32,.38,.73)*aisle;
+                // A matte perimeter along the roughened wall side.
+                let border=smoothstep(5.25,6.51,transverse);
+                interior*=mix(vec3f(1.),vec3f(1.02,.98,.84),border);
+                // Spill from the raised stair opening, occluded on the
+                // wall side by the cheek of the stair.
+                let stair=exp(-pow(abs(south+54.)/7.,2.));
+                interior*=mix(vec3f(1.),vec3f(.6,.56,.52),stair*smoothstep(5.5,7.3,transverse));
+                interior+=stair*aisle*vec3f(1.08,1.25,1.65);
+                interior*=1.-.115*smoothstep(0.,.65,n.y)*smoothstep(.23,.5,v.y);
+                let wear=noise(delta.xz*3.)-.5;
+                interior*=1.+.094*wear;
+                let riser=exp(-pow(abs(south+55.)/2.2,2.));
+                interior*=1.-riser*.26;
+                interior*=1.-.28*smoothstep(5.91,7.29,transverse)*stair;
+            }
+            if(o.flags==70u){
+                // The glazed brick picks up cooler, broken reflections
+                // of the long fittings across the hall.
+                let glaze=smoothstep(.52,.9,noise(o.world.zy*vec2f(.67,1.7)));
+                interior+=vec3f(.07,.085,.088)*glaze;
+                interior*=vec3f(1.08,1.065,1.);
+                interior*=.59+.41*smoothstep(0.,1.1,4.09-delta.y);
+                let chairDistance=abs(fract((along*camera.platform.w+63.185)/40.+.5)-.5)*40.;
+                interior*=1.-.82*(1.-smoothstep(1.51,2.1,chairDistance))*(1.-smoothstep(1.18,1.56,delta.y));
+                let signDistance=abs(fract((along*camera.platform.w+64.)/40.+.5)-.5)*40.;
+                let rimDistance=length(vec2f(max(0.,signDistance-.66),delta.y-2.72));
+                interior*=.37+.63*smoothstep(.28,.4,rimDistance);
+                let reveal=abs(fract((along*camera.platform.w+58.48)/40.+.5)-.5)*40.;
+                interior*=.44+.56*smoothstep(2.,3.9,reveal);
+                interior*=1.-.41*(1.-smoothstep(1.2,1.44,delta.y));
+            }
+        }
         irradiance=mix(irradiance,interior,enclosed);
     }
     let ray=o.world-camera.lamp.xyz;
@@ -294,11 +563,115 @@ struct Out {
         }
     }
     var lit=albedo*irradiance;
+    if(o.flags==86u || o.flags==88u){
+        // Rain tracks and accumulated dust stay fixed to the station.
+        let q=o.world.xz;
+        let grime=noise(q*3.7+o.world.y*.35)*noise(q*23.+o.world.y*1.7);
+        let skyLight=(.18+.42*day)*vec3f(.89,.95,1.);
+        if(o.flags==88u){
+            lit=albedo*(skyLight+.37*irradiance)*(1.-.32*grime);
+        }else{
+            let sheen=panorama(reflect(-v,n),3.8,tunnel);
+            lit=(lit+.16*skyLight*albedo+.085*sheen)*(1.-.29*grime);
+        }
+    }
+    if(o.flags==84u || o.flags==85u){
+        // Brushed sheet and printed film share the waviness of the skin,
+        // but only the bare metal has a strong directional reflection.
+        let panel=o.coachLocal.zy+vec2f(o.coachLocal.w*13.,0.);
+        let grain=noise(panel*vec2f(4.,32.));
+        let fine=noise(panel*vec2f(7.,144.))-.5;
+        let local=1.-smoothstep(.005,.04,max(length(dx),length(dy)));
+        let waviness=noise(panel*vec2f(2.7,1.8))-.5;
+        let r=reflect(-v,normalize(n+vec3f(0.,.068*waviness+.033*(grain-.5),0.)));
+        let sky=panorama(r,3.2+.8*grain,max(tunnel,enclosed));
+        let metallic=select(.09,.38,o.flags==84u);
+        let soil=(1.-smoothstep(1.1,1.53,panel.y))*(.18+.15*grain);
+        let brush=.94+.065*(grain-.5)+.11*fine*local-soil;
+        let satin=exp(-pow(abs(panel.y-2.02+.13*waviness)/.28,2.));
+        let seam=abs(abs(panel.y-2.42)-.5);
+        let drip=(1.-smoothstep(.01,.25,seam))*noise(panel*vec2f(87.,3.));
+        let shade=1.-.29*drip-.33*smoothstep(3.05,3.35,panel.y);
+        lit=(lit*.77+metallic*(.11*albedo+min(sky,vec3f(.68))*.39+.095*satin))*brush*shade;
+    }
+    if(o.flags==74u || o.flags==75u){
+        let height=delta.y-2.77;
+        let rim=smoothstep(.11,.23,height);
+        let light=select(.52,.95,o.flags==75u);
+        lit=albedo*light*(1.-.49*rim)+vec3f(.008,.02,.025);
+    }
+    if(o.flags==76u){
+        let yellow=albedo.b<.09 && albedo.r>.85;
+        let sheen=noise(o.world.zy*vec2f(9.,3.));
+        let paper=noise(o.world.zy*vec2f(75.,40.));
+        lit=mix(lit,vec3f(.5,.56,.79),.19*sheen)*(.73+.46*paper);
+        if(yellow){lit+=vec3f(.71,.76,.047);}
+    }
     if(mapped){
         let r=reflect(-v,n);
         let fresnel=0.04+0.72*pow(1.-saturate(dot(v,n)),5.);
         let specular=pow(saturate(dot(r,sun)),mix(180.,8.,rough));
         lit+=fresnel*(1.-rough)*(ambient*day+exposed*day*specular*vec3f(3.1,2.8,2.5));
+        if(o.flags==78u){
+            // The glazed seat reflects the soffit along its crown, while
+            // the end straps occlude the cool wash at either end.
+            let run=abs(fract((along*camera.platform.w+63.185)/40.+.5)-.5)*40.;
+            let edge=abs(abs(run-.935)-.74);
+            let wash=.73+.37*smoothstep(.015,.18,edge);
+            lit=albedo*wash;
+            if(r.y>.04){
+                let hit=delta.xz+r.xz*((4.08-delta.y)/r.y);
+                let lateral=abs(dot(hit,camera.platform.xy));
+                let south=dot(hit,vec2f(camera.platform.y,-camera.platform.x))*camera.platform.w;
+                let beam=exp(-pow(abs(lateral-4.45)/.27,2.));
+                lit+=vec3f(.54,.66,.83)*beam*(1.-smoothstep(.5,1.,troughDistance(south)));
+            }
+        }
+        if((o.flags==71u || o.flags==73u) && camera.forward.w>0.){
+            let uv=o.clip.xy/vec2f(camera.forward.w,camera.up.w);
+            let radius=select(vec2f(.012,.043)*(.7+rough),vec2f(.001,.003),o.flags==73u);
+            var mirrorLight=textureSampleLevel(floorView,filtered,uv,0.).rgb*2.;
+            for(var j=0;j<14;j++){
+                let angle=f32(j)*2.39996;
+                let offset=radius*sqrt((f32(j)+.5)/14.)*vec2f(cos(angle),sin(angle));
+                mirrorLight+=textureSampleLevel(floorView,filtered,uv+offset,0.).rgb;
+            }
+            let weight=select(min(.3,.12+.26*fresnel),.51,o.flags==73u);
+            lit=mix(lit,mirrorLight/16.*vec3f(.94,1.,1.12),weight);
+        }
+        if((o.flags==70u || o.flags==76u) && r.y>.025){
+            // A shallow bevel breaks the highlight at each course.
+            let t=(4.08-delta.y)/r.y;
+            let hit=delta.xz+t*r.xz;
+            let reflectedX=abs(dot(hit,camera.platform.xy));
+            let reflectedZ=dot(hit,vec2f(camera.platform.y,-camera.platform.x))*camera.platform.w;
+            let lamp=troughDistance(reflectedZ);
+            let strip=exp(-pow(abs(reflectedX-4.45)/(.09+.01*t),2.))*(1.-smoothstep(.52,.86,lamp));
+            let crossZ=abs(fract((reflectedZ+3.)/9.6+.5)-.5)*9.6;
+            let transverse=exp(-pow(crossZ/(.1+.014*t),2.))*(1.-smoothstep(.56,.78,abs(reflectedX-5.69)));
+            let bevel=fract((delta.y-.006)/.124);
+            let glaze=select(smoothstep(.03,.14,bevel)*(1.-smoothstep(.85,.97,bevel)),1.,o.flags==76u);
+            lit+=vec3f(.69,.83,1.14)*(strip+transverse)*glaze*(1.-smoothstep(5.,19.,t));
+            // Glazed tile also catches the broad reflection of the white
+            // enamel screen-door header below the recessed lamp row.
+            let span=(abs(across)-3.87)/max(.08,abs(dot(r.xz,camera.platform.xy)));
+            let headerY=delta.y+r.y*span;
+            let header=exp(-pow(abs(headerY-3.68)/.27,2.));
+            let projectedZ=dot(delta.xz+span*r.xz,vec2f(camera.platform.y,-camera.platform.x))*camera.platform.w;
+            let glint=exp(-pow(abs(headerY-3.57)/.095,2.))*exp(-pow(troughDistance(projectedZ)/.8,2.));
+            lit+=(vec3f(.034,.041,.061)*header+vec3f(.34,.39,.52)*glint)*glaze;
+            if(o.flags==76u){
+                let seam=abs(fract((reflectedZ+.6)/5.+.5)-.5)*5.;
+                lit+=vec3f(.42,.47,.7)*header*(.48+.52*smoothstep(.05,.12,seam));
+                // Reflect the illuminated aisle signage in the case glazing.
+                let boardT=(3.92-delta.y)/r.y;
+                let signPos=delta.xz+r.xz*boardT;
+                let signZ=dot(signPos,vec2f(camera.platform.y,-camera.platform.x))*camera.platform.w;
+                let signX=abs(dot(signPos,camera.platform.xy));
+                let panel=(1.-smoothstep(.48,1.1,abs(signZ+53.5)))*(1.-smoothstep(1.2,1.46,abs(signX-6.1)));
+                lit=mix(lit,vec3f(.92,.65,.045),.73*panel);
+            }
+        }
         if(enclosed>0. && o.flags==64u && r.y>.04){
             let rayLength=(select(6.56,6.24,campus)-delta.y)/r.y;
             let hit=delta.xz+r.xz*rayLength;
@@ -324,7 +697,7 @@ struct Out {
     }
     // Use world coordinates so streaming a new mesh does not shift the
     // soil pattern. Attenuate fine variation before it starts to shimmer.
-    if((o.flags&16u)!=0u && d<680.){
+    if(o.flags==16u && d<680.){
         let q=o.world.xz;
         let patches=noise(q*0.069)*0.65+noise(q*0.47)*0.35;
         let grit=noise(q*5.7)+hash(floor(q*21.))-1.;
@@ -350,6 +723,32 @@ struct Out {
         lit=leaf.rgb*(lit*(.79+.56*crown)+vec3f(.19,.24,.09)*scatter);
     }
     if(o.flags==1u || o.flags==3u){lit=o.tint*1.14;}
+    if(eastHall && enclosed>.1){
+        if(o.flags==1u && delta.y>3.95 && delta.y<4.15){
+            lit*=vec3f(5.3,5.8,7.2);
+        }
+        // Light leaks along the white upper return of the doors and
+        // across the lacquered ceiling beside each fluorescent fitting.
+        let x=abs(across);
+        let lamp=troughDistance(along*camera.platform.w);
+        let offset=vec3f(x-4.45,delta.y-4.08,max(0.,lamp-.75));
+        let spill=.105/(.075+dot(offset,offset)*2.4);
+        if(n.y < -.85 && delta.y>3.9 && o.flags==0u){
+            lit*=mix(vec3f(.54,.49,.5),vec3f(.79,.72,.66),smoothstep(5.25,7.5,x));
+        }
+        lit+=vec3f(.75,.87,1.2)*spill*albedo;
+        // White enamel header receives the adjacent lamp directly, plus
+        // its virtual image across the folded return at grazing angles.
+        if(x<4.32 && delta.y>3.32 && delta.y<4.1 && abs(n.y)<.25){
+            let r=reflect(-v,n);
+            let t=(4.09-delta.y)/max(.01,r.y);
+            let z=along+t*dot(r.xz,vec2f(camera.platform.y,-camera.platform.x));
+            let strip=troughDistance(z*camera.platform.w);
+            let distance=abs(dot(delta.xz+t*r.xz,camera.platform.xy))-4.45;
+            let gleam=exp(-pow(abs(distance)/.21,2.))*(1.-smoothstep(.66,1.08,strip));
+            lit+=vec3f(.77,.86,1.)*(albedo*(.49+spill)+gleam*3.25);
+        }
+    }
     if(!is_tree && !mapped && (o.flags&2u)!=0u){
         let reflection=reflect(-v,n);
         let fresnel=0.09+0.78*pow(1.-max(dot(n,v),0.),4.);
@@ -384,5 +783,11 @@ struct Out {
     let depth=d*mix(air,0.0039,tunnel)+0.32*(1.-exp(-d/870.));
     let fade=1.-exp(-pow(depth,1.45));
     let fog=mix(horizon(),vec3f(0.013,0.016,0.021),tunnel);
+    if(eastHall && enclosed>.1){
+        // Veiling luminance from successive lit bays. Avoid a black
+        // horizon at the far, open end of the hall in daylight.
+        let haze=day*enclosed*(1.-exp(-.0028*max(0.,d-8.)));
+        lit=mix(lit,vec3f(.56,.64,.91),haze);
+    }
     return vec4f(mix(lit,fog,fade)*camera.right.w,1.);
 }

@@ -51,10 +51,35 @@ fn contact(pixel:vec2i,size:vec2i)->f32 {
         let light=textureSampleLevel(frame,bilinear,uv+spacing*sign,0.).rgb;
         rgb+=min(max(light-vec3f(.94),vec3f(0.)),vec3f(3.))*.022;
     }
+    // Wide, dim falloff from bright recessed fittings; use samples
+    // from the HDR frame, never the display-referred HUD.
+    if(projection.y>0.){
+        var veil=vec3f(0.);
+        var nearby=vec3f(0.);
+        for(var i=0;i<4;i++){
+            let sign=vec2f(f32(i&1),f32(i>>1))*2.-1.;
+            nearby+=textureSampleLevel(frame,bilinear,uv+sign*.78/vec2f(size),0.).rgb;
+        }
+        rgb=mix(rgb,nearby*.25,.39*projection.y);
+        for(var i=0;i<12;i++){
+            let a=f32(i)*2.39996;
+            let offset=vec2f(cos(a),sin(a))*(.002+.001*f32(i));
+            let sample=textureSampleLevel(frame,bilinear,uv+offset,0.).rgb;
+            veil+=clamp(sample-.72,vec3f(0.),vec3f(2.4));
+        }
+        rgb+=veil*.014*projection.y;
+    }
     rgb*=.83*(1.-.25*dot(q,q));
     // Same fitted film response as the web reference. Mix back some
     // luminance-preserving chroma so bright line colours remain legible.
     let mapped=rgb*(2.51*rgb+.03)/(rgb*(2.43*rgb+.59)+.14);
     let luma=dot(mapped,vec3f(.2126,.7152,.0722));
-    return vec4f(saturate(mix(vec3f(luma),mapped,1.025)),1.);
+    var developed=mix(vec3f(luma),mapped,1.025);
+    if(projection.y>0.){
+        // A little fixed sensor texture in the midtones. Stable between
+        // frames, with no temporal aliasing when the player is stopped.
+        let grain=fract(52.982*fract(dot(p.xy,vec2f(.06711,.00584))))-.5;
+        developed+=grain*(.006+.028*sqrt(luma))*projection.y;
+    }
+    return vec4f(saturate(developed),1.);
 }

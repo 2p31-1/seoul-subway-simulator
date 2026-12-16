@@ -2,7 +2,6 @@
 //! metres along the exported running rail. Objects use the same Seoul
 //! projection as scripts/seoul, so changing direction does not move the city.
 use crate::{Frame, Mesh, Route, Stop};
-use ab_glyph::{Font, ScaleFont};
 use flate2::read::GzDecoder;
 use glam::Vec3;
 use serde::{
@@ -12,6 +11,7 @@ use serde::{
 use std::{collections::HashMap, fmt, io::Read, sync::OnceLock};
 
 mod hanyang;
+mod maglev;
 
 type Cell = (i32, i32);
 type Rows<const N: usize> = HashMap<String, Vec<Row<N>>>;
@@ -1901,47 +1901,36 @@ fn inscription(
     height: f32,
     color: u32,
 ) {
-    let font = crate::font().as_scaled(23.);
-    let advance: f32 = text
-        .chars()
-        .map(|ch| font.h_advance(font.glyph_id(ch)))
-        .sum();
-    let k = (w / advance.max(1.)).min(height / 19.);
-    let mut pen = -advance * 0.5;
-    for ch in text.chars() {
-        let g = font.scaled_glyph(ch);
-        let len = font.h_advance(g.id);
-        if let Some(outline) = font.outline_glyph(g) {
-            let b = outline.px_bounds();
-            let width = b.width() as usize;
-            let height = b.height() as usize;
-            let mut pixels = vec![false; (width + 1) * height];
-            outline.draw(|x, y, cov| {
-                if cov > 0.34 {
-                    pixels[y as usize * (width + 1) + x as usize] = true
-                }
-            });
-            for (j, row) in pixels.chunks_exact(width + 1).enumerate() {
-                let y = -(j as f32 + b.min.y) - 6.3;
-                let mut start = None;
-                for (i, &ink) in row.iter().enumerate() {
-                    if ink {
-                        start.get_or_insert(i);
-                    } else if let Some(s) = start.take() {
-                        let p = origin + right * ((pen + b.min.x + s as f32) * k) + up * (y * k);
-                        let q = p + right * ((i - s) as f32 * k);
-                        m.quad(p, q, q - up * k, p - up * k, color);
-                    }
-                }
-            }
-        }
-        pen += len;
-    }
+    inscription_at_scale(m, text, origin, right, up, w, height, color, 1.);
+}
+
+fn inscription_at_scale(
+    m: &mut Mesh,
+    text: &str,
+    origin: Vec3,
+    right: Vec3,
+    up: Vec3,
+    w: f32,
+    height: f32,
+    color: u32,
+    scale: f32,
+) {
+    crate::fonts::lettering(
+        m,
+        crate::fonts::seoul(),
+        text,
+        origin,
+        right,
+        up,
+        w,
+        height,
+        color,
+        23. * scale,
+    );
 }
 
 fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, x: f32, side: f32, jayang: bool) {
-    let korail = route.code.starts_with("K1") && !f.tunnel
-        || matches!(route.code.as_str(), "Kc" | "Kf" | "Ki" | "Kh" | "Kd");
+    let korail = crate::fonts::korail_sign(&route.code, f.tunnel);
     let (w, h) = if jayang { (0.91, 0.99) } else { (3.2, 0.81) };
     let y = 2.89;
     let p = x - side * 0.31;
@@ -1956,9 +1945,11 @@ fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, x: f32, side: f
         line,
     );
     let center = f.at(p - side * 0.105, y + 0.066, 0.);
+    let face = crate::fonts::station(&route.code, f.tunnel);
     if jayang {
-        inscription(
+        crate::fonts::lettering(
             m,
+            face,
             &stop.name,
             center + f.up * 0.073,
             -f.f * side,
@@ -1966,9 +1957,11 @@ fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, x: f32, side: f
             w * 0.84,
             0.27,
             0x22272b,
+            24.,
         );
-        inscription(
+        crate::fonts::lettering(
             m,
+            face,
             &stop.code,
             center - f.up * 0.14,
             -f.f * side,
@@ -1976,10 +1969,12 @@ fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, x: f32, side: f
             w * 0.73,
             0.145,
             line,
+            24.,
         );
     } else {
-        inscription(
+        crate::fonts::lettering(
             m,
+            face,
             &stop.name,
             center - f.f * side * 0.295,
             -f.f * side,
@@ -1987,9 +1982,11 @@ fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, x: f32, side: f
             w * 0.69,
             0.373,
             0x22272b,
+            24.,
         );
-        inscription(
+        crate::fonts::lettering(
             m,
+            face,
             &stop.code,
             center + f.f * side * 1.14,
             -f.f * side,
@@ -1997,12 +1994,16 @@ fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, x: f32, side: f
             0.61,
             0.242,
             line,
+            24.,
         );
     }
 }
 
 fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
     let centre = route.sample(stop.d);
+    let oksu = route.code == "K3" && stop.code == "335";
+    let seongsu = route.code.starts_with("K2") && stop.code == "211";
+    let arched = oksu || seongsu;
     let jayang = route.code == "K7" && stop.code == "728";
     let campus = route.code == "K2" && stop.code == "209";
     if campus {
@@ -2042,7 +2043,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
         let a = route.sample(d);
         let b = route.sample(d + 5.);
         let post = (i - start) % 2 == 0;
-        if underground || jayang || island {
+        if underground || jayang || (island && !arched) {
             let w = width(a)
                 + if jayang {
                     2.51
@@ -2095,7 +2096,42 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                 6.01
             };
             let outside = edge + s * deck;
+            let outer = campus && s == -(route.dir as f32);
             let column = edge + s * if island { deck * 0.72 } else { 3.37 };
+            if arched {
+                // A translucent, ribbed outer bay meets a solid service spine.
+                // The track side must clear the overhead contact wire.
+                let rib = |f: Frame, j: i32| {
+                    let t = j as f32 * std::f32::consts::FRAC_PI_2 / 10.;
+                    f.at(
+                        column + (outside - column) * t.sin(),
+                        3.84 + (roof - 3.84) * t.cos(),
+                        0.,
+                    )
+                };
+                let enamel = if oksu { 0xac473b } else { 0x46776d };
+                level(m, a, b, edge - s * 0.4, column, roof, 0x494747);
+                for j in 0..10 {
+                    let (p, q) = (rib(a, j), rib(a, j + 1));
+                    let (u, v) = (rib(b, j), rib(b, j + 1));
+                    m.quad(p, q, v, u, (88 << 24) | 0xe1e6da);
+                    m.beam(p, q, 0.105, 0.11, enamel);
+                    m.beam(p.lerp(u, 0.5), q.lerp(v, 0.5), 0.063, 0.076, enamel);
+                    if j % 3 == 0 {
+                        m.beam(p, u, 0.055, 0.054, STEEL);
+                    }
+                }
+                for dx in [-0.52, 0., 0.52] {
+                    let x = column + dx;
+                    m.beam(
+                        a.at(x, roof - 0.19, 0.),
+                        b.at(x, roof - 0.19, 0.),
+                        0.105,
+                        0.36,
+                        enamel,
+                    );
+                }
+            }
             let bar = |m: &mut Mesh, t: f32, w: f32, y: f32, c: u32| {
                 level(m, a, b, edge + s * t, edge + s * (t + w), y, c)
             };
@@ -2107,8 +2143,10 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                 GRANITE | if jayang { 0xfffcf4 } else { 0xeee9dc },
             );
             bar(m, 0., 0.23, floor + 0.013, 0x636668);
-            bar(m, 0.53, 0.31, floor + 0.019, 0xdca33d);
-            if deck > 2.42 {
+            if !outer {
+                bar(m, 0.53, 0.31, floor + 0.019, 0xdca33d);
+            }
+            if deck > 2.42 && !outer {
                 bar(m, 2.01, 0.31, floor + 0.017, 0xe3b84d)
             }
             strip(
@@ -2175,7 +2213,12 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                         route.color,
                     );
                 } else {
-                    strip(m, a, b, outside, outside, 2.09, 2.09, 0., 1.75, 0x698792);
+                    let screen = if arched {
+                        crate::mesh::GLASS | 0xabbaaf
+                    } else {
+                        0x698792
+                    };
+                    strip(m, a, b, outside, outside, 2.09, 2.09, 0., 1.75, screen);
                     block(m, a, [outside, 3.06, 0.], [0.12, 2.12, 0.105], trim);
                     if jayang {
                         let rib = |f: Frame, j: i32| {
@@ -2191,7 +2234,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                             m.beam(rib(a, j), rib(a, j + 1), 0.14, 0.13, trim)
                         }
                     }
-                    if !jayang {
+                    if !jayang && !arched {
                         bar(m, -0.4, deck + 0.7, roof, 0x8b9493);
                         strip(
                             m,
@@ -2208,6 +2251,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                     }
                 }
             }
+            if outer {
+                continue;
+            }
             if (i - start) % 8 == 3 && deck > 2.42 {
                 hanging_sign(m, route, stop, a, edge + s * 1.89, 4.98, jayang);
             }
@@ -2220,7 +2266,12 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                 LIT | 0xeaf8e9,
             );
             if post {
-                if jayang {
+                if arched {
+                    let paint = if oksu { 0xbe493c } else { 0xb6bbba };
+                    circle_column(m, a, column, floor, 0.315, roof - floor, (86 << 24) | paint);
+                    circle_column(m, a, column, floor, 0.326, 0.15, 0x343536);
+                    circle_column(m, a, column, roof - 0.66, 0.333, 0.11, STEEL);
+                } else if jayang {
                     circle_column(m, a, column, floor, 0.567, roof - floor, 0x92c8b2);
                     circle_column(m, a, column, floor, 0.573, 0.96, 0x229e8d);
                     circle_column(m, a, column, floor + 0.96, 0.575, 0.116, 0xe0e2cc);
@@ -2283,7 +2334,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             // middle clear instead of placing an opaque wall on the rail.
             let casing = if jayang { 0xeeeeec } else { 0xc4c8c8 };
             let panel = edge + s * 0.16;
-            if campus {
+            if campus || arched {
                 strip(
                     m,
                     a,
@@ -2418,15 +2469,17 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             }
         }
     }
-    let doors = if route.car_length >= 19. { 4 } else { 3 };
+    let doors = crate::coach::door_centres(&route.code);
     for car in 0..route.cars {
-        for j in 0..doors {
-            let d = stop.d
-                + route.car_length
-                    * (car as f32 - route.cars as f32 * 0.5 + (j as f32 + 0.5) / doors as f32);
+        for &z in doors {
+            let d =
+                stop.d + route.car_length * (car as f32 - (route.cars - 1) as f32 * 0.5 + z / 20.);
             let f = route.sample(d);
             for k in 0..ends {
                 let side = if k == 0 { direction } else { -direction };
+                if campus && side == -(route.dir as f32) {
+                    continue;
+                }
                 let x = offset(f) * k as f32 + side * 1.77;
                 for z in [-0.88, 0.88] {
                     block(
@@ -2475,8 +2528,31 @@ fn hanging_sign(m: &mut Mesh, route: &Route, s: &Stop, f: Frame, x: f32, y: f32,
         let p = f.at(x, y + 0.035, 1.64 - side * 0.098);
         let r = f.r * side;
         let ink = if park { 0x18232e } else { LIT | 0xdce5df };
-        inscription(m, &s.name, p + r * 0.36, r, f.up, 2.11, 0.375, ink);
-        inscription(m, &s.code, p - r * 1.03, r, f.up, 0.66, 0.29, ink);
+        let face = crate::fonts::station(&route.code, f.tunnel);
+        crate::fonts::lettering(
+            m,
+            face,
+            &s.name,
+            p + r * 0.36,
+            r,
+            f.up,
+            2.11,
+            0.375,
+            ink,
+            24.,
+        );
+        crate::fonts::lettering(
+            m,
+            face,
+            &s.code,
+            p - r * 1.03,
+            r,
+            f.up,
+            0.66,
+            0.29,
+            ink,
+            24.,
+        );
     }
 }
 
@@ -2611,8 +2687,9 @@ fn landmark(m: &mut Mesh, route: &Route, s: &Stop, land: &Land) {
         }
         for sign in [-1., 1.] {
             let p = f.at(mid, 10.04, -dir * 29. + sign * 53.16);
-            inscription(
+            crate::fonts::lettering(
                 m,
+                crate::fonts::station("K1", false),
                 "용산역    I'PARK mall",
                 p,
                 f.r * sign,
@@ -2620,6 +2697,7 @@ fn landmark(m: &mut Mesh, route: &Route, s: &Stop, land: &Land) {
                 27.,
                 2.51,
                 0x1a324d,
+                24.,
             );
         }
     }
@@ -3129,9 +3207,16 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
         if !indoor && !b.tunnel && !viaduct && !platform && a.gap.max(b.gap) < 6. {
             verge(m, a, b, &land);
         }
-        track(m, a, b, 0., indoor, hash(i, 1));
-        if a.gap.max(b.gap) > 0.1 {
-            track(m, a, b, 1., indoor, hash(i, 2));
+        if code == "Kp" {
+            maglev::guideway(m, a, b, 0., 0.);
+            if a.gap.max(b.gap) > 0.1 {
+                maglev::guideway(m, a, b, offset(a), offset(b));
+            }
+        } else {
+            track(m, a, b, 0., indoor, hash(i, 1));
+            if a.gap.max(b.gap) > 0.1 {
+                track(m, a, b, 1., indoor, hash(i, 2));
+            }
         }
         if !indoor && viaduct {
             if !raised || i.rem_euclid(8) == 0 {
@@ -3163,7 +3248,10 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
         {
             marker(m, a, &route.code)
         }
-        if a.wire <= 0. || matches!(code, "Kb" | "Kj" | "KjD" | "Kk" | "Kl" | "Km" | "Kn" | "Kp") {
+        if code == "Kp" {
+            continue;
+        }
+        if a.wire <= 0. || matches!(code, "Kb" | "Kj" | "KjD" | "Kk" | "Kl" | "Km" | "Kn") {
             third_rail(m, a, b, i)
         } else {
             overhead(
@@ -3177,6 +3265,9 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
                 rigid(b, d + 5.),
             )
         }
+    }
+    if code == "Kp" {
+        return;
     }
     let focus = (start + end) * 0.5;
     for i in (start / TIE_PITCH).floor() as i32..(end / TIE_PITCH).ceil() as i32 {

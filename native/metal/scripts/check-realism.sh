@@ -22,10 +22,13 @@ hanyang() {
 }
 
 for dir in 1 -1; do
+    hanyang "eye-$dir" --direction "$dir" --view platform --time 09:52
     # Position tracks the train centre; bring the nose back to mid-platform.
     hanyang "platform-$dir" --direction "$dir" --view front --offset -100 --yaw 55 --time 12:00
     hanyang "front-$dir" --direction "$dir" --view front --time 12:00
 done
+hanyang broadside --direction -1 --view platform --yaw 90 --time 09:52
+hanyang north --direction -1 --view platform --yaw 180 --time 09:52
 hanyang exterior-day --direction 1 --view drone --time 12:00
 hanyang exterior-dusk --direction 1 --view drone --time 18:00
 hanyang exterior-night --direction 1 --view drone --time 22:00

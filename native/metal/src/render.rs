@@ -8,6 +8,7 @@ use std::{
 };
 use wgpu::{self as g, util::DeviceExt};
 mod commuters;
+mod freight;
 use winit::window::Window;
 
 #[repr(C)]
@@ -27,8 +28,10 @@ struct Camera {
     sun: [f32; 4],
     station: [f32; 4],
     platform: [f32; 4],
+    screen_plane: [f32; 4],
+    coach: [f32; 4],
 }
-fn camera(d: &Drive, r: &Route, aspect: f32) -> Camera {
+fn camera(d: &Drive, r: &Route, aspect: f32, capture_distance: Option<f32>) -> Camera {
     let (eye, direction, up) = d.camera(r);
     let fov = d.fov.to_radians();
     let view = Mat4::look_to_rh(Vec3::ZERO, direction, up);
@@ -36,17 +39,33 @@ fn camera(d: &Drive, r: &Route, aspect: f32) -> Camera {
     let right = direction.cross(up).normalize();
     let height = (fov * 0.5).tan();
     let lead = r.sample(d.lead(r));
+    let anchor = capture_distance.unwrap_or_else(|| {
+        if d.view == View::Platform {
+            d.position as f32
+        } else {
+            d.lead(r)
+        }
+    });
     let stop = r
         .stops
         .iter()
-        .min_by(|a, b| (a.d - d.lead(r)).abs().total_cmp(&(b.d - d.lead(r)).abs()))
+        .min_by(|a, b| (a.d - anchor).abs().total_cmp(&(b.d - anchor).abs()))
         .unwrap();
     let frame = r.sample(stop.d);
     let centre = frame.at(frame.gap * frame.side * 0.5, 0., 0.);
     let campus = r.code == "K2" && stop.code == "209";
+    // Local tangent through the screen doors. The railway curves by
+    // several degrees over the station, so use the section by the eye.
+    let span = (eye - centre)
+        .dot(frame.f)
+        .clamp(-stop.length * 0.5, stop.length * 0.5);
+    let section = r.sample(stop.d + span);
+    let east = -section.r * r.dir as f32;
+    let screen_point =
+        section.at(section.gap * section.side * 0.5, 0., 0.) + east * (section.gap * 0.5 + 1.77);
     // Sample around the camera rather than switching the entire lighting
     // environment as the leading bogie passes a single four-metre sample.
-    let eye_d = d.lead(r) + (eye - lead.p).dot(lead.f);
+    let eye_d = capture_distance.unwrap_or_else(|| d.lead(r) + (eye - lead.p).dot(lead.f));
     let tunnel = if campus && eye.y > centre.y + 8. {
         0.
     } else if campus {
@@ -105,6 +124,8 @@ fn camera(d: &Drive, r: &Route, aspect: f32) -> Camera {
     // close to the nose. The train itself is excluded from this pass.
     let headlight = Mat4::perspective_rh(1.15, 1., 5., 190.)
         * Mat4::look_to_rh(lamp - lead.f * 7., lead.f, lead.up);
+    let scale = coach::body_scale(&r.code);
+    let doors = coach::door_centres(&r.code);
     Camera {
         clip,
         shadow,
@@ -118,6 +139,17 @@ fn camera(d: &Drive, r: &Route, aspect: f32) -> Camera {
         direction: lead.f.extend(0.).to_array(),
         sun: sun.extend(1. - (elevation.abs() * 3.).min(1.)).to_array(),
         station: centre.extend(stop.length * 0.5).to_array(),
+        screen_plane: east.extend((centre - screen_point).dot(east)).to_array(),
+        coach: [
+            scale.x,
+            scale.y,
+            doors[0].abs(),
+            if doors.len() > 2 {
+                doors[1].abs()
+            } else {
+                doors[0].abs()
+            },
+        ],
         platform: [
             frame.r.x,
             frame.r.z,
@@ -180,6 +212,8 @@ struct Scene {
     cab: Shape,
     nose: Shape,
     trailer: Shape,
+    motor: Shape,
+    freight: Option<freight::Freight>,
     pans: Vec<Option<(f32, Shape)>>,
     stream: Option<mpsc::Receiver<(f32, Mesh)>>,
 }
@@ -201,7 +235,9 @@ impl Scene {
         let mut trailer = Mesh::default();
         coach::build(&mut cab, &r.code, r.color, true, r);
         coach::build(&mut nose, &r.code, r.color, false, r);
-        coach::trailer(&mut trailer, &r.code, r.color);
+        coach::trailer(&mut trailer, &r.code, r.color, false);
+        let mut motor = Mesh::default();
+        coach::trailer(&mut motor, &r.code, r.color, true);
         println!(
             "{}  {} m   world {}   cab {}   train {} triangles",
             r.code,
@@ -217,14 +253,24 @@ impl Scene {
             cab: Shape::upload(device, cab),
             nose: Shape::upload(device, nose),
             trailer: Shape::upload(device, trailer),
+            motor: Shape::upload(device, motor),
+            freight: freight::Freight::new(device, r),
             pans: (0..r.cars).map(|_| None).collect(),
             stream: None,
         }
     }
+    fn body(&self, route: &Route, car: usize) -> &Shape {
+        if car == 0 || car + 1 == route.cars {
+            &self.nose
+        } else if coach::motor(&route.code, route.cars, car) {
+            &self.motor
+        } else {
+            &self.trailer
+        }
+    }
     fn train(&self, pass: &mut g::RenderPass, route: &Route) {
         for car in 0..route.cars {
-            let lead = car == 0 || car + 1 == route.cars;
-            let body = if lead { &self.nose } else { &self.trailer };
+            let body = self.body(route, car);
             body.draw(pass, car as u32 + 1);
             if let Some((_, panto)) = &self.pans[car] {
                 panto.draw(pass, car as u32 + 1);
@@ -382,6 +428,11 @@ pub struct Renderer {
     overlay: g::RenderPipeline,
     shadow: g::TextureView,
     city_depth: g::TextureView,
+    reflection: g::TextureView,
+    door_view: g::TextureView,
+    reflection_depth: g::TextureView,
+    mirror: g::RenderPipeline,
+    door_mirror: g::RenderPipeline,
     city_pipeline: g::RenderPipeline,
     lamp_depth: g::TextureView,
     lamp_pipeline: g::RenderPipeline,
@@ -585,7 +636,7 @@ impl Renderer {
         let uniform = buffer(g::BufferUsages::UNIFORM, size_of::<Camera>() as u64);
         let models = buffer(
             g::BufferUsages::VERTEX,
-            64 * (32 + commuters::MAX_RIDERS as u64),
+            64 * (32 + commuters::MAX_RIDERS as u64 + freight::CARS as u64),
         );
         let crowd = commuters::Crowd::new(&device);
         let panel = texture(
@@ -707,6 +758,35 @@ impl Renderer {
         };
         let shadow = depth_map(2048);
         let city_depth = depth_map(2048);
+        // The polished floor needs silhouettes and light positions, not
+        // a second full-resolution copy of the scene.
+        let reflection = texture(
+            &device,
+            720,
+            405,
+            HDR,
+            g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::TEXTURE_BINDING,
+            1,
+        )
+        .create_view(&Default::default());
+        let door_view = texture(
+            &device,
+            720,
+            405,
+            HDR,
+            g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::TEXTURE_BINDING,
+            1,
+        )
+        .create_view(&Default::default());
+        let reflection_depth = texture(
+            &device,
+            720,
+            405,
+            g::TextureFormat::Depth32Float,
+            g::TextureUsages::RENDER_ATTACHMENT,
+            1,
+        )
+        .create_view(&Default::default());
         let lamp_depth = depth_map(1024);
         let compare = device.create_sampler(&g::SamplerDescriptor {
             compare: Some(g::CompareFunction::LessEqual),
@@ -717,6 +797,26 @@ impl Renderer {
         let shadow_layout = device.create_bind_group_layout(&g::BindGroupLayoutDescriptor {
             label: None,
             entries: &[
+                g::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: g::ShaderStages::FRAGMENT,
+                    ty: g::BindingType::Texture {
+                        sample_type: g::TextureSampleType::Float { filterable: true },
+                        view_dimension: g::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                g::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: g::ShaderStages::FRAGMENT,
+                    ty: g::BindingType::Texture {
+                        sample_type: g::TextureSampleType::Float { filterable: true },
+                        view_dimension: g::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
                 g::BindGroupLayoutEntry {
                     binding: 3,
                     visibility: g::ShaderStages::FRAGMENT,
@@ -759,6 +859,14 @@ impl Renderer {
             label: None,
             layout: &shadow_layout,
             entries: &[
+                g::BindGroupEntry {
+                    binding: 5,
+                    resource: g::BindingResource::TextureView(&door_view),
+                },
+                g::BindGroupEntry {
+                    binding: 4,
+                    resource: g::BindingResource::TextureView(&reflection),
+                },
                 g::BindGroupEntry {
                     binding: 3,
                     resource: g::BindingResource::TextureView(&city_depth),
@@ -831,20 +939,30 @@ impl Renderer {
         let city_pipeline = depth_pipeline("city_caster");
         let lamp_pipeline = depth_pipeline("lamp_caster");
         let pipeline = |entry: &str| {
-            let geometry = matches!(entry, "shade" | "glass");
+            let reflection = matches!(entry, "mirror" | "door_mirror");
+            let geometry = matches!(entry, "shade" | "glass") || reflection;
             device.create_render_pipeline(&g::RenderPipelineDescriptor {
                 label: Some(entry),
-                layout: Some(if geometry { &sunlight } else { &common }),
+                layout: Some(if matches!(entry, "shade" | "glass") {
+                    &sunlight
+                } else {
+                    &common
+                }),
                 vertex: g::VertexState {
                     module: &shader,
-                    entry_point: Some(if geometry { "vertex" } else { "fullscreen" }),
+                    entry_point: Some(match entry {
+                        "door_mirror" => "reflected_door",
+                        "mirror" => "reflected",
+                        "glass" | "shade" => "vertex",
+                        _ => "fullscreen",
+                    }),
                     buffers: if geometry { &buffers } else { &[] },
                     compilation_options: Default::default(),
                 },
                 primitive: Default::default(),
                 depth_stencil: (entry != "overlay").then_some(g::DepthStencilState {
                     format: g::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(entry == "shade"),
+                    depth_write_enabled: Some(entry == "shade" || reflection),
                     depth_compare: Some(if geometry {
                         g::CompareFunction::Greater
                     } else {
@@ -854,7 +972,11 @@ impl Renderer {
                     bias: Default::default(),
                 }),
                 multisample: g::MultisampleState {
-                    count: if entry == "overlay" { 1 } else { AA },
+                    count: if entry == "overlay" || reflection {
+                        1
+                    } else {
+                        AA
+                    },
                     ..Default::default()
                 },
                 fragment: Some(g::FragmentState {
@@ -874,6 +996,8 @@ impl Renderer {
         };
         let (sky, world, overlay) = (pipeline("sky"), pipeline("shade"), pipeline("overlay"));
         let glass = pipeline("glass");
+        let mirror = pipeline("mirror");
+        let door_mirror = pipeline("door_mirror");
         Self {
             instance,
             surface,
@@ -896,6 +1020,11 @@ impl Renderer {
             overlay,
             shadow,
             city_depth,
+            reflection,
+            door_view,
+            reflection_depth,
+            mirror,
+            door_mirror,
             city_pipeline,
             lamp_depth,
             lamp_pipeline,
@@ -939,35 +1068,69 @@ impl Renderer {
     ) {
         let route = &runs[key];
         let position = d.position as f32;
+        let capture_distance = d.capture_distance(route);
+        let centre = capture_distance.unwrap_or(position);
         if self
             .scene
             .as_ref()
-            .is_none_or(|s| s.route != key || (s.centre - position).abs() > 650.)
+            .is_none_or(|s| s.route != key || (s.centre - centre).abs() > 650.)
         {
-            self.scene = Some(Scene::build(&self.device, key, route, position));
+            self.scene = Some(Scene::build(&self.device, key, route, centre));
             self.last_ui = None;
         }
         let scene = self.scene.as_mut().unwrap();
-        scene.update(&self.device, runs, position);
-        let cam = camera(d, route, self.width as f32 / self.height as f32);
+        scene.update(&self.device, runs, centre);
+        let mut cam = camera(
+            d,
+            route,
+            self.width as f32 / self.height as f32,
+            capture_distance,
+        );
+        let relative = Vec3::from_slice(&cam.eye) - Vec3::from_slice(&cam.station);
+        let side = Vec3::new(cam.platform[0], 0., cam.platform[1]);
+        let longitudinal = relative.dot(Vec3::Y.cross(side)).abs();
+        let optical_weight = if cam.platform[3] != 0. {
+            ((cam.station[3] + 24. - longitudinal) / 24.).clamp(0., 1.)
+                * ((6.8 - relative.y) / 1.5).clamp(0., 1.)
+                * ((relative.y - 1.14) / 0.45).clamp(0., 1.)
+                * ((14. - relative.dot(side).abs()) / 4.).clamp(0., 1.)
+        } else {
+            0.
+        };
+        let reflect = optical_weight > 0.;
+        if reflect {
+            cam.forward[3] = self.width as f32;
+            cam.up[3] = self.height as f32;
+        }
         let focal = 1. / (d.fov.to_radians() * 0.5).tan();
         self.queue.write_buffer(
             &self.projection,
             0,
-            bytemuck::bytes_of(&[focal, 0., 0., 0.]),
+            bytemuck::bytes_of(&[focal, optical_weight, 0., 0.]),
         );
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&cam));
         let mut transforms = vec![Mat4::IDENTITY];
         for car in 0..route.cars {
             let mut f = route.sample(d.lead(route) - car as f32 * route.car_length);
-            if car % 2 == 1
-                && car + 1 < route.cars
-                && f.wire > 0.
-                && scene.pans[car].as_ref().is_none_or(|(h, _)| *h != f.wire)
-            {
+            let line5 = matches!(route.code.as_str(), "K5" | "K5M");
+            let collector = if line5 {
+                if route.dir == 1 {
+                    matches!(car, 2 | 6)
+                } else {
+                    matches!(car, 1 | 5)
+                }
+            } else {
+                car % 3 == 1 && car + 1 < route.cars
+            };
+            if !collector || f.wire <= 0. {
+                scene.pans[car] = None;
+            } else if scene.pans[car].as_ref().is_none_or(|(h, _)| *h != f.wire) {
                 let mut panto = Mesh::default();
                 coach::pantograph(&mut panto, &route.code, f.wire);
+                if line5 && route.dir == 1 {
+                    panto.scale_from(0, Vec3::new(-1., 1., -1.));
+                }
                 scene.pans[car] = Some((f.wire, Shape::upload(&self.device, panto)));
             }
             if car != 0 && car + 1 == route.cars {
@@ -984,6 +1147,9 @@ impl Renderer {
             }
         }
         self.crowd.update(route, d, &mut transforms);
+        if let Some(freight) = &mut scene.freight {
+            freight.update(route, d, &mut transforms);
+        }
         self.queue
             .write_buffer(&self.models, 0, bytemuck::cast_slice(&transforms));
         let instruments = if d.view == View::Cab {
@@ -1066,6 +1232,53 @@ impl Renderer {
             .unwrap()
             .create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
+        for (name, view, pipeline, door) in [
+            ("Platform reflection", &self.reflection, &self.mirror, false),
+            ("Door reflection", &self.door_view, &self.door_mirror, true),
+        ] {
+            if !reflect
+                || (door
+                    && relative.dot(Vec3::from_slice(&cam.screen_plane)) + cam.screen_plane[3]
+                        <= 0.)
+            {
+                continue;
+            }
+            let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+                label: Some(name),
+                color_attachments: &[Some(g::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: g::Operations {
+                        load: g::LoadOp::Clear(g::Color::BLACK),
+                        store: g::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(g::RenderPassDepthStencilAttachment {
+                    view: &self.reflection_depth,
+                    depth_ops: Some(g::Operations {
+                        load: g::LoadOp::Clear(0.),
+                        store: g::StoreOp::Discard,
+                    }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, &self.bindings, &[]);
+            pass.set_vertex_buffer(1, self.models.slice(..));
+            scene.land.draw(&mut pass, 0);
+            self.crowd.draw(&mut pass);
+            if let Some(freight) = &scene.freight {
+                freight.draw(&mut pass);
+            }
+            if matches!(
+                d.view,
+                View::Chase | View::Drone | View::Platform | View::Saloon
+            ) {
+                scene.train(&mut pass, route);
+            }
+        }
         let sunlight = cam.mode[0] < 1. && cam.mode[1] < 1.;
         for (name, enabled, view, pipeline, moving, train) in [
             (
@@ -1115,8 +1328,16 @@ impl Renderer {
             scene.land.draw(&mut pass, 0);
             if moving {
                 self.crowd.draw(&mut pass);
+                if let Some(freight) = &scene.freight {
+                    freight.draw(&mut pass);
+                }
             }
-            if train && matches!(d.view, View::Chase | View::Drone) {
+            if train
+                && matches!(
+                    d.view,
+                    View::Chase | View::Drone | View::Platform | View::Saloon
+                )
+            {
                 scene.train(&mut pass, route);
             } else if train && d.view == View::Cab {
                 scene.cab.draw(&mut pass, 1);
@@ -1151,6 +1372,9 @@ impl Renderer {
             pass.set_vertex_buffer(1, self.models.slice(..));
             scene.land.draw(&mut pass, 0);
             self.crowd.draw(&mut pass);
+            if let Some(freight) = &scene.freight {
+                freight.draw(&mut pass);
+            }
             if let Some(display) = instruments {
                 scene.cab.draw(&mut pass, 1);
                 display.draw(&mut pass, 1);
@@ -1159,8 +1383,14 @@ impl Renderer {
             }
             // Draw single-pane architectural glass after train and track,
             // never into the sun depth map or the opaque depth buffer.
-            if scene.land.n < scene.land.end || d.view == View::Cab {
+            if scene.land.n < scene.land.end || d.view != View::Front {
                 pass.set_pipeline(&self.glass);
+                if !matches!(d.view, View::Cab | View::Front) {
+                    for car in 0..route.cars {
+                        let body = scene.body(route, car);
+                        body.draw_range(&mut pass, car as u32 + 1, body.n..body.end);
+                    }
+                }
                 scene
                     .land
                     .draw_range(&mut pass, 0, scene.land.n..scene.land.end);
@@ -1255,7 +1485,7 @@ mod tests {
                     - north as f32 * route.dir as f32
                     - route.cars as f32 * route.car_length * 0.5)
                     as f64;
-                let cam = camera(&d, route, 16. / 9.);
+                let cam = camera(&d, route, 16. / 9., None);
                 assert!(cam.mode[1] >= last && cam.mode[1] - last < 0.055);
                 assert!(cam.right[3].is_finite() && cam.headlight.is_finite());
                 last = cam.mode[1];
@@ -1264,7 +1494,70 @@ mod tests {
         }
     }
 
+    #[test]
+    fn fixed_camera_keeps_platform_lighting_with_a_remote_train() {
+        for r in Route::catalog().iter().filter(|r| r.code == "K2") {
+            let stop = r.stops.iter().find(|s| s.code == "209").unwrap();
+            let mut drive = Drive::new(stop);
+            drive.view(View::Platform);
+            let (eye, direction, _) = drive.camera(r);
+            drive.capture_from(eye, eye + direction).unwrap();
+            drive.position = 0.;
+            let anchor = drive.capture_distance(r);
+            assert!((anchor.unwrap() - stop.d).abs() < stop.length * 0.5);
+            let cam = camera(&drive, r, 16. / 9., anchor);
+            assert_eq!(cam.platform[3], r.dir as f32);
+            assert!(Vec3::from_slice(&cam.lamp).distance(eye) > 1000.);
+        }
+    }
+
     // This exercises the real Apple GPU, not a mock adapter or the browser.
+    #[test]
+    #[ignore = "renders every station on Metal; run explicitly for visual review"]
+    fn metal_station_audit() {
+        let out = Path::new("target/check/stations");
+        std::fs::create_dir_all(out).unwrap();
+        let runs = Arc::new(Route::catalog());
+        let mut renderer = Renderer::new(None, 512, 288);
+        let mut manifest = Vec::new();
+        for (key, route) in runs.iter().enumerate() {
+            let mut rows = Vec::new();
+            for (index, stop) in route.stops.iter().enumerate() {
+                let mut d = Drive::new(stop);
+                d.start_time(720);
+                d.hud = false;
+                if stop.serve {
+                    d.view(View::Platform);
+                } else {
+                    // Put the leading cab at the approach to a skipped stop.
+                    d.view(View::Front);
+                    d.position -=
+                        (route.cars as f32 * route.car_length * 0.5 + stop.length * 0.5) as f64;
+                }
+                let (eye, forward, _) = d.camera(route);
+                assert!(eye.is_finite() && forward.is_normalized());
+                let file = format!("{}-{}-{index:03}.png", route.code, route.dir);
+                renderer.draw(&runs, key, &d, (key, index), Some(&out.join(&file)), None);
+                let frame = route.sample(stop.d);
+                rows.push(serde_json::json!({
+                    "route": route.code, "dir":route.dir, "index":index,
+                    "code":stop.code, "name":stop.name, "serve":stop.serve,
+                    "view":d.view.title(), "file":file, "tunnel":frame.tunnel,
+                    "gap":frame.gap, "eye":eye.to_array()
+                }));
+            }
+            let path = out.join(format!("{}-{}.json", route.code, route.dir));
+            std::fs::write(path, serde_json::to_vec(&rows).unwrap()).unwrap();
+            manifest.extend(rows);
+        }
+        std::fs::write(
+            out.join("index.json"),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        println!("Captured {} station calls", manifest.len());
+    }
+
     #[test]
     #[ignore = "requires macOS, Metal and the public scenery data"]
     fn metal_routes() {

@@ -1,4 +1,4 @@
-use crate::{Drive, Route, View, render::Renderer};
+use crate::{Drive, Route, View, hud, render::Renderer};
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -259,6 +259,8 @@ impl Game {
             Digit3 | Numpad3 => d.view(View::Front),
             Digit4 | Numpad4 => d.view(View::Chase),
             Digit5 | Numpad5 => d.view(View::Drone),
+            Digit6 | Numpad6 => d.view(View::Platform),
+            Digit7 | Numpad7 => d.view(View::Saloon),
             _ => (),
         }
     }
@@ -313,9 +315,11 @@ impl Game {
         }
         if (244.0..675.).contains(&x) && (529.0..595.).contains(&y) {
             self.selector(KeyCode::Enter);
-        } else if (698.0..1033.).contains(&x) && (190.0..600.).contains(&y) {
-            let index = self.selection.1 as i32 + ((y - 380.) / 43.).round() as i32;
-            if index >= 0 {
+        } else if (698.0..1033.).contains(&x) {
+            let offset =
+                ((y - hud::STATION_CENTER as f64) / hud::STATION_STEP as f64).round() as i32;
+            let index = self.selection.1 as i32 + offset;
+            if (-4..=4).contains(&offset) && index >= 0 {
                 self.station(index as usize)
             }
         } else if (464.0..672.).contains(&x) && (348.0..386.).contains(&y) {
@@ -1085,6 +1089,8 @@ mod tests {
             (Numpad3, View::Front),
             (Numpad4, View::Chase),
             (Numpad5, View::Drone),
+            (Numpad6, View::Platform),
+            (Numpad7, View::Saloon),
         ] {
             tap(&mut g, key);
             assert_eq!(g.drive.view, v);
@@ -1177,6 +1183,8 @@ mod tests {
     fn camera_keys_and_lights() {
         let mut g = session("K3");
         for (key, view) in [
+            (Digit6, View::Platform),
+            (Digit7, View::Saloon),
             (Digit5, View::Drone),
             (Digit4, View::Chase),
             (Digit3, View::Front),

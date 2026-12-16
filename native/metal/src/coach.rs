@@ -3,9 +3,29 @@
 //! Fleet numbers, the 4.72 m door pitch and colours follow src/train/fleet.ts
 //! and src/seoul/stock.ts. Cab furnishings and nose radii are visual estimates.
 use crate::{Mesh, Route};
-use ab_glyph::{Font, ScaleFont};
 use glam::{Vec3, vec3 as v};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+mod accessibility;
+mod bogies;
+mod door_trim;
+mod eaves;
+mod end_display;
+#[cfg(test)]
+#[path = "coach/tests.rs"]
+mod fleet_tests;
+mod gangway;
+mod gtx_doors;
+mod handholds;
+mod livery;
+mod maglev;
+mod passenger_signs;
+mod racks;
+mod saloon;
+mod seats;
+mod sill;
+mod transverse;
+mod underfloor;
+mod vestibule;
 
 const LIGHT: u32 = 0x01000000;
 const GLOSS: u32 = 0x02000000;
@@ -159,74 +179,24 @@ impl Plane {
             }
         }
     }
-    // Convert Hangul outlines from the same local font as the HUD into
-    // filled scanline runs. Static legends stay attached to the 3D module.
-    fn hangul(self, m: &mut Mesh, x: f32, y: f32, z: f32, h: f32, s: &str, c: u32) {
-        let font = crate::font();
-        let scaled = font.as_scaled(18.);
-        let mut left = x - h * 0.57 * (s.chars().count().saturating_sub(1)) as f32;
-        for ch in s.chars() {
-            if let Some(g) = font.outline_glyph(scaled.scaled_glyph(ch)) {
-                let w = g.px_bounds().width() as usize;
-                let rows = g.px_bounds().height() as usize;
-                if w == 0 || rows == 0 {
-                    left += h * 1.14;
-                    continue;
-                }
-                let mut ink = vec![false; w * rows];
-                g.draw(|col, row, a| ink[row as usize * w + col as usize] = a > 0.17);
-                let step = h / (w.max(rows) as f32);
-                for (j, row) in ink.chunks(w).enumerate() {
-                    let mut k = 0;
-                    while k < w {
-                        if !row[k] {
-                            k += 1;
-                            continue;
-                        }
-                        let start = k;
-                        while k < w && row[k] {
-                            k += 1
-                        }
-                        let cx = left + step * ((start + k) as f32 - w as f32) * 0.5;
-                        let cy = y + step * ((rows - 1) as f32 * 0.5 - j as f32);
-                        self.rect(m, cx, cy, z, step * (k - start) as f32, step, c)
-                    }
-                }
-            }
-            left += h * 1.14;
-        }
-    }
     fn text(self, m: &mut Mesh, x: f32, y: f32, z: f32, h: f32, s: &str, c: u32) {
-        if !s.is_ascii() {
-            return self.hangul(m, x, y, z, h, s, c);
-        }
-        let step = h / 7.;
-        let mut start = x - (s.chars().count() as f32 * 6. - 1.) * step * 0.5;
-        for ch in s.chars() {
-            for (row, bits) in glyph(ch).iter().enumerate() {
-                let mut k = 0;
-                while k < 5 {
-                    if bits & (16 >> k) == 0 {
-                        k += 1;
-                        continue;
-                    }
-                    let left = k;
-                    while k < 5 && bits & (16 >> k) != 0 {
-                        k += 1
-                    }
-                    self.rect(
-                        m,
-                        start + step * ((k + left) as f32 * 0.5),
-                        y + step * (3. - row as f32),
-                        z,
-                        step * (k - left) as f32,
-                        step,
-                        c,
-                    )
-                }
-            }
-            start += 6. * step
-        }
+        let width = s
+            .chars()
+            .map(|ch| if ch.is_ascii() { 0.85 } else { 1.14 })
+            .sum::<f32>()
+            * h;
+        crate::fonts::lettering(
+            m,
+            crate::fonts::Weight::Bold.face(),
+            s,
+            self.at(x, y, z),
+            self.r,
+            self.u,
+            width,
+            h,
+            c,
+            24.,
+        );
     }
 }
 
@@ -247,50 +217,6 @@ fn tube(m: &mut Mesh, a: Vec3, b: Vec3, r: f32, c: u32, n: usize) {
         let (u, w, z) = (edge(i), edge(i + 1), edge(i + 2));
         m.quad(a, a + z, a + w, a + u, c);
         m.quad(b, b + u, b + w, b + z, c);
-    }
-}
-
-// Compact instrument and number stencils. A contiguous run is one quad.
-fn glyph(ch: char) -> [u8; 7] {
-    match ch {
-        '0' => [14, 17, 17, 17, 17, 17, 14],
-        '1' => [4, 12, 4, 4, 4, 4, 14],
-        '2' => [14, 17, 1, 2, 4, 8, 31],
-        '3' => [30, 1, 1, 14, 1, 1, 30],
-        '4' => [2, 6, 10, 18, 31, 2, 2],
-        '5' => [31, 16, 16, 30, 1, 1, 30],
-        '6' => [6, 8, 16, 30, 17, 17, 14],
-        '7' => [31, 1, 2, 2, 4, 8, 8],
-        '8' => [14, 17, 17, 14, 17, 17, 14],
-        '9' => [14, 17, 17, 15, 1, 2, 12],
-        'A' => [14, 17, 17, 31, 17, 17, 17],
-        'B' => [30, 17, 17, 30, 17, 17, 30],
-        'C' => [14, 17, 16, 16, 16, 17, 14],
-        'D' => [30, 17, 17, 17, 17, 17, 30],
-        'E' => [31, 16, 16, 30, 16, 16, 31],
-        'F' => [31, 16, 16, 30, 16, 16, 16],
-        'G' => [14, 17, 16, 19, 17, 17, 14],
-        'H' => [17, 17, 17, 31, 17, 17, 17],
-        'I' => [14, 4, 4, 4, 4, 4, 14],
-        'J' => [7, 2, 2, 2, 18, 18, 12],
-        'K' => [17, 18, 20, 24, 20, 18, 17],
-        'L' => [16, 16, 16, 16, 16, 16, 31],
-        'M' => [17, 27, 21, 21, 17, 17, 17],
-        'N' => [17, 25, 25, 21, 19, 19, 17],
-        'O' => [14, 17, 17, 17, 17, 17, 14],
-        'P' => [30, 17, 17, 30, 16, 16, 16],
-        'R' => [30, 17, 17, 30, 20, 18, 17],
-        'S' => [15, 16, 16, 14, 1, 1, 30],
-        'T' => [31, 4, 4, 4, 4, 4, 4],
-        'U' => [17, 17, 17, 17, 17, 17, 14],
-        'V' => [17, 17, 17, 17, 17, 10, 4],
-        'W' => [17, 17, 17, 21, 21, 21, 10],
-        'X' => [17, 17, 10, 4, 10, 17, 17],
-        'Y' => [17, 17, 10, 4, 4, 4, 4],
-        '/' => [1, 1, 2, 4, 8, 16, 16],
-        '-' => [0, 0, 0, 31, 0, 0, 0],
-        '.' => [0, 0, 0, 0, 0, 6, 6],
-        _ => [0; 7],
     }
 }
 
@@ -462,10 +388,10 @@ fn speed_face(m: &mut Mesh, light: bool) {
 }
 
 // Simplified motor placement for the per-car brake blend indicators.
-fn motor(code: &str, cars: usize, j: usize) -> bool {
+pub fn motor(code: &str, cars: usize, j: usize) -> bool {
     match cars {
-        10 if code.starts_with("K1") => matches!(j, 1 | 2 | 4 | 5 | 7 | 8),
-        10 => matches!(j, 1 | 2 | 7 | 8),
+        10 if code == "K4" => matches!(j, 1 | 2 | 4 | 5 | 7 | 8),
+        10 => matches!(j, 1 | 2 | 4 | 7 | 8),
         8 => matches!(j, 1 | 2 | 5 | 6),
         6 => matches!(j, 1 | 2 | 4),
         4 => matches!(j, 1 | 2),
@@ -1228,12 +1154,12 @@ pub fn build(mesh: &mut Mesh, code: &str, color: u32, cab: bool, route: &Route) 
         cab_windows(mesh);
         cab_hardware(mesh, code, &f, route)
     } else {
-        exterior(mesh, code, &f, Some(route));
+        exterior(mesh, code, &f, Some(route), motor(code, route.cars, 0));
     }
 }
-pub fn trailer(mesh: &mut Mesh, code: &str, color: u32) {
+pub fn trailer(mesh: &mut Mesh, code: &str, color: u32, powered: bool) {
     let code = family(code);
-    exterior(mesh, code, &model(code, color), None)
+    exterior(mesh, code, &model(code, color), None, powered)
 }
 
 // The glass and paint follow the same curved sheet as the end wall.
@@ -1296,6 +1222,10 @@ impl Nose {
         self.strip(m, x0, x1, |_| y, |_| y + h, lift, c);
     }
 }
+fn open_front(code: &str) -> bool {
+    matches!(code, "Kg" | "Kl")
+}
+
 fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
     let white = code.starts_with("K1");
     let two = code.starts_with("K2");
@@ -1334,9 +1264,18 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
         let p = q.at(x0, low(x0), 0.);
         let r = q.at(x1, low(x1), 0.);
         // The end is divided vertically to preserve the windscreen rake.
-        for j in 0..9 {
-            let pt = |x: f32, k: i32| q.at(x, low(x) + (crown(x) - low(x)) * k as f32 / 9., 0.);
-            m.quad(pt(x0, j), pt(x1, j), pt(x1, j + 1), pt(x0, j + 1), enamel)
+        if open_front(code) && (3..25).contains(&i) {
+            let span = |y| [q.at(x0, y, 0.), q.at(x1, y, 0.)];
+            let [l, rim] = span(1.94);
+            let [u, t] = span(3.017);
+            m.quad(p, r, rim, l, enamel);
+            m.quad(u, t, b, a, enamel);
+            m.quad(l, rim, t, u, crate::mesh::TRAIN_GLASS | 0x304952);
+        } else {
+            for j in 0..9 {
+                let pt = |x: f32, k: i32| q.at(x, low(x) + (crown(x) - low(x)) * k as f32 / 9., 0.);
+                m.quad(pt(x0, j), pt(x1, j), pt(x1, j + 1), pt(x0, j + 1), enamel)
+            }
         }
         m.quad(a, b, v(b.x, b.y, -9.18), v(a.x, a.y, -9.18), enamel);
         m.quad(p, r, v(r.x, r.y, -9.18), v(p.x, p.y, -9.18), 0x848686);
@@ -1468,7 +1407,22 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
             )
         }
     } else {
-        q.panel(m, 1.483, 1.444, 2.018, 0.246, 0.023, 0x242c36);
+        if open_front(code) {
+            q.line(m, -1.444, 1.444, 3.017, 0.43, 0.023, 0x242c36);
+            for s in SIDES {
+                q.line(
+                    m,
+                    s * 1.33 - 0.115,
+                    s * 1.33 + 0.115,
+                    1.8,
+                    1.22,
+                    0.023,
+                    BLACK,
+                );
+            }
+        } else {
+            q.panel(m, 1.483, 1.444, 2.018, 0.246, 0.023, 0x242c36);
+        }
         let rise = |x: f32| 1.175 + 0.42 * (x / 1.444).abs();
         q.strip(m, -1.426, 1.426, rise, |_| 1.82, 0.034, f.band);
         q.strip(m, -1.426, 1.426, |x| rise(x) - 0.079, rise, 0.035, f.accent);
@@ -1486,16 +1440,18 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
         _ if round => 2.02,
         _ => 1.94,
     };
-    q.panel(m, sill - 0.026, w, 3.103 - sill, 0.122, 0.055, 0x0d1720);
-    q.panel(
-        m,
-        sill,
-        w - 0.031,
-        3.017 - sill,
-        0.095,
-        0.063,
-        GLOSS | 0x273b4e,
-    );
+    if !open_front(code) {
+        q.panel(m, sill - 0.026, w, 3.103 - sill, 0.122, 0.055, 0x0d1720);
+        q.panel(
+            m,
+            sill,
+            w - 0.031,
+            3.017 - sill,
+            0.095,
+            0.063,
+            GLOSS | 0x273b4e,
+        );
+    }
     // Muted sky band, sun blinds and a fine glimpse of the driver's desk.
     q.line(
         m,
@@ -1757,28 +1713,108 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
     m.box_at(v(0., 0.762, -9.994), v(0.125, 0.096, 0.011), BLACK);
 }
 
-fn side_glass(m: &mut Mesh, p: Plane, x: f32, y: f32, w: f32, h: f32) {
-    p.plate(m, x, y, 0.01, w + 0.052, h + 0.056, 0.093, 0x898e8d);
-    p.plate(m, x, y, 0.014, w + 0.024, h + 0.025, 0.077, BLACK);
-    p.plate(m, x, y, 0.017, w, h, 0.068, GLOSS | 0x374c57);
-    let a = x - w * 0.5;
-    let z = x + w * 0.5;
-    m.quad(
-        p.at(a + 0.01, y - 0.12, 0.019),
-        p.at(z - 0.01, y + 0.013, 0.019),
-        p.at(z - 0.01, y + h * 0.381, 0.019),
-        p.at(a + 0.01, y + h * 0.381, 0.019),
-        GLOSS | 0x476371,
-    );
-    p.rect(m, x, y + h * 0.41, 0.02, w * 0.82, 0.012, 0x8799a4);
-    p.rect(m, x, y - h * 0.395, 0.021, w - 0.114, 0.068, 0x2c414e);
-    if w > 0.9 {
-        for s in SIDES {
-            let x = x + s * w * 0.348;
-            p.rect(m, x, y - 0.016, 0.023, 0.011, h - 0.121, 0x778482);
+// Build the skin around the actual clear opening. A solid backing plate
+// would hide the cabin even when the pane is drawn in the glass pass.
+fn surround(
+    m: &mut Mesh,
+    p: Plane,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    depth: f32,
+    bounds: [f32; 4],
+    color: u32,
+) {
+    let [left, right, low, high] = bounds;
+    let mut fill = |l: f32, r: f32, b: f32, t: f32| {
+        if r > l && t > b {
+            p.rect(m, (l + r) * 0.5, (b + t) * 0.5, depth, r - l, t - b, color);
         }
-        p.rect(m, x, y + h * 0.217, 0.023, w - 0.085, 0.01, 0x81949c);
+    };
+    let (a, b) = (x - w * 0.5, x + w * 0.5);
+    fill(left, a, low, high);
+    fill(b, right, low, high);
+    fill(a, b, low, y - h * 0.5);
+    fill(a, b, y + h * 0.5, high);
+}
+
+fn side_glass(m: &mut Mesh, p: Plane, x: f32, y: f32, w: f32, h: f32) {
+    let radius = if w < 0.8 { 0.09 } else { 0.072 };
+    for sign in SIDES {
+        p.block(
+            m,
+            x + sign * (w * 0.5 + 0.013),
+            y,
+            -0.035,
+            0.026,
+            h - 2. * radius,
+            0.098,
+            TRIM,
+        );
+        p.block(
+            m,
+            x,
+            y + sign * (h * 0.5 + 0.013),
+            -0.035,
+            w - 2. * radius,
+            0.026,
+            0.098,
+            TRIM,
+        );
+        p.rect(
+            m,
+            x,
+            y + sign * (h * 0.5 + 0.024),
+            0.015,
+            w - 2. * radius,
+            0.008,
+            METAL,
+        );
     }
+    p.rect(m, x, y, -0.025, w, h, crate::mesh::TRAIN_GLASS | 0x6e8b94);
+    // Roll the outside of the gasket as well as its inside. Fill the
+    // exposed triangular pocket behind the curved section with sheet metal.
+    for sx in SIDES {
+        for sy in SIDES {
+            let corner = p.at(x + sx * w * 0.5, y + sy * h * 0.5, 0.);
+            let edge = |i: i32, r: f32, depth: f32| {
+                let (s, c) = (i as f32 * FRAC_PI_2 / 6.).sin_cos();
+                corner + p.r * sx * (r * c - radius) + p.u * sy * (r * s - radius) + p.n * depth
+            };
+            for i in 0..6 {
+                let a = edge(i, radius, 0.014);
+                let b = edge(i + 1, radius, 0.014);
+                m.quad(
+                    a,
+                    b,
+                    edge(i + 1, radius + 0.026, 0.014),
+                    edge(i, radius + 0.026, 0.014),
+                    TRIM,
+                );
+                m.quad(
+                    a,
+                    b,
+                    edge(i + 1, radius, -0.084),
+                    edge(i, radius, -0.084),
+                    BLACK,
+                );
+            }
+            for i in [0, 2, 4] {
+                m.quad(
+                    corner,
+                    edge(i, radius, 0.),
+                    edge(i + 1, radius, 0.),
+                    edge(i + 2, radius, 0.),
+                    0xbabbb7,
+                );
+            }
+        }
+    }
+}
+
+pub fn body_scale(code: &str) -> Vec3 {
+    shell_scale(family(code))
 }
 
 // Width and roof height exclude mirrors and rooftop equipment. Instance Z
@@ -1797,10 +1833,8 @@ fn shell_scale(code: &str) -> Vec3 {
     v(width / 3.12, height / 3.75, 1.)
 }
 
-fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
-    let short = code == "KeX";
-    let one = code.starts_with("K1");
-    let doors: &[f32] = match code {
+pub fn door_centres(code: &str) -> &'static [f32] {
+    match family(code) {
         "KeX" => &[-6.72, 6.72],
         "Ko" => &[-6.2, 0., 6.2],
         "Kb" => &[-5.407, 0., 5.407],
@@ -1810,81 +1844,136 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
         "Ka" => &[-7.033, -2.344, 2.344, 7.033],
         "Kl" | "Km" | "Kp" => &[-3.809, 3.809],
         _ => &[-7.08, -2.36, 2.36, 7.08],
-    };
+    }
+}
+
+fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
+    let short = code == "KeX";
+    let one = code.starts_with("K1");
+    let doors = door_centres(code);
+    let skin = livery::skin(code, f);
+    if code == "Ko" {
+        gtx_doors::gtx_doors(m, doors, f.body);
+    } else {
+        door_trim::door_trim(m, code, doors);
+    }
+    eaves::eaves(m, code, cab, doors);
+    sill::sill(m, code, cab, doors);
+    let interior = m.vertices.len();
+    saloon::saloon(m, code, cab, doors);
+    if code != "Ko" {
+        vestibule::vestibule(m, code, cab, doors);
+    }
+    passenger_signs::passenger_signs(m, code, cab, doors, f.band);
+    racks::racks(m, code, cab, doors);
+    seats::seats(m, code, cab, doors);
+    handholds::handholds(m, code, cab, doors);
+    transverse::transverse(m, code, cab, doors);
+    accessibility::accessibility(m, code, cab, doors);
+    end_display::end_display(m, code, cab, f.band);
+    m.interior_from(interior);
     for s in SIDES {
         let p = Plane::new(v(s * 1.56, 0., 0.), -s * Vec3::Z, Vec3::Y);
         let z0 = if cab { -9.18 } else { -9.773 };
         let len = 9.773 - z0;
         let center = -s * (9.773 + z0) * 0.5;
-        p.rect(m, center, 2.225, 0., len, 2.43, f.body);
+        // Both skins must stop at the pocket of each recessed door.
+        p.rect(m, center, 1.0675, 0., len, 0.115, skin);
+        p.rect(m, center, 3.32, 0., len, 0.24, skin);
+        let inner = Plane {
+            o: p.at(0., 0., -0.08),
+            ..p
+        };
+        let lining = crate::mesh::INTERIOR | 0xeae8df;
+        inner.rect(m, center, 3.235, 0., len, 0.13, lining);
+        let mut from = z0;
+        for end in doors.iter().map(|z| z - 0.65).chain([9.773]) {
+            let x = -s * (from + end) * 0.5;
+            let width = end - from;
+            p.rect(m, x, 1.5275, 0., width, 0.805, skin);
+            p.rect(m, x, 3.07, 0., width, 0.26, skin);
+            inner.rect(m, x, 1.54, 0., width, 0.78, lining);
+            inner.rect(m, x, 3.055, 0., width, 0.23, lining);
+            if !(cab && from == z0 && matches!(code, "K2" | "K2S")) {
+                livery::belt(m, p, code, f, x, width, 0.);
+            }
+            from = end + 1.3;
+        }
         p.rect(m, center, 1.072, 0.005, len, 0.086, 0x81898e);
         p.rect(m, center, 3.364, 0.007, len, 0.045, 0x9b9fa0);
-        if !one {
-            let y = match code {
-                "Kc" | "Kf" => 3.237,
-                "K2" | "K2S" | "K2D" | "K3" | "K5" => 2.178,
-                "K9" | "K9X" => 1.556,
-                _ => 1.701,
-            };
+        if matches!(code, "K2" | "K2S" | "K2D") {
+            let start = if cab { doors[0] - 0.65 } else { z0 };
             p.rect(
                 m,
-                center,
-                y,
-                0.009,
-                len,
-                if code.starts_with("K9") { 0.308 } else { 0.152 },
-                f.band,
+                -s * (start + 9.773) * 0.5,
+                3.281,
+                0.006,
+                9.773 - start,
+                0.072,
+                livery::VINYL | if code == "K2D" { 0x0ca467 } else { 0x89b9a3 },
             );
-            p.rect(m, center, y - 0.109, 0.009, len, 0.032, f.accent);
-            if code == "Kc" || code == "Kf" {
-                p.rect(m, center, 1.704, 0.009, len, 0.035, f.band);
-                for i in 0..5 {
-                    p.rect(
-                        m,
-                        center,
-                        1.284 + i as f32 * 0.063,
-                        0.004,
-                        len,
-                        0.015,
-                        0xafb5b9,
-                    );
-                }
+        }
+        if code == "Kc" || code == "Kf" {
+            p.rect(m, center, 3.25, 0.009, len, 0.126, f.band);
+            for i in 0..5 {
+                p.rect(
+                    m,
+                    center,
+                    1.284 + i as f32 * 0.063,
+                    0.004,
+                    len,
+                    0.015,
+                    0xafb5b9,
+                );
             }
         }
         for (k, &z) in doors.iter().enumerate() {
+            if code == "Ko" {
+                continue;
+            }
             let x = -s * z;
-            p.rect(m, x, 2.16, 0.011, 1.376, 2.077, 0x424849);
+            p.rect(m, x, 2.16, -0.037, 0.036, 2.075, BLACK);
+            for t in SIDES {
+                p.rect(m, x + t * 0.7625, 2.435, 0., 0.225, 1.01, skin);
+                inner.rect(m, x + t * 0.7625, 2.435, 0., 0.225, 1.01, lining);
+                p.block(
+                    m,
+                    x + t * 0.655,
+                    2.16,
+                    -0.018,
+                    0.018,
+                    2.077,
+                    0.044,
+                    0x424849,
+                );
+            }
             p.rect(m, x, 1.142, 0.013, 1.38, 0.042, 0xd1d4ce);
             p.rect(m, x, 3.214, 0.013, 1.374, 0.027, METAL);
             for t in SIDES {
                 let x = x + t * 0.325;
                 let door = Plane {
-                    o: p.at(x, 0., 0.013),
+                    o: p.at(x, 0., -0.029),
                     ..p
                 };
-                door.rect(
+                let (ww, wh, wy) = livery::window(code);
+                surround(
                     m,
+                    door,
                     0.,
-                    2.173,
+                    wy,
+                    ww,
+                    wh,
                     0.,
-                    0.636,
-                    1.967,
-                    if one { 0xcbccc9 } else { 0xb8bdc0 },
+                    [-0.325, 0.325, 1.125, 3.20],
+                    livery::finish(code, f),
                 );
                 door.rect(m, t * 0.296, 2.186, 0.006, 0.021, 1.922, 0x757f81);
                 door.rect(m, 0., 1.224, 0.006, 0.625, 0.036, 0x8a8c8a);
-                if !matches!(code, "K3" | "K4" | "K6" | "K7" | "K8" | "K9" | "K9X") {
-                    door.rect(
-                        m,
-                        0.,
-                        1.836,
-                        0.006,
-                        0.63,
-                        0.051,
-                        if one { f.accent } else { f.band },
-                    );
-                }
-                side_glass(m, door, 0., 2.445, 0.371, 0.941);
+                livery::belt(m, door, code, f, 0., 0.63, t);
+                side_glass(m, door, 0., wy, ww, wh);
+            }
+            if matches!(code, "K2" | "K2S" | "K2D") {
+                continue;
             }
             let lamp_height_mm = 3141.;
             p.rect(
@@ -1904,18 +1993,76 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
         }
         for wall in doors.windows(2) {
             let span = wall[1] - wall[0] - 1.75;
-            let count = if short {
+            // Leave a solid pocket behind both open sliding leaves.
+            // A wide fixed light is not two narrow windows with a post.
+            if matches!(
+                code,
+                "K1" | "K1G"
+                    | "K1S"
+                    | "K1D"
+                    | "K2"
+                    | "K2S"
+                    | "K2D"
+                    | "K3"
+                    | "K4"
+                    | "K5"
+                    | "K7"
+                    | "K8"
+                    | "K9"
+                    | "K9X"
+                    | "Kc"
+            ) {
+                let x = -s * (wall[0] + wall[1]) * 0.5;
+                let width = (wall[1] - wall[0] - 2.706).min(match code {
+                    "K3" => 1.84,
+                    "K5" => 1.993,
+                    "K9" | "K9X" => 2.,
+                    c if c.starts_with("K1") || c == "Kc" => 1.734,
+                    _ => 2.34,
+                });
+                let bounds = [x - span * 0.5, x + span * 0.5, 1.93, 2.94];
+                surround(m, p, x, 2.427, width, 0.916, 0., bounds, skin);
+                surround(m, inner, x, 2.427, width, 0.916, 0., bounds, lining);
+                side_glass(m, p, x, 2.427, width, 0.916);
+                if code == "K5" {
+                    livery::woojin(m, p, x, span + 0.45, width, f.band);
+                }
+                continue;
+            }
+            let count = if code == "Ko" {
+                2
+            } else if short {
                 7
             } else {
                 (span / 1.58).ceil() as i32
             };
             for k in 0..count {
                 let x = -s * (wall[0] + 0.875 + span * (k as f32 + 0.5) / count as f32);
-                side_glass(m, p, x, 2.411, span / count as f32 - 0.132, 0.963);
+                let bay = span / count as f32;
+                for t in SIDES {
+                    let post = x + t * (bay * 0.5 - 0.033);
+                    p.rect(
+                        m,
+                        post,
+                        2.435,
+                        0.,
+                        0.066,
+                        1.01,
+                        if code == "Ke" { TRIM } else { skin },
+                    );
+                    inner.rect(m, post, 2.435, 0., 0.066, 1.01, lining);
+                }
+                p.rect(m, x, 2.91625, 0., bay - 0.132, 0.0475, skin);
+                inner.rect(m, x, 2.91625, 0., bay - 0.132, 0.0475, lining);
+                side_glass(m, p, x, 2.411, bay - 0.132, 0.963);
             }
         }
         let mark = -s * ((doors[0] + doors[1]) * 0.5);
-        if one || matches!(code, "Kc" | "Kd" | "Kf" | "Kh" | "Ki") {
+        if matches!(code, "K2" | "K2S" | "K2D") {
+            if cab {
+                p.text(m, mark, 1.382, 0.011, 0.103, f.number, 0x2d3234);
+            }
+        } else if one || matches!(code, "Kc" | "Kd" | "Kf" | "Kh" | "Ki") {
             p.text(m, mark, 1.467, 0.013, 0.161, "KORAIL", 0x234587);
         } else {
             let brand = match code {
@@ -1932,19 +2079,21 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
         for t in SIDES {
             if t < 0. && cab {
                 let x = s * 8.537;
+                let length = 9.18 + doors[0] - 0.875;
+                p.rect(
+                    m,
+                    s * (9.18 - length * 0.5),
+                    2.435,
+                    0.,
+                    length,
+                    1.01,
+                    f.body,
+                );
                 p.rect(m, x, 2.15, 0.012, 0.882, 2.11, 0x41484b);
                 p.rect(m, x, 2.15, 0.014, 0.841, 2.073, f.body);
-                side_glass(
-                    m,
-                    Plane {
-                        o: p.at(x, 0., 0.015),
-                        ..p
-                    },
-                    0.,
-                    2.624,
-                    0.585,
-                    0.898,
-                );
+                // The separate driver compartment is only modelled in cab view.
+                p.plate(m, x, 2.624, 0.022, 0.64, 0.95, 0.08, TRIM);
+                p.plate(m, x, 2.624, 0.026, 0.585, 0.898, 0.065, GLOSS | 0x374c57);
                 for k in SIDES {
                     p.block(m, x + k * 0.414, 1.926, 0.04, 0.024, 0.815, 0.031, METAL);
                     for h in [1.54, 2.316] {
@@ -1952,138 +2101,23 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
                     }
                 }
             } else {
-                let edge = doors.last().copied().unwrap_or(7.08) + 0.927;
-                let span = 9.592 - edge;
+                let edge = doors.last().copied().unwrap_or(7.08) + 0.875;
+                let span = 9.773 - edge;
                 let count = (span / 1.93).ceil() as usize;
                 for j in 0..count {
                     let w = span / count as f32;
-                    side_glass(
-                        m,
-                        p,
-                        -s * t * (edge + (j as f32 + 0.5) * w),
-                        2.411,
-                        w - 0.207,
-                        0.96,
-                    )
+                    let x = -s * t * (edge + (j as f32 + 0.5) * w);
+                    p.rect(m, x, 2.91625, 0., w - 0.207, 0.0475, skin);
+                    inner.rect(m, x, 2.91625, 0., w - 0.207, 0.0475, lining);
+                    for sign in SIDES {
+                        let post = x + sign * (w * 0.5 - 0.05175);
+                        p.rect(m, post, 2.435, 0., 0.1035, 1.01, skin);
+                        inner.rect(m, post, 2.435, 0., 0.1035, 1.01, lining);
+                    }
+                    side_glass(m, p, x, 2.411, w - 0.207, 0.963)
                 }
             }
         }
-    }
-}
-
-fn running_gear(m: &mut Mesh, code: &str) {
-    let rubber = matches!(code, "Kj" | "Kn");
-    let scale = shell_scale(code);
-    let start = m.vertices.len();
-    for z in [-6.73, 6.73] {
-        m.box_at(v(0., 0.738, z), v(2.11, 0.298, 3.148), 0x343536);
-        for t in SIDES {
-            let z = z + t * 1.069;
-            tube(m, v(-1.12, 0.43, z), v(1.12, 0.43, z), 0.123, 0x313437, 12);
-            for s in SIDES {
-                // The tread straddles the 1,435 mm gauge face. The
-                // wheel flange sits inboard of the rail.
-                let at = |r| v(s * r, 0.43, z);
-                if rubber {
-                    tube(m, at(0.586), at(0.824), 0.43, 0x27282c, 24);
-                } else {
-                    tube(m, at(0.674), at(0.708), 0.454, 0x383a3b, 20);
-                    tube(m, at(0.708), at(0.813), 0.43, 0x696764, 24);
-                }
-                tube(m, at(0.813), at(0.829), 0.393, 0x363636, 20);
-                tube(m, at(0.83), at(0.88), 0.255, 0x534d44, 16);
-                m.box_at(at(1.118), v(0.272, 0.257, 0.372), 0x454442);
-                tube(m, at(1.253), at(1.28), 0.096, 0x696661, 12);
-            }
-        }
-        for s in SIDES {
-            m.box_at(v(s * 1.075, 0.653, z), v(0.195, 0.202, 3.055), 0x3e403f);
-            m.box_at(v(s * 1.113, 0.626, z), v(0.212, 0.064, 3.112), 0x5a564e);
-            for k in [-0.96, 0.96] {
-                let at = |y| v(s * 1.124, y, z + k);
-                tube(m, at(0.512), at(0.906), 0.123, 0x2d3030, 12);
-                for j in 0..5 {
-                    let y = 0.555 + j as f32 * 0.058;
-                    tube(m, at(y), at(y + 0.035), 0.142, 0x524e45, 10);
-                }
-            }
-            for k in 0..3 {
-                let y = 0.712 + k as f32 * 0.085;
-                tube(
-                    m,
-                    v(s * 1.07, y, z),
-                    v(s * 1.07, y + 0.082, z),
-                    0.238,
-                    0x25272a,
-                    12,
-                );
-            }
-        }
-    }
-    if rubber {
-        m.scale_from(start, v(scale.x, 1., 1.))
-    }
-    let equipment_start = m.vertices.len();
-    for (j, z) in [-4.245, -2.468, -0.432, 1.602, 3.588]
-        .into_iter()
-        .enumerate()
-    {
-        let span = if j == 0 { 1.26 } else { 1.849 };
-        m.box_at(v(0., 0.637, z), v(2.29, 0.611, span), 0x36383a);
-        for s in SIDES {
-            let pane = Plane::new(v(s * 1.163, 0.645, z), -s * Vec3::Z, Vec3::Y);
-            pane.block(
-                m,
-                0.,
-                0.,
-                0.,
-                span - 0.076,
-                0.54,
-                0.091,
-                if j % 2 == 1 { 0x655e53 } else { 0x55534c },
-            );
-            for t in SIDES {
-                pane.rect(m, t * (span / 2. - 0.155), 0., 0.05, 0.041, 0.502, METAL);
-                pane.rect(
-                    m,
-                    t * (span / 2. - 0.169),
-                    0.089,
-                    0.053,
-                    0.052,
-                    0.056,
-                    BLACK,
-                )
-            }
-            if j % 2 == 0 {
-                for k in -5..=5 {
-                    pane.rect(
-                        m,
-                        0.,
-                        0.034 * k as f32,
-                        0.049,
-                        span - 0.431,
-                        0.016,
-                        0x2d2d2c,
-                    )
-                }
-            } else {
-                pane.rect(m, 0.161, 0.063, 0.056, 0.168, 0.104, 0xc4c4ad);
-                pane.rect(m, 0.161, 0.068, 0.059, 0.109, 0.025, 0xaa6337);
-            }
-        }
-    }
-    for s in SIDES {
-        tube(
-            m,
-            v(s * 1.21, 0.922, -4.811),
-            v(s * 1.21, 0.922, 4.811),
-            0.029,
-            0x4a4b4c,
-            8,
-        );
-    }
-    if scale.x != 1. {
-        m.scale_from(equipment_start, v(scale.x, 1., 1.))
     }
 }
 
@@ -2182,7 +2216,7 @@ fn roof(m: &mut Mesh, z0: f32, cab: bool) {
     }
 }
 
-fn exterior(m: &mut Mesh, code: &str, f: &Model, route: Option<&Route>) {
+fn exterior(m: &mut Mesh, code: &str, f: &Model, route: Option<&Route>, powered: bool) {
     let cab = route.is_some();
     let start = m.vertices.len();
     let z0 = if cab { -9.18 } else { -9.773 };
@@ -2193,27 +2227,9 @@ fn exterior(m: &mut Mesh, code: &str, f: &Model, route: Option<&Route>) {
     if let Some(route) = route {
         nose(m, code, f, route)
     }
-    for s in SIDES {
-        if cab && s < 0. {
-            continue;
-        }
-        m.box_at(v(0., 2.231, s * 9.728), v(3.081, 2.424, 0.091), 0x8d9293);
-
-        m.box_at(v(0., 2.21, s * 9.86), v(1.467, 2.175, 0.217), 0x24282b);
-        for j in 0..5 {
-            m.box_at(
-                v(0., 2.218, s * (9.789 + j as f32 * 0.044)),
-                v(1.583, 2.28, 0.021),
-                0x535860,
-            )
-        }
-    }
+    gangway::gangway(m, code, cab);
     if code == "Kp" {
-        // The maglev uses a wrap-around skirt on either side of the beam.
-        for s in SIDES {
-            m.box_at(v(1.194 * s, 0.570, 0.), v(0.584, 0.798, 19.316), 0x48494a);
-            m.box_at(v(1.461 * s, 0.755, 0.), v(0.109, 0.398, 19.316), f.band)
-        }
+        maglev::skirt(m, f.band);
     }
     let scale = shell_scale(code);
     if scale != Vec3::ONE {
@@ -2221,7 +2237,8 @@ fn exterior(m: &mut Mesh, code: &str, f: &Model, route: Option<&Route>) {
     }
     // Axle and tread coordinates remain in rail gauge space on narrow cars.
     if code != "Kp" {
-        running_gear(m, code)
+        bogies::bogies(m, code);
+        underfloor::underfloor(m, code, powered);
     }
 }
 
@@ -2294,7 +2311,7 @@ mod tests {
     #[test]
     fn clipped_speed_and_per_coach_motor_pattern() {
         assert!(gauge_angle(0.) > gauge_angle(70.) && gauge_angle(70.) > gauge_angle(120.));
-        assert_eq!((0..10).filter(|&j| motor("K1S", 10, j)).count(), 6);
+        assert_eq!((0..10).filter(|&j| motor("K1S", 10, j)).count(), 5);
         assert_eq!((0..4).filter(|&j| motor("K1G", 4, j)).count(), 2);
         assert!(shell_scale("Kj").x < shell_scale("Kb").x);
         assert_eq!(family("K5M"), "K5");
@@ -2335,21 +2352,26 @@ mod tests {
             for cab in [true, false] {
                 mesh.vertices.clear();
                 mesh.indices.clear();
+                mesh.glazing.clear();
                 build(&mut mesh, code, r.color, cab, r);
                 if cab {
                     instruments(&mut mesh, 82., -5, false, code, r.length * 0.5, r);
                 }
                 let triangles = mesh.indices.len() / 3;
-                let budget = if cab { 32000 } else { 20000 };
+                // Exterior meshes now include a full walk-in cabin, open
+                // window reveals, wheelsets and suspension, not a closed shell.
+                let budget = if cab { 32000 } else { 60000 };
                 assert!(
                     triangles > 3000 && triangles <= budget,
                     "{code} {cab} {triangles}"
                 );
             }
-            mesh.vertices.clear();
-            mesh.indices.clear();
-            trailer(&mut mesh, code, r.color);
-            assert!(mesh.indices.len() <= 20000 * 3, "{code} trailer");
+            for powered in [true, false] {
+                let mut trailer_mesh = Mesh::default();
+                trailer(&mut trailer_mesh, code, r.color, powered);
+                let triangles = trailer_mesh.indices.len() / 3;
+                assert!(triangles <= 60000, "{code} trailer {triangles}");
+            }
         }
     }
 }

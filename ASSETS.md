@@ -17,6 +17,12 @@ These items accompany the project so you can run it, inspect it and develop cont
 
 ## Data and materials
 
+`docs/images/seoul/metal/lerk-hanyang-2018.jpg` is a resized, re-encoded
+copy of [LERK's 16 September 2018 photograph of Hanyang University Station](https://commons.wikimedia.org/wiki/File:Seoul-metro-209-Hanyang-university-station-platform-20180916-095226.jpg),
+under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The photograph is for visual comparison only, not a screenshot or an
+in-game texture. It is not subject to the project media terms above.
+
 | Files or service | Source and terms |
 | --- | --- |
 | `public/data/city11.bin`, `city13.bin`, `courses.json`, `buildings.bin`, `sky.bin`, `riverside.bin` | Adapted databases from © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Regional extract by [Geofabrik](https://download.geofabrik.de/asia/japan/kanto.html). Tiles from [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/). Machine-readable files and format notes are provided in `public/data/`. |

@@ -39,7 +39,7 @@ struct Input {
     tunnel: bool,
     doors: bool,
     buzzer: f64,
-    cab: bool,
+    inside: bool,
     warning: bool,
     level: f32,
 }
@@ -53,8 +53,9 @@ impl Input {
         let ear = nose
             + match drive.view {
                 View::Cab => drive.seat - 1.55,
+                View::Saloon => -(10. + crate::sim::SALOON_EYE.z) * route.car_length / 20.,
                 View::Front => 0.15,
-                View::Chase => 7.8,
+                View::Chase | View::Platform => 7.8,
                 View::Drone => 5.2,
             };
         Self {
@@ -72,13 +73,13 @@ impl Input {
             } else {
                 drive.buzzer.clamp(0., 0.8)
             },
-            warning: drive.speed * 3.6 > limit as f64 + 0.5,
-            cab: drive.view == View::Cab,
+            warning: drive.view == View::Cab && drive.speed * 3.6 > limit as f64 + 0.5,
+            inside: matches!(drive.view, View::Cab | View::Saloon),
             level: if drive.paused || drive.muted || drive.help || drive.menu {
                 0.
             } else {
                 match drive.view {
-                    View::Cab => 0.65,
+                    View::Cab | View::Saloon => 0.65,
                     View::Drone => 0.28,
                     _ => 0.8,
                 }
@@ -249,7 +250,7 @@ struct Synth {
     regen: f32,
     air: f32,
     tunnel: f32,
-    cab: f32,
+    inside: f32,
     switch: f32,
     wheel: f32,
     noise: u32,
@@ -442,7 +443,7 @@ impl Synth {
         } else {
             2.25 * (power - regen)
         };
-        let cab = if input.cab { 1. } else { 0. };
+        let inside = if input.inside { 1. } else { 0. };
         let surfaces = match input.fleet {
             b'p' => 0.,
             b'j' | b'n' => 0.24,
@@ -465,7 +466,7 @@ impl Synth {
             self.regen += 0.0006 * (regen - self.regen);
             self.air += 0.0008 * (air - self.air);
             self.tunnel += 0.0002 * (input.tunnel as u8 as f32 - self.tunnel);
-            self.cab += 0.0006 * (cab - self.cab);
+            self.inside += 0.0006 * (inside - self.inside);
             self.switch += 0.0008 * (p.handover - self.switch);
 
             let speed = self.velocity;
@@ -518,7 +519,7 @@ impl Synth {
                 * (0.45 + 0.55 * surfaces)
                 * (self.floor + 0.24 * (self.roll - self.floor))
                 + self.impact * self.roll;
-            let wind = pace * pace * (0.046 - 0.025 * self.cab);
+            let wind = pace * pace * (0.046 - 0.025 * self.inside);
             self.valve *= 0.99979;
             self.jet += 0.009 * (self.valve - self.jet);
             // Friction comes forward only as the electric brake fades out.
@@ -535,7 +536,7 @@ impl Synth {
                     * surfaces;
             let door = self.doors(input, noise);
             // Gameplay overspeed reminder, with a soft attack and release.
-            let warn = if input.warning && input.cab { 1. } else { 0. };
+            let warn = if input.warning { 1. } else { 0. };
             self.warning += 0.002 * (warn - self.warning);
             let chirp = if self.warning > 0.00001 {
                 let x = self.alarm_age;
@@ -782,7 +783,7 @@ mod tests {
             fleet: fleet(code),
             speed: 5.,
             notch: 5,
-            cab: true,
+            inside: true,
             level: 0.65,
             ..Input::default()
         }
@@ -867,11 +868,7 @@ mod tests {
         let cab = listen(&mut s, f, 24000);
         assert!(tone(&cab[500..4800], 880.) > 0.02);
         assert!(tone(&cab[17000..23000], 880.) < 0.003);
-        f.cab = false;
-        let outside = listen(&mut Synth::new(), f, 8000);
-        assert!(tone(&outside[500..4800], 880.) < 0.003);
         f.warning = false;
-        f.cab = true;
         let clear = listen(&mut s, f, 48000);
         assert!(tone(&clear[24500..28800], 880.) < 0.003);
     }
@@ -979,7 +976,14 @@ mod tests {
         assert!(center.tunnel);
         d.speed = (center.limit as f64 + 1.) / 3.6;
         let f = Input::read(&d, &route);
-        assert!(f.cab && !f.tunnel && f.warning);
+        assert!(f.inside && !f.tunnel && f.warning);
+        d.view(View::Saloon);
+        let saloon = Input::read(&d, &route);
+        assert!(saloon.inside && !saloon.tunnel && !saloon.warning);
+        d.view(View::Front);
+        let outside = Input::read(&d, &route);
+        assert!(!outside.inside && !outside.warning);
+        d.view(View::Cab);
         d.speed = center.limit as f64 / 3.6;
         assert!(!Input::read(&d, &route).warning);
         d.menu = true;
