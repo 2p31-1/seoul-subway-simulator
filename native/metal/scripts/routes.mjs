@@ -13,6 +13,7 @@ import {outerRail} from '../../../src/scene/gyeongui.ts'
 import {sections,dangsan} from '../../../src/seoul/noise.ts'
 import {guroAprons} from '../../../src/scene/guro-station.ts'
 import {sindorimAprons} from '../../../src/scene/sindorim.ts'
+import {gyeonginAprons,getGaebong} from '../../../src/scene/gyeongin-station.ts'
 import {eastYard,seongsuRows} from '../../../src/seoul/seongsu.ts'
 import {namtaeryeongTwist,twistDip,twistSlope,twistGap} from '../../../src/seoul/namtaeryeong-twist.ts'
 const dirPath=process.argv[2]
@@ -51,6 +52,36 @@ function aprons(c,st){
   const layout=st.stop.code==='140'?sindorimAprons:st.stop.code==='141'?guroAprons:null
   return layout?.(c,{...st,edge:1.61}).map(({left,right,fence})=>[left,right,fence])
 }
+// K1 Gyeongin twin islands (143-160). The native export carries only the
+// two local roads; scenery adds the middle express pair at sidingAt and
+// gap-sidingAt (web way.ts). Per stop: platform-axis siding and whether
+// the express face is fenced (1) or screened (0), from gyeonginAprons.
+const twinStop=(c,st)=>c.line.code==='K1'&&st.layout==='twin'
+function twin(c,st){
+  if(!twinStop(c,st))return
+  const gap=gapAt(c,st.d),siding=sidingAt(c,st.d)
+  return [siding,gyeonginAprons(st,gap,siding)[0].fence]
+}
+// Middle pair from the Guil approach to the Dongincheon convergence, every
+// 5 m on multiples of 5 (the native segment grid). Zero means merged.
+function gyeongin(c){
+  if(c.line.code!=='K1')return
+  const inside=d=>{
+    const st=c.nearest(d)
+    // All of Guil, so its platforms keep both through roads; Guro's
+    // junction owns the approach beyond the Guil/Guro nearest boundary.
+    return twinStop(c,st)||st.stop.code==='142'
+  }
+  let first,last
+  for(let d=0;d<=c.length;d+=5)if(inside(d)){first??=d;last=d}
+  if(first===undefined)return
+  const rows=[]
+  for(let d=first;d<=last;d+=5)rows.push(+(inside(d)?Math.max(0,sidingAt(c,d)):0).toFixed(4))
+  // Gaebong crossovers (OSM 311725643/653): each link leaves the express
+  // road at `start` and joins the local road at `end` (web links).
+  const plan=getGaebong(c)
+  return {start:first,rows,...plan&&{cross:[plan.start,plan.end]}}
+}
 let offset=0
 for(const [key,[title,home]] of Object.entries(routes)){
   const base=db[key==='K9X'?'K9':key]
@@ -58,8 +89,8 @@ for(const [key,[title,home]] of Object.entries(routes)){
     const {plan,tracks}=departure(db,key,dir>0?0:base.stops.length-1,dir)
     const c=new Course(plan.line,dir,tracks),{line}=plan
     // K4 434-435: separate bores and a grade-separated crossing.
-    const twin=key==='K4'?departure(db,key,dir>0?base.stops.length-1:0,-dir):undefined
-    const twist=twin?namtaeryeongTwist(c,new Course(twin.plan.line,-dir,twin.tracks)):undefined
+    const reverse=key==='K4'?departure(db,key,dir>0?base.stops.length-1:0,-dir):undefined
+    const twist=reverse?namtaeryeongTwist(c,new Course(reverse.plan.line,-dir,reverse.tracks)):undefined
     // Keep the web map's centreline and original chainage separate from
     // the driving samples, which include track offsets and direction.
     map.push({path:line.path,stops:c.stations.map(({stop})=>({
@@ -68,6 +99,7 @@ for(const [key,[title,home]] of Object.entries(routes)){
     const stops=c.stations.map(s=>({
       code:s.stop.code,name:s.stop.name,d:s.d,side:c.doorSide(s),length:s.half*2,
       aprons:aprons(c,s),
+      twin:twin(c,s),
       serve:!plan.stopIndices||plan.stopIndices.includes(s.i)
     }))
     const count=Math.ceil((c.length+480)/4)+1
@@ -86,7 +118,7 @@ for(const [key,[title,home]] of Object.entries(routes)){
     }
     catalog.push({key,title,dir,home,twin:handleLayout(key)==='twin',name:line.name,model:line.model,color:parseInt(line.color.slice(1),16),
       cars:line.train.count,car_length:line.train.length,accel:line.accel,brake:line.brake,
-      length:c.length,offset,count,stops,seongsu,eastYard:eastYard(c),noise:noise(c),
+      length:c.length,offset,count,stops,gyeongin:gyeongin(c),seongsu,eastYard:eastYard(c),noise:noise(c),
       ...twist&&{twist:{...twist,changeAt:c.track.changeAt}}})
     writeSync(fd,buffer)
     offset+=buffer.length

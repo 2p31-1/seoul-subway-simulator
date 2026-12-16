@@ -3,7 +3,7 @@
 //! https://data.si.re.kr/photo/07F00313Dc10000생활) and the pale balcony frames
 //! at Seobinggo (https://sta.nuttari.net/photo/17/05/307c519eb4.jpg).
 //! Projections are estimates within shopfronts' existing 24 cm pier allowance.
-use super::{LIT, Mesh, Vec3, WINDOW, hash, shade};
+use super::{LIT, Mesh, OFFICE_WINDOW, Vec3, WINDOW, hash, shade};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Style {
@@ -108,7 +108,8 @@ impl Facade {
                     6..=9 => 0x546b75,
                     _ => 0x698693,
                 };
-                let flags = if length > 12. { WINDOW | LIT } else { WINDOW };
+                let glazing = if office { OFFICE_WINDOW } else { WINDOW };
+                let flags = if length > 12. { glazing | LIT } else { glazing };
                 let low = shade(glass, 0.77) | flags;
                 let high = shade(glass, 1.22) | flags;
                 m.tinted_quad([a, b, b + rise, a + rise], [low, low, high, high]);
@@ -162,6 +163,36 @@ mod tests {
         assert_eq!(Facade::new(Style::Office, 36., 0., 0, 0).rows, 9);
         assert_eq!(Facade::new(Style::Apartment, 36., 0., 0, 0).rows, 12);
         assert_eq!(Facade::new(Style::Apartment, 47., 17., 0, 0).rows, 17);
+    }
+
+    #[test]
+    fn both_faces_of_a_corner_keep_the_building_use() {
+        // Two walls meeting at a corner, near and middle distance. The
+        // shader used to hash each wall plane, mixing uses round a corner.
+        for (style, glazing) in [
+            (Style::Apartment, WINDOW >> 24),
+            (Style::Shop, WINDOW >> 24),
+            (Style::Office, OFFICE_WINDOW >> 24),
+        ] {
+            let f = Facade::new(style, 60., 0., 0xd8d4cc, 7);
+            for near in [true, false] {
+                for (centre, out, span) in [
+                    (Vec3::new(0., 0., 10.), Vec3::Z, 31.),
+                    (Vec3::new(15.5, 0., 0.), Vec3::X, 20.),
+                ] {
+                    let mut mesh = Mesh::default();
+                    f.wall(&mut mesh, centre, out, span, near);
+                    let uses: Vec<u32> = mesh
+                        .vertices
+                        .iter()
+                        .map(|v| v.color >> 24 & !1)
+                        .filter(|&b| b == WINDOW >> 24 || b == OFFICE_WINDOW >> 24)
+                        .collect();
+                    assert!(!uses.is_empty());
+                    assert!(uses.iter().all(|&b| b == glazing), "{style:?}");
+                }
+            }
+        }
     }
 
     #[test]

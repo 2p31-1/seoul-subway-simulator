@@ -95,6 +95,9 @@ fn main() {
         "scripts/commuters.mjs",
         "scripts/seated.mjs",
         "scripts/environment.mjs",
+        "scripts/guro.mjs",
+        "../../src/scene/guro-junction.ts",
+        "../../src/scene/guil.ts",
         "../../public/materials/kloofendal_38d_partly_cloudy_puresky.hdr",
         "../../public/materials/qwantani_dusk_1_puresky.hdr",
         "../../public/materials/dresden_station_night.hdr",
@@ -128,6 +131,7 @@ fn main() {
         "scripts/commuters.mjs",
         "scripts/seated.mjs",
         "scripts/environment.mjs",
+        "scripts/guro.mjs",
     ] {
         let result = Command::new("node")
             .arg(script)

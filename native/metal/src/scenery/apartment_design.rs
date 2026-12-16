@@ -1,6 +1,7 @@
 //! Original geometry for identified apartment blocks, not a brand classifier.
-//! Photo references inspected 2026-12-16 KST. No image, lettering or logo is
-//! used as a texture. Views establish the *types* of bays and roof silhouettes,
+//! Photo references inspected 2026-12-16 KST, details reviewed 2026-12-17.
+//! No photo, lettering or logo is used as a texture.
+//! Views establish the *types* of bays and roof silhouettes,
 //! not surveyed dimensions, the current repaint, or every block's entrance.
 //! The atlas still owns the footprint, height and storey count. The broader
 //! southerly (or easterly) elevation is assumed to be the living-room side.
@@ -8,10 +9,16 @@ use super::{GRAIN, LIT, Mesh, Vec3, WINDOW, apartment_sites::Hit, hash, shade};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Bays {
-    Ribbon, // full-width corridor on the reverse; one central stair
-    Grid,   // continuous enclosed balconies, repeated narrow piers
-    Paired, // two living rooms flanked by smaller punched openings
-    Tower,  // wrap the corner and separate the vertical wings
+    Ribbon,    // full-width corridor on the reverse; one central stair
+    Grid,      // continuous enclosed balconies, repeated narrow piers
+    Paired,    // two living rooms flanked by smaller punched openings
+    Tower,     // wrap the corner and separate the vertical wings
+    CloseGrid, // Jangmi: fine, closely spaced balcony partitions
+    Wings,     // Parkrio: broad peach flanks, pale central bay
+    Wide,      // Hyundai 5: continuous banks of balcony glazing
+    StairSlot, // Hyundai 2: narrow stacked lights between glass banks
+    Gabled,    // Lotte: projecting stair with a pitched cap
+    StoneBase, // Raemian: grey stair shafts and russet lower storeys
 }
 
 #[derive(Clone, Copy)]
@@ -46,7 +53,9 @@ fn design(osm: &str, dong: Option<u16>) -> Option<Design> {
     let (bays, module, core, sill, base_floors, roof, wall, accent, plinth) = match osm {
         // Guui Hyundai 2: broad enclosed balconies, white webs, dark stair slots.
         // https://blog.naver.com/brave612/224346479730
-        "w903231083" => (Grid, 17., 2.5, 0.19, 1, Head, 0xe5e5df, 0xb1aaa4, 0x938b80),
+        "w903231083" => (
+            StairSlot, 17., 2.5, 0.19, 1, Head, 0xe5e5df, 0xd5d4cc, 0x938b80,
+        ),
         // Hyundai Prime: recesses between balcony stacks; green-grey sashes.
         // https://blog.naver.com/next_chap/224358456238
         "w903231085" => (
@@ -70,17 +79,24 @@ fn design(osm: &str, dong: Option<u16>) -> Option<Design> {
         // https://hogangnono.com/apt/1Xu6b
         // https://blog.naver.com/rthome/224419879708
         // https://blog.naver.com/jdancor/223898158401
-        "r11845098" => (Grid, 13., 1.5, 0.18, 1, Head, 0xe0dcd2, 0xbab4aa, 0x958b80),
-        "w867120831" => (Grid, 15., 1.9, 0.21, 1, Head, 0xe3dfd4, 0xc7beb3, 0xa6998d),
-        "w614693466" => (Grid, 16., 3.1, 0.31, 1, Head, 0xe4e2dc, 0xb6b6af, 0xa3a097),
+        "r11845098" => (
+            CloseGrid, 13., 1.5, 0.18, 1, Head, 0xe0dcd2, 0xbab4aa, 0x958b80,
+        ),
+        "w867120831" => (
+            CloseGrid, 15., 1.9, 0.21, 1, Head, 0xe3dfd4, 0xc7beb3, 0xa6998d,
+        ),
+        "w614693466" => (
+            CloseGrid, 16., 3.1, 0.31, 1, Head, 0xe4e2dc, 0xb6b6af, 0xa3a097,
+        ),
         // Parkrio: peach vertical wings, double-height entrance surround.
         // https://blog.naver.com/horong_b/224497832659
-        "w471733248" => (Tower, 23., 4.6, 0.2, 2, Crown, 0xe8e2d7, 0xc9987d, 0x94897d),
+        // https://hogangnono.com/apt/1Xyb5 (peach finish; not every block)
+        "w471733248" => (Wings, 23., 4.6, 0.2, 2, Crown, 0xe8e2d7, 0xd3a18a, 0x94897d),
         // Dangsan Hyundai 5 has broad balcony strips; Hyundai 3 has narrow
         // stacks, warm end walls and a taller solid area under the windows.
         // https://blog.naver.com/beach055/224240612749
         // https://blog.naver.com/duuforme/223789324805
-        "w992383688" => (Grid, 18., 2.4, 0.17, 2, Head, 0xe8e5df, 0xa29b94, 0x9d9589),
+        "w992383688" => (Wide, 18., 2.4, 0.17, 2, Head, 0xe8e5df, 0xa29b94, 0x9d9589),
         "w469963442" => (
             Paired, 18., 3.2, 0.28, 1, Head, 0xe2dacb, 0xb3a48d, 0x968a79,
         ),
@@ -89,7 +105,7 @@ fn design(osm: &str, dong: Option<u16>) -> Option<Design> {
         // https://blog.naver.com/horong_b/224348901532
         // https://data.si.re.kr/photo/04T05614da2000 (June 2010, roof context)
         "w503375744" => (
-            Paired, 24., 4., 0.22, 2, Visor, 0xe3e1dc, 0x77767b, 0xb58566,
+            StoneBase, 24., 4., 0.22, 2, Visor, 0xe3e1dc, 0x77767b, 0xa46b52,
         ),
         "w992380585" => (
             Tower, 20., 5.2, 0.25, 3, Crown, 0xe2e1df, 0x51565e, 0x766f68,
@@ -111,13 +127,15 @@ fn design(osm: &str, dong: Option<u16>) -> Option<Design> {
         // https://blog.naver.com/kangpaek96/224310229720
         "w164656879" => (Grid, 16., 2.6, 0.22, 2, Visor, 0xe5e4df, 0x8c9295, 0x777a7f),
         // Guro Sindorim Hyundai and Lotte: slab with narrow stair windows
-        // vs. pale balcony piers, gabled heads and mint horizontal trim.
+        // vs. pale balcony piers, gabled heads, beige paint on blind ends.
         // https://blog.naver.com/kangpaek96/224316171889
         // https://hogangnono.com/apt/1aH2f
         "w253001826" => (
             Paired, 19., 2.9, 0.27, 1, Head, 0xe0dfd8, 0xa4968e, 0x978778,
         ),
-        "w964159894" => (Grid, 17.5, 2., 0.15, 1, Ridge, 0xe5e7df, 0x84aaa3, 0x9a9386),
+        "w964159894" => (
+            Gabled, 17.5, 3.5, 0.15, 1, Ridge, 0xe5e7df, 0xbfb5a1, 0x9a9386,
+        ),
         // Sindorim IPark: dark vertical inset, pale top surround.
         // https://hogangnono.com/apt/9Fh9d
         // https://blog.naver.com/destiny_woo/224449091171
@@ -172,7 +190,14 @@ impl Design {
         let length = (depth * 0.42).min(6.);
         for i in 0..groups {
             let x = (i as f32 + 0.5) * step - span * 0.5;
-            let p = centre + side * x - front * (depth * 0.21);
+            // Align the gable with the rear stair instead of floating it
+            // over the centre of the apartments.
+            let setback = if self.bays == Bays::Gabled {
+                (depth - length) * 0.5
+            } else {
+                depth * 0.21
+            };
+            let p = centre + side * x - front * setback;
             let height = match self.roof {
                 Roof::Head => 2.5,
                 Roof::Visor => 3.,
@@ -321,7 +346,7 @@ pub(super) fn draw(
                     shade(design.plinth, 0.76),
                 );
             }
-            if end && design.bays != Bays::Tower {
+            if end && !matches!(design.bays, Bays::Tower | Bays::Wings) {
                 face.end(m, &design);
             } else {
                 face.balconies(m, &design, out == axis, hash(x as i32, z as i32));
@@ -372,10 +397,14 @@ impl Face {
             Bays::Ribbon => {
                 self.panel(m, 0., s, [top - 0.25, top], 0.06, design.accent);
             }
-            Bays::Grid => {
+            Bays::Gabled => {
+                // Broad unbroken painted strip, not a stack of stair windows.
+                self.panel(m, -s * 0.23, s * 0.34, [0., top], 0.06, design.accent);
+            }
+            Bays::Grid | Bays::CloseGrid | Bays::Wide | Bays::StairSlot => {
                 self.panel(m, -s * 0.31, s * 0.14, [0., top - 1.], 0.06, design.accent);
             }
-            Bays::Paired => {
+            Bays::Paired | Bays::StoneBase => {
                 self.pier(m, s * 0.34, s * 0.18, 0.16, design.accent);
                 for n in 0..self.rows {
                     let y = n as f32;
@@ -389,20 +418,24 @@ impl Face {
                     );
                 }
             }
-            Bays::Tower => unreachable!("tower balconies wrap both axes"),
+            Bays::Tower | Bays::Wings => unreachable!("tower balconies wrap both axes"),
         }
     }
 
     fn balconies(&self, m: &mut Mesh, design: &Design, front: bool, seed: u32) {
         let corridor = !front && design.bays == Bays::Ribbon;
-        let punched = !front && matches!(design.bays, Bays::Grid | Bays::Paired);
+        let punched = !front
+            && matches!(
+                design.bays,
+                Bays::Grid | Bays::Paired | Bays::Gabled | Bays::StoneBase
+            );
         let groups = design.groups(self.span);
         let group = self.span / groups as f32;
         let divisions = match design.bays {
             Bays::Ribbon => (group / design.module).round().max(2.) as i32,
-            Bays::Grid => 2,
-            Bays::Paired => 4,
-            Bays::Tower => 3,
+            Bays::Grid | Bays::Wide | Bays::StairSlot | Bays::Gabled => 2,
+            Bays::Paired | Bays::StoneBase | Bays::CloseGrid => 4,
+            Bays::Tower | Bays::Wings => 3,
         };
         let count = groups * divisions;
         let bay = self.span / count as f32;
@@ -410,6 +443,8 @@ impl Face {
             0.35
         } else if corridor {
             0.025
+        } else if matches!(design.bays, Bays::Wide | Bays::StairSlot | Bays::CloseGrid) {
+            0.045
         } else {
             0.085
         };
@@ -456,17 +491,20 @@ impl Face {
                     }
                 }
             }
-            if self.near || corridor {
-                let h = if corridor { 0.14 } else { 0.055 };
+            if corridor {
+                // Keep the gallery rail continuous across the thin uprights,
+                // but behind the centre stair. Avoid a second near-only sill.
+                self.panel(m, 0., self.span, [y - 0.14, y], 0.15, design.accent);
+            } else if self.near || design.bays == Bays::Wide {
                 self.panel(
                     m,
                     0.,
                     self.span,
-                    [y - h, y],
+                    [y - 0.055, y],
                     0.115,
                     shade(design.wall, 0.82),
                 );
-                if !punched && !corridor {
+                if !punched {
                     let rail = n as f32 + 0.45;
                     self.panel(m, 0., self.span, [rail, rail + 0.028], 0.105, 0xdce1dd);
                 }
@@ -475,11 +513,12 @@ impl Face {
         for j in 1..count {
             let x = left + j as f32 * bay;
             let separator = j % divisions == 0;
-            let width = if separator && !corridor {
-                gap.max(0.18)
-            } else {
-                gap
-            };
+            let width =
+                if separator && !corridor && !matches!(design.bays, Bays::CloseGrid | Bays::Wide) {
+                    gap.max(0.18)
+                } else {
+                    gap
+                };
             if self.near && !corridor {
                 self.pier(m, x, width * bay, 0.13, design.wall);
             } else {
@@ -495,32 +534,78 @@ impl Face {
                 0.14,
                 design.accent,
             );
-            if front {
-                return;
-            }
+        }
+        if front
+            && matches!(
+                design.bays,
+                Bays::Ribbon | Bays::CloseGrid | Bays::Wide | Bays::Gabled
+            )
+        {
+            return;
         }
         for i in 0..groups {
             let x = left + (i as f32 + 0.5) * group;
             let core = design.core.min(group * 0.38);
-            self.pier(m, x, core, 0.175, design.accent);
+            if design.bays == Bays::Wings {
+                for sign in [-1., 1.] {
+                    self.pier(
+                        m,
+                        x + sign * group * 0.41,
+                        group * 0.16,
+                        0.16,
+                        design.accent,
+                    );
+                }
+            }
+            let color = if design.bays == Bays::Wings {
+                design.wall
+            } else {
+                design.accent
+            };
+            let relief = if design.bays == Bays::Gabled {
+                0.19
+            } else {
+                0.175
+            };
+            self.pier(m, x, core, relief, color);
             let top = self.rows as f32;
-            if !front || design.bays == Bays::Tower {
+            let start = if design.bays == Bays::StoneBase {
+                let courses = design.base_floors.min(self.rows - 1);
+                self.panel(m, x, core, [0., courses as f32], 0.185, design.plinth);
+                courses
+            } else {
+                1
+            };
+            if design.bays == Bays::StairSlot {
+                // Thin, individual stair lights rather than a curtain wall.
+                for n in 1..self.rows {
+                    let y = n as f32;
+                    self.panel(
+                        m,
+                        x,
+                        core * 0.39,
+                        [y + 0.14, y + 0.82],
+                        0.21,
+                        WINDOW | 0x41545b,
+                    );
+                }
+            } else if !front || matches!(design.bays, Bays::Tower | Bays::Wings | Bays::StoneBase) {
                 self.panel(
                     m,
                     x,
                     core * 0.46,
-                    [1., top - 0.15],
-                    0.195,
+                    [start as f32, top - 0.15],
+                    0.205,
                     WINDOW | 0x46575e,
                 );
                 if self.near {
-                    for n in 1..self.rows {
+                    for n in start..self.rows {
                         self.panel(
                             m,
                             x,
                             core * 0.48,
                             [n as f32, n as f32 + 0.23],
-                            0.21,
+                            0.225,
                             design.wall,
                         );
                     }
@@ -613,6 +698,31 @@ mod tests {
                 }));
             }
         }
+    }
+
+    #[test]
+    fn gallery_rails_run_full_span_but_lotte_ends_have_no_glass() {
+        let face = Face {
+            centre: Vec3::ZERO,
+            out: Vec3::Z,
+            span: SLAB[2],
+            rows: 15,
+            pitch: 3.,
+            near: false,
+        };
+        let mut mesh = Mesh::default();
+        let slab = design("r6114969", Some(521)).unwrap();
+        face.balconies(&mut mesh, &slab, false, 0);
+        let rails = mesh.vertices.chunks_exact(4).filter(|q| {
+            q[0].color == slab.accent
+                && (q[1].position[0] - q[0].position[0] - face.span).abs() < 0.001
+                && (q[0].position[2] - 0.15).abs() < 0.001
+        });
+        assert_eq!(rails.count(), 15);
+        let mut end = Mesh::default();
+        face.end(&mut end, &design("w964159894", Some(105)).unwrap());
+        assert!(!end.vertices.is_empty());
+        assert!(end.vertices.iter().all(|v| v.color & WINDOW == 0));
     }
 
     #[test]

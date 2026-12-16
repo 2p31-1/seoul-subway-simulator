@@ -46,8 +46,18 @@ struct RiverView {
     clip: Mat4,
     eye: Vec3,
     night: f32,
+    // Seconds of day when captured: lit windows follow the clock at night.
+    clock: f32,
 }
+// Simulated seconds a night mirror may lag the window schedule. At the
+// real-time clock this is one refresh a minute, never one per frame.
+const RIVER_CLOCK_STEP: f32 = 60.;
 impl RiverView {
+    // Shortest way round the dial, so midnight is a one-second step.
+    fn clock_lag(&self, cam: &Camera) -> f32 {
+        let lag = (cam.water[2] - self.clock).rem_euclid(86400.);
+        lag.min(86400. - lag)
+    }
     fn reproject(&self, cam: &Camera) -> Option<Mat4> {
         let shift = Vec3::from_slice(&cam.eye) - self.eye;
         // Bound parallax by eye height even below the bridge: a fixed 2 m
@@ -57,7 +67,9 @@ impl RiverView {
         (shift.length_squared() < range * range
             && shift.y.abs() < 2.
             && self.clip.abs_diff_eq(cam.clip, 0.025)
-            && (self.night - cam.mode[0]).abs() < 0.01)
+            && (self.night - cam.mode[0]).abs() < 0.01
+            // By day the mirror draws no interiors, so the clock is moot.
+            && (cam.mode[0] <= 0. || self.clock_lag(cam) < RIVER_CLOCK_STEP))
             .then(|| self.clip * Mat4::from_translation(shift))
     }
 }
@@ -1597,6 +1609,7 @@ impl Renderer {
                     eye: Vec3::from_slice(&cam.eye),
                     clip: cam.clip,
                     night: cam.mode[0],
+                    clock: cam.water[2],
                 });
                 continue;
             }
@@ -2018,6 +2031,44 @@ mod tests {
         assert_eq!(draw(2. * step, down), Some(start + Vec3::X * (2. * step)));
         assert_eq!(draw(2. * step, -down), None);
         assert_eq!(draw(step, down), Some(start + Vec3::X * step));
+
+        // A fixed camera over the Han from 20:00 to 02:00. The mirror must
+        // follow the window schedule without redrawing every frame, keep
+        // its capture across midnight and while paused, and ignore the
+        // clock by day.
+        let mut fixed = |drive: &mut Drive, clock: f64| {
+            drive.clock = clock;
+            drive.capture_from(start, start + down).unwrap();
+            renderer.draw(&runs, key, drive, (key, index), None, None);
+            let scene = renderer.scene.as_ref().unwrap();
+            scene.river_view.as_ref().map(|v| (v.night, v.clock))
+        };
+        assert_eq!(fixed(&mut drive, 72000.), Some((1., 72000.)));
+        assert_eq!(fixed(&mut drive, 72030.), Some((1., 72000.)));
+        assert_eq!(fixed(&mut drive, 72061.), Some((1., 72061.)));
+        let mut clock = 72061.;
+        let mut refreshes = 0;
+        while clock < 86400. + 7200. {
+            clock += 20.;
+            let seen = fixed(&mut drive, clock % 86400.).unwrap();
+            assert_eq!(seen.0, 1.);
+            refreshes += usize::from(seen.1 == (clock % 86400.) as f32);
+        }
+        // At 1200x real time (20 s a frame) one frame in three redraws.
+        assert!((350..=360).contains(&refreshes), "{refreshes}");
+        assert_eq!(fixed(&mut drive, 86390.).map(|v| v.1), Some(86390.));
+        assert_eq!(fixed(&mut drive, 20.).map(|v| v.1), Some(86390.));
+        assert_eq!(fixed(&mut drive, 7200.).map(|v| v.1), Some(7200.));
+        drive.paused = true;
+        let held = drive.clock;
+        drive.clock_step(600.);
+        assert_eq!(drive.clock, held);
+        for _ in 0..3 {
+            assert_eq!(fixed(&mut drive, held), Some((1., 7200.)));
+        }
+        drive.paused = false;
+        assert_eq!(fixed(&mut drive, 43200.), Some((0., 43200.)));
+        assert_eq!(fixed(&mut drive, 46800.), Some((0., 43200.)));
     }
 
     #[test]
@@ -2028,6 +2079,7 @@ mod tests {
             clip: cam.clip,
             eye: Vec3::new(260., 16., 5830.),
             night: 0.,
+            clock: 43200.,
         };
         let eye = old.eye + Vec3::X;
         cam.eye = eye.extend(1.).to_array();
@@ -2064,6 +2116,44 @@ mod tests {
         assert!(aerial.reproject(&cam).is_none());
         cam.eye = (aerial.eye + Vec3::X * 6.).extend(1.).to_array();
         assert!(aerial.reproject(&cam).is_none());
+    }
+
+    #[test]
+    fn night_river_mirror_follows_the_clock_across_midnight() {
+        let mut cam = Camera::zeroed();
+        cam.clip = Mat4::perspective_infinite_reverse_rh(1., 1.6, 0.035);
+        cam.mode[0] = 1.;
+        let view = |clock| RiverView {
+            clip: cam.clip,
+            eye: Vec3::new(260., 16., 5830.),
+            night: 1.,
+            clock,
+        };
+        cam.eye = view(0.).eye.extend(1.).to_array();
+        let reuse = |at: f32, now: f32| {
+            let mut cam = cam;
+            cam.water[2] = now;
+            view(at).reproject(&cam).is_some()
+        };
+        assert!(reuse(72000., 72000.));
+        assert!(reuse(72000., 72059.));
+        assert!(!reuse(72000., 72060.));
+        assert!(!reuse(72000., 7200.));
+        assert!(reuse(86380., 20.));
+        assert!(reuse(30., 86390.));
+        assert!(!reuse(86380., 60.));
+        // Daylight mirrors carry no interiors: only darkness invalidates.
+        let mut day = cam;
+        day.mode[0] = 0.;
+        day.water[2] = 50000.;
+        assert!(
+            RiverView {
+                night: 0.,
+                ..view(43200.)
+            }
+            .reproject(&day)
+            .is_some()
+        );
     }
 
     #[test]

@@ -1,4 +1,5 @@
-//! K1 152–161, Wikimedia Commons views in docs/photo-audit/k1.md.
+//! K1 152–161, Wikimedia Commons views in docs/photo-audit/k1.md
+//! and the dated platform photographs linked below.
 //! Call after the outer-face skip. `deck` already ends at the island seam.
 //! Colours and sections are visual matches, not surveys. Use the existing
 //! bay rhythm, columns and sign anchors, not inferred track or stair layouts.
@@ -26,7 +27,11 @@ pub(super) fn bay(
     let run = |m: &mut Mesh, u, y, w, h, color| {
         m.beam(a.at(x(u), y, 0.), b.at(x(u), y, 0.), w, h, color);
     };
-    let column = if island { deck * 0.72 } else { 3.37 };
+    let column = if island {
+        deck * 0.72
+    } else {
+        3.37_f32.min(deck - 0.3)
+    };
     let code = stop.code.as_str();
     // Reface suspended_sign between its backing and the glyphs.
     if bay % 8 == 3 && deck >= 3.46 && matches!(code, "152" | "154" | "155" | "158") {
@@ -114,13 +119,45 @@ pub(super) fn bay(
             }
         }
         // Dongam_Station_3.JPG (2014-10-01), Ganseok_Station_3.JPG
-        // (2014-10-04): sign close-ups only. Teal vs white girders,
-        // blue sign with yellow rule. No old destinations or arrows.
+        // (2014-10-04): blue signs with yellow rule only. Use newer
+        // open-platform photos for steelwork, not the concourse spans.
+        // https://hhk2001.tistory.com/7843 2025-12-16
+        // 20251216_083949.jpg, 20251216_084151.jpg: dark teal soffit,
+        // two-tone turquoise posts and a single red band.
+        // https://hhk2001.tistory.com/7844 2025-12-17
+        // 20251217_084045.jpg, 20251217_084056.jpg: blue roof lining,
+        // grey steel grid and cream uprights with grey lower panels.
         "154" | "155" => {
-            let steel = if code == "154" { 0x467f78 } else { 0xd3d7cb };
+            let dongam = code == "154";
+            let steel = if dongam { 0x467f78 } else { 0x969c99 };
+            let lining = if dongam { 0x304f54 } else { 0x293f66 };
+            level(m, a, b, x(0.), x(deck), roof - 0.06, lining);
+            run(m, deck - 0.12, roof - 0.26, 0.14, 0.42, steel);
             run(m, 0.85, roof - 0.22, 0.09, 0.44, steel);
             run(m, 0.85, roof - 0.45, 0.26, 0.05, steel);
+            block(
+                m,
+                a,
+                [x(deck * 0.5), roof - 0.21, 2.5],
+                [deck, 0.3, 0.11],
+                steel,
+            );
             if post {
+                let finishes: &[(f32, u32)] = if dongam {
+                    &[
+                        (0.19, 0x465362),
+                        (1.46, 0x77b9aa),
+                        (1.91, 0xb24141),
+                        (roof - floor - 0.55, 0x6da1a5),
+                    ]
+                } else {
+                    &[
+                        (0.19, 0x30333b),
+                        (1.23, 0x838086),
+                        (roof - floor - 0.55, 0xddd3bb),
+                    ]
+                };
+                post_finish(m, a, x(column), floor, finishes);
                 block(
                     m,
                     a,
@@ -163,11 +200,54 @@ pub(super) fn bay(
             }
         }
         // 도화역4.jpg (2016-07-13) is an entrance, not a platform.
-        // Korail_Gyeongin_Line_Dohwa_Station.jpg (2008-05-10), distant
-        // track view: only the blue canopy outline, not supports or PSDs.
+        // https://hhk2001.tistory.com/7851 2025-12-23
+        // 20251223_083024.jpg, 20251223_083042.jpg, 20251223_083126.jpg:
+        // pale green curved haunches, black feet, yellow over red.
+        // Only the exposed canopy; no inference about the enclosed spans.
         "157" => {
-            run(m, 0.12, roof - 0.13, 0.24, 0.26, 0x477da9);
-            level(m, a, b, x(0.), x(deck), roof + 0.025, 0x5999cb);
+            let green = 0x89aa81;
+            let profile = |u: f32| roof - 0.69 - 0.68 * (u / column).powi(2);
+            run(m, 0.1, roof - 0.38, 0.2, 0.76, 0xb9bbaf);
+            for fraction in [0.25, 0.55, 0.85] {
+                let u = column * fraction;
+                run(m, u, profile(u) + 0.15, 0.09, 0.14, 0xadbaaa);
+            }
+            for i in 0..6 {
+                let u = column * i as f32 / 6.;
+                let v = column * (i + 1) as f32 / 6.;
+                let h = profile(u);
+                let k = profile(v);
+                strip(
+                    m,
+                    a,
+                    b,
+                    x(u),
+                    x(u),
+                    h + 0.22,
+                    h + 0.22,
+                    s * (v - u),
+                    k - h,
+                    0x777870,
+                );
+                if post {
+                    m.beam(a.at(x(u), h, 0.), a.at(x(v), k, 0.), 0.23, 0.35, green);
+                }
+            }
+            if post {
+                post_finish(
+                    m,
+                    a,
+                    x(column),
+                    floor,
+                    &[
+                        (0.21, 0x232e31),
+                        (1.48, green),
+                        (1.72, 0xb03c35),
+                        (1.92, 0xd29a38),
+                        (roof - floor - 0.55, green),
+                    ],
+                );
+            }
         }
         // Korail-Jemulpo_Station-Platform_2.jpg (2017-06-25).
         // Exposed service runs and turquoise column finish. Retain the
@@ -285,5 +365,20 @@ pub(super) fn bay(
             }
         }
         _ => {}
+    }
+}
+
+// Wrap the existing 0.56 × 0.61 m trim, staying behind the nameplate face.
+fn post_finish(m: &mut Mesh, a: Frame, x: f32, floor: f32, bands: &[(f32, u32)]) {
+    let mut bottom = 0.;
+    for &(top, color) in bands {
+        block(
+            m,
+            a,
+            [x, floor + (bottom + top) * 0.5, 0.],
+            [0.58, top - bottom, 0.63],
+            color,
+        );
+        bottom = top;
     }
 }

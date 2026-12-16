@@ -1,5 +1,5 @@
 //! Window-only pass for mapped blocks between the full facade and skyline LODs.
-use super::{LIT, Mesh, Vec3, WINDOW, distant_city, facades::Style, hash};
+use super::{LIT, Mesh, OFFICE_WINDOW, Vec3, WINDOW, distant_city, facades::Style, hash};
 
 pub(super) fn draw(
     m: &mut Mesh,
@@ -30,6 +30,7 @@ pub(super) fn draw(
     let rows = ((h - 4.) / storey.max(d * 0.005)).floor().clamp(1., 8.) as i32;
     let pitch = (h - 4.) / rows as f32;
     let pane = Vec3::Y * (pitch * if office { 0.56 } else { 0.41 }).min(4.);
+    let glazing = if office { OFFICE_WINDOW } else { WINDOW } | LIT;
     for (normal, depth, span) in [(right, w, l), (forward, l, w)] {
         let facing = normal.dot(observer - base);
         if span < 9. || (facing.abs() - depth * 0.5) * span < d * d * 0.007 {
@@ -49,7 +50,7 @@ pub(super) fn draw(
             let a = centre - half;
             let b = centre + half;
             let tint = [0x435766, 0x566c79, 0x69808b, 0x59666c][hash(seed as i32, i) as usize % 4];
-            m.quad(a, b, b + pane, a + pane, tint | WINDOW | LIT);
+            m.quad(a, b, b + pane, a + pane, tint | glazing);
         }
     }
 }
@@ -84,6 +85,26 @@ mod tests {
                 assert!(mesh.vertices.iter().all(|v| v.position[0] > 120.));
             }
             assert!(windows(h, limit + 1., Vec3::X).vertices.is_empty());
+        }
+    }
+
+    #[test]
+    fn offices_alone_take_office_glazing() {
+        for (kind, glazing) in [(1., WINDOW | LIT), (2., OFFICE_WINDOW | LIT)] {
+            let mut mesh = Mesh::default();
+            let base = Vec3::new(100., 17., 200.);
+            let row = [100., 200., 40., 16., 0., 80., kind, 0.];
+            draw(
+                &mut mesh,
+                &row,
+                base,
+                [Vec3::X, Vec3::Z],
+                80.,
+                800.,
+                base + (Vec3::Z - Vec3::X).normalize() * 800.,
+            );
+            assert!(!mesh.vertices.is_empty());
+            assert!(mesh.vertices.iter().all(|v| v.color >> 24 == glazing >> 24));
         }
     }
 

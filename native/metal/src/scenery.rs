@@ -32,6 +32,8 @@ mod gangnam_dx;
 mod gapyeong;
 mod geomdan;
 mod gojan;
+mod guro_depot;
+mod guro_junction;
 mod gyeyang;
 mod han_revetment;
 mod hanyang;
@@ -61,6 +63,7 @@ mod k12_yongsan;
 mod k1_dongdaemun;
 mod k1_dongmyo;
 mod k1_exterior;
+mod k1_gyeongin;
 mod k1_jonggak;
 mod k1_jongno3;
 mod k1_sindorim_guro;
@@ -85,6 +88,7 @@ mod k4_changdong;
 mod k4_daylight;
 mod k4_north;
 mod k4_twist;
+mod k4_twist_finish;
 mod k5_banghwa;
 mod k5_glass;
 mod k5_gwanghwamun;
@@ -103,6 +107,8 @@ mod k8_tactile;
 mod k9_songpa;
 mod kj_hoeryong_city_hall;
 mod kj_skylight;
+mod korail_led;
+mod korail_signs;
 mod light_rail_halls;
 mod maglev;
 mod maglev_t1;
@@ -153,6 +159,11 @@ const REFLECT: u32 = 0x2000000;
 const GRAIN: u32 = 0x4000000;
 // A window combines the reflective flag with a patterned interior.
 const WINDOW: u32 = GRAIN | REFLECT;
+// Office glazing, chosen from the building's style rather than a shader
+// hash. Like WINDOW it is reflective, and LIT still marks a ribbon (11).
+// WINDOW | 8 would be 14, the paving flag, so 10 and 11 are used; no other
+// material takes them.
+const OFFICE_WINDOW: u32 = 0x0a000000;
 const ASPHALT: u32 = 0x0c000000;
 const GROUND: u32 = 0x10000000;
 const LEAVES: u32 = 0x20000000;
@@ -461,6 +472,109 @@ impl City {
 }
 
 #[test]
+fn footprint_test_admits_only_blocks_clear_of_every_span() {
+    use glam::Vec2;
+    // Box/segment distance, including a crossing and an end-on approach.
+    let h = Vec2::new(2., 1.);
+    assert_eq!(segment_box(Vec2::new(-5., 0.), Vec2::new(5., 0.), h), 0.);
+    assert!((segment_box(Vec2::new(5., -9.), Vec2::new(5., 9.), h) - 3.).abs() < 1e-5);
+    assert!((segment_box(Vec2::new(5., 4.), Vec2::new(9., 4.), h) - 3f32.hypot(3.)).abs() < 1e-5);
+
+    let atlas = Atlas::default();
+    let rail = |x: f32, z: f32, f: Vec3| Frame {
+        p: Vec3::new(x, 3., z),
+        f,
+        r: Vec3::new(f.z, 0., -f.x),
+        up: Vec3::Y,
+        tunnel: false,
+        gap: 4.,
+        side: 1.,
+        wire: 0.,
+        limit: 0.,
+        grade: 0.,
+    };
+    let straight = |extra: Vec<Frame>| Land {
+        atlas: &atlas,
+        samples: (-6..=6)
+            .map(|i| rail(0., i as f32 * 20., Vec3::Z))
+            .chain(extra)
+            .collect(),
+        campus: None,
+        konkuk: None,
+    };
+    let land = straight(Vec::new());
+    let x = axis(land.samples[0]).x + 23.3;
+    // The Guui case: 31 x 11 m, 23.3 m off the axis, 0.7 m inside the circle.
+    // Its 11 m side faces the line: 23.3 - 7.1 leaves 16.2 m against 7.65 m.
+    let end_on = [x, 0., 11., 31., 0., 9., 0., 3.];
+    let (f, d) = land.nearest(end_on[0], end_on[1]);
+    assert!(d < width(f) + 31f32.hypot(11.) * 0.5 + 3.);
+    assert!(footprint_clear(&land, &end_on));
+    // Broadside, the 31 m wall plus fascia would sit 6.2 m from the axis.
+    assert!(!footprint_clear(&land, &[x, 0., 31., 11., 0., 9., 0., 3.]));
+    // A junction road beside the far wall still vetoes the same block.
+    let junction = straight(vec![rail(x + 8., 0., Vec3::Z)]);
+    assert!(!footprint_clear(&junction, &end_on));
+    // A sharp bend nearby adds its sagitta to the margin.
+    let turn = Vec3::new(0.6, 0., 0.8);
+    let bent = straight(vec![rail(axis(land.samples[0]).x + 3., 6., turn)]);
+    let tight = [axis(land.samples[0]).x + 15.3, 0., 11., 31., 0., 9., 0., 3.];
+    assert!(footprint_clear(&land, &tight));
+    assert!(!footprint_clear(&bent, &tight));
+}
+
+#[test]
+#[ignore = "loads the public Seoul atlas"]
+fn guui_block_is_drawn_and_nothing_admitted_reaches_the_envelope() {
+    let atlas = Atlas::load();
+    let route = Route::catalog()
+        .into_iter()
+        .find(|r| r.code == "K2" && r.dir == 1)
+        .unwrap();
+    let stop = route.stops.iter().find(|s| s.code == "213").unwrap();
+    let land = Land {
+        atlas: &atlas,
+        samples: (-20..=20)
+            .map(|i| route.sample(stop.d + i as f32 * 20.))
+            .collect(),
+        campus: None,
+        konkuk: None,
+    };
+    let mut admitted = 0;
+    for rows in atlas.buildings.values() {
+        for row in rows {
+            let r = row.0;
+            let (f, d) = land.nearest(r[0], r[1]);
+            if d > 120. || d >= width(f) + r[2].hypot(r[3]) * 0.5 + 3. {
+                continue;
+            }
+            if footprint_clear(&land, &r) {
+                admitted += 1;
+                let (right, fwd) = building_axes(r[4]);
+                for s in &land.samples {
+                    let c = axis(*s);
+                    let local = |p: Vec3| {
+                        glam::Vec2::new(
+                            (p.x - r[0]) * right.x + (p.z - r[1]) * right.z,
+                            (p.x - r[0]) * fwd.x + (p.z - r[1]) * fwd.z,
+                        )
+                    };
+                    let half = glam::Vec2::new(r[2] * 0.5, r[3] * 0.5);
+                    let gap = segment_box(local(c - s.f * 12.), local(c + s.f * 12.), half);
+                    assert!(gap >= width(*s) + 3. + FASCIA_REACH, "{r:?} {gap}");
+                }
+            }
+        }
+    }
+    let row = [9374., 3280., 31., 11., -266., 9., 0., 3.];
+    assert!(footprint_clear(&land, &row));
+    let mut mesh = Mesh::default();
+    building_with_clearance(&mut mesh, &land, &row, None, City::default());
+    assert!(!mesh.indices.is_empty());
+    println!("admitted by the footprint test near 213: {admitted}");
+}
+
+#[test]
 fn detached_lod_moves_without_moving_rail_clearance() {
     let atlas = Atlas::default();
     let rail = Frame {
@@ -535,6 +649,9 @@ impl Land<'_> {
                 .any(|f| !f.tunnel && k2_seongsu_streets::deck(f.p))
     }
     fn water(&self, x: f32, z: f32) -> bool {
+        if let Some(stream) = guro_junction::anyangcheon(x, z) {
+            return stream;
+        }
         anyang::water(x, z)
             || gapyeong::channel(x, z)
             || yangsu::channel(x, z)
@@ -614,6 +731,8 @@ impl Land<'_> {
             return hill.height(x, z);
         }
         let grade = self.coarse_ground(x, z);
+        let grade = guro_depot::ground(x, z, grade);
+        let grade = guro_junction::anyangcheon_bed(x, z, grade);
         if let Some(y) = k2_seongsu_streets::ground(x, z, grade)
             && self.seongsu()
         {
@@ -967,6 +1086,90 @@ fn building_axes(yaw: f32) -> (Vec3, Vec3) {
     (Vec3::new(cos, 0., sin), Vec3::new(-sin, 0., cos))
 }
 
+// Tenant blades reach 1.53 m from the wall (bracket 1.04 + half case 0.49);
+// the generic canopy reaches 0.64 m. Apply the larger reach on every face.
+const FASCIA_REACH: f32 = 1.6;
+
+/// Second test for a block whose circumscribed circle reaches the track
+/// envelope. It keeps width(f) and the full 3 m margin. The rotated
+/// footprint plus fascia reach is measured against the ±12 m tangent span
+/// of every nearby sample, as in Land::nearest, junction roads included.
+/// Each span also gets the sagitta of the sharpest local bend and 1 m more
+/// beside a raised deck. Any real encroachment still culls the block.
+fn footprint_clear(land: &Land, row: &[f32; 8]) -> bool {
+    let [x, z, w, l, yaw, ..] = *row;
+    let (right, fwd) = building_axes(yaw);
+    let half = glam::Vec2::new(w * 0.5 + FASCIA_REACH, l * 0.5 + FASCIA_REACH);
+    let local = |p: Vec3| {
+        let (dx, dz) = (p.x - x, p.z - z);
+        glam::Vec2::new(dx * right.x + dz * right.z, dx * fwd.x + dz * fwd.z)
+    };
+    let heading = |f: Frame| glam::Vec2::new(f.f.x, f.f.z).normalize_or_zero();
+    let reach = half.length() + 12. + 40.;
+    for &s in &land.samples {
+        let c = axis(s);
+        if distance2(c, x, z) > reach * reach {
+            continue;
+        }
+        // Curvature from any sample 1–30 m away; a reversed junction
+        // road is parallel, not a bend.
+        let mut bend = 0_f32;
+        for &t in &land.samples {
+            let d = distance2(axis(t), c.x, c.z).sqrt();
+            if d > 1. && d < 30. {
+                let turn = heading(s).dot(heading(t)).abs().min(1.).acos();
+                bend = bend.max(turn / d);
+            }
+        }
+        let need = width(s) + 3. + bend * 72. + if land.raised(s) { 1. } else { 0. };
+        let a = local(c - s.f * 12.);
+        let b = local(c + s.f * 12.);
+        if segment_box(a, b, half) < need {
+            return false;
+        }
+    }
+    true
+}
+
+/// Distance from segment ab to the box |p| <= h; zero if they meet.
+fn segment_box(a: glam::Vec2, b: glam::Vec2, h: glam::Vec2) -> f32 {
+    let d = b - a;
+    let (mut lo, mut hi, mut inside) = (0_f32, 1_f32, true);
+    for (p, q) in [
+        (-d.x, a.x + h.x),
+        (d.x, h.x - a.x),
+        (-d.y, a.y + h.y),
+        (d.y, h.y - a.y),
+    ] {
+        if p == 0. {
+            inside &= q >= 0.;
+        } else if p < 0. {
+            lo = lo.max(q / p);
+        } else {
+            hi = hi.min(q / p);
+        }
+    }
+    if inside && lo <= hi {
+        return 0.;
+    }
+    let to_box = |p: glam::Vec2| (p.abs() - h).max(glam::Vec2::ZERO).length();
+    let to_segment = |p: glam::Vec2| {
+        let t = ((p - a).dot(d) / d.length_squared().max(1e-6)).clamp(0., 1.);
+        p.distance(a + d * t)
+    };
+    [
+        h,
+        -h,
+        glam::Vec2::new(h.x, -h.y),
+        glam::Vec2::new(-h.x, h.y),
+    ]
+    .into_iter()
+    .map(to_segment)
+    .chain([to_box(a), to_box(b)])
+    .fold(f32::INFINITY, f32::min)
+}
+
+#[cfg(test)]
 fn building(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
     building_with_clearance(m, land, row, None, City::default());
 }
@@ -989,7 +1192,7 @@ fn building_with_clearance(
     if d > 1210. || w < 2. || l < 2. || w.max(l) > 210. {
         return;
     }
-    if west.is_none() && rail < width(f) + w.hypot(l) * 0.5 + 3. {
+    if west.is_none() && rail < width(f) + w.hypot(l) * 0.5 + 3. && !footprint_clear(land, row) {
         return;
     }
     let seed = hash(x as i32, z as i32);
@@ -1249,13 +1452,20 @@ fn city_road(m: &mut Mesh, land: &Land, row: &[f32; 16], city: City) {
 }
 
 fn sidetrack(m: &mut Mesh, land: &Land, row: &[f32; 4]) {
+    if guro_depot::replaces_yard(row) {
+        return;
+    }
     let [x, z, u, v] = *row;
     let (f, dist) = land.nearest((x + u) * 0.5, (z + v) * 0.5);
     let len = (x - u).hypot(z - v);
     if f.tunnel || dist < width(f) + 1.1 || dist > 120. || len < 1. || land.water(x, z) {
         return;
     }
-    if k4_changdong::replaces_yard(f, (x + u) * 0.5, (z + v) * 0.5) {
+    if k4_changdong::replaces_yard(f, (x + u) * 0.5, (z + v) * 0.5)
+        || [(x, z), ((x + u) * 0.5, (z + v) * 0.5), (u, v)]
+            .iter()
+            .any(|&(x, z)| guro_junction::replaces_yard(x, z))
+    {
         return;
     }
     let y = |x: f32, z: f32| land.ground(x, z) + 1.24;
@@ -1322,6 +1532,7 @@ fn landscape(m: &mut Mesh, land: &Land, route: &Route, city: City) {
         hi + Vec3::splat(1460.),
         city,
     );
+    guro_depot::build(m, land, city);
     if let Some(hill) = &land.campus {
         hill.landscape(m);
     }
@@ -1356,11 +1567,9 @@ fn landscape(m: &mut Mesh, land: &Land, route: &Route, city: City) {
                     {
                         continue;
                     }
-                    if city.eye.is_some() {
-                        building_with_clearance(m, land, &row.0, None, city);
-                    } else {
-                        shopfronts::draw_block(m, land, &row.0);
-                    }
+                    // Rail and detached views share tenant fascias; the
+                    // block resolves LOD and lettering from `city`.
+                    shopfronts::draw_block(m, land, &row.0, city);
                 }
             }
             if let Some(roads) = land.atlas.roads.get(&key) {
@@ -2141,6 +2350,9 @@ fn inscription_at_scale(
 }
 
 fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, p: f32, side: f32, compact: bool) {
+    if korail_signs::nameplate(m, route, stop, f, p, side, compact) {
+        return;
+    }
     let korail = crate::fonts::korail_sign(&route.code, f.tunnel);
     let (w, h) = if compact { (0.91, 0.99) } else { (3.2, 0.81) };
     let y = 2.89;
@@ -2327,6 +2539,10 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
     if screens {
         stop_target::build(m, route, stop);
     }
+    // Guil is two-level; its roads, decks and platforms are one unit.
+    if guro_junction::guil_station(m, route, stop) {
+        return screens && stop.serve;
+    }
     if light_rail_halls::station(m, route, stop) {
         // The depot has open gaps in a low rail, not sliding glass doors.
         return route.code == "Km" && stop.serve;
@@ -2349,6 +2565,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
     let centre = seongsu::outer(route, stop.d);
     let exterior = k1_exterior::layout(&route.code, &stop.code);
     let yard = k1_sindorim_guro::faces(route, stop);
+    let gyeongin = k1_gyeongin::Twin::at(route, stop);
     let detail = platform_bay(&route.code, &stop.code);
     let detailed_stop = detail.map(|_| stop.code.as_str());
     let terminal_two = detailed_stop == Some("A11");
@@ -2408,7 +2625,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
         || terminal_two
         || skylight;
     let custom_lights = custom_fittings || garak || local_canopy;
-    let custom_supports = custom_fittings || local_canopy || open_aisle || gyeongbokgung;
+    // Yeokgok (146): k12_bucheon draws one central post row per island.
+    let yeokgok = gyeongin.is_some() && stop.code == "146";
+    let custom_supports = custom_fittings || local_canopy || open_aisle || gyeongbokgung || yeokgok;
     let campus = route.code == "K2" && stop.code == "209";
     if campus {
         hanyang::station(m, route, stop);
@@ -2441,7 +2660,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
     // at the post line; only the first pair of faces owns the canopies.
     let ends = if !yard.is_empty() {
         yard.len() as i32
-    } else if seongsu || bubal {
+    } else if seongsu || bubal || gyeongin.is_some() {
         4
     } else if single {
         1
@@ -2454,6 +2673,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
         }
         if bubal {
             return bubal::face(f, k);
+        }
+        if let Some(twin) = gyeongin {
+            return twin.face(f, k);
         }
         let side = if k == 0 || k == 3 {
             direction
@@ -2489,7 +2711,15 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
         let post = bay % 2 == 0 && !(oksu && (d - stop.d).abs() < 8.);
         let shared_roof = underground
             || jayang
-            || (island && exterior.is_none() && !changdong_islands && yard.is_empty());
+            || (island
+                && exterior.is_none()
+                && !changdong_islands
+                && yard.is_empty()
+                && gyeongin.is_none());
+        // k1_exterior (Gaebong, Dongincheon) owns those two island roofs.
+        if let Some(twin) = gyeongin.filter(|_| exterior.is_none()) {
+            twin.roof(m, a, b, roof, post);
+        }
         if !arched && !sari && !dongjak && !chungmuro && daylight.is_none() && shared_roof {
             let w = width(a)
                 + if jayang {
@@ -2538,6 +2768,8 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                 face.deck
             } else if bubal {
                 bubal::HALF_DECK
+            } else if let Some(twin) = gyeongin {
+                twin.deck()
             } else if seongsu {
                 seongsu::split(a) * 0.5 - 1.61
             } else if changdong_islands {
@@ -2552,7 +2784,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
             let outside = edge + s * deck;
             let outer = campus && s == -(route.dir as f32);
             let column = edge
-                + s * if seongsu || bubal {
+                + s * if seongsu || bubal || yeokgok {
                     deck
                 } else if let Some(profile) = daylight {
                     profile.post_inset(a)
@@ -2741,6 +2973,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
             if outer {
                 continue;
             }
+            if k == 0 {
+                korail_led::platform_bay(m, route, stop, a, edge, s, deck, floor, roof, bay);
+            }
             let mut buried_light = false;
             if let Some(dress) = k12.filter(|_| k12_face(&route.code, &stop.code, k)) {
                 dress(
@@ -2753,7 +2988,14 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
             if let Some(face) = apron {
                 face.bay(m, route, stop, a, b, floor, bay);
             } else if let Some(layout) = exterior {
-                layout.bay(m, route, stop, a, b, edge, s, deck, floor, bay);
+                // One gable per whole island, from its local boarding face.
+                match gyeongin {
+                    Some(twin) if k < 2 => {
+                        layout.bay(m, route, stop, a, b, edge, s, 2. * twin.deck(), floor, bay)
+                    }
+                    Some(_) => {}
+                    None => layout.bay(m, route, stop, a, b, edge, s, deck, floor, bay),
+                }
             } else if gasan {
                 k7_gasan::bay(m, a, b, edge, s, deck, floor, roof, post);
                 // Mount below the vault, clear of the stripe 54 mm off the wall.
@@ -2940,6 +3182,10 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
             if campus {
                 // Both faces, including the gates, belong to hanyang::station.
                 continue;
+            }
+            let screens = screens && gyeongin.is_none_or(|t| t.screened(k));
+            if gyeongin.is_some_and(|t| !t.screened(k)) {
+                k1_gyeongin::fence(m, a, b, edge, s, floor, bay);
             }
             if screens && !konkuk && i == start {
                 platform_doors::run(m, route, stop, k, s, floor, start..end, |f| face(f, k).0);
@@ -3143,6 +3389,9 @@ fn suspended_sign(
     hangers: [(f32, f32); 2],
     park: bool,
 ) {
+    if !park && korail_signs::suspended_sign(m, route, s, f, x, y, z, hangers, None) {
+        return;
+    }
     let color = if park { 0x5f7020 } else { route.color };
     let top = y + 0.39;
     for (rod, mount) in hangers {
@@ -3822,6 +4071,10 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
     for junction in junctions.clone() {
         junction.clearance(&mut samples, start, end);
     }
+    let guro = guro_junction::find(route);
+    if let Some(guro) = guro {
+        guro.clearance(&mut samples, start, end);
+    }
     let surface = samples.iter().any(|f| !f.tunnel);
     let mut land = Land {
         atlas: MAP.get_or_init(Atlas::load),
@@ -3937,6 +4190,11 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
             raised = true;
             continue;
         }
+        if let Some(guro) = guro.filter(|g| g.contains(d + 2.5)) {
+            guro.draw(m, &land, route, d);
+            raised = true;
+            continue;
+        }
         let (a, b) = k4_twist::segment(route, d, sample(d), sample(d + 5.));
         let (outer_a, outer_b) = (envelope(a, d), envelope(b, d + 5.));
         let passing = outer_a.gap > a.gap || outer_b.gap > b.gap;
@@ -3997,6 +4255,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
             if a.gap.max(b.gap) > 0.1 {
                 track(m, a, b, 1., indoor, hash(i, 2));
             }
+            k1_gyeongin::tracks(m, route, d, a, b, indoor, i);
             if inner {
                 let (a, b) = (seongsu::inner(a), seongsu::inner(b));
                 track(m, a, b, 0., indoor, hash(i, 3));
@@ -4038,8 +4297,12 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
             let round = matches!(
                 route.code.as_str(),
                 "K9" | "K9X" | "Kg" | "Ke" | "Ko" | "Ki" | "Kc" | "Kf" | "Kh"
-            ) || k4_twist::bore(route, d);
-            tunnel(m, a, b, i, round, portal)
+            );
+            if k4_twist::bore(route, d) {
+                k4_twist_finish::draw(m, route, a, b, i)
+            } else {
+                tunnel(m, a, b, i, round, portal)
+            }
         }
         if !indoor && !b.tunnel && (!river || walled) && !crossing && !platform {
             #[cfg(test)]
@@ -4071,7 +4334,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
         }
         if a.wire <= 0. || matches!(code, "Kb" | "Kj" | "KjD" | "Kk" | "Kl" | "Km" | "Kn") {
             third_rail(m, a, b, i)
-        } else {
+        } else if !k4_twist::bore(route, d) {
             // One portal spans all four roads, including the approach tapers.
             let insets = if passing {
                 Some([(outer_a.gap - a.gap) * 0.5, (outer_b.gap - b.gap) * 0.5])
@@ -4101,7 +4364,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
     let focus = (start + end) * 0.5;
     for i in (start / TIE_PITCH).floor() as i32..(end / TIE_PITCH).ceil() as i32 {
         let d = i as f32 * TIE_PITCH;
-        if junctions.clone().any(|j| j.bay(d).is_some()) {
+        if junctions.clone().any(|j| j.bay(d).is_some()) || guro.is_some_and(|g| g.contains(d)) {
             continue;
         }
         let f = seongsu::outer(route, d);
@@ -4114,6 +4377,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
         if near_split(d) && seongsu::split(f) > 2.48 {
             sleeper(m, seongsu::inner(f), i, near);
         }
+        k1_gyeongin::ties(m, route, f, d, i, near);
     }
     moving
 }

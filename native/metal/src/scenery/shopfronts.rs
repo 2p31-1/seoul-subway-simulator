@@ -1,8 +1,16 @@
 //! Named tenants from scripts/seoul/shopfronts.py (OSM + 소상공인시장진흥공단).
 //! As in src/scene/shop-map.ts, edges, offsets and unreported floors are
 //! estimates. The anchor is the host building, not a freestanding sign.
+//! Seoul Institute, 건대입구역: https://data.si.re.kr/photo/07F00313Dc10000생활
+//! (end blades, intermittent window films, exposed masonry between stores)
+//! and https://data.si.re.kr/node/57457 (scale against the elevated line).
+//! These are street views, not inventories of signs, lighting or rail visibility.
+//! K1 right window https://youtu.be/qQME09N4Yjo?t=6900 and t=7120:
+//! isolated boxes near Mangwolsa vs pale bands with coloured lettering near
+//! Hoeryong. Use the 2017 footage for form only, not current tenant identity.
 use super::{
-    Cell, HashMap, LIT, Land, Mesh, OnceLock, REFLECT, Vec3, building, building_axes, hash, read,
+    Cell, City, HashMap, LIT, Land, Mesh, OnceLock, REFLECT, Vec3, building_axes,
+    building_with_clearance, hash, read,
 };
 use crate::fonts;
 
@@ -18,6 +26,41 @@ struct Shop {
 impl Shop {
     fn upstairs(&self) -> bool {
         matches!(self.kind.as_str(), "clinic" | "beauty" | "service" | "bar")
+    }
+
+    fn backlit_panel(&self) -> bool {
+        matches!(
+            self.kind.as_str(),
+            "pharmacy" | "beauty" | "estate" | "laundry"
+        )
+    }
+
+    fn blade_label(&self) -> &str {
+        if self.name == "리안헤어구의역" {
+            return "리안헤어";
+        }
+        // Prefer literal suffixes to guessed services or truncated names.
+        [
+            "치과의원",
+            "한의원",
+            "치과",
+            "안과",
+            "의원",
+            "약국",
+            "학원",
+            "커피",
+            "은행",
+        ]
+        .into_iter()
+        .find(|suffix| self.name.ends_with(*suffix))
+        .unwrap_or(match self.kind.as_str() {
+            "restaurant" => "식당",
+            "beauty" => "미용",
+            "cafe" => "카페",
+            "estate" => "부동산",
+            "laundry" => "세탁",
+            _ => &self.name,
+        })
     }
 }
 
@@ -80,24 +123,77 @@ fn layout(group: &[Shop], floors: u8) -> Vec<(&Shop, u8)> {
     placed
 }
 
-pub(super) fn draw_block(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Display {
+    Plain,
+    Row,
+    PaleBand,
+    Blade,
+}
+
+fn display(key: Cell, shop: &Shop, floor: u8, placed: &[(&Shop, u8)]) -> Display {
+    // Density 2 means >=25 nearby shops within 100 m, not necessarily
+    // tenants of this wall. Require local evidence from the resolved layout.
+    let face = placed.iter().filter(|(s, _)| s.edge == shop.edge);
+    if shop.density != 2 || face.clone().count() < 2 {
+        return Display::Plain;
+    }
+    if floor == 1 {
+        return Display::Row;
+    }
+    // Hoeryong north: keep the upper window strips open between bands.
+    // The footage locates the neighbourhood, not individual shop doors.
+    if matches!(key, (6179, -17692) | (6179, -17756) | (6182, -17793)) {
+        return Display::PaleBand;
+    }
+    // Seoul Institute https://data.si.re.kr/node/57484: adjacent pale hair
+    // and blue dental blades at Guui. Use only the matching mapped tenants.
+    if key == (9374, 3280) && shop.edge == 0 {
+        return match shop.name.as_str() {
+            "리안헤어구의역" | "혜민치과의원" => Display::Blade,
+            _ => Display::Row,
+        };
+    }
+    // One rail of boxes per wall, on its first multi-storey bay.
+    let stacked = |offset: f32| face.clone().filter(|(s, _)| s.offset == offset).count() > 1;
+    if stacked(shop.offset)
+        && !face
+            .clone()
+            .any(|(s, _)| s.offset < shop.offset && stacked(s.offset))
+    {
+        Display::Blade
+    } else {
+        Display::Row
+    }
+}
+
+pub(super) fn draw_block(m: &mut Mesh, land: &Land, row: &[f32; 8], city: City) {
     let [x, z, w, l, yaw, h, kind, levels] = *row;
     let key = (x as i32, z as i32);
     let Some(group) = shops().get(&key) else {
-        return building(m, land, row);
+        return building_with_clearance(m, land, row, None, city);
     };
-    let (rail, distance) = land.nearest(x, z);
+    let (rail, _, distance) = city.distances(land, x, z);
     // Keep the original glass treatment and its integral retail strip on
     // low-rise glass blocks. Only replace plain masonry storefronts.
-    if kind != 0. || distance > 85. || rail.tunnel {
-        return building(m, land, row);
+    if kind != 0. || distance > 85. || (rail.tunnel && city.eye.is_none()) {
+        return building_with_clearance(m, land, row, None, city);
     }
     let height = if h > 0. {
         h
     } else if levels > 0. {
         levels * 3.1
     } else {
-        5. + (hash(key.0, key.1) % 6) as f32 * 2.7
+        // At (7966, 2825), for example, the procedural shell is only 5 m
+        // but 놀숲북카페 is recorded on 3F. Never override a surveyed shell.
+        let generated = 5. + (hash(key.0, key.1) % 6) as f32 * 2.7;
+        let reported = group
+            .iter()
+            .filter(|s| s.density == 2)
+            .map(|s| s.level)
+            .max()
+            .unwrap_or(0);
+        generated.max(reported as f32 * 3.1)
     };
     let floors = if levels > 0. {
         levels
@@ -107,21 +203,22 @@ pub(super) fn draw_block(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
     let pitch = (height / floors).min(4.);
     let placed = layout(group, floors as u8);
     if placed.is_empty() || pitch < 2.4 {
-        return building(m, land, row);
+        return building_with_clearance(m, land, row, None, city);
     }
 
     // For masonry, kind 3 differs from 0 only in suppressing the generic
     // plaque and canopy. Never mutate the atlas or bypass building culling.
     let mut shell = *row;
+    shell[5] = height;
     shell[6] = 3.;
     let before = m.vertices.len();
-    building(m, land, &shell);
+    building_with_clearance(m, land, &shell, None, city);
     if m.vertices.len() == before {
         return;
     }
     let base = Vec3::new(x, land.ground(x, z), z);
     let (r, f) = building_axes(yaw);
-    for (shop, floor) in placed {
+    for &(shop, floor) in &placed {
         let (right, out, depth) = match shop.edge {
             0 => (-r, -f, l),
             1 => (-f, r, w),
@@ -135,8 +232,20 @@ pub(super) fn draw_block(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
             + Vec3::Y * (pitch * (floor - 1) as f32);
         // Keep oblique corner signs, but don't tessellate lettering on the
         // far side of a block or beyond reading distance from the line.
-        let readable = distance < 50. && out.dot(rail.p - base) > -0.35 * distance;
-        front(m, shop, origin, right, pitch, floor == 1, readable);
+        let readable = match city.eye {
+            Some(eye) => eye.distance(origin) < 50. && out.dot(eye - origin) > 0.,
+            None => distance < 50. && out.dot(rail.p - base) > -0.35 * distance,
+        };
+        front(
+            m,
+            shop,
+            origin,
+            right,
+            pitch,
+            floor == 1,
+            readable,
+            display(key, shop, floor, &placed),
+        );
     }
 }
 
@@ -170,20 +279,33 @@ fn front(
     pitch: f32,
     entrance: bool,
     close: bool,
+    display: Display,
 ) {
     let up = Vec3::Y;
     let out = right.cross(up);
-    let (base, ink, accent) = palette(shop);
+    let band = display == Display::PaleBand;
+    let (base, ink, accent) = if band {
+        let ink = match shop.kind.as_str() {
+            "clinic" | "beauty" => 0xa13044,
+            "pharmacy" | "market" => 0x146040,
+            _ => 0x38394b,
+        };
+        (0xeee9df, ink, ink)
+    } else {
+        palette(shop)
+    };
     // The data generator reserves an 8 x 2 m bay. Clear the shell's 24 cm
     // piers; return the ends of the light box to the wall.
-    let h = (pitch * 0.30).min(1.);
+    let dense = display != Display::Plain;
+    let h = if dense && !entrance {
+        (pitch * 0.24).min(0.86)
+    } else {
+        (pitch * 0.30).min(1.)
+    };
     let top = pitch - 0.04;
     let sign = origin + up * (top - h * 0.5);
     // Backlight pale panels instead of losing dark ink against them at night.
-    let pale = matches!(
-        shop.kind.as_str(),
-        "pharmacy" | "beauty" | "estate" | "laundry"
-    );
+    let pale = band || shop.backlit_panel();
     m.cuboid(
         sign + out * 0.18,
         right,
@@ -204,7 +326,16 @@ fn front(
             color,
         );
     };
-    panel(p - up * (h * 0.44), 7.72, h * 0.10, accent | LIT);
+    if band {
+        panel(p - up * (h * 0.46), 7.72, 0.045, 0x8a837e);
+    } else if dense && !entrance {
+        // End caps instead of another continuous strip of light.
+        for x in [-3.72, 3.72] {
+            panel(p + right * x, 0.18, h * 0.94, accent | LIT);
+        }
+    } else {
+        panel(p - up * (h * 0.44), 7.72, h * 0.10, accent | LIT);
+    }
     if entrance {
         let height = top - h;
         let door = origin + up * (height * 0.5);
@@ -218,6 +349,29 @@ fn front(
             );
         }
         panel(door + out * 0.32, 7.6, 0.07, accent);
+    } else if dense && (shop.level != 0 || (!band && shop.upstairs())) {
+        // Two panes of film leave most of the existing ribbon visible.
+        // Only advertise a floor number if it came from the inventory.
+        let film = origin + up * (pitch * 0.47) + out * 0.27 + right * 1.72;
+        panel(film, 1.86, pitch * 0.31, base);
+        panel(film + right * 1.29, 0.54, pitch * 0.31, accent);
+        if close && shop.level != 0 {
+            fonts::lettering(
+                m,
+                fonts::Weight::Bold.face(),
+                &format!("{}층", shop.level),
+                film + out * 0.025,
+                right,
+                up,
+                1.56,
+                pitch * 0.22,
+                ink,
+                16.,
+            );
+        }
+    }
+    if display == Display::Blade {
+        blade(m, shop, origin, right, pitch, close);
     }
     if close {
         fonts::lettering(
@@ -235,10 +389,107 @@ fn front(
     }
 }
 
+fn blade(m: &mut Mesh, shop: &Shop, origin: Vec3, right: Vec3, pitch: f32, close: bool) {
+    let up = Vec3::Y;
+    let out = right.cross(up);
+    let (base, ink, accent) = match shop.name.as_str() {
+        "리안헤어구의역" => (0xf6f8fb, 0x154350, 0x389998),
+        "혜민치과의원" => (0x203986, 0xfafafa, 0x83b9de),
+        _ => palette(shop),
+    };
+    let pale = shop.backlit_panel();
+    let center = origin - right * 3.57 + up * (pitch * 0.5);
+    for y in [-0.29, 0.29] {
+        m.cuboid(
+            center + up * (y * pitch) + out * 0.32,
+            right,
+            up,
+            out,
+            Vec3::new(0.09, 0.10, 0.58),
+            0x41454a,
+        );
+    }
+    let case = center + out * 1.04;
+    m.cuboid(
+        case,
+        right,
+        up,
+        out,
+        Vec3::new(0.24, pitch * 0.86, 0.98),
+        0x34343a,
+    );
+    m.cuboid(
+        case,
+        right,
+        up,
+        out,
+        Vec3::new(0.27, pitch * 0.80, 0.88),
+        if pale { base | LIT } else { base },
+    );
+    m.cuboid(
+        case + out * 0.50,
+        right,
+        up,
+        out,
+        Vec3::new(0.14, pitch * 0.78, 0.04),
+        accent | LIT,
+    );
+    if !close {
+        return;
+    }
+    let label = shop.blade_label();
+    let n = label.chars().count();
+    if !(1..=4).contains(&n) {
+        return;
+    }
+    let step = (pitch * 0.72 / n as f32).min(0.68);
+    for (i, ch) in label.chars().enumerate() {
+        let p = case + up * (((n - 1) as f32 * 0.5 - i as f32) * step);
+        for side in [-1., 1.] {
+            fonts::lettering(
+                m,
+                fonts::Weight::Bold.face(),
+                ch.encode_utf8(&mut [0; 4]),
+                p + right * (0.16 * side),
+                -out * side,
+                up,
+                0.68,
+                step * 0.88,
+                if pale { ink } else { ink | LIT },
+                16.,
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::scenery::{Atlas, Route};
+
+    #[test]
+    fn dense_displays_require_occupied_frontage() {
+        let key = (9374, 3280);
+        let placed = layout(&shops()[&key], 3);
+        let blades: Vec<_> = placed
+            .iter()
+            .filter(|(s, f)| s.edge == 0 && display(key, s, *f, &placed) == Display::Blade)
+            .map(|(s, _)| s.blade_label())
+            .collect();
+        assert_eq!(blades, ["리안헤어", "치과의원"]);
+        for (&key, group) in shops() {
+            let placed = layout(group, 3);
+            for &(s, floor) in &placed {
+                let style = display(key, s, floor, &placed);
+                if s.density < 2 || placed.iter().filter(|(t, _)| s.edge == t.edge).count() == 1 {
+                    assert_eq!(style, Display::Plain);
+                }
+                if floor == 1 {
+                    assert_ne!(style, Display::Blade);
+                }
+            }
+        }
+    }
 
     #[test]
     fn mapped_tenants_respect_reported_floors_and_reserved_bays() {
@@ -278,7 +529,7 @@ mod tests {
         };
         let row = [8181., 2846., 38., 19., -1194., 15., 0., 5.];
         let mut mesh = Mesh::default();
-        draw_block(&mut mesh, &land, &row);
+        draw_block(&mut mesh, &land, &row, City::default());
         let colors: Vec<_> = mesh
             .vertices
             .iter()
@@ -296,7 +547,25 @@ mod tests {
         land.samples.truncate(1);
         land.samples[0].p = Vec3::new(row[0], 20., row[1]);
         let mut culled = Mesh::default();
-        draw_block(&mut culled, &land, &row);
+        draw_block(&mut culled, &land, &row, City::default());
         assert!(culled.vertices.is_empty());
+
+        // Detached view above a buried line: culling and lettering should
+        // follow the eye, not the sample directly beneath the building.
+        land.samples[0].tunnel = true;
+        let mut city = City {
+            eye: Some(Vec3::new(row[0], 8., row[1]) + building_axes(row[4]).1 * 24.),
+            buried: true,
+        };
+        let mut near = Mesh::default();
+        draw_block(&mut near, &land, &row, city);
+        assert!(near.vertices.iter().any(|v| {
+            let words: &[u32] = bytemuck::cast_slice(std::slice::from_ref(v));
+            words[6] == 0xc32430
+        }));
+        city.eye = Some(Vec3::new(row[0] + 150., 8., row[1]));
+        let mut far = Mesh::default();
+        draw_block(&mut far, &land, &row, city);
+        assert!(far.vertices.len() < near.vertices.len());
     }
 }

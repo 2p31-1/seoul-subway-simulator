@@ -27,7 +27,7 @@ export const TWIST_ESTIMATE={
   /** Track centre spacing at the pillar nose: two 6.18 m bores and a 1 m pillar. */
   nose:7.2,
   /** Rail-to-rail drop of the lower (northbound) bore at the crossing.
-   * Upper bore interior 7.7 m to the crown, lining and cover ~1.3 m. */
+   * Upper bore crown 6.83 m above rail, lining and cover ~2.2 m. */
   dip:9,
   /** Flat bottom either side of the crossing (crossing angle ~23 degrees). */
   flat:30,

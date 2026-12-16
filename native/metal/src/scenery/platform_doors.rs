@@ -10,6 +10,7 @@ pub(super) const LEAF: f32 = 0.98;
 const SEAL: u32 = 0x242b2e;
 pub(super) const GATE: f32 = 0.68;
 
+mod finishes;
 mod special;
 #[cfg(test)]
 mod tests;
@@ -71,7 +72,9 @@ pub(crate) fn leaves(m: &mut Mesh, route: &Route, stop: &Stop, opening: f32) {
         let mut f = route.sample(d);
         f.p = f.at(side * 1.77, 0., 0.);
         for sign in [-1., 1.] {
-            leaf(m, f, side, floor, sign, opening * LEAF, band, guui);
+            if !finishes::leaf(m, route, stop, f, side, floor, sign, opening * LEAF) {
+                leaf(m, f, side, floor, sign, opening * LEAF, band, guui);
+            }
         }
     }
 }
@@ -107,6 +110,9 @@ pub(super) fn run(
             ..f
         }
     };
+    if finishes::run(m, route, stop, side, floor, bays.clone(), &frame, moving) {
+        return;
+    }
     let fixed = |m: &mut Mesh, lo: f32, hi: f32| {
         let a = frame(lo);
         let b = frame(hi);

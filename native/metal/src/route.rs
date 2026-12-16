@@ -30,6 +30,32 @@ pub struct Stop {
     pub serve: bool,
     // Driver-relative left edge, right edge and fenced side (0 for islands).
     pub aprons: Vec<[f32; 3]>,
+    // K1 Gyeongin twin islands: platform siding (m) and 1 when the inner
+    // express face is fenced, 0 when it is screened.
+    pub twin: Option<[f32; 2]>,
+}
+
+// Lateral pitch of the K1 Gyeongin middle express pair from each local
+// road (web sidingAt), every 5 m from `start`. Zero means merged.
+pub struct Gyeongin {
+    pub start: f32,
+    pub rows: Vec<f32>,
+    // Gaebong crossovers: chainage where the links leave the express roads
+    // and where they meet the local roads.
+    pub cross: Option<[f32; 2]>,
+}
+
+impl Gyeongin {
+    pub fn siding(&self, d: f32) -> f32 {
+        let x = (d - self.start) / 5.;
+        if x < 0. || x > (self.rows.len() - 1) as f32 {
+            return 0.;
+        }
+        let i = (x as usize).min(self.rows.len().saturating_sub(2));
+        let t = x - i as f32;
+        let next = self.rows.get(i + 1).copied().unwrap_or(self.rows[i]);
+        self.rows[i] + (next - self.rows[i]) * t
+    }
 }
 
 pub struct Seongsu {
@@ -124,6 +150,7 @@ pub struct Route {
     pub platform: f32,
     pub seongsu: Option<Seongsu>,
     pub east_yard: Option<Seongsu>,
+    pub gyeongin: Option<Gyeongin>,
     pub noise: Vec<NoiseRun>,
     pub twist: Option<Twist>,
     pub accel: f64,
@@ -173,6 +200,9 @@ impl Route {
                         aprons: s
                             .get("aprons")
                             .map_or_else(Vec::new, |v| serde_json::from_value(v.clone()).unwrap()),
+                        twin: s
+                            .get("twin")
+                            .map(|v| serde_json::from_value(v.clone()).unwrap()),
                     })
                     .collect();
                 let cars = number("cars") as usize;
@@ -201,6 +231,13 @@ impl Route {
                     platform: cars as f32 * car_length + 10.,
                     seongsu: v.get("seongsu").map(Seongsu::read),
                     east_yard: v.get("eastYard").map(Seongsu::read),
+                    gyeongin: v.get("gyeongin").map(|g| Gyeongin {
+                        start: g["start"].as_f64().unwrap() as f32,
+                        rows: serde_json::from_value(g["rows"].clone()).unwrap(),
+                        cross: g
+                            .get("cross")
+                            .map(|v| serde_json::from_value(v.clone()).unwrap()),
+                    }),
                     noise: v["noise"]
                         .as_array()
                         .unwrap()

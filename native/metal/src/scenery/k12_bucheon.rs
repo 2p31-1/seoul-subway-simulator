@@ -117,9 +117,46 @@ pub(super) fn bay(
             run(m, 0.19, roof - 0.38, 0.18, 0.22, 0xd6ddd9);
             paving(m, 0xb4aaa1);
         }
-        // 146yeokgok.jpg (2008-09-15): 표지 한정. 기존 양면 안내판 하단에
-        // 청색 바탕과 황색 선만 보강하고 화살표 방향·지붕 단면은 지정하지 않는다.
-        "146" if bay % 8 == 3 && deck > 2.42 => {
+        // 서울 방면 _MG_3552.png (2023-04-07 게시, 촬영일 미확인)
+        // https://m.blog.naver.com/kimhr91/223067926720
+        // 중앙 종보에서 처마로 올라가는 청색 판과 회색 사재. 반대편 구조나
+        // 급행선 위치는 추론하지 않고 주어진 승차면 폭 안에서만 구성한다.
+        "146" => {
+            let span = if island { deck } else { deck * 0.5 };
+            let mid = x(span);
+            let steel = 0x969e9c;
+            let y = roof - 0.08 - span * 0.16;
+            // Each half owns its half of the spine and central support.
+            for wing in [-1., 1.] {
+                if island && wing > 0. {
+                    break;
+                }
+                let side = s * wing;
+                strip(m, a, b, mid, mid, y, y, side * span, span * 0.16, 0x1d405d);
+                run(m, span + wing * 0.13, y - 0.16, 0.26, 0.32, steel);
+                for f in [0.32, 0.62, 0.91] {
+                    let d = span * f;
+                    run(m, span + wing * d, y + d * 0.16 - 0.07, 0.1, 0.14, steel);
+                }
+                if post {
+                    block(
+                        m,
+                        a,
+                        [mid + side * 0.13, (floor + y) * 0.5, 0.],
+                        [0.26, y - floor, 0.57],
+                        0x808b8a,
+                    );
+                    let joint = a.at(mid + side * 0.13, y - 0.42, 0.);
+                    let tie =
+                        |frame: Frame, d: f32| frame.at(mid + side * d, y + d * 0.16 - 0.14, 0.);
+                    m.beam(joint, tie(a, span * 0.91), 0.13, 0.12, steel);
+                    m.beam(joint, tie(b, span * 0.62), 0.09, 0.1, steel);
+                }
+            }
+            // 146yeokgok.jpg (2008-09-15): 기존 양면 안내판 하단 색띠만 보강.
+            if bay % 8 != 3 || deck <= 2.42 {
+                return;
+            }
             let width = (deck - 0.37).min(3.04);
             let centre = x(0.37 + width * 0.5);
             for face in [-1., 1.] {

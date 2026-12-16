@@ -21,9 +21,29 @@ publish() {
         fi
     done
 }
+# Guro: the original station drone, a drone over the flying junction 420 m
+# south (Gyeongbu decks over the Gyeongin roads; a train-relative eye keeps
+# the full building detail) and a fixed view of Guil's two levels.
+guro_scenes() {
+    target/release/seoul-metal --headless --route K1 --station 141 --time 12:00 \
+        --view drone --hide-hud --capture "$out/guro.png"
+    target/release/seoul-metal --headless --route K1 --station 141 --offset 420 \
+        --time 12:00 --view drone --hide-hud --capture "$out/guro-junction.png"
+    target/release/seoul-metal --headless --route K1 --station 142 --time 12:00 \
+        --eye " -9535,38,7690" --look-at " -9590,20,7755" --fov 58 \
+        --hide-hud --capture "$out/guil.png"
+    for scene in guro guro-junction guil; do
+        magick "$out/$scene.png" -quality 96 "$out/$scene.jpg"
+    done
+}
 if [[ ${1:-} == Kg-saloon ]]; then
     kg_saloon
     publish Kg-saloon.jpg
+    exit
+fi
+if [[ ${1:-} == guro ]]; then
+    guro_scenes
+    publish guro.jpg guro-junction.jpg guil.jpg
     exit
 fi
 ./scripts/check.sh
@@ -56,8 +76,7 @@ platform K1 140 sindorim
 platform K2D 234-1 dorimcheon
 platform K2D 234-3 sinjeongnegeori
 platform K3 316 wondang
-target/release/seoul-metal --headless --route K1 --station 141 --time 12:00 \
-    --view drone --hide-hud --capture "$out/guro.png"
+guro_scenes
 target/release/seoul-metal --route Kf --station P134 --offset 1592 --time 12:00 \
     --eye 48460,94,-28337 --look-at 48422,73,-28445 --fov 48 \
     --hide-hud --capture "$out/gapyeong.png"
@@ -68,7 +87,7 @@ for direction in 1 -1; do
         --hide-hud --capture "$out/seongsu-west-$direction.png"
 done
 stations=(sindorim guro dorimcheon sinjeongnegeori wondang)
-for scene in gojan yangsu seongsu-west-1 konkuk-sidewalk jayang sinnae maglev-t1 gapyeong "${stations[@]}"; do
+for scene in gojan yangsu seongsu-west-1 konkuk-sidewalk jayang sinnae maglev-t1 gapyeong sindorim dorimcheon sinjeongnegeori wondang; do
     magick "$out/$scene.png" -quality 96 "$out/$scene.jpg"
 done
 for name in oksu hangang cheongdam-night express-ato route-map; do
@@ -80,7 +99,7 @@ magick target/hanyang-photo.png -quality 96 "$out/hanyang-platform.jpg"
 files=(Kg-saloon.jpg oksu.png hangang.png cheongdam-night.png express-ato.png route-map.png freight.jpg konkuk.jpg
        hanyang-inner.jpg hanyang-outer.jpg hanyang-platform.jpg gojan.jpg yangsu.jpg
        seongsu-west-1.jpg konkuk-sidewalk.jpg jayang.jpg sinnae.jpg maglev-t1.jpg gapyeong.jpg)
-files+=("${stations[@]/%/.jpg}")
+files+=("${stations[@]/%/.jpg}" guro-junction.jpg guil.jpg)
 for scene in K2-flank K2-underfloor K2-saloon Ko-saloon; do
     magick "target/check/fleet/$scene.png" -quality 94 "$out/$scene.jpg"
     files+=("$scene.jpg")

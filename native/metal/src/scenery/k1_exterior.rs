@@ -180,7 +180,9 @@ impl Layout {
             }
         }
         run(m, centre, height(centre) - 0.17, 0.34, 0.34, steel);
-        let positions: &[f32] = if gaebong { &[0.28, 0.72] } else { &[0.5] };
+        // On the measured 8.9 m island (not the former half-gap deck) 0.30
+        // keeps the 0.4 m post foot clear of the 2.32 m paving band.
+        let positions: &[f32] = if gaebong { &[0.3, 0.7] } else { &[0.5] };
         if post {
             for &fraction in positions {
                 let t = deck * fraction;
@@ -260,7 +262,12 @@ fn supports_clear_the_directional_paving_in_both_directions() {
             let bays = (stop.length / 5.).round() as usize;
             assert_eq!(panels, bays * if island { 4 } else { 2 }, "{}", stop.name);
             assert_eq!(boards, (3..bays).step_by(8).count() * 12, "{}", stop.name);
-            let deck = if island { a.gap * 0.5 - 1.61 } else { 6.01 };
+            // Twin islands (Gaebong, Dongincheon) pass one whole island.
+            let deck = match super::k1_gyeongin::Twin::at(&route, stop) {
+                Some(twin) => 2. * twin.deck(),
+                None if island => a.gap * 0.5 - 1.61,
+                None => 6.01,
+            };
             for side in [-1., 1.] {
                 let mut m = Mesh::default();
                 let edge = side * 1.61;

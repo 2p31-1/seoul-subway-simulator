@@ -231,18 +231,42 @@ impl Face {
             (rod, ridge - (ridge - h) * (rod - q).abs() / span)
         });
         if bay % 8 == 3 {
-            suspended_sign(m, route, stop, a, x, 3.96, 1.64, mounts, false);
+            if !super::korail_signs::suspended_sign(
+                m,
+                route,
+                stop,
+                a,
+                x,
+                3.96,
+                1.64,
+                mounts,
+                Some(self.number),
+            ) {
+                suspended_sign(m, route, stop, a, x, 3.96, 1.64, mounts, false);
+            }
+        } else if bay % 8 == 6 && guro && self.number == 4 {
+            self.direction_sign(m, a, x, mounts);
         } else if bay % 8 == 7 && axis.abs() < 0.01 {
+            // Running road only: the LED carries the real terminus of a
+            // served stop. Otherwise keep the fixed printed board.
+            if let Some(service) = super::korail_led::running(route, stop) {
+                // No platform-number prefix until a photo shows one on this LED;
+                // the fixed number plate above stays.
+                if guro && self.number == 4 {
+                    super::korail_led::board_two_rows(m, a, [x, 3.92, 2.5], mounts, service);
+                } else {
+                    super::korail_led::board(m, a, [x, 3.92, 2.5], mounts, None, service);
+                }
+                return;
+            }
+            // No platform-number prefix: 구로's numbered direction sign is
+            // a passage sign (blue, white-framed 4), not this hanging board.
             let destination = &route.stops.last().unwrap().name;
             for (rod, top) in mounts {
                 m.beam(a.at(rod, 4.21, 2.5), a.at(rod, top, 2.5), 0.05, 0.05, STEEL);
             }
             block(m, a, [x, 3.92, 2.5], [2.65, 0.65, 0.14], 0x172128);
-            let text = if guro {
-                format!("{}  {}행", self.number, destination)
-            } else {
-                format!("{}행", destination)
-            };
+            let text = format!("{}행", destination);
             for sign in [-1., 1.] {
                 inscription(
                     m,
@@ -255,6 +279,70 @@ impl Face {
                     LIT | 0xfeb449,
                 );
             }
+        }
+    }
+}
+
+impl Face {
+    /// 구로 4번 fixed direction sign, in front of its LED bay as in
+    /// https://m.blog.naver.com/overroad89/90144310545 IMG_3801.jpg
+    /// (2012-03-18): blue ground, ← and a white-framed 4, 부평·주안·인천
+    /// (also 16.jpg of https://m.blog.naver.com/digmon2001/220030351698).
+    /// Size, height and the bay are estimates. Each face's arrow points
+    /// across to the 4번 track; nothing here depends on the service.
+    fn direction_sign(&self, m: &mut Mesh, a: Frame, x: f32, mounts: [(f32, f32); 2]) {
+        let s = self.side;
+        let y = 3.96;
+        for (rod, top) in mounts {
+            m.beam(
+                a.at(rod, y + 0.24, 2.5),
+                a.at(rod, top, 2.5),
+                0.04,
+                0.04,
+                STEEL,
+            );
+        }
+        block(m, a, [x, y, 2.5], [2.4, 0.48, 0.1], 0x1d4f9c);
+        for sign in [-1., 1.] {
+            // Text runs along a.r * sign; the 4번 track lies at -s * a.r.
+            let lead = sign * s;
+            let at = |t: f32, dy: f32| a.at(x + sign * t * lead, y + dy, 2.5 - sign * 0.052);
+            let right = a.r * sign;
+            let head = -0.93;
+            inscription(
+                m,
+                if lead > 0. { "←" } else { "→" },
+                at(head, 0.),
+                right,
+                a.up,
+                0.3,
+                0.3,
+                0xffffff,
+            );
+            // White square frame around the 4.
+            let c = at(head + 0.4, 0.);
+            let r = right * 0.17;
+            let u = a.up * 0.17;
+            let t = 0.025;
+            for (p, h, v) in [
+                (c + u, r, a.up * t),
+                (c - u, r, a.up * t),
+                (c + r, right * t, u),
+                (c - r, right * t, u),
+            ] {
+                m.quad(p - h - v, p + h - v, p + h + v, p - h + v, 0xffffff);
+            }
+            inscription(m, "4", c, right, a.up, 0.22, 0.26, 0xffffff);
+            inscription(
+                m,
+                "부평·주안·인천",
+                at(head + 1.35, 0.),
+                right,
+                a.up,
+                1.4,
+                0.27,
+                0xffffff,
+            );
         }
     }
 }

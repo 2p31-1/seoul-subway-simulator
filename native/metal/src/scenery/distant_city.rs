@@ -1,8 +1,8 @@
 //! Mapped silhouettes for the existing 12 km terrain apron. Like
 //! src/scene/distant-city.ts, index only high rises, not every street block.
 use super::{
-    Atlas, Cell, HashMap, LIT, Land, Mesh, Rows, Vec3, WINDOW, building_axes, facades::Style,
-    hanyang, hash, shade, tile, yeouido,
+    Atlas, Cell, HashMap, LIT, Land, Mesh, OFFICE_WINDOW, Rows, Vec3, WINDOW, building_axes,
+    facades::Style, hanyang, hash, shade, tile, yeouido,
 };
 
 const SPAN: f32 = 1408.;
@@ -142,7 +142,14 @@ fn tower(m: &mut Mesh, row: [f32; 8], ground: f32, center: Vec3, distance: f32) 
     let budget = ((height - 4.) / storey.max(distance * 0.004))
         .floor()
         .clamp(1., 14.) as i32;
-    let apartment = !glass && Style::new(kind, w, l, h) == Style::Apartment;
+    let style = Style::new(kind, w, l, h);
+    let apartment = !glass && style == Style::Apartment;
+    // Match the near facade's use, so a block keeps its lights across LODs.
+    let glazing = if style == Style::Office {
+        OFFICE_WINDOW
+    } else {
+        WINDOW
+    } | LIT;
     for (normal, half, side, span) in [(right, w * 0.5, forward, l), (forward, l * 0.5, -right, w)]
     {
         let facing = normal.dot(center - roof);
@@ -176,16 +183,10 @@ fn tower(m: &mut Mesh, row: [f32; 8], ground: f32, center: Vec3, distance: f32) 
             let a = start - Vec3::Y * (1. + (i as f32 + 0.5) * pitch) + pane * 0.5;
             let b = a + axis * width;
             let end = if paired { a + axis * (split - pier) } else { b };
-            m.quad(a, end, end - pane, a - pane, tints[bits & 3] | WINDOW | LIT);
+            m.quad(a, end, end - pane, a - pane, tints[bits & 3] | glazing);
             if paired {
                 let c = a + axis * (split + pier);
-                m.quad(
-                    c,
-                    b,
-                    b - pane,
-                    c - pane,
-                    tints[(bits >> 2) & 3] | WINDOW | LIT,
-                );
+                m.quad(c, b, b - pane, c - pane, tints[(bits >> 2) & 3] | glazing);
             }
         }
     }

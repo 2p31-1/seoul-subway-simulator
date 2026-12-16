@@ -4,24 +4,26 @@
 //! the lower (northbound) bore and the chamber ends come from
 //! src/seoul/namtaeryeong-twist.ts through the route samples. Here each
 //! bifurcation chamber ends at a pillar nose: the cab bore continues as a
-//! round single-track tube and the opposite road leaves into its own bore.
+//! single-track arch and the opposite road leaves into its own bore. The
+//! bore section and finish live in k4_twist_finish (photo-based model).
 //! Dimensions other than the OSM plan are estimates
 //! (docs/photo-audit/k4-namtaeryeong-twist.md).
-use super::{CAST, shade, strip, track};
+use super::k4_twist_finish::{self as finish, HALF, arch};
+use super::{CAST, track};
 use crate::mesh::Mesh;
 use crate::route::{Frame, Route};
-use std::f32::consts::PI;
 
 /// Centre spacing at the pillar nose, TWIST_ESTIMATE.nose in the TS module.
 const NOSE: f32 = 7.2;
-/// Single-bore half width and springing, matching scenery::tunnel(round).
-const HALF: f32 = 2.65 + 0.44;
-const SPRING: f32 = 3.8;
-const RISE: f32 = 3.88;
-/// Ceiling of the double-track box (scenery::tunnel, not round).
+/// Ceiling of the double-track box (scenery::tunnel, not round). The bore
+/// crown (finish::SPRING + finish::RISE) meets it, so no void opens above.
 const BOX: f32 = 6.83;
-const STUB: f32 = 80.;
-const LINING: u32 = CAST | 0xb5b2ad;
+/// Drawn length of the departing opposite bore and its divergence. OSM puts
+/// the two axes ~31 m apart at the nose; the stub bends away so its far end
+/// is out of sight from the chamber.
+const STUB: f32 = 200.;
+const BEND: f32 = 60.;
+const SPLAY: f32 = 0.1;
 
 /// The cab road runs in its own single-track bore between the noses.
 pub fn bore(route: &Route, d: f32) -> bool {
@@ -38,9 +40,13 @@ pub fn segment(route: &Route, d: f32, mut a: Frame, mut b: Frame) -> (Frame, Fra
     (a, b)
 }
 
-fn arch(c: f32, k: f32) -> (f32, f32) {
-    let t = PI * k / 10.;
-    (c + HALF * t.cos(), SPRING + RISE * t.sin())
+/// Lateral axis of the opposite bore, s metres beyond its nose.
+fn splay(s: f32) -> f32 {
+    NOSE + if s < BEND {
+        SPLAY * s * s / (2. * BEND)
+    } else {
+        SPLAY * (s - BEND * 0.5)
+    }
 }
 
 // Close the end of the wide box above both bore openings and between them.
@@ -83,56 +89,37 @@ fn headwall(m: &mut Mesh, f: Frame, s: f32) {
     }
 }
 
-// The departing opposite bore, seen through the chamber, then darkness.
+/// The departing opposite bore: the cab road's frame moved onto that
+/// bore's axis, so it shares the same finish (lining, lamps, conductor).
+fn opposite_frame(route: &Route, from: f32, step: f32, s: f32) -> Frame {
+    let mut f = route.sample(from + step * s);
+    f.p += f.r * (f.side * splay(s));
+    f.gap = 0.;
+    f
+}
+
 fn opposite_bore(m: &mut Mesh, route: &Route, from: f32, step: f32, seed: u32) {
-    let frame = |d: f32| {
-        let mut f = route.sample(d);
-        f.gap = NOSE;
-        f
-    };
     let n = (STUB / 5.) as i32;
     for i in 0..n {
+        let s = i as f32 * 5.;
         let (a, b) = (
-            frame(from + step * i as f32 * 5.),
-            frame(from + step * (i + 1) as f32 * 5.),
+            opposite_frame(route, from, step, s),
+            opposite_frame(route, from, step, s + 5.),
         );
-        let c = a.side * NOSE;
-        let shade_k = 1. - i as f32 / n as f32 * 0.55;
-        let lining = shade(LINING, shade_k) | CAST;
-        for s in [-1., 1.] {
-            strip(
-                m,
-                a,
-                b,
-                c + s * HALF,
-                c + s * HALF,
-                -0.74,
-                -0.74,
-                0.,
-                SPRING + 0.74,
-                lining,
-            );
-        }
-        for k in 0..10 {
-            let (x0, y0) = arch(c, k as f32);
-            let (x1, y1) = arch(c, k as f32 + 1.);
-            m.quad(
-                a.at(x0, y0, 0.),
-                b.at(x0, y0, 0.),
-                b.at(x1, y1, 0.),
-                a.at(x1, y1, 0.),
-                lining,
-            );
-        }
-        track(m, a, b, 1., true, seed.wrapping_add(i as u32));
+        // Segments are oriented along the cab road; keep a and b in order
+        // of increasing chainage so the finish sees the same handedness.
+        let (a, b) = if step > 0. { (a, b) } else { (b, a) };
+        // The finish indexes 5 m segments by global chainage (d = 5 i).
+        let near = from + step * (s + if step > 0. { 0. } else { 5. });
+        finish::draw(m, route, a, b, (near / 5.).round() as i32);
+        track(m, a, b, 0., false, seed.wrapping_add(i as u32));
     }
-    let f = frame(from + step * STUB);
-    let c = f.side * NOSE;
+    let f = opposite_frame(route, from, step, STUB);
     m.quad(
-        f.at(c - HALF, -0.74, 0.),
-        f.at(c + HALF, -0.74, 0.),
-        f.at(c + HALF, SPRING + RISE, 0.),
-        f.at(c - HALF, SPRING + RISE, 0.),
+        f.at(-HALF, -0.74, 0.),
+        f.at(HALF, -0.74, 0.),
+        f.at(HALF, BOX, 0.),
+        f.at(-HALF, BOX, 0.),
         0x08090a,
     );
 }
@@ -227,7 +214,7 @@ mod tests {
             let plan = (f.p.x - g.p.x).hypot(f.p.z - g.p.z);
             if plan < 2. * HALF + 0.8 {
                 assert!(
-                    f.p.y - g.p.y > 2. * (SPRING + RISE) - 7.6,
+                    f.p.y - g.p.y > finish::SPRING + finish::RISE + 1.,
                     "{plan} {}",
                     f.p.y - g.p.y
                 );
@@ -249,14 +236,21 @@ mod tests {
 
     #[test]
     fn noses_are_drawn_once_per_chamber() {
-        let (down, _) = k4();
-        let t = down.twist.unwrap();
-        let mut m = Mesh::default();
-        draw(&mut m, &down, t.nose - 300., t.nose + 300.);
-        let one = m.vertices.len();
-        assert!(one > 0);
-        draw(&mut m, &down, t.split - 2000., t.merge + 2000.);
-        assert_eq!(m.vertices.len(), one * 3);
+        for r in [k4().0, k4().1] {
+            let t = r.twist.unwrap();
+            let count = |start: f32, end: f32| {
+                let mut m = Mesh::default();
+                draw(&mut m, &r, start, end);
+                m.vertices.len()
+            };
+            let (nose, tail) = (
+                count(t.nose - 300., t.nose + 300.),
+                count(t.tail - 300., t.tail + 300.),
+            );
+            assert!(nose > 0 && tail > 0);
+            assert_eq!(count(t.split - 2000., t.merge + 2000.), nose + tail);
+            assert_eq!(count(t.cross - 200., t.cross + 200.), 0);
+        }
     }
 
     /// Coordinate sections for the audit document:
