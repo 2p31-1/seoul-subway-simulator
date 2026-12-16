@@ -244,11 +244,11 @@ impl Streets {
 
     // rail-ground.ts railPierSite: keep a 1.56 m radius free, including
     // the asphalt extensions and the adjacent tile across each seam.
-    fn clear(&self, point: Vec3) -> bool {
+    pub(super) fn clear(&self, point: Vec3, radius: f32) -> bool {
         self.pavement.iter().all(|&(a, b, half)| {
             let d = b - a;
             let t = ((point.xz() - a).dot(d) / d.length_squared()).clamp(0., 1.);
-            point.xz().distance_squared(a + t * d) > (half + 1.56).powi(2)
+            point.xz().distance_squared(a + t * d) > (half + radius).powi(2)
         })
     }
 
@@ -271,14 +271,14 @@ impl Streets {
         let mut posts = None;
         for delta in [0., -3., 3., -6., 6., -9., 9., -12., 12.] {
             let origin = centre + along * delta;
-            if seats.len() == 1 && half <= 2.32 && self.clear(origin) {
+            if seats.len() == 1 && half <= 2.32 && self.clear(origin, 1.56) {
                 posts = Some((origin, 0., 0.));
                 break;
             }
             let free = |s: f32| {
                 (7..=34)
                     .map(|r| s * r as f32)
-                    .find(|&q| self.clear(origin + side * q))
+                    .find(|&q| self.clear(origin + side * q, 1.56))
             };
             if let (Some(l), Some(r)) = (free(-1.), free(1.))
                 && r - l <= 50.
@@ -315,6 +315,12 @@ impl Streets {
         }
     }
 
+    pub(super) fn bounds(&self, row: &[f32; 16], length: f32) -> (f32, f32, f32) {
+        let [start, stop, centre] = self.trims.get(&key(row)).copied().unwrap_or_default();
+        let to = length - stop * 0.1;
+        (start * 0.1, to, (centre * 0.1).min(to - 2.05))
+    }
+
     pub(super) fn finish(&self, m: &mut Mesh, row: &[f32; 16], a: Vec3, b: Vec3) {
         let w = row[4];
         if w < 6. {
@@ -323,9 +329,7 @@ impl Streets {
         let length = (b - a).with_y(0.).length();
         let along = (b - a) / length;
         let right = along.cross(Vec3::Y).normalize();
-        let [start, stop, centre] = self.trims.get(&key(row)).copied().unwrap_or_default();
-        let from = start * 0.1;
-        let to = length - stop * 0.1;
+        let (from, to, crossing) = self.bounds(row, length);
         if to <= from {
             return;
         }
@@ -364,7 +368,6 @@ impl Streets {
                 strip(m, edge + sign * 1.61, 0.14, 0.27, 0.016, 0xd4a545);
             }
         }
-        let crossing = (centre * 0.1).min(to - 2.05);
         let mut limit = to;
         if row[11] > 0. && crossing >= from + 2.5 {
             limit = crossing - 2.37;

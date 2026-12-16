@@ -1,4 +1,4 @@
-use super::{Drive, Mat4, Mesh, Route, Shape, Vec3, Vertex, View, g};
+use super::{Drive, Mat4, Mesh, Route, Shape, Vec3, Vertex, View, g, street_walkers};
 use std::ops::Range;
 
 const OUTFITS: usize = 10;
@@ -272,8 +272,17 @@ impl Crowd {
             ranges: std::array::from_fn(|_| 0..0),
         }
     }
-    pub(super) fn update(&mut self, route: &Route, drive: &Drive, matrices: &mut Vec<Mat4>) {
-        for (range, group) in self.ranges.iter_mut().zip(waiting(route, drive)) {
+    pub(super) fn update(
+        &mut self,
+        route: &Route,
+        drive: &Drive,
+        walkers: &[street_walkers::Walker],
+        eye: Vec3,
+        matrices: &mut Vec<Mat4>,
+    ) {
+        let mut groups = waiting(route, drive);
+        street_walkers::append(walkers, eye, drive.clock, drive.elapsed, &mut groups);
+        for (range, group) in self.ranges.iter_mut().zip(groups) {
             let start = matrices.len() as u32;
             matrices.extend(group);
             *range = start..matrices.len() as u32;

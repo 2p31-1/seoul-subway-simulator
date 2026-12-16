@@ -50,11 +50,20 @@ struct ShadowOut{
     @location(0) uv:vec2f,
     @location(1) @interpolate(flat) flags:u32,
 }
+// passengers.ts standing leg morphs. Only walkers supply nonzero weights;
+// use the same local pose for sunlight, headlights and reflections.
+fn gait(p:vec3f, stride:f32, lift:f32)->vec3f{
+    if(stride==0. && lift==0.){return p;}
+    let leg=max(0.,1.-p.y/.893);
+    let side=sign(p.x);
+    return p+leg*vec3f(0.,.07*max(0.,-side*lift),side*.25*stride);
+}
 @vertex fn caster(@location(0) position:vec3f,@location(2) rgba:u32,@builtin(vertex_index) i:u32,
     @location(3) right:vec4f,@location(4) up:vec4f,@location(5) back:vec4f,@location(6) center:vec4f
 )->ShadowOut{
     var out:ShadowOut;
-    out.clip=camera.shadow*(mat4x4<f32>(right,up,back,center)*vec4f(position,1.));
+    let p=mat3x3f(right.xyz,up.xyz,back.xyz)*gait(position,right.w,up.w)+center.xyz;
+    out.clip=camera.shadow*vec4f(p,1.);
     out.flags=rgba>>24u;
     out.uv=canopy_uv(i,out.flags);
     return out;
@@ -72,7 +81,8 @@ struct ShadowOut{
     @location(3) right:vec4f,@location(4) up:vec4f,@location(5) back:vec4f,@location(6) center:vec4f
 )->ShadowOut{
     var out:ShadowOut;
-    out.clip=camera.headlight*(mat4x4<f32>(right,up,back,center)*vec4f(position,1.));
+    let p=mat3x3f(right.xyz,up.xyz,back.xyz)*gait(position,right.w,up.w)+center.xyz;
+    out.clip=camera.headlight*vec4f(p,1.);
     out.flags=rgba>>24u;
     out.uv=canopy_uv(i,out.flags);
     return out;
@@ -178,7 +188,7 @@ struct Out {
     // Do the large subtraction first. Outlying routes are tens of km from the
     // origin, but the cab dials and their markings are only millimetres apart.
     let basis=mat3x3<f32>(right.xyz,up.xyz,back.xyz);
-    let local=basis*position;
+    let local=basis*gait(position,right.w,up.w);
     let relative=(center.xyz-camera.eye.xyz)+local;
     var out:Out;
     out.world=center.xyz+local;
@@ -217,7 +227,7 @@ struct Reflection {
 @vertex fn reflected(@location(0) p:vec3f,@location(2) rgba:u32,
     @location(3) right:vec4f,@location(4) up:vec4f,@location(5) back:vec4f,@location(6) center:vec4f
 )->Reflection{
-    var point=mat3x3<f32>(right.xyz,up.xyz,back.xyz)*p+center.xyz;
+    var point=mat3x3<f32>(right.xyz,up.xyz,back.xyz)*gait(p,right.w,up.w)+center.xyz;
     let plane=camera.station.y+1.135;
     var out:Reflection;
     let height=point.y-plane;
@@ -233,7 +243,7 @@ struct Reflection {
 @vertex fn reflected_door(@location(0) p:vec3f,@location(2) rgba:u32,
     @location(3) right:vec4f,@location(4) up:vec4f,@location(5) back:vec4f,@location(6) center:vec4f
 )->Reflection{
-    let point=mat3x3<f32>(right.xyz,up.xyz,back.xyz)*p+center.xyz;
+    let point=mat3x3<f32>(right.xyz,up.xyz,back.xyz)*gait(p,right.w,up.w)+center.xyz;
     let plane=camera.screen_plane;
     var out:Reflection;
     let distance=dot(point-camera.station.xyz,plane.xyz)+plane.w;

@@ -20,7 +20,7 @@ fn campus(p: Vec3) -> bool {
     .any(|(x, z)| distance2(p, x, z) < 510. * 510.)
 }
 
-fn building_hit(p: Vec3, radius: f32, &[x, z, w, l, yaw, ..]: &[f32; 8]) -> bool {
+pub(super) fn building_hit(p: Vec3, radius: f32, &[x, z, w, l, yaw, ..]: &[f32; 8]) -> bool {
     let delta = p - Vec3::new(x, p.y, z);
     if delta.x.abs().max(delta.z.abs()) > (w + l) * 0.5 + radius {
         return false;
@@ -44,7 +44,7 @@ fn road_hit(p: Vec2, radius: f32, &[x, z, u, v, w, ..]: &[f32; 16]) -> bool {
     (delta - line * t).length_squared() < clearance * clearance
 }
 
-fn clear(land: &Land, p: Vec3, radius: f32) -> bool {
+pub(super) fn clear(land: &Land, p: Vec3, radius: f32) -> bool {
     // Include the station shell and pier caps, not only the running rails.
     // Check all branches at junctions, even if a tunnel is the nearest line.
     for &f in &land.samples {
@@ -91,7 +91,7 @@ fn clear(land: &Land, p: Vec3, radius: f32) -> bool {
 
 // Ground the roots on terrain()'s actual diagonal, not on a finer DEM
 // sample that may hover above the rendered slope.
-fn surface(land: &Land, p: Vec3) -> f32 {
+pub(super) fn surface(land: &Land, p: Vec3) -> f32 {
     let cell = (p.xz() / 32.).floor() * 32.;
     let uv = (p.xz() - cell) / 32.;
     let h = |u, v| land.ground(cell.x + u, cell.y + v);

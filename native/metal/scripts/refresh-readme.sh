@@ -16,6 +16,9 @@ magick "$out/freight.png" -quality 94 "$out/freight.jpg"
 target/release/seoul-metal --route K2 --station 건대입구 --time 08:07 \
     --view platform --yaw 33 --pitch -5 --hide-hud --capture "$out/konkuk.png"
 magick "$out/konkuk.png" -quality 96 "$out/konkuk.jpg"
+target/release/seoul-metal --route K2 --station 건대입구 --direction 1 --time 08:15 \
+    --seconds 11 --eye 8186,15.4,2944 --look-at 8192,13.85,2935 --fov 29 \
+    --hide-hud --capture "$out/konkuk-sidewalk.png"
 target/release/seoul-metal --route Kd --station 고잔 --time 11:00 \
     --view platform --hide-hud --capture "$out/gojan.png"
 target/release/seoul-metal --route Kc --station 운길산 --offset 770 --time 11:00 \
@@ -26,7 +29,7 @@ for direction in 1 -1; do
         --time 12:00 --eye 6448,106,2140 --look-at 6515,26,2234 --fov 49 \
         --hide-hud --capture "$out/seongsu-west-$direction.png"
 done
-for scene in gojan yangsu seongsu-west-1; do
+for scene in gojan yangsu seongsu-west-1 konkuk-sidewalk; do
     magick "$out/$scene.png" -quality 96 "$out/$scene.jpg"
 done
 for name in oksu hangang cheongdam-night express-ato route-map; do
@@ -37,7 +40,7 @@ magick target/realism/hanyang-platform--1.png -quality 96 "$out/hanyang-outer.jp
 magick target/hanyang-photo.png -quality 96 "$out/hanyang-platform.jpg"
 files=(oksu.png hangang.png cheongdam-night.png express-ato.png route-map.png freight.jpg konkuk.jpg
        hanyang-inner.jpg hanyang-outer.jpg hanyang-platform.jpg gojan.jpg yangsu.jpg
-       seongsu-west-1.jpg)
+       seongsu-west-1.jpg konkuk-sidewalk.jpg)
 for scene in K2-flank K2-underfloor K2-saloon Ko-saloon; do
     magick "target/check/fleet/$scene.png" -quality 94 "$out/$scene.jpg"
     files+=("$scene.jpg")

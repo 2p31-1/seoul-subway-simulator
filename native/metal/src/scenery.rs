@@ -96,6 +96,7 @@ mod stop_target;
 mod stream_tests;
 mod street_furniture;
 mod street_trees;
+pub(crate) mod street_walkers;
 mod suseo;
 mod tactile;
 mod ttukseom;
@@ -1131,6 +1132,9 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
         return;
     }
     street_trees::plant(m, land, &row, a, b, right, dist);
+    if dist <= street_walkers::RADIUS {
+        street_walkers::paths(m, land, &row, a, b, local, boulevard);
+    }
     let n = (forward + back).clamp(1., 8.) as i32;
     if local {
         land.atlas.seongsu.finish(m, &row, a, b);

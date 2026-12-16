@@ -20,9 +20,9 @@ const tau=2*Math.PI
 // Cross-sections keep jacket shoulders, hips and knees distinct in profile.
 export function commuter(id:number,sitting:boolean,chair?:T.BufferGeometry):T.BufferGeometry{
   const parts:T.BufferGeometry[]=[]
-  const jacket=clothes[id],trousers=jeans[id],face=skin[id],long=id%3===1
+  const jacket=clothes[id],trousers=jeans[id],face=skin[id]
   const senior=id>=8
-  const hair=id===8?0xc5c3bc:id===9?0x989392:id===6?0x555053:id%2?0x291d1b:0x161419
+  const hair=[0x211d1c,0x402b25,0x18181e,0x312522,0x201b20,0x50372f,0x555053,0x302323,0xbcbab4,0x918c8b][id]
   function part(g:T.BufferGeometry,color:number,shade?:number[]){
     const rgb=new T.Color(color)
     const colors=new Float32Array(g.attributes.position.count*3)
@@ -88,59 +88,112 @@ export function commuter(id:number,sitting:boolean,chair?:T.BufferGeometry):T.Bu
     return [w*cut*u,hip+y,(d+drape+extra)*v+lean*y*2,k*(.87+24*drape-.24*u*u)]
   }
   surface(jacket,coat.length,24,true,(r,n)=>torso(r,tau*n/24))
-  surface(lapel?0xe4ded2:0x24242a,coat.length,7,false,(r,n)=>{
-    const half=lapel?Math.max(.022,(coat[r][0]-.25)*2.1):.02
-    return torso(r,(n-3)*half/3,.003)
+  // Vary the opening and underlayer independently of the outer fabric.
+  const lining=[0xa5b2bd,0x51433c,0xd2cbbb,0x494b50,0xc9b599,0x716a61,0xb7b09b,0x25262b,0x484840,0xdbcdb3][id]
+  const opening=[.26,.11,.32,.5,.19,.44,.36,.5,.3,.22][id]
+  const half=(r:number)=>Math.max(.016,(coat[r][0]-opening)*1.72)
+  surface(lining,coat.length,7,false,(r,n)=>{
+    const [x,y,z,k]=torso(r,(n-3)*half(r)/3,.005)
+    return [x,y,z,k*(n===0||n===6?.48:.94)]
   })
   if(lapel)for(const s of [-1,1]){
     surface(jacket,5,3,false,(r,n)=>{
-      const a=[.04,.21,.41,.52,.6][r],width=[.01,.16,.34,.16,.35][r]
+      const a=half(7+r)-.012,width=[.02,.16,.34,.16,.35][r]
       const [x,y,z]=torso(7+r,s*a+(s===1?n:2-n)*s*width/2,.009)
       return [x,y,z,n===1?1.34:.87]
     })
   }
   limb(face,[0,hip+.49,lean],[0,head-.04,z],.054,.047)
   fabric(lapel?jacket:0x363339,[0,hip+.51,lean],[0,hip+.562,lean],[[0,.08,.65],[.88,.073,1],[1,.051,.56]])
-  if(id===9){
-    oval(0xd2c3a5,[0,hip+.508,lean+.022],.235,.114,.213)
-    oval(0x6a5147,[0,hip+.072,.246],.343,.165,.153)
+  if(id===9)oval(0xd2c3a5,[0,hip+.508,lean+.022],.235,.114,.213)
+  // A flat woven strap follows the coat around the shoulder and across
+  // the chest. Keep the bag in both poses for the stand-to-sit morph.
+  const bag=id===4||id===9
+  if(bag||id===2){
+    const leather=id===9?0x6a5147:0x342d2c
+    surface(leather,9,3,false,(r,n)=>{
+      const row=r+3,a=.88-1.8*r/8
+      const [x,y,z]=torso(row,a+(n-1)*.105,.018)
+      return [x,y,z,n===1?1.2:.58]
+    })
+    if(bag){
+      const depth=sitting?.242:.193
+      surface(leather,6,12,true,(r,n)=>{
+        const a=tau*n/12,u=Math.sin(a),v=Math.cos(a)
+        const radius=[.1,.92,1,.98,.88,.05][r]
+        return [.017+.147*radius*u,hip+[.04,.046,.071,.158,.183,.188][r],
+          depth+.066*radius*v*(1+.48*u*u),[.36,.5,.9,1,.66,.56][r]]
+      })
+      panel(0x917956,[.017,hip+.134,depth+.065],.039,.019,.007)
+    }
   }
   // Keep the gaze pivot's index range explicit: a high collar isn't hair,
   // and long hair below the shoulders still needs to turn with the face.
   const first=parts.length
-  // Height, half width, front, back, bridge projection, diffuse tint (mm).
-  const jaw=id%3===1?-.005:senior?.004:0
+  const mask=id===1||id===5,glasses=id===2||id===5||id===6||senior
+  // Dimensions in mm. Taper the lower face independently of the temples.
+  const jaw=[5,-4,-1,3,-6,1,4,-3,6,2][id]
+  const chin=[-4,1,4,-2,5,0,-1,3,-3,2][id]
+  const eyeSpan=[32,30,31,33,31,32,30,33,32,31][id]
   const profile=[
-    [-112,9,68,54,0,.55],[-105,29,82,21,0,.78],[-88,48,86,-5,0,.95],
-    [-73,57,84,-39,0,.78],[-62,62,90,-54,0,.93],[-45,68,89,-70,4,.72],
-    [-37,71,91,-81,19,.89],[-30,73,93,-88,15,1],[-17,76,94,-94,8,.97],
-    [-7,77,91,-98,7,.71],[6,78,96,-101,4,.97],[31,78,94,-100,0,1],
+    [-112,9,68,54,0,.55],[-105,29,82,21,0,.79],[-88,48,86,-5,0,.94],
+    [-73,57,86,-39,0,.92],[-62,62,90,-54,0,.95],[-48,68,91,-70,2,.95],
+    [-41,70,91,-78,10,.96],[-35,72,92,-84,19,.99],[-28,74,93,-89,14,1],
+    [-17,76,94,-94,8,.99],[-7,77,93,-98,7,.97],[6,78,96,-101,4,.98],[31,78,94,-100,0,1],
     [65,69,82,-82,0,.92],[97,39,50,-49,0,.75],[112,8,10,-13,0,.6]]
   const angles=[0,.085,.18,.3,.44,.59,.78,1,1.32,1.63,2,2.4,2.78]
   const arc=[...angles,Math.PI,...angles.slice(1).reverse().map(a=>tau-a)]
-  surface(face,profile.length,arc.length,true,(r,n)=>{
+  const warmth:number[]=[]
+  const skull=surface(face,profile.length,arc.length,true,(r,n)=>{
     const [h,w,f,b,nose,k]=profile[r],a=arc[n],u=Math.sin(a),v=Math.cos(a)
-    const bridge=v>0?Math.max(0,1-Math.abs(u)*5):0
-    const depth=(f+b)/2+v*(f-b)/2+nose*bridge
-    return [u*(w*.001+(r<6?jaw:0)),head+h*.001,z+depth*.001,k*(.99-.14*u*u)]
+    const taper=ease((-h-24)/64),x=u*(w+jaw*taper)
+    // Local falloff avoids painting horizontal stripes around the head.
+    const spot=(cx:number,cy:number,rx:number,ry:number)=>v<=0?0:
+      Math.exp(-(((Math.abs(x)-cx)/rx)**2+((h-cy)/ry)**2))
+    const cheek=spot(43,-30,24,19),socket=spot(eyeSpan,-7,20,10)
+    const bridge=nose*spot(0,h,10,1)*(mask?.62:1)
+    const alar=spot(12,-39,6,6),shadow=spot(7,-43,11,4)
+    const depth=(f+b)/2+v*(f-b)/2+bridge+7*alar+(mask?-1:4)*cheek-4*socket
+    warmth.push(cheek+.6*alar+.48*spot(0,-35,11,7)+.32*spot(0,-62,24,10))
+    const occlusion=.16*socket+.31*shadow+.13*spot(0,-72,19,5)+.09*spot(51,12,21,20)
+    return [x*.001,head+(h+chin*taper)*.001,z+depth*.001,k*(1-.14*u*u-occlusion)]
   })
+  const tint=skull.attributes.color
+  warmth.forEach((w,i)=>tint.setXYZ(i,tint.getX(i)*(1+.055*w),tint.getY(i)*(1-.17*w),tint.getZ(i)*(1-.12*w)))
   // Sweep from a parted, scalloped hairline over the crown to the nape.
-  const parting=[.51,-.33,.59,-.46,.12,-.61,.36,-.28,.6,-.19][id]
+  // Part, fringe height, nape, crown, lateral fullness and curl (mm).
+  const [parting,fringe,nape,crown,full,curl]=[
+    [.51,50,-46,124,86,2],[-.33,54,-154,129,96,4],[.59,37,-58,138,91,3],
+    [-.46,28,-38,122,86,4],[.12,65,-224,127,92,2],[-.61,40,-84,134,98,6],
+    [.36,56,-50,123,87,2],[-.28,47,-192,135,99,6],[.6,83,-48,118,85,2],[-.19,62,-61,124,90,3]
+  ][id]
   surface(hair,13,48,true,(r,n)=>{
-    const a=tau*n/48,u=Math.sin(a),v=Math.cos(a),t=r/12
-    const wave=Math.sin(12*a+id+t*3)
-    const fringe=[.044,.061,.04,.019,.063,.029,.045,.058,.083,.059][id]
-    const border=v>.46?fringe+.018*Math.exp(-60*(u-parting)**2)-.021*Math.abs(u)+.003*wave:
-      long?-.205+v*.041:-.032+v*.034
-    const h=border+(.124-border)*Math.sin(t*Math.PI/2)
-    const radius=Math.sqrt(Math.max(.00001,1-(Math.max(0,h-.02)/.104)**2))
-    const volume=radius*(1+.016*wave+.027*Math.sin(a*3+t*4))
-    const depth=v<.46&&long?Math.min(0,h)*.22:0
-    return [u*.09*volume+.017*t*t*parting,head+h,z+v*.114*volume+depth,
-      (.71+.2*wave+.24*Math.sin(t*Math.PI))*(r===0?.68:1)]
+    const a=tau*n/48,u=Math.sin(a),v=Math.cos(a),t=Math.max(0,r-1)/11
+    const sweep=a+parting*t*1.6+.06*Math.sin(t*8+id)
+    const lock=Math.sin(9*sweep+id)+.55*Math.sin(17*sweep)
+    const split=Math.exp(-52*(u-parting)**2)*Math.max(0,v)
+    const front=fringe+19*split-23*u*u+22*parting*u
+    const crop=nape> -65?Math.max(0,1-Math.abs(v)*2)*35:0
+    const border=T.MathUtils.lerp(nape+v*24+crop,front,ease((v-.23)/.47))+curl*lock
+    // Keep crown rows level even on shoulder-length styles. Turn the
+    // first ring inward so the fringe casts a dark edge, not a paper cut.
+    const base=Math.max(28,border+9)
+    const h=r<2?border:r<5?T.MathUtils.lerp(border,base,(r-1)/4):
+      base+(crown-base)*Math.sin((r-5)*Math.PI/14)
+    const radius=Math.sqrt(Math.max(.00001,1-(Math.max(0,h-20)/(crown-20))**2))
+    const fall=ease(-h/160),lift=Math.sin(t*Math.PI)
+    const volume=radius*(1-.055*split+.008*curl*lock+.045*lift*Math.sin(a*3+id))*(r===0?.76:1)
+    const x=u*(full+fall*curl*Math.sin(h*.055+id))*volume-parting*23*t*t
+    const d=v*(112+curl+5*lift)*volume-28*fall
+    return [x*.001,head+h*.001,z+d*.001,
+      (.72+.22*lock+.37*lift-.26*split)*(r===0?.36:r===1?.74:1)]
+  })
+  // The back of the cut is visible past the neck on the longer styles.
+  if(nape< -120)surface(hair,4,17,false,(r,n)=>{
+    const a=(n-8)*.21,h=(nape-17+curl*Math.sin(7*a))*(1-r/3)
+    return [.082*Math.sin(a),head+h*.001,z-.091*Math.cos(a)-.018,.37+.13*Math.sin(9*a)]
   })
   if(id===9)oval(hair,[0,head+.037,z-.113],.103,.099,.105)
-  const mask=id===1||id===5,glasses=id===2||id===5||id===6||senior
   if(mask){
     // Pleated mask wrapped under the jaw and tied behind the ears.
     const v:number[]=[],f:number[]=[]
@@ -158,27 +211,39 @@ export function commuter(id:number,sitting:boolean,chair?:T.BufferGeometry):T.Bu
     for(const s of [-1,1])for(const y of [-.062,-.032])
       limb(0xf3eee8,[s*.075,head+y,z+.03],[s*.085,head-.009,z-.011],.0015,.0015)
   }else{
-    surface(0xa45e52,4,9,false,(r,n)=>{
-      const u=(n-4)/4,k=1-u*u
-      return [u*.022,head-.063+k*[-.004,0,.001,.004][r],z+.091-.005*u*u,[.96,.38,.46,.74][r]]
+    const width=[23,21,22,24,20,21,23,22,24,21][id]
+    surface(id%3===1?0xad5958:0x985c51,5,11,false,(r,n)=>{
+      const u=(n-5)/5,k=1-u*u
+      const bow=1.7*Math.exp(-((Math.abs(u)-.29)**2)/.03)
+      const y=-63+chin*.43+(id%3-1)*1.5*u*u+k*[-5,-1,0,1,4+bow][r]
+      return [u*width*.001,head+y*.001,z+.0915-.006*u*u+k*[0,.002,.001,.002,0][r],[.93,1.13,.25,.5,.81][r]]
     })
-    for(const s of [-1,1])oval(0x754736,[s*.007,head-.041,z+.098],.006,.003,.005)
+    for(const s of [-1,1])oval(0x673e37,[s*.009,head-.041,z+.101],.006,.003,.005)
   }
   if(glasses)limb(black,[-.011,head,z+.104],[.011,head,z+.104],.002,.002)
   for(const s of [-1,1]){
     oval(face,[s*.077,head-.019,z+.004],.024,.055,.03,-.18)
     oval(0x995f4d,[s*.082,head-.016,z+.014],.011,.032,.012,-.18)
-    const eyeY=head-.008,eyeX=s*.031
-    surface(0xd9c7b8,3,9,false,(r,n)=>{
-      const u=(n-4)/4,x=eyeX+u*.014
-      return [x,eyeY+.001*s*u+(r-1)*.0035*(1-u*u),z+.093-8*x*x,r===2?.44:.72]
+    const eyeY=head-.008,eyeX=s*eyeSpan*.001
+    const tilt=[1,2,0,1.5,2,.5,0,1,-1,-.5][id]*.001
+    const opening=senior?.003:phone?.0033:.0042
+    // The iris follows the lid aperture rather than protruding as a ball.
+    const eye=surface(0xeadcd1,4,13,false,(r,n)=>{
+      const u=(n-6)/6,x=eyeX+u*.014
+      return [x,eyeY+tilt*s*u+[-.78,-.2,.6,1][r]*opening*(1-u*u),
+        z+.092-7.8*x*x-.001*u*u,[.58,.85,.76,.39][r]]
     })
-    oval(0x302522,[eyeX,eyeY,z+.086],.01,.008,.005)
+    const iris=eye.attributes.color
+    for(let r=0;r<4;r++)for(let n=4;n<=8;n++){
+      const k=r===0?1.5:r===1&&n===5?4:1
+      iris.setXYZ(r*13+n,.021*k,.014*k,.012*k)
+    }
     for(const brow of [false,true]){
-      surface(brow?0x47302a:black,2,9,false,(r,n)=>{
-        const u=(n-4)/4,x=eyeX+u*(brow?.02:.014)
-        const y=(brow?.018:.002)+(1-u*u)*.002+s*u*.001
-        return [x,eyeY+y+r*(brow?.005:.002)*(1-.6*u*u),z+(brow?.098:.094)-8*x*x,1]
+      surface(brow?(senior?0x66554b:0x45302a):0x382526,2,13,false,(r,n)=>{
+        const u=(n-6)/6,x=eyeX+u*(brow?.02:.014)
+        const y=brow?.015+id%3*.0015+.004*(1-u*u)+s*u*tilt:opening*(1-u*u)+s*u*tilt
+        return [x,eyeY+y+r*(brow?.005:.0016)*(1-.75*u*u),
+          z+(brow?.098:.0925)-7.8*x*x-.001*u*u,.81+.32*u*u]
       })
     }
     if(senior){
@@ -198,14 +263,17 @@ export function commuter(id:number,sitting:boolean,chair?:T.BufferGeometry):T.Bu
   const phoneX=[0,-.025,.032,.002,0,0,-.046,.018,0,0][id]
   const phoneY=hip+[0,.256,.344,.226,0,0,.285,.313,0,0][id]
   for(const s of [-1,1]){
-    const grip=phone&&(id!==6||s<0)
+    const grip=phone&&(id===6?s<0:id===2?s>0:true)
     const a:Point=[s*.154*cut,hip+.443,lean]
-    const b:Point=[s*(sitting?.171:.192),hip+.174,lean+(grip?.082:.02)]
-    const c:Point=grip?[phoneX+s*.05,phoneY-.029+s*.007,lean+.259]:
+    const b:Point=[s*(sitting?.166:.192),hip+.174+s*.014,lean+(grip?.082:bag?.07:.02)]
+    const rest:Point=bag?[s*.066,hip+.208+s*.009,(sitting?.204:.254)+s*.015]:
+      id===5&&sitting?[s*.034,hip+.111,.231+s*.022]:
       sitting?[s*.084,hip+.095,.282+s*.025]:[s*.198,hip-.066,.083+s*.03]
+    const c:Point=grip?[phoneX+s*.05,phoneY-.029+s*.007,lean+.259]:rest
     fabric(jacket,b,a,[[-.1,.032,.54],[0,.055,.78],[.08,.059,1,.01],[.14,.051,.48,.014],
       [.19,.057,.94,.014],[.4,.059,.85],[.85,.068,1],[1,.066,1.1],[1.15,.056,1],[1.22,.02,.89]])
-    fabric(jacket,c,b,[[0,.014,.26],[0,.038,.42],[.02,.041,.83],[.13,.042,.7],[.16,.047,1],[.56,.054,.91],
+    fabric(lining,c,b,[[0,.014,.26],[0,.038,.42],[.02,.041,.83],[.13,.042,.7]])
+    fabric(jacket,c,b,[[.13,.042,.48],[.16,.047,1],[.56,.054,.91],
       [.69,.05,.52,-.018],[.77,.059,1,-.014],[.87,.054,.65,.006],[.96,.058,.95],[1.14,.035,.62],[1.18,.004,.4]])
     const [x,y,d]=c
     const wrist:Point=[x,y,d]
@@ -229,10 +297,20 @@ export function commuter(id:number,sitting:boolean,chair?:T.BufferGeometry):T.Bu
     fabric(trousers,foot,knee,[[-.09,.052,.48],[-.07,.062,.91],[.025,.058,.68,.016],
       [.073,.064,.95,.018],[.17,.054,.66,-.018],[.52,.064,.89],[.82,.066,.94],
       [.87,.061,.55,.014],[.93,.073,.96,.01],[1,.074,1],[1.14,.052,.83],[1.19,.012,.59]])
-    const shoe=id%3?0x262530:0xe5e3db
-    oval(shoe,[foot[0],.09,foot[2]],.12,.14,.142)
-    oval(shoe,[foot[0],.062,foot[2]+.053],.125,.087,.272)
-    oval(0xb4b3ae,[foot[0],.023,foot[2]+.055],.127,.04,.276)
+    // Shape the vamp down towards the toe, with a separate flat outsole.
+    const trainer=id===2||id===3||id===5||id===7
+    const shoe=trainer?(id===3?0xd6d4cd:0x444953):id%2?0x493633:0x24232a
+    const welt=[.031,.059,.132,.053,.94]
+    function footwear(color:number,rings:number[][]){
+      surface(color,rings.length,12,true,(r,n)=>{
+        const [h,w,d,offset,k]=rings[r],a=tau*n/12,v=Math.cos(a)
+        return [w*Math.sin(a)*(1+.15*v),h,offset+d*v,k*(1-.13*v*v)]
+      }).rotateY(s*(.06+.035*(id%4))).translate(foot[0],0,foot[2])
+    }
+    footwear(trainer?0xbebbb1:0x302e2c,[[.003,.002,.004,.05,.33],[.003,.057,.128,.053,.46],
+      [.013,.06,.133,.053,.82],welt])
+    footwear(shoe,[welt,[.052,.058,.129,.052,.72],[.076,.055,.114,.041,1],
+      [.094,.056,.083,.012,.83],[.128,.053,.059,0,.69],[.128,.017,.02,0,.38]])
   }
   if(phone){
     panel(black,[phoneX,phoneY,lean+.27],.078,.155,.013,.49)

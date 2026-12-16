@@ -1,6 +1,7 @@
 use crate::{Drive, Mesh, Route, View, coach, hud, mesh::Vertex, scenery, sim::model};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
+use scenery::street_walkers;
 use std::{
     path::Path,
     sync::{Arc, mpsc},
@@ -230,6 +231,7 @@ struct Scene {
     doors: scenery::DoorMotion,
     screens: Vec<Screen>,
     seats: Vec<(usize, Mat4)>,
+    walkers: Vec<street_walkers::Walker>,
     cab: Shape,
     nose: Shape,
     trailer: Shape,
@@ -249,7 +251,15 @@ struct Landscape {
     leaves: Vec<(usize, Mesh)>,
 }
 impl Landscape {
-    fn upload(mut self, device: &g::Device) -> (Shape, Vec<Screen>, Vec<(usize, Mat4)>) {
+    fn upload(
+        mut self,
+        device: &g::Device,
+    ) -> (
+        Shape,
+        Vec<Screen>,
+        Vec<(usize, Mat4)>,
+        Vec<street_walkers::Walker>,
+    ) {
         let screens = self
             .leaves
             .into_iter()
@@ -264,7 +274,8 @@ impl Landscape {
             })
             .collect();
         let seats = std::mem::take(&mut self.mesh.seated);
-        (Shape::upload(device, self.mesh), screens, seats)
+        let walkers = std::mem::take(&mut self.mesh.walkers);
+        (Shape::upload(device, self.mesh), screens, seats, walkers)
     }
 }
 fn landscape(r: &Route, centre: f32) -> Landscape {
@@ -304,11 +315,12 @@ impl Scene {
             cab.indices.len() / 3,
             (nose.indices.len() + trailer.indices.len()) / 3
         );
-        let (land, screens, seats) = geometry.upload(device);
+        let (land, screens, seats, walkers) = geometry.upload(device);
         Self {
             route: key,
             centre,
             seats,
+            walkers,
             land,
             screens,
             doors: scenery::DoorMotion::default(),
@@ -351,7 +363,7 @@ impl Scene {
         if let Some(rx) = &self.stream {
             match rx.try_recv() {
                 Ok((at, mesh)) => {
-                    (self.land, self.screens, self.seats) = mesh.upload(device);
+                    (self.land, self.screens, self.seats, self.walkers) = mesh.upload(device);
                     self.centre = at;
                     self.stream = None;
                 }
@@ -721,6 +733,7 @@ impl Renderer {
             g::BufferUsages::VERTEX,
             64 * (32
                 + commuters::MAX_RIDERS as u64
+                + 2 * street_walkers::LIMIT as u64
                 + freight::CARS as u64
                 + seated::CAPACITY as u64),
         );
@@ -1268,7 +1281,13 @@ impl Renderer {
                 transforms.push(model(f, route.car_length / 20.));
             }
         }
-        self.crowd.update(route, d, &mut transforms);
+        self.crowd.update(
+            route,
+            d,
+            &scene.walkers,
+            Vec3::from_slice(&cam.eye),
+            &mut transforms,
+        );
         let cabin = self.seated.update(
             &scene.seats,
             route,

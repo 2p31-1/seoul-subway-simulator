@@ -59,6 +59,7 @@ pub struct Drive {
     pub pause_menu: Option<usize>,
     pub departure: u16,
     pub clock: f64,
+    pub elapsed: f64,
     pub follow: bool,
     pub menu_minutes: u16,
     pub menu_digits: String,
@@ -100,6 +101,7 @@ impl Drive {
             pause_menu: None,
             departure: 720,
             clock: 43200.,
+            elapsed: 0.,
             follow: false,
             menu_minutes: 720,
             menu_digits: String::new(),
@@ -138,6 +140,7 @@ impl Drive {
     pub fn clock_step(&mut self, dt: f64) {
         if !self.menu && !self.help && !self.paused {
             self.clock = (self.clock + dt) % 86400.;
+            self.elapsed += dt;
         }
     }
     pub fn aim(&mut self, x: f32, y: f32) {
