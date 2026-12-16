@@ -116,7 +116,9 @@ open native/desktop/build/release/SeoulSubway.app
 | 경의중앙선 덕소역 부근 | 2호선 객실 |
 | ![원통형 시멘트 화차를 끄는 전기기관차](docs/images/seoul/metal/freight.jpg) | ![2호선 첫 번째 차량의 좌석과 손잡이](docs/images/seoul/metal/K2-saloon.jpg) |
 
-[38개 계통의 양방향 검토 기록](docs/seoul-station-audit.md)은 실제 사진이 아닌 시뮬레이터 화면 2,088장을 기준으로 합니다. 한양대역 외에 **13개 역**의 개별 구조와 **16개 구간 경관 모듈**을 적용했으며 나머지 역은 주로 공용 형상을 씁니다. 맞은편 화물열차는 배경 교통입니다. 시각표에 따른 주변 열차 운행과 승하차는 웹판 또는 WebKit 앱에서 이용하세요. [역·구간별 구현 범위](native/metal/README.md#역과-선로-주변) · [화면 재현과 검사](native/metal/README.md#명령줄과-검사)
+[38개 계통의 양방향 검토 기록](docs/seoul-station-audit.md)은 실제 사진이 아닌 시뮬레이터 화면 2,088장을 기준으로 합니다. 한양대역과 기존 13개 역에 이어 2차로 **5~8호선 승강장 17곳**의 기둥·천장·안전문 등을 역별로 구분하고 의정부경전철 범골역 서쪽 운동장을 추가했습니다. 나머지 역은 주로 공용 형상을 씁니다. [역·구간별 구현 범위](native/metal/README.md#역과-선로-주변) · [화면 재현과 검사](native/metal/README.md#명령줄과-검사)
+
+맞은편 화물열차는 배경 교통입니다. 시각표에 따른 주변 열차 운행과 승하차는 웹판 또는 WebKit 앱에서 이용하세요.
 
 ## 모바일에서 시작하기
 

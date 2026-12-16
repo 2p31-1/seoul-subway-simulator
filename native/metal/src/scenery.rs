@@ -24,6 +24,22 @@ mod hanyang;
 mod icheon;
 mod jamsil;
 mod jayang;
+mod k5_banghwa;
+mod k5_glass;
+mod k5_gwanghwamun;
+mod k6_eungam;
+mod k6_hangangjin;
+mod k6_lights;
+mod k6_sinnae;
+mod k6_vault;
+mod k7_gasan;
+mod k7_jangam;
+mod k7_seoknam;
+mod k8_aisle;
+mod k8_lights;
+mod k8_screens;
+mod k8_tactile;
+mod kj_hoeryong_city_hall;
 mod maglev;
 mod oksu;
 mod samdong;
@@ -2082,11 +2098,22 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
     let arched = oksu || seongsu;
     let sari = route.code == "Kd" && stop.code == "K250";
     let bokjeong = route.code == "K8" && stop.code == "820";
-    let yeouinaru = matches!(route.code.as_str(), "K5" | "K5M") && stop.code == "527";
+    let line5 = matches!(route.code.as_str(), "K5" | "K5M");
+    let banghwa = line5 && stop.code == "510";
+    let yeouinaru = line5 && stop.code == "527";
+    let gwanghwamun = line5 && stop.code == "533";
+    let line6_stop = (route.code == "K6").then_some(stop.code.as_str());
+    let jangam = route.code == "K7" && stop.code == "709";
+    let gasan = route.code == "K7" && stop.code == "746";
+    let seoknam = route.code == "K7" && stop.code == "761";
+    let open_aisle = gasan || k8_aisle::matches(route, stop);
+    let square_lights = k8_lights::matches(route, stop);
+    let door_pads = route.code == "K8" && matches!(stop.code.as_str(), "807" | "808");
+    let (glass, band) = k8_screens::materials(&route.code, &stop.code);
     let seonyudo = matches!(route.code.as_str(), "K9" | "K9X") && stop.code == "912";
     let dongjak = route.code == "K4" && stop.code == "431";
-    let custom_lights = arched || seonyudo || dongjak;
-    let custom_supports = custom_lights || sari;
+    let custom_lights = arched || seonyudo || dongjak || gasan;
+    let custom_supports = custom_lights || sari || open_aisle;
     let jayang = route.code == "K7" && stop.code == "728";
     let campus = route.code == "K2" && stop.code == "209";
     if campus {
@@ -2135,7 +2162,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
     } else if underground || jayang {
         6.89
     } else {
-        6.42
+        OUTDOOR_ROOF
     };
     for i in start..end {
         let d = i as f32 * 5.;
@@ -2240,9 +2267,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                 GRANITE | if jayang { 0xfffcf4 } else { 0xeee9dc },
             );
             bar(m, 0., 0.23, floor + 0.013, 0x636668);
-            if !campus {
+            if !campus && !door_pads {
                 tactile::bay(m, a, b, edge, s, floor, deck);
-            } else if !outer {
+            } else if campus && !outer {
                 bar(m, 0.53, 0.31, floor + 0.019, 0xdca33d);
                 if deck > 2.42 {
                     bar(m, 2.01, 0.31, floor + 0.017, 0xe3b84d)
@@ -2282,11 +2309,13 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                     -1.47,
                     -1.47,
                     0.,
-                    floor + 2.47,
+                    floor + if seoknam { 1.47 } else { 2.47 },
                     wall,
                 );
                 bar(m, 0., deck, -1.45, 0x76736e);
-                if underground {
+                if seoknam {
+                    k7_seoknam::bay(m, a, b, edge, s, deck, floor, roof, post);
+                } else if underground {
                     strip(
                         m,
                         a,
@@ -2321,6 +2350,8 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                     block(m, a, [outside, 3.06, 0.], [0.12, 2.12, 0.105], trim);
                     if jayang {
                         jayang::canopy(m, a, b, column, outside, roof, post);
+                    } else if jangam {
+                        k7_jangam::bay(m, a, b, edge, s, deck, floor, roof, post);
                     } else if !arched && !dongjak {
                         bar(m, -0.4, deck + 0.7, roof, 0x8b9493);
                         strip(
@@ -2341,7 +2372,13 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             if outer {
                 continue;
             }
-            if bay % 8 == 3 && deck > 2.42 {
+            if gasan {
+                k7_gasan::bay(m, a, b, edge, s, deck, floor, roof, post);
+                // Mount below the vault, clear of the stripe 54 mm off the wall.
+                if bay % 8 == 4 {
+                    nameplate(m, route, stop, a, outside - s * 0.12, s, false);
+                }
+            } else if bay % 8 == 3 && deck > 2.42 {
                 let x = edge + s * 1.89;
                 if dongjak {
                     dongjak::display(m, a, x);
@@ -2350,7 +2387,16 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                     hanging_sign(m, route, stop, a, x, y, jayang);
                 }
             }
-            if !custom_lights {
+            if line6_stop == Some("610") {
+                k6_eungam::bay(m, a, b, edge, s, deck, roof);
+            } else if line6_stop == Some("648") {
+                k6_sinnae::bay(m, a, b, edge, s, deck, roof);
+            } else if matches!(line6_stop, Some("613" | "631" | "640")) {
+                k6_vault::bay(m, a, b, edge, s, deck, roof);
+                k6_lights::bay(m, a, b, edge, s, roof, &stop.code);
+            } else if square_lights {
+                k8_lights::bay(m, a, edge, s, deck, roof);
+            } else if !custom_lights {
                 let light = edge + s * 1.76;
                 block(
                     m,
@@ -2364,6 +2410,12 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             if post && !custom_supports {
                 if bokjeong {
                     bokjeong::column(m, a, column, floor, roof, signed);
+                } else if banghwa {
+                    k5_banghwa::column(m, a, column, floor, roof);
+                } else if gwanghwamun {
+                    k5_gwanghwamun::column(m, a, column, floor, roof);
+                } else if line6_stop == Some("631") {
+                    k6_hangangjin::column(m, a, column, floor, roof);
                 } else if yeouinaru {
                     yeouinaru::pillar(m, a, column, floor, roof, deck, bay);
                 } else if jayang {
@@ -2388,9 +2440,15 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                 );
             }
             if post {
-                if signed && !yeouinaru {
+                if signed && !yeouinaru && !open_aisle {
                     let clearance = if dongjak {
                         0.51
+                    } else if banghwa {
+                        0.55
+                    } else if gwanghwamun {
+                        0.52
+                    } else if line6_stop == Some("631") {
+                        k6_hangangjin::RADIUS + 0.06
                     } else if bokjeong {
                         bokjeong::RADIUS + 0.06
                     } else if seonyudo {
@@ -2449,7 +2507,11 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
             } else if seonyudo {
                 seonyudo::screens(m, a, b, panel, s, floor);
             } else {
-                if campus || arched {
+                if line5 && matches!(stop.code.as_str(), "547" | "558") {
+                    k5_glass::glazing(m, &stop.code, a, b, panel);
+                } else if let Some(tint) = glass {
+                    strip(m, a, b, panel, panel, 1.51, 1.51, 0., 1.94, tint);
+                } else if campus || arched || gasan || seoknam {
                     strip(
                         m,
                         a,
@@ -2477,7 +2539,13 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                     route.color,
                 );
                 strip(m, a, b, panel, panel, 1.23, 1.23, 0., 0.28, 0xa0a7a6);
-                strip(m, a, b, panel, panel, 2.29, 2.29, 0., 0.045, 0x64817d);
+                let stripe = if glass.is_some() || gasan || seoknam {
+                    panel + s * 0.012
+                } else {
+                    panel
+                };
+                let colour = band.unwrap_or(0x64817d);
+                strip(m, a, b, stripe, stripe, 2.29, 2.29, 0., 0.045, colour);
                 block(m, a, [panel, 2.49, 0.], [0.128, 2.81, 0.123], casing);
             }
             // Close the screen-door run at both ends, where the driver's
@@ -2599,6 +2667,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
                 if campus && side == -(route.dir as f32) {
                     continue;
                 }
+                if door_pads {
+                    k8_tactile::pad(m, f, edge, side, floor);
+                }
                 let x = edge + side * 0.16;
                 for z in [-0.88, 0.88] {
                     block(
@@ -2621,30 +2692,39 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
     }
 }
 
+const OUTDOOR_ROOF: f32 = 6.42;
+
 // Passenger wayfinding hangs over the platform, not on the running side
 // of the glass doors. A second face reads correctly on the return service.
 fn hanging_sign(m: &mut Mesh, route: &Route, s: &Stop, f: Frame, x: f32, y: f32, park: bool) {
     let color = if park { 0x5f7020 } else { route.color };
+    let top = y + 0.39;
+    // One third of the five-metre bay aligns with Jangam's canopy crossbar.
+    let (z, mount) = if route.code == "K7" && s.code == "709" {
+        (5. / 3., OUTDOOR_ROOF - k7_jangam::SIGN_DROP)
+    } else {
+        (1.64, y + 1.95)
+    };
     for side in [-1., 1.] {
         block(
             m,
             f,
-            [x + side * 1.04, y + 1.04, 1.64],
-            [0.049, 1.82, 0.049],
+            [x + side * 1.04, (top + mount) * 0.5, z],
+            [0.049, mount - top, 0.049],
             0x51585a,
         )
     }
-    block(m, f, [x, y, 1.64], [3.13, 0.78, 0.141], 0x22272e);
+    block(m, f, [x, y, z], [3.13, 0.78, 0.141], 0x22272e);
     block(
         m,
         f,
-        [x, y + 0.048, 1.64],
+        [x, y + 0.048, z],
         [3.05, 0.58, 0.158],
         if park { 0xdfe6dc } else { 0x1b2633 },
     );
-    block(m, f, [x, y - 0.26, 1.64], [3.04, 0.11, 0.162], color);
+    block(m, f, [x, y - 0.26, z], [3.04, 0.11, 0.162], color);
     for side in [-1., 1.] {
-        let p = f.at(x, y + 0.035, 1.64 - side * 0.098);
+        let p = f.at(x, y + 0.035, z - side * 0.098);
         let r = f.r * side;
         let ink = if park { 0x18232e } else { LIT | 0xdce5df };
         let face = crate::fonts::station(&route.code, f.tunnel);
@@ -3265,6 +3345,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
     }
     if surface {
         landscape(m, &land);
+        kj_hoeryong_city_hall::build(m, route, &land, start, end);
         ttukseom::build(m, &land);
         match route.code.as_str() {
             "Kc" => yangsu::bridge(m, &land),
