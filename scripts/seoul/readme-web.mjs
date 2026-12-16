@@ -134,7 +134,7 @@ async function capture(page,preset){
   return page.screenshot({type:'jpeg',quality:92})
 }
 
-const readme=await readFile(new URL('../../README.md',import.meta.url),'utf8')
+const readme=await readFile(new URL('../../WEB.md',import.meta.url),'utf8')
 const inline=new Set(Array.from(readme.matchAll(/!\[[^\]]*\]\(docs\/images\/seoul\/([\w-]+)\.jpg\)/g),m=>m[1]))
 const supported=[...inline].filter(name=>Object.hasOwn(presets,name))
 const args=process.argv.slice(2)
@@ -145,7 +145,7 @@ if(args.length===1&&args[0]==='--list'){
 }
 const names=args.length?[...new Set(args.map(name=>name.replace(/\.jpg$/,'')))]:supported
 for(const name of names)assert.ok(supported.includes(name),'No confirmed inline preset: '+name)
-assert.ok(names.length,'No matching README images')
+assert.ok(names.length,'No matching WEB.md images')
 if(!args.length)console.warn(`Capturing ${names.length}/${inline.size} inline images; see --list for omissions.`)
 const dest=process.env.CAPTURE_DIR||await mkdtemp(join(process.env.DELTA_SCRATCH_DIR||tmpdir(),'readme-web-'))
 await mkdir(dest,{recursive:true})
