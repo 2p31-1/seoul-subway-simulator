@@ -19,6 +19,7 @@ struct Camera {
 @group(0) @binding(3) var trees:texture_2d<f32>;
 @group(0) @binding(4) var surfaces:texture_2d_array<f32>;
 @group(0) @binding(5) var repeatSampler:sampler;
+@group(0) @binding(6) var environment:texture_2d_array<f32>;
 @group(1) @binding(0) var shadowMap:texture_depth_2d;
 @group(1) @binding(1) var shadowSampler:sampler_comparison;
 
@@ -90,17 +91,30 @@ fn noise(p:vec2f)->f32{
     return mix(mix(hash(i),hash(i+vec2f(1.,0.)),t.x),
         mix(hash(i+vec2f(0.,1.)),hash(i+1.),t.x),t.y);
 }
+fn panorama(ray:vec3f,level:f32,indoor:f32)->vec3f{
+    let sun=camera.sun.xyz;
+    // Both clear-sky maps have their brightest patch around U=.60.
+    let azimuth=atan2(ray.x,ray.z)-atan2(sun.x,sun.z);
+    let uv=vec2f(.60+azimuth*.15915494,clamp(.5-asin(clamp(ray.y,-1.,1.))*.31830989,.003,.997));
+    let clear=textureSampleLevel(environment,repeatSampler,uv,0,level).rgb*1.67;
+    let evening=textureSampleLevel(environment,repeatSampler,uv,1,level).rgb*.42;
+    let sky=mix(clear,evening,camera.sun.w)*mix(vec3f(1.),vec3f(.021,.036,.073),camera.mode.x);
+    if(indoor<=0.){return sky;}
+    let local=vec2f(.5+atan2(ray.x,ray.z)*.15915494,uv.y);
+    let hall=textureSampleLevel(environment,repeatSampler,local,2,max(2.,level)).rgb;
+    return mix(sky,hall,indoor);
+}
+fn rolloff(rgb:vec3f)->vec3f{
+    let peak=max(rgb.x,max(rgb.y,rgb.z));
+    return rgb/(1.+max(peak-.55,0.)*.95);
+}
 @fragment fn sky(v:Full)->@location(0) vec4f{
     let ray=normalize(camera.forward.xyz+v.xy.x*camera.right.xyz+v.xy.y*camera.up.xyz);
     let sun=camera.sun.xyz;
     let night=camera.mode.x;
     let y=max(0.,ray.y);
-    let deep=mix(vec3f(0.093,0.284,0.575),vec3f(0.001,0.003,0.011),night);
-    var color=mix(horizon(),deep,1.-exp(-3.6*y));
+    var color=mix(horizon(),rolloff(panorama(ray,0.,0.)),smoothstep(0.,.13,y));
     let s=max(0.,dot(ray,sun));
-    let p=ray.xz*2.7/(0.12+y);
-    let cloud=noise(p)*0.57+noise(p*2.35)*0.27+noise(p*6.)*0.16;
-    color=mix(color,vec3f(0.96,0.96,1.),smoothstep(0.45,0.73,cloud)*smoothstep(0.,0.3,y)*(1.-night)*0.77);
     color+=vec3f(1.,0.88,0.69)*(pow(s,24.)*0.35+pow(s,730.)*1.7)*(1.-night);
     if(ray.y<0.){color=mix(color,mix(vec3f(0.11,0.19,0.103),vec3f(0.008,0.013,0.015),night),smoothstep(0.,0.11,-ray.y));}
     return vec4f(color,1.);
@@ -146,9 +160,8 @@ struct Out {
     let r=reflect(-v,n);
     let grazing=pow(1.-saturate(abs(dot(v,n))),5.);
     let day=(1.-camera.mode.x)*(1.-camera.mode.y);
-    let skyLight=mix(horizon(),vec3f(.13,.31,.53)*day,saturate(r.y));
-    let interior=vec3f(.11,.13,.14);
-    let light=mix(interior,skyLight,smoothstep(-.18,.26,r.y));
+    let inside=1.-smoothstep(8.,13.,abs(dot(camera.eye.xz-camera.station.xz,camera.platform.xy)));
+    let light=rolloff(panorama(r,1.,max(camera.mode.y,inside)));
     let gleam=pow(saturate(dot(r,camera.sun.xyz)),180.)*day;
     let dust=noise(o.world.xz*1.6+o.world.y*.7);
     return vec4f(light*o.tint+vec3f(gleam),.105+.59*grazing+.052*dust);
@@ -276,7 +289,7 @@ struct Out {
     if(!is_tree && !mapped && (o.flags&2u)!=0u){
         let reflection=reflect(-v,n);
         let fresnel=0.09+0.78*pow(1.-max(dot(n,v),0.),4.);
-        lit+=vec3f(0.6,0.8,1.)*fresnel*(0.06+0.45*day)*smoothstep(-0.2,0.7,reflection.y);
+        lit+=panorama(reflection,2.5,max(tunnel,enclosed))*fresnel*.65;
         lit+=vec3f(1.,0.92,0.8)*pow(max(0.,dot(reflection,sun)),64.)*day*exposed;
     }
     if((o.flags&8u)!=0u){
@@ -285,7 +298,7 @@ struct Out {
         let surface=normalize(vec3f(0.018*(ripples-0.78),1.,0.063*(ripples-0.78)));
         let rayOut=reflect(-v,surface);
         let glint=pow(max(0.,dot(rayOut,sun)),180.);
-        let reflection=mix(horizon(),vec3f(0.075,0.21,0.39)*day,clamp(rayOut.y*1.17,0.,1.));
+        let reflection=mix(horizon(),panorama(rayOut,2.,0.),smoothstep(0.,.28,rayOut.y));
         let fresnel=0.07+0.36*pow(1.-abs(v.y),6.);
         lit=mix(lit*(0.72+0.31*ripples),reflection,fresnel);
         lit+=vec3f(1.6,1.4,1.3)*glint*day*exposed;
@@ -296,5 +309,5 @@ struct Out {
     let depth=d*mix(air,0.0039,tunnel)+0.32*(1.-exp(-d/870.));
     let fade=1.-exp(-pow(depth,1.45));
     let fog=mix(horizon(),vec3f(0.013,0.016,0.021),tunnel);
-    return vec4f(mix(lit,fog,fade),1.);
+    return vec4f(mix(rolloff(lit),fog,fade),1.);
 }

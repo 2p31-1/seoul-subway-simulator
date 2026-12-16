@@ -418,6 +418,16 @@ impl Renderer {
                     count: None,
                 },
                 g::BindGroupLayoutEntry {
+                    binding: 6,
+                    visibility: g::ShaderStages::FRAGMENT,
+                    ty: g::BindingType::Texture {
+                        sample_type: g::TextureSampleType::Float { filterable: true },
+                        view_dimension: g::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                g::BindGroupLayoutEntry {
                     binding: 4,
                     visibility: g::ShaderStages::FRAGMENT,
                     ty: g::BindingType::Texture {
@@ -474,6 +484,27 @@ impl Renderer {
             1,
         );
         let leaves = canopy(&device, &queue);
+        let environment = device
+            .create_texture_with_data(
+                &queue,
+                &g::TextureDescriptor {
+                    label: Some("Seoul sky and station radiance"),
+                    size: g::Extent3d {
+                        width: 1024,
+                        height: 512,
+                        depth_or_array_layers: 3,
+                    },
+                    mip_level_count: 7,
+                    sample_count: 1,
+                    dimension: g::TextureDimension::D2,
+                    format: g::TextureFormat::Rgba16Float,
+                    usage: g::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                },
+                g::util::TextureDataOrder::LayerMajor,
+                include_bytes!(concat!(env!("OUT_DIR"), "/environment.rgba16")),
+            )
+            .create_view(&Default::default());
         let materials = device
             .create_texture_with_data(
                 &queue,
@@ -517,6 +548,10 @@ impl Renderer {
                 g::BindGroupEntry {
                     binding: 0,
                     resource: uniform.as_entire_binding(),
+                },
+                g::BindGroupEntry {
+                    binding: 6,
+                    resource: g::BindingResource::TextureView(&environment),
                 },
                 g::BindGroupEntry {
                     binding: 4,
