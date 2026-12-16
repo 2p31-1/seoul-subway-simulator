@@ -13,6 +13,7 @@ use std::{collections::HashMap, fmt, io::Read, sync::OnceLock};
 mod airport_t1;
 mod anyang;
 mod bokjeong;
+mod cheongdam;
 mod dangsan;
 mod dobong_banks;
 mod dongho;
@@ -57,7 +58,9 @@ mod k8_screens;
 mod k8_tactile;
 mod kj_hoeryong_city_hall;
 mod maglev;
+mod noryangjin_market;
 mod oksu;
+mod parked;
 mod samdong;
 mod sari;
 mod seobinggo;
@@ -69,6 +72,8 @@ mod sorae;
 mod stop_target;
 #[cfg(test)]
 mod stream_tests;
+mod street_furniture;
+mod street_trees;
 mod suseo;
 mod tactile;
 mod ttukseom;
@@ -1030,6 +1035,7 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
     if dist > 220. {
         return;
     }
+    street_trees::plant(m, land, &row, a, b, right, dist);
     let n = (forward + back).clamp(1., 8.) as i32;
     for i in 0..=n {
         let offset = right * ((i as f32 / n as f32 - 0.5) * (w - 0.56)) + up * 0.048;
@@ -1175,17 +1181,7 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
             }
         }
     }
-    if (freeway != 0. || w > 7.) && dist < 125. && dist > gap + 3. && len > 16. {
-        let p = mid - edge;
-        let top = p + Vec3::Y * 7.2;
-        m.beam(p, top, 0.12, 0.12, STEEL);
-        m.beam(top, top + right * 1.62, 0.11, 0.16, STEEL);
-        m.box_at(
-            top + right * 1.55,
-            Vec3::new(0.62, 0.11, 0.48),
-            LIT | 0xffedce,
-        );
-    }
+    street_furniture::place(m, land, &row, a, b, dist, gap, freeway != 0.);
 }
 
 fn sidetrack(m: &mut Mesh, land: &Land, row: &[f32; 4]) {
@@ -1693,6 +1689,9 @@ fn railway_bridge(m: &mut Mesh, a: Frame, b: Frame, code: &str, index: i32) {
                         [0.78, 0.15, 0.26],
                         LIT | 0xffebd2,
                     );
+                }
+                if code == "K7" {
+                    continue; // Lower deck and supports belong to cheongdam::segment.
                 }
                 let x = mid + s * 4.62;
                 strip(m, a, b, x, end + s * 4.62, 6.03, 6.03, 0., 0.95, 0x4d686c);
@@ -3551,7 +3550,9 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
     if surface {
         landscape(m, &land);
         kj_hoeryong_city_hall::build(m, route, &land, start, end);
+        noryangjin_market::build(m, route, &land);
         ttukseom::build(m, &land);
+        parked::build(m, &land);
         match route.code.as_str() {
             "Kc" => yangsu::bridge(m, &land),
             "Kd" => sorae::build(m, &land),
@@ -3628,14 +3629,13 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
             .iter()
             .find(|s| ((s.d - d) - 2.5).abs() <= s.length * 0.5);
         let platform = station.is_some();
-        let cheongdam =
-            jayang.is_some_and(|s| (85.0..990.0).contains(&((d - s.d) * route.dir as f32)));
+        let cheongdam = jayang.filter(|s| (85.0..990.0).contains(&((d - s.d) * route.dir as f32)));
         let river_crossing = north.map_or(-1., |n| (d - n) * route.dir as f32);
         let hangang = (0.0..1111.0).contains(&river_crossing);
         let jamsil = jamsil::contains(code, a, b);
         let dongho = !platform && dongho::contains(code, a, b);
         let dangsan = !indoor && !platform && dangsan::draw(m, route, d, a, b, &land);
-        let covered = cheongdam || upper_deck.contains(&(d + 2.5));
+        let covered = cheongdam.is_some() || upper_deck.contains(&(d + 2.5));
         let anyang = anyang::contains(code, a, b);
         let crossing = covered || hangang || jamsil || dongho || dangsan || anyang;
         let viaduct = !indoor && surface && (land.raised(a) || crossing);
@@ -3665,7 +3665,9 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
         if viaduct && dongho {
             dongho::segment(m, &land, a, b);
         } else if viaduct && !dangsan {
-            if (!raised || i.rem_euclid(8) == 0) && !samdong::clear_span(a) {
+            if let Some(stop) = cheongdam {
+                cheongdam::segment(m, &land, route, stop, d, a, b);
+            } else if (!raised || i.rem_euclid(8) == 0) && !samdong::clear_span(a) {
                 pier(m, &land, a, river, platform)
             }
             if jamsil {

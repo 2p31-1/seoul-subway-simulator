@@ -16,7 +16,7 @@ app="$stage/SeoulMetal.app"
 resources="$app/Contents/Resources"
 mkdir -p "$resources/data" "$app/Contents/MacOS"
 cp "$out/seoul-metal" "$app/Contents/MacOS/"
-scenery=(seoul-{buildings,cover,dem,hills,han-water,infill,streets,yards}.bin)
+scenery=(seoul-{buildings,cover,dem,hills,han-water,infill,power,streets,yards}.bin)
 for file in "${scenery[@]}"; do
     src="$root/public/data/$file"
     dst="$resources/data/$file"

@@ -99,7 +99,16 @@ fn camera(d: &Drive, r: &Route, aspect: f32, capture_distance: Option<f32>) -> C
     } else {
         0.
     };
-    let exposure = 1.0 + 0.21 * d.darkness() + 0.32 * tunnel + 0.12 * covered;
+    // film.wgsl applies 0.83 before the same curve as the web renderer.
+    // Meter open daylight at the web's 0.57, opening up under the canopy.
+    let lateral = (eye - centre).dot(frame.r).abs() - frame.gap * 0.5;
+    let shelter = ((platform_depth + 4.) / 16.).clamp(0., 1.)
+        * ((9. - lateral) / 3.).clamp(0., 1.)
+        * ((7. - (eye.y - centre.y).abs()) / 2.).clamp(0., 1.);
+    let night = d.darkness();
+    let outside = (1. - shelter) * (1. - tunnel) * (1. - night);
+    let exposure =
+        1.0 + 0.21 * night + 0.32 * tunnel + 0.12 * covered - (1. - 0.57 / 0.83) * outside;
     let elevation = hour.cos();
     let sun = Vec3::new(
         -hour.sin(),
@@ -157,7 +166,7 @@ fn camera(d: &Drive, r: &Route, aspect: f32, capture_distance: Option<f32>) -> C
             if campus { r.dir as f32 } else { 0. },
         ],
         mode: [
-            d.darkness(),
+            night,
             tunnel,
             d.lights as u8 as f32,
             d.fog_lights as u8 as f32,

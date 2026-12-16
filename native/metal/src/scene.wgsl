@@ -283,9 +283,6 @@ struct Reflection {
         return vec4f(panel+vec3f(.022,.032,.036),.033+.15*grazing+.018*dust);
     }
     let day=(1.-camera.mode.x)*(1.-camera.mode.y);
-    let inside=1.-smoothstep(8.,13.,abs(dot(camera.eye.xz-camera.station.xz,camera.platform.xy)));
-    let light=panorama(r,1.,max(camera.mode.y,inside))*camera.right.w;
-    let gleam=pow(saturate(dot(r,camera.sun.xyz)),180.)*day;
     let dust=noise(o.world.xz*1.6+o.world.y*.7);
     // Tinted safety glass facing the covered platform. Retain a faint
     // sightline through to the opposite platform, strongest head-on.
@@ -305,7 +302,22 @@ struct Reflection {
         let tint=vec3f(.009,.006,.012)+mix(image,ghost,.36)*(.34+.97*grazing);
         return vec4f(tint*(.76+.3*dust),mix(.98+.019*grazing,.36,transmission));
     }
-    return vec4f(light*o.tint+vec3f(gleam),.105+.59*grazing+.052*dust);
+    // A pane reflects its surroundings, not the camera's distance to
+    // the tracks. Dirt broadens the clear glass lobe (web roughness .12).
+    let rough=.12+.14*dust;
+    let light=panorama(r,rough*7.,camera.mode.y);
+    let gleam=pow(saturate(dot(r,camera.sun.xyz)),10./(rough*rough))*day;
+    // Looking out through the clerestory from shade, scattered daylight
+    // veils the street behind the dusty glass, not the low safety panels.
+    let local=o.world-camera.station.xyz;
+    let wall=abs(dot(local.xz,camera.platform.xy))-camera.platform.z;
+    let inner=abs(dot(camera.eye.xz-camera.station.xz,camera.platform.xy))-camera.platform.z;
+    let opening=smoothstep(2.,3.,wall)*(1.-smoothstep(4.,5.,wall))*
+        (1.-smoothstep(.8,2.5,inner))*smoothstep(2.35,2.65,local.y)*
+        (1.-smoothstep(5.5,6.,local.y))*(1.-smoothstep(camera.station.w-2.,camera.station.w,
+        abs(dot(local.xz,vec2f(camera.platform.y,-camera.platform.x)))));
+    let veil=vec3f(.85,.93,1.)*opening*day*(.65+.5*dust);
+    return vec4f((light*o.tint+vec3f(gleam)+veil)*camera.right.w,.12+.54*grazing+.065*dust);
 }
 @fragment fn shade(o:Out)->@location(0) vec4f{
     let view=camera.eye.xyz-o.world;
@@ -453,7 +465,10 @@ struct Reflection {
         let strength=array<f32,5>(.36,.75,.75,1.25,.68)[layer];
         let bump=axis*tangent.x-vertical*tangent.y;
         n=normalize(face+strength*(bump-face*dot(face,bump)));
-        rough=clamp(colour.a*select(1.,0.65,layer==0),0.18,0.96);
+        // As in materials.ts, modulate the finish by the roughness map.
+        // Leave a matte floor for porous cast concrete, gravel and slab.
+        let finish=array<f32,5>(.47,.55,.94,.94,.94)[layer];
+        rough=clamp(colour.a*finish,select(.72,.18,layer<2),.96);
         albedo=min(vec3f(.86),albedo*pow(colour.rgb,vec3f(2.2))*1.45);
     }
     let sun=camera.sun.xyz;
@@ -479,13 +494,29 @@ struct Reflection {
     let across=dot(delta.xz,camera.platform.xy);
     let along=dot(delta.xz,vec2f(camera.platform.y,-camera.platform.x));
     let halfWidth=camera.platform.z+4.25;
-    let room=(1.-smoothstep(camera.station.w-2.,camera.station.w+1.,abs(along)))*
+    let bay=(1.-smoothstep(camera.station.w-2.,camera.station.w+1.,abs(along)))*
         (1.-smoothstep(halfWidth,halfWidth+.2,abs(across)))*
-        smoothstep(-.7,0.,delta.y)*(1.-smoothstep(6.55,6.85,delta.y));
+        smoothstep(-.7,0.,delta.y);
+    let room=bay*(1.-smoothstep(6.55,6.85,delta.y));
     let campus=camera.platform.w!=0.;
     let enclosed=room*select(tunnel,1.,campus);
     let eastHall=campus && across*camera.platform.w < -3.5 && delta.y<4.32;
     let lightDist=abs(across)-camera.platform.z;
+    // Open sheds admit diffuse sky from the sides and ends rather
+    // than overhead. Remove only the blocked hemisphere: the shadow
+    // map still controls direct sunlight through gaps in the trusses.
+    let shelter=select(bay,0.,campus)*day*(1.-smoothstep(6.45,7.55,delta.y));
+    if(shelter>0.){
+        let outward=dot(n.xz,camera.platform.xy)*sign(across);
+        let end=smoothstep(camera.station.w-14.,camera.station.w,abs(along));
+        let high=smoothstep(3.4,6.8,delta.y);
+        let side=smoothstep(-3.,2.,lightDist)*(.5+.5*outward);
+        let access=.65+.42*side+.27*end-.34*high;
+        // High glazing diffuses the beam; retain the shadows of mullions
+        // without lighting the floor like bare pavement.
+        let glazing=smoothstep(-2.,.8,lightDist)*(1.-end)*saturate(face.y);
+        irradiance-=shelter*(ambient*(1.-exposed)*(1.-access)+.62*glazing*(main-ambient));
+    }
     // Open canopies: light the deck beneath the strips, fading towards
     // the tracks. Keep upward-facing roof surfaces out of the spill.
     if(!campus && night>0. && room>0.){
@@ -616,7 +647,16 @@ struct Reflection {
         let r=reflect(-v,n);
         let fresnel=0.04+0.72*pow(1.-saturate(dot(v,n)),5.);
         let specular=pow(saturate(dot(r,sun)),mix(180.,8.,rough));
-        lit+=fresnel*(1.-rough)*(ambient*day+exposed*day*specular*vec3f(3.1,2.8,2.5));
+        var reflected=ambient*day;
+        if(o.flags==64u && shelter>0. && r.y>0.){
+            // Polished granite catches a broad band of daylight down the
+            // aisle. The parapet masks it at the outer edge of the deck.
+            let edge=1.-smoothstep(.45,4.2,lightDist);
+            let opening=1.-smoothstep(.04,.19+.32*rough,r.y);
+            let wear=noise(vec2f(across*3.2,along*.47));
+            reflected=mix(reflected,vec3f(.78,.85,.96)*(.16+(.29+.33*wear)*opening)*edge,shelter);
+        }
+        lit+=fresnel*(1.-rough)*(reflected+sunlit*day*specular*vec3f(3.1,2.8,2.5));
         if(o.flags==78u){
             // The glazed seat reflects the soffit along its crown, while
             // the end straps occlude the cool wash at either end.
@@ -698,7 +738,13 @@ struct Reflection {
         let fleck=hash(floor(q*76.))-.5;
         let close=1.-smoothstep(.014,.045,max(length(dx),length(dy)));
         let repair=smoothstep(.77,.81,patches);
-        lit*=1.+(.21*(patches-.5)-.15*repair+.46*fleck*close)*(1.-smoothstep(120.,260.,d));
+        let near=1.-smoothstep(120.,260.,d);
+        lit*=1.+(.21*(patches-.5)-.15*repair+.46*fleck*close)*near;
+        // Dry asphalt is much rougher than stone. Smoother repairs pick
+        // up a faint sky lobe at grazing angles, not a wet mirror.
+        rough=.84-.12*repair;
+        let grazing=pow(1.-saturate(dot(n,v)),5.);
+        lit+=ambient*day*exposed*near*(1.-rough)*(.014+.13*grazing);
     }
     // Use world coordinates so streaming a new mesh does not shift the
     // soil pattern. Attenuate fine variation before it starts to shimmer.
@@ -754,11 +800,23 @@ struct Reflection {
             lit+=vec3f(.77,.86,1.)*(albedo*(.49+spill)+gleam*3.25);
         }
     }
-    if(!is_tree && !mapped && (o.flags&2u)!=0u){
+    // Explicit reflective finishes only. Material 86 already handles
+    // brushed steel above; its low bits aren't generic reflection flags.
+    if(o.flags==2u || o.flags==3u || o.flags==6u || o.flags==7u){
         let reflection=reflect(-v,n);
-        let fresnel=0.09+0.78*pow(1.-max(dot(n,v),0.),4.);
-        lit+=panorama(reflection,2.5,max(tunnel,enclosed))*fresnel*.65;
-        lit+=vec3f(1.,0.92,0.8)*pow(max(0.,dot(reflection,sun)),64.)*day*exposed;
+        let window=o.flags>=6u;
+        let grain=noise(vec2f(o.world.x+o.world.z,o.world.y*36.))-.5;
+        rough=select(.33+.12*grain,.12,window);
+        let grazing=pow(1.-saturate(dot(n,v)),5.);
+        let fresnel=mix(select(.18,.06,window),.74,grazing);
+        let env=panorama(reflection,rough*8.,max(tunnel,enclosed));
+        let gleam=pow(saturate(dot(reflection,sun)),7./(rough*rough));
+        let cover=shelter*(1.-exposed);
+        let rim=abs(dot(reflection.xz,camera.platform.xy));
+        let bounce=vec3f(.47,.52,.6)*smoothstep(.65,1.,rim);
+        lit*=1.-fresnel*day;
+        lit+=mix(env,env*.23+bounce,cover)*fresnel;
+        lit+=vec3f(1.,.92,.8)*gleam*day*sunlit;
     }
     if(o.flags==6u || o.flags==7u){
         // The first vertex of each window is shared by both triangles.
