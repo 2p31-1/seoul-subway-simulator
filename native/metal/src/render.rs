@@ -12,6 +12,7 @@ mod commuters;
 mod freight;
 mod leaves;
 mod seated;
+mod traffic;
 use winit::window::Window;
 
 #[repr(C)]
@@ -281,6 +282,7 @@ struct Scene {
     screens: Vec<Screen>,
     seats: Vec<(usize, Mat4)>,
     walkers: Vec<street_walkers::Walker>,
+    lanes: Vec<scenery::road_traffic::Lane>,
     cab: Shape,
     nose: Shape,
     trailer: Shape,
@@ -310,6 +312,7 @@ impl Landscape {
         Vec<Screen>,
         Vec<(usize, Mat4)>,
         Vec<street_walkers::Walker>,
+        Vec<scenery::road_traffic::Lane>,
     ) {
         let screens = self
             .leaves
@@ -326,7 +329,14 @@ impl Landscape {
             .collect();
         let seats = std::mem::take(&mut self.mesh.seated);
         let walkers = std::mem::take(&mut self.mesh.walkers);
-        (Shape::upload(device, self.mesh), screens, seats, walkers)
+        let lanes = std::mem::take(&mut self.mesh.lanes);
+        (
+            Shape::upload(device, self.mesh),
+            screens,
+            seats,
+            walkers,
+            lanes,
+        )
     }
 }
 fn landscape(r: &Route, centre: f32, focus: Option<Vec3>) -> Landscape {
@@ -381,13 +391,14 @@ impl Scene {
             cab.indices.len() / 3,
             (nose.indices.len() + trailer.indices.len()) / 3
         );
-        let (land, screens, seats, walkers) = geometry.upload(device);
+        let (land, screens, seats, walkers, lanes) = geometry.upload(device);
         Self {
             route: key,
             centre,
             focus,
             seats,
             walkers,
+            lanes,
             land,
             river_view: None,
             screens,
@@ -470,7 +481,13 @@ impl Scene {
         if let Some(mesh) = ready {
             self.centre = mesh.centre;
             self.focus = mesh.focus;
-            (self.land, self.screens, self.seats, self.walkers) = mesh.upload(device);
+            (
+                self.land,
+                self.screens,
+                self.seats,
+                self.walkers,
+                self.lanes,
+            ) = mesh.upload(device);
             self.river_view = None;
         }
         if let Some(redraw) = redraw
@@ -615,6 +632,7 @@ pub struct Renderer {
     projection: g::Buffer,
     models: g::Buffer,
     crowd: commuters::Crowd,
+    traffic: traffic::Traffic,
     seated: seated::Models,
     sky: g::RenderPipeline,
     world: g::RenderPipeline,
@@ -845,9 +863,11 @@ impl Renderer {
                 + commuters::MAX_RIDERS as u64
                 + 2 * street_walkers::LIMIT as u64
                 + freight::CARS as u64
+                + traffic::LIMIT as u64
                 + seated::CAPACITY as u64),
         );
         let crowd = commuters::Crowd::new(&device);
+        let traffic = traffic::Traffic::new(&device);
         let seated = seated::Models::new(&device);
         let leaves = canopy(&device, &queue);
         let environment = device
@@ -1215,6 +1235,7 @@ impl Renderer {
             projection,
             models,
             crowd,
+            traffic,
             seated,
             sky,
             world,
@@ -1431,6 +1452,14 @@ impl Renderer {
         if let Some(freight) = &mut scene.freight {
             freight.update(route, d, &mut transforms);
         }
+        // Simulation time, as the web uses `sim.elapsed`: frozen in pause
+        // and menus, and continuous across landscape streaming.
+        self.traffic.update(
+            &scene.lanes,
+            Vec3::from_slice(&cam.eye),
+            d.elapsed,
+            &mut transforms,
+        );
         self.queue
             .write_buffer(&self.models, 0, bytemuck::cast_slice(&transforms));
         let instruments = if d.view == View::Cab {
@@ -1577,6 +1606,7 @@ impl Renderer {
             if let Some(freight) = &scene.freight {
                 freight.draw(&mut pass);
             }
+            self.traffic.draw(&mut pass, false);
             if matches!(
                 d.view,
                 View::Chase | View::Drone | View::Platform | View::Saloon
@@ -1637,6 +1667,7 @@ impl Renderer {
                 if let Some(freight) = &scene.freight {
                     freight.draw(&mut pass);
                 }
+                self.traffic.draw(&mut pass, false);
             }
             if train
                 && matches!(
@@ -1682,6 +1713,7 @@ impl Renderer {
             if let Some(freight) = &scene.freight {
                 freight.draw(&mut pass);
             }
+            self.traffic.draw(&mut pass, false);
             if let Some(display) = instruments {
                 scene.cab.draw(&mut pass, 1);
                 display.draw(&mut pass, 1);
@@ -1690,8 +1722,13 @@ impl Renderer {
             }
             // Draw single-pane architectural glass after train and track,
             // never into the sun depth map or the opaque depth buffer.
-            if scene.land.n < scene.land.end || !scene.screens.is_empty() || d.view != View::Front {
+            if scene.land.n < scene.land.end
+                || !scene.screens.is_empty()
+                || d.view != View::Front
+                || self.traffic.count() > 0
+            {
                 pass.set_pipeline(&self.glass);
+                self.traffic.draw(&mut pass, true);
                 if !matches!(d.view, View::Cab | View::Front) {
                     for car in 0..route.cars {
                         let body = scene.body(route, car);
@@ -2179,5 +2216,167 @@ mod tests {
             assert!(scene.land.n > 3000 && scene.nose.n > 1500 && scene.cab.n > 1500);
             assert!(file.metadata().unwrap().len() > 10000);
         }
+    }
+
+    fn k2_212() -> (Arc<Vec<Route>>, usize, usize) {
+        let runs = Arc::new(Route::catalog());
+        let key = runs
+            .iter()
+            .position(|r| r.code == "K2" && r.dir == 1)
+            .unwrap();
+        let index = runs[key]
+            .stops
+            .iter()
+            .position(|s| s.code == "212")
+            .unwrap();
+        (runs, key, index)
+    }
+
+    /// Wheels on the paved deck: every drawn car stands on a carriageway
+    /// quad of the same landscape, within 2 cm of its plane.
+    fn on_asphalt(p: Vec3, decks: &[[Vec3; 4]]) -> bool {
+        decks.iter().any(|q| {
+            let n = (q[1] - q[0]).cross(q[2] - q[0]).normalize_or_zero();
+            if n.y.abs() < 0.9 || (p - q[0]).dot(n).abs() > 0.02 {
+                return false;
+            }
+            (0..4).all(|i| {
+                let (a, b) = (q[i], q[(i + 1) % 4]);
+                let e = (b - a).with_y(0.);
+                let d = (p - a).with_y(0.);
+                e.cross(d).y * n.y.signum() >= -0.01
+            })
+        })
+    }
+
+    #[test]
+    fn road_cars_stand_on_streamed_decks_and_survive_restreaming() {
+        use scenery::road_traffic::cars;
+        let (runs, key, index) = k2_212();
+        let route = &runs[key];
+        let at = route.stops[index].d;
+        let a = landscape(route, at, None);
+        let b = landscape(route, at + 300., None);
+        assert!(a.mesh.lanes.len() > 50, "{}", a.mesh.lanes.len());
+        let decks: Vec<[Vec3; 4]> = a
+            .mesh
+            .vertices
+            .chunks_exact(4)
+            .filter(|q| q[0].color == 0x0c555658)
+            .map(|q| std::array::from_fn(|i| Vec3::from_array(q[i].position)))
+            .collect();
+        let eye = route.sample(at + 150.).p;
+        let mut total = 0;
+        for time in [0., 7.25, 3600.5] {
+            let first = cars(&a.mesh.lanes, eye, time);
+            let second = cars(&b.mesh.lanes, eye, time);
+            total += first.len();
+            for car in &first {
+                let p = car.pose.w_axis.truncate();
+                assert!(on_asphalt(p, &decks), "{:?} {p}", car.id);
+                // Upright body: no roll and only a road grade of pitch.
+                assert!(car.pose.y_axis.y > 0.95 && car.pose.x_axis.y.abs() < 1e-5);
+            }
+            // A car seen by both streamed windows keeps its exact pose.
+            let mut shared = 0;
+            for car in &second {
+                if let Some(old) = first.iter().find(|c| c.id == car.id) {
+                    assert_eq!(old.pose, car.pose);
+                    assert_eq!(old.variant, car.variant);
+                    shared += 1;
+                }
+            }
+            assert!(shared > 0);
+        }
+        assert!(total > 30, "{total}");
+    }
+
+    #[test]
+    #[ignore = "requires Metal and the public scenery data"]
+    fn metal_road_traffic() {
+        use scenery::road_traffic::cars;
+        let out = Path::new("target/check/traffic");
+        std::fs::create_dir_all(out).unwrap();
+        let (runs, key, index) = k2_212();
+        let route = &runs[key];
+        let stop = &route.stops[index];
+        let mut renderer = Renderer::new(None, 960, 540);
+        let mut d = Drive::new(stop);
+        d.start_time(720);
+        d.hud = false;
+        // Aim a fixed camera at the street car nearest the station.
+        renderer.draw(&runs, key, &d, (key, index), None, None);
+        let lanes = renderer.scene.as_ref().unwrap().lanes.clone();
+        let rail = route.sample(stop.d).p;
+        let target = cars(&lanes, rail, d.elapsed)
+            .into_iter()
+            .min_by(|a, b| {
+                let p = |c: &scenery::road_traffic::Car| c.pose.w_axis.truncate().distance(rail);
+                p(a).total_cmp(&p(b))
+            })
+            .unwrap()
+            .pose
+            .w_axis
+            .truncate();
+        let eye = target + Vec3::new(18., 22., 18.);
+        d.capture_from(eye, target).unwrap();
+        let shot = |renderer: &mut Renderer, d: &Drive, name: &str| {
+            let path = out.join(name);
+            renderer.draw(&runs, key, d, (key, index), Some(&path), None);
+            let mut png =
+                png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).unwrap()))
+                    .read_info()
+                    .unwrap();
+            let mut bytes = vec![0; png.output_buffer_size().unwrap()];
+            png.next_frame(&mut bytes).unwrap();
+            let scene = renderer.scene.as_ref().unwrap();
+            let poses = cars(&scene.lanes, eye, d.elapsed);
+            (bytes, poses, renderer.traffic.count())
+        };
+        let changed = |a: &[u8], b: &[u8]| {
+            a.chunks_exact(4)
+                .zip(b.chunks_exact(4))
+                .filter(|(p, q)| p.iter().zip(q.iter()).any(|(x, y)| x.abs_diff(*y) > 24))
+                .count()
+        };
+        let (t0, cars0, drawn) = shot(&mut renderer, &d, "t0.png");
+        assert!(drawn > 10, "{drawn} cars drawn");
+        d.advance(route, 1.5);
+        let (t1, cars1, _) = shot(&mut renderer, &d, "t1.5.png");
+        d.advance(route, 1.5);
+        let (t2, cars2, _) = shot(&mut renderer, &d, "t3.png");
+        // Two later instants: cars moved on screen and in the world.
+        let (m1, m2) = (changed(&t0, &t1), changed(&t1, &t2));
+        println!("traffic: {drawn} cars, {m1} and {m2} pixels changed");
+        assert!(m1 > 400 && m2 > 400, "{m1} {m2}");
+        for (before, after) in [(&cars0, &cars1), (&cars1, &cars2)] {
+            let mut moved = 0;
+            for car in after {
+                if let Some(old) = before.iter().find(|c| c.id == car.id) {
+                    let step = car.pose.w_axis.truncate() - old.pose.w_axis.truncate();
+                    // 1.5 s at 7..30 m/s, never a jump or a reversal.
+                    let ahead = step.dot(car.pose.z_axis.truncate());
+                    assert!(
+                        ahead > 7. && ahead < 50. && step.length() < 50.,
+                        "{:?} {step}",
+                        car.id
+                    );
+                    moved += 1;
+                }
+            }
+            assert!(moved > 5, "{moved}");
+        }
+        // Pause: simulation time and every car stay frozen.
+        d.paused = true;
+        let frozen = d.elapsed;
+        d.advance(route, 2.);
+        d.clock_step(2.);
+        assert_eq!(d.elapsed, frozen);
+        let (paused, still, _) = shot(&mut renderer, &d, "t3-paused.png");
+        assert_eq!(still, cars2);
+        let diff = changed(&t2, &paused);
+        println!("paused: {diff} pixels changed");
+        assert_eq!(diff, 0);
+        d.paused = false;
     }
 }

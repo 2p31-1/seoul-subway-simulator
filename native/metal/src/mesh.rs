@@ -21,6 +21,7 @@ pub struct Mesh {
     pub(crate) glazing: Vec<u32>,
     pub(crate) seated: Vec<(usize, glam::Mat4)>,
     pub(crate) walkers: Vec<crate::scenery::street_walkers::Walker>,
+    pub(crate) lanes: Vec<crate::scenery::road_traffic::Lane>,
 }
 
 impl Mesh {

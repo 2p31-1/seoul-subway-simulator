@@ -91,6 +91,8 @@ mod oksu_exterior;
 mod parked;
 mod platform_doors;
 pub(crate) use platform_doors::leaves as platform_leaves;
+pub(crate) mod road_car;
+pub(crate) mod road_traffic;
 mod rooftops;
 mod samdong;
 mod sari;
@@ -1099,8 +1101,8 @@ fn city_road(m: &mut Mesh, land: &Land, row: &[f32; 16], city: City) {
         v,
         w,
         bridge,
-        forward,
-        back,
+        _,
+        _,
         freeway,
         _,
         _,
@@ -1168,7 +1170,6 @@ fn city_road(m: &mut Mesh, land: &Land, row: &[f32; 16], city: City) {
     }
     let right = (b - a).cross(Vec3::Y).normalize();
     let f = (b - a).normalize();
-    let up = right.cross(f).normalize();
     let edge = right * w * 0.5;
     let ext = f * if local {
         k2_seongsu_streets::overlap(&row, len)
@@ -1195,139 +1196,20 @@ fn city_road(m: &mut Mesh, land: &Land, row: &[f32; 16], city: City) {
     if dist <= street_walkers::RADIUS {
         street_walkers::paths(m, land, &row, a, b, local, boulevard, dist);
     }
-    let n = (forward + back).clamp(1., 8.) as i32;
     if local {
         land.atlas.seongsu.finish(m, &row, a, b);
     } else {
         street_finish::draw(m, land.atlas, &row, a, b, dist, boulevard);
     }
-    let seed = hash(cx as i32, cz as i32);
-    if seed % 4 == 0 && len > 13. && clearance > gap + 3. {
-        let bus = seed % 20 == 0 && len > 17. && w > 7.;
-        let p = mid + right * (w * 0.5 - w / (2. * n as f32));
-        let c = if bus {
-            0x2359ad
-        } else {
-            [0xbebeb9, 0x242832, 0xe57a32, 0x767d80, 0xebeade][seed as usize % 5]
-        };
-        let len = if bus { 10.6 } else { 4.44 };
-        m.cuboid(
-            p + up * 0.59,
-            right,
-            up,
-            f,
-            Vec3::new(if bus { 2.41 } else { 1.85 }, 0.85, len),
-            c,
-        );
-        let loc = |x: f32, y: f32, z: f32| p + right * x + up * y + f * z;
-        let half = if bus { 1.205 } else { 0.925 };
-        if bus {
-            m.cuboid(
-                loc(0., 1.86, 0.),
-                right,
-                up,
-                f,
-                Vec3::new(2.37, 1.76, 10.36),
-                0x344351 | REFLECT,
-            );
-            m.cuboid(
-                loc(0., 2.76, 0.),
-                right,
-                up,
-                f,
-                Vec3::new(2.4, 0.18, 10.55),
-                0xebebe2,
-            );
-            m.cuboid(
-                loc(0., 2.95, -1.47),
-                right,
-                up,
-                f,
-                Vec3::new(1.75, 0.26, 2.84),
-                0xc9ccc7,
-            );
-            for z in [-4.99, -3.43, -1.71, 0., 1.71, 3.43, 4.99] {
-                m.cuboid(
-                    loc(0., 1.86, z),
-                    right,
-                    up,
-                    f,
-                    Vec3::new(2.399, 1.67, 0.086),
-                    0x232d37,
-                );
-            }
-        } else {
-            let q = |x: f32| loc(x * 0.86, 0.99, 0.);
-            let t = |x: f32| loc(x * 0.734, 1.5, 0.);
-            let glass = 0x344351 | REFLECT;
-            for s in [-1., 1.] {
-                let z = if s > 0. { 1.63 } else { 1.78 };
-                m.quad(
-                    q(s) + f * 1.63,
-                    q(s) - f * 1.78,
-                    t(s) - f * 1.18,
-                    t(s) + f * 0.81,
-                    glass,
-                );
-                m.quad(
-                    q(1.) + f * s * z,
-                    q(-1.) + f * s * z,
-                    t(-1.) + f * s * (if s > 0. { 0.81 } else { 1.18 }),
-                    t(1.) + f * s * (if s > 0. { 0.81 } else { 1.18 }),
-                    glass,
-                );
-                m.beam(q(s), t(s), 0.087, 0.086, 0x303437);
-            }
-            m.cuboid(
-                loc(0., 1.513, -0.185),
-                right,
-                up,
-                f,
-                Vec3::new(1.52, 0.079, 2.043),
-                c,
-            );
-        }
-        for s in [-1., 1.] {
-            let y = if bus { 0.51 } else { 0.33 };
-            let z = s * len * 0.501;
-            let light = if s > 0. {
-                LIT | 0xffebc7
-            } else {
-                LIT | 0xcd361f
-            };
-            for side in [-1., 1.] {
-                let wheel = loc(half * side, y, z * 0.616);
-                m.cuboid(
-                    loc(half * side * 0.71, 0.746, z),
-                    right,
-                    up,
-                    f,
-                    Vec3::new(0.37, 0.14, 0.068),
-                    light,
-                );
-                for j in 0..4 {
-                    let spoke = |k: i32| {
-                        let a = k as f32 * std::f32::consts::FRAC_PI_4;
-                        wheel + (f * a.sin() + up * a.cos()) * y
-                    };
-                    m.quad(
-                        spoke(2 * j),
-                        spoke(2 * j + 1),
-                        spoke(2 * j + 2),
-                        wheel,
-                        0x202428,
-                    );
-                }
-                m.cuboid(
-                    wheel + right * side * 0.01,
-                    right,
-                    up,
-                    f,
-                    Vec3::new(0.051, y * 0.8, y * 0.8),
-                    0x929493,
-                );
-            }
-        }
+    // Moving cars replace the former parked-on-the-carriageway bodies.
+    // Keep the old rail clearance; skip steep ramps and buried decks, as
+    // the web lane filter does (seoul-roads.ts).
+    if clearance > gap + 3.
+        && w >= 6.
+        && (a.y - b.y).abs() < len * 0.19
+        && land.ground(mid.x, mid.z) < mid.y + 0.12
+    {
+        road_traffic::lanes(m, &row, a, b);
     }
     street_furniture::place(m, land, &row, a, b, dist, gap, freeway != 0.);
 }
