@@ -90,25 +90,29 @@ macOS에서 다음 두 버전을 실행할 수 있습니다. 먼저 저장소 �
 
 | 버전 | 실행 방법과 범위 |
 | --- | --- |
-| [macOS 앱](native/desktop/README.md) | Rust로 앱에 동봉한 게임 파일을 제공하고 시스템 WebKit에서 웹 버전 전체를 표시합니다. 별도 개발 서버가 필요 없습니다. |
-| [Metal 렌더러](native/metal/README.md) | Rust와 wgpu로 만든 별도 네이티브 주행 모드입니다. 웹 게임의 선형과 주행 계산을 공유합니다. 장면과 조작은 별도 구현이며 역별 구조·차량과 운행 기능은 웹 버전과 차이가 있습니다. |
+| [네이티브 Metal 앱](native/metal/README.md) | Rust와 wgpu로 직접 렌더링합니다. 웹 게임의 선형, 주행 계산, 한양대역 단면, 승객 모델과 환경 자료를 공유합니다. 브라우저 없이 실행합니다. |
+| [WebKit 앱](native/desktop/README.md) | Rust로 앱에 동봉한 게임 파일을 제공하고 시스템 WebKit에서 웹 버전 전체를 표시합니다. 별도 개발 서버가 필요 없습니다. |
 
 ```sh
-# macOS 앱을 빌드하고 실행
+# 네이티브 앱을 빌드하고 별도 복사본을 검사한 뒤 한양대역에서 출발
+native/package-metal.sh --smoke-test
+open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한양대 --direction -1 --time 08:07
+
+# 웹 버전의 모든 기능이 필요할 때는 WebKit 앱을 사용
 npm run build
 native/desktop/build-app.sh dist/client
 open native/desktop/build/release/SeoulSubway.app
-
-# Metal 앱을 빌드하고 3호선 옥수역에서 출발
-native/package-metal.sh
-open native/metal/target/release/SeoulMetal.app --args --route K3 --station 옥수
 ```
 
 두 앱은 로컬 실행용으로 임시 서명하며 Apple 공증은 포함하지 않습니다. Metal 앱은 Apple GPU에서 wgpu의 Metal 백엔드를 사용합니다. 브라우저와 WebKit의 WebGL 2 가속 방식은 기기와 브라우저가 결정합니다. [MetalFX](https://developer.apple.com/documentation/metalfx), [DLSS](https://developer.nvidia.com/rtx/dlss), 레이 트레이싱은 현재 사용하지 않습니다.
 
 **Metal 앱**은 3호선 옥수역에서 시작합니다. **Tab**으로 38개 계통과 출발역을 고르고 **V**로 운행 방향을 바꿉니다. **Enter**로 선택을 확정하고 문 닫힘 부저가 끝난 뒤 **W**로 출발하세요. 지원 계통에서는 **F**로 다음 정차역까지 자동운전합니다. **L**은 주야간 전환, **M**은 음소거, **F1**은 [Metal 전용 조작 안내](native/metal/README.md#조작)입니다. 시각표에 맞춰 주변 열차와 운전하거나 객실에 탑승하려면 웹판 또는 WebKit 앱을 이용하세요.
 
-아래 네 화면은 Apple M2 Pro에서 Metal 앱의 렌더러로 캡처했습니다. 위치와 속도는 재현을 위해 지정했습니다.
+아래 화면은 Apple M2 Pro에서 Metal 앱의 렌더러로 캡처했습니다. 위치와 속도는 재현을 위해 지정했습니다. [비교용 캡처 실행 방법](native/metal/README.md#명령줄과-검사)
+
+| 한양대역 뚝섬 방향, 도로 쪽 | 한양대역 왕십리 방향, 교정 쪽 |
+| --- | --- |
+| ![내선 승강장과 유리창](docs/images/seoul/metal/hanyang-inner.jpg) | ![외선 승강장과 타일 벽](docs/images/seoul/metal/hanyang-outer.jpg) |
 
 | 3호선 옥수 → 압구정 | 1호선 용산 → 노량진 |
 | --- | --- |

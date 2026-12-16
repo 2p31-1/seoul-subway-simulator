@@ -24,6 +24,19 @@ Tab으로 **운행 선택**을 열고 ← →로 계통, V로 반대 방향, ↑
 
 루트에서 `native/package-metal.sh`를 실행하면 지형·도로·건물 등 구동 자료를 포함한 `native/metal/target/release/SeoulMetal.app`을 만듭니다. 로컬 임시 서명 앱입니다. 별도 개발 서버 없이 Finder로 열 수 있습니다.
 
+### 한양대역 기준 장면
+
+기존 WebKit 앱(`SeoulSubway.app`)과 별도인 **SeoulMetal.app**을 사용하세요. 저장소 루트에서 다음 명령으로 패키지를 검사하고 한양대역에서 시작할 수 있습니다.
+
+```sh
+native/package-metal.sh --smoke-test
+open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한양대 --direction -1 --time 08:07
+```
+
+한양대역에서는 왕십리로 쪽 창문과 교정 쪽 타일 벽, 북쪽 터널과 남쪽 고가를 구분했습니다. 한양대역과 안산의 한대앞역은 다른 역입니다. [실제 역 참고 자료와 추정 범위](../../public/licenses/seoul.md#2호선-한양대역)를 참조하세요.
+
+빌드 때 `scripts/hanyang.mjs`가 웹판의 지형·역사·건물 경계 계산을 사용해 양방향 단면과 교정 지도를 내보냅니다. `scripts/commuters.mjs`는 공용 승객 모델을, `scripts/environment.mjs`와 `build.rs`는 [Poly Haven 재질과 환경광](../../public/licenses/data.md)을 GPU용으로 변환합니다. 실행 파일에는 변환된 자료가 들어가며 JavaScript 런타임은 필요 없습니다.
+
 ## 조작
 
 | 키 | 동작 |
@@ -70,6 +83,8 @@ cd native/metal
 cargo test --release --locked
 ./scripts/check.sh
 WINDOW_TEST=1 ./scripts/check.sh
+./scripts/check-realism.sh
+target/release/seoul-metal --route K2 --station 한양대 --view front --offset -65 --speed 28 --time 08:07 --frames 180
 target/release/seoul-metal --route K3 --station 옥수 --notch 5 --seconds 22 --capture target/oksu.png
 target/release/seoul-metal --route K1 --station 용산 --offset 1400 --hide-hud --view drone --capture target/hangang.png
 ```
@@ -78,10 +93,14 @@ target/release/seoul-metal --route K1 --station 용산 --offset 1400 --hide-hud 
 
 일반 단위 시험은 선형·역 선택과 노치 반복, 출입문, 정차·후진, 시점·등화, 유휴 상태를 검사합니다. `check.sh`는 Metal 기기에서 38개 계통의 정방향 주간과 반대 방향 야간마다 P5로 22초 가속한 뒤 화면을 그립니다. `target/check/routes/`에 76장을, `target/check/`에 대표 시점들을 저장합니다. `WINDOW_TEST=1`이면 창을 열어 추가로 실행합니다. 렌더 성공 검사는 구간별 육안 검수와 구분됩니다.
 
+`check-realism.sh`는 `check.sh`로 만든 출시 바이너리에서 한양대역 양방향·주야간과 옥수역 등 아홉 장을 `target/realism/`에 저장합니다. Swift와 ImageIO로 PNG 크기, 명암과 장면 간 차이를 검사합니다. 같은 구도에서 실사와 얼마나 가까운지 판정하는 검사는 아닙니다. `--frames`의 p50·p95는 첫 10개 간격을 제외한 화면 갱신 시작 시각 간 차이입니다. GPU 실행 시간이나 최소 보장 FPS가 아닙니다.
+
 ## 데이터와 구현 범위
 
 - 빌드할 때 `scripts/routes.mjs`가 [서울 노선 데이터](../../public/data/seoul.json)와 웹판의 Course·운행계획을 읽어 양방향 선형을 4m 간격으로 표본화합니다. 구배·캔트·궤도 간격·터널·제한속도와 역 위치를 실행 파일에 포함합니다. 웹판의 노치 규칙도 이때 변환합니다. 주행 물리에는 [공유 Rust 모듈](../core)을 씁니다.
 - 실행 중 `public/data/`의 `seoul-buildings.bin`, `seoul-cover.bin`, `seoul-dem.bin`, `seoul-hills.bin`, `seoul-han-water.bin`, `seoul-infill.bin`, `seoul-streets.bin`, `seoul-yards.bin`을 읽습니다. `SEOUL_DATA`를 설정하면 해당 폴더를 먼저 사용합니다. 앱 번들은 `Contents/Resources/data/`를 사용합니다. 글꼴은 macOS 시스템 한글 글꼴을 읽습니다. [자료 출처와 라이선스](../../public/licenses/seoul.md)를 참조하세요.
-- 주행 위치 주변 최대 약 2.2km의 지형과 구조물을 구성하고 이동하면서 백그라운드에서 갱신합니다. 원경 지형은 128m 격자로 주변 약 12km까지 이어집니다. 수목은 웹판의 투명 이미지 4종을 사용합니다. 근거리 햇빛 그림자, 4배 멀티샘플링, 절차적 하늘과 수면, 전조등과 안개등을 사용합니다. 드론은 열차를 따라갑니다. 정차 중에는 초 단위로 시계를 갱신하고 운행 선택 중에는 입력·화면 변경이 있을 때만 다시 그립니다. FPS 표시와 프레임 검사는 연속 렌더링합니다.
+- 주행 위치 주변 약 2.2km의 지형과 구조물을 이동하면서 백그라운드에서 갱신합니다. 원경 지형은 128m 격자로 약 12km까지 이어지고 한양대 교정은 2m 격자를 사용합니다. 수목은 웹판의 투명 이미지 4종을 사용합니다. 드론은 열차를 따라갑니다.
+- 실내외 HDR 환경광, 근거리·원거리 햇빛과 전조등 그림자, 4배 멀티샘플링, 화면 깊이를 이용한 접촉 음영과 노출 보정을 적용합니다. 바닥의 조명 반사와 유리·수면 반사는 조명 위치와 환경 지도로 근사하며 화면 속 사람이나 물체가 그대로 비치는 방식은 아닙니다. 안내 UI는 후처리 뒤에 그립니다.
+- 상대식 복선 승강장에 시각에 따라 대기 승객을 배치하고 고개와 무게중심을 움직입니다. 정차 상태에서 창에 포커스가 있고 대기 승객을 표시할 때는 초당 최대 약 15회, 그 외 유휴 상태에서는 초 단위로 갱신합니다. FPS 표시와 프레임 검사는 연속 렌더링합니다.
 - 차량과 선로 주변은 계통별 데이터를 적용한 공용 형상과 일부 개별 구조물을 사용합니다. 건물 입면과 교각·가선·신호의 위치에는 추정이 포함됩니다. 역이나 터널 입구에서 지형과 구조물이 겹치거나 외부 카메라가 구조물을 통과할 수 있습니다.
-- 네이티브판의 운전 범위는 한 편성의 직접 운전과 한 정차역 ATO입니다. 웹판의 시각표 기반 주변 열차와 신호 연동, 승객·객실, 차량 선택, 기상 변화는 포함하지 않습니다. 신호와 기기 표시는 게임용 모사입니다. DLSS나 하드웨어 레이 트레이싱은 사용하지 않습니다.
+- 네이티브판의 운전 범위는 한 편성의 직접 운전과 한 정차역 ATO입니다. 웹판의 시각표 기반 주변 열차와 신호 연동, 승하차와 객실 시점, 섬식·단선 승강장 대기 승객, 차량 선택, 기상 변화는 포함하지 않습니다. 신호와 기기 표시는 게임용 모사입니다. DLSS나 하드웨어 레이 트레이싱은 사용하지 않습니다.

@@ -19,7 +19,8 @@ pub fn data_path(name: &str) -> std::path::PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             let bundle = dir.join("../Resources/data");
-            if bundle.is_dir() {
+            // A broken app bundle must not silently load a nearby checkout.
+            if dir.ends_with("Contents/MacOS") || bundle.is_dir() {
                 return bundle.join(name);
             }
         }
