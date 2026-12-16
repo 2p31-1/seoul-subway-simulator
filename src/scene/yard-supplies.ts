@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {type Batch,random,tint} from './geometry.ts'
+import {type Batch,type Shade,random,tint} from './geometry.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
 import {origin,span} from './catenary.ts'
 import {concreteTie} from './ballast.ts'
@@ -93,11 +93,11 @@ function stores(b:Batch,a:number,z:number){
   const yaw=Math.atan2(-.13045,-.99145)
   const point=(u:number,v:number,h:number)=>new T.Vector3(
     -3233-.99145*u-.13045*v,y+h,5751+.13045*u-.99145*v)
-  const box=(u:number,v:number,h:number,w:number,t:number,l:number,color:number)=>{
+  const box=(u:number,v:number,h:number,w:number,t:number,l:number,color:Shade)=>{
     const p=point(u,v,h)
     b.block('base',p.x,p.y,p.z,w,t,l,color,yaw)
   }
-  const seed=random(753)
+  const seed=random(753),weather=random(754)
   for(const [u,count,rows,color] of [
     [-218,12,3,0x9d4e38],[-211,20,2,0x92918b],[-203,18,3,0xa2a29a],
     [-194,17,2,0x746456],[-170,14,4,0x464341],[-163,13,3,0x4d4338]
@@ -109,17 +109,26 @@ function stores(b:Batch,a:number,z:number){
       box(u,47,h+.21,width-.11,.26,11.15,0x4b4741)
       for(let j=0;j<count;j++){
         const x=u+(j-(count-1)*.5)*.344,v=47+(seed()-.5)*.29
-        box(x,v,h+.24,.06,.3,11.9,color)
-        for(const top of [.095,.385])box(x,v,h+top,.31,.03,11.9,color)
+        // Exposed flanges catch the light; the recessed web stays in shadow.
+        const finish=tint(color,.76+weather()*.36)
+        box(x,v,h+.24,.06,.3,11.9,tint(finish,.63))
+        for(const top of [.095,.385])box(x,v,h+top,.31,.03,11.9,finish)
       }
     }
   }
   for(const [u,v] of [[-187,41],[-184.6,42],[-183,41],[-181.1,41.6]]){
     const axle=(distance:number)=>point(u+distance,v,.79)
-    b.rod('rubber',axle(-.51),axle(.51),.59,0x343b43)
+    b.rod('rubber',axle(-.51),axle(.51),.57,0x21262b)
+    // Leave narrow dark grooves between the outer turns of cable.
+    for(let i=-5;i<=5;i++)b.rod('rubber',axle(i*.09-.038),axle(i*.09+.038),.59,0x343b43)
     for(const side of [-1,1]){
       b.rod('base',axle(.51*side),axle(.61*side),.79,0xbd9259)
+      for(const offset of [-.5,-.25,.25,.5]){
+        const chord=2*Math.sqrt(.74**2-offset**2)
+        box(u+.612*side,v+offset,.79,.008,chord,.017,0x785533)
+      }
       b.rod('steel',axle(.61*side),axle(.63*side),.17,0x51493d)
+      b.rod('steel',axle(.63*side),axle(.635*side),.085,0x211e1b)
     }
   }
 }

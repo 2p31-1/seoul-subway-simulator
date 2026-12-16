@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {onHanyangHill} from './hanyang-seoul.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulBlock} from './seoul-facades.ts'
 import {canvasMap,type LightMode,type Surfaces} from './materials.ts'
@@ -22,6 +23,9 @@ export function ichonEstate(x:number,z:number){
 // rendered triangles rather than the bilinear patch above/below their seam.
 type Surface={ground:(x:number,z:number)=>number}
 export function pavement(land:Surface,x:number,z:number){
+  // SeoulLand already interpolates the finer mesh at the campus. Sampling
+  // its 32 m corners again would suspend trees over Wangsimni-ro.
+  if(onHanyangHill(x,z))return land.ground(x,z)
   const u=Math.floor(x/32)*32,v=Math.floor(z/32)*32
   const a=(x-u)/32,b=(z-v)/32
   const p=land.ground(u+32,v),q=land.ground(u,v+32)
@@ -180,6 +184,11 @@ export function noryangjinMarket(b:Batch,ground:number,mode:LightMode){
   box(141,-34,24,111,17,12,0x52818e)
   box(141,-34,30.3,112,18,.7,white)
   box(140,-6,17.96,91,20,.35,0x72856b)
+  // Low hedge planters along the rail-facing edge of the roof terrace.
+  for(const u of [108,124,140,156,172]){
+    box(u,2,18.45,12,2,.66,white)
+    box(u,2,19.12,11.5,1.6,.78,0x46654e)
+  }
   // The sloped vehicle access and covered loading bays break up the long
   // parking decks on the side facing the railway.
   rim(28,6.8,88,12.3,2.4,4.8)

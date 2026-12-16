@@ -732,6 +732,13 @@ function furniture(b:Batch,t:number,shade:boolean,bikes:boolean){
       box(s*.91,.12,s*3,1.07,.13,.14,slate)
       box(0,2.88,s*3,3.1,.27,.22,slate)
       box(s*1.45,2.9,0,.17,.24,6.15,slate)
+      // Mount flower boxes on the inside of the slatted end screens.
+      box(s*.83,1.31,s*2.77,1.06,.26,.36,bench)
+      for(let k=-2;k<=2;k++){
+        const w=s*(.83+k*.17)
+        b.add(blossom,'base',new Matrix4().makeScale(.19,.16,.17).setPosition(at(w,1.48,s*2.77)),0x769642)
+        b.add(blossom,'base',new Matrix4().makeScale(.11,.09,.11).setPosition(at(w,1.62,s*2.77)),k%2?0xf2cb66:0xd65a67)
+      }
     }
     for(let i=-11;i<=11;i++)box(0,2.9,i*.25,2.9,.13,.112,0x6e4a38)
   }

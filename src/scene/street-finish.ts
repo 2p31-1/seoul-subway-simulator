@@ -7,7 +7,8 @@ import {drawRoadSign,roadDestination} from './road-signs.ts'
 
 const decal=new T.PlaneGeometry(1,1)
 export const marking=decal.clone().rotateX(-Math.PI/2)
-const pools='Street lighting',panels='Street signage',led='Street LEDs'
+const pools='Street lighting',panels='Street signage'
+export const led='Street LEDs'
 export const asphalt='Street paving',sidewalk='Sidewalk pavers',painted='Street markings'
 const sheets=new WeakMap<Surfaces,SignSheet>()
 // Also allow a strip of incoming cells while old stop and road signs retire.
@@ -269,8 +270,8 @@ export function roadLightMaterial(kit:Surfaces){
   streetMaterials(kit)
   return kit.material(pools)
 }
-export function lampPool(b:Batch,at:T.Vector3,rotation:T.Quaternion){
-  b.add(marking,pools,new T.Matrix4().compose(at,rotation,new T.Vector3(10,1,14)),0xffffff)
+export function lampPool(b:Batch,at:T.Vector3,rotation:T.Quaternion,width=10,length=14){
+  b.add(marking,pools,new T.Matrix4().compose(at,rotation,new T.Vector3(width,1,length)),0xffffff)
 }
 
 type LampSite={

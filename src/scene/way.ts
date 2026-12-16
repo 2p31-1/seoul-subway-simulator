@@ -638,7 +638,32 @@ export function viaduct(b:Batch,a:number,z:number){
     }
   },2)
 }
-function portal(b:Batch,d:number,narrow:boolean){
+// The outside face belongs to a change of zone, not to the similar
+// lintels at the ends of underground stations.
+function exposedPortal(b:Batch,d:number,out:number,wall:number,gap:number,h:number){
+  const span=gap+2*wall,centre=gap/2
+  const face=d+out*.39
+  b.box('cement',face,centre,h+.85,span+2.36,1.67,.18,0xc6c4ba)
+  b.box('cement',d,centre,h+1.81,span+4.68,.19,1.15,0xd1cfc5)
+  b.box('steel',face,centre,h+1.65,span+2.5,.085,.31,0x5a605e)
+  const panels=Math.ceil(span/2.6)
+  for(let i=0;i<=panels;i++){
+    b.box('cement',d+out*.49,-wall+span*i/panels,h+.83,.032,1.56,.04,0x726f66)
+  }
+  for(const side of [-1,1]){
+    const edge=side<0?-wall:gap+wall
+    const x=edge+side*.58
+    b.box('cement',face,x,h/2-.2,1.1,h+.44,.39,0xb4b4aa)
+    b.box('cement',face,x,.3,1.21,1.56,.59,0x868881)
+    const drain=edge+side*.97
+    b.pole('steel',d+out*.69,drain,h/2+.81,.084,h+1.58,0x949b99)
+    for(let y=1.3;y<h+1.5;y+=1.8)b.pole('steel',d+out*.69,drain,y,.113,.072,0x555b58)
+    for(let i=0;i<4;i++){
+      b.box('paint',d+out*.602,edge+side*.26,1.4+i*.27,.32,.27,.04,i%2?0x383934:0xe5af43)
+    }
+  }
+}
+function portal(b:Batch,d:number,narrow:boolean,out=0){
   const c=b.course,{roof,side,tubeR,cy}=proportions(c)
   const other=gapAt(c,d)
   if(mountainSection(c,d))return mountainPortal(b,d,narrow?0:other,narrow)
@@ -651,6 +676,7 @@ function portal(b:Batch,d:number,narrow:boolean){
   if(narrow)b.box('liner',d,other,h/2,Math.max(.1,other),h+1,.45,0x7a736e)
   b.box('cement',d,other/2,h+.85,other+2*wall+4.5,1.78,.7,0x7a7c78)
   b.box('steel',d,other/2,h-.11,other+2*wall,.15,.18,0x403732)
+  if(out&&!narrow&&c.line.code.startsWith('K'))exposedPortal(b,d,out,wall,other,h)
   for(const side of [-1,1]){
     const x=side<0?-1.82:1.81
     b.box('dim',d-.4,x,.54,.13,.22,.04,0xffbd42)
@@ -721,7 +747,7 @@ function trackSpan(b:Batch,a:number,z:number){
   }
   const han=c.track.han
   if(han)for(const d of [han.north,han.south,han.yongsan-c.dir*1100,han.yongsan-c.dir*650,han.yongsan-c.dir*260,han.yongsan-c.dir*180,han.noryangjin+c.dir*460])if(d>a&&d<z)split.push(d)
-  const transitions:number[]=[]
+  const transitions:{d:number,out:number}[]=[]
   if(c.line.code==='T'||c.line.code.startsWith('K'))for(const span of spans(c))if(span.truss||c.line.code!=='T')for(const d of [span.a,span.b])if(d>a&&d<z)split.push(d)
   for(const span of railDecks(c))for(const d of [span.a,span.z])if(d>a&&d<z)split.push(d)
   for(const st of c.stations){
@@ -741,8 +767,9 @@ function trackSpan(b:Batch,a:number,z:number){
   }
   for(let i=1;i<c.track.zones.length;i++){
     const d=c.track.zones[i][0]
-    if(d>a&&d<z&&c.track.zones[i-1][1]!==c.track.zones[i][1]){
-      split.push(d);transitions.push(d)
+    if(d>=a&&d<z&&c.track.zones[i-1][1]!==c.track.zones[i][1]){
+      if(d>a)split.push(d)
+      transitions.push({d,out:c.track.zones[i][1]?-1:1})
     }
   }
   split.sort((x,y)=>x-y)
@@ -752,7 +779,10 @@ function trackSpan(b:Batch,a:number,z:number){
     // portal or platform. Batch.sweep drops only sub-0.1 mm pieces.
     if(end-start<=.0001)continue
     const st=c.nearest(mid),inPlatform=Math.abs(st.d-mid)<platformReach(c,st,mid-st.d)
-    const underground=undergroundAt(c,mid)
+    // The surveyed tunnel zone begins about 13 m beyond the platform.
+    // The short throat is already under the campus, not an open viaduct.
+    const covered=c.closedCircuit&&st.stop.code==='209'&&(mid-st.d)*c.dir<0
+    const underground=covered||undergroundAt(c,mid)
     const tube=isTube(c,mid)
     if(gaebong&&mid>=gaebong.a&&mid<=gaebong.z){
       for(const axis of gaebong.roads)rails(b,start,end,Math.abs(axis(mid))>2.47,0,axis)
@@ -792,7 +822,10 @@ function trackSpan(b:Batch,a:number,z:number){
       else viaduct(b,start,end)
     }
   }
-  for(const d of transitions)portal(b,d,isTube(c,d))
+  for(const {d,out} of transitions){
+    if(c.closedCircuit&&c.nearest(d).stop.code==='209')continue
+    portal(b,d,isTube(c,d),out)
+  }
   switches(b,a,z,d=>gapAt(c,d),d=>sidingAt(c,d))
   wayside(b,a,z)
   terminalMarkers(b,a,z)

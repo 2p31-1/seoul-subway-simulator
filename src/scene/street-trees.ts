@@ -35,23 +35,31 @@ function campus(p:T.Vector3){
 // Gangbuk-gu cast iron tree pits with four panels and radial drainage slots.
 // https://ecotrail.co.kr/57/?bmode=view&idx=112339077
 function ironwork(){
-  const pos:number[]=[],rgb:number[]=[]
+  const pos:number[]=[],rgb:number[]=[],idx:number[]=[]
   const quad=(a:number[],b:number[],c:number[],d:number[],tone:number)=>{
-    const tint=new T.Color(tone)
-    for(const v of [a,c,b,a,d,c]){pos.push(...v);rgb.push(tint.r,tint.g,tint.b)}
+    const tint=new T.Color(tone),k=pos.length/3
+    for(const v of [a,b,c,d]){pos.push(...v);rgb.push(tint.r,tint.g,tint.b)}
+    idx.push(k,k+2,k+1,k,k+3,k+2)
   }
   const circle=(a:number,r:number,y:number)=>[Math.cos(a)*r,y,Math.sin(a)*r]
-  const edge=(a:number)=>circle(a,.5/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))),.023)
+  const edge=(a:number)=>circle(a,.47/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))),.023)
   quad([-.5,0,-.5],[.5,0,-.5],[.5,0,.5],[-.5,0,.5],0x2b241d)
+  // Bevel the frame down to the pavement inside the original pit footprint.
+  for(const s of [-1,1]){
+    quad([-.5*s,0,-.5*s],[.5*s,0,-.5*s],[.47*s,.023,-.47*s],[-.47*s,.023,-.47*s],0x70716b)
+    quad([.5*s,0,-.5*s],[.5*s,0,.5*s],[.47*s,.023,.47*s],[.47*s,.023,-.47*s],0x70716b)
+  }
   for(let i=0;i<16;i++){
-    const a=i*Math.PI/8,b=a+Math.PI/8
-    quad(edge(a),edge(b),circle(b,.398,.023),circle(a,.398,.023),i%4===0?0x555655:0x515250)
-    quad(circle(a,.4,.023),circle(b-.065,.4,.023),circle(b-.065,.21,.023),circle(a,.21,.023),0x464846)
-    quad(circle(a,.21,.023),circle(b,.21,.023),circle(b,.155,.023),circle(a,.155,.023),0x62635e)
+    // Leave a narrow joint between castings and dish the collar into the soil.
+    const a=i*Math.PI/8,b=(i+1)*Math.PI/8-(i%4===3?.035:0)
+    quad(edge(a),edge(b),circle(b,.4,.023),circle(a,.4,.023),i%8<4?0x555655:0x515250)
+    quad(circle(a,.39,.023),circle(b-.065,.39,.023),circle(b-.065,.242,.023),circle(a,.242,.023),0x464846)
+    quad(circle(a,.235,.023),circle(b,.235,.023),circle(b,.18,0),circle(a,.18,0),0x696a63)
   }
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+  g.setIndex(idx)
   g.computeVertexNormals()
   return g
 }

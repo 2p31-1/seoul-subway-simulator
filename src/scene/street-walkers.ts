@@ -18,8 +18,10 @@ type Population={
   mesh?:T.InstancedMesh
 }
 const populations=new WeakMap<Surfaces,Population>()
-const coats=[0x232d3b,0x434752,0xc3a586,0xe8dfd1,0x6f887d,0x698ca9,0xb8604e,0x232834,0x34363c]
-const pants=[0x253344,0x25354e,0x181d29,0x607592,0x544944,0x3c3a3b]
+const coats=[0x232d3b,0x434752,0xc3a586,0xe8dfd1,0x6f887d,0x698ca9,0xb8604e,0x232834,0x34363c,
+  0x803e50,0xd5a450,0x365f62,0xa49bb1,0xefece5]
+const pants=[0x253344,0x25354e,0x181d29,0x607592,0x544944,0x3c3a3b,0xaca08b,0x47544b]
+const bags=[0x25252c,0x764934,0x354859,0x817450]
 const skins=[0xe6b38f,0xd39976,0xf0c4a8,0xc68b68]
 const hair=[0x211c1a,0x311e18,0x1c1b1e,0x49403e,0x241e1d]
 const maxWalkers=96
@@ -63,7 +65,9 @@ export function streetWalkers(batch:Batch,land:SeoulLand,row:number[],s:Side){
         const pick=(colors:number[])=>colors[Math.floor(rng()*colors.length)]
         list.push({a,b,length,yaw,phase:rng()*2,speed:1.04+rng()*.48,rank:rng(),
           height:.91+.16*rng(),coat:pick(coats),pants:pick(pants),skin:pick(skins),hair:pick(hair),
-          bag:rng()<.5?0x25252c:0x764934,style:rng()})
+          // Split the existing style roll into independent choices without
+          // advancing the sidewalk seed for subsequent walkers.
+          bag:pick(bags),style:Math.floor(rng()*128)})
       }
     }
     range.length=0
@@ -116,13 +120,21 @@ function draw(mesh:T.InstancedMesh,w:Walker,time:number,eye:T.Vector3){
   }
   const lift=.023*weight*weight
   const hip=.879+lift
-  add(0,hip+.245,.014,.467,.732,.309,w.coat,.048)
-  if(!far)add(0,hip-.018,0,.405,.223,.293,w.pants)
+  const head=w.style&7,outerwear=(w.style>>3)&3,backpack=w.style&32
+  const puffer=outerwear===1
+  add(0,hip+.245,.014,puffer?.525:.467,.732,puffer?.381:.309,w.coat,.048)
+  // Long coats cover the hips; reuse that slot to stay within 20 instances.
+  if(!far&&outerwear!==0)add(0,hip-.018,0,.405,.223,.293,w.pants)
   add(0,hip+.655,.032,.199,.236,.202,w.skin)
-  add(0,hip+.723,.006,.218,.162,.232,w.hair)
-  if(!far&&w.style<.32)add(0,hip+.582,-.069,.237,.286,.111,w.hair)
-  if(!far&&w.style>.53)add(0,hip+.263,-.154,.336,.439,.175,w.bag)
-  if(w.style<.22)add(0,hip-.071,0,.459,.448,.346,w.coat)
+  if(head===0){
+    add(0,hip+.738,.014,.242,.164,.249,w.coat)
+    if(!far)add(0,hip+.711,.134,.208,.031,.155,w.coat,.08)
+  }else{
+    add(0,hip+.723,.006,.218,.162,.232,w.hair)
+    if(!far&&head<=2)add(0,hip+.582,-.069,.237,.286,.111,w.hair)
+  }
+  if(!far&&backpack)add(0,hip+.263,puffer?-.19:-.154,.336,.439,.175,w.bag)
+  if(outerwear===0)add(0,hip-.071,0,.459,.448,.346,w.coat)
   for(const s of [-1,1]){
     const side=s*.106,stride=s*swing
     // At railway viewing distances keep the silhouette and gait, and
@@ -139,8 +151,8 @@ function draw(mesh:T.InstancedMesh,w:Walker,time:number,eye:T.Vector3){
     const toe=.055+raised*.095+foot*dir*(w.b.y-w.a.y)/w.length
     add(side,(hip+ky)*.5,knee*.5,.184,.503,.191,w.pants,-thigh)
     add(side,(ky+toe)*.5,(foot+knee)*.5,.143,Math.hypot(foot-knee,ky-toe)+.087,.158,w.pants,-Math.atan2(foot-knee,ky-toe))
-    add(side,toe,foot+.056,.147,.117,.254,w.style>.61?0xe3dfd4:0x292628)
-    if(w.style>.53)add(s*.152,hip+.34,.085,.046,.395,.065,w.bag,.15)
+    add(side,toe,foot+.056,.147,.117,.254,w.style&64?0xe3dfd4:0x292628)
+    if(backpack)add(s*.152,hip+.34,puffer?.147:.126,.046,.395,.065,w.bag,.15)
     const arm=-.36*stride-.13,elbow=.287*Math.sin(arm)
     const wrist=elbow+.254*Math.sin(arm+.51)
     const sy=hip+.441,ey=sy-.287*Math.cos(arm),wy=ey-.254*Math.cos(arm+.51)

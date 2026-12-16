@@ -336,6 +336,9 @@ export function cheongdamBridge(b:Batch,start:number,end:number){
       for(const s of [-1,1]){
         const x=middle+s*5.16
         b.box('paint',mid,x,2.74,.49,7.88,.69,0x63746f)
+        // Flanges face approaching trains and tuck into the end collars.
+        for(const face of [-1,1])
+          b.box('steel',mid+face*.38,x,2.76,.75,6.32,.1,0x84938d)
         for(const y of [-.74,6.27])b.box('steel',mid,x,y,.81,.82,1.28,0x445651)
       }
       b.box('paint',mid,middle,-1.37,11,.91,.83,0x596a67)

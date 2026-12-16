@@ -162,6 +162,9 @@ function concourse(b:Batch,st:Platform,labels:Labels,f:number,center:number,oute
       const start=k<0?edge:from,mid=x((start+to)/2)
       b.box('glass',z,mid,(top+deck)/2,to-start,top-deck,.065,0x86bac1)
       b.box('base',z,mid,deck+.42,to-start,.84,.19,0x8f9c9d)
+      // Recess the dark fascia under the ivory overhang and cap the sill.
+      b.box('paint',at(t+k*(width/2+.13)),mid,top-.3,to-start,.28,.12,slate)
+      b.box('steel',z,mid,deck+.88,to-start,.08,.29,aluminium)
       for(let q=start;q<to;q+=2.54)b.box('paint',z,x(q),(top+deck)/2,.095,top-deck,.11,ivory)
       b.box('strip',at(t+k*width*.36),u,top-.24,to-from,.066,.096,0xf8f6e5)
     }

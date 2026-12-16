@@ -100,7 +100,7 @@ function layout(c:Course,st:Platform){
   // Equipment sidings and stub roads 311725685/690/691/636.
   add([[62,fan],[94,32.6],[135,33],[218,36.6]],true)
   const storage=add([[181,fan],[230,28],[269,26.4],[348,20]],true)
-  add([[-542,lead],[-512,18.7],[-383,30.8],[-335,35.3],[-183,36.5]],true)
+  const equipment=add([[-542,lead],[-512,18.7],[-383,30.8],[-335,35.3],[-183,36.5]],true)
   add([[-560,30.8],[-528,34.1],[-475,39.6],[-421,40.5]],true)
   // 311725649, 315014317, 311725662/682/651. Both ends are connections.
   add([[-518,lead],[-481,north]],false,false)
@@ -119,7 +119,9 @@ function layout(c:Course,st:Platform){
   add([[-308,south],[-259,freight]],false,false)
   add([[185,freight],[252,south]],false,false)
   add([[316,south],[365,freight]],false,false)
-  return {roads,points}
+  // Staging strip in the wide gap before the north ladder forks.
+  const staging:Axis=q=>(fan(q)+equipment(q))*.5
+  return {roads,points,staging}
 }
 
 const plans=new WeakMap<Course,ReturnType<typeof layout>>()
@@ -131,7 +133,7 @@ export function oryuYard(b:Batch,a:number,z:number){
   z=Math.min(z,Math.max(left,right))
   if(a>=z)return
   if(!plans.has(c))plans.set(c,layout(c,st))
-  const {roads,points}=plans.get(c)!
+  const {roads,points,staging}=plans.get(c)!
   const stone=ballast(b.kit),g=railCentre(c.line.train.gauge)
   const shoulder=(d:number,sign:number)=>{
     const live=through(c,d)
@@ -151,6 +153,19 @@ export function oryuYard(b:Batch,a:number,z:number){
   const span=width((a+z)/2)
   b.sweep(stone,a,z,[[-3,-12],[0,-.5],[span,-.5],[span+3,-12]],0xa69d8b,1.7,2,
     d=>-shoulder(d,-1),undefined,false,d=>width(d)/span)
+  // Short freight containers on concrete pads. Own each by its centre
+  // so streaming boundaries never split a box or repeat its fittings.
+  for(const [u,color] of [[-466,0x904d39],[-459,0x416368],[-445,0x526c86],[-438,0xb4a991],[-431,0x904d39]]){
+    const d=st.d+u*c.dir
+    if(d<a||d>=z)continue
+    const x=staging(d),yaw=-Math.atan((staging(d+3)-staging(d-3))/6)
+    b.box('base',d,x,-.44,3.1,.18,6.65,0x88847b,yaw)
+    b.box('paint',d,x,.94,2.44,2.58,6.06,color,yaw)
+    b.box('steel',d,x,2.25,2.48,.08,6.1,0xb5b2a6,yaw)
+    for(const offset of [-2.96,-1.48,0,1.48,2.96]){
+      b.box('steel',d+offset*Math.cos(yaw),x-offset*Math.sin(yaw),.94,2.51,2.56,.1,color,yaw)
+    }
+  }
   for(const [index,{start,end,axis,stop,ties}] of roads.entries()){
     const lo=Math.max(a,start),hi=Math.min(z,end)
     if(lo>=hi)continue

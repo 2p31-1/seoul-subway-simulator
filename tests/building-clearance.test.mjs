@@ -1,8 +1,34 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
+import {gunzipSync} from 'node:zlib'
+import {readFileSync} from 'node:fs'
+import ways from '../public/data/seoul-campus.json' with {type:'json'}
+import {campusNetwork} from '../src/scene/campus.ts'
+import {hanyangRoads} from '../src/scene/hanyang-seoul.ts'
 import {fitBuilding,insideBuilding} from '../src/scene/building-clearance.ts'
 import {Skyline} from '../src/scene/cityscape.ts'
 import {seoulBuildingHeight} from '../src/scene/seoul-facades.ts'
+
+test('Hanyang street fronts clear the full sidewalk and campus stair flights',()=>{
+  const read=name=>JSON.parse(gunzipSync(readFileSync(`public/data/seoul-${name}.bin`)))
+  const roads=hanyangRoads(campusNetwork(read('streets')[0],ways))
+  const sites=new Set(['5747,1116','5750,1054','5740,1032','5831,1047','5823,1107'])
+  const blocks=read('buildings').filter(([x,z])=>sites.has(`${x},${z}`)).map(row=>fitBuilding(row,roads))
+  assert.equal(blocks.length,sites.size)
+  for(const key of ['22,4','23,4']){
+    for(const [x,z,u,v,w,,f,b,,salt] of roads[key]){
+      if((f||b)&&salt!==242)continue
+      const len=Math.hypot(u-x,v-z),dx=(u-x)/len,dz=(v-z)/len
+      for(let i=0;i<=Math.ceil(len);i++){
+        const t=Math.min(i,len)
+        for(const q of [-w/2,0,w/2,w/2+(salt===242?2.66:0)]){
+          for(const block of blocks)assert.ok(!insideBuilding(block,x+dx*t-dz*q,z+dz*t+dx*q),
+            `building ${block[0]},${block[1]} obstructs ${x},${z}–${u},${v}`)
+        }
+      }
+    }
+  }
+})
 
 test('Mangu-ro at Hoegi retains the two rail-side homes without obstructing buses',()=>{
   const homes=[

@@ -12,6 +12,7 @@ import {hanLayout,hanSiding} from './han.ts'
 import {gapAt,sidingAt} from './way.ts'
 import {gaehwa} from './gaehwa.ts'
 import {hanyangPlatform} from './hanyang-platform.ts'
+import {hanyangSeoul} from './hanyang-seoul.ts'
 import {hanyangSide} from './hanyang-yard.ts'
 import {railFoot} from './rail-ground.ts'
 import {yongsanRoof} from './yongsan-roof.ts'
@@ -173,7 +174,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const shed=b.course.line.code.startsWith('K2')&&greenSheds.has(st.stop.name)
   const seongsu=shed&&st.stop.name==='성수'
   const dobong=b.course.line.code==='K7'&&st.stop.code==='710'
-  const arch=dobong||shed||gyeongwon&&!seobinggo||['고잔','상록수'].includes(st.stop.name)
+  const campus=b.course.line.code==='K2'&&st.stop.code==='209'
+  const arch=campus||dobong||shed||gyeongwon&&!seobinggo||['고잔','상록수'].includes(st.stop.name)
   const suin=['달월','월곶','소래포구','인천논현','호구포','남동인더스파크','원인재'].includes(st.stop.name)
   const gyeongui=/^K[ci]/.test(b.course.line.code)
   const green=b.course.line.code.startsWith('K2')
@@ -191,7 +193,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       const n=Math.ceil(w/1.2)
       for(let j=0;j<=n;j++)b.box('steel',end,left+.043+j*(w-.086)/n,f+.56,.05,1.13,.06,0x888d90)
     }
-    if(fence){
+    if(fence&&!campus){
       const x=fence<0?left:right
       b.sweep('cement',a,z,[[x,-1.3,.5],[x,f+.32],[x-fence*.16,f+.32],[x-fence*.16,f]],0x9b9c98,2)
       for(const h of [.52,.89,1.27])b.sweep('steel',a,z,[[x,f+h],[x,f+h+.042],[x-fence*.062,f+h+.042]],0x858d93)
@@ -334,12 +336,13 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const lo=Math.min(...aprons.map(p=>p.left),outside-2.36),hi=Math.max(...aprons.map(p=>p.right),gapOuter-outside+2.36)
   if(!(b.course.line.code==='K1'&&st.layout==='twin'))
     b.sweep('cement',a,z,[[lo,-1.36],[lo,-.42],[hi,-.42],[hi,-1.36]],0x767771,2.2)
-  if(!hub&&!labels.korail)for(const x of [lo,hi]){
+  if(!hub&&!labels.korail&&!campus)for(const x of [lo,hi]){
     const s=x===lo?-1:1
     b.sweep('cement',a,z,[[x-s*.18,-.42],[x-s*.18,.92],[x,.92],[x,-1.32]],0xb1afa9,1.78)
     b.sweep('steel',a,z,[[x,1.02],[x,1.064],[x-s*.096,1.064]],0x777d7e)
   }
-  if(hanyang)hanyangPlatform(b,st,a,z,lo,hi,aprons)
+  if(campus)hanyangSeoul(b,st,lo,hi,f)
+  else if(hanyang)hanyangPlatform(b,st,a,z,lo,hi,aprons)
   else if(gyeongwon)gyeongwonHall(b,st,aprons,labels,f)
   else if(gyeonggang)gyeonggangStation(b,st,aprons,labels,a,z,f)
   else if(dobong)dobongsanStation(b,st,lo,hi,labels)
@@ -982,7 +985,7 @@ function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:
     if(gyeongwonStation(c,st))roads.push(...gyeongwonExtra(c,d))
     if(hub&&c.line.code.startsWith('Kc'))roads.push(...yardRoads(gap/2+32*c.dir,c.dir))
     const min=Math.min(left,Math.min(...roads)-2.61),max=Math.max(right,Math.max(...roads)+2.61)
-    const vault=st.stop.code==='K116'?6.89:st.stop.code==='K115'?8.21:kh?hallHeight(st,d):st.stop.name==='한대앞'&&Math.abs(d-st.d)<8?6.65:0
+    const vault=st.stop.code==='209'?6.57:st.stop.code==='K116'?6.89:st.stop.code==='K115'?8.21:kh?hallHeight(st,d):st.stop.name==='한대앞'&&Math.abs(d-st.d)<8?6.65:0
     if(!hub&&!arch&&!vault){
       support(b,d,roads,min,max)
       return

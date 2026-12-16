@@ -38,6 +38,15 @@ export function hanyangPlatform(b:Batch,st:Platform,a:number,z:number,lo:number,
     const face=at(s*7.96)
     b.box('base',face,x(center),8.05,width,.95,.26,cream)
     b.box('steel',face,x(center),9.71,width,2.36,.12,0x39737b)
+    // Projecting sill, high transom and lintel frame the passage glazing.
+    b.box('steel',face,x(center),8.53,width,.12,.39,steel)
+    b.box('paint',face,x(center),10.32,width,.085,.24,teal)
+    b.box('base',face,x(center),11.03,width,.3,.26,cream)
+    // Project sunshades over the central glazing only, clear of the wings.
+    for(const y of [10.32,10.68])
+      b.box('paint',at(s*8.37),mid,y,16.4,.075,.62,teal)
+    for(let j=-4;j<=4;j++)
+      b.box('steel',at(s*8.32),mid+j*2,10.51,.085,.44,.68,steel)
     for(let u=west+.35;u<hall;u+=1.85)b.box('paint',face,x(u),9.7,.09,2.41,.29,teal)
     for(const t of [-6,6])post(t,s*edgePost,6.7,.85,.89,0xadae9f)
   }
@@ -46,6 +55,8 @@ export function hanyangPlatform(b:Batch,st:Platform,a:number,z:number,lo:number,
     for(const k of [-1,1])for(const t of [-6.2,6.2]){
       const u=q+k*2.08
       b.box('paint',at(t),u,3.45,.55,6.54,.62,teal)
+      b.box('cement',at(t),u,1.11,.66,1.86,.73,cream)
+      b.box('steel',at(t),u,2.08,.69,.09,.76,steel)
       b.box('cement',at(t),u,6.39,1.48,.55,1.46,0xaeb1a8)
     }
     // Red roof panels flank the higher stair enclosure.

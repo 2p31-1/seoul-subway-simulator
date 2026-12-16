@@ -92,6 +92,12 @@ export function magokBridge(b:Batch,start:number,end:number){
     if(truss||i===16){
       b.box('cement',a,x,5.7-y,9.4,1.48,5.3,0x7a786f)
       for(const side of [-1,1])b.pole('cement',a,x+side*3.16,-depth-.85-h/2,1.35,h,0xa6a6a1)
+      // Adjacent spans share one end post and bearing shoe per chord.
+      for(const side of [-1,1]){
+        const chord=x+side*4.22
+        b.box('paint',a,chord,-4.8,.88,6.1,.78,0x809fad)
+        b.box('steel',a,chord,-7.94,1.52,.62,1.86,0x506878)
+      }
       if(i===6||i===16)b.box('cement',a,x,-5.61,7.72,4.94,2.8,0x9d9b97)
     }
     const count=truss?12:5
@@ -108,7 +114,11 @@ export function magokBridge(b:Batch,start:number,end:number){
         beam(-1.87,-1.87,.45,.99,0x92b4c4)
         beam(bottom(k),bottom(k+1),.47,1.08,0xabc7d4)
         beam(k%2?bottom(k):-1.87,k%2?-1.87:bottom(k+1),.4,.68,0x99bccc)
-        if(side===1&&k%2)b.rod('steel',b.coord(s,left,bottom(k)),b.coord(s,p-4.22,bottom(k)),.32,0x607d8b,.61)
+        if(k%2){
+          // Lower-node gussets frame the transverse ties.
+          b.box('paint',s,left,bottom(k)+.12,1.26,1.36,1.52,0x789aaa)
+          if(side===1)b.rod('steel',b.coord(s,left,bottom(k)),b.coord(s,p-4.22,bottom(k)),.32,0x607d8b,.61)
+        }
       }
     }
     offset+=width

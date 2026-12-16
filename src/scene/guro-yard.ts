@@ -138,6 +138,27 @@ function fittings(b:Batch,a:number,z:number,origin:number,roads:(d:number)=>numb
   }
 }
 
+// Schematic yard office overlooking the first turnout. Keep the projecting
+// eaves behind the outer portal legs on the road 1 side in both directions.
+function yardOffice(b:Batch,d:number,outer:number){
+  const s=b.course.dir,x=outer+s*6.3
+  b.box('cement',d,x,-1.9,4.8,4.4,8.6,0x97968d)
+  b.box('base',d,x,1.92,4.5,3.24,8.2,0xd8d3bf)
+  b.box('steel',d-2.8*s,x-s*2.25,1.4,.1,2.2,1.1,0x526c73)
+  for(const off of [-.8,1,2.8])
+    b.box('base',d+off*s,x-s*2.25,2.12,.1,1.06,1.36,0x415964)
+  b.box('steel',d,x,3.61,4.9,.14,8.6,0x455c64)
+  b.box('base',d,x,4.39,4.5,1.42,8.2,0x334e59)
+  for(const end of [-1,1]){
+    for(const off of [-1.32,0,1.32])
+      b.box('base',d+end*4.1,x+off,4.39,.1,1.42,.14,0xcbd0c7)
+  }
+  for(let i=-3;i<=3;i++)
+    b.box('base',d+i*1.34,x-s*2.25,4.39,.14,1.42,.1,0xcbd0c7)
+  b.box('steel',d,x,5.22,5.5,.24,9.2,0x336581)
+  b.box('base',d,x,5.39,5.56,.1,9.26,0xcbd0c7)
+}
+
 export function guroYard(b:Batch,a:number,z:number,_station:boolean){
   const c=b.course,mid=(a+z)*.5,layout=guroLayout(c,mid)
   if(!layout)return false
@@ -198,6 +219,8 @@ export function guroYard(b:Batch,a:number,z:number,_station:boolean){
     drawn.push(i)
   }
   fittings(b,a,z,origin,roads)
+  const office=origin-425*c.dir
+  if(a<=office&&office<z)yardOffice(b,office,roads(office)[0])
   supports(a,z,d=>{
     const p=roads(d)
     support(b,d,p,Math.min(...p)-2.63,Math.max(...p)+2.63)

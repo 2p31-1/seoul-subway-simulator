@@ -214,8 +214,17 @@ function westExit(b:Batch,g:Guil,f:number){
     const u=d+3.08*side
     b.box('paint',u,x(10.5),floor+.54,34.4,1.08,.23,white)
     b.box('glass',u,x(10.5),floor+2.19,34.4,2.22,.19,0xb4d7df)
+    b.box('paint',u,x(10.5),floor+.95,34.4,.26,.32,0x285187)
     b.box('steel',u,x(10.5),floor+2.84,34.4,.092,.25,frame)
-    for(let j=0;j<25;j++)b.box('steel',u,x(-6.55+j*1.42),floor+2.2,.09,2.35,.24,frame)
+    for(let j=0;j<25;j++){
+      const post=-6.55+j*1.42
+      b.box('steel',u,x(post),floor+2.2,.09,2.35,.24,frame)
+      // One pair of diagonal braces per four glazing bays, outside the glass.
+      if(j%4===2)for(const k of [-1,1]){
+        b.box('steel',u+side*.17,x(post+k*1.42),floor+2.19,
+          Math.hypot(2.84,2.22),.15,.12,white,0,0,k*dir*Math.atan2(2.22,2.84))
+      }
+    }
   }
   for(const [u,h] of [[-4.62,0],[10.35,-8.8],[24.9,-8.8]]){
     const y=origin.y+f+h,height=floor-y
@@ -284,6 +293,14 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
     const edgeRoof=width/2+.32
     b.sweep('paint',a,z,[[centre-edgeRoof,roof-.19],[centre,roof+.17],[centre+edgeRoof,roof-.19],
       [centre+edgeRoof,roof],[centre,roof+.36],[centre-edgeRoof,roof],[centre-edgeRoof,roof-.19]],outer)
+    // Return the coloured fascia across the ends, below a pale pitched cap.
+    for(const d of [a,z]){
+      b.box('paint',d,centre,roof-.29,edgeRoof*2,.2,.18,accent)
+      for(const k of [-1,1]){
+        b.box('paint',d,centre+k*edgeRoof/2,roof+.08,
+          Math.hypot(edgeRoof,.36),.26,.14,0xe4e1d4,0,0,-k*Math.atan2(.36,edgeRoof))
+      }
+    }
     for(const sign of [-1,1]){
       const x=centre+sign*edgeRoof
       b.sweep('paint',a,z,[[x,roof-.39],[x,roof+.025],[x+.05,roof+.025],[x+.05,roof-.39]],accent)

@@ -1,7 +1,8 @@
 import {oksuApproachRoads} from '../src/scene/gyeongwon-road.ts'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {campusLinks,campusNetwork,campusSurface} from '../src/scene/campus.ts'
+import {campusLinks,campusNetwork,campusSurface,campusVerge} from '../src/scene/campus.ts'
+import {led} from '../src/scene/street-finish.ts'
 import {markingRange} from '../src/scene/road-junction.ts'
 import ways from '../public/data/seoul-campus.json' with {type:'json'}
 
@@ -71,9 +72,44 @@ test('Mapped outdoor stairs join footways without creating a vehicle lane',()=>{
   assert.equal(stair[6]+stair[7],0)
   assert.deepEqual(rows[0].slice(2,4),stair.slice(0,2))
   const treads=[]
-  campusSurface({block:(_,x,y)=>treads.push([x,y])},stair,{ground:x=>x*.3},{floor:()=>-Infinity})
+  campusSurface({block:(_,x,y)=>treads.push([x,y]),rod(){}},stair,{ground:x=>x*.3},{floor:()=>-Infinity})
   assert.ok(treads.length>10)
   assert.ok(treads.slice(1).every(([x,y],i)=>x>treads[i][0]&&y>treads[i][1]))
+})
+
+test('campus lamps stay off the path and their light follows the hillside',()=>{
+  const ground=(x,z)=>.1*x+.2*z
+  const land={ground,railPierClear:()=>true,water:()=>false,onTrack:()=>false}
+  const pools=[],posts=[]
+  const street={course:{line:{code:'K2'}},kit:{has:key=>key===led},rod:(_,p)=>posts.push(p),block(){},
+    add:(_,key,m)=>pools.push(m.elements)}
+  const row=[5,5,17,21,2,0,0,0,0]
+  const draw=()=>campusVerge(street,street,row,land,{floor:()=>-Infinity})
+  draw()
+  assert.equal(posts.length,1)
+  assert.ok(Math.hypot(posts[0].x-11,posts[0].z-13)>1)
+  const [e]=pools
+  assert.ok(Math.abs(e[13]-ground(e[12],e[14])-.143)<1e-6)
+  for(const i of [0,8])assert.ok(Math.abs(e[i+1]-ground(e[i],e[i+2]))<1e-6)
+  land.railPierClear=()=>false
+  draw()
+  assert.equal(pools.length,1)
+})
+
+test('stairs crossing a terrain cell sit on both edges of a side slope with paired rails',()=>{
+  const [row]=campusNetwork({},[[1,'steps',2,28,10,36,10]])['0,0']
+  const ground=(x,z)=>.2*x+.4*z,rails=[]
+  const batch={
+    block(_,x,y,z,w,h,l){
+      assert.ok(y+h/2>ground(x+l/2,z+w/2))
+      assert.ok(y-h/2<ground(x-l/2,z-w/2))
+    },
+    rod(_,a,b){if(a.x!==b.x)rails.push([a,b])}
+  }
+  campusSurface(batch,row,{ground},{floor:()=>-Infinity})
+  assert.deepEqual(new Set(rails.map(([a])=>a.z)),new Set([9.1,10.9]))
+  assert.ok(rails.every(([a,b])=>a.z===b.z&&b.y>a.y))
+  campusSurface({block:assert.fail,rod:assert.fail},row,{ground},{floor:()=>12})
 })
 
 test('An angled walk shares both corner vertices and a map-space finish across the seam',()=>{

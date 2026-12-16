@@ -496,7 +496,28 @@ export class SeoulBlocks extends Batch{
       }else if(hotel==='fins'&&(w>40?dz<-.9:dz>.9)){
         wall(a.x,a.y,b.x,b.y,skirt,top,end,0,.25,0,.125,new T.Color(0xede4cd),.87)
       }else wall(a.x,a.y,b.x,b.y,skirt,top,hotel?blueGlass:style,u,u+units*.25,v,v+floors*.125,color,.5)
-      if(!bridge)wall(a.x,a.y,b.x,b.y,Math.max(clear,base),skirt,end,0,.125,0,.125,plinth,.34)
+      if(!bridge){
+        const low=Math.max(clear,base)
+        if(near&&length>=8&&skirt-low>5.5&&!rural){
+          // On steep sites the downhill foundation can be several storeys
+          // tall. Divide it into concrete lifts with recessed-looking joints
+          // in the existing facade mesh, keeping the original footprint.
+          const bays=Math.ceil(length/5)
+          for(let j=0;j<bays;j++){
+            const start=j*length/bays,stop=(j+1)*length/bays
+            const panel=(from:number,to:number,y:number,high:number,shade:T.Color,light:number)=>{
+              wall(a.x+from*dx,a.y+from*dz,a.x+to*dx,a.y+to*dz,y,high,end,0,.125,0,.125,shade,light)
+            }
+            const concrete=plinth.clone().multiplyScalar(1.18+((j+styleSeed)%3)*.07)
+            panel(start,start+.075,low,skirt,plinth,.45)
+            for(let y=skirt;y>low;y-=3.2){
+              const bottom=Math.max(low,y-3.2),joint=Math.max(bottom,y-.105)
+              panel(start+.075,stop,joint,y,plinth,.45)
+              if(bottom<joint)panel(start+.075,stop,bottom,joint,concrete,bottom===low?.38:.83)
+            }
+          }
+        }else wall(a.x,a.y,b.x,b.y,low,skirt,end,0,.125,0,.125,plinth,.34)
+      }
       if(generic&&length>7&&onStreet(this.kit,(a.x+b.x)*.5-3.8*dz,(a.y+b.y)*.5+3.8*dx,3.1)){
         generic=false
         const width=Math.min(9.8,length*.84),left=(length-width)*.5
@@ -624,10 +645,36 @@ export class SeoulBlocks extends Batch{
       else for(const face of T.ShapeUtils.triangulateShape(outline,[]))this.idx.push(k+face[0],k+face[1],k+face[2])
     }
     if(near&&!ring&&!hotel&&!rural&&estate!==0&&w>7&&l>6){
-      this.block('base',x,top+1.2,z,Math.min(6,w*.34),2.65,Math.min(6,l*.45),0xa4a29c,-angle)
+      const roofBox=(u:number,v:number,y:number,width:number,height:number,depth:number,tone:number)=>
+        this.block('base',x+c*u-s*v,top+y,z+s*u+c*v,width,height,depth,tone,-angle)
+      const coreW=Math.min(6,w*.34),coreL=Math.min(6,l*.45)
+      roofBox(0,0,1.2,coreW,2.65,coreL,0xa4a29c)
       for(let i=0;i<Math.min(3,w/8);i++){
         const offset=i*1.58-w*.23
-        this.block('base',x+c*offset-s*l*.31,top+.58,z+s*offset+c*l*.31,1.36,1.18,.75,0xd4d5ce,-angle)
+        roofBox(offset,l*.31,.58,1.36,1.18,.75,0xd4d5ce)
+      }
+      if(w>=30&&l>=14&&!crown){
+        // Leave the stair core and condenser access lane clear. Low modular
+        // banks are illustrative, not surveyed equipment or extra storeys.
+        roofBox(0,0,2.59,coreW+.42,.16,coreL+.42,0xd7d5cb)
+        roofBox(0,-coreL*.5,1.12,1.25,2.24,.14,0x535e60)
+        const sign=(x+z)&1?1:-1
+        const span=Math.min(16,w*.5-6),u=sign*(4.4+span*.5)
+        if(!apt&&l>=18&&fascia<4){
+          for(const v of [-3.2,0,3.2]){
+            roofBox(u,v,.24,span,.43,2.42,0x838d91)
+            for(let j=-1;j<=1;j++)
+              roofBox(u+j*span/3,v,.5,span/3-.13,.11,2.23,0x314e66)
+          }
+        }else{
+          const count=Math.min(4,Math.floor(span/3))
+          roofBox(u,0,.16,count*3,.32,3.65,0x666b68)
+          for(let j=0;j<count;j++){
+            const q=u+(j-(count-1)*.5)*3
+            roofBox(q,0,.99,2.42,1.35,3.08,0xc3c3b9)
+            for(const v of [-.71,.71])roofBox(q,v,1.68,1.51,.07,1.15,0x4b5659)
+          }
+        }
       }
     }
     if(h>65&&!bridge){

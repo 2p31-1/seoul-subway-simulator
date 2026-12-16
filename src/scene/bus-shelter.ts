@@ -14,20 +14,21 @@ export function drawStop(c:CanvasRenderingContext2D,key:string){
   c.textAlign='center'
   c.textBaseline='middle'
   c.fillStyle='#f8f8f3';c.fillRect(0,0,256,64)
-  c.fillStyle='#263f58';c.fillRect(0,0,42,64)
-  c.fillStyle='#ffffff';c.fillRect(9,11,24,22)
-  c.fillRect(11,32,4,5);c.fillRect(27,32,4,5)
-  c.fillStyle='#263f58';c.fillRect(11,15,20,10)
-  c.fillRect(12,28,4,3);c.fillRect(26,28,4,3)
-  text(name,146,18,24,196)
-  c.fillStyle='#ffffff';text(id,24,50,12,32)
+  const navy='#203c55'
+  c.fillStyle=navy;c.fillRect(0,0,48,64)
+  c.fillStyle='#ffffff';c.fillRect(11,9,26,25)
+  c.fillRect(13,33,5,5);c.fillRect(30,33,5,5)
+  c.fillStyle=navy;c.fillRect(13,15,22,11)
+  c.fillRect(18,11,12,2);c.fillRect(14,29,4,3);c.fillRect(30,29,4,3)
+  text(name,152,17,24,196)
+  c.fillStyle='#ffffff';text(id,24,51,14,42)
   const routes=[...blue.split(',').filter(Boolean).map(n=>[n,'#1761b1']),
     ...green.split(',').filter(Boolean).map(n=>[n,'#258843'])]
-  const w=Math.min(68,202/Math.max(1,routes.length))
+  const w=Math.min(76,200/Math.max(1,routes.length))
   routes.forEach(([number,color],i)=>{
-    const x=45+w*i
-    c.fillStyle=color;c.fillRect(x,34,w-2,27)
-    c.fillStyle='#ffffff';text(number,x+w/2-1,49,21,w-5)
+    const x=152+w*(i-routes.length/2)
+    c.fillStyle=color;c.fillRect(x+1,33,w-2,27)
+    c.fillStyle='#ffffff';text(number,x+w/2,48,22,w-6)
   })
 }
 
@@ -112,23 +113,32 @@ export function shelter(b:Batch,signs:StreetSigns,berth:Berth,at:At,yaw:number){
     const d=(i-(full?2.5:.5))*1.30
     block(d,1.6,2.51,.065,2.08,.14,graphite)
   }
-  for(let i=0;i<8;i++)block(0,.77+.224*i,2.691,span,.055,.027,0xb9bab3)
+  // Raised roof seams and a folded lip along the street edge.
+  for(let i=0;i<4;i++)block(0,.92+.45*i,2.691,span,.045,.027,0xb9bab3)
+  block(0,.52,2.636,span,.024,.035,0xc3cbc9)
   for(const d of full?[-2.6,-1.3,1.3,2.6]:[-.65,.65])column(d,back,2.51,.106)
   const seat=full?2.52:1.24
-  block(0,back,.99,seat,.033,1.72,0xa7d9e7,'glass')
-  block(0,back,.18,seat,.085,.096,steel)
-  block(0,back-.21,.435,seat,.42,.076,0x906039)
+  // Continue the windscreen into the bay beside the poster. A waist rail
+  // makes the clear pane visible from both sides of the stop.
+  const pane=full?3.81:seat,center=full?0.65:0
+  block(center,back,1.06,pane,.033,1.7,0xa7d9e7,'glass')
+  block(center,back,.18,pane,.085,.096,steel)
+  block(center,back,1.02,pane,.065,.055,steel)
+  block(0,back-.21,.392,seat,.36,.06,graphite)
+  for(let i=0;i<3;i++)block(0,back-.07-.14*i,.447,seat,.126,.052,i===1?0x985e36:0xad7145)
   for(const d of [-seat*.4,seat*.4])block(d,back-.2,.216,.092,.32,.432,graphite)
   block(0,.621,2.478,seat,.09,.037,0xfff6cd,'strip')
   signs.post(b,key,point(0,back-.05,2.13),front,seat,.424)
   if(!full)return
-  // Timetable case and an original illuminated poster on the end wall.
+  // Timetable case and a backlit river skyline on the end wall.
   casePanel(-1.95,back,1.24,1.09,1.95)
   column(2.60,1,2.51,.106)
   block(2.60,1.625,1.28,.125,1.21,2.23,graphite)
   for(const s of [-1,1]){
     block(2.6+s*.074,1.625,1.28,.032,1.074,2.065,0x237989,'light')
-    for(let i=0;i<4;i++)block(2.6+s*.098,1.27+.226*i,.82+.17*i,.019,.17,.81+.34*i,
-      [0x91ded8,0xffce50,0xec7041,0xadd2c3][i],'light')
+    block(2.6+s*.097,1.83,1.88,.018,.34,.34,0xffca62,'light')
+    for(const [q,w,h] of [[1.25,.22,.47],[1.46,.14,1.05],[1.68,.23,.65],[1.95,.21,.4]])
+      block(2.6+s*.097,q,.75+h/2,.018,w,h,0xaddfd3,'light')
+    block(2.6+s*.097,1.625,.57,.018,.96,.09,0x74cbd8,'light')
   }
 }

@@ -204,6 +204,8 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
     for(const y of [2.13,3.68,4.32])box('paint',0,x(back),y,.188,.088,2*h,teal)
     box('paint',0,x(back),4.47,.18,.26,2*h,teal)
     for(let i=-85;i<=85;i+=2)box('paint',i,x(back),3.21,.166,2.23,.058,teal)
+    // Longitudinal roof girder with paired braces at the end columns.
+    box('paint',0,column,6.29,.23,.22,2*h,teal)
     for(let i=-8;i<=8;i++){
       const t=i*10,d=at(t)
       // Rounded column, darker lower sleeve and the pale stripe between.
@@ -218,6 +220,7 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
       // Drop lights on the column collars, plus the short transverse
       // shades and conduits visible in the platform photographs.
       for(const k of [-1,1]){
+        if(Math.abs(i)===8)b.rod('paint',point(t+k*.25,column,5.19),point(t+k*2.1,column,6.24),.081,teal,.15)
         box('base',t+k*.66,column,4.73,.24,.153,.432,0x56605d)
         box('lamp',t+k*.66,column,4.65,.187,.024,.34,0xffecd6)
       }

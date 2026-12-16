@@ -135,6 +135,7 @@ function stair(b:Batch,d:number,x:number,dir:number,f:number,labels:Signs){
       b.rod('steel',b.coord(d-dir*.37,q,f+h),b.coord(d,q,f+h),.032,steel)
     }
     b.box('base',d+dir*5.91,q,f+1.54,.16,3.07,5.19,0xb1b2ac)
+    b.box('steel',d+dir*5.91,q,f+.115,.176,.223,5.19,0x797a72)
   }
   b.box('bumps',d-dir*.17,x,f+.025,1.57,.018,.31)
   const sign=d-dir*.97
@@ -148,7 +149,8 @@ function lighting(b:Batch,a:number,z:number,left:number,right:number,f:number,or
   // Leave an opening over the flights to the mezzanine.
   const p=origin+dir*26.6,q=origin+dir*32.6,lo=Math.min(p,q),hi=Math.max(p,q)
   const panels=(d0:number,d1:number,x0:number,x1:number)=>{
-    b.sweep('base',d0,d1,[[x0,h],[x1,h]],tint(0xe0e5ec,1.43))
+    // Shadow the panel edges against the screen headers and stair opening.
+    b.sweep('base',d0,d1,[[x0,h,.55],[x0+.22,h],[x1-.22,h],[x1,h,.55]],tint(0xe0e5ec,1.43))
     for(const delta of [-2.04,-1.27,-.61,.61,1.27,2.04]){
       const x=m+delta
       if(x>x0&&x<x1)b.sweep('base',d0,d1,[[x-.005,h-.009],[x+.005,h-.009]],0x656668)
@@ -187,10 +189,11 @@ function access(b:Batch,st:Platform,labels:Signs,x:number,f:number,other:boolean
   const express=(other?labels.nineFarExpressName:labels.nineExpressName)??local
   for(const u of [-57,-3]){
     const d=at(u)
-    b.box('base',d,x,f+1.56,1.58,3.12,3.64,0xb8b7ae)
+    b.box('granite',d,x,f+1.56,1.58,3.12,3.64,tint(0xd2d5d0,1.31))
     for(let j=1;j<6;j++)b.box('rubber',d,x,f+j*.52,1.59,.012,3.65,0x555854)
     for(const s of [-1,1]){
-      b.face(s===(other?-1:1)?express:local,d,x+s*.801,f+1.61,1.86,.93,s*HALF)
+      b.box('base',d,x+s*.8,f+1.61,.019,1.005,1.94,slate)
+      b.face(s===(other?-1:1)?express:local,d,x+s*.816,f+1.61,1.86,.93,s*HALF)
       b.box('steel',d,x+s*.8,f+.115,.033,.223,3.64,0x797a72)
     }
     b.box('steel',d-dir*1.838,x,f+1.127,1.24,2.254,.052,0x8e918e)
@@ -242,8 +245,10 @@ export function gayangStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:
     // A longitudinal guide line by the columns, with branches to the
     // doors. Keep the dark floor bands clear of the tactile surface.
     const guide=x+s*1.32
-    b.sweep('base',a,z,[[left,f+.005],[right,f+.005]],0xdadbd6,1,1.5,undefined,
-      (d,p)=>.86+.11*Math.cos((d-st.d)*2.09)+.06*Math.sin(p*3.7))
+    // Fade the floor under the screens, returning to full light at the bumps.
+    const floor=f+.005
+    b.sweep('base',a,z,[[left,floor,.42],[left+.48,floor],[x,floor],[right-.48,floor],[right,floor,.42]],
+      0xdadbd6,1,1.5,undefined,d=>.86+.11*Math.cos((d-st.d)*2.09))
     b.sweep('ribs',a,z,[[guide-.15,f+.022],[guide+.15,f+.022]],0xffffff,.301)
     for(let i=-81;i<=81;i++){
       const d=st.d+i

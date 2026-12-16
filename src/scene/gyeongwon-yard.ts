@@ -245,6 +245,11 @@ function siding(b:Batch,yard:Yard,path:Branch,a:number,z:number){
         b.box('steel',d,x(d),.31,2.17,.82,.39,0x594630)
         b.box('paint',d,x(d),.74,2.24,.23,.46,0xc6422f)
         b.box('paint',d,x(d),.74,.58,.23,.51,0xeee5d6)
+        // Rail-aligned uprights and impact pads stay inside the striped beam's footprint.
+        for(const q of [-g,g]){
+          b.box('steel',d,x(d)+q,.26,.18,.72,.43,0x393938)
+          b.box('rubber',d,x(d)+q,.48,.37,.25,.50,0x242423)
+        }
       }
       continue
     }

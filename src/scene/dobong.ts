@@ -78,6 +78,7 @@ export function jangamStation(b:Batch,st:Platform,apron:Apron,labels:Labels,f:nu
     b.box('base',d,mid,4.53,4.15,.174,.138,steel)
     for(const k of [-1,1])b.box('lamp',d+k*1.95,mid,4.42,.13,.062,3.68,0xe3f3ff)
     if(j%4===0){
+      for(const k of [-1,1])b.box('steel',d,mid+k*.83,4.26,.045,.44,.045,steel)
       b.box('rubber',d,mid,3.78,2.41,.57,.14,0x1b2226)
       b.face(labels.platform,d-.075,mid,3.78,2.32,.51,0)
       b.face(labels.platform,d+.075,mid,3.78,2.32,.51,Math.PI)
@@ -98,6 +99,8 @@ export function jangamStation(b:Batch,st:Platform,apron:Apron,labels:Labels,f:nu
   b.box('base',hall,walk,4.53,reach,.18,6.46,0x949e9d)
   for(const k of [-1,1]){
     b.box('glass',hall+k*3.11,walk,2.81,reach,3.28,.093,0x84a5a4)
+    b.box('paint',hall+k*3.22,walk,4.46,reach,.29,.12,green)
+    b.box('base',hall+k*3.11,walk,2.19,reach,.12,.16,cream)
     for(let j=0;j<=11;j++)b.box('steel',hall+k*3.11,back+s*j*reach/11,2.81,.067,3.35,.13,steel)
   }
   supports(a,z,d=>support(b,d,[0],start,end))
@@ -114,6 +117,12 @@ export function dobongsanStation(b:Batch,st:Platform,lo:number,hi:number,labels:
     const x=xs(i),q=xs(i+1),y=ys(i),h=ys(i+1)
     b.sweep(i===7||i===8?'glass':'base',a,z,[[x,y],[q,h]],0xbac5be)
     b.sweep('steel',a,z,[[x,y],[x,y-.143],[x+.075,y-.143]],steel)
+    // Fold the fascia around both portals, between the end truss chords.
+    const angle=Math.atan2(h-y,q-x),length=Math.hypot(q-x,h-y)
+    for(const d of [a-.1,z+.1]){
+      b.box('paint',d,(x+q)/2,(y+h)/2-.22,length+.02,.37,.13,green,0,0,angle)
+      b.box('base',d,(x+q)/2,(y+h)/2-.03,length+.01,.085,.16,cream,0,0,angle)
+    }
     for(let j=0;j<=20;j++){
       const d=a+j*(z-a)/20
       for(const v of [0,-.44])b.rod('base',b.coord(d,x,y+v),b.coord(d,q,h+v),.065,steel,.083)
@@ -124,6 +133,7 @@ export function dobongsanStation(b:Batch,st:Platform,lo:number,hi:number,labels:
     const x=k>0?hi:lo
     b.sweep('base',a,z,[[x,.13],[x,2.19]],0xb3b2a8)
     b.sweep('glass',a,z,[[x,2.19],[x,6.54]],0x80a29e)
+    b.sweep('base',a,z,[[x-k*.1,2.12],[x-k*.1,2.24],[x+k*.1,2.24]],cream)
     b.sweep('paint',a,z,[[x-k*.11,4.25],[x-k*.11,4.58]],green)
     b.sweep('steel',a,z,[[x,6.15],[x,6.85],[x+k*.85,6.56]],steel)
     for(let j=0;j<=40;j++){

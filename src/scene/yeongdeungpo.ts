@@ -304,11 +304,19 @@ function stationBuilding(b:Batch,st:Platform,tracks:number[]){
   b.face(nameboard(b),at(-17),x(52.63),8.21,13.7,2.16,dir*HALF)
   box('cement',-17,60,-.64,16,.19,132,0xb5afa7)
   for(const [t,end] of [[-140,-1],[70,1]]){
+    // Glazed bays behind the station sign, framed by the existing piers.
+    box('base',t+end*.13,-17,13.32,56,3.84,.31,0x344e59)
+    box('steel',t+end*.32,-17,14.62,56,.12,.12,0x95a5a5)
+    box('cement',t+end*.44,-17,11.34,57,.22,1.04,0xc5c3b9)
     for(const y of [9.5,16.8]){
       box('base',t+end*.13,-17,y,64,1.28,.31,0x4d636b)
       for(let k=-10;k<=10;k++)box('steel',t+end*.31,-17+k*3,y,.12,1.32,.1,0x9fa3a1)
     }
     for(let k=-4;k<=4;k++)box('cement',t+end*.35,-17+k*7,13.49,.53,11,.74,0xb8b4ae)
+    for(let k=-4;k<4;k++)box('steel',t+end*.32,-17+(k+.5)*7,13.32,.14,3.84,.12,0x95a5a5)
+    box('base',t+end*.42,-16,18.49,68,.36,.96,0x48575b)
+    box('paint',t+end*.62,-16,18.96,68,.58,1.32,0xe1ded4)
+    box('paint',t+end*.72,-5,14.71,18,.19,1.52,0xd7d6ca)
     box('base',t+end*.85,-5,13.32,17,2.32,.44,0x244565)
     b.face(nameboard(b),at(t+end*1.1),x(-5),13.32,13.7,2.15,end*dir>0?PI:0)
   }

@@ -183,13 +183,20 @@ function concourse(b:Batch,st:Platform,aprons:Apron[],f:number){
   for(const t of [-34,-28,-6,1,8,15])b.box('steel',at(t),x,7.27,w,.38,.45,steel)
   b.box('base',d,x,13.44,w+.86,.52,51.88,0xbab9b2)
   for(const o of [-1,1]){
-    const end=at(-9.5+25.5*o)
+    const end=at(-9.5+25.5*o),out=s*o
     b.box('steel',end,x,10.8,w,4.98,.19,0x446475)
-    b.box('glass',end+s*o*.14,x,11.13,w,3.87,.047,0x799dad)
-    b.box('base',end+s*o*.18,x,8.8,w,.96,.24,metal)
-    for(const h of [9.23,11.74,12.99])b.box('steel',end+s*o*.22,x,h,w,.114,.15,metal)
-    for(let j=0;j<=40;j++)
-      b.box('steel',end+s*o*.24,x+w*(j/40-.5),11.11,.115,3.83,.16,metal)
+    b.box('glass',end+out*.14,x,11.13,w,3.87,.047,0x799dad)
+    b.box('base',end+out*.18,x,8.8,w,.96,.24,metal)
+    for(const h of [9.23,12.99])b.box('steel',end+out*.22,x,h,w,.114,.15,metal)
+    // Project the main bay fins and sun shelf out to the roof drip line.
+    b.box('paint',end+out*.31,x,8.64,w,.22,.04,navy)
+    b.box('steel',end+out*.32,x,11.74,w,.094,.24,stone)
+    for(let j=0;j<=40;j++){
+      const main=j%5===0
+      const q=x+w*(j/40-.5)
+      if(main)b.box('steel',end+out*.29,q,11.11,.25,3.83,.29,metal)
+      else b.box('steel',end+out*.24,q,11.11,.115,3.83,.16,metal)
+    }
     const side=x+o*w/2
     b.box('steel',d,side,10.72,.32,4.8,51,0x476777)
     for(let j=-24;j<=24;j+=2)b.box('paint',d+j,side+o*.2,10.72,.24,4.93,.12,metal)
@@ -211,6 +218,10 @@ function concourse(b:Batch,st:Platform,aprons:Apron[],f:number){
   const wing=south+4*s
   b.box('base',at(34),wing,9.81,7.93,4.71,36,0x66808c)
   b.box('cement',at(34),wing,12.35,8.33,.38,36.37,stone)
+  // Continue the concourse sill and stripe along the entrance gallery.
+  b.box('base',at(34),wing,8.42,8.01,1.76,36.04,metal)
+  b.box('paint',at(34),wing,8.64,8.03,.22,36.08,navy)
+  b.box('steel',at(34),wing,11.74,8.13,.114,36.04,metal)
   for(let i=17;i<=52;i+=2)b.box('steel',at(i),wing,9.82,8.07,4.71,.15,metal)
   for(const t of [21,34,49])b.box('cement',at(t),wing,3.19,1.12,8.54,1.19,stone)
 }

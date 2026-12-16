@@ -378,6 +378,23 @@ const v=(x:number,y:number,z:number)=>new T.Vector3(x,y,z)
 const ring=new T.TorusGeometry(13.2,.22,6,56).rotateX(Math.PI/2)
 const spray=new T.TorusGeometry(1.42,.086,5,16,Math.PI)
 const shade=new T.ConeGeometry(1.9,.74,8)
+// Four alternating fabric panels and their valances. A second instance
+// rotated by one panel fills the gaps without a separate fabric material.
+function parasolPanels(){
+  const vertices:number[]=[]
+  for(let i=0;i<4;i++){
+    const a=i*tau/4,b=a+tau/8
+    const x=1.9*Math.sin(a),z=1.9*Math.cos(a),u=1.9*Math.sin(b),w=1.9*Math.cos(b)
+    vertices.push(0,.37,0, x,-.37,z, u,-.37,w,
+      x,-.37,z, x,-.54,z, u,-.54,w,
+      x,-.37,z, u,-.54,w, u,-.37,w)
+  }
+  const mesh=new T.BufferGeometry()
+  mesh.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  mesh.computeVertexNormals()
+  return mesh
+}
+const panels=parasolPanels()
 const canopy=new T.CylinderGeometry(1,1,1,12,1,false,0,Math.PI).rotateZ(Math.PI/2)
 const banner=new T.PlaneGeometry()
 let water:T.BufferGeometry|undefined,rim:T.BufferGeometry|undefined
@@ -387,8 +404,11 @@ function swimmingPool(b:Batch,ground:Height){
     const rng=random(807013767),data=new Uint8Array(128*128*4)
     for(let i=0;i<data.length;i+=4){
       const x=(i>>2)%128,z=(i>>9),a=tau*x/128,d=tau*z/128
-      const g=195+rng()*30+9*Math.sin(a*5+Math.cos(d*11))+12*Math.sin(d*7+Math.cos(a*11))
-      data.set([g*.35,g,245,255],i)
+      // Pinch two crossing wave fields into bright, seamless caustic lines.
+      const p=Math.sin(a*5+1.4*Math.cos(d*3+a)),q=Math.sin(d*7+1.2*Math.cos(a*4-d))
+      const light=Math.max(0,1-3*Math.abs(p+q))
+      const g=187+rng()*10+10*(p+q)
+      data.set([68+64*light,g+38*light,232+22*light,255],i)
     }
     const map=b.kit.keep(new T.DataTexture(data,128,128))
     map.wrapS=map.wrapT=T.RepeatWrapping;map.generateMipmaps=true
@@ -396,7 +416,7 @@ function swimmingPool(b:Batch,ground:Height){
     b.kit.set(key,new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.17,roughness:.24,metalness:.16,side:T.DoubleSide,
       emissive:0x083948,emissiveIntensity:.23}))
   }
-  b.add(water??=basins(),key,new T.Matrix4().makeTranslation(0,10.104,0),0x188dbc)
+  b.add(water??=basins(),key,new T.Matrix4().makeTranslation(0,10.104,0),0x40afc9)
   b.add(rim??=poolRim(),'base',new T.Matrix4().makeTranslation(0,10.14,0),0xc4c4b9)
   const metal=0xe6e5dc
   b.add(ring,'paint',new T.Matrix4().makeTranslation(7902,14.12,4039),metal)
@@ -422,10 +442,12 @@ function swimmingPool(b:Batch,ground:Height){
       b.block('base',x+s*4*Math.cos(a),10.12,z-s*4*Math.sin(a),.88,.93,1.85,0x67534a,a)
     }
   }
-  for(const path of parasols)along(path,4.1,(x,z,_,i)=>{
+  for(const path of parasols)along(path,4.1,(x,z,a,i)=>{
     const y=ground(x,z)
     b.block('base',x,y+.95,z,.08,2.3,.08,metal)
-    b.add(shade,'base',new T.Matrix4().makeTranslation(x,y+2.44,z),[0x006db4,0x217cca,0xf3f0e1,0x1a68c2][i%4])
+    const roof=new T.Matrix4().makeRotationY(-a).setPosition(x,y+2.44,z)
+    b.add(panels,'base',roof,[0x006db4,0x217cca,0x159eaa,0x1a68c2][i%4])
+    b.add(panels,'base',roof.makeRotationY(tau/8-a).setPosition(x,y+2.44,z),0xfff6e1)
   })
   poolPavilions(b,ground)
   // Toilets beside the entrance and the park footpaths.

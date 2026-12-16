@@ -131,12 +131,14 @@ open native/metal/target/release/SeoulMetal.app --args --route K3 --station 옥�
 | 한양대 교내 도로와 보행로 | 회기역 주변 교차로 |
 |---|---|
 | ![한양대 교정의 도로, 계단과 가로수](docs/images/seoul/hanyang-campus.jpg) | ![회기역 앞 차로와 횡단보도](docs/images/seoul/hoegi-streets.jpg) |
-| **한양대역 북쪽 도로와 터널** | **왕십리 방면 운전실 앞에서 본 터널** |
-| ![한양대역 터널과 대학 옆 도로](docs/images/seoul/hanyang-road.jpg) | ![왕십리 방면 전방 시점](docs/images/seoul/hanyang-portal.jpg) |
+| **왕십리로에서 본 한양대역과 교정** | **왕십리 방면 터널 진입부** |
+| ![한양대역과 산자락을 따라 이어지는 왕십리로](docs/images/seoul/hanyang-road.jpg) | ![승강장 끝에서 이어지는 왕십리 방면 터널](docs/images/seoul/hanyang-portal.jpg) |
+| **뚝섬 방면 승강장 창가** | **왕십리 방면 승강장 안쪽** |
+| ![도로 쪽 창문](docs/images/seoul/hanyang-windows.jpg) | ![교정 아래 타일 벽](docs/images/seoul/hanyang-wall.jpg) |
 | **2호선 한양대역 오전 8시 7분** | **5호선 여의도역 오후 10시 비행** |
 | ![한양대역 정차 중인 객실](docs/images/seoul/hanyang-boarding.jpg) | ![비행 모드로 본 여의도 야경](docs/images/seoul/yeouido-glide.jpg) |
 
-교내 차도·보행로·야외 계단은 [OpenStreetMap 기여자](https://www.openstreetmap.org/copyright)의 지도에서 추출했습니다. 계단 단수와 가로수 위치, 신호 주기, 보행자 동선은 게임에서 추정합니다. 지하철 선로와 겹치는 곳은 일부 길이 끊길 수 있습니다.
+2호선 한양대역은 [반지상·반지하 구조](public/licenses/seoul.md#2호선-한양대역)입니다. 왕십리 쪽 선로는 교정 아래로 이어지고, 뚝섬 쪽은 고가로 나갑니다. 교내 차도·보행로·야외 계단은 [OpenStreetMap 기여자](https://www.openstreetmap.org/copyright)의 지도에서 추출했습니다. 계단 단수와 가로수 위치, 신호 주기, 보행자 동선은 게임에서 추정합니다. 지하철 선로와 겹치는 곳은 일부 길이 끊길 수 있습니다.
 
 ## 운전과 시점
 

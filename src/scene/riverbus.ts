@@ -154,6 +154,11 @@ function ship(){
       b.quad([u,1.72,0],[v,1.72,0],[v,1.72,s*r],[u,1.72,s*w],blue)
       b.quad([u,1.51,s*(w+.022)],[v,1.51,s*(r+.022)],[v,1.69,s*(r+.022)],[u,1.69,s*(w+.022)],seal)
       b.quad([u,.01,s*(w+.01)],[v,.01,s*(r+.01)],[v,.19,s*(r+.01)],[u,.19,s*(w+.01)],navy)
+      // Sweep the waterline stripe up the two tapered bows.
+      if(u>=10){
+        const a=.19+(u-10)*.12,d=.19+(v-10)*.12
+        b.quad([u,a,s*(w+.025)],[v,d,s*(r+.025)],[v,d+.26,s*(r+.025)],[u,a+.26,s*(w+.025)],blue)
+      }
     }
     for(const [x,w,inner] of [skin[0],skin[5]]){
       b.quad([x,-.54,s*inner],[x,-.54,s*w],[x,1.72,s*w],[x,1.72,s*inner],x<0?blue:hull)
@@ -170,8 +175,10 @@ function ship(){
     signs.side(1,.86,s*4.743,8.7,1.15,8)
     signs.side(-14.52,1.01,s*4.745,5.24,.65,9)
     signs.end(-17.516,1.46,s*3.11,2.73,.48,s>0?9:10)
+    signs.side(10.61,3.27,s*4.46,2.14,.44,10)
     b.box(gateX,2.69,4.535*s,1.62,1.92,.075,seal)
     for(const q of [-1,1]){
+      signs.side(gateX+.39*q,2.93,s*4.59,.69,1.16,29+(q+1)/16)
       b.box(gateX+.86*q,2.69,4.57*s,.086,1.94,.095,silver)
       b.box(gateX+.86*q,2.18,4.71*s,.067,.91,.07,white)
     }
@@ -221,6 +228,8 @@ function ship(){
       [0x4773b3,0x5981b9,0x698fbf,0x7c9dc6,0x8eaccf,0xa5bad9,0xbacbe2,0xcbd8e9,0xe3e9f1][j])
   }
   b.box(11.89,2.65,0,.12,1.47,7.56,glass)
+  // Reuse the cabin atlas for the forward windows, leaving dark mullions.
+  for(let i=-3;i<=3;i++)signs.end(11.98,2.65,i*1.06,.98,1.3,29+(i+8)/16)
   b.box(-13.5,2.71,0,.17,1.66,6.9,navy)
   for(const s of [-1,1]){
     b.quad([14,3.96,s*4.48],[15.37,3.96,s*2.62],[15.37,3.96,0],[14,3.96,0],hull)
@@ -230,6 +239,13 @@ function ship(){
     for(const x of [-10.66,-7.51,-4.85]){
       b.box(x,4.01,s*1.03,1.73,.12,1.36,0x273f6d)
       b.box(x,4.09,s*1.03,1.53,.061,1.18,0x264c80)
+      // Flush cell seams on the roof panels, visible from the bridges.
+      const z=s*1.03
+      for(const dx of [-.38,0,.38]){
+        b.quad([x+dx-.015,4.13,z-.59],[x+dx+.015,4.13,z-.59],
+          [x+dx+.015,4.13,z+.59],[x+dx-.015,4.13,z+.59],silver)
+      }
+      b.quad([x-.765,4.13,z-.015],[x+.765,4.13,z-.015],[x+.765,4.13,z+.015],[x-.765,4.13,z+.015],silver)
     }
     b.box(10.48,4.02,s*1.63,.58,.14,.49,metal)
     b.box(10.48,4.17,s*1.63,.66,.16,.51,hull)

@@ -11,7 +11,7 @@ import {grassClump} from './verge.ts'
 
 type Labels=ReturnType<typeof signs>
 type Point=[t:number,q:number]
-const zinc=0xb9bcb6,ivory=0xdfddd1,blueGlass=0x416a73
+const zinc=0xb9bcb6,ivory=0xdfddd1,blueGlass=0x416a73,lineGold=0xb29456
 const boxShape=new T.BoxGeometry()
 const cylinder=new T.CylinderGeometry(1,1,1,36)
 
@@ -116,6 +116,7 @@ function shelter(b:Batch,st:Platform,c:number,f:number,labels:Labels,bench:(d:nu
   for(const s of [-1,1]){
     const x=c+s*4.838
     b.sweep('paint',a,z,[[x,5.42],[x,4.79],[x-s*.115,4.79]],0xa09e92)
+    b.sweep('paint',a,z,[[x+s*.012,4.89],[x+s*.012,5.08]],lineGold)
     for(const h of [4.84,5.32])b.sweep('steel',a,z,[[x+s*.019,h],[x+s*.019,h+.049]],0x686e6c)
     for(let i=0;i<34;i++)b.box('lamp',at(-35.5+3*i),c+s*2.01,5.34,.146,.046,2.83,0xe1e9e7)
   }
@@ -165,11 +166,20 @@ function concourse(b:Batch,st:Platform,c:number,f:number,labels:Labels){
     }
     for(const y of [8.19,11.08,13.87])b.box('steel',at(-81),x(k*15.7),y,.185,.154,96,zinc)
     b.box('cement',at(-62),x(k*2.39),3.51,.42,6.43,43,0xc4c4be)
-    b.box('steel',at(-62),x(k*2.62),3.03,.087,1.91,41,blueGlass)
+    b.box('steel',at(-62),x(k*2.61),3.03,.087,1.91,41,blueGlass)
+    // Divide the track-facing ribbon into bays within the glazing depth.
+    for(let i=-5;i<=5;i++)b.box('base',at(-62+i*4.1),x(k*2.64),3.03,.046,1.93,.105,zinc)
+    for(const y of [2.08,3.61,3.98])b.box('base',at(-62),x(k*2.64),y,.046,.075,41,zinc)
     for(let i=0;i<4;i++)b.box('lamp',at(-40-13*i),x(k*3.43),6.49,.18,.06,4.2,0xe8f0ff)
   }
   for(let i=-8;i<=8;i++)b.box('steel',facade,c+i*1.9,10.98,.093,5.94,.19,zinc)
   for(const y of [8.08,10.11,12.16,13.92])b.box('base',facade,c,y,31.49,.136,.24,zinc)
+  // Projecting sunshades flank the nameboard, aligned to the glazing grid.
+  for(const k of [-1,1]){
+    for(const q of [5.7,15.2])b.box('base',at(-32.84),x(k*q),11,.31,5.94,.49,ivory)
+    for(const y of [10.11,12.16])b.box('steel',at(-32.65),x(k*10.45),y,9.5,.16,.84,ivory)
+  }
+  b.box('paint',at(-32.96),c,7.66,31.32,.24,.14,lineGold)
   b.box('base',facade,c,10.83,10.37,2.12,.74,0x272e34)
   b.face(labels.exterior,facade+dir*.39,c,10.83,10.14,2.01,dir>0?PI:0)
   b.box('rubber',at(-39),c,f+2.79,3.16,.861,.169,0x24282a)
@@ -399,7 +409,7 @@ function stabled(b:Batch,row:Point[]){
     part('base',10,0,2.33,3.09,2.78,19.58,0xbfc1ba)
     part('steel',10,0,3.84,2.88,.28,19.58,0xc6cac4)
     part('base',10,0,.72,2.59,.48,19.57,0x353638)
-    part('paint',10,0,1.78,3.121,.45,19.58,0xb29456)
+    part('paint',10,0,1.78,3.121,.45,19.58,lineGold)
     for(const d of [3.57,16.43]){
       part('rubber',d,0,.412,2.46,.738,2.82,0x343737)
       part('base',d,0,4.086,2.27,.29,3.85,0x969b9a)
@@ -407,7 +417,7 @@ function stabled(b:Batch,row:Point[]){
     for(const d of [5.23,10,14.77])part('steel',d,0,2.66,3.126,1.21,2.36,0x3e4c53)
     for(const d of [2.91,7.64,12.36,17.09]){
       part('steel',d,0,2.23,3.146,2.24,1.65,0xadb4b6)
-      part('paint',d,0,1.78,3.156,.45,1.65,0xb29456)
+      part('paint',d,0,1.78,3.156,.45,1.65,lineGold)
       for(const k of [-1,1])part('steel',d+k*.385,0,2.73,3.157,1.02,.546,0x334248)
     }
     if(car===0||car===5){

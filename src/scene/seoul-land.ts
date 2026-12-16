@@ -7,6 +7,7 @@ import {FarLand} from './far-land.ts'
 import {farBridgeDeck} from './han-crossings.ts'
 import * as T from 'three'
 import {campusLinks,campusRoads} from './campus.ts'
+import {campusOffset,hanyangRoads,hillGrid,hillLevel,onHanyangHill,refineHanyang} from './hanyang-seoul.ts'
 import {SidetrackLevels,drawSidetrackBed,sidetrackMastClear} from './sidetrack-support.ts'
 import {hanyangOverlay} from './hanyang-yard.ts'
 import {woodland,type Woodland} from './woodland.ts'
@@ -56,6 +57,7 @@ const key=(x:number,z:number)=>x+','+z
 export function bridgeRoads(c:Course,roads:Sections){
   if(c.line.code==='K7')return ttukseomRoads(roads)
   if(c.line.code==='Kc')return gyeongwonRoads(roads)
+  if(c.closedCircuit)return metroBridgeRoads(c,hanyangRoads(roads))
   if(/^K[234]$/.test(c.line.code))return metroBridgeRoads(c,c.line.code==='K3'?oksuApproachRoads(roads):roads)
   if(c.line.code!=='Ke')return roads
   const result:Sections=Object.create(roads)
@@ -126,7 +128,6 @@ export class SeoulLand{
   private visibility=-1
   private cut=new Map<string,number>()
   private roadSurface?:ReturnType<typeof roadGrade>
-  private campusCover=new Map<number,number>()
   private terrainNodes=new Map<number,number>()
   private junction=new Map<string,YongsanPoint[]>()
   private last=''
@@ -238,21 +239,6 @@ export class SeoulLand{
         }else if(!yardRange.has(k)){
           this.cut.set(k,Math.min(raw,mix(target,raw,smoothstep(tunnel?95:66,130,r)),this.cut.get(k)??Infinity))
         }
-      }
-    }
-    // Restore the slope above the box tunnel after the open approach
-    // lowers neighbouring DEM vertices. Estimate the slope from the
-    // portal towards the campus without lifting the station end.
-    if(c.closedCircuit)for(const d of portals){
-      if(c.nearest(d).stop.code!=='209')continue
-      const p=c.frame(d),into=c.tunnel(d+4)?1:-1
-      const i=Math.round(p.x/32),j=Math.round(p.z/32)
-      for(let u=i-6;u<=i+6;u++)for(let v=j-6;v<=j+6;v++){
-        const x=u*32-p.x,z=v*32-p.z
-        const depth=(x*p.dx+z*p.dz)*into,side=Math.abs(x*p.dz-z*p.dx)
-        if(depth<=0||depth>180||side>=125)continue
-        const h=this.roadBase(u*32,v*32),top=p.y-2+Math.min(27,depth*.24)
-        if(top>h)this.campusCover.set(u*65536+v,mix(h,top,1-smoothstep(18,75,side)))
       }
     }
     // The station building in the DEM spans the entire rail fan. Level
@@ -503,6 +489,23 @@ export class SeoulLand{
   private grove(b:Batch,i:number,j:number,seed:()=>number){
     this.forest(b,i,j,true)
     woodland(this.woodland,this.cover,i,j,(x,z,h,w,rng)=>this.plant(b,x,z,h,w,rng,true))
+    // The upper walk crosses the buried tracks. Plant on the actual
+    // hillside only where soil covers the tunnel, never on the exposed slab.
+    if(this.c.closedCircuit&&i===23&&(j===3||j===4)){
+      const rng=random(209+j)
+      for(let z=j===3?954:1000;z<(j===3?1000:1100);z+=4){
+        for(const side of [-1,1]){
+          const v=z+rng()*3.7
+          const east=side<0?-3+rng()*4:9+rng()*10
+          const u=east-campusOffset(0,v),y=this.ground(u,v)
+          const tall=side>0&&rng()<.36,w=tall?4.8:2.2+rng()*1.7
+          if(y<30.9||!this.plantingClear(u,v,w)||this.onTrack(u,v,w,w,0)||
+            (this.roofAt?.(u,v)??-Infinity)>-Infinity||this.envelope.floor(u,v,w,w,0)>y-1.4)continue
+          tree(b,u,y,v,tall?6.7+rng()*2:1.6+rng()*1.4,rng,w,true)
+          soilShade(b,this,u,y,v,w)
+        }
+      }
+    }
     // Mixed bare ground and scrub between the mapped field edges and
     // village. Cluster the low brush along ditches, clear of the houses.
     if(i>=29&&i<=33&&j>=-210&&j<=-207){
@@ -549,7 +552,7 @@ export class SeoulLand{
     let h=this.terrainNodes.get(id)
     if(h===undefined){
       const x=i*32,z=j*32
-      const base=this.campusCover.get(id)??this.roadBase(x,z)
+      const base=this.roadBase(x,z)
       h=this.roadSurface!.cut(x,z,oksuGround(this.c,x,z,riverBed(this.c,x,z,base)))
       this.terrainNodes.set(id,h)
     }
@@ -557,6 +560,18 @@ export class SeoulLand{
   }
   ground(x:number,z:number){
     if(!this.roadSurface)return this.roadBase(x,z)
+    if(this.c.closedCircuit&&onHanyangHill(x,z)){
+      const a=Math.floor(x/hillGrid)*hillGrid,b=Math.floor(z/hillGrid)*hillGrid
+      const u=(x-a)/hillGrid,v=(z-b)/hillGrid
+      const node=(x:number,z:number)=>hillLevel(x,z,this.coarseGround(x,z))
+      if(!u&&!v)return node(a,b)
+      const right=node(a+hillGrid,b),bottom=node(a,b+hillGrid)
+      return u+v<=1?(1-u-v)*node(a,b)+u*right+v*bottom:
+        (u+v-1)*node(a+hillGrid,b+hillGrid)+(1-v)*right+(1-u)*bottom
+    }
+    return this.coarseGround(x,z)
+  }
+  private coarseGround(x:number,z:number){
     const i=Math.floor(x/32),j=Math.floor(z/32),u=x/32-i,v=z/32-j
     if(!u&&!v)return this.terrainNode(i,j)
     // PlaneGeometry splits each cell on the (i+1,j)–(i,j+1) diagonal.
@@ -572,13 +587,18 @@ export class SeoulLand{
   private mesh(i:number,j:number){
     const geometry=new T.PlaneGeometry(size,size,128,128)
     geometry.rotateX(-Math.PI/2)
+    if(this.c.closedCircuit&&i===1&&j===0)refineHanyang(geometry)
     const pos=geometry.attributes.position
     const frame=new T.BufferAttribute(new Float32Array(pos.count*3),3)
     for(let n=0;n<pos.count;n++){
       const x=(i+.5)*size+pos.getX(n),z=(j+.5)*size+pos.getZ(n)
       pos.setY(n,this.ground(x,z))
       const q=this.tunnelNodes.get(x/32*65536+z/32)
-      if(q)frame.setXYZ(n,q.x,q.y,q.inside)
+      if(this.c.closedCircuit&&onHanyangHill(x,z)&&z>954&&z<1248){
+        // Mask the buried part of both platforms, leaving the roof garden.
+        const span=z<1034?6.4:10.3
+        frame.setXYZ(n,campusOffset(x,z)*6.4/span,22.48,1)
+      }else if(q)frame.setXYZ(n,q.x,q.y,q.inside)
       else frame.setZ(n,-10)
     }
     geometry.setAttribute('tunnelFrame',frame)

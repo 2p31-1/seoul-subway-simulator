@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {gunzipSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
-import {Box3,MeshStandardMaterial} from 'three'
+import {Box3,Matrix4,MeshStandardMaterial,Vector3} from 'three'
 import {SeoulBlocks} from '../src/scene/seoul-facades.ts'
 import {dragonCity,ichonEstate,noryangjinMarket,yeoncheonForm} from '../src/scene/seoul-landmarks.ts'
 
@@ -13,6 +13,52 @@ function batch(){
   return new SeoulBlocks({stations:[],line:{code:'K1'},track:{han:true}},
     {has:()=>true,material:()=>material})
 }
+
+test('large slanted flat roofs keep equipment inside the parapet and below the core cap',()=>{
+  for(const [x,z,w,l,yaw] of [[5831,1047,64,28,1430],[5900,1109,71,17,-1243],[5885,1038,58,36,-2807]]){
+    const b=batch()
+    b.building([x,z,w,l,yaw,20,3],20,'day',land)
+    b.finish()
+    const c=Math.cos(yaw*.001),s=Math.sin(yaw*.001)
+    let count=0
+    for(const mesh of b.group.children){
+      if(!mesh.isInstancedMesh)continue
+      const m=new Matrix4()
+      for(let i=0;i<mesh.count;i++){
+        mesh.getMatrixAt(i,m)
+        if(m.elements[13]<40.2)continue
+        count++
+        for(const u of [-.5,.5])for(const v of [-.5,.5]){
+          const p=new Vector3(u,.5,v).applyMatrix4(m)
+          assert.ok(Math.abs((p.x-x)*c+(p.z-z)*s)<w/2-.22)
+          assert.ok(Math.abs((p.z-z)*c-(p.x-x)*s)<l/2-.22)
+          assert.ok(p.y<42.7)
+        }
+      }
+    }
+    assert.ok(count>10&&count<=20)
+    b.dispose()
+  }
+})
+
+test('downhill concrete panels stay on the footprint and above the rail clearance plane',()=>{
+  const row=[5831,1047,64,28,1430,20,3]
+  const b=batch()
+  b.building(row,30,'day',{...land,ground:x=>30+(x-row[0])*.52},24)
+  b.finish()
+  const {position}=b.group.children.find(m=>m.geometry.attributes.sheet).geometry.attributes
+  const heights=new Set(),c=Math.cos(1.43),s=Math.sin(1.43)
+  for(let i=0;i<position.count;i++){
+    const y=position.getY(i)
+    if(y>=30)continue
+    const x=position.getX(i)-row[0],z=position.getZ(i)-row[1]
+    assert.ok(y>=24)
+    assert.ok(Math.abs(Math.max(Math.abs(c*x+s*z)/32,Math.abs(c*z-s*x)/14)-1)<.001)
+    heights.add(y)
+  }
+  assert.ok(heights.has(24)&&heights.size>=3)
+  b.dispose()
+})
 
 test('Seoul Dragon City has an open sky bridge 110–130 m above grade in both tile ranges',()=>{
   const hotel=rows.filter(([x,z])=>dragonCity(x,z))

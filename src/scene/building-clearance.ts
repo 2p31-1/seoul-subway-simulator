@@ -1,5 +1,7 @@
 import {corrected,type Roads} from './road-grade.ts'
 import type {SeoulBlock} from './seoul-facades.ts'
+import {onHanyangHill} from './hanyang-seoul.ts'
+import {campusLinks} from './campus.ts'
 
 // All polygons use the same local offsets as seoul-buildings. Keep the
 // building key, floor count, shop records and apartment identity intact.
@@ -53,6 +55,7 @@ function area(p:number[]){
 // neighbouring block would cut off houses on bends and at T-junctions.
 export function fitBuilding(row:SeoulBlock,roads:Roads):SeoulBlock{
   const [x,z,w,l]=row
+  const campus=onHanyangHill(x,z)
   const radius=Math.hypot(w,l)*.5+1,reach=radius+44
   let ring:number[]|undefined
   for(let i=Math.floor((x-reach)/250);i<=Math.floor((x+reach)/250);i++){
@@ -61,9 +64,11 @@ export function fitBuilding(row:SeoulBlock,roads:Roads):SeoulBlock{
       if(!rows)continue
       for(const road of corrected(rows)){
         const [a,b,u,v,width,bridge]=road
-        if(bridge||road[6]===0&&road[7]===0)continue
+        const walk=road[6]===0&&road[7]===0
+        if(bridge||walk&&!(campus&&campusLinks.has(road)))continue
         // Projecting apartment stairwells reach 1.32 m beyond the facade.
-        const edge=width*.5+(row[6]===1&&row[5]>18?1.6:.65)
+        const projection=row[6]===1&&row[5]>18?1.6:.65
+        const edge=width*.5+projection+(campus&&road[24]&&!road[8]?(width>=10?2.66:1.74):0)
         if(x+radius+edge<Math.min(a,u)||x-radius-edge>Math.max(a,u)||
            z+radius+edge<Math.min(b,v)||z-radius-edge>Math.max(b,v))continue
         const length=Math.hypot(u-a,v-b)
@@ -77,6 +82,12 @@ export function fitBuilding(row:SeoulBlock,roads:Roads):SeoulBlock{
         const span=clip(clip(p,dx,dz,from),-dx,-dz,-to)
         if(!span.length||area(clip(clip(span,-nx,-nz,-h),nx,nz,h-2*edge))<.01)continue
         let best=clip(p,nx,nz,h,true)
+        // The mapped campus steps can bisect a coarse building rectangle.
+        // Keep the larger wing even if the centre lies on the other side.
+        if(walk){
+          const other=clip(p,-nx,-nz,edge+Math.abs(lateral),true)
+          if(area(other)>area(best))best=other
+        }
         // At a road end the short return can preserve more of the facade.
         // Adjacent pieces of the same aligned street should produce one
         // continuous wall, not a notch at every centreline sample.

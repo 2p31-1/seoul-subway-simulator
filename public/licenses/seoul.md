@@ -148,6 +148,10 @@
 | 수도권 | [경의선](https://www.youtube.com/watch?v=Rtw5IQgPVdw&t=560s) 대피선, [안산선](https://www.youtube.com/watch?v=Xb9Mz3hb3k0&t=1570s)과 [경강선](https://www.youtube.com/watch?v=y1SC3C0GhiI&t=1180s) 지상 기둥 |
 | 공항철도 | [수색 부근](https://www.youtube.com/watch?v=JE5gdh1exTA&t=25s)의 방음벽 옆 원형주와 상부 지지대. 분기부는 유사 구간을 바탕으로 추정 |
 
+## 2호선 한양대역
+
+[한양대 뉴스H의 반지상·반지하 역사 설명](https://www.newshyu.com/news/articleView.html?idxno=17816), [한양대역 사진 모음](https://commons.wikimedia.org/wiki/Category:Hanyang_University_Station), [양 방향 승강장과 출구 답사](https://m.blog.naver.com/bigstar102/220911886585)를 참고했습니다. 왕십리로 쪽 내선 승강장에는 창을 두고 교정 쪽 외선 승강장은 벽으로 막았습니다. 왕십리 쪽은 승강장에서 바로 터널로 이어지며 뚝섬 쪽은 고가로 열립니다. 지형의 세부 높이, 대합실과 창호 치수는 추정치이며 사진 자체를 게임에 포함하지 않았습니다.
+
 ## 용산 남쪽과 한대앞
 
 - [용산 서쪽 도로에서 본 건물](https://map.kakao.com/?panoid=1184160413&pan=119&zoom=0&tilt=11&map_type=TYPE_MAP&map_attribute=ROADVIEW)을 참고했습니다.

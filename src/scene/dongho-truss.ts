@@ -8,8 +8,8 @@ type Beam=(d:number,x:number,y:number,end:number,endX:number,endY:number,
            w:number,h:number,colour:number)=>void
 
 // Both the active Line 3 model and the distant silhouette use the same
-// centreline, crown locations and railhead clearance. Only the panel
-// count and the overhead bracing change with viewing distance.
+// centreline, crown locations and railhead clearance. Panel count,
+// joint detail and overhead bracing change with viewing distance.
 export function donghoTruss(beam:Beam,coarse:boolean){
   const orange=0xe27e33,shade=0xbd5622
   const half=4.95,base=.33
@@ -32,8 +32,11 @@ export function donghoTruss(beam:Beam,coarse:boolean){
         if(!entry&&!exit)beam(d,x,top(j),next,x,top(j+1),chord,chord,orange)
         const width=entry||exit?chord:web
         beam(d,x,j%2?top(j):base,next,x,j%2?base:top(j+1),width,width,orange)
-        if(!coarse&&!entry&&j%2===0)
+        if(!coarse&&!entry&&j%2===0){
           beam(d,x,base,d,x,top(j),.36,.39,shade)
+          // Gussets at the lower Warren nodes stay within the chord width.
+          beam(d-.78,x,base+.38,d+.78,x,base+.38,.64,.82,orange)
+        }
       }
     }
     if(coarse)continue

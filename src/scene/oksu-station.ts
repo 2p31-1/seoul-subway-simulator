@@ -107,8 +107,12 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
       }
       if(truss){
         const inner=b.coord(d,...arc(i,.49))
-        b.rod('paint',inner,b.coord(d,...arc(i+1,.49)),.061,orange,.09)
-        b.rod('paint',inner,i%2?q:p,.038,orange,.061)
+        const next=b.coord(d,...arc(i+1,.49))
+        b.rod('paint',inner,next,.061,orange,.09)
+        // Alternate diagonals between the chords and close both springings.
+        b.rod('paint',i%2?inner:next,i%2?q:p,.038,orange,.061)
+        if(i===0)b.rod('paint',inner,p,.061,orange,.09)
+        if(i===15)b.rod('paint',next,q,.061,orange,.09)
       }
     }
   }

@@ -262,6 +262,13 @@ function seobinggoStore(b:Batch,st:Platform){
     const d=at(-385+i*3.35)
     b.box('steel',d,x(16.08),1.94,.12,4.48,.083,0x65716f)
     if(i%3===0)b.box('steel',d,x(16.03),1.72,.104,4.2,.122,0x777b74)
+    // Pairs of high windows between the ribs, inside the eave overhang.
+    if(i<38&&i%3!==2){
+      const bay=at(-385+(i+.5)*3.35)
+      b.box('base',bay,x(16.08),3.23,.09,.88,2.85,i%3?0x536671:0x60737a)
+      b.box('steel',bay,x(16.02),3.23,.06,.92,.085,0xb4bbb5)
+      b.box('steel',bay,x(16.03),2.76,.15,.09,3.01,0x747e79)
+    }
     if(i%4===0)b.box('base',d,x(27.79),1.17,.14,3.13,3.12,0x5c645b)
   }
   b.box('base',at(-364),x(32.24),-.85,8.5,.47,56.3,0x7d7b6f)

@@ -84,6 +84,16 @@ export function yongsanRoof(b:Batch,d:number,center:number,end:number){
   part(-20,-3,43.12,29,1.11,42,0x455b65)
   for(let i=-5;i<=5;i++)part(-20,-3+i*2.83,43.8,.22,.35,42,rim)
   for(let i=-7;i<=7;i++)part(-20+i*2.95,-3,43.8,29,.35,.22,rim)
+  // Raised ridge and triangular steel trusses over alternate glazing bars.
+  part(-20,-3,46.2,.42,.42,42,frame)
+  for(let i=-7;i<=7;i+=2){
+    const t=-20+i*2.95,ridge=b.coord(at(t),x(-3),46.2)
+    part(t,-3,45,.26,2.4,.26,frame)
+    for(const s of [-1,1]){
+      const foot=b.coord(at(t),x(-3+s*14.15),43.8)
+      b.rod('base',foot,ridge,.16,frame,.32)
+    }
+  }
   for(const s of [-1,1]){
     for(const off of [54,68])part(0,off*s,43.1,1.1,1.05,138,frame)
     for(let i=-4;i<=4;i++){

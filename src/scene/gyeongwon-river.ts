@@ -192,6 +192,11 @@ function gradeCrossing(b:Batch,site:Crossing){
     const [post,x]=at(u,v)
     b.box('cement',post,x,-.46,.79,1.16,.82,concrete,yaw)
     b.box('paint',post,x,.53,.55,.88,.53,0xe99c24,yaw)
+    // Recessed-looking service door on the approach face, below the boom pivot.
+    part('rubber',u+s*.278,v,.49,.014,.61,.43,black)
+    part('paint',u+s*.287,v,.49,.014,.58,.4,0xe99c24)
+    for(const y of [.31,.36,.41])part('rubber',u+s*.296,v,y,.012,.018,.26,black)
+    part('steel',u+s*.305,v+s*.14,.62,.036,.105,.035,galvanised)
     b.pole('steel',post,x,2.05,.074,3.86,galvanised)
     for(let i=0;i<7;i++)b.pole('paint',post,x,1.04+.123*i,.082,.122,i%2?yellow:black)
     for(const sign of [-1,1]){
