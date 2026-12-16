@@ -28,6 +28,8 @@ pub struct Stop {
     pub side: f32,
     pub length: f32,
     pub serve: bool,
+    // Driver-relative left edge, right edge and fenced side (0 for islands).
+    pub aprons: Vec<[f32; 3]>,
 }
 
 pub struct Seongsu {
@@ -132,6 +134,9 @@ impl Route {
                         side: s["side"].as_f64().unwrap() as f32,
                         length: s["length"].as_f64().unwrap() as f32,
                         serve: s["serve"].as_bool().unwrap(),
+                        aprons: s
+                            .get("aprons")
+                            .map_or_else(Vec::new, |v| serde_json::from_value(v.clone()).unwrap()),
                     })
                     .collect();
                 let cars = number("cars") as usize;

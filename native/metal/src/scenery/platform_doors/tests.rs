@@ -30,9 +30,15 @@ fn station_builds_pairs_on_every_boarding_face_in_both_directions() {
             let faces = match (route.code.as_str(), stop.code.as_str()) {
                 ("K1G", "P144-1") | ("K9X", "912" | "916" | "924" | "928" | "931") => 0,
                 ("K7", "709") => 1,
+                ("K1" | "K1S" | "K1D" | "K1G", "140") => 4,
+                ("K1" | "K1S" | "K1D" | "K1G", "141") => 9,
                 ("K2" | "K2S", "211") | ("Kh", "K418") => 4,
-                ("K2", "213")
-                | ("K3", "327")
+                ("K1" | "K1S" | "K1D", "128" | "130" | "131")
+                | ("K4", "409" | "449")
+                | ("Kj" | "KjD", "U112" | "U113" | "U117")
+                | ("K2", "213")
+                | ("K2D", "234-1" | "234-3")
+                | ("K3", "316" | "327")
                 | ("K5", "547")
                 | ("K8", "820")
                 | ("K9", "912")
@@ -65,7 +71,7 @@ fn station_builds_pairs_on_every_boarding_face_in_both_directions() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 2 * (6 + 1 + 3 + 6));
+    assert_eq!(checked, 2 * (6 + 1 + 3 + 6 + 3 * 3 + 2 + 2 * 3 + 8 + 3));
 }
 
 #[test]
@@ -162,15 +168,21 @@ fn manual_and_automatic_doors_follow_only_the_stopped_train() {
 }
 
 #[test]
-fn dedicated_stations_have_clear_openings_and_a_closed_opposite_face() {
+fn detailed_stations_have_clear_openings_and_a_closed_opposite_face() {
     let mut count = 0;
     for route in Route::catalog() {
         for stop in &route.stops {
-            let height = match (route.code.as_str(), stop.code.as_str()) {
-                ("K2", "212") => 1.55, // top of glass below the 1.65 m drive hood
-                ("Ka", "I110") => 2.33,
-                ("Ke", "A10") => 2.30,
-                ("KoS", "X108") => 2.23,
+            let glass_top = match (route.code.as_str(), stop.code.as_str()) {
+                ("K1" | "K1S" | "K1D", "128" | "130" | "131")
+                | ("K1" | "K1S" | "K1D" | "K1G", "140" | "141")
+                | ("K2D", "234-1" | "234-3")
+                | ("K3", "316")
+                | ("K4", "409" | "449")
+                | ("Kj" | "KjD", "U112" | "U113" | "U117") => 3.45 - 0.07,
+                ("K2", "212") => 1.13 + 1.55, // top of glass below the 1.65 m drive hood
+                ("Ka", "I110") => 1.13 + 2.33,
+                ("Ke", "A10") => 1.13 + 2.30,
+                ("KoS", "X108") => 1.13 + 2.23,
                 _ => continue,
             };
             count += 1;
@@ -178,6 +190,7 @@ fn dedicated_stations_have_clear_openings_and_a_closed_opposite_face() {
             assert!(super::super::station(&mut fixed, &route, stop));
             let mut closed = Mesh::default();
             let mut open = Mesh::default();
+            let yard = super::super::k1_sindorim_guro::faces(&route, stop);
             leaves(&mut closed, &route, stop, 0.);
             leaves(&mut open, &route, stop, 1.);
             assert_eq!(closed.glazing.len(), positions(&route, stop).count() * 12);
@@ -201,12 +214,19 @@ fn dedicated_stations_have_clear_openings_and_a_closed_opposite_face() {
                 };
                 let x = stop.side * 1.77;
                 assert_eq!(hits(&fixed, x), 0, "fixed glass at {}", stop.name);
-                assert_eq!(
-                    hits(&fixed, super::super::offset(f) - x),
-                    1,
-                    "opposite {}",
-                    stop.name
-                );
+                if yard.is_empty() {
+                    assert_eq!(
+                        hits(&fixed, super::super::offset(f) - x),
+                        1,
+                        "opposite {}",
+                        stop.name
+                    );
+                } else {
+                    for face in &yard[1..] {
+                        let panel = face.edge + face.side * 0.16;
+                        assert_eq!(hits(&fixed, panel), 1, "inactive {} at {panel}", stop.name);
+                    }
+                }
                 assert_eq!(hits(&closed, x), 1);
                 assert_eq!(hits(&open, x), 0);
                 let top = closed
@@ -216,11 +236,11 @@ fn dedicated_stations_have_clear_openings_and_a_closed_opposite_face() {
                     .filter(|v| v.dot(f.f).abs() < 1.)
                     .map(|v| v.dot(f.up))
                     .fold(0., f32::max);
-                assert!((top - 1.13 - height).abs() < 0.015);
+                assert!((top - glass_top).abs() < 0.015);
             }
         }
     }
-    assert_eq!(count, 8);
+    assert_eq!(count, 2 * (4 + 3 * 3 + 2 + 2 * 3 + 8 + 3));
 }
 
 #[test]
@@ -231,6 +251,11 @@ fn metal_platform_cycle() {
     let mut renderer = crate::render::Renderer::new(None, 800, 450);
     for (key, route) in runs.iter().enumerate() {
         let codes: &[&str] = match route.code.as_str() {
+            "K1" => &["128", "130", "131"],
+            "K2D" => &["234-1", "234-3"],
+            "K3" => &["316"],
+            "K4" => &["409", "449"],
+            "Kj" => &["U112", "U113", "U117"],
             "K2" => &["209", "212", "213"],
             "Ka" => &["I110"],
             "Ke" => &["A10"],

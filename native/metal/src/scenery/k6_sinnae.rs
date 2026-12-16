@@ -2,7 +2,8 @@ use super::*;
 
 pub(super) fn bay(m: &mut Mesh, a: Frame, b: Frame, edge: f32, s: f32, deck: f32, roof: f32) {
     let x = |t: f32| edge + s * t;
-    // Line only the underside of the canopy. Leave the opening above the doors clear.
+    // SinnaeStationLine6Platform.jpg (2020-03-28): the bright edge is
+    // suspended from the canopy; daylight is still visible over the doors.
     level(m, a, b, x(-0.38), x(deck + 0.28), roof - 0.04, 0x292932);
     block(
         m,
@@ -12,10 +13,14 @@ pub(super) fn bay(m: &mut Mesh, a: Frame, b: Frame, edge: f32, s: f32, deck: f32
         0x45454b,
     );
 
-    // Run the duct and raised-edge cable tray below the station crossbeams,
-    // on the track side of the column line.
+    // Keep the continuous edge diffuser clear of the signs (their nearest
+    // end is 0.325 m inboard) and separate from the short wall-side lamps.
+    let edge_light = 0.16;
     let light = deck - 0.78;
     for (t, drop, width, height, color) in [
+        (edge_light, 0.96, 0.28, 0.14, 0x55585c),
+        (edge_light, 1.11, 0.25, 0.16, LIT | 0xfffef7),
+        (edge_light, 1.21, 0.28, 0.04, 0x999fa1),
         (1.65, 0.72, 0.68, 0.28, 0x747e80),
         (2.53, 0.81, 0.46, 0.05, 0xa99e88),
         (2.32, 0.73, 0.04, 0.11, 0x918873),
@@ -33,6 +38,7 @@ pub(super) fn bay(m: &mut Mesh, a: Frame, b: Frame, edge: f32, s: f32, deck: f32
         );
     }
     for (t, bottom) in [
+        (edge_light, 0.89),
         (1.19, 0.89),
         (2.87, 0.89),
         (4.21, 0.59),
@@ -48,6 +54,27 @@ pub(super) fn bay(m: &mut Mesh, a: Frame, b: Frame, edge: f32, s: f32, deck: f32
         );
     }
     block(m, a, [x(2.03), roof - 0.89, 2.5], [1.82, 0.06, 0.09], STEEL);
+
+    // The galvanized duct has transverse flanges between the trapeze
+    // supports. The narrower sand-coloured tray has closely spaced ribs.
+    for z in [1.25, 3.75] {
+        block(
+            m,
+            a,
+            [x(1.65), roof - 0.72, z],
+            [0.74, 0.34, 0.055],
+            0xb6bfbd,
+        );
+    }
+    for i in 0..10 {
+        block(
+            m,
+            a,
+            [x(2.53), roof - 0.85, 0.25 + i as f32 * 0.5],
+            [0.46, 0.03, 0.055],
+            0xd1c7b2,
+        );
+    }
 
     // Short paired fluorescent tubes along the wall rather than a luminous fascia.
     block(

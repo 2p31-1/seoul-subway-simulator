@@ -181,6 +181,14 @@ pub(super) fn run(
         for x in [-0.10, 0.10] {
             let header = |m: &mut Mesh, y, h, color| strip(m, a, b, x, x, y, y, 0., h, color);
             match key {
+                // Jonggak's passenger-side finish replaces the shared casing;
+                // a second skin inside the header would be hidden by it.
+                ("K1" | "K1S" | "K1D", "131") if x * side > 0. => {
+                    header(m, 3.45, 0.035, 0x414449);
+                    header(m, 3.485, 0.065, 0xf7f8fa);
+                    header(m, 3.55, 0.028, 0x243d77);
+                    header(m, 3.578, 0.322, 0xf7f8fa);
+                }
                 ("K8", "820") => {
                     header(m, 3.45, 0.08, 0xa7adae);
                     header(m, 3.53, 0.32, 0x434b51);

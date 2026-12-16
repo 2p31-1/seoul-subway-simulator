@@ -3,6 +3,8 @@
 //! Pier stations and estimated crown profile follow src/scene/dongho-truss.ts.
 use super::{ASPHALT, CONCRETE, Frame, Land, Mesh, STEEL, Vec3, axis, block, offset, strip};
 
+mod details;
+
 const PIERS: [f32; 20] = [
     25., 108., 180., 241., 301., 350., 415., 495., 575., 655., 728., 795., 843., 903., 963., 1023.,
     1084., 1165., 1204., 1264.,
@@ -34,6 +36,10 @@ pub(super) fn segment(m: &mut Mesh, land: &Land, a: Frame, b: Frame) {
     };
     for side in [-1., 1.] {
         roadway(m, a, b, side, (span.start / 5.).floor() as i32);
+        // Include one approach span at each end of the truss.
+        if (PIERS[4]..PIERS[12]).contains(&((start + end) * 0.5)) {
+            details::inspection_path(m, a, b, side);
+        }
     }
     for d in PIERS {
         if span.contains(&d) {
@@ -95,6 +101,10 @@ pub(super) fn segment(m: &mut Mesh, land: &Land, a: Frame, b: Frame) {
                 let size = if entry || exit { 0.64 } else { 0.44 };
                 let (u, v) = if j % 2 == 0 { (low, top) } else { (high, next) };
                 m.beam(u, v, size, size, orange);
+                details::gusset(m, p, u, j % 2 != 0, joint(j));
+                if exit {
+                    details::gusset(m, q, v, false, joint(j + 1));
+                }
             }
         }
     }

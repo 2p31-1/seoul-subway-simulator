@@ -45,13 +45,30 @@ target/release/seoul-metal --route Kd --station 고잔 --time 11:00 \
     --view platform --hide-hud --capture "$out/gojan.png"
 target/release/seoul-metal --route Kc --station 운길산 --offset 770 --time 11:00 \
     --view drone --hide-hud --capture "$out/yangsu.png"
+platform() {
+    target/release/seoul-metal --route "$1" --station "$2" --time 12:00 \
+        --view platform --pitch 10 --hide-hud --capture "$out/$3.png"
+}
+platform K7 728 jayang
+platform K6 648 sinnae
+platform Kp 101 maglev-t1
+platform K1 140 sindorim
+platform K2D 234-1 dorimcheon
+platform K2D 234-3 sinjeongnegeori
+platform K3 316 wondang
+target/release/seoul-metal --headless --route K1 --station 141 --time 12:00 \
+    --view drone --hide-hud --capture "$out/guro.png"
+target/release/seoul-metal --route Kf --station P134 --offset 1592 --time 12:00 \
+    --eye 48460,94,-28337 --look-at 48422,73,-28445 --fov 48 \
+    --hide-hud --capture "$out/gapyeong.png"
 # Same fixed camera as check-photo-web-metal.py; inspect both track exports.
 for direction in 1 -1; do
     target/release/seoul-metal --route K2 --station 211 --direction "$direction" \
         --time 12:00 --eye 6448,106,2140 --look-at 6515,26,2234 --fov 49 \
         --hide-hud --capture "$out/seongsu-west-$direction.png"
 done
-for scene in gojan yangsu seongsu-west-1 konkuk-sidewalk; do
+stations=(sindorim guro dorimcheon sinjeongnegeori wondang)
+for scene in gojan yangsu seongsu-west-1 konkuk-sidewalk jayang sinnae maglev-t1 gapyeong "${stations[@]}"; do
     magick "$out/$scene.png" -quality 96 "$out/$scene.jpg"
 done
 for name in oksu hangang cheongdam-night express-ato route-map; do
@@ -62,7 +79,8 @@ magick target/realism/hanyang-platform--1.png -quality 96 "$out/hanyang-outer.jp
 magick target/hanyang-photo.png -quality 96 "$out/hanyang-platform.jpg"
 files=(Kg-saloon.jpg oksu.png hangang.png cheongdam-night.png express-ato.png route-map.png freight.jpg konkuk.jpg
        hanyang-inner.jpg hanyang-outer.jpg hanyang-platform.jpg gojan.jpg yangsu.jpg
-       seongsu-west-1.jpg konkuk-sidewalk.jpg)
+       seongsu-west-1.jpg konkuk-sidewalk.jpg jayang.jpg sinnae.jpg maglev-t1.jpg gapyeong.jpg)
+files+=("${stations[@]/%/.jpg}")
 for scene in K2-flank K2-underfloor K2-saloon Ko-saloon; do
     magick "target/check/fleet/$scene.png" -quality 94 "$out/$scene.jpg"
     files+=("$scene.jpg")

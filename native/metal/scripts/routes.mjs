@@ -11,6 +11,8 @@ import {gapAt,sidingAt,outerAxis} from '../../../src/scene/way.ts'
 import {routeBarriers} from '../../../src/scene/verge.ts'
 import {outerRail} from '../../../src/scene/gyeongui.ts'
 import {sections,dangsan} from '../../../src/seoul/noise.ts'
+import {guroAprons} from '../../../src/scene/guro-station.ts'
+import {sindorimAprons} from '../../../src/scene/sindorim.ts'
 import {eastYard,seongsuRows} from '../../../src/seoul/seongsu.ts'
 const dirPath=process.argv[2]
 mkdirSync(dirPath,{recursive:true})
@@ -41,6 +43,13 @@ writeFileSync(join(dirPath,'controller.rs'),[
 const fd=openSync(join(dirPath,'tracks.bin'),'w')
 const catalog=[]
 const map=[]
+// Scenery only. Keep the native 1.61 m boarding edge (1.77 m PSD axis)
+// while using the web yard's road order, intermediate tracks and fences.
+function aprons(c,st){
+  if(!/^K1[SDG]?$/.test(c.line.code))return
+  const layout=st.stop.code==='140'?sindorimAprons:st.stop.code==='141'?guroAprons:null
+  return layout?.(c,{...st,edge:1.61}).map(({left,right,fence})=>[left,right,fence])
+}
 let offset=0
 for(const [key,[title,home]] of Object.entries(routes)){
   const base=db[key==='K9X'?'K9':key]
@@ -54,6 +63,7 @@ for(const [key,[title,home]] of Object.entries(routes)){
     }))})
     const stops=c.stations.map(s=>({
       code:s.stop.code,name:s.stop.name,d:s.d,side:c.doorSide(s),length:s.half*2,
+      aprons:aprons(c,s),
       serve:!plan.stopIndices||plan.stopIndices.includes(s.i)
     }))
     const count=Math.ceil((c.length+480)/4)+1

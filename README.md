@@ -159,11 +159,19 @@ Metal에서는 선로 가까이에서 아파트의 발코니 난간과 사무실
 
 3차로 **1~3호선 승강장 14곳**에 사진을 참고해 동대문의 벽돌 벽, 건대입구의 철골 지붕, 충무로의 아치형 천장 등을 반영했습니다. 환승역의 다른 노선 승강장에는 적용하지 않았습니다. 나머지 역은 주로 공용 형상을 씁니다. [성수역 입체교차와 건넘선](docs/seongsu-track-layout.md) · [역·구간별 구현 범위](native/metal/README.md#역과-선로-주변) · [화면 재현과 검사](native/metal/README.md#명령줄과-검사)
 
-4차로 **18곳**의 승강장을 손보고 동작대교의 아치와 양수철교의 신·구교, 자갈 선로의 침목과 잠실·뚝섬 일부 호안을 구분했습니다. [역별 실사 대조표](docs/photo-audit/index.md)의 807건은 노선과 역번호로 센 목록입니다. 외관 사진만 있거나 아직 대조하지 않은 역도 포함합니다.
+4차로 **18곳**의 승강장을 손보고 동작대교의 아치와 양수철교의 신·구교, 자갈 선로의 침목과 잠실·뚝섬 일부 호안을 구분했습니다. [역별 실사 대조표](docs/photo-audit/index.md)의 노선·역번호 807건 모두에 사진 출처가 있습니다. 외관이나 표지만 보이는 사진도 포함하므로 모든 승강장을 검증했다는 뜻은 아닙니다.
 
 | 수인분당선 고잔 | 경의중앙선 운길산 → 양수 |
 | --- | --- |
 | ![고잔역의 녹색 곡면 지붕](docs/images/seoul/metal/gojan.jpg) | ![철도 복선과 갈색 구교](docs/images/seoul/metal/yangsu.jpg) |
+
+7호선 [자양역](docs/images/seoul/metal/jayang.jpg)에서는 곡면 지붕을 받치는 격자 보와 승강장 끝 유리벽을, 6호선 [신내역](docs/images/seoul/metal/sinnae.jpg)에서는 안전문 위로 길게 이어지는 조명과 노출 덕트를 볼 수 있습니다.
+
+1호선 [신도림](docs/images/seoul/metal/sindorim.jpg)과 [구로](docs/images/seoul/metal/guro.jpg)에서는 계통과 진행 방향에 따라 열차가 서는 승강장 면이 달라집니다. 3호선 [원당](docs/images/seoul/metal/wondang.jpg)은 두 선로 위로 박공지붕이 이어집니다. 2호선 신정지선은 [도림천](docs/images/seoul/metal/dorimcheon.jpg)의 가로 방향 천장등과 [신정네거리](docs/images/seoul/metal/sinjeongnegeori.jpg)의 긴 두 줄 조명을 구분했습니다.
+
+| 인천공항 자기부상철도 인천공항1터미널 | 경춘선 가평 → 굴봉산 |
+| --- | --- |
+| ![자기부상철도 승강장의 높은 천장과 흰색 보](docs/images/seoul/metal/maglev-t1.jpg) | ![북한강을 건너는 경춘선의 청록색 아치](docs/images/seoul/metal/gapyeong.jpg) |
 
 맞은편 화물열차는 배경 교통입니다. 시각표에 따른 주변 열차 운행과 승하차는 웹판 또는 WebKit 앱에서 이용하세요.
 

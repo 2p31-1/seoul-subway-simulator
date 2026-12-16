@@ -287,6 +287,11 @@ fn waiting(route: &Route, drive: &Drive) -> [Vec<Mat4>; OUTFITS * 2] {
         };
         let rail = if i % 2 == 0 { 0. } else { f.side * f.gap };
         let x = rail + side * depth;
+        // At multi-road yards the far running road may board on its
+        // inside. Don't put the customary outside queue on another track.
+        if !stop.aprons.is_empty() && !stop.aprons.iter().any(|&[l, r, _]| l < x && x < r) {
+            continue;
+        }
         let turn = random(seed, 5) * 1.2 - 0.6;
         let forward = -side * f.r * turn.cos() + f.f * turn.sin();
         let right = f.up.cross(forward);

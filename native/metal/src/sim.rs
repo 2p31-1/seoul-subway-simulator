@@ -521,6 +521,21 @@ impl Drive {
                 self.yaw - 2.92,
                 self.pitch - 0.42,
             ),
+            // Detaching from the cab starts at this pose too. The usual
+            // 33 m setback can put the eye inside a tower beside Guro.
+            View::Drone
+                if platform
+                    && r.stops.iter().any(|s| {
+                        !s.aprons.is_empty() && (self.position as f32 - s.d).abs() <= s.length * 0.5
+                    }) =>
+            {
+                (
+                    r.sample(self.position as f32 - 32.)
+                        .at(0., 34. + self.height, 0.),
+                    self.yaw,
+                    self.pitch - 0.65,
+                )
+            }
             View::Drone => (
                 f.at(-33., 37. + self.height, -68.),
                 self.yaw + 0.42,

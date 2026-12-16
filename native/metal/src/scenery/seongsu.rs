@@ -290,8 +290,35 @@ impl Seongsu {
     }
 }
 
-/// One 5 m bay, from the outer screen doors to the inner doors. Owns the
-/// roof, light fittings and post, but not the signs or platform furniture.
+// https://commons.wikimedia.org/wiki/File:20250708_성수역_승강장.jpg
+// https://commons.wikimedia.org/wiki/File:20260501_성수역_승강장.jpg
+// As in openStation.ts, the window wall is beyond the branch road.
+fn outer_wall(m: &mut Mesh, a: Frame, b: Frame, wall: f32) {
+    strip(m, a, b, wall, wall, -1.23, -1.23, 0., 2.65, 0xb4bab1);
+    strip(
+        m,
+        a,
+        b,
+        wall,
+        wall,
+        1.42,
+        1.42,
+        0.,
+        3.24,
+        crate::mesh::GLASS | 0xb6cdc8,
+    );
+    strip(m, a, b, wall, wall, 4.66, 4.66, 0., 0.435, 0x979f9f);
+    for y in [1.42, 3.58, 4.66, 5.035] {
+        m.beam(a.at(wall, y, 0.), b.at(wall, y, 0.), 0.15, 0.11, GIRDER);
+    }
+    block(m, a, [wall, 1.93, 0.], [0.25, 6.33, 0.215], TEAL);
+    for z in [1.25, 2.5, 3.75] {
+        block(m, a, [wall, 3.04, z], [0.085, 3.24, 0.068], INOX | 0xbac0bc);
+    }
+}
+
+/// One 5 m bay per island. The common station builder owns the door
+/// headers, suspended station signs and platform furniture.
 pub(super) fn canopy(
     m: &mut Mesh,
     a: Frame,
@@ -300,24 +327,23 @@ pub(super) fn canopy(
     column: f32,
     outside: f32,
     floor: f32,
-    roof: f32,
+    standard_roof: f32,
     post: bool,
 ) {
     let s = (outside - edge).signum();
-    let header = edge + s * 0.16;
-    let crown = header + s * 3.1;
+    // Green shed section from openStation.ts. Keep the roof skin
+    // above the existing four-road crossbar (6.695 m above rail).
+    let roof = standard_roof + 1.;
+    let wall = edge - s * (1.61 + 2.65);
+    let spring = wall + s * 1.88;
+    let crown = column - s * 1.48;
     let spine = column + s * 0.85;
+    outer_wall(m, a, b, wall);
 
-    // The curved clerestory springs from the top of the PSD fascia, not
-    // from the middle of the island. Alternate heavy hoops and thin beads.
-    strip(m, a, b, header, header, 3.9, 3.9, 0., 0.34, OPAL | 0xeee4cb);
+    // Alternate heavy hoops and thin beads over the outside road.
     let arc = |f: Frame, j: usize| {
         let t = FRAC_PI_2 * j as f32 / 8.;
-        f.at(
-            header + (crown - header) * (1. - t.cos()),
-            4.24 + (roof - 4.24) * t.sin(),
-            0.,
-        )
+        f.at(spring - s * 1.88 * t.cos(), 5.095 + 1.88 * t.sin(), 0.)
     };
     for j in 0..8 {
         let (p, q) = (arc(a, j), arc(a, j + 1));
@@ -329,6 +355,23 @@ pub(super) fn canopy(
         if j == 0 || j == 5 {
             m.beam(p, u, 0.047, 0.054, GIRDER);
         }
+    }
+    strip(
+        m,
+        a,
+        b,
+        spring,
+        spring,
+        6.975,
+        6.975,
+        crown - spring,
+        roof - 6.975,
+        OPAL | 0xe6e7d1,
+    );
+    for t in [0., 0.5] {
+        let p = arc(a, 8).lerp(arc(b, 8), t);
+        let q = a.at(crown, roof, 0.).lerp(b.at(crown, roof, 0.), t);
+        m.beam(p, q, 0.14, 0.16, TEAL);
     }
 
     // Recessed green steelwork under the dark service roof.
@@ -343,6 +386,29 @@ pub(super) fn canopy(
     for t in [0., 0.25, 0.5, 0.75] {
         let across = |x| a.at(x, roof - 0.09, 0.).lerp(b.at(x, roof - 0.09, 0.), t);
         m.beam(across(crown), across(spine), 0.09, 0.17, GIRDER);
+    }
+    // Cable tray and parallel conduits above the column heads.
+    let tray = column - s * 0.46;
+    for dx in [-0.12, -0.04, 0.04, 0.12] {
+        run(m, tray + dx, roof - 0.33, 0.055, 0.06, INOX | 0x818784);
+    }
+    block(m, a, [tray, roof - 0.39, 0.], [0.4, 0.06, 0.09], 0x474c48);
+    for dx in [-0.18, 0.18] {
+        block(
+            m,
+            a,
+            [tray + dx, roof - 0.24, 0.],
+            [0.03, 0.28, 0.05],
+            0x717971,
+        );
+    }
+    // The shared hanging signs have rods at z=1.64, ending at 6.93.
+    // Run the carrier across both halves so either face can use it.
+    if !post {
+        block(m, a, [column, 6.97, 1.64], [3.68, 0.1, 0.11], GIRDER);
+        for x in [crown, spine] {
+            block(m, a, [x, 7.04, 1.64], [0.09, 0.16, 0.09], TEAL);
+        }
     }
 
     // Shallow gridded skylight towards the inner track.
@@ -378,10 +444,12 @@ pub(super) fn canopy(
     if post {
         // Stainless jacket ends below the exposed green support. The
         // narrow dark seam and scuffed kick ring break up the reflection.
-        let collar = floor + 3.22;
-        circle_column(m, a, column, floor, 0.31, collar - floor, INOX | 0xc0bdbb);
-        circle_column(m, a, column, floor, 0.32, 0.16, INOX | 0x858381);
-        circle_column(m, a, column, collar - 0.06, 0.33, 0.08, INOX | 0xd4d4ce);
+        let collar = 5.57;
+        circle_column(m, a, column, floor, 0.246, collar - floor, INOX | 0xc1c3bc);
+        circle_column(m, a, column, floor, 0.277, 0.25, INOX | 0x717a82);
+        for y in [3.63, 5.46] {
+            circle_column(m, a, column, y, 0.255, 0.083, INOX | 0x686e70);
+        }
         block(
             m,
             a,
@@ -389,7 +457,7 @@ pub(super) fn canopy(
             [0.38, roof - collar, 0.39],
             GIRDER,
         );
-        for z in [-0.296, 0.296] {
+        for z in [-0.235, 0.235] {
             block(
                 m,
                 a,
@@ -398,12 +466,68 @@ pub(super) fn canopy(
                 0x393637,
             );
         }
-        m.beam(
-            a.at(column, roof - 1.12, 0.),
-            a.at(crown, roof - 0.28, 0.),
-            0.17,
-            0.21,
-            TEAL,
+        for x in [crown, spine] {
+            m.beam(
+                a.at(column, collar, 0.),
+                a.at(x, roof - 0.28, 0.),
+                0.17,
+                0.21,
+                TEAL,
+            );
+        }
+        let pipe = column - s * 0.35;
+        circle_column(
+            m,
+            a,
+            pipe,
+            floor,
+            0.068,
+            roof - 0.36 - floor,
+            INOX | 0xb3b8b4,
         );
+        for y in [floor + 0.09, 3.63, 5.46] {
+            circle_column(m, a, pipe, y, 0.079, 0.07, INOX | 0x717779);
+            block(
+                m,
+                a,
+                [column - s * 0.27, y + 0.035, 0.],
+                [0.14, 0.05, 0.06],
+                GIRDER,
+            );
+        }
+        for side in [-1., 1.] {
+            let x = column + side * 0.54;
+            block(
+                m,
+                a,
+                [column + side * 0.36, 5.87, 0.],
+                [0.45, 0.08, 0.09],
+                GIRDER,
+            );
+            block(m, a, [x, 5.75, 0.], [0.31, 0.2, 0.31], INOX | 0x747a78);
+            block(m, a, [x, 5.64, 0.], [0.25, 0.035, 0.25], LIT | 0xfff1d7);
+
+            // Two sightlines along the island, above the central partition.
+            block(
+                m,
+                a,
+                [column, 4.21, side * 0.254],
+                [0.42, 0.61, 0.055],
+                0x087446,
+            );
+            let face = a.at(column, 4.21, side * 0.285);
+            for (text, dy) in [("211", 0.13), ("성수", -0.11)] {
+                super::inscription(
+                    m,
+                    text,
+                    face + a.up * dy,
+                    -a.r * side,
+                    a.up,
+                    0.34,
+                    0.16,
+                    0xffffff,
+                );
+            }
+        }
     }
 }

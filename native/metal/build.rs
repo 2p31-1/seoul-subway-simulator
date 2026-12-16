@@ -115,6 +115,9 @@ fn main() {
         "../../src/scene/way.ts",
         "../../src/scene/verge.ts",
         "../../src/scene/gyeongui.ts",
+        "../../src/scene/guro-yard.ts",
+        "../../src/scene/guro-station.ts",
+        "../../src/scene/sindorim.ts",
     ] {
         println!("cargo:rerun-if-changed={path}");
     }

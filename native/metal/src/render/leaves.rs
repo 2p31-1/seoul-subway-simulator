@@ -54,6 +54,54 @@ impl Leaves {
 }
 
 #[test]
+#[ignore = "set METAL_LEAF_CAPTURE_DIR for K1 platform and door captures"]
+fn metal_k1_yard_doors() {
+    use super::{Arc, Renderer, View};
+    let out = std::path::PathBuf::from(std::env::var_os("METAL_LEAF_CAPTURE_DIR").unwrap());
+    std::fs::create_dir_all(&out).unwrap();
+    let runs = Arc::new(Route::catalog());
+    let mut renderer = Renderer::new(None, 800, 450);
+    let mut checked = 0;
+    for (key, route) in runs.iter().enumerate() {
+        for (i, stop) in route
+            .stops
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| !s.aprons.is_empty())
+        {
+            let mut d = Drive::new(stop);
+            d.start_time(720);
+            d.hud = false;
+            d.view(View::Platform);
+            let frame = route.sample(d.lead(route));
+            let door = crate::coach::door_centres(&route.code)[1] * route.car_length / 20.;
+            d.capture_from(
+                frame.at(stop.side * 4.3, 2.52, door - 0.7),
+                frame.at(stop.side * 1.77, 2.37, door),
+            )
+            .unwrap();
+            for (phase, amount) in [("closed", 0.), ("start", 0.), ("open", 1.)] {
+                if phase == "start" {
+                    d.toggle_doors(route);
+                } else {
+                    d.advance(route, 0.8);
+                }
+                let file = out.join(format!(
+                    "{}-{}-{}-{phase}.png",
+                    route.code, stop.code, route.dir
+                ));
+                renderer.draw(&runs, key, &d, (key, i), Some(&file), None);
+                let scene = renderer.scene.as_ref().unwrap();
+                assert!((scene.doors.at(stop.d) - amount).abs() < 0.001);
+                assert!((scene.leaves.opening - stop.side * amount).abs() < 0.001);
+            }
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 16);
+}
+
+#[test]
 #[ignore = "set METAL_LEAF_CAPTURE_DIR for offscreen Metal captures"]
 fn metal_leaf_captures() {
     use super::{Arc, Renderer, View};
