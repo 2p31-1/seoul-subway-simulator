@@ -1,6 +1,6 @@
 //! Sari (Kd K250), looking along the platform with the PSDs on the left.
 //! https://commons.wikimedia.org/wiki/File:20200917_사리역_승강장.jpg
-use super::{Frame, Mesh, REFLECT, circle_column, level, strip};
+use super::{Frame, LIT, Mesh, REFLECT, circle_column, level, strip};
 use std::f32::consts::TAU;
 
 const GREEN: u32 = 0x39796e;
@@ -35,7 +35,7 @@ fn downpipe(m: &mut Mesh, f: Frame, x: f32, floor: f32, valley: f32) {
 }
 
 /// One five-metre side-platform bay. The shared station pass supplies the
-/// walking surface, screen doors, lights, furniture and transverse end rails.
+/// walking surface, screen doors, furniture and transverse end rails.
 pub(super) fn bay(
     m: &mut Mesh,
     a: Frame,
@@ -48,6 +48,48 @@ pub(super) fn bay(
 ) {
     let side = (outside - edge).signum();
     let valley = roof - 0.86;
+    // The perforated cable ladder runs parallel to the valley girder on the
+    // platform side. The old straight light strip cut through the curved ribs.
+    let tray = column - side * 0.63;
+    let y = valley - 0.29;
+    for dx in [-0.15, 0.15] {
+        m.beam(
+            a.at(tray + dx, y, 0.),
+            b.at(tray + dx, y, 0.),
+            0.04,
+            0.1,
+            SILVER,
+        );
+    }
+    for j in 0..16 {
+        let rung = |dx| {
+            a.at(tray + dx, y, 0.)
+                .lerp(b.at(tray + dx, y, 0.), j as f32 / 16.)
+        };
+        m.beam(rung(-0.15), rung(0.15), 0.038, 0.034, SILVER);
+    }
+    m.beam(
+        a.at(column, y, 0.),
+        a.at(tray - side * 0.19, y, 0.),
+        0.06,
+        0.06,
+        GREEN,
+    );
+    let lamp = edge + side * 1.1;
+    m.beam(
+        a.at(lamp, roof - 0.3, 0.),
+        a.at(lamp, roof - 0.62, 0.),
+        0.055,
+        0.055,
+        SILVER,
+    );
+    m.beam(
+        a.at(lamp, roof - 0.62, 0.),
+        a.at(lamp, roof - 0.62, 1.12),
+        0.28,
+        0.13,
+        LIT | 0xf4f6e9,
+    );
     let support = |m: &mut Mesh, f: Frame| {
         circle_column(m, f, column, floor, 0.23, valley - floor, GREEN);
         let collar = |i: i32, radius: f32, h| {

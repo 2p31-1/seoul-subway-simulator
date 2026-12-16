@@ -11,25 +11,33 @@ use serde::{
 use std::{collections::HashMap, fmt, io::Read, sync::OnceLock};
 
 mod airport_t1;
+mod airport_t2;
 mod anyang;
 mod bokjeong;
+mod bubal;
 mod cheongdam;
 mod dangsan;
 mod distant_city;
 mod dobong_banks;
 mod dongho;
 mod dongjak;
+mod dongjak_bridge;
 mod door_motion;
 pub(crate) use door_motion::DoorMotion;
+mod enclosed_shed;
 mod gangnam_dx;
 mod geomdan;
+mod gojan;
 mod gyeyang;
+mod han_revetment;
 mod hanyang;
 mod icheon;
+mod incheon_skylight;
 mod jamsil;
 mod jayang;
 mod k1_dongdaemun;
 mod k1_dongmyo;
+mod k1_exterior;
 mod k1_jonggak;
 mod k1_jongno3;
 mod k2_gangbyeon;
@@ -39,7 +47,9 @@ mod k2_konkuk;
 #[cfg(test)]
 mod k2_konkuk_tests;
 mod k2_seongsu_streets;
+mod k2_sindaebang_guro;
 mod k2_ttukseom;
+mod k2_west_canopy;
 mod k2_yongdap;
 mod k3_anguk;
 mod k3_chungmuro;
@@ -61,6 +71,7 @@ mod k8_lights;
 mod k8_screens;
 mod k8_tactile;
 mod kj_hoeryong_city_hall;
+mod light_rail_halls;
 mod maglev;
 mod noryangjin_market;
 mod oksu;
@@ -72,11 +83,14 @@ mod sari;
 mod seated;
 mod seobinggo;
 mod seongsu;
+mod seongsu_blocks;
 mod seonyudo;
 mod shopfronts;
 mod sinchon;
 mod solan;
 mod sorae;
+#[cfg(test)]
+mod south_tests;
 mod stop_target;
 #[cfg(test)]
 mod stream_tests;
@@ -398,6 +412,7 @@ impl Land<'_> {
     }
     fn water(&self, x: f32, z: f32) -> bool {
         anyang::water(x, z)
+            || yangsu::channel(x, z)
             || self.atlas.river.wet(x, z)
             || (self.atlas.cover(x, z) == 1 && self.atlas.river.distance(x, z) > 64.)
     }
@@ -459,6 +474,9 @@ impl Land<'_> {
         (f, distance2(p + f.f * t, x, z).sqrt())
     }
     fn ground(&self, x: f32, z: f32) -> f32 {
+        if yangsu::channel(x, z) {
+            return yangsu::POOL;
+        }
         if let Some(y) = anyang::ground(self, x, z) {
             return y;
         }
@@ -612,7 +630,7 @@ fn terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
                 {
                     let wet = land.atlas.river.wet(x, z);
                     let h = if wet { 3.55 } else { land.ground(x, z) };
-                    Vec3::new(x, h, z)
+                    han_revetment::bed(&land.atlas.river, Vec3::new(x, h, z), wet)
                 }
             })
             .collect::<Vec<_>>()
@@ -810,6 +828,15 @@ fn building_axes(yaw: f32) -> (Vec3, Vec3) {
 }
 
 fn building(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
+    building_with_clearance(m, land, row, None);
+}
+
+fn building_with_clearance(
+    m: &mut Mesh,
+    land: &Land,
+    row: &[f32; 8],
+    west: Option<&seongsu_blocks::Clearance>,
+) {
     if yeoju::hall(m, land, row) {
         return;
     }
@@ -818,11 +845,16 @@ fn building(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
     if f.tunnel && d < 40. {
         return;
     }
-    if d > 1210. || w < 2. || l < 2. || w.max(l) > 210. || d < width(f) + w.hypot(l) * 0.5 + 3. {
+    if d > 1210. || w < 2. || l < 2. || w.max(l) > 210. {
+        return;
+    }
+    if west.is_none() && d < width(f) + w.hypot(l) * 0.5 + 3. {
         return;
     }
     let seed = hash(x as i32, z as i32);
-    let h = if h > 0. {
+    let h = if west.is_some() {
+        seongsu_blocks::height(row)
+    } else if h > 0. {
         h
     } else if floors > 0. {
         floors * 3.1
@@ -833,6 +865,14 @@ fn building(m: &mut Mesh, land: &Land, row: &[f32; 8]) {
         return;
     }
     let ground = land.ground(x, z);
+    if let Some(west) = west {
+        if !west.clear(land.atlas, row, ground) {
+            return;
+        }
+        let ring = seongsu_blocks::fit(land.atlas, row);
+        seongsu_blocks::draw(m, row, &ring, ground, h);
+        return;
+    }
     let (right, fwd) = building_axes(yaw);
     let up = Vec3::Y;
     let base = Vec3::new(x, ground, z);
@@ -1293,7 +1333,7 @@ fn sidetrack(m: &mut Mesh, land: &Land, row: &[f32; 4]) {
     m.beam(a + h, a + h + Vec3::Y, 0.035, 0.035, 0x514937);
 }
 
-fn landscape(m: &mut Mesh, land: &Land) {
+fn landscape(m: &mut Mesh, land: &Land, route: &Route) {
     let mut lo = Vec3::splat(f32::MAX);
     let mut hi = Vec3::splat(f32::MIN);
     for f in &land.samples {
@@ -1316,11 +1356,23 @@ fn landscape(m: &mut Mesh, land: &Land) {
     }
     let (x0, z0) = tile(lo.x, lo.z);
     let (x1, z1) = tile(hi.x, hi.z);
+    let west = seongsu_blocks::Clearance::new(route, lo, hi);
+    if let Some(west) = &west {
+        for row in &seongsu_blocks::WORKSHOPS {
+            building_with_clearance(m, land, row, Some(west));
+        }
+    }
     for i in x0 - 5..=x1 + 5 {
         for j in z0 - 5..=z1 + 5 {
             let key = (i, j);
             if let Some(blocks) = land.atlas.buildings.get(&key) {
                 for row in blocks {
+                    if let Some(west) = &west
+                        && seongsu_blocks::contains(row.0[0], row.0[1])
+                    {
+                        building_with_clearance(m, land, &row.0, Some(west));
+                        continue;
+                    }
                     if yeouido::replaces(&row.0)
                         || land.campus.is_some() && hanyang::patch(row.0[0], row.0[1])
                     {
@@ -1348,34 +1400,40 @@ fn landscape(m: &mut Mesh, land: &Land) {
 fn track(m: &mut Mesh, a: Frame, b: Frame, track: f32, slab: bool, seed: u32) {
     let x = offset(a) * track;
     let u = offset(b) * track;
+    // Gravel texture is already warm. Bury most of the tie sides and
+    // grade the dusty centre out to lighter broken stone on the shoulder.
     let rock = shade(
-        if slab { 0xb2b2ac } else { 0xcdb9a7 },
-        0.94 + (seed % 14) as f32 * 0.01,
+        if slab { 0xb2b2ac } else { 0xbac7d9 },
+        0.96 + (seed % 9) as f32 * 0.01,
     ) | if slab { SLAB } else { BALLAST };
     let edge = if slab { 1.5 } else { 1.6 };
-    strip(
-        m,
-        a,
-        b,
-        x - edge,
-        u - edge,
-        -0.31,
-        -0.31,
-        edge * 2.,
-        0.,
-        rock,
-    );
+    let bed = if slab { -0.31 } else { -0.242 };
+    let centre = if slab {
+        rock
+    } else {
+        shade(rock, 0.82) | BALLAST
+    };
     for sign in [-1., 1.] {
+        let rim = edge * sign;
+        m.tinted_quad(
+            [
+                a.at(x, bed, 0.),
+                b.at(u, bed, 0.),
+                b.at(u + rim, bed, 0.),
+                a.at(x + rim, bed, 0.),
+            ],
+            [centre, centre, rock, rock],
+        );
         strip(
             m,
             a,
             b,
             x + edge * sign,
             u + edge * sign,
-            -0.31,
-            -0.31,
+            bed,
+            bed,
             0.49 * sign,
-            -0.34,
+            -0.65 - bed,
             rock,
         );
         let off = sign * (INNER_RAIL + RAIL_HEAD * 0.5);
@@ -1392,7 +1450,7 @@ fn track(m: &mut Mesh, a: Frame, b: Frame, track: f32, slab: bool, seed: u32) {
                 -0.147,
                 0.,
                 0.119,
-                0x7e513d,
+                0x664539,
             );
             strip(
                 m,
@@ -1404,7 +1462,7 @@ fn track(m: &mut Mesh, a: Frame, b: Frame, track: f32, slab: bool, seed: u32) {
                 -0.049,
                 0.,
                 0.049,
-                0x9d6a4e,
+                0x825847,
             );
         }
         strip(
@@ -1419,31 +1477,34 @@ fn track(m: &mut Mesh, a: Frame, b: Frame, track: f32, slab: bool, seed: u32) {
             0.,
             0x694735,
         );
-        strip(
-            m,
-            a,
-            b,
-            p - RAIL_HEAD * 0.5,
-            q - RAIL_HEAD * 0.5,
-            0.,
-            0.,
-            RAIL_HEAD,
-            0.,
-            0xccc4af | REFLECT,
-        );
+        // The polished running band stops short of the oxidised field edge.
+        let gauge = -sign * RAIL_HEAD * 0.5;
+        for (left, right, color) in [
+            (gauge, sign * 0.016, 0xc2c1bf | REFLECT),
+            (sign * 0.016, -gauge, 0x886e5e),
+        ] {
+            strip(m, a, b, p + left, q + left, 0., 0., right - left, 0., color);
+        }
     }
 }
 
+mod track_detail;
+
 fn sleeper(m: &mut Mesh, f: Frame, idx: i32, near: bool) {
-    let noise = hash(idx, 341);
-    for track in [0., offset(f)]
+    for (road, track) in [0., offset(f)]
         .into_iter()
         .take(if f.gap < 0.1 { 1 } else { 2 })
+        .enumerate()
     {
+        let noise = hash(idx, 341 + road as i32);
         let tone = shade(
-            if f.tunnel { 0x827a70 } else { 0x948477 },
+            if f.tunnel { 0x827a70 } else { 0xa39a8f },
             0.83 + (noise % 26) as f32 * 0.01,
         );
+        if near {
+            track_detail::draw(m, f, track, tone, noise);
+            continue;
+        }
         let p = |x: f32, y: f32, z: f32| f.at(track + x, y, z);
         let top = -0.167;
         m.quad(
@@ -1462,47 +1523,6 @@ fn sleeper(m: &mut Mesh, f: Frame, idx: i32, near: bool) {
                 p(1.21, top, z),
                 shade(tone, 0.75),
             );
-        }
-        if near {
-            for s in [-1., 1.] {
-                let x = s * 0.7525;
-                m.quad(
-                    p(x - 0.21, -0.159, -0.09),
-                    p(x + 0.21, -0.159, -0.09),
-                    p(x + 0.21, -0.159, 0.09),
-                    p(x - 0.21, -0.159, 0.09),
-                    0x3e342e,
-                );
-                for dir in [-1., 1.] {
-                    let u = x + dir * 0.065;
-                    m.quad(
-                        p(u, -0.144, 0.073),
-                        p(u, -0.144, -0.073),
-                        p(u + dir * 0.096, -0.092, -0.051),
-                        p(u + dir * 0.096, -0.092, 0.051),
-                        0x744735,
-                    );
-                }
-            }
-            if !f.tunnel {
-                // Sparse angular chips, varied independently of the sleeper.
-                for i in 0..7 {
-                    let n = hash(idx, i);
-                    let x = (n % 342) as f32 * 0.01 - 1.71;
-                    let z = ((n >> 9) % 20) as f32 * 0.01 + 0.19;
-                    let l = 0.035 + ((n >> 14) % 7) as f32 * 0.009;
-                    let y = -0.302 - (x.abs() - 1.6).max(0.) * 0.66;
-                    let c =
-                        [0x938a7c, 0x806c5d, 0x4c4941, 0x6a6259, 0x9b8c7c][(n >> 17) as usize % 5];
-                    m.quad(
-                        p(x - l, y, z),
-                        p(x, y + l * 0.4, z - l),
-                        p(x + l, y, z),
-                        p(x + l * 0.2, y + l * 0.14, z + l * 0.6),
-                        c,
-                    )
-                }
-            }
         }
     }
 }
@@ -1821,7 +1841,7 @@ fn overhead(
     station: bool,
     rigid: bool,
     next_rigid: bool,
-    inner: bool,
+    inner_insets: Option<[f32; 2]>,
     vaulted: bool,
 ) {
     if a.wire <= 0. || b.wire <= 0. {
@@ -1837,7 +1857,7 @@ fn overhead(
     let support = (d / 5.).round() as i32 % 8 == 0;
     let mid = offset(a) * 0.5;
     let contact = |f: Frame| f.wire;
-    let count = if inner {
+    let count = if inner_insets.is_some() {
         4
     } else if a.gap.max(b.gap) < 0.1 {
         1
@@ -1845,8 +1865,11 @@ fn overhead(
         2
     };
     for k in 0..count {
-        let x = track_axis(a, k);
-        let u = track_axis(b, k);
+        let (x, u) = match inner_insets {
+            Some([p, q]) if k == 2 => (a.side * p, b.side * q),
+            Some([p, q]) if k == 3 => (offset(a) - a.side * p, offset(b) - b.side * q),
+            _ => (track_axis(a, k), track_axis(b, k)),
+        };
         let p = a.at(x + zig(d, rigid), contact(a), 0.);
         let q = b.at(u + zig(d + 5., next_rigid), contact(b), 0.);
         m.beam(
@@ -2211,11 +2234,17 @@ fn platform_bay(route: &str, stop: &str) -> Option<PlatformBay> {
         ("K2", "213") => k2_guui::bay,
         ("K2", "214") => k2_gangbyeon::bay,
         ("K2", "215") => k2_jamsillaru::bay,
+        ("K2", "231") => k2_sindaebang_guro::bay::<false>,
+        ("K2", "232") => k2_sindaebang_guro::bay::<true>,
+        ("K2", "233") => k2_west_canopy::bay::<false>,
+        ("K2", "237") => k2_west_canopy::bay::<true>,
         ("K2S", "211-1") => k2_yongdap::bay,
         ("K3", "327") => k3_gyeongbokgung::bay,
         ("K3", "328") => k3_anguk::bay,
         ("K3", "331") => k3_chungmuro::bay,
         ("K3", "350") => k3_garak::bay,
+        ("Ke", "A11") => airport_t2::bay,
+        ("Kb", "I201" | "I202") => incheon_skylight::bay,
         _ => return None,
     })
 }
@@ -2225,6 +2254,10 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
     let screens = platform_doors::installed(route, stop);
     if screens {
         stop_target::build(m, route, stop);
+    }
+    if light_rail_halls::station(m, route, stop) {
+        // The depot has open gaps in a low rail, not sliding glass doors.
+        return route.code == "Km" && stop.serve;
     }
     if suseo::station(m, route, stop) {
         return stop.serve;
@@ -2239,9 +2272,13 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
     }
     gangnam_dx::station(m, route, stop);
     let centre = seongsu::outer(route, stop.d);
+    let exterior = k1_exterior::layout(&route.code, &stop.code);
     let detail = platform_bay(&route.code, &stop.code);
     let detailed_stop = detail.map(|_| stop.code.as_str());
+    let terminal_two = detailed_stop == Some("A11");
+    let skylight = matches!(detailed_stop, Some("I201" | "I202"));
     let konkuk = detailed_stop == Some("212");
+    let wall_posts = matches!(detailed_stop, Some("231" | "232" | "233" | "237"));
     let line1_ceiling = detail.is_some() && matches!(route.code.as_str(), "K1" | "K1S" | "K1D");
     let dongdaemun = detailed_stop == Some("128");
     let line2_canopy = detail.is_some() && matches!(route.code.as_str(), "K2" | "K2S");
@@ -2252,6 +2289,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
     let seongsu = seongsu::matches(route, stop);
     let arched = oksu || seongsu;
     let sari = route.code == "Kd" && stop.code == "K250";
+    let gojan = route.code == "Kd" && stop.code == "K253";
+    let bubal = bubal::matches(route, stop);
+    let local_canopy = sari || gojan || bubal;
     let bokjeong = route.code == "K8" && stop.code == "820";
     let line5 = matches!(route.code.as_str(), "K5" | "K5M");
     let banghwa = line5 && stop.code == "510";
@@ -2259,6 +2299,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
     let gwanghwamun = line5 && stop.code == "533";
     let line6_stop = (route.code == "K6").then_some(stop.code.as_str());
     let jangam = route.code == "K7" && stop.code == "709";
+    let shed = enclosed_shed::Shed::at(&route.code, &stop.code);
     let gasan = route.code == "K7" && stop.code == "746";
     let seoknam = route.code == "K7" && stop.code == "761";
     let open_aisle = gasan || dongdaemun || k8_aisle::matches(route, stop);
@@ -2266,9 +2307,17 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
     let door_pads = route.code == "K8" && matches!(stop.code.as_str(), "807" | "808");
     let seonyudo = matches!(route.code.as_str(), "K9" | "K9X") && stop.code == "912";
     let dongjak = route.code == "K4" && stop.code == "431";
-    let custom_fittings = arched || seonyudo || dongjak || gasan || line1_ceiling || line2_canopy;
-    let custom_lights = custom_fittings || garak;
-    let custom_supports = custom_fittings || sari || open_aisle || gyeongbokgung;
+    let custom_fittings = arched
+        || seonyudo
+        || dongjak
+        || gasan
+        || line1_ceiling
+        || line2_canopy
+        || exterior.is_some()
+        || terminal_two
+        || skylight;
+    let custom_lights = custom_fittings || garak || local_canopy;
+    let custom_supports = custom_fittings || local_canopy || open_aisle || gyeongbokgung;
     let jayang = route.code == "K7" && stop.code == "728";
     let campus = route.code == "K2" && stop.code == "209";
     if campus {
@@ -2295,9 +2344,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
     };
     let trim = if jayang { 0x327c83 } else { route.color };
     let floor = if route.car_length < 17. { 1.03 } else { 1.13 };
-    // At Seongsu each island has two boarding faces. Build two half-decks
-    // meeting at the post line; only the outer face owns the roof and seats.
-    let ends = if seongsu {
+    // Seongsu and Bubal have two islands. Each pair of half-decks meets
+    // at the post line; only the first pair of faces owns the canopies.
+    let ends = if seongsu || bubal {
         4
     } else if single {
         1
@@ -2305,6 +2354,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
         2
     };
     let face = |f: Frame, k: i32| {
+        if bubal {
+            return bubal::face(f, k);
+        }
         let side = if k == 0 || k == 3 {
             direction
         } else {
@@ -2314,6 +2366,8 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
     };
     let roof = if campus {
         6.57
+    } else if shed.is_some() {
+        enclosed_shed::BEARING
     } else if konkuk {
         // Track-spanning trusses clear the top of the 6.60 m overhead
         // crossbar (6.695 m), including the depth of their lower chords.
@@ -2331,7 +2385,8 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
         let b = seongsu::outer(route, d + 5.);
         let bay = i - start;
         let post = bay % 2 == 0 && !(oksu && (d - stop.d).abs() < 8.);
-        if !arched && !sari && !dongjak && !chungmuro && (underground || jayang || island) {
+        let shared_roof = underground || jayang || (island && exterior.is_none());
+        if !arched && !sari && !dongjak && !chungmuro && shared_roof {
             let w = width(a)
                 + if jayang {
                     2.51
@@ -2374,7 +2429,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
         }
         for k in 0..ends {
             let (edge, s) = face(a, k);
-            let deck = if seongsu {
+            let deck = if bubal {
+                bubal::HALF_DECK
+            } else if seongsu {
                 seongsu::split(a) * 0.5 - 1.61
             } else if island {
                 (a.gap * 0.5 - 1.61).max(1.18)
@@ -2386,15 +2443,22 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
             let outside = edge + s * deck;
             let outer = campus && s == -(route.dir as f32);
             let column = edge
-                + s * if seongsu {
+                + s * if seongsu || bubal {
                     deck
                 } else if island {
                     deck * 0.72
+                } else if wall_posts {
+                    // Set the shared benches against the window parapet.
+                    deck - 0.88
                 } else {
                     3.37
                 };
             if let Some(draw) = detail {
                 draw(m, a, b, edge, s, deck, floor, roof, post);
+            } else if bubal && k < 2 {
+                bubal::canopy(m, a, b, column, floor, post, i + 1 == end);
+            } else if gojan {
+                gojan::bay(m, a, b, edge, s, floor, post, i + 1 == end);
             } else if seongsu && k < 2 {
                 seongsu::canopy(m, a, b, edge, column, column + s * deck, floor, roof, post);
             } else if oksu {
@@ -2464,7 +2528,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                 0.21,
                 0xd4cfc2,
             );
-            if !island && !campus && !sari {
+            if !island && !campus && !local_canopy {
                 strip(
                     m,
                     a,
@@ -2480,6 +2544,8 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                 bar(m, 0., deck, -1.45, 0x76736e);
                 if seoknam {
                     k7_seoknam::bay(m, a, b, edge, s, deck, floor, roof, post);
+                } else if let Some(k1_exterior::Layout::Gwangmyeong) = exterior {
+                    k1_exterior::wall(m, a, b, outside, s, floor, roof);
                 } else if underground {
                     strip(
                         m,
@@ -2507,7 +2573,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                             route.color,
                         );
                     }
-                } else if !line2_canopy {
+                } else if let Some(shed) = shed {
+                    shed.bay(m, a, b, outside, s, i + 1 == end);
+                } else if !line2_canopy && !skylight {
                     let screen = if arched {
                         crate::mesh::GLASS | 0xabbaaf
                     } else {
@@ -2518,7 +2586,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                     if jayang {
                         jayang::canopy(m, a, b, column, outside, roof, post);
                     } else if jangam {
-                        k7_jangam::bay(m, a, b, edge, s, deck, floor, roof, post);
+                        k7_jangam::bay(m, a, b, edge, s, deck, roof, i + 1 == end);
                     } else if !arched && !dongjak {
                         bar(m, -0.4, deck + 0.7, roof, 0x8b9493);
                         strip(
@@ -2539,13 +2607,15 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
             if outer {
                 continue;
             }
-            if gasan {
+            if let Some(layout) = exterior {
+                layout.bay(m, route, stop, a, b, edge, s, deck, floor, bay);
+            } else if gasan {
                 k7_gasan::bay(m, a, b, edge, s, deck, floor, roof, post);
                 // Mount below the vault, clear of the stripe 54 mm off the wall.
                 if bay % 8 == 4 {
                     nameplate(m, route, stop, a, outside - s * 0.12, s, false);
                 }
-            } else if bay % 8 == 3 && deck > 2.42 {
+            } else if bay % 8 == 3 && deck > 2.42 && !(bubal && k >= 2) {
                 let x = edge + s * 1.89;
                 if dongjak {
                     dongjak::display(m, a, x);
@@ -2554,6 +2624,18 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                     // platform mirrors both the roof pitch and the hangers.
                     let (y, rods) = canopy_sign(&stop.code, deck, roof, a.gap);
                     let hangers = rods.map(|(inset, height)| (edge + s * inset, height));
+                    suspended_sign(m, route, stop, a, x, y, 1.64, hangers, false);
+                } else if local_canopy {
+                    // Hang the board from two points on the sloped roof,
+                    // rather than running equal-length rods through the skin.
+                    let (y, mounts) = if gojan {
+                        (4.98, [7.29, 6.95])
+                    } else if sari {
+                        (4.47, [6.34, 5.82])
+                    } else {
+                        (4.51, [6.36, 6.15])
+                    };
+                    let hangers = [(x - s * 1.04, mounts[0]), (x + s * 1.04, mounts[1])];
                     suspended_sign(m, route, stop, a, x, y, 1.64, hangers, false);
                 } else {
                     let y = if seonyudo { floor + 2.98 } else { 4.98 };
@@ -2615,13 +2697,17 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                     );
                 }
             }
-            if post {
-                if signed && !yeouinaru && !open_aisle {
+            if post && exterior.is_none() {
+                if signed && skylight {
+                    nameplate(m, route, stop, a, outside - s * 0.12, s, false);
+                } else if signed && !yeouinaru && !open_aisle {
                     let clearance = if detailed_stop == Some("127") {
                         0.63
                     } else if detailed_stop == Some("211-1") {
                         // Backing meets the 0.155 m half-width steel flanges.
                         0.21
+                    } else if terminal_two {
+                        airport_t2::RADIUS + 0.06
                     } else if gyeongbokgung {
                         0.50
                     } else if dongjak {
@@ -2634,17 +2720,27 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                         k6_hangangjin::RADIUS + 0.06
                     } else if bokjeong {
                         bokjeong::RADIUS + 0.06
+                    } else if gojan {
+                        // The cranked post leans away from the boarding edge.
+                        -0.11
                     } else if seonyudo {
                         0.82
                     } else {
                         0.31
+                    };
+                    // Seat the 112 mm backing against each wall post's inner face.
+                    let backing = match detailed_stop {
+                        Some("231" | "232") => outside - s * (0.28 + 0.26 + 0.056),
+                        Some("233") => outside - s * (0.24 + 0.235 + 0.056),
+                        Some("237") => outside - s * (0.24 + 0.23 + 0.056),
+                        _ => column - s * clearance,
                     };
                     nameplate(
                         m,
                         route,
                         stop,
                         a,
-                        column - s * clearance,
+                        backing,
                         s,
                         jayang || bokjeong || gyeongbokgung,
                     );
@@ -2652,6 +2748,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                 if bokjeong && bay % 8 == 2 {
                     bokjeong::bench(m, a, column, floor);
                 } else if k < 2
+                    && !bubal
                     && bay % 8 == 2
                     && deck > 3.
                     && !(oksu && (d + 2.14 - stop.d).abs() < 9.4)
@@ -2679,7 +2776,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                 continue;
             }
             if screens && !konkuk && i == start {
-                platform_doors::run(m, route, stop, k, s, floor, start..end);
+                platform_doors::run(m, route, stop, k, s, floor, start..end, |f| face(f, k).0);
             }
             // Close the screen-door run at both ends, where the driver's
             // cab sits beyond the final passenger doorway. Include the
@@ -2750,6 +2847,9 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) -> bool {
                     wall,
                 );
                 if !underground {
+                    if skylight {
+                        incheon_skylight::end_wall(m, frame, edge, s, deck, floor);
+                    }
                     let n = (deck / 1.22).ceil() as i32;
                     for j in 0..=n {
                         let x = panel + s * (deck - 0.16) * j as f32 / n as f32;
@@ -2816,6 +2916,8 @@ fn canopy_sign(stop: &str, deck: f32, roof: f32, gap: f32) -> (f32, [(f32, f32);
             "213" => roof - 0.19 * (d + 0.4),
             "214" => roof + 1.05 * (deck - d) / (deck + 1.61 + gap * 0.5),
             "215" => roof - 0.78 * d / deck,
+            "231" | "232" => k2_sindaebang_guro::pitch(roof, deck, d),
+            "233" | "237" => k2_west_canopy::pitch(roof, d),
             _ => roof,
         };
         (d, mount)
@@ -2838,6 +2940,9 @@ fn hanging_sign(m: &mut Mesh, route: &Route, s: &Stop, f: Frame, x: f32, y: f32,
         ("K1" | "K1S" | "K1D", "131") => (floor + 2.68, 1.64, floor + 3.6),
         // One third of the five-metre bay aligns with Jangam's canopy crossbar.
         ("K7", "709") => (y, 5. / 3., OUTDOOR_ROOF - k7_jangam::SIGN_DROP),
+        ("K7", "710") | ("K8", "821") => (y, 0., enclosed_shed::BEARING),
+        ("Ke", "A11") => (4.04, 1.64, airport_t2::SOFFIT),
+        ("Kb", "I201" | "I202") => (4.35, 1.64, incheon_skylight::LIGHT_RAIL),
         _ => (y, 1.64, y + 1.95),
     };
     let hangers = [(x - 1.04, mount), (x + 1.04, mount)];
@@ -2924,6 +3029,7 @@ fn landmark(m: &mut Mesh, route: &Route, s: &Stop, land: &Land) {
     icheon::landmark(m, route, s, land);
     sinchon::landmark(m, route, s, land);
     geomdan::station(m, route, s, land);
+    light_rail_halls::foundation(m, route, s, land);
     if key == "K7" && s.code == "728" {
         // Two blue concourses either side of Gangbyeonbuk-ro.
         for t in [-54., 55.] {
@@ -3400,6 +3506,7 @@ fn riverbank(m: &mut Mesh, land: &Land, cell: Cell) {
         let b = Vec3::new(u, 5.71, v);
         let length = a.distance(b);
         if !(1.2..=240.).contains(&length) {
+            han_revetment::missing(m, land, cell, a, b);
             continue;
         }
         let p = (a + b) * 0.5;
@@ -3496,6 +3603,8 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) -> Vec<usize> {
     }
     let lo = (start / 5.).floor() as i32;
     let hi = (end / 5.).ceil() as i32;
+    let bubal = route.stops.iter().find(|s| bubal::matches(route, s));
+    let envelope = |f, d| bubal.map_or(f, |stop| bubal::outer(f, stop, d));
     let mut samples = (lo..=hi)
         .step_by(4)
         .filter(|i| {
@@ -3504,7 +3613,10 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) -> Vec<usize> {
                 .as_ref()
                 .is_none_or(|y| y.bay(*i as f32 * 5.).is_none())
         })
-        .map(|i| seongsu::outer(route, i as f32 * 5.))
+        .map(|i| {
+            let d = i as f32 * 5.;
+            envelope(seongsu::outer(route, d), d)
+        })
         .collect::<Vec<_>>();
     let junctions = route.seongsu.iter().chain(route.east_yard.iter());
     for junction in junctions.clone() {
@@ -3531,7 +3643,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) -> Vec<usize> {
         land.campus = Some(hanyang::Hill::new(|x, z| land.coarse_ground(x, z)));
     }
     if surface {
-        landscape(m, &land);
+        landscape(m, &land, route);
         kj_hoeryong_city_hall::build(m, route, &land, start, end);
         noryangjin_market::build(m, route, &land);
         ttukseom::build(m, &land);
@@ -3592,6 +3704,11 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) -> Vec<usize> {
         adjacent_bridges(m, route, north, start, end)
     }
     let upper_deck = yeongjong::lower_decks(m, route, start, end);
+    let dongjak = dongjak_bridge::draw(m, route, &land, start, end);
+    let ungilsan = route
+        .stops
+        .iter()
+        .find(|s| code == "Kc" && s.code == "K129");
     let mut raised = false;
     for i in lo..hi {
         let d = i as f32 * 5.;
@@ -3605,6 +3722,8 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) -> Vec<usize> {
         }
         let a = sample(d);
         let b = sample(d + 5.);
+        let (outer_a, outer_b) = (envelope(a, d), envelope(b, d + 5.));
+        let passing = outer_a.gap > a.gap || outer_b.gap > b.gap;
         let inner = near_split(d + 2.5) && (seongsu::split(a) > 0. || seongsu::split(b) > 0.);
         let throat = land.campus.is_some()
             && (1000.0..1038.).contains(&a.p.z)
@@ -3619,16 +3738,19 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) -> Vec<usize> {
         let hangang = (0.0..1111.0).contains(&river_crossing);
         let jamsil = jamsil::contains(code, a, b);
         let dongho = !platform && dongho::contains(code, a, b);
+        let on_dongjak = dongjak.contains(&(d + 2.5));
         let dangsan = !indoor && !platform && dangsan::draw(m, route, d, a, b, &land);
         let covered = cheongdam.is_some() || upper_deck.contains(&(d + 2.5));
         let anyang = anyang::contains(code, a, b);
-        let crossing = covered || hangang || jamsil || dongho || dangsan || anyang;
+        let yangsu = ungilsan.is_some_and(|stop| yangsu::segment(m, route, stop.d, d, a, b, &land));
+        let crossing =
+            covered || hangang || jamsil || dongho || on_dongjak || dangsan || anyang || yangsu;
         let viaduct = !indoor && surface && (land.raised(a) || crossing);
         let river = viaduct && land.wet(a);
         if !dangsan {
-            base(m, a, b, viaduct || indoor, platform || indoor);
+            base(m, outer_a, outer_b, viaduct || indoor, platform || indoor);
         }
-        if !indoor && !b.tunnel && !viaduct && !platform && a.gap.max(b.gap) < 6. {
+        if !passing && !indoor && !b.tunnel && !viaduct && !platform && a.gap.max(b.gap) < 6. {
             verge(m, a, b, &land);
         }
         if code == "Kp" {
@@ -3645,15 +3767,18 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) -> Vec<usize> {
                 let (a, b) = (seongsu::inner(a), seongsu::inner(b));
                 track(m, a, b, 0., indoor, hash(i, 3));
                 track(m, a, b, 1., indoor, hash(i, 4));
+            } else if passing {
+                track(m, outer_a, outer_b, 0., indoor, hash(i, 3));
+                track(m, outer_a, outer_b, 1., indoor, hash(i, 4));
             }
         }
         if viaduct && dongho {
             dongho::segment(m, &land, a, b);
-        } else if viaduct && !dangsan {
+        } else if viaduct && !dangsan && !on_dongjak && !yangsu {
             if let Some(stop) = cheongdam {
                 cheongdam::segment(m, &land, route, stop, d, a, b);
             } else if (!raised || i.rem_euclid(8) == 0) && !samdong::clear_span(a) {
-                pier(m, &land, a, river, platform)
+                pier(m, &land, outer_a, river, platform && !passing)
             }
             if jamsil {
                 jamsil::bridge(m, a, b, i)
@@ -3674,7 +3799,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) -> Vec<usize> {
             tunnel(m, a, b, i, round, portal)
         }
         if !indoor && !river && !crossing && !platform {
-            screen(m, &land, a, b, i)
+            screen(m, &land, outer_a, outer_b, i)
         }
         if !indoor
             && !platform
@@ -3692,16 +3817,24 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) -> Vec<usize> {
         if a.wire <= 0. || matches!(code, "Kb" | "Kj" | "KjD" | "Kk" | "Kl" | "Km" | "Kn") {
             third_rail(m, a, b, i)
         } else {
+            // One portal spans all four roads, including the approach tapers.
+            let insets = if passing {
+                Some([(outer_a.gap - a.gap) * 0.5, (outer_b.gap - b.gap) * 0.5])
+            } else if inner {
+                Some([seongsu::split(a), seongsu::split(b)])
+            } else {
+                None
+            };
             overhead(
                 m,
-                a,
-                b,
+                outer_a,
+                outer_b,
                 d,
                 indoor || covered,
                 platform,
                 rigid(a, d),
                 rigid(b, d + 5.),
-                inner,
+                insets,
                 code == "K3" && station.is_some_and(|s| s.code == "331"),
             )
         }
@@ -3718,6 +3851,10 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) -> Vec<usize> {
         let f = seongsu::outer(route, d);
         let near = (d - focus).abs() < 360.;
         sleeper(m, f, i, near);
+        let outer = envelope(f, d);
+        if outer.gap - f.gap > 4.96 {
+            sleeper(m, outer, i, near);
+        }
         if near_split(d) && seongsu::split(f) > 2.48 {
             sleeper(m, seongsu::inner(f), i, near);
         }
@@ -3754,9 +3891,13 @@ mod tests {
         for route in Route::catalog() {
             let expected: &[&str] = match route.code.as_str() {
                 "K1" | "K1S" | "K1D" => &["127", "128", "130", "131"],
-                "K2" => &["210", "212", "213", "214", "215"],
+                "K2" => &[
+                    "210", "212", "213", "214", "215", "231", "232", "233", "237",
+                ],
                 "K2S" => &["211-1"],
                 "K3" => &["327", "328", "331", "350"],
+                "Ke" => &["A11"],
+                "Kb" => &["I201", "I202"],
                 _ => &[],
             };
             let mut found = 0;
@@ -3766,17 +3907,20 @@ mod tests {
                 }
                 assert!(expected.contains(&stop.code.as_str()));
                 let frame = route.sample(stop.d);
-                assert_eq!(frame.tunnel, !matches!(route.code.as_str(), "K2" | "K2S"));
+                assert_eq!(
+                    frame.tunnel,
+                    !matches!(route.code.as_str(), "K2" | "K2S" | "Kb")
+                );
                 assert_eq!(
                     frame.gap >= 6. && stop.side == frame.side,
-                    matches!(stop.code.as_str(), "327" | "328" | "331")
+                    matches!(stop.code.as_str(), "327" | "328" | "331" | "A11")
                 );
                 found += 1;
             }
             assert_eq!(found, expected.len(), "{} {}", route.code, route.dir);
             count += found;
         }
-        assert_eq!(count, 2 * (3 * 4 + 6 + 4));
+        assert_eq!(count, 2 * (3 * 4 + 10 + 4 + 1 + 2));
     }
 
     #[test]

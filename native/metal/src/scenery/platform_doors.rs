@@ -2,12 +2,11 @@
 //! not a five-metre canopy grid. See station.ts and openStation.stationDoors.
 use super::{
     Frame, LIT, Mesh, Route, Stop, block, bokjeong, k5_glass, k8_screens, seongsu, seonyudo, strip,
-    track_axis,
 };
 use crate::mesh::GLASS;
 use std::ops::Range;
 
-const LEAF: f32 = 0.98;
+pub(super) const LEAF: f32 = 0.98;
 const SEAL: u32 = 0x242b2e;
 pub(super) const GATE: f32 = 0.68;
 
@@ -85,6 +84,7 @@ pub(super) fn run(
     side: f32,
     floor: f32,
     bays: Range<i32>,
+    edge: impl Fn(Frame) -> f32,
 ) {
     let key = (route.code.as_str(), stop.code.as_str());
     let (glass, band) = k8_screens::materials(key.0, key.1);
@@ -103,7 +103,7 @@ pub(super) fn run(
     let frame = |d| {
         let f = seongsu::outer(route, d);
         Frame {
-            p: f.at(track_axis(f, road) + side * 1.77, 0., 0.),
+            p: f.at(edge(f) + side * 0.16, 0., 0.),
             ..f
         }
     };
@@ -261,7 +261,7 @@ pub(super) fn run(
     fixed(m, cursor, bays.end as f32 * 5. - GATE);
 }
 
-fn leaf(
+pub(super) fn leaf(
     m: &mut Mesh,
     f: Frame,
     side: f32,

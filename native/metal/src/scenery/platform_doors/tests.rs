@@ -30,7 +30,7 @@ fn station_builds_pairs_on_every_boarding_face_in_both_directions() {
             let faces = match (route.code.as_str(), stop.code.as_str()) {
                 ("K1G", "P144-1") | ("K9X", "912" | "916" | "924" | "928" | "931") => 0,
                 ("K7", "709") => 1,
-                ("K2" | "K2S", "211") => 4,
+                ("K2" | "K2S", "211") | ("Kh", "K418") => 4,
                 ("K2", "213")
                 | ("K3", "327")
                 | ("K5", "547")
@@ -65,7 +65,7 @@ fn station_builds_pairs_on_every_boarding_face_in_both_directions() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 2 * (6 + 1 + 2 + 6));
+    assert_eq!(checked, 2 * (6 + 1 + 3 + 6));
 }
 
 #[test]
@@ -86,6 +86,7 @@ fn active_pair_slides_without_fixed_glass_across_the_opening() {
                     if road == 0 { 1. } else { -1. },
                     1.13,
                     start..start + 42,
+                    |f| super::super::track_axis(f, road) + if road == 0 { 1.61 } else { -1.61 },
                 );
                 if road == 0 {
                     leaves(&mut m, &route, stop, opening);
@@ -234,16 +235,24 @@ fn metal_platform_cycle() {
             "Ka" => &["I110"],
             "Ke" => &["A10"],
             "KoS" => &["X108"],
+            "Kh" => &["K418"],
+            "Km" => &["G100"],
             _ => continue,
         };
         for &code in codes {
             let index = route.stops.iter().position(|s| s.code == code).unwrap();
             let stop = &route.stops[index];
-            let f = route.sample(positions(route, stop).nth(13).unwrap());
+            let door = positions(route, stop)
+                .nth(13)
+                .unwrap_or_else(|| positions(route, stop).next().unwrap());
+            let f = route.sample(door);
             let mut drive = Drive::new(stop);
             drive.view(View::Platform);
             drive
-                .capture_from(f.at(4.1, 2.65, -1.6), f.at(1.75, 2.42, 0.))
+                .capture_from(
+                    f.at(stop.side * 4.1, 2.65, -1.6),
+                    f.at(stop.side * 1.75, 2.42, 0.),
+                )
                 .unwrap();
             drive.hud = false;
             drive.start_time(720);
