@@ -11,9 +11,10 @@ expected = {(route[:2], code): name for route, data in routes.items()
             for code, name, *_ in data["stops"]}
 rows = Counter()
 linked = set()
-for path in sorted(here.glob("*.md")):
-    if path.name in {"index.md", "k1-platform-evidence.md"}:
-        continue
+# Supplements may repeat station tables; only the eight primary audits count.
+for filename in ("airport.md", "k1.md", "k2.md", "k34.md", "k58.md",
+                 "light-rail.md", "northeast.md", "south.md"):
+    path = here / filename
     route = None
     count = photos = 0
     for i, text in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
