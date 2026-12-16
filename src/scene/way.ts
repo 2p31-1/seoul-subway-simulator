@@ -1,4 +1,6 @@
 import {gayangSiding,gayangGap} from './gayang.ts'
+import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
+import {junctionTracks} from './seongsu.ts'
 import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
 import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
 import {yongsanFlyover} from './yongsan-flyover.ts'
@@ -54,6 +56,10 @@ const metroDeck=(c:Course,d:number)=>/^K[2347]$/.test(c.line.code)&&spans(c).som
 function splitAt(c:Course,d:number){
   const s=c.nearest(d)
   if(!s.siding)return 0
+  if(s.stop.code==='211'){
+    const w=west(c,s.d,d)
+    return w>150||w< -155?0:1
+  }
   // The east end of Guil has four independent roads up to Guro's
   // junction. Their projected crossing is on two levels, not a turnout.
   // Keep the pairs separate for both sleeper sizing and switch placement.
@@ -78,6 +84,7 @@ export function sidingAt(c:Course,d:number){
   const crossover=gaebongAt(c,d)
   if(crossover)return crossover.siding(d)
   const s=c.nearest(d)
+  if(s.stop.code==='211'&&s.siding)return (s.siding==='inner'?-1:1)*islandPitch*splitAt(c,d)
   // The Jungnang platform tracks are about 14.5 m apart across the two
   // mains. Their separation contracts again on the Sangbong approach.
   const width=s.stop.code==='K119'?4.95-.8*smoothstep(105,165,(d-s.d)*c.dir):4.15
@@ -710,6 +717,11 @@ function trackSpan(b:Batch,a:number,z:number){
     if(buffer.face>=a&&buffer.face<z)endOfTrack(b,buffer,gapAt(c,buffer.face))
   }
   const split:number[]=[a,z]
+  const junctions=[seongsuCell(c,a,z),yardCell(c,a,z)]
+  for(const junction of junctions)if(junction){
+    for(const d of [junction.start,junction.end])if(d>a&&d<z)split.push(d)
+    junctionTracks(b,junction,a,z)
+  }
   for(const d of saetgangCuts(c)){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)saetgangPortal(b,d)
@@ -778,6 +790,7 @@ function trackSpan(b:Batch,a:number,z:number){
     // Keep short nonzero spans where a cell cut nearly coincides with a
     // portal or platform. Batch.sweep drops only sub-0.1 mm pieces.
     if(end-start<=.0001)continue
+    if(junctions.some(j=>j&&(mid-j.start)*j.sign>0&&((mid-j.end)*j.sign<0||'links' in j&&j.branch)))continue
     const st=c.nearest(mid),inPlatform=Math.abs(st.d-mid)<platformReach(c,st,mid-st.d)
     // The surveyed tunnel zone begins about 13 m beyond the platform.
     // The short throat is already under the campus, not an open viaduct.

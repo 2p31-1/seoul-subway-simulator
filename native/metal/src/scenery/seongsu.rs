@@ -2,6 +2,8 @@
 //! Two islands flank a pair of inner tracks.
 
 use super::{Frame, LIT, Mesh, Route, Stop, block, circle_column, level, strip};
+use crate::route::Seongsu;
+use glam::Vec3;
 use std::f32::consts::FRAC_PI_2;
 
 // Station materials in scene.wgsl: weathered reflective metal and dusty
@@ -15,9 +17,21 @@ pub(super) fn matches(route: &Route, stop: &Stop) -> bool {
     matches!(route.code.as_str(), "K2" | "K2S") && stop.code == "211"
 }
 
-// way.ts gapAt = base + 2 * sidingAt. Recover the split from each
-// exported sample so both inner lines merge back onto the running rails.
+// The export carries the width across the outer roads. K2 actually runs
+// on the central pair; translate scenery only, not the cab or the train.
 const BASE: f32 = 3.86;
+pub(super) fn outer(route: &Route, d: f32) -> Frame {
+    let mut f = route.sample(d);
+    if route.code == "K2"
+        && route
+            .seongsu
+            .as_ref()
+            .is_some_and(|j| (d - j.start).abs() < 430.)
+    {
+        f.p = f.at(-f.side * split(f), 0., 0.);
+    }
+    f
+}
 pub(super) fn split(f: Frame) -> f32 {
     ((f.gap - BASE) * 0.5).max(0.)
 }
@@ -38,21 +52,223 @@ fn islands_and_approaches_fit_both_services() {
             continue;
         };
         runs += 1;
-        let centre = route.sample(stop.d);
-        assert!((split(centre) - 3.22 - 9.01).abs() < 0.01);
-        for side in [-1., 1.] {
-            let end = route.sample(stop.d + side * (stop.length * 0.5 + 175.));
-            assert_eq!(split(end), 0.);
-            for f in [centre, end] {
-                for k in 0..2 {
-                    let track = inner(f).at(super::track_axis(inner(f), k), 0., 0.);
-                    let face = f.at(super::track_axis(f, k + 2), 0., 0.);
-                    assert!(track.distance(face) < 0.002);
+        let centre = outer(&route, stop.d);
+        assert!((split(centre) - 8.4).abs() < 0.01);
+        let running = if route.code == "K2" {
+            inner(centre)
+        } else {
+            centre
+        };
+        assert!(running.p.distance(route.sample(stop.d).p) < 0.002);
+        let j = route.seongsu.as_ref().unwrap();
+        let east = route.east_yard.as_ref().unwrap();
+        assert_eq!(east.links.len(), 6);
+        for ((first, path), (from, to)) in
+            east.links
+                .iter()
+                .zip([(1, 2), (2, 1), (0, 1), (1, 0), (2, 3), (3, 2)])
+        {
+            let last = first + path.len() - 1;
+            assert_eq!(Vec3::from_slice(&path[0]), east.road(*first, from).p);
+            assert_eq!(
+                Vec3::from_slice(path.last().unwrap()),
+                east.road(last, to).p
+            );
+            assert!(path.iter().all(|p| (p[1] - 24.7).abs() < 0.01));
+        }
+        let buffers = east.buffers.unwrap();
+        if route.code == "K2S" {
+            assert!(east.rows.len() > buffers + 100);
+        }
+        for i in 0..east.rows.len() {
+            for k in if i > buffers { 1..2 } else { 0..3 } {
+                assert!(east.road(i, k).p.distance(east.road(i, k + 1).p) > 3.8);
+            }
+            if route.code == "K2" {
+                let d = east.start + east.sign * i as f32 * 5.;
+                let main = if route.dir == 1 { 1 } else { 2 };
+                assert!(east.road(i, main).p.distance(route.sample(d).p) < 0.04);
+            }
+        }
+        let own = match (route.code.as_str(), route.dir) {
+            ("K2S", -1) => 0,
+            ("K2", 1) => 1,
+            ("K2", -1) => 2,
+            ("K2S", 1) => 3,
+            _ => unreachable!(),
+        };
+        let throat = outer(&route, j.start);
+        for (k, road) in if own < 2 { [0, 3, 1, 2] } else { [3, 0, 2, 1] }
+            .into_iter()
+            .enumerate()
+        {
+            let face = throat.at(super::track_axis(throat, k as i32), 0., 0.);
+            assert!(face.distance(j.road(0, road).p) < 0.04);
+        }
+        for i in 0..j.rows.len() {
+            let d = j.start + j.sign * i as f32 * 5.;
+            assert!(j.road(i, own).p.distance(route.sample(d).p) < 0.04);
+            for k in [1, 2] {
+                let delta = j.road(i, k).p - j.road(i, 0).p;
+                if delta.x.hypot(delta.z) < 3. {
+                    assert!(delta.y > 8.5);
                 }
             }
         }
     }
     assert_eq!(runs, 4);
+}
+
+impl Seongsu {
+    pub(super) fn bay(&self, d: f32) -> Option<usize> {
+        let i = ((d - self.start) * self.sign / 5.).floor();
+        (i >= 0. && i < (self.rows.len() - 1) as f32).then_some(i as usize)
+    }
+    fn road(&self, i: usize, k: usize) -> Frame {
+        let [x, y, z, roll] = self.rows[i][k];
+        let a = self.rows[i.saturating_sub(1)][k];
+        let end = if k == 0 || k == 3 {
+            self.buffers.unwrap_or(self.rows.len() - 1)
+        } else {
+            self.rows.len() - 1
+        };
+        let b = self.rows[(i + 1).min(end)][k];
+        let f = Vec3::new(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+        let level = f.cross(Vec3::Y).normalize();
+        let r = level * roll.cos() + level.cross(f) * roll.sin();
+        Frame {
+            p: Vec3::new(x, y, z),
+            f,
+            r,
+            up: r.cross(f),
+            tunnel: false,
+            gap: 0.,
+            side: -1.,
+            wire: 5.5,
+            limit: 80.,
+            grade: f.y,
+        }
+    }
+    pub(super) fn clearance(&self, samples: &mut Vec<Frame>, start: f32, end: f32) {
+        for i in (0..self.rows.len()).step_by(2) {
+            let d = self.start + self.sign * i as f32 * 5.;
+            if d >= start - 10. && d <= end + 10. {
+                for k in if self.buffers.is_some_and(|b| i > b) {
+                    1..3
+                } else {
+                    0..4
+                } {
+                    samples.push(self.road(i, k))
+                }
+            }
+        }
+    }
+    pub(super) fn draw(&self, m: &mut Mesh, land: &super::Land, i: usize) {
+        let yard = !self.links.is_empty();
+        if yard {
+            for (first, path) in &self.links {
+                if i < *first || i + 1 >= first + path.len() {
+                    continue;
+                }
+                let p = Vec3::from_slice(&path[i - first]);
+                let q = Vec3::from_slice(&path[i + 1 - first]);
+                let right = (q - p).cross(Vec3::Y).normalize();
+                for n in 0..8 {
+                    let tie = p.lerp(q, n as f32 / 8.) - Vec3::Y * 0.22;
+                    m.beam(tie - right * 1.24, tie + right * 1.24, 0.24, 0.14, 0x938c81);
+                }
+                for r in [-0.751, 0.751] {
+                    let offset = right * r;
+                    let web = offset - Vec3::Y * 0.07;
+                    m.beam(p + web, q + web, 0.055, 0.14, 0x76543c);
+                    let head = offset - Vec3::Y * 0.01;
+                    m.beam(p + head, q + head, 0.067, 0.024, 0xcdc6b9);
+                }
+                m.beam(p + Vec3::Y * 5.5, q + Vec3::Y * 5.5, 0.036, 0.036, 0x70523d);
+            }
+        }
+        let extension = self.buffers.is_some_and(|n| i >= n);
+        let (left, right) = if extension { (1, 2) } else { (0, 3) };
+        for k in left..=right {
+            let a = self.road(i, k);
+            let b = self.road(i + 1, k);
+            let edge = if (k < 2) != yard { -2.32 } else { 2.32 };
+            if !yard {
+                super::base(m, a, b, true, true);
+            } else if k == left {
+                let span = |j| {
+                    let mut f = self.road(j, left);
+                    f.gap = f.p.distance(self.road(j, right).p);
+                    f
+                };
+                super::base(m, span(i), span(i + 1), true, true);
+            }
+            super::track(m, a, b, 0., false, super::hash(i as i32, k as i32));
+            let count = (a.p.distance(b.p) / super::TIE_PITCH).round() as i32;
+            for j in 0..count {
+                let f = Frame {
+                    p: a.p.lerp(b.p, j as f32 / count as f32),
+                    ..a
+                };
+                super::sleeper(m, f, j, true);
+            }
+            for h in [5.5, 6.26] {
+                m.beam(a.at(0., h, 0.), b.at(0., h, 0.), 0.036, 0.036, 0x70523d);
+            }
+            m.beam(a.at(0., 5.5, 0.), a.at(0., 6.26, 0.), 0.03, 0.03, 0x70523d);
+            if yard && !extension && (k == 1 || k == 2) {
+                continue;
+            }
+            if self.buffers == Some(i + 1) {
+                super::buffer_stop(m, a)
+            }
+            strip(m, a, b, edge, edge, -0.65, -0.65, 0., 0.9, 0x98968b);
+            m.beam(
+                a.at(edge, 0.93, 0.),
+                b.at(edge, 0.93, 0.),
+                0.08,
+                0.08,
+                super::STEEL,
+            );
+            m.beam(
+                a.at(edge, 0.24, 0.),
+                a.at(edge, 0.93, 0.),
+                0.08,
+                0.08,
+                super::STEEL,
+            );
+            if !i.is_multiple_of(6) {
+                continue;
+            }
+            block(m, a, [edge, 3., 0.], [0.22, 7.4, 0.22], super::STEEL);
+            block(m, a, [edge * 0.5, 6.5, 0.], [2.55, 0.18, 0.2], super::STEEL);
+            block(m, a, [0., 6.38, 0.], [0.12, 0.26, 0.12], 0x454341);
+            if yard && k == left {
+                let other = self.road(i, right);
+                m.beam(
+                    a.at(edge, 6.65, 0.),
+                    other.at(-edge, 6.65, 0.),
+                    0.2,
+                    0.26,
+                    super::STEEL,
+                );
+                m.beam(
+                    a.at(0., -1.9, 0.),
+                    other.at(0., -1.9, 0.),
+                    2.,
+                    0.96,
+                    0xada99f,
+                );
+            }
+            if !yard && (k == 1 || k == 2) && (54..=66).contains(&i) {
+                continue;
+            }
+            let top = a.at(0., -1.85, 0.);
+            let bottom = top.with_y(land.ground(top.x, top.z) - 1.);
+            m.beam(top, bottom, 1.72, 1.72, 0x97958e);
+            block(m, a, [0., -1.9, 0.], [4.64, 0.96, 2.], 0xada99f);
+        }
+    }
 }
 
 /// One 5 m bay, from the outer screen doors to the inner doors. Owns the

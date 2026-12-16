@@ -3,7 +3,8 @@
 //! Exterior: https://m.blog.naver.com/valiant_story/220279236067 (2015)
 //! Cross-track and along the shed: https://riudonhee.tistory.com/1759 (2014)
 use super::{
-    Frame, LIT, Mesh, REFLECT, Route, Stop, TILE, axis, block, circle_column, offset, strip,
+    Frame, LIT, Land, Mesh, REFLECT, Route, Stop, TILE, Vec3, axis, block, circle_column, offset,
+    strip,
 };
 use crate::mesh::GLASS;
 
@@ -12,6 +13,78 @@ const RIM: u32 = REFLECT | 0xd2d3d2;
 const STREET_DROP: f32 = 12.;
 const ALONG: f32 = 260.;
 const ACROSS: f32 = 128.;
+
+// The two one-way links flank a third, two-way link under the hall.
+// Keep all six lanes and their mapped axes. The nominal 7 m pavements
+// overlap in places; model 3 m lanes here to leave room for wall piers.
+pub(super) fn achasan(row: &mut [f32; 16]) {
+    if (7974. ..=8171.).contains(&row[0])
+        && (2805. ..=2892.).contains(&row[1])
+        && matches!(row[9] as i32, 7942 | 3694 | 5492)
+        && row[4] == 7.
+    {
+        row[4] = 6.;
+    }
+}
+
+// Seoul Institute, February 2020: https://data.si.re.kr/photo/06f00510dc30000
+// shows protected, striped supports at the intersection. Locations below
+// are model fits, not measured pier coordinates: bisect the seoul-streets
+// axes normal to the track. At the ends, step past the diagonal connectors
+// into the single island between 5090/4437 and 6791/1381 respectively.
+pub(super) fn pier(m: &mut Mesh, land: &Land, f: Frame, p: Vec3) -> bool {
+    if !(7960. ..8180.).contains(&p.x) || !(2790. ..2895.).contains(&p.z) {
+        return false;
+    }
+    // Match the same 40 m grid from either running track. Do not add
+    // a duplicate bent at an arbitrary streaming chunk boundary.
+    let bents: [(f32, &[(f32, f32)]); 6] = [
+        (7979., &[(7969.53, 2800.87)]),
+        (8016., &[(8025.86, 2820.80), (8023.06, 2827.47)]),
+        (8053., &[(8054.80, 2833.14), (8052.01, 2839.78)]),
+        (8090., &[(8091.57, 2849.21), (8088.87, 2855.64)]),
+        (8127., &[(8125.55, 2863.53), (8122.82, 2870.05)]),
+        (8164., &[(8172.05, 2887.28)]),
+    ];
+    let Some((_, seats)) = bents.into_iter().find(|(grid, _)| (p.x - grid).abs() < 2.) else {
+        return true;
+    };
+    let (x, z) = seats[0];
+    let shift = (Vec3::new(x, p.y, z) - p).dot(f.f);
+    let width = if seats.len() == 1 { 1.8 } else { 0.54 };
+    let cap = if x > 8160. { 10. } else { 19.4 };
+    block(
+        m,
+        f,
+        [offset(f) * 0.5, -2.04, shift],
+        [cap, 1.21, 3.],
+        0x96948b,
+    );
+    for &(x, z) in seats {
+        let ground = land.ground(x, z);
+        let top = p.y - 2.34;
+        let base = ground - 1.;
+        m.cuboid(
+            Vec3::new(x, (top + base) * 0.5, z),
+            f.r,
+            f.up,
+            f.f,
+            Vec3::new(width, top - base, 2.6),
+            0xada89c,
+        );
+        for i in 0..4 {
+            m.cuboid(
+                Vec3::new(x, ground + 0.36 + i as f32 * 0.23, z),
+                f.r,
+                f.up,
+                f.f,
+                Vec3::new(width + 0.02, 0.23, 2.62),
+                if i % 2 == 0 { 0x353431 } else { 0xe6b13c },
+            );
+        }
+    }
+    true
+}
 
 pub(super) fn foundation(site: Frame, base: super::Vec3, radius: f32) -> f32 {
     let local = base - axis(site);

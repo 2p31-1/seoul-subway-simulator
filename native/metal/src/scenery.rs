@@ -32,6 +32,8 @@ mod k2_gangbyeon;
 mod k2_guui;
 mod k2_jamsillaru;
 mod k2_konkuk;
+#[cfg(test)]
+mod k2_konkuk_tests;
 mod k2_ttukseom;
 mod k2_yongdap;
 mod k3_anguk;
@@ -939,6 +941,9 @@ fn road(m: &mut Mesh, land: &Land, row: &[f32; 16]) {
     if boulevard {
         hanyang::road(&mut row);
     }
+    if land.konkuk.is_some() {
+        k2_konkuk::achasan(&mut row);
+    }
     let [
         x,
         z,
@@ -1590,6 +1595,9 @@ fn base(m: &mut Mesh, a: Frame, b: Frame, raised: bool, station: bool) {
 
 fn pier(m: &mut Mesh, land: &Land, f: Frame, river: bool, station: bool) {
     let p = axis(f);
+    if land.konkuk.is_some() && k2_konkuk::pier(m, land, f, p) {
+        return;
+    }
     let foot = land.ground(p.x, p.z).min(p.y - 3.3) - 1.1;
     let h = p.y - foot;
     let width = if station { 19.4 } else { 2. * width(f) };
@@ -2163,7 +2171,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
         return;
     }
     gangnam_dx::station(m, route, stop);
-    let centre = route.sample(stop.d);
+    let centre = seongsu::outer(route, stop.d);
     let detail = platform_bay(&route.code, &stop.code);
     let detailed_stop = detail.map(|_| stop.code.as_str());
     let konkuk = detailed_stop == Some("212");
@@ -2205,7 +2213,13 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
     let end = ((stop.d + stop.length * 0.5) / 5.).round() as i32;
     let single = centre.gap < 2.;
     let island = stop.side == centre.side && centre.gap >= 6.;
-    let direction = platform_side(centre, stop);
+    let direction = if island || seongsu {
+        centre.side
+    } else if single {
+        stop.side
+    } else {
+        -centre.side
+    };
     let wall = if jayang {
         0x8bcbb6
     } else if underground {
@@ -2247,8 +2261,8 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
     };
     for i in start..end {
         let d = i as f32 * 5.;
-        let a = route.sample(d);
-        let b = route.sample(d + 5.);
+        let a = seongsu::outer(route, d);
+        let b = seongsu::outer(route, d + 5.);
         let bay = i - start;
         let post = bay % 2 == 0 && !(oksu && (d - stop.d).abs() < 8.);
         if !arched && !sari && !dongjak && !chungmuro && (underground || jayang || island) {
@@ -2770,7 +2784,7 @@ fn station(m: &mut Mesh, route: &Route, stop: &Stop) {
         for &z in doors {
             let d =
                 stop.d + route.car_length * (car as f32 - (route.cars - 1) as f32 * 0.5 + z / 20.);
-            let f = route.sample(d);
+            let f = seongsu::outer(route, d);
             for k in 0..ends {
                 let (edge, side) = face(f, k);
                 if campus && side == -(route.dir as f32) {
@@ -3483,12 +3497,37 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
     if !start.is_finite() || !end.is_finite() || end <= start {
         return;
     }
+    // Terminal routes have only 240 m of extrapolated samples. Use the
+    // mapped yard to its actual buffer stops, not the clamped tangent.
+    let (mut start, mut end) = (start, end);
+    if route.code == "K2S"
+        && let Some(yard) = &route.east_yard
+    {
+        let far = yard.start + yard.sign * 5. * (yard.rows.len() - 1) as f32;
+        if start <= yard.start && end >= yard.start {
+            if yard.sign < 0. {
+                start = far
+            } else {
+                end = far
+            }
+        }
+    }
     let lo = (start / 5.).floor() as i32;
     let hi = (end / 5.).ceil() as i32;
-    let samples = (lo..=hi)
+    let mut samples = (lo..=hi)
         .step_by(4)
-        .map(|i| route.sample(i as f32 * 5.))
+        .filter(|i| {
+            route
+                .east_yard
+                .as_ref()
+                .is_none_or(|y| y.bay(*i as f32 * 5.).is_none())
+        })
+        .map(|i| seongsu::outer(route, i as f32 * 5.))
         .collect::<Vec<_>>();
+    let junctions = route.seongsu.iter().chain(route.east_yard.iter());
+    for junction in junctions.clone() {
+        junction.clearance(&mut samples, start, end);
+    }
     let surface = samples.iter().any(|f| !f.tunnel);
     let mut land = Land {
         atlas: MAP.get_or_init(Atlas::load),
@@ -3531,12 +3570,16 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
         }
     }
     let end_buffer = route.length + route.car_length * route.cars as f32 * 0.5 + 18.;
-    if start < end_buffer && end_buffer < end && route.code != "K2" {
+    if start < end_buffer
+        && end_buffer < end
+        && route.code != "K2"
+        && !(route.code == "K2S" && route.dir == -1)
+    {
         buffer_stop(m, route.sample(end_buffer))
     }
     let code = route.code.as_str();
     let seongsu = route.stops.iter().find(|s| seongsu::matches(route, s));
-    let near_split = |d: f32| seongsu.is_some_and(|s| (s.d - d).abs() < s.length * 0.5 + 175.);
+    let near_split = |d: f32| seongsu.is_some_and(|s| (s.d - d).abs() < 280.);
     let jayang = route.stops.iter().find(|s| code == "K7" && s.code == "728");
     let sari = route
         .stops
@@ -3545,7 +3588,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
     let rigid =
         |f: Frame, d: f32| f.tunnel || code == "Kg" || sari.is_some_and(|s| (s.d - d).abs() < 284.);
     let sample = |s: f32| {
-        let mut f = route.sample(s);
+        let mut f = seongsu::outer(route, s);
         if f.wire > 0. {
             f.wire = (-4..=4)
                 .map(|k| route.sample(s + k as f32 * 5.).wire)
@@ -3566,6 +3609,14 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
     let mut raised = false;
     for i in lo..hi {
         let d = i as f32 * 5.;
+        if let Some((junction, bay)) = junctions
+            .clone()
+            .find_map(|j| j.bay(d + 2.5).map(|i| (j, i)))
+        {
+            junction.draw(m, &land, bay);
+            raised = true;
+            continue;
+        }
         let a = sample(d);
         let b = sample(d + 5.);
         let inner = near_split(d + 2.5) && (seongsu::split(a) > 0. || seongsu::split(b) > 0.);
@@ -3674,7 +3725,10 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32) {
     let focus = (start + end) * 0.5;
     for i in (start / TIE_PITCH).floor() as i32..(end / TIE_PITCH).ceil() as i32 {
         let d = i as f32 * TIE_PITCH;
-        let f = route.sample(d);
+        if junctions.clone().any(|j| j.bay(d).is_some()) {
+            continue;
+        }
+        let f = seongsu::outer(route, d);
         let near = (d - focus).abs() < 360.;
         sleeper(m, f, i, near);
         if near_split(d) && seongsu::split(f) > 2.48 {

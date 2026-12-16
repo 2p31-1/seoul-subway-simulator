@@ -1,4 +1,5 @@
 import {fitGyeonginProfile} from './gyeongin-profile.ts'
+import {registerSeongsu,seongsuProfile} from './seongsu.ts'
 import {gyeonginPlatform} from './gyeongin-platforms.ts'
 import {yongsanProfile} from './yongsan-profile.ts'
 import {joinExpressLeg} from './rail-curves.ts'
@@ -227,6 +228,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const wangsimni=river!==undefined&&labels[j].code==='K116'
     if(seobinggo)siding='inner'
     if(wangsimni)siding=undefined
+    if(line.code==='K2'&&name==='성수')siding='inner'
     const jungnang=labels[j].code==='K119'
     if(jungnang)siding=passJungnang?'bypass':'through'
     const jangam=line.code==='K7'&&labels[j].code==='709'
@@ -377,6 +379,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
       width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:jungnang?4.4:yongsan?8.7:island?9:5.8,...face}
   })
+  if(line.code==='K2'||line.code==='K2S')seongsuProfile(profile,stops,labels,dir,line.code==='K2S')
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)
   if(line.code.startsWith('K1'))fitGuroProfile(line,dir,stops,profile,fast,type)
   if(line.code==='K1')fitGyeonginProfile(line,stops,profile)
@@ -534,6 +537,7 @@ export function departure(db:Database,key:string,start:number,dir:Dir,booking?:B
   const pass=booking?.run[4].some(([i,arrival],j)=>j>0&&!arrival&&line.stops[i]?.code==='K119')
   const tracks:Tracks={[key]:[track(line,1,route.forward,sections,inner,type,pass),track(line,-1,route.back,sections,inner,type,pass)]}
   fitSections(key,line.stops,route.forward,route.back,tracks[key])
+  if(key==='K2'||key==='K2S')registerSeongsu(db,tracks[key],departure)
   if(booking)applyBooking(plan,tracks[key][dir===1?0:1],booking,index)
   return {plan,tracks}
 }

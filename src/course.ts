@@ -162,6 +162,12 @@ export class Course {
       for(const s of data.stops){
         const half=halfPlatform(s)+35
         filtered.fill(0,this.ix(s.d-half),this.ix(s.d+half)+1)
+        // All four Seongsu roads leave one level slab. The branch stop
+        // nodes and rotated loop endpoints are at the leading cab.
+        if((line.code==='K2'||line.code==='K2S')&&line.stops[s.i].code==='211'){
+          const centre=s.d-(line.code==='K2S'||line.stops[0].code==='211'?99:0)
+          filtered.fill(0,this.ix(centre-155),this.ix(centre+155)+1)
+        }
       }
       limitCant(filtered)
       for(let i=0;i<n;i++)this.bank[i]=Math.asin(filtered[i]/gauge)

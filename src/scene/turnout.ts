@@ -64,7 +64,7 @@ export function switches(b:Batch,a:number,z:number,gap:Axis,siding:Axis){
     if(q>=a&&q<z)junction(b,q,q+122,fixed,gap)
   }
   for(const st of c.stations){
-    if(!st.siding)continue
+    if(!st.siding||st.stop.code==='211')continue
     for(const side of [-1,1]){
       const d=turnoutEnd(c,st,side)
       if(d<a||d>=z||Math.abs(siding(d))>.01)continue

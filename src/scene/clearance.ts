@@ -2,6 +2,7 @@ import {hanLayout,hanSiding} from './han.ts'
 import {susaekRails} from './arex-west.ts'
 import type {Course} from '../course.ts'
 import {gapAt,proportions} from './way.ts'
+import {seongsuCell,yardCell} from '../seoul/seongsu.ts'
 
 const size=60
 const cell=(a:number,b:number)=>a*4096+b
@@ -15,6 +16,15 @@ export class Clearance{
   private bins=new Map<number,Sample[]>()
   constructor(c:Course){
     const top=proportions(c).roof+.83
+    for(const junction of [seongsuCell(c,0,c.length),yardCell(c,-500,c.length+500)]){
+      if(!junction)continue
+      for(const row of junction.rows)for(const [x,y,z] of row){
+        const k=cell(Math.floor(x/size),Math.floor(z/size))
+        let entries=this.bins.get(k)
+        if(!entries)this.bins.set(k,entries=[])
+        entries.push({x,z,rail:y,roof:y+top,r:3.85})
+      }
+    }
     for(let d=-180;d<c.length+180;d+=3){
       const p=c.frame(d),s=c.nearest(d)
       const gap=gapAt(c,d)

@@ -7,7 +7,8 @@ import {Course} from '../../../src/course.ts'
 import {handleLayout} from '../../../src/train/handle-layout.ts'
 import {nextNotch,notchKeys} from '../../../src/seoul/driving-keys.ts'
 import {routes,departure} from '../../../src/seoul/network.ts'
-import {gapAt} from '../../../src/scene/way.ts'
+import {gapAt,sidingAt} from '../../../src/scene/way.ts'
+import {eastYard,seongsuRows} from '../../../src/seoul/seongsu.ts'
 const dirPath=process.argv[2]
 mkdirSync(dirPath,{recursive:true})
 // Compile the web controller's exact per-key transitions into Rust constants.
@@ -38,16 +39,19 @@ for(const [key,[title,home]] of Object.entries(routes)){
       serve:!plan.stopIndices||plan.stopIndices.includes(s.i)
     }))
     const count=Math.ceil((c.length+480)/4)+1
+    const seongsu=seongsuRows(c)
     const buffer=Buffer.alloc(count*48)
     for(let i=0;i<count;i++){
       const d=i*4-240,p=c.frame(d),tunnel=c.tunnel(d)
-      const row=[p.x,p.y,p.z,p.dx,p.dz,p.pitch,p.roll,gapAt(c,d),c.limit(d),+tunnel,c.layoutSign(d),line.train.wire?(tunnel?line.train.wire:5.5):0]
+      // Native station construction indexes the outside pair first.
+      const outer=key==='K2'&&c.nearest(d).stop.code==='211'?-2*sidingAt(c,d):0
+      const row=[p.x,p.y,p.z,p.dx,p.dz,p.pitch,p.roll,gapAt(c,d)+outer,c.limit(d),+tunnel,c.layoutSign(d),line.train.wire?(tunnel?line.train.wire:5.5):0]
       if(!row.every(Number.isFinite))throw Error(key+' '+dir+' '+d+' '+row.join(','))
       row.forEach((v,k)=>buffer.writeFloatLE(v,i*48+k*4))
     }
     catalog.push({key,title,dir,home,twin:handleLayout(key)==='twin',name:line.name,model:line.model,color:parseInt(line.color.slice(1),16),
       cars:line.train.count,car_length:line.train.length,accel:line.accel,brake:line.brake,
-      length:c.length,offset,count,stops})
+      length:c.length,offset,count,stops,seongsu,eastYard:eastYard(c)})
     writeSync(fd,buffer)
     offset+=buffer.length
   }

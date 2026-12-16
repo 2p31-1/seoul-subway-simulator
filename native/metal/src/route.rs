@@ -30,6 +30,36 @@ pub struct Stop {
     pub serve: bool,
 }
 
+pub struct Seongsu {
+    pub start: f32,
+    pub sign: f32,
+    pub rows: Vec<[[f32; 4]; 4]>,
+    pub links: Vec<(usize, Vec<[f32; 4]>)>,
+    pub buffers: Option<usize>,
+}
+
+impl Seongsu {
+    fn read(junction: &Value) -> Self {
+        Self {
+            start: junction["start"].as_f64().unwrap() as f32,
+            sign: junction["sign"].as_f64().unwrap() as f32,
+            rows: serde_json::from_value(junction["rows"].clone()).unwrap(),
+            buffers: junction["buffers"].as_u64().map(|i| i as usize),
+            links: junction["links"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|link| {
+                    (
+                        link["i"].as_u64().unwrap() as usize,
+                        serde_json::from_value(link["path"].clone()).unwrap(),
+                    )
+                })
+                .collect(),
+        }
+    }
+}
+
 pub struct Route {
     pub code: String,
     pub name: String,
@@ -47,6 +77,8 @@ pub struct Route {
     pub side: f32,
     pub wire: f32,
     pub platform: f32,
+    pub seongsu: Option<Seongsu>,
+    pub east_yard: Option<Seongsu>,
     pub accel: f64,
     pub brake: f64,
     samples: Vec<[f32; 12]>,
@@ -117,6 +149,8 @@ impl Route {
                     side: samples[60][10],
                     wire: samples[60][11],
                     platform: cars as f32 * car_length + 10.,
+                    seongsu: v.get("seongsu").map(Seongsu::read),
+                    east_yard: v.get("eastYard").map(Seongsu::read),
                     accel: number("accel"),
                     brake: number("brake"),
                     stops,
