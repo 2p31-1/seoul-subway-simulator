@@ -32,7 +32,15 @@ fn paired(m: &mut Mesh, code: &str, f: &Model, side: f32, z: f32, t: f32) {
     );
     door.rect(m, t * 0.296, 2.186, 0.006, 0.021, 1.922, 0x757f81);
     door.rect(m, 0., 1.224, 0.006, 0.625, 0.036, 0x8a8c8a);
-    livery::belt(m, door, code, f, 0., 0.63, t);
+    if code.starts_with("K1") {
+        super::korail_312::leaf(m, door, t);
+    } else if matches!(code, "Kc" | "Kf" | "Kh") {
+        super::korail_regional::leaf(m, door, t, z, code);
+    } else if matches!(code, "Kd" | "Ki") {
+        super::korail_bundang::leaf(m, door, t, z, code);
+    } else {
+        livery::belt(m, door, code, f, 0., 0.63, t);
+    }
     side_glass(m, door, 0., wy, ww, wh);
     let trim = Plane::new(v(side * 1.518, 0., z), -side * Vec3::Z, Vec3::Y);
     door_trim::leaf_trim(m, trim, code, t);

@@ -8,6 +8,8 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 mod accessibility;
 mod bogies;
 mod brakes;
+pub use car_numbers::{car_number, place, plates};
+mod car_numbers;
 pub use brakes::BrakeState;
 mod door_trim;
 mod eaves;
@@ -18,6 +20,9 @@ mod fleet_tests;
 mod gangway;
 mod gtx_doors;
 mod handholds;
+mod korail_312;
+mod korail_bundang;
+mod korail_regional;
 pub(crate) mod leaves;
 mod livery;
 mod maglev;
@@ -402,14 +407,14 @@ pub fn motor(code: &str, cars: usize, j: usize) -> bool {
         _ => true,
     }
 }
-fn train_monitor(m: &mut Mesh, f: &Model, route: &Route) {
+fn train_monitor(m: &mut Mesh, number: &str, route: &Route) {
     let cars = route.cars;
     let p = panel(TGIS_X);
     module(m, p, 0.414, true);
     p.rect(m, 0., 0.111, 0.001, 0.363, 0.029, LIGHT | 0x214568);
     p.text(m, -0.144, 0.112, 0.002, 0.013, "TGIS", CYAN);
     p.text(m, -0.053, 0.112, 0.002, 0.015, "차량 상태", WHITE | LIGHT);
-    p.text(m, 0.123, 0.112, 0.002, 0.013, f.number, CYAN);
+    p.text(m, 0.123, 0.112, 0.002, 0.013, number, CYAN);
     let step = 0.324 / cars as f32;
     for j in 0..cars {
         let x = -0.162 + step * (j as f32 + 0.5);
@@ -827,7 +832,7 @@ fn cab_windows(m: &mut Mesh) {
     }
 }
 
-fn cab_hardware(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
+fn cab_hardware(m: &mut Mesh, code: &str, number: &str, route: &Route) {
     let metro = matches!(
         code,
         "K2" | "K2S" | "K2D" | "K3" | "K4" | "K5" | "K6" | "K7" | "K8"
@@ -849,7 +854,7 @@ fn cab_hardware(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
     );
     p.block(m, 0., -0.17, -0.021, 2.84, 0.011, 0.064, 0x999c9c);
     speed_face(m, metro);
-    train_monitor(m, f, route);
+    train_monitor(m, number, route);
     pressure_face(m);
     selector(m, -1.22);
     selector(m, 0.208);
@@ -876,7 +881,7 @@ fn cab_hardware(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
         }
         if i == 1 {
             desk.plate(m, 0., -0.121, 0.001, 0.154, 0.037, 0.004, 0xd7d5c7);
-            desk.text(m, 0., -0.121, 0.002, 0.021, f.number, BLACK);
+            desk.text(m, 0., -0.121, 0.002, 0.021, number, BLACK);
         }
         if i == 2 {
             for k in 0..15 {
@@ -1156,13 +1161,12 @@ pub fn instruments(
 
 pub fn build(mesh: &mut Mesh, code: &str, color: u32, cab: bool, route: &Route) {
     let code = family(code);
-    let mut f = model(code, color);
-    if code == "Ke" && route.dir < 0 {
-        f.number = "2123"
-    }
+    let f = model(code, color);
     if cab {
+        // The desk plate and TGIS name the car the driver sits in.
+        let lead = car_number(code, route, 0).unwrap_or_default();
         cab_windows(mesh);
-        cab_hardware(mesh, code, &f, route)
+        cab_hardware(mesh, code, &lead, route)
     } else {
         exterior(mesh, code, &f, Some(route), motor(code, route.cars, 0));
     }
@@ -1262,7 +1266,8 @@ fn front_windows(code: &str) -> Option<FrontWindows> {
     }
 }
 
-fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
+// Front classes shared by the nose and the per-car number badge.
+fn nose_shape(code: &str) -> Nose {
     let white = code.starts_with("K1");
     let two = code.starts_with("K2");
     let smrt = matches!(code, "K6" | "K7" | "K8");
@@ -1279,11 +1284,43 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
         _ if round => (0.37, 0.15),
         _ => (0.264, 0.18),
     };
-    let q = Nose {
+    Nose {
         curve,
         rake,
         width: 1.56,
+    }
+}
+/// Plane, letter height and ink of the fleet number on the front.
+fn nose_badge(code: &str) -> Option<(Plane, f32, u32)> {
+    let white = code.starts_with("K1");
+    let two = code.starts_with("K2");
+    let smrt = matches!(code, "K6" | "K7" | "K8");
+    let round = matches!(code, "Kc" | "Kf" | "Kh" | "Ka" | "Ke");
+    let nine = code.starts_with("K9");
+    let (x, y, h, ink) = match code {
+        _ if white => (0., 1.588, 0.142, WHITE),
+        _ if two => (0., 1.311, 0.097, WHITE),
+        "K3" => (0., 1.144, 0.096, WHITE),
+        "K4" | "K5" => (-0.81, 1.803, 0.089, WHITE),
+        _ if smrt => (-0.805, 1.374, 0.102, BLACK),
+        _ if nine => (-1., 1.856, 0.09, WHITE),
+        _ if round => (
+            0.,
+            1.302,
+            0.101,
+            if code == "Kc" { 0x542325 } else { WHITE },
+        ),
+        _ => (0., 1.513, 0.098, WHITE),
     };
+    Some((nose_shape(code).tangent(x, y, 0.081), h, ink))
+}
+fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
+    let white = code.starts_with("K1");
+    let two = code.starts_with("K2");
+    let smrt = matches!(code, "K6" | "K7" | "K8");
+    let round = matches!(code, "Kc" | "Kf" | "Kh" | "Ka" | "Ke");
+    let nine = code.starts_with("K9");
+    let q = nose_shape(code);
     let enamel = match code {
         _ if white || two || code == "K4" => 0xf9faf5,
         "Ke" => 0x1889c5,
@@ -1634,23 +1671,7 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
             panel.rect(m, 0., -0.061, 0.014, 0.221, 0.035, GLOSS | 0xbd3042)
         }
     }
-    let (x, y, h, ink) = match code {
-        _ if white => (0., 1.588, 0.142, WHITE),
-        _ if two => (0., 1.311, 0.097, WHITE),
-        "K3" => (0., 1.144, 0.096, WHITE),
-        "K4" | "K5" => (-0.81, 1.803, 0.089, WHITE),
-        _ if smrt => (-0.805, 1.374, 0.102, BLACK),
-        _ if nine => (-1., 1.856, 0.09, WHITE),
-        _ if round => (
-            0.,
-            1.302,
-            0.101,
-            if code == "Kc" { 0x542325 } else { WHITE },
-        ),
-        _ => (0., 1.513, 0.098, WHITE),
-    };
-    let badge = q.tangent(x, y, 0.081);
-    badge.text(m, 0., 0., 0., h, f.number, ink);
+    // The front number is drawn per car by car_numbers::plates.
     if white {
         q.tangent(1.097, 1.847, 0.082)
             .text(m, 0., 0., 0., 0.057, "KORAIL", WHITE)
@@ -1889,6 +1910,10 @@ pub fn door_centres(code: &str) -> &'static [f32] {
 fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
     let short = code == "KeX";
     let one = code.starts_with("K1");
+    // Korail Kc/Kf/Kh flanks are drawn by korail_regional.
+    let regional = matches!(code, "Kc" | "Kf" | "Kh");
+    // Kd/Ki flanks are drawn by korail_bundang.
+    let bundang = matches!(code, "Kd" | "Ki");
     let doors = door_centres(code);
     let skin = livery::skin(code, f);
     if code == "Ko" {
@@ -1933,7 +1958,11 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
             p.rect(m, x, 3.07, 0., width, 0.26, skin);
             inner.rect(m, x, 1.54, 0., width, 0.78, lining);
             inner.rect(m, x, 3.055, 0., width, 0.23, lining);
-            if !(cab && from == z0 && matches!(code, "K2" | "K2S")) {
+            if regional {
+                korail_regional::belt(m, p, code, f.band, x, width);
+            } else if bundang {
+                korail_bundang::belt(m, p, code, f.band, x, width);
+            } else if !(cab && from == z0 && matches!(code, "K2" | "K2S")) {
                 livery::belt(m, p, code, f, x, width, 0.);
             }
             from = end + 1.3;
@@ -1952,7 +1981,7 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
                 livery::VINYL | if code == "K2D" { 0x0ca467 } else { 0x89b9a3 },
             );
         }
-        if code == "Kc" || code == "Kf" {
+        if !regional && (code == "Kc" || code == "Kf") {
             p.rect(m, center, 3.25, 0.009, len, 0.126, f.band);
             for i in 0..5 {
                 p.rect(
@@ -1966,7 +1995,7 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
                 );
             }
         }
-        for (k, &z) in doors.iter().enumerate() {
+        for &z in doors {
             if code == "Ko" {
                 continue;
             }
@@ -1987,7 +2016,8 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
             }
             p.rect(m, x, 1.142, 0.013, 1.38, 0.042, 0xd1d4ce);
             p.rect(m, x, 3.214, 0.013, 1.374, 0.027, METAL);
-            if matches!(code, "K2" | "K2S" | "K2D") {
+            // Regional number panels sit beside the doors instead.
+            if one || regional || matches!(code, "K2" | "K2S" | "K2D") {
                 continue;
             }
             let lamp_height_mm = 3141.;
@@ -2002,12 +2032,14 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
             );
             p.rect(m, x + 0.823, 3.146, 0.016, 0.089, 0.027, 0xb6c0bc);
             p.rect(m, x - 0.789, 2.952, 0.014, 0.067, 0.159, 0xa54834);
-            if cab && k % 2 == 0 {
-                p.text(m, x + 0.881, 1.379, 0.012, 0.063, f.number, 0x38434a)
-            }
         }
         for wall in doors.windows(2) {
             let span = wall[1] - wall[0] - 1.75;
+            if bundang {
+                let x = -s * (wall[0] + wall[1]) * 0.5;
+                korail_bundang::bay(m, p, inner, x, span, skin, lining, code);
+                continue;
+            }
             // Leave a solid pocket behind both open sliding leaves.
             // A wide fixed light is not two narrow windows with a post.
             if matches!(
@@ -2026,19 +2058,23 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
                     | "K9"
                     | "K9X"
                     | "Kc"
-            ) {
+            ) || regional
+            {
                 let x = -s * (wall[0] + wall[1]) * 0.5;
-                let width = (wall[1] - wall[0] - 2.706).min(match code {
-                    "K3" => 1.84,
-                    "K5" => 1.993,
-                    "K9" | "K9X" => 2.,
-                    c if c.starts_with("K1") || c == "Kc" => 1.734,
-                    _ => 2.34,
-                });
+                let (width, height) = korail_regional::window(code).unwrap_or((
+                    (wall[1] - wall[0] - 2.706).min(match code {
+                        "K3" => 1.84,
+                        "K5" => 1.993,
+                        "K9" | "K9X" => 2.,
+                        c if c.starts_with("K1") || c == "Kc" => 1.734,
+                        _ => 2.34,
+                    }),
+                    0.916,
+                ));
                 let bounds = [x - span * 0.5, x + span * 0.5, 1.93, 2.94];
-                surround(m, p, x, 2.427, width, 0.916, 0., bounds, skin);
-                surround(m, inner, x, 2.427, width, 0.916, 0., bounds, lining);
-                side_glass(m, p, x, 2.427, width, 0.916);
+                surround(m, p, x, 2.427, width, height, 0., bounds, skin);
+                surround(m, inner, x, 2.427, width, height, 0., bounds, lining);
+                side_glass(m, p, x, 2.427, width, height);
                 if code == "K5" {
                     livery::woojin(m, p, x, span + 0.45, width, f.band);
                 }
@@ -2074,11 +2110,13 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
         }
         let mark = -s * ((doors[0] + doors[1]) * 0.5);
         if matches!(code, "K2" | "K2S" | "K2D") {
-            if cab {
-                p.text(m, mark, 1.382, 0.011, 0.103, f.number, 0x2d3234);
-            }
-        } else if one || matches!(code, "Kc" | "Kd" | "Kf" | "Kh" | "Ki") {
-            p.text(m, mark, 1.467, 0.013, 0.161, "KORAIL", 0x234587);
+            // The fleet number is drawn per car by car_numbers::plates.
+        } else if regional {
+            korail_regional::markings(m, p, s, cab, code);
+        } else if one {
+            korail_312::markings(m, p, s, cab);
+        } else if bundang {
+            korail_bundang::markings(m, p, s, cab, code);
         } else {
             let brand = match code {
                 "Ko" => "GTX-A",
@@ -2118,6 +2156,19 @@ fn sides(m: &mut Mesh, f: &Model, code: &str, cab: bool) {
             } else {
                 let edge = doors.last().copied().unwrap_or(7.08) + 0.875;
                 let span = 9.773 - edge;
+                let x = -s * t * (edge + span * 0.5);
+                if regional {
+                    korail_regional::end_window(m, p, inner, x, span, skin, lining, code);
+                    continue;
+                }
+                if one {
+                    korail_312::end_window(m, p, inner, x, span, skin, lining);
+                    continue;
+                }
+                if bundang {
+                    korail_bundang::end_window(m, p, inner, x, span, skin, lining, code);
+                    continue;
+                }
                 let count = (span / 1.93).ceil() as usize;
                 for j in 0..count {
                     let w = span / count as f32;

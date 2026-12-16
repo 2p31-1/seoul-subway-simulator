@@ -33,7 +33,7 @@ pub(super) fn woojin(m: &mut Mesh, p: Plane, x: f32, span: f32, glass: f32, colo
 }
 pub(super) fn skin(code: &str, f: &Model) -> u32 {
     match code {
-        "K2" | "K2S" | "K6" | "K7" | "K8" | "K9" | "K9X" | "Kc" | "Kd" | "Kf" | "Ke" => {
+        "K2" | "K2S" | "K6" | "K7" | "K8" | "K9" | "K9X" | "Kc" | "Kd" | "Kf" | "Kh" | "Ke" => {
             INOX | f.body
         }
         _ => f.body,
@@ -42,6 +42,7 @@ pub(super) fn skin(code: &str, f: &Model) -> u32 {
 
 pub(super) fn window(code: &str) -> (f32, f32, f32) {
     match code {
+        "Kd" | "Ki" => super::korail_bundang::door_window(code),
         "K4" | "K5" => (0.417, 0.946, 2.40),
         "K9" | "K9X" => (0.32, 0.73, 2.395),
         "Kn" => (0.37, 0.859, 2.437),
@@ -59,7 +60,6 @@ pub(super) fn finish(code: &str, f: &Model) -> u32 {
         "K3" => INOX | 0xbab9b3,
         "K4" | "K5" => INOX | 0x969c9e,
         "Ke" => 0x171e26,
-        "Kh" => 0x224ca0,
         _ => skin(code, f),
     }
 }

@@ -299,6 +299,7 @@ struct Scene {
     nose: Shape,
     trailer: Shape,
     motor: Shape,
+    plates: Vec<Option<Shape>>,
     leaves: leaves::Leaves,
     freight: Option<freight::Freight>,
     pans: Vec<Option<(f32, Shape)>>,
@@ -395,6 +396,17 @@ impl Scene {
         coach::trailer(&mut trailer, &r.code, r.color, false);
         let mut motor = Mesh::default();
         coach::trailer(&mut motor, &r.code, r.color, true);
+        // End and middle cars share bodies, so each car's own number is a
+        // separate small mesh drawn with the same car transform.
+        let plates = (0..r.cars)
+            .map(|car| {
+                let number = coach::car_number(&r.code, r, car)?;
+                let mut m = Mesh::default();
+                let end = car == 0 || car + 1 == r.cars;
+                coach::plates(&mut m, &r.code, end, &number, coach::place(&r.code, r, car));
+                Some(Shape::upload(device, m))
+            })
+            .collect();
         println!(
             "{}  {} m   world {}   cab {}   train {} triangles",
             r.code,
@@ -419,6 +431,7 @@ impl Scene {
             nose: Shape::upload(device, nose),
             trailer: Shape::upload(device, trailer),
             motor: Shape::upload(device, motor),
+            plates,
             leaves: leaves::Leaves::new(device, r),
             freight: freight::Freight::new(device, r),
             pans: (0..r.cars).map(|_| None).collect(),
@@ -438,6 +451,9 @@ impl Scene {
         for car in 0..route.cars {
             let body = self.body(route, car);
             body.draw(pass, car as u32 + 1);
+            if let Some(plate) = &self.plates[car] {
+                plate.draw(pass, car as u32 + 1);
+            }
             self.leaves.car(route, car).draw(pass, car as u32 + 1);
             if let Some((_, panto)) = &self.pans[car] {
                 panto.draw(pass, car as u32 + 1);
