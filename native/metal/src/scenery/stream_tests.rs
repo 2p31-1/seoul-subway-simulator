@@ -4,6 +4,7 @@ fn corridor(atlas: &Atlas, start: i32, tunnel: bool) -> Land<'_> {
     Land {
         atlas,
         campus: None,
+        konkuk: None,
         samples: (start..=start + 80)
             .step_by(20)
             .map(|z| Frame {

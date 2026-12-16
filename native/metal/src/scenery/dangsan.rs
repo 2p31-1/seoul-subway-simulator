@@ -151,6 +151,7 @@ mod tests {
                     atlas: &atlas,
                     samples: vec![a, b],
                     campus: None,
+                    konkuk: None,
                 };
                 let mut mesh = Mesh::default();
                 assert!(draw(&mut mesh, r, d, a, b, &land));
