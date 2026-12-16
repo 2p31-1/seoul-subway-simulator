@@ -1,6 +1,6 @@
 //! Achasan-ro at the four-track throat. Use the exported junction rather
 //! than a circle around the nearest pair: the branch turns away here.
-use super::{Atlas, GRAIN, Mesh, Route, WINDOW, hash, tile};
+use super::{Atlas, CAST, GRAIN, Mesh, Route, SLAB, WINDOW, hash, shade, tile};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
 // Esri World Imagery, bbox 127.05130317,37.54392594,127.05639367,37.54662889
@@ -275,6 +275,47 @@ pub(super) fn fit(atlas: &Atlas, row: &[f32; 8]) -> Vec<Vec2> {
     p
 }
 
+// The web renderer adds a stair core and condensers to rectangular roofs.
+// Here streets can cut through the original centre. Keep the whole group
+// inside the circle inscribed about the fitted convex ring's vertex mean.
+fn roof_plant(m: &mut Mesh, ring: &[Vec2], roof: impl Fn(Vec2) -> Vec3, seed: usize) {
+    let centre = ring.iter().sum::<Vec2>() / ring.len() as f32;
+    let mut radius = f32::INFINITY;
+    let mut longest = Vec2::ZERO;
+    for (&a, &b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+        let edge = b - a;
+        if let Some(dir) = edge.try_normalize() {
+            radius = radius.min(dir.perp_dot(centre - a));
+            if edge.length_squared() > longest.length_squared() {
+                longest = edge;
+            }
+        }
+    }
+    if radius < 3.2 {
+        return;
+    }
+    let axis = Vec3::new(longest.x, 0., longest.y).normalize();
+    let side = axis.cross(Vec3::Y);
+    let bank = radius > 5.4;
+    let core = if bank { -1.9 } else { 0. };
+    let mut block = |u, y, v, w, h, d, color| {
+        let p = roof(centre) + axis * u + Vec3::Y * y + side * v;
+        m.cuboid(p, axis, Vec3::Y, side, Vec3::new(w, h, d), color);
+    };
+    block(core, 1.2, 0., 3.6, 2.4, 4., CAST | 0xc7c4ba);
+    block(core, 2.45, 0., 3.96, 0.16, 4.36, 0xd5d2cb);
+    block(core, 1.02, 2.04, 1.1, 2.04, 0.1, 0x515c61);
+    if bank {
+        let count = 2 + seed % 2;
+        block(2.6, 0.13, 0., 2.4, 0.26, count as f32 * 1.9, 0x535d5e);
+        for i in 0..count {
+            let v = (i as f32 - (count - 1) as f32 * 0.5) * 1.9;
+            block(2.6, 0.85, v, 2., 1.2, 1.6, 0xbfc2bb);
+            block(2.6, 1.48, v, 1.25, 0.08, 1.14, 0x414e52);
+        }
+    }
+}
+
 pub(super) fn draw(
     m: &mut Mesh,
     &[x, z, _, _, _, _, kind, levels]: &[f32; 8],
@@ -284,12 +325,15 @@ pub(super) fn draw(
 ) {
     let roof = |p: Vec2| Vec3::new(x + p.x, ground + h, z + p.y);
     let seed = hash(x as i32, z as i32) as usize;
-    let paint = if kind == 3. && levels == 6. {
-        0x55becb
-    } else if kind == 3. {
-        [0x649caa, 0x75a286, 0x679fb9][seed % 3]
+    let factory = kind == 3.;
+    let gable = factory && levels == 6. && ring.len() == 4;
+    let office = kind == 2. || h >= 27.;
+    let paint = if gable {
+        0x68bacc
+    } else if office {
+        [0x73777d, 0x7e8187, 0x858781][seed % 3]
     } else {
-        [0x768f85, 0x99998d, 0x699282][seed % 3]
+        [0x507c70, 0x767e7a, 0x648d83][seed % 3]
     };
     let floors = if levels > 0. {
         levels
@@ -297,44 +341,68 @@ pub(super) fn draw(
         (h / 3.5).round().max(1.)
     };
     let rise = Vec3::Y * (h / floors);
-    if kind == 3. && levels == 6. && ring.len() == 4 {
+    if gable {
         let [a, b, c, d] = std::array::from_fn(|i| roof(ring[i]));
         let left = (a + d) * 0.5 + Vec3::Y * 1.35;
         let right = (b + c) * 0.5 + Vec3::Y * 1.35;
         m.quad(a, left, right, b, paint | GRAIN);
         m.quad(left, d, c, right, paint | GRAIN);
-        m.quad(a, d, left, left, 0xd5d2c8);
-        m.quad(c, b, right, right, 0xd5d2c8);
+        m.beam(left, right, 0.22, 0.12, 0x90cad5);
+        m.quad(a, d, left, left, CAST | 0xd5d2c8);
+        m.quad(c, b, right, right, CAST | 0xd5d2c8);
         let axis = (b - a).normalize();
+        let core = right.lerp(left, 0.3) + (c - b) * 0.25;
         m.cuboid(
-            right.lerp(left, 0.3) + (c - b) * 0.25,
+            core,
             axis,
             Vec3::Y,
             axis.cross(Vec3::Y),
             Vec3::new(5., 3.6, 5.),
+            CAST | 0xd5d2c8,
+        );
+        m.cuboid(
+            core + Vec3::Y * 1.83,
+            axis,
+            Vec3::Y,
+            axis.cross(Vec3::Y),
+            Vec3::new(5.22, 0.14, 5.22),
             0xd5d2c8,
         );
+        for sign in [-1., 1.] {
+            let p = core + axis * (sign * 2.53) + Vec3::Y * 0.8;
+            let u = axis.cross(Vec3::Y) * 0.5;
+            m.quad(
+                p - u,
+                p + u,
+                p + u + Vec3::Y * 0.72,
+                p - u + Vec3::Y * 0.72,
+                WINDOW | 0x344751,
+            );
+        }
     } else {
         for i in 1..ring.len() - 1 {
             let a = roof(ring[i + 1]);
-            m.quad(
-                roof(ring[0]),
-                a,
-                roof(ring[i]),
-                roof(ring[i]),
-                paint | GRAIN,
-            );
+            m.quad(roof(ring[0]), a, roof(ring[i]), roof(ring[i]), paint | SLAB);
         }
+        roof_plant(m, ring, roof, seed);
     }
+    let tone = if factory {
+        0xd5d2c8
+    } else if office {
+        [0x77888e, 0x90999a, 0x687b82][seed % 3]
+    } else {
+        [0xb79881, 0xa67e6f, 0xd5d2c8][seed % 3]
+    };
     for (&a, &b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
         let (a, b) = (roof(a), roof(b));
         let down = Vec3::Y * (h + 2.);
-        let tone = if kind == 3. {
-            0xd5d2c8
-        } else {
-            [0xc4b7a8, 0xbda799, 0xd5d2c8][seed % 3]
-        };
-        m.quad(a, a - down, b - down, b, GRAIN | tone);
+        let foot = Vec3::Y * (h - 0.55);
+        let low = CAST | shade(tone, 0.78);
+        m.tinted_quad(
+            [a, a - foot, b - foot, b],
+            [CAST | tone, low, low, CAST | tone],
+        );
+        m.quad(a - foot, a - down, b - down, b - foot, CAST | 0x706d68);
         if a.distance(b) < 0.1 {
             continue;
         }
@@ -343,18 +411,88 @@ pub(super) fn draw(
         if bays == 0 {
             continue;
         }
-        let step = (b - a) / bays as f32;
-        let outward = Vec3::Y.cross(step).normalize() * 0.06;
+        let axis = (b - a).normalize();
+        let out = Vec3::Y.cross(axis);
+        // IMG_6826: four small paired sashes beside a blind service strip
+        // on the gable end. Leave the full wall behind the strip.
+        let end = gable && a.distance(b) < 18.;
+        let start = if end { a.lerp(b, 0.31) } else { a };
+        let step = (b - start) / bays as f32;
+        let panel = |m: &mut Mesh, p: Vec3, half: Vec3, drop: Vec3, color| {
+            m.quad(p - half, p - half - drop, p + half - drop, p + half, color);
+        };
+        let centre = (a + b) * 0.5;
+        let half = (b - a) * 0.5;
+        if factory {
+            for j in (if end { 0 } else { 1 })..bays {
+                let p = start + step * j as f32;
+                panel(m, p + out * 0.03, axis * 0.045, foot, 0x929490);
+            }
+        }
+        let (width, depth, lintel) = if end {
+            (0.28, 0.30, 0.28)
+        } else if factory {
+            (0.39, 0.30, 0.28)
+        } else if office {
+            (0.47, 0.64, 0.21)
+        } else {
+            (0.39, 0.51, 0.21)
+        };
+        let w = step * width;
+        let drop = rise * depth;
         for floor in 0..floors as i32 {
+            let top = centre - rise * floor as f32;
+            let ground_floor = floor + 1 == floors as i32;
+            let gap = if ground_floor && !factory {
+                0.17
+            } else {
+                lintel
+            };
+            let y = top - rise * gap;
+            let trim = if office { 0x394a50 } else { shade(tone, 0.72) };
+            panel(
+                m,
+                top + out * 0.035,
+                half,
+                Vec3::Y * if factory { 0.075 } else { 0.19 },
+                trim,
+            );
+            if office {
+                panel(m, y + out * 0.025, half, drop, 0x293b42);
+            }
             for j in 0..bays {
-                let p = a + outward + step * (j as f32 + 0.5) - rise * (floor as f32 + 0.26);
-                let (w, h) = if kind == 3. {
-                    (0.24, 0.29)
-                } else {
-                    (0.38, 0.46)
-                };
-                let (a, b) = (p - step * w, p + step * w);
-                m.quad(a, a - rise * h, b - rise * h, b, WINDOW | 0x536674);
+                let p = start + (y - centre) + step * (j as f32 + 0.5);
+                let tint =
+                    [0x445967, 0x617986, 0x374956, 0x829395][(hash(j, floor) as usize ^ seed) % 4];
+                if !office {
+                    panel(
+                        m,
+                        p + out * 0.025 + Vec3::Y * 0.10,
+                        w + axis * 0.09,
+                        drop + Vec3::Y * 0.22,
+                        0x394042,
+                    );
+                }
+                let glass = p + out * 0.05;
+                let dark = WINDOW | shade(tint, 0.62);
+                m.tinted_quad(
+                    [glass - w, glass - w - drop, glass + w - drop, glass + w],
+                    [WINDOW | tint, dark, dark, WINDOW | tint],
+                );
+                let frame = if factory { 0xb2b5ae } else { 0x354246 };
+                panel(m, p + out * 0.08, axis * 0.04, drop, frame);
+                if factory {
+                    panel(m, p + out * 0.085 - drop * 0.37, w, Vec3::Y * 0.065, frame);
+                    let sill = p - drop + out * 0.095;
+                    panel(m, sill, w + axis * 0.10, Vec3::Y * 0.11, 0xb8b9b1);
+                    m.quad(
+                        sill - w,
+                        sill + w,
+                        sill + w - out * 0.095,
+                        sill - w - out * 0.095,
+                        0xd6d5cd,
+                    );
+                }
             }
         }
     }
@@ -418,6 +556,21 @@ fn fitted_walls_clear_rendered_carriageways() {
             let p = fit(&atlas, row);
             let centre = Vec2::new(x, z);
             assert!(area(&p) > 12.);
+            // Include every rendered detail, not just the footprint. The
+            // original parapet is the outer limit (half of a 25 cm beam).
+            let mut mesh = Mesh::default();
+            draw(&mut mesh, row, &p, land.ground(x, z), height(row));
+            for v in &mesh.vertices {
+                let point = Vec3::from_array(v.position);
+                assert!(point.is_finite());
+                for (&a, &b) in p.iter().zip(p.iter().cycle().skip(1)) {
+                    let dir = (b - a).normalize_or_zero();
+                    assert!(
+                        dir.perp_dot(point.xz() - centre - a) >= -0.126,
+                        "{row:?}: {point:?}"
+                    );
+                }
+            }
             for (other, ring) in &blocks {
                 let mut span = p.clone();
                 for (&a, &b) in ring.iter().zip(ring.iter().cycle().skip(1)) {

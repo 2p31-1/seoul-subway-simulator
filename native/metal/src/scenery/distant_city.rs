@@ -1,7 +1,8 @@
 //! Mapped silhouettes for the existing 12 km terrain apron. Like
 //! src/scene/distant-city.ts, index only high rises, not every street block.
 use super::{
-    Atlas, Cell, HashMap, Land, Mesh, Rows, Vec3, building_axes, hanyang, shade, tile, yeouido,
+    Atlas, Cell, HashMap, LIT, Land, Mesh, Rows, Vec3, WINDOW, building_axes, hanyang, hash, shade,
+    tile, yeouido,
 };
 
 const SPAN: f32 = 1408.;
@@ -65,9 +66,8 @@ pub(super) fn build(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
             };
             for &row in rows {
                 let [x, z, _, _, _, h, ..] = row;
-                if !visible((x - center.x).hypot(z - center.z), h)
-                    || (land.campus.is_some() && hanyang::patch(x, z))
-                {
+                let distance = (x - center.x).hypot(z - center.z);
+                if !visible(distance, h) || (land.campus.is_some() && hanyang::patch(x, z)) {
                     continue;
                 }
                 // Only the tiles visited by landscape() need a rail search.
@@ -81,32 +81,87 @@ pub(super) fn build(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3) {
                 if land.water(x, z) {
                     continue;
                 }
-                tower(m, row, land.atlas.dem(x, z));
+                tower(m, row, land.atlas.dem(x, z), center, distance);
             }
         }
     }
 }
 
-fn tower(m: &mut Mesh, [x, z, w, l, yaw, h, kind, _]: [f32; 8], ground: f32) {
-    // Sink only the foot into the coarse mesh, never the roof.
-    let roof = Vec3::new(x, ground + h, z);
-    let down = Vec3::Y * (h + (ground - 2.).clamp(14., 55.));
+fn tower(m: &mut Mesh, row: [f32; 8], ground: f32, center: Vec3, distance: f32) {
+    let [x, z, w, l, yaw, h, kind, floors] = row;
     let (right, forward) = building_axes(yaw);
     let r = right * (w * 0.5);
     let f = forward * (l * 0.5);
-    let seed = (x as i32).wrapping_mul(13829) ^ (z as i32).wrapping_mul(9743);
-    let base = if kind == 2. || h > 100. {
-        0x788997
+    let seed = hash(x as i32, z as i32);
+    // Dongho Bridge view of Seoul Forest: pale apartment frames beside
+    // blue curtain walls, not a single glass finish above 100 metres.
+    let glass = kind == 2. || (h > 85. && seed % 3 == 0);
+    let base = if glass {
+        [0x688598, 0x758c91, 0x8093a2, 0x85999b]
     } else {
-        0xb4b3ad
-    };
-    let color = shade(base, 0.61 + (seed as u32 % 54) as f32 * 0.01);
+        [0xc3b9ac, 0xc2c1bb, 0xd5d0c3, 0xb4b2a9]
+    }[(seed & 3) as usize];
+    let color = shade(base, 0.86 + ((seed >> 8) % 21) as f32 * 0.01);
+    let foot = shade(color, 0.52);
+    let detail = distance < 3700. && h > distance * 0.014;
+    let mut roof = Vec3::new(x, ground + h, z);
+    if detail && h > 65. && h > distance * 0.036 && w.min(l) > 14. {
+        // Recess the service storey inside the mapped height envelope.
+        let rise = (h * 0.04).clamp(2.8, 5.);
+        let scale = if glass { 0.78 } else { 0.44 };
+        m.cuboid(
+            roof - Vec3::Y * (rise * 0.5),
+            right,
+            Vec3::Y,
+            forward,
+            Vec3::new(w * scale, rise, l * scale),
+            shade(color, 0.82),
+        );
+        roof.y -= rise;
+    }
+    // Shade the buried foot, but measure window heights from grade only.
+    let height = roof.y - ground;
+    let down = Vec3::Y * (height + (ground - 2.).clamp(14., 55.));
     let corners = [roof - r - f, roof - r + f, roof + r + f, roof + r - f];
-    m.tinted_quad(corners, [color; 4]);
+    m.tinted_quad(corners, [shade(color, 0.84); 4]);
     for k in 0..4 {
         let p = corners[k];
         let q = corners[(k + 1) % 4];
-        m.quad(p, p - down, q - down, q, color);
+        m.tinted_quad([p, p - down, q - down, q], [color, foot, foot, color]);
+    }
+    if !detail {
+        return;
+    }
+
+    // Group floors as in distant-city.ts. Each opaque ribbon uses the
+    // existing six-room shader, never six meshes or an emissive roof.
+    let storey = if floors > 0. {
+        (h / floors).clamp(2.8, 4.2)
+    } else {
+        3.2
+    };
+    let rows = ((height - 4.) / storey.max(distance * 0.004))
+        .floor()
+        .clamp(1., 14.) as i32;
+    let pitch = (height - 4.) / rows as f32;
+    let pane = Vec3::Y * (pitch * if glass { 0.54 } else { 0.36 }).min(3.8);
+    for (normal, half, side, span) in [(right, w * 0.5, forward, l), (forward, l * 0.5, -right, w)]
+    {
+        let facing = normal.dot(center - roof);
+        // Skip back faces and foreshortened ends under ~5 pixels wide.
+        if span < 9. || (facing.abs() - half) * span < distance * distance * 0.007 {
+            continue;
+        }
+        let outward = normal * facing.signum();
+        let axis = side * facing.signum();
+        let width = span * if glass { 0.91 } else { 0.78 };
+        let start = roof + outward * (half + 0.08) - axis * (width * 0.5);
+        for i in 0..rows {
+            let tint = [0x435766, 0x566c79, 0x69808b, 0x59666c][hash(seed as i32, i) as usize % 4];
+            let a = start - Vec3::Y * (1. + (i as f32 + 0.5) * pitch) + pane * 0.5;
+            let b = a + axis * width;
+            m.quad(a, b, b - pane, a - pane, tint | WINDOW | LIT);
+        }
     }
 }
 
@@ -114,6 +169,49 @@ fn tower(m: &mut Mesh, [x, z, w, l, yaw, h, kind, _]: [f32; 8], ground: f32) {
 mod tests {
     use super::super::{Frame, Row, building};
     use super::*;
+
+    #[test]
+    #[ignore]
+    fn skyline_benchmark() {
+        let atlas = Atlas::load();
+        let center = Vec3::new(3900., 22., 3900.);
+        let land = Land {
+            atlas: &atlas,
+            campus: None,
+            konkuk: None,
+            samples: (-40..=40)
+                .map(|n| Frame {
+                    p: center + Vec3::Z * (20 * n) as f32,
+                    f: Vec3::Z,
+                    r: Vec3::X,
+                    up: Vec3::Y,
+                    tunnel: false,
+                    gap: 0.,
+                    side: 1.,
+                    wire: 0.,
+                    limit: 0.,
+                    grade: 0.,
+                })
+                .collect(),
+        };
+        let mut times = vec![];
+        let mut m = Mesh::default();
+        for _ in 0..61 {
+            m.vertices.clear();
+            m.indices.clear();
+            let start = std::time::Instant::now();
+            build(&mut m, &land, land.samples[0].p, land.samples[80].p);
+            times.push(start.elapsed());
+            std::hint::black_box(&m);
+        }
+        times.sort();
+        eprintln!(
+            "p50 {:?} p95 {:?}, quads {}",
+            times[30],
+            times[57],
+            m.indices.len() / 6
+        );
+    }
 
     #[test]
     fn web_height_and_range_boundaries() {
@@ -124,6 +222,42 @@ mod tests {
         assert!(visible(6800., 49.));
         assert!(visible(11799., 75.));
         assert!(!visible(11800., 300.));
+    }
+
+    #[test]
+    fn windows_respect_grade_silhouette_and_far_mesh_budget() {
+        let row = [0., 0., 43., 40., 904., 172., 1., 45.];
+        let ground = 80.;
+        for distance in [2100., 8000.] {
+            let mut mesh = Mesh::default();
+            tower(&mut mesh, row, ground, Vec3::X * distance, distance);
+            assert!(mesh.glazing.is_empty());
+            let mut windows = 0;
+            let mut bottom = f32::MAX;
+            let mut top = f32::MIN;
+            for quad in mesh.vertices.chunks_exact(4) {
+                let words: &[u32] = bytemuck::cast_slice(&quad[..1]);
+                let ribbon = words[6] >> 24 == (WINDOW | LIT) >> 24;
+                windows += usize::from(ribbon);
+                for v in quad {
+                    let y = v.position[1];
+                    bottom = bottom.min(y);
+                    top = top.max(y);
+                    if ribbon {
+                        assert!(y > ground && y < ground + row[5]);
+                    }
+                }
+            }
+            assert_eq!(bottom, ground - 55.);
+            assert_eq!(top, ground + row[5]);
+            if distance == 2100. {
+                assert!((1..=28).contains(&windows));
+                assert!(mesh.indices.len() <= (5 + 6 + 28) * 6);
+            } else {
+                assert_eq!(windows, 0);
+                assert_eq!(mesh.indices.len(), 30);
+            }
+        }
     }
 
     #[test]
@@ -180,7 +314,15 @@ mod tests {
                 let mut far = Mesh::default();
                 build(&mut far, &land, Vec3::ZERO, Vec3::ZERO);
                 assert_eq!(near.indices.is_empty(), x > cutoff);
-                assert_eq!(far.indices.len(), if x > cutoff { 30 } else { 0 });
+                assert_eq!(far.indices.is_empty(), x <= cutoff);
+                if x > cutoff {
+                    // One roof, four walls and only window ribbons after them.
+                    assert!(far.indices.len() >= 30);
+                    for quad in far.vertices[20..].chunks_exact(4) {
+                        let words: &[u32] = bytemuck::cast_slice(&quad[..1]);
+                        assert_eq!(words[6] >> 24, (WINDOW | LIT) >> 24);
+                    }
+                }
                 assert!(far.glazing.is_empty());
             }
         }

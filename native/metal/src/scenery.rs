@@ -25,6 +25,7 @@ mod dongjak_bridge;
 mod door_motion;
 pub(crate) use door_motion::DoorMotion;
 mod enclosed_shed;
+mod facades;
 mod gangnam_dx;
 mod geomdan;
 mod gojan;
@@ -78,6 +79,7 @@ mod oksu;
 mod parked;
 mod platform_doors;
 pub(crate) use platform_doors::leaves as platform_leaves;
+mod rooftops;
 mod samdong;
 mod sari;
 mod seated;
@@ -881,9 +883,12 @@ fn building_with_clearance(
         return;
     }
     let near = d < 100.;
-    let glass = kind == 2. || h > 65. && seed % 6 == 0;
+    let style = facades::Style::new(kind, w, l, h);
+    let glass = style == facades::Style::Office;
     let tone = if glass {
         0x708692
+    } else if style == facades::Style::Apartment {
+        [0xe2dfd6, 0xd6d6d0, 0xe7e6df][seed as usize % 3]
     } else {
         [0xc3b9ac, 0xc2c1bb, 0xd5d0c3, 0xa69a8d, 0x9b7564, 0xd6d1c4][seed as usize % 6]
     };
@@ -904,104 +909,28 @@ fn building_with_clearance(
         return;
     }
     if d < 210. || h > 38. {
-        let roof = base + up * h;
-        let core = Vec3::new(w.min(14.) * 0.43, 1.17, l.min(11.) * 0.53);
-        m.cuboid(roof + up * 0.56, right, up, fwd, core, 0x938e84);
-        if near && w > 7. && l > 7. {
-            // Inset waterproofing leaves a light concrete rim. Keep the
-            // condenser clear of both the stair core and the roof edge.
-            let deck = roof + up * 0.04;
-            let a = right * (w * 0.5 - 0.32);
-            let b = fwd * (l * 0.5 - 0.32);
-            let paint = [0x537c71, 0x767e7a, 0x648d83, 0x847c76][seed as usize % 4];
-            m.quad(
-                deck - a - b,
-                deck - a + b,
-                deck + a + b,
-                deck + a - b,
-                paint | GRAIN,
-            );
-            m.cuboid(
-                roof + up * 1.2,
-                right,
-                up,
-                fwd,
-                Vec3::new(core.x + 0.34, 0.16, core.z + 0.34),
-                0xcac8bc,
-            );
-            m.cuboid(
-                roof + fwd * (l * 0.37) + up * 0.5,
-                right,
-                up,
-                fwd,
-                Vec3::new(1.6, 1., 0.86),
-                0xc0c5c1,
-            );
-        }
+        rooftops::draw(m, base + up * h, [right, fwd], [w, l], seed, glass, near);
     }
-    let count = (h / 3.05).round().max(1.) as i32;
-    let mut retail = kind != 1. && kind != 3. && h > 5. && h <= 26. && w * l >= 115.;
-    for (normal, side, depth, span) in [(right, fwd, w, l), (fwd, right, l, w)] {
-        let facing = normal.dot(f.p - base);
-        if facing.abs() < d * 0.12 {
+    let facade = facades::Facade::new(style, h, floors, tone, seed);
+    let mut retail =
+        kind != 1. && kind != 3. && h > 5. && h <= 26. && w * l >= 115. && facade.pitch >= 2.4;
+    for (outward, depth, span) in [(right, w, l), (-right, w, l), (fwd, l, w), (-fwd, l, w)] {
+        let facing = outward.dot(axis(f) - base);
+        // A wall seen end-on at the nearest sample is visible on approach
+        // and departure. Give these oblique faces the cheaper ribbon mesh.
+        if facing < -0.45 * d {
             continue;
         }
-        let outward = normal * facing.signum();
-        let centre = base + outward * (depth * 0.5 + 0.08);
-        let rows = if d < 145. {
-            count.min(24)
-        } else {
-            count.min(7)
-        };
-        let floor = h / rows as f32;
-        let bays = if near {
-            (span / 4.2).round().clamp(1., 6.) as i32
-        } else {
-            1
-        };
-        let x = side * (span / bays as f32);
-        // Three exposed faces per pier, shared by all floors.
-        for j in 1..bays {
-            let p = centre + x * (j as f32 - bays as f32 * 0.5);
-            let edge = side * if glass { 0.07 } else { 0.17 };
-            let front = p + outward * 0.16;
-            let back = p - outward * 0.09;
-            let rise = up * h;
-            let finish = if glass { 0x454e53 } else { shade(tone, 1.09) };
-            for (a, b) in [
-                (back - edge, front - edge),
-                (front - edge, front + edge),
-                (front + edge, back + edge),
-            ] {
-                m.quad(a, b, b + rise, a + rise, finish);
-            }
-        }
-        for n in 0..rows {
-            let sill = if glass { 0.09 } else { 0.25 };
-            let a = centre + up * ((n as f32 + sill) * floor);
-            let height = up * (if glass { floor * 0.82 } else { floor * 0.49 });
-            for j in 0..bays {
-                let tint = hash(seed as i32, n * 37 + j) % 12;
-                let color = match tint {
-                    0 if d < 115. => 0x957e69,
-                    1..=3 => 0x3d5163,
-                    4..=8 => 0x57656b,
-                    _ => 0x758998,
-                };
-                let p = a - side * (span * 0.5) + x * (j as f32 + 0.08);
-                let q = p + x * 0.82;
-                let finish = if bays == 1 && span > 12. {
-                    WINDOW | LIT
-                } else {
-                    WINDOW
-                };
-                m.quad(p, q, q + height, p + height, color | finish);
-            }
-        }
-        if retail && d < 150. && span > 8. {
+        let centre = base + outward * (depth * 0.5);
+        // A 66 mm mullion projects to roughly half a pixel at 100 m
+        // head-on. Scale that range by cos(view angle) = facing / d.
+        let detailed = near && facing > 0.12 * d && facing * 100. > d * d;
+        facade.wall(m, centre, outward, span, detailed);
+        if retail && d < 150. && span > 8. && facing > 0.12 * d {
             retail = false;
+            let side = up.cross(outward);
             let u = side * (span * 0.47);
-            let p = centre + up * 3.0 + outward * 0.2;
+            let p = centre + up * (facade.pitch - 0.92) + outward * 0.28;
             let c = [0x186140, 0x294677, 0x98312a, 0x553f2e][seed as usize % 4];
             m.quad(p - u, p + u, p + u + up * 0.92, p - u + up * 0.92, c);
             if near {
