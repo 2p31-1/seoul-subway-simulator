@@ -35,6 +35,41 @@ struct Camera {
     coach: [f32; 4],
     coach_inverse: Mat4,
     cabin_riders: [f32; 4],
+    water: [f32; 4],
+    water_clip: Mat4,
+}
+
+// Only static land is mirrored. Reproject it while the eye moves a short
+// distance, so a moving train need not resubmit the landscape every frame.
+struct RiverView {
+    clip: Mat4,
+    eye: Vec3,
+    night: f32,
+}
+impl RiverView {
+    fn reproject(&self, cam: &Camera) -> Option<Mat4> {
+        let shift = Vec3::from_slice(&cam.eye) - self.eye;
+        // Bound parallax by eye height even below the bridge: a fixed 2 m
+        // minimum visibly drags bright reflections across nearby piers.
+        let height = self.eye.y - scenery::HAN_LEVEL;
+        let range = (height * 0.12).min(6.);
+        (shift.length_squared() < range * range
+            && shift.y.abs() < 2.
+            && self.clip.abs_diff_eq(cam.clip, 0.025)
+            && (self.night - cam.mode[0]).abs() < 0.01)
+            .then(|| self.clip * Mat4::from_translation(shift))
+    }
+}
+impl Camera {
+    fn han_visible(&self) -> bool {
+        self.mode[1] < 1.
+            && scenery::han_in_view(
+                Vec3::from_slice(&self.eye),
+                Vec3::from_slice(&self.forward),
+                Vec3::from_slice(&self.right),
+                Vec3::from_slice(&self.up),
+            )
+    }
 }
 // The route projection finds the correct portal even at crossings. A
 // detached eye can also leave the bore through its roof or either wall.
@@ -157,6 +192,8 @@ fn camera(d: &Drive, r: &Route, aspect: f32, capture_distance: Option<f32>) -> C
         headlight,
         coach_inverse: model(lead, r.car_length / 20.).inverse(),
         cabin_riders: [0.; 4],
+        water: [0., 0., d.clock as f32, scenery::HAN_LEVEL],
+        water_clip: clip,
         eye: eye.extend(aspect).to_array(),
         right: (right * height * aspect).extend(exposure).to_array(),
         up: (right.cross(direction) * height).extend(0.).to_array(),
@@ -239,6 +276,7 @@ struct Scene {
     centre: f32,
     focus: Option<Vec3>,
     land: Shape,
+    river_view: Option<RiverView>,
     doors: scenery::DoorMotion,
     screens: Vec<Screen>,
     seats: Vec<(usize, Mat4)>,
@@ -351,6 +389,7 @@ impl Scene {
             seats,
             walkers,
             land,
+            river_view: None,
             screens,
             doors: scenery::DoorMotion::default(),
             cab: Shape::upload(device, cab),
@@ -432,6 +471,7 @@ impl Scene {
             self.centre = mesh.centre;
             self.focus = mesh.focus;
             (self.land, self.screens, self.seats, self.walkers) = mesh.upload(device);
+            self.river_view = None;
         }
         if let Some(redraw) = redraw
             && ((self.centre - centre).abs() > 380. || focus_shift(self.focus, focus) > PREFETCH)
@@ -586,6 +626,7 @@ pub struct Renderer {
     door_view: g::TextureView,
     reflection_depth: g::TextureView,
     mirror: g::RenderPipeline,
+    river_mirror: g::RenderPipeline,
     door_mirror: g::RenderPipeline,
     city_pipeline: g::RenderPipeline,
     lamp_depth: g::TextureView,
@@ -1095,7 +1136,7 @@ impl Renderer {
         let city_pipeline = depth_pipeline("city_caster");
         let lamp_pipeline = depth_pipeline("lamp_caster");
         let pipeline = |entry: &str| {
-            let reflection = matches!(entry, "mirror" | "door_mirror");
+            let reflection = matches!(entry, "mirror" | "door_mirror" | "river_mirror");
             let geometry = matches!(entry, "shade" | "glass") || reflection;
             device.create_render_pipeline(&g::RenderPipelineDescriptor {
                 label: Some(entry),
@@ -1108,6 +1149,7 @@ impl Renderer {
                     module: &shader,
                     entry_point: Some(match entry {
                         "door_mirror" => "reflected_door",
+                        "river_mirror" => "reflected_river",
                         "mirror" => "reflected",
                         "glass" | "shade" => "vertex",
                         _ => "fullscreen",
@@ -1153,6 +1195,7 @@ impl Renderer {
         let (sky, world, overlay) = (pipeline("sky"), pipeline("shade"), pipeline("overlay"));
         let glass = pipeline("glass");
         let mirror = pipeline("mirror");
+        let river_mirror = pipeline("river_mirror");
         let door_mirror = pipeline("door_mirror");
         let targets = Self::targets(&device, width, height, &film, &overlay, &projection);
         Self {
@@ -1183,6 +1226,7 @@ impl Renderer {
             door_view,
             reflection_depth,
             mirror,
+            river_mirror,
             door_mirror,
             city_pipeline,
             lamp_depth,
@@ -1306,6 +1350,21 @@ impl Renderer {
             0.
         };
         let reflect = optical_weight > 0.;
+        // The platform has priority. Only one mirror ever writes this target,
+        // and skipped water views never sample the platform or a stale frame.
+        let river = !reflect && cam.han_visible();
+        let mut refresh_river = river;
+        if river {
+            cam.water[0] = 1.;
+            if save.is_none()
+                && let Some(clip) = scene.river_view.as_ref().and_then(|v| v.reproject(&cam))
+            {
+                cam.water_clip = clip;
+                refresh_river = false;
+            }
+        } else {
+            scene.river_view = None;
+        }
         if reflect {
             cam.forward[3] = self.width as f32;
             cam.up[3] = self.height as f32;
@@ -1455,15 +1514,24 @@ impl Renderer {
         };
         let target = output.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        for (name, view, pipeline, door) in [
-            ("Platform reflection", &self.reflection, &self.mirror, false),
-            ("Door reflection", &self.door_view, &self.door_mirror, true),
+        let door =
+            reflect && relative.dot(Vec3::from_slice(&cam.screen_plane)) + cam.screen_plane[3] > 0.;
+        for (name, view, pipeline, enabled) in [
+            (
+                "Platform reflection",
+                &self.reflection,
+                &self.mirror,
+                reflect,
+            ),
+            ("Door reflection", &self.door_view, &self.door_mirror, door),
+            (
+                "Han reflection",
+                &self.reflection,
+                &self.river_mirror,
+                refresh_river,
+            ),
         ] {
-            if !reflect
-                || (door
-                    && relative.dot(Vec3::from_slice(&cam.screen_plane)) + cam.screen_plane[3]
-                        <= 0.)
-            {
+            if !enabled {
                 continue;
             }
             let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
@@ -1473,7 +1541,11 @@ impl Renderer {
                     depth_slice: None,
                     resolve_target: None,
                     ops: g::Operations {
-                        load: g::LoadOp::Clear(g::Color::BLACK),
+                        load: g::LoadOp::Clear(if river {
+                            g::Color::TRANSPARENT
+                        } else {
+                            g::Color::BLACK
+                        }),
                         store: g::StoreOp::Store,
                     },
                 })],
@@ -1490,6 +1562,15 @@ impl Renderer {
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &self.bindings, &[]);
             pass.set_vertex_buffer(1, self.models.slice(..));
+            if river {
+                scene.land.draw(&mut pass, 0);
+                scene.river_view = Some(RiverView {
+                    eye: Vec3::from_slice(&cam.eye),
+                    clip: cam.clip,
+                    night: cam.mode[0],
+                });
+                continue;
+            }
             scene.world(&mut pass);
             self.seated.draw(&mut pass);
             self.crowd.draw(&mut pass);
@@ -1870,6 +1951,82 @@ mod tests {
             drive.select_camera(route, 0);
             assert_eq!(tunnel(&drive), cab);
         }
+    }
+
+    #[test]
+    #[ignore = "requires Metal and the public scenery data"]
+    fn metal_river_motion() {
+        let runs = Arc::new(Route::catalog());
+        let key = runs.iter().position(|r| r.code == "K1").unwrap();
+        let route = &runs[key];
+        let index = route.default_stop;
+        let mut drive = Drive::new(&route.stops[index]);
+        drive.start_time(1320);
+        drive.hud = false;
+        let mut renderer = Renderer::new(None, 640, 360);
+        let start = Vec3::new(-1730., 17., 5120.);
+        let mut draw = |x, direction| {
+            let eye = start + Vec3::X * x;
+            drive.capture_from(eye, eye + direction).unwrap();
+            // PNG captures force a fresh mirror. Exercise the live cache instead.
+            renderer.draw(&runs, key, &drive, (key, index), None, None);
+            let scene = renderer.scene.as_ref().unwrap();
+            scene.river_view.as_ref().map(|v| v.eye)
+        };
+        let down = Vec3::new(0., -1., -1.);
+        assert_eq!(draw(0., down), Some(start));
+        // At 198 km/h the second 60 Hz step exceeds the parallax budget.
+        let step = 55. / 60.;
+        assert_eq!(draw(step, down), Some(start));
+        assert_eq!(draw(2. * step, down), Some(start + Vec3::X * (2. * step)));
+        assert_eq!(draw(2. * step, -down), None);
+        assert_eq!(draw(step, down), Some(start + Vec3::X * step));
+    }
+
+    #[test]
+    fn river_reprojection_tracks_the_original_eye_and_rejects_stale_views() {
+        let mut cam = Camera::zeroed();
+        cam.clip = Mat4::perspective_infinite_reverse_rh(1., 1.6, 0.035);
+        let old = RiverView {
+            clip: cam.clip,
+            eye: Vec3::new(260., 16., 5830.),
+            night: 0.,
+        };
+        let eye = old.eye + Vec3::X;
+        cam.eye = eye.extend(1.).to_array();
+        let point = Vec3::new(290., scenery::HAN_LEVEL, 5780.);
+        let projected = old.reproject(&cam).unwrap() * (point - eye).extend(1.);
+        assert!(projected.abs_diff_eq(old.clip * (point - old.eye).extend(1.), 0.0001));
+        cam.mode[0] = 1.;
+        assert!(old.reproject(&cam).is_none());
+        cam.mode[0] = 0.;
+        cam.eye[0] += 2.;
+        assert!(old.reproject(&cam).is_none());
+        cam.eye = eye.extend(1.).to_array();
+        cam.clip *= Mat4::from_rotation_y(0.1);
+        assert!(old.reproject(&cam).is_none());
+
+        let low = RiverView {
+            eye: old.eye.with_y(12.),
+            ..old
+        };
+        cam.clip = low.clip;
+        cam.eye = (low.eye + Vec3::X * 0.7).extend(1.).to_array();
+        assert!(low.reproject(&cam).is_some());
+        cam.eye = (low.eye + Vec3::X * 0.8).extend(1.).to_array();
+        assert!(low.reproject(&cam).is_none());
+
+        let aerial = RiverView {
+            eye: old.eye.with_y(60.),
+            ..old
+        };
+        cam.clip = aerial.clip;
+        cam.eye = (aerial.eye + Vec3::X * 5.).extend(1.).to_array();
+        assert!(aerial.reproject(&cam).is_some());
+        cam.eye[1] += 2.;
+        assert!(aerial.reproject(&cam).is_none());
+        cam.eye = (aerial.eye + Vec3::X * 6.).extend(1.).to_array();
+        assert!(aerial.reproject(&cam).is_none());
     }
 
     #[test]

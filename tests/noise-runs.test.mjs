@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {MeshBasicMaterial} from 'three'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {barriers,routeBarriers} from '../src/scene/verge.ts'
+import {trackSection} from '../src/scene/way.ts'
 import {sections,dangsan} from '../src/seoul/noise.ts'
 
 function course(key,dir,station){
@@ -50,4 +52,63 @@ test('line 2 branch and bridge remain separate; section export is finite',()=>{
   assert.equal(dangsan[120][0],0)
   assert.ok(dangsan[226][0]<dangsan[230][0]&&dangsan[230][1]===0&&dangsan[236][2]>8)
   assert.doesNotMatch(JSON.stringify(sections),/null/)
+})
+
+test('streamed Jungang decks retain both folded faces and the left Jungnang panels',()=>{
+  for(const dir of [1,-1]){
+    const c=course('Kf',dir,'회기')
+    const at=name=>c.stations.find(p=>p.stop.name===name).d
+    const materials=new Map()
+    const kit={has:()=>true,material(name){
+      if(!materials.has(name))materials.set(name,new MeshBasicMaterial({name}))
+      return materials.get(name)
+    }}
+    for(const [from,to,t,expected,window] of [
+      ['회기','중랑',.45,[-1,1],true],['회기','중랑',.67,[],false],
+      ['회기','중랑',.84,[-1],false],['중랑','상봉',.22,[-1],false],
+      ['중랑','상봉',.44,[-1],false],['중랑','상봉',.54,[-1],false]
+    ]){
+      const d=at(from)*(1-t)+at(to)*t,p=c.frame(d)
+      const batch=trackSection(c,kit,d-6,d+6)
+      // Inspect real buffered faces, not the interval lookup: dedicated
+      // viaducts used to bypass verge() even when the survey matched.
+      const sides=key=>{
+        const found=new Set()
+        for(const m of batch.group.children)if(m.material?.name===key){
+          const pos=m.geometry.attributes.position
+          for(let i=0;i<pos.count;i++){
+            const x=(pos.getZ(i)-p.z)*p.dx-(pos.getX(i)-p.x)*p.dz
+            found.add(Math.sign(x)*dir)
+          }
+        }
+        return [...found].sort()
+      }
+      assert.deepEqual(sides('absorber'),expected,`${dir} ${from} ${t}`)
+      assert.deepEqual(sides('acrylic'),window?expected:[])
+      batch.dispose()
+    }
+    for(const m of materials.values())m.dispose()
+  }
+})
+
+test('Hanyang has two folded panes opposite a low ribbed face; Jamsillaru is deeply folded metal',()=>{
+  for(const dir of [1,-1]){
+    const c=course('K2',dir,'시청')
+    const pin=(from,to,t)=>{
+      const at=name=>c.stations.find(p=>p.stop.name===name).d
+      const d=at(from)*(1-t)+at(to)*t
+      return barriers(c,d-1,d+1)
+    }
+    const leg=pin('한양대','뚝섬',.16)
+    const face=side=>sections[leg.find(r=>r.side*c.layoutSign(r.first)*dir===side).style]
+    assert.equal(face(-1).strips.filter(([key])=>key==='acrylic').length,2)
+    assert.ok(face(-1).bend>0&&face(-1).foot>2)
+    assert.ok(face(1).top<1.8&&face(1).ribs.length>0)
+    const [wall]=pin('강변','잠실나루',.87)
+    assert.equal(wall.side,0)
+    const {top,strips}=sections[wall.style]
+    assert.ok(top>=4&&!strips.some(([key])=>key==='acrylic'))
+    const xs=strips[0][2].map(([x])=>x)
+    assert.ok(xs.length>60&&Math.max(...xs)-Math.min(...xs)>.09)
+  }
 })

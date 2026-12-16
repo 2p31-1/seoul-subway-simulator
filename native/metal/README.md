@@ -135,6 +135,8 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 | --- | --- |
 | ![첫 칸의 착석 승객](../../docs/images/seoul/metal/K2-saloon.jpg) | ![건대입구의 반높이 안전문과 벤치](../../docs/images/seoul/metal/konkuk.jpg) |
 
+[신분당선 강남역 08:00 객실](../../docs/images/seoul/metal/Kg-saloon.jpg)에서는 일반석 30자리가 모두 찹니다. 분홍색 두 자리는 비워 두고, 긴 줄의 주황색 노약자석과 차량 끝 노약자석은 일반석과 별도로 채웁니다. 같은 혼잡도에서 좌석을 고르는 순서는 [웹](../../README.md#승객과-거리)과 같지만, Metal은 시각만으로 혼잡도를 정합니다. 출시 빌드 후 `./native/metal/scripts/refresh-readme.sh Kg-saloon`으로 이 장면만 갱신할 수 있습니다.
+
 **7**로 객실을 보면 [웹판](../../README.md#승객과-거리)과 같은 열 가지 승객 모델을 볼 수 있습니다. 얼굴 윤곽과 머리 모양, 옷깃과 소매, 가방과 휴대전화를 쥔 손까지 두 버전이 공유합니다.
 
 [건대입구역 주변](../../docs/images/seoul/metal/konkuk-sidewalk.jpg) 등 일부 인도 구간에서는 보행자가 왕복합니다. 출퇴근 시간대에는 보행자가 늘고, 시점에서 166m 이내의 가까운 사람부터 최대 96명을 표시합니다. 시뮬레이션을 멈추면 비행 시점을 움직여도 걸음은 멈춘 채로 유지됩니다.
@@ -192,6 +194,8 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 
 성수역 주변 아차산로는 도로 자료를 바탕으로 차선과 횡단보도, 교차로의 차선이 끊기는 지점을 조정했습니다. 고가 교각은 차도를 피할 공간을 찾아 배치하므로 실측 위치와 다를 수 있습니다.
 
+일반 도로는 차선 방향을 따라 바퀴 자국과 보수 자국을 표시합니다. 일부 도로의 가장자리에는 배수로와 경계석을 두고 넓은 도로에는 배수구를 추가했습니다. 위치는 실측값이 아닙니다. 보도에는 20×40cm 블록을 엇갈려 깔고, 멀리서는 줄눈과 아스팔트 입자를 흐리게 처리합니다.
+
 [성수역 서쪽의 저층 건물](../../docs/images/seoul/metal/seongsu-west-1.jpg)은 본선·지선의 선로와 차도를 피해 외벽을 배치했습니다. 작업장 네 동의 지붕 범위는 항공영상에서 추정했으며 파란 박공지붕은 과거 사진을 참고한 것으로 현재 모습과 다를 수 있습니다. `scripts/refresh-readme.sh`는 `seongsu-west` 고정 시점에서 2호선 양방향을 `target/readme/seongsu-west-{1,-1}.png`로 저장합니다.
 
 [선로 주변 코드](src/scenery)는 공용 지형·건물에 동호대교·당산철교·잠실철교와 영종대교의 상하부 구조, 소래포구 갯벌과 뚝섬 강변, 여의도 고층 건물 등을 더합니다. 2차로 의정부경전철(`Kj`·`KjD`) 범골역 서쪽 운동장을 추가했습니다.
@@ -247,11 +251,13 @@ cd native/metal
 ./scripts/check-realism.sh
 ./scripts/check-fleet.sh K2 Ko
 cargo test --release --locked metal_flight -- --ignored --nocapture
+cargo test --release --locked metal_river_motion -- --ignored
 ```
 
 | 명령 | 검사 대상과 출력 위치 |
 | --- | --- |
 | `metal_flight` | 건대입구에서 약 700m, 공덕에서 약 1.8km 떨어진 상공으로 이동해 지상 밝기와 건물 표시를 확인합니다. 추가로 110m 이동한 뒤 비동기 갱신과 일시정지 상태 유지, 열차 복귀를 검사합니다(`target/check/flight/`). |
+| `metal_river_motion` | 창을 열지 않고 한강 위에서 시속 198km에 해당하는 간격으로 시점을 이동해 반사 화면의 재사용·갱신과 수면이 시야에서 벗어날 때의 초기화를 검사합니다. |
 | `check.sh` | 단위 시험, 출시 빌드, 38개 계통의 정방향 주간·역방향 야간 76장(`target/check/routes/`)과 대표 시점(`target/check/`). 실제 창 검사도 하려면 `WINDOW_TEST=1 ./scripts/check.sh` |
 | `check-station-details.sh` | 11시·22시 화면 **총 114장**. `target/check/station-details/`에 기존 26장(9호선 급행 선유도 통과 전방 포함), 그 아래 `batch2/`에 양방향 88장(승강장 80장과 범골 운동장 8장) |
 | `scripts/check-station-k123.sh` | 1~3호선 14곳의 11시·22시 양방향 승강장 화면 **총 88장**(K1·K1S·K1D 합계 48장, K2 20장, K2S 4장, K3 16장). `batch2/`와 별도로 `target/check/kgroup/`에 저장 |
@@ -286,7 +292,8 @@ open target/check/stations/sheets/index.html
 - 빌드할 때 `scripts/routes.mjs`가 [서울 노선 데이터](../../public/data/seoul.json)와 웹판의 Course·운행계획을 읽어 양방향 선형을 4m 간격으로 표본화합니다. 구배·캔트·궤도 간격·터널·제한속도와 역 위치를 실행 파일에 포함합니다. 웹판의 노치 규칙도 이때 변환합니다. 주행 물리에는 [공유 Rust 모듈](../core)을 씁니다.
 - 실행 중 `public/data/`의 `seoul-buildings.bin`, `seoul-cover.bin`, `seoul-dem.bin`, `seoul-hills.bin`, `seoul-han-water.bin`, `seoul-infill.bin`, `seoul-power.bin`, `seoul-shops.bin`, `seoul-streets.bin`, `seoul-yards.bin`을 읽습니다. `SEOUL_DATA`를 설정하면 해당 폴더를 먼저 사용합니다. 앱 번들은 `Contents/Resources/data/`를 사용합니다. 글꼴은 macOS 시스템 한글 글꼴을 읽습니다. [자료 출처와 라이선스](../../public/licenses/seoul.md)를 참조하세요.
 - 주행 위치 주변 약 2.2km의 지형과 구조물을 이동하면서 백그라운드에서 갱신합니다. 원경 지형은 128m 격자로 약 12km까지 이어지고 한양대 교정은 2m 격자를 사용합니다. 수목은 웹판의 투명 이미지 4종을 사용합니다. 드론은 열차를 따라갑니다.
-- 실내외 HDR 환경광, 근거리·원거리 햇빛과 전조등 그림자, 4배 멀티샘플링, 화면 깊이를 이용한 접촉 음영과 노출 보정을 적용합니다. 바닥의 조명 반사와 유리·수면 반사는 조명 위치와 환경 지도로 근사하며 화면 속 사람이나 물체가 그대로 비치는 방식은 아닙니다. 안내 UI는 후처리 뒤에 그립니다.
+- 실내외 HDR 환경광, 근거리·원거리 햇빛과 전조등 그림자, 4배 멀티샘플링, 화면 깊이를 이용한 접촉 음영과 노출 보정을 적용합니다. 안내 UI는 후처리 뒤에 그립니다.
+- [한강 수면](../../docs/images/seoul/metal/hangang.png)에는 교각과 강변 건물 등 고정된 풍경을 뒤집어 그린 뒤 물결에 맞춰 굴절시킵니다. 열차와 보행자는 반사에서 제외합니다. 시점 변화가 작으면 이전 반사 화면을 새 시점에 맞춰 다시 투영합니다. 풍경을 교체하거나 PNG를 저장할 때는 새로 그리며, 승강장 반사가 필요할 때는 수면에 하늘과 환경광만 반영합니다.
 - 상대식 복선 승강장에 시각에 따라 대기 승객을 배치하고 고개와 무게중심을 움직입니다. 건대입구역과 일부 공용 승강장 벤치에는 앉은 승객도 있습니다. 객실 시점에서는 첫 칸의 긴 좌석에 시각에 따라 승객을 배치하고 임산부석은 비웁니다. GTX-A와 공항철도 직통열차의 독립 좌석에는 배치하지 않습니다.
 - 정차 상태에서 창에 포커스가 있고 대기 승객이나 거리 보행자를 표시할 때는 초당 최대 약 15회, 그 외 유휴 상태에서는 초 단위로 갱신합니다. FPS 표시와 프레임 검사는 연속 렌더링합니다.
 - 차량과 선로 주변은 계통별 데이터를 적용한 공용 형상과 일부 개별 구조물을 사용합니다. 건물 입면과 교각·가선·신호의 위치에는 추정이 포함됩니다. 역이나 터널 입구에서 지형과 구조물이 겹치거나 외부 카메라가 구조물을 통과할 수 있습니다.

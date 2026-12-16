@@ -49,7 +49,7 @@ function layout(car:number,count:number,banks:number,spec?:Stock,priority=false)
       people[index]={style:Math.floor(8*rng()),height:.977+rng()*.055}
       tie[index]=rng()
       distance[index]=-1
-      if(spec&&seatKind(spec,side,mid,k)!=='regular')continue
+      if(spec&&seatKind(spec,side,mid,k)!==(priority?'priority':'regular'))continue
       if(first<0)first=index
       last=index
       distance[index]=count
@@ -94,9 +94,10 @@ export function seatPlan(car:number,density:number,count=7,banks=6,spec?:Stock){
   return iterator(car,density,layout(car,count,banks,spec))
 }
 
-// Short priority benches at the carriage ends have their own occupants.
-export function priorityPlan(car:number,density:number,count=3,banks=4){
-  return iterator(car,density*.53,layout(car,count,banks,undefined,true))
+// Without a stock profile the entire short bank is protected. On mixed
+// long banks only the designated places contribute to priority capacity.
+export function priorityPlan(car:number,density:number,count=3,banks=4,spec?:Stock){
+  return iterator(car,density*.53,layout(car,count,banks,spec,true))
 }
 
 export function occupiedSeats(car:number,density:number,seats:number,spec?:Stock,count=seats%7===0?7:6){

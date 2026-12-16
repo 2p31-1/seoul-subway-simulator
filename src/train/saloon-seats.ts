@@ -89,7 +89,7 @@ export function shapedBench(m:CoachMesh,f:TrainSpec,s:number,mid:number,priority
       },6,last)
       m.quad(brushed,seat,rib(-1,last),rib(-1,0),rib(1,0),rib(1,last))
     }else{
-      const colour=!pink&&dx&&(s>0?i<2:i>=count-2)?plan.priority:tint(i)
+      const colour=tint(i)
       for(const part of [pan,back])m.upholsteredPad(part,colour,s,f.width/2,f.floor,z-pitch/2,z+pitch/2)
     }
     if(pink)maternityMark(m,f,s,z)

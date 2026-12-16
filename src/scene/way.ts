@@ -589,7 +589,9 @@ export function viaduct(b:Batch,a:number,z:number){
       b.sweep('stone',a,z,[[x-1.1,-.49],[x+1.1,-.49]],0x918471,1.8,2,x0)
       continue
     }
-    if(!openBank&&!riverSpan&&!jungang&&c.line.code.startsWith('K')&&
+    // Jungang's special deck supplies the slab and piers, not its screens.
+    // Draw the wall only (no bank planting), in place of the generic curb.
+    if(!openBank&&!riverSpan&&c.line.code.startsWith('K')&&
       (dangsanWall(b,a,z,side,x0)||verge(b,a,z,side,x0,true)))continue
     if(openBank){
       if(c.line.code==='Kc'&&gyeongwonShoulder(b,a,z,side,x0))continue

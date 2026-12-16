@@ -1,5 +1,5 @@
 //! Sidewalk runs are owned by the streamed landscape, not the train or stop.
-use super::{Land, Mesh, TILE, Vec3, hanyang, seongsu_blocks, street_trees};
+use super::{Land, Mesh, TILE, Vec3, hanyang, seongsu_blocks, street_finish, street_trees};
 use glam::{Mat4, Quat, Vec3Swizzles};
 use std::f32::consts::PI;
 
@@ -36,6 +36,7 @@ pub(super) fn paths(
     b: Vec3,
     local: bool,
     boulevard: bool,
+    dist: f32,
 ) {
     let [
         x,
@@ -53,13 +54,17 @@ pub(super) fn paths(
         ..,
     ] = *row;
     let len = a.xz().distance(b.xz());
+    // The crossing flag applies to the carriageway. A short crossing
+    // link on Neungdong-ro still carries the outside footway, even when
+    // there isn't room for an independent out-and-back walker.
+    let continuous = land.konkuk.is_some() && super::k2_konkuk::neungdong(row);
+    let walkable = len >= 9. && (local || crossing == 0.);
     // Smaller streets have power poles and no continuous native footway.
     if bridge != 0.
         || freeway != 0.
         || width < 7.
-        || len < 9.
         || (a.y - b.y).abs() >= len * 0.1
-        || (!local && crossing != 0.)
+        || (!walkable && !continuous)
     {
         return;
     }
@@ -68,7 +73,7 @@ pub(super) fn paths(
     } else {
         (0., len, 0.)
     };
-    if to - from < 9. || (crossing != 0. && cross < from + 2.5) {
+    if local && (to - from < 9. || (crossing != 0. && cross < from + 2.5)) {
         return;
     }
     let along = (b - a) / len;
@@ -90,7 +95,7 @@ pub(super) fn paths(
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
             (seed >> 8) as f32 / 16777216.
         };
-        let occupied = random() <= activity;
+        let occupied = walkable && random() <= activity;
         if !occupied && (local || boulevard) {
             continue;
         }
@@ -128,12 +133,17 @@ pub(super) fn paths(
                     paving.get_or_insert(t);
                 } else if let Some(lo) = paving.take() {
                     let hi = t - STEP;
-                    if hi - lo >= 5. {
+                    if hi - lo >= 5. || (continuous && hi > lo) {
+                        let finish = if continuous && end {
+                            to + 0.2
+                        } else {
+                            (hi + 0.55).min(to)
+                        };
                         let mut strip = |offset, y, w, h, color| {
                             let centre = edge + lateral * offset + Vec3::Y * y;
                             mesh.beam(
                                 centre + along * (lo - 0.55),
-                                centre + along * (hi + 0.55).min(to),
+                                centre + along * finish,
                                 w,
                                 h,
                                 color,
@@ -141,7 +151,11 @@ pub(super) fn paths(
                         };
                         let side = if width >= 10. { 2.56 } else { 1.64 };
                         strip(0.1 + side * 0.5, -0.865, side, 2., TILE | 0xbab3a6);
-                        strip(0.075, 0.07, 0.198, 0.236, 0xc6c4bd);
+                        // Near streets already have a junction-trimmed lip
+                        // beside the gutter. Do not overlay a second beam.
+                        if dist > street_finish::CURB_RADIUS {
+                            strip(0.075, 0.07, 0.198, 0.236, 0xc6c4bd);
+                        }
                         if side > 2. {
                             strip(1.61, 0.14, 0.27, 0.016, 0xd4a545);
                         }
@@ -244,6 +258,24 @@ mod tests {
     use super::*;
     use crate::{Drive, Route, scenery};
 
+    fn on_paving(walker: &Walker, face: &[crate::mesh::Vertex]) -> bool {
+        let v: [u32; 7] = bytemuck::cast(face[0]);
+        if v[6] != TILE | 0xbab3a6 || f32::from_bits(v[4]).abs() < 0.99 {
+            return false;
+        }
+        // Both endpoints on the same convex slab imply contact throughout.
+        let origin = Vec3::from_array(face[0].position);
+        let edges = [1, 3].map(|i| Vec3::from_array(face[i].position) - origin);
+        [walker.a, walker.b].into_iter().all(|p| {
+            let delta = p - origin;
+            let normal = edges[0].cross(edges[1]).normalize();
+            delta.dot(normal).abs() < 0.005
+                && edges
+                    .into_iter()
+                    .all(|edge| (0. ..=edge.length_squared()).contains(&delta.dot(edge)))
+        })
+    }
+
     #[test]
     fn konkuk_runs_clear_roads_rail_and_buildings_between_samples() {
         let route = Route::catalog()
@@ -261,18 +293,56 @@ mod tests {
             konkuk: Some(route.sample(stop.d)),
         };
         let mut mesh = Mesh::default();
+        let mut grounded = 0;
         for i in 31..=33 {
             for j in 10..=12 {
                 for row in atlas.roads.get(&(i, j)).into_iter().flatten() {
+                    let first = mesh.walkers.len();
+                    let start = mesh.vertices.len();
                     scenery::road(&mut mesh, &land, &row.0);
+                    if scenery::k2_konkuk::neungdong(&row.0) {
+                        for walker in &mesh.walkers[first..] {
+                            assert!(
+                                mesh.vertices[start..]
+                                    .chunks_exact(4)
+                                    .any(|f| on_paving(walker, f))
+                            );
+                            grounded += 1;
+                        }
+                    }
                 }
             }
         }
+        assert!(grounded > 0);
         assert!(mesh.walkers.len() >= 3);
+        let mut drains = Vec::new();
+        let mut paving = 0;
+        for quad in mesh.vertices.chunks_exact(4) {
+            let at = |i: usize| Vec3::from_array(quad[i].position).xz();
+            if quad[0].color == 0x303034 {
+                drains.push((at(0) + at(2)) * 0.5);
+            }
+            // Ignore upright faces. The shader uses the second edge as width.
+            if quad[0].color == (TILE | 0xbab3a6)
+                && (at(1) - at(0)).perp_dot(at(2) - at(1)).abs() > 1.
+            {
+                let width = at(1).distance(at(2));
+                assert!((width - 1.64).abs() < 0.003 || (width - 2.56).abs() < 0.003);
+                paving += 1;
+            }
+        }
+        assert!(paving > 0 && !drains.is_empty());
         scenery::station(&mut mesh, &route, stop);
         assert!(!mesh.seated.is_empty());
         for w in &mesh.walkers {
             assert!(w.length >= 5.);
+            for &drain in &drains {
+                let span = (w.b - w.a).xz();
+                let t = (drain - w.a.xz()).dot(span) / span.length_squared();
+                let nearest = w.a.xz() + span * t.clamp(0., 1.);
+                // Enclose the 672 x 210 mm grate, plus the moving foot envelope.
+                assert!(nearest.distance(drain) > 0.353 + 0.55);
+            }
             for (_, seat) in &mesh.seated {
                 let p = seat.w_axis.truncate();
                 let span = w.b - w.a;
@@ -303,7 +373,16 @@ mod tests {
             row[4] = 10.;
             row[flag] = 1.;
             let mut rejected = Mesh::default();
-            paths(&mut rejected, &land, &row, walker.a, walker.b, false, false);
+            paths(
+                &mut rejected,
+                &land,
+                &row,
+                walker.a,
+                walker.b,
+                false,
+                false,
+                0.,
+            );
             assert!(rejected.walkers.is_empty() && rejected.vertices.is_empty());
         }
     }

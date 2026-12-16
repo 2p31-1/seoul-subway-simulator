@@ -6,7 +6,7 @@ import {rows as gyeongchun} from './noise-w3.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh']
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated']
 type Point=[out:number,y:number,light:number]
 type Strip=[material:string,rgb:number,points:Point[]]
 // ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
@@ -38,6 +38,18 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
     }else if(face==='cast'){
       strips.push(['cast-panel',color,[[-.15,bottom,.57],[-.15,.53,.82],[-.15,2.01,1],[-.15,2.13,.72],
         [.15,2.13,.72],[.15,2.01,1],[.15,.53,.82],[.15,bottom,.57]]])
+    }else if(face==='corrugated'){
+      // F3u_jO7YET8 08:12: deep folded sheet, not a flat absorber with
+      // painted joints. Leave room for the inner flange of the H post.
+      const points:Point[]=[]
+      const rows=Math.round(height/.19),step=height/rows
+      for(let i=0;i<rows;i++){
+        const y=bottom+step*i
+        points.push([.045,y,.54],[-.051,y+.25*step,.68],
+          [-.051,y+.58*step,1],[.045,y+.83*step,.9])
+      }
+      points.push([.045,end,.54])
+      strips.push(['steel',color,points])
     }else if(face==='mesh'){
       for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[0,y,.64],[0,y+.021,1]]])
       ribs.push([bottom,end,0,0])
@@ -62,6 +74,13 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
   rail(top,cast?.19:.103,cast?.11:.088)
   return {strips,ribs,post,pitch,bend,foot,top,knee,cast,setback:bend?3.5:3.16}
 }
+function withConduits(profile:ReturnType<typeof section>,bottom:number){
+  for(let i=0;i<3;i++){
+    const y=bottom+i*.094
+    profile.strips.push(['steel',0x424644,[[-.194,y,.46],[-.247,y+.016,.69],[-.247,y+.055,1],[-.194,y+.069,.83]]])
+  }
+  return profile
+}
 function curved(paint:number,glass:number,vertical=false){
   return section([[2.1,paint,vertical?'vertical':undefined],[3.19,glass,'glass'],
     [4.25,glass,'glass']],vertical?0x4a5966:0x596869,2,.32)
@@ -75,6 +94,9 @@ export const sections={
   hood:section([[1.73,0xd5a135],[3.18,0x7d9f9e,'glass'],[4.7,0x7d9f9e,'glass'],[5.56,0x92abad,'glass']],0x656e68,3,.48),
   stripe:section([[1.23,0xc7b596],[2.25,0x2f6259],[4.4,0xc7b596]]),
   silver:curved(0xc1c2bc,0x96b9b4),
+  hanyang:withConduits(section([[3.33,0xa6c2bf,'glass'],[4.32,0xa6c2bf,'glass']],0x596969,2,.31,2.27),.21),
+  riverLow:section([[1.54,0x958e82,'vertical']],0x716e66,2.4),
+  jamsillaru:withConduits(section([[4.17,0xc8cdcc,'corrugated']],0x9ca4a6,2),.72),
   teal:curved(0xc1c2bc,0x43bbbb),
   ivory:curved(0xd6d6c9,0xb9b5a0,true),
   blue:curved(0xd6d6c9,0x8da8b7,true),
@@ -144,7 +166,7 @@ export function noiseRuns(c:Course,legacy:Runs){
         for(const [lo,hi] of cuts)pieces=pieces.flatMap(([x,y])=>
           hi<=x||lo>=y?[[x,y]]:[[x,lo],[hi,y]].filter(([u,v])=>v>u))
         for(const [x,y] of pieces)if(y>x)
-          result.push({first:x,last:y,side:side*dir*c.layoutSign((x+y)/2),style})
+          result.push({first:x,last:y,side:side===0?0:side*dir*c.layoutSign((x+y)/2),style})
       }
     }
   }

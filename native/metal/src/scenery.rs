@@ -74,8 +74,8 @@ mod k8_tactile;
 mod kj_hoeryong_city_hall;
 mod light_rail_halls;
 mod maglev;
-mod noryangjin_market;
 mod noise;
+mod noryangjin_market;
 mod oksu;
 mod parked;
 mod platform_doors;
@@ -97,6 +97,7 @@ mod south_tests;
 mod stop_target;
 #[cfg(test)]
 mod stream_tests;
+mod street_finish;
 mod street_furniture;
 mod street_trees;
 pub(crate) mod street_walkers;
@@ -831,10 +832,10 @@ fn city_terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3, city: City) {
             {
                 continue;
             }
-            let [i0, i1, i2, i3] = corners.map(|v| v.with_y(5.70));
+            let [i0, i1, i2, i3] = corners.map(|v| v.with_y(HAN_LEVEL));
             if river || near {
                 m.quad(i0, i1, i2, i3, 0x08446f84);
-                if corners.iter().all(|p| p.y < 5.70) {
+                if corners.iter().all(|p| p.y < HAN_LEVEL) {
                     continue;
                 }
             }
@@ -1164,28 +1165,13 @@ fn city_road(m: &mut Mesh, land: &Land, row: &[f32; 16], city: City) {
     }
     street_trees::plant(m, land, &row, a, b, right, dist);
     if dist <= street_walkers::RADIUS {
-        street_walkers::paths(m, land, &row, a, b, local, boulevard);
+        street_walkers::paths(m, land, &row, a, b, local, boulevard, dist);
     }
     let n = (forward + back).clamp(1., 8.) as i32;
     if local {
         land.atlas.seongsu.finish(m, &row, a, b);
     } else {
-        for i in 0..=n {
-            let offset = right * ((i as f32 / n as f32 - 0.5) * (w - 0.56)) + up * 0.048;
-            let color = if back > 0. && i == forward as i32 {
-                0xdfaa4c
-            } else {
-                0xe2e2d9
-            };
-            let tail = if i > 0 && i < n && i != forward as i32 {
-                f * (len * 0.32)
-            } else {
-                Vec3::ZERO
-            };
-            let p = a + offset;
-            let q = b + offset - tail;
-            m.quad(p, q, q + right * 0.13, p + right * 0.13, color);
-        }
+        street_finish::draw(m, land.atlas, &row, a, b, dist, boulevard);
     }
     let seed = hash(cx as i32, cz as i32);
     if seed % 4 == 0 && len > 13. && clearance > gap + 3. {
@@ -3581,9 +3567,34 @@ fn marker(m: &mut Mesh, f: Frame, code: &str) {
     block(m, f, [x, 2.48, 0.], [0.38, 0.28, 0.14], 0xe1dfce);
 }
 
+static MAP: OnceLock<Atlas> = OnceLock::new();
+pub(crate) const HAN_LEVEL: f32 = 5.70;
+
+// Probe the same channel (including islands) used to build the water mesh.
+pub(crate) fn han_in_view(eye: Vec3, forward: Vec3, right: Vec3, up: Vec3) -> bool {
+    let Some(atlas) = MAP.get() else {
+        return false;
+    };
+    let height = eye.y - HAN_LEVEL;
+    if height <= 0.05 {
+        return false;
+    }
+    for y in [-0.5, -0.12, 0., -0.93, 0.55] {
+        for x in [0., -0.78, 0.78] {
+            let ray = forward + up * y + right * x;
+            if ray.y < -height / 2300. {
+                let p = eye - ray * (height / ray.y);
+                if atlas.river.wet(p.x, p.z) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3>) -> Vec<usize> {
     let mut moving = Vec::new();
-    static MAP: OnceLock<Atlas> = OnceLock::new();
     if !start.is_finite() || !end.is_finite() || end <= start {
         return moving;
     }
@@ -3966,6 +3977,17 @@ mod tests {
                 assert!(span > 3.9 && (span - reverse).abs() < 0.001);
             }
         }
+    }
+
+    #[test]
+    fn han_mirror_requires_visible_water_above_the_surface() {
+        MAP.get_or_init(Atlas::load);
+        let eye = Vec3::new(-1730., 17., 5120.);
+        let visible = |eye, direction| han_in_view(eye, direction, Vec3::X, Vec3::Z);
+        assert!(visible(eye, -Vec3::Y));
+        assert!(!visible(eye, Vec3::Y));
+        assert!(!visible(eye.with_y(HAN_LEVEL), -Vec3::Y));
+        assert!(!visible(Vec3::new(-1700., 17., 5340.), -Vec3::Y));
     }
 
     #[test]

@@ -29,6 +29,7 @@ const presets={
   'gonghang-divider':tunnel('공항시장',240,1280,760),
   'seokchon-shield':tunnel('석촌',233),
   'pangyo-rbar':scene('Kg','판교',1,'front',1200,700,820),
+  'kg-saloon':{...scene('Kg','강남',1,'passenger',1440,810),time:'08:00'},
   'hanyang-boarding':{...scene('K2','한양대',1,'passenger',1440,900),time:'08:07',hud:true},
   'drive-guide':{...scene('K9X','김포공항',1,'cab',1366,768),time:'05:30',run:'E9504',hud:true},
   'yeouido-glide':{...scene('K5','여의도',1,'glide',1360,800,0,'night'),hud:true},

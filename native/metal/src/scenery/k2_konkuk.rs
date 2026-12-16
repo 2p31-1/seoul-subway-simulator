@@ -13,6 +13,19 @@ const RIM: u32 = REFLECT | 0xd2d3d2;
 const STREET_DROP: f32 = 12.;
 const ALONG: f32 = 260.;
 const ACROSS: f32 = 128.;
+// Neungdong-ro crosses the east end of the station cut, where the DEM
+// starts climbing back up to deck level. Include a 32 m terrain-cell
+// diagonal beyond the 60 m approaches, not just the road centrelines.
+const JUNCTION: f32 = 106.;
+const BLEND: f32 = 272.;
+
+fn junction_distance(x: f32, z: f32) -> f32 {
+    (x - 8192.).hypot(z - 2896.)
+}
+
+pub(super) fn neungdong(row: &[f32; 16]) -> bool {
+    matches!(row[9] as i32, 2685 | 424) && junction_distance(row[0], row[1]) < JUNCTION
+}
 
 // The two one-way links flank a third, two-way link under the hall.
 // Keep all six lanes and their mapped axes. The nominal 7 m pavements
@@ -88,7 +101,9 @@ pub(super) fn pier(m: &mut Mesh, land: &Land, f: Frame, p: Vec3) -> bool {
 
 pub(super) fn foundation(site: Frame, base: super::Vec3, radius: f32) -> f32 {
     let local = base - axis(site);
-    if local.dot(site.f).abs() < ALONG + radius && local.dot(site.r).abs() < ACROSS + radius {
+    if (local.dot(site.f).abs() < ALONG + radius && local.dot(site.r).abs() < ACROSS + radius)
+        || junction_distance(base.x, base.z) < BLEND + radius
+    {
         (base.y - site.p.y + STREET_DROP + 1.).max(2.)
     } else {
         2.
@@ -102,7 +117,8 @@ pub(super) fn street(site: Frame, x: f32, z: f32, grade: f32) -> f32 {
     let delta = super::Vec3::new(x, site.p.y, z) - axis(site);
     let along = (delta.dot(site.f).abs() - 150.) / (ALONG - 150.);
     let across = (delta.dot(site.r).abs() - 44.) / (ACROSS - 44.);
-    let t = along.max(across).clamp(0., 1.);
+    let junction = (junction_distance(x, z) - JUNCTION) / (BLEND - JUNCTION);
+    let t = along.max(across).min(junction).clamp(0., 1.);
     grade - (grade - (site.p.y - STREET_DROP)).max(0.) * (1. - t * t * (3. - 2. * t))
 }
 
@@ -362,7 +378,7 @@ fn hall_stays_below_the_tracks_and_street_blends_back_in_both_directions() {
         for side in [-1., 1.] {
             let p = centre + site.f * (side * 105.);
             assert!((street(site, p.x, p.z, 25.) - (site.p.y - STREET_DROP)).abs() < 0.001);
-            for delta in [site.f * (ALONG + 1.), site.r * (ACROSS + 1.)] {
+            for delta in [site.f * (ALONG + BLEND), site.r * (ACROSS + BLEND)] {
                 let p = centre + delta * side;
                 assert_eq!(street(site, p.x, p.z, 25.), 25.);
                 assert_eq!(foundation(site, p, 0.), 2.);

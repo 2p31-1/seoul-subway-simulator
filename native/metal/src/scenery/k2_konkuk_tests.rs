@@ -29,6 +29,57 @@ fn overlaps(a: [Vec2; 4], b: [Vec2; 4]) -> bool {
 }
 
 #[test]
+fn neungdong_approach_stays_above_rendered_terrain_through_the_crossing() {
+    let atlas = Atlas::load();
+    for route in Route::catalog().iter().filter(|r| r.code == "K2") {
+        let stop = route.stops.iter().find(|s| s.code == "212").unwrap();
+        let land = Land {
+            atlas: &atlas,
+            samples: (-35..=35)
+                .map(|i| route.sample(stop.d + i as f32 * 20.))
+                .collect(),
+            campus: None,
+            konkuk: Some(route.sample(stop.d)),
+        };
+        let mut links = 0;
+        for Row(row) in &atlas.roads[&(32, 11)] {
+            if row[9] != 2685. || !(2920. ..2964.).contains(&row[1]) {
+                continue;
+            }
+            links += 1;
+            let mut mesh = Mesh::default();
+            road(&mut mesh, &land, row);
+            let [a, b, c, d] = points(&mesh.vertices[..4]);
+            for i in 0..=40 {
+                let t = i as f32 / 40.;
+                for lateral in [0., 0.5, 0.875, 1.] {
+                    let p = a.lerp(b, t).lerp(d.lerp(c, t), lateral);
+                    assert!(p.y > street_trees::surface(&land, p) + 0.05, "{p:?}");
+                }
+            }
+            // The 6 m crossing must carry the same footway as its neighbours.
+            let top = mesh
+                .vertices
+                .chunks_exact(4)
+                .find(|face| {
+                    let v: [u32; 7] = bytemuck::cast(face[0]);
+                    v[6] == TILE | 0xbab3a6 && points(face).iter().all(|p| p.y > a.y + 0.13)
+                })
+                .unwrap_or_else(|| panic!("missing footway: {row:?}"));
+            let along = (c - d).normalize();
+            let bounds = points(top).map(|p| (p - d).dot(along));
+            if row[1] > 2926. {
+                assert!(bounds.into_iter().fold(0., f32::max) >= d.distance(c) - 0.27);
+            }
+            if row[1] < 2927. {
+                assert!(bounds.into_iter().fold(f32::INFINITY, f32::min) <= 0.27);
+            }
+        }
+        assert_eq!(links, 3);
+    }
+}
+
+#[test]
 fn platform_piers_clear_all_three_konkuk_roads() {
     let (roads, _): (Rows<16>, IgnoredAny) =
         serde_json::from_slice(&bytes("seoul-streets.bin")).unwrap();

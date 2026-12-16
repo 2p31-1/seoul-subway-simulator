@@ -17,6 +17,8 @@ struct Camera {
     coach:vec4f,
     coach_inverse:mat4x4f,
     cabin_riders:vec4f,
+    water:vec4f, // mirror enabled, reserved, clock, Han level
+    water_clip:mat4x4f,
 }
 @group(0) @binding(0) var<uniform> camera:Camera;
 @group(0) @binding(1) var panel:texture_2d<f32>;
@@ -217,12 +219,52 @@ struct Out {
         out.uv=position.xy;
         out.flags=68u;
     }
+    // Mesh::quad runs along the street first, then across. Only the street
+    // deck and the tops of Seongsu/Hanyang walks need a local paving frame;
+    // parking, paths and tiled station walls share their source materials.
+    let carriageway=rgba==0x0c555658u;
+    let walk=rgba==0x41bab3a6u || rgba==0x00b9aca0u;
+    if((carriageway || walk) && abs(out.normal.y)>.95 && out.flags!=80u){
+        out.flags=select(13u,14u,walk);
+        let corner=array<vec2f,4>(vec2f(0,0),vec2f(0,1),vec2f(1,1),vec2f(1,0))[i&3u];
+        // Reuse the unused coach varying. Camera-relative derivatives avoid
+        // losing the centimetre-scale differences in city coordinates.
+        out.coachLocal=vec4f(corner,relative.xz);
+        out.roomSeed=out.world.xz;
+    }
     return out;
 }
 struct Reflection {
     @builtin(position) clip:vec4f,
     @location(0) colour:vec3f,
     @location(1) clipDistance:f32,
+}
+
+// The Han pass draws only the static landscape, already in world space.
+// A transparent clear leaves sky visible wherever no bank or bridge projects.
+@vertex fn reflected_river(@location(0) p:vec3f,@location(2) rgba:u32)->Reflection{
+    var out:Reflection;
+    out.clipDistance=p.y-camera.water.w;
+    let mirrored=vec3f(p.x,camera.water.w-out.clipDistance,p.z);
+    out.clip=camera.clip*vec4f(mirrored-camera.eye.xyz,1.);
+    let flags=rgba>>24u;
+    let rgb=vec3f(f32(rgba>>16u&255u),f32(rgba>>8u&255u),f32(rgba&255u))/255.;
+    let night=camera.mode.x;
+    let lamp=flags==1u || flags==3u;
+    out.colour=rgb*rgb*select(mix(.44,.047,night),1.14,lamp);
+    if(flags==6u || flags==7u){
+        // Approximate the average glow of distant window ribbons.
+        let id=p.xz+p.y*vec2f(.37,-.67);
+        let warm=hash(id+vec2f(41.,73.));
+        let glow=mix(vec3f(1.,.56,.24),vec3f(.68,.83,1.),warm);
+        out.colour+=glow*night*smoothstep(.57,.86,hash(id))*(.34+.4*warm);
+    }
+    if(flags==8u || (flags&128u)!=0u){out.clip=vec4f(0.,0.,-1.,1.);}
+    return out;
+}
+@fragment fn river_mirror(i:Reflection)->@location(0) vec4f{
+    if(i.clipDistance<.01){discard;}
+    return vec4f(i.colour,1.);
 }
 @vertex fn reflected(@location(0) p:vec3f,@location(2) rgba:u32,
     @location(3) right:vec4f,@location(4) up:vec4f,@location(5) back:vec4f,@location(6) center:vec4f
@@ -352,6 +394,8 @@ struct Reflection {
     // five-metre mesh segments, even when the streaming window changes.
     let dx=dpdx(o.world);
     let dy=dpdy(o.world);
+    let pavingX=dpdx(o.coachLocal);
+    let pavingY=dpdy(o.coachLocal);
     if(o.flags>=80u && o.flags<=83u){
         // Coach-local lighting stays in register with the fluorescent rows
         // during curves, tunnels and direction changes.
@@ -754,19 +798,72 @@ struct Reflection {
         let grit=hash(floor(o.world.xz*25.+o.world.y*7.));
         lit*=mix(0.65+0.6*grit,0.95,smoothstep(15.,76.,d));
     }
-    if(o.flags==12u && d<260.){
-        let q=o.world.xz;
-        let patches=noise(q*.31)+.28*noise(q*1.92);
-        let fleck=hash(floor(q*76.))-.5;
-        let close=1.-smoothstep(.014,.045,max(length(dx),length(dy)));
-        let repair=smoothstep(.77,.81,patches);
+    if((o.flags==13u || o.flags==14u) && d<260.){
+        // Invert the quad UV Jacobian for its dimensions in metres, including
+        // on rotated streets. Never orient the wear to the screen or north.
+        let area=max(abs(pavingX.x*pavingY.y-pavingY.x*pavingX.y),1e-12);
+        let widthEstimate=length(pavingX.zw*pavingY.y-pavingY.zw*pavingX.y)/area;
+        // Use the two actual sidewalk widths (k2_seongsu_streets, hanyang).
+        // A derivative-only frame magnifies rounding at millimetre joints.
+        let walkWidth=select(1.64,2.56,widthEstimate>2.);
+        let widthM=select(widthEstimate,walkWidth,o.flags==14u);
+        let lateralM=o.coachLocal.x*widthM;
+        let offset=o.coachLocal.zw-(o.roomSeed-camera.eye.xz);
+        let p=vec2f(lateralM,sqrt(max(0.,dot(offset,offset)-lateralM*lateralM)));
+        let size=vec2f(widthM,length(pavingX.zw*pavingY.x-pavingY.zw*pavingX.x)/area);
+        let pixel=(abs(pavingX.xy)+abs(pavingY.xy))*size;
+        let footprint=max(pixel.x,pixel.y);
         let near=1.-smoothstep(120.,260.,d);
-        lit*=1.+(.21*(patches-.5)-.15*repair+.46*fleck*close)*near;
-        // Dry asphalt is much rougher than stone. Smoother repairs pick
-        // up a faint sky lobe at grazing angles, not a wet mirror.
-        rough=.84-.12*repair;
-        let grazing=pow(1.-saturate(dot(n,v)),5.);
-        lit+=ambient*day*exposed*near*(1.-rough)*(.014+.13*grazing);
+        let q=o.world.xz;
+        let age=(noise(q*.31)-.5)*(1.-smoothstep(.65,1.6,footprint));
+        var grit=0.;
+        if(footprint<.018){
+            grit=(noise(q*56.)-.5)*(1.-smoothstep(.004,.018,footprint));
+        }
+        if(o.flags==14u){
+            // Staggered 200 x 400 mm blocks, occasional charcoal replacements.
+            // Preserve joint coverage as the 5 mm gap becomes subpixel.
+            var tile=p/vec2f(.2,.4);
+            tile.y+=.5*(floor(tile.x)%2.);
+            let edge=(.5-abs(fract(tile)-.5))*vec2f(.2,.4);
+            let span=max(pixel,vec2f(.003));
+            let joint=saturate((.0025+.5*span-edge)/span)*min(vec2f(1.),.005/span);
+            let resolved=1.-smoothstep(.045,.13,footprint);
+            let block=hash(floor(tile));
+            let tone=.21*(block-.5)-select(0.,.32,block<.045);
+            let mortar=max(joint.x,joint.y);
+            let finish=1.+.14*age+.28*grit+resolved*(tone-.65*mortar);
+            lit*=mix(vec3f(1.),vec3f(.84,.90,1.)*finish,near);
+        }else{
+            // Match street-finish.ts: 31 cm shoulders and 1.66 m wheel gauge.
+            let width=max(1.,size.x-.62);
+            let lane=width/max(1.,round(width/3.25));
+            let lateral=abs(fract((p.x-.31)/lane)-.5)*lane;
+            let wear=(1.-smoothstep(.10,.51,abs(lateral-.83+.09*age)))*
+                (1.-smoothstep(.16,.72,pixel.x));
+            // Sparse saw-cut repairs; the dark bitumen border is narrower
+            // than the fresh mix and vanishes first at oblique angles.
+            let cell=p/vec2f(3.1,7.3);
+            // Both triangles of Mesh::quad start at the same flat vertex.
+            let seed=hash(floor(cell)+floor(o.roomSeed));
+            let edge=abs(fract(cell)-.5)*vec2f(3.1,7.3)-vec2f(.68,1.46);
+            let cut=max(edge.x,edge.y)+.065*age;
+            let blur=.018+.5*footprint;
+            let coverage=smoothstep(.78,.94,seed)*(1.-smoothstep(.22,.8,footprint));
+            let repair=coverage*(1.-smoothstep(-blur,blur,cut));
+            let seal=coverage*(1.-smoothstep(.012,.025+blur,abs(cut)))*min(1.,.036/blur);
+            let stain=(noise(q*1.7)-.5)*(1.-smoothstep(.12,.35,footprint));
+            let finish=.32*age+.15*stain+.59*grit-.17*wear-.23*repair-.36*seal;
+            lit*=mix(vec3f(1.),vec3f(.93,.89,.86)*(1.+finish),near);
+            let grazing=pow(1.-saturate(dot(n,v)),5.);
+            lit+=ambient*day*exposed*near*(.16+.08*wear+.1*repair)*(.014+.10*grazing);
+        }
+    }else if(o.flags==12u && d<260.){
+        // Unmarked paving, including paths and parking, has no lane wear.
+        let footprint=max(length(dx),length(dy));
+        let age=noise(o.world.xz*.31)-.5;
+        let grit=(noise(o.world.xz*56.)-.5)*(1.-smoothstep(.004,.018,footprint));
+        lit*=1.+(.21*age+.46*grit)*(1.-smoothstep(120.,260.,d));
     }
     // Use world coordinates so streaming a new mesh does not shift the
     // soil pattern. Attenuate fine variation before it starts to shimmer.
@@ -853,13 +950,43 @@ struct Reflection {
     }
     if(o.flags==8u){
         let q=o.world.xz;
-        let ripples=noise(q*vec2f(0.34,1.8))+0.53*noise(q*vec2f(1.3,4.2));
-        let surface=normalize(vec3f(0.018*(ripples-0.78),1.,0.063*(ripples-0.78)));
+        let p=mat2x2f(.94,-.342,.342,.94)*q;
+        let phase=camera.water.z;
+        // Retire each wave train separately as the projected footprint grows.
+        let pixel=length(abs(dx.xz)+abs(dy.xz));
+        let chop=(noise(p*vec2f(2.1,5.4)+phase*vec2f(.35,-1.38))-.5)
+            *(1.-smoothstep(.07,.55,pixel));
+        let wave=(noise(q*vec2f(1.6,.69)+phase*vec2f(-.82,.24))-.5)
+            *(1.-smoothstep(.3,1.9,pixel));
+        let swell=(noise(p*vec2f(.18,.43)+phase*vec2f(-.12,.33))-.5)
+            *(1.-smoothstep(1.3,10.,pixel));
+        let wind=(noise(p*vec2f(.016,.105)+phase*vec2f(.028,-.165))-.5)
+            *(1.-smoothstep(9.,65.,pixel));
+        let slope=.49*chop+.46*wave+.29*swell+.17*wind;
+        let surface=normalize(vec3f(.048*(wave-chop),1.,.14*slope));
         let rayOut=reflect(-v,surface);
         let glint=pow(max(0.,dot(rayOut,sun)),180.);
-        let reflection=mix(horizon(),panorama(rayOut,2.,0.),smoothstep(0.,.28,rayOut.y));
-        let fresnel=0.07+0.36*pow(1.-abs(v.y),6.);
-        lit=mix(lit*(0.72+0.31*ripples),reflection,fresnel);
+        let sky=mix(horizon(),panorama(rayOut,3.,0.),smoothstep(0.,.32,rayOut.y));
+        let grazing=pow(1.-saturate(abs(v.y)+.26*slope),4.);
+        let body=lit*vec3f(.62,.52,.43);
+        let open=mix(body,sky*vec3f(.28,.34,.39),.09+.57*grazing);
+        lit=open;
+        if(camera.water.x>0. && abs(o.world.y-camera.water.w)<.03){
+            let projected=camera.water_clip*vec4f(-view,1.);
+            let uv=.5+vec2f(.5,-.5)*projected.xy/max(.001,projected.w);
+            // Distort mostly vertically to keep each light over its own pier.
+            let centre=uv+vec2f(.009*(wave-chop),.115*slope);
+            let spread=vec2f(.001,.004+.016*abs(swell));
+            // Fade before any distorted tap can smear a clamped border texel.
+            let edge=min(min(uv,1.-uv),min(centre,1.-centre)-spread);
+            let mask=smoothstep(0.,.045,min(edge.x,edge.y));
+            let city=.5*textureSampleLevel(floorView,filtered,centre,0.)
+                +.25*textureSampleLevel(floorView,filtered,centre+spread,0.)
+                +.25*textureSampleLevel(floorView,filtered,centre-spread,0.);
+            let reflected=body*city.a*.52+city.rgb*vec3f(.46,.54,.59);
+            lit+=(reflected-open*city.a)*mask*(.39+.49*grazing);
+        }
+        lit*=1.+.63*slope;
         lit+=vec3f(1.6,1.4,1.3)*glint*day*exposed;
     }
     // Keep distant relief visible in clear daylight. Close haze gives

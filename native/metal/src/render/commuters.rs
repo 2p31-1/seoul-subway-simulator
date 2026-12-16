@@ -71,6 +71,55 @@ fn density(clock: f64) -> f32 {
     0.3 + 0.3 * window(6., 22.) + 0.4 * (window(7., 10.) + window(17., 20.))
 }
 
+struct Seat {
+    bank: u32,
+    place: usize,
+    gap: usize,
+    tie: u32,
+    outfit: usize,
+    pose: Mat4,
+}
+
+// Web draws style, height and tie for every place, including reserved ones.
+fn seat_draw(mut state: u32) -> impl FnMut() -> (usize, u32) {
+    let mut next = move || {
+        state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+        state
+    };
+    move || {
+        let style = (next() >> 29) as usize;
+        next();
+        (style, next())
+    }
+}
+
+// Match seated-load.ts for car 0 (the only rendered saloon). Density
+// selects a prefix, never a new draw of seats or outfits.
+fn fill(mut seats: Vec<Seat>, density: f32, mut add: impl FnMut(Seat)) {
+    let d = density.clamp(0., 1.);
+    let bias = 2.39_f32.sin() * 0.115;
+    let count = (seats.len() as f32 * (d + bias * 4. * d * (1. - d))).round() as usize;
+    // Seats arrive in physical order, after removing inaccessible places.
+    // Only the two usable ends can start a previously empty bank.
+    for i in 1..seats.len().saturating_sub(1) {
+        if seats[i - 1].bank == seats[i].bank && seats[i + 1].bank == seats[i].bank {
+            seats[i].gap -= 1;
+        }
+    }
+    for _ in 0..count {
+        let best = (0..seats.len())
+            .max_by_key(|&i| (seats[i].gap, seats[i].tie))
+            .unwrap();
+        let chosen = seats.swap_remove(best);
+        for seat in &mut seats {
+            if seat.bank == chosen.bank {
+                seat.gap = seat.gap.min(seat.place.abs_diff(chosen.place));
+            }
+        }
+        add(chosen);
+    }
+}
+
 // Use the same local frame and shell scale as the first car, including
 // through curves. Don't stretch riders lengthwise with the coach.
 pub(super) fn saloon(route: &Route, drive: &Drive, mut add: impl FnMut(usize, Mat4)) {
@@ -81,40 +130,63 @@ pub(super) fn saloon(route: &Route, drive: &Drive, mut add: impl FnMut(usize, Ma
     let car = super::model(route.sample(drive.lead(route)), 1.);
     let length = route.car_length / 20.;
     let load = density(drive.clock);
-    let mut seat = 0;
-    crate::coach::benches(&route.code, true, |bench| {
+    let mut ordinary = seat_draw(341);
+    let mut mixed = seat_draw(341 + 5719);
+    let mut short = seat_draw(341 + 5719);
+    let mut regular = Vec::new();
+    let mut priority = Vec::new();
+    let mut ends = Vec::new();
+    let mut benches = Vec::new();
+    crate::coach::benches(&route.code, true, |bench| benches.push(bench));
+    // Web traverses each side in increasing local Z, not bay by bay.
+    benches.sort_unstable_by(|a, b| a.side.total_cmp(&b.side).then(a.mid.total_cmp(&b.mid)));
+    for (bank, bench) in benches.into_iter().enumerate() {
         let side = bench.side;
         let pitch = bench.pitch * length;
         // On short cars skip alternate places instead of narrowing bodies.
         let step = (0.39 / pitch).ceil() as usize;
         let yaw = Mat4::from_rotation_y(-side * std::f32::consts::FRAC_PI_2);
-        let chance = load * if bench.end { 0.53 } else { 0.84 };
         for i in 0..bench.count {
-            let seed = seat;
-            seat += 1;
+            let (pool, outfit, tie) = if bench.end {
+                let (style, tie) = short();
+                (&mut ends, 8 + style % 2, tie)
+            } else {
+                let (style, tie) = ordinary();
+                let (senior, priority_tie) = mixed();
+                if bench.priority(i) {
+                    (&mut priority, 8 + senior % 2, priority_tie)
+                } else {
+                    let outfit = (style + 2 * usize::from(side > 0.) + i) % 8;
+                    (&mut regular, outfit, tie)
+                }
+            };
             let z = bench.z(i);
             if bench.maternity(i)
                 || (step > 1 && (i % step != 1 || i + 1 == bench.count))
-                || random(seed, 20) >= chance
                 || (matches!(route.code.as_str(), "K9" | "K9X") && (z - bench.mid).abs() < 0.24)
             {
                 continue;
             }
-            // Use the same priority-seat rule as the upholstery.
-            let outfit = if bench.priority(i) {
-                8 + i % 2
-            } else {
-                (seed as usize * 3 + (random(seed, 21) * 3.) as usize) % 8
-            };
             let pos = Vec3::new(side * 1.17 * shell.x, 1.15 * shell.y, z * length);
             // Shared platform models sit at 46 cm; here the seat pan
             // is 43 cm above the floor. Keep the sole on the floor.
             let stature = shell.y * (0.43 / 0.46);
             let width = (pitch * step as f32 / 0.46).min(0.98);
             let body = Mat4::from_scale(Vec3::new(width, stature, shell.x.max(0.9)));
-            add(outfit, car * Mat4::from_translation(pos) * yaw * body);
+            pool.push(Seat {
+                bank: bank as u32,
+                place: i,
+                gap: usize::MAX,
+                tie,
+                outfit,
+                pose: Mat4::from_translation(pos) * yaw * body,
+            });
         }
-    });
+    }
+    let mut rider = |seat: Seat| add(seat.outfit, car * seat.pose);
+    fill(regular, load, &mut rider);
+    fill(priority, load * 0.53, &mut rider);
+    fill(ends, load * 0.53, rider);
 }
 
 // Flatten the door grid so the last door and the next car's first door
@@ -316,6 +388,120 @@ mod tests {
             }
         }
         clearance
+    }
+
+    #[test]
+    fn saloon_starts_each_bank_at_a_usable_end_then_maximises_distance() {
+        let mut seats = Vec::new();
+        for (bank, places) in [(0, &[1, 2, 3, 4, 5][..]), (1, &[0, 1, 2, 4, 5, 6][..])] {
+            for &place in places {
+                seats.push(Seat {
+                    bank,
+                    place,
+                    gap: usize::MAX,
+                    tie: random(bank * 7 + place as u32, 20).to_bits(),
+                    outfit: 0,
+                    pose: Mat4::IDENTITY,
+                });
+            }
+        }
+        let mut order = Vec::new();
+        fill(seats, 1., |s| order.push((s.bank, s.place)));
+        assert_eq!(order.len(), 11);
+        assert_ne!(order[0].0, order[1].0);
+        let mut ends = order[..4].to_vec();
+        ends.sort();
+        assert_eq!(ends, [(0, 1), (0, 5), (1, 0), (1, 6)]);
+        for i in 4..order.len() {
+            let gap = |(bank, place): (u32, usize)| {
+                order[..i]
+                    .iter()
+                    .filter(|(b, _)| *b == bank)
+                    .map(|(_, p)| p.abs_diff(place))
+                    .min()
+                    .unwrap()
+            };
+            assert_eq!(
+                gap(order[i]),
+                order[i..].iter().copied().map(gap).max().unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn kg_seat_positions_and_outfits_match_web_even_when_paused() {
+        let routes = Route::catalog();
+        let r = routes.iter().find(|r| r.code == "Kg").unwrap();
+        let mut d = Drive::new(&r.stops[r.default_stop]);
+        d.view(View::Saloon);
+        // Side-major: six long banks, then the two short banks.
+        let mut places = Vec::new();
+        crate::coach::benches("Kg", true, |b| {
+            for i in 0..b.count {
+                places.push((b.end, b.side, b.z(i)));
+            }
+        });
+        places.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        assert_eq!(places.len(), 48);
+        let snapshot = |d: &Drive| {
+            let frame = r.sample(d.lead(r));
+            let mut seats = vec![b'-'; places.len()];
+            saloon(r, d, |id, t| {
+                let p = t.w_axis.truncate() - frame.p;
+                let z = -p.dot(frame.f) * 20. / r.car_length;
+                let side = p.dot(frame.r).signum();
+                let i = places
+                    .iter()
+                    .position(|&(_, s, at)| s == side && (at - z).abs() < 0.02)
+                    .unwrap();
+                assert_eq!(seats[i], b'-');
+                seats[i] = b'0' + id as u8;
+            });
+            String::from_utf8(seats).unwrap()
+        };
+        let expected = include_str!("../../../../tests/kg-seating.txt");
+        for (hour, plan) in [5, 8].into_iter().zip(expected.lines()) {
+            d.start_time(hour * 60);
+            assert_eq!(snapshot(&d), plan);
+            d.paused = true;
+            let clock = d.clock;
+            d.advance(r, 60.);
+            assert_eq!(d.clock, clock);
+            assert_eq!(snapshot(&d), plan);
+            d.paused = false;
+        }
+    }
+
+    #[test]
+    fn peak_saloon_fills_regular_places_and_keeps_priority_load_separate() {
+        let routes = Route::catalog();
+        for (code, expected) in [("K2", [40, 4]), ("Kg", [30, 10])] {
+            let r = routes.iter().find(|r| r.code == code).unwrap();
+            let mut d = Drive::new(&r.stops[r.default_stop]);
+            d.start_time(8 * 60);
+            d.view(View::Saloon);
+            let mut riders = [0; 2];
+            saloon(r, &d, |id, _| riders[usize::from(id >= 8)] += 1);
+            assert_eq!(riders, expected, "{code}");
+        }
+    }
+
+    #[test]
+    fn rising_saloon_load_keeps_each_rider_in_place() {
+        let routes = Route::catalog();
+        for code in ["K2", "Kg"] {
+            let r = routes.iter().find(|r| r.code == code).unwrap();
+            let mut d = Drive::new(&r.stops[r.default_stop]);
+            d.view(View::Saloon);
+            let mut previous = Vec::new();
+            for minute in (5 * 60..=8 * 60).step_by(5) {
+                d.start_time(minute);
+                let mut now = Vec::new();
+                saloon(r, &d, |id, t| now.push((id, t)));
+                assert!(previous.iter().all(|rider| now.contains(rider)), "{code}");
+                previous = now;
+            }
+        }
     }
 
     #[test]

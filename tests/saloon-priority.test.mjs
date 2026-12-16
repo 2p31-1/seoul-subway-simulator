@@ -3,6 +3,22 @@ import assert from 'node:assert/strict'
 import {getTrainSpec,lineOneCars} from '../src/train/fleet.ts'
 import {saloonProfile,seatKind,seatColour} from '../src/train/saloon-profile.ts'
 import {lineFiveBench,lineFiveSeats} from '../src/train/line5.ts'
+import {shapedBench} from '../src/train/saloon-seats.ts'
+import {CoachMesh,upholstery} from '../src/train/geometry.ts'
+
+test('Kg pan and back colours follow the same seat kinds at both detail levels',()=>{
+  const f=getTrainSpec('Kg'),plan=saloonProfile(f)
+  assert.deepEqual(['regular','priority','maternity'].map(kind=>seatColour(plan,kind)),
+    [0x365d9b,0xc37a41,0xc34e7d])
+  for(const side of [-1,1])for(const mid of [-4.72,0,4.72])for(const detailed of [true,false]){
+    const mesh=new CoachMesh(detailed),colours=[]
+    mesh.upholsteredPad=(_,colour)=>colours.push(colour)
+    mesh.box=(finish,colour)=>{if(finish===upholstery)colours.push(colour)}
+    shapedBench(mesh,f,side,mid,false)
+    const expected=Array.from({length:plan.count},(_,i)=>seatColour(plan,seatKind(f,side,mid,i)))
+    assert.deepEqual(colours,expected.flatMap(c=>[c,c]))
+  }
+})
 
 function places(f,count){
   const seats=[]

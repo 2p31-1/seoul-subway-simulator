@@ -11,7 +11,7 @@ pub const INTERIOR: u32 = 80 << 24;
 pub(crate) struct Vertex {
     pub(crate) position: [f32; 3],
     normal: [f32; 3],
-    color: u32,
+    pub(crate) color: u32,
 }
 
 #[derive(Default)]

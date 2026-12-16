@@ -101,7 +101,9 @@ export function seatKind(f:Stock,side:number,mid:number,place:number,priority=fa
   if(f.code==='Ke')return Math.abs(mid)>2&&side*mid>0&&place===(side<0?0:5)?'maternity':'regular'
   if(f.code==='K5')return side===1&&Math.abs(mid)<1&&(place===0||place===5)?'maternity':'regular'
   const plan=saloonProfile(f)
-  return plan&&maternitySeat(plan,side,mid,place)?'maternity':'regular'
+  if(plan&&maternitySeat(plan,side,mid,place))return 'maternity'
+  if(plan?.trim==='dx'&&(side>0?place<2:place>=plan.count-2))return 'priority'
+  return 'regular'
 }
 
 /** Keep the original substrate under the applied seat films on older

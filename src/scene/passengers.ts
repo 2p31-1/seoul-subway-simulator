@@ -426,7 +426,11 @@ export class Passengers {
     const seats=bench?.count??6
     const banks=(spec.code==='Kj'||spec.code==='Kp'?1:2)*(t.doors.length-1)
     const nextSeat=seatPlan(car,density,seats,banks,spec)
+    const nextPriority=spec.code==='Kg'?priorityPlan(car,density,seats,banks,spec):undefined
     const seated:SeatedRider[]=[]
+    const senior=(person:{style:number,height:number},side:number,z:number)=>{
+      seated.push({id:8+person.style%2,height:person.height*.976,side:orientation*side,z:orientation*z})
+    }
     const layout=rebuild&&!this.unloading.has(car)
     if(layout)for(const sign of [-1,1])for(let j=1;j<t.doors.length;j++){
       const edge=spec.doorWidth*.5+.088
@@ -439,7 +443,10 @@ export class Passengers {
       for(let k=0;k<count;k++){
         const z=five?(five[k].from+five[k].to)/2:spec.code==='K3'?mouldedSeat(spec,sign,mid,k).z:
           mid+(k-(count-1)/2)*pitch
-        const occupant=nextSeat(seatKind(spec,sign,mid,k)==='regular'&&(!!bench||!!five||Math.abs(z)>=.31))
+        const kind=seatKind(spec,sign,mid,k)
+        const priority=nextPriority?.(kind==='priority')
+        const occupant=nextSeat(kind==='regular'&&(!!bench||!!five||Math.abs(z)>=.31))
+        if(priority)senior(priority,sign,z)
         if(!occupant)continue
         const id=(occupant.style+(sign>0?2:0)+k)%8
         seated.push({id,height:occupant.height,side:orientation*sign,z:orientation*z})
@@ -460,7 +467,7 @@ export class Passengers {
           const occupant=nextSenior(k<count)
           if(!occupant)continue
           const z=mid+(k-(count-1)/2)*(bench?.pitch??.48)
-          seated.push({id:8+occupant.style%2,height:occupant.height*.976,side:orientation*side,z:orientation*z})
+          senior(occupant,side,z)
         }
       }
     }
