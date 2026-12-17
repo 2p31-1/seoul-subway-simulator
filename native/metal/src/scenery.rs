@@ -37,6 +37,7 @@ mod gojan;
 mod guro_depot;
 mod guro_junction;
 mod gyeyang;
+mod han_rail;
 mod han_revetment;
 mod hanyang;
 mod icheon;
@@ -153,6 +154,7 @@ mod yard_track;
 mod yeoju;
 mod yeongjong;
 mod yeouido;
+mod yeouido_park;
 mod yeouinaru;
 
 type Cell = (i32, i32);
@@ -833,6 +835,7 @@ fn horizon(m: &mut Mesh, atlas: &Atlas, lo: Vec3, hi: Vec3) {
         let delta = (Vec3::new(x, lo.y, z) - Vec3::new(x, lo.y, z).clamp(lo, hi)).length();
         // Tuck the first coarse triangles underneath the detailed mesh.
         let y = height - ((1500. - delta) * 0.32).clamp(0., 150.);
+        let y = yeouido_park::bed(x, z, y);
         let color = match cover {
             1 => 0x4e7187,
             2 => 0x385939,
@@ -892,6 +895,7 @@ fn city_terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3, city: City) {
                 {
                     let wet = land.atlas.river.wet(x, z);
                     let h = if wet { 3.55 } else { land.ground(x, z) };
+                    let h = yeouido_park::bed(x, z, h);
                     han_revetment::bed(&land.atlas.river, Vec3::new(x, h, z), wet)
                 }
             })
@@ -1036,7 +1040,10 @@ fn city_terrain(m: &mut Mesh, land: &Land, lo: Vec3, hi: Vec3, city: City) {
                     )
                 };
                 let (tx, tz) = (x + u - 16., z + v - 16.);
-                if land.atlas.cover(tx, tz) != cover || land.water(tx, tz) {
+                if land.atlas.cover(tx, tz) != cover
+                    || land.water(tx, tz)
+                    || yeouido_park::contains(tx, tz)
+                {
                     continue;
                 }
                 let (line, clear) = land.nearest(tx, tz);
@@ -1556,6 +1563,7 @@ fn landscape(m: &mut Mesh, land: &Land, route: &Route, city: City) {
     horizon(m, land.atlas, lo, hi);
     distant_city::build(m, land, lo, hi, city);
     yeouido::skyline(m, land, lo, hi);
+    yeouido_park::build(m, land, lo, hi);
     city_terrain(
         m,
         land,
@@ -3923,17 +3931,23 @@ fn adjacent_bridges(m: &mut Mesh, r: &Route, north: f32, start: f32, end: f32) {
                     -1.65,
                     0x487464,
                 );
-                if !truss {
+                // A and B share one walkway between their inner faces.
+                if single
+                    && s * dir == (if i == 0 { 1. } else { -1. })
+                    && (local_axis(t, 0, dir) - local_axis(t, 1, dir)).abs() < 6.4
+                {
                     continue;
                 }
-                let c = 0x469371;
-                strip(m, a, b, x, y, h, h, 0., 0.39, c);
-                let (l, z) = if k % 2 == 0 { (-0.56, h) } else { (h, -0.56) };
-                m.beam(a.at(x, l, 0.), b.at(y, z, 0.), 0.215, 0.254, c);
-                block(m, a, [x, h * 0.5 - 0.11, 0.], [0.28, h + 0.71, 0.28], c);
+                han_rail::adjacent(m, a, b, x, y, s, h, k, truss);
             }
             if truss {
-                block(m, a, [u, h, 0.], [half * 2., 0.29, 0.31], 0x337659)
+                block(
+                    m,
+                    a,
+                    [u, han_rail::height(h, k), 0.],
+                    [half * 2., 0.29, 0.31],
+                    0x337659,
+                )
             }
             if pole {
                 let p = a.at(u, -2.1, 0.);
@@ -3955,6 +3969,9 @@ fn riverbank(m: &mut Mesh, land: &Land, cell: Cell) {
     for &[x, z, u, v] in edges {
         let a = Vec3::new(x, 5.71, z);
         let b = Vec3::new(u, 5.71, v);
+        if yeouido_park::replaces(a, b) {
+            continue;
+        }
         let length = a.distance(b);
         if !(1.2..=240.).contains(&length) {
             han_revetment::missing(m, land, cell, a, b);
@@ -4300,7 +4317,16 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
             ..SpanTrace::default()
         };
         if !dangsan {
-            base(m, outer_a, outer_b, viaduct || indoor, platform || indoor);
+            base(
+                m,
+                outer_a,
+                outer_b,
+                viaduct || indoor,
+                platform || indoor || hangang,
+            );
+            if hangang {
+                han_rail::walkway(m, a, b);
+            }
         }
         if !passing && !indoor && !b.tunnel && !viaduct && !platform && a.gap.max(b.gap) < 6. {
             verge(m, a, b, &land);
@@ -4342,10 +4368,9 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
             let before = m.vertices.len();
             if jamsil {
                 jamsil::bridge(m, a, b, i)
-            } else if covered
-                || (river && !walled && !hangang && !anyang && code != "Ke")
-                || hangang && river_crossing >= 500.
-            {
+            } else if hangang && river_crossing >= 500. {
+                han_rail::segment(m, route, d, river_crossing, eye)
+            } else if covered || (river && !walled && !hangang && !anyang && code != "Ke") {
                 railway_bridge(m, a, b, &route.code, i)
             }
             #[cfg(test)]

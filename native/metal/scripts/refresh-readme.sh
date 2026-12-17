@@ -36,9 +36,32 @@ guro_scenes() {
         magick "$out/$scene.png" -quality 96 "$out/$scene.jpg"
     done
 }
+# Hangang railway bridge, K1 local (D deck) at 700 m south of the northern
+# abutment. A fixed eye at window height frames 63 Square through the D and
+# C trusses; the real saloon (eye=None) cannot, because 63 rises above the
+# window. The third is a flight over Yeouido's eastern bank, not a window.
+hangang_scenes() {
+    target/release/seoul-metal --headless --route K1 --station 용산 --offset 1300 \
+        --time 12:00 --eye " -2370.6,27,5223.2" --look-at " -3337,62,5122" --fov 46 \
+        --hide-hud --capture "$out/hangang-window.png"
+    target/release/seoul-metal --headless --route K1 --station 용산 --direction 1 \
+        --offset 1795 --time 12:00 --view saloon --yaw 65 --pitch 10 --paused \
+        --hide-hud --capture "$out/hangang-saloon.png"
+    target/release/seoul-metal --headless --route K1 --station 용산 --offset 1300 \
+        --time 12:00 --eye " -2900,28,5020" --look-at " -3337,60,5122" --fov 58 \
+        --hide-hud --capture "$out/yeouido-park.png"
+    for scene in hangang-window hangang-saloon yeouido-park; do
+        magick "$out/$scene.png" -quality 96 "$out/$scene.jpg"
+    done
+}
 if [[ ${1:-} == Kg-saloon ]]; then
     kg_saloon
     publish Kg-saloon.jpg
+    exit
+fi
+if [[ ${1:-} == hangang ]]; then
+    hangang_scenes
+    publish hangang-window.jpg hangang-saloon.jpg yeouido-park.jpg
     exit
 fi
 if [[ ${1:-} == guro ]]; then
@@ -77,6 +100,7 @@ platform K2D 234-1 dorimcheon
 platform K2D 234-3 sinjeongnegeori
 platform K3 316 wondang
 guro_scenes
+hangang_scenes
 target/release/seoul-metal --route Kf --station P134 --offset 1592 --time 12:00 \
     --eye 48460,94,-28337 --look-at 48422,73,-28445 --fov 48 \
     --hide-hud --capture "$out/gapyeong.png"
@@ -100,6 +124,7 @@ files=(Kg-saloon.jpg oksu.png hangang.png cheongdam-night.png express-ato.png ro
        hanyang-inner.jpg hanyang-outer.jpg hanyang-platform.jpg gojan.jpg yangsu.jpg
        seongsu-west-1.jpg konkuk-sidewalk.jpg jayang.jpg sinnae.jpg maglev-t1.jpg gapyeong.jpg)
 files+=("${stations[@]/%/.jpg}" guro-junction.jpg guil.jpg)
+files+=(hangang-window.jpg hangang-saloon.jpg yeouido-park.jpg)
 for scene in K2-flank K2-underfloor K2-saloon Ko-saloon; do
     magick "target/check/fleet/$scene.png" -quality 94 "$out/$scene.jpg"
     files+=("$scene.jpg")
