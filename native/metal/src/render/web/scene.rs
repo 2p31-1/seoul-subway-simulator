@@ -1,9 +1,10 @@
 //! 장면 패스. 정렬, 제외, 그림자, 유니폼 값을 three.js r187의 `WebGLRenderer`에 맞춘다.
 use super::{
+    canvas::Canvases,
     environment::{Filtered, Filters},
     film::{Film, HDR},
     glsl::Dimension,
-    gpu::{DEPTH, Gpu, Input, State, Values},
+    gpu::{DEPTH, Gpu, Input, Object, State, Values, write},
     program::{LIBRARY, Lights, Params, Source},
     scn::{self, Background, Bundle, Frustum, Light, Pass},
     texture::{self, Mipper},
@@ -13,6 +14,7 @@ use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::PathBuf,
+    sync::Arc,
 };
 use wgpu::{self as g, util::DeviceExt};
 
@@ -161,7 +163,9 @@ pub struct Renderer {
     programs: HashMap<u32, (u64, Source)>,
     materials: HashMap<u32, scn::Material>,
     uniforms: HashMap<u32, Values>,
-    draws: HashMap<u32, scn::Draw>,
+    /// 프로그램의 자리에 맞춰 쓴 재질 값.
+    blocks: HashMap<(usize, u32), Vec<u8>>,
+    draws: HashMap<u32, Arc<scn::Draw>>,
     passes: Vec<Pass>,
     lists: HashMap<(String, u32, Option<[u32; 4]>), Vec<u32>>,
     frame: scn::Frame,
@@ -175,6 +179,8 @@ pub struct Renderer {
     samples: u32,
     failures: BTreeMap<String, usize>,
     removed: scn::Removed,
+    canvases: Canvases,
+    blit: Option<(g::TextureFormat, g::RenderPipeline)>,
 }
 
 fn flatten(v: &Value, out: &mut Vec<f64>) {
@@ -493,6 +499,7 @@ impl Renderer {
             programs: HashMap::new(),
             materials: HashMap::new(),
             uniforms: HashMap::new(),
+            blocks: HashMap::new(),
             draws: HashMap::new(),
             passes: vec![],
             lists: HashMap::new(),
@@ -507,6 +514,8 @@ impl Renderer {
             samples: 4,
             failures: BTreeMap::new(),
             removed: Default::default(),
+            canvases: Canvases::default(),
+            blit: None,
         }
     }
 
@@ -749,6 +758,7 @@ impl Renderer {
         r.image.iter().for_each(|i| {
             self.images.remove(i);
             self.pixels.remove(i);
+            self.canvases.remove(*i);
         });
         r.texture.iter().for_each(|i| {
             self.textures.remove(i);
@@ -779,6 +789,7 @@ impl Renderer {
             self.instances.clear();
             self.images.clear();
             self.pixels.clear();
+            self.canvases.clear();
             self.samplers.clear();
             self.textures.clear();
             self.targets.clear();
@@ -788,6 +799,7 @@ impl Renderer {
             self.programs.clear();
             self.materials.clear();
             self.uniforms.clear();
+            self.blocks.clear();
             self.draws.clear();
             self.lists.clear();
         }
@@ -835,9 +847,22 @@ impl Renderer {
                 None => self.pixels.remove(&id),
             };
         }
+        // 캔버스는 사진과 다른 캔버스를 쓸 수 있어 사진을 푼 뒤 온 순서대로 그린다.
+        for i in b.image.iter().filter(|i| i.kind == "canvas" && i.pixels.is_none()) {
+            match self.canvases.draw(i, &self.pixels, blob) {
+                Ok(p) => {
+                    self.pixels.insert(i.id, p);
+                }
+                Err(e) => self.fail(format!("캔버스: {e}")),
+            }
+        }
         let changed: HashSet<u32> = b.image.iter().map(|i| i.id).collect();
         for i in &b.image {
-            self.images.insert(i.id, i.clone());
+            let record = scn::Image {
+                ops: vec![],
+                ..i.clone()
+            };
+            self.images.insert(i.id, record);
         }
         for t in &b.texture {
             self.samplers.insert(t.id, t.clone());
@@ -871,7 +896,7 @@ impl Renderer {
             self.materials.insert(m.id, m);
         }
         for d in b.draw {
-            self.draws.insert(d.id, d);
+            self.draws.insert(d.id, Arc::new(d));
         }
         if let Some(m) = &b.moves {
             let ids = m.ids.integers(blob)?;
@@ -879,7 +904,7 @@ impl Renderer {
             for (id, w) in ids.iter().zip(world.chunks_exact(128)) {
                 if let Some(d) = self.draws.get_mut(id) {
                     let v: Vec<f64> = w.as_chunks().0.iter().map(|b| f64::from_le_bytes(*b)).collect();
-                    d.world = DMat4::from_cols_slice(&v);
+                    Arc::make_mut(d).world = DMat4::from_cols_slice(&v);
                 }
             }
         }
@@ -905,6 +930,7 @@ impl Renderer {
             self.prepared.clear();
             self.binds.clear();
             self.uniforms.clear();
+            self.blocks.clear();
         }
         Ok(())
     }
@@ -1159,34 +1185,40 @@ impl Renderer {
             .blocks
             .entry(ready.shader)
             .or_insert_with(|| arena.push(&shader.block(0, &|name| c.values.get(name).cloned())));
-        let uniforms = &self.uniforms[&material];
-        let mine = *materials
-            .entry((ready.shader, material))
-            .or_insert_with(|| arena.push(&shader.block(1, &|name| uniforms.get(name).cloned())));
+        let mine = *materials.entry((ready.shader, material)).or_insert_with(|| {
+            let uniforms = &self.uniforms[&material];
+            let block = self
+                .blocks
+                .entry((ready.shader, material))
+                .or_insert_with(|| shader.block(1, &|name| uniforms.get(name).cloned()));
+            arena.push(block)
+        });
         let model = c.view * d.world;
         let morph = geometry.morph.as_ref();
-        let object = shader.block(2, &|name| {
-            Some(match name {
-                "modelMatrix" => d.world.to_cols_array().to_vec(),
-                "modelViewMatrix" => model.to_cols_array().to_vec(),
-                "normalMatrix" => {
+        let mut object = vec![0; shader.program.blocks[2].size as usize];
+        for (kind, slot) in &shader.objects {
+            match kind {
+                Object::Model => write(&mut object, slot, &d.world.to_cols_array()),
+                Object::ModelView => write(&mut object, slot, &model.to_cols_array()),
+                Object::Normal => {
                     let m = DMat3::from_mat4(model);
-                    if m.determinant() == 0. {
-                        vec![0.; 9]
-                    } else {
-                        m.inverse().transpose().to_cols_array().to_vec()
+                    if m.determinant() != 0. {
+                        write(&mut object, slot, &m.inverse().transpose().to_cols_array());
                     }
                 }
-                "receiveShadow" => vec![d.receive as u8 as f64],
-                "morphTargetInfluences" => d.morph.clone()?,
-                "morphTargetBaseInfluence" => {
-                    let sum: f64 = d.morph.as_ref()?.iter().sum();
-                    vec![if morph?.relative { 1. } else { 1. - sum }]
+                Object::Receive => write(&mut object, slot, &[d.receive as u8 as f64]),
+                Object::Influences => write(&mut object, slot, d.morph.as_deref().unwrap_or(&[])),
+                Object::BaseInfluence => {
+                    let sum: f64 = d.morph.iter().flatten().sum();
+                    let relative = morph.is_some_and(|m| m.relative);
+                    write(&mut object, slot, &[if relative { 1. } else { 1. - sum }]);
                 }
-                "morphTargetsTextureSize" => morph?.size.map(f64::from).to_vec(),
-                _ => return None,
-            })
-        });
+                Object::MorphSize => {
+                    let size = morph.map_or([1, 1], |m| m.size);
+                    write(&mut object, slot, &size.map(f64::from));
+                }
+            }
+        }
         let offsets = [frame, mine, arena.push(&object)];
         Some(Item {
             pipeline: ready.pipeline,
@@ -1828,6 +1860,83 @@ impl Renderer {
     /// sRGB로 부호화된 최종 화면. 0행이 아래쪽이다.
     pub fn output(&self) -> Option<&g::Texture> {
         self.film.as_ref().map(|f| &f.output)
+    }
+
+    /// 최종 화면을 `view`에 바로 선 방향으로 옮긴다. `format`은 sRGB 형식이어야 한다.
+    /// 뒤에 UI를 선형 공간에서 겹칠 수 있다.
+    pub fn present(&mut self, encoder: &mut g::CommandEncoder, view: &g::TextureView, format: g::TextureFormat) {
+        let device = &self.gpu.device;
+        if self.blit.as_ref().is_none_or(|b| b.0 != format) {
+            let module = device.create_shader_module(g::ShaderModuleDescriptor {
+                label: Some("present"),
+                source: g::ShaderSource::Wgsl(
+                    "@group(0) @binding(0) var image: texture_2d<f32>;
+                    @vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+                        return vec4f(f32(i << 1u & 2u) * 2. - 1., 1. - f32(i & 2u) * 2., 0., 1.);
+                    }
+                    @fragment fn upright(@builtin(position) at: vec4f) -> @location(0) vec4f {
+                        let p = vec2u(at.xy);
+                        return vec4f(textureLoad(image, vec2u(p.x, textureDimensions(image).y - 1u - p.y), 0).rgb, 1.);
+                    }"
+                    .into(),
+                ),
+            });
+            let pipeline = device.create_render_pipeline(&g::RenderPipelineDescriptor {
+                label: Some("present"),
+                layout: None,
+                vertex: g::VertexState {
+                    module: &module,
+                    entry_point: Some("vertex"),
+                    buffers: &[],
+                    compilation_options: Default::default(),
+                },
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(g::FragmentState {
+                    module: &module,
+                    entry_point: Some("upright"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(format.into())],
+                }),
+                multiview_mask: None,
+                cache: None,
+            });
+            self.blit = Some((format, pipeline));
+        }
+        let Some(film) = &self.film else {
+            return;
+        };
+        let pipeline = &self.blit.as_ref().unwrap().1;
+        let image = film.output.create_view(&g::TextureViewDescriptor {
+            format: Some(g::TextureFormat::Rgba8UnormSrgb),
+            usage: Some(g::TextureUsages::TEXTURE_BINDING),
+            ..Default::default()
+        });
+        let group = device.create_bind_group(&g::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[g::BindGroupEntry {
+                binding: 0,
+                resource: g::BindingResource::TextureView(&image),
+            }],
+        });
+        let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+            label: Some("present"),
+            color_attachments: &[Some(g::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: g::Operations {
+                    load: g::LoadOp::Clear(g::Color::BLACK),
+                    store: g::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..3, 0..1);
     }
 
     fn read(&self, texture: &g::Texture, texel: u32) -> Vec<u8> {
