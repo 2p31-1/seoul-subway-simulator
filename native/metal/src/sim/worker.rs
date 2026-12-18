@@ -15,11 +15,18 @@ use std::{
 pub enum Order {
     /// Input, as a JavaScript statement.
     Script(String),
-    Size { width: u32, height: u32, scale: f64 },
+    Size {
+        width: u32,
+        height: u32,
+        scale: f64,
+    },
     /// Send the whole interface again.
     Repaint,
     /// Seconds of page time and the wall clock in milliseconds.
-    Tick { dt: f64, wall: f64 },
+    Tick {
+        dt: f64,
+        wall: f64,
+    },
     /// Like Tick, and the value of an expression afterwards.
     Ask(String),
 }
@@ -31,8 +38,8 @@ pub struct Update {
     pub interface: Option<Patch>,
     /// Messages for the sound mixer and the speech service.
     pub sounds: Vec<Value>,
-    /// Samples of the melodies among them: id, left and right.
-    pub tunes: Vec<(u64, [Vec<f32>; 2])>,
+    /// Samples of the melodies among them.
+    pub tunes: crate::audio::Tunes,
     pub cursor: String,
     /// A text field has the focus.
     pub typing: bool,
@@ -56,13 +63,7 @@ struct Station {
 
 impl Station {
     fn open(setup: Setup, (width, height, scale): (u32, u32, f64)) -> Result<Self, String> {
-        view::open(View::new(
-            width,
-            height,
-            scale,
-            false,
-            setup.public.clone(),
-        ));
+        view::open(View::new(width, height, scale, false, setup.public.clone()));
         let page = Page::with_scene(setup, crate::ui::script::install)?;
         let mut station = Self { page, ready: false };
         station.size(width, height, scale)?;
@@ -100,23 +101,7 @@ impl Station {
         } else {
             None
         };
-        let sounds = self.page.eval("game.sounds()")?;
-        let sounds: Vec<Value> =
-            serde_json::from_str(&sounds).map_err(|e| format!("소리 명령: {e}"))?;
-        let mut tunes = Vec::new();
-        for id in sounds
-            .iter()
-            .filter(|m| m["type"] == "music")
-            .filter_map(|m| m["id"].as_u64())
-        {
-            let data = self.page.bytes(&format!("game.tune({id})"))?;
-            let all: Vec<f32> = data
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                .collect();
-            let (left, right) = all.split_at(all.len() / 2);
-            tunes.push((id, [left.to_vec(), right.to_vec()]));
-        }
+        let (sounds, tunes) = self.page.sounds()?;
         self.ready = true;
         Ok(Update {
             status: self.page.status.clone(),
