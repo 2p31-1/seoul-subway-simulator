@@ -103,11 +103,11 @@ node scripts/parity/run.mjs --run scene --scene chrome @platform
 
 ### 움직이는 장면
 
-정지 화면은 전체 묶음 하나로 그리지만 앱은 변경분만 받는다. `motion.mjs`는 웹 장면을 몇 초 진행시키며 걸음마다 묶음을 저장하고, Metal이 누적해서 그린 화면과 같은 순간의 전체 묶음으로 그린 화면을 비교한다. 안전문, 자동 발판, 전광판, 걷는 승객이 대상이다.
+정지 화면은 전체 묶음 하나로 그리지만 앱은 변경분만 받는다. `motion.mjs`는 웹 장면을 몇 초 진행시키며 걸음마다 묶음을 저장하고, Metal이 누적해서 그린 화면과 같은 순간의 전체 묶음으로 그린 화면을 비교한다. 안전문, 자동 발판, 전광판, 걷는 승객이 대상이다. 전체 묶음에는 한 번만 찍는 화면(운전실 CCTV, 역 반사 프로브)이 들어가지 않는다. 운전실이 아닌 포즈를 쓰고, 지하역은 마지막 순간에 프로브를 다시 찍어 비교하므로 문짝에 비친 상이 조금 다르다.
 
 ```sh
 node scripts/parity/motion.mjs /tmp/motion free-k2-sicheong-open              # 출입문을 여닫는다
-node scripts/parity/motion.mjs /tmp/motion cab-k3-oksu --act run --seconds 12  # 5노치로 출발한다
+node scripts/parity/motion.mjs /tmp/motion front-k1-deokjeong --act run --seconds 14  # 5노치로 달린다
 ```
 
 ## 다른 검사 도구와의 구분
