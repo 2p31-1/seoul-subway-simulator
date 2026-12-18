@@ -283,7 +283,7 @@ fn build() -> Junction {
 
 static TRACKS: LazyLock<Junction> = LazyLock::new(build);
 pub fn yongsan_tracks(c: &Course) -> Option<Junction> {
-    let kc = &*c.line.code == "Kc";
+    let kc = c.line.code == "Kc";
     if !kc && c.track.han.is_none() {
         return None;
     }

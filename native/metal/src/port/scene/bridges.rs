@@ -1,6 +1,7 @@
 //! src/scene/bridges.ts
 use crate::course::Course;
 use crate::js;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Span {
@@ -9,7 +10,18 @@ pub struct Span {
     pub mid: f64,
     pub truss: bool,
 }
-pub fn spans(c: &Course) -> Vec<Span> {
+pub struct Spans(Vec<Span>);
+impl std::ops::Deref for Spans {
+    type Target = [Span];
+    fn deref(&self) -> &[Span] {
+        &self.0
+    }
+}
+/// The water crossings, worked out once per course.
+pub fn spans(c: &Course) -> Arc<Spans> {
+    c.memo.get(|| Spans(find(c)))
+}
+fn find(c: &Course) -> Vec<Span> {
     let mut merged: Vec<(f64, f64)> = vec![];
     for &[a, b] in c.track.water.iter().flatten() {
         match merged.last_mut() {
@@ -49,7 +61,7 @@ pub fn cheongdam_roof_end(c: &Course, a: f64, b: f64) -> f64 {
     (if c.dir == 1. { b } else { a }) - 104. * c.dir
 }
 pub fn covered_cheongdam(c: &Course, d: f64) -> bool {
-    &*c.line.code == "K7"
+    c.line.code == "K7"
         && spans(c).iter().any(|s| s.a <= d && d <= s.b && c.dir * (d - cheongdam_roof_end(c, s.a, s.b)) <= 0.)
 }
 pub fn on_truss(c: &Course, d: f64) -> bool {
