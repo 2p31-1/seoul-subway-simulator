@@ -225,6 +225,7 @@ unsafe extern "C" {
     ) -> Ref;
     pub fn CGColorCreate(space: Ref, components: *const f64) -> Ref;
     pub fn CGPathCreateMutable() -> Ref;
+    pub fn CGPathCreateCopyByStrokingPath(p: Ref, m: *const Matrix, width: f64, cap: i32, join: i32, miter: f64) -> Ref;
     pub fn CGPathCreateMutableCopyByTransformingPath(p: Ref, m: *const Matrix) -> Ref;
     pub fn CGPathMoveToPoint(p: Ref, m: *const Matrix, x: f64, y: f64);
     pub fn CGPathAddLineToPoint(p: Ref, m: *const Matrix, x: f64, y: f64);

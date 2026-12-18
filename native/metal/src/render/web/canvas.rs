@@ -43,7 +43,7 @@ impl Canvases {
         let old = self.replays.remove(&image.id);
         let mut replay = match old {
             Some((w, h, replay)) if !image.reset && (w, h) == size => replay,
-            _ => Replay::new(size.0 as usize, size.1 as usize),
+            _ => Replay::new(size.0 as usize, size.1 as usize, image.opaque),
         };
         let sources = Sources {
             canvases: self,

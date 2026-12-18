@@ -945,18 +945,25 @@ impl Painter {
         self.generation = page.generation;
         let next = w.ops;
         let fresh = self.ops.is_empty();
-        let mut dirty = if fresh { Some(full) } else { difference(&self.ops, &next) };
+        let mut dirty = if fresh { vec![full] } else { difference(&self.ops, &next) };
         self.ops = next;
         // A blur spreads changes below it over its whole area.
-        if let Some(d) = &mut dirty {
+        for d in &mut dirty {
             for op in &self.ops {
                 if matches!(op.draw, Draw::Backdrop(..)) && !empty(overlap(*d, op.bounds)) {
-                    *d = [d[0].min(op.bounds[0]), d[1].min(op.bounds[1]), d[2].max(op.bounds[2]), d[3].max(op.bounds[3])];
+                    *d = hull4(*d, op.bounds);
                 }
             }
             *d = overlap(*d, full);
         }
-        let dirty = dirty.filter(|d| !empty(*d))?;
+        dirty.retain(|d| !empty(*d));
+        let dirty = joined(dirty);
+        for d in &dirty {
+            self.redraw(*d, surface);
+        }
+        dirty.into_iter().reduce(hull4)
+    }
+    fn redraw(&mut self, dirty: [i32; 4], surface: &mut Surface) {
         surface.save();
         let area = Rect { x: f64::from(dirty[0]), y: f64::from(dirty[1]), w: f64::from(dirty[2] - dirty[0]), h: f64::from(dirty[3] - dirty[1]) };
         surface.clip_rect(area);
@@ -977,7 +984,6 @@ impl Painter {
             self.draw(&op, surface);
         }
         surface.restore();
-        Some(dirty)
     }
 
     fn draw(&mut self, op: &Op, s: &mut Surface) {
@@ -1340,8 +1346,32 @@ pub fn blur(px: &mut [u8], w: usize, h: usize, sigma: f32) {
     }
 }
 
+fn hull4(a: [i32; 4], b: [i32; 4]) -> [i32; 4] {
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
+}
+/// Merge rectangles while that costs little more than drawing them apart.
+fn joined(mut list: Vec<[i32; 4]>) -> Vec<[i32; 4]> {
+    let area = |r: [i32; 4]| i64::from(r[2] - r[0]) * i64::from(r[3] - r[1]);
+    let mut i = 0;
+    while i < list.len() {
+        let close = (i + 1..list.len()).find(|&j| {
+            let (a, b) = (list[i], list[j]);
+            area(hull4(a, b)) <= (area(a) + area(b)) * 5 / 4 + 4096
+        });
+        match close {
+            Some(j) => {
+                let other = list.swap_remove(j);
+                list[i] = hull4(list[i], other);
+                // The larger one may now reach an earlier rectangle.
+                i = 0;
+            }
+            None => i += 1,
+        }
+    }
+    list
+}
 /// Bounds of everything which appears in only one of two lists.
-fn difference(a: &[Op], b: &[Op]) -> Option<[i32; 4]> {
+fn difference(a: &[Op], b: &[Op]) -> Vec<[i32; 4]> {
     let head = a.iter().zip(b).take_while(|(x, y)| x.key == y.key).count();
     let tail = a[head..].iter().rev().zip(b[head..].iter().rev()).take_while(|(x, y)| x.key == y.key).count();
     let (a, b) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
@@ -1352,21 +1382,20 @@ fn difference(a: &[Op], b: &[Op]) -> Option<[i32; 4]> {
     for op in b {
         *count.entry(op.key).or_default() -= 1;
     }
-    let mut out: Option<[i32; 4]> = None;
-    for op in a.iter().chain(b) {
-        if count[&op.key] != 0 && !empty(op.bounds) {
-            out = Some(match out {
-                None => op.bounds,
-                Some(o) => [o[0].min(op.bounds[0]), o[1].min(op.bounds[1]), o[2].max(op.bounds[2]), o[3].max(op.bounds[3])],
-            });
-        }
-    }
-    out
+    let list = a.iter().chain(b).filter(|op| count[&op.key] != 0 && !empty(op.bounds));
+    joined(list.map(|op| op.bounds).collect())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distant_changes_are_drawn_apart() {
+        let (left, right) = ([0, 900, 200, 1000], [2600, 900, 2800, 1000]);
+        assert_eq!(joined(vec![left, right, [10, 910, 60, 950]]), [left, right]);
+        assert_eq!(joined(vec![[0, 0, 100, 100], [90, 0, 200, 100]]), [[0, 0, 200, 100]]);
+    }
 
     #[test]
     fn fast_shadows_match_the_exact_kernel() {

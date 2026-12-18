@@ -16,6 +16,27 @@
 
 모든 사진은 이 저장소의 Metal 앱으로 렌더링한 게임 화면입니다.
 
+### 웹판과 같은 화면 (`--live`, 개발 중)
+
+웹판의 운행·장면·화면 코드를 앱 안의 JavaScriptCore에서 실행하고 Metal로 그리는 방식입니다. 차종별 운전대와 CCTV, 좌석과 입석 승객, 반대편 열차, 날씨, 시작 화면과 조작판이 웹판과 같습니다. **아직 기본 화면이 아닙니다.** 옵션 없이 실행하면 위의 기존 장면이 열리고, 앱 번들에는 이 방식에 필요한 그림 자료가 들어 있지 않습니다. 저장소에서 다음과 같이 실행합니다.
+
+```sh
+./native/metal/scripts/run.sh --live
+./native/metal/scripts/run.sh --live --query '?route=K7&station=자양'
+```
+
+| 3호선 동호대교 · 운전실 | 3호선 동호대교 · 외부 |
+| --- | --- |
+| ![운전대 계기와 CCTV 너머로 주황색 동호대교 트러스가 보이는 운전실](docs/images/seoul/metal/live-cab.jpg) | ![동호대교 진입로를 달리는 오금행 3호선 전동차](docs/images/seoul/metal/live-train.jpg) |
+| 3호선 객실 | 7호선 청담대교 · 20:30 |
+| ![승객이 앉고 서 있는 3호선 객실](docs/images/seoul/metal/live-saloon.jpg) | ![청담대교 하층을 달리는 야간 운전실](docs/images/seoul/metal/live-night.jpg) |
+
+![노선도와 계통 카드가 있는 시작 화면](docs/images/seoul/metal/live-select.jpg)
+
+같은 위치와 카메라에서 왼쪽은 웹판(WebGL), 오른쪽은 Metal 앱입니다. 위는 1호선 한강철교, 아래는 2호선 객실입니다. 비교 방법과 남은 차이는 [일치 작업 현황](docs/metal-parity/status.md)에 있습니다.
+
+![한강철교와 2호선 객실을 웹판과 Metal판으로 나란히 비교한 화면](docs/images/seoul/metal/web-compare.jpg)
+
 ## 시작하기
 
 Metal을 지원하는 Mac, Xcode 명령줄 도구, rustup의 stable 도구 모음, Node.js 22.18 이상이 필요합니다. Node.js는 빌드 중 저장소의 노선·운행 자료를 변환할 때만 씁니다. Cargo 의존성은 최초 빌드 때 내려받습니다. 저장소 루트에서 실행합니다.
