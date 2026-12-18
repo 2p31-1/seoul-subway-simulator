@@ -159,6 +159,8 @@ function arrange(p){
         if(r<best){best=r;f.distance=d}
       }
       f.position.set(x,y,z);f.yaw=Math.atan2(x-tx,z-tz);f.pitch=Math.atan2(ty-y,flat)
+      // 자유 시점은 지면 위로 제한된다. 고정 시점은 지하역 안에도 서야 하므로 제한을 끈다.
+      f.update('free',s.position);f.position.set(x,y,z);f.update=()=>{}
     }else if(p.spot){
       const [along,right,up]=p.spot
       f.distance=s.position+along
