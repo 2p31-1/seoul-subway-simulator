@@ -4,6 +4,7 @@ mod audio;
 mod capture;
 mod coach;
 mod fonts;
+mod host;
 mod hud;
 mod lens;
 mod map_data;

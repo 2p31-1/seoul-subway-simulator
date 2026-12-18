@@ -272,7 +272,7 @@ export class Packer{
       }
     }
     let key=''
-    if(patched){key=String(m.customProgramCacheKey());if(/[{(\n]/.test(key)||key.length>80)key='src:'+hash(key)}
+    if(patched){key=String(m.customProgramCacheKey());if(/[{(\n]/.test(key)||key.length>80)key='src:'+hash(shader.vertexShader+shader.fragmentShader)}
     else if(own)key='shader:'+(m.name||hash(shader.vertexShader+shader.fragmentShader))
     if(program!==null){
       const first=this.keys.get(key)
