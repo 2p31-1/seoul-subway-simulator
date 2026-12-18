@@ -2174,3 +2174,61 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
     }
     supports(a, z, |d, _| support(b, d, &[0., gap], -2.47, gap + 2.47));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::verge::{VergeLand, set_verge_land};
+    use super::*;
+    use crate::oracle::{Value, check, course, model};
+
+    /// FNV-1a over 32-bit words, as in scripts/port/cases/scene/way.mjs.
+    fn print(words: impl ExactSizeIterator<Item = u32>) -> Value {
+        let n = words.len();
+        let hash = words.fold(0x811c9dc5_u32, |h, w| (h ^ w).wrapping_mul(0x01000193));
+        [n as f64, hash as f64].into()
+    }
+    fn seal(v: Value) -> Value {
+        match v {
+            Value::F32(v) => print(v.iter().map(|x| x.to_bits())),
+            Value::Int(v) => print(v.iter().map(|x| *x as u32)),
+            Value::List(v) => Value::List(v.into_iter().map(seal).collect()),
+            Value::Object(v) => Value::Object(v.into_iter().map(|(k, v)| (k, seal(v))).collect()),
+            v => v,
+        }
+    }
+
+    /// Run with `PORT_ALL=1` for every cell of the network.
+    #[test]
+    fn cells_equal_the_web() {
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", crate::material::Material::standard());
+        let whole = std::env::var("PORT_CELL").is_ok();
+        check("scene/way", |_, input| {
+            let c = course(input);
+            let mut probe: Vec<f64> = vec![];
+            let mut d = -100.;
+            while d < c.length + 100. {
+                probe.extend([gap_at(&c, d), siding_at(&c, d), outer_axis(&c, d, -1.), outer_axis(&c, d, 1.), is_tube(&c, d) as u8 as f64]);
+                d += c.length / 400.;
+            }
+            let build = |k: f64| {
+                let built = model(&track_section(&c, &kit, k * 60., (k + 1.) * 60.).model, &kit);
+                if whole { built } else { seal(built) }
+            };
+            let list = input["cells"].nums();
+            let mut cells: Vec<Value> = list.iter().map(|k| build(*k)).collect();
+            set_verge_land(
+                &c,
+                VergeLand {
+                    planting_clear: Box::new(|x, z, w| (x * 7.3 + z * 3.1).abs() % 5. > w * 0.5),
+                    ground: Some(Box::new(|x, z| 8. + 6. * js::sin(x * 0.01) * js::cos(z * 0.013))),
+                    rail_pier_clear: Some(Box::new(|x, z, _| ((x / 9.).floor().abs() + (z / 7.).floor().abs()) % 3. != 0.)),
+                },
+            );
+            cells.extend(list.iter().filter(|k| whole || **k % 2. == 0.).map(|k| build(*k)));
+            let b = Batch::new(&c, &kit, "");
+            gate_of_tunnel(&b, c.length / 2.);
+            Value::object([("probe", probe.into()), ("cells", cells.into()), ("gate", seal(model(&b.finish(), &kit)))])
+        });
+    }
+}
