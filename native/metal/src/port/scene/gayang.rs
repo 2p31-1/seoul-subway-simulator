@@ -106,14 +106,14 @@ pub fn gayang_doors(
     let own = timed.map(|_| ["Gayang express A", "Gayang express B"].map(|name| Batch::new(&b.course, &b.kit, name)));
     let leaves = own.as_ref().map(|l| [&l[0], &l[1]]).or(leaves);
     let band = if fast { 0xbb1829 } else { 0x53687c };
-    let text = if fast { labels.nine_express_band } else { labels.nine_local_band };
-    let header = match (remote, fast) {
-        (false, false) => labels.nine_local_header,
-        (false, true) => labels.nine_express_header,
-        (true, false) => labels.nine_far_local_header,
-        (true, true) => labels.nine_far_express_header,
+    let signs = labels.islands.as_ref();
+    let text = signs.map(|l| if fast { l.express_band } else { l.local_band });
+    let header = match signs {
+        Some(l) if remote => [l.far_local_header, l.far_express_header][usize::from(fast)],
+        Some(l) => [l.local_header, l.express_header][usize::from(fast)],
+        None if remote => labels.far_header,
+        None => labels.header,
     };
-    let header = header.or(if remote { labels.far_header } else { labels.header });
     let x = edge + s * 0.165;
     let top = f + 2.2;
     b.sweep(
@@ -189,9 +189,7 @@ pub fn gayang_doors(
         }
         b.box_(Mat::LIGHT, d, x, top + 0.041, 0.24, 0.066, width, 0xf7fbff);
         b.box_(Mat::BASE, d, x, top + 0.525, 0.237, 0.016, 2.48, 0x22262c);
-        if let Some(header) = header {
-            b.face(header, d, x + s * 0.116, top + 0.295, 2.48, 0.413, s * HALF, WHITE, 0.);
-        }
+        b.face(header, d, x + s * 0.116, top + 0.295, 2.48, 0.413, s * HALF, WHITE, 0.);
         if i % 4 == 2 {
             let at = d - 2.27;
             b.box_(Mat::BASE, at, x + s * 0.139, top + 0.386, 0.118, 0.667, 1.42, COAL);
@@ -310,9 +308,12 @@ fn lighting(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64, origin: f6
 fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool) {
     let dir = b.course.dir;
     let at = |d: f64| st.d + d * dir;
-    let local =
-        (if other { labels.nine_far_local_name } else { labels.nine_local_name }).unwrap_or_else(|| labels.name_for(other));
-    let express = (if other { labels.nine_far_express_name } else { labels.nine_express_name }).unwrap_or(local);
+    // Name and platform boards of the local and the express face.
+    let (local, express, boards) = match &labels.islands {
+        Some(l) if other => (l.far_local_name, l.far_express_name, [l.far_local_platform, l.far_express_platform]),
+        Some(l) => (l.local_name, l.express_name, [l.local_platform, l.express_platform]),
+        None => (labels.name_for(other), labels.name_for(other), [labels.platform; 2]),
+    };
     for u in [-57., -3.] {
         let d = at(u);
         b.box_(Mat::GRANITE, d, x, f + 1.56, 1.58, 3.12, 3.64, tint(0xd2d5d0, 1.31));
@@ -358,19 +359,6 @@ fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool)
         for s in [-1., 1.] {
             let q = x + s * 1.34;
             let fast = s == (if other { -1. } else { 1. });
-            let key = if other {
-                if fast {
-                    labels.nine_far_express_platform
-                } else {
-                    labels.nine_far_local_platform
-                }
-            } else {
-                if fast {
-                    labels.nine_express_platform
-                } else {
-                    labels.nine_local_platform
-                }
-            };
             let led = !other && u == 12. && fast == inner(st);
             let w = 2.06;
             let h = if led { w / 3.55 } else { w / 5. };
@@ -378,7 +366,7 @@ fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool)
             b.box_(Mat::RUBBER, d, q, y, w + 0.082, h + 0.081, 0.129, COAL);
             for k in [-1., 1.] {
                 b.face(
-                    if led { labels.led } else { key.unwrap_or(labels.platform) },
+                    if led { labels.led } else { boards[usize::from(fast)] },
                     d + k * 0.069,
                     q,
                     y,
