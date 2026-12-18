@@ -1,5 +1,5 @@
 //! `src/scene/ballast.ts`.
-use super::geometry::{Batch, P3, PI, ProfilePoint, Sweep, random, tint};
+use super::geometry::{Batch, P3, PI, ProfilePoint, Sweep, WHITE, random, tint};
 use super::turnout::{Axis, rail_centre};
 use crate::course::Course;
 use crate::geom::*;
@@ -105,6 +105,10 @@ struct Shapes {
     distant_spring: Arc<Geometry>,
     stone: Arc<Geometry>,
     crushed: Arc<Geometry>,
+    /// Linear colours of the loose parts, which come by the thousand.
+    iron: Color,
+    painted: Color,
+    stones: [Color; 3],
 }
 static SHAPES: LazyLock<Shapes> = LazyLock::new(|| Shapes {
     tie: Arc::new(concrete_mould()),
@@ -114,6 +118,9 @@ static SHAPES: LazyLock<Shapes> = LazyLock::new(|| Shapes {
     distant_spring: Arc::new(spring(8, 3)),
     stone: Arc::new(OctahedronGeometry(1., 0).bound()),
     crushed: Arc::new(IcosahedronGeometry(1., 0).bound()),
+    iron: color(0x674533),
+    painted: color(0x385341),
+    stones: [color(0x796454), color(0x908e89), color(0x635e58)],
 });
 /// `concreteTie`.
 pub fn concrete_tie() -> &'static Arc<Geometry> {
@@ -175,13 +182,14 @@ fn spring_clips(b: &Batch, a: f64, z: f64, axis: Axis, layer: &mut Layer, player
             let yaw = p.yaw + if clip > 0. { 0. } else { PI };
             *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, clip * p.roll, Order::YXZ))
         });
+        let (sin, cos) = (js::sin(p.roll), js::cos(p.roll));
         for centre in [-g, g] {
-            let at = *b.coord(d, position + centre * js::cos(p.roll), centre * sign * js::sin(p.roll)).sub(layer.center);
+            let at = *b.coord(d, position + centre * cos, centre * sign * sin).sub(layer.center);
             for turn in turns {
                 let m = *Matrix4::new().compose(at, turn, v3(1., 1., 1.));
                 let green = seed.next() < green_share;
-                seats.push(Instance::new(&m, tint(0xffffff, 0.44 + seed.next() * 0.38).to_array()));
-                let iron = tint(if green { 0x385341 } else { 0x674533 }, 0.61 + seed.next() * 0.51);
+                seats.push(Instance::new(&m, tint(WHITE, 0.44 + seed.next() * 0.38).to_array()));
+                let iron = tint(if green { SHAPES.painted } else { SHAPES.iron }, 0.61 + seed.next() * 0.51);
                 clips.push(Instance::new(&m, iron.to_array()));
             }
         }
@@ -404,11 +412,11 @@ pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) 
             // visible layer towards mid-sized chips, with part of each buried.
             let radius = 0.0112 + 0.0101 * (seed.next() + seed.next());
             let color = if seed.next() < 0.16 {
-                0x796454
+                SHAPES.stones[0]
             } else if seed.next() < 0.43 {
-                0x908e89
+                SHAPES.stones[1]
             } else {
-                0x635e58
+                SHAPES.stones[2]
             };
             let light = dim * (0.77 + seed.next() * 0.57) * (1. + pale * 0.48);
             let turn = Euler::new(seed.next() * 0.7, seed.next() * PI, seed.next() * 0.8);
