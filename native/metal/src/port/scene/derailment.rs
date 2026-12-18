@@ -1,6 +1,6 @@
 //! Port of `src/scene/derailment.ts`.
-use crate::js;
 use crate::geom::{Quaternion, Vector3, v3};
+use crate::js;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cause {
@@ -64,13 +64,25 @@ struct Joint {
 /// The same clearance setting covers the entire consist, including trains
 /// straddling a portal.
 pub fn derail_car(mut car: Pose, i: usize, length: f64, incident: &Derailment, tunnel: bool, ahead: Option<&Pose>) -> Pose {
-    let &Derailment { elapsed, duration, side, speed, limit, cause, car: first } = incident;
+    let &Derailment {
+        elapsed,
+        duration,
+        side,
+        speed,
+        limit,
+        cause,
+        car: first,
+    } = incident;
     if elapsed <= 0. || duration <= 0. {
         return car;
     }
     let t = unit(elapsed / duration);
     let curve = cause == Cause::Overspeed;
-    let force = if curve { unit((speed - limit) / 50. + speed / 240.) } else { unit(speed / 85.) };
+    let force = if curve {
+        unit((speed - limit) / 50. + speed / 240.)
+    } else {
+        unit(speed / 85.)
+    };
     let offset = side
         * if tunnel {
             0.055 + 0.035 * force
@@ -135,4 +147,45 @@ pub fn derail_car(mut car: Pose, i: usize, length: f64, incident: &Derailment, t
         front = back;
     }
     car
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::Value;
+
+    #[test]
+    fn trains_leave_the_track_like_the_web() {
+        crate::oracle::check("scene/derailment", |_, input| {
+            let poses = |row: &Value| {
+                let incident = Derailment {
+                    cause: match row["cause"].text() {
+                        "overspeed" => Cause::Overspeed,
+                        "collision" => Cause::Collision,
+                        _ => Cause::Buffer,
+                    },
+                    speed: row["speed"].num(),
+                    limit: row["limit"].num(),
+                    side: row["side"].num(),
+                    elapsed: row["elapsed"].num(),
+                    duration: row["duration"].num(),
+                    car: row["car"].num(),
+                };
+                let mut ahead = None;
+                let mut out = vec![];
+                for (i, rail) in row["rail"].list().iter().enumerate() {
+                    let q = rail[1].nums();
+                    let rail = Pose {
+                        position: rail[0].vec3(),
+                        rotation: Quaternion::new(q[0], q[1], q[2], q[3]),
+                    };
+                    let pose = derail_car(rail, i, row["length"].num(), &incident, row["tunnel"].bool(), ahead.as_ref());
+                    out.push(Value::List(vec![pose.position.into(), pose.rotation.into()]));
+                    ahead = Some(pose);
+                }
+                Value::List(out)
+            };
+            Value::List(input.list().iter().map(poses).collect())
+        });
+    }
 }
