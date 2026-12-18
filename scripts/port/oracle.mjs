@@ -11,8 +11,10 @@ import {useChromeMath} from './chrome-math.mjs'
 
 // 무엇이든 불러오기 전에 바꿔야 모듈 상단의 계산도 같아진다.
 useChromeMath()
-// CSS는 빈 모듈로 본다. 확장자 없는 경로와 JSON은 Node가 처리한다.
-registerHooks({load(url,context,next){
+// CSS는 빈 모듈로 본다. src/train의 확장자 없는 경로에는 .ts를 붙인다.
+registerHooks({resolve(name,context,next){
+  return next(/^\.{1,2}\/(.*\/)?[^./]+$/.test(name)?name+'.ts':name,context)
+},load(url,context,next){
   return url.endsWith('.css')?{format:'module',source:'',shortCircuit:true}:next(url,context)
 }})
 const copy=b=>b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)
