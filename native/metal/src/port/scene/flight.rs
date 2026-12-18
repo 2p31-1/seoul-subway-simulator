@@ -4,7 +4,7 @@ use super::world::view::{direction, look_at};
 use crate::course::Course;
 use crate::js::{self, PI};
 use crate::lines::clamp;
-use crate::three::{Euler, Order, Quaternion, Vector3, v3};
+use crate::geom::{Euler, Order, Quaternion, Vector3, v3};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlightMode {

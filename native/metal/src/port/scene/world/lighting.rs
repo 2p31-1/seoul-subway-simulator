@@ -6,7 +6,7 @@ use crate::lines::{mix, smoothstep};
 use crate::scene::gwangmyeong::gwangmyeong_layout;
 use crate::scene::materials::LightMode;
 use crate::scene::way::{gap_at, is_tube};
-use crate::three::{Color, Vector3, v3};
+use crate::geom::{Color, Vector3, v3};
 use std::sync::LazyLock;
 
 struct Palette {

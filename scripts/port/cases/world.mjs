@@ -16,10 +16,12 @@ import {environmentalStart} from '../../../src/seoul/environment.ts'
 import {defaults,prefs} from '../../../src/ui.ts'
 
 const ground=(x,z)=>Math.abs(x%3000)>2900?Infinity:Math.abs(z%3000)>2900?NaN:x*.013%7+z*.017%5+6
+// 비행은 물 위를 지나고, 근평면은 강바닥에서 잰다.
+const surface=(x,z)=>Math.max(ground(x,z),Math.abs(z%800)<250?14:-Infinity)
 const roof=(x,z)=>Math.abs(x%90)<20&&Math.abs(z%70)<25?38:-Infinity
 const numbers=list=>list.flatMap(v=>typeof v==='number'?[v]:typeof v==='boolean'?[Number(v)]:v.toArray().filter(n=>typeof n==='number'))
 export const routes=[['K1','용산',1],['K1','용산',-1],['K2','강남',1],['K3','옥수',1],['K5','여의도',1],['K7','자양',1],['K7','자양',-1],
-  ['K9','개화',1],['Ke','청라국제도시',1],['Ke','청라국제도시',-1],['Kc','이촌',1],['Kf','가평',1],['K6','이태원',-1]]
+  ['K9','개화',1],['Ke','청라국제도시',1],['Ke','청라국제도시',-1],['K1G','광명',1],['K1G','광명',-1],['Kc','이촌',1],['Kf','가평',1],['K6','이태원',-1]]
 const modes=['passenger','cab','window','exterior','front','drone','free','glide']
 const incidents=[undefined,undefined,undefined,{cause:'overspeed',side:1,speed:96,limit:60,elapsed:1.1,duration:3.6,car:0},
   {cause:'collision',side:-1,speed:41,limit:60,elapsed:.7,duration:3.6,car:1},{cause:'buffer',side:1,speed:33,limit:60,elapsed:0,duration:3.6,car:0}]
@@ -34,7 +36,7 @@ function stage(database,code,station,dir){
   Object.assign(w,{course,scene,camera:new T.PerspectiveCamera(65,16/9,.035,13000),
     gaze:new T.Vector2(),gazeTarget:new T.Vector2(),car:0,sitting:false,aimSide:1,rot:{x:0,y:0},desk:false,fov:0,eyeDistance:0,
     point:new T.Vector3(),focus:new T.Vector3(),sunTarget:new T.Vector3(),offset:0,seat:0,portals:[],mode:'cab',
-    city:{ground},flight:new Flight(course,ground,roof),fog:scene.fog,
+    city:{ground},flight:new Flight(course,surface,roof),fog:scene.fog,
     ambient:new T.HemisphereLight(0xe1edff,0x887568,1.1),direct:shadow(),lamp:new T.SpotLight(0xfff4dd,240,147,.38,.64,1.23),
     fill:new T.SpotLight(0xe5ebff,78,46,.76,.86,1.48),dots:[0,1,2,3].map(()=>new T.PointLight(0xffedce,10,12,1.75)),
     bounce:new T.PointLight(0xd4edff,6,9,1.96),
@@ -65,7 +67,8 @@ export function world(database,each=160){
     Object.assign(prefs,defaults,{quality:'high',mouseLook:true})
     for(let n=0;n<each;n++){
       const spread=n%3===0?c.length:n%3===1?1200:200
-      const position=Math.min(c.length,Math.max(0,middle+(r()-.5)*spread))
+      const gate=n%5===4&&w.portals[Math.floor(r()*w.portals.length)]
+      const position=Math.min(c.length,Math.max(0,gate?gate.at+(r()-.5)*260:middle+(r()-.5)*spread))
       const before=c.before(position),stopped=r()<.3
       const incident=incidents[Math.floor(r()*incidents.length)]
       const current=before,target=c.stations[before.index+1]
@@ -124,7 +127,7 @@ export function flights(database){
     const c=stage(database,code,station,dir).course,r=random(code.charCodeAt(1)*31+dir)
     const start=c.stations.find(s=>s.stop.name===station).d
     for(const mode of ['drone','free','glide']){
-      const f=new Flight(c,ground,roof),camera=new T.PerspectiveCamera(),steps=[]
+      const f=new Flight(c,surface,roof),camera=new T.PerspectiveCamera(),steps=[]
       f.reset(mode,start)
       for(let i=0;i<120;i++){
         const held=['forward','back','left','right','up','down','fast'].filter(()=>r()<.25)
@@ -152,6 +155,14 @@ export function exteriors(database){
 }
 
 /** 터널 앞뒤의 강수 범위와 청담대교·영종대교의 지붕. 다리 양 끝 100 m 밖까지 잰다. */
+/** Rust 시험이 노선을 만드는 자료. */
+export function lines(database){
+  return [...routes,['K4','한대앞',1],['K9','개화',-1]].map(([code,station,dir])=>{
+    const all=database[code].stops,{plan,tracks}=departure(database,code,dir===1?0:all.length-1,dir)
+    return {code,dir,line:plan.line,tracks:tracks[plan.line.code],cab:cabPosition(plan.line.train).toArray()}
+  })
+}
+
 export function covers(database){
   const rows=[]
   for(const [code,station,dir] of routes){
@@ -182,6 +193,43 @@ export function resolution(){
     now+=r()<.001?400:base*(.8+.4*r())
     const changed=p.sample(now)
     if(changed||i%97===0)rows.push([i,now,Number(changed),p.scale])
+  }
+  return rows
+}
+
+/** 움직이는 동안 생기고 사라지는 선로 칸과 역. 실제로 짓지는 않고 advance가 찾는 번호만 적는다. */
+export function streams(database){
+  const stop=()=>{throw 'stop'},trap=new Proxy({},{get:stop,ownKeys:stop}),rows=[]
+  for(const [code,station,dir] of [...routes,['K4','한대앞',1],['K9','개화',-1]]){
+    const w=stage(database,code,station,dir),c=w.course,r=random(dir+7),steps=[]
+    const track=new Set(),stations=new Map()
+    let asked,dropped,added,gone,made,d=c.stations.find(s=>s.stop.name===station).d
+    Object.assign(w,{core:-999,lightMinute:0,loaded:true,rivers:{update(){}},net:trap,kit:trap,
+      city:{ground,update(...a){w.extentSeen=a[4]}},
+      track:{*[Symbol.iterator](){for(const i of [...track])yield [i,{dispose(){}}]},values:()=>[],
+        has(i){if(!track.has(i)){track.add(i);added.push(i)}return true},
+        delete(i){track.delete(i);dropped.push(i)}},
+      stations:{*[Symbol.iterator](){for(const e of [...stations])yield e},values:()=>[],
+        has(i){asked=i;return stations.has(i)},delete(i){stations.delete(i);gone.push(i)}}})
+    for(let i=0;i<160;i++){
+      d=Math.min(c.length,Math.max(0,d+(r()-.4)*(i%40===0?4000:i%3?150:700)))
+      const flying=i%50>35
+      dropped=[];added=[];gone=[];made=[]
+      w.mode=flying?'drone':'cab'
+      w.sim={course:c,position:d,elapsed:0,environmentStart:0,stopped:true,current:c.stations[0],target:c.stations[1]}
+      if(i%50===0||i%50===36)w.core=-999
+      for(;;){
+        try{w.advance();break}
+        catch(e){
+          // 역을 지으려는 순간 멈춘다. 지은 것으로 하고 같은 자리를 다시 본다.
+          if(e!=='stop')throw e
+          stations.set(asked,{st:c.stations[asked],dispose(){}});made.push(asked);w.core=-999
+        }
+      }
+      steps.push({at:flying?w.flight.distance:d,flying,refresh:i%50===0||i%50===36,
+        dropped:[...dropped],added:[...added],gone:[...gone],made:[...made],extent:[...w.extentSeen]})
+    }
+    rows.push({code,dir,steps})
   }
   return rows
 }

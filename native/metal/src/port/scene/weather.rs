@@ -8,8 +8,9 @@ use super::world::view::{Body, Mode, View};
 use super::yeongjong::yeongjong_span;
 use crate::course::Course;
 use crate::js::{self, PI};
+use crate::material::{Mat, mat};
 use crate::seoul::environment::Weather;
-use crate::three::{Color, Quaternion, Vector3, Vector4, v3};
+use crate::geom::{Color, Quaternion, Vector3, Vector4, v3};
 use std::sync::LazyLock;
 
 /// `T.MathUtils.smoothstep(x, min, max)`.
@@ -70,12 +71,12 @@ pub fn field_seeds() -> Vec<[f32; 4]> {
 
 /// Wet and snowy ground: the share of cover each surface takes. The flag is
 /// the variant with vertex colours. Terrain skins take `TERRAIN_COVER`.
-pub const GROUND_COVER: [(&str, bool, f64); 5] = [
-    ("track-ballast", true, 0.81),
-    ("ballast", true, 0.79),
-    ("sleeper", false, 0.66),
-    ("stone", false, 0.7),
-    ("stone", true, 0.7),
+pub const GROUND_COVER: [(Mat, bool, f64); 5] = [
+    (mat("track-ballast"), true, 0.81),
+    (mat("ballast"), true, 0.79),
+    (Mat::SLEEPER, false, 0.66),
+    (Mat::STONE, false, 0.7),
+    (Mat::STONE, true, 0.7),
 ];
 pub const TERRAIN_COVER: f64 = 0.68;
 
@@ -179,6 +180,8 @@ pub struct Beads {
     pub size: [f64; 2],
     pub amount: f64,
 }
+/// The shaders of all three also read `seconds`, which is the time elapsed
+/// in the simulation; the renderer passes it on with the frame.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct WeatherEffects {
     pub clouds: Option<Clouds>,

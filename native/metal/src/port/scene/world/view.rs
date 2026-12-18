@@ -7,7 +7,7 @@ use crate::scene::derailment::{Cause, Derailment, Pose, derail_car};
 use crate::scene::exterior::exterior;
 use crate::scene::flight::{Flight, FlightMode};
 use crate::scene::glide::{Controls, Terrain};
-use crate::three::{DEG2RAD, Euler, Matrix4, Order, Quaternion, Vector2, Vector3, v3};
+use crate::geom::{DEG2RAD, Euler, Matrix4, Order, Quaternion, Vector2, Vector3, v3};
 
 const UP: Vector3 = v3(0., 1., 0.);
 
@@ -191,7 +191,7 @@ impl View {
             return 1.;
         }
         let nearest = self.coaches.iter().map(|c| self.eye.position.distance_to_squared(c.position)).fold(f64::INFINITY, f64::min);
-        (25. / (nearest + 1.).sqrt()).min(1.)
+        f64::min(1., 25. / (nearest + 1.).sqrt())
     }
     /// The pointer, from -1 to 1 on both axes.
     pub fn follow_mouse(&mut self, x: f64, y: f64) {
@@ -342,11 +342,12 @@ impl View {
             let mut flat = car.rotation;
             if let Some((incident, _)) = &sim.incident {
                 car = derail_car(car, i, body.length, incident, restricted, self.coaches.last());
-            }
-            if car.rotation != flat {
                 // The web copies Euler angles, which costs a conversion
-                // once the coach has been turned about its own axes.
-                flat = *Quaternion::default().set_from_euler(*Euler::default().set_from_quaternion(car.rotation, Order::YXZ));
+                // once the coach has been turned about its own axes, even
+                // if by nothing.
+                if incident.elapsed > 0. && incident.duration > 0. {
+                    flat = *Quaternion::default().set_from_euler(*Euler::default().set_from_quaternion(car.rotation, Order::YXZ));
+                }
             }
             spin(&mut flat, v3(1., 0., 0.), -PI / 2.);
             let mut ground = car.position;
@@ -386,7 +387,7 @@ impl View {
         // At aerial heights the cab's 35 mm near plane loses metres of
         // depth precision across the Han, causing the river bed to flicker.
         let above = self.flight.position;
-        let altitude = if self.flying() && self.flight.sky { above.y - land.ground(above.x, above.z) } else { 0. };
+        let altitude = if self.flying() && self.flight.sky { above.y - land.bed(above.x, above.z) } else { 0. };
         self.eye.near = clamp((altitude - 20.) * 0.023, 0.035, 8.);
         let (current, target) = (&c.stations[sim.current], &c.stations[sim.target]);
         let face =

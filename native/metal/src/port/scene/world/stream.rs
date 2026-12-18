@@ -40,10 +40,16 @@ fn depot(c: &Course, s: &Platform) -> bool {
 }
 
 impl Stream {
-    /// Check the surroundings again although the section is the same: after
-    /// entering or leaving a flight, or when everything has been dropped.
+    /// Check the surroundings again although the section is the same, as
+    /// after entering or leaving a flight.
     pub fn refresh(&mut self) {
         self.core = None;
+    }
+    /// Forget the stations, so that the next update builds them anew with
+    /// other signs. Returns the ones to drop now.
+    pub fn rebuild_stations(&mut self) -> Vec<usize> {
+        self.core = None;
+        std::mem::take(&mut self.stations)
     }
     pub fn sections(&self) -> RangeInclusive<i64> {
         self.sections.clone()

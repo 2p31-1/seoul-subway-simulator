@@ -1,11 +1,14 @@
 //! src/scene/glide.ts
 use crate::js;
 use crate::lines::clamp;
-use crate::three::{Euler, Order, Quaternion, Vector3};
+use crate::geom::{Euler, Order, Quaternion, Vector3};
 
 /// Heights at east / south metres. The result is not finite without data.
 pub trait Terrain {
+    /// What a flight stays above: the land, or the water over it.
     fn ground(&self, x: f64, z: f64) -> f64;
+    /// `Skyline.ground`: the land alone, also at the bottom of a river.
+    fn bed(&self, x: f64, z: f64) -> f64;
     fn roof(&self, x: f64, z: f64) -> f64;
 }
 
