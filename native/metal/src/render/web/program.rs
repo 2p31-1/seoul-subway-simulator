@@ -314,7 +314,9 @@ layout(location = 0) out highp vec4 pc_fragColor;
     };
     if let Some((lod, size)) = p.environment {
         on(true, "ENVMAP_TYPE_PMREM");
-        on(true, "ENVMAP_BLENDING_NONE");
+        // Standard 재질에는 combine이 없고 나머지는 기본값이 곱하기다.
+        on(p.kind.contains("Standard") || p.kind.contains("Physical"), "ENVMAP_BLENDING_NONE");
+        on(p.kind.contains("Lambert") || p.kind.contains("Phong"), "ENVMAP_BLENDING_MULTIPLY");
         on(true, &format!("ENVMAP_MAX_LOD {lod}.0"));
         on(true, &format!("ENVMAP_SIZE {size}.0"));
     }
@@ -417,6 +419,14 @@ mod tests {
         for source in passes.chain([&LIBRARY.sky]) {
             build(&p, source);
         }
+        let dots = Params {
+            kind: "PointsMaterial".into(),
+            colors: true,
+            fog: true,
+            ..Default::default()
+        };
+        let dots = build(&dots, &LIBRARY.library["PointsMaterial"]);
+        assert!(dots.points && dots.blocks[0].slots.contains_key("web_viewport"));
         for kind in ["MeshBasicMaterial", "MeshLambertMaterial", "MeshDepthMaterial", "BackgroundCubeMaterial"] {
             let p = Params {
                 kind: kind.into(),
