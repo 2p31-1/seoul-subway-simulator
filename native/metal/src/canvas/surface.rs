@@ -901,6 +901,47 @@ impl Surface {
     pub fn base(&self) -> Matrix {
         self.base
     }
+    /// Straight alpha RGBA of a rectangle, clear outside the bitmap.
+    pub fn read(&self, x: i32, y: i32, w: usize, h: usize) -> Vec<u8> {
+        let mut out = vec![0; w * h * 4];
+        let (width, height) = (self.width as i32, self.height as i32);
+        for j in 0..h as i32 {
+            for i in 0..w as i32 {
+                let (u, v) = (x + i, y + j);
+                if !(0..width).contains(&u) || !(0..height).contains(&v) {
+                    continue;
+                }
+                let s = ((v * width + u) * 4) as usize;
+                let p = &self.pixels[s..s + 4];
+                let d = (j as usize * w + i as usize) * 4;
+                let a = u32::from(p[3]);
+                if a > 0 {
+                    for k in 0..3 {
+                        out[d + k] = ((u32::from(p[k]) * 255 + a / 2) / a).min(255) as u8;
+                    }
+                }
+                out[d + 3] = p[3];
+            }
+        }
+        out
+    }
+    /// Replaces pixels with straight RGBA in rows of `w`.
+    pub fn write(&mut self, data: &[u8], x: i32, y: i32, w: usize) {
+        let (width, height) = (self.width as i32, self.height as i32);
+        for (n, p) in data.chunks_exact(4).enumerate() {
+            let (u, v) = (x + (n % w) as i32, y + (n / w) as i32);
+            if !(0..width).contains(&u) || !(0..height).contains(&v) {
+                continue;
+            }
+            let s = ((v * width + u) * 4) as usize;
+            let a = u32::from(p[3]);
+            let q = &mut self.pixels[s..s + 4];
+            for k in 0..3 {
+                q[k] = ((u32::from(p[k]) * a + 127) / 255) as u8;
+            }
+            q[3] = p[3];
+        }
+    }
 }
 
 /// A glyph and its stroked edge as one shape.

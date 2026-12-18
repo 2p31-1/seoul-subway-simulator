@@ -1,0 +1,436 @@
+//! Comparison of native drawing with the web, for tests.
+//!
+//! A pen with this feature writes down every drawing call with all that
+//! decides its pixels: shape, transform, paint, font, clip. `replay` runs
+//! the operations recorded on the web (docs/metal-parity/scn-format.md)
+//! through the same pen, so the two lists can be compared.
+use super::{
+    color::Color,
+    ffi::Matrix,
+    pen::{Align, Baseline, Blend, Cap, Font, Gradient, Join, Outline, Paint, Pen, Shape, Stack, State, TextMetrics},
+    surface::{self, Image},
+};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+
+macro_rules! segment {
+    ($to:ident, $name:expr, $args:expr, $($rest:tt)+) => {{
+        let a = $args;
+        let n = |i: usize| number(&a[i]);
+        let ccw = |i: usize| a.get(i).is_some_and(|v| v == true || v.as_f64().is_some_and(|v| v != 0.));
+        match $name {
+            "closePath" => $to.close_path(),
+            "moveTo" => $to.move_to(n(0), n(1)),
+            "lineTo" => $to.line_to(n(0), n(1)),
+            "bezierCurveTo" => $to.bezier_curve_to(n(0), n(1), n(2), n(3), n(4), n(5)),
+            "quadraticCurveTo" => $to.quadratic_curve_to(n(0), n(1), n(2), n(3)),
+            "arc" => $to.arc_ccw(n(0), n(1), n(2), n(3), n(4), ccw(5)),
+            "ellipse" => $to.ellipse_ccw(n(0), n(1), n(2), n(3), n(4), n(5), n(6), ccw(7)),
+            "arcTo" => $to.arc_to(n(0), n(1), n(2), n(3), n(4)),
+            "rect" => $to.rect(n(0), n(1), n(2), n(3)),
+            "roundRect" => $to.round_rect(n(0), n(1), n(2), n(3), radii(a.get(4))),
+            $($rest)+
+        }
+    }};
+}
+
+#[derive(Default)]
+pub struct Trace {
+    /// Text is measured by `estimate` and pixels read as zero, as where
+    /// the web code runs without a browser.
+    pub on: bool,
+    pub calls: Vec<Value>,
+    pub(crate) path: Vec<Value>,
+    clips: usize,
+}
+
+fn place(m: Matrix) -> [f64; 6] {
+    [m.a, m.b, m.c, m.d, m.e, m.f]
+}
+pub(crate) fn step(name: &str, args: &[f64], m: Matrix) -> Value {
+    json!([name, args, place(m)])
+}
+fn bits(c: Color) -> [f32; 4] {
+    c.0
+}
+fn digest(bytes: &[u8]) -> String {
+    let h = bytes.iter().fold(0xcbf29ce484222325u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100000001b3));
+    format!("{h:016x}")
+}
+fn picture(image: &Image) -> Value {
+    let (w, h) = (image.width() as f64, image.height() as f64);
+    let mut s = surface::Surface::new(image.width(), image.height());
+    s.image_in(image, super::ffi::Rect { x: 0., y: 0., w, h }, 0);
+    json!([w, h, digest(s.pixels())])
+}
+fn paint(p: &Paint) -> Value {
+    match &p.0 {
+        surface::Paint::Solid(c) => json!(bits(*c)),
+        surface::Paint::Gradient(g) => {
+            let stops: Vec<Value> = g.stops.iter().map(|(at, c)| json!([at, bits(*c)])).collect();
+            json!({"from": g.from, "to": g.to, "stops": stops})
+        }
+        surface::Paint::Pattern(i, _) => json!({"pattern": picture(i)}),
+    }
+}
+
+impl Trace {
+    pub(crate) fn draw(&mut self, name: &str, shape: Shape, line: bool, s: &mut State, m: Matrix) {
+        let mut call = json!({"call": name, "matrix": place(m)});
+        let mut text = false;
+        match shape {
+            Shape::Current => call["path"] = json!(self.path),
+            Shape::Outline(o) => call["outline"] = json!(o.steps),
+            Shape::Numbers(n) => call["rect"] = json!(n),
+            Shape::Text(t, x, y, max) => {
+                text = true;
+                call["text"] = json!([t, x, y, max.filter(|v| v.is_finite())]);
+            }
+            Shape::Image(i, from, to) => call["image"] = json!([picture(i), from, to]),
+            Shape::Pixels(data, x, y, w) => call["pixels"] = json!([digest(data), x, y, w]),
+        }
+        if text {
+            call["font"] = json!([s.font.stack, s.font.weight, s.font.size, s.font.italic]);
+            call["align"] = json!([s.align as u8, s.baseline as u8]);
+        }
+        if name == "clip" {
+            self.clips += 1;
+            call["outer"] = json!(s.clips);
+            s.clips = self.clips;
+            self.calls.push(call);
+            return;
+        }
+        if name != "putImageData" {
+            call["clip"] = json!(s.clips);
+        }
+        if !matches!(name, "putImageData" | "clearRect") {
+            if name != "drawImage" {
+                call["paint"] = paint(if line { &s.line } else { &s.fill });
+            }
+            if line {
+                let l = &s.stroke;
+                call["line"] = json!([l.width, l.cap, l.join, l.miter, l.dash, l.phase]);
+            }
+            let (x, y, blur, c) = s.shadow;
+            if c.visible() && (x != 0. || y != 0. || blur != 0.) {
+                call["shadow"] = json!([x, y, blur, bits(c)]);
+            }
+            call["alpha"] = json!(s.alpha);
+            call["blend"] = json!(s.blend.name());
+        }
+        self.calls.push(call);
+    }
+}
+
+/// The width the recorder of the web code assumes without a browser.
+pub fn estimate(size: f64, text: &str) -> TextMetrics {
+    let mut width = 0.;
+    for c in text.chars() {
+        width += size * if c > '\u{2e7f}' { 0.92 } else { 0.55 };
+    }
+    TextMetrics {
+        width,
+        actual_bounding_box_left: 0.,
+        actual_bounding_box_right: width,
+        actual_bounding_box_ascent: size * 0.75,
+        actual_bounding_box_descent: size * 0.2,
+    }
+}
+
+impl Pen {
+    /// A pen for a comparison.
+    pub fn traced(mut self) -> Self {
+        self.trace.on = true;
+        self
+    }
+    pub fn calls(&self) -> &[Value] {
+        &self.trace.calls
+    }
+}
+
+fn stack(list: &str) -> Stack {
+    thread_local!(static KNOWN: std::cell::RefCell<HashMap<String, Stack>> = Default::default());
+    KNOWN.with_borrow_mut(|known| {
+        *known.entry(list.to_owned()).or_insert_with(|| {
+            let names = super::context::families(list);
+            let names: Vec<&'static str> = names.iter().map(|n| &*Box::leak(n.clone().into_boxed_str())).collect();
+            Box::leak(names.into_boxed_slice())
+        })
+    })
+}
+/// A CSS font shorthand, with the full precision of its size.
+pub fn font(text: &str) -> Font {
+    let (mut weight, mut italic, mut rest) = (400, false, text.trim());
+    loop {
+        let (word, tail) = rest.split_once(' ').unwrap_or_else(|| panic!("font {text}"));
+        rest = tail.trim_start();
+        match word {
+            "normal" => {}
+            "italic" => italic = true,
+            "bold" => weight = 700,
+            _ if word.ends_with("px") => {
+                let size = word[..word.len() - 2].parse().unwrap();
+                return Font { stack: stack(rest), weight, size, italic };
+            }
+            _ => weight = word.parse().unwrap_or_else(|_| panic!("font {text}")),
+        }
+    }
+}
+
+/// Pictures the operations refer to.
+pub trait Pictures {
+    fn image(&self, id: u64) -> Image;
+    fn canvas(&self, id: u64) -> Image;
+    /// Straight RGBA behind the data of an `ImageData`.
+    fn pixels(&self, data: &Value) -> Vec<u8> {
+        data.as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as u8).collect()
+    }
+}
+/// For drawings without pictures.
+pub struct NoPictures;
+impl Pictures for NoPictures {
+    fn image(&self, id: u64) -> Image {
+        panic!("image {id}")
+    }
+    fn canvas(&self, id: u64) -> Image {
+        panic!("canvas {id}")
+    }
+}
+
+fn outline(list: &Value) -> Outline {
+    let list = list.as_array().unwrap();
+    if let [one] = &list[..]
+        && one[0] == "svg"
+    {
+        return Outline::svg(one[1].as_str().unwrap());
+    }
+    let mut out = Outline::default();
+    for op in list {
+        let name = op[0].as_str().unwrap();
+        let args = &op.as_array().unwrap()[1..];
+        segment!(out, name, args, _ => panic!("path command {name}"));
+    }
+    out
+}
+fn number(v: &Value) -> f64 {
+    match v {
+        Value::Bool(b) => f64::from(u8::from(*b)),
+        // Infinity and NaN. Only an absent width is ever meant.
+        Value::Null => f64::INFINITY,
+        v => v.as_f64().unwrap_or_else(|| panic!("number {v}")),
+    }
+}
+fn radii(v: Option<&Value>) -> [f64; 4] {
+    let list: Vec<f64> = match v {
+        None => vec![0.],
+        Some(Value::Array(a)) => a.iter().map(number).collect(),
+        Some(v) => vec![number(v)],
+    };
+    match list[..] {
+        [a] => [a; 4],
+        [a, b] => [a, b, a, b],
+        [a, b, c] => [a, b, c, b],
+        [a, b, c, d] => [a, b, c, d],
+        _ => panic!("radii {list:?}"),
+    }
+}
+
+/// Draws recorded operations of the web.
+pub fn replay(pen: &mut Pen, ops: &Value, pictures: &dyn Pictures) {
+    let mut gradients: HashMap<u64, Gradient> = HashMap::new();
+    let mut patterns: HashMap<u64, Image> = HashMap::new();
+    let mut paths: HashMap<u64, Outline> = HashMap::new();
+    let image = |v: &Value| match v["canvas"].as_u64() {
+        Some(id) => pictures.canvas(id),
+        None => pictures.image(v["image"].as_u64().unwrap()),
+    };
+    for op in ops.as_array().unwrap() {
+        let name = op[0].as_str().unwrap();
+        let args = &op.as_array().unwrap()[1..];
+        let word = |i: usize| match &args[i] {
+            Value::String(s) => s.clone(),
+            // A number given as text.
+            v => v.to_string().trim_end_matches(".0").to_owned(),
+        };
+        let path = args.first().and_then(|v| v["path"].as_u64());
+        let odd = args.iter().any(|v| v == "evenodd");
+        segment!(pen, name, args,
+            "save" => pen.save(),
+            "restore" => pen.restore(),
+            "translate" => pen.translate(n(0), n(1)),
+            "scale" => pen.scale(n(0), n(1)),
+            "rotate" => pen.rotate(n(0)),
+            "transform" => pen.transform(n(0), n(1), n(2), n(3), n(4), n(5)),
+            "setTransform" if !args.is_empty() => pen.set_transform(n(0), n(1), n(2), n(3), n(4), n(5)),
+            "setTransform" | "resetTransform" => pen.set_transform(1., 0., 0., 1., 0., 0.),
+            "beginPath" => pen.begin_path(),
+            "fill" => match (path, odd) {
+                (Some(p), false) => pen.fill_path(&paths[&p]),
+                (Some(p), true) => pen.fill_path_even_odd(&paths[&p]),
+                (None, false) => pen.fill(),
+                (None, true) => pen.fill_even_odd(),
+            },
+            "stroke" => match path {
+                Some(p) => pen.stroke_path(&paths[&p]),
+                None => pen.stroke(),
+            },
+            "clip" => match path {
+                Some(p) => pen.clip_path(&paths[&p]),
+                None => pen.clip(),
+            },
+            "fillRect" => pen.fill_rect(n(0), n(1), n(2), n(3)),
+            "strokeRect" => pen.stroke_rect(n(0), n(1), n(2), n(3)),
+            "clearRect" => pen.clear_rect(n(0), n(1), n(2), n(3)),
+            "fillText" => pen.fill_text(&word(0), n(1), n(2), args.get(3).filter(|v| !v.is_null()).map(number)),
+            "strokeText" => pen.stroke_text(&word(0), n(1), n(2), args.get(3).filter(|v| !v.is_null()).map(number)),
+            "setLineDash" => pen.set_line_dash(&args[0].as_array().unwrap().iter().map(number).collect::<Vec<_>>()),
+            "drawImage" => {
+                let i = image(&args[0]);
+                match args.len() {
+                    3 => pen.draw_image(&i, n(1), n(2)),
+                    5 => pen.draw_image_sized(&i, n(1), n(2), n(3), n(4)),
+                    _ => pen.draw_image_part(&i, [n(1), n(2), n(3), n(4)], [n(5), n(6), n(7), n(8)]),
+                }
+            }
+            "putImageData" => {
+                let p = &args[0]["pixels"];
+                pen.write_pixels(&pictures.pixels(&p["data"]), n(1) as i32, n(2) as i32, number(&p["width"]) as usize);
+            }
+            "#gradient" => {
+                let g = if args[1] == "linear" {
+                    Gradient::linear(n(2), n(3), n(4), n(5))
+                } else {
+                    Gradient::radial(n(2), n(3), n(4), n(5), n(6), n(7))
+                };
+                gradients.insert(args[0].as_f64().unwrap() as u64, g);
+            }
+            "#stop" => gradients.get_mut(&(n(0) as u64)).unwrap().add_color_stop(n(1), color(&word(2))),
+            "#pattern" => {
+                patterns.insert(n(0) as u64, image(&args[1]));
+            }
+            "#path" => {
+                paths.insert(n(0) as u64, outline(&args[1]));
+            }
+            "=fillStyle" | "=strokeStyle" => {
+                let v = &args[0];
+                let p: Paint = if let Some(g) = v["gradient"].as_u64() {
+                    (&gradients[&g]).into()
+                } else if let Some(p) = v["pattern"].as_u64() {
+                    (&patterns[&p]).into()
+                } else {
+                    color(&word(0)).into()
+                };
+                if name == "=fillStyle" { pen.set_fill_style(p) } else { pen.set_stroke_style(p) }
+            }
+            "=lineWidth" => pen.set_line_width(n(0)),
+            "=lineCap" => pen.set_line_cap(match &*word(0) { "round" => Cap::Round, "square" => Cap::Square, _ => Cap::Butt }),
+            "=lineJoin" => pen.set_line_join(match &*word(0) { "round" => Join::Round, "bevel" => Join::Bevel, _ => Join::Miter }),
+            "=miterLimit" => pen.set_miter_limit(n(0)),
+            "=lineDashOffset" => pen.set_line_dash_offset(n(0)),
+            "=font" => pen.set_font(font(&word(0))),
+            "=textAlign" => pen.set_text_align(match &*word(0) {
+                "center" => Align::Center,
+                "right" | "end" => Align::Right,
+                _ => Align::Left,
+            }),
+            "=textBaseline" => pen.set_text_baseline(match &*word(0) {
+                "middle" => Baseline::Middle,
+                "top" => Baseline::Top,
+                "bottom" => Baseline::Bottom,
+                "hanging" => Baseline::Hanging,
+                "ideographic" => Baseline::Ideographic,
+                _ => Baseline::Alphabetic,
+            }),
+            "=globalAlpha" => pen.set_global_alpha(n(0)),
+            "=globalCompositeOperation" => {
+                let name = word(0);
+                let all = [Blend::SourceOver, Blend::SourceAtop, Blend::DestinationOver, Blend::DestinationOut, Blend::Multiply,
+                    Blend::Screen, Blend::Lighter];
+                pen.set_blend(*all.iter().find(|b| b.name() == name).unwrap_or_else(|| panic!("blend {name}")));
+            }
+            "=shadowColor" => pen.set_shadow_color(color(&word(0))),
+            "=shadowBlur" => pen.set_shadow_blur(n(0)),
+            "=shadowOffsetX" => pen.set_shadow_offset_x(n(0)),
+            "=shadowOffsetY" => pen.set_shadow_offset_y(n(0)),
+            "=direction" | "=letterSpacing" | "=imageSmoothingEnabled" | "=imageSmoothingQuality" | "=filter" | "=fontKerning" => {}
+            _ => panic!("canvas operation {op}")
+        );
+    }
+}
+fn color(text: &str) -> Color {
+    Color::parse(text).unwrap_or_else(|| panic!("colour {text}"))
+}
+
+/// Equal up to the last bits of computed matrices.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => {
+            let (x, y) = (x.as_f64().unwrap(), y.as_f64().unwrap());
+            x == y || (x - y).abs() <= 1e-12 * x.abs().max(y.abs()).max(1.)
+        }
+        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same(x, y)),
+        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| same(v, w))),
+        _ => a == b,
+    }
+}
+/// Draws the web's operations and compares them with `pen`, which must be
+/// `traced`. The error names the first call which differs.
+pub fn compare(pen: &Pen, ops: &Value, pictures: &dyn Pictures) -> Result<(), String> {
+    let mut web = Pen::new(pen.width(), pen.height()).traced();
+    replay(&mut web, ops, pictures);
+    let (ours, theirs) = (pen.calls(), web.calls());
+    for i in 0..ours.len().max(theirs.len()) {
+        let (a, b) = (ours.get(i), theirs.get(i));
+        if !matches!((a, b), (Some(a), Some(b)) if same(a, b)) {
+            let show = |v: Option<&Value>| v.map_or("nothing".into(), Value::to_string);
+            return Err(format!("call {i} of {} and {}\n native {}\n web    {}", ours.len(), theirs.len(), show(a), show(b)));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pen::{css, rgb};
+
+    const SEOUL: Stack = &["Seoul", "Apple SD Gothic Neo", "sans-serif"];
+
+    fn sample(p: &mut Pen, y: f64) {
+        p.save();
+        p.translate(4., y);
+        p.scale(2., 2.);
+        p.set_fill_style(css("#f00"));
+        p.begin_path();
+        p.arc(8., 8., 4., 0., 2. * std::f64::consts::PI);
+        p.fill();
+        p.set_fill_style(Gradient::linear(0., 0., 10., 0.).stop(0., css("#fff")).stop(1., rgb(0x112233)));
+        p.set_font(Font::new(SEOUL, 700, 12.5));
+        p.set_text_align(Align::Center);
+        p.set_text_baseline(Baseline::Middle);
+        p.fill_text("옥수", 10., 8., 18.);
+        p.fill_path(&Outline::svg("M0 0H4V4Z"));
+        p.restore();
+        p.fill_rect(0., 0., p.measure_text("ab").width, 1.);
+    }
+    fn web() -> Value {
+        json!([["save"], ["translate", 4, 2], ["scale", 2, 2], ["=fillStyle", "#ff0000"], ["beginPath"],
+            ["arc", 8, 8, 4, 0, 2. * std::f64::consts::PI], ["fill"],
+            ["#gradient", 7, "linear", 0, 0, 10, 0], ["#stop", 7, 0, "white"], ["#stop", 7, 1, "#123"], ["=fillStyle", {"gradient": 7}],
+            ["=font", "700 12.5px \"Seoul\",\"Apple SD Gothic Neo\",sans-serif"], ["=textAlign", "center"], ["=textBaseline", "middle"],
+            ["fillText", "옥수", 10, 8, 18], ["#path", 3, [["svg", "M0 0H4V4Z"]]], ["fill", {"path": 3}], ["restore"], ["fillRect", 0, 0, 11, 1]])
+    }
+
+    #[test]
+    fn native_calls_equal_the_operations_of_the_web() {
+        let mut p = Pen::new(64., 32.).traced();
+        sample(&mut p, 2.);
+        compare(&p, &web(), &NoPictures).unwrap();
+        let mut q = Pen::new(64., 32.);
+        replay(&mut q, &web(), &NoPictures);
+        assert_eq!(p.pixels(), q.pixels());
+        let mut p = Pen::new(64., 32.).traced();
+        sample(&mut p, 3.);
+        assert!(compare(&p, &web(), &NoPictures).unwrap_err().starts_with("call 0"));
+    }
+}
