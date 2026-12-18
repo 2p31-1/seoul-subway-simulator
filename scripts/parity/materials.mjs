@@ -85,7 +85,7 @@ try{
   if(!opt['web-only']){
     const {done,size:{width,height}}=JSON.parse(await readFile(join(folder,'web.json')))
     const list=done.filter(d=>!terms.length||terms.some(t=>t===d.lane||d.lane+'/'+d.id===t||t.endsWith('*')&&(d.lane+'/'+d.id).startsWith(t.slice(0,-1))))
-    const run=spawnSync(metal,['--scene-targets',folder,...list.map(d=>join(folder,d.name+'.scn'))],{stdio:'inherit'})
+    const run=spawnSync(metal,['--mute','--headless','--scene-targets',folder,...list.map(d=>join(folder,d.name+'.scn'))],{stdio:'inherit'})
     if(run.status!==0)throw Error('Metal 실행 실패 '+(run.error??run.status))
     const rows=[],n=width*height
     for(const d of list)for(const [k,shot] of d.shots.entries()){

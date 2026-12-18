@@ -34,3 +34,7 @@ export const cases:Case[]=[{
 ```
 
 새 파일은 자동으로 목록에 들어간다. `kit`은 모든 사례가 함께 쓰므로 재질을 바꾸는 사례(젖음, 적설)는 맨 뒤에 둔다.
+
+## 차이의 원인 좁히기
+
+`prepare`에서 두 쪽에 똑같이 들어가는 재질의 `onBeforeCompile`을 바꾸면 셰이더의 중간값을 화소로 볼 수 있다. 예를 들어 `#include <opaque_fragment>` 뒤에 `gl_FragColor=vec4(material.roughness)`를 넣으면 거칠기를 비교한다. `customProgramCacheKey`와 `needsUpdate`도 함께 바꾼다.
