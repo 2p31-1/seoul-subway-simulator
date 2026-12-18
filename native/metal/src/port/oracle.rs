@@ -230,7 +230,7 @@ fn draw(m: &Model, d: &Draw, kit: &crate::material::Surfaces) -> Value {
     Value::object([
         ("geometry", (&d.shape).into()),
         ("material", kit.material(d.material).name.as_str().into()),
-        ("vertexColors", d.vertex_colors.into()),
+        ("vertexColors", (d.vertex_colors || kit.material(d.material).vertex_colors).into()),
         ("instances", if d.instances.is_empty() { Value::Null } else { Value::F32(instances.to_vec()) }),
         ("sphere", d.sphere.into()),
         ("group", d.group.into()),
