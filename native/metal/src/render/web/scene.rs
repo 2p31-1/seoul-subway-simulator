@@ -1711,7 +1711,8 @@ impl Renderer {
         let mut scratch = None;
         let (colour, depth, resolve) = match &place {
             None => (film.colour.clone(), film.depth.clone(), Some(film.scene.clone())),
-            Some(([_, _, w, h], whole, texture, layer, ..)) => {
+            Some(([x, y, w, h], whole, texture, layer, ..)) => {
+                let (w, h) = (&(w + x % 2), &(h + y % 2));
                 let make = |format, usage| {
                     self.gpu.device.create_texture(&g::TextureDescriptor {
                         label: Some("web pass"),
@@ -1776,19 +1777,34 @@ impl Renderer {
                 }),
                 ..Default::default()
             });
+            // 2×2 화소 묶음의 홀짝을 타깃과 맞춰야 dFdx가 웹과 같다.
+            if let Some(([x, y, w, h], false, ..)) = &place {
+                pass.set_viewport((x % 2) as f32, (y % 2) as f32, *w as f32, *h as f32, 0., 1.);
+            }
             if let Some(id) = sky {
                 self.background(&mut pass, p, id, output);
             }
             self.encode(&mut pass, &items);
         }
-        if let (Some(scratch), Some(([x, y, ..], _, texture, layer, ..))) = (&scratch, &place) {
+        if let (Some(scratch), Some(([x, y, w, h], _, texture, layer, ..))) = (&scratch, &place) {
             let mut to = texture.as_image_copy();
             to.origin = g::Origin3d {
                 x: *x,
                 y: *y,
                 z: *layer,
             };
-            encoder.copy_texture_to_texture(scratch.as_image_copy(), to, scratch.size());
+            let mut from = scratch.as_image_copy();
+            from.origin = g::Origin3d {
+                x: x % 2,
+                y: y % 2,
+                z: 0,
+            };
+            let size = g::Extent3d {
+                width: *w,
+                height: *h,
+                depth_or_array_layers: 1,
+            };
+            encoder.copy_texture_to_texture(from, to, size);
         }
         // 다시 찍은 프로브는 걸러 둔 환경맵을 새로 만들어야 한다.
         if let Some((.., true, id)) = place {
