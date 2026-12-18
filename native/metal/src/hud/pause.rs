@@ -42,6 +42,11 @@ fn buttons() -> [Button; PAUSE_COUNT] {
     ]
 }
 
+/// Labels in action order, for native accessibility and menus.
+pub(crate) fn pause_labels() -> [&'static str; PAUSE_COUNT] {
+    buttons().map(|b| b.label)
+}
+
 pub(crate) fn pause_hit(x: f64, y: f64) -> Option<usize> {
     buttons().iter().position(|b| {
         (b.x as f64..(b.x + b.w) as f64).contains(&x)

@@ -1,5 +1,14 @@
 use std::{env, fs, path::Path, process::Command};
 
+// Shared with the app, so selection and span merging match run time.
+#[path = "src/fonts/bake.rs"]
+mod bake;
+#[path = "src/fonts/rules.rs"]
+#[allow(dead_code)]
+mod rules;
+#[path = "build/station_art.rs"]
+mod station_art;
+
 // Use macOS's decoder at build time. The app only needs the packed mip
 // chain, not ImageMagick, Node, or a runtime JPEG decoder.
 fn channel(out: &Path, name: &str, kind: &str) -> Vec<u8> {
@@ -114,6 +123,9 @@ fn main() {
         "scripts/environment.mjs",
         "scripts/guro.mjs",
         "scripts/cameras.mjs",
+        "scripts/web-shaders.mjs",
+        "../../src/scene/post.ts",
+        "../../package-lock.json",
         "../../src/scene/buffer-stop.ts",
         "../../src/train/crew-window.ts",
         "../../src/train/fleet.ts",
@@ -155,6 +167,7 @@ fn main() {
         "scripts/environment.mjs",
         "scripts/guro.mjs",
         "scripts/cameras.mjs",
+        "scripts/web-shaders.mjs",
     ] {
         let result = Command::new("node")
             .arg(script)
@@ -163,4 +176,5 @@ fn main() {
             .expect("Node.js 22.18+ is required to export the track geometry");
         assert!(result.success(), "{script} failed");
     }
+    station_art::bake(Path::new(&env::var_os("OUT_DIR").unwrap()));
 }

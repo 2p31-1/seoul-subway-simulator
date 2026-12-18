@@ -5,42 +5,76 @@
 use crate::{Drive, Route, View};
 use std::f32::consts::{PI, TAU};
 
+#[cfg(target_os = "ios")]
+pub(crate) mod apple;
 mod envelope;
 mod local;
 mod motor;
 mod pattern;
 #[cfg(test)]
 mod preview;
+#[allow(dead_code)]
+mod rail;
 
 use envelope::Envelope;
 use motor::Motor;
 use pattern::Pattern;
+
+/// No device output in this process, whatever the in-app mute says. The
+/// iOS Simulator plays through the Mac's speakers, so automated runs there
+/// are silent unless SEOUL_AUDIO=1. SEOUL_MUTE=1 silences any platform.
+pub(crate) fn silenced() -> bool {
+    static SILENCED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SILENCED.get_or_init(|| {
+        let on = |name| std::env::var(name).is_ok_and(|v| !v.is_empty() && v != "0");
+        silence(
+            cfg!(all(target_os = "ios", target_abi = "sim")),
+            on("SEOUL_MUTE"),
+            on("SEOUL_AUDIO"),
+        )
+    })
+}
+
+fn silence(simulator: bool, mute: bool, audio: bool) -> bool {
+    mute || simulator && !audio
+}
 
 const RATE: f32 = 48000.;
 const DT: f32 = 1. / RATE;
 
 pub struct Audio {
     sampled: bool,
-    #[cfg(target_os = "macos")]
+    volume: f32,
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     output: Option<device::Queue>,
+    #[cfg(target_os = "ios")]
+    checked: Option<std::time::Instant>,
 }
 
 impl Audio {
     pub fn new() -> Self {
+        // On iOS the Swift host (AudioSession.swift) is the only owner of the
+        // AVAudioSession: it sets the ambient category before the engine
+        // exists and activates off the main thread. An ambient session also
+        // starts by itself when a queue starts, so nothing waits for that
+        // activation here; if the queue cannot start yet, recover() retries.
         Self {
             sampled: true,
-            #[cfg(target_os = "macos")]
+            volume: 1.,
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
             output: device::Queue::open(),
+            #[cfg(target_os = "ios")]
+            checked: None,
         }
     }
 
     pub fn supports_samples(&self, code: &str) -> bool {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
         return self
             .output
             .as_ref()
             .is_some_and(|q| q.bank().supports(fleet(code)));
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
         {
             let _ = code;
             false
@@ -49,21 +83,66 @@ impl Audio {
 
     pub fn set_sampled(&mut self, enabled: bool) -> bool {
         self.sampled = enabled;
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
         return enabled && self.output.as_ref().is_some_and(|q| !q.bank().is_empty());
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
         false
     }
 
+    /// Master level, 0 to 1, on top of the per-view mix.
+    #[allow(dead_code)] // Called by the iOS engine ABI.
+    pub fn set_volume(&mut self, volume: f32) {
+        self.volume = if volume.is_finite() {
+            volume.clamp(0., 1.)
+        } else {
+            1.
+        };
+    }
+
     pub fn update(&mut self, drive: &Drive, route: &Route) {
-        #[cfg(target_os = "macos")]
+        #[cfg(target_os = "ios")]
+        self.recover();
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
         if let Some(output) = &self.output {
             let mut input = Input::read(drive, route);
             input.sampled = self.sampled;
+            input.level *= self.volume;
             output.set(input);
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
         let _ = (drive, route);
+    }
+
+    /// iOS stops the queue for interruptions (calls, Siri, alarms) and may
+    /// leave it stopped after the app returns to the foreground, and the
+    /// first queue may fail to open while the host's activation is still in
+    /// flight. update only runs while the app is active (the host drops
+    /// Audio on deactivation and interruption), so at most once a second:
+    /// restart the queue, or rebuild it if it was torn down or never opened.
+    /// The session itself is never (re)activated here: that is the Swift
+    /// host's job, done off the main thread.
+    #[cfg(target_os = "ios")]
+    fn recover(&mut self) {
+        use std::time::{Duration, Instant};
+        if silenced() {
+            return;
+        }
+        if self
+            .checked
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(1))
+        {
+            return;
+        }
+        self.checked = Some(Instant::now());
+        if self.output.as_ref().is_some_and(device::Queue::running) {
+            return;
+        }
+        if self.output.as_ref().is_some_and(device::Queue::restart) {
+            return;
+        }
+        // Drop the dead queue first so only one ever owns the device.
+        self.output = None;
+        self.output = device::Queue::open();
     }
 }
 
@@ -517,7 +596,7 @@ impl Synth {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 mod device {
     use super::{Input, RATE, Synth, local};
     use std::{
@@ -577,6 +656,8 @@ mod device {
         fn AudioQueueStart(queue: Handle, time: *const c_void) -> i32;
         fn AudioQueueStop(queue: Handle, immediate: u8) -> i32;
         fn AudioQueueDispose(queue: Handle, immediate: u8) -> i32;
+        #[cfg(target_os = "ios")]
+        fn AudioQueueGetProperty(queue: Handle, id: u32, data: *mut c_void, size: *mut u32) -> i32;
     }
 
     struct State {
@@ -603,6 +684,14 @@ mod device {
                 synth: Mutex::new(Synth::new()),
                 closed: AtomicBool::new(false),
             });
+            // The sample bank stays available to the controls, but no device
+            // is ever opened. AudioQueue calls on a null queue only fail.
+            if super::silenced() {
+                return Some(Self {
+                    raw: ptr::null_mut(),
+                    state,
+                });
+            }
             let format = Format {
                 rate: RATE as f64,
                 id: u32::from_be_bytes(*b"lpcm"),
@@ -655,6 +744,31 @@ mod device {
             }
         }
 
+        /// False once the queue stopped or could not re-enqueue a buffer.
+        #[cfg(target_os = "ios")]
+        pub(super) fn running(&self) -> bool {
+            const IS_RUNNING: u32 = u32::from_be_bytes(*b"aqrn");
+            if self.state.closed.load(Ordering::Acquire) {
+                return false;
+            }
+            let mut value = 0u32;
+            let mut size = size_of::<u32>() as u32;
+            // SAFETY: a UInt32 property read into a correctly sized buffer.
+            let status = unsafe {
+                AudioQueueGetProperty(self.raw, IS_RUNNING, (&raw mut value).cast(), &mut size)
+            };
+            status == 0 && value != 0
+        }
+
+        /// Resume a queue the system stopped. Its primed buffers are still
+        /// enqueued unless a refill failed, in which case it must be rebuilt.
+        #[cfg(target_os = "ios")]
+        pub(super) fn restart(&self) -> bool {
+            // SAFETY: the queue is alive and owned by self.
+            !self.state.closed.load(Ordering::Acquire)
+                && unsafe { AudioQueueStart(self.raw, ptr::null()) } == 0
+        }
+
         pub(super) fn set(&self, input: Input) {
             // Only the UI thread may wait. The audio side takes a snapshot
             // without blocking or keeps using its previous one.
@@ -702,6 +816,9 @@ mod device {
     impl Drop for Queue {
         fn drop(&mut self) {
             self.state.closed.store(true, Ordering::Release);
+            if self.raw.is_null() {
+                return; // Silenced: nothing was opened.
+            }
             // SAFETY: The queue is uniquely owned here. Synchronous stop
             // can call refill; closed prevents re-enqueuing during shutdown.
             unsafe {
@@ -719,6 +836,16 @@ mod device {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn simulator_is_silent_unless_audio_is_requested() {
+        // (simulator, SEOUL_MUTE, SEOUL_AUDIO)
+        assert!(silence(true, false, false));
+        assert!(!silence(true, false, true));
+        assert!(silence(true, true, true));
+        assert!(!silence(false, false, false));
+        assert!(silence(false, true, false));
+    }
 
     // No output device or mixer initialization in sample tests.
     fn frame(code: &str) -> Input {

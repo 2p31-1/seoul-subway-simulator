@@ -1,7 +1,12 @@
 //! The web game (js/game) running in JavaScriptCore. Operation, input and
 //! cameras come from there. Rust supplies time, input events and files, and
 //! reads the state back after every tick.
-use crate::host::jsc::{self, Engine, Ref};
+#[cfg(target_os = "macos")]
+use crate::host::jsc;
+#[cfg(not(target_os = "macos"))]
+#[path = "no_engine.rs"]
+mod jsc;
+use jsc::{Engine, Ref};
 use serde::Deserialize;
 use std::{
     cell::RefCell,
@@ -170,10 +175,11 @@ impl Page {
         engine.function("height", ground);
         engine.run(
             &format!(
-                "native.query={};native.stored={};native.load=()=>native.stored;\
+                "native.query={};native.wall={};native.stored={};native.load=()=>native.stored;\
                  native.save=s=>{{native.unsaved=s}};\
                  native.ground=(x,z)=>native.height(x,z)",
                 quoted(query),
+                wall_clock(),
                 quoted(stored)
             ),
             "native",

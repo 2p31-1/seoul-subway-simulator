@@ -15,9 +15,11 @@ use winit::{
 };
 
 include!(concat!(env!("OUT_DIR"), "/controller.rs"));
+mod host;
 mod map;
 mod navigation;
 mod trip;
+pub(crate) use host::{Frame, Host};
 pub(crate) use map::{MapSession, open_map};
 
 struct Game {
@@ -40,6 +42,32 @@ struct Game {
 }
 
 impl Game {
+    fn new(
+        routes: Arc<Vec<Route>>,
+        key: usize,
+        index: usize,
+        drive: Drive,
+        sampled_traction: bool,
+        startup: bool,
+    ) -> Self {
+        Self {
+            routes,
+            key,
+            selection: (key, index),
+            startup,
+            drive,
+            sampled_traction,
+            left: false,
+            right: false,
+            up: false,
+            down: false,
+            shift: false,
+            movement: Default::default(),
+            hold: None,
+            modifiers: Default::default(),
+            link: None,
+        }
+    }
     fn nearest(&self, key: usize, d: f64) -> usize {
         self.routes[key].nearest_departure(d)
     }
@@ -910,34 +938,14 @@ pub fn launch(
         || drive.notch != 0
         || drive.ato.is_some()
         || drive.nearby(&routes[key]).is_none();
-    let link = if fixed {
-        None
-    } else {
-        trip::Link::open(&routes, drive.muted)
-            .inspect_err(|e| eprintln!("웹 운행 코드를 시작하지 못해 기본 운전만 제공합니다.\n{e}"))
-            .ok()
-    };
     let opening = drive.camera_index();
-    let mut game = Game {
-        routes,
-        key,
-        selection: (key, index),
-        startup,
-        drive,
-        sampled_traction,
-        left: false,
-        right: false,
-        up: false,
-        down: false,
-        shift: false,
-        movement: Default::default(),
-        hold: None,
-        modifiers: Default::default(),
-        link,
-    };
-    if !startup {
-        game.depart();
-        game.page_view(opening);
+    let mut game = Game::new(routes, key, index, drive, sampled_traction, startup);
+    if !fixed {
+        game.connect();
+        if !startup {
+            game.depart();
+            game.page_view(opening);
+        }
     }
     let now = Instant::now();
     let mut app = App {

@@ -45,6 +45,13 @@ impl Link {
 }
 
 impl Game {
+    /// Run the trip on the web code from now on.
+    pub(super) fn connect(&mut self) {
+        self.link = Link::open(&self.routes, self.drive.muted)
+            .inspect_err(|e| eprintln!("웹 운행 코드를 시작하지 못해 기본 운전만 제공합니다.\n{e}"))
+            .ok();
+    }
+
     /// Begin at the selected stop. Keeps the previous trip on failure.
     pub(super) fn depart(&mut self) {
         let Some(link) = &mut self.link else { return };

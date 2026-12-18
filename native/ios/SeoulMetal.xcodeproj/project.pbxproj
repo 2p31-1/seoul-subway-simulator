@@ -1,0 +1,580 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		01E53060A176D3A1D87489E5 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EFD9614E5B2FAF3170456D9A /* Metal.framework */; };
+		1560E2AA32327E0686E5C6E7 /* CoreText.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 558B3BADD2D84F5C4006BB4C /* CoreText.framework */; };
+		2CF38F4D78AFCCF82E67CD44 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF167D2C0AB604A6B82C6362 /* CoreGraphics.framework */; };
+		30AC7C860CDB231AE3836F80 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 39523905E770ADE6988E0516 /* AudioToolbox.framework */; };
+		3D9E04C84025F90CB0239DF1 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 26F353C5BA2676AC00E146EC /* QuartzCore.framework */; };
+		661C2AA60F2035AE95F0EC91 /* CoreFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5D5822D5A27FFE578018493E /* CoreFoundation.framework */; };
+		69DE214AD313517D174B00C0 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A16B688AFB56C66B49A3F382 /* UIKit.framework */; };
+		84D6256BEACF4697A300D017 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8722A15B947D038D777521AD /* Assets.xcassets */; };
+		893C6540214829E13296C4F2 /* GameController.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F8E8B3635C72A7E776A5D75A /* GameController.framework */; };
+		AD7F31FB152C177F4B42B484 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9E16FAA4D5635C30FEE65FC7 /* PrivacyInfo.xcprivacy */; };
+		E126AEE3D313EAF810CEC7FE /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C796832099098033D7E6077E /* Foundation.framework */; };
+		E21104526909EF3586F339C0 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B97E5AFB765B07FA196A2227 /* AVFoundation.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A90F02D07CA811D4CF0C7839 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5963E106FB91717636336998 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 472BCF552AE6A23061E509EC;
+			remoteInfo = SeoulMetal;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		020F035A3964A449C55675A6 /* copy-assets.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "copy-assets.sh"; sourceTree = "<group>"; };
+		15668B9102D9DB497F603C3C /* build-rust.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "build-rust.sh"; sourceTree = "<group>"; };
+		20597D9EB6900B69125A5F20 /* SeoulMetal.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = SeoulMetal.xcconfig; sourceTree = "<group>"; };
+		26F353C5BA2676AC00E146EC /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		315B94B0B6E55EE67A6C92EE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		39523905E770ADE6988E0516 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
+		4EB0587E0DFAA629582E7F85 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		558B3BADD2D84F5C4006BB4C /* CoreText.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreText.framework; path = System/Library/Frameworks/CoreText.framework; sourceTree = SDKROOT; };
+		5D5822D5A27FFE578018493E /* CoreFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreFoundation.framework; path = System/Library/Frameworks/CoreFoundation.framework; sourceTree = SDKROOT; };
+		60CA79A1D095B0B94E6AC924 /* make-app-icon.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "make-app-icon.sh"; sourceTree = "<group>"; };
+		8722A15B947D038D777521AD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		947A47D3F432110941BB8A0A /* Signing.local.xcconfig.example */ = {isa = PBXFileReference; path = Signing.local.xcconfig.example; sourceTree = "<group>"; };
+		9E16FAA4D5635C30FEE65FC7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A16B688AFB56C66B49A3F382 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+		AFC7B6F95A7D96BB71C896F7 /* SeoulMetalUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SeoulMetalUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B97E5AFB765B07FA196A2227 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		BF167D2C0AB604A6B82C6362 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		C796832099098033D7E6077E /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+		E16C5EC14AEAF10DA0409EA4 /* SeoulMetal.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SeoulMetal.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EFD9614E5B2FAF3170456D9A /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		F8E8B3635C72A7E776A5D75A /* GameController.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = GameController.framework; path = System/Library/Frameworks/GameController.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		EA1408DD68C2D5A74E3A051C /* SeoulMetal */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = SeoulMetal;
+			sourceTree = "<group>";
+		};
+		F5015D7E9087B0145D237E1D /* SeoulMetalUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = SeoulMetalUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		44A92B2432C460F6EADE6ED0 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				69DE214AD313517D174B00C0 /* UIKit.framework in Frameworks */,
+				01E53060A176D3A1D87489E5 /* Metal.framework in Frameworks */,
+				3D9E04C84025F90CB0239DF1 /* QuartzCore.framework in Frameworks */,
+				893C6540214829E13296C4F2 /* GameController.framework in Frameworks */,
+				2CF38F4D78AFCCF82E67CD44 /* CoreGraphics.framework in Frameworks */,
+				1560E2AA32327E0686E5C6E7 /* CoreText.framework in Frameworks */,
+				E126AEE3D313EAF810CEC7FE /* Foundation.framework in Frameworks */,
+				30AC7C860CDB231AE3836F80 /* AudioToolbox.framework in Frameworks */,
+				E21104526909EF3586F339C0 /* AVFoundation.framework in Frameworks */,
+				661C2AA60F2035AE95F0EC91 /* CoreFoundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		4161CCAC598C3861583F1085 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				E16C5EC14AEAF10DA0409EA4 /* SeoulMetal.app */,
+				AFC7B6F95A7D96BB71C896F7 /* SeoulMetalUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		8683F9C3B6F7A27114F6F5B3 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				39523905E770ADE6988E0516 /* AudioToolbox.framework */,
+				B97E5AFB765B07FA196A2227 /* AVFoundation.framework */,
+				5D5822D5A27FFE578018493E /* CoreFoundation.framework */,
+				BF167D2C0AB604A6B82C6362 /* CoreGraphics.framework */,
+				558B3BADD2D84F5C4006BB4C /* CoreText.framework */,
+				C796832099098033D7E6077E /* Foundation.framework */,
+				F8E8B3635C72A7E776A5D75A /* GameController.framework */,
+				EFD9614E5B2FAF3170456D9A /* Metal.framework */,
+				26F353C5BA2676AC00E146EC /* QuartzCore.framework */,
+				A16B688AFB56C66B49A3F382 /* UIKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		9A9456170649801A2FB418AD /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				20597D9EB6900B69125A5F20 /* SeoulMetal.xcconfig */,
+				947A47D3F432110941BB8A0A /* Signing.local.xcconfig.example */,
+				4EB0587E0DFAA629582E7F85 /* Signing.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		A3F4BB2FE753934B7E28083D = {
+			isa = PBXGroup;
+			children = (
+				9A9456170649801A2FB418AD /* Config */,
+				DCC64BC29C2FC7C7CE728EAD /* Resources */,
+				B8E1FA1E5C5F05887728001D /* scripts */,
+				EA1408DD68C2D5A74E3A051C /* SeoulMetal */,
+				F5015D7E9087B0145D237E1D /* SeoulMetalUITests */,
+				8683F9C3B6F7A27114F6F5B3 /* Frameworks */,
+				4161CCAC598C3861583F1085 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B8E1FA1E5C5F05887728001D /* scripts */ = {
+			isa = PBXGroup;
+			children = (
+				15668B9102D9DB497F603C3C /* build-rust.sh */,
+				020F035A3964A449C55675A6 /* copy-assets.sh */,
+				60CA79A1D095B0B94E6AC924 /* make-app-icon.sh */,
+			);
+			path = scripts;
+			sourceTree = "<group>";
+		};
+		DCC64BC29C2FC7C7CE728EAD /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				8722A15B947D038D777521AD /* Assets.xcassets */,
+				315B94B0B6E55EE67A6C92EE /* Info.plist */,
+				9E16FAA4D5635C30FEE65FC7 /* PrivacyInfo.xcprivacy */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		472BCF552AE6A23061E509EC /* SeoulMetal */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D954EE1EF55F920F7CF74A72 /* Build configuration list for PBXNativeTarget "SeoulMetal" */;
+			buildPhases = (
+				65AC338AC7BBAC51ED1A5843 /* Build Rust engine */,
+				444021FB85EAFA99AB5A6C03 /* Sources */,
+				5AFCB565DFCA22252AD95524 /* Copy scenery data */,
+				B56A7203234AF260D848EDF8 /* Resources */,
+				44A92B2432C460F6EADE6ED0 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				EA1408DD68C2D5A74E3A051C /* SeoulMetal */,
+			);
+			name = SeoulMetal;
+			packageProductDependencies = (
+			);
+			productName = SeoulMetal;
+			productReference = E16C5EC14AEAF10DA0409EA4 /* SeoulMetal.app */;
+			productType = "com.apple.product-type.application";
+		};
+		6FE7290F24C1EE8C26150A11 /* SeoulMetalUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A767EF7365C74D84588E352 /* Build configuration list for PBXNativeTarget "SeoulMetalUITests" */;
+			buildPhases = (
+				C77BBCCD839D7BC7FD2E9415 /* Sources */,
+				5FCC8E6F50BEB9011F65EBB6 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D245DDEA16EAC41FDB98A05E /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				F5015D7E9087B0145D237E1D /* SeoulMetalUITests */,
+			);
+			name = SeoulMetalUITests;
+			packageProductDependencies = (
+			);
+			productName = SeoulMetalUITests;
+			productReference = AFC7B6F95A7D96BB71C896F7 /* SeoulMetalUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5963E106FB91717636336998 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					472BCF552AE6A23061E509EC = {
+						DevelopmentTeam = "$(SEOUL_DEVELOPMENT_TEAM)";
+						ProvisioningStyle = Automatic;
+					};
+					6FE7290F24C1EE8C26150A11 = {
+						DevelopmentTeam = "$(SEOUL_DEVELOPMENT_TEAM)";
+						ProvisioningStyle = Automatic;
+						TestTargetID = 472BCF552AE6A23061E509EC;
+					};
+				};
+			};
+			buildConfigurationList = 10295EB16FD26F4447D1A2CA /* Build configuration list for PBXProject "SeoulMetal" */;
+			developmentRegion = ko;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				ko,
+			);
+			mainGroup = A3F4BB2FE753934B7E28083D;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 4161CCAC598C3861583F1085 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				472BCF552AE6A23061E509EC /* SeoulMetal */,
+				6FE7290F24C1EE8C26150A11 /* SeoulMetalUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5FCC8E6F50BEB9011F65EBB6 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B56A7203234AF260D848EDF8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				84D6256BEACF4697A300D017 /* Assets.xcassets in Resources */,
+				AD7F31FB152C177F4B42B484 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		5AFCB565DFCA22252AD95524 /* Copy scenery data */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy scenery data";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "exec \"$SRCROOT/scripts/copy-assets.sh\"";
+		};
+		65AC338AC7BBAC51ED1A5843 /* Build Rust engine */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Rust engine";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(RUST_TARGET_DIR)/$(RUST_TRIPLE)/$(RUST_PROFILE)/libseoul_metal.a",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "SEOUL_RUST_TARGET_DIR=\"$RUST_TARGET_DIR\" SEOUL_RUST_PROFILE=\"$RUST_PROFILE\" \\\n  exec \"$SRCROOT/scripts/build-rust.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		444021FB85EAFA99AB5A6C03 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C77BBCCD839D7BC7FD2E9415 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		D245DDEA16EAC41FDB98A05E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 472BCF552AE6A23061E509EC /* SeoulMetal */;
+			targetProxy = A90F02D07CA811D4CF0C7839 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1B20FEF8E43C8A8AB926BB5E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEAD_CODE_STRIPPING = YES;
+				ENABLE_BITCODE = NO;
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = "$(inherited) $(SEOUL_METAL_INCLUDE)";
+				INFOPLIST_FILE = Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = "$(inherited) $(RUST_TARGET_DIR)/$(RUST_TRIPLE)/$(RUST_PROFILE)";
+				OTHER_LDFLAGS = "$(inherited) -lseoul_metal -lc++ -lresolv -lobjc -liconv";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEOUL_BUNDLE_ID)";
+				PRODUCT_NAME = SeoulMetal;
+				RUST_TARGET_DIR = "$(SRCROOT)/../metal/target";
+				SEOUL_METAL_INCLUDE = "$(SRCROOT)/../metal/include";
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(SEOUL_METAL_INCLUDE)";
+			};
+			name = Debug;
+		};
+		207232C9F1A307B9D527649A /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 20597D9EB6900B69125A5F20 /* SeoulMetal.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				RUST_PROFILE = release;
+				RUST_TRIPLE = "aarch64-apple-ios";
+				"RUST_TRIPLE[sdk=iphonesimulator*]" = "aarch64-apple-ios-sim";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		716BF1CA3AFB3EC2DE449B6E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEAD_CODE_STRIPPING = YES;
+				ENABLE_BITCODE = NO;
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = "$(inherited) $(SEOUL_METAL_INCLUDE)";
+				INFOPLIST_FILE = Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = "$(inherited) $(RUST_TARGET_DIR)/$(RUST_TRIPLE)/$(RUST_PROFILE)";
+				OTHER_LDFLAGS = "$(inherited) -lseoul_metal -lc++ -lresolv -lobjc -liconv";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEOUL_BUNDLE_ID)";
+				PRODUCT_NAME = SeoulMetal;
+				RUST_TARGET_DIR = "$(SRCROOT)/../metal/target";
+				SEOUL_METAL_INCLUDE = "$(SRCROOT)/../metal/include";
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(SEOUL_METAL_INCLUDE)";
+			};
+			name = Release;
+		};
+		9E842CDD4541F0586FD1427B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 20597D9EB6900B69125A5F20 /* SeoulMetal.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				RUST_PROFILE = debug;
+				RUST_TRIPLE = "aarch64-apple-ios";
+				"RUST_TRIPLE[sdk=iphonesimulator*]" = "aarch64-apple-ios-sim";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		B1E23F08479708E51D50A605 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEOUL_BUNDLE_ID).uitests";
+				TEST_TARGET_NAME = SeoulMetal;
+			};
+			name = Debug;
+		};
+		BB15887E5F05A6438110FB0E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEOUL_BUNDLE_ID).uitests";
+				TEST_TARGET_NAME = SeoulMetal;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		10295EB16FD26F4447D1A2CA /* Build configuration list for PBXProject "SeoulMetal" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9E842CDD4541F0586FD1427B /* Debug */,
+				207232C9F1A307B9D527649A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		7A767EF7365C74D84588E352 /* Build configuration list for PBXNativeTarget "SeoulMetalUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1E23F08479708E51D50A605 /* Debug */,
+				BB15887E5F05A6438110FB0E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D954EE1EF55F920F7CF74A72 /* Build configuration list for PBXNativeTarget "SeoulMetal" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1B20FEF8E43C8A8AB926BB5E /* Debug */,
+				716BF1CA3AFB3EC2DE449B6E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 5963E106FB91717636336998 /* Project object */;
+}

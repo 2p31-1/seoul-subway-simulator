@@ -17,24 +17,8 @@ fn session(code: &str, station: &str) -> Game {
     assert!(public().is_dir());
     let mut drive = Drive::new(&routes[key].stops[stop]);
     drive.muted = true;
-    let link = Link::open(&routes, true).unwrap();
-    let mut game = Game {
-        routes,
-        key,
-        selection: (key, stop),
-        startup: false,
-        drive,
-        sampled_traction: true,
-        left: false,
-        right: false,
-        up: false,
-        down: false,
-        shift: false,
-        movement: Default::default(),
-        hold: None,
-        modifiers: Default::default(),
-        link: Some(link),
-    };
+    let mut game = Game::new(routes, key, stop, drive, true, false);
+    game.connect();
     game.depart();
     assert!(game.page_running() && game.continuous());
     game
@@ -224,5 +208,42 @@ fn pause_menu_and_native_screens_freeze_the_page() {
         // More than two seconds without a frame is a pause, not a jump.
         g.tick(5.);
         assert!(g.drive.paused);
+    });
+}
+
+/// Renders the view of every number key, for a comparison with the browser.
+#[test]
+#[ignore = "set METAL_TRIP_CAPTURE_DIR to draw the live views on Metal"]
+fn metal_trip_views() {
+    let Some(out) = std::env::var_os("METAL_TRIP_CAPTURE_DIR").map(PathBuf::from) else {
+        return;
+    };
+    large_stack(move || {
+        std::fs::create_dir_all(&out).unwrap();
+        let mut g = session("K3", "옥수");
+        g.page_resize(winit::dpi::PhysicalSize::new(1440, 810), 1.);
+        close_doors(&mut g);
+        let mut renderer = crate::render::Renderer::new(None, 1440, 810);
+        for (k, name) in [
+            (Digit2, "cab"),
+            (Digit3, "passenger"),
+            (Digit4, "window"),
+            (Digit5, "exterior"),
+            (Digit6, "front"),
+            (Digit8, "drone"),
+            (Digit9, "free"),
+            (Digit0, "glide"),
+        ] {
+            tap(&mut g, k);
+            g.drive.hud = false;
+            let file = out.join(format!("{name}.png"));
+            renderer.draw(&g.routes, g.key, &g.drive, g.selection, Some(&file), None);
+        }
+        // Time per frame of the page alone, the cost added to every frame.
+        tap(&mut g, Digit2);
+        hold(&mut g, KeyW, 1.);
+        let start = std::time::Instant::now();
+        run(&mut g, 20.);
+        println!("page tick {:?}", start.elapsed() / 1200);
     });
 }

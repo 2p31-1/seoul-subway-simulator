@@ -15,7 +15,7 @@ export async function launch({query='',prefs={},date='2026-12-16T12:00:00+09:00'
   const log=[]
   let stored=JSON.stringify({'ts:prefs:v1':JSON.stringify(prefs)})
   const native={
-    query,ground,
+    query,ground,wall:Date.parse(date),
     read(path){
       try{return buffer(readFileSync(new URL(path,files)))}catch{return null}
     },

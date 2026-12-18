@@ -1,0 +1,6 @@
+// Copy to Signing.local.xcconfig (git-ignored) to sign for a real device.
+// Use the team and an App ID that the account owner has already registered;
+// automatic signing with -allowProvisioningUpdates or an Xcode device run
+// creates the App ID in that team if it does not exist yet.
+SEOUL_DEVELOPMENT_TEAM = ABCDE12345
+SEOUL_BUNDLE_ID = kr.railnetwork.sim

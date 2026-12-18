@@ -206,20 +206,33 @@ fn plaque(m: &mut Mesh, stop: &Stop, f: Frame, wall: f32, s: f32, floor: f32) {
         }
     }
     let center = center - f.r * (s * 0.025);
-    for (text, offset, width) in [(&stop.code, -0.79, 0.56), (&stop.name, 0.31, 1.54)] {
-        crate::fonts::lettering(
-            m,
-            face,
-            text,
-            center + right * offset,
-            right,
-            f.up,
-            width,
-            0.25,
-            0x172333,
-            24.,
-        );
-    }
+    let at = |offset: f32| center + right * offset;
+    // Only the name has baked artwork; the number keeps the installed face.
+    crate::fonts::lettering(
+        m,
+        face,
+        &stop.code,
+        at(-0.79),
+        right,
+        f.up,
+        0.56,
+        0.25,
+        0x172333,
+        24.,
+    );
+    let style = crate::fonts::station_style("K2D", true);
+    crate::fonts::name(
+        m,
+        style,
+        &stop.name,
+        at(0.31),
+        right,
+        f.up,
+        1.54,
+        0.25,
+        0x172333,
+        24.,
+    );
 }
 
 fn bench(m: &mut Mesh, f: Frame, wall: f32, s: f32, floor: f32, dorim: bool) {

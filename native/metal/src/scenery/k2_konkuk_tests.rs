@@ -81,7 +81,7 @@ fn neungdong_approach_stays_above_rendered_terrain_through_the_crossing() {
 
 #[test]
 fn platform_piers_clear_all_three_konkuk_roads() {
-    let (roads, _): (Rows<16>, IgnoredAny) =
+    let (roads, _): (Rows<16>, serde::de::IgnoredAny) =
         serde_json::from_slice(&bytes("seoul-streets.bin")).unwrap();
     let atlas = Atlas {
         terrain: index(read("seoul-dem.bin")),

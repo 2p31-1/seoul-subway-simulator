@@ -4,7 +4,11 @@ use glam::{Mat4, Vec3};
 use scenery::street_walkers;
 use std::{
     path::Path,
-    sync::{Arc, mpsc},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant},
 };
 use wgpu::{self as g, util::DeviceExt};
@@ -12,7 +16,19 @@ mod commuters;
 mod freight;
 mod leaves;
 mod seated;
+pub mod settings;
+pub mod surface;
+#[allow(dead_code)]
+mod skins;
 mod traffic;
+#[allow(dead_code)]
+pub mod web;
+#[allow(unused_imports)]
+pub use settings::{GraphicsSettings, OptionKind, RENDER_OPTIONS, RenderOption};
+#[allow(unused_imports)]
+pub use surface::{
+    FrameOutcome, FrameStats, MemoryPressure, RenderError, SkipReason, SurfaceSource,
+};
 use winit::window::Window;
 
 #[repr(C)]
@@ -297,6 +313,7 @@ struct Scene {
     lanes: Vec<scenery::road_traffic::Lane>,
     cab: Shape,
     nose: Shape,
+    tail: Shape,
     trailer: Shape,
     motor: Shape,
     plates: Vec<Option<Shape>>,
@@ -390,9 +407,11 @@ impl Scene {
         let geometry = landscape(r, centre, focus);
         let mut cab = Mesh::default();
         let mut nose = Mesh::default();
+        let mut tail = Mesh::default();
         let mut trailer = Mesh::default();
         coach::build(&mut cab, &r.code, r.color, true, r);
         coach::build(&mut nose, &r.code, r.color, false, r);
+        coach::rear(&mut tail, &r.code, r.color, r);
         coach::trailer(&mut trailer, &r.code, r.color, false);
         let mut motor = Mesh::default();
         coach::trailer(&mut motor, &r.code, r.color, true);
@@ -429,6 +448,7 @@ impl Scene {
             doors: scenery::DoorMotion::default(),
             cab: Shape::upload(device, cab),
             nose: Shape::upload(device, nose),
+            tail: Shape::upload(device, tail),
             trailer: Shape::upload(device, trailer),
             motor: Shape::upload(device, motor),
             plates,
@@ -439,8 +459,10 @@ impl Scene {
         }
     }
     fn body(&self, route: &Route, car: usize) -> &Shape {
-        if car == 0 || car + 1 == route.cars {
+        if car == 0 {
             &self.nose
+        } else if car + 1 == route.cars {
+            &self.tail
         } else if coach::motor(&route.code, route.cars, car) {
             &self.motor
         } else {
@@ -633,18 +655,217 @@ fn canopy(device: &g::Device, queue: &g::Queue) -> g::TextureView {
     atlas.create_view(&Default::default())
 }
 
-const AA: u32 = 4;
 const HDR: g::TextureFormat = g::TextureFormat::Rgba16Float;
+const FILM: &str = include_str!("film.wgsl");
+
+/// The film pass reads the multisampled depth for contact shadows. Without
+/// MSAA the same code reads a plain depth texture and skips the extra samples.
+fn film_source(samples: u32) -> std::borrow::Cow<'static, str> {
+    if samples > 1 {
+        return FILM.into();
+    }
+    let single = FILM
+        .replace("texture_depth_multisampled_2d", "texture_depth_2d")
+        .replace(
+            "for(var sample=1;sample<4;sample++)",
+            "for(var sample=1;sample<1;sample++)",
+        );
+    single.into()
+}
+
+fn film_pipeline(device: &g::Device, format: g::TextureFormat, samples: u32) -> g::RenderPipeline {
+    let optics = device.create_shader_module(g::ShaderModuleDescriptor {
+        label: Some("film.wgsl"),
+        source: g::ShaderSource::Wgsl(film_source(samples)),
+    });
+    device.create_render_pipeline(&g::RenderPipelineDescriptor {
+        label: Some("Develop HDR and contact shadows"),
+        layout: None,
+        vertex: g::VertexState {
+            module: &optics,
+            entry_point: Some("fullscreen"),
+            buffers: &[],
+            compilation_options: Default::default(),
+        },
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(g::FragmentState {
+            module: &optics,
+            entry_point: Some("develop"),
+            compilation_options: Default::default(),
+            targets: &[Some(format.into())],
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+const MESH_ATTRIBUTES: [g::VertexAttribute; 3] =
+    g::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Uint32];
+const MODEL_ATTRIBUTES: [g::VertexAttribute; 4] =
+    g::vertex_attr_array![3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4];
+const VERTEX_BUFFERS: [Option<g::VertexBufferLayout<'static>>; 2] = [
+    Some(g::VertexBufferLayout {
+        array_stride: size_of::<Vertex>() as u64,
+        step_mode: g::VertexStepMode::Vertex,
+        attributes: &MESH_ATTRIBUTES,
+    }),
+    Some(g::VertexBufferLayout {
+        array_stride: 64,
+        step_mode: g::VertexStepMode::Instance,
+        attributes: &MODEL_ATTRIBUTES,
+    }),
+];
+
+/// Everything needed to rebuild the multisampled scene pipelines when the
+/// sample count changes at run time.
+struct Pipelines {
+    shader: g::ShaderModule,
+    common: g::PipelineLayout,
+    sunlight: g::PipelineLayout,
+    format: g::TextureFormat,
+}
+
+impl Pipelines {
+    fn scene(&self, device: &g::Device, entry: &str, samples: u32) -> g::RenderPipeline {
+        let reflection = matches!(entry, "mirror" | "door_mirror" | "river_mirror");
+        let geometry = matches!(entry, "shade" | "glass") || reflection;
+        let shader = &self.shader;
+        device.create_render_pipeline(&g::RenderPipelineDescriptor {
+            label: Some(entry),
+            layout: match entry {
+                "overlay" => None,
+                "shade" | "glass" => Some(&self.sunlight),
+                _ => Some(&self.common),
+            },
+            vertex: g::VertexState {
+                module: shader,
+                entry_point: Some(match entry {
+                    "door_mirror" => "reflected_door",
+                    "river_mirror" => "reflected_river",
+                    "mirror" => "reflected",
+                    "glass" | "shade" => "vertex",
+                    _ => "fullscreen",
+                }),
+                buffers: if geometry { &VERTEX_BUFFERS } else { &[] },
+                compilation_options: Default::default(),
+            },
+            primitive: Default::default(),
+            depth_stencil: (entry != "overlay").then_some(g::DepthStencilState {
+                format: g::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(entry == "shade" || reflection),
+                depth_compare: Some(if geometry {
+                    g::CompareFunction::Greater
+                } else {
+                    g::CompareFunction::Always
+                }),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: g::MultisampleState {
+                count: if entry == "overlay" || reflection {
+                    1
+                } else {
+                    samples
+                },
+                ..Default::default()
+            },
+            fragment: Some(g::FragmentState {
+                module: shader,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                targets: &[Some(g::ColorTargetState {
+                    format: if entry == "overlay" { self.format } else { HDR },
+                    blend: matches!(entry, "overlay" | "glass")
+                        .then_some(g::BlendState::ALPHA_BLENDING),
+                    write_mask: g::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        })
+    }
+}
+
+/// Sun, city and headlight depth maps with the bind group that samples them
+/// next to the two mirror targets. A 1×1 map stands in when sun shadows are
+/// off; it is cleared to the far plane once, so every receiver stays lit.
+struct ShadowMaps {
+    shadow: g::TextureView,
+    city_depth: g::TextureView,
+    lamp_depth: g::TextureView,
+    read: g::BindGroup,
+}
+
+fn shadow_maps(
+    device: &g::Device,
+    layout: &g::BindGroupLayout,
+    compare: &g::Sampler,
+    door_view: &g::TextureView,
+    reflection: &g::TextureView,
+    size: u32,
+) -> ShadowMaps {
+    let depth_map = |size| {
+        texture(
+            device,
+            size,
+            size,
+            g::TextureFormat::Depth32Float,
+            g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::RENDER_ATTACHMENT,
+            1,
+        )
+        .create_view(&Default::default())
+    };
+    let shadow = depth_map(size.max(1));
+    let city_depth = depth_map(size.max(1));
+    let lamp_depth = depth_map(if size == 0 { 512 } else { 1024 });
+    let view = g::BindingResource::TextureView;
+    let entries = [
+        (5, view(door_view)),
+        (4, view(reflection)),
+        (3, view(&city_depth)),
+        (2, view(&lamp_depth)),
+        (0, view(&shadow)),
+        (1, g::BindingResource::Sampler(compare)),
+    ]
+    .map(|(binding, resource)| g::BindGroupEntry { binding, resource });
+    let read = device.create_bind_group(&g::BindGroupDescriptor {
+        label: Some("Shadow and mirror inputs"),
+        layout,
+        entries: &entries,
+    });
+    ShadowMaps {
+        shadow,
+        city_depth,
+        lamp_depth,
+        read,
+    }
+}
 struct Targets {
     depth: g::TextureView,
-    msaa: g::TextureView,
+    msaa: Option<g::TextureView>,
     frame: g::TextureView,
     inputs: g::BindGroup,
     panel: g::Texture,
     overlay_inputs: g::BindGroup,
 }
+#[allow(dead_code)] // Read by the host controls below.
 pub struct Renderer {
     instance: g::Instance,
+    source: SurfaceSource,
+    settings: GraphicsSettings,
+    msaa4: bool,
+    suspended: bool,
+    stats: FrameStats,
+    shadows_cleared: bool,
+    /// Set by streaming threads and state that needs another frame; read
+    /// and cleared by `needs_redraw` for hosts that pace their own frames.
+    wake: Arc<AtomicBool>,
+    adapter_name: String,
+    pipelines: Pipelines,
+    shadow_layout: g::BindGroupLayout,
+    compare: g::Sampler,
     surface: Option<g::Surface<'static>>,
     offscreen: Option<g::Texture>,
     config: Option<g::SurfaceConfiguration>,
@@ -666,8 +887,7 @@ pub struct Renderer {
     world: g::RenderPipeline,
     glass: g::RenderPipeline,
     overlay: g::RenderPipeline,
-    shadow: g::TextureView,
-    city_depth: g::TextureView,
+    shadows: ShadowMaps,
     reflection: g::TextureView,
     door_view: g::TextureView,
     reflection_depth: g::TextureView,
@@ -675,10 +895,8 @@ pub struct Renderer {
     river_mirror: g::RenderPipeline,
     door_mirror: g::RenderPipeline,
     city_pipeline: g::RenderPipeline,
-    lamp_depth: g::TextureView,
     lamp_pipeline: g::RenderPipeline,
     shadow_pipeline: g::RenderPipeline,
-    shadow_read: g::BindGroup,
     scene: Option<Scene>,
     hud: hud::Canvas,
     scale_factor: f64,
@@ -692,14 +910,23 @@ impl Renderer {
         film: &g::RenderPipeline,
         overlay: &g::RenderPipeline,
         projection: &g::Buffer,
+        samples: u32,
     ) -> Targets {
         let render = g::TextureUsages::RENDER_ATTACHMENT;
         let sampled = render | g::TextureUsages::TEXTURE_BINDING;
         let view = |f, usage, samples| {
             texture(device, w, h, f, usage, samples).create_view(&Default::default())
         };
-        let depth = view(g::TextureFormat::Depth32Float, sampled, AA);
-        let msaa = view(HDR, render, AA);
+        let depth = view(g::TextureFormat::Depth32Float, sampled, samples);
+        // Resolved every frame and never loaded: memoryless on Apple GPUs
+        // (wgpu falls back to private storage where that is unsupported).
+        let msaa = (samples > 1).then(|| {
+            view(
+                HDR,
+                render | g::TextureUsages::TRANSIENT_ATTACHMENT,
+                samples,
+            )
+        });
         let frame = view(HDR, sampled, 1);
         let sampler = device.create_sampler(&g::SamplerDescriptor {
             mag_filter: g::FilterMode::Linear,
@@ -755,64 +982,101 @@ impl Renderer {
     }
     pub fn new(window: Option<Arc<Window>>, width: u32, height: u32) -> Self {
         let scale_factor = window.as_ref().map_or(1.0, |w| w.scale_factor());
+        let source = window.map_or(SurfaceSource::Offscreen, SurfaceSource::Window);
+        Self::with_source(
+            source,
+            width,
+            height,
+            scale_factor,
+            Some(GraphicsSettings::default()),
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// Build the renderer for any surface. `width`/`height` are the physical
+    /// pixels to render (the iOS host passes bounds × contentsScale × its
+    /// render scale, and the matching `scale_factor` for HUD layout).
+    /// UIKit sources must be created on the main thread. `None` settings
+    /// pick the defaults for this GPU and memory size.
+    pub fn with_source(
+        source: SurfaceSource,
+        width: u32,
+        height: u32,
+        scale_factor: f64,
+        settings: Option<GraphicsSettings>,
+    ) -> Result<Self, RenderError> {
         let (width, height) = (width.max(1), height.max(1));
         let mut desc = g::InstanceDescriptor::new_without_display_handle();
         desc.backends = g::Backends::METAL;
         let instance = g::Instance::new(desc);
-        let surface = window.map(|w| instance.create_surface(w).expect("Metal surface"));
+        let surface = source.create(&instance)?;
         let adapter = pollster::block_on(instance.request_adapter(&g::RequestAdapterOptions {
             compatible_surface: surface.as_ref(),
             power_preference: g::PowerPreference::HighPerformance,
             force_fallback_adapter: false,
             ..Default::default()
         }))
-        .expect("Metal GPU unavailable");
+        .map_err(|e| RenderError::NoAdapter(e.to_string()))?;
         let info = adapter.get_info();
         println!("{}  {:?}", info.name, info.backend);
-        assert_eq!(info.backend, g::Backend::Metal);
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&Default::default())).expect("Metal device");
-        let config = surface.as_ref().map(|s| {
-            let mut config = s
-                .get_default_config(&adapter, width, height)
-                .expect("Unsupported Metal surface");
-            if let Some(fmt) = s
-                .get_capabilities(&adapter)
-                .formats
-                .into_iter()
-                .find(|f| f.is_srgb())
-            {
-                config.format = fmt;
-            }
-            s.configure(&device, &config);
-            config
+        if info.backend != g::Backend::Metal {
+            return Err(RenderError::NoAdapter(format!(
+                "{:?} backend",
+                info.backend
+            )));
+        }
+        let msaa4 = [HDR, g::TextureFormat::Depth32Float].iter().all(|&f| {
+            adapter
+                .get_texture_format_features(f)
+                .flags
+                .sample_count_supported(4)
         });
+        let settings = settings
+            .unwrap_or_else(|| {
+                let pixels = u64::from(width) * u64::from(height);
+                settings::recommended(&info.name, settings::physical_memory(), pixels).0
+            })
+            .clamped(msaa4);
+        // The WebGPU defaults fit every Metal GPU the app targets. Should a
+        // device report less, ask for what it has and let creation fail with
+        // an error the host can show instead of a panic.
+        let defaults = g::Limits::default();
+        let required_limits = if defaults.check_limits(&adapter.limits()) {
+            defaults
+        } else {
+            adapter.limits()
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&g::DeviceDescriptor {
+            label: Some("Seoul Metal"),
+            required_limits,
+            ..Default::default()
+        }))
+        .map_err(|e| RenderError::Device(e.to_string()))?;
+        let config = match &surface {
+            Some(s) => {
+                let mut config = s
+                    .get_default_config(&adapter, width, height)
+                    .ok_or(RenderError::UnsupportedSurface)?;
+                if let Some(fmt) = s
+                    .get_capabilities(&adapter)
+                    .formats
+                    .into_iter()
+                    .find(|f| f.is_srgb())
+                {
+                    config.format = fmt;
+                }
+                config.desired_maximum_frame_latency = settings.frame_latency;
+                config.present_mode = g::PresentMode::Fifo;
+                s.configure(&device, &config);
+                Some(config)
+            }
+            None => None,
+        };
         let format = config
             .as_ref()
             .map(|c| c.format)
             .unwrap_or(g::TextureFormat::Rgba8UnormSrgb);
-        let optics = device.create_shader_module(g::include_wgsl!("film.wgsl"));
-        let film = device.create_render_pipeline(&g::RenderPipelineDescriptor {
-            label: Some("Develop HDR and contact shadows"),
-            layout: None,
-            vertex: g::VertexState {
-                module: &optics,
-                entry_point: Some("fullscreen"),
-                buffers: &[],
-                compilation_options: Default::default(),
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(g::FragmentState {
-                module: &optics,
-                entry_point: Some("develop"),
-                compilation_options: Default::default(),
-                targets: &[Some(format.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let film = film_pipeline(&device, format, settings.msaa);
         let projection = device.create_buffer(&g::BufferDescriptor {
             label: Some("Film projection scale"),
             size: 16,
@@ -990,19 +1254,6 @@ impl Renderer {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let depth_map = |size| {
-            texture(
-                &device,
-                size,
-                size,
-                g::TextureFormat::Depth32Float,
-                g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::RENDER_ATTACHMENT,
-                1,
-            )
-            .create_view(&Default::default())
-        };
-        let shadow = depth_map(2048);
-        let city_depth = depth_map(2048);
         // The polished floor needs silhouettes and light positions, not
         // a second full-resolution copy of the scene.
         let reflection = texture(
@@ -1028,11 +1279,10 @@ impl Renderer {
             720,
             405,
             g::TextureFormat::Depth32Float,
-            g::TextureUsages::RENDER_ATTACHMENT,
+            g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::TRANSIENT_ATTACHMENT,
             1,
         )
         .create_view(&Default::default());
-        let lamp_depth = depth_map(1024);
         let compare = device.create_sampler(&g::SamplerDescriptor {
             compare: Some(g::CompareFunction::LessEqual),
             min_filter: g::FilterMode::Linear,
@@ -1100,53 +1350,19 @@ impl Renderer {
                 },
             ],
         });
-        let shadow_read = device.create_bind_group(&g::BindGroupDescriptor {
-            label: None,
-            layout: &shadow_layout,
-            entries: &[
-                g::BindGroupEntry {
-                    binding: 5,
-                    resource: g::BindingResource::TextureView(&door_view),
-                },
-                g::BindGroupEntry {
-                    binding: 4,
-                    resource: g::BindingResource::TextureView(&reflection),
-                },
-                g::BindGroupEntry {
-                    binding: 3,
-                    resource: g::BindingResource::TextureView(&city_depth),
-                },
-                g::BindGroupEntry {
-                    binding: 2,
-                    resource: g::BindingResource::TextureView(&lamp_depth),
-                },
-                g::BindGroupEntry {
-                    binding: 0,
-                    resource: g::BindingResource::TextureView(&shadow),
-                },
-                g::BindGroupEntry {
-                    binding: 1,
-                    resource: g::BindingResource::Sampler(&compare),
-                },
-            ],
-        });
+        let shadows = shadow_maps(
+            &device,
+            &shadow_layout,
+            &compare,
+            &door_view,
+            &reflection,
+            settings.shadow_map,
+        );
         let sunlight = device.create_pipeline_layout(&g::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[Some(&layout), Some(&shadow_layout)],
             immediate_size: 0,
         });
-        let buffers = [
-            Some(g::VertexBufferLayout {
-                array_stride: size_of::<Vertex>() as u64,
-                step_mode: g::VertexStepMode::Vertex,
-                attributes: &g::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Uint32],
-            }),
-            Some(g::VertexBufferLayout {
-                array_stride: 64,
-                step_mode: g::VertexStepMode::Instance,
-                attributes: &g::vertex_attr_array![3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4],
-            }),
-        ];
         let depth_pipeline = |entry: &str| {
             device.create_render_pipeline(&g::RenderPipelineDescriptor {
                 label: Some(entry),
@@ -1154,7 +1370,7 @@ impl Renderer {
                 vertex: g::VertexState {
                     module: &shader,
                     entry_point: Some(entry),
-                    buffers: &buffers,
+                    buffers: &VERTEX_BUFFERS,
                     compilation_options: Default::default(),
                 },
                 primitive: Default::default(),
@@ -1183,70 +1399,40 @@ impl Renderer {
         let shadow_pipeline = depth_pipeline("caster");
         let city_pipeline = depth_pipeline("city_caster");
         let lamp_pipeline = depth_pipeline("lamp_caster");
-        let pipeline = |entry: &str| {
-            let reflection = matches!(entry, "mirror" | "door_mirror" | "river_mirror");
-            let geometry = matches!(entry, "shade" | "glass") || reflection;
-            device.create_render_pipeline(&g::RenderPipelineDescriptor {
-                label: Some(entry),
-                layout: match entry {
-                    "overlay" => None,
-                    "shade" | "glass" => Some(&sunlight),
-                    _ => Some(&common),
-                },
-                vertex: g::VertexState {
-                    module: &shader,
-                    entry_point: Some(match entry {
-                        "door_mirror" => "reflected_door",
-                        "river_mirror" => "reflected_river",
-                        "mirror" => "reflected",
-                        "glass" | "shade" => "vertex",
-                        _ => "fullscreen",
-                    }),
-                    buffers: if geometry { &buffers } else { &[] },
-                    compilation_options: Default::default(),
-                },
-                primitive: Default::default(),
-                depth_stencil: (entry != "overlay").then_some(g::DepthStencilState {
-                    format: g::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(entry == "shade" || reflection),
-                    depth_compare: Some(if geometry {
-                        g::CompareFunction::Greater
-                    } else {
-                        g::CompareFunction::Always
-                    }),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: g::MultisampleState {
-                    count: if entry == "overlay" || reflection {
-                        1
-                    } else {
-                        AA
-                    },
-                    ..Default::default()
-                },
-                fragment: Some(g::FragmentState {
-                    module: &shader,
-                    entry_point: Some(entry),
-                    compilation_options: Default::default(),
-                    targets: &[Some(g::ColorTargetState {
-                        format: if entry == "overlay" { format } else { HDR },
-                        blend: matches!(entry, "overlay" | "glass")
-                            .then_some(g::BlendState::ALPHA_BLENDING),
-                        write_mask: g::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+        let pipelines = Pipelines {
+            shader,
+            common,
+            sunlight,
+            format,
         };
+        let pipeline = |entry| pipelines.scene(&device, entry, settings.msaa);
         let (sky, world, overlay) = (pipeline("sky"), pipeline("shade"), pipeline("overlay"));
         let glass = pipeline("glass");
         let mirror = pipeline("mirror");
         let river_mirror = pipeline("river_mirror");
         let door_mirror = pipeline("door_mirror");
-        let targets = Self::targets(&device, width, height, &film, &overlay, &projection);
-        Self {
+        let targets = Self::targets(
+            &device,
+            width,
+            height,
+            &film,
+            &overlay,
+            &projection,
+            settings.msaa,
+        );
+        let adapter_name = info.name;
+        Ok(Self {
+            source,
+            settings,
+            msaa4,
+            suspended: false,
+            stats: FrameStats::default(),
+            shadows_cleared: false,
+            wake: Arc::new(AtomicBool::new(true)),
+            adapter_name,
+            pipelines,
+            shadow_layout,
+            compare,
             instance,
             surface,
             offscreen: None,
@@ -1269,8 +1455,7 @@ impl Renderer {
             world,
             glass,
             overlay,
-            shadow,
-            city_depth,
+            shadows,
             reflection,
             door_view,
             reflection_depth,
@@ -1278,15 +1463,13 @@ impl Renderer {
             river_mirror,
             door_mirror,
             city_pipeline,
-            lamp_depth,
             lamp_pipeline,
             shadow_pipeline,
-            shadow_read,
             scene: None,
             hud: hud::Canvas::new(width, height, scale_factor),
             scale_factor,
             last_ui: None,
-        }
+        })
     }
     pub fn invalidate_ui(&mut self) {
         self.last_ui = None;
@@ -1299,29 +1482,39 @@ impl Renderer {
             return;
         }
         let resized = (self.width, self.height) != (width, height);
-        if let (Some(surface), Some(cfg)) = (&self.surface, &mut self.config) {
+        // Keep the size even while suspended, so `resume` configures the
+        // new surface to match the render targets after a rotation.
+        if let Some(cfg) = &mut self.config {
             cfg.width = width;
             cfg.height = height;
-            surface.configure(&self.device, cfg);
+            if let Some(surface) = &self.surface {
+                surface.configure(&self.device, cfg);
+            }
         }
         if resized {
             self.offscreen = None;
             self.width = width;
             self.height = height;
-            self.targets = Self::targets(
-                &self.device,
-                width,
-                height,
-                &self.film,
-                &self.overlay,
-                &self.projection,
-            );
+            self.rebuild_targets();
         }
         if resized || self.scale_factor != scale_factor {
             self.scale_factor = scale_factor;
             self.hud = hud::Canvas::new(width, height, scale_factor);
             self.invalidate_ui();
         }
+        self.wake.store(true, Ordering::Relaxed);
+    }
+
+    fn rebuild_targets(&mut self) {
+        self.targets = Self::targets(
+            &self.device,
+            self.width,
+            self.height,
+            &self.film,
+            &self.overlay,
+            &self.projection,
+            self.settings.msaa,
+        );
     }
 
     pub fn draw(
@@ -1332,7 +1525,12 @@ impl Renderer {
         selection: (usize, usize),
         save: Option<&Path>,
         window: Option<&Arc<Window>>,
-    ) {
+    ) -> FrameOutcome {
+        let started = Instant::now();
+        if self.suspended {
+            self.stats.skipped += 1;
+            return FrameOutcome::Skipped(SkipReason::Suspended);
+        }
         let route = &runs[key];
         let position = d.position as f32;
         let capture_distance = d.capture_distance(route);
@@ -1348,10 +1546,15 @@ impl Renderer {
             self.last_ui = None;
         }
         let scene = self.scene.as_mut().unwrap();
-        let redraw = window.map(|w| {
-            let weak = Arc::downgrade(w);
+        // Stream in the background whenever frames reach a display, so an
+        // iOS view without a winit window is not stalled by a synchronous
+        // city build. Offscreen captures still build what they need now.
+        let redraw = (window.is_some() || !self.source.is_offscreen()).then(|| {
+            let weak = window.map(Arc::downgrade);
+            let wake = self.wake.clone();
             move || {
-                if let Some(window) = weak.upgrade() {
+                wake.store(true, Ordering::Relaxed);
+                if let Some(window) = weak.and_then(|w| w.upgrade()) {
                     window.request_redraw();
                 }
             }
@@ -1361,11 +1564,12 @@ impl Renderer {
         scene
             .leaves
             .update(&self.queue, d, route, scene.doors.opening());
-        if scene.doors.moving(d)
-            && let Some(window) = window
-        {
+        if scene.doors.moving(d) {
             // Manual dwell otherwise stops redrawing as soon as the key is released.
-            window.request_redraw();
+            self.wake.store(true, Ordering::Relaxed);
+            if let Some(window) = window {
+                window.request_redraw();
+            }
         }
         for screen in &mut scene.screens {
             let stop = &route.stops[screen.stop];
@@ -1390,7 +1594,7 @@ impl Renderer {
         let relative = Vec3::from_slice(&cam.eye) - Vec3::from_slice(&cam.station);
         let side = Vec3::new(cam.platform[0], 0., cam.platform[1]);
         let longitudinal = relative.dot(Vec3::Y.cross(side)).abs();
-        let optical_weight = if cam.platform[3] != 0. {
+        let optical_weight = if self.settings.reflections && cam.platform[3] != 0. {
             ((cam.station[3] + 24. - longitudinal) / 24.).clamp(0., 1.)
                 * ((6.8 - relative.y) / 1.5).clamp(0., 1.)
                 * ((relative.y - 1.14) / 0.45).clamp(0., 1.)
@@ -1401,7 +1605,7 @@ impl Renderer {
         let reflect = optical_weight > 0.;
         // The platform has priority. Only one mirror ever writes this target,
         // and skipped water views never sample the platform or a stale frame.
-        let river = !reflect && cam.han_visible();
+        let river = self.settings.reflections && !reflect && cam.han_visible();
         let mut refresh_river = river;
         if river {
             cam.water[0] = 1.;
@@ -1524,36 +1728,50 @@ impl Renderer {
             );
             self.last_ui = Some(Instant::now());
         }
+        let acquire = Instant::now();
         let surface = if let Some(surface) = &self.surface {
             use g::CurrentSurfaceTexture::*;
-            match surface.get_current_texture() {
-                Success(t) | Suboptimal(t) => Some(t),
-                Timeout => {
-                    if let Some(w) = window {
-                        w.request_redraw()
+            let skip = match surface.get_current_texture() {
+                Success(t) | Suboptimal(t) => Ok(t),
+                Timeout => Err(SkipReason::Timeout),
+                Occluded => Err(SkipReason::Occluded),
+                // Rebuild from the same source rather than panicking: iOS
+                // can invalidate the layer across backgrounding or rotation.
+                Lost | Outdated | Validation => match self.source.create(&self.instance) {
+                    Ok(surface) => {
+                        if let (Some(surface), Some(cfg)) = (&surface, &self.config) {
+                            surface.configure(&self.device, cfg);
+                        }
+                        self.surface = surface;
+                        Err(SkipReason::SurfaceRecreated)
                     }
-                    return;
+                    Err(_) => {
+                        self.surface = None;
+                        Err(SkipReason::NoSurface)
+                    }
+                },
+            };
+            match skip {
+                Ok(t) => Some(t),
+                Err(reason) => {
+                    self.stats.skipped += 1;
+                    if reason != SkipReason::Occluded {
+                        self.wake.store(true, Ordering::Relaxed);
+                        if let Some(w) = window {
+                            w.request_redraw()
+                        }
+                    }
+                    return FrameOutcome::Skipped(reason);
                 }
-                Occluded => return,
-                Lost | Outdated => {
-                    if let Some(w) = window {
-                        self.surface = Some(
-                            self.instance
-                                .create_surface(w.clone())
-                                .expect("Metal surface"),
-                        );
-                    }
-                    self.resize(self.width, self.height, self.scale_factor);
-                    if let Some(w) = window {
-                        w.request_redraw()
-                    }
-                    return;
-                }
-                Validation => panic!("Surface validation failed"),
             }
+        } else if !self.source.is_offscreen() {
+            // A display source whose surface could not be recreated.
+            self.stats.skipped += 1;
+            return FrameOutcome::Skipped(SkipReason::NoSurface);
         } else {
             None
         };
+        let acquired = acquire.elapsed();
         // Reuse the same attachment even when only the last frame is read back.
         let output = if let Some(frame) = &surface {
             &frame.texture
@@ -1631,11 +1849,15 @@ impl Renderer {
             }
             scene.world(&mut pass);
             self.seated.draw(&mut pass);
-            self.crowd.draw(&mut pass);
+            if self.settings.crowd {
+                self.crowd.draw(&mut pass);
+            }
             if let Some(freight) = &scene.freight {
                 freight.draw(&mut pass);
             }
-            self.traffic.draw(&mut pass, false);
+            if self.settings.traffic {
+                self.traffic.draw(&mut pass, false);
+            }
             if matches!(
                 d.view,
                 View::Chase | View::Drone | View::Platform | View::Saloon
@@ -1643,12 +1865,32 @@ impl Renderer {
                 scene.train(&mut pass, route);
             }
         }
-        let sunlight = cam.mode[0] < 1. && cam.mode[1] < 1.;
+        let sun = self.settings.shadow_map > 0;
+        let sunlight = sun && cam.mode[0] < 1. && cam.mode[1] < 1.;
+        if !sun && !self.shadows_cleared {
+            // Placeholder 1×1 maps: clear to the far plane once so the
+            // shader's comparison leaves every receiver in sunlight.
+            for view in [&self.shadows.shadow, &self.shadows.city_depth] {
+                encoder.begin_render_pass(&g::RenderPassDescriptor {
+                    label: Some("Sun shadows off"),
+                    depth_stencil_attachment: Some(g::RenderPassDepthStencilAttachment {
+                        view,
+                        depth_ops: Some(g::Operations {
+                            load: g::LoadOp::Clear(1.),
+                            store: g::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    ..Default::default()
+                });
+            }
+            self.shadows_cleared = true;
+        }
         for (name, enabled, view, pipeline, moving, train) in [
             (
                 "Near sunlight",
                 sunlight,
-                &self.shadow,
+                &self.shadows.shadow,
                 &self.shadow_pipeline,
                 true,
                 true,
@@ -1656,7 +1898,7 @@ impl Renderer {
             (
                 "City sunlight",
                 sunlight,
-                &self.city_depth,
+                &self.shadows.city_depth,
                 &self.city_pipeline,
                 false,
                 false,
@@ -1664,7 +1906,7 @@ impl Renderer {
             (
                 "Headlight depth",
                 d.lights || d.fog_lights,
-                &self.lamp_depth,
+                &self.shadows.lamp_depth,
                 &self.lamp_pipeline,
                 true,
                 false,
@@ -1692,11 +1934,15 @@ impl Renderer {
             scene.world(&mut pass);
             if moving {
                 self.seated.draw(&mut pass);
-                self.crowd.draw(&mut pass);
+                if self.settings.crowd {
+                    self.crowd.draw(&mut pass);
+                }
                 if let Some(freight) = &scene.freight {
                     freight.draw(&mut pass);
                 }
-                self.traffic.draw(&mut pass, false);
+                if self.settings.traffic {
+                    self.traffic.draw(&mut pass, false);
+                }
             }
             if train
                 && matches!(
@@ -1712,12 +1958,16 @@ impl Renderer {
         {
             let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
                 color_attachments: &[Some(g::RenderPassColorAttachment {
-                    view: &self.targets.msaa,
+                    view: self.targets.msaa.as_ref().unwrap_or(&self.targets.frame),
                     depth_slice: None,
-                    resolve_target: Some(&self.targets.frame),
+                    resolve_target: self.targets.msaa.as_ref().map(|_| &self.targets.frame),
                     ops: g::Operations {
                         load: g::LoadOp::Clear(g::Color::BLACK),
-                        store: g::StoreOp::Discard,
+                        store: if self.targets.msaa.is_some() {
+                            g::StoreOp::Discard
+                        } else {
+                            g::StoreOp::Store
+                        },
                     },
                 })],
                 depth_stencil_attachment: Some(g::RenderPassDepthStencilAttachment {
@@ -1734,15 +1984,19 @@ impl Renderer {
             pass.set_pipeline(&self.sky);
             pass.draw(0..3, 0..1);
             pass.set_pipeline(&self.world);
-            pass.set_bind_group(1, &self.shadow_read, &[]);
+            pass.set_bind_group(1, &self.shadows.read, &[]);
             pass.set_vertex_buffer(1, self.models.slice(..));
             scene.world(&mut pass);
             self.seated.draw(&mut pass);
-            self.crowd.draw(&mut pass);
+            if self.settings.crowd {
+                self.crowd.draw(&mut pass);
+            }
             if let Some(freight) = &scene.freight {
                 freight.draw(&mut pass);
             }
-            self.traffic.draw(&mut pass, false);
+            if self.settings.traffic {
+                self.traffic.draw(&mut pass, false);
+            }
             if let Some(display) = instruments {
                 scene.cab.draw(&mut pass, 1);
                 display.draw(&mut pass, 1);
@@ -1754,10 +2008,12 @@ impl Renderer {
             if scene.land.n < scene.land.end
                 || !scene.screens.is_empty()
                 || d.view != View::Front
-                || self.traffic.count() > 0
+                || self.settings.traffic && self.traffic.count() > 0
             {
                 pass.set_pipeline(&self.glass);
-                self.traffic.draw(&mut pass, true);
+                if self.settings.traffic {
+                    self.traffic.draw(&mut pass, true);
+                }
                 if !matches!(d.view, View::Cab | View::Front) {
                     for car in 0..route.cars {
                         let body = scene.body(route, car);
@@ -1807,6 +2063,8 @@ impl Renderer {
                 w.pre_present_notify()
             }
             self.queue.present(frame);
+            self.stats.record(started.elapsed(), acquired);
+            FrameOutcome::Presented
         } else if let Some(path) = save {
             let stride = (self.width * 4).next_multiple_of(256);
             let data = self.device.create_buffer(&g::BufferDescriptor {
@@ -1844,10 +2102,161 @@ impl Renderer {
             png.set_depth(png::BitDepth::Eight);
             png.write_header().unwrap().write_image_data(&rgba).unwrap();
             println!("Saved {}", path.display());
+            FrameOutcome::Saved
         } else {
             self.queue.submit([encoder.finish()]);
             self.device.poll(g::PollType::wait_indefinitely()).unwrap();
+            self.stats.record(started.elapsed(), acquired);
+            FrameOutcome::Rendered
         }
+    }
+}
+
+/// Host controls for the iOS shell (FFI in the library target). The
+/// desktop binary does not call them yet.
+#[allow(dead_code)]
+impl Renderer {
+    /// The Metal adapter name, e.g. "Apple A17 Pro GPU".
+    pub fn adapter_name(&self) -> &str {
+        &self.adapter_name
+    }
+
+    /// Defaults for this device and the suggested render scale for the host.
+    /// `native_pixels` is bounds × contentsScale before any render scale.
+    pub fn recommended_settings(&self, native_pixels: u64) -> (GraphicsSettings, f32) {
+        let (s, scale) = settings::recommended(
+            &self.adapter_name,
+            settings::physical_memory(),
+            native_pixels,
+        );
+        (s.clamped(self.msaa4), scale)
+    }
+
+    pub fn settings(&self) -> GraphicsSettings {
+        self.settings
+    }
+
+    pub fn render_options() -> &'static [RenderOption] {
+        RENDER_OPTIONS
+    }
+
+    /// Apply new settings; returns what was actually applied after snapping
+    /// to supported values. Changing MSAA rebuilds pipelines and targets
+    /// (one slow frame); changing shadows reallocates the depth maps.
+    pub fn set_settings(&mut self, settings: GraphicsSettings) -> GraphicsSettings {
+        let new = settings.clamped(self.msaa4);
+        let old = std::mem::replace(&mut self.settings, new);
+        if new.msaa != old.msaa {
+            self.film = film_pipeline(&self.device, self.pipelines.format, new.msaa);
+            self.sky = self.pipelines.scene(&self.device, "sky", new.msaa);
+            self.world = self.pipelines.scene(&self.device, "shade", new.msaa);
+            self.glass = self.pipelines.scene(&self.device, "glass", new.msaa);
+            self.rebuild_targets();
+            self.invalidate_ui();
+        }
+        if new.shadow_map != old.shadow_map {
+            self.shadows = shadow_maps(
+                &self.device,
+                &self.shadow_layout,
+                &self.compare,
+                &self.door_view,
+                &self.reflection,
+                new.shadow_map,
+            );
+            self.shadows_cleared = false;
+        }
+        if !new.reflections {
+            if let Some(scene) = &mut self.scene {
+                scene.river_view = None;
+            }
+        }
+        if new.frame_latency != old.frame_latency
+            && let (Some(surface), Some(cfg)) = (&self.surface, &mut self.config)
+        {
+            cfg.desired_maximum_frame_latency = new.frame_latency;
+            surface.configure(&self.device, cfg);
+        }
+        self.wake.store(true, Ordering::Relaxed);
+        new
+    }
+
+    /// Set one option from `render_options()` by id (toggles take 0/1) and
+    /// return the value actually applied, or `None` for an unknown id.
+    pub fn set_option(&mut self, id: &str, value: u32) -> Option<u32> {
+        let wanted = self.settings.with(id, value)?;
+        self.set_settings(wanted).get(id)
+    }
+
+    /// Call when the app leaves the foreground: iOS kills apps that submit
+    /// GPU work in the background. The surface is released; `draw` then
+    /// returns `Skipped(Suspended)` until `resume`.
+    pub fn suspend(&mut self) {
+        self.suspended = true;
+        self.surface = None;
+        // Let in-flight frames finish before the layer may go away.
+        let _ = self.device.poll(g::PollType::wait_indefinitely());
+    }
+
+    /// Recreate the surface from `source`, or from the previous one when
+    /// `None`. On failure the renderer stays suspended and the error is
+    /// returned so the host can retry with a fresh view.
+    pub fn resume(&mut self, source: Option<SurfaceSource>) -> Result<(), RenderError> {
+        let source = source.unwrap_or_else(|| self.source.clone());
+        let surface = source.create(&self.instance)?;
+        match (&surface, &self.config) {
+            (Some(surface), Some(cfg)) => surface.configure(&self.device, cfg),
+            // Pipelines were built for an offscreen format; a display needs
+            // a renderer created with a display source.
+            (Some(_), None) => return Err(RenderError::UnsupportedSurface),
+            _ => {}
+        }
+        self.source = source;
+        self.surface = surface;
+        self.suspended = false;
+        self.invalidate_ui();
+        self.wake.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+
+    pub fn is_suspended(&self) -> bool {
+        self.suspended
+    }
+
+    /// Respond to a memory warning. Neither level lowers quality settings;
+    /// the host decides that.
+    pub fn trim_memory(&mut self, pressure: MemoryPressure) {
+        self.offscreen = None;
+        if let Some(scene) = &mut self.scene {
+            scene.river_view = None;
+        }
+        if pressure == MemoryPressure::Critical {
+            // Rebuilt synchronously on the next frame: a visible hitch, but
+            // the streamed city is the largest allocation the renderer owns.
+            self.scene = None;
+        }
+        let _ = self.device.poll(g::PollType::wait_indefinitely());
+        self.wake.store(true, Ordering::Relaxed);
+    }
+
+    /// Door leaves as last drawn: opening 0 (closed) to 1 (open), and
+    /// whether they are still moving. `None` before the first frame or
+    /// after `trim_memory(Critical)` until the next one.
+    pub fn door_motion(&self, d: &Drive) -> Option<(f32, bool)> {
+        self.scene
+            .as_ref()
+            .map(|s| (s.doors.opening(), s.doors.moving(d)))
+    }
+
+    pub fn frame_stats(&self) -> FrameStats {
+        self.stats
+    }
+
+    /// True once since the last call when something changed that the host
+    /// cannot see: a streamed landscape arrived, doors are moving, the
+    /// surface was rebuilt, or settings changed. Hosts that only draw on
+    /// demand (paused, idle) can poll this every display tick.
+    pub fn needs_redraw(&self) -> bool {
+        self.wake.swap(false, Ordering::Relaxed)
     }
 }
 
@@ -2247,6 +2656,155 @@ mod tests {
                 assert_eq!(png.info().size(), (width, height));
             }
         }
+    }
+
+    #[test]
+    fn single_sample_film_reads_plain_depth() {
+        let one = film_source(1);
+        assert!(!one.contains("multisampled"));
+        assert!(one.contains("texture_depth_2d"));
+        assert!(one.contains("sample<1;"));
+        assert_eq!(film_source(4), FILM);
+    }
+
+    fn mean_rgb(file: &Path) -> [f64; 3] {
+        let reader = std::io::BufReader::new(std::fs::File::open(file).unwrap());
+        let mut png = png::Decoder::new(reader).read_info().unwrap();
+        let mut buf = vec![0; png.output_buffer_size().unwrap()];
+        let info = png.next_frame(&mut buf).unwrap();
+        let px = &buf[..info.buffer_size()];
+        let n = (px.len() / 4) as f64;
+        let mut sum = [0f64; 3];
+        for p in px.chunks_exact(4) {
+            for c in 0..3 {
+                sum[c] += p[c] as f64;
+            }
+        }
+        sum.map(|v| v / n / 255.)
+    }
+
+    /// Every runtime option renders on the real GPU and the frame stays
+    /// close to the full-quality image; lifecycle calls never panic.
+    #[test]
+    #[ignore = "requires Metal and the public scenery data"]
+    fn metal_quality_settings() {
+        let out = std::env::temp_dir().join(format!("seoul-metal-quality-{}", std::process::id()));
+        std::fs::create_dir_all(&out).unwrap();
+        let (runs, key, index) = k2_212();
+        let route = &runs[key];
+        let mut drive = Drive::new(&route.stops[index]);
+        drive.start_time(720);
+        drive.view(View::Platform);
+        drive.advance(route, 0.8);
+        let mut r = Renderer::with_source(SurfaceSource::Offscreen, 640, 360, 1.0, None).unwrap();
+        println!(
+            "adapter {} recommended {:?}",
+            r.adapter_name(),
+            r.recommended_settings(2796 * 1290)
+        );
+        assert_eq!(
+            r.settings(),
+            GraphicsSettings::default(),
+            "macOS keeps the desktop look"
+        );
+        let reference = out.join("reference.png");
+        assert_eq!(
+            r.draw(&runs, key, &drive, (key, index), Some(&reference), None),
+            FrameOutcome::Saved
+        );
+        let base = mean_rgb(&reference);
+        assert!(
+            base.iter().sum::<f64>() > 0.05,
+            "reference frame is black: {base:?}"
+        );
+        for option in Renderer::render_options() {
+            for &value in option.values {
+                let applied = r.set_option(option.id, value).unwrap();
+                assert_eq!(applied, value, "{}", option.id);
+                let file = out.join(format!("{}-{value}.png", option.id));
+                assert_eq!(
+                    r.draw(&runs, key, &drive, (key, index), Some(&file), None),
+                    FrameOutcome::Saved
+                );
+                let rgb = mean_rgb(&file);
+                let drift = (0..3).map(|c| (rgb[c] - base[c]).abs()).fold(0., f64::max);
+                println!("{} = {value}: mean {rgb:.4?} drift {drift:.4}", option.id);
+                if (option.id, value) == ("shadow", 0) {
+                    // No sun shadows: the roofed platform is lit like open
+                    // ground, never darkened by an uncleared map.
+                    assert!(rgb.iter().zip(base).all(|(a, b)| *a >= b), "{rgb:?}");
+                    assert!(drift < 0.2, "{drift}");
+                } else {
+                    assert!(
+                        drift < 0.08,
+                        "{} = {value} changed the frame too much: {drift}",
+                        option.id
+                    );
+                }
+            }
+            // Restore the full-quality value before the next option.
+            let full = GraphicsSettings::default().get(option.id).unwrap();
+            r.set_option(option.id, full);
+        }
+        assert_eq!(r.set_option("bloom", 1), None);
+        // Mirrors only run where the eye sees a polished floor or the Han:
+        // some view must change when they are turned off.
+        let mut mirrored = Vec::new();
+        let campus = runs[key]
+            .stops
+            .iter()
+            .position(|s| s.code == "209")
+            .unwrap();
+        let mut glossy = Drive::new(&runs[key].stops[campus]);
+        glossy.start_time(720);
+        for view in [View::Cab, View::Chase, View::Platform, View::Saloon] {
+            glossy.view(view);
+            let drive = &glossy;
+            let index = campus;
+            let mut means = [[0.; 3]; 2];
+            for on in [0, 1] {
+                r.set_option("reflections", on);
+                let file = out.join(format!("{view:?}-reflections-{on}.png"));
+                r.draw(&runs, key, drive, (key, index), Some(&file), None);
+                means[on as usize] = mean_rgb(&file);
+            }
+            let drift = (0..3)
+                .map(|c| (means[0][c] - means[1][c]).abs())
+                .fold(0., f64::max);
+            println!("{view:?} reflections drift {drift:.4}");
+            if drift > 0. {
+                mirrored.push(view);
+            }
+        }
+        assert!(!mirrored.is_empty(), "no view used a mirror pass");
+        let low = GraphicsSettings::for_tier(settings::DeviceTier::MobileLow);
+        assert_eq!(r.set_settings(low), low);
+        assert_eq!(
+            r.draw(&runs, key, &drive, (key, index), None, None),
+            FrameOutcome::Rendered
+        );
+        let (opening, _) = r.door_motion(&drive).unwrap();
+        assert!((0. ..=1.).contains(&opening));
+        r.suspend();
+        assert_eq!(
+            r.draw(&runs, key, &drive, (key, index), None, None),
+            FrameOutcome::Skipped(SkipReason::Suspended)
+        );
+        r.resume(None).unwrap();
+        r.trim_memory(MemoryPressure::Critical);
+        assert!(r.door_motion(&drive).is_none());
+        r.resize(800, 600, 2.0);
+        assert_eq!(
+            r.draw(&runs, key, &drive, (key, index), None, None),
+            FrameOutcome::Rendered
+        );
+        let stats = r.frame_stats();
+        assert!(
+            stats.frames >= 2 && stats.skipped == 1 && stats.cpu_ms > 0.,
+            "{stats:?}"
+        );
+        assert!(r.needs_redraw());
+        assert!(!r.needs_redraw());
     }
 
     // This exercises the real Apple GPU, not a mock adapter or the browser.
