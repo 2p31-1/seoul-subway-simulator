@@ -173,6 +173,8 @@ pub struct Renderer {
     instances: HashMap<u32, Instances>,
     images: HashMap<u32, scn::Image>,
     pixels: HashMap<u32, texture::Pixels>,
+    /// 화소 없이 명령만 온 캔버스가 있다.
+    replays: bool,
     samplers: HashMap<u32, scn::Texture>,
     textures: HashMap<u32, Texture>,
     targets: HashMap<u32, Target>,
@@ -512,6 +514,7 @@ impl Renderer {
             instances: HashMap::new(),
             images: HashMap::new(),
             pixels: HashMap::new(),
+            replays: false,
             samplers: HashMap::new(),
             textures: HashMap::new(),
             targets: HashMap::new(),
@@ -749,6 +752,14 @@ impl Renderer {
     }
 
     fn load_texture(&mut self, record: &scn::Texture) -> Result<(), String> {
+        // 올린 뒤 화소를 놓은 사진을 다른 텍스처가 또 쓰면 파일에서 다시 푼다.
+        if let Some(i) = record.image.and_then(|id| self.images.get(&id))
+            && i.path.is_some()
+            && !self.pixels.contains_key(&i.id)
+            && let Some(p) = texture::decode(i, &[], &self.public)?
+        {
+            self.pixels.insert(i.id, p);
+        }
         let image = record.image.and_then(|id| self.images.get(&id).map(|i| (id, i)));
         let view = match image {
             Some((_, i)) if i.target.is_some() => self
@@ -866,6 +877,7 @@ impl Renderer {
             self.blocks.clear();
             self.draws.clear();
             self.lists.clear();
+            self.shadows.clear();
         }
         let resources = !(b.geometry.is_empty()
             && b.instances.is_empty()
@@ -912,7 +924,19 @@ impl Renderer {
             };
         }
         // 캔버스는 사진과 다른 캔버스를 쓸 수 있어 사진을 푼 뒤 온 순서대로 그린다.
-        for i in b.image.iter().filter(|i| i.kind == "canvas" && i.pixels.is_none()) {
+        let drawn = |i: &&scn::Image| i.kind == "canvas" && i.pixels.is_none();
+        if !self.replays && b.image.iter().any(|i| drawn(&i)) {
+            self.replays = true;
+            // 지금까지 놓은 사진도 이 캔버스들이 그릴 수 있다.
+            for i in self.images.values().filter(|i| i.path.is_some()) {
+                if !self.pixels.contains_key(&i.id)
+                    && let Some(p) = texture::decode(i, &[], &self.public)?
+                {
+                    self.pixels.insert(i.id, p);
+                }
+            }
+        }
+        for i in b.image.iter().filter(drawn) {
             match self.canvases.draw(i, &self.pixels, blob) {
                 Ok(p) => {
                     self.pixels.insert(i.id, p);
@@ -942,6 +966,13 @@ impl Renderer {
             self.load_texture(t)
                 .map_err(|e| format!("텍스처 {}: {e}", t.id))?;
             self.skies.remove(&t.id);
+        }
+        // 사진은 파일에서 다시 풀 수 있으므로 GPU에 올린 뒤 화소를 놓는다.
+        // 명령만 온 캔버스가 있으면 나중에도 사진을 그릴 수 있어 그대로 둔다.
+        if !self.replays {
+            let images = &self.images;
+            self.pixels
+                .retain(|id, p| p.half || images.get(id).is_none_or(|i| i.path.is_none()));
         }
         for p in b.probe {
             self.environments.remove(&p.id);
