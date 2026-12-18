@@ -61,6 +61,8 @@ targets:
       - sdk: GameController.framework
       - sdk: CoreGraphics.framework
       - sdk: CoreText.framework
+      - sdk: ImageIO.framework
+      - sdk: JavaScriptCore.framework
       - sdk: Foundation.framework
       - sdk: AudioToolbox.framework
       - sdk: AVFoundation.framework

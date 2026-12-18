@@ -585,7 +585,7 @@ stair(b, st, (left + right) / 2., f, b.course.dir, labels);
 mod tests {
     use super::*;
     use crate::oracle::{Value, check};
-    use crate::scene::guro_yard::fixture::{drawn, labels, station};
+    use crate::scene::guro_yard::fixture::{KIT, drawn, labels, station};
     use crate::scene::gyeongwon_yard::fixture::{course, floor, sides};
 
     #[test]
@@ -594,7 +594,7 @@ mod tests {
 let c = course(input);
 let hall = |code: &&str| {
     let st = station(&c, code);
-    drawn(&c, |b| gyeongwon_hall(b, st, &sides(&c, st), &labels(false), floor(&c)))
+    drawn(&c, |b| gyeongwon_hall(b, st, &sides(&c, st), &labels(&KIT, false), floor(&c)))
 };
 Value::object([
     ("access", c.stations.iter().map(|s| gyeongwon_access(&c, s).into()).collect::<Vec<Value>>().into()),

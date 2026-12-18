@@ -4,13 +4,13 @@ use std::sync::{Arc, LazyLock};
 
 use super::geometry::{Batch, HALF, PI};
 use super::han::{han_layout, han_siding, on_han};
-use super::signal_traffic::{Aspect, Road, SignalState, aspect_on, gyeongin_road};
+use super::signal_traffic::{aspect_on, gyeongin_road, Aspect, Road, SignalState};
 use super::turnout::{platform_reach, rail_centre};
 use super::way::{gap_at, is_tube, siding_at};
 use super::wayside_boards::{identifier, lens, marker};
 use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
 use crate::course::Course;
-use crate::geom::{CircleGeometry, Color, CylinderGeometry, Geometry, color, rgb};
+use crate::geom::{color, rgb, CircleGeometry, Color, CylinderGeometry, Geometry};
 use crate::js;
 use crate::material::Mat;
 use crate::model::{Instance, Model, Shape};
@@ -324,7 +324,11 @@ pub fn receiver(b: &Batch, site: &Beacon) {
         * if lim {
             0.427
         } else if ats {
-            if guard { 0.302 } else { 0.365 }
+            if guard {
+                0.302
+            } else {
+                0.365
+            }
         } else {
             0.
         };
@@ -517,7 +521,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
 mod tests {
     use super::*;
     use crate::material::Surfaces;
-    use crate::oracle::{Value, check, course, model};
+    use crate::oracle::{check, course, model, Value};
     use crate::scene::signal_traffic::Estimates;
 
     #[test]
@@ -563,5 +567,43 @@ mod tests {
             }
             Value::object([("chunks", Value::List(chunks)), ("posts", Value::List(posts))])
         });
+    }
+
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_a_chunk() {
+        let web = crate::oracle::web("scene/wayside");
+        let kit = Surfaces::open();
+        for route in ["K1+", "K2+", "K9+"] {
+            let c = course(&web[route]["input"]);
+            let start = std::time::Instant::now();
+            let plan = WaysidePlan::of(&c);
+            let planned = start.elapsed().as_secs_f64() * 1000.;
+            // Round 0 also paints the faces.
+            for round in 0..2 {
+                let mut times = vec![];
+                let mut a = 0.;
+                while a < c.length {
+                    let start = std::time::Instant::now();
+                    let b = Batch::new(&c, &kit, "");
+                    let lamps = wayside(&b, a, a + 60.);
+                    let model = b.finish();
+                    if let Some(mut l) = lamps {
+                        l.attach(&model);
+                    }
+                    times.push(start.elapsed().as_secs_f64() * 1000.);
+                    a += 60.;
+                }
+                times.sort_by(f64::total_cmp);
+                let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
+                println!(
+                    "{route} round {round}: plan {planned:.2} ms for {} sites, chunk median {:.3} p95 {:.3} max {:.3} ms",
+                    plan.sites.len(),
+                    at(0.5),
+                    at(0.95),
+                    at(1.)
+                );
+            }
+        }
     }
 }
