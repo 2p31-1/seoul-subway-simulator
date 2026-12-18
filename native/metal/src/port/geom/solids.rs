@@ -2,7 +2,7 @@
 //! trailing ones out to get the defaults: `BoxGeometry(&[1., 2.])`.
 //! Flags such as `openEnded` are 1 or 0.
 #![allow(non_snake_case)]
-use super::{BufferAttribute, BufferGeometry, Curve, Float32BufferAttribute, Vector2, Vector3, clamp, compute_frenet_frames, v3};
+use super::{Curve, Geometry, Vector2, Vector3, clamp, compute_frenet_frames, v3};
 use crate::js::{self, PI};
 
 fn fill<const N: usize>(args: &[f64], defaults: [f64; N]) -> [f64; N] {
@@ -20,8 +20,8 @@ struct Parts {
     uvs: Vec<f64>,
 }
 impl Parts {
-    fn build(&self) -> BufferGeometry {
-        BufferGeometry::solid(&self.indices, &self.vertices, &self.normals, &self.uvs)
+    fn build(&self) -> Geometry {
+        Geometry::solid(&self.indices, &self.vertices, &self.normals, &self.uvs)
     }
     fn vertex(&mut self, v: Vector3) {
         self.vertices.extend([v.x, v.y, v.z]);
@@ -35,7 +35,7 @@ impl Parts {
 }
 
 /// width, height, depth, widthSegments, heightSegments, depthSegments
-pub fn BoxGeometry(args: &[f64]) -> BufferGeometry {
+pub fn BoxGeometry(args: &[f64]) -> Geometry {
     let [width, height, depth, ws, hs, ds] = fill(args, [1.; 6]);
     let (ws, hs, ds) = (ws.floor(), hs.floor(), ds.floor());
     let mut p = Parts::default();
@@ -74,7 +74,7 @@ pub fn BoxGeometry(args: &[f64]) -> BufferGeometry {
     plane(0, 2, 1, 1., -1., width, depth, -height, ws, ds);
     plane(0, 1, 2, 1., -1., width, height, depth, ws, hs);
     plane(0, 1, 2, -1., -1., width, height, -depth, ws, hs);
-    let out = p.build();
+    let mut out = p.build();
     for (i, (start, count)) in groups.into_iter().enumerate() {
         out.add_group(start, count, i);
     }
@@ -82,7 +82,7 @@ pub fn BoxGeometry(args: &[f64]) -> BufferGeometry {
 }
 
 /// width, height, widthSegments, heightSegments
-pub fn PlaneGeometry(args: &[f64]) -> BufferGeometry {
+pub fn PlaneGeometry(args: &[f64]) -> Geometry {
     let [width, height, gx, gy] = fill(args, [1.; 4]);
     let (hw, hh) = (width / 2., height / 2.);
     let (gx, gy) = (gx.floor(), gy.floor());
@@ -108,7 +108,7 @@ pub fn PlaneGeometry(args: &[f64]) -> BufferGeometry {
 }
 
 /// radiusTop, radiusBottom, height, radialSegments, heightSegments, openEnded, thetaStart, thetaLength
-pub fn CylinderGeometry(args: &[f64]) -> BufferGeometry {
+pub fn CylinderGeometry(args: &[f64]) -> Geometry {
     let [top, bottom, height, rs, hs, open, theta_start, theta_length] = fill(args, [1., 1., 1., 32., 1., 0., 0., PI * 2.]);
     let (rs, hs) = (rs.floor(), hs.floor());
     let (nr, nh) = (rs as usize, hs as usize);
@@ -172,20 +172,20 @@ pub fn CylinderGeometry(args: &[f64]) -> BufferGeometry {
             cap(false);
         }
     }
-    let out = p.build();
+    let mut out = p.build();
     for (start, count, material) in groups {
         out.add_group(start, count, material);
     }
     out
 }
 /// radius, height, radialSegments, heightSegments, openEnded, thetaStart, thetaLength
-pub fn ConeGeometry(args: &[f64]) -> BufferGeometry {
+pub fn ConeGeometry(args: &[f64]) -> Geometry {
     let [radius, height, rs, hs, open, start, length] = fill(args, [1., 1., 32., 1., 0., 0., PI * 2.]);
     CylinderGeometry(&[0., radius, height, rs, hs, open, start, length])
 }
 
 /// radius, widthSegments, heightSegments, phiStart, phiLength, thetaStart, thetaLength
-pub fn SphereGeometry(args: &[f64]) -> BufferGeometry {
+pub fn SphereGeometry(args: &[f64]) -> Geometry {
     let [radius, ws, hs, phi_start, phi_length, theta_start, theta_length] = fill(args, [1., 32., 16., 0., PI * 2., 0., PI]);
     let (ws, hs) = (ws.floor().max(3.), hs.floor().max(2.));
     let (nw, nh) = (ws as usize, hs as usize);
@@ -227,7 +227,7 @@ pub fn SphereGeometry(args: &[f64]) -> BufferGeometry {
 }
 
 /// radius, tube, radialSegments, tubularSegments, arc, thetaStart, thetaLength
-pub fn TorusGeometry(args: &[f64]) -> BufferGeometry {
+pub fn TorusGeometry(args: &[f64]) -> Geometry {
     let [radius, tube, rs, ts, arc, theta_start, theta_length] = fill(args, [1., 0.4, 12., 48., PI * 2., 0., PI * 2.]);
     let (rs, ts) = (rs.floor(), ts.floor());
     let (nr, nt) = (rs as usize, ts as usize);
@@ -257,7 +257,7 @@ pub fn TorusGeometry(args: &[f64]) -> BufferGeometry {
 }
 
 /// radius, segments, thetaStart, thetaLength
-pub fn CircleGeometry(args: &[f64]) -> BufferGeometry {
+pub fn CircleGeometry(args: &[f64]) -> Geometry {
     let [radius, segments, theta_start, theta_length] = fill(args, [1., 32., 0., PI * 2.]);
     let segments = segments.max(3.);
     let n = segments as usize;
@@ -279,7 +279,7 @@ pub fn CircleGeometry(args: &[f64]) -> BufferGeometry {
 }
 
 /// innerRadius, outerRadius, thetaSegments, phiSegments, thetaStart, thetaLength
-pub fn RingGeometry(args: &[f64]) -> BufferGeometry {
+pub fn RingGeometry(args: &[f64]) -> Geometry {
     let [inner, outer, ts, ps, theta_start, theta_length] = fill(args, [0.5, 1., 32., 1., 0., PI * 2.]);
     let (ts, ps) = (ts.max(3.), ps.max(1.));
     let (nt, np) = (ts as usize, ps as usize);
@@ -306,7 +306,7 @@ pub fn RingGeometry(args: &[f64]) -> BufferGeometry {
 }
 
 /// `new T.LatheGeometry(points, segments, phiStart, phiLength)`.
-pub fn LatheGeometry(points: &[Vector2], args: &[f64]) -> BufferGeometry {
+pub fn LatheGeometry(points: &[Vector2], args: &[f64]) -> Geometry {
     let [segments, phi_start, phi_length] = fill(args, [12., 0., PI * 2.]);
     let segments = segments.floor();
     let phi_length = clamp(phi_length, 0., PI * 2.);
@@ -346,15 +346,10 @@ pub fn LatheGeometry(points: &[Vector2], args: &[f64]) -> BufferGeometry {
             p.indices.extend([a, b, a + 1, b + 1, a + 1, b]);
         }
     }
-    // Attributes come in another order here.
-    BufferGeometry::new()
-        .set_index(&p.indices)
-        .set_attribute("position", Float32BufferAttribute(&p.vertices, 3))
-        .set_attribute("uv", Float32BufferAttribute(&p.uvs, 2))
-        .set_attribute("normal", Float32BufferAttribute(&p.normals, 3))
+    p.build()
 }
 
-pub fn PolyhedronGeometry(vertices: &[f64], indices: &[usize], radius: f64, detail: usize) -> BufferGeometry {
+pub fn PolyhedronGeometry(vertices: &[f64], indices: &[usize], radius: f64, detail: usize) -> Geometry {
     let mut list: Vec<Vector3> = vec![];
     let corner = |i: usize| v3(vertices[i * 3], vertices[i * 3 + 1], vertices[i * 3 + 2]);
     for face in indices.chunks_exact(3) {
@@ -416,19 +411,11 @@ pub fn PolyhedronGeometry(vertices: &[f64], indices: &[usize], radius: f64, deta
         }
     }
     let flat: Vec<f64> = list.iter().flat_map(|v| [v.x, v.y, v.z]).collect();
-    let out = BufferGeometry::new()
-        .set_attribute("position", Float32BufferAttribute(&flat, 3))
-        .set_attribute("normal", Float32BufferAttribute(&flat, 3))
-        .set_attribute("uv", Float32BufferAttribute(&uvs, 2));
-    if detail == 0 {
-        out.compute_vertex_normals();
-    } else {
-        out.normalize_normals();
-    }
-    out
+    let out = Geometry::from_lists(&[], &flat, Some(&flat), Some(&uvs), None);
+    if detail == 0 { out.compute_vertex_normals() } else { out.normalize_normals() }
 }
 #[rustfmt::skip]
-pub fn IcosahedronGeometry(radius: f64, detail: usize) -> BufferGeometry {
+pub fn IcosahedronGeometry(radius: f64, detail: usize) -> Geometry {
     let t = (1. + 5f64.sqrt()) / 2.;
     PolyhedronGeometry(&[
         -1., t, 0., 1., t, 0., -1., -t, 0., 1., -t, 0.,
@@ -442,7 +429,7 @@ pub fn IcosahedronGeometry(radius: f64, detail: usize) -> BufferGeometry {
     ], radius, detail)
 }
 #[rustfmt::skip]
-pub fn OctahedronGeometry(radius: f64, detail: usize) -> BufferGeometry {
+pub fn OctahedronGeometry(radius: f64, detail: usize) -> Geometry {
     PolyhedronGeometry(
         &[1., 0., 0., -1., 0., 0., 0., 1., 0., 0., -1., 0., 0., 0., 1., 0., 0., -1.],
         &[0, 2, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2, 1, 2, 5, 1, 5, 3, 1, 3, 4, 1, 4, 2],
@@ -450,7 +437,7 @@ pub fn OctahedronGeometry(radius: f64, detail: usize) -> BufferGeometry {
 }
 
 /// `new T.TubeGeometry(path, tubularSegments, radius, radialSegments, closed)`.
-pub fn TubeGeometry(path: &dyn Curve<P = Vector3>, ts: usize, radius: f64, rs: usize, closed: bool) -> BufferGeometry {
+pub fn TubeGeometry(path: &dyn Curve<P = Vector3>, ts: usize, radius: f64, rs: usize, closed: bool) -> Geometry {
     let frames = compute_frenet_frames(path, ts, closed);
     let mut p = Parts::default();
     for i in (0..ts).chain([if closed { 0 } else { ts }]) {
@@ -477,68 +464,4 @@ pub fn TubeGeometry(path: &dyn Curve<P = Vector3>, ts: usize, radius: f64, rs: u
         }
     }
     p.build()
-}
-
-/// `mergeGeometries` of BufferGeometryUtils, without groups. None when the
-/// geometries do not have the same attributes.
-pub fn merge_geometries(list: &[BufferGeometry]) -> Option<BufferGeometry> {
-    let first = list.first()?;
-    let names = first.attributes();
-    let morphs = first.morph_attributes.borrow();
-    for g in list {
-        let same = g.index().is_some() == first.index().is_some()
-            && g.attributes().len() == names.len()
-            && names.iter().all(|n| g.get_attribute(&n.0).is_some())
-            && g.morph_targets_relative.get() == first.morph_targets_relative.get()
-            && g.morph_attributes.borrow().len() == morphs.len();
-        if !same {
-            return None;
-        }
-    }
-    let merge = |parts: &[BufferAttribute]| {
-        let head = &parts[0];
-        let size = head.item_size;
-        let count: usize = parts.iter().map(BufferAttribute::count).sum();
-        let mut array = head.array().zeros_like(count * size);
-        let mut offset = 0;
-        for part in parts {
-            if part.array().kind() != head.array().kind() || part.item_size != size || part.normalized != head.normalized {
-                return None;
-            }
-            let flat = part.flat();
-            for i in 0..flat.len() {
-                array.set(offset + i, flat.get(i));
-            }
-            offset += flat.len();
-        }
-        Some(BufferAttribute { normalized: head.normalized, ..BufferAttribute::new(array, size) })
-    };
-    let out = BufferGeometry::new();
-    out.morph_targets_relative.set(first.morph_targets_relative.get());
-    if first.index().is_some() {
-        let mut index = vec![];
-        let mut offset = 0;
-        for g in list {
-            let i = g.index().unwrap();
-            index.extend((0..i.count()).map(|k| i.get_x(k) as usize + offset));
-            offset += g.attribute("position").count();
-        }
-        out.set_index(&index);
-    }
-    for (name, _) in &names {
-        let parts: Vec<_> = list.iter().map(|g| g.attribute(name)).collect();
-        out.set_attribute(name, merge(&parts)?);
-    }
-    for (name, targets) in morphs.iter() {
-        let mut merged = vec![];
-        for i in 0..targets.len() {
-            let parts: Option<Vec<_>> = list
-                .iter()
-                .map(|g| g.morph_attributes.borrow().iter().find(|m| m.0 == *name).and_then(|m| m.1.get(i).cloned()))
-                .collect();
-            merged.push(merge(&parts?)?);
-        }
-        out.morph_attributes.borrow_mut().push((name.clone(), merged));
-    }
-    Some(out)
 }
