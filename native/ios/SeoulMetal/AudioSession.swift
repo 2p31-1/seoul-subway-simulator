@@ -85,7 +85,7 @@ final class AudioSession {
     /// Same rule as `silenced()` in native/metal/src/audio.rs: the simulator
     /// plays through the Mac's speakers, so the session stays untouched there
     /// unless SEOUL_AUDIO=1. SEOUL_MUTE=1 silences any platform.
-    private static let silenced: Bool = {
+    static let silenced: Bool = {
         let env = ProcessInfo.processInfo.environment
         func on(_ name: String) -> Bool { env[name].map { !$0.isEmpty && $0 != "0" } ?? false }
         #if targetEnvironment(simulator)

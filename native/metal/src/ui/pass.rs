@@ -388,7 +388,8 @@ mod tests {
         let data = buffer.slice(..).get_mapped_range().unwrap();
         let at = |x: u32, y: u32| data[((y * w + x) * 4) as usize];
         assert_eq!((at(100, 50), at(200, 50)), (0, 255), "sharp outside the panel");
-        assert!(at(120, 16).abs_diff(112) < 14 && at(136, 16).abs_diff(143) < 14, "{} {}", at(120, 16), at(136, 16));
+        // A gaussian of sigma 16 over the edge at 128: 255 * cdf(-7.5 / 16) and 255 * cdf(8.5 / 16).
+        assert!(at(120, 16).abs_diff(82) < 5 && at(136, 16).abs_diff(179) < 5, "{} {}", at(120, 16), at(136, 16));
         assert!(at(127, 16).abs_diff(at(128, 16)) < 8);
         assert_eq!(at(64, 0), 0, "rounded corner");
         // 255 * (1 - 128/255) + 64 in display values, not in linear light.

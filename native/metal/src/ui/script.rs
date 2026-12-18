@@ -188,6 +188,11 @@ fn dom(v: &mut View, op: u32, a: &Args) -> Out {
             page.update();
             Out::Number(page.styles.get(&(id, css::Pseudo::None)).map_or(0., |s| f64::from(s.text.spacing)))
         }
+        34 => {
+            page.update();
+            let style = page.styles.get(&(id, css::Pseudo::None));
+            Out::Text(style.and_then(|s| s.text.variables.get(&*a.text(2))).map_or(String::new(), |v| v.to_string()))
+        }
         _ => Out::Null,
     }
 }

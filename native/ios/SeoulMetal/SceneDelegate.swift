@@ -11,13 +11,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let window = UIWindow(windowScene: windowScene)
         window.backgroundColor = .black
         self.window = window
-        #if DEBUG
         if SceneWebViewController.requested {
+            AudioSession.shared.configure()
             window.rootViewController = SceneWebViewController()
             window.makeKeyAndVisible()
             return
         }
-        #endif
         window.rootViewController = GameViewController()
         window.makeKeyAndVisible()
         AudioSession.shared.configure()

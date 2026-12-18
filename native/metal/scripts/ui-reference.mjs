@@ -29,6 +29,7 @@ try{
       const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:scale,locale:'ko-KR',timezoneId:'Asia/Seoul',
         serviceWorkers:'block',reducedMotion:'reduce',hasTouch:touch,isMobile:touch})
       const page=await context.newPage()
+      page.setDefaultTimeout(180000)
       page.on('pageerror',e=>console.log('  page error',e.message))
       await page.route('**/*',route=>{
         const path=decodeURIComponent(new URL(route.request().url()).pathname)
