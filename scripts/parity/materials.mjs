@@ -89,7 +89,7 @@ try{
     if(run.status!==0)throw Error('Metal 실행 실패 '+(run.error??run.status))
     const rows=[],n=width*height
     for(const d of list)for(const [k,shot] of d.shots.entries()){
-      const a=await read(join(folder,`${d.name}.${k}.web.f16`)),b=await read(join(folder,`${d.name}.${k}.metal.f16`))
+      const a=await read(join(folder,`${d.name}.${k}.web.f16`)),b=await read(join(folder,`${d.name}.${shot.pass??k}.metal.f16`))
       if(a.length!==b.length||a.length!==n*4)throw Error(d.name+' 화면 크기가 다름')
       const left=new Uint8Array(n*3),right=new Uint8Array(n*3),heat=new Uint8Array(n)
       let sum=0,some=0,big=0

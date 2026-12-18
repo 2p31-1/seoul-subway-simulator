@@ -9,6 +9,7 @@ import {Simulation} from '../../../src/simulation.ts'
 import {departure,routes,seoulNetwork} from '../../../src/seoul/network.ts'
 import {getTrainSpec,makeTrain,type TrainSpec} from '../../../src/train/index.ts'
 import {cabPosition} from '../../../src/train/cab.ts'
+import {SaloonMonitor} from '../../../src/train/cctv.ts'
 import {openEnd} from '../../../src/train/automated.ts'
 import {makeIntercity,type IntercityKind} from '../../../src/train/intercity.ts'
 import type {Surfaces} from '../../../src/scene/materials.ts'
@@ -28,7 +29,7 @@ function shade(root:T.Object3D){
 }
 
 type State={left:number,right:number,speed:number,notch:number,headlight:boolean,foglight:boolean}
-type Options={route:string,vehicle?:string,state?:Partial<State>,light?:Light[],pick?:string[],extra?:Shot[]}
+type Options={route:string,vehicle?:string,state?:Partial<State>,light?:Light[],pick?:string[],cctv?:boolean}
 function views(f:TrainSpec):Shot[]{
   const L=f.length/2,w=f.width/2,y=f.floor,door=f.doors.at(-1)!,cab=cabPosition(f).toArray() as Point
   const end=(Math.min(f.count,3)-1)*f.length+L,drive=!openEnd(f.code)
@@ -42,6 +43,7 @@ function views(f:TrainSpec):Shot[]{
     {id:'rear',eye:[-3.2,2.2,end+5],at:[0,1.8,end],fov:40},
     {id:'cab',eye:cab,at:[cab[0],cab[1]-.3,cab[2]-1],fov:65},
     ...drive?[{id:'desk',eye:[cab[0],cab[1]+.1,cab[2]+.1] as Point,at:[cab[0]+.1,cab[1]-.8,cab[2]-.8] as Point,fov:50}]:[],
+    {id:'monitor',eye:cab,at:[cab[0]+(f.code==='K1'?.844:-.838),y+.93,-L+.8],fov:24},
     {id:'saloon',eye:[-.038,y+1.48,door+.055],at:[-.3,y+1.3,door-3],fov:65},
     {id:'bench',eye:[.35,y+1.35,door-.6],at:[-w,y+.62,door-2],fov:60},
     {id:'ceiling',eye:[0,y+1.2,0],at:[.5,y+2.1,-2.2],fov:65}
@@ -50,8 +52,9 @@ function views(f:TrainSpec):Shot[]{
 /** The doors on the left stand half open, so their path is visible in the
  * colour pass and in the shadow on the floor. */
 const running:State={left:.5,right:0,speed:38,notch:3,headlight:true,foglight:false}
-function consist(id:string,{route,vehicle,state,light,pick,extra=[]}:Options):Case{
-  const code=route==='KeX'?'Ke':route,spec=getTrainSpec(route,vehicle),all=[...views(spec),...extra]
+function consist(id:string,{route,vehicle,state,light,pick,cctv}:Options):Case{
+  const code=route==='KeX'?'Ke':route,spec=getTrainSpec(route,vehicle),all=views(spec)
+  let monitor:SaloonMonitor|undefined,screen=()=>monitor
   return {id,light,shots:pick?all.filter(s=>pick.includes(s.id)):all,async build(kit){
     release()
     network??=seoulNetwork(db as never)
@@ -70,10 +73,12 @@ function consist(id:string,{route,vehicle,state,light,pick,extra=[]}:Options):Ca
     // Two steps leave the straps swinging and the lamp flicker in a known phase.
     for(const [time,speed] of [[10,s.speed-.5],[10.12,s.speed]])
       train.update(speed,s.notch,s.left,s.right,time,calls[1].name,false,80,-1,700,display)
-    release=()=>{train.dispose();release=()=>{}}
+    // A fresh monitor per rig: an existing one refreshes one channel at a time.
+    screen=()=>monitor=new SaloonMonitor(train.cars[0],train.cab,train.floor,train.length,spec.code!=='K1')
+    release=()=>{monitor?.dispose();train.dispose();release=()=>{}}
     root.updateMatrixWorld(true)
     return root
-  }}
+  },prepare(){monitor?.dispose();monitor=undefined},passes:cctv?(renderer,{scene})=>screen()!.update(renderer,scene,0,false):undefined}
 }
 const outside=['front','side','rear'],common=[...outside,'doors','cab','saloon']
 const id=(route:string)=>route.toLowerCase()
@@ -104,6 +109,8 @@ function express(kind:IntercityKind):Case{
 const full:Light[]=['day','tunnel','night']
 export const cases:Case[]=[
   consist('k3',{route:'K3',light:full}),
+  consist('k3-cctv',{route:'K3',cctv:true,light:['day','tunnel'],pick:['cab','monitor']}),
+  consist('k1-cctv',{route:'K1',vehicle:'312025',cctv:true,light:['day','tunnel'],pick:['cab','monitor']}),
   consist('k5',{route:'K5',light:full}),
   consist('k9',{route:'K9',light:full}),
   consist('k3-fog',{route:'K3',state:{left:0,right:.7,headlight:false,foglight:true,notch:-7,speed:0},light:['night'],pick:['front','rear','desk','cab']}),
