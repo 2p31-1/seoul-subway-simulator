@@ -15,7 +15,6 @@ use crate::scene::street_walkers::{street_walkers, Side, Walker};
 use serde::Deserialize;
 use std::sync::{Arc, LazyLock};
 
-const LED: Mat = mat("Street LEDs");
 const ASPHALT: Mat = mat("Street paving");
 const SIDEWALK: Mat = mat("Sidewalk pavers");
 const LED: Mat = mat("Street LEDs");
