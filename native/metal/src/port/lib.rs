@@ -12,9 +12,11 @@ pub mod lines;
 pub mod material;
 pub mod memo;
 pub mod model;
-#[cfg(test)]
+#[cfg(any(test, feature = "oracle"))]
 pub mod oracle;
 pub mod scene;
+#[cfg(any(test, feature = "oracle"))]
+pub mod scn;
 pub mod seoul;
 pub mod simulation;
 pub mod texture;

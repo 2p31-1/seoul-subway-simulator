@@ -1,4 +1,5 @@
 //! src/scene/exterior.ts
+#![cfg(feature = "world")]
 use super::way::{gap_at, is_tube};
 use crate::course::Course;
 use crate::js;

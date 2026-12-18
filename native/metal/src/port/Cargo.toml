@@ -10,6 +10,14 @@ description = "Scene of the web edition, translated to native Rust with bit-iden
 [lib]
 path = "lib.rs"
 
+[features]
+# Comparison with the web, for tests and the tools in examples/.
+oracle = []
+
+[[example]]
+name = "scn-swap"
+required-features = ["oracle"]
+
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 flate2 = "1"
