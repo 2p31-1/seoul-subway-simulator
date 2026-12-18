@@ -3,28 +3,31 @@
 //! Faces sit just in front of opaque pressed-metal backs. Transparent
 //! corners allow discs and ovals to keep their outline at long range.
 use super::geometry::{Batch, PI, WHITE as PLAIN};
-use super::materials::canvas_map;
 use super::wayside_plan::{Marker, MarkerKind, PowerAction, Signal, SignalRole};
+use crate::canvas::{Context2d as Ctx, canvas_map};
+use crate::geom::rgb;
 use crate::js;
-use crate::three::Context2D as Ctx;
+use crate::material::{Mat, Material, mat};
+use std::sync::Arc;
 
 const BLACK: &str = "#111214";
 const WHITE: &str = "#f4f5ec";
-fn board(b: &Batch, id: &str, aspect: f64, paint: impl FnOnce(&Ctx, f64, f64)) -> String {
-    let key = format!("kr-way-{id}");
-    if !b.kit.has(&key) {
+fn board(b: &Batch, id: &str, aspect: f64, paint: impl FnOnce(&mut Ctx, f64, f64)) -> Mat {
+    let name = format!("kr-way-{id}");
+    let key = mat(&name);
+    if !b.kit.has(key) {
         let texture = canvas_map(js::round(256. * js::min(1., aspect)), js::round(256. * js::min(1., 1. / aspect)), paint);
-        b.kit.sign(&key, &texture, 0.78);
-        b.kit.material(&key).edit(|m| m.alpha_test = 0.48);
+        let color = rgb(0.78, 0.78, 0.78);
+        b.kit.set(&name, Material { map: Some(Arc::new(texture)), color, alpha_test: 0.48, ..Material::basic() });
     }
-    b.own_sign(&key);
+    b.own_sign(key);
     key
 }
 /// One greyscale lens shared by every aspect. Its mipmaps average the
 /// emitters into a solid disc at normal driving distances.
-pub fn lens(b: &Batch) -> String {
+pub fn lens(b: &Batch) -> Mat {
     board(b, "lens", 1., |p, w, h| {
-        let shade = p.create_radial_gradient(w / 2., h / 2., 0., w / 2., h / 2., w / 2.);
+        let mut shade = p.create_radial_gradient(w / 2., h / 2., 0., w / 2., h / 2., w / 2.);
         shade.add_color_stop(0., "#dedede");
         shade.add_color_stop(0.83, "#bcbcbc");
         shade.add_color_stop(1., "#777");
@@ -40,14 +43,14 @@ pub fn lens(b: &Batch) -> String {
         }
     })
 }
-fn title(p: &Ctx, t: &str, x: f64, y: f64, size: f64, w: f64, col: &str) {
+fn title(p: &mut Ctx, t: &str, x: f64, y: f64, size: f64, w: f64, col: &str) {
     p.set_fill_style(col);
     p.set_text_align("center");
     p.set_text_baseline("middle");
     p.set_font(&format!("bold {}px Arial,\"Korail\",\"Apple SD Gothic Neo\",sans-serif", js::string(size)));
     p.fill_text_max(t, x, y + size * 0.032, w);
 }
-fn oval(p: &Ctx, w: f64, h: f64, edge: &str, bg: &str) {
+fn oval(p: &mut Ctx, w: f64, h: f64, edge: &str, bg: &str) {
     p.set_fill_style(bg);
     p.set_stroke_style(edge);
     p.set_line_width(7.);
@@ -86,11 +89,11 @@ pub fn identifier(b: &Batch, sig: &Signal, x: f64, y: f64) {
     });
     let dir = if sig.reverse { -1. } else { 1. };
     if circuit || round {
-        b.rod("base", b.coord(sig.d - dir * 0.106, x, y), b.coord(sig.d - dir * 0.146, x, y), height * 0.49, 0x383d3f, 0.);
+        b.rod(Mat::BASE, b.coord(sig.d - dir * 0.106, x, y), b.coord(sig.d - dir * 0.146, x, y), height * 0.49, 0x383d3f, 0.);
     } else {
-        b.box_("paint", sig.d - dir * 0.126, x, y, width, height, 0.042, 0x393d42);
+        b.box_(Mat::PAINT, sig.d - dir * 0.126, x, y, width, height, 0.042, 0x393d42);
     }
-    b.face(&key, sig.d - dir * 0.152, x, y, width, height, if sig.reverse { PI } else { 0. }, PLAIN, 0.);
+    b.face(key, sig.d - dir * 0.152, x, y, width, height, if sig.reverse { PI } else { 0. }, PLAIN, 0.);
 }
 /// The kilometre digits, and the hundreds below a whole kilometre.
 fn metres(hundreds: f64) -> (String, f64, f64) {
@@ -99,7 +102,7 @@ fn metres(hundreds: f64) -> (String, f64, f64) {
     let cells = km.len() as f64 + if part != 0. { 1. } else { 0. };
     (km, part, cells)
 }
-fn image(b: &Batch, m: &Marker) -> String {
+fn image(b: &Batch, m: &Marker) -> Mat {
     match m.kind {
         MarkerKind::Grade { gradient, length } => board(b, &format!("grade-{}-{}", js::string(gradient), js::string(length)), 4. / 3., |p, w, h| {
             p.set_fill_style(WHITE);
@@ -204,12 +207,12 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
         }
     };
     let sign = image(b, m);
-    b.box_("cement", d, x, -0.216, 0.244, 0.446, 0.246, 0x999892);
+    b.box_(Mat::CEMENT, d, x, -0.216, 0.244, 0.446, 0.246, 0x999892);
     if let MarkerKind::Curve { cant, exit, .. } = m.kind {
-        b.pole("steel", d, x, (y - h / 2.) * 0.5, 0.036, y - h / 2. + 0.012, 0xacafb2);
-        b.box_("steel", d, x, y, w + 0.008, h + 0.008, 0.045, 0x727b80);
+        b.pole(Mat::STEEL, d, x, (y - h / 2.) * 0.5, 0.036, y - h / 2. + 0.012, 0xacafb2);
+        b.box_(Mat::STEEL, d, x, y, w + 0.008, h + 0.008, 0.045, 0x727b80);
         let side = if exit { -1. } else { 1. };
-        b.face(&sign, d - side * 0.026, x, y, w, h, if exit { PI } else { 0. }, PLAIN, 0.);
+        b.face(sign, d - side * 0.026, x, y, w, h, if exit { PI } else { 0. }, PLAIN, 0.);
         if let Some(cant) = cant {
             // Gauge is constant in the simulator, so slack is zero.
             let data = board(b, &format!("cant-{}", js::string(cant)), w / h, |p, w, h| {
@@ -220,20 +223,20 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
                 title(p, &format!("C = {}", js::string(cant)), w / 2., h * 0.25, h * 0.42, w * 0.9, BLACK);
                 title(p, "S = 0", w / 2., h * 0.75, h * 0.42, w * 0.9, BLACK);
             });
-            b.face(&data, d + side * 0.026, x, y, w, h, if exit { 0. } else { PI }, PLAIN, 0.);
+            b.face(data, d + side * 0.026, x, y, w, h, if exit { 0. } else { PI }, PLAIN, 0.);
         }
         return;
     }
-    b.pole("steel", d, x, y * 0.5, 0.036, y + 0.084, 0xacafb2);
+    b.pole(Mat::STEEL, d, x, y * 0.5, 0.036, y + 0.084, 0xacafb2);
     if matches!(m.kind, MarkerKind::Speed { .. } | MarkerKind::Power { action: PowerAction::Warning, .. }) {
-        b.rod("steel", b.coord(d - 0.012, x, y), b.coord(d - 0.062, x, y), w * 0.495, 0x82888b, 0.);
+        b.rod(Mat::STEEL, b.coord(d - 0.012, x, y), b.coord(d - 0.062, x, y), w * 0.495, 0x82888b, 0.);
     } else {
-        b.box_("base", d - 0.033, x, y, w + 0.01, h + 0.01, 0.053, 0x666d72);
+        b.box_(Mat::BASE, d - 0.033, x, y, w + 0.01, h + 0.01, 0.053, 0x666d72);
     }
-    b.face(&sign, d - 0.069, x, y, w, h, 0., PLAIN, 0.);
+    b.face(sign, d - 0.069, x, y, w, h, 0., PLAIN, 0.);
     if !tube {
         for o in [-1., 1.] {
-            b.box_("steel", d + 0.018, x, y + o * h * 0.29, w * 0.78, 0.028, 0.044, 0x777f81);
+            b.box_(Mat::STEEL, d + 0.018, x, y + o * h * 0.29, w * 0.78, 0.028, 0.044, 0x777f81);
         }
     }
 }
