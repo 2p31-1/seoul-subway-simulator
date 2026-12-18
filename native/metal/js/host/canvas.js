@@ -166,7 +166,7 @@ function drawing(canvas){
   const list=[],ids=new Map()
   const visit=c=>{
     if(!ids.has(c)){
-      const r=c.recorder,entry={width:c.width,height:c.height}
+      const r=c.recorder,entry={width:c.width,height:c.height,opaque:r?.options?.alpha===false}
       ids.set(c,list.push(entry)-1)
       entry.ops=r?encode(r.log):[]
     }

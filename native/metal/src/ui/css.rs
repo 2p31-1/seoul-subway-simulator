@@ -84,8 +84,6 @@ pub struct Sheet {
     /// Rules by the most selective part of their subject.
     buckets: HashMap<Rc<str>, Vec<u32>>,
     general: Vec<u32>,
-    /// A rule depends on whether an element is empty.
-    pub watches_empty: bool,
 }
 
 /// Split at a separator outside brackets and strings.
@@ -235,7 +233,6 @@ impl Sheet {
         let own = Rc::new(declarations(&own));
         if !own.is_empty() {
             for selector in &list {
-                self.watches_empty |= selector.mentions_empty();
                 let index = self.rules.len() as u32;
                 match selector.key() {
                     Some(k) => self.buckets.entry(k).or_default().push(index),
@@ -495,14 +492,6 @@ impl Selector {
             }
         }
         best
-    }
-    fn mentions_empty(&self) -> bool {
-        self.parts.iter().flat_map(|p| &p.0).any(|s| match s {
-            Simple::Empty => true,
-            Simple::Is(l) | Simple::Not(l) => l.iter().any(Self::mentions_empty),
-            Simple::Has(l) => l.iter().any(|s| s.1.mentions_empty()),
-            _ => false,
-        })
     }
 
     pub fn matches(&self, dom: &Dom, id: Id) -> bool {

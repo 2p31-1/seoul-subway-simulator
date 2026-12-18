@@ -1,133 +1,123 @@
-import Foundation
-import ImageIO
 import UIKit
 import WebKit
 
-/// Runs the web scene code (`scene-host.js`) in a hidden WKWebView and
-/// receives scene packets (docs/metal-parity/scn-format.md). iOS gives JIT
-/// only to WebKit's own process, so the same code in an in-app
+/// The web game in a transparent WKWebView: start screen, controls, sound and
+/// operation are the web page itself. Only its 3D renderer is replaced by one
+/// which sends scene packets (docs/metal-parity/scn-format.md) to the app.
+/// iOS gives JIT only to WebKit's own process, so the same code in an in-app
 /// JavaScriptCore would take more than ten times as long.
 ///
-/// The worker (`native/ios/Scene/scene-worker.js`) and its data come from
-/// the app bundle through `seoul://app/`; nothing is fetched from the
-/// network. Packets come back as the body of a POST to the same scheme,
-/// which reaches this process without a text encoding.
+/// The page (`native/ios/Scene`) and its data come from the app bundle
+/// through `seoul://app/`; nothing is fetched from the network. Packets come
+/// back as the body of a POST to the same scheme, which reaches this process
+/// without a text encoding.
 @MainActor
 final class SceneWebHost: NSObject {
-    enum Event {
-        case progress(String)
-        /// The scene for the last `open` is built.
-        case ready
-        /// One .scn packet. The first after `open` is complete. Empty when
-        /// `tick` ran without a scene, as on the start screen.
-        case packet(Data)
-        /// JSON `{"state","sounds"}` of the running game, before its packet.
-        case state(Data)
-        case failed(String)
-        /// WebKit's process ended (usually memory). The scene is gone;
-        /// call `open` again with the current position.
-        case terminated
-    }
+    /// One packet and its number since the page loaded. Call the closure when
+    /// the packet was applied; the page rests while two are unanswered. With
+    /// false it sends the complete scene again.
+    var onPacket: ((Data, Int, @escaping @Sendable (Bool) -> Void) -> Void)?
+    /// WebKit's process ended, usually for memory. The page reloads at the
+    /// start screen with the last station selected.
+    var onLost: (() -> Void)?
+    /// The start screen or the pose is there. Also after a reload.
+    var onLoaded: (() -> Void)?
+    let view: WKWebView
 
-    /// The number given to `open` comes back with every answer for that
-    /// scene; 0 means the page itself.
-    var onEvent: ((Event, UInt32) -> Void)?
-
-    /// The web game's saved preferences, as it keeps them in localStorage.
-    private var settings: Data {
-        get { UserDefaults.standard.data(forKey: "seoul.web.settings") ?? Data() }
-        set { UserDefaults.standard.set(newValue, forKey: "seoul.web.settings") }
-    }
-    private let webView: WKWebView
     private let files: SceneFiles
-    private var loaded = false
-    private var waiting: [String] = []
+    /// Part of the address after "?".
+    private let query: String
+    private var trip: String?
 
-    init(resources: URL) {
+    init(resources: URL, query: String, muted: Bool) {
+        self.query = query
         files = SceneFiles(root: resources)
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(files, forURLScheme: SceneFiles.scheme)
-        configuration.websiteDataStore = .nonPersistent()
         configuration.suppressesIncrementalRendering = true
-        // WebKit otherwise suspends a page nobody can see.
-        configuration.preferences.inactiveSchedulingPolicy = .none
-        configuration.mediaTypesRequiringUserActionForPlayback = .all
-        webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: configuration)
+        configuration.mediaTypesRequiringUserActionForPlayback = muted ? .all : []
+        if muted {
+            configuration.userContentController.addUserScript(WKUserScript(
+                source: "globalThis.seoulMuted=true", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        view = WKWebView(frame: .zero, configuration: configuration)
         super.init()
-        webView.isUserInteractionEnabled = false
-        webView.accessibilityElementsHidden = true
-        webView.navigationDelegate = self
-        files.settings = { [weak self] in self?.settings ?? Data() }
-        files.onPost = { [weak self] name, body in self?.receive(name, body) }
-        load()
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.underPageBackgroundColor = .clear
+        view.allowsLinkPreview = false
+        let scroll = view.scrollView
+        scroll.backgroundColor = .clear
+        scroll.isScrollEnabled = false
+        scroll.contentInsetAdjustmentBehavior = .never
+        #if DEBUG
+        view.isInspectable = true
+        #endif
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        files.onPost = { [weak self] name, body, done in self?.receive(name, body, done) }
+        load(query)
     }
 
-    /// WebKit suspends a page which is not in a window. Insert it below the
-    /// Metal view: one point, covered, but still on screen.
-    func attach(to view: UIView) {
-        view.insertSubview(webView, at: 0)
+    private func load(_ query: String) {
+        view.load(URLRequest(url: URL(string: "\(SceneFiles.scheme)://app/?\(query)")!))
     }
 
-    private func load() {
-        loaded = false
-        webView.load(URLRequest(url: URL(string: "\(SceneFiles.scheme)://app/")!))
-    }
-
-    /// `pose` has the fields of scripts/parity/poses.json.
-    func open(_ pose: [String: Any], scene: UInt32) {
-        guard let data = try? JSONSerialization.data(withJSONObject: pose) else { return }
-        run("seoul.open(\(String(decoding: data, as: UTF8.self)),\(scene))")
-    }
-
-    /// Advance the simulation and answer with one packet.
-    func frame(_ dt: Double) { run("seoul.frame(\(dt))") }
-
-    /// Run the web game from its start screen instead of one pose. `query` is
-    /// the part of the web address after "?".
-    func start(_ query: String, scene: UInt32) {
-        let text = (try? JSONSerialization.data(withJSONObject: [query])) ?? Data("[\"\"]".utf8)
-        run("seoul.start(\(String(decoding: text, as: UTF8.self))[0],\(scene))")
-    }
-
-    /// Advance the game clock by `dt` seconds. Answers with a state and a packet.
-    func tick(_ dt: Double) { run("seoul.tick(\(dt),\(Date().timeIntervalSince1970 * 1000))") }
-
-    /// JavaScript for the page: `seoul.open`, `frame`, `start`, `tick`, `script`.
-    func run(_ source: String) {
-        guard loaded else { waiting.append(source); return }
-        webView.evaluateJavaScript(source + ";0") { [weak self] _, error in
-            if let error { self?.onEvent?(.failed(String(describing: error)), 0) }
+    private func receive(_ name: String, _ body: Data, _ done: @escaping @Sendable (Bool) -> Void) {
+        let parts = name.split(separator: "/")
+        if parts.first == "packet", parts.count == 2, let number = Int(parts[1]), let onPacket {
+            onPacket(body, number, done)
+            return
         }
-    }
-
-    private func receive(_ name: String, _ body: Data) {
-        let parts = name.split(separator: "/"), scene = parts.count > 1 ? UInt32(parts[1]) ?? 0 : 0
         switch parts.first {
-        case "packet": onEvent?(.packet(body), scene)
-        case "state": onEvent?(.state(body), scene)
-        case "settings": settings = body
-        case "ready": onEvent?(.ready, scene)
-        case "progress": onEvent?(.progress(String(decoding: body, as: UTF8.self)), scene)
-        case "loaded":
-            loaded = true
-            let sources = waiting
-            waiting = []
-            sources.forEach(run)
-        case "log": NSLog("scene: %@", String(decoding: body, as: UTF8.self))
-        default: onEvent?(.failed(String(decoding: body, as: UTF8.self)), scene)
+        case "loaded": onLoaded?()
+        case "trip": trip = String(decoding: body, as: UTF8.self)
+        case "log": NSLog("page: %@", String(decoding: body, as: UTF8.self))
+        default: break
         }
+        done(true)
     }
 }
 
-extension SceneWebHost: WKNavigationDelegate {
+extension SceneWebHost: WKNavigationDelegate, WKUIDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        waiting = []
-        load()
-        onEvent?(.terminated, 0)
+        NSLog("page: WebKit process ended")
+        onLost?()
+        load(trip ?? query)
     }
 
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        onEvent?(.failed(String(describing: error)), 0)
+    /// Links with target=_blank: the map's copyright page and the licenses.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard let url = action.request.url else { return nil }
+        if url.scheme == SceneFiles.scheme {
+            guard let data = files.content(url) else { return nil }
+            let document = DocumentViewController(text: String(decoding: data, as: UTF8.self))
+            view.window?.rootViewController?.present(UINavigationController(rootViewController: document), animated: true)
+        } else if url.scheme == "https" {
+            UIApplication.shared.open(url)
+        }
+        return nil
+    }
+}
+
+/// A text file of the bundle.
+private final class DocumentViewController: UIViewController {
+    private let text: String
+    init(text: String) { self.text = text; super.init(nibName: nil, bundle: nil) }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func loadView() {
+        let page = UITextView()
+        page.text = text
+        page.isEditable = false
+        page.dataDetectorTypes = .link
+        page.font = .preferredFont(forTextStyle: .footnote)
+        page.adjustsFontForContentSizeCategory = true
+        page.textContainerInset = UIEdgeInsets(top: 16, left: 12, bottom: 16, right: 12)
+        view = page
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
     }
 }
 
@@ -135,40 +125,37 @@ extension SceneWebHost: WKNavigationDelegate {
 /// thread; files are read on a queue of their own.
 private final class SceneFiles: NSObject, WKURLSchemeHandler {
     static let scheme = "seoul"
-    var onPost: ((String, Data) -> Void)?
-    var settings: (() -> Data)?
+    var onPost: ((String, Data, @escaping @Sendable (Bool) -> Void) -> Void)?
     private let reader: SceneReader
     private let queue = DispatchQueue(label: "scene.files", qos: .userInitiated, attributes: .concurrent)
+    /// Tasks which WebKit has not cancelled.
     private var active = Set<ObjectIdentifier>()
 
     init(root: URL) { reader = SceneReader(root: root.standardizedFileURL) }
 
+    func content(_ url: URL) -> Data? { reader.content(Self.name(url)) }
+
+    private static func name(_ url: URL) -> String {
+        let name = String(url.path.drop { $0 == "/" })
+        return name.isEmpty ? "index.html" : name
+    }
+
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return }
-        let name = String(url.path.drop { $0 == "/" })
-        if task.request.httpMethod == "POST" {
-            onPost?(name, task.request.httpBody ?? Data())
-            answer(task, url, 200, "text/plain", Data())
-            return
-        }
-        if name.isEmpty {
-            answer(task, url, 200, "text/html; charset=utf-8", Data(Self.page.utf8))
-            return
-        }
-        if name == "settings" {
-            answer(task, url, 200, "application/json", settings?() ?? Data())
-            return
-        }
-        let id = ObjectIdentifier(task), reader = reader
-        nonisolated(unsafe) let task = task
+        let name = Self.name(url), id = ObjectIdentifier(task)
         active.insert(id)
+        nonisolated(unsafe) let task = task
+        if task.request.httpMethod == "POST" {
+            onPost?(name, task.request.httpBody ?? Data()) { ok in
+                DispatchQueue.main.async { self.answer(task, id, url, ok ? 200 : 409, "text/plain", Data()) }
+            }
+            return
+        }
+        let reader = reader
         queue.async {
             let data = reader.content(name)
-            DispatchQueue.main.async {
-                guard self.active.remove(id) != nil else { return }
-                let type = Self.types[(name as NSString).pathExtension] ?? "application/octet-stream"
-                self.answer(task, url, data == nil ? 404 : 200, type, data ?? Data())
-            }
+            let type = Self.types[(name as NSString).pathExtension] ?? "application/octet-stream"
+            DispatchQueue.main.async { self.answer(task, id, url, data == nil ? 404 : 200, type, data ?? Data()) }
         }
     }
 
@@ -176,7 +163,8 @@ private final class SceneFiles: NSObject, WKURLSchemeHandler {
         active.remove(ObjectIdentifier(task))
     }
 
-    private func answer(_ task: WKURLSchemeTask, _ url: URL, _ status: Int, _ type: String, _ data: Data) {
+    private func answer(_ task: WKURLSchemeTask, _ id: ObjectIdentifier, _ url: URL, _ status: Int, _ type: String, _ data: Data) {
+        guard active.remove(id) != nil else { return }
         let headers = ["Content-Type": type, "Content-Length": String(data.count), "Cache-Control": "no-store"]
         task.didReceive(HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!)
         if !data.isEmpty { task.didReceive(data) }
@@ -184,76 +172,23 @@ private final class SceneFiles: NSObject, WKURLSchemeHandler {
     }
 
     private static let types = [
-        "js": "text/javascript; charset=utf-8", "json": "application/json", "woff2": "font/woff2",
-        "jpg": "image/jpeg", "png": "image/png", "webp": "image/webp",
+        "html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8",
+        "json": "application/json", "wasm": "application/wasm", "woff2": "font/woff2", "woff": "font/woff",
+        "webp": "image/webp", "png": "image/png", "jpg": "image/jpeg", "svg": "image/svg+xml", "wav": "audio/wav",
     ]
-
-    private static let page = """
-    <!doctype html><meta charset="utf-8"><script>
-    const worker=new Worker('scene-worker.js')
-    worker.onerror=e=>fetch('error',{method:'POST',body:e.message+' '+e.filename+':'+e.lineno})
-    globalThis.seoul=Object.fromEntries([
-      ...['frame','script'].map(name=>[name,value=>worker.postMessage([name,value])]),
-      ...['open','start','tick'].map(name=>[name,(...values)=>worker.postMessage([name,values])])])
-    </script>
-    """
 }
 
-/// Contents of the answers, read off the main thread.
+/// Contents of the answers, read off the main thread. `scene/` holds the
+/// page; everything else lies below the bundle as it does in public/.
 private struct SceneReader: Sendable {
     let root: URL
 
-    /// A bundle file, `gunzip/<file>`, `size/<image>` or the font list.
     func content(_ name: String) -> Data? {
-        if name == "fonts" { return fonts() }
-        for (prefix, convert) in [("gunzip/", Self.gunzip), ("size/", Self.size)] where name.hasPrefix(prefix) {
-            return file(String(name.dropFirst(prefix.count))).flatMap(convert)
+        for base in [root.appendingPathComponent("scene"), root] {
+            let file = base.appendingPathComponent(name).standardizedFileURL
+            guard file.path.hasPrefix(base.path + "/") else { return nil }
+            if let data = try? Data(contentsOf: file, options: .mappedIfSafe) { return data }
         }
-        return file(name).flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) }
-    }
-
-    private func file(_ name: String) -> URL? {
-        let file = root.appendingPathComponent(name).standardizedFileURL
-        return file.path.hasPrefix(root.path + "/") ? file : nil
-    }
-
-    private static func gunzip(_ file: URL) -> Data? {
-        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe), data.count > 18, data[0] == 0x1f, data[1] == 0x8b
-        else { return nil }
-        let flags = data[3]
-        var start = 10
-        func skipText() { while start < data.count, data[start] != 0 { start += 1 }; start += 1 }
-        if flags & 4 != 0 { start += 2 + Int(data[10]) + Int(data[11]) << 8 }
-        if flags & 8 != 0 { skipText() }
-        if flags & 16 != 0 { skipText() }
-        if flags & 2 != 0 { start += 2 }
-        guard start < data.count - 8 else { return nil }
-        // NSData's zlib is raw deflate, which is what a gzip member holds.
-        return try? (data.subdata(in: start..<data.count - 8) as NSData).decompressed(using: .zlib) as Data
-    }
-
-    private static func size(_ file: URL) -> Data? {
-        // ImageIO decodes Radiance files, but the header alone is faster.
-        if file.pathExtension == "hdr" {
-            guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
-            defer { try? handle.close() }
-            let head = String(decoding: (try? handle.read(upToCount: 512)) ?? Data(), as: UTF8.self)
-            guard let match = head.firstMatch(of: #/-Y (\d+) \+X (\d+)/#) else { return nil }
-            return Data("[\(match.2),\(match.1)]".utf8)
-        }
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Int,
-              let height = properties[kCGImagePropertyPixelHeight] as? Int
-        else { return nil }
-        return Data("[\(width),\(height)]".utf8)
-    }
-
-    /// The web fonts of the Seoul page. Latin only: hangul uses the system font.
-    private func fonts() -> Data {
-        Data("""
-        [["Inter Variable","scene-fonts/inter-latin-wght-normal.woff2",{"weight":"100 900"}],
-        ["Barlow Condensed","scene-fonts/barlow-condensed-latin-600-normal.woff2",{"weight":"600"}]]
-        """.utf8)
+        return nil
     }
 }

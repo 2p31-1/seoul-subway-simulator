@@ -23,6 +23,26 @@
 - 장면 묶음(`.scn`)의 캔버스 명령은 `replay.rs`가 같은 실행기로 그린다. 렌더러는 `Replay::run(ops, pictures)` 뒤에 `context.surface.pixels()`(승산 알파) 또는 `context.read()`(비승산 알파)를 읽는다.
 - 지원하지 않는 명령과 속성은 조용히 넘기지 않고 오류로 돌려준다. `filter`, `letterSpacing`, 원뿔형 그라디언트가 여기에 해당한다.
 
+### 장면 캔버스의 글자
+
+문서에 붙지 않은 캔버스는 `-webkit-font-smoothing`의 영향을 받지 않아, UI와 다른 규칙으로 글자를 그린다. `Replay`만 이 규칙을 쓴다(`Surface::smooth_text`).
+
+- CoreGraphics의 글자 굵힘을 켜고 검정으로 커버리지를 얻은 뒤, 글자색 휘도(`0.2126R+0.7152G+0.0722B`, 감마 없음)를 64로 나눈 네 단계의 곡선을 적용한다. 곡선은 같은 글자를 Chrome과 CoreGraphics에서 그려 얻은 대응표다. 248개 값에서 모순이 없었다.
+- 굵은 면이 없는 글꼴은 외곽선을 넓혀 채운다. 폭은 크기의 1/24(9px 이하)에서 1/32(36px 이상) 사이를 보간한다. 이때는 글자 굵힘을 끄므로 곡선도 그만큼 되돌린 것을 쓴다.
+- 글자 원점은 진행 방향으로 1/4화소, 수직 방향으로 1화소에 맞춘다. 90도 세운 글자는 축을 바꾸고, 그 밖의 회전은 두 방향 모두 1/4화소다. 256px보다 큰 글자는 맞추지 않고 외곽선으로 채운다.
+- 낱말마다 따로 배열하므로 공백과의 자간 조정은 없다.
+- `middle`·`top`·`bottom`은 줄 높이가 아니라 OS/2 표의 typo 높이를 1em으로 맞춘 값을 쓴다. 이 표가 없는 Courier는 15% 늘린 높이를 쓴다.
+- `alpha:false` 캔버스는 검정에서 시작하고 `clearRect` 뒤에도 검정이다.
+
+```sh
+node native/metal/scripts/scene-dump.mjs cab-k3-oksu --engine chrome -o /tmp/k3.scn
+cargo run --release --locked --target-dir target --example canvas-replay -- /tmp/k3.scn --out /tmp/canvas
+```
+
+`canvas-replay`는 묶음에 함께 실린 Chrome 화소와 앱이 같은 명령으로 그린 화소를 비교한다. 이어지는 묶음을 차례로 주면 바뀐 명령만 이어 그린 결과도 본다. `--out`에는 차이가 큰 캔버스의 그림(Chrome, 앱, 차이)이 남고 `--all`은 전부 남긴다.
+
+2026년 12월 19일 다섯 장면의 캔버스 221개를 비교했다. 64단계 넘게 다른 화소는 가장 큰 것이 0.02%, 16단계 넘게 다른 화소는 1.25%다. 남은 차이는 타원과 곡선 가장자리의 앤티에일리어싱이다.
+
 ## 글꼴
 
 - `Inter Variable`과 `Barlow Condensed`는 웹과 같은 woff2 파일을 실행 파일에 넣고 CoreText로 읽는다. `unicode-range` 밖의 글자는 다음 글꼴로 넘긴다.
