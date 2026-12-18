@@ -6,13 +6,12 @@ use super::land::Land;
 use super::materials::LightMode;
 use super::seoul_landmarks::{
     Hotel, Rural, Tower, dragon_city, hotel_trim, ichon_estate, office_crown, pavement, ridge_roof, rural_roof, tower_type,
-    yeoncheon_form,
+    yeoncheon_form, ESTATES,
 };
 use super::shop_map::shops_at;
 use super::shopfronts::{Shopfronts, shop_layout};
 use super::storefronts::{Storefronts, storefront_site};
-use super::street_finish::on_street;
-use crate::canvas::canvas_map;
+use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
@@ -125,7 +124,7 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
     matrix.make_rotation_y(rng.next() * PI);
     matrix.scale(v3(width * (0.86 + rng.next() * 0.36), height, width));
     matrix.set_position(x, y - height * if thicket && height < 6. { 0.27 } else { 0.078 }, z);
-    if on_street(&b.kit, x, z, js::min(2.2, width * 0.18)) {
+    if b.on_street(x, z, js::min(2.2, width * 0.18)) {
         return;
     }
     b.add(&TREES[shape], FOLIAGE, &matrix, shade);
@@ -151,18 +150,282 @@ pub fn load_seoul_trees(kit: &Surfaces) {
     kit.set("Seoul bark", Material::standard());
 }
 
-/// The colour atlas of the facades and the light of its windows. The
-/// drawing (`sheets` of the web) follows with the canvas port.
+const SEOUL: Stack = &["Seoul", "sans-serif"];
+/// Bake grain into the colour atlas once, with no additional GPU texture.
+fn render_grain() -> Picture {
+    let rng = random(725.);
+    let mut pixels = Vec::with_capacity(64 * 64 * 4);
+    for _ in 0..64 * 64 {
+        let v = if rng.next() < 0.6 { 34 } else { 255 };
+        // Stored like `Uint8ClampedArray`, which rounds halves to even.
+        pixels.extend([v, v, v, (rng.next() * 13.).round_ties_even() as u8]);
+    }
+    let tile = Pen::new(64., 64.);
+    tile.write_pixels(&pixels, 0, 0, 64);
+    tile.image()
+}
+
+/// The colour atlas and its light, kept with the surfaces.
 struct Sheets {
     albedo: Arc<Texture>,
     emission: Arc<Texture>,
 }
 fn sheets(kit: &Surfaces) -> Arc<Sheets> {
     kit.memo.get(|| {
-        let blank = || Arc::new(canvas_map(2048., 1024., |_, _, _| ()));
-        Sheets { albedo: blank(), emission: blank() }
+        let (wall, light) = (Pen::new(2048., 1024.), Pen::new(2048., 1024.));
+        paint(&wall, &light);
+        let share = |pen: Pen| {
+            let mut t = Texture::canvas(pen.finish());
+            t.srgb = true;
+            t.anisotropy = 8.;
+            Arc::new(t)
+        };
+        Sheets { albedo: share(wall), emission: share(light) }
     })
 }
+/// Two matching sheets. Curtains, blinds, lighting and mullions are painted
+/// together so light can never spill across a parapet. Modules are four bays
+/// wide and eight storeys tall. Ichon-ro reference (apartment access side)
+/// https://map.kakao.com/link/roadview/37.524373,126.956611
+fn paint(wall: &Pen, light: &Pen) {
+    let rng = random(17186.);
+    let grain = render_grain();
+    light.set_fill_style(css("#000"));
+    light.fill_rect(0., 0., 2048., 1024.);
+    for style in 0..=6usize {
+        for row in 0..8 {
+            for col in 0..4 {
+                let x = ((style % 4) * 512 + col * 128) as f64;
+                let y = if style < 4 { 512 + row * 64 } else { row * 64 } as f64;
+                paint_bay(wall, light, &grain, &rng, style, x, y);
+            }
+        }
+    }
+    wall.set_fill_style(css("#eaedea"));
+    wall.fill_rect(1536., 0., 512., 512.);
+    wall.set_font(Font::new(&["sans-serif"], 700, 104.));
+    wall.set_text_align(Align::Center);
+    wall.set_fill_style(css("#384650"));
+    for i in 0..10 {
+        wall.fill_text(&i.to_string(), (1600 + (i % 4) * 128) as f64, (100 + i / 4 * 128) as f64, None);
+    }
+    // The two unused digit cells hold estate names for Ichon-dong.
+    for (i, label) in ESTATES.into_iter().enumerate() {
+        let (x, y) = ((1856 + (i % 2) * 128) as f64, (256 + i / 2 * 64) as f64);
+        wall.set_fill_style([css("#224369"), css("#286455"), css("#395f8a"), css("#376b57")][i]);
+        wall.fill_rect(x - 54., y + 7., 108., 5.);
+        wall.set_font(Font::new(SEOUL, 700, 27.));
+        wall.fill_text(label, x, y + 46., 107.);
+    }
+    // The last row of the number sheet holds the illuminated fascia
+    // panels. Generic shop types only, no invented business names.
+    let names = ["약 국", "부동산", "세 탁", "카 페", "문 구", "식 당", "편 의 점", "안 경"];
+    let inks = [css("#277252"), css("#b83a29"), css("#26528b"), css("#453830"), css("#334352"), css("#ae532d"), css("#31707f"), css("#464b55")];
+    for (i, title) in names.into_iter().enumerate() {
+        let (x, y) = ((1536 + i % 2 * 256) as f64, (384 + i / 2 * 32) as f64);
+        for (ctx, back, ink) in [(wall, inks[i], css("#fffcf0")), (light, css("#080b0e"), css("#d9dfd3"))] {
+            ctx.set_fill_style(back);
+            ctx.fill_rect(x, y, 256., 32.);
+            ctx.set_font(Font::new(SEOUL, 700, 23.));
+            ctx.set_text_align(Align::Center);
+            ctx.set_fill_style(ink);
+            ctx.fill_text(title, x + 128., y + 24., None);
+        }
+    }
+}
+/// One bay of one storey, 128 by 64 pixels.
+fn paint_bay(wall: &Pen, light: &Pen, grain: &Picture, rng: &Random, style: usize, x: f64, y: f64) {
+    let (glass, shops, storage, stairs) = (style == 2, style == 4, style == 5, style == 1);
+    let fill = |a: f64, b: f64, w: f64, h: f64, color: Ink| {
+        wall.set_fill_style(color);
+        wall.fill_rect(x + a, y + b, w, h);
+    };
+    let pane = |a: f64, b: f64, w: f64, h: f64, n: usize| {
+        let office = glass || shops;
+        let chance = if shops {
+            0.65
+        } else if office {
+            0.29
+        } else if stairs {
+            0.32
+        } else {
+            0.38
+        };
+        let lit = rng.next() < chance;
+        let tones: &[Ink] = if office {
+            &[css("#fcc687"), css("#ddf3ff"), css("#f1faff"), css("#c8eafe")]
+        } else {
+            &[css("#f8be7e"), css("#eefcff"), css("#ffdb9c"), css("#ffd89c"), css("#f0ddc0")]
+        };
+        let color = tones[(rng.next() * if office { 4. } else { 5. }).floor() as usize];
+        let blinds = if rng.next() < if office { 0.36 } else { 0.24 } { (rng.next() * h * 0.9).floor() } else { 0. };
+        let curtain = if !office && blinds == 0. && !storage && rng.next() < 0.59 { (0.1 + rng.next() * 0.36) * w } else { 0. };
+        let fabric = [css("#efe4d3bf"), css("#ccd6dfee"), css("#bfb8abdc"), css("#aba29ddd")][(rng.next() * 4.).floor() as usize];
+        let scene = 0.32 + rng.next() * 0.35;
+        let brightness = 0.32 + rng.next() * 0.55;
+        let frame = js::max(0., a - 1.);
+        fill(frame, b - 2., js::min(128., a + w + 1.) - frame, h + 4., css("#73767a"));
+        fill(a, b - 1., w, h + 2., if office { css("#324550") } else { css("#dee1df") });
+        let parts = n as f64;
+        for j in 0..n {
+            let j = j as f64;
+            let (left, top, s, t) = (x + a + j * w / parts + 1., y + b + 1., w / parts - 2., h - 2.);
+            let window = Gradient::linear(left, top, left, top + t);
+            window.add_color_stop(0., if office { css("#3c5869") } else { css("#485459") });
+            window.add_color_stop(scene - 0.14, if office { css("#91b4be") } else { css("#8297a0") });
+            window.add_color_stop(scene, if office { css("#415f69") } else { css("#44585c") });
+            window.add_color_stop(1., if office { css("#203a4a") } else { css("#354751") });
+            wall.set_fill_style(&window);
+            wall.fill_rect(left, top, s, t);
+            wall.set_fill_style(if rng.next() > 0.5 { css("#14253642") } else { css("#d8e9ff2a") });
+            wall.fill_rect(left, top, s, t);
+            if lit {
+                let glow = Gradient::linear(left, top, left, top + t);
+                glow.add_color_stop(0., color);
+                glow.add_color_stop(0.46, color.fade(0xc5));
+                glow.add_color_stop(1., color.fade(0x57));
+                light.set_global_alpha(brightness * (0.83 + rng.next() * 0.17));
+                light.set_fill_style(&glow);
+                light.fill_rect(left, top, s, t);
+                light.set_global_alpha(1.);
+                if office && blinds < 6. {
+                    light.set_fill_style(css("#e5f7ff"));
+                    light.fill_rect(left + 2., top + 6., s - 4., 2.);
+                }
+            }
+            let cover = |u: f64, v: f64, width: f64, height: f64, ink: Ink, shade: Ink| {
+                wall.set_fill_style(ink);
+                wall.fill_rect(left + u, top + v, width, height);
+                if lit {
+                    light.set_fill_style(shade);
+                    light.fill_rect(left + u, top + v, width, height);
+                }
+            };
+            if office || rng.next() < 0.43 {
+                let shelf = 1. + rng.next() * t * 0.32;
+                cover(0., t - shelf, s, shelf, css("#16212365"), css("#0e0903a0"));
+                cover(s * 0.12, t - shelf - 2., s * 0.44, 2., css("#15212a68"), css("#0006"));
+            }
+            if blinds != 0. {
+                cover(0., 0., s, blinds, fabric, css("#0009"));
+                let mut i = 2.;
+                while i < blinds {
+                    cover(0., i, s, 1., css("#493d324c"), css("#0006"));
+                    i += 3.;
+                }
+                cover(0., blinds, s, 1., css("#343d49a0"), css("#000b"));
+            } else if curtain != 0. {
+                // Keep folds continuous across the sash, leaving the frame dark.
+                for side in [-1., 1.] {
+                    let width = js::min(s, curtain - if side < 0. { j } else { parts - 1. - j } * w / parts);
+                    if width <= 0. {
+                        continue;
+                    }
+                    let start = if side < 0. { 0. } else { s - width };
+                    cover(start, 0., width, t, fabric, css("#0006"));
+                    let mut i = 1.;
+                    while i < width - 1. {
+                        cover(start + i, 0., 1.3, t, css("#40383846"), css("#0006"));
+                        i += 4.;
+                    }
+                }
+            }
+            cover(0., 0., s, 1.5, css("#14212e81"), css("#0006"));
+            wall.set_fill_style(css("#e1f5ff57"));
+            wall.fill_rect(left, top + 2., 1., t - 2.);
+        }
+    };
+    fill(0., 0., 128., 64., [css("#ebebe5"), css("#e7e6df"), css("#4a646f"), css("#b58874"), css("#bcc1bf"), css("#c2c8c7"), css("#eaedea")][style]);
+    if matches!(style, 0 | 1 | 6) {
+        wall.set_fill_style(grain);
+        wall.fill_rect(x, y, 128., 64.);
+        let wash = Gradient::linear(x, y, x, y + 64.);
+        wash.add_color_stop(0., css("#2625231a"));
+        wash.add_color_stop(0.35, css("#524b4000"));
+        wash.add_color_stop(1., css("#fff8ed24"));
+        wall.set_fill_style(&wash);
+        wall.fill_rect(x, y, 128., 64.);
+        for _ in 0..10 {
+            let a = (rng.next() * 122.).floor();
+            let w = 1. + rng.next() * 5.;
+            fill(a, 2., w, 4. + 27. * rng.next(), css("#5148390b"));
+        }
+    }
+    fill(0., 0., 128., 3., css("#2d323835"));
+    fill(0., 3., 128., 4., css("#24253010"));
+    match style {
+        // balcony
+        0 => {
+            pane(2., 6., 70., 46., 3);
+            pane(74., 6., 52., 46., 3);
+            light.set_fill_style(css("#000"));
+            for i in 0..20 {
+                let i = i as f64;
+                fill(2. + i * 6.3, 37., 1., 17., css("#a3acad"));
+                light.fill_rect(x + 2. + i * 6.3, y + 37., 1., 17.);
+            }
+            light.fill_rect(x, y + 36., 128., 2.);
+            fill(0., 36., 128., 2., css("#c1c9ce"));
+            fill(0., 53., 128., 3., css("#535f62"));
+        }
+        // stairs
+        1 => {
+            pane(3., 9., 33., 25., 2);
+            pane(46., 9., 27., 25., 2);
+            fill(82., 0., 38., 64., css("#919ea1"));
+            fill(84., 0., 35., 64., css("#b7c8cd"));
+            pane(87., 4., 29., 49., 2);
+            fill(119., 0., 5., 64., css("#3a3b3c3d"));
+            if rng.next() < 0.65 {
+                fill(5., 41., 19., 14., css("#c3c8ca"));
+                fill(7., 43., 10., 10., css("#727c80"));
+                for k in 0..5 {
+                    fill(7., 43. + 2. * k as f64, 10., 1., css("#acb4b6"));
+                }
+            }
+        }
+        // glass
+        2 => {
+            pane(0., 3., 64., 45., 3);
+            pane(64., 3., 64., 45., 3);
+            fill(0., 52., 128., 2., css("#adbac2"));
+            fill(0., 62., 128., 2., css("#273843"));
+        }
+        // brick
+        3 => {
+            for j in 0..16 {
+                for i in 0..9 {
+                    let a = (16 * i - (j % 2) * 8) as f64;
+                    if a < 128. {
+                        let width = js::min(js::min(15., 128. - a), 15. + a);
+                        fill(js::max(0., a), (j * 4) as f64, width, 3., if rng.next() < 0.4 { css("#29101138") } else { css("#ffc89e40") });
+                    }
+                }
+            }
+            pane(10., 11., 44., 30., 3);
+            pane(70., 11., 44., 30., 3);
+            fill(0., 58., 128., 4., css("#c6c3be"));
+        }
+        // shops
+        4 => {
+            pane(3., 7., 122., 44., 6);
+            fill(0., 57., 128., 4., css("#545b5a"));
+        }
+        // storage
+        5 => {
+            for i in 0..21 {
+                fill(6. * i as f64, 0., 2., 64., css("#5353532a"));
+            }
+            pane(7., 6., 114., 15., 8);
+        }
+        // end
+        _ => {
+            fill(0., 0., 128., 1., css("#9ea4a4"));
+            fill(0., 1., 128., 1., css("#f4f4ef"));
+        }
+    }
+}
+
 const FACADES: [(Mat, &str); 3] = [
     (mat("Seoul buildings day"), "Seoul buildings day"),
     (mat("Seoul buildings dusk"), "Seoul buildings dusk"),
@@ -643,7 +906,7 @@ impl SeoulBlocks {
             if let Some(land) = land
                 && generic
                 && length > 7.
-                && on_street(&b.kit, (a.x + e.x) * 0.5 - 3.8 * dz, (a.y + e.y) * 0.5 + 3.8 * dx, 3.1)
+                && b.on_street((a.x + e.x) * 0.5 - 3.8 * dz, (a.y + e.y) * 0.5 + 3.8 * dx, 3.1)
             {
                 generic = false;
                 let width = js::min(9.8, length * 0.84);
@@ -694,7 +957,7 @@ impl SeoulBlocks {
                         yaw,
                     );
                 }
-                let clear = !on_street(&b.kit, mx - 1.08 * dz, mz + 1.08 * dx, 0.16) && !land.on_track(mx, mz, width, 3.6, -yaw);
+                let clear = !b.on_street(mx - 1.08 * dz, mz + 1.08 * dx, 0.16) && !land.on_track(mx, mz, width, 3.6, -yaw);
                 if clear {
                     let color = [0x356d59, 0x99392b, 0x255581, 0x5a4234, 0x48525a, 0x983a26, 0x3c7375, 0x434552][fascia];
                     // A level storefront may have its downhill corner above the street.
@@ -821,7 +1084,7 @@ impl SeoulBlocks {
                     }
                     b.block(Mat::BASE, mx + dz * 0.7, top + 1.34, mz - dx * 0.7, 4.3, 3.5, 5.1, 0xafb4ae, turn);
                     b.block(Mat::BASE, mx + dz * 0.7, top + 3.13, mz - dx * 0.7, 4.6, 0.27, 5.5, 0x5c6b6c, turn);
-                    if !on_street(&b.kit, mx - 2.1 * dz, mz + 2.1 * dx, 0.7) && !land.on_track(mx, mz, 6.2, 6.2, -turn) {
+                    if !b.on_street(mx - 2.1 * dz, mz + 2.1 * dx, 0.7) && !land.on_track(mx, mz, 6.2, 6.2, -turn) {
                         let pad = land.ground(mx - 1.51 * dz, mz + 1.51 * dx);
                         b.block(Mat::BASE, mx - 1.42 * dz, pad + 0.081, mz + 1.42 * dx, 4.72, 0.26, 2.97, 0x9e978c, turn);
                         b.block(Mat::BASE, mx - 1.35 * dz, pad + 1.44, mz + 1.35 * dx, 1.98, 2.43, 0.18, 0x24303a, turn);
@@ -1032,7 +1295,7 @@ impl SeoulBlocks {
                 let tx = x + c * (i - width * 0.5) - s * offset;
                 let tz = z + s * (i - width * 0.5) + c * offset;
                 let y = land.ground(tx, tz);
-                if !(clearance.floor(tx, tz, 8., 8., a) > y || land.on_track(tx, tz, 8., 8., a) || on_street(&self.batch.kit, tx, tz, 2.)) {
+                if !(clearance.floor(tx, tz, 8., 8., a) > y || land.on_track(tx, tz, 8., 8., a) || self.batch.on_street(tx, tz, 2.)) {
                     let height = 5. + rng.next() * 5.;
                     tree(&self.batch, tx, y, tz, height, &rng, height, false);
                     // Underplanting is lower and set back towards the plinth.
