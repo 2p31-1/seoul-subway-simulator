@@ -359,3 +359,53 @@ pub fn slide(instances: &mut [Instance], moved: &mut f64, distance: f64) -> bool
     }
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{check, course, model};
+
+    #[test]
+    fn same_as_web() {
+        let kit = Surfaces::open();
+        let octahedron = Arc::new(OctahedronGeometry(0.4, 0));
+        check("scene/geometry", |_, input| {
+            let at = input["at"].num();
+            let b = Batch::new(&course(input), &kit, "");
+            let r = random(91.);
+            for i in 0..60 {
+                let i = i as f64;
+                let d = at + i * 1.7;
+                let x = (r.next() - 0.5) * 12.;
+                let y = r.next() * 5.;
+                let w = 0.2 + r.next();
+                let (ry, rx, rz) = (r.next(), r.next() * 0.3, -r.next() * 0.2);
+                b.box_r(Mat::STEEL, d, x, y, w, 0.3, 1.1, 0x8899aa, ry, rx, rz);
+                b.pole(Mat::PAINT, d, x, y, 0.05 + r.next() * 0.3, 2.2, "#c84");
+                b.face(Mat::LIGHT, d, x, y, 1., 2., 0.7, WHITE, 0.2);
+                let w = 0.1 + r.next();
+                let c = tint(0xffffff, r.next());
+                b.block(Mat::COLUMN, i, y, -i, w, 3., 0.2, c, r.next());
+                b.rod(Mat::CHROME, b.coord(d, x, y), b.coord(d + 2., -x, y + 1.), 0.04, 0x112233, 0.);
+                b.rod(Mat::BASE, b.coord(d, x, 0.), b.coord(d, x, 3.), 0.05, 0xffffff, 0.3);
+                b.pipe(Mat::RUBBER, d, d + 3., x, y, 0.02, WHITE);
+                b.place(&octahedron, Mat::GRANITE, d, x, y, 1., 2., 3., rgb(0.1, 0.2, 0.3));
+                let q = |d, y| b.coord(d, 0., y);
+                b.quad(Mat::TILE, q(d, 0.), q(d + 1., 0.), q(d + 1., 1.), q(d, 1.), 0xddeeff, 1.27);
+            }
+            let profile = [P(-2., 0.), P3(-1., 0.4, 0.6), P3(1., 0.4, 0.8), P3(2., 0., 1.1)];
+            b.sweep(Mat::CEMENT, at, at + 97., &profile, WHITE, 1., 3.2);
+            b.sweep(Mat::CEMENT, at + 97., at + 97.00001, &profile, WHITE, 1., 3.2);
+            let options = Sweep {
+                shift: Some(&|d| js::sin(d * 0.02)),
+                lum: Some(&|_, x, y| 1. - 0.01 * x.abs() - 0.02 * y),
+                banked: true,
+                stretch: Some(&|d| 1. + 0.001 * d),
+                uv_origin: at,
+                height: Some(&|d, x, y| y + 0.1 * js::cos(x + d)),
+            };
+            b.sweep_with(Mat::RAIL_WEB, at, at + 60., &profile, 0x8a7766, 2.6, 1.5, options);
+            model(&b.finish(), &kit)
+        });
+    }
+}

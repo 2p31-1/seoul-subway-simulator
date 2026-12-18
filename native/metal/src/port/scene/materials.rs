@@ -251,6 +251,8 @@ impl Surfaces {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::material::mat;
+    use crate::oracle::{Value, check};
 
     #[test]
     fn canvases_equal_the_web() {
@@ -259,5 +261,30 @@ mod tests {
         web.check("surfaces.1", reflection);
         web.check("surfaces.2", |c, w, h| draw_tactile(c, w, h, true));
         web.check("surfaces.3", |c, w, h| draw_tactile(c, w, h, false));
+    }
+
+    #[test]
+    fn same_as_web() {
+        check("scene/materials", |case, input| match case {
+            "table" => {
+                let kit = Surfaces::open();
+                let pair = |name: &Value| {
+                    let key = mat(name.text());
+                    Value::List(vec![(&*kit.material(key)).into(), (&*kit.vertex_material(key)).into()])
+                };
+                Value::List(input.list().iter().map(pair).collect())
+            }
+            _ => Value::List(
+                input
+                    .nums()
+                    .into_iter()
+                    .map(|t| match lighting_mode(None, t) {
+                        LightMode::Day => "day".into(),
+                        LightMode::Dusk => "dusk".into(),
+                        LightMode::Night => "night".into(),
+                    })
+                    .collect(),
+            ),
+        });
     }
 }
