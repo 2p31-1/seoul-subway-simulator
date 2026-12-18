@@ -181,7 +181,7 @@ pub fn hanyang_platform(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f
     for k in [-1., 1.] {
         b.box_(Mat::STEEL, at(1. + k * 1.74), x(lift - 2.), (11.1 + foot) / 2., 0.14, 11.1 - foot, 0.15, steel);
     }
-    for y in js::upto(9.9, foot, -2.44) {
+    for y in std::iter::successors(Some(9.9), |y| Some(y - 2.44)).take_while(|y| *y > foot) {
         b.box_(Mat::BASE, at(1.), x(lift - 2.), y, 0.13, 0.13, 3.58, steel);
     }
     // The white canopy crosses the road uninterrupted to the far lift.
