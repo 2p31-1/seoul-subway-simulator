@@ -16,3 +16,11 @@ for await(const trip of cases.operations()){
   save('trip-'+String(n++).padStart(2,'0'),trip)
   console.log(trip.key,trip.dir,trip.way,trip.ticks.length,trip.ticks.at(-1).more[0],'risk',Math.max(...trip.ticks.map(t=>t.sim[8])).toFixed(2))
 }
+
+const trains=await import('./cases/intercity.mjs')
+save('intercity-clocks',trains.clocks())
+for await(const row of trains.intercity()){
+  save('intercity-'+row.key+(row.dir===1?'-up':'-down'),row)
+  const seen=row.runs.flatMap(r=>r.ticks.flatMap(t=>t[3]))
+  console.log(row.key,row.dir,row.paths.length,'paths',seen.length,'trains,',seen.filter(t=>t[0]==='flyover').length,'on the flyover')
+}

@@ -5,130 +5,25 @@
 //! PORT_OPERATIONS=<dir> cargo test --release -p seoul-port --test operations
 //! ```
 use seoul_port::{
-    course::{Course, HanCrossing, Track, TrackStop, Tracks},
+    course::{Course, Tracks},
     lines::{Journey, Line, Network, Stop, Vehicle},
     seoul::{
         brake_blend::BrakeBlend,
         branches::branch_options,
         calendar::service_clock,
-        changeover::Signal,
         dispatch::Dispatch,
         drive_guide::{ChangeKind, DriveGuide},
         drive_state::{DriveState, TerminalSignal},
         service::{Call, Service, read_runs, runs_file},
         terminal::terminal_system,
-        track_spacing::RunningSection,
     },
-    train::fleet::TrainSpec,
 };
 use serde_json::Value;
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
+use web::*;
 
-fn folder() -> Option<PathBuf> {
-    let dir = std::env::var_os("PORT_OPERATIONS").map(PathBuf::from);
-    if dir.is_none() {
-        eprintln!("skipped: PORT_OPERATIONS is not set");
-    }
-    dir
-}
-fn load(path: PathBuf) -> Value {
-    serde_json::from_slice(&std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))).unwrap()
-}
+mod web;
 
-fn num(v: &Value) -> f64 {
-    v.as_f64().unwrap_or_else(|| panic!("not a number: {v}"))
-}
-fn maybe(v: &Value) -> Option<f64> {
-    v.as_f64()
-}
-fn text(v: &Value) -> String {
-    v.as_str().unwrap_or_default().into()
-}
-fn word(v: &Value) -> Option<String> {
-    v.as_str().map(String::from)
-}
-fn list<T>(v: &Value, f: impl Fn(&Value) -> T) -> Vec<T> {
-    v.as_array().map_or(vec![], |a| a.iter().map(f).collect())
-}
-fn index(v: &Value) -> usize {
-    num(v) as usize
-}
-fn nums<const N: usize>(v: &Value) -> [f64; N] {
-    std::array::from_fn(|i| num(&v[i]))
-}
-fn signal(v: &Value) -> Option<Signal> {
-    match v.as_str()? {
-        "ATS" => Some(Signal::Ats),
-        _ => Some(Signal::Atc),
-    }
-}
-fn train(v: &Value) -> TrainSpec {
-    TrainSpec {
-        code: text(&v["code"]),
-        series: text(&v["series"]),
-        count: num(&v["count"]),
-        length: num(&v["length"]),
-        width: num(&v["width"]),
-        height: num(&v["height"]),
-        gauge: num(&v["gauge"]),
-        number: text(&v["number"]),
-        ..Default::default()
-    }
-}
-fn line(v: &Value) -> Line {
-    Line {
-        code: text(&v["code"]),
-        max: num(&v["max"]),
-        accel: num(&v["accel"]),
-        brake: num(&v["brake"]),
-        train: train(&v["train"]),
-        stops: list(&v["stops"], |s| Stop { name: text(&s["name"]), code: text(&s["code"]), d: num(&s["d"]), ..Default::default() }),
-        ..Default::default()
-    }
-}
-fn track(v: &Value) -> Track {
-    let stop = |s: &Value| TrackStop {
-        d: num(&s["d"]),
-        i: index(&s["i"]),
-        side: num(&s["side"]),
-        src: num(&s["src"]),
-        span: maybe(&s["span"]),
-        platform_length: maybe(&s["platformLength"]),
-        width: maybe(&s["width"]),
-        level: word(&s["level"]),
-        layout: word(&s["layout"]),
-        platform: word(&s["platform"]),
-        siding: word(&s["siding"]),
-        parallel: s["parallel"].as_bool().unwrap_or(false),
-        ground: maybe(&s["ground"]),
-        rail_z: maybe(&s["railZ"]),
-        platform_depth: maybe(&s["platformDepth"]),
-        elevation_source: word(&s["elevationSource"]),
-    };
-    let han = |h: &Value| HanCrossing {
-        north: num(&h["north"]),
-        south: num(&h["south"]),
-        yongsan: num(&h["yongsan"]),
-        noryangjin: num(&h["noryangjin"]),
-        road: text(&h["road"]),
-    };
-    let section = |s: &Value| RunningSection { metres: num(&s["metres"]), single: s["single"].is_array().then(|| nums(&s["single"])) };
-    Track {
-        sections: v["sections"].is_array().then(|| list(&v["sections"], section)),
-        han: v["han"].is_object().then(|| han(&v["han"])),
-        service: None,
-        opposite: maybe(&v["opposite"]),
-        change_at: maybe(&v["changeAt"]),
-        path: list(&v["path"], nums),
-        stops: list(&v["stops"], stop),
-        zones: list(&v["zones"], nums),
-        profile: list(&v["profile"], nums),
-        water: v["water"].is_array().then(|| list(&v["water"], nums)),
-    }
-}
-fn data(file: &str) -> Vec<u8> {
-    std::fs::read(format!("{}/../../../../public/data/{file}", env!("CARGO_MANIFEST_DIR"))).unwrap()
-}
 fn journey(trip: &Value, line: &Arc<Line>) -> Journey {
     let v = &trip["plan"];
     let t = &v["train"];
@@ -204,12 +99,6 @@ impl Trip {
     fn ticks(&self) -> &[Value] {
         self.raw["ticks"].as_array().unwrap()
     }
-}
-
-/// Bits, not closeness. JSON writes -0 as 0.
-#[track_caller]
-fn same(a: f64, b: &Value, what: &str) {
-    assert_eq!((a + 0.).to_bits(), (num(b) + 0.).to_bits(), "{what}: {a} but the web has {b}");
 }
 
 #[test]
