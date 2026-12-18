@@ -1,11 +1,11 @@
 //! Line 9 signs (src/scene/nine-signs.ts).
 use super::korean_signs::{address, hue, same, station_font};
 use super::sign_readings::readings;
+use crate::canvas::{hex, Align, Baseline, Font, Ink, Pen};
 use crate::course::{Course, Platform};
 use crate::identity::display_line;
 use crate::js;
 use crate::lines::{Dir, Line, Stop};
-use crate::canvas::{Align, Baseline, Ink, Font, Pen, hex};
 use crate::material::Mat;
 use std::sync::Arc;
 
@@ -158,8 +158,22 @@ fn reading(s: &Stop) -> &'static str {
 }
 // `express` of src/seoul/network.ts.
 const EXPRESS: [&str; 16] = [
-    "김포공항", "마곡나루", "가양", "염창", "당산", "여의도", "노량진", "동작", "고속터미널", "신논현", "선정릉", "봉은사",
-    "종합운동장", "석촌", "올림픽공원", "중앙보훈병원",
+    "김포공항",
+    "마곡나루",
+    "가양",
+    "염창",
+    "당산",
+    "여의도",
+    "노량진",
+    "동작",
+    "고속터미널",
+    "신논현",
+    "선정릉",
+    "봉은사",
+    "종합운동장",
+    "석촌",
+    "올림픽공원",
+    "중앙보훈병원",
 ];
 fn fast(s: &Stop) -> bool {
     EXPRESS.contains(&&*s.name)
@@ -273,7 +287,17 @@ fn illuminated(p: &Pen, s: &Stop, Pair { prev, next }: Pair, side: f64) {
     if let Some((ko, _)) = alt {
         text(p, &format!("({ko})"), start + w + sub / 2., 101., 42., sub, WHITE, 600, Align::Center);
     }
-    text(p, &format!("{}{}", s.en, alt.map_or(String::new(), |(_, en)| format!(" ({en})"))), 512., 168., 51., 814., WHITE, 600, Align::Center);
+    text(
+        p,
+        &format!("{}{}", s.en, alt.map_or(String::new(), |(_, en)| format!(" ({en})"))),
+        512.,
+        168.,
+        51.,
+        814.,
+        WHITE,
+        600,
+        Align::Center,
+    );
     text(p, reading(s), 512., 222., 36., 862., WHITE, 500, Align::Center);
     p.set_stroke_style(WHITE);
     p.set_line_width(8.);
