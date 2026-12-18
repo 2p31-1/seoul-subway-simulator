@@ -121,7 +121,18 @@ fn tactile(bump: bool) -> Texture {
     .repeating()
 }
 
+struct Facades(Arc<Texture>);
 impl Surfaces {
+    /// `kit.facades`, the sheet of building fronts.
+    pub fn facades(&self) -> Arc<Texture> {
+        let sheet = self.memo.get(|| {
+            let mut t = Texture::file("art/facades.png");
+            t.srgb = true;
+            t.anisotropy = 8.;
+            Facades(Arc::new(t))
+        });
+        sheet.0.clone()
+    }
     /// The constructor and `load` of the web. Pictures are named here and
     /// read by the renderer.
     pub fn open() -> Arc<Self> {
@@ -210,6 +221,19 @@ impl Surfaces {
                 },
             );
         }
+        // Four posters on one sheet.
+        let poster = || {
+            let mut sheet = Texture::file("art/posters.png");
+            sheet.srgb = true;
+            sheet.anisotropy = 8.;
+            sheet
+        };
+        for n in 0..4 {
+            let mut t = poster();
+            t.offset = v2((n % 2) as f64 * 0.5 + 0.002, (if n < 2 { 0.5 } else { 0. }) + 0.002);
+            t.repeat = v2(0.496, 0.496);
+            kit.set(&format!("ad{n}"), Material { map: Some(Arc::new(t)), ..basic(0.86, 0.86, 0.86) });
+        }
         // The faces of instanced moulded parts are far smaller than one metre.
         // Sample in local object metres to avoid stretching a full concrete slab
         // over one clamp, sleeper or steel post.
@@ -265,6 +289,7 @@ mod tests {
                 };
                 Value::List(input.list().iter().map(pair).collect())
             }
+            "facades" => (&*Surfaces::open().facades()).into(),
             _ => Value::List(
                 input
                     .nums()
