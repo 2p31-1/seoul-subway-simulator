@@ -464,7 +464,7 @@ mod tests {
             };
             let track = chunks(&c, at - 60., at + c.dir * 420., 60., |b, a, z| lay_track(b, a, z, rails));
             let parts: [Batch; 3] = std::array::from_fn(|_| Batch::new(&c, &KIT, ""));
-            let hall = drawn(&c, |b| incheon_terminal(b, st, &labels(false), floor(&c), gap, [&parts[0], &parts[1]], &bench(b), &parts[2]));
+            let hall = drawn(&c, |b| incheon_terminal(b, st, &labels(&b.kit, false), floor(&c), gap, [&parts[0], &parts[1]], &bench(b), &parts[2]));
             let part = |b: Batch| -> Value { let m: Model = b.finish(); model(&m, &KIT) };
             Value::object([
                 ("start", at.into()),

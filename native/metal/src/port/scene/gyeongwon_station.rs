@@ -594,7 +594,7 @@ mod tests {
 let c = course(input);
 let hall = |code: &&str| {
     let st = station(&c, code);
-    drawn(&c, |b| gyeongwon_hall(b, st, &sides(&c, st), &labels(false), floor(&c)))
+    drawn(&c, |b| gyeongwon_hall(b, st, &sides(&c, st), &labels(&b.kit, false), floor(&c)))
 };
 Value::object([
     ("access", c.stations.iter().map(|s| gyeongwon_access(&c, s).into()).collect::<Vec<Value>>().into()),

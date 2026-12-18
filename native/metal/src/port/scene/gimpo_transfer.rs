@@ -356,7 +356,7 @@ let c = course(input);
 let st = station(&c, if c.line.code == "Ke" { "A05" } else { "902" });
 let g = gimpo_layout(st, c.dir);
 let parts: [Batch; 3] = std::array::from_fn(|_| Batch::new(&c, &KIT, ""));
-let hall = drawn(&c, |b| gimpo_transfer(b, st, &labels(false), floor(&c), [&parts[0], &parts[1]], &parts[2]));
+let hall = drawn(&c, |b| gimpo_transfer(b, st, &labels(&b.kit, false), floor(&c), [&parts[0], &parts[1]], &parts[2]));
 let layout: Vec<Value> = vec![
     f64::from(g.upper).into(),
     f64::from(g.nine).into(),
