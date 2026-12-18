@@ -16,6 +16,8 @@ use serde_json::Value;
 struct Drawing {
     width: usize,
     height: usize,
+    #[serde(default)]
+    opaque: bool,
     ops: Vec<Value>,
 }
 
@@ -25,7 +27,7 @@ struct Drawings(Vec<Drawing>);
 impl Drawings {
     fn draw(&self, n: usize) -> Result<Replay, String> {
         let d = self.0.get(n).ok_or("없는 캔버스")?;
-        let mut replay = Replay::new(d.width, d.height, false);
+        let mut replay = Replay::new(d.width, d.height, d.opaque);
         replay.run(&d.ops, self)?;
         Ok(replay)
     }
@@ -60,12 +62,12 @@ pub unsafe extern "C" fn paint(c: Ref, _: Ref, _: Ref, n: usize, a: *const Ref, 
     }
 }
 
-/// `native.measure(font, text, align, baseline)`, the seven numbers of `context::measure`.
+/// `native.measure(font, text, align, baseline, spacing)`, the seven numbers of `context::measure`.
 pub unsafe extern "C" fn measure(c: Ref, _: Ref, _: Ref, n: usize, a: *const Ref, _: *mut Ref) -> Ref {
     unsafe {
         let word = |i| text(c, argument(c, n, a, i));
         let place = |i| number(c, argument(c, n, a, i)) as u8;
-        match context::measure(&word(0), &word(1), place(2), place(3), 0.) {
+        match context::measure(&word(0), &word(1), place(2), place(3), number(c, argument(c, n, a, 4))) {
             Some(m) => js_array(c, &m.map(|v| js_number(c, v))),
             None => js_null(c),
         }
