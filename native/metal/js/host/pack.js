@@ -75,15 +75,6 @@ export class Packer{
     for(let i=0;i<n;i++)for(let j=0;j<a.itemSize;j++)flat[i*a.itemSize+j]=array[i*stride+a.offset+j]
     return this.array(flat,a.itemSize,extra)
   }
-  // 바뀐 구간만 잇는다. 구간이 없으면 전체다.
-  partial(a,full){
-    const ranges=full?[]:a.updateRanges
-    if(!ranges.length)return {ref:this.array(a.array,a.itemSize),ranges:null}
-    const parts=ranges.map(r=>a.array.subarray(r.start,r.start+r.count)),n=parts.reduce((s,p)=>s+p.length,0)
-    const data=new a.array.constructor(n)
-    let at=0;for(const p of parts){data.set(p,at);at+=p.length}
-    return {ref:this.array(data,a.itemSize),ranges:ranges.map(r=>[r.start,r.count])}
-  }
   // --- 지오메트리와 인스턴스 ---
   geometry(g){
     let e=this.sent.geometry.get(g.id)
@@ -125,18 +116,31 @@ export class Packer{
       e.seen=this.seq
       if(now.every((v,i)=>Object.is(v,e.now[i])))return o.id
     }
-    const full=!e||e.now[0]!==m||e.now[2]!==c
-    const record={id:o.id,version:(e?.version??0)+1,count:o.count,capacity:m.count}
-    const empty={at:0,bytes:0,type:'f32',count:0}
-    const matrix=!full&&e.now[1]===m.version?{ref:{...empty,size:16},ranges:[]}:this.partial(m,full)
-    const color=c?!full&&e.now[3]===c.version?{ref:{...empty,size:3},ranges:[]}:this.partial(c,full):null
+    // 자리를 넉넉히 잡은 배열이 많다. 쓰는 만큼만 보내고 모자라면 두 배로 늘려 다시 보낸다.
+    const count=Math.min(o.count,m.count),full=!e||e.now[0]!==m||e.now[2]!==c||count>e.room
+    const room=full?Math.min(m.count,Math.max(16,1<<Math.ceil(Math.log2(count||1)))):e.room
+    const record={id:o.id,version:(e?.version??0)+1,count,capacity:room}
+    const part=(a,old)=>{
+      if(full)return {ref:this.array(a.array.subarray(0,room*a.itemSize),a.itemSize),ranges:null}
+      const size=a.itemSize,end=count*size,valid=e.valid*size
+      if(a.version!==old&&!a.updateRanges.length)return {ref:this.array(a.array.subarray(0,end),size),ranges:null}
+      const ranges=a.version===old?[]:a.updateRanges.map(r=>[r.start,Math.min(end,r.start+r.count)-r.start]).filter(r=>r[1]>0)
+      // 개수가 늘면 아직 보내지 않은 뒤쪽도 보낸다.
+      if(end>valid)ranges.push([valid,end-valid])
+      const data=new a.array.constructor(ranges.reduce((n,r)=>n+r[1],0))
+      let at=0;for(const [start,n] of ranges){data.set(a.array.subarray(start,start+n),at);at+=n}
+      return {ref:this.array(data,size),ranges}
+    }
+    const matrix=part(m,e?.now[1]),color=c?part(c,e?.now[3]):null
+    const touched=!full&&(m.version!==e.now[1]||c&&c.version!==e.now[3])
+    const valid=full?room:touched?count:Math.max(e.valid,count)
     record.matrix=matrix.ref;record.color=color?.ref??null
-    if(matrix.ranges||color?.ranges)record.ranges={matrix:matrix.ranges,color:color?.ranges??null}
+    if(!full)record.ranges={matrix:matrix.ranges,color:color?.ranges??null}
     record.morph=w?{weights:this.array(w.source.data.data,w.source.data.width),size:w.source.data.width}:null
     record.sphere=sphere(o.boundingSphere)
     m.clearUpdateRanges();c?.clearUpdateRanges()
-    if(e){e.now=now;e.version++}
-    else this.sent.instances.set(o.id,e={now,version:1,seen:this.seq})
+    if(e){e.now=now;e.version++;e.room=room;e.valid=valid}
+    else this.sent.instances.set(o.id,e={now,version:1,seen:this.seq,room,valid})
     // 같은 묶음 안에서 두 번 바뀌면 부분 갱신이 이어지도록 둘 다 남긴다.
     this.out.instances.push(record)
     return o.id
@@ -162,8 +166,9 @@ export class Packer{
     let e=this.sent.image.get(id)
     if(e){e.seen=this.seq;if(e.version===version&&!r?.ops.length&&!r?.cleared)return id}
     else this.sent.image.set(id,e={version:-1,seen:this.seq,serial:0})
+    // 받는 쪽이 지웠거나 처음 보는 캔버스면 지금 모습을 만드는 명령 전부를 보낸다.
     const reset=!r||r.cleared||!e.serial
-    const ops=r?r.ops.map(op=>this.encode(op)):[]
+    const ops=r?(reset?r.log:r.ops).map(op=>this.encode(op)):[]
     if(r){r.ops=[];r.cleared=false}
     e.version=version;e.serial++
     const pixels=r?.real&&c.width&&c.height?this.array(r.real.getImageData(0,0,c.width,c.height).data,4):null

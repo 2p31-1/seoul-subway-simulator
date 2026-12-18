@@ -5,6 +5,7 @@ mod environment;
 mod film;
 pub mod glsl;
 mod gpu;
+mod profile;
 pub mod program;
 pub mod scene;
 pub mod scn;
@@ -127,6 +128,7 @@ fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, 
     );
     if frames > 1 {
         let (mut built, mut applied): (Vec<f64>, Vec<f64>) = (vec![], vec![]);
+        renderer.profile(true);
         let mut cpu = vec![];
         let mut total = vec![];
         for _ in 1..frames {
@@ -144,6 +146,10 @@ fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, 
             cpu.push(start.elapsed().as_secs_f64() * 1000.);
             renderer.wait();
             total.push(start.elapsed().as_secs_f64() * 1000.);
+            let gpu = &mut renderer.gpu;
+            if let Some(profiler) = &mut gpu.profiler {
+                profiler.collect(&gpu.device);
+            }
         }
         for (name, list) in [
             ("장면 갱신", &mut built),
@@ -162,6 +168,13 @@ fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, 
             );
         }
     }
+    if let Some(profiler) = &mut renderer.gpu.profiler {
+        for (name, list) in &mut profiler.times {
+            list.sort_by(f64::total_cmp);
+            println!("  GPU {name} 중앙값 {:.2} ms  ({}프레임)", list[list.len() / 2], list.len());
+        }
+    }
+    renderer.profile(false);
     for (reason, count) in &stats.skipped {
         println!("빠진 그리기 {count}: {reason}");
     }
