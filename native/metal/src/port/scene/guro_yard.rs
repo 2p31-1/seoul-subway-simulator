@@ -408,27 +408,24 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
 /// (scripts/port/cases/scene/west.mjs).
 #[cfg(test)]
 pub(crate) mod fixture {
-    use crate::course::{Course, HanCrossing, Platform, Track, TrackStop};
-    use crate::lines::{Line, Stop};
-    use crate::material::{mat, Mat, Material, Surfaces};
-    use crate::oracle::{model, Value};
+    use crate::course::{Course, Platform};
+    use crate::material::{Mat, Surfaces};
+    use crate::oracle::{self, model, Value};
     use crate::scene::geometry::Batch;
     use crate::scene::open_station::Apron;
     use crate::scene::signs::Signs;
     use crate::seoul::service::Service;
-    use crate::seoul::track_spacing::RunningSection;
-    use crate::train::fleet::TrainSpec;
     use std::collections::HashMap;
     use std::sync::{Arc, LazyLock};
 
     pub static KIT: LazyLock<Arc<Surfaces>> = LazyLock::new(|| {
         let kit = Surfaces::open();
-        labels(&kit, true);
+        labels(&kit);
         kit
     });
     /// Signs whose pictures are left out: only their names matter here.
-    pub fn labels(kit: &Arc<Surfaces>, nine: bool) -> Signs {
-        Signs::stand_in(kit, nine)
+    pub fn labels(kit: &Arc<Surfaces>) -> Signs {
+        Signs::stand_in(kit, true)
     }
     /// Marks the place of a bench with a box.
     pub fn bench(b: &Batch) -> impl Fn(f64, f64, f64) {
@@ -438,97 +435,18 @@ pub(crate) mod fixture {
         aprons.iter().map(|a| [a.left, a.right, a.fence]).collect::<Vec<_>>().into()
     }
 
-    fn text(v: &Value) -> String {
-        v.some().map_or_else(String::new, |v| v.text().into())
-    }
-    fn maybe(v: &Value) -> Option<String> {
-        v.some().map(|v| v.text().into())
-    }
-    fn num(v: &Value) -> f64 {
-        v.some().map_or(0., Value::num)
-    }
-    fn rows<const N: usize>(v: &Value) -> Vec<[f64; N]> {
-        v.some().map_or(vec![], |v| v.list().iter().map(|r| std::array::from_fn(|i| r[i].num())).collect())
-    }
+    /// The course of a case, with the timetable of the trip if it has one.
     pub fn course(v: &Value) -> Arc<Course> {
-        let (l, t, dir) = (&v["line"], &v["track"], v["dir"].num());
-        let s = &l["train"];
-        let train = TrainSpec {
-            code: text(&s["code"]),
-            series: text(&s["series"]),
-            count: num(&s["count"]),
-            length: num(&s["length"]),
-            width: num(&s["width"]),
-            height: num(&s["height"]),
-            floor: num(&s["floor"]),
-            gauge: num(&s["gauge"]),
-            wire: num(&s["wire"]),
-            doors: s["doors"].nums(),
-            door_width: num(&s["doorWidth"]),
-            ..TrainSpec::default()
-        };
-        let stop = |s: &Value| Stop {
-            name: text(&s["name"]),
-            en: text(&s["en"]),
-            code: text(&s["code"]),
-            d: num(&s["d"]),
-            x: num(&s["x"]),
-            y: num(&s["y"]),
-            ..Stop::default()
-        };
-        let line = Line {
-            code: text(&l["code"]),
-            max: num(&l["max"]),
-            train,
-            stops: l["stops"].list().iter().map(stop).collect(),
-            ..Line::default()
-        };
-        let at = |s: &Value| TrackStop {
-            d: num(&s["d"]),
-            i: num(&s["i"]) as usize,
-            side: num(&s["side"]),
-            src: num(&s["src"]),
-            span: s["span"].some().map(Value::num),
-            platform_length: s["platformLength"].some().map(Value::num),
-            width: s["width"].some().map(Value::num),
-            layout: maybe(&s["layout"]),
-            platform: maybe(&s["platform"]),
-            siding: maybe(&s["siding"]),
-            parallel: s["parallel"].some().is_some_and(Value::bool),
-            ground: s["ground"].some().map(Value::num),
-            rail_z: s["railZ"].some().map(Value::num),
-            ..TrackStop::default()
-        };
-        let section = |s: &Value| RunningSection {
-            metres: num(&s["metres"]),
-            single: s["single"].some().map(|v| [v[0].num(), v[1].num()]),
-        };
-        let service = t["service"].some().map(|s| {
+        let line = Arc::new(oracle::line(&v["line"]));
+        let mut track = oracle::track(&v["track"]);
+        track.service = v["track"]["service"].some().map(|s| {
             let call = |v: &Value| serde_json::from_value(v.json()).unwrap();
             let times = s["times"].entries().iter().map(|(k, v)| (k.parse().unwrap(), call(v))).collect();
-            Arc::new(Service { start: num(&s["start"]), times, ..Service::default() })
+            Arc::new(Service { start: s["start"].num(), times, ..Service::default() })
         });
-        let track = Track {
-            sections: t["sections"].some().map(|v| v.list().iter().map(section).collect()),
-            han: t["han"].some().map(|h| HanCrossing {
-                north: h["north"].num(),
-                south: h["south"].num(),
-                yongsan: h["yongsan"].num(),
-                noryangjin: h["noryangjin"].num(),
-                road: text(&h["road"]),
-            }),
-            service,
-            opposite: t["opposite"].some().map(Value::num),
-            change_at: t["changeAt"].some().map(Value::num),
-            path: rows(&t["path"]),
-            stops: t["stops"].list().iter().map(at).collect(),
-            zones: rows(&t["zones"]),
-            profile: rows(&t["profile"]),
-            ..Track::default()
-        };
         let pair = [Arc::new(track.clone()), Arc::new(track)];
         let tracks = HashMap::from([(line.code.clone(), pair)]);
-        Arc::new(Course::new(&Arc::new(line), dir, &tracks))
+        Arc::new(Course::new(&line, v["dir"].num(), &tracks))
     }
     pub fn station<'a>(c: &'a Course, code: &str) -> &'a Platform {
         c.stations.iter().find(|s| s.stop.code == code).unwrap()

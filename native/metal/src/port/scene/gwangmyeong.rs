@@ -559,7 +559,7 @@ mod tests {
             let l = gwangmyeong_layout(st.d, c.dir);
             let mut row = vec![l.center, l.start, l.end];
             row.extend(l.tracks);
-            let model = drawn(&c, |b| gwangmyeong_station(b, st, &[], &labels(&KIT, true), f, 0., &bench(b)));
+            let model = drawn(&c, |b| gwangmyeong_station(b, st, &[], &labels(&KIT), f, 0., &bench(b)));
             vec![Value::from(row), model].into()
         });
     }
