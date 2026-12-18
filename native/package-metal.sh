@@ -14,26 +14,12 @@ stage="$(mktemp -d "$out/.package.XXXXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 app="$stage/SeoulMetal.app"
 resources="$app/Contents/Resources"
-mkdir -p "$resources/data" "$app/Contents/MacOS"
-cp "$out/seoul-metal" "$app/Contents/MacOS/"
-scenery=(seoul-{buildings,cover,dem,hills,han-water,infill,power,shops,streets,yards}.bin)
-for file in "${scenery[@]}"; do
-    src="$root/public/data/$file"
-    dst="$resources/data/$file"
-    cp "$src" "$dst"
-    cmp "$src" "$dst"
-    gzip -t "$dst"
-done
-cp "$root"/public/licenses/{seoul,data}.md "$resources/"
-cp "$root/LICENSE" "$resources/"
 plist="$app/Contents/Info.plist"
-cp ../desktop/Info.plist "$plist"
-plutil -replace CFBundleDisplayName -string '서울 지하철 Metal' "$plist"
-plutil -replace CFBundleName -string 'Seoul Metal' "$plist"
-plutil -replace CFBundleExecutable -string seoul-metal "$plist"
+scripts/bundle.sh "$out/seoul-metal" "$app"
+# The local package keeps its own identity, apart from an installed
+# TestFlight build (kr.railnetwork.sim).
 plutil -replace CFBundleIdentifier -string org.seoulsubwaysimulator.metal "$plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"
-plutil -remove NSAppTransportSecurity "$plist"
 plutil -lint "$plist"
 check_key() {
     if [[ "$(plutil -extract "$1" raw -expect string "$plist")" != "$2" ]]; then
@@ -45,26 +31,16 @@ check_key CFBundlePackageType APPL
 check_key CFBundleExecutable seoul-metal
 check_key CFBundleIdentifier org.seoulsubwaysimulator.metal
 check_key CFBundleShortVersionString "$version"
-check_key CFBundleIconFile SeoulSubway.icns
+check_key CFBundleIconFile SeoulSubway
 build="$(plutil -extract CFBundleVersion raw -expect string "$plist")"
 if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $build =~ ^[1-9][0-9]*(\.[0-9]+){0,2}$ ]]; then
     echo "Invalid bundle version: $version ($build)" >&2
     exit 1
 fi
 test -x "$app/Contents/MacOS/seoul-metal"
-icons="$stage/SeoulSubway.iconset"
-mkdir "$icons"
-for size in 16 32 128 256 512; do
-    sips -z "$size" "$size" "$root/public/icons/seoul-512.png" --out "$icons/icon_${size}x${size}.png" >/dev/null
-    if ((size<512)); then
-        twice=$((size*2))
-        sips -z "$twice" "$twice" "$root/public/icons/seoul-512.png" --out "$icons/icon_${size}x${size}@2x.png" >/dev/null
-    fi
-done
-iconutil -c icns "$icons" -o "$resources/SeoulSubway.icns"
 iconutil -c iconset "$resources/SeoulSubway.icns" -o "$stage/decoded.iconset"
-for image in "$icons"/*.png; do
-    test -s "$stage/decoded.iconset/${image##*/}"
+for size in 16x16 16x16@2x 32x32 32x32@2x 128x128 128x128@2x 256x256 256x256@2x 512x512 512x512@2x; do
+    test -s "$stage/decoded.iconset/icon_$size.png"
 done
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
