@@ -69,12 +69,14 @@ for(const r of good){
 const calls={},functions=path.join(results,'functions.json')
 if(fs.existsSync(functions))for(const f of Object.values(JSON.parse(fs.readFileSync(functions)))){const c=calls[f.module]??={all:0,used:0};c.all++;if(f.inputs)c.used++}
 
+// 웹의 절반도 안 되는 길이면 일부만 옮긴 것으로 본다.
+const partial=(m,r)=>r.lines<read.get(m)*.5
 const rows=modules.map(m=>{
   const r=here[m],d=drafts[m],u=unit[m],n=native[m],o=output[m],c=calls[m]
   // 출력이 있는 모듈은 나오는 모든 입력에서 같아야 통과다.
   const verified=!!(n&&o&&n.ok===o.inputs)
-  const state=verified?'대조 통과':n?`대조 ${n.ok}/${o?.inputs??n.inputs}`:r.lines?r.todo?`작성 중(todo ${r.todo})`:'옮김':d?.lines?`병합 전${d.todo?`(todo ${d.todo})`:''}`:'없음'
-  return {m,web:read.get(m),lines:r.lines,todo:r.todo,draft:d?.lines??0,state,verified,written:r.lines>0&&!r.todo,drafted:(r.lines||d?.lines)>0,
+  const state=verified?'대조 통과':n?`대조 ${n.ok}/${o?.inputs??n.inputs}`:r.lines?r.todo?`작성 중(todo ${r.todo})`:partial(m,r)?'일부':'옮김':d?.lines?`병합 전${d.todo?`(todo ${d.todo})`:partial(m,d)?'(일부)':''}`:'없음'
+  return {m,web:read.get(m),lines:r.lines,todo:r.todo,draft:d?.lines??0,state,verified,written:r.lines>0&&!r.todo&&!partial(m,r),drafted:(r.lines||d?.lines)>0,
     unit:u?`${u.ok}/${u.ok+u.bad}`:'',inputs:o?.inputs??0,kinds:o?.hashes.size??0,size:o?.size??0,calls:c,first:n?.first}
 })
 const lines=rows.reduce((n,r)=>n+r.web,0),pct=(a,b)=>b?(100*a/b).toFixed(1)+'%':'자료 없음'
