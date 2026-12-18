@@ -5,7 +5,6 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::Stop;
 use crate::seoul::service::{format_time, Call, Service};
-use std::cell::RefCell;
 use std::sync::Arc;
 
 /// What the board reads from the running game, by station index.
@@ -294,9 +293,9 @@ pub struct StationBoard {
     st: Platform,
     screen: PlatformScreen,
     metro: bool,
-    last: RefCell<Option<State>>,
-    nearby: RefCell<Option<Vec<Nearby>>>,
-    schedule: RefCell<Option<Timetable>>,
+    last: Option<State>,
+    nearby: Option<Vec<Nearby>>,
+    schedule: Option<Timetable>,
 }
 impl StationBoard {
     pub fn new(course: &Arc<Course>, st: &Platform, korail: bool) -> Self {
@@ -306,13 +305,12 @@ impl StationBoard {
             st: st.clone(),
             screen: PlatformScreen::new(course, st, korail),
             metro: !korail && code[0] == b'K' && code.get(1).is_some_and(|c| (b'1'..=b'8').contains(c)),
-            last: RefCell::default(),
-            nearby: RefCell::default(),
-            schedule: RefCell::default(),
+            last: None,
+            nearby: None,
+            schedule: None,
         }
     }
     pub fn paint(&self, p: &Pen) {
-        self.last.take();
         let (dest, status) = ("열차 운행 안내".into(), "잠시만 기다려 주십시오".into());
         self.draw(
             p,
@@ -327,10 +325,11 @@ impl StationBoard {
         self.screen.draw(p, d);
     }
     /// The new contents, or `None` while nothing shown has changed.
-    pub fn update(&self, sim: &BoardInput) -> Option<BoardDisplay> {
+    pub fn update(&mut self, sim: &BoardInput) -> Option<BoardDisplay> {
         let page = js::floor(sim.elapsed / 6.) % 8.;
         let en = page % 2. == 1.;
-        let (course, st) = (&*self.course, &self.st);
+        let course = self.course.clone();
+        let (course, st) = (&*course, &self.st);
         let code = &*course.line.code;
         let index = st.index as f64;
         let (current, last) = (&course.stations[sim.current], &course.stations[sim.last]);
@@ -386,11 +385,10 @@ impl StationBoard {
         } else {
             format!("{} 출발", current.stop.name)
         };
-        let mut schedule = self.schedule.borrow_mut();
-        if self.metro && schedule.is_none() && sim.service.is_some_and(|s| s.runs.is_some()) {
-            *schedule = Some(timetable(course, st, sim));
+        if self.metro && self.schedule.is_none() && sim.service.is_some_and(|s| s.runs.is_some()) {
+            self.schedule = Some(timetable(course, st, sim));
         }
-        let schedule = schedule.as_ref();
+        let schedule = self.schedule.as_ref();
         let circle = code == "K2" && (schedule.is_some_and(|s| s.circle) || course.stations[sim.calls[0]].stop.name == last.stop.name);
         let dest = if circle && st.index < sim.last {
             let next = &course.stations[st.index + 1].stop;
@@ -444,13 +442,12 @@ impl StationBoard {
         };
         let following = next.and_then(|r| follow(course, st, &r.history, sim.service_time));
         let airport = code == "Ke";
-        let mut nearby = self.nearby.borrow_mut();
-        if nearby.is_none()
+        if self.nearby.is_none()
             && let (true, Some(service)) = (airport || matches!(self.screen.style, "nine" | "cityHall"), sim.service)
         {
-            *nearby = Some(services(course, st, service));
+            self.nearby = Some(services(course, st, service));
         }
-        let other = nearby.iter().flatten().filter(|_| !pass || airport).find(|row| {
+        let other = self.nearby.iter().flatten().filter(|_| !pass || airport).find(|row| {
             if airport {
                 row.leave >= sim.service_time
             } else {
@@ -475,7 +472,7 @@ impl StationBoard {
             following: following.as_ref().map(|f| (f.marker, f.dwell)),
             previous,
         };
-        if self.last.borrow().as_ref() == Some(&state) {
+        if self.last.as_ref() == Some(&state) {
             return None;
         }
         let (first, final_) = match schedule {
@@ -519,7 +516,7 @@ impl StationBoard {
             first: first.map(edge),
             last: final_.filter(|l| Some(l.at) != first.map(|f| f.at)).map(edge),
         };
-        *self.last.borrow_mut() = Some(state);
+        self.last = Some(state);
         Some(display)
     }
 }

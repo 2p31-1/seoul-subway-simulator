@@ -926,7 +926,7 @@ mod tests {
         crate::oracle::check("scene/gaehwa", |_, input| {
             let (c, f) = (course(input), input["f"].num());
             let st = station(&c, "901");
-            let model = drawn(&c, |b| gaehwa(b, st, input["gap"].num(), f, &labels(true), &bench(b)));
+            let model = drawn(&c, |b| gaehwa(b, st, input["gap"].num(), f, &labels(&KIT, true), &bench(b)));
             let materials = [DEPOT_GRASS, DEPOT_BALLAST].map(|k| crate::oracle::Value::from(&*KIT.material(k)));
             vec![model, materials.into()].into()
         });

@@ -549,7 +549,7 @@ pub fn gwangmyeong_station(b: &Batch, st: &Platform, _aprons: &[Apron], labels: 
 mod tests {
     use super::*;
     use crate::oracle::Value;
-    use crate::scene::guro_yard::fixture::{bench, course, drawn, labels, station};
+    use crate::scene::guro_yard::fixture::{KIT, bench, course, drawn, labels, station};
 
     #[test]
     fn same_as_web() {
@@ -559,7 +559,7 @@ mod tests {
             let l = gwangmyeong_layout(st.d, c.dir);
             let mut row = vec![l.center, l.start, l.end];
             row.extend(l.tracks);
-            let model = drawn(&c, |b| gwangmyeong_station(b, st, &[], &labels(true), f, 0., &bench(b)));
+            let model = drawn(&c, |b| gwangmyeong_station(b, st, &[], &labels(&KIT, true), f, 0., &bench(b)));
             vec![Value::from(row), model].into()
         });
     }

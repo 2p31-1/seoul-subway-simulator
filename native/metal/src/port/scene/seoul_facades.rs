@@ -1427,7 +1427,7 @@ impl SeoulBlocks {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::model::{Instance, Shape as Form};
     use crate::oracle::{Value, check, course};
@@ -1445,13 +1445,16 @@ mod tests {
     fn odd(x: f64, z: f64) -> i32 {
         (x.floor() as i32 ^ z.floor() as i32) & 15
     }
-    struct Ground;
+    pub struct Ground;
     impl Surface for Ground {
         fn ground(&self, x: f64, z: f64) -> f64 {
             rolling(x, z)
         }
     }
     impl Land for Ground {
+        fn road_base(&self, x: f64, z: f64) -> f64 {
+            rolling(x, z) - 1.
+        }
         fn on_track(&self, x: f64, z: f64, _: f64, _: f64, _: f64) -> bool {
             odd(x, z) == 3
         }
@@ -1459,10 +1462,10 @@ mod tests {
             odd(x, z) == 7
         }
     }
-    fn covered(x: f64, z: f64, _: f64, _: f64, _: f64) -> f64 {
+    pub fn covered(x: f64, z: f64, _: f64, _: f64, _: f64) -> f64 {
         if odd(x, z) & 7 == 5 { 60. } else { f64::NEG_INFINITY }
     }
-    fn park(b: &Batch, x: f64, y: f64, z: f64, yaw: f64, color: u32, suv: bool) {
+    pub fn park(b: &Batch, x: f64, y: f64, z: f64, yaw: f64, color: u32, suv: bool) {
         b.block(Mat::PAINT, x, y, z, if suv { 2. } else { 1. }, 1., 4., color, yaw);
     }
     fn rows(list: &Value) -> Vec<SeoulBlock> {
@@ -1479,7 +1482,7 @@ mod tests {
     }
     /// Draws of one shape and material joined, with sorted instances. The
     /// port shares unit shapes the web keeps apart.
-    fn merged(m: &Model, kit: &Surfaces) -> Value {
+    pub fn merged(m: &Model, kit: &Surfaces) -> Value {
         let mut list: Vec<(String, &Draw, Vec<[f32; 15]>)> = vec![];
         for d in &m.draws {
             let Form::Standard(g) = &d.shape else { panic!() };
@@ -1509,7 +1512,7 @@ mod tests {
                 .collect(),
         )
     }
-    fn mode(input: &Value) -> LightMode {
+    pub fn mode(input: &Value) -> LightMode {
         match input["mode"].text() {
             "day" => LightMode::Day,
             "dusk" => LightMode::Dusk,

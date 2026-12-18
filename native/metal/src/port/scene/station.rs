@@ -8,8 +8,9 @@ use super::guro_yard::guro_station;
 use super::gyeongin_station::{express_fence, gyeongin_aprons, gyeongin_bed};
 use super::han::yongsan_aprons;
 use super::incheon_terminal::incheon_terminal;
-use super::korean_signs::is_korail;
 use super::konkuk::{konkuk, konkuk_access};
+use super::korean_signs::is_korail;
+use super::materials::tile;
 use super::nine_station::nine_station;
 use super::open_station::{below_concourse, noryangjin_aprons, open_station, station_doors, Apron};
 use super::platform_access::register_exits;
@@ -19,7 +20,6 @@ use super::sindorim::sindorim_aprons;
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
-use super::materials::tile;
 use crate::canvas::canvas_map;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -201,6 +201,7 @@ impl Station {
         }
         let boxes = core.batch.boxes.take().unwrap_or_default();
         register_exits(c, st, &boxes, core.gap, &core.aprons.borrow());
+        let station = st;
         let Core {
             batch,
             slide_a,
@@ -212,21 +213,21 @@ impl Station {
             ..
         } = core;
         Self {
-            st: st.clone(),
+            st: station.clone(),
             labels,
             model: batch.finish(),
             slide_a: Sliding::new(slide_a),
             slide_b: Sliding::new(slide_b),
             steps: Sliding::new(steps),
             passing: passing.into_inner(),
-            board: StationBoard::new(c, st, is_korail(&c.line, &st.stop.code, st.outside)),
+            board: StationBoard::new(c, station, is_korail(&c.line, &station.stop.code, station.outside)),
             kit: kit.clone(),
             door_width: c.line.train.door_width,
             open: 0.,
         }
     }
     /// Redraws the departure board when what it shows has changed.
-    pub fn update_board(&self, sim: &BoardInput) -> bool {
+    pub fn update_board(&mut self, sim: &BoardInput) -> bool {
         let Some(shown) = self.board.update(sim) else { return false };
         let map = canvas_map(1280., 360., |p, _, _| self.board.draw(p, &shown));
         self.kit.edit(self.labels.led, false, |m| m.map = Some(Arc::new(map)));
@@ -294,7 +295,15 @@ impl Core {
                 custom_aprons = Some(noryangjin_aprons(c, st));
             }
             if name == "용산" && han.road != "main" {
-                custom_aprons = Some(yongsan_aprons(c, st).map(|p| Apron { left: p.left, right: p.right, fence: p.fence }).to_vec());
+                custom_aprons = Some(
+                    yongsan_aprons(c, st)
+                        .map(|p| Apron {
+                            left: p.left,
+                            right: p.right,
+                            fence: p.fence,
+                        })
+                        .to_vec(),
+                );
             }
         }
         if stop == "140" && code.starts_with("K1") {
@@ -1833,7 +1842,11 @@ impl Core {
             }
         }
         if !ginza && !kyobashi {
-            let xs = if self.stacked { vec![-s * 1.2] } else { vec![-s * 1.2, gap + s * 1.2] };
+            let xs = if self.stacked {
+                vec![-s * 1.2]
+            } else {
+                vec![-s * 1.2, gap + s * 1.2]
+            };
             for x in xs {
                 for i in js::upto(0., 4., 1.) {
                     let xx = x + i * 0.13;
@@ -2025,5 +2038,50 @@ impl Core {
             let d = at - 2.7 + o * 0.15;
             b.box_(Mat::LIGHT, d, 0., 0.01, 0.96, 0.008, 0.087, 0xffbd36);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course, line, model};
+    use crate::scene::platform_access::platform_exits;
+
+    /// Every draw of whole stations, with the doors partly open.
+    #[test]
+    fn same_as_web() {
+        check("scene/station", |_, input| {
+            let kit = Surfaces::open();
+            let c = course(input);
+            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
+            let st = &c.stations[input["index"].num() as usize];
+            let mut station = Station::new(&c, &kit, st, &net);
+            let exits = platform_exits(&c, st)
+                .iter()
+                .map(|e| {
+                    Value::object([
+                        ("d", e.d.into()),
+                        ("x", e.x.into()),
+                        ("y", e.y.into()),
+                        ("endD", e.end_d.into()),
+                        ("endX", e.end_x.into()),
+                        ("endY", e.end_y.into()),
+                        ("width", e.width.into()),
+                        ("steps", e.steps.into()),
+                    ])
+                })
+                .collect();
+            station.update(input["open"].num(), input["elapsed"].num());
+            let mut draws = vec![];
+            let mut put = |m: &Model| draws.extend(model(m, &kit).list().to_vec());
+            for leaf in station.passing.iter().flat_map(|p| &p.leaves) {
+                put(&leaf.model);
+            }
+            put(&station.model);
+            for s in [&station.slide_a, &station.slide_b, &station.steps] {
+                put(&s.model);
+            }
+            Value::object([("exits", Value::List(exits)), ("model", Value::List(draws))])
+        });
     }
 }

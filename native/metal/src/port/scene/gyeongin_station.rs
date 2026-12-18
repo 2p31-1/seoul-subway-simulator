@@ -145,7 +145,12 @@ pub fn gaebong_at(c: &Course, d: f64) -> Option<Gaebong> {
     get_gaebong(c).filter(|plan| d >= plan.a && d <= plan.z)
 }
 
+/// Lays one rail: `way::running_rail`, or a stand-in in comparisons.
+type RunningRail<'a> = &'a dyn Fn(&Batch, f64, f64, f64, Axis, bool, bool);
 pub fn gaebong_junction(b: &Batch, a: f64, z: f64, plan: &Gaebong) {
+    lay_junction(b, a, z, plan, &running_rail);
+}
+fn lay_junction(b: &Batch, a: f64, z: f64, plan: &Gaebong, rail: RunningRail) {
 let Gaebong { start, end, .. } = *plan;
 let c = &b.course;
 let lo = js::max(a, js::min(start, end));
@@ -169,7 +174,7 @@ let p = js::max(lo, js::min(start, end) + 2.1);
 let q = js::min(hi, js::max(start, end) - 2.1);
 if q > p {
 for x in [-g, g] {
-running_rail(b, p, q, x, &link, true, true);
+rail(b, p, q, x, &link, true, true);
 }
 }
 let mut j = (lo / 0.625).ceil();
@@ -212,3 +217,57 @@ let span = width((a + z) / 2.);
 b.sweep_with(ballast(&b.kit), a, z, &[P3(0., -1.52, 0.46), P3(0., -0.57, 0.78), P3(span, -0.57, 0.78), P3(span, -1.52, 0.46)], 0xe1dad0, 1.45, 1.65, Sweep { shift: Some(&start), stretch: Some(&|d| width(d) / span), ..Sweep::default() });
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::scene::guro_yard::fixture::{course, drawn};
+    use crate::scene::gyeongwon_yard::fixture::{chunks, sample};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/gyeongin-station", |_, input| {
+            let c = course(input);
+            let plan = get_gaebong(&c);
+            let st = c.stations.iter().find(|s| s.stop.code == "143").unwrap();
+            let probe = |d: f64| -> Value {
+                let Some(g) = gaebong_at(&c, d) else { return Value::Null };
+                let mut out = vec![g.left(d), g.right(&c, d), g.gap(&c, d), g.siding(d)];
+                out.extend((0..4).map(|i| g.road(&c, i, d)));
+                out.extend((0..2).map(|i| g.link(&c, i, d)));
+                out.into()
+            };
+            let rail: RunningRail = &|b, a, z, x, axis, korean, banked| {
+                let o = Sweep { shift: Some(axis), banked: banked && korean, ..Sweep::default() };
+                b.sweep_with(Mat::CHROME, a, z, &[P(x - 0.03, 0.), P(x + 0.03, 0.)], 0xffffff, 1., 1.6, o);
+            };
+            let here = |s: &&Platform| matches!(s.stop.code.get(..2), Some("14" | "15" | "16")) && s.siding.is_some();
+            let siding: Vec<_> = c.stations.iter().filter(here).collect();
+            Value::object([
+                ("plan", plan.map_or(Value::Null, |p| vec![p.a, p.z, p.start, p.end].into())),
+                ("probe", sample(st.d - 1200., st.d + 1200., 37., probe)),
+                ("siding", siding.iter().map(|s| [-200., -90., 0., 60., 140.].map(|t| gyeongin_siding(s, s.d + t, 4.3))).collect::<Vec<_>>().into()),
+                (
+                    "aprons",
+                    siding.iter().map(|s| gyeongin_aprons(s, 12.4, -3.1).map(|a| [a.left, a.right, a.fence])).collect::<Vec<_>>().into(),
+                ),
+                ("bed", drawn(&c, |b| gyeongin_bed(b, st.d - 40., st.d + 30., &|d| -4. - d * 0.0001, &|d| 9. + d * 0.0002))),
+                (
+                    "fence",
+                    drawn(&c, |b| {
+                        express_fence(b, st.d - 31., st.d + 20., -1.7, -1., 1.1);
+                        express_fence(b, st.d - 31., st.d + 20., 5.7, 1., 1.1);
+                    }),
+                ),
+                (
+                    "junction",
+                    plan.map_or(Value::Null, |p| {
+                        let (a, z) = (js::min(p.start, p.end) - 30., js::max(p.start, p.end) + 30.);
+                        chunks(&c, a, z, 60., |b, a, z| lay_junction(b, a, z, &p, rail))
+                    }),
+                ),
+            ])
+        });
+    }
+}

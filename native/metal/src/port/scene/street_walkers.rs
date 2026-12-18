@@ -3,15 +3,10 @@ use crate::js::round;
 use crate::material::Mat;
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
 use crate::scene::geometry::random;
-use crate::geom::{SphereGeometry, Vector3, color};
+use crate::scene::land::Land;
+use crate::geom::{Euler, Matrix4, Order, Quaternion, SphereGeometry, Vector3, color, v3};
 use seoul_math::{atan2, cos, hypot, sin};
 use std::f64::consts::PI;
-
-/// What the walkers ask of `SeoulLand`.
-pub trait Footing {
-    fn water(&self, x: f64, z: f64) -> bool;
-    fn ground(&self, x: f64, z: f64) -> f64;
-}
 
 /// One side of a street.
 pub struct Side<'a> {
@@ -113,7 +108,7 @@ pub fn walking_density(clock: f64) -> f64 {
 /// `start` is the first three numbers of the road, which seed the
 /// walkers; `named` says it has a name. Roads on a bridge or motorway and
 /// those outside Seoul have none, and must not be passed.
-pub fn street_walkers(walkers: &mut Vec<Walker>, land: &impl Footing, start: [f64; 3], named: bool, s: &Side) {
+pub fn street_walkers(walkers: &mut Vec<Walker>, land: &dyn Land, start: [f64; 3], named: bool, s: &Side) {
     let Side { at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, .. } = *s;
     if side < 1.6 || to - from < 9. {
         return;
@@ -198,28 +193,19 @@ fn draw(pieces: &mut Vec<Instance>, w: &Walker, time: f64, eye: Vector3) {
     let (swing, weight) = (sin(step) * pace, cos(step) * pace);
     let at = *Vector3::default().lerp_vectors(w.a, w.b, f);
     let far = at.distance_to_squared(eye) > 65. * 65.;
-    let heading = (w.yaw + (if back { PI } else { 0. }) + PI * turning) / 2.;
-    // The body turns about the vertical, its pieces only about their x axis,
-    // so most products of the two matrices are zero.
-    let (qy, qw) = (sin(heading), cos(heading));
-    let (yy, wy) = (qy * (qy + qy), qw * (qy + qy));
-    let (ahead, across, size) = ((1. - yy) * w.height, wy * w.height, w.height);
+    let heading = w.yaw + (if back { PI } else { 0. }) + PI * turning;
+    let turn = *Quaternion::default().set_from_euler(Euler::ordered(0., heading, 0., Order::XYZ));
+    let body = *Matrix4::new().compose(at, turn, v3(w.height, w.height, w.height));
     let mut add = |x: f64, y: f64, z: f64, a: f64, b: f64, c: f64, color: [f32; 3], pitch: f64| {
-        let (xx, wx) = if pitch == 0. {
-            (0., 0.)
+        // Most pieces are upright; the others only nod.
+        let nod = if pitch == 0. {
+            Quaternion::default()
         } else {
-            let (qx, qw) = (sin(pitch / 2.), cos(pitch / 2.));
-            (qx * (qx + qx), qw * (qx + qx))
+            Quaternion { x: sin(pitch / 2.), y: 0., z: 0., w: cos(pitch / 2.) }
         };
-        let (by, bz) = ((1. - xx) * b, wx * b);
-        let (cy, cz) = (-wx * c, (1. - xx) * c);
-        let columns = [
-            [ahead * a, 0., -across * a],
-            [across * bz, size * by, ahead * bz],
-            [across * cz, size * cy, ahead * cz],
-            [ahead * x + across * z + at.x, size * y + at.y, -across * x + ahead * z + at.z],
-        ];
-        pieces.push(Instance { columns: columns.map(|c| c.map(|v| v as f32)), color });
+        let piece = *Matrix4::new().compose(v3(x, y, z), nod, v3(a, b, c));
+        let columns = Instance::new(Matrix4::new().multiply_matrices(body, piece), [1.; 3]).columns;
+        pieces.push(Instance { columns, color });
     };
     let lift = 0.023 * weight * weight;
     let hip = 0.879 + lift;
@@ -319,96 +305,103 @@ pub fn update_street_walkers<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geom::v3;
-    use serde_json::Value;
+    use crate::oracle::{Value, check};
+    use crate::scene::land::Surface;
 
-    fn rows(name: &str) -> Vec<Value> {
-        let dir = std::env::var_os("PORT_ORACLE").expect("PORT_ORACLE names the folder of recordings");
-        let path = std::path::Path::new(&dir).join(format!("street-walkers.{name}.json"));
-        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
-    }
-    fn nums(v: &Value) -> Vec<f64> {
-        v.as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect()
-    }
     struct Ground {
         wet: f64,
     }
-    impl Footing for Ground {
-        fn water(&self, x: f64, _: f64) -> bool {
-            (x - self.wet).abs() < 3.
-        }
+    impl Surface for Ground {
         fn ground(&self, _: f64, z: f64) -> f64 {
             if z > 90. { 2. } else { 0. }
         }
     }
-
-    #[test]
-    #[ignore = "needs the recordings of the web in PORT_ORACLE"]
-    fn density_is_the_same() {
-        for row in rows("density") {
-            let row = nums(&row);
-            assert_eq!(walking_density(row[0]), row[1], "{}", row[0]);
+    impl Land for Ground {
+        fn water(&self, x: f64, _: f64) -> bool {
+            (x - self.wet).abs() < 3.
         }
     }
-    /// `scripts/port/cases/street-walkers.mjs` with the same formulas.
-    #[test]
-    #[ignore = "needs the recordings of the web in PORT_ORACLE"]
-    fn walkers_are_the_same() {
-        for (n, street) in rows("streets").iter().enumerate() {
-            // In the order the first walker of each appears, as the web keeps them.
-            let mut tiles: Vec<(usize, Vec<Walker>)> = vec![];
-            for p in street["sides"].as_array().unwrap() {
-                let at = |name: &str| p[name].as_f64().unwrap();
-                let row: [f64; 3] = nums(&p["row"]).try_into().unwrap();
-                let (yaw, slope, block) = (at("yaw"), at("slope"), at("block"));
-                let side = Side {
-                    at: &|t, q, y| {
-                        v3(
-                            row[0] * 0.01 - q * cos(yaw) + t * sin(yaw),
-                            y + t * slope,
-                            row[1] * 0.2 + q * sin(yaw) + t * cos(yaw),
-                        )
-                    },
-                    footpath: p["footpath"] == true,
-                    edge: at("edge"),
-                    sign: at("sign"),
-                    side: at("side"),
-                    from: at("from"),
-                    to: at("to"),
-                    width: at("width"),
-                    yaw,
-                    lamp_at: at("lampAt"),
-                    crossing_at: at("crossingAt"),
-                    blocked: &|t, q| (t - block).abs() < 1. + q,
-                    clear: &|v, gap| v.z < 130. - gap,
-                };
-                let mut made = vec![];
-                street_walkers(&mut made, &Ground { wet: at("wet") }, row, p["named"] == true, &side);
-                let tile = at("tile") as usize;
-                match tiles.iter_mut().find(|t| t.0 == tile) {
-                    Some(t) => t.1.extend(made),
-                    None if made.is_empty() => {}
-                    None => tiles.push((tile, made)),
-                }
-            }
-            let mut pieces = vec![];
-            for (k, view) in street["views"].as_array().unwrap().iter().enumerate() {
-                let at = |name: &str| view[name].as_f64().unwrap();
-                let eye = nums(&view["eye"]);
-                let hidden = view["hidden"] == true;
-                let shown = tiles.iter().filter(|t| !hidden || t.0 == 0).map(|t| t.1.as_slice());
-                let low = view["low"] == true;
-                let eye = v3(eye[0], eye[1], eye[2]);
-                update_street_walkers(&mut pieces, shown, eye, at("time"), at("clock"), low);
-                let matrices: Vec<f64> = pieces.iter().flat_map(|p| p.matrix().elements).collect();
-                let colors: Vec<f64> = pieces.iter().flat_map(|p| p.color).map(f64::from).collect();
-                for (what, got, web) in [("matrix", matrices, &view["matrix"]), ("color", colors, &view["color"])] {
-                    let web = nums(web);
-                    assert_eq!(got.len(), web.len(), "{n}/{k} {what}");
-                    let bad = (0..got.len()).filter(|i| got[*i] != web[*i]).collect::<Vec<_>>();
-                    assert!(bad.is_empty(), "{n}/{k} {what}: {} of {} differ at {:?}", bad.len(), got.len(), &bad[..bad.len().min(8)]);
-                }
+    /// The streets of the case file, by the same formulas.
+    fn street(input: &Value) -> Value {
+        // In the order the first walker of each appears, as the web keeps them.
+        let mut tiles: Vec<(usize, Vec<Walker>)> = vec![];
+        for p in input["sides"].list() {
+            let at = |name: &str| p[name].num();
+            let row: [f64; 3] = p["row"].nums().try_into().unwrap();
+            let (yaw, slope, block) = (at("yaw"), at("slope"), at("block"));
+            let side = Side {
+                at: &|t, q, y| {
+                    let (c, s) = (cos(yaw), sin(yaw));
+                    v3(row[0] * 0.01 - q * c + t * s, y + t * slope, row[1] * 0.2 + q * s + t * c)
+                },
+                footpath: p["footpath"].bool(),
+                edge: at("edge"),
+                sign: at("sign"),
+                side: at("side"),
+                from: at("from"),
+                to: at("to"),
+                width: at("width"),
+                yaw,
+                lamp_at: at("lampAt"),
+                crossing_at: at("crossingAt"),
+                blocked: &|t, q| (t - block).abs() < 1. + q,
+                clear: &|v, gap| v.z < 130. - gap,
+            };
+            let mut made = vec![];
+            street_walkers(&mut made, &Ground { wet: at("wet") }, row, p["named"].bool(), &side);
+            let tile = at("tile") as usize;
+            match tiles.iter_mut().find(|t| t.0 == tile) {
+                Some(t) => t.1.extend(made),
+                None if made.is_empty() => {}
+                None => tiles.push((tile, made)),
             }
         }
+        let mut pieces = vec![];
+        let view = |view: &Value| {
+            let hidden = view["hidden"].bool();
+            let shown = tiles.iter().filter(|t| !hidden || t.0 == 0).map(|t| t.1.as_slice());
+            let (time, clock) = (view["time"].num(), view["clock"].num());
+            update_street_walkers(&mut pieces, shown, view["eye"].vec3(), time, clock, view["low"].bool());
+            Value::F32(bytemuck::cast_slice(&pieces).to_vec())
+        };
+        Value::List(input["views"].list().iter().map(view).collect())
+    }
+    #[test]
+    fn same_as_web() {
+        check("scene/street-walkers", |case, input| match case {
+            "density" => input.list().iter().map(|t| walking_density(t.num())).collect::<Vec<_>>().into(),
+            "streets" => Value::List(input.list().iter().map(street).collect()),
+            _ => panic!("{case}"),
+        });
+    }
+
+    /// Timings: `cargo test --release speed -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "measures time"]
+    fn speed() {
+        let [coat, pants, hair, skin, bag] = [[0.5; 3]; 5];
+        let walker = |i: usize| Walker {
+            a: v3(i as f64 * 0.3, 0., 0.),
+            b: v3(i as f64 * 0.3, 0.1, 30.),
+            yaw: 0.2,
+            length: 30.,
+            phase: i as f64 * 0.01,
+            speed: 1.2,
+            rank: 0.,
+            height: 1.,
+            coat,
+            pants,
+            hair,
+            skin,
+            bag,
+            style: i as u32 & 127,
+        };
+        let tile: Vec<Walker> = (0..400).map(walker).collect();
+        let mut pieces = vec![];
+        let start = std::time::Instant::now();
+        for i in 0..1000 {
+            update_street_walkers(&mut pieces, [tile.as_slice()], v3(5., 1., 5.), i as f64, 30000., false);
+        }
+        println!("{} pieces of sidewalk walkers: {:?}", pieces.len(), start.elapsed() / 1000);
     }
 }

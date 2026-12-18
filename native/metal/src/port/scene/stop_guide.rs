@@ -235,3 +235,51 @@ pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: Mat, display: Option<Mat>
         0.,
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+
+    #[test]
+    fn same_as_web() {
+        let kit = Surfaces::open();
+        check("scene/stop-guide", |case, input| {
+            if case == "states" {
+                return Value::List(
+                    input
+                        .list()
+                        .iter()
+                        .map(|v| {
+                            let v = v.nums();
+                            stop_guide_state(v[0], v[1], v[2], v[3] == 1., v[4]).map_or(Value::Null, |s| {
+                                Value::object([
+                                    ("word", s.word.into()),
+                                    ("distance", s.distance.into()),
+                                    ("red", s.red.into()),
+                                    ("dim", s.dim.into()),
+                                ])
+                            })
+                        })
+                        .collect(),
+                );
+            }
+            let c = course(input);
+            let b = Batch::new(&c, &kit, "");
+            let at = c.stations.iter().map(|st| {
+                fit_stop_guide(&b, st, Mat::PAINT, (st.index % 3 != 0).then_some(Mat::LIGHT));
+                let p = stop_guide_position(&c, st);
+                Value::object([
+                    ("indicator", indicator_distance(&c, st).into()),
+                    ("at", p.at.into()),
+                    ("y", p.y.into()),
+                    ("d", p.d.into()),
+                    ("disc", p.disc.into()),
+                ])
+            });
+            let at = Value::List(at.collect());
+            Value::object([("at", at), ("model", model(&b.finish(), &kit))])
+        });
+    }
+}
