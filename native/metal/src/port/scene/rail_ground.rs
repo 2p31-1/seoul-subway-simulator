@@ -1,6 +1,6 @@
 //! `src/scene/rail-ground.ts`.
-use super::geometry::{random, Batch, ProfilePoint, Sweep, P, P3};
-use super::konkuk::{konkuk, HALL_BASE, HALL_HALF};
+use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
+use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
 use super::seoul_facades::tree;
 pub use super::turnout::Axis;
@@ -272,22 +272,17 @@ pub fn rail_foot(c: &Course, d: f64, x: f64, fallback: f64, width: f64, length: 
 /// The default depth is 13.
 pub fn bank_foot<'a>(b: &'a Batch, axis: Axis<'a>, stretch: Option<Axis<'a>>, depth: f64) -> impl Fn(f64, f64, f64) -> f64 + 'a {
     move |d, x, y| {
-        if y != -depth {
-            y
-        } else {
-            js::min(y, rail_foot(&b.course, d, axis(d) + x * stretch.map_or(1., |s| s(d)), y, 0., 0.))
-        }
+        if y != -depth { y } else { js::min(y, rail_foot(&b.course, d, axis(d) + x * stretch.map_or(1., |s| s(d)), y, 0., 0.)) }
     }
 }
 
+/// Edge of the square `bank_texels` in pixels.
+const BANK_SIZE: usize = 512;
 // Short grass and bare earth on the slope should stay matte even at the
 // low viewing angle under a viaduct. A repeating tile is shared by all runs.
-pub fn bank_surface(b: &Batch) -> &'static str {
-    let key = "rail-bank";
-    if b.kit.has(key) {
-        return key;
-    }
-    const SIZE: usize = 512;
+/// RGBA (sRGB), row by row.
+pub fn bank_texels() -> Vec<u8> {
+    const SIZE: usize = BANK_SIZE;
     let mut texels = vec![0u8; SIZE * SIZE * 4];
     let rng = random(3477.);
     let octave = |cells: usize| {
@@ -313,7 +308,15 @@ pub fn bank_surface(b: &Batch) -> &'static str {
             }
         }
     }
-    let map = b.kit.keep(DataTexture(texels, SIZE, SIZE, Format::Rgba, PixelType::UnsignedByte));
+    texels
+}
+pub fn bank_surface(b: &Batch) -> &'static str {
+    let key = "rail-bank";
+    if b.kit.has(key) {
+        return key;
+    }
+    let texels = bank_texels();
+    let map = b.kit.keep(DataTexture(texels, BANK_SIZE, BANK_SIZE, Format::Rgba, PixelType::UnsignedByte));
     map.repeat_wrapping().edit(|t| {
         t.srgb = true;
         t.generate_mipmaps = true;
@@ -681,15 +684,7 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         let lo = js::min(-half, posts[0] - 1.7);
         let hi = js::max(half, posts[posts.len() - 1] + 1.7);
         let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
-        let ceiling = if under_hall {
-            if university {
-                HALL_BASE
-            } else {
-                -4.90
-            }
-        } else {
-            -1.53
-        };
+        let ceiling = if under_hall { if university { HALL_BASE } else { -4.90 } } else { -1.53 };
         let soffit = rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2);
         let top = soffit + 0.05;
         for at in posts {

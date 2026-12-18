@@ -103,7 +103,7 @@ fn island_width(c: &Course, d: f64) -> f64 {
 }
 pub fn siding_at(c: &Course, d: f64) -> f64 {
     if let Some(crossover) = gaebong_at(c, d) {
-        return (crossover.siding)(d);
+        return crossover.siding(d);
     }
     let s = c.nearest(d);
     if s.stop.code == "211" && s.siding.is_some() {
@@ -134,7 +134,7 @@ pub fn siding_at(c: &Course, d: f64) -> f64 {
 
 pub fn gap_at(c: &Course, d: f64) -> f64 {
     if let Some(crossover) = gaebong_at(c, d) {
-        return (crossover.gap)(d);
+        return crossover.gap(c, d);
     }
     if let Some(guro) = guro_layout(c, d) {
         return guro.gap;
@@ -179,7 +179,7 @@ pub fn gap_at(c: &Course, d: f64) -> f64 {
 }
 
 fn left_edge(c: &Course, d: f64) -> f64 {
-    gaebong_at(c, d).map_or_else(|| js::min(0., siding_at(c, d)), |g| (g.left)(d))
+    gaebong_at(c, d).map_or_else(|| js::min(0., siding_at(c, d)), |g| g.left(d))
 }
 fn right_edge(c: &Course, d: f64) -> f64 {
     gap_at(c, d) - left_edge(c, d)
@@ -1359,8 +1359,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 return support(b, d, &north, js::min_of(north.iter().copied()) - 2.64, js::max_of(north.iter().copied()) + 2.64);
             }
             if let Some(crossing) = gaebong_at(c, d) {
-                let roads: Vec<f64> = crossing.roads.iter().map(|x| x(d)).collect();
-                return support(b, d, &roads, (crossing.left)(d) - 2.41, (crossing.right)(d) + 2.41);
+                let roads: Vec<f64> = (0..4).map(|i| crossing.road(c, i, d)).collect();
+                return support(b, d, &roads, crossing.left(d) - 2.41, crossing.right(c, d) + 2.41);
             }
             if c.line.code == "K9" && yard.stop.code == "901" && (d - yard.d) * c.dir < -70. {
                 return;
@@ -1680,8 +1680,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) {
         let underground = covered || underground_at(c, mid);
         let tube = is_tube(c, mid);
         if let Some(gaebong) = gaebong.as_ref().filter(|g| mid >= g.a && mid <= g.z) {
-            for axis in gaebong.roads.iter() {
-                rails(b, start, end, js::abs(axis(mid)) > 2.47, 0, Some(&**axis));
+            for i in 0..4 {
+                let axis = |d: f64| gaebong.road(c, i, d);
+                rails(b, start, end, js::abs(axis(mid)) > 2.47, 0, Some(&axis));
             }
             gaebong_junction(b, start, end, gaebong);
             viaduct(b, start, end);

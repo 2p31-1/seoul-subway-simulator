@@ -1,7 +1,7 @@
 //! `src/scene/ballast.ts`.
-use super::geometry::{random, tint, Batch, ProfilePoint, Sweep, P3, PI};
+use super::geometry::{Batch, P3, PI, ProfilePoint, Sweep, random, tint};
 use super::materials::Surfaces;
-use super::turnout::{rail_centre, Axis};
+use super::turnout::{Axis, rail_centre};
 use crate::course::Course;
 use crate::js;
 use crate::three::*;
@@ -189,14 +189,13 @@ fn spring_clips(b: &Batch, a: f64, z: f64, axis: Axis, layer: &Object3D, player:
     near.add(&clips);
 }
 
+/// Edge of the square `ballast_texels` in pixels.
+const BALLAST_SIZE: usize = 512;
 // Seamless crushed stone. The nearest two jittered cell centres describe
 // an angular grain and its joints. All lengths below are in texture pixels.
-pub fn ballast(kit: &Surfaces) -> &'static str {
-    let key = "ballast";
-    if kit.has(key) {
-        return key;
-    }
-    const SIZE: usize = 512;
+/// RGBA colour (sRGB) and normal map, row by row.
+pub fn ballast_texels() -> [Vec<u8>; 2] {
+    const SIZE: usize = BALLAST_SIZE;
     const GRID: i32 = 32;
     let pitch = SIZE as f64 / GRID as f64;
     let seed = random(7361.);
@@ -255,8 +254,16 @@ pub fn ballast(kit: &Surfaces) -> &'static str {
             pixels[i + 3] = 255;
         }
     }
+    [pixels, normals]
+}
+pub fn ballast(kit: &Surfaces) -> &'static str {
+    let key = "ballast";
+    if kit.has(key) {
+        return key;
+    }
+    let [pixels, normals] = ballast_texels();
     let texture = |bytes: Vec<u8>| {
-        let t = kit.keep(DataTexture(bytes, SIZE, SIZE, Format::Rgba, PixelType::UnsignedByte));
+        let t = kit.keep(DataTexture(bytes, BALLAST_SIZE, BALLAST_SIZE, Format::Rgba, PixelType::UnsignedByte));
         t.repeat_wrapping().edit(|t| {
             t.min_filter = Filter::LinearMipmapLinear;
             t.mag_filter = Filter::Linear;

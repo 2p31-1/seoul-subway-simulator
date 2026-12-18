@@ -1,12 +1,12 @@
 //! `src/scene/verge.ts`.
 use super::concrete_weathering::weather_absorber;
-use super::geometry::{random, tint, Batch, ProfilePoint, Random, Sweep, P, P3};
+use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::seoul_facades::tree;
 use super::turnout::Axis;
 use crate::course::Course;
 use crate::js;
-use crate::seoul::noise::{centre, dangsan, noise_runs, sections, NoiseRun, Run, Section, DANGSAN_LENGTH};
+use crate::seoul::noise::{DANGSAN_LENGTH, NoiseRun, Run, Section, centre, dangsan, noise_runs, sections};
 use crate::three::*;
 use std::rc::Rc;
 
@@ -188,13 +188,13 @@ pub fn dangsan_wall(b: &Batch, a: f64, z: f64, side: f64, axis: Axis) -> bool {
     covered >= last - first - 1e-5
 }
 
+/// Edge of the square `acoustic_texels` in pixels.
+const PANEL_SIZE: usize = 512;
 // Staggered perforated facing with rain streaks. UVs follow the wall,
 // including on curves. The fine openings merge in the lower mip levels.
-fn acoustic_panel(b: &Batch) -> &'static str {
-    if b.kit.has("absorber") {
-        return "absorber";
-    }
-    const SIZE: usize = 512;
+/// RGBA (linear), row by row.
+pub fn acoustic_texels() -> Vec<u8> {
+    const SIZE: usize = PANEL_SIZE;
     let mut texels = vec![0u8; SIZE * SIZE * 4];
     let rng = random(4235.);
     for y in 0..SIZE {
@@ -213,7 +213,14 @@ fn acoustic_panel(b: &Batch) -> &'static str {
             texels[offset + 3] = 255;
         }
     }
-    let map = b.kit.keep(DataTexture(texels, SIZE, SIZE, Format::Rgba, PixelType::UnsignedByte));
+    texels
+}
+fn acoustic_panel(b: &Batch) -> &'static str {
+    if b.kit.has("absorber") {
+        return "absorber";
+    }
+    let texels = acoustic_texels();
+    let map = b.kit.keep(DataTexture(texels, PANEL_SIZE, PANEL_SIZE, Format::Rgba, PixelType::UnsignedByte));
     map.repeat_wrapping().edit(|t| {
         t.generate_mipmaps = true;
         t.min_filter = Filter::LinearMipmapLinear;
