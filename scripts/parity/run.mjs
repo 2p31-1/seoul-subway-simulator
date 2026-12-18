@@ -16,6 +16,7 @@ const help=`node scripts/parity/run.mjs [옵션] [포즈 id | 접두사* | @태�
   --poses <파일>   포즈 목록 (기본: scripts/parity/poses.json)
   --camera <방식>  lens 웹에서 읽은 카메라 그대로 (기본) | web 이식한 수식 | native Metal 고유 시점
   --scene <엔진>   Rust 장면 대신 웹 장면 묶음을 Metal로 그림. chrome 캔버스 화소 포함 | node 화소 없이 빠르게
+                   app 앱 안에서 장면 코드와 캔버스를 모두 실행
   --before <run>   이전 결과의 Metal 화면과 나란히 연결하고 지표 변화를 출력
   --fresh          저장된 웹 화면을 쓰지 않고 다시 캡처
   --web-only       웹 화면만 캡처
@@ -25,7 +26,7 @@ const {values:o,positionals}=parseArgs({allowPositionals:true,options:{run:{type
   before:{type:'string'},scene:{type:'string'},fresh:{type:'boolean'},'web-only':{type:'boolean'},list:{type:'boolean'},help:{type:'boolean',short:'h'}}})
 if(o.help){console.log(help);process.exit()}
 if(!['lens','web','native'].includes(o.camera))throw Error('--camera lens|web|native')
-if(o.scene&&!['chrome','node'].includes(o.scene))throw Error('--scene chrome|node')
+if(o.scene&&!['chrome','node','app'].includes(o.scene))throw Error('--scene chrome|node|app')
 // The scene dump reads the same list in its own process.
 if(o.poses)process.env.PARITY_POSES=resolve(o.poses)
 const poses=selectPoses(await loadPoses(o.poses&&resolve(o.poses)),positionals)
