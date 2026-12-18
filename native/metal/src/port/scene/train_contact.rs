@@ -96,8 +96,9 @@ impl Obb {
 }
 
 fn solid(m: &Material) -> bool {
-    let name = m.name();
-    m.visible() && !m.transparent() && m.opacity() > 0. && m.color_write() && (!name.starts_with("Rolling stock / ") || name == "Rolling stock / body")
+    m.get(|m| {
+        m.visible && !m.transparent && m.opacity > 0. && m.color_write && (!m.name.starts_with("Rolling stock / ") || m.name == "Rolling stock / body")
+    })
 }
 fn root(node: &Object3D) -> Object3D {
     let mut node = node.clone();

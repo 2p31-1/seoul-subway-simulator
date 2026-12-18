@@ -15,7 +15,7 @@ fn board(b: &Batch, id: &str, aspect: f64, paint: impl FnOnce(&Ctx, f64, f64)) -
     if !b.kit.has(&key) {
         let texture = canvas_map(js::round(256. * js::min(1., aspect)), js::round(256. * js::min(1., 1. / aspect)), paint);
         b.kit.sign(&key, &texture, 0.78);
-        b.kit.material(&key).set(|m| m.alpha_test = 0.48);
+        b.kit.material(&key).edit(|m| m.alpha_test = 0.48);
     }
     b.own_sign(&key);
     key
