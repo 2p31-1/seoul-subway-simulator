@@ -28,6 +28,13 @@ const num=v=>Number.isFinite(v)?v:v>0?1e308:v<0?-1e308:0
 const hash=text=>{let h=0x811c9dc5;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),0x01000193);return (h>>>0).toString(16).padStart(8,'0')}
 const sphere=s=>s?[s.center.x,s.center.y,s.center.z,s.radius].map(num):null
 const sameMatrix=(a,b)=>{for(let i=0;i<16;i++)if(a[i]!==b[i])return false;return true}
+// NaN은 자기 자신과 같게 본다. 매 프레임 물체마다 불리므로 콜백 없이 돈다.
+const equal=(a,b)=>{
+  const n=a.length
+  if(n!==b.length)return false
+  for(let i=0;i<n;i++)if(a[i]!==b[i]&&(a[i]===a[i]||b[i]===b[i]))return false
+  return true
+}
 const keepDead=600
 
 export class Packer{
@@ -88,7 +95,7 @@ export class Packer{
     if(g.boundingSphere){const {center:c,radius}=g.boundingSphere;versions.push(c.x,c.y,c.z,radius)}
     if(e){
       e.seen=this.seq
-      if(e.versions.length===versions.length&&versions.every((v,i)=>Object.is(v,e.versions[i])))return g.id
+      if(equal(versions,e.versions))return g.id
       e.versions=versions;e.version++
     }else{
       this.sent.geometry.set(g.id,e={versions,version:1,seen:this.seq})
@@ -114,7 +121,7 @@ export class Packer{
     const now=[m,m.version,c,c?.version,w,w?.version,o.count,radius,p.x,p.y,p.z]
     if(e){
       e.seen=this.seq
-      if(now.every((v,i)=>Object.is(v,e.now[i])))return o.id
+      if(equal(now,e.now))return o.id
     }
     // 자리를 넉넉히 잡은 배열이 많다. 쓰는 만큼만 보내고 모자라면 두 배로 늘려 다시 보낸다.
     const count=Math.min(o.count,m.count),full=!e||e.now[0]!==m||e.now[2]!==c||count>e.room
@@ -348,8 +355,7 @@ export class Packer{
     fields.push(o.geometry,o.geometry.groups.length,o.renderOrder,o.layers.mask,o.castShadow,o.receiveShadow,o.frustumCulled,group,o.customDepthMaterial)
     if(list)fields.push(...o.material);else fields.push(o.material)
     if(morph&&!o.isInstancedMesh)fields.push(...morph)
-    let same=fields.length===e.fields.length
-    for(let i=0;same&&i<fields.length;i++)same=fields[i]===e.fields[i]
+    const same=equal(fields,e.fields)
     const moved=!sameMatrix(e.world,o.matrixWorld.elements)
     if(moved)e.world.set(o.matrixWorld.elements)
     if(!same){
@@ -368,21 +374,17 @@ export class Packer{
       else if(o.isLOD){if(o.autoUpdate)o.update(camera)}
       else if(o.isLight)pass.lights.push(this.light(o))
       else if(o.isMesh||o.isLine||o.isPoints||o.isSprite){
-        const e=this.object(o,group)
-        this.geometry(o.geometry)
-        if(o.isInstancedMesh)this.instances(o)
-        for(let i=0;i<e.parts.length;i++){
-          const m=e.parts[i][0]
-          if(!m.visible)continue
-          if(m.onBeforeRender!==plainRender)m.onBeforeRender(this.renderer,pass.scene,camera,o.geometry,o,null)
-          this.live.add(m)
-          pass.list.push(e.ids[i])
-        }
-        if(o.customDepthMaterial)this.live.add(o.customDepthMaterial)
+        // 변경 검사는 take()에서 물체마다 한 번만 한다. 여기서는 무엇이 보이는지만 적는다.
+        const m=o.material
+        if(Array.isArray(m)){for(const x of m)if(x.visible&&x.onBeforeRender!==plainRender)x.onBeforeRender(this.renderer,pass.scene,camera,o.geometry,o,null)}
+        else if(m.visible&&m.onBeforeRender!==plainRender)m.onBeforeRender(this.renderer,pass.scene,camera,o.geometry,o,null)
+        this.shown.set(o,group)
+        pass.list.push(o)
       }
     }
     for(const child of o.children)this.project(child,camera,group,pass)
   }
+  shown=new Map()
   live=new Set()
   light(o){
     const p=o.matrixWorld.elements,t=o.target?.matrixWorld.elements,s=o.castShadow?o.shadow:null,c=s?.camera
@@ -421,14 +423,21 @@ export class Packer{
   }
   /** 지금까지의 변경을 바이트로 만든다. roots에 든 나무에서 빠진 물체는 지운다. */
   take(){
+    const inTree=o=>{while(o.parent)o=o.parent;return o===this.scene}
+    for(const [o,group] of this.shown){
+      if(!inTree(o))continue
+      const e=this.object(o,group)
+      this.geometry(o.geometry)
+      if(o.isInstancedMesh)this.instances(o)
+      for(const [m] of e.parts)if(m.visible)this.live.add(m)
+      if(o.customDepthMaterial)this.live.add(o.customDepthMaterial)
+    }
+    this.shown.clear()
     for(const m of this.live)this.material(m)
     this.live.clear()
-    const inTree=new Set()
-    const walk=o=>{inTree.add(o);for(const c of o.children)walk(c)}
-    if(this.scene)walk(this.scene)
     const references=new Set()
     for(const [o,e] of this.objects){
-      if(!inTree.has(o)){
+      if(!inTree(o)){
         this.objects.delete(o)
         if(e.sent)for(const id of e.ids)this.gone.draw.push(id)
         for(const id of e.ids)this.moved.delete(id)
@@ -459,10 +468,13 @@ export class Packer{
     for(const kind of ['material','texture','image'])for(const [id,e] of this.sent[kind])if(e.seen<this.seq-keepDead){
       this.sent[kind].delete(id);this.gone[kind].push(id)
     }
-    const known=new Set()
-    for(const e of this.objects.values())for(const id of e.ids)known.add(id)
     this.out.pass=this.passes.map(({scene,list,...p})=>{
-      const ids=list.filter(id=>known.has(id)),key=p.name+(p.target?.face??'')+(p.target?.id??''),old=this.lists.get(key)
+      const ids=[]
+      for(const o of list){
+        const e=this.objects.get(o)
+        if(e)for(let i=0;i<e.parts.length;i++)if(e.parts[i][0].visible)ids.push(e.ids[i])
+      }
+      const key=p.name+(p.target?.face??'')+(p.target?.id??''),old=this.lists.get(key)
       const same=old&&old.length===ids.length&&ids.every((v,i)=>v===old[i])
       this.lists.set(key,ids)
       return {...p,draws:same?null:this.array(Uint32Array.from(ids),1)}

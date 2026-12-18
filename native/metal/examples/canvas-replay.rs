@@ -5,11 +5,7 @@
 //!
 //! Bundles of one scene are applied in order. Pictures (Chrome | app |
 //! difference) are written for the canvases that differ most.
-#[allow(dead_code)]
-#[path = "../src/canvas/mod.rs"]
-mod canvas;
-
-use canvas::{
+use seoul_canvas::{
     replay::{Pictures, Replay},
     surface::Image,
 };

@@ -1,0 +1,235 @@
+//! What the scene code hands to the renderer: flat lists of draws whose
+//! buffers can be copied to the GPU as they are.
+use crate::geom::{Extra, Geometry, Matrix4, Sphere, Vector3};
+use crate::material::Mat;
+use std::sync::Arc;
+
+/// One instance as the GPU reads it: the first three rows of the columns of
+/// the model matrix, then the linear colour.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct Instance {
+    pub columns: [[f32; 3]; 4],
+    pub color: [f32; 3],
+}
+impl Instance {
+    pub fn new(m: &Matrix4, color: [f64; 3]) -> Self {
+        let e = &m.elements;
+        Self {
+            columns: std::array::from_fn(|c| std::array::from_fn(|r| e[c * 4 + r] as f32)),
+            color: color.map(|v| v as f32),
+        }
+    }
+    pub fn matrix(&self) -> Matrix4 {
+        let mut m = Matrix4::new();
+        for (c, column) in self.columns.iter().enumerate() {
+            for (r, v) in column.iter().enumerate() {
+                m.elements[c * 4 + r] = *v as f64;
+            }
+        }
+        m
+    }
+}
+
+/// Vertices of a coach, packed by train/geometry.rs.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct CoachVertex {
+    pub position: [f32; 3],
+    pub uv: [f32; 2],
+    /// Normalised; the fourth number is padding.
+    pub normal: [i16; 4],
+    /// Normalised; the fourth number is padding.
+    pub color: [u8; 4],
+    /// `railFinish`, as integers.
+    pub finish: [u8; 4],
+    /// `railSlide`, normalised.
+    pub slide: [i16; 2],
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CoachGeometry {
+    pub vertices: Vec<CoachVertex>,
+    pub indices: Vec<u32>,
+    pub sphere: Sphere,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Shape {
+    Standard(Arc<Geometry>),
+    Coach(Arc<CoachGeometry>),
+}
+impl From<Arc<Geometry>> for Shape {
+    fn from(g: Arc<Geometry>) -> Self {
+        Self::Standard(g)
+    }
+}
+impl From<Geometry> for Shape {
+    fn from(g: Geometry) -> Self {
+        Self::Standard(Arc::new(g))
+    }
+}
+
+/// Shown only while the camera is between `near` and `far` of a point.
+/// `far` shrinks by the share `hysteresis` while the draw is hidden.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Range {
+    pub center: Vector3,
+    pub near: f64,
+    pub far: f64,
+    pub hysteresis: f64,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Topology {
+    Triangles,
+    Points,
+    Lines,
+}
+
+/// One draw call. Draws keep the order in which the web adds its meshes,
+/// which settles ties when transparent ones are sorted.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Draw {
+    pub shape: Shape,
+    pub material: Mat,
+    /// The copy of the material with vertex colours.
+    pub vertex_colors: bool,
+    /// Empty for a single object placed by its node.
+    pub instances: Vec<Instance>,
+    /// Attributes per instance that only a special shader reads.
+    pub instance_extra: Vec<Extra>,
+    /// Weights of the morph targets, for each instance in turn.
+    pub morph_weights: Vec<f32>,
+    /// Around all instances, for culling.
+    pub sphere: Option<Sphere>,
+    /// Index into `Model::nodes`.
+    pub node: usize,
+    /// Only this group of the geometry.
+    pub group: Option<usize>,
+    pub topology: Topology,
+    pub cast_shadow: bool,
+    pub receive_shadow: bool,
+    pub culled: bool,
+    pub order: f64,
+    /// Camera layers as a bit mask.
+    pub layers: u32,
+    pub range: Option<Range>,
+    pub visible: bool,
+}
+impl Draw {
+    pub fn new(shape: impl Into<Shape>, material: Mat) -> Self {
+        Self {
+            shape: shape.into(),
+            material,
+            vertex_colors: false,
+            instances: vec![],
+            instance_extra: vec![],
+            morph_weights: vec![],
+            sphere: None,
+            node: 0,
+            group: None,
+            topology: Topology::Triangles,
+            cast_shadow: false,
+            receive_shadow: false,
+            culled: true,
+            order: 0.,
+            layers: 1,
+            range: None,
+            visible: true,
+        }
+    }
+    /// An instanced draw with its culling sphere.
+    pub fn instanced(shape: &Arc<Geometry>, material: Mat, instances: Vec<Instance>) -> Self {
+        let mut out = Self::new(shape.clone(), material);
+        out.instances = instances;
+        out.bound();
+        out
+    }
+    /// `InstancedMesh.computeBoundingSphere`.
+    pub fn bound(&mut self) {
+        let base = match &self.shape {
+            Shape::Standard(g) => g.sphere.unwrap_or_else(|| g.bounding_sphere()),
+            Shape::Coach(g) => g.sphere,
+        };
+        let mut sphere = Sphere::default();
+        for i in &self.instances {
+            sphere.union(*base.clone().apply_matrix4(i.matrix()));
+        }
+        self.sphere = Some(sphere);
+    }
+}
+
+/// A placement shared by draws that move together.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Node {
+    pub parent: Option<usize>,
+    pub local: Matrix4,
+    pub visible: bool,
+}
+/// A chunk of track, a station, a car: everything that comes and goes as
+/// one. Node 0 stands still at the origin of the world.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Model {
+    pub nodes: Vec<Node>,
+    pub draws: Vec<Draw>,
+    /// Signs to release with `Surfaces::drop_sign` when the model goes.
+    pub signs: Vec<Mat>,
+}
+impl Default for Model {
+    fn default() -> Self {
+        Self { nodes: vec![Node { parent: None, local: Matrix4::new(), visible: true }], draws: vec![], signs: vec![] }
+    }
+}
+impl Model {
+    pub fn node(&mut self, parent: usize, local: Matrix4) -> usize {
+        self.nodes.push(Node { parent: Some(parent), local, visible: true });
+        self.nodes.len() - 1
+    }
+    /// Returns the index of the draw, for later updates.
+    pub fn push(&mut self, draw: Draw) -> usize {
+        self.draws.push(draw);
+        self.draws.len() - 1
+    }
+    /// Add another model under a node.
+    pub fn append(&mut self, parent: usize, other: Model) {
+        let (nodes, at) = (self.nodes.len(), other.nodes);
+        // The root of the other model becomes the given node.
+        let map = |i: usize| if i == 0 { parent } else { nodes + i - 1 };
+        for n in at.into_iter().skip(1) {
+            self.nodes.push(Node { parent: n.parent.map(map), ..n });
+        }
+        self.signs.extend(other.signs);
+        self.draws.extend(other.draws.into_iter().map(|d| Draw { node: map(d.node), ..d }));
+    }
+    pub fn world(&self, node: usize) -> Matrix4 {
+        let n = &self.nodes[node];
+        match n.parent {
+            None => n.local,
+            Some(p) => *Matrix4::new().multiply_matrices(self.world(p), n.local),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ModelId(pub u64);
+/// Implemented by the renderer. Models are built on worker threads and
+/// handed over whole; later calls change them in place.
+///
+/// In a frame of driving only a handful of material values and instance
+/// buffers change. The calls keep those apart from anything that makes new
+/// buffers, pipelines or draw lists: only `insert` and `remove` do that,
+/// and `Surfaces::changed` says which materials are new in structure.
+pub trait SceneSink {
+    /// The model is moved in, so its buffers can go straight to the GPU.
+    fn insert(&mut self, model: Model) -> ModelId;
+    fn remove(&mut self, id: ModelId);
+    fn set_transform(&mut self, id: ModelId, node: usize, local: &Matrix4);
+    fn set_node_visible(&mut self, id: ModelId, node: usize, visible: bool);
+    fn set_draw_visible(&mut self, id: ModelId, draw: usize, visible: bool);
+    /// Overwrite instances from `first` on.
+    fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]);
+    /// Draw only the first `count` instances.
+    fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize);
+    fn write_morph_weights(&mut self, id: ModelId, draw: usize, weights: &[f32]);
+    /// Replace part of a canvas texture: x, y, width and height from the
+    /// top left, and tightly packed RGBA8 rows.
+    fn write_texture(&mut self, texture: u64, rect: [u32; 4], pixels: &[u8]);
+}

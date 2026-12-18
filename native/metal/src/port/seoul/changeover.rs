@@ -1,0 +1,167 @@
+//! src/seoul/changeover.ts
+use crate::course::Course;
+use crate::js;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Power {
+    Ac,
+    Dc,
+}
+impl Power {
+    pub fn name(self) -> &'static str {
+        match self {
+            Power::Ac => "AC",
+            Power::Dc => "DC",
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Signal {
+    Ats,
+    Atc,
+}
+impl Signal {
+    pub fn name(self) -> &'static str {
+        match self {
+            Signal::Ats => "ATS",
+            Signal::Atc => "ATC",
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Section {
+    pub start: f64,
+    pub end: f64,
+    pub location: String,
+    pub power: Option<Power>,
+    pub signal: Option<Signal>,
+}
+pub const CHANGEOVER_WARNING: f64 = 350.;
+
+/// Directional distances use the formation centre. See docs/seoul-changeover.md.
+pub fn changeover_sections(course: &Course) -> Vec<Section> {
+    let mut sections = vec![];
+    let code = course.line.code.as_str();
+    let fourth = code == "K4";
+    if course.stations.is_empty() || !fourth && !matches!(code, "K1" | "K1S" | "K1D") {
+        return sections;
+    }
+    let forward = course.dir == 1.;
+    let gap = |a: &str, b: &str, power: Power| {
+        let (from, to) = if forward { (a, b) } else { (b, a) };
+        let first = course.stations.iter().find(|st| st.stop.name == from)?;
+        let second = course.stations.get(first.index + 1).filter(|st| st.stop.name == to)?;
+        let centre = (first.d + second.d) / 2.;
+        Some(Section { start: centre - 33., end: centre + 33., location: format!("{from}–{to}"), power: Some(power), signal: None })
+    };
+    let towards = |there: Power, back: Power| if forward { there } else { back };
+    if fourth {
+        sections.extend(gap("남태령", "선바위", towards(Power::Ac, Power::Dc)));
+        if let Some(station) = course.stations.iter().find(|st| st.stop.name == "금정") {
+            let signal = Some(if forward { Signal::Ats } else { Signal::Atc });
+            sections.push(Section { start: station.d, end: station.d, location: "금정".into(), power: None, signal });
+        }
+    } else {
+        sections.extend(gap("회기", "청량리", towards(Power::Dc, Power::Ac)));
+        sections.extend(gap("서울역", "남영", towards(Power::Ac, Power::Dc)));
+    }
+    sections.sort_by(|a, b| a.start.total_cmp(&b.start));
+    sections
+}
+
+#[derive(Clone, Debug)]
+pub struct ChangeoverState {
+    pub power: Power,
+    pub signal: Signal,
+    pub automatic: bool,
+    pub neutral: bool,
+    pub traction_blocked: bool,
+    pub distance: f64,
+    pub location: String,
+    pub notice: String,
+    sections: Vec<Section>,
+    next: usize,
+    active: Option<usize>,
+}
+impl ChangeoverState {
+    /// `new ChangeoverState(course, position, final, automatic)`.
+    pub fn new(course: &Course, position: f64, last: f64, automatic: bool) -> Self {
+        let fourth = course.line.code == "K4" && course.dir == 1.;
+        let mut state = Self {
+            power: if fourth { Power::Dc } else { Power::Ac },
+            signal: if fourth { Signal::Atc } else { Signal::Ats },
+            automatic: false,
+            neutral: false,
+            traction_blocked: false,
+            distance: f64::INFINITY,
+            location: String::new(),
+            notice: String::new(),
+            sections: changeover_sections(course).into_iter().filter(|s| s.start < last).collect(),
+            next: 0,
+            active: None,
+        };
+        // Starting at an intermediate station uses the outgoing equipment.
+        for section in &state.sections {
+            if section.end > position {
+                break;
+            }
+            state.power = section.power.unwrap_or(state.power);
+            state.signal = section.signal.unwrap_or(state.signal);
+            state.next += 1;
+        }
+        state.update(position, automatic);
+        state
+    }
+    pub fn required_power(&self) -> Power {
+        self.active.and_then(|i| self.sections[i].power).unwrap_or(self.power)
+    }
+    pub fn required_signal(&self) -> Signal {
+        self.active.and_then(|i| self.sections[i].signal).unwrap_or(self.signal)
+    }
+    pub fn can_switch_power(&self) -> bool {
+        !self.automatic && self.required_power() != self.power
+    }
+    pub fn can_switch_signal(&self) -> bool {
+        !self.automatic && self.required_signal() != self.signal
+    }
+
+    pub fn update(&mut self, position: f64, automatic: bool) {
+        self.automatic = automatic;
+        let Some(section) = self.sections.get(self.next).cloned() else { return };
+        if position < section.start - CHANGEOVER_WARNING {
+            return;
+        }
+        self.active = Some(self.next);
+        self.location = section.location;
+        self.neutral = position >= section.start && position < section.end;
+        self.distance = js::max(0., if self.neutral { section.end } else { section.start } - position);
+        if automatic && position >= section.start {
+            self.power = self.required_power();
+            self.signal = self.required_signal();
+        }
+        let pending = self.power != self.required_power() || self.signal != self.required_signal();
+        let target = section.power.map(Power::name).or(section.signal.map(Signal::name)).unwrap_or_default();
+        self.traction_blocked = self.neutral || position >= section.end && pending;
+        if self.neutral {
+            self.notice = if pending { format!("절연구간 · {target} 전환") } else { "절연구간 · 타행".into() };
+        } else if position < section.start {
+            let label = if section.power.is_some() { "절연구간 예고" } else { "신호 전환 예고" };
+            let action = if automatic {
+                " 자동"
+            } else if pending {
+                " 전환"
+            } else {
+                " 예약"
+            };
+            self.notice = format!("{label} · {target}{action}");
+        } else if pending {
+            self.notice = format!("{target} 전환 필요");
+        } else {
+            self.next += 1;
+            self.active = None;
+            self.distance = f64::INFINITY;
+            self.location.clear();
+            self.notice.clear();
+        }
+    }
+}

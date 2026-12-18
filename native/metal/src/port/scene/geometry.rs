@@ -1,0 +1,455 @@
+//! src/scene/geometry.ts
+use crate::course::{Course, Frame};
+use crate::geom::*;
+use crate::js;
+use crate::material::{KeyMap, Mat, Surfaces};
+use crate::model::{Draw, Instance, Model, Range};
+use std::cell::{Cell, RefCell};
+use std::sync::{Arc, LazyLock};
+
+pub use crate::js::PI;
+pub const HALF: f64 = PI / 2.;
+/// Lateral, height and brightness. Leaving out the brightness means 1.
+pub type ProfilePoint = [f64; 3];
+/// `[x, y]`
+#[allow(non_snake_case)]
+pub const fn P(x: f64, y: f64) -> ProfilePoint {
+    [x, y, 1.]
+}
+/// `[x, y, brightness]`
+#[allow(non_snake_case)]
+pub const fn P3(x: f64, y: f64, k: f64) -> ProfilePoint {
+    [x, y, k]
+}
+/// The default colour.
+pub const WHITE: Color = rgb(1., 1., 1.);
+
+/// The shared unit shapes of geometry.ts.
+pub struct Units {
+    pub unit_box: Arc<Geometry>,
+    pub tube: Arc<Geometry>,
+    pub pillar: Arc<Geometry>,
+    pub plane: Arc<Geometry>,
+}
+pub static UNITS: LazyLock<Units> = LazyLock::new(|| {
+    let share = |g: Geometry| Arc::new(g.bound());
+    Units {
+        unit_box: share(BoxGeometry(&[])),
+        tube: share(CylinderGeometry(&[0.5, 0.5, 1., 10., 1.])),
+        pillar: share(CylinderGeometry(&[0.5, 0.5, 1., 28., 1.])),
+        plane: share(PlaneGeometry(&[])),
+    }
+});
+
+/// `random(seed)`. Call `next()` where the web calls the closure.
+#[derive(Clone, Debug)]
+pub struct Random(Cell<i32>);
+pub fn random(seed: f64) -> Random {
+    Random(Cell::new(js::to_int32(seed)))
+}
+impl Random {
+    pub fn next(&self) -> f64 {
+        let n = self.0.get().wrapping_mul(1664525).wrapping_add(1013904223);
+        self.0.set(n);
+        n as u32 as f64 / 4294967296.
+    }
+}
+
+pub fn tint<'a>(s: impl Into<Shade<'a>>, b: f64) -> Color {
+    *color(s).multiply_scalar(b)
+}
+pub fn coord(p: &Frame, x: f64, y: f64) -> Vector3 {
+    v3(p.x - p.dz * x, p.y + y, p.z + p.dx * x)
+}
+
+/// Instances of one shape in one material.
+struct Collection {
+    shape: Arc<Geometry>,
+    material: Mat,
+    instances: Vec<Instance>,
+}
+
+/// The rarely used arguments of `sweep`, in their original order. They may
+/// call the batch again: nothing is borrowed while they run.
+#[derive(Default)]
+pub struct Sweep<'a> {
+    /// Lateral shift at a distance.
+    pub shift: Option<&'a dyn Fn(f64) -> f64>,
+    /// Brightness at (d, x, y).
+    pub lum: Option<&'a dyn Fn(f64, f64, f64) -> f64>,
+    pub banked: bool,
+    /// Width factor at a distance.
+    pub stretch: Option<&'a dyn Fn(f64) -> f64>,
+    pub uv_origin: f64,
+    /// Height at (d, x, y), in place of the profile's.
+    pub height: Option<&'a dyn Fn(f64, f64, f64) -> f64>,
+}
+/// Whether a point lies within `gap` metres of a road on screen.
+pub type OnStreet = Arc<dyn Fn(f64, f64, f64) -> bool + Send + Sync>;
+/// Collects the parts of one chunk and turns them into a `Model`. Every
+/// method takes `&self`, so closures can share a batch. One thread fills
+/// it; build chunks in parallel with a batch each.
+pub struct Batch {
+    pub course: Arc<Course>,
+    pub kit: Arc<Surfaces>,
+    pub name: &'static str,
+    frame: Cell<(f64, Frame)>,
+    /// Index into `collections` by shape and material.
+    index: RefCell<KeyMap<(usize, Mat), usize>>,
+    collections: RefCell<Vec<Collection>>,
+    meshes: RefCell<Vec<(Mat, Geometry)>>,
+    signs: RefCell<Vec<Mat>>,
+    /// Draws added whole. They come first, as children the web adds to the
+    /// group before `finish` do.
+    model: RefCell<Model>,
+    /// Upright boxes placed by `box_`, when a station asks for them.
+    pub boxes: RefCell<Option<Vec<BoxCall>>>,
+    /// `onStreet` for this chunk, set by the tile that builds it.
+    pub streets: Option<OnStreet>,
+}
+/// The arguments of one `box` call.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoxCall {
+    pub key: Mat,
+    pub d: f64,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub l: f64,
+    pub ry: f64,
+    pub rx: f64,
+    pub rz: f64,
+}
+
+#[allow(clippy::too_many_arguments)]
+impl Batch {
+    pub fn new(course: &Arc<Course>, kit: &Arc<Surfaces>, name: &'static str) -> Self {
+        Self {
+            course: course.clone(),
+            kit: kit.clone(),
+            name,
+            frame: Cell::new((f64::NAN, Frame::default())),
+            index: RefCell::default(),
+            collections: RefCell::default(),
+            meshes: RefCell::default(),
+            signs: RefCell::default(),
+            model: RefCell::default(),
+            boxes: RefCell::default(),
+            streets: None,
+        }
+    }
+    /// False where no tile has set `streets`.
+    pub fn on_street(&self, x: f64, z: f64, gap: f64) -> bool {
+        self.streets.as_ref().is_some_and(|near| near(x, z, gap))
+    }
+    pub fn own_sign(&self, key: Mat) {
+        let mut signs = self.signs.borrow_mut();
+        if !signs.contains(&key) {
+            signs.push(key);
+            self.kit.own_sign(key);
+        }
+    }
+    pub fn frame(&self, d: f64) -> Frame {
+        // Parts of one thing share their distance, so the last frame serves
+        // most calls.
+        let (at, last) = self.frame.get();
+        if at == d {
+            return last;
+        }
+        let p = self.course.frame(d);
+        self.frame.set((d, p));
+        p
+    }
+    pub fn coord(&self, d: f64, x: f64, y: f64) -> Vector3 {
+        coord(&self.frame(d), x * self.course.layout_sign(d), y)
+    }
+    /// d = distance along track, x = right, y = railhead height.
+    pub fn place<'a>(
+        &self, shape: &Arc<Geometry>, material: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, length: f64,
+        color: impl Into<Shade<'a>>,
+    ) {
+        self.place_r(shape, material, d, x, y, w, h, length, color, 0., 0., 0.);
+    }
+    /// `place` with the angles `ry, rx, rz`.
+    pub fn place_r<'a>(
+        &self, shape: &Arc<Geometry>, material: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, length: f64,
+        color: impl Into<Shade<'a>>, ry: f64, rx: f64, rz: f64,
+    ) {
+        let p = self.frame(d);
+        let side = self.course.layout_sign(d);
+        let (x, ry, rz) = (x * side, ry * side, rz * side);
+        let q = *Quaternion::default().set_from_euler(Euler::ordered(rx, p.yaw + ry, rz, Order::YXZ));
+        let m = *Matrix4::new().compose(v3(p.x - p.dz * x, p.y + y, p.z + p.dx * x), q, v3(w, h, length));
+        self.add(shape, material, &m, color);
+    }
+    pub fn add<'a>(&self, shape: &Arc<Geometry>, key: Mat, matrix: &Matrix4, color: impl Into<Shade<'a>>) {
+        // Narrow tunnel columns and fence posts share the original finish.
+        // Split the pier batch before looking up the instanced mesh.
+        let e = &matrix.elements;
+        let pier = key == Mat::COLUMN && self.course.line.code.starts_with('K') && js::hypot(&e[..3]) >= 0.8;
+        let key = if pier { Mat::SEOUL_PIER } else { key };
+        let instance = Instance::new(matrix, Color::of(color).to_array());
+        let mut list = self.collections.borrow_mut();
+        let at = *self.index.borrow_mut().entry((Arc::as_ptr(shape) as usize, key)).or_insert_with(|| {
+            list.push(Collection { shape: shape.clone(), material: key, instances: vec![] });
+            list.len() - 1
+        });
+        list[at].instances.push(instance);
+    }
+    /// `box(key, d, x, y, w, h, l, c)`. Pass `WHITE` for the default colour.
+    pub fn box_<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>) {
+        self.box_r(key, d, x, y, w, h, l, c, 0., 0., 0.);
+    }
+    /// `box` with the angles `ry, rx, rz`.
+    pub fn box_r<'a>(
+        &self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, ry: f64, rx: f64, rz: f64,
+    ) {
+        self.place_r(&UNITS.unit_box, key, d, x, y, w, h, l, c, ry, rx, rz);
+        if let Some(list) = &mut *self.boxes.borrow_mut() {
+            list.push(BoxCall { key, d, x, y, w, h, l, ry, rx, rz });
+        }
+    }
+    /// World coordinates, turned by `yaw` about the vertical.
+    pub fn block<'a>(
+        &self, key: Mat, x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, yaw: f64,
+    ) {
+        // The shared helper object of the web keeps the order of `place`.
+        let q = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, 0., Order::YXZ));
+        self.add(&UNITS.unit_box, key, Matrix4::new().compose(v3(x, y, z), q, v3(w, h, l)), c);
+    }
+    pub fn pole<'a>(&self, key: Mat, d: f64, x: f64, y: f64, r: f64, h: f64, c: impl Into<Shade<'a>>) {
+        self.place(if r > 0.16 { &UNITS.pillar } else { &UNITS.tube }, key, d, x, y, r * 2., h, r * 2., c);
+    }
+    pub fn face<'a>(
+        &self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>, rx: f64,
+    ) {
+        self.place_r(&UNITS.plane, key, d, x, y, w, h, 1., c, yaw, rx, 0.);
+    }
+    /// Round when `width` is 0, else a flat bar.
+    pub fn rod<'a>(&self, key: Mat, a: Vector3, b: Vector3, r: f64, color: impl Into<Shade<'a>>, width: f64) {
+        let mut axis = *b.clone().sub(a);
+        let len = axis.length();
+        if len < 0.00001 {
+            return;
+        }
+        let q = *Quaternion::default().set_from_unit_vectors(v3(0., 1., 0.), *axis.normalize());
+        let middle = *a.clone().add(b).multiply_scalar(0.5);
+        let flat = js::truthy(width);
+        let m = *Matrix4::new().compose(middle, q, v3(if flat { width } else { 2. * r }, len, 2. * r));
+        self.add(if flat { &UNITS.unit_box } else { &UNITS.tube }, key, &m, color);
+    }
+    pub fn pipe<'a>(&self, key: Mat, start: f64, end: f64, x: f64, y: f64, r: f64, color: impl Into<Shade<'a>>) {
+        self.rod(key, self.coord(start, x, y), self.coord(end, x, y), r, color, 0.);
+    }
+    /// World-space corners in perimeter order, with U along AB and V along AD.
+    pub fn quad<'a>(&self, key: Mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: impl Into<Shade<'a>>, tile: f64) {
+        let rgb = Color::of(color);
+        let u = a.distance_to(b) / tile;
+        let v = a.distance_to(d) / tile;
+        self.mesh(key, |g| {
+            let i = g.vertices.len() as u32;
+            for (p, uv) in [(a, [0., 0.]), (b, [u, 0.]), (c, [u, v]), (d, [0., v])] {
+                g.vertices.push(Vertex::at([p.x, p.y, p.z], uv).with_color(rgb.to_array()));
+            }
+            g.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
+        });
+    }
+    /// The mesh of a material, in the order of the first use.
+    fn mesh(&self, key: Mat, change: impl FnOnce(&mut Geometry)) {
+        let mut meshes = self.meshes.borrow_mut();
+        let at = meshes.iter().position(|m| m.0 == key).unwrap_or_else(|| {
+            meshes.push((key, Geometry { has: Has { normal: true, uv: true, color: true }, ..Geometry::default() }));
+            meshes.len() - 1
+        });
+        change(&mut meshes[at].1);
+    }
+    /// Sweep a profile through a curve. UVs in metres keep texture detail
+    /// constant. Web defaults: white, tile 1, step 3.2.
+    pub fn sweep<'a>(&self, key: Mat, a: f64, b: f64, points: &[ProfilePoint], color: impl Into<Shade<'a>>, tile: f64, step: f64) {
+        self.sweep_with(key, a, b, points, color, tile, step, Sweep::default());
+    }
+    pub fn sweep_with<'a>(
+        &self, key: Mat, a: f64, b: f64, points: &[ProfilePoint], color: impl Into<Shade<'a>>, tile: f64, step: f64, o: Sweep,
+    ) {
+        if b <= a + 0.0001 {
+            return;
+        }
+        // The order of the meshes follows the first call for a key.
+        self.mesh(key, |_| ());
+        let rgb = Color::of(color);
+        let parts = ((b - a) / step).ceil();
+        let span = points.len();
+        let mut diffs = vec![0.; span];
+        for j in 1..span {
+            diffs[j] = diffs[j - 1] + js::hypot(&[points[j][0] - points[j - 1][0], points[j][1] - points[j - 1][1]]);
+        }
+        let rings = parts as usize + 1;
+        let mut out = Vec::with_capacity(rings * span);
+        for i in 0..rings {
+            let d = a + (b - a) * i as f64 / parts;
+            let p = self.frame(d);
+            let offset = o.shift.map_or(0., |f| f(d));
+            let width = o.stretch.map_or(1., |f| f(d));
+            let (sine, cosine) = if o.banked { (js::sin(p.roll), js::cos(p.roll)) } else { (0., 1.) };
+            for j in 0..span {
+                let [xx, h, k] = points[j];
+                let y = o.height.map_or(h, |f| f(d, xx, h));
+                let sign = self.course.layout_sign(d);
+                let x = (xx * width * cosine + offset) * sign - y * sine;
+                let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
+                let at = [p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x];
+                let uv = [diffs[j] / tile, (d - o.uv_origin) / tile];
+                out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
+            }
+        }
+        self.mesh(key, |g| {
+            let first = g.vertices.len();
+            g.vertices.append(&mut out);
+            // Vertical winding also works for the inside of arches with DoubleSide.
+            for i in 1..rings {
+                for j in 1..span {
+                    let index = first + i * span + j;
+                    let quad = [index - span - 1, index - span, index, index - span - 1, index, index - 1];
+                    g.indices.extend(quad.map(|v| v as u32));
+                }
+            }
+        });
+    }
+    /// Add a finished draw, such as `group.add(mesh)` of the web. For one
+    /// the web adds after `finish`, push it to the returned model.
+    pub fn push(&self, draw: Draw) {
+        self.model.borrow_mut().push(draw);
+    }
+    /// Parts seen only within a distance of a point (`LOD`).
+    pub fn push_within(&self, mut draw: Draw, range: Range) {
+        draw.range = Some(range);
+        self.push(draw);
+    }
+    /// `b.group.add(other.finish().group)`.
+    pub fn append(&self, other: Model) {
+        self.model.borrow_mut().append(0, other);
+    }
+    /// The buffers for the renderer. Shadows follow the web rules.
+    pub fn finish(self) -> Model {
+        let mut out = self.model.into_inner();
+        for c in self.collections.into_inner() {
+            let material = self.kit.material(c.material);
+            let mut draw = Draw::instanced(&c.shape, c.material, c.instances);
+            draw.receive_shadow = material.lighting == crate::material::Lighting::Standard;
+            draw.cast_shadow = draw.receive_shadow && !material.transparent;
+            out.push(draw);
+        }
+        for (key, g) in self.meshes.into_inner() {
+            self.kit.vertex_material(key);
+            let mut draw = Draw::new(g.compute_vertex_normals().bound(), key);
+            draw.vertex_colors = true;
+            draw.receive_shadow = true;
+            out.push(draw);
+        }
+        out.signs.extend(self.signs.into_inner());
+        out
+    }
+}
+/// `Batch.slide`: translate all of a gate's leaves along their local Z axes.
+/// `moved` is the distance of the previous call.
+pub fn slide(instances: &mut [Instance], moved: &mut f64, distance: f64) -> bool {
+    let delta = distance - *moved;
+    if delta.abs() < 0.00001 {
+        return false;
+    }
+    *moved = distance;
+    for i in instances {
+        let z = i.columns[2].map(|v| v as f64);
+        let k = delta / js::hypot(&[z[0], z[2]]);
+        for axis in [0, 2] {
+            i.columns[3][axis] = (i.columns[3][axis] as f64 - k * z[axis]) as f32;
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{check, course, model};
+
+    #[test]
+    fn same_as_web() {
+        let kit = Surfaces::open();
+        let octahedron = Arc::new(OctahedronGeometry(0.4, 0));
+        check("scene/geometry", |_, input| {
+            let at = input["at"].num();
+            let b = Batch::new(&course(input), &kit, "");
+            let r = random(91.);
+            for i in 0..60 {
+                let i = i as f64;
+                let d = at + i * 1.7;
+                let x = (r.next() - 0.5) * 12.;
+                let y = r.next() * 5.;
+                let w = 0.2 + r.next();
+                let (ry, rx, rz) = (r.next(), r.next() * 0.3, -r.next() * 0.2);
+                b.box_r(Mat::STEEL, d, x, y, w, 0.3, 1.1, 0x8899aa, ry, rx, rz);
+                b.pole(Mat::PAINT, d, x, y, 0.05 + r.next() * 0.3, 2.2, "#c84");
+                b.face(Mat::LIGHT, d, x, y, 1., 2., 0.7, WHITE, 0.2);
+                let w = 0.1 + r.next();
+                let c = tint(0xffffff, r.next());
+                b.block(Mat::COLUMN, i, y, -i, w, 3., 0.2, c, r.next());
+                b.rod(Mat::CHROME, b.coord(d, x, y), b.coord(d + 2., -x, y + 1.), 0.04, 0x112233, 0.);
+                b.rod(Mat::BASE, b.coord(d, x, 0.), b.coord(d, x, 3.), 0.05, 0xffffff, 0.3);
+                b.pipe(Mat::RUBBER, d, d + 3., x, y, 0.02, WHITE);
+                b.place(&octahedron, Mat::GRANITE, d, x, y, 1., 2., 3., rgb(0.1, 0.2, 0.3));
+                let q = |d, y| b.coord(d, 0., y);
+                b.quad(Mat::TILE, q(d, 0.), q(d + 1., 0.), q(d + 1., 1.), q(d, 1.), 0xddeeff, 1.27);
+            }
+            let profile = [P(-2., 0.), P3(-1., 0.4, 0.6), P3(1., 0.4, 0.8), P3(2., 0., 1.1)];
+            b.sweep(Mat::CEMENT, at, at + 97., &profile, WHITE, 1., 3.2);
+            b.sweep(Mat::CEMENT, at + 97., at + 97.00001, &profile, WHITE, 1., 3.2);
+            let options = Sweep {
+                shift: Some(&|d| js::sin(d * 0.02)),
+                lum: Some(&|_, x, y| 1. - 0.01 * x.abs() - 0.02 * y),
+                banked: true,
+                stretch: Some(&|d| 1. + 0.001 * d),
+                uv_origin: at,
+                height: Some(&|d, x, y| y + 0.1 * js::cos(x + d)),
+            };
+            b.sweep_with(Mat::RAIL_WEB, at, at + 60., &profile, 0x8a7766, 2.6, 1.5, options);
+            model(&b.finish(), &kit)
+        });
+    }
+
+    /// `cargo test -p seoul-port --release -- --ignored --nocapture cost`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_a_chunk() {
+        let web = crate::oracle::web("scene/geometry");
+        let course = course(&web["straight"]["input"]);
+        let kit = Surfaces::open();
+        let profile: Vec<_> = (0..12).map(|i| P(i as f64 * 0.3, (i % 3) as f64 * 0.1)).collect();
+        let mut times = vec![];
+        let (mut instances, mut vertices) = (0, 0);
+        for round in 0..60 {
+            let at = 900. + round as f64 * 60.;
+            let start = std::time::Instant::now();
+            let b = Batch::new(&course, &kit, "");
+            // About what a chunk of open track holds: sleepers, fastenings,
+            // posts and a dozen swept surfaces.
+            for i in 0..5000 {
+                let d = at + (i / 50) as f64 * 0.6;
+                let key = [Mat::STEEL, Mat::BASE, Mat::RUBBER, Mat::SLEEPER][i % 4];
+                b.box_(key, d, (i % 50) as f64 * 0.1, 0.1, 0.1, 0.2, 0.3, 0x8899aa);
+            }
+            for key in [Mat::CEMENT, Mat::STONE, Mat::BED, Mat::TILE] {
+                for _ in 0..3 {
+                    b.sweep(key, at, at + 60., &profile, WHITE, 1., 3.2);
+                }
+            }
+            let model = b.finish();
+            times.push(start.elapsed().as_secs_f64() * 1000.);
+            instances = model.draws.iter().map(|d| d.instances.len()).sum();
+            vertices = model.draws.iter().filter(|d| d.instances.is_empty()).map(|d| if let crate::model::Shape::Standard(g) = &d.shape { g.vertices.len() } else { 0 }).sum();
+        }
+        times.sort_by(f64::total_cmp);
+        println!("{instances} instances, {vertices} vertices: median {:.2} ms, worst {:.2} ms", times[30], times[59]);
+    }
+}
