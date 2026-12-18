@@ -13,6 +13,8 @@ mod matrix;
 mod quaternion;
 mod shapes;
 mod solids;
+#[cfg(test)]
+mod tests;
 mod vector;
 
 pub use color::*;

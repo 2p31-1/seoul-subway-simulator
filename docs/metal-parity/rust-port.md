@@ -15,7 +15,7 @@
 
 Node 26은 V8 14.6의 fdlibm을, Chrome 158은 V8 15.8의 LLVM libc를 쓴다. 그래서 같은 입력에도 끝자리가 다르다. 20만 표본에서 `sin` 3.3%, `atan2` 17%, `exp` 7.9%가 달랐고 `pow`와 `hypot`은 같았다. 웹 화면은 Chrome이 그리므로 Chrome의 값을 따른다.
 
-`seoul-math` 크레이트를 Chrome 158에서 기록한 값과 함수마다 100만 표본씩 비교했다. `atan`을 뺀 20개 함수는 모두 같다. `atan`은 0.55%가 1 ulp 다르다. Chrome의 `atan`이 정확 반올림이 아니기 때문이며 LLVM의 식을 옮기는 중이다.
+`seoul-math` 크레이트를 Chrome 158에서 기록한 값과 함수마다 100만 표본씩 비교해 21개 함수가 모두 같다. LLVM의 함수는 대부분 정확 반올림이라 같은 성질의 `pxfm` 크레이트를 쓰고, 그렇지 않은 `atan`만 LLVM의 식을 옮겼다. 오라클은 이 크레이트를 WebAssembly로 빌드해 Node의 `Math.*`를 바꾼다. `tanh`만은 WebAssembly에서 0.3%가 1 ulp 다르며, 장면 코드는 쓰지 않고 환승곡만 쓴다.
 
 ```sh
 node scripts/port/math-truth.mjs /tmp/truth          # Chrome의 값을 기록
@@ -39,8 +39,10 @@ PORT_MATH_TRUTH=/tmp/truth cargo test -p seoul-math --release -- --nocapture
 웹 모듈 하나가 Rust 파일 하나다. `src/scene/koreanSigns.ts`는 `port/scene/korean_signs.rs`다. 모든 모듈의 파일과 `mod` 선언은 이미 있으니 담당자는 자기 파일만 바꾼다. 다른 모듈이 부르는 함수는 본문이 `todo!()`여도 서명을 먼저 커밋한다. **공용 브랜치에는 빌드되는 모듈만 올린다.**
 
 ```sh
-CARGO_TARGET_DIR=<공용 폴더> cargo check -p seoul-port      # native/metal에서
+CARGO_TARGET_DIR=<작업 폴더마다 다른 폴더> cargo test -p seoul-port      # native/metal에서
 ```
+
+여러 작업 폴더가 빌드 폴더를 함께 쓰면 안 된다. 상대 경로가 같은 크레이트를 같은 것으로 보아, 소스에 오류가 있어도 다른 폴더의 결과로 통과한다.
 
 ## 쓰는 법
 
@@ -77,6 +79,40 @@ b.append(model)  b.own_sign(key)  b.finish() -> Model
 - **차량**은 `CoachVertex`를 쓰고 `Shape::Coach`로 넘긴다.
 - **노선에 딸린 계산 결과**(`WeakMap<Course, …>`)는 `course.memo.get(|| MyCache(..))`다. 반복문 앞에서 한 번만 얻는다. `kit.memo`도 있다.
 - **캔버스.** `seoul-canvas` 크레이트가 CoreGraphics로 바로 그린다. `canvas.rs`는 그때까지의 빈자리다.
+
+## 대조 시험
+
+`scripts/port/cases/<모듈>.mjs`가 웹 모듈을 실행해 사례마다 `{input, output}`을 내고, 모듈의 Rust 시험이 같은 입력으로 만든 값과 비트를 비교한다.
+
+```js
+// scripts/port/cases/scene/turnout.mjs
+import {platformReach} from '../../../../src/scene/turnout.ts'
+import {trip,surfaces} from '../../fixture.mjs'
+export default {
+  reach:async()=>{const {course,input}=await trip('K3','옥수',1);return {input:{...input,d:900},output:platformReach(course,900)}}
+}
+```
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{check, course, model};
+    #[test]
+    fn same_as_web() {
+        check("scene/turnout", |case, input| match case {
+            "reach" => platform_reach(&course(input), input["d"].num()).into(),
+            _ => panic!("{case}"),
+        });
+    }
+}
+```
+
+- `trip(계통, 출발역 이름이나 번호, 방향)`이 노선을, `surfaces()`가 `load`까지 마친 재질표를 준다. Rust에서는 `oracle::course(input)`과 `Surfaces::open()`이다. 시각표(`track.service`)는 아직 옮기지 않는다.
+- `Batch.finish().group`처럼 three.js 물체를 돌려주면 그리기 목록으로 바뀐다. Rust에서는 `model(&b.finish(), &kit)`이다.
+- 실패하면 처음 다른 값과 다른 개수를 보여 준다. 0과 -0도 다른 값으로 본다.
+
+현재 통과한 대조: `geom`(수학, 곡선, 도형), `course`(14개 노선), `scene/geometry`(Batch, 4개 구간), `scene/materials`(재질 33종과 정점색 사본, 시간대 판정).
 
 ## 담당
 
