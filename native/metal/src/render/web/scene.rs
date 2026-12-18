@@ -19,10 +19,12 @@ use std::{
 };
 use wgpu::{self as g, util::DeviceExt};
 
+/// 엮은 정점 버퍼 안의 속성 하나. 인스턴스별 속성은 따로 버퍼를 둔다.
 struct Stream {
-    buffer: g::Buffer,
+    own: Option<g::Buffer>,
+    offset: u32,
+    stride: u32,
     components: u32,
-    instanced: bool,
 }
 
 struct MorphTable {
@@ -34,6 +36,8 @@ struct MorphTable {
 }
 
 struct Geometry {
+    /// 정점별 속성을 한 버퍼에 엮는다. 그리기마다 버퍼를 한 번만 건다.
+    woven: g::Buffer,
     streams: HashMap<String, Stream>,
     index: Option<(g::Buffer, u32)>,
     vertices: u32,
@@ -540,16 +544,33 @@ impl Renderer {
 
     fn load_geometry(&self, record: &scn::Geometry, blob: &[u8]) -> Result<Geometry, String> {
         let mut streams = HashMap::new();
-        for (name, a) in &record.attributes {
+        let count = record.attributes.get("position").map_or(0, |a| a.count);
+        let (each, plain): (Vec<_>, Vec<_>) = record.attributes.iter().partition(|(_, a)| a.instanced.is_some());
+        let stride: usize = plain.iter().map(|(_, a)| a.size).sum();
+        let mut woven = vec![0f32; stride * count];
+        let mut at = 0;
+        for (name, a) in plain {
             let data = a.floats(blob)?;
-            streams.insert(
-                name.clone(),
-                Stream {
-                    buffer: self.vertex_buffer(&data),
-                    components: a.size as u32,
-                    instanced: a.instanced.is_some(),
-                },
-            );
+            for (vertex, value) in woven.chunks_exact_mut(stride).zip(data.chunks_exact(a.size)) {
+                vertex[at..at + a.size].copy_from_slice(value);
+            }
+            let stream = Stream {
+                own: None,
+                offset: at as u32 * 4,
+                stride: stride as u32 * 4,
+                components: a.size as u32,
+            };
+            streams.insert(name.clone(), stream);
+            at += a.size;
+        }
+        for (name, a) in each {
+            let stream = Stream {
+                own: Some(self.vertex_buffer(&a.floats(blob)?)),
+                offset: 0,
+                stride: a.size as u32 * 4,
+                components: a.size as u32,
+            };
+            streams.insert(name.clone(), stream);
         }
         let index = record
             .index
@@ -571,6 +592,7 @@ impl Renderer {
             .transpose()?
             .flatten();
         Ok(Geometry {
+            woven: self.vertex_buffer(&woven),
             streams,
             index,
             vertices: record.attributes.get("position").map_or(0, |a| a.count as u32),
@@ -1128,25 +1150,29 @@ impl Renderer {
                     stride: 64,
                     offset: 0,
                     instanced: true,
+                    shared: false,
                 },
                 "instanceColor" if instances.is_some_and(|i| i.color.is_some()) => Input {
                     components: 3,
                     stride: 12,
                     offset: 0,
                     instanced: true,
+                    shared: false,
                 },
                 name => match geometry.streams.get(name) {
                     Some(s) => Input {
                         components: s.components,
-                        stride: s.components * 4,
-                        offset: 0,
-                        instanced: s.instanced || d.kind == "points",
+                        stride: s.stride,
+                        offset: s.offset,
+                        instanced: s.own.is_some() || d.kind == "points",
+                        shared: s.own.is_none(),
                     },
                     None => Input {
                         components: 4,
                         stride: 0,
                         offset: 0,
                         instanced: false,
+                        shared: false,
                     },
                 },
             })
@@ -1426,36 +1452,52 @@ impl Renderer {
 
     fn encode(&self, pass: &mut g::RenderPass, items: &[Item]) {
         let mut pipeline = usize::MAX;
+        // 직전 그리기와 같은 바인딩은 다시 걸지 않는다.
+        let mut bound: [Option<(usize, u64, u32)>; 3] = [None; 3];
+        let mut buffers: Vec<&g::Buffer> = vec![];
+        let mut index: Option<&g::Buffer> = None;
         for item in items {
             if item.pipeline != pipeline {
                 pipeline = item.pipeline;
                 pass.set_pipeline(self.gpu.ready(pipeline));
             }
             let program = &self.gpu.shaders[item.shader].program;
-            for k in 0..3u8 {
-                let group = &self.binds[&(item.shader, k, item.keys[k as usize])];
-                let used = program.blocks[k as usize].size > 0;
-                let offset = [item.offsets[k as usize]];
+            for k in 0..3usize {
+                let now = (item.shader, item.keys[k], item.offsets[k]);
+                if bound[k] == Some(now) {
+                    continue;
+                }
+                bound[k] = Some(now);
+                let group = &self.binds[&(item.shader, k as u8, item.keys[k])];
+                let used = program.blocks[k].size > 0;
+                let offset = [item.offsets[k]];
                 pass.set_bind_group(k as u32, group, if used { &offset } else { &[] });
             }
             let geometry = &self.geometry[&item.geometry];
             let instances = item.instances.map(|i| &self.instances[&i]);
-            for (slot, a) in program.attributes.iter().enumerate() {
-                let buffer = match (a.name.as_str(), instances) {
+            for (slot, name) in self.gpu.shaders[item.shader].slots(&self.gpu.inputs[pipeline]) {
+                let buffer = match (name, instances) {
                     ("instanceMatrix", Some(i)) => &i.matrix,
                     ("instanceColor", Some(Instances { color: Some(c), .. })) => c,
-                    (name, _) => geometry
-                        .streams
-                        .get(name)
-                        .map_or(&self.blank.vertices, |s| &s.buffer),
+                    (name, _) => match geometry.streams.get(name) {
+                        Some(s) => s.own.as_ref().unwrap_or(&geometry.woven),
+                        None => &self.blank.vertices,
+                    },
                 };
-                pass.set_vertex_buffer(slot as u32, buffer.slice(..));
+                if buffers.get(slot) != Some(&buffer) {
+                    pass.set_vertex_buffer(slot as u32, buffer.slice(..));
+                    buffers.resize(buffers.len().max(slot + 1), &self.blank.vertices);
+                    buffers[slot] = buffer;
+                }
             }
             let (a, b) = item.range;
             if program.points {
                 pass.draw(0..6, a..b);
-            } else if let Some((index, _)) = &geometry.index {
-                pass.set_index_buffer(index.slice(..), g::IndexFormat::Uint32);
+            } else if let Some((buffer, _)) = &geometry.index {
+                if index != Some(buffer) {
+                    pass.set_index_buffer(buffer.slice(..), g::IndexFormat::Uint32);
+                    index = Some(buffer);
+                }
                 pass.draw_indexed(a..b, 0, 0..item.copies);
             } else {
                 pass.draw(a..b, 0..item.copies);
@@ -1599,6 +1641,7 @@ impl Renderer {
                 stride: 20,
                 offset: 0,
                 instanced: false,
+                shared: false,
             })
             .collect();
         let pipeline = self.gpu.pipeline(State {

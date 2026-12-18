@@ -153,6 +153,21 @@ impl Shader {
         }
     }
 
+    /// 정점 버퍼 자리와 그 자리를 대표하는 속성 이름.
+    ///
+    /// 간격이 같고 정점별인 속성은 엮은 버퍼 하나를 함께 쓴다.
+    pub fn slots<'a>(&'a self, inputs: &'a [Input]) -> impl Iterator<Item = (usize, &'a str)> {
+        let names = self.program.attributes.iter().map(|a| a.name.as_str());
+        let owners = places(inputs);
+        let mut next = 0;
+        names.zip(owners).filter_map(move |(name, place)| {
+            (place == next).then(|| {
+                next += 1;
+                (place, name)
+            })
+        })
+    }
+
     pub fn block(&self, group: usize, values: &dyn Fn(&str) -> Option<Vec<f64>>) -> Vec<u8> {
         let block = &self.program.blocks[group];
         let mut out = vec![0; block.size as usize];
@@ -210,6 +225,28 @@ pub struct Input {
     pub stride: u32,
     pub offset: u32,
     pub instanced: bool,
+    /// 지오메트리의 엮은 버퍼에서 읽는다.
+    pub shared: bool,
+}
+
+/// 속성마다 읽을 버퍼의 자리. 엮은 속성은 첫 속성의 자리를 나눠 쓴다.
+fn places(inputs: &[Input]) -> Vec<usize> {
+    let (mut woven, mut next) = (None, 0);
+    inputs
+        .iter()
+        .map(|i| {
+            if i.shared
+                && let Some(at) = woven
+            {
+                return at;
+            }
+            if i.shared {
+                woven = Some(next);
+            }
+            next += 1;
+            next - 1
+        })
+        .collect()
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -239,6 +276,8 @@ pub struct Gpu {
     variants: HashMap<(Params, u64), usize>,
     pipelines: Vec<Option<g::RenderPipeline>>,
     states: HashMap<State, usize>,
+    /// 파이프라인마다 정점 입력의 배치.
+    pub inputs: Vec<Vec<Input>>,
     /// 번호만 정해 두고 아직 만들지 않은 파이프라인.
     pending: Vec<(usize, State)>,
     /// 셰이더 번역과 파이프라인 생성에 쓴 시간. 첫 화면을 늦추는 원인을 잰다.
@@ -309,6 +348,7 @@ impl Gpu {
             variants: HashMap::new(),
             pipelines: vec![],
             states: HashMap::new(),
+            inputs: vec![],
             pending: vec![],
             translating: Default::default(),
             compiling: Default::default(),
@@ -352,6 +392,7 @@ impl Gpu {
     pub fn pipeline(&mut self, state: State) -> usize {
         *self.states.entry(state).or_insert_with_key(|state| {
             self.pipelines.push(None);
+            self.inputs.push(state.inputs.clone());
             self.pending.push((self.pipelines.len() - 1, state.clone()));
             self.pipelines.len() - 1
         })
@@ -393,28 +434,27 @@ impl Gpu {
 
     fn build(&self, state: &State) -> g::RenderPipeline {
         let shader = &self.shaders[state.shader];
-        let mut attributes: Vec<Vec<g::VertexAttribute>> = vec![];
-        for (a, input) in shader.program.attributes.iter().zip(&state.inputs) {
+        let mut attributes: Vec<(Input, Vec<g::VertexAttribute>)> = vec![];
+        let places = places(&state.inputs);
+        for ((a, input), place) in shader.program.attributes.iter().zip(&state.inputs).zip(places) {
             let format = match input.components {
                 1 => g::VertexFormat::Float32,
                 2 => g::VertexFormat::Float32x2,
                 3 => g::VertexFormat::Float32x3,
                 _ => g::VertexFormat::Float32x4,
             };
-            attributes.push(
-                (0..a.columns)
-                    .map(|c| g::VertexAttribute {
-                        format,
-                        offset: (input.offset + c * 16) as u64,
-                        shader_location: a.location + c,
-                    })
-                    .collect(),
-            );
+            if place == attributes.len() {
+                attributes.push((*input, vec![]));
+            }
+            attributes[place].1.extend((0..a.columns).map(|c| g::VertexAttribute {
+                format,
+                offset: (input.offset + c * 16) as u64,
+                shader_location: a.location + c,
+            }));
         }
         let buffers: Vec<_> = attributes
             .iter()
-            .zip(&state.inputs)
-            .map(|(attributes, input)| {
+            .map(|(input, attributes)| {
                 Some(g::VertexBufferLayout {
                     array_stride: input.stride as u64,
                     step_mode: if input.instanced {
@@ -483,9 +523,9 @@ impl Gpu {
                 stride: 20,
                 offset: if a.name == "uv" { 12 } else { 0 },
                 instanced: false,
+                shared: true,
             })
             .collect::<Vec<_>>();
-        let slots = inputs.len() as u32;
         let pipeline = self.pipeline(State {
             shader: fill.shader,
             inputs,
@@ -545,9 +585,7 @@ impl Gpu {
             Shape::Quad => (&self.quad, 3),
             Shape::Cube => (&self.cube, 36),
         };
-        for slot in 0..slots {
-            pass.set_vertex_buffer(slot, buffer.slice(..));
-        }
+        pass.set_vertex_buffer(0, buffer.slice(..));
         pass.draw(0..count, 0..1);
     }
 }
@@ -555,6 +593,19 @@ impl Gpu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn woven_attributes_share_one_buffer() {
+        let input = |shared| Input {
+            components: 3,
+            stride: 32,
+            offset: 0,
+            instanced: !shared,
+            shared,
+        };
+        assert_eq!(places(&[input(true), input(false), input(true), input(false)]), [0, 1, 0, 2]);
+        assert_eq!(places(&[input(false), input(true), input(true)]), [0, 1, 1]);
+    }
 
     #[test]
     fn matrices_and_arrays_use_their_strides() {
