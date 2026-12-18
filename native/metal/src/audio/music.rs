@@ -1,5 +1,5 @@
-//! One transfer cue beside the train, like an AudioBufferSourceNode with its
-//! gain node.
+//! One transfer cue or spoken line beside the train, like an
+//! AudioBufferSourceNode with its gain node.
 use super::RATE;
 use std::sync::Arc;
 
@@ -71,4 +71,35 @@ impl Player {
         }
         true
     }
+}
+
+/// Mono samples at `hz` converted to both channels of the output rate. Voices
+/// come at 22 kHz, where the linear steps of Player would be audible.
+pub(super) fn resample(x: &[f32], hz: f64) -> [Vec<f32>; 2] {
+    const HALF: isize = 16;
+    let step = hz / f64::from(RATE);
+    let cutoff = step.recip().min(1.);
+    let frames = (x.len() as f64 / step) as usize;
+    let out: Vec<f32> = (0..frames)
+        .map(|i| {
+            let at = i as f64 * step;
+            let first = at.floor() as isize - HALF + 1;
+            let mut sum = 0.;
+            for k in first..first + 2 * HALF {
+                let Some(&v) = usize::try_from(k).ok().and_then(|k| x.get(k)) else {
+                    continue;
+                };
+                let t = (at - k as f64) * std::f64::consts::PI;
+                let sinc = if t.abs() < 1e-9 {
+                    1.
+                } else {
+                    (t * cutoff).sin() / (t * cutoff)
+                };
+                let window = 0.5 + 0.5 * (t / HALF as f64).cos();
+                sum += f64::from(v) * cutoff * sinc * window;
+            }
+            sum as f32
+        })
+        .collect();
+    [out.clone(), out]
 }

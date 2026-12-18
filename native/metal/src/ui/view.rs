@@ -294,6 +294,21 @@ impl View {
             }
         }
     }
+    /// Share of the window in which the scene can be seen, by the rules of
+    /// scripts/seoul/check-immersion.mjs: the mean transparency, with every
+    /// frosted box counted as covered.
+    pub fn visible_share(&mut self) -> f64 {
+        self.paint();
+        let (w, h) = (self.surface.width, self.surface.height);
+        let mut alpha: Vec<u8> = self.surface.pixels().iter().skip(3).step_by(4).copied().collect();
+        for g in &self.painter.glass {
+            let [x, y, gw, gh] = g.rect.map(|v| v.round().max(0.) as usize);
+            for row in y.min(h)..(y + gh).min(h) {
+                alpha[row * w + x.min(w)..row * w + (x + gw).min(w)].fill(255);
+            }
+        }
+        1. - alpha.iter().map(|&a| f64::from(a)).sum::<f64>() / (w * h) as f64 / 255.
+    }
     /// Topmost element at a position in CSS pixels.
     pub fn hit(&mut self, x: f32, y: f32) -> Option<Id> {
         self.paint();

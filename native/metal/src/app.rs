@@ -672,6 +672,7 @@ impl ApplicationHandler for App {
                 renderer.resize(size.width, size.height, scale_factor);
                 g.page_resize(size, scale_factor);
             }
+            WindowEvent::Occluded(hidden) => g.page_visible(!hidden),
             WindowEvent::Focused(true) => self.focused = true,
             WindowEvent::Focused(false) => {
                 g.reset_keys();
@@ -710,7 +711,8 @@ impl ApplicationHandler for App {
                     g.drive.clock_step(elapsed - dt);
                 }
                 g.tick(dt);
-                if self.frame_run.is_none() && !g.startup {
+                // With a page, trip.rs plays what the web game sends.
+                if self.frame_run.is_none() && !g.startup && g.link.is_none() {
                     let traction = (g.key, g.sampled_traction, g.drive.muted);
                     if self.last_traction != Some(traction) {
                         self.last_traction = Some(traction);

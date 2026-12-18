@@ -1,5 +1,5 @@
 //! Everything the output queue plays: the train mixer, the optional local
-//! motor layer and a transfer cue. Independent of any output device.
+//! motor layer, a transfer cue and the PA voice. Independent of any device.
 use super::{
     RATE, local,
     music::{Player, Tune},
@@ -18,6 +18,11 @@ pub(super) enum Command {
     Music(Tune),
     MusicVolume(u64, f32, f32),
     MusicStop(u64, f32),
+    /// A spoken line, replacing the previous one.
+    Speech(Tune),
+    Silence(u64),
+    /// Stand still, silently, until released.
+    Hold(bool),
 }
 
 /// What the audio thread no longer needs. The app thread frees it.
@@ -32,6 +37,13 @@ pub(super) struct Engine {
     mixer: Option<Box<Mixer>>,
     /// The current transfer cue and the previous one while it fades.
     music: [Option<Player>; 2],
+    /// The current line and the previous one while it fades.
+    speech: [Option<Player>; 2],
+    /// Lines which began (true) or ended.
+    pub spoken: Vec<(u64, bool)>,
+    held: bool,
+    /// Level lost to a hold, 0 to 1.
+    hush: f32,
     doors: Option<(bool, f64)>,
     layer: (u8, bool),
     layer_mix: f32,
@@ -49,11 +61,22 @@ pub(super) fn door_travel(opening: bool, t: f64) -> f64 {
     }
 }
 
+/// Start a tune while the one before fades. Returns what was still fading.
+fn replace(slots: &mut [Option<Player>; 2], tune: Tune) -> Option<Retired> {
+    let previous = slots[0].replace(Player::new(tune));
+    let old = std::mem::replace(&mut slots[1], previous);
+    if let Some(previous) = &mut slots[1] {
+        previous.stop(0.018);
+    }
+    old.map(Retired::Player)
+}
+
 impl Engine {
     pub(super) fn new() -> Self {
         Self {
             // Enough for the callback never to allocate in practice.
             retired: Vec::with_capacity(16),
+            spoken: Vec::with_capacity(16),
             ..Self::default()
         }
     }
@@ -77,14 +100,7 @@ impl Engine {
             }
             Command::Doors(opening, at) => self.doors = Some((opening, at)),
             Command::Layer(fleet, on) => self.layer = (fleet, on),
-            Command::Music(tune) => {
-                let previous = self.music[0].replace(Player::new(tune));
-                let old = std::mem::replace(&mut self.music[1], previous);
-                self.retired.extend(old.map(Retired::Player));
-                if let Some(previous) = &mut self.music[1] {
-                    previous.stop(0.018);
-                }
-            }
+            Command::Music(tune) => self.retired.extend(replace(&mut self.music, tune)),
             Command::MusicVolume(id, volume, seconds) => {
                 if let Some(p) = self.music[0].as_mut().filter(|p| p.id() == id) {
                     p.set_volume(volume, seconds);
@@ -95,6 +111,16 @@ impl Engine {
                     p.stop(seconds);
                 }
             }
+            Command::Speech(line) => {
+                self.spoken.push((line.id, true));
+                self.retired.extend(replace(&mut self.speech, line));
+            }
+            Command::Silence(id) => {
+                if let Some(p) = self.speech[0].as_mut().filter(|p| p.id() == id) {
+                    p.stop(0.005);
+                }
+            }
+            Command::Hold(held) => self.held = held,
         }
     }
 
@@ -106,6 +132,10 @@ impl Engine {
             let (left, right) = (&mut left[..n], &mut right[..n]);
             left.fill(0.);
             right.fill(0.);
+            if self.held && self.hush == 1. {
+                out.fill(0.);
+                continue;
+            }
             if let Some(mixer) = &mut self.mixer {
                 if let Some((opening, at)) = self.doors {
                     mixer.set_doors(door_travel(opening, mixer.time() - at));
@@ -118,9 +148,20 @@ impl Engine {
                     self.retired.extend(slot.take().map(Retired::Player));
                 }
             }
+            for slot in &mut self.speech {
+                if slot.as_mut().is_some_and(|p| !p.mix(left, right))
+                    && let Some(line) = slot.take()
+                {
+                    self.spoken.push((line.id(), false));
+                    self.retired.push(Retired::Player(line));
+                }
+            }
             for (pair, (l, r)) in out.chunks_mut(2).zip(left.iter().zip(&*right)) {
-                pair[0] = l.clamp(-1., 1.);
-                pair[1] = r.clamp(-1., 1.);
+                const STEP: f32 = 1. / (0.020 * RATE);
+                let target = f32::from(self.held);
+                self.hush += (target - self.hush).clamp(-STEP, STEP);
+                pair[0] = (l * (1. - self.hush)).clamp(-1., 1.);
+                pair[1] = (r * (1. - self.hush)).clamp(-1., 1.);
             }
         }
     }

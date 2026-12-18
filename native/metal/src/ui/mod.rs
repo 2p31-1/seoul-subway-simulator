@@ -7,6 +7,8 @@ pub mod layout;
 pub mod page;
 pub mod paint;
 pub mod pass;
+#[cfg(all(test, target_os = "macos"))]
+mod reference;
 #[cfg(target_os = "macos")]
 pub mod script;
 pub mod style;
