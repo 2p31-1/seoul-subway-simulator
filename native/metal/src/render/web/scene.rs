@@ -1427,7 +1427,7 @@ impl Renderer {
             let s = sphere.unwrap_or([0.; 4]);
             let z = (*camera * d.world * DVec4::new(s[0], s[1], s[2], 1.)).z;
             let variant = d.instances.is_some();
-            out[m.transparent as usize].push((d.group, d.order, d.material, variant, z, d.object, *id));
+            out[m.transparent as usize].push((d.group, d.order, m.rank, variant, z, d.object, *id));
         }
         let [mut solid, mut clear] = out;
         solid.sort_by(|a, b| {

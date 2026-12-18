@@ -47,6 +47,7 @@ struct Part {
     range: Option<(Range, bool)>,
     shape: usize,
     material: (Mat, bool),
+    depth: Option<(Mat, bool)>,
 }
 
 struct Placement {
@@ -374,6 +375,8 @@ impl Renderer {
     fn load_surface(&mut self, key: (Mat, bool)) -> u32 {
         let kit = self.native.kit.clone().expect("재질표를 먼저 이어야 합니다.");
         let source = if key.1 { kit.vertex_material(key.0) } else { kit.material(key.0) };
+        // 웹 재질의 번호는 모두 이보다 작다.
+        let rank = NATIVE as u64 + kit.made(key.0, key.1);
         let name = program_key(&source);
         let program = if name.is_empty() { None } else { self.native_program(&name) };
         let waiting = program.is_none() && !name.is_empty();
@@ -382,7 +385,7 @@ impl Renderer {
         }
         let (program, defines) = program.map_or((None, BTreeMap::new()), |(id, d)| (Some(id), d));
         let mut textures = vec![];
-        let made = Material::native(&source, program, defines, |t| {
+        let made = Material::native(&source, rank, program, defines, |t| {
             textures.push(t.id);
             self.load_native_texture(t)
         });
@@ -395,6 +398,16 @@ impl Renderer {
         // 새것을 올린 뒤에 놓아야 그대로인 텍스처를 다시 올리지 않는다.
         old.into_iter().for_each(|t| self.release_texture(t));
         id
+    }
+
+    /// 그리기 하나가 쓸 재질의 번호. 처음 쓰면 올린다.
+    fn use_surface(&mut self, key: (Mat, bool)) -> u32 {
+        if !self.native.materials.contains_key(&key) {
+            self.load_surface(key);
+        }
+        let s = self.native.materials.get_mut(&key).unwrap();
+        s.users += 1;
+        s.id
     }
 
     fn drop_surface(&mut self, key: (Mat, bool)) {
@@ -423,7 +436,7 @@ impl Renderer {
                 }
                 let source = if key.1 { kit.vertex_material(mat) } else { kit.material(mat) };
                 let textures = &self.native.textures;
-                let values = Material::native(&source, None, BTreeMap::new(), |t| textures[&t.id].id).values;
+                let values = Material::native(&source, 0, None, BTreeMap::new(), |t| textures[&t.id].id).values;
                 self.set_values(id, values);
             }
         }
@@ -524,11 +537,9 @@ impl SceneSink for Renderer {
                 }
             };
             let material = (d.material, d.vertex_colors);
-            let surface = match self.native.materials.get(&material) {
-                Some(s) => s.id,
-                None => self.load_surface(material),
-            };
-            self.native.materials.get_mut(&material).unwrap().users += 1;
+            let surface = self.use_surface(material);
+            let depth = d.depth.map(|m| (m, false));
+            let shadow = depth.map(|m| self.use_surface(m));
             let id = self.number();
             let count = d.instances.len() as u32;
             // 웹의 모프 물체는 인스턴스마다 다른 자세를 가질 수 있고, 하나뿐이면 유니폼을 쓴다.
@@ -584,7 +595,7 @@ impl SceneSink for Renderer {
                 receive: d.receive_shadow,
                 culled: d.culled,
                 morph: (count == 0 && targets > 0).then(|| d.morph_weights.iter().map(|v| *v as f64).collect()),
-                depth: None,
+                depth: shadow,
             };
             self.draws.insert(id, Arc::new(record));
             placement.parts.push(Part {
@@ -595,6 +606,7 @@ impl SceneSink for Renderer {
                 range: d.range.map(|r| (r, true)),
                 shape: key,
                 material,
+                depth,
             });
         }
         let id = self.number() as u64;
@@ -619,11 +631,14 @@ impl SceneSink for Renderer {
                     self.native.shapes.remove(&p.shape);
                 }
             }
-            if let Some(s) = self.native.materials.get_mut(&p.material) {
+            for key in std::iter::once(p.material).chain(p.depth) {
+                let Some(s) = self.native.materials.get_mut(&key) else {
+                    continue;
+                };
                 s.users -= 1;
                 // 강철처럼 늘 쓰는 재질은 다음 칸이 곧 다시 쓰므로 재질표에 있는 한 남긴다.
-                if s.users == 0 && kit.as_ref().is_none_or(|k| !k.has(p.material.0)) {
-                    self.drop_surface(p.material);
+                if s.users == 0 && kit.as_ref().is_none_or(|k| !k.has(key.0)) {
+                    self.drop_surface(key);
                 }
             }
         }

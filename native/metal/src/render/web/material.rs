@@ -70,6 +70,8 @@ pub struct Structure {
 #[derive(Clone, Debug)]
 pub struct Material {
     pub structure: Structure,
+    /// 불투명 물체는 이 순서로 묶어 그린다. three.js에서 재질이 만들어진 순서다.
+    pub rank: u64,
     /// 유니폼 이름과 값. 맵의 변환 행렬은 텍스처에서 온다.
     pub values: Values,
 }
@@ -257,16 +259,21 @@ impl From<scn::Material> for Material {
             maps: m.maps,
             textures,
         };
-        Self { structure, values }
+        Self { structure, rank: m.id as u64, values }
     }
 }
 
 /// 이식한 재질이 쓰는 셰이더의 이름. 웹 묶음의 `key`와 같다.
 pub fn program_key(m: &port::Material) -> String {
-    match m.program {
+    let name = match m.program {
         Some(p) if m.lighting == port::Lighting::Custom => format!("shader:{}", p.0),
         Some(p) => p.0.into(),
         None => String::new(),
+    };
+    // weather.ts가 앞선 이름 뒤에 덧붙인다.
+    match m.weather {
+        Some(weight) => format!("{name}-weather-{weight}"),
+        None => name,
     }
 }
 
@@ -274,6 +281,7 @@ impl Material {
     /// 이식한 장면의 재질. `find`는 텍스처를 올리고 번호를 준다.
     pub fn native(
         m: &port::Material,
+        rank: u64,
         program: Option<u32>,
         defines: BTreeMap<String, Value>,
         mut find: impl FnMut(&std::sync::Arc<seoul_port::texture::Texture>) -> u32,
@@ -353,7 +361,7 @@ impl Material {
             maps,
             textures,
         };
-        Self { structure, values }
+        Self { structure, rank, values }
     }
 }
 
@@ -382,7 +390,7 @@ mod tests {
             ..port::Material::standard()
         };
         let made = made.with_program(port::Program("wet"), vec![("depth", 0.5.into()), ("tint", vec![1., 2., 3.].into())]);
-        let (a, b) = (Material::from(record), Material::native(&made, None, Default::default(), |_| 0));
+        let (a, b) = (Material::from(record), Material::native(&made, 0, None, Default::default(), |_| 0));
         assert_eq!(a.structure, b.structure);
         assert_eq!(a.values, b.values);
     }
