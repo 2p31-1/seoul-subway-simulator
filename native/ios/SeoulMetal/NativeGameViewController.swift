@@ -14,6 +14,7 @@ final class NativeGameViewController: UIViewController {
     private var foreground = true
     private var audible = true
     private var measured = false
+    private var driving = false
 
     override func loadView() {
         let arguments = ProcessInfo.processInfo.arguments
@@ -29,9 +30,10 @@ final class NativeGameViewController: UIViewController {
     }
 
     override var prefersStatusBarHidden: Bool { true }
-    override var prefersHomeIndicatorAutoHidden: Bool { true }
-    /// The lever is pulled toward the bottom edge.
-    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
+    override var prefersHomeIndicatorAutoHidden: Bool { driving }
+    /// The lever is at one side and is pulled toward the bottom edge. The
+    /// top stays free for notifications.
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { driving ? [.left, .right, .bottom] : [] }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .all }
 
     /// The app is on screen.
@@ -42,7 +44,13 @@ final class NativeGameViewController: UIViewController {
 
     private func changed(_ state: NativeGameView.State) {
         // Nobody touches the screen on a long run.
-        UIApplication.shared.isIdleTimerDisabled = state.screen == "trip" && state.stage == "on"
+        let driving = state.screen == "trip" && state.stage == "on"
+        UIApplication.shared.isIdleTimerDisabled = driving
+        if driving != self.driving {
+            self.driving = driving
+            setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+            setNeedsUpdateOfHomeIndicatorAutoHidden()
+        }
         if let error = state.error, presentedViewController == nil {
             let alert = UIAlertController(title: "화면을 열지 못했습니다", message: error, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "확인", style: .default))

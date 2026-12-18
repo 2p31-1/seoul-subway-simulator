@@ -89,7 +89,7 @@ final class NativeGameTests: XCTestCase {
     func testSearchesWithTheKeyboard() {
         launch("")
         XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
-        tap("역 검색")
+        tap("역번호 검색")
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         app.typeText("341")

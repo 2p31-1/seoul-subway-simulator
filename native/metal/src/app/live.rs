@@ -722,7 +722,7 @@ pub fn replay(
                     return Err(format!("point down|move|up x y: {line}"));
                 };
                 worker.send(Input { at: (x, y), buttons: u8::from(event != "pointerup"), ..input }.pointer(event));
-                step(&mut worker, &mut stage)?;
+                step(&mut worker, &mut stage, &mut times)?;
             }
             "js" => {
                 worker.script(rest);
