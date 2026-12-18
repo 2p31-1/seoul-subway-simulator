@@ -212,6 +212,11 @@ impl Model {
 pub struct ModelId(pub u64);
 /// Implemented by the renderer. Models are built on worker threads and
 /// handed over whole; later calls change them in place.
+///
+/// In a frame of driving only a handful of material values and instance
+/// buffers change. The calls keep those apart from anything that makes new
+/// buffers, pipelines or draw lists: only `insert` and `remove` do that,
+/// and `Surfaces::changed` says which materials are new in structure.
 pub trait SceneSink {
     /// The model is moved in, so its buffers can go straight to the GPU.
     fn insert(&mut self, model: Model) -> ModelId;
@@ -224,4 +229,7 @@ pub trait SceneSink {
     /// Draw only the first `count` instances.
     fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize);
     fn write_morph_weights(&mut self, id: ModelId, draw: usize, weights: &[f32]);
+    /// Replace part of a canvas texture: x, y, width and height from the
+    /// top left, and tightly packed RGBA8 rows.
+    fn write_texture(&mut self, texture: u64, rect: [u32; 4], pixels: &[u8]);
 }
