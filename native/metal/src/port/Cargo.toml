@@ -10,16 +10,11 @@ description = "Scene of the web edition, translated to native Rust with bit-iden
 [lib]
 path = "lib.rs"
 
-[features]
-# The modules that need track, stations and coaches at once. Off until those
-# build together.
-world = []
-
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 flate2 = "1"
-rayon = "1"
 seoul-canvas = { path = "../canvas" }
+rayon = "1"
 seoul-math = { path = "math" }
 serde = { version = "1", features = ["derive"] }
 # Without float_roundtrip the last bit of a parsed number can differ from JSON.parse.
