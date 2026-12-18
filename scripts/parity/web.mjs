@@ -138,6 +138,9 @@ function arrange(p){
         if(r<best){best=r;f.distance=d}
       }
       f.position.set(x,y,z);f.yaw=Math.atan2(x-tx,z-tz);f.pitch=Math.atan2(ty-y,flat)
+      // The free view keeps above the terrain. A fixed eye may stand in a
+      // station below it, so take the streaming state and skip the limit.
+      f.update('free',s.position);f.position.set(x,y,z);f.update=()=>{}
     }else if(p.spot){
       // along, right and up in metres from the pose point on the rail level.
       const [along,right,up]=p.spot
