@@ -215,3 +215,43 @@ impl<G: Surface + ?Sized> Tile<'_, G> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course};
+    use crate::seoul::{city::unzip, cover::tile_key};
+
+    #[test]
+    fn same_as_web() {
+        let water = SeoulWater::load().unwrap();
+        let raster: HashMap<String, Box<[f64]>> =
+            serde_json::from_slice(&unzip("data/seoul-dem.bin").unwrap()).unwrap();
+        let raster = raster.into_iter().map(|(k, v)| (tile_key(&k).unwrap(), v)).collect();
+        let hills = decode_hills(&unzip("data/seoul-hills.bin").unwrap()).unwrap();
+        let cover = water.river_cover(&Cover::decode(&unzip("data/seoul-cover.bin").unwrap()).unwrap()).cover;
+        // The case file has the same made-up ground.
+        let ground = |x: f64, z: f64| x * 0.013 - z * 0.007 + ((x * 7. + z * 3.) % 97.) * 0.21;
+        check("scene/far-land", |_, input| {
+            let course = course(input);
+            let far = FarLand {
+                course: &course,
+                ground: &ground,
+                raster: &raster,
+                cover: &cover,
+                hills: &hills,
+                water: &water,
+            };
+            let keys = far.wanted(input["x"].num(), input["z"].num(), |k| (k.0 + k.1) % 5 == 0);
+            // On other threads than the one that read the data.
+            let tiles: Vec<_> = std::thread::scope(|s| {
+                let parts: Vec<_> = keys.iter().map(|key| s.spawn(|| far.tile(*key))).collect();
+                parts.into_iter().map(|p| p.join().unwrap()).collect()
+            });
+            let tile = |(k, g): (&Key, &Geometry)| {
+                Value::object([("tile", format!("{},{}", k.0, k.1).into()), ("geometry", g.into())])
+            };
+            keys.iter().zip(&tiles).map(tile).collect::<Vec<_>>().into()
+        });
+    }
+}
