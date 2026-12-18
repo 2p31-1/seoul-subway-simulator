@@ -125,10 +125,10 @@ const make=(name,other)=>name==='canvas'?makeCanvas(undefined,native.canvas):nam
 document.createElement=(name,options)=>make(name,()=>create(name,options))
 document.createElementNS=(space,name,options)=>make(name,()=>createNS(space,name,options))
 
-// 장면이 나오는 동안 페이지 바탕을 비워 아래의 Metal 레이어를 보인다.
+// 장면이 나오는 동안 페이지 바탕을 비워 아래의 Metal 레이어를 보인다. 앱은 늘 전체 화면이다.
 const style=create('style')
 style.textContent='html.metal,html.metal :is(body,#app,#game){background:transparent!important}'+
-  'body{-webkit-touch-callout:none}'
+  'body{-webkit-touch-callout:none}[data-act=full]{display:none!important}'
 document.head.append(style)
 export const reveal=on=>document.documentElement.classList.toggle('metal',on)
 
