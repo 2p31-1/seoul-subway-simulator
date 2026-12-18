@@ -2,7 +2,7 @@
 //! thread, drawn by the web scene renderer with the interface on top.
 use crate::{
     audio::Sound,
-    render::web::scene,
+    render::{SurfaceSource, web::scene},
     sim::{
         page::{Setup, wall_clock},
         worker::{Order, Update, Worker},
@@ -24,6 +24,11 @@ use winit::{
     window::{CursorIcon, Window, WindowId},
 };
 
+/// The same game inside an iOS view, with this module's stage.
+#[cfg(any(target_os = "ios", test))]
+#[path = "../host/ios_app.rs"]
+mod ios_app;
+
 const OFFSCREEN: g::TextureFormat = g::TextureFormat::Rgba8UnormSrgb;
 
 /// GPU side of one window or capture.
@@ -42,13 +47,12 @@ struct Stage {
 }
 
 impl Stage {
-    fn new(window: Option<Arc<Window>>, size: (u32, u32), public: PathBuf) -> Result<Self, String> {
+    fn new(source: SurfaceSource, size: (u32, u32), public: PathBuf) -> Result<Self, String> {
         let mut desc = g::InstanceDescriptor::new_without_display_handle();
         desc.backends = g::Backends::METAL;
         let instance = g::Instance::new(desc);
-        let surface = window
-            .map(|w| instance.create_surface(w))
-            .transpose()
+        let surface = source
+            .create(&instance)
             .map_err(|e| format!("창 표면: {e}"))?;
         let adapter = pollster::block_on(instance.request_adapter(&g::RequestAdapterOptions {
             compatible_surface: surface.as_ref(),
@@ -414,7 +418,7 @@ impl ApplicationHandler for Live {
         };
         let size = window.inner_size();
         match Stage::new(
-            Some(window.clone()),
+            SurfaceSource::Window(window.clone()),
             (size.width, size.height),
             setup.public.clone(),
         ) {
@@ -622,7 +626,7 @@ pub fn replay(
     script: &str,
     record: Option<&Path>,
 ) -> Result<(), String> {
-    let mut stage = Stage::new(None, (width, height), setup.public.clone())?;
+    let mut stage = Stage::new(SurfaceSource::Offscreen, (width, height), setup.public.clone())?;
     let start_wall = setup.wall;
     let mut worker = Worker::spawn(setup, (width, height, 1.));
     let mut clock = 0.;
