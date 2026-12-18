@@ -2,7 +2,11 @@
 #![allow(non_snake_case)]
 use crate::train::util::*;
 use crate::js;
-use crate::model::CoachGeometry;
+use crate::geom::{Euler, Matrix4, v3};
+use crate::material::{Material, Program, Surfaces, mat};
+use crate::model::{CoachGeometry, Draw, Model, Shape};
+use crate::train::index::posed;
+use std::sync::Arc;
 use crate::train::geometry::*;
 use crate::train::conventional;
 
@@ -70,6 +74,36 @@ pub struct IntercityCar {
     pub model: CarModel,
     /// Turned round, with red tail lamps.
     pub reverse: bool,
+}
+
+/// A whole set. Car `i` hangs on node `i + 1`; its length is in the list.
+pub fn make_intercity(kit: &Surfaces, kind: IntercityKind) -> (Model, Vec<f64>) {
+    for (name, program) in [("intercity", "intercity"), ("intercity rear", "intercity-rear")] {
+        if !kit.has(mat(name)) {
+            let paint = Material { vertex_colors: true, ..Material::standard() };
+            kit.set(name, paint.with_program(Program(program), vec![]));
+        }
+    }
+    let cars = intercity_cars(kind);
+    let mut shapes: Vec<(CarModel, Arc<CoachGeometry>)> = vec![];
+    let mut model = Model::default();
+    for _ in &cars {
+        model.node(0, Matrix4::new());
+    }
+    for (i, car) in cars.iter().enumerate() {
+        let shape = match shapes.iter().find(|s| s.0 == car.model) {
+            Some(s) => s.1.clone(),
+            None => {
+                shapes.push((car.model, Arc::new(car.model.build())));
+                shapes.last().unwrap().1.clone()
+            }
+        };
+        let mut draw = Draw::new(Shape::Coach(shape), if car.reverse { mat("intercity rear") } else { mat("intercity") });
+        draw.node = if car.reverse { model.node(i + 1, posed(v3(0., 0., 0.), Euler::new(0., js::PI, 0.))) } else { i + 1 };
+        draw.receive_shadow = true;
+        model.push(draw);
+    }
+    (model, cars.iter().map(|c| c.length).collect())
 }
 
 const CHASSIS: f64 = rgb(0x32383c);

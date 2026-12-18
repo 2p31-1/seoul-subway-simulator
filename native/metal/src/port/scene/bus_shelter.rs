@@ -1,12 +1,11 @@
 //! src/scene/bus-shelter.ts
-use crate::canvas::{Align, Baseline, Font, Pen, Stack, css};
+use crate::canvas::{css, Align, Baseline, Font, Pen, Stack};
 use crate::geom::*;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::bus_routes::BusStop;
 use crate::scene::geometry::Batch;
 use crate::scene::road_network::{Road, RoadId};
-use crate::scene::street_finish::StreetSigns;
 
 const SIGN: Stack = &["Seoul", "Apple SD Gothic Neo", "Noto Sans KR", "sans-serif"];
 // One shared StreetSigns atlas entry per stop. No simulated departure
@@ -116,11 +115,9 @@ pub fn bus_berth<'a>(stop: &'static BusStop, roads: impl IntoIterator<Item = (Ro
 }
 const GRAPHITE: u32 = 0x424744;
 const STEEL: u32 = 0x777c7b;
-pub fn shelter(b: &Batch, signs: &StreetSigns, berth: &Berth, at: &dyn Fn(f64, f64, f64) -> Vector3, yaw: f64) {
-    build(b, &|key, p, yaw, w, h| signs.post(b, key, p, yaw, w, h), berth, at, yaw);
-}
-type Post<'a> = &'a dyn Fn(&str, Vector3, f64, f64, f64);
-fn build(b: &Batch, post: Post, berth: &Berth, at: &dyn Fn(f64, f64, f64) -> Vector3, yaw: f64) {
+/// `StreetSigns.post`: the key of a sign, its place, yaw, width and height.
+pub type Post<'a> = &'a dyn Fn(&str, Vector3, f64, f64, f64);
+pub fn shelter(b: &Batch, post: Post, berth: &Berth, at: &dyn Fn(f64, f64, f64) -> Vector3, yaw: f64) {
     let &Berth { stop, t, sign, span, width, .. } = berth;
     let edge = width / 2.;
     let ground = at(t, sign * edge, 0.135).y;
@@ -223,7 +220,7 @@ fn build(b: &Batch, post: Post, berth: &Berth, at: &dyn Fn(f64, f64, f64) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{Value, check, model};
+    use crate::oracle::{check, model, Value};
     use crate::scene::bus_routes::{self, nearby_bus_stops};
     use crate::scene::storefronts::testing::{batch, drawn};
 
@@ -282,7 +279,7 @@ mod tests {
                     let post = |key: &str, p: Vector3, yaw: f64, w: f64, h: f64| {
                         signs.borrow_mut().push(Value::List(vec![key.into(), p.into(), yaw.into(), w.into(), h.into()]));
                     };
-                    build(&street, &post, &berth, &at, yaw);
+                    shelter(&street, &post, &berth, &at, yaw);
                     let kit = street.kit.clone();
                     Value::object([("signs", Value::List(signs.take())), ("draws", model(&street.finish(), &kit))])
                 };
