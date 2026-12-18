@@ -13,6 +13,8 @@ mod motor;
 mod pattern;
 #[cfg(test)]
 mod preview;
+#[allow(dead_code)]
+mod rail;
 
 use envelope::Envelope;
 use motor::Motor;
