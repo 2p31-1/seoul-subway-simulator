@@ -1599,9 +1599,12 @@ dependencies = [
  "bytemuck",
  "flate2",
 <<<<<<< HEAD
+<<<<<<< HEAD
  "rail-core",
 =======
 >>>>>>> metal/p-city-misc
+=======
+>>>>>>> metal/p-world
  "rayon",
  "seoul-canvas",
  "seoul-math",
