@@ -399,7 +399,8 @@ fn short(v: &Value) -> String {
     }
 }
 
-fn read(bytes: &mut &[u8]) -> Value {
+/// Read what scripts/port/encode.mjs wrote.
+pub fn read(bytes: &mut &[u8]) -> Value {
     fn take<'a>(bytes: &mut &'a [u8], n: usize) -> &'a [u8] {
         let (head, rest) = bytes.split_at(n);
         *bytes = rest;
