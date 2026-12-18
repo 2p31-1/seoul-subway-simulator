@@ -296,7 +296,7 @@ impl Replay {
             "lineDashOffset" => s.put(&[33., number(v)]),
             "font" => {
                 let w = s.word(text);
-                s.put(&[34., w]);
+                s.put(&[34., w, 0.]);
             }
             "textAlign" => s.put(&[35., code(&[("center", 1.), ("right", 2.), ("end", 2.)])]),
             "textBaseline" => s.put(&[36., code(&[("middle", 1.), ("top", 2.), ("bottom", 3.), ("hanging", 4.), ("ideographic", 5.)])]),
