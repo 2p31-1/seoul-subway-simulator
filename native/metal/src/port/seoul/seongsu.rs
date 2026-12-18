@@ -1,7 +1,7 @@
 //! src/seoul/seongsu.ts
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::lines::{Dir, Stop, mix, smoothstep};
+use crate::lines::{mix, smoothstep, Dir, Stop};
 use std::sync::{Arc, OnceLock};
 
 // West from the station centre. The two branch stop_position nodes are
@@ -290,4 +290,59 @@ pub fn yard_cell(c: &Course, a: f64, z: f64) -> Option<Arc<Junction>> {
         z > js::min(yard.start, yard.end) && a < js::max(yard.start, yard.end)
     };
     inside.then_some(yard)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{check, course, Value};
+
+    fn junction(j: Option<Junction>, centre: Option<f64>) -> Value {
+        let Some(j) = j else { return Value::Null };
+        let mut out = vec![
+            ("start".into(), j.start.into()),
+            ("end".into(), j.end.into()),
+            ("sign".into(), j.sign.into()),
+            ("branch".into(), j.branch.into()),
+            ("rows".into(), j.rows.into()),
+        ];
+        if let Some(centre) = centre {
+            out.push(("centre".into(), centre.into()));
+        }
+        if let Some(yard) = j.yard {
+            let link = |l: Link| Value::object([("i", l.i.into()), ("path", l.path.into())]);
+            out.push(("links".into(), yard.links.into_iter().map(link).collect::<Vec<_>>().into()));
+            out.push(("buffers".into(), yard.buffers.into()));
+        }
+        Value::Object(out)
+    }
+
+    #[test]
+    fn same_as_web() {
+        check("seoul/seongsu", |case, input| {
+            if case == "profile" {
+                let one = |v: &Value| {
+                    let labels: Vec<_> = v[0].list().iter().map(|c| Stop { code: c.text().into(), ..Stop::default() }).collect();
+                    let mut profile: Vec<_> = v[2].list().iter().map(|p| [p[0].num(), p[1].num(), p[2].num()]).collect();
+                    seongsu_profile(&mut profile, &v[1].nums(), &labels, v[3].num(), v[4].bool());
+                    profile
+                };
+                return input.list().iter().map(one).collect::<Vec<_>>().into();
+            }
+            let [east, westbound, north, south] = [0, 1, 2, 3].map(|i| course(&input["roads"][i]));
+            let mut c = Arc::into_inner(course(input)).unwrap();
+            let track = Arc::make_mut(&mut c.track);
+            track.seongsu = Some(Roads::new(move || [&east, &westbound, &north, &south].map(Arc::clone)));
+            let mut spans = vec![];
+            for a in js::upto(-480., c.length + 400., 60.) {
+                let flag = |v: Option<Arc<Junction>>| if v.is_some() { 1. } else { 0. };
+                spans.extend([flag(seongsu_cell(&c, a, a + 60.)), flag(yard_cell(&c, a, a + 60.)), west(&c, c.stations[1].d, a)]);
+            }
+            Value::object([
+                ("west", junction(seongsu_rows(&c), seongsu_bounds(&c).map(|b| b.centre))),
+                ("yard", junction(east_yard(&c), None)),
+                ("spans", Value::F64(spans)),
+            ])
+        });
+    }
 }
