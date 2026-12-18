@@ -13,7 +13,7 @@ final class SceneFeed {
     init(resources: URL, under view: UIView) {
         host = SceneWebHost(resources: resources)
         host.attach(to: view)
-        host.onEvent = { Self.pass($0) }
+        host.onEvent = { Self.pass($0, $1) }
         seoul_metal_scene_set_handler({ context, script in
             guard let context, let script else { return }
             let source = String(cString: script)
@@ -30,7 +30,7 @@ final class SceneFeed {
         host.onEvent = nil
     }
 
-    private static func pass(_ event: SceneWebHost.Event) {
+    private static func pass(_ event: SceneWebHost.Event, _ scene: UInt32) {
         let (kind, data) = switch event {
         case .progress(let text): (SEOUL_METAL_SCENE_PROGRESS, Data(text.utf8))
         case .ready: (SEOUL_METAL_SCENE_READY, Data())
@@ -39,7 +39,7 @@ final class SceneFeed {
         case .terminated: (SEOUL_METAL_SCENE_LOST, Data())
         }
         data.withUnsafeBytes {
-            seoul_metal_scene_event(kind, $0.bindMemory(to: UInt8.self).baseAddress, $0.count)
+            seoul_metal_scene_event(scene, kind, $0.bindMemory(to: UInt8.self).baseAddress, $0.count)
         }
     }
 }

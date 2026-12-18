@@ -26,7 +26,9 @@ final class SceneWebHost: NSObject {
         case terminated
     }
 
-    var onEvent: ((Event) -> Void)?
+    /// The number given to `open` comes back with every answer for that
+    /// scene; 0 means the page itself.
+    var onEvent: ((Event, UInt32) -> Void)?
 
     private let webView: WKWebView
     private let files: SceneFiles
@@ -63,9 +65,9 @@ final class SceneWebHost: NSObject {
     }
 
     /// `pose` has the fields of scripts/parity/poses.json.
-    func open(_ pose: [String: Any]) {
+    func open(_ pose: [String: Any], scene: UInt32) {
         guard let data = try? JSONSerialization.data(withJSONObject: pose) else { return }
-        run("seoul.open(\(String(decoding: data, as: UTF8.self)))")
+        run("seoul.open(\(String(decoding: data, as: UTF8.self)),\(scene))")
     }
 
     /// Advance the simulation and answer with one packet.
@@ -75,22 +77,23 @@ final class SceneWebHost: NSObject {
     func run(_ source: String) {
         guard loaded else { waiting.append(source); return }
         webView.evaluateJavaScript(source + ";0") { [weak self] _, error in
-            if let error { self?.onEvent?(.failed(String(describing: error))) }
+            if let error { self?.onEvent?(.failed(String(describing: error)), 0) }
         }
     }
 
     private func receive(_ name: String, _ body: Data) {
-        switch name {
-        case "packet": onEvent?(.packet(body))
-        case "ready": onEvent?(.ready)
-        case "progress": onEvent?(.progress(String(decoding: body, as: UTF8.self)))
+        let parts = name.split(separator: "/"), scene = parts.count > 1 ? UInt32(parts[1]) ?? 0 : 0
+        switch parts.first {
+        case "packet": onEvent?(.packet(body), scene)
+        case "ready": onEvent?(.ready, scene)
+        case "progress": onEvent?(.progress(String(decoding: body, as: UTF8.self)), scene)
         case "loaded":
             loaded = true
             let sources = waiting
             waiting = []
             sources.forEach(run)
         case "log": NSLog("scene: %@", String(decoding: body, as: UTF8.self))
-        default: onEvent?(.failed(String(decoding: body, as: UTF8.self)))
+        default: onEvent?(.failed(String(decoding: body, as: UTF8.self)), scene)
         }
     }
 }
@@ -99,11 +102,11 @@ extension SceneWebHost: WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         waiting = []
         load()
-        onEvent?(.terminated)
+        onEvent?(.terminated, 0)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        onEvent?(.failed(String(describing: error)))
+        onEvent?(.failed(String(describing: error)), 0)
     }
 }
 
@@ -163,7 +166,8 @@ private final class SceneFiles: NSObject, WKURLSchemeHandler {
     <!doctype html><meta charset="utf-8"><script>
     const worker=new Worker('scene-worker.js')
     worker.onerror=e=>fetch('error',{method:'POST',body:e.message+' '+e.filename+':'+e.lineno})
-    globalThis.seoul=Object.fromEntries(['open','frame','script'].map(name=>[name,value=>worker.postMessage([name,value])]))
+    globalThis.seoul=Object.fromEntries(['frame','script'].map(name=>[name,value=>worker.postMessage([name,value])]))
+    seoul.open=(pose,scene)=>worker.postMessage(['open',[pose,scene]])
     </script>
     """
 }

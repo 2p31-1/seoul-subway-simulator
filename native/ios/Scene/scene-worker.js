@@ -2,8 +2,10 @@
 // macOS에서 Rust가 맡는 native 함수를 앱의 seoul:// 응답으로 대신하고, 묶음은 POST 본문으로 보낸다.
 // 작업자에는 문서가 없으므로 캔버스는 명령만 기록한다. 화소는 앱이 macOS와 같은 코드로 그린다.
 'use strict'
+// 답에는 장면 번호를 붙인다. 앱은 이미 닫은 장면의 늦은 답을 버린다.
+let scene=0
 const base='seoul://app/',send=fetch.bind(globalThis),decoder=new TextDecoder,encoder=new TextEncoder
-const post=(name,body)=>send(base+name,{method:'POST',body})
+const post=(name,body)=>send(base+name+'/'+scene,{method:'POST',body})
 const fail=e=>post('error',e?.stack?String(e)+'\n'+e.stack:String(e))
 const get=name=>{
   const x=new XMLHttpRequest
@@ -56,7 +58,8 @@ globalThis.native={
   }
 }
 
-async function open(pose){
+async function open([pose,id]){
+  scene=id
   let shown=''
   const show=setInterval(()=>{if(host.message!==shown)post('progress',shown=host.message)},100)
   await host.open(pose)

@@ -105,13 +105,15 @@ void seoul_metal_zoom(SeoulMetal *engine, float wheel_lines);
 typedef void (*SeoulMetalSceneHandler)(void *context, const char *script);
 void seoul_metal_scene_set_handler(SeoulMetalSceneHandler handler, void *context);
 
-/* Answer of the scene page. The bytes are copied. */
+/* Answer of the scene page. The bytes are copied. scene is the number which
+ * seoul.open received; 0 for answers of the page itself. Answers for a scene
+ * which has since been replaced are dropped. */
 #define SEOUL_METAL_SCENE_PROGRESS 0u /* UTF-8 text */
 #define SEOUL_METAL_SCENE_READY 1u
 #define SEOUL_METAL_SCENE_PACKET 2u /* .scn bytes */
 #define SEOUL_METAL_SCENE_ERROR 3u /* UTF-8 text */
 #define SEOUL_METAL_SCENE_LOST 4u /* WebKit's process ended */
-void seoul_metal_scene_event(uint32_t kind, const uint8_t *bytes, size_t len);
+void seoul_metal_scene_event(uint32_t scene, uint32_t kind, const uint8_t *bytes, size_t len);
 
 /* ---- State and commands ---------------------------------------------- */
 

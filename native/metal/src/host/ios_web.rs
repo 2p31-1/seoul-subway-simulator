@@ -37,18 +37,20 @@ struct Bridge {
     events: VecDeque<Event>,
     /// Frames without an answer.
     running: u32,
+    /// Number of the latest `Open`.
+    scene: u32,
 }
 
 static BRIDGE: Mutex<Bridge> =
-    Mutex::new(Bridge { handler: None, early: Vec::new(), events: VecDeque::new(), running: 0 });
+    Mutex::new(Bridge { handler: None, early: Vec::new(), events: VecDeque::new(), running: 0, scene: 0 });
 
 fn bridge() -> std::sync::MutexGuard<'static, Bridge> {
     BRIDGE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn script(command: &Command) -> String {
+fn script(command: &Command, scene: u32) -> String {
     match command {
-        Command::Open(pose) => format!("seoul.open({pose})"),
+        Command::Open(pose) => format!("seoul.open({pose},{scene})"),
         Command::Frame(dt) => format!("seoul.frame({dt})"),
         Command::Script(source) => format!("seoul.script({})", serde_json::json!(source)),
     }
@@ -75,12 +77,13 @@ impl Host {
             Command::Frame(_) => b.running += 1,
             Command::Open(_) => {
                 // Answers for the previous scene must not reach the new one.
+                b.scene = b.scene.wrapping_add(1).max(1);
                 b.events.clear();
                 b.running = 0;
             }
             Command::Script(_) => {}
         }
-        let Ok(text) = CString::new(script(&command)) else { return false };
+        let Ok(text) = CString::new(script(&command, b.scene)) else { return false };
         match b.handler {
             Some((call, context)) => {
                 drop(b);
@@ -111,20 +114,26 @@ pub extern "C" fn seoul_metal_scene_set_handler(handler: Option<Handler>, contex
     }
 }
 
-/// Answer of the scene page. kind: 0 progress, 1 ready, 2 packet, 3 error,
+/// Answer of the scene page for the scene of that number, 0 for the page
+/// itself. kind: 0 progress, 1 ready, 2 packet, 3 error,
 /// 4 process lost. The bytes are copied.
 ///
 /// # Safety
 /// `bytes` must point to `len` readable bytes, or be NULL with `len` 0.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn seoul_metal_scene_event(kind: u32, bytes: *const u8, len: usize) {
+pub unsafe extern "C" fn seoul_metal_scene_event(
+    scene: u32,
+    kind: u32, bytes: *const u8, len: usize) {
+    let mut b = bridge();
+    if scene != 0 && scene != b.scene {
+        return;
+    }
     let data = if bytes.is_null() || len == 0 {
         Vec::new()
     } else {
         unsafe { std::slice::from_raw_parts(bytes, len) }.to_vec()
     };
     let text = |data: Vec<u8>| String::from_utf8_lossy(&data).into_owned();
-    let mut b = bridge();
     let event = match kind {
         0 => Event::Progress(text(data)),
         1 => Event::Ready,
@@ -163,10 +172,11 @@ mod tests {
         let host = Host::spawn(PathBuf::new());
         assert!(host.send(Command::Open(r#"{"route":"K3"}"#.into())));
         seoul_metal_scene_set_handler(Some(record), std::ptr::null_mut());
-        assert_eq!(*SENT.lock().unwrap(), [r#"seoul.open({"route":"K3"})"#]);
-        let event = |kind, data: &[u8]| unsafe {
-            seoul_metal_scene_event(kind, data.as_ptr(), data.len())
+        assert_eq!(*SENT.lock().unwrap(), [r#"seoul.open({"route":"K3"},1)"#]);
+        let answer = |scene, kind, data: &[u8]| unsafe {
+            seoul_metal_scene_event(scene, kind, data.as_ptr(), data.len())
         };
+        let event = |kind, data: &[u8]| answer(if kind == 4 { 0 } else { 1 }, kind, data);
         event(0, "조명".as_bytes());
         event(1, b"");
         assert!(matches!(host.poll(), Some(Event::Progress(s)) if s == "조명"));
@@ -182,7 +192,13 @@ mod tests {
         event(4, b"");
         assert!(matches!(host.poll(), Some(Event::Lost)));
         assert!(host.poll().is_none() && host.send(Command::Frame(0.)));
-        event(99, b"");
+        // A new scene drops late answers for the old one.
+        assert!(host.send(Command::Open("{}".into())));
+        answer(1, 2, b"SCN1");
+        assert!(host.poll().is_none());
+        answer(2, 1, b"");
+        assert!(matches!(host.poll(), Some(Event::Ready)));
+        answer(2, 99, b"");
         assert!(host.poll().is_none() && !host.send(Command::Frame(f64::NAN)));
         seoul_metal_scene_set_handler(None, std::ptr::null_mut());
     }
