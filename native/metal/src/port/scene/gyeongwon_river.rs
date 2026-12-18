@@ -448,6 +448,7 @@ mod tests {
         }
         fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
         fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
+        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
     }
     fn motion(c: &Arc<Course>, site: &Crossing) -> Value {
         let b = Batch::new(c, &KIT, "");
