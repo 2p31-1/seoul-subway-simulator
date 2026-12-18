@@ -3,6 +3,7 @@
 use super::land::Surface;
 use super::riverside::SeoulWater;
 use crate::course::Course;
+use crate::geom::{Geometry, Has, Vertex};
 use crate::seoul::cover::Cover;
 use std::collections::HashMap;
 
@@ -34,15 +35,6 @@ pub fn decode_hills(bytes: &[u8]) -> Result<Hills, String> {
 const COLOURS: [[f64; 3]; 5] =
     [[0.148, 0.145, 0.101], [0.015, 0.034, 0.040], [0.009, 0.022, 0.008], [0.041, 0.061, 0.024], [0.062, 0.081, 0.036]];
 
-/// A tile in its own coordinates; its origin is at `key * 4096` metres.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct TileMesh {
-    pub positions: Vec<[f32; 3]>,
-    pub normals: Vec<[f32; 3]>,
-    pub colors: Vec<[f32; 3]>,
-    pub indices: Vec<u16>,
-}
-
 /// What the tiles are made from. Tiles do not depend on each other, so
 /// they can be built on any thread.
 pub struct FarLand<'a, G: Surface + ?Sized> {
@@ -64,7 +56,8 @@ impl<G: Surface + ?Sized> FarLand<'_, G> {
             .filter(|&(i, j)| gap(i, x) * gap(i, x) + gap(j, z) * gap(j, z) <= RADIUS * RADIUS)
             .collect()
     }
-    pub fn tile(&self, key: Key) -> TileMesh {
+    /// A tile in its own coordinates; its origin is at `key * 4096` metres.
+    pub fn tile(&self, key: Key) -> Geometry {
         let (ox, oz) = (key.0 as f64 * SIZE, key.1 as f64 * SIZE);
         let tidal =
             self.course.line.code == "Ke" && ox < -33450. && ox + SIZE > -35700. && oz < 3100. && oz + SIZE > 1340.;
@@ -79,7 +72,7 @@ impl<G: Surface + ?Sized> FarLand<'_, G> {
             coarse: self.hills.get(&key).map_or(&[], |h| &h[..]),
             near: [near(-1, 0), near(1, 0), near(0, -1), near(0, 1)],
             bank,
-            mesh: TileMesh::default(),
+            mesh: Geometry { has: Has { color: true, ..Has::default() }, ..Geometry::default() },
             seen: vec![0; 129 * 129],
         };
         // Keep the real 32 m edges of the detailed tiles and the mapped banks.
@@ -128,9 +121,7 @@ impl<G: Surface + ?Sized> FarLand<'_, G> {
                 }
             }
         }
-        let mut mesh = tile.mesh;
-        mesh.normals = vertex_normals(&mesh.positions, &mesh.indices);
-        mesh
+        tile.mesh.compute_vertex_normals().bound()
     }
 }
 
@@ -149,20 +140,20 @@ struct Tile<'a, G: Surface + ?Sized> {
     /// Neighbours in the detailed grid: west, east, north and south.
     near: [bool; 4],
     bank: bool,
-    mesh: TileMesh,
+    mesh: Geometry,
     /// One more than the index of the vertex at a 32 m node.
     seen: Vec<u16>,
 }
 impl<G: Surface + ?Sized> Tile<'_, G> {
-    fn point(&mut self, u: usize, v: usize) -> u16 {
+    fn point(&mut self, u: usize, v: usize) -> u32 {
         let index = v * 129 + u;
         if self.seen[index] == 0 {
             let (h, color) = self.sample(u, v);
-            self.mesh.positions.push([u as f32 * 32., h as f32, v as f32 * 32.]);
-            self.mesh.colors.push(color);
-            self.seen[index] = self.mesh.positions.len() as u16;
+            let position = [u as f32 * 32., h as f32, v as f32 * 32.];
+            self.mesh.vertices.push(Vertex { position, color, ..Vertex::default() });
+            self.seen[index] = self.mesh.vertices.len() as u16;
         }
-        self.seen[index] - 1
+        self.seen[index] as u32 - 1
     }
     fn sample(&self, u: usize, v: usize) -> (f64, [f32; 3]) {
         let data = self.data;
@@ -215,7 +206,7 @@ impl<G: Surface + ?Sized> Tile<'_, G> {
         self.mesh.indices.extend([a, c, b, c, d, b]);
     }
     /// The fan between the centre of a cell and one side, `at` metres / 32.
-    fn side(&mut self, centre: u16, split: bool, at: impl Fn(usize) -> (usize, usize)) {
+    fn side(&mut self, centre: u32, split: bool, at: impl Fn(usize) -> (usize, usize)) {
         let step = if split { 1 } else { 4 };
         for m in (0..4).step_by(step) {
             let (p, q) = (at(m), at(m + step));
@@ -223,26 +214,4 @@ impl<G: Surface + ?Sized> Tile<'_, G> {
             self.mesh.indices.extend([centre, p, q]);
         }
     }
-}
-
-/// Area-weighted normals. The running sums are kept in f32, as in the web.
-pub fn vertex_normals(positions: &[[f32; 3]], indices: &[u16]) -> Vec<[f32; 3]> {
-    let mut normals = vec![[0f32; 3]; positions.len()];
-    for t in indices.chunks_exact(3) {
-        let corner = [t[0], t[1], t[2]].map(|i| positions[i as usize].map(f64::from));
-        let edge = |p: [f64; 3]| [0, 1, 2].map(|k| p[k] - corner[1][k]);
-        let (c, a) = (edge(corner[2]), edge(corner[0]));
-        let cross = [c[1] * a[2] - c[2] * a[1], c[2] * a[0] - c[0] * a[2], c[0] * a[1] - c[1] * a[0]];
-        for i in t {
-            let sum = &mut normals[*i as usize];
-            *sum = [0, 1, 2].map(|k| (sum[k] as f64 + cross[k]) as f32);
-        }
-    }
-    for n in &mut normals {
-        let v = n.map(f64::from);
-        let length = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-        let scale = 1. / if length == 0. { 1. } else { length };
-        *n = v.map(|c| (c * scale) as f32);
-    }
-    normals
 }

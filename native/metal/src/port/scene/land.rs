@@ -1,45 +1,41 @@
-//! The face `SeoulLand` shows to the other modules. On the web they import
-//! its type from `seoul-land.ts`; a trait here keeps them from waiting for it.
-use crate::js;
-use crate::memo::Memo;
-use crate::scene::geometry::Batch;
-use crate::scene::road_grade::{Roads, Row};
-use std::rc::Rc;
+//! The face `SeoulLand` shows to the other modules, and the plain data of
+//! the terrain they share. Chunks are built on worker threads, so all of it
+//! is `Send + Sync`.
+use std::collections::HashMap;
 
 /// `{ground(x, z): number}`. A closure will do.
-pub trait Surface {
+pub trait Surface: Send + Sync {
     fn ground(&self, x: f64, z: f64) -> f64;
 }
-impl<F: Fn(f64, f64) -> f64> Surface for F {
+impl<F: Fn(f64, f64) -> f64 + Send + Sync> Surface for F {
     fn ground(&self, x: f64, z: f64) -> f64 {
         self(x, z)
     }
 }
 
-/// A side track outside the fully modelled cells, from its two rail levels.
-#[derive(Clone, Debug)]
+/// Index of a 250 m cell, `"i,j"` in the data files.
+pub type Cell = (i32, i32);
+/// Mapped side tracks as `[x, z, u, v]`, at most 18 m long.
+pub type Yards = HashMap<Cell, Box<[[f64; 4]]>>;
+/// Distant towers as `[x, z, w, l, yaw, h]`.
+pub type Towers = HashMap<Cell, Box<[[f64; 6]]>>;
+
+/// A side track between its two rail levels `y` and `h`.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SideTrack {
-    pub row: Row,
     pub x: f64,
     pub z: f64,
     pub u: f64,
     pub v: f64,
-    pub dx: f64,
-    pub dz: f64,
-    pub cx: f64,
-    pub cz: f64,
     pub y: f64,
     pub h: f64,
-    pub length: f64,
 }
 
 /// What other modules ask of `SeoulLand`. Functions take `&dyn Land`, and
-/// objects that keep it an `Rc<dyn Land>`. Only the ground and the
-/// memo are required, so a test can stand in with little, as on the web.
+/// objects that keep it an `Arc<dyn Land>`. Only the ground is required, so
+/// a test can stand in with little, as on the web.
 pub trait Land: Surface {
-    /// `WeakMap<SeoulLand, …>`.
-    fn memo(&self) -> &Memo;
-    /// The terrain before roads were cut into it. `land.roadBase?.(x, z) ?? land.ground(x, z)`.
+    /// The terrain before roads were cut into it.
     fn road_base(&self, x: f64, z: f64) -> f64 {
         self.ground(x, z)
     }
@@ -57,25 +53,16 @@ pub trait Land: Surface {
     fn rail_pier_clear(&self, _x: f64, _z: f64, _radius: f64, _ignore_paths: bool) -> bool {
         unimplemented!("rail_pier_clear")
     }
-    /// `land.roofAt?.(x, z)`: none until the world sets it.
-    fn roof_at(&self, _x: f64, _z: f64) -> Option<f64> {
-        None
+    /// The roof above a point: -∞ without one, and before the city is there.
+    fn roof_at(&self, _x: f64, _z: f64) -> f64 {
+        f64::NEG_INFINITY
     }
-    /// The generator of the side tracks in one 250 m cell.
-    fn background_tracks(&self, _i: i32, _j: i32) -> Vec<SideTrack> {
+    /// The side tracks of one cell that no detailed yard draws.
+    fn background_tracks(&self, _cell: Cell) -> Vec<SideTrack> {
         unimplemented!("background_tracks")
     }
-    fn background_towers(&self) -> Roads {
+    fn background_towers(&self, _cell: Cell) -> &[[f64; 6]] {
         unimplemented!("background_towers")
-    }
-    fn building_roads(&self) -> Roads {
-        unimplemented!("building_roads")
-    }
-    /// `land.traffic?.park(b, x, y, z, yaw, color, suv)`.
-    fn park(&self, _b: &Batch, _x: f64, _y: f64, _z: f64, _yaw: f64, _color: u32, _suv: bool) {}
-    /// `land.roofAt = roof`, set by the cityscape.
-    fn set_roof_at(&self, _roof: Rc<dyn Fn(f64, f64) -> f64>) {
-        unimplemented!("set_roof_at")
     }
 }
 
@@ -87,6 +74,5 @@ pub struct TunnelNode {
     pub y: f64,
     pub inside: f64,
 }
-/// Keyed by `i * 65536 + j`. The web looks up fractional keys between the
-/// vertices too, so the key stays a number.
-pub type TerrainNodes = js::Map<js::Num, TunnelNode>;
+/// By column and row of the 32 m grid.
+pub type TerrainNodes = HashMap<(i32, i32), TunnelNode>;

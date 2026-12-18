@@ -1,14 +1,20 @@
 //! `src/scene/riverside.ts`: the mapped banks of the Han, the Jungnangcheon
 //! and the tidal channel at Yeongjong, and what they do to the terrain.
+//!
+//! `Riverside`, `flyovers` and `riverData` draw the Arakawa for the Tokyo
+//! line T, which the Seoul edition does not offer. They are not ported.
 use super::oksu_bank::oksu_path;
 use super::ttukseom::{ttukseom_ground, ttukseom_park};
 use crate::course::Course;
+use crate::geom::{Geometry, Path, Shape, ShapeGeometries, v2};
 use crate::js;
 use crate::lines::smoothstep;
+use crate::seoul::city::unzip;
 use crate::seoul::cover::Cover;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::{Arc, OnceLock};
 
 type XY = [f64; 2];
 #[derive(Deserialize)]
@@ -218,7 +224,16 @@ pub struct SeoulWater {
     pub jangam: Banks,
     tidal: Banks,
 }
+static SHARED: OnceLock<Arc<SeoulWater>> = OnceLock::new();
 impl SeoulWater {
+    /// `loadHanWater`: read on first use, then shared by every line.
+    pub fn load() -> Result<Arc<Self>, String> {
+        if let Some(water) = SHARED.get() {
+            return Ok(water.clone());
+        }
+        let water = Self::decode(&unzip("data/seoul-han-water.bin")?).map_err(|e| e.to_string())?;
+        Ok(SHARED.get_or_init(|| Arc::new(water)).clone())
+    }
     pub fn decode(json: &[u8]) -> Result<Self, serde_json::Error> {
         let data: WaterMap = serde_json::from_slice(json)?;
         Ok(Self { han: Banks::new(data.han), jangam: Banks::new(data.jangam), tidal: Banks::new(data.tidal) })
@@ -298,8 +313,23 @@ impl SeoulWater {
     }
 }
 
-pub fn arakawa(c: &Course, d: f64) -> bool {
-    c.line.code == "T" && (c.frame(d).x - 8800.).abs() < 590.
+/// The water surface of the Han, or of the Jungnangcheon with `stream`, in
+/// world coordinates.
+pub fn seoul_water(water: &SeoulWater, stream: bool) -> Geometry {
+    let channel = if stream { &water.jangam } else { &water.han };
+    let points = |ring: &Vec<XY>| ring.iter().map(|[x, z]| v2(*x, -*z)).collect::<Vec<_>>();
+    let shape = |rings: &Vec<Vec<XY>>| {
+        let mut shape = Shape::from_points(&points(&rings[0]));
+        shape.holes = rings[1..].iter().map(|r| Path::from_points(&points(r))).collect();
+        shape
+    };
+    let shapes: Vec<_> = channel.surface.iter().map(shape).collect();
+    let mut geometry = ShapeGeometries(&shapes, 12).rotate_x(-js::PI / 2.);
+    for v in &mut geometry.vertices {
+        let level = if stream { stream_level(v.position[2] as f64) } else { v.position[1] as f64 + HAN_LEVEL };
+        v.position[1] = level as f32;
+    }
+    geometry.bound()
 }
 
 // Approximate pool levels from the local 64 m DEM median for WorldCover
