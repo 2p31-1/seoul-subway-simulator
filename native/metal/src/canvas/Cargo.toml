@@ -1,0 +1,17 @@
+[package]
+name = "seoul-canvas"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Signs, maps and displays drawn with CoreGraphics and CoreText"
+build = "build.rs"
+
+[lib]
+path = "lib.rs"
+
+[features]
+# Records every drawing call for comparison with the web. Tests only.
+trace = []
+
+[dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }

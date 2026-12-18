@@ -6,7 +6,7 @@ use super::{
     font::{self, Spec},
     surface::{Ellipse, Gradient, Image, Paint, Path, Stroke, Surface, outline},
 };
-use std::{collections::HashMap, rc::Rc};
+use std::{collections::HashMap, rc::Rc, sync::Arc};
 
 #[derive(Clone)]
 struct State {
@@ -107,7 +107,7 @@ pub fn measure(font: &str, text: &str, align: u8, baseline: u8, spacing: f64) ->
 }
 
 /// Distance from the requested baseline down to the alphabetic one.
-fn shift(spec: &Spec, baseline: u8) -> f64 {
+pub(crate) fn shift(spec: &Spec, baseline: u8) -> f64 {
     let face = font::primary(spec);
     match baseline {
         1 => {
@@ -154,7 +154,7 @@ impl Context {
 
     fn placed(&self, paint: &Paint, m: Matrix) -> Paint {
         match paint {
-            Paint::Gradient(g) => Paint::Gradient(Rc::new(Gradient {
+            Paint::Gradient(g) => Paint::Gradient(Arc::new(Gradient {
                 matrix: m,
                 ..(**g).clone()
             })),
@@ -335,7 +335,7 @@ impl Context {
                 let stops = (0..n)
                     .filter_map(|i| Some((a[8 + 2 * i], Color::parse(text(9 + 2 * i))?)))
                     .collect();
-                let paint = Paint::Gradient(Rc::new(Gradient {
+                let paint = Paint::Gradient(Arc::new(Gradient {
                     from: [a[1], a[2], a[3]],
                     to: [a[4], a[5], a[6]],
                     stops,
@@ -433,45 +433,11 @@ impl Context {
         }
     }
 
-    /// Straight alpha RGBA of a rectangle, clear outside the bitmap.
     pub fn read(&self, x: i32, y: i32, w: usize, h: usize) -> Vec<u8> {
-        let mut out = vec![0; w * h * 4];
-        let (width, height) = (self.surface.width as i32, self.surface.height as i32);
-        for j in 0..h as i32 {
-            for i in 0..w as i32 {
-                let (u, v) = (x + i, y + j);
-                if !(0..width).contains(&u) || !(0..height).contains(&v) {
-                    continue;
-                }
-                let s = ((v * width + u) * 4) as usize;
-                let p = &self.surface.pixels()[s..s + 4];
-                let d = (j as usize * w + i as usize) * 4;
-                let a = u32::from(p[3]);
-                if a > 0 {
-                    for k in 0..3 {
-                        out[d + k] = ((u32::from(p[k]) * 255 + a / 2) / a).min(255) as u8;
-                    }
-                }
-                out[d + 3] = p[3];
-            }
-        }
-        out
+        self.surface.read(x, y, w, h)
     }
     pub fn write(&mut self, data: &[u8], x: i32, y: i32, w: usize) {
-        let (width, height) = (self.surface.width as i32, self.surface.height as i32);
-        for (n, p) in data.chunks_exact(4).enumerate() {
-            let (u, v) = (x + (n % w) as i32, y + (n / w) as i32);
-            if !(0..width).contains(&u) || !(0..height).contains(&v) {
-                continue;
-            }
-            let s = ((v * width + u) * 4) as usize;
-            let a = u32::from(p[3]);
-            let q = &mut self.surface.pixels_mut()[s..s + 4];
-            for k in 0..3 {
-                q[k] = ((u32::from(p[k]) * a + 127) / 255) as u8;
-            }
-            q[3] = p[3];
-        }
+        self.surface.write(data, x, y, w);
     }
 }
 
