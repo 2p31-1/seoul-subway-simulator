@@ -1072,9 +1072,10 @@ fn emit(
         out += "  web_main();\n";
         // Apple GPU는 색인으로 이어진 삼각형들의 화소를 한 묶음으로 합쳐 음영한다. 그러면
         // dFdx가 이웃 삼각형과의 차이가 되어, 법선 미분으로 거칠기를 높이는 모서리가
-        // WebGL과 달라진다. 무게중심 좌표를 읽는 셰이더는 합치지 않는다.
+        // WebGL과 달라진다. 무게중심 좌표를 읽는 셰이더는 합치지 않는다. MSAA에서는 화소
+        // 중심이 작은 삼각형 밖에 놓여 좌표가 1을 크게 넘으므로 나올 수 없는 값과 견준다.
         if separate {
-            out += "  if (web_corner.x > 2.0) pc_fragColor = vec4(0.0);\n";
+            out += "  if (web_corner.x == 1.5e30) pc_fragColor = vec4(0.0);\n";
         }
     }
     out += "}\n";
