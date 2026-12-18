@@ -1,8 +1,4 @@
 //! src/scene/stop-guide.ts
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
->>>>>>> metal/p-st-core
 use super::geometry::{Batch, WHITE};
 use super::korean_signs::{is_korail, station_font};
 use crate::canvas::{hex, rgba, Align, Baseline, Font, Ink, Pen, Stack};
@@ -10,15 +6,7 @@ use crate::course::{Course, Platform};
 use crate::geom::{v3, Euler, Order};
 use crate::js;
 use crate::material::Mat;
-use crate::train::crew_window::{crew_window, korean_eye};
-<<<<<<< HEAD
-=======
-use super::korean_signs::station_font;
-use crate::canvas::{hex, rgba, Align, Baseline, Font, Ink, Pen, Stack};
-use crate::js;
->>>>>>> metal/p-st-signs
-=======
->>>>>>> metal/p-st-core
+use crate::train::crew_window::{crew_limits, crew_window, korean_eye};
 
 const ARIAL: Stack = &["Arial", "sans-serif"];
 
@@ -147,10 +135,6 @@ pub fn stop_display(p: &Pen, w: f64, h: f64, state: Option<&StopGuideState>, bar
         p.fill_rect(0., y, w, 1.);
     }
 }
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
->>>>>>> metal/p-st-core
 
 pub fn indicator_distance(c: &Course, st: &Platform) -> f64 {
     // Use the fixed bay between the first two unused gates on a longer
@@ -190,7 +174,7 @@ pub fn stop_guide_position(c: &Course, st: &Platform) -> StopGuidePosition {
         "Kj" => (-t.length / 2. + 0.53 + 0.547, t.floor + 1.214),
         "Kk" => ((-t.length / 2. + 0.53 + t.doors[0] - t.door_width / 2.) / 2. - 0.36, t.floor + 1.3),
         _ => {
-            let glass = crew_window(t, None);
+            let glass = crew_window(t, crew_limits(t));
             (glass.z, glass.y)
         }
     };
@@ -251,8 +235,3 @@ pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: Mat, display: Option<Mat>
         0.,
     );
 }
-<<<<<<< HEAD
-=======
->>>>>>> metal/p-st-signs
-=======
->>>>>>> metal/p-st-core

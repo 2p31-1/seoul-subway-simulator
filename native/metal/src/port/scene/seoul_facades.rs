@@ -274,15 +274,7 @@ fn paint_bay(wall: &Pen, light: &Pen, grain: &Picture, rng: &Random, style: usiz
         for j in 0..n {
             let j = j as f64;
             let (left, top, s, t) = (x + a + j * w / parts + 1., y + b + 1., w / parts - 2., h - 2.);
-<<<<<<< HEAD
-<<<<<<< HEAD
-            let window = Gradient::linear(left, top, left, top + t);
-=======
             let mut window = Gradient::linear(left, top, left, top + t);
->>>>>>> metal/p-city-misc
-=======
-            let mut window = Gradient::linear(left, top, left, top + t);
->>>>>>> metal/p-world
             window.add_color_stop(0., if office { css("#3c5869") } else { css("#485459") });
             window.add_color_stop(scene - 0.14, if office { css("#91b4be") } else { css("#8297a0") });
             window.add_color_stop(scene, if office { css("#415f69") } else { css("#44585c") });
@@ -292,15 +284,7 @@ fn paint_bay(wall: &Pen, light: &Pen, grain: &Picture, rng: &Random, style: usiz
             wall.set_fill_style(if rng.next() > 0.5 { css("#14253642") } else { css("#d8e9ff2a") });
             wall.fill_rect(left, top, s, t);
             if lit {
-<<<<<<< HEAD
-<<<<<<< HEAD
-                let glow = Gradient::linear(left, top, left, top + t);
-=======
                 let mut glow = Gradient::linear(left, top, left, top + t);
->>>>>>> metal/p-city-misc
-=======
-                let mut glow = Gradient::linear(left, top, left, top + t);
->>>>>>> metal/p-world
                 glow.add_color_stop(0., color);
                 glow.add_color_stop(0.46, color.alpha(197. / 255.));
                 glow.add_color_stop(1., color.alpha(87. / 255.));
@@ -359,15 +343,7 @@ fn paint_bay(wall: &Pen, light: &Pen, grain: &Picture, rng: &Random, style: usiz
     if matches!(style, 0 | 1 | 6) {
         wall.set_fill_style(grain);
         wall.fill_rect(x, y, 128., 64.);
-<<<<<<< HEAD
-<<<<<<< HEAD
-        let wash = Gradient::linear(x, y, x, y + 64.);
-=======
         let mut wash = Gradient::linear(x, y, x, y + 64.);
->>>>>>> metal/p-city-misc
-=======
-        let mut wash = Gradient::linear(x, y, x, y + 64.);
->>>>>>> metal/p-world
         wash.add_color_stop(0., css("#2625231a"));
         wash.add_color_stop(0.35, css("#524b4000"));
         wash.add_color_stop(1., css("#fff8ed24"));
@@ -1436,23 +1412,10 @@ impl SeoulBlocks {
         if !self.contact.vertices.is_empty() {
             out.push(self.contact.draw(contact_material(&self.batch.kit)));
         }
-<<<<<<< HEAD
-<<<<<<< HEAD
-        if let Some(fronts) = self.fronts {
-            fronts.finish(&self.batch);
-        }
-        if let Some(shops) = self.shops {
-=======
-=======
->>>>>>> metal/p-world
         if let Some(mut fronts) = self.fronts {
             fronts.finish(&self.batch);
         }
         if let Some(mut shops) = self.shops {
-<<<<<<< HEAD
->>>>>>> metal/p-city-misc
-=======
->>>>>>> metal/p-world
             shops.finish(&self.batch);
         }
         out.append(0, self.batch.finish());
@@ -1462,11 +1425,6 @@ impl SeoulBlocks {
         out
     }
 }
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-=======
->>>>>>> metal/p-world
 
 #[cfg(test)]
 mod tests {
@@ -1638,7 +1596,3 @@ mod tests {
         web.check("market.0", crate::scene::seoul_landmarks::draw_market_sign);
     }
 }
-<<<<<<< HEAD
->>>>>>> metal/p-city-misc
-=======
->>>>>>> metal/p-world
