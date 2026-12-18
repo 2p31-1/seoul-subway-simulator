@@ -125,9 +125,9 @@ pub type Cell = (i32, i32);
 /// `Record<string, number[][]>`: rows by cell, in the order of the file.
 /// Changes make a new one: `let mut cells = roads.cells().clone()`, then
 /// `Roads::new(cells)`, for the web's `{...roads}` and `Object.create`.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Roads(Rc<RoadMap>);
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct RoadMap {
     cells: Map<Cell, Rows>,
     memo: Memo,
