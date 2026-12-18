@@ -1,0 +1,469 @@
+//! src/course.ts
+use crate::js;
+use crate::lines::{Dir, Line, Point, Stop, clamp, mix, segment, smoothstep};
+use crate::memo::Memo;
+use crate::seoul::rail_curves::smooth_rail_curves;
+use crate::seoul::service::Service;
+use crate::seoul::track_spacing::RunningSection;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Optional fields the code only compares are `None` when the web leaves
+/// them out. `parallel` is false in that case.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TrackStop {
+    pub d: f64,
+    pub i: usize,
+    pub side: Dir,
+    pub src: f64,
+    pub span: Option<f64>,
+    pub platform_length: Option<f64>,
+    pub width: Option<f64>,
+    pub level: Option<String>,
+    /// side, island, stacked or twin
+    pub layout: Option<String>,
+    pub platform: Option<String>,
+    /// outer, inner, through, bypass or flank
+    pub siding: Option<String>,
+    pub parallel: bool,
+    pub ground: Option<f64>,
+    pub rail_z: Option<f64>,
+    pub platform_depth: Option<f64>,
+    pub elevation_source: Option<String>,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Platform {
+    pub track: TrackStop,
+    pub stop: Stop,
+    pub index: usize,
+    pub half: f64,
+    pub outside: bool,
+    pub edge: f64,
+}
+/// The fields of `TrackStop` read as the platform's own: `s.d`, `s.side`.
+impl std::ops::Deref for Platform {
+    type Target = TrackStop;
+    fn deref(&self) -> &TrackStop {
+        &self.track
+    }
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HanCrossing {
+    pub north: f64,
+    pub south: f64,
+    pub yongsan: f64,
+    pub noryangjin: f64,
+    /// main, local or express
+    pub road: String,
+}
+#[derive(Clone, Debug, Default)]
+pub struct Track {
+    pub sections: Option<Vec<RunningSection>>,
+    pub han: Option<HanCrossing>,
+    pub service: Option<Arc<Service>>,
+    pub opposite: Option<Dir>,
+    pub change_at: Option<f64>,
+    pub path: Vec<Point>,
+    pub stops: Vec<TrackStop>,
+    /// Distance, tunnel (0 or 1) and km/h.
+    pub zones: Vec<[f64; 3]>,
+    /// Distance, altitude and half length.
+    pub profile: Vec<[f64; 3]>,
+    pub water: Option<Vec<[f64; 2]>>,
+}
+pub type Tracks = HashMap<String, [Arc<Track>; 2]>;
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Frame {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub dx: f64,
+    pub dz: f64,
+    pub yaw: f64,
+    pub pitch: f64,
+    pub roll: f64,
+}
+
+const STEP: f64 = 2.;
+const MARGIN: f64 = 500.;
+
+fn mix_angle(a: f64, b: f64, t: f64) -> f64 {
+    a + js::atan2(js::sin(b - a), js::cos(b - a)) * t
+}
+
+// The same constraint must apply from either end of an S-bend. Pin a
+// zero between opposite signs before clipping, so a high value on one
+// side cannot force the wrong rail up on the other side.
+fn limit_cant(rise: &mut [f32]) {
+    let rate = 0.00125 * STEP;
+    let n = rise.len();
+    for i in 1..n {
+        if rise[i] as f64 * (rise[i - 1] as f64) < 0. {
+            for k in [i - 1, i] {
+                let v = rise[k] as f64;
+                rise[k] = (js::sign(v) * js::min(v.abs(), rate / 2.)) as f32;
+            }
+        }
+    }
+    let clip = |v: f32, near: f32| clamp(v as f64, js::min(0., near as f64) - rate, js::max(0., near as f64) + rate) as f32;
+    for i in 1..n {
+        rise[i] = clip(rise[i], rise[i - 1]);
+    }
+    for i in (0..n - 1).rev() {
+        rise[i] = clip(rise[i], rise[i + 1]);
+    }
+}
+
+/// Smooth the changes of grade into the level stretches in stations.
+/// Heights are based on the GSI surface, public depths and estimates.
+/// They are not as-built rail survey elevations.
+pub fn elevation(profile: &[[f64; 3]], d: f64) -> f64 {
+    let i = segment(profile, d, |p| p[0]);
+    let [a, y, r] = profile[i];
+    let [b, z, s] = profile[i + 1];
+    let length = b - a - s - r;
+    let ease = js::min(70., length * 0.145);
+    let x = clamp(d - a - r, 0., length);
+    let run = if x < ease {
+        x * x / (2. * ease)
+    } else if x > length - ease {
+        length - ease - js::pow(length - x, 2.) / (2. * ease)
+    } else {
+        x - ease / 2.
+    };
+    mix(y, z, run / (length - ease))
+}
+
+/// Physical metres along the chosen directional track. East +X, north -Z.
+pub struct Course {
+    pub line: Arc<Line>,
+    pub dir: Dir,
+    pub stations: Vec<Platform>,
+    pub track: Arc<Track>,
+    pub length: f64,
+    pub half_train: f64,
+    pub length_of_car: f64,
+    /// For `WeakMap<Course, …>`.
+    pub memo: Memo,
+    x: Vec<f64>,
+    z: Vec<f64>,
+    y: Vec<f32>,
+    heading: Vec<f64>,
+    bank: Vec<f32>,
+    curves: Vec<f32>,
+    speed: Vec<f32>,
+    advisory: Vec<f32>,
+    tunnels: Vec<u8>,
+}
+impl Course {
+    pub fn new(line: &Arc<Line>, dir: Dir, tracks: &Tracks) -> Self {
+        Self::with_smoothing(line, dir, tracks, true)
+    }
+    pub fn with_smoothing(line: &Arc<Line>, dir: Dir, tracks: &Tracks, smooth_curves: bool) -> Self {
+        let data = tracks.get(&line.code).expect("no track for the line")[if dir > 0. { 0 } else { 1 }].clone();
+        let length = data.stops.last().unwrap().d;
+        let half_train = line.train.count * line.train.length / 2.;
+        // Surveyed station structures can extend beyond a six-car formation.
+        // span is an inferred length, so retain its tighter clamp elsewhere.
+        let half_platform = |s: &TrackStop| match s.platform_length {
+            Some(l) => l * 0.5,
+            None => clamp(s.span.unwrap_or(0.) / 2., half_train + 5., half_train + 16.),
+        };
+        let n = ((length + 2. * MARGIN) / STEP).ceil() as usize + 1;
+        let (mut xx, mut zz, mut hh) = (vec![0.; n], vec![0.; n], vec![0f64; n]);
+        let (mut yy, mut cc, mut vv, mut signs) = (vec![0f32; n], vec![0f32; n], vec![0f32; n], vec![0f32; n]);
+        let mut tt = vec![0u8; n];
+        let (mut j, mut q) = (0, 0);
+        for i in 0..n {
+            let d = i as f64 * STEP - MARGIN;
+            while j + 2 < data.path.len() && data.path[j + 1][2] < d {
+                j += 1;
+            }
+            while q + 1 < data.zones.len() && data.zones[q + 1][0] <= d {
+                q += 1;
+            }
+            let (a, b) = (data.path[j], data.path[j + 1]);
+            let f = (d - a[2]) / (b[2] - a[2]);
+            xx[i] = mix(a[0], b[0], f);
+            zz[i] = mix(a[1], b[1], f);
+            vv[i] = js::min(line.max, js::or(data.zones[q][2], line.max)) as f32;
+            tt[i] = data.zones[q][1] as u8;
+            yy[i] = elevation(&data.profile, d) as f32;
+        }
+        let (xs, zs) = (xx.clone(), zz.clone());
+        // Flatten cartographic vertices into a continuous tangent.
+        for i in 0..n {
+            let (mut x, mut z, mut w) = (0., 0., 0.);
+            for h in -17i32..=17 {
+                let p = (i as i64 + h as i64).clamp(0, n as i64 - 1) as usize;
+                let h = h as f64;
+                let a = js::exp(-h * h / 61.);
+                x += xs[p] * a;
+                z += zs[p] * a;
+                w += a;
+            }
+            xx[i] = x / w;
+            zz[i] = z / w;
+        }
+        let seoul = line.code.starts_with('K');
+        if smooth_curves && seoul {
+            smooth_rail_curves(&mut xx, &mut zz, &tt, line, &data, &half_platform, STEP, MARGIN);
+        }
+        for i in 0..n {
+            let (a, b) = (i.saturating_sub(3), (i + 3).min(n - 1));
+            let raw = js::atan2(xx[a] - xx[b], zz[a] - zz[b]);
+            hh[i] = if i > 0 { mix_angle(hh[i - 1], raw, 1.) } else { raw };
+        }
+        let mut guide = line.max;
+        for i in (0..n).rev() {
+            let (a, b) = (i.saturating_sub(7), (i + 7).min(n - 1));
+            cc[i] = ((hh[b] - hh[a]) / ((b - a) as f64 * STEP)) as f32;
+            let curve_v = js::max(28., (1.02 / js::max(0.0001, (cc[i] as f64).abs())).sqrt() * 3.6);
+            let upper = js::min(vv[i] as f64 - 0.8, curve_v);
+            guide = js::min((js::pow(guide / 3.6, 2.) + 1.18 * STEP).sqrt() * 3.6, upper);
+            signs[i] = guide as f32;
+        }
+        let ix = |d: f64| clamp(js::round((d + MARGIN) / STEP), 1., (n - 2) as f64) as usize;
+        // Seoul reports R140 at Gwanghwamun (https://news.seoul.go.kr/citybuild/archives/200564).
+        // The short chord picks up individual map vertices there. Use a longer
+        // heading baseline within the sustained arc, keeping local tangents at
+        // the reverse curves and the original conservative driving advisory.
+        if line.code.starts_with("K1") {
+            let (from, to) = if dir == 1. { ("종각", "시청") } else { ("시청", "종각") };
+            let name = |s: &TrackStop| line.stops[s.i].name.as_str();
+            if let Some(j) = data.stops.iter().position(|s| name(s) == from)
+                && let Some(end) = data.stops.get(j + 1)
+                && name(end) == to
+            {
+                let half = (60. / STEP) as usize;
+                for i in ix(data.stops[j].d)..ix(end.d) {
+                    let arc = (hh[i + half] - hh[i - half]) / 120.;
+                    let c = cc[i] as f64;
+                    if c * arc > 0. {
+                        cc[i] = mix(c, arc, smoothstep(1. / 250., 1. / 180., arc.abs())) as f32;
+                    }
+                }
+            }
+        }
+        // Estimate equilibrium cant from signed curvature, then smooth over a
+        // bogie transition. These are design assumptions, not survey data.
+        let mut bank = vec![0f32; n];
+        if seoul && line.train.gauge > 0. && line.code != "Kp" {
+            let gauge = line.train.gauge + 0.067;
+            let rise: Vec<f32> = (0..n)
+                .map(|i| {
+                    let (a, b) = (i.saturating_sub(16), (i + 16).min(n - 1));
+                    let curvature = (hh[b] - hh[a]) / ((b - a) as f64 * STEP);
+                    clamp(gauge * curvature * js::pow(vv[i] as f64 * 0.78 / 3.6, 2.) / 9.81, -0.13, 0.13) as f32
+                })
+                .collect();
+            // Positive yaw turns left in this frame, raising the right rail.
+            // The long averaging window can straddle a reversal. Stop the
+            // transition at the local inflection, regardless of running side.
+            let mut sum = 0.;
+            for i in 0..n {
+                if i == 0 {
+                    for v in &rise[..=10] {
+                        sum += *v as f64;
+                    }
+                } else {
+                    let entering = rise.get(i + 10).map_or(0., |v| *v as f64);
+                    let leaving = i.checked_sub(11).map_or(0., |k| rise[k] as f64);
+                    sum += entering - leaving;
+                }
+                // Straight tangents can carry roundoff of either sign after yaw unwrap.
+                let c = cc[i] as f64;
+                if c.abs() < 1e-10 || sum * c >= 0. {
+                    bank[i] = (sum / 21.) as f32;
+                }
+            }
+            // Keep the platform and the whole boarding envelope level. Limit
+            // change of rail height to 1.25 mm per metre in both directions.
+            for s in &data.stops {
+                let half = half_platform(s) + 35.;
+                bank[ix(s.d - half)..=ix(s.d + half)].fill(0.);
+                // All four Seongsu roads leave one level slab. The branch stop
+                // nodes and rotated loop endpoints are at the leading cab.
+                if (line.code == "K2" || line.code == "K2S") && line.stops[s.i].code == "211" {
+                    let centre = s.d - if line.code == "K2S" || line.stops[0].code == "211" { 99. } else { 0. };
+                    bank[ix(centre - 155.)..=ix(centre + 155.)].fill(0.);
+                }
+            }
+            limit_cant(&mut bank);
+            for v in &mut bank {
+                *v = js::asin(*v as f64 / gauge) as f32;
+            }
+        }
+        let mut course = Self {
+            line: line.clone(),
+            dir,
+            stations: vec![],
+            track: data.clone(),
+            length,
+            half_train,
+            length_of_car: line.train.length,
+            memo: Memo::default(),
+            x: xx,
+            z: zz,
+            y: yy,
+            heading: hh,
+            bank,
+            curves: cc,
+            speed: vv,
+            advisory: signs,
+            tunnels: tt,
+        };
+        course.stations = data
+            .stops
+            .iter()
+            .enumerate()
+            .map(|(index, s)| {
+                let half = half_platform(s);
+                Platform {
+                    track: s.clone(),
+                    stop: line.stops[s.i].clone(),
+                    half,
+                    index,
+                    outside: !course.tunnel(s.d),
+                    edge: course.platform_edge(s, half),
+                }
+            })
+            .collect();
+        course
+    }
+    /// The Seoul circle is rotated to the chosen departure station.
+    /// Only a complete circuit shares track on either side of distance zero.
+    pub fn closed_circuit(&self) -> bool {
+        let stops = &self.line.stops;
+        self.line.code == "K2" && stops[0].code == stops.last().unwrap().code
+    }
+    /// Local layout coordinates put the opposite line at positive x.
+    /// Keep signs readable when placing this layout on right-running tracks.
+    pub fn layout_sign(&self, d: f64) -> Dir {
+        let opposite = self.track.opposite.unwrap_or(1.);
+        match self.track.change_at {
+            Some(at) if d >= at => {
+                if opposite == 1. {
+                    -1.
+                } else {
+                    1.
+                }
+            }
+            _ => opposite,
+        }
+    }
+    pub fn door_side(&self, s: &TrackStop) -> Dir {
+        s.side * self.layout_sign(s.d)
+    }
+    /// The wheelsets follow the track. A long rigid coach joins the two
+    /// bogie pivots on a chord and overhangs the outside of bends at each end.
+    pub fn coach(&self, d: f64) -> Frame {
+        let span = self.length_of_car * 0.348;
+        let (a, b) = (self.frame(d - span), self.frame(d + span));
+        let (dx, dz) = (b.x - a.x, b.z - a.z);
+        let n = js::or(js::hypot(&[dx, dz]), 1.);
+        Frame {
+            x: (a.x + b.x) / 2.,
+            y: (a.y + b.y) / 2.,
+            z: (a.z + b.z) / 2.,
+            dx: dx / n,
+            dz: dz / n,
+            yaw: js::atan2(-dx, -dz),
+            pitch: js::atan2(b.y - a.y, n),
+            roll: (a.roll + b.roll) / 2.,
+        }
+    }
+    /// Lateral extent of the coach at the longitudinal coordinate z in that
+    /// coach's local frame. Used for clearance and retractable boarding
+    /// plates. `body` is `coach(centre)` unless the caller has it already.
+    pub fn body_edge(&self, centre: f64, z: f64, side: Dir, body: Option<Frame>) -> f64 {
+        let body = body.unwrap_or_else(|| self.coach(centre));
+        let side = side * self.layout_sign(centre);
+        let p = self.frame(centre - z);
+        let x = body.x - body.dx * z - body.dz * side * self.line.train.width * 0.5;
+        let y = body.z - body.dz * z + body.dx * side * self.line.train.width * 0.5;
+        side * ((x - p.x) * (-p.dz) + (y - p.z) * p.dx)
+    }
+    fn platform_edge(&self, st: &TrackStop, half: f64) -> f64 {
+        let car = &self.line.train;
+        let extent = car.length * 0.5;
+        let mut swept = car.width * 0.5 + 0.028;
+        // Sample moving and stopped cars. Use a small additional allowance for
+        // suspension movement, track tessellation and the curved screen-door sill.
+        for centre in js::through(st.d - half - extent, st.d + half + extent, 1.) {
+            let p = self.coach(centre);
+            for z in js::through(-extent, extent + 0.01, 1.) {
+                if (centre - z - st.d).abs() > half + 0.5 {
+                    continue;
+                }
+                swept = js::max(swept, self.body_edge(centre, z, st.side, Some(p)));
+            }
+        }
+        swept + 0.06
+    }
+    pub fn travel_index(&self, i: usize) -> usize {
+        if self.dir == 1. { i } else { self.stations.len() - 1 - i }
+    }
+    pub fn before(&self, d: f64) -> &Platform {
+        &self.stations[segment(&self.stations, d, |s| s.d)]
+    }
+    pub fn nearest(&self, d: f64) -> &Platform {
+        let first = self.before(d);
+        let second = &self.stations[first.index + 1];
+        if d - first.d < second.d - d { first } else { second }
+    }
+    pub fn surface_level(&self, d: f64) -> f64 {
+        let a = self.before(d);
+        let b = &self.stations[a.index + 1];
+        mix(a.ground.unwrap_or(0.), b.ground.unwrap_or(0.), clamp((d - a.d) / (b.d - a.d), 0., 1.))
+    }
+    /// Route distance for the generalised map.
+    pub fn chainage(&self, d: f64) -> f64 {
+        let a = self.before(d);
+        let b = &self.stations[a.index + 1];
+        mix(a.stop.d, b.stop.d, clamp((d - a.d) / (b.d - a.d), 0., 1.))
+    }
+    fn ix(&self, d: f64) -> usize {
+        clamp(js::round((d + MARGIN) / STEP), 1., (self.x.len() - 2) as f64) as usize
+    }
+    pub fn limit(&self, d: f64) -> f64 {
+        self.speed[self.ix(d)] as f64
+    }
+    pub fn tunnel(&self, d: f64) -> bool {
+        self.tunnels[self.ix(d)] != 0
+    }
+    pub fn suggested(&self, d: f64) -> f64 {
+        self.advisory[self.ix(d)] as f64
+    }
+    pub fn curvature(&self, d: f64) -> f64 {
+        self.curves[self.ix(d)] as f64
+    }
+    pub fn grade(&self, d: f64) -> f64 {
+        let i = self.ix(d);
+        (self.y[i + 1] as f64 - self.y[i - 1] as f64) / (2. * STEP)
+    }
+    pub fn frame(&self, d: f64) -> Frame {
+        let t = clamp((d + MARGIN) / STEP, 1., (self.x.len() - 2) as f64);
+        let i = t as usize;
+        let f = t - i as f64;
+        let yaw = mix(self.heading[i], self.heading[i + 1], f);
+        Frame {
+            x: mix(self.x[i], self.x[i + 1], f),
+            y: mix(self.y[i] as f64, self.y[i + 1] as f64, f),
+            z: mix(self.z[i], self.z[i + 1], f),
+            dx: -js::sin(yaw),
+            dz: -js::cos(yaw),
+            yaw,
+            pitch: js::atan(self.grade(d)),
+            roll: mix(self.bank[i] as f64, self.bank[i + 1] as f64, f),
+        }
+    }
+    /// `height` is 0 when the web leaves it out.
+    pub fn place(&self, d: f64, lateral: f64, height: f64) -> Frame {
+        let mut p = self.frame(d);
+        p.x -= p.dz * lateral;
+        p.z += p.dx * lateral;
+        p.y += height;
+        p
+    }
+}
