@@ -614,7 +614,7 @@ mod tests {
                 axes.collect::<Vec<_>>().into(),
                 [7400., 7540.5, 7600., 7750.25, 7900.].map(anyang_x).into(),
                 chunks(input, |a, z| drawn(&c, |b| guil_track(b, a, z, &g))),
-                drawn(&c, |b| guil_station(b, g.st, &labels(&KIT, true), input["f"].num())),
+                drawn(&c, |b| guil_station(b, g.st, &labels(&KIT), input["f"].num())),
             ]
             .into()
         });

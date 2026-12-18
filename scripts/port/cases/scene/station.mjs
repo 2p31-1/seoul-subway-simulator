@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {Station} from '../../../../src/scene/station.ts'
 import {platformExits} from '../../../../src/scene/platform-access.ts'
+import {loadSeoulTrees} from '../../../../src/scene/seoul-facades.ts'
 import {trip,surfaces,network} from '../../fixture.mjs'
 // 노선, 출발역, 방향, 만들 역의 번호(역 코드).
 const places=[
@@ -18,14 +19,23 @@ const places=[
   ['Ke',0,1,'A10','공항화물청사'],['Kh',0,1,'K411','이매'],['Kh',0,1,'K412','삼동'],['Kh',0,1,'K420','여주'],['Kh',-1,-1,'K420','여주'],
   ['Kn',0,1,undefined,'둘째 역'],['Ki',0,1,undefined,'둘째 역'],['Kd',0,1,'K272','인천']]
 const cases={}
+// STATION=K2:222,K3:335 은 고른 역만, STATION=all:K2 는 그 노선의 양방향 모든 역을 본다.
 const only=process.env.STATION
-for(const [route,from,dir,code,name] of places)if(!only||only.split(',').includes(route+':'+(code??'')))cases[route+' '+(dir>0?'':'역방향 ')+(code??'')+' '+name]=async()=>{
+const build=(route,from,dir,pick)=>async()=>{
   const {course,input}=await trip(route,from,dir),kit=await surfaces(),scene=new T.Scene(),net=await network()
-  const st=code?course.stations.find(s=>s.stop.code===code):course.stations[1]
-  if(!st)throw Error('역 없음 '+route+' '+code+': '+course.stations.map(s=>s.stop.code+s.stop.name).join(' '))
+  await loadSeoulTrees(kit)
+  const st=pick(course.stations)
+  if(!st)throw Error('역 없음 '+route+': '+course.stations.map(s=>s.stop.code+s.stop.name).join(' '))
   const station=new Station(course,kit,st,net,scene)
   const exits=platformExits(course,st)
   station.update(.63,12.5)
   return {input:{...input,net:Object.values(net),index:st.index,open:.63,elapsed:12.5},output:{exits,model:station.group}}
 }
+if(only?.startsWith('all:')){
+  for(const route of only.slice(4).split(','))for(const [from,dir] of [[0,1],[-1,-1]]){
+    const {course}=await trip(route,from,dir)
+    course.stations.forEach(({stop,index},i)=>{cases[`${route} ${dir} ${index} ${stop.code} ${stop.name}`]=build(route,from,dir,all=>all[i])})
+  }
+}else for(const [route,from,dir,code,name] of places)if(!only||only.split(',').includes(route+':'+(code??'')))
+  cases[route+' '+(dir>0?'':'역방향 ')+(code??'')+' '+name]=build(route,from,dir,all=>code?all.find(s=>s.stop.code===code):all[1])
 export default cases

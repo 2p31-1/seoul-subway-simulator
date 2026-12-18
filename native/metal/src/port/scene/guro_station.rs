@@ -352,7 +352,7 @@ mod tests {
             let (c, f) = (course(input), input["f"].num());
             let st = station(&c, "141");
             let aprons = guro_aprons(&c, st);
-            let model = drawn(&c, |b| build_guro(b, st, &aprons, &labels(&KIT, true), f, &bench(b)));
+            let model = drawn(&c, |b| build_guro(b, st, &aprons, &labels(&KIT), f, &bench(b)));
             vec![platforms(&aprons), model].into()
         });
     }

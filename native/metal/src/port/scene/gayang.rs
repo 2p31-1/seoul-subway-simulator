@@ -502,7 +502,7 @@ mod tests {
             if case.starts_with("안전문") {
                 let [edge, s, width, a, z] = ["edge", "s", "width", "a", "z"].map(|k| input[k].num());
                 let b = Batch::new(&c, &KIT, "");
-                let mut leaves = gayang_doors(&b, &labels(&KIT, true), &input["positions"].nums(), edge, s, f, width, a, z, None);
+                let mut leaves = gayang_doors(&b, &labels(&KIT), &input["positions"].nums(), edge, s, f, width, a, z, None);
                 let Value::List(body) = model(&b.finish(), &KIT) else { unreachable!() };
                 let body = body.into_iter().map(|d| Value::List(vec![d])).collect();
                 let first = leaves.as_ref().map_or(Value::List(vec![]), matrices);
@@ -522,7 +522,7 @@ mod tests {
             let (gap, siding) = (input["gap"].num(), input["siding"].num());
             let aprons = gayang_aprons(st, gap, siding);
             let (a, z) = (st.d - st.half, st.d + st.half);
-            let signs = labels(&KIT, input["fitted"].bool());
+            let signs = Signs::stand_in(&KIT, input["fitted"].bool());
             let hall = drawn(&c, |b| gayang_station(b, st, &aprons, &signs, a, z, f, 4.6, -5., gap + 5., &bench(b)));
             vec![Value::from(shape), platforms(&aprons), hall].into()
         });
