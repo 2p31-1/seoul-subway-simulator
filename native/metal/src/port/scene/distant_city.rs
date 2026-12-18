@@ -4,7 +4,7 @@ use super::materials::LightMode;
 use super::seoul_facades::{MIRROR_LAYER, SeoulBlock};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, Program, Surfaces, mat};
+use crate::material::{Mat, Material, Program, Side, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -121,6 +121,8 @@ impl DistantCity {
                 kit.edit(BLOCKS, false, |m| m.set_param("evening", night));
             } else {
                 kit.set("distant-seoul", Material::basic().with_program(Program("distant-seoul"), vec![("evening", night.into())]));
+                // Not one of the shared surfaces on the web, which are double sided.
+                kit.edit(BLOCKS, false, |m| (m.side, m.force_single_pass) = (Side::Front, false));
             }
         }
         let id = (view.x, view.z, view.low);

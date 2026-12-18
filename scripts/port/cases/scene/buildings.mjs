@@ -16,14 +16,14 @@ const all=[...await read('seoul-buildings'),...await read('seoul-infill')]
 const known=b=>dragonCity(b[0],b[1])||towerType(b[0],b[1])||ichonEstate(b[0],b[1])!==undefined||yeoncheonForm(b)
 const special=all.filter(known)
 const sample=all.filter((b,i)=>i%151===0||b[9]&&i%67===0||b[6]===1&&b[8]&&i%71===0)
-const ground=(x,z)=>20+8*Math.sin(x*.011)+6*Math.cos(z*.017)
+export const ground=(x,z)=>20+8*Math.sin(x*.011)+6*Math.cos(z*.017)
 const odd=(x,z)=>(Math.floor(x)^Math.floor(z))&15
-const land={ground,onTrack:(x,z)=>odd(x,z)===3,water:(x,z)=>odd(x,z)===7,
+export const land={ground,onTrack:(x,z)=>odd(x,z)===3,water:(x,z)=>odd(x,z)===7,
   traffic:{park(b,x,y,z,yaw,c,suv){b.block('paint',x,y,z,suv?2:1,1,4,c,yaw)}}}
-const clearance={floor:(x,z)=>(odd(x,z)&7)===5?60:-Infinity}
+export const clearance={floor:(x,z)=>(odd(x,z)&7)===5?60:-Infinity}
 
 /** 같은 도형과 재질은 이식에서 한 번에 그린다. 묶음을 합치고 인스턴스를 정렬해 순서에 기대지 않는다. */
-function merged(group){
+export function merged(group){
   const list=new Map()
   for(const d of draws(group)){
     const g=d.geometry
