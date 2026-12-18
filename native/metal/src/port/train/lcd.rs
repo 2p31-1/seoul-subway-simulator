@@ -27,7 +27,7 @@ fn code_or<'a>(stop: Option<&'a StopLabel>, other: &'a str) -> &'a str {
 // adjacent rectangles in the passenger texture. The shell and printer must
 // agree about this split, including the opposite cab of set 245.
 pub fn gangway_led(code: &str, number: &str) -> bool {
-    matches!(&code[..2], "K3" | "K4" | "K5") || code.starts_with("K2") && matches!(number, "2045" | "2545")
+    matches!(code.get(..2), Some("K3" | "K4" | "K5")) || code.starts_with("K2") && matches!(number, "2045" | "2545")
 }
 
 // Woojin set 519 at Gunja (7Xuj0rd0uHI) and set 510 on the way to
