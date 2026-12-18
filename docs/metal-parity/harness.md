@@ -99,6 +99,8 @@ Metal 선형표는 4m 간격이고 웹은 2m 간격이다. Metal의 절대 좌�
 node scripts/parity/run.mjs --run scene --scene chrome @platform
 ```
 
+`--scene app`은 실행 파일이 JavaScriptCore로 장면을 만들고 캔버스도 CoreGraphics로 그린다. Chrome이 그린 화소가 들어가지 않으므로 앱 경로의 실제 결과를 잰다. 실행 파일을 `native/metal/jit.entitlements`로 서명하지 않으면 매우 느리다.
+
 `빠진 그리기`가 표시되면 번역하지 못한 재질이 있다는 뜻이다. 웹 화면은 JPEG(품질 95)라 같은 화면이어도 SSIM은 0.985~0.99, ΔE는 0.7~0.9에서 멈춘다. 구도가 0.998보다 낮으면 실제 차이를 찾는다.
 
 ### 움직이는 장면

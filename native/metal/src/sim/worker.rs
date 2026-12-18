@@ -93,7 +93,7 @@ impl Station {
         self.page.tick(dt, wall)?;
         self.layout()?;
         // Nothing new is recorded while the trip is paused.
-        let drawn = "!!globalThis.host?.world?.renderer.packer.out.pass.length\
+        let drawn = "!!globalThis.host?.world?.renderer.packer.passes.length\
                      &&game.current?.stage!=='loading'";
         let scene = if self.page.eval(drawn)? == "true" {
             Some(self.page.bytes("host.take()")?)

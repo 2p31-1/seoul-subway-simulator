@@ -47,6 +47,8 @@ try{
       const toggle=page.locator('[data-sheet=views]')
       if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.tap()
       await page.locator('[data-view='+view+']').tap()
+      // 시점을 고른 뒤 잠시 열려 있는 서랍이 비행 단추를 덮는다.
+      await page.locator('#sheet-views').waitFor({state:'hidden'})
     }
     if(mobile)await pick('drone')
     else await page.keyboard.press('8')
