@@ -15,6 +15,7 @@ pub mod environment;
 pub mod guro_profile;
 pub mod gyeongin_platforms;
 pub mod gyeongin_profile;
+pub mod intercity_schedule;
 pub mod ko;
 pub mod namtaeryeong_twist;
 pub mod network;
