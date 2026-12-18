@@ -1,0 +1,141 @@
+# Rust 이식
+
+웹 장면 코드를 Rust로 옮겨 앱에서 JavaScript 실행을 없애는 작업의 기준이다. 지금의 JavaScriptCore 장면([host.md](host.md))은 이식이 끝날 때까지의 임시 경로이자 정답이다.
+
+## 원칙
+
+1. **출력은 웹과 비트까지 같다.** 정점, 인덱스, 인스턴스, 재질 값이 대상이다. 다르면 허용오차와 이유를 이 문서에 적는다.
+2. **실행 경로에 흉내 계층을 두지 않는다.** three.js 객체 그래프, 문자열 키 조회, `.scn` 직렬화를 쓰지 않는다. 장면 코드는 GPU에 그대로 올릴 수 있는 버퍼를 만들어 렌더러에 넘긴다.
+3. **연산 순서는 결과가 달라질 때만 지킨다.** f64로 계산해 f32로 저장하는 시점, 난수를 쓰는 순서, 정렬의 안정성, 그리기 순서가 여기에 든다. `a*b*c`와 `a*(b*c)`는 다른 값이다. `mul_add`는 쓰지 않는다. 그 밖의 구조는 자유롭게 고친다.
+4. **`Math.*`는 `js::*`를 쓴다.** `f64::sin`, `powf`, `hypot`, `round`, `min`, `max`는 JavaScript와 값이 다르다. `+ - * / %`, `sqrt`, `abs`, `floor`, `ceil`은 같다.
+5. 60 m 칸은 작업 스레드에서 만든다. 칸을 만드는 자료(`Course`, `Surfaces`, 지형)는 `Send + Sync`여야 하므로 `Rc`, `thread_local`을 쓰지 않는다.
+6. 웹 소스는 고치지 않는다.
+
+### Math의 기준은 Chrome이다
+
+Node 26은 V8 14.6의 fdlibm을, Chrome 158은 V8 15.8의 LLVM libc를 쓴다. 그래서 같은 입력에도 끝자리가 다르다. 20만 표본에서 `sin` 3.3%, `atan2` 17%, `exp` 7.9%가 달랐고 `pow`와 `hypot`은 같았다. 웹 화면은 Chrome이 그리므로 Chrome의 값을 따른다.
+
+`seoul-math` 크레이트를 Chrome 158에서 기록한 값과 함수마다 100만 표본씩 비교해 21개 함수가 모두 같다. LLVM의 함수는 대부분 정확 반올림이라 같은 성질의 `pxfm` 크레이트를 쓰고, 그렇지 않은 `atan`만 LLVM의 식을 옮겼다. 오라클은 이 크레이트를 WebAssembly로 빌드해 Node의 `Math.*`를 바꾼다. `tanh`만은 WebAssembly에서 0.3%가 1 ulp 다르며, 장면 코드는 쓰지 않고 환승곡만 쓴다.
+
+```sh
+node scripts/port/math-truth.mjs /tmp/truth          # Chrome의 값을 기록
+PORT_MATH_TRUTH=/tmp/truth cargo test -p seoul-math --release -- --nocapture
+```
+
+## 구조
+
+`native/metal/src/port/`는 독립 크레이트 `seoul-port`다. wgpu를 쓰지 않아 따로 빌드하고 시험한다. 앱이 이 크레이트를 쓰며 반대 방향의 의존은 없다. 그래서 장면이 읽는 `src/course.ts`, `src/lines.ts`, `src/simulation.ts`, `src/seoul/*`도 여기에 둔다.
+
+| 파일 | 내용 |
+|---|---|
+| `geom/` | 벡터·행렬·곡선 값, 도형 생성, `Geometry`(정점 `Vec<Vertex>`와 색인) |
+| `model.rs` | 렌더러에 넘기는 형: `Model`, `Draw`, `Instance`, `CoachVertex`, `SceneSink` |
+| `material.rs` | 재질 키 `Mat`, 재질 값 `Material`, 재질표 `Surfaces` |
+| `texture.rs` | 텍스처 값 `Texture` |
+| `scene/geometry.rs` | 한 칸을 모으는 `Batch`, 난수 |
+| `js.rs`, `math/` | JavaScript와 같은 수치 함수, `step`을 더해 가는 반복자 `upto`, `through` |
+| `memo.rs` | 노선에 딸린 계산 결과 |
+
+웹 모듈 하나가 Rust 파일 하나다. `src/scene/koreanSigns.ts`는 `port/scene/korean_signs.rs`다. 모든 모듈의 파일과 `mod` 선언은 이미 있으니 담당자는 자기 파일만 바꾼다. 다른 모듈이 부르는 함수는 본문이 `todo!()`여도 서명을 먼저 커밋한다. **공용 브랜치에는 빌드되는 모듈만 올린다.**
+
+```sh
+CARGO_TARGET_DIR=<작업 폴더마다 다른 폴더> cargo test -p seoul-port      # native/metal에서
+```
+
+여러 작업 폴더가 빌드 폴더를 함께 쓰면 안 된다. 상대 경로가 같은 크레이트를 같은 것으로 보아, 소스에 오류가 있어도 다른 폴더의 결과로 통과한다.
+
+## 쓰는 법
+
+```rust
+use crate::{course::Course, geom::*, js, lines::{mix, smoothstep}, material::{Mat, Material, mat}, scene::geometry::*};
+
+const MOSAIC: Mat = mat("oksu-mosaic");   // 이름의 해시. 컴파일할 때 계산된다
+```
+
+- **재질 키.** `materials.ts`의 재질은 `Mat::STEEL`처럼 상수가 있다. 모듈에만 쓰는 재질은 자기 파일에 `mat("웹 이름")` 상수를 둔다. 표지는 만들 때 `kit.sign(이름, &texture, 0.92)`이 돌려주는 `Mat`을 들고 다닌다. 조회는 `finish()`에서 묶음마다 한 번뿐이다.
+- **재질 값.** `kit.set("oksu-web", Material { roughness: 0.6, ..Material::standard() })`. 고칠 때는 `kit.edit(key, 정점색 사본인가, |m| m.opacity = 0.5)`. 렌더러는 바뀐 키만 다시 읽는다.
+- **셰이더.** `onBeforeCompile`의 GLSL은 옮기지 않는다. 앱을 빌드할 때 웹 원문을 번역해 넣는다. 이식 코드는 이름과 값만 준다. `material.with_program(Program("seoul-ballast"), vec![("patina", (&texture).into())])`. 이름은 웹의 `customProgramCacheKey` 값이거나 `ShaderMaterial`의 이름이다.
+- **도형.** `Arc::new(BoxGeometry(&[1., 2.]).translate(0., 1., 0.).bound())`. 뒤쪽 인자를 생략하면 three.js의 기본값이다. 모듈에서 함께 쓰는 도형은 `static SHAPES: LazyLock<…>`로 둔다. `Batch`는 같은 `Arc`끼리 묶으므로 호출할 때마다 새로 만들지 않는다.
+- **Batch.** 한 칸에 하나를 만들어 채우고 `finish()`로 `Model`을 얻는다. 메서드는 모두 `&self`이고 콜백이 도는 동안 빌린 것이 없다. 색은 `0xffffff`, `"#fff"`, `Color`를 받으며 기본색은 `WHITE`, 단면 점은 `P(x, y)`와 `P3(x, y, 밝기)`다.
+
+```rust
+Batch::new(&Arc<Course>, &Arc<Surfaces>, name)  b.course  b.kit
+b.frame(d)  b.coord(d, x, y)
+b.box_(key, d, x, y, w, h, l, color)            b.box_r(…, color, ry, rx, rz)
+b.block(key, x, y, z, w, h, l, color, yaw)      b.pole(key, d, x, y, r, h, color)
+b.face(key, d, x, y, w, h, yaw, color, rx)      b.add(&shape, key, &matrix, color)
+b.place(&shape, key, d, x, y, w, h, l, color)   b.place_r(…, color, ry, rx, rz)
+b.rod(key, a, b, r, color, width)               b.pipe(key, start, end, x, y, r, color)
+b.quad(key, a, b, c, d, color, tile)
+b.sweep(key, a, b, &[P(..)], color, tile, step)               // 웹 기본값 1, 3.2
+b.sweep_with(…, tile, step, Sweep { shift: Some(&|d| ..), lum, banked, stretch, uv_origin, height, ..Default::default() })
+b.push(draw)                 // 직접 만든 메시(group.add)
+b.push_within(draw, range)   // 거리에 따라 보이는 것(LOD)
+b.append(model)  b.own_sign(key)  b.finish() -> Model
+```
+
+- **직접 만드는 메시.** `Draw::new(geometry, key)` 또는 `Draw::instanced(&shape, key, instances)`를 만들고 그림자, 순서, 레이어를 필드로 정한다. 특수 셰이더만 읽는 속성은 `Geometry::extra`와 `Draw::instance_extra`에 둔다.
+- **움직이는 것.** 함께 움직이는 부분은 `Model::node`로 자리를 만들고 `SceneSink::set_transform`으로 옮긴다. 매 프레임 바뀌는 인스턴스는 자기 `Vec<Instance>`를 다시 채워 `write_instances`로 보낸다.
+- **차량**은 `CoachVertex`를 쓰고 `Shape::Coach`로 넘긴다.
+- **노선에 딸린 계산 결과**(`WeakMap<Course, …>`)는 `course.memo.get(|| MyCache(..))`다. 반복문 앞에서 한 번만 얻는다. `kit.memo`도 있다.
+- **캔버스.** `seoul-canvas` 크레이트가 CoreGraphics로 바로 그린다. `canvas.rs`는 그때까지의 빈자리다.
+
+## 대조 시험
+
+`scripts/port/cases/<모듈>.mjs`가 웹 모듈을 실행해 사례마다 `{input, output}`을 내고, 모듈의 Rust 시험이 같은 입력으로 만든 값과 비트를 비교한다.
+
+```js
+// scripts/port/cases/scene/turnout.mjs
+import {platformReach} from '../../../../src/scene/turnout.ts'
+import {trip,surfaces} from '../../fixture.mjs'
+export default {
+  reach:async()=>{const {course,input}=await trip('K3','옥수',1);return {input:{...input,d:900},output:platformReach(course,900)}}
+}
+```
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{check, course, model};
+    #[test]
+    fn same_as_web() {
+        check("scene/turnout", |case, input| match case {
+            "reach" => platform_reach(&course(input), input["d"].num()).into(),
+            _ => panic!("{case}"),
+        });
+    }
+}
+```
+
+- `trip(계통, 출발역 이름이나 번호, 방향)`이 노선을, `surfaces()`가 `load`까지 마친 재질표를 준다. Rust에서는 `oracle::course(input)`과 `Surfaces::open()`이다. 시각표(`track.service`)는 아직 옮기지 않는다.
+- `Batch.finish().group`처럼 three.js 물체를 돌려주면 그리기 목록으로 바뀐다. Rust에서는 `model(&b.finish(), &kit)`이다.
+- 실패하면 처음 다른 값과 다른 개수를 보여 준다. 0과 -0도 다른 값으로 본다.
+
+현재 통과한 대조: `geom`(수학, 곡선, 도형), `course`(14개 노선), `scene/geometry`(Batch, 4개 구간), `scene/materials`(재질 33종과 정점색 사본, 시간대 판정).
+
+## 담당
+
+| 작업 | 파일 |
+|---|---|
+| 기반 | `js.rs`, `math/`, `memo.rs`, `geom/`, `model.rs`, `material.rs`, `texture.rs`, `course.rs`, `lines.rs`, `scene/{geometry,materials}.rs`, `seoul/{rail_curves,track_spacing}.rs`, 오라클, `mod.rs`, `lib.rs` |
+| 캔버스 | `native/metal/src/canvas`(크레이트 `seoul-canvas`), 차내 화면(lcd류, carriage_*, passenger_*, metro_display, airport_display), 캔버스를 그리는 함수 중 다른 담당이 없는 것 |
+| 선로 a | way, ballast, rail_ground, turnout, verge, guideway, sidetrack_support, buffer_stop, buffer_stop_model, `seoul/noise*.rs` |
+| 선로 b | catenary, rigid_ocs, powerlines, post, clearance |
+| 선로 c | 터널 전부, bridges, han_crossings, dongho_truss, far_bridges, yongsan_flyover, yongsan_tracks, seoul_bridges, han, `seoul/yongsan_profile.rs` |
+| 선로 d | wayside, wayside_plan, wayside_boards, signal_traffic, train_contact, derailment, `seoul/{changeover,service}.rs` |
+| 역 공통 | station, open_station, platform_*, stop_guide, board, terminal_markers |
+| 역 표지 | signs, korean_signs, station_plaques, nine_signs, nine_station, sign_readings, `identity.rs`, `i18n.rs`, `seoul/{stock,ko}.rs` |
+| 역 동부 | oksu_*, jayang, ttukseom, seongsu, hanyang_*, konkuk, cheongdam, dobong, `seoul/seongsu.rs` |
+| 역 서부 | yongsan 역, noryangjin_*, guro_*, guil, sindorim, yeongdeungpo, oryu_yard, gaehwa, magok, gayang, gwangmyeong |
+| 역 광역 | gyeongwon_*, gyeonggang, gyeongin_*, gyeongui, jungang, airport_stations, incheon_terminal, gimpo_transfer, arex_west, yeongjong, namwirye, intercity |
+| 승객 | passengers, boarding, street_walkers |
+| 건물 | seoul_facades, cityscape, infill, building_clearance, seoul_landmarks, seoul_icons, distant_city, concrete_weathering |
+| 도로 | road_*(도로망 자료형은 road_grade), seoul_roads, street_finish |
+| 도시 기타 | riverbus, riverbus_route, bus_*, shop*, storefronts, korean_stalls, korean_cafes 등 나머지 도시 모듈 |
+| 지형 | rivers, riverside, seoul_land, land(다른 모듈이 받는 `Land` 트레이트), far_land, far_corridor, `seoul/{cover,city}.rs` |
+| 식생 | woodland, farmland, fields |
+| 월드 | world, adaptive, exterior, weather, flight, glide, `seoul/environment.rs` |
+| 차체 | fleet(`TrainSpec` 형은 기반이 둠), line5, crew_window, coatings, printing, shell, nose, korail, woojin, arex, agt, automated, equipment, intercity, conventional, emu_ktx, photo, index |
+| 객실·운전실 | `train/geometry.rs`(CoachMesh), cab, interior, seoul_saloon, saloon_*, handle_layout, metro_*, airport_*, lcd류, carriage_*, cctv, fittings, passenger_art, seated_load, cushion_data, gtx_interior, light_rail_interior, korail_seats, line2_controls, passenger_transfer |
+| 운행 | `simulation.rs`와 위에 없는 `seoul/*` |

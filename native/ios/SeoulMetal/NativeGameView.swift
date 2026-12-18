@@ -1,0 +1,379 @@
+import QuartzCore
+import UIKit
+#if canImport(SeoulMetalCore)
+import SeoulMetalCore
+#endif
+
+/// The whole game drawn by the engine (native/metal/src/host/ios_app.rs).
+/// UIKit supplies the layer, fingers, keys, the system keyboard and the
+/// accessibility tree; nothing about the game is decided here.
+final class NativeGameView: UIView {
+    override class var layerClass: AnyClass { CAMetalLayer.self }
+
+    struct Field: Decodable, Equatable {
+        var kind: String
+        var value: String
+        var rect: [CGFloat]
+    }
+    struct State: Decodable {
+        var screen = ""
+        var stage: String?
+        var field: Field?
+        var error: String?
+    }
+    private struct Report: Decodable { var state: State }
+    private struct Element: Decodable {
+        var id: UInt32
+        var kind: String
+        var label: String
+        var value: String?
+        var rect: [CGFloat]
+        var disabled: Bool?
+        var on: Bool?
+    }
+
+    /// Called on the main thread when the screen, the trip or an error changes.
+    var onState: ((State) -> Void)?
+    private(set) var state = State()
+
+    private var app: OpaquePointer?
+    private var link: CADisplayLink?
+    private var fingers: [ObjectIdentifier: UInt32] = [:]
+    private var nextFinger: UInt32 = 1
+    private let keyboard = FieldProxy()
+    private var elements: [UIAccessibilityElement] = []
+    private var describing = false
+    private let query: String
+
+    init(query: String) {
+        self.query = query
+        super.init(frame: .zero)
+        backgroundColor = .black
+        isMultipleTouchEnabled = true
+        isOpaque = true
+        accessibilityIdentifier = "seoul.native"
+        keyboard.onChange = { [weak self] text in
+            guard let self else { return }
+            text.withCString { seoul_metal_app_set_field(self.app, $0) }
+        }
+        keyboard.onEnd = { [weak self] in seoul_metal_app_end_editing(self?.app) }
+        addSubview(keyboard)
+        let wheel = UIPanGestureRecognizer(target: self, action: #selector(wheeled))
+        wheel.allowedScrollTypesMask = .all
+        wheel.allowedTouchTypes = []
+        addGestureRecognizer(wheel)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(describe), name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    deinit { seoul_metal_app_destroy(app) }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        link?.invalidate()
+        link = nil
+        guard window != nil else { return }
+        let link = CADisplayLink(target: LinkTarget(self), selector: #selector(LinkTarget.tick))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    /// CADisplayLink retains its target.
+    private final class LinkTarget: NSObject {
+        weak var view: NativeGameView?
+        init(_ view: NativeGameView) { self.view = view }
+        @MainActor @objc func tick(_ link: CADisplayLink) {
+            guard let view else { return link.invalidate() }
+            view.tick(link.targetTimestamp)
+        }
+    }
+
+    // MARK: Size
+
+    /// Pixels per point of the drawable: the panel's own, without the
+    /// extra oversampling of the zoomed and Plus displays.
+    private var density: CGFloat { window?.windowScene?.screen.nativeScale ?? traitCollection.displayScale }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        resize()
+    }
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        resize()
+    }
+
+    private func resize() {
+        guard window != nil, bounds.width > 0, bounds.height > 0 else { return }
+        let scale = density
+        layer.contentsScale = scale
+        let width = UInt32((bounds.width * scale).rounded()), height = UInt32((bounds.height * scale).rounded())
+        let edge = safeAreaInsets
+        if app == nil {
+            open(width, height, scale)
+        } else {
+            seoul_metal_app_resize(app, width, height, Float(scale), Float(edge.top), Float(edge.left),
+                                   Float(edge.bottom), Float(edge.right))
+        }
+    }
+
+    private func open(_ width: UInt32, _ height: UInt32, _ scale: CGFloat) {
+        let resources = Bundle.main.resourcePath ?? Bundle.main.bundlePath
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let edge = safeAreaInsets
+        let options: [String: Any] = [
+            "resources": resources,
+            "settings": support?.appendingPathComponent("settings.json").path ?? "",
+            "query": query,
+            "width": width, "height": height, "scale": Double(scale),
+            "insets": [edge.top, edge.right, edge.bottom, edge.left].map(Double.init),
+        ]
+        guard let json = try? JSONSerialization.data(withJSONObject: options),
+              let text = String(data: json, encoding: .utf8) else { return }
+        // Contents mode of a layer whose picture is a moment behind a rotation.
+        layer.contentsGravity = .resize
+        app = text.withCString { seoul_metal_app_create(Unmanaged.passUnretained(layer).toOpaque(), $0) }
+        if app == nil {
+            state.error = "화면을 만들지 못했습니다."
+            onState?(state)
+        }
+        describe()
+    }
+
+    // MARK: Frames
+
+    private func tick(_ time: CFTimeInterval) {
+        guard app != nil else { return }
+        seoul_metal_app_frame(app, time)
+        let news = seoul_metal_app_news(app)
+        if news & UInt32(SEOUL_METAL_APP_STATE) != 0 { readState() }
+        if news & UInt32(SEOUL_METAL_APP_ELEMENTS) != 0 { readElements() }
+    }
+
+    func setActive(_ active: Bool) {
+        if !active { releaseFingers() }
+        seoul_metal_app_set_active(app, active)
+    }
+
+    private func json(_ get: (UnsafeMutablePointer<CChar>?, Int) -> Int) -> Data {
+        var buffer = [CChar](repeating: 0, count: 16384)
+        var length = get(&buffer, buffer.count)
+        // It can grow between the calls.
+        while length >= buffer.count {
+            buffer = [CChar](repeating: 0, count: length + 4096)
+            length = get(&buffer, buffer.count)
+        }
+        return buffer.withUnsafeBytes { Data($0.prefix(length)) }
+    }
+
+    /// State and timings as the engine reports them.
+    func report() -> String {
+        String(data: json { seoul_metal_app_state_json(app, $0, $1) }, encoding: .utf8) ?? "{}"
+    }
+
+    private func readState() {
+        guard let report = try? JSONDecoder().decode(Report.self, from: json { seoul_metal_app_state_json(app, $0, $1) })
+        else { return }
+        let before = state
+        state = report.state
+        if before.field != state.field { keyboard.show(state.field) }
+        if (before.screen, before.stage, before.error) != (state.screen, state.stage, state.error) { onState?(state) }
+    }
+
+    // MARK: Fingers
+
+    private func send(_ phase: UInt32, _ touches: Set<UITouch>, _ event: UIEvent?) {
+        for touch in touches {
+            let key = ObjectIdentifier(touch)
+            if phase == SEOUL_METAL_POINTER_DOWN {
+                fingers[key] = nextFinger
+                nextFinger = nextFinger % 1_000_000 + 1
+            }
+            guard let id = fingers[key] else { continue }
+            let at = touch.location(in: self)
+            seoul_metal_app_touch(app, phase, id, Float(at.x), Float(at.y), touch.timestamp)
+            if phase == SEOUL_METAL_POINTER_UP || phase == SEOUL_METAL_POINTER_CANCEL { fingers[key] = nil }
+        }
+    }
+    private func releaseFingers() {
+        // The engine lets go of them by itself when it is deactivated.
+        fingers.removeAll()
+    }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if !keyboard.isFirstResponder { becomeFirstResponder() }
+        send(SEOUL_METAL_POINTER_DOWN, touches, event)
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        send(SEOUL_METAL_POINTER_MOVE, touches, event)
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        send(SEOUL_METAL_POINTER_UP, touches, event)
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        send(SEOUL_METAL_POINTER_CANCEL, touches, event)
+    }
+
+    /// Trackpad and mouse wheel. Fingers scroll inside the engine.
+    @objc private func wheeled(_ pan: UIPanGestureRecognizer) {
+        let at = pan.location(in: self), by = pan.translation(in: self)
+        pan.setTranslation(.zero, in: self)
+        seoul_metal_app_wheel(app, Float(at.x), Float(at.y), Float(-by.x), Float(-by.y))
+    }
+
+    // MARK: Hardware keyboard
+
+    override var canBecomeFirstResponder: Bool { true }
+
+    private func keys(_ presses: Set<UIPress>, down: Bool) -> Set<UIPress> {
+        presses.filter { press in
+            guard let key = press.key else { return true }
+            let flags = UInt32(HIDModifiers(key.modifierFlags).rawValue)
+            return !key.characters.withCString {
+                seoul_metal_app_key(app, UInt16(key.keyCode.rawValue), $0, down, flags)
+            }
+        }
+    }
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = keys(presses, down: true)
+        if !rest.isEmpty { super.pressesBegan(rest, with: event) }
+    }
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = keys(presses, down: false)
+        if !rest.isEmpty { super.pressesEnded(rest, with: event) }
+    }
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = keys(presses, down: false)
+        if !rest.isEmpty { super.pressesCancelled(rest, with: event) }
+    }
+
+    // MARK: Accessibility
+
+    /// Interface tests ask for elements as VoiceOver does, but nothing tells
+    /// the app that one runs.
+    private static let tested = UserDefaults.standard.bool(forKey: "NativeElements")
+
+    @objc private func describe() {
+        let wanted = Self.tested || UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+        guard wanted != describing else { return }
+        describing = wanted
+        if !wanted { elements = [] }
+        seoul_metal_app_describe(app, wanted)
+    }
+
+    private func readElements() {
+        guard let list = try? JSONDecoder().decode([Element].self, from: json { seoul_metal_app_elements_json(app, $0, $1) })
+        else { return }
+        // Keep the objects, so that the VoiceOver cursor stays where it is.
+        var known = Dictionary(elements.compactMap { e in (e as? PageElement).map { ($0.node, $0) } }, uniquingKeysWith: { a, _ in a })
+        let old = elements.map(ObjectIdentifier.init)
+        elements = list.map { item in
+            let e = known.removeValue(forKey: item.id) ?? PageElement(view: self, node: item.id)
+            e.accessibilityLabel = item.label
+            e.accessibilityValue = item.value
+            e.accessibilityFrameInContainerSpace = CGRect(x: item.rect[0], y: item.rect[1], width: item.rect[2], height: item.rect[3])
+            var traits: UIAccessibilityTraits = item.kind == "text" ? .staticText : item.kind == "link" ? .link : .button
+            if item.kind == "range" { traits = .adjustable }
+            if item.kind == "field" { traits = .searchField }
+            if item.disabled == true { traits.insert(.notEnabled) }
+            if item.on == true { traits.insert(.selected) }
+            e.accessibilityTraits = traits
+            return e
+        }
+        if old != elements.map(ObjectIdentifier.init) {
+            UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        }
+    }
+    override var isAccessibilityElement: Bool { get { false } set {} }
+    override var accessibilityElements: [Any]? { get { elements } set {} }
+
+    /// A tap in the middle, as a finger would do it.
+    fileprivate func activate(_ rect: CGRect) {
+        let time = CACurrentMediaTime(), id = nextFinger
+        nextFinger = nextFinger % 1_000_000 + 1
+        for phase in [SEOUL_METAL_POINTER_DOWN, SEOUL_METAL_POINTER_UP] {
+            seoul_metal_app_touch(app, phase, id, Float(rect.midX), Float(rect.midY), time)
+        }
+    }
+
+    private final class PageElement: UIAccessibilityElement {
+        let node: UInt32
+        private weak var view: NativeGameView?
+        init(view: NativeGameView, node: UInt32) {
+            self.node = node
+            self.view = view
+            super.init(accessibilityContainer: view)
+        }
+        override func accessibilityActivate() -> Bool {
+            view?.activate(accessibilityFrameInContainerSpace)
+            return view != nil
+        }
+    }
+}
+
+/// Brings up the system keyboard for the page's focused field. It has the
+/// same content, so composition (Hangul), correction and dictation work as
+/// in any text field; the engine draws what comes out.
+private final class FieldProxy: UITextField, UITextFieldDelegate {
+    var onChange: ((String) -> Void)?
+    var onEnd: (() -> Void)?
+    private var shown: NativeGameView.Field?
+    private let clock = UIDatePicker()
+    private var closing = false
+
+    init() {
+        super.init(frame: .zero)
+        // Hidden views cannot become first responder.
+        alpha = 0.01
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        autocorrectionType = .no
+        autocapitalizationType = .none
+        spellCheckingType = .no
+        returnKeyType = .done
+        delegate = self
+        addTarget(self, action: #selector(edited), for: .editingChanged)
+        clock.datePickerMode = .time
+        clock.preferredDatePickerStyle = .wheels
+        clock.locale = Locale(identifier: "en_GB") // 24 hours
+        clock.addTarget(self, action: #selector(turned), for: .valueChanged)
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ field: NativeGameView.Field?) {
+        guard let field else {
+            shown = nil
+            if isFirstResponder {
+                closing = true
+                resignFirstResponder()
+                closing = false
+                superview?.becomeFirstResponder()
+            }
+            return
+        }
+        let same = shown?.kind == field.kind && shown?.rect == field.rect && isFirstResponder
+        shown = field
+        if field.rect.count == 4 {
+            frame = CGRect(x: field.rect[0], y: field.rect[1], width: field.rect[2], height: field.rect[3])
+        }
+        // What came back may be older than what was typed since.
+        if same { return }
+        text = field.value
+        let time = field.kind == "time"
+        inputView = time ? clock : nil
+        if time, let date = Self.format.date(from: field.value) { clock.date = date }
+        if isFirstResponder { reloadInputViews() } else { becomeFirstResponder() }
+    }
+
+    private static let format: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+    @objc private func turned() { onChange?(Self.format.string(from: clock.date)) }
+    @objc private func edited() { onChange?(text ?? "") }
+    func textFieldShouldReturn(_: UITextField) -> Bool { resignFirstResponder(); return false }
+    func textFieldDidEndEditing(_: UITextField) { if !closing { shown = nil; onEnd?() } }
+}

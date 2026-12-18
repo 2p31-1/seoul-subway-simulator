@@ -4,15 +4,14 @@
 mod announcement;
 mod ato;
 mod audio;
-// The scene renderer and the page thread take these over step by step.
-#[allow(dead_code)]
-mod canvas;
+pub(crate) use seoul_canvas as canvas;
 mod capture;
 pub mod cli;
 mod coach;
 mod fonts;
-// Scene code runs in JavaScriptCore with JIT, which iOS apps cannot enable.
-#[cfg(target_os = "macos")]
+// Scene code in JavaScriptCore. iOS apps have no JIT for it, so there it only
+// serves the native screen until the Rust modules replace it.
+#[cfg(target_vendor = "apple")]
 mod host;
 // There the web page runs in a WKWebView and sends the same scene packets.
 #[cfg(any(target_os = "ios", test))]
