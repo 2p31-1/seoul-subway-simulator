@@ -2,7 +2,7 @@
 // bundle of the same moment. The scene host runs in headless Chrome, moves
 // the train and changes the settings. The Metal renderer then draws one
 // sequence of updates and, from scratch, each snapshot.
-//   node scripts/parity/motion.mjs <folder> [case ...] [--port 5411] [--metal-only]
+//   node scripts/parity/updates.mjs <folder> [case ...] [--port 5411] [--metal-only]
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -28,7 +28,7 @@ const cases={
 }
 const {values:opt,positionals}=parseArgs({allowPositionals:true,options:{port:{type:'string',default:'5411'},'metal-only':{type:'boolean'}}})
 const [out,...names]=positionals
-if(!out||names.some(n=>!cases[n])){console.error('motion.mjs <결과 폴더> ['+Object.keys(cases).join(' | ')+']');process.exit(2)}
+if(!out||names.some(n=>!cases[n])){console.error('updates.mjs <결과 폴더> ['+Object.keys(cases).join(' | ')+']');process.exit(2)}
 const folder=path.resolve(out),root=fileURLToPath(new URL('../../',import.meta.url)),shared=root+'public/'
 const metal=process.env.METAL_BIN||root+'native/metal/target/release/seoul-metal'
 const chosen=names.length?names:Object.keys(cases),poses=await loadPoses()
@@ -101,7 +101,7 @@ const server=http.createServer((request,response)=>{
 server.keepAliveTimeout=600000
 try{
   if(!opt['metal-only']){
-    const code=root+'.cache/motion-host.js'
+    const code=root+'.cache/updates-host.js'
     fs.mkdirSync(path.dirname(code),{recursive:true})
     await bundle(code)
     await new Promise(r=>server.listen(+opt.port,'127.0.0.1',r))
