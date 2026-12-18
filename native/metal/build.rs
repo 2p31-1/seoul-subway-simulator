@@ -122,6 +122,9 @@ fn main() {
         "scripts/environment.mjs",
         "scripts/guro.mjs",
         "scripts/cameras.mjs",
+        "scripts/web-shaders.mjs",
+        "../../src/scene/post.ts",
+        "../../package-lock.json",
         "../../src/scene/buffer-stop.ts",
         "../../src/train/crew-window.ts",
         "../../src/train/fleet.ts",
@@ -162,6 +165,7 @@ fn main() {
         "scripts/environment.mjs",
         "scripts/guro.mjs",
         "scripts/cameras.mjs",
+        "scripts/web-shaders.mjs",
     ] {
         let result = Command::new("node")
             .arg(script)

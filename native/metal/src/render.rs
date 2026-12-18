@@ -18,7 +18,11 @@ mod leaves;
 mod seated;
 pub mod settings;
 pub mod surface;
+#[allow(dead_code)]
+mod skins;
 mod traffic;
+#[allow(dead_code)]
+pub mod web;
 #[allow(unused_imports)]
 pub use settings::{GraphicsSettings, OptionKind, RENDER_OPTIONS, RenderOption};
 #[allow(unused_imports)]
