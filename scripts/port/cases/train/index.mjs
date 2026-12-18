@@ -1,5 +1,5 @@
 // makeTrain이 세운 편성: 칸마다 보이는 묶음의 자리와 내용, 그리고 몇 걸음 움직인 뒤의 재질 값과 제어기 자리.
-import {ShaderLib,Vector3} from 'three'
+import {FrontSide,ShaderLib,Vector3} from 'three'
 import {getTrainSpec} from '../../../../src/train/fleet.ts'
 import {makeTrain} from '../../../../src/train/index.ts'
 import {digest} from './body.mjs'
@@ -10,11 +10,18 @@ const digests=new WeakMap()
 function once(g){let d=digests.get(g);if(!d)digests.set(g,d=digest(g));return d}
 const matrix=m=>[...m.elements]
 function look(train){
+  const views=[]
   const cars=train.cars.map(car=>{
     car.updateMatrixWorld(true)
     const out=[]
     car.traverse(o=>{
-      if(!o.isMesh||!o.geometry.attributes.railFinish)return
+      if(!o.isMesh)return
+      const a=o.geometry.attributes,m=o.material
+      if(!a.railFinish){
+        views.push({at:matrix(o.matrixWorld),position:a.position.array,normal:a.normal.array,uv:a.uv.array,color:m.color.toArray(),
+          emissive:m.emissive?.toArray()??[0,0,0],toneMapped:m.toneMapped,front:m.side===FrontSide})
+        return
+      }
       out.push({saloon:/saloon|controller/.test(o.parent.name),at:matrix(o.matrixWorld),shadow:[o.castShadow,o.receiveShadow],
         kind:o.material.customProgramCacheKey(),mesh:once(o.geometry),id:o.id})
     })
@@ -26,7 +33,7 @@ function look(train){
   const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader}
   body.onBeforeCompile(shader)
   const u=shader.uniforms
-  return {cars,moving:[u.railDoors,u.railHeadlamps,u.railBays,u.railMotion].map(v=>v.value.toArray())}
+  return {cars,views,moving:[u.railDoors,u.railHeadlamps,u.railBays,u.railMotion].map(v=>v.value.toArray())}
 }
 const cases={}
 for(const [code,vehicle] of sets)cases[code+(vehicle??'')]=()=>{

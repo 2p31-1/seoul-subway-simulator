@@ -33,12 +33,15 @@
 |---|---|
 | `train/body.mjs` | 46개 편성 × 선두·중간·후미 × 보통·상세·원거리의 옆면, 지붕, 기기, 전면과 집전장치·차호, 배경 열차 6종. 묶음마다 정점 수·색인 수·CRC-32·경계구 |
 | `train/coatings.mjs` | 46개 편성의 재질 매개변수와 무늬 텍스처 |
-| `train/index.mjs` | 46개 편성의 조립, 일곱 단계의 주행·출입문·제어기 움직임, 칸 전환 |
+| `train/index.mjs` | 46개 편성의 조립, 일곱 단계의 주행·출입문·제어기 움직임, 칸 전환, 노선 화면의 평면과 재질 색 |
 
 `train/index.mjs`는 물체를 만든 순서(`id`)로 견준다. three.js가 같은 거리의 물체를 그 순서로 그리기 때문이다.
 
+오라클은 `seoul-math`를 WebAssembly로 빌드한다. Homebrew의 cargo가 PATH에서 rustup보다 앞서면 `can't find crate for std`로 실패한다. 그때는 `PATH=$HOME/.cargo/bin:$PATH RUSTUP_TOOLCHAIN=stable`로 따로 빌드하고 `PORT_MATH_WASM`에 그 파일을 준다.
+
 ## 남은 일
 
-- 행선기·차호·안내 화면의 텍스처(`printing()`)와 2·4·6호선 등의 운전실 노선 화면(`RouteMonitor`)은 캔버스 이식이 끝나면 `Train`에 붙인다. 지금은 텍스처를 밖에서 받는다.
+- 텍스처는 `Canvases`로 밖에서 받는다. 행선기·차호·안내 화면(`printing()`)과 객실 감시 화면은 아직 `Train`에 붙지 않았다.
+- 2~8호선 운전실의 노선 화면과 종이 시각표(`RouteMonitor`)는 평면과 재질까지 붙었다. 운행 중에 그림을 다시 그려 올리는 호출은 없다.
 - 렌더러가 `Shape::Coach`를 아직 그리지 않아 이 코드로 그린 화면은 없다.
 - 생성 시간은 다른 작업이 함께 도는 기계에서만 쟀다(편성 하나 15~106 ms). 조용한 상태에서 다시 재야 한다.
