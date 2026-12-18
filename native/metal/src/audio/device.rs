@@ -97,6 +97,14 @@ impl Queue {
             engine: Mutex::new(Engine::new()),
             closed: AtomicBool::new(false),
         });
+        // The sample bank stays available to the controls, but no device is
+        // ever opened.
+        if super::silenced() {
+            return Some(Self {
+                raw: ptr::null_mut(),
+                state,
+            });
+        }
         let format = Format {
             rate: RATE as f64,
             id: u32::from_be_bytes(*b"lpcm"),
@@ -142,9 +150,7 @@ impl Queue {
                     return None;
                 }
             }
-            // Unstarted when silenced: the sample bank stays available to
-            // the controls, but nothing reaches the speakers.
-            if !super::silenced() && AudioQueueStart(raw, ptr::null()) != 0 {
+            if AudioQueueStart(raw, ptr::null()) != 0 {
                 return None;
             }
             Some(queue)
@@ -177,8 +183,8 @@ impl Queue {
     }
 
     pub(super) fn send(&self, commands: impl IntoIterator<Item = Command>) {
-        if super::silenced() {
-            return;
+        if self.raw.is_null() {
+            return; // Silenced: nothing was opened.
         }
         // Only the app thread may wait. The audio side takes the commands
         // without blocking or leaves them for its next buffer.
@@ -234,6 +240,9 @@ unsafe extern "C" fn refill(ctx: Handle, queue: Handle, buffer: *mut Buffer) {
 impl Drop for Queue {
     fn drop(&mut self) {
         self.state.closed.store(true, Ordering::Release);
+        if self.raw.is_null() {
+            return;
+        }
         // SAFETY: The queue is uniquely owned here. Synchronous stop
         // can call refill; closed prevents re-enqueuing during shutdown.
         unsafe {

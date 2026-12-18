@@ -53,8 +53,8 @@ fn tokenize(line: &str) -> Tokens {
             continue;
         }
         let start = i;
-        let number = c.is_ascii_digit()
-            || c == '.' && s.get(i + 1).is_some_and(char::is_ascii_digit);
+        let number =
+            c.is_ascii_digit() || c == '.' && s.get(i + 1).is_some_and(char::is_ascii_digit);
         if number {
             let hex = c == '0' && matches!(s.get(i + 1), Some('x' | 'X'));
             i += 1;
@@ -76,8 +76,25 @@ fn tokenize(line: &str) -> Tokens {
                 3
             } else if matches!(
                 two.as_str(),
-                "==" | "!=" | "<=" | ">=" | "&&" | "||" | "^^" | "++" | "--" | "+=" | "-="
-                    | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<" | ">>" | "##"
+                "==" | "!="
+                    | "<="
+                    | ">="
+                    | "&&"
+                    | "||"
+                    | "^^"
+                    | "++"
+                    | "--"
+                    | "+="
+                    | "-="
+                    | "*="
+                    | "/="
+                    | "%="
+                    | "&="
+                    | "|="
+                    | "^="
+                    | "<<"
+                    | ">>"
+                    | "##"
             ) {
                 2
             } else {
@@ -201,7 +218,10 @@ fn condition(t: &[String], macros: &HashMap<String, Macro>) -> Result<i64, Strin
                     v
                 }
                 // 정의되지 않은 이름은 0이다.
-                _ => t.trim_end_matches('u').parse::<f64>().map_or(0, |v| v as i64),
+                _ => t
+                    .trim_end_matches('u')
+                    .parse::<f64>()
+                    .map_or(0, |v| v as i64),
             }
         }
         fn binary(&mut self, floor: u8) -> i64 {
@@ -364,8 +384,7 @@ fn declarators(ty: &str, rest: &[String]) -> Vec<Variable> {
         .map(|d| Variable {
             ty: ty.into(),
             name: d[0].clone(),
-            size: (d.get(1).map(String::as_str) == Some("["))
-                .then(|| d[2..d.len() - 1].to_vec()),
+            size: (d.get(1).map(String::as_str) == Some("[")).then(|| d[2..d.len() - 1].to_vec()),
         })
         .collect()
 }
@@ -665,15 +684,41 @@ pub enum Group {
 
 pub fn group(name: &str) -> Group {
     match name {
-        "modelMatrix" | "modelViewMatrix" | "normalMatrix" | "receiveShadow"
-        | "morphTargetBaseInfluence" | "morphTargetInfluences" | "morphTargetsTexture"
-        | "morphTargetsTextureSize" | "morphTexture" | "center" => Group::Object,
-        "projectionMatrix" | "viewMatrix" | "cameraPosition" | "isOrthographic"
-        | "ambientLightColor" | "lightProbe" | "directionalLights" | "spotLights"
-        | "pointLights" | "hemisphereLights" | "directionalLightShadows" | "spotLightShadows"
-        | "directionalShadowMatrix" | "spotLightMatrix" | "directionalShadowMap"
-        | "spotShadowMap" | "directionalShadowMap_0" | "spotShadowMap_0" | "fogColor"
-        | "fogDensity" | "dfgLUT" | "envMap" | "envMapRotation" | "envMapIntensity" | "toneMappingExposure" => Group::Frame,
+        "modelMatrix"
+        | "modelViewMatrix"
+        | "normalMatrix"
+        | "receiveShadow"
+        | "morphTargetBaseInfluence"
+        | "morphTargetInfluences"
+        | "morphTargetsTexture"
+        | "morphTargetsTextureSize"
+        | "morphTexture"
+        | "center" => Group::Object,
+        "projectionMatrix"
+        | "viewMatrix"
+        | "cameraPosition"
+        | "isOrthographic"
+        | "ambientLightColor"
+        | "lightProbe"
+        | "directionalLights"
+        | "spotLights"
+        | "pointLights"
+        | "hemisphereLights"
+        | "directionalLightShadows"
+        | "spotLightShadows"
+        | "directionalShadowMatrix"
+        | "spotLightMatrix"
+        | "directionalShadowMap"
+        | "spotShadowMap"
+        | "directionalShadowMap_0"
+        | "spotShadowMap_0"
+        | "fogColor"
+        | "fogDensity"
+        | "dfgLUT"
+        | "envMap"
+        | "envMapRotation"
+        | "envMapIntensity"
+        | "toneMappingExposure" => Group::Frame,
         _ => Group::Material,
     }
 }
@@ -835,9 +880,10 @@ fn emit(
                 // 불리언과 실수 배열은 블록에 그대로 둘 수 없어 감싸 놓고 쓸 때 푼다.
                 let (ty, size) = match (v.ty.as_str(), &v.size) {
                     ("bool", _) => ("int".into(), String::new()),
-                    ("float", Some(n)) => {
-                        ("vec4".into(), format!("[{}]", number(n)?.div_ceil(4).max(1)))
-                    }
+                    ("float", Some(n)) => (
+                        "vec4".into(),
+                        format!("[{}]", number(n)?.div_ceil(4).max(1)),
+                    ),
                     (ty, Some(n)) => (ty.to_string(), format!("[{}]", number(n)?)),
                     (ty, None) => (ty.to_string(), String::new()),
                 };
@@ -882,7 +928,11 @@ fn emit(
             if a.columns > 1 {
                 // 행렬 속성은 열마다 자리 하나를 쓴다.
                 for c in 0..a.columns {
-                    out += &format!("layout(location={}) in vec{n} {}_c{c};\n", a.location + c, a.name);
+                    out += &format!(
+                        "layout(location={}) in vec{n} {}_c{c};\n",
+                        a.location + c,
+                        a.name
+                    );
                 }
                 out += &format!("{ty} {};\n", a.name);
             } else {
@@ -897,11 +947,21 @@ fn emit(
             Some(n) => {
                 let n = number(n)?;
                 for k in 0..n {
-                    out += &format!("layout(location={}) {flat}{way} {} {}_{k};\n", location + k as u32, v.ty, v.name);
+                    out += &format!(
+                        "layout(location={}) {flat}{way} {} {}_{k};\n",
+                        location + k as u32,
+                        v.ty,
+                        v.name
+                    );
                 }
                 out += &format!("{} {}[{n}];\n", v.ty, v.name);
             }
-            None => out += &format!("layout(location={location}) {flat}{way} {} {};\n", v.ty, v.name),
+            None => {
+                out += &format!(
+                    "layout(location={location}) {flat}{way} {} {};\n",
+                    v.ty, v.name
+                )
+            }
         }
     }
     if !vertex {
@@ -967,7 +1027,9 @@ fn emit(
     };
     for item in &list {
         match item {
-            Item::Struct(name, body) if !uniforms.blocks.iter().flatten().any(|v| &v.ty == name) => {
+            Item::Struct(name, body)
+                if !uniforms.blocks.iter().flatten().any(|v| &v.ty == name) =>
+            {
                 out += &format!("struct {name} {{\n{}}};\n", print(body));
             }
             Item::Global(_, tokens) => {
@@ -1078,7 +1140,14 @@ fn reflect(module: &naga::Module, blocks: &mut [Block; 3]) {
                 };
                 if matches!(module.types[*base].inner, I::Struct { .. }) {
                     for k in 0..n.get() {
-                        walk(module, *base, &format!("{name}[{k}]"), offset + k * stride, (1, 0), out);
+                        walk(
+                            module,
+                            *base,
+                            &format!("{name}[{k}]"),
+                            offset + k * stride,
+                            (1, 0),
+                            out,
+                        );
                     }
                 } else {
                     walk(module, *base, name, offset, (n.get(), *stride), out);
@@ -1087,7 +1156,14 @@ fn reflect(module: &naga::Module, blocks: &mut [Block; 3]) {
             I::Struct { members, .. } => {
                 for m in members {
                     let field = m.name.as_deref().unwrap_or("");
-                    walk(module, m.ty, &format!("{name}.{field}"), offset + m.offset, (1, 0), out);
+                    walk(
+                        module,
+                        m.ty,
+                        &format!("{name}.{field}"),
+                        offset + m.offset,
+                        (1, 0),
+                        out,
+                    );
                 }
             }
             _ => {}
@@ -1101,7 +1177,14 @@ fn reflect(module: &naga::Module, blocks: &mut [Block; 3]) {
             let block = &mut blocks[b.group as usize];
             block.size = *span;
             for m in members {
-                walk(module, m.ty, m.name.as_deref().unwrap_or(""), m.offset, (1, 0), &mut block.slots);
+                walk(
+                    module,
+                    m.ty,
+                    m.name.as_deref().unwrap_or(""),
+                    m.offset,
+                    (1, 0),
+                    &mut block.slots,
+                );
             }
         }
     }
@@ -1113,14 +1196,19 @@ fn compile(source: &str, stage: naga::ShaderStage) -> Result<(naga::Module, Stri
         .parse(&naga::front::glsl::Options::from(stage), source)
         .map_err(|e| e.emit_to_string(source))?;
     let info = naga::valid::Validator::new(
-        naga::valid::ValidationFlags::all() & !naga::valid::ValidationFlags::CONTROL_FLOW_UNIFORMITY,
+        naga::valid::ValidationFlags::all()
+            & !naga::valid::ValidationFlags::CONTROL_FLOW_UNIFORMITY,
         naga::valid::Capabilities::all(),
     )
     .validate(&module)
     .map_err(|e| format!("{:?}", e.into_inner()))?;
-    let text = naga::back::wgsl::write_string(&module, &info, naga::back::wgsl::WriterFlags::empty())
-        .map_err(|e| e.to_string())?;
-    Ok((module, format!("diagnostic(off, derivative_uniformity);\n{text}")))
+    let text =
+        naga::back::wgsl::write_string(&module, &info, naga::back::wgsl::WriterFlags::empty())
+            .map_err(|e| e.to_string())?;
+    Ok((
+        module,
+        format!("diagnostic(off, derivative_uniformity);\n{text}"),
+    ))
 }
 
 /// WebGLProgram이 컴파일하는 최종 GLSL 한 쌍을 옮긴다.
@@ -1138,7 +1226,10 @@ pub fn translate(vertex: &str, fragment: &str) -> Result<Program, String> {
             Item::Struct(name, body) => {
                 let mut body = body.clone();
                 // std140에서 벡터가 없는 구조체 배열은 16바이트 간격으로 채워진다.
-                if !body.iter().any(|t| matches!(t.as_str(), "vec3" | "vec4" | "mat3" | "mat4")) {
+                if !body
+                    .iter()
+                    .any(|t| matches!(t.as_str(), "vec3" | "vec4" | "mat3" | "mat4"))
+                {
                     body.extend(["vec4", "std140_pad", ";"].map(String::from));
                 }
                 uniforms.structs.insert(name.clone(), body);
@@ -1291,7 +1382,11 @@ mod tests {
     #[test]
     fn sources_become_bindable_wgsl() {
         let p = translate(VERTEX, FRAGMENT).unwrap();
-        let names: Vec<_> = p.textures.iter().map(|t| (t.name.as_str(), t.binding)).collect();
+        let names: Vec<_> = p
+            .textures
+            .iter()
+            .map(|t| (t.name.as_str(), t.binding))
+            .collect();
         assert_eq!(names, [("map", 1), ("many_0", 3), ("many_1", 5)]);
         // 값 세 개짜리 배열은 벡터 하나에 들어가고 구조체 배열은 16바이트 배수로 벌어진다.
         let influence = &p.blocks[Group::Object as usize].slots["morphTargetInfluences"];

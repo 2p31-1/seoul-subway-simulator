@@ -148,7 +148,13 @@ unsafe fn throw(c: Ref, message: &str, e: *mut Ref) -> Ref {
 }
 
 unsafe fn argument(c: Ref, n: usize, list: *const Ref, i: usize) -> Ref {
-    unsafe { if i < n { *list.add(i) } else { JSValueMakeUndefined(c) } }
+    unsafe {
+        if i < n {
+            *list.add(i)
+        } else {
+            JSValueMakeUndefined(c)
+        }
+    }
 }
 
 thread_local! {
@@ -168,7 +174,9 @@ fn resource(name: &str) -> Option<PathBuf> {
 fn head(path: &Path) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
     let mut out = Vec::new();
-    std::fs::File::open(path)?.take(256 << 10).read_to_end(&mut out)?;
+    std::fs::File::open(path)?
+        .take(256 << 10)
+        .read_to_end(&mut out)?;
     Ok(out)
 }
 
@@ -209,7 +217,10 @@ unsafe extern "C" fn size(c: Ref, _: Ref, _: Ref, n: usize, a: *const Ref, e: *m
             .and_then(|b| super::image_size(&b));
         match found {
             Some((w, h)) => {
-                let list = [JSValueMakeNumber(c, w as f64), JSValueMakeNumber(c, h as f64)];
+                let list = [
+                    JSValueMakeNumber(c, w as f64),
+                    JSValueMakeNumber(c, h as f64),
+                ];
                 JSObjectMakeArray(c, 2, list.as_ptr(), e)
             }
             None => JSValueMakeNull(c),
@@ -279,7 +290,11 @@ impl Engine {
             let value = JSEvaluateScript(self.context, script, null_mut(), name, 1, &mut e);
             JSStringRelease(script);
             JSStringRelease(name);
-            if e.is_null() { Ok(value) } else { Err(self.describe(e)) }
+            if e.is_null() {
+                Ok(value)
+            } else {
+                Err(self.describe(e))
+            }
         }
     }
 
@@ -300,16 +315,19 @@ impl Engine {
     }
 
     pub fn eval_text(&self, source: &str) -> Result<String, String> {
-        self.evaluate(source, "host").map(|v| unsafe { text(self.context, v) })
+        self.evaluate(source, "host")
+            .map(|v| unsafe { text(self.context, v) })
     }
 
     pub fn eval_number(&self, source: &str) -> Result<f64, String> {
-        self.evaluate(source, "host").map(|v| unsafe { number(self.context, v) })
+        self.evaluate(source, "host")
+            .map(|v| unsafe { number(self.context, v) })
     }
 
     /// Copy the ArrayBuffer which the expression returns.
     pub fn eval_bytes(&self, source: &str) -> Result<Vec<u8>, String> {
-        self.evaluate(source, "host").map(|v| unsafe { bytes(self.context, v).to_vec() })
+        self.evaluate(source, "host")
+            .map(|v| unsafe { bytes(self.context, v).to_vec() })
     }
 
     pub fn collect(&self) {

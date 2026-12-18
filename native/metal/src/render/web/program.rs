@@ -128,7 +128,10 @@ fn unroll(source: &str) -> Result<String, String> {
     let mut rest = source;
     while let Some(at) = rest.find("#pragma unroll_loop_start") {
         out.push_str(&rest[..at]);
-        let end = rest[at..].find("#pragma unroll_loop_end").ok_or("반복문 끝")? + at;
+        let end = rest[at..]
+            .find("#pragma unroll_loop_end")
+            .ok_or("반복문 끝")?
+            + at;
         let block = &rest[at + "#pragma unroll_loop_start".len()..end];
         let (open, close) = (
             block.find('{').ok_or("반복문 본문")?,
@@ -268,9 +271,9 @@ pub fn assemble(p: &Params, source: &Source) -> Result<(String, String), String>
     }
     let common: String = common.iter().map(|d| format!("#define {d}\n")).collect();
 
-    let mut vertex = String::from(
-        "#define attribute in\n#define varying out\n#define texture2D texture\n",
-    ) + &common;
+    let mut vertex =
+        String::from("#define attribute in\n#define varying out\n#define texture2D texture\n")
+            + &common;
     let mut on = |yes: bool, name: &str| {
         if yes {
             vertex += &format!("#define {name}\n");
@@ -327,7 +330,8 @@ layout(location = 0) out highp vec4 pc_fragColor;
     if let Some(n) = p.depth_packing {
         on(true, &format!("DEPTH_PACKING {n}"));
     }
-    fragment += "uniform mat4 viewMatrix;\nuniform vec3 cameraPosition;\nuniform bool isOrthographic;\n";
+    fragment +=
+        "uniform mat4 viewMatrix;\nuniform vec3 cameraPosition;\nuniform bool isOrthographic;\n";
     resolve(&LIBRARY.chunks["colorspace_pars_fragment"], &mut fragment)?;
     fragment += &format!(
         "vec4 linearToOutputTexel( vec4 value ) {{ return {}( value ); }}\n",
@@ -385,8 +389,16 @@ mod tests {
         let source = &LIBRARY.library["MeshStandardMaterial"];
         let plain = build(&standard(), source);
         assert!(plain.attributes.iter().any(|a| a.name == "position"));
-        assert!(plain.blocks[0].slots.contains_key("directionalLights[0].color"));
-        assert!(plain.blocks[0].slots.contains_key("pointLights[4].position"));
+        assert!(
+            plain.blocks[0]
+                .slots
+                .contains_key("directionalLights[0].color")
+        );
+        assert!(
+            plain.blocks[0]
+                .slots
+                .contains_key("pointLights[4].position")
+        );
         assert!(plain.textures.iter().any(|t| t.name == "spotShadowMap_0"));
         let rich = build(
             &Params {
@@ -402,9 +414,17 @@ mod tests {
             },
             source,
         );
-        let matrix = rich.attributes.iter().find(|a| a.name == "instanceMatrix").unwrap();
+        let matrix = rich
+            .attributes
+            .iter()
+            .find(|a| a.name == "instanceMatrix")
+            .unwrap();
         assert_eq!((matrix.columns, matrix.components), (4, 4));
-        assert!(rich.textures.iter().any(|t| t.name == "morphTargetsTexture"));
+        assert!(
+            rich.textures
+                .iter()
+                .any(|t| t.name == "morphTargetsTexture")
+        );
     }
 
     #[test]
@@ -417,7 +437,12 @@ mod tests {
         for source in passes.chain([&LIBRARY.sky]) {
             build(&p, source);
         }
-        for kind in ["MeshBasicMaterial", "MeshLambertMaterial", "MeshDepthMaterial", "BackgroundCubeMaterial"] {
+        for kind in [
+            "MeshBasicMaterial",
+            "MeshLambertMaterial",
+            "MeshDepthMaterial",
+            "BackgroundCubeMaterial",
+        ] {
             let p = Params {
                 kind: kind.into(),
                 depth_packing: (kind == "MeshDepthMaterial").then_some(3200),

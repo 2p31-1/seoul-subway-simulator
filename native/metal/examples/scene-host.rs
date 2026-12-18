@@ -23,14 +23,19 @@ fn digest(bytes: &[u8]) -> Result<Vec<(&'static str, String)>, String> {
         &bytes[at..at + a["bytes"].as_u64().unwrap_or(0) as usize]
     };
     let hash = |list: &[&[u8]]| {
-        list.iter().flat_map(|b| b.iter()).fold(0xcbf29ce484222325u64, |h, &b| {
-            (h ^ b as u64).wrapping_mul(0x100000001b3)
-        })
+        list.iter()
+            .flat_map(|b| b.iter())
+            .fold(0xcbf29ce484222325u64, |h, &b| {
+                (h ^ b as u64).wrapping_mul(0x100000001b3)
+            })
     };
     let list = |name: &str| json[name].as_array().cloned().unwrap_or_default();
     let geometry = list("geometry");
     let instances = list("instances");
-    let count: u64 = instances.iter().map(|i| i["count"].as_u64().unwrap_or(0)).sum();
+    let count: u64 = instances
+        .iter()
+        .map(|i| i["count"].as_u64().unwrap_or(0))
+        .sum();
     let mut shapes = 0u64;
     for g in &geometry {
         let mut parts: Vec<_> = g["attributes"].as_object().unwrap().iter().collect();
@@ -60,7 +65,9 @@ fn distance(a: &[u8], b: &[u8]) -> Result<(f64, usize), String> {
         let start = (16 + u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize + 15) & !15;
         let at = start + r["at"].as_u64().unwrap_or(0) as usize;
         let data = &bytes[at..at + r["bytes"].as_u64().unwrap_or(0) as usize];
-        data.chunks_exact(4).map(|x| f32::from_le_bytes(x.try_into().unwrap()) as f64).collect()
+        data.chunks_exact(4)
+            .map(|x| f32::from_le_bytes(x.try_into().unwrap()) as f64)
+            .collect()
     };
     let (mut worst, mut beyond) = (0f64, 0);
     let mut compare = |x: Vec<f64>, y: Vec<f64>| {
@@ -85,10 +92,17 @@ fn distance(a: &[u8], b: &[u8]) -> Result<(f64, usize), String> {
     }
     for (x, y) in pairs("draw") {
         let world = |d: &Value| -> Vec<f64> {
-            d["world"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect()
+            d["world"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_f64().unwrap_or(f64::NAN))
+                .collect()
         };
         compare(world(&x), world(&y));
-        for key in ["name", "kind", "order", "cast", "receive", "group", "layers"] {
+        for key in [
+            "name", "kind", "order", "cast", "receive", "group", "layers",
+        ] {
             if x[key] != y[key] {
                 compare(vec![1.], vec![]);
             }
@@ -103,7 +117,12 @@ fn run() -> Result<bool, String> {
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
-            "--frames" => frames = args.next().and_then(|n| n.parse().ok()).ok_or("--frames 수")?,
+            "--frames" => {
+                frames = args
+                    .next()
+                    .and_then(|n| n.parse().ok())
+                    .ok_or("--frames 수")?
+            }
             "--write" => write = Some(args.next().ok_or("--write 파일")?),
             _ => files.push(a),
         }
@@ -113,7 +132,11 @@ fn run() -> Result<bool, String> {
     let public = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public");
     let t = Instant::now();
     let scene = host::Scene::load(&public)?;
-    println!("JIT {}  묶음 실행 {:?}", if scene.jit { "켜짐" } else { "꺼짐" }, t.elapsed());
+    println!(
+        "JIT {}  묶음 실행 {:?}",
+        if scene.jit { "켜짐" } else { "꺼짐" },
+        t.elapsed()
+    );
     let t = Instant::now();
     scene.open(&pose, |_| ())?;
     println!("장면 준비 {:?}", t.elapsed());
@@ -121,7 +144,11 @@ fn run() -> Result<bool, String> {
     println!("{}", scene.tally()?);
     let t = Instant::now();
     let packet = scene.take()?;
-    println!("첫 묶음 {:.1} MB {:?}", packet.len() as f64 / 1e6, t.elapsed());
+    println!(
+        "첫 묶음 {:.1} MB {:?}",
+        packet.len() as f64 / 1e6,
+        t.elapsed()
+    );
     if let Some(file) = write {
         std::fs::write(file, &packet).map_err(|e| e.to_string())?;
     }
@@ -131,7 +158,10 @@ fn run() -> Result<bool, String> {
         let expected = digest(&dump)?;
         for ((name, a), (_, b)) in digest(&packet)?.into_iter().zip(expected) {
             same &= a == b;
-            println!("{} {name}: 앱 {a}  덤프 {b}", if a == b { "일치" } else { "다름" });
+            println!(
+                "{} {name}: 앱 {a}  덤프 {b}",
+                if a == b { "일치" } else { "다름" }
+            );
         }
         let (worst, beyond) = distance(&packet, &dump)?;
         same &= beyond == 0;
@@ -149,7 +179,12 @@ fn run() -> Result<bool, String> {
         for (name, list) in [("갱신 ms", &mut times), ("묶음 MB", &mut sizes)] {
             list.sort_by(f64::total_cmp);
             let at = |q: f64| list[((list.len() - 1) as f64 * q) as usize];
-            println!("{name}: p50 {:.2}  p95 {:.2}  최대 {:.2}", at(0.5), at(0.95), at(1.));
+            println!(
+                "{name}: p50 {:.2}  p95 {:.2}  최대 {:.2}",
+                at(0.5),
+                at(0.95),
+                at(1.)
+            );
         }
     }
     Ok(same)
@@ -157,7 +192,10 @@ fn run() -> Result<bool, String> {
 
 fn main() {
     // The scene code recurses deeper than the default stack of a test thread.
-    let thread = std::thread::Builder::new().stack_size(16 << 20).spawn(run).unwrap();
+    let thread = std::thread::Builder::new()
+        .stack_size(16 << 20)
+        .spawn(run)
+        .unwrap();
     match thread.join().expect("장면 스레드") {
         Ok(true) => {}
         Ok(false) => std::process::exit(1),
