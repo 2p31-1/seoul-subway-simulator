@@ -99,11 +99,17 @@ pub fn weather_opening(course: &Course, d: f64) -> [f64; 2] {
 }
 
 /// `deck`, `carriageway` and `deckPlane`.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cover {
     pub deck: Vector4,
     pub road: Vector4,
     pub plane: Vector4,
+}
+impl Default for Cover {
+    fn default() -> Self {
+        let none = Vector4::new(0., 0., 0., 1.);
+        Self { deck: none, road: none, plane: none }
+    }
 }
 
 // Local road sections over the two railway decks. Each band contains its
@@ -112,8 +118,8 @@ pub struct Cover {
 // their bends by the tangent across the 35 m precipitation radius.
 /// Without a deck overhead, the plane keeps its last value.
 pub fn bridge_cover(c: &Course, d: f64, y: f64, pitch: f64, out: &mut Cover) {
-    out.deck = Vector4::default();
-    out.road = Vector4::default();
+    out.deck = Vector4::new(0., 0., 0., 0.);
+    out.road = Vector4::new(0., 0., 0., 0.);
     let (code, dir) = (c.line.code.as_str(), c.dir);
     if code != "K7" && code != "Ke" {
         return;
@@ -171,6 +177,12 @@ pub struct Field {
     /// Origin and direction of each coach: x, z, dx, dz.
     pub coaches: [[f64; 4]; 12],
     pub car_count: usize,
+}
+impl Field {
+    /// How many of the seeds to draw.
+    pub fn count(&self) -> usize {
+        if self.snow { FLAKES } else { DROPS }
+    }
 }
 /// Rain on the windows: a unit quad placed on the side nearest the gaze.
 #[derive(Clone, Copy, Debug, PartialEq)]
