@@ -201,6 +201,7 @@ pub(crate) fn configure_with(
             "--help" | "-h" => {
                 let text = format!(
                     "seoul-metal [--list] [--route K3] [--direction 1|-1] [--station 옥수] [--offset m] [--speed km/h] [--notch -9..5] [--seconds n] [--view cab|front|chase|drone|platform|saloon|free|flight] [--yaw deg] [--pitch deg] [--menu] [--paused] [--ato] [--time HH:MM] [--night] [--mute] [--hide-hud] [--headless] [--capture file.png [--eye X,Y,Z --look-at X,Y,Z] [--fov DEGREES]] [--frames n]\n\
+                     --scene file.scn [--capture file.png] [--frames N] [--size WxH]: 웹 장면 묶음을 창 없이 그림\n\
                      --headless: 창·소리 없이 실행 (--capture file.png 또는 --frames N 필요)\n\
                      --capture file.png: 창 없이 1440×810 PNG 저장 (--headless 생략 가능)\n\
                      --frames N: 기본은 실제 창. --headless에서는 매 프레임 1/60초 진행하며 --capture 지정 시 마지막 프레임만 저장\n\
@@ -311,6 +312,10 @@ impl Launch {
 
 /// The macOS command line: a window, a headless frame run or a capture.
 pub fn run() -> Result<(), String> {
+    let web: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(result) = crate::render::web::command(&web) {
+        return result;
+    }
     let Launch {
         routes,
         key,
