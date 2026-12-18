@@ -6,7 +6,7 @@ use super::{
     font::{self, Spec},
     surface::{Ellipse, Gradient, Image, Paint, Path, Stroke, Surface, outline},
 };
-use std::{collections::HashMap, rc::Rc};
+use std::{collections::HashMap, rc::Rc, sync::Arc};
 
 #[derive(Clone)]
 struct State {
@@ -154,7 +154,7 @@ impl Context {
 
     fn placed(&self, paint: &Paint, m: Matrix) -> Paint {
         match paint {
-            Paint::Gradient(g) => Paint::Gradient(Rc::new(Gradient {
+            Paint::Gradient(g) => Paint::Gradient(Arc::new(Gradient {
                 matrix: m,
                 ..(**g).clone()
             })),
@@ -335,7 +335,7 @@ impl Context {
                 let stops = (0..n)
                     .filter_map(|i| Some((a[8 + 2 * i], Color::parse(text(9 + 2 * i))?)))
                     .collect();
-                let paint = Paint::Gradient(Rc::new(Gradient {
+                let paint = Paint::Gradient(Arc::new(Gradient {
                     from: [a[1], a[2], a[3]],
                     to: [a[4], a[5], a[6]],
                     stops,
