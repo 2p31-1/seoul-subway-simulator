@@ -26,7 +26,7 @@ export async function place(id){
   if(p.offset<-1.25||p.route==='K2'||at===(p.dir===1?stops.length-1:0))do from=wrap(from-p.dir);while(!boardable(p.route,stops[from].name))
   const {plan,course,input}=await trip(p.route,from,p.dir)
   const start=course.stations.find(s=>s.stop.code===stops[from].code).d,marker=course.stations.find(s=>s.stop.code===p.station&&s.d>=start-.1)
-  return {...p,plan,course,input,d:Math.min(course.length,Math.max(0,marker.d+p.offset))}
+  return {...p,from,plan,course,input,d:Math.min(course.length,Math.max(0,marker.d+p.offset))}
 }
 async function generate(){
   const {seoulNetwork,departure,boardable}=await import('../../src/seoul/network.ts')
