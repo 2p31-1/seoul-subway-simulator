@@ -96,6 +96,56 @@ void seoul_metal_look(SeoulMetal *engine, float dx_pt, float dy_pt);
 /* Scroll-wheel lines, positive = up (zoom in / previous item). */
 void seoul_metal_zoom(SeoulMetal *engine, float wheel_lines);
 
+/* ---- Whole game --------------------------------------------------------- */
+
+/* The same game as the macOS window: scene, interface, operation and sound
+ * come from the engine. The host passes on the layer, input and its life
+ * cycle. Call from the main thread; only set_active(false), destroy and
+ * create may take noticeable time. */
+typedef struct SeoulMetalApp SeoulMetalApp;
+
+/* layer: CAMetalLayer* which outlives the app. options_json:
+ * {"resources":bundle path,"settings":file for the preferences,
+ *  "query":"route=K3&station=..","width":px,"height":px,"scale":px per pt,
+ *  "insets":[top,right,bottom,left] in pt,"silent":bool} */
+SeoulMetalApp *seoul_metal_app_create(void *layer, const char *options_json);
+void seoul_metal_app_destroy(SeoulMetalApp *app);
+void seoul_metal_app_resize(const SeoulMetalApp *app, uint32_t width_px, uint32_t height_px, float scale,
+                            float inset_top, float inset_left, float inset_bottom, float inset_right);
+/* Once per CADisplayLink tick. Ticks which come too fast are dropped. */
+void seoul_metal_app_frame(const SeoulMetalApp *app, double timestamp_s);
+/* false: pauses the trip and the sound and returns when the GPU is idle
+ * (3 s at most). Call it in didEnterBackground and on interruptions. */
+void seoul_metal_app_set_active(const SeoulMetalApp *app, bool active);
+
+/* Every finger under its own id; phase as SEOUL_METAL_POINTER_*. */
+void seoul_metal_app_touch(const SeoulMetalApp *app, uint32_t phase, uint32_t id, float x_pt, float y_pt,
+                           double timestamp_s);
+/* Trackpad or mouse wheel; down and right are positive. */
+void seoul_metal_app_wheel(const SeoulMetalApp *app, float x_pt, float y_pt, float dx_pt, float dy_pt);
+/* Hardware keyboard. characters: what the key types (UIKey.characters).
+ * False for keys the engine does not know. */
+bool seoul_metal_app_key(const SeoulMetalApp *app, uint16_t hid_usage, const char *characters, bool pressed,
+                         uint32_t modifiers);
+/* Content of the focused field after the system keyboard changed it. */
+void seoul_metal_app_set_field(const SeoulMetalApp *app, const char *value);
+void seoul_metal_app_end_editing(const SeoulMetalApp *app);
+
+/* Collect the elements of the page (VoiceOver, UI tests). */
+void seoul_metal_app_describe(const SeoulMetalApp *app, bool on);
+/* What changed since the last call. */
+#define SEOUL_METAL_APP_STATE (1u << 0)
+#define SEOUL_METAL_APP_ELEMENTS (1u << 1)
+uint32_t seoul_metal_app_news(const SeoulMetalApp *app);
+/* {"state":{"screen":"select|loading|trip","stage":"on|pause|route|finish",
+ *   "field":{"kind":"text|search|time","value":"..","rect":[x,y,w,h]},
+ *   "error":".."},"frames":n,"first_s":[page,trip],
+ *  "page_ms":[median,p95,max],"draw_ms":[..],"gpu_ms":[..]} */
+size_t seoul_metal_app_state_json(const SeoulMetalApp *app, char *buf, size_t cap);
+/* [{"id":n,"kind":"button|link|field|select|range|toggle|text","label":"..",
+ *   "value":"..","rect":[x,y,w,h],"disabled":bool,"on":bool}] */
+size_t seoul_metal_app_elements_json(const SeoulMetalApp *app, char *buf, size_t cap);
+
 /* ---- Web scene --------------------------------------------------------- */
 
 /* Draws scene packets (docs/metal-parity/scn-format.md) of the web page in
