@@ -1,5 +1,4 @@
 //! src/scene/flight.ts
-#![cfg(feature = "world")]
 use super::glide::{Controls, Glide, Terrain};
 use super::world::view::{direction, look_at};
 use crate::course::Course;
