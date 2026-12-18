@@ -1717,7 +1717,6 @@ impl Renderer {
                     stencil_ops: None,
                 }),
                 timestamp_writes: stamp.as_ref().map(Stamp::writes),
-                timestamp_writes: stamp.as_ref().map(Stamp::writes),
                 ..Default::default()
             });
             self.encode(&mut pass, items);
@@ -1857,6 +1856,7 @@ impl Renderer {
                     }),
                     stencil_ops: None,
                 }),
+                timestamp_writes: stamp.as_ref().map(Stamp::writes),
                 ..Default::default()
             });
             // 2×2 화소 묶음의 홀짝을 타깃과 맞춰야 dFdx가 웹과 같다.
