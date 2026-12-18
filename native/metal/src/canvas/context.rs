@@ -76,7 +76,7 @@ fn clean(text: &str) -> String {
 /// width, actual left, right, ascent, descent, font ascent, descent
 pub fn measure(font: &str, text: &str, align: u8, baseline: u8, spacing: f64) -> Option<[f64; 7]> {
     let spec = parse_font(font)?;
-    let shape = font::shape(&spec, &clean(text));
+    let shape = font::words(&spec, &clean(text));
     let gaps = (shape.pen.len() - 1) as f64 * spacing;
     let width = f64::from(shape.width()) + gaps;
     let dx = width * [0., 0.5, 1.][usize::from(align.min(2))];
@@ -114,8 +114,10 @@ fn shift(spec: &Spec, baseline: u8) -> f64 {
             let (a, d) = face.em_box();
             (a - d) / 2.
         }
-        2 => f64::from(face.ascent),
-        3 | 5 => -f64::from(face.descent),
+        // The em box, not the line box.
+        2 => face.em_box().0,
+        3 => -face.em_box().1,
+        5 => -f64::from(face.descent),
         4 => f64::from(face.ascent) * 0.8,
         _ => 0.,
     }
@@ -129,8 +131,11 @@ pub struct Resources<'a> {
 
 impl Context {
     pub fn new(width: usize, height: usize) -> Self {
+        Self::on(Surface::new(width, height))
+    }
+    pub fn on(surface: Surface) -> Self {
         Self {
-            surface: Surface::new(width, height),
+            surface,
             state: State {
                 fill: Paint::Solid(Color::BLACK),
                 line: Paint::Solid(Color::BLACK),
@@ -183,7 +188,7 @@ impl Context {
         if !(x.is_finite() && y.is_finite()) || limit <= 0. {
             return;
         }
-        let shape = font::shape(&self.state.font, &clean(text));
+        let shape = font::words(&self.state.font, &clean(text));
         let spacing = self.state.spacing;
         let width = f64::from(shape.width()) + spacing * (shape.pen.len() - 1) as f64;
         let k = if limit.is_finite() && width > limit {
@@ -414,7 +419,9 @@ impl Context {
                 1
             }
             41 => {
+                let heavy = self.surface.heavy;
                 *self = Self::new(a[0] as usize, a[1] as usize);
+                self.surface.smooth_text(heavy);
                 2
             }
             _ => {
@@ -536,5 +543,27 @@ pub fn draw_to(path: &mut Path, m: Matrix, op: u32, a: &[f64]) -> usize {
             12
         }
         _ => panic!("command {op} is not part of a path"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Chromium at 1000px: how far each baseline lies below the top of the text.
+    #[test]
+    fn baselines_follow_the_em_box() {
+        for (family, middle, top) in [("Arial", 275.8, 775.8), ("monospace", 286.1, 786.1), ("AppleMyungjo", 232.1, 732.1)] {
+            let spec = parse_font(&format!("1000px {family}")).unwrap();
+            assert!((shift(&spec, 1) - middle).abs() < 0.6, "{family} {}", shift(&spec, 1));
+            assert!((shift(&spec, 2) - top).abs() < 0.6, "{family} {}", shift(&spec, 2));
+        }
+    }
+
+    #[test]
+    fn spaces_are_not_kerned() {
+        let w = |s| measure("100px Arial", s, 0, 0, 0.).unwrap()[0];
+        assert!((w("L =") - w("L") - w(" ") - w("=")).abs() < 0.01);
+        assert!(w("AV") < w("A") + w("V") - 5.);
     }
 }

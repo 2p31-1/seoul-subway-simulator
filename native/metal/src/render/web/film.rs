@@ -145,6 +145,7 @@ impl Film {
             gpu.fill(
                 encoder,
                 Fill {
+                    label: name,
                     shader,
                     shape: Shape::Quad,
                     values: &values,

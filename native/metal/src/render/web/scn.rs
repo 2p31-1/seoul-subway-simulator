@@ -104,6 +104,9 @@ pub struct Ranges {
 pub struct Instances {
     pub id: u32,
     pub count: u32,
+    /// 버퍼가 담을 개수. 배열은 이보다 짧을 수 있고 나머지는 나중에 구간으로 온다.
+    #[serde(default)]
+    pub capacity: u32,
     pub matrix: Array,
     pub color: Option<Array>,
     pub morph: Option<Weights>,
@@ -126,6 +129,9 @@ pub struct Image {
     pub ops: Vec<Value>,
     #[serde(default)]
     pub reset: bool,
+    /// `alpha: false` 캔버스. 빈 곳이 투명하지 않고 검다.
+    #[serde(default)]
+    pub opaque: bool,
     pub format: Option<String>,
     #[serde(rename = "type")]
     pub scalar: Option<String>,
