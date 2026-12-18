@@ -1,6 +1,5 @@
 //! src/scene/riverbus.ts
-use crate::canvas::{self, Align, Baseline, Font, Gradient, Pen, canvas_map, css};
-use crate::canvas::{self, Align, Baseline, Font, Gradient, Pen, css};
+use crate::canvas::{Align, Baseline, Font, Gradient, Ink, Pen, canvas_map, css, rgba};
 use crate::geom::*;
 use crate::geom::{Geometry, Vector3, Vertex, color};
 use crate::js;
@@ -90,12 +89,14 @@ impl Panels {
 fn with_normals(mut corners: [Vertex; 4]) -> [Vertex; 4] {
     let [a, b, c, d] = corners.map(|v| v.p());
     let face = |a: Vector3, b: Vector3, c: Vector3| *c.clone().sub(b).cross(*a.clone().sub(b));
-    let (first, second) = (face(a, b, c), face(a, c, d));
+    // Adding to zero also turns -0 into 0, as the running sums of the web do.
+    let zero = v3(0., 0., 0.);
+    let (first, second) = (*zero.clone().add(face(a, b, c)), face(a, c, d));
     corners[1].set_n(first);
     let sum = *corners[1].n().add(second);
     corners[0].set_n(sum);
     corners[2].set_n(sum);
-    corners[3].set_n(second);
+    corners[3].set_n(*zero.clone().add(second));
     corners.map(|mut v| {
         v.set_n(*v.n().normalize());
         v
@@ -126,7 +127,7 @@ impl Building {
 /// The sign atlas, 1024 × 2048 and drawn at half height.
 pub fn lettering(p: &Pen) {
     p.scale(1., 0.5);
-    let row = |i: f64, bg: canvas::Color, ink: canvas::Color, s: &str, size: f64| {
+    let row = |i: f64, bg: Ink, ink: Ink, s: &str, size: f64| {
         p.set_fill_style(bg);
         p.fill_rect(0., i * 128., 1024., 128.);
         p.set_fill_style(ink);
@@ -210,7 +211,7 @@ pub fn lettering(p: &Pen) {
                 p.fill_rect(x + 50., y + 85., 4., 31.);
             }
             p.set_fill_style(if k % 4. != 0. {
-                (if cabin { css("#10243188") } else { css("#10243155") })
+                if cabin { css("#10243188") } else { css("#10243155") }
             } else {
                 css("#0b1a27bc")
             });
@@ -628,7 +629,7 @@ pub fn terminal(id: usize) -> Parts {
     b.box_(0., 1.26, 0., w + 0.23, 0.097, l + 0.18, SILVER);
     for side in [-1., 1.] {
         let mut i = 0.;
-        let mut n = js::ceil(w / 3.8);
+        let n = js::ceil(w / 3.8);
         while i <= n {
             let x = (i / n - 0.5) * (w - 0.92);
             b.box_(x, 0.67, side * l / 2., 0.48, 1.61, 0.29, SEAL);
@@ -743,7 +744,7 @@ pub fn terminal(id: usize) -> Parts {
     }
     for s in [-1., 1.] {
         let mut i = 0.;
-        let mut n = js::ceil(body / 2.5);
+        let n = js::ceil(body / 2.5);
         while i <= n {
             b.box_(body * (i / n - 0.5), h + 0.54, s * depth / 2., 0.075, 1.12, 0.075, SILVER);
             i += 1.;
@@ -824,7 +825,7 @@ pub fn wake(p: &Pen) {
         let s = if random() < 0.5 { -1. } else { 1. };
         let centre = 128. + s * (35. + t * 62.);
         let x = centre + (random() - 0.5) * (32. + 67. * t);
-        p.set_fill_style(canvas::rgba(232., 248., 251., (0.31 * (1. - t)) as f32));
+        p.set_fill_style(rgba(232., 248., 251., (0.31 * (1. - t)) as f32));
         p.fill_rect(x, t * 256., 1. + random() * 6., 1. + random() * 4.);
     }
 }
@@ -972,7 +973,7 @@ pub fn materials(frame: &Frame) -> [Material; 5] {
     ]
 }
 /// Seen in the river as well as by the camera.
-const LAYERS: u32 = 1 | 1 << MIRROR_LAYER;
+const LAYERS: u32 = 1 | MIRROR_LAYER;
 fn part(model: &mut Model, node: usize, shape: &Arc<Geometry>, material: Mat) -> usize {
     model.push(Draw { node, layers: LAYERS, ..Draw::new(shape.clone(), material) })
 }

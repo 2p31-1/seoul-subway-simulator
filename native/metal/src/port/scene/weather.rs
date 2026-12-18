@@ -1,4 +1,5 @@
 //! src/scene/weather.ts
+#![cfg(feature = "world")]
 use super::bridges::{cheongdam_roof_end, spans};
 use super::derailment::Pose;
 use super::materials::LightMode;
