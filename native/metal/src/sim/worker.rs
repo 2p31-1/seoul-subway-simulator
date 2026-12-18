@@ -57,6 +57,7 @@ pub struct Update {
     pub field: Option<access::Field>,
     /// After `Order::Describe`, when something changed.
     pub elements: Option<Vec<access::Element>>,
+    pub fullscreen: bool,
     pub answer: Option<String>,
     /// Milliseconds the step took on the worker.
     pub spent: f64,
@@ -159,6 +160,7 @@ impl Station {
             tunes,
             cursor: self.page.eval("game.cursor??'default'")?,
             typing: self.page.eval("ui.typing")? == "true",
+            fullscreen: self.page.eval("!!document.fullscreenElement")? == "true",
             answer: None,
             spent: start.elapsed().as_secs_f64() * 1e3,
         })

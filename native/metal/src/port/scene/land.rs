@@ -1,0 +1,78 @@
+//! The face `SeoulLand` shows to the other modules, and the plain data of
+//! the terrain they share. Chunks are built on worker threads, so all of it
+//! is `Send + Sync`.
+use std::collections::HashMap;
+
+/// `{ground(x, z): number}`. A closure will do.
+pub trait Surface: Send + Sync {
+    fn ground(&self, x: f64, z: f64) -> f64;
+}
+impl<F: Fn(f64, f64) -> f64 + Send + Sync> Surface for F {
+    fn ground(&self, x: f64, z: f64) -> f64 {
+        self(x, z)
+    }
+}
+
+/// Index of a 250 m cell, `"i,j"` in the data files.
+pub type Cell = (i32, i32);
+/// Mapped side tracks as `[x, z, u, v]`, at most 18 m long.
+pub type Yards = HashMap<Cell, Box<[[f64; 4]]>>;
+/// Distant towers as `[x, z, w, l, yaw, h]`.
+pub type Towers = HashMap<Cell, Box<[[f64; 6]]>>;
+
+/// A side track between its two rail levels `y` and `h`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SideTrack {
+    pub x: f64,
+    pub z: f64,
+    pub u: f64,
+    pub v: f64,
+    pub y: f64,
+    pub h: f64,
+}
+
+/// What other modules ask of `SeoulLand`. Functions take `&dyn Land`, and
+/// objects that keep it an `Arc<dyn Land>`. Only the ground is required, so
+/// a test can stand in with little, as on the web.
+pub trait Land: Surface {
+    /// The terrain before roads were cut into it.
+    fn road_base(&self, x: f64, z: f64) -> f64 {
+        self.ground(x, z)
+    }
+    fn water(&self, _x: f64, _z: f64) -> bool {
+        unimplemented!("water")
+    }
+    /// Whether a footprint touches a side track. `angle` in radians.
+    fn on_track(&self, _x: f64, _z: f64, _w: f64, _l: f64, _angle: f64) -> bool {
+        unimplemented!("on_track")
+    }
+    fn planting_clear(&self, _x: f64, _z: f64, _width: f64) -> bool {
+        unimplemented!("planting_clear")
+    }
+    /// The web's `ignorePaths` defaults to false.
+    fn rail_pier_clear(&self, _x: f64, _z: f64, _radius: f64, _ignore_paths: bool) -> bool {
+        unimplemented!("rail_pier_clear")
+    }
+    /// The roof above a point: -∞ without one, and before the city is there.
+    fn roof_at(&self, _x: f64, _z: f64) -> f64 {
+        f64::NEG_INFINITY
+    }
+    /// The side tracks of one cell that no detailed yard draws.
+    fn background_tracks(&self, _cell: Cell) -> Vec<SideTrack> {
+        unimplemented!("background_tracks")
+    }
+    fn background_towers(&self, _cell: Cell) -> &[[f64; 6]] {
+        unimplemented!("background_towers")
+    }
+}
+
+/// A 32 m terrain vertex near a tunnel, with its place in the cross section.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TunnelNode {
+    pub range: f64,
+    pub x: f64,
+    pub y: f64,
+    pub inside: f64,
+}
+/// By column and row of the 32 m grid.
+pub type TerrainNodes = HashMap<(i32, i32), TunnelNode>;

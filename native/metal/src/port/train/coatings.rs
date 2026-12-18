@@ -1,1 +1,204 @@
-//! src/train/coatings.ts (not ported yet)
+//! src/train/coatings.ts: the materials of one train and the numbers its
+//! shaders read. The GLSL itself is translated when the app is built.
+use super::fleet::TrainSpec;
+use super::saloon_profile::{Trim, saloon_profile};
+use super::util::rgb;
+use crate::geom::color;
+use crate::js;
+use crate::material::{Mat, Material, Param, Program, Surfaces};
+use crate::texture::{Filter, Format, Texture};
+use std::sync::{Arc, LazyLock};
+
+/// Four independent, train-scale material signals with mipmapped sampling.
+static GRAIN: LazyLock<Arc<Texture>> = LazyLock::new(|| {
+    let size = 256;
+    let mut bytes = Vec::with_capacity(size * size * 4);
+    let mut seed = 10253i32;
+    let mut noise = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        seed as u32 as f64 / 4294967296.
+    };
+    for y in 0..size {
+        let stripe = 120. * (noise() - 0.5);
+        for x in 0..size {
+            let speck = noise() * 255.;
+            let brushed = 128. + stripe + noise() * 115. - 57.;
+            let pit = if noise() > 0.975 { noise() * 255. } else { 118. + noise() * 20. };
+            let weave = 75. + 105. * noise() + if (x + y) % 3 == 0 { 47. } else { -24. };
+            bytes.extend([speck as u8, brushed as u8, pit as u8, weave as u8]);
+        }
+    }
+    let map = Texture::pixels(bytes, size as u32, size as u32, Format::Rgba8).repeating();
+    Arc::new(Texture { mag: Filter::Linear, min: Filter::LinearMipLinear, mipmaps: true, ..map })
+});
+
+/// What moves from frame to frame, shared by the four materials.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    /// How far the left and the right doors are open.
+    pub doors: [f64; 2],
+    /// Headlight and fog light.
+    pub headlamps: [f64; 2],
+    /// Kilometre for the scrolling light in tunnels, wrapped at 240 m.
+    pub travel: f64,
+    /// Time, sway of the straps, vibration and the first advertisement.
+    pub motion: [f64; 4],
+}
+/// Keys in the order of `geometry::KINDS`. The shadow pass uses the program
+/// "rail-depth" with the uniforms of the body.
+#[derive(Clone, Debug)]
+pub struct Coatings {
+    pub keys: [Mat; 4],
+    pub state: Motion,
+    /// First door, door pitch and half a door width.
+    bays: [f64; 3],
+}
+
+/// `id` tells the trains of one scene apart.
+pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, atlas: &Arc<Texture>, display: &Arc<Texture>) -> Coatings {
+    let code = &*spec.code;
+    // `new Vector4()` starts with w = 1.
+    let state = Motion { doors: [0.; 2], headlamps: [1., 0.], travel: 0., motion: [0., 0., 0., 1.] };
+    let plug = if code == "Ko" { spec.door_width + 0.039 } else { 0. };
+    let size = vec![spec.width / 2., spec.floor, spec.length / 2., spec.height];
+    let bays = [spec.doors[0], spec.doors[1] - spec.doors[0], spec.door_width / 2.];
+    let plan = saloon_profile(spec);
+    let trim = plan.map(|p| p.trim);
+    let seat = color(match plan {
+        Some(p) if p.trim == Trim::Bucket => rgb(0xe2e3df),
+        Some(p) => p.seat,
+        None => spec.back,
+    });
+    let gloss = match trim {
+        Some(Trim::Stainless | Trim::Regional | Trim::Rotem) => 1.,
+        Some(Trim::Nine) => 0.16,
+        Some(Trim::Legacy) => 0.65,
+        Some(Trim::Bucket) => 0.42,
+        _ => 0.,
+    };
+    let lamps = match trim {
+        Some(Trim::Stainless) => 12.,
+        Some(Trim::Nine) => 13.,
+        _ => 10.,
+    };
+    let floor = vec![if trim == Some(Trim::Gtx) { -1. } else { gloss }, (spec.length - 0.55) / lamps];
+    let cloth = match code {
+        "K1" => 4.,
+        "G" => 0.,
+        "M" | "Y" | "S" => 1.,
+        "H" | "C" | "T" | "I" => 2.,
+        _ => 3.,
+    };
+    let profile = match (code, &*spec.number) {
+        ("K1", "312025") => 7.,
+        ("K1", "312014") => 8.,
+        ("K1", "311047") => 9.,
+        ("K1", "5111") => 10.,
+        ("G", _) => 1.,
+        ("M", _) => 2.,
+        ("H", _) => 3.,
+        ("E", _) => 4.,
+        ("Kj" | "Kn" | "Kk", _) => 5.,
+        ("K2", _) => 6.,
+        ("K5", _) => 11.,
+        _ => 0.,
+    };
+    let bench = bays[1] - spec.door_width - 0.222;
+    let pitch = plan.map_or_else(|| bench / js::max(1., js::round(bench / 0.457)), |p| p.pitch);
+    let mut out = Coatings { keys: [Mat(0); 4], state, bays };
+    let flag = |on: bool| Param::Number(f64::from(on));
+    // `moving` relies on the first four staying in front.
+    let params: Vec<(&'static str, Param)> = vec![
+        ("railDoors", state.doors.to_vec().into()),
+        ("railHeadlamps", state.headlamps.to_vec().into()),
+        ("railBays", out.bays().to_vec().into()),
+        ("railMotion", state.motion.to_vec().into()),
+        ("railNoise", (&*GRAIN).into()),
+        ("railSize", size.into()),
+        ("railSeat", seat.into()),
+        ("railPlug", plug.into()),
+        ("railFloor", floor.into()),
+        ("railCloth", cloth.into()),
+        ("railProfile", profile.into()),
+        ("railSeoul", flag(code.starts_with('K'))),
+        ("railPitch", pitch.into()),
+        ("railDarkText", flag(code == "G")),
+    ];
+    let base = || Material { vertex_colors: true, ..Material::standard() };
+    let kinds = [
+        ("body", "rail-v3-body", base()),
+        ("glass", "rail-v3-glass", Material { transparent: true, depth_write: false, ..base() }),
+        ("atlas", "rail-v3-atlas", Material { map: Some(atlas.clone()), ..base() }),
+        ("screen", "rail-v3-screen", Material { map: Some(display.clone()), ..base() }),
+    ];
+    for (slot, (kind, program, material)) in out.keys.iter_mut().zip(kinds) {
+        *slot = kit.set(&format!("Rolling stock {id} / {kind}"), material.with_program(Program(program), params.clone()));
+    }
+    out
+}
+impl Coatings {
+    fn bays(&self) -> [f64; 4] {
+        [self.bays[0], self.bays[1], self.bays[2], self.state.travel]
+    }
+    /// Hand this frame's numbers to the renderer.
+    pub fn apply(&self, kit: &Surfaces) {
+        let bays = self.bays();
+        let moving: [&[f64]; 4] = [&self.state.doors, &self.state.headlamps, &bays, &self.state.motion];
+        for key in self.keys {
+            kit.edit(key, false, |m| {
+                for (slot, values) in m.params.iter_mut().zip(moving) {
+                    if let Param::Numbers(v) = &mut slot.1 {
+                        v.copy_from_slice(values)
+                    }
+                }
+            })
+        }
+    }
+    pub fn dispose(&self, kit: &Surfaces) {
+        kit.remove(&self.keys)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::texture::Image;
+
+    #[test]
+    fn same_as_web() {
+        check("train/coatings", |_, input| {
+            let spec = super::super::fleet::get_train_spec(input["code"].text(), input["vehicle"].some().map(Value::text));
+            let (kit, blank) = (Surfaces::default(), Arc::new(Texture::pixels(vec![0; 4], 1, 1, Format::Rgba8)));
+            let c = make_coatings(&kit, "x", &spec, &blank, &blank);
+            let list = c.keys.map(|key| {
+                let m = kit.material(key);
+                let params = m.params.iter().map(|(name, p)| {
+                    let v = match p {
+                        Param::Number(v) => Value::List(vec![(*v).into()]),
+                        Param::Numbers(v) => Value::List(v.iter().map(|x| (*x).into()).collect()),
+                        Param::Texture(t) => match &t.image {
+                            Image::Pixels { data, .. } => (crc(data) as f64).into(),
+                            _ => panic!(),
+                        },
+                    };
+                    (name.to_string(), v)
+                });
+                let mut params: Vec<_> = params.collect();
+                params.sort_by(|a, b| a.0.cmp(&b.0));
+                Value::object([
+                    ("program", m.program.unwrap().0.into()),
+                    ("transparent", m.transparent.into()),
+                    ("depthWrite", m.depth_write.into()),
+                    ("params", Value::Object(params)),
+                ])
+            });
+            list.into()
+        });
+    }
+    fn crc(data: &[u8]) -> u32 {
+        let mut crc = flate2::Crc::new();
+        crc.update(data);
+        crc.sum()
+    }
+}
