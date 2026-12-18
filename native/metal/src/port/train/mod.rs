@@ -45,5 +45,6 @@ pub mod saloon_seats;
 pub mod seated_load;
 pub mod seoul_saloon;
 pub mod shell;
+pub mod util;
 pub mod woojin;
 pub mod woojin_interior;

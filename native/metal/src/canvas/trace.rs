@@ -39,6 +39,8 @@ pub struct Trace {
     /// Text is measured by `estimate` and pixels read as zero, as where
     /// the web code runs without a browser.
     pub on: bool,
+    /// Nothing is drawn.
+    pub dry: bool,
     pub calls: Vec<Value>,
     pub(crate) path: Vec<Value>,
     clips: usize,
@@ -363,12 +365,41 @@ fn same(a: &Value, b: &Value) -> bool {
         _ => a == b,
     }
 }
+/// What can be seen of a list of calls: the recorder of the web leaves out
+/// everything below an opaque rectangle over the whole canvas. Clips are
+/// counted again from there.
+fn visible(calls: &[Value], width: f64, height: f64) -> Vec<Value> {
+    let covers = |c: &Value| {
+        let n = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+        let opaque = c["call"] == "clearRect" || c["call"] == "fillRect" && n(&c["paint"][3]) == 1. && n(&c["alpha"]) == 1. && c["blend"] == "source-over";
+        let m = |i: usize| n(&c["matrix"][i]);
+        if !opaque || n(&c["clip"]) != 0. || m(1) != 0. || m(2) != 0. {
+            return false;
+        }
+        let r = |i: usize| n(&c["rect"][i]);
+        let span = |k: f64, o: f64, x: f64, w: f64| ((k * x + o).min(k * (x + w) + o), (k * x + o).max(k * (x + w) + o));
+        let ((l, r_), (t, b)) = (span(m(0), m(4), r(0), r(2)), span(m(3), m(5), r(1), r(3)));
+        l <= 0. && t <= 0. && r_ >= width && b >= height
+    };
+    let from = calls.iter().rposition(covers).unwrap_or(0);
+    let mut out = calls[from..].to_vec();
+    let first = calls[..from].iter().filter(|c| c["call"] == "clip").count();
+    for c in &mut out {
+        for key in ["clip", "outer"] {
+            if let Some(n) = c.get(key).and_then(Value::as_u64) {
+                c[key] = json!(n as usize - first.min(n as usize));
+            }
+        }
+    }
+    out
+}
 /// Draws the web's operations and compares them with `pen`, which must be
 /// `traced`. The error names the first call which differs.
 pub fn compare(pen: &Pen, ops: &Value, pictures: &dyn Pictures) -> Result<(), String> {
     let web = Pen::new(pen.width(), pen.height()).traced();
     replay(&web, ops, pictures);
-    let (ours, theirs) = (pen.calls(), web.calls());
+    let (w, h) = (pen.width(), pen.height());
+    let (ours, theirs) = (visible(&pen.calls(), w, h), visible(&web.calls(), w, h));
     for i in 0..ours.len().max(theirs.len()) {
         let (a, b) = (ours.get(i), theirs.get(i));
         if !matches!((a, b), (Some(a), Some(b)) if same(a, b)) {
@@ -381,7 +412,11 @@ pub fn compare(pen: &Pen, ops: &Value, pictures: &dyn Pictures) -> Result<(), St
 
 /// Drawings of `scripts/port/canvas/<module>.mjs`, run by Node on the web
 /// code of this repository.
-pub struct Web(Vec<Value>);
+pub struct Web {
+    pub drawings: Vec<Value>,
+    /// What several drawings share.
+    pub values: Value,
+}
 impl Web {
     pub fn run(module: &str) -> Self {
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../..");
@@ -391,20 +426,34 @@ impl Web {
             .output()
             .expect("node");
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        Self(serde_json::from_slice(&out.stdout).unwrap())
+        let mut all: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let Value::Array(drawings) = all["drawings"].take() else { panic!("no drawings") };
+        Self { drawings, values: all["values"].take() }
     }
     pub fn names(&self) -> Vec<&str> {
-        self.0.iter().map(|d| d["name"].as_str().unwrap()).collect()
+        self.drawings.iter().map(|d| d["name"].as_str().unwrap()).collect()
     }
     /// Draws one of them natively and compares every call.
     pub fn check(&self, name: &str, draw: impl FnOnce(&Pen, f64, f64)) {
-        let d = self.0.iter().find(|d| d["name"] == name).unwrap_or_else(|| panic!("{name} is not among {:?}", self.names()));
+        let d = self.drawings.iter().find(|d| d["name"] == name).unwrap_or_else(|| panic!("{name} is not among {:?}", self.names()));
+        if let Err(e) = Self::compare(d, |p, w, h, _| draw(p, w, h)) {
+            panic!("{e}");
+        }
+    }
+    /// The same for all drawings whose name begins with `prefix`. `draw`
+    /// gets the input of each. Reports how many differ and the first few.
+    pub fn check_all(&self, prefix: &str, draw: impl Fn(&Pen, f64, f64, &Value)) {
+        let list: Vec<&Value> = self.drawings.iter().filter(|d| d["name"].as_str().unwrap().starts_with(prefix)).collect();
+        assert!(!list.is_empty(), "nothing begins with {prefix}");
+        let bad: Vec<String> = list.iter().filter_map(|d| Self::compare(d, &draw).err()).collect();
+        println!("{prefix}: {} drawings, {} differ", list.len(), bad.len());
+        assert!(bad.is_empty(), "{} of {} differ\n{}", bad.len(), list.len(), bad[..bad.len().min(4)].join("\n"));
+    }
+    fn compare(d: &Value, draw: impl FnOnce(&Pen, f64, f64, &Value)) -> Result<(), String> {
         let (w, h) = (number(&d["width"]), number(&d["height"]));
         let pen = if d["opaque"] == true { Pen::opaque(w, h) } else { Pen::new(w, h) }.traced();
-        draw(&pen, w, h);
-        if let Err(e) = compare(&pen, &d["ops"], &Nested(&d["canvases"])) {
-            panic!("{name}: {e}");
-        }
+        draw(&pen, w, h, &d["input"]);
+        compare(&pen, &d["ops"], &Nested(&d["canvases"])).map_err(|e| format!("{} {}: {e}", d["name"], d["input"]))
     }
 }
 struct Nested<'a>(&'a Value);
@@ -414,7 +463,7 @@ impl Pictures for Nested<'_> {
     }
     fn canvas(&self, id: u64) -> Image {
         let d = &self.0[id as usize];
-        let pen = Pen::new(number(&d["width"]), number(&d["height"])).traced();
+        let pen = Pen::new(number(&d["width"]), number(&d["height"])).measured_as_web();
         replay(&pen, &d["ops"], self);
         pen.image()
     }
@@ -457,6 +506,8 @@ mod tests {
         let p = Pen::new(64., 32.).traced();
         sample(&p, 2.);
         compare(&p, &web(), &NoPictures).unwrap();
+        let p = Pen::new(64., 32.).measured_as_web();
+        sample(&p, 2.);
         let q = Pen::new(64., 32.);
         replay(&q, &web(), &NoPictures);
         assert_eq!(p.finish(), q.finish());
