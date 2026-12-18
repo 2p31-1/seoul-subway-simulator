@@ -274,7 +274,11 @@ fn paint_bay(wall: &Pen, light: &Pen, grain: &Picture, rng: &Random, style: usiz
         for j in 0..n {
             let j = j as f64;
             let (left, top, s, t) = (x + a + j * w / parts + 1., y + b + 1., w / parts - 2., h - 2.);
+<<<<<<< HEAD
             let window = Gradient::linear(left, top, left, top + t);
+=======
+            let mut window = Gradient::linear(left, top, left, top + t);
+>>>>>>> metal/p-city-misc
             window.add_color_stop(0., if office { css("#3c5869") } else { css("#485459") });
             window.add_color_stop(scene - 0.14, if office { css("#91b4be") } else { css("#8297a0") });
             window.add_color_stop(scene, if office { css("#415f69") } else { css("#44585c") });
@@ -284,7 +288,11 @@ fn paint_bay(wall: &Pen, light: &Pen, grain: &Picture, rng: &Random, style: usiz
             wall.set_fill_style(if rng.next() > 0.5 { css("#14253642") } else { css("#d8e9ff2a") });
             wall.fill_rect(left, top, s, t);
             if lit {
+<<<<<<< HEAD
                 let glow = Gradient::linear(left, top, left, top + t);
+=======
+                let mut glow = Gradient::linear(left, top, left, top + t);
+>>>>>>> metal/p-city-misc
                 glow.add_color_stop(0., color);
                 glow.add_color_stop(0.46, color.alpha(197. / 255.));
                 glow.add_color_stop(1., color.alpha(87. / 255.));
@@ -343,7 +351,11 @@ fn paint_bay(wall: &Pen, light: &Pen, grain: &Picture, rng: &Random, style: usiz
     if matches!(style, 0 | 1 | 6) {
         wall.set_fill_style(grain);
         wall.fill_rect(x, y, 128., 64.);
+<<<<<<< HEAD
         let wash = Gradient::linear(x, y, x, y + 64.);
+=======
+        let mut wash = Gradient::linear(x, y, x, y + 64.);
+>>>>>>> metal/p-city-misc
         wash.add_color_stop(0., css("#2625231a"));
         wash.add_color_stop(0.35, css("#524b4000"));
         wash.add_color_stop(1., css("#fff8ed24"));
@@ -1412,10 +1424,17 @@ impl SeoulBlocks {
         if !self.contact.vertices.is_empty() {
             out.push(self.contact.draw(contact_material(&self.batch.kit)));
         }
+<<<<<<< HEAD
         if let Some(fronts) = self.fronts {
             fronts.finish(&self.batch);
         }
         if let Some(shops) = self.shops {
+=======
+        if let Some(mut fronts) = self.fronts {
+            fronts.finish(&self.batch);
+        }
+        if let Some(mut shops) = self.shops {
+>>>>>>> metal/p-city-misc
             shops.finish(&self.batch);
         }
         out.append(0, self.batch.finish());
@@ -1425,3 +1444,177 @@ impl SeoulBlocks {
         out
     }
 }
+<<<<<<< HEAD
+=======
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Instance, Shape as Form};
+    use crate::oracle::{Value, check, course};
+    use crate::scene::building_clearance::{fit_building, inside_building};
+    use crate::scene::infill::parse_block;
+    use crate::scene::land::Surface;
+    use crate::scene::road_network::tests::network;
+    use crate::scene::shop_map::load_shop_map;
+    use crate::scene::seoul_icons::{seoul_icon, tests::whole};
+    use crate::scene::seoul_landmarks::{noryangjin_market, on_horizon};
+
+    pub fn rolling(x: f64, z: f64) -> f64 {
+        20. + 8. * js::sin(x * 0.011) + 6. * js::cos(z * 0.017)
+    }
+    fn odd(x: f64, z: f64) -> i32 {
+        (x.floor() as i32 ^ z.floor() as i32) & 15
+    }
+    struct Ground;
+    impl Surface for Ground {
+        fn ground(&self, x: f64, z: f64) -> f64 {
+            rolling(x, z)
+        }
+    }
+    impl Land for Ground {
+        fn on_track(&self, x: f64, z: f64, _: f64, _: f64, _: f64) -> bool {
+            odd(x, z) == 3
+        }
+        fn water(&self, x: f64, z: f64) -> bool {
+            odd(x, z) == 7
+        }
+    }
+    fn covered(x: f64, z: f64, _: f64, _: f64, _: f64) -> f64 {
+        if odd(x, z) & 7 == 5 { 60. } else { f64::NEG_INFINITY }
+    }
+    fn park(b: &Batch, x: f64, y: f64, z: f64, yaw: f64, color: u32, suv: bool) {
+        b.block(Mat::PAINT, x, y, z, if suv { 2. } else { 1. }, 1., 4., color, yaw);
+    }
+    fn rows(list: &Value) -> Vec<SeoulBlock> {
+        list.list()
+            .iter()
+            .map(|r| match r {
+                Value::List(v) => {
+                    let outline = v.get(9).map(Value::nums);
+                    SeoulBlock { outline, ..parse_block(&v[..v.len().min(9)].iter().map(Value::num).collect::<Vec<_>>()) }
+                }
+                r => parse_block(&r.nums()),
+            })
+            .collect()
+    }
+    /// Draws of one shape and material joined, with sorted instances. The
+    /// port shares unit shapes the web keeps apart.
+    fn merged(m: &Model, kit: &Surfaces) -> Value {
+        let mut list: Vec<(String, &Draw, Vec<[f32; 15]>)> = vec![];
+        for d in &m.draws {
+            let Form::Standard(g) = &d.shape else { panic!() };
+            let key = format!("{} {} {}", kit.material(d.material).name, g.vertices.len() * 3, g.indices.len());
+            let at = list.iter().position(|e| e.0 == key).unwrap_or_else(|| {
+                list.push((key, d, vec![]));
+                list.len() - 1
+            });
+            let rows: &[[f32; 15]] = bytemuck::cast_slice::<Instance, _>(&d.instances);
+            list[at].2.extend(rows);
+        }
+        list.sort_by(|a, b| a.0.cmp(&b.0));
+        let order = |a: &[f32; 15], b: &[f32; 15]| a.partial_cmp(b).unwrap();
+        Value::List(
+            list.into_iter()
+                .map(|(_, d, mut rows)| {
+                    rows.sort_by(order);
+                    Value::object([
+                        ("geometry", (&d.shape).into()),
+                        ("material", kit.material(d.material).name.as_str().into()),
+                        ("cast", d.cast_shadow.into()),
+                        ("receive", d.receive_shadow.into()),
+                        ("layers", d.layers.into()),
+                        ("rows", Value::F32(rows.into_iter().flatten().collect())),
+                    ])
+                })
+                .collect(),
+        )
+    }
+    fn mode(input: &Value) -> LightMode {
+        match input["mode"].text() {
+            "day" => LightMode::Day,
+            "dusk" => LightMode::Dusk,
+            _ => LightMode::Night,
+        }
+    }
+    fn near(streets: &[Vec<f64>], x: f64, z: f64, gap: f64) -> bool {
+        // As `onStreet`, including the 40 m bins it looks into.
+        let bin = |v: f64| (v / 40.).floor();
+        streets.iter().any(|s| {
+            let (a, b, c, d, w) = (s[0], s[1], s[2], s[3], s[4]);
+            let r = w * 0.5 + 5.;
+            let inside = |p: f64, a: f64, b: f64| bin(a.min(b) - r) <= bin(p) && bin(p) <= bin(a.max(b) + r);
+            let (dx, dz) = (c - a, d - b);
+            let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
+            let (px, pz) = (x - a - t * dx, z - b - t * dz);
+            inside(x, a, c) && inside(z, b, d) && px * px + pz * pz < (w * 0.5 + gap) * (w * 0.5 + gap)
+        })
+    }
+    fn blocks(input: &Value, course: &Arc<Course>, kit: &Arc<Surfaces>) -> SeoulBlocks {
+        let mut b = SeoulBlocks::new(course, kit, "시험");
+        let streets: Vec<Vec<f64>> = input["streets"].list().iter().map(Value::nums).collect();
+        b.batch.streets = Some(Arc::new(move |x, z, gap| near(&streets, x, z, gap)));
+        b
+    }
+
+    #[test]
+    fn same_as_web() {
+        const NO: f64 = f64::NEG_INFINITY;
+        check("scene/buildings", |case, input| match case {
+            "heights" => Value::F64(rows(input).iter().map(seoul_building_height).collect()),
+            "rules" => Value::List(
+                rows(input).iter().map(|r| [seoul_icon(r.x, r.z, false), seoul_icon(r.x, r.z, true), on_horizon(r.x, r.z, r.h)].into()).collect(),
+            ),
+            "fitted" => {
+                let roads = network();
+                let fitted = |r: SeoulBlock| {
+                    let outline = fit_building(&r, &roads);
+                    let f = SeoulBlock { outline: outline.clone().or(r.outline.clone()), ..r };
+                    let inside = inside_building(&f, r.x + r.w * 0.4, r.z - r.l * 0.3);
+                    Value::List(vec![outline.into(), inside.into()])
+                };
+                Value::List(rows(input).into_iter().map(fitted).collect())
+            }
+            "icons" => whole(&rolling),
+            "facades" => {
+                let kit = Surfaces::open();
+                let modes = [LightMode::Day, LightMode::Dusk, LightMode::Night];
+                Value::List(modes.map(|m| (&*kit.material(seoul_facade(&kit, m))).into()).to_vec())
+            }
+            _ => {
+                let (course, kit, mode) = (course(input), Surfaces::open(), mode(input));
+                load_seoul_trees(&kit);
+                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-shops.bin")).unwrap()).unwrap();
+                let mut b = blocks(input, &course, &kit);
+                if case.starts_with("marks") {
+                    let (roads, parked) = (blocks(input, &course, &kit), blocks(input, &course, &kit));
+                    for r in rows(&input["rows"]) {
+                        b.building(&r, 12., mode, Some(&Ground), NO);
+                    }
+                    b.tower63(11.5, mode);
+                    noryangjin_market(&b.batch, 9.5, mode);
+                    b.ichon(&Ground, &covered, &roads.batch, &parked.batch, &park);
+                    return Value::List([b, roads, parked].map(|x| merged(&x.finish(), &kit)).to_vec());
+                }
+                for (i, r) in rows(&input["rows"]).iter().enumerate() {
+                    let y = rolling(r.x, r.z);
+                    if i % 4 == 3 {
+                        b.building(r, y, mode, None, NO);
+                    } else {
+                        b.building(r, y, mode, Some(&Ground), if i % 7 == 0 { y - 3. } else { NO });
+                        b.courtyard(r, &Ground, &covered);
+                    }
+                }
+                merged(&b.finish(), &kit)
+            }
+        });
+    }
+    #[test]
+    fn sheets_equal_the_web() {
+        let web = seoul_canvas::trace::Web::run("buildings");
+        web.check("facades.0", |p, w, h| paint(p, &Pen::new(w, h)));
+        web.check("facades.2", |p, w, h| paint(&Pen::new(w, h), p));
+        web.check("market.0", crate::scene::seoul_landmarks::draw_market_sign);
+    }
+}
+>>>>>>> metal/p-city-misc

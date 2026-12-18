@@ -1598,7 +1598,10 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "flate2",
+<<<<<<< HEAD
  "rail-core",
+=======
+>>>>>>> metal/p-city-misc
  "rayon",
  "seoul-canvas",
  "seoul-math",

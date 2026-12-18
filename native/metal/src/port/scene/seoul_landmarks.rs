@@ -163,8 +163,13 @@ pub fn hotel_trim(b: &Batch, row: &SeoulBlock, ground: f64) {
 
 const MARKET_SIGN: Mat = mat("noryangjin-market");
 
+<<<<<<< HEAD
 fn draw_market_sign(ctx: &Pen, w: f64, h: f64) {
     let blue = Gradient::linear(0., 0., 0., h);
+=======
+pub(super) fn draw_market_sign(ctx: &Pen, w: f64, h: f64) {
+    let mut blue = Gradient::linear(0., 0., 0., h);
+>>>>>>> metal/p-city-misc
     blue.add_color_stop(0., css("#275896"));
     blue.add_color_stop(1., css("#0c255d"));
     ctx.set_fill_style(blue);
