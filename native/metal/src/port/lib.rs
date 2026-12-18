@@ -1,0 +1,23 @@
+//! The scene of the web edition in native Rust. Each file takes over one
+//! web module: the same algorithm and the same numbers, producing buffers
+//! the renderer uploads as they are. See docs/metal-parity/rust-port.md.
+#![allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub mod canvas;
+pub mod course;
+pub mod geom;
+pub mod js;
+pub mod lines;
+pub mod material;
+pub mod memo;
+pub mod model;
+#[cfg(any(test, feature = "oracle"))]
+pub mod oracle;
+#[cfg(any(test, feature = "oracle"))]
+pub mod pmd;
+pub mod scene;
+#[cfg(any(test, feature = "oracle"))]
+pub mod scn;
+pub mod seoul;
+pub mod simulation;
+pub mod texture;
+pub mod train;
