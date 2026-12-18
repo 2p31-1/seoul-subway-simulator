@@ -395,3 +395,19 @@ pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {
     m.housing(UPHOLSTERY, rgb(0x326684), [x, b + 0.478, z + 1.536], [0.503, 0.091, 0.47], 0.041, 'z', 4.);
     m.housing(UPHOLSTERY, rgb(0x326684), [x, b + 0.824, z + 1.876], [0.51, 0.694, 0.098], 0.045, 'z', 4.);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::{cab::cab_position, fleet::get_train_spec};
+    use super::*;
+    use crate::oracle::{Value, check};
+
+    #[test]
+    fn route_planes_same_as_web() {
+        check("train/route-planes", |_, input| {
+            let f = &get_train_spec(input["code"].text(), None);
+            let planes = route_planes(cab_position(f).x, f.floor, -f.length / 2., f.code == "K6", f.code == "K2");
+            planes.iter().map(Value::from).collect::<Vec<_>>().into()
+        });
+    }
+}
