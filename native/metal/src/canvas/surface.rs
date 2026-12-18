@@ -702,15 +702,16 @@ impl Surface {
             }
         }
     }
-    pub fn text(&mut self, shape: &Shape, x: f64, y: f64, paint: &Paint) {
+    /// `spacing` is added after every character.
+    pub fn text(&mut self, shape: &Shape, x: f64, y: f64, spacing: f64, paint: &Paint) {
         match paint {
             Paint::Solid(c) => {
                 for run in &shape.runs {
-                    self.glyphs(run, 0..run.glyphs.len(), x, y, |_| 0., *c);
+                    self.glyphs(run, 0..run.glyphs.len(), x, y, |i| spacing * i as f64, *c);
                 }
             }
             _ => {
-                let path = outline(shape, x, y);
+                let path = outline(shape, x, y, spacing);
                 self.fill(&path, paint, false);
             }
         }
@@ -721,14 +722,14 @@ impl Surface {
 }
 
 /// Outline of a text, for strokes and gradient fills.
-pub fn outline(shape: &Shape, x: f64, y: f64) -> Path {
+pub fn outline(shape: &Shape, x: f64, y: f64, spacing: f64) -> Path {
     let mut path = Path::default();
     for run in &shape.runs {
-        for ((&glyph, &gx), &gy) in run.glyphs.iter().zip(&run.x).zip(&run.y) {
+        for (((&glyph, &gx), &gy), &i) in run.glyphs.iter().zip(&run.x).zip(&run.y).zip(&run.source) {
             if let Some(p) = Cf::own(unsafe {
                 CTFontCreatePathForGlyph(run.font.ct.0, glyph, std::ptr::null())
             }) {
-                let m = Matrix::new(1., 0., 0., -1., x + f64::from(gx), y - f64::from(gy));
+                let m = Matrix::new(1., 0., 0., -1., x + f64::from(gx) + spacing * i as f64, y - f64::from(gy));
                 path.add(&Path(p), m);
             }
         }

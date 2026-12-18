@@ -603,7 +603,8 @@ impl Text {
             self.families.clone(),
             self.weight,
             self.italic,
-            self.size,
+            // Chromium cuts font sizes to hundredths: 11.667 becomes 11.66.
+            (self.size * 100. + 0.01).floor() / 100.,
             self.tabular,
         )
     }

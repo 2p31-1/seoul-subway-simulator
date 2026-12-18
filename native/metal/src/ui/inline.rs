@@ -189,6 +189,7 @@ impl Flow<'_> {
                 }
                 Item::Text { style, chars, shape, .. } => {
                     let t = &style.text;
+                    let spacing = if t.size > 0. { t.spacing } else { 0. };
                     let mut i = 0;
                     while i < chars.len() {
                         let start = i;
@@ -213,7 +214,7 @@ impl Flow<'_> {
                                 i += 1;
                             }
                         }
-                        let size = |a: usize, b: usize| shape.pen[b] - shape.pen[a] + t.spacing * (b - a) as f32;
+                        let size = |a: usize, b: usize| shape.pen[b] - shape.pen[a] + spacing * (b - a) as f32;
                         out.push(Cluster {
                             item: index,
                             start,
@@ -423,6 +424,8 @@ pub fn metrics(style: &Style, text: Option<(&Shape, std::ops::Range<usize>)>) ->
         LineHeight::Number(n) => n * style.text.size,
         LineHeight::Px(v) => v,
     };
+    // Layout positions are multiples of 1/64 px.
+    let height = (height * 64. + 0.01).floor() / 64.;
     let ascent = f.ascent + ((height - f.ascent - f.descent) / 2.).floor();
     (ascent, height - ascent)
 }

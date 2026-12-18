@@ -322,7 +322,9 @@ impl Writer<'_> {
         let clip = self.clips.last().copied().unwrap_or(self.limit);
         self.order.push((index, clip));
         let style = self.page.tree.boxes[index].style.clone();
-        if !style.text.visible {
+        // A slider keeps the look of the system and ignores author boxes.
+        let slider = self.page.tree.boxes[index].source.is_some_and(|(id, _)| self.page.dom.attr(id, "type") == Some("range"));
+        if !style.text.visible || slider {
             return;
         }
         let (m, outer) = self.snapped(index);
@@ -335,7 +337,10 @@ impl Writer<'_> {
         let inner = inside(outer, border);
         let inner_radii = shrunk(radii, border);
         if style.background.visible() {
-            self.push(m, Draw::Fill(outer, radii, style.background));
+            // Keep the background from showing around an opaque, round border.
+            let covered = radii != Radii::default() && (0..4).all(|i| border[i] > 0. && style.border_color[i].0[3] == 1.);
+            let half = if covered { border.map(|b| b / 2.) } else { [0.; 4] };
+            self.push(m, Draw::Fill(inside(outer, half), shrunk(radii, half), style.background));
         }
         for layer in style.layers.iter().rev() {
             if let Some(g) = gradient(layer, inner, k) {
@@ -382,8 +387,11 @@ impl Writer<'_> {
                 let area = b.content_box();
                 if self.page.dom.tag(id) == "svg" {
                     let styles = &self.page.styles;
+                    // Drawings start on a whole pixel, like images.
+                    let (m, r) = self.snap(index, area);
+                    let area = [r.x as f32, r.y as f32, r.w as f32, r.h as f32];
                     let (v, shapes) = svg::shapes(&self.page.dom, id, &|i| styles.get(&(i, Pseudo::None)).cloned(), area);
-                    self.push(self.page_matrix(index), Draw::Vector(v, Rc::new(shapes)));
+                    self.push(m, Draw::Vector(v, Rc::new(shapes)));
                 } else if let Some((image, version)) = (self.pictures)(id) {
                     let style = b.style.clone();
                     let (m, r) = self.snap(index, area);
@@ -503,16 +511,18 @@ impl Writer<'_> {
         let style = b.style.clone();
         let [x, y, w, h] = b.content_box();
         let m = self.page_matrix(index);
-        let (a, d) = super::inline::metrics(&style, None);
-        let base = y + (h - a - d) / 2. + a;
         let spec = style.spec();
+        let baseline = |shape: &Shape| {
+            let (a, d) = super::inline::metrics(&style, Some((shape, 0..shape.pen.len())));
+            (y + (h - a - d) / 2. + a, a, d)
+        };
         match (&*e.tag, e.attr("type").unwrap_or("text")) {
             ("select", _) => {
                 let label = self.page.selected(id).map(|o| dom.content(o)).unwrap_or_default();
                 let shape = font::shape(&spec, label.trim_matches(|c: char| c.is_ascii_whitespace()));
                 let n = shape.pen.len() - 1;
                 self.push(m, Draw::Clip(Rect { x: f64::from(x), y: f64::from(y), w: f64::from(w - 8.), h: f64::from(h) }, Default::default()));
-                self.text(m, &shape, (0, n), x, base, &style);
+                self.text(m, &shape, (0, n), x, baseline(&shape).0, &style);
                 self.push(m, Draw::Pop);
                 // The chevron of Chromium's menu button.
                 let (full, tall) = b.size();
@@ -534,9 +544,10 @@ impl Writer<'_> {
                 let at = x + 8. + (w - 16.) * t;
                 let bar = |x: f32, w: f32, t: f32| Rect { x: f64::from(x), y: f64::from(mid - t / 2.), w: f64::from(w), h: f64::from(t) };
                 let round = |r: f64| [[r, r]; 4];
-                self.push(m, Draw::Fill(bar(x, w, 8.), round(4.), Color::parse("#3b3b3b").unwrap()));
-                self.push(m, Draw::Fill(bar(x, at - x, 8.), round(4.), style.accent));
-                self.push(m, Draw::Fill(bar(at - 8., 16., 16.), round(8.), style.accent));
+                self.push(m, Draw::Fill(bar(x, w, 8.), round(4.), Color::parse("#858585").unwrap()));
+                self.push(m, Draw::Fill(bar(x + 1., w - 2., 6.), round(3.), Color::parse("#3b3b3b").unwrap()));
+                self.push(m, Draw::Fill(bar(x + 0.5, at - x, 7.), round(3.5), style.accent));
+                self.push(m, Draw::Fill(bar(at - 7.75, 15.5, 15.5), round(7.75), style.accent));
             }
             ("input", "checkbox") => {
                 let on = e.checked.unwrap_or(e.attr("checked").is_some());
@@ -558,10 +569,11 @@ impl Writer<'_> {
                     value
                 };
                 self.push(m, Draw::Clip(Rect { x: f64::from(x), y: f64::from(y), w: f64::from(w), h: f64::from(h) }, Default::default()));
+                let shape = font::shape(&spec, &shown);
+                let (base, a, d) = baseline(&shape);
                 if kind == "time" {
                     self.clock_fields(m, &shown, x, base, &tint);
                 } else {
-                    let shape = font::shape(&spec, &shown);
                     let n = shape.pen.len() - 1;
                     self.text(m, &shape, (0, n), x, base, &tint);
                     if dom.focus == Some(id) && self.page.caret_on() {
@@ -576,8 +588,8 @@ impl Writer<'_> {
                 if kind == "time" {
                     // The picker button: a 24 unit clock at 1 em.
                     let size = f64::from(style.text.size);
-                    let k = size / 24.;
-                    let v = Matrix::new(k, 0., 0., k, f64::from(x + w) - size - 2., f64::from(y + h / 2.) - size / 2.);
+                    let k = size * 1.03 / 24.;
+                    let v = Matrix::new(k, 0., 0., k, f64::from(x + w) - size - 3.25, f64::from(y + h / 2.) - size / 2.);
                     let shape = |d: &str| svg::Shape {
                         path: Rc::new(svg::path(d)),
                         fill: None,
@@ -825,8 +837,9 @@ impl Painter {
     pub fn reset(&mut self) {
         self.ops.clear();
     }
-    pub fn stale(&self) -> bool {
-        self.ops.is_empty()
+    /// The bitmap shows this state of the page.
+    pub fn current(&self, page: &Page) -> bool {
+        !self.ops.is_empty() && self.generation == page.generation
     }
     /// Topmost element under a point in CSS pixels.
     pub fn hit(&self, page: &Page, x: f32, y: f32) -> Option<Id> {
