@@ -1,6 +1,5 @@
 //! `src/scene/road-grade.ts`. The network itself is in road_network.rs.
 use super::cheongdam::cheongdam_road;
-use super::clearance::Clearance;
 use super::gyeongwon_road::gyeongwon_overpass;
 use super::han_crossings::{dongho_approach, hallim_level, han_deck_floor};
 use super::magok::banghwa_deck;
@@ -120,6 +119,9 @@ impl Grade {
 
 /// The terrain before roads are cut into it, at (x, z).
 pub type Ground = dyn Fn(f64, f64) -> f64 + Send + Sync;
+/// `Clearance::floor`: the top of the train clearance under a footprint
+/// (x, z, width, length, rotation), -∞ when no track is near.
+pub type Clear = dyn Fn(f64, f64, f64, f64, f64) -> f64 + Send + Sync;
 
 /// A place where roads meet. -0 and 0 are the same.
 type Node = (u64, u64);
@@ -135,7 +137,7 @@ type Cuts = Box<[f64; NODES * NODES]>;
 /// locks, so tiles can be built on several threads.
 pub struct RoadGrade {
     pub course: Arc<Course>,
-    pub clearance: Arc<Clearance>,
+    pub clearance: Arc<Clear>,
     pub roads: Arc<RoadNetwork>,
     ground: Arc<Ground>,
     heights: HashMap<Node, f64>,
@@ -143,7 +145,7 @@ pub struct RoadGrade {
     cuts: HashMap<Cell, OnceLock<Cuts>>,
 }
 impl RoadGrade {
-    pub fn new(course: Arc<Course>, ground: Arc<Ground>, clearance: Arc<Clearance>, roads: Arc<RoadNetwork>) -> Self {
+    pub fn new(course: Arc<Course>, ground: Arc<Ground>, clearance: Arc<Clear>, roads: Arc<RoadNetwork>) -> Self {
         let mut grade = Self { course, clearance, roads, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new() };
         grade.solve();
         grade
@@ -153,7 +155,7 @@ impl RoadGrade {
         let &Road { x, z, u, v, width: w, bridge, freeway, .. } = r;
         let c = &*self.course;
         let length = r.length();
-        let mut roof = self.clearance.floor((x + u) / 2., (z + v) / 2., w, length, -js::atan2(u - x, v - z));
+        let mut roof = (self.clearance)((x + u) / 2., (z + v) / 2., w, length, -js::atan2(u - x, v - z));
         let banghwa = if c.line.code == "Ke" {
             banghwa_deck(&[r.x, r.z, r.u, r.v, r.width, r.bridge as u32 as f64, r.forward, r.back, r.freeway as u32 as f64])
         } else {
@@ -565,7 +567,7 @@ mod tests {
                 let level = |p: &Value| han_overpass(&c, p[0].num(), p[1].num(), p[2].num()).into();
                 return Value::List(input["points"].list().iter().map(level).collect());
             }
-            let clearance = Arc::new(Clearance::sampled(|x, z, _, _, _| floor(x, z)));
+            let clearance = Arc::new(|x: f64, z: f64, _: f64, _: f64, _: f64| floor(x, z));
             let g = RoadGrade::new(c, Arc::new(ground), clearance, roads.clone());
             let (mut levels, mut cuts) = (vec![], vec![]);
             for cell in input["cells"].list() {
