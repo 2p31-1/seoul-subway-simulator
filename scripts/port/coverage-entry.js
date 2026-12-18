@@ -11,6 +11,8 @@ import {loadHanWater} from '../../src/scene/riverside.ts'
 let database,net
 /** part는 track(60 m 칸들) 또는 station(역 하나). 돌려주는 것은 .scn 바이트다. */
 globalThis.part=async({route,from,dir,cells,station,part})=>{
+  let seed=20261219
+  Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296
   database??=await (await fetch('./data/seoul.json')).json()
   net??=seoulNetwork(database)
   await loadHanWater()

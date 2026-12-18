@@ -18,7 +18,8 @@ if(command==='cases'){
   process.env.PORT_MATH_WASM??=mathFile()
   const {useChromeMath}=await import('./chrome-math.mjs')
   useChromeMath()
-  const {place}=await import('./coverage-inputs.mjs'),{encode}=await import('./encode.mjs')
+  const {place,fetchFiles}=await import('./coverage-inputs.mjs'),{encode}=await import('./encode.mjs')
+  fetchFiles()
   for(const p of chosen){
     const {from,course,input,d}=await place(p.id),cell=Math.floor(d/60)
     const cells=[cell-1,cell,cell+1].map(i=>[i*60,(i+1)*60]),station=course.nearest(d).index

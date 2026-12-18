@@ -14,6 +14,8 @@ export function loadInputs(){
   for(const p of list){if(ids.has(p.id))throw Error('같은 이름의 입력 '+p.id);ids.add(p.id)}
   return list
 }
+/** 웹 코드는 자료를 fetch로 읽는다. 파일로 답한다. */
+export const fetchFiles=()=>{globalThis.fetch=async f=>new Response(fs.readFileSync(root+'public/'+String(f).replace(/^\.\//,'')))}
 /** 모듈별 대조 사례(cases/*.mjs)에서 기준 입력과 같은 노선과 위치를 쓴다.
  * 출발역을 고르는 규칙은 장면 실행기(js/host/index.js)와 같다. d는 열차 가운데의 거리다. */
 export async function place(id){
@@ -32,8 +34,7 @@ async function generate(){
   const {seoulNetwork,departure,boardable}=await import('../../src/seoul/network.ts')
   const {Course}=await import('../../src/course.ts')
   const {riverSurface,loadHanWater}=await import('../../src/scene/riverside.ts')
-  // 강 자료는 웹이 fetch로 읽는다. 여기서는 파일로 답한다.
-  globalThis.fetch=async f=>new Response(fs.readFileSync(root+'public/'+String(f).replace(/^\.\//,'')))
+  fetchFiles()
   await loadHanWater()
   const db=JSON.parse(fs.readFileSync(root+'public/data/seoul.json')),net=seoulNetwork(db),out=[]
   let turn=0
