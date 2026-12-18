@@ -144,7 +144,9 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
     for (j, call) in raw.iter().enumerate().skip(*at) {
         let i = if key == "K2" { start + dir as i64 * (j - at) as i64 } else { call.station as i64 - shift };
         if j != *at && !js::truthy(call.arr) {
-            if js::truthy(call.dep) {
+            // A train that comes from Gaehwa passes it before stop 0 of the
+            // express. The web files it under "-1", which nothing reads.
+            if js::truthy(call.dep) && i >= 0 {
                 pass_times.insert(i as usize, call.dep);
             }
             continue;

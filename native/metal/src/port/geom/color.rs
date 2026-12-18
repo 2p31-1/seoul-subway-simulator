@@ -101,8 +101,12 @@ impl Color {
         self.set_rgb(SRGBToLinear(r), SRGBToLinear(g), SRGBToLinear(b))
     }
     pub fn set_hex(&mut self, hex: f64) -> &mut Self {
+        // The same 256 powers come up for every part of a scene.
+        static LINEAR: std::sync::LazyLock<[f64; 256]> =
+            std::sync::LazyLock::new(|| std::array::from_fn(|i| SRGBToLinear(i as f64 / 255.)));
         let hex = js::to_int32(hex.floor());
-        self.set_srgb((hex >> 16 & 255) as f64 / 255., (hex >> 8 & 255) as f64 / 255., (hex & 255) as f64 / 255.)
+        let byte = |shift: i32| LINEAR[(hex >> shift & 255) as usize];
+        self.set_rgb(byte(16), byte(8), byte(0))
     }
     pub fn set_hsl(&mut self, h: f64, s: f64, l: f64) -> &mut Self {
         let h = euclidean_modulo(h, 1.);
