@@ -81,7 +81,7 @@ pub fn metro_worktop(m: &CoachMesh, x: f64, b: f64, z: f64) {
         for i in js::range(0., 5.) {
             let u = -0.606 + 0.084 * i;
             let v = 0.832 + j * 0.103;
-            let c = vec![
+            let c = [
                 rgb(0x309567),
                 rgb(0xd32927),
                 rgb(0x303435),
