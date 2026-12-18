@@ -5,7 +5,7 @@
 use super::{
     context::{Context, Resources},
     ffi::Matrix,
-    surface::{Image, Path},
+    surface::{Image, Path, Surface},
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -139,8 +139,9 @@ pub trait Pictures {
 }
 
 impl Replay {
-    pub fn new(width: usize, height: usize) -> Self {
-        let mut context = Context::new(width, height);
+    /// `opaque` is `alpha: false` of the web: black at the start.
+    pub fn new(width: usize, height: usize, opaque: bool) -> Self {
+        let mut context = Context::on(if opaque { Surface::opaque(width, height) } else { Surface::new(width, height) });
         context.surface.smooth_text(true);
         Self {
             context,
@@ -388,7 +389,7 @@ mod tests {
 
     #[test]
     fn records_draw_like_the_calls_they_came_from() {
-        let mut r = Replay::new(40, 20);
+        let mut r = Replay::new(40, 20, false);
         let ops = json!([
             ["=fillStyle", "#0f0"], ["fillRect", 0, 0, 40, 20],
             ["#gradient", 1, "linear", 0, 0, 10, 0], ["#stop", 1, 0, "#000"], ["#stop", 1, 1, "#fff"],
@@ -411,5 +412,14 @@ mod tests {
         let mid = at(25, 5);
         assert!(mid[0] == mid[1] && (125..=145).contains(&mid[0]), "{mid:?}");
         assert!(r.run(&[json!(["=filter", "blur(2px)"])], &Nothing).is_err());
+    }
+
+    #[test]
+    fn an_opaque_canvas_is_black_where_nothing_was_drawn() {
+        let mut r = Replay::new(8, 4, true);
+        let ops = json!([["=fillStyle", "#f00"], ["fillRect", 0, 0, 4, 4], ["=globalAlpha", 0.5], ["clearRect", 0, 0, 2, 4]]);
+        r.run(ops.as_array().unwrap(), &Nothing).unwrap();
+        let at = |x| <[u8; 4]>::try_from(r.context.read(x, 1, 1, 1)).unwrap();
+        assert_eq!([at(0), at(3), at(6)], [[0, 0, 0, 255], [255, 0, 0, 255], [0, 0, 0, 255]]);
     }
 }

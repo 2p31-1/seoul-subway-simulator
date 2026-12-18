@@ -9,7 +9,7 @@ use crate::canvas::{
     color::Color,
     ffi::{Matrix, Rect},
     surface::{Ellipse, Path},
-    svg::{arcs, numbers},
+    svg::numbers,
 };
 use std::rc::Rc;
 
@@ -60,25 +60,15 @@ fn outline(e: &Element) -> Option<Path> {
     Some(p)
 }
 
-/// Length of an outline whose author declared a `pathLength`.
-fn length(d: &str) -> f64 {
-    // Only arcs use this: sample the path through its own flattening.
-    let args: Vec<f64> = d.find(['A', 'a']).map(|i| arcs(&d[i + 1..])).unwrap_or_default();
-    let start = numbers(&d[..d.find(['A', 'a']).unwrap_or(0)]);
-    let (Some(a), [x1, y1]) = (args.get(..7), &start[..]) else {
-        return 1.;
-    };
-    let (r, dx, dy) = (a[0], a[5] - x1, a[6] - y1);
-    let chord = dx.hypot(dy).min(2. * r);
-    let angle = 2. * (chord / 2. / r).asin();
-    r * if a[3] != 0. { std::f64::consts::TAU - angle } else { angle }
-}
-
 /// Shapes of a drawing with the transform from its units to the box.
 pub fn shapes(dom: &Dom, id: Id, style: &dyn Fn(Id) -> Option<Rc<Style>>, content: Box4) -> (Matrix, Vec<Shape>) {
     let view: Vec<f64> = dom.attr(id, "viewBox").map(numbers).unwrap_or_default();
     let [x, y, w, h] = content.map(f64::from);
     let m = match view[..] {
+        [vx, vy, vw, vh] if vw > 0. && vh > 0. && dom.attr(id, "preserveAspectRatio") == Some("none") => {
+            let (kx, ky) = (w / vw, h / vh);
+            Matrix::new(kx, 0., 0., ky, x - vx * kx, y - vy * ky)
+        }
         [vx, vy, vw, vh] if vw > 0. && vh > 0. => {
             let k = (w / vw).min(h / vh);
             Matrix::new(k, 0., 0., k, x + (w - vw * k) / 2. - vx * k, y + (h - vh * k) / 2. - vy * k)
@@ -106,7 +96,8 @@ fn collect(dom: &Dom, id: Id, style: &dyn Fn(Id) -> Option<Rc<Style>>, opacity: 
                 SvgPaint::Color(c) => Some(c.alpha(opacity)),
             };
             let unit = match e.attr("pathLength").and_then(|v| v.parse::<f64>().ok()) {
-                Some(n) => length(e.attr("d").unwrap_or("")) / n,
+                // Dashes count in the units which the author declared.
+                Some(n) => path.length() / n,
                 None => 1.,
             };
             let mut dash: Vec<f64> = s.dash.iter().map(|&v| f64::from(v) * unit).collect();
@@ -128,6 +119,7 @@ fn collect(dom: &Dom, id: Id, style: &dyn Fn(Id) -> Option<Rc<Style>>, opacity: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::canvas::svg::arcs;
 
     #[test]
     fn path_syntax_of_the_icons() {
@@ -137,7 +129,8 @@ mod tests {
         assert!((b.x, b.w) == (2., 18.), "{b:?}");
         assert_eq!(arcs("10 10 0 0110 10"), [10., 10., 0., 0., 1., 10., 10.]);
         // The speed dial: 220.34 degrees on a 69 unit circle.
-        let d = length("M 17,102 A 69,69 0 1 1 147,102");
+        let d = path("M 17,102 A 69,69 0 1 1 147,102").length();
         assert!((d - 69. * 219.2f64.to_radians()).abs() < 1., "{d}");
+        assert_eq!(path("M0 1.5H100").length(), 100.);
     }
 }

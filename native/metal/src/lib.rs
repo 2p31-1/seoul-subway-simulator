@@ -4,6 +4,8 @@
 mod announcement;
 mod ato;
 mod audio;
+// The scene renderer and the page thread take these over step by step.
+#[allow(dead_code)]
 mod canvas;
 mod capture;
 pub mod cli;
@@ -12,13 +14,10 @@ mod fonts;
 // Scene code runs in JavaScriptCore with JIT, which iOS apps cannot enable.
 #[cfg(target_os = "macos")]
 mod host;
-// iOS gets the same scenes from a hidden web view instead.
+// There the web page runs in a WKWebView and sends the same scene packets.
 #[cfg(any(target_os = "ios", test))]
-#[path = "host"]
-mod ios_scene {
-    mod ios_view;
-    mod ios_web;
-}
+#[path = "host/ios_view.rs"]
+mod ios_view;
 mod hud;
 pub mod ios;
 mod lens;
@@ -28,6 +27,7 @@ mod render;
 mod route;
 mod scenery;
 mod sim;
+#[allow(dead_code)]
 mod ui;
 pub use mesh::Mesh;
 pub use route::{Frame, Route, Stop};

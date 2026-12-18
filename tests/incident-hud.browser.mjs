@@ -5,7 +5,7 @@ import {chromium,devices} from 'playwright'
 
 const browser=await chromium.launch({
   ...(process.env.CHROME?{executablePath:process.env.CHROME}:existsSync(chromium.executablePath())?{}:{channel:'chrome'}),
-  args:['--enable-unsafe-swiftshader']
+  args:['--enable-unsafe-swiftshader','--mute-audio']
 })
 const errors=[]
 async function check(options,light,cause,reason){
