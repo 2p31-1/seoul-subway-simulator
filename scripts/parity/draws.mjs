@@ -279,7 +279,8 @@ async function record({match,pass,limit}){
       }
       gl.deleteFramebuffer(fb);gl.activeTexture(gl.TEXTURE0+14);gl.bindTexture(target,held)
       const image={file:'t'+known.size,kind,format,size:[w,h],levels,sampler}
-      known.set(texture,image);jobs.push([image.file,new Blob(blocks)])
+      // Half-float targets such as the bloom chain are redrawn within a frame.
+      known.set(format==='f32'&&kind==='2d'?image:texture,image);jobs.push([image.file,new Blob(blocks)])
       return image
     })
   }
