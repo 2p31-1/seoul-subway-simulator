@@ -3,6 +3,7 @@
 //! (`native/ios/SeoulMetal/SceneWebHost.swift`). This module has the same
 //! [`Host`] interface as the macOS scene thread: commands go out through a C
 //! callback, packets come back through `seoul_metal_scene_event`.
+#![allow(dead_code)]
 use std::collections::VecDeque;
 use std::ffi::{CString, c_char, c_void};
 use std::path::PathBuf;

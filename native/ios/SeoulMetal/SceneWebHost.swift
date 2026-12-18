@@ -112,11 +112,11 @@ extension SceneWebHost: WKNavigationDelegate {
 private final class SceneFiles: NSObject, WKURLSchemeHandler {
     static let scheme = "seoul"
     var onPost: ((String, Data) -> Void)?
-    private let root: URL
+    private let reader: SceneReader
     private let queue = DispatchQueue(label: "scene.files", qos: .userInitiated, attributes: .concurrent)
     private var active = Set<ObjectIdentifier>()
 
-    init(root: URL) { self.root = root.standardizedFileURL }
+    init(root: URL) { reader = SceneReader(root: root.standardizedFileURL) }
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return }
@@ -130,10 +130,11 @@ private final class SceneFiles: NSObject, WKURLSchemeHandler {
             answer(task, url, 200, "text/html; charset=utf-8", Data(Self.page.utf8))
             return
         }
-        let id = ObjectIdentifier(task)
+        let id = ObjectIdentifier(task), reader = reader
+        nonisolated(unsafe) let task = task
         active.insert(id)
         queue.async {
-            let data = self.content(name)
+            let data = reader.content(name)
             DispatchQueue.main.async {
                 guard self.active.remove(id) != nil else { return }
                 let type = Self.types[(name as NSString).pathExtension] ?? "application/octet-stream"
@@ -158,8 +159,21 @@ private final class SceneFiles: NSObject, WKURLSchemeHandler {
         "jpg": "image/jpeg", "png": "image/png", "webp": "image/webp",
     ]
 
+    private static let page = """
+    <!doctype html><meta charset="utf-8"><script>
+    const worker=new Worker('scene-worker.js')
+    worker.onerror=e=>fetch('error',{method:'POST',body:e.message+' '+e.filename+':'+e.lineno})
+    globalThis.seoul=Object.fromEntries(['open','frame','script'].map(name=>[name,value=>worker.postMessage([name,value])]))
+    </script>
+    """
+}
+
+/// Contents of the answers, read off the main thread.
+private struct SceneReader: Sendable {
+    let root: URL
+
     /// A bundle file, `gunzip/<file>`, `size/<image>` or the font list.
-    private func content(_ name: String) -> Data? {
+    func content(_ name: String) -> Data? {
         if name == "fonts" { return fonts() }
         for (prefix, convert) in [("gunzip/", Self.gunzip), ("size/", Self.size)] where name.hasPrefix(prefix) {
             return file(String(name.dropFirst(prefix.count))).flatMap(convert)
@@ -211,12 +225,4 @@ private final class SceneFiles: NSObject, WKURLSchemeHandler {
         ["Barlow Condensed","scene-fonts/barlow-condensed-latin-600-normal.woff2",{"weight":"600"}]]
         """.utf8)
     }
-
-    private static let page = """
-    <!doctype html><meta charset="utf-8"><script>
-    const worker=new Worker('scene-worker.js')
-    worker.onerror=e=>fetch('error',{method:'POST',body:e.message+' '+e.filename+':'+e.lineno})
-    globalThis.seoul=Object.fromEntries(['open','frame','script'].map(name=>[name,value=>worker.postMessage([name,value])]))
-    </script>
-    """
 }

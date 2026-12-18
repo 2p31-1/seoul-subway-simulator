@@ -11,6 +11,9 @@ mod fonts;
 // Scene code runs in JavaScriptCore with JIT, which iOS apps cannot enable.
 #[cfg(target_os = "macos")]
 mod host;
+#[cfg(any(target_os = "ios", test))]
+#[path = "host/ios_web.rs"]
+mod ios_web;
 mod hud;
 pub mod ios;
 mod lens;

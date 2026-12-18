@@ -96,6 +96,23 @@ void seoul_metal_look(SeoulMetal *engine, float dx_pt, float dy_pt);
 /* Scroll-wheel lines, positive = up (zoom in / previous item). */
 void seoul_metal_zoom(SeoulMetal *engine, float wheel_lines);
 
+/* ---- Web scene (hidden WKWebView) ------------------------------------- */
+
+/* The engine asks for scenes by calling handler with JavaScript for the
+ * scene page (native/ios/SeoulMetal/SceneWebHost.swift), on the main thread.
+ * script is valid during the call only. NULL removes the handler. Commands
+ * sent before a handler exists are delivered when it is installed. */
+typedef void (*SeoulMetalSceneHandler)(void *context, const char *script);
+void seoul_metal_scene_set_handler(SeoulMetalSceneHandler handler, void *context);
+
+/* Answer of the scene page. The bytes are copied. */
+#define SEOUL_METAL_SCENE_PROGRESS 0u /* UTF-8 text */
+#define SEOUL_METAL_SCENE_READY 1u
+#define SEOUL_METAL_SCENE_PACKET 2u /* .scn bytes */
+#define SEOUL_METAL_SCENE_ERROR 3u /* UTF-8 text */
+#define SEOUL_METAL_SCENE_LOST 4u /* WebKit's process ended */
+void seoul_metal_scene_event(uint32_t kind, const uint8_t *bytes, size_t len);
+
 /* ---- State and commands ---------------------------------------------- */
 
 /* Snapshot of the session for native UI (poll ~4 Hz). See docs in
