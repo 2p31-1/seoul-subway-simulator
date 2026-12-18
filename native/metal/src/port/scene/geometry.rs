@@ -408,4 +408,39 @@ mod tests {
             model(&b.finish(), &kit)
         });
     }
+
+    /// `cargo test -p seoul-port --release -- --ignored --nocapture cost`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_a_chunk() {
+        let web = crate::oracle::web("scene/geometry");
+        let course = course(&web["straight"]["input"]);
+        let kit = Surfaces::open();
+        let profile: Vec<_> = (0..12).map(|i| P(i as f64 * 0.3, (i % 3) as f64 * 0.1)).collect();
+        let mut times = vec![];
+        let (mut instances, mut vertices) = (0, 0);
+        for round in 0..60 {
+            let at = 900. + round as f64 * 60.;
+            let start = std::time::Instant::now();
+            let b = Batch::new(&course, &kit, "");
+            // About what a chunk of open track holds: sleepers, fastenings,
+            // posts and a dozen swept surfaces.
+            for i in 0..5000 {
+                let d = at + (i / 50) as f64 * 0.6;
+                let key = [Mat::STEEL, Mat::BASE, Mat::RUBBER, Mat::SLEEPER][i % 4];
+                b.box_(key, d, (i % 50) as f64 * 0.1, 0.1, 0.1, 0.2, 0.3, 0x8899aa);
+            }
+            for key in [Mat::CEMENT, Mat::STONE, Mat::BED, Mat::TILE] {
+                for _ in 0..3 {
+                    b.sweep(key, at, at + 60., &profile, WHITE, 1., 3.2);
+                }
+            }
+            let model = b.finish();
+            times.push(start.elapsed().as_secs_f64() * 1000.);
+            instances = model.draws.iter().map(|d| d.instances.len()).sum();
+            vertices = model.draws.iter().filter(|d| d.instances.is_empty()).map(|d| if let crate::model::Shape::Standard(g) = &d.shape { g.vertices.len() } else { 0 }).sum();
+        }
+        times.sort_by(f64::total_cmp);
+        println!("{instances} instances, {vertices} vertices: median {:.2} ms, worst {:.2} ms", times[30], times[59]);
+    }
 }
