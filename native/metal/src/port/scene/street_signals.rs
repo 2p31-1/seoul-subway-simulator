@@ -1,13 +1,15 @@
 //! `src/scene/street-signals.ts`.
 use super::geometry::Batch;
 use super::road_features::Control;
+use crate::geom::*;
 use crate::js::{self, PI};
-use crate::three::*;
-use std::cell::{Cell, OnceCell, RefCell};
+use crate::material::Mat;
 use std::collections::HashSet;
-use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
 
 /// `Crossing & {control?, turns?}`.
+#[derive(Debug)]
 pub struct SignalSite {
     pub x: f64,
     pub y: f64,
@@ -15,17 +17,25 @@ pub struct SignalSite {
     pub dx: f64,
     pub dz: f64,
     pub width: f64,
-    /// Paired crossings on a divided road take over each other's axis.
-    pub axis: Cell<f64>,
+    /// 0 or 1. Paired crossings on a divided road take over each other's.
+    pub second_axis: AtomicBool,
     pub forward: f64,
     pub back: f64,
     pub divided: bool,
     pub grade: f64,
-    /// Read for its `visible`.
-    pub visible: Object3D,
     pub control: Option<Control>,
     pub turns: f64,
-    pub layout: OnceCell<Vec<Approach>>,
+}
+impl SignalSite {
+    pub fn axis(&self) -> f64 {
+        self.second_axis.load(Ordering::Relaxed) as u32 as f64
+    }
+    pub fn is_signal(&self) -> bool {
+        self.control == Some(Control::Signal)
+    }
+    pub fn is_junction(&self) -> bool {
+        self.control == Some(Control::Junction)
+    }
 }
 pub fn countdown(c: &SignalSite) -> bool {
     c.control == Some(Control::Signal) && c.forward + c.back >= 6.
@@ -40,16 +50,16 @@ const CASING: u32 = 0x202527;
 const STEEL: u32 = 0x7c8688;
 const GALVANIZED: u32 = 0x9ba3a0;
 struct Shapes {
-    face: BufferGeometry,
-    shade: BufferGeometry,
-    column: BufferGeometry,
+    face: Arc<Geometry>,
+    shade: Arc<Geometry>,
+    column: Arc<Geometry>,
 }
-thread_local!(static SHAPES: Rc<Shapes> = Rc::new(Shapes {
+static SHAPES: LazyLock<Shapes> = LazyLock::new(|| Shapes {
     // Flare the lens seat into the housing without adding a separate bezel mesh.
-    face: CylinderGeometry(&[0.172, 0.192, 0.048, 18.]).rotate_x(PI / 2.),
-    shade: CylinderGeometry(&[0.182, 0.196, 0.247, 16., 1., 1., -PI / 2., PI]).rotate_x(-PI / 2.),
-    column: CylinderGeometry(&[0.078, 0.117, 1., 10.]),
-}));
+    face: Arc::new(CylinderGeometry(&[0.172, 0.192, 0.048, 18.]).rotate_x(PI / 2.).bound()),
+    shade: Arc::new(CylinderGeometry(&[0.182, 0.196, 0.247, 16., 1., 1., -PI / 2., PI]).rotate_x(-PI / 2.).bound()),
+    column: Arc::new(CylinderGeometry(&[0.078, 0.117, 1., 10.]).bound()),
+});
 #[derive(Clone, Debug, PartialEq)]
 pub struct Approach {
     pub sign: f64,
@@ -64,82 +74,77 @@ pub struct Approach {
 /// https://map.kakao.com/?panoid=1212737322&pan=148&map_attribute=ROADVIEW
 /// OSM turn bits describe the forward lanes only. A wider approach without
 /// left-turn markings still uses three lenses, repeated across the lanes.
-pub fn signal_layout(c: &SignalSite) -> &[Approach] {
-    c.layout.get_or_init(|| {
-        let mut sides = vec![];
-        if c.control == Some(Control::Uncontrolled) {
-            return sides;
+pub fn signal_layout(c: &SignalSite) -> Vec<Approach> {
+    let mut sides = vec![];
+    if c.control == Some(Control::Uncontrolled) {
+        return sides;
+    }
+    for sign in [1., -1.] {
+        let n = if sign > 0. { c.forward } else { c.back };
+        let pitch = (c.width - 0.62) / (c.forward + c.back);
+        let centre = sign * (c.width - 0.62 - pitch * n) * 0.5;
+        let arrow = sign > 0. && (0..n as i32).any(|i| js::to_int32(c.turns) & 1i32.wrapping_shl(3 * i as u32) != 0);
+        let pair = n >= 4. || n >= 3. && (arrow || c.control == Some(Control::Signal));
+        let delta = sign * pitch * n * 0.23;
+        let heads = if n == 0. {
+            vec![]
+        } else if pair {
+            vec![centre + delta, centre - delta]
+        } else {
+            vec![centre]
+        };
+        if n != 0. || c.control != Some(Control::Junction) {
+            sides.push(Approach { sign, s: sign * ARM_OFFSET, q: curb(c, sign), heads, arrow });
         }
-        for sign in [1., -1.] {
-            let n = if sign > 0. { c.forward } else { c.back };
-            let pitch = (c.width - 0.62) / (c.forward + c.back);
-            let centre = sign * (c.width - 0.62 - pitch * n) * 0.5;
-            let arrow = sign > 0. && (0..n as i32).any(|i| js::to_int32(c.turns) & 1i32.wrapping_shl(3 * i as u32) != 0);
-            let pair = n >= 4. || n >= 3. && (arrow || c.control == Some(Control::Signal));
-            let delta = sign * pitch * n * 0.23;
-            let heads = if n == 0. {
-                vec![]
-            } else if pair {
-                vec![centre + delta, centre - delta]
-            } else {
-                vec![centre]
-            };
-            if n != 0. || c.control != Some(Control::Junction) {
-                sides.push(Approach { sign, s: sign * ARM_OFFSET, q: curb(c, sign), heads, arrow });
-            }
-        }
-        sides
-    })
+    }
+    sides
 }
 /// The five rounded centimetres the web joins to a string.
 pub fn signal_key(c: &SignalSite) -> [i64; 5] {
     [c.x, c.y, c.z, c.dx, c.dz].map(|v| js::round(v * 100.) as i64)
 }
-/// The fixtures already built in a batch.
-#[derive(Default)]
-struct Placed(RefCell<HashSet<[i64; 5]>>);
-pub fn fixtures(b: &Batch, c: &SignalSite) {
+/// `placed` holds the sites whose fixtures this batch already has.
+pub fn fixtures(b: &Batch, placed: &mut HashSet<[i64; 5]>, c: &SignalSite) {
     if c.control == Some(Control::Uncontrolled) {
         return;
     }
-    if !b.memo.get(Placed::default).0.borrow_mut().insert(signal_key(c)) {
+    if !placed.insert(signal_key(c)) {
         return;
     }
-    let shapes = SHAPES.with(Rc::clone);
+    let shapes = &*SHAPES;
     let &SignalSite { x, y, z, dx, dz, .. } = c;
     let yaw = js::atan2(dx, dz);
     for Approach { sign, s, q, heads, arrow } in signal_layout(c) {
-        let (sign, s, q) = (*sign, *s, *q);
         let point = |r: f64, h: f64, d: f64| {
             let t = s - sign * d;
             v3(x + dx * t - dz * r, y + h + s * c.grade, z + dz * t + dx * r)
         };
         let block_at = |r: f64, h: f64, w: f64, height: f64, l: f64, color: u32, d: f64| {
             let p = point(r, h, d);
-            b.block("base", p.x, p.y, p.z, w, height, l, color, yaw);
+            b.block(Mat::BASE, p.x, p.y, p.z, w, height, l, color, yaw);
         };
         let block = |r, h, w, height, l, color| block_at(r, h, w, height, l, color, 0.);
         let tall = !heads.is_empty();
         let height = if tall { 7.13 } else { 3.04 };
         let p = point(q, height * 0.5, 0.);
-        b.add(&shapes.column, "base", Matrix4::new().make_scale(1., height, 1.).set_position(p.x, p.y, p.z), STEEL);
+        b.add(&shapes.column, Mat::BASE, Matrix4::new().make_scale(1., height, 1.).set_position(p.x, p.y, p.z), STEEL);
         block(q, 0.43, 0.29, 0.88, 0.29, 0x484e4f);
         block(q, 0.91, 0.313, 0.084, 0.313, GALVANIZED);
         block(q, 0.18, 0.388, 0.17, 0.388, 0x535859);
         block(q, 0.083, 0.435, 0.05, 0.435, 0x373e40);
         block(q, 0.56, 0.304, 0.062, 0.304, 0xd4b354);
         if tall {
-            let tip = heads[heads.len() - 1] - sign * if *arrow { 1.04 } else { 0.82 };
+            let tip = heads[heads.len() - 1] - sign * if arrow { 1.04 } else { 0.82 };
             let boom = |r: f64, h: f64, a: f64, k: f64, w: f64, col: u32| {
-                b.rod("base", point(r, h, 0.), point(a, k, 0.), w * 0.5, col, w);
+                b.rod(Mat::BASE, point(r, h, 0.), point(a, k, 0.), w * 0.5, col, w);
             };
             boom(q, 6.1, tip, 6.1, 0.134, STEEL);
             boom(q, 7.02, tip + sign * 0.3, 6.17, 0.034, 0x43494a);
             boom(q, 5.29, q + (tip - q) * 0.26, 6.1, 0.083, STEEL);
             block(q, 6.11, 0.263, 0.38, 0.271, 0x525a5a);
             block(q, 7.07, 0.195, 0.08, 0.195, 0xb7bcba);
-            for &r in heads {
-                let n = if *arrow { 4. } else { 3. };
+            for &r in &heads {
+                let n = if arrow { 4. } else { 3. };
                 let width = n * LENS_PITCH + 0.075;
                 for side in [-1., 1.] {
                     let hanger = r + side * width * 0.3;
@@ -154,9 +159,9 @@ pub fn fixtures(b: &Batch, c: &SignalSite) {
                     let q = r + sign * (i as f64 - (n - 1.) * 0.5) * LENS_PITCH;
                     let mut mat = *Matrix4::new().make_rotation_y(yaw + if sign < 0. { PI } else { 0. });
                     let p = point(q, HEAD_HEIGHT, 0.138);
-                    b.add(&shapes.face, "rubber", mat.set_position(p.x, p.y, p.z), 0x0a1013);
+                    b.add(&shapes.face, Mat::RUBBER, mat.set_position(p.x, p.y, p.z), 0x0a1013);
                     let p = point(q, HEAD_HEIGHT, 0.262);
-                    b.add(&shapes.shade, "rubber", mat.set_position(p.x, p.y, p.z), 0x171d20);
+                    b.add(&shapes.shade, Mat::RUBBER, mat.set_position(p.x, p.y, p.z), 0x171d20);
                 }
             }
         }

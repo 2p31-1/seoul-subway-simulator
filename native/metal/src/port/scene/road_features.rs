@@ -1,12 +1,13 @@
 //! `src/scene/road-features.ts`.
-use super::geometry::Batch;
-use super::street_finish::{PAINTED, marking};
+use super::geometry::{Batch, UNITS};
+use super::road_grade::Road;
+use super::street_finish::{MARKING, PAINTED};
+use crate::geom::*;
 use crate::js;
-use crate::three::*;
+use crate::material::Mat;
 use serde::Deserialize;
-use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::{Arc, LazyLock, OnceLock, RwLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
@@ -30,21 +31,17 @@ enum Kind {
 /// `[edge, kind, t, node]`.
 #[derive(Deserialize)]
 struct Feature([i64; 4], Kind, f64, #[allow(dead_code)] f64);
-thread_local! {
-    static FEATURES: RefCell<HashMap<[i64; 4], Rc<Vec<(Kind, f64)>>>> = RefCell::default();
-    static SHAPES: RefCell<HashMap<[u64; 4], [BufferGeometry; 2]>> = RefCell::default();
-}
+static FEATURES: OnceLock<HashMap<[i64; 4], Vec<(Kind, f64)>>> = OnceLock::new();
 /// `seoul-road-features.bin` after decompression. A second call does
 /// nothing, like the web's shared promise.
 pub fn load_road_features(json: &[u8]) -> Result<(), serde_json::Error> {
-    if FEATURES.with_borrow(|f| !f.is_empty()) {
-        return Ok(());
+    if FEATURES.get().is_none() {
+        let mut map: HashMap<[i64; 4], Vec<(Kind, f64)>> = HashMap::new();
+        for Feature(edge, kind, t, _) in serde_json::from_slice::<Vec<Feature>>(json)? {
+            map.entry(edge).or_default().push((kind, t));
+        }
+        let _ = FEATURES.set(map);
     }
-    let mut map: HashMap<[i64; 4], Vec<(Kind, f64)>> = HashMap::new();
-    for Feature(edge, kind, t, _) in serde_json::from_slice::<Vec<Feature>>(json)? {
-        map.entry(edge).or_default().push((kind, t));
-    }
-    FEATURES.set(map.into_iter().map(|(k, v)| (k, Rc::new(v))).collect());
     Ok(())
 }
 
@@ -52,11 +49,17 @@ pub fn load_road_features(json: &[u8]) -> Result<(), serde_json::Error> {
 /// 3.6 m chord, 100 mm rise. Clip the alternating yellow and white bands
 /// to both kerbs. One pair of shared meshes per road width and design.
 /// Web defaults: length 3.6, height .1, flat 0.
-pub fn hump(width: f64, length: f64, height: f64, flat: f64) -> [BufferGeometry; 2] {
+pub fn hump(width: f64, length: f64, height: f64, flat: f64) -> [Arc<Geometry>; 2] {
+    type Shapes = HashMap<[u64; 4], [Arc<Geometry>; 2]>;
+    static SHAPES: LazyLock<RwLock<Shapes>> = LazyLock::new(RwLock::default);
     let key = [width, length, height, flat].map(f64::to_bits);
-    if let Some(cached) = SHAPES.with_borrow(|s| s.get(&key).cloned()) {
-        return cached;
+    if let Some(cached) = SHAPES.read().unwrap().get(&key) {
+        return cached.clone();
     }
+    let shape = [0, 1].map(|band| Arc::new(bands(width, length, height, flat, band).compute_vertex_normals().bound()));
+    SHAPES.write().unwrap().entry(key).or_insert(shape).clone()
+}
+fn bands(width: f64, length: f64, height: f64, flat: f64, colour: i64) -> Geometry {
     let radius = length * length / (8. * height) + height * 0.5;
     let rise = |s: f64| {
         if js::truthy(flat) {
@@ -65,7 +68,7 @@ pub fn hump(width: f64, length: f64, height: f64, flat: f64) -> [BufferGeometry;
             height - s * s / (radius + js::sqrt(radius * radius - s * s))
         }
     };
-    let mut bands = [vec![], vec![]];
+    let mut vertices = vec![];
     let stripe = 0.59;
     for j in 0..16 {
         let a = length * (j as f64 / 16. - 0.5);
@@ -77,29 +80,25 @@ pub fn hump(width: f64, length: f64, height: f64, flat: f64) -> [BufferGeometry;
             let (x, u, z, v) = (edge(a, i), edge(a, i + 1.), edge(b, i), edge(b, i + 1.));
             let band = i as i64 & 1;
             i += 1.;
-            if x == u && z == v && x == z {
+            if band != colour || x == u && z == v && x == z {
                 continue;
             }
             let (y, h) = (rise(a), rise(b));
-            bands[band as usize].extend([x, y, a, z, h, b, v, h, b, x, y, a, v, h, b, u, y, a]);
+            vertices.extend([[x, y, a], [z, h, b], [v, h, b], [x, y, a], [v, h, b], [u, y, a]].map(|p| Vertex::at(p, [0.; 2])));
         }
     }
-    let result = bands
-        .map(|vertices| BufferGeometry::new().set_attribute("position", Float32BufferAttribute(&vertices, 3)).compute_vertex_normals());
-    SHAPES.with_borrow_mut(|s| s.insert(key, result.clone()));
-    result
+    Geometry { vertices, ..Geometry::default() }
 }
 
-thread_local!(static BAR: BufferGeometry = BoxGeometry(&[]));
-pub fn road_features(batch: &Batch, row: &[f64], a: f64, b: f64) -> Option<Control> {
-    if FEATURES.with_borrow(HashMap::is_empty) || js::truthy(row[5]) || js::truthy(row[8]) {
+pub fn road_features(batch: &Batch, road: &Road, a: f64, b: f64) -> Option<Control> {
+    if road.bridge || road.freeway {
         return None;
     }
-    let [x, z, u, v, w] = [row[0], row[1], row[2], row[3], row[4]];
+    let &Road { x, z, u, v, width: w, .. } = road;
     let key = [x, z, u, v].map(|n| js::round(n * 10.) as i64);
-    let hits = FEATURES.with_borrow(|f| f.get(&key).cloned())?;
+    let hits = FEATURES.get()?.get(&key)?;
     let mut control = None;
-    for &(kind, t) in hits.iter() {
+    for &(kind, t) in hits {
         control = match kind {
             Kind::Signal => Some(Control::Signal),
             Kind::Junction => Some(Control::Junction),
@@ -122,7 +121,7 @@ pub fn road_features(batch: &Batch, row: &[f64], a: f64, b: f64) -> Option<Contr
             let mut q = -w * 0.5 + 0.67;
             while q < w * 0.5 - 0.43 {
                 let l = if kind == Kind::Zebra { 3. } else { 4. };
-                batch.add(&marking(), PAINTED, place(0., q, height).scale(v3(0.478, 1., l)), 0xf4f3e7);
+                batch.add(&MARKING, PAINTED, place(0., q, height).scale(v3(0.478, 1., l)), 0xf4f3e7);
                 q += 0.9;
             }
         };
@@ -133,7 +132,7 @@ pub fn road_features(batch: &Batch, row: &[f64], a: f64, b: f64) -> Option<Contr
         if kind == Kind::RumbleStrip {
             for j in -3..=3 {
                 let mut m = place(j as f64 * 0.31, 0., 0.026);
-                BAR.with(|bar| batch.add(bar, "base", m.scale(v3(w - 0.46, 0.041, 0.114)), 0xe5e3d7));
+                batch.add(&UNITS.unit_box, Mat::BASE, m.scale(v3(w - 0.46, 0.041, 0.114)), 0xe5e3d7);
             }
             continue;
         }
@@ -146,15 +145,15 @@ pub fn road_features(batch: &Batch, row: &[f64], a: f64, b: f64) -> Option<Contr
             Kind::Bump => hump(width, 0.86, 0.078, 0.),
             _ => hump(width, 3.6, 0.1, 0.),
         };
-        let count = if kind == Kind::Cushion { js::max(1., js::or(row[6] + row[7], 1.)) } else { 1. };
+        let count = if kind == Kind::Cushion { js::max(1., road.forward + road.back) } else { 1. };
         for i in 0..count as usize {
             let mat = place(0., ((i as f64 + 0.5) / count - 0.5) * width, 0.012);
             for k in 0..2 {
-                batch.add(&pieces[k], "base", &mat, if k == 1 { 0xf4ad12 } else { 0xf2efe3 });
+                batch.add(&pieces[k], Mat::BASE, &mat, if k == 1 { 0xf4ad12 } else { 0xf2efe3 });
             }
         }
         if kind == Kind::Table {
-            batch.add(&marking(), PAINTED, place(0., 0., 0.119).scale(v3(width, 1., 4.02)), 0x535556);
+            batch.add(&MARKING, PAINTED, place(0., 0., 0.119).scale(v3(width, 1., 4.02)), 0x535556);
             zebra(0.128);
         }
     }

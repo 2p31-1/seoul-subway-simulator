@@ -3,9 +3,9 @@ use super::bus_routes::get_bus_route;
 use super::road_models::RoadVehicle;
 use super::road_traffic::TrafficLane;
 use super::street_signals::SignalSite;
-use crate::js::{self, Map, Set};
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use crate::js;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 // Shared all-walk interval as at the Guro public health centre junction.
 // These are simulation timings, not city signal-controller data.
@@ -33,7 +33,7 @@ pub fn aspect(time: f64, axis: f64) -> Aspect {
 pub const WALK_START: f64 = 63.;
 pub const WALK_END: f64 = 88.;
 /// `Crossing` and `SignalSite` are one object on the web.
-pub type Crossing = Rc<SignalSite>;
+pub type Crossing = Arc<SignalSite>;
 
 pub fn vehicle_kind(lane: &TrafficLane, id: f64) -> (RoadVehicle, u32) {
     const K: i32 = 0x45d9f3b;
@@ -70,6 +70,7 @@ pub fn vehicle_half(kind: RoadVehicle) -> f64 {
         RoadVehicle::Blue | RoadVehicle::Green => 5.54,
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Driver {
     s: f64,
     v: f64,
@@ -84,7 +85,9 @@ struct Gate {
     axis: f64,
     clear: f64,
 }
-type Lane = Rc<RefCell<TrafficLane>>;
+/// A lane of one street tile. The same lane stays the same `Arc` for as long
+/// as its tile is kept.
+pub type Lane = Arc<TrafficLane>;
 struct Link {
     lane: Lane,
     start: f64,
@@ -95,9 +98,8 @@ struct Path {
     gates: Vec<Gate>,
     /// `gates.find(…)` hands out the gate itself, but only its axis is read.
     source: Option<f64>,
-    /// Front of the queue first. A driver may pass from an old path to a
-    /// new one, and for a moment belong to both.
-    drivers: std::collections::VecDeque<Rc<RefCell<Driver>>>,
+    /// Front of the queue first.
+    drivers: VecDeque<Driver>,
     start: f64,
     end: f64,
     interval: f64,
@@ -107,65 +109,71 @@ struct Path {
 fn start(lane: &TrafficLane) -> f64 {
     if lane.sign > 0. { lane.offset } else { -lane.offset - lane.length }
 }
-fn car(path: &Path, id: f64, s: f64) -> Rc<RefCell<Driver>> {
-    let (kind, seed) = vehicle_kind(&path.links[0].lane.borrow(), id);
+fn car(path: &Path, id: f64, s: f64) -> Driver {
+    let (kind, seed) = vehicle_kind(&path.links[0].lane, id);
     let mut vehicle = Driver { s, v: path.speed, half: vehicle_half(kind), kind, seed, route: None };
     // Choose from stops near the actual spawn position only once. A change
     // of OSM edge, a stream update or a LOD switch must not repaint the bus.
     if matches!(kind, RoadVehicle::Blue | RoadVehicle::Green) {
         let link = path.links.iter().find(|link| s < link.end).unwrap_or(path.links.last().unwrap());
-        let lane = link.lane.borrow();
-        let TrafficLane { x, z, dx, dz, q, sign, .. } = *lane;
+        let TrafficLane { x, z, dx, dz, q, sign, .. } = *link.lane;
         let d = if sign > 0. { s - link.start } else { link.end - s };
         let (px, pz) = (x + dx * d - dz * q, z + dz * d + dx * q);
         let route = |kind: RoadVehicle| get_bus_route(px, pz, kind == RoadVehicle::Blue, seed as f64);
         vehicle.route = route(kind);
-        if vehicle.route.unwrap_or("").is_empty() {
+        if vehicle.route.is_none() {
             let alternate = if kind == RoadVehicle::Blue { RoadVehicle::Green } else { RoadVehicle::Blue };
             vehicle.route = route(alternate);
-            if !vehicle.route.unwrap_or("").is_empty() {
+            if vehicle.route.is_some() {
                 vehicle.kind = alternate;
             }
         }
     }
-    Rc::new(RefCell::new(vehicle))
+    vehicle
 }
 
 /// Signed chainage increases in the direction of travel. Reconnect the
 /// short OSM edges before placing a stop bar or queue on the upstream link.
-fn routes(tiles: &[Vec<Lane>]) -> Vec<Path> {
-    let mut groups: Map<js::Num, Vec<Lane>> = Map::new();
-    let mut crossings: Set<ByAddress> = Set::new();
-    for lane in tiles.iter().flatten() {
-        let l = lane.borrow();
-        if let Some(c) = &l.crossing {
-            crossings.add(ByAddress(c.clone()));
+fn routes(lanes: &[Lane]) -> Vec<Path> {
+    // Chains in the order of their first lane.
+    let mut groups: Vec<Vec<&Lane>> = vec![];
+    let mut at: HashMap<u64, usize> = HashMap::new();
+    let mut crossings: Vec<&Crossing> = vec![];
+    let mut seen = HashSet::new();
+    for lane in lanes {
+        if let Some(c) = &lane.crossing
+            && seen.insert(Arc::as_ptr(c))
+        {
+            crossings.push(c);
         }
-        let key = l.salt * 32. + l.lane * 2. + (l.sign < 0.) as i32 as f64;
-        groups.entry(js::Num(key), Vec::new).push(lane.clone());
+        let key = lane.salt * 32. + lane.lane * 2. + (lane.sign < 0.) as u32 as f64;
+        let group = *at.entry(key.to_bits()).or_insert_with(|| {
+            groups.push(vec![]);
+            groups.len() - 1
+        });
+        groups[group].push(lane);
     }
     let mut paths: Vec<Path> = vec![];
-    for lanes in groups.values_mut() {
-        js::sort_by(lanes, |a, b| start(&a.borrow()) - start(&b.borrow()));
-        let mut path: Option<Path> = None;
-        for handle in lanes.iter() {
-            let lane = handle.borrow();
-            let s = start(&lane);
+    for lanes in &mut groups {
+        js::sort_by(lanes, |a, b| start(a) - start(b));
+        let first = paths.len();
+        for lane in lanes {
+            let s = start(lane);
             let end = s + lane.length;
-            let joined = path.as_ref().is_some_and(|path| {
-                let prev = path.links.last().unwrap().lane.borrow();
-                let reach = |l: &TrafficLane, d: f64, on: bool| if on { d * l.length } else { 0. };
-                !(js::abs(path.end - s) > 0.23
-                    || js::hypot(&[
-                        prev.x + reach(&prev, prev.dx, lane.sign > 0.) - lane.x - reach(&lane, lane.dx, lane.sign < 0.),
-                        prev.z + reach(&prev, prev.dz, lane.sign > 0.) - lane.z - reach(&lane, lane.dz, lane.sign < 0.),
-                    ]) > 1.)
+            let joined = paths[first..].last().is_some_and(|path| {
+                let prev = &path.links.last().unwrap().lane;
+                let reach = |d: f64, length: f64, on: bool| if on { d * length } else { 0. };
+                let (ahead, behind) = (lane.sign > 0., lane.sign < 0.);
+                js::abs(path.end - s) <= 0.23
+                    && js::hypot(&[
+                        prev.x + reach(prev.dx, prev.length, ahead) - lane.x - reach(lane.dx, lane.length, behind),
+                        prev.z + reach(prev.dz, prev.length, ahead) - lane.z - reach(lane.dz, lane.length, behind),
+                    ]) <= 1.
             });
             if !joined {
-                paths.extend(path.take());
-                path = Some(Path {
+                paths.push(Path {
                     links: vec![],
-                    drivers: Default::default(),
+                    drivers: VecDeque::new(),
                     gates: vec![],
                     start: s,
                     end,
@@ -175,43 +183,36 @@ fn routes(tiles: &[Vec<Lane>]) -> Vec<Path> {
                     source: None,
                 });
             }
-            let path = path.as_mut().unwrap();
-            path.links.push(Link { lane: handle.clone(), start: s, end });
+            let path = paths.last_mut().unwrap();
+            path.links.push(Link { lane: (*lane).clone(), start: s, end });
             path.end = end;
             if let Some(stop) = lane.stop {
                 let stop = stop * lane.sign;
+                let axis = || lane.crossing.as_ref().map_or((js::abs(lane.dx) < js::abs(lane.dz)) as u32 as f64, |c| c.axis());
                 match path.gates.last_mut() {
                     Some(last) if stop - last.stop < 38. => last.clear = stop + 8.,
-                    _ => path.gates.push(Gate {
-                        stop,
-                        axis: lane
-                            .crossing
-                            .as_ref()
-                            .map_or((js::abs(lane.dx) < js::abs(lane.dz)) as i32 as f64, |c| c.axis.get()),
-                        clear: stop + 8.,
-                    }),
+                    _ => path.gates.push(Gate { stop, axis: axis(), clear: stop + 8. }),
                 }
             }
         }
-        paths.extend(path);
     }
     // A route may begin inside a junction if the upstream map has a
     // different lane count. Keep its source idle while the gate is shut.
     for path in &mut paths {
         path.source = path.gates.iter().find(|g| g.stop < path.start + 6. && g.clear > path.start - 6.).map(|g| g.axis);
-        let lane = path.links[0].lane.borrow();
+        let lane = &path.links[0].lane;
         if path.source.is_some() || lane.freeway {
             continue;
         }
         // A change of lane count can break an OSM way in the middle of a
         // zebra (Saechang-ro, Yongsan). Project just the new source onto
         // nearby parallel crossings. Do not stop traffic on a flyover.
-        let TrafficLane { q, dx, dz, sign, .. } = *lane;
+        let TrafficLane { q, dx, dz, sign, .. } = **lane;
         let edge = if sign > 0. { 0. } else { lane.length };
         let t = edge + q * if sign > 0. { js::tan(lane.entry * 0.5) } else { -js::tan(lane.exit * 0.5) };
         let (x, z) = (lane.x + t * dx - q * dz, lane.z + t * dz + q * dx);
         let y = if sign > 0. { lane.a } else { lane.b };
-        for ByAddress(c) in crossings.keys() {
+        for c in &crossings {
             if js::abs(c.x - x) > 26. || js::abs(c.z - z) > 26. || js::abs(c.y - y) > 2.6 {
                 continue;
             }
@@ -223,34 +224,16 @@ fn routes(tiles: &[Vec<Lane>]) -> Vec<Path> {
             if js::abs(along) > 8. || js::abs(across) > c.width * 0.5 + 1.35 {
                 continue;
             }
-            path.source = Some(c.axis.get());
+            path.source = Some(c.axis());
             break;
         }
     }
     paths
 }
-/// A crossing as a key of `Map` and `Set`.
-#[derive(Clone)]
-pub struct ByAddress(pub Crossing);
-impl PartialEq for ByAddress {
-    fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
-    }
-}
-impl Eq for ByAddress {}
-impl std::hash::Hash for ByAddress {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        Rc::as_ptr(&self.0).hash(state);
-    }
-}
-
 fn advance(path: &mut Path, time: f64, dt: f64) {
     let speed = path.speed;
     // Do not admit traffic onto a link that is already full.
-    let room = path.drivers.back().is_none_or(|tail| {
-        let tail = tail.borrow();
-        tail.s - path.start > tail.half + 11.
-    });
+    let room = path.drivers.back().is_none_or(|tail| tail.s - path.start > tail.half + 11.);
     if time >= path.spawn && room && path.source.is_none_or(|axis| aspect(time, axis) == Aspect::Green) {
         let next = car(path, js::floor(time / path.interval), path.start);
         path.drivers.push_back(next);
@@ -260,8 +243,7 @@ fn advance(path: &mut Path, time: f64, dt: f64) {
     let mut ahead: Option<(f64, f64, f64)> = None;
     // The gates from here on are in front of the driver.
     let mut gate = gates.len();
-    for driver in drivers.iter() {
-        let driver = &mut *driver.borrow_mut();
+    for driver in drivers.iter_mut() {
         let front = driver.s + driver.half;
         while gate > 0 && gates[gate - 1].stop >= front - 0.01 {
             gate -= 1;
@@ -277,22 +259,23 @@ fn advance(path: &mut Path, time: f64, dt: f64) {
                 limit = js::max(0., d);
             }
         }
-        let follow = ahead.map_or(f64::INFINITY, |(_, v, _)| {
-            js::min(js::max(0., gap) * 0.79, js::sqrt(js::max(0., js::pow(v, 2.) + 6.6 * gap)))
-        });
+        let follow =
+            ahead.map_or(f64::INFINITY, |(_, v, _)| js::min(js::max(0., gap) * 0.79, js::sqrt(js::max(0., js::pow(v, 2.) + 6.6 * gap))));
         let target = js::min(js::min(speed, follow), js::sqrt(6.5 * limit));
         driver.v = js::min(target, driver.v + dt * if driver.half > 4. { 1.48 } else { 2.28 });
         driver.s += js::max(0., js::min(js::min(driver.v * dt, limit), gap));
         ahead = Some((driver.s, driver.v, driver.half));
     }
-    while drivers.front().is_some_and(|d| d.borrow().s >= path.end) {
+    while drivers.front().is_some_and(|d| d.s >= path.end) {
         drivers.pop_front();
     }
 }
 
-/// One vehicle as `RoadFlow::each` shows it.
+/// One vehicle on the road.
+#[derive(Clone, Copy)]
 pub struct Visit<'a> {
     pub lane: &'a TrafficLane,
+    /// Share of the lane's length, in the direction of the map.
     pub t: f64,
     pub kind: RoadVehicle,
     pub seed: u32,
@@ -301,66 +284,58 @@ pub struct Visit<'a> {
 }
 pub struct RoadFlow {
     paths: Vec<Path>,
-    time: Cell<f64>,
+    time: f64,
 }
 impl Default for RoadFlow {
     fn default() -> Self {
-        Self { paths: vec![], time: Cell::new(f64::NAN) }
+        Self { paths: vec![], time: f64::NAN }
     }
 }
 impl RoadFlow {
-    pub fn update(&mut self, tiles: &[Vec<Lane>], time: f64, rebuild: bool) {
+    /// `lanes` are read only when the set of tiles changed or the clock
+    /// jumped.
+    pub fn update(&mut self, lanes: &[Lane], time: f64, rebuild: bool) {
         if !time.is_finite() {
             return;
         }
-        let then = self.time.get();
+        let then = self.time;
         // Also true before the first update, when the time is NaN.
         let reset = then.is_nan() || time < then || time - then > 15.;
         if rebuild || reset {
-            let before = std::mem::replace(&mut self.paths, routes(tiles));
-            let mut old = std::collections::HashMap::new();
+            let before = std::mem::replace(&mut self.paths, routes(lanes));
+            let mut old = HashMap::new();
             if !reset {
                 for (i, path) in before.iter().enumerate() {
-                    for link in &path.links {
-                        old.insert(Rc::as_ptr(&link.lane), i);
-                    }
+                    old.extend(path.links.iter().map(|link| (Arc::as_ptr(&link.lane), i)));
                 }
             }
             for path in &mut self.paths {
-                let (number, spacing, origin) = {
-                    let lane = path.links[0].lane.borrow();
-                    (lane.lane, lane.spacing, lane.phase)
-                };
-                path.interval = if path.gates.is_empty() { spacing / path.speed } else { 8.1 + number * 0.27 };
-                if !old.is_empty() {
-                    // A tile stream may merge two chains. Keep the vehicles from
-                    // both halves, not just the first link in the new chain.
-                    let mut previous: Set<usize> = Set::new();
-                    for link in &path.links {
-                        if let Some(i) = old.get(&Rc::as_ptr(&link.lane)) {
-                            previous.add(*i);
-                        }
+                let lane = path.links[0].lane.clone();
+                path.interval = if path.gates.is_empty() { lane.spacing / path.speed } else { 8.1 + lane.lane * 0.27 };
+                // A tile stream may merge two chains. Keep the vehicles from
+                // both halves, not just the first link in the new chain.
+                let mut previous: Vec<usize> = vec![];
+                for link in &path.links {
+                    if let Some(i) = old.get(&Arc::as_ptr(&link.lane))
+                        && !previous.contains(i)
+                    {
+                        previous.push(*i);
                     }
-                    if !previous.is_empty() {
-                        for i in previous.keys() {
-                            let section = &before[*i];
-                            for driver in &section.drivers {
-                                let s = driver.borrow().s;
-                                if s >= path.start && s < path.end {
-                                    path.drivers.push_back(driver.clone());
-                                }
-                            }
-                            path.spawn = js::max(path.spawn, section.spawn);
-                        }
-                        if previous.size() > 1 {
-                            js::sort_by(path.drivers.make_contiguous(), |a, b| b.borrow().s - a.borrow().s);
-                        }
-                        continue;
+                }
+                if !previous.is_empty() {
+                    for section in previous.iter().map(|i| &before[*i]) {
+                        let inside = |driver: &&Driver| driver.s >= path.start && driver.s < path.end;
+                        path.drivers.extend(section.drivers.iter().filter(inside));
+                        path.spawn = js::max(path.spawn, section.spawn);
                     }
+                    if previous.len() > 1 {
+                        js::sort_by(path.drivers.make_contiguous(), |a, b| b.s - a.s);
+                    }
+                    continue;
                 }
                 let warm = if !path.gates.is_empty() || path.source.is_some() { 41. } else { 0. };
                 let spacing = path.interval * path.speed;
-                let offset = ((origin + (time - warm) * path.speed) % spacing + spacing) % spacing;
+                let offset = ((lane.phase + (time - warm) * path.speed) % spacing + spacing) % spacing;
                 let mut s = path.start + offset;
                 while s < path.end {
                     let next = car(path, js::round((s - time * path.speed) / spacing), s);
@@ -374,35 +349,34 @@ impl RoadFlow {
             }
         }
         if !reset && time > then {
-            let steps = js::ceil((time - then) * 10.);
+            let steps = ((time - then) * 10.).ceil();
             let dt = (time - then) / steps;
-            for i in 1..=steps as usize {
-                for path in &mut self.paths {
+            for path in &mut self.paths {
+                for i in 1..=steps as usize {
                     advance(path, then + dt * i as f64, dt);
                 }
             }
         }
-        self.time.set(time);
+        self.time = time;
     }
-    pub fn each(&self, mut visit: impl FnMut(Visit)) {
-        for Path { drivers, links, speed, .. } in &self.paths {
-            let mut i = links.len() - 1;
-            for car in drivers {
-                let car = car.borrow();
-                while i > 0 && links[i].start > car.s {
+    pub fn vehicles(&self) -> impl Iterator<Item = Visit<'_>> {
+        self.paths.iter().flat_map(|path| {
+            let mut i = path.links.len() - 1;
+            path.drivers.iter().map(move |car| {
+                while i > 0 && path.links[i].start > car.s {
                     i -= 1;
                 }
-                let lane = links[i].lane.borrow();
-                let t = js::max(0., js::min(1., (car.s - links[i].start) / lane.length));
-                visit(Visit {
-                    lane: &lane,
+                let Link { lane, start, .. } = &path.links[i];
+                let t = js::max(0., js::min(1., (car.s - start) / lane.length));
+                Visit {
+                    lane,
                     t: if lane.sign > 0. { t } else { 1. - t },
                     kind: car.kind,
                     seed: car.seed,
-                    braking: car.v < speed * 0.64,
+                    braking: car.v < path.speed * 0.64,
                     route: car.route,
-                });
-            }
-        }
+                }
+            })
+        })
     }
 }

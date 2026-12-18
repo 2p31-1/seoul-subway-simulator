@@ -3,9 +3,11 @@ use super::clearance::Clearance;
 use super::geometry::{Batch, Random};
 use super::seoul_facades::tree;
 use super::seoul_land::Land;
-use super::street_finish::on_street;
+use super::street_finish::Streets;
+use crate::geom::*;
 use crate::js::{self, PI};
-use crate::three::*;
+use crate::material::{Mat, Material, mat};
+use std::sync::{Arc, LazyLock};
 
 /// The verge beside one side of a road segment.
 pub struct Verge<'a> {
@@ -22,6 +24,7 @@ pub struct Verge<'a> {
     pub crossing_at: f64,
     pub blocked: &'a dyn Fn(f64, f64) -> bool,
     pub seed: &'a Random,
+    pub streets: &'a Streets,
 }
 
 /// A road may run beside a cutting even when its pavement clears the track.
@@ -43,8 +46,16 @@ pub fn street_tree_base(land: &dyn Land, clearance: &Clearance, p: Vector3, widt
 // Station centres in seoul.json. Denser rows near these campuses are an
 // estimate, not surveyed tree positions. Small lanes retain a clear footway.
 const CAMPUSES: [[f64; 2]; 10] = [
-    [5803., 1141.], [8156., 2880.], [7547., -3289.], [6966., -2563.], [7432., -6349.],
-    [-520., 29489.], [-9640., -4025.], [-29050., 12987.], [-4817., 1040.], [-2232., 9409.],
+    [5803., 1141.],
+    [8156., 2880.],
+    [7547., -3289.],
+    [6966., -2563.],
+    [7432., -6349.],
+    [-520., 29489.],
+    [-9640., -4025.],
+    [-29050., 12987.],
+    [-4817., 1040.],
+    [-2232., 9409.],
 ];
 fn campus(p: Vector3) -> bool {
     CAMPUSES.iter().any(|[x, z]| (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < 510. * 510.)
@@ -52,7 +63,7 @@ fn campus(p: Vector3) -> bool {
 
 /// Gangbuk-gu cast iron tree pits with four panels and radial drainage slots.
 /// https://ecotrail.co.kr/57/?bmode=view&idx=112339077
-fn ironwork() -> BufferGeometry {
+fn ironwork() -> Geometry {
     let (mut pos, mut rgb, mut idx): (Vec<f64>, Vec<f64>, Vec<usize>) = Default::default();
     let mut quad = |a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3], tone: u32| {
         let (tint, k) = (color(tone), pos.len() / 3);
@@ -79,17 +90,13 @@ fn ironwork() -> BufferGeometry {
         quad(circle(a, 0.39, 0.023), circle(b - 0.065, 0.39, 0.023), circle(b - 0.065, 0.242, 0.023), circle(a, 0.242, 0.023), 0x464846);
         quad(circle(a, 0.235, 0.023), circle(b, 0.235, 0.023), circle(b, 0.18, 0.), circle(a, 0.18, 0.), 0x696a63);
     }
-    BufferGeometry::new()
-        .set_attribute("position", Float32BufferAttribute(&pos, 3))
-        .set_attribute("color", Float32BufferAttribute(&rgb, 3))
-        .set_index(&idx)
-        .compute_vertex_normals()
+    Geometry::from_lists(&idx, &pos, None, None, Some(&rgb)).compute_vertex_normals()
 }
 
 /// Reuse the two upright broadleaf trees in riverside-trees.png. The bottom
 /// of the cards is cropped above the printed roots. Three curved planes
 /// join the solid trunk and fork, leaving the footway visible underneath.
-fn leaves() -> BufferGeometry {
+fn leaves() -> Geometry {
     let (mut xyz, mut uv, mut colors, mut normals): (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) = Default::default();
     let mut idx = vec![];
     for i in 0..3 {
@@ -114,40 +121,30 @@ fn leaves() -> BufferGeometry {
             }
         }
     }
-    BufferGeometry::new()
-        .set_attribute("position", Float32BufferAttribute(&xyz, 3))
-        .set_attribute("uv", Float32BufferAttribute(&uv, 2))
-        .set_attribute("color", Float32BufferAttribute(&colors, 3))
-        .set_attribute("normal", Float32BufferAttribute(&normals, 3))
-        .set_index(&idx)
+    Geometry::from_lists(&idx, &xyz, Some(&normals), Some(&uv), Some(&colors))
 }
-thread_local! {
-    static GRATE: BufferGeometry = ironwork();
-    static CROWN: BufferGeometry = leaves();
-}
+static GRATE: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(ironwork().bound()));
+static CROWN: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(leaves().bound()));
+const STREET_GRATE: Mat = mat("Street grate");
+const FOLIAGE: Mat = mat("Seoul foliage");
+const BARK: Mat = mat("Seoul bark");
 const UP: Vector3 = v3(0., 1., 0.);
 fn avenue(b: &Batch, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, school: bool) {
     let Verge { at, edge, yaw, seed, .. } = *o;
-    if !b.kit.has("Street grate") {
-        b.kit.set(
-            "Street grate",
-            &MeshStandardMaterial(|m| {
-                m.vertex_colors = true;
-                m.roughness = 0.78;
-            }),
-        );
+    if !b.kit.has(STREET_GRATE) {
+        b.kit.set("Street grate", Material { vertex_colors: true, roughness: 0.78, ..Material::standard() });
     }
     let mut along = *at(d + 0.5, edge, 0.).sub(at(d - 0.5, edge, 0.));
     let mut across = v3(along.z, 0., -along.x);
     // makeBasis scales `along` in place, and the side branches reuse it.
     let mut matrix = *Matrix4::new().make_basis(*across.multiply_scalar(0.93), UP, *along.multiply_scalar(1.13));
     matrix.set_position(p.x, p.y, p.z);
-    GRATE.with(|grate| b.add(grate, "Street grate", &matrix, 0xffffff));
+    b.add(&GRATE, STREET_GRATE, &matrix, 0xffffff);
     let up = |p: Vector3, y: f64| *p.clone().add_scaled_vector(UP, y);
     let radius = 0.085 + width * 0.013;
     let base = up(p, -0.12);
     let fork = up(p, 2.48 + seed.next() * 0.41);
-    let key = if b.kit.has("Seoul bark") { "Seoul bark" } else { "base" };
+    let key = if b.kit.has(BARK) { BARK } else { Mat::BASE };
     b.rod(key, base, fork, radius, 0x584c3d, 0.);
     b.rod(key, fork, up(p, 4.62), radius * 0.8, 0x594836, 0.);
     for sign in [-1., 1.] {
@@ -159,14 +156,26 @@ fn avenue(b: &Batch, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, sch
     matrix.scale(v3(width, height - y, width * if school { 0.91 } else { 0.76 }));
     matrix.set_position(p.x, p.y + y, p.z);
     let tone = match (school, seed.next()) {
-        (true, r) => if r < 0.64 { 0x99ac80 } else { 0xa8b56d },
-        (false, r) => if r < 0.5 { 0x8a9e76 } else { 0xabc19a },
+        (true, r) => {
+            if r < 0.64 {
+                0x99ac80
+            } else {
+                0xa8b56d
+            }
+        }
+        (false, r) => {
+            if r < 0.5 {
+                0x8a9e76
+            } else {
+                0xabc19a
+            }
+        }
     };
-    CROWN.with(|crown| b.add(crown, "Seoul foliage", &matrix, tone));
+    b.add(&CROWN, FOLIAGE, &matrix, tone);
 }
 
 pub fn street_trees(b: &Batch, land: &dyn Land, clearance: &Clearance, o: &Verge) {
-    if !b.kit.has("Seoul foliage") {
+    if !b.kit.has(FOLIAGE) {
         return;
     }
     let Verge { at, edge, side, sign, from, to, seed, .. } = *o;
@@ -184,12 +193,11 @@ pub fn street_trees(b: &Batch, land: &dyn Land, clearance: &Clearance, o: &Verge
         // At 0.85 m from the kerb the 0.93 m pit leaves the tactile strip
         // (1.475–1.745 m) and the pedestrian side of the walk unobstructed.
         let p = at(d, edge + sign * if urban { 0.85 } else { side + 0.85 }, if urban { 0.146 } else { 0. });
-        if on_street(&b.kit, p.x, p.z, if urban { 0.73 } else { 2.1 }) {
+        if o.streets.contains(p.x, p.z, if urban { 0.73 } else { 2.1 }) {
             continue;
         }
-        let height =
-            if urban { if school { 7.15 } else { 6.3 } + seed.next() * 1.74 } else { 4.7 + seed.next() * 4.1 };
-        let width = if urban { if school { 4.24 } else { 3.45 } + seed.next() * 0.67 } else { height };
+        let height = if urban { (if school { 7.15 } else { 6.3 }) + seed.next() * 1.74 } else { 4.7 + seed.next() * 4.1 };
+        let width = if urban { (if school { 4.24 } else { 3.45 }) + seed.next() * 0.67 } else { height };
         let Some(y) = street_tree_base(land, clearance, p, width) else { continue };
         if urban {
             if y > p.y - 0.01 || p.y - y > 1.21 {
@@ -200,7 +208,7 @@ pub fn street_trees(b: &Batch, land: &dyn Land, clearance: &Clearance, o: &Verge
             tree(b, p.x, y, p.z, height, seed, height, false);
             if seed.next() > 0.53 {
                 let other = at(d + 1.76, edge + sign * (side + 0.64), 0.);
-                if on_street(&b.kit, other.x, other.z, 1.43) {
+                if o.streets.contains(other.x, other.z, 1.43) {
                     continue;
                 }
                 if let Some(base) = street_tree_base(land, clearance, other, 3.6) {

@@ -1,10 +1,12 @@
 //! `src/scene/road-models.ts`.
 use super::bus_routes::bus_terminals;
-use super::materials::{Surfaces, canvas_map};
 use super::road_commercial::commercial_body;
+use crate::canvas::{Canvas2d, canvas_map};
+use crate::geom::{Extra, Geometry, Has, Vertex, color};
 use crate::js;
-use crate::three::*;
+use crate::material::{Mat, Material, Program, Surfaces, mat};
 use std::cell::RefCell;
+use std::sync::Arc;
 
 /// A painted surface, tinted per instance. The other colours are hex.
 pub(super) const PAINT: i32 = -1;
@@ -73,264 +75,205 @@ pub(super) fn steps_to(from: f64, to: f64, step: f64) -> impl Iterator<Item = f6
     std::iter::successors(Some(from), move |i| Some(i + step)).take_while(move |i| *i <= to)
 }
 
-pub fn fleet_material(kit: &Surfaces) -> Material {
-    let key = "Seoul road vehicles";
-    if kit.has(key) {
-        return kit.material(key);
+pub const FLEET: Mat = mat("Seoul road vehicles");
+/// The parameter `atlasHeight` stands where the web writes it into the source.
+pub fn fleet_material(kit: &Surfaces) -> Mat {
+    if !kit.has(FLEET) {
+        let height = atlas_height();
+        let map = Some(Arc::new(canvas_map(512., height, |c, _, _| draw_atlas(c, height))));
+        let program = Program("Seoul road vehicles");
+        let material = Material { map, vertex_colors: true, roughness: 0.4, metalness: 0.19, ..Material::standard() };
+        kit.set("Seoul road vehicles", material.with_program(program, vec![("atlasHeight", height.into())]));
     }
-    let atlas_height = atlas_height();
-    let atlas = kit.keep(&canvas_map(512., atlas_height, |c, _, _| {
-        c.set_fill_style("#101817");
-        c.fill_rect(0., 2048., 512., atlas_height - 2048.);
-        c.set_fill_style("#ffed8c");
-        c.set_font("bold 15px Seoul,sans-serif");
+    FLEET
+}
+fn draw_atlas(c: &mut dyn Canvas2d, atlas_height: f64) {
+    c.set_fill_style("#101817");
+    c.fill_rect(0., 2048., 512., atlas_height - 2048.);
+    c.set_fill_style("#ffed8c");
+    c.set_font("bold 15px Seoul,sans-serif");
+    c.set_text_align("center");
+    for (i, (_, stops)) in terminals().iter().enumerate() {
+        let i = i as f64;
+        let (from, to) = (destination(&stops[0]), destination(&stops[1]));
+        c.fill_text_within(&format!("{from} ↔ {to}"), 85. + i % 3. * 170., 2048. + js::floor(i / 3.) * 20. + 15., 162.);
+    }
+    c.set_fill_style("white");
+    c.fill_rect(0., 0., 512., 2048.);
+    let sign_at = |c: &mut dyn Canvas2d, i: f64, text: &str, ink: &str, paper: &str, font: u32| {
+        c.set_fill_style(paper);
+        c.fill_rect(0., i * 64., 512., 64.);
+        c.set_fill_style(ink);
         c.set_text_align("center");
-        for (i, (_, stops)) in terminals().iter().enumerate() {
-            let i = i as f64;
-            let (from, to) = (destination(&stops[0]), destination(&stops[1]));
-            c.fill_text_max(&format!("{from} ↔ {to}"), 85. + i % 3. * 170., 2048. + js::floor(i / 3.) * 20. + 15., 162.);
-        }
-        c.set_fill_style("white");
-        c.fill_rect(0., 0., 512., 2048.);
-        let sign_at = |i: f64, text: &str, ink: &str, paper: &str, font: u32| {
-            c.set_fill_style(paper);
-            c.fill_rect(0., i * 64., 512., 64.);
-            c.set_fill_style(ink);
-            c.set_text_align("center");
-            c.set_font(&format!("bold {font}px Seoul,sans-serif"));
-            c.fill_text_max(text, 256., i * 64. + 49., 490.);
+        c.set_font(&format!("bold {font}px Seoul,sans-serif"));
+        c.fill_text_within(text, 256., i * 64. + 49., 490.);
+    };
+    macro_rules! sign {
+        ($i:expr, $t:expr, $k:expr, $p:expr) => {
+            sign_at(c, $i, $t, $k, $p, 49)
         };
-        macro_rules! sign {
-            ($i:expr, $t:expr, $k:expr, $p:expr) => {
-                sign_at($i, $t, $k, $p, 49)
-            };
-            ($i:expr, $t:expr, $k:expr, $p:expr, $f:expr) => {
-                sign_at($i, $t, $k, $p, $f as u32)
-            };
+        ($i:expr, $t:expr, $k:expr, $p:expr, $f:expr) => {
+            sign_at(c, $i, $t, $k, $p, $f as u32)
+        };
+    }
+    // A strip of individual LED glyphs keeps hundreds of local route
+    // numbers on the same atlas without baking a texture for every bus.
+    sign!(1., "", "#e6fe90", "#101817", 56.);
+    for n in steps(0., 10., 1.) {
+        c.fill_text_within(&js::string(n), 51.2 * (n + 0.5), 64. + 52., 42.);
+    }
+    sign!(2., "친환경 전기버스", "#dcff8a", "#101817");
+    sign!(3., "저상 전기버스    ♿", "#f6faf9", "#2161bf");
+    sign!(4., "친환경 전기버스    ♿", "#ffffff", "#58aa2a");
+    sign!(5., "서 울   TAXI", "#1c2f51", "#eeecca");
+    sign!(6., "하차", "#f2f3ef", "#101b2a", 48.);
+    sign!(7., "빈 차", "#ff6948", "#0c1216", 56.);
+    // Reflections and interior fittings share the atlas with the signs.
+    // Draw only original shapes so the glass remains readable at mid range.
+    for tile in steps_to(8., 10., 1.) {
+        c.save();
+        c.translate(0., 64. * tile);
+        c.begin_path();
+        c.rect(0., 0., 512., 64.);
+        c.clip();
+        let light = c.create_linear_gradient(0., 0., 0., 64.);
+        light.add_color_stop(0., "#0a1920");
+        light.add_color_stop(0.28, "#2e4853");
+        light.add_color_stop(0.71, "#667f89");
+        light.add_color_stop(0.74, "#354d5a");
+        light.add_color_stop(1., "#0f1b26");
+        c.set_fill_style(&light);
+        c.fill_rect(0., 0., 512., 64.);
+        for j in steps(0., 6., 1.) {
+            let x = j * 95. - 32.;
+            c.set_fill_style("#0a1f3168");
+            c.fill_rect(x, 10. + j % 3. * 6., 90., 43.);
+            c.set_fill_style("#09182787");
+            c.fill_rect(x, 8., 7., 43.);
+            c.set_fill_style("#bcd6de45");
+            c.fill_rect(x + 11., 13. + j % 3. * 6., 73., 18.);
         }
-        // A strip of individual LED glyphs keeps hundreds of local route
-        // numbers on the same atlas without baking a texture for every bus.
-        sign!(1., "", "#e6fe90", "#101817", 56.);
-        for n in steps(0., 10., 1.) {
-            c.fill_text_max(&js::string(n), 51.2 * (n + 0.5), 64. + 52., 42.);
-        }
-        sign!(2., "친환경 전기버스", "#dcff8a", "#101817");
-        sign!(3., "저상 전기버스    ♿", "#f6faf9", "#2161bf");
-        sign!(4., "친환경 전기버스    ♿", "#ffffff", "#58aa2a");
-        sign!(5., "서 울   TAXI", "#1c2f51", "#eeecca");
-        sign!(6., "하차", "#f2f3ef", "#101b2a", 48.);
-        sign!(7., "빈 차", "#ff6948", "#0c1216", 56.);
-        // Reflections and interior fittings share the atlas with the signs.
-        // Draw only original shapes so the glass remains readable at mid range.
-        for tile in steps_to(8., 10., 1.) {
-            c.save();
-            c.translate(0., 64. * tile);
-            c.begin_path();
-            c.rect(0., 0., 512., 64.);
-            c.clip();
-            let light = c.create_linear_gradient(0., 0., 0., 64.);
-            light.add_color_stop(0., "#0a1920");
-            light.add_color_stop(0.28, "#2e4853");
-            light.add_color_stop(0.71, "#667f89");
-            light.add_color_stop(0.74, "#354d5a");
-            light.add_color_stop(1., "#0f1b26");
-            c.set_fill_style(&light);
-            c.fill_rect(0., 0., 512., 64.);
-            for j in steps(0., 6., 1.) {
-                let x = j * 95. - 32.;
-                c.set_fill_style("#0a1f3168");
-                c.fill_rect(x, 10. + j % 3. * 6., 90., 43.);
-                c.set_fill_style("#09182787");
-                c.fill_rect(x, 8., 7., 43.);
-                c.set_fill_style("#bcd6de45");
-                c.fill_rect(x + 11., 13. + j % 3. * 6., 73., 18.);
+        if tile == 8. {
+            c.set_fill_style("#15212a");
+            c.fill_rect(0., 50., 512., 14.);
+            for x in [38., 456.] {
+                c.fill_rect(x, 0., 7., 52.);
             }
-            if tile == 8. {
-                c.set_fill_style("#15212a");
-                c.fill_rect(0., 50., 512., 14.);
-                for x in [38., 456.] {
-                    c.fill_rect(x, 0., 7., 52.);
-                }
-                c.set_fill_style("#637480");
-                c.fill_rect(323., 32., 68., 18.);
-                c.set_fill_style("#1b2835");
-                c.begin_path();
-                c.ellipse(363., 34., 18., 6., 0., 0., 7.);
-                c.fill();
-                c.fill_rect(331., 39., 64., 12.);
-            } else {
-                c.set_fill_style("#111d26b8");
-                c.fill_rect(0., 45., 512., 19.);
-                c.fill_rect(120., 37., 86., 14.);
-                c.fill_rect(305., 37., 86., 14.);
-                if tile == 9. {
-                    c.set_fill_style("#c9d6d2");
-                    c.fill_rect(0., 8., 512., 2.);
-                    c.set_fill_style("#93aaa6");
-                    c.fill_rect(0., 14., 512., 1.);
-                    c.set_fill_style("#e7c75d90");
-                    c.fill_rect(360., 17., 7., 40.);
-                    c.set_stroke_style("#b3c3c0");
-                    c.set_line_width(2.);
-                    for x in [64., 162., 260., 358., 456.] {
-                        c.begin_path();
-                        c.move_to(x, 14.);
-                        c.line_to(x, 18.);
-                        c.move_to(x - 14., 22.);
-                        c.line_to(x, 18.);
-                        c.line_to(x + 14., 22.);
-                        c.close_path();
-                        c.stroke();
-                    }
-                    c.set_fill_style("#12212aba");
-                    for x in [148., 343.] {
-                        c.begin_path();
-                        c.ellipse(x, 36., 22., 5., 0., 0., js::PI * 2.);
-                        c.fill();
-                        c.begin_path();
-                        c.ellipse(x, 44., 32., 6., 0., 0., js::PI * 2.);
-                        c.fill();
-                    }
-                }
-            }
-            c.set_fill_style("#bfcfd921");
+            c.set_fill_style("#637480");
+            c.fill_rect(323., 32., 68., 18.);
+            c.set_fill_style("#1b2835");
             c.begin_path();
-            c.move_to(-80., 0.);
-            c.line_to(342., 0.);
-            c.line_to(512., 58.);
-            c.line_to(385., 58.);
+            c.ellipse(363., 34., 18., 6., 0., 0., 7.);
             c.fill();
-            c.restore();
-        }
-        sign!(11., "123가 5678", "#27323a", "#eeeee6", 56.);
-        sign!(12., "서울 70 바 1321", "#22282a", "#f3b740", 56.);
-        sign!(13., "서울 31 사 4237", "#252828", "#f2b43a", 56.);
-        sign!(14., "저상 전기버스", "#f4f5ed", "#185ac3", 44.);
-        sign!(15., "저상 전기버스", "#f4f5ed", "#5eb430", 44.);
-        // Original side panels, route blinds and a dark perforated grille.
-        for n in [16., 17.] {
-            let blue = n == 16.;
-            sign!(
-                n,
-                if blue { "지구를 위한 작은 실천" } else { "가까운 거리는 대중교통으로" },
-                "#faf8ea",
-                if blue { "#106777" } else { "#473887" },
-                32.
-            );
-            c.set_fill_style(if blue { "#ff8062" } else { "#97db52" });
-            for x in [27., 485.] {
-                c.begin_path();
-                c.arc(x, n * 64. + 31., 21., 0., 7.);
-                c.fill();
+            c.fill_rect(331., 39., 64., 12.);
+        } else {
+            c.set_fill_style("#111d26b8");
+            c.fill_rect(0., 45., 512., 19.);
+            c.fill_rect(120., 37., 86., 14.);
+            c.fill_rect(305., 37., 86., 14.);
+            if tile == 9. {
+                c.set_fill_style("#c9d6d2");
+                c.fill_rect(0., 8., 512., 2.);
+                c.set_fill_style("#93aaa6");
+                c.fill_rect(0., 14., 512., 1.);
+                c.set_fill_style("#e7c75d90");
+                c.fill_rect(360., 17., 7., 40.);
+                c.set_stroke_style("#b3c3c0");
+                c.set_line_width(2.);
+                for x in [64., 162., 260., 358., 456.] {
+                    c.begin_path();
+                    c.move_to(x, 14.);
+                    c.line_to(x, 18.);
+                    c.move_to(x - 14., 22.);
+                    c.line_to(x, 18.);
+                    c.line_to(x + 14., 22.);
+                    c.close_path();
+                    c.stroke();
+                }
+                c.set_fill_style("#12212aba");
+                for x in [148., 343.] {
+                    c.begin_path();
+                    c.ellipse(x, 36., 22., 5., 0., 0., js::PI * 2.);
+                    c.fill();
+                    c.begin_path();
+                    c.ellipse(x, 44., 32., 6., 0., 0., js::PI * 2.);
+                    c.fill();
+                }
             }
         }
-        c.set_fill_style("#13151a");
-        c.fill_rect(0., 18. * 64., 512., 64.);
-        c.set_stroke_style("#44494c");
-        c.set_line_width(2.);
-        for y in steps(0., 60., 12.) {
-            for x in steps(0., 512., 29.) {
-                c.begin_path();
-                c.move_to(x, 18. * 64. + y + 1.);
-                c.line_to(x + 14., 18. * 64. + y + 8.);
-                c.line_to(x + 28., 18. * 64. + y + 1.);
-                c.stroke();
-            }
+        c.set_fill_style("#bfcfd921");
+        c.begin_path();
+        c.move_to(-80., 0.);
+        c.line_to(342., 0.);
+        c.line_to(512., 58.);
+        c.line_to(385., 58.);
+        c.fill();
+        c.restore();
+    }
+    sign!(11., "123가 5678", "#27323a", "#eeeee6", 56.);
+    sign!(12., "서울 70 바 1321", "#22282a", "#f3b740", 56.);
+    sign!(13., "서울 31 사 4237", "#252828", "#f2b43a", 56.);
+    sign!(14., "저상 전기버스", "#f4f5ed", "#185ac3", 44.);
+    sign!(15., "저상 전기버스", "#f4f5ed", "#5eb430", 44.);
+    // Original side panels, route blinds and a dark perforated grille.
+    for n in [16., 17.] {
+        let blue = n == 16.;
+        sign!(
+            n,
+            if blue { "지구를 위한 작은 실천" } else { "가까운 거리는 대중교통으로" },
+            "#faf8ea",
+            if blue { "#106777" } else { "#473887" },
+            32.
+        );
+        c.set_fill_style(if blue { "#ff8062" } else { "#97db52" });
+        for x in [27., 485.] {
+            c.begin_path();
+            c.arc(x, n * 64. + 31., 21., 0., 7.);
+            c.fill();
         }
-        sign!(19., "E L E C T R I C", "#cbcac7", "#131b24", 39.);
-        sign!(20., "S E O U L", "#f1f5f4", "#155aba", 42.);
-        sign!(21., "S E O U L", "#f9faf4", "#67ac39", 42.);
-        sign!(22., "서울   개인", "#26334a", "#efe6d8", 45.);
-        sign!(23., "승차", "#f2f3ef", "#101b2a", 48.);
-        for i in steps(0., 8., 1.) {
-            let n = 24. + i;
-            let plate = [
-                "154가 8019",
-                "39마 1248",
-                "207서 4196",
-                "30무 8437",
-                "서울 70 사 5631",
-                "서울 74 사 1294",
-                "서울 31 아 3286",
-                "서울 33 사 7192",
-            ][i as usize];
-            sign!(n, plate, "#1a222a", if i < 4. { "#eeeee6" } else { "#edbc40" }, 55.);
+    }
+    c.set_fill_style("#13151a");
+    c.fill_rect(0., 18. * 64., 512., 64.);
+    c.set_stroke_style("#44494c");
+    c.set_line_width(2.);
+    for y in steps(0., 60., 12.) {
+        for x in steps(0., 512., 29.) {
+            c.begin_path();
+            c.move_to(x, 18. * 64. + y + 1.);
+            c.line_to(x + 14., 18. * 64. + y + 8.);
+            c.line_to(x + 28., 18. * 64. + y + 1.);
+            c.stroke();
         }
-        for n in [1., 2.] {
-            // The dark gutters between cells remain legible on the bus blinds.
-            c.set_fill_style("#090d123a");
-            for x in steps(0., 512., 3.) {
-                c.fill_rect(x, n * 64., 1., 64.);
-            }
-            for y in steps(0., 64., 3.) {
-                c.fill_rect(0., n * 64. + y, 512., 1.);
-            }
+    }
+    sign!(19., "E L E C T R I C", "#cbcac7", "#131b24", 39.);
+    sign!(20., "S E O U L", "#f1f5f4", "#155aba", 42.);
+    sign!(21., "S E O U L", "#f9faf4", "#67ac39", 42.);
+    sign!(22., "서울   개인", "#26334a", "#efe6d8", 45.);
+    sign!(23., "승차", "#f2f3ef", "#101b2a", 48.);
+    for i in steps(0., 8., 1.) {
+        let n = 24. + i;
+        let plate = [
+            "154가 8019",
+            "39마 1248",
+            "207서 4196",
+            "30무 8437",
+            "서울 70 사 5631",
+            "서울 74 사 1294",
+            "서울 31 아 3286",
+            "서울 33 사 7192",
+        ][i as usize];
+        sign!(n, plate, "#1a222a", if i < 4. { "#eeeee6" } else { "#edbc40" }, 55.);
+    }
+    for n in [1., 2.] {
+        // The dark gutters between cells remain legible on the bus blinds.
+        c.set_fill_style("#090d123a");
+        for x in steps(0., 512., 3.) {
+            c.fill_rect(x, n * 64., 1., 64.);
         }
-    }));
-    let material = MeshStandardMaterial(|m| {
-        m.map = Some(atlas);
-        m.vertex_colors = true;
-        m.roughness = 0.4;
-        m.metalness = 0.19;
-    });
-    let height = js::string(atlas_height);
-    material.on_before_compile(move |shader| {
-        shader.vertex_shader = "attribute vec2 finish; varying float lamp; varying float enamel;\n".to_owned()
-            + &shader.vertex_shader.replace(
-                "#include <color_vertex>",
-                &r"
-      vColor=vec4(1.);
-      #ifdef USE_COLOR
-        vColor.rgb=color;
-      #endif
-      #ifdef USE_INSTANCING_COLOR
-        vColor.rgb*=mix(vec3(1.),instanceColor.rgb,finish.x);
-      #endif
-      #ifdef USE_INSTANCING_COLOR
-        // Stable plate variety without a per-car texture or render call.
-        if(finish.y<=-10.){
-          float id=fract(dot(instanceColor.rgb,vec3(193.3,71.9,103.)));
-          float source=-finish.y;
-          float slot=source==11.?24.+floor(id*4.):source==12.?28.+floor(id*2.):30.+floor(id*2.);
-          vMapUv.y+=(source-slot)*64./${atlasHeight}.;
+        for y in steps(0., 64., 3.) {
+            c.fill_rect(0., n * 64. + y, 512., 1.);
         }
-      #endif
-      lamp=finish.y<=-10.?0.:finish.y;
-      enamel=finish.x;
-    "
-                .replace("${atlasHeight}", &height),
-            );
-        shader.fragment_shader = "varying float lamp; varying float enamel;\n".to_owned()
-            + &shader
-                .fragment_shader
-                .replace(
-                    "#include <roughnessmap_fragment>",
-                    r"#include <roughnessmap_fragment>
-        if(lamp<0.)roughnessFactor=.18;
-        if(enamel>0.)roughnessFactor=.29;
-      ",
-                )
-                .replace(
-                    "#include <emissivemap_fragment>",
-                    r"
-        totalEmissiveRadiance+=diffuseColor.rgb*max(lamp,0.);
-        if(lamp < -1.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.43,.39,.32);
-        if(lamp<0.||enamel>0.){
-          vec3 sight=normalize(vViewPosition);
-          float edge=pow(1.-abs(dot(normal,sight)),3.);
-          float sky=smoothstep(-.17,.42,inverseTransformDirection(reflect(-sight,normal),viewMatrix).y);
-          // Modulate the reflected band by illumination through the
-          // diffuse term, so a dark road never self-lights the clear coat.
-          vec3 tint=lamp<0.?vec3(.24,.36,.47):vec3(.54,.62,.71);
-          float gain=lamp<0.?.15+.39*edge:.035+.183*edge;
-          diffuseColor.rgb=mix(diffuseColor.rgb,tint,gain*sky);
-        }
-      ",
-                );
-    });
-    material.set_program_key(key);
-    kit.set(key, &material);
-    material
+    }
 }
 
 /// +Z is the front bumper. Vehicles travel on the right; the boarding
@@ -338,11 +281,9 @@ pub fn fleet_material(kit: &Surfaces) -> Material {
 pub type Point = [f64; 3];
 #[derive(Default)]
 struct Buffers {
-    positions: Vec<f64>,
-    colors: Vec<f64>,
-    index: Vec<usize>,
-    uv: Vec<f64>,
-    finish: Vec<f64>,
+    vertices: Vec<Vertex>,
+    index: Vec<u32>,
+    finish: Vec<f32>,
 }
 pub struct RoadKit {
     distant: bool,
@@ -402,7 +343,7 @@ impl RoadKit {
     pub fn panel(&self, a: Point, b: Point, c: Point, d: Point, col: i32, lamp: f64, tile: f64, bottom: f64, top: f64) {
         let (mut col, mut lamp, mut tile) = (col, lamp, tile);
         let o = &mut *self.out.borrow_mut();
-        let i = o.positions.len() / 3;
+        let i = o.vertices.len() as u32;
         if col == WINDOW && !self.distant && tile == 0. {
             tile = if self.bus { 9. } else { 10. };
             col = 0xb9c9d3;
@@ -419,25 +360,19 @@ impl RoadKit {
             tile = 1.;
         }
         let tint = color(if col == PAINT { 0xffffff } else { col });
-        for p in [a, b, c, d] {
-            o.positions.extend(p);
-        }
-        for j in 0..4 {
+        for (j, p) in [a, b, c, d].into_iter().enumerate() {
             let light = if j < 2 && a[1] < d[1] && (col == PAINT || col == 0x185ec1 || col == 0x5eb430) { 0.83 } else { 1. };
-            o.colors.extend([tint.r * light, tint.g * light, tint.b * light]);
-            o.finish.extend([if col == PAINT { 1. } else { 0. }, lamp]);
+            o.finish.extend([if col == PAINT { 1. } else { 0. }, lamp as f32]);
             let u = if j == 0 || j == 3 { 0.01 } else { 0.99 };
-            if endpoint >= 0. {
-                o.uv.extend([
+            let uv = if endpoint >= 0. {
+                [
                     (endpoint % 3. + u) * 170. / 512.,
                     1. - (2048. + js::floor(endpoint / 3.) * 20. + if j < 2 { 19. } else { 1. }) / self.atlas_height,
-                ]);
+                ]
             } else {
-                o.uv.extend([
-                    if digit < 0. { u } else { (digit + u) / 10. },
-                    1. - (tile + if j < 2 { bottom } else { top }) * 64. / self.atlas_height,
-                ]);
-            }
+                [if digit < 0. { u } else { (digit + u) / 10. }, 1. - (tile + if j < 2 { bottom } else { top }) * 64. / self.atlas_height]
+            };
+            o.vertices.push(Vertex::at(p, uv).with_color([tint.r * light, tint.g * light, tint.b * light]));
         }
         o.index.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
     }
@@ -534,18 +469,15 @@ impl RoadKit {
             panel!(pos(i), pos(i + 1.), pos(i + 2.), [x, y, z], col, light);
         }
     }
-    pub fn complete(&self) -> BufferGeometry {
-        let o = self.out.borrow();
-        let geometry = BufferGeometry::new();
-        geometry.set_attribute("position", Float32BufferAttribute(&o.positions, 3));
-        geometry.set_attribute("color", Float32BufferAttribute(&o.colors, 3));
-        geometry.set_attribute("finish", Float32BufferAttribute(&o.finish, 2));
-        geometry.set_attribute("uv", Float32BufferAttribute(&o.uv, 2));
-        geometry.set_index(&o.index).compute_vertex_normals()
+    pub fn complete(self) -> Geometry {
+        let Buffers { vertices, index, finish } = self.out.into_inner();
+        let has = Has { normal: true, uv: true, color: true };
+        Geometry { vertices, indices: index, has, extra: vec![Extra::f32("finish", 2, finish)], ..Geometry::default() }
+            .compute_vertex_normals()
     }
 }
 
-pub fn road_body(kind: RoadVehicle, distant: bool, route: Option<&str>) -> BufferGeometry {
+pub fn road_body(kind: RoadVehicle, distant: bool, route: Option<&str>) -> Geometry {
     if matches!(kind, RoadVehicle::Kia | RoadVehicle::Truck | RoadVehicle::Van) {
         return commercial_body(kind, distant);
     }

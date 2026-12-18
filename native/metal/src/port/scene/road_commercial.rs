@@ -1,7 +1,7 @@
 //! `src/scene/road-commercial.ts`.
 use super::road_models::*;
+use crate::geom::Geometry;
 use crate::js;
-use crate::three::BufferGeometry;
 
 const LAMP: i32 = 0xe9f7ff;
 const RED: i32 = 0xd62328;
@@ -39,8 +39,9 @@ fn block(k: &RoadKit, x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, color: i32
 // height use the manufacturer's figures. Overhangs, wheels, pillars and
 // lights are approximations from the side and three-quarter views.
 
-pub fn commercial_body(kind: RoadVehicle, distant: bool) -> BufferGeometry {
-    let kit = &road_kit(distant, false);
+pub fn commercial_body(kind: RoadVehicle, distant: bool) -> Geometry {
+    let owned = road_kit(distant, false);
+    let kit = &owned;
     kit_macros!(kit);
     let [length, axle, pitch, r1, r2, half] = dimensions(kind);
     let truck = kind == RoadVehicle::Truck;
@@ -98,7 +99,7 @@ pub fn commercial_body(kind: RoadVehicle, distant: bool) -> BufferGeometry {
     }
     end!(front, 0., if truck { 0.457 } else { if van { 0.527 } else { 0.327 } }, 0.491, 0.114, 0xffffff, 0., 11.);
     end!(-front, 0., if truck { 0.518 } else { if van { 0.644 } else { 0.421 } }, 0.491, 0.114, 0xffffff, 0., 11.);
-    kit.complete()
+    owned.complete()
 }
 // https://www.kia.com/kr/vehicles/k5/specification
 
