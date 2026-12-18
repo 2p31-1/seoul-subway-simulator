@@ -14,8 +14,10 @@ export const absent=pose=>pose.screen&&!screens[pose.screen]?'screen:'+pose.scre
 /** mode 'lens' copies the camera measured in the browser, 'web' evaluates the
  * ported formulas in lens.rs and 'native' keeps the simulator's own views. */
 export function metalArguments(pose,mode,camera){
+  // The native saloon camera looks towards the rear of the train.
+  const turn=mode==='native'&&pose.view==='passenger'?180:0
   const args=['--headless','--mute','--elapsed',pose.elapsed,'--route',pose.route,'--direction',pose.dir,'--station',pose.code,'--offset',pose.offset,
-    '--view',pose.view,'--yaw',pose.yaw,'--pitch',pose.pitch,'--time',pose.time,'--speed',pose.speed,'--notch',pose.notch,
+    '--view',pose.view,'--yaw',pose.yaw+turn,'--pitch',pose.pitch,'--time',pose.time,'--speed',pose.speed,'--notch',pose.notch,
     '--weather',pose.weather,'--headlight',pose.headlight?'on':'off','--foglight',pose.foglight?'on':'off','--size',pose.size.join('x')]
   if(pose.doors)args.push('--doors')
   if(!pose.hud)args.push('--hide-hud')
