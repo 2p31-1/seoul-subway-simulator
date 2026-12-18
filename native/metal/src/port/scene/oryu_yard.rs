@@ -438,3 +438,23 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
         support(b, d, &live, js::min_of(all.iter().copied()) - 2.56, js::max_of(all) + 2.56);
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::guro_yard::fixture::{chunks, course, drawn, points};
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/oryu-yard", |_, input| {
+            let c = course(input);
+            vec![
+                oryu_limits(&c).into(),
+                chunks(input, |a, _| oryu_section(&c, a).into()),
+                points(input, |x, z| oryu_mapped_yard(&c, x, z)),
+                chunks(input, |a, z| drawn(&c, |b| oryu_yard(b, a, z))),
+            ]
+            .into()
+        });
+    }
+}
