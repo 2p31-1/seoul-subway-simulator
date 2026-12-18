@@ -560,4 +560,20 @@ mod tests {
             ])
         });
     }
+
+    /// `cargo test --release -p seoul-port train_build_time -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn train_build_time() {
+        let blank = Arc::new(Texture::pixels(vec![0; 4], 1, 1, crate::texture::Format::Rgba8));
+        for code in ["K2", "K3", "K5", "K9", "Kb", "Ko", "T"] {
+            let kit = Surfaces::default();
+            let start = std::time::Instant::now();
+            let train = make_train(&kit, "time", code, get_train_spec(code, None), &blank, &blank, false);
+            let whole = start.elapsed();
+            let start = std::time::Instant::now();
+            let model = saloon(&train.spec, Role::Coach, &train.coatings.keys);
+            println!("{code}: set {whole:?}, one more interior {:?} ({} draws)", start.elapsed(), model.draws.len());
+        }
+    }
 }
