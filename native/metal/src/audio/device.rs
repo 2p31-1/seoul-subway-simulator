@@ -68,6 +68,7 @@ unsafe extern "C" {
 struct Mailbox {
     commands: Vec<Command>,
     retired: Vec<Retired>,
+    spoken: Vec<(u64, bool)>,
 }
 
 struct State {
@@ -77,8 +78,29 @@ struct State {
     closed: AtomicBool,
 }
 
+impl State {
+    /// Obey the app's commands and render. Never waits for the app.
+    fn fill(&self, samples: &mut [f32]) {
+        if let Ok(mut engine) = self.engine.try_lock() {
+            if let Ok(mut mail) = self.mailbox.try_lock() {
+                for command in mail.commands.drain(..) {
+                    engine.receive(command);
+                }
+                mail.retired.append(&mut engine.retired);
+                mail.spoken.append(&mut engine.spoken);
+            }
+            engine.render(samples, &self.bank);
+        } else {
+            samples.fill(0.);
+        }
+    }
+}
+
 pub(super) struct Queue {
+    /// Null without a device.
     raw: Handle,
+    /// Rendered by `record` rather than by a device.
+    offline: bool,
     state: Arc<State>,
 }
 
@@ -87,23 +109,53 @@ impl Queue {
         &self.state.bank
     }
 
-    pub(super) fn open() -> Option<Self> {
+    fn idle(offline: bool) -> Self {
         let state = Arc::new(State {
             bank: local::Bank::load(),
             mailbox: Mutex::new(Mailbox {
                 commands: Vec::with_capacity(64),
                 retired: Vec::with_capacity(16),
+                spoken: Vec::with_capacity(16),
             }),
             engine: Mutex::new(Engine::new()),
             closed: AtomicBool::new(false),
         });
+        Self {
+            raw: ptr::null_mut(),
+            offline,
+            state,
+        }
+    }
+
+    /// No device. The caller takes the samples with `record`.
+    pub(super) fn offline() -> Self {
+        Self::idle(true)
+    }
+
+    /// The next samples of an offline queue, interleaved stereo.
+    pub(super) fn record(&self, samples: &mut [f32]) {
+        if self.offline {
+            self.state.fill(samples);
+        }
+    }
+
+    /// Whether commands reach an engine that renders.
+    pub(super) fn audible(&self) -> bool {
+        self.offline || !self.raw.is_null()
+    }
+
+    /// Spoken lines which began (true) or ended since the last call.
+    pub(super) fn spoken(&self) -> Vec<(u64, bool)> {
+        let mail = self.state.mailbox.lock();
+        mail.map_or_else(|_| Vec::new(), |mut mail| mail.spoken.drain(..).collect())
+    }
+
+    pub(super) fn open() -> Option<Self> {
+        let mut queue = Self::idle(false);
         // The sample bank stays available to the controls, but no device is
         // ever opened.
         if super::silenced() {
-            return Some(Self {
-                raw: ptr::null_mut(),
-                state,
-            });
+            return Some(queue);
         }
         let format = Format {
             rate: RATE as f64,
@@ -123,7 +175,7 @@ impl Queue {
             let status = AudioQueueNewOutput(
                 &format,
                 refill,
-                Arc::as_ptr(&state).cast_mut().cast(),
+                Arc::as_ptr(&queue.state).cast_mut().cast(),
                 ptr::null_mut(),
                 ptr::null_mut(),
                 0,
@@ -132,7 +184,7 @@ impl Queue {
             if status != 0 || raw.is_null() {
                 return None;
             }
-            let queue = Self { raw, state };
+            queue.raw = raw;
             for _ in 0..3 {
                 let mut buffer = ptr::null_mut();
                 if AudioQueueAllocateBuffer(raw, BYTES, &mut buffer) != 0 || buffer.is_null() {
@@ -183,7 +235,7 @@ impl Queue {
     }
 
     pub(super) fn send(&self, commands: impl IntoIterator<Item = Command>) {
-        if self.raw.is_null() {
+        if !self.audible() {
             return; // Silenced: nothing was opened.
         }
         // Only the app thread may wait. The audio side takes the commands
@@ -215,17 +267,7 @@ unsafe extern "C" fn refill(ctx: Handle, queue: Handle, buffer: *mut Buffer) {
         return;
     }
     let samples = unsafe { std::slice::from_raw_parts_mut((*buffer).data, FRAMES * 2) };
-    if let Ok(mut engine) = state.engine.try_lock() {
-        if let Ok(mut mail) = state.mailbox.try_lock() {
-            for command in mail.commands.drain(..) {
-                engine.receive(command);
-            }
-            mail.retired.append(&mut engine.retired);
-        }
-        engine.render(samples, &state.bank);
-    } else {
-        samples.fill(0.);
-    }
+    state.fill(samples);
     if !state.closed.load(Ordering::Acquire) {
         // SAFETY: exclusive ownership ends at the enqueue call.
         unsafe {

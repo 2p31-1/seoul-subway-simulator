@@ -9,11 +9,17 @@
 #                 iOS upload of the same version
 # ARCHIVE         reuse an existing .xcarchive instead of building
 # ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH
-#                 optional API key; otherwise the account in Xcode is used
+#                 App Store Connect API key for TESTFLIGHT_GROUP
+# ASC_SIGN=1      also sign and upload with that key, not the account in Xcode
+# TESTFLIGHT_GROUP
+#                 internal group which gets the uploaded build once it is
+#                 processed (needs the API key). Without it nothing is assigned.
+# TESTFLIGHT_NOTES
+#                 "What to Test" text for that build
 set -euo pipefail
 action="${1:-archive}"
 case "$action" in archive | export | upload) ;; *)
-    sed -n '2,12s/^# \{0,1\}//p' "$0"
+    sed -n '2,19s/^# \{0,1\}//p' "$0"
     exit 2
     ;;
 esac
@@ -28,9 +34,13 @@ cd "$(dirname "$0")/.."
 out="$PWD/build/testflight/$build"
 archive="${ARCHIVE:-$out/SeoulMetal.xcarchive}"
 mkdir -p "$out"
+# Find a missing key before the long build, not after the upload.
+if [[ "$action" == upload && -n "${TESTFLIGHT_GROUP:-}" ]]; then
+    : "${ASC_KEY_ID:?TESTFLIGHT_GROUP needs ASC_KEY_ID}" "${ASC_ISSUER_ID:?TESTFLIGHT_GROUP needs ASC_ISSUER_ID}"
+fi
 auth=()
-if [[ -n "${ASC_ISSUER_ID:-}" ]]; then
-    : "${ASC_KEY_ID:?Set ASC_KEY_ID together with ASC_ISSUER_ID}"
+if [[ "${ASC_SIGN:-}" == 1 ]]; then
+    : "${ASC_KEY_ID:?ASC_SIGN needs ASC_KEY_ID}" "${ASC_ISSUER_ID:?ASC_SIGN needs ASC_ISSUER_ID}"
     auth=(-authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
         -authenticationKeyPath "${ASC_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8}")
 fi
@@ -74,4 +84,10 @@ fi
 if [[ "$action" == upload ]]; then
     export_archive upload
     echo "Uploaded iOS build $build. It appears in TestFlight after processing."
+    if [[ -n "${TESTFLIGHT_GROUP:-}" ]]; then
+        node scripts/testflight-group.mjs "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" \
+            "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" "$build"
+    else
+        echo "No TESTFLIGHT_GROUP: add the build to a group by hand."
+    fi
 fi

@@ -5,12 +5,15 @@
 use crate::render::{SurfaceSource, web::scene::Renderer};
 use std::ffi::{CStr, c_char, c_void};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use wgpu as g;
 
 /// Counters of the latest packets, for measurements.
 const KEPT: usize = 4096;
+/// Only complete scenes are larger than this.
+const WHOLE: usize = 1 << 24;
 
 pub struct View {
     renderer: Renderer,
@@ -26,6 +29,8 @@ pub struct View {
     /// Milliseconds in apply, in render, and until the GPU finished.
     times: [Vec<f64>; 2],
     gpu: Arc<Mutex<Vec<f64>>>,
+    /// Pictures the GPU has not finished.
+    queued: Arc<AtomicUsize>,
 }
 
 fn keep(list: &mut Vec<f64>, start: Instant) {
@@ -72,6 +77,7 @@ impl View {
             skipped: Default::default(),
             times: Default::default(),
             gpu: Default::default(),
+            queued: Default::default(),
         })
     }
 
@@ -82,6 +88,12 @@ impl View {
         self.stale = true;
         self.packets += 1;
         keep(&mut self.times[0], start);
+        // The page shows a new trip when this call returns: have its first
+        // picture on screen, with the shaders compiled.
+        if data.len() > WHOLE {
+            self.frame();
+            self.renderer.wait();
+        }
         Ok(())
     }
 
@@ -89,6 +101,12 @@ impl View {
     /// and the system scales it to the view, as the browser does.
     fn frame(&mut self) -> bool {
         if !self.stale {
+            return false;
+        }
+        // A slow GPU would otherwise collect several pictures and show every
+        // touch that much later. The next one has the latest scene anyway.
+        let _ = self.renderer.gpu.device.poll(g::PollType::Poll);
+        if self.queued.load(Ordering::Relaxed) >= 2 {
             return false;
         }
         let size = self.renderer.size().map(|v| v.max(1));
@@ -102,12 +120,13 @@ impl View {
         if !stats.skipped.is_empty() {
             self.skipped = stats.skipped;
         }
-        let gpu = self.gpu.clone();
-        self.renderer
-            .gpu
-            .queue
-            .on_submitted_work_done(move || keep(&mut gpu.lock().unwrap_or_else(|e| e.into_inner()), start));
         self.stale = !self.present();
+        self.queued.fetch_add(1, Ordering::Relaxed);
+        let (gpu, queued) = (self.gpu.clone(), self.queued.clone());
+        self.renderer.gpu.queue.on_submitted_work_done(move || {
+            queued.fetch_sub(1, Ordering::Relaxed);
+            keep(&mut gpu.lock().unwrap_or_else(|e| e.into_inner()), start);
+        });
         self.frames += usize::from(!self.stale);
         !self.stale
     }

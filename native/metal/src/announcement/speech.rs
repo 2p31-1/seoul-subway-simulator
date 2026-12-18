@@ -1,6 +1,10 @@
-//! AVSpeechSynthesizer on macOS and iOS. It keeps its own utterance queue and
-//! plays off the app thread.
+//! AVSpeechSynthesizer on macOS and iOS. `speak` plays through the system's
+//! own queue, `render` writes the samples to memory and plays nothing.
 use crate::audio::apple::{Id, NsString, class, default_speech_rate, msg, pool, string};
+use std::{
+    ffi::{c_int, c_ulong, c_void},
+    sync::Mutex,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Language {
@@ -108,14 +112,9 @@ impl Speaker {
         self.chosen[language as usize].is_some()
     }
 
-    pub(super) fn speaking(&self) -> bool {
-        // SAFETY: synth is a live AVSpeechSynthesizer.
-        pool(|| unsafe { msg!(self.synth, "isSpeaking"; i8) != 0 })
-    }
-
     pub(super) fn stop(&self) {
         const IMMEDIATE: isize = 0; // AVSpeechBoundaryImmediate
-        // SAFETY: as above.
+        // SAFETY: synth is a live AVSpeechSynthesizer.
         pool(|| unsafe {
             msg!(self.synth, "stopSpeakingAtBoundary:", IMMEDIATE => isize; i8);
         });
@@ -131,16 +130,84 @@ impl Speaker {
         delay: f64,
     ) {
         if let Some(i) = self.chosen[language as usize] {
-            self.queue(text, &self.voices[i].id, speed, volume, delay);
+            self.utter(text, &self.voices[i].id, speed, volume, |line| {
+                // SAFETY: a live utterance which the synthesizer retains.
+                unsafe {
+                    msg!(line, "setPreUtteranceDelay:", delay => f64; ());
+                    msg!(self.synth, "speakUtterance:", line => Id; ());
+                }
+            });
         }
     }
 
-    /// Queue a line for a voice listed by `voices`. False if it cannot.
-    pub(super) fn speak_as(&self, text: &str, voice: &str, speed: f64, volume: f32) -> bool {
-        !text.is_empty() && self.queue(text, voice, speed, volume, 0.)
+    /// Write a line for a voice listed by `voices` to memory, giving up the
+    /// one before. False if it cannot. Samples arrive on the run loop of
+    /// the calling thread, see `take`.
+    pub(super) fn render(
+        &self,
+        serial: u64,
+        text: &str,
+        voice: &str,
+        speed: f64,
+        volume: f32,
+    ) -> bool {
+        self.stop();
+        if let Ok(mut lines) = LINES.lock() {
+            lines.clear();
+        }
+        !text.is_empty()
+            && self.utter(text, voice, speed, volume, |line| {
+                if let Ok(mut lines) = LINES.lock() {
+                    lines.push(Line {
+                        serial,
+                        ..Line::default()
+                    });
+                }
+                self.write(line, serial);
+            })
     }
 
-    fn queue(&self, text: &str, voice: &str, speed: f64, volume: f32, delay: f64) -> bool {
+    /// The first line of a process takes a second, as long as StationPA
+    /// waits for a voice. Load both voices before they are needed.
+    pub(super) fn warm_up(&self) {
+        for i in self.chosen.into_iter().flatten() {
+            let voice = &self.voices[i];
+            let text = if voice.language.starts_with("ko") {
+                "역"
+            } else {
+                "stop"
+            };
+            // No line has this serial, so the samples are dropped.
+            self.utter(text, &voice.id, 1., 0., |line| self.write(line, 0));
+        }
+    }
+
+    fn write(&self, utterance: Id, serial: u64) {
+        let block = Block {
+            // SAFETY: only the address of the runtime's class.
+            isa: &raw const _NSConcreteStackBlock,
+            flags: 0,
+            reserved: 0,
+            invoke: receive,
+            layout: &LAYOUT,
+            serial,
+        };
+        // SAFETY: a live utterance, and the synthesizer copies the block,
+        // which captures a plain number and needs no helpers.
+        unsafe {
+            msg!(self.synth, "writeUtterance:toBufferCallback:",
+                utterance => Id, &raw const block => *const Block; ());
+        }
+    }
+
+    fn utter(
+        &self,
+        text: &str,
+        voice: &str,
+        speed: f64,
+        volume: f32,
+        send: impl FnOnce(Id),
+    ) -> bool {
         pool(|| {
             let (Some(text), Some(id)) = (NsString::new(text), NsString::new(voice)) else {
                 return false;
@@ -158,8 +225,7 @@ impl Speaker {
                 msg!(utterance, "setVoice:", voice => Id; ());
                 msg!(utterance, "setRate:", rate(speed) => f32; ());
                 msg!(utterance, "setVolume:", volume.clamp(0., 1.) => f32; ());
-                msg!(utterance, "setPreUtteranceDelay:", delay => f64; ());
-                msg!(self.synth, "speakUtterance:", utterance => Id; ());
+                send(utterance);
             }
             true
         })
@@ -171,6 +237,103 @@ impl Drop for Speaker {
         self.stop();
         // SAFETY: releases the +1 reference taken in new.
         unsafe { msg!(self.synth, "release"; ()) }
+    }
+}
+
+/// Samples of a line being written.
+#[derive(Default)]
+struct Line {
+    serial: u64,
+    hz: f64,
+    samples: Vec<f32>,
+    complete: bool,
+}
+static LINES: Mutex<Vec<Line>> = Mutex::new(Vec::new());
+
+/// Whether `take` has an answer.
+pub(super) fn ready(serial: u64) -> bool {
+    LINES
+        .lock()
+        .is_ok_and(|lines| lines.iter().any(|l| l.serial == serial && l.complete))
+}
+
+/// Sample rate and samples of a line, once it is complete.
+pub(super) fn take(serial: u64) -> Option<(f64, Vec<f32>)> {
+    let mut lines = LINES.lock().ok()?;
+    let i = lines
+        .iter()
+        .position(|l| l.serial == serial && l.complete)?;
+    let line = lines.swap_remove(i);
+    Some((line.hz, line.samples))
+}
+
+/// A tone of this length, as if it had been rendered.
+#[cfg(test)]
+pub(super) fn can(serial: u64, seconds: f64) -> bool {
+    let tone = |i| (i as f32 * 0.1).sin() * 0.5;
+    LINES.lock().unwrap().push(Line {
+        serial,
+        hz: 22050.,
+        samples: (0..(seconds * 22050.) as usize).map(tone).collect(),
+        complete: true,
+    });
+    true
+}
+
+// An Objective-C block with one captured number.
+#[repr(C)]
+struct Block {
+    isa: *const c_void,
+    flags: c_int,
+    reserved: c_int,
+    invoke: unsafe extern "C" fn(*const Block, Id),
+    layout: &'static Layout,
+    serial: u64,
+}
+#[repr(C)]
+struct Layout {
+    reserved: c_ulong,
+    size: c_ulong,
+}
+static LAYOUT: Layout = Layout {
+    reserved: 0,
+    size: size_of::<Block>() as c_ulong,
+};
+unsafe extern "C" {
+    static _NSConcreteStackBlock: c_void;
+}
+
+/// One AVAudioPCMBuffer of a line. An empty one ends it.
+unsafe extern "C" fn receive(block: *const Block, buffer: Id) {
+    // SAFETY: called by the synthesizer with our copied block and a live
+    // buffer. Channel 0 holds frameLength samples `stride` apart.
+    unsafe {
+        let Ok(mut lines) = LINES.lock() else { return };
+        let Some(line) = lines.iter_mut().find(|l| l.serial == (*block).serial) else {
+            return;
+        };
+        let frames = if buffer.is_null() {
+            0
+        } else {
+            msg!(buffer, "frameLength"; u32) as usize
+        };
+        if frames == 0 {
+            line.complete = true;
+            return;
+        }
+        line.hz = msg!(msg!(buffer, "format"; Id), "sampleRate"; f64);
+        let stride = msg!(buffer, "stride"; usize);
+        let float = msg!(buffer, "floatChannelData"; *const *const f32);
+        let int = msg!(buffer, "int16ChannelData"; *const *const i16);
+        for i in 0..frames {
+            line.samples.push(if !float.is_null() {
+                *(*float).add(i * stride)
+            } else if !int.is_null() {
+                f32::from(*(*int).add(i * stride)) / 32768.
+            } else {
+                0.
+            });
+        }
     }
 }
 
@@ -241,7 +404,6 @@ mod tests {
     #[test]
     fn system_voices_are_listed_without_speaking() {
         let speaker = Speaker::new().unwrap();
-        assert!(!speaker.speaking());
         for v in speaker.voices() {
             assert!(!v.id.is_empty() && !v.name.is_empty() && v.language.len() >= 2);
         }
