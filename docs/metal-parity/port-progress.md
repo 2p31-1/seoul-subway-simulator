@@ -1,0 +1,58 @@
+# 이식 진행표
+
+웹 장면 코드를 Rust로 옮긴 정도를 장면 전체에서 잰 결과와 재는 방법이다. 이식 원칙과 담당은 [rust-port.md](rust-port.md)에 있다. 함수 하나를 비교하는 시험은 각 모듈이 갖고, 여기서는 38개 계통 전체의 장면을 비교한다.
+
+## 방법
+
+1. **기준 입력.** `scripts/port/coverage-inputs.json`에 계통과 방향마다 출발역, 지하역, 지상역, 터널, 강 위 교량, 지상 구간, 갱구를 한 곳씩 둔다(노선에 그런 곳이 있을 때만). 위치는 노선 자료로 정하고 시각 5가지, 날씨 5가지, 계절 4가지, 시점 8가지를 돌아가며 붙인다. 모든 위치에서 모든 조합을 보는 것은 아니다. 손으로 더한 입력은 `coverage-extra.json`에 둔다.
+2. **웹 장면.** 웹 장면 코드를 Node에서 실행해 정점, 인스턴스, 재질을 얻는다([host.md](host.md)의 실행 환경). 시계와 `Math.random`을 고정하므로 같은 입력은 바이트까지 같다. `Math.sin` 등은 Rust와 같은 구현(`seoul-math`)의 WebAssembly로 바꾼다. Node와 Chrome의 끝자리가 다르기 때문이다. `pow`, `hypot`, `tanh`는 Node의 것을 쓴다.
+3. **출처.** 한 그리기에는 여러 모듈의 정점이 섞인다. `Batch`와 `CoachMesh`에 넣을 때마다 부른 웹 파일을 기록해, 합쳐진 뒤에도 구간마다 만든 모듈을 안다. `geometry.ts`처럼 정점을 쌓아 주기만 하는 파일은 건너뛰고 그 앞의 호출자를 적는다.
+4. **비교.** Rust 시험이 적은 출력을 웹의 같은 모듈 몫과 비교한다. 비트 동일, f32 끝자리 1개 이내, 그보다 큰 차이, 빠짐, 남음으로 나누고 그림자·순서·레이어·재질 값도 본다. 모듈이 나오는 모든 입력에서 큰 차이와 빠짐과 남음이 없어야 "대조 통과"다.
+
+```sh
+scripts/port/coverage-nightly.sh                                  # 전체 검사와 아래 표 갱신
+node scripts/port/coverage.mjs run K3a-bridge '/^K9/' --jobs 2    # 일부만. 결과는 .cache/coverage/results.jsonl
+node scripts/port/coverage.mjs pick src/scene/way.ts              # 이 모듈이 나오는 입력, 작은 장면부터
+node scripts/port/coverage.mjs dump K3a-bridge src/scene/way.ts -o way.pmd   # 웹 출력에서 이 모듈의 몫
+node scripts/port/coverage.mjs gaps                               # 어떤 입력도 부르지 않는 함수
+node scripts/port/coverage-inputs.mjs                             # 노선 자료가 바뀌었을 때 입력 목록 갱신
+```
+
+장면 하나에 한가한 기계에서 CPU 시간 약 15초, 메모리 약 1 GB를 쓴다. `run`은 이미 끝난 입력을 건너뛰므로 중간에 멈춰도 이어서 돈다. 웹 코드나 `seoul-math`가 바뀌면 `--fresh`로 처음부터 돌린다.
+
+## Rust 출력 형식(PMD1)
+
+시험에서만 쓰는 파일이다. 앱은 `Model`을 렌더러에 바로 넘기며 이 형식을 거치지 않는다. 시험은 환경 변수 `PORT_DUMP`가 있을 때 `<PORT_DUMP>/<입력 이름>/<아무 이름>.pmd`를 쓴다.
+
+| 위치 | 내용 |
+|---|---|
+| 0 | `PMD1` |
+| 4 | u32 LE, JSON 바이트 수 |
+| 8 | u32 LE, 이진 덩어리 바이트 수 |
+| 12 | u32, 0 |
+| 16 | JSON. 뒤를 16바이트 경계까지 공백으로 채움 |
+| 그다음 | 배열. 각각 16바이트 경계에서 시작 |
+
+```
+{input, module, draws:[{shape:{attributes:{position, normal, uv, color, railFinish, railSlide, ...: 배열}, index: 배열|null},
+  instances: 배열|null, material:{name, ...값}, world[16], kind, order, layers, cast, receive, culled, visible, range, instance_extra}]}
+```
+
+- 배열은 `{at, bytes, type, size, count}`이고 뜻은 [scn-format.md](scn-format.md)와 같다. 속성의 이름, 성분 수, 형식은 웹의 것과 같아야 한다.
+- `instances`는 `model.rs`의 `Instance`를 그대로 적은 f32 15개(행렬 열마다 위의 3개, 선형 색)다.
+- `module`은 `src/scene/way.ts` 같은 웹 경로다. 이 모듈만 실행했다는 뜻이며 웹에서도 이 모듈의 몫만 떼어 비교한다. `null`이면 장면 전체로 보고 모든 모듈을 비교한다.
+- `material.name`은 웹 재질의 이름이다. 나머지 값은 적은 것만 비교한다.
+- `range`와 `instance_extra`, 모프 가중치는 아직 비교하지 않는다.
+
+## 표 읽는 법
+
+- **상태**: `없음` → `병합 전`(다른 브랜치에서 작성 중) → `작성 중`(소스에 `todo!`가 남음) → `옮김` → `대조 n/m`(입력 m개 중 n개에서 같음) → `대조 통과`. `옮김`은 파일이 채워졌다는 뜻일 뿐 맞다는 뜻이 아니다.
+- **시험**: 이 모듈의 단위 시험 가운데 통과한 수다. 대조 자료가 없어 건너뛴 시험도 통과로 찍히므로 대조 통과의 근거로 쓰지 않는다.
+- **남은 JS**: 웹 코드 줄(주석과 빈 줄 제외)과 장면 출력(정점과 인스턴스 수) 두 가지로 센다. 장면 출력이 없는 모듈(계산, 자료, 재질)은 앞의 것에만 들어간다.
+- **불린 함수**: 한 번도 부르지 않은 함수 안의 함수는 엔진이 알려 주지 않아 전체 수가 조금 적게 잡힌다.
+- 장면 묶음에 들어가지 않는 조작 화면, 지도, 음향은 세지 않는다.
+
+## 현황
+
+<!-- 여기부터 coverage-report.mjs가 쓴다 -->
+<!-- 여기까지 -->
