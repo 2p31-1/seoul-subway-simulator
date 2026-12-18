@@ -14,6 +14,12 @@ pub enum Command {
     Open(String),
     /// Seconds to advance, followed by one packet.
     Frame(f64),
+    /// Run the web game from its start screen. The text is the part of the
+    /// web address after "?".
+    Start(String),
+    /// Seconds of the game clock and the time of day in ms since 1970. The
+    /// answer is a `State` followed by a packet, empty without a scene.
+    Tick(f64, f64),
     /// Evaluate input handling in the scene context.
     Script(String),
 }
@@ -22,6 +28,8 @@ pub enum Event {
     Progress(String),
     Ready,
     Packet(Vec<u8>),
+    /// `{"state":game.state(),"sounds":game.drain()}`.
+    State(String),
     Error(String),
     /// WebKit ended its process, usually for memory. The scene is gone and
     /// has to be opened again at the current position.
@@ -52,6 +60,8 @@ fn script(command: &Command, scene: u32) -> String {
     match command {
         Command::Open(pose) => format!("seoul.open({pose},{scene})"),
         Command::Frame(dt) => format!("seoul.frame({dt})"),
+        Command::Start(query) => format!("seoul.start({},{scene})", serde_json::json!(query)),
+        Command::Tick(dt, wall) => format!("seoul.tick({dt},{wall})"),
         Command::Script(source) => format!("seoul.script({})", serde_json::json!(source)),
     }
 }
@@ -73,9 +83,9 @@ impl Host {
     pub fn send(&self, command: Command) -> bool {
         let mut b = bridge();
         match command {
-            Command::Frame(dt) if !dt.is_finite() || b.running >= 2 => return false,
-            Command::Frame(_) => b.running += 1,
-            Command::Open(_) => {
+            Command::Frame(dt) | Command::Tick(dt, _) if !dt.is_finite() || b.running >= 2 => return false,
+            Command::Frame(_) | Command::Tick(..) => b.running += 1,
+            Command::Open(_) | Command::Start(_) => {
                 // Answers for the previous scene must not reach the new one.
                 b.scene = b.scene.wrapping_add(1).max(1);
                 b.events.clear();
@@ -116,7 +126,7 @@ pub extern "C" fn seoul_metal_scene_set_handler(handler: Option<Handler>, contex
 
 /// Answer of the scene page for the scene of that number, 0 for the page
 /// itself. kind: 0 progress, 1 ready, 2 packet, 3 error,
-/// 4 process lost. The bytes are copied.
+/// 4 process lost, 5 state. The bytes are copied.
 ///
 /// # Safety
 /// `bytes` must point to `len` readable bytes, or be NULL with `len` 0.
@@ -150,6 +160,7 @@ pub unsafe extern "C" fn seoul_metal_scene_event(
             b.events.clear();
             Event::Lost
         }
+        5 => Event::State(text(data)),
         _ => return,
     };
     b.events.push_back(event);
@@ -187,6 +198,12 @@ mod tests {
         event(2, b"SCN1");
         assert!(host.send(Command::Frame(0.25)));
         assert!(matches!(host.poll(), Some(Event::Packet(p)) if p == b"SCN1"));
+        event(2, b"");
+        assert!(matches!(host.poll(), Some(Event::Packet(p)) if p.is_empty()));
+        assert!(host.send(Command::Tick(0.5, 1e12)));
+        event(5, b"{}");
+        assert!(matches!(host.poll(), Some(Event::State(s)) if s == "{}"));
+        assert_eq!(SENT.lock().unwrap().last().unwrap(), "seoul.tick(0.5,1000000000000)");
         // A lost process drops what was queued and the frames in flight.
         event(2, b"SCN1");
         event(4, b"");

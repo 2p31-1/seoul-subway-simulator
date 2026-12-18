@@ -35,6 +35,7 @@ final class SceneFeed {
         case .progress(let text): (SEOUL_METAL_SCENE_PROGRESS, Data(text.utf8))
         case .ready: (SEOUL_METAL_SCENE_READY, Data())
         case .packet(let data): (SEOUL_METAL_SCENE_PACKET, data)
+        case .state(let data): (SEOUL_METAL_SCENE_STATE, data)
         case .failed(let text): (SEOUL_METAL_SCENE_ERROR, Data(text.utf8))
         case .terminated: (SEOUL_METAL_SCENE_LOST, Data())
         }

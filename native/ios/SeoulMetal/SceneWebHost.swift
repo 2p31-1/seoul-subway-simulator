@@ -18,8 +18,11 @@ final class SceneWebHost: NSObject {
         case progress(String)
         /// The scene for the last `open` is built.
         case ready
-        /// One .scn packet. The first after `open` is complete.
+        /// One .scn packet. The first after `open` is complete. Empty when
+        /// `tick` ran without a scene, as on the start screen.
         case packet(Data)
+        /// JSON `{"state","sounds"}` of the running game, before its packet.
+        case state(Data)
         case failed(String)
         /// WebKit's process ended (usually memory). The scene is gone;
         /// call `open` again with the current position.
@@ -30,6 +33,11 @@ final class SceneWebHost: NSObject {
     /// scene; 0 means the page itself.
     var onEvent: ((Event, UInt32) -> Void)?
 
+    /// The web game's saved preferences, as it keeps them in localStorage.
+    private var settings: Data {
+        get { UserDefaults.standard.data(forKey: "seoul.web.settings") ?? Data() }
+        set { UserDefaults.standard.set(newValue, forKey: "seoul.web.settings") }
+    }
     private let webView: WKWebView
     private let files: SceneFiles
     private var loaded = false
@@ -49,6 +57,7 @@ final class SceneWebHost: NSObject {
         webView.isUserInteractionEnabled = false
         webView.accessibilityElementsHidden = true
         webView.navigationDelegate = self
+        files.settings = { [weak self] in self?.settings ?? Data() }
         files.onPost = { [weak self] name, body in self?.receive(name, body) }
         load()
     }
@@ -73,7 +82,17 @@ final class SceneWebHost: NSObject {
     /// Advance the simulation and answer with one packet.
     func frame(_ dt: Double) { run("seoul.frame(\(dt))") }
 
-    /// JavaScript for the page: `seoul.open`, `seoul.frame`, `seoul.script`.
+    /// Run the web game from its start screen instead of one pose. `query` is
+    /// the part of the web address after "?".
+    func start(_ query: String, scene: UInt32) {
+        let text = (try? JSONSerialization.data(withJSONObject: [query])) ?? Data("[\"\"]".utf8)
+        run("seoul.start(\(String(decoding: text, as: UTF8.self))[0],\(scene))")
+    }
+
+    /// Advance the game clock by `dt` seconds. Answers with a state and a packet.
+    func tick(_ dt: Double) { run("seoul.tick(\(dt),\(Date().timeIntervalSince1970 * 1000))") }
+
+    /// JavaScript for the page: `seoul.open`, `frame`, `start`, `tick`, `script`.
     func run(_ source: String) {
         guard loaded else { waiting.append(source); return }
         webView.evaluateJavaScript(source + ";0") { [weak self] _, error in
@@ -85,6 +104,8 @@ final class SceneWebHost: NSObject {
         let parts = name.split(separator: "/"), scene = parts.count > 1 ? UInt32(parts[1]) ?? 0 : 0
         switch parts.first {
         case "packet": onEvent?(.packet(body), scene)
+        case "state": onEvent?(.state(body), scene)
+        case "settings": settings = body
         case "ready": onEvent?(.ready, scene)
         case "progress": onEvent?(.progress(String(decoding: body, as: UTF8.self)), scene)
         case "loaded":
@@ -115,6 +136,7 @@ extension SceneWebHost: WKNavigationDelegate {
 private final class SceneFiles: NSObject, WKURLSchemeHandler {
     static let scheme = "seoul"
     var onPost: ((String, Data) -> Void)?
+    var settings: (() -> Data)?
     private let reader: SceneReader
     private let queue = DispatchQueue(label: "scene.files", qos: .userInitiated, attributes: .concurrent)
     private var active = Set<ObjectIdentifier>()
@@ -131,6 +153,10 @@ private final class SceneFiles: NSObject, WKURLSchemeHandler {
         }
         if name.isEmpty {
             answer(task, url, 200, "text/html; charset=utf-8", Data(Self.page.utf8))
+            return
+        }
+        if name == "settings" {
+            answer(task, url, 200, "application/json", settings?() ?? Data())
             return
         }
         let id = ObjectIdentifier(task), reader = reader
@@ -166,8 +192,9 @@ private final class SceneFiles: NSObject, WKURLSchemeHandler {
     <!doctype html><meta charset="utf-8"><script>
     const worker=new Worker('scene-worker.js')
     worker.onerror=e=>fetch('error',{method:'POST',body:e.message+' '+e.filename+':'+e.lineno})
-    globalThis.seoul=Object.fromEntries(['frame','script'].map(name=>[name,value=>worker.postMessage([name,value])]))
-    seoul.open=(pose,scene)=>worker.postMessage(['open',[pose,scene]])
+    globalThis.seoul=Object.fromEntries([
+      ...['frame','script'].map(name=>[name,value=>worker.postMessage([name,value])]),
+      ...['open','start','tick'].map(name=>[name,(...values)=>worker.postMessage([name,values])])])
     </script>
     """
 }

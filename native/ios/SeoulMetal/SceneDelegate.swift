@@ -9,9 +9,16 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
-        window.rootViewController = GameViewController()
         window.backgroundColor = .black
         self.window = window
+        #if DEBUG
+        if SceneWebViewController.requested {
+            window.rootViewController = SceneWebViewController()
+            window.makeKeyAndVisible()
+            return
+        }
+        #endif
+        window.rootViewController = GameViewController()
         window.makeKeyAndVisible()
         AudioSession.shared.configure()
         AudioSession.shared.onAvailabilityChange = { [weak self] available in

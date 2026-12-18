@@ -113,7 +113,21 @@ void seoul_metal_scene_set_handler(SeoulMetalSceneHandler handler, void *context
 #define SEOUL_METAL_SCENE_PACKET 2u /* .scn bytes */
 #define SEOUL_METAL_SCENE_ERROR 3u /* UTF-8 text */
 #define SEOUL_METAL_SCENE_LOST 4u /* WebKit's process ended */
+#define SEOUL_METAL_SCENE_STATE 5u /* JSON of the running game, before its packet */
 void seoul_metal_scene_event(uint32_t scene, uint32_t kind, const uint8_t *bytes, size_t len);
+
+/* Experimental view of a web scene in a layer of its own, beside the engine.
+ * pose_json has the fields of scripts/parity/poses.json. Install the scene
+ * handler above first. frame returns SEOUL_METAL_FRAME_*. */
+typedef struct SeoulMetalWebView SeoulMetalWebView;
+SeoulMetalWebView *seoul_metal_web_create(void *layer, uint32_t width_px, uint32_t height_px,
+                                          const char *resource_dir, const char *pose_json);
+uint32_t seoul_metal_web_frame(SeoulMetalWebView *view, uint32_t width_px, uint32_t height_px,
+                               double timestamp_s);
+/* {"status":text,"ready":bool,"packets":n,"losses":n,
+ *  "apply_ms":[median,p95,max],"render_ms":[...]} */
+size_t seoul_metal_web_status(const SeoulMetalWebView *view, char *buf, size_t cap);
+void seoul_metal_web_destroy(SeoulMetalWebView *view);
 
 /* ---- State and commands ---------------------------------------------- */
 

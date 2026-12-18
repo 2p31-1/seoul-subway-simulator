@@ -18,7 +18,8 @@ copy() { # <source> <destination>
 cd "$root/public"
 for file in data/seoul.json data/seoul-{buildings,cover,dem,hills,han-water,infill,power,road-features,shops,streets,woodland,yards}.bin \
     data/seoul-campus.json data/service/*.bin data/satellite/*.webp \
-    art/{boulevard,car-ads,facades,posters,riverside-trees}.png materials/*.{jpg,hdr}; do
+    art/{boulevard,car-ads,facades,posters,riverside-trees}.png materials/*.{jpg,hdr} \
+    wasm/rail_core.wasm audio/regions.json; do
     copy "$file" "$app/$file"
 done
 fonts="$root/node_modules"
@@ -31,3 +32,8 @@ bundle="$(mktemp -d)"
 trap 'rm -rf "$bundle"' EXIT
 node "$root/native/metal/js/host/build.mjs" "$bundle/scene-host.js" --minify
 copy "$bundle/scene-host.js" "$app/scene-host.js"
+# The start page, the game and the scene in one script.
+if [[ -f $root/native/metal/js/host/app.js ]]; then
+    node "$root/native/metal/js/host/build.mjs" "$bundle/scene-app.js" --minify --app
+    copy "$bundle/scene-app.js" "$app/scene-app.js"
+fi
