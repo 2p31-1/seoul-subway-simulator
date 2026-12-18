@@ -89,12 +89,63 @@ pub fn embankments(
     }
 }
 
+/// What scripts/port/cases/scene/flora.mjs makes up for the comparisons.
+#[cfg(test)]
+pub(super) mod flora {
+    use crate::js::{cos, sin};
+    use crate::oracle::Value;
+    use crate::seoul::cover::Cover;
+    use std::io::Read;
+
+    pub fn data(name: &str) -> Vec<u8> {
+        let path = format!("{}/../../../../public/data/seoul-{name}.bin", env!("CARGO_MANIFEST_DIR"));
+        let mut out = vec![];
+        flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_end(&mut out).unwrap();
+        out
+    }
+    pub fn cover() -> Cover {
+        Cover::decode(&data("cover")).unwrap()
+    }
+    pub fn ground(kind: usize, x: f64, z: f64) -> f64 {
+        match kind {
+            0 => 20. + 3. * sin(x * 0.0071 + z * 0.0043),
+            1 => 14. + 9. * sin(x * 0.0043 - z * 0.0031) + 2. * cos(z * 0.011),
+            _ => 18. + 0.02 * x % 0.4 + (z / 170.).floor() % 2. * 0.3,
+        }
+    }
+    pub fn clear(x: f64, z: f64, r: f64) -> bool {
+        let w = 2. * r;
+        (((x - w) / 70.).floor() + ((z - w) / 90.).floor()) % 3. != 0.
+    }
+    pub fn cells(v: &Value) -> Vec<(i32, i32)> {
+        v.list().iter().map(cell).collect()
+    }
+    pub fn cell(v: &Value) -> (i32, i32) {
+        (v[0].num() as i32, v[1].num() as i32)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::oracle::{Value, check};
 
     #[test]
-    fn the_field_axis_is_a_unit_vector() {
-        assert_eq!(FIELD_COS, (1. - FIELD_SIN * FIELD_SIN).sqrt());
+    fn same_as_web() {
+        let cover = flora::cover();
+        check("scene/fields", |case, input| match case {
+            "axis" => [FIELD_COS, FIELD_SIN].into(),
+            "crops" => Value::F64((-160..160).flat_map(|u| (-110..110).map(move |v| crop_index(u, v) as f64)).collect()),
+            "masks" => Value::List(flora::cells(input).into_iter().map(|c| (&land_mask(&cover, c)).into()).collect()),
+            "bunds" => {
+                let bunds = |kind: usize, cell| {
+                    let mut out = vec![];
+                    embankments(&cover, cell, |x, z| flora::ground(kind, x, z), |x, y, z, a, g, s| out.extend([x, y, z, a, g, s]));
+                    Value::F64(out)
+                };
+                let cells = flora::cells(input);
+                Value::List((0..3).map(|k| Value::List(cells.iter().map(|c| bunds(k, *c)).collect())).collect())
+            }
+            _ => panic!("{case}"),
+        });
     }
 }

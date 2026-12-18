@@ -1,34 +1,29 @@
-// farmland.ts: 비닐하우스·채소 이랑·접지 그림자의 인스턴스와 전곡 주택 터를 기록한다.
-import {Color} from 'three'
+// farmland.ts: 비닐하우스·채소 이랑·접지 그림자의 그리기 목록과 전곡 주택 터를 기록한다.
 import {farmStructures,jeongokLots,soilShade} from '../../../../src/scene/farmland.ts'
-import {random} from '../../../../src/scene/geometry.ts'
-import {cells,cover,floor,grounds,roads,tiles} from './flora.mjs'
+import {Batch,random} from '../../../../src/scene/geometry.ts'
+import {surfaces,trip} from '../../fixture.mjs'
+import {material} from '../../encode.mjs'
+import {cells,cover,floor,grounds,pair,roads} from './flora.mjs'
 
-/** Batch.add에 들어온 것을 Instance와 같은 15개 수로 모은다. */
-function recorder(){
-  const groups=new Map()
-  return {kit:{has:()=>true},add(shape,key,matrix,color){
-    const id=shape.id+key,m=matrix.elements,c=new Color(color)
-    if(!groups.has(id))groups.set(id,{shape,key,instances:[]})
-    groups.get(id).instances.push(m[0],m[1],m[2],m[4],m[5],m[6],m[8],m[9],m[10],m[12],m[13],m[14],c.r,c.g,c.b)
-  },draws:()=>[...groups.values()].map(g=>({...g,instances:Float32Array.from(g.instances)}))}
-}
-
+const route=await trip('K1'),kit=await surfaces()
 export default {
-  structures(keys=tiles){
-    return grounds.map((ground,g)=>{
-      const b=recorder()
-      for(const [i,j] of cells(keys))farmStructures(b,{ground,onTrack:()=>false},cover,i,j,{floor})
-      return {input:g,output:b.draws()}
-    })
-  },
+  structures:()=>({input:{route:route.input,cells},output:grounds.map(ground=>{
+    const b=new Batch(route.course,kit,'farm')
+    for(const [i,j] of cells)farmStructures(b,{ground,onTrack:()=>false},cover,i,j,{floor})
+    return b.finish().group
+  })}),
   shades(){
-    const b=recorder(),rng=random(5)
+    const b=new Batch(route.course,kit,'shades'),rng=random(5)
     for(let i=0;i<900;i++){
       const ground=grounds[i%3],x=(rng()-.5)*90000,z=(rng()-.5)*90000
       soilShade(b,{ground},x,ground(x,z),z,3+rng()*9)
     }
-    return b.draws()
+    return {input:route.input,output:{draws:b.finish().group,material:material(kit.material('Grove shade'))}}
   },
-  lots:()=>[{},roads].map(map=>Float64Array.from(jeongokLots(cover,map).flat()))
+  lots(){
+    // 주택 터 주변의 도로만 싣는다.
+    const near=Object.entries(roads).filter(([k])=>{const [i,j]=pair(k);return i>=26&&i<=37&&j>=-213&&j<=-202})
+    return {input:near.map(([k,rows])=>({cell:pair(k),rows:rows.map(r=>r.slice(0,5))})),
+      output:[{},roads].map(map=>jeongokLots(cover,map))}
+  }
 }

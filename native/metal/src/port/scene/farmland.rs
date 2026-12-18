@@ -363,3 +363,69 @@ pub fn jeongok_lots<R: IntoIterator<Item = [f64; 5]>>(tiles: &Cover, roads: impl
     }
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{self, Value, check};
+    use crate::scene::fields::flora;
+    use std::collections::HashMap;
+
+    /// `pavement` of seoul-landmarks.ts away from the Hanyang hill.
+    fn pavement(kind: usize) -> impl Fn(f64, f64) -> f64 {
+        move |x, z| {
+            let ground = |x, z| flora::ground(kind, x, z);
+            let (u, v) = ((x / 32.).floor() * 32., (z / 32.).floor() * 32.);
+            let (a, b) = ((x - u) / 32., (z - v) / 32.);
+            let (p, q) = (ground(u + 32., v), ground(u, v + 32.));
+            if a + b <= 1. {
+                ground(u, v) * (1. - a - b) + p * a + q * b
+            } else {
+                ground(u + 32., v + 32.) * (a + b - 1.) + p * (1. - b) + q * (1. - a)
+            }
+        }
+    }
+
+    #[test]
+    fn same_as_web() {
+        let (cover, kit) = (flora::cover(), Surfaces::open());
+        check("scene/farmland", |case, input| match case {
+            "structures" => {
+                let (course, cells) = (oracle::course(&input["route"]), flora::cells(&input["cells"]));
+                let farms = |kind| {
+                    let b = Batch::new(&course, &kit, "farm");
+                    for cell in &cells {
+                        farm_structures(&b, &cover, *cell, pavement(kind), flora::clear);
+                    }
+                    oracle::model(&b.finish(), &kit)
+                };
+                Value::List((0..3).map(farms).collect())
+            }
+            "shades" => {
+                let (b, rng) = (Batch::new(&oracle::course(input), &kit, "shades"), random(5.));
+                for i in 0..900 {
+                    let kind = i % 3;
+                    let x = (rng.next() - 0.5) * 90000.;
+                    let z = (rng.next() - 0.5) * 90000.;
+                    soil_shade(&b, pavement(kind), x, flora::ground(kind, x, z), z, 3. + rng.next() * 9.);
+                }
+                let draws = oracle::model(&b.finish(), &kit);
+                Value::object([("draws", draws), ("material", (&*kit.material(GROVE_SHADE)).into())])
+            }
+            "lots" => {
+                let row = |r: &Value| <[f64; 5]>::try_from(r.nums()).unwrap();
+                let roads: HashMap<_, Vec<_>> =
+                    input.list().iter().map(|c| (flora::cell(&c["cell"]), c["rows"].list().iter().map(row).collect())).collect();
+                let flat = |lots: Vec<Lot>| {
+                    lots.iter().map(|q| [q.x, q.z, q.w, q.l, q.yaw, q.h, q.kind as f64]).collect::<Vec<_>>().into()
+                };
+                Value::List(vec![
+                    flat(jeongok_lots(&cover, |_| None)),
+                    flat(jeongok_lots(&cover, |c| roads.get(&c).into_iter().flatten().copied())),
+                ])
+            }
+            _ => panic!("{case}"),
+        });
+    }
+}

@@ -47,3 +47,23 @@ pub fn woodland(points: &Woodland, tiles: &Cover, tile: (i32, i32), mut plant: i
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::scene::fields::flora;
+
+    #[test]
+    fn same_as_web() {
+        let (cover, points) = (flora::cover(), decode(&flora::data("woodland")).unwrap());
+        check("scene/woodland", |_, input| {
+            let trees = |cell| {
+                let mut out = vec![];
+                woodland(&points, &cover, cell, |x, z, h, w, seed| out.extend([x, z, h, w, seed.next(), seed.next()]));
+                Value::F64(out)
+            };
+            Value::List(flora::cells(input).into_iter().map(trees).collect())
+        });
+    }
+}
