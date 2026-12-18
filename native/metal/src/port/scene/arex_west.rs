@@ -242,3 +242,41 @@ b.box_(Mat::COLUMN, d, x + offset, (foot + top) / 2., 2.14, top - foot, 1.6, 0x9
 true
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::scene::gyeongwon_yard::fixture::{chunks, course, sample};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/arex-west", |_, input| {
+let c = course(input);
+let a = c.stations.iter().find(|s| s.stop.code == "A04").unwrap().d;
+let z = a + c.dir * 7700.;
+let (lo, hi) = (js::min(a, z), js::max(a, z));
+let cuts = arex_west_cuts(&c);
+let mut flags: Vec<Value> = vec![];
+let mut d = lo;
+while d <= hi {
+    chunks(&c, d, d + 0.01, 0.02, |b, a, z| flags.push(arex_west(b, a, z).into()));
+    d += 60.;
+}
+let split = (0..6).map(|i| {
+    if i % 2 == 1 {
+        return Value::Null;
+    }
+    let (d, e) = (cuts[i], cuts[i + 1]);
+    chunks(&c, d, e, (e - d).abs(), |b, a, z| drop(arex_west(b, a, z)))
+});
+Value::object([
+    ("cuts", cuts.clone().into()),
+    ("rails", sample(lo, hi, 11.3, |d| susaek_rails(&c, d).into())),
+    ("flags", flags.into()),
+    ("track", chunks(&c, lo + 1400., hi, 120., |b, a, z| drop(arex_west(b, a, z)))),
+    ("split", split.collect::<Vec<_>>().into()),
+])
+        });
+    }
+}

@@ -100,7 +100,7 @@ key
 
 pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: [&Batch; 2], steps: &Batch) {
 let c = &b.course;
-let t = c.line.train;
+let t = &c.line.train;
 let layout = gimpo_layout(st, c.dir);
 let GimpoLayout { upper, nine, nine_track, airport_track, siding, .. } = layout;
 let x = |u: f64| layout.x(u);
@@ -340,3 +340,36 @@ b.box_(Mat::RUBBER, d, x(u), 2.3, e * 2., 5.45, 0.18, 0x0f1316);
 }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::oracle::model;
+    use crate::scene::guro_yard::fixture::{KIT, drawn, labels, station};
+    use crate::scene::gyeongwon_yard::fixture::{course, floor};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/gimpo-transfer", |_, input| {
+let c = course(input);
+let st = station(&c, if c.line.code == "Ke" { "A05" } else { "902" });
+let g = gimpo_layout(st, c.dir);
+let parts: [Batch; 3] = std::array::from_fn(|_| Batch::new(&c, &KIT, ""));
+let hall = drawn(&c, |b| gimpo_transfer(b, st, &labels(false), floor(&c), [&parts[0], &parts[1]], &parts[2]));
+let layout: Vec<Value> = vec![
+    f64::from(g.upper).into(),
+    f64::from(g.nine).into(),
+    g.nine_track.into(),
+    g.airport_track.into(),
+    g.siding.into(),
+    g.x(3.3).into(),
+];
+Value::object([
+    ("layout", layout.into()),
+    ("hall", hall),
+    ("parts", parts.into_iter().map(|b| model(&b.finish(), &KIT)).collect::<Vec<_>>().into()),
+])
+        });
+    }
+}
