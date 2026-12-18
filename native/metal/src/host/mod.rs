@@ -27,7 +27,7 @@ impl Scene {
     pub fn load_with(public: &Path, extend: impl FnOnce(&Engine)) -> Result<Self, String> {
         let engine = Engine::new(public);
         extend(&engine);
-        let jit = engine.has_jit();
+        let jit = Engine::has_jit();
         if !jit {
             eprintln!(
                 "경고: JavaScriptCore JIT가 꺼져 있어 장면 준비가 10배 이상 느립니다. \

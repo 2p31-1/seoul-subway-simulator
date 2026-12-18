@@ -34,8 +34,8 @@ export class Packer{
   constructor(renderer){
     this.renderer=renderer
     this.probeOf=new Map()
-    this.seq=0;this.drawSerial=0;this.imageSerial=0;this.programSerial=0;this.probeSerial=0
-    this.programs=new Map();this.keys=new Map()
+    this.seq=0;this.drawSerial=0;this.imageSerial=0;this.probeSerial=0
+    this.programs=new Map();this.keys=new Map();this.known=new Set()
     this.sent={geometry:new Map(),instances:new Map(),image:new Map(),texture:new Map(),target:new Map(),probe:new Map(),material:new Map()}
     this.objects=new Map()
     this.images=new WeakMap()
@@ -94,10 +94,10 @@ export class Packer{
     for(const name in g.morphAttributes)for(const a of g.morphAttributes[name])note(a)
     versions.push(g.drawRange.start,g.drawRange.count,g.groups.length,g.instanceCount)
     if(g.boundingSphere===null&&g.attributes.position)g.computeBoundingSphere()
-    if(g.boundingSphere)versions.push(g.boundingSphere.radius)
+    if(g.boundingSphere){const {center:c,radius}=g.boundingSphere;versions.push(c.x,c.y,c.z,radius)}
     if(e){
       e.seen=this.seq
-      if(e.versions.length===versions.length&&versions.every((v,i)=>v===e.versions[i]))return g.id
+      if(e.versions.length===versions.length&&versions.every((v,i)=>Object.is(v,e.versions[i])))return g.id
       e.versions=versions;e.version++
     }else{
       this.sent.geometry.set(g.id,e={versions,version:1,seen:this.seq})
@@ -119,10 +119,11 @@ export class Packer{
     const m=o.instanceMatrix,c=o.instanceColor,w=o.morphTexture
     if(o.boundingSphere===null)o.computeBoundingSphere()
     let e=this.sent.instances.get(o.id)
-    const now=[m,m.version,c,c?.version,w,w?.version,o.count,o.boundingSphere?.radius]
+    const {center:p,radius}=o.boundingSphere
+    const now=[m,m.version,c,c?.version,w,w?.version,o.count,radius,p.x,p.y,p.z]
     if(e){
       e.seen=this.seq
-      if(now.every((v,i)=>v===e.now[i]))return o.id
+      if(now.every((v,i)=>Object.is(v,e.now[i])))return o.id
     }
     const full=!e||e.now[0]!==m||e.now[2]!==c
     const record={id:o.id,version:(e?.version??0)+1,count:o.count,capacity:m.count}
@@ -267,7 +268,10 @@ export class Packer{
       const text=shader.vertexShader+'\0'+shader.fragmentShader
       program=this.programs.get(text)
       if(program===undefined){
-        this.programs.set(text,program=++this.programSerial)
+        this.programs.set(text,program=this.programs.size+1)
+      }
+      if(!this.known.has(program)){
+        this.known.add(program)
         this.out.program.push({id:program,vertex:shader.vertexShader,fragment:shader.fragmentShader})
       }
     }
@@ -435,11 +439,10 @@ export class Packer{
       if(o.customDepthMaterial)this.touch(o.customDepthMaterial)
       if(e.dirty){
         e.dirty=false;e.sent=true
-        if(o.boundingSphere===null)o.computeBoundingSphere?.()
         const kind=o.isPoints?'points':o.isSprite?'sprite':o.isLineSegments?'segments':o.isLineLoop?'loop':o.isLine?'line':'mesh'
         e.parts.forEach(([m,range],i)=>this.out.draw.push({id:e.ids[i],object:o.id,name:o.name||o.parent?.name||'',kind,geometry:o.geometry.id,material:m.id,
           instances:o.isInstancedMesh?o.id:null,range,world:Array.from(e.world),group:e.group,order:o.renderOrder,layers:o.layers.mask,
-          cast:o.castShadow,receive:o.receiveShadow,culled:o.frustumCulled,sphere:o.isInstancedMesh?sphere(o.boundingSphere):null,
+          cast:o.castShadow,receive:o.receiveShadow,culled:o.frustumCulled,
           morph:o.morphTargetInfluences&&!o.isInstancedMesh?[...o.morphTargetInfluences]:null,depth:o.customDepthMaterial?.id??null}))
         for(const id of e.ids)this.moved.delete(id)
       }
