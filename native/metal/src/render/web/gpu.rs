@@ -156,14 +156,14 @@ impl Shader {
     /// 정점 버퍼 자리와 그 자리를 대표하는 속성 이름.
     ///
     /// 간격이 같고 정점별인 속성은 엮은 버퍼 하나를 함께 쓴다.
-    pub fn slots<'a>(&'a self, inputs: &'a [Input]) -> impl Iterator<Item = (usize, &'a str, bool)> {
+    pub fn slots<'a>(&'a self, inputs: &'a [Input]) -> impl Iterator<Item = (usize, &'a str, From)> {
         let names = self.program.attributes.iter().map(|a| a.name.as_str());
         let owners = places(inputs);
         let mut next = 0;
         names.zip(owners).zip(inputs).filter_map(move |((name, place), input)| {
             (place == next).then(|| {
                 next += 1;
-                (place, name, input.shared)
+                (place, name, input.from)
             })
         })
     }
@@ -225,26 +225,34 @@ pub struct Input {
     pub stride: u32,
     pub offset: u32,
     pub instanced: bool,
-    /// 지오메트리의 엮은 버퍼에서 읽는다.
-    pub shared: bool,
+    pub from: From,
+}
+
+/// 속성을 읽을 버퍼.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum From {
+    /// 여러 속성을 엮은 정점 버퍼.
+    Vertex,
+    /// 행렬과 색을 엮은 인스턴스 버퍼.
+    Instance,
+    /// 속성 하나만 담은 버퍼.
+    Own,
 }
 
 /// 속성마다 읽을 버퍼의 자리. 엮은 속성은 첫 속성의 자리를 나눠 쓴다.
 fn places(inputs: &[Input]) -> Vec<usize> {
-    let (mut woven, mut next) = (None, 0);
+    let mut woven = [None; 2];
+    let mut next = 0;
+    let mut fresh = || {
+        next += 1;
+        next - 1
+    };
     inputs
         .iter()
-        .map(|i| {
-            if i.shared
-                && let Some(at) = woven
-            {
-                return at;
-            }
-            if i.shared {
-                woven = Some(next);
-            }
-            next += 1;
-            next - 1
+        .map(|i| match i.from {
+            From::Vertex => *woven[0].get_or_insert_with(&mut fresh),
+            From::Instance => *woven[1].get_or_insert_with(&mut fresh),
+            From::Own => fresh(),
         })
         .collect()
 }
@@ -462,7 +470,7 @@ impl Gpu {
             }
             attributes[place].1.extend((0..a.columns).map(|c| g::VertexAttribute {
                 format,
-                offset: (input.offset + c * 16) as u64,
+                offset: (input.offset + c * input.components * 4) as u64,
                 shader_location: a.location + c,
             }));
         }
@@ -537,7 +545,7 @@ impl Gpu {
                 stride: 20,
                 offset: if a.name == "uv" { 12 } else { 0 },
                 instanced: false,
-                shared: true,
+                from: From::Vertex,
             })
             .collect::<Vec<_>>();
         let pipeline = self.pipeline(State {
@@ -610,15 +618,17 @@ mod tests {
 
     #[test]
     fn woven_attributes_share_one_buffer() {
-        let input = |shared| Input {
+        let input = |from| Input {
             components: 3,
             stride: 32,
             offset: 0,
-            instanced: !shared,
-            shared,
+            instanced: false,
+            from,
         };
-        assert_eq!(places(&[input(true), input(false), input(true), input(false)]), [0, 1, 0, 2]);
-        assert_eq!(places(&[input(false), input(true), input(true)]), [0, 1, 1]);
+        use From::{Instance as I, Own as O, Vertex as V};
+        let of = |list: &[From]| places(&list.iter().map(|f| input(*f)).collect::<Vec<_>>());
+        assert_eq!(of(&[V, O, V, O]), [0, 1, 0, 2]);
+        assert_eq!(of(&[I, V, V, I]), [0, 1, 1, 0]);
     }
 
     #[test]

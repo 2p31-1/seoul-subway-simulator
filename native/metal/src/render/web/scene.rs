@@ -4,7 +4,7 @@ use super::{
     environment::{Filtered, Filters},
     film::{Film, HDR},
     glsl::Dimension,
-    gpu::{DEPTH, Gpu, Input, Object, State, Values, write},
+    gpu::{DEPTH, From, Gpu, Input, Object, State, Values, write},
     profile::{Profiler, Stamp},
     program::{LIBRARY, Lights, Params, Source},
     scn::{self, Background, Bundle, Frustum, Light, Pass},
@@ -22,9 +22,13 @@ use wgpu::{self as g, util::DeviceExt};
 /// 모든 지오메트리가 함께 쓰는 정점 배치: 이름, 자리(실수 단위), 성분 수.
 ///
 /// 배치가 지오메트리마다 다르면 같은 셰이더라도 파이프라인을 새로 컴파일해야 한다.
-/// 없는 속성은 WebGL의 기본값 (0, 0, 0, 1)로 채운다.
-const WOVEN: [(&str, usize, usize); 4] = [("position", 0, 3), ("normal", 3, 3), ("uv", 6, 2), ("color", 8, 4)];
-const WOVEN_STRIDE: usize = 12;
+/// 이식한 장면의 `Vertex`(44바이트)와 같다. 알파가 있는 정점색은 따로 둔다.
+const WOVEN: [(&str, usize, usize); 4] = [("position", 0, 3), ("normal", 3, 3), ("uv", 6, 2), ("color", 8, 3)];
+const WOVEN_STRIDE: usize = 11;
+
+/// 인스턴스 하나: 행렬의 열 넷에서 위 세 행, 그다음 선형 색. 이식한 장면의 `Instance`와 같다.
+pub(super) type Placed = [f32; 15];
+const PLACED: Placed = [1., 0., 0., 0., 1., 0., 0., 0., 1., 0., 0., 0., 1., 1., 1.];
 
 /// 고정 배치에 없는 정점 속성과 인스턴스별 속성.
 struct Stream {
@@ -56,9 +60,10 @@ struct Geometry {
 }
 
 struct Instances {
-    capacity: u32,
-    matrix: g::Buffer,
-    color: Option<g::Buffer>,
+    data: Vec<Placed>,
+    buffer: g::Buffer,
+    /// 웹 물체에 `instanceColor`가 있는지. 없으면 색을 읽지 않는 셰이더를 쓴다.
+    coloured: bool,
     morph: Option<g::TextureView>,
     count: u32,
     sphere: Option<[f64; 4]>,
@@ -553,12 +558,12 @@ impl Renderer {
     fn load_geometry(&self, record: &scn::Geometry, blob: &[u8]) -> Result<Geometry, String> {
         let mut streams = HashMap::new();
         let count = record.attributes.get("position").map_or(0, |a| a.count);
-        let mut woven = [0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 1.].repeat(count);
+        let mut woven = vec![0f32; count * WOVEN_STRIDE];
         for (name, a) in &record.attributes {
             let data = a.floats(blob)?;
-            let fixed = WOVEN.iter().find(|w| w.0 == name && a.instanced.is_none());
+            let fixed = WOVEN.iter().find(|w| w.0 == name && a.size <= w.2 && a.instanced.is_none());
             if let Some((_, at, size)) = fixed {
-                let n = a.size.min(*size);
+                let n = *size.min(&a.size);
                 for (vertex, value) in woven.chunks_exact_mut(WOVEN_STRIDE).zip(data.chunks_exact(a.size)) {
                     vertex[*at..at + n].copy_from_slice(&value[..n]);
                 }
@@ -658,7 +663,6 @@ impl Renderer {
     }
 
     fn load_instances(&mut self, record: &scn::Instances, blob: &[u8]) -> Result<(), String> {
-        let copy = g::BufferUsages::COPY_DST;
         let (matrix, colour) = (
             record.matrix.floats(blob)?,
             record.color.as_ref().map(|a| a.floats(blob)).transpose()?,
@@ -679,27 +683,40 @@ impl Renderer {
                 Ok::<_, String>(table.create_view(&Default::default()))
             })
             .transpose()?;
-        let capacity = record.capacity.max(record.matrix.count as u32).max(1);
-        if let (Some(ranges), Some(old)) = (&record.ranges, self.instances.get_mut(&record.id))
-            && old.capacity >= capacity
-        {
-            let queue = &self.gpu.queue;
-            let update = |buffer: &g::Buffer, ranges: &Option<Vec<[usize; 2]>>, data: &[f32]| {
-                let Some(ranges) = ranges else {
-                    queue.write_buffer(buffer, 0, bytemuck::cast_slice(data));
-                    return Ok(());
-                };
-                let mut at = 0;
-                for [start, count] in ranges {
-                    let part = data.get(at..at + count).ok_or("인스턴스 구간")?;
-                    queue.write_buffer(buffer, *start as u64 * 4, bytemuck::cast_slice(part));
-                    at += count;
+        // 인스턴스 번호와 성분 번호로 흩어진 값을 채운다. 구간이 없으면 처음부터 전부다.
+        let fill = |out: &mut [Placed], data: &[f32], size: usize, ranges: &Option<Vec<[usize; 2]>>| {
+            let whole = [[0, data.len()]];
+            let (mut at, mut low, mut high) = (0, out.len(), 0);
+            for [start, count] in ranges.as_deref().unwrap_or(&whole) {
+                for k in *start..start + count {
+                    let (i, c) = (k / size, k % size);
+                    let (v, slot) = (data.get(at), out.get_mut(i));
+                    let (Some(v), Some(slot)) = (v, slot) else {
+                        return Err("인스턴스 구간".to_string());
+                    };
+                    at += 1;
+                    match (size, c % 4) {
+                        (16, 3) => continue,
+                        (16, _) => slot[c / 4 * 3 + c % 4] = *v,
+                        _ => slot[12 + c] = *v,
+                    }
+                    (low, high) = (low.min(i), high.max(i + 1));
                 }
-                Ok::<_, String>(())
-            };
-            update(&old.matrix, &ranges.matrix, &matrix)?;
-            if let (Some(buffer), Some(data)) = (&old.color, &colour) {
-                update(buffer, &ranges.color, data)?;
+            }
+            Ok((low, high))
+        };
+        let capacity = (record.capacity as usize).max(record.matrix.count).max(1);
+        if let (Some(ranges), Some(old)) = (&record.ranges, self.instances.get_mut(&record.id))
+            && old.data.len() >= capacity
+        {
+            let (mut low, mut high) = fill(&mut old.data, &matrix, 16, &ranges.matrix)?;
+            if let Some(data) = &colour {
+                let more = fill(&mut old.data, data, 3, &ranges.color)?;
+                (low, high) = (low.min(more.0), high.max(more.1));
+            }
+            if low < high {
+                let part = bytemuck::cast_slice(&old.data[low..high]);
+                self.gpu.queue.write_buffer(&old.buffer, low as u64 * size_of::<Placed>() as u64, part);
             }
             // 모프 가중치는 구간 없이 늘 전체가 온다. 걷는 승객의 자세가 여기에 담긴다.
             if morph.is_some() {
@@ -710,20 +727,19 @@ impl Renderer {
             old.sphere = record.sphere;
             return Ok(());
         }
-        let room = |data: &[f32], size: u32| {
-            let buffer = self.gpu.device.create_buffer(&g::BufferDescriptor {
-                label: Some("web instances"),
-                size: (capacity * size * 4) as u64,
-                usage: g::BufferUsages::VERTEX | copy,
-                mapped_at_creation: false,
-            });
-            self.gpu.queue.write_buffer(&buffer, 0, bytemuck::cast_slice(data));
-            buffer
-        };
+        let mut data = vec![PLACED; capacity];
+        fill(&mut data, &matrix, 16, &None)?;
+        if let Some(colour) = &colour {
+            fill(&mut data, colour, 3, &None)?;
+        }
         let instances = Instances {
-            capacity,
-            matrix: room(&matrix, 16),
-            color: colour.map(|c| room(&c, 3)),
+            buffer: self.gpu.device.create_buffer_init(&g::util::BufferInitDescriptor {
+                label: Some("web instances"),
+                contents: bytemuck::cast_slice(&data),
+                usage: g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST,
+            }),
+            data,
+            coloured: colour.is_some(),
             morph,
             count: record.count,
             sphere: record.sphere,
@@ -1094,7 +1110,7 @@ impl Renderer {
             kind: if shadow { "MeshDepthMaterial".into() } else { m.kind.clone() },
             name: String::new(),
             instancing: instances.is_some(),
-            instance_color: !shadow && instances.is_some_and(|i| i.color.is_some()),
+            instance_color: !shadow && instances.is_some_and(|i| i.coloured),
             instance_morph: instances.is_some_and(|i| i.morph.is_some()),
             fog: c.fog && m.fog && !shadow,
             environment: if lit && !shadow { c.reach } else { None },
@@ -1139,49 +1155,48 @@ impl Renderer {
         let origin = hash(&[&origin.to_string(), &defines]);
         let shader = self.gpu.shader(&params, if own { &m.key } else { "" }, origin, &source)?;
         let geometry = &self.geometry[&d.geometry];
-        let instances = d.instances.and_then(|i| self.instances.get(&i));
         let inputs = self.gpu.shaders[shader]
             .program
             .attributes
             .iter()
-            .map(|a| match a.name.as_str() {
-                "instanceMatrix" => Input {
+            .map(|a| {
+                let points = d.kind == "points";
+                let plain = Input {
                     components: 4,
-                    stride: 64,
+                    stride: 0,
                     offset: 0,
-                    instanced: true,
-                    shared: false,
-                },
-                "instanceColor" if instances.is_some_and(|i| i.color.is_some()) => Input {
+                    instanced: false,
+                    from: From::Own,
+                };
+                let placed = Input {
                     components: 3,
-                    stride: 12,
-                    offset: 0,
+                    stride: size_of::<Placed>() as u32,
                     instanced: true,
-                    shared: false,
-                },
-                name => match (geometry.streams.get(name), WOVEN.iter().find(|w| w.0 == name)) {
-                    (Some(s), _) => Input {
+                    from: From::Instance,
+                    ..plain
+                };
+                let name = a.name.as_str();
+                match name {
+                    "instanceMatrix" => return placed,
+                    "instanceColor" => return Input { offset: 48, ..placed },
+                    _ => {}
+                }
+                if let Some(s) = geometry.streams.get(name) {
+                    return Input {
                         components: s.components,
                         stride: s.components * 4,
-                        offset: 0,
-                        instanced: s.instanced || d.kind == "points",
-                        shared: false,
-                    },
-                    (None, Some((_, at, size))) => Input {
-                        components: *size as u32,
-                        stride: WOVEN_STRIDE as u32 * 4,
-                        offset: *at as u32 * 4,
-                        instanced: d.kind == "points",
-                        shared: true,
-                    },
-                    (None, None) => Input {
-                        components: 4,
-                        stride: 0,
-                        offset: 0,
-                        instanced: false,
-                        shared: false,
-                    },
-                },
+                        instanced: s.instanced || points,
+                        ..plain
+                    };
+                }
+                let fixed = WOVEN.iter().find(|w| w.0 == name);
+                fixed.map_or(plain, |(_, at, size)| Input {
+                    components: *size as u32,
+                    stride: WOVEN_STRIDE as u32 * 4,
+                    offset: *at as u32 * 4,
+                    instanced: points,
+                    from: From::Vertex,
+                })
             })
             .collect();
         // 세로를 뒤집어 그리므로 WebGL의 반시계 앞면이 시계 방향이 된다.
@@ -1482,15 +1497,11 @@ impl Renderer {
             }
             let geometry = &self.geometry[&item.geometry];
             let instances = item.instances.map(|i| &self.instances[&i]);
-            for (slot, name, shared) in self.gpu.shaders[item.shader].slots(&self.gpu.inputs[pipeline]) {
-                let buffer = match (name, instances) {
-                    _ if shared => &geometry.woven,
-                    ("instanceMatrix", Some(i)) => &i.matrix,
-                    ("instanceColor", Some(Instances { color: Some(c), .. })) => c,
-                    (name, _) => geometry
-                        .streams
-                        .get(name)
-                        .map_or(&self.blank.vertices, |s| &s.buffer),
+            for (slot, name, from) in self.gpu.shaders[item.shader].slots(&self.gpu.inputs[pipeline]) {
+                let buffer = match (from, instances) {
+                    (From::Vertex, _) => &geometry.woven,
+                    (From::Instance, Some(i)) => &i.buffer,
+                    _ => geometry.streams.get(name).map_or(&self.blank.vertices, |s| &s.buffer),
                 };
                 if buffers.get(slot) != Some(&buffer) {
                     pass.set_vertex_buffer(slot as u32, buffer.slice(..));
@@ -1649,7 +1660,7 @@ impl Renderer {
                 stride: 20,
                 offset: 0,
                 instanced: false,
-                shared: false,
+                from: From::Own,
             })
             .collect();
         let pipeline = self.gpu.pipeline(State {
