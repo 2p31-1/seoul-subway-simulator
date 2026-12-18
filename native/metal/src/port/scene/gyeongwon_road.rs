@@ -366,3 +366,41 @@ block(Mat::LAMP, length + d, s * 3.37, 18.63, 0.12, 0.11, 2.17, 0xe4dcc2);
 }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::scene::gyeongwon_yard::fixture::{course, cuts};
+    use crate::scene::road_network::tests::MAP;
+
+    #[test]
+    fn same_as_web() {
+        check("scene/gyeongwon-road", |case, input| {
+            let c = course(input);
+            let mut roads = RoadNetwork::new(MAP.clone());
+            match case {
+                "roads" => gyeongwon_roads(&mut roads),
+                _ => oksu_approach_roads(&mut roads),
+            }
+            let flag = |v: bool| f64::from(v);
+            let columns = |r: &Road| {
+                [
+                    r.x, r.z, r.u, r.v, r.width, flag(r.bridge), r.forward, r.back, flag(r.freeway), r.salt, r.chain, r.crossing, r.begin,
+                    r.end, r.lift[0], r.lift[1],
+                ]
+            };
+            let cells = || (-7..=22).flat_map(|i| (0..=22).map(move |j| (i, j)));
+            let rows: Vec<Value> = cells().map(|q| roads.cell(q).map(|id| columns(&roads[id])).collect::<Vec<_>>().into()).collect();
+            let over: Vec<Value> =
+                cells().map(|q| roads.cell(q).map(|id| Value::from(gyeongwon_overpass(&c, &roads[id]))).collect::<Vec<_>>().into()).collect();
+            let mut out = vec![("rows".to_string(), Value::from(rows)), ("overpass".into(), over.into())];
+            if case == "roads" {
+                let mut nodes = TerrainNodes::default();
+                seobinggo_road_cut(&mut nodes);
+                out.push(("nodes".into(), cuts(&nodes)));
+            }
+            Value::Object(out)
+        });
+    }
+}
