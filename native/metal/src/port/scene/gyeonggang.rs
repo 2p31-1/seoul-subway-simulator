@@ -556,7 +556,7 @@ let hall = |st: &Platform| {
     let island = [Apron { left: st.edge, right: gap - st.edge, fence: 0. }];
     let sides = sides(&c, st);
     let aprons = if st.index % 2 == 1 { &island[..] } else { &sides[..] };
-    drawn(&c, |b| gyeonggang_station(b, st, aprons, &labels(false), st.d - st.half, st.d + st.half, floor(&c)))
+    drawn(&c, |b| gyeonggang_station(b, st, aprons, &labels(&b.kit, false), st.d - st.half, st.d + st.half, floor(&c)))
 };
 Value::object([
     ("height", c.stations.iter().map(|s| [-41., -37., 0., 35.9, 36.].map(|t| hall_height(s, s.d + t))).collect::<Vec<_>>().into()),

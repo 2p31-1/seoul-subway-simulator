@@ -246,7 +246,7 @@ let c = course(input);
 let hall = |code: &&str| {
     let st = station(&c, code);
     drawn(&c, |b| {
-        airport_station(b, st, &sides(&c, st), &labels(false), st.d - st.half, st.d + st.half, floor(&c), gap_at(&c, st.d), &bench(b))
+        airport_station(b, st, &sides(&c, st), &labels(&b.kit, false), st.d - st.half, st.d + st.half, floor(&c), gap_at(&c, st.d), &bench(b))
     })
 };
 let halls: Vec<_> = ["A10", "A11"].iter().map(hall).collect();

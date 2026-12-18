@@ -93,6 +93,7 @@ impl SceneSink for Screen {
     fn write_morph_weights(&mut self, id: ModelId, _: usize, weights: &[f32]) {
         self.draws[id.0 as usize].as_mut().unwrap().0.morph_weights[..weights.len()].copy_from_slice(weights);
     }
+    fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
 }
 #[test]
 fn the_renderer_follows_the_crowd() {
