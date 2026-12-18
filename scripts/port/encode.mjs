@@ -1,0 +1,111 @@
+// 비교할 값을 이진으로 적는다. Rust 쪽 읽기는 port/oracle.rs에 있다.
+// three.js 객체는 이식 크레이트의 형(Geometry, Draw, Instance)에 해당하는 내용으로 바꾼다.
+import * as T from 'three'
+const arrays=new Map([[Float32Array,5],[Float64Array,6],[Uint32Array,7],[Int32Array,8],[Uint16Array,9],[Int16Array,10],[Uint8Array,11],
+  [Uint8ClampedArray,11],[Int8Array,12]])
+
+export function encode(value){
+  const parts=[]
+  const byte=n=>parts.push(Uint8Array.of(n)),u32=n=>parts.push(new Uint8Array(Uint32Array.of(n).buffer))
+  const text=s=>{const b=Buffer.from(s);u32(b.length);parts.push(b)}
+  const walk=v=>{
+    if(v===null||v===undefined)return byte(0)
+    if(typeof v==='boolean')return byte(v?2:1)
+    if(typeof v==='number'){byte(3);return parts.push(new Uint8Array(Float64Array.of(v).buffer))}
+    if(typeof v==='string'){byte(4);return text(v)}
+    const tag=arrays.get(v.constructor)
+    if(tag){byte(tag);u32(v.length);return parts.push(new Uint8Array(v.buffer.slice(v.byteOffset,v.byteOffset+v.byteLength)))}
+    const plain=describe(v)
+    if(Array.isArray(plain)){byte(13);u32(plain.length);return plain.forEach(walk)}
+    const entries=Object.entries(plain).filter(e=>typeof e[1]!=='function'&&e[1]!==undefined)
+    byte(14);u32(entries.length)
+    for(const [k,x] of entries){text(k);walk(x)}
+  }
+  walk(value)
+  return Buffer.concat(parts)
+}
+
+function describe(v){
+  if(v instanceof Map)return Object.fromEntries(v)
+  if(v instanceof Set)return [...v]
+  if(v.isVector2)return [v.x,v.y]
+  if(v.isVector3)return [v.x,v.y,v.z]
+  if(v.isVector4||v.isQuaternion)return [v.x,v.y,v.z,v.w]
+  if(v.isColor)return [v.r,v.g,v.b]
+  if(v.isEuler)return [v.x,v.y,v.z]
+  if(v.isMatrix3||v.isMatrix4)return [...v.elements]
+  if(v.isSphere)return [v.center.x,v.center.y,v.center.z,v.radius]
+  if(v.isBox3)return [...v.min,...v.max]
+  if(v.isBufferGeometry)return geometry(v)
+  if(v.isObject3D)return draws(v)
+  if(v.isMaterial)return material(v)
+  return v
+}
+
+const flat=a=>{
+  if(!a)return null
+  if(!a.isInterleavedBufferAttribute)return a.array
+  const {array,stride}=a.data,out=new array.constructor(a.count*a.itemSize)
+  for(let i=0;i<a.count;i++)for(let j=0;j<a.itemSize;j++)out[i*a.itemSize+j]=array[i*stride+a.offset+j]
+  return out
+}
+export function geometry(g){
+  const {position,normal,uv,color,...rest}=g.attributes
+  return {position:flat(position),normal:flat(normal),uv:flat(uv),color:flat(color),
+    index:g.index?Uint32Array.from(g.index.array):new Uint32Array(0),
+    groups:g.groups.map(q=>[q.start,q.count,q.materialIndex]),
+    morphs:(g.morphAttributes.position??[]).map(flat),
+    extra:Object.fromEntries(Object.entries(rest).filter(([,a])=>!a.isInstancedBufferAttribute).map(([k,a])=>[k,flat(a)]))}
+}
+
+/** 나무를 그리기 목록으로 편다. 순서는 장면을 그릴 때의 순회 순서다. */
+export function draws(root){
+  root.updateMatrixWorld(true)
+  const out=[]
+  const visit=(o,visible,range)=>{
+    visible&&=o.visible
+    if(o.isMesh||o.isPoints||o.isLine){
+      const list=Array.isArray(o.material)?o.geometry.groups.map((g,i)=>[o.material[g.materialIndex],i]):[[o.material,null]]
+      for(const [m,group] of list)out.push({geometry:geometry(o.geometry),material:m.name,vertexColors:m.vertexColors,instances:o.isInstancedMesh?instances(o):null,
+        sphere:o.isInstancedMesh?(o.boundingSphere??(o.computeBoundingSphere(),o.boundingSphere)):null,group,world:o.matrixWorld,
+        cast:o.castShadow,receive:o.receiveShadow,culled:o.frustumCulled,order:o.renderOrder,layers:o.layers.mask,visible,range})
+    }
+    if(o.isLOD){
+      const c=new T.Vector3().setFromMatrixPosition(o.matrixWorld)
+      o.levels.forEach((l,i)=>visit(l.object,visible,[c.x,c.y,c.z,l.distance,o.levels[i+1]?.distance??Infinity,o.levels[i+1]?.hysteresis??l.hysteresis]))
+      for(const c of o.children)if(!o.levels.some(l=>l.object===c))visit(c,visible,range)
+    }else for(const c of o.children)visit(c,visible,range)
+  }
+  visit(root,true,null)
+  return out
+}
+/** Instance와 같은 15개 수: 행렬의 네 열에서 위 세 행, 그리고 색. */
+function instances(o){
+  const m=o.instanceMatrix.array,c=o.instanceColor?.array,out=new Float32Array(o.count*15)
+  for(let i=0;i<o.count;i++){
+    for(let k=0;k<4;k++)for(let r=0;r<3;r++)out[i*15+k*3+r]=m[i*16+k*4+r]
+    for(let r=0;r<3;r++)out[i*15+12+r]=c?c[i*3+r]:1
+  }
+  return out
+}
+
+const maps=['map','normalMap','roughnessMap','metalnessMap','emissiveMap','alphaMap','aoMap','bumpMap']
+const plainCompile=T.Material.prototype.onBeforeCompile
+/** 재질 값. 셰이더는 이름으로만 비교한다. */
+export function material(m){
+  const own=m.isShaderMaterial
+  const program=own?m.name:m.onBeforeCompile!==plainCompile?m.customProgramCacheKey():null
+  const out={name:m.name,type:m.type,color:m.color,emissive:m.emissive,emissiveIntensity:m.emissiveIntensity,roughness:m.roughness,metalness:m.metalness,
+    opacity:m.opacity,transparent:m.transparent,alphaTest:m.alphaTest,side:['front','back','double'][m.side],forceSinglePass:m.forceSinglePass,
+    blending:m.blending,depthWrite:m.depthWrite,depthTest:m.depthTest,colorWrite:m.colorWrite,vertexColors:m.vertexColors,fog:own?m.fog:m.fog??null,
+    toneMapped:m.toneMapped,polygonOffset:m.polygonOffset?[m.polygonOffsetFactor,m.polygonOffsetUnits]:null,normalScale:m.normalScale,bumpScale:m.bumpScale,
+    aoMapIntensity:m.aoMapIntensity,envMapIntensity:m.envMapIntensity,program}
+  for(const k of maps)if(m[k])out[k]=texture(m[k])
+  return out
+}
+export function texture(t){
+  const d=t.source.data
+  return {image:d?.getContext?'canvas':d?.path??(d?.data?d.data:null),srgb:t.colorSpace===T.SRGBColorSpace,
+    wrap:[t.wrapS,t.wrapT],mag:t.magFilter,min:t.minFilter,anisotropy:t.anisotropy,flipY:t.flipY,mipmaps:t.generateMipmaps,
+    matrix:(t.updateMatrix(),t.matrix)}
+}
