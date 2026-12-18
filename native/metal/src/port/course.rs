@@ -70,6 +70,8 @@ pub struct Track {
     /// Distance, altitude and half length.
     pub profile: Vec<[f64; 3]>,
     pub water: Option<Vec<[f64; 2]>>,
+    /// The other roads at Seongsu, on lines K2 and K2S.
+    pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }
 pub type Tracks = HashMap<String, [Arc<Track>; 2]>;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
