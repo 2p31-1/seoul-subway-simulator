@@ -2,13 +2,20 @@
 use crate::geom::*;
 use crate::js;
 use crate::material::{mat, Mat};
-use crate::scene::geometry::Batch;
+use crate::scene::farmland::soil_shade;
+use crate::scene::geometry::{random, Batch};
 use crate::scene::hanyang_seoul::{on_hanyang_hill, HILL_GRID};
 use crate::scene::land::Land;
 use crate::scene::road_network::{Cell, Road, RoadId, RoadKind, RoadNetwork};
+use crate::scene::seoul_facades::{tree, FOLIAGE};
+use crate::scene::seoul_landmarks::pavement;
+use crate::scene::street_finish::lamp_pool;
+use crate::scene::street_trees::street_tree_base;
+use crate::scene::street_walkers::{street_walkers, Side, Walker};
 use serde::Deserialize;
 use std::sync::{Arc, LazyLock};
 
+const LED: Mat = mat("Street LEDs");
 const ASPHALT: Mat = mat("Street paving");
 const SIDEWALK: Mat = mat("Sidewalk pavers");
 
@@ -287,6 +294,115 @@ pub fn campus_surface(batch: &Batch, road: &Road, land: &dyn Land, floor: Floor)
     }
 }
 
+// Internal walks have no separate kerb. Follow their centre, stopping
+// before access roads and retaining the full width of the mapped path.
+pub fn campus_verge(
+    grove: &Batch,
+    street: &Batch,
+    walkers: &mut Vec<Walker>,
+    road: &Road,
+    land: &dyn Land,
+    floor: Floor,
+) {
+    let Road { x, z, u, v, width, .. } = *road;
+    let drive = road.forward != 0.;
+    let steps = matches!(road.kind, RoadKind::Campus { steps: true, .. });
+    let length = js::hypot(&[u - x, v - z]);
+    let (dx, dz) = ((u - x) / length, (v - z) / length);
+    let at = |t: f64, q: f64, y: f64| {
+        let (a, b) = (x + t * dx - q * dz, z + t * dz + q * dx);
+        v3(a, land.ground(a, b) + y, b)
+    };
+    let outside = |p: Vector3| land.roof_at(p.x, p.z) == f64::NEG_INFINITY;
+    if !drive && !steps {
+        let side = Side {
+            footpath: true,
+            at: &at,
+            edge: 0.,
+            sign: 1.,
+            side: width,
+            from: 0.,
+            to: length,
+            width,
+            yaw: js::atan2(dx, dz),
+            lamp_at: f64::INFINITY,
+            crossing_at: f64::INFINITY,
+            blocked: &|_, _| false,
+            clear: &|p, _| land.rail_pier_clear(p.x, p.z, 1.1, true) && !land.on_track(p.x, p.z, 2., 2., 0.) && outside(p),
+        };
+        if street.course.line.code.starts_with('K') {
+            street_walkers(walkers, land, [x, z, u], false, &side);
+        }
+    }
+    // Short pedestrian lights follow the walk, not the vehicle street grid.
+    // Keep the post off the paving and the pool tangent to the sloping path.
+    if !drive && length >= 12. && !steps && street.kit.has(LED) {
+        let t = length * 0.5;
+        let p = at(t, width / 2. + 0.55, 0.);
+        if outside(p) && land.rail_pier_clear(p.x, p.z, 0.46, false) && street_tree_base(land, floor, p, 0.75).is_some()
+        {
+            let level = |y: f64| *p.clone().set_y(y);
+            street.rod(Mat::BASE, level(p.y - 0.18), level(p.y + 3.32), 0.068, 0x394448, 0.);
+            street.block(Mat::BASE, p.x, p.y + 0.22, p.z, 0.26, 0.54, 0.26, 0x535956, 0.);
+            street.block(LED, p.x, p.y + 3.45, p.z, 0.29, 0.36, 0.29, 0xffe4b2, 0.);
+            street.block(Mat::BASE, p.x, p.y + 3.68, p.z, 0.45, 0.11, 0.45, 0x394448, 0.);
+            let along = *at(t + 1., 0., 0.).sub(at(t - 1., 0., 0.)).normalize();
+            let mut across = *at(t, -1., 0.).sub(at(t, 1., 0.));
+            let normal = *along.clone().cross(across).normalize();
+            across.cross_vectors(normal, along);
+            let rotation =
+                *Quaternion::default().set_from_rotation_matrix(*Matrix4::new().make_basis(across, normal, along));
+            lamp_pool(street, at(t, 0., 0.143), rotation, js::min(5., width + 1.), 7.);
+        }
+    }
+    if !grove.kit.has(FOLIAGE) || length < 5. {
+        return;
+    }
+    let rng = random(js::round(x * 107. + z * 331. + u * 733. + v * 47.));
+    let clear = |p: Vector3, w: f64| {
+        land.planting_clear(p.x, p.z, w) && outside(p) && street_tree_base(land, floor, p, w).is_some()
+    };
+    let shade = |p: Vector3, size: f64| soil_shade(grove, |x, z| pavement(land, x, z), p.x, p.y, p.z, size);
+    let n = js::max(1., js::round(length / 9.));
+    for side in [-1., 1.] {
+        for i in (0..n as i32).map(f64::from) {
+            if !drive && rng.next() < 0.47 {
+                continue;
+            }
+            let w = 3.7 + rng.next() * 1.8;
+            let d = length * (i + 0.33 + rng.next() * 0.34) / n;
+            let q = side * (width / 2. + 0.63 * w + 1. + rng.next() * 1.9);
+            let p = at(d, q, 0.);
+            if !clear(p, w) {
+                continue;
+            }
+            tree(grove, p.x, p.y, p.z, 5.6 + rng.next() * 3.6, &rng, w, false);
+            shade(p, w * 1.6);
+            if rng.next() < 0.55 {
+                let shrub = at(d + 1.52, q - side * 1.19, 0.);
+                if clear(shrub, 2.7) {
+                    tree(grove, shrub.x, shrub.y, shrub.z, 1.4 + rng.next() * 0.74, &rng, 2.7, true);
+                }
+            }
+            // Break up the bare banks beyond the roadside row. A separate seed
+            // keeps the street trees stable as the slope or adjacent plots change.
+            let bank = at(d, q + side * 6., 0.);
+            if js::abs(bank.y - p.y) < 0.9 || !clear(bank, 5.8) {
+                continue;
+            }
+            let seed = random(js::round(bank.x * 151. + bank.z * 971.));
+            tree(grove, bank.x, bank.y, bank.z, 6.8 + seed.next() * 4., &seed, 5.8, true);
+            shade(bank, 9.);
+            for k in [-1., 1.] {
+                let bush = at(d + k * 2.8, q + side * (4. + seed.next() * 3.), 0.);
+                if clear(bush, 3.5) {
+                    tree(grove, bush.x, bush.y, bush.z, 2. + seed.next() * 1.4, &seed, 3.5, true);
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,7 +418,21 @@ mod tests {
             14. + js::floor(x / 64.) % 7. * 0.83 + js::floor(z / 96.) % 5. * 1.17 + 0.001 * (x % 64.)
         }
     }
-    impl Land for Ground {}
+    /// `land` of roads.mjs, with the sites of the `verge` case.
+    impl Land for Ground {
+        fn water(&self, x: f64, z: f64) -> bool {
+            js::floor(x / 32.) % 11. == 0. && js::floor(z / 32.) % 7. == 0.
+        }
+        fn on_track(&self, x: f64, _: f64, w: f64, _: f64, _: f64) -> bool {
+            js::floor((x + w) / 90.) % 13. == 3.
+        }
+        fn planting_clear(&self, x: f64, _: f64, w: f64) -> bool {
+            js::floor((x - w) / 45.) % 4. != 1.
+        }
+        fn rail_pier_clear(&self, x: f64, _: f64, _: f64, paths: bool) -> bool {
+            js::floor((x + if paths { 9. } else { 0. }) / 60.) % 6. != 2.
+        }
+    }
     fn floor(x: f64, z: f64, _: f64, _: f64, _: f64) -> f64 {
         if js::floor(x / 170.) % 5. == 1. {
             16. + js::floor(z / 210.) % 4. * 3.1
@@ -335,6 +465,19 @@ mod tests {
                 return Value::List(changed.iter().map(cell).collect());
             }
             let kit = Surfaces::open();
+            if case == "verge" {
+                for name in ["Seoul foliage", "Street LEDs", "Street lighting"] {
+                    kit.set(name, Material::standard());
+                }
+                let c = course(input);
+                let (grove, street) = (Batch::new(&c, &kit, ""), Batch::new(&c, &kit, ""));
+                let links = changed.iter().flat_map(|c| roads.cell(*c)).filter(|id| roads[*id].is_campus());
+                for id in links.step_by(5) {
+                    campus_verge(&grove, &street, &mut vec![], &roads[id], &Ground, &floor);
+                }
+                let draws = [("grove", grove), ("street", street)].map(|(name, b)| (name, model(&b.finish(), &kit)));
+                return Value::object(draws);
+            }
             for name in ["Street paving", "Sidewalk pavers"] {
                 kit.set(name, Material::standard());
             }
