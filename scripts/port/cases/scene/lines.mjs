@@ -2,13 +2,8 @@
 import {MeshBasicMaterial} from 'three'
 import {gapAt} from '../../../../src/scene/way.ts'
 import {vergeLand} from '../../../../src/scene/verge.ts'
-import {bench,course as base,drawn,kit,labels as west,station} from './west.mjs'
-export {bench,drawn,kit,station}
-// Rust의 Signs::stand_in과 같은 표지를 모두 둔다. 빈 항목이 있으면 그쪽 분기가 시험되지 않는다.
-export const labels={...west,wayfinding:[0,1,2,3].map(i=>'sign-wayfinding'+i)}
-for(const n of ['liftName','warning','store','mall','towerAd','gangnamGuide','farPole','farPlatform','farExit','waiting','daiso','office',
-  'yongsanTransfer','stop','indicator','car','operator'])labels[n]='sign-'+n
-for(const key of [...labels.wayfinding,...Object.values(labels)])if(typeof key==='string'&&!kit.has(key))kit.set(key,new MeshBasicMaterial())
+import {bench,course as base,drawn,kit,labels,station} from './west.mjs'
+export {bench,drawn,kit,labels,station}
 for(const key of ['Seoul foliage','Seoul road vehicles'])kit.set(key,new MeshBasicMaterial())
 // 높이와 식재 한계를 식으로 둔다. Rust의 gyeongwon_yard 시험 틀에 같은 식이 있다.
 export const ground=(x,z)=>14+Math.floor(x/64)%7*.83+Math.floor(z/96)%5*1.17+.001*(x%64)

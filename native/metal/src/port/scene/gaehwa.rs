@@ -45,7 +45,7 @@ fn yard_materials(b: &Batch) {
     if b.kit.has(DEPOT_BALLAST) {
         return;
     }
-    let map = Texture { anisotropy: 8., ..Texture::file("./materials/sparse_grass_diff_1k.jpg").repeating() };
+    let map = Texture { anisotropy: 8., ..Texture::file("materials/sparse_grass_diff_1k.jpg").repeating() };
     let turf = Material { roughness: 1., map: Some(Arc::new(map)), ..Material::standard() };
     let crushed = b.kit.material(ballast(&b.kit)).plain_copy();
     // The shaders hold the metres per repeat: 0.16 and 0.58.
@@ -926,7 +926,7 @@ mod tests {
         crate::oracle::check("scene/gaehwa", |_, input| {
             let (c, f) = (course(input), input["f"].num());
             let st = station(&c, "901");
-            let model = drawn(&c, |b| gaehwa(b, st, input["gap"].num(), f, &labels(&KIT, true), &bench(b)));
+            let model = drawn(&c, |b| gaehwa(b, st, input["gap"].num(), f, &labels(&KIT), &bench(b)));
             let materials = [DEPOT_GRASS, DEPOT_BALLAST].map(|k| crate::oracle::Value::from(&*KIT.material(k)));
             vec![model, materials.into()].into()
         });

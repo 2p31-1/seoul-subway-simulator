@@ -290,7 +290,7 @@ mod tests {
                         b,
                         st,
                         &sides(&c, st),
-                        &labels(&KIT, true),
+                        &labels(&KIT),
                         st.d - st.half,
                         st.d + st.half,
                         floor(&c),

@@ -390,10 +390,7 @@ mod tests {
             let c = course(input);
             let st = station(&c, "821");
             Value::object([
-                (
-                    "hall",
-                    drawn(&c, |b| namwirye_station(b, st, &sides(&c, st), &labels(&KIT, true), floor(&c), gap_at(&c, st.d), &bench(b))),
-                ),
+                ("hall", drawn(&c, |b| namwirye_station(b, st, &sides(&c, st), &labels(&KIT), floor(&c), gap_at(&c, st.d), &bench(b)))),
                 ("track", chunks(&c, st.d - 660., st.d + 660., 60., |b, a, z| namwirye_approach(b, a, z, st))),
             ])
         });
