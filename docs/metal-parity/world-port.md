@@ -46,10 +46,8 @@
 
 2026년 12월 19일 결과는 모두 비트까지 같다. 0의 부호만 무시한다. 이때 `gapAt`과 `isTube`는 웹에서 기록한 값을, 광명역 범위와 영종대교 구간은 시험용으로 옮긴 식을 썼다. 교량 구간, 정차 완충기, 탈선 자세, 좌석 위치는 각 담당의 이식 코드를 얹어 시험했다.
 
-선로와 역 이식이 함께 빌드될 때까지 `view`, `lighting`, `weather`, `flight`, `exterior`와 이 시험은 Cargo 기능 `world` 뒤에 있다.
-
 ```sh
-cargo test -p seoul-port --release --features world -- world::
+cargo test -p seoul-port --release -- world::
 ```
 
 ## 남은 일
