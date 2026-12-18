@@ -2,6 +2,7 @@
 //! own thread and hands scene packets to the renderer. The byte layout is
 //! described in docs/metal-parity/scn-format.md.
 #![allow(dead_code)]
+mod canvas;
 pub mod jsc;
 
 use jsc::Engine;
