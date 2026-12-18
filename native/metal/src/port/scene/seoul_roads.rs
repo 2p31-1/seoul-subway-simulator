@@ -141,7 +141,7 @@ impl RoadTile {
         for id in roads.corrected(cell) {
             tile.segment(id, stops.get(&id).map_or(&[], Vec::as_slice));
         }
-        oksu_ramps(&tile.pavement, &**land, cell.0 as f64, cell.1 as f64);
+        oksu_ramps(&tile.pavement, &**land, cell.0, cell.1);
         let flat = |batch: Batch| {
             let mut model = batch.finish();
             model.draws.iter_mut().for_each(|d| d.cast_shadow = false);
