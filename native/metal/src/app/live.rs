@@ -644,7 +644,7 @@ pub fn launch(setup: Setup, size: (u32, u32), silent: bool) -> Result<(), String
 ///   `run <seconds>`    at 60 frames per second
 ///   `key <code>`       press and release, `down <code>` / `up <code>`
 ///   `js <statement>`   anything else, such as a click
-///   `until <expression>`   for ten minutes of page time at most
+///   `until <expression>` for up to ten minutes of page time
 ///   `print <expression>`
 ///   `shot <file.png>`
 pub fn replay(setup: Setup, (width, height): (u32, u32), script: &str) -> Result<(), String> {

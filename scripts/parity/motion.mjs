@@ -2,11 +2,13 @@
 // for a few seconds and sends one packet per step. At each mark the picture from
 // the accumulated packets must equal the picture from a complete snapshot.
 // A snapshot has no cab monitor picture. Choose a view outside the cab.
+// With --web the shipped WebGL build makes the same steps and its own picture
+// is compared instead, at every mark and for any view.
 // With --canvas app the accumulated packets carry no canvas pixels. The app then
 // draws every canvas from its commands, as it does while running.
-//   node scripts/parity/motion.mjs <folder> <pose id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15] [--canvas chrome|app]
+//   node scripts/parity/motion.mjs <folder> <pose id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15] [--canvas chrome|app] [--web]
 import {createReadStream,existsSync,readdirSync,readFileSync,statSync} from 'node:fs'
-import {mkdir,open,readFile,rm,writeFile} from 'node:fs/promises'
+import {mkdir,open,readFile,rename,rm,writeFile} from 'node:fs/promises'
 import {createServer} from 'node:http'
 import {execFile} from 'node:child_process'
 import {extname,join,resolve} from 'node:path'
@@ -15,11 +17,11 @@ import {parseArgs,promisify} from 'node:util'
 import {bundle} from '../../native/metal/js/host/build.mjs'
 import {binary} from './metal.mjs'
 import {loadPoses,selectPoses} from './poses.mjs'
-import {openBrowser} from './web.mjs'
+import {captureWeb,openBrowser} from './web.mjs'
 
 const {values:o,positionals:[out,...ids]}=parseArgs({allowPositionals:true,options:{act:{type:'string',default:'door'},
-  seconds:{type:'string',default:'6'},marks:{type:'string',default:'4'},fps:{type:'string',default:'15'},port:{type:'string',default:'0'},canvas:{type:'string',default:'chrome'}}})
-if(!out||!ids.length||!['door','run'].includes(o.act)||!['chrome','app'].includes(o.canvas)){console.error('motion.mjs <결과 폴더> <포즈 id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15] [--canvas chrome|app]');process.exit(2)}
+  seconds:{type:'string',default:'6'},marks:{type:'string',default:'4'},fps:{type:'string',default:'15'},port:{type:'string',default:'0'},canvas:{type:'string',default:'chrome'},web:{type:'boolean'}}})
+if(!out||!ids.length||!['door','run'].includes(o.act)||!['chrome','app'].includes(o.canvas)){console.error('motion.mjs <결과 폴더> <포즈 id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15] [--canvas chrome|app] [--web]');process.exit(2)}
 const root=fileURLToPath(new URL('../../',import.meta.url)),folder=resolve(out),run=promisify(execFile)
 await mkdir(folder,{recursive:true})
 const code=join(folder,'host.js')
@@ -53,7 +55,7 @@ server.keepAliveTimeout=0
 await new Promise(done=>server.listen(Number(o.port),'127.0.0.1',done))
 
 /** Runs in the page. Returns the names of the packets and the marks. */
-async function record({pose,act,seconds,marks,fps}){
+async function record({pose,act,seconds,marks,fps,web}){
   // Chrome keeps the body of every request for a while. A few hundred large
   // ones exhaust it, so send pieces, and let it clean up when one fails.
   const save=async(name,data)=>{
@@ -84,6 +86,7 @@ async function record({pose,act,seconds,marks,fps}){
   const keep=async data=>{const name=pose.id+'-'+String(packets.length).padStart(3,'0')+'.scn';await save(name,data);packets.push(name)}
   await keep(host.take())
   const s=host.sim
+  now=1e7
   if(act==='door')s.useDoor()
   else{s.reverser=1;s.notch=5}
   // The timetable stops at the last station. The game then counts the seconds
@@ -98,6 +101,10 @@ async function record({pose,act,seconds,marks,fps}){
     if(i%every)continue
     // A station's reflection probe is drawn once, so only a scene without one
     // can be packed again at any time. Otherwise retake the probe at the end.
+    if(web){
+      shots.push({at:packets.length-1,full:pose.id+'-web-'+i+'.scn',phase:s.phase,doors:s.doors,speed:s.speed,position:s.position,walkers:0})
+      continue
+    }
     const w=host.world,probe=!!w.scene.environment&&host.packer.probeOf.get(w.scene.environment)?.kind!=='equirect'
     if(probe&&i<total)continue
     const name=pose.id+'-full-'+i+'.scn'
@@ -105,6 +112,43 @@ async function record({pose,act,seconds,marks,fps}){
     shots.push({probe,at:packets.length-1,full:name,phase:s.phase,doors:s.doors,speed:s.speed,walkers:[...host.world.scene.children].filter(m=>m.name==='승강장 승객').reduce((n,m)=>n+m.count,0)})
   }
   return {packets,shots,errors:host.errors}
+}
+
+/** The same steps in the shipped WebGL page. captureWeb() arranges the pose and
+ * takes one screenshot, so the steps are made at that point. */
+async function webFrames(browser,pose,folder,{act,seconds,marks,fps}){
+  const files=[],every=Math.round(seconds*fps/marks)
+  const stepping={newContext:async options=>{
+    const context=await browser.newContext(options),open=context.newPage.bind(context)
+    context.newPage=async()=>{
+      const page=await open(),shoot=page.screenshot.bind(page)
+      page.screenshot=async options=>{
+        for(let mark=1;mark<=marks;mark++){
+          const state=await page.evaluate(({act,first,last,fps})=>{
+            const {sim:s,world:w}=window.__parity
+            if(first===1){if(act==='door')s.useDoor();else{s.reverser=1;s.notch=5}}
+            for(let i=first;i<=last;i++){
+              s.step(1/fps)
+              // Same count of seconds after the last stop as in record().
+              if(s.phase==='end')window.__ended=(window.__ended??0)+1/fps
+              w.render(1e7+i*1000/fps,window.__ended??0)
+            }
+            return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r({position:s.position,doors:s.doors}))))
+          },{act,first:(mark-1)*every+1,last:mark*every,fps})
+          const path=join(folder,`${pose.id}-web-${mark*every}.png`)
+          await shoot({path,animations:'disabled'});files.push({path,...state})
+        }
+        return shoot(options)
+      }
+      return page
+    }
+    return context
+  }}
+  const last=join(folder,pose.id+'-web-last.jpg')
+  const {errors}=await captureWeb(stepping,pose,last,(process.env.PARITY_WEB||'http://127.0.0.1:5390').replace(/\/$/,''))
+  if(errors.length)console.error(pose.id,'웹 오류',errors.join(' / ').slice(0,300))
+  await rm(last)
+  return files
 }
 
 /** Remove the canvas pixels from a packet. Spaces keep the offsets valid. */
@@ -142,7 +186,8 @@ try{
     await page.evaluate(()=>document.fonts.ready)
     await page.evaluate(sizes=>{globalThis.native={size:f=>sizes[f]}},sizes)
     await page.addScriptTag({url:'/host.js'})
-    const {packets,shots,errors}=await page.evaluate(record,{pose,act:o.act,seconds:+o.seconds,marks:+o.marks,fps:+o.fps})
+    const {packets,shots,errors}=await page.evaluate(record,{pose,act:o.act,seconds:+o.seconds,marks:+o.marks,fps:+o.fps,web:!!o.web})
+    const frames=o.web?await webFrames(browser,pose,folder,{act:o.act,seconds:+o.seconds,marks:+o.marks,fps:+o.fps}):[]
     if(errors.length)console.error(pose.id,'장면 오류',errors.join(' / ').slice(0,300))
     const path=name=>join(folder,name),follow=[]
     for(const [i,p] of packets.entries()){
@@ -155,15 +200,19 @@ try{
     const {stdout}=await run(binary,[...follow.slice(0,2),'--mute','--headless','--size',size,...follow.slice(2)],{maxBuffer:1e8})
     const skipped=new Set(stdout.split('\n').filter(l=>l.startsWith('빠진 그리기')))
     for(const s of skipped)console.error(pose.id,s)
-    for(const s of shots){
-      await run(binary,['--scene',path(s.full),'--mute','--headless','--size',size,'--capture',path(s.full+'.png')],{maxBuffer:1e8})
+    for(const [n,s] of shots.entries()){
+      if(o.web)await rename(frames[n].path,path(s.full+'.png'))
+      else await run(binary,['--scene',path(s.full),'--mute','--headless','--size',size,'--capture',path(s.full+'.png')],{maxBuffer:1e8})
       const read=async n=>(await readFile(path(n))).toString('base64')
       const d=await page.evaluate(difference,{a:await read(s.full+'.png'),b:await read(s.full+'.follow.png')})
       await writeFile(path(s.full.replace('.scn','.jpg')),Buffer.from(d.image,'base64'))
       // Doors have moved since the first probe, so its reflections differ a little.
-      if(d.over>(s.probe?2:.1))failed++
+      // WebGL and Metal round thin edges differently, so the web pictures get more room.
+      if(d.over>(o.web?3:s.probe?2:.1))failed++
+      const apart=o.web?Math.abs(s.position-frames[n].position):0
+      if(apart>1e-6)console.error(pose.id,'열차 위치 차이',apart)
       console.log(`${pose.id.padEnd(26)} ${s.phase.padEnd(8)} 문 ${s.doors.toFixed(2)} ${(s.speed*3.6).toFixed(1)} km/h 승강장 승객 ${s.walkers}  최대 ${d.worst}  >8 ${d.over.toFixed(3)}%`)
-      for(const f of [s.full,s.full+'.png',s.full+'.follow.png'])await rm(path(f))
+      for(const f of [...o.web?[]:[s.full],s.full+'.png',s.full+'.follow.png'])await rm(path(f))
     }
     for(const p of packets)await rm(path(p))
     await page.close()
