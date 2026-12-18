@@ -230,7 +230,7 @@ fn draw(m: &Model, d: &Draw, kit: &crate::material::Surfaces) -> Value {
     Value::object([
         ("geometry", (&d.shape).into()),
         ("material", kit.material(d.material).name.as_str().into()),
-        ("vertexColors", d.vertex_colors.into()),
+        ("vertexColors", (d.vertex_colors || kit.material(d.material).vertex_colors).into()),
         ("instances", if d.instances.is_empty() { Value::Null } else { Value::F32(instances.to_vec()) }),
         ("sphere", d.sphere.into()),
         ("group", d.group.into()),
@@ -570,6 +570,7 @@ pub fn track(v: &Value) -> Track {
     let triples = |k: &str| v[k].list().iter().map(|p| [p[0].num(), p[1].num(), p[2].num()]).collect();
     let pair = |p: &Value| [p[0].num(), p[1].num()];
     Track {
+        seongsu: None,
         sections: v["sections"].some().map(|l| {
             l.list().iter().map(|s| RunningSection { metres: s["metres"].num(), single: s["single"].some().map(pair) }).collect()
         }),
