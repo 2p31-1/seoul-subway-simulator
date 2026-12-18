@@ -4,17 +4,17 @@ use std::sync::{Arc, LazyLock};
 
 use super::geometry::{Batch, HALF, PI};
 use super::han::{han_layout, han_siding, on_han};
-use super::signal_traffic::{Aspect, Road, SignalState, aspect_on, gyeongin_road};
+use super::signal_traffic::{aspect_on, gyeongin_road, Aspect, Road, SignalState};
 use super::turnout::{platform_reach, rail_centre};
 use super::way::{gap_at, is_tube, siding_at};
 use super::wayside_boards::{identifier, lens, marker};
 use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
 use crate::course::Course;
+use crate::geom::{color, rgb, CircleGeometry, Color, CylinderGeometry, Geometry};
 use crate::js;
-use crate::seoul::track_spacing::shared_route;
-use crate::geom::{CircleGeometry, Color, CylinderGeometry, Geometry, color, rgb};
 use crate::material::Mat;
 use crate::model::{Instance, Model, Shape};
+use crate::seoul::track_spacing::shared_route;
 
 // One colour buffer per track batch. Only its small lens collection changes
 // when a train moves into another block; the heads and their hoods are static.
@@ -91,7 +91,12 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
     let val = train.code == "Kj";
     let lean = -height * js::sin(c.frame(d).roll) * c.layout_sign(d);
     let overhang = c.curvature(d).abs() * js::pow(train.length, 2.) * 0.066;
-    let clearance = |side: f64| js::max(if val { 1.2 } else { 1.7 }, train.width * 0.5 + js::max(0., lean * side) + overhang + 0.045);
+    let clearance = |side: f64| {
+        js::max(
+            if val { 1.2 } else { 1.7 },
+            train.width * 0.5 + js::max(0., lean * side) + overhang + 0.045,
+        )
+    };
     let edge = if val {
         1.77
     } else if c.tunnel(d) {
@@ -156,11 +161,27 @@ fn housing(b: &Batch, h: &Signal, x: f64, cluster: &mut Lamps, road: Option<Road
     let pole_x = x + dir * if tunnel { -0.091 } else { 0.053 };
     b.box_(Mat::CEMENT, d, pole_x, (base - 0.39) / 2., 0.33, base + 0.39, 0.385, 0x858581);
     b.box_(Mat::STEEL, d, pole_x, base + 0.039, 0.262, 0.078, 0.29, 0x585d60);
-    b.pole(Mat::STEEL, d, pole_x, (y + base) / 2., if short { 0.063 } else { 0.08 }, y - base, metal);
+    b.pole(
+        Mat::STEEL,
+        d,
+        pole_x,
+        (y + base) / 2.,
+        if short { 0.063 } else { 0.08 },
+        y - base,
+        metal,
+    );
     if h.role != SignalRole::Circuit {
         for i in 0..4 {
             let col = if i % 2 != 0 { 0x232729 } else { 0xd3a739 };
-            b.pole(Mat::PAINT, d, pole_x, base + 0.166 + i as f64 * 0.095, if short { 0.066 } else { 0.084 }, 0.094, col);
+            b.pole(
+                Mat::PAINT,
+                d,
+                pole_x,
+                base + 0.166 + i as f64 * 0.095,
+                if short { 0.066 } else { 0.084 },
+                0.094,
+                col,
+            );
         }
     }
     if h.role == SignalRole::Circuit {
@@ -188,7 +209,20 @@ fn housing(b: &Batch, h: &Signal, x: f64, cluster: &mut Lamps, road: Option<Road
     let at = |dist: f64| d - dir * dist;
     let Shapes { aperture, barrel, visor } = &*SHAPES;
     let disc = |key: Mat, yy: f64, a: f64, z: f64, radius: f64, col: u32| {
-        b.place_r(barrel, key, at((a + z) / 2.), x, yy, radius * 2., z - a, radius * 2., col, yaw, HALF, 0.);
+        b.place_r(
+            barrel,
+            key,
+            at((a + z) / 2.),
+            x,
+            yy,
+            radius * 2.,
+            z - a,
+            radius * 2.,
+            col,
+            yaw,
+            HALF,
+            0.,
+        );
     };
     let mid = at(0.151);
     b.box_(Mat::RUBBER, mid, x, y, 2. * r, span, 0.155, 0x191d20);
@@ -197,7 +231,14 @@ fn housing(b: &Batch, h: &Signal, x: f64, cluster: &mut Lamps, road: Option<Road
         disc(Mat::RUBBER, y + v * span / 2., 0.073, 0.228, r, 0x191d20);
         b.box_(Mat::STEEL, d, pole_x, y + v * span * 0.38, 0.15, 0.063, 0.271, 0x74797b);
     }
-    cluster.heads.push(Lamp { signal: *h, index: cluster.count, count, aspect: None, road, adjacent });
+    cluster.heads.push(Lamp {
+        signal: *h,
+        index: cluster.count,
+        count,
+        aspect: None,
+        road,
+        adjacent,
+    });
     cluster.count += count;
     let glass = lens(b);
     for i in 0..count {
@@ -206,8 +247,34 @@ fn housing(b: &Batch, h: &Signal, x: f64, cluster: &mut Lamps, road: Option<Road
         disc(Mat::STEEL, yy, -0.065, 0.09, radius * 1.08, 0x41474b);
         disc(Mat::PAINT, yy, 0.213, 0.249, radius, 0x383e40);
         disc(Mat::RUBBER, yy, 0.245, 0.263, radius * 0.88, 0x0c1012);
-        b.place_r(visor, Mat::RUBBER, at(0.363), x, yy, radius * 2., 0.229, radius * 2., 0x121719, yaw, -HALF, 0.);
-        b.place_r(aperture, glass, at(0.268), x, yy, radius * 1.55, radius * 1.55, 1., inactive(), yaw, 0., 0.);
+        b.place_r(
+            visor,
+            Mat::RUBBER,
+            at(0.363),
+            x,
+            yy,
+            radius * 2.,
+            0.229,
+            radius * 2.,
+            0x121719,
+            yaw,
+            -HALF,
+            0.,
+        );
+        b.place_r(
+            aperture,
+            glass,
+            at(0.268),
+            x,
+            yy,
+            radius * 1.55,
+            radius * 1.55,
+            1.,
+            inactive(),
+            yaw,
+            0.,
+            0.,
+        );
     }
     identifier(b, h, pole_x, y - span * 0.5 - r - 0.249);
     if h.role == SignalRole::Departure || h.role == SignalRole::Home {
@@ -216,7 +283,16 @@ fn housing(b: &Batch, h: &Signal, x: f64, cluster: &mut Lamps, road: Option<Road
         b.box_(Mat::BASE, bx, pole_x, base + 0.413, 0.317, 0.71, 0.286, 0x8e9592);
         b.box_(Mat::STEEL, bx, pole_x, base + 0.78, 0.355, 0.037, 0.323, 0xb0b6b4);
         b.box_(Mat::STEEL, bx + dir * 0.15, pole_x, base + 0.395, 0.259, 0.596, 0.021, 0xbfc2bc);
-        b.box_(Mat::RUBBER, bx + dir * 0.171, pole_x + 0.08, base + 0.41, 0.026, 0.11, 0.028, 0x40454c);
+        b.box_(
+            Mat::RUBBER,
+            bx + dir * 0.171,
+            pole_x + 0.08,
+            base + 0.41,
+            0.026,
+            0.11,
+            0.028,
+            0x40454c,
+        );
         b.box_(Mat::RUBBER, d + dir * 0.28, pole_x, base + 0.095, 0.081, 0.093, 0.544, 0x303539);
     }
 }
@@ -248,7 +324,11 @@ pub fn receiver(b: &Batch, site: &Beacon) {
         * if lim {
             0.427
         } else if ats {
-            if guard { 0.302 } else { 0.365 }
+            if guard {
+                0.302
+            } else {
+                0.365
+            }
         } else {
             0.
         };
@@ -279,7 +359,19 @@ pub fn receiver(b: &Batch, site: &Beacon) {
     let (cos, sin) = (js::cos(roll), js::sin(roll));
     let part = |key: Mat, along: f64, across: f64, y: f64, width: f64, height: f64, length: f64, col: u32| {
         let x = shift + across;
-        b.box_r(key, d + along, axis + x * cos - y * sin, y * cos + x * sin, width, height, length, col, 0., 0., roll);
+        b.box_r(
+            key,
+            d + along,
+            axis + x * cos - y * sin,
+            y * cos + x * sin,
+            width,
+            height,
+            length,
+            col,
+            0.,
+            0.,
+            roll,
+        );
     };
     part(Mat::RUBBER, 0., 0., -0.112, w + 0.045, 0.044, l + 0.035, 0x282d32);
     part(Mat::PAINT, 0., 0., -0.064, w, 0.059, l, tint);
@@ -300,7 +392,14 @@ pub fn receiver(b: &Batch, site: &Beacon) {
         let start = point(l * 0.46, shift, -0.086);
         let bend = point(l * 0.5 + 0.227, shift, -0.129);
         b.rod(Mat::RUBBER, start, bend, 0.017, 0x27272b, 0.);
-        b.rod(Mat::RUBBER, bend, point(l * 0.5 + 0.286, if guard { 0.424 } else { 0.552 } * right, -0.161), 0.017, 0x383a3e, 0.);
+        b.rod(
+            Mat::RUBBER,
+            bend,
+            point(l * 0.5 + 0.286, if guard { 0.424 } else { 0.552 } * right, -0.161),
+            0.017,
+            0x383a3e,
+            0.,
+        );
     }
 }
 
@@ -403,7 +502,11 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
                 }
             }
             WaysideSite::Marker(m) => {
-                let margin = if matches!(m.kind, MarkerKind::Metres { .. }) { 0.124 } else { 0.345 };
+                let margin = if matches!(m.kind, MarkerKind::Metres { .. }) {
+                    0.124
+                } else {
+                    0.345
+                };
                 if let Some(x) = post_position(c, d, false, margin, 2.12, false) {
                     marker(b, m, x);
                 }
@@ -412,4 +515,95 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
         }
     }
     (!cluster.heads.is_empty()).then_some(cluster)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{check, course, model, Value};
+    use crate::scene::signal_traffic::Estimates;
+
+    #[test]
+    fn chunks_and_lamps_equal_the_web() {
+        let kit = Surfaces::open();
+        check("scene/wayside", |_, input| {
+            let c = course(input);
+            let chunk = |row: &Value| {
+                let b = Batch::new(&c, &kit, "");
+                let lamps = wayside(&b, row["a"].num(), row["z"].num());
+                let built = b.finish();
+                let mut colours = vec![];
+                if let Some(mut lamps) = lamps {
+                    lamps.attach(&built);
+                    let estimates = Estimates::default();
+                    for position in row["positions"].nums() {
+                        let last = input["last"].num() as usize;
+                        lamps.update(&SignalState {
+                            course: &c,
+                            service: None,
+                            service_time: 0.,
+                            position,
+                            last,
+                            current: 0,
+                            stopped: false,
+                            closed: false,
+                            departure_time: None,
+                            estimates: &estimates,
+                        });
+                        colours.push(Value::F32(lamps.instances.iter().flat_map(|i| i.color).collect()));
+                    }
+                }
+                Value::object([("group", model(&built, &kit)), ("colours", Value::List(colours))])
+            };
+            let chunks = input["chunks"].list().iter().map(chunk).collect();
+            let mut posts: Vec<Value> = vec![];
+            let mut d = 0.;
+            while d < c.length {
+                for (reverse, adjacent) in [(false, false), (false, true), (true, false), (true, true)] {
+                    posts.push(post_position(&c, d, reverse, 0.231, 2.74, adjacent).into());
+                }
+                d += c.length / 150.;
+            }
+            Value::object([("chunks", Value::List(chunks)), ("posts", Value::List(posts))])
+        });
+    }
+
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_a_chunk() {
+        let web = crate::oracle::web("scene/wayside");
+        let kit = Surfaces::open();
+        for route in ["K1+", "K2+", "K9+"] {
+            let c = course(&web[route]["input"]);
+            let start = std::time::Instant::now();
+            let plan = WaysidePlan::of(&c);
+            let planned = start.elapsed().as_secs_f64() * 1000.;
+            // Round 0 also paints the faces.
+            for round in 0..2 {
+                let mut times = vec![];
+                let mut a = 0.;
+                while a < c.length {
+                    let start = std::time::Instant::now();
+                    let b = Batch::new(&c, &kit, "");
+                    let lamps = wayside(&b, a, a + 60.);
+                    let model = b.finish();
+                    if let Some(mut l) = lamps {
+                        l.attach(&model);
+                    }
+                    times.push(start.elapsed().as_secs_f64() * 1000.);
+                    a += 60.;
+                }
+                times.sort_by(f64::total_cmp);
+                let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
+                println!(
+                    "{route} round {round}: plan {planned:.2} ms for {} sites, chunk median {:.3} p95 {:.3} max {:.3} ms",
+                    plan.sites.len(),
+                    at(0.5),
+                    at(0.95),
+                    at(1.)
+                );
+            }
+        }
+    }
 }
