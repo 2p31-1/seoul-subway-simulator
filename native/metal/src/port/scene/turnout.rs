@@ -1,7 +1,8 @@
 //! `src/scene/turnout.ts`.
-use super::geometry::{Batch, Sweep, P};
+use super::geometry::{Batch, P, Sweep};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::material::Mat;
 
 // Projected platform outlines (OSM 627907293/4, 628199122/5 and
 // 628199084/7) relative to each formation centre. The 5 m clearance
@@ -37,11 +38,7 @@ pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
 // Yeoju's two trains stop at opposite ends of one island. Its stairs
 // and covered access stay in the middle when the direction changes.
 pub fn platform_access(c: &Course, st: &Platform) -> f64 {
-    if c.line.code == "Kh" && st.stop.code == "K420" {
-        (platform_end(c, st, -1.) + platform_end(c, st, 1.)) / 2.
-    } else {
-        st.d
-    }
+    if c.line.code == "Kh" && st.stop.code == "K420" { (platform_end(c, st, -1.) + platform_end(c, st, 1.)) / 2. } else { st.d }
 }
 
 pub const HEAD_WIDTH: f64 = 0.067;
@@ -118,34 +115,34 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
     // The tongue gradually thickens towards the heel. The switch machine
     // and throw rods sit outside/below the two running surfaces.
     let outside = main(toe) - s * (half + 0.84);
-    b.box_("cement", toe, outside, -0.254, 0.71, 0.19, 1.38, 0x837e75);
-    b.box_("grime", toe, outside, -0.108, 0.604, 0.18, 1.15, 0x46433c);
-    b.box_("steel", toe, outside, 0.011, 0.61, 0.075, 1.18, 0x787774);
+    b.box_(Mat::CEMENT, toe, outside, -0.254, 0.71, 0.19, 1.38, 0x837e75);
+    b.box_(Mat::GRIME, toe, outside, -0.108, 0.604, 0.18, 1.15, 0x46433c);
+    b.box_(Mat::STEEL, toe, outside, 0.011, 0.61, 0.075, 1.18, 0x787774);
     for shift in [-0.47, -0.36, 0.36, 0.47] {
-        b.box_("rubber", toe + shift, outside, 0.053, 0.585, 0.023, 0.034, 0x312e29);
+        b.box_(Mat::RUBBER, toe + shift, outside, 0.053, 0.585, 0.023, 0.034, 0x312e29);
     }
     for u in [-0.16, 0.16] {
         let d = toe + u;
         let x = main(d);
-        b.box_("steel", d, x - s * 0.38, -0.102, 2. * half + 0.83, 0.043, 0.045, 0x6c665f);
+        b.box_(Mat::STEEL, d, x - s * 0.38, -0.102, 2. * half + 0.83, 0.043, 0.045, 0x6c665f);
         for k in [-1., 1.] {
-            b.box_("grime", d, x + k * half, -0.131, 0.21, 0.045, 0.128, 0x52483e);
+            b.box_(Mat::GRIME, d, x + k * half, -0.131, 0.21, 0.045, 0.128, 0x52483e);
         }
     }
     for i in 0..13 {
         let i = i as f64;
         let d = toe + dir * (i + 0.5) * 0.56;
         let x = main(d) + s * (half - 0.136 - i * 0.008);
-        b.box_("grime", d, x, h(d, x - main(d)) - 0.072, 0.013 + i * 0.0043, 0.14, 0.568, 0x745944);
-        b.box_("steel", d, x, h(d, x - main(d)) - 0.008, 0.012 + i * 0.004, 0.016, 0.568, 0xababa6);
+        b.box_(Mat::GRIME, d, x, h(d, x - main(d)) - 0.072, 0.013 + i * 0.0043, 0.14, 0.568, 0x745944);
+        b.box_(Mat::STEEL, d, x, h(d, x - main(d)) - 0.008, 0.012 + i * 0.004, 0.016, 0.568, 0xababa6);
     }
     let centre = main(crossing) + s * half;
-    b.box_("grime", crossing, centre, -0.154, 0.56, 0.037, 4.8, 0x4c3c32);
+    b.box_(Mat::GRIME, crossing, centre, -0.154, 0.56, 0.037, 4.8, 0x4c3c32);
     for side in [-1., 1.] {
         let route = if side == -1. { main } else { branch };
         let shift = |d: f64| route(d) + side * s * (half - 0.125 - 0.087 * js::max(0., (d - crossing).abs() - 2.38));
         b.sweep_with(
-            "grime",
+            Mat::GRIME,
             crossing - 3.2,
             crossing + 3.2,
             &[P(-0.055, -0.157), P(-0.031, -0.038), P(0.031, -0.038), P(0.055, -0.157)],
@@ -155,7 +152,7 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
             Sweep { shift: Some(&shift), banked: true, ..Sweep::default() },
         );
         b.sweep_with(
-            "steel",
+            Mat::STEEL,
             crossing - 3.2,
             crossing + 3.2,
             &[P(-0.032, -0.038), P(-0.032, -0.018), P(0.032, -0.018), P(0.032, -0.038)],
@@ -166,7 +163,7 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
         );
         for j in -3..=3 {
             let d = crossing + j as f64 * 0.625;
-            b.box_("steel", d, shift(d), -0.131, 0.247, 0.025, 0.189, 0x634c39);
+            b.box_(Mat::STEEL, d, shift(d), -0.131, 0.247, 0.025, 0.189, 0x634c39);
         }
     }
 }

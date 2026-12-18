@@ -5,25 +5,34 @@ use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::seoul_facades::tree;
 use super::turnout::Axis;
 use crate::course::Course;
+use crate::geom::*;
 use crate::js;
-use crate::seoul::noise::{DANGSAN_LENGTH, NoiseRun, Run, Section, centre, dangsan, noise_runs, sections};
-use crate::three::*;
-use std::rc::Rc;
+use crate::material::{Mat, Material, mat};
+use crate::model::{Draw, Model, Range, Shape};
+use crate::seoul::noise::{ABSORBER, ACRYLIC, DANGSAN_LENGTH, NoiseRun, Run, SECTIONS, Section, centre, dangsan, noise_runs};
+use crate::texture::{Filter, Format, Texture};
+use std::sync::{Arc, LazyLock, RwLock};
+
+const BLADE: Mat = mat("blade");
+/// The foliage of seoul-facades.ts, there once its picture is loaded.
+pub(super) const FOLIAGE: Mat = mat("Seoul foliage");
 
 // Track batches can be built before the closest road tile is visible.
 /// The parts of `SeoulLand` the track asks, as far as they are known.
 pub struct VergeLand {
-    pub planting_clear: Box<dyn Fn(f64, f64, f64) -> bool>,
-    pub ground: Option<Box<dyn Fn(f64, f64) -> f64>>,
-    pub rail_pier_clear: Option<Box<dyn Fn(f64, f64, f64) -> bool>>,
+    pub planting_clear: Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>,
+    pub ground: Option<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
+    pub rail_pier_clear: Option<Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>>,
 }
+#[derive(Default)]
+struct Slot(RwLock<Option<Arc<VergeLand>>>);
 /// `vergeLand.get(c)`.
-pub fn verge_land(c: &Course) -> Option<Rc<VergeLand>> {
-    c.memo.peek()
+pub fn verge_land(c: &Course) -> Option<Arc<VergeLand>> {
+    c.memo.get(Slot::default).0.read().unwrap().clone()
 }
 /// `vergeLand.set(c, land)`.
 pub fn set_verge_land(c: &Course, land: VergeLand) {
-    c.memo.set(land);
+    *c.memo.get(Slot::default).0.write().unwrap() = Some(Arc::new(land));
 }
 
 // Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
@@ -166,20 +175,20 @@ pub fn dangsan_wall(b: &Batch, a: f64, z: f64, side: f64, axis: Axis) -> bool {
         for j in 0..rows as usize {
             let j = j as f64;
             let (t, s, v) = (j / rows, (j + 0.06) / rows, (j + 1.) / rows);
-            b.quad("steel", point(lo, t), point(hi, t), point(hi, s), point(lo, s), 0x586360, 1.);
-            b.quad("paint", point(lo, s), point(hi, s), point(hi, v), point(lo, v), if north { 0x677681 } else { 0xbec6bf }, 1.);
+            b.quad(Mat::STEEL, point(lo, t), point(hi, t), point(hi, s), point(lo, s), 0x586360, 1.);
+            b.quad(Mat::PAINT, point(lo, s), point(hi, s), point(hi, v), point(lo, v), if north { 0x677681 } else { 0xbec6bf }, 1.);
         }
-        b.quad("steel", offset(lo, 1., -0.08), offset(hi, 1., -0.08), offset(hi, 1., 0.08), offset(lo, 1., 0.08), 0x798482, 1.);
+        b.quad(Mat::STEEL, offset(lo, 1., -0.08), offset(hi, 1., -0.08), offset(hi, 1., 0.08), offset(lo, 1., 0.08), 0x798482, 1.);
         if lo == i {
             for [t, v] in [[0., 0.8], [0.8, 0.9], [0.9, 1.]] {
-                b.rod("steel", point(i, t), point(i, v), 0.07, 0x657572, 0.16);
+                b.rod(Mat::STEEL, point(i, t), point(i, v), 0.07, 0x657572, 0.16);
             }
             if js::truthy(tie) {
                 let d = start + 5. * c.dir * i;
                 let x = axis(d) + side * (2.57 - bend);
-                b.box_("steel", d, x, (tie + top) / 2., 0.16, tie - top, 0.14, 0x788282);
+                b.box_(Mat::STEEL, d, x, (tie + top) / 2., 0.16, tie - top, 0.14, 0x788282);
                 if side > 0. {
-                    b.box_("steel", d, axis(d) / 2., tie + 0.08, axis(d) + 2. * (2.65 - bend), 0.16, 0.18, 0x788282);
+                    b.box_(Mat::STEEL, d, axis(d) / 2., tie + 0.08, axis(d) + 2. * (2.65 - bend), 0.16, 0.18, 0x788282);
                 }
             }
         }
@@ -215,33 +224,25 @@ pub fn acoustic_texels() -> Vec<u8> {
     }
     texels
 }
-fn acoustic_panel(b: &Batch) -> &'static str {
-    if b.kit.has("absorber") {
-        return "absorber";
+fn acoustic_panel(b: &Batch) -> Mat {
+    if b.kit.has(ABSORBER) {
+        return ABSORBER;
     }
-    let texels = acoustic_texels();
-    let map = b.kit.keep(DataTexture(texels, PANEL_SIZE, PANEL_SIZE, Format::Rgba, PixelType::UnsignedByte));
-    map.repeat_wrapping().edit(|t| {
-        t.generate_mipmaps = true;
-        t.min_filter = Filter::LinearMipmapLinear;
-        t.mag_filter = Filter::Linear;
-        t.anisotropy = 4.;
-    });
-    map.needs_update();
-    let m = MeshStandardMaterial(|m| {
-        m.map = Some(map);
-        m.roughness = 0.79;
-        m.metalness = 0.13;
-    });
-    b.kit.set("absorber", m);
+    let map = Texture {
+        mipmaps: true,
+        min: Filter::LinearMipLinear,
+        mag: Filter::Linear,
+        anisotropy: 4.,
+        ..Texture::pixels(acoustic_texels(), PANEL_SIZE as u32, PANEL_SIZE as u32, Format::Rgba8).repeating()
+    };
+    b.kit.set("absorber", Material { map: Some(Arc::new(map)), roughness: 0.79, metalness: 0.13, ..Material::standard() });
     weather_absorber(&b.kit);
-    "absorber"
+    ABSORBER
 }
 
 fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
     let Barrier { a, z, style, .. } = *run;
-    let all = sections();
-    let Section { strips, ribs, cast, top, knee, foot, bend, pitch, post, setback } = &all.iter().find(|s| s.0 == style).unwrap().1;
+    let Section { strips, ribs, cast, top, knee, foot, bend, pitch, post, setback } = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
     let (top, knee, foot, bend, pitch, post, setback) = (*top, *knee, *foot, *bend, *pitch, *post, *setback);
     let c = &*b.course;
     let dir = c.dir;
@@ -249,7 +250,7 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
     let x = |d: f64| side * (js::max(side * axis(d), outer_rail(c, d, side)) + setback);
     let base = if outer_rail(c, (a + z) / 2., side) > 6. { -12. } else { -1.58 };
     b.sweep_with(
-        "cement",
+        Mat::CEMENT,
         a,
         z,
         &[P3(-0.17, base, 0.28), P3(-0.17, -0.48, 0.52), P3(-0.17, foot, 0.72), P(0.17, foot), P3(0.17, -0.48, 0.52), P3(0.17, base, 0.28)],
@@ -260,7 +261,7 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
     );
     // Carry the plinth back to the viaduct slab, outside the OCS feet.
     let slab = [P(-side * (setback - 2.6), -0.51), P(-side * 0.17, -0.51)];
-    b.sweep_with("cement", a, z, &slab, 0x96948b, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
+    b.sweep_with(Mat::CEMENT, a, z, &slab, 0x96948b, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
     // Align panel joints to the wall, not the 60 m streaming boundaries.
     let joints = |pitch: f64, draw: &dyn Fn(f64)| {
         let count = ((run.last - run.first) / pitch).ceil();
@@ -280,17 +281,13 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
     let patina = |d: f64, _x: f64, y: f64| 0.91 + 0.06 * js::cos(d * 0.73) + 0.03 * js::cos(d * 2.7) - 0.29 * js::exp(-y * 1.8);
     for strip in strips {
         let key = strip.material;
-        if key == "acrylic" && !b.kit.has(key) {
-            let m = MeshStandardMaterial(|m| {
-                m.opacity = 0.37;
-                m.transparent = true;
-                m.roughness = 0.19;
-                m.metalness = 0.21;
-                m.depth_write = false;
-            });
-            b.kit.set(key, m);
+        if key == ACRYLIC && !b.kit.has(key) {
+            b.kit.set(
+                "acrylic",
+                Material { opacity: 0.37, transparent: true, roughness: 0.19, metalness: 0.21, depth_write: false, ..Material::standard() },
+            );
         }
-        let panel = key == "absorber";
+        let panel = key == ABSORBER;
         let points: Vec<ProfilePoint> = strip.points.iter().map(|[u, y, k]| [side * u, *y, *k]).collect();
         b.sweep_with(
             if panel { acoustic_panel(b) } else { key },
@@ -309,7 +306,7 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
                 let low = x(d) + side * (u - 0.036);
                 let high = x(d) + side * (v - 0.036);
                 b.quad(
-                    "steel",
+                    Mat::STEEL,
                     b.coord(d, low, *y),
                     b.coord(d + 0.028, low, *y),
                     b.coord(d + 0.028, high, *h),
@@ -322,23 +319,23 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
     }
     joints(pitch, &|d| {
         if *cast {
-            return b.box_("base", d, x(d), 1.18, 0.316, 1.87, 0.029, 0x767778);
+            return b.box_(Mat::BASE, d, x(d), 1.18, 0.316, 1.87, 0.029, 0x767778);
         }
         let mid = (knee + foot) / 2.;
-        b.box_("base", d, x(d), mid, 0.16, knee - foot, 0.103, post);
+        b.box_(Mat::BASE, d, x(d), mid, 0.16, knee - foot, 0.103, post);
         for s in [-1., 1.] {
-            b.box_("steel", d, x(d) + s * 0.087, mid, 0.025, knee - foot, 0.153, post);
+            b.box_(Mat::STEEL, d, x(d) + s * 0.087, mid, 0.025, knee - foot, 0.153, post);
         }
-        b.box_("steel", d, x(d), foot + 0.04, 0.255, 0.09, 0.26, 0x605e57);
+        b.box_(Mat::STEEL, d, x(d), foot + 0.04, 0.255, 0.09, 0.26, 0x605e57);
         if js::truthy(bend) {
             let lean = side * js::atan2(bend, top - knee);
             let height = js::hypot(&[bend, top - knee]);
-            b.box_r("steel", d, x(d) - side * bend / 2., (knee + top) / 2., 0.185, height, 0.14, post, 0., 0., lean);
+            b.box_r(Mat::STEEL, d, x(d) - side * bend / 2., (knee + top) / 2., 0.185, height, 0.14, post, 0., 0., lean);
         }
     });
 }
 
-fn blades() -> BufferGeometry {
+fn blades() -> Geometry {
     let rng = random(943.);
     let mut xyz: Vec<f64> = vec![];
     let mut colors: Vec<f64> = vec![];
@@ -362,40 +359,28 @@ fn blades() -> BufferGeometry {
             colors.extend([tone * f, tone * f, tone * f * 0.84]);
         }
     }
-    let g = BufferGeometry::new();
-    g.set_attribute("position", Float32BufferAttribute(&xyz, 3));
-    g.set_attribute("color", Float32BufferAttribute(&colors, 3));
-    g.compute_vertex_normals()
+    Geometry::from_lists(&[], &xyz, None, None, Some(&colors)).compute_vertex_normals().bound()
 }
-thread_local!(static TUFT: BufferGeometry = blades());
+static TUFT: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(blades()));
 
 // A tuft only spans a few pixels at distance. Cull the whole instanced
 // group per streamed section without throwing away the shared geometry.
-pub fn trim_grass(b: &Batch) {
-    let tuft = TUFT.with(Clone::clone);
-    let children = b.group.children().clone();
-    for mesh in children {
-        let Some(instances) = mesh.try_instances().filter(|_| mesh.geometry().is(&tuft)) else { continue };
-        let lod = LOD();
-        lod.position.set(instances.bounding_sphere.get().unwrap().center);
-        mesh.position.set(*lod.position.get().negate());
-        mesh.cast_shadow.set(false);
-        lod.add_level(&mesh, 0., 0.);
-        lod.add_level(&Group(), 115., 0.1);
-        b.group.add(&lod);
+pub fn trim_grass(model: &mut Model) {
+    let grass = |d: &Draw| matches!(&d.shape, Shape::Standard(g) if Arc::ptr_eq(g, &TUFT));
+    // The web adds them again at the end of the group.
+    model.draws.sort_by_key(grass);
+    for draw in model.draws.iter_mut().filter(|d| grass(d)) {
+        draw.cast_shadow = false;
+        draw.range = draw.sphere.map(|s| Range { center: s.center, near: 0., far: 115., hysteresis: 0.1 });
     }
 }
 pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random) {
-    if !b.kit.has("blade") {
-        let m = MeshStandardMaterial(|m| {
-            m.vertex_colors = true;
-            m.roughness = 1.;
-        });
-        b.kit.set("blade", m);
+    if !b.kit.has(BLADE) {
+        b.kit.set("blade", Material { vertex_colors: true, roughness: 1., ..Material::standard() });
     }
     let width = 0.2 + height * 0.81;
     let shade = tint(if rng.next() < 0.21 { 0xad9054 } else { 0x73813b }, 0.62 + 0.49 * rng.next());
-    TUFT.with(|tuft| b.place_r(tuft, "blade", d, x, y - 0.025, width, height, width, shade, rng.next() * 6., 0., 0.));
+    b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, rng.next() * 6., 0., 0.);
 }
 
 /// `verge(b, a, z, side, axis, deck = false)`.
@@ -431,7 +416,7 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
     let bank = side * c.layout_sign((a + z) / 2.) * c.dir;
     let start = js::min((a - origin) * c.dir, (z - origin) * c.dir);
     let finish = start + z - a;
-    if b.kit.has("Seoul foliage") {
+    if b.kit.has(FOLIAGE) {
         let mut slot = (start / 2.1).floor();
         while slot * 2.1 < finish {
             let i = slot;

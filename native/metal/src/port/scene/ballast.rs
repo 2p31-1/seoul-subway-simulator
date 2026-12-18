@@ -1,10 +1,13 @@
 //! `src/scene/ballast.ts`.
 use super::geometry::{Batch, P3, PI, ProfilePoint, Sweep, random, tint};
-use super::materials::Surfaces;
 use super::turnout::{Axis, rail_centre};
 use crate::course::Course;
+use crate::geom::*;
 use crate::js;
-use crate::three::*;
+use crate::material::{Mat, Material, Program, Surfaces, mat};
+use crate::model::{Draw, Instance, Model, Range};
+use crate::texture::{Filter, Format, Texture};
+use std::sync::{Arc, LazyLock};
 
 // A common PC sleeper and spring clip, based on the Korea National Railway
 // track materials gallery (https://www.kr.or.kr/sub/info.do?m=05040301).
@@ -38,51 +41,46 @@ fn pale_stone(c: &Course, d: f64) -> f64 {
     };
     st.map_or(0., |st| 1. - smoothstep((d - st.d) * c.dir, 0., 1800.))
 }
-fn concrete_mould() -> BufferGeometry {
+fn concrete_mould() -> Geometry {
     // Retain box UVs and separate face normals, taper the sides, recess the
     // waist and leave flat seats either side of it for the rail pads.
-    let shape = BoxGeometry(&[1., 1., 1., 8., 1., 1.]);
-    let p = shape.attribute("position");
-    for i in 0..p.count() {
-        if p.get_y(i) < 0. {
+    let mut shape = BoxGeometry(&[1., 1., 1., 8., 1., 1.]);
+    for v in &mut shape.vertices {
+        if v.position[1] < 0. {
             continue;
         }
-        let x = p.get_x(i);
+        let x = v.position[0] as f64;
         let k = js::round(x.abs() * 8.) as usize;
-        p.set_xyz(
-            i,
-            js::sign(x) * [0., 0.12, 0.218, 0.402, 0.497][k],
+        v.position = [
+            (js::sign(x) * [0., 0.12, 0.218, 0.402, 0.497][k]) as f32,
             [0.32, 0.32, 0.5, 0.5, 0.4][k],
-            p.get_z(i) * if k < 2 { 0.72 } else { 0.86 },
-        );
+            (v.position[2] as f64 * if k < 2 { 0.72 } else { 0.86 }) as f32,
+        ];
     }
-    shape.compute_vertex_normals()
+    shape.compute_vertex_normals().bound()
 }
 // Cast-in cylindrical shoulder. The middle leg runs down the barrel, the
 // heel seats on the concrete and the toe bears on a pale insulating block.
-fn clip_seat() -> BufferGeometry {
-    let shoulder = BoxGeometry(&[1., 1., 1., 4., 1., 1.]);
-    let points = shoulder.attribute("position");
-    for i in 0..points.count() {
-        if points.get_y(i) > 0. {
-            let x = points.get_x(i);
-            points.set_y(i, 0.5 - 1.55 * (x * x));
+fn clip_seat() -> Geometry {
+    let mut shoulder = BoxGeometry(&[1., 1., 1., 4., 1., 1.]);
+    for v in &mut shoulder.vertices {
+        if v.position[1] > 0. {
+            let x = v.position[0] as f64;
+            v.position[1] = (0.5 - 1.55 * (x * x)) as f32;
         }
     }
-    shoulder.compute_vertex_normals();
-    shoulder.scale(0.051, 0.05, 0.071).translate(0.102, -0.136, 0.);
+    let shoulder = shoulder.compute_vertex_normals().scale(0.051, 0.05, 0.071).translate(0.102, -0.136, 0.);
     let toe = BoxGeometry(&[0.041, 0.015, 0.104]).translate(0.058, -0.124, 0.);
-    let assembly = merge_geometries(&[shoulder, toe]).unwrap();
-    let color = BufferAttribute::new(vec![0f32; assembly.attribute("position").count() * 3], 3);
-    let iron = Color::of(0x654331);
-    let insulator = Color::of(0xd4c499);
-    for i in 0..color.count() {
-        let c = if i < points.count() { iron } else { insulator };
-        color.set_xyz(i, c.r, c.g, c.b);
+    let count = shoulder.vertices.len();
+    let mut assembly = merge_geometries(&[shoulder, toe]);
+    let (iron, insulator) = (color(0x654331), color(0xd4c499));
+    for (i, v) in assembly.vertices.iter_mut().enumerate() {
+        *v = v.with_color(if i < count { iron } else { insulator }.to_array());
     }
-    assembly.set_attribute("color", color)
+    assembly.has.color = true;
+    assembly.bound()
 }
-fn spring(segments: usize, radial: usize) -> BufferGeometry {
+fn spring(segments: usize, radial: usize) -> Geometry {
     let points = [
         [0.102, -0.131, -0.041],
         [0.102, -0.131, 0.043],
@@ -96,19 +94,30 @@ fn spring(segments: usize, radial: usize) -> BufferGeometry {
         [0.054, -0.108, 0.028],
     ];
     let path = CatmullRomCurve3::new(points.map(|[x, y, z]| v3(x, y, z)).to_vec());
-    TubeGeometry(&path, segments, 0.010, radial, false)
+    TubeGeometry(&path, segments, 0.010, radial, false).bound()
 }
-thread_local! {
-    static CONCRETE_TIE: BufferGeometry = concrete_mould();
-    static FLAT_BEARER: BufferGeometry = BoxGeometry(&[]);
-    static SEAT: BufferGeometry = clip_seat();
-    static SPRING: BufferGeometry = spring(16, 5);
-    static DISTANT_SPRING: BufferGeometry = spring(8, 3);
-    static STONE: BufferGeometry = OctahedronGeometry(1., 0);
-    static CRUSHED: BufferGeometry = IcosahedronGeometry(1., 0);
+/// Shapes shared by every stretch of track.
+struct Shapes {
+    tie: Arc<Geometry>,
+    bearer: Arc<Geometry>,
+    seat: Arc<Geometry>,
+    spring: Arc<Geometry>,
+    distant_spring: Arc<Geometry>,
+    stone: Arc<Geometry>,
+    crushed: Arc<Geometry>,
 }
-pub fn concrete_tie() -> BufferGeometry {
-    CONCRETE_TIE.with(Clone::clone)
+static SHAPES: LazyLock<Shapes> = LazyLock::new(|| Shapes {
+    tie: Arc::new(concrete_mould()),
+    bearer: Arc::new(BoxGeometry(&[]).bound()),
+    seat: Arc::new(clip_seat()),
+    spring: Arc::new(spring(16, 5)),
+    distant_spring: Arc::new(spring(8, 3)),
+    stone: Arc::new(OctahedronGeometry(1., 0).bound()),
+    crushed: Arc::new(IcosahedronGeometry(1., 0).bound()),
+});
+/// `concreteTie`.
+pub fn concrete_tie() -> &'static Arc<Geometry> {
+    &SHAPES.tie
 }
 
 pub fn line_one_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64) {
@@ -118,10 +127,10 @@ pub fn line_one_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64) {
     let concrete = tint(0x978f83, 0.72 + 0.26 * seed.next() + 0.074 * js::cos(d * 0.34) + 0.17 * pale_stone(&b.course, d));
     let flip = seed.next() < 0.5;
     // A single flat bearer spans both roads while a turnout opens.
-    let shape = if js::truthy(extra) { FLAT_BEARER.with(Clone::clone) } else { concrete_tie() };
+    let shape = if js::truthy(extra) { &SHAPES.bearer } else { concrete_tie() };
     b.place_r(
-        &shape,
-        "sleeper",
+        shape,
+        Mat::SLEEPER,
         d,
         x + extra * 0.5 * cos + 0.251 * sin,
         extra * 0.5 * sin - 0.251 * cos,
@@ -136,26 +145,21 @@ pub fn line_one_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64) {
     for side in [-1., 1.] {
         let centre = side * g;
         let (u, v) = (x + centre * cos + 0.155 * sin, centre * sin - 0.155 * cos);
-        b.box_r("rubber", d, u, v, 0.169, 0.012, 0.193, 0x382e26, 0., 0., roll);
+        b.box_r(Mat::RUBBER, d, u, v, 0.169, 0.012, 0.193, 0x382e26, 0., 0., roll);
     }
 }
 
 // The thin loops disappear into the cast shoulders at a distance. Keep
 // them in the same near-field LOD as the loose stones, out of shadow maps.
-fn spring_clips(b: &Batch, a: f64, z: f64, axis: Axis, layer: &Object3D, player: bool) {
+fn spring_clips(b: &Batch, a: f64, z: f64, axis: Axis, layer: &mut Layer, player: bool) {
     let start = (a / TIE_PITCH).ceil() as i64;
     let end = ((z - 1e-5) / TIE_PITCH).ceil() as i64;
     if end <= start {
         return;
     }
     let g = rail_centre(b.course.line.train.gauge);
-    let part = Object3D();
-    let shape = if player { SPRING.with(Clone::clone) } else { DISTANT_SPRING.with(Clone::clone) };
-    let clips = InstancedMesh(&shape, &b.kit.material("base"), (end - start) as usize * 4);
-    let seats = InstancedMesh(&SEAT.with(Clone::clone), &b.kit.vertex_material("base"), clips.instances().count.get());
-    // Both meshes share one buffer of matrices.
-    *seats.instances().matrix.borrow_mut() = clips.instances().matrix.borrow().clone();
-    let mut n = 0;
+    let room = (end - start) as usize * 4;
+    let (mut clips, mut seats) = (Vec::with_capacity(room), Vec::with_capacity(room));
     for i in start..end {
         let d = i as f64 * TIE_PITCH;
         let p = b.frame(d);
@@ -165,28 +169,43 @@ fn spring_clips(b: &Batch, a: f64, z: f64, axis: Axis, layer: &Object3D, player:
         if !player && position.abs() < 2.47 {
             continue;
         }
+        let green_share = 0.15 + 0.49 * pale_stone(&b.course, d);
+        // A half turn about the banked normal mirrors the opposite clip.
+        let turns = [-1., 1.].map(|clip| {
+            let yaw = p.yaw + if clip > 0. { 0. } else { PI };
+            *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, clip * p.roll, Order::YXZ))
+        });
         for centre in [-g, g] {
-            let at = *b.coord(d, position + centre * js::cos(p.roll), centre * sign * js::sin(p.roll)).sub(layer.position.get());
-            part.position.set(at);
-            for clip in [-1., 1.] {
-                // A half turn about the banked normal mirrors the opposite clip.
-                part.set_rotation_order(0., p.yaw + if clip > 0. { 0. } else { PI }, clip * p.roll, Order::YXZ);
-                part.update_matrix();
-                clips.set_matrix_at(n, &part.matrix.get());
-                let green = seed.next() < 0.15 + 0.49 * pale_stone(&b.course, d);
-                seats.set_color_at(n, tint(0xffffff, 0.44 + seed.next() * 0.38));
-                clips.set_color_at(n, tint(if green { 0x385341 } else { 0x674533 }, 0.61 + seed.next() * 0.51));
-                n += 1;
+            let at = *b.coord(d, position + centre * js::cos(p.roll), centre * sign * js::sin(p.roll)).sub(layer.center);
+            for turn in turns {
+                let m = *Matrix4::new().compose(at, turn, v3(1., 1., 1.));
+                let green = seed.next() < green_share;
+                seats.push(Instance::new(&m, tint(0xffffff, 0.44 + seed.next() * 0.38).to_array()));
+                let iron = tint(if green { 0x385341 } else { 0x674533 }, 0.61 + seed.next() * 0.51);
+                clips.push(Instance::new(&m, iron.to_array()));
             }
         }
     }
-    clips.instances().count.set(n);
-    seats.instances().count.set(n);
-    clips.receive_shadow.set(true);
-    seats.receive_shadow.set(true);
-    clips.add(&seats);
-    let near = layer.lod().levels.borrow()[0].object.clone();
-    near.add(&clips);
+    layer.add(if player { &SHAPES.spring } else { &SHAPES.distant_spring }, clips, false);
+    layer.add(&SHAPES.seat, seats, true);
+}
+/// Small parts placed relative to a centre and drawn only near it.
+struct Layer {
+    center: Vector3,
+    far: f64,
+    model: Model,
+}
+impl Layer {
+    fn new(center: Vector3, far: f64) -> Self {
+        let mut model = Model::default();
+        model.node(0, *Matrix4::new().make_translation(center.x, center.y, center.z));
+        Self { center, far, model }
+    }
+    fn add(&mut self, shape: &Arc<Geometry>, instances: Vec<Instance>, vertex_colors: bool) {
+        let range = Range { center: self.center, near: 0., far: self.far, hysteresis: 0.1 };
+        let draw = Draw::instanced(shape, Mat::BASE, instances);
+        self.model.push(Draw { node: 1, vertex_colors, receive_shadow: true, range: Some(range), ..draw });
+    }
 }
 
 /// Edge of the square `ballast_texels` in pixels.
@@ -256,33 +275,25 @@ pub fn ballast_texels() -> [Vec<u8>; 2] {
     }
     [pixels, normals]
 }
-pub fn ballast(kit: &Surfaces) -> &'static str {
-    let key = "ballast";
-    if kit.has(key) {
-        return key;
-    }
-    let [pixels, normals] = ballast_texels();
-    let texture = |bytes: Vec<u8>| {
-        let t = kit.keep(DataTexture(bytes, BALLAST_SIZE, BALLAST_SIZE, Format::Rgba, PixelType::UnsignedByte));
-        t.repeat_wrapping().edit(|t| {
-            t.min_filter = Filter::LinearMipmapLinear;
-            t.mag_filter = Filter::Linear;
-            t.generate_mipmaps = true;
-            t.anisotropy = 8.;
+const BALLAST: Mat = mat("ballast");
+pub fn ballast(kit: &Surfaces) -> Mat {
+    if !kit.has(BALLAST) {
+        let [map, normal_map] = ballast_texels().map(|bytes| Texture {
+            min: Filter::LinearMipLinear,
+            mag: Filter::Linear,
+            mipmaps: true,
+            anisotropy: 8.,
+            ..Texture::pixels(bytes, BALLAST_SIZE as u32, BALLAST_SIZE as u32, Format::Rgba8).repeating()
         });
-        t.needs_update();
-        t
-    };
-    let map = texture(pixels);
-    map.edit(|t| t.srgb = true);
-    let normal_map = texture(normals);
-    let m = MeshStandardMaterial(|m| {
-        m.map = Some(map);
-        m.normal_map = Some(normal_map);
-        m.roughness = 0.94;
-    });
-    kit.set(key, m);
-    key
+        let material = Material {
+            map: Some(Arc::new(Texture { srgb: true, ..map })),
+            normal_map: Some(Arc::new(normal_map)),
+            roughness: 0.94,
+            ..Material::standard()
+        };
+        kit.set("ballast", material);
+    }
+    BALLAST
 }
 
 // Main track, in metres. The grain size is independent of the rail batch
@@ -300,97 +311,26 @@ const BED_PROFILE: [ProfilePoint; 19] = [
 // completed exactly 25 texture repeats and 166 sleeper intervals.
 const WEATHER_PERIOD: f64 = 166. * TIE_PITCH;
 const TILE: f64 = WEATHER_PERIOD / 25.;
-fn half() -> f64 {
-    BED_PROFILE[..10].windows(2).fold(0., |n, p| n + js::hypot(&[p[1][0] - p[0][0], p[1][1] - p[0][1]]))
-}
-fn track_stone(kit: &Surfaces) -> &'static str {
-    let key = "track-ballast";
-    if kit.has(key) {
-        return key;
+const TRACK_BALLAST: Mat = mat("track-ballast");
+fn track_stone(kit: &Surfaces) -> Mat {
+    if !kit.has(TRACK_BALLAST) {
+        let texture = |label: &str, anisotropy: f64, srgb: bool| {
+            let file = Texture::file(&format!("materials/gravel_floor_02_{label}.jpg")).repeating();
+            Some(Arc::new(Texture { anisotropy, srgb, ..file }))
+        };
+        let material = Material {
+            map: texture("Diffuse", 8., true),
+            normal_map: texture("nor_gl", 4., false),
+            normal_scale: v2(0.96, 0.96),
+            roughness: 0.94,
+            ..Material::standard()
+        };
+        kit.set("track-ballast", material);
+        // The bed, its stains and the shadows of the sleepers are worked
+        // out in the shader of the copy with vertex colours.
+        kit.edit(TRACK_BALLAST, true, |m| m.program = Some(Program("seoul-ballast")));
     }
-    let texture = |label: &str| {
-        let t = kit.keep(kit.load(&format!("materials/gravel_floor_02_{label}.jpg")));
-        t.repeat_wrapping().edit(|t| t.anisotropy = if label == "Diffuse" { 8. } else { 4. });
-        t
-    };
-    let map = texture("Diffuse");
-    map.edit(|t| t.srgb = true);
-    let normal_map = texture("nor_gl");
-    let m = MeshStandardMaterial(|m| {
-        m.map = Some(map);
-        m.normal_map = Some(normal_map);
-        m.normal_scale = Vector2::new(0.96, 0.96);
-        m.roughness = 0.94;
-    });
-    kit.set(key, m);
-    let material = kit.vertex_material(key);
-    material.set_program_key("seoul-ballast");
-    material.on_before_compile(ballast_shader);
-    key
-}
-fn ballast_shader(shader: &mut Shader) {
-    // Offset both existing maps together in the vertex stage. The physical
-    // coordinates for pad shadows stay independent of the texture warp.
-    let metres = "varying vec2 vBedMetres;\n";
-    shader.vertex_shader = metres.to_string()
-        + &js::replace(
-            &shader.vertex_shader,
-            "#include <uv_vertex>",
-            &format!(
-                "
-      #include <uv_vertex>
-      vBedMetres=uv*{};
-      vec2 drift=.16*sin(position.xz*.19+position.zx*.11)
-        +.08*cos(position.zx*.31-position.xz*.17);
-      vMapUv+=drift;
-      vNormalMapUv+=drift;
-    ",
-                js::string(TILE)
-            ),
-        );
-    let color = format!(
-        "
-      #include <map_fragment>
-      vec2 metre=vBedMetres;
-      float across=abs(metre.x-{half});
-      float grain=sampledDiffuseColor.g;
-      float railDistance=abs(across-.751);
-      float stain=1.-smoothstep(.035,.34,railDistance+.14*(grain-.3));
-      float tie=abs(fract(metre.y/{tie}+.5)-.5)*{tie};
-      float shadow=(1.-smoothstep(.095,.165,tie))*(1.-smoothstep(1.21,1.31,across));
-      float foot=1.-smoothstep(.026,.13,railDistance);
-      vec3 tint=mix(vec3(.99,1.,1.05),vec3(.96,.67,.50),stain);
-      float phase=metre.y*{phase};
-      float weathering=.99+.073*sin(phase*10.+across*2.1)+.057*cos(phase*4.-metre.x*5.);
-      diffuseColor.rgb=(diffuseColor.rgb*.98+.011)*tint*weathering*(1.-.47*shadow)*(1.-.32*foot);
-    ",
-        half = js::to_fixed(half(), 5),
-        tie = js::string(TIE_PITCH),
-        phase = js::string(2. * PI / WEATHER_PERIOD),
-    );
-    let mut text = js::replace(&shader.fragment_shader, "#include <map_fragment>", &color);
-    text = js::replace(
-        &text,
-        "#include <roughnessmap_fragment>",
-        "
-      #include <roughnessmap_fragment>
-      roughnessFactor-=.19*smoothstep(.12,.63,grain);
-    ",
-    );
-    text = js::replace(
-        &text,
-        "#include <normal_fragment_maps>",
-        "
-      // WeatherEffects reduces roughness only on exposed, rain-wet faces
-      // at this hook. Keep dry stone, platform cover and snow unchanged.
-      float dryStone=roughnessFactor;
-      #include <normal_fragment_maps>
-      float sheen=max(dryStone-roughnessFactor,0.)*smoothstep(.10,.44,grain);
-      roughnessFactor=max(.2,roughnessFactor-.31*sheen);
-      normal=normalize(mix(normal,nonPerturbedNormal,.52*sheen));
-    ",
-    );
-    shader.fragment_shader = metres.to_string() + &text;
+    TRACK_BALLAST
 }
 
 fn surface_height(x: f64) -> f64 {
@@ -442,19 +382,9 @@ pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) 
     // Only the number of loose fragments and viewing distance change.
     let dense = player && detail;
     let [count, in_crib, between_rails] = if dense { [24, 14, 8] } else { [9, 5, 3] };
-    let layer = LOD();
-    let rock = Object3D();
-    layer.position.set(b.coord((a + z) / 2., axis((a + z) / 2.), 0.));
-    b.group.add(&layer);
-    let shape = if dense { CRUSHED.with(Clone::clone) } else { STONE.with(Clone::clone) };
-    let chips = InstancedMesh(&shape, &b.kit.material("base"), (end - start) as usize * count);
-    layer.add_level(&chips, 0., 0.);
-    layer.add_level(&Group(), if player { 82. } else { 54. }, 0.1);
-    chips.receive_shadow.set(true);
-    if detail {
-        spring_clips(b, a, z, axis, &layer, player);
-    }
-    let mut index = 0;
+    let center = b.coord((a + z) / 2., axis((a + z) / 2.), 0.);
+    let mut layer = Layer::new(center, if player { 82. } else { 54. });
+    let mut chips = Vec::with_capacity((end - start) as usize * count);
     for i in start..end {
         let seed = random(js::imul(i as i32, 3176891) as f64);
         let centre = i as f64 * TIE_PITCH;
@@ -481,7 +411,7 @@ pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) 
                 0x635e58
             };
             let light = dim * (0.77 + seed.next() * 0.57) * (1. + pale * 0.48);
-            rock.set_rotation(seed.next() * 0.7, seed.next() * PI, seed.next() * 0.8);
+            let turn = Euler::new(seed.next() * 0.7, seed.next() * PI, seed.next() * 0.8);
             if d < a || d >= z {
                 continue;
             }
@@ -492,14 +422,15 @@ pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) 
             let roll = b.frame(d).roll * c.layout_sign(d);
             let (sin, cos) = (js::sin(roll), js::cos(roll));
             let y = surface_height(x.abs()) - radius * 0.23;
-            let at = *b.coord(d, position + x * cos - y * sin, y * cos + x * sin).sub(layer.position.get());
-            rock.position.set(at);
-            rock.set_scale(radius, radius * 0.72, radius * 0.86);
-            rock.update_matrix();
-            chips.set_matrix_at(index, &rock.matrix.get());
-            chips.set_color_at(index, tint(color, light));
-            index += 1;
+            let at = *b.coord(d, position + x * cos - y * sin, y * cos + x * sin).sub(center);
+            let q = *Quaternion::default().set_from_euler(turn);
+            let m = *Matrix4::new().compose(at, q, v3(radius, radius * 0.72, radius * 0.86));
+            chips.push(Instance::new(&m, tint(color, light).to_array()));
         }
     }
-    chips.instances().count.set(index);
+    layer.add(if dense { &SHAPES.crushed } else { &SHAPES.stone }, chips, false);
+    if detail {
+        spring_clips(b, a, z, axis, &mut layer, player);
+    }
+    b.append(layer.model);
 }

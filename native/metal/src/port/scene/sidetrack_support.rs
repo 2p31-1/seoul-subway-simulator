@@ -2,10 +2,12 @@
 use super::geometry::Batch;
 use super::yongsan_tracks::yongsan_tracks;
 use crate::course::Course;
-use crate::js::{self, Num};
+use crate::geom::{BoxGeometry, Geometry, Matrix4};
+use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::three::{BoxGeometry, BufferGeometry, Matrix4};
+use crate::material::Mat;
 use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
 
 /// `land.ground(x, z)`.
 pub type Ground<'a> = &'a dyn Fn(f64, f64) -> f64;
@@ -27,12 +29,13 @@ struct Node {
     y: f64,
     edges: Vec<Edge>,
 }
-type Key = (Num, Num);
+/// Coordinates as bits, with one zero.
+type Key = (u64, u64);
 fn tile_key(x: f64, z: f64) -> String {
     format!("{},{}", js::string(x), js::string(z))
 }
 fn key(x: f64, z: f64) -> Key {
-    (Num(x), Num(z))
+    ((x + 0.).to_bits(), (z + 0.).to_bits())
 }
 /// `for (let i = a; i <= b; i++)`.
 fn each(a: f64, b: f64) -> impl Iterator<Item = f64> {
@@ -186,15 +189,14 @@ impl SidetrackLevels {
 
 const WIDTH: f64 = 4.88;
 const STONE_WIDTH: f64 = 3.85;
-thread_local!(static WALL: BufferGeometry = {
-    let wall = BoxGeometry(&[]);
-    let vertices = wall.attribute("position");
-    for i in 0..vertices.count() {
-        if vertices.get_y(i) > 0. {
-            vertices.set_x(i, vertices.get_x(i) * 4.13 / WIDTH);
+static WALL: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
+    let mut wall = BoxGeometry(&[]);
+    for v in &mut wall.vertices {
+        if v.position[1] > 0. {
+            v.position[0] = (v.position[0] as f64 * 4.13 / WIDTH) as f32;
         }
     }
-    wall.compute_vertex_normals()
+    Arc::new(wall.compute_vertex_normals().bound())
 });
 
 // The cut ground is piecewise linear on 32 m triangles. The largest drop
@@ -253,7 +255,7 @@ pub fn sidetrack_bed(ground: Ground, row: &[f64], y: f64, h: f64) -> Matrix4 {
 
 // One gravel bed on level ground. For deep cuts let a tapered retaining
 // wall take the load under the ballast, including the outside of bends.
-pub fn draw_sidetrack_bed(b: &Batch, paving: &BufferGeometry, ground: Ground, row: &[f64], y: f64, h: f64) {
+pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: Ground, row: &[f64], y: f64, h: f64) {
     let mut bed = sidetrack_bed(ground, row, y, h);
     let mut top = bed;
     let e = &mut top.elements;
@@ -264,7 +266,7 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &BufferGeometry, ground: Ground, ro
         e[13] = (y + h) / 2. + 0.035;
         bed.elements[5] -= 0.55;
         bed.elements[13] -= 0.275;
-        WALL.with(|wall| b.add(wall, "seoul-pier", &bed, 0x99968c));
+        b.add(&WALL, Mat::SEOUL_PIER, &bed, 0x99968c);
     }
-    b.add(paving, "stone", &top, 0x80776d);
+    b.add(paving, Mat::STONE, &top, 0x80776d);
 }

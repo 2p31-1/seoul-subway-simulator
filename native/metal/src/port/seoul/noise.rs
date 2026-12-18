@@ -2,8 +2,9 @@
 use super::{noise_w1, noise_w2, noise_w3};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::material::{Mat, mat};
 use crate::scene::bridges::spans;
-use std::rc::Rc;
+use std::sync::LazyLock;
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
@@ -20,9 +21,11 @@ use Face::*;
 type Panel = (f64, u32, Face);
 /// Out from the wall, height and brightness.
 pub type Point = [f64; 3];
+pub const ACRYLIC: Mat = mat("acrylic");
+pub const ABSORBER: Mat = mat("absorber");
 #[derive(Clone, Debug)]
 pub struct Strip {
-    pub material: &'static str,
+    pub material: Mat,
     pub color: u32,
     pub points: Vec<Point>,
 }
@@ -72,11 +75,11 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
         let height = end - bottom;
         match face {
             Glass => {
-                add("acrylic", color, vec![[lean(bottom), bottom, 1.], [lean(end), end, 1.]]);
-                add("steel", post, rail(bottom, 0.055, 0.063));
+                add(ACRYLIC, color, vec![[lean(bottom), bottom, 1.], [lean(end), end, 1.]]);
+                add(Mat::STEEL, post, rail(bottom, 0.055, 0.063));
             }
             Cast => add(
-                "cast-panel",
+                Mat::CAST_PANEL,
                 color,
                 vec![
                     [-0.15, bottom, 0.57],
@@ -105,12 +108,12 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
                     ]);
                 }
                 points.push([0.045, end, 0.54]);
-                add("steel", color, points);
+                add(Mat::STEEL, color, points);
             }
             Mesh => {
                 let mut y = bottom;
                 while y < end {
-                    add("steel", color, vec![[0., y, 0.64], [0., y + 0.021, 1.]]);
+                    add(Mat::STEEL, color, vec![[0., y, 0.64], [0., y + 0.021, 1.]]);
                     y += 0.13;
                 }
                 ribs.push([bottom, end, 0., 0.]);
@@ -131,7 +134,7 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
                     let z = bottom + height * (i + 1.) / rows;
                     points.extend([[lean(y), y, 0.38], [lean(y) - 0.026, y + 0.022, 1.], [lean(z) - 0.026, z, 0.84]]);
                 }
-                add("absorber", color, points);
+                add(ABSORBER, color, points);
                 if face == Vertical {
                     match ribs.last_mut() {
                         Some(last) if last[1] == bottom && end <= knee => last[1] = end,
@@ -143,7 +146,7 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
         bottom = end;
     }
     let cast = panels[0].2 == Cast;
-    add("steel", post, if cast { rail(top, 0.19, 0.11) } else { rail(top, 0.103, 0.088) });
+    add(Mat::STEEL, post, if cast { rail(top, 0.19, 0.11) } else { rail(top, 0.103, 0.088) });
     let setback = if js::truthy(bend) { 3.5 } else { 3.16 };
     Section { strips, ribs, post, pitch, bend, foot, top, knee, cast, setback }
 }
@@ -151,7 +154,7 @@ fn with_conduits(mut profile: Section, bottom: f64) -> Section {
     for i in 0..3 {
         let y = bottom + i as f64 * 0.094;
         profile.strips.push(Strip {
-            material: "steel",
+            material: Mat::STEEL,
             color: 0x424644,
             points: vec![[-0.194, y, 0.46], [-0.247, y + 0.016, 0.69], [-0.247, y + 0.055, 1.], [-0.194, y + 0.069, 0.83]],
         });
@@ -198,11 +201,8 @@ fn build() -> Vec<(&'static str, Section)> {
         ("greenMesh", section(&[(2.3, 0x588369, Mesh)], 0x466750, 2.5, 0., 0.28)),
     ]
 }
-thread_local!(static SECTIONS: Rc<Vec<(&'static str, Section)>> = Rc::new(build()));
 /// `sections`, in the order of the web.
-pub fn sections() -> Rc<Vec<(&'static str, Section)>> {
-    SECTIONS.with(Rc::clone)
-}
+pub static SECTIONS: LazyLock<Vec<(&'static str, Section)>> = LazyLock::new(build);
 
 /// `[from, to, side, style]`, as fractions of the interval.
 pub type Run = (f64, f64, f64, &'static str);

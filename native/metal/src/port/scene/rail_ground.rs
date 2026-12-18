@@ -4,12 +4,13 @@ use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
 use super::seoul_facades::tree;
 pub use super::turnout::Axis;
-use super::verge::{grass_clump, verge, verge_land};
+use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::smoothstep;
-use crate::three::*;
-use std::rc::Rc;
+use crate::material::{Mat, Material, mat};
+use crate::texture::{Filter, Format, Texture};
+use std::sync::Arc;
 
 // OpenStreetMap contributors, South Korea extract (Dec 2026). Both ends
 // of each bridge run in metres on the same grid as scripts/seoul/extract.py.
@@ -184,8 +185,15 @@ pub struct Deck {
     pub z: f64,
     pub span: Option<f64>,
 }
-pub fn rail_decks(c: &Course) -> Rc<Vec<Deck>> {
-    c.memo.get(|| decks_of(c))
+pub struct Decks(Vec<Deck>);
+impl std::ops::Deref for Decks {
+    type Target = [Deck];
+    fn deref(&self) -> &[Deck] {
+        &self.0
+    }
+}
+pub fn rail_decks(c: &Course) -> Arc<Decks> {
+    c.memo.get(|| Decks(decks_of(c)))
 }
 fn decks_of(c: &Course) -> Vec<Deck> {
     let mut result = vec![];
@@ -310,26 +318,19 @@ pub fn bank_texels() -> Vec<u8> {
     }
     texels
 }
-pub fn bank_surface(b: &Batch) -> &'static str {
-    let key = "rail-bank";
-    if b.kit.has(key) {
-        return key;
+const RAIL_BANK: Mat = mat("rail-bank");
+pub fn bank_surface(b: &Batch) -> Mat {
+    if !b.kit.has(RAIL_BANK) {
+        let map = Texture {
+            srgb: true,
+            mipmaps: true,
+            min: Filter::LinearMipLinear,
+            mag: Filter::Linear,
+            ..Texture::pixels(bank_texels(), BANK_SIZE as u32, BANK_SIZE as u32, Format::Rgba8).repeating()
+        };
+        b.kit.set("rail-bank", Material { map: Some(Arc::new(map)), roughness: 1., ..Material::standard() });
     }
-    let texels = bank_texels();
-    let map = b.kit.keep(DataTexture(texels, BANK_SIZE, BANK_SIZE, Format::Rgba, PixelType::UnsignedByte));
-    map.repeat_wrapping().edit(|t| {
-        t.srgb = true;
-        t.generate_mipmaps = true;
-        t.min_filter = Filter::LinearMipmapLinear;
-        t.mag_filter = Filter::Linear;
-    });
-    map.needs_update();
-    let m = MeshStandardMaterial(|m| {
-        m.map = Some(map);
-        m.roughness = 1.;
-    });
-    b.kit.set(key, m);
-    key
+    RAIL_BANK
 }
 
 fn light(d: f64, x: f64, _y: f64) -> f64 {
@@ -371,10 +372,10 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         let curb = |d: f64| outer(d) + side * 1.94;
         let face = [P(-0.1, -0.84), P(-0.1, 0.08), P(0.1, 0.08), P3(0.1, -13., 0.64)].map(|[x, y, k]| [x * side, y, k]);
         let foot = bank_foot(b, &curb, None, 13.);
-        b.sweep_with("cement", a, z, &face, 0xa19f96, 2.5, 2., Sweep { shift: Some(&curb), height: Some(&foot), ..Sweep::default() });
+        b.sweep_with(Mat::CEMENT, a, z, &face, 0xa19f96, 2.5, 2., Sweep { shift: Some(&curb), height: Some(&foot), ..Sweep::default() });
         for h in [0.55, 1.13] {
             b.sweep_with(
-                "steel",
+                Mat::STEEL,
                 a,
                 z,
                 &[P(-0.03, h), P(0.03, h), P(0.03, h + 0.055)],
@@ -385,7 +386,7 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
             );
         }
         for d in super::guideway::marks(a, z, 2.5) {
-            b.box_("steel", d, curb(d), 0.62, 0.076, 1.18, 0.076, 0x727571);
+            b.box_(Mat::STEEL, d, curb(d), 0.62, 0.076, 1.18, 0.076, 0x727571);
         }
     }
     let shift = |d: f64| match spread {
@@ -394,7 +395,7 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     };
     let shoulder = [P3(1.72, -0.31, 0.55), P(2.53, -0.44), P(3.06, -0.48), P3(4.8, -1.64, 0.56), P3(5.9, -3.32, 0.52)];
     b.sweep_with(
-        "stone",
+        Mat::STONE,
         a,
         z,
         &sided(side, &shoulder),
@@ -435,7 +436,7 @@ pub fn rail_bank(b: &Batch, a: f64, z: f64, left: Axis, right: Axis) {
     let mid = (a + z) * 0.5;
     let centre = |d: f64| (left(d) + right(d)) * 0.5;
     b.sweep_with(
-        "stone",
+        Mat::STONE,
         a,
         z,
         &[P(-0.5, -0.56), P(0.5, -0.56)],
@@ -483,7 +484,7 @@ pub fn rail_bank(b: &Batch, a: f64, z: f64, left: Axis, right: Axis) {
         ];
         let foot = bank_foot(b, &axis, Some(&stretch), 30.);
         b.sweep_with(
-            if retained { "cement" } else { bank_surface(b) },
+            if retained { Mat::CEMENT } else { bank_surface(b) },
             a,
             z,
             &sided(side, &profile),
@@ -498,7 +499,7 @@ pub fn rail_bank(b: &Batch, a: f64, z: f64, left: Axis, right: Axis) {
                 ..Sweep::default()
             },
         );
-        let Some(land) = verge_land(c).filter(|_| !retained && b.kit.has("Seoul foliage")) else { continue };
+        let Some(land) = verge_land(c).filter(|_| !retained && b.kit.has(FOLIAGE)) else { continue };
         let mut i = (a / 0.78).floor();
         while i * 0.78 < z {
             let rng = random(i * 17431. + side * 983.);
@@ -596,12 +597,12 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
 
 pub fn rail_abutment(b: &Batch, d: f64, x: f64, w: f64, gravel: bool) {
     let foot = js::min(-1.6, rail_foot(&b.course, d, x, -12., w, 1.1));
-    b.box_("cement", d, x, (foot - 0.52) * 0.5, w, -0.52 - foot, 1.1, 0xa6a399);
+    b.box_(Mat::CEMENT, d, x, (foot - 0.52) * 0.5, w, -0.52 - foot, 1.1, 0xa6a399);
     if gravel {
         for side in [-1., 1.] {
             let wing = x + side * (w / 2. + 1.55);
             let bottom = js::min(-3.5, rail_foot(&b.course, d, wing, -12., 3.24, 1.));
-            b.box_("cement", d, wing, (bottom - 0.7) * 0.5, 3.24, -0.7 - bottom, 1., 0x998f80);
+            b.box_(Mat::CEMENT, d, wing, (bottom - 0.7) * 0.5, 3.24, -0.7 - bottom, 1., 0x998f80);
         }
     }
 }
@@ -615,9 +616,9 @@ pub fn rail_crosshead(b: &Batch, d: f64, x: f64, top: f64, w: f64, mut h: f64, m
         let depth = js::max(h, js::min_of([2.4, w * 0.052, room]));
         l += (depth - h) * 0.6;
         h = depth;
-        b.box_("cement", d, x, top - 0.1, w + 0.16, 0.17, l + 0.22, 0xafaea9);
+        b.box_(Mat::CEMENT, d, x, top - 0.1, w + 0.16, 0.17, l + 0.22, 0xafaea9);
     }
-    b.box_("cement", d, x, top - h / 2., w, h, l, paint);
+    b.box_(Mat::CEMENT, d, x, top - h / 2., w, h, l, paint);
     top - h
 }
 
@@ -640,7 +641,7 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         _ => 0.,
     };
     b.sweep_with(
-        "cement",
+        Mat::CEMENT,
         a,
         z,
         &[P(-0.5, -1.56), P(-0.5, -1.18), P(0.5, -1.18), P(0.5, -1.56), P(-0.5, -1.56)],
@@ -689,8 +690,8 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         let top = soffit + 0.05;
         for at in posts {
             let bottom = js::min(top - 0.52, rail_foot(c, d, x + at, -16., 2.32, 1.92));
-            b.box_("cement", d, x + at, soffit - 0.09, if at == 0. { 5.4 } else { 3.4 }, 0.38, 2.05, 0xb5b3a8);
-            b.box_("column", d, x + at, (bottom + top) * 0.5, 2.32, top - bottom, 1.92, 0xa6a399);
+            b.box_(Mat::CEMENT, d, x + at, soffit - 0.09, if at == 0. { 5.4 } else { 3.4 }, 0.38, 2.05, 0xb5b3a8);
+            b.box_(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 2.32, top - bottom, 1.92, 0xa6a399);
         }
     }
 }
