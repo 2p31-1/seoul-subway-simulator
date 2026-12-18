@@ -377,13 +377,15 @@ impl Renderer {
     pub fn device(adapter: &g::Adapter) -> g::DeviceDescriptor<'static> {
         g::DeviceDescriptor {
             label: Some("web scene"),
-            required_features: adapter.features() & g::Features::FLOAT32_FILTERABLE,
+            required_features: adapter.features() & (g::Features::FLOAT32_FILTERABLE | g::Features::SHADER_BARYCENTRICS),
             required_limits: adapter.limits(),
             ..Default::default()
         }
     }
 
     pub fn new(device: g::Device, queue: g::Queue, public: PathBuf) -> Self {
+        let separate = device.features().contains(g::Features::SHADER_BARYCENTRICS);
+        super::glsl::SEPARATE.store(separate, std::sync::atomic::Ordering::Relaxed);
         let solid = |layers: u32, dimension| {
             device
                 .create_texture_with_data(
