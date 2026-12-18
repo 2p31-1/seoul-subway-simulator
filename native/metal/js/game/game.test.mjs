@@ -246,3 +246,34 @@ test('웹 묶음이 같은 조건에서 같은 결과를 낸다',async()=>{
   }
   assert.equal(await replay(),await replay())
 })
+
+test('출발 선택이 모든 계통의 양방향을 웹 양식으로 채운다',async()=>{
+  const app=await launch()
+  const catalog=app.game.catalog()
+  let count=0
+  for(const [code,codes] of Object.entries(catalog))for(const dir of [1,-1]){
+    // Nobody departs from a terminus. The circle line has none.
+    for(const station of [dir===1?codes[0]:codes.at(-1),codes[codes.length-Number(dir===1)>>1]]){
+      assert.ok(app.game.depart(code,dir,station,'none'),[code,dir,station].join(' '))
+      assert.equal(app.$('#route').value,code)
+      assert.ok(app.$('#station').selectedOptions[0].textContent.startsWith(station+'\u3000'))
+      assert.equal(app.$('#direction [aria-pressed=true]').dataset.dir,String(dir))
+      count++
+    }
+  }
+  assert.equal(count,38*4)
+  assert.ok(!app.game.depart('K1',1,'999','none'))
+  assert.ok(!app.game.depart('K1',1,'161','none'))
+  clean(app)
+})
+
+test('크기 변경은 관찰 중인 요소에만 번호로 알린다',async()=>{
+  const app=await launch()
+  app.evaluate('sizes=[];new ResizeObserver(l=>sizes.push(...l.map(e=>e.target.id))).observe(document.querySelector("#find"))')
+  const page=JSON.parse(app.game.page()),numbers={}
+  const visit=n=>{if(n.a?.id)numbers[n.a.id]=n.n;for(const c of n.c??[])if(c.n)visit(c)}
+  visit(page.root)
+  app.game.notifyResized([numbers.find,numbers.drive])
+  assert.equal(app.evaluate('sizes.join()'),'find')
+  clean(app)
+})

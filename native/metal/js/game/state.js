@@ -6,6 +6,12 @@ import {formatTime} from '../../../../src/seoul/service.ts'
 const round=(v,n=1e4)=>Math.round(v*n)/n
 const finite=v=>Number.isFinite(v)?v:null
 const place=s=>({index:s.index,stop:s.i,code:s.stop.code,name:s.stop.name,d:s.d,half:s.half})
+// Stations either side of the train, passed ones included. They convert the
+// position to another chainage of the same line.
+function span(sim){
+  const from=sim.course.before(sim.position)
+  return {from:place(from),to:place(sim.course.stations[from.index+1])}
+}
 
 function trip(sim){
   const {changeover:c,brakes:b,derailment,course,plan}=sim
@@ -24,7 +30,7 @@ function trip(sim){
     autoBraking:sim.autoBraking,overLimit:sim.overLimit,
     limit:sim.lineSpeed,reference:sim.reference,derailLimit:sim.derailLimit,derailRisk:sim.derailRisk,
     terminal:terminal??null,
-    current:place(sim.current),target:place(sim.target),final:place(sim.final),remaining:sim.remaining,
+    current:place(sim.current),target:place(sim.target),final:place(sim.final),span:span(sim),remaining:sim.remaining,
     stopped:sim.stopped,
     elapsed:sim.elapsed,travelled:sim.distanceTravelled,
     // Seconds after midnight (KST) shown outside, and the timetable clock.

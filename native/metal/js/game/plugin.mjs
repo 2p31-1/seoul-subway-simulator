@@ -1,5 +1,7 @@
 // Bundler rules which let the web page run in the native application.
 // Shared by the game bundle here and by the scene host's bundle.
+import {readFileSync} from 'node:fs'
+import {dirname,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 const here=name=>fileURLToPath(new URL(name,import.meta.url))
@@ -13,11 +15,22 @@ export function nativePage(){
   return {
     name:'native-page',
     resolveId(source,importer){
-      if(/\.css$/.test(source)||source.startsWith('@fontsource'))return '\0empty'
+      // Fonts come from the application bundle.
+      if(source.startsWith('@fontsource'))return '\0empty'
       const rule=importer&&swaps.find(([from,request])=>importer===web+from&&source===request)
       if(rule)return here(rule[2])
     },
-    load(id){if(id==='\0empty')return 'export {}'}
+    // Style sheets register in module order, the cascade of the web build.
+    load(id){
+      if(id==='\0empty')return 'export {}'
+      if(!id.endsWith('.css'))return
+      const read=file=>{
+        this.addWatchFile(file)
+        return readFileSync(file,'utf8').replace(/@import\s+"([^"]+)";/g,(_,name)=>read(resolve(dirname(file),name)))
+      }
+      const name=id.slice(resolve(web,'..').length+1)
+      return {code:`globalThis.__metalStyle?.(${JSON.stringify(read(id))},${JSON.stringify(name)})`,moduleType:'js'}
+    }
   }
 }
 // Not '/': the page at the site root links to the Tokyo simulator.

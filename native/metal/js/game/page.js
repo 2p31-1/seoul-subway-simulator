@@ -10,7 +10,7 @@
 //   query              "?route=K3&station=..." as on the web page
 //   load() / save(s)   persisted localStorage as one JSON string
 //   ground(x, z)       optional terrain height for the detached cameras
-import {Document,Element,Emitter,Event} from './dom.js'
+import {Document,Element,Emitter,Event,fromHandle} from './dom.js'
 
 export const native=globalThis.native
 const root=globalThis
@@ -124,7 +124,8 @@ define('navigator',{userAgent:'Macintosh',platform:'native',maxTouchPoints:0,lan
 // The only queries are touch input and an installed app. Install prompts
 // make no sense here, so the page always counts as standalone.
 export const media={touch:false}
-define('matchMedia',query=>({matches:query.includes('standalone')||media.touch&&query.includes('coarse'),
+define('matchMedia',query=>({
+  matches:query.includes('standalone')||(native.media?!!native.media(query):media.touch&&query.includes('coarse')),
   addEventListener(){},removeEventListener(){}}))
 const observers=new Set()
 define('ResizeObserver',class{
@@ -139,7 +140,15 @@ export function layout(el,x,y,width,height){
   const {box}=el
   const resized=box.width!==width||box.height!==height
   Object.assign(box,{x,y,width,height})
-  if(resized)for(const o of observers)if(o.targets.has(el))guard(()=>o.run([{target:el}]))
+  if(resized)notifyResized([el])
+}
+/** Elements whose size changed in the native layout, or their handles. */
+export function notifyResized(list){
+  const changed=list.map(n=>typeof n==='number'?fromHandle(n):n)
+  for(const o of [...observers]){
+    const entries=changed.filter(el=>o.targets.has(el)).map(target=>({target}))
+    if(entries.length)guard(()=>o.run(entries))
+  }
 }
 
 // ---- Storage ----

@@ -1,10 +1,11 @@
 // Entry of the bundle. Evaluate once per context after defining native,
 // then call globalThis.game from the native event loop.
-import {tick,errors,drain,layout,media,setVoices,spoken,win,pending} from './page.js'
+import {tick,errors,drain,layout,media,notifyResized,setVoices,spoken,win,pending} from './page.js'
 import {Event,domRevision,fromHandle,handle,snapshot} from './dom.js'
 import {current} from './game.js'
 import {state} from './state.js'
 import {useWorld} from './world.js'
+import {routes} from '../../../../src/seoul/network.ts'
 import {prefs} from '../../../../src/ui.ts'
 import '../../../../src/seoul/main.ts'
 
@@ -13,8 +14,32 @@ const find=target=>typeof target==='number'?fromHandle(target):document.querySel
 const dialog=()=>[...document.querySelectorAll('dialog')].findLast(d=>d.open)
 
 globalThis.game={
-  tick,errors,drain,setVoices,spoken,pending,useWorld,prefs,
+  tick,errors,drain,setVoices,spoken,pending,useWorld,prefs,notifyResized,
   get current(){return current},
+  /** Station codes offered for boarding, by service. */
+  catalog(){
+    return Object.fromEntries(Object.keys(routes).map(code=>{
+      this.depart(code,1,'','none')
+      return [code,[...document.querySelector('#station').options].map(o=>o.textContent.split('\u3000')[0])]
+    }))
+  },
+  /** Fill in the start screen and leave. False if the form can't offer it. */
+  depart(code,dir,station,mode){
+    const main=document.querySelector(`[data-key="${code.slice(0,2)}"]`)
+    if(main)main.click()
+    else if(!this.set('#regional',code.slice(0,2)))return false
+    if(!this.set('#route',code)||document.querySelector('#route').value!==code)return false
+    // The return trip of the Line 6 loop starts at the second Eungam.
+    const options=[...document.querySelector('#station').options].filter(o=>o.textContent.startsWith(station+'\u3000'))
+    const option=dir<0?options.at(-1):options[0]
+    if(!option)return false
+    this.set('#station',option.value)
+    const button=document.querySelector(`#direction [data-dir="${dir}"]`)
+    if(button.disabled)return false
+    button.click()
+    if(mode!=='none')this.click('#'+mode)
+    return true
+  },
   /** Physical key by DOM code. Returns whether the page consumed it. */
   key(code,down,repeat=false,bits=0){
     const event=new Event(down?'keydown':'keyup',{code,key:code==='Escape'?'Escape':'',repeat,...modifiers(bits)})
