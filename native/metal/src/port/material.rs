@@ -283,6 +283,39 @@ impl Material {
     }
 }
 
+/// How much of a material is new to the renderer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// Numbers and colours only: write the uniforms again.
+    Values,
+    /// Shader, textures or fixed state: make the pipeline and bind group anew.
+    Structure,
+}
+impl Material {
+    /// Whether two materials need the same pipeline and bind group.
+    pub fn same_structure(&self, other: &Self) -> bool {
+        let textures = |m: &Self| {
+            let maps = [&m.map, &m.normal_map, &m.roughness_map, &m.metalness_map, &m.emissive_map, &m.alpha_map, &m.ao_map, &m.bump_map];
+            let mut list: Vec<Option<u64>> = maps.iter().map(|t| t.as_ref().map(|t| t.id)).collect();
+            list.extend(m.params.iter().map(|(_, p)| if let Param::Texture(t) = p { Some(t.id) } else { None }));
+            list
+        };
+        let names = |m: &Self| m.params.iter().map(|p| p.0).collect::<Vec<_>>();
+        let state = |m: &Self| {
+            (
+                (m.lighting, m.program, m.side, m.shadow_side, m.force_single_pass, m.blending, m.transparent, m.alpha_test > 0.),
+                (m.depth_write, m.depth_test, m.depth_equal, m.color_write, m.vertex_colors, m.fog, m.tone_mapped, m.flat_shading),
+                (m.size_attenuation, m.visible),
+            )
+        };
+        state(self) == state(other)
+            && self.blend == other.blend
+            && self.polygon_offset == other.polygon_offset
+            && names(self) == names(other)
+            && textures(self) == textures(other)
+    }
+}
+
 #[derive(Default)]
 struct Entry {
     material: Option<Arc<Material>>,
@@ -290,7 +323,9 @@ struct Entry {
     vertex: Option<Arc<Material>>,
     /// Batches that show this sign.
     users: usize,
+    /// Of the last change, and of the last that was more than values.
     revision: u64,
+    structure: u64,
 }
 /// `Surfaces` of materials.ts: the materials of one scene, shared by the
 /// threads that build chunks and the renderer.
@@ -317,6 +352,7 @@ impl Surfaces {
         assert!(entry.material.as_ref().is_none_or(|m| m.name == name), "{name} clashes with another material");
         entry.material = Some(Arc::new(material));
         entry.revision = self.next();
+        entry.structure = entry.revision;
         key
     }
     /// Call it only while holding `items` for writing. Otherwise `changed`
@@ -344,6 +380,7 @@ impl Surfaces {
         let mut items = self.items.write().unwrap();
         let entry = items.get_mut(&key).unwrap();
         entry.revision = self.next();
+        entry.structure = entry.revision;
         entry.vertex.get_or_insert_with(|| Arc::new(Material { vertex_colors: true, ..plain })).clone()
     }
     /// Change a material in place, or its copy with vertex colours.
@@ -354,18 +391,23 @@ impl Surfaces {
         let mut items = self.items.write().unwrap();
         let entry = items.get_mut(&key).unwrap_or_else(|| panic!("Unknown material {key:?}"));
         entry.revision = self.next();
-        let slot = if vertex { &mut entry.vertex } else { &mut entry.material };
-        change(Arc::make_mut(slot.as_mut().unwrap()));
+        let slot = if vertex { &mut entry.vertex } else { &mut entry.material }.as_mut().unwrap();
+        let old = slot.clone();
+        change(Arc::make_mut(slot));
+        if !slot.same_structure(&old) {
+            entry.structure = entry.revision;
+        }
     }
     /// Keys changed after a revision, and the present one. The renderer
     /// asks once a frame.
-    pub fn changed(&self, since: u64) -> (Vec<Mat>, u64) {
+    pub fn changed(&self, since: u64) -> (Vec<(Mat, Change)>, u64) {
         if self.revision.load(Ordering::Relaxed) == since {
             return (vec![], since);
         }
         let items = self.items.read().unwrap();
         let now = self.revision.load(Ordering::Relaxed);
-        (items.iter().filter(|e| e.1.revision > since).map(|e| *e.0).collect(), now)
+        let kind = |e: &Entry| if e.structure > since { Change::Structure } else { Change::Values };
+        (items.iter().filter(|e| e.1.revision > since).map(|e| (*e.0, kind(e.1))).collect(), now)
     }
     // The same 100 m mark can occur in two different 60 m track batches.
     // Release its map as soon as the final visible owner is gone.
@@ -388,4 +430,19 @@ impl Surfaces {
             items.remove(key);
         }
     }
+}
+
+#[test]
+fn the_renderer_hears_of_each_change_once() {
+    let kit = Surfaces::default();
+    let key = kit.set("water", Material::standard());
+    let (list, seen) = kit.changed(0);
+    assert_eq!(list, [(key, Change::Structure)]);
+    assert_eq!(kit.changed(seen), (vec![], seen));
+    kit.edit(key, false, |m| m.opacity = 0.5);
+    let (list, seen) = kit.changed(seen);
+    assert_eq!(list, [(key, Change::Values)]);
+    kit.edit(key, false, |m| m.transparent = true);
+    kit.edit(key, false, |m| m.opacity = 0.4);
+    assert_eq!(kit.changed(seen).0, [(key, Change::Structure)]);
 }
