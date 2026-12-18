@@ -38,3 +38,5 @@ export const cases:Case[]=[{
 ## 차이의 원인 좁히기
 
 `prepare`에서 두 쪽에 똑같이 들어가는 재질의 `onBeforeCompile`을 바꾸면 셰이더의 중간값을 화소로 볼 수 있다. 예를 들어 `#include <opaque_fragment>` 뒤에 `gl_FragColor=vec4(material.roughness)`를 넣으면 거칠기를 비교한다. `customProgramCacheKey`와 `needsUpdate`도 함께 바꾼다.
+
+`passes`는 CCTV처럼 사례가 가진 타깃에 그리는 추가 패스이고, 첫 화면 뒤에 실행된다. `steps`에 상태를 바꾸는 함수를 넣으면 순간마다 `<장면>-1.scn`, `<장면>-2.scn`이 생긴다. 바뀐 자료만 담으므로 처음 묶음부터 차례로 적용해야 한다.
