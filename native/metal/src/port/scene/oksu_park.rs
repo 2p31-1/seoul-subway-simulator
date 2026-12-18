@@ -449,7 +449,7 @@ fn section_strip(b: &Batch, land: &dyn Land, a: &Section, c: &Section) {
     let path = |s: &Section| s.at(sidewalk(s.t) + 0.34 + plaza(s.t) * 10., LEVEL - 0.06);
     let curb = |s: &Section, y: f64| s.at(sidewalk(s.t), y);
     let railway = |s: &Section| {
-        let p = s.at(-16., LEVEL);
+        let mut p = s.at(-16., LEVEL);
         p.y = land.ground(p.x, p.z) - 0.17;
         return p;
     };
@@ -524,7 +524,7 @@ fn section_strip(b: &Batch, land: &dyn Land, a: &Section, c: &Section) {
             continue;
         }
         let h = if high { 4.9 + rng.next() * 5.6 } else { 1.02 + rng.next() * 1.97 };
-        if high && !land.rail_pier_clear(x, z, 2.3) {
+        if high && !land.rail_pier_clear(x, z, 2.3, false) {
             continue;
         }
         let y = if q < 0. {
@@ -588,7 +588,7 @@ fn geumho_garden(b: &Batch, land: &dyn Land, s: &Section, rng: &Random) {
             if rng.next() < 0.47 {
                 tree(b, x, 8., z, 1.1 + rng.next() * 0.58, rng, 2.2 + rng.next() * 1.65, true);
             }
-        } else if rng.next() < 0.38 && land.rail_pier_clear(x, z, 3.) {
+        } else if rng.next() < 0.38 && land.rail_pier_clear(x, z, 3., false) {
             let h = 3.1 + rng.next() * 5.8;
             tree(b, x, 7.92, z, h, rng, h * 0.92, false);
         }
@@ -724,7 +724,7 @@ fn tie_in(b: &Batch, land: &dyn Land, west: bool, i: i32, j: i32) {
         if west && n % 3 == 1 {
             let rng = random(925101287. + n as f64);
             let q = at(n, 4.8 + rng.next() * 1.3);
-            if land.rail_pier_clear(q.x, q.z, 1.9) {
+            if land.rail_pier_clear(q.x, q.z, 1.9, false) {
                 tree(b, q.x, q.y - 0.12, q.z, 1.4 + rng.next(), &rng, 2.8 + rng.next(), true);
             }
         }
