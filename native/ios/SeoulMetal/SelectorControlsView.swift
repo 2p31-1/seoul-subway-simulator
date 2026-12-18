@@ -52,6 +52,7 @@ final class SelectorControlsView: PassthroughView {
     private let header = UIStackView()
     /// Wide: full-width top bar behind the header (web .s-top).
     private let topBar = UIView()
+    private let appName = UILabel()
     private let subtitle = UILabel()
     private let scroll = FittingScrollView()
     private let content = UIStackView()
@@ -87,6 +88,9 @@ final class SelectorControlsView: PassthroughView {
         selection = RouteSelection(bridge: bridge)
         super.init(frame: .zero)
         accessibilityIdentifier = AccessibilityID.Menu.root
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _: UITraitCollection) in
+            self.updateAppName()
+        }
 
         let taps: [(ControlButton, HIDKey)] = [
             (routePrev, .arrowLeft), (routeNext, .arrowRight), (direction, .v),
@@ -161,7 +165,7 @@ final class SelectorControlsView: PassthroughView {
         tile.widthAnchor.constraint(equalToConstant: 36).isActive = true
         tile.heightAnchor.constraint(equalToConstant: 36).isActive = true
         tile.isAccessibilityElement = false
-        let name = UILabel()
+        let name = appName
         name.text = "서울 지하철 시뮬레이터"
         name.font = SelectorTheme.font(.headline, .heavy)
         name.adjustsFontForContentSizeCategory = true
@@ -378,6 +382,12 @@ final class SelectorControlsView: PassthroughView {
         super.layoutSubviews()
     }
 
+    /// The compact header does not scroll: at the accessibility text sizes
+    /// the app name alone would fill the panel and hide the route form.
+    private func updateAppName() {
+        appName.isHidden = !wide && traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+    }
+
     private func applyLayout() {
         NSLayoutConstraint.deactivate(wideConstraints + portraitConstraints + landscapeConstraints + padWide + padCompact)
         NSLayoutConstraint.activate(wide ? wideConstraints : landscapeCompact ? landscapeConstraints : portraitConstraints)
@@ -388,6 +398,7 @@ final class SelectorControlsView: PassthroughView {
         // Web: the aside's right edge and shadow.
         aside.backgroundColor = wide ? SelectorTheme.background : SelectorTheme.background.withAlphaComponent(0.97)
         subtitle.isHidden = !wide
+        updateAppName()
         routePanel.compact = !wide
         mapHost.isHidden = !wide
         topBar.isHidden = !wide
