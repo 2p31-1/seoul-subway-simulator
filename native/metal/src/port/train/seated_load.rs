@@ -2,9 +2,8 @@
 use super::saloon_profile::{SeatKind, seat_kind_of};
 use crate::js;
 use crate::scene::geometry::random;
-use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::{Arc, LazyLock, Mutex};
 
 /// `{code, number}` of a train.
 #[derive(Clone, Copy, Debug)]
@@ -46,29 +45,31 @@ pub struct Layout {
     capacity: f64,
 }
 type Key = (u64, u64, u64, Option<(String, String)>, bool);
-thread_local!(static LAYOUTS: RefCell<HashMap<Key, Rc<Layout>>> = RefCell::default());
+static LAYOUTS: LazyLock<Mutex<HashMap<Key, Arc<Layout>>>> = LazyLock::new(Default::default);
 
 // Rank seats once per car. Start a new bank at either usable end. With
 // every bank started, pick the place furthest from its nearest neighbour.
 // Stable random tie breaks keep a rider in place when the load increases.
-fn layout(car: f64, count: f64, banks: f64, spec: Option<Stock>, priority: bool) -> Rc<Layout> {
+fn layout(car: f64, count: f64, banks: f64, spec: Option<Stock>, priority: bool) -> Arc<Layout> {
     let key = (
         car.to_bits(), count.to_bits(), banks.to_bits(),
         spec.map(|s| (s.code.to_string(), s.number.to_string())), priority,
     );
-    if let Some(old) = LAYOUTS.with_borrow(|m| m.get(&key).cloned()) {
+    if let Some(old) = LAYOUTS.lock().unwrap().get(&key).cloned() {
         return old;
     }
     let rng = random(341. + car * 169. + if priority { 5719. } else { 0. });
     let places = count as usize;
-    let total = banks as usize * places;
+    // `bank < banks` also runs for a last, broken bank.
+    let rows = banks.ceil() as usize;
+    let total = rows * places;
     let mut people = Vec::with_capacity(total);
     let mut rank = vec![f64::INFINITY; total];
     let mut distance = vec![-1.; total];
     let mut tie = Vec::with_capacity(total);
     let per_side = banks / 2.;
     let mut capacity = 0.;
-    for bank in 0..banks as usize {
+    for bank in 0..rows {
         let side = if (bank as f64) < per_side { -1. } else { 1. };
         // seatKind uses only centre / fore / aft, as on the actual bench.
         let mid = (bank as f64 % per_side - (per_side - 1.) / 2.) * 5.;
@@ -110,8 +111,8 @@ fn layout(car: f64, count: f64, banks: f64, spec: Option<Stock>, priority: bool)
             distance[i] = js::min(distance[i], chosen.abs_diff(i) as f64)
         }
     }
-    let result = Rc::new(Layout { rank, people, capacity });
-    LAYOUTS.with_borrow_mut(|m| m.insert(key, result.clone()));
+    let result = Arc::new(Layout { rank, people, capacity });
+    LAYOUTS.lock().unwrap().insert(key, result.clone());
     result
 }
 
@@ -124,12 +125,12 @@ fn load(car: f64, density: f64, capacity: f64) -> f64 {
 
 /// The web returns a closure; `next(available)` is one call of it.
 pub struct SeatPlan {
-    plan: Rc<Layout>,
+    plan: Arc<Layout>,
     riders: f64,
     i: usize,
 }
 impl SeatPlan {
-    fn new(car: f64, density: f64, plan: Rc<Layout>) -> Self {
+    fn new(car: f64, density: f64, plan: Arc<Layout>) -> Self {
         Self { riders: load(car, density, plan.capacity), plan, i: 0 }
     }
     /// The web's default is `available = true`.
