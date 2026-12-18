@@ -1,14 +1,17 @@
 //! Line 9 signs (src/scene/nine-signs.ts).
-use super::korean_signs::{address, same, station_font, Ctx};
+use super::korean_signs::{address, hue, same, station_font};
 use super::sign_readings::readings;
-use super::signs::{Painter, SignKey};
 use crate::course::{Course, Platform};
 use crate::identity::display_line;
 use crate::js;
 use crate::lines::{Dir, Line, Stop};
-use crate::seoul::network::boardable;
+use crate::canvas::{Align, Baseline, Ink, Font, Pen, hex};
+use crate::material::Mat;
 use std::sync::Arc;
 
+/// The material of a sign.
+pub type SignKey = Mat;
+pub type Painter = Box<dyn Fn(&Pen) + Send + Sync>;
 /// Registers a drawing under a name: width, height, brightness and painter.
 pub type Make<'a> = &'a mut dyn FnMut(&'static str, usize, usize, f64, Painter) -> SignKey;
 #[derive(Clone, Copy, Default)]
@@ -116,12 +119,12 @@ impl Nine {
         )
     }
 }
-const CHARCOAL: &str = "#383939";
-const WHITE: &str = "#fffef8";
-const RED: &str = "#cc2534";
-const GOLD: &str = "#d29c4c";
-const INK: &str = "#1e2228";
-const YELLOW: &str = "#ffce32";
+const CHARCOAL: Ink = hex(0x383939);
+const WHITE: Ink = hex(0xfffef8);
+const RED: Ink = hex(0xcc2534);
+const GOLD: Ink = hex(0xd29c4c);
+const INK: Ink = hex(0x1e2228);
+const YELLOW: Ink = hex(0xffce32);
 const HALF: f64 = js::PI * 0.5;
 const BRIGHTNESS: f64 = 0.97;
 // Names as photographed, not a live list of naming-rights contracts.
@@ -153,23 +156,28 @@ fn reading(s: &Stop) -> &'static str {
         _ => readings(&s.name).unwrap_or_default(),
     }
 }
+// `express` of src/seoul/network.ts.
+const EXPRESS: [&str; 16] = [
+    "김포공항", "마곡나루", "가양", "염창", "당산", "여의도", "노량진", "동작", "고속터미널", "신논현", "선정릉", "봉은사",
+    "종합운동장", "석촌", "올림픽공원", "중앙보훈병원",
+];
 fn fast(s: &Stop) -> bool {
-    boardable("K9X", &s.name)
+    EXPRESS.contains(&&*s.name)
 }
-fn text(p: &Ctx, t: &str, x: f64, y: f64, h: f64, w: f64, color: &str, weight: f64, align: &str) {
+fn text(p: &Pen, t: &str, x: f64, y: f64, h: f64, w: f64, color: Ink, weight: u16, align: Align) {
     p.set_fill_style(color);
     p.set_text_align(align);
-    p.set_text_baseline("middle");
-    p.set_font(&format!("{} {}px {}", js::string(weight), js::string(h), station_font(false, t)));
+    p.set_text_baseline(Baseline::Middle);
+    p.set_font(Font::new(station_font(false, t), weight, h));
     p.fill_text(t, x, y, w);
 }
-fn circle(p: &Ctx, x: f64, y: f64, r: f64, color: &str) {
+fn circle(p: &Pen, x: f64, y: f64, r: f64, color: Ink) {
     p.begin_path();
     p.arc(x, y, r, 0., js::PI * 2.);
     p.set_fill_style(color);
     p.fill();
 }
-fn arrow(p: &Ctx, x: f64, y: f64, angle: f64, size: f64, color: &str) {
+fn arrow(p: &Pen, x: f64, y: f64, angle: f64, size: f64, color: Ink) {
     p.save();
     p.translate(x, y);
     p.rotate(angle);
@@ -185,7 +193,7 @@ fn arrow(p: &Ctx, x: f64, y: f64, angle: f64, size: f64, color: &str) {
     p.stroke();
     p.restore();
 }
-fn triangle(p: &Ctx, x: f64, y: f64, side: f64, size: f64, color: &str) {
+fn triangle(p: &Pen, x: f64, y: f64, side: f64, size: f64, color: Ink) {
     p.set_fill_style(color);
     p.begin_path();
     p.move_to(x + size * side, y);
@@ -193,21 +201,21 @@ fn triangle(p: &Ctx, x: f64, y: f64, side: f64, size: f64, color: &str) {
     p.line_to(x - size * 0.64 * side, y + size);
     p.fill();
 }
-fn badge(p: &Ctx, x: f64, y: f64, r: f64, code: &str) {
+fn badge(p: &Pen, x: f64, y: f64, r: f64, code: &str) {
     circle(p, x, y, r, WHITE);
     circle(p, x, y, r - 0.052 * r, GOLD);
-    text(p, code, x, y + 1., r * 0.84, r * 1.73, WHITE, 600., "center");
+    text(p, code, x, y + 1., r * 0.84, r * 1.73, WHITE, 600, Align::Center);
 }
-fn express(p: &Ctx, x: f64, y: f64, w: f64) {
+fn express(p: &Pen, x: f64, y: f64, w: f64) {
     p.set_fill_style(RED);
     p.fill_rect(x - w / 2., y - w / 2., w, w);
-    text(p, "급행", x, y - w * 0.14, w * 0.38, w * 0.9, WHITE, 600., "center");
-    text(p, "Express", x, y + w * 0.2, w * 0.205, w * 0.9, WHITE, 600., "center");
+    text(p, "급행", x, y - w * 0.14, w * 0.38, w * 0.9, WHITE, 600, Align::Center);
+    text(p, "Express", x, y + w * 0.2, w * 0.205, w * 0.9, WHITE, 600, Align::Center);
 }
 // Phase 1 uses the same pale ceramic panel as the wall. The station code
 // and small triangle sit on the side of the departing train.
-fn ceramic(p: &Ctx, s: &Stop, Pair { prev, next }: Pair, sign: f64) {
-    p.set_fill_style("#eeeae5");
+fn ceramic(p: &Pen, s: &Stop, Pair { prev, next }: Pair, sign: f64) {
+    p.set_fill_style(hex(0xeeeae5));
     p.fill_rect(0., 0., 1024., 512.);
     let side = if next.is_some() { sign } else { -sign };
     let alt = suffix(s);
@@ -216,17 +224,17 @@ fn ceramic(p: &Ctx, s: &Stop, Pair { prev, next }: Pair, sign: f64) {
     let l = 512. - side * 37. - js::min(761., w + sub) / 2.;
     let width = if alt.is_some() { js::min(w, 761. - sub) } else { w };
     let code_x = if side > 0. { l + width + sub + 49. } else { l - 49. };
-    text(p, &s.code, code_x, 63., 43., 88., INK, 500., "center");
+    text(p, &s.code, code_x, 63., 43., 88., INK, 500, Align::Center);
     triangle(p, code_x + side * 39., 163., side, 18., INK);
-    text(p, &s.name, l + width / 2., 110., 137., width, INK, 500., "center");
+    text(p, &s.name, l + width / 2., 110., 137., width, INK, 500, Align::Center);
     if let Some((ko, _)) = alt {
-        text(p, &format!("({ko})"), l + width + sub * 0.5, 141., 68., sub, INK, 500., "center");
+        text(p, &format!("({ko})"), l + width + sub * 0.5, 141., 68., sub, INK, 500, Align::Center);
     }
     let anchor = if side > 0. { l } else { l + width + sub };
-    let align = if side > 0. { "left" } else { "right" };
-    text(p, &format!("{}{}", s.en, alt.map_or(String::new(), |(_, en)| format!(" ({en})"))), anchor, 219., 48., 760., INK, 500., align);
-    text(p, reading(s), anchor, 274., 37., 756., INK, 500., align);
-    for (stop, d, color) in [(prev, -sign, "#838385"), (next, sign, INK)] {
+    let align = if side > 0. { Align::Left } else { Align::Right };
+    text(p, &format!("{}{}", s.en, alt.map_or(String::new(), |(_, en)| format!(" ({en})"))), anchor, 219., 48., 760., INK, 500, align);
+    text(p, reading(s), anchor, 274., 37., 756., INK, 500, align);
+    for (stop, d, color) in [(prev, -sign, hex(0x838385)), (next, sign, INK)] {
         let Some(stop) = stop else {
             continue;
         };
@@ -240,17 +248,17 @@ fn ceramic(p: &Ctx, s: &Stop, Pair { prev, next }: Pair, sign: f64) {
             64.,
             if long { 415. } else { 290. },
             color,
-            500.,
-            "center",
+            500,
+            Align::Center,
         );
-        text(p, &stop.en, x, 439., 34., if long { 414. } else { 291. }, color, 500., "center");
-        text(p, reading(stop), x, 479., 25., if long { 408. } else { 295. }, color, 500., "center");
+        text(p, &stop.en, x, 439., 34., if long { 414. } else { 291. }, color, 500, Align::Center);
+        text(p, reading(stop), x, 479., 25., if long { 408. } else { 295. }, color, 500, Align::Center);
     }
 }
 // Commons: 20260830 봉은사역 역명판 (phase 2) and 20230325 9호선 석촌역
 // 역명판 (phase 3). Express badges indicate a call, even on a local train.
-fn illuminated(p: &Ctx, s: &Stop, Pair { prev, next }: Pair, side: f64) {
-    p.set_fill_style("#373735");
+fn illuminated(p: &Pen, s: &Stop, Pair { prev, next }: Pair, side: f64) {
+    p.set_fill_style(hex(0x373735));
     p.fill_rect(0., 0., 1024., 512.);
     let alt = suffix(s);
     let w = js::min(542., js::length(&s.name) as f64 * 93.);
@@ -261,12 +269,12 @@ fn illuminated(p: &Ctx, s: &Stop, Pair { prev, next }: Pair, side: f64) {
         express(p, l + 139., 80., 61.);
     }
     let start = l + (if fast(s) { 191. } else { 115. });
-    text(p, &s.name, start + w / 2., 80., 96., w, WHITE, 600., "center");
+    text(p, &s.name, start + w / 2., 80., 96., w, WHITE, 600, Align::Center);
     if let Some((ko, _)) = alt {
-        text(p, &format!("({ko})"), start + w + sub / 2., 101., 42., sub, WHITE, 600., "center");
+        text(p, &format!("({ko})"), start + w + sub / 2., 101., 42., sub, WHITE, 600, Align::Center);
     }
-    text(p, &format!("{}{}", s.en, alt.map_or(String::new(), |(_, en)| format!(" ({en})"))), 512., 168., 51., 814., WHITE, 600., "center");
-    text(p, reading(s), 512., 222., 36., 862., WHITE, 500., "center");
+    text(p, &format!("{}{}", s.en, alt.map_or(String::new(), |(_, en)| format!(" ({en})"))), 512., 168., 51., 814., WHITE, 600, Align::Center);
+    text(p, reading(s), 512., 222., 36., 862., WHITE, 500, Align::Center);
     p.set_stroke_style(WHITE);
     p.set_line_width(8.);
     p.set_line_dash(&[6., 6.]);
@@ -296,49 +304,49 @@ fn illuminated(p: &Ctx, s: &Stop, Pair { prev, next }: Pair, side: f64) {
             p.begin_path();
             p.ellipse(x - w / 2. - 31., 349., 28., 23., 0., 0., js::PI * 2.);
             p.stroke();
-            text(p, &stop.code, x - w / 2. - 31., 349., 22., 46., WHITE, 600., "center");
+            text(p, &stop.code, x - w / 2. - 31., 349., 22., 46., WHITE, 600, Align::Center);
         }
-        text(p, &stop.name, x + 9., 348., 57., w, WHITE, if same(stop, next) { 700. } else { 500. }, "center");
-        text(p, &stop.en, x, 405., 40., 420., WHITE, 600., "center");
-        text(p, reading(stop), x, 457., 28., 443., WHITE, 500., "center");
+        text(p, &stop.name, x + 9., 348., 57., w, WHITE, if same(stop, next) { 700 } else { 500 }, Align::Center);
+        text(p, &stop.en, x, 405., 40., 420., WHITE, 600, Align::Center);
+        text(p, reading(stop), x, 457., 28., 443., WHITE, 500, Align::Center);
     }
 }
 // Separate door strips on the islands. At shared stops, e.g. Yeouido,
 // the red upper strip shows the two express calls and skips local stops.
 // https://commons.wikimedia.org/wiki/File:20250601_9호선_여의도역_스크린도어.jpg
-fn lintel(p: &Ctx, s: &Stop, local: Pair, rapid: Pair, side: f64, split: bool, is_express: bool) {
-    p.set_fill_style("#414345");
+fn lintel(p: &Pen, s: &Stop, local: Pair, rapid: Pair, side: f64, split: bool, is_express: bool) {
+    p.set_fill_style(hex(0x414345));
     p.fill_rect(0., 0., 960., 160.);
     let both = !split && fast(s);
     let pair = if is_express && split { rapid } else { local };
     if both {
         p.set_fill_style(RED);
         p.fill_rect(0., 0., 960., 51.);
-        text(p, "급행  Express", 480., 27., 31., 218., WHITE, 600., "center");
+        text(p, "급행  Express", 480., 27., 31., 218., WHITE, 600, Align::Center);
         if let Some(prev) = rapid.prev {
-            text(p, &prev.name, 480. - 324. * side, 27., 30., 262., WHITE, 600., "center");
+            text(p, &prev.name, 480. - 324. * side, 27., 30., 262., WHITE, 600, Align::Center);
         }
         if let Some(next) = rapid.next {
-            text(p, &next.name, 480. + 324. * side, 27., 32., 262., WHITE, 600., "center");
+            text(p, &next.name, 480. + 324. * side, 27., 32., 262., WHITE, 600, Align::Center);
             triangle(p, 480. + 168. * side, 25., side, 10., WHITE);
         }
     } else if is_express {
         express(p, 480., 25., 49.);
     }
     let y = if both || is_express { 86. } else { 64. };
-    text(p, &s.name, 480., y, 47., 302., WHITE, 600., "center");
-    text(p, &s.code, 480. - 179. * side, y, 22., 52., WHITE, 500., "center");
-    text(p, &s.en, 480., y + 43., 26., 305., WHITE, 500., "center");
+    text(p, &s.name, 480., y, 47., 302., WHITE, 600, Align::Center);
+    text(p, &s.code, 480. - 179. * side, y, 22., 52., WHITE, 500, Align::Center);
+    text(p, &s.en, 480., y + 43., 26., 305., WHITE, 500, Align::Center);
     for (stop, d) in [(pair.prev, -side), (pair.next, side)] {
         let Some(stop) = stop else {
             continue;
         };
         let x = 480. + 324. * d;
-        let col = if same(stop, pair.next) { WHITE } else { "#b3b5b5" };
-        text(p, &stop.name, x, y, 34., 235., col, 600., "center");
-        text(p, &stop.en, x, y + 36., 22., 234., col, 500., "center");
+        let col = if same(stop, pair.next) { WHITE } else { hex(0xb3b5b5) };
+        text(p, &stop.name, x, y, 34., 235., col, 600, Align::Center);
+        text(p, &stop.en, x, y + 36., 22., 234., col, 500, Align::Center);
         if same(stop, pair.next) {
-            triangle(p, 480. + d * 186., y, side, 10., if is_express { "#fa4452" } else { WHITE });
+            triangle(p, 480. + d * 186., y, side, 10., if is_express { hex(0xfa4452) } else { WHITE });
         }
     }
 }
@@ -346,7 +354,7 @@ fn lintel(p: &Ctx, s: &Stop, local: Pair, rapid: Pair, side: f64, split: bool, i
 // without a surveyed number show only exit and transfer information.
 // https://platfrom.tistory.com/entry/가양역서울
 // https://www.youtube.com/watch?v=3AtYkI4Ha9A&t=56s
-fn exit(p: &Ctx, s: &Stop, links: &[Arc<Line>]) {
+fn exit(p: &Pen, s: &Stop, links: &[Arc<Line>]) {
     p.set_fill_style(CHARCOAL);
     p.fill_rect(0., 0., 1440., 256.);
     if s.code == "907" {
@@ -354,9 +362,9 @@ fn exit(p: &Ctx, s: &Stop, links: &[Arc<Line>]) {
         for (x, n) in [(278., "2"), (440., "9")] {
             p.set_fill_style(YELLOW);
             p.fill_rect(x - 49., 31., 98., 98.);
-            text(p, n, x, 85., 82., 85., INK, 600., "center");
+            text(p, n, x, 85., 82., 85., INK, 600, Align::Center);
         }
-        text(p, "~", 359., 80., 57., 55., YELLOW, 600., "center");
+        text(p, "~", 359., 80., 57., 55., YELLOW, 600, Align::Center);
         // Lift pictogram next to the exit range.
         p.set_fill_style(WHITE);
         p.fill_rect(690., 57., 69., 63.);
@@ -369,11 +377,11 @@ fn exit(p: &Ctx, s: &Stop, links: &[Arc<Line>]) {
         }
         arrow(p, 713., 37., -HALF, 17., WHITE);
         arrow(p, 736., 37., HALF, 17., WHITE);
-        text(p, "나가는 곳", 1048., 82., 85., 359., YELLOW, 600., "center");
+        text(p, "나가는 곳", 1048., 82., 85., 359., YELLOW, 600, Align::Center);
         p.set_fill_style(YELLOW);
         p.fill_rect(1241., 31., 3., 98.);
-        text(p, "Exit", 1315., 53., 44., 109., YELLOW, 600., "center");
-        text(p, "出口", 1315., 107., 39., 109., YELLOW, 600., "center");
+        text(p, "Exit", 1315., 53., 44., 109., YELLOW, 600, Align::Center);
+        text(p, "出口", 1315., 107., 39., 109., YELLOW, 600, Align::Center);
         return;
     }
     let numbers = match &*s.code {
@@ -388,49 +396,49 @@ fn exit(p: &Ctx, s: &Stop, links: &[Arc<Line>]) {
             let x = 276. + j as f64 * 194.;
             p.set_fill_style(YELLOW);
             p.fill_rect(x - 61., 67., 122., 122.);
-            text(p, n, x, 131., 101., 105., INK, 600., "center");
+            text(p, n, x, 131., 101., 105., INK, 600, Align::Center);
         }
-        text(p, "~", 373., 129., 62., 56., YELLOW, 600., "center");
+        text(p, "~", 373., 129., 62., 56., YELLOW, 600, Align::Center);
     }
     if numbers.is_none() {
         if links.is_empty() {
-            text(p, "나가는 곳", 626., 131., 145., 684., YELLOW, 600., "center");
+            text(p, "나가는 곳", 626., 131., 145., 684., YELLOW, 600, Align::Center);
             p.set_fill_style(YELLOW);
             p.fill_rect(1021., 40., 4., 176.);
-            text(p, "Exit", 1217., 84., 81., 257., YELLOW, 600., "center");
-            text(p, "出口", 1217., 182., 64., 249., YELLOW, 600., "center");
+            text(p, "Exit", 1217., 84., 81., 257., YELLOW, 600, Align::Center);
+            text(p, "出口", 1217., 182., 64., 249., YELLOW, 600, Align::Center);
             return;
         }
         let x = 388.;
-        text(p, "나가는 곳", x, 129., 108., 381., YELLOW, 600., "center");
+        text(p, "나가는 곳", x, 129., 108., 381., YELLOW, 600, Align::Center);
         p.set_fill_style(YELLOW);
         p.fill_rect(x + 220., 63., 3., 128.);
-        text(p, "Exit", x + 313., 95., 55., 154., YELLOW, 600., "center");
-        text(p, "出口", x + 313., 162., 45., 149., YELLOW, 500., "center");
+        text(p, "Exit", x + 313., 95., 55., 154., YELLOW, 600, Align::Center);
+        text(p, "出口", x + 313., 162., 45., 149., YELLOW, 500, Align::Center);
     }
     if !links.is_empty() {
         let x = if numbers.is_some() { 763. } else { 955. };
-        text(p, "갈아타는 곳", x, 95., 63., 302., WHITE, 600., "center");
-        text(p, "Transfer", x, 168., 42., 312., WHITE, 500., "center");
+        text(p, "갈아타는 곳", x, 95., 63., 302., WHITE, 600, Align::Center);
+        text(p, "Transfer", x, 168., 42., 312., WHITE, 500, Align::Center);
         let start = x + 177.;
         let step = js::min(180., (1430. - start) / links.len() as f64);
         for (j, line) in links.iter().enumerate() {
             let j = j as f64;
             let cx = start + step * (j + 0.5);
             let r = js::min(76., step * 0.45);
-            circle(p, cx, 128., r, &line.color);
-            text(p, display_line(&line.code).short, cx, 128., r * 1.15, r * 1.77, WHITE, 600., "center");
+            circle(p, cx, 128., r, hue(line));
+            text(p, display_line(&line.code).short, cx, 128., r * 1.15, r * 1.77, WHITE, 600, Align::Center);
         }
     }
 }
-fn platform(p: &Ctx, pair: Pair, last: &Stop, express: bool) {
+fn platform(p: &Pen, pair: Pair, last: &Stop, express: bool) {
     p.set_fill_style(CHARCOAL);
     p.fill_rect(0., 0., 1280., 256.);
-    p.set_fill_style(if express { RED } else { "#535453" });
+    p.set_fill_style(if express { RED } else { hex(0x535453) });
     p.fill_rect(0., 0., 243., 256.);
     let n = pair.next;
-    text(p, if express { "급행" } else { "일반" }, 121., 98., 82., 208., WHITE, 600., "center");
-    text(p, if express { "Express" } else { "Local" }, 121., 187., 41., 215., WHITE, 600., "center");
+    text(p, if express { "급행" } else { "일반" }, 121., 98., 82., 208., WHITE, 600, Align::Center);
+    text(p, if express { "Express" } else { "Local" }, 121., 187., 41., 215., WHITE, 600, Align::Center);
     let via = n.filter(|n| n.code != last.code);
     text(
         p,
@@ -444,8 +452,8 @@ fn platform(p: &Ctx, pair: Pair, last: &Stop, express: bool) {
         83.,
         940.,
         WHITE,
-        600.,
-        "center",
+        600,
+        Align::Center,
     );
     text(
         p,
@@ -459,8 +467,8 @@ fn platform(p: &Ctx, pair: Pair, last: &Stop, express: bool) {
         45.,
         935.,
         WHITE,
-        500.,
-        "center",
+        500,
+        Align::Center,
     );
 }
 
@@ -500,16 +508,16 @@ pub fn nine_signs(c: &Course, st: &Platform, stops: &[Stop], links: &[Arc<Line>]
         Box::new(move |p| {
             let (s, phase1) = (&n.s, n.phase1);
             let col = if phase1 { INK } else { WHITE };
-            p.set_fill_style(if phase1 { "#ece9e4" } else { "#373735" });
+            p.set_fill_style(if phase1 { hex(0xece9e4) } else { hex(0x373735) });
             p.fill_rect(0., 0., 384., 512.);
             if phase1 {
-                text(p, &s.code, 192., 92., 64., 201., col, 500., "center");
+                text(p, &s.code, 192., 92., 64., 201., col, 500, Align::Center);
             } else {
                 badge(p, 192., 99., 77., &s.code);
             }
-            text(p, &s.name, 192., 251., 96., 337., col, 600., "center");
-            text(p, &s.en, 192., 349., 42., 343., col, 500., "center");
-            text(p, reading(s), 192., 411., 29., 344., col, 500., "center");
+            text(p, &s.name, 192., 251., 96., 337., col, 600, Align::Center);
+            text(p, &s.en, 192., 349., 42., 343., col, 500, Align::Center);
+            text(p, reading(s), 192., 411., 29., 344., col, 500, Align::Center);
         }),
     );
     let base = NineSigns { name, opposite, header, far_header, platform: active, far_platform, exit: out, pole, islands: None };
@@ -529,11 +537,11 @@ pub fn nine_signs(c: &Course, st: &Platform, stops: &[Stop], links: &[Arc<Line>]
             100,
             BRIGHTNESS,
             Box::new(move |p| {
-                p.set_fill_style(if x { "#bf1e2b" } else { "#444746" });
+                p.set_fill_style(if x { hex(0xbf1e2b) } else { hex(0x444746) });
                 p.fill_rect(0., 0., 500., 100.);
-                text(p, if x { "급행" } else { "일반" }, 98., 51., 74., 165., WHITE, 600., "center");
-                text(p, if x { "Express" } else { "Local" }, 291., 32., 35., 171., WHITE, 600., "center");
-                text(p, if x { "急行" } else { "普通" }, 291., 73., 30., 163., WHITE, 600., "center");
+                text(p, if x { "급행" } else { "일반" }, 98., 51., 74., 165., WHITE, 600, Align::Center);
+                text(p, if x { "Express" } else { "Local" }, 291., 32., 35., 171., WHITE, 600, Align::Center);
+                text(p, if x { "急行" } else { "普通" }, 291., 73., 30., 163., WHITE, 600, Align::Center);
             }),
         )
     };

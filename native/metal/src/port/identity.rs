@@ -2,7 +2,7 @@
 //! (src/identity.ts).
 use crate::js;
 use crate::seoul::stock::{seoul_label, stock};
-use crate::three::{CanvasRenderingContext2D, Path2D};
+use crate::canvas::{Align, Baseline, Ink, Font, Outline, Pen, Stack, css, hex};
 use std::borrow::Cow;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -173,28 +173,26 @@ fn station_codes(text: &str) -> String {
     out
 }
 
-const FONT: &str = r#""Inter Variable","Helvetica Neue",Arial,sans-serif"#;
-const DARK: &str = "#0b1521";
-fn mark_ink(color: &str) -> &'static str {
-    let Some(value) = color.strip_prefix('#').filter(|c| c.len() == 6).and_then(|c| u32::from_str_radix(c, 16).ok()) else {
-        return DARK;
-    };
-    let luma = 0.213 * (value >> 16) as f64 + 0.715 * (value >> 8 & 255) as f64 + 0.072 * (value & 255) as f64;
-    if luma < 103. { "#fff" } else { DARK }
+const FONT: Stack = &["Inter Variable", "Helvetica Neue", "Arial", "sans-serif"];
+const DARK: Ink = hex(0x0b1521);
+fn mark_ink(color: Ink) -> Ink {
+    let [r, g, b] = [0, 1, 2].map(|i| f64::from((color.0[i] * 255.).round()));
+    let luma = 0.213 * r + 0.715 * g + 0.072 * b;
+    if luma < 103. { css("#fff") } else { DARK }
 }
 
 /// `led` is false where the web leaves it out.
-pub fn draw_mark(c: &CanvasRenderingContext2D, code: &str, x: f64, y: f64, r: f64, color: &str, led: bool) {
+pub fn draw_mark(c: &Pen, code: &str, x: f64, y: f64, r: f64, color: Ink, led: bool) {
     if seoul_route(code) || seoul_station(code) {
         c.save();
         c.begin_path();
         c.arc(x, y, r, 0., 2. * js::PI);
         c.set_fill_style(color);
         c.fill();
-        c.set_fill_style("#fff");
-        c.set_text_align("center");
-        c.set_text_baseline("middle");
-        c.set_font(&format!("800 {}px {FONT}", js::string(r * (if code.starts_with('K') { 1.25 } else { 0.82 }))));
+        c.set_fill_style(css("#fff"));
+        c.set_text_align(Align::Center);
+        c.set_text_baseline(Baseline::Middle);
+        c.set_font(Font::new(FONT, 800, r * (if code.starts_with('K') { 1.25 } else { 0.82 })));
         c.fill_text(&display_code(code), x, y + r * 0.05, 1.62 * r);
         c.restore();
         return;
@@ -204,18 +202,18 @@ pub fn draw_mark(c: &CanvasRenderingContext2D, code: &str, x: f64, y: f64, r: f6
     c.save();
     c.translate(x, y);
     c.scale(r, r);
-    c.set_text_align("center");
-    c.set_text_baseline("middle");
+    c.set_text_align(Align::Center);
+    c.set_text_baseline(Baseline::Middle);
     c.begin_path();
     c.round_rect(-1., -1., 2., 2., 0.365);
-    c.set_fill_style(if led { "#090f15" } else { color });
+    c.set_fill_style(if led { hex(0x090f15) } else { color });
     c.fill();
     if led {
         c.set_line_width(0.09);
         c.set_stroke_style(color);
         c.stroke();
     }
-    let ink = if led { "#f8fafc" } else { mark_ink(color) };
+    let ink = if led { hex(0xf8fafc) } else { mark_ink(color) };
     c.set_fill_style(if led { color } else { ink });
     c.begin_path();
     c.move_to(-0.705, 0.63);
@@ -231,12 +229,12 @@ pub fn draw_mark(c: &CanvasRenderingContext2D, code: &str, x: f64, y: f64, r: f6
     c.fill();
     c.set_fill_style(ink);
     if let Some(number) = number {
-        c.set_font(&format!("800 .55px {FONT}"));
+        c.set_font(Font::new(FONT, 800, 0.55));
         c.fill_text(short, 0., -0.455, 1.24);
-        c.set_font(&format!("850 .77px {FONT}"));
+        c.set_font(Font::new(FONT, 850, 0.77));
         c.fill_text(number, 0., 0.188, 1.31);
     } else {
-        c.set_font(&format!("850 .945px {FONT}"));
+        c.set_font(Font::new(FONT, 850, 0.945));
         c.fill_text(short, 0., -0.06, 1.62);
     }
     c.restore();
@@ -244,11 +242,11 @@ pub fn draw_mark(c: &CanvasRenderingContext2D, code: &str, x: f64, y: f64, r: f6
 
 // Independent insignia for the two fictional operators. Points use a 100-unit
 // drawing grid so the SVG used on the map and the printed canvas signs agree.
-fn symbol(code: &str) -> (&'static str, [&'static str; 2]) {
+fn symbol(code: &str) -> (u32, [&'static str; 2]) {
     if fictional(route_key(code)).is_some_and(|l| l.operator == "武蔵都市交通") {
-        ("#384395", ["M9 73L35 24H47L61 51L54 64L41 39L24 73Z", "M38 73L64 24H74L92 73H78L68 42L52 73Z"])
+        (0x384395, ["M9 73L35 24H47L61 51L54 64L41 39L24 73Z", "M38 73L64 24H74L92 73H78L68 42L52 73Z"])
     } else {
-        ("#006c68", ["M20 23H89L82 36H60L38 78H24L46 36H13Z", "M66 42H79L60 78H47Z"])
+        (0x006c68, ["M20 23H89L82 36H60L38 78H24L46 36H13Z", "M66 42H79L60 78H47Z"])
     }
 }
 fn seoul_stock(code: &str) -> Option<&'static crate::seoul::stock::Stock> {
@@ -261,12 +259,12 @@ pub fn operator_svg(code: &str) -> String {
     let (color, paths) = symbol(code);
     let paths = paths.map(|path| format!(r#"<path d="{path}" fill="white"/>"#)).concat();
     format!(
-        r##"<svg class="operator-symbol" aria-hidden="true" width="18" height="18" viewBox="0 0 100 100"><rect x="2" y="2" width="96" height="96" rx="20" fill="{color}" stroke="#ffffff80" stroke-width="3"/>{paths}</svg>"##
+        r##"<svg class="operator-symbol" aria-hidden="true" width="18" height="18" viewBox="0 0 100 100"><rect x="2" y="2" width="96" height="96" rx="20" fill="#{color:06x}" stroke=css("#ffffff80") stroke-width="3"/>{paths}</svg>"##
     )
 }
-pub fn draw_operator(c: &CanvasRenderingContext2D, code: &str, x: f64, y: f64, half_size: f64) {
+pub fn draw_operator(c: &Pen, code: &str, x: f64, y: f64, half_size: f64) {
     if let Some(stock) = seoul_stock(code) {
-        return draw_mark(c, code, x, y, half_size, stock.color, false);
+        return draw_mark(c, code, x, y, half_size, css(stock.color), false);
     }
     let (color, paths) = symbol(code);
     c.save();
@@ -274,14 +272,14 @@ pub fn draw_operator(c: &CanvasRenderingContext2D, code: &str, x: f64, y: f64, h
     c.scale(half_size / 50., half_size / 50.);
     c.begin_path();
     c.round_rect(2., 2., 96., 96., 20.);
-    c.set_fill_style(color);
+    c.set_fill_style(hex(color));
     c.fill();
     c.set_line_width(3.);
-    c.set_stroke_style("#ffffffbc");
+    c.set_stroke_style(css("#ffffffbc"));
     c.stroke();
-    c.set_fill_style("#fff");
+    c.set_fill_style(css("#fff"));
     for path in paths {
-        c.fill_path(&Path2D::new(path));
+        c.fill_path(&Outline::svg(path));
     }
     c.restore();
 }

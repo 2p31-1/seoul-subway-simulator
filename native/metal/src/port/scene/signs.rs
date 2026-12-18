@@ -4,7 +4,7 @@
 //! drawings the web keeps for the Tokyo lines are not here.
 use super::board::StationBoard;
 use super::korean_signs::{
-    Agency, Ctx, KoreanSigns, NAMWIRYE_READING, address, among, is_korail, korean_signs, poster, same, sign_operator, station_font,
+    Agency, KoreanSigns, NAMWIRYE_READING, address, among, hue, is_korail, korean_signs, poster, same, sign_operator, station_font,
 };
 use super::nine_signs::{IslandSigns, NineSigns, nine_signs};
 use super::sign_readings::{reading, readings};
@@ -15,13 +15,12 @@ use crate::course::{Course, Platform};
 use crate::identity::{display_line, draw_mark, draw_operator};
 use crate::js;
 use crate::lines::{Line, Network, Stop, main_code};
-use crate::material::{Mat, Side, Surfaces, mat};
-use crate::path::Path2D;
+use crate::material::{Side, Surfaces, mat};
 use crate::seoul::ko::sign_text;
+use crate::canvas::{Align, Baseline, Ink, Font, Outline, Pen, Stack, css, hex};
 use std::sync::Arc;
 
-pub type SignKey = Mat;
-pub type Painter = Box<dyn Fn(&Ctx) + Send + Sync>;
+pub use super::nine_signs::{Painter, SignKey};
 /// One drawing of the queue. Its key is in use from the start; the picture
 /// follows when `paint` is called, on any thread.
 pub struct Sheet {
@@ -35,7 +34,7 @@ pub struct Sheet {
     draw: Painter,
 }
 impl Sheet {
-    pub fn draw(&self, p: &Ctx) {
+    pub fn draw(&self, p: &Pen) {
         (self.draw)(p)
     }
     pub fn name(&self) -> &str {
@@ -135,24 +134,24 @@ impl Signs {
     }
 }
 
-const INK: &str = "#181a1c";
-const WHITE: &str = "#fffefa";
-const YELLOW: &str = "#ffcc21";
-const DARK: &str = "#111e35";
-const IVORY: &str = "#f4f6f0";
+const INK: Ink = hex(0x181a1c);
+const WHITE: Ink = hex(0xfffefa);
+const YELLOW: Ink = hex(0xffcc21);
+const DARK: Ink = hex(0x111e35);
+const IVORY: Ink = hex(0xf4f6f0);
 /// The brightness of a sign unless it is lit or shaded.
 const PLAIN: f64 = 0.97;
-const LATIN: &str = r#""Inter Variable",Arial,sans-serif"#;
+const LATIN: Stack = &["Inter Variable", "Arial", "sans-serif"];
 
-fn disc(c: &Ctx, color: &str, x: f64, y: f64, r: f64, txt: &str) {
+fn disc(c: &Pen, color: Ink, x: f64, y: f64, r: f64, txt: &str) {
     draw_mark(c, txt, x, y, r * 0.96, color, false);
 }
-fn arrow(c: &Ctx, x: f64, y: f64, dir: f64, size: f64, col: &str) {
+fn arrow(c: &Pen, x: f64, y: f64, dir: f64, size: f64, col: Ink) {
     c.save();
     c.translate(x, y);
     c.rotate(dir);
     c.set_fill_style(col);
-    let p = Path2D::new("M-1 -.16H.39L0 -.56L.29 -.83L1.04 0L.29 .83L0 .56L.39 .16H-1Z");
+    let p = Outline::svg("M-1 -.16H.39L0 -.56L.29 -.83L1.04 0L.29 .83L0 .56L.39 .16H-1Z");
     c.scale(size, size);
     c.fill_path(&p);
     c.restore();
@@ -180,6 +179,7 @@ fn transfers(net: &Network, own: &Line, stop: &Stop) -> Vec<Arc<Line>> {
 struct Art {
     course: Arc<Course>,
     line: Arc<Line>,
+    color: Ink,
     st: Platform,
     net: Network,
     links: Vec<Arc<Line>>,
@@ -199,36 +199,36 @@ struct Art {
 /// `text()` with its defaults; the rarer ones have methods of their own.
 #[derive(Clone, Copy)]
 struct Type {
-    align: &'static str,
-    weight: f64,
+    align: Align,
+    weight: u16,
     latin: bool,
 }
-const BOLD: Type = Type { align: "center", weight: 700., latin: false };
-const LEFT: Type = Type { align: "left", ..BOLD };
-const MEDIUM: Type = Type { weight: 500., ..BOLD };
+const BOLD: Type = Type { align: Align::Center, weight: 700, latin: false };
+const LEFT: Type = Type { align: Align::Left, ..BOLD };
+const MEDIUM: Type = Type { weight: 500, ..BOLD };
 impl Art {
     fn code(&self) -> &str {
         &self.st.stop.code
     }
-    fn text(&self, p: &Ctx, t: &str, x: f64, y: f64, size: f64, col: &str, w: f64, kind: Type) {
+    fn text(&self, p: &Pen, t: &str, x: f64, y: f64, size: f64, col: Ink, w: f64, kind: Type) {
         let value = sign_text(t);
         let family = if kind.latin { LATIN } else { station_font(self.korail, &value) };
         p.set_fill_style(col);
-        p.set_font(&format!("{} {}px {family}", js::string(kind.weight), js::string(size)));
+        p.set_font(Font::new(family, kind.weight, size));
         p.set_text_align(kind.align);
-        p.set_text_baseline("middle");
+        p.set_text_baseline(Baseline::Middle);
         p.fill_text(&value, x, y, w);
     }
     // Enamel boards at Gangnam and the window-mounted Namwirye station 821.jpg.
-    fn enamel(&self, p: &Ctx, before: Option<&Stop>, after: Option<&Stop>) {
+    fn enamel(&self, p: &Pen, before: Option<&Stop>, after: Option<&Stop>) {
         let (line, s, direction) = (&self.line, &self.st.stop, self.direction);
         let namwirye = self.namwirye();
-        p.set_fill_style("#fbfaf6");
+        p.set_fill_style(hex(0xfbfaf6));
         p.fill_rect(0., 0., 960., 512.);
-        p.set_stroke_style(&line.color);
+        p.set_stroke_style(self.color);
         p.set_line_width(17.);
         p.stroke_rect(14., 14., 932., 484.);
-        disc(p, &line.color, 332., 87., 51., &s.code);
+        disc(p, self.color, 332., 87., 51., &s.code);
         let (x, w) = if namwirye { (554., 305.) } else { (509., 210.) };
         self.text(p, &spread(&s.name, if namwirye { " " } else { "  " }), x, 90., 92., INK, w, BOLD);
         self.text(p, &s.en, 480., 168., 46., INK, 370., BOLD);
@@ -241,7 +241,7 @@ impl Art {
         p.line_to(860., 274.);
         p.stroke();
         p.set_line_dash(&[]);
-        p.set_fill_style("#fbfaf6");
+        p.set_fill_style(hex(0xfbfaf6));
         p.begin_path();
         p.arc(480., 274., 14., 0., 2. * js::PI);
         p.fill();
@@ -250,9 +250,9 @@ impl Art {
         for (stop, x) in [(before, 480. - direction * 227.), (after, 480. + direction * 227.)] {
             let Some(stop) = stop else { continue };
             if namwirye {
-                disc(p, &line.color, x, 274., 27., &stop.code);
+                disc(p, self.color, x, 274., 27., &stop.code);
             }
-            let color = if same(stop, after) { INK } else { "#777a77" };
+            let color = if same(stop, after) { INK } else { hex(0x777a77) };
             self.text(p, &spread(&stop.name, "  "), x, 348., 64., color, 343., BOLD);
             self.text(p, &stop.en, x, 412., 32., color, 404., BOLD);
             self.text(p, readings(&stop.name).unwrap_or_default(), x, 454., 25., color, 358., BOLD);
@@ -260,15 +260,15 @@ impl Art {
     }
     // Suspended navy sign at Yeoju (Yeoju_stn_1.jpg) and the boarding
     // direction signs at Samdong (Samdong_stn_3.jpg).
-    fn end_board(&self, p: &Ctx, before: Option<&Stop>, after: Option<&Stop>) {
+    fn end_board(&self, p: &Pen, before: Option<&Stop>, after: Option<&Stop>) {
         let side = if after.is_some() { self.direction } else { -self.direction };
-        let col = "#f9f9f4";
-        p.set_fill_style("#153464");
+        let col = hex(0xf9f9f4);
+        p.set_fill_style(hex(0x153464));
         p.fill_rect(0., 0., 1536., 320.);
-        p.set_fill_style("#ffcd28");
+        p.set_fill_style(hex(0xffcd28));
         p.fill_rect(49., 261., 1438., 21.);
         p.fill_rect(if side > 0. { 1467. } else { 49. }, 261., 20., 49.);
-        disc(p, &self.line.color, 529., 78., 60., self.code());
+        disc(p, self.color, 529., 78., 60., self.code());
         self.text(p, "여 주", 801., 58., 97., col, 363., BOLD);
         self.text(p, "(여주대)", 801., 135., 62., col, 382., BOLD);
         self.text(p, "Yeoju", 801., 189., 46., col, 405., BOLD);
@@ -291,7 +291,7 @@ impl Art {
     fn gangnam(&self) -> bool {
         self.line.code == "K2" && self.code() == "222"
     }
-    fn name(&self, p: &Ctx, before: Option<&Stop>, after: Option<&Stop>) {
+    fn name(&self, p: &Pen, before: Option<&Stop>, after: Option<&Stop>) {
         if let Some(plaque) = &self.plaque {
             (plaque.paint)(p, self.direction, before, after)
         } else if self.yeoju() {
@@ -302,7 +302,7 @@ impl Art {
             self.ko.board(p, self.direction, before, after)
         }
     }
-    fn pillar(&self, p: &Ctx, before: Option<&Stop>, after: Option<&Stop>) {
+    fn pillar(&self, p: &Pen, before: Option<&Stop>, after: Option<&Stop>) {
         match &self.column {
             Some(column) => (column.paint)(p, self.col_direction, before, after),
             None => self.ko.pillar(p, self.col_direction, before, after),
@@ -310,23 +310,23 @@ impl Art {
     }
     /// Oksu, KRIC theme essay 4099, photos 105, 114, 120 and 124. These
     /// belong to the individual concourses rather than the whole network.
-    fn waiting(&self, p: &Ctx) {
-        p.set_fill_style("#3d53af");
+    fn waiting(&self, p: &Pen) {
+        p.set_fill_style(hex(0x3d53af));
         p.fill_rect(0., 0., 1280., 160.);
         p.set_fill_style(WHITE);
         p.begin_path();
         p.round_rect(290., 44., 69., 69., 9.);
         p.fill();
-        p.set_fill_style("#3d53af");
+        p.set_fill_style(hex(0x3d53af));
         p.begin_path();
         p.arc(311., 62., 8., 0., js::PI * 2.);
         p.fill();
-        p.fill_path(&Path2D::new("M303 73H319V84H339L346 102H335L329 92H303Z M295 69H299V97H322V103H295Z"));
+        p.fill_path(&Outline::svg("M303 73H319V84H339L346 102H335L329 92H303Z M295 69H299V97H322V103H295Z"));
         self.text(p, "고객 대기실", 550., 79., 72., WHITE, 344., BOLD);
         self.text(p, "Waiting Room", 873., 91., 42., WHITE, 286., MEDIUM);
     }
-    fn daiso(&self, p: &Ctx) {
-        let red = "#ce151f";
+    fn daiso(&self, p: &Pen) {
+        let red = hex(0xce151f);
         p.set_fill_style(WHITE);
         p.fill_rect(0., 0., 1280., 224.);
         p.set_fill_style(red);
@@ -341,8 +341,8 @@ impl Art {
             p.stroke();
         }
         self.text(p, "daiso", 131., 158., 43., WHITE, 138., Type { latin: true, ..BOLD });
-        self.text(p, "다이소", 523., 111., 146., red, 534., Type { weight: 900., ..BOLD });
-        p.set_fill_style("#212532");
+        self.text(p, "다이소", 523., 111., 146., red, 534., Type { weight: 900, ..BOLD });
+        p.set_fill_style(hex(0x212532));
         p.fill_rect(849., 0., 431., 224.);
         self.text(p, "다이소", 983., 66., 61., WHITE, 218., BOLD);
         self.text(p, "매장입구", 983., 151., 55., WHITE, 221., BOLD);
@@ -350,9 +350,9 @@ impl Art {
             arrow(p, x, 113., 0., 44., YELLOW);
         }
     }
-    fn office(&self, p: &Ctx) {
-        let navy = "#18223c";
-        p.set_fill_style("#f5f5fa");
+    fn office(&self, p: &Pen) {
+        let navy = hex(0x18223c);
+        p.set_fill_style(hex(0xf5f5fa));
         p.fill_rect(0., 0., 960., 240.);
         p.set_fill_style(navy);
         p.begin_path();
@@ -362,17 +362,17 @@ impl Art {
         p.begin_path();
         p.arc(122., 98., 21., 0., js::PI * 2.);
         p.fill();
-        p.fill_path(&Path2D::new(
+        p.fill_path(&Outline::svg(
             "M91 64L152 68L145 83H99Z M90 172V133L109 124H134L154 133V172H139V144H135V178H109V144H105V172Z",
         ));
         self.text(p, "역무실", 398., 88., 83., navy, 278., BOLD);
         self.text(p, "Station Room", 418., 176., 47., navy, 311., MEDIUM);
         self.text(p, "车站服务中心  駅務室", 756., 179., 34., navy, 323., MEDIUM);
     }
-    fn yongsan_transfer(&self, p: &Ctx) {
-        p.set_fill_style("#0a3873");
+    fn yongsan_transfer(&self, p: &Pen) {
+        p.set_fill_style(hex(0x0a3873));
         p.fill_rect(0., 0., 480., 736.);
-        let red = "#ff9181";
+        let red = hex(0xff9181);
         for (t, x, y, size, col, w) in [
             ("환 승 안 내", 240., 88., 74., WHITE, 410.),
             ("경부선", 129., 214., 44., WHITE, 132.),
@@ -381,7 +381,7 @@ impl Art {
             ("이나 경인선", 338., 284., 44., WHITE, 218.),
             ("인천 방면", 111., 354., 44., red, 184.),
             ("으로 가실 분은", 339., 354., 43., WHITE, 251.),
-            ("용산역에서", 240., 445., 63., "#ffe03d", 344.),
+            ("용산역에서", 240., 445., 63., hex(0xffe03d), 344.),
             ("갈아타시기 바랍니다.", 240., 518., 44., WHITE, 441.),
             ("옥 수 역 장", 240., 656., 42., WHITE, 263.),
         ] {
@@ -389,8 +389,8 @@ impl Art {
         }
     }
     /// A route number or a station code on the map.
-    fn station_code(&self, p: &Ctx, value: &str, x: f64, y: f64, r: f64) {
-        p.set_fill_style(&self.line.color);
+    fn station_code(&self, p: &Pen, value: &str, x: f64, y: f64, r: f64) {
+        p.set_fill_style(self.color);
         p.begin_path();
         p.arc(x, y, r, 0., 2. * js::PI);
         p.fill();
@@ -400,32 +400,32 @@ impl Art {
         self.text(p, value, x, y + 1., r * 0.88, WHITE, 1.7 * r, BOLD);
     }
     /// A station name, one syllable below the other.
-    fn upright(&self, p: &Ctx, name: &str, x: f64, y: f64, size: f64, col: &str, w: f64) {
+    fn upright(&self, p: &Pen, name: &str, x: f64, y: f64, size: f64, col: Ink, w: f64) {
         for (i, c) in name.chars().enumerate() {
             self.text(p, c.encode_utf8(&mut [0; 4]), x, y + size * i as f64, size, col, w, BOLD);
         }
     }
-    fn map(&self, p: &Ctx) {
+    fn map(&self, p: &Pen) {
         let (line, st) = (&self.line, &self.st);
         let route = display_line(&line.code);
         if line.code == "Ke" {
             return airport_diagram(p, &line.stops, self.code());
         }
-        p.set_fill_style("#eef1ed");
+        p.set_fill_style(hex(0xeef1ed));
         p.fill_rect(0., 0., 2048., 512.);
         p.set_fill_style(DARK);
         p.fill_rect(0., 0., 2048., 88.);
-        disc(p, &line.color, 63., 44., 36., &line.code);
-        self.text(p, route.name, 116., 42., 43., "#fff", 430., LEFT);
-        p.set_fill_style("#c04834");
+        disc(p, self.color, 63., 44., 36., &line.code);
+        self.text(p, route.name, 116., 42., 43., css("#fff"), 430., LEFT);
+        p.set_fill_style(hex(0xc04834));
         p.begin_path();
         p.round_rect(534., 21., 119., 47., 6.);
         p.fill();
         self.text(p, "현재역", 594., 45., 29., WHITE, 97., BOLD);
         self.text(p, &st.stop.name, 674., 45., 38., WHITE, 194., LEFT);
         let Agency { ko, .. } = sign_operator(line, self.code(), st.outside);
-        self.text(p, ko, 1058., 42., 35., "#f4f7f5", 284., BOLD);
-        self.text(p, route.en, 2009., 46., 33., "#fff", 552., Type { align: "right", weight: 600., latin: true });
+        self.text(p, ko, 1058., 42., 35., hex(0xf4f7f5), 284., BOLD);
+        self.text(p, route.en, 2009., 46., 33., css("#fff"), 552., Type { align: Align::Right, weight: 600, latin: true });
         let mut order: Vec<&Platform> = self.course.stations.iter().collect();
         if self.toward == 1. {
             order.reverse();
@@ -434,13 +434,13 @@ impl Art {
             return self.folded_map(p, order);
         }
         let delta = 1923. / js::max(1., order.len() as f64 - 1.);
-        p.set_fill_style(&line.color);
+        p.set_fill_style(self.color);
         p.fill_rect(62., 320., 1923., 24.);
         for (i, item) in order.into_iter().enumerate() {
             let x = i as f64 * delta + 62.;
             let hot = item.index == st.index;
             if hot {
-                p.set_fill_style("#e54929");
+                p.set_fill_style(hex(0xe54929));
                 p.begin_path();
                 p.move_to(x, 292.);
                 p.line_to(x - 21., 268.);
@@ -449,7 +449,7 @@ impl Art {
             }
             let size = js::min(31., 143. / js::length(&item.stop.name) as f64);
             for (k, c) in item.stop.name.chars().enumerate() {
-                let color = if hot { "#b72718" } else { "#101923" };
+                let color = if hot { hex(0xb72718) } else { hex(0x101923) };
                 self.text(p, c.encode_utf8(&mut [0; 4]), x, 138. + k as f64 * size, size, color, delta - 4., BOLD);
             }
             self.station_code(p, &item.stop.code, x, 331., js::min(34., delta * 0.4));
@@ -457,13 +457,13 @@ impl Art {
             let count = options.len() as f64;
             let step = js::min(js::min(43., 132. / js::max(1., count)), delta * 0.95);
             for (k, l) in options.iter().enumerate() {
-                disc(p, &l.color, x, 392. + k as f64 * step, js::min(20., step * 0.46), &l.code);
+                disc(p, hue(l), x, 392. + k as f64 * step, js::min(20., step * 0.46), &l.code);
             }
         }
     }
     /// A single strip leaves less than 25 pixels for each of the 80
     /// addresses on the Sinchang service. Fold without cutting the line.
-    fn folded_map(&self, p: &Ctx, mut stops: Vec<&Platform>) {
+    fn folded_map(&self, p: &Pen, mut stops: Vec<&Platform>) {
         let (line, st, loop_) = (&self.line, &self.st, self.loop_);
         // Rotate Line 2 back to City Hall even when the trip began elsewhere.
         if loop_ {
@@ -473,7 +473,7 @@ impl Art {
             }
         }
         let (start, end) = (if loop_ { 148. } else { 63. }, 1900.);
-        p.set_stroke_style(&line.color);
+        p.set_stroke_style(self.color);
         p.set_line_width(16.);
         p.begin_path();
         p.move_to(start, 221.);
@@ -495,12 +495,12 @@ impl Art {
                 let hot = if loop_ { stop.code == self.code() } else { item.index == st.index };
                 let size = js::min(27., 88. / js::length(&stop.name) as f64);
                 if hot {
-                    p.set_fill_style("#d94128");
+                    p.set_fill_style(hex(0xd94128));
                     p.begin_path();
                     p.arc(x, y, r + 5., 0., 2. * js::PI);
                     p.fill();
                 }
-                self.upright(p, &stop.name, x, y - 110., size, if hot { "#b72718" } else { INK }, pitch - 7.);
+                self.upright(p, &stop.name, x, y - 110., size, if hot { hex(0xb72718) } else { INK }, pitch - 7.);
                 self.station_code(p, &stop.code, x, y, r);
                 let links = transfers(&self.net, line, stop);
                 if links.is_empty() {
@@ -519,38 +519,38 @@ impl Art {
                     } else {
                         54.
                     };
-                    disc(p, &l.color, x + (j % cols - (n - 1.) * 0.5) * span, y + offset, span * 0.47, &l.code);
+                    disc(p, hue(l), x + (j % cols - (n - 1.) * 0.5) * span, y + offset, span * 0.47, &l.code);
                 }
             }
         }
     }
     /// The priority seat plate keeps its old wording in Korean.
-    fn car(&self, p: &Ctx) {
+    fn car(&self, p: &Pen) {
         p.set_fill_style(DARK);
         p.fill_rect(0., 0., 512., 160.);
-        p.set_fill_style(&self.line.color);
+        p.set_fill_style(self.color);
         p.fill_rect(0., 0., 100., 160.);
-        self.text(p, "1", 48., 78., 108., "#161a22", 84., BOLD);
-        self.text(p, "号車　優先席", 121., 57., 41., "#fff", 358., LEFT);
-        self.text(p, "Car 1   Priority Seats", 125., 113., 27., "#d2dfed", 344., Type { align: "left", weight: 540., latin: true });
+        self.text(p, "1", 48., 78., 108., hex(0x161a22), 84., BOLD);
+        self.text(p, "号車　優先席", 121., 57., 41., css("#fff"), 358., LEFT);
+        self.text(p, "Car 1   Priority Seats", 125., 113., 27., hex(0xd2dfed), 344., Type { align: Align::Left, weight: 540, latin: true });
     }
-    fn operator(&self, p: &Ctx) {
-        p.set_fill_style("#f5f5f0");
+    fn operator(&self, p: &Pen) {
+        p.set_fill_style(hex(0xf5f5f0));
         p.fill_rect(0., 0., 640., 174.);
         if self.korail {
             p.save();
             p.transform(1., 0., -0.18, 1., 18., 0.);
-            self.text(p, "KORAIL", 320., 91., 143., "#144a95", 581., Type { weight: 900., latin: true, ..BOLD });
+            self.text(p, "KORAIL", 320., 91., 143., hex(0x144a95), 581., Type { weight: 900, latin: true, ..BOLD });
             p.restore();
             return;
         }
         draw_operator(p, &self.line.code, 87., 87., 72.);
         let Agency { ko, en } = sign_operator(&self.line, self.code(), self.st.outside);
-        self.text(p, ko, 393., 63., 63., DARK, 403., Type { weight: 760., ..BOLD });
-        self.text(p, en, 393., 128., 32., DARK, 404., Type { weight: 580., latin: true, ..BOLD });
+        self.text(p, ko, 393., 63., 63., DARK, 403., Type { weight: 760, ..BOLD });
+        self.text(p, en, 393., 128., 32., DARK, 404., Type { weight: 580, latin: true, ..BOLD });
         for px in [10., 630.] {
             for py in [10., 164.] {
-                p.set_fill_style("#788088");
+                p.set_fill_style(hex(0x788088));
                 p.begin_path();
                 p.arc(px, py, 4., 0., js::PI * 2.);
                 p.fill();
@@ -559,14 +559,14 @@ impl Art {
     }
     /// Door-head panels face passengers on the platform, opposite to a
     /// suspended name board seen from the train.
-    fn header(&self, p: &Ctx, before: Option<&Stop>, after: Option<&Stop>) {
+    fn header(&self, p: &Pen, before: Option<&Stop>, after: Option<&Stop>) {
         if !self.kh() {
             return self.ko.header(p, self.toward, before, after);
         }
         let s = &self.st.stop;
-        p.set_fill_style("#e8e8df");
+        p.set_fill_style(hex(0xe8e8df));
         p.fill_rect(0., 0., 1024., 172.);
-        disc(p, &self.line.color, 334., 77., 36., &s.code);
+        disc(p, self.color, 334., 77., 36., &s.code);
         self.text(p, &s.name, 532., 64., 62., INK, 277., BOLD);
         self.text(p, &s.en, 532., 119., 31., INK, 285., BOLD);
         for (o, stop) in [(-self.toward, before), (self.toward, after)] {
@@ -579,7 +579,7 @@ impl Art {
             }
         }
     }
-    fn wayfinding(&self, p: &Ctx, i: usize) {
+    fn wayfinding(&self, p: &Pen, i: usize) {
         let side = if i % 2 == 1 { 1. } else { -1. };
         let up = self.yeoju() || (if i < 2 { self.course.dir } else { -self.course.dir }) < 0.;
         let east = address(&self.code()[1..]) >= 418.;
@@ -591,7 +591,7 @@ impl Art {
             ("부발 여주", "Bubal   Yeoju")
         };
         let x = 512. - side * 86.;
-        p.set_fill_style("#124a85");
+        p.set_fill_style(hex(0x124a85));
         p.fill_rect(0., 0., 1024., 192.);
         arrow(p, 512. + side * 414., 96., if side > 0. { 0. } else { js::PI }, 61., IVORY);
         p.set_stroke_style(IVORY);
@@ -603,12 +603,12 @@ impl Art {
         self.text(p, ko, x + 66., 66., 80., IVORY, 560., BOLD);
         self.text(p, en, x + 66., 148., 37., IVORY, 560., BOLD);
     }
-    fn city_name(&self, p: &Ctx) {
-        p.set_fill_style("#ecf3f4");
+    fn city_name(&self, p: &Pen) {
+        p.set_fill_style(hex(0xecf3f4));
         p.begin_path();
         p.round_rect(1., 1., 510., 194., 97.);
         p.fill();
-        p.set_stroke_style("#149557");
+        p.set_stroke_style(hex(0x149557));
         p.set_line_width(16.);
         p.begin_path();
         p.round_rect(12., 12., 488., 172., 86.);
@@ -616,33 +616,33 @@ impl Art {
         self.text(p, "시   청", 256., 76., 84., INK, 291., BOLD);
         self.text(p, "City Hall", 256., 145., 43., INK, 263., MEDIUM);
     }
-    fn city_gap(&self, p: &Ctx) {
-        p.set_fill_style("#ffdc0c");
+    fn city_gap(&self, p: &Pen) {
+        p.set_fill_style(hex(0xffdc0c));
         p.fill_rect(0., 0., 512., 302.);
-        self.text(p, "MIND THE GAP", 256., 38., 45., INK, 467., Type { weight: 850., latin: true, ..BOLD });
+        self.text(p, "MIND THE GAP", 256., 38., 45., INK, 467., Type { weight: 850, latin: true, ..BOLD });
         self.text(p, "승강장 발빠짐 주의", 256., 94., 57., INK, 468., BOLD);
         for x in [24., 193., 362.] {
-            p.set_fill_style("#fffef6");
+            p.set_fill_style(hex(0xfffef6));
             p.fill_rect(x, 141., 126., 143.);
-            p.set_fill_style("#646768");
+            p.set_fill_style(hex(0x646768));
             p.fill_rect(x + 3., 228., 69., 31.);
-            p.set_fill_style("#db9136");
+            p.set_fill_style(hex(0xdb9136));
             p.fill_rect(x + 3., 223., 69., 9.);
-            p.set_fill_style("#818a8f");
+            p.set_fill_style(hex(0x818a8f));
             p.fill_rect(x + 96., 153., 27., 122.);
-            p.set_fill_style("#e54329");
+            p.set_fill_style(hex(0xe54329));
             p.begin_path();
             p.move_to(x + 48., 189.);
             p.line_to(x + 94., 189.);
             p.line_to(x + 82., 221.);
             p.fill();
-            self.text(p, "!", x + 75., 174., 35., "#d22713", 44., BOLD);
+            self.text(p, "!", x + 75., 174., 35., hex(0xd22713), 44., BOLD);
         }
     }
     // Noryangjin-ro entrance 2 has a narrow navy entrance strip.
     // The larger station name is on the light grey lift shaft beside it.
-    fn lift_name(&self, p: &Ctx) {
-        p.set_shadow_color("#243138");
+    fn lift_name(&self, p: &Pen) {
+        p.set_shadow_color(hex(0x243138));
         p.set_shadow_blur(12.);
         p.set_shadow_offset_y(5.);
         self.text(p, "노량진역", 384., 99., 146., IVORY, 667., BOLD);
@@ -650,16 +650,16 @@ impl Art {
         p.fill_rect(43., 172., 682., 5.);
         self.text(p, "Noryangjin Station  鷺梁津驛", 384., 222., 49., IVORY, 675., BOLD);
     }
-    fn gaehwa_face(&self, p: &Ctx) {
-        p.set_fill_style("#252b30");
+    fn gaehwa_face(&self, p: &Pen) {
+        p.set_fill_style(hex(0x252b30));
         p.fill_rect(0., 0., 1280., 256.);
-        disc(p, &self.line.color, 1280. * 0.135, 128., 91., "9");
+        disc(p, self.color, 1280. * 0.135, 128., 91., "9");
         self.text(p, "개화역", 521., 127., 159., IVORY, 447., BOLD);
-        self.text(p, "Gaehwa", 997., 138., 95., IVORY, 397., Type { weight: 550., latin: true, ..BOLD });
+        self.text(p, "Gaehwa", 997., 138., 95., IVORY, 397., Type { weight: 550, latin: true, ..BOLD });
     }
-    fn noryangjin_face(&self, p: &Ctx) {
+    fn noryangjin_face(&self, p: &Pen) {
         let s = &self.st.stop;
-        p.set_fill_style("#102e57");
+        p.set_fill_style(hex(0x102e57));
         p.fill_rect(0., 0., 1280., 168.);
         p.set_stroke_style(IVORY);
         p.set_line_width(4.);
@@ -669,41 +669,41 @@ impl Art {
         self.text(p, &s.code, 97., 66., 35., IVORY, 89., BOLD);
         self.text(p, "1호선", 97., 106., 27., IVORY, 84., BOLD);
         self.text(p, &s.name, 486., 86., 93., IVORY, 286., BOLD);
-        self.text(p, &s.en, 659., 59., 44., IVORY, 257., Type { weight: 650., latin: true, ..LEFT });
+        self.text(p, &s.en, 659., 59., 44., IVORY, 257., Type { weight: 650, latin: true, ..LEFT });
         self.text(p, reading(&s.name), 659., 113., 31., IVORY, 257., LEFT);
         self.text(p, "출입구", 1100., 63., 31., IVORY, 115., BOLD);
-        self.text(p, "Entrance", 1100., 107., 26., IVORY, 118., Type { weight: 600., latin: true, ..BOLD });
+        self.text(p, "Entrance", 1100., 107., 26., IVORY, 118., Type { weight: 600, latin: true, ..BOLD });
         self.text(p, "2", 1209., 84., 96., IVORY, 78., BOLD);
     }
-    fn warning(&self, p: &Ctx) {
-        p.set_fill_style("#20222c");
+    fn warning(&self, p: &Pen) {
+        p.set_fill_style(hex(0x20222c));
         p.begin_path();
         p.round_rect(0., 0., 512., 152., 76.);
         p.fill();
-        p.set_fill_style("#ffe174");
-        p.fill_path(&Path2D::new("M30 112L85 29L140 112Z"));
-        self.text(p, "!", 85., 87., 62., "#24272c", 34., BOLD);
-        self.text(p, "발빠짐 주의!", 319., 59., 58., "#ffdf73", 316., BOLD);
-        self.text(p, "Mind the gap", 314., 111., 29., IVORY, 299., Type { weight: 550., latin: true, ..BOLD });
+        p.set_fill_style(hex(0xffe174));
+        p.fill_path(&Outline::svg("M30 112L85 29L140 112Z"));
+        self.text(p, "!", 85., 87., 62., hex(0x24272c), 34., BOLD);
+        self.text(p, "발빠짐 주의!", 319., 59., 58., hex(0xffdf73), 316., BOLD);
+        self.text(p, "Mind the gap", 314., 111., 29., IVORY, 299., Type { weight: 550, latin: true, ..BOLD });
     }
-    fn tower_ad(&self, p: &Ctx) {
+    fn tower_ad(&self, p: &Pen) {
         poster(p, 0);
-        p.set_fill_style("#04345d");
+        p.set_fill_style(hex(0x04345d));
         p.fill_rect(0., 512., 512., 352.);
-        self.text(p, "서울에서 만나는", 256., 597., 49., "#daeff9", 445., BOLD);
-        self.text(p, "서해의 하루", 256., 691., 74., "#fcfcf6", 462., BOLD);
-        self.text(p, "오이도역  4호선 · 수인분당선", 256., 811., 32., "#c4e9f1", 460., BOLD);
+        self.text(p, "서울에서 만나는", 256., 597., 49., hex(0xdaeff9), 445., BOLD);
+        self.text(p, "서해의 하루", 256., 691., 74., hex(0xfcfcf6), 462., BOLD);
+        self.text(p, "오이도역  4호선 · 수인분당선", 256., 811., 32., hex(0xc4e9f1), 460., BOLD);
     }
-    fn mall(&self, p: &Ctx) {
-        p.set_fill_style("#333843");
+    fn mall(&self, p: &Pen) {
+        p.set_fill_style(hex(0x333843));
         p.fill_rect(0., 0., 768., 320.);
-        self.text(p, "IPARK", 384., 119., 177., IVORY, 768. * 0.87, Type { weight: 650., latin: true, ..BOLD });
-        self.text(p, "M A L L", 384., 251., 63., IVORY, 768. * 0.72, Type { weight: 540., latin: true, ..BOLD });
+        self.text(p, "IPARK", 384., 119., 177., IVORY, 768. * 0.87, Type { weight: 650, latin: true, ..BOLD });
+        self.text(p, "M A L L", 384., 251., 63., IVORY, 768. * 0.72, Type { weight: 540, latin: true, ..BOLD });
     }
-    fn store(&self, p: &Ctx) {
-        p.set_fill_style("#eaa42d");
+    fn store(&self, p: &Pen) {
+        p.set_fill_style(hex(0xeaa42d));
         p.fill_rect(0., 0., 512., 196.);
-        self.text(p, "emart", 256., 98., 157., "#3a3a35", 512. * 0.96, Type { weight: 800., latin: true, ..BOLD });
+        self.text(p, "emart", 256., 98., 157., hex(0x3a3a35), 512. * 0.96, Type { weight: 800, latin: true, ..BOLD });
     }
 }
 
@@ -731,14 +731,14 @@ impl Maker<'_> {
         key
     }
     fn make(
-        &mut self, id: &'static str, (width, height): (usize, usize), brightness: f64, draw: impl Fn(&Art, &Ctx) + Send + Sync + 'static,
+        &mut self, id: &'static str, (width, height): (usize, usize), brightness: f64, draw: impl Fn(&Art, &Pen) + Send + Sync + 'static,
     ) -> SignKey {
         let art = self.art.clone();
         self.boxed(id, width, height, brightness, Box::new(move |p| draw(&art, p)))
     }
     fn make_if(
         &mut self, when: bool, id: &'static str, size: (usize, usize), brightness: f64,
-        draw: impl Fn(&Art, &Ctx) + Send + Sync + 'static,
+        draw: impl Fn(&Art, &Pen) + Send + Sync + 'static,
     ) -> Option<SignKey> {
         when.then(|| self.make(id, size, brightness, draw))
     }
@@ -787,6 +787,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let art = Arc::new(Art {
         course: c.clone(),
         line: line.clone(),
+        color: hue(line),
         st: st.clone(),
         net: net.clone(),
         links,
