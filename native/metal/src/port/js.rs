@@ -1,12 +1,9 @@
-//! Number and string semantics of JavaScript.
+//! Numbers as JavaScript computes and prints them.
 //!
 //! The web computes in f64 and stores into typed arrays. Elementary
 //! functions follow Chrome, whose last bits differ from the system libm, so
 //! ported code calls these instead of the inherent `f64` methods. Plain
 //! `+ - * / %`, `sqrt`, `abs`, `floor`, `ceil` and `trunc` are exact in both.
-use std::collections::HashMap;
-use std::hash::Hash;
-
 pub const PI: f64 = std::f64::consts::PI;
 pub const SQRT1_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
 /// `Number.EPSILON`.
@@ -92,6 +89,24 @@ pub fn truthy(x: f64) -> bool {
 /// `a || b` on numbers.
 pub fn or(a: f64, b: f64) -> f64 {
     if truthy(a) { a } else { b }
+}
+
+/// `for (let v = a; v < b; v += step)`. The step is added up, as in the web,
+/// because `a + i * step` rounds differently.
+pub fn upto(a: f64, b: f64, step: f64) -> impl Iterator<Item = f64> {
+    std::iter::successors(Some(a), move |v| Some(v + step)).take_while(move |v| *v < b)
+}
+/// `for (let v = a; v <= b; v += step)`.
+pub fn through(a: f64, b: f64, step: f64) -> impl Iterator<Item = f64> {
+    std::iter::successors(Some(a), move |v| Some(v + step)).take_while(move |v| *v <= b)
+}
+/// `for (let i = a; i < b; i++)`.
+pub fn range(a: f64, b: f64) -> impl Iterator<Item = f64> {
+    upto(a, b, 1.)
+}
+/// `for (let i = a; i <= b; i++)`.
+pub fn range_to(a: f64, b: f64) -> impl Iterator<Item = f64> {
+    through(a, b, 1.)
 }
 
 /// `String(x)` and template interpolation of a number.
@@ -187,136 +202,6 @@ pub fn sort_by<T>(list: &mut [T], order: impl Fn(&T, &T) -> f64) {
     });
 }
 
-/// Map key with the equality of `Map`: NaN equals itself and -0 equals 0.
-#[derive(Clone, Copy, Debug)]
-pub struct Num(pub f64);
-impl Num {
-    fn bits(self) -> u64 {
-        if self.0 == 0. {
-            0
-        } else if self.0.is_nan() {
-            f64::NAN.to_bits()
-        } else {
-            self.0.to_bits()
-        }
-    }
-}
-impl PartialEq for Num {
-    fn eq(&self, other: &Self) -> bool {
-        self.bits() == other.bits()
-    }
-}
-impl Eq for Num {}
-impl Hash for Num {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.bits().hash(state);
-    }
-}
-
-/// `Map` (and `Set` with `V = ()`): iterates in insertion order, and
-/// replacing a value keeps the place of its key.
-#[derive(Clone, Debug)]
-pub struct Map<K, V> {
-    at: HashMap<K, usize>,
-    slots: Vec<Option<(K, V)>>,
-}
-impl<K, V> Default for Map<K, V> {
-    fn default() -> Self {
-        Self { at: HashMap::new(), slots: Vec::new() }
-    }
-}
-impl<K: Hash + Eq + Clone, V> Map<K, V> {
-    pub fn new() -> Self {
-        Self::default()
-    }
-    pub fn size(&self) -> usize {
-        self.at.len()
-    }
-    pub fn is_empty(&self) -> bool {
-        self.at.is_empty()
-    }
-    pub fn has<Q: ?Sized + Hash + Eq>(&self, key: &Q) -> bool
-    where
-        K: std::borrow::Borrow<Q>,
-    {
-        self.at.contains_key(key)
-    }
-    pub fn get<Q: ?Sized + Hash + Eq>(&self, key: &Q) -> Option<&V>
-    where
-        K: std::borrow::Borrow<Q>,
-    {
-        self.at.get(key).map(|i| &self.slots[*i].as_ref().unwrap().1)
-    }
-    pub fn get_mut<Q: ?Sized + Hash + Eq>(&mut self, key: &Q) -> Option<&mut V>
-    where
-        K: std::borrow::Borrow<Q>,
-    {
-        self.at.get(key).map(|i| &mut self.slots[*i].as_mut().unwrap().1)
-    }
-    pub fn set(&mut self, key: K, value: V) {
-        if let Some(i) = self.at.get(&key) {
-            self.slots[*i].as_mut().unwrap().1 = value;
-        } else {
-            self.at.insert(key.clone(), self.slots.len());
-            self.slots.push(Some((key, value)));
-        }
-    }
-    /// The entry of a key, made when missing.
-    pub fn entry(&mut self, key: K, make: impl FnOnce() -> V) -> &mut V {
-        let i = match self.at.get(&key) {
-            Some(i) => *i,
-            None => {
-                self.at.insert(key.clone(), self.slots.len());
-                self.slots.push(Some((key, make())));
-                self.slots.len() - 1
-            }
-        };
-        &mut self.slots[i].as_mut().unwrap().1
-    }
-    pub fn delete<Q: ?Sized + Hash + Eq>(&mut self, key: &Q) -> Option<V>
-    where
-        K: std::borrow::Borrow<Q>,
-    {
-        let i = self.at.remove(key)?;
-        let value = self.slots[i].take().map(|e| e.1);
-        if self.slots.len() > 32 && self.slots.len() > 2 * self.at.len() {
-            self.slots.retain(Option::is_some);
-            for (i, slot) in self.slots.iter().enumerate() {
-                *self.at.get_mut(&slot.as_ref().unwrap().0).unwrap() = i;
-            }
-        }
-        value
-    }
-    pub fn clear(&mut self) {
-        self.at.clear();
-        self.slots.clear();
-    }
-    pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
-        self.slots.iter().flatten().map(|e| (&e.0, &e.1))
-    }
-    pub fn keys(&self) -> impl Iterator<Item = &K> {
-        self.iter().map(|e| e.0)
-    }
-    pub fn values(&self) -> impl Iterator<Item = &V> {
-        self.iter().map(|e| e.1)
-    }
-    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
-        self.slots.iter_mut().flatten().map(|e| &mut e.1)
-    }
-}
-impl<K: Hash + Eq + Clone> Map<K, ()> {
-    /// `Set.add`. True when the key was not there.
-    pub fn add(&mut self, key: K) -> bool {
-        let fresh = !self.has(&key);
-        if fresh {
-            self.set(key, ());
-        }
-        fresh
-    }
-}
-/// `Set`.
-pub type Set<K> = Map<K, ()>;
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -348,23 +233,5 @@ mod tests {
         assert_eq!(to_int32(f64::NAN), 0);
         assert!(max(0., -0.).is_sign_positive() && max(-0., 0.).is_sign_positive());
         assert!(min(f64::NAN, 1.).is_nan());
-    }
-
-    #[test]
-    fn maps_keep_insertion_order() {
-        let mut m = Map::new();
-        for i in 0..100 {
-            m.set(i, i);
-        }
-        for i in 0..90 {
-            m.delete(&i);
-        }
-        m.set(95, 0);
-        m.set(3, 3);
-        assert_eq!(m.keys().copied().collect::<Vec<_>>(), [90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 3]);
-        assert_eq!(m.get(&95), Some(&0));
-        let mut n = Map::new();
-        n.set(Num(-0.), 1);
-        assert!(n.has(&Num(0.)));
     }
 }
