@@ -117,6 +117,19 @@
 {"id":"cab-kj-balgok","route":"Kj","station":"발곡","offset":200,"tags":["cab","day","train","driverless"],"note":"무인 계통. 운전대 없음"},
 {"id":"cab-kn-saetgang","route":"Kn","station":"샛강","offset":60,"tags":["cab","tunnel","train","driverless"],"note":"무인 계통. 운전대 없음"},
 {"id":"cab-lever-p5","route":"K3","station":"옥수","offset":300,"notch":5,"speed":40,"yaw":0,"pitch":-38,"fov":45,"tags":["cab","day","train","lever"],"note":"역행 5단 레버"},
-{"id":"cab-lever-b7","route":"K3","station":"옥수","offset":300,"notch":-7,"speed":40,"yaw":0,"pitch":-38,"fov":45,"tags":["cab","day","train","lever"],"note":"제동 7단 레버"}
+{"id":"cab-lever-b7","route":"K3","station":"옥수","offset":300,"notch":-7,"speed":40,"yaw":0,"pitch":-38,"fov":45,"tags":["cab","day","train","lever"],"note":"제동 7단 레버"},
+
+{"id":"front-unsil-cloudy","route":"Kc","station":"운길산","offset":1200,"view":"front","weather":"cloudy","tags":["front","day","rural","bridge","weather"],"note":"흐린 북한강"},
+{"id":"front-yeoncheon-fog","route":"K1","station":"연천","offset":2800,"view":"front","weather":"fog","tags":["front","day","rural","weather"],"note":"안개 낀 농지"},
+{"id":"front-cheongdam-rain","route":"K7","station":"자양","offset":360,"view":"front","weather":"rain","tags":["front","day","bridge","weather","rain"],"note":"상부 도로의 강수 차폐"},
+{"id":"front-cheongdam-snow","route":"K7","station":"자양","offset":700,"view":"front","weather":"snow","tags":["front","day","bridge","weather","snow"],"note":"상부 도로의 적설 차폐"},
+{"id":"cab-dongho-rain","route":"K3","station":"옥수","offset":417,"speed":71,"weather":"rain","tags":["cab","day","bridge","weather","rain"],"note":"운전실 앞 유리 물방울"},
+{"id":"saloon-dongho-rain","route":"K3","station":"옥수","offset":417,"view":"passenger","yaw":90,"weather":"rain","tags":["passenger","day","bridge","weather","rain"],"note":"객실 창 물방울"},
+{"id":"drone-seongsu-rain-dusk","route":"K2","station":"성수","view":"drone","time":"18:20","weather":"rain","tags":["drone","dusk","urban","weather","rain"]},
+{"id":"drone-unsil-night","route":"Kc","station":"운길산","offset":1200,"view":"drone","time":"22:00","tags":["drone","night","rural","bridge"],"note":"밤 수면과 원경 지형"},
+{"id":"drone-yeoncheon-snow","route":"K1","station":"연천","offset":2800,"view":"drone","weather":"snow","tags":["drone","day","rural","weather","snow"],"note":"눈 덮인 필지"},
+{"id":"free-yeoncheon-field","route":"K1","station":"연천","offset":2800,"view":"free","spot":[30,40,6],"yaw":25,"pitch":-12,"tags":["free","day","rural"],"note":"필지 무늬와 이랑"},
+{"id":"free-dongho-water","route":"K3","station":"옥수","offset":417,"view":"free","spot":[0,60,-8],"yaw":35,"pitch":-6,"tags":["free","day","bridge"],"note":"수면 가까이에서 본 파도와 반사"},
+{"id":"free-dongho-water-night","route":"K3","station":"옥수","offset":417,"view":"free","spot":[0,60,-8],"yaw":35,"pitch":-6,"time":"22:00","tags":["free","night","bridge"],"note":"밤 수면의 도시 불빛"}
 ]
 }
