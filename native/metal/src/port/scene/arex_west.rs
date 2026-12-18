@@ -1,6 +1,7 @@
 //! src/scene/arex-west.ts
 use crate::course::{Course};
 use crate::js;
+use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::lines::{mix, smoothstep};
 use crate::scene::catenary::{aerial, support, supports};
@@ -165,10 +166,10 @@ continue;
 }
 let width = |d: f64| js::max(0., offset(row, s.metres(d)) * 0.5 - 1.54);
 b.sweep_with(Mat::STONE, start, end, &[P(-1., -0.352), P(-0.84, -0.315), P(0.84, -0.315), P(1., -0.352)], 0x958c7e, 1.8, 2., Sweep { shift: Some(&|d| origin + side * offset(row, s.metres(d)) * 0.5), stretch: Some(&width), ..Sweep::default() });
-let line = || origin + side * 2.22;
+let line = |_: f64| origin + side * 2.22;
 b.sweep_with(Mat::CEMENT, start, end, &[P(-0.22, -0.37), P(-0.22, -0.2), P(0.22, -0.2), P(0.22, -0.37)], 0xa8a6a0, 1.2, 2., Sweep { shift: Some(&line), ..Sweep::default() });
 for d in js::upto((start / 2.).ceil() * 2., end, 2.) {
-b.box_(Mat::STEEL, d, line(), -0.19, 0.43, 0.018, 0.046, 0x605f58);
+b.box_(Mat::STEEL, d, line(d), -0.19, 0.43, 0.018, 0.046, 0x605f58);
 }
 }
 let n = ((z - a) / 3.).ceil();

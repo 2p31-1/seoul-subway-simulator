@@ -1,6 +1,7 @@
 //! src/scene/gyeongin-station.ts
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::material::Mat;
 use crate::lines::smoothstep;
 use crate::scene::ballast::ballast;
 use crate::scene::geometry::*;

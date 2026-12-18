@@ -1,11 +1,12 @@
 //! src/scene/jungang.ts
 use crate::course::{Course};
 use crate::js;
+use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::rail_ground::{PierSite, rail_abutment, rail_decks, rail_foot, rail_pier_site};
 use crate::scene::riverside::water_level;
 use crate::scene::way::{gap_at, siding_at};
-use crate::three::*;
+use crate::geom::*;
 
 // OSM 272810686 (timber cycleway), 1086379961 (Yangsu railway
 // bridge). The old alignment runs obliquely south of the new railway.

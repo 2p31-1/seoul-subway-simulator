@@ -286,7 +286,9 @@ g.fill_rect(spacing * 0.5 - 37., 31., 74., 15.);
 b.kit.set("Gyeongwon Hangang Church", Material { map: Some(Arc::new(map)), alpha_test: 0.41, roughness: 0.72, ..Material::standard() });
 }
 b.own_sign(key);
-b.add(INSCRIPTION, key, *(Matrix4::default()).make_rotation_y(PI + yaw).scale(Vector3::new(37.75, 3.15, 1.)).set_position(point(0., 12.16, -17.31)), 0xffffff);
+let p = point(0., 12.16, -17.31);
+let m = *Matrix4::new().make_rotation_y(PI + yaw).scale(v3(37.75, 3.15, 1.)).set_position(p.x, p.y, p.z);
+b.add(&INSCRIPTION, key, &m, 0xffffff);
 }
 }
 
@@ -474,7 +476,7 @@ fn seobinggo_lane(b: &Batch) {
 let land = Land::of(&b.course);
 let rng = random(913603061.);
 let ground = |x: f64, z: f64| land.ground(x, z).unwrap_or(19.44);
-let route = [[1384.36, 5146.15], [1351.12, 5149.5], [1332.39, 5152.1], [1281.18, 5155.16], [1254.39, 5158.], [1224.04, 5162.01], [1191.31, 5170.05], [1174.48, 5170.05]];
+let route: [[f64; 2]; 8] = [[1384.36, 5146.15], [1351.12, 5149.5], [1332.39, 5152.1], [1281.18, 5155.16], [1254.39, 5158.], [1224.04, 5162.01], [1191.31, 5170.05], [1174.48, 5170.05]];
 for (i, pair) in route.windows(2).enumerate() {
 let i = i as f64 + 1.;
 let ([x, z], [u, v]) = (pair[0], pair[1]);
@@ -648,7 +650,7 @@ b.block(Mat::PAINT, 5007.4 + js::sin(a) * 6., 21.99, 1603.6 + js::cos(a) * 6., 1
 // Service aisle 476100291 / 1506839730 past the school frontage.
 let land = Land::of(&b.course);
 let rng = random(1506839730.);
-let lane = [[5043., 1644.], [5023., 1671.], [5021., 1680.], [5013., 1693.], [4990., 1731.], [4987., 1737.], [4973., 1769.], [4961., 1794.]];
+let lane: [[f64; 2]; 8] = [[5043., 1644.], [5023., 1671.], [5021., 1680.], [5013., 1693.], [4990., 1731.], [4987., 1737.], [4973., 1769.], [4961., 1794.]];
 for (j, pair) in lane.windows(2).enumerate() {
 let j = j as f64 + 1.;
 let ([x, z], [u, v]) = (pair[0], pair[1]);

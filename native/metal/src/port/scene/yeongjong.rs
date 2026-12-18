@@ -1,10 +1,12 @@
 //! src/scene/yeongjong.ts
 use crate::course::{Course};
 use crate::js;
+use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::way::gap_at;
-use crate::three::*;
+use crate::geom::*;
+use std::sync::{Arc, LazyLock};
 
 // OSM 868237100, 47758090 and 227332915. The rail deck starts immediately
 // beyond the Cheongna tunnel. Distances increase towards the island.
@@ -59,11 +61,10 @@ let south = -11.2 - 65. * ease(t, ISLAND, 4110.);
 Roads { upper, north, south, rise: 9.65 * ease(t, 3500., 3930.) }
 }
 
-thread_local!(static PANEL: BufferGeometry = BoxGeometry(&[]));
+static PANEL: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 pub fn yeongjong_bridge(b: &Batch, a: f64, z: f64, span: &Crossing) {
 let c = &b.course;
 let dir = c.dir;
-let panel_shape = PANEL.with(Clone::clone);
 let mid = gap_at(c, (a + z) / 2.) / 2.;
 let at = |t: f64| span.start + dir * t;
 let x = |q: f64| mid + dir * q;
@@ -118,7 +119,7 @@ let cross = *(Vector3::new(axis.z, 0., -axis.x)).normalize();
 let p = *u.lerp(v, 0.5);
 let mut m = *(Matrix4::default()).make_basis(cross, *(Vector3::default()).cross_vectors(axis, cross), axis);
 m.scale(Vector3::new(w, depth, l * size + 0.036)).set_position(p.x, p.y, p.z);
-b.add(&panel_shape, material, &m, color);
+b.add(&PANEL, material, &m, color);
 };
 // Six upper lanes on a closed box with a median and two shoulders.
 let q = surface.upper;

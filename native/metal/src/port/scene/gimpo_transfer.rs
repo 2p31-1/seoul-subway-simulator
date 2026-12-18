@@ -204,13 +204,14 @@ let through = t.code == "KeX";
 let doors: &[f64] = if through { &[-7.08, -2.36, 2.36, 7.08] } else { &t.doors };
 for i in js::range(0., t.count) {
 let centre = st.d + c.half_train - t.length * (i + 0.5);
+let body = Some(c.coach(centre));
 for &dz in doors {
 let d = centre - dz;
 positions.push(d);
 if through {
 continue;
 }
-let sill = c.body_edge(centre, dz, st.side, self.coach(centre));
+let sill = c.body_edge(centre, dz, st.side, body);
 if e - sill > 0.112 {
 steps.box_r(Mat::STEEL, d, st.side * (sill + 0.745), f - 0.014, t.door_width + 0.14, 0.035, 0.46, 0xc6c9cb, st.side * HALF, 0., 0.);
 }
@@ -235,12 +236,12 @@ operator: if local == nine { labels.operator } else { key },
 // Eight-car gate banks, but only the six occupied cars open.
 let reserve = st.half >= 81. && t.count == 6.;
 let split = if reserve { 60. } else { st.half };
-station_doors(b, &boards, &positions, edge, s, f, width, line, st.d - split, st.d + split, (!through && local == nine).then_some(leaves));
+station_doors(b, &boards, &positions, edge, s, f, width, line as f64, st.d - split, st.d + split, (!through && local == nine).then_some(leaves));
 if reserve {
 for o in [-1., 1.] {
 let mut unused: Vec<f64> = doors.iter().map(|dz| st.d + o * 70. - dz).collect();
 unused.sort_by(f64::total_cmp);
-station_doors(b, &boards, &unused, edge, s, f, width, line, if o < 0. { a } else { st.d + 60. }, if o < 0. { st.d - 60. } else { z }, None);
+station_doors(b, &boards, &unused, edge, s, f, width, line as f64, if o < 0. { a } else { st.d + 60. }, if o < 0. { st.d - 60. } else { z }, None);
 }
 }
 let q = edge + s * 0.18;
