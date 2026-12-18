@@ -1,7 +1,7 @@
 //! `src/scene/buffer-stop-model.ts`.
 use super::buffer_stop::BufferSite;
 use super::geometry::{Batch, WHITE};
-use crate::canvas::canvas_map;
+use crate::canvas::{canvas_map, css};
 use crate::js::PI;
 use crate::material::{Mat, mat};
 use std::sync::Arc;
@@ -13,9 +13,9 @@ fn finish(b: &Batch, striped: bool) -> Mat {
     let key = mat(name);
     if !b.kit.has(key) {
         let texture = canvas_map(256., if striped { 44. } else { 256. }, |p, w, h| {
-            p.set_fill_style(if striped { "#edb32d" } else { "#fffef1" });
+            p.set_fill_style(css(if striped { "#edb32d" } else { "#fffef1" }));
             p.fill_rect(0., 0., w, h);
-            p.set_fill_style("#151518");
+            p.set_fill_style(css("#151518"));
             if striped {
                 let mut x = -22.;
                 while x <= w {

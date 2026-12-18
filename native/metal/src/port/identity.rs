@@ -1,8 +1,8 @@
 //! Display identities only. Never use these strings as routing or feed keys
 //! (src/identity.ts).
+use crate::canvas::{css, hex, Align, Baseline, Font, Ink, Outline, Pen, Stack};
 use crate::js;
 use crate::seoul::stock::{seoul_label, stock};
-use crate::canvas::{Align, Baseline, Ink, Font, Outline, Pen, Stack, css, hex};
 use std::borrow::Cow;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -178,7 +178,11 @@ const DARK: Ink = hex(0x0b1521);
 fn mark_ink(color: Ink) -> Ink {
     let [r, g, b] = [0, 1, 2].map(|i| f64::from((color.0[i] * 255.).round()));
     let luma = 0.213 * r + 0.715 * g + 0.072 * b;
-    if luma < 103. { css("#fff") } else { DARK }
+    if luma < 103. {
+        css("#fff")
+    } else {
+        DARK
+    }
 }
 
 /// `led` is false where the web leaves it out.

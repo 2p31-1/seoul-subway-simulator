@@ -4,7 +4,6 @@ use super::hanyang_seoul::on_hanyang_hill;
 use super::road_network::{Road, RoadNetwork};
 use super::seoul_facades::SeoulBlock;
 use crate::js;
-use std::sync::Arc;
 
 // All polygons use the same local offsets as seoul-buildings. Keep the
 // building key, floor count, shop records and apartment identity intact.
@@ -80,9 +79,9 @@ fn area(p: &[f64]) -> f64 {
 
 /// Test the finite carriageway first. Extending every tangent into the
 /// neighbouring block would cut off houses on bends and at T-junctions.
-/// A building clear of every road is returned as the same shared row.
-pub fn fit_building(row: &Arc<SeoulBlock>, roads: &RoadNetwork) -> Arc<SeoulBlock> {
-    let SeoulBlock { x, z, w, l, .. } = **row;
+/// Returns the new outline, or none for a building clear of every road.
+pub fn fit_building(row: &SeoulBlock, roads: &RoadNetwork) -> Option<Vec<f64>> {
+    let SeoulBlock { x, z, w, l, .. } = *row;
     let campus = on_hanyang_hill(x, z);
     let radius = js::hypot(&[w, l]) * 0.5 + 1.;
     let reach = radius + 44.;
@@ -157,6 +156,5 @@ pub fn fit_building(row: &Arc<SeoulBlock>, roads: &RoadNetwork) -> Arc<SeoulBloc
             }
         }
     }
-    let Some(ring) = ring else { return row.clone() };
-    Arc::new(SeoulBlock { outline: Some(ring), ..(**row).clone() })
+    ring
 }

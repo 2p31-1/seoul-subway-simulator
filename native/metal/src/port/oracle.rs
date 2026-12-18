@@ -458,8 +458,10 @@ fn chrome_math() -> PathBuf {
         // A folder of its own: the build that runs this test may hold the other.
         let exe = std::env::current_exe().unwrap();
         let target = exe.ancestors().nth(3).unwrap().join("oracle-math");
-        let status = Command::new(env!("CARGO"))
-            .args(["build", "-q", "-p", "seoul-math", "--release", "--target", "wasm32-unknown-unknown", "--target-dir"])
+        // A cargo from elsewhere may come first in PATH, but only the one of
+        // rustup has the standard library for WebAssembly.
+        let status = Command::new("rustup")
+            .args(["run", "stable", "cargo", "build", "-q", "-p", "seoul-math", "--release", "--target", "wasm32-unknown-unknown", "--target-dir"])
             .arg(&target)
             .current_dir(root().join("native/metal"))
             .status()
@@ -568,6 +570,7 @@ pub fn track(v: &Value) -> Track {
     let triples = |k: &str| v[k].list().iter().map(|p| [p[0].num(), p[1].num(), p[2].num()]).collect();
     let pair = |p: &Value| [p[0].num(), p[1].num()];
     Track {
+        seongsu: None,
         sections: v["sections"].some().map(|l| {
             l.list().iter().map(|s| RunningSection { metres: s["metres"].num(), single: s["single"].some().map(pair) }).collect()
         }),
