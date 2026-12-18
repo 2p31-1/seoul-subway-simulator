@@ -85,7 +85,7 @@ async function record({pose,act,seconds,marks,fps,web}){
   const packets=[],shots=[],every=Math.round(seconds*fps/marks),total=every*marks
   const keep=async data=>{const name=pose.id+'-'+String(packets.length).padStart(3,'0')+'.scn';await save(name,data);packets.push(name)}
   await keep(host.take())
-  const s=host.sim
+  const s=host.sim,walkers=()=>[...host.world.scene.children].filter(m=>m.name==='승강장 승객').reduce((n,m)=>n+m.count,0)
   now=1e7
   if(act==='door')s.useDoor()
   else{s.reverser=1;s.notch=5}
@@ -102,14 +102,14 @@ async function record({pose,act,seconds,marks,fps,web}){
     // A station's reflection probe is drawn once, so only a scene without one
     // can be packed again at any time. Otherwise retake the probe at the end.
     if(web){
-      shots.push({at:packets.length-1,full:pose.id+'-web-'+i+'.scn',phase:s.phase,doors:s.doors,speed:s.speed,position:s.position,walkers:0})
+      shots.push({at:packets.length-1,full:pose.id+'-web-'+i+'.scn',phase:s.phase,doors:s.doors,speed:s.speed,position:s.position,walkers:walkers()})
       continue
     }
     const w=host.world,probe=!!w.scene.environment&&host.packer.probeOf.get(w.scene.environment)?.kind!=='equirect'
     if(probe&&i<total)continue
     const name=pose.id+'-full-'+i+'.scn'
     await save(name,probe?again(w,now,ended):host.snapshot())
-    shots.push({probe,at:packets.length-1,full:name,phase:s.phase,doors:s.doors,speed:s.speed,walkers:[...host.world.scene.children].filter(m=>m.name==='승강장 승객').reduce((n,m)=>n+m.count,0)})
+    shots.push({probe,at:packets.length-1,full:name,phase:s.phase,doors:s.doors,speed:s.speed,walkers:walkers()})
   }
   return {packets,shots,errors:host.errors}
 }

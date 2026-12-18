@@ -59,4 +59,17 @@ cargo run --release --locked --target-dir target --example canvas-replay -- /tmp
 node native/metal/scripts/ui-reference.mjs <출력 폴더> [상태...] [--size 1440x810,1024x700] [--scale 2] [--touch]
 ```
 
-상태 이름은 `native/metal/js/ui/states.js`에 있다. 상태마다 `<이름>.json`(모든 요소와 글줄의 좌표)과 `<이름>.png`가 생긴다.
+상태 이름은 `native/metal/js/ui/states.js`에 있다. 상태마다 `<이름>.json`(모든 요소와 글줄의 좌표)과 `<이름>.png`가 생긴다. 그 폴더를 앱의 시험에 준다.
+
+```sh
+cd native/metal
+UI_REFERENCE=<출력 폴더> UI_OUTPUT=<그림 폴더> cargo test --release --locked --target-dir target -- --ignored --nocapture ui::reference
+```
+
+상태마다 좌표가 0.06 px 넘게 다른 요소, 크게(64단계 넘게) 다른 화소의 비율, 주행 화면의 장면 가시 비율을 출력한다. `UI_STATES=hud-stop,pause`로 좁힌다. 설치 단추와 도쿄 시뮬레이터 링크는 앱에 없으므로 세지 않는다.
+
+장면 위에 얹은 앱 화면은 비교 도구의 `--live`로 캡처한다([harness.md](harness.md)).
+
+## 작은 창과 터치
+
+휴대폰·태블릿의 조작계([mobile-immersive-ui.md](../mobile-immersive-ui.md))는 `src/touch-hud.ts`와 `src/touch-hud.css`를 그대로 실행하므로 따로 옮기지 않는다. 터치 화면이면 `View::new`의 `coarse`와 `View::resize`의 안전 영역을 준다. 가시 비율은 `View::visible_share()`가 같은 기준으로 잰다. 흐린 상자는 전부 가린 것으로 센다.
