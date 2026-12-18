@@ -1,1 +1,415 @@
-//! src/scene/wayside.ts (not ported yet)
+//! Port of `src/scene/wayside.ts`.
+use std::ops::Range;
+use std::sync::{Arc, LazyLock};
+
+use super::geometry::{Batch, HALF, PI};
+use super::han::{han_layout, han_siding, on_han};
+use super::signal_traffic::{Aspect, Road, SignalState, aspect_on, gyeongin_road};
+use super::turnout::{platform_reach, rail_centre};
+use super::way::{gap_at, is_tube, siding_at};
+use super::wayside_boards::{identifier, lens, marker};
+use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
+use crate::course::Course;
+use crate::js;
+use crate::seoul::track_spacing::shared_route;
+use crate::geom::{CircleGeometry, Color, CylinderGeometry, Geometry, color, rgb};
+use crate::material::Mat;
+use crate::model::{Instance, Model, Shape};
+
+// One colour buffer per track batch. Only its small lens collection changes
+// when a train moves into another block; the heads and their hoods are static.
+struct Shapes {
+    aperture: Arc<Geometry>,
+    barrel: Arc<Geometry>,
+    visor: Arc<Geometry>,
+}
+static SHAPES: LazyLock<Shapes> = LazyLock::new(|| Shapes {
+    aperture: Arc::new(CircleGeometry(&[0.5, 24.]).bound()),
+    barrel: Arc::new(CylinderGeometry(&[0.5, 0.5, 1., 32.]).bound()),
+    visor: Arc::new(CylinderGeometry(&[0.5, 0.61, 1., 24., 1., 1., -HALF, PI]).bound()),
+});
+fn inactive() -> Color {
+    color(0x1c2427)
+}
+const AMBER: Color = rgb(3.45, 1.3, 0.036);
+const GREEN: Color = rgb(0.014, 2.75, 0.29);
+const RED: Color = rgb(3.54, 0.037, 0.012);
+const WHITE: Color = rgb(2.25, 2.45, 2.53);
+// KORAIL cab views vVKWyFbRGKY 20:51, ljT6kYDY1Q4 15:01.
+// Relative tints for readability, not measured lamp chromaticities.
+fn proceed(road: Road) -> Color {
+    match road {
+        Road::Local => rgb(0.012, 2.82, 0.53),
+        Road::Express => rgb(0.008, 2.4, 2.1),
+    }
+}
+struct Lamp {
+    signal: Signal,
+    index: usize,
+    count: usize,
+    aspect: Option<Aspect>,
+    road: Option<Road>,
+    adjacent: bool,
+}
+/// The lamps of one chunk. `instances` mirrors the lens draw of its model.
+#[derive(Default)]
+pub struct Lamps {
+    heads: Vec<Lamp>,
+    count: usize,
+    /// Index of the lens draw in the model.
+    pub draw: usize,
+    pub instances: Vec<Instance>,
+}
+
+/// The mast is on the outside of the active road. On a shared single
+/// track both directions use axis zero, with heads on opposite sides.
+fn running_axis(c: &Course, d: f64, reverse: bool) -> Option<f64> {
+    if !reverse || shared_route(c, d, 0.) {
+        return Some(0.);
+    }
+    if c.tunnel(d) && is_tube(c, d) {
+        return None;
+    }
+    let gap = gap_at(c, d);
+    (!(gap < 3.65)).then_some(gap)
+}
+pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64, adjacent: bool) -> Option<f64> {
+    let mut axis = running_axis(c, d, reverse)?;
+    let s = if reverse { 1. } else { -1. };
+    let han = han_layout(c, d);
+    let (gap, extra) = (gap_at(c, d), siding_at(c, d));
+    if adjacent {
+        axis -= s * extra;
+    }
+    let rails = match han {
+        Some(han) => han.positions.iter().copied().chain(han_siding(c, d)).collect(),
+        None => vec![0., gap, extra, gap - extra],
+    };
+    // Allow for the tilt of the coach at the top of the board or signal
+    // and its end overhang on a curve. The U Line has a narrow guideway.
+    let train = &c.line.train;
+    let val = train.code == "Kj";
+    let lean = -height * js::sin(c.frame(d).roll) * c.layout_sign(d);
+    let overhang = c.curvature(d).abs() * js::pow(train.length, 2.) * 0.066;
+    let clearance = |side: f64| js::max(if val { 1.2 } else { 1.7 }, train.width * 0.5 + js::max(0., lean * side) + overhang + 0.045);
+    let edge = if val {
+        1.77
+    } else if c.tunnel(d) {
+        2.36
+    } else {
+        2.26
+    };
+    for f in [s, -s] {
+        if f != s && c.tunnel(d) && !is_tube(c, d) && !js::truthy(extra) {
+            continue;
+        }
+        let mut nearest = f64::INFINITY;
+        for x in &rails {
+            if (x - axis) * f > 0.04 {
+                nearest = js::min(nearest, (x - axis) * f);
+            }
+        }
+        let min = clearance(f) + margin;
+        let max = js::min(edge, nearest - clearance(-f) - margin);
+        if min <= max {
+            return Some(axis + f * js::min(max, js::max(2.168, min)));
+        }
+    }
+    None
+}
+// SR 도시철도 시스템 일반, §6 (p. 6-17). Model urban ATS as four
+// aspects, with YG outdoors and YY in tunnels. Mainline heads use five.
+fn lens_count(h: &Signal, tunnel: bool) -> usize {
+    let urban = matches!(h.control, Control::Mixed | Control::MetroAts);
+    if h.role == SignalRole::Route {
+        2
+    } else if urban && !tunnel {
+        3
+    } else {
+        4
+    }
+}
+fn housing(b: &Batch, h: &Signal, x: f64, cluster: &mut Lamps, road: Option<Road>, adjacent: bool) {
+    let d = h.d;
+    let dir = if h.reverse { -1. } else { 1. };
+    let yaw = if dir < 0. { PI } else { 0. };
+    let tunnel = b.course.tunnel(d);
+    let cab = h.role == SignalRole::Route;
+    let base = if tunnel {
+        0.253
+    } else if b.course.line.train.code == "Kj" {
+        0.19
+    } else {
+        -0.27
+    };
+    let short = tunnel || h.control == Control::Mixed;
+    let y = if h.role == SignalRole::Circuit {
+        1.73
+    } else if short || cab {
+        2.21
+    } else {
+        3.19
+    };
+    let pitch = if short { 0.226 } else { 0.267 };
+    let r = if short { 0.178 } else { 0.205 };
+    let metal = 0x858b8b;
+    let pole_x = x + dir * if tunnel { -0.091 } else { 0.053 };
+    b.box_(Mat::CEMENT, d, pole_x, (base - 0.39) / 2., 0.33, base + 0.39, 0.385, 0x858581);
+    b.box_(Mat::STEEL, d, pole_x, base + 0.039, 0.262, 0.078, 0.29, 0x585d60);
+    b.pole(Mat::STEEL, d, pole_x, (y + base) / 2., if short { 0.063 } else { 0.08 }, y - base, metal);
+    if h.role != SignalRole::Circuit {
+        for i in 0..4 {
+            let col = if i % 2 != 0 { 0x232729 } else { 0xd3a739 };
+            b.pole(Mat::PAINT, d, pole_x, base + 0.166 + i as f64 * 0.095, if short { 0.066 } else { 0.084 }, 0.094, col);
+        }
+    }
+    if h.role == SignalRole::Circuit {
+        identifier(b, h, x, 1.73);
+        b.pole(Mat::PAINT, d, pole_x, 1.22, 0.073, 0.07, 0x5a5b64);
+        return;
+    }
+    if !short {
+        // Galvanised access ladder and a small service platform.
+        for o in [-1., 1.] {
+            let lx = x + o * 0.147;
+            b.pole(Mat::STEEL, d + dir * 0.346, lx, y * 0.52, 0.016, y * 0.94, metal);
+            b.box_(Mat::STEEL, d + dir * 0.224, lx, y - 0.889, 0.031, 0.049, 0.48, metal);
+        }
+        for j in 0..10 {
+            b.box_(Mat::STEEL, d + dir * 0.346, x, 0.26 + j as f64 * 0.305, 0.315, 0.025, 0.027, metal);
+        }
+        b.box_(Mat::STEEL, d + dir * 0.27, x, y - 0.846, 0.418, 0.04, 0.35, 0x61666a);
+        for v in [0.23, 0.72, 1.54] {
+            b.pole(Mat::STEEL, d, pole_x, v, 0.093, 0.061, 0xa4a7a3);
+        }
+    }
+    let count = if road.is_some() { 3 } else { lens_count(h, tunnel) };
+    let span = (count - 1) as f64 * pitch;
+    let at = |dist: f64| d - dir * dist;
+    let Shapes { aperture, barrel, visor } = &*SHAPES;
+    let disc = |key: Mat, yy: f64, a: f64, z: f64, radius: f64, col: u32| {
+        b.place_r(barrel, key, at((a + z) / 2.), x, yy, radius * 2., z - a, radius * 2., col, yaw, HALF, 0.);
+    };
+    let mid = at(0.151);
+    b.box_(Mat::RUBBER, mid, x, y, 2. * r, span, 0.155, 0x191d20);
+    // Rounded black backing, housings and separately rolled half-cylinder shades.
+    for v in [-1., 1.] {
+        disc(Mat::RUBBER, y + v * span / 2., 0.073, 0.228, r, 0x191d20);
+        b.box_(Mat::STEEL, d, pole_x, y + v * span * 0.38, 0.15, 0.063, 0.271, 0x74797b);
+    }
+    cluster.heads.push(Lamp { signal: *h, index: cluster.count, count, aspect: None, road, adjacent });
+    cluster.count += count;
+    let glass = lens(b);
+    for i in 0..count {
+        let yy = y + span / 2. - i as f64 * pitch;
+        let radius = pitch * 0.435;
+        disc(Mat::STEEL, yy, -0.065, 0.09, radius * 1.08, 0x41474b);
+        disc(Mat::PAINT, yy, 0.213, 0.249, radius, 0x383e40);
+        disc(Mat::RUBBER, yy, 0.245, 0.263, radius * 0.88, 0x0c1012);
+        b.place_r(visor, Mat::RUBBER, at(0.363), x, yy, radius * 2., 0.229, radius * 2., 0x121719, yaw, -HALF, 0.);
+        b.place_r(aperture, glass, at(0.268), x, yy, radius * 1.55, radius * 1.55, 1., inactive(), yaw, 0., 0.);
+    }
+    identifier(b, h, pole_x, y - span * 0.5 - r - 0.249);
+    if h.role == SignalRole::Departure || h.role == SignalRole::Home {
+        // Relay enclosure on the mast with a folded lid, hinge and latch.
+        let bx = d + dir * 0.61;
+        b.box_(Mat::BASE, bx, pole_x, base + 0.413, 0.317, 0.71, 0.286, 0x8e9592);
+        b.box_(Mat::STEEL, bx, pole_x, base + 0.78, 0.355, 0.037, 0.323, 0xb0b6b4);
+        b.box_(Mat::STEEL, bx + dir * 0.15, pole_x, base + 0.395, 0.259, 0.596, 0.021, 0xbfc2bc);
+        b.box_(Mat::RUBBER, bx + dir * 0.171, pole_x + 0.08, base + 0.41, 0.026, 0.11, 0.028, 0x40454c);
+        b.box_(Mat::RUBBER, d + dir * 0.28, pole_x, base + 0.095, 0.081, 0.093, 0.544, 0x303539);
+    }
+}
+
+pub fn receiver(b: &Batch, site: &Beacon) {
+    let &Beacon { kind, d, reverse } = site;
+    let c = &b.course;
+    let Some(axis) = running_axis(c, d, reverse) else { return };
+    let ats = kind == BeaconKind::Ats;
+    let etcs = kind == BeaconKind::Balise;
+    let tag = kind == BeaconKind::Tag;
+    let pick = |lim: Option<f64>, a: f64, e: f64, t: f64, rest: f64| {
+        lim.unwrap_or(if ats {
+            a
+        } else if etcs {
+            e
+        } else if tag {
+            t
+        } else {
+            rest
+        })
+    };
+    let right = if reverse { -1. } else { 1. } * c.layout_sign(d);
+    let lim = c.line.train.code == "Kk";
+    let guard = on_han(c, d);
+    // The LIM reaction rail occupies the middle 480 mm of the track.
+    // Leave the inspection cable and both mounting clips in the same channel.
+    let shift = right
+        * if lim {
+            0.427
+        } else if ats {
+            if guard { 0.302 } else { 0.365 }
+        } else {
+            0.
+        };
+    let w = pick(lim.then_some(0.2), 0.214, 0.457, 0.268, 0.302);
+    let l = pick(None, 0.635, 0.383, 0.308, 0.412);
+    let tint = if ats {
+        0xe5cfaa
+    } else if etcs {
+        0xf3b824
+    } else if tag {
+        0xebdc9c
+    } else {
+        0xcab56f
+    };
+    let strap = w + if lim { 0.072 } else { 0.112 };
+    // Keep the diverging rail out of the coil and the transverse straps.
+    let rail = rail_centre(c.line.train.gauge);
+    for at in [d - l / 2., d, d + l / 2.] {
+        let (gap, extra) = (gap_at(c, at), siding_at(c, at));
+        for x in [0., extra, gap, gap - extra] {
+            if ((axis + shift - x).abs() - rail).abs() < strap * 0.5 + 0.08 {
+                return;
+            }
+        }
+    }
+    // Use the same crossfall as the rails, including right-running layouts.
+    let roll = b.frame(d).roll * c.layout_sign(d);
+    let (cos, sin) = (js::cos(roll), js::sin(roll));
+    let part = |key: Mat, along: f64, across: f64, y: f64, width: f64, height: f64, length: f64, col: u32| {
+        let x = shift + across;
+        b.box_r(key, d + along, axis + x * cos - y * sin, y * cos + x * sin, width, height, length, col, 0., 0., roll);
+    };
+    part(Mat::RUBBER, 0., 0., -0.112, w + 0.045, 0.044, l + 0.035, 0x282d32);
+    part(Mat::PAINT, 0., 0., -0.064, w, 0.059, l, tint);
+    part(Mat::PAINT, 0., 0., -0.031, w * 0.77, 0.009, l * 0.77, tint);
+    for v in [-1., 1.] {
+        part(Mat::STEEL, v * l * 0.33, 0., -0.145, strap, 0.035, 0.061, 0x737774);
+        for u in [-1., 1.] {
+            part(Mat::STEEL, v * l * 0.413, u * w * 0.403, -0.03, 0.018, 0.013, 0.018, 0xb1aaa1);
+        }
+    }
+    if ats {
+        // ATS case centre mark, SR figure 6-33.
+        part(Mat::PAINT, 0., 0., -0.025, 0.105, 0.002, 0.009, 0x765945);
+        part(Mat::PAINT, 0., 0., -0.025, 0.009, 0.002, 0.109, 0x765945);
+    }
+    if !tag {
+        let point = |along: f64, x: f64, y: f64| b.coord(d + along, axis + x * cos - y * sin, y * cos + x * sin);
+        let start = point(l * 0.46, shift, -0.086);
+        let bend = point(l * 0.5 + 0.227, shift, -0.129);
+        b.rod(Mat::RUBBER, start, bend, 0.017, 0x27272b, 0.);
+        b.rod(Mat::RUBBER, bend, point(l * 0.5 + 0.286, if guard { 0.424 } else { 0.552 } * right, -0.161), 0.017, 0x383a3e, 0.);
+    }
+}
+
+impl Lamps {
+    /// Find the lenses in the finished chunk.
+    pub fn attach(&mut self, model: &Model) {
+        let lens = |shape: &Shape| matches!(shape, Shape::Standard(g) if Arc::ptr_eq(g, &SHAPES.aperture));
+        if let Some(i) = model.draws.iter().position(|d| lens(&d.shape)) {
+            self.draw = i;
+            self.instances = model.draws[i].instances.clone();
+        }
+    }
+    /// `updateWayside`: recolour the lamps whose aspect changed, and return
+    /// the instances to write again.
+    pub fn update(&mut self, sim: &SignalState) -> Option<Range<usize>> {
+        let mut changed: Option<Range<usize>> = None;
+        if self.instances.is_empty() {
+            return None;
+        }
+        let dark = inactive();
+        for lamp in &mut self.heads {
+            let aspect = aspect_on(&lamp.signal, sim, lamp.adjacent, lamp.road);
+            if lamp.aspect == Some(aspect) {
+                continue;
+            }
+            lamp.aspect = Some(aspect);
+            let i = lamp.index;
+            let mut set = |i: usize, on: bool, col: Color| {
+                let c = if on { col } else { dark };
+                self.instances[i].color = [c.r as f32, c.g as f32, c.b as f32];
+            };
+            let stop = aspect == Aspect::R;
+            if lamp.count == 2 {
+                set(i, stop, RED);
+                set(i + 1, !stop, WHITE);
+            } else {
+                // From top to bottom Y R G, plus a second amber for YY.
+                set(i, matches!(aspect, Aspect::Y | Aspect::YY | Aspect::YG), AMBER);
+                set(i + 1, stop, RED);
+                set(i + 2, matches!(aspect, Aspect::G | Aspect::YG), lamp.road.map_or(GREEN, proceed));
+                if lamp.count == 4 {
+                    set(i + 3, aspect == Aspect::YY, AMBER);
+                }
+            }
+            // Heads are in order, so the range only grows at its end.
+            let first = changed.map_or(i, |r| r.start);
+            changed = Some(first..i + lamp.count);
+        }
+        changed
+    }
+}
+/// Fills the batch and returns its lamps, if it has any.
+pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
+    let c = &b.course;
+    if !c.line.code.starts_with('K') || c.line.code == "Kp" {
+        return None;
+    }
+    let mut cluster = Lamps::default();
+    for site in WaysidePlan::of(c).sites_in(a, z) {
+        let d = match site {
+            WaysideSite::Beacon(beacon) => {
+                receiver(b, beacon);
+                continue;
+            }
+            WaysideSite::Signal(h) => h.d,
+            WaysideSite::Marker(m) => m.post.unwrap_or(m.d),
+        };
+        let st = c.nearest(d);
+        if (st.d - d).abs() < platform_reach(c, st, d - st.d) + 1.2 {
+            continue;
+        }
+        match site {
+            WaysideSite::Signal(h) => {
+                let tunnel = c.tunnel(d);
+                let low = tunnel || h.control == Control::Mixed || h.role == SignalRole::Route;
+                let top = if h.role == SignalRole::Circuit {
+                    1.88
+                } else if low {
+                    2.74
+                } else {
+                    3.8
+                };
+                // The tunnel mast is offset farther from the head than the open
+                // mast. Include the projecting lid of the relay cabinet in both.
+                let x = post_position(c, d, h.reverse, if tunnel { 0.27 } else { 0.231 }, top, false);
+                let road = gyeongin_road(c, d, false);
+                if let Some(x) = x {
+                    housing(b, h, x, &mut cluster, road, false);
+                }
+                // The two central tracks are present only on the four-track part
+                // of the line. Fit a separate head on the left of each approach.
+                if road.is_some() && siding_at(c, d).abs() >= 4.14 {
+                    let paired = gyeongin_road(c, d, true);
+                    let other = post_position(c, d, h.reverse, 0.231, top, true);
+                    if let (Some(_), Some(other)) = (paired, other)
+                        && x.is_none_or(|x| (other - x).abs() > 0.6)
+                    {
+                        housing(b, h, other, &mut cluster, paired, true);
+                    }
+                }
+            }
+            WaysideSite::Marker(m) => {
+                let margin = if matches!(m.kind, MarkerKind::Metres { .. }) { 0.124 } else { 0.345 };
+                if let Some(x) = post_position(c, d, false, margin, 2.12, false) {
+                    marker(b, m, x);
+                }
+            }
+            WaysideSite::Beacon(_) => {}
+        }
+    }
+    (!cluster.heads.is_empty()).then_some(cluster)
+}
