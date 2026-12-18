@@ -1,12 +1,12 @@
 //! src/scene/terminal-markers.ts
 use super::geometry::{Batch, HALF};
-use super::materials::{canvas_map, LATIN};
 use super::wayside::receiver;
 use super::wayside_plan::{Beacon, BeaconKind};
 use crate::canvas::{canvas_map, hex, Align, Baseline, Font, LATIN};
 use crate::geom::{CylinderGeometry, Geometry};
 use crate::js;
 use crate::material::{mat, Mat};
+use crate::seoul::changeover::Signal;
 use crate::seoul::terminal::terminal_system;
 use std::sync::{Arc, LazyLock};
 
@@ -82,7 +82,7 @@ pub fn terminal_markers(b: &Batch, a: f64, z: f64) {
     if owns(limit) {
         stop_limit(b, limit, -2.12 * c.layout_sign(limit));
     }
-    if system == "ATS" {
+    if system == Signal::Ats {
         if owns(front) {
             car_count(b, front);
         }
