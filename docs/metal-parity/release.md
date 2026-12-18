@@ -12,7 +12,8 @@
 | 샌드박스 안에서 오프스크린 렌더 | 확인 |
 | 프로파일 발급, Apple Distribution 서명, 설치 패키지 서명 | 확인. Xcode 계정의 자동 서명 사용 |
 | App Store Connect 업로드와 서버 처리 | 확인. 최근 macOS 0.1.0 (2612181907, JIT 권한 포함), 처리 상태 `VALID`, 내부 테스트 전용 |
-| TestFlight 그룹 배정, 설치와 실행 | 미확인 |
+| iOS 빌드의 내부 그룹 배정 | 확인. iOS 0.1.0 (4)까지 배포 중. 방법은 [iOS판 README](../../native/ios/README.md) |
+| macOS 빌드의 그룹 배정, 설치와 실행 | 배정하지 않음. 설치 미확인 |
 | API 키를 쓴 서명·업로드, Intel Mac용 통합 바이너리 | 스크립트에 경로만 있으며 미확인 |
 
 기존 레코드에 iOS만 있어도 macOS 빌드는 그대로 접수됩니다. 업로드 전에 macOS 플랫폼을 추가할 필요는 없었습니다. App Store에 macOS판을 출시하려면 레코드에 macOS 버전을 따로 만들어야 합니다.
@@ -22,7 +23,7 @@
 ## 최초 한 번 할 일
 
 1. Xcode 설정의 계정에 Apple Developer Program 팀의 Apple ID를 등록합니다.
-2. TestFlight의 내부 테스트 그룹에 macOS 빌드를 추가합니다. 자동 배포를 켜지 않은 그룹에는 새 빌드를 올릴 때마다 추가해야 합니다.
+2. macOS 빌드는 자동으로 배포하지 않습니다. 배포하려면 TestFlight의 내부 테스트 그룹에 빌드를 직접 추가합니다.
 
 다른 번들 ID를 쓰려면 `release/Info.plist`를 바꾸고 App Store Connect에서 앱 레코드를 먼저 만들어야 합니다. 공개 API에는 앱 레코드 생성 기능이 없습니다.
 
@@ -76,7 +77,9 @@ xcrun altool --build-status --delivery-id <업로드 ID> --api-key <키 ID> --ap
 
 ## 샌드박스에서의 동작
 
-- 지형·도로·건물 자료는 `Contents/Resources/data/`에서 읽습니다. `scripts/bundle.sh`는 Rust 소스에 문자열로 적힌 `seoul-*.bin`과 `seoul-*.json` 이름을 모아 `public/data/`에서 복사합니다. 파일 이름을 실행 중에 조합하거나 다른 폴더의 파일을 읽는 코드를 추가하면 이 스크립트도 고쳐야 합니다.
+- 웹 장면의 코드(js/game, js/host)는 실행 파일에 들어 있고, 자료는 `Contents/Resources/` 아래에서 `public/`과 같은 경로로 읽습니다. `scripts/bundle.sh`가 재질, 그림, 위성 사진, 시각표와 `data/seoul*`을 복사하고 원본과 대조합니다. 자료가 빠진 번들은 옛 장면을 여므로 배포하면 안 됩니다.
+- `testflight.sh archive`는 샌드박스 안에서 `release/scene-check.play`를 재생해 시작 화면, 3호선 지상역, 5호선 지하역을 그리고, 장면이 시작되지 않으면 실패합니다. 화면은 빌드 폴더의 `K3-*.png`, `K5-*.png`입니다. 2026-12-19에 번들과 저장소 자료로 찍은 4장이 바이트 단위로 같았습니다.
+- 같은 검사에서 작업 스레드의 프레임 시간 중앙값은 3호선 기준 JIT 권한이 있으면 40 ms, 없으면 284 ms였습니다. 권한이 배포 서명에서도 동작한다는 확인일 뿐이며, 다른 작업과 함께 잰 값이라 성능 수치로 쓰지 않습니다.
 - 노선, 안내 문안, 셰이더와 수목 이미지는 실행 파일에 들어 있습니다. 글꼴은 `/System/Library/Fonts`에서 읽으며 샌드박스가 허용합니다.
 - AudioQueue 출력과 `/usr/bin/say`의 음성 목록·합성은 같은 엔타이틀먼트를 붙인 별도 시험 프로그램에서 확인했습니다. 무음 버퍼와 파일 출력으로 검사했으며, 배포된 앱에서 실제로 들리는지는 TestFlight 설치 후 확인해야 합니다.
 - 사용자가 지정한 `--capture` 경로는 앱 컨테이너 밖이면 거부됩니다.

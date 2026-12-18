@@ -13,7 +13,10 @@ export class RailWorld extends globalThis.host.RailWorld{
   }
   async open(progress){
     await super.open(progress)
-    // 준비 중에 찍은 역 반사도 첫 묶음에 들어간다.
+    if(this.disposed)return
+    // 첫 장면이 화면에 나올 때까지 불러오기 화면을 둔다. 준비 중에 찍은 역 반사도 이때 보낸다.
+    this.render()
+    await ship(globalThis.host.take())
     if(!this.disposed){current=this;reveal(true)}
   }
   dispose(){

@@ -1,6 +1,6 @@
 //! 48 kHz stereo sound for the app: the web game's mixer (rail.rs), fed by
 //! the native simulation (drive.rs) or by the messages of the web game's own
-//! RailAudio. Only the output queue renders, see device.rs.
+//! RailAudio (web.rs). Only the output queue renders, see device.rs.
 use crate::{Drive, Route};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -11,11 +11,14 @@ mod engine;
 mod local;
 mod music;
 mod rail;
+mod web;
 
 pub(crate) use drive::Journey;
 use engine::Command;
 pub(crate) use rail::Event;
 use rail::{Frame, Mixer, Train};
+#[allow(unused_imports)] // The web game runs on macOS only so far.
+pub(crate) use web::{Sound, Tunes};
 
 const RATE: f32 = 48000.;
 /// The web game's initial volume setting.
@@ -113,6 +116,35 @@ impl Audio {
         }
     }
 
+    /// Without a device. `record` takes the samples instead.
+    pub(crate) fn offline() -> Self {
+        Self {
+            sampled: false,
+            volume: VOLUME,
+            ride: drive::Ride::default(),
+            output: Some(device::Queue::offline()),
+            #[cfg(target_os = "ios")]
+            checked: None,
+        }
+    }
+
+    fn record(&self, stereo: &mut [f32]) {
+        if let Some(output) = &self.output {
+            output.record(stereo);
+        }
+    }
+
+    /// Whether anything sent here is ever heard or recorded.
+    fn audible(&self) -> bool {
+        self.output.as_ref().is_some_and(device::Queue::audible)
+    }
+
+    fn send(&self, command: Command) {
+        if let Some(output) = &self.output {
+            output.send([command]);
+        }
+    }
+
     pub fn supports_samples(&self, code: &str) -> bool {
         self.output
             .as_ref()
@@ -151,7 +183,7 @@ impl Audio {
     /// A message of the web game's RailAudio or of its music player:
     /// open, frame, event, dispose, music-volume or music-stop. False if it
     /// is none of these.
-    #[allow(dead_code)] // Called once the web simulation runs in the app.
+    #[allow(dead_code)] // The web game runs on macOS only so far.
     pub fn message(&mut self, message: &serde_json::Value) -> bool {
         #[cfg(target_os = "ios")]
         self.recover();
@@ -169,16 +201,14 @@ impl Audio {
     }
 
     /// Start a transfer cue given as two channels at `hz`.
-    #[allow(dead_code)] // Called once the web simulation runs in the app.
+    #[allow(dead_code)] // The web game runs on macOS only so far.
     pub fn music(&mut self, id: u64, volume: f32, hz: f32, channels: [Vec<f32>; 2]) {
-        if let Some(output) = &self.output {
-            output.send([Command::Music(music::Tune {
-                id,
-                volume,
-                hz,
-                channels: Arc::new(channels),
-            })]);
-        }
+        self.send(Command::Music(music::Tune {
+            id,
+            volume,
+            hz,
+            channels: Arc::new(channels),
+        }));
     }
 
     /// iOS stops the queue for interruptions (calls, Siri, alarms) and may

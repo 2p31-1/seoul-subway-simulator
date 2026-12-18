@@ -13,8 +13,9 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 
 ### 웹 장면 경로에 남은 차이
 
-- **보도블록**: 장면만 실행하는 경로(`--scene app`)에서 검게 나온다. 장면 호스트의 캔버스가 화소 읽기를 지원하지 않아 생기며, `--live` 창 경로의 옥수역 드론 화면에서는 정상이다. 표에서 구도가 낮은 포즈를 확대해 본 6개는 모두 이 때문이다.
-- **표의 `hud-*` 포즈**: 장면만 그리므로 웹 화면에 있는 조작판이 빠져 점수가 낮다. `menu-*` 포즈는 측정하지 않는다. `--live`의 시작 화면, 조작판, 일시정지는 눈으로만 확인했다.
+- **겹친 면**: 9호선 개화 선로 옆(`front-gaehwa`)에서 웹은 옹벽이, Metal은 풀 사면이 앞에 보인다. 같은 자리에 겹친 두 면의 깊이가 거의 같아 앞뒤가 달라진 것으로 보이며 원인을 확정하지 않았다. 3D 포즈 가운데 구도가 가장 낮은 항목이다.
+- **전조등 그림자**: 공항철도 인천공항2터미널처럼 원점에서 먼 곳의 기둥과 전주 기초에서 자기 그림자 무늬가 조금 다르다.
+- **화면 UI**: 환경 설정의 "홈 화면에 추가" 버튼은 앱에 필요 없어 뺐다. 역 검색 창의 입력란 초점 테두리는 비교 화면에 나타나지 않는데, 캡처 스크립트가 초점을 해제하기 때문으로 보인다.
 - **창에서의 주행**: 화면 밖 재생으로 확인했다. 실제 창의 프레임 속도, 긴 주행, 음성 재생은 확인하지 않았다.
 - **배포**: 앱 번들에 장면용 그림 자료가 없어 배포본에서는 `--live`를 쓸 수 없다.
 - **iOS**: 개발용 연결만 있다([설명](ios-scene.md)).
@@ -45,16 +46,41 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 
 ### 웹 장면 경로
 
-앱이 JavaScriptCore로 장면을 만들고 캔버스까지 직접 그린 결과다(`--scene app`). 조작판이 없는 3D 포즈 170개의 평균은 SSIM 0.982, 구도 0.987, ΔE 0.91이다. Chrome이 그린 캔버스 화소를 넣으면(`--scene chrome`) 같은 170개가 SSIM 0.988, 구도 0.999, ΔE 0.76이고 구도 최저는 0.992다.
+앱이 JavaScriptCore로 장면을 만들고 캔버스까지 직접 그린 결과다(`--scene app`). 조작판이 없는 3D 포즈 180개의 평균은 SSIM 0.988, 구도 0.999, ΔE 0.76이고 구도 최저는 0.992다. 2회차와 공통인 170개는 SSIM 0.982에서 0.988, 구도 0.987에서 0.999, ΔE 0.91에서 0.76이 됐다. 2회차에 Chrome이 그린 캔버스 화소를 넣어 얻은 값과 같다.
 
+조작판과 메뉴는 앱 전체를 실행해 잰다(`--live`). 이 결과는 cycle-3-live이며, 아래 표의 `hud-*` 값은 장면만 그린 것이라 조작판이 빠져 있다.
+
+| 포즈 | SSIM | 구도 | ΔE |
+| --- | --- | --- | --- |
+| cab-k3-oksu | 0.989 | 0.998 | 0.8 |
+| cab-k2-gangnam | 0.989 | 0.998 | 0.8 |
+| cab-k7-night | 0.989 | 0.998 | 0.8 |
+| front-hangang | 0.986 | 0.999 | 0.8 |
+| drone-oksu | 0.987 | 0.999 | 0.9 |
+| saloon-k3 | 0.990 | 0.999 | 0.7 |
+| hud-cab-stop | 0.989 | 0.998 | 0.8 |
+| hud-cab-run | 0.988 | 0.998 | 0.8 |
+| hud-ext-brake | 0.989 | 0.999 | 0.8 |
+| hud-drone | 0.986 | 0.998 | 0.9 |
+| hud-doors | 0.989 | 0.998 | 0.9 |
+| menu-select-k3 | 0.986 | 0.996 | 1.2 |
+| menu-select-k9x | 0.984 | 0.994 | 1.2 |
+| menu-help | 0.995 | 0.996 | 0.7 |
+| menu-settings | 0.964 | 0.974 | 1.0 |
+| menu-schedule | 0.986 | 0.993 | 0.8 |
+| menu-search | 0.987 | 0.971 | 0.9 |
+| menu-pause | 0.996 | 0.997 | 0.7 |
+| menu-stops | 0.995 | 0.997 | 0.7 |
+| menu-chart | 0.984 | 0.995 | 1.4 |
 <!-- metrics:app -->
 공통 포즈 175개의 평균
 
 | 결과 | Metal 커밋 | 측정 포즈 | SSIM | 구도 | ΔE |
 | --- | --- | ---: | ---: | ---: | ---: |
 | cycle-2-app | 6a9e518 | 175 | 0.977 | 0.981 | 1.09 |
+| cycle-3-app | 83ceb05 | 185 | 0.983 | 0.993 | 0.94 |
 
-포즈별 값은 cycle-2-app이다.
+포즈별 값은 cycle-3-app, 괄호는 cycle-2-app 대비 변화다. `새`는 처음 측정했거나 포즈를 고쳐 비교할 수 없는 항목이다.
 
 | 포즈 | SSIM | 구도 | ΔE | 미구현·오류 |
 | --- | --- | --- | --- | --- |
@@ -66,11 +92,11 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | cab-k5-tunnel | 0.989 | 0.998 | 0.7 |  |
 | cab-k7-night | 0.990 | 0.999 | 0.8 |  |
 | cab-k9-gaehwa | 0.989 | 0.999 | 0.7 |  |
-| cab-kd-sari | 0.978 | 0.980 | 1.0 |  |
+| cab-kd-sari | 0.990 (+0.012) | 0.999 (+0.019) | 0.7 (-0.2) |  |
 | cab-ke-arex | 0.989 | 0.999 | 0.7 |  |
 | cab-left-k3 | 0.990 | 0.999 | 0.7 |  |
 | cab-desk-k3 | 0.988 | 0.998 | 0.8 |  |
-| front-oksu | 0.988 | 0.999 | 0.7 |  |
+| front-oksu | 0.989 | 0.999 | 0.7 |  |
 | front-dongho-rain | 0.990 | 0.999 | 0.7 |  |
 | front-hangang | 0.986 | 0.999 | 0.8 |  |
 | front-noryangjin | 0.991 | 0.999 | 0.8 |  |
@@ -80,7 +106,7 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | front-cheongdam-night | 0.989 | 0.999 | 0.8 |  |
 | front-seongsu | 0.990 | 0.999 | 0.7 |  |
 | front-hanyang | 0.986 | 0.998 | 0.6 |  |
-| front-hanyang-south | 0.988 | 0.998 | 0.7 |  |
+| front-hanyang-south | 0.989 (+0.001) | 0.999 (+0.001) | 0.7 |  |
 | front-tunnel-k5 | 0.984 | 0.998 | 0.7 |  |
 | front-tunnel-k9 | 0.986 | 0.998 | 0.7 |  |
 | front-station-gangnam | 0.987 | 0.999 | 0.8 |  |
@@ -88,14 +114,14 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | front-portal-k7 | 0.989 | 0.999 | 0.8 |  |
 | front-portal-gapyeong | 0.986 | 0.999 | 0.9 |  |
 | front-portal-choowol | 0.986 | 0.999 | 0.8 |  |
-| front-jungang-valley | 0.987 | 0.998 | 0.7 |  |
+| front-jungang-valley | 0.988 (+0.001) | 0.999 (+0.001) | 0.7 |  |
 | front-gapyeong | 0.987 | 0.999 | 0.7 |  |
 | front-yeoncheon | 0.989 | 0.999 | 0.8 |  |
 | front-yeoncheon-snow | 0.987 | 0.999 | 0.7 |  |
 | front-choowol | 0.985 | 0.998 | 0.7 |  |
 | front-gaehwa | 0.986 | 0.992 | 0.9 |  |
-| front-dusk-ichon | 0.978 | 0.986 | 1.0 |  |
-| front-fog-ichon | 0.980 | 0.986 | 0.9 |  |
+| front-dusk-ichon | 0.987 (+0.009) | 0.999 (+0.013) | 0.8 (-0.2) |  |
+| front-fog-ichon | 0.988 (+0.008) | 0.999 (+0.013) | 0.7 (-0.2) |  |
 | ext-k3-oksu | 0.989 | 0.999 | 0.9 |  |
 | ext-k1-noryangjin | 0.989 | 0.999 | 0.8 |  |
 | ext-k2-ttukseom | 0.989 | 0.999 | 0.8 |  |
@@ -107,24 +133,24 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | ext-ke-cheongna | 0.989 | 0.999 | 0.7 |  |
 | ext-kg-tunnel | 0.986 | 0.998 | 0.6 |  |
 | ext-kl-ui | 0.988 | 0.999 | 0.9 |  |
-| drone-oksu | 0.956 | 0.919 | 1.6 |  |
+| drone-oksu | 0.987 (+0.032) | 0.999 (+0.080) | 0.9 (-0.8) |  |
 | drone-hangang | 0.988 | 0.999 | 0.9 |  |
-| drone-yongsan | 0.976 | 0.984 | 0.9 |  |
-| drone-noryangjin | 0.958 | 0.947 | 1.7 |  |
+| drone-yongsan | 0.988 (+0.011) | 0.999 (+0.015) | 0.8 (-0.1) |  |
+| drone-noryangjin | 0.988 (+0.030) | 0.999 (+0.052) | 0.9 (-0.8) |  |
 | drone-cheongdam | 0.987 | 0.998 | 0.6 |  |
 | drone-cheongdam-night | 0.988 | 0.998 | 0.7 |  |
-| drone-gaehwa | 0.968 | 0.961 | 1.1 |  |
-| drone-seongsu | 0.986 | 0.988 | 0.9 |  |
-| drone-hanyang | 0.907 | 0.834 | 3.2 |  |
-| drone-unsil | 0.936 | 0.907 | 1.6 |  |
-| drone-jeongok | 0.975 | 0.993 | 0.9 |  |
-| drone-seongsu-snow | 0.987 | 0.995 | 0.7 |  |
+| drone-gaehwa | 0.985 (+0.017) | 0.999 (+0.037) | 0.8 (-0.3) |  |
+| drone-seongsu | 0.991 (+0.005) | 0.999 (+0.011) | 0.8 (-0.1) |  |
+| drone-hanyang | 0.985 (+0.078) | 0.999 (+0.165) | 0.9 (-2.3) |  |
+| drone-unsil | 0.982 (+0.046) | 0.999 (+0.092) | 0.9 (-0.7) |  |
+| drone-jeongok | 0.980 (+0.005) | 0.999 (+0.006) | 0.8 |  |
+| drone-seongsu-snow | 0.989 (+0.002) | 0.999 (+0.004) | 0.6 |  |
 | drone-tunnel-k5 | 0.985 | 0.997 | 0.6 |  |
 | free-yongsan | 0.990 | 0.999 | 0.8 |  |
 | free-oksu-platform | 0.989 | 0.999 | 0.8 |  |
 | free-gangnam-platform | 0.988 | 0.999 | 0.8 |  |
-| glide-yeouido | 0.987 | 0.998 | 0.6 |  |
-| glide-night | 0.986 | 0.989 | 0.9 |  |
+| glide-yeouido | 0.988 | 0.998 | 0.6 |  |
+| glide-night | 0.990 (+0.005) | 0.998 (+0.009) | 0.9 |  |
 | saloon-k3 | 0.990 | 0.999 | 0.6 |  |
 | saloon-k2-tunnel | 0.990 | 0.999 | 0.7 |  |
 | saloon-k9 | 0.989 | 0.999 | 0.8 |  |
@@ -146,57 +172,45 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | front-dangsan | 0.990 | 0.999 | 0.7 |  |
 | front-jamsil | 0.990 | 0.999 | 0.7 |  |
 | front-dongjak-night | 0.990 | 0.999 | 0.8 |  |
-| front-sinnae-rain-night | 0.982 | 0.989 | 0.9 |  |
+| front-sinnae-rain-night | 0.989 (+0.008) | 0.999 (+0.010) | 0.9 (-0.1) |  |
 | front-sunrise-kangbyeon | 0.989 | 0.999 | 0.7 |  |
-| drone-guro | 0.977 | 0.976 | 1.0 |  |
-| drone-guro-junction | 0.963 | 0.965 | 1.2 |  |
+| drone-guro | 0.990 (+0.014) | 0.999 (+0.023) | 0.9 (-0.2) |  |
+| drone-guro-junction | 0.985 (+0.021) | 0.999 (+0.034) | 0.9 (-0.3) |  |
 | drone-hangang-dusk | 0.988 | 0.998 | 1.0 |  |
 | ext-kos-suseo | 0.988 | 0.999 | 0.9 |  |
 | free-sindorim-platform | 0.988 | 0.999 | 0.7 |  |
 | saloon-kg-seated | 0.990 | 0.999 | 0.7 |  |
-| world-seongsu-west | 0.975 | 0.965 | 1.2 |  |
-| world-guil | 0.987 | 0.997 | 0.8 |  |
+| world-seongsu-west | 0.988 (+0.014) | 0.999 (+0.035) | 0.8 (-0.4) |  |
+| world-guil | 0.989 (+0.002) | 0.999 (+0.002) | 0.7 |  |
 | world-hangang-window | 0.988 | 0.999 | 0.8 |  |
-| world-yeouido-park | 0.986 | 0.998 | 0.7 |  |
-| world-gapyeong | 0.986 | 0.998 | 0.7 |  |
+| world-yeouido-park | 0.988 (+0.001) | 0.998 (+0.001) | 0.7 |  |
+| world-gapyeong | 0.987 | 0.998 | 0.7 |  |
 | world-konkuk-platform | 0.988 | 0.999 | 0.8 |  |
 | world-hanyang-platform | 0.986 | 0.999 | 0.8 |  |
 | tail-k3-oksu | 0.989 | 0.999 | 0.8 |  |
-| tail-k2-seongsu | 0.982 | 0.986 | 1.0 |  |
-| tail-kc-oksu-night | 0.981 | 0.990 | 1.0 |  |
-| cab-kj-balgok | 0.988 | 0.998 | 0.6 |  |
+| tail-k2-seongsu | 0.990 (+0.008) | 0.999 (+0.013) | 0.7 (-0.2) |  |
+| tail-kc-oksu-night | 0.988 (+0.006) | 0.999 (+0.009) | 0.9 (-0.1) |  |
+| cab-kj-balgok | 0.988 | 0.999 | 0.6 |  |
 | cab-kn-saetgang | 0.988 | 0.998 | 0.6 |  |
 | cab-lever-p5 | 0.986 | 0.998 | 0.8 |  |
 | cab-lever-b7 | 0.986 | 0.998 | 0.8 |  |
-| city-ttukseom-walk | 0.959 | 0.935 | 1.8 |  |
-| city-ttukseom-stop | 0.954 | 0.946 | 1.8 |  |
-| city-hanyang-signal-a | 0.935 | 0.887 | 2.4 |  |
-| city-hanyang-signal-b | 0.934 | 0.887 | 2.4 |  |
-| city-noryangjin-bus | 0.965 | 0.956 | 1.3 |  |
-| city-noryangjin-rain-night | 0.980 | 0.985 | 0.9 |  |
-| city-anyang-intercity | 0.939 | 0.896 | 2.2 |  |
-| city-deokso-ktx | 0.988 | 0.998 | 0.8 |  |
-| city-jeongok-village | 0.984 | 0.992 | 0.7 |  |
-| city-yongsan-flyover | 0.965 | 0.945 | 1.6 |  |
-| city-anyang-hump | 0.957 | 0.926 | 1.5 |  |
-| city-seongsu-dusk | 0.973 | 0.966 | 1.2 |  |
-| city-seongsu-night | 0.974 | 0.970 | 1.2 |  |
-| city-street-day | 0.960 | 0.955 | 2.1 |  |
-| city-street-night | 0.963 | 0.960 | 1.6 |  |
+| city-ttukseom-walk | 0.989 (+0.030) | 0.999 (+0.064) | 0.8 (-1.0) |  |
+| city-ttukseom-stop | 0.986 (+0.032) | 0.999 (+0.053) | 0.8 (-1.0) |  |
+| city-hanyang-signal-a | 0.989 (+0.054) | 0.999 (+0.112) | 0.8 (-1.5) |  |
+| city-hanyang-signal-b | 0.989 (+0.055) | 0.999 (+0.113) | 0.8 (-1.5) |  |
+| city-noryangjin-bus | 0.987 (+0.021) | 0.999 (+0.043) | 0.9 (-0.4) |  |
+| city-noryangjin-rain-night | 0.989 (+0.009) | 0.998 (+0.014) | 0.8 (-0.1) |  |
+| city-anyang-intercity | 0.987 (+0.048) | 0.999 (+0.104) | 0.9 (-1.3) |  |
+| city-deokso-ktx | 0.989 (+0.001) | 0.999 (+0.001) | 0.8 |  |
+| city-jeongok-village | 0.988 (+0.004) | 0.999 (+0.006) | 0.7 (-0.1) |  |
+| city-yongsan-flyover | 0.988 (+0.023) | 0.999 (+0.054) | 0.9 (-0.7) |  |
+| city-anyang-hump | 0.988 (+0.031) | 0.999 (+0.073) | 0.9 (-0.6) |  |
+| city-seongsu-dusk | 0.986 (+0.014) | 0.999 (+0.033) | 0.9 (-0.4) |  |
+| city-seongsu-night | 0.987 (+0.012) | 0.999 (+0.030) | 0.9 (-0.3) |  |
+| city-street-day | 0.989 (+0.029) | 0.999 (+0.044) | 0.7 (-1.3) |  |
+| city-street-night | 0.989 (+0.026) | 0.998 (+0.038) | 0.7 (-0.9) |  |
 | city-skyline-day | 0.987 | 0.998 | 0.6 |  |
 | city-skyline-night | 0.989 | 0.997 | 0.7 |  |
-| front-unsil-cloudy | 0.973 | 0.966 | 1.1 |  |
-| front-yeoncheon-fog | 0.988 | 0.998 | 0.7 |  |
-| front-cheongdam-rain | 0.988 | 0.998 | 0.7 |  |
-| front-cheongdam-snow | 0.988 | 0.999 | 0.7 |  |
-| cab-dongho-rain | 0.990 | 0.999 | 0.9 |  |
-| saloon-dongho-rain | 0.991 | 0.999 | 0.7 |  |
-| drone-seongsu-rain-dusk | 0.985 | 0.992 | 0.9 |  |
-| drone-unsil-night | 0.943 | 0.928 | 1.4 |  |
-| drone-yeoncheon-snow | 0.977 | 0.997 | 0.6 |  |
-| free-yeoncheon-field | 0.985 | 0.998 | 0.6 |  |
-| free-dongho-water | 0.989 | 0.998 | 0.6 |  |
-| free-dongho-water-night | 0.989 | 0.997 | 0.7 |  |
 | front-k2-gangnam-near | 0.987 | 0.999 | 0.8 |  |
 | window-k2-sicheong-open | 0.989 | 0.999 | 0.8 |  |
 | free-k2-sicheong-open | 0.986 | 0.999 | 0.8 |  |
@@ -212,23 +226,24 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | front-k8-namwirye | 0.990 | 0.999 | 0.7 |  |
 | front-k1-deokjeong | 0.989 | 0.999 | 0.8 |  |
 | front-k1-gaebong | 0.989 | 0.999 | 0.8 |  |
-| drone-k2-seongsu-station-dusk | 0.981 | 0.986 | 1.0 |  |
-| drone-k1-incheon | 0.928 | 0.875 | 2.5 |  |
-| drone-kc-wangsimni | 0.953 | 0.930 | 1.8 |  |
+| drone-k2-seongsu-station-dusk | 0.988 (+0.007) | 0.999 (+0.013) | 0.9 (-0.1) |  |
+| drone-k1-incheon | 0.988 (+0.060) | 0.999 (+0.124) | 0.9 (-1.6) |  |
+| drone-kc-wangsimni | 0.987 (+0.033) | 0.999 (+0.069) | 0.8 (-1.0) |  |
 | free-k1g-gwangmyeong | 0.986 | 0.999 | 0.8 |  |
-| front-kh-yeoju | 0.987 | 0.998 | 0.8 |  |
-| front-ka-gyeyang | 0.988 | 0.999 | 0.8 |  |
-| cab-ko-seoul | 0.989 | 0.999 | 0.8 |  |
+| front-kh-yeoju | 0.988 (+0.001) | 0.999 (+0.001) | 0.8 |  |
+| front-ka-gyeyang | 0.989 (+0.001) | 0.999 (+0.001) | 0.8 |  |
+| cab-ko-seoul | 0.990 | 0.999 | 0.8 |  |
 | front-kl-ui-doors | 0.988 | 0.999 | 0.8 |  |
-| free-k1-terminal-riders | 0.985 | 0.998 | 0.8 |  |
+| free-k1-terminal-riders | 0.987 (+0.002) | 0.999 (+0.001) | 0.8 |  |
+| free-k1-terminal-alight | 0.987 (새) | 0.999 (새) | 0.8 (새) |  |
 | front-kj-balgok | 0.987 | 0.999 | 0.8 |  |
 | front-kn-seowon | 0.987 | 0.998 | 0.7 |  |
-| front-kk-dunjeon | 0.986 | 0.996 | 0.7 |  |
-| front-kp-maglev | 0.982 | 0.988 | 0.8 |  |
-| front-oryu | 0.990 | 0.997 | 0.9 |  |
-| front-dongam | 0.979 | 0.975 | 1.1 |  |
+| front-kk-dunjeon | 0.988 (+0.002) | 0.999 (+0.002) | 0.7 |  |
+| front-kp-maglev | 0.988 (+0.006) | 0.999 (+0.011) | 0.7 (-0.1) |  |
+| front-oryu | 0.992 (+0.002) | 0.999 (+0.002) | 0.9 |  |
+| front-dongam | 0.990 (+0.010) | 0.999 (+0.024) | 0.8 (-0.3) |  |
 | front-jeongok-morning | 0.988 | 0.999 | 0.7 |  |
-| front-cast-wall | 0.984 | 0.993 | 0.7 |  |
+| front-cast-wall | 0.988 (+0.004) | 0.999 (+0.006) | 0.6 (-0.1) |  |
 | front-galmae-wall | 0.988 | 0.999 | 0.7 |  |
 | front-portal-namwirye | 0.988 | 0.999 | 0.7 |  |
 | front-saetgang | 0.987 | 0.997 | 0.6 |  |
@@ -236,12 +251,33 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | front-k4-seonbawi | 0.986 | 0.998 | 0.7 |  |
 | front-signal-night | 0.986 | 0.998 | 0.8 |  |
 | drone-dongho-truss | 0.988 | 0.998 | 0.9 |  |
-| drone-portal-maseok | 0.950 | 0.913 | 2.0 |  |
-| drone-noryangjin-yard | 0.957 | 0.925 | 1.7 |  |
-| drone-seongsu-east | 0.969 | 0.950 | 1.6 |  |
-| drone-yeongjong | 0.955 | 0.947 | 1.2 |  |
+| drone-portal-maseok | 0.980 (+0.031) | 0.999 (+0.085) | 0.9 (-1.1) |  |
+| drone-noryangjin-yard | 0.987 (+0.030) | 0.999 (+0.074) | 1.0 (-0.7) |  |
+| drone-seongsu-east | 0.989 (+0.020) | 0.999 (+0.050) | 0.9 (-0.8) |  |
+| drone-yeongjong | 0.982 (+0.027) | 0.999 (+0.052) | 0.8 (-0.4) |  |
 | front-ballast-rain | 0.988 | 0.999 | 0.9 |  |
-| front-ballast-snow | 0.985 | 0.996 | 0.6 |  |
+| front-ballast-snow | 0.987 (+0.002) | 0.998 (+0.002) | 0.6 |  |
+| cab-k1-311047 | 0.990 (새) | 0.999 (새) | 0.7 (새) |  |
+| ext-k1-311047 | 0.988 (새) | 0.999 (새) | 0.8 (새) |  |
+| cab-k1-5111 | 0.990 (새) | 0.999 (새) | 0.7 (새) |  |
+| ext-k1-5111 | 0.989 (새) | 0.999 (새) | 0.8 (새) |  |
+| cab-k1-312014 | 0.990 (새) | 0.999 (새) | 0.7 (새) |  |
+| ext-k1-312014 | 0.989 (새) | 0.999 (새) | 0.8 (새) |  |
+| front-unsil-cloudy | 0.988 (+0.015) | 0.999 (+0.032) | 0.7 (-0.4) |  |
+| front-yeoncheon-fog | 0.988 | 0.998 | 0.7 |  |
+| front-cheongdam-rain | 0.988 | 0.998 | 0.7 |  |
+| front-cheongdam-snow | 0.988 | 0.999 | 0.7 |  |
+| cab-dongho-rain | 0.990 | 0.999 | 0.9 |  |
+| saloon-dongho-rain | 0.991 | 0.999 | 0.7 |  |
+| drone-seongsu-rain-dusk | 0.988 (+0.003) | 0.999 (+0.007) | 0.8 (-0.1) |  |
+| drone-unsil-night | 0.980 (+0.037) | 0.998 (+0.070) | 0.9 (-0.5) |  |
+| drone-yeoncheon-snow | 0.979 (+0.002) | 0.998 (+0.001) | 0.6 |  |
+| free-yeoncheon-field | 0.985 | 0.998 | 0.6 |  |
+| free-dongho-water | 0.989 | 0.998 | 0.6 |  |
+| free-dongho-water-night | 0.989 | 0.997 | 0.7 |  |
+| free-signal-seongsu | 0.990 (새) | 0.999 (새) | 0.7 (새) |  |
+| free-signal-dongam-night | 0.989 (새) | 0.999 (새) | 0.8 (새) |  |
+| free-signal-seonbawi | 0.984 (새) | 0.998 (새) | 0.7 (새) |  |
 <!-- /metrics:app -->
 
 ### 기존 Rust 장면
@@ -254,8 +290,9 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | baseline | 97ec41e+변경 | 99 | 0.384 | 0.289 | 21.32 |
 | cycle-1 | 4547ecd | 106 | 0.384 | 0.289 | 21.32 |
 | cycle-2 | 6401b1f | 180 | 0.384 | 0.289 | 21.32 |
+| cycle-3 | 83ceb05 | 190 | 0.384 | 0.289 | 21.32 |
 
-포즈별 값은 cycle-2, 괄호는 baseline 대비 변화다. `새`는 처음 측정했거나 포즈를 고쳐 비교할 수 없는 항목이다.
+포즈별 값은 cycle-3, 괄호는 baseline 대비 변화다. `새`는 처음 측정했거나 포즈를 고쳐 비교할 수 없는 항목이다.
 
 | 포즈 | SSIM | 구도 | ΔE | 미구현·오류 |
 | --- | --- | --- | --- | --- |
@@ -335,7 +372,7 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | hud-ext-brake | 0.329 | 0.248 | 22.1 |  |
 | hud-drone | 0.401 | 0.326 | 17.2 |  |
 | hud-doors | 0.261 | 0.119 | 24.2 |  |
-| menu-select-k3 | 0.267 | 0.098 | 30.3 |  |
+| menu-select-k3 | 0.267 | 0.099 | 30.3 |  |
 | menu-select-k9x | 0.354 | 0.173 | 21.0 |  |
 | menu-help | 0.374 | 0.218 | 24.6 |  |
 | menu-settings | – | – | – | screen:settings |
@@ -343,7 +380,7 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | menu-search | – | – | – | screen:search |
 | menu-pause | 0.505 | 0.280 | 19.5 |  |
 | menu-stops | – | – | – | screen:stops |
-| menu-chart | 0.426 | 0.191 | 15.6 |  |
+| menu-chart | 0.426 | 0.192 | 15.6 |  |
 | front-dangsan | 0.522 | 0.417 | 15.3 |  |
 | front-jamsil | 0.460 | 0.379 | 17.3 |  |
 | front-dongjak-night | 0.469 | 0.377 | 20.1 |  |
@@ -386,18 +423,6 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | city-street-night | 0.439 (새) | 0.325 (새) | 17.4 (새) |  |
 | city-skyline-day | 0.817 (새) | 0.711 (새) | 12.1 (새) |  |
 | city-skyline-night | 0.771 (새) | 0.724 (새) | 12.3 (새) |  |
-| front-unsil-cloudy | 0.500 (새) | 0.404 (새) | 16.1 (새) | weather:cloudy |
-| front-yeoncheon-fog | 0.499 (새) | 0.424 (새) | 25.4 (새) | weather:fog |
-| front-cheongdam-rain | 0.539 (새) | 0.442 (새) | 14.6 (새) | weather:rain |
-| front-cheongdam-snow | 0.449 (새) | 0.353 (새) | 19.1 (새) | weather:snow |
-| cab-dongho-rain | 0.324 (새) | 0.226 (새) | 26.2 (새) | weather:rain |
-| saloon-dongho-rain | 0.441 (새) | 0.222 (새) | 24.8 (새) | weather:rain |
-| drone-seongsu-rain-dusk | 0.296 (새) | 0.230 (새) | 26.1 (새) | weather:rain |
-| drone-unsil-night | 0.424 (새) | 0.392 (새) | 14.8 (새) |  |
-| drone-yeoncheon-snow | 0.468 (새) | 0.387 (새) | 46.3 (새) | weather:snow |
-| free-yeoncheon-field | 0.456 (새) | 0.467 (새) | 21.5 (새) |  |
-| free-dongho-water | 0.737 (새) | 0.642 (새) | 14.2 (새) |  |
-| free-dongho-water-night | 0.824 (새) | 0.786 (새) | 9.8 (새) |  |
 | front-k2-gangnam-near | 0.350 (새) | 0.215 (새) | 20.4 (새) |  |
 | window-k2-sicheong-open | 0.263 (새) | 0.096 (새) | 36.6 (새) | view:window |
 | free-k2-sicheong-open | 0.362 (새) | 0.203 (새) | 27.6 (새) |  |
@@ -422,6 +447,7 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | cab-ko-seoul | 0.299 (새) | 0.147 (새) | 22.1 (새) |  |
 | front-kl-ui-doors | 0.321 (새) | 0.191 (새) | 23.0 (새) |  |
 | free-k1-terminal-riders | 0.210 (새) | 0.133 (새) | 32.2 (새) |  |
+| free-k1-terminal-alight | 0.210 (새) | 0.131 (새) | 31.6 (새) |  |
 | front-kj-balgok | 0.340 (새) | 0.253 (새) | 22.7 (새) |  |
 | front-kn-seowon | 0.373 (새) | 0.269 (새) | 22.4 (새) |  |
 | front-kk-dunjeon | 0.529 (새) | 0.435 (새) | 15.8 (새) |  |
@@ -443,6 +469,27 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | drone-yeongjong | 0.485 (새) | 0.429 (새) | 15.3 (새) |  |
 | front-ballast-rain | 0.265 (새) | 0.192 (새) | 23.4 (새) | weather:rain |
 | front-ballast-snow | 0.616 (새) | 0.489 (새) | 19.5 (새) | weather:snow |
+| cab-k1-311047 | 0.314 (새) | 0.194 (새) | 25.9 (새) |  |
+| ext-k1-311047 | 0.330 (새) | 0.265 (새) | 22.1 (새) |  |
+| cab-k1-5111 | 0.312 (새) | 0.188 (새) | 25.6 (새) |  |
+| ext-k1-5111 | 0.329 (새) | 0.267 (새) | 22.7 (새) |  |
+| cab-k1-312014 | 0.294 (새) | 0.175 (새) | 25.8 (새) |  |
+| ext-k1-312014 | 0.336 (새) | 0.274 (새) | 21.2 (새) |  |
+| front-unsil-cloudy | 0.500 (새) | 0.404 (새) | 16.1 (새) | weather:cloudy |
+| front-yeoncheon-fog | 0.499 (새) | 0.424 (새) | 25.4 (새) | weather:fog |
+| front-cheongdam-rain | 0.539 (새) | 0.442 (새) | 14.6 (새) | weather:rain |
+| front-cheongdam-snow | 0.449 (새) | 0.353 (새) | 19.1 (새) | weather:snow |
+| cab-dongho-rain | 0.324 (새) | 0.226 (새) | 26.2 (새) | weather:rain |
+| saloon-dongho-rain | 0.441 (새) | 0.222 (새) | 24.8 (새) | weather:rain |
+| drone-seongsu-rain-dusk | 0.296 (새) | 0.230 (새) | 26.1 (새) | weather:rain |
+| drone-unsil-night | 0.424 (새) | 0.392 (새) | 14.8 (새) |  |
+| drone-yeoncheon-snow | 0.468 (새) | 0.387 (새) | 46.3 (새) | weather:snow |
+| free-yeoncheon-field | 0.456 (새) | 0.467 (새) | 21.5 (새) |  |
+| free-dongho-water | 0.737 (새) | 0.642 (새) | 14.2 (새) |  |
+| free-dongho-water-night | 0.824 (새) | 0.786 (새) | 9.8 (새) |  |
+| free-signal-seongsu | 0.365 (새) | 0.278 (새) | 21.2 (새) |  |
+| free-signal-dongam-night | 0.437 (새) | 0.348 (새) | 20.9 (새) |  |
+| free-signal-seonbawi | 0.385 (새) | 0.316 (새) | 26.4 (새) |  |
 <!-- /metrics -->
 
 ## 회차 기록
@@ -462,3 +509,13 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 - 실행·패키지·배포 서명에 JIT 권한을 넣고, 앱 번들에 빠져 있던 열차 소리 구간 자료를 추가했다.
 - 기존 Rust 장면의 지표는 1회차와 같다. 비교 도구에 앱 경로를 재는 `--scene app`을 추가했다.
 - 검사: `cargo test --release --locked` 349개 통과(28개 제외), `npm test` 1,259개 통과, `npm run build`, 운행·장면 호스트 시험 27개, iOS Release 빌드, 터치 조작·가림 비율·비행 시점·운전실 브라우저 검사 통과. `native/core`는 바뀌지 않아 WASM 절차는 실행하지 않았다.
+
+### 3회차 (2026-12-19)
+
+- 앱 캔버스의 화소 읽기와 글자 폭 측정, Chrome과 맞춘 글자 굵기·기준선, 인스턴스 전송량 축소, 화면 UI의 전이·터치 조작계, 앱 전체 경로를 재는 `--live` 비교, 실제 웹 화면과 비교하는 움직임 시험, iOS 개발용 웹 게임 실행 경로를 병합했다.
+- 2회차에 장면만 실행하는 경로에서 검게 나오던 보도블록이 고쳐졌다. 구도가 낮았던 다섯 포즈를 웹, 이전 결과와 나란히 놓고 확인했다.
+- 조작판과 메뉴 포즈 14개를 처음으로 수치로 쟀다.
+- 통합하면서 UI 합성 시험의 흐림 기댓값을 표준편차 16의 이론값으로 고쳤다. 흐림 계산은 바꾸지 않았다. 브라우저 검사 세 개에 음소거 인자를 추가했다.
+- 기존 Rust 장면의 지표는 그대로다. 기본 창도 아직 이 장면이다.
+- TestFlight에는 올리지 않았다. 앱 번들에 웹 장면용 자료를 넣는 작업이 병합된 뒤에 올린다.
+- 검사: `cargo test --release --locked` 357개 통과(28개 제외), 운행·장면 호스트·iOS 페이지 시험 33개, `npm test` 1,259개, `npm run build`, iOS Release 빌드, 터치 조작·장애 안내·가림 비율 브라우저 검사 통과. `native/core`는 바뀌지 않아 WASM 절차는 실행하지 않았다.

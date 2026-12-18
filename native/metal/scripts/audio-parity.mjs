@@ -3,6 +3,9 @@
 // Each scenario drives the web Simulation, feeds acousticFrame and the
 // simulation events to RailMixer and writes the raw stereo samples together
 // with the exact commands, so that the native mixer can replay them.
+// node scripts/audio-parity.mjs --replay <messages.json>
+// The other way round: what the web mixer makes of messages recorded in the
+// app, as <messages.json>.f32.
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import db from '../../../public/data/seoul.json' with {type:'json'}
@@ -17,6 +20,27 @@ const hz=48000,block=128
 const wav=readFileSync(new URL('../../../public/audio/field.wav',import.meta.url))
 const pcm=wav.buffer.slice(wav.byteOffset,wav.byteOffset+wav.byteLength)
 const [out,...only]=process.argv.slice(2)
+const interleave=(l,r)=>{
+  const pair=new Float32Array(l.length*2)
+  for(let i=0;i<l.length;i++){pair[2*i]=l[i];pair[2*i+1]=r[i]}
+  return Buffer.from(pair.buffer)
+}
+if(out==='--replay'){
+  const {frames,commands}=JSON.parse(readFileSync(only[0]))
+  const l=new Float32Array(frames),r=new Float32Array(frames)
+  let mix,next=0
+  for(let i=0;i<frames;i+=block){
+    for(;commands[next]?.[0]*block<=i;next++){
+      const {type,...msg}=commands[next][1]
+      if(type==='open')mix=new RailMixer(hz,{...msg,index,pcm})
+      // JSON has no infinity.
+      else mix?.receive({type,...msg,...type==='frame'&&{passing:msg.passing??Infinity,clearance:msg.clearance??Infinity}})
+    }
+    mix?.render(l,r,i,block)
+  }
+  writeFileSync(only[0]+'.f32',interleave(l,r))
+  process.exit()
+}
 mkdirSync(out,{recursive:true})
 
 function trip(key,station,dir,vehicle){
@@ -89,9 +113,7 @@ for(const [name,s] of Object.entries(scenarios)){
     }
     mix.render(l,r,i,block)
   }
-  const pair=new Float32Array(frames*2)
-  for(let i=0;i<frames;i++){pair[2*i]=l[i];pair[2*i+1]=r[i]}
-  writeFileSync(join(out,name+'.f32'),Buffer.from(pair.buffer))
+  writeFileSync(join(out,name+'.f32'),interleave(l,r))
   writeFileSync(join(out,name+'.json'),JSON.stringify({code:train.code,number:String(train.number),length:train.length,commands}))
   list.push(name)
 }
