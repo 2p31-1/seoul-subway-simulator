@@ -410,6 +410,20 @@ pub fn compare(pen: &Pen, ops: &Value, pictures: &dyn Pictures) -> Result<(), St
     Ok(())
 }
 
+thread_local!(static ALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+/// Every pen made by `run` is `traced`.
+pub fn tracing<T>(run: impl FnOnce() -> T) -> T {
+    let before = ALL.replace(true);
+    let out = run();
+    ALL.set(before);
+    out
+}
+impl Trace {
+    pub(crate) fn begin() -> Self {
+        Self { on: ALL.get(), dry: ALL.get(), ..Self::default() }
+    }
+}
+
 /// Drawings of `scripts/port/canvas/<module>.mjs`, run by Node on the web
 /// code of this repository.
 pub struct Web {
@@ -453,7 +467,15 @@ impl Web {
         let (w, h) = (number(&d["width"]), number(&d["height"]));
         let pen = if d["opaque"] == true { Pen::opaque(w, h) } else { Pen::new(w, h) }.traced();
         draw(&pen, w, h, &d["input"]);
-        compare(&pen, &d["ops"], &Nested(&d["canvases"])).map_err(|e| format!("{} {}: {e}", d["name"], d["input"]))
+        Self::same(d, &pen)
+    }
+    /// Compares what a pen has drawn with a recorded drawing.
+    pub fn same(d: &Value, pen: &Pen) -> Result<(), String> {
+        let size = (number(&d["width"]), number(&d["height"]));
+        if size != (pen.width(), pen.height()) {
+            return Err(format!("{}: {size:?} on the web, not {:?}", d["name"], (pen.width(), pen.height())));
+        }
+        compare(pen, &d["ops"], &Nested(&d["canvases"])).map_err(|e| format!("{} {}: {e}", d["name"], d["input"]))
     }
 }
 struct Nested<'a>(&'a Value);

@@ -2,13 +2,14 @@
 //! intermediate geometry and a correctly reversed trailing cab.
 use super::automated::{automated_end, open_end};
 use super::cab::{cab_position, driver_cab, master_handle, master_position, rotary_handle, rotary_position};
-use super::coatings::{Coatings, make_coatings};
+use super::coatings::{Canvases, Coatings, make_coatings};
 use super::equipment::{equipment, pantograph};
 use super::fleet::{TrainSpec, get_train_spec};
 use super::geometry::{ALLOY, CoachBuffers, CoachMesh, clamp};
 use super::handle_layout::{HandleLayout, handle_angle, handle_layout};
 use super::interior::passenger_space;
 use super::line5::{line_five_collector, line_five_lead};
+use super::metro_desk::route_planes;
 use super::nose::nose;
 use super::printing::{RunLabels, StopLabel};
 use super::seoul_saloon::individual_end_bay;
@@ -19,7 +20,6 @@ use crate::geom::{Euler, Matrix4, Quaternion, Vector3, v3};
 use crate::js;
 use crate::material::{Mat, Surfaces};
 use crate::model::{CoachGeometry, Draw, Model, ModelId, SceneSink, Shape};
-use crate::texture::Texture;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -143,7 +143,7 @@ pub fn train_spec(code: &str, destination: &str, stops: &[StopLabel], run: &RunL
 }
 /// `id` tells the trains of one scene apart. Safe to call on a worker thread.
 pub fn make_train(
-    kit: &Surfaces, id: &str, code: &str, spec: TrainSpec, atlas: &Arc<Texture>, display: &Arc<Texture>, distant: bool,
+    kit: &Surfaces, id: &str, code: &str, spec: TrainSpec, canvases: &Canvases, distant: bool,
 ) -> Train {
     // Rotate complete print slots by line and coach. Keep the choice stable
     // across camera changes and the ordinary / photo identity switch.
@@ -159,13 +159,13 @@ pub fn make_train(
         "I" => Some(1.),
         _ => Some(0.),
     };
-    let coatings = make_coatings(kit, id, &spec, atlas, display);
+    let coatings = make_coatings(kit, id, &spec, canvases);
     let f = &spec;
     let cars = f.count as usize;
     let (model, bodies, saloon) = std::thread::scope(|s| {
         let body = |role| s.spawn(move || parts(build_coach(f, role, false, distant)));
         let [lead, coach, rear] = [Role::Lead, Role::Coach, Role::Rear].map(body);
-        let saloon = (!distant).then(|| s.spawn(|| saloon(f, Role::Lead, &coatings.keys)));
+        let saloon = (!distant).then(|| s.spawn(|| saloon(f, Role::Lead, &coatings)));
         let [lead, coach, rear] = [lead, coach, rear].map(|t| t.join().unwrap());
         let keys = &coatings.keys;
         let collector = (f.wire != 0.).then(|| parts(mesh(|m| pantograph(m, f))));
@@ -222,7 +222,8 @@ pub fn make_train(
 }
 /// The detailed interior of one kind of car. Takes a while, so prepare the
 /// one needed next on a worker thread and hand it over with `set_saloon`.
-pub fn saloon(f: &TrainSpec, role: Role, keys: &[Mat; 4]) -> Model {
+pub fn saloon(f: &TrainSpec, role: Role, coatings: &Coatings) -> Model {
+    let keys = &coatings.keys;
     let mut model = Model::default();
     let car = model.node(0, Matrix4::new());
     let lead = role == Role::Lead && !open_end(&f.code);
@@ -245,6 +246,14 @@ pub fn saloon(f: &TrainSpec, role: Role, keys: &[Mat; 4]) -> Model {
             add(&mut model, BRAKE, keys, &grip(&|m| rotary_handle(m, true)), false);
         } else {
             add(&mut model, MASTER, keys, &grip(&|m| master_handle(m, f.code.starts_with('K'), f.code == "K2")), false);
+        }
+        if let Some(route) = coatings.route {
+            let planes = route_planes(cab_position(f).x, f.floor, -f.length / 2., f.code == "K6", f.code == "K2");
+            for (plane, key) in planes.into_iter().zip(route) {
+                let mut draw = Draw::new(plane, key);
+                draw.node = car;
+                model.push(draw);
+            }
         }
     }
     model
@@ -298,7 +307,7 @@ impl Train {
             return;
         }
         if let Some(role) = self.needs_saloon(index) {
-            self.saloons[role as usize] = Stage::Ready(saloon(&self.spec, role, &self.coatings.keys))
+            self.saloons[role as usize] = Stage::Ready(saloon(&self.spec, role, &self.coatings))
         }
         if let Some(old) = self.selected {
             if let Stage::Shown(id) = self.saloons[role(&self.spec, old) as usize] {
@@ -374,6 +383,7 @@ mod tests {
     use super::*;
     use crate::model::CoachVertex;
     use crate::oracle::{Value, check};
+    use crate::texture::{Format, Texture};
 
     fn crc(bytes: &[u8]) -> f64 {
         let mut crc = flate2::Crc::new();
@@ -473,6 +483,10 @@ mod tests {
         });
     }
 
+    fn blank() -> Canvases {
+        let t = || Arc::new(Texture::pixels(vec![0; 4], 1, 1, Format::Rgba8));
+        Canvases { atlas: t(), display: t(), route: Some(t()) }
+    }
     /// Keeps what the renderer would keep.
     #[derive(Default)]
     struct Stage {
@@ -505,6 +519,7 @@ mod tests {
     }
     fn look(train: &Train, stage: &Stage, kit: &Surfaces) -> Value {
         let mut cars = vec![vec![]; train.places.len()];
+        let mut views = vec![];
         // Saloons first, as the case file sorts them.
         for (id, model) in stage.models.iter().enumerate().rev() {
             for (index, draw) in model.draws.iter().enumerate() {
@@ -516,7 +531,24 @@ mod tests {
                 if !model.nodes[top].visible || stage.hidden.contains(&(id, index)) {
                     continue;
                 }
-                let Shape::Coach(g) = &draw.shape else { panic!() };
+                let g = match &draw.shape {
+                    Shape::Coach(g) => g,
+                    Shape::Standard(g) => {
+                        let m = kit.material(draw.material);
+                        let numbers = |pick: fn(&crate::geom::Vertex) -> Vec<f32>| Value::F32(g.vertices.iter().flat_map(pick).collect());
+                        views.push(Value::object([
+                            ("at", model.world(draw.node).into()),
+                            ("position", numbers(|v| v.position.to_vec())),
+                            ("normal", numbers(|v| v.normal.to_vec())),
+                            ("uv", numbers(|v| v.uv.to_vec())),
+                            ("color", m.color.into()),
+                            ("emissive", m.emissive.into()),
+                            ("toneMapped", m.tone_mapped.into()),
+                            ("front", (m.side == crate::material::Side::Front).into()),
+                        ]));
+                        continue;
+                    }
+                };
                 cars[car].push(Value::object([
                     ("saloon", (id != 0).into()),
                     ("at", model.world(draw.node).into()),
@@ -531,7 +563,7 @@ mod tests {
             crate::material::Param::Numbers(v) => Value::List(v.iter().map(|x| (*x).into()).collect()),
             _ => panic!(),
         });
-        Value::object([("cars", cars.into()), ("moving", Value::List(moving.collect()))])
+        Value::object([("cars", cars.into()), ("moving", Value::List(moving.collect())), ("views", Value::List(views))])
     }
 
     #[test]
@@ -539,9 +571,8 @@ mod tests {
         check("train/index", |_, input| {
             let code = input["code"].text();
             let spec = get_train_spec(code, input["vehicle"].some().map(Value::text));
-            let blank = Arc::new(Texture::pixels(vec![0; 4], 1, 1, crate::texture::Format::Rgba8));
             let (kit, mut stage) = (Surfaces::default(), Stage::default());
-            let mut train = make_train(&kit, "test", code, spec, &blank, &blank, false);
+            let mut train = make_train(&kit, "test", code, spec, &blank(), false);
             train.show(&mut stage);
             train.coatings.apply(&kit);
             let cars = train.places.len();
@@ -573,14 +604,13 @@ mod tests {
     #[test]
     #[ignore]
     fn train_build_time() {
-        let blank = Arc::new(Texture::pixels(vec![0; 4], 1, 1, crate::texture::Format::Rgba8));
         for code in ["K2", "K3", "K5", "K9", "Kb", "Ko", "T"] {
             let kit = Surfaces::default();
             let start = std::time::Instant::now();
-            let train = make_train(&kit, "time", code, get_train_spec(code, None), &blank, &blank, false);
+            let train = make_train(&kit, "time", code, get_train_spec(code, None), &blank(), false);
             let whole = start.elapsed();
             let start = std::time::Instant::now();
-            let model = saloon(&train.spec, Role::Coach, &train.coatings.keys);
+            let model = saloon(&train.spec, Role::Coach, &train.coatings);
             println!("{code}: set {whole:?}, one more interior {:?} ({} draws)", start.elapsed(), model.draws.len());
         }
     }
