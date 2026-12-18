@@ -14,16 +14,17 @@ export async function launch({query='',prefs={},date='2026-12-16T12:00:00+09:00'
   script??=new vm.Script(await build(),{filename:'game.js'})
   const log=[]
   let stored=JSON.stringify({'ts:prefs:v1':JSON.stringify(prefs)})
-  const __native={
+  const native={
     query,ground,
     read(path){
       try{return buffer(readFileSync(new URL(path,files)))}catch{return null}
     },
     gunzip:data=>buffer(gunzipSync(new Uint8Array(data))),
+    text:data=>new TextDecoder().decode(data),
     load:()=>stored,save(text){stored=text},
     log(level,text){log.push(level+': '+text)}
   }
-  const context=vm.createContext({__native})
+  const context=vm.createContext({native})
   script.runInContext(context)
   const {game}=context
   let now=0

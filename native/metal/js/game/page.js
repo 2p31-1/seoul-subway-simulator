@@ -1,19 +1,25 @@
 // The browser environment of the web game without a browser: a page, a clock
 // driven by the native event loop, files, storage and sound commands.
 //
-// The embedding application defines globalThis.__native before this runs:
+// The embedding application defines globalThis.native before this runs. The
+// first four are shared with the scene host:
 //   read(path)         ArrayBuffer of a file below public/, or null
 //   gunzip(buffer)     ArrayBuffer
+//   text(buffer)       decoded UTF-8
+//   log(level, text)
 //   query              "?route=K3&station=..." as on the web page
 //   load() / save(s)   persisted localStorage as one JSON string
-//   log(level, text)
 //   ground(x, z)       optional terrain height for the detached cameras
 import {Document,Element,Emitter,Event} from './dom.js'
 
-export const native=globalThis.__native
+export const native=globalThis.native
 const root=globalThis
+// The scene host's environment, when both share a context. Its canvases and
+// images carry what the renderer needs, so keep creating those there.
+const scene=root.document
 const define=(name,value)=>{root[name]=value}
-const missing=(name,make)=>{if(root[name]===undefined)root[name]=make()}
+// The host's versions of these are only as complete as the scene needs.
+const provide=(name,make)=>{if(scene||root[name]===undefined)define(name,make())}
 
 // ---- Clock ----
 // Timers and frames only advance inside tick(), in order of their due time.
@@ -85,19 +91,27 @@ for(const name of ['addEventListener','removeEventListener'])define(name,(...arg
 define('dispatchEvent',event=>(root['on'+event.type]?.(event),win.emit(event)))
 define('Event',Event)
 const doc=new Document()
+if(scene){
+  const create=doc.createElement
+  doc.createElement=name=>name==='canvas'||name==='img'?scene.createElement(name):create(name)
+  doc.createElementNS=(_,name)=>doc.createElement(name)
+}
 define('document',doc)
 define('HTMLElement',Element)
 define('HTMLCanvasElement',Element)
-// Text widths only matter for placing labels. The canvas lane replaces this
-// with a real context. Until then drawing commands go nowhere.
-Element.prototype.getContext??=function(kind){
+// Canvases inside the page (map, timetable) draw on a canvas of the scene
+// host when there is one. Otherwise the commands go nowhere and only text
+// widths, which place labels, are estimated.
+Element.prototype.getContext=function(kind){
   if(kind!=='2d')return null
-  const canvas=this
-  return this.blank??=new Proxy({canvas},{
+  if(scene){
+    const surface=this.surface??=scene.createElement('canvas')
+    for(const side of ['width','height'])if(surface[side]!==this[side])surface[side]=this[side]
+    return surface.getContext('2d')
+  }
+  return this.blank??=new Proxy({canvas:this},{
     get:(target,name)=>name in target?target[name]:
-      name==='measureText'?text=>({width:text.length*8,actualBoundingBoxAscent:8,actualBoundingBoxDescent:2}):
-      name==='getImageData'?(x,y,w,h)=>({width:w,height:h,data:new Uint8ClampedArray(w*h*4)}):
-      /^create.*Gradient$/.test(name)?()=>({addColorStop(){}}):()=>{}
+      name==='measureText'?text=>({width:text.length*8}):()=>{}
   })
 }
 define('isSecureContext',false)
@@ -150,7 +164,7 @@ class Body {
     return new Body(stream.inflate?native.gunzip(this.buffer):this.buffer)
   }
 }
-missing('DecompressionStream',()=>class{inflate=true})
+provide('DecompressionStream',()=>class{inflate=true})
 define('Response',class{
   ok=true
   status=200
@@ -167,31 +181,13 @@ define('fetch',async url=>{
   if(data)return new Response(data)
   return Object.assign(new Response(new ArrayBuffer(0)),{ok:false,status:404})
 })
-missing('TextDecoder',()=>class{
-  constructor(label='utf-8'){
-    if(!/^utf-?8$/i.test(label))throw RangeError('TextDecoder '+label)
-  }
+define('TextDecoder',class{
   decode(data){
     if(!data)return ''
-    const bytes=ArrayBuffer.isView(data)?new Uint8Array(data.buffer,data.byteOffset,data.byteLength):new Uint8Array(data)
-    // The embedding can decode in one call. Files reach several megabytes.
-    if(native.utf8)return native.utf8(bytes)
-    const parts=[],codes=[]
-    let i=bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf?3:0
-    while(i<bytes.length){
-      const a=bytes[i++]
-      let c=a
-      if(a>=0xf0)c=(a&7)<<18|(bytes[i++]&63)<<12|(bytes[i++]&63)<<6|bytes[i++]&63
-      else if(a>=0xe0)c=(a&15)<<12|(bytes[i++]&63)<<6|bytes[i++]&63
-      else if(a>=0xc0)c=(a&31)<<6|bytes[i++]&63
-      if(c>0xffff){c-=0x10000;codes.push(0xd800|c>>10,0xdc00|c&1023)}
-      else codes.push(c)
-      if(codes.length>8000)parts.push(String.fromCharCode(...codes.splice(0)))
-    }
-    return parts.join('')+String.fromCharCode(...codes)
+    return native.text(ArrayBuffer.isView(data)?data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength):data)
   }
 })
-missing('URLSearchParams',()=>class{
+provide('URLSearchParams',()=>class{
   #list
   constructor(text=''){
     const decode=s=>decodeURIComponent(s.replaceAll('+',' '))
@@ -203,7 +199,7 @@ missing('URLSearchParams',()=>class{
   get(name){return this.#list.find(([k])=>k===name)?.[1]??null}
   has(name){return this.#list.some(([k])=>k===name)}
 })
-missing('AbortController',()=>{
+provide('AbortController',()=>{
   class Signal extends Emitter{
     aborted=false
     throwIfAborted(){if(this.aborted)throw Error('AbortError')}
@@ -219,7 +215,6 @@ missing('AbortController',()=>{
     }
   }
 })
-missing('AbortSignal',()=>({timeout:()=>undefined}))
 
 // JavaScriptCore finishes asynchronous compilation on a run loop, which an
 // embedded context doesn't have. The module is 1 kB.

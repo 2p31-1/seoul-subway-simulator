@@ -1,4 +1,4 @@
-// Entry of the bundle. Evaluate once per context after defining __native,
+// Entry of the bundle. Evaluate once per context after defining native,
 // then call globalThis.game from the native event loop.
 import {tick,errors,drain,layout,media,setVoices,spoken,win,pending} from './page.js'
 import {Event,domRevision,fromHandle,handle,snapshot} from './dom.js'
