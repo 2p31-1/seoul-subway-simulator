@@ -411,6 +411,8 @@ pub struct Style {
     pub layers: Rc<Vec<Background>>,
     pub overflow: [Overflow; 2],
     pub hide_scrollbar: bool,
+    /// `touch-action: none`
+    pub no_pan: bool,
     pub opacity: f32,
     pub transform: Rc<Vec<Transform>>,
     pub shadow: Rc<Vec<Shadow>>,
@@ -553,6 +555,7 @@ impl Style {
             layers: Rc::default(),
             overflow: [Overflow::Visible; 2],
             hide_scrollbar: false,
+            no_pan: false,
             opacity: 1.,
             transform: Rc::default(),
             shadow: Rc::default(),
@@ -1262,6 +1265,7 @@ impl Style {
                     self.overflow[1] = *v.last().unwrap();
                 }
             }
+            "touch-action" => self.no_pan = value == "none",
             "scrollbar-width" => self.hide_scrollbar = value == "none",
             "opacity" => set!(self.opacity, value.parse().ok()),
             "transform" => {
