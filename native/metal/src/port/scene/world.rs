@@ -2,6 +2,7 @@
 //! how the scene is lit, and which stretches of track and stations exist.
 pub mod build;
 pub mod lighting;
+pub mod pieces;
 pub mod stream;
 #[cfg(test)]
 mod tests;
