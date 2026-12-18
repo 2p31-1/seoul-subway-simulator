@@ -1,10 +1,11 @@
 //! src/scene/gyeongui.ts
-use crate::course::{Course};
+use crate::course::{Course, Platform};
 use crate::js;
+use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::rail_ground::bank_foot;
 use crate::scene::turnout::Axis;
-use crate::three::Color;
+use crate::geom::Color;
 
 // Bearings and legs are from Munsan towards Seoul. Fractions are estimates
 // along each leg; the two directions have independently traced centre lines.
@@ -97,7 +98,7 @@ let s = js::sin(yaw);
 let c = js::cos(yaw);
 let rng = random(623829586.);
 let block = |material: Mat, x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, color: Color| b.block(material, -16267. - x * c + z * s, 23.45 + y, -25932. + x * s + z * c, w, h, l, color, yaw);
-block(Mat::CEMENT, 43., -6.5, 0., 23., 13., 192., 0x837f77);
+block(Mat::CEMENT, 43., -6.5, 0., 23., 13., 192., Color::of(0x837f77));
 let paint = [0x3d6882, 0x276873, 0xa04d36, 0x44689c, 0x9c3d2f, 0x8b958f];
 for i in js::range(0., 14.) {
 for j in js::range(0., 2.) {
@@ -112,15 +113,15 @@ let y = 1.3 + k * 2.6;
 let colour = Color::of(paint[(rng.next() * paint.len() as f64).floor() as usize]);
 block(Mat::PAINT, x, y, z, 2.44, 2.59, 12.1, colour);
 for end in [-1., 1.] {
-block(Mat::STEEL, x - 1.23, y, z + end * 5.97, 0.083, 2.6, 0.14, 0x414749);
-block(Mat::BASE, x - 1.23, y + end * 1.235, z, 0.069, 0.12, 12., 0x454b4c);
+block(Mat::STEEL, x - 1.23, y, z + end * 5.97, 0.083, 2.6, 0.14, Color::of(0x414749));
+block(Mat::BASE, x - 1.23, y + end * 1.235, z, 0.069, 0.12, 12., Color::of(0x454b4c));
 }
 let rib = tint(colour, 0.71);
 for r in js::range_to(-8., 8.) {
 block(Mat::PAINT, x - 1.23, y, z + r * 0.65, 0.047, 2.35, 0.14, rib);
 }
-block(Mat::BASE, x - 1.26, y + 0.64, z - 4.88, 0.025, 0.48, 1.44, 0xd9ddd7);
-block(Mat::BASE, x - 1.26, y + 0.64, z + 5.04, 0.025, 0.21, 0.53, 0xe5b755);
+block(Mat::BASE, x - 1.26, y + 0.64, z - 4.88, 0.025, 0.48, 1.44, Color::of(0xd9ddd7));
+block(Mat::BASE, x - 1.26, y + 0.64, z + 5.04, 0.025, 0.21, 0.53, Color::of(0xe5b755));
 }
 }
 }

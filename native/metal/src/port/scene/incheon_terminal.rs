@@ -361,13 +361,14 @@ let mut positions: Vec<f64> = vec![];
 let active = st.platform.as_ref().is_some_and(|p| *p == (i + 1).to_string());
 for j in js::range(0., t.count) {
 let centre = road.centre + half - (j + 0.5) * t.length;
+let body = Some(c.coach(centre));
 for &dz in &t.doors {
 let d = centre - dz;
 positions.push(d);
 if !active {
 continue;
 }
-let sill = c.body_edge(centre, dz, 1., self.coach(centre));
+let sill = c.body_edge(centre, dz, 1., body);
 if e - sill > 0.112 {
 steps.box_r(Mat::STEEL, d, sill + 0.745, f - 0.014, t.door_width + 0.14, 0.035, 0.46, 0xb7b6af, HALF, 0., 0.);
 steps.box_r(Mat::PAINT, d, sill + 0.541, f + 0.007, t.door_width + 0.136, 0.012, 0.044, 0xf8bb43, HALF, 0., 0.);
@@ -377,7 +378,7 @@ steps.box_r(Mat::PAINT, d, sill + 0.541, f + 0.007, t.door_width + 0.136, 0.012,
 // Silver gates and blue trim, youtube.com/watch?v=204wq0NDGyU.
 // Track 3 is a stabling road. Its gates stay closed.
 positions.sort_by(f64::total_cmp);
-station_doors(b, labels, &positions, edge, s, f, js::max(1.96, t.door_width + 0.44), NAVY, a, z, active.then_some(leaves));
+station_doors(b, labels, &positions, edge, s, f, js::max(1.96, t.door_width + 0.44), NAVY as f64, a, z, active.then_some(leaves));
 let strip = edge + s * 0.73;
 b.sweep(Mat::BUMPS, a, z, &[P(strip - 0.147, f + 0.015), P(strip + 0.147, f + 0.015)], 0xffffff, 0.295, 3.2);
 b.sweep(Mat::PAINT, a, z, &[P(edge + s * 0.35 - 0.021, f + 0.009), P(edge + s * 0.35 + 0.021, f + 0.009)], 0xf4d97c, 1., 3.2);
@@ -402,8 +403,8 @@ b.pipe(Mat::STEEL, start, end, q, f + h, 0.03, METAL);
 }
 let d = road.face + dir * 2.57;
 if i != 1 {
-let centre = if i == 0. { x(-0.86) } else { x(gap + 2.16) };
-let span = if i == 0. { e + 2.78 } else { side - (gap - e) };
+let centre = if i == 0 { x(-0.86) } else { x(gap + 2.16) };
+let span = if i == 0 { e + 2.78 } else { side - (gap - e) };
 for k in js::range_to(-2., 2.) {
 b.pole(Mat::STEEL, d, centre + span * k / 4., f * 0.46, 0.05, f + 2.06, METAL);
 }

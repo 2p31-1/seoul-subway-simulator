@@ -18,12 +18,12 @@ const numbers=row=>[...row.slice(0,9),...Array(Math.max(0,9-row.length)).fill(0)
 const block=row=>({n:numbers(row),outline:row[9]??null})
 const layouts=[...tenants].map(([k,s],i)=>[blocks.get(k),s,1+i%7]).filter(([row],i)=>row&&!onHanyangHill(row[0],row[1]))
 const tiles=[]
-for(let i=0;i<60;i++)tiles.push({mode:modes[i%3],rows:layouts.filter((_,k)=>k%60===i).slice(0,14)})
+for(let i=0;i<36;i++)tiles.push({mode:modes[i%3],rows:layouts.filter((_,k)=>k%36===i).slice(0,12)})
 const front=s=>[s.x,s.z,s.angle,s.width,s.offset,s.edge,s.name,s.kind,s.density,s.floor,s.floors,s.known,s.seed]
 function tile({mode,rows}){
   const b=batch(),shops=new Shopfronts()
   for(const [row,s,floors] of rows)shops.add(b,shopLayout(row,s,floors),land.ground(row[0],row[1])+.4,3.1,land,mode)
-  b.finish();shops.finish(b)
+  shops.finish(b);b.finish()
   return b
 }
 function stores(mode,k){
@@ -32,7 +32,7 @@ function stores(mode,k){
     const site=storefrontSite(row,9)
     if(site)kept.push(fronts.add(b,site,land.ground(site.x,site.z)+3.2+kept.length%4*.35,land,mode))
   })
-  b.finish();fronts.finish(b)
+  fronts.finish(b);b.finish()
   return {b,kept}
 }
 const drawing=b=>b.group.children.filter(o=>!o.isInstancedMesh).map(o=>ops(o.material.map))
