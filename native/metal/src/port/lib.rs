@@ -5,6 +5,8 @@
 pub mod canvas;
 pub mod course;
 pub mod geom;
+pub mod i18n;
+pub mod identity;
 pub mod js;
 pub mod lines;
 pub mod material;
