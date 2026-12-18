@@ -376,7 +376,7 @@ impl Simulation {
         !matches!(self.phase, Phase::Driving | Phase::Missed | Phase::Derailed)
     }
     pub fn score(&self) -> f64 {
-        let sum: f64 = self.results.iter().map(|r| r.score).sum();
+        let sum = self.results.iter().fold(0., |sum, r| sum + r.score);
         js::round(sum / self.results.len().max(1) as f64)
     }
     pub fn destination(&self) -> &str {
@@ -1157,5 +1157,200 @@ impl Simulation {
         } else if (if seoul && !auto { self.speed == 0. } else { self.speed < 0.04 }) && remaining <= ARRIVAL_WINDOW {
             self.arrive();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course};
+    use crate::seoul::changeover::Power;
+    use crate::seoul::tests::{service, truth};
+
+    fn vehicle(v: &Value) -> Vehicle {
+        Vehicle {
+            id: v["id"].text().into(),
+            line: v["line"].text().into(),
+            from: v["from"].num() as usize,
+            to: v["to"].some().map(|t| t.num() as usize),
+            dir: v["dir"].num(),
+            destination_index: v["destinationIndex"].num() as usize,
+            updated_at: v["updatedAt"].num(),
+            progress: v["progress"].num(),
+            segment_seconds: v["segmentSeconds"].num(),
+            basis: v["basis"].text().into(),
+            stop_indices: v["stopIndices"].nums().into_iter().map(|i| i as usize).collect(),
+            ..Default::default()
+        }
+    }
+    fn mode(v: &Value) -> Mode {
+        if v.text() == "ride" { Mode::Ride } else { Mode::Drive }
+    }
+    fn reverser(v: &Value) -> Reverser {
+        [Reverser::Reverse, Reverser::Neutral, Reverser::Forward][(v.num() + 1.) as usize]
+    }
+    /// The name of an event, as the web spells it.
+    fn name(e: EventName) -> String {
+        format!("{e:?}").to_lowercase()
+    }
+    fn row(s: &Simulation) -> [f64; 64] {
+        let (c, t, b, d) = (s.changeover.as_ref(), s.terminal_signal(), s.brakes.as_ref(), s.derailment);
+        let state = |pick: fn(&ChangeoverState) -> bool| c.map_or(-1., |c| truth(pick(c)));
+        [
+            s.position,
+            s.speed,
+            s.accel,
+            s.notch as f64,
+            s.phase as u8 as f64,
+            truth(s.mode == Mode::Drive),
+            s.stage,
+            s.elapsed,
+            s.doors,
+            s.dwell,
+            s.buzzer,
+            s.reverser as i32 as f64,
+            s.current as f64,
+            s.target as f64,
+            truth(s.ato),
+            truth(s.auto_doors),
+            truth(s.auto_braking),
+            truth(s.over_limit),
+            s.distance_travelled,
+            s.last_error,
+            truth(s.following),
+            s.reference_age,
+            s.derail_risk,
+            s.velocity(),
+            s.line_speed(),
+            s.derail_limit(),
+            s.remaining(),
+            truth(s.stopped()),
+            s.score(),
+            s.progress(),
+            s.braking_distance(),
+            s.reference(),
+            s.left(),
+            s.right(),
+            s.service_time(),
+            s.departure_time().unwrap_or(-1.),
+            s.arrival_time().unwrap_or(-1.),
+            truth(s.ato_available()),
+            truth(s.traction_ready()),
+            truth(s.can_dispatch()),
+            truth(s.at_reverse_boundary()),
+            s.maximum,
+            s.sped,
+            truth(s.corrected),
+            truth(s.manual),
+            s.leg_time,
+            s.follow_error,
+            truth(s.reference_hold),
+            truth(s.towing),
+            s.reverse_boundary,
+            truth(s.announcer),
+            t.map_or(-1., |t| t.limit),
+            truth(t.is_some_and(|t| t.braking)),
+            truth(t.is_some_and(|t| t.system == Signal::Ats)),
+            state(|c| c.power == Power::Dc),
+            state(|c| c.signal == Signal::Atc),
+            state(|c| c.neutral),
+            state(|c| c.traction_blocked),
+            c.map_or(-1., |c| c.distance),
+            b.map_or(-1., |b| b.regen),
+            b.map_or(-1., |b| b.air),
+            b.map_or(-1., |b| b.cars[0].mr),
+            d.map_or(-1., |d| d.elapsed),
+            d.map_or(-1., |d| d.position),
+        ]
+    }
+    fn control(sim: &mut Simulation, name: &str, args: &[Value]) {
+        match name {
+            "setNotch" => sim.set_notch(args[0].num() as i32),
+            "useDoor" => sim.use_door(),
+            "toggleAutoDoors" => sim.toggle_auto_doors(),
+            "operateATO" => sim.operate_ato(),
+            "switchMode" => sim.switch_mode(),
+            "moveReverser" => _ = sim.move_reverser(args[0].num() > 0.),
+            "selectReverser" => _ = sim.select_reverser(reverser(&args[0])),
+            "switchPower" => sim.switch_power(),
+            "switchSignal" => sim.switch_signal(),
+            "toggleRegen" => sim.toggle_regen(),
+            "recover" => sim.recover(),
+            "driverAssist" => sim.driver_assist = args[0].bool(),
+            "followEnabled" => sim.follow_enabled = args[0].bool(),
+            "derail" => sim.derail(Cause::Collision, args[1].num() as usize, args[2].num()),
+            "observe" => {
+                let seen = args[0].some().map(vehicle);
+                sim.observe(seen.as_ref(), args[1].num(), args[2].num(), args[3].num());
+            }
+            "continue" => {
+                if sim.current < sim.last {
+                    let plan = Journey { start: sim.current_platform().i, train: None, ..(*sim.plan).clone() };
+                    let mut next = Simulation::new(sim.course.clone(), plan.into(), mode(&args[0])).unwrap();
+                    next.results = std::mem::take(&mut sim.results);
+                    next.distance_travelled = sim.distance_travelled;
+                    next.elapsed = sim.elapsed;
+                    next.continue_at_station(sim);
+                    *sim = next;
+                }
+            }
+            _ => panic!("{name}"),
+        }
+    }
+
+    #[test]
+    fn same_as_web() {
+        check("simulation", |_, input| {
+            let course = course(input);
+            let plan = &input["plan"];
+            let plan = Journey {
+                service: plan["service"].some().map(|s| service(s).into()),
+                line: course.line.clone(),
+                start: plan["start"].num() as usize,
+                dir: plan["dir"].num(),
+                stop_indices: plan["stopIndices"].some().map(|v| v.nums().into_iter().map(|i| i as usize).collect()),
+                train: plan["train"].some().map(vehicle),
+            };
+            let mut sim = Simulation::new(course, plan.into(), mode(&input["mode"])).unwrap();
+            let (mut rows, mut events, mut notices) = (vec![], vec![], vec![]);
+            let mut said = String::new();
+            let mut controls = input["controls"].list().iter().peekable();
+            let mut act = |sim: &mut Simulation, tick: f64| {
+                while let Some(c) = controls.next_if(|c| c[0].num() <= tick) {
+                    control(sim, c[1].text(), &c.list()[2..]);
+                }
+            };
+            act(&mut sim, -1.);
+            for (tick, dt) in input["dts"].nums().into_iter().enumerate() {
+                act(&mut sim, tick as f64);
+                sim.step(dt);
+                rows.extend(row(&sim));
+                events.extend(sim.events.drain(..).map(|(e, at)| Value::List(vec![tick.into(), name(e).into(), at.into()])));
+                let now = sim.changeover.as_ref().map_or(String::new(), |c| c.notice.to_string());
+                if now != said || tick == 0 {
+                    notices.push(Value::List(vec![tick.into(), (&now).into()]));
+                    said = now;
+                }
+            }
+            let result = |r: &Arrival| {
+                let numbers = [r.time, r.max_speed, r.score].map(Value::from);
+                let head = vec![(&r.name).into(), r.error.into(), r.corrected.into()];
+                Value::List([head, numbers.to_vec(), vec![r.automatic.into()]].concat())
+            };
+            let incident = |d: Derailment| {
+                let cause = format!("{:?}", d.cause).to_lowercase();
+                Value::List(vec![cause.into(), d.speed.into(), d.limit.into(), d.side.into(), d.car.into()])
+            };
+            Value::object([
+                ("calls", sim.calls.clone().into()),
+                ("destination", sim.destination().into()),
+                ("rows", Value::F64(rows)),
+                ("events", Value::List(events)),
+                ("results", Value::List(sim.results.iter().map(result).collect())),
+                ("notices", Value::List(notices)),
+                ("label", notch_label(sim.notch).into()),
+                ("derailment", sim.derailment.map(incident).into()),
+            ])
+        });
     }
 }
