@@ -1,1 +1,165 @@
-//! src/scene/signal-traffic.ts (not ported yet)
+//! Port of `src/scene/signal-traffic.ts`.
+use std::cell::RefCell;
+
+use super::wayside_plan::{Control, Signal, SignalRole, number};
+use crate::course::{Course, HanRoad};
+use crate::seoul::service::{Service, counterpart};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Road {
+    Local,
+    Express,
+}
+pub fn gyeongin_road(c: &Course, d: f64, adjacent: bool) -> Option<Road> {
+    if c.line.code != "K1" {
+        return None;
+    }
+    // Guro (141) to Incheon (161). A Gyeongwon rapid has no bearing
+    // on the road selected here. Check the actual local/express alignment.
+    let before = number(&c.before(d).stop.code);
+    if !(before >= 141. && before <= 161.) || before == 141. && c.dir < 0. {
+        return None;
+    }
+    if before == if c.dir > 0. { 160. } else { 161. } {
+        return (!adjacent).then_some(Road::Local); // Dongincheon–Incheon
+    }
+    let express = c.track.han.as_ref().is_some_and(|h| h.road == HanRoad::Express);
+    Some(if express == adjacent { Road::Local } else { Road::Express })
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Traffic {
+    at: f64,
+    reverse: bool,
+    express: Option<bool>,
+}
+/// Positions sampled for the last quarter-second, kept beside a simulation.
+#[derive(Default)]
+pub struct Estimates(RefCell<Option<(f64, Vec<Traffic>)>>);
+
+/// The part of `Simulation` the signals read.
+#[derive(Clone, Copy)]
+pub struct SignalState<'a> {
+    pub course: &'a Course,
+    pub service: Option<&'a Service>,
+    pub service_time: f64,
+    pub position: f64,
+    /// Indices of `sim.final` and `sim.current`.
+    pub last: usize,
+    pub current: usize,
+    pub stopped: bool,
+    /// `sim.phase === 'closed'`.
+    pub closed: bool,
+    pub departure_time: Option<f64>,
+    pub estimates: &'a Estimates,
+}
+
+/// Sample once per simulated quarter-second across all visible heads.
+/// A booking carries directional chainages, independently of the cab display.
+fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
+    let Some(service) = sim.service else { return read(&[]) };
+    let tick = (sim.service_time * 4.).floor();
+    let mut slot = sim.estimates.0.borrow_mut();
+    if slot.as_ref().is_none_or(|prev| prev.0 != tick) {
+        let mut trains = vec![];
+        if let Some(list) = &service.signal_trains {
+            for t in list {
+                if let Some(train) = counterpart(&t.calls, sim.service_time, t.reverse) {
+                    trains.push(Traffic { at: train.at, reverse: t.reverse, express: Some(t.express) });
+                }
+            }
+        } else {
+            for calls in &service.opposing {
+                if let Some(train) = counterpart(calls, sim.service_time, true) {
+                    trains.push(Traffic { at: train.at, reverse: true, express: None });
+                }
+            }
+        }
+        *slot = Some((tick, trains));
+    }
+    read(&slot.as_ref().unwrap().1)
+}
+
+/// Signals are visual indications. A scheduled stop by itself does not
+/// restrict the aspect. SR 도시철도 시스템 일반, pp. 6-17 and 6-36.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Aspect {
+    R,
+    YY,
+    Y,
+    YG,
+    G,
+}
+pub fn aspect_for(h: &Signal, sim: &SignalState, adjacent: bool) -> Aspect {
+    let c = sim.course;
+    let half = c.half_train;
+    let road = gyeongin_road(c, h.d, adjacent);
+    let (front, rear) = (sim.position + half, sim.position - half);
+    let mut near = false;
+    if !adjacent && !h.reverse {
+        if front >= h.d && rear < h.end {
+            return Aspect::R;
+        }
+        if h.role == SignalRole::Departure {
+            if h.station == sim.last {
+                return Aspect::R;
+            }
+            if sim.current == h.station && sim.stopped && (!sim.closed || sim.service_time < sim.departure_time.unwrap_or(0.)) {
+                return Aspect::R;
+            }
+        }
+        near = front >= h.end && rear < h.following;
+    } else if h.reverse {
+        if h.role == SignalRole::Departure && h.station == 0 {
+            return Aspect::R;
+        }
+        if let Some([a, b]) = h.single
+            && front > a
+            && rear < b
+        {
+            return Aspect::R;
+        }
+    }
+    let express = road == Some(Road::Express);
+    let occupied = traffic(sim, |trains| {
+        for train in trains {
+            let d = train.at;
+            if let Some([a, b]) = h.single
+                && train.reverse != h.reverse
+                && d + half > a
+                && d - half < b
+            {
+                return true;
+            }
+            if train.reverse != h.reverse || road.is_some() && train.express.is_some_and(|e| e != express) {
+                continue;
+            }
+            if h.reverse {
+                if d - half <= h.d && d + half > h.end {
+                    return true;
+                }
+                near |= d - half <= h.end && d + half > h.following;
+            } else {
+                if d + half >= h.d && d - half < h.end {
+                    return true;
+                }
+                near |= d + half >= h.end && d - half < h.following;
+            }
+        }
+        false
+    });
+    if occupied {
+        return Aspect::R;
+    }
+    let urban = matches!(h.control, Control::Mixed | Control::MetroAts);
+    if !adjacent && !h.reverse && h.role == SignalRole::Home && h.station == sim.last {
+        return if road.is_some() || urban && !c.tunnel(h.d) { Aspect::Y } else { Aspect::YY };
+    }
+    if near {
+        return Aspect::Y;
+    }
+    if !h.reverse && c.limit(h.end) < c.limit(h.d) - 8. {
+        return if urban && c.tunnel(h.d) { Aspect::Y } else { Aspect::YG };
+    }
+    Aspect::G
+}
