@@ -61,11 +61,8 @@ try{
       if(k===steps.length-1){world.rivers.mirroredAt=-1;world.render(now)}
       save(String(k+1).padStart(3,'0'),host.take())
     }
-    // Repeat the last frame through an empty packer.
-    const {renderer}=world,Packer=renderer.packer.constructor,old=renderer.packer
-    renderer.packer=Object.assign(new Packer(renderer),{probeOf:old.probeOf,probeSerial:old.probeSerial,images:old.images,imageSerial:old.imageSerial,programs:old.programs,keys:old.keys})
-    world.rivers.mirroredAt=-1;world.render(now)
-    const whole=save('whole',host.take())
+    // The app calls resync when the receiver has to start over.
+    const whole=save('whole',host.resync(now))
     host.close()
     const run=spawnSync(metal,[...files.flatMap(f=>['--scene',f]).concat('--capture',join(dir,'whole.png')).flatMap(a=>a),'--size','1440x810'],{encoding:'utf8'})
     if(run.status)throw Error(run.stderr||run.stdout)
