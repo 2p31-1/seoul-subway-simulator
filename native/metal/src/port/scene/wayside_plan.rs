@@ -5,7 +5,6 @@
 //! ATS equipment on Lines 1 and 2, including the secondary system on 2.
 //! These are visual placements on our alignment, not signalling survey data.
 use std::collections::HashSet;
-use std::rc::Rc;
 
 use super::catenary::{ORIGIN, SPAN as MAST_SPAN};
 use super::gwangmyeong::gwangmyeong_layout;
@@ -200,7 +199,7 @@ impl Turn {
     fn finish(&mut self, c: &Course, out: &mut Vec<WaysideSite>) {
         let (start, end) = (self.start, self.end);
         if end - start >= 48. && self.samples.len() >= 6 {
-            js::sort_by(&mut self.samples, |a, b| a - b);
+            self.samples.sort_unstable_by(f64::total_cmp);
             let curvature = self.samples[(self.samples.len() as f64 * 0.75).floor() as usize];
             let radius = js::round(1. / curvature / 5.) * 5.;
             if radius > 0. {
@@ -353,9 +352,22 @@ fn station_pair(c: &Course, s: &Platform, t: &Platform, reverse: bool, control: 
     }
 }
 
-pub struct Plan(pub Vec<WaysideSite>);
-pub fn wayside_plan(c: &Course) -> Rc<Plan> {
-    c.memo.get(|| Plan(build(c)))
+/// Everything beside the track of a course, in order of distance. Made once
+/// per course and shared by the chunk builders.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WaysidePlan {
+    pub sites: Vec<WaysideSite>,
+}
+impl WaysidePlan {
+    pub fn new(c: &Course) -> Self {
+        Self { sites: build(c) }
+    }
+    /// The sites from `a` up to, but not including, `z`.
+    pub fn sites_in(&self, a: f64, z: f64) -> &[WaysideSite] {
+        let from = self.sites.partition_point(|s| s.d() < a);
+        let count = self.sites[from..].partition_point(|s| s.d() < z);
+        &self.sites[from..from + count]
+    }
 }
 fn build(c: &Course) -> Vec<WaysideSite> {
     let mut out = vec![];
@@ -391,7 +403,7 @@ fn build(c: &Course) -> Vec<WaysideSite> {
         if trackside(control) {
             heads.push(Signal { d, role: SignalRole::Departure, control, reverse, id: 1., station: terminal.index, end: d, following: d, single: None });
         }
-        js::sort_by(heads, |a, b| if a.reverse { b.d - a.d } else { a.d - b.d });
+        heads.sort_by(|a, b| if a.reverse { b.d.total_cmp(&a.d) } else { a.d.total_cmp(&b.d) });
         for i in 0..heads.len() {
             let beyond = if heads[i].reverse { -180. } else { c.length + 180. };
             heads[i].end = heads.get(i + 1).map_or(beyond, |h| h.d);
@@ -400,14 +412,14 @@ fn build(c: &Course) -> Vec<WaysideSite> {
         }
     }
     for zone in &c.track.zones {
-        let d = zone.0;
+        let d = zone[0];
         if d > 0. && d < c.length && c.limit(d - 3.) != c.limit(d + 3.) {
             out.push(board(d, MarkerKind::Speed { limit: c.limit(d + 3.) }));
         }
     }
     gradients(c, &mut out);
     curves(c, &mut out);
-    js::sort_by(&mut out, |a, b| a.d() - b.d());
+    out.sort_by(|a, b| a.d().total_cmp(&b.d()));
     if !c.stations.is_empty() {
         // The two-track template does not represent the eight roads inside
         // Gwangmyeong. Its dedicated hall supplies the internal equipment.
@@ -434,11 +446,4 @@ fn build(c: &Course) -> Vec<WaysideSite> {
         }
     }
     out
-}
-pub fn sites_in(c: &Course, a: f64, z: f64, mut emit: impl FnMut(&WaysideSite)) {
-    let plan = &wayside_plan(c).0;
-    let from = plan.partition_point(|s| s.d() < a);
-    for site in plan[from..].iter().take_while(|s| s.d() < z) {
-        emit(site);
-    }
 }

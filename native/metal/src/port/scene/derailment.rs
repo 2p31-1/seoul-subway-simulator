@@ -1,6 +1,6 @@
 //! Port of `src/scene/derailment.ts`.
 use crate::js;
-use crate::three::{Object3D, v3};
+use crate::three::{Quaternion, Vector3, v3};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cause {
@@ -20,6 +20,30 @@ pub struct Derailment {
     pub car: f64,
 }
 
+/// Where a coach stands: its origin on the rail and its attitude.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pose {
+    pub position: Vector3,
+    pub rotation: Quaternion,
+}
+impl Pose {
+    /// Move along one of the coach's own axes.
+    fn shift(&mut self, axis: Vector3, distance: f64) {
+        let step = *axis.clone().apply_quaternion(self.rotation).multiply_scalar(distance);
+        self.position.add(step);
+    }
+    /// Turn about one of the coach's own axes.
+    fn turn(&mut self, axis: Vector3, angle: f64) {
+        self.rotation.multiply(*Quaternion::default().set_from_axis_angle(axis, angle));
+    }
+    fn point(&self, y: f64, z: f64) -> Vector3 {
+        *v3(0., y, z).apply_quaternion(self.rotation).add(self.position)
+    }
+}
+const X: Vector3 = v3(1., 0., 0.);
+const Y: Vector3 = v3(0., 1., 0.);
+const Z: Vector3 = v3(0., 0., 1.);
+
 /// Approximate coupler centre above the rail. The rail pose is restored
 /// every frame, so pausing or resampling never accumulates rotation.
 const PIVOT: f64 = 0.82;
@@ -35,13 +59,14 @@ struct Joint {
     roll: f64,
 }
 
-/// Apply a rigid coach displacement in its own track frame (forward is -Z).
+/// The pose of coach `i`, given its pose on the rail and the final pose of
+/// the coach ahead. Applies a rigid coach displacement in its own track frame (forward is -Z).
 /// The same clearance setting covers the entire consist, including trains
 /// straddling a portal.
-pub fn derail_car(car: &Object3D, i: usize, length: f64, incident: &Derailment, tunnel: bool, ahead: Option<&Object3D>) {
+pub fn derail_car(mut car: Pose, i: usize, length: f64, incident: &Derailment, tunnel: bool, ahead: Option<&Pose>) -> Pose {
     let &Derailment { elapsed, duration, side, speed, limit, cause, car: first } = incident;
     if elapsed <= 0. || duration <= 0. {
-        return;
+        return car;
     }
     let t = unit(elapsed / duration);
     let curve = cause == Cause::Overspeed;
@@ -88,27 +113,26 @@ pub fn derail_car(car: &Object3D, i: usize, length: f64, incident: &Derailment, 
         let span = (length * length - dx * dx - dy * dy).sqrt();
         let shortening = length - span;
         if j == i {
-            car.translate_x((front.x + back.x) / 2.);
-            car.translate_y(PIVOT + (front.y + back.y) / 2.);
-            car.translate_z(z - shortening / 2.);
-            car.rotate_y(js::atan2(-dx, span));
-            car.rotate_x(js::asin(dy / length));
-            car.rotate_z((front.roll + back.roll) / 2.);
-            car.translate_y(-PIVOT);
+            car.shift(X, (front.x + back.x) / 2.);
+            car.shift(Y, PIVOT + (front.y + back.y) / 2.);
+            car.shift(Z, z - shortening / 2.);
+            car.turn(Y, js::atan2(-dx, span));
+            car.turn(X, js::asin(dy / length));
+            car.turn(Z, (front.roll + back.roll) / 2.);
+            car.shift(Y, -PIVOT);
             // Adjacent rail tangents differ on a bend. Ease the leading coupler
             // onto the preceding coach as the disturbance reaches this joint.
             if let Some(ahead) = ahead
                 && !tunnel
                 && front.progress > 0.
             {
-                let mut target = *v3(0., PIVOT, length / 2.).apply_quaternion(ahead.quaternion()).add(ahead.position.get());
-                let nose = *v3(0., PIVOT, -length / 2.).apply_quaternion(car.quaternion()).add(car.position.get());
-                let mut p = car.position.get();
-                p.add_scaled_vector(*target.sub(nose), front.progress);
-                car.position.set(p);
+                let mut target = ahead.point(PIVOT, length / 2.);
+                let nose = car.point(PIVOT, -length / 2.);
+                car.position.add_scaled_vector(*target.sub(nose), front.progress);
             }
         }
         z -= shortening;
         front = back;
     }
+    car
 }

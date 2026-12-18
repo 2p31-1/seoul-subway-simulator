@@ -2,7 +2,7 @@
 use std::cell::RefCell;
 
 use super::wayside_plan::{Control, Signal, SignalRole, number};
-use crate::course::{Course, HanRoad};
+use crate::course::Course;
 use crate::seoul::service::{Service, counterpart};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,7 +23,7 @@ pub fn gyeongin_road(c: &Course, d: f64, adjacent: bool) -> Option<Road> {
     if before == if c.dir > 0. { 160. } else { 161. } {
         return (!adjacent).then_some(Road::Local); // Dongincheon–Incheon
     }
-    let express = c.track.han.as_ref().is_some_and(|h| h.road == HanRoad::Express);
+    let express = c.track.han.as_ref().is_some_and(|h| h.road == "express");
     Some(if express == adjacent { Road::Local } else { Road::Express })
 }
 

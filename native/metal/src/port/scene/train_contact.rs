@@ -1,34 +1,63 @@
 //! Port of `src/scene/train-contact.ts`.
 use crate::js;
-use crate::three::{Material, Matrix3, Matrix4, Object3D, Vector3, v3};
+use crate::three::{Matrix3, Matrix4, Vector3, v3};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Contact {
     pub car: usize,
     pub side: f64,
 }
-/// The part of `Train` the check reads.
+/// Smallest and largest corner of a bodyshell, in its own frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    pub min: Vector3,
+    pub max: Vector3,
+}
+impl Bounds {
+    /// Whether an opaque part this big is the shell of a coach, and not a
+    /// collector, a plate or part of the interior. Decided once, when the
+    /// coach is built; the first such part is its shell.
+    pub fn is_shell(&self, length: f64) -> bool {
+        self.max.z - self.min.z > length * 0.65 && self.max.x - self.min.x > 1.5 && self.max.y - self.min.y > 1.5
+    }
+}
+/// One coach as drawn in this frame.
+#[derive(Clone, Copy, Debug)]
+pub struct Coach {
+    /// The coach and everything that contains it are shown.
+    pub visible: bool,
+    /// World transform of the coach at rail height, forward along -Z.
+    pub anchor: Matrix4,
+    /// World transform of the shell. The trailing cab is reversed.
+    pub body: Matrix4,
+    /// `None` when the coach has no opaque shell.
+    pub shell: Option<Bounds>,
+}
+/// The train being driven.
+#[derive(Clone, Copy)]
 pub struct Player<'a> {
-    pub cars: &'a [Object3D],
+    pub cars: &'a [Coach],
     pub length: f64,
     pub width: f64,
     pub height: f64,
 }
-/// The part of an intercity train the check reads.
+/// An intercity train: its coaches differ in length.
+#[derive(Clone, Copy)]
 pub struct Formation<'a> {
-    pub cars: &'a [Object3D],
+    pub cars: &'a [Coach],
     pub lengths: &'a [f64],
 }
 
-/// `three/addons/math/OBB.js`.
-#[derive(Clone, Copy, Default)]
+/// An oriented box, tested like `three/addons/math/OBB.js`.
+#[derive(Clone, Copy)]
 struct Obb {
     center: Vector3,
     half: Vector3,
     rotation: Matrix3,
 }
 impl Obb {
-    fn apply_matrix4(&mut self, m: Matrix4) {
+    /// A box of the body frame placed by `m`.
+    fn new(center: Vector3, half: Vector3, m: Matrix4) -> Self {
         let e = m.elements;
         let mut sx = v3(e[0], e[1], e[2]).length();
         let sy = v3(e[4], e[5], e[6]).length();
@@ -42,18 +71,10 @@ impl Obb {
                 r.elements[i * 3 + j] *= inverse;
             }
         }
-        // The rotation starts as the identity, so premultiplying keeps `r`
-        // apart from the sign of its zeros.
-        let (a, b) = (r.elements, self.rotation.elements);
-        for i in 0..3 {
-            for j in 0..3 {
-                self.rotation.elements[i * 3 + j] = a[j] * b[i * 3] + a[3 + j] * b[i * 3 + 1] + a[6 + j] * b[i * 3 + 2];
-            }
-        }
-        self.half.x *= sx.abs();
-        self.half.y *= sy;
-        self.half.z *= sz;
-        self.center.add(v3(e[12], e[13], e[14]));
+        // Adding +0 turns -0 into 0, as multiplying by the identity did.
+        let rotation = Matrix3 { elements: r.elements.map(|x| x + 0.) };
+        let half = v3(half.x * sx.abs(), half.y * sy, half.z * sz);
+        Self { center: *center.clone().apply_matrix4(m), half, rotation }
     }
     fn basis(&self) -> [Vector3; 3] {
         [0, 3, 6].map(|i| *Vector3::default().from_array(&self.rotation.elements, i))
@@ -95,53 +116,8 @@ impl Obb {
     }
 }
 
-fn solid(m: &Material) -> bool {
-    m.get(|m| {
-        m.visible && !m.transparent && m.opacity > 0. && m.color_write && (!m.name.starts_with("Rolling stock / ") || m.name == "Rolling stock / body")
-    })
-}
-fn root(node: &Object3D) -> Object3D {
-    let mut node = node.clone();
-    while let Some(parent) = node.parent() {
-        node = parent;
-    }
-    node
-}
-
-/// Metro anchors may contain a collector, plates and a replaceable interior.
-/// Intercity anchors have one packed mesh, sometimes facing backwards.
-/// Use the cached shell bounds, never a world AABB spanning a whole train.
-fn shell(node: &Object3D, length: f64) -> Option<(Object3D, Vector3, Vector3)> {
-    let scale = node.scale.get();
-    if !node.visible.get() || node.layers.get() == 0 || !js::truthy(scale.x) || !js::truthy(scale.y) || !js::truthy(scale.z) {
-        return None;
-    }
-    if node.is_mesh() {
-        if !node.mesh().materials.borrow().iter().any(solid) {
-            return None;
-        }
-        let g = node.geometry();
-        if g.draw_range.get().1 == Some(0) {
-            return None;
-        }
-        let bounds = g.bounding_box.get().unwrap_or_else(|| g.compute_bounding_box());
-        let (min, max) = (bounds.min, bounds.max);
-        if max.z - min.z > length * 0.65 && max.x - min.x > 1.5 && max.y - min.y > 1.5 {
-            return Some((node.clone(), min, max));
-        }
-    }
-    node.children().iter().find_map(|child| shell(child, length))
-}
-
-fn volume(car: &Object3D, length: f64, spec: Option<&Player>) -> Option<Obb> {
-    let mut parent = car.parent();
-    while let Some(p) = parent {
-        if !p.visible.get() {
-            return None;
-        }
-        parent = p.parent();
-    }
-    let (body, min, max) = shell(car, length)?;
+fn volume(car: &Coach, length: f64, spec: Option<&Player>) -> Option<Obb> {
+    let Bounds { min, max } = car.shell?;
     // Stay inside the rigid body. Leave the bottom gear, roof equipment,
     // projecting trim and the space between coupled cars out of contact.
     let floor = js::max(min.y, 0.82);
@@ -151,34 +127,28 @@ fn volume(car: &Object3D, length: f64, spec: Option<&Player>) -> Option<Obb> {
     if !(width > 0. && end > 0. && roof > floor) {
         return None;
     }
-    // Called before rendering, when the world matrix can still be one frame old.
-    body.update_world_matrix(true, false);
-    let world = body.matrix_world.get();
-    let mut out = Obb { half: v3(width, (roof - floor) / 2., end), ..Obb::default() };
-    out.apply_matrix4(world);
-    out.center = *v3(0., (roof + floor) / 2., 0.).apply_matrix4(world);
+    let out = Obb::new(v3(0., (roof + floor) / 2., 0.), v3(width, (roof - floor) / 2., end), car.body);
     (out.center.length_sq().is_finite() && out.half.x > 0. && out.half.y > 0. && out.half.z > 0.).then_some(out)
 }
 
-fn check(player: &Player, cars: &[Object3D], lengths: Option<&[f64]>) -> Option<Contact> {
+fn position(car: &Coach) -> Vector3 {
+    let e = car.anchor.elements;
+    v3(e[12], e[13], e[14])
+}
+fn check(player: &Player, cars: &[Coach], lengths: Option<&[f64]>) -> Option<Contact> {
     for (j, other) in cars.iter().enumerate() {
-        if !other.visible.get() || player.cars.iter().any(|c| *c == *other) {
+        if !other.visible {
             continue;
         }
         let length = lengths.and_then(|l| l.get(j).copied()).unwrap_or(player.length);
         let reach = (length + player.length) * 0.5 + 3.;
         let mut ready = None;
         for (i, car) in player.cars.iter().enumerate() {
-            if !car.visible.get() {
+            if !car.visible {
                 continue;
             }
-            // In the world all car anchors are siblings at rail height.
-            let siblings = car.parent() == other.parent();
-            if siblings {
-                if car.position.get().distance_to_squared(other.position.get()) > reach * reach {
-                    continue;
-                }
-            } else if root(car) != root(other) {
+            let (a, b) = (position(car), position(other));
+            if a.distance_to_squared(b) > reach * reach {
                 continue;
             }
             if ready.is_none() {
@@ -190,7 +160,7 @@ fn check(player: &Player, cars: &[Object3D], lengths: Option<&[f64]>) -> Option<
             // coach inside the adjacent car's corner. Require the body centres
             // to share a lateral corridor as well as intersecting in 3D.
             // The trailing cab mesh is reversed. Use the anchor's right axis.
-            let right = *Vector3::default().set_from_matrix_column(car.matrix_world.get(), 0).normalize();
+            let right = *Vector3::default().set_from_matrix_column(car.anchor, 0).normalize();
             let x = right.dot(*Vector3::default().sub_vectors(theirs.center, ours.center));
             if x.abs() >= ours.half.x + theirs.half.x || !ours.intersects(theirs) {
                 continue;
@@ -202,8 +172,9 @@ fn check(player: &Player, cars: &[Object3D], lengths: Option<&[f64]>) -> Option<
 }
 
 /// Contact with another rendered train, in the player's consist order.
-/// `traffic` lists its cars, then the passing cars when it has any.
-pub fn train_contact(player: &Player, traffic: &[&[Object3D]], intercity: &[Formation]) -> Option<Contact> {
+/// `traffic` lists its cars, then the passing cars when it has any. A train
+/// never includes the coaches of the player.
+pub fn train_contact(player: &Player, traffic: &[&[Coach]], intercity: &[Formation]) -> Option<Contact> {
     traffic
         .iter()
         .find_map(|cars| check(player, cars, None))

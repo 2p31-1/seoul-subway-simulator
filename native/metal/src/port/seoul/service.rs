@@ -38,9 +38,15 @@ impl From<Vec<Value>> for Call {
         }
     }
 }
-/// `[number, type, key, dir, calls]`
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct Run(pub String, pub String, pub String, pub f64, pub Vec<Call>);
+/// Read from `[number, type, key, dir, calls]`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct Run {
+    pub number: String,
+    pub type_: String,
+    pub key: String,
+    pub dir: f64,
+    pub calls: Vec<Call>,
+}
 pub type Runs = Rc<Vec<Rc<Run>>>;
 #[derive(Clone, Debug)]
 pub struct Booking {
@@ -59,9 +65,9 @@ pub struct SignalTrain {
 pub struct Service {
     pub start: f64,
     pub day: Option<f64>,
-    /// By station index.
-    pub times: BTreeMap<i64, Call>,
-    pub pass_times: BTreeMap<i64, f64>,
+    /// By stop index, in ascending order like the keys of the web object.
+    pub times: BTreeMap<usize, Call>,
+    pub pass_times: Option<BTreeMap<usize, f64>>,
     pub opposing: Vec<Vec<Call>>,
     pub signal_trains: Option<Vec<SignalTrain>>,
     pub runs: Option<Runs>,
@@ -72,7 +78,7 @@ pub fn format_time(seconds: f64) -> String {
     format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
 }
 pub fn local(r: &Run) -> bool {
-    r.1.starts_with("일반")
+    r.type_.starts_with("일반")
 }
 pub fn corridor(key: &str) -> &str {
     if key == "K9X" { "K9" } else { key }
@@ -86,18 +92,18 @@ pub fn available(key: &str) -> bool {
 /// truncated run for boarding or interpolate it onto the wrong platform.
 pub fn corridor_runs(data: Vec<Run>, key: &str) -> Runs {
     let data: Vec<Rc<Run>> = data.into_iter().map(Rc::new).collect();
-    let mut base: Vec<Rc<Run>> = data.iter().filter(|r| r.2 == corridor(key)).cloned().collect();
+    let mut base: Vec<Rc<Run>> = data.iter().filter(|r| r.key == corridor(key)).cloned().collect();
     if key != "K5" && key != "K5M" {
         return Rc::new(base);
     }
-    let numbers: HashSet<String> = base.iter().map(|r| r.0.clone()).collect();
+    let numbers: HashSet<String> = base.iter().map(|r| r.number.clone()).collect();
     for r in &data {
-        if r.2 == key || numbers.contains(&r.0) || !r.2.starts_with("K5") {
+        if r.key == key || numbers.contains(&r.number) || !r.key.starts_with("K5") {
             continue;
         }
-        let shared: Vec<Call> = r.4.iter().filter(|c| c.station <= 38.).cloned().collect();
+        let shared: Vec<Call> = r.calls.iter().filter(|c| c.station <= 38.).cloned().collect();
         if shared.len() > 1 {
-            base.push(Rc::new(Run(r.0.clone(), r.1.clone(), r.2.clone(), r.3, shared)));
+            base.push(Rc::new(Run { calls: shared, ..(**r).clone() }));
         }
     }
     Rc::new(base)
@@ -115,20 +121,20 @@ pub fn departures(runs: &Runs, key: &str, index: usize, dir: f64, day: f64) -> V
     let station = index as f64 + if key == "K9X" { 1. } else { 0. };
     let mut out: Vec<Booking> = runs
         .iter()
-        .filter(|run| run.2 == corridor(key) && run.3 == dir && !(key == "K9X" && local(run)))
+        .filter(|run| run.key == corridor(key) && run.dir == dir && !(key == "K9X" && local(run)))
         .filter_map(|run| {
-            let mut calls = run.4.iter().enumerate();
+            let mut calls = run.calls.iter().enumerate();
             let at = calls.position(|(j, c)| c.station == station && (js::truthy(c.arr) || j == 0) && js::truthy(c.dep))?;
             Some(Booking { run: run.clone(), at, day, runs: runs.clone() })
         })
         .collect();
-    js::sort_by(&mut out, |a, b| a.run.4[a.at].dep - b.run.4[b.at].dep);
+    out.sort_by(|a, b| a.run.calls[a.at].dep.total_cmp(&b.run.calls[b.at].dep));
     out
 }
 
 pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, index: usize) {
     let Booking { run, at, runs, day } = booking;
-    let Run(number, kind, _, _, raw) = &**run;
+    let Run { number, type_, calls: raw, .. } = &**run;
     let (start, dir) = (plan.start as i64, plan.dir);
     let key = plan.line.code.clone();
     let shift = if key == "K9X" { 1 } else { 0 };
@@ -139,20 +145,20 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
         let i = if key == "K2" { start + dir as i64 * (j - at) as i64 } else { call.station as i64 - shift };
         if j != *at && !js::truthy(call.arr) {
             if js::truthy(call.dep) {
-                pass_times.insert(i, call.dep);
+                pass_times.insert(i as usize, call.dep);
             }
             continue;
         }
-        times.insert(i, call.clone());
+        times.insert(i as usize, call.clone());
         stop_indices.push(i as usize);
     }
     let destination_index = *stop_indices.last().unwrap();
     let destination = plan.line.stops[destination_index].name.clone();
-    let first = &times[&start];
+    let first = &times[&plan.start];
     let t = if first.pass_at.is_some_and(js::truthy) { first.arr } else { first.dep - 9.5 };
     plan.train = Some(Vehicle {
         number: number.clone(),
-        kind: kind.clone(),
+        type_: type_.clone(),
         id: number.clone(),
         line: key.clone(),
         dir,
@@ -170,12 +176,12 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
     let mut opposing = vec![];
     let mut signal_trains = vec![];
     for other in runs.iter() {
-        let calls = &other.4;
-        let reverse = other.3 != dir;
-        if other.0 == *number || calls.last().unwrap().arr < t || calls[0].dep > raw.last().unwrap().arr + 900. {
+        let calls = &other.calls;
+        let reverse = other.dir != dir;
+        if other.number == *number || calls.last().unwrap().arr < t || calls[0].dep > raw.last().unwrap().arr + 900. {
             continue;
         }
-        if other.2 != corridor(&key) && !key.starts_with("K5") {
+        if other.key != corridor(&key) && !key.starts_with("K5") {
             continue;
         }
         let mut result: Vec<Call> = vec![];
@@ -185,7 +191,7 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
             if key == "K6" && i < 6 || i < 0 {
                 continue;
             }
-            if key == "K2" && i == 0 && if result.is_empty() { other.3 < 0. } else { other.3 > 0. } {
+            if key == "K2" && i == 0 && if result.is_empty() { other.dir < 0. } else { other.dir > 0. } {
                 i = 43;
             }
             let at = if dir == 1. { i } else { track.stops.len() as i64 - 1 - i };
@@ -198,13 +204,13 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
                 opposing.push(result.clone());
             }
             // A Gyeongwon rapid uses the outer local pair west of Guro.
-            signal_trains.push(SignalTrain { calls: result, reverse, express: other.1 != "일반" && other.1 != "경원 급행" });
+            signal_trains.push(SignalTrain { calls: result, reverse, express: other.type_ != "일반" && other.type_ != "경원 급행" });
         }
     }
     let keep = key.strip_prefix('K').and_then(|k| k.bytes().next()).is_some_and(|b| matches!(b, b'2'..=b'8'));
     let service = Rc::new(Service {
         times,
-        pass_times,
+        pass_times: Some(pass_times),
         start: t,
         day: Some(*day),
         opposing,

@@ -65,7 +65,7 @@ pub fn changeover_sections(course: &Course) -> Vec<Section> {
         sections.extend(gap("회기", "청량리", towards(Power::Dc, Power::Ac)));
         sections.extend(gap("서울역", "남영", towards(Power::Ac, Power::Dc)));
     }
-    js::sort_by(&mut sections, |a, b| a.start - b.start);
+    sections.sort_by(|a, b| a.start.total_cmp(&b.start));
     sections
 }
 
