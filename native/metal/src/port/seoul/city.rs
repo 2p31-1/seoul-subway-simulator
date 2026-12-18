@@ -19,6 +19,10 @@ pub fn set_source_dir(root: impl Into<PathBuf>) {
 }
 /// A file as it is, such as `data/seoul-campus.json`.
 pub fn read(file: &str) -> Result<Vec<u8>, String> {
+    #[cfg(test)]
+    if SOURCE.read().unwrap().is_none() {
+        set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public"));
+    }
     let source = SOURCE.read().unwrap();
     let source = source.as_ref().ok_or("no data source is set")?;
     source(file).ok_or_else(|| format!("{file} could not be read"))
