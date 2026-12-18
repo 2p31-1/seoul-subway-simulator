@@ -13,6 +13,7 @@ path = "lib.rs"
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 flate2 = "1"
+rayon = "1"
 seoul-math = { path = "math" }
 serde = { version = "1", features = ["derive"] }
 # Without float_roundtrip the last bit of a parsed number can differ from JSON.parse.
