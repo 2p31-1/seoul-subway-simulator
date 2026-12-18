@@ -524,6 +524,7 @@ pub(crate) mod fixture {
             stops: t["stops"].list().iter().map(at).collect(),
             zones: rows(&t["zones"]),
             profile: rows(&t["profile"]),
+            water: t["water"].some().map(rows),
             ..Track::default()
         };
         let pair = [Arc::new(track.clone()), Arc::new(track)];
