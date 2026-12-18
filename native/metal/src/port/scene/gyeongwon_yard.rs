@@ -408,3 +408,117 @@ siding(b, yard, p, a, z);
 }
 }
 
+
+/// Shared by the comparisons of the suburban and airport stations.
+#[cfg(test)]
+pub(crate) mod fixture {
+    use crate::course::{Course, Platform};
+    use crate::js;
+    use crate::material::Material;
+    use crate::oracle::Value;
+    use crate::scene::geometry::Batch;
+    use crate::scene::guro_yard::fixture::{self, KIT, drawn};
+    use crate::scene::open_station::Apron;
+    use crate::scene::verge::{VergeLand, set_verge_land};
+    use crate::scene::way::gap_at;
+    use std::sync::{Arc, Once};
+
+    // The same formulas are in scripts/port/cases/scene/lines.mjs.
+    pub fn ground(x: f64, z: f64) -> f64 {
+        14. + (x / 64.).floor() % 7. * 0.83 + (z / 96.).floor() % 5. * 1.17 + 0.001 * (x % 64.)
+    }
+    pub fn course(input: &Value) -> Arc<Course> {
+        static STAND_INS: Once = Once::new();
+        STAND_INS.call_once(|| {
+            for name in ["Seoul foliage", "Seoul road vehicles"] {
+                KIT.set(name, Material::basic());
+            }
+        });
+        let c = fixture::course(input);
+        if !input["bare"].bool() {
+            set_verge_land(
+                &c,
+                VergeLand {
+                    planting_clear: Box::new(|x, _, w| ((x + w) / 37.).floor() % 5. != 0.),
+                    ground: Some(Box::new(ground)),
+                    rail_pier_clear: None,
+                },
+            );
+        }
+        c
+    }
+    pub fn sides(c: &Course, st: &Platform) -> [Apron; 2] {
+        let gap = gap_at(c, st.d);
+        [
+            Apron { left: -st.edge - 4.31, right: -st.edge, fence: -1. },
+            Apron { left: gap + st.edge, right: gap + st.edge + 4.47, fence: 1. },
+        ]
+    }
+    pub fn floor(c: &Course) -> f64 {
+        c.line.train.floor - 0.026
+    }
+    pub fn each_chunk(c: &Arc<Course>, from: f64, to: f64, step: f64, mut draw: impl FnMut(&Batch, f64, f64)) -> Vec<Value> {
+        let mut out = vec![];
+        let mut a = js::min(from, to);
+        while a < js::max(from, to) - 1e-6 {
+            out.push(drawn(c, |b| draw(b, a, a + step)));
+            a += step;
+        }
+        out
+    }
+    pub fn chunks(c: &Arc<Course>, from: f64, to: f64, step: f64, draw: impl FnMut(&Batch, f64, f64)) -> Value {
+        each_chunk(c, from, to, step, draw).into()
+    }
+    pub fn sample(from: f64, to: f64, step: f64, f: impl Fn(f64) -> Value) -> Value {
+        let (mut out, mut d) = (vec![], from);
+        while d <= to {
+            out.push(f(d));
+            d += step;
+        }
+        out.into()
+    }
+    /// The nodes of a terrain cut, in order of their number on the web.
+    pub fn cuts(nodes: &super::TerrainNodes) -> Value {
+        let mut list: Vec<_> = nodes.iter().map(|((i, j), n)| [*i as f64 * 65536. + *j as f64, n.range, n.x, n.y, n.inside]).collect();
+        list.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        list.into()
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::fixture::{chunks, course, cuts, sample};
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::scene::guro_yard::fixture::station;
+
+    #[test]
+    fn same_as_web() {
+        check("scene/gyeongwon-yard", |_, input| {
+            let c = course(input);
+            let mut nodes = TerrainNodes::default();
+            gyeongwon_cutting(&c, &mut nodes);
+            let range = [("K112", -720., 480.), ("K116", -720., 360.)].map(|(code, u, v)| {
+                let d = station(&c, code).d;
+                (js::min(d + c.dir * u, d + c.dir * v), js::max(d + c.dir * u, d + c.dir * v))
+            });
+            let mut extra: Vec<Value> = vec![];
+            for (a, z) in range {
+                extra.extend(sample(a, z, 7.7, |d| gyeongwon_extra(&c, d).into()).list().iter().cloned());
+            }
+            let building = [[-1504., 4539.], [586., 5187.], [1287., 5167.], [1., 2.]].map(|[x, z]| Value::from(gyeongwon_building(x, z)));
+            let shoulder = |a: f64, z: f64, s: f64| {
+                chunks(&c, a, z, 120., |b, a, z| drop(gyeongwon_yard_shoulder(b, a, z, s, &|d| s * 2. + d * 1e-5)))
+            };
+            let mapped = |x: f64| sample(200., 5220., 101., |z| f64::from(gyeongwon_mapped(&c, x, z)).into());
+            Value::object([
+                ("extra", extra.into()),
+                ("depth", sample(-700., 0., 13., |t| bundang_cut_depth(t).into())),
+                ("mapped", sample(240., 5520., 31., mapped)),
+                ("building", building.to_vec().into()),
+                ("nodes", cuts(&nodes)),
+                ("track", range.map(|(a, z)| chunks(&c, a, z, 120., |b, a, z| gyeongwon_yard(b, a, z))).to_vec().into()),
+                ("shoulder", range.map(|(a, z)| Value::from(vec![shoulder(a, z, -1.), shoulder(a, z, 1.)])).to_vec().into()),
+            ])
+        });
+    }
+}
