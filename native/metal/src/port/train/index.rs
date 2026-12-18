@@ -89,6 +89,10 @@ fn add(model: &mut Model, node: usize, keys: &[Mat; 4], parts: &Parts, distant: 
     }
     from..model.draws.len()
 }
+fn share_shadows(kit: &Surfaces, draw: &mut Draw) {
+    draw.cast_shadow = !kit.material(draw.material).transparent;
+    draw.receive_shadow = true;
+}
 pub(super) fn posed(position: Vector3, turn: Euler) -> Matrix4 {
     let mut q = Quaternion::default();
     q.set_from_euler(turn);
@@ -273,6 +277,39 @@ impl Train {
         insert(&mut self.shells, sink);
         self.set_interior_car(sink, 0.);
     }
+    /// `show` for the train the player rides, opened at a car. The world
+    /// lets every part it finds in the cars take part in the shadows. The
+    /// plain body of the open car is not among them and keeps its own.
+    pub fn show_own(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, car: f64) {
+        let first = self.car_at(car);
+        if let Stage::Ready(shells) = &mut self.shells {
+            let hidden = if self.distant { 0..0 } else { self.bodies[first].clone() };
+            for (_, draw) in shells.draws.iter_mut().enumerate().filter(|(i, _)| !hidden.contains(i)) {
+                share_shadows(kit, draw)
+            }
+        }
+        insert(&mut self.shells, sink);
+        self.choose_car(kit, sink, car);
+    }
+    /// `set_interior_car` for a passenger who picks a car, which brings its
+    /// interior into the shadows too. An interior the renderer already has
+    /// keeps the shadows it came with.
+    pub fn choose_car(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, car: f64) {
+        if self.distant || !car.is_finite() {
+            return;
+        }
+        let index = self.car_at(car);
+        if let Some(role) = self.needs_saloon(index) {
+            self.saloons[role as usize] = Stage::Ready(saloon(&self.spec, role, &self.coatings))
+        }
+        if let Stage::Ready(model) = &mut self.saloons[role(&self.spec, index) as usize] {
+            model.draws.iter_mut().for_each(|draw| share_shadows(kit, draw))
+        }
+        self.set_interior_car(sink, car);
+    }
+    fn car_at(&self, index: f64) -> usize {
+        clamp(js::trunc(index), 0., self.places.len() as f64 - 1.) as usize
+    }
     /// Move a car. The matrix puts the local rail-level frame in the world.
     pub fn place(&mut self, sink: &mut dyn SceneSink, car: usize, world: Matrix4) {
         self.places[car] = world;
@@ -336,7 +373,7 @@ impl Train {
         if self.distant || !index.is_finite() {
             return;
         }
-        let index = clamp(js::trunc(index), 0., self.places.len() as f64 - 1.) as usize;
+        let index = self.car_at(index);
         if self.selected == Some(index) {
             return;
         }
@@ -574,6 +611,7 @@ mod tests {
                         let numbers = |pick: fn(&crate::geom::Vertex) -> Vec<f32>| Value::F32(g.vertices.iter().flat_map(pick).collect());
                         views.push(Value::object([
                             ("at", model.world(draw.node).into()),
+                            ("shadow", [draw.cast_shadow, draw.receive_shadow].into()),
                             ("position", numbers(|v| v.position.to_vec())),
                             ("normal", numbers(|v| v.normal.to_vec())),
                             ("uv", numbers(|v| v.uv.to_vec())),
@@ -609,6 +647,13 @@ mod tests {
             let spec = get_train_spec(code, input["vehicle"].some().map(Value::text));
             let (kit, mut stage) = (Surfaces::default(), Stage::default());
             let mut train = make_train(&kit, "test", code, spec, &blank(), false);
+            if let Some(ride) = input["ride"].some() {
+                let [first, next] = ride.nums()[..] else { panic!() };
+                train.show_own(&kit, &mut stage, first);
+                let start = look(&train, &stage, &kit);
+                train.choose_car(&kit, &mut stage, next);
+                return Value::object([("start", start["cars"].clone()), ("next", look(&train, &stage, &kit)["cars"].clone())]);
+            }
             train.show(&mut stage);
             train.coatings.apply(&kit);
             let cars = train.places.len();
