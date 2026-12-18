@@ -1,5 +1,6 @@
 //! 장면 패스. 정렬, 제외, 그림자, 유니폼 값을 three.js r187의 `WebGLRenderer`에 맞춘다.
 use super::{
+    canvas::Canvases,
     environment::{Filtered, Filters},
     film::{Film, HDR},
     glsl::Dimension,
@@ -175,6 +176,8 @@ pub struct Renderer {
     samples: u32,
     failures: BTreeMap<String, usize>,
     removed: scn::Removed,
+    canvases: Canvases,
+    blit: Option<(g::TextureFormat, g::RenderPipeline)>,
 }
 
 fn flatten(v: &Value, out: &mut Vec<f64>) {
@@ -507,6 +510,8 @@ impl Renderer {
             samples: 4,
             failures: BTreeMap::new(),
             removed: Default::default(),
+            canvases: Canvases::default(),
+            blit: None,
         }
     }
 
@@ -749,6 +754,7 @@ impl Renderer {
         r.image.iter().for_each(|i| {
             self.images.remove(i);
             self.pixels.remove(i);
+            self.canvases.remove(*i);
         });
         r.texture.iter().for_each(|i| {
             self.textures.remove(i);
@@ -779,6 +785,7 @@ impl Renderer {
             self.instances.clear();
             self.images.clear();
             self.pixels.clear();
+            self.canvases.clear();
             self.samplers.clear();
             self.textures.clear();
             self.targets.clear();
@@ -835,9 +842,22 @@ impl Renderer {
                 None => self.pixels.remove(&id),
             };
         }
+        // 캔버스는 사진과 다른 캔버스를 쓸 수 있어 사진을 푼 뒤 온 순서대로 그린다.
+        for i in b.image.iter().filter(|i| i.kind == "canvas" && i.pixels.is_none()) {
+            match self.canvases.draw(i, &self.pixels, blob) {
+                Ok(p) => {
+                    self.pixels.insert(i.id, p);
+                }
+                Err(e) => self.fail(format!("캔버스: {e}")),
+            }
+        }
         let changed: HashSet<u32> = b.image.iter().map(|i| i.id).collect();
         for i in &b.image {
-            self.images.insert(i.id, i.clone());
+            let record = scn::Image {
+                ops: vec![],
+                ..i.clone()
+            };
+            self.images.insert(i.id, record);
         }
         for t in &b.texture {
             self.samplers.insert(t.id, t.clone());
@@ -1828,6 +1848,83 @@ impl Renderer {
     /// sRGB로 부호화된 최종 화면. 0행이 아래쪽이다.
     pub fn output(&self) -> Option<&g::Texture> {
         self.film.as_ref().map(|f| &f.output)
+    }
+
+    /// 최종 화면을 `view`에 바로 선 방향으로 옮긴다. `format`은 sRGB 형식이어야 한다.
+    /// 뒤에 UI를 선형 공간에서 겹칠 수 있다.
+    pub fn present(&mut self, encoder: &mut g::CommandEncoder, view: &g::TextureView, format: g::TextureFormat) {
+        let device = &self.gpu.device;
+        if self.blit.as_ref().is_none_or(|b| b.0 != format) {
+            let module = device.create_shader_module(g::ShaderModuleDescriptor {
+                label: Some("present"),
+                source: g::ShaderSource::Wgsl(
+                    "@group(0) @binding(0) var image: texture_2d<f32>;
+                    @vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+                        return vec4f(f32(i << 1u & 2u) * 2. - 1., 1. - f32(i & 2u) * 2., 0., 1.);
+                    }
+                    @fragment fn upright(@builtin(position) at: vec4f) -> @location(0) vec4f {
+                        let p = vec2u(at.xy);
+                        return vec4f(textureLoad(image, vec2u(p.x, textureDimensions(image).y - 1u - p.y), 0).rgb, 1.);
+                    }"
+                    .into(),
+                ),
+            });
+            let pipeline = device.create_render_pipeline(&g::RenderPipelineDescriptor {
+                label: Some("present"),
+                layout: None,
+                vertex: g::VertexState {
+                    module: &module,
+                    entry_point: Some("vertex"),
+                    buffers: &[],
+                    compilation_options: Default::default(),
+                },
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(g::FragmentState {
+                    module: &module,
+                    entry_point: Some("upright"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(format.into())],
+                }),
+                multiview_mask: None,
+                cache: None,
+            });
+            self.blit = Some((format, pipeline));
+        }
+        let Some(film) = &self.film else {
+            return;
+        };
+        let pipeline = &self.blit.as_ref().unwrap().1;
+        let image = film.output.create_view(&g::TextureViewDescriptor {
+            format: Some(g::TextureFormat::Rgba8UnormSrgb),
+            usage: Some(g::TextureUsages::TEXTURE_BINDING),
+            ..Default::default()
+        });
+        let group = device.create_bind_group(&g::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[g::BindGroupEntry {
+                binding: 0,
+                resource: g::BindingResource::TextureView(&image),
+            }],
+        });
+        let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+            label: Some("present"),
+            color_attachments: &[Some(g::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: g::Operations {
+                    load: g::LoadOp::Clear(g::Color::BLACK),
+                    store: g::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..3, 0..1);
     }
 
     fn read(&self, texture: &g::Texture, texel: u32) -> Vec<u8> {
