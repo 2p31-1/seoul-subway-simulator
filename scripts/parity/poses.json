@@ -109,6 +109,14 @@
 {"id":"world-yeouido-park","route":"K1","station":"용산","offset":1300,"view":"free","world":[-2900,28,5020,-3337,60,5122],"fov":58,"tags":["world","day","urban"],"note":"여의도 동쪽 둔치"},
 {"id":"world-gapyeong","route":"Kf","station":"가평","offset":1592,"view":"free","world":[48460,94,-28337,48422,73,-28445],"fov":48,"tags":["world","day","bridge","rural"],"note":"북한강 아치교"},
 {"id":"world-konkuk-platform","route":"K2","station":"건대입구","view":"free","world":[8014,27.45,2825,8063,27,2842],"fov":49,"tags":["world","day","station"],"note":"건대입구 승강장"},
-{"id":"world-hanyang-platform","route":"K2","station":"한양대","dir":-1,"view":"free","world":[5800.98,25.19,1073,5811.93,20.26,1113],"fov":49,"tags":["world","day","station","campus"],"note":"한양대 승강장"}
+{"id":"world-hanyang-platform","route":"K2","station":"한양대","dir":-1,"view":"free","world":[5800.98,25.19,1073,5811.93,20.26,1113],"fov":49,"tags":["world","day","station","campus"],"note":"한양대 승강장"},
+
+{"id":"tail-k3-oksu","route":"K3","station":"옥수","offset":900,"view":"free","spot":[-112,1.5,2.2],"yaw":-8,"fov":40,"tags":["free","day","train","tail"],"note":"후미 전면과 후미등"},
+{"id":"tail-k2-seongsu","route":"K2","station":"뚝섬","offset":400,"view":"free","spot":[-112,1.5,2.2],"yaw":-8,"fov":40,"tags":["free","day","train","tail"],"note":"후미 전면과 후미등"},
+{"id":"tail-kc-oksu-night","route":"Kc","station":"옥수","offset":600,"view":"free","time":"22:00","spot":[-92,1.5,2.2],"yaw":-8,"fov":40,"tags":["free","night","train","tail"],"note":"야간 후미등"},
+{"id":"cab-kj-balgok","route":"Kj","station":"발곡","offset":200,"tags":["cab","day","train","driverless"],"note":"무인 계통. 운전대 없음"},
+{"id":"cab-kn-saetgang","route":"Kn","station":"샛강","offset":60,"tags":["cab","tunnel","train","driverless"],"note":"무인 계통. 운전대 없음"},
+{"id":"cab-lever-p5","route":"K3","station":"옥수","offset":300,"notch":5,"speed":40,"yaw":0,"pitch":-38,"fov":45,"tags":["cab","day","train","lever"],"note":"역행 5단 레버"},
+{"id":"cab-lever-b7","route":"K3","station":"옥수","offset":300,"notch":-7,"speed":40,"yaw":0,"pitch":-38,"fov":45,"tags":["cab","day","train","lever"],"note":"제동 7단 레버"}
 ]
 }

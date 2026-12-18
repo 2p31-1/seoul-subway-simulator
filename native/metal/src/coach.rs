@@ -105,6 +105,11 @@ fn model(code: &str, color: u32) -> Model {
     }
 }
 
+/// VAL, EverLine and Sillim trains run with an open front lounge.
+fn driverless(code: &str) -> bool {
+    matches!(family(code), "Kj" | "Kk" | "Kn")
+}
+
 // Local orthonormal panel. Axes follow the rake of the desk, not the camera.
 #[derive(Clone, Copy)]
 struct Plane {
@@ -830,6 +835,7 @@ fn cab_windows(m: &mut Mesh) {
     for x in [-1.18, 0.055] {
         m.box_at(v(x, 3.322, -9.57), v(0.033, 0.185, 0.105), TRIM)
     }
+    m.box_at(v(0., 1.102, -8.671), v(2.94, 0.096, 2.05), 0x696d70);
 }
 
 fn cab_hardware(m: &mut Mesh, code: &str, number: &str, route: &Route) {
@@ -985,7 +991,6 @@ fn cab_hardware(m: &mut Mesh, code: &str, number: &str, route: &Route) {
         v(0.692, 0.782, 0.032),
         GLOSS | 0x283b46,
     );
-    m.box_at(v(0., 1.102, -8.671), v(2.94, 0.096, 2.05), 0x696d70);
 }
 
 /// Only the moving faces and controls are uploaded each frame. The handle
@@ -1000,6 +1005,9 @@ pub fn instruments(
     route: &Route,
     brakes: BrakeState,
 ) {
+    if driverless(code) {
+        return;
+    }
     let cars = route.cars;
     let speed = if speed.is_finite() {
         speed.abs().min(999.)
@@ -1142,7 +1150,7 @@ pub fn instruments(
     );
     p.text(m, 0.068, -0.087, 0.004, 0.022, "100", LIGHT | 0xfd513a);
     let base = v(-0.618, 1.973, -9.215);
-    let lever = base + v(0., 0.119, -0.013 * notch as f32);
+    let lever = base + lever_arm(notch);
     tube(m, base, lever, 0.012, STEEL, 12);
     tube(m, base, base.lerp(lever, 0.58), 0.018, BLACK, 12);
     tube(
@@ -1159,6 +1167,13 @@ pub fn instruments(
     }
 }
 
+// Same sense and step as the web desk (train/handle-layout.ts:handleAngle).
+// The cab faces -Z, so power draws the grip back towards the driver.
+fn lever_arm(notch: i32) -> Vec3 {
+    let (sin, cos) = (notch.clamp(-9, 5) as f32 * 0.069).sin_cos();
+    v(0., 0.119 * cos, 0.119 * sin)
+}
+
 pub fn build(mesh: &mut Mesh, code: &str, color: u32, cab: bool, route: &Route) {
     let code = family(code);
     let f = model(code, color);
@@ -1166,10 +1181,26 @@ pub fn build(mesh: &mut Mesh, code: &str, color: u32, cab: bool, route: &Route) 
         // The desk plate and TGIS name the car the driver sits in.
         let lead = car_number(code, route, 0).unwrap_or_default();
         cab_windows(mesh);
-        cab_hardware(mesh, code, &lead, route)
+        if !driverless(code) {
+            cab_hardware(mesh, code, &lead, route)
+        }
     } else {
-        exterior(mesh, code, &f, Some(route), motor(code, route.cars, 0));
+        let end = Some((route, false));
+        exterior(mesh, code, &f, end, motor(code, route.cars, 0));
     }
+}
+/// The trailing cab. It shares the leading shell, shows red markers and
+/// leaves its headlamps dark.
+pub fn rear(mesh: &mut Mesh, code: &str, color: u32, route: &Route) {
+    let powered = motor(family(code), route.cars, route.cars - 1);
+    let code = family(code);
+    exterior(
+        mesh,
+        code,
+        &model(code, color),
+        Some((route, true)),
+        powered,
+    )
 }
 pub fn trailer(mesh: &mut Mesh, code: &str, color: u32, powered: bool) {
     let code = family(code);
@@ -1314,7 +1345,12 @@ fn nose_badge(code: &str) -> Option<(Plane, f32, u32)> {
     };
     Some((nose_shape(code).tangent(x, y, 0.081), h, ink))
 }
-fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
+fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route, rear: bool) {
+    // Headlamps burn only at the leading end and red markers at the trailing
+    // end. Fronts drawn with a single cluster change its colour instead.
+    let beam = |c: u32| if rear { 0x6e7880 } else { LIGHT | c };
+    let marker = |c: u32| if rear { LIGHT | 0xff2418 } else { c };
+    let cluster = |c: u32| LIGHT | if rear { 0xff2418 } else { c };
     let white = code.starts_with("K1");
     let two = code.starts_with("K2");
     let smrt = matches!(code, "K6" | "K7" | "K8");
@@ -1614,8 +1650,8 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
         if white {
             panel.plate(m, 0., 0., 0., 0.232, 0.302, 0.039, BLACK);
             panel.plate(m, 0., 0., 0.007, 0.197, 0.279, 0.024, 0x80888c);
-            panel.rect(m, 0., 0.041, 0.013, 0.151, 0.139, LIGHT | 0xfff9e5);
-            panel.rect(m, 0., -0.073, 0.014, 0.155, 0.073, GLOSS | 0x9f2435);
+            panel.rect(m, 0., 0.041, 0.013, 0.151, 0.139, beam(0xfff9e5));
+            panel.rect(m, 0., -0.073, 0.014, 0.155, 0.073, marker(GLOSS | 0x9f2435));
             for j in -2..=2 {
                 panel.rect(m, j as f32 * 0.032, 0.042, 0.015, 0.003, 0.138, 0xe5e8e9);
             }
@@ -1631,7 +1667,11 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
                     y,
                     0.014,
                     *r - 0.024,
-                    if i == 1 { 0x962935 } else { LIGHT | 0xfff4d7 },
+                    if i == 1 {
+                        marker(0x962935)
+                    } else {
+                        beam(0xfff4d7)
+                    },
                     20,
                 );
             }
@@ -1644,7 +1684,7 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
             for j in -1..=1 {
                 for k in -2..=2 {
                     let x = k as f32 * 0.084 + j as f32 * s * 0.028;
-                    panel.disc(m, x, j as f32 * 0.054, 0.007, 0.017, LIGHT | 0xf4f7e5, 8);
+                    panel.disc(m, x, j as f32 * 0.054, 0.007, 0.017, cluster(0xf4f7e5), 8);
                 }
             }
         } else if smrt {
@@ -1658,17 +1698,21 @@ fn nose(m: &mut Mesh, code: &str, f: &Model, route: &Route) {
                     0.,
                     0.012,
                     0.048,
-                    if s == t { LIGHT | 0xfff2d1 } else { 0x913b35 },
+                    if s == t {
+                        beam(0xfff2d1)
+                    } else {
+                        marker(0x913b35)
+                    },
                     18,
                 )
             }
         } else if nine || code == "K4" {
             panel.plate(m, 0., 0., 0., 0.381, 0.121, 0.027, BLACK);
-            panel.rect(m, 0., 0., 0.007, 0.311, 0.068, LIGHT | 0xfff5ce);
+            panel.rect(m, 0., 0., 0.007, 0.311, 0.068, cluster(0xfff5ce));
         } else {
             panel.plate(m, 0., 0., 0., 0.341, 0.228, 0.074, BLACK);
-            panel.plate(m, 0., 0.026, 0.013, 0.274, 0.086, 0.036, LIGHT | 0xfff6e9);
-            panel.rect(m, 0., -0.061, 0.014, 0.221, 0.035, GLOSS | 0xbd3042)
+            panel.plate(m, 0., 0.026, 0.013, 0.274, 0.086, 0.036, beam(0xfff6e9));
+            panel.rect(m, 0., -0.061, 0.014, 0.221, 0.035, marker(GLOSS | 0xbd3042))
         }
     }
     // The front number is drawn per car by car_numbers::plates.
@@ -2283,16 +2327,16 @@ fn roof(m: &mut Mesh, z0: f32, cab: bool) {
     }
 }
 
-fn exterior(m: &mut Mesh, code: &str, f: &Model, route: Option<&Route>, powered: bool) {
-    let cab = route.is_some();
+fn exterior(m: &mut Mesh, code: &str, f: &Model, end: Option<(&Route, bool)>, powered: bool) {
+    let cab = end.is_some();
     let start = m.vertices.len();
     let z0 = if cab { -9.18 } else { -9.773 };
     let len = 9.773 - z0;
     m.box_at(v(0., 0.979, z0 + len / 2.), v(3.073, 0.11, len), 0x666c6f);
     sides(m, f, code, cab);
     roof(m, z0, cab);
-    if let Some(route) = route {
-        nose(m, code, f, route)
+    if let Some((route, rear)) = end {
+        nose(m, code, f, route, rear)
     }
     gangway::gangway(m, code, cab);
     if code == "Kp" {
@@ -2430,8 +2474,9 @@ mod tests {
                 // Exterior meshes now include a full walk-in cabin, open
                 // window reveals, wheelsets and suspension, not a closed shell.
                 let budget = if cab { 32000 } else { 60000 };
+                let least = if cab && driverless(code) { 500 } else { 3000 };
                 assert!(
-                    triangles > 3000 && triangles <= budget,
+                    triangles > least && triangles <= budget,
                     "{code} {cab} {triangles}"
                 );
             }

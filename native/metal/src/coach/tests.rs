@@ -110,3 +110,66 @@ fn transparent_side_windows_per_car() {
         }
     }
 }
+
+#[test]
+fn power_draws_the_lever_towards_the_driver() {
+    // The cab looks along -Z.
+    assert!(lever_arm(5).z > 0.03 && lever_arm(-8).z < -0.05);
+    assert_eq!(lever_arm(0), v(0., 0.119, 0.));
+    assert!((lever_arm(3).length() - 0.119).abs() < 1e-6);
+}
+
+#[test]
+fn driverless_lines_have_no_desk_and_tails_show_red() {
+    let routes = Route::catalog();
+    for r in &routes {
+        let mut cab = Mesh::default();
+        build(&mut cab, &r.code, r.color, true, r);
+        let still = cab.indices.len();
+        instruments(
+            &mut cab,
+            40.,
+            2,
+            false,
+            &r.code,
+            0.,
+            r,
+            BrakeState::default(),
+        );
+        assert_eq!(
+            cab.indices.len() == still,
+            driverless(&r.code),
+            "{}",
+            r.code
+        );
+
+        let mut lead = Mesh::default();
+        let mut tail = Mesh::default();
+        build(&mut lead, &r.code, r.color, false, r);
+        rear(&mut tail, &r.code, r.color, r);
+        let (_, red) = leading_lamps(&lead);
+        assert_eq!(red, 0, "{} leading end shows red", r.code);
+        let (white, red) = leading_lamps(&tail);
+        assert!(white == 0 && red > 0, "{} tail {white} {red}", r.code);
+    }
+}
+
+// Lit lamp vertices on the lower half of the end wall, split into white and
+// red. Destination displays sit above this band.
+fn leading_lamps(mesh: &Mesh) -> (usize, usize) {
+    let front = |v: &&crate::mesh::Vertex| {
+        let [_, y, z] = v.position;
+        z < -4. && y > 0.8 && y < 1.95
+    };
+    let mut found = (0, 0);
+    for vertex in mesh.vertices.iter().filter(front) {
+        match vertex.color {
+            c if c == LIGHT | 0xff2418 => found.1 += 1,
+            0x01f4f7e5 | 0x01fff9e5 | 0x01fff4d7 | 0x01fff2d1 | 0x01fff5ce | 0x01fff6e9 => {
+                found.0 += 1
+            }
+            _ => {}
+        }
+    }
+    found
+}
