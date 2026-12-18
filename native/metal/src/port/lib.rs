@@ -3,6 +3,8 @@
 //! order of random numbers. See docs/metal-parity/rust-port.md.
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub mod course;
+pub mod i18n;
+pub mod identity;
 pub mod js;
 pub mod lines;
 pub mod memo;
