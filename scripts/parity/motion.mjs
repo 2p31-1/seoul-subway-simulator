@@ -8,7 +8,7 @@
 // draws every canvas from its commands, as it does while running.
 //   node scripts/parity/motion.mjs <folder> <pose id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15] [--canvas chrome|app] [--web]
 import {createReadStream,existsSync,readdirSync,readFileSync,statSync} from 'node:fs'
-import {mkdir,readFile,rename,rm,writeFile} from 'node:fs/promises'
+import {mkdir,open,readFile,rename,rm,writeFile} from 'node:fs/promises'
 import {createServer} from 'node:http'
 import {execFile} from 'node:child_process'
 import {extname,join,resolve} from 'node:path'
@@ -39,9 +39,12 @@ const server=createServer(async(q,r)=>{
   const url=new URL(q.url,'http://localhost'),name=decodeURIComponent(url.pathname)
   if(q.method==='POST'){
     const parts=[];for await(const b of q)parts.push(b)
-    const save=url.search.slice(1)
-    if(!/^[\w.-]+$/.test(save)){r.writeHead(400).end();return}
-    await writeFile(join(folder,save),Buffer.concat(parts));r.writeHead(204).end();return
+    const [save,at]=url.search.slice(1).split('&')
+    if(!/^[\w.-]+$/.test(save)||!/^\d+$/.test(at)){r.writeHead(400).end();return}
+    // Position each piece, so that a repeated one does no harm.
+    const f=await open(join(folder,save),at==='0'?'w':'r+')
+    try{await f.write(Buffer.concat(parts),0,undefined,+at)}finally{await f.close()}
+    r.writeHead(204).end();return
   }
   if(name==='/'){r.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end('<!doctype html><html lang="ko"><meta charset="utf-8">'+links+'<style>'+faces+'</style><body></body>');return}
   const file=name==='/host.js'?code:name.startsWith('/modules/')?join(root,'node_modules',name.slice(9)):join(root,'public',name)
@@ -53,11 +56,17 @@ await new Promise(done=>server.listen(Number(o.port),'127.0.0.1',done))
 
 /** Runs in the page. Returns the names of the packets and the marks. */
 async function record({pose,act,seconds,marks,fps,web}){
-  // A reused connection can close just as the next packet is sent. Try again.
-  const save=async(name,data,left=6)=>{
-    const r=await fetch('/put?'+name,{method:'POST',body:new Blob([data])}).catch(e=>{if(!left)throw e})
-    if(!r){await new Promise(done=>setTimeout(done,200*(7-left)));return save(name,data,left-1)}
-    if(!r.ok)throw Error('저장 실패 '+name)
+  // Chrome keeps the body of every request for a while. A few hundred large
+  // ones exhaust it, so send pieces, and let it clean up when one fails.
+  const save=async(name,data)=>{
+    const size=2**24
+    for(let at=0;at===0||at<data.byteLength;at+=size)for(let left=5;;left--){
+      const part=new Uint8Array(data,at,Math.min(size,data.byteLength-at))
+      const r=await fetch('/put?'+name+'&'+at,{method:'POST',body:part}).catch(()=>{})
+      if(r?.ok)break
+      if(!left)throw Error('저장 실패 '+name)
+      await new Promise(done=>setTimeout(done,1000))
+    }
   }
   await host.open(pose)
   if(host.error)throw Error(host.error)
@@ -66,11 +75,11 @@ async function record({pose,act,seconds,marks,fps,web}){
     await new Promise(r=>setTimeout(r,30));host.render(now+=250)
     quiet=host.pending()||globalThis.hostLoading?.()?0:quiet+1
   }
-  const again=(w,now)=>{
+  const again=(w,now,ended)=>{
     const old=w.renderer.packer,fresh=new old.constructor(w.renderer)
     for(const k of ['probeOf','probeSerial','images','imageSerial','programs','keys'])fresh[k]=old[k]
     w.renderer.packer=fresh;w.reflectionAt=-1
-    w.render(now)
+    w.render(now,ended)
     return host.take()
   }
   const packets=[],shots=[],every=Math.round(seconds*fps/marks),total=every*marks
@@ -80,9 +89,15 @@ async function record({pose,act,seconds,marks,fps,web}){
   now=1e7
   if(act==='door')s.useDoor()
   else{s.reverser=1;s.notch=5}
+  // The timetable stops at the last station. The game then counts the seconds
+  // in which the riders leave the train, and passes them to the scene.
+  let ended=0
   for(let i=1;i<=total;i++){
     now+=1000/fps
-    await keep(host.frame(1/fps,now))
+    s.step(1/fps)
+    if(s.phase==='end')ended+=1/fps
+    host.world.render(now,ended)
+    await keep(host.take())
     if(i%every)continue
     // A station's reflection probe is drawn once, so only a scene without one
     // can be packed again at any time. Otherwise retake the probe at the end.
@@ -93,7 +108,7 @@ async function record({pose,act,seconds,marks,fps,web}){
     const w=host.world,probe=!!w.scene.environment&&host.packer.probeOf.get(w.scene.environment)?.kind!=='equirect'
     if(probe&&i<total)continue
     const name=pose.id+'-full-'+i+'.scn'
-    await save(name,probe?again(w,now):host.snapshot())
+    await save(name,probe?again(w,now,ended):host.snapshot())
     shots.push({probe,at:packets.length-1,full:name,phase:s.phase,doors:s.doors,speed:s.speed,walkers:[...host.world.scene.children].filter(m=>m.name==='승강장 승객').reduce((n,m)=>n+m.count,0)})
   }
   return {packets,shots,errors:host.errors}
@@ -112,7 +127,12 @@ async function webFrames(browser,pose,folder,{act,seconds,marks,fps}){
           const state=await page.evaluate(({act,first,last,fps})=>{
             const {sim:s,world:w}=window.__parity
             if(first===1){if(act==='door')s.useDoor();else{s.reverser=1;s.notch=5}}
-            for(let i=first;i<=last;i++){s.step(1/fps);w.render(1e7+i*1000/fps)}
+            for(let i=first;i<=last;i++){
+              s.step(1/fps)
+              // Same count of seconds after the last stop as in record().
+              if(s.phase==='end')window.__ended=(window.__ended??0)+1/fps
+              w.render(1e7+i*1000/fps,window.__ended??0)
+            }
             return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r({position:s.position,doors:s.doors}))))
           },{act,first:(mark-1)*every+1,last:mark*every,fps})
           const path=join(folder,`${pose.id}-web-${mark*every}.png`)
