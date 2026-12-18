@@ -130,6 +130,7 @@ final class GameViewController: UIViewController {
         }
         view.addSubview(controlsToggle)
         dock.keepBar(before: controlsToggle)
+        driver.topBar = dock.barView
         emergency.style = .danger
         emergency.isHidden = true
         emergency.onHold = { [weak self] down in
@@ -221,6 +222,10 @@ final class GameViewController: UIViewController {
         super.viewSafeAreaInsetsDidChange()
         pushSize()
     }
+
+    /// Turning the phone from one landscape to the other keeps the size, so
+    /// viewWillTransition is not called.
+    func interfaceOrientationDidChange() { driver.closeAssist() }
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
