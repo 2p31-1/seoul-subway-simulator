@@ -287,7 +287,7 @@ fn matches_chromium() {
     println!("가시 비율 미달: {low:?}");
     assert_eq!(bad, 0);
     assert!(low.is_empty());
-    assert!(worst[0].0 < 0.2, "{:?}", worst[0]);
+    assert!(worst[0].0 < 0.15, "{:?}", worst[0]);
 }
 
 /// The same fingers as on the web controls: scripts/touch-reference.mjs
