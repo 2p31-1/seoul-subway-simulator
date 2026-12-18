@@ -602,6 +602,17 @@ class SeoulUITestCase: XCTestCase {
         file: StaticString = #filePath, line: UInt = #line
     ) {
         let e = reveal(id, file: file, line: line)
+        // A row cut by the edge of a scrolling panel is already hittable:
+        // bring it fully into the panel before measuring.
+        let scroller = app.scrollViews.containing(.any, identifier: id).firstMatch
+        if scroller.exists {
+            for _ in 0..<4 where !scroller.frame.insetBy(dx: -0.5, dy: -0.5).contains(e.frame) {
+                let up = e.frame.maxY > scroller.frame.maxY
+                let from = scroller.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                let to = from.withOffset(CGVector(dx: 0, dy: up ? -70 : 70))
+                from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
+            }
+        }
         let f = e.frame
         // Allow half a point of rounding at the safe-area boundary.
         XCTAssertTrue(safe.insetBy(dx: -0.5, dy: -0.5).contains(f),

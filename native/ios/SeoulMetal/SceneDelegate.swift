@@ -44,5 +44,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Stage Manager / Split View resizes arrive through layout; the
         // screen may also change (external display), so refresh refresh-rate.
         SeoulSettingsStore.shared.updateScreen(windowScene.screen)
+        if windowScene.effectiveGeometry.interfaceOrientation != previousInterfaceOrientation {
+            game?.interfaceOrientationDidChange()
+        }
     }
 }
