@@ -2,15 +2,14 @@
 //   node native/metal/scripts/scene-dump.mjs cab-k3-oksu [@core ...] [--engine node|chrome] [-o 폴더 또는 파일.scn]
 // node는 캔버스 화소 없이 명령만, chrome은 헤드리스 Chrome의 2D 캔버스로 화소까지 담는다.
 import fs from 'node:fs'
-import vm from 'node:vm'
 import path from 'node:path'
-import zlib from 'node:zlib'
 import http from 'node:http'
 import {fileURLToPath} from 'node:url'
 import {loadPoses,selectPoses} from '../../../scripts/parity/poses.mjs'
 import {bundle} from '../js/host/build.mjs'
+import {imageSize,load,shared} from '../js/host/node.mjs'
 
-const root=fileURLToPath(new URL('../../../',import.meta.url)),shared=root+'public/'
+const root=fileURLToPath(new URL('../../../',import.meta.url))
 const terms=[];let engine='node',out='.'
 for(let i=2;i<process.argv.length;i++){
   const a=process.argv[i]
@@ -28,25 +27,6 @@ const single=out.endsWith('.scn')
 if(single&&poses.length>1)throw Error('포즈가 여럿이면 -o에 폴더를 지정하세요.')
 fs.mkdirSync(single?path.dirname(path.resolve(out)):out,{recursive:true})
 
-/** 머리 부분만 읽어 그림 크기를 구한다. */
-export function imageSize(b){
-  if(b.readUInt32BE(0)===0x89504e47)return [b.readUInt32BE(16),b.readUInt32BE(20)]
-  if(b.readUInt16BE(0)===0xffd8)for(let i=2;i<b.length;){
-    const kind=b[i+1]
-    if(kind>=0xc0&&kind<=0xcf&&![0xc4,0xc8,0xcc].includes(kind))return [b.readUInt16BE(i+7),b.readUInt16BE(i+5)]
-    i+=2+b.readUInt16BE(i+2)
-  }
-  if(b.toString('latin1',8,12)==='WEBP'){
-    const kind=b.toString('latin1',12,16)
-    if(kind==='VP8X')return [1+b.readUIntLE(24,3),1+b.readUIntLE(27,3)]
-    if(kind==='VP8 ')return [b.readUInt16LE(26)&0x3fff,b.readUInt16LE(28)&0x3fff]
-    if(kind==='VP8L'){const n=b.readUInt32LE(21);return [1+(n&0x3fff),1+(n>>>14&0x3fff)]}
-  }
-  const hdr=/-Y (\d+) \+X (\d+)/.exec(b.toString('latin1',0,512))
-  if(hdr)return [+hdr[2],+hdr[1]]
-  throw Error('그림 크기를 알 수 없음')
-}
-const solid=b=>b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)
 const run=async(p,max=400)=>{
   // 남은 역 작업과 늦게 도착하는 타일까지 끝낸다.
   await host.open(p)
@@ -69,22 +49,9 @@ const place=p=>single?out:path.join(out,p.id+'.scn')
 
 if(engine==='node'){
   for(const p of poses){
-    const t=performance.now(),box={
-      native:{read:f=>{try{return solid(fs.readFileSync(shared+f))}catch{return null}},gunzip:b=>solid(zlib.gunzipSync(Buffer.from(b))),
-        text:b=>Buffer.from(b).toString('utf8'),utf8:s=>solid(Buffer.from(s)),size:f=>imageSize(fs.readFileSync(shared+f)),
-        now:()=>performance.now(),log:(level,text)=>level!=='log'&&console.error(level,text)},
-      performance,setTimeout,clearTimeout,setInterval,clearInterval,queueMicrotask
-    }
-    // 포즈마다 새 문맥을 써서 앞 장면의 캐시가 섞이지 않게 한다. 배열은 이 문맥의 형식이어야 한다.
-    const context=vm.createContext(box)
-    for(const name of ['read','gunzip','utf8']){
-      const call=box.native[name]
-      const copy=vm.runInContext('(n=>new ArrayBuffer(n))',context),bytes=vm.runInContext('(b=>new Uint8Array(b))',context)
-      box.native[name]=(...a)=>{const b=call(...a);if(!b)return b;const c=copy(b.byteLength);bytes(c).set(new Uint8Array(b));return c}
-    }
-    vm.runInContext(source,context,{filename:code})
-    box.input=JSON.stringify(p)
-    const {tally,buffer,errors}=await vm.runInContext('('+run+')(JSON.parse(input))',context)
+    const t=performance.now(),context=load(source,code)
+    context.input=JSON.stringify(p)
+    const {tally,buffer,errors}=await context.evaluate('('+run+')(JSON.parse(input))')
     const bytes=Buffer.from(buffer)
     fs.writeFileSync(place(p),bytes)
     summary(p,bytes,tally,errors,Math.round(performance.now()-t))

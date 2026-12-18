@@ -12,6 +12,10 @@ use std::time::Duration;
 
 static BUNDLE: &str = include_str!(concat!(env!("OUT_DIR"), "/scene-host.js"));
 
+/// The web start page, the game and the scene in one script. Drive it with
+/// `game.tick(now, wall)` and collect changes with `host.take()`.
+pub static APP: &str = include_str!(concat!(env!("OUT_DIR"), "/scene-app.js"));
+
 /// Loaded scene, still bound to the thread it was created on.
 pub struct Scene {
     engine: Engine,
@@ -27,7 +31,7 @@ impl Scene {
     pub fn load_with(public: &Path, extend: impl FnOnce(&Engine)) -> Result<Self, String> {
         let engine = Engine::new(public);
         extend(&engine);
-        let jit = engine.has_jit();
+        let jit = Engine::has_jit();
         if !jit {
             eprintln!(
                 "경고: JavaScriptCore JIT가 꺼져 있어 장면 준비가 10배 이상 느립니다. \

@@ -1,7 +1,7 @@
 // 장면 호스트의 진입점. Rust, Node 덤프, 브라우저 덤프가 globalThis.host로 부른다.
 import {tick,report,errors} from './dom.js'
 import * as T from 'three'
-import {tally} from './pack.js'
+import {tally,Packer} from './pack.js'
 import {departure,seoulNetwork,boardable} from '../../../../src/seoul/network.ts'
 import {environmentalStart} from '../../../../src/seoul/environment.ts'
 import {Course} from '../../../../src/course.ts'
@@ -34,10 +34,21 @@ host.open=async pose=>{
     attach(world)
     await world.open(m=>{host.message=m})
     arrange(p)
+    // 열차를 옮긴 뒤에는 CCTV 네 칸을 한꺼번에 다시 그린다. 한 칸씩 갱신하면 묶음에
+    // 옛 위치의 카메라가 남아 차 밖이 찍힌다.
+    if(world.saloonMonitor)Object.assign(world.saloonMonitor,{tile:0,last:-Infinity})
     host.pose=p;host.ready=true
   }catch(e){host.error=e?.stack?String(e)+'\n'+e.stack:String(e);report(e)}
   host.busy=false
 }
+/** 다른 쪽(js/game)이 만든 RailWorld를 묶는다. 이때 시간과 입력은 그쪽이 진행하고 take()만 부른다.
+ * open()보다 먼저 불러야 첫 묶음이 전체 장면을 담는다. */
+host.adopt=(nextWorld,nextSim=nextWorld.sim)=>{
+  world=nextWorld;sim=nextSim;attach(world);host.ready=true
+  return world
+}
+/** 이 묶음의 RailWorld. 렌더러 대역이 이미 끼워져 있다. */
+host.RailWorld=RailWorld
 host.close=()=>{world?.dispose();world=undefined;sim=undefined;host.ready=false}
 
 /** 한 프레임을 갱신하고 묶음을 돌려준다. */
@@ -55,6 +66,14 @@ host.take=()=>{
     phase:sim.phase,doors:sim.doors,left:sim.left,right:sim.right,station:sim.current.stop.name,next:sim.target.stop.name,
     distance:sim.target.d-sim.position,limit:sim.lineSpeed,tunnel:sim.course.tunnel(sim.position)}
   return k.take()
+}
+/** 지금 장면의 전체 묶음. 변경분을 누적한 결과를 확인하거나 받는 쪽이 처음부터 다시 시작할 때 쓴다. */
+host.snapshot=()=>{
+  const {renderer}=world,old=renderer.packer,fresh=new Packer(renderer)
+  Object.assign(fresh,{probeOf:old.probeOf,probeSerial:old.probeSerial,images:old.images,imageSerial:old.imageSerial,programs:old.programs,keys:old.keys})
+  renderer.packer=fresh
+  try{world.film.render(world.scene,world.camera);return host.take()}
+  finally{old.imageSerial=fresh.imageSerial;renderer.packer=old}
 }
 host.pending=()=>[...world.stations.values()].some(s=>s.pending)
 host.tally=()=>({...tally(world.scene),...counts()})

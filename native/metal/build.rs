@@ -101,13 +101,17 @@ fn scene_host(out: &Path) {
     for path in ["js/host", "../../src"] {
         println!("cargo:rerun-if-changed={path}");
     }
-    let status = Command::new("node")
-        .arg("js/host/build.mjs")
-        .arg(out.join("scene-host.js"))
-        .arg("--minify")
-        .status()
-        .expect("Node.js is required to bundle the scene");
-    assert!(status.success(), "could not bundle the scene code");
+    // The scene alone for comparisons, and together with the web game.
+    for (file, kind) in [("scene-host.js", None), ("scene-app.js", Some("--app"))] {
+        let status = Command::new("node")
+            .arg("js/host/build.mjs")
+            .arg(out.join(file))
+            .arg("--minify")
+            .args(kind)
+            .status()
+            .expect("Node.js is required to bundle the scene");
+        assert!(status.success(), "could not bundle the scene code");
+    }
 }
 
 fn main() {
