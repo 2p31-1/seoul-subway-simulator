@@ -65,13 +65,21 @@ fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
         if let Some(list) = &service.signal_trains {
             for t in list {
                 if let Some(train) = counterpart(&t.calls, sim.service_time, t.reverse) {
-                    trains.push(Traffic { at: train.at, reverse: t.reverse, express: Some(t.express) });
+                    trains.push(Traffic {
+                        at: train.at,
+                        reverse: t.reverse,
+                        express: Some(t.express),
+                    });
                 }
             }
         } else {
             for calls in &service.opposing {
                 if let Some(train) = counterpart(calls, sim.service_time, true) {
-                    trains.push(Traffic { at: train.at, reverse: true, express: None });
+                    trains.push(Traffic {
+                        at: train.at,
+                        reverse: true,
+                        express: None,
+                    });
                 }
             }
         }
@@ -156,7 +164,11 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
     }
     let urban = matches!(h.control, Control::Mixed | Control::MetroAts);
     if !adjacent && !h.reverse && h.role == SignalRole::Home && h.station == sim.last {
-        return if road.is_some() || urban && !c.tunnel(h.d) { Aspect::Y } else { Aspect::YY };
+        return if road.is_some() || urban && !c.tunnel(h.d) {
+            Aspect::Y
+        } else {
+            Aspect::YY
+        };
     }
     if near {
         return Aspect::Y;
@@ -165,4 +177,72 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
         return if urban && c.tunnel(h.d) { Aspect::Y } else { Aspect::YG };
     }
     Aspect::G
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course};
+    use crate::scene::wayside_plan::{WaysidePlan, WaysideSite};
+    use crate::seoul::service::{Call, SignalTrain};
+
+    fn calls(v: &Value) -> Vec<Call> {
+        v.list().iter().map(|c| Call::new(c[0].num(), c[1].num(), c[2].num())).collect()
+    }
+    #[test]
+    fn aspects_equal_the_web() {
+        check("scene/signal_traffic", |_, input| {
+            let c = course(input);
+            let plan = WaysidePlan::new(&c);
+            let heads: Vec<&Signal> = plan
+                .sites
+                .iter()
+                .filter_map(|s| if let WaysideSite::Signal(h) = s { Some(h) } else { None })
+                .collect();
+            let road = |h: &Signal, adjacent| {
+                let name = |r| if r == Road::Local { "local" } else { "express" };
+                Value::from(gyeongin_road(&c, h.d, adjacent).map(name))
+            };
+            let mut out = vec![Value::List(
+                heads.iter().map(|h| Value::List(vec![road(h, false), road(h, true)])).collect(),
+            )];
+            for s in input["states"].list() {
+                let (up, down) = (calls(&s["up"]), calls(&s["down"]));
+                let signal_trains = s["signal"].some().map(|express| {
+                    vec![
+                        SignalTrain {
+                            calls: up.clone(),
+                            reverse: true,
+                            express: express[0].bool(),
+                        },
+                        SignalTrain {
+                            calls: down,
+                            reverse: false,
+                            express: express[1].bool(),
+                        },
+                    ]
+                });
+                let service = Service {
+                    opposing: vec![up],
+                    signal_trains,
+                    ..Service::default()
+                };
+                let sim = SignalState {
+                    course: &c,
+                    service: Some(&service),
+                    service_time: s["time"].num(),
+                    position: s["position"].num(),
+                    last: s["last"].num() as usize,
+                    current: s["current"].num() as usize,
+                    stopped: s["stopped"].bool(),
+                    closed: s["closed"].bool(),
+                    departure_time: s["departure"].some().map(Value::num),
+                    estimates: &Estimates::default(),
+                };
+                let both = |h: &&Signal| format!("{:?} {:?}", aspect_for(h, &sim, false), aspect_for(h, &sim, true)).into();
+                out.push(Value::List(heads.iter().map(both).collect()));
+            }
+            Value::List(out)
+        });
+    }
 }
