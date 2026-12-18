@@ -79,7 +79,7 @@ function station(kit:Surfaces,route:string,name:string,options:{dir?:1|-1,open?:
 /** Platform views. side is the platform, seen from the track's right. */
 const platform=(side:1|-1,edge=1.65):Case['shots']=>[
   {id:'along',eye:[side*(edge+1.3),2.75,31],at:[side*(edge+1.2),2.3,0],fov:62},
-  {id:'doors',eye:[side*(edge+3.2),2.7,4.2],at:[side*edge,2.1,-.5],fov:60},
+  {id:'doors',eye:[side*(edge+1.5),2.7,6],at:[side*edge,2.1,0],fov:60},
   {id:'track',eye:[0,2.6,42],at:[side*.6,2.2,0],fov:62}
 ]
 const stop=(id:string,route:string,name:string,side:1|-1,options:Parameters<typeof station>[3]={},shots=platform(side)):Case=>
@@ -115,7 +115,7 @@ export const cases:Case[]=[
       root.add(swept(kit,key,(i%8)*1.6-6.4,{granite:2.12,tile:1.27,bumps:.304,ribs:.29}[key]??1).translateZ(i<8?0:4))
     return root
   },shots:[
-    {id:'front',eye:[0,2,9.6],at:[0,.9,0],fov:68},
+    {id:'front',eye:[0,5,10.6],at:[0,.9,1.5],fov:60},
     {id:'left',eye:[-5.6,1.5,2.6],at:[-4.8,.8,0],fov:62},
     {id:'right',eye:[4.6,1.4,2.5],at:[4,.8,0],fov:62},
     {id:'floor',eye:[0,1.3,6.6],at:[-2,0,4.4],fov:55}
@@ -159,7 +159,7 @@ export const cases:Case[]=[
     }
     kit.sign('case-guide',canvasMap(320,248,(p,w,h)=>stopDisplay(p,w,h,stopGuideState(.2,0,10,true))),1)
     root.add(instanced(kit,'case-guide',[{shape:plane,at:[-1.1,.45,.2],size:[.545,.421,1]}]))
-    root.add(instanced(kit,'steel',[{at:[0,1.2,-.3],size:[6,2.4,.1],color:0x8d979b}]))
+    root.add(instanced(kit,'steel',[{at:[-1.2,1.2,-.3],size:[3.8,2.4,.1],color:0x8d979b}]))
     return root
   },shots:[
     {id:'front',eye:[0,1.2,3.4],at:[0,1.1,0],fov:55},
@@ -195,7 +195,7 @@ export const cases:Case[]=[
     {id:'front',eye:[0,2.1,8],at:[0,.8,1],fov:52},
     {id:'face',eye:[-1.2,1.6,6],at:[-1.2,1.35,4.5],fov:45},
     {id:'stride',eye:[-5,1,2.6],at:[0,.7,1.6],fov:45},
-    {id:'seated',eye:[1.4,1.3,.4],at:[.7,.7,-2],fov:55}
+    {id:'seated',eye:[.9,1.5,-.5],at:[0,.6,-2.2],fov:75}
   ]},
   stop('gangnam','K2','강남',1),
   stop('sicheong-open','K2','시청',-1,{open:1},platform(-1,1.91)),
