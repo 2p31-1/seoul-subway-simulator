@@ -1,4 +1,4 @@
-use crate::{Frame, Route, Stop};
+use crate::{Frame, Route, Stop, lens::Lens};
 use glam::{Mat4, Vec3};
 mod flight;
 use flight::Flight;
@@ -35,6 +35,8 @@ pub fn model(f: Frame, scale: f32) -> Mat4 {
 
 pub const STOP_TOLERANCE: f64 = 1.25;
 pub const SALOON_EYE: Vec3 = Vec3::new(0.25, 2.65, -4.7);
+/// Near plane of the attached cameras in metres.
+pub const NEAR: f32 = 0.035;
 const BUZZER: f64 = 0.8;
 const DWELL: f64 = 8.5;
 
@@ -72,7 +74,8 @@ pub struct Drive {
     pub pitch: f32,
     pub height: f32,
     pub fov: f32,
-    capture_pose: Option<(Vec3, Vec3)>,
+    /// Fixed eye of an off-screen capture instead of the selected view.
+    lens: Option<Lens>,
     flight: Option<Flight>,
     pub fps: Option<f32>,
     pub hud: bool,
@@ -114,7 +117,7 @@ impl Drive {
             pitch: 0.,
             height: 0.,
             fov: 64.,
-            capture_pose: None,
+            lens: None,
             flight: None,
             fps: None,
             hud: true,
@@ -165,7 +168,7 @@ impl Drive {
     }
     pub fn view(&mut self, view: View) {
         self.flight = None;
-        self.capture_pose = None;
+        self.lens = None;
         self.cursor_target = None;
         self.view = view;
         self.yaw = 0.;
@@ -406,16 +409,31 @@ impl Drive {
         }
         // Use exterior train geometry, not the cab instruments or hidden front car.
         self.view(View::Drone);
-        self.capture_pose = Some((eye, direction));
+        self.lens = Some(Lens {
+            eye,
+            forward: direction,
+            up: Vec3::Y,
+            fov: self.fov,
+            near: NEAR,
+            detached: true,
+        });
         Ok(())
+    }
+    pub fn set_lens(&mut self, lens: Lens) {
+        self.fov = lens.fov;
+        self.lens = Some(lens);
+    }
+    pub fn near(&self) -> f32 {
+        self.lens.map_or(NEAR, |lens| lens.near)
     }
     // Detached cameras stream scenery around the eye, not the train.
     // Only an offscreen capture needs a full search along the route.
     pub fn capture_distance(&self, r: &Route) -> Option<f32> {
-        if let Some(flight) = &self.flight {
+        let lens = self.lens.filter(|lens| lens.detached);
+        if let (None, Some(flight)) = (lens, &self.flight) {
             return Some(flight.distance);
         }
-        let (eye, _) = self.capture_pose?;
+        let eye = lens?.eye;
         (0..=r.length.ceil() as u32)
             .step_by(4)
             .map(|d| (d as f32, r.sample(d as f32).p.distance_squared(eye)))
@@ -465,11 +483,11 @@ impl Drive {
         )
     }
     pub fn camera(&self, r: &Route) -> (Vec3, Vec3, Vec3) {
+        if let Some(lens) = self.lens {
+            return (lens.eye, lens.forward, lens.up);
+        }
         if let Some(flight) = &self.flight {
             return (flight.eye, self.flight_direction(), Vec3::Y);
-        }
-        if let Some((eye, direction)) = self.capture_pose {
-            return (eye, direction, Vec3::Y);
         }
         if self.view == View::Platform
             && let Some(stop) = r

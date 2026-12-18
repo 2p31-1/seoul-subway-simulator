@@ -1,9 +1,11 @@
 mod announcement;
 mod ato;
 mod audio;
+mod capture;
 mod coach;
 mod fonts;
 mod hud;
+mod lens;
 mod map_data;
 mod mesh;
 mod render;
@@ -133,6 +135,7 @@ fn run() -> Result<(), String> {
     let mut sampled_traction = true;
     let mut ato = false;
     let mut view = 0;
+    let mut shot = capture::Options::default();
     let mut paused = false;
     let mut notch = 0;
     let mut speed = 0.;
@@ -141,6 +144,9 @@ fn run() -> Result<(), String> {
     let mut yaw = 0.;
     let mut pitch = 0.;
     while let Some(arg) = args.next() {
+        if shot.accept(&arg, &mut args)? {
+            continue;
+        }
         let mut value = || {
             args.next()
                 .filter(|s| !s.is_empty() && !s.starts_with("--") && s != "-h")
@@ -183,23 +189,7 @@ fn run() -> Result<(), String> {
             "--speed" => speed = number()?.clamp(0., 198.) / 3.6,
             "--yaw" => yaw = number()?.to_radians() as f32,
             "--pitch" => pitch = number()?.to_radians() as f32,
-            "--view" => {
-                view = match value()?.as_str() {
-                    "cab" => 0,
-                    "front" => 1,
-                    "chase" => 2,
-                    "drone" => 3,
-                    "platform" => 4,
-                    "saloon" => 5,
-                    "free" => 6,
-                    "flight" => 7,
-                    _ => {
-                        return Err(
-                            "--view cab|front|chase|drone|platform|saloon|free|flight".into()
-                        );
-                    }
-                }
-            }
+            "--view" => view = shot.view(&value()?)?,
             "--menu" => menu = true,
             "--paused" => paused = true,
             "--map" => map = true,
@@ -240,12 +230,16 @@ fn run() -> Result<(), String> {
                      --map: 열차 위치 지도 (--menu와 함께 사용하면 노선 전체 표시)\n\
                      --sampled-traction on|off: 구동음 샘플 사용(기본 on, 운전 중 T로 전환). 미지원 계통은 합성음만 사용\n\
                      --eye / --look-at: 월드 좌표(m, +Y 위쪽), --view / --yaw / --pitch 대신 사용\n\
-                     --fov: 수직 시야각(기본 64도, 승강장 49도, 0도 초과 180도 미만)"
+                     --fov: 수직 시야각(기본 64도, 승강장 49도, 0도 초과 180도 미만)\n{}",
+                    capture::HELP
                 );
                 return Ok(());
             }
             _ => return Err(format!("알 수 없는 옵션 {arg}")),
         }
+    }
+    if shot.used && capture.is_none() {
+        return Err("--lens, --size, --doors 등 화면 비교 옵션은 --capture 전용입니다.".into());
     }
     if headless && capture.is_none() && frames.is_none() {
         return Err("--headless에는 --capture file.png 또는 --frames N이 필요합니다.".into());
@@ -270,6 +264,7 @@ fn run() -> Result<(), String> {
     drive.position = (drive.position + offset).clamp(0., route.length as f64);
     drive.select_camera(route, view);
     drive.look(yaw, pitch);
+    let fov = camera.fov;
     camera.apply(&mut drive, capture.is_some())?;
 
     drive.muted = mute;
@@ -312,7 +307,9 @@ fn run() -> Result<(), String> {
         );
     }
     if headless || capture.is_some() {
-        let mut renderer = render::Renderer::new(None, 1440, 810);
+        shot.apply(&mut drive, route, (yaw, pitch), fov)?;
+        let (width, height) = shot.size;
+        let mut renderer = render::Renderer::new(None, width, height);
         let count = frames.unwrap_or(1);
         for frame in 1..=count {
             // A still captures the configured instant; only frame runs tick.

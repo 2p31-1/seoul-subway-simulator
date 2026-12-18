@@ -9,10 +9,10 @@
     return vec4f(vec2f(f32((i<<1u)&2u),f32(i&2u))*2.-1.,0.,1.);
 }
 
-// Reverse infinite projection, near plane 35 mm. Opposed samples cancel
+// Reverse infinite projection, near plane in projection.z. Opposed samples cancel
 // the slope of a flat floor. Reject silhouette jumps, sky and distant city.
 fn distance_at(pixel:vec2i,limit:vec2i)->f32 {
-    return .035/max(.000001,textureLoad(depth,clamp(pixel,vec2i(0),limit),0));
+    return projection.z/max(.000001,textureLoad(depth,clamp(pixel,vec2i(0),limit),0));
 }
 fn contact(pixel:vec2i,size:vec2i)->f32 {
     let limit=size-1;
@@ -22,7 +22,7 @@ fn contact(pixel:vec2i,size:vec2i)->f32 {
     // A resolved colour can mix the foreground with distant sky. Don't
     // darken the whole pixel based on just one covered MSAA sample.
     for(var sample=1;sample<4;sample++){
-        let other=.035/max(.000001,textureLoad(depth,pixel,sample));
+        let other=projection.z/max(.000001,textureLoad(depth,pixel,sample));
         if(abs(other-z)>range){return 1.;}
     }
     let radius=clamp(f32(size.y)*.04*projection.x*range/z,1.5,12.);

@@ -96,6 +96,10 @@ fn main() {
         "scripts/seated.mjs",
         "scripts/environment.mjs",
         "scripts/guro.mjs",
+        "scripts/cameras.mjs",
+        "../../src/scene/buffer-stop.ts",
+        "../../src/train/crew-window.ts",
+        "../../src/train/fleet.ts",
         "../../src/scene/guro-junction.ts",
         "../../src/scene/guil.ts",
         "../../public/materials/kloofendal_38d_partly_cloudy_puresky.hdr",
@@ -132,6 +136,7 @@ fn main() {
         "scripts/seated.mjs",
         "scripts/environment.mjs",
         "scripts/guro.mjs",
+        "scripts/cameras.mjs",
     ] {
         let result = Command::new("node")
             .arg(script)
