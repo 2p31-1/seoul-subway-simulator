@@ -116,3 +116,25 @@ impl Clearance {
         y
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/clearance", |_, input| {
+            let e = Clearance::new(&course(input));
+            let at: Vec<Vec<f64>> = input["at"].list().iter().map(Value::nums).collect();
+            let near = |p: &Vec<f64>| {
+                let a = e.adjacent(p[0], p[1]);
+                [a.distance, a.height]
+            };
+            Value::object([
+                ("floor", at.iter().map(|p| e.floor(p[0], p[1], p[2], p[3], p[4])).collect::<Vec<_>>().into()),
+                ("adjacent", at.iter().map(near).collect::<Vec<_>>().into()),
+            ])
+        });
+    }
+}

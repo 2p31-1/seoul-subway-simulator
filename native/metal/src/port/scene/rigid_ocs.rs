@@ -268,3 +268,35 @@ pub fn rigid_ocs(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+
+    #[test]
+    fn same_as_web() {
+        let kit = Surfaces::open();
+        check("scene/rigid-ocs", |_, input| {
+            let c = &course(input);
+            let gap = |d: f64| 4.3 + 0.002 * (d % 97.);
+            let (tunnel, rigid) = (Batch::new(c, &kit, ""), Batch::new(c, &kit, ""));
+            for row in input["tunnels"].list() {
+                let [a, z] = [row[0].num(), row[1].num()];
+                tunnel_ocs(&tunnel, a, z, &gap, 5.86, &|d, x| 6. + 0.01 * x + 0.0001 * (d % 50.));
+            }
+            let mut made = vec![];
+            for row in input["sections"].list() {
+                let [a, z] = [row[0].num(), row[1].num()];
+                made.push(rigid_ocs(&rigid, a, z, &|_| 0., 5.86));
+                rigid_ocs(&rigid, a, z, &gap, 5.86);
+            }
+            Value::object([
+                ("tunnel", model(&tunnel.finish(), &kit)),
+                ("rigid", model(&rigid.finish(), &kit)),
+                ("made", made.into()),
+            ])
+        });
+    }
+}
