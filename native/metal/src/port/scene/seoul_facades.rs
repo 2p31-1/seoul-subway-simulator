@@ -1,6 +1,5 @@
 //! `src/scene/seoul-facades.ts`: the streamed blocks of Seoul, their painted
 //! facades and the trees around them.
-use super::clearance::Clearance;
 use super::geometry::{Batch, PI, Random, UNITS, WHITE, random, tint};
 use super::land::Land;
 use super::materials::LightMode;
@@ -37,6 +36,11 @@ pub struct SeoulBlock {
     pub number: f64,
     pub outline: Option<Vec<f64>>,
 }
+/// `Clearance::floor(x, z, w, l, angle)`: the roof of a railway below.
+pub type Floor<'a> = &'a dyn Fn(f64, f64, f64, f64, f64) -> f64;
+/// `traffic.park(batch, x, y, z, yaw, color, suv)`.
+pub type Park<'a> = &'a dyn Fn(&Batch, f64, f64, f64, f64, u32, bool);
+
 /// `Math.imul(a,k)^Math.imul(b,m)`
 fn mix(a: f64, k: i32, b: f64, m: i32) -> i32 {
     js::imul(js::to_int32(a), k) ^ js::imul(js::to_int32(b), m)
@@ -282,8 +286,8 @@ fn paint_bay(wall: &Pen, light: &Pen, grain: &Picture, rng: &Random, style: usiz
             if lit {
                 let glow = Gradient::linear(left, top, left, top + t);
                 glow.add_color_stop(0., color);
-                glow.add_color_stop(0.46, color.fade(0xc5));
-                glow.add_color_stop(1., color.fade(0x57));
+                glow.add_color_stop(0.46, color.alpha(197. / 255.));
+                glow.add_color_stop(1., color.alpha(87. / 255.));
                 light.set_global_alpha(brightness * (0.83 + rng.next() * 0.17));
                 light.set_fill_style(&glow);
                 light.fill_rect(left, top, s, t);
@@ -1280,7 +1284,7 @@ impl SeoulBlocks {
             b.block(Mat::RED, x + end * 16. * c, base + 252., z - end * 16. * s, 0.92, 0.9, 0.92, WHITE, 0.);
         }
     }
-    pub fn courtyard(&self, row: &SeoulBlock, land: &dyn Land, clearance: &Clearance) {
+    pub fn courtyard(&self, row: &SeoulBlock, land: &dyn Land, clearance: Floor) {
         let SeoulBlock { x, z, w: width, l: length, yaw, h: height, kind, .. } = *row;
         if kind != 1. || height < 18. || width < 21. {
             return;
@@ -1295,7 +1299,7 @@ impl SeoulBlocks {
                 let tx = x + c * (i - width * 0.5) - s * offset;
                 let tz = z + s * (i - width * 0.5) + c * offset;
                 let y = land.ground(tx, tz);
-                if !(clearance.floor(tx, tz, 8., 8., a) > y || land.on_track(tx, tz, 8., 8., a) || self.batch.on_street(tx, tz, 2.)) {
+                if !(clearance(tx, tz, 8., 8., a) > y || land.on_track(tx, tz, 8., 8., a) || self.batch.on_street(tx, tz, 2.)) {
                     let height = 5. + rng.next() * 5.;
                     tree(&self.batch, tx, y, tz, height, &rng, height, false);
                     // Underplanting is lower and set back towards the plinth.
@@ -1312,7 +1316,7 @@ impl SeoulBlocks {
     /// Ichon-ro runs immediately west of the tracks, screened by posts,
     /// steel lower panels and a row of trees behind the wall.
     /// https://map.kakao.com/link/roadview/37.524566,126.957342
-    pub fn ichon(&self, land: &dyn Land, clearance: &Clearance, roads: &Batch, parked: &Batch) {
+    pub fn ichon(&self, land: &dyn Land, clearance: Floor, roads: &Batch, parked: &Batch, park: Park) {
         let b = &self.batch;
         let rng = random(582.);
         let row = |x: f64, z: f64, u: f64, v: f64, barrier: bool| {
@@ -1325,7 +1329,7 @@ impl SeoulBlocks {
                 let t = i as f64 + 0.5;
                 let (mx, mz) = (x + step * dx * t, z + step * dz * t);
                 let base = land.ground(mx, mz);
-                if clearance.floor(mx, mz, step, 5., angle) > base || land.on_track(mx, mz, step, 5., angle) {
+                if clearance(mx, mz, step, 5., angle) > base || land.on_track(mx, mz, step, 5., angle) {
                     continue;
                 }
                 if barrier {
@@ -1371,7 +1375,7 @@ impl SeoulBlocks {
                 let (a, e) = (x + dx * d - dz * offset, z + dz * d + dx * offset);
                 let y = land.ground(a, e);
                 if !(y < 5.9 || land.water(a, e)) {
-                    let covered = clearance.floor(a, e, 12., 12., 0.) != f64::NEG_INFINITY;
+                    let covered = clearance(a, e, 12., 12., 0.) != f64::NEG_INFINITY;
                     let height = if covered { 3.2 } else { 5. + rng.next() * 8. };
                     tree(b, a, y, e, height, &rng, height * 1.2, true);
                     tree(b, a + 1., y, e + 1., 2. + rng.next() * 2., &rng, 5., true);
@@ -1396,7 +1400,7 @@ impl SeoulBlocks {
                     continue;
                 }
                 let col = [0xd6d6d1, 0x334457, 0x99968e, 0x343537, 0xc9cbcb][(rng.next() * 5.).floor() as usize];
-                land.park(parked, a, y + 0.24, e, -angle + if sign < 0. { PI } else { 0. }, col, rng.next() > 0.63);
+                park(parked, a, y + 0.24, e, -angle + if sign < 0. { PI } else { 0. }, col, rng.next() > 0.63);
             }
         }
     }
