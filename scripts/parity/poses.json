@@ -199,6 +199,10 @@
 {"id":"drone-yeoncheon-snow","route":"K1","station":"연천","offset":2800,"view":"drone","weather":"snow","tags":["drone","day","rural","weather","snow"],"note":"눈 덮인 필지"},
 {"id":"free-yeoncheon-field","route":"K1","station":"연천","offset":2800,"view":"free","spot":[30,40,6],"yaw":25,"pitch":-12,"tags":["free","day","rural"],"note":"필지 무늬와 이랑"},
 {"id":"free-dongho-water","route":"K3","station":"옥수","offset":417,"view":"free","spot":[0,60,-8],"yaw":35,"pitch":-6,"tags":["free","day","bridge"],"note":"수면 가까이에서 본 파도와 반사"},
-{"id":"free-dongho-water-night","route":"K3","station":"옥수","offset":417,"view":"free","spot":[0,60,-8],"yaw":35,"pitch":-6,"time":"22:00","tags":["free","night","bridge"],"note":"밤 수면의 도시 불빛"}
+{"id":"free-dongho-water-night","route":"K3","station":"옥수","offset":417,"view":"free","spot":[0,60,-8],"yaw":35,"pitch":-6,"time":"22:00","tags":["free","night","bridge"],"note":"밤 수면의 도시 불빛"},
+
+ {"id":"free-signal-seongsu","route":"K2","station":"성수","offset":190,"view":"free","spot":[92,-3.6,3.4],"yaw":3,"fov":40,"speed":60,"tags":["free","day","rail","signal"],"note":"303m 폐색신호기. motion.mjs --act run으로 진행·정지·주의 전환 확인"},
+ {"id":"free-signal-dongam-night","route":"K1","station":"동암","offset":490,"view":"free","spot":[125,-3.6,3.4],"yaw":3,"fov":40,"time":"22:00","speed":60,"tags":["free","night","rail","signal"],"note":"복복선의 완행·급행 신호기"},
+ {"id":"free-signal-seonbawi","route":"K4","station":"선바위","offset":460,"view":"free","spot":[118,0,4.15],"yaw":-4,"pitch":-4,"fov":45,"speed":60,"tags":["free","tunnel","rail","signal"],"note":"터널 안 신호기"}
 ]
 }
