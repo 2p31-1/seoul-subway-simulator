@@ -135,7 +135,8 @@ export async function run(lanes:Record<string,Case[]>,terms:string[]){
         host.setSize(size.width,size.height)
         const [w,h]=[maps[source].image.width,maps[source].image.height]
         packer.probeOf.set(env[source].texture,{kind:'equirect',map:{source:{data:{path:'materials/'+file[source]+'.hdr',width:w,height:h}}}})
-        const shots=[]
+        // Disposing a target before take() would put it on the removal list.
+        const shots=[],used:T.WebGLRenderTarget[]=[]
         for(const shot of c.shots){
           const camera=new T.PerspectiveCamera(shot.fov??45,size.width/size.height,.1,shot.far??2000)
           camera.position.set(...shot.eye);camera.lookAt(...shot.at)
@@ -147,9 +148,12 @@ export async function run(lanes:Record<string,Case[]>,terms:string[]){
           host.setRenderTarget(target)
           host.render(scene,camera)
           shots.push({id:shot.id,target:target.texture.id})
-          target.dispose()
+          used.push(target)
         }
-        await post(name+'.scn',host.packer.take())
+        packer.frame={exposure:1,daylight:light==='tunnel'?0:1,high:true,size:[size.width,size.height],mode:'free',light:light==='tunnel'?'night':light,
+          weather:'clear',quality:'high',elapsed:0,clock:0}
+        await post(name+'.scn',packer.take())
+        for(const target of used)target.dispose()
         done.push({name,lane,id:c.id,light,shots})
         scene.remove(lights,root)
         lights.traverse(o=>{if(o instanceof T.Light)o.dispose()})
