@@ -17,7 +17,7 @@ use super::street_finish::{street_lamp, street_materials, LampSite, StreetSigns,
 use super::street_signals::{fixtures, SignalSite};
 pub use super::street_trees::street_tree_base;
 use super::street_trees::{street_trees, Verge};
-use super::street_walkers::{street_walkers, Footing, Side, Walker};
+use super::street_walkers::{street_walkers, Side, Walker};
 use super::ttukseom::{ttukseom_barrier, ttukseom_ramp_pier};
 use crate::course::Course;
 use crate::geom::*;
@@ -157,15 +157,6 @@ impl RoadTile {
         }
     }
 }
-struct Walkable<'a>(&'a dyn Land);
-impl Footing for Walkable<'_> {
-    fn water(&self, x: f64, z: f64) -> bool {
-        self.0.water(x, z)
-    }
-    fn ground(&self, x: f64, z: f64) -> f64 {
-        self.0.ground(x, z)
-    }
-}
 struct Builder<'a> {
     land: &'a dyn Land,
     clearance: &'a Clearance,
@@ -195,8 +186,9 @@ impl Builder<'_> {
         }
         let (dx, dz, cx, cz) = ((u - x) / length, (v - z) / length, (x + u) * 0.5, (z + v) * 0.5);
         if row.is_campus() {
-            campus_surface(pavement, row, land, clearance);
-            campus_verge(grove, street, row, land, clearance);
+            let floor = |x, z, w, l, yaw| clearance.floor(x, z, w, l, yaw);
+            campus_surface(pavement, row, land, &floor);
+            campus_verge(grove, street, walkers, row, land, &floor);
             return;
         }
         let profile = grade.profile(id);
@@ -513,7 +505,8 @@ impl Builder<'_> {
                     let (lo, hi) = (stop.t - half - 0.67, stop.t + half + 0.67);
                     strip_in(street, SIDEWALK, edge + sign * 2.79, -0.19, 0.3, 0.65, 0xffffff, lo, hi);
                 }
-                shelter(street, signs, stop, &at, yaw);
+                let post = |key: &str, p: Vector3, yaw: f64, w: f64, h: f64| signs.post(street, key, p, yaw, w, h);
+                shelter(street, &post, stop, &at, yaw);
                 here.push(stop);
             }
             let occupied = |d: f64, r: f64| here.iter().any(|stop| js::abs(d - stop.t) < js::max(0.77, stop.span * 0.5) + r);
@@ -555,7 +548,7 @@ impl Builder<'_> {
                     street_trees(
                         grove,
                         land,
-                        clearance,
+                        &|x, z, w, l, yaw| clearance.floor(x, z, w, l, yaw),
                         &Verge { at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &occupied, seed: &seed },
                     );
                 }
@@ -575,7 +568,7 @@ impl Builder<'_> {
                     clear: &clear,
                 };
                 if course.line.code.starts_with('K') {
-                    street_walkers(walkers, &Walkable(land), [x, z, u], row.name.is_some(), &walk);
+                    street_walkers(walkers, land, [x, z, u], row.name.is_some(), &walk);
                 }
             }
         }
