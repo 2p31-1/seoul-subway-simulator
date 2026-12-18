@@ -6,7 +6,7 @@ use crate::js;
 use crate::lines::Stop;
 use crate::train::passenger_art::{campaign, rect};
 use crate::train::saloon_profile::saloon_profile;
-use crate::train::seated_load::{seat_density, seat_tier};
+use crate::train::seated_load::{Stock, seat_density, seat_tier};
 use std::sync::Arc;
 
 const WHITE: Ink = hex(0xf5f7ff);
@@ -163,10 +163,10 @@ fn text_in(p: &Pen, s: &str, x: f64, y: f64, size: f64, color: Ink, width: f64, 
 // onto one line in the train strip and the second-arrival column.
 fn label(p: &Pen, s: &str, x: f64, y: f64, size: f64, color: Ink, width: f64) {
     let letters: Vec<u16> = s.encode_utf16().collect();
-    let mid = js::length(s) / 2.;
+    let mid = js::length(s) as f64 / 2.;
     let mut split = 0.;
-    if js::length(s) * size > width * 2.5 {
-        for i in js::upto(1., js::length(s) - 1., 1.) {
+    if js::length(s) as f64 * size > width * 2.5 {
+        for i in js::upto(1., js::length(s) as f64 - 1., 1.) {
             if letters[i as usize] == 32 && js::abs(i - mid) < js::abs(split - mid) {
                 split = i;
             }
@@ -242,24 +242,25 @@ impl PlatformScreen {
     // denotes the platform where the display is mounted, including on a loop.
     fn location(&self, p: &Pen, d: &BoardDisplay) {
         let Self { st, stops, style, .. } = self;
+        let index = st.index as f64;
         let en = d.page % 2. == 1.;
         let count = if self.course.line.code == "K2" {
             js::min(4., stops.len() as f64 - 1.)
         } else {
-            js::min(4., st.index + 1.)
+            js::min(4., (st.index as f64) + 1.)
         };
         // Leave room for full-width labels at both ends and the centre bezel
         // on the left-hand side of the Incheon information screen.
         let step = if count == 1. { 0. } else { 484. / (count - 1.) };
-        let start = st.index - count + 1.;
-        let at = |i: f64| 562. - (st.index - i) * step;
+        let start = (st.index as f64) - count + 1.;
+        let at = |i: f64| 562. - ((st.index as f64) - i) * step;
         let rail = *style == "bokjeong";
         let bar = self.ink;
         rect(p, 8., 291., 624., 14., bar);
-        for i in js::through(start, st.index, 1.) {
+        for i in js::through(start, (st.index as f64), 1.) {
             let x = at(i);
             let s = self.station(i).unwrap();
-            let here = i == st.index;
+            let here = i == (st.index as f64);
             let color = if here { YELLOW } else { WHITE };
             if i > start {
                 text(p, "› › ›", x - step * 0.5, 297., 19., WHITE, 61.);
@@ -286,7 +287,7 @@ impl PlatformScreen {
         }
         let train = |marker: Option<f64>| {
             let Some(marker) = marker else { return };
-            if marker < start || marker > st.index {
+            if marker < start || marker > (st.index as f64) {
                 return;
             }
             let x = at(marker);
@@ -476,14 +477,14 @@ impl PlatformScreen {
             );
             text(p, &d.status, 640., 232., 75., ORANGE, 1150.);
         }
-        if let Some(marker) = d.marker.filter(|m| *m >= st.index - 2. && *m <= st.index) {
-            let x = 1090. + (marker - st.index) * 450.;
+        if let Some(marker) = d.marker.filter(|m| *m >= (st.index as f64) - 2. && *m <= (st.index as f64)) {
+            let x = 1090. + (marker - (st.index as f64)) * 450.;
             rect(p, x - 52., 276., 104., 19., if d.express { RED } else { LIME }, 8.);
         }
         matrix(p);
         rect(p, 0., 300., 1280., 60., hex(0x191a1d));
         for i in js::through(-2., 0., 1.) {
-            let stop = self.station(st.index + i);
+            let stop = self.station((st.index as f64) + i);
             if let Some(stop) = stop {
                 text(p, if en { &stop.en } else { &stop.name }, 1090. + i * 450., 333., 40., WHITE, 347.);
             }
@@ -494,7 +495,7 @@ impl PlatformScreen {
         let st = &self.st;
         let en = d.page % 2. == 1.;
         let tr = |english, ko| if en { english } else { ko };
-        let next = self.station(st.index + 1.);
+        let next = self.station((st.index as f64) + 1.);
         rect(p, 0., 0., 640., 57., hex(0xf3f5fb));
         rect(p, 148., -24., 322., 81., self.ink, 40.);
         text(p, "서울교통공사", 76., 28., 19., hex(0x144785), 128.);
@@ -820,7 +821,7 @@ impl PlatformScreen {
         rect(p, 0., 267., 640., 10., hex(0x009ad5));
         for i in js::through(-2., 2., 1.) {
             let x = 320. + 122. * i;
-            let at = self.st.index + (if out { i } else { -i });
+            let at = (self.st.index as f64) + (if out { i } else { -i });
             let Some(s) = row.get(at as usize).filter(|_| at >= 0.) else {
                 continue;
             };
@@ -909,7 +910,8 @@ impl PlatformScreen {
         if train.doors.is_empty() || d.now.is_empty() {
             return false;
         }
-        let plan = saloon_profile(train);
+        let Some(plan) = saloon_profile(train) else { return false };
+        let spec = Stock { code: &train.code, number: &train.number };
         let en = d.page % 2. == 1.;
         let tr = |english, ko| if en { english } else { ko };
         let step = 562. / train.count;
@@ -957,7 +959,7 @@ impl PlatformScreen {
         text(p, tr("Occupancy", "혼잡도"), 511., 61., 33., WHITE, 184.);
         for k in js::upto(0., train.count, 1.) {
             let car = train.count - k - 1.;
-            let tier = seat_tier(car, density, plan.count, banks, train);
+            let tier = seat_tier(car, density, plan.count, banks, spec);
             let x = 39. + step * k;
             rect(
                 p,
@@ -1004,7 +1006,7 @@ impl PlatformScreen {
         let tr = |english, ko| if en { english } else { ko };
         let load = self.style == "cityHall" && self.load(p, d);
         if !load {
-            campaign(p, js::floor(d.page / 2.) + self.st.index, 640., 308.);
+            campaign(p, js::floor(d.page / 2.) + (self.st.index as f64), 640., 308.);
         }
         rect(p, 0., 308., 640., 52., hex(0xad160e));
         let loop_ = self.course.line.code == "K2" && !en && d.dest.ends_with(" 방면");
