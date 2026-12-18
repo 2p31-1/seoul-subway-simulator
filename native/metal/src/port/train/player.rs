@@ -6,15 +6,17 @@ use super::coatings::{Canvases, has_route_monitor};
 use super::fleet::TrainSpec;
 use super::index::{Role, Train, make_train, train_spec};
 use super::metro_desk::{ROUTE_CANVAS, RouteMonitor, route_canvas};
-use super::printing::{PrintState, Prints, Repaint, RunLabels, StopLabel, printing};
+use super::printing::{PrintState, Prints, RunLabels, StopLabel, printing};
 use crate::canvas::{Bitmap, Pen};
 use crate::geom::{Matrix4, clamp};
 use crate::js;
 use crate::lines::{Line, Network};
 use crate::material::{Mat, Material, Side, Surfaces};
 use crate::model::{Draw, Model, ModelId, SceneSink};
-use crate::texture::{Image, Texture};
+use crate::seoul::{brake_blend::BrakeBlend, changeover::ChangeoverState, dispatch::CabDisplay};
+use crate::texture::{Filter, Image, Texture};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 
 /// Name of the texture the saloon cameras draw into.
 pub const SALOON_FEED: &str = "saloon-monitor";
@@ -37,6 +39,138 @@ struct RoutePainter {
     pen: Pen,
     monitor: RouteMonitor,
 }
+/// A part of a texture on its way to the renderer.
+struct Write {
+    texture: u64,
+    rect: [u32; 4],
+    pixels: Vec<u8>,
+}
+fn upload(list: Vec<Write>, sink: &mut dyn SceneSink) {
+    for w in list {
+        sink.write_texture(w.texture, w.rect, &w.pixels);
+    }
+}
+/// `PrintState` on its way to the painter.
+struct Frame {
+    numbers: PrintState<'static>,
+    next: String,
+    display: Option<CabDisplay>,
+    changeover: Option<ChangeoverState>,
+    brakes: Option<BrakeBlend>,
+    /// The player can see the route monitor.
+    desk: bool,
+}
+impl Frame {
+    fn new(s: &PrintState, desk: bool) -> Self {
+        Self {
+            numbers: PrintState { next: "", display: None, changeover: None, brakes: None, ..*s },
+            next: s.next.into(),
+            display: s.display.cloned(),
+            changeover: s.changeover.cloned(),
+            brakes: s.brakes.cloned(),
+            desk,
+        }
+    }
+    fn state(&self) -> PrintState<'_> {
+        PrintState {
+            next: &self.next,
+            display: self.display.as_ref(),
+            changeover: self.changeover.as_ref(),
+            brakes: self.brakes.as_ref(),
+            ..self.numbers
+        }
+    }
+}
+/// What the painter has not been told yet.
+#[derive(Default)]
+struct Job {
+    car: Option<f64>,
+    frame: Option<Frame>,
+}
+/// Everything on the train that is drawn while it runs.
+struct Screens {
+    /// The code of the route, such as K2S.
+    code: String,
+    prints: Prints,
+    route: Option<RoutePainter>,
+}
+impl Screens {
+    fn paint(&mut self, job: &Job) -> Vec<Write> {
+        let mut list = job.car.map_or(vec![], |car| self.prints.set_car(car));
+        let state = job.frame.as_ref().map(Frame::state);
+        if let Some(s) = &state {
+            list.extend(self.prints.update(s))
+        }
+        let rect = |x, y, b: &Bitmap| [x, y, b.width as u32, b.height as u32];
+        let mut out: Vec<_> = list
+            .into_iter()
+            .map(|r| Write { texture: r.texture.id, rect: rect(r.x, r.y, &r.bitmap), pixels: r.bitmap.pixels })
+            .collect();
+        // A slow-changing screen: nothing is drawn while its data stay.
+        if let (Some(route), Some(s)) = (&mut self.route, &state)
+            && let Some(data) = s.display.filter(|_| job.frame.as_ref().is_some_and(|f| f.desk))
+            && route.monitor.due(data, s.next)
+        {
+            route_canvas(&route.pen, &self.code, data, s.next);
+            let [w, h] = ROUTE_CANVAS.map(|n| n as usize);
+            let all = route.pen.bitmap(0, 0, w, h);
+            out.push(Write { texture: route.texture.id, rect: rect(0, 0, &all), pixels: all.pixels });
+        }
+        out
+    }
+}
+/// The screens on a thread of their own, so that a frame never waits for
+/// lettering. While it is busy only the latest state is kept.
+struct Painter {
+    jobs: Sender<Job>,
+    done: Receiver<Vec<Write>>,
+    busy: bool,
+    waiting: Job,
+}
+impl Painter {
+    fn new(mut screens: Screens) -> Self {
+        let (jobs, work) = channel::<Job>();
+        let (send, done) = channel();
+        let run = move || {
+            while let Ok(job) = work.recv() {
+                if send.send(screens.paint(&job)).is_err() {
+                    return;
+                }
+            }
+        };
+        std::thread::Builder::new().name("train-screens".into()).spawn(run).expect("could not start a thread");
+        Self { jobs, done, busy: false, waiting: Job::default() }
+    }
+    fn send(&mut self) {
+        if !self.busy && (self.waiting.car.is_some() || self.waiting.frame.is_some()) {
+            self.busy = self.jobs.send(std::mem::take(&mut self.waiting)).is_ok();
+            assert!(self.busy, "the train screens are gone");
+        }
+    }
+    /// Hand over what is finished and start on what has come since.
+    fn poll(&mut self, sink: &mut dyn SceneSink) {
+        if self.busy {
+            match self.done.try_recv() {
+                Ok(list) => {
+                    self.busy = false;
+                    upload(list, sink)
+                }
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => panic!("the train screens are gone"),
+            }
+        }
+        self.send();
+    }
+    fn settle(&mut self, sink: &mut dyn SceneSink) {
+        self.send();
+        while self.busy {
+            let list = self.done.recv().expect("the train screens are gone");
+            self.busy = false;
+            upload(list, sink);
+            self.send();
+        }
+    }
+}
 struct Feed {
     monitor: SaloonMonitor,
     material: Mat,
@@ -57,13 +191,10 @@ pub struct FeedShots {
 
 pub struct PlayerTrain {
     pub train: Train,
-    /// The code of the route, such as K2S.
-    code: String,
-    prints: Prints,
-    route: Option<RoutePainter>,
+    painter: Painter,
     feed: Option<Feed>,
     /// Drawn before the textures were handed over.
-    early: Vec<Repaint>,
+    early: Vec<Write>,
 }
 
 /// Cameras watch the saloon on the sets of lines 2 to 8, and on the newest
@@ -94,7 +225,7 @@ impl PlayerTrain {
             clock: run.clock,
         };
         let spec = train_spec(code, &run.destination, &line.stops, &labels);
-        let mut prints = printing(&spec, &run.destination, service(line, run), &line.stops, &labels, code);
+        let prints = printing(&spec, &run.destination, service(line, run), &line.stops, &labels, code);
         let route = has_route_monitor(&spec.code).then(|| {
             let [w, h] = ROUTE_CANVAS;
             let blank = Bitmap { width: w as usize, height: h as usize, pixels: vec![0; (w * h) as usize * 4] };
@@ -109,8 +240,7 @@ impl PlayerTrain {
         let feed = has_feed(&line.train, &line.code).then(|| {
             let cab = super::cab::cab_position(&spec);
             let monitor = SaloonMonitor::new(cab, spec.floor, spec.length, line.train.code != "K1");
-            let map = Texture { flip_y: false, mipmaps: false, ..Texture::new(Image::Target(SALOON_FEED)) };
-            let map = Texture { min: crate::texture::Filter::Linear, ..map };
+            let map = Texture { flip_y: false, mipmaps: false, min: Filter::Linear, ..Texture::new(Image::Target(SALOON_FEED)) };
             let screen = Material { map: Some(Arc::new(map)), tone_mapped: false, ..Material::basic() };
             let material = kit.set(&format!("Rolling stock {id} / cameras"), screen);
             kit.edit(material, false, |m| m.side = Side::Front);
@@ -118,8 +248,9 @@ impl PlayerTrain {
         });
         let mut train = make_train(kit, id, code, spec, &canvases, false);
         train.shade_all(kit);
-        let early = prints.set_car(0.);
-        Self { train, code: code.into(), prints, route, feed, early }
+        let mut screens = Screens { code: code.into(), prints, route };
+        let early = screens.paint(&Job { car: Some(0.), frame: None });
+        Self { train, painter: Painter::new(screens), feed, early }
     }
     /// Hand everything to the renderer, with the lead car open.
     pub fn show(&mut self, sink: &mut dyn SceneSink) {
@@ -160,23 +291,21 @@ impl PlayerTrain {
         self.train.prepare_saloon(index as usize);
         self.train.shade_saloon(index as usize, kit);
         self.train.set_interior_car(sink, index);
-        upload(self.prints.set_car(index), sink);
+        self.painter.waiting.car = Some(index);
+        self.painter.poll(sink);
     }
     /// Once a frame, with the numbers of the simulation as they are.
     pub fn update(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, s: &PrintState) {
         let (left, right) = (clamp(s.left, 0., 1.), clamp(s.right, 0., 1.));
         self.train.update(kit, sink, s.speed, s.notch, left, right, s.time);
         let shown = PrintState { notch: js::round(s.notch), left, right, line_speed: js::round(s.line_speed), ..*s };
-        upload(self.prints.update(&shown), sink);
-        // A slow-changing screen: nothing is drawn while its data stay.
-        if self.train.selected == Some(0)
-            && let (Some(route), Some(data)) = (&mut self.route, s.display)
-            && route.monitor.due(data, s.next)
-        {
-            route_canvas(&route.pen, &self.code, data, s.next);
-            let [w, h] = ROUTE_CANVAS.map(|n| n as usize);
-            sink.write_texture(route.texture.id, [0, 0, w as u32, h as u32], &route.pen.bitmap(0, 0, w, h).pixels);
-        }
+        self.painter.waiting.frame = Some(Frame::new(&shown, self.train.selected == Some(0)));
+        self.painter.poll(sink);
+    }
+    /// Wait until every screen shows the last `update`, for the first
+    /// picture and for captures.
+    pub fn settle(&mut self, sink: &mut dyn SceneSink) {
+        self.painter.settle(sink)
     }
     /// In the cab only. `now` in milliseconds; `low` is the low quality setting.
     pub fn feed(&mut self, now: f64, low: bool) -> Option<FeedShots> {
@@ -198,12 +327,6 @@ impl PlayerTrain {
         }
     }
 }
-fn upload(list: Vec<Repaint>, sink: &mut dyn SceneSink) {
-    for r in list {
-        sink.write_texture(r.texture.id, [r.x, r.y, r.bitmap.width as u32, r.bitmap.height as u32], &r.bitmap.pixels);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,6 +371,12 @@ mod tests {
         }
     }
 
+    impl Stage {
+        /// How often the texture of a material has been written to.
+        fn written(&self, kit: &Surfaces, key: Mat) -> usize {
+            self.written.get(&kit.material(key).map.as_ref().unwrap().id).copied().unwrap_or(0)
+        }
+    }
     fn look(player: &PlayerTrain, stage: &Stage, kit: &Surfaces) -> Value {
         // What the web sorts by, and the entry itself.
         type Entry = ((String, usize, f64, f64, bool), Value);
@@ -294,9 +423,9 @@ mod tests {
             list.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
             list.into_iter().map(|e| e.1).collect::<Vec<_>>()
         });
-        let route = player.route.as_ref().filter(|_| player.train.selected == Some(0));
+        let route = player.train.coatings.route.filter(|_| player.train.selected == Some(0));
         // The web counts the blank canvas as the first version.
-        let route = route.map_or(0, |r| 1 + stage.written.get(&r.texture.id).copied().unwrap_or(0));
+        let route = route.map_or(0, |r| 1 + stage.written(kit, r[0]));
         Value::object([("cars", cars.collect::<Vec<_>>().into()), ("route", (route as f64).into())])
     }
     fn display(v: &Value) -> Option<CabDisplay> {
@@ -349,7 +478,10 @@ mod tests {
                 player.place(&mut stage, i, *Matrix4::new().make_translation(i as f64 * 0.25, 1., i as f64 * 20.));
             }
             let mut looks = vec![look(&player, &stage, &kit)];
+            let mut drawn = vec![];
             for s in input["steps"].list() {
+                let screen = player.train.coatings.keys[3];
+                let before = stage.written(&kit, screen);
                 if let Some(car) = s["car"].some() {
                     player.open_car(&kit, &mut stage, car.num());
                 } else {
@@ -365,42 +497,57 @@ mod tests {
                         time: n("time"),
                         door_side: n("side"),
                         remaining: n("remaining"),
+                        clock: Some(n("clock")),
                         display: display.as_ref(),
                         changeover: None,
                         brakes: None,
                     };
                     player.update(&kit, &mut stage, &state);
                 }
+                player.settle(&mut stage);
                 looks.push(look(&player, &stage, &kit));
+                drawn.push(stage.written(&kit, screen) > before);
             }
             let feed = player.feed(0., false);
             assert_eq!(feed.as_ref().map(|f| f.shots.len()), player.feed.as_ref().map(|f| if f.monitor.size[0] == 336 { 4 } else { 1 }));
             assert!(player.feed(100., false).is_none());
-            let out = Value::object([("looks", looks.into()), ("feed", feed.is_some().into())]);
+            let out = Value::object([("looks", looks.into()), ("drawn", drawn.into()), ("feed", feed.is_some().into())]);
             player.dispose(&kit, &mut stage);
             assert!(stage.models.iter().all(|m| m.draws.is_empty()));
             out
         });
     }
 
+    /// Milliseconds this thread has worked. Other programs do not count.
+    fn worked() -> f64 {
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        // CLOCK_THREAD_CPUTIME_ID
+        (unsafe { clock_gettime_nsec_np(16) }) as f64 / 1e6
+    }
     /// `cargo test --release -p seoul-port player_costs -- --ignored --nocapture`
     #[test]
     #[ignore = "measures time"]
     fn player_costs() {
-        let cases = crate::oracle::web("train/player");
-        let ms = |from: std::time::Instant| from.elapsed().as_secs_f64() * 1000.;
-        for (case, value) in cases.entries() {
+        for (case, value) in crate::oracle::web("train/player").entries() {
             let input = &value["input"];
             let (course, kit, mut stage) = (course(input), Surfaces::default(), Stage::default());
+            let run = run(input, &course.line);
             let at = std::time::Instant::now();
-            let mut player = PlayerTrain::new(&kit, "player", &course.line, &run(input, &course.line));
-            let made = ms(at);
+            let mut player = PlayerTrain::new(&kit, "player", &course.line, &run);
+            let made = at.elapsed().as_secs_f64() * 1000.;
             player.show(&mut stage);
+            let spec = player.train.spec.clone();
+            let labels = RunLabels { calls: Some(run.calls.clone()), ..RunLabels::default() };
+            let at = worked();
+            let prints = printing(&spec, &run.destination, "1234", &course.line.stops, &labels, &course.line.code);
+            let printed = worked() - at;
+            let mut screens = Screens { code: course.line.code.clone(), prints, route: None };
             let shown = input["steps"].list().iter().find_map(|s| display(&s["display"]));
-            let (mut still, mut moving) = (vec![], vec![]);
-            for i in 0..120 {
-                // Every other frame shows the numbers of the one before.
-                let t = f64::from(i / 2);
+            let (mut frames, mut paints) = (vec![], vec![]);
+            for i in 0..60 {
+                let t = f64::from(i);
                 let state = PrintState {
                     speed: t,
                     notch: 3.,
@@ -410,16 +557,18 @@ mod tests {
                     display: shown.as_ref(),
                     ..PrintState::standing(&course.line.stops[1].name)
                 };
-                let at = std::time::Instant::now();
+                let at = worked();
                 player.update(&kit, &mut stage, &state);
-                if i % 2 == 0 { moving.push(ms(at)) } else { still.push(ms(at)) }
+                frames.push(worked() - at);
+                let at = worked();
+                screens.paint(&Job { car: None, frame: Some(Frame::new(&state, true)) });
+                paints.push(worked() - at);
             }
-            let middle = |v: &mut Vec<f64>| {
+            let [frame, paint] = [frames, paints].map(|mut v| {
                 v.sort_by(f64::total_cmp);
-                (v[v.len() / 2], v[v.len() - 1])
-            };
-            let ((a, b), (c, d)) = (middle(&mut moving), middle(&mut still));
-            println!("{case}: made in {made:.0} ms; update {a:.2} ms (worst {b:.2}) with new numbers, {c:.3} ({d:.3}) without");
+                format!("{:.3} (worst {:.3})", v[v.len() / 2], v[v.len() - 1])
+            });
+            println!("{case}: made in {made:.0} ms, of which prints {printed:.0}; a frame {frame} ms; painting {paint} ms");
         }
     }
 }

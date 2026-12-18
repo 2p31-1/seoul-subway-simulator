@@ -30,7 +30,7 @@ pub struct RunLabels {
     pub calls: Option<Arc<[StopLabel]>>,
     pub type_: Option<String>,
     pub low_detail: bool,
-    /// Seconds of the day, where the service has no clock of its own.
+    /// The time of `PrintState::clock` when the prints are made.
     pub clock: Option<f64>,
 }
 
@@ -1213,6 +1213,8 @@ pub struct PrintState<'a> {
     pub door_side: f64,
     /// Metres to the stop.
     pub remaining: f64,
+    /// Seconds of the day, for runs without a `display`.
+    pub clock: Option<f64>,
     pub display: Option<&'a CabDisplay>,
     pub changeover: Option<&'a ChangeoverState>,
     pub brakes: Option<&'a BrakeBlend>,
@@ -1286,7 +1288,7 @@ pub fn printing(spec: &TrainSpec, destination: &str, service: &str, stops: &[Sto
     out.atlas = Arc::new(atlas);
     if !run.low_detail {
         let next = stops.first().map_or(destination, |s| &s.name);
-        out.redraw(&PrintState::standing(next));
+        out.redraw(&PrintState { clock: run.clock, ..PrintState::standing(next) });
     }
     let mut display = Texture::canvas(out.pen.bitmap(0, 0, out.pen.width() as usize, out.pen.height() as usize));
     (display.srgb, display.anisotropy, display.min, display.mipmaps) = (true, 4., Filter::Linear, false);
@@ -1335,6 +1337,7 @@ impl PrintState<'_> {
             time: 0.,
             door_side: 0.,
             remaining: f64::INFINITY,
+            clock: None,
             display: None,
             changeover: None,
             brakes: None,
@@ -1518,7 +1521,7 @@ impl Prints {
             self.since = time;
         }
         let page = passenger_page(&spec.code, time - self.since, at_station || near);
-        let now = s.display.map(|d| d.now).or(self.run.clock);
+        let now = s.display.map(|d| d.now).or(s.clock);
         let by_minute =
             matches!(spec.code.as_str(), "K6" | "K7" | "K8" | "K9" | "Kb" | "Kg" | "Ki" | "Kl" | "Km" | "Kn" | "Ko" | "Kp");
         let end_led = gangway_led(&self.code, &spec.number);
@@ -1746,7 +1749,7 @@ mod tests {
         let sheet = atlas(&spec, destination, service, &stops, &run, code);
         let mut prints = Prints::new(spec, destination, service, &stops, &run, code);
         if !run.low_detail {
-            prints.redraw(&PrintState::standing(&stops[0].name));
+            prints.redraw(&PrintState { clock: run.clock, ..PrintState::standing(&stops[0].name) });
         }
         for step in v["steps"].as_array().unwrap() {
             if let Some(car) = step["car"].as_f64() {
@@ -1791,6 +1794,7 @@ mod tests {
                 time: num(&step["time"]),
                 door_side: num(&step["side"]),
                 remaining: num(&step["remaining"]),
+                clock: run.clock,
                 display: display.as_ref(),
                 changeover: None,
                 brakes: (step["brakes"] == true).then_some(&brakes),
