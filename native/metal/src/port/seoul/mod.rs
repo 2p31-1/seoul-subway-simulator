@@ -5,6 +5,7 @@ pub mod brake_blend;
 pub mod branches;
 pub mod calendar;
 pub mod changeover;
+pub mod city;
 pub mod cover;
 pub mod dispatch;
 pub mod drive_guide;
