@@ -46,6 +46,9 @@ final class ModeDock: PassthroughView {
 
     private var compact = false
 
+    /// The top row of buttons, for siblings that must stay below it.
+    var barView: UIView { bar }
+
     override var occupiedViews: [UIView] {
         var v: [UIView] = [bar]
         if !eyeStack.isHidden && eyeInDrawer != true { v.append(eyeStack) }
@@ -93,6 +96,9 @@ final class ModeDock: PassthroughView {
             UIStackView([traction, hud, fps, follow], axis: .horizontal, spacing: 6),
             UIStackView([map, menu, help, settings], axis: .horizontal, spacing: 6),
         ], axis: .vertical, spacing: 6)
+        // The view grid is two rows tall: equal heights would stretch every
+        // toggle row to match it.
+        grid.distribution = .fill
         drawer.isHidden = true
         drawer.accessibilityViewIsModal = false
         addSubview(drawer)

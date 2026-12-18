@@ -18,6 +18,12 @@
 | `scripts/scene-dump.mjs` | 포즈를 `.scn` 파일로 저장 |
 | `examples/scene-host.rs` | 창 없이 앱 쪽 결과를 덤프와 비교 |
 
+## 부르는 규칙
+
+- `render()`(또는 `game.tick()`)마다 `host.take()`를 한 번 부른다. 강 반사와 CCTV는 시간과 거리로 갱신을 거르므로, 여러 프레임을 한 묶음으로 합치면 반사 카메라와 물체 행렬의 시점이 어긋난다.
+- 노선이나 포즈를 새로 열면 첫 묶음이 `full:true`다. 받는 쪽은 이전 레코드를 모두 버린다. 받는 쪽만 다시 시작할 때는 `host.resync()`를 부른다. 역 반사 프로브까지 다시 찍는다. `host.snapshot()`은 시험용이고 프로브 패스가 없다.
+- 묶음의 배열 포인터는 다음 JavaScriptCore 호출까지만 유효하다. `Engine::eval_bytes`는 복사해 돌려준다.
+
 ## JIT
 
 `com.apple.security.cs.allow-jit` 권한이 없으면 JavaScriptCore는 오류 없이 인터프리터로 돈다. 시작할 때 이 권한이 실제로 있는지 확인하고 없으면 경고한다. 반복문 시간을 재는 방법은 기계가 바쁠 때 잘못 경고해서 쓰지 않는다.

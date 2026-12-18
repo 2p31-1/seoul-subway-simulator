@@ -109,11 +109,11 @@ check_sandbox() {
     container="$HOME/Library/Containers/$id"
     plutil -replace CFBundleIdentifier -string "$id" "$app/Contents/Info.plist"
     codesign --force --sign - --timestamp=none --options runtime --entitlements "$entitlements" "$app"
-    (cd / && env -u SEOUL_DATA "$app/Contents/MacOS/seoul-metal" --route K3 --station 옥수 --offset 417 \
+    (cd / && env -u SEOUL_DATA "$app/Contents/MacOS/seoul-metal" --mute --route K3 --station 옥수 --offset 417 \
         --capture "$container/Data/tmp/check.png")
     cp "$container/Data/tmp/check.png" "$out/sandbox.png"
     # A path outside the container must be refused.
-    if (cd / && env -u SEOUL_DATA "$app/Contents/MacOS/seoul-metal" --capture "$out/escape.png") >/dev/null 2>&1 ||
+    if (cd / && env -u SEOUL_DATA "$app/Contents/MacOS/seoul-metal" --mute --capture "$out/escape.png") >/dev/null 2>&1 ||
         [[ -e "$out/escape.png" ]]; then
         echo "The app is not sandboxed" >&2
         exit 1

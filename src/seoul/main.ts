@@ -14,6 +14,8 @@ import {picker} from './diagram.ts'
 import {lineOneCars} from '../train/fleet.ts'
 import {MapView} from './map.ts'
 import {installGuide,standalone} from './install.ts'
+import {enterFullscreen,leaveFullscreen} from './fullscreen.ts'
+import {touchScreen} from '../touch-hud.ts'
 
 async function init(){
   const db:Database=await (await fetch('./data/seoul.json')).json()
@@ -226,7 +228,8 @@ async function init(){
     input.oninput=filter;input.focus();filter()
   }
   function help(){
-    open('조작 방법',`<p>승객 모드는 열차가 자동으로 운행합니다. 직접 운전에서는 Space로 문을 닫고 부저가 끝나면 W로 출발하세요. X로 자동문을 켜도 노치와 역전기는 그대로 유지됩니다.</p>
+    const touch=touchScreen()?`<p><b>터치 운전</b><br>오른쪽 레버를 위로 밀면 역행, 아래로 당기면 제동입니다. 손을 떼도 노치는 유지됩니다. 레버 위쪽과 아래쪽을 짧게 누르면 한 칸씩, 길게 누르면 연속으로 움직이고 N을 누르면 타행합니다.<br>비상제동은 <b>비상</b>을 길게 누르거나 레버를 B8 아래로 끝까지 당겨 잠시 멈추면 걸립니다.<br><b>시점</b>에서 카메라와 열차 위치·시각표를, <b>운전대</b>에서 역전기·문·자동문·전조등·회생제동·승객 모드를, 오른쪽 위 <b>메뉴</b>에서 일시 정지·배속·소리·지도·정차역·설정을 엽니다.<br>문과 ATO, 전원·신호 전환 버튼은 쓸 수 있을 때 화면 아래에 나타납니다. 화면을 한 번 누르면 이름과 시각이 잠시 보이고, 드래그로 둘러보고 두 손가락으로 확대합니다. 레버 위치는 환경 설정의 왼손 배치에서 바꿉니다.</p><p><b>키보드</b></p>`:''
+    open('조작 방법',`${touch}<p>승객 모드는 열차가 자동으로 운행합니다. 직접 운전에서는 Space로 문을 닫고 부저가 끝나면 W로 출발하세요. X로 자동문을 켜도 노치와 역전기는 그대로 유지됩니다.</p>
     <p><b>운전대</b><br>W 역행 쪽　S 제동 쪽　N 즉시 중립　1 · B · / 비상제동<br>한 번 누르면 한 칸, 길게 누르면 연속으로 이동합니다. A는 중립 쪽으로 한 칸씩 이동해 N에서 멈춥니다.<br>원핸들　Q 제동 쪽　Z 역행 쪽<br>투핸들　Q 역행 감소　Z 역행 증가<br>쉼표 제동 완해　마침표 제동 증가<br>정차 후 노치를 N에 놓고 ↑·↓로 역전기를 한 단계씩 바꾸거나 [ · \\ · ] 로 전진·중립·후진을 직접 선택합니다. 정차점에서 ±1.25 m 이내에 멈춰야 문을 열 수 있습니다. 초과 시 직접 후진해 제동하세요. 후진은 5 km/h까지 가능합니다.</p>
     <p>U 전조등　O 안개등　F3 FPS 표시<br>Space 문 열기·닫기　C 운전 전환<br>2 운전실　3 객실　4 창가　5 외부　6 전방<br>7 열차 위치·시각표 (2~8호선)　F ATO 출발·해제<br>8 드론　9 자유 시점　0 비행　R 위치 초기화<br>Y 마우스 따라보기 켜기·끄기<br>←·→ 좌우 보기　Shift + ↑·↓ 위아래 보기<br>운전실 앞뒤 이동은 Page Up·Page Down 또는 Shift + 휠입니다. 드래그로 고개를 돌리고 휠·두 손가락·−/＋로 화각을 조절합니다.</p>
     <p>드론·자유 시점에서는 WASD 이동, E 상승, Q 하강, Shift 빠르게 이동<br>드론에서는 휠과 두 손가락으로 거리를 조절합니다. 드론에서 9를 누르면 그 자리에서 자유롭게 이동합니다.<br>비행 중에는 W·S 가속과 감속, A·D 선회, E·Q 상승과 강하, Shift 추진, 마우스로 조향합니다. 추진력은 다시 충전됩니다.<br>WASD 승객 모드 객실 이동<br>G 지도　L 정차역　T 배속　P 일시 정지</p>
@@ -262,6 +265,7 @@ async function init(){
       <div class="env-row">
         <label title="마우스를 움직여 시선을 돌립니다 (Y)">마우스 따라보기 · Y<input id="env-mouseLook" role="switch" type="checkbox" ${prefs.mouseLook?'checked':''}></label>
         <label>제동 보조<input id="env-assist" role="switch" type="checkbox" ${prefs.assist?'checked':''}></label>
+        ${touchScreen()?`<label>왼손 배치<input id="env-lefty" role="switch" type="checkbox" ${prefs.lefty?'checked':''}></label>`:''}
       </div><div class="env-row env-bottom">
       <button id="env-done">완료</button></div>
     </section>`)
@@ -289,8 +293,9 @@ async function init(){
       apply()
     }
     quality.onchange=()=>{prefs.quality=quality.value as Preferences['quality'];apply()}
-    for(const key of [...layers.map(([k])=>k),'assist','fps','mouseLook'] as const){
-      const toggle=$<HTMLInputElement>((key==='assist'||key==='fps'||key==='mouseLook'?'#env-':'#')+key,dialog)
+    for(const key of [...layers.map(([k])=>k),'assist','fps','mouseLook','lefty'] as const){
+      const toggle=$<HTMLInputElement>((key==='assist'||key==='fps'||key==='mouseLook'||key==='lefty'?'#env-':'#')+key,dialog)
+      if(!toggle)continue
       toggle.onchange=()=>{prefs[key]=toggle.checked;apply()}
     }
     volume.oninput=()=>{
@@ -309,10 +314,12 @@ async function init(){
     $('#loading').hidden=true;$('#resume').hidden=!game?.onMap||inGame
   }
   function back(){
+    leaveFullscreen()
     request++;game?.dispose();game=undefined;visible(false);map.select(key,index)
   }
   function resume(){if(game?.onMap){visible(true);game.fromMap()}}
   async function play(mode:Mode,k=key,i=index,d=dir,b:Booking|undefined=undefined,previous?:Simulation){
+    enterFullscreen()
     const token=++request
     const audio=game?.audioContext??(window.AudioContext?new AudioContext():undefined)
     void audio?.resume().catch(()=>{})

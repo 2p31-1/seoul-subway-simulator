@@ -3,7 +3,7 @@
 //! selector, map and help remain as screens in front of a frozen page until
 //! the web interface itself is drawn.
 use super::{Game, KeyCode, hud};
-use crate::sim::page::{Modifiers, Page, wall_clock};
+use crate::sim::page::{Modifiers, Page, Setup, wall_clock};
 use crate::{Route, scenery};
 use KeyCode::*;
 use std::{cell::Cell, path::PathBuf, rc::Rc, sync::Arc};
@@ -16,7 +16,7 @@ pub(crate) struct Link {
     anchor: Anchor,
 }
 
-fn settings() -> Option<PathBuf> {
+pub(super) fn settings() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
     Some(
         PathBuf::from(home)
@@ -29,11 +29,12 @@ impl Link {
     pub fn open(routes: &Arc<Vec<Route>>, muted: bool) -> Result<Self, String> {
         let data = crate::data_path("");
         let public = data.parent().ok_or("자료 폴더를 찾지 못했습니다.")?;
-        let page = if muted {
-            Page::silent(public)?
+        let setup = if muted {
+            Setup::new(public, None).prefer(r#"{"muted":true}"#)
         } else {
-            Page::new(public, "", settings())?
+            Setup::new(public, settings())
         };
+        let page = Page::new(setup)?;
         let anchor = Anchor::default();
         let (at, routes) = (anchor.clone(), routes.clone());
         page.set_ground(move |x, z| {

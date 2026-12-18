@@ -77,3 +77,4 @@ for src in "${art[@]}"; do
 done
 cp "$root"/public/licenses/* "$app/licenses/"
 cp "$root/LICENSE" "$app/licenses/LICENSE"
+"$ios/scripts/copy-scene.sh" "$app"

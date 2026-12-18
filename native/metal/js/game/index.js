@@ -13,6 +13,7 @@ const modifiers=bits=>({shiftKey:!!(bits&1),ctrlKey:!!(bits&2),altKey:!!(bits&4)
 const find=target=>typeof target==='number'?fromHandle(target):document.querySelector(target)
 const dialog=()=>[...document.querySelectorAll('dialog')].findLast(d=>d.open)
 
+const tunes=new Map()
 globalThis.game={
   tick,errors,drain,setVoices,spoken,pending,useWorld,prefs,notifyResized,
   get current(){return current},
@@ -39,6 +40,25 @@ globalThis.game={
     button.click()
     if(mode!=='none')this.click('#'+mode)
     return true
+  },
+  /** Sound and speech messages since the last call, as JSON. The samples
+   * of a melody are fetched separately with tune(). */
+  sounds(){
+    const list=drain()
+    for(const m of list)if(m.type==='music'){
+      tunes.set(m.id,m.channels)
+      delete m.channels
+    }
+    return JSON.stringify(list)
+  },
+  /** Left and right samples one after the other, f32. */
+  tune(id){
+    const channels=tunes.get(id)
+    tunes.delete(id)
+    if(!channels)return new ArrayBuffer(0)
+    const all=new Float32Array(channels[0].length*channels.length)
+    channels.forEach((c,i)=>all.set(c,i*c.length))
+    return all.buffer
   },
   /** Physical key by DOM code. Returns whether the page consumed it. */
   key(code,down,repeat=false,bits=0){

@@ -92,6 +92,27 @@ node scripts/parity/run.mjs --list
 
 Metal 선형표는 4m 간격이고 웹은 2m 간격이다. Metal의 절대 좌표는 32비트여서 원점에서 먼 곳의 위치 간격이 커진다. 30km 부근에서 약 2mm, 60km 부근에서 약 4mm다.
 
+## 웹 장면 묶음을 Metal로 그려 비교
+
+`--scene chrome`을 붙이면 Metal의 Rust 장면 대신, 같은 포즈에서 웹 장면 코드를 실행해 만든 [장면 묶음](scn-format.md)을 Metal 렌더러로 그린다. 형상, 카메라, 캔버스가 모두 웹에서 오므로 남는 차이는 렌더러의 것이다. `node`는 캔버스 화소 없이 빠르게 확인할 때 쓴다.
+
+```sh
+node scripts/parity/run.mjs --run scene --scene chrome @platform
+```
+
+`--scene app`은 실행 파일이 JavaScriptCore로 장면을 만들고 캔버스도 CoreGraphics로 그린다. Chrome이 그린 화소가 들어가지 않으므로 앱 경로의 실제 결과를 잰다. 실행 파일을 `native/metal/jit.entitlements`로 서명하지 않으면 매우 느리다.
+
+`빠진 그리기`가 표시되면 번역하지 못한 재질이 있다는 뜻이다. 웹 화면은 JPEG(품질 95)라 같은 화면이어도 SSIM은 0.985~0.99, ΔE는 0.7~0.9에서 멈춘다. 구도가 0.998보다 낮으면 실제 차이를 찾는다.
+
+### 움직이는 장면
+
+정지 화면은 전체 묶음 하나로 그리지만 앱은 변경분만 받는다. `motion.mjs`는 웹 장면을 몇 초 진행시키며 걸음마다 묶음을 저장하고, Metal이 누적해서 그린 화면과 같은 순간의 전체 묶음으로 그린 화면을 비교한다. 안전문, 자동 발판, 전광판, 걷는 승객이 대상이다. 전체 묶음에는 한 번만 찍는 화면(운전실 CCTV, 역 반사 프로브)이 들어가지 않는다. 운전실이 아닌 포즈를 쓰고, 지하역은 마지막 순간에 프로브를 다시 찍어 비교하므로 문짝에 비친 상이 조금 다르다.
+
+```sh
+node scripts/parity/motion.mjs /tmp/motion free-k2-sicheong-open              # 출입문을 여닫는다
+node scripts/parity/motion.mjs /tmp/motion front-k1-deokjeong --act run --seconds 14  # 5노치로 달린다
+```
+
 ## 다른 검사 도구와의 구분
 
 - [readme-web.mjs](../../scripts/seoul/readme-web.mjs)는 개발 서버에서 웹 문서용 이미지를 만든다. 크기와 시점이 장면마다 정해져 있다.

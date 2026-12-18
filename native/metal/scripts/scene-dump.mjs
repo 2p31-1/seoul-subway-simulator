@@ -31,10 +31,11 @@ const run=async(p,max=400)=>{
   // 남은 역 작업과 늦게 도착하는 타일까지 끝낸다.
   await host.open(p)
   if(host.error)throw Error(host.error)
-  let quiet=0
-  for(let i=0;i<max&&quiet<4;i++){
+  // CCTV와 전광판은 시계를 보고 갱신을 거르므로 걸음마다 시계를 옮긴다.
+  let quiet=0,now=performance.now()
+  for(let i=0;i<max&&quiet<5;i++){
     await new Promise(r=>setTimeout(r,30))
-    host.render()
+    host.render(now+=250)
     quiet=host.pending()||globalThis.hostLoading?.()?0:quiet+1
   }
   const tally=host.tally(),buffer=host.take()

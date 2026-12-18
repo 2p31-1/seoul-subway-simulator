@@ -96,6 +96,39 @@ void seoul_metal_look(SeoulMetal *engine, float dx_pt, float dy_pt);
 /* Scroll-wheel lines, positive = up (zoom in / previous item). */
 void seoul_metal_zoom(SeoulMetal *engine, float wheel_lines);
 
+/* ---- Web scene (hidden WKWebView) ------------------------------------- */
+
+/* The engine asks for scenes by calling handler with JavaScript for the
+ * scene page (native/ios/SeoulMetal/SceneWebHost.swift), on the main thread.
+ * script is valid during the call only. NULL removes the handler. Commands
+ * sent before a handler exists are delivered when it is installed. */
+typedef void (*SeoulMetalSceneHandler)(void *context, const char *script);
+void seoul_metal_scene_set_handler(SeoulMetalSceneHandler handler, void *context);
+
+/* Answer of the scene page. The bytes are copied. scene is the number which
+ * seoul.open received; 0 for answers of the page itself. Answers for a scene
+ * which has since been replaced are dropped. */
+#define SEOUL_METAL_SCENE_PROGRESS 0u /* UTF-8 text */
+#define SEOUL_METAL_SCENE_READY 1u
+#define SEOUL_METAL_SCENE_PACKET 2u /* .scn bytes */
+#define SEOUL_METAL_SCENE_ERROR 3u /* UTF-8 text */
+#define SEOUL_METAL_SCENE_LOST 4u /* WebKit's process ended */
+#define SEOUL_METAL_SCENE_STATE 5u /* JSON of the running game, before its packet */
+void seoul_metal_scene_event(uint32_t scene, uint32_t kind, const uint8_t *bytes, size_t len);
+
+/* Experimental view of a web scene in a layer of its own, beside the engine.
+ * pose_json has the fields of scripts/parity/poses.json. Install the scene
+ * handler above first. frame returns SEOUL_METAL_FRAME_*. */
+typedef struct SeoulMetalWebView SeoulMetalWebView;
+SeoulMetalWebView *seoul_metal_web_create(void *layer, uint32_t width_px, uint32_t height_px,
+                                          const char *resource_dir, const char *pose_json);
+uint32_t seoul_metal_web_frame(SeoulMetalWebView *view, uint32_t width_px, uint32_t height_px,
+                               double timestamp_s);
+/* {"status":text,"ready":bool,"packets":n,"losses":n,
+ *  "apply_ms":[median,p95,max],"render_ms":[...]} */
+size_t seoul_metal_web_status(const SeoulMetalWebView *view, char *buf, size_t cap);
+void seoul_metal_web_destroy(SeoulMetalWebView *view);
+
 /* ---- State and commands ---------------------------------------------- */
 
 /* Snapshot of the session for native UI (poll ~4 Hz). See docs in

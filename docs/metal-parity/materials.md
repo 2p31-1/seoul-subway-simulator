@@ -43,11 +43,11 @@ export const cases:Case[]=[{
 
 ## 움직임
 
-`scripts/parity/motion.mjs`는 장면을 진행시켜 변경분 묶음을 이어 그린 화면과, 같은 순간의 전체 묶음을 처음부터 그린 화면을 비교한다. 신호·차량·보행자, 도로 칸과 건물 칸의 교체, 간판 아틀라스의 다시 그리기, 주야와 날씨 전환이 들어 있다. 두 화면은 같은 실행 파일이 그리므로 화소가 같아야 한다.
+`scripts/parity/updates.mjs`는 장면을 진행시켜 변경분 묶음을 이어 그린 화면과, 같은 순간의 전체 묶음을 처음부터 그린 화면을 비교한다. 신호·차량·보행자, 도로 칸과 건물 칸의 교체, 간판 아틀라스의 다시 그리기, 주야와 날씨 전환이 들어 있다. 두 화면은 같은 실행 파일이 그리므로 화소가 같아야 한다.
 
 ```sh
-node scripts/parity/motion.mjs /tmp/motion                  # 모든 사례
-node scripts/parity/motion.mjs /tmp/motion street skyline   # 일부
+node scripts/parity/updates.mjs /tmp/updates                  # 모든 사례
+node scripts/parity/updates.mjs /tmp/updates street skyline   # 일부
 ```
 
 `prefs.time`은 새로 출발할 때만 읽으므로 사례에서는 운행 시계(`sim.environmentStart`)를 옮긴다.

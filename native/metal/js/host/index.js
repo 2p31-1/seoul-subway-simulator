@@ -67,10 +67,21 @@ host.take=()=>{
     distance:sim.target.d-sim.position,limit:sim.lineSpeed,tunnel:sim.course.tunnel(sim.position)}
   return k.take()
 }
-/** 지금 장면의 전체 묶음. 변경분을 누적한 결과를 확인하거나 받는 쪽이 처음부터 다시 시작할 때 쓴다. */
+/** 받는 쪽이 처음부터 다시 시작할 때 부른다. 새 전체 묶음을 돌려주고 이후 변경분도 이 묶음을 기준으로 한다.
+ * 한 번만 찍는 역 반사 프로브와 갱신을 거르는 강 반사·CCTV도 다시 그린다. */
+host.resync=(now=performance.now())=>{
+  const {renderer}=world,old=renderer.packer
+  renderer.packer=successor(old)
+  world.reflectionAt=-1;world.rivers.mirroredAt=-Infinity
+  if(world.saloonMonitor)Object.assign(world.saloonMonitor,{tile:0,last:-Infinity})
+  world.render(now)
+  return host.take()
+}
+const successor=old=>Object.assign(new Packer(old.renderer),{probeOf:old.probeOf,probeSerial:old.probeSerial,images:old.images,
+  imageSerial:old.imageSerial,programs:old.programs,keys:old.keys})
+/** 시험용. 본 화면만 담은 전체 묶음이며 원래의 변경분 흐름에는 영향이 없다. 프로브 패스는 들어 있지 않다. */
 host.snapshot=()=>{
-  const {renderer}=world,old=renderer.packer,fresh=new Packer(renderer)
-  Object.assign(fresh,{probeOf:old.probeOf,probeSerial:old.probeSerial,images:old.images,imageSerial:old.imageSerial,programs:old.programs,keys:old.keys})
+  const {renderer}=world,old=renderer.packer,fresh=successor(old)
   renderer.packer=fresh
   try{world.film.render(world.scene,world.camera);return host.take()}
   finally{old.imageSerial=fresh.imageSerial;renderer.packer=old}

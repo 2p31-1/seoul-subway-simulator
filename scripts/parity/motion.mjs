@@ -1,157 +1,140 @@
-// Check that incremental scene bundles draw the same picture as a complete
-// bundle of the same moment. The scene host runs in headless Chrome, moves
-// the train and changes the settings. The Metal renderer then draws one
-// sequence of updates and, from scratch, each snapshot.
-//   node scripts/parity/motion.mjs <folder> [case ...] [--port 5411] [--metal-only]
-import fs from 'node:fs'
-import http from 'node:http'
-import path from 'node:path'
-import {spawnSync} from 'node:child_process'
+// Check that the Metal renderer follows a moving scene. The web scene code runs
+// for a few seconds and sends one packet per step. At each mark the picture from
+// the accumulated packets must equal the picture from a complete snapshot.
+// A snapshot has no cab monitor picture. Choose a view outside the cab.
+//   node scripts/parity/motion.mjs <folder> <pose id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15]
+import {createReadStream,existsSync,readdirSync,readFileSync,statSync} from 'node:fs'
+import {mkdir,readFile,rm,writeFile} from 'node:fs/promises'
+import {createServer} from 'node:http'
+import {execFile} from 'node:child_process'
+import {extname,join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {parseArgs} from 'node:util'
+import {parseArgs,promisify} from 'node:util'
+import {bundle} from '../../native/metal/js/host/build.mjs'
+import {binary} from './metal.mjs'
 import {loadPoses,selectPoses} from './poses.mjs'
 import {openBrowser} from './web.mjs'
-import {bundle} from '../../native/metal/js/host/build.mjs'
-import {imageSize} from '../../native/metal/js/host/node.mjs'
 
-// pose, metres per frame, frames, frame numbers to compare, JavaScript run at a frame
-const setting=(key,value)=>`host.prefs.${key}=${JSON.stringify(value)};host.world.updateSettings()`
-// The time setting applies to a new trip only. Move the running clock instead.
-const later=hours=>`host.sim.environmentStart+=${hours*3600000}`
-const cases={
-  traffic:{pose:'city-ttukseom-walk',move:0,frames:40,check:[10,40]},
-  street:{pose:'city-ttukseom-walk',move:12,frames:60,check:[20,40,60]},
-  evening:{pose:'city-street-day',move:3,frames:40,check:[8,20,30,40],
-    at:{5:later(3.5),12:later(4.5),24:setting('weather','rain'),34:later(14)}},
-  skyline:{pose:'city-skyline-day',move:-30,frames:60,check:[30,60],at:{40:later(10)}},
-  rolling:{pose:'city-noryangjin-bus',move:25,frames:60,check:[30,60]}
-}
-const {values:opt,positionals}=parseArgs({allowPositionals:true,options:{port:{type:'string',default:'5411'},'metal-only':{type:'boolean'}}})
-const [out,...names]=positionals
-if(!out||names.some(n=>!cases[n])){console.error('motion.mjs <결과 폴더> ['+Object.keys(cases).join(' | ')+']');process.exit(2)}
-const folder=path.resolve(out),root=fileURLToPath(new URL('../../',import.meta.url)),shared=root+'public/'
-const metal=process.env.METAL_BIN||root+'native/metal/target/release/seoul-metal'
-const chosen=names.length?names:Object.keys(cases),poses=await loadPoses()
-fs.mkdirSync(folder,{recursive:true})
-
-/** Runs in the page. */
-async function record({name,pose,move,frames,check,at={}}){
-  // The browser runs out of room for blobs when several snapshots go out whole.
-  const put=async(file,buffer)=>{
-    for(let i=0;i<buffer.byteLength;i+=1<<24){
-      const part=buffer.slice(i,i+(1<<24))
-      await (await fetch('/put?'+file,{method:'POST',body:part})).arrayBuffer()
-    }
+const {values:o,positionals:[out,...ids]}=parseArgs({allowPositionals:true,options:{act:{type:'string',default:'door'},
+  seconds:{type:'string',default:'6'},marks:{type:'string',default:'4'},fps:{type:'string',default:'15'},port:{type:'string',default:'0'}}})
+if(!out||!ids.length||!['door','run'].includes(o.act)){console.error('motion.mjs <결과 폴더> <포즈 id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15]');process.exit(2)}
+const root=fileURLToPath(new URL('../../',import.meta.url)),folder=resolve(out),run=promisify(execFile)
+await mkdir(folder,{recursive:true})
+const code=join(folder,'host.js')
+await bundle(code)
+const links=[...(await readFile(join(root,'src/seoul/main.ts'),'utf8')).matchAll(/import '(@fontsource[^']+)'/g)]
+  .map(m=>`<link rel="stylesheet" href="/modules/${m[1].endsWith('.css')?m[1]:m[1]+'/index.css'}">`).join('')
+const faces=[...(await readFile(join(root,'src/seoul/style.css'),'utf8')).matchAll(/@font-face\s*\{[^}]*\}/g)].map(m=>m[0]).join('')
+const types={'.json':'application/json','.js':'text/javascript','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.css':'text/css','.woff2':'font/woff2'}
+// The packer records only the path and the size of a panorama.
+const sizes=Object.fromEntries(readdirSync(join(root,'public/materials')).filter(f=>f.endsWith('.hdr')).map(f=>{
+  const m=/-Y (\d+) \+X (\d+)/.exec(readFileSync(join(root,'public/materials',f)).toString('latin1',0,512))
+  return ['materials/'+f,[+m[2],+m[1]]]
+}))
+const server=createServer(async(q,r)=>{
+  const url=new URL(q.url,'http://localhost'),name=decodeURIComponent(url.pathname)
+  if(q.method==='POST'){
+    const parts=[];for await(const b of q)parts.push(b)
+    const save=url.search.slice(1)
+    if(!/^[\w.-]+$/.test(save)){r.writeHead(400).end();return}
+    await writeFile(join(folder,save),Buffer.concat(parts));r.writeHead(204).end();return
   }
-  const wait=ms=>new Promise(r=>setTimeout(r,ms))
+  if(name==='/'){r.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end('<!doctype html><html lang="ko"><meta charset="utf-8">'+links+'<style>'+faces+'</style><body></body>');return}
+  const file=name==='/host.js'?code:name.startsWith('/modules/')?join(root,'node_modules',name.slice(9)):join(root,'public',name)
+  if(name.includes('..')||!existsSync(file)||!statSync(file).isFile()){r.writeHead(404).end();return}
+  r.writeHead(200,{'content-type':types[extname(file)]??'application/octet-stream'});createReadStream(file).pipe(r)
+})
+server.keepAliveTimeout=0
+await new Promise(done=>server.listen(Number(o.port),'127.0.0.1',done))
+
+/** Runs in the page. Returns the names of the packets and the marks. */
+async function record({pose,act,seconds,marks,fps}){
+  const save=async(name,data)=>{const r=await fetch('/put?'+name,{method:'POST',body:new Blob([data])});if(!r.ok)throw Error('저장 실패 '+name)}
   await host.open(pose)
   if(host.error)throw Error(host.error)
-  let now=1e6
-  const settle=async()=>{
-    for(let i=0,quiet=0;i<400&&quiet<4;i++){
-      await wait(20);host.render(now)
-      quiet=host.pending()||globalThis.hostLoading?.()?0:quiet+1
-    }
+  let now=1000,quiet=0
+  for(let i=0;i<400&&quiet<4;i++){
+    await new Promise(r=>setTimeout(r,30));host.render(now+=250)
+    quiet=host.pending()||globalThis.hostLoading?.()?0:quiet+1
   }
-  // A complete bundle with every pass. host.snapshot() repeats the main one only.
-  const snapshot=()=>{
-    const {renderer}=host.world,old=renderer.packer,fresh=new old.constructor(renderer)
-    Object.assign(fresh,{probeOf:old.probeOf,probeSerial:old.probeSerial,images:old.images,imageSerial:old.imageSerial,programs:old.programs,keys:old.keys})
-    renderer.packer=fresh
-    try{reflect();host.render(now+=1000);return host.take()}
-    finally{old.imageSerial=fresh.imageSerial;renderer.packer=old}
+  const again=(w,now)=>{
+    const old=w.renderer.packer,fresh=new old.constructor(w.renderer)
+    for(const k of ['probeOf','probeSerial','images','imageSerial','programs','keys'])fresh[k]=old[k]
+    w.renderer.packer=fresh;w.reflectionAt=-1
+    w.render(now)
+    return host.take()
   }
-  // The river limits its reflection by performance.now(), not by our clock.
-  const reflect=()=>{host.world.rivers.mirroredAt=-Infinity}
-  const modes=[]
-  await settle()
-  await put(name+'.000.scn',host.take())
-  const sizes=[]
-  for(let i=1;i<=frames;i++){
-    if(at[i])(0,eval)(at[i])
-    host.sim.position+=move;host.sim.elapsed+=.1;now+=100
-    host.render(now)
-    await wait(4)
-    const id=name+'.'+String(i).padStart(3,'0')
-    // Photographs arrive late. Both bundles must see the same ones.
-    if(check.includes(i)){now+=1000;await settle();reflect();host.render(now)}
-    const update=host.take();sizes.push(update.byteLength)
-    await put(id+'.scn',update)
-    if(check.includes(i)){await put(id+'.full.scn',snapshot());modes.push(host.world.day)}
+  const packets=[],shots=[],every=Math.round(seconds*fps/marks),total=every*marks
+  const keep=async data=>{const name=pose.id+'-'+String(packets.length).padStart(3,'0')+'.scn';await save(name,data);packets.push(name)}
+  await keep(host.take())
+  const s=host.sim
+  if(act==='door')s.useDoor()
+  else{s.reverser=1;s.notch=5}
+  for(let i=1;i<=total;i++){
+    now+=1000/fps
+    await keep(host.frame(1/fps,now))
+    if(i%every)continue
+    // A station's reflection probe is drawn once, so only a scene without one
+    // can be packed again at any time. Otherwise retake the probe at the end.
+    const w=host.world,probe=!!w.scene.environment&&host.packer.probeOf.get(w.scene.environment)?.kind!=='equirect'
+    if(probe&&i<total)continue
+    const name=pose.id+'-full-'+i+'.scn'
+    await save(name,probe?again(w,now):host.snapshot())
+    shots.push({probe,at:packets.length-1,full:name,phase:s.phase,doors:s.doors,speed:s.speed,walkers:[...host.world.scene.children].filter(m=>m.name==='승강장 승객').reduce((n,m)=>n+m.count,0)})
   }
-  return {sizes,modes,errors:host.errors.map(String)}
+  return {packets,shots,errors:host.errors}
+}
+
+/** Largest channel difference of two PNGs, the share above 8/255 and a composite. */
+async function difference({a,b}){
+  const load=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src='data:image/png;base64,'+src})
+  const [A,B]=[await load(a),await load(b)],w=A.width,h=A.height
+  const pixels=i=>{const c=new OffscreenCanvas(w,h),x=c.getContext('2d');x.drawImage(i,0,0);return x.getImageData(0,0,w,h).data}
+  const p=pixels(A),q=pixels(B);let worst=0,over=0
+  for(let i=0;i<p.length;i+=4){
+    const d=Math.max(Math.abs(p[i]-q[i]),Math.abs(p[i+1]-q[i+1]),Math.abs(p[i+2]-q[i+2]))
+    worst=Math.max(worst,d);if(d>8)over++
+  }
+  const c=document.createElement('canvas');c.width=w;c.height=h/2
+  const x=c.getContext('2d');x.drawImage(A,0,0,w/2,h/2);x.drawImage(B,w/2,0,w/2,h/2)
+  return {worst,over:over/(w*h)*100,image:c.toDataURL('image/jpeg',.9).split(',')[1]}
 }
 
 const browser=await openBrowser()
-const types={'.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.woff2':'font/woff2'}
-const server=http.createServer((request,response)=>{
-  const url=new URL(request.url,'http://localhost'),name=decodeURIComponent(url.pathname)
-  if(name==='/put'){
-    const file=url.search.slice(1)
-    if(!/^[\w.-]+$/.test(file))return response.writeHead(400).end()
-    request.pipe(fs.createWriteStream(path.join(folder,file),{flags:'a'})).on('finish',()=>response.writeHead(204).end())
-    return
-  }
-  if(name==='/')return response.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end('<!doctype html><html lang="ko"><body></body></html>')
-  const file=shared+name.slice(1)
-  if(name.includes('..')||!fs.existsSync(file)||!fs.statSync(file).isFile())return response.writeHead(404).end()
-  response.writeHead(200,{'content-type':types[path.extname(name)]??'application/octet-stream'}).end(fs.readFileSync(file))
-})
-// A frame can take longer than the default of five seconds between requests.
-server.keepAliveTimeout=600000
+let failed=0
 try{
-  if(!opt['metal-only']){
-    const code=root+'.cache/motion-host.js'
-    fs.mkdirSync(path.dirname(code),{recursive:true})
-    await bundle(code)
-    await new Promise(r=>server.listen(+opt.port,'127.0.0.1',r))
-    const photographs=Object.fromEntries(fs.readdirSync(shared+'materials').filter(f=>f.endsWith('.hdr')).map(f=>['materials/'+f,imageSize(fs.readFileSync(shared+'materials/'+f))]))
-    for(const name of chosen){
-      for(const f of fs.readdirSync(folder))if(f.startsWith(name+'.')&&f.endsWith('.scn'))fs.rmSync(path.join(folder,f))
-      const [pose]=selectPoses(poses,[cases[name].pose])
-      const page=await browser.newPage({deviceScaleFactor:1,locale:'ko-KR',timezoneId:'Asia/Seoul',viewport:{width:pose.size[0],height:pose.size[1]}})
-      page.setDefaultTimeout(600000)
-      page.on('pageerror',e=>console.error('page',e.message))
-      await page.goto('http://127.0.0.1:'+opt.port+'/')
-      await page.evaluate(sizes=>{globalThis.native={size:f=>sizes[f]}},photographs)
-      await page.addScriptTag({content:fs.readFileSync(code,'utf8')})
-      const {sizes,modes,errors}=await page.evaluate(record,{...cases[name],name,pose})
-      sizes.sort((a,b)=>a-b)
-      console.log(name,'묶음 KB 중앙',Math.round(sizes[sizes.length>>1]/1e3),'최대',Math.round(sizes.at(-1)/1e3),modes.join(),errors.join(' / '))
-      await page.close()
+  for(const pose of selectPoses(await loadPoses(),ids)){
+    const page=await browser.newPage({locale:'ko-KR',timezoneId:'Asia/Seoul'})
+    page.setDefaultTimeout(600000)
+    page.on('pageerror',e=>console.error('page',e.message))
+    await page.goto('http://127.0.0.1:'+server.address().port+'/')
+    await page.evaluate(()=>document.fonts.ready)
+    await page.evaluate(sizes=>{globalThis.native={size:f=>sizes[f]}},sizes)
+    await page.addScriptTag({url:'/host.js'})
+    const {packets,shots,errors}=await page.evaluate(record,{pose,act:o.act,seconds:+o.seconds,marks:+o.marks,fps:+o.fps})
+    if(errors.length)console.error(pose.id,'장면 오류',errors.join(' / ').slice(0,300))
+    const path=name=>join(folder,name),follow=[]
+    for(const [i,p] of packets.entries()){
+      follow.push('--scene',path(p))
+      const mark=shots.find(s=>s.at===i)
+      if(mark)follow.push('--capture',path(mark.full+'.follow.png'))
     }
+    const size=pose.size.join('x')
+    const {stdout}=await run(binary,[...follow.slice(0,2),'--mute','--headless','--size',size,...follow.slice(2)],{maxBuffer:1e8})
+    const skipped=new Set(stdout.split('\n').filter(l=>l.startsWith('빠진 그리기')))
+    for(const s of skipped)console.error(pose.id,s)
+    for(const s of shots){
+      await run(binary,['--scene',path(s.full),'--mute','--headless','--size',size,'--capture',path(s.full+'.png')],{maxBuffer:1e8})
+      const read=async n=>(await readFile(path(n))).toString('base64')
+      const d=await page.evaluate(difference,{a:await read(s.full+'.png'),b:await read(s.full+'.follow.png')})
+      await writeFile(path(s.full.replace('.scn','.jpg')),Buffer.from(d.image,'base64'))
+      // Doors have moved since the first probe, so its reflections differ a little.
+      if(d.over>(s.probe?2:.1))failed++
+      console.log(`${pose.id.padEnd(26)} ${s.phase.padEnd(8)} 문 ${s.doors.toFixed(2)} ${(s.speed*3.6).toFixed(1)} km/h 승강장 승객 ${s.walkers}  최대 ${d.worst}  >8 ${d.over.toFixed(3)}%`)
+      for(const f of [s.full,s.full+'.png',s.full+'.follow.png'])await rm(path(f))
+    }
+    for(const p of packets)await rm(path(p))
+    await page.close()
   }
-  const compare=await (await browser.newContext()).newPage()
-  for(const name of chosen){
-    const all=fs.readdirSync(folder).filter(f=>f.startsWith(name+'.')&&f.endsWith('.scn')).sort(),png=f=>path.join(folder,f.replace(/scn$/,'png'))
-    const updates=all.filter(f=>!f.endsWith('.full.scn')),full=all.filter(f=>f.endsWith('.full.scn'))
-    const args=[]
-    for(const f of [...updates,...full]){
-      args.push('--scene',path.join(folder,f))
-      if(full.includes(f)||full.includes(f.replace('.scn','.full.scn')))args.push('--capture',png(f))
-    }
-    const run=spawnSync(metal,args,{encoding:'utf8',maxBuffer:1e8})
-    if(run.status!==0){console.error(name,'Metal 실행 실패',run.stderr.slice(-600));process.exitCode=1;continue}
-    const bad=(run.stdout+run.stderr).split('\n').filter(l=>/빠진|웹 장면/.test(l))
-    if(bad.length){process.exitCode=1;console.log(name,[...new Set(bad)].join(' / '))}
-    for(const f of full){
-      const a=png(f.replace('.full','')),b=png(f)
-      const r=await compare.evaluate(async files=>{
-        const [p,q]=await Promise.all(files.map(async s=>{
-          const i=new Image();i.src='data:image/png;base64,'+s;await i.decode()
-          const c=new OffscreenCanvas(i.width,i.height),x=c.getContext('2d');x.drawImage(i,0,0)
-          return x.getImageData(0,0,i.width,i.height).data
-        }))
-        let some=0,worst=0
-        for(let i=0;i<p.length;i+=4){
-          const d=Math.max(Math.abs(p[i]-q[i]),Math.abs(p[i+1]-q[i+1]),Math.abs(p[i+2]-q[i+2]))
-          if(d>2)some++
-          if(d>worst)worst=d
-        }
-        return {some:some/p.length*400,worst}
-      },[a,b].map(f=>fs.readFileSync(f).toString('base64')))
-      if(r.some>.01)process.exitCode=1
-      console.log(f.replace('.full.scn','').padEnd(16),`다른 화소 ${r.some.toFixed(3)}%  최대 ${r.worst}`)
-    }
-  }
-}finally{await browser.close();server.close()}
+}finally{await browser.close();server.close();await rm(code,{force:true})}
+process.exitCode=failed?1:0

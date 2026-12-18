@@ -93,14 +93,14 @@ impl Drive {
 mod tests {
     use super::*;
     use crate::sim::page::{
-        Page,
+        Page, Setup,
         tests::{large_stack, public},
     };
 
     #[test]
     fn every_service_departs_at_the_native_station() {
         large_stack(|| {
-            let mut page = Page::new(&public(), "", None).unwrap();
+            let mut page = Page::new(Setup::new(&public(), None)).unwrap();
             for r in Route::catalog() {
                 // Both directions of one service, from the first station.
                 let i = r.stops.iter().position(|s| s.serve).unwrap();
@@ -134,7 +134,7 @@ mod tests {
     fn the_circle_line_keeps_native_chainage_from_any_station() {
         large_stack(|| {
             let routes = Route::catalog();
-            let mut page = Page::new(&public(), "", None).unwrap();
+            let mut page = Page::new(Setup::new(&public(), None)).unwrap();
             for dir in [1, -1] {
                 let r = routes
                     .iter()
