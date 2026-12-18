@@ -208,7 +208,8 @@ let hi = js::min(c.length - 1., js::max(ends[0], ends[1]));
 let probe = |side: f64| {
     sample(lo, hi, 83., |d| {
         let m = gyeongui_margin(&c, d, side);
-        let m: Value = m.map_or(Value::Null, |m| vec![m.leg.into(), m.kind.into(), m.start.into(), m.length.into(), m.shore.into()].into());
+        let m = m.map(|m| -> Vec<Value> { vec![m.leg.into(), m.kind.into(), m.start.into(), m.length.into(), m.shore.into()] });
+let m: Value = m.into();
         vec![outer_rail(&c, d, side).into(), m].into()
     })
 };

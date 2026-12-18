@@ -503,7 +503,8 @@ impl Builder<'_> {
                     let (lo, hi) = (stop.t - half - 0.67, stop.t + half + 0.67);
                     strip_in(street, SIDEWALK, edge + sign * 2.79, -0.19, 0.3, 0.65, 0xffffff, lo, hi);
                 }
-                shelter(street, signs, stop, &at, yaw);
+                let post = |key: &str, p: Vector3, yaw: f64, w: f64, h: f64| signs.post(street, key, p, yaw, w, h);
+                shelter(street, &post, stop, &at, yaw);
                 here.push(stop);
             }
             let occupied = |d: f64, r: f64| here.iter().any(|stop| js::abs(d - stop.t) < js::max(0.77, stop.span * 0.5) + r);
