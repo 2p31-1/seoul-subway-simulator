@@ -2,13 +2,12 @@
 use super::bus_routes::{nearby_bus_stops, BusStop};
 use super::bus_shelter::{bus_berth, shelter, Berth};
 use super::campus::{campus_surface, campus_verge};
-use super::clearance::Clearance;
 use super::geometry::{random, Batch};
 use super::han_crossings::{dongho_pier, far_bridge_deck};
 use super::oksu_park::{oksu_pier, oksu_ramps};
 use super::road_features::{road_features, Control};
 pub use super::road_grade::han_overpass;
-use super::road_grade::{Grade, RoadGrade};
+use super::road_grade::{Clear, Grade, RoadGrade};
 use super::road_junction::{marking_range, Range};
 use super::road_network::{Cell, Road, RoadId, RoadNetwork};
 use super::road_traffic::{lanes, RoadSpan, TrafficLane};
@@ -16,7 +15,7 @@ use super::seoul_land::Land;
 use super::street_finish::{street_lamp, street_materials, LampSite, StreetSigns, Streets, ASPHALT, MARKING, PAINTED, SIDEWALK};
 use super::street_signals::{fixtures, SignalSite};
 pub use super::street_trees::street_tree_base;
-use super::street_trees::{street_trees, Verge};
+use super::street_trees::{street_trees, Floor, Verge};
 use super::street_walkers::{street_walkers, Side, Walker};
 use super::ttukseom::{ttukseom_barrier, ttukseom_ramp_pier};
 use crate::course::Course;
@@ -106,7 +105,7 @@ pub struct StreetSource {
     pub course: Arc<Course>,
     pub kit: Arc<Surfaces>,
     pub land: Arc<dyn Land>,
-    pub clearance: Arc<Clearance>,
+    pub clearance: Arc<Clear>,
     pub grade: Arc<RoadGrade>,
 }
 /// The streets of one 250 m cell.
@@ -128,7 +127,7 @@ impl RoadTile {
         let stops = road_stops(roads, cell);
         let mut tile = Builder {
             land: &**land,
-            clearance,
+            floor: &**clearance,
             grade,
             streets,
             grove,
@@ -159,7 +158,7 @@ impl RoadTile {
 }
 struct Builder<'a> {
     land: &'a dyn Land,
-    clearance: &'a Clearance,
+    floor: &'a Floor<'a>,
     grade: &'a RoadGrade,
     streets: &'a Streets,
     grove: &'a Batch,
@@ -173,8 +172,8 @@ struct Builder<'a> {
 }
 impl Builder<'_> {
     fn segment(&mut self, id: RoadId, stops: &[Berth]) {
-        let Self { land, clearance, grade, streets, grove, pavement, street, signs, traffic, walkers, placed } = self;
-        let (land, clearance, grade, grove) = (*land, *clearance, *grade, *grove);
+        let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed } = self;
+        let (land, floor, grade, grove) = (*land, *floor, *grade, *grove);
         let course = &*grade.course;
         let row = &grade.roads[id];
         // See scripts/seoul/roads.py. `lift` holds optional approach/deck
@@ -186,9 +185,8 @@ impl Builder<'_> {
         }
         let (dx, dz, cx, cz) = ((u - x) / length, (v - z) / length, (x + u) * 0.5, (z + v) * 0.5);
         if row.is_campus() {
-            let floor = |x, z, w, l, yaw| clearance.floor(x, z, w, l, yaw);
-            campus_surface(pavement, row, land, &floor);
-            campus_verge(grove, street, walkers, row, land, &floor);
+            campus_surface(pavement, row, land, floor);
+            campus_verge(grove, street, walkers, row, land, floor);
             return;
         }
         let profile = grade.profile(id);
@@ -287,7 +285,7 @@ impl Builder<'_> {
                 if p.x > -6460. && p.x < -6225. && p.z > 5640. && p.z < 5690. && course.line.code.starts_with("K1") {
                     continue;
                 }
-                if clearance.floor(p.x, p.z, width, 5., -yaw) != f64::NEG_INFINITY {
+                if floor(p.x, p.z, width, 5., -yaw) != f64::NEG_INFINITY {
                     continue;
                 }
                 let foot = js::min(p.y - 3., land.ground(p.x, p.z) - 1.);
@@ -548,7 +546,7 @@ impl Builder<'_> {
                     street_trees(
                         grove,
                         land,
-                        &|x, z, w, l, yaw| clearance.floor(x, z, w, l, yaw),
+                        floor,
                         &Verge { at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &occupied, seed: &seed },
                     );
                 }
@@ -701,7 +699,7 @@ mod tests {
             }
             let course = course(input);
             let kit = Surfaces::open();
-            let clearance = Arc::new(Clearance::sampled(|x, z, _, _, _| floor(x, z)));
+            let clearance = Arc::new(|x: f64, z: f64, _: f64, _: f64, _: f64| floor(x, z)) as Arc<Clear>;
             let land: Arc<dyn Land> = Arc::new(Ground);
             let ground = Arc::new(|x, z| Ground.ground(x, z));
             let grade = Arc::new(RoadGrade::new(course.clone(), ground, clearance.clone(), roads.clone()));

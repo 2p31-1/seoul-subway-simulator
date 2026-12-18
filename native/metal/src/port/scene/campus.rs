@@ -418,7 +418,21 @@ mod tests {
             14. + js::floor(x / 64.) % 7. * 0.83 + js::floor(z / 96.) % 5. * 1.17 + 0.001 * (x % 64.)
         }
     }
-    impl Land for Ground {}
+    /// `land` of roads.mjs, with the sites of the `verge` case.
+    impl Land for Ground {
+        fn water(&self, x: f64, z: f64) -> bool {
+            js::floor(x / 32.) % 11. == 0. && js::floor(z / 32.) % 7. == 0.
+        }
+        fn on_track(&self, x: f64, _: f64, w: f64, _: f64, _: f64) -> bool {
+            js::floor((x + w) / 90.) % 13. == 3.
+        }
+        fn planting_clear(&self, x: f64, _: f64, w: f64) -> bool {
+            js::floor((x - w) / 45.) % 4. != 1.
+        }
+        fn rail_pier_clear(&self, x: f64, _: f64, _: f64, paths: bool) -> bool {
+            js::floor((x + if paths { 9. } else { 0. }) / 60.) % 6. != 2.
+        }
+    }
     fn floor(x: f64, z: f64, _: f64, _: f64, _: f64) -> f64 {
         if js::floor(x / 170.) % 5. == 1. {
             16. + js::floor(z / 210.) % 4. * 3.1
@@ -451,6 +465,19 @@ mod tests {
                 return Value::List(changed.iter().map(cell).collect());
             }
             let kit = Surfaces::open();
+            if case == "verge" {
+                for name in ["Seoul foliage", "Street LEDs", "Street lighting"] {
+                    kit.set(name, Material::standard());
+                }
+                let c = course(input);
+                let (grove, street) = (Batch::new(&c, &kit, ""), Batch::new(&c, &kit, ""));
+                let links = changed.iter().flat_map(|c| roads.cell(*c)).filter(|id| roads[*id].is_campus());
+                for id in links.step_by(5) {
+                    campus_verge(&grove, &street, &mut vec![], &roads[id], &Ground, &floor);
+                }
+                let draws = [("grove", grove), ("street", street)].map(|(name, b)| (name, model(&b.finish(), &kit)));
+                return Value::object(draws);
+            }
             for name in ["Street paving", "Sidewalk pavers"] {
                 kit.set(name, Material::standard());
             }
