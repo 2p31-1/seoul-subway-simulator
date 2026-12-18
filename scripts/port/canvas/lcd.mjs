@@ -5,8 +5,8 @@ import {random} from '../../../src/scene/geometry.ts'
 
 const services=['','일반','급행','특급','서울 급행','직통','일반·급행선'],vehicles=['','2045','214','519','245','UL07']
 export default async({draw,give})=>{
-  const net=await network(),lines={}
-  for(const [code,l] of Object.entries(net))lines[code]={color:l.color,stops:l.stops.map(({name,en,code,d,transfers})=>({name,en,code,d,transfers}))}
+  const net=await network(),lines=[]
+  for(const [code,l] of Object.entries(net))lines.push({code,color:l.color,stops:l.stops.map(({name,en,code,d,transfers})=>({name,en,code,d,transfers}))})
   give('network',lines)
   const rng=random(20261219),pick=n=>Math.floor(rng()*n),one=list=>list[pick(list.length)]
   for(let i=0;i<8;i++)draw('campaign.'+i,640,360,(p,w,h)=>campaign(p,i,w,h),{variant:i})

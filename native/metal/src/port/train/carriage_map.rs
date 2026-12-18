@@ -992,6 +992,7 @@ pub fn system_map(p: &Pen, code: &str, stops: &[StopLabel], network: Option<&Net
             print(p, family, name, cx, cy, size, INK, w, 650.);
             p.stroke_text(name, cx, cy, w);
             print(p, family, name, cx, cy, size, INK, w, 650.);
+            break;
         }
     }
     groups.sort();
@@ -1042,5 +1043,23 @@ pub fn system_map(p: &Pen, code: &str, stops: &[StopLabel], network: Option<&Net
         print(p, family, seoul_label(k).short, 544., y, 6., css("#fff"), 8., 650.);
         p.set_text_align(Align::Left);
         print(p, family, seoul_label(k).name, 562., y, 7.6, INK, 71., 650.);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::train::lcd::cases::{calls, network, text};
+
+    #[test]
+    fn maps_equal_the_web() {
+        let web = seoul_canvas::trace::Web::run("maps");
+        let net = network(&web.values["network"]);
+        web.check_all("strip.", |p, _, _, v| {
+            strip_map(p, text(&v["code"]), &calls(&net, v), (v["network"] == true).then_some(&net));
+        });
+        web.check_all("system.", |p, _, _, v| {
+            system_map(p, text(&v["code"]), &calls(&net, v), (v["network"] == true).then_some(&net), v["wide"] == true);
+        });
     }
 }

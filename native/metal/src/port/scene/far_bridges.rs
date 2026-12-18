@@ -5,7 +5,7 @@ use super::han_crossings::{HAN_SPANS, HanSpan, deck_level, deck_offset};
 use super::materials::LightMode;
 use crate::course::Course;
 use crate::js;
-use crate::geom::{BoxGeometry, Color, Geometry, Matrix4, Quaternion, Vector3, v3};
+use crate::geom::{BoxGeometry, Color, Euler, Geometry, Matrix4, Quaternion, Vector3, v3};
 use crate::material::{Mat, Material, Program, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
 use std::sync::{Arc, LazyLock};
@@ -559,8 +559,9 @@ impl Silhouette {
     /// also shows in the mirror of the river.
     pub fn model(&self, span: &HanSpan) -> Model {
         let mut model = Model::default();
-        let mut local = *Matrix4::new().make_rotation_y(-js::atan2(span.dz, span.dx));
-        local.set_position(span.a[0], 0., span.a[1]);
+        // Through a quaternion, as three.js does: it differs in the last bit.
+        let turn = *Quaternion::default().set_from_euler(Euler::new(0., -js::atan2(span.dz, span.dx), 0.));
+        let local = *Matrix4::new().compose(v3(span.a[0], 0., span.a[1]), turn, v3(1., 1., 1.));
         let node = model.node(0, local);
         let mut draw = Draw::instanced(&SHAPE, SILHOUETTE, self.instances.clone());
         draw.node = node;

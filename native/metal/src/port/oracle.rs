@@ -570,6 +570,7 @@ pub fn track(v: &Value) -> Track {
     let triples = |k: &str| v[k].list().iter().map(|p| [p[0].num(), p[1].num(), p[2].num()]).collect();
     let pair = |p: &Value| [p[0].num(), p[1].num()];
     Track {
+        seongsu: None,
         sections: v["sections"].some().map(|l| {
             l.list().iter().map(|s| RunningSection { metres: s["metres"].num(), single: s["single"].some().map(pair) }).collect()
         }),
@@ -581,7 +582,6 @@ pub fn track(v: &Value) -> Track {
             road: h["road"].text().into(),
         }),
         service: None,
-        seongsu: None,
         opposite: f(&v["opposite"]),
         change_at: f(&v["changeAt"]),
         path: triples("path"),
@@ -610,7 +610,6 @@ pub fn track(v: &Value) -> Track {
         zones: triples("zones"),
         profile: triples("profile"),
         water: v["water"].some().map(|l| l.list().iter().map(pair).collect()),
-        seongsu: None,
     }
 }
 /// The course of `trip(..).input` in scripts/port/fixture.mjs.

@@ -1532,14 +1532,15 @@ pub(super) mod cases {
     pub fn stop(v: &Value) -> StopLabel {
         let links = v["transfers"].as_array().map(|list| list.iter().map(|t| text(t).into()).collect());
         let word = |k: &str| text(&v[k]).to_owned();
-        StopLabel { name: word("name"), en: word("en"), code: word("code"), d: v["d"].as_f64().unwrap_or(0.), transfers: links, ..StopLabel::default() }
+        let coord = |k: &str| v[k].as_f64().unwrap_or(0.);
+        StopLabel { name: word("name"), en: word("en"), code: word("code"), d: coord("d"), x: coord("x"), y: coord("y"), transfers: links, ..StopLabel::default() }
     }
     pub fn network(v: &Value) -> Network {
-        let line = |(code, l): (&String, &Value)| {
+        let line = |l: &Value| {
             let stops = l["stops"].as_array().unwrap().iter().map(stop).collect();
-            Arc::new(Line { code: code.clone(), color: text(&l["color"]).into(), stops, ..Line::default() })
+            Arc::new(Line { code: text(&l["code"]).into(), color: text(&l["color"]).into(), stops, ..Line::default() })
         };
-        v.as_object().unwrap().iter().map(line).collect()
+        v.as_array().unwrap().iter().map(line).collect()
     }
     /// The calls `from..to` of a line, in the order of travel.
     pub fn calls(net: &Network, v: &Value) -> Vec<StopLabel> {
