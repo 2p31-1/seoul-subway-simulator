@@ -458,10 +458,16 @@ fn chrome_math() -> PathBuf {
         // A folder of its own: the build that runs this test may hold the other.
         let exe = std::env::current_exe().unwrap();
         let target = exe.ancestors().nth(3).unwrap().join("oracle-math");
-        // A cargo from elsewhere may come first in PATH, but only the one of
-        // rustup has the standard library for WebAssembly.
-        let status = Command::new("rustup")
-            .args(["run", "stable", "cargo", "build", "-q", "-p", "seoul-math", "--release", "--target", "wasm32-unknown-unknown", "--target-dir"])
+        // Cargo and rustc from elsewhere may come first in PATH, but only those
+        // of rustup have the standard library for WebAssembly.
+        let tool = |name: &str| {
+            let out = Command::new("rustup").args(["which", "--toolchain", "stable", name]).output().unwrap();
+            assert!(out.status.success(), "rustup has no {name}");
+            String::from_utf8(out.stdout).unwrap().trim().to_string()
+        };
+        let status = Command::new(tool("cargo"))
+            .env("RUSTC", tool("rustc"))
+            .args(["build", "-q", "-p", "seoul-math", "--release", "--target", "wasm32-unknown-unknown", "--target-dir"])
             .arg(&target)
             .current_dir(root().join("native/metal"))
             .status()
