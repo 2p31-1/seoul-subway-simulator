@@ -1,5 +1,5 @@
 //! `MathUtils`, `Box3`, `Sphere` and `Plane`.
-use super::{BufferAttribute, Matrix4, Object3D, Vector3, v3};
+use super::{Matrix4, Vector3, v3};
 use crate::js;
 
 pub const DEG2RAD: f64 = js::PI / 180.;
@@ -60,13 +60,6 @@ impl Box3 {
     pub fn is_empty(&self) -> bool {
         self.max.x < self.min.x || self.max.y < self.min.y || self.max.z < self.min.z
     }
-    pub fn set_from_buffer_attribute(&mut self, a: &BufferAttribute) -> &mut Self {
-        self.make_empty();
-        for i in 0..a.count() {
-            self.expand_by_point(a.get_xyz(i));
-        }
-        self
-    }
     pub fn set_from_points(&mut self, points: &[Vector3]) -> &mut Self {
         self.make_empty();
         for p in points {
@@ -78,21 +71,6 @@ impl Box3 {
         let half = *size.clone().multiply_scalar(0.5);
         self.min = *center.clone().sub(half);
         self.max = *center.clone().add(half);
-        self
-    }
-    pub fn set_from_object(&mut self, object: &Object3D) -> &mut Self {
-        self.make_empty();
-        self.expand_by_object(object)
-    }
-    pub fn expand_by_object(&mut self, object: &Object3D) -> &mut Self {
-        object.update_world_matrix(false, false);
-        if let Some(b) = object.bounding_box() {
-            let b = *b.clone().apply_matrix4(object.matrix_world.get());
-            self.union(b);
-        }
-        for child in object.children().iter() {
-            self.expand_by_object(child);
-        }
         self
     }
     pub fn get_center(&self) -> Vector3 {
