@@ -105,6 +105,7 @@ fn main() {
     scene_host(Path::new(&env::var_os("OUT_DIR").unwrap()));
     materials(Path::new(&env::var_os("OUT_DIR").unwrap()));
     for path in [
+        "js/game",
         "scripts/routes.mjs",
         "scripts/announcement.mjs",
         "scripts/hanyang.mjs",
@@ -145,6 +146,7 @@ fn main() {
         println!("cargo:rerun-if-changed={path}");
     }
     for script in [
+        "js/game/build.mjs",
         "scripts/routes.mjs",
         "scripts/announcement.mjs",
         "scripts/hanyang.mjs",
