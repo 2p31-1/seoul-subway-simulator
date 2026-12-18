@@ -281,6 +281,8 @@ native/metal/target/release/seoul-metal --headless --frames 120
 
 `--time 07:45`는 시작 시각을 지정합니다. `--night`는 22:00으로 시작합니다. `--ato`는 지원 역에서 자동운전을 시작합니다. `--speed`는 초기 속도(km/h), `--notch`는 초기 노치(-9~5), `--seconds`는 렌더링 전 물리 연산 시간입니다. `--mute`는 소리를 끕니다. `--capture`는 1440×810 PNG를 저장하고 `--frames 120`은 실제 창에서 120프레임 후 종료합니다. 두 검사 모두 무음입니다.
 
+웹판과 같은 카메라로 비교할 때는 [화면 비교 도구](../../docs/metal-parity/harness.md)를 사용합니다. 시점·렌즈·화면 크기·날씨·문 상태를 지정하는 `--lens`, `--camera web`, `--size`, `--doors` 등의 인자도 이 문서에 있습니다. 현재 날씨 인자는 미지원으로 기록만 하고 화면에 반영하지 않습니다.
+
 두 README에 쓰는 Metal 이미지를 **저장소에서 교체**하려면 Python 3와 ImageMagick 7을 설치하고 `./native/metal/scripts/refresh-readme.sh`를 실행합니다. [갱신 스크립트](scripts/refresh-readme.sh)가 출시 빌드와 검사를 거쳐 같은 카메라와 시각으로 화면을 만듭니다. 이미지 파일을 바꾸지 않고 검사하려면 아래 명령을 사용하세요.
 
 ### 주행과 장면 검사
