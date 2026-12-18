@@ -126,6 +126,7 @@ fn run() -> Result<(), String> {
     let mut station = None;
     let mut capture = None;
     let mut headless = false;
+    let mut scene = None;
     let mut camera = CaptureCamera::default();
     let mut frames = None;
     let mut map = false;
@@ -170,6 +171,12 @@ fn run() -> Result<(), String> {
             }
             "--station" => station = Some(value()?),
             "--headless" => headless = true,
+            "--scene" => scene = Some(PathBuf::from(value()?)),
+            "--scene-targets" => {
+                let folder = PathBuf::from(value()?);
+                let files: Vec<_> = args.map(PathBuf::from).collect();
+                return render::web::targets(&folder, &files);
+            }
             "--capture" => capture = Some(PathBuf::from(value()?)),
             "--eye" => camera.eye = Some(parse_point(&arg, &value()?)?),
             "--look-at" => camera.target = Some(parse_point(&arg, &value()?)?),
@@ -227,6 +234,8 @@ fn run() -> Result<(), String> {
                      --headless: 창·소리 없이 실행 (--capture file.png 또는 --frames N 필요)\n\
                      --capture file.png: 창 없이 1440×810 PNG 저장 (--headless 생략 가능)\n\
                      --frames N: 기본은 실제 창. --headless에서는 매 프레임 1/60초 진행하며 --capture 지정 시 마지막 프레임만 저장\n\
+                     --scene file.scn: 웹 장면 묶음을 창 없이 그림 (--capture, --frames N으로 저장과 시간 측정)\n\
+                     --scene-targets 폴더 file.scn...: 묶음의 렌더 타깃을 선형 f16으로 저장\n\
                      --map: 열차 위치 지도 (--menu와 함께 사용하면 노선 전체 표시)\n\
                      --sampled-traction on|off: 구동음 샘플 사용(기본 on, 운전 중 T로 전환). 미지원 계통은 합성음만 사용\n\
                      --eye / --look-at: 월드 좌표(m, +Y 위쪽), --view / --yaw / --pitch 대신 사용\n\
@@ -237,6 +246,9 @@ fn run() -> Result<(), String> {
             }
             _ => return Err(format!("알 수 없는 옵션 {arg}")),
         }
+    }
+    if let Some(scene) = scene {
+        return render::web::capture(&scene, capture.as_deref(), None, frames.unwrap_or(1));
     }
     if shot.used && capture.is_none() {
         return Err("--lens, --size, --doors 등 화면 비교 옵션은 --capture 전용입니다.".into());

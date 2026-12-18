@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 type Tokens = Vec<String>;
 
+const POINT: &str = "web_PointCoord";
+
 fn word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
@@ -673,7 +675,8 @@ pub fn group(name: &str) -> Group {
         | "pointLights" | "hemisphereLights" | "directionalLightShadows" | "spotLightShadows"
         | "directionalShadowMatrix" | "spotLightMatrix" | "directionalShadowMap"
         | "spotShadowMap" | "directionalShadowMap_0" | "spotShadowMap_0" | "fogColor"
-        | "fogDensity" | "dfgLUT" | "envMap" | "envMapRotation" | "envMapIntensity" | "toneMappingExposure" => Group::Frame,
+        | "fogDensity" | "dfgLUT" | "envMap" | "envMapRotation" | "envMapIntensity" | "toneMappingExposure"
+        | "web_viewport" => Group::Frame,
         _ => Group::Material,
     }
 }
@@ -730,6 +733,8 @@ pub struct Attribute {
 
 #[derive(Clone, Debug)]
 pub struct Program {
+    /// 점을 사각형으로 펼친다. 정점 여섯 개를 점 개수만큼 인스턴스로 그려야 한다.
+    pub points: bool,
     pub vertex: String,
     pub fragment: String,
     pub attributes: Vec<Attribute>,
@@ -890,6 +895,11 @@ fn emit(
             }
         }
     }
+    // wgpu에는 점의 크기가 없다. 점마다 삼각형 둘을 그리고 속성은 점 단위로 읽는다.
+    let points = varyings.iter().any(|(v, ..)| v.name == POINT);
+    if points && vertex {
+        out += "float gl_PointSize;\n";
+    }
     let way = if vertex { "out" } else { "in" };
     for (v, flat, location) in varyings {
         let flat = if *flat { "flat " } else { "" };
@@ -943,6 +953,8 @@ fn emit(
                 out.push(t.clone());
             } else if let Some(combined) = kinds.get(t) {
                 out.push(format!("{combined}({t}, {t}_smp)"));
+            } else if t == "gl_PointCoord" {
+                out.push(POINT.into());
             } else if booleans.contains(t.as_str()) {
                 out.push(format!("({t} != 0)"));
             } else if floats.contains(t.as_str()) && body.get(i + 1).is_some_and(|x| x == "[") {
@@ -1027,6 +1039,14 @@ fn emit(
     if vertex {
         out += "  web_main();\n";
         spread(&mut out)?;
+        if points {
+            out += &format!(
+                "  int k = int(gl_VertexIndex);
+  vec2 corner = vec2(k == 1 || k == 2 || k == 4 ? 1.0 : 0.0, k == 2 || k == 4 || k == 5 ? 1.0 : 0.0);
+  {POINT} = vec2(corner.x, 1.0 - corner.y);
+  gl_Position.xy += (corner * 2.0 - 1.0) * gl_PointSize / web_viewport * gl_Position.w;\n"
+            );
+        }
         // 행 0이 WebGL처럼 아래쪽이 되도록 뒤집고 깊이를 0~1로 옮긴다.
         // 텍스처 좌표, gl_FragCoord, dFdy가 모두 WebGL과 같아진다.
         out += "  gl_Position.y = -gl_Position.y;\n";
@@ -1125,7 +1145,15 @@ fn compile(source: &str, stage: naga::ShaderStage) -> Result<(naga::Module, Stri
 
 /// WebGLProgram이 컴파일하는 최종 GLSL 한 쌍을 옮긴다.
 pub fn translate(vertex: &str, fragment: &str) -> Result<Program, String> {
-    let (v, f) = (load(vertex)?, load(fragment)?);
+    let (mut v, f) = (load(vertex)?, load(fragment)?);
+    let points = v.iter().any(|i| matches!(i, Item::Function { body, .. } if body.iter().any(|t| t == "gl_PointSize")));
+    if points {
+        v.push(Item::Uniform(Variable {
+            ty: "vec2".into(),
+            name: "web_viewport".into(),
+            size: None,
+        }));
+    }
     let mut uniforms = Uniforms {
         blocks: Default::default(),
         textures: vec![],
@@ -1218,6 +1246,14 @@ pub fn translate(vertex: &str, fragment: &str) -> Result<Program, String> {
             };
         }
     }
+    if points {
+        let var = Variable {
+            ty: "vec2".into(),
+            name: POINT.into(),
+            size: None,
+        };
+        varyings.push((var, false, location));
+    }
     // 조각 쪽에서 읽지 않는 출력은 일반 전역 변수로 남긴다.
     let mut dropped = vec![];
     for item in &v {
@@ -1246,6 +1282,7 @@ pub fn translate(vertex: &str, fragment: &str) -> Result<Program, String> {
     reflect(&vm, &mut blocks);
     reflect(&fm, &mut blocks);
     Ok(Program {
+        points,
         vertex,
         fragment,
         attributes,
