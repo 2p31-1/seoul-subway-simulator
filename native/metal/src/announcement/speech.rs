@@ -1,31 +1,18 @@
 //! AVSpeechSynthesizer on macOS and iOS. `speak` plays through the system's
 //! own queue, `render` writes the samples to memory and plays nothing.
 use crate::audio::apple::{Id, NsString, class, default_speech_rate, msg, pool, string};
+use seoul_port::seoul::announcement::Language;
 use std::{
     ffi::{c_int, c_ulong, c_void},
     sync::Mutex,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Language {
-    Korean,
-    English,
-}
-
-impl Language {
-    fn tag(self) -> &'static str {
-        match self {
-            Self::Korean => "ko-KR",
-            Self::English => "en-US",
-        }
-    }
-    fn narrators(self) -> &'static [&'static str] {
-        match self {
-            Self::Korean => &["yuna", "유나", "sunhi", "선히", "heami"],
-            Self::English => &[
-                "samantha", "aria", "jenny", "daniel", "karen", "moira", "ava", "alex",
-            ],
-        }
+fn narrators(language: Language) -> &'static [&'static str] {
+    match language {
+        Language::Korean => &["yuna", "유나", "sunhi", "선히", "heami"],
+        Language::English => &[
+            "samantha", "aria", "jenny", "daniel", "karen", "moira", "ava", "alex",
+        ],
     }
 }
 
@@ -46,7 +33,7 @@ fn pick(voices: &[Voice], language: Language) -> Option<usize> {
             .name
             .to_lowercase()
             .split(|c: char| !c.is_alphanumeric())
-            .any(|word| language.narrators().contains(&word));
+            .any(|word| narrators(language).contains(&word));
         let exact = v.language.replace('_', "-").eq_ignore_ascii_case(tag);
         (4 * narrator as i64 + 2 * exact as i64, v.quality)
     };

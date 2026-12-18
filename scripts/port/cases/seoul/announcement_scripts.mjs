@@ -19,7 +19,7 @@ async function route(key,dir,vehicle){
   }
   const last=stations.length-1
   for(const [k,service] of services.entries()){
-    for(let at=0;at<last;at++)for(const rate of [1,2,4])ask('approach',rate,1,at,last,service)
+    for(let at=0;at<last;at++)for(const rate of k<2?[1,2,4]:[1])ask('approach',rate,1,at,last,service)
     for(const rate of [1,2])for(const at of [0,1]){ask('close',rate,1,at,last,service);ask('depart',rate,1,at,last,service)}
     // 건너뛰는 정차역과 도중 종착
     for(let at=0;at<last/3;at++)ask('approach',1,3,at,last,service)

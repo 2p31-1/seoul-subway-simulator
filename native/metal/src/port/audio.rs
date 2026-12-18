@@ -188,7 +188,8 @@ impl RailAudio {
         self.announce();
         self.send(acoustic_frame(sim, hearing));
     }
-    /// An entry of `Simulation::events`.
+    /// An entry of `Simulation::events`. Pass them on after every call that
+    /// can derail the train, not only after a step.
     pub fn event(&mut self, (name, at): (EventName, f64), sim: &Simulation, now: f64) {
         if name == EventName::Derail {
             self.pa.stop();
@@ -331,6 +332,10 @@ mod tests {
                     }
                     _ => {}
                 }
+            }
+            // An impact is heard before the step that follows it.
+            for event in std::mem::take(&mut sim.events) {
+                audio.event(event, &sim, now);
             }
             if !paused {
                 sim.step(tick * rate);
