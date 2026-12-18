@@ -53,14 +53,31 @@ pub fn changeover_sections(course: &Course) -> Vec<Section> {
         let first = course.stations.iter().find(|st| st.stop.name == from)?;
         let second = course.stations.get(first.index + 1).filter(|st| st.stop.name == to)?;
         let centre = (first.d + second.d) / 2.;
-        Some(Section { start: centre - 33., end: centre + 33., location: names[!forward as usize], power: Some(power), signal: None })
+        Some(Section {
+            start: centre - 33.,
+            end: centre + 33.,
+            location: names[!forward as usize],
+            power: Some(power),
+            signal: None,
+        })
     };
     let towards = |there: Power, back: Power| if forward { there } else { back };
     if fourth {
-        sections.extend(gap("남태령", "선바위", ["남태령–선바위", "선바위–남태령"], towards(Power::Ac, Power::Dc)));
+        sections.extend(gap(
+            "남태령",
+            "선바위",
+            ["남태령–선바위", "선바위–남태령"],
+            towards(Power::Ac, Power::Dc),
+        ));
         if let Some(station) = course.stations.iter().find(|st| st.stop.name == "금정") {
             let signal = Some(if forward { Signal::Ats } else { Signal::Atc });
-            sections.push(Section { start: station.d, end: station.d, location: "금정", power: None, signal });
+            sections.push(Section {
+                start: station.d,
+                end: station.d,
+                location: "금정",
+                power: None,
+                signal,
+            });
         }
     } else {
         sections.extend(gap("회기", "청량리", ["회기–청량리", "청량리–회기"], towards(Power::Dc, Power::Ac)));
@@ -78,7 +95,11 @@ pub enum Notice {
     /// In the neutral section, with the equipment to switch to if any.
     Neutral(Option<&'static str>),
     /// Ahead of a section: whether it is electric, the target and the action.
-    Ahead { power: bool, target: &'static str, action: &'static str },
+    Ahead {
+        power: bool,
+        target: &'static str,
+        action: &'static str,
+    },
     /// Past the section without having switched.
     Overdue(&'static str),
 }
@@ -153,7 +174,9 @@ impl ChangeoverState {
 
     pub fn update(&mut self, position: f64, automatic: bool) {
         self.automatic = automatic;
-        let Some(section) = self.sections.get(self.next).copied() else { return };
+        let Some(section) = self.sections.get(self.next).copied() else {
+            return;
+        };
         if position < section.start - CHANGEOVER_WARNING {
             return;
         }
@@ -166,7 +189,11 @@ impl ChangeoverState {
             self.signal = self.required_signal();
         }
         let pending = self.power != self.required_power() || self.signal != self.required_signal();
-        let target = section.power.map(Power::name).or(section.signal.map(Signal::name)).unwrap_or_default();
+        let target = section
+            .power
+            .map(Power::name)
+            .or(section.signal.map(Signal::name))
+            .unwrap_or_default();
         self.traction_blocked = self.neutral || position >= section.end && pending;
         if self.neutral {
             self.notice = Notice::Neutral(pending.then_some(target));
@@ -178,7 +205,11 @@ impl ChangeoverState {
             } else {
                 "예약"
             };
-            self.notice = Notice::Ahead { power: section.power.is_some(), target, action };
+            self.notice = Notice::Ahead {
+                power: section.power.is_some(),
+                target,
+                action,
+            };
         } else if pending {
             self.notice = Notice::Overdue(target);
         } else {
@@ -188,5 +219,64 @@ impl ChangeoverState {
             self.location = "";
             self.notice = Notice::None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course};
+
+    #[test]
+    fn states_follow_the_web() {
+        check("seoul/changeover", |_, input| {
+            let c = course(input);
+            let (from, step) = (input["from"].num(), input["step"].num());
+            let power = |p: Power| Value::from(p.name());
+            let signal = |s: Signal| Value::from(s.name());
+            let row = |s: &Section| {
+                Value::List(vec![
+                    s.start.into(),
+                    s.end.into(),
+                    s.location.into(),
+                    s.power.map(power).into(),
+                    s.signal.map(signal).into(),
+                ])
+            };
+            let ride = |automatic: bool| {
+                let mut state = ChangeoverState::new(&c, from, c.length, automatic);
+                let mut steps: Vec<Vec<Value>> = vec![];
+                for i in 0.. {
+                    let d = from + i as f64 * step;
+                    if d >= c.length {
+                        break;
+                    }
+                    state.update(d, automatic);
+                    if i % 97 == 96 {
+                        (state.power, state.signal) = (state.required_power(), state.required_signal());
+                    }
+                    let now = vec![
+                        power(state.power),
+                        signal(state.signal),
+                        state.neutral.into(),
+                        state.traction_blocked.into(),
+                        state.distance.into(),
+                        state.location.into(),
+                        state.notice.to_string().into(),
+                        state.can_switch_power().into(),
+                        state.can_switch_signal().into(),
+                    ];
+                    if steps.last().is_none_or(|last| last[1..] != now) {
+                        steps.push([vec![Value::from(i)], now].concat());
+                    }
+                }
+                Value::List(steps.into_iter().map(Value::List).collect())
+            };
+            Value::List(vec![
+                Value::List(changeover_sections(&c).iter().map(row).collect()),
+                ride(false),
+                ride(true),
+            ])
+        });
     }
 }
