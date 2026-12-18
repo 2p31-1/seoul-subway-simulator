@@ -1,5 +1,5 @@
 //! `ShapeUtils` and `ShapeGeometry`.
-use super::{BufferGeometry, Shape, Vector2, earcut::earcut};
+use super::{Geometry, Shape, Vector2, earcut::earcut};
 
 /// `ShapeUtils.area`.
 pub fn shape_area(contour: &[Vector2]) -> f64 {
@@ -38,15 +38,15 @@ pub fn triangulate_shape(contour: &mut Vec<Vector2>, holes: &mut [Vec<Vector2>])
 
 /// `new T.ShapeGeometry(shape, curveSegments)`; three.js defaults to 12.
 #[allow(non_snake_case)]
-pub fn ShapeGeometry(shape: &Shape, curve_segments: usize) -> BufferGeometry {
+pub fn ShapeGeometry(shape: &Shape, curve_segments: usize) -> Geometry {
     shape_geometry(std::slice::from_ref(shape), curve_segments, false)
 }
 /// With an array of shapes, which adds a group for each.
 #[allow(non_snake_case)]
-pub fn ShapeGeometries(shapes: &[Shape], curve_segments: usize) -> BufferGeometry {
+pub fn ShapeGeometries(shapes: &[Shape], curve_segments: usize) -> Geometry {
     shape_geometry(shapes, curve_segments, true)
 }
-fn shape_geometry(shapes: &[Shape], curve_segments: usize, grouped: bool) -> BufferGeometry {
+fn shape_geometry(shapes: &[Shape], curve_segments: usize, grouped: bool) -> Geometry {
     let (mut indices, mut vertices, mut uvs, mut groups) = (vec![], vec![], vec![], vec![]);
     for shape in shapes {
         let offset = vertices.len() / 3;
@@ -69,7 +69,7 @@ fn shape_geometry(shapes: &[Shape], curve_segments: usize, grouped: bool) -> Buf
         groups.push((start, indices.len() - start));
     }
     let normals: Vec<f64> = (0..vertices.len()).map(|i| if i % 3 == 2 { 1. } else { 0. }).collect();
-    let out = BufferGeometry::solid(&indices, &vertices, &normals, &uvs);
+    let mut out = Geometry::solid(&indices, &vertices, &normals, &uvs);
     if grouped {
         for (i, (start, count)) in groups.into_iter().enumerate() {
             out.add_group(start, count, i);

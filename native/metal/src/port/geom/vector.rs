@@ -1,4 +1,4 @@
-use super::{BufferAttribute, Color, Euler, Matrix3, Matrix4, Quaternion, clamp};
+use super::{Color, Euler, Matrix3, Matrix4, Quaternion, clamp};
 use crate::js;
 
 macro_rules! vector {
@@ -99,11 +99,6 @@ impl Vector2 {
         let e = m.elements;
         self.x = e[0] * x + e[3] * y + e[6];
         self.y = e[1] * x + e[4] * y + e[7];
-        self
-    }
-    pub fn from_buffer_attribute(&mut self, a: &BufferAttribute, i: usize) -> &mut Self {
-        self.x = a.get_x(i);
-        self.y = a.get_y(i);
         self
     }
 }
@@ -208,10 +203,6 @@ impl Vector3 {
     }
     pub fn set_from_color(&mut self, c: Color) -> &mut Self {
         self.set(c.r, c.g, c.b)
-    }
-    pub fn from_buffer_attribute(&mut self, a: &BufferAttribute, i: usize) -> &mut Self {
-        *self = a.get_xyz(i);
-        self
     }
 }
 
