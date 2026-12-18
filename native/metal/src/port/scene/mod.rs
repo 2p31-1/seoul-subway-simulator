@@ -62,6 +62,7 @@ pub mod konkuk;
 pub mod korean_cafes;
 pub mod korean_signs;
 pub mod korean_stalls;
+pub mod land;
 pub mod magok;
 pub mod materials;
 pub mod mountain_tunnel;

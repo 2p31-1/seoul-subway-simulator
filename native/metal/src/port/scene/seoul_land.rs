@@ -1,1 +1,2 @@
-//! src/scene/seoul-land.ts (not ported yet)
+//! src/scene/seoul-land.ts
+pub use crate::scene::land::{Land, SideTrack, Surface};
