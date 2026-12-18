@@ -1,5 +1,14 @@
 use std::{env, fs, path::Path, process::Command};
 
+// Shared with the app, so selection and span merging match run time.
+#[path = "src/fonts/bake.rs"]
+mod bake;
+#[path = "src/fonts/rules.rs"]
+#[allow(dead_code)]
+mod rules;
+#[path = "build/station_art.rs"]
+mod station_art;
+
 // Use macOS's decoder at build time. The app only needs the packed mip
 // chain, not ImageMagick, Node, or a runtime JPEG decoder.
 fn channel(out: &Path, name: &str, kind: &str) -> Vec<u8> {
@@ -86,7 +95,23 @@ fn materials(out: &Path) {
     fs::write(out.join("surfaces.rgba"), bytes).unwrap();
 }
 
+/// The web scene code as one script for JavaScriptCore.
+fn scene_host(out: &Path) {
+    // Directories are watched recursively.
+    for path in ["js/host", "../../src"] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    let status = Command::new("node")
+        .arg("js/host/build.mjs")
+        .arg(out.join("scene-host.js"))
+        .arg("--minify")
+        .status()
+        .expect("Node.js is required to bundle the scene");
+    assert!(status.success(), "could not bundle the scene code");
+}
+
 fn main() {
+    scene_host(Path::new(&env::var_os("OUT_DIR").unwrap()));
     materials(Path::new(&env::var_os("OUT_DIR").unwrap()));
     for path in [
         "scripts/routes.mjs",
@@ -149,4 +174,5 @@ fn main() {
             .expect("Node.js 22.18+ is required to export the track geometry");
         assert!(result.success(), "{script} failed");
     }
+    station_art::bake(Path::new(&env::var_os("OUT_DIR").unwrap()));
 }

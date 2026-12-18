@@ -20,11 +20,54 @@ fn open() -> Result<scene::Renderer, String> {
     scene::Renderer::headless(public.to_path_buf())
 }
 
+/// 웹 장면 묶음 전용 옵션이면 실행하고 결과를 돌려준다.
+///
+/// `--scene a.scn [--capture a.png] [--scene b.scn --capture b.png ...] [--frames N] [--size WxH]`
+/// `--scene-targets 폴더 a.scn ...`
+pub fn command(args: &[String]) -> Option<Result<(), String>> {
+    match args.first().map(String::as_str) {
+        Some("--scene") => Some(scenes(args)),
+        Some("--scene-targets") => Some(match args.get(1) {
+            Some(folder) => targets(Path::new(folder), &args[2..]),
+            None => Err("--scene-targets 폴더 file.scn...".into()),
+        }),
+        _ => None,
+    }
+}
+
+fn scenes(args: &[String]) -> Result<(), String> {
+    let mut jobs: Vec<(&str, Option<&str>)> = vec![];
+    let (mut frames, mut size) = (1, [1440, 810]);
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        if matches!(arg.as_str(), "--mute" | "--headless") {
+            continue;
+        }
+        let value = rest.next().ok_or_else(|| format!("{arg} 값이 필요합니다."))?;
+        match arg.as_str() {
+            "--scene" => jobs.push((value, None)),
+            "--capture" => jobs.last_mut().unwrap().1 = Some(value),
+            "--frames" => frames = value.parse().map_err(|_| "--frames 정수")?,
+            "--size" => {
+                let pair = value.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]));
+                size = pair.filter(|s| s.iter().all(|v| (1..=8192).contains(v))).ok_or("--size WxH")?;
+            }
+            _ => return Err(format!("--scene과 함께 쓸 수 없는 옵션 {arg}")),
+        }
+    }
+    let mut renderer = open()?;
+    for (scene, output) in jobs {
+        println!("{scene}");
+        capture(&mut renderer, Path::new(scene), output.map(Path::new), size, frames)?;
+    }
+    Ok(())
+}
+
 /// 재질 대조용. 묶음마다 렌더 타깃 패스의 선형 화소를 `<이름>.<순번>.metal.f16`에 쓴다.
-pub fn targets(folder: &Path, files: &[std::path::PathBuf]) -> Result<(), String> {
+fn targets(folder: &Path, files: &[String]) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let mut renderer = open()?;
-    for file in files {
+    for file in files.iter().map(Path::new) {
         let data = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
         renderer.apply(&data)?;
         let stats = renderer.render([16, 16]);
@@ -40,13 +83,11 @@ pub fn targets(folder: &Path, files: &[std::path::PathBuf]) -> Result<(), String
 }
 
 /// `.scn` 파일 하나를 화면 밖에서 그려 PNG로 저장한다.
-pub fn capture(scene: &Path, output: Option<&Path>, size: Option<[u32; 2]>, frames: u64) -> Result<(), String> {
+fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, size: [u32; 2], frames: u64) -> Result<(), String> {
     let data = std::fs::read(scene).map_err(|e| format!("{}: {e}", scene.display()))?;
-    let mut renderer = open()?;
     let start = Instant::now();
     renderer.apply(&data)?;
     println!("장면 올리기 {:.0} ms", start.elapsed().as_secs_f64() * 1000.);
-    let size = size.unwrap_or([1440, 810]);
     let start = Instant::now();
     let stats = renderer.render(size);
     renderer.wait();

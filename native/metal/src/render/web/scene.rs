@@ -770,6 +770,7 @@ impl Renderer {
     /// 묶음을 적용한다. 첫 묶음이면 이전 장면을 비운다.
     pub fn apply(&mut self, data: &[u8]) -> Result<(), String> {
         let (b, blob) = Bundle::read(data)?;
+        self.failures.clear();
         self.sweep();
         if b.full {
             self.geometry.clear();

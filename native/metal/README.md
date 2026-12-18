@@ -30,6 +30,8 @@ native/package-metal.sh --smoke-test
 open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한양대 --direction -1 --time 08:07
 ```
 
+TestFlight용 빌드와 업로드는 [배포 절차](../../docs/metal-parity/release.md), iPhone·iPad 앱은 [iOS 안내](../ios/README.md)를 참고하세요.
+
 ## 조작
 
 | 키 | 동작 |
@@ -281,6 +283,8 @@ native/metal/target/release/seoul-metal --headless --frames 120
 
 `--time 07:45`는 시작 시각을 지정합니다. `--night`는 22:00으로 시작합니다. `--ato`는 지원 역에서 자동운전을 시작합니다. `--speed`는 초기 속도(km/h), `--notch`는 초기 노치(-9~5), `--seconds`는 렌더링 전 물리 연산 시간입니다. `--mute`는 소리를 끕니다. `--capture`는 1440×810 PNG를 저장하고 `--frames 120`은 실제 창에서 120프레임 후 종료합니다. 두 검사 모두 무음입니다.
 
+웹판과 같은 카메라로 비교할 때는 [화면 비교 도구](../../docs/metal-parity/harness.md)를 사용합니다. 시점·렌즈·화면 크기·날씨·문 상태를 지정하는 `--lens`, `--camera web`, `--size`, `--doors` 등의 인자도 이 문서에 있습니다. 현재 날씨 인자는 미지원으로 기록만 하고 화면에 반영하지 않습니다.
+
 두 README에 쓰는 Metal 이미지를 **저장소에서 교체**하려면 Python 3와 ImageMagick 7을 설치하고 `./native/metal/scripts/refresh-readme.sh`를 실행합니다. [갱신 스크립트](scripts/refresh-readme.sh)가 출시 빌드와 검사를 거쳐 같은 카메라와 시각으로 화면을 만듭니다. 이미지 파일을 바꾸지 않고 검사하려면 아래 명령을 사용하세요.
 
 ### 주행과 장면 검사
@@ -324,10 +328,11 @@ open target/check/stations/sheets/index.html
 
 ## 데이터와 구현 범위
 
-- 메뉴와 운전대는 Pretendard Medium/Bold, 역명판은 서울남산체·코레일체를 우선 사용합니다. `~/Library/Fonts`와 `/Library/Fonts`에 설치한 TTF를 읽으며 전용 서체가 없으면 UI 서체나 macOS 기본 한글 서체로 표시합니다. 글꼴은 앱에 포함하지 않습니다.
+- 메뉴와 운전대는 앱에 포함한 [Pretendard](../fonts/README.md) Regular·Medium·Bold(v1.3.9, SIL OFL 1.1, 원본 그대로)를 사용합니다. 앱 번들은 `Contents/Resources/fonts/`, `target/`에서 실행하면 저장소의 `native/fonts/`를 읽습니다. 이 파일이 없을 때만 설치된 Pretendard, macOS 기본 한글 서체(Apple SD Gothic Neo) 순으로 대체합니다.
+- 역명판의 서울남산체·코레일체는 원본 서체 파일을 배포하지 않습니다. 빌드하는 Mac의 `~/Library/Fonts`나 `/Library/Fonts`에 설치돼 있으면 빌드 시 해당 역의 역명 표기만 생성해 넣습니다. 설치돼 있지 않으면 Pretendard Bold로 대체합니다.
 - `scripts/hanyang.mjs`는 한양대역 양방향 단면과 교정 지도를 내보냅니다. `scripts/commuters.mjs`는 공용 승객 모델을, `scripts/environment.mjs`와 `build.rs`는 [Poly Haven 재질과 환경광](../../public/licenses/data.md)을 GPU용으로 변환합니다.
 - 빌드할 때 `scripts/routes.mjs`가 [서울 노선 데이터](../../public/data/seoul.json)와 TypeScript Course·운행계획을 읽어 양방향 선형을 4m 간격으로 표본화합니다. 구배·캔트·궤도 간격·터널·제한속도와 역 위치를 실행 파일에 포함합니다. 노치 규칙도 이때 변환합니다. 주행 물리에는 [공유 Rust 모듈](../core)을 씁니다.
-- 실행 중 `public/data/`의 `seoul-buildings.bin`, `seoul-cover.bin`, `seoul-dem.bin`, `seoul-hills.bin`, `seoul-han-water.bin`, `seoul-infill.bin`, `seoul-power.bin`, `seoul-shops.bin`, `seoul-streets.bin`, `seoul-yards.bin`을 읽습니다. `SEOUL_DATA`를 설정하면 해당 폴더를 먼저 사용합니다. 앱 번들은 `Contents/Resources/data/`를 사용합니다. 글꼴은 macOS 시스템 한글 글꼴을 읽습니다. [자료 출처와 라이선스](../../public/licenses/seoul.md)를 참조하세요.
+- 실행 중 `public/data/`의 `seoul-buildings.bin`, `seoul-cover.bin`, `seoul-dem.bin`, `seoul-hills.bin`, `seoul-han-water.bin`, `seoul-infill.bin`, `seoul-power.bin`, `seoul-shops.bin`, `seoul-streets.bin`, `seoul-yards.bin`을 읽습니다. `SEOUL_DATA`를 설정하면 해당 폴더를 먼저 사용합니다. 앱 번들은 `Contents/Resources/data/`를 사용합니다. [자료 출처와 라이선스](../../public/licenses/seoul.md)를 참조하세요.
 - 주행 위치 주변 약 2.2km의 지형과 구조물을 이동하면서 백그라운드에서 갱신합니다. 원경 지형은 128m 격자로 약 12km까지 이어지고 한양대 교정은 2m 격자를 사용합니다. 수목은 투명 이미지 4종을 사용합니다. 드론은 열차를 따라갑니다.
 - 실내외 HDR 환경광, 근거리·원거리 햇빛과 전조등 그림자, 4배 멀티샘플링, 화면 깊이를 이용한 접촉 음영과 노출 보정을 적용합니다. 안내 UI는 후처리 뒤에 그립니다.
 - [한강 수면](../../docs/images/seoul/metal/hangang.png)에는 교각과 강변 건물 등 고정된 풍경을 뒤집어 그린 뒤 물결에 맞춰 굴절시킵니다. 열차와 보행자는 반사에서 제외합니다. 시점 변화가 작으면 이전 반사 화면을 새 시점에 맞춰 다시 투영합니다. 풍경을 교체하거나 PNG를 저장할 때는 새로 그리며, 승강장 반사가 필요할 때는 수면에 하늘과 환경광만 반영합니다.

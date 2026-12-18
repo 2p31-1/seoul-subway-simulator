@@ -24,6 +24,8 @@ impl Frame {
 pub struct Stop {
     pub d: f32,
     pub name: String,
+    /// English name from the same seoul.json label row ("" when absent).
+    pub english: String,
     pub code: String,
     pub side: f32,
     pub length: f32,
@@ -135,6 +137,8 @@ pub struct Route {
     pub code: String,
     pub name: String,
     pub title: String,
+    /// Operator as the web selector names it (seoulLabel().operator).
+    pub operator: String,
     pub model: String,
     pub default_stop: usize,
     pub stops: Vec<Stop>,
@@ -192,6 +196,7 @@ impl Route {
                     .iter()
                     .map(|s| Stop {
                         name: s["name"].as_str().unwrap().into(),
+                        english: s["en"].as_str().unwrap_or("").trim().into(),
                         code: s["code"].as_str().unwrap().into(),
                         d: s["d"].as_f64().unwrap() as f32,
                         side: s["side"].as_f64().unwrap() as f32,
@@ -217,6 +222,7 @@ impl Route {
                     code: text("key"),
                     name: text("name"),
                     title: text("title"),
+                    operator: text("operator"),
                     model: text("model"),
                     length: number("length") as f32,
                     dir: number("dir") as i32,

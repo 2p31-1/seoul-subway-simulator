@@ -1,18 +1,21 @@
 //! On-board PA. All text comes from the web game's announcement-scripts.ts.
-//! A single background worker owns and reaps /usr/bin/say, including when
-//! the train stops and the render loop sleeps between input events.
+//! On macOS a single background worker owns and reaps /usr/bin/say,
+//! including when the train stops and the render loop sleeps between input
+//! events. iOS cannot launch processes and speaks through AVSpeechSynthesizer.
 use crate::{Drive, Route, sim::STOP_TOLERANCE};
+use std::{collections::HashMap, sync::OnceLock};
+#[cfg(target_os = "macos")]
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::VecDeque,
     process::{Child, Command, Stdio},
-    sync::{
-        OnceLock,
-        mpsc::{self, Receiver, RecvTimeoutError, Sender},
-    },
+    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
     thread::{self, JoinHandle},
     time::Duration,
 };
 
+mod speech;
+
+#[cfg(target_os = "macos")]
 const SAY: &str = "/usr/bin/say";
 type Pair = [&'static str; 2];
 #[derive(Clone, Copy)]
@@ -51,8 +54,10 @@ fn scripts() -> &'static Scripts {
     })
 }
 
+#[cfg(target_os = "macos")]
 #[derive(Default)]
 struct Voices([Option<String>; 2]);
+#[cfg(target_os = "macos")]
 impl Voices {
     fn parse(list: &str) -> Self {
         // Localized say names can contain spaces and a parenthesized language.
@@ -87,16 +92,7 @@ impl Voices {
                 })
                 .map(|(name, _)| (*name).to_owned())
         };
-        Self([
-            best("ko_", &["Yuna", "유나", "Sora", "소라", "Sunhi", "선히"]),
-            best(
-                "en_",
-                &[
-                    "Samantha", "Alex", "Ava", "Daniel", "Karen", "Moira", "Fiona", "Serena",
-                    "Allison",
-                ],
-            ),
-        ])
+        Self([best("ko_", speech::KOREAN), best("en_", speech::ENGLISH)])
     }
     fn installed() -> &'static Self {
         static VOICES: OnceLock<Voices> = OnceLock::new();
@@ -110,19 +106,25 @@ impl Voices {
                 .unwrap_or_default()
         })
     }
-    fn commands(&self, lines: Pair) -> impl Iterator<Item = Command> + '_ {
+    fn commands(&self, lines: Pair, volume: f32) -> impl Iterator<Item = Command> + '_ {
         self.0
             .iter()
             .zip(lines)
             .enumerate()
-            .filter_map(|(i, (name, text))| {
+            .filter_map(move |(i, (name, text))| {
                 if text.is_empty() {
                     return None;
                 }
                 let voice = name.as_ref()?;
                 let mut cmd = Command::new(SAY);
-                cmd.args(["-v", voice, "-r", if i == 0 { "185" } else { "172" }, text])
-                    .stdin(Stdio::null())
+                cmd.args(["-v", voice, "-r", if i == 0 { "185" } else { "172" }]);
+                // say has no volume flag; an embedded command scales the text.
+                if volume < 1. {
+                    cmd.arg(format!("[[volm {volume:.2}]] {text}"));
+                } else {
+                    cmd.arg(text);
+                }
+                cmd.stdin(Stdio::null())
                     .stdout(Stdio::null())
                     .stderr(Stdio::null());
                 Some(cmd)
@@ -133,13 +135,20 @@ impl Voices {
 enum Message {
     Cancel,
     Speak(Pair, bool), // Replace stale guidance, or follow a door warning.
+    Volume(f32),       // For guidance queued afterwards.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Exit,
 }
+#[cfg(target_os = "macos")]
 struct Worker {
     tx: Sender<Message>,
     handle: Option<JoinHandle<()>>,
 }
+#[cfg(target_os = "macos")]
 impl Worker {
+    fn send(&self, message: Message) {
+        let _ = self.tx.send(message);
+    }
     fn new() -> Option<Self> {
         let (tx, rx) = mpsc::channel();
         let handle = thread::Builder::new()
@@ -152,6 +161,7 @@ impl Worker {
         })
     }
 }
+#[cfg(target_os = "macos")]
 impl Drop for Worker {
     fn drop(&mut self) {
         let _ = self.tx.send(Message::Exit);
@@ -160,16 +170,19 @@ impl Drop for Worker {
         }
     }
 }
+#[cfg(target_os = "macos")]
 fn stop(child: &mut Option<Child>) {
     if let Some(mut p) = child.take() {
         let _ = p.kill();
         let _ = p.wait();
     }
 }
+#[cfg(target_os = "macos")]
 fn play(rx: Receiver<Message>) {
     let voices = Voices::installed();
     let mut child: Option<Child> = None;
     let mut queue = VecDeque::new();
+    let mut volume = 1.;
     loop {
         let message = if child.is_some() {
             match rx.recv_timeout(Duration::from_millis(40)) {
@@ -183,14 +196,15 @@ fn play(rx: Receiver<Message>) {
         // Drain before spawning, so a cancellation received during discovery
         // prevents even a fraction of the previous service from being heard.
         for event in message.into_iter().chain(rx.try_iter()) {
-            if !matches!(event, Message::Speak(_, false)) {
+            if !matches!(event, Message::Speak(_, false) | Message::Volume(_)) {
                 queue.clear();
                 stop(&mut child);
             }
             match event {
                 Message::Cancel => (),
                 Message::Exit => return,
-                Message::Speak(lines, _) => queue.extend(voices.commands(lines)),
+                Message::Volume(v) => volume = v,
+                Message::Speak(lines, _) => queue.extend(voices.commands(lines, volume)),
             }
         }
         if let Some(p) = &mut child {
@@ -207,6 +221,40 @@ fn play(rx: Receiver<Message>) {
             }
         }
     }
+}
+
+// The synthesizer keeps its own queue and plays off the main thread, so
+// the iOS worker applies each message directly on the app thread.
+#[cfg(target_os = "ios")]
+struct Worker(speech::Speaker);
+#[cfg(target_os = "ios")]
+impl Worker {
+    fn new() -> Option<Self> {
+        speech::Speaker::new().map(Self)
+    }
+    fn send(&self, message: Message) {
+        match message {
+            Message::Cancel | Message::Exit => self.0.stop(),
+            Message::Volume(v) => self.0.set_volume(v),
+            Message::Speak(lines, replace) => {
+                if replace {
+                    self.0.stop();
+                }
+                self.0.speak(lines);
+            }
+        }
+    }
+}
+
+// No speech backend elsewhere: cues are computed and dropped.
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+struct Worker;
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+impl Worker {
+    fn new() -> Option<Self> {
+        None
+    }
+    fn send(&self, _: Message) {}
 }
 
 #[derive(Default)]
@@ -294,6 +342,7 @@ impl Journey {
 pub struct Announcement {
     trip: Journey,
     worker: Option<Worker>,
+    volume: f32,
 }
 
 impl Announcement {
@@ -301,16 +350,48 @@ impl Announcement {
         Self {
             trip: Journey::default(),
             worker: None,
+            volume: 1.,
         }
     }
+
+    /// PA level, 0 to 1. Zero silences it like mute.
+    #[allow(dead_code)] // Called by the iOS engine ABI.
+    pub fn set_volume(&mut self, volume: f32) {
+        let volume = if volume.is_finite() {
+            volume.clamp(0., 1.)
+        } else {
+            1.
+        };
+        if volume == self.volume {
+            return;
+        }
+        self.volume = volume;
+        if let Some(w) = &self.worker {
+            w.send(Message::Volume(volume));
+        }
+    }
+    /// Silence the PA at once, e.g. when the app leaves the foreground, so
+    /// queued guidance is not heard late. The next update starts afresh.
+    #[allow(dead_code)] // Called by the iOS lifecycle bridge.
+    pub fn suspend(&mut self) {
+        if let Some(w) = &self.worker {
+            w.send(Message::Cancel);
+        }
+        self.trip = Journey::default();
+    }
+
     pub fn update(&mut self, drive: &Drive, route: &Route) {
-        let inactive =
-            drive.muted || drive.paused || drive.menu || drive.help || drive.reverser < 0;
+        let inactive = self.volume == 0.
+            || drive.muted
+            || drive.paused
+            || drive.menu
+            || drive.help
+            || drive.reverser < 0;
         if inactive || self.trip.reset_needed(drive, route) {
             if !self.trip.route.is_empty()
                 && let Some(w) = &self.worker
             {
-                let _ = w.tx.send(Message::Cancel);
+                w.send(Message::Cancel);
             }
             self.trip = Journey::default();
             if inactive {
@@ -320,17 +401,22 @@ impl Announcement {
             self.trip.dir = route.dir;
         }
         if let Some(cue) = self.trip.cue(drive, route) {
-            if self.worker.is_none() {
+            if self.worker.is_none() && !crate::audio::silenced() {
                 self.worker = Worker::new();
+                if let Some(w) = &self.worker
+                    && self.volume < 1.
+                {
+                    w.send(Message::Volume(self.volume));
+                }
             }
             if let Some(w) = &self.worker {
-                let _ = w.tx.send(cue);
+                w.send(cue);
             }
         }
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
 
@@ -341,7 +427,7 @@ mod tests {
         );
         // Inspect argv only. The unit tests never play any sound.
         let commands: Vec<_> = voices
-            .commands(["이번 역은 옥수입니다.", "This stop is Oksu."])
+            .commands(["이번 역은 옥수입니다.", "This stop is Oksu."], 1.)
             .collect();
         assert_eq!(commands.len(), 2);
         assert_eq!(
@@ -353,10 +439,12 @@ mod tests {
             "Samantha (영어(미국))"
         );
         assert_eq!(commands[1].get_args().last().unwrap(), "This stop is Oksu.");
+        let quiet: Vec<_> = voices.commands(["옥수", "Oksu"], 0.4).collect();
+        assert_eq!(quiet[1].get_args().last().unwrap(), "[[volm 0.40]] Oksu");
         let ko_only = Voices::parse("Yuna ko_KR # 안녕");
-        assert_eq!(ko_only.commands(["", "This stop is Oksu."]).count(), 0);
+        assert_eq!(ko_only.commands(["", "This stop is Oksu."], 1.).count(), 0);
         let ambiguous = Voices::parse("Shared ko_KR # 안녕\nShared en_US # Hello");
-        assert_eq!(ambiguous.commands(["옥수", "Oksu"]).count(), 0);
+        assert_eq!(ambiguous.commands(["옥수", "Oksu"], 1.).count(), 0);
     }
 
     #[test]
@@ -405,6 +493,7 @@ mod tests {
         let mut pa = Announcement {
             trip: Journey::default(),
             worker: Some(Worker { tx, handle: None }),
+            volume: 1.,
         };
         d.doors = true;
         pa.update(&d, route);
@@ -434,6 +523,11 @@ mod tests {
         d.muted = true;
         pa.update(&d, reverse);
         assert!(matches!(rx.try_recv(), Ok(Message::Cancel)));
+        d.muted = false;
+        pa.set_volume(0.);
+        assert!(matches!(rx.try_recv(), Ok(Message::Volume(0.))));
+        pa.update(&d, reverse);
+        assert!(rx.try_recv().is_err());
         drop(pa);
         assert!(matches!(rx.try_recv(), Ok(Message::Exit)));
     }

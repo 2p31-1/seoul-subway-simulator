@@ -4,6 +4,17 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+# The macOS app is the `seoul-metal` binary; the iOS UIKit host links the
+# same engine as a static library through the C ABI in include/seoul_metal.h.
+[lib]
+name = "seoul_metal"
+path = "src/lib.rs"
+crate-type = ["rlib", "staticlib"]
+
+[[bin]]
+name = "seoul-metal"
+path = "src/main.rs"
+
 [dependencies]
 ab_glyph = "0.2"
 bytemuck = { version = "1", features = ["derive"] }
@@ -20,4 +31,6 @@ wgpu = { version = "30", default-features = false, features = ["std", "parking_l
 winit = "0.30"
 
 [build-dependencies]
+ab_glyph = "0.2"
 png = "0.18"
+serde_json = "1"

@@ -24,6 +24,11 @@ impl MapView {
         }
     }
 
+    /// Magnification relative to the fitted whole-route view (1 = fitted).
+    pub fn zoom(&self, data: &MapData) -> f32 {
+        self.projection.scale / Projection::fit(data, self.route).scale
+    }
+
     pub fn reset(&mut self, data: &MapData) {
         self.projection = Projection::fit(data, self.route);
     }
@@ -536,7 +541,11 @@ fn header(
         56,
         18.,
         Medium,
-        "드래그 이동 · 휠 확대",
+        if c.touch {
+            "드래그 이동 · 핀치 확대"
+        } else {
+            "드래그 이동 · 휠 확대"
+        },
         MUTED,
     );
 }

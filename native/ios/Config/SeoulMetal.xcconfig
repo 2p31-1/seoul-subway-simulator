@@ -1,0 +1,24 @@
+// Shared settings for the SeoulMetal app and its UI test bundle.
+// Team and bundle ID live in Signing.xcconfig and may be overridden from
+// Signing.local.xcconfig (ignored by git) or the xcodebuild command line.
+#include "Signing.xcconfig"
+
+SEOUL_IOS_DEPLOYMENT_TARGET = 17.0
+IPHONEOS_DEPLOYMENT_TARGET = $(SEOUL_IOS_DEPLOYMENT_TARGET)
+SDKROOT = iphoneos
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+SUPPORTS_MACCATALYST = NO
+SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO
+SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO
+TARGETED_DEVICE_FAMILY = 1,2
+// The Rust engine is built for arm64 only (device and Apple silicon simulator).
+ARCHS = arm64
+EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64
+ONLY_ACTIVE_ARCH = YES
+
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+
+SWIFT_VERSION = 5.0
+CODE_SIGN_STYLE = Automatic
+ENABLE_USER_SCRIPT_SANDBOXING = NO

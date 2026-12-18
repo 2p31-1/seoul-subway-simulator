@@ -78,8 +78,18 @@ pub(super) fn pillar(m: &mut Mesh, f: Frame, x: f32, floor: f32, roof: f32, deck
                 ("527", 2.51, 0.19, 0x332578),
             ] {
                 let mid = (text.chars().count() - 1) as f32 * 0.5;
+                let start = side as f32 * TAU / 4.;
+                // The station name is baked whole: bend its spans round the wrap.
+                let style = crate::fonts::Style::Seoul;
+                if let Some(art) = crate::fonts::station_art(style, crate::fonts::INSCRIPTION, text)
+                {
+                    let at = f.at(x, height, 0.);
+                    let arc = (2. * mid + 0.94) * pitch * r;
+                    wrap(m, f, art, at, r, start, arc, pitch * r * 1.2, color);
+                    continue;
+                }
                 for (j, ch) in text.chars().enumerate() {
-                    let angle = side as f32 * TAU / 4. + (j as f32 - mid) * pitch;
+                    let angle = start + (j as f32 - mid) * pitch;
                     let (sin, cos) = angle.sin_cos();
                     let normal = f.r * cos + f.f * sin;
                     crate::fonts::lettering(
@@ -96,6 +106,43 @@ pub(super) fn pillar(m: &mut Mesh, f: Frame, x: f32, floor: f32, roof: f32, deck
                     );
                 }
             }
+        }
+    }
+}
+
+// Lay a baked label on the column: arc length along the face is the label's
+// x, fitted into `arc` × `h` like `lettering`. Long spans are split so the
+// chords stay on the 19 mm offset instead of cutting into the column.
+fn wrap(
+    m: &mut Mesh,
+    f: Frame,
+    art: crate::fonts::Art,
+    at: glam::Vec3,
+    r: f32,
+    start: f32,
+    arc: f32,
+    h: f32,
+    color: u32,
+) {
+    let (width, height) = (art.width as f32, art.height as f32);
+    let k = (arc / width).min(h / height);
+    let point = |x: f32, y: f32| {
+        let (sin, cos) = (start + (x - width * 0.5) * k / r).sin_cos();
+        at + (f.r * cos + f.f * sin) * (r + 0.019) + f.up * ((height * 0.5 - y) * k)
+    };
+    for [x0, y0, x1, y1] in art.spans() {
+        let (x0, x1, y0, y1) = (x0 as f32, x1 as f32, y0 as f32, y1 as f32);
+        let pieces = ((x1 - x0) * k / r / 0.06).ceil().max(1.);
+        for i in 0..pieces as usize {
+            let a = x0 + (x1 - x0) * i as f32 / pieces;
+            let b = x0 + (x1 - x0) * (i + 1) as f32 / pieces;
+            m.quad(
+                point(a, y1),
+                point(b, y1),
+                point(b, y0),
+                point(a, y0),
+                color,
+            );
         }
     }
 }
