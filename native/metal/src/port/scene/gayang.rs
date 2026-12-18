@@ -474,3 +474,55 @@ pub fn gayang_station(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, model};
+    use crate::scene::guro_yard::fixture::{KIT, bench, course, drawn, labels, platforms, station};
+
+    /// The instance matrices of both leaves.
+    fn matrices(p: &Passing) -> Value {
+        let draws = p.leaves.iter().flat_map(|l| &l.model.draws);
+        let full = |d: &crate::model::Draw| {
+            let columns = d.instances.iter().flat_map(|i| i.columns);
+            let last = [0., 0., 0., 1.].into_iter().cycle();
+            Value::F32(columns.zip(last).flat_map(|([x, y, z], w)| [x, y, z, w]).collect())
+        };
+        Value::List(draws.map(full).collect())
+    }
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/gayang", |case, input| {
+            let (c, f) = (course(input), input["f"].num());
+            let st = station(&c, "907");
+            if case.starts_with("안전문") {
+                let [edge, s, width, a, z] = ["edge", "s", "width", "a", "z"].map(|k| input[k].num());
+                let b = Batch::new(&c, &KIT, "");
+                let mut leaves = gayang_doors(&b, &labels(true), &input["positions"].nums(), edge, s, f, width, a, z, None);
+                let Value::List(body) = model(&b.finish(), &KIT) else { unreachable!() };
+                let body = body.into_iter().map(|d| Value::List(vec![d])).collect();
+                let first = leaves.as_ref().map_or(Value::List(vec![]), matrices);
+                let moves = input["at"].nums().into_iter().map(|e| {
+                    leaves.as_mut().map_or(Value::List(vec![]), |p| {
+                        update_gayang(p, e);
+                        matrices(p)
+                    })
+                });
+                let moves = Value::List(moves.collect());
+                return vec![Value::from(if leaves.is_some() { 2. } else { 0. }), Value::List(body), first, moves].into();
+            }
+            let shape = [-260., -190., -120., -82.5, 0., 40., 82.5, 111., 171.3].map(|t| {
+                let s = gayang_siding(st, st.d + t, 4.15);
+                [s, gayang_gap(st, st.d + t, 4., s)]
+            });
+            let (gap, siding) = (input["gap"].num(), input["siding"].num());
+            let aprons = gayang_aprons(st, gap, siding);
+            let (a, z) = (st.d - st.half, st.d + st.half);
+            let signs = labels(input["fitted"].bool());
+            let hall = drawn(&c, |b| gayang_station(b, st, &aprons, &signs, a, z, f, 4.6, -5., gap + 5., &bench(b)));
+            vec![Value::from(shape), platforms(&aprons), hall].into()
+        });
+    }
+}

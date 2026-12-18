@@ -1,6 +1,7 @@
 // 서부 역 사례가 함께 쓰는 입력: 노선, 재질표, 결과 묶음.
 import fs from 'node:fs'
 import {gunzipSync} from 'node:zlib'
+import {MeshBasicMaterial} from 'three'
 import {Course} from '../../../../src/course.ts'
 import {departure} from '../../../../src/seoul/network.ts'
 import {Batch} from '../../../../src/scene/geometry.ts'
@@ -15,7 +16,7 @@ const timetable=key=>{
 }
 /** type을 주면 시각표에서 그 종별의 첫 열차로 연다. pick으로 더 고를 수 있다. */
 export function course(key,dir,type,pick=()=>true){
-  let start=dir>0?0:db[key].stops.length-1,booking
+  let start=dir>0?0:db[key==='K9X'?'K9':key].stops.length-1,booking
   if(type){
     const run=timetable(key).find(r=>r[1]===type&&r[2]===key&&r[3]===dir&&pick(r))
     if(!run)throw Error('열차 없음: '+key+' '+type+' '+dir)
@@ -31,3 +32,13 @@ await kit.load(()=>{})
 /** 한 묶음에 그린 뒤 그룹을 돌려준다. */
 export function drawn(c,draw){const b=new Batch(c,kit,'');draw(b);return b.finish().group}
 export const station=(c,code)=>c.stations.find(s=>s.stop.code===code)
+/** 안내 표지는 이름만 같은 재질로 대신한다. */
+const names=['name','opposite','pole','led','platform','exit','exterior','map','header','farHeader']
+const nine=['LocalName','ExpressName','FarLocalName','FarExpressName','LocalHeader','ExpressHeader','FarLocalHeader','FarExpressHeader',
+  'LocalPlatform','ExpressPlatform','FarLocalPlatform','FarExpressPlatform','LocalBand','ExpressBand'].map(n=>'nine'+n)
+export const labels={ads:[0,1,2,3].map(i=>'sign-ad'+i)}
+for(const n of [...names,...nine])labels[n]='sign-'+n
+for(const key of [...labels.ads,...[...names,...nine].map(n=>labels[n])])kit.set(key,new MeshBasicMaterial())
+labels.nameFor=other=>other?labels.opposite:labels.name
+/** 긴 의자는 자리만 확인한다. */
+export const bench=b=>(d,x,s)=>b.box('base',d,x,s,1,2,3,0x123456)

@@ -423,10 +423,10 @@ fn atrium(b: &Batch, &Layout { start, end, center, .. }: &Layout) {
             let p = b.coord(d, axis + u, y(u) - 0.31);
             let q = b.coord(d, axis + v, y(v) - 0.31);
             let w = b.coord(d, axis + u + 2.5, y(u + 2.5) - 1.96);
-            b.rod(Mat::BASE, p, q, 0.163, NO_TINT, 0.);
-            b.rod(Mat::BASE, b.coord(d, axis + u, y(u) - 1.95), b.coord(d, axis + v, y(v) - 1.95), 0.118, NO_TINT, 0.);
-            b.rod(Mat::BASE, p, w, 0.079, NO_TINT, 0.);
-            b.rod(Mat::BASE, w, q, 0.079, NO_TINT, 0.);
+            b.rod(Mat::BASE, p, q, 0.163, WHITE, 0.);
+            b.rod(Mat::BASE, b.coord(d, axis + u, y(u) - 1.95), b.coord(d, axis + v, y(v) - 1.95), 0.118, WHITE, 0.);
+            b.rod(Mat::BASE, p, w, 0.079, WHITE, 0.);
+            b.rod(Mat::BASE, w, q, 0.079, WHITE, 0.);
         }
         for s in [-1., 1.] {
             // Rows of columns stay behind the escalator handrails. A short
@@ -434,9 +434,9 @@ fn atrium(b: &Batch, &Layout { start, end, center, .. }: &Layout) {
             let q = axis + s * 41.65;
             b.pole(Mat::BASE, d, q, 11.6, 0.44, 22.2, WHITE);
             b.pole(Mat::STEEL, d, q, 1.36, 0.5, 0.61, 0xa2a4a4);
-            b.rod(Mat::BASE, b.coord(d, q, 17.86), b.coord(d, axis + s * 40., y(40.) - 0.14), 0.234, NO_TINT, 0.);
+            b.rod(Mat::BASE, b.coord(d, q, 17.86), b.coord(d, axis + s * 40., y(40.) - 0.14), 0.234, WHITE, 0.);
             for t in [-1., 1.] {
-                b.rod(Mat::BASE, b.coord(d, q, 13.27), b.coord(d, q + t * 3.44, 19.81), 0.25, NO_TINT, 0.);
+                b.rod(Mat::BASE, b.coord(d, q, 13.27), b.coord(d, q + t * 3.44, 19.81), 0.25, WHITE, 0.);
             }
             b.box_(Mat::BASE, d, q - s * 1.36, 7.34, 2.72, 0.123, 0.344, 0x656e77);
             b.box_(Mat::STRIP, d, q - s * 1.86, 7.22, 1.67, 0.143, 0.298, 0xfffce4);
@@ -447,7 +447,7 @@ fn atrium(b: &Batch, &Layout { start, end, center, .. }: &Layout) {
                         b.coord(d, q, 17.62 + t * 3.29),
                         b.coord(d + 15.35, q, 17.62 - t * 3.29),
                         0.126,
-                        NO_TINT,
+                        WHITE,
                         0.,
                     );
                 }
@@ -547,4 +547,24 @@ pub fn gwangmyeong_station(b: &Batch, st: &Platform, _aprons: &[Apron], labels: 
     links(b, hall.center, &platforms, labels);
     atrium(b, &hall);
     mouths(b, &hall);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::Value;
+    use crate::scene::guro_yard::fixture::{bench, course, drawn, labels, station};
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/gwangmyeong", |_, input| {
+            let (c, f) = (course(input), input["f"].num());
+            let st = station(&c, "P144-1");
+            let l = gwangmyeong_layout(st.d, c.dir);
+            let mut row = vec![l.center, l.start, l.end];
+            row.extend(l.tracks);
+            let model = drawn(&c, |b| gwangmyeong_station(b, st, &[], &labels(true), f, 0., &bench(b)));
+            vec![Value::from(row), model].into()
+        });
+    }
 }

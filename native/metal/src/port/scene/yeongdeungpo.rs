@@ -615,3 +615,29 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64]) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::Value;
+    use crate::scene::guro_yard::fixture::{bench, course, drawn, labels, station};
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/yeongdeungpo", |case, input| {
+            if case == "mapped" {
+                let points = input["points"].list();
+                return points.iter().map(|p| yeongdeungpo_mapped(p[0].num(), p[1].num())).collect::<Vec<_>>().into();
+            }
+            let (c, f) = (course(input), input["f"].num());
+            let st = station(&c, "139");
+            let rows = input["at"].nums().into_iter().map(|d| {
+                let mut row = yeongdeungpo_layout(&c, st, d).to_vec();
+                row.extend([true, false].map(|down| yeongdeungpo_axis(&c, st, d, down)));
+                Value::from(row)
+            });
+            let model = drawn(&c, |b| yeongdeungpo_station(b, st, &[], &labels(true), f, 0., &bench(b)));
+            vec![Value::List(rows.collect()), model].into()
+        });
+    }
+}

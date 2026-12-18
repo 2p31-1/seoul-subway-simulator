@@ -387,3 +387,20 @@ pub fn sindorim_station(
     }
     concourse(b, st, aprons, f);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::guro_yard::fixture::{bench, course, drawn, labels, platforms, station};
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/sindorim", |_, input| {
+            let (c, f) = (course(input), input["f"].num());
+            let st = station(&c, "140");
+            let aprons = sindorim_aprons(&c, st);
+            let model = drawn(&c, |b| sindorim_station(b, st, &aprons, &labels(true), f, 0., &bench(b)));
+            vec![platforms(&aprons), model].into()
+        });
+    }
+}
