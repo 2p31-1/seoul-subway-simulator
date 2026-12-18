@@ -19,7 +19,6 @@ use super::han::{han_layout, han_siding, on_han};
 use super::hanyang_yard::hanyang_side;
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
 use super::jungang::jungang_viaduct;
-use super::materials::LATIN;
 use super::mountain_tunnel::{mountain_lining, mountain_portal, mountain_section};
 use super::namwirye::namwirye_approach;
 use super::noryangjin_market::noryangjin_market;
@@ -41,7 +40,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard};
-use crate::canvas::canvas_map;
+use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
@@ -264,13 +263,13 @@ fn plate(kit: &Surfaces, name: &str, text: &str, dark: bool) -> Mat {
         return key;
     }
     let texture = canvas_map(256., 128., |ctx, w, h| {
-        ctx.set_fill_style(if dark { "#121c25" } else { "#e0dfd3" });
+        ctx.set_fill_style(css(if dark { "#121c25" } else { "#e0dfd3" }));
         ctx.fill_rect(0., 0., w, h);
-        ctx.set_fill_style(if dark { "#fcab33" } else { "#20242b" });
-        ctx.set_text_align("center");
-        ctx.set_text_baseline("middle");
-        ctx.set_font(&format!("800 88px {LATIN}"));
-        ctx.fill_text_max(text, w / 2., h * 0.53, w * 0.94);
+        ctx.set_fill_style(css(if dark { "#fcab33" } else { "#20242b" }));
+        ctx.set_text_align(Align::Center);
+        ctx.set_text_baseline(Baseline::Middle);
+        ctx.set_font(Font::new(LATIN, 800, 88.));
+        ctx.fill_text(text, w / 2., h * 0.53, w * 0.94);
     });
     kit.sign(name, &Arc::new(texture), if dark { 0.87 } else { 0.57 })
 }
