@@ -6,7 +6,9 @@ const native=globalThis.native
 const call=native.dom
 const shift=bits=>({shiftKey:!!(bits&1),ctrlKey:!!(bits&2),altKey:!!(bits&4),metaKey:!!(bits&8)})
 const under=(x,y)=>fromHandle(native.hit(x,y))??document.body
-let pressed,inside,ranged
+let ranged
+// By pointer id: several fingers act at the same time.
+const pressed=new Map(),inside=new Map()
 
 function send(target,type,init){
   const r=target.getBoundingClientRect()
@@ -22,16 +24,19 @@ function pointer(type,x,y,buttons=0,id=1,pointerType='mouse'){
   const hit=type==='pointerleave'?null:under(x,y)
   if(pointerType==='mouse')native.hover(handle(hit),0)
   const over=captured.get(id)??hit
+  const old=inside.get(id)
   if(type==='pointerleave'){
-    if(inside)inside.emit(new Event('pointerleave',init))
-    inside=undefined
+    old?.emit(new Event('pointerleave',init))
+    inside.delete(id)
     return 'default'
   }
-  if(inside&&inside!==over)inside.emit(new Event('pointerleave',init))
-  inside=over
+  if(old&&old!==over)old.emit(new Event('pointerleave',init))
+  inside.set(id,over)
   if(type==='pointerdown'){
     if(menu.box&&!menu.box.contains(hit)){menu.close();return cursor(over)}
-    pressed=hit
+    pressed.set(id,hit)
+    // A finger keeps reporting to the element it came down on.
+    if(pointerType==='touch')captured.set(id,hit)
     native.hover(handle(hit),1)
     const field=hit.closest('input,select')
     if(field&&!field.disabled){
@@ -48,10 +53,13 @@ function pointer(type,x,y,buttons=0,id=1,pointerType='mouse'){
   send(over,type,init)
   if(type==='pointerup'||type==='pointercancel'){
     captured.delete(id)
-    native.hover(handle(hit),2)
+    // Nothing stays hovered once a finger is gone.
+    const touch=pointerType==='touch'
+    native.hover(touch?0:handle(hit),2)
+    if(touch){over.emit(new Event('pointerleave',init));inside.delete(id)}
     if(ranged){ranged.dispatchEvent(new Event('change'));ranged=undefined}
-    const down=pressed
-    pressed=undefined
+    const down=pressed.get(id)
+    pressed.delete(id)
     if(type==='pointerup'&&down){
       // The click goes to the nearest common ancestor.
       let common=down
@@ -127,6 +135,23 @@ function compose(value){
   if(!el)return false
   native.setCaret(native.caretAt(),value)
   return true
+}
+/** The whole field as the system keyboard of a touch screen left it. */
+function replace(value){
+  const el=typing()
+  if(!el||el.value===value)return false
+  el.value=value
+  native.setCaret([...value].length,'')
+  el.dispatchEvent(new Event('input',{data:null}))
+  if(el.getAttribute('type')==='time')el.dispatchEvent(new Event('change'))
+  return true
+}
+/** The keyboard was closed. */
+function done(){
+  const el=typing()
+  if(!el)return
+  el.dispatchEvent(new Event('change'))
+  el.blur()
 }
 /** Keys which act on a field, the list of a select, or the focus.
  * Returns whether the page should not see the key. */
@@ -214,5 +239,5 @@ const menu={
   }
 }
 
-globalThis.ui={pointer,wheel,text,compose,key,flush:flushCanvases,revision:domRevision,
+globalThis.ui={pointer,wheel,text,compose,replace,done,key,flush:flushCanvases,revision:domRevision,
   get typing(){return !!typing()||!!menu.box}}
