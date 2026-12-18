@@ -5,10 +5,24 @@ use super::fleet::TrainSpec;
 use super::korail_seats::{Bench, korail_bench};
 use crate::js;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trim {
+    Legacy,
+    Bucket,
+    Regional,
+    Rotem,
+    Moulded,
+    Stainless,
+    Nine,
+    Incheon,
+    Ic2,
+    Dx,
+    Gtx,
+    Seohae,
+}
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Saloon {
-    /// legacy, bucket, regional, rotem, moulded, stainless, nine, incheon, ic2, dx, gtx, seohae
-    pub trim: &'static str,
+    pub trim: Trim,
     pub count: f64,
     pub pitch: f64,
     pub seat: f64,
@@ -24,23 +38,23 @@ const fn hex(c: u32) -> f64 {
     c as f64
 }
 const RAIL_BLUE: Saloon = Saloon {
-    count: 7., pitch: 0.45, trim: "legacy", seat: hex(0x376898), priority: hex(0x9e3447), strap: hex(0xea612d),
+    count: 7., pitch: 0.45, trim: Trim::Legacy, seat: hex(0x376898), priority: hex(0x9e3447), strap: hex(0xea612d),
     aisle: hex(0x507aa7), border: hex(0xb2b5ac), stripe: hex(0xadb0ac), width: 0.473,
 };
 const REGIONAL: Saloon = Saloon {
-    trim: "regional", seat: hex(0x23386d), strap: hex(0x6e2630),
+    trim: Trim::Regional, seat: hex(0x23386d), strap: hex(0x6e2630),
     aisle: hex(0x405176), border: hex(0xb4b7b2), stripe: hex(0x616776), width: 0.52, ..RAIL_BLUE
 };
 const ROTEM: Saloon = Saloon {
-    count: 7., pitch: 0.45, trim: "rotem", seat: hex(0x2a6899), priority: hex(0x6e4959), strap: hex(0x32a756),
+    count: 7., pitch: 0.45, trim: Trim::Rotem, seat: hex(0x2a6899), priority: hex(0x6e4959), strap: hex(0x32a756),
     aisle: hex(0x54b588), border: hex(0xb7b7b0), stripe: hex(0x508c60), width: 0.548,
 };
 const STEEL: Saloon = Saloon {
-    count: 7., pitch: 0.45, trim: "stainless", seat: hex(0xc2beb8), priority: hex(0xc2beb8), strap: hex(0xe5e3d9),
+    count: 7., pitch: 0.45, trim: Trim::Stainless, seat: hex(0xc2beb8), priority: hex(0xc2beb8), strap: hex(0xe5e3d9),
     aisle: hex(0x8698a2), border: hex(0x68767d), stripe: hex(0x708444), width: 0.805,
 };
 const NEW_METRO: Saloon = Saloon {
-    count: 6., pitch: 0.48, trim: "moulded", seat: hex(0x203a68), priority: hex(0xf6a02d), strap: hex(0x999d99),
+    count: 6., pitch: 0.48, trim: Trim::Moulded, seat: hex(0x203a68), priority: hex(0xf6a02d), strap: hex(0x999d99),
     aisle: hex(0xc4c4bf), border: hex(0x878c91), stripe: hex(0x368451), width: 0.562,
 };
 
@@ -53,15 +67,15 @@ fn plans(code: &str) -> Option<Saloon> {
         "K7" => STEEL,
         "K8" => Saloon { stripe: hex(0xba4560), ..STEEL },
         "K9" => Saloon {
-            count: 7., pitch: 0.45, trim: "nine", seat: hex(0xa1a1a0), priority: hex(0x948781), strap: hex(0xeebe12),
+            count: 7., pitch: 0.45, trim: Trim::Nine, seat: hex(0xa1a1a0), priority: hex(0x948781), strap: hex(0xeebe12),
             aisle: hex(0x80817e), border: hex(0x757673), stripe: hex(0xa99865), width: 0.548,
         },
         "Ka" => Saloon {
-            count: 6., trim: "incheon", seat: hex(0x203974), priority: hex(0x344177), strap: hex(0xd7d8cd),
+            count: 6., trim: Trim::Incheon, seat: hex(0x203974), priority: hex(0x344177), strap: hex(0xd7d8cd),
             aisle: hex(0x77a9c6), border: hex(0xb8bcbc), stripe: hex(0x5094a9), width: 0.718, ..REGIONAL
         },
         "Kb" => Saloon {
-            count: 6., trim: "ic2", seat: hex(0x1695b0), priority: hex(0x94bc3c), strap: hex(0x1e88aa),
+            count: 6., trim: Trim::Ic2, seat: hex(0x1695b0), priority: hex(0x94bc3c), strap: hex(0x1e88aa),
             aisle: hex(0x909d9d), border: hex(0x757f84), stripe: hex(0x6c8582), width: 0.626, ..REGIONAL
         },
         "Kc" => REGIONAL,
@@ -74,7 +88,7 @@ fn plans(code: &str) -> Option<Saloon> {
             ..REGIONAL
         },
         "Kg" => Saloon {
-            trim: "dx", seat: hex(0x365d9b), priority: hex(0xc37a41), strap: hex(0xdadbd6),
+            trim: Trim::Dx, seat: hex(0x365d9b), priority: hex(0xc37a41), strap: hex(0xdadbd6),
             aisle: hex(0x32679f), border: hex(0x316198), stripe: hex(0x464a50), width: 0.719, ..REGIONAL
         },
         "Kh" => Saloon {
@@ -82,18 +96,18 @@ fn plans(code: &str) -> Option<Saloon> {
             aisle: hex(0xc0b6a8), border: hex(0x5d5b63), stripe: hex(0x9ba09d), ..REGIONAL
         },
         "Ki" => Saloon {
-            count: 6., pitch: 0.48, trim: "seohae", seat: hex(0x65a88a), priority: hex(0x569977), strap: hex(0xb4d849),
+            count: 6., pitch: 0.48, trim: Trim::Seohae, seat: hex(0x65a88a), priority: hex(0x569977), strap: hex(0xb4d849),
             aisle: hex(0xcccac8), border: hex(0x8c8f94), stripe: hex(0x469b7b), width: 0.551, ..REGIONAL
         },
         "Ko" => Saloon {
-            count: 7., pitch: 3.784 / 7., trim: "gtx", seat: hex(0x6faacb), priority: hex(0x8cb3c4), strap: hex(0x1a5166),
+            count: 7., pitch: 3.784 / 7., trim: Trim::Gtx, seat: hex(0x6faacb), priority: hex(0x8cb3c4), strap: hex(0x1a5166),
             aisle: hex(0x989599), border: hex(0x454346), stripe: hex(0xb42c78), width: 0.851,
         },
         _ => return None,
     })
 }
 fn first_series(number: &str) -> Option<Saloon> {
-    let bucket = |Bench { count, pitch }: Bench| Saloon { count, pitch, trim: "bucket", ..RAIL_BLUE };
+    let bucket = |Bench { count, pitch }: Bench| Saloon { count, pitch, trim: Trim::Bucket, ..RAIL_BLUE };
     Some(match number {
         "5111" => Saloon { strap: hex(0x6c2530), seat: hex(0x2b4d8a), stripe: hex(0x9e3f30), ..RAIL_BLUE },
         // Blue back inserts in sister set 312010: https://youtu.be/ZfjsjW0wwio?t=3
@@ -126,13 +140,13 @@ pub fn saloon_profile(f: &TrainSpec) -> Option<Saloon> {
 /// short protected banks at each end. X+ is the representative car side.
 /// On KORAIL and other suburban stock the diagonal side is an estimate.
 pub fn maternity_seat(plan: &Saloon, side: f64, mid: f64, place: f64) -> bool {
-    if plan.trim == "gtx" || plan.trim == "ic2" {
+    if plan.trim == Trim::Gtx || plan.trim == Trim::Ic2 {
         return mid * side > 0. && place == if side == 1. { plan.count - 1. } else { 0. };
     }
     if mid.abs() > 0.01 {
         return false;
     }
-    if plan.trim == "moulded" || plan.trim == "rotem" || plan.trim == "stainless" {
+    if plan.trim == Trim::Moulded || plan.trim == Trim::Rotem || plan.trim == Trim::Stainless {
         return side == 1. && (place == 0. || place == plan.count - 1.);
     }
     place == if side == 1. { 0. } else { plan.count - 1. }
@@ -162,7 +176,7 @@ pub fn seat_kind_of(code: &str, number: &str, side: f64, mid: f64, place: f64, p
     if maternity_seat(&plan, side, mid, place) {
         return Maternity;
     }
-    if plan.trim == "dx" && (if side > 0. { place < 2. } else { place >= plan.count - 2. }) {
+    if plan.trim == Trim::Dx && (if side > 0. { place < 2. } else { place >= plan.count - 2. }) {
         return Priority;
     }
     Regular
@@ -179,13 +193,13 @@ pub fn seat_colour(plan: &Saloon, kind: SeatKind) -> f64 {
         SeatKind::Regular => plan.seat,
         SeatKind::Priority => plan.priority,
         SeatKind::Maternity => hex(match plan.trim {
-            "bucket" => 0xde5786,
-            "seohae" => 0xbe337e,
-            "nine" => 0xc25879,
-            "gtx" => 0xc45d84,
-            "moulded" => 0xdc296b,
-            "stainless" => 0xe982a8,
-            "rotem" => 0xd15186,
+            Trim::Bucket => 0xde5786,
+            Trim::Seohae => 0xbe337e,
+            Trim::Nine => 0xc25879,
+            Trim::Gtx => 0xc45d84,
+            Trim::Moulded => 0xdc296b,
+            Trim::Stainless => 0xe982a8,
+            Trim::Rotem => 0xd15186,
             _ => 0xc34e7d,
         }),
     }
@@ -210,7 +224,7 @@ pub fn moulded_seat(f: &TrainSpec, side: f64, mid: f64, i: f64, priority: bool) 
 
 pub fn door_monitor(f: &TrainSpec) -> bool {
     &*f.code == "K5"
-        || saloon_profile(f).is_some_and(|p| matches!(p.trim, "stainless" | "moulded" | "nine" | "dx" | "gtx" | "ic2" | "seohae"))
+        || saloon_profile(f).is_some_and(|p| matches!(p.trim, Trim::Stainless | Trim::Moulded | Trim::Nine | Trim::Dx | Trim::Gtx | Trim::Ic2 | Trim::Seohae))
 }
 
 /// Light rail seats occupy shorter and sometimes asymmetric bays. The same

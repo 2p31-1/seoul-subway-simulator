@@ -1,7 +1,6 @@
 // Reference digests of the coach meshes, for native/metal/src/port/tests/coach.rs.
 //   cargo build --release --target wasm32-unknown-unknown -p seoul-math   (in native/metal/src/port)
 //   node scripts/port/coach.mjs <seoul_math.wasm> [--dump <case> <file>]
-// Streams are compared as f64, before the typed arrays round them.
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
@@ -33,7 +32,7 @@ function digest(words){
   return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0')
 }
 const bits=list=>new Uint32Array(new Float64Array(list).buffer)
-const streams=['pos','norm','uv','colors','style','motion']
+const streams=['position','normal','color','railFinish','railSlide','uv']
 const result={}
 let dumped=false
 function numbers(id,list){result[id]=[list.length,digest(bits(list))];dump(id,{list})}
@@ -46,8 +45,12 @@ function mesh(id,m){
   for(const kind of w.geometry.kinds){
     const p=m.data[kind]
     if(!p.index.length)continue
-    entry[kind]=[p.pos.length/3,p.index.length,...streams.map(s=>digest(bits(p[s]))),digest(new Uint32Array(p.index))]
-    data[kind]={...Object.fromEntries(streams.map(s=>[s,p[s]])),index:p.index}
+    const g=p.geometry(),sphere=g.boundingSphere
+    const arrays=streams.map(s=>g.getAttribute(s).array)
+    const words=a=>a instanceof Float32Array?new Uint32Array(a.buffer):a
+    entry[kind]=[p.pos.length/3,p.index.length,...arrays.map(a=>digest(words(a))),digest(new Uint32Array(p.index)),
+      digest(bits([...sphere.center,sphere.radius]))]
+    if(id===only)data[kind]={...Object.fromEntries(streams.map((s,i)=>[s,[...arrays[i]]])),index:p.index}
   }
   result[id]=entry
   dump(id,data)
