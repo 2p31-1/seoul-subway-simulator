@@ -1640,9 +1640,20 @@ impl Renderer {
         pass.draw(0..36, 0..1);
     }
 
+    /// 마지막 묶음이 바라는 화면 크기(웹 캔버스의 화소 수).
+    pub fn size(&self) -> [u32; 2] {
+        self.frame.size
+    }
+
     /// 마지막 묶음의 패스를 모두 그린다. 결과는 [`Self::output`]에 남는다.
     pub fn render(&mut self, size: [u32; 2]) -> Stats {
-        if self.film.as_ref().is_none_or(|f| f.size != size) {
+        // 웹은 그래픽 '낮음'에서 다중 표본을 쓰지 않는다.
+        self.samples = if self.frame.high { 4 } else { 1 };
+        if self
+            .film
+            .as_ref()
+            .is_none_or(|f| f.size != size || f.samples != self.samples)
+        {
             self.film = Some(Film::new(&self.gpu.device, size, self.samples));
         }
         self.frame.size = size;
@@ -1790,7 +1801,11 @@ impl Renderer {
         let film = self.film.take().unwrap();
         let mut scratch = None;
         let (colour, depth, resolve) = match &place {
-            None => (film.colour.clone(), film.depth.clone(), Some(film.scene.clone())),
+            None => (
+                film.colour.clone(),
+                film.depth.clone(),
+                (film.samples > 1).then(|| film.scene.clone()),
+            ),
             Some(([x, y, w, h], whole, texture, layer, ..)) => {
                 let (w, h) = (&(w + x % 2), &(h + y % 2));
                 let make = |format, usage| {
