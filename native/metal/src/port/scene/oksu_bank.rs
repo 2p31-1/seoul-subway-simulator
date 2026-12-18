@@ -282,5 +282,63 @@ pub fn oksu_ground(c: &Course, x: f64, z: f64, mut y: f64) -> f64 {
 }
 // Match the profile of Ttukseom-ro on the active and background routes.
 pub fn ttukseom_link_level(c: &Course, x: f64) -> f64 {
-    if c.line.code == "K3" { 16.8 + 3.5 * smoothstep(3900., 4033., x) } else { 11.34 + 0.42 * smoothstep(3900., 4042., x) }
+    if c.line.code == "K3" {
+        16.8 + 3.5 * smoothstep(3900., 4033., x)
+    } else {
+        11.34 + 0.42 * smoothstep(3900., 4042., x)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geom::PlaneGeometry;
+    use crate::oracle::{check, course, Value};
+    use crate::scene::hanyang_seoul::*;
+    use crate::scene::oksu_station::oksu_mapped;
+    use crate::scene::ttukseom::*;
+
+    #[test]
+    fn east_terrain_is_the_same_as_the_web() {
+        let flag = |v: bool| if v { 1. } else { 0. };
+        let each = |input: &Value, f: &dyn Fn(f64, f64, f64) -> Vec<f64>| {
+            let points = input["points"].nums();
+            Value::F64(points.chunks_exact(2).enumerate().flat_map(|(i, p)| f(p[0], p[1], i as f64)).collect())
+        };
+        check("scene/east", |case, input| match case {
+            "axis" => {
+                let t = input["t"].nums();
+                let all = |f: &dyn Fn(f64) -> f64| Value::F64(t.iter().map(|v| f(*v)).collect());
+                Value::object([
+                    ("knots", Value::F64(OKSU_KNOTS.clone())),
+                    ("axis", all(&oksu_axis)),
+                    ("width", all(&oksu_width)),
+                    ("offset", all(&|v| oksu_offset(3000. + v, 2900. - v * 0.37))),
+                ])
+            }
+            "hanyang" => each(input, &|x, z, i| vec![flag(on_hanyang_hill(x, z)), campus_offset(x, z), hill_level(x, z, 9. + i % 31.)]),
+            "refine" => {
+                let g = refine_hanyang(PlaneGeometry(&[8192., 8192., 256., 256.]).rotate_x(-js::PI / 2.));
+                (&g).into()
+            }
+            "ttukseom" => each(input, &|x, z, i| {
+                let shore = if i % 11. == 0. { f64::INFINITY } else { i * 0.71 % 320. };
+                vec![ttukseom_ground(x, z, 5. + i % 29., shore), flag(ttukseom_park(x, z)), flag(ttukseom_paved(x, z))]
+            }),
+            _ => {
+                let c = course(input);
+                each(input, &|x, z, i| {
+                    let y = 7. + i % 37.;
+                    vec![
+                        oksu_ground(&c, x, z, y),
+                        oksu_rail_level(&c, x, z, y - 6.),
+                        flag(oksu_path(x, z)),
+                        ttukseom_link_level(&c, x),
+                        oksu_cut(&c, x, z, y),
+                        flag(oksu_mapped(&c, x, z)),
+                    ]
+                })
+            }
+        });
+    }
 }
