@@ -1,9 +1,10 @@
 // 브라우저 대역. 장면 코드가 쓰는 만큼만 있다. 파일·시계·압축 해제는 globalThis.native가 맡는다.
 //   native.read(path) -> ArrayBuffer   native.gunzip(buffer) -> ArrayBuffer   native.text(buffer) -> string
 //   native.utf8(string) -> ArrayBuffer native.size(path) -> [w,h]             native.now() -> ms
-//   native.log(level,text)             native.canvas -> {measure,read} (선택)
+//   native.log(level,text)             native.paint(ops,x,y,w,h) -> RGBA8 ArrayBuffer (선택)
+//   native.measure(font,text,align,baseline,spacing) -> measureText의 수 일곱 개 (선택)
 // 진짜 브라우저(화소까지 담는 덤프)에서는 캔버스 생성만 가로챈다.
-import {makeCanvas,pathClass} from './canvas.js'
+import {makeCanvas,pathClass,reader,ruler} from './canvas.js'
 const g=globalThis,native=g.native??{}
 const real=typeof g.document?.createElement==='function'?g.document:undefined
 export const clean=url=>String(url?.url??url).replace(/^https?:\/\/[^/]+/,'').replace(/^\.?\//,'').replace(/[?#].*$/,'')
@@ -30,7 +31,7 @@ export function report(e){
 g.Path2D=pathClass(real?g.Path2D:undefined)
 if(real){
   const create=real.createElement.bind(real)
-  real.createElement=(name,options)=>name==='canvas'?makeCanvas(create(name,options),native.canvas):create(name,options)
+  real.createElement=(name,options)=>name==='canvas'?makeCanvas(create(name,options)):create(name,options)
 }else{
   const set=(name,value)=>Object.defineProperty(g,name,{value,writable:true,configurable:true,enumerable:true})
   const fill=(name,value)=>{if(g[name]===undefined)set(name,value)}
@@ -105,7 +106,8 @@ if(real){
   const node=()=>({style:{setProperty(){}},dataset:{},classList:{add(){},remove(){},toggle(){},contains:()=>false},children:[],
     addEventListener(){},removeEventListener(){},setAttribute(){},getAttribute:()=>null,append(){},appendChild(){},remove(){},
     querySelector:()=>null,querySelectorAll:()=>[]})
-  const create=name=>name==='canvas'?makeCanvas(undefined,native.canvas):name==='img'?new Picture():node()
+  const canvas={read:native.paint&&reader(native.paint),measure:native.measure&&ruler(native.measure)}
+  const create=name=>name==='canvas'?makeCanvas(undefined,canvas):name==='img'?new Picture():node()
   set('document',{...node(),createElement:create,createElementNS:(_,name)=>create(name),getElementById:()=>null,hidden:false,title:'',
     fonts:{load:async()=>[],ready:Promise.resolve(),check:()=>true},documentElement:{...node(),lang:'ko'},head:node(),body:node()})
   set('location',{search:'?lang=ko',href:'http://localhost/',pathname:'/',origin:'http://localhost',hash:''})
