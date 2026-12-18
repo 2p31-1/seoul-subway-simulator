@@ -14,7 +14,7 @@ use super::{
 };
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
-pub use super::color::{css, rgb, rgba};
+pub use super::color::{css, hex, rgba};
 
 /// Font families in order of preference, as in CSS.
 pub type Stack = &'static [&'static str];
@@ -266,7 +266,7 @@ pub struct TextMetrics {
     pub actual_bounding_box_descent: f64,
 }
 
-/// A finished drawing: premultiplied RGBA, the first row on top.
+/// A finished drawing: straight RGBA in packed rows, the first one on top.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bitmap {
     pub width: usize,
@@ -289,7 +289,232 @@ pub(crate) struct State {
     pub clips: usize,
 }
 
-pub struct Pen {
+/// A drawing in progress. The methods take `&self`, so closures can hold a
+/// pen while the code around them draws too.
+pub struct Pen(RefCell<Inner>);
+impl Pen {
+    /// A clear canvas.
+    pub fn new(width: f64, height: f64) -> Self {
+        Self(RefCell::new(Inner::on(Surface::new(width as usize, height as usize))))
+    }
+    /// A black canvas without alpha.
+    pub fn opaque(width: f64, height: f64) -> Self {
+        Self(RefCell::new(Inner::on(Surface::opaque(width as usize, height as usize))))
+    }
+    /// Straight RGBA of a part of the canvas, for an upload.
+    pub fn bitmap(&self, x: usize, y: usize, width: usize, height: usize) -> Bitmap {
+        let pen = self.0.borrow();
+        Bitmap { width, height, pixels: pen.surface.read(x as i32, y as i32, width, height) }
+    }
+    pub fn finish(self) -> Bitmap {
+        let (w, h) = { let s = &self.0.borrow().surface; (s.width, s.height) };
+        self.bitmap(0, 0, w, h)
+    }
+    pub fn width(&self) -> f64 {
+        self.0.borrow().width()
+    }
+    pub fn height(&self) -> f64 {
+        self.0.borrow().height()
+    }
+    /// The present picture, to be drawn into another one or repeated.
+    pub fn image(&self) -> Image {
+        self.0.borrow().image()
+    }
+    pub fn save(&self) {
+        self.0.borrow_mut().save();
+    }
+    pub fn restore(&self) {
+        self.0.borrow_mut().restore();
+    }
+    pub fn transform(&self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) {
+        self.0.borrow_mut().transform(a, b, c, d, e, f);
+    }
+    pub fn set_transform(&self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) {
+        self.0.borrow_mut().set_transform(a, b, c, d, e, f);
+    }
+    pub fn translate(&self, x: f64, y: f64) {
+        self.0.borrow_mut().translate(x, y);
+    }
+    pub fn scale(&self, x: f64, y: f64) {
+        self.0.borrow_mut().scale(x, y);
+    }
+    pub fn rotate(&self, t: f64) {
+        self.0.borrow_mut().rotate(t);
+    }
+    pub fn set_fill_style(&self, v: impl Into<Paint>) {
+        self.0.borrow_mut().set_fill_style(v);
+    }
+    pub fn set_stroke_style(&self, v: impl Into<Paint>) {
+        self.0.borrow_mut().set_stroke_style(v);
+    }
+    pub fn set_line_width(&self, v: f64) {
+        self.0.borrow_mut().set_line_width(v);
+    }
+    pub fn set_line_cap(&self, v: Cap) {
+        self.0.borrow_mut().set_line_cap(v);
+    }
+    pub fn set_line_join(&self, v: Join) {
+        self.0.borrow_mut().set_line_join(v);
+    }
+    pub fn set_miter_limit(&self, v: f64) {
+        self.0.borrow_mut().set_miter_limit(v);
+    }
+    pub fn set_line_dash(&self, dash: &[f64]) {
+        self.0.borrow_mut().set_line_dash(dash);
+    }
+    pub fn set_line_dash_offset(&self, v: f64) {
+        self.0.borrow_mut().set_line_dash_offset(v);
+    }
+    pub fn set_font(&self, v: Font) {
+        self.0.borrow_mut().set_font(v);
+    }
+    pub fn set_text_align(&self, v: Align) {
+        self.0.borrow_mut().set_text_align(v);
+    }
+    pub fn set_text_baseline(&self, v: Baseline) {
+        self.0.borrow_mut().set_text_baseline(v);
+    }
+    pub fn set_global_alpha(&self, v: f64) {
+        self.0.borrow_mut().set_global_alpha(v);
+    }
+    pub fn global_alpha(&self) -> f64 {
+        self.0.borrow().global_alpha()
+    }
+    pub fn set_blend(&self, v: Blend) {
+        self.0.borrow_mut().set_blend(v);
+    }
+    /// Offset and blur are pixels of the canvas, whatever the transform.
+    pub fn set_shadow(&self, x: f64, y: f64, blur: f64, color: Color) {
+        self.0.borrow_mut().set_shadow(x, y, blur, color);
+    }
+    pub fn set_shadow_color(&self, v: Color) {
+        self.0.borrow_mut().set_shadow_color(v);
+    }
+    pub fn set_shadow_blur(&self, v: f64) {
+        self.0.borrow_mut().set_shadow_blur(v);
+    }
+    pub fn set_shadow_offset_x(&self, v: f64) {
+        self.0.borrow_mut().set_shadow_offset_x(v);
+    }
+    pub fn set_shadow_offset_y(&self, v: f64) {
+        self.0.borrow_mut().set_shadow_offset_y(v);
+    }
+    pub fn begin_path(&self) {
+        self.0.borrow_mut().begin_path();
+    }
+    pub fn fill(&self) {
+        self.0.borrow_mut().fill();
+    }
+    pub fn fill_even_odd(&self) {
+        self.0.borrow_mut().fill_even_odd();
+    }
+    pub fn fill_path(&self, outline: &Outline) {
+        self.0.borrow_mut().fill_path(outline);
+    }
+    pub fn fill_path_even_odd(&self, outline: &Outline) {
+        self.0.borrow_mut().fill_path_even_odd(outline);
+    }
+    pub fn stroke(&self) {
+        self.0.borrow_mut().stroke();
+    }
+    pub fn stroke_path(&self, outline: &Outline) {
+        self.0.borrow_mut().stroke_path(outline);
+    }
+    pub fn clip(&self) {
+        self.0.borrow_mut().clip();
+    }
+    pub fn clip_path(&self, outline: &Outline) {
+        self.0.borrow_mut().clip_path(outline);
+    }
+    pub fn fill_rect(&self, x: f64, y: f64, w: f64, h: f64) {
+        self.0.borrow_mut().fill_rect(x, y, w, h);
+    }
+    pub fn stroke_rect(&self, x: f64, y: f64, w: f64, h: f64) {
+        self.0.borrow_mut().stroke_rect(x, y, w, h);
+    }
+    pub fn clear_rect(&self, x: f64, y: f64, w: f64, h: f64) {
+        self.0.borrow_mut().clear_rect(x, y, w, h);
+    }
+    /// `max` condenses wider text. `None` leaves it as it is.
+    pub fn fill_text(&self, text: &str, x: f64, y: f64, max: impl Into<Option<f64>>) {
+        self.0.borrow_mut().fill_text(text, x, y, max);
+    }
+    pub fn stroke_text(&self, text: &str, x: f64, y: f64, max: impl Into<Option<f64>>) {
+        self.0.borrow_mut().stroke_text(text, x, y, max);
+    }
+    pub fn measure_text(&self, text: &str) -> TextMetrics {
+        self.0.borrow().measure_text(text)
+    }
+    pub fn draw_image(&self, image: &Image, x: f64, y: f64) {
+        self.0.borrow_mut().draw_image(image, x, y);
+    }
+    pub fn draw_image_sized(&self, image: &Image, x: f64, y: f64, w: f64, h: f64) {
+        self.0.borrow_mut().draw_image_sized(image, x, y, w, h);
+    }
+    /// The part `from` of an image into the rectangle `to`.
+    pub fn draw_image_part(&self, image: &Image, from: [f64; 4], to: [f64; 4]) {
+        self.0.borrow_mut().draw_image_part(image, from, to);
+    }
+    /// Straight RGBA of a rectangle, clear outside of the canvas.
+    pub fn read(&self, x: i32, y: i32, w: usize, h: usize) -> Vec<u8> {
+        self.0.borrow().read(x, y, w, h)
+    }
+    /// Replaces pixels with straight RGBA in rows of `w`, regardless of
+    /// transform and clip.
+    pub fn write_pixels(&self, data: &[u8], x: i32, y: i32, w: usize) {
+        self.0.borrow_mut().write_pixels(data, x, y, w);
+    }
+    pub fn close_path(&self) {
+        self.0.borrow_mut().close_path();
+    }
+    pub fn move_to(&self, x: f64, y: f64) {
+        self.0.borrow_mut().move_to(x, y);
+    }
+    pub fn line_to(&self, x: f64, y: f64) {
+        self.0.borrow_mut().line_to(x, y);
+    }
+    pub fn bezier_curve_to(&self, a: f64, b: f64, c: f64, d: f64, x: f64, y: f64) {
+        self.0.borrow_mut().bezier_curve_to(a, b, c, d, x, y);
+    }
+    pub fn quadratic_curve_to(&self, a: f64, b: f64, x: f64, y: f64) {
+        self.0.borrow_mut().quadratic_curve_to(a, b, x, y);
+    }
+    pub fn arc(&self, x: f64, y: f64, r: f64, from: f64, to: f64) {
+        self.0.borrow_mut().arc(x, y, r, from, to);
+    }
+    pub fn arc_ccw(&self, x: f64, y: f64, r: f64, from: f64, to: f64, ccw: bool) {
+        self.0.borrow_mut().arc_ccw(x, y, r, from, to, ccw);
+    }
+    pub fn ellipse(&self, x: f64, y: f64, rx: f64, ry: f64, turn: f64, from: f64, to: f64) {
+        self.0.borrow_mut().ellipse(x, y, rx, ry, turn, from, to);
+    }
+    pub fn ellipse_ccw(&self, x: f64, y: f64, rx: f64, ry: f64, turn: f64, from: f64, to: f64, ccw: bool) {
+        self.0.borrow_mut().ellipse_ccw(x, y, rx, ry, turn, from, to, ccw);
+    }
+    pub fn arc_to(&self, a: f64, b: f64, c: f64, d: f64, r: f64) {
+        self.0.borrow_mut().arc_to(a, b, c, d, r);
+    }
+    pub fn rect(&self, x: f64, y: f64, w: f64, h: f64) {
+        self.0.borrow_mut().rect(x, y, w, h);
+    }
+    pub fn round_rect(&self, x: f64, y: f64, w: f64, h: f64, radii: impl Into<Radii>) {
+        self.0.borrow_mut().round_rect(x, y, w, h, radii);
+    }
+}
+#[cfg(feature = "trace")]
+impl Pen {
+    /// A pen for a comparison.
+    pub fn traced(self) -> Self {
+        self.0.borrow_mut().trace.on = true;
+        self
+    }
+    pub fn calls(&self) -> Vec<serde_json::Value> {
+        self.0.borrow().trace.calls.clone()
+    }
+}
+
+/// The state behind a pen.
+struct Inner {
     surface: Surface,
     state: State,
     stack: Vec<State>,
@@ -300,15 +525,7 @@ pub struct Pen {
 }
 const SANS: Stack = &["sans-serif"];
 
-impl Pen {
-    /// A clear canvas.
-    pub fn new(width: f64, height: f64) -> Self {
-        Self::on(Surface::new(width as usize, height as usize))
-    }
-    /// A black canvas without alpha.
-    pub fn opaque(width: f64, height: f64) -> Self {
-        Self::on(Surface::opaque(width as usize, height as usize))
-    }
+impl Inner {
     fn on(mut surface: Surface) -> Self {
         surface.smooth_text(true);
         Self {
@@ -332,119 +549,112 @@ impl Pen {
             trace: Trace::default(),
         }
     }
-    pub fn width(&self) -> f64 {
+    fn width(&self) -> f64 {
         self.surface.width as f64
     }
-    pub fn height(&self) -> f64 {
+    fn height(&self) -> f64 {
         self.surface.height as f64
     }
-    /// Premultiplied RGBA of the whole canvas.
-    pub fn pixels(&self) -> &[u8] {
-        self.surface.pixels()
-    }
-    pub fn finish(self) -> Bitmap {
-        Bitmap { width: self.surface.width, height: self.surface.height, pixels: self.surface.pixels().to_vec() }
-    }
     /// The present picture, to be drawn into another one or repeated.
-    pub fn image(&self) -> Image {
+    fn image(&self) -> Image {
         self.surface.image()
     }
 
-    pub fn save(&mut self) {
+    fn save(&mut self) {
         self.stack.push(self.state.clone());
         self.surface.save();
     }
-    pub fn restore(&mut self) {
+    fn restore(&mut self) {
         if let Some(s) = self.stack.pop() {
             self.state = s;
             self.surface.restore();
         }
     }
-    pub fn transform(&mut self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) {
+    fn transform(&mut self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) {
         self.surface.concat(Matrix::new(a, b, c, d, e, f));
     }
-    pub fn set_transform(&mut self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) {
+    fn set_transform(&mut self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) {
         self.surface.set_matrix(Matrix::new(a, b, c, d, e, f));
     }
-    pub fn translate(&mut self, x: f64, y: f64) {
+    fn translate(&mut self, x: f64, y: f64) {
         self.surface.concat(Matrix::translate(x, y));
     }
-    pub fn scale(&mut self, x: f64, y: f64) {
+    fn scale(&mut self, x: f64, y: f64) {
         self.surface.concat(Matrix::scale(x, y));
     }
-    pub fn rotate(&mut self, t: f64) {
+    fn rotate(&mut self, t: f64) {
         self.surface.concat(Matrix::rotate(t));
     }
 
-    pub fn set_fill_style(&mut self, v: impl Into<Paint>) {
+    fn set_fill_style(&mut self, v: impl Into<Paint>) {
         self.state.fill = v.into();
     }
-    pub fn set_stroke_style(&mut self, v: impl Into<Paint>) {
+    fn set_stroke_style(&mut self, v: impl Into<Paint>) {
         self.state.line = v.into();
     }
-    pub fn set_line_width(&mut self, v: f64) {
+    fn set_line_width(&mut self, v: f64) {
         if v.is_finite() && v > 0. {
             self.state.stroke.width = v;
         }
     }
-    pub fn set_line_cap(&mut self, v: Cap) {
+    fn set_line_cap(&mut self, v: Cap) {
         self.state.stroke.cap = v as i32;
     }
-    pub fn set_line_join(&mut self, v: Join) {
+    fn set_line_join(&mut self, v: Join) {
         self.state.stroke.join = v as i32;
     }
-    pub fn set_miter_limit(&mut self, v: f64) {
+    fn set_miter_limit(&mut self, v: f64) {
         self.state.stroke.miter = v;
     }
-    pub fn set_line_dash(&mut self, dash: &[f64]) {
+    fn set_line_dash(&mut self, dash: &[f64]) {
         self.state.stroke.dash = if dash.len() % 2 == 1 { dash.repeat(2) } else { dash.to_vec() };
     }
-    pub fn set_line_dash_offset(&mut self, v: f64) {
+    fn set_line_dash_offset(&mut self, v: f64) {
         self.state.stroke.phase = v;
     }
-    pub fn set_font(&mut self, v: Font) {
+    fn set_font(&mut self, v: Font) {
         self.state.font = v;
     }
-    pub fn set_text_align(&mut self, v: Align) {
+    fn set_text_align(&mut self, v: Align) {
         self.state.align = v;
     }
-    pub fn set_text_baseline(&mut self, v: Baseline) {
+    fn set_text_baseline(&mut self, v: Baseline) {
         self.state.baseline = v;
     }
-    pub fn set_global_alpha(&mut self, v: f64) {
+    fn set_global_alpha(&mut self, v: f64) {
         self.state.alpha = v;
         self.surface.alpha(v);
     }
-    pub fn global_alpha(&self) -> f64 {
+    fn global_alpha(&self) -> f64 {
         self.state.alpha
     }
-    pub fn set_blend(&mut self, v: Blend) {
+    fn set_blend(&mut self, v: Blend) {
         self.state.blend = v;
         self.surface.blend(v.name());
     }
     /// Offset and blur are pixels of the canvas, whatever the transform.
-    pub fn set_shadow(&mut self, x: f64, y: f64, blur: f64, color: Color) {
+    fn set_shadow(&mut self, x: f64, y: f64, blur: f64, color: Color) {
         self.state.shadow = (x, y, blur, color);
         self.surface.shadow(x, y, blur, color);
     }
-    pub fn set_shadow_color(&mut self, v: Color) {
+    fn set_shadow_color(&mut self, v: Color) {
         let (x, y, blur, _) = self.state.shadow;
         self.set_shadow(x, y, blur, v);
     }
-    pub fn set_shadow_blur(&mut self, v: f64) {
+    fn set_shadow_blur(&mut self, v: f64) {
         let (x, y, _, color) = self.state.shadow;
         self.set_shadow(x, y, v, color);
     }
-    pub fn set_shadow_offset_x(&mut self, v: f64) {
+    fn set_shadow_offset_x(&mut self, v: f64) {
         let (_, y, blur, color) = self.state.shadow;
         self.set_shadow(v, y, blur, color);
     }
-    pub fn set_shadow_offset_y(&mut self, v: f64) {
+    fn set_shadow_offset_y(&mut self, v: f64) {
         let (x, _, blur, color) = self.state.shadow;
         self.set_shadow(x, v, blur, color);
     }
 
-    pub fn begin_path(&mut self) {
+    fn begin_path(&mut self) {
         self.path = surface::Path::default();
         #[cfg(feature = "trace")]
         self.trace.path.clear();
@@ -460,10 +670,10 @@ impl Pen {
             solid => solid.clone(),
         }
     }
-    pub fn fill(&mut self) {
+    fn fill(&mut self) {
         self.fill_with(false);
     }
-    pub fn fill_even_odd(&mut self) {
+    fn fill_even_odd(&mut self) {
         self.fill_with(true);
     }
     fn fill_with(&mut self, even_odd: bool) {
@@ -473,56 +683,56 @@ impl Pen {
         self.surface.fill(&self.path, &paint, even_odd);
         self.surface.set_matrix(m);
     }
-    pub fn fill_path(&mut self, outline: &Outline) {
+    fn fill_path(&mut self, outline: &Outline) {
         self.draw("fill", Shape::Outline(outline), false);
         self.surface.fill(&outline.path, &self.state.fill.0, false);
     }
-    pub fn fill_path_even_odd(&mut self, outline: &Outline) {
+    fn fill_path_even_odd(&mut self, outline: &Outline) {
         self.draw("fillEvenOdd", Shape::Outline(outline), false);
         self.surface.fill(&outline.path, &self.state.fill.0, true);
     }
-    pub fn stroke(&mut self) {
+    fn stroke(&mut self) {
         self.draw("stroke", Shape::Current, true);
         if let Some(back) = self.surface.matrix.inverse() {
             let path = self.path.transformed(back);
             self.surface.stroke(&path, &self.state.line.0, &self.state.stroke);
         }
     }
-    pub fn stroke_path(&mut self, outline: &Outline) {
+    fn stroke_path(&mut self, outline: &Outline) {
         self.draw("stroke", Shape::Outline(outline), true);
         self.surface.stroke(&outline.path, &self.state.line.0, &self.state.stroke);
     }
-    pub fn clip(&mut self) {
+    fn clip(&mut self) {
         self.draw("clip", Shape::Current, false);
         let m = self.surface.matrix;
         self.surface.set_matrix(Matrix::ONE);
         self.surface.clip(&self.path, false);
         self.surface.set_matrix(m);
     }
-    pub fn clip_path(&mut self, outline: &Outline) {
+    fn clip_path(&mut self, outline: &Outline) {
         self.draw("clip", Shape::Outline(outline), false);
         self.surface.clip(&outline.path, false);
     }
-    pub fn fill_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
+    fn fill_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
         self.draw("fillRect", Shape::Numbers(&[x, y, w, h]), false);
         self.surface.fill_rect(Rect { x, y, w, h }, &self.state.fill.0);
     }
-    pub fn stroke_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
+    fn stroke_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
         self.draw("strokeRect", Shape::Numbers(&[x, y, w, h]), true);
         let mut path = surface::Path::default();
         path.rect(Matrix::ONE, Rect { x, y, w, h });
         self.surface.stroke(&path, &self.state.line.0, &self.state.stroke);
     }
-    pub fn clear_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
+    fn clear_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
         self.draw("clearRect", Shape::Numbers(&[x, y, w, h]), false);
         self.surface.clear(Rect { x, y, w, h });
     }
 
     /// `max` condenses wider text. `None` leaves it as it is.
-    pub fn fill_text(&mut self, text: &str, x: f64, y: f64, max: impl Into<Option<f64>>) {
+    fn fill_text(&mut self, text: &str, x: f64, y: f64, max: impl Into<Option<f64>>) {
         self.write(text, x, y, max.into(), false);
     }
-    pub fn stroke_text(&mut self, text: &str, x: f64, y: f64, max: impl Into<Option<f64>>) {
+    fn stroke_text(&mut self, text: &str, x: f64, y: f64, max: impl Into<Option<f64>>) {
         self.write(text, x, y, max.into(), true);
     }
     fn write(&mut self, text: &str, x: f64, y: f64, max: Option<f64>, outlined: bool) {
@@ -551,7 +761,7 @@ impl Pen {
         }
         self.surface.set_matrix(m);
     }
-    pub fn measure_text(&self, text: &str) -> TextMetrics {
+    fn measure_text(&self, text: &str) -> TextMetrics {
         #[cfg(feature = "trace")]
         if self.trace.on {
             return trace::estimate(self.state.font.size, text);
@@ -576,15 +786,15 @@ impl Pen {
         }
     }
 
-    pub fn draw_image(&mut self, image: &Image, x: f64, y: f64) {
+    fn draw_image(&mut self, image: &Image, x: f64, y: f64) {
         self.draw_image_sized(image, x, y, image.width() as f64, image.height() as f64);
     }
-    pub fn draw_image_sized(&mut self, image: &Image, x: f64, y: f64, w: f64, h: f64) {
+    fn draw_image_sized(&mut self, image: &Image, x: f64, y: f64, w: f64, h: f64) {
         let whole = [0., 0., image.width() as f64, image.height() as f64];
         self.draw_image_part(image, whole, [x, y, w, h]);
     }
     /// The part `from` of an image into the rectangle `to`.
-    pub fn draw_image_part(&mut self, image: &Image, from: [f64; 4], to: [f64; 4]) {
+    fn draw_image_part(&mut self, image: &Image, from: [f64; 4], to: [f64; 4]) {
         self.draw("drawImage", Shape::Image(image, from, to), false);
         let rect = |[x, y, w, h]: [f64; 4]| Rect { x, y, w, h };
         let (part, to) = (rect(from), rect(to));
@@ -599,7 +809,7 @@ impl Pen {
     }
 
     /// Straight RGBA of a rectangle, clear outside of the canvas.
-    pub fn read(&self, x: i32, y: i32, w: usize, h: usize) -> Vec<u8> {
+    fn read(&self, x: i32, y: i32, w: usize, h: usize) -> Vec<u8> {
         #[cfg(feature = "trace")]
         if self.trace.on {
             return vec![0; w * h * 4];
@@ -608,7 +818,7 @@ impl Pen {
     }
     /// Replaces pixels with straight RGBA in rows of `w`, regardless of
     /// transform and clip.
-    pub fn write_pixels(&mut self, data: &[u8], x: i32, y: i32, w: usize) {
+    fn write_pixels(&mut self, data: &[u8], x: i32, y: i32, w: usize) {
         self.draw("putImageData", Shape::Pixels(data, x, y, w), false);
         self.surface.write(data, x, y, w);
     }

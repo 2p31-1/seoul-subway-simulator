@@ -137,17 +137,6 @@ pub fn estimate(size: f64, text: &str) -> TextMetrics {
     }
 }
 
-impl Pen {
-    /// A pen for a comparison.
-    pub fn traced(mut self) -> Self {
-        self.trace.on = true;
-        self
-    }
-    pub fn calls(&self) -> &[Value] {
-        &self.trace.calls
-    }
-}
-
 fn stack(list: &str) -> Stack {
     thread_local!(static KNOWN: std::cell::RefCell<HashMap<String, Stack>> = Default::default());
     KNOWN.with_borrow_mut(|known| {
@@ -236,7 +225,7 @@ fn radii(v: Option<&Value>) -> [f64; 4] {
 }
 
 /// Draws recorded operations of the web.
-pub fn replay(pen: &mut Pen, ops: &Value, pictures: &dyn Pictures) {
+pub fn replay(pen: &Pen, ops: &Value, pictures: &dyn Pictures) {
     let mut gradients: HashMap<u64, Gradient> = HashMap::new();
     let mut patterns: HashMap<u64, Image> = HashMap::new();
     let mut paths: HashMap<u64, Outline> = HashMap::new();
@@ -247,6 +236,7 @@ pub fn replay(pen: &mut Pen, ops: &Value, pictures: &dyn Pictures) {
     for op in ops.as_array().unwrap() {
         let name = op[0].as_str().unwrap();
         let args = &op.as_array().unwrap()[1..];
+        let n = |i: usize| number(&args[i]);
         let word = |i: usize| match &args[i] {
             Value::String(s) => s.clone(),
             // A number given as text.
@@ -376,8 +366,8 @@ fn same(a: &Value, b: &Value) -> bool {
 /// Draws the web's operations and compares them with `pen`, which must be
 /// `traced`. The error names the first call which differs.
 pub fn compare(pen: &Pen, ops: &Value, pictures: &dyn Pictures) -> Result<(), String> {
-    let mut web = Pen::new(pen.width(), pen.height()).traced();
-    replay(&mut web, ops, pictures);
+    let web = Pen::new(pen.width(), pen.height()).traced();
+    replay(&web, ops, pictures);
     let (ours, theirs) = (pen.calls(), web.calls());
     for i in 0..ours.len().max(theirs.len()) {
         let (a, b) = (ours.get(i), theirs.get(i));
@@ -389,14 +379,55 @@ pub fn compare(pen: &Pen, ops: &Value, pictures: &dyn Pictures) -> Result<(), St
     Ok(())
 }
 
+/// Drawings of `scripts/port/canvas/<module>.mjs`, run by Node on the web
+/// code of this repository.
+pub struct Web(Vec<Value>);
+impl Web {
+    pub fn run(module: &str) -> Self {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../..");
+        let out = std::process::Command::new("node")
+            .args(["scripts/port/canvas.mjs", module])
+            .current_dir(root)
+            .output()
+            .expect("node");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        Self(serde_json::from_slice(&out.stdout).unwrap())
+    }
+    pub fn names(&self) -> Vec<&str> {
+        self.0.iter().map(|d| d["name"].as_str().unwrap()).collect()
+    }
+    /// Draws one of them natively and compares every call.
+    pub fn check(&self, name: &str, draw: impl FnOnce(&Pen, f64, f64)) {
+        let d = self.0.iter().find(|d| d["name"] == name).unwrap_or_else(|| panic!("{name} is not among {:?}", self.names()));
+        let (w, h) = (number(&d["width"]), number(&d["height"]));
+        let pen = if d["opaque"] == true { Pen::opaque(w, h) } else { Pen::new(w, h) }.traced();
+        draw(&pen, w, h);
+        if let Err(e) = compare(&pen, &d["ops"], &Nested(&d["canvases"])) {
+            panic!("{name}: {e}");
+        }
+    }
+}
+struct Nested<'a>(&'a Value);
+impl Pictures for Nested<'_> {
+    fn image(&self, id: u64) -> Image {
+        panic!("image {id}")
+    }
+    fn canvas(&self, id: u64) -> Image {
+        let d = &self.0[id as usize];
+        let pen = Pen::new(number(&d["width"]), number(&d["height"])).traced();
+        replay(&pen, &d["ops"], self);
+        pen.image()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pen::{css, rgb};
+    use crate::pen::{css, hex};
 
     const SEOUL: Stack = &["Seoul", "Apple SD Gothic Neo", "sans-serif"];
 
-    fn sample(p: &mut Pen, y: f64) {
+    fn sample(p: &Pen, y: f64) {
         p.save();
         p.translate(4., y);
         p.scale(2., 2.);
@@ -404,7 +435,7 @@ mod tests {
         p.begin_path();
         p.arc(8., 8., 4., 0., 2. * std::f64::consts::PI);
         p.fill();
-        p.set_fill_style(Gradient::linear(0., 0., 10., 0.).stop(0., css("#fff")).stop(1., rgb(0x112233)));
+        p.set_fill_style(Gradient::linear(0., 0., 10., 0.).stop(0., css("#fff")).stop(1., hex(0x112233)));
         p.set_font(Font::new(SEOUL, 700, 12.5));
         p.set_text_align(Align::Center);
         p.set_text_baseline(Baseline::Middle);
@@ -423,14 +454,14 @@ mod tests {
 
     #[test]
     fn native_calls_equal_the_operations_of_the_web() {
-        let mut p = Pen::new(64., 32.).traced();
-        sample(&mut p, 2.);
+        let p = Pen::new(64., 32.).traced();
+        sample(&p, 2.);
         compare(&p, &web(), &NoPictures).unwrap();
-        let mut q = Pen::new(64., 32.);
-        replay(&mut q, &web(), &NoPictures);
-        assert_eq!(p.pixels(), q.pixels());
-        let mut p = Pen::new(64., 32.).traced();
-        sample(&mut p, 3.);
+        let q = Pen::new(64., 32.);
+        replay(&q, &web(), &NoPictures);
+        assert_eq!(p.finish(), q.finish());
+        let p = Pen::new(64., 32.).traced();
+        sample(&p, 3.);
         assert!(compare(&p, &web(), &NoPictures).unwrap_err().starts_with("call 0"));
     }
 }

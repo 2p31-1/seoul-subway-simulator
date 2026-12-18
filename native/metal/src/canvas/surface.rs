@@ -903,6 +903,9 @@ impl Surface {
     }
     /// Straight alpha RGBA of a rectangle, clear outside the bitmap.
     pub fn read(&self, x: i32, y: i32, w: usize, h: usize) -> Vec<u8> {
+        if self.opaque && (x, y) == (0, 0) && (w, h) == (self.width, self.height) {
+            return self.pixels.to_vec();
+        }
         let mut out = vec![0; w * h * 4];
         let (width, height) = (self.width as i32, self.height as i32);
         for j in 0..h as i32 {

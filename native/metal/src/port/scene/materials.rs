@@ -1,5 +1,5 @@
 //! src/scene/materials.ts. The table itself is `material::Surfaces`.
-use crate::canvas::{Canvas2d, canvas_map};
+use crate::canvas::{Gradient, Pen, canvas_map, css};
 use crate::geom::{color, rgb, v2};
 use crate::js;
 use crate::material::{Blending, Mat, Material, Param, Program, Surfaces};
@@ -65,23 +65,59 @@ const PHOTOGRAPHS: [(&str, &str); 8] = [
     ("grime", "metal_plate_02"),
 ];
 
-fn gradient(c: &mut dyn Canvas2d, _w: f64) {
-    // Filled in with the canvas port: a radial or linear fade to clear.
-    let _ = c;
+fn shadow(c: &Pen, w: f64, h: f64) {
+    let gr = Gradient::radial(w / 2., h / 2., 0., w / 2., h / 2., w / 2.)
+        .stop(0., css("#fff"))
+        .stop(0.44, css("#ffffffdc"))
+        .stop(0.8, css("#ffffff27"))
+        .stop(1., css("#ffffff00"));
+    c.set_fill_style(gr);
+    c.fill_rect(0., 0., w, h);
+}
+fn reflection(c: &Pen, w: f64, h: f64) {
+    let gr = Gradient::linear(0., 0., w, 0.)
+        .stop(0., css("#ffffff00"))
+        .stop(0.48, css("#ffffffae"))
+        .stop(0.52, css("#ffffffae"))
+        .stop(1., css("#ffffff00"));
+    c.set_fill_style(gr);
+    c.fill_rect(0., 0., w, h);
+}
+fn draw_tactile(c: &Pen, w: f64, h: f64, bump: bool) {
+    c.set_fill_style(css("#f0ad26"));
+    c.fill_rect(0., 0., w, h);
+    let rng = random(4771.);
+    for _ in 0..7000 {
+        c.set_fill_style(if rng.next() > 0.5 { css("#fff2") } else { css("#2222") });
+        let (x, y) = (rng.next() * w, rng.next() * h);
+        c.fill_rect(x, y, 1.5, 1.5);
+    }
+    c.set_stroke_style(css("#a67316"));
+    c.set_line_width(3.);
+    c.stroke_rect(0., 0., w, h);
+    let (across, down) = if bump { (5, 5) } else { (4, 1) };
+    for i in 0..across {
+        for j in 0..down {
+            let x = w / across as f64 * (i as f64 + 0.5);
+            let y = if bump { h / 5. * (j as f64 + 0.5) } else { h / 2. };
+            c.begin_path();
+            if bump {
+                c.arc(x, y, 12., 0., js::PI * 2.);
+            } else {
+                c.round_rect(x - 10., 9., 20., h - 18., 6.);
+            }
+            c.set_shadow(0., 4., 3., css("#693d02"));
+            c.set_fill_style(css("#ffcb41"));
+            c.fill();
+            c.set_shadow(0., 0., 0., css("#693d02"));
+            c.set_stroke_style(css("#ffc33e"));
+            c.set_line_width(1.);
+            c.stroke();
+        }
+    }
 }
 fn tactile(bump: bool) -> Texture {
-    canvas_map(256., 256., |c, w, h| {
-        c.set_fill_style("#f0ad26");
-        c.fill_rect(0., 0., w, h);
-        let rng = random(4771.);
-        for _ in 0..7000 {
-            c.set_fill_style(if rng.next() > 0.5 { "#fff2" } else { "#2222" });
-            let (x, y) = (rng.next() * w, rng.next() * h);
-            c.fill_rect(x, y, 1.5, 1.5);
-        }
-        // The studs and bars follow with the canvas port.
-        let _ = bump;
-    })
+    canvas_map(256., 256., |c, w, h| draw_tactile(c, w, h, bump))
     .repeating()
 }
 
@@ -107,7 +143,6 @@ impl Surfaces {
         kit.set("red", basic(2.8, 0.065, 0.02));
         kit.set("lamp", basic(3.6, 3.56, 3.39));
         kit.set("strip", basic(1.44, 1.5, 1.54));
-        let fade = || Some(Arc::new(canvas_map(128., 128., |c, w, _| gradient(c, w))));
         kit.set(
             "shadow",
             Material {
@@ -115,7 +150,7 @@ impl Surfaces {
                 opacity: 0.72,
                 depth_write: false,
                 color: color(0x050708),
-                map: fade(),
+                map: Some(Arc::new(canvas_map(128., 128., shadow))),
                 ..Material::basic()
             },
         );
@@ -126,7 +161,7 @@ impl Surfaces {
                 opacity: 0.1,
                 depth_write: false,
                 blending: Blending::Additive,
-                map: fade(),
+                map: Some(Arc::new(canvas_map(128., 128., reflection))),
                 ..Material::basic()
             },
         );
@@ -210,5 +245,19 @@ impl Surfaces {
             });
         }
         Arc::new(kit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn canvases_equal_the_web() {
+        let web = seoul_canvas::trace::Web::run("materials");
+        web.check("surfaces.0", shadow);
+        web.check("surfaces.1", reflection);
+        web.check("surfaces.2", |c, w, h| draw_tactile(c, w, h, true));
+        web.check("surfaces.3", |c, w, h| draw_tactile(c, w, h, false));
     }
 }

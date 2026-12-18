@@ -34,8 +34,8 @@ pub const fn css(text: &str) -> Color {
     }
     Color(c)
 }
-/// `rgb(0xf0ad26)`.
-pub const fn rgb(hex: u32) -> Color {
+/// `hex(0xf0ad26)`.
+pub const fn hex(hex: u32) -> Color {
     Color([(hex >> 16 & 255) as f32 / 255., (hex >> 8 & 255) as f32 / 255., (hex & 255) as f32 / 255., 1.])
 }
 /// `rgba(r,g,b,a)` with components up to 255 and alpha up to 1.
@@ -106,7 +106,7 @@ impl Color {
     pub fn parse(text: &str) -> Option<Self> {
         let s = text.trim();
         if let Some(hex) = s.strip_prefix('#') {
-            return Self::hex(hex);
+            return Self::digits(hex);
         }
         let lower = s.to_ascii_lowercase();
         if let Some((name, rest)) = lower.split_once('(') {
@@ -159,10 +159,10 @@ impl Color {
             "beige" => "f5f5dc",
             _ => return None,
         };
-        Self::hex(hex)
+        Self::digits(hex)
     }
 
-    fn hex(s: &str) -> Option<Self> {
+    fn digits(s: &str) -> Option<Self> {
         if !s.is_ascii() {
             return None;
         }
@@ -195,7 +195,7 @@ mod tests {
         for s in ["#fff2", "#0d141de0", "#AbC", "#f0ad26"] {
             assert_eq!(Some(css(s)), Color::parse(s));
         }
-        assert_eq!(Some(rgb(0xf0ad26)), Color::parse("#f0ad26"));
+        assert_eq!(Some(hex(0xf0ad26)), Color::parse("#f0ad26"));
         assert_eq!(Some(rgba(20., 26., 35., 0.966)), Color::parse("rgba(20,26,35,.966)"));
         assert_eq!(c("bogus"), None);
         assert_eq!(c("#12"), None);
