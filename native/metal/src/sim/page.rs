@@ -1,9 +1,9 @@
 //! The web game (js/game) running in JavaScriptCore. Operation, input and
 //! cameras come from there. Rust supplies time, input events and files, and
 //! reads the state back after every tick.
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 use crate::host::jsc;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(target_vendor = "apple"))]
 #[path = "no_engine.rs"]
 mod jsc;
 use jsc::{Engine, Ref};
@@ -160,6 +160,9 @@ pub struct Setup {
     pub stored: Option<String>,
     /// Milliseconds since 1970 when the page opens.
     pub wall: f64,
+    /// Touch screen: the safe area in points, from the top clockwise as in
+    /// CSS.
+    pub touch: Option<[f32; 4]>,
 }
 impl Setup {
     pub fn new(public: &Path, settings: Option<PathBuf>) -> Self {
@@ -169,6 +172,7 @@ impl Setup {
             settings,
             stored: None,
             wall: wall_clock(),
+            touch: None,
         }
     }
     /// Preferences as JSON, replacing the saved ones for this run only.
@@ -188,7 +192,7 @@ impl Page {
 
     /// With the web scene and interface. `install` adds the functions of
     /// the native document before the page runs.
-    #[cfg(target_os = "macos")]
+    #[cfg(target_vendor = "apple")]
     pub fn with_scene(
         setup: Setup,
         install: impl FnOnce(&Engine) -> Result<(), String>,
@@ -214,6 +218,7 @@ impl Page {
             settings,
             stored,
             wall,
+            ..
         } = setup;
         let stored = stored.unwrap_or_else(|| {
             let saved = settings
