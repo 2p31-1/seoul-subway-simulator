@@ -12,13 +12,10 @@ mod fonts;
 // Scene code runs in JavaScriptCore with JIT, which iOS apps cannot enable.
 #[cfg(target_os = "macos")]
 mod host;
-// iOS gets the same scenes from a hidden web view instead.
+// There the web page runs in a WKWebView and sends the same scene packets.
 #[cfg(any(target_os = "ios", test))]
-#[path = "host"]
-mod ios_scene {
-    mod ios_view;
-    mod ios_web;
-}
+#[path = "host/ios_view.rs"]
+mod ios_view;
 mod hud;
 pub mod ios;
 mod lens;
