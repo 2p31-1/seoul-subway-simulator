@@ -1,9 +1,11 @@
 //! src/scene/stop-guide.ts
 use super::geometry::{Batch, WHITE};
 use super::korean_signs::{is_korail, station_font};
+use crate::canvas::CanvasRenderingContext2D;
 use crate::course::{Course, Platform};
+use crate::geom::{v3, Euler, Order};
 use crate::js;
-use crate::three::{CanvasRenderingContext2D, Euler, Order, v3};
+use crate::material::Mat;
 use crate::train::crew_window::{crew_window, korean_eye};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -24,7 +26,12 @@ pub fn stop_guide_state(error: f64, open: f64, elapsed: f64, flash_error: bool, 
         return None;
     }
     if error < -20. {
-        return Some(StopGuideState { word: "진입", distance: String::new(), red: false, dim: false });
+        return Some(StopGuideState {
+            word: "진입",
+            distance: String::new(),
+            red: false,
+            dim: false,
+        });
     }
     let mm = js::round(error * 1000.);
     let word = if mm < -3000. {
@@ -39,9 +46,18 @@ pub fn stop_guide_state(error: f64, open: f64, elapsed: f64, flash_error: bool, 
     let error_lamp = word == "미달" || word == "초과";
     let unlocked = word == "양호" && open > 0.0001;
     let dim = (unlocked || error_lamp && flash_error) && elapsed % 1. >= 0.5;
-    let distance = if js::abs(mm) <= 1000. { js::string(mm) } else { js::to_fixed(mm / 1000., 1) + "m" };
+    let distance = if js::abs(mm) <= 1000. {
+        js::string(mm)
+    } else {
+        js::to_fixed(mm / 1000., 1) + "m"
+    };
     let distance = if mm > 0. { format!("+{distance}") } else { distance };
-    Some(StopGuideState { word, distance, red: error_lamp || unlocked, dim })
+    Some(StopGuideState {
+        word,
+        distance,
+        red: error_lamp || unlocked,
+        dim,
+    })
 }
 
 // Dimensions of the wall plate and the free-standing EMU disc come from
@@ -61,15 +77,15 @@ pub fn stop_plate(p: &CanvasRenderingContext2D, w: f64, h: f64, station: &str, c
         }
         p.set_fill_style("#141719");
         p.set_font(&format!("700 {}px Arial, sans-serif", js::string(w * 0.4)));
-        p.fill_text_in(&js::string(count), w / 2., h * 0.53, w * 0.45);
+        p.fill_text(&js::string(count), w / 2., h * 0.53, w * 0.45);
     } else if rail {
         p.set_fill_style("#008ecc");
         p.fill_rect(0., 0., w, h);
         p.set_fill_style("#fff");
         p.set_font(&format!("700 {}px {}", js::string(h * 0.16), station_font(rail, station)));
-        p.fill_text_in(station, w / 2., h * 0.21, w * 0.82);
+        p.fill_text(station, w / 2., h * 0.21, w * 0.82);
         p.set_font(&format!("700 {}px Arial, sans-serif", js::string(h * 0.56)));
-        p.fill_text_in(&js::string(count), w / 2., h * 0.64, w * 0.69);
+        p.fill_text(&js::string(count), w / 2., h * 0.64, w * 0.69);
     } else {
         // Seoul council transportation committee, 2022-11-08, L944–946:
         // black ~300×500 mm board on lines 1–4. Shared urban-rail style here.
@@ -78,7 +94,7 @@ pub fn stop_plate(p: &CanvasRenderingContext2D, w: f64, h: f64, station: &str, c
         p.fill_rect(0., 0., w, h);
         p.set_fill_style("#fafaf5");
         p.set_font(&format!("700 {}px Arial, sans-serif", js::string(h * 0.61)));
-        p.fill_text_in(&js::string(count), w / 2., h * 0.527, w * 0.89);
+        p.fill_text(&js::string(count), w / 2., h * 0.527, w * 0.89);
         for top in [0., h * 0.81] {
             p.fill_rect(w * 0.474, top, w * 0.052, h * 0.19);
             p.fill_rect(w * 0.39, if top == 0. { h * 0.158 } else { h * 0.81 }, w * 0.22, h * 0.032);
@@ -105,10 +121,10 @@ pub fn stop_display(p: &CanvasRenderingContext2D, w: f64, h: f64, state: Option<
         p.fill_rect(w * 0.04, h * 0.055, w * 0.92, h * 0.53);
     } else {
         p.set_font(&format!("800 {}px {}", js::string(h * 0.5), station_font(true, state.word)));
-        p.fill_text_in(state.word, w / 2., h * 0.315, w * 0.92);
+        p.fill_text(state.word, w / 2., h * 0.315, w * 0.92);
     }
     p.set_font(&format!("700 {}px monospace", js::string(h * 0.355)));
-    p.fill_text_in(&state.distance, w / 2., h * 0.816, w * 0.89);
+    p.fill_text(&state.distance, w / 2., h * 0.816, w * 0.89);
     p.set_fill_style("rgba(0,0,0,.28)");
     for x in js::upto(0., w, 5.) {
         p.fill_rect(x, 0., 1., h);
@@ -144,7 +160,12 @@ pub fn stop_guide_position(c: &Course, st: &Platform) -> StopGuidePosition {
     // Unattended stock has a passenger observation area. Leave the sliding
     // gate clear on Sillim, which has no side aperture in the front corner.
     if t.code == "Kn" {
-        return StopGuidePosition { at: tip - 0.83, y: t.floor + 1.31, d, disc };
+        return StopGuidePosition {
+            at: tip - 0.83,
+            y: t.floor + 1.31,
+            d,
+            disc,
+        };
     }
     // On the EverLine keep the numeral clear of the priority-seat decal.
     let (glass_z, glass_y) = match &*t.code {
@@ -173,7 +194,7 @@ pub fn stop_guide_position(c: &Course, st: &Platform) -> StopGuidePosition {
     StopGuidePosition { at, y, d, disc }
 }
 
-pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: &str, display: Option<&str>) {
+pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: Mat, display: Option<Mat>) {
     let c = &b.course;
     let s = st.side;
     let e = st.edge;
@@ -183,13 +204,13 @@ pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: &str, display: Option<&st
     // reversal, including routes that swap sides at a grade separation.
     let yaw = -s * js::PI / 2.;
     if disc {
-        b.pole("steel", at, s * (e + 0.28), (f + y) / 2., 0.026, y - f, 0x707574);
+        b.pole(Mat::STEEL, at, s * (e + 0.28), (f + y) / 2., 0.026, y - f, 0x707574);
         b.face(plate, at, s * (e + 0.25), y, 0.36, 0.36, yaw, WHITE, 0.);
         return;
     }
     let w = if is_korail(&c.line, &st.stop.code, st.outside) { 0.4 } else { 0.3 };
-    b.box_("rubber", at, s * (e + 0.113), y, 0.043, 0.374, w - 0.057, 0x333738);
-    b.box_("steel", at, s * (e + 0.069), y, 0.061, 0.503, w + 0.005, 0x696c6d);
+    b.box_(Mat::RUBBER, at, s * (e + 0.113), y, 0.043, 0.374, w - 0.057, 0x333738);
+    b.box_(Mat::STEEL, at, s * (e + 0.069), y, 0.061, 0.503, w + 0.005, 0x696c6d);
     b.face(plate, at, s * (e + 0.035), y, w, 0.5, yaw, WHITE, 0.);
     let Some(display) = display else { return };
     // Cant the display towards the approaching cab. The outer edge sits in
@@ -197,8 +218,18 @@ pub fn fit_stop_guide(b: &Batch, st: &Platform, plate: &str, display: Option<&st
     let angle = -s * 0.71;
     let x = s * (e + 0.222);
     let h = f + 1.822;
-    b.box_("steel", d + 0.13, s * (e + 0.29), f + 1.137, 0.075, 2.274, 0.078, 0x585d60);
-    b.box_r("base", d + 0.07, s * (e + 0.25), h, 0.25, 0.22, 0.18, 0x202428, angle, 0., 0.);
-    b.box_r("rubber", d, x, h, 0.582, 0.462, 0.102, 0x171a1d, angle, 0., 0.);
-    b.face(display, d - 0.053 * js::cos(angle), x + 0.053 * js::sin(angle), h, 0.545, 0.421, angle, WHITE, 0.);
+    b.box_(Mat::STEEL, d + 0.13, s * (e + 0.29), f + 1.137, 0.075, 2.274, 0.078, 0x585d60);
+    b.box_r(Mat::BASE, d + 0.07, s * (e + 0.25), h, 0.25, 0.22, 0.18, 0x202428, angle, 0., 0.);
+    b.box_r(Mat::RUBBER, d, x, h, 0.582, 0.462, 0.102, 0x171a1d, angle, 0., 0.);
+    b.face(
+        display,
+        d - 0.053 * js::cos(angle),
+        x + 0.053 * js::sin(angle),
+        h,
+        0.545,
+        0.421,
+        angle,
+        WHITE,
+        0.,
+    );
 }

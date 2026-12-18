@@ -6,7 +6,7 @@ use crate::lines::Stop;
 use crate::seoul::service::{format_time, Call, Service};
 use crate::three::CanvasRenderingContext2D as Ctx;
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// What the board reads from the running game, by station index.
 #[derive(Clone, Debug)]
@@ -290,7 +290,7 @@ struct State {
 }
 
 pub struct StationBoard {
-    course: Rc<Course>,
+    course: Arc<Course>,
     st: Platform,
     screen: PlatformScreen,
     metro: bool,
@@ -299,7 +299,7 @@ pub struct StationBoard {
     schedule: RefCell<Option<Timetable>>,
 }
 impl StationBoard {
-    pub fn new(course: &Rc<Course>, st: &Platform, korail: bool) -> Self {
+    pub fn new(course: &Arc<Course>, st: &Platform, korail: bool) -> Self {
         let code = course.line.code.as_bytes();
         Self {
             course: course.clone(),

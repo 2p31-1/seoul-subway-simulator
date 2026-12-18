@@ -28,7 +28,8 @@ use super::way::{gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_station;
 use super::yongsan_roof::yongsan_roof;
 use crate::course::{Course, Platform};
-use crate::js::{self, Num};
+use crate::js;
+use crate::material::Mat;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -155,7 +156,7 @@ pub fn station_doors(
     };
     let xx = x - s * 0.12;
     b.sweep(
-        "base",
+        Mat::BASE,
         a,
         z,
         &[
@@ -171,13 +172,13 @@ pub fn station_doors(
     );
     for v in [-1., 1.] {
         let q = x + v * 0.124;
-        b.sweep("paint", a, z, &[P(q, top + 0.068), P(q, top + 0.099)], trim, 1., 3.2);
+        b.sweep(Mat::PAINT, a, z, &[P(q, top + 0.068), P(q, top + 0.099)], trim, 1., 3.2);
         for h in [0.32, 0.55] {
-            b.sweep("base", a, z, &[P(q, top + h), P(q, top + h + 0.009)], 0x787e85, 1., 3.2);
+            b.sweep(Mat::BASE, a, z, &[P(q, top + h), P(q, top + h + 0.009)], 0x787e85, 1., 3.2);
         }
     }
     b.sweep(
-        "steel",
+        Mat::STEEL,
         a,
         z,
         &[
@@ -204,27 +205,27 @@ pub fn station_doors(
                 continue;
             }
             let pane = x - s * 0.045;
-            b.box_("steel", d - l / 2. + 0.04, pane, f + 1.13, 0.125, 2.26, 0.08, metal);
-            b.box_("base", d, pane, f + 0.094, 0.092, 0.188, l, 0x93989c);
+            b.box_(Mat::STEEL, d - l / 2. + 0.04, pane, f + 1.13, 0.125, 2.26, 0.08, metal);
+            b.box_(Mat::BASE, d, pane, f + 0.094, 0.092, 0.188, l, 0x93989c);
             if recess {
                 // Service cutout around the angled cab display. Keep the mullion
                 // clear of its face and the full-height passenger leaves intact.
-                b.box_("glass", d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
-                b.box_("glass", d - 0.377, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
-                b.box_("steel", hi - 0.415, pane + s * 0.36, f + 1.879, 0.044, 0.676, 0.754, 0x424749);
+                b.box_(Mat::GLASS, d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
+                b.box_(Mat::GLASS, d - 0.377, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
+                b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.36, f + 1.879, 0.044, 0.676, 0.754, 0x424749);
                 for h in [1.54, 2.206] {
-                    b.box_("steel", hi - 0.415, pane + s * 0.18, f + h, 0.398, 0.041, 0.754, metal);
+                    b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.18, f + h, 0.398, 0.041, 0.754, metal);
                 }
-                b.box_("steel", hi - 0.046, pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
+                b.box_(Mat::STEEL, hi - 0.046, pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
             } else {
-                b.box_("glass", d, pane, f + 1.205, 0.024, 2.02, l - 0.08, 0x95abb0);
+                b.box_(Mat::GLASS, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, 0x95abb0);
             }
             for h in [f + 0.201, top - 0.044] {
-                b.box_("rubber", d, pane, h, 0.063, 0.046, l - 0.08, 0x222528);
+                b.box_(Mat::RUBBER, d, pane, h, 0.063, 0.046, l - 0.08, 0x222528);
             }
             for dir in [-1., 1.] {
                 b.box_(
-                    "rubber",
+                    Mat::RUBBER,
                     d + dir * (l * 0.5 - 0.055),
                     pane,
                     f + 1.196,
@@ -235,7 +236,7 @@ pub fn station_doors(
                 );
             }
             b.box_(
-                "paint",
+                Mat::PAINT,
                 d,
                 pane,
                 f + 1.02,
@@ -252,10 +253,10 @@ pub fn station_doors(
                 b.face(band, d, pane + s * 0.022, f + 1.09, 0.77, 0.154, s * HALF, WHITE, 0.);
             } else if kh {
                 for h in [1.14, 1.179, 1.218] {
-                    b.box_("paint", d, pane, f + h, 0.033, 0.016, l - 0.11, 0xd4d8d2);
+                    b.box_(Mat::PAINT, d, pane, f + h, 0.033, 0.016, l - 0.11, 0xd4d8d2);
                 }
             } else if j == 0. && l > 0.7 {
-                b.face(&labels.operator, d, pane + s * 0.021, f + 1.31, 0.407, 0.11, s * HALF, WHITE, 0.);
+                b.face(labels.operator, d, pane + s * 0.021, f + 1.31, 0.407, 0.11, s * HALF, WHITE, 0.);
             }
         }
     };
@@ -277,28 +278,37 @@ pub fn station_doors(
             let mid = d + o * width * 0.25;
             let px = x + s * 0.058;
             let span = width * 0.5 - 0.01;
-            leaf.box_("glass", mid, px, f + 1.203, 0.028, 2.04, span, 0x99b9c3);
-            leaf.box_("steel", mid, px, f + 0.068, 0.058, 0.136, span, metal);
+            leaf.box_(Mat::GLASS, mid, px, f + 1.203, 0.028, 2.04, span, 0x99b9c3);
+            leaf.box_(Mat::STEEL, mid, px, f + 0.068, 0.058, 0.136, span, metal);
             for h in [f + 0.156, top - 0.064] {
-                leaf.box_("rubber", mid, px, h, 0.046, 0.082, span, 0x202226);
+                leaf.box_(Mat::RUBBER, mid, px, h, 0.046, 0.082, span, 0x202226);
             }
-            leaf.box_("rubber", d + o * 0.034, px, f + 1.16, 0.049, 2.08, 0.064, 0x1d2226);
-            leaf.box_("rubber", d + o * (width * 0.5 - 0.032), px, f + 1.16, 0.049, 2.08, 0.059, 0x1d2226);
+            leaf.box_(Mat::RUBBER, d + o * 0.034, px, f + 1.16, 0.049, 2.08, 0.064, 0x1d2226);
+            leaf.box_(
+                Mat::RUBBER,
+                d + o * (width * 0.5 - 0.032),
+                px,
+                f + 1.16,
+                0.049,
+                2.08,
+                0.059,
+                0x1d2226,
+            );
             if let Some(glass) = &labels.city_glass {
-                leaf.box_("paint", mid, px, f + 1.036, 0.033, 0.074, span - 0.106, 0x343539);
+                leaf.box_(Mat::PAINT, mid, px, f + 1.036, 0.033, 0.074, span - 0.106, 0x343539);
                 for k in [-1., 1.] {
                     leaf.face(&glass.name, mid, px + k * 0.023, f + 1.5, 0.57, 0.218, k * HALF, WHITE, 0.);
                     leaf.face(&glass.gap, mid, px + k * 0.023, f + 0.694, 0.73, 0.431, k * HALF, WHITE, 0.);
                 }
             } else if let Some(warning) = &labels.warning {
-                leaf.box_("paint", mid, px, f + 1.036, 0.033, 0.036, span - 0.106, 0x9c5148);
+                leaf.box_(Mat::PAINT, mid, px, f + 1.036, 0.033, 0.036, span - 0.106, 0x9c5148);
                 for k in [-1., 1.] {
                     leaf.face(warning, mid, px + k * 0.024, f + 1.38, 0.691, 0.207, k * HALF, WHITE, 0.);
                 }
-                b.box_("paint", mid, edge + s * 0.421, f + 0.016, 0.174, 0.014, 0.79, 0xe5ac38);
+                b.box_(Mat::PAINT, mid, edge + s * 0.421, f + 0.016, 0.174, 0.014, 0.79, 0xe5ac38);
                 for k in [-1., 1.] {
                     b.box_r(
-                        "paint",
+                        Mat::PAINT,
                         mid + k * 0.187,
                         edge + s * 0.571,
                         f + 0.022,
@@ -313,7 +323,7 @@ pub fn station_doors(
                 }
             } else {
                 leaf.box_(
-                    "paint",
+                    Mat::PAINT,
                     mid,
                     px,
                     f + 1.036,
@@ -322,12 +332,12 @@ pub fn station_doors(
                     span - 0.106,
                     if kh { 0xc03526 } else { 0xbfe1c8 },
                 );
-                leaf.box_("paint", d + o * 0.128, px, f + 1.36, 0.04, 0.143, 0.098, 0xf0f0f0);
-                leaf.box_("paint", d + o * 0.128, px, f + 1.344, 0.042, 0.051, 0.076, 0x2760a1);
+                leaf.box_(Mat::PAINT, d + o * 0.128, px, f + 1.36, 0.04, 0.143, 0.098, 0xf0f0f0);
+                leaf.box_(Mat::PAINT, d + o * 0.128, px, f + 1.344, 0.042, 0.051, 0.076, 0x2760a1);
             }
-            b.box_("base", d + o * (width * 0.5 + 0.023), x, f + 1.137, 0.235, 2.274, 0.111, metal);
+            b.box_(Mat::BASE, d + o * (width * 0.5 + 0.023), x, f + 1.137, 0.235, 2.274, 0.111, metal);
             b.box_(
-                "paint",
+                Mat::PAINT,
                 d + o * (width * 0.5 + 0.19),
                 edge + s * 1.28,
                 f + 0.017,
@@ -336,12 +346,12 @@ pub fn station_doors(
                 0.066,
                 trim,
             );
-            b.box_("base", d + o * width * 0.5, x, top + 0.33, 0.25, 0.657, 0.014, 0x777f82);
+            b.box_(Mat::BASE, d + o * width * 0.5, x, top + 0.33, 0.25, 0.657, 0.014, 0x777f82);
         }
-        b.box_("rubber", d, x, top + 0.662, 0.241, 0.067, 0.44, 0x313638);
+        b.box_(Mat::RUBBER, d, x, top + 0.662, 0.241, 0.067, 0.44, 0x313638);
         for j in js::through(-1., 1., 1.) {
             b.box_(
-                "light",
+                Mat::LIGHT,
                 d + j * 0.141,
                 x,
                 top + 0.675,
@@ -460,18 +470,18 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let side = if left > 0. { 1. } else { -1. };
         let active = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
         for end in [a, z] {
-            b.box_("cement", end, center, (f - 0.51) / 2., w, f + 0.51, 0.16, 0x777875);
-            b.box_("granite", end, center, f - 0.085, w, 0.161, 0.18, 0xc9ccc8);
+            b.box_(Mat::CEMENT, end, center, (f - 0.51) / 2., w, f + 0.51, 0.16, 0x777875);
+            b.box_(Mat::GRANITE, end, center, f - 0.085, w, 0.161, 0.18, 0xc9ccc8);
             if noryangjin && end == st.d - b.course.dir * st.half {
                 continue;
             }
             for j in js::upto(0., 4., 1.) {
-                b.box_("steel", end, center, f + 0.19 + j * 0.31, w, 0.04, 0.04, 0x899197);
+                b.box_(Mat::STEEL, end, center, f + 0.19 + j * 0.31, w, 0.04, 0.04, 0x899197);
             }
             let n = js::ceil(w / 1.2);
             for j in js::through(0., n, 1.) {
                 b.box_(
-                    "steel",
+                    Mat::STEEL,
                     end,
                     left + 0.043 + j * (w - 0.086) / n,
                     f + 0.56,
@@ -485,7 +495,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         if fence != 0. && !campus {
             let x = if fence < 0. { left } else { right };
             b.sweep(
-                "cement",
+                Mat::CEMENT,
                 a,
                 z,
                 &[
@@ -500,7 +510,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             );
             for h in [0.52, 0.89, 1.27] {
                 b.sweep(
-                    "steel",
+                    Mat::STEEL,
                     a,
                     z,
                     &[P(x, f + h), P(x, f + h + 0.042), P(x - fence * 0.062, f + h + 0.042)],
@@ -510,7 +520,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 );
             }
             for d in js::upto(a, z, 1.8) {
-                b.box_("steel", d, x, f + 0.8, 0.091, 1.12, 0.063, 0x8d9499);
+                b.box_(Mat::STEEL, d, x, f + 0.8, 0.091, 1.12, 0.063, 0x8d9499);
             }
         }
         let span = w
@@ -525,9 +535,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             curved_canopy(b, a, z, left - 0.86, right + 0.86, roof, 0.64, 0x7d8384, false, false);
             if fence != 0. {
                 let x = if fence < 0. { left } else { right };
-                b.sweep("glass", a, z, &[P(x, f + 0.33), P(x, roof)], 0xa9dacf, 1., 3.2);
+                b.sweep(Mat::GLASS, a, z, &[P(x, f + 0.33), P(x, roof)], 0xa9dacf, 1., 3.2);
                 for d in js::through(a, z, 3.24) {
-                    b.box_("base", d, x, (roof + f) / 2., 0.14, roof - f, 0.114, 0xa7aeb1);
+                    b.box_(Mat::BASE, d, x, (roof + f) / 2., 0.14, roof - f, 0.114, 0xa7aeb1);
                 }
             }
         } else if !arch {
@@ -540,7 +550,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 P3(center - span / 2., roof, 0.66),
             ];
             let panel = |start: f64, end: f64| {
-                b.sweep("base", start, end, &prof, if hub { 0x626568 } else { 0x858c8c }, 1., 3.2);
+                b.sweep(Mat::BASE, start, end, &prof, if hub { 0x626568 } else { 0x858c8c }, 1., 3.2);
             };
             let samdong = gyeonggang && st.stop.name == "삼동";
             if samdong {
@@ -555,7 +565,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     let l = center + dir * 1.17;
                     let r = center + dir * span / 2.;
                     b.sweep(
-                        "base",
+                        Mat::BASE,
                         access - 6.,
                         access + 6.,
                         &[P(l, roof), P(l, roof + 0.21), P(r, roof + 0.21), P(r, roof), P(l, roof)],
@@ -566,8 +576,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 }
             }
             for d in [a, z] {
-                b.box_("paint", d, center, roof + 0.126, span, 0.32, 0.12, fascia);
-                b.box_("steel", d, center, roof - 0.039, span, 0.041, 0.14, 0x919698);
+                b.box_(Mat::PAINT, d, center, roof + 0.126, span, 0.32, 0.12, fascia);
+                b.box_(Mat::STEEL, d, center, roof - 0.039, span, 0.041, 0.14, 0x919698);
             }
             for s in [-1., 1.] {
                 let x = center + s * span / 2.;
@@ -577,7 +587,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     vec![(a, z)]
                 } {
                     b.sweep(
-                        "paint",
+                        Mat::PAINT,
                         u,
                         v,
                         &[P3(x, roof - 0.064, 0.52), P(x, roof + 0.244), P(x - s * 0.07, roof + 0.244)],
@@ -587,7 +597,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     );
                     for off in [0.1, 0.19, 0.31] {
                         b.sweep(
-                            "steel",
+                            Mat::STEEL,
                             u,
                             v,
                             &[P(x + s * 0.022, roof + off - 0.083), P(x + s * 0.022, roof + off - 0.064)],
@@ -603,7 +613,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         for s in [-1., 1.] {
             let x = center + s * (w / 2. - 1.08);
             b.sweep(
-                "steel",
+                Mat::STEEL,
                 a,
                 z,
                 &[
@@ -617,14 +627,14 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 3.2,
             );
             for d in js::upto(a + 1.5, z - 1., 2.95) {
-                b.box_("lamp", d, x, h - 0.29, 0.144, 0.047, 2.79, 0xdce8f9);
+                b.box_(Mat::LAMP, d, x, h - 0.29, 0.144, 0.047, 2.79, 0xdce8f9);
             }
             if arch {
                 continue;
             }
             let gutter = center + s * (span / 2. - 0.09);
             b.sweep(
-                "steel",
+                Mat::STEEL,
                 a,
                 z,
                 &[
@@ -639,7 +649,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             );
             let tray = x + s * 0.34;
             b.sweep(
-                "base",
+                Mat::BASE,
                 a,
                 z,
                 &[
@@ -655,7 +665,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             for k in [-1., 1.] {
                 let u = tray + k * 0.107;
                 b.sweep(
-                    "paint",
+                    Mat::PAINT,
                     a,
                     z,
                     &[P(u - 0.025, h - 0.248), P(u, h - 0.281), P(u + 0.024, h - 0.248), P(u, h - 0.217)],
@@ -670,8 +680,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         for i in js::upto(0., bays, 1.) {
             let d = a + (i + 0.5) * pitch;
             if noryangjin || below_concourse(st) || js::abs(d - access) > 5.95 {
-                b.box_("base", d, center, h - 0.11, span, 0.206, 0.118, 0x606367);
-                b.box_("steel", d, center, h - 0.199, span, 0.034, 0.216, 0x848b8c);
+                b.box_(Mat::BASE, d, center, h - 0.11, span, 0.206, 0.118, 0x606367);
+                b.box_(Mat::STEEL, d, center, h - 0.199, span, 0.034, 0.216, 0x848b8c);
             }
             let stair_bay = !noryangjin && entrances.iter().any(|at| js::abs(d - at) < 11.);
             let xs: &[f64] = if stair_bay { &[center - 1.41, center + 1.41] } else { &[center] };
@@ -684,23 +694,30 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     0.192
                 };
                 if seongsu {
-                    b.pole("steel", d, x, (f + 5.57) / 2., 0.246, 5.57 - f, 0xc1c3bc);
-                    b.pole("paint", d, x, 6.54, 0.19, 2.2, 0x237046);
+                    b.pole(Mat::STEEL, d, x, (f + 5.57) / 2., 0.246, 5.57 - f, 0xc1c3bc);
+                    b.pole(Mat::PAINT, d, x, 6.54, 0.19, 2.2, 0x237046);
                     for u in [3.63, 5.46] {
-                        b.pole("steel", d, x, u, 0.255, 0.083, 0x686e70);
+                        b.pole(Mat::STEEL, d, x, u, 0.255, 0.083, 0x686e70);
                     }
                     for k in [-1., 1.] {
-                        b.rod("paint", b.coord(d, x, 5.36), b.coord(d, x + k * 1.48, 7.42), 0.084, 0x326d48, 0.154);
+                        b.rod(
+                            Mat::PAINT,
+                            b.coord(d, x, 5.36),
+                            b.coord(d, x + k * 1.48, 7.42),
+                            0.084,
+                            0x326d48,
+                            0.154,
+                        );
                     }
                 } else if hub {
-                    b.pole("base", d, x, (h + f) / 2., r, h - f, 0xd6d6d0);
+                    b.pole(Mat::BASE, d, x, (h + f) / 2., r, h - f, 0xd6d6d0);
                 } else if seobinggo {
-                    b.pole("base", d, x, (h + f) / 2., 0.222, h - f, 0xcbd3d1);
-                    b.pole("paint", d, x, f + 1.66, 0.233, 0.45, 0x285b86);
-                    b.box_("paint", d, x, h - 0.54, 0.31, 0.89, 0.33, 0x277566);
+                    b.pole(Mat::BASE, d, x, (h + f) / 2., 0.222, h - f, 0xcbd3d1);
+                    b.pole(Mat::PAINT, d, x, f + 1.66, 0.233, 0.45, 0x285b86);
+                    b.box_(Mat::PAINT, d, x, h - 0.54, 0.31, 0.89, 0.33, 0x277566);
                 } else {
                     b.box_(
-                        "paint",
+                        Mat::PAINT,
                         d,
                         x,
                         (h + f) / 2.,
@@ -710,18 +727,18 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         if hanyang { 0x38828a } else { 0x909493 },
                     );
                     for o in [-1., 1.] {
-                        b.box_("steel", d + o * 0.144, x, (h + f) / 2., 0.37, h - f, 0.037, 0xaeb5b5);
+                        b.box_(Mat::STEEL, d + o * 0.144, x, (h + f) / 2., 0.37, h - f, 0.037, 0xaeb5b5);
                     }
                     if !stair_bay && i % 4. == 0. {
                         let drain = d + 0.25;
-                        b.pole("base", drain, x, (f + h - 0.42) / 2., 0.071, h - f - 0.42, 0x798487);
+                        b.pole(Mat::BASE, drain, x, (f + h - 0.42) / 2., 0.071, h - f - 0.42, 0x798487);
                         for t in [0.25, 1.24, 2.24] {
-                            b.pole("steel", drain, x, f + t, 0.083, 0.048, 0xb9c1bd);
+                            b.pole(Mat::STEEL, drain, x, f + t, 0.083, 0.048, 0xb9c1bd);
                         }
                         for s in [-1., 1.] {
                             let e = center + s * (span / 2. - 0.1);
                             b.rod(
-                                "base",
+                                Mat::BASE,
                                 b.coord(drain, x, h - 0.42),
                                 b.coord(drain, e, h - 0.066),
                                 0.052,
@@ -731,12 +748,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         }
                     }
                 }
-                b.pole("steel", d, x, f + 0.127, r + 0.031, 0.254, 0x717a82);
-                b.face("shadow", d, x, f + 0.036, 2.16, 2.8, 0., 0xffffff, -HALF);
+                b.pole(Mat::STEEL, d, x, f + 0.127, r + 0.031, 0.254, 0x717a82);
+                b.face(Mat::SHADOW, d, x, f + 0.036, 2.16, 2.8, 0., 0xffffff, -HALF);
                 for o in [-1., 1.] {
                     if !hub && !seongsu {
                         b.rod(
-                            "steel",
+                            Mat::STEEL,
                             b.coord(d, x, h - 0.88),
                             b.coord(d, x + o * 1.23, h - 0.18),
                             0.06,
@@ -748,8 +765,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         continue;
                     }
                     let q = x + o * (r + 0.024);
-                    b.box_("base", d, q, f + 1.6, 0.06, 0.586, 0.45, 0x8f9395);
-                    b.face(&labels.pole, d, q + o * 0.035, f + 1.6, 0.414, 0.55, o * HALF, WHITE, 0.);
+                    b.box_(Mat::BASE, d, q, f + 1.6, 0.06, 0.586, 0.45, 0x8f9395);
+                    b.face(labels.pole, d, q + o * 0.035, f + 1.6, 0.414, 0.55, o * HALF, WHITE, 0.);
                 }
             }
             if stair_bay || i == bays - 1. {
@@ -767,9 +784,18 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 };
                 let y = if suspended { js::min(h - 0.85, f + 2.68) } else { f + 1.64 };
                 let bar = if suspended { h } else { f };
-                b.box_("steel", mid, x, y, 0.136, 0.78, 3.49, 0x4a5055);
+                b.box_(Mat::STEEL, mid, x, y, 0.136, 0.78, 3.49, 0x4a5055);
                 for o in [-1., 1.] {
-                    b.box_("steel", mid + o * 1.26, x, (y + bar) / 2., 0.063, js::abs(bar - y), 0.063, 0x888d92);
+                    b.box_(
+                        Mat::STEEL,
+                        mid + o * 1.26,
+                        x,
+                        (y + bar) / 2.,
+                        0.063,
+                        js::abs(bar - y),
+                        0.063,
+                        0x888d92,
+                    );
                     if o != fence {
                         b.face(
                             labels.name_for(o == st.side),
@@ -788,12 +814,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 bench(mid, center, side);
             } else if i % 6. == 2. && active {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
-                b.box_("steel", mid, x, f + 1.36, 0.14, 1.48, 1.48, 0x575c63);
+                b.box_(Mat::STEEL, mid, x, f + 1.36, 0.14, 1.48, 1.48, 0x575c63);
                 for o in [-1., 1.] {
-                    b.box_("steel", mid + o * 0.51, x, f + 0.33, 0.074, 0.66, 0.074, 0x777f86);
+                    b.box_(Mat::STEEL, mid + o * 0.51, x, f + 0.33, 0.074, 0.66, 0.074, 0x777f86);
                     if o != fence {
                         b.face(
-                            &labels.ads[((i / 2. + (o + 1.)) % 4.) as usize],
+                            labels.ads[((i / 2. + (o + 1.)) % 4.) as usize],
                             mid,
                             x + o * 0.075,
                             f + 1.36,
@@ -812,7 +838,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let x = center - side * 0.55;
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + 0.86;
-                b.box_("rubber", at, x, y, 2.49, if screen { 0.756 } else { 0.576 }, 0.17, 0x22272b);
+                b.box_(Mat::RUBBER, at, x, y, 2.49, if screen { 0.756 } else { 0.576 }, 0.17, 0x22272b);
                 for o in [-1., 1.] {
                     b.face(
                         sign,
@@ -825,7 +851,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         WHITE,
                         0.,
                     );
-                    b.box_("steel", at, x + o * 0.83, (h + y) / 2., 0.035, h - y, 0.035, 0x74787b);
+                    b.box_(Mat::STEEL, at, x + o * 0.83, (h + y) / 2., 0.035, h - y, 0.035, 0x74787b);
                 }
             }
         }
@@ -843,7 +869,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         konkuk_hall(b, st, lo, hi, f);
     } else if !(b.course.line.code == "K1" && st.layout.as_deref() == Some("twin")) {
         b.sweep(
-            "cement",
+            Mat::CEMENT,
             a,
             z,
             &[P(lo, -1.36), P(lo, -0.42), P(hi, -0.42), P(hi, -1.36)],
@@ -856,7 +882,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         for x in [lo, hi] {
             let s = if x == lo { -1. } else { 1. };
             b.sweep(
-                "cement",
+                Mat::CEMENT,
                 a,
                 z,
                 &[P(x - s * 0.18, -0.42), P(x - s * 0.18, 0.92), P(x, 0.92), P(x, -1.32)],
@@ -865,7 +891,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 3.2,
             );
             b.sweep(
-                "steel",
+                Mat::STEEL,
                 a,
                 z,
                 &[P(x, 1.02), P(x, 1.064), P(x - s * 0.096, 1.064)],
@@ -917,9 +943,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         }
         for x in [lo, hi] {
             for d in js::through(a, z, 6.24) {
-                b.box_("paint", d, x, 2.77, 0.267, 6.88, 0.243, rib);
+                b.box_(Mat::PAINT, d, x, 2.77, 0.267, 6.88, 0.243, rib);
             }
-            b.sweep("glass", a, z, &[P(x, 1.27), P(x, 5.94)], 0x9dc7b1, 1., 3.2);
+            b.sweep(Mat::GLASS, a, z, &[P(x, 1.27), P(x, 5.94)], 0x9dc7b1, 1., 3.2);
         }
     } else if noryangjin {
         noryangjin_station(b, st, aprons, f, labels);
@@ -933,18 +959,18 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
 fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, hub: bool, roof: f64, d: f64) {
     if below_concourse(st) {
         underpass_steps(b, d, x, f);
-        b.box_("bumps", d - 7.32, x, f + 0.013, 2.18, 0.025, 0.4, WHITE);
+        b.box_(Mat::BUMPS, d - 7.32, x, f + 0.013, 2.18, 0.025, 0.4, WHITE);
         for s in [-1., 1.] {
             let q = x + s * 1.09;
-            b.box_("granite", d, q, f + 0.168, 0.14, 0.336, 14.1, 0xb6b7b6);
+            b.box_(Mat::GRANITE, d, q, f + 0.168, 0.14, 0.336, 14.1, 0xb6b7b6);
             for h in [0.69, 1.03] {
-                b.pipe("steel", d - 7., d + 7., q, f + h, 0.034, 0xd9dfe1);
+                b.pipe(Mat::STEEL, d - 7., d + 7., q, f + h, 0.034, 0xd9dfe1);
             }
             for i in js::through(-7., 7., 1.) {
-                b.pole("steel", d + i, q, f + 0.677, 0.029, 0.73, 0xcbcdcd);
+                b.pole(Mat::STEEL, d + i, q, f + 0.677, 0.029, 0.73, 0xcbcdcd);
             }
             b.box_(
-                "steel",
+                Mat::STEEL,
                 d - 7.15,
                 x + s * 0.8,
                 (roof + f + 2.39) / 2.,
@@ -954,9 +980,9 @@ fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, hub: bool, r
                 0x777f89,
             );
         }
-        b.box_("rubber", d - 7.15, x, f + 2.39, 2.35, 0.57, 0.19, 0x141e26);
-        b.face(&labels.exit, d - 7.25, x, f + 2.39, 2.28, 0.535, 0., WHITE, 0.);
-        b.box_("steel", d + 7., x, f + 0.54, 2.24, 1.08, 0.116, 0xb5bbbd);
+        b.box_(Mat::RUBBER, d - 7.15, x, f + 2.39, 2.35, 0.57, 0.19, 0x141e26);
+        b.face(labels.exit, d - 7.25, x, f + 2.39, 2.28, 0.535, 0., WHITE, 0.);
+        b.box_(Mat::STEEL, d + 7., x, f + 0.54, 2.24, 1.08, 0.116, 0xb5bbbd);
         return;
     }
     let base = st.d - 7.8;
@@ -967,17 +993,17 @@ fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, hub: bool, r
     for j in js::upto(0., n, 1.) {
         let d = base + j * pitch;
         let h = (j + 1.) * (top - f) / n;
-        b.box_("cement", d, x, f + h / 2., w, h, pitch + 0.006, 0x959491);
-        b.box_("steel", d - pitch * 0.41, x, f + h, w, 0.018, 0.057, 0xcdc9bf);
+        b.box_(Mat::CEMENT, d, x, f + h / 2., w, h, pitch + 0.006, 0x959491);
+        b.box_(Mat::STEEL, d - pitch * 0.41, x, f + h, w, 0.018, 0.057, 0xcdc9bf);
         if j % 6. == 0. {
-            b.box_("paint", d - pitch * 0.23, x, f + h + 0.01, w, 0.018, 0.032, 0xe1a440);
+            b.box_(Mat::PAINT, d - pitch * 0.23, x, f + h + 0.01, w, 0.018, 0.032, 0xe1a440);
         }
     }
     for o in [-1., 1.] {
         let xx = x + o * w * 0.5;
         for h in [0.28, 0.96] {
             b.rod(
-                "steel",
+                Mat::STEEL,
                 b.coord(base, xx, f + h),
                 b.coord(base + 14.4, xx, top + h),
                 0.038,
@@ -987,10 +1013,19 @@ fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, hub: bool, r
         }
         for i in js::upto(0., 12., 1.) {
             let q = i / 12.;
-            b.box_("steel", base + 14.4 * q, xx, f + 0.53 + q * (top - f), 0.054, 0.87, 0.051, 0x818787);
+            b.box_(
+                Mat::STEEL,
+                base + 14.4 * q,
+                xx,
+                f + 0.53 + q * (top - f),
+                0.054,
+                0.87,
+                0.051,
+                0x818787,
+            );
         }
         b.box_(
-            "steel",
+            Mat::STEEL,
             base - 0.67,
             x + o * 0.8,
             (roof + f + 2.41) / 2.,
@@ -1000,45 +1035,45 @@ fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, hub: bool, r
             0x899393,
         );
     }
-    b.box_("base", base - 0.67, x, f + 2.41, 2.35, 0.601, 0.174, 0x162434);
-    b.face(&labels.exit, base - 0.77, x, f + 2.41, 2.29, 0.55, 0., WHITE, 0.);
-    b.box_("bumps", base - 1.1, x, f + 0.011, w, 0.024, 0.33, WHITE);
+    b.box_(Mat::BASE, base - 0.67, x, f + 2.41, 2.35, 0.601, 0.174, 0x162434);
+    b.face(labels.exit, base - 0.77, x, f + 2.41, 2.29, 0.55, 0., WHITE, 0.);
+    b.box_(Mat::BUMPS, base - 1.1, x, f + 0.011, w, 0.024, 0.33, WHITE);
 }
 fn overpass(b: &Batch, st: &Platform, left: f64, right: f64, fascia: u32) {
     let d = st.d + 5.;
     let x = (left + right) / 2.;
     let span = right - left + 2.6;
-    b.box_("cement", d, x, 7.04, span, 1.16, 14.2, 0x8b8984);
-    b.box_("base", d, x, 9.69, span - 0.44, 4.33, 13.62, 0x9c9fa1);
-    b.box_("paint", d, x, 11.93, span + 0.64, 0.36, 14.85, fascia);
+    b.box_(Mat::CEMENT, d, x, 7.04, span, 1.16, 14.2, 0x8b8984);
+    b.box_(Mat::BASE, d, x, 9.69, span - 0.44, 4.33, 13.62, 0x9c9fa1);
+    b.box_(Mat::PAINT, d, x, 11.93, span + 0.64, 0.36, 14.85, fascia);
     for q in [-0.36, 0.36] {
         let vent = x + q * span;
-        b.box_("base", d, vent, 12.72, 2.52, 1.24, 4.67, 0xbec0bb);
+        b.box_(Mat::BASE, d, vent, 12.72, 2.52, 1.24, 4.67, 0xbec0bb);
         for j in js::upto(0., 5., 1.) {
-            b.box_("steel", d, vent, 12.34 + j * 0.172, 2.17, 0.113, 4.77, 0x626c70);
+            b.box_(Mat::STEEL, d, vent, 12.34 + j * 0.172, 2.17, 0.113, 4.77, 0x626c70);
         }
     }
     for j in js::through(-3., 3., 1.) {
-        b.box_("base", d + j * 2.19, x, 6.32, span, 0.29, 0.184, 0x5f6662);
-        b.box_("steel", d + j * 2.19, x, 6.172, span, 0.065, 0.33, 0x848e90);
+        b.box_(Mat::BASE, d + j * 2.19, x, 6.32, span, 0.29, 0.184, 0x5f6662);
+        b.box_(Mat::STEEL, d + j * 2.19, x, 6.172, span, 0.065, 0.33, 0x848e90);
     }
     for s in [-1., 1.] {
         let end = d + s * 6.85;
-        b.box_("steel", end, x, 9.54, span - 0.65, 2.5, 0.09, 0x436072);
-        b.box_("paint", end, x, 8.45, span - 0.43, 0.19, 0.2, 0xc6c7c3);
-        b.box_("steel", end, x, 10.13, span - 0.65, 0.066, 0.17, 0xa7abab);
+        b.box_(Mat::STEEL, end, x, 9.54, span - 0.65, 2.5, 0.09, 0x436072);
+        b.box_(Mat::PAINT, end, x, 8.45, span - 0.43, 0.19, 0.2, 0xc6c7c3);
+        b.box_(Mat::STEEL, end, x, 10.13, span - 0.65, 0.066, 0.17, 0xa7abab);
         let n = js::floor(span / 1.52);
         for j in js::upto(0., n, 1.) {
-            b.box_("base", end, x + (j - (n - 1.) / 2.) * 1.52, 9.52, 0.092, 2.56, 0.16, 0xbac0c1);
+            b.box_(Mat::BASE, end, x + (j - (n - 1.) / 2.) * 1.52, 9.52, 0.092, 2.56, 0.16, 0xbac0c1);
         }
         let col = x + s * (span * 0.5 - 0.6);
         for j in js::through(-1., 1., 1.) {
-            b.pole("steel", d + j * 1.1, col + 0.58 * s, 5.61, 0.111, 12.31, 0x828987);
+            b.pole(Mat::STEEL, d + j * 1.1, col + 0.58 * s, 5.61, 0.111, 12.31, 0x828987);
         }
         for t in [-1., 1.] {
-            b.box_("cement", d + t * 4.61, col, 2.1, 0.77, 9.84, 0.74, 0xbab7b0);
+            b.box_(Mat::CEMENT, d + t * 4.61, col, 2.1, 0.77, 9.84, 0.74, 0xbab7b0);
         }
-        b.box_("base", d, col, 8.82, 1.58, 5.04, 14., 0xbabaaf);
+        b.box_(Mat::BASE, d, col, 8.82, 1.58, 5.04, 14., 0xbabaaf);
     }
 }
 // Underside of each floor above the tracks, including the higher
@@ -1067,14 +1102,14 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     let dir = c.dir;
     let at = |t: f64| st.d + t * dir;
     let express = c.track.han.as_ref().is_some_and(|h| h.road == "express");
-    let rows: RefCell<HashMap<Num, Vec<f64>>> = RefCell::default();
+    let rows: RefCell<HashMap<u64, Vec<f64>>> = RefCell::default();
     // Centre and width.
     let island = |off: f64, t: f64| {
         if c.track.han.is_none() {
             return (if off == -32. { gap_at(c, at(t)) / 2. } else { origin + off * dir }, 8.62);
         }
         let mut rows = rows.borrow_mut();
-        let row = rows.entry(Num(t)).or_insert_with(|| {
+        let row = rows.entry(t.to_bits()).or_insert_with(|| {
             let d = at(t);
             let layout = han_layout(c, d).unwrap();
             // Last two siding slots are the Noryangjin throat, not Yongsan.
@@ -1120,7 +1155,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             // Both edges follow the changing track spacing. Separate rigid slabs
             // leave transverse cracks where an outer road starts to curve.
             b.sweep_with(
-                "cement",
+                Mat::CEMENT,
                 a,
                 z,
                 &[P(-0.5, -0.72), P(-0.5, h), P(0.5, h), P(0.5, -0.72)],
@@ -1134,7 +1169,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
                 },
             );
             b.sweep_with(
-                "base",
+                Mat::BASE,
                 a,
                 z,
                 &[P(-0.5, h + 0.004), P3(0., h + 0.004, 1.08), P(0.5, h + 0.004)],
@@ -1150,7 +1185,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             for k in [-1., 1.] {
                 let edge = |d: f64| axis(d) + k * (width(d) / 2. - 0.27);
                 b.sweep_with(
-                    "paint",
+                    Mat::PAINT,
                     a,
                     z,
                     &[P(-0.12, h + 0.015), P(0.12, h + 0.015)],
@@ -1163,7 +1198,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
                     },
                 );
                 b.sweep_with(
-                    "base",
+                    Mat::BASE,
                     a,
                     z,
                     &[P(k * 0.27, h - 0.23), P(k * 0.27, h), P(k * 0.06, h)],
@@ -1176,29 +1211,29 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
                     },
                 );
             }
-            b.box_("cement", to, axis(to), (h - 0.72) / 2., width(to), h + 0.72, 0.09, 0x959796);
+            b.box_(Mat::CEMENT, to, axis(to), (h - 0.72) / 2., width(to), h + 0.72, 0.09, 0x959796);
             if off < 0. {
                 continue;
             }
             // Blue service cabinets set back from the platform edge.
             let t = s * (end - 5.);
             let (q, _) = island(off, t);
-            b.box_("base", at(t), q, 1.63, 1.12, 2.1, 0.81, 0x1c507c);
+            b.box_(Mat::BASE, at(t), q, 1.63, 1.12, 2.1, 0.81, 0x1c507c);
             for h in [0.85, 2.45] {
-                b.box_("steel", at(t), q, h, 1.13, 0.064, 0.84, 0x848a8b);
+                b.box_(Mat::STEEL, at(t), q, h, 1.13, 0.064, 0.84, 0x848a8b);
             }
         }
     }
     // The enclosed concourse opens onto paired stairs under the south parking deck.
     let center = origin + dir * 4.;
     let steel = 0xd8dcd9;
-    b.box_("base", at(102.), center, 7.63, 112., 1.13, 9., 0xbfbfba);
-    b.box_("steel", at(102.), center, 10.09, 111.94, 3.83, 8.94, 0x458082);
+    b.box_(Mat::BASE, at(102.), center, 7.63, 112., 1.13, 9., 0xbfbfba);
+    b.box_(Mat::STEEL, at(102.), center, 10.09, 111.94, 3.83, 8.94, 0x458082);
     for i in js::through(-35., 35., 1.) {
-        b.box_("base", at(106.51), center + i * 1.59, 10.07, 0.099, 3.78, 0.137, steel);
+        b.box_(Mat::BASE, at(106.51), center + i * 1.59, 10.07, 0.099, 3.78, 0.137, steel);
     }
     for h in [8.44, 10.92, 11.92] {
-        b.box_("steel", at(106.58), center, h, 112., 0.12, 0.136, steel);
+        b.box_(Mat::STEEL, at(106.58), center, h, 112., 0.12, 0.136, steel);
     }
     // In the rear cab view (11Lu96qJOYE) the stairs and escalator stand
     // side by side on the two islands bordering the departure road.
@@ -1211,10 +1246,10 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         for i in js::upto(0., 43., 1.) {
             let t = foot - (foot - top) * (i + 0.5) / 43.;
             let h = 0.59 + (8.18 - 0.59) * (i + 1.) / 43.;
-            b.box_("base", at(t), stair(t), h - 0.245, 3.55, 0.49, 0.438, 0xa6a6a2);
-            b.box_("steel", at(t + 0.206), stair(t), h - 0.013, 3.55, 0.028, 0.036, 0xcdcfc9);
-            b.box_("rubber", at(t), escalator(t), h - 0.19, 1.13, 0.38, 0.428, 0x363739);
-            b.box_("steel", at(t + 0.192), escalator(t), h, 1.1, 0.026, 0.039, 0x83837f);
+            b.box_(Mat::BASE, at(t), stair(t), h - 0.245, 3.55, 0.49, 0.438, 0xa6a6a2);
+            b.box_(Mat::STEEL, at(t + 0.206), stair(t), h - 0.013, 3.55, 0.028, 0.036, 0xcdcfc9);
+            b.box_(Mat::RUBBER, at(t), escalator(t), h - 0.19, 1.13, 0.38, 0.428, 0x363739);
+            b.box_(Mat::STEEL, at(t + 0.192), escalator(t), h, 1.1, 0.026, 0.039, 0x83837f);
         }
         for k in [-1., 1.] {
             let lo = stair(foot) + k * 1.76;
@@ -1222,20 +1257,27 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             let x = escalator(foot) + k * 0.64;
             let y = escalator(top) + k * 0.64;
             b.rod(
-                "steel",
+                Mat::STEEL,
                 b.coord(at(foot), x, 0.86),
                 b.coord(at(top), y, 8.45),
                 0.58,
                 0x8f9495,
                 0.144,
             );
-            b.rod("rubber", b.coord(at(foot), x, 1.56), b.coord(at(top), y, 9.15), 0.067, 0x1c2023, 0.);
-            b.pole("steel", at(foot), x, 1.07, 0.079, 0.98, 0xa0a6a7);
+            b.rod(
+                Mat::RUBBER,
+                b.coord(at(foot), x, 1.56),
+                b.coord(at(top), y, 9.15),
+                0.067,
+                0x1c2023,
+                0.,
+            );
+            b.pole(Mat::STEEL, at(foot), x, 1.07, 0.079, 0.98, 0xa0a6a7);
             for h in [-0.41, 0.35, 0.94] {
                 let start = b.coord(at(foot), lo, 0.59 + h);
                 let end = b.coord(at(top), hi, 8.18 + h);
                 b.rod(
-                    if h > 0. { "steel" } else { "base" },
+                    if h > 0. { Mat::STEEL } else { Mat::BASE },
                     start,
                     end,
                     if h > 0.9 { 0.061 } else { 0.331 },
@@ -1243,12 +1285,12 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
                     if h > 0.9 { 0. } else { 0.137 },
                 );
             }
-            b.pole("steel", at(foot), lo, 1.09, 0.06, 0.94, 0xb8bfbc);
+            b.pole(Mat::STEEL, at(foot), lo, 1.09, 0.06, 0.94, 0xb8bfbc);
         }
         let q = stair(foot);
-        b.box_("base", at(foot), q, 3.17, 3.63, 0.72, 0.16, 0xdba638);
+        b.box_(Mat::BASE, at(foot), q, 3.17, 3.63, 0.72, 0.16, 0xdba638);
         b.face(
-            &labels.exit,
+            labels.exit,
             at(foot + 0.092),
             q,
             3.17,
@@ -1259,7 +1301,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             0.,
         );
         for k in [-1., 1.] {
-            b.pole("steel", at(foot), q + k * 1.76, 5.29, 0.033, 3.63, 0x828b8d);
+            b.pole(Mat::STEEL, at(foot), q + k * 1.76, 5.29, 0.033, 3.63, 0x828b8d);
         }
     }
     // OSM 210309806 ends at +177.7 / +177.9 m. The last 80 m are part
@@ -1273,14 +1315,14 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     let front = at(end);
     yongsan_roof(b, st.d, mid, end);
     // Keep a full storey of headroom above the top of the escalators.
-    b.box_("cement", at((117. + end) / 2.), mid, 7.58, span, 1., end - 117., 0x888987);
+    b.box_(Mat::CEMENT, at((117. + end) / 2.), mid, 7.58, span, 1., end - 117., 0x888987);
     // Set the mass behind a common facade plane on the curving approach.
-    b.box_("base", at((98. + end) / 2.), mid, 15.86, span, 9.92, end - 99.2, 0x999b99);
-    b.box_("base", at((79. + end) / 2.), mid, 26.63, span + 0.6, 11.68, end - 80.2, wall);
-    b.box_("base", at(end - 0.5), mid, 26.63, span + 0.6, 11.68, 1., wall);
+    b.box_(Mat::BASE, at((98. + end) / 2.), mid, 15.86, span, 9.92, end - 99.2, 0x999b99);
+    b.box_(Mat::BASE, at((79. + end) / 2.), mid, 26.63, span + 0.6, 11.68, end - 80.2, wall);
+    b.box_(Mat::BASE, at(end - 0.5), mid, 26.63, span + 0.6, 11.68, 1., wall);
     for k in [-1., 1.] {
         b.box_(
-            "base",
+            Mat::BASE,
             at((98. + end) / 2.),
             mid + k * (span / 2. - 0.27),
             9.49,
@@ -1297,15 +1339,15 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         let pitch = (end - 98.) / count;
         for j in js::upto(0., 4., 1.) {
             let y = 7.82 + j * 3.44;
-            b.box_("base", d, side, y, 0.95, 1.46, end - 98., 0xc4c9c4);
-            b.box_("base", d, side, y + 1.72, 0.45, 1.99, end - 98., 0x4e5053);
+            b.box_(Mat::BASE, d, side, y, 0.95, 1.46, end - 98., 0xc4c9c4);
+            b.box_(Mat::BASE, d, side, y + 1.72, 0.45, 1.99, end - 98., 0x4e5053);
             for i in js::upto(0., count, 1.) {
                 let t = 98. + (i + 0.5) * pitch;
                 let x = side + dir * k * 0.34;
-                b.box_("paint", at(t), x, y + 1.72, 0.22, 2.01, 0.37, 0x9f7770);
+                b.box_(Mat::PAINT, at(t), x, y + 1.72, 0.22, 2.01, 0.37, 0x9f7770);
                 for s in [-1., 1.] {
                     b.rod(
-                        "base",
+                        Mat::BASE,
                         b.coord(at(t - s * pitch / 2.), x, y + 0.73),
                         b.coord(at(t + s * pitch / 2.), x, y + 2.71),
                         0.13,
@@ -1315,10 +1357,10 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
                 }
             }
         }
-        b.box_("steel", at(end - 18.), side + dir * k * 0.26, 24., 0.51, 1.49, 23.5, 0x424f56);
+        b.box_(Mat::STEEL, at(end - 18.), side + dir * k * 0.26, 24., 0.51, 1.49, 23.5, 0x424f56);
         for j in js::upto(0., 11., 1.) {
             b.box_(
-                "base",
+                Mat::BASE,
                 at(end - 8. - j * 2.),
                 side + dir * k * 0.52,
                 24.,
@@ -1333,22 +1375,22 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     // and a white ventilated upper wall above the tracks.
     for level in js::upto(0., 4., 1.) {
         let y = 7.82 + level * 3.44;
-        b.box_("base", front, mid, y, span, 1.48, 0.88, 0xcdd0cd);
-        b.box_("base", front, mid, y - 0.69, span, 0.13, 1.07, 0x868986);
-        b.box_("base", front, mid, y + 1.72, span - 0.16, 1.96, 0.12, 0x575955);
+        b.box_(Mat::BASE, front, mid, y, span, 1.48, 0.88, 0xcdd0cd);
+        b.box_(Mat::BASE, front, mid, y - 0.69, span, 0.13, 1.07, 0x868986);
+        b.box_(Mat::BASE, front, mid, y + 1.72, span - 0.16, 1.96, 0.12, 0x575955);
         if level > 0. {
-            b.box_("base", at(end + 0.45), mid - dir * 14., y, 32., 1.48, 1.22, 0xd3d6d2);
+            b.box_(Mat::BASE, at(end + 0.45), mid - dir * 14., y, 32., 1.48, 1.22, 0xd3d6d2);
         }
         for j in js::through(-32., 32., 1.) {
-            b.box_("steel", at(end + 0.19), mid + j * 1.84, y + 1.72, 0.075, 1.97, 0.22, 0xb0b2ae);
+            b.box_(Mat::STEEL, at(end + 0.19), mid + j * 1.84, y + 1.72, 0.075, 1.97, 0.22, 0xb0b2ae);
         }
         for off in [-48., -30., -14., 2., 18., 34., 50.] {
             let x = mid + dir * off;
-            b.box_("base", at(end + 0.09), x, y + 1.72, 0.42, 1.97, 0.13, 0x8f7d79);
+            b.box_(Mat::BASE, at(end + 0.09), x, y + 1.72, 0.42, 1.97, 0.13, 0x8f7d79);
             for k in [-1., 1.] {
                 let d = at(end + 0.1);
                 b.rod(
-                    "base",
+                    Mat::BASE,
                     b.coord(d, x, y + 0.82),
                     b.coord(d, x + k * 2.24, y + 2.68),
                     0.095,
@@ -1358,8 +1400,8 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             }
         }
     }
-    b.box_("base", front, mid, 20.95, span + 0.66, 0.54, 1.43, 0x969996);
-    b.box_("base", front, mid, 32.41, span + 0.78, 0.32, 0.98, 0xbfc3c0);
+    b.box_(Mat::BASE, front, mid, 20.95, span + 0.66, 0.54, 1.43, 0x969996);
+    b.box_(Mat::BASE, front, mid, 32.41, span + 0.78, 0.32, 0.98, 0xbfc3c0);
     for (off, w, h) in [
         (-55., 5.3, 6.1),
         (-46., 5.3, 6.1),
@@ -1372,12 +1414,12 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         (43., 5.3, 6.1),
     ] {
         let x = mid + dir * off;
-        b.box_("base", front, x, 23.43 + h / 2., w, h, 0.24, 0x596164);
+        b.box_(Mat::BASE, front, x, 23.43 + h / 2., w, h, 0.24, 0x596164);
         for i in js::upto(1., h / 0.44, 1.) {
-            b.box_("steel", at(end + 0.14), x, 23.43 + i * 0.44, w, 0.065, 0.08, 0x868e8d);
+            b.box_(Mat::STEEL, at(end + 0.14), x, 23.43 + i * 0.44, w, 0.065, 0.08, 0x868e8d);
         }
         for u in js::upto(1.86, w - 0.6, 1.86) {
-            b.box_("base", at(end + 0.19), x - w / 2. + u, 23.43 + h / 2., 0.074, h, 0.08, 0x939b99);
+            b.box_(Mat::BASE, at(end + 0.19), x - w / 2. + u, 23.43 + h / 2., 0.074, h, 0.08, 0x939b99);
         }
     }
     // Y-shaped supports follow each island as the tracks fan apart.
@@ -1386,7 +1428,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         let t = 98. + (end - 99.) * i / bays;
         let d = at(t);
         let top = yongsan_ceiling(t);
-        b.box_("cement", d, mid, top - 0.18, span - 0.1, 0.4, 0.89, 0x878c8d);
+        b.box_(Mat::CEMENT, d, mid, top - 0.18, span - 0.1, 0.4, 0.89, 0x878c8d);
         for off in [-32., -16., 0., 16., 32., 48., 64.] {
             if express && off == 64. {
                 continue;
@@ -1398,16 +1440,16 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             // The two clad piers on the intercity side continue up through
             // the first three parking levels.
             if i == bays && (off == 16. || off == 32.) {
-                b.box_("base", front, q, 8.37, 3.43, 17.84, 2.42, 0xbcbeba);
+                b.box_(Mat::BASE, front, q, 8.37, 3.43, 17.84, 2.42, 0xbcbeba);
                 for j in js::upto(1., 16., 1.) {
-                    b.box_("base", at(end + 1.21), q, j * 1.08, 3.42, 0.044, 0.07, 0x939695);
+                    b.box_(Mat::BASE, at(end + 1.21), q, j * 1.08, 3.42, 0.044, 0.07, 0x939695);
                 }
                 continue;
             }
-            b.box_("cement", d, q, (top - 0.56) / 2., 1.09, top + 0.56, 1.16, 0xc2c4c0);
+            b.box_(Mat::CEMENT, d, q, (top - 0.56) / 2., 1.09, top + 0.56, 1.16, 0xc2c4c0);
             for k in [-1., 1.] {
                 b.rod(
-                    "base",
+                    Mat::BASE,
                     b.coord(d, q, top - 2.37),
                     b.coord(d, q + k * 2.56, top - 0.22),
                     0.232,
@@ -1423,11 +1465,11 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     let deck = at(-(97. + n) / 2.);
     let q = origin + dir * 10.;
     for h in [7.57, 11.04] {
-        b.box_("cement", deck, q, h, 119.5, 0.93, length, 0xbabcb9);
-        b.box_("base", at(-n), q, h + 0.66, 119.6, 0.91, 0.37, 0xcdd0cc);
-        b.box_("steel", at(-n), q, h + 1.26, 119.6, 0.056, 0.23, 0x878b89);
+        b.box_(Mat::CEMENT, deck, q, h, 119.5, 0.93, length, 0xbabcb9);
+        b.box_(Mat::BASE, at(-n), q, h + 0.66, 119.6, 0.91, 0.37, 0xcdd0cc);
+        b.box_(Mat::STEEL, at(-n), q, h + 1.26, 119.6, 0.056, 0.23, 0x878b89);
         for i in js::through(-32., 32., 1.) {
-            b.box_("steel", at(-n), q + 1.85 * i, h + 1.17, 0.061, 0.27, 0.13, 0x878b89);
+            b.box_(Mat::STEEL, at(-n), q + 1.85 * i, h + 1.17, 0.061, 0.27, 0.13, 0x878b89);
         }
     }
     for i in js::through(1., 4., 1.) {
@@ -1438,15 +1480,22 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
                 continue;
             }
             let (q, _) = island(off, t + 0.96);
-            b.pole("cement", d, q, 5.16, 0.495, 11.43, 0xc9c7bd);
+            b.pole(Mat::CEMENT, d, q, 5.16, 0.495, 11.43, 0xc9c7bd);
             if off > 0. {
-                b.pole("paint", d, q, 2.24, 0.499, 0.174, 0xb04132);
+                b.pole(Mat::PAINT, d, q, 2.24, 0.499, 0.174, 0xb04132);
             }
             for k in [-1., 1.] {
-                b.rod("base", b.coord(d, q, 4.91), b.coord(d, q + k * 2.18, 7.25), 0.188, 0xc7cac6, 0.383);
+                b.rod(
+                    Mat::BASE,
+                    b.coord(d, q, 4.91),
+                    b.coord(d, q + k * 2.18, 7.25),
+                    0.188,
+                    0xc7cac6,
+                    0.383,
+                );
             }
         }
-        b.box_("cement", d, q, 6.97, 119.4, 0.37, 1.21, 0x888d8d);
+        b.box_(Mat::CEMENT, d, q, 6.97, 119.4, 0.37, 1.21, 0x888d8d);
     }
 }
 fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
@@ -1470,7 +1519,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     let span = 166.;
     // Keep facade spandrels coplanar. The railway curves through the building.
     let frame = b.frame(mid);
-    let shell = |key: &str, d: f64, q: f64, h: f64, w: f64, height: f64, l: f64, color: u32| {
+    let shell = |key: Mat, d: f64, q: f64, h: f64, w: f64, height: f64, l: f64, color: u32| {
         let p = b.coord(mid, q, h);
         b.block(
             key,
@@ -1489,7 +1538,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     }
     yongsan_approaches(b, st, origin, labels, split);
     b.sweep(
-        "stone",
+        Mat::STONE,
         mid - 108.,
         mid + 108.,
         &[P3(x - 85., -0.55, 0.45), P3(x + 85., -0.55, 0.45)],
@@ -1497,27 +1546,27 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         1.5,
         3.2,
     );
-    shell("base", mid, x, 7.48, span, 1.48, 197., 0x666865);
-    shell("base", mid, x, 14.39, span - 1., 12.55, 195., 0xb7b9b8);
-    shell("base", mid, x, 31.53, span - 4., 22.08, 159., 0xd5d4d0);
+    shell(Mat::BASE, mid, x, 7.48, span, 1.48, 197., 0x666865);
+    shell(Mat::BASE, mid, x, 14.39, span - 1., 12.55, 195., 0xb7b9b8);
+    shell(Mat::BASE, mid, x, 31.53, span - 4., 22.08, 159., 0xd5d4d0);
     for n in js::through(-6., 6., 1.) {
         let d = mid + n * 15.;
-        shell("base", d, x, 6.42, span, 0.74, 1.04, 0x494a4a);
-        shell("steel", d, x, 5.99, span, 0.17, 1.26, 0x4e5255);
-        shell("base", d + 7.5, x, 6.36, span, 0.69, 0.54, 0x545556);
+        shell(Mat::BASE, d, x, 6.42, span, 0.74, 1.04, 0x494a4a);
+        shell(Mat::STEEL, d, x, 5.99, span, 0.17, 1.26, 0x4e5255);
+        shell(Mat::BASE, d + 7.5, x, 6.36, span, 0.69, 0.54, 0x545556);
         for k in [-1., 1.] {
             let tray = origin + k * 3.06;
-            b.box_("steel", d, tray, 5.51, 0.65, 0.103, 0.082, 0x858689);
-            b.box_("steel", d, tray, (6.05 + 5.51) * 0.5, 0.059, 0.54, 0.083, 0x878584);
-            b.box_("base", d, tray, 4.87, 0.82, 0.19, 1.36, 0x71716e);
-            b.box_("lamp", d, tray, 4.76, 0.63, 0.048, 1.19, 0xd8ebff);
+            b.box_(Mat::STEEL, d, tray, 5.51, 0.65, 0.103, 0.082, 0x858689);
+            b.box_(Mat::STEEL, d, tray, (6.05 + 5.51) * 0.5, 0.059, 0.54, 0.083, 0x878584);
+            b.box_(Mat::BASE, d, tray, 4.87, 0.82, 0.19, 1.36, 0x71716e);
+            b.box_(Mat::LAMP, d, tray, 4.76, 0.63, 0.048, 1.19, 0xd8ebff);
         }
     }
     for k in [-1., 1.] {
         for j in js::upto(0., 4., 1.) {
             let q = origin + k * (2.82 + j * 0.135);
             b.sweep(
-                "steel",
+                Mat::STEEL,
                 mid - 96.,
                 mid + 96.,
                 &[P(q - 0.054, 5.61), P(q, 5.553), P(q + 0.054, 5.61), P(q, 5.67)],
@@ -1544,7 +1593,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         let l = q - w / 2.;
         let r = q + w / 2.;
         b.sweep(
-            "cement",
+            Mat::CEMENT,
             mid - 103.5,
             mid + 103.5,
             &[P3(l, -0.72, 0.5), P(l, height), P(r, height), P3(r, -0.72, 0.5)],
@@ -1553,7 +1602,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
             3.2,
         );
         b.sweep(
-            "granite",
+            Mat::GRANITE,
             mid - 103.5,
             mid + 103.5,
             &[P(l, height + 0.004), P3(q, height + 0.004, 1.18), P(r, height + 0.004)],
@@ -1562,7 +1611,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
             3.2,
         );
         b.sweep(
-            "base",
+            Mat::BASE,
             mid - 102.,
             mid + 102.,
             &[P(l - 0.22, 5.09), P(l - 0.22, 4.73), P(r + 0.22, 4.73), P(r + 0.22, 5.09)],
@@ -1571,29 +1620,56 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
             3.2,
         );
         for s in [-1., 1.] {
-            b.box_("cement", mid + s * 103.5, q, (height - 0.72) / 2., w, height + 0.72, 0.26, 0x959796);
-            b.box_("base", mid + s * 102., q, 4.91, w + 0.44, 0.36, 0.16, 0x757677);
+            b.box_(
+                Mat::CEMENT,
+                mid + s * 103.5,
+                q,
+                (height - 0.72) / 2.,
+                w,
+                height + 0.72,
+                0.26,
+                0x959796,
+            );
+            b.box_(Mat::BASE, mid + s * 102., q, 4.91, w + 0.44, 0.36, 0.16, 0x757677);
             if !commuter {
                 continue;
             }
             let tip = mid + s * 103.24;
             for i in js::through(-4., 4., 1.) {
-                b.box_("steel", tip, q + i * (w - 0.24) / 8., height + 0.61, 0.058, 1.22, 0.058, 0x999da0);
+                b.box_(
+                    Mat::STEEL,
+                    tip,
+                    q + i * (w - 0.24) / 8.,
+                    height + 0.61,
+                    0.058,
+                    1.22,
+                    0.058,
+                    0x999da0,
+                );
             }
             for y in [0.22, 0.64, 1.19] {
-                b.box_("steel", tip, q, height + y, w - 0.22, 0.045, 0.046, 0xa7a9aa);
+                b.box_(Mat::STEEL, tip, q, height + y, w - 0.22, 0.045, 0.046, 0xa7a9aa);
             }
-            b.box_("base", tip - s * 1.2, q, height + 1., 0.86, 2., 0.69, 0x888e8f);
+            b.box_(Mat::BASE, tip - s * 1.2, q, height + 1., 0.86, 2., 0.69, 0x888e8f);
             for j in js::upto(0., 6., 1.) {
-                b.box_("steel", tip - s * 0.84, q, height + 0.52 + j * 0.074, 0.64, 0.036, 0.05, 0x494e51);
+                b.box_(
+                    Mat::STEEL,
+                    tip - s * 0.84,
+                    q,
+                    height + 0.52 + j * 0.074,
+                    0.64,
+                    0.036,
+                    0.05,
+                    0x494e51,
+                );
             }
             let access = mid + s * 63.;
-            b.box_("base", access, q, 2.67, 2.72, 4.31, 6.3, 0x888c8c);
+            b.box_(Mat::BASE, access, q, 2.67, 2.72, 4.31, 6.3, 0x888c8c);
             for k in [-1., 1.] {
-                b.box_("steel", access, q + k * 1.375, height + 1.64, 0.069, 1.26, 4.93, 0x31465a);
+                b.box_(Mat::STEEL, access, q + k * 1.375, height + 1.64, 0.069, 1.26, 4.93, 0x31465a);
                 for j in [-1., 0., 1.] {
                     b.box_(
-                        "paint",
+                        Mat::PAINT,
                         access + j * 1.43,
                         q + k * 1.42,
                         height + 1.64,
@@ -1611,7 +1687,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
             if split && commuter && k != dir {
                 for h in [0.58, 1.19] {
                     b.sweep(
-                        "steel",
+                        Mat::STEEL,
                         mid - 103.,
                         mid + 103.,
                         &[P(edge, height + h), P(edge, height + h + 0.056)],
@@ -1621,12 +1697,12 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
                     );
                 }
                 for i in js::through(-51., 51., 1.) {
-                    b.box_("steel", mid + i * 2., edge, height + 0.6, 0.059, 1.2, 0.059, 0x9da2a4);
+                    b.box_(Mat::STEEL, mid + i * 2., edge, height + 0.6, 0.059, 1.2, 0.059, 0x9da2a4);
                 }
                 continue;
             }
             b.sweep(
-                "paint",
+                Mat::PAINT,
                 mid - 103.,
                 mid + 103.,
                 &[P(edge - 0.12, height + 0.015), P(edge + 0.12, height + 0.015)],
@@ -1635,7 +1711,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
                 3.2,
             );
             b.sweep(
-                "lamp",
+                Mat::LAMP,
                 mid - 101.,
                 mid + 101.,
                 &[P(lamp - 0.066, 4.71), P(lamp + 0.066, 4.71)],
@@ -1646,9 +1722,9 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
             if commuter {
                 let a = mid - 101.5;
                 let z = mid + 101.5;
-                b.sweep("glass", a, z, &[P(edge, f + 0.14), P(edge, f + 2.23)], 0x8ca2a7, 1., 3.2);
+                b.sweep(Mat::GLASS, a, z, &[P(edge, f + 0.14), P(edge, f + 2.23)], 0x8ca2a7, 1., 3.2);
                 b.sweep(
-                    "base",
+                    Mat::BASE,
                     a,
                     z,
                     &[
@@ -1662,7 +1738,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
                     3.2,
                 );
                 b.sweep(
-                    "paint",
+                    Mat::PAINT,
                     a,
                     z,
                     &[P(edge + k * 0.11, f + 2.27), P(edge + k * 0.11, f + 2.31)],
@@ -1671,12 +1747,12 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
                     3.2,
                 );
                 for y in [f + 0.095, f + 2.18] {
-                    b.sweep("rubber", a, z, &[P(edge, y - 0.047), P(edge, y + 0.047)], 0x26292b, 1., 3.2);
+                    b.sweep(Mat::RUBBER, a, z, &[P(edge, y - 0.047), P(edge, y + 0.047)], 0x26292b, 1., 3.2);
                 }
                 for j in js::through(-60., 60., 1.) {
                     let d = mid + j * 1.69;
-                    b.box_("base", d, edge, f + 1.12, 0.14, 2.25, 0.097, 0x8f9498);
-                    b.box_("rubber", d + 0.058, edge, f + 1.12, 0.057, 2.16, 0.024, 0x282d30);
+                    b.box_(Mat::BASE, d, edge, f + 1.12, 0.14, 2.25, 0.097, 0x8f9498);
+                    b.box_(Mat::RUBBER, d + 0.058, edge, f + 1.12, 0.057, 2.16, 0.024, 0x282d30);
                     if let (Some(header), true) = (&labels.header, !split && j % 4. == 0.) {
                         b.face(header, d, edge - k * 0.112, f + 2.5, 1.98, 0.33, -k * HALF, WHITE, 0.);
                     }
@@ -1685,14 +1761,14 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         }
         for i in js::through(-6., 6., 1.) {
             let d = mid + i * 15.;
-            b.pole("base", d, q, 3.33, 0.594, 6.66, 0xbcbdb9);
-            b.pole("steel", d, q, height + 0.15, 0.633, 0.3, 0x676c72);
+            b.pole(Mat::BASE, d, q, 3.33, 0.594, 6.66, 0xbcbdb9);
+            b.pole(Mat::STEEL, d, q, height + 0.15, 0.633, 0.3, 0x676c72);
             if !commuter {
-                b.pole("paint", d, q, 2.34, 0.6, 0.19, 0xb13d33);
-                b.pole("steel", d, q, 2.21, 0.6, 0.025, 0xa0a3a5);
+                b.pole(Mat::PAINT, d, q, 2.34, 0.6, 0.19, 0xb13d33);
+                b.pole(Mat::STEEL, d, q, 2.21, 0.6, 0.025, 0xa0a3a5);
             }
-            b.box_("base", d, q, 5.81, 2.54, 0.85, 1.67, 0x747572);
-            b.box_("steel", d, q, 4.72, w + 0.4, 0.22, 0.31, 0x707378);
+            b.box_(Mat::BASE, d, q, 5.81, 2.54, 0.85, 1.67, 0x747572);
+            b.box_(Mat::STEEL, d, q, 4.72, w + 0.4, 0.22, 0.31, 0x707378);
         }
     }
     for face in [-1., 1.] {
@@ -1705,67 +1781,67 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         };
         for off in columns {
             let q = origin + dir * off;
-            b.pole("base", end, q, 3.31, 0.54, 6.8, 0xc5c6bd);
+            b.pole(Mat::BASE, end, q, 3.31, 0.54, 6.8, 0xc5c6bd);
             for k in [-1., 1.] {
                 b.rod(
-                    "base",
+                    Mat::BASE,
                     b.coord(end, q, 4.44),
                     b.coord(end, q + k * 2.87, 6.72),
                     0.212,
                     0xc5c6bd,
                     0.382,
                 );
-                b.box_("base", end, q + k * 2.7, 6.63, 0.94, 0.23, 1.37, 0x797d7e);
+                b.box_(Mat::BASE, end, q + k * 2.7, 6.63, 0.94, 0.23, 1.37, 0x797d7e);
             }
         }
         for y in [9.76, 14.56, 18.53] {
-            shell("steel", end, x, y, span - 3., 2.62, 0.51, 0x394957);
-            shell("paint", end, x, y - 1.37, span - 1., 0.47, 1.16, 0xd1d0c9);
-            shell("base", end, x, y + 1.37, span - 1., 0.23, 1.18, 0x848681);
-            shell("base", end, x, y + 0.27, span - 3., 0.091, 0.67, 0x9d9e99);
+            shell(Mat::STEEL, end, x, y, span - 3., 2.62, 0.51, 0x394957);
+            shell(Mat::PAINT, end, x, y - 1.37, span - 1., 0.47, 1.16, 0xd1d0c9);
+            shell(Mat::BASE, end, x, y + 1.37, span - 1., 0.23, 1.18, 0x848681);
+            shell(Mat::BASE, end, x, y + 0.27, span - 3., 0.091, 0.67, 0x9d9e99);
             for j in js::through(-44., 44., 1.) {
-                shell("base", end, x + j * 1.81, y, 0.085, 2.62, 0.68, 0x8c9193);
+                shell(Mat::BASE, end, x + j * 1.81, y, 0.085, 2.62, 0.68, 0x8c9193);
             }
         }
         for j in js::through(-5., 5., 1.) {
-            shell("base", end, x + j * 15., 14.4, 1.06, 12.74, 1.25, 0xacafac);
+            shell(Mat::BASE, end, x + j * 15., 14.4, 1.06, 12.74, 1.25, 0xacafac);
         }
         let upper = mid + side * 79.5;
         for &y in if face < 0. { &[22.78][..] } else { &[22.78, 26.05, 29.51] } {
-            shell("steel", upper, x, y, span - 8., 1.72, 0.44, 0x59636a);
-            shell("base", upper, x, y - 0.96, span - 8., 0.28, 0.81, 0xdadbd6);
+            shell(Mat::STEEL, upper, x, y, span - 8., 1.72, 0.44, 0x59636a);
+            shell(Mat::BASE, upper, x, y - 0.96, span - 8., 0.28, 0.81, 0xdadbd6);
             for i in js::through(-28., 28., 1.) {
-                shell("base", upper, x + i * 2.7, y, 0.128, 1.72, 0.58, 0x959697);
+                shell(Mat::BASE, upper, x + i * 2.7, y, 0.128, 1.72, 0.58, 0x959697);
             }
         }
         for j in [-68., -31., 39., 68.] {
-            shell("base", upper, x + dir * j, 31.75, 6.48, 22.9, 2.03, 0xc5c7c6);
+            shell(Mat::BASE, upper, x + dir * j, 31.75, 6.48, 22.9, 2.03, 0xc5c7c6);
         }
-        shell("base", upper, x, 42.65, span - 3., 0.482, 1.7, 0xbcc1c3);
+        shell(Mat::BASE, upper, x, 42.65, span - 3., 0.482, 1.7, 0xbcc1c3);
         for i in js::through(-26., 26., 1.) {
-            shell("base", upper, x + i * 3., 36., 0.038, 11.82, 0.31, 0x979a9b);
+            shell(Mat::BASE, upper, x + i * 3., 36., 0.038, 11.82, 0.31, 0x979a9b);
         }
         if face < 0. {
             let wall = upper + side * 1.29;
-            shell("paint", wall, x - dir * 32., 32.54, 24.7, 11.6, 0.95, 0xb4b4ae);
-            shell("base", wall + side * 0.52, x - dir * 32., 32.54, 23.21, 10.12, 0.32, 0xd4d2ca);
-            shell("base", wall, x - dir * 26.68, 44.32, 27.64, 4.34, 8.1, 0xc5c6c4);
+            shell(Mat::PAINT, wall, x - dir * 32., 32.54, 24.7, 11.6, 0.95, 0xb4b4ae);
+            shell(Mat::BASE, wall + side * 0.52, x - dir * 32., 32.54, 23.21, 10.12, 0.32, 0xd4d2ca);
+            shell(Mat::BASE, wall, x - dir * 26.68, 44.32, 27.64, 4.34, 8.1, 0xc5c6c4);
             for y in [13.7, 17.37, 20.51, 24.77] {
-                shell("base", wall, x, y, span - 4., 0.73, 3.12, 0xc7c8c5);
-                shell("steel", wall + side * 1.52, x, y + 0.23, span - 4., 0.08, 0.21, 0x797d7d);
+                shell(Mat::BASE, wall, x, y, span - 4., 0.73, 3.12, 0xc7c8c5);
+                shell(Mat::STEEL, wall + side * 1.52, x, y + 0.23, span - 4., 0.08, 0.21, 0x797d7d);
             }
         } else {
             for k in [-1., 1.] {
                 let offset = x + dir * (if k == 1. { 59. } else { -57. });
-                shell("base", upper + side * 1.3, offset, 35.14, 18.64, 8.31, 2.19, 0xc1c4c2);
+                shell(Mat::BASE, upper + side * 1.3, offset, 35.14, 18.64, 8.31, 2.19, 0xc1c4c2);
                 for i in js::upto(0., 6., 1.) {
-                    shell("steel", upper + side * 2.48, offset, 32.4 + i * 0.96, 16., 0.33, 0.26, 0x797f84);
+                    shell(Mat::STEEL, upper + side * 2.48, offset, 32.4 + i * 0.96, 16., 0.33, 0.26, 0x797f84);
                 }
             }
         }
         let sign = mid + side * 77.6;
         let q = x + dir * 37.;
-        shell("base", sign, q, 47.57, 26.3, 10.19, 2.18, 0x47494c);
+        shell(Mat::BASE, sign, q, 47.57, 26.3, 10.19, 2.18, 0x47494c);
         if let Some(mall) = &labels.mall {
             b.face(
                 mall,
@@ -1782,12 +1858,12 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     }
     // East rotunda and west enclosed link bridge.
     let east = x - dir * 87.;
-    b.pole("steel", mid - 57. * dir, east, 18.85, 15.86, 38.4, 0x38556a);
+    b.pole(Mat::STEEL, mid - 57. * dir, east, 18.85, 15.86, 38.4, 0x38556a);
     for i in js::through(0., 9., 1.) {
-        b.pole("paint", mid - 57. * dir, east, i * 4.23, 16.09, 0.35, 0xbebfbc);
+        b.pole(Mat::PAINT, mid - 57. * dir, east, i * 4.23, 16.09, 0.35, 0xbebfbc);
     }
-    b.pole("base", mid - 57. * dir, east, 38.68, 16.4, 1.64, 0xcdcece);
-    b.pole("paint", mid - 57. * dir, east, 32.78, 16.23, 8.03, 0xeaa42d);
+    b.pole(Mat::BASE, mid - 57. * dir, east, 38.68, 16.4, 1.64, 0xcdcece);
+    b.pole(Mat::PAINT, mid - 57. * dir, east, 32.78, 16.23, 8.03, 0xeaa42d);
     if let Some(store) = &labels.store {
         b.face(
             store,
@@ -1804,18 +1880,18 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     for k in [-1., 1.] {
         let off = x + k * 75.;
         for i in js::through(-7., 7., 1.) {
-            shell("base", mid + i * 10., off, 43.61, 6.5, 2.4, 7., 0xc1c2bf);
-            shell("steel", mid + i * 10., off, 44.86, 6.42, 0.113, 6.93, 0x727676);
+            shell(Mat::BASE, mid + i * 10., off, 43.61, 6.5, 2.4, 7., 0xc1c2bf);
+            shell(Mat::STEEL, mid + i * 10., off, 44.86, 6.42, 0.113, 6.93, 0x727676);
         }
     }
     let d = mid - dir * 67.;
     let west = x + dir * 97.;
-    b.box_("steel", d, west, 15.64, 34., 4.52, 6.48, 0x354e5f);
+    b.box_(Mat::STEEL, d, west, 15.64, 34., 4.52, 6.48, 0x354e5f);
     for h in [13.33, 17.91] {
-        b.box_("base", d, west, h, 34.15, 0.67, 6.76, 0xbcbdb7);
+        b.box_(Mat::BASE, d, west, h, 34.15, 0.67, 6.76, 0xbcbdb7);
     }
     for j in js::through(-10., 10., 1.) {
-        b.box_("base", d, west + 1.63 * j, 15.69, 0.106, 4.66, 6.68, 0x8c9495);
+        b.box_(Mat::BASE, d, west + 1.63 * j, 15.69, 0.106, 4.66, 6.68, 0x8c9495);
     }
     // The west service wing descends to the parking apron outside the
     // rail formation. Keep its lower bays clear of the enclosed footbridge.
@@ -1824,25 +1900,25 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         let d = mid + dir * t;
         rail_foot(c, d, service, c.surface_level(d) - b.frame(d).y - 0.8, 0., 0.)
     }));
-    shell("cement", mid, service, (bottom + 6.8) / 2., 15.7, 6.8 - bottom, 194., 0x787d7d);
+    shell(Mat::CEMENT, mid, service, (bottom + 6.8) / 2., 15.7, 6.8 - bottom, 194., 0x787d7d);
     for y in [3.6, 10.2, 14.7, 18.6] {
         let u = origin + dir * 95.;
-        shell("steel", mid + dir * 25., u, y, 0.5, 2.21, 141., 0x394853);
-        shell("base", mid + dir * 25., u, y - 1.23, 0.93, 0.32, 142., 0xaeb3b3);
+        shell(Mat::STEEL, mid + dir * 25., u, y, 0.5, 2.21, 141., 0x394853);
+        shell(Mat::BASE, mid + dir * 25., u, y - 1.23, 0.93, 0.32, 142., 0xaeb3b3);
         for i in js::through(-20., 20., 1.) {
-            shell("base", mid + dir * (25. + i * 3.46), u, y, 0.71, 2.27, 0.12, 0x939b9b);
+            shell(Mat::BASE, mid + dir * (25. + i * 3.46), u, y, 0.71, 2.27, 0.12, 0x939b9b);
         }
     }
     for t in [-61., -20., 22., 65.] {
         let wall = origin + dir * 93.1;
-        shell("base", mid + dir * t, wall, 31.53, 0.98, 22.3, 2.45, 0xbabebc);
-        shell("steel", mid + dir * t, wall, 28.1, 1.12, 1.36, 22., 0x60696c);
+        shell(Mat::BASE, mid + dir * t, wall, 31.53, 0.98, 22.3, 2.45, 0xbabebc);
+        shell(Mat::STEEL, mid + dir * t, wall, 28.1, 1.12, 1.36, 22., 0x60696c);
     }
     for off in [-54., 78.] {
         for i in js::through(-5., 5., 1.) {
             let col = origin + dir * off;
-            b.box_("cement", mid + i * 17., col, 2.7, 1.73, 8.43, 1.63, 0x818380);
-            b.box_("cement", mid + i * 17., col, 5.82, 3.31, 0.94, 2.95, 0xa09f9c);
+            b.box_(Mat::CEMENT, mid + i * 17., col, 2.7, 1.73, 8.43, 1.63, 0x818380);
+            b.box_(Mat::CEMENT, mid + i * 17., col, 5.82, 3.31, 0.94, 2.95, 0xa09f9c);
         }
     }
 }
@@ -1899,7 +1975,7 @@ fn curved_canopy(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, y: f64, rise: f64,
         let next = height(i + 1.);
         let light = glazed && (green || js::abs(i + 0.5 - n / 2.) < 2. || i <= 1. || i >= n - 2.);
         b.sweep(
-            if light { "glass" } else { "base" },
+            if light { Mat::GLASS } else { Mat::BASE },
             a,
             z,
             &[P(x, h), P(x + width, next)],
@@ -1916,7 +1992,7 @@ fn curved_canopy(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, y: f64, rise: f64,
             3.2,
         );
         b.sweep(
-            "paint",
+            Mat::PAINT,
             a,
             z,
             &[P(x, h - 0.12), P(x + 0.071, h - 0.12), P(x + 0.071, h + 0.03), P(x, h + 0.03)],
@@ -1926,7 +2002,7 @@ fn curved_canopy(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, y: f64, rise: f64,
         );
         for d in js::upto(a, z, if glazed { 3.12 } else { 6.24 }) {
             b.rod(
-                "paint",
+                Mat::PAINT,
                 b.coord(d, x, h - 0.154),
                 b.coord(d, x + width, next - 0.154),
                 0.073,
@@ -1936,7 +2012,7 @@ fn curved_canopy(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, y: f64, rise: f64,
         }
     }
     for x in [lo, hi] {
-        b.sweep("base", a, z, &[P(x, y - 0.31), P(x, y + 0.12)], steel, 1., 3.2);
+        b.sweep(Mat::BASE, a, z, &[P(x, y - 0.31), P(x, y + 0.12)], steel, 1., 3.2);
     }
 }
 // The first elevated section of Line 2 was built as enclosed train sheds.
@@ -2004,9 +2080,17 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             } else {
                 0x6d7475
             };
-            b.sweep(if light { "glass" } else { "base" }, a, z, &[P(x, y), P(xx, h)], panel, 1., 3.2);
             b.sweep(
-                "paint",
+                if light { Mat::GLASS } else { Mat::BASE },
+                a,
+                z,
+                &[P(x, y), P(xx, h)],
+                panel,
+                1.,
+                3.2,
+            );
+            b.sweep(
+                Mat::PAINT,
                 a,
                 z,
                 &[
@@ -2021,20 +2105,27 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             );
             if light && j == 1 {
                 for d in [a, z] {
-                    b.box_("paint", d, (x + xx) / 2., y - 0.28, slit, 0.124, 0.272, metal);
+                    b.box_(Mat::PAINT, d, (x + xx) / 2., y - 0.28, slit, 0.124, 0.272, metal);
                 }
-                b.sweep("lamp", a, z, &[P(x, y - 0.06), P(x + k * 0.153, y - 0.076)], 0xdde8df, 1., 3.2);
+                b.sweep(Mat::LAMP, a, z, &[P(x, y - 0.06), P(x + k * 0.153, y - 0.076)], 0xdde8df, 1., 3.2);
             }
             for i in js::through(0., n, 1.) {
                 let d = a + i * pitch;
-                b.rod("paint", b.coord(d, x, y - 0.11), b.coord(d, xx, h - 0.11), 0.085, frame, 0.198);
+                b.rod(Mat::PAINT, b.coord(d, x, y - 0.11), b.coord(d, xx, h - 0.11), 0.085, frame, 0.198);
                 if !light {
-                    b.rod("base", b.coord(d, x, y - 0.37), b.coord(d, xx, h - 0.37), 0.065, 0x485453, 0.147);
-                    b.rod("base", b.coord(d, xx, h - 0.37), b.coord(d, xx, h - 0.14), 0.077, frame, 0.216);
+                    b.rod(Mat::BASE, b.coord(d, x, y - 0.37), b.coord(d, xx, h - 0.37), 0.065, 0x485453, 0.147);
+                    b.rod(Mat::BASE, b.coord(d, xx, h - 0.37), b.coord(d, xx, h - 0.14), 0.077, frame, 0.216);
                 } else if i < n {
                     for p in [1. / 3., 2. / 3.] {
                         let dd = d + p * pitch;
-                        b.rod("base", b.coord(dd, x, y - 0.033), b.coord(dd, xx, h - 0.033), 0.038, metal, 0.072);
+                        b.rod(
+                            Mat::BASE,
+                            b.coord(dd, x, y - 0.033),
+                            b.coord(dd, xx, h - 0.033),
+                            0.038,
+                            metal,
+                            0.072,
+                        );
                     }
                 }
             }
@@ -2042,7 +2133,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         // Low painted sill, outside windows and upper corrugated cladding.
         let sill = if seongsu { 1.42 } else { 2.14 };
         b.sweep(
-            "base",
+            Mat::BASE,
             a,
             z,
             &[P(wall, -1.23), P(wall, sill), P(wall - k * 0.146, sill), P(wall - k * 0.146, -1.23)],
@@ -2050,10 +2141,10 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             1.,
             3.2,
         );
-        b.sweep("glass", a, z, &[P(wall, sill), P(wall, 4.66)], glass, 1., 3.2);
+        b.sweep(Mat::GLASS, a, z, &[P(wall, sill), P(wall, 4.66)], glass, 1., 3.2);
         if top > 4.66 {
             b.sweep(
-                "base",
+                Mat::BASE,
                 a,
                 z,
                 &[P(wall, 4.66), P(wall, top)],
@@ -2064,7 +2155,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         }
         for y in [sill, 3.58, 4.65, top - 0.06] {
             b.sweep(
-                "steel",
+                Mat::STEEL,
                 a,
                 z,
                 &[
@@ -2079,13 +2170,13 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         }
         for i in js::through(0., n, 1.) {
             let d = a + i * pitch;
-            b.box_("paint", d, wall, (top - 1.21) / 2., 0.258, top + 1.23, 0.215, frame);
-            b.box_("steel", d, wall - k * 0.13, 2.6, 0.054, 5.43, 0.33, 0x8e9696);
-            b.box_("base", d, wall, 0.032, 0.38, 0.56, 0.53, 0x868880);
+            b.box_(Mat::PAINT, d, wall, (top - 1.21) / 2., 0.258, top + 1.23, 0.215, frame);
+            b.box_(Mat::STEEL, d, wall - k * 0.13, 2.6, 0.054, 5.43, 0.33, 0x8e9696);
+            b.box_(Mat::BASE, d, wall, 0.032, 0.38, 0.56, 0.53, 0x868880);
             if i < n {
                 for j in js::upto(1., 4., 1.) {
                     b.box_(
-                        "base",
+                        Mat::BASE,
                         d + j * pitch / 4.,
                         wall,
                         (4.65 + sill) / 2.,
@@ -2098,7 +2189,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             }
             if !seongsu {
                 b.rod(
-                    "paint",
+                    Mat::PAINT,
                     b.coord(d, wall, 4.62),
                     b.coord(d, wall - k * 1.91, 6.39),
                     0.085,
@@ -2113,7 +2204,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                 let (x, y) = shape[j - 1];
                 let (xx, h) = shape[j];
                 b.rod(
-                    "paint",
+                    Mat::PAINT,
                     b.coord(d, side(x), y - 0.085),
                     b.coord(d, side(xx), h - 0.085),
                     0.227,
@@ -2121,7 +2212,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                     0.302,
                 );
                 b.rod(
-                    "base",
+                    Mat::BASE,
                     b.coord(d + end * 0.15, side(x), y + 0.089),
                     b.coord(d + end * 0.15, side(xx), h + 0.089),
                     0.056,
@@ -2135,18 +2226,18 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             // Return glazing above a tiled end wall leaves the track mouth clear.
             let span = r - 4.12;
             let q = side(r - span / 2.);
-            b.box_("base", d, q, 1.45, span, 2.17, 0.13, 0xcccfc8);
-            b.box_("glass", d, q, 4.12, span, 3.17, 0.073, glass);
+            b.box_(Mat::BASE, d, q, 1.45, span, 2.17, 0.13, 0xcccfc8);
+            b.box_(Mat::GLASS, d, q, 4.12, span, 3.17, 0.073, glass);
             for j in js::through(0., 4., 1.) {
-                b.box_("paint", d, wall - k * j * span / 4., 3.22, 0.104, 6.2, 0.154, frame);
+                b.box_(Mat::PAINT, d, wall - k * j * span / 4., 3.22, 0.104, 6.2, 0.154, frame);
             }
             for h in [2.57, 4.59, 5.72] {
-                b.box_("steel", d, q, h, span, 0.079, 0.12, metal);
+                b.box_(Mat::STEEL, d, q, h, span, 0.079, 0.12, metal);
             }
         }
         // Lower concourse and the fascia under the platform edge.
         b.sweep(
-            "cement",
+            Mat::CEMENT,
             a,
             z,
             &[P(wall, -0.91), P(wall, -1.48), P(wall - k * 0.75, -1.48)],
@@ -2156,7 +2247,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         );
         let length = if seongsu { 69. } else { 49. };
         b.sweep(
-            "base",
+            Mat::BASE,
             st.d - length,
             st.d + length,
             &[P(wall - k * 0.22, -1.48), P(wall - k * 0.22, -4.93), P(c, -4.93)],
@@ -2165,7 +2256,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             3.2,
         );
         b.sweep(
-            "steel",
+            Mat::STEEL,
             st.d - length,
             st.d + length,
             &[P(wall, -2.09), P(wall, -3.88)],
@@ -2174,7 +2265,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             3.2,
         );
         for j in js::through(-length, length, 1.73) {
-            b.box_("base", st.d + j, wall, -2.98, 0.088, 1.83, 0.075, metal);
+            b.box_(Mat::BASE, st.d + j, wall, -2.98, 0.088, 1.83, 0.075, metal);
         }
     }
     // Registration hangers need a solid longitudinal bearer under the
@@ -2188,7 +2279,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     for x in bearers {
         let y = green_roof_height(&st.stop.name, lo, hi, x);
         b.sweep(
-            "steel",
+            Mat::STEEL,
             a,
             z,
             &[
@@ -2208,7 +2299,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         let surface = lh + (hh - lh) * (u - l) / (h - l) - 0.09;
         for i in js::through(0., n, 1.) {
             let d = a + i * pitch;
-            b.box_("steel", d, x, (y + surface) / 2., 0.073, surface - y, 0.093, frame);
+            b.box_(Mat::STEEL, d, x, (y + surface) / 2., 0.073, surface - y, 0.093, frame);
         }
     }
 }
@@ -2278,9 +2369,9 @@ fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bo
             let top = 6.32;
             // A roof-mounted suspension has no separate mast. Its channel is
             // supported off the concourse slab or hung from the curved rafters.
-            b.box_("steel", d, (min + max) / 2., top, max - min, 0.123, 0.32, 0x797f81);
+            b.box_(Mat::STEEL, d, (min + max) / 2., top, max - min, 0.123, 0.32, 0x797f81);
             let soffit = if hub { yongsan_ceiling((d - st.d) * c.dir) } else { 0. };
-            let mut seen = js::Set::new();
+            let mut seen: Vec<f64> = vec![];
             for x in roads {
                 if !seen.add(Num(x)) {
                     continue;
@@ -2298,8 +2389,8 @@ fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bo
                         js::max(top + 0.1, 5.95 + (if st.stop.name == "고잔" { 3.07 } else { 2.68 }) * (1. - t * t))
                     },
                 );
-                b.box_("base", d, x, (top + hanger) / 2., 0.09, hanger - top, 0.12, 0x757f7f);
-                b.box_("steel", d, x, top + 0.093, 0.52, 0.086, 0.37, 0x8b9294);
+                b.box_(Mat::BASE, d, x, (top + hanger) / 2., 0.09, hanger - top, 0.12, 0x757f7f);
+                b.box_(Mat::STEEL, d, x, top + 0.093, 0.52, 0.086, 0.37, 0x8b9294);
                 suspension(b, d, x, if x < (min + max) / 2. { -1. } else { 1. }, top, None);
             }
         },
@@ -2317,7 +2408,7 @@ fn station_yard(b: &Batch, st: &Platform, x: f64) {
     let lo = js::min_of(roads) - 2.;
     let hi = js::max_of(roads) + 2.;
     b.sweep(
-        "stone",
+        Mat::STONE,
         a,
         z,
         &[P(lo, -8.), P(lo, -0.58), P(hi, -0.58), P(hi, -8.)],
@@ -2338,7 +2429,7 @@ fn station_yard(b: &Batch, st: &Platform, x: f64) {
     });
     for q in roads {
         b.sweep(
-            "stone",
+            Mat::STONE,
             a,
             z,
             &[
@@ -2354,7 +2445,7 @@ fn station_yard(b: &Batch, st: &Platform, x: f64) {
         for s in [-1., 1.] {
             let u = q + s * 0.751;
             b.sweep(
-                "steel",
+                Mat::STEEL,
                 a,
                 z,
                 &[P(u - 0.047, -0.18), P(u - 0.037, 0.), P(u + 0.037, 0.), P(u + 0.047, -0.18)],
@@ -2362,11 +2453,11 @@ fn station_yard(b: &Batch, st: &Platform, x: f64) {
                 1.,
                 3.2,
             );
-            b.box_("base", st.d + s * 136., q, 0.29, 1.87, 0.92, 0.57, 0x524842);
-            b.box_("paint", st.d + s * 135.68, q, 0.52, 1.96, 0.24, 0.17, 0xb9772e);
+            b.box_(Mat::BASE, st.d + s * 136., q, 0.29, 1.87, 0.92, 0.57, 0x524842);
+            b.box_(Mat::PAINT, st.d + s * 135.68, q, 0.52, 1.96, 0.24, 0.17, 0xb9772e);
         }
         for d in js::upto(a, z, 0.72) {
-            b.box_("sleeper", d, q, -0.212, 2.24, 0.11, 0.23, 0x817b76);
+            b.box_(Mat::SLEEPER, d, q, -0.212, 2.24, 0.11, 0.23, 0x817b76);
         }
         aerial(b, a, z, &|_| q);
     }
@@ -2404,32 +2495,32 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
     let grade = |t: f64| c.surface_level(at(t)) - c.frame(at(t)).y;
     let footing = |t: f64, u: f64, top: f64, width: f64, depth: f64| {
         let ground = grade(t) - 0.25;
-        b.box_("cement", at(t), x(u), (ground + top) / 2., width, top - ground, depth, 0xb7b5ae);
+        b.box_(Mat::CEMENT, at(t), x(u), (ground + top) / 2., width, top - ground, depth, 0xb7b5ae);
     };
     // 299211053: narrow passage at the Yongsan end, widening into the
     // ticket hall towards Noryangjin-ro. Chainages are relative to platform centre.
     let wing = |d: f64, q: f64, width: f64, length: f64| {
         let m = at(d);
         let u = x(q);
-        b.box_("cement", m, u, 7.12, width, 0.93, length, 0x99988f);
-        b.box_("base", m, u, 9.47, width, 3.91, length, cream);
-        b.box_("base", m, u, 11.38, width + 1.12, 0.18, length + 1.12, 0x7d8583);
-        b.box_("paint", m, u, 11.69, width + 1.37, 0.51, length + 1.37, 0xc1d5d1);
+        b.box_(Mat::CEMENT, m, u, 7.12, width, 0.93, length, 0x99988f);
+        b.box_(Mat::BASE, m, u, 9.47, width, 3.91, length, cream);
+        b.box_(Mat::BASE, m, u, 11.38, width + 1.12, 0.18, length + 1.12, 0x7d8583);
+        b.box_(Mat::PAINT, m, u, 11.69, width + 1.37, 0.51, length + 1.37, 0xc1d5d1);
         for s in [-1., 1.] {
             let end = m + s * (length / 2. + 0.075);
             // The passage has a continuous pale spandrel and paired narrow
             // sashes under a dark transom (Noryangjin Station in 2018.jpg).
-            b.box_("base", end, u, 8.03, width, 0.96, 0.32, 0xd7d7d1);
-            b.box_("paint", end, u, 8.49, width, 0.088, 0.39, trim);
-            b.box_("base", end, u, 11.04, width + 0.23, 0.51, 0.33, cream);
+            b.box_(Mat::BASE, end, u, 8.03, width, 0.96, 0.32, 0xd7d7d1);
+            b.box_(Mat::PAINT, end, u, 8.49, width, 0.088, 0.39, trim);
+            b.box_(Mat::BASE, end, u, 11.04, width + 0.23, 0.51, 0.33, cream);
             let n = js::ceil(width / 1.69);
             let pitch = (width - 0.46) / n;
-            b.box_("steel", end, u, 9.64, width - 0.42, 2.29, 0.18, 0x475457);
-            b.box_("steel", end, u, 10.38, width - 0.43, 0.068, 0.24, 0x373f42);
+            b.box_(Mat::STEEL, end, u, 9.64, width - 0.42, 2.29, 0.18, 0x475457);
+            b.box_(Mat::STEEL, end, u, 10.38, width - 0.43, 0.068, 0.24, 0x373f42);
             for j in js::upto(0., n, 1.) {
                 let q = u + (j + 0.5 - n / 2.) * pitch;
                 b.box_(
-                    "paint",
+                    Mat::PAINT,
                     end + s * 0.099,
                     q - pitch / 4.,
                     9.44,
@@ -2438,12 +2529,12 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
                     0.036,
                     if j % 5. != 0. { 0x758487 } else { 0x879594 },
                 );
-                b.box_("steel", end, q, 9.63, 0.057, 2.27, 0.252, 0x303b40);
-                b.box_("base", end, q - pitch * 0.5, 9.63, 0.062, 2.27, 0.252, 0x454e4f);
+                b.box_(Mat::STEEL, end, q, 9.63, 0.057, 2.27, 0.252, 0x303b40);
+                b.box_(Mat::BASE, end, q - pitch * 0.5, 9.63, 0.062, 2.27, 0.252, 0x454e4f);
             }
         }
         for j in js::through(-1., 1., 1.) {
-            b.box_("base", m + j * (length / 2. - 0.16), u, 6.59, width, 0.28, 0.33, 0x595e62);
+            b.box_(Mat::BASE, m + j * (length / 2. - 0.16), u, 6.59, width, 0.28, 0.33, 0x595e62);
         }
     };
     wing(-129.68, -5.12, 70.28, 7.99);
@@ -2452,19 +2543,19 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
     wing(-141.51, -9.48, 1.7, 16.35);
     wing(-134.5, -45.08, 10.17, 3.5);
     // End glazing visible from the former mainline platforms.
-    b.box_("steel", at(-129.68), x(30.09), 9.64, 0.18, 2.29, 7.48, 0x475457);
+    b.box_(Mat::STEEL, at(-129.68), x(30.09), 9.64, 0.18, 2.29, 7.48, 0x475457);
     for i in js::through(-2., 2., 1.) {
         let d = at(-129.68 + i * 1.49);
-        b.box_("paint", d - dir * 0.37, x(30.18), 9.44, 0.039, 1.75, 0.684, 0x758487);
-        b.box_("steel", d, x(30.12), 9.64, 0.19, 2.27, 0.055, 0x373f42);
+        b.box_(Mat::PAINT, d - dir * 0.37, x(30.18), 9.44, 0.039, 1.75, 0.684, 0x758487);
+        b.box_(Mat::STEEL, d, x(30.12), 9.64, 0.19, 2.27, 0.055, 0x373f42);
     }
-    b.box_("steel", at(-129.68), x(30.12), 10.38, 0.21, 0.068, 7.48, 0x373f42);
+    b.box_(Mat::STEEL, at(-129.68), x(30.12), 10.38, 0.21, 0.068, 7.48, 0x373f42);
     let flank = at(-144.55);
-    b.box_("steel", flank, x(-10.19), 9.58, 0.15, 2.22, 21.8, 0x354749);
-    b.box_("base", flank, x(-10.19), 8.03, 0.16, 0.96, 21.8, 0xd7d7d1);
+    b.box_(Mat::STEEL, flank, x(-10.19), 9.58, 0.15, 2.22, 21.8, 0x354749);
+    b.box_(Mat::BASE, flank, x(-10.19), 8.03, 0.16, 0.96, 21.8, 0xd7d7d1);
     for j in js::through(-7., 7., 1.) {
         b.box_(
-            "paint",
+            Mat::PAINT,
             flank + j * 1.55,
             x(-10.09),
             9.58,
@@ -2475,19 +2566,19 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
         );
     }
     for h in [8.43, 10.26] {
-        b.box_("paint", flank, x(-10.09), h, 0.137, 0.115, 21.91, trim);
+        b.box_(Mat::PAINT, flank, x(-10.09), h, 0.137, 0.115, 21.91, trim);
     }
     for v in [-152., -141.] {
         for u in [-31., -23., -10.78] {
-            b.box_("cement", at(v), x(u), 3.24, 0.76, 7.15, 0.78, 0xc6c6b9);
-            b.box_("base", at(v), x(u), 6.33, 1.41, 0.48, 1.63, slate);
+            b.box_(Mat::CEMENT, at(v), x(u), 3.24, 0.76, 7.15, 0.78, 0xc6c6b9);
+            b.box_(Mat::BASE, at(v), x(u), 6.33, 1.41, 0.48, 1.63, slate);
         }
     }
-    b.box_("base", at(-127.65), x(-45.1), 11.61, 10.4, 0.35, 10.6, cream);
+    b.box_(Mat::BASE, at(-127.65), x(-45.1), 11.61, 10.4, 0.35, 10.6, cream);
     for v in [-130.4, -123.2] {
         for u in [-42., -49.42] {
             footing(v, u, -0.68, 0.4, 0.42);
-            b.box_("paint", at(v), x(u), 5.37, 0.266, 12.18, 0.29, trim);
+            b.box_(Mat::PAINT, at(v), x(u), 5.37, 0.266, 12.18, 0.29, trim);
         }
     }
     // South street frontage. This is the blue fascia above the public
@@ -2507,15 +2598,15 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
             let d = at(t0 + (t1 - t0) * f);
             let q = x(u0 + (u1 - u0) * f);
             let y = y0 + (y1 - y0) * f;
-            b.box_("cement", d, q, y - 0.16, w, 0.32, step + 0.03, 0xb8b8ae);
-            b.box_("steel", d, q, y, w, 0.014, 0.045, 0x989c9c);
+            b.box_(Mat::CEMENT, d, q, y - 0.16, w, 0.32, step + 0.03, 0xb8b8ae);
+            b.box_(Mat::STEEL, d, q, y, w, 0.014, 0.045, 0x989c9c);
         }
         for k in [-1., 1.] {
             let a = x(u0 + k * w / 2.);
             let z = x(u1 + k * w / 2.);
             for h in [-0.32, 0.58, 1.04] {
                 b.rod(
-                    if h < 0. { "base" } else { "steel" },
+                    if h < 0. { Mat::BASE } else { Mat::STEEL },
                     b.coord(at(t0), a, y0 + h),
                     b.coord(at(t1), z, y1 + h),
                     if h < 0. { 0.24 } else { 0.04 },
@@ -2525,7 +2616,7 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
             }
             for i in js::through(0., 10., 1.) {
                 b.pole(
-                    "steel",
+                    Mat::STEEL,
                     at(t0 + (t1 - t0) * i / 10.),
                     a + (z - a) * i / 10.,
                     y0 + (y1 - y0) * i / 10. + 0.47,
@@ -2538,25 +2629,25 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
     };
     footing(-118.49, -46.5, 0., 5.16, 2.);
     flight(-117.5, -104.1, -46.5, -47.2, 0., grade(-104.1), 4.76);
-    b.box_("steel", tower, lift, 5.41, 4.06, 12.62, 3.71, 0x306258);
+    b.box_(Mat::STEEL, tower, lift, 5.41, 4.06, 12.62, 3.71, 0x306258);
     // Lightbox on the street face of the lift shaft, clear of the
     // track-facing passage. The entrance itself carries a separate strip.
-    b.box_("paint", tower, lift, 12.69, 4.33, 2.14, 4.11, 0xe6e6de);
+    b.box_(Mat::PAINT, tower, lift, 12.69, 4.33, 2.14, 4.11, 0xe6e6de);
     if let Some(lift_name) = &labels.lift_name {
         b.face(lift_name, tower, lift - dir * 2.182, 12.69, 3.49, 1.235, -dir * HALF, WHITE, 0.);
     }
     for o in [-1., 1.] {
         for i in [-1., 0., 1.] {
-            b.box_("paint", tower + o * 1.89, lift + 1.96 * i, 5.45, 0.104, 12.53, 0.118, 0xd3d7d1);
-            b.box_("paint", tower + 1.82 * i, lift + o * 2.062, 5.42, 0.081, 12.48, 0.117, 0xd3d7d1);
+            b.box_(Mat::PAINT, tower + o * 1.89, lift + 1.96 * i, 5.45, 0.104, 12.53, 0.118, 0xd3d7d1);
+            b.box_(Mat::PAINT, tower + 1.82 * i, lift + o * 2.062, 5.42, 0.081, 12.48, 0.117, 0xd3d7d1);
         }
     }
     for j in js::through(0., 6., 1.) {
-        b.box_("steel", tower, lift, 0.16 + 1.86 * j, 4.227, 0.091, 3.847, 0xb3bfb8);
+        b.box_(Mat::STEEL, tower, lift, 0.16 + 1.86 * j, 4.227, 0.091, 3.847, 0xb3bfb8);
     }
     for k in [-1., 1.] {
         b.box_(
-            "paint",
+            Mat::PAINT,
             tower + dir * k * 0.62,
             lift - dir * 2.065,
             5.42,
@@ -2566,7 +2657,7 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
             0xd3d7d1,
         );
         b.box_(
-            "light",
+            Mat::LIGHT,
             tower + dir * k * 0.91,
             lift - dir * 2.042,
             8.59,
@@ -2579,13 +2670,13 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
     for j in js::upto(0., 40., 1.) {
         let d = street + dir * (6.72 - 0.328 * j);
         let h = 7.66 * (j + 1.) / 40.;
-        b.box_("cement", d, x(-46.03), h / 2., 6.16, h, 0.335, 0xb6b6ac);
-        b.box_("steel", d + dir * 0.15, x(-46.03), h, 6.1, 0.012, 0.046, 0xb9bbae);
+        b.box_(Mat::CEMENT, d, x(-46.03), h / 2., 6.16, h, 0.335, 0xb6b6ac);
+        b.box_(Mat::STEEL, d + dir * 0.15, x(-46.03), h, 6.1, 0.012, 0.046, 0xb9bbae);
     }
     for k in [-1., 1.] {
         let u = x(-46.03 + k * 3.06);
         b.rod(
-            "base",
+            Mat::BASE,
             b.coord(street + dir * 6.74, u, 0.53),
             b.coord(street - dir * 6.52, u, 8.21),
             0.584,
@@ -2593,7 +2684,7 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
             0.19,
         );
         b.rod(
-            "steel",
+            Mat::STEEL,
             b.coord(street + dir * 6.74, u, 1.18),
             b.coord(street - dir * 6.52, u, 8.86),
             0.043,
@@ -2602,21 +2693,21 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
         );
     }
     let entrance = at(-132.44);
-    b.box_("base", entrance, x(-46.03), 9.13, 6.09, 3.01, 0.9, 0x2f4248);
+    b.box_(Mat::BASE, entrance, x(-46.03), 9.13, 6.09, 3.01, 0.9, 0x2f4248);
     for i in js::through(-2., 2., 1.) {
         let u = x(-46.03 + i * 1.16);
-        b.box_("light", entrance + dir * 0.462, u, 9.05, 1.09, 2.61, 0.018, 0x567075);
-        b.box_("steel", entrance + dir * 0.476, u + 0.58, 9.07, 0.069, 2.9, 0.071, 0xa7a9a4);
-        b.box_("light", entrance + dir * 0.48, u, 10.18, 0.83, 0.05, 0.022, 0xcbd9d7);
+        b.box_(Mat::LIGHT, entrance + dir * 0.462, u, 9.05, 1.09, 2.61, 0.018, 0x567075);
+        b.box_(Mat::STEEL, entrance + dir * 0.476, u + 0.58, 9.07, 0.069, 2.9, 0.071, 0xa7a9a4);
+        b.box_(Mat::LIGHT, entrance + dir * 0.48, u, 10.18, 0.83, 0.05, 0.022, 0xcbd9d7);
     }
-    b.box_("paint", entrance + dir * 0.48, x(-46.03), 8.69, 5.92, 0.087, 0.048, 0xced2cb);
+    b.box_(Mat::PAINT, entrance + dir * 0.48, x(-46.03), 8.69, 5.92, 0.087, 0.048, 0xced2cb);
     for t in [-129.4, -125.5] {
-        b.box_("lamp", at(t), x(-46.03), 11.39, 1.62, 0.104, 0.19, 0xe7efee);
+        b.box_(Mat::LAMP, at(t), x(-46.03), 11.39, 1.62, 0.104, 0.19, 0xe7efee);
     }
-    b.box_("base", entrance + dir * 0.49, x(-46.03), 10.82, 6.12, 0.97, 0.47, cream);
-    b.box_("steel", entrance + dir * 0.76, x(-46.03), 10.81, 5.64, 0.787, 0.096, 0x3c484c);
+    b.box_(Mat::BASE, entrance + dir * 0.49, x(-46.03), 10.82, 6.12, 0.97, 0.47, cream);
+    b.box_(Mat::STEEL, entrance + dir * 0.76, x(-46.03), 10.81, 5.64, 0.787, 0.096, 0x3c484c);
     b.face(
-        &labels.exterior,
+        labels.exterior,
         entrance + dir * 0.817,
         x(-46.03),
         10.81,
@@ -2633,11 +2724,11 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
         for side in [-1., 1.] {
             let u = q + side * w * 0.5;
             for t in [-131.9, -127.4] {
-                b.box_("base", at(t), u, 3.17, 0.65, 7.16, 0.61, cream);
-                b.box_("cement", at(t), u, 0.14, 0.83, 1.02, 0.85, 0x8d8b84);
+                b.box_(Mat::BASE, at(t), u, 3.17, 0.65, 7.16, 0.61, cream);
+                b.box_(Mat::CEMENT, at(t), u, 0.14, 0.83, 1.02, 0.85, 0x8d8b84);
             }
             b.rod(
-                "base",
+                Mat::BASE,
                 b.coord(at(-127.4), u, 4.61),
                 b.coord(at(-125.9), u, 6.75),
                 0.16,
@@ -2645,16 +2736,16 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
                 0.34,
             );
         }
-        b.box_("base", at(-107.1), q, (f - 0.53) / 2., right - left, f + 0.53, 4.22, 0xa8a8a1);
+        b.box_(Mat::BASE, at(-107.1), q, (f - 0.53) / 2., right - left, f + 0.53, 4.22, 0xa8a8a1);
         // Equipment rooms and ducts sit under the high ends of the flights.
         let cabinet = at(-122.44);
-        b.box_("base", cabinet, q, 1.61, w - 0.18, 4.42, 6.28, 0xbfbfb6);
-        b.box_("cement", cabinet, q, 0.36, w - 0.1, 1.37, 6.35, 0x7e817d);
+        b.box_(Mat::BASE, cabinet, q, 1.61, w - 0.18, 4.42, 6.28, 0xbfbfb6);
+        b.box_(Mat::CEMENT, cabinet, q, 0.36, w - 0.1, 1.37, 6.35, 0x7e817d);
         for k in js::upto(0., 9., 1.) {
             let travel = 6.26 * (k + 0.5) / 9.;
             let height = 3.81 + travel * 0.381;
             b.box_(
-                "base",
+                Mat::BASE,
                 at(-119.31 - travel),
                 q,
                 (height + 3.79) / 2.,
@@ -2666,13 +2757,13 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
         }
         for side in [-1., 1.] {
             let wall = q + side * (w * 0.5 - 0.087);
-            b.box_("steel", cabinet, wall, 2.11, 0.048, 1.41, 1.08, 0x465159);
+            b.box_(Mat::STEEL, cabinet, wall, 2.11, 0.048, 1.41, 1.08, 0x465159);
             for k in js::upto(0., 6., 1.) {
-                b.box_("base", cabinet, wall + side * 0.046, 1.58 + k * 0.211, 0.038, 0.067, 1.02, slate);
+                b.box_(Mat::BASE, cabinet, wall + side * 0.046, 1.58 + k * 0.211, 0.038, 0.067, 1.02, slate);
             }
-            b.pole("steel", at(-120.21), wall + side * 0.087, 1.87, 0.081, 4.46, 0x697174);
+            b.pole(Mat::STEEL, at(-120.21), wall + side * 0.087, 1.87, 0.081, 4.46, 0x697174);
             b.rod(
-                "steel",
+                Mat::STEEL,
                 b.coord(at(-121.14), wall, 4.52),
                 b.coord(at(-120.21), wall + side * 0.087, 4.06),
                 0.081,
@@ -2683,13 +2774,13 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
         for i in js::upto(0., 5., 1.) {
             let d = at(-109.74 - 2.07 * i);
             let top = f + 0.3 + i * 0.803;
-            b.box_("base", d, q, (top - 0.52) / 2., w - 0.34, top + 0.52, 2.08, 0xb8b8ad);
+            b.box_(Mat::BASE, d, q, (top - 0.52) / 2., w - 0.34, top + 0.52, 2.08, 0xb8b8ad);
         }
         for side in [-1., 1.] {
             let u = (left + right) / 2. + side * (right - left - 0.14) / 2.;
-            b.box_("steel", at(-107.), u, f + 0.61, 0.041, 1.21, 0.044, 0x868d8f);
+            b.box_(Mat::STEEL, at(-107.), u, f + 0.61, 0.041, 1.21, 0.044, 0x868d8f);
             for i in js::upto(0., 4., 1.) {
-                b.box_("steel", at(-107.), u, f + 0.28 + i * 0.316, 0.038, 0.04, 4.16, 0xa2a7a7);
+                b.box_(Mat::STEEL, at(-107.), u, f + 0.28 + i * 0.316, 0.038, 0.04, 4.16, 0xa2a7a7);
             }
         }
         let run = 16.82;
@@ -2697,14 +2788,14 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
         for i in js::upto(0., 42., 1.) {
             let d = at(-108.98 - run * (i + 0.5) / 42.);
             let h = f + rise * (i + 1.) / 42.;
-            b.box_("cement", d, q, h - 0.17, w, 0.33, run / 42. + 0.03, 0xb7b3a9);
-            b.box_("base", d + dir * 0.176, q, h, w, 0.021, 0.043, 0xdfbb51);
+            b.box_(Mat::CEMENT, d, q, h - 0.17, w, 0.33, run / 42. + 0.03, 0xb7b3a9);
+            b.box_(Mat::BASE, d + dir * 0.176, q, h, w, 0.021, 0.043, 0xdfbb51);
         }
         for k in [-1., 1.] {
             let u = q + k * w * 0.5;
             for y in [-0.36, 0.51, 0.98] {
                 b.rod(
-                    if y < 0. { "base" } else { "steel" },
+                    if y < 0. { Mat::BASE } else { Mat::STEEL },
                     b.coord(at(-109.), u, f + y),
                     b.coord(at(-125.8), u, 7.66 + y),
                     if y < 0. { 0.24 } else { 0.028 },
@@ -2713,10 +2804,10 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
                 );
             }
             for j in js::upto(0., 15., 1.) {
-                b.pole("steel", at(-109. - 1.2 * j), u, f + 0.44 + rise * j / 14., 0.028, 1.09, 0x969d9b);
+                b.pole(Mat::STEEL, at(-109. - 1.2 * j), u, f + 0.44 + rise * j / 14., 0.028, 1.09, 0x969d9b);
             }
             b.box_(
-                "steel",
+                Mat::STEEL,
                 at(-107.),
                 q + k * 0.86,
                 (5.16 + f + 2.43) / 2.,
@@ -2743,11 +2834,11 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
                     let mut z = upper;
                     v.y += h;
                     z.y += h;
-                    b.rod("base", v, z, 0.252, if h < 0. { 0xbebdb3 } else { 0xdcdcca }, 0.087);
+                    b.rod(Mat::BASE, v, z, 0.252, if h < 0. { 0xbebdb3 } else { 0xdcdcca }, 0.087);
                 }
-                b.box_("steel", at(-t - 1.05), u + side * 0.055, top + 0.65, 0.04, 1.055, 0.058, trim);
+                b.box_(Mat::STEEL, at(-t - 1.05), u + side * 0.055, top + 0.65, 0.04, 1.055, 0.058, trim);
                 b.rod(
-                    "steel",
+                    Mat::STEEL,
                     b.coord(at(-t), u, stair_y(t) + 1.26),
                     b.coord(at(-t - 2.1), u, stair_y(t + 2.1) + 1.26),
                     0.047,
@@ -2757,50 +2848,59 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
             }
             // Brick kick wall and aluminium stair guard on the platform landing.
             let block_y = f + 0.318;
-            b.box_("base", at(-107.14), u, block_y, 0.158, 0.651, 3.93, 0xa45436);
+            b.box_(Mat::BASE, at(-107.14), u, block_y, 0.158, 0.651, 3.93, 0xa45436);
             for j in js::upto(1., 8., 1.) {
-                b.box_("base", at(-107.14), u + side * 0.081, f + 0.081 * j, 0.009, 0.006, 3.96, 0xcbaf97);
+                b.box_(
+                    Mat::BASE,
+                    at(-107.14),
+                    u + side * 0.081,
+                    f + 0.081 * j,
+                    0.009,
+                    0.006,
+                    3.96,
+                    0xcbaf97,
+                );
             }
             for j in js::upto(0., 15., 1.) {
-                b.box_("steel", at(-105.31 - j * 0.255), u, f + 0.991, 0.028, 0.72, 0.036, 0xbcbdb5);
+                b.box_(Mat::STEEL, at(-105.31 - j * 0.255), u, f + 0.991, 0.028, 0.72, 0.036, 0xbcbdb5);
             }
-            b.box_("steel", at(-107.14), u, f + 1.352, 0.054, 0.054, 3.93, 0xc6cbc8);
+            b.box_(Mat::STEEL, at(-107.14), u, f + 1.352, 0.054, 0.054, 3.93, 0xc6cbc8);
         }
         for (start, end, y) in [(103.6, 112.9, 5.22), (112.2, 119.25, 7.76), (118.5, 126.27, 10.51)] {
             let d = at(-(start + end) / 2.);
             let length = end - start;
             let width = w + 1.02;
-            b.box_("base", d, q, y, width, 0.116, length, 0xacb3b3);
+            b.box_(Mat::BASE, d, q, y, width, 0.116, length, 0xacb3b3);
             for o in [-1., 1.] {
                 let edge = q + o * width * 0.5;
-                b.box_("base", d, edge, y - 0.117, 0.105, 0.389, length, trim);
-                b.box_("steel", d, edge + o * 0.059, y - 0.28, 0.018, 0.047, length, 0x687981);
+                b.box_(Mat::BASE, d, edge, y - 0.117, 0.105, 0.389, length, trim);
+                b.box_(Mat::STEEL, d, edge + o * 0.059, y - 0.28, 0.018, 0.047, length, 0x687981);
                 let pos = at(-start - 0.34);
-                b.box_("base", pos, q, y - 0.12, width, 0.327, 0.099, trim);
+                b.box_(Mat::BASE, pos, q, y - 0.12, width, 0.327, 0.099, trim);
                 let y0 = js::max(f, stair_y(start + 0.34));
                 let col = q + o * (w * 0.5 + 0.074);
-                b.box_("base", pos, col, (y + y0) / 2., 0.134, y - y0, 0.15, 0xb7bbb7);
+                b.box_(Mat::BASE, pos, col, (y + y0) / 2., 0.134, y - y0, 0.15, 0xb7bbb7);
                 b.rod(
-                    "steel",
+                    Mat::STEEL,
                     b.coord(pos, col, y - 0.91),
                     b.coord(pos, col - o * 0.709, y - 0.09),
                     0.064,
                     0x959b9a,
                     0.081,
                 );
-                b.box_("steel", d, col, y - 0.146, 0.146, 0.183, length, 0x888e91);
+                b.box_(Mat::STEEL, d, col, y - 0.146, 0.146, 0.183, length, 0x888e91);
             }
             for j in js::upto(0., 9., 1.) {
-                b.box_("steel", d, q + width * (j - 4.) / 9., y - 0.078, 0.047, 0.044, length, 0x82898b);
+                b.box_(Mat::STEEL, d, q + width * (j - 4.) / 9., y - 0.078, 0.047, 0.044, length, 0x82898b);
             }
             for j in js::upto(0., 3., 1.) {
-                b.box_("base", at(-start - length * j / 3.), q, y - 0.169, width, 0.235, 0.086, 0x8b9193);
+                b.box_(Mat::BASE, at(-start - length * j / 3.), q, y - 0.169, width, 0.235, 0.086, 0x8b9193);
             }
-            b.box_("lamp", d, q, y - 0.252, 0.128, 0.054, 2.42, 0xe6f1ff);
+            b.box_(Mat::LAMP, d, q, y - 0.252, 0.128, 0.054, 2.42, 0xe6f1ff);
         }
-        b.box_("rubber", at(-107.), q, f + 2.43, 2.36, 0.62, 0.14, 0x192432);
+        b.box_(Mat::RUBBER, at(-107.), q, f + 2.43, 2.36, 0.62, 0.14, 0x192432);
         b.face(
-            &labels.exit,
+            labels.exit,
             at(-106.91),
             q,
             f + 2.43,
@@ -2812,12 +2912,12 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
         );
     }
     for q in [-38.4, -32., -23., -8., 8., 27.] {
-        b.box_("base", at(-129.65), x(q), 6.36, 2.06, 0.69, 7.73, 0xa59f94);
+        b.box_(Mat::BASE, at(-129.65), x(q), 6.36, 2.06, 0.69, 7.73, 0xa59f94);
         if q < -31. || q > 26. {
             footing(-129.65, q, 6.07, 0.82, 1.14);
             if q < 0. {
                 for d in [-152., -141.] {
-                    b.box_("base", at(d), x(q), 1.44, 0.74, 10.81, 0.69, cream);
+                    b.box_(Mat::BASE, at(d), x(q), 1.44, 0.74, 10.81, 0.69, cream);
                 }
             }
         }
@@ -2829,22 +2929,22 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
     let yaw = js::atan(skew);
     let crossing = |u: f64| -95.67 + skew * (u + 42.14);
     let bridge = at(crossing(12.99));
-    b.box_r("cement", bridge, x(12.99), 8.07, 110.28, 0.34, 3.64, 0xaaa999, yaw, 0., 0.);
+    b.box_r(Mat::CEMENT, bridge, x(12.99), 8.07, 110.28, 0.34, 3.64, 0xaaa999, yaw, 0., 0.);
     for sign in [-1., 1.] {
         let d = bridge + sign * 1.74;
         let exit = sign == dir;
-        b.box_r("base", d, x(12.99), 7.67, 110.28, 0.57, 0.18, 0xd6d0bd, yaw, 0., 0.);
+        b.box_r(Mat::BASE, d, x(12.99), 7.67, 110.28, 0.57, 0.18, 0xd6d0bd, yaw, 0., 0.);
         for u in [-37., -21., -5., 11., 27., 43., 59.] {
             let post = at(crossing(u)) + sign * 1.74;
-            b.box_("base", post, x(u), 9.46, 0.088, 2.37, 0.07, 0x7c8282);
-            b.box_r("steel", post, x(u), 10.61, 1.43, 0.081, 0.18, 0x777977, yaw, 0., 0.);
+            b.box_(Mat::BASE, post, x(u), 9.46, 0.088, 2.37, 0.07, 0x7c8282);
+            b.box_r(Mat::STEEL, post, x(u), 10.61, 1.43, 0.081, 0.18, 0x777977, yaw, 0., 0.);
         }
         for h in [7.37, 8.31, 8.92, 9.42] {
             if exit && h > 8. {
                 for (l, r) in [(-42.14, 62.81), (65.27, 68.12)] {
                     let u = (l + r) / 2.;
                     b.box_r(
-                        "steel",
+                        Mat::STEEL,
                         at(crossing(u)) + sign * 1.74,
                         x(u),
                         h,
@@ -2858,7 +2958,7 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
                     );
                 }
             } else {
-                b.box_r("steel", d, x(12.99), h, 110.28, 0.061, 0.21, slate, yaw, 0., 0.);
+                b.box_r(Mat::STEEL, d, x(12.99), h, 110.28, 0.061, 0.21, slate, yaw, 0., 0.);
             }
         }
         for j in js::through(0., 86., 1.) {
@@ -2866,23 +2966,23 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
             if exit && u > 62.81 && u < 65.27 {
                 continue;
             }
-            b.box_("base", at(crossing(u)) + sign * 1.74, x(u), 8.84, 0.048, 1.24, 0.05, slate);
+            b.box_(Mat::BASE, at(crossing(u)) + sign * 1.74, x(u), 8.84, 0.048, 1.24, 0.05, slate);
         }
     }
     for u in [-36.61, -23., -8., 8., 27., 45., 65.] {
         let q = x(u);
         let d = at(crossing(u));
         footing(crossing(u), u, 7.55, 0.63, 0.91);
-        b.box_("base", d, q, 7.29, 0.9, 0.39, 4.05, cream);
+        b.box_(Mat::BASE, d, q, 7.29, 0.9, 0.39, 4.05, cream);
         for k in [-1., 1.] {
-            b.rod("base", b.coord(d, q, 5.94), b.coord(d, q + k * 1.81, 7.75), 0.112, cream, 0.23);
+            b.rod(Mat::BASE, b.coord(d, q, 5.94), b.coord(d, q + k * 1.81, 7.75), 0.112, cream, 0.23);
         }
     }
     // South return stair, landing and lower flight (299211060,
     // 469337040, 299211065). The elevations are estimated.
-    b.box_("cement", at(-95.67), x(-43.37), 8.07, 2.46, 0.34, 3.64, 0xaaa999);
+    b.box_(Mat::CEMENT, at(-95.67), x(-43.37), 8.07, 2.46, 0.34, 3.64, 0xaaa999);
     flight(-97.49, -109.25, -43.31, -43.17, 8.24, 2.81, 2.28);
-    b.box_("cement", at(-110.8), x(-40.68), 2.64, 7.36, 0.34, 3.1, 0xaaa999);
+    b.box_(Mat::CEMENT, at(-110.8), x(-40.68), 2.64, 7.36, 0.34, 3.1, 0xaaa999);
     for u in [-43.16, -38.23] {
         footing(-110.8, u, 2.5, 0.53, 0.64);
     }
@@ -2890,13 +2990,13 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
     // Return over the verge at the market end. The mapped crossing stops
     // at the road, so the intermediate landing is an approximation.
     flight(-95.58, -79.4, 64.04, 64.04, 8.24, 0.86, 2.3);
-    b.box_("cement", at(-78.2), x(62.67), 0.69, 5.06, 0.34, 2.4, 0xaaa999);
+    b.box_(Mat::CEMENT, at(-78.2), x(62.67), 0.69, 5.06, 0.34, 2.4, 0xaaa999);
     for u in [61.3, 64.04] {
         footing(-78.2, u, 0.55, 0.53, 0.64);
     }
     flight(-79.4, -95.65, 61.3, 61.3, 0.86, grade(-95.65), 2.3);
     for h in [8.43, 8.92, 9.42] {
-        b.box_("steel", at(-97.47), x(68.12), h, 0.05, 0.061, 3.5, slate);
+        b.box_(Mat::STEEL, at(-97.47), x(68.12), h, 0.05, 0.061, 3.5, slate);
     }
     // Former mainline faces 6 and 7 are bare, low concrete decks.
     // Keep them out of the high-platform furniture, roof and PSD loops.
@@ -2906,10 +3006,19 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
         let w = js::abs(z - a);
         let length = 2. * st.half - 1.;
         let bottom = js::min(grade(-st.half), grade(st.half)) - 0.25;
-        b.box_("cement", st.d, u, (bottom + 0.37) / 2., w - 0.12, 0.37 - bottom, length, 0x817f76);
-        b.box_("cement", st.d, u, 0.43, w, 0.15, length, 0xb6b5ad);
+        b.box_(
+            Mat::CEMENT,
+            st.d,
+            u,
+            (bottom + 0.37) / 2.,
+            w - 0.12,
+            0.37 - bottom,
+            length,
+            0x817f76,
+        );
+        b.box_(Mat::CEMENT, st.d, u, 0.43, w, 0.15, length, 0xb6b5ad);
         for side in [-1., 1.] {
-            b.box_("base", st.d, u + side * (w / 2. - 0.12), 0.507, 0.24, 0.017, length, 0xc5c2b7);
+            b.box_(Mat::BASE, st.d, u + side * (w / 2. - 0.12), 0.507, 0.24, 0.017, length, 0xc5c2b7);
         }
     };
     low_deck(p[3] + dir * (st.edge + FIFTH_WIDTH), p[4] - dir * st.edge);
@@ -2919,7 +3028,7 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
         for j in js::upto(0., 3., 1.) {
             let q = u + j * 0.13;
             b.pipe(
-                "steel",
+                Mat::STEEL,
                 at(-133.65),
                 at(-125.84),
                 q,
@@ -2929,8 +3038,8 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
             );
         }
         for t in [-132., -129.7, -127.4] {
-            b.box_("steel", at(t), u + 0.13, 6.34, 0.56, 0.047, 0.075, slate);
-            b.box_("steel", at(t), u + 0.32, 6.49, 0.05, 0.35, 0.065, slate);
+            b.box_(Mat::STEEL, at(t), u + 0.13, 6.34, 0.56, 0.047, 0.075, slate);
+            b.box_(Mat::STEEL, at(t), u + 0.32, 6.49, 0.05, 0.35, 0.065, slate);
         }
     }
 }

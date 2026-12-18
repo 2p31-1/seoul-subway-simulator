@@ -7,7 +7,7 @@ use crate::three::CanvasRenderingContext2D as Ctx;
 use crate::train::passenger_art::{campaign, rect};
 use crate::train::saloon_profile::saloon_profile;
 use crate::train::seated_load::{seat_density, seat_tier};
-use std::rc::Rc;
+use std::sync::Arc;
 
 const WHITE: &str = "#f5f7ff";
 const YELLOW: &str = "#ffeb58";
@@ -212,12 +212,12 @@ fn matrix(p: &Ctx) {
 }
 pub struct PlatformScreen {
     pub style: &'static str,
-    course: Rc<Course>,
+    course: Arc<Course>,
     st: Platform,
     stops: Vec<Stop>,
 }
 impl PlatformScreen {
-    pub fn new(course: &Rc<Course>, st: &Platform, korail: bool) -> Self {
+    pub fn new(course: &Arc<Course>, st: &Platform, korail: bool) -> Self {
         Self {
             style: board_style(&course.line.code, &st.stop.code, korail),
             course: course.clone(),
