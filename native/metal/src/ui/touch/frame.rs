@@ -1,0 +1,1687 @@
+//! Where everything goes: src/touch-hud.css with the rules it inherits from
+//! src/hud.css, as numbers. Lengths are points.
+use super::{
+    draw::{Area, Draw, Edge, Label, Type, label, rgb, rgba, up, wrapped},
+    reading::{Control, Reading},
+    trip::{Journey, Mode, Phase, Scene, Trip, View},
+};
+use crate::canvas::color::Color;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Screen {
+    pub width: f32,
+    pub height: f32,
+    /// Pixels per point.
+    pub scale: f32,
+    /// Safe areas: top, right, bottom, left.
+    pub insets: [f32; 4],
+    /// Edges lie on whole points instead of pixels, as in the emulated
+    /// browser the tests compare with.
+    pub whole_points: bool,
+}
+impl Screen {
+    pub fn new(width: f32, height: f32, scale: f32, insets: [f32; 4]) -> Self {
+        Self { width, height, scale, insets, whole_points: false }
+    }
+    /// macOS uses this layout in small windows, iOS always.
+    pub fn small(width: f32, height: f32) -> bool {
+        width < 900. || height < 560.
+    }
+    fn landscape(&self) -> bool {
+        self.width > self.height
+    }
+    fn tablet(&self) -> bool {
+        self.width >= 700. && self.height >= 700.
+    }
+    /// A phone on its side.
+    fn short(&self) -> bool {
+        self.landscape() && self.height <= 500.
+    }
+    /// Distance of two notches of the lever.
+    pub fn step(&self) -> f32 {
+        match () {
+            () if self.tablet() => 17.,
+            () if self.height <= 380. => 10.5,
+            () => 13.,
+        }
+    }
+    /// Steps per point to which edges are rounded.
+    pub fn grid(&self) -> f32 {
+        if self.whole_points { 1. } else { self.scale }
+    }
+    fn border(&self, w: f32) -> f32 {
+        (w * self.grid()).floor().max(1.) / self.grid()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sheet {
+    Views,
+    Cab,
+    Menu,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Press {
+    Power,
+    Neutral,
+    Brake,
+    Emergency,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fly {
+    Forward,
+    Back,
+    Left,
+    Right,
+    Up,
+    Down,
+    Fast,
+}
+/// What lies under a finger. Everything which is not listed is the scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// The next stop, which opens the list of stops.
+    Stops,
+    Toggle(Sheet),
+    /// The lever between its buttons, or a disabled one of them.
+    Lever,
+    Handle(Press),
+    Fly(Fly),
+    ResetCamera,
+    Reverser(i32),
+    SwitchPower,
+    SwitchSignal,
+    Door,
+    Ato,
+    PreviousCar,
+    NextCar,
+    Seat,
+    View(View),
+    Dispatch,
+    SwapMode,
+    AutoDoors,
+    Headlight,
+    Foglight,
+    Assist,
+    Regen,
+    Pause,
+    Rate,
+    Sound,
+    Map,
+    Settings,
+    Help,
+    Fullscreen,
+    HideInstruments,
+    ShowInstruments,
+    Branch(usize),
+    /// The background of a sheet or of a group of buttons.
+    Panel,
+}
+/// Something to touch, also for assistive technology.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spot {
+    pub part: Part,
+    pub area: Area,
+    pub enabled: bool,
+    /// State of a switch.
+    pub on: Option<bool>,
+    pub name: String,
+}
+/// Buttons which come to the thumb when the train can act on them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cue {
+    Reverser,
+    Changeover,
+    Door,
+    Ato,
+}
+impl Cue {
+    pub const ALL: [Self; 4] = [Self::Reverser, Self::Changeover, Self::Door, Self::Ato];
+    pub fn due(self, t: &Trip) -> bool {
+        t.mode == Mode::Drive
+            && match self {
+                Self::Reverser => {
+                    t.speed == 0. && (t.phase == Phase::Missed || t.reverser != 1 && t.phase != Phase::Open)
+                }
+                Self::Changeover => t.changeover.as_ref().is_some_and(|c| !c.notice.is_empty()),
+                Self::Door => matches!(t.phase, Phase::Open | Phase::Stopped),
+                Self::Ato => t.ato || t.ato_available && t.phase == Phase::Closed && t.buzzer <= 0.,
+            }
+    }
+}
+/// State of the controls themselves.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Pose {
+    pub awake: bool,
+    pub sheet: Option<Sheet>,
+    /// In order of appearance.
+    pub cues: Vec<Cue>,
+    pub gripped: bool,
+    /// How far the emergency button has filled.
+    pub arming: Option<f32>,
+    /// Position of the knob in notches, while it glides to a new one.
+    pub knob: f32,
+    pub pressed: Option<Part>,
+    /// Distance an open sheet is scrolled.
+    pub scroll: f32,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Frame {
+    pub draws: Vec<Draw>,
+    pub spots: Vec<Spot>,
+    /// How far the open sheet can scroll.
+    pub overflow: f32,
+}
+impl Frame {
+    pub fn at(&self, x: f32, y: f32) -> Option<&Spot> {
+        self.spots.iter().rev().find(|s| s.area.contains(x, y))
+    }
+}
+
+const WHITE: Color = rgb(0xffffff);
+const AMBER: Color = rgb(0xffae2d);
+const ON_AMBER: Color = rgb(0x1c160a);
+const PILL: Color = rgba(0x0d141eb8);
+const KEY: Color = rgb(0x263241);
+const KEY_TEXT: Color = rgb(0xe2ebf5);
+const FAINT: Color = rgba(0xffffff0d);
+const ON: Color = rgb(0x185143);
+const ON_TEXT: Color = rgb(0x87f5ce);
+
+struct Row {
+    label: Label,
+    color: Color,
+    /// Space before it, beyond the gap.
+    lead: f32,
+}
+fn item(text: &str, t: Type, color: Color) -> Row {
+    Row { label: label(text, t), color, lead: 0. }
+}
+
+struct Build<'a> {
+    screen: &'a Screen,
+    journey: &'a Journey,
+    trip: &'a Trip,
+    scene: &'a Scene,
+    read: &'a Reading,
+    pose: &'a Pose,
+    out: Frame,
+    /// Inside a sheet, which clips its buttons.
+    within: Option<Area>,
+    top: f32,
+    low: f32,
+    left: f32,
+    right: f32,
+}
+
+pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, read: &Reading, pose: &Pose) -> Frame {
+    let edge = if screen.tablet() { 18. } else { 10. };
+    let [top, right, bottom, left] = screen.insets;
+    let mut b = Build {
+        screen,
+        journey,
+        trip,
+        scene,
+        read,
+        pose,
+        out: Frame::default(),
+        within: None,
+        top: top.max(6.),
+        low: bottom.max(8.),
+        left: left.max(edge),
+        right: right.max(edge),
+    };
+    if scene.hidden {
+        b.hidden();
+    } else if trip.phase != Phase::Derailed {
+        b.next_stop();
+        b.toggle(Sheet::Menu, screen.width - b.right - 44., b.top);
+        b.left_column();
+        if trip.mode == Mode::Drive {
+            b.lever();
+        }
+        b.branches();
+        match pose.sheet {
+            Some(Sheet::Views) => b.views(),
+            Some(Sheet::Cab) => b.cab(),
+            Some(Sheet::Menu) => b.menu(),
+            None => (),
+        }
+    }
+    b.out
+}
+
+impl Build<'_> {
+    fn draw(&mut self, d: Draw) {
+        self.out.draws.push(d);
+    }
+    fn spot(&mut self, part: Part, area: Area, enabled: bool, name: &str) -> &mut Spot {
+        let area = match self.within {
+            Some(w) => {
+                let (x, y) = (area.x.max(w.x), area.y.max(w.y));
+                Area::new(x, y, area.right().min(w.right()) - x, area.bottom().min(w.bottom()) - y)
+            }
+            None => area,
+        };
+        self.out.spots.push(Spot { part, area, enabled, on: None, name: name.to_owned() });
+        self.out.spots.last_mut().unwrap()
+    }
+    /// A button shrinks a little under the finger.
+    fn begin(&mut self, part: Part, area: Area) -> bool {
+        let pressed = self.pose.pressed == Some(part);
+        if pressed {
+            self.draw(Draw::Zoom(area.x + area.w / 2., area.y + area.h / 2., 0.97));
+        }
+        pressed
+    }
+    fn end(&mut self, pressed: bool) {
+        if pressed {
+            self.draw(Draw::Pop);
+        }
+    }
+    fn fade(&mut self, alpha: f32) {
+        self.draw(Draw::Fade(alpha));
+    }
+    /// `top` is the top of the line box.
+    fn text(&mut self, l: Label, x: f32, top: f32, color: Color, ink: bool) {
+        let y = top + l.ascent;
+        self.draw(Draw::Text { label: l, x, y, color, ink });
+    }
+    /// Text in the middle of a box.
+    fn centred(&mut self, text: &str, t: Type, area: Area, color: Color) {
+        let l = label(text, t);
+        let at = area.middle(l.width, l.height);
+        self.text(l, at.x, at.y, color, false);
+    }
+    fn icon(&mut self, name: &'static str, area: Area, color: Color, edge: Edge) {
+        self.draw(Draw::Icon { name, area, color, edge });
+    }
+    /// Words on one base line. Returns the height of the line.
+    fn baseline(&mut self, row: Vec<Row>, mut x: f32, top: f32, gap: f32) -> f32 {
+        let (ascent, height) = extent(&row);
+        for (i, r) in row.into_iter().enumerate() {
+            x += r.lead + if i > 0 { gap } else { 0. };
+            let (w, y) = (r.label.width, top + ascent - r.label.ascent);
+            self.text(r.label, x, y, r.color, true);
+            x += w;
+        }
+        height
+    }
+    /// The old rules for a window which is not large.
+    fn compact(&self) -> bool {
+        self.screen.width <= 820. || self.screen.height <= 570.
+    }
+
+    fn hidden(&mut self) {
+        let at = Area::new(self.screen.width - self.right - 44., self.top, 44., 44.);
+        let pressed = self.begin(Part::ShowInstruments, at);
+        self.fade(0.5);
+        self.draw(Draw::Fill(at, 10., rgba(0x00000044)));
+        self.icon("Eye", at.middle(18., 18.), WHITE, Edge::None);
+        self.draw(Draw::Pop);
+        self.end(pressed);
+        self.spot(Part::ShowInstruments, at, true, "계기판 표시");
+    }
+
+    fn next_stop(&mut self) {
+        let (s, r) = (self.screen, self.read);
+        let tablet = s.tablet();
+        let (awake, x) = (self.pose.awake, self.left);
+        let most = s.width - self.left - self.right - if s.short() { 120. } else { 52. };
+        let small = if tablet { 14. } else { 12. };
+
+        let when = item(r.when, Type::new(small, 600.), if r.guided { rgb(0xb9cfdf) } else { rgb(0xe6eef7) });
+        let name = Type::new(if tablet { 23. } else { 18. }, 730.).spacing(if tablet { -0.23 } else { -0.18 });
+        let meters = Type::new(if tablet { 17. } else { 14. }, if r.guided { 650. } else { 700. }).tabular();
+        let mut meters = item(&r.meters, meters, if r.guided { rgb(0xecf5ff) } else { WHITE });
+        meters.lead = 2.;
+
+        // The heading shows after a tap: line, destination and a chevron.
+        let badge = label(&self.journey.line.short, Type::new(10., 810.).spacing(-0.35));
+        let badge_width = (badge.width + 2. * s.border(2.9)).max(20.);
+        let line = label(&self.journey.line.name, Type::new(13., 650.));
+        let destination = Type::new(12., 400.);
+        let heading = badge_width + line.width + label(&r.destination, destination).width + 16. + 18.;
+
+        let mut width = most;
+        if r.guided {
+            width = if s.landscape() && s.height <= 480. {
+                240.
+            } else if !s.landscape() && s.width <= 665. {
+                260.
+            } else if s.width <= 1080. {
+                286.
+            } else {
+                336.
+            };
+        } else {
+            let stop = when.label.width + label(&r.next, name).width + meters.label.width + 14.;
+            width = width.min(stop.max(132.).max(if awake { heading } else { 0. }));
+        }
+        let width = width.min(most);
+
+        let mut y = self.top + 2.;
+        let start = self.out.draws.len();
+        if awake {
+            let room = (width - heading + label(&r.destination, destination).width).max(0.);
+            let dest = shortened(&r.destination, destination, room);
+            let h = line.height.max(dest.height).max(20.);
+            let mut at = x;
+            let mark = Area::new(at, y + (h - 20.) / 2., badge_width, 20.);
+            let route = Color::parse(&self.journey.line.color).unwrap_or(WHITE);
+            self.draw(Draw::Fill(mark, 99., route));
+            let inner = mark.middle(badge.width, badge.height.min(10.));
+            let badge = label(&self.journey.line.short, Type::new(10., 810.).spacing(-0.35).line(10.));
+            self.text(badge, inner.x, inner.y, WHITE, true);
+            at += badge_width + 6.;
+            let top = y + (h - line.height) / 2.;
+            let w = line.width;
+            self.text(line, at, top, WHITE, true);
+            at += w + 6.;
+            let (w, top) = (dest.width.min(room), y + (h - dest.height) / 2.);
+            self.text(dest, at, top, rgb(0xe6eef7), true);
+            at += w + 6.;
+            self.icon("ChevronDown", Area::new(at, y + (h - 16.) / 2., 16., 16.), rgb(0x96a5b6), Edge::Icon);
+            y += h + 3.;
+        }
+
+        // Long names break rather than push the distance away.
+        let room = width - when.label.width - meters.label.width - 14.;
+        let free = r.guided && self.compact();
+        let mut lines = wrapped(&r.next, name, if free { room } else { f32::MAX }, true);
+        let more = lines.split_off(1);
+        let first = lines.remove(0);
+        // A broken name fills all the room there is.
+        if !more.is_empty() {
+            meters.lead += room - first.width;
+        }
+        let indent = x + when.label.width + 6.;
+        let row = vec![when, Row { label: first, color: WHITE, lead: 0. }, meters];
+        y += self.baseline(row, x, y, 6.);
+        for l in more {
+            let h = l.height;
+            self.text(l, indent, y, WHITE, true);
+            y += h;
+        }
+
+        y += 3.;
+        let bar = Area::new(x, y, 132., 2.);
+        self.draw(Draw::Shadow(bar, 0., [0., 2., 0.], super::draw::INK));
+        self.draw(Draw::Fill(bar, 0., rgba(0xffffff59)));
+        let route = Color::parse(&self.journey.line.color).unwrap_or(WHITE);
+        // Steps of a pixel: a smaller change would only be painted again.
+        let w = (132. * r.progress as f32 * s.grid() + 0.5).floor() / s.grid();
+        self.draw(Draw::Fill(Area { w, ..bar }, 0., route));
+        y += 2.;
+
+        let guide = Type::new(small, 400.).line(small * 1.35).tabular();
+        let strong = Type { weight: 680., ..guide };
+        let plain = rgb(0xf0f5fb);
+        if let Some(p) = r.pass.as_ref().filter(|p| awake || p.near) {
+            let lead = item("통과", guide, plain);
+            let distance = item(&p.distance, guide, plain);
+            let mut time = item(&p.time, guide, rgb(0x85e5d3));
+            time.lead = 2.;
+            let room = width - lead.label.width - distance.label.width - time.label.width - 17.;
+            let mut lines = wrapped(&p.name, strong, room.max(1.), true);
+            let more = lines.split_off(1);
+            let first = lines.remove(0);
+            let mut distance = distance;
+            if !more.is_empty() {
+                distance.lead = room - first.width;
+            }
+            let indent = x + lead.label.width + 5.;
+            y += 3.;
+            y += self.baseline(vec![lead, Row { label: first, color: WHITE, lead: 0. }, distance, time], x, y, 5.);
+            for l in more {
+                let h = l.height;
+                self.text(l, indent, y, WHITE, true);
+                y += h;
+            }
+        }
+        if let Some(l) = r.limit_ahead.as_ref().filter(|l| awake || l.near) {
+            let caution = !l.notice.is_empty();
+            let tint = if caution { rgb(0xffc371) } else { WHITE };
+            let mut row = vec![item(&l.kind, guide, plain), item(&l.limit, strong, tint)];
+            if caution {
+                row.push(item(l.notice, Type { size: small * 0.93, weight: 700., ..guide }, tint));
+            }
+            if !l.distance.is_empty() {
+                let mut d = item(&l.distance, guide, plain);
+                d.lead = 2.;
+                row.push(d);
+            }
+            y += 3.;
+            y += self.baseline(row, x, y, 5.);
+        }
+
+        // A button keeps short content in the middle of its least height.
+        let content = y - self.top - 2.;
+        let height = (content + 4.).max(44.);
+        let shift = (height - content - 4.) / 2.;
+        if shift > 0. {
+            self.out.draws[start..].iter_mut().for_each(|d| lower(d, shift));
+        }
+        self.spot(Part::Stops, Area::new(x, self.top, width, height), true, "정차역과 현재 위치");
+        self.identity(x, self.top + height + 2.);
+    }
+    /// Clock, notice and frame counter below the next stop.
+    fn identity(&mut self, x: f32, y: f32) {
+        let mut row = Vec::new();
+        let tone = rgb(0xeef4fb);
+        if self.pose.awake {
+            row.push((label(&self.read.watch, Type::new(12., 620.).spacing(0.275).line(14.4).tabular()), tone, 0.));
+            row.push((label("비공식 시뮬레이터", Type::new(11., 530.).spacing(0.275).line(13.2)), tone, 0.));
+        }
+        if let Some(fps) = &self.scene.fps {
+            let size = if self.screen.width <= 375. { 9. } else { 11. };
+            let l = label(fps, Type::new(size, 700.).spacing(0.275).line(size).tabular());
+            let pad = (size * 4.2 - l.width).max(0.);
+            row.push((l, rgb(0x86ebc7), pad));
+        }
+        let tall = row.iter().map(|r| r.0.height).fold(0., f32::max);
+        let mut x = x;
+        for (l, color, pad) in row {
+            x += pad;
+            let (w, top) = (l.width, y + (tall - l.height) / 2.);
+            self.text(l, x, top, color, true);
+            x += w + 7.;
+        }
+    }
+
+    fn toggle(&mut self, sheet: Sheet, x: f32, y: f32) {
+        let (icon, name) = match sheet {
+            Sheet::Views => ("Camera", "시점"),
+            Sheet::Cab => ("Gamepad2", "운전대"),
+            Sheet::Menu => ("Ellipsis", "메뉴"),
+        };
+        let at = Area::new(x, y, 44., 44.);
+        let open = self.pose.sheet == Some(sheet);
+        let color = if open { rgb(0xffce7a) } else { WHITE };
+        let quiet = !open && !self.pose.awake;
+        let pressed = self.begin(Part::Toggle(sheet), at);
+        if quiet {
+            self.fade(0.82);
+        }
+        self.icon(icon, at.middle(22., 22.), color, Edge::Icon);
+        if self.pose.awake {
+            let l = label(name, Type::new(11., 650.));
+            let x = x + 22. - l.width / 2.;
+            self.text(l, x, y + 35., color, true);
+        }
+        if quiet {
+            self.draw(Draw::Pop);
+        }
+        self.end(pressed);
+        self.spot(Part::Toggle(sheet), at, true, name).on = Some(open);
+    }
+
+    /// Messages, camera pad, speed and the sheet buttons, from below.
+    fn left_column(&mut self) {
+        let (s, lefty) = (self.screen, self.scene.lefty);
+        let mut x0 = self.left;
+        let mut x1 = s.width - self.right - 64.;
+        if lefty {
+            x0 += 72.;
+            x1 = s.width - self.right;
+        }
+        let base = s.height - self.low;
+        let mut y = base - 44.;
+        // The row reaches 8 to the left of its content.
+        let x = if lefty { x1 - 94. } else { x0 - 8. };
+        self.toggle(Sheet::Views, x, y);
+        self.toggle(Sheet::Cab, x + 50., y);
+        y -= 6.;
+        y = self.speed(x0, x1, y);
+        let covered = matches!(self.pose.sheet, Some(Sheet::Views | Sheet::Cab));
+        if self.scene.view.flying() {
+            y = self.flight(x0, x1, y - 6., covered);
+        }
+        if covered {
+            return;
+        }
+        let (a, b, bottom) = if s.landscape() && lefty {
+            (x0 + 20., x1 - 170., base)
+        } else if s.tablet() {
+            (x0 + 150., x1 - 90., base)
+        } else if s.landscape() {
+            (x0 + 170., x1 - 20., base)
+        } else {
+            (x0, x1, y - 6.)
+        };
+        self.cues(a, b, bottom);
+    }
+
+    /// Returns the top.
+    fn speed(&mut self, x0: f32, x1: f32, bottom: f32) -> f32 {
+        let (s, r) = (self.screen, self.read);
+        let tablet = s.tablet();
+        let size = if tablet { 66. } else { 46. };
+        let sign = if tablet { 40. } else { 29. };
+        let speed = Type { narrow: true, ..Type::new(size, 600.).line(size * 0.86).tabular() };
+        let speed = label(&r.speed, speed);
+        let mut first = speed.width.max(up(size * 1.1));
+        let mut second = sign;
+
+        // Too narrow or too low windows have no room for the target.
+        let shown = (self.pose.awake || r.approach || r.overspeed)
+            && s.width > 355.
+            && !(s.landscape() && s.height <= 480.);
+        let small = Type::new(if tablet { 14. } else { 12. }, 400.).tabular();
+        let tone = rgb(0xf0f5fb);
+        let target = [
+            (label("목표 ", small), tone),
+            (label(&r.ideal, Type { weight: 700., ..small }), rgb(0xf9fafd)),
+        ];
+        let braking = label(&r.braking, small);
+        let target_width = up(target[0].0.width + target[1].0.width);
+        let mut height = 0.;
+        if shown {
+            let wide = target_width + 9. + braking.width;
+            let more = ((wide - first - 7. - second) / 2.).max(0.);
+            first += more;
+            second += more;
+            height = braking.height.max(target[0].0.height).max(target[1].0.height) + 5.;
+        }
+        let total = first + 7. + second;
+        let row = if self.compact() { 2. } else { 5. };
+        let tall = speed.height.max(sign);
+        let top = bottom - 3. - 5. - row - tall - if shown { height + row } else { 0. };
+        let x = if self.scene.lefty { x1 - total.max(84.) } else { x0 };
+        let mut y = top;
+        if shown {
+            let line = height - 5.;
+            let mut at = x;
+            let ascent = target[0].0.ascent.max(target[1].0.ascent);
+            let lift = (line - target[0].0.height.max(target[1].0.height)) / 2.;
+            for (l, color) in target {
+                let (w, up) = (l.width, ascent - l.ascent);
+                self.text(l, at, y + lift + up, color, true);
+                at += w;
+            }
+            let lift = (line - braking.height) / 2.;
+            self.text(braking, x + target_width + 9., y + lift, tone, true);
+            y += height + row;
+        }
+        let color = if r.overspeed { rgb(0xff8e78) } else { WHITE };
+        let lift = (tall - speed.height) / 2.;
+        self.text(speed, x, y + lift, color, true);
+
+        let disc = Area::new(x + first + 7., y + (tall - sign) / 2., sign, sign);
+        if r.overspeed {
+            self.draw(Draw::Shadow(disc, sign / 2., [0., 14., 0.], rgba(0xff5239c4)));
+        }
+        let border = s.border(if tablet { 4. } else { 3.5 });
+        self.draw(Draw::Fill(disc.grow(-border / 2., -border / 2.), sign / 2., rgb(0xf6f8fa)));
+        self.draw(Draw::Ring(disc, sign / 2., border, rgb(0xe83d38)));
+        let size = if tablet { 16. } else { 12. };
+        self.centred(&r.limit, Type::new(size, 810.).spacing(-size * 0.045), disc, rgb(0x191c22));
+
+        // The drawing starts on a whole pixel.
+        let bar_top = ((bottom - 3.) * s.grid() + 0.5).floor() / s.grid();
+        let bar = Area::new(x, bar_top, total, 3.);
+        let fill = if r.overspeed { rgb(0xff6048) } else { WHITE };
+        let quarter = s.scale * 4.;
+        let part = Area { w: (total * r.gauge as f32 * quarter).round() / quarter, ..bar };
+        self.draw(Draw::Bars(vec![(bar, rgba(0xffffff59)), (part, fill)], Edge::Bar));
+        top
+    }
+
+    fn flight(&mut self, x0: f32, x1: f32, bottom: f32, covered: bool) -> f32 {
+        use Fly::*;
+        let view = self.scene.view;
+        let low = self.screen.height <= 380.;
+        let glide = view == View::Glide;
+        let (columns, rows) = if low { (4, 2) } else { (3, 3) };
+        let move_ = |m: Fly| {
+            let (icon, name) = match (m, view) {
+                (Forward, View::Drone) => ("Plus", "가까이"),
+                (Back, View::Drone) => ("Minus", "멀리"),
+                (Left, View::Drone) => ("ChevronLeft", "좌회전"),
+                (Right, View::Drone) => ("ChevronRight", "우회전"),
+                (Forward, View::Glide) => ("ChevronUp", "가속"),
+                (Back, View::Glide) => ("ChevronDown", "감속"),
+                (Forward, _) => ("ChevronUp", "전진"),
+                (Back, _) => ("ChevronDown", "후진"),
+                (Left, _) => ("ChevronLeft", "왼쪽"),
+                (Right, _) => ("ChevronRight", "오른쪽"),
+                (Up, _) => ("ChevronsUp", "상승"),
+                (Down, _) => ("ChevronsDown", "하강"),
+                (Fast, _) => ("Zap", "추진"),
+            };
+            (Part::Fly(m), icon, name)
+        };
+        let reset = (Part::ResetCamera, "RotateCcw", "초기화");
+        let cells = if low {
+            [move_(Up), move_(Forward), move_(Down), reset, move_(Left), move_(Back), move_(Right), move_(Fast)]
+        } else {
+            [move_(Up), move_(Forward), move_(Down), move_(Left), reset, move_(Right), move_(Fast), move_(Back)]
+        };
+        let mut stats = Vec::new();
+        if glide {
+            let g = self.scene.glide;
+            let t = Type::new(12., 400.).tabular();
+            let whole = |v: f64| super::guide::round(v) as i64;
+            stats = vec![
+                (label(&format!("{} km/h", whole(g.speed * 3.6)), t), WHITE),
+                (label(&format!("지상 {} m", whole(g.height)), t), WHITE),
+                (
+                    label(&format!("{} {}%", if g.boosting { "추진 중" } else { "추진" }, whole(g.boost * 100.)), t),
+                    rgb(0x9ef1d1),
+                ),
+            ];
+        }
+        let line = stats.iter().map(|s| s.0.height).fold(0., f32::max);
+        let words = stats.iter().map(|s| s.0.width).sum::<f32>() + 16.;
+        let width = if glide { words.max(columns as f32 * 44.) } else { columns as f32 * 44. };
+        let x = if self.scene.lefty { x1 - width } else { x0 };
+        let pad = bottom - rows as f32 * 44.;
+        let top = if glide { pad - line - 4. } else { pad };
+        if covered {
+            return top;
+        }
+        let mut at = x;
+        for (l, color) in stats {
+            let (w, y) = (l.width, top + (line - l.height) / 2.);
+            self.text(l, at, y, color, true);
+            at += w + 8.;
+        }
+        for (i, (part, icon, name)) in cells.into_iter().enumerate() {
+            if part == Part::Fly(Fast) && !glide {
+                continue;
+            }
+            let at = Area::new(x + (i % columns) as f32 * 44., pad + (i / columns) as f32 * 44., 44., 44.);
+            let pressed = self.begin(part, at);
+            if part == Part::ResetCamera {
+                self.fade(0.8);
+            }
+            let color = if pressed { rgb(0xffce7a) } else { WHITE };
+            self.icon(icon, at.middle(25., 25.), color, Edge::Icon);
+            if part == Part::ResetCamera {
+                self.draw(Draw::Pop);
+            }
+            self.end(pressed);
+            self.spot(part, at, true, name);
+        }
+        top
+    }
+
+    /// Messages and the one action the train waits for, in a column which
+    /// ends at `bottom`.
+    fn cues(&mut self, x0: f32, x1: f32, bottom: f32) {
+        let (s, r) = (self.screen, self.read);
+        let room = x1 - x0;
+        let middle = x0 + room / 2.;
+        let hint = Type::new(if s.tablet() { 17. } else { 14. }, 680.);
+        let hint = hint.line(hint.size * 1.35);
+        let crowded = !s.landscape() && s.height <= 640. && self.scene.view.flying();
+        let hint = if r.hint.is_empty() || r.timing && !self.pose.awake || crowded {
+            Vec::new()
+        } else {
+            wrapped(&r.hint, hint, room, false)
+        };
+        let pill = self.pose.awake || r.alarm || r.buzzing || r.risk > 0.;
+        let seats = matches!(self.scene.view, View::Passenger | View::Window);
+        let score = if self.scene.score { self.trip.results.last() } else { None };
+        let mut keys = self.context();
+
+        let pill_text = Type::new(12., if r.risk > 0. { 720. } else { 560. });
+        let pill_text = label(&r.state, if r.buzzing { pill_text.tabular() } else { pill_text });
+        let pill_low = if r.risk > 0. { 10. } else { 4. };
+        let alert = r.alert.as_ref().map(|a| {
+            let small = if self.compact() { 10. } else { 11. };
+            let at = label(&a.location, Type::new(small, 400.).line(small * 1.45));
+            let far = label(&a.distance, Type::new(small, 700.).line(small * 1.45));
+            let lines = wrapped(&a.notice, Type::new(13., 700.).line(13. * 1.45), room - 20., false);
+            let wide = lines.iter().map(|l| l.width).fold(at.width + 12. + far.width, f32::max);
+            (a, at, far, lines, wide)
+        });
+        let short = s.height <= 345. || !s.landscape() && s.height <= 690.;
+        let score_type = Type::new(13., 400.);
+        let score_type = if short { score_type.line(13. * 1.1) } else { score_type };
+        let score = score.map(|v| {
+            let sign = if v.error >= 0. { "+" } else { "" };
+            let mut row = Vec::new();
+            if s.width > 670. {
+                row.push(item(&format!("{}　정차", v.name), Type { weight: 700., ..score_type }, WHITE));
+            }
+            row.push(item(&format!("{sign}{} m", super::reading::fixed(v.error, 2)), score_type, WHITE));
+            row.push(item(&format!("{} 점", v.score), Type { weight: 700., ..score_type }, AMBER));
+            row
+        });
+
+        // Stacked upwards: measure first.
+        let mut heights = Vec::new();
+        if let Some(row) = &score {
+            heights.push(row.iter().map(|r| r.label.height).fold(0., f32::max));
+        }
+        if pill {
+            heights.push(pill_text.height + 4. + pill_low);
+        }
+        if let Some((_, at, _, lines, _)) = &alert {
+            heights.push(10. + at.height + 2. + lines.iter().map(|l| l.height).sum::<f32>());
+        }
+        if !hint.is_empty() {
+            heights.push(hint.iter().map(|l| l.height).sum());
+        }
+        if seats {
+            heights.push(44.);
+        }
+        // The button of the automatic operation takes at least two fifths of
+        // the row, which may send it to a row of its own.
+        let all = keys.iter().map(|k| k.width() + 8.).sum::<f32>() - 8.;
+        let room = room.min(all.max(0.));
+        for b in keys.iter_mut().flat_map(|k| &mut k.buttons).filter(|b| b.part == Part::Ato) {
+            b.least = b.least.max(room * 0.4);
+        }
+        let key_rows = self.rows(&keys, room);
+        if !keys.is_empty() {
+            heights.push(key_rows.iter().map(|r| r.1).sum::<f32>() + 8. * (key_rows.len() - 1) as f32);
+        }
+        let total = heights.iter().sum::<f32>() + 6. * heights.len().saturating_sub(1) as f32;
+        let mut heights = heights.into_iter();
+        let mut y = bottom - total;
+        let mut advance = |y: &mut f32| *y += heights.next().unwrap_or(0.) + 6.;
+
+        if let Some(row) = score {
+            let wide = row.iter().map(|r| r.label.width).sum::<f32>() + 8. * (row.len() - 1) as f32;
+            let tall = row.iter().map(|r| r.label.height).fold(0., f32::max);
+            let mut x = middle - wide / 2.;
+            for r in row {
+                let (w, top) = (r.label.width, y + (tall - r.label.height) / 2.);
+                self.text(r.label, x, top, r.color, true);
+                x += w + 8.;
+            }
+            advance(&mut y);
+        }
+        if pill {
+            let gap = if r.buzzing { 4. } else { 7. };
+            let wide = 20. + 6. + gap + pill_text.width;
+            let at = Area::new(middle - wide / 2., y, wide, pill_text.height + 4. + pill_low);
+            let (back, text) = if r.risk > 0. {
+                (rgba(0x51181af5), rgb(0xfff2db))
+            } else if r.buzzing {
+                (PILL, rgb(0xffda8e))
+            } else if r.alarm {
+                (PILL, rgb(0xff976d))
+            } else {
+                (PILL, WHITE)
+            };
+            let (dot, blur, glow) = if r.buzzing {
+                (rgb(0xffbc44), 8., rgb(0xffbc44))
+            } else if r.alarm {
+                (rgb(0xff7749), 9., rgb(0xff825f))
+            } else {
+                (rgb(0x58e0a8), 8., rgba(0x58e0a88c))
+            };
+            self.draw(Draw::Fill(at, if r.risk > 0. { 10. } else { 20. }, back));
+            let lamp = Area::new(at.x + 10., y + 4. + (pill_text.height - 6.) / 2., 6., 6.);
+            self.draw(Draw::Shadow(lamp, 3., [0., blur, 0.], glow));
+            self.draw(Draw::Fill(lamp, 3., dot));
+            self.text(pill_text, at.x + 16. + gap, y + 4., text, false);
+            if r.risk > 0. {
+                let bar = Area::new(at.x + 9., at.bottom() - 8., wide - 18., 4.);
+                let part = (r.risk as f32 * 100.).ceil() / 100.;
+                self.draw(Draw::Clip(bar, 2.));
+                self.draw(Draw::Fill(Area { w: bar.w * part, ..bar }, 0., rgb(0xff9971)));
+                let rest = Area::new(bar.x + bar.w * part, bar.y, bar.w * (1. - part), 4.);
+                self.draw(Draw::Fill(rest, 0., rgba(0xffffff38)));
+                self.draw(Draw::Pop);
+            }
+            advance(&mut y);
+        }
+        if let Some((a, place, far, lines, wide)) = alert {
+            let (tall, rows) = (place.height, lines.iter().map(|l| l.height).sum::<f32>());
+            let at = Area::new(middle - wide / 2. - 10., y, wide + 20., 12. + tall + rows);
+            self.draw(Draw::Fill(at, 12., PILL));
+            let tone = rgb(0xc5d5e7);
+            self.text(place, at.x + 10., y + 5., tone, false);
+            let x = at.right() - 10. - far.width;
+            self.text(far, x, y + 5., tone, false);
+            let mut top = y + 7. + tall;
+            for l in lines {
+                let (x, h) = (middle - l.width / 2., l.height);
+                self.text(l, x, top, if a.blocked { rgb(0xff967f) } else { rgb(0xffcc71) }, false);
+                top += h;
+            }
+            advance(&mut y);
+        }
+        if !hint.is_empty() {
+            let mut top = y;
+            for l in hint {
+                let (x, h) = (middle - l.width / 2., l.height);
+                self.text(l, x, top, rgb(0xffe1a7), true);
+                top += h;
+            }
+            advance(&mut y);
+        }
+        if seats {
+            self.seats(middle, y);
+            advance(&mut y);
+        }
+        for (range, tall, wide) in key_rows {
+            let mut x = middle - wide / 2.;
+            for key in &keys[range] {
+                let top = y + (tall - key.height()) / 2.;
+                x += self.key(key, x, top) + 8.;
+            }
+            y += tall + 8.;
+        }
+    }
+
+    fn seats(&mut self, middle: f32, y: f32) {
+        let narrow = self.screen.width <= 665.;
+        let number = label(&format!("{}호차", self.scene.car + 1), Type::new(13., 580.).tabular());
+        let seat = if self.scene.seated { "일어서기" } else { "앉기" };
+        let sit = label(seat, Type::new(13., 680.));
+        let car = number.width.max(if narrow { 33. } else { 40. });
+        let last = (sit.width + 12.).max(44.);
+        let mut x = middle - (88. + car + last) / 2.;
+        self.spot(Part::Panel, Area::new(x, y, 88. + car + last, 44.), false, "");
+        // The drawing keeps its height when its width is cut.
+        let size = if narrow { 14. } else { 20. };
+        let count = self.journey.line.cars;
+        for (part, icon, name, enabled, before) in [
+            (Part::PreviousCar, "ChevronLeft", "앞 차량", self.scene.car > 0, true),
+            (Part::NextCar, "ChevronRight", "뒤 차량", self.scene.car + 1 < count, false),
+        ] {
+            if !before {
+                let at = Area::new(x, y, car, 44.).middle(number.width, number.height);
+                self.text(number.clone(), at.x, at.y, WHITE, true);
+                x += car;
+            }
+            let at = Area::new(x, y, 44., 44.);
+            let pressed = self.begin(part, at);
+            if !enabled {
+                self.fade(0.44);
+            }
+            self.icon(icon, at.middle(size, 20.), WHITE, Edge::Icon);
+            if !enabled {
+                self.draw(Draw::Pop);
+            }
+            self.end(pressed);
+            self.spot(part, at, enabled, name);
+            x += 44.;
+        }
+        let at = Area::new(x, y, last, 44.);
+        let pressed = self.begin(Part::Seat, at);
+        let inner = at.middle(sit.width, sit.height);
+        self.text(sit, inner.x, inner.y, rgb(0xffd08a), true);
+        self.end(pressed);
+        self.spot(Part::Seat, at, true, seat);
+    }
+
+    /// Buttons by the thumb, without their positions.
+    fn context(&self) -> Vec<Key> {
+        let (r, t) = (self.read, self.trip);
+        let tablet = self.screen.tablet();
+        let (tall, size) = if tablet { (42., 15.) } else { (36., 13.) };
+        let text = Type::new(size, 720.);
+        let button = |part, words: Vec<(Label, Color)>, name: &str| Button {
+            part,
+            words,
+            name: name.to_owned(),
+            icon: None,
+            gap: 5.,
+            side: 14.,
+            least: if tablet { 104. } else { 72. },
+            tall,
+            margin: 4.,
+            back: AMBER,
+            enabled: true,
+            on: None,
+            alpha: 1.,
+        };
+        let mut out = Vec::new();
+        for cue in &self.pose.cues {
+            let mut list = Vec::new();
+            match cue {
+                Cue::Reverser => {
+                    for (way, name) in [(1, "전진"), (0, "중립"), (-1, "후진")] {
+                        let on = t.reverser == way;
+                        let color = if on {
+                            ON_TEXT
+                        } else {
+                            KEY_TEXT
+                        };
+                        list.push(Button {
+                            side: 10.,
+                            least: 52.,
+                            back: if on { ON } else { rgba(0x263241e6) },
+                            enabled: !r.direction_locked,
+                            on: Some(on),
+                            alpha: if r.direction_locked && !on { 0.44 } else { 1. },
+                            ..button(Part::Reverser(way), vec![(label(name, text), color)], name)
+                        });
+                    }
+                }
+                Cue::Changeover => {
+                    let c = t.changeover.as_ref().unwrap();
+                    for (part, word, value, enabled) in [
+                        (Part::SwitchPower, "전원", &c.power, c.can_switch_power),
+                        (Part::SwitchSignal, "신호", &c.signal, c.can_switch_signal),
+                    ] {
+                        if enabled {
+                            let t = Type::new(14., 720.);
+                            let color = rgb(0x201807);
+                            let words = vec![
+                                (label(word, t), color),
+                                (label(value, Type { weight: 900., ..t }.tabular()), color),
+                                (label("전환", t), color),
+                            ];
+                            let name = format!("{word} {value} 전환");
+                            list.push(Button { side: 10., least: 52., gap: self.tight(), ..button(part, words, &name) });
+                        }
+                    }
+                }
+                Cue::Door => list.push(Button {
+                    icon: Some(r.door_icon),
+                    back: if r.door_enabled { AMBER } else { rgb(0x434f5d) },
+                    enabled: r.door_enabled,
+                    alpha: if r.door_enabled { 1. } else { 0.78 },
+                    ..button(Part::Door, vec![(label(r.door, text), ON_AMBER)], r.door)
+                }),
+                Cue::Ato if t.ato => list.push(Button {
+                    side: 11.,
+                    least: 0.,
+                    tall: 30.,
+                    margin: 7.,
+                    back: rgba(0x0f2d26bf),
+                    on: Some(true),
+                    ..button(Part::Ato, vec![(label("ATO 해제", Type::new(12., 720.)), rgb(0x8ff3d5))], "ATO 해제")
+                }),
+                Cue::Ato => {
+                    let (back, color) = if r.ato_enabled {
+                        (rgb(0x15362e), rgb(0x7be9c9))
+                    } else {
+                        (rgb(0x26333e), rgb(0xaebcbf))
+                    };
+                    list.push(Button {
+                        back,
+                        enabled: r.ato_enabled,
+                        on: Some(false),
+                        alpha: if r.ato_enabled { 1. } else { 0.78 },
+                        ..button(Part::Ato, vec![(label("ATO 출발", text), color)], "ATO 출발")
+                    });
+                }
+            }
+            out.push(Key { buttons: list });
+        }
+        out
+    }
+    /// Space inside the changeover buttons.
+    fn tight(&self) -> f32 {
+        if self.screen.width <= 1080. || self.screen.height <= 570. { 3. } else { 5. }
+    }
+    /// Break the buttons into rows: their range, height and width.
+    fn rows(&self, keys: &[Key], room: f32) -> Vec<(std::ops::Range<usize>, f32, f32)> {
+        let mut rows: Vec<(std::ops::Range<usize>, f32, f32)> = Vec::new();
+        for (i, k) in keys.iter().enumerate() {
+            match rows.last_mut() {
+                Some(r) if r.2 + 8. + k.width() <= room => {
+                    *r = (r.0.start..i + 1, r.1.max(k.height()), r.2 + 8. + k.width());
+                }
+                _ => rows.push((i..i + 1, k.height(), k.width())),
+            }
+        }
+        rows
+    }
+    fn key(&mut self, key: &Key, x: f32, y: f32) -> f32 {
+        let mut at = x;
+        for b in &key.buttons {
+            let area = Area::new(at, y + b.margin, b.width(), b.tall);
+            let pressed = self.begin(b.part, area);
+            self.face(b, area, 18.);
+            self.end(pressed);
+            let spot = self.spot(b.part, area.grow(0., b.margin), b.enabled, &b.name);
+            spot.on = b.on;
+            at += b.width() + 6.;
+        }
+        key.width()
+    }
+    /// Background and centred content of a button.
+    fn face(&mut self, b: &Button, area: Area, radius: f32) {
+        if b.alpha < 1. {
+            self.fade(b.alpha);
+        }
+        self.draw(Draw::Fill(area, radius, b.back));
+        if matches!(b.part, Part::Reverser(_)) && b.on == Some(true) {
+            self.draw(Draw::Ring(area, radius, 1., rgba(0x7aefc844)));
+        }
+        let mut x = area.x + (area.w - b.content()) / 2.;
+        if let Some(icon) = b.icon {
+            self.icon(icon, Area::new(x, area.y + (area.h - 16.) / 2., 16., 16.), b.words[0].1, Edge::None);
+            x += 16. + b.gap;
+        }
+        for (l, color) in &b.words {
+            self.text(l.clone(), x, area.y + (area.h - l.height) / 2., *color, false);
+            x += l.width + b.gap;
+        }
+        if b.alpha < 1. {
+            self.draw(Draw::Pop);
+        }
+    }
+
+    fn lever(&mut self) {
+        let (s, r) = (self.screen, self.read);
+        let step = s.step();
+        let rise = match () {
+            () if s.tablet() => 90.,
+            () if s.landscape() => 0.,
+            () => 56.,
+        };
+        let tall = step * 13. + 82.;
+        let x = if self.scene.lefty { self.left - 4. } else { s.width - self.right + 4. - 60. };
+        let y = s.height - self.low - rise - tall;
+        let all = Area::new(x, y, 60., tall);
+        self.spot(Part::Lever, all, true, "주간제어기");
+        let power = step * 5. - 5.;
+        let brake = step * 8. - 5.;
+
+        // Lines of the notches, from a whole pixel.
+        let first = ((y + 17.) * s.grid() + 0.5).floor() / s.grid();
+        let ticks = (0..14)
+            .map(|i| (Area::new(x + 25., first + step * i as f32, 16., 1.5), rgba(0xffffffd9)))
+            .collect();
+        self.draw(Draw::Bars(ticks, Edge::Ticks));
+
+        let arrows = !(s.landscape() && s.height <= 480.);
+        let off = |b: &mut Self, enabled: bool| {
+            if !enabled {
+                b.fade(0.4);
+            }
+        };
+        let done = |b: &mut Self, enabled: bool| {
+            if !enabled {
+                b.draw(Draw::Pop);
+            }
+        };
+        if arrows {
+            off(self, r.power_enabled);
+            self.icon("ChevronUp", Area::new(x + 5., y + 6., 20., 20.), rgb(0x7dffd9), Edge::Icon);
+            done(self, r.power_enabled);
+            off(self, r.lever_enabled);
+            let at = Area::new(x + 5., y + power + 44. + brake - 26., 20., 20.);
+            self.icon("ChevronDown", at, rgb(0xffb98f), Edge::Icon);
+            done(self, r.lever_enabled);
+        }
+        off(self, r.lever_enabled);
+        if r.control != Control::Coast {
+            let l = label("N", Type::new(12., 750.));
+            let top = y + power + (44. - l.height) / 2.;
+            self.text(l, x + 11., top, WHITE, true);
+        }
+        let stop = y + power + 44. + brake + 4.;
+        let key = Area::new(x + 13., stop + 9., 40., 26.);
+        let dark = rgba(0x3a0e11c4);
+        match self.pose.arming {
+            Some(p) => {
+                self.draw(Draw::Clip(key, 13.));
+                self.draw(Draw::Fill(Area { w: 40. * p, ..key }, 0., rgb(0xe1352f)));
+                self.draw(Draw::Fill(Area::new(key.x + 40. * p, key.y, 40. * (1. - p), 26.), 0., dark));
+                self.draw(Draw::Pop);
+            }
+            None => self.draw(Draw::Fill(key, 13., dark)),
+        }
+        self.draw(Draw::Ring(key, 13., s.border(1.5), rgb(0xff8f85)));
+        let color = if self.pose.arming.is_some() { WHITE } else { rgb(0xffd0cb) };
+        self.centred("비상", Type::new(12., 760.), key, color);
+        done(self, r.lever_enabled);
+
+        let size = if s.tablet() { 34. } else { 30. };
+        let knob = Area::new(x + 13., y + 17. + step * (5. - self.pose.knob) - size / 2., 40., size);
+        if self.pose.gripped {
+            self.draw(Draw::Shadow(knob, 9., [0., 0., 3.], rgba(0xffffff55)));
+        } else {
+            self.draw(Draw::Shadow(knob, 9., [1., 5., 0.], rgba(0x050a1180)));
+        }
+        let back = match r.control {
+            Control::Power => rgba(0x0b7d5ce6),
+            Control::Brake => rgba(0xbd5a18e6),
+            Control::Coast => rgba(0x33404fe0),
+        };
+        self.draw(Draw::Fill(knob, 9., back));
+        let border = if self.pose.gripped { WHITE } else { rgba(0xffffffd0) };
+        self.draw(Draw::Ring(knob, 9., s.border(1.5), border));
+        self.centred(&r.notch, Type::new(14., 780.).line(14.), knob, WHITE);
+
+        let mut top = y;
+        for (press, h, enabled, name) in [
+            (Press::Power, power, r.power_enabled, "역행 쪽으로 한 단계"),
+            (Press::Neutral, 44., r.lever_enabled, "노치 N 타행"),
+            (Press::Brake, brake, r.lever_enabled, "제동 쪽으로 한 단계"),
+            (Press::Emergency, 44., r.lever_enabled, "비상제동 · 길게 누르기"),
+        ] {
+            if press == Press::Emergency {
+                top += 4.;
+            }
+            let part = if enabled { Part::Handle(press) } else { Part::Lever };
+            self.spot(part, Area::new(x, top, 60., h), enabled, name);
+            top += h;
+        }
+    }
+
+    fn branches(&mut self) {
+        let s = self.screen;
+        let names = &self.scene.branches;
+        if names.is_empty() {
+            return;
+        }
+        let y0 = self.top + if s.tablet() { 128. } else { 112. };
+        let most = s.width - 90.;
+        let text = Type::new(13., 600.).line(16.9);
+        let (mut x, mut y, mut line) = (self.left, y0, 0f32);
+        for (i, name) in names.iter().enumerate() {
+            let lines = wrapped(name, text, most - 26., false);
+            let wide = lines.iter().map(|l| l.width).fold(0., f32::max) + 26.;
+            let tall = (lines.iter().map(|l| l.height).sum::<f32>() + 2.).max(36.);
+            if i > 0 && (!s.landscape() || x + wide > self.left + most) {
+                (x, y) = (self.left, y + line + 14.);
+                line = 0.;
+            }
+            line = line.max(tall);
+            let at = Area::new(x, y + 4., wide, tall);
+            let pressed = self.begin(Part::Branch(i), at);
+            self.draw(Draw::Fill(at, 10., rgba(0x131f30c9)));
+            self.draw(Draw::Ring(at, 10., 1., rgba(0xb6d6ff55)));
+            let mut top = at.y + (tall - lines.iter().map(|l| l.height).sum::<f32>()) / 2.;
+            for l in lines {
+                let (h, dx) = (l.height, (wide - l.width) / 2.);
+                self.text(l, x + dx, top, rgb(0xe2f4ff), false);
+                top += h;
+            }
+            self.end(pressed);
+            self.spot(Part::Branch(i), at.grow(0., 4.), true, name);
+            x += wide + 6.;
+        }
+    }
+
+    /// Frame of a sheet beside the lever. `content` is its height without
+    /// padding and border. Returns the area inside.
+    fn sheet(&mut self, kind: Sheet, content: f32) -> Area {
+        let s = self.screen;
+        let (beside, tall) = (self.right + 64., content + 18.);
+        let lefty = self.scene.lefty;
+        let area = if kind == Sheet::Menu {
+            let room = s.width - self.left - beside;
+            let w = if s.short() { 330f32.min(s.width - 190.) } else { 226f32.min(room) };
+            let y = self.top + if s.short() { 0. } else { 48. };
+            Area::new(s.width - beside - w, y, w, tall)
+        } else if s.short() {
+            let (x0, x1) = if lefty {
+                (self.left + 64., s.width - self.right - 96.)
+            } else {
+                (self.left + 96., s.width - beside)
+            };
+            let w = (x1 - x0).min(420.);
+            let tall = tall.min(s.height - self.top - self.low);
+            Area::new(if lefty { x0 } else { x1 - w }, s.height - self.low - tall, w, tall)
+        } else {
+            let (x0, x1) = if lefty {
+                (self.left + 64., s.width - self.right)
+            } else {
+                (self.left, s.width - beside)
+            };
+            let w = (x1 - x0).min(if s.tablet() { 400. } else { 340. });
+            let tall = tall.min(s.height - self.top - self.low - 180.);
+            // The web keeps the room of its old button row below this one.
+            let under = match (kind, self.trip.mode) {
+                (Sheet::Cab, Mode::Drive) if !s.landscape() && s.width <= 665. => 102.,
+                (Sheet::Cab, Mode::Ride) if !s.landscape() && s.width <= 665. => 60.,
+                _ => 0.,
+            };
+            let low = self.low + under + if s.tablet() { 150. } else { 122. };
+            Area::new(if lefty { x1 - w } else { x0 }, s.height - low - tall, w, tall)
+        };
+        let most = if s.short() { self.top + self.low } else { self.top + self.low + 180. };
+        let area = Area { h: area.h.min(s.height - most), ..area };
+        self.draw(Draw::Shadow(area, 18., [6., 26., 0.], rgba(0x00000077)));
+        self.draw(Draw::Fill(area, 18., rgba(0x0d141ef2)));
+        self.draw(Draw::Ring(area, 18., 1., rgba(0xcddff02b)));
+        self.spot(Part::Panel, area, false, "");
+        self.draw(Draw::Clip(area.grow(-1., -1.), 17.));
+        self.within = Some(area);
+        self.out.overflow = (content + 18. - area.h).max(0.);
+        let scroll = self.pose.scroll.clamp(0., self.out.overflow);
+        Area::new(area.x + 9., area.y + 9. - scroll, area.w - 18., content)
+    }
+    fn close(&mut self) {
+        self.draw(Draw::Pop);
+        self.within = None;
+    }
+    fn tile(&mut self, t: Tile, at: Area) {
+        let on = t.on == Some(true);
+        let (back, color) = if on { (rgb(0x544321), rgb(0xffe29d)) } else { (FAINT, rgb(0xe6eef7)) };
+        let pressed = self.begin(t.part, at);
+        self.draw(Draw::Fill(at, 12., back));
+        if on && t.part == Part::AutoDoors {
+            self.draw(Draw::Ring(at, 12., 1., rgba(0x7aefc844)));
+        }
+        let name = label(t.name, Type::new(11., 620.));
+        let word = (t.icon.is_empty()).then(|| label(&format!("{}×", self.scene.rate), Type::new(14., 700.)));
+        let tall = word.as_ref().map_or(t.size.1, |w| w.height);
+        let mut y = at.y + (at.h - tall - 4. - name.height) / 2.;
+        match word {
+            Some(w) => {
+                let x = at.x + (at.w - w.width) / 2.;
+                self.text(w, x, y, color, false);
+            }
+            None => {
+                let area = Area::new(at.x + (at.w - t.size.0) / 2., y, t.size.0, t.size.1);
+                let tint = if on && matches!(t.part, Part::View(_)) { rgb(0xffbd59) } else { color };
+                self.icon(t.icon, area, tint, Edge::None);
+            }
+        }
+        y += tall + 4.;
+        let x = at.x + (at.w - name.width) / 2.;
+        self.text(name, x, y, color, false);
+        self.end(pressed);
+        self.spot(t.part, at, true, t.name).on = t.on;
+    }
+    /// Tiles of one width in rows.
+    fn tiles(&mut self, list: Vec<Tile>, columns: usize, gap: f32, area: Area) {
+        let w = (area.w - gap * (columns - 1) as f32) / columns as f32;
+        for (i, t) in list.into_iter().enumerate() {
+            let (c, r) = ((i % columns) as f32, (i / columns) as f32);
+            self.tile(t, Area::new(area.x + c * (w + gap), area.y + r * (54. + gap), w, 54.));
+        }
+    }
+    fn views(&mut self) {
+        let s = self.screen;
+        let size = if !s.landscape() && s.width <= 665. {
+            (14., 18.)
+        } else if self.compact() {
+            (18., 18.)
+        } else {
+            (20., 20.)
+        };
+        let tile = |part, icon, name, on| Tile { part, icon, name, on, size };
+        let view = |v, icon, name| tile(Part::View(v), icon, name, Some(v == self.scene.view && !(v == View::Cab && self.scene.dispatch)));
+        let mut list = vec![
+            view(View::Cab, "Gauge", "운전실"),
+            view(View::Passenger, "Armchair", "객실"),
+            view(View::Window, "Eye", "창가"),
+            view(View::Exterior, "TrainFront", "외부"),
+            view(View::Front, "Route", "전방"),
+        ];
+        if self.journey.board() {
+            list.push(tile(Part::Dispatch, "LocateFixed", "열차 위치", Some(self.scene.dispatch)));
+        }
+        list.extend([
+            view(View::Drone, "Drone", "드론"),
+            view(View::Free, "Move", "자유"),
+            view(View::Glide, "Navigation", "비행"),
+        ]);
+        let area = self.sheet(Sheet::Views, 112.);
+        self.tiles(list, 5, 4., area);
+        self.close();
+    }
+    fn menu(&mut self) {
+        let tile = |part, icon, name| Tile { part, icon, name, on: None, size: (20., 20.) };
+        let sound = if self.scene.muted { "VolumeOff" } else { "Volume2" };
+        let mut list = vec![
+            tile(Part::Pause, "Pause", "일시 정지"),
+            tile(Part::Rate, "", "배속"),
+            Tile { size: (19., 19.), ..tile(Part::Sound, sound, "소리") },
+            tile(Part::Map, "Map", "지도"),
+            tile(Part::Stops, "Route", "정차역"),
+            tile(Part::Settings, "Settings", "설정"),
+            tile(Part::Help, "CircleHelp", "도움말"),
+        ];
+        if self.scene.fullscreen {
+            list.push(tile(Part::Fullscreen, "Fullscreen", "전체 화면"));
+        }
+        list.push(tile(Part::HideInstruments, "EyeOff", "계기 숨김"));
+        let columns = if self.screen.short() { 5 } else { 3 };
+        let rows = list.len().div_ceil(columns) as f32;
+        let area = self.sheet(Sheet::Menu, rows * 58. - 4.);
+        self.tiles(list, columns, 4., area);
+        self.close();
+    }
+
+    fn cab(&mut self) {
+        let (s, r, t) = (self.screen, self.read, self.trip);
+        let ride = t.mode == Mode::Ride;
+        let lift = if self.compact() { 6. } else { 10. };
+        // Blocks with their heights. Wide ones span both columns.
+        let mut blocks = vec![(Block::Swap, 44., true)];
+        if !ride {
+            blocks.push((Block::Reverser, 44., false));
+            blocks.push((Block::Departure, 44., false));
+            blocks.push((Block::Switches, 54., true));
+        }
+        blocks.push((Block::Brakes, lift + if ride { 34.8 } else { 44. }, false));
+        if t.changeover.is_some() {
+            blocks.push((Block::Changeover, 44., false));
+        }
+        if ride {
+            blocks.push((Block::Info, 44., false));
+        }
+        let columns = if s.short() { 2 } else { 1 };
+        let mut placed = Vec::new();
+        let (mut y, mut column, mut row) = (0f32, 0, 0f32);
+        for (block, tall, wide) in blocks {
+            let wide = wide || columns == 1;
+            if column == 1 && wide {
+                (column, y, row) = (0, y + row + 7., 0.);
+            }
+            placed.push((block, y, column, wide));
+            row = row.max(tall);
+            let end = placed.len();
+            if wide || column == 1 {
+                (column, y, row) = (0, y + row + 7., 0.);
+            } else {
+                column = 1;
+            }
+            debug_assert!(end > 0);
+        }
+        let content = if column == 1 { y + row } else { y - 7. };
+        let area = self.sheet(Sheet::Cab, content);
+        let half = (area.w - 7.) / 2.;
+        // Cells of one row share its height.
+        let height = |at: f32| {
+            let below = placed.iter().map(|p| p.1).find(|&y| y > at);
+            below.map_or(content, |y| y - 7.) - at
+        };
+        for &(block, y, column, wide) in &placed {
+            let at = Area::new(
+                area.x + if column == 1 { half + 7. } else { 0. },
+                area.y + y,
+                if wide { area.w } else { half },
+                height(y),
+            );
+            match block {
+                Block::Swap => self.swap(at),
+                Block::Reverser => {
+                    let w = (at.w - 10.) / 3.;
+                    for (i, (way, name)) in [(1, "전진"), (0, "중립"), (-1, "후진")].into_iter().enumerate() {
+                        let on = t.reverser == way;
+                        let (back, color) = match (on, r.direction_locked) {
+                            (true, _) => (ON, ON_TEXT),
+                            (_, true) => (FAINT, rgb(0xa9b8c9)),
+                            _ => (KEY, KEY_TEXT),
+                        };
+                        let cell = Area { x: at.x + i as f32 * (w + 5.), w, ..at };
+                        let b = Button { on: Some(on), ..self.slab(Part::Reverser(way), name, back, color) };
+                        self.plate(&Button { enabled: !r.direction_locked, ..b }, cell, None);
+                    }
+                }
+                Block::Departure => {
+                    let n = if t.ato_available { 2. } else { 1. };
+                    let w = (at.w - 5. * (n - 1.)) / n;
+                    let bare = t.ato_available && (s.width <= 690. || s.height <= 600.);
+                    let (back, color) = if r.door_enabled { (AMBER, ON_AMBER) } else { (KEY, KEY_TEXT) };
+                    let door = Button {
+                        icon: (!bare).then_some(r.door_icon),
+                        gap: 6.,
+                        enabled: r.door_enabled,
+                        alpha: if r.door_enabled { 1. } else { 0.78 },
+                        ..self.slab(Part::Door, r.door, back, color)
+                    };
+                    self.plate(&door, Area { w, ..at }, Some(rgba(0xffffff1b)));
+                    if t.ato_available {
+                        let name = if t.ato { "ATO 해제" } else { "ATO 출발" };
+                        let edge = if r.ato_enabled { rgb(0x388675) } else { rgb(0x425060) };
+                        let ato = Button {
+                            enabled: r.ato_enabled,
+                            on: Some(t.ato),
+                            alpha: if r.ato_enabled { 1. } else { 0.78 },
+                            ..self.slab(Part::Ato, name, KEY, KEY_TEXT)
+                        };
+                        self.plate(&ato, Area { x: at.x + w + 5., w, ..at }, Some(edge));
+                    }
+                }
+                Block::Switches => {
+                    let tile = |part, icon, name, on| Tile { part, icon, name, on: Some(on), size: (20., 20.) };
+                    let list = vec![
+                        tile(Part::AutoDoors, "DoorOpen", "자동문", t.auto_doors),
+                        tile(Part::Headlight, "Sun", "전조등", t.headlight),
+                        tile(Part::Foglight, "CloudFog", "안개등", t.foglight),
+                        tile(Part::Assist, "CircleCheck", "제동 보조", t.driver_assist),
+                    ];
+                    self.tiles(list, 4, 5., at);
+                }
+                Block::Brakes => self.brakes(Area { y: at.y + lift, h: at.h - lift, ..at }, ride),
+                Block::Changeover => {
+                    let c = t.changeover.as_ref().unwrap();
+                    let gap = self.tight();
+                    let w = (at.w - gap) / 2.;
+                    for (i, (part, word, value, enabled)) in [
+                        (Part::SwitchPower, "전원", &c.power, c.can_switch_power),
+                        (Part::SwitchSignal, "신호", &c.signal, c.can_switch_signal),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        let (back, color, bold) = if enabled {
+                            (KEY, KEY_TEXT, KEY_TEXT)
+                        } else {
+                            (FAINT, rgb(0xa9b8c9), rgb(0xeff6ff))
+                        };
+                        let mut b = Button { gap, enabled, ..self.slab(part, word, back, color) };
+                        b.name = format!("{word} {value}");
+                        b.words.push((label(value, Type::new(13., 900.).tabular()), bold));
+                        self.plate(&b, Area { x: at.x + i as f32 * (w + gap), w, h: 44., ..at }, None);
+                    }
+                }
+                Block::Info => self.ride_info(at),
+            }
+        }
+        self.close();
+    }
+    fn slab(&self, part: Part, name: &str, back: Color, color: Color) -> Button {
+        Button {
+            part,
+            words: vec![(label(name, Type::new(13., 680.)), color)],
+            name: name.to_owned(),
+            icon: None,
+            gap: 0.,
+            side: 0.,
+            least: 0.,
+            tall: 44.,
+            margin: 0.,
+            back,
+            enabled: true,
+            on: None,
+            alpha: 1.,
+        }
+    }
+    /// A button of a sheet.
+    fn plate(&mut self, b: &Button, at: Area, border: Option<Color>) {
+        let pressed = self.begin(b.part, at);
+        if let Some(c) = border {
+            if b.alpha < 1. {
+                self.fade(b.alpha);
+            }
+            self.face(&Button { alpha: 1., ..b.clone() }, at, 12.);
+            self.draw(Draw::Ring(at, 12., 1., c));
+            if b.alpha < 1. {
+                self.draw(Draw::Pop);
+            }
+        } else {
+            self.face(b, at, 12.);
+        }
+        self.end(pressed);
+        self.spot(b.part, at, b.enabled, &b.name).on = b.on;
+    }
+    fn swap(&mut self, at: Area) {
+        let ride = self.trip.mode == Mode::Ride;
+        let (icon, name, other) =
+            if ride { ("Armchair", "자동 운전", "운전하기") } else { ("Gauge", "직접 운전", "승객 모드") };
+        let compact = self.compact();
+        let gap = if compact { 5. } else { 8. };
+        let tone = rgb(0xd8e0eb);
+        let warm = rgb(0xffbd54);
+        let pressed = self.begin(Part::SwapMode, at);
+        self.draw(Draw::Fill(at, 12., FAINT));
+        let mut x = at.x + 10.;
+        if !compact {
+            self.icon(icon, Area::new(x, at.y + 13.5, 17., 17.), tone, Edge::None);
+            x += 17. + gap;
+        }
+        let l = label(name, Type::new(13., 600.));
+        let (w, y) = (l.width, at.y + (at.h - l.height) / 2.);
+        self.text(l, x, y, tone, false);
+        x += w + gap;
+        let l = label(if self.journey.line.twin { "투핸들" } else { "원핸들" }, Type::new(11.7, 600.));
+        let y = at.y + (at.h - l.height) / 2.;
+        self.text(l, x, y, rgb(0xadc3da), false);
+        let mut right = at.right() - 10.;
+        if self.screen.width > 355. {
+            right -= 14.;
+            self.icon("ArrowRight", Area::new(right, at.y + 15., 14., 14.), warm, Edge::None);
+            right -= gap;
+        }
+        let l = label(other, Type::new(if compact { 10. } else { 11.5 }, 570.));
+        let y = at.y + (at.h - l.height) / 2.;
+        let x = right - l.width;
+        self.text(l, x, y, warm, false);
+        self.end(pressed);
+        self.spot(Part::SwapMode, at, true, other);
+    }
+    fn brakes(&mut self, at: Area, ride: bool) {
+        let r = self.read;
+        let gap = if self.compact() { 5. } else { 10. };
+        let text = Type::new(12., 400.).line(17.4).tabular();
+        let bold = Type { weight: 620., ..text };
+        let tone = rgb(0xb9c7d8);
+        let tint = match r.regen_state {
+            "작동" => rgb(0x70e6c5),
+            "개방" => rgb(0xffc06a),
+            _ => tone,
+        };
+        let mut right = at.right();
+        if !ride {
+            let t = Type::new(13., 680.).line(18.85).tabular();
+            let words = if self.trip.brakes.cut_out { "복귀" } else { "개방" };
+            let words = vec![(label("회생", t), KEY_TEXT), (label(words, t), KEY_TEXT)];
+            let name = format!("회생 {}", words[1].0.text);
+            let inner = if self.compact() { 4. } else { 6. };
+            let mut b = Button { words, gap: inner, side: 14., ..self.slab(Part::Regen, &name, KEY, KEY_TEXT) };
+            b.least = if self.compact() { 53. } else { 70. };
+            let w = b.width();
+            right -= w;
+            self.plate(&b, Area { x: right, w, ..at }, None);
+            right -= gap;
+        }
+        let row = at.h / 2.;
+        for (i, (name, value, color)) in [
+            (format!("회생 {}", r.regen_state), &r.regen_level, tint),
+            ("공기 제동".to_owned(), &r.air_level, tone),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = at.y + row * i as f32;
+            let l = label(&name, text);
+            let top = y + (row - l.height) / 2.;
+            self.text(l, at.x + 6., top, color, false);
+            let l = label(value, bold);
+            let x = right - l.width;
+            self.text(l, x, top, color, false);
+        }
+    }
+    fn ride_info(&mut self, at: Area) {
+        let tone = rgb(0xc6d2df);
+        let pressed = self.begin(Part::Stops, at);
+        self.draw(Draw::Fill(at, 12., FAINT));
+        let mid = at.y + at.h / 2.;
+        self.icon("Route", Area::new(at.x + 10., mid - 7.5, 15., 15.), tone, Edge::None);
+        self.icon("ChevronRight", Area::new(at.right() - 24., mid - 7., 14., 14.), tone, Edge::None);
+        let l = label(&self.read.ride_info, Type::new(if self.compact() { 11. } else { 12. }, 400.));
+        // Free space is shared between the three.
+        let free = at.w - 20. - 29. - l.width;
+        let (x, y) = (at.x + 25. + free / 2., mid - l.height / 2.);
+        self.text(l, x, y, tone, false);
+        self.end(pressed);
+        self.spot(Part::Stops, at, true, &self.read.ride_info.clone());
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Block {
+    Swap,
+    Reverser,
+    Departure,
+    Switches,
+    Brakes,
+    Changeover,
+    Info,
+}
+struct Tile {
+    part: Part,
+    /// Empty for the speed-up of time, which is a number.
+    icon: &'static str,
+    name: &'static str,
+    on: Option<bool>,
+    size: (f32, f32),
+}
+#[derive(Clone)]
+struct Button {
+    part: Part,
+    words: Vec<(Label, Color)>,
+    name: String,
+    icon: Option<&'static str>,
+    gap: f32,
+    side: f32,
+    least: f32,
+    tall: f32,
+    margin: f32,
+    back: Color,
+    enabled: bool,
+    on: Option<bool>,
+    alpha: f32,
+}
+impl Button {
+    fn content(&self) -> f32 {
+        let n = self.words.len() + usize::from(self.icon.is_some());
+        self.words.iter().map(|w| w.0.width).sum::<f32>()
+            + self.icon.map_or(0., |_| 16.)
+            + self.gap * (n - 1) as f32
+    }
+    fn width(&self) -> f32 {
+        (self.content() + 2. * self.side).max(self.least)
+    }
+}
+/// Buttons which belong together.
+struct Key {
+    buttons: Vec<Button>,
+}
+impl Key {
+    fn width(&self) -> f32 {
+        let n = self.buttons.len().saturating_sub(1) as f32;
+        self.buttons.iter().map(Button::width).sum::<f32>() + 6. * n
+    }
+    fn height(&self) -> f32 {
+        self.buttons.iter().map(|b| b.tall + 2. * b.margin).fold(0., f32::max)
+    }
+}
+
+fn extent(row: &[Row]) -> (f32, f32) {
+    let ascent = row.iter().map(|r| r.label.ascent).fold(0., f32::max);
+    let below = row.iter().map(|r| r.label.height - r.label.ascent).fold(0., f32::max);
+    (ascent, ascent + below)
+}
+/// Cut with an ellipsis.
+fn shortened(text: &str, t: Type, room: f32) -> Label {
+    let whole = label(text, t);
+    if whole.width <= room + 0.5 {
+        return whole;
+    }
+    let mut cut = text.to_owned();
+    loop {
+        let l = label(&format!("{cut}…"), t);
+        if l.width <= room || cut.pop().is_none() {
+            return l;
+        }
+    }
+}
+fn lower(d: &mut Draw, by: f32) {
+    match d {
+        Draw::Fill(a, ..) | Draw::Ring(a, ..) | Draw::Shadow(a, ..) | Draw::Clip(a, _) => a.y += by,
+        Draw::Icon { area, .. } => area.y += by,
+        Draw::Text { y, .. } => *y += by,
+        Draw::Bars(list, _) => list.iter_mut().for_each(|b| b.0.y += by),
+        Draw::Fade(_) | Draw::Zoom(..) | Draw::Pop => (),
+    }
+}
