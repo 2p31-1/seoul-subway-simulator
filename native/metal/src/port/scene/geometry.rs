@@ -84,6 +84,8 @@ pub struct Sweep<'a> {
     /// Height at (d, x, y), in place of the profile's.
     pub height: Option<&'a dyn Fn(f64, f64, f64) -> f64>,
 }
+/// Whether a point lies within `gap` metres of a road on screen.
+pub type OnStreet = Arc<dyn Fn(f64, f64, f64) -> bool + Send + Sync>;
 /// Collects the parts of one chunk and turns them into a `Model`. Every
 /// method takes `&self`, so closures can share a batch. One thread fills
 /// it; build chunks in parallel with a batch each.
@@ -102,6 +104,8 @@ pub struct Batch {
     model: RefCell<Model>,
     /// Upright boxes placed by `box_`, when a station asks for them.
     pub boxes: RefCell<Option<Vec<BoxCall>>>,
+    /// `onStreet` for this chunk, set by the tile that builds it.
+    pub streets: Option<OnStreet>,
 }
 /// The arguments of one `box` call.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -132,7 +136,12 @@ impl Batch {
             signs: RefCell::default(),
             model: RefCell::default(),
             boxes: RefCell::default(),
+            streets: None,
         }
+    }
+    /// False where no tile has set `streets`.
+    pub fn on_street(&self, x: f64, z: f64, gap: f64) -> bool {
+        self.streets.as_ref().is_some_and(|near| near(x, z, gap))
     }
     pub fn own_sign(&self, key: Mat) {
         let mut signs = self.signs.borrow_mut();
