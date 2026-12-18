@@ -5,15 +5,27 @@ edition = "2024"
 publish = false
 description = "Scene of the web edition, translated to native Rust with bit-identical output"
 
-# Kept free of wgpu and platform code, so a module and its comparison
+# Kept free of wgpu, so a module and its comparison
 # with the web original build in seconds.
 [lib]
 path = "lib.rs"
 
+[features]
+# Comparison with the web, for tests and the tools in examples/.
+oracle = []
+
+[[example]]
+name = "scn-swap"
+required-features = ["oracle"]
+
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 flate2 = "1"
+seoul-canvas = { path = "../canvas" }
 seoul-math = { path = "math" }
 serde = { version = "1", features = ["derive"] }
 # Without float_roundtrip the last bit of a parsed number can differ from JSON.parse.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+seoul-canvas = { path = "../canvas", features = ["trace"] }

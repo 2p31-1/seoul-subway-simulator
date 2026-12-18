@@ -1,0 +1,207 @@
+//! For development: put ported models into a scene packet of the web, so
+//! the packet renderer draws both and the pictures can be compared. The
+//! format is in docs/metal-parity/scn-format.md. The app does not use this.
+use crate::geom::ExtraData;
+use crate::material::Surfaces;
+use crate::model::{Draw, Model, Shape, Topology};
+use serde_json::{Value as J, json};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+pub struct Packet {
+    json: J,
+    blob: Vec<u8>,
+    next: u64,
+}
+impl Packet {
+    pub fn read(bytes: &[u8]) -> Self {
+        let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+        assert_eq!(&bytes[..4], b"SCN1");
+        let n = word(4);
+        let start = (16 + n).next_multiple_of(16);
+        // Ids of the web stay far below this.
+        Self { json: serde_json::from_slice(&bytes[16..16 + n]).unwrap(), blob: bytes[start..start + word(8)].to_vec(), next: 1 << 28 }
+    }
+    pub fn write(&self) -> Vec<u8> {
+        let head = serde_json::to_vec(&self.json).unwrap();
+        let mut out = b"SCN1".to_vec();
+        out.extend((head.len() as u32).to_le_bytes());
+        out.extend((self.blob.len() as u32).to_le_bytes());
+        out.extend([0; 4]);
+        out.extend(&head);
+        out.resize(out.len().next_multiple_of(16), b' ');
+        out.extend(&self.blob);
+        out
+    }
+    fn id(&mut self) -> u64 {
+        self.next += 1;
+        self.next
+    }
+    fn array(&mut self, bytes: &[u8], kind: &str, size: usize, width: usize) -> J {
+        let at = self.blob.len();
+        self.blob.extend(bytes);
+        self.blob.resize(self.blob.len().next_multiple_of(16), 0);
+        json!({"at": at, "bytes": bytes.len(), "type": kind, "size": size, "count": bytes.len() / (size * width)})
+    }
+    fn list(&mut self, kind: &str) -> &mut Vec<J> {
+        self.json[kind].as_array_mut().unwrap()
+    }
+    fn ids(&self, array: &J) -> Vec<u32> {
+        let at = array["at"].as_u64().unwrap() as usize;
+        let n = array["bytes"].as_u64().unwrap() as usize;
+        self.blob[at..at + n].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect()
+    }
+
+    /// Take out the draws of some web objects and put models in their
+    /// place. Returns how many draws went and came, and the names of
+    /// materials the packet does not have.
+    pub fn swap(&mut self, objects: &HashSet<u64>, models: &[Model], kit: &Surfaces) -> (usize, usize, Vec<String>) {
+        let gone: HashSet<u64> = self
+            .list("draw")
+            .iter()
+            .filter(|d| objects.contains(&d["object"].as_u64().unwrap()))
+            .map(|d| d["id"].as_u64().unwrap())
+            .collect();
+        // Materials the removed draws used come before others of one name.
+        let used: HashSet<u64> =
+            self.list("draw").iter().filter(|d| gone.contains(&d["id"].as_u64().unwrap())).map(|d| d["material"].as_u64().unwrap()).collect();
+        let mut materials: HashMap<(String, bool), u64> = HashMap::new();
+        for m in self.list("material").clone() {
+            let key = (m["name"].as_str().unwrap_or("").to_string(), m["vertexColors"].as_bool().unwrap_or(false));
+            let id = m["id"].as_u64().unwrap();
+            if used.contains(&id) || !materials.contains_key(&key) {
+                materials.insert(key, id);
+            }
+        }
+        self.list("draw").retain(|d| !gone.contains(&d["id"].as_u64().unwrap()));
+        let mut missing = vec![];
+        let mut shapes: HashMap<usize, u64> = HashMap::new();
+        let mut fresh = vec![];
+        for model in models {
+            for draw in &model.draws {
+                let name = kit.material(draw.material).name.clone();
+                let Some(material) = materials.get(&(name.clone(), draw.vertex_colors)).copied() else {
+                    let note = if draw.vertex_colors { format!("{name} (vertex colours)") } else { name };
+                    if !missing.contains(&note) {
+                        missing.push(note);
+                    }
+                    continue;
+                };
+                fresh.push((self.draw(model, draw, material, &mut shapes), draw.range));
+            }
+        }
+        let count = fresh.len();
+        for p in 0..self.json["pass"].as_array().unwrap().len() {
+            let pass = self.json["pass"][p].clone();
+            if pass["draws"].is_null() {
+                continue;
+            }
+            let world = |i: usize| pass["camera"]["world"][i].as_f64().unwrap();
+            let eye = crate::geom::v3(world(12), world(13), world(14));
+            let layers = pass["camera"]["layers"].as_u64().unwrap() as u32;
+            let mut out = vec![];
+            let mut placed = false;
+            for id in self.ids(&pass["draws"]) {
+                if !gone.contains(&(id as u64)) {
+                    out.push(id);
+                    continue;
+                }
+                if !placed {
+                    placed = true;
+                    for ((id, mask), range) in &fresh {
+                        let near = range.is_none_or(|r| (r.near..r.far).contains(&eye.distance_to(r.center)));
+                        if mask & layers != 0 && near {
+                            out.push(*id as u32);
+                        }
+                    }
+                }
+            }
+            let bytes: Vec<u8> = out.iter().flat_map(|i| i.to_le_bytes()).collect();
+            self.json["pass"][p]["draws"] = self.array(&bytes, "u32", 1, 4);
+        }
+        (gone.len(), count, missing)
+    }
+
+    fn draw(&mut self, model: &Model, d: &Draw, material: u64, shapes: &mut HashMap<usize, u64>) -> (u64, u32) {
+        let key = match &d.shape {
+            Shape::Standard(g) => Arc::as_ptr(g) as usize,
+            Shape::Coach(g) => Arc::as_ptr(g) as usize,
+        };
+        // Attributes per instance belong to the geometry in the packet.
+        let shared = d.instance_extra.is_empty();
+        let geometry = match shapes.get(&key) {
+            Some(id) if shared => *id,
+            _ => {
+                let id = self.geometry(d);
+                if shared {
+                    shapes.insert(key, id);
+                }
+                id
+            }
+        };
+        let id = self.id();
+        let sphere = d.sphere.map(|s| json!([s.center.x, s.center.y, s.center.z, s.radius]));
+        let instances = (!d.instances.is_empty()).then(|| {
+            let matrix: Vec<f32> = d.instances.iter().flat_map(|i| i.matrix().elements.map(|e| e as f32)).collect();
+            let color: Vec<f32> = d.instances.iter().flat_map(|i| i.color).collect();
+            let n = d.instances.len();
+            let matrix = self.array(bytemuck::cast_slice(&matrix), "f32", 16, 4);
+            let color = self.array(bytemuck::cast_slice(&color), "f32", 3, 4);
+            let record = json!({"id": id, "version": 1, "count": n, "capacity": n, "matrix": matrix, "color": color,
+                "morph": null, "sphere": sphere});
+            self.list("instances").push(record);
+            id
+        });
+        let kind = match d.topology {
+            Topology::Triangles => "mesh",
+            Topology::Points => "points",
+            Topology::Lines => "segments",
+        };
+        let range = d.group.map(|g| match &d.shape {
+            Shape::Standard(s) => json!([s.groups[g].start, s.groups[g].count]),
+            Shape::Coach(_) => J::Null,
+        });
+        let world = model.world(d.node).elements;
+        let record = json!({"id": id, "object": id, "name": "port", "kind": kind, "geometry": geometry, "material": material,
+            "instances": instances, "range": range, "world": world, "group": 0, "order": d.order, "layers": d.layers,
+            "cast": d.cast_shadow, "receive": d.receive_shadow, "culled": d.culled, "morph": null, "depth": null});
+        self.list("draw").push(record);
+        (id, if d.visible { d.layers } else { 0 })
+    }
+    fn geometry(&mut self, d: &Draw) -> u64 {
+        let id = self.id();
+        let Shape::Standard(g) = &d.shape else { todo!("coaches are drawn by their own comparison") };
+        let mut attributes = serde_json::Map::new();
+        let three = |pick: fn(&crate::geom::Vertex) -> [f32; 3]| -> Vec<f32> { g.vertices.iter().flat_map(pick).collect() };
+        let mut put = |me: &mut Self, has: bool, name: &str, size: usize, data: Vec<f32>| {
+            if has {
+                attributes.insert(name.into(), me.array(bytemuck::cast_slice(&data), "f32", size, 4));
+            }
+        };
+        put(self, true, "position", 3, three(|v| v.position));
+        put(self, g.has.normal, "normal", 3, three(|v| v.normal));
+        put(self, g.has.uv, "uv", 2, g.vertices.iter().flat_map(|v| v.uv).collect());
+        put(self, g.has.color, "color", 3, three(|v| v.color));
+        for (e, instanced) in g.extra.iter().map(|e| (e, false)).chain(d.instance_extra.iter().map(|e| (e, true))) {
+            let (kind, width) = match e.data {
+                ExtraData::F32(_) => ("f32", 4),
+                ExtraData::U8(_) => ("u8", 1),
+                ExtraData::I16(_) => ("i16", 2),
+            };
+            let mut record = self.array(e.bytes(), kind, e.size, width);
+            if e.normalized {
+                record["normalized"] = true.into();
+            }
+            if instanced {
+                record["instanced"] = 1.into();
+            }
+            attributes.insert(e.name.into(), record);
+        }
+        let index = (!g.indices.is_empty()).then(|| self.array(bytemuck::cast_slice(&g.indices), "u32", 1, 4));
+        let s = g.sphere.unwrap_or_else(|| g.bounding_sphere());
+        let record = json!({"id": id, "version": 1, "attributes": attributes, "index": index, "groups": [], "range": [0, null],
+            "instanceCount": null, "sphere": [s.center.x, s.center.y, s.center.z, s.radius], "morph": null});
+        self.list("geometry").push(record);
+        id
+    }
+}
