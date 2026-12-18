@@ -26,7 +26,8 @@ const {values:o,positionals}=parseArgs({allowPositionals:true,options:{run:{type
 if(o.help){console.log(help);process.exit()}
 if(!['lens','web','native'].includes(o.camera))throw Error('--camera lens|web|native')
 if(o.scene&&!['chrome','node'].includes(o.scene))throw Error('--scene chrome|node')
-if(o.scene&&o.poses)throw Error('--scene은 기본 포즈 목록만 지원합니다.')
+// The scene dump reads the same list in its own process.
+if(o.poses)process.env.PARITY_POSES=resolve(o.poses)
 const poses=selectPoses(await loadPoses(o.poses&&resolve(o.poses)),positionals)
 if(o.list){for(const p of poses)console.log(p.id.padEnd(30),p.tags.join(' '));process.exit()}
 const root=resolve(process.env.PARITY_OUT||'outputs/parity')
