@@ -977,3 +977,133 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         kit: kit.clone(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::course::Track;
+    use crate::oracle::{Value, course, line, web};
+    use crate::seoul::service::Service;
+    use seoul_canvas::trace::{NoPictures, compare};
+
+    fn check_panel(web: &Value, panel: &Option<Arc<Panel>>) {
+        let Some(p) = panel else { return assert_eq!(*web, Value::Null) };
+        let row = |(a, b, c): (f64, f64, u32)| [a, b, f64::from(c)].to_vec();
+        assert_eq!((web["width"].num(), web["height"].num()), (p.width, p.height));
+        assert_eq!(web["edge"].some().map(|v| v.num() as u32), p.edge);
+        assert_eq!(web["enamel"].bool(), p.enamel);
+        assert_eq!(web["panels"].some().map(Value::nums), p.panels.map(row));
+        assert_eq!(web["bands"].list().iter().map(Value::nums).collect::<Vec<_>>(), p.bands.iter().copied().map(row).collect::<Vec<_>>());
+    }
+    fn check_station(web: &Value, s: &Signs, sheets: &[Sheet], errors: &mut Vec<String>) -> usize {
+        let island = |pick: fn(&IslandSigns) -> SignKey| s.islands.as_ref().map(pick);
+        let key = |name: &str| match name {
+            "name" => Some(s.name),
+            "opposite" => Some(s.opposite),
+            "exterior" => Some(s.exterior),
+            "liftName" => s.lift_name,
+            "warning" => s.warning,
+            "store" => s.store,
+            "mall" => s.mall,
+            "towerAd" => s.tower_ad,
+            "gangnamGuide" => s.gangnam_guide,
+            "pole" => Some(s.pole),
+            "farPole" => Some(s.far_pole),
+            "platform" => Some(s.platform),
+            "farPlatform" => s.far_platform,
+            "exit" => Some(s.exit),
+            "farExit" => Some(s.far_exit),
+            "waiting" => s.waiting,
+            "daiso" => s.daiso,
+            "office" => s.office,
+            "yongsanTransfer" => s.yongsan_transfer,
+            "map" => Some(s.map),
+            "led" => Some(s.led),
+            "stop" => Some(s.stop),
+            "indicator" => s.indicator,
+            "car" => Some(s.car),
+            "operator" => Some(s.operator),
+            "header" => Some(s.header),
+            "farHeader" => Some(s.far_header),
+            "nineLocalName" => island(|i| i.local_name),
+            "nineExpressName" => island(|i| i.express_name),
+            "nineFarLocalName" => island(|i| i.far_local_name),
+            "nineFarExpressName" => island(|i| i.far_express_name),
+            "nineLocalHeader" => island(|i| i.local_header),
+            "nineExpressHeader" => island(|i| i.express_header),
+            "nineFarLocalHeader" => island(|i| i.far_local_header),
+            "nineFarExpressHeader" => island(|i| i.far_express_header),
+            "nineLocalPlatform" => island(|i| i.local_platform),
+            "nineExpressPlatform" => island(|i| i.express_platform),
+            "nineFarLocalPlatform" => island(|i| i.far_local_platform),
+            "nineFarExpressPlatform" => island(|i| i.far_express_platform),
+            "nineLocalBand" => island(|i| i.local_band),
+            "nineExpressBand" => island(|i| i.express_band),
+            _ => panic!("{name}"),
+        };
+        let names = web["names"].entries();
+        for (field, name) in names {
+            assert_eq!(key(field), Some(mat(name.text())), "{field} of {}", name.text());
+        }
+        // Nothing the web leaves out.
+        let has = |name: &str| names.iter().any(|e| e.0 == name);
+        for field in ["liftName", "warning", "store", "towerAd", "gangnamGuide", "farPlatform", "waiting", "office", "indicator", "nineLocalName"] {
+            assert_eq!(key(field).is_some(), has(field), "{field}");
+        }
+        let keys = |v: &Value| v.list().iter().map(|n| mat(n.text())).collect::<Vec<_>>();
+        assert_eq!(keys(&web["ads"]), s.ads);
+        assert_eq!(keys(&web["wayfinding"]), s.wayfinding.map_or(vec![], |w| w.to_vec()));
+        assert_eq!(web["korail"].bool(), s.korail);
+        assert_eq!(web["cityGlass"].some().map(|g| [&g["name"], &g["gap"]].map(|n| mat(n.text()))), s.city_glass.map(|g| [g.name, g.gap]));
+        check_panel(&web["plaque"], &s.plaque);
+        check_panel(&web["column"], &s.column);
+
+        let list = web["list"].list();
+        assert_eq!(list.len(), sheets.len());
+        for (web, sheet) in list.iter().zip(sheets) {
+            let name = web["name"].text();
+            assert_eq!(name, sheet.name);
+            assert_eq!((web["width"].num(), web["height"].num()), (sheet.width as f64, sheet.height as f64), "{name}");
+            assert_eq!((web["brightness"].num(), web["alphaTest"].num()), (sheet.brightness, sheet.alpha_test), "{name}");
+            assert_eq!(web["side"].num(), 0., "{name}");
+            if name.ends_with("_led") {
+                continue;
+            }
+            let pen = Pen::new(sheet.width as f64, sheet.height as f64).traced();
+            sheet.draw(&pen);
+            let ops = serde_json::from_str(web["ops"].text()).unwrap();
+            if let Err(e) = compare(&pen, &ops, &NoPictures) {
+                errors.push(format!("{name}: {e}"));
+            }
+        }
+        list.len()
+    }
+
+    #[test]
+    fn same_as_web() {
+        let web = web("scene/signs");
+        let net: Network = web["network"]["input"].list().iter().map(|l| Arc::new(line(l))).collect();
+        let kit = Arc::new(Surfaces::default());
+        let (mut count, mut errors) = (0, vec![]);
+        for (case, v) in web.entries().iter().filter(|e| e.0 != "network") {
+            let mut c = course(&v["input"]);
+            let output = v["output"].list();
+            if let Some(calls) = v["input"]["calls"].some() {
+                let times = calls.nums().into_iter().map(|i| (i as usize, Default::default())).collect();
+                let track = Track { service: Some(Arc::new(Service { times, ..Service::default() })), ..(*c.track).clone() };
+                Arc::get_mut(&mut c).unwrap().track = Arc::new(track);
+            }
+            for (i, web) in v["input"]["chosen"].nums().into_iter().zip(output) {
+                let st = &c.stations[i as usize];
+                let mut sheets = vec![];
+                let s = signs(&kit, &c, st, &net, Some(&mut sheets));
+                let before = errors.len();
+                count += check_station(web, &s, &sheets, &mut errors);
+                errors[before..].iter_mut().for_each(|e| *e = format!("{case} {e}"));
+            }
+        }
+        let shown = errors.iter().take(20).cloned().collect::<Vec<_>>().join("\n");
+        assert!(errors.is_empty(), "{} of {count} sheets differ\n{shown}", errors.len());
+        println!("{count} sheets");
+    }
+}
