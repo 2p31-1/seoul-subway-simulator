@@ -15,6 +15,9 @@ impl Engine {
     pub fn run(&self, _: &str, _: &str) -> Result<(), String> {
         Err("JavaScriptCore가 연결되지 않은 빌드입니다.".into())
     }
+    pub fn eval_bytes(&self, _: &str) -> Result<Vec<u8>, String> {
+        Err("JavaScriptCore가 연결되지 않은 빌드입니다.".into())
+    }
     pub fn eval_text(&self, _: &str) -> Result<String, String> {
         Err("JavaScriptCore가 연결되지 않은 빌드입니다.".into())
     }

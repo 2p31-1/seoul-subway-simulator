@@ -257,9 +257,32 @@ impl Page {
     pub fn eval(&self, source: &str) -> Result<String, String> {
         self.engine.eval_text(source)
     }
-    #[cfg(target_os = "macos")]
     pub fn bytes(&self, source: &str) -> Result<Vec<u8>, String> {
         self.engine.eval_bytes(source)
+    }
+
+    /// Messages for the sound mixer and the speech service since the last
+    /// call, and the samples of the melodies among them.
+    pub fn sounds(&self) -> Result<(Vec<serde_json::Value>, crate::audio::Tunes), String> {
+        let sounds: Vec<serde_json::Value> = serde_json::from_str(&self.eval("game.sounds()")?)
+            .map_err(|e| format!("소리 명령: {e}"))?;
+        let mut tunes = Vec::new();
+        for id in sounds
+            .iter()
+            .filter(|m| m["type"] == "music")
+            .filter_map(|m| m["id"].as_u64())
+        {
+            let data = self.bytes(&format!("game.tune({id})"))?;
+            let all: Vec<f32> = data
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
+                .collect();
+            let (left, right) = all.split_at(all.len() / 2);
+            tunes.push((id, [left.to_vec(), right.to_vec()]));
+        }
+        Ok((sounds, tunes))
     }
 
     /// Terrain under the detached cameras, by world x and z.

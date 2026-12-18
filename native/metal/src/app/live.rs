@@ -1,6 +1,7 @@
 //! The complete web game in a native window: page and scene from the worker
 //! thread, drawn by the web scene renderer with the interface on top.
 use crate::{
+    audio::Sound,
     render::web::scene,
     sim::{
         page::{Setup, wall_clock},
@@ -320,48 +321,6 @@ fn key_name(key: &Key) -> String {
     }
 }
 
-/// The native mixer and speech service behind the web's sound commands.
-struct Sound {
-    mixer: crate::audio::Audio,
-    speech: crate::announcement::Speech,
-    introduced: bool,
-}
-impl Sound {
-    fn new() -> Self {
-        Self {
-            mixer: crate::audio::Audio::new(),
-            speech: crate::announcement::Speech::new(),
-            introduced: false,
-        }
-    }
-    fn play(&mut self, update: &Update) {
-        for message in &update.sounds {
-            if message["type"] == "music" {
-                let id = message["id"].as_u64();
-                let tune = update.tunes.iter().find(|t| Some(t.0) == id);
-                if let Some((id, channels)) = tune {
-                    let number = |name: &str| message[name].as_f64().unwrap_or(0.) as f32;
-                    let (volume, rate) = (number("volume"), number("sampleRate"));
-                    self.mixer.music(*id, volume, rate, channels.clone());
-                }
-            } else if !self.mixer.message(message) {
-                self.speech.message(message);
-            }
-        }
-    }
-    /// Voices once, then the progress of spoken lines.
-    fn report(&mut self, worker: &Worker) {
-        if !self.introduced {
-            self.introduced = true;
-            let voices = serde_json::Value::from(self.speech.voices());
-            worker.script(format!("game.setVoices({voices})"));
-        }
-        for (id, event) in self.speech.poll() {
-            worker.script(format!("game.spoken({id},{})", quoted(event)));
-        }
-    }
-}
-
 struct Live {
     setup: Option<(Setup, (u32, u32))>,
     worker: Option<Worker>,
@@ -397,7 +356,7 @@ impl Live {
                 Ok(update) => {
                     stage.apply(&update);
                     if let Some(sound) = &mut self.sound {
-                        sound.play(&update);
+                        sound.play(&update.sounds, &update.tunes);
                     }
                     if self.cursor != update.cursor {
                         self.cursor.clone_from(&update.cursor);
@@ -419,7 +378,9 @@ impl Live {
             }
         }
         if let Some(sound) = &mut self.sound {
-            sound.report(worker);
+            for call in sound.replies() {
+                worker.script(call);
+            }
         }
         if stage.interface.needs_full() {
             worker.send(Order::Repaint);
@@ -496,6 +457,10 @@ impl ApplicationHandler for Live {
             WindowEvent::Focused(false) => self.script("game.blur()".into()),
             WindowEvent::Occluded(hidden) => {
                 self.script(format!("game.visibility({})", !hidden));
+                // A hidden window steps no page that could pause the sound.
+                if let Some(sound) = &self.sound {
+                    sound.hold(hidden);
+                }
                 if !hidden {
                     window.request_redraw();
                 }
@@ -569,7 +534,8 @@ impl ApplicationHandler for Live {
 /// `--live` opens the web scene and interface in a window.
 /// `--live --play file.txt` replays the file off screen instead, see
 /// [`replay`]. Further options: `--size WxH`, `--query text`, `--mute`,
-/// `--prefs json` (for this run only) and `--wall ms` (time of day).
+/// `--prefs json` (for this run only), `--wall ms` (time of day) and, with
+/// a replay, `--sound file.wav` to keep what would be heard.
 pub fn command(args: &[String]) -> Option<Result<(), String>> {
     (args.first()? == "--live").then(|| options(&args[1..]))
 }
@@ -583,6 +549,7 @@ fn options(args: &[String]) -> Result<(), String> {
     let mut size = (1280, 720);
     let mut play = None;
     let mut silent = false;
+    let mut sound = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         if arg == "--mute" {
@@ -593,6 +560,7 @@ fn options(args: &[String]) -> Result<(), String> {
         let value = rest.next().ok_or_else(|| format!("{arg} 값이 필요합니다."))?;
         match arg.as_str() {
             "--play" => play = Some(PathBuf::from(value)),
+            "--sound" => sound = Some(PathBuf::from(value)),
             "--query" => setup.query.clone_from(value),
             "--prefs" => setup = setup.prefer(value),
             "--wall" => setup.wall = value.parse().map_err(|_| "--wall 밀리초")?,
@@ -614,8 +582,9 @@ fn options(args: &[String]) -> Result<(), String> {
             if setup.stored.is_none() {
                 setup = setup.prefer("{}");
             }
-            replay(setup, size, &script)
+            replay(setup, size, &script, sound.as_deref())
         }
+        None if sound.is_some() => Err("--sound는 --play와 함께 쓰세요.".into()),
         None => launch(setup, size, silent),
     }
 }
@@ -647,17 +616,30 @@ pub fn launch(setup: Setup, size: (u32, u32), silent: bool) -> Result<(), String
 ///   `until <expression>`   for ten minutes of page time at most
 ///   `print <expression>`
 ///   `shot <file.png>`
-pub fn replay(setup: Setup, (width, height): (u32, u32), script: &str) -> Result<(), String> {
+pub fn replay(
+    setup: Setup,
+    (width, height): (u32, u32),
+    script: &str,
+    record: Option<&Path>,
+) -> Result<(), String> {
     let mut stage = Stage::new(None, (width, height), setup.public.clone())?;
     let start_wall = setup.wall;
     let mut worker = Worker::spawn(setup, (width, height, 1.));
     let mut clock = 0.;
     let mut spent = Vec::new();
+    let mut sound = record.map(|_| Sound::offline());
     let mut step = |worker: &mut Worker, stage: &mut Stage| -> Result<(), String> {
         clock += 1. / 60.;
         worker.advance(1. / 60., start_wall + clock * 1000.);
         let update = worker.wait()?;
         stage.apply(&update);
+        if let Some(sound) = &mut sound {
+            sound.play(&update.sounds, &update.tunes);
+            for call in sound.replies() {
+                worker.script(call);
+            }
+            sound.advance(1. / 60.);
+        }
         spent.push(update.spent);
         // River reflections and cab monitors come in some packets only, and
         // a skipped one would stay stale. Draw each as the window does.
@@ -712,6 +694,10 @@ pub fn replay(setup: Setup, (width, height): (u32, u32), script: &str) -> Result
             "print" => println!("{rest} = {}", worker.ask(rest)?),
             _ => return Err(format!("알 수 없는 명령: {line}")),
         }
+    }
+    if let (Some(path), Some(sound)) = (record, &sound) {
+        std::fs::write(path, sound.wav()).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!("Saved {}", path.display());
     }
     spent.sort_by(f64::total_cmp);
     let at = |q: f64| spent[((spent.len() - 1) as f64 * q) as usize];
