@@ -2,7 +2,7 @@
 // CoreGraphics in one batch. The numbers are those of src/canvas/context.rs.
 //
 // host.canvas(id,ops,count,text)      replay commands, text joined by \u0001
-// host.measure(font,text,align,base)  seven numbers of measureText()
+// host.measure(font,text,align,base,spacing)  seven numbers of measureText()
 // host.path(id,ops,count)             keep a Path2D under an id
 // host.read(id,x,y,w,h) / host.write(id,bytes,x,y,w)
 // host.drop(id)                       release a canvas
@@ -150,7 +150,7 @@ class Context{
   fillText(text,x,y,max=Infinity){this.paint(0);this.rec.push(21,this.rec.word(text),x,y,max)}
   strokeText(text,x,y,max=Infinity){this.paint(1);this.rec.push(22,this.rec.word(text),x,y,max)}
   measureText(text){
-    const m=host.measure(this.s.font,String(text),aligns[this.s.textAlign],baselines[this.s.textBaseline])
+    const m=host.measure(this.s.font,String(text),aligns[this.s.textAlign],baselines[this.s.textBaseline],this.s.spacing??0)
     return {width:m[0],actualBoundingBoxLeft:m[1],actualBoundingBoxRight:m[2],actualBoundingBoxAscent:m[3],
       actualBoundingBoxDescent:m[4],fontBoundingBoxAscent:m[5],fontBoundingBoxDescent:m[6]}
   }
@@ -188,7 +188,8 @@ const shadow=c=>c.rec.push(39,c.s.shadowOffsetX,c.s.shadowOffsetY,c.s.shadowBlur
 const setters={
   fillStyle:null,strokeStyle:null,
   lineWidth:(c,v)=>c.rec.push(28,v),lineCap:(c,v)=>c.rec.push(29,caps[v]),lineJoin:(c,v)=>c.rec.push(30,joins[v]),
-  miterLimit:(c,v)=>c.rec.push(31,v),lineDashOffset:(c,v)=>c.rec.push(33,v),font:(c,v)=>c.rec.push(34,c.rec.word(v)),
+  miterLimit:(c,v)=>c.rec.push(31,v),lineDashOffset:(c,v)=>c.rec.push(33,v),// A canvas in the page inherits the letter spacing of its element.
+  font:(c,v)=>c.rec.push(34,c.rec.word(v),c.s.spacing=c.canvas.letterSpacing??0),
   textAlign:(c,v)=>c.rec.push(35,aligns[v]),textBaseline:(c,v)=>c.rec.push(36,baselines[v]),
   globalAlpha:(c,v)=>c.rec.push(37,v),globalCompositeOperation:(c,v)=>c.rec.push(38,c.rec.word(v)),
   shadowColor:shadow,shadowBlur:shadow,shadowOffsetX:shadow,shadowOffsetY:shadow,

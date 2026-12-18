@@ -7,6 +7,7 @@ import {displayCode} from './identity.ts'
 import {isEnglish,isKorean,lineName,modelName,stationName,tr} from './i18n.ts'
 import {type Simulation,type Phase,notchLabel,reverseSpeed} from './simulation.ts'
 import {clamp,jst,km} from './lines.ts'
+import {TouchHud,touchHTML,touchScreen,type HandleHost} from './touch-hud.ts'
 import {handleLayout} from './train/handle-layout.ts'
 
 export const views:[CameraType,string,string,Icon][]=[
@@ -61,7 +62,7 @@ function directionHint(sim:Simulation,powerKey:string){
   if(sim.autoDoors&&sim.phase==='stopped')return {cue:'자동문 · 열림 대기',key:''}
   if(sim.phase==='missed'){
     const steps=sim.notch!==0?'노치 N → ':''
-    return {cue:steps+(sim.reverser===-1?'':'역전기 후진 → ')+powerKey+'로 정차 위치까지 이동하세요',key:''}
+    return {cue:steps+(sim.reverser===-1?'':'역전기 후진 → ')+powerKey+(powerKey==='역행'?'으로':'로')+' 정차 위치까지 이동하세요',key:''}
   }
   if(sim.phase!=='closed'&&sim.phase!=='driving')return
   if(sim.phase==='closed'&&sim.notch>0)return {cue:'노치를 N으로 되돌린 뒤 출발하세요',key:'N'}
@@ -119,8 +120,11 @@ export class Hud {
   private powerKey='↑'
   private brakeKey='↓'
   hidden=false
-  constructor(game:HTMLElement,sim:Simulation,start:number){
-    this.root=game;this.sim=sim;this.clock=start
+  touch?:TouchHud
+  private handle?:HandleHost
+  private shown:[CameraType,number,boolean]=['cab',0,false]
+  constructor(game:HTMLElement,sim:Simulation,start:number,handle?:HandleHost){
+    this.root=game;this.sim=sim;this.clock=start;this.handle=handle
     const line=sim.course.line
     game.style.setProperty('--route',line.color)
     game.innerHTML=`
@@ -146,7 +150,12 @@ export class Hud {
     credit.textContent=tr('非公式・個人制作','Unofficial fan project')
     credit.setAttribute('aria-label',tr('非公式・個人制作。HUD を表示','Unofficial fan project. Show HUD'))
     $('#hud-return',game).setAttribute('aria-label',tr('HUD を表示','Show HUD'))
-    $('#heads-up',game).innerHTML=`
+    this.touch?.dispose()
+    this.touch=undefined
+    const touch=!!this.sim.brakes&&!!this.handle&&touchScreen()
+    game.classList.toggle('touch-cab',touch)
+    game.classList.toggle('lefty',touch&&prefs.lefty)
+    $('#heads-up',game).innerHTML=touch?touchHTML(this.sim,views):`
         <div class="game-top">
           <div class="trip-context">
           <button class="trip glass" data-act="line" title="${tr('停車駅と走行位置','Stops and current position (L)')}">
@@ -224,6 +233,7 @@ export class Hud {
           </div>
         </div>
         <div id="leg-score" class="glass" hidden></div>`
+    if(touch)this.touch=new TouchHud(game,this.sim,this.handle!)
     this.rail=$('#journey-progress i',game)
     this.arc=game.querySelector<SVGElement>('#gauge-fill')!
     this.fps=seoul?$('#fps',game):undefined
@@ -279,35 +289,16 @@ export class Hud {
     $('#ride-info').hidden=!ride
     $('#follow').hidden=!ride||sim.plan.train?.basis!=='live'
     this.prev=''
-    this.layoutControls()
   }
-  // The same buttons and live readings survive rotation and mode changes.
-  // Put the three switches within thumb reach, with readings by the dial.
+  // A rotated tablet or an attached pointer can cross between the two layouts.
   layoutControls(){
-    if(!this.sim.brakes)return
-    const touch=matchMedia('(pointer:coarse) and (max-width:1024px)').matches
-    this.root.classList.toggle('touch-cab',touch)
-    if(!this.sim.changeover)return
-    const switches=$('#changeover',this.root)
-    const compact=touch&&this.sim.mode==='drive'
-    if(compact===switches.classList.contains('thumb-keys'))return
-    switches.classList.toggle('thumb-keys',compact)
-    switches.setAttribute('aria-label',compact?'전원·신호·회생제동':'전원·신호 절환')
-    const blend=$('#brake-blend',this.root)
-    const alert=$('#change-alert',this.root)
-    const regen=$('[data-act=regen]',this.root)
-    const dial=$('.speedo',this.root)
-    if(compact){
-      blend.prepend(alert)
-      switches.append(regen)
-      dial.prepend(blend)
-      $('#mode-swap',this.root).after(switches)
-    }else{
-      switches.prepend(alert)
-      blend.append(regen)
-      dial.prepend(switches)
-      $('#mode-swap',this.root).after(blend)
-    }
+    this.root.classList.toggle('lefty',!!this.touch&&prefs.lefty)
+    if(!this.sim.brakes||!this.handle||touchScreen()===!!this.touch)return false
+    const open=this.root.querySelector('#branch-choice')
+    this.refreshLanguage()
+    if(open)$('#heads-up',this.root).append(open)
+    this.view(...this.shown)
+    return true
   }
   gliding(g:Glide){
     this.put('air-speed',Math.round(g.speed*3.6)+' km/h')
@@ -315,15 +306,18 @@ export class Hud {
     this.put('air-boost',(g.boosting?'추진 중 ':'추진 ')+Math.round(g.boost*100)+'%')
   }
   view(key:CameraType,car=0,sitting=false){
+    this.shown=[key,car,sitting]
     this.root.querySelector('#desk-view')?.setAttribute('aria-pressed','false')
     all('[data-view]',this.root).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===key)))
     const flight=this.root.querySelector<HTMLElement>('#flight')
     if(flight){
       flight.hidden=key!=='drone'&&key!=='free'&&key!=='glide'
-      this.powerKey=flight.hidden?'W':'Z'
+      this.powerKey=this.touch?'역행':flight.hidden?'W':'Z'
       this.brakeKey=flight.hidden?'S':'마침표'
-      $('[data-act=power]',this.root).title='가속 ('+this.powerKey+')'
-      $('[data-act=brake]',this.root).title='제동 ('+this.brakeKey+')'
+      if(!this.touch){
+        $('[data-act=power]',this.root).title='가속 ('+this.powerKey+')'
+        $('[data-act=brake]',this.root).title='제동 ('+this.brakeKey+')'
+      }
       if(!flight.hidden&&flight.dataset.camera!==key){
         flight.dataset.camera=key
         for(const id of ['air-speed','air-height','air-boost'])this.text.delete(id)
@@ -396,6 +390,7 @@ export class Hud {
     if(!reading)return
     const {pass,next,signal}=reading
     $('#guide-pass',panel).toggleAttribute('hidden',!pass)
+    $('#guide-pass',panel).classList.toggle('near',!!pass&&pass.distance<1500)
     if(pass){
       this.put('pass-name',pass.name)
       this.put('pass-distance',ahead(pass.distance))
@@ -407,6 +402,7 @@ export class Hud {
     if(!next)return
     const notice=signal?.braking?'방호제동':next.decelerate?'감속 예고':''
     row.classList.toggle('caution',!!notice)
+    row.classList.toggle('near',!!notice||next.distance<700)
     this.put('limit-kind',signal?signal.system+' 정지':next.kind==='curve'?'곡선 제한':'다음 제한')
     this.put('upcoming-limit',next.limit+' km/h')
     this.put('limit-notice',notice)
@@ -480,9 +476,10 @@ export class Hud {
       sim.phase==='driving'&&sim.speed<.035&&d<20?tr('停止位置まで '+d.toFixed(1)+' m',Math.abs(d).toFixed(1)+(d<0?' m past the stop marker':' m to the stop marker')):
       brake?tr('ブレーキ　目安 '+ideal+' km/h','Brake to '+ideal+' km/h'):timing
     const departureKey=blocked?(changeover.canSwitchPower?'J':'K'):this.powerKey
-    const kbd=direction?direction.key:auto?'':sim.phase==='open'||sim.phase==='stopped'?'Space':sim.phase==='closed'?departureKey:brake?this.brakeKey:''
+    const kbd=this.touch?'':direction?direction.key:auto?'':sim.phase==='open'||sim.phase==='stopped'?'Space':sim.phase==='closed'?departureKey:brake?this.brakeKey:''
     const hint=$('#hint')
     hint.hidden=!cue
+    hint.classList.toggle('timing',cue===timing)
     if(cue&&hint.dataset.cue!==cue+kbd){
       hint.innerHTML=escape(cue)+(kbd?'<kbd>'+kbd+'</kbd>':'')
       hint.dataset.cue=cue+kbd
@@ -542,6 +539,7 @@ export class Hud {
       }
     }
     if(sim.elapsed-this.stamp>5)$('#leg-score').hidden=true
+    this.touch?.update()
   }
   route(){
     const sim=this.sim,l=sim.course.line,train=sim.plan.train

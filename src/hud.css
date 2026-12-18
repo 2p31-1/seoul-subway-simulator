@@ -370,101 +370,7 @@
   #game:lang(en) .views button{min-width:27px;padding-inline:4px}
 }
 
-/* Seoul phone controls. Keep the master controller and switches on the
-   right, clear of the screen edges and of landscape camera controls. */
-.touch-cab :is(.game-top,.drive-bottom){
-  left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))
-}
-.touch-cab .game-top{top:max(8px,env(safe-area-inset-top))}
-.touch-cab .drive-bottom{bottom:max(8px,env(safe-area-inset-bottom))}
-.touch-cab .drive-bottom :is(#driver,.views,#changeover,#brake-blend) button{min-width:44px;min-height:44px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.touch-cab .console{width:clamp(158px,52%,206px);padding:7px}
-.touch-cab #mode-swap{min-height:30px}
-.touch-cab #driver{margin-top:6px;padding-top:6px}
-.touch-cab .cab-options button{flex-direction:column;font-size:11px;gap:2px}
-.touch-cab :is(.keys-drive,.grid-n){gap:5px;margin-top:5px}
-.touch-cab #driver .keys-drive button{flex:1;min-height:50px;font-size:12px}
-.touch-cab .keys-drive button:nth-child(2){font-size:17px}
-.touch-cab .grid-n button{font-size:12px}
-.touch-cab .grid-n button:first-child{flex:.8}
 .seoul-controls .departure-keys .key-action{width:auto;flex:1}
-.touch-cab #door .ico,.touch-cab .drive-bottom kbd{display:none}
-.touch-cab #heads-up #changeover.thumb-keys{
-  position:static;width:100%;grid-template-columns:repeat(3,1fr);gap:5px;
-  margin-top:5px;padding:0;border:0;background:none;box-shadow:none;backdrop-filter:none
-}
-.touch-cab #changeover.thumb-keys button{flex-direction:column;gap:2px;line-height:1.2;font-size:11px}
-.touch-cab #changeover.thumb-keys button b{font-size:12px}
-.touch-cab #changeover.thumb-keys [data-act=regen]{background:#263241;color:#edf4ff;font-weight:700}
-.touch-cab .thumb-keys [data-act=regen]::before{content:"회생";color:#afc4d8}
-.touch-cab .speedo #brake-blend{
-  position:absolute;left:-1px;bottom:calc(100% + 6px);width:calc(100% + 2px);
-  grid-template-columns:1fr auto;gap:2px 6px;padding:7px 10px;font-size:11px;
-  background:var(--hud);border:1px solid #cddff032;border-radius:12px
-}
-.touch-cab #change-alert{padding:0 0 4px}
-.touch-cab .views{padding:3px;gap:2px}
-.touch-cab .views button{padding:0 2px}
-@media(orientation:portrait) and (max-width:665px){
-  .touch-cab .views button{flex-direction:column;gap:2px}
-  .touch-cab .views button span{display:inline;font-size:10px}
-  .touch-cab .views button svg{width:16px;height:16px}
-}
-@media(orientation:landscape){
-  .touch-cab .console{width:188px}
-  .touch-cab .views-and-action{left:calc(50% - 24px)}
-  .touch-cab .views button span{display:none}
-  .touch-cab .views button svg{width:18px;height:18px}
-  .touch-cab #heads-up #hint{max-width:100%;white-space:normal;text-align:center}
-}
-@media(orientation:landscape) and (max-width:670px){
-  .touch-cab .console{width:166px}
-  .touch-cab .views-and-action{left:calc(50% - 12px)}
-  .touch-cab .views{display:grid;grid-template-columns:repeat(3,44px)}
-}
-@media(orientation:landscape) and (max-height:480px){
-  .touch-cab .right-tools{flex-direction:row-reverse}
-  .touch-cab #heads-up #in-car{position:absolute;right:0;top:40px}
-}
-@media(orientation:landscape) and (max-height:460px){
-  .touch-cab #heads-up #in-car{right:196px}
-}
-@media(orientation:landscape) and (max-height:460px) and (max-width:670px){
-  .touch-cab #heads-up #in-car{right:170px}
-  .touch-cab #heads-up .trip-context{max-width:calc(100% - 315px)}
-  .touch-cab .game-buttons .ib{width:25px}
-  .touch-cab #heads-up #state-pill{font-size:11px;padding-inline:8px}
-}
-@media(orientation:landscape) and (max-height:370px){
-  .touch-cab .console{padding:5px}
-  .touch-cab #mode-swap{min-height:24px}
-  .touch-cab #driver{margin-top:4px;padding-top:4px}
-  .touch-cab #driver .keys-drive button{min-height:44px}
-  .touch-cab .speedo #brake-blend{padding:5px 8px;row-gap:0}
-}
-@media(orientation:landscape) and (max-height:345px),(orientation:portrait) and (max-height:610px){
-  .touch-cab .console{padding-block:3px}
-  .touch-cab #mode-swap{min-height:18px}
-  .touch-cab #driver{margin-top:2px;padding-top:2px}
-  .touch-cab #driver .keys-drive button{min-height:44px}
-  .touch-cab #heads-up #changeover.thumb-keys,.touch-cab .console :is(#brake-blend,.keys-drive,.grid-n){margin-top:2px}
-  .touch-cab .cab-options{margin-bottom:2px}
-}
-/* Leave room for the trip and camera panels on short touch screens. */
-@media(orientation:landscape) and (max-height:424px),(orientation:portrait) and (max-height:690px){
-  .touch-cab .console{position:relative}
-  .touch-cab #cab-aux{
-    position:absolute;right:calc(100% + 6px);top:0;gap:2px;margin:0;
-    grid-template-columns:repeat(3,44px);border-radius:10px;background:var(--hud)
-  }
-}
-@media(orientation:landscape) and (max-height:424px){
-  .touch-cab #heads-up:has(#in-car:not([hidden])) #cab-aux{top:44px}
-}
-@media(orientation:portrait) and (max-height:690px){
-  .touch-cab #cab-aux{top:50px}
-  .touch-cab .seoul-controls:has(#change-alert:not([hidden])) #cab-aux{top:0}
-}
 
 /* Use the actual gap between the dial and the controller for the camera menu. */
 .seoul-controls .views-and-action{
@@ -596,31 +502,8 @@
   .seoul-controls .views:has([data-view=glide]) button{min-width:31px;flex:1}
 }
 
-/* Keep the skyline in view on phones. Retain the train's emergency
-   brake and the cab shortcut while flying with the touch controls. */
+/* Flying needs the sky. The pad already says which keys apply. */
 #heads-up .seoul-controls:has(#flight[data-camera=glide]:not([hidden])) #hint{display:none}
-@media(any-pointer:coarse) and (max-height:520px),(any-pointer:coarse) and (max-width:665px){
-  .touch-cab .seoul-controls:has(#flight[data-camera=glide]:not([hidden])){
-    flex-wrap:nowrap;
-    & .speedo,& .console:has(#driver[hidden]),& .console>:not(#driver),& #driver>:not(.grid-n),& #assist{display:none}
-    & .console{width:64px;padding:5px}
-    & #driver,& .grid-n{margin:0;padding:0;border:0}
-    & .views-and-action{order:0;flex:1;margin:0 6px 0 0;align-items:flex-start}
-    & .views{width:auto;max-width:100%;display:flex}
-    & .views button span{display:none}
-    & #flight{width:min(100%,380px)}
-  }
-}
-@media(any-pointer:coarse) and (orientation:landscape) and (max-height:520px){
-  .touch-cab .seoul-controls:has(#flight[data-camera=glide]:not([hidden])) .views-and-action{
-    flex-direction:row;justify-content:space-between;align-items:flex-end;
-    & .views{display:grid;grid-template-columns:repeat(3,44px)}
-    & #flight{max-width:calc(100% - 154px)}
-  }
-}
 @media(any-pointer:coarse) and (max-width:645px){
   #flight[data-camera=glide] .flight-pad{grid-template-columns:repeat(4,1fr)}
-}
-@media(any-pointer:coarse) and (orientation:portrait) and (max-width:525px){
-  .touch-cab .seoul-controls:has(#flight[data-camera=glide]:not([hidden])) .views button:not([data-view=cab],[data-view=drone],[data-view=free],[data-view=glide]){display:none}
 }

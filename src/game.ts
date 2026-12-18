@@ -25,9 +25,11 @@ import {Simulation} from './simulation.ts'
 import {RailWorld} from './scene/world.ts'
 import {RailAudio} from './audio.ts'
 import {Hud,views} from './hud.ts'
+import {haptic} from './touch-hud.ts'
 import {$,prefs,toast,savePrefs} from './ui.ts'
 import {tr} from './i18n.ts'
 import './hud.css'
+import './touch-hud.css'
 
 /** Own one local copy of a service. A later live observation must never
  * teleport a player or silently change their braking distance. */
@@ -49,6 +51,7 @@ export class Game {
     this.world?.releaseMouse()
     this.keys.clear()
     this.hold.release()
+    this.hud?.touch?.cancel()
     this.flightTouches.clear()
   }
   private flyingHeld=(key:string)=>{
@@ -88,11 +91,15 @@ export class Game {
         this.hud.view('exterior')
         this.hud.update(1)
       }
-      if(name==='arrival'||name==='lock'||name==='miss')this.hold.release()
+      if(name==='arrival'||name==='lock'||name==='miss'){this.hold.release();this.hud.touch?.cancel()}
       this.audio.event(name,this.sim)
       if(name==='arrival')this.hud.arrival()
     }
-    this.hud=new Hud(this.game,this.sim,this.plan.service?(this.plan.service.start-32400)*1000:Date.now())
+    this.hud=new Hud(this.game,this.sim,this.plan.service?(this.plan.service.start-32400)*1000:Date.now(),{
+      notch:n=>this.setHandle(n),step:action=>this.stepHandle(action),
+      press:action=>this.hold.press('lever',()=>this.stepHandle(action)),
+      release:()=>this.hold.release('lever'),hint:text=>toast(text,1700)
+    })
     this.world=new RailWorld($<HTMLCanvasElement>('#view'),this.sim,this.net,this.mode==='ride'?'passenger':'cab',this.host.vehicles())
     this.hud.view(this.world.mode)
     this.world.onDrag=()=>{if(this.stage==='pause')this.world.render()}
@@ -172,7 +179,7 @@ export class Game {
     },{signal})
     canvas.addEventListener('pointerleave',()=>this.world.followMouse(0,0),{signal})
     canvas.addEventListener('pointerdown',()=>this.world.followMouse(0,0),{signal})
-    const resize=()=>{this.hud.layoutControls();this.world.resize();if(this.stage!=='loading')this.world.render()}
+    const resize=()=>{if(this.hud.layoutControls())this.hud.update(this.rate);this.world.resize();if(this.stage!=='loading')this.world.render()}
     window.addEventListener('resize',resize,{signal})
     window.addEventListener('keyup',e=>{
       this.keys.delete(e.code)
@@ -208,6 +215,8 @@ export class Game {
         return
       }
       const act=btn?.dataset.act
+      // The touch controller owns its pointer from press to release.
+      if(btn?.closest('.touch-cab #driver'))return
       if(btn?.disabled||!act||!['brake','power'].includes(act))return
       if(e.button!==0||this.stage!=='on')return
       btn.setPointerCapture(e.pointerId)
@@ -234,7 +243,16 @@ export class Game {
     const line=s.course.line
     const n=nextNotch(s.ato?0:s.notch,action,handleLayout(line.code,line.train.number))
     if(s.brakes&&!s.tractionReady&&(action==='power'||action==='masterUp'))this.hold.release()
-    if(n!==s.notch||s.ato)s.setNotch(n)
+    this.setHandle(n)
+  }
+  private setHandle(n:number){
+    const s=this.sim
+    if(this.stage!=='on'||s.derailment||s.mode!=='drive')return
+    const before=s.notch
+    // A lever dragged past N stops there while traction is interlocked.
+    if(n>0&&before<0&&s.brakes&&!s.tractionReady)n=0
+    if(n!==before||s.ato)s.setNotch(n)
+    if(this.hud.touch&&s.notch!==before)haptic(s.notch)
     this.hud.update(this.rate)
   }
   private changeDirection(direction:1|0|-1,direct=false){
@@ -461,12 +479,14 @@ export class Game {
       if(this.stage!=='loading')this.world.render()
     }
     this.hud.resetFps()
+    if(this.hud.layoutControls())this.hud.update(this.rate)
     this.sim.driverAssist=prefs.assist
     if(this.stage==='pause'||this.stage==='finish')this.hud.pause(this.stage==='finish')
     this.playAudio()
   }
   dispose(reuseAudio=false){
     this.stage='off';this.abort.abort();cancelAnimationFrame(this.raf);this.clearInput()
+    this.hud?.touch?.dispose()
     this.audio.dispose()
     if(!reuseAudio)void this.audioContext?.close().catch(()=>{})
     this.world?.dispose();this.game.replaceChildren()

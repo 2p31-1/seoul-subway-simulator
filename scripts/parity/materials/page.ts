@@ -22,6 +22,9 @@ export type Case={
   /** Extra passes into the case's own targets, such as the cab's CCTV. They
    * are drawn after the first shot, which also fills the shadow maps. */
   passes?(renderer:T.WebGLRenderer,stage:Stage):void
+  /** Later moments of the same scene. Each is saved as a partial bundle that
+   * the Metal renderer applies on top of the one before. */
+  steps?:((stage:Stage)=>void)[]
 }
 
 export const size={width:720,height:480}
@@ -140,7 +143,7 @@ export async function run(lanes:Record<string,Case[]>,terms:string[]){
       const root=await c.build(kit)
       await settled()
       for(const light of c.light??['day']){
-        const scene=new T.Scene(),name=[lane,c.id,light].join('-')
+        const scene=new T.Scene(),base=[lane,c.id,light].join('-')
         scene.add(root)
         const lights=rig(scene,light,c.shots[0]),source=light==='day'?'sky':'stationEnv'
         scene.environment=env[source].texture
@@ -150,28 +153,32 @@ export async function run(lanes:Record<string,Case[]>,terms:string[]){
         host.setSize(size.width,size.height)
         const [w,h]=[maps[source].image.width,maps[source].image.height]
         packer.probeOf.set(env[source].texture,{kind:'equirect',map:{source:{data:{path:'materials/'+file[source]+'.hdr',width:w,height:h}}}})
-        // Disposing a target before take() would put it on the removal list.
-        const shots=[],used:T.WebGLRenderTarget[]=[]
-        for(const shot of c.shots){
-          const camera=new T.PerspectiveCamera(shot.fov??45,size.width/size.height,.1,shot.far??2000)
-          camera.position.set(...shot.eye);camera.lookAt(...shot.at)
-          const target=new T.WebGLRenderTarget(size.width,size.height,{type:T.HalfFloatType})
-          target.texture.name=shot.id
-          renderer.setRenderTarget(target)
-          renderer.render(scene,camera)
-          await post(name+'.'+shots.length+'.web.f16',upright(renderer,target))
-          host.setRenderTarget(target)
-          host.render(scene,camera)
-          shots.push({id:shot.id,target:target.texture.id})
-          used.push(target)
-          // Passes into 8-bit targets are not counted among the saved shots.
-          if(shots.length===1)c.passes?.(tee(renderer,host),{light,root,scene,kit})
+        for(let step=0;step<=(c.steps?.length??0);step++){
+          const name=base+(step?'-'+step:'')
+          if(step)c.steps![step-1]({light,root,scene,kit})
+          // Disposing a target before take() would put it on the removal list.
+          const shots=[],used:T.WebGLRenderTarget[]=[]
+          for(const shot of c.shots){
+            const camera=new T.PerspectiveCamera(shot.fov??45,size.width/size.height,.1,shot.far??2000)
+            camera.position.set(...shot.eye);camera.lookAt(...shot.at)
+            const target=new T.WebGLRenderTarget(size.width,size.height,{type:T.HalfFloatType})
+            target.texture.name=shot.id
+            renderer.setRenderTarget(target)
+            renderer.render(scene,camera)
+            await post(name+'.'+shots.length+'.web.f16',upright(renderer,target))
+            host.setRenderTarget(target)
+            host.render(scene,camera)
+            shots.push({id:shot.id,target:target.texture.id})
+            used.push(target)
+            // Passes into 8-bit targets are not counted among the saved shots.
+            if(shots.length===1)c.passes?.(tee(renderer,host),{light,root,scene,kit})
+          }
+          packer.frame={exposure:1,daylight:light==='tunnel'?0:1,high:true,size:[size.width,size.height],mode:'free',light:light==='tunnel'?'night':light,
+            weather:'clear',quality:'high',elapsed:0,clock:0}
+          await post(name+'.scn',packer.take())
+          for(const target of used)target.dispose()
+          done.push({name,lane,id:c.id,light,shots})
         }
-        packer.frame={exposure:1,daylight:light==='tunnel'?0:1,high:true,size:[size.width,size.height],mode:'free',light:light==='tunnel'?'night':light,
-          weather:'clear',quality:'high',elapsed:0,clock:0}
-        await post(name+'.scn',packer.take())
-        for(const target of used)target.dispose()
-        done.push({name,lane,id:c.id,light,shots})
         scene.remove(lights,root)
         lights.traverse(o=>{if(o instanceof T.Light)o.dispose()})
       }

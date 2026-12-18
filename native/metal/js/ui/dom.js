@@ -9,7 +9,7 @@ import '../canvas/context.js'
 const call=globalThis.native.dom
 const op={create:0,text:1,get:2,set:3,drop:4,insert:5,detach:6,parse:7,clear:8,write:9,read:10,html:11,parent:12,
   children:13,query:14,matches:15,rect:16,scroll:17,scrollTo:18,focus:19,tag:20,value:21,setValue:22,checked:23,setChecked:24,
-  client:25,modal:26,media:27,size:28,reveal:29,revision:30,attributes:31,source:32}
+  client:25,modal:26,media:27,size:28,reveal:29,revision:30,attributes:31,source:32,spacing:33}
 const kit=globalThis.__canvasKit(globalThis.native.canvasKit)
 export const {Path2D}=kit
 globalThis.Path2D??=Path2D
@@ -287,6 +287,7 @@ export class Element extends Node {
   }
   set selectedIndex(i){call(op.setValue,this.id_,this.options[i]?.value??'')}
   get selectedOptions(){const i=this.selectedIndex;return i<0?[]:[this.options[i]]}
+  get text(){return this.textContent.trim()}
   get selected(){return this.closest('select')?.selectedOptions[0]===this}
   get value(){
     if(this.localName==='option')return this.getAttribute('value')??this.textContent
@@ -310,6 +311,7 @@ export class Element extends Node {
   get naturalHeight(){return call(op.size,this.id_)[1]}
   decode(){return Promise.resolve()}
   get __image(){return this.localName==='img'?call(op.source,this.id_,0):0}
+  get letterSpacing(){return call(op.spacing,this.id_)}
   get __context(){return this.#context}
   getContext(kind){
     if(kind!=='2d')return null

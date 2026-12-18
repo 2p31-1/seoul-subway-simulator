@@ -6,3 +6,4 @@ pub mod ffi;
 pub mod font;
 pub mod replay;
 pub mod surface;
+pub mod svg;
