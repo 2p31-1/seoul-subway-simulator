@@ -1,0 +1,30 @@
+// train-contact.ts: 두 편성의 상대 자세를 난수로 바꾸며 닿은 차량과 방향을 기록한다.
+import {BoxGeometry,Group,Mesh,MeshBasicMaterial,Scene} from 'three'
+import {trainContact} from '../../../src/scene/train-contact.ts'
+import {random} from '../../../src/scene/geometry.ts'
+
+function coach(length,width,height){
+  const car=new Group()
+  car.add(new Mesh(new BoxGeometry(width,height,length).translate(0,height/2,0),new MeshBasicMaterial()))
+  return car
+}
+export function contact(){
+  const r=random(719),rows=[]
+  for(let n=0;n<4000;n++){
+    const scene=new Scene(),lengths=[20,24.5]
+    const cars=[coach(20,3.1,3.8),coach(20,3.1,3.8)],others=lengths.map(l=>coach(l,3,3.9))
+    const pose=[]
+    cars.concat(others).forEach((car,i)=>{
+      const p=[(r()-.5)*9,(r()-.5)*(n%5?.4:7),(i%2)*20+(r()-.5)*22,(r()-.5)*.08,(r()-.5)*(n%3?.3:7),(r()-.5)*.1]
+      car.position.set(p[0],p[1],p[2]);car.rotation.set(p[3],p[4],p[5],'YXZ')
+      pose.push(p);scene.add(car)
+    })
+    const hidden=n%7===0;if(hidden)others[0].visible=false
+    scene.updateMatrixWorld()
+    const player={cars,length:20,width:3.1,height:3.8}
+    const far=n%2===1
+    const hit=far?trainContact(player,undefined,{activeTrains:[{cars:others,lengths}]}):trainContact(player,{cars:others})
+    rows.push({pose,far,hidden,hit:hit?[hit.car,hit.side]:null})
+  }
+  return rows
+}
