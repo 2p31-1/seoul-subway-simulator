@@ -12,7 +12,7 @@ use super::{
     surface::{self, Ellipse, Image, Stroke, Surface},
     svg,
 };
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 pub use super::color::{css, hex, rgba};
 
@@ -128,7 +128,7 @@ impl From<Color> for Paint {
 }
 impl From<Gradient> for Paint {
     fn from(g: Gradient) -> Self {
-        Self(surface::Paint::Gradient(Rc::new(g.0)))
+        Self(surface::Paint::Gradient(Arc::new(g.0)))
     }
 }
 impl From<&Gradient> for Paint {
@@ -292,6 +292,10 @@ pub(crate) struct State {
 /// A drawing in progress. The methods take `&self`, so closures can hold a
 /// pen while the code around them draws too.
 pub struct Pen(RefCell<Inner>);
+// SAFETY: CoreGraphics contexts, images, paths and colours may be used from
+// any thread, by one at a time. `Pen` is not `Sync`, and it shares nothing
+// with other threads but such objects and `Arc`s.
+unsafe impl Send for Pen {}
 impl Pen {
     /// A clear canvas.
     pub fn new(width: f64, height: f64) -> Self {
@@ -665,7 +669,7 @@ impl Inner {
     fn placed(&self, paint: &Paint) -> surface::Paint {
         let m = self.surface.matrix;
         match &paint.0 {
-            surface::Paint::Gradient(g) => surface::Paint::Gradient(Rc::new(surface::Gradient { matrix: m, ..(**g).clone() })),
+            surface::Paint::Gradient(g) => surface::Paint::Gradient(Arc::new(surface::Gradient { matrix: m, ..(**g).clone() })),
             surface::Paint::Pattern(i, _) => surface::Paint::Pattern(i.clone(), m),
             solid => solid.clone(),
         }
