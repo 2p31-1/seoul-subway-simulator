@@ -49,8 +49,7 @@ impl Scene {
     /// Build the world for one pose (JSON, fields of scripts/parity/poses.json).
     pub fn open(&self, pose: &str, mut progress: impl FnMut(&str)) -> Result<(), String> {
         serde_json::from_str::<serde_json::Value>(pose).map_err(|e| format!("포즈 JSON: {e}"))?;
-        self.engine
-            .run(&format!("void host.open({pose})"), "host")?;
+        self.engine.run(&format!("void host.open({pose})"), "host")?;
         let mut shown = String::new();
         loop {
             self.tick()?;
@@ -73,15 +72,13 @@ impl Scene {
     /// Render until every queued station part and image has arrived.
     pub fn settle(&self) -> Result<(), String> {
         let mut quiet = 0;
-        for _ in 0..400 {
+        for i in 1..=400 {
             self.tick()?;
-            self.engine.run("host.render()", "host")?;
-            quiet = if self.engine.eval_text("host.pending()")? == "true" {
-                0
-            } else {
-                quiet + 1
-            };
-            if quiet == 4 {
+            // Monitors and boards skip updates by the clock.
+            let render = format!("host.render(performance.now()+{})", i * 250);
+            self.engine.run(&render, "host")?;
+            quiet = if self.engine.eval_text("host.pending()")? == "true" { 0 } else { quiet + 1 };
+            if quiet == 5 {
                 break;
             }
         }
@@ -100,6 +97,11 @@ impl Scene {
 
     pub fn take(&self) -> Result<Vec<u8>, String> {
         self.engine.eval_bytes("host.take()")
+    }
+
+    /// Full packet for a receiver which starts over. Later packets build on it.
+    pub fn resync(&self) -> Result<Vec<u8>, String> {
+        self.engine.eval_bytes("host.resync()")
     }
 
     /// Mesh count, instance count and checksum as JSON.
@@ -161,17 +163,11 @@ impl Host {
                 }
             })
             .expect("장면 스레드");
-        Self {
-            commands: Some(commands),
-            events,
-            thread: Some(thread),
-        }
+        Self { commands: Some(commands), events, thread: Some(thread) }
     }
 
     pub fn send(&self, command: Command) -> bool {
-        self.commands
-            .as_ref()
-            .is_some_and(|c| c.send(command).is_ok())
+        self.commands.as_ref().is_some_and(|c| c.send(command).is_ok())
     }
 
     /// Next finished event, without waiting. None also when the thread ended.
@@ -201,12 +197,7 @@ pub fn image_size(b: &[u8]) -> Option<(u32, u32)> {
     let be16 = |i: usize| Some(u16::from_be_bytes(b.get(i..i + 2)?.try_into().ok()?) as u32);
     let be32 = |i: usize| Some(u32::from_be_bytes(b.get(i..i + 4)?.try_into().ok()?));
     let le = |i: usize, n: usize| {
-        Some(
-            b.get(i..i + n)?
-                .iter()
-                .rev()
-                .fold(0u32, |v, &x| v << 8 | x as u32),
-        )
+        Some(b.get(i..i + n)?.iter().rev().fold(0u32, |v, &x| v << 8 | x as u32))
     };
     if b.starts_with(b"\x89PNG") {
         return Some((be32(16)?, be32(20)?));
@@ -253,10 +244,7 @@ mod tests {
         ] {
             let found = image_size(&std::fs::read(public().join(name)).unwrap());
             let (w, h) = found.unwrap_or_else(|| panic!("{name}"));
-            assert!(
-                (16..=8192).contains(&w) && (16..=8192).contains(&h),
-                "{name} {w}x{h}"
-            );
+            assert!((16..=8192).contains(&w) && (16..=8192).contains(&h), "{name} {w}x{h}");
             assert!(size.is_none() || size == found);
         }
         assert_eq!(image_size(b"not an image"), None);
@@ -265,9 +253,7 @@ mod tests {
     #[test]
     fn exceptions_carry_the_message_and_stack() {
         let engine = Engine::new(&public());
-        let e = engine
-            .run("function deep(){throw Error('고장')}\ndeep()", "test.js")
-            .unwrap_err();
+        let e = engine.run("function deep(){throw Error('고장')}\ndeep()", "test.js").unwrap_err();
         assert!(e.contains("고장") && e.contains("deep"), "{e}");
         assert_eq!(engine.eval_number("1+2").unwrap(), 3.);
     }
@@ -275,40 +261,19 @@ mod tests {
     #[test]
     fn files_outside_public_are_refused() {
         let engine = Engine::new(&public());
-        for name in [
-            "../package.json",
-            "/etc/hosts",
-            "data/../../package.json",
-            "",
-        ] {
+        for name in ["../package.json", "/etc/hosts", "data/../../package.json", ""] {
             let source = format!("native.read({name:?})===null");
             assert_eq!(engine.eval_text(&source).unwrap(), "true", "{name}");
         }
-        assert_eq!(
-            engine
-                .eval_text("native.read('robots.txt').byteLength>0")
-                .unwrap(),
-            "true"
-        );
+        assert_eq!(engine.eval_text("native.read('robots.txt').byteLength>0").unwrap(), "true");
     }
 
     #[test]
     fn buffers_and_text_cross_the_boundary() {
         let engine = Engine::new(&public());
-        assert_eq!(
-            engine.eval_bytes("native.utf8('역 A😀')").unwrap(),
-            "역 A😀".as_bytes()
-        );
-        assert_eq!(
-            engine
-                .eval_text("native.text(native.utf8('역 A😀'))")
-                .unwrap(),
-            "역 A😀"
-        );
-        assert_eq!(
-            engine.eval_bytes("new Uint8Array([1,2,3]).buffer").unwrap(),
-            [1, 2, 3]
-        );
+        assert_eq!(engine.eval_bytes("native.utf8('역 A😀')").unwrap(), "역 A😀".as_bytes());
+        assert_eq!(engine.eval_text("native.text(native.utf8('역 A😀'))").unwrap(), "역 A😀");
+        assert_eq!(engine.eval_bytes("new Uint8Array([1,2,3]).buffer").unwrap(), [1, 2, 3]);
         assert!(engine.eval_bytes("undefined").unwrap().is_empty());
     }
 }
