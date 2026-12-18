@@ -480,3 +480,92 @@ impl PowerLines {
         self.last = None;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::land::Surface;
+    use super::*;
+    use crate::model::{Instance, Model};
+    use crate::oracle::{Value, check, course, model};
+
+    /// The slope of cases/scene/powerlines.mjs.
+    struct Slope;
+    impl Surface for Slope {
+        fn ground(&self, x: f64, z: f64) -> f64 {
+            0.054 * x + 0.017 * z + 3. * js::sin(x * 0.01)
+        }
+    }
+    impl Land for Slope {
+        fn water(&self, x: f64, z: f64) -> bool {
+            (js::floor(x / 90.) + js::floor(z / 70.)) % 11. == 0.
+        }
+        fn on_track(&self, x: f64, _z: f64, w: f64, _l: f64, angle: f64) -> bool {
+            js::abs(x % 400.) < 6. + w * 0.1 + angle * 0.01
+        }
+    }
+    fn data() -> Data {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-power.bin");
+        let text = std::io::read_to_string(flate2::read::GzDecoder::new(std::fs::File::open(file).unwrap())).unwrap();
+        Data::read(&text).unwrap()
+    }
+
+    #[test]
+    fn same_as_web() {
+        let (kit, data) = (Surfaces::open(), data());
+        check("scene/powerlines", |case, input| {
+            if case == "sag" {
+                return [(40., false), (400., false), (300., true), (900., true)].map(|(d, high)| power_sag(d, high)).into();
+            }
+            let course = course(input);
+            let clearance = Clearance::new(&course);
+            let site = Site { course: &course, kit: &kit, land: &Slope, clearance: &clearance };
+            let high = input["high"].bool();
+            let grid = &data.grids[usize::from(high)];
+            let tiles = input["cells"].nums().into_iter();
+            Value::List(tiles.map(|k| model(&build(site, &data.nodes, &grid[&(k as i64)], high), &kit)).collect())
+        });
+    }
+
+    #[derive(Default)]
+    struct Shown(HashMap<u64, bool>, u64);
+    impl SceneSink for Shown {
+        fn insert(&mut self, _: Model) -> ModelId {
+            self.1 += 1;
+            self.0.insert(self.1, true);
+            ModelId(self.1)
+        }
+        fn remove(&mut self, id: ModelId) {
+            assert!(self.0.remove(&id.0).is_some());
+        }
+        fn set_node_visible(&mut self, id: ModelId, _: usize, visible: bool) {
+            self.0.insert(id.0, visible);
+        }
+        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {}
+        fn set_draw_visible(&mut self, _: ModelId, _: usize, _: bool) {}
+        fn write_instances(&mut self, _: ModelId, _: usize, _: usize, _: &[Instance]) {}
+        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
+        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
+    }
+    #[test]
+    fn tiles_follow_the_train() {
+        let kit = Surfaces::open();
+        let course = course(&crate::oracle::web("scene/powerlines")["street"]["input"]);
+        let clearance = Clearance::default();
+        let site = Site { course: &course, kit: &kit, land: &Slope, clearance: &clearance };
+        let (mut lines, mut scene) = (PowerLines::new(Arc::new(data())), Shown::default());
+        let p = course.frame(course.length / 2.);
+        lines.update(p.x, p.z, true, site, &mut scene);
+        let (first, made) = (scene.0.len(), scene.1);
+        assert!(first > 0);
+        // Nothing is rebuilt within the cell, hidden or shown again.
+        lines.update(p.x, p.z, true, site, &mut scene);
+        lines.update(p.x, p.z, false, site, &mut scene);
+        assert!(scene.0.values().all(|shown| !shown));
+        lines.update(p.x, p.z, true, site, &mut scene);
+        assert!(scene.0.values().all(|shown| *shown) && scene.1 == made);
+        lines.update(p.x + 250., p.z, true, site, &mut scene);
+        assert!(scene.1 > made && scene.0.len() == lines.tiles.len());
+        lines.dispose(&mut scene);
+        assert!(scene.0.is_empty());
+    }
+}

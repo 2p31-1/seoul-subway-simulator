@@ -882,3 +882,51 @@ pub fn han_support(b: &Batch, d: f64, tracks: &[f64]) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+
+    #[test]
+    fn same_as_web() {
+        let kit = Surfaces::open();
+        check("scene/catenary", |_, input| {
+            let c = &course(input);
+            let build = |key: &str, part: &dyn Fn(&Batch, &[f64])| {
+                let b = Batch::new(c, &kit, "");
+                for row in input[key].list() {
+                    part(&b, &row.nums());
+                }
+                model(&b.finish(), &kit)
+            };
+            let hangers = Batch::new(c, &kit, "");
+            for d in input["hangers"].nums() {
+                cheongdam_suspension(&hangers, d, 0., -1., 5.56);
+            }
+            let mut kinds = vec![];
+            supports(0., c.length, |d, _| kinds.push(support_type(c, d).name()));
+            let points = input["points"].nums().into_iter().map(|d| {
+                let p = overhead(c, d, if d % 2. < 1. { 0. } else { 3.9 });
+                let flags = [p.paired, rigid_section(c, d)].map(|v| f64::from(u8::from(v)));
+                vec![p.x, p.y, p.top, p.feed, p.height, p.return_x, p.return_y, flags[0], flags[1]]
+            });
+            Value::object([
+                ("kinds", kinds.into()),
+                ("overhead", points.collect::<Vec<_>>().into()),
+                ("supports", build("supports", &|b, r| support(b, r[0], &r[3..], r[1], r[2]))),
+                ("aerial", build("spans", &|b, r| {
+                    aerial(b, r[0], r[1], &|d| 4.3 + 0.002 * (d % 97.));
+                    aerial(b, r[0], r[1], &|_| 0.);
+                })),
+                ("han", build("deck", &|b, r| han_support(b, r[0], &r[1..]))),
+                ("hangers", model(&hangers.finish(), &kit)),
+                ("suspension", build("edge", &|b, r| {
+                    suspension(b, r[0], r[1], r[2], r[3], Some(r[4]));
+                    suspension(b, r[0], r[1], r[2], r[3], None);
+                })),
+            ])
+        });
+    }
+}
