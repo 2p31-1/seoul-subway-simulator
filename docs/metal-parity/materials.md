@@ -38,3 +38,14 @@ export const cases:Case[]=[{
 ## 차이의 원인 좁히기
 
 `prepare`에서 두 쪽에 똑같이 들어가는 재질의 `onBeforeCompile`을 바꾸면 셰이더의 중간값을 화소로 볼 수 있다. 예를 들어 `#include <opaque_fragment>` 뒤에 `gl_FragColor=vec4(material.roughness)`를 넣으면 거칠기를 비교한다. `customProgramCacheKey`와 `needsUpdate`도 함께 바꾼다.
+
+## 움직임
+
+`scripts/parity/updates.mjs`는 장면을 진행시켜 변경분 묶음을 이어 그린 화면과, 같은 순간의 전체 묶음을 처음부터 그린 화면을 비교한다. 신호·차량·보행자, 도로 칸과 건물 칸의 교체, 간판 아틀라스의 다시 그리기, 주야와 날씨 전환이 들어 있다. 두 화면은 같은 실행 파일이 그리므로 화소가 같아야 한다.
+
+```sh
+node scripts/parity/updates.mjs /tmp/updates                  # 모든 사례
+node scripts/parity/updates.mjs /tmp/updates street skyline   # 일부
+```
+
+`prefs.time`은 새로 출발할 때만 읽으므로 사례에서는 운행 시계(`sim.environmentStart`)를 옮긴다.
