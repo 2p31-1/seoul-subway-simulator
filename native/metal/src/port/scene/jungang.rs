@@ -22,53 +22,53 @@ let yaw = js::atan2(-dx, -dz);
 let ux = dx / length;
 let uz = dz / length;
 let point = |d: f64, x: f64, y: f64| Vector3::new(x0 + d * ux - x * uz, pool + 10.8 + y, z0 + d * uz + x * ux);
-let box_ = |key: &str, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, col: u32| {
+let box_ = |key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, col: u32| {
 let p = point(d, x, y);
 b.block(key, p.x, p.y, p.z, w, h, l, col, yaw);
 };
 let chord = 0x95624b;
 let web = 0xb8886a;
-let beam = |a: f64, x: f64, y: f64, z: f64, u: f64, v: f64, r: f64, color: u32| b.rod("paint", point(a, x, y), point(z, u, v), r, color, r * 2.2);
+let beam = |a: f64, x: f64, y: f64, z: f64, u: f64, v: f64, r: f64, color: u32| b.rod(Mat::PAINT, point(a, x, y), point(z, u, v), r, color, r * 2.2);
 let short = length / 18.;
 for span in js::range_to(0., 15.) {
 let through = span >= 6. && span < 9.;
 let a = short * (span + js::min(3., js::max(0., span - 6.)));
 let thick = span >= 6. && span <= 9.;
 let width = if thick { 5.9 } else { 4.6 };
-box_("cement", a, 0., -6.66, width, 10.2, if thick { 3.05 } else { 2.02 }, 0x97826d);
-box_("cement", a, 0., -2.06, width + 0.46, 0.59, if thick { 3.52 } else { 2.36 }, 0xb1997d);
-box_("column", a, 0., -10.42, width + 0.32, 1.58, if thick { 3.37 } else { 2.28 }, 0x544c44);
+box_(Mat::CEMENT, a, 0., -6.66, width, 10.2, if thick { 3.05 } else { 2.02 }, 0x97826d);
+box_(Mat::CEMENT, a, 0., -2.06, width + 0.46, 0.59, if thick { 3.52 } else { 2.36 }, 0xb1997d);
+box_(Mat::COLUMN, a, 0., -10.42, width + 0.32, 1.58, if thick { 3.37 } else { 2.28 }, 0x544c44);
 if span == 15. {
 break;
 }
 let run = short * (if through { 2. } else { 1. });
 let mid = a + run / 2.;
-box_("base", mid, 0., -0.19, 3.93, 0.32, run, 0x87664f);
-box_("paint", mid, 0.59, -0.021, 2.31, 0.026, run, 0x8d5140);
-box_("paint", mid, -0.59, -0.015, 0.058, 0.022, run, 0xd8c6a1);
+box_(Mat::BASE, mid, 0., -0.19, 3.93, 0.32, run, 0x87664f);
+box_(Mat::PAINT, mid, 0.59, -0.021, 2.31, 0.026, run, 0x8d5140);
+box_(Mat::PAINT, mid, -0.59, -0.015, 0.058, 0.022, run, 0xd8c6a1);
 for side in [-1., 1.] {
 let x = side * 2.25;
-box_("paint", mid, x, -0.9, 0.32, 1.74, run - 0.08, chord);
-box_("paint", mid, x, -1.71, 0.51, 0.17, run - 0.08, 0x5c4036);
-box_("steel", mid, side * 1.86, 0.97, 0.069, 0.092, run, 0x795648);
+box_(Mat::PAINT, mid, x, -0.9, 0.32, 1.74, run - 0.08, chord);
+box_(Mat::PAINT, mid, x, -1.71, 0.51, 0.17, run - 0.08, 0x5c4036);
+box_(Mat::STEEL, mid, side * 1.86, 0.97, 0.069, 0.092, run, 0x795648);
 for j in js::range(0., (if through { 20. } else { 10. })) {
 let d = a + j * short / 10.;
-box_("paint", d, x, -0.83, 0.51, 1.74, 0.095, 0x765042);
-box_("steel", d, side * 1.86, 0.43, 0.064, 1.12, 0.064, 0x63463d);
+box_(Mat::PAINT, d, x, -0.83, 0.51, 1.74, 0.095, 0x765042);
+box_(Mat::STEEL, d, side * 1.86, 0.43, 0.064, 1.12, 0.064, 0x63463d);
 }
 if !through {
 continue;
 }
 let pitch = (run - 2.) / 12.;
 let top = 7.41;
-box_("paint", mid, x, top, 0.39, 0.46, 10. * pitch + 0.22, web);
+box_(Mat::PAINT, mid, x, top, 0.39, 0.46, 10. * pitch + 0.22, web);
 for j in js::range(0., 12.) {
 let d = a + 1. + j * pitch;
 beam(d, x, if j % 2. != 0. { top } else { 0. }, d + pitch, x, if j % 2. != 0. { 0. } else { top }, 0.157, if j % 2. != 0. { chord } else { 0xc09a79 });
 if j % 2. != 0. {
-box_("paint", d, x, top, 0.48, 0.61, 0.67, 0xc4a284);
+box_(Mat::PAINT, d, x, top, 0.48, 0.61, 0.67, 0xc4a284);
 if side == 1. {
-box_("paint", d, 0., top, 4.55, 0.23, 0.26, web);
+box_(Mat::PAINT, d, 0., top, 4.55, 0.23, 0.26, web);
 }
 if j < 11. {
 beam(d, x, top, d + 2. * pitch, -x, top, 0.089, web);
@@ -80,8 +80,8 @@ beam(d, x, top, d + 2. * pitch, -x, top, 0.089, web);
 // Short embankments tie the timber deck into the riverbanks.
 for s in [-1., 1.] {
 let d = if s < 0. { 0. } else { length };
-box_("cement", d + s * 17., 0., -6.27, 5.25, 12.38, 34., 0x85806e);
-box_("base", d + s * 17., 0., -0.076, 3.7, 0.15, 34., 0x926754);
+box_(Mat::CEMENT, d + s * 17., 0., -6.27, 5.25, 12.38, 34., 0x85806e);
+box_(Mat::BASE, d + s * 17., 0., -0.076, 3.7, 0.15, 34., 0x926754);
 }
 }
 
@@ -98,14 +98,14 @@ let centre = gap_at(c, a) / 2.;
 let water = pool - b.frame(a).y;
 let top = -depth(0.);
 if i != 0. || long {
-b.box_("cement", a, centre, top - 0.68, 7.57, 0.98, 3.83, 0xc3c0b0);
+b.box_(Mat::CEMENT, a, centre, top - 0.68, 7.57, 0.98, 3.83, 0xc3c0b0);
 let bottom = water + 0.38;
 let h = top - 1.14 - bottom;
-b.box_("column", a, centre, bottom + h * 0.5, 6.08, h, 3.12, 0xada997);
-b.box_("cement", a, centre, water - 0.12, 8.3, 1.69, 5.08, 0x958f82);
-b.box_("cement", a, centre, water - 0.41, 8.41, 1.12, 5.19, 0x595951);
+b.box_(Mat::COLUMN, a, centre, bottom + h * 0.5, 6.08, h, 3.12, 0xada997);
+b.box_(Mat::CEMENT, a, centre, water - 0.12, 8.3, 1.69, 5.08, 0x958f82);
+b.box_(Mat::CEMENT, a, centre, water - 0.41, 8.41, 1.12, 5.19, 0x595951);
 for s in [-1., 1.] {
-b.box_("steel", a, centre + s * 2.42, top - 0.094, 1.04, 0.21, 1.62, 0x5c5b55);
+b.box_(Mat::STEEL, a, centre + s * 2.42, top - 0.094, 1.04, 0.21, 1.62, 0x5c5b55);
 }
 }
 if i == bays {
@@ -119,13 +119,13 @@ let len = (step / n).abs() + 0.12;
 let y0 = depth(j / n);
 let y1 = depth((j + 1.) / n);
 let y = (y0 + y1) * 0.5;
-b.box_("cement", d, x, -1.27, 10.95, 0.58, len, 0xcac6b8);
-b.box_("cement", d, x, -(y + 1.38) * 0.5, 6.86, y - 1.38, len, 0xb8b6aa);
+b.box_(Mat::CEMENT, d, x, -1.27, 10.95, 0.58, len, 0xcac6b8);
+b.box_(Mat::CEMENT, d, x, -(y + 1.38) * 0.5, 6.86, y - 1.38, len, 0xb8b6aa);
 let angle = js::atan((y0 - y1) * n / step);
-b.box_r("cement", d, x, -y + 0.03, 7.05, 0.38, js::hypot(&[len, y0 - y1]), 0xa9a699, 0., angle, 0.);
+b.box_r(Mat::CEMENT, d, x, -y + 0.03, 7.05, 0.38, js::hypot(&[len, y0 - y1]), 0xa9a699, 0., angle, 0.);
 for s in [-1., 1.] {
-b.box_("cement", d, x + s * 5.26, -0.84, 0.44, 0.74, len, 0xb4b1a3);
-b.box_r("cement", d, x + s * 4.18, -1.63, 1.83, 0.33, len, 0xbab7ac, 0., 0., s * 0.26);
+b.box_(Mat::CEMENT, d, x + s * 5.26, -0.84, 0.44, 0.74, len, 0xb4b1a3);
+b.box_r(Mat::CEMENT, d, x + s * 4.18, -1.63, 1.83, 0.33, len, 0xbab7ac, 0., 0., s * 0.26);
 }
 }
 }
@@ -177,11 +177,11 @@ return st.stop.code == "K129" && offset >= 310. && offset <= 440.;
 // Tie the slabs together across the full width of any passing loops.
 let width = |d: f64| gap_at(c, d) + 5.76 - 2. * js::min(0., siding_at(c, d));
 let centre = |d: f64| gap_at(c, d) / 2.;
-b.sweep_with("cement", start, end, &[P(-0.5, -1.56), P(-0.5, -1.19), P(0.5, -1.19), P(0.5, -1.56), P(-0.5, -1.56)], 0xbfbeb6, 2., 3., Sweep { shift: Some(&centre), stretch: Some(&width), ..Sweep::default() });
+b.sweep_with(Mat::CEMENT, start, end, &[P(-0.5, -1.56), P(-0.5, -1.19), P(0.5, -1.19), P(0.5, -1.56), P(-0.5, -1.56)], 0xbfbeb6, 2., 3., Sweep { shift: Some(&centre), stretch: Some(&width), ..Sweep::default() });
 for side in [-1., 1.] {
 let edge = |d: f64| centre(d) + side * (width(d) / 2. - 0.23);
-b.sweep_with("cement", start, end, &[P(-0.18, -1.32), P(-0.18, -0.42), P(0.18, -0.42), P(0.18, -1.32)], 0xaca99f, 2., 3., Sweep { shift: Some(&edge), ..Sweep::default() });
-b.sweep_with("steel", start, end, &[P(-0.21, -0.56), P(-0.21, -0.46), P(0.21, -0.46), P(0.21, -0.56)], 0x8b9292, 1., 3., Sweep { shift: Some(&edge), ..Sweep::default() });
+b.sweep_with(Mat::CEMENT, start, end, &[P(-0.18, -1.32), P(-0.18, -0.42), P(0.18, -0.42), P(0.18, -1.32)], 0xaca99f, 2., 3., Sweep { shift: Some(&edge), ..Sweep::default() });
+b.sweep_with(Mat::STEEL, start, end, &[P(-0.21, -0.56), P(-0.21, -0.46), P(0.21, -0.46), P(0.21, -0.56)], 0x8b9292, 1., 3., Sweep { shift: Some(&edge), ..Sweep::default() });
 }
 for d in [start, end] {
 if d == a || d == z {
@@ -189,11 +189,11 @@ rail_abutment(b, d, centre(d), width(d), true);
 }
 }
 let mut i = js::max(1., ((start - 12. - a) / span).ceil());
-while a + i * span < end + 12. {
+'spans: while a + i * span < end + 12. {
 'next: {
 let s = a + i * span;
 if s >= z - 0.01 {
-break;
+break 'spans;
 }
 let w = width(s);
 let count = js::max(1., js::round(w / 8.));
@@ -207,16 +207,16 @@ let half = width(d) / 2. - 0.29;
 let left = js::min(-half, posts[0] - 1.92);
 let right = js::max(half, posts[posts.len() - 1] + 1.92);
 let estimate = js::max(4.1, b.frame(d).y - c.surface_level(d) + 1.5);
-b.box_("cement", d, x + (left + right) * 0.5, -2.1, right - left, 0.94, 2.14, 0xbcb7a9);
+b.box_(Mat::CEMENT, d, x + (left + right) * 0.5, -2.1, right - left, 0.94, 2.14, 0xbcb7a9);
 for offset in posts.iter().copied() {
 let at = x + offset;
 let h = js::max(0.5, -2.56 - rail_foot(c, d, at, -2.56 - estimate, 2.25, 1.84));
-b.box_("column", d, at, -2.56 - h / 2., 2.25, h, 1.84, 0x9f9c91);
-b.box_("cement", d, at, -2.76, 3.72, 0.49, 1.94, 0xb3ae9f);
+b.box_(Mat::COLUMN, d, at, -2.56 - h / 2., 2.25, h, 1.84, 0x9f9c91);
+b.box_(Mat::CEMENT, d, at, -2.76, 3.72, 0.49, 1.94, 0xb3ae9f);
 }
 for at in bearings.iter().copied() {
 for side in [-1., 1.] {
-b.box_("steel", d, x + at + side * 1.19, -1.58, 0.74, 0.18, 0.95, 0x565958);
+b.box_(Mat::STEEL, d, x + at + side * 1.19, -1.58, 0.74, 0.18, 0.95, 0x565958);
 }
 }
 }

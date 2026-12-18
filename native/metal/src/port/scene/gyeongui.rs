@@ -96,8 +96,8 @@ let yaw = -0.322;
 let s = js::sin(yaw);
 let c = js::cos(yaw);
 let rng = random(623829586.);
-let block = |material: &str, x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, color: Color| b.block(material, -16267. - x * c + z * s, 23.45 + y, -25932. + x * s + z * c, w, h, l, color, yaw);
-block("cement", 43., -6.5, 0., 23., 13., 192., Color::of(0x837f77));
+let block = |material: Mat, x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, color: Color| b.block(material, -16267. - x * c + z * s, 23.45 + y, -25932. + x * s + z * c, w, h, l, color, yaw);
+block(Mat::CEMENT, 43., -6.5, 0., 23., 13., 192., 0x837f77);
 let paint = [0x3d6882, 0x276873, 0xa04d36, 0x44689c, 0x9c3d2f, 0x8b958f];
 for i in js::range(0., 14.) {
 for j in js::range(0., 2.) {
@@ -110,17 +110,17 @@ let layers = 1. + (rng.next() * 2.35).floor();
 for k in js::range(0., layers) {
 let y = 1.3 + k * 2.6;
 let colour = Color::of(paint[(rng.next() * paint.len() as f64).floor() as usize]);
-block("paint", x, y, z, 2.44, 2.59, 12.1, colour);
+block(Mat::PAINT, x, y, z, 2.44, 2.59, 12.1, colour);
 for end in [-1., 1.] {
-block("steel", x - 1.23, y, z + end * 5.97, 0.083, 2.6, 0.14, Color::of(0x414749));
-block("base", x - 1.23, y + end * 1.235, z, 0.069, 0.12, 12., Color::of(0x454b4c));
+block(Mat::STEEL, x - 1.23, y, z + end * 5.97, 0.083, 2.6, 0.14, 0x414749);
+block(Mat::BASE, x - 1.23, y + end * 1.235, z, 0.069, 0.12, 12., 0x454b4c);
 }
 let rib = tint(colour, 0.71);
 for r in js::range_to(-8., 8.) {
-block("paint", x - 1.23, y, z + r * 0.65, 0.047, 2.35, 0.14, rib);
+block(Mat::PAINT, x - 1.23, y, z + r * 0.65, 0.047, 2.35, 0.14, rib);
 }
-block("base", x - 1.26, y + 0.64, z - 4.88, 0.025, 0.48, 1.44, Color::of(0xd9ddd7));
-block("base", x - 1.26, y + 0.64, z + 5.04, 0.025, 0.21, 0.53, Color::of(0xe5b755));
+block(Mat::BASE, x - 1.26, y + 0.64, z - 4.88, 0.025, 0.48, 1.44, 0xd9ddd7);
+block(Mat::BASE, x - 1.26, y + 0.64, z + 5.04, 0.025, 0.21, 0.53, 0xe5b755);
 }
 }
 }
@@ -129,35 +129,35 @@ block("base", x - 1.26, y + 0.64, z + 5.04, 0.025, 0.21, 0.53, Color::of(0xe5b75
 fn cutting(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, margin: &Margin) {
 let x = |d: f64| axis(d) + side * 5.65;
 let face = [P3(0., -0.52, 0.43), P3(0., 0.27, 0.62), P3(0.17 * side, 1.8, 0.86), P(0.46 * side, 5.64), P3(0.46 * side, 5.91, 0.69), P3(1.5 * side, 5.91, 0.8), P3(3.3 * side, -12., 0.54)];
-b.sweep_with("cement", a, z, &face, 0xc0beb0, 3.1, 1.6, Sweep { shift: Some(&x), lum: Some(&|d, _x, y| 0.94 + 0.05 * js::cos(d * 0.69) - 0.11 * js::max(0., js::sin(d * 1.36)) * js::exp(-js::max(0., 5.91 - y) * 0.51)), ..Sweep::default() });
-b.sweep_with("cement", a, z, &[P3(0.32 * side, 5.79, 0.5), P(0.32 * side, 6.), P(0.95 * side, 6.), P(0.95 * side, 5.79)], 0xb6b6ac, 1., 2., Sweep { shift: Some(&x), ..Sweep::default() });
+b.sweep_with(Mat::CEMENT, a, z, &face, 0xc0beb0, 3.1, 1.6, Sweep { shift: Some(&x), lum: Some(&|d, _x, y| 0.94 + 0.05 * js::cos(d * 0.69) - 0.11 * js::max(0., js::sin(d * 1.36)) * js::exp(-js::max(0., 5.91 - y) * 0.51)), ..Sweep::default() });
+b.sweep_with(Mat::CEMENT, a, z, &[P3(0.32 * side, 5.79, 0.5), P(0.32 * side, 6.), P(0.95 * side, 6.), P(0.95 * side, 5.79)], 0xb6b6ac, 1., 2., Sweep { shift: Some(&x), ..Sweep::default() });
 // A longitudinal drain at the foot of the wall and a weep course
 // break up the tall faces without placing foliage in the clearance.
-b.sweep_with("cement", a, z, &[P(-0.45 * side, -0.72), P3(-0.45 * side, -0.4, 0.88), P(-0.34 * side, -0.4), P3(-0.31 * side, -0.55, 0.28), P3(0., -0.55, 0.28)], 0x858274, 1., 2., Sweep { shift: Some(&x), ..Sweep::default() });
+b.sweep_with(Mat::CEMENT, a, z, &[P(-0.45 * side, -0.72), P3(-0.45 * side, -0.4, 0.88), P(-0.34 * side, -0.4), P3(-0.31 * side, -0.55, 0.28), P3(0., -0.55, 0.28)], 0x858274, 1., 2., Sweep { shift: Some(&x), ..Sweep::default() });
 for d in js::upto((a / 4.).ceil() * 4., z, 4.) {
-b.box_("base", d, x(d) + side * 0.015, 0.56, 0.067, 0.115, 0.14, 0x514f49);
+b.box_(Mat::BASE, d, x(d) + side * 0.015, 0.56, 0.067, 0.115, 0.14, 0x514f49);
 }
 for y in [6.44, 6.95] {
-b.sweep_with("steel", a, z, &[P(0.57 * side, y), P(0.57 * side, y + 0.038)], 0x747b74, 1., 2., Sweep { shift: Some(&x), ..Sweep::default() });
+b.sweep_with(Mat::STEEL, a, z, &[P(0.57 * side, y), P(0.57 * side, y + 0.038)], 0x747b74, 1., 2., Sweep { shift: Some(&x), ..Sweep::default() });
 }
 for d in js::upto((a / 3.).ceil() * 3., z, 3.) {
-b.box_("steel", d, x(d) + side * 0.57, 6.47, 0.061, 1.06, 0.052, 0x727877);
+b.box_(Mat::STEEL, d, x(d) + side * 0.57, 6.47, 0.061, 1.06, 0.052, 0x727877);
 if d % 6. == 0. {
-b.box_r("base", d, x(d) + side * 0.22, 2.7, 0.046, 6.15, 0.04, 0x65645c, 0., 0., -side * 0.075);
+b.box_r(Mat::BASE, d, x(d) + side * 0.22, 2.7, 0.046, 6.15, 0.04, 0x65645c, 0., 0., -side * 0.075);
 }
 }
 // OSM footbridge 1424788311. Only one bank owns the cross span.
 let d = margin.start + margin.length * 0.503;
 if side > 0. && d >= a && d < z {
 let centre = 2.2;
-b.box_("cement", d, centre, 7.57, 19., 0.58, 3.72, 0xa6a59c);
+b.box_(Mat::CEMENT, d, centre, 7.57, 19., 0.58, 3.72, 0xa6a59c);
 for s in [-1., 1.] {
-b.box_("steel", d + s * 1.81, centre, 7.67, 19., 0.45, 0.17, 0x53786d);
-b.box_("steel", d + s * 1.81, centre, 8.99, 19., 0.08, 0.08, 0x4e655d);
+b.box_(Mat::STEEL, d + s * 1.81, centre, 7.67, 19., 0.45, 0.17, 0x53786d);
+b.box_(Mat::STEEL, d + s * 1.81, centre, 8.99, 19., 0.08, 0.08, 0x4e655d);
 for i in js::range_to(-9., 9.) {
-b.box_("steel", d + s * 1.81, centre + i, 8.41, 0.05, 1.16, 0.05, 0x54625e);
+b.box_(Mat::STEEL, d + s * 1.81, centre + i, 8.41, 0.05, 1.16, 0.05, 0x54625e);
 }
-b.box_("cement", d, centre + s * 8.4, 6.56, 1.3, 1.5, 3.56, 0x989489);
+b.box_(Mat::CEMENT, d, centre + s * 8.4, 6.56, 1.3, 1.5, 3.56, 0x989489);
 }
 }
 }
@@ -169,16 +169,16 @@ let cut = margin.kind == "cut";
 let span = if cut { 5.7 } else { if margin.kind == "parallel" { 10. } else { 14.6 } };
 let profile = [P3(1.72, -0.31, 0.61), P(2.68, -0.42), P3(3.9, -0.51, 0.87), P3(span, -0.75, 0.68), P3(span + 5., -13., 0.36)].map(|[x, y, k]| [x * side, y, k]);
 let profile = if margin.kind == "parallel" { &profile[..4] } else { &profile[..] };
-b.sweep_with("stone", a, z, profile, if cut { 0x988c7d } else { 0x867969 }, 2.1, 2.5, Sweep { shift: Some(axis), height: Some(&bank_foot(b, axis, None, 13.)), ..Sweep::default() });
+b.sweep_with(Mat::STONE, a, z, profile, if cut { 0x988c7d } else { 0x867969 }, 2.1, 2.5, Sweep { shift: Some(axis), height: Some(&bank_foot(b, axis, None, 13.)), ..Sweep::default() });
 if margin.kind == "parallel" {
 let stretch = |d: f64| js::max(3., outer_rail(&b.course, d, side) + 5. - axis(d).abs() - span);
 let shoulder = |d: f64| axis(d) + side * span;
-b.sweep_with("stone", a, z, &[P3(0., -0.75, 0.68), P3(side * 0.46, -0.88, 0.57), P3(side, -3.2, 0.48), P3(side * 1.25, -13., 0.36)], 0x867969, 2.1, 2.5, Sweep { shift: Some(&shoulder), stretch: Some(&stretch), height: Some(&bank_foot(b, &shoulder, Some(&stretch), 13.)), ..Sweep::default() });
+b.sweep_with(Mat::STONE, a, z, &[P3(0., -0.75, 0.68), P3(side * 0.46, -0.88, 0.57), P3(side, -3.2, 0.48), P3(side * 1.25, -13., 0.36)], 0x867969, 2.1, 2.5, Sweep { shift: Some(&shoulder), stretch: Some(&stretch), height: Some(&bank_foot(b, &shoulder, Some(&stretch), 13.)), ..Sweep::default() });
 }
 let q = side * 2.74;
-b.sweep_with("cement", a, z, &[P(q - 0.21, -0.44), P(q - 0.21, -0.25), P(q + 0.21, -0.25), P(q + 0.21, -0.44)], 0xa8a69c, 1., 2., Sweep { shift: Some(axis), ..Sweep::default() });
+b.sweep_with(Mat::CEMENT, a, z, &[P(q - 0.21, -0.44), P(q - 0.21, -0.25), P(q + 0.21, -0.25), P(q + 0.21, -0.44)], 0xa8a69c, 1., 2., Sweep { shift: Some(axis), ..Sweep::default() });
 for d in js::upto((a / 1.54).ceil() * 1.54, z, 1.54) {
-b.box_("base", d, axis(d) + q, -0.247, 0.42, 0.017, 0.022, 0x5c5b52);
+b.box_(Mat::BASE, d, axis(d) + q, -0.247, 0.42, 0.017, 0.022, 0x5c5b52);
 }
 if cut {
 cutting(b, a, z, side, axis, margin);

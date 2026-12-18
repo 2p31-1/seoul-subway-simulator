@@ -40,21 +40,21 @@ let steel = 0xa9aaa5;
 let n = ((z - a) / 2.15).ceil();
 let pitch = (z - a) / n;
 for h in [0.28, 0.69, 1.14] {
-b.sweep("steel", a, z, &[P(x - 0.024, f + h - 0.019), P(x - 0.024, f + h + 0.014), P(x, f + h + 0.025), P(x + 0.024, f + h + 0.014), P(x + 0.024, f + h - 0.019)], steel, 1., 1.8);
+b.sweep(Mat::STEEL, a, z, &[P(x - 0.024, f + h - 0.019), P(x - 0.024, f + h + 0.014), P(x, f + h + 0.025), P(x + 0.024, f + h + 0.014), P(x + 0.024, f + h - 0.019)], steel, 1., 1.8);
 }
 for i in js::range(0., n) {
 let d = a + i * pitch;
 for j in js::range(1., 12.) {
-b.box_("steel", d + j * pitch / 12., x, f + 0.485, 0.017, 0.406, 0.017, steel);
+b.box_(Mat::STEEL, d + j * pitch / 12., x, f + 0.485, 0.017, 0.406, 0.017, steel);
 }
 if i == 0. {
 continue;
 }
-b.box_("steel", d, x, f + 0.034, 0.15, 0.035, 0.15, 0x858781);
-b.pole("steel", d, x, f + 0.58, 0.029, 1.15, steel);
-b.pole("rubber", d, x, f + 0.909, 0.043, 0.392, 0x212126);
+b.box_(Mat::STEEL, d, x, f + 0.034, 0.15, 0.035, 0.15, 0x858781);
+b.pole(Mat::STEEL, d, x, f + 0.58, 0.029, 1.15, steel);
+b.pole(Mat::RUBBER, d, x, f + 0.909, 0.043, 0.392, 0x212126);
 for h in [0.81, 0.97] {
-b.box_r("paint", d, x, f + h, 0.092, 0.074, 0.093, 0xf3c332, 0., 0.47, 0.);
+b.box_r(Mat::PAINT, d, x, f + h, 0.092, 0.074, 0.093, 0xf3c332, 0., 0.47, 0.);
 }
 }
 }
@@ -186,17 +186,17 @@ break 'next;
 // Fill only the space between standard sleepers. The main roads
 // already own the pads, crushed stone and both outer tie ends.
 let mid = near + js::sign(centre - near) * (1.235 + width * 0.5);
-b.box_("sleeper", d, mid, -0.251, width, 0.18, 0.26, 0x887f73);
+b.box_(Mat::SLEEPER, d, mid, -0.251, width, 0.18, 0.26, 0x887f73);
 for x in [centre - g, centre + g] {
 if (x - mid).abs() < width / 2. - 0.085 {
-b.box_("rubber", d, x, -0.155, 0.169, 0.012, 0.193, 0x382e26);
+b.box_(Mat::RUBBER, d, x, -0.155, 0.169, 0.012, 0.193, 0x382e26);
 }
 }
 }
 j += 1.;
 }
 for h in [4.6, 5.58] {
-b.sweep_with("steel", lo, hi, &[P(-0.007, h - 0.007), P(0., h + 0.007), P(0.007, h - 0.007)], 0x574b42, 1., 1., Sweep { shift: Some(&link), ..Sweep::default() });
+b.sweep_with(Mat::STEEL, lo, hi, &[P(-0.007, h - 0.007), P(0., h + 0.007), P(0.007, h - 0.007)], 0x574b42, 1., 1., Sweep { shift: Some(&link), ..Sweep::default() });
 }
 }
 }
@@ -208,6 +208,6 @@ pub fn gyeongin_bed(b: &Batch, a: f64, z: f64, lo: Axis, hi: Axis) {
 let start = |d: f64| lo(d) - 2.62;
 let width = |d: f64| hi(d) - lo(d) + 5.24;
 let span = width((a + z) / 2.);
-b.sweep_with(&ballast(&b.kit), a, z, &[P3(0., -1.52, 0.46), P3(0., -0.57, 0.78), P3(span, -0.57, 0.78), P3(span, -1.52, 0.46)], 0xe1dad0, 1.45, 1.65, Sweep { shift: Some(&start), stretch: Some(&|d| width(d) / span), ..Sweep::default() });
+b.sweep_with(ballast(&b.kit), a, z, &[P3(0., -1.52, 0.46), P3(0., -0.57, 0.78), P3(span, -0.57, 0.78), P3(span, -1.52, 0.46)], 0xe1dad0, 1.45, 1.65, Sweep { shift: Some(&start), stretch: Some(&|d| width(d) / span), ..Sweep::default() });
 }
 

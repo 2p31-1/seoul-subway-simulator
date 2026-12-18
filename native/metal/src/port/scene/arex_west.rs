@@ -36,9 +36,9 @@ fn section(c: &Course) -> Option<Section> {
 // tracks. OSM ways 786503037/8/41–44, 330317137/180. Offsets are relative
 // to the nearest through rail centre, measured outwards.
 type Row = &'static [[f64; 2]];
-const SOUTH: Row = &[[2896., 10.3], [2932., 12.], [2967., 12.8], [3037., 12.1], [3077., 11.3], [3119., 10.], [3163., 8.5], [3176., 8.5], [3210., 7.1], [3247., 5.5], [3295., 4.], [3345., 1.], [3372., 0.]];
+static SOUTH: Row = &[[2896., 10.3], [2932., 12.], [2967., 12.8], [3037., 12.1], [3077., 11.3], [3119., 10.], [3163., 8.5], [3176., 8.5], [3210., 7.1], [3247., 5.5], [3295., 4.], [3345., 1.], [3372., 0.]];
 
-const NORTH: Row = &[[2849., 14.], [2876., 11.5], [2910., 10.3], [2991., 10.4], [3035., 10.6], [3078., 10.1], [3119., 9.2], [3176., 7.9], [3210., 6.9], [3247., 4.6], [3295., 1.4], [3345., 0.5], [3371., 0.]];
+static NORTH: Row = &[[2849., 14.], [2876., 11.5], [2910., 10.3], [2991., 10.4], [3035., 10.6], [3078., 10.1], [3119., 9.2], [3176., 7.9], [3210., 6.9], [3247., 4.6], [3295., 1.4], [3345., 0.5], [3371., 0.]];
 
 fn offset(row: Row, t: f64) -> f64 {
 if t <= row[0][0] {
@@ -86,21 +86,21 @@ let x = |d: f64| axis(c, d, s.metres(d), row);
 if from >= a && from < z {
 let q = x(from);
 let back = from - c.dir * 3.;
-b.box_("rubber", back, q, 2.75, 5.38, 7., 0.16, 0x111518);
+b.box_(Mat::RUBBER, back, q, 2.75, 5.38, 7., 0.16, 0x111518);
 for sign in [-1., 1.] {
-b.box_("cement", from - c.dir * 1.5, q + sign * 2.81, 2.54, 0.54, 7.6, 3.4, 0xb1b2ad);
-b.box_("paint", from + c.dir * 0.24, q + sign * 2.8, 2.2, 0.37, 0.47, 0.1, 0xe4c444);
+b.box_(Mat::CEMENT, from - c.dir * 1.5, q + sign * 2.81, 2.54, 0.54, 7.6, 3.4, 0xb1b2ad);
+b.box_(Mat::PAINT, from + c.dir * 0.24, q + sign * 2.8, 2.2, 0.37, 0.47, 0.1, 0xe4c444);
 }
-b.box_("cement", from - c.dir * 1.5, q, 6.45, 6.16, 0.74, 3.4, 0xbebeb4);
-b.box_("base", from - c.dir * 1.5, q, -0.29, 5.36, 0.48, 3.4, 0x4c4844);
+b.box_(Mat::CEMENT, from - c.dir * 1.5, q, 6.45, 6.16, 0.74, 3.4, 0xbebeb4);
+b.box_(Mat::BASE, from - c.dir * 1.5, q, -0.29, 5.36, 0.48, 3.4, 0x4c4844);
 }
 // Sink the shoulder under the adjoining ballast at the switch. Existing
 // sleepers and clips serve both alignments in the last part of the merge.
-b.sweep_with("stone", start, end, &[P(-1.83, -0.46), P(-1.32, -0.28), P(1.32, -0.28), P(1.83, -0.46)], 0x9d9588, 1.7, 2., Sweep { shift: Some(&x), ..Sweep::default() });
+b.sweep_with(Mat::STONE, start, end, &[P(-1.83, -0.46), P(-1.32, -0.28), P(1.32, -0.28), P(1.83, -0.46)], 0x9d9588, 1.7, 2., Sweep { shift: Some(&x), ..Sweep::default() });
 let g = rail_centre(c.line.train.gauge);
 for q in [-g, g] {
-b.sweep_with("steel", start, end, &[P(q - 0.058, -0.15), P(q - 0.032, -0.02), P(q + 0.032, -0.02), P(q + 0.058, -0.15)], 0x795542, 1., 1.8, Sweep { shift: Some(&x), banked: true, ..Sweep::default() });
-b.sweep_with("chrome", start, end, &[P(q - 0.0335, -0.013), P(q - 0.032, 0.), P(q + 0.032, 0.), P(q + 0.0335, -0.013)], 0xc9cdce, 1., 1.8, Sweep { shift: Some(&x), banked: true, ..Sweep::default() });
+b.sweep_with(Mat::STEEL, start, end, &[P(q - 0.058, -0.15), P(q - 0.032, -0.02), P(q + 0.032, -0.02), P(q + 0.058, -0.15)], 0x795542, 1., 1.8, Sweep { shift: Some(&x), banked: true, ..Sweep::default() });
+b.sweep_with(Mat::CHROME, start, end, &[P(q - 0.0335, -0.013), P(q - 0.032, 0.), P(q + 0.032, 0.), P(q + 0.0335, -0.013)], 0xc9cdce, 1., 1.8, Sweep { shift: Some(&x), banked: true, ..Sweep::default() });
 }
 for d in js::upto((start / 0.625).ceil() * 0.625, end, 0.625) {
 let dist = offset(row, s.metres(d));
@@ -109,7 +109,7 @@ continue;
 }
 let width = js::min(2.47, dist);
 let side = if std::ptr::eq(row, SOUTH) { -c.dir } else { c.dir };
-b.box_r("sleeper", d, x(d) + side * (2.47 - width) * 0.5, -0.214, width, 0.12, 0.241, 0x908e86, 0., 0., b.frame(d).roll * c.layout_sign(d));
+b.box_r(Mat::SLEEPER, d, x(d) + side * (2.47 - width) * 0.5, -0.214, width, 0.12, 0.241, 0x908e86, 0., 0., b.frame(d).roll * c.layout_sign(d));
 }
 aerial(b, start, end, &x);
 }
@@ -118,7 +118,7 @@ aerial(b, start, end, &x);
 // OSM bridge ways 1078962699/703, 484938587/561/538/518/499, 484898234.
 // The two Susaek spans end on opposite sides of the short formation
 // shared with the connectors (1011917964, 1011917965).
-const DECKS: Row = &[[2051., 2093.], [2202., 2226.], [2268., 2575.], [2732., 3110.], [3137., 3390.], [3487., 3678.], [3879., 4060.], [4210., 4397.]];
+static DECKS: Row = &[[2051., 2093.], [2202., 2226.], [2268., 2575.], [2732., 3110.], [3137., 3390.], [3487., 3678.], [3879., 4060.], [4210., 4397.]];
 
 fn deck_at(t: f64) -> Option<[f64; 2]> {
 DECKS.iter().copied().find(|[u, v]| t >= *u && t < *v)
@@ -164,11 +164,11 @@ if start >= end {
 continue;
 }
 let width = |d: f64| js::max(0., offset(row, s.metres(d)) * 0.5 - 1.54);
-b.sweep_with("stone", start, end, &[P(-1., -0.352), P(-0.84, -0.315), P(0.84, -0.315), P(1., -0.352)], 0x958c7e, 1.8, 2., Sweep { shift: Some(&|d| origin + side * offset(row, s.metres(d)) * 0.5), stretch: Some(&width), ..Sweep::default() });
+b.sweep_with(Mat::STONE, start, end, &[P(-1., -0.352), P(-0.84, -0.315), P(0.84, -0.315), P(1., -0.352)], 0x958c7e, 1.8, 2., Sweep { shift: Some(&|d| origin + side * offset(row, s.metres(d)) * 0.5), stretch: Some(&width), ..Sweep::default() });
 let line = || origin + side * 2.22;
-b.sweep_with("cement", start, end, &[P(-0.22, -0.37), P(-0.22, -0.2), P(0.22, -0.2), P(0.22, -0.37)], 0xa8a6a0, 1.2, 2., Sweep { shift: Some(&line), ..Sweep::default() });
+b.sweep_with(Mat::CEMENT, start, end, &[P(-0.22, -0.37), P(-0.22, -0.2), P(0.22, -0.2), P(0.22, -0.37)], 0xa8a6a0, 1.2, 2., Sweep { shift: Some(&line), ..Sweep::default() });
 for d in js::upto((start / 2.).ceil() * 2., end, 2.) {
-b.box_("steel", d, line(), -0.19, 0.43, 0.018, 0.046, 0x605f58);
+b.box_(Mat::STEEL, d, line(), -0.19, 0.43, 0.018, 0.046, 0x605f58);
 }
 }
 let n = ((z - a) / 3.).ceil();
@@ -183,27 +183,27 @@ let x = (lo + hi) / 2.;
 // the two ends, leaving an open view across the Susaek yard in between.
 let mouth = js::max(1. - smoothstep(1695., 1940., t), smoothstep(7280., 7530., t));
 let height = js::max(0.76, 6.06 * mouth);
-b.box_("cement", d, x, -0.91, hi - lo + 0.78, 1.09, step + 0.39, 0xa4a399);
+b.box_(Mat::CEMENT, d, x, -0.91, hi - lo + 0.78, 1.09, step + 0.39, 0xa4a399);
 for side in [-1., 1.] {
 let at = if side < 0. { lo } else { hi };
 let delta = edge(d + step / 2., side) - edge(d - step / 2., side);
 let yaw = -js::atan2(delta, step);
 let len = js::hypot(&[delta, step]) + 0.05;
-b.box_r("cement", d, at, (height - 1.34) / 2., 0.28, height + 1.34, len, 0xb8b9b1, yaw, 0., 0.);
+b.box_r(Mat::CEMENT, d, at, (height - 1.34) / 2., 0.28, height + 1.34, len, 0xb8b9b1, yaw, 0., 0.);
 if deck_at(t).is_none() {
 let foot = js::min(-1.52, rail_foot(c, d, at, -10., 0.42 + delta.abs(), len + 0.12));
-b.box_r("cement", d, at, (foot - 1.26) / 2., 0.42, -1.26 - foot, len + 0.12, 0xa4a399, yaw, 0., 0.);
+b.box_r(Mat::CEMENT, d, at, (foot - 1.26) / 2., 0.42, -1.26 - foot, len + 0.12, 0xa4a399, yaw, 0., 0.);
 }
-b.box_r("steel", d, at, height, 0.34, 0.095, len, 0x828b87, yaw, 0., 0.);
+b.box_r(Mat::STEEL, d, at, height, 0.34, 0.095, len, 0x828b87, yaw, 0., 0.);
 if t >= 2770. && t < 3490. {
-b.box_r("base", d, at, 1.68, 0.138, 1.84, len, 0x98a09c, yaw, 0., 0.);
+b.box_r(Mat::BASE, d, at, 1.68, 0.138, 1.84, len, 0x98a09c, yaw, 0., 0.);
 for y in [1.2, 1.65, 2.1, 2.56] {
-b.box_r("steel", d, at, y, 0.179, 0.043, len, 0x767e7d, yaw, 0., 0.);
+b.box_r(Mat::STEEL, d, at, y, 0.179, 0.043, len, 0x767e7d, yaw, 0., 0.);
 }
-b.box_r("steel", d, at, 1.7, 0.21, 2.05, 0.124, 0xc0c5c0, yaw, 0., 0.);
+b.box_r(Mat::STEEL, d, at, 1.7, 0.21, 2.05, 0.124, 0xc0c5c0, yaw, 0., 0.);
 } else {
-b.box_("steel", d, at, height + 0.23, 0.074, 0.5, 0.075, 0x989d9a);
-b.box_r("steel", d, at, height + 0.46, 0.068, 0.063, len, 0x848d8c, yaw, 0., 0.);
+b.box_(Mat::STEEL, d, at, height + 0.23, 0.074, 0.5, 0.075, 0x989d9a);
+b.box_r(Mat::STEEL, d, at, height + 0.46, 0.068, 0.063, len, 0x848d8c, yaw, 0., 0.);
 }
 }
 }
@@ -235,7 +235,7 @@ let right = js::max(edge(d, 1.), x + posts[posts.len() - 1] + 1.48);
 let top = rail_crosshead(b, d, (left + right) / 2., -1.435, right - left, 0.99, 1.61, 0xa2a29c) + 0.09;
 for offset in posts.iter().copied() {
 let foot = js::min(top - 0.52, rail_foot(c, d, x + offset, -11.865, 2.14, 1.6));
-b.box_("column", d, x + offset, (foot + top) / 2., 2.14, top - foot, 1.6, 0x95958c);
+b.box_(Mat::COLUMN, d, x + offset, (foot + top) / 2., 2.14, top - foot, 1.6, 0x95958c);
 }
 });
 true

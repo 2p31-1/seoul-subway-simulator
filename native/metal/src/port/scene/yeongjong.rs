@@ -68,15 +68,15 @@ let mid = gap_at(c, (a + z) / 2.) / 2.;
 let at = |t: f64| span.start + dir * t;
 let x = |q: f64| mid + dir * q;
 let contains = |d: f64| d >= a && d < z;
-let beam = |u: f64, q: f64, y: f64, v: f64, r: f64, h: f64, w: f64, color: u32| b.rod("paint", b.coord(at(u), x(q), y), b.coord(at(v), x(r), h), w / 2., color, w);
+let beam = |u: f64, q: f64, y: f64, v: f64, r: f64, h: f64, w: f64, color: u32| b.rod(Mat::PAINT, b.coord(at(u), x(q), y), b.coord(at(v), x(r), h), w / 2., color, w);
 // Slab and cable troughs on the railway. Running rails, ballast and
 // contact wire are emitted once by way.ts for both tracks.
-b.sweep("base", a, z, &[P(mid - 5.3, -1.56), P(mid - 5.3, -0.375), P(mid + 5.3, -0.375), P(mid + 5.3, -1.56)], 0x65676a, 3., 3.2);
+b.sweep(Mat::BASE, a, z, &[P(mid - 5.3, -1.56), P(mid - 5.3, -0.375), P(mid + 5.3, -0.375), P(mid + 5.3, -1.56)], 0x65676a, 3., 3.2);
 for s in [-1., 1.] {
 let edge = mid + s * 4.78;
-b.sweep("cement", a, z, &[P(edge - 0.42, -0.42), P(edge - 0.42, -0.16), P(edge + 0.42, -0.16), P(edge + 0.42, -0.42)], 0xa19d94, 1., 3.2);
+b.sweep(Mat::CEMENT, a, z, &[P(edge - 0.42, -0.42), P(edge - 0.42, -0.16), P(edge + 0.42, -0.16), P(edge + 0.42, -0.42)], 0xa19d94, 1., 3.2);
 for y in [0.25, 0.56, 0.87] {
-b.sweep("steel", a, z, &[P(edge - 0.04, y), P(edge - 0.04, y + 0.063), P(edge + 0.04, y + 0.063), P(edge + 0.04, y)], ZINC, 1., 3.2);
+b.sweep(Mat::STEEL, a, z, &[P(edge - 0.04, y), P(edge - 0.04, y + 0.063), P(edge + 0.04, y + 0.063), P(edge + 0.04, y)], ZINC, 1., 3.2);
 }
 }
 supports(a, z, |d, _| {
@@ -84,7 +84,7 @@ let t = (d - span.start) * dir;
 if t > 3620. {
 return support(b, d, &[0., 2. * mid], mid - 4.91, mid + 4.91);
 }
-b.box_("paint", d, mid, 6.96, 10.65, 0.73, 0.34, FLANGE);
+b.box_(Mat::PAINT, d, mid, 6.96, 10.65, 0.73, 0.34, FLANGE);
 for s in [-1., 1.] {
 suspension(b, d, mid + s * mid, s, 6.61, None);
 }
@@ -108,7 +108,7 @@ let next = t + pitch;
 let centre = at(t + pitch / 2.);
 let surface = roads(t);
 let far = roads(next);
-let panel = |material: &str, q: f64, r: f64, h: f64, y: f64, w: f64, depth: f64, color: u32, size: f64| {
+let panel = |material: Mat, q: f64, r: f64, h: f64, y: f64, w: f64, depth: f64, color: u32, size: f64| {
 let mut u = b.coord(d, x(q), h);
 let v = b.coord(at(next), x(r), y);
 let mut axis = *v.clone().sub(u);
@@ -123,13 +123,13 @@ b.add(&panel_shape, material, &m, color);
 // Six upper lanes on a closed box with a median and two shoulders.
 let q = surface.upper;
 let r = far.upper;
-panel("paint", q, r, 8.28, 8.28, 32.8, 2., BLUE, 1.);
-panel("base", q, r, 9.33, 9.33, 32.5, 0.12, 0x555659, 1.);
-panel("cement", q, r, 9.77, 9.77, 0.57, 0.77, 0xafafab, 1.);
+panel(Mat::PAINT, q, r, 8.28, 8.28, 32.8, 2., BLUE, 1.);
+panel(Mat::BASE, q, r, 9.33, 9.33, 32.5, 0.12, 0x555659, 1.);
+panel(Mat::CEMENT, q, r, 9.77, 9.77, 0.57, 0.77, 0xafafab, 1.);
 for s in [-1., 1.] {
-panel("cement", q + s * 16., r + s * 16., 9.81, 9.81, 0.48, 0.98, 0xb5b6b5, 1.);
+panel(Mat::CEMENT, q + s * 16., r + s * 16., 9.81, 9.81, 0.48, 0.98, 0xb5b6b5, 1.);
 for lane in [5.1, 8.75] {
-panel("paint", q + s * lane, r + s * lane, 9.405, 9.405, 0.15, 0.022, IVORY, 0.46);
+panel(Mat::PAINT, q + s * lane, r + s * lane, 9.405, 9.405, 0.15, 0.022, IVORY, 0.46);
 }
 // Lower two-lane carriageway, inner yellow line, white lane
 // markings and open guard rails. Video: k4VWtfxGfUM, 01:03–02:48.
@@ -137,52 +137,52 @@ let l = if s < 0. { surface.south } else { surface.north };
 let k = if s < 0. { far.south } else { far.north };
 let y = if s < 0. { 0. } else { surface.rise };
 let h = if s < 0. { 0. } else { far.rise };
-panel("paint", l, k, y - 0.93, h - 0.93, 10.3, 1.39, FLANGE, 1.);
-panel("base", l, k, y - 0.14, h - 0.14, 10.23, 0.2, 0x555658, 1.);
-panel("paint", l, k, y - 0.026, h - 0.026, 0.15, 0.024, IVORY, 0.46);
+panel(Mat::PAINT, l, k, y - 0.93, h - 0.93, 10.3, 1.39, FLANGE, 1.);
+panel(Mat::BASE, l, k, y - 0.14, h - 0.14, 10.23, 0.2, 0x555658, 1.);
+panel(Mat::PAINT, l, k, y - 0.026, h - 0.026, 0.15, 0.024, IVORY, 0.46);
 for side in [-1., 1.] {
 let curb = side * s;
 let border = curb * 4.15;
-panel("paint", l + border, k + border, y - 0.026, h - 0.026, 0.14, 0.023, if side < 0. { 0xe9ac37 } else { IVORY }, 1.);
+panel(Mat::PAINT, l + border, k + border, y - 0.026, h - 0.026, 0.14, 0.023, if side < 0. { 0xe9ac37 } else { IVORY }, 1.);
 for level in [0.39, 0.83] {
-panel("steel", l + curb * 4.82, k + curb * 4.82, y + level, h + level, 0.17, 0.13, ZINC, 1.);
+panel(Mat::STEEL, l + curb * 4.82, k + curb * 4.82, y + level, h + level, 0.17, 0.13, ZINC, 1.);
 }
 for f in [0., 0.333, 0.667] {
-b.box_("steel", at(t + pitch * f), x(l + (k - l) * f + curb * 4.82), y + (h - y) * f + 0.42, 0.12, 1.03, 0.12, ZINC);
+b.box_(Mat::STEEL, at(t + pitch * f), x(l + (k - l) * f + curb * 4.82), y + (h - y) * f + 0.42, 0.12, 1.03, 0.12, ZINC);
 if side == 1. {
-b.box_("steel", at(t + pitch * f), x(s * 4.78), 0.37, 0.068, 1.08, 0.078, ZINC);
+b.box_(Mat::STEEL, at(t + pitch * f), x(s * 4.78), 0.37, 0.068, 1.08, 0.078, ZINC);
 }
 }
 }
 if i % 3. == 0. {
 let pole = x(q + s * 15.97);
-b.pole("steel", d, pole, 13.6, 0.094, 8.25, ZINC);
+b.pole(Mat::STEEL, d, pole, 13.6, 0.094, 8.25, ZINC);
 beam(t, q + s * 15.97, 17.66, t, q + s * 13.44, 18.07, 0.11, ZINC);
-b.box_("lamp", d, x(q + s * 13.48), 18.02, 1.07, 0.13, 0.34, 0xe9c888);
+b.box_(Mat::LAMP, d, x(q + s * 13.48), 18.02, 1.07, 0.13, 0.34, 0xe9c888);
 }
 if t < 3620. {
-panel("paint", s * 5.42, s * 5.42, 6.96, 6.96, 0.55, 0.69, FLANGE, 1.);
-b.box_("paint", d, x(s * 5.4), 3.03, 0.49, 8.66, 0.55, BLUE);
-b.box_("paint", d, x(s * 5.4), 6.43, 0.81, 0.51, 0.93, FLANGE);
-b.box_("base", centre, x(s * 4.16), 7.19, 0.33, 0.17, 1.84, 0x434a4f);
-b.box_("lamp", centre, x(s * 4.16), 7.09, 0.28, 0.055, 1.72, 0xf1c580);
+panel(Mat::PAINT, s * 5.42, s * 5.42, 6.96, 6.96, 0.55, 0.69, FLANGE, 1.);
+b.box_(Mat::PAINT, d, x(s * 5.4), 3.03, 0.49, 8.66, 0.55, BLUE);
+b.box_(Mat::PAINT, d, x(s * 5.4), 6.43, 0.81, 0.51, 0.93, FLANGE);
+b.box_(Mat::BASE, centre, x(s * 4.16), 7.19, 0.33, 0.17, 1.84, 0x434a4f);
+b.box_(Mat::LAMP, centre, x(s * 4.16), 7.09, 0.28, 0.055, 1.72, 0xf1c580);
 }
 if frame {
 let edge = s * 16.9;
-panel("paint", edge, edge, -1.22, -1.22, 1.03, 1.97, BLUE, 1.);
-panel("paint", edge, edge, 8.27, 8.27, 1.13, 2.31, BLUE, 1.);
-b.box_("paint", d, x(edge), 3.59, 0.59, 9.59, 0.56, BLUE);
+panel(Mat::PAINT, edge, edge, -1.22, -1.22, 1.03, 1.97, BLUE, 1.);
+panel(Mat::PAINT, edge, edge, 8.27, 8.27, 1.13, 2.31, BLUE, 1.);
+b.box_(Mat::PAINT, d, x(edge), 3.59, 0.59, 9.59, 0.56, BLUE);
 beam(t, edge, if i % 2. != 0. { 7.78 } else { -0.87 }, next, edge, if i % 2. != 0. { -0.87 } else { 7.78 }, 0.75, BLUE);
 for v in [-0.7, 7.3] {
-b.box_("paint", d, x(edge), v, 1.02, 1.58, 1.66, FLANGE);
+b.box_(Mat::PAINT, d, x(edge), v, 1.02, 1.58, 1.66, FLANGE);
 }
 }
 }
 if t < 3620. {
-b.box_("paint", d, mid, 7.11, 32.84, 0.36, 0.57, FLANGE);
+b.box_(Mat::PAINT, d, mid, 7.11, 32.84, 0.36, 0.57, FLANGE);
 }
 if frame {
-b.box_("paint", d, mid, -1.99, 34.65, 1.32, 0.86, FLANGE);
+b.box_(Mat::PAINT, d, mid, -1.99, 34.65, 1.32, 0.86, FLANGE);
 }
 if frame && t >= CHANNEL && t < CHANNEL + 550. {
 // The two cables converge at the saddles on the diamond towers.
@@ -211,14 +211,14 @@ return;
 }
 let bottom = -b.frame(d).y;
 if t == CHANNEL + 125. || t == CHANNEL + 425. {
-b.box_("cement", d, mid, bottom + 1.1, 48.1, 5.6, 15.5, 0x878c89);
+b.box_(Mat::CEMENT, d, mid, bottom + 1.1, 48.1, 5.6, 15.5, 0x878c89);
 for s in [-1., 1.] {
 beam(t, 16. * s, bottom + 3., t, 24. * s, -1.3, 3.6, IVORY);
 beam(t, 24. * s, -1.3, t, 3. * s, 64., 3.6, IVORY);
-b.box_("red", d, x(3. * s), 65.68, 0.45, 0.61, 0.45, WHITE);
+b.box_(Mat::RED, d, x(3. * s), 65.68, 0.45, 0.61, 0.45, 0xffffff);
 }
-b.box_("paint", d, mid, 61.5, 10.43, 5.92, 4.4, IVORY);
-b.box_("paint", d, mid, -2.21, 48.5, 2.33, 4.39, IVORY);
+b.box_(Mat::PAINT, d, mid, 61.5, 10.43, 5.92, 4.4, IVORY);
+b.box_(Mat::PAINT, d, mid, -2.21, 48.5, 2.33, 4.39, IVORY);
 return;
 }
 if box_girder {
@@ -227,32 +227,32 @@ for [q, w, h] in [[0., 11., -1.56], [north, 10.3, rise - 1.62], [south, 10.3, -1
 // The last ramp crosses the tracks on a portal. A column under
 // its centreline would stand between the two running rails.
 if h > 0. && q.abs() < 8. {
-b.box_("paint", d, mid, h - 0.43, 16.4, 0.88, 2.38, BLUE);
+b.box_(Mat::PAINT, d, mid, h - 0.43, 16.4, 0.88, 2.38, BLUE);
 for s in [-1., 1.] {
-b.box_("column", d, x(s * 7.17), (h - 0.85 + bottom) / 2., 1.61, h - 0.85 - bottom, 2.25, 0x919597);
+b.box_(Mat::COLUMN, d, x(s * 7.17), (h - 0.85 + bottom) / 2., 1.61, h - 0.85 - bottom, 2.25, 0x919597);
 }
 continue;
 }
-b.box_("paint", d, x(q), h - 0.76, w, 1.53, 1.76, BLUE);
-b.box_("column", d, x(q), (h - 1.5 + bottom) / 2., 2.83, h - 1.5 - bottom, 2.61, 0x919597);
+b.box_(Mat::PAINT, d, x(q), h - 0.76, w, 1.53, 1.76, BLUE);
+b.box_(Mat::COLUMN, d, x(q), (h - 1.5 + bottom) / 2., 2.83, h - 1.5 - bottom, 2.61, 0x919597);
 }
 // On the island the upper expressway bends away from the railway.
 if t >= ISLAND + 300. {
-b.box_("paint", d, x(upper), 6.54, 32.8, 1.51, 2.3, BLUE);
+b.box_(Mat::PAINT, d, x(upper), 6.54, 32.8, 1.51, 2.3, BLUE);
 for s in [-1., 1.] {
 let q = upper + s * 13.45;
 let top = if q.abs() < 7. { -1.52 } else { 5.81 };
 if top < 0. {
 continue;
 }
-b.box_("column", d, x(q), (top + bottom) / 2., 1.82, top - bottom, 1.94, 0x868d8e);
+b.box_(Mat::COLUMN, d, x(q), (top + bottom) / 2., 1.82, top - bottom, 1.94, 0x868d8e);
 }
 }
 } else {
-b.box_("paint", d, mid, -3.26, 34.7, 1.33, 3.51, FLANGE);
-b.box_("cement", d, mid, -4.89, 34.32, 1.96, 5.74, 0x9b9993);
-b.box_("column", d, mid, (bottom - 5.72) / 2., 15.32, -5.72 - bottom, 5.47, 0x969997);
-b.box_("cement", d, mid, bottom + 0.1, 19., 3.63, 9.4, 0x717576);
+b.box_(Mat::PAINT, d, mid, -3.26, 34.7, 1.33, 3.51, FLANGE);
+b.box_(Mat::CEMENT, d, mid, -4.89, 34.32, 1.96, 5.74, 0x9b9993);
+b.box_(Mat::COLUMN, d, mid, (bottom - 5.72) / 2., 15.32, -5.72 - bottom, 5.47, 0x969997);
+b.box_(Mat::CEMENT, d, mid, bottom + 0.1, 19., 3.63, 9.4, 0x717576);
 }
 };
 for i in js::range(0., 8.) {
