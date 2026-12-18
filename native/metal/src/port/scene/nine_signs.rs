@@ -286,7 +286,7 @@ fn illuminated(p: &Pen, s: &Stop, Pair { prev, next }: Pair, side: f64) {
     circle(p, 512., 281., 19., WHITE);
     circle(p, 512., 281., 15., CHARCOAL);
     circle(p, 512., 281., 11., WHITE);
-    if let Some(next) = next {
+    if next.is_some() {
         arrow(p, 512. + side * 394., 281., if side > 0. { 0. } else { js::PI }, 41., WHITE);
     }
     for (stop, d) in [(prev, -side), (next, side)] {

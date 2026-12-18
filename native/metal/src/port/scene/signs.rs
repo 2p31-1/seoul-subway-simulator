@@ -221,7 +221,7 @@ impl Art {
     }
     // Enamel boards at Gangnam and the window-mounted Namwirye station 821.jpg.
     fn enamel(&self, p: &Pen, before: Option<&Stop>, after: Option<&Stop>) {
-        let (line, s, direction) = (&self.line, &self.st.stop, self.direction);
+        let (s, direction) = (&self.st.stop, self.direction);
         let namwirye = self.namwirye();
         p.set_fill_style(hex(0xfbfaf6));
         p.fill_rect(0., 0., 960., 512.);

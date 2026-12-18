@@ -264,7 +264,7 @@ pub fn operator_svg(code: &str) -> String {
 }
 pub fn draw_operator(c: &Pen, code: &str, x: f64, y: f64, half_size: f64) {
     if let Some(stock) = seoul_stock(code) {
-        return draw_mark(c, code, x, y, half_size, css(stock.color), false);
+        return draw_mark(c, code, x, y, half_size, stock.color, false);
     }
     let (color, paths) = symbol(code);
     c.save();

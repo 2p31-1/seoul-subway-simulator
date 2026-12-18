@@ -841,7 +841,7 @@ pub fn airport_diagram(p: &Pen, stops: &[Stop], current: &str) {
             p.set_fill_style(station_color);
             p.fill_rect(x - 25., 198., 50., 5.);
         }
-        for (j, (label, col)) in airport_links(code).unwrap_or_default().iter().enumerate() {
+        for (j, &(label, col)) in airport_links(code).unwrap_or_default().iter().enumerate() {
             let j = j as f64;
             let y = 341. + j * 39.;
             pill(p, x - 51., y - 9., 18., 18., 9., col);
