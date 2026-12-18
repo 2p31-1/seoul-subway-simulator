@@ -174,7 +174,8 @@ export class TouchHud {
   private back=new Map<HTMLElement,Comment>()
   private touched(e:PointerEvent){
     if((e.target as Element).id==='view'){this.open();return}
-    this.wake()
+    // Waking adds a line above these. Do not move one out from under a tap.
+    if(!(e.target as Element).closest('.context,#in-car,#flight,#branch-choice'))this.wake()
     if(this.closing)this.scheduleClose(sheetIdle)
   }
   /** Show names and secondary readings for a moment after a tap. */
