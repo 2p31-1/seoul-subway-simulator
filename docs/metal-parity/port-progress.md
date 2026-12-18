@@ -20,6 +20,14 @@ node scripts/port/coverage-inputs.mjs                             # 노선 자�
 
 모듈별 대조 사례(`scripts/port/cases/`)에서 같은 위치를 쓰려면 `import {place} from '../../coverage-inputs.mjs'` 뒤 `await place('K3a-bridge')`를 부른다. 노선(`course`, Rust에 줄 `input`)과 열차 위치 `d`를 돌려준다.
 
+장면 전체를 만드는 Rust 코드가 없어도 선로 칸은 따로 비교할 수 있다. 같은 노선과 거리로 열차가 있는 칸과 앞뒤 한 칸씩(180 m)을 양쪽에서 만든다.
+
+```sh
+node scripts/port/coverage-parts.mjs cases <폴더> '/K3a-bridge/'     # 노선과 칸
+(cd native/metal && PORT_PARTS=<폴더> PORT_DUMP=<폴더> cargo test -p seoul-port --release --features oracle --test coverage)   # 폴더는 절대 경로
+node scripts/port/coverage-parts.mjs compare <폴더>                  # 모듈별 차이
+```
+
 장면 하나에 한가한 기계에서 CPU 시간 약 15초, 메모리 약 1 GB를 쓴다. `run`은 이미 끝난 입력을 건너뛰므로 중간에 멈춰도 이어서 돈다. 웹 코드나 `seoul-math`가 바뀌면 `--fresh`로 처음부터 돌린다.
 
 ## Rust 출력 형식(PMD1)

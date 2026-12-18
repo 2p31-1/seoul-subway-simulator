@@ -24,7 +24,7 @@ fn parts_at_every_input() {
             let start = std::time::Instant::now();
             let mut track = Model::default();
             for cell in case["cells"].list() {
-                track.append(0, scene::way::track_section(&course, &kit, cell[0].num(), cell[1].num()));
+                track.append(0, scene::way::track_section(&course, &kit, cell[0].num(), cell[1].num()).model);
             }
             seconds += start.elapsed().as_secs_f64();
             pmd::dump(id, "track", None, &track, &kit);
