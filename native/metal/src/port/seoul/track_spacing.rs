@@ -1,0 +1,179 @@
+//! src/seoul/track-spacing.ts
+use crate::course::{Course, Track};
+use crate::js;
+use crate::lines::{clamp, mix, smoothstep};
+
+type Point = [f64; 2];
+// First junction of the Mangwoo crossover (OSM 404546101), measured
+// eastwards along both tracks from Jungnang's projected station centre.
+pub const JUNGNANG_FORK: f64 = 465.;
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RunningSection {
+    pub metres: f64,
+    /// Distances along this direction's track where the loop rails meet.
+    pub single: Option<[f64; 2]>,
+}
+
+// Median distance to the return alignment away from station throats. Ignore
+// long bridges, passing loops and fan-outs when inferring a typical track pair.
+// Both route directions get the same median even if node density differs.
+fn sample(path: &[Point], opposite: &[Point]) -> Vec<f64> {
+    let mut length = 0.;
+    let ds: Vec<f64> = path
+        .iter()
+        .enumerate()
+        .map(|(i, [x, z])| {
+            if i > 0 {
+                length += js::hypot(&[x - path[i - 1][0], z - path[i - 1][1]]);
+            }
+            length
+        })
+        .collect();
+    let mut separations = vec![];
+    let mut index = 1;
+    for j in 0..15 {
+        let d = length * (0.22 + 0.04 * j as f64);
+        while index < ds.len() - 1 && ds[index] < d {
+            index += 1;
+        }
+        let t = (d - ds[index - 1]) / js::or(ds[index] - ds[index - 1], 1.);
+        let x = mix(path[index - 1][0], path[index][0], t);
+        let z = mix(path[index - 1][1], path[index][1], t);
+        let mut best = f64::INFINITY;
+        for n in 1..opposite.len() {
+            let [a, b] = opposite[n - 1];
+            let (dx, dz) = (opposite[n][0] - a, opposite[n][1] - b);
+            let u = clamp(((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.), 0., 1.);
+            best = js::min(best, js::pow(x - a - u * dx, 2.) + js::pow(z - b - u * dz, 2.));
+        }
+        separations.push(best.sqrt());
+    }
+    separations
+}
+
+// Lengths of the approach including the platforms. OSM alignment merges and
+// the northbound KORAIL cab ride constrain these approximate turnout locations.
+fn loop_length(name: &str) -> f64 {
+    match name {
+        "연천" => 375.,
+        "전곡" => 339.,
+        "청산" => 360.,
+        "소요산" => 326.,
+        "동두천" => 555.,
+        "문산" => 445.,
+        "운천" => 234.,
+        "임진강" => 290.,
+        "도라산" => 304.,
+        _ => f64::NAN,
+    }
+}
+const PAIRS: [(&str, &str); 7] = [
+    ("연천", "전곡"),
+    ("전곡", "청산"),
+    ("청산", "소요산"),
+    ("소요산", "동두천"),
+    ("문산", "운천"),
+    ("운천", "임진강"),
+    ("임진강", "도라산"),
+];
+
+// On the four-track Gyeongin line the two mapped local roads straddle
+// the express pair. gapAt adds the two 4.15 m offsets in sidingAt, so
+// only the residual centre gap belongs here. Reject station fan-outs
+// unless at least half the samples support a normal adjacent pair.
+fn outer_road(s: &crate::course::TrackStop) -> bool {
+    s.parallel && matches!(s.siding.as_deref(), Some("outer" | "through"))
+}
+fn adjacent(x: f64) -> bool {
+    (3.7..=5.4).contains(&x)
+}
+
+pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], r: &[Vec<Point>], tracks: &mut [Track; 2]) {
+    if line == "K7" && stops.first().is_some_and(|s| s.name == "장암") {
+        // Both directions use OSM way 321131946 at Jangam. The common
+        // vertices end at the turnout into 455642404 / 554737600. Extend
+        // the single road past the drawable terminal margin to avoid a
+        // second switch behind the stop. Other Line 7 sections stay paired.
+        let (out, back) = (&f[0], r.last().unwrap());
+        let mut shared = 0.;
+        for i in 1..out.len().min(back.len()) {
+            let [x, z] = out[i];
+            let [u, v] = back[back.len() - 1 - i];
+            if js::hypot(&[x - u, z - v]) > 0.1 {
+                break;
+            }
+            shared += js::hypot(&[x - out[i - 1][0], z - out[i - 1][1]]);
+        }
+        if shared > 0. {
+            for (i, t) in tracks.iter_mut().enumerate() {
+                let d = if i > 0 { t.stops.last().unwrap().d } else { 0. };
+                let mut sections = vec![RunningSection { metres: 3.86, single: None }; t.stops.len() - 1];
+                let at = if i > 0 { sections.len() - 1 } else { 0 };
+                sections[at].single = Some(if i > 0 { [d - shared, d + 700.] } else { [-700., shared] });
+                t.sections = Some(sections);
+            }
+        }
+        return;
+    }
+    if !matches!(line.as_bytes(), [b'K', b'1' | b'c'..=b'f' | b'h' | b'i', ..]) {
+        return;
+    }
+    let mut layout = [vec![RunningSection::default(); f.len()], vec![RunningSection::default(); f.len()]];
+    for i in 0..f.len() {
+        let j = f.len() - i - 1;
+        let mut measured = sample(&f[i], &r[j]);
+        measured.extend(sample(&r[j], &f[i]));
+        js::sort_by(&mut measured, |a, b| a - b);
+        let median = (measured[14] + measured[15]) / 2.;
+        let (p, q) = (stops[i].name.as_str(), stops[i + 1].name.as_str());
+        // Never infer single track from coincident paths alone. Some route
+        // relations use the same OSM way for both directions of a double track.
+        let shared = PAIRS.contains(&(p, q)) && median < 0.75;
+        let local = line == "K1" && outer_road(&tracks[0].stops[i]) && outer_road(&tracks[0].stops[i + 1]);
+        let offset = if local { 2. * 4.15 } else { 0. };
+        let gap = median - offset;
+        let supported =
+            offset == 0. || measured.iter().filter(|x| adjacent(**x - offset)).count() as f64 >= measured.len() as f64 / 2.;
+        let metres = if supported && adjacent(gap) { js::max(4., js::round(gap * 20.) / 20.) } else { 4.3 };
+        for k in [0, 1] {
+            let idx = if k > 0 { j } else { i };
+            let st = &tracks[k].stops;
+            let (a, b) = if k > 0 { (q, p) } else { (p, q) };
+            let single = shared.then(|| [st[idx].d + loop_length(a), st[idx + 1].d - loop_length(b)]);
+            layout[k][idx] = RunningSection { metres, single };
+        }
+    }
+    let [a, b] = layout;
+    tracks[0].sections = Some(a);
+    tracks[1].sections = Some(b);
+}
+
+pub fn spacing(c: &Course, d: f64) -> f64 {
+    let Some(sections) = &c.track.sections else { return 3.86 };
+    let s = c.before(d);
+    let Some(section) = sections.get(s.index) else { return 3.86 };
+    let pair = section.single;
+    if c.line.code == "K7" {
+        return pair.map_or(section.metres, |p| section.metres * smoothstep(0., 122., js::max(p[0] - d, d - p[1])));
+    }
+    if let Some(p) = pair {
+        return 4.3 * smoothstep(0., 122., js::max(p[0] - d, d - p[1]));
+    }
+    // Bring the tracks back to a common width on either side of a platform
+    // instead of changing lateral position at a station-centre boundary.
+    let next = &c.stations[s.index + 1];
+    let distance = js::min(d - s.d - s.half, next.d - next.half - d);
+    let typical = mix(4.3, section.metres, smoothstep(28., 198., distance));
+    let Some(jungnang) = [s, next].into_iter().find(|p| p.stop.code == "K119") else { return typical };
+    // OSM 405047359/361 are the two through roads. The return paths
+    // sampled above include the platform loops and the Gyeongchun fork.
+    let u = (d - jungnang.d) * c.dir;
+    let main = mix(4.6, 4.3, smoothstep(105., 165., u.abs()));
+    mix(main, typical, smoothstep(JUNGNANG_FORK, 620., u.abs()))
+}
+/// `margin` is 0 when the web leaves it out.
+pub fn shared_route(c: &Course, d: f64, margin: f64) -> bool {
+    let Some(sections) = &c.track.sections else { return false };
+    let Some(section) = sections.get(c.before(d).index).and_then(|s| s.single) else { return false };
+    d >= section[0] - margin && d <= section[1] + margin
+}

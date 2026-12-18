@@ -1,0 +1,15 @@
+[package]
+name = "seoul-math"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Math.* of Chrome, bit for bit"
+
+# The cdylib is built for WebAssembly to give Node the same functions when
+# it runs the web modules as the reference (scripts/port/oracle.mjs).
+[lib]
+path = "lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+pxfm = "0.2"
