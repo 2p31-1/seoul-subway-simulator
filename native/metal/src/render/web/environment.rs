@@ -126,6 +126,7 @@ impl Filters {
             gpu.fill(
                 encoder,
                 Fill {
+                    label: "환경맵",
                     shader,
                     shape: Shape::Cube,
                     values: &values,
@@ -238,6 +239,7 @@ impl Filters {
                 gpu.fill(
                     encoder,
                     Fill {
+                        label: "환경맵",
                         shader,
                         shape: Shape::Cube,
                         values: &values,

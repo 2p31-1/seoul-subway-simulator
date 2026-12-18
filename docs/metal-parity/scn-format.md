@@ -27,7 +27,7 @@
 비어 있는 배열도 항상 쓴다. 같은 id의 레코드가 다시 오면 통째로 교체한다. 예외는 `ranges`가 있는 배열 갱신뿐이다. `removed`는 레코드 교체를 모두 적용한 뒤 처리한다. id는 three.js가 붙인 종류별 정수이고, 정렬 동률 판정에도 쓴다. 실행마다 달라질 수 있으므로 저장해 두고 비교하지 않는다.
 
 - **geometry** `{id, version, attributes:{이름: 배열참조}, index:배열참조|null, groups:[[start,count,materialIndex]], range:[start,count|null], instanceCount:수|null, sphere:[x,y,z,r]|null, morph:{relative, attributes:{이름:[배열참조]}}|null}`. 인스턴스별 속성은 배열 참조에 `instanced:반복 수`가 붙는다. 인터리브 버퍼는 속성별로 풀어서 쓴다.
-- **instances** `{id, version, count, matrix:배열참조(f32×16, 열 우선), color:배열참조(f32×3, 선형)|null, morph:{weights:배열참조, size}|null, sphere}`. id는 그리는 물체의 id다. `capacity`는 버퍼가 담을 개수다. 일부만 바뀌면 `ranges:{matrix:[[시작 성분,성분 수]], color:[...]}`가 붙고 배열 참조에는 그 구간들만 이어서 들어간다.
+- **instances** `{id, version, count, matrix:배열참조(f32×16, 열 우선), color:배열참조(f32×3, 선형)|null, morph:{weights:배열참조, size}|null, sphere}`. id는 그리는 물체의 id다. `capacity`는 지금 배열에 잡아 둔 개수다. `ranges`가 없으면 새 배열이므로 버퍼를 다시 만든다. `ranges:{matrix, color}`가 있으면 기존 버퍼를 고친다. 값이 `[[시작 성분,성분 수]]`이면 그 구간들만 이어서 들어 있고, `null`이면 들어 있는 만큼을 처음부터 덮어쓴다. `morph`는 부분 갱신이 없고 레코드마다 전체가 온다.
 - **image** `{id, version, kind, width, height, ...}`. 화소의 출처다. 여러 텍스처가 한 image를 공유한다.
   - `file`: `path`(`public/` 기준. jpg·png·webp·hdr)
   - `canvas`: `ops`(그리기 명령, 아래)와 `pixels`(RGBA8, 첫 행이 위, 비승산 알파. 없으면 `null`)

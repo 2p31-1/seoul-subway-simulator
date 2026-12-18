@@ -102,7 +102,7 @@ struct Library {
     glyph: HashMap<(FaceId, char), bool>,
     fallback: HashMap<(FaceId, char, u16), Option<FaceId>>,
     named: HashMap<String, FaceId>,
-    shapes: HashMap<(Spec, String), Rc<Shape>>,
+    shapes: HashMap<(Spec, String, bool), Rc<Shape>>,
     web: Option<[Cf; 3]>,
 }
 thread_local! {
@@ -110,7 +110,12 @@ thread_local! {
 }
 
 pub fn shape(spec: &Spec, text: &str) -> Rc<Shape> {
-    LIBRARY.with_borrow_mut(|l| l.shape(spec, text))
+    LIBRARY.with_borrow_mut(|l| l.shape(spec, text, false))
+}
+/// Text of a canvas. Chromium lays out its words one by one there, so a
+/// space is never kerned.
+pub fn words(spec: &Spec, text: &str) -> Rc<Shape> {
+    LIBRARY.with_borrow_mut(|l| l.shape(spec, text, true))
 }
 /// The first available face, whose metrics set the line box.
 pub fn primary(spec: &Spec) -> Rc<Font> {
@@ -376,8 +381,8 @@ impl Library {
         found
     }
 
-    fn shape(&mut self, spec: &Spec, source: &str) -> Rc<Shape> {
-        let key = (spec.clone(), source.to_owned());
+    fn shape(&mut self, spec: &Spec, source: &str, words: bool) -> Rc<Shape> {
+        let key = (spec.clone(), source.to_owned(), words);
         if let Some(s) = self.shapes.get(&key) {
             return s.clone();
         }
@@ -400,7 +405,8 @@ impl Library {
         let mut start = 0;
         while start < chars.len() {
             let mut end = start + 1;
-            while end < chars.len() && owner[end] == owner[start] {
+            let split = |i: usize| words && (chars[i] == ' ') != (chars[start] == ' ');
+            while end < chars.len() && owner[end] == owner[start] && !split(end) {
                 end += 1;
             }
             let font = self.font(owner[start], spec);
@@ -528,7 +534,7 @@ impl Font {
         });
         let (a, d) = match read {
             Some((a, d)) if a > 0. && a + d > 0. => (a, d),
-            _ => unsafe { (CTFontGetAscent(self.ct.0), CTFontGetDescent(self.ct.0)) },
+            _ => (f64::from(self.ascent), f64::from(self.descent)),
         };
         let k = self.size / (a + d);
         (a * k, d * k)
