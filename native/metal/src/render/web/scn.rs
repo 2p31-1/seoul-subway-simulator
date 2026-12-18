@@ -385,7 +385,9 @@ pub struct Frame {
     pub exposure: f64,
     pub daylight: f64,
     pub high: bool,
+    /// 웹 렌더러가 그리는 크기. 화질과 자동 해상도에 따라 화면보다 작을 수 있다.
     pub size: [u32; 2],
+    pub quality: String,
 }
 
 #[derive(Deserialize, Default)]
