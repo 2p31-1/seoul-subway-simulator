@@ -569,11 +569,6 @@ impl SeoulIcons {
         *self = Self::default();
     }
 }
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-=======
->>>>>>> metal/p-world
 
 #[cfg(test)]
 pub(super) mod tests {
@@ -594,7 +589,3 @@ pub(super) mod tests {
         (&merge_geometries(&parts)).into()
     }
 }
-<<<<<<< HEAD
->>>>>>> metal/p-city-misc
-=======
->>>>>>> metal/p-world
