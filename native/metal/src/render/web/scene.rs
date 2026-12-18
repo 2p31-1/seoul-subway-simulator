@@ -43,6 +43,7 @@ struct Geometry {
 }
 
 struct Instances {
+    capacity: u32,
     matrix: g::Buffer,
     color: Option<g::Buffer>,
     morph: Option<g::TextureView>,
@@ -522,7 +523,7 @@ impl Renderer {
         }
     }
 
-    fn vertex_buffer(&self, data: &[f32], extra: g::BufferUsages) -> g::Buffer {
+    fn vertex_buffer(&self, data: &[f32]) -> g::Buffer {
         self.gpu.device.create_buffer_init(&g::util::BufferInitDescriptor {
             label: Some("web vertices"),
             contents: if data.is_empty() {
@@ -530,7 +531,7 @@ impl Renderer {
             } else {
                 bytemuck::cast_slice(data)
             },
-            usage: g::BufferUsages::VERTEX | extra,
+            usage: g::BufferUsages::VERTEX,
         })
     }
 
@@ -541,7 +542,7 @@ impl Renderer {
             streams.insert(
                 name.clone(),
                 Stream {
-                    buffer: self.vertex_buffer(&data, g::BufferUsages::empty()),
+                    buffer: self.vertex_buffer(&data),
                     components: a.size as u32,
                     instanced: a.instanced.is_some(),
                 },
@@ -637,7 +638,10 @@ impl Renderer {
             record.matrix.floats(blob)?,
             record.color.as_ref().map(|a| a.floats(blob)).transpose()?,
         );
-        if let (Some(ranges), Some(old)) = (&record.ranges, self.instances.get_mut(&record.id)) {
+        let capacity = record.capacity.max(record.matrix.count as u32).max(1);
+        if let (Some(ranges), Some(old)) = (&record.ranges, self.instances.get_mut(&record.id))
+            && old.capacity >= capacity
+        {
             let queue = &self.gpu.queue;
             let update = |buffer: &g::Buffer, ranges: &Option<Vec<[usize; 2]>>, data: &[f32]| {
                 let Some(ranges) = ranges else {
@@ -676,9 +680,20 @@ impl Renderer {
                 Ok::<_, String>(table.create_view(&Default::default()))
             })
             .transpose()?;
+        let room = |data: &[f32], size: u32| {
+            let buffer = self.gpu.device.create_buffer(&g::BufferDescriptor {
+                label: Some("web instances"),
+                size: (capacity * size * 4) as u64,
+                usage: g::BufferUsages::VERTEX | copy,
+                mapped_at_creation: false,
+            });
+            self.gpu.queue.write_buffer(&buffer, 0, bytemuck::cast_slice(data));
+            buffer
+        };
         let instances = Instances {
-            matrix: self.vertex_buffer(&matrix, copy),
-            color: colour.map(|c| self.vertex_buffer(&c, copy)),
+            capacity,
+            matrix: room(&matrix, 16),
+            color: colour.map(|c| room(&c, 3)),
             morph,
             count: record.count,
             sphere: record.sphere,
