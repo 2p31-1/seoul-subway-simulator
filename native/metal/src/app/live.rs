@@ -659,6 +659,11 @@ pub fn open(muted: bool, start: Option<Start>) -> Result<(), String> {
 }
 
 fn options(args: &[String]) -> Result<(), String> {
+    // The ordinary window would open the native scenery instead. A package
+    // check has to notice that its files are incomplete.
+    if !available() {
+        return Err("웹 장면 자료가 빠져 있습니다(materials, art/seoul, data).".into());
+    }
     let data = crate::data_path("");
     let public = data
         .parent()
