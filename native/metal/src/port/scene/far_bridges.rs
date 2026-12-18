@@ -682,6 +682,9 @@ mod tests {
         fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {
             unreachable!()
         }
+        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {
+            unreachable!()
+        }
     }
 
     #[test]
