@@ -1,6 +1,7 @@
 //! 번역한 프로그램을 wgpu 파이프라인과 바인드 그룹으로 묶는다.
 use super::{
     glsl::{self, Dimension, Scalar, Slot},
+    profile::{Profiler, Stamp},
     program::{Params, Source, assemble},
 };
 use crate::render::skins;
@@ -243,6 +244,7 @@ pub struct Gpu {
     /// 셰이더 번역과 파이프라인 생성에 쓴 시간. 첫 화면을 늦추는 원인을 잰다.
     pub translating: std::time::Duration,
     pub compiling: std::time::Duration,
+    pub profiler: Option<Profiler>,
     /// 전체 화면 삼각형과 안쪽에서 보는 상자. 위치와 UV를 함께 담는다.
     quad: g::Buffer,
     cube: g::Buffer,
@@ -264,6 +266,7 @@ pub enum Shape {
 }
 
 pub struct Fill<'a> {
+    pub label: &'a str,
     pub shader: usize,
     pub shape: Shape,
     pub values: &'a Values,
@@ -309,9 +312,14 @@ impl Gpu {
             pending: vec![],
             translating: Default::default(),
             compiling: Default::default(),
+            profiler: None,
             quad,
             cube,
         }
+    }
+
+    pub fn stamp(&mut self, name: &str) -> Option<Stamp> {
+        self.profiler.as_mut()?.stamp(name)
     }
 
     pub fn pipelines(&self) -> usize {
@@ -493,6 +501,7 @@ impl Gpu {
             fragment: true,
         });
         self.compile();
+        let stamp = self.stamp(fill.label);
         let shader = &self.shaders[fill.shader];
         let groups: Vec<_> = (0..3)
             .map(|k| {
@@ -524,6 +533,7 @@ impl Gpu {
                     store: g::StoreOp::Store,
                 },
             })],
+            timestamp_writes: stamp.as_ref().map(Stamp::writes),
             ..Default::default()
         });
         pass.set_pipeline(self.ready(pipeline));
