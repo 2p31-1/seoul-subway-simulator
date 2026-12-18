@@ -51,6 +51,8 @@ pub struct Page {
     pub dom: Dom,
     base: Sheet,
     sheet: Sheet,
+    /// Style sheets with their file names, in cascade order.
+    sources: Vec<(String, String)>,
     pub view: Viewport,
     pub styles: Styles,
     pub tree: Tree,
@@ -98,6 +100,7 @@ impl Page {
             dom: Dom::default(),
             base: style::defaults(),
             sheet: Sheet::default(),
+            sources: Vec::new(),
             view,
             styles: HashMap::new(),
             tree: Tree::default(),
@@ -155,8 +158,20 @@ impl Page {
         let n = self.edit.caret + self.edit.preedit.chars().count();
         self.shown(id).chars().take(n).collect()
     }
-    pub fn add_style(&mut self, css: &str) {
-        self.sheet.add(css);
+    /// The web build loads the HUD's sheets with the first trip, after all
+    /// others. In one bundle the order of evaluation is different.
+    pub fn add_style(&mut self, css: &str, file: &str) {
+        let late = |f: &str| f.ends_with("hud.css");
+        let at = if late(file) {
+            self.sources.len()
+        } else {
+            self.sources.iter().position(|s| late(&s.1)).unwrap_or(self.sources.len())
+        };
+        self.sources.insert(at, (css.to_owned(), file.to_owned()));
+        self.sheet = Sheet::default();
+        for (css, _) in &self.sources {
+            self.sheet.add(css);
+        }
         self.dom.touch(Change::Style);
     }
     pub fn resize(&mut self, view: Viewport) {

@@ -1,5 +1,5 @@
 //! The last pass of a frame: scene, frosted panels, interface.
-use super::{paint::Glass, view::View};
+use super::{paint::Glass, view::Patch};
 use wgpu as g;
 
 const PLAIN: g::TextureFormat = g::TextureFormat::Rgba8Unorm;
@@ -24,6 +24,9 @@ pub struct Pass {
     blank: g::TextureView,
     format: g::TextureFormat,
     sized: Option<Sized>,
+    glass: Vec<Glass>,
+    /// The page texture has no complete picture yet.
+    stale: bool,
 }
 
 fn texture(device: &g::Device, label: &str, (w, h): (u32, u32), format: g::TextureFormat, usage: g::TextureUsages) -> g::Texture {
@@ -137,6 +140,8 @@ impl Pass {
             blank: blank.create_view(&Default::default()),
             format,
             sized: None,
+            glass: Vec::new(),
+            stale: true,
         }
     }
 
@@ -154,7 +159,8 @@ impl Pass {
                 page,
                 quarter: view("Quarter scene", (size.0.div_ceil(4), size.1.div_ceil(4))),
             });
-            super::view::with(View::repaint);
+            self.stale = true;
+            self.glass.clear();
         }
         self.sized.as_ref().unwrap().scene.create_view(&Default::default())
     }
@@ -190,34 +196,50 @@ impl Pass {
         })
     }
 
-    /// Upload what changed and draw scene and interface into `target`.
-    pub fn draw(&self, device: &g::Device, queue: &g::Queue, encoder: &mut g::CommandEncoder, target: &g::TextureView) {
+    /// Ask the page for `View::repaint` and a full patch.
+    pub fn needs_full(&self) -> bool {
+        self.stale
+    }
+    /// Take over a change of the interface. Patches of another size, left
+    /// over from before a resize, are ignored.
+    pub fn apply(&mut self, queue: &g::Queue, patch: &Patch) {
+        let Some(s) = self.sized.as_ref().filter(|s| s.size == patch.size) else {
+            return;
+        };
+        if self.stale && !patch.full() {
+            return;
+        }
+        self.stale = false;
+        self.glass.clone_from(&patch.glass);
+        let [x0, y0, x1, y1] = patch.rect;
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        queue.write_texture(
+            g::TexelCopyTextureInfo {
+                texture: &s.page,
+                mip_level: 0,
+                origin: g::Origin3d { x: x0 as u32, y: y0 as u32, z: 0 },
+                aspect: g::TextureAspect::All,
+            },
+            &patch.pixels,
+            g::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some((x1 - x0) as u32 * 4),
+                rows_per_image: None,
+            },
+            g::Extent3d {
+                width: (x1 - x0) as u32,
+                height: (y1 - y0) as u32,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+
+    /// Draw the scene and the interface applied last into `target`.
+    pub fn draw(&self, device: &g::Device, encoder: &mut g::CommandEncoder, target: &g::TextureView) {
         let s = self.sized.as_ref().expect("scene() comes first");
-        let glass = super::view::with(|v| {
-            if let Some([x0, y0, x1, y1]) = v.paint() {
-                let row = v.surface.width * 4;
-                queue.write_texture(
-                    g::TexelCopyTextureInfo {
-                        texture: &s.page,
-                        mip_level: 0,
-                        origin: g::Origin3d { x: x0 as u32, y: y0 as u32, z: 0 },
-                        aspect: g::TextureAspect::All,
-                    },
-                    v.surface.pixels(),
-                    g::TexelCopyBufferLayout {
-                        offset: (y0 as usize * row + x0 as usize * 4) as u64,
-                        bytes_per_row: Some(row as u32),
-                        rows_per_image: None,
-                    },
-                    g::Extent3d {
-                        width: (x1 - x0) as u32,
-                        height: (y1 - y0) as u32,
-                        depth_or_array_layers: 1,
-                    },
-                );
-            }
-            v.glass().to_vec()
-        });
+        let glass = &self.glass;
         let size = [s.size.0 as f32, s.size.1 as f32];
         let mut step = |label: &str, view: &g::TextureView, clear: bool, pipeline: &g::RenderPipeline, groups: &[g::BindGroup], vertices: u32| {
             let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
@@ -247,7 +269,7 @@ impl Pass {
             let drawn = g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::RENDER_ATTACHMENT;
             step("Quarter", &s.quarter, true, &self.reduce, &[self.bind(device, &s.mix, &self.blank, none)], 3);
             let mut soft: Vec<(f32, g::TextureView)> = Vec::new();
-            for p in &glass {
+            for p in glass {
                 if soft.iter().any(|b| b.0 == p.sigma) {
                     continue;
                 }

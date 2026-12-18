@@ -12,6 +12,29 @@ use crate::canvas::{
 };
 use std::{cell::RefCell, collections::HashMap, path::PathBuf};
 
+/// What changed on the interface bitmap. It can cross threads: the page
+/// lives with the script engine, the texture with the renderer.
+#[derive(Clone, Debug)]
+pub struct Patch {
+    pub size: (u32, u32),
+    /// Left, top, right and bottom in device pixels. Empty when only the
+    /// glass panels differ.
+    pub rect: [i32; 4],
+    /// Premultiplied RGBA of the rectangle, row after row.
+    pub pixels: Vec<u8>,
+    pub glass: Vec<Glass>,
+}
+impl Patch {
+    /// The patch alone is enough to fill a new texture.
+    pub fn full(&self) -> bool {
+        self.rect == [0, 0, self.size.0 as i32, self.size.1 as i32]
+    }
+}
+/// Paint the view of this thread. None when nothing changed.
+pub fn patch() -> Option<Patch> {
+    with(View::patch)
+}
+
 pub struct View {
     pub page: Page,
     /// Device pixels per CSS pixel.
@@ -27,6 +50,9 @@ pub struct View {
     /// Images by the number the canvas code uses for them.
     handles: Vec<Id>,
     sizes: HashMap<Id, [f32; 2]>,
+    sent: Vec<Glass>,
+    /// Painted, but not yet handed out by `patch`.
+    unsent: Option<[i32; 4]>,
     root: PathBuf,
 }
 
@@ -48,7 +74,7 @@ impl View {
     /// `root` is the directory of the web build's public files.
     pub fn new(width: u32, height: u32, scale: f64, coarse: bool, root: PathBuf) -> Self {
         let mut page = Page::new(viewport(width, height, scale, coarse, [0.; 4]));
-        page.add_style(OWN);
+        page.add_style(OWN, "");
         Self {
             page,
             scale,
@@ -61,6 +87,8 @@ impl View {
             sources: HashMap::new(),
             handles: Vec::new(),
             sizes: HashMap::new(),
+            sent: Vec::new(),
+            unsent: None,
             root,
         }
     }
@@ -70,6 +98,7 @@ impl View {
             self.scale = scale;
             self.surface = Surface::new(width as usize, height as usize);
             self.painter.reset();
+            self.unsent = None;
         }
     }
 
@@ -166,9 +195,40 @@ impl View {
         self.page.edit.hidden = false;
     }
 
+    pub fn patch(&mut self) -> Option<Patch> {
+        self.paint();
+        let rect = self.unsent.take();
+        if rect.is_none() && self.sent == self.painter.glass {
+            return None;
+        }
+        let rect = rect.unwrap_or_default();
+        let row = self.surface.width * 4;
+        let (from, to) = (rect[0] as usize * 4, rect[2] as usize * 4);
+        let mut pixels = Vec::with_capacity((to - from) * (rect[3] - rect[1]) as usize);
+        for y in rect[1] as usize..rect[3] as usize {
+            pixels.extend_from_slice(&self.surface.pixels()[y * row + from..y * row + to]);
+        }
+        self.sent = self.painter.glass.clone();
+        Some(Patch {
+            size: (self.surface.width as u32, self.surface.height as u32),
+            rect,
+            pixels,
+            glass: self.sent.clone(),
+        })
+    }
     /// Update the bitmap. Returns the part which changed.
     pub fn paint(&mut self) -> Option<[i32; 4]> {
-        if !self.page.update() && !self.painter.stale() {
+        let dirty = self.repair()?;
+        // Hit tests paint as well. Their changes must still reach the screen.
+        self.unsent = Some(self.unsent.map_or(dirty, |u| {
+            [u[0].min(dirty[0]), u[1].min(dirty[1]), u[2].max(dirty[2]), u[3].max(dirty[3])]
+        }));
+        Some(dirty)
+    }
+    fn repair(&mut self) -> Option<[i32; 4]> {
+        // Queries from scripts may have brought the page up to date already.
+        self.page.update();
+        if self.painter.current(&self.page) {
             return None;
         }
         let View { page, scale, surface, painter, contexts, canvas_of, files, sources, .. } = self;
@@ -243,9 +303,10 @@ fn viewport(width: u32, height: u32, scale: f64, coarse: bool, insets: [f32; 4])
     }
 }
 
-/// The scene lies behind the page. The list of a select element is drawn
+/// Rules of index.html. The scene lies behind the page. The list of a select element is drawn
 /// here because a browser leaves it to the system.
 const OWN: &str = r#"
+body{margin:0;color:white}
 html,body,#app,#game{background:none!important}
 #native-menu{position:fixed;padding:5px;overflow:auto;border-radius:8px;background:#2a2c30f5;border:1px solid #ffffff2b;
 box-shadow:0 8px 28px #0009;backdrop-filter:blur(24px);color:#f5f7fa;font:400 13px "Apple SD Gothic Neo",sans-serif;letter-spacing:0}
