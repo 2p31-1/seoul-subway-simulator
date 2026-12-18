@@ -3,10 +3,10 @@
 use seoul_port::{
     course::{Course, Tracks},
     lines::{Journey, Line},
-    scene::intercity::{IntercityKind, ROWS, intercity_clock, intercity_paths, intercity_position},
+    scene::intercity::{IntercityKind, IntercityTraffic, ROWS, TrainId, intercity_clock, intercity_paths, intercity_position},
     seoul::{
         drive_state::DriveState,
-        service::Service,
+        service::{Call, Service},
     },
 };
 use serde_json::Value;
@@ -119,5 +119,53 @@ fn timetable_paths_match() {
                 assert_eq!(at.map(|v| v + 0.), maybe(&row[1]), "{} {} at {}", route.name, p.number, row[0]);
             }
         }
+    }
+}
+
+#[test]
+fn visible_trains_match() {
+    for route in routes() {
+        let (mut trains, mut cars) = (0, 0);
+        for (r, run) in route.raw["runs"].as_array().unwrap().iter().enumerate() {
+            let s = &run["service"];
+            let service = Arc::new(Service {
+                start: num(&s["start"]),
+                day: maybe(&s["day"]),
+                times: list(&s["times"], |e| (text(&e[0]).parse().unwrap(), Call::from(e[1].as_array().unwrap().clone()))).into_iter().collect(),
+                ..Default::default()
+            });
+            let course = route.course(Some(service.clone()));
+            let plan = route.plan(Some(service));
+            let mut traffic = IntercityTraffic::new(&course);
+            for (k, tick) in run["ticks"].as_array().unwrap().iter().enumerate() {
+                let what = format!("{} run {r} tick {k}", route.name);
+                let web = tick[3].as_array().unwrap();
+                let Some(traffic) = &mut traffic else {
+                    assert!(web.is_empty(), "{what}");
+                    continue;
+                };
+                traffic.update(&state(&course, &plan, num(&tick[0]), num(&tick[1])), &list(&tick[2], nums));
+                assert_eq!(traffic.trains().len(), web.len(), "{what}");
+                for (train, w) in traffic.trains().iter().zip(web) {
+                    let id = match train.id {
+                        TrainId::Road(i) => ("road", i),
+                        TrainId::Flyover(i) => ("flyover", i),
+                    };
+                    assert_eq!(id, (w[0].as_str().unwrap(), index(&w[1])), "{what}");
+                    assert_eq!(kind_name(train.kind), w[2], "{what}");
+                    let poses = w[3].as_array().unwrap();
+                    assert_eq!(train.cars.len(), poses.len(), "{what}");
+                    for (car, w) in train.cars.iter().zip(poses) {
+                        assert_eq!(car.car, index(&w[0]), "{what}");
+                        for (i, v) in car.position.into_iter().chain(car.rotation).enumerate() {
+                            same(v, &w[i + 1], &what);
+                        }
+                        cars += 1;
+                    }
+                    trains += 1;
+                }
+            }
+        }
+        println!("{}: {trains} trains, {cars} cars", route.name);
     }
 }
