@@ -83,14 +83,13 @@ fn add(model: &mut Model, node: usize, keys: &[Mat; 4], parts: &Parts, distant: 
     for (kind, g) in parts {
         let mut draw = Draw::new(Shape::Coach(g.clone()), keys[*kind]);
         draw.node = node;
-        draw.vertex_colors = true;
         draw.cast_shadow = *kind == 0 && !distant;
         draw.receive_shadow = *kind == 0;
         model.push(draw);
     }
     from..model.draws.len()
 }
-fn posed(position: Vector3, turn: Euler) -> Matrix4 {
+pub(super) fn posed(position: Vector3, turn: Euler) -> Matrix4 {
     let mut q = Quaternion::default();
     q.set_from_euler(turn);
     *Matrix4::new().compose(position, q, v3(1., 1., 1.))
@@ -371,7 +370,7 @@ fn insert(stage: &mut Stage, sink: &mut dyn SceneSink) -> ModelId {
 #[cfg(test)]
 mod tests {
     use super::super::fleet::{metro_car, rear_number};
-    use super::super::intercity::{IntercityKind::*, intercity_cars};
+    use super::super::intercity::{IntercityKind::*, make_intercity};
     use super::*;
     use crate::model::CoachVertex;
     use crate::oracle::{Value, check};
@@ -419,9 +418,17 @@ mod tests {
                     "itx" => Itx,
                     _ => panic!("{case}"),
                 };
-                let cars = intercity_cars(kind).into_iter().map(|c| {
-                    let mesh = digest(&c.model.build(), true);
-                    Value::object([("length", c.length.into()), ("reverse", c.reverse.into()), ("mesh", mesh)])
+                let kit = Surfaces::default();
+                let (model, lengths) = make_intercity(&kit, kind);
+                let cars = model.draws.iter().zip(lengths).map(|(draw, length)| {
+                    let Shape::Coach(g) = &draw.shape else { panic!() };
+                    Value::object([
+                        ("length", length.into()),
+                        ("at", model.world(draw.node).into()),
+                        ("shadow", [draw.cast_shadow, draw.receive_shadow].into()),
+                        ("program", kit.material(draw.material).program.unwrap().0.into()),
+                        ("mesh", digest(g, true)),
+                    ])
                 });
                 return cars.collect::<Vec<_>>().into();
             }
@@ -494,6 +501,7 @@ mod tests {
         fn write_instances(&mut self, _: ModelId, _: usize, _: usize, _: &[crate::model::Instance]) {}
         fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
         fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
+        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
     }
     fn look(train: &Train, stage: &Stage, kit: &Surfaces) -> Value {
         let mut cars = vec![vec![]; train.places.len()];

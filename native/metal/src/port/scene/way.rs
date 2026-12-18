@@ -34,7 +34,7 @@ use super::seoul_tunnel::{
 use super::terminal_markers::terminal_markers;
 use super::turnout::{Axis, platform_end, platform_reach, rail_centre, switches, turnout_end};
 use super::verge::{dangsan_wall, grass_clump, trim_grass, verge};
-use super::wayside::wayside;
+use super::wayside::{Lamps, wayside};
 use super::yard_supplies::yard_supplies;
 use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
@@ -1496,26 +1496,41 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64) {
     }
 }
 
-pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64) -> Model {
+/// One chunk of track, and the signal lamps that change in it.
+pub struct TrackSection {
+    pub model: Model,
+    pub lamps: Option<Lamps>,
+}
+pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64) -> TrackSection {
     let b = Batch::new(c, kit, "Track");
+    let mut lamps = None;
+    // Like the web, keep only the lamps of the last span that has any.
+    let mut span = |a: f64, z: f64| {
+        if let Some(found) = track_span(&b, a, z) {
+            lamps = Some(found);
+        }
+    };
     // Preserve the opposite end's surveyed portals, curvature, overhead
     // supports and bridge decks in the first and last scenery cells.
     if c.closed_circuit() {
         if a < 0. {
-            track_span(&b, c.length + a, c.length + js::min(z, 0.));
+            span(c.length + a, c.length + js::min(z, 0.));
         }
         if z > c.length {
-            track_span(&b, js::max(0., a - c.length), z - c.length);
+            span(js::max(0., a - c.length), z - c.length);
         }
         a = js::max(0., a);
         z = js::min(c.length, z);
     }
     if z > a {
-        track_span(&b, a, z);
+        span(a, z);
     }
     let mut model = b.finish();
     trim_grass(&mut model);
-    model
+    if let Some(lamps) = &mut lamps {
+        lamps.attach(&model);
+    }
+    TrackSection { model, lamps }
 }
 
 /// Distances where the track changes its structure within one section.
@@ -1534,7 +1549,7 @@ impl Cuts {
         list.into_iter().for_each(|d| self.push(d));
     }
 }
-fn track_span(b: &Batch, mut a: f64, mut z: f64) {
+fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     let c = &*b.course;
     // At Incheon each of the three roads has a different end point.
     let turn = incheon_start(c);
@@ -1547,7 +1562,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) {
             a = js::max(a, edge);
         }
         if z <= a {
-            return;
+            return None;
         }
         if buffer.face >= a && buffer.face < z {
             end_of_track(b, buffer, gap_at(c, buffer.face));
@@ -1788,7 +1803,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) {
         portal(b, d, is_tube(c, d), out);
     }
     switches(b, a, z, &|d| gap_at(c, d), &|d| siding_at(c, d));
-    wayside(b, a, z);
+    let lamps = wayside(b, a, z);
     terminal_markers(b, a, z);
     oryu_yard(b, a, z);
     yongsan_flyover(b, a, z);
@@ -1797,6 +1812,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) {
         yard_supplies(b, a, z);
         noryangjin_market(b, a, z);
     }
+    lamps
 }
 
 pub fn gate_of_tunnel(b: &Batch, d: f64) {
