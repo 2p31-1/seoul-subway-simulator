@@ -644,7 +644,7 @@ pub fn launch(setup: Setup, size: (u32, u32), silent: bool) -> Result<(), String
 ///   `run <seconds>`    at 60 frames per second
 ///   `key <code>`       press and release, `down <code>` / `up <code>`
 ///   `js <statement>`   anything else, such as a click
-///   `until <expression> [seconds]`
+///   `until <expression>` for up to ten minutes of page time
 ///   `shot <file.png>`
 pub fn replay(setup: Setup, (width, height): (u32, u32), script: &str) -> Result<(), String> {
     let mut stage = Stage::new(None, (width, height), setup.public.clone())?;
