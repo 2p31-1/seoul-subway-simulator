@@ -41,8 +41,9 @@ const run=(route,from,dir,every=1)=>async()=>{
     hangers:build(b=>{for(const d of hangers)cat.cheongdamSuspension(b,d,0,-1,5.56)}),
     suspension:build(b=>{for(const [d,x,s,top,e] of edge){cat.suspension(b,d,x,s,top,e);cat.suspension(b,d,x,s,top)}})}}
 }
+// 노선 전부를 양방향으로 본 적이 있다. 평소에는 지지물 종류가 다른 노선만 솎아서 본다.
 export default {
-  'K1+':run('K1',0,1),'K1-':run('K1',-1,-1),'K1S+':run('K1S',0,1,4),'K1S-':run('K1S',-1,-1,4),'K1G+':run('K1G',0,1,4),
-  'K7+':run('K7',0,1,2),'K7-':run('K7',-1,-1,2),'Kc+':run('Kc',0,1,3),'Kc-':run('Kc',-1,-1,3),'Ke+':run('Ke',0,1,2),'Ke-':run('Ke',-1,-1,2),
-  'K2+':run('K2',0,1,4),'K3+':run('K3',0,1,4),'K4-':run('K4',-1,-1,4),'Kd+':run('Kd',0,1,4),'Kb+':run('Kb',0,1,4),'Kh-':run('Kh',-1,-1,3),'Ki+':run('Ki',0,1,3),'Kg+':run('Kg',0,1,4)
+  'K1+':run('K1',0,1,4),'K1-':run('K1',-1,-1,4),'K1S+':run('K1S',0,1,12),'K1G-':run('K1G',-1,-1,12),'K7+':run('K7',0,1,4),'K7-':run('K7',-1,-1,4),
+  'Kc+':run('Kc',0,1,9),'Kc-':run('Kc',-1,-1,9),'Ke+':run('Ke',0,1,6),'Ke-':run('Ke',-1,-1,6),'K2+':run('K2',0,1,9),'K4-':run('K4',-1,-1,9),
+  'Kd+':run('Kd',0,1,9),'Kh-':run('Kh',-1,-1,6),'Ki+':run('Ki',0,1,6),'Kg+':run('Kg',0,1,9)
 }
