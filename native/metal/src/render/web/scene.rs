@@ -167,6 +167,8 @@ pub struct Renderer {
     blocks: HashMap<(usize, u32), Vec<u8>>,
     draws: HashMap<u32, Arc<scn::Draw>>,
     passes: Vec<Pass>,
+    /// 지금 패스 목록을 이미 그렸다. 렌더 타깃은 새 묶음이 올 때까지 다시 그리지 않는다.
+    drawn: bool,
     lists: HashMap<(String, u32, Option<[u32; 4]>), Vec<u32>>,
     frame: scn::Frame,
     prepared: HashMap<Slot, Option<Prepared>>,
@@ -502,6 +504,7 @@ impl Renderer {
             blocks: HashMap::new(),
             draws: HashMap::new(),
             passes: vec![],
+            drawn: false,
             lists: HashMap::new(),
             frame: Default::default(),
             prepared: HashMap::new(),
@@ -924,6 +927,21 @@ impl Renderer {
             let last = self.lists.get(&(key.0, key.1, None));
             p.list = last.cloned().unwrap_or_default();
         }
+        // 화면이 묶음보다 느리면 그리지 못한 반사·CCTV 패스를 잃지 않게 앞에 남긴다.
+        if !self.drawn && !b.full {
+            let place = |p: &Pass| {
+                let t = p.target.as_ref()?;
+                Some((t.id, t.face, t.viewport.map(|v| v.map(f32::to_bits))))
+            };
+            let renewed: HashSet<_> = passes.iter().filter_map(place).collect();
+            let mut kept: Vec<_> = std::mem::take(&mut self.passes)
+                .into_iter()
+                .filter(|p| place(p).is_some_and(|k| !renewed.contains(&k)))
+                .collect();
+            kept.append(&mut passes);
+            passes = kept;
+        }
+        self.drawn = false;
         self.passes = passes;
         self.frame = b.frame;
         if resources || b.full {
@@ -1686,7 +1704,7 @@ impl Renderer {
             triangles: 0,
             skipped: BTreeMap::new(),
         };
-        for p in &passes {
+        for p in passes.iter().filter(|p| !self.drawn || p.target.is_none()).collect::<Vec<_>>() {
             self.run(&mut encoder, &mut arena, &mut materials, p, &maps, &mut stats);
         }
         assert!(
@@ -1701,6 +1719,7 @@ impl Renderer {
             self.film = Some(film);
         }
         self.passes = passes;
+        self.drawn = true;
         self.gpu.queue.submit([encoder.finish()]);
         stats.skipped = self.failures.clone();
         stats

@@ -34,7 +34,7 @@ export function pathClass(Real){
   }
 }
 
-/** 명령을 모으는 컨텍스트. native는 {measure(font,text),read(canvas,x,y,w,h)}를 줄 수 있다. */
+/** 명령을 모으는 컨텍스트. native는 {measure(font,text,align,baseline),read(canvas,x,y,w,h)}를 줄 수 있다. */
 export class Recorder{
   constructor(canvas,real,native,options){
     this.canvas=canvas;this.real=real;this.native=native;this.options=options
@@ -71,7 +71,8 @@ export class Recorder{
   measureText(text){
     text=String(text)
     if(this.real)return this.real.measureText(text)
-    if(this.native?.measure)return this.native.measure(this.state.font,text)
+    const known=this.native?.measure?.(this.state.font,text,this.state.textAlign,this.state.textBaseline)
+    if(known)return known
     const size=+(/([\d.]+)px/.exec(this.state.font)?.[1]??16)
     let width=0
     for(const c of text)width+=size*(c.charCodeAt(0)>0x2e7f?.92:.55)
@@ -112,6 +113,43 @@ export class Recorder{
       }
     })
   }
+}
+
+/** 화소가 없는 캔버스에 지금까지 쌓인 명령. 다른 캔버스를 그린 명령은 그 캔버스의 명령까지 담는다.
+ * 묶음에 이미 실려 나간 명령은 남아 있지 않으므로 그림을 만드는 동안에만 읽을 수 있다. */
+function drawing(canvas){
+  const list=[],ids=new Map()
+  const visit=c=>{
+    if(!ids.has(c)){
+      const r=c.recorder,entry={width:c.width,height:c.height}
+      if(r&&!r.cleared)console.warn('묶음에 실은 뒤에는 캔버스 화소를 읽을 수 없음')
+      ids.set(c,list.push(entry)-1)
+      entry.ops=r?encode(r.ops):[]
+    }
+    // 자기 자신을 그리는 캔버스는 끝없이 되풀이되므로 다루지 않는다.
+    return list[ids.get(c)].ops?ids.get(c):-1
+  }
+  const encode=v=>{
+    if(v===null||typeof v!=='object')return v
+    if(Array.isArray(v))return v.map(encode)
+    if(v.pixels)return {pixels:{width:v.pixels.width,height:v.pixels.height,data:Array.from(v.pixels.data)}}
+    if(v.getContext)return {canvas:visit(v)}
+    if('src' in v)return {image:0}
+    if(ArrayBuffer.isView(v))return [...v]
+    return v
+  }
+  visit(canvas)
+  return JSON.stringify(list)
+}
+/** 앱의 2D 캔버스로 화소를 읽는 함수. paint(명령,x,y,w,h)는 RGBA8 ArrayBuffer를 돌려준다. */
+export const reader=paint=>(canvas,x,y,w,h)=>new Uint8ClampedArray(paint(drawing(canvas),x,y,w,h))
+
+const aligns={left:0,start:0,center:1,right:2,end:2},baselines={alphabetic:0,middle:1,top:2,bottom:3,hanging:4,ideographic:5}
+/** 앱이 재생할 때와 같은 글꼴로 폭을 잰다. 잴 수 없으면 null이다. */
+export const ruler=measure=>(font,text,align,baseline)=>{
+  const m=measure(font,text,aligns[align],baselines[baseline])
+  return m&&{width:m[0],actualBoundingBoxLeft:m[1],actualBoundingBoxRight:m[2],actualBoundingBoxAscent:m[3],
+    actualBoundingBoxDescent:m[4],fontBoundingBoxAscent:m[5],fontBoundingBoxDescent:m[6]}
 }
 
 /** document.createElement('canvas')의 대역. real이 있으면 진짜 캔버스를 그대로 돌려주고 컨텍스트만 감싼다. */
