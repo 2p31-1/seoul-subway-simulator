@@ -29,13 +29,13 @@ function survey(files,load){
     const base=m.slice(4,-3).split('/').map(snake).join('/'),own=files.filter(f=>f===port+base+'.rs'||f.startsWith(port+base+'/'))
     // index.ts는 train/index.rs나 폴더의 mod.rs로 옮긴다.
     if(!own.length&&base.endsWith('/index'))own.push(...files.filter(f=>f===port+base.replace(/index$/,'mod.rs')))
-    let lines=0,todo=0,stub=true
+    let lines=0,todo=0,stub=true,checks=0
     for(const f of own){
       const s=load(f),n=codeLines(s)
       if(n===0)continue
-      stub=false;lines+=n;todo+=(s.match(/\b(todo|unimplemented)!\s*\(/g)??[]).length
+      stub=false;lines+=n;checks+=[...s.matchAll(/\bcheck\(\s*"([^"]+)"/g)].filter(c=>c[1].split('/').map(snake).join('/')===base).length;todo+=(s.match(/\b(todo|unimplemented)!\s*\(/g)??[]).length
     }
-    out[m]={lines:stub?0:lines,todo}
+    out[m]={lines:stub?0:lines,todo,checks}
   }
   return out
 }
@@ -49,7 +49,7 @@ if(refs)for(const ref of git('for-each-ref','--format=%(refname:short)','refs/he
     if(r.lines>(drafts[m]?.lines??0))drafts[m]=r
 }
 
-// cargo test 출력에서 모듈별 시험 결과를 센다. 자료가 없어 건너뛴 시험도 통과로 찍히므로 대조 통과로 세지 않는다.
+// cargo test 출력에서 모듈별 시험 결과를 센다. 웹과 비교하지 않는 시험도 있으므로 oracle::check를 부르는 모듈만 함수 대조로 친다.
 const unit={};let compiled=null
 if(fs.existsSync(tests)){
   const log=fs.readFileSync(tests,'utf8');compiled=/^test result:/m.test(log)
@@ -69,12 +69,14 @@ for(const r of good){
 const calls={},functions=path.join(results,'functions.json')
 if(fs.existsSync(functions))for(const f of Object.values(JSON.parse(fs.readFileSync(functions)))){const c=calls[f.module]??={all:0,used:0};c.all++;if(f.inputs)c.used++}
 
+// 웹의 절반도 안 되는 길이면 일부만 옮긴 것으로 본다.
+const partial=(m,r)=>r.lines<read.get(m)*.5
 const rows=modules.map(m=>{
   const r=here[m],d=drafts[m],u=unit[m],n=native[m],o=output[m],c=calls[m]
   // 출력이 있는 모듈은 나오는 모든 입력에서 같아야 통과다.
-  const verified=!!(n&&o&&n.ok===o.inputs)
-  const state=verified?'대조 통과':n?`대조 ${n.ok}/${o?.inputs??n.inputs}`:r.lines?r.todo?`작성 중(todo ${r.todo})`:'옮김':d?.lines?`병합 전${d.todo?`(todo ${d.todo})`:''}`:'없음'
-  return {m,web:read.get(m),lines:r.lines,todo:r.todo,draft:d?.lines??0,state,verified,written:r.lines>0&&!r.todo,drafted:(r.lines||d?.lines)>0,
+  const checked=r.checks>0&&u?.ok>0&&!u.bad,verified=!!(n&&o&&n.ok===o.inputs)
+  const state=verified?'대조 통과':n?`대조 ${n.ok}/${o?.inputs??n.inputs}`:r.lines?r.todo?`작성 중(todo ${r.todo})`:checked?'함수 대조':partial(m,r)?'일부':'옮김':d?.lines?`병합 전${d.todo?`(todo ${d.todo})`:partial(m,d)?'(일부)':''}`:'없음'
+  return {m,web:read.get(m),lines:r.lines,todo:r.todo,draft:d?.lines??0,state,verified,checked:checked&&!r.todo,written:r.lines>0&&!r.todo&&!partial(m,r),drafted:(r.lines||d?.lines)>0,
     unit:u?`${u.ok}/${u.ok+u.bad}`:'',inputs:o?.inputs??0,kinds:o?.hashes.size??0,size:o?.size??0,calls:c,first:n?.first}
 })
 const lines=rows.reduce((n,r)=>n+r.web,0),pct=(a,b)=>b?(100*a/b).toFixed(1)+'%':'자료 없음'
@@ -87,6 +89,7 @@ const table=`${good.length}개 입력(전체 ${inputs.length}개)의 웹 장면 
 | 기준 | 모듈 | 남은 JS(웹 코드 줄) | 남은 JS(장면 출력) |
 |---|---:|---:|---:|
 ${left('장면 대조까지 통과',r=>r.verified)}
+${left('함수 대조까지 통과',r=>r.verified||r.checked)}
 ${left('현재 소스에 옮겨짐(todo 없음)',r=>r.written)}
 ${refs?left('병합 전 브랜치까지 포함해 작성 시작',r=>r.drafted)+'\n':''}
 `+groups.map(([name,test])=>`### ${name}

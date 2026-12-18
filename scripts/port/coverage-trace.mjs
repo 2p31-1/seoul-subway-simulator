@@ -107,7 +107,7 @@ export function regions(source){
   return names
 }
 // Node와 Chrome은 Math의 끝자리가 다르다. Rust 이식과 같은 구현(seoul-math)을 WebAssembly로 끼운다.
-const replaced=['sin','cos','tan','asin','acos','atan','exp','expm1','log','log1p','log2','log10','cbrt','asinh','sinh','atan2']
+const replaced=['sin','cos','tan','asin','acos','atan','exp','expm1','log','log1p','log2','log10','cbrt','asinh','sinh','tanh','atan2']
 // 여러 작업 폴더가 함께 쓰는 target에는 다른 소스로 만든 파일이 있을 수 있어 이 저장소의 target만 본다.
 export function mathFile(){
   return [process.env.PORT_MATH_WASM,root+'native/metal/target/wasm32-unknown-unknown/release/seoul_math.wasm'].find(f=>f&&fs.existsSync(f))
