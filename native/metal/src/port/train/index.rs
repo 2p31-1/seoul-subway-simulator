@@ -1,16 +1,379 @@
-//! src/train/index.ts (not ported yet)
+//! src/train/index.ts: an articulated set with one detailed interior, shared
+//! intermediate geometry and a correctly reversed trailing cab.
+use super::automated::{automated_end, open_end};
+use super::cab::{cab_position, driver_cab, master_handle, master_position, rotary_handle, rotary_position};
+use super::coatings::{Coatings, make_coatings};
+use super::equipment::{equipment, pantograph};
+use super::fleet::{TrainSpec, get_train_spec};
+use super::geometry::{ALLOY, CoachBuffers, CoachMesh, clamp};
+use super::handle_layout::{HandleLayout, handle_angle, handle_layout};
+use super::interior::passenger_space;
+use super::line5::{line_five_collector, line_five_lead};
+use super::nose::nose;
+use super::printing::{RunLabels, StopLabel};
+use super::seoul_saloon::individual_end_bay;
+use super::shell::{car_space, roof, sides_and_doors};
+use super::util::rgb;
+use super::woojin::woojin_numbers;
+use crate::geom::{Euler, Matrix4, Quaternion, Vector3, v3};
+use crate::js;
+use crate::material::{Mat, Surfaces};
+use crate::model::{CoachGeometry, Draw, Model, ModelId, SceneSink, Shape};
+use crate::texture::Texture;
+use std::ops::Range;
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Lead,
+    Coach,
+    Rear,
+}
+fn role(f: &TrainSpec, car: usize) -> Role {
+    if car == 0 {
+        Role::Lead
+    } else if car == f.count as usize - 1 {
+        Role::Rear
+    } else {
+        Role::Coach
+    }
+}
+/// One body with its furniture. `detailed` is the car the player is in.
+pub fn build_coach(f: &TrainSpec, role: Role, detailed: bool, distant: bool) -> CoachBuffers {
+    let rear = role == Role::Rear;
+    let m = &CoachMesh::new(detailed, distant, rear);
+    let cab = role != Role::Coach;
+    let g = &car_space(f, cab);
+    sides_and_doors(m, f, g, cab, rear);
+    roof(m, f, g);
+    passenger_space(m, f, g, cab);
+    if f.code == "Kp" {
+        for x in [-0.92, 0.92] {
+            m.box_(ALLOY, rgb(0x44474c), [x, 0.38, 0.], [0.62, 0.68, f.length - 1.24])
+        }
+    } else {
+        equipment(m, f, g, cab)
+    }
+    if cab {
+        let draw = || if open_end(&f.code) { automated_end(m, f, g, rear, false) } else { nose(m, f, g, rear) };
+        if role == Role::Lead && f.code.starts_with('K') { m.front_lamps(draw) } else { draw() }
+        if f.code == "Kk" {
+            automated_end(m, f, g, true, true)
+        }
+        if !open_end(&f.code) {
+            driver_cab(m, f, g, !(detailed && role == Role::Lead))
+        }
+    }
+    m.take()
+}
+fn mesh(draw: impl FnOnce(&CoachMesh)) -> CoachBuffers {
+    let m = CoachMesh::new(false, false, false);
+    draw(&m);
+    m.take()
+}
+
+/// The parts that have something to draw, with the number of their material.
+type Parts = Vec<(usize, Arc<CoachGeometry>)>;
+fn parts(buffers: CoachBuffers) -> Parts {
+    let list = buffers.parts().into_iter().enumerate();
+    list.filter(|(_, g)| !g.indices.is_empty()).map(|(kind, g)| (kind, Arc::new(g))).collect()
+}
+fn add(model: &mut Model, node: usize, keys: &[Mat; 4], parts: &Parts, distant: bool) -> Range<usize> {
+    let from = model.draws.len();
+    for (kind, g) in parts {
+        let mut draw = Draw::new(Shape::Coach(g.clone()), keys[*kind]);
+        draw.node = node;
+        draw.vertex_colors = true;
+        draw.cast_shadow = *kind == 0 && !distant;
+        draw.receive_shadow = *kind == 0;
+        model.push(draw);
+    }
+    from..model.draws.len()
+}
+fn posed(position: Vector3, turn: Euler) -> Matrix4 {
+    let mut q = Quaternion::default();
+    q.set_from_euler(turn);
+    *Matrix4::new().compose(position, q, v3(1., 1., 1.))
+}
+/// The rear car faces the other way.
+fn facing(model: &mut Model, car: usize, rear: bool) -> usize {
+    if rear { model.node(car, posed(v3(0., 0., 0.), Euler::new(0., js::PI, 0.))) } else { car }
+}
+
+/// A model on its way to the renderer.
+enum Stage {
+    Missing,
+    Ready(Model),
+    Shown(ModelId),
+}
+/// Node 1 of a saloon follows the car, these two turn with the controller.
+const MASTER: usize = 2;
+const BRAKE: usize = 3;
+
+/// Each car is an independent local rail-level transform, ready to follow
+/// the sampled track. Forward is -Z.
+pub struct Train {
+    pub spec: TrainSpec,
+    pub coatings: Coatings,
+    /// Lead-car eye positions, looking in the direction of travel.
+    pub cab: Vector3,
+    pub passenger: Vector3,
+    /// The car with the detailed interior.
+    pub selected: Option<usize>,
+    distant: bool,
+    layout: HandleLayout,
+    first_card: Option<f64>,
+    /// Draws of the plain body of each car, hidden while its saloon shows.
+    bodies: Vec<Range<usize>>,
+    places: Vec<Matrix4>,
+    shells: Stage,
+    saloons: [Stage; 3],
+    last_time: Option<f64>,
+    last_speed: f64,
+}
+/// The set that runs a service. `code` may name a branch, such as K2S.
+pub fn train_spec(code: &str, destination: &str, stops: &[StopLabel], run: &RunLabels) -> TrainSpec {
+    if code.starts_with("K5") {
+        fn names(list: &[StopLabel]) -> Vec<&str> {
+            list.iter().map(|s| &*s.name).collect()
+        }
+        let calls = run.calls.as_deref().map(names).unwrap_or_default();
+        return get_train_spec(code, Some(line_five_lead(&names(stops), &calls, destination)));
+    }
+    get_train_spec(code, run.vehicle.as_deref())
+}
+/// `id` tells the trains of one scene apart. Safe to call on a worker thread.
+pub fn make_train(
+    kit: &Surfaces, id: &str, code: &str, spec: TrainSpec, atlas: &Arc<Texture>, display: &Arc<Texture>, distant: bool,
+) -> Train {
+    // Rotate complete print slots by line and coach. Keep the choice stable
+    // across camera changes and the ordinary / photo identity switch.
+    let first_card = match code {
+        _ if code.starts_with('K') => None,
+        "G" => Some(1.),
+        "M" | "A" => Some(7.),
+        "Mb" | "Y" => Some(4.),
+        "H" | "N" => Some(2.),
+        "T" | "F" => Some(6.),
+        "C" | "S" => Some(3.),
+        "Z" => Some(5.),
+        "I" => Some(1.),
+        _ => Some(0.),
+    };
+    let coatings = make_coatings(kit, id, &spec, atlas, display);
+    let f = &spec;
+    let cars = f.count as usize;
+    let (model, bodies, saloon) = std::thread::scope(|s| {
+        let body = |role| s.spawn(move || parts(build_coach(f, role, false, distant)));
+        let [lead, coach, rear] = [Role::Lead, Role::Coach, Role::Rear].map(body);
+        let saloon = (!distant).then(|| s.spawn(|| saloon(f, Role::Lead, &coatings.keys)));
+        let [lead, coach, rear] = [lead, coach, rear].map(|t| t.join().unwrap());
+        let keys = &coatings.keys;
+        let collector = (f.wire != 0.).then(|| parts(mesh(|m| pantograph(m, f))));
+        let mut model = Model::default();
+        let mut bodies = vec![];
+        for i in 0..cars {
+            let node = model.node(0, Matrix4::new());
+            debug_assert_eq!(node, i + 1);
+        }
+        for i in 0..cars {
+            let (car, role) = (i + 1, role(f, i));
+            let facing = facing(&mut model, car, role == Role::Rear);
+            let body = match role {
+                Role::Lead => &lead,
+                Role::Coach => &coach,
+                Role::Rear => &rear,
+            };
+            bodies.push(add(&mut model, facing, keys, body, distant));
+            if (f.code == "Ko" || f.code == "K3") && !distant {
+                let bay = CoachMesh::new(true, false, false);
+                individual_end_bay(&bay, f, &car_space(f, role != Role::Coach), i as f64);
+                add(&mut model, facing, keys, &parts(bay.take()), false);
+            }
+            if f.code == "K5" && !distant {
+                add(&mut model, car, keys, &parts(mesh(|m| woojin_numbers(m, f, i as f64))), false);
+            }
+            let powered = if f.code == "K5" { line_five_collector(&f.number, i as f64) } else { i % 3 == 1 && i < cars - 1 };
+            if let Some(collector) = collector.as_ref().filter(|_| powered) {
+                let turned = f.code == "K5" && f.number == "5001";
+                let node = self::facing(&mut model, car, turned);
+                add(&mut model, node, keys, collector, false);
+            }
+        }
+        (model, bodies, saloon.map(|t| t.join().unwrap()))
+    });
+    Train {
+        cab: cab_position(f),
+        // Standing at the last vestibule, just inside the doorway,
+        // keeps the near straps and hanging cards at the scale of the real car.
+        passenger: v3(-0.038, f.floor + 1.48, f.doors.last().unwrap() + 0.055),
+        selected: None,
+        distant,
+        layout: handle_layout(&f.code, Some(&f.number)),
+        first_card,
+        bodies,
+        places: vec![Matrix4::new(); cars],
+        shells: Stage::Ready(model),
+        saloons: [saloon.map_or(Stage::Missing, Stage::Ready), Stage::Missing, Stage::Missing],
+        last_time: None,
+        last_speed: 0.,
+        coatings,
+        spec,
+    }
+}
+/// The detailed interior of one kind of car. Takes a while, so prepare the
+/// one needed next on a worker thread and hand it over with `set_saloon`.
+pub fn saloon(f: &TrainSpec, role: Role, keys: &[Mat; 4]) -> Model {
+    let mut model = Model::default();
+    let car = model.node(0, Matrix4::new());
+    let lead = role == Role::Lead && !open_end(&f.code);
+    let layout = handle_layout(&f.code, Some(&f.number));
+    if lead {
+        for brake in [false, true] {
+            model.node(car, lever(f, layout, 0., brake));
+        }
+    }
+    let facing = facing(&mut model, car, role == Role::Rear);
+    add(&mut model, facing, keys, &parts(build_coach(f, role, true, false)), false);
+    if lead {
+        let grip = |draw: &dyn Fn(&CoachMesh)| {
+            let m = CoachMesh::new(true, false, false);
+            draw(&m);
+            parts(m.take())
+        };
+        if layout == HandleLayout::Twin {
+            add(&mut model, MASTER, keys, &grip(&|m| rotary_handle(m, false)), false);
+            add(&mut model, BRAKE, keys, &grip(&|m| rotary_handle(m, true)), false);
+        } else {
+            add(&mut model, MASTER, keys, &grip(&|m| master_handle(m, f.code.starts_with('K'), f.code == "K2")), false);
+        }
+    }
+    model
+}
+/// Where a controller stands for a notch.
+fn lever(f: &TrainSpec, layout: HandleLayout, notch: f64, brake: bool) -> Matrix4 {
+    if layout == HandleLayout::Twin {
+        return posed(rotary_position(f, brake), Euler::new(0., handle_angle(layout, notch, brake), 0.));
+    }
+    let pitch = if f.code.starts_with('K') { handle_angle(layout, notch, false) } else { -clamp(notch, -9., 5.) * 0.069 };
+    posed(master_position(f), Euler::new(pitch, 0., 0.))
+}
+
+impl Train {
+    /// Hand the bodies to the renderer and open the interior of the lead car.
+    pub fn show(&mut self, sink: &mut dyn SceneSink) {
+        insert(&mut self.shells, sink);
+        self.set_interior_car(sink, 0.);
+    }
+    /// Move a car. The matrix puts the local rail-level frame in the world.
+    pub fn place(&mut self, sink: &mut dyn SceneSink, car: usize, world: Matrix4) {
+        self.places[car] = world;
+        if let Stage::Shown(id) = self.shells {
+            sink.set_transform(id, car + 1, &world);
+        }
+        if self.selected == Some(car)
+            && let Stage::Shown(id) = self.saloons[role(&self.spec, car) as usize]
+        {
+            sink.set_transform(id, 1, &world);
+        }
+    }
+    /// True when `set_interior_car` would have to build the interior itself.
+    pub fn needs_saloon(&self, car: usize) -> Option<Role> {
+        let role = role(&self.spec, car);
+        (!self.distant && matches!(self.saloons[role as usize], Stage::Missing)).then_some(role)
+    }
+    pub fn set_saloon(&mut self, role: Role, model: Model) {
+        if matches!(self.saloons[role as usize], Stage::Missing) {
+            self.saloons[role as usize] = Stage::Ready(model)
+        }
+    }
+    /// Select the visible passenger interior without moving any axle or
+    /// parent transform.
+    pub fn set_interior_car(&mut self, sink: &mut dyn SceneSink, index: f64) {
+        let Stage::Shown(shells) = self.shells else { return };
+        if self.distant || !index.is_finite() {
+            return;
+        }
+        let index = clamp(js::trunc(index), 0., self.places.len() as f64 - 1.) as usize;
+        if self.selected == Some(index) {
+            return;
+        }
+        if let Some(role) = self.needs_saloon(index) {
+            self.saloons[role as usize] = Stage::Ready(saloon(&self.spec, role, &self.coatings.keys))
+        }
+        if let Some(old) = self.selected {
+            if let Stage::Shown(id) = self.saloons[role(&self.spec, old) as usize] {
+                sink.set_node_visible(id, 1, false)
+            }
+            for draw in self.bodies[old].clone() {
+                sink.set_draw_visible(shells, draw, true)
+            }
+        }
+        for draw in self.bodies[index].clone() {
+            sink.set_draw_visible(shells, draw, false)
+        }
+        let id = insert(&mut self.saloons[role(&self.spec, index) as usize], sink);
+        sink.set_transform(id, 1, &self.places[index]);
+        sink.set_node_visible(id, 1, true);
+        // Seoul coach sheets include fixed livery marks and priority placards.
+        self.coatings.state.motion[3] = self.first_card.map_or(0., |card| (card + index as f64) % 8.);
+        self.selected = Some(index);
+    }
+    pub fn set_lamps(&mut self, headlight: bool, foglight: bool) {
+        if self.spec.code.starts_with('K') {
+            self.coatings.state.headlamps = [f64::from(headlight), f64::from(foglight)]
+        }
+    }
+    /// Once a frame. Doors run from 0 (shut) to 1. The displays are a
+    /// matter of `Prints::update`.
+    pub fn update(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, speed: f64, notch: f64, left: f64, right: f64, time: f64) {
+        let state = &mut self.coatings.state;
+        state.doors = [clamp(left, 0., 1.), clamp(right, 0., 1.)];
+        let dt = clamp(time - self.last_time.unwrap_or(time), 0., 0.25);
+        state.travel = (state.travel + speed * dt / 3.6) % 240.;
+        let wind = if dt > 0.0001 { clamp((speed - self.last_speed) / (3.6 * dt), -1.5, 1.1) } else { 0. };
+        state.motion[0] = time % 3600.;
+        state.motion[1] += (wind * 0.084 - state.motion[1]) * (1. - js::exp(-dt * 3.9));
+        state.motion[2] = clamp(speed / 68., 0., 1.) * 0.015;
+        self.last_speed = speed;
+        self.last_time = Some(time);
+        self.coatings.apply(kit);
+        if !open_end(&self.spec.code)
+            && let Stage::Shown(id) = self.saloons[Role::Lead as usize]
+        {
+            sink.set_transform(id, MASTER, &lever(&self.spec, self.layout, notch, false));
+            if self.layout == HandleLayout::Twin {
+                sink.set_transform(id, BRAKE, &lever(&self.spec, self.layout, notch, true));
+            }
+        }
+    }
+    pub fn dispose(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink) {
+        let [a, b, c] = &mut self.saloons;
+        for stage in [&mut self.shells, a, b, c] {
+            if let Stage::Shown(id) = std::mem::replace(stage, Stage::Missing) {
+                sink.remove(id)
+            }
+        }
+        self.selected = None;
+        self.coatings.dispose(kit);
+    }
+}
+fn insert(stage: &mut Stage, sink: &mut dyn SceneSink) -> ModelId {
+    let id = match std::mem::replace(stage, Stage::Missing) {
+        Stage::Ready(model) => sink.insert(model),
+        Stage::Shown(id) => id,
+        Stage::Missing => panic!("nothing to show"),
+    };
+    *stage = Stage::Shown(id);
+    id
+}
 
 #[cfg(test)]
 mod tests {
-    use super::super::automated::{automated_end, open_end};
-    use super::super::equipment::{equipment, pantograph};
-    use super::super::fleet::{get_train_spec, metro_car, rear_number};
-    use super::super::geometry::CoachMesh;
+    use super::super::fleet::{metro_car, rear_number};
     use super::super::intercity::{IntercityKind::*, intercity_cars};
-    use super::super::nose::nose;
-    use super::super::shell::{car_space, roof, sides_and_doors};
-    use super::super::woojin::woojin_numbers;
-    use crate::model::{CoachGeometry, CoachVertex};
+    use super::*;
+    use crate::model::CoachVertex;
     use crate::oracle::{Value, check};
 
     fn crc(bytes: &[u8]) -> f64 {
@@ -101,5 +464,116 @@ mod tests {
             let text = [&f.code, &f.series, &f.number].map(|s| &**s);
             Value::object([("text", text.into()), ("spec", spec.into()), ("rear", rear_number(f).into()), ("cars", cars.into()), ("meshes", Value::Object(meshes))])
         });
+    }
+
+    /// Keeps what the renderer would keep.
+    #[derive(Default)]
+    struct Stage {
+        models: Vec<Model>,
+        hidden: Vec<(usize, usize)>,
+        digests: std::cell::RefCell<std::collections::HashMap<*const CoachGeometry, Value>>,
+    }
+    impl SceneSink for Stage {
+        fn insert(&mut self, model: Model) -> ModelId {
+            self.models.push(model);
+            ModelId(self.models.len() as u64 - 1)
+        }
+        fn remove(&mut self, _: ModelId) {}
+        fn set_transform(&mut self, id: ModelId, node: usize, local: &Matrix4) {
+            self.models[id.0 as usize].nodes[node].local = *local
+        }
+        fn set_node_visible(&mut self, id: ModelId, node: usize, visible: bool) {
+            self.models[id.0 as usize].nodes[node].visible = visible
+        }
+        fn set_draw_visible(&mut self, id: ModelId, draw: usize, visible: bool) {
+            self.hidden.retain(|h| *h != (id.0 as usize, draw));
+            if !visible {
+                self.hidden.push((id.0 as usize, draw))
+            }
+        }
+        fn write_instances(&mut self, _: ModelId, _: usize, _: usize, _: &[crate::model::Instance]) {}
+        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
+        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
+    }
+    fn look(train: &Train, stage: &Stage, kit: &Surfaces) -> Value {
+        let mut cars = vec![vec![]; train.places.len()];
+        // Saloons first, as the case file sorts them.
+        for (id, model) in stage.models.iter().enumerate().rev() {
+            for (index, draw) in model.draws.iter().enumerate() {
+                let mut top = draw.node;
+                while let Some(up) = model.nodes[top].parent.filter(|p| *p != 0) {
+                    top = up
+                }
+                let car = if id == 0 { top - 1 } else { train.selected.unwrap() };
+                if !model.nodes[top].visible || stage.hidden.contains(&(id, index)) {
+                    continue;
+                }
+                let Shape::Coach(g) = &draw.shape else { panic!() };
+                cars[car].push(Value::object([
+                    ("saloon", (id != 0).into()),
+                    ("at", model.world(draw.node).into()),
+                    ("shadow", [draw.cast_shadow, draw.receive_shadow].into()),
+                    ("kind", kit.material(draw.material).program.unwrap().0.into()),
+                    ("mesh", stage.digests.borrow_mut().entry(Arc::as_ptr(g)).or_insert_with(|| digest(g, false)).clone()),
+                ]))
+            }
+        }
+        let body = kit.material(train.coatings.keys[0]);
+        let moving = body.params[..4].iter().map(|p| match &p.1 {
+            crate::material::Param::Numbers(v) => Value::List(v.iter().map(|x| (*x).into()).collect()),
+            _ => panic!(),
+        });
+        Value::object([("cars", cars.into()), ("moving", Value::List(moving.collect()))])
+    }
+
+    #[test]
+    fn trains_same_as_web() {
+        check("train/index", |_, input| {
+            let code = input["code"].text();
+            let spec = get_train_spec(code, input["vehicle"].some().map(Value::text));
+            let blank = Arc::new(Texture::pixels(vec![0; 4], 1, 1, crate::texture::Format::Rgba8));
+            let (kit, mut stage) = (Surfaces::default(), Stage::default());
+            let mut train = make_train(&kit, "test", code, spec, &blank, &blank, false);
+            train.show(&mut stage);
+            train.coatings.apply(&kit);
+            let cars = train.places.len();
+            for i in 0..cars {
+                train.place(&mut stage, i, *Matrix4::new().make_translation(i as f64 * 0.25, 1., i as f64 * 20.));
+            }
+            let start = look(&train, &stage, &kit);
+            train.set_lamps(false, true);
+            for step in input["steps"].list() {
+                let n = step.nums();
+                train.update(&kit, &mut stage, n[0], n[1], n[2], n[3], n[4]);
+            }
+            let moved = look(&train, &stage, &kit);
+            train.set_interior_car(&mut stage, cars as f64 - 1.);
+            train.set_interior_car(&mut stage, 1.7);
+            train.coatings.apply(&kit);
+            Value::object([
+                ("length", train.spec.length.into()),
+                ("doors", train.spec.doors.clone().into()),
+                ("eyes", [train.cab, train.passenger].into()),
+                ("start", start),
+                ("moved", moved),
+                ("switched", look(&train, &stage, &kit)),
+            ])
+        });
+    }
+
+    /// `cargo test --release -p seoul-port train_build_time -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn train_build_time() {
+        let blank = Arc::new(Texture::pixels(vec![0; 4], 1, 1, crate::texture::Format::Rgba8));
+        for code in ["K2", "K3", "K5", "K9", "Kb", "Ko", "T"] {
+            let kit = Surfaces::default();
+            let start = std::time::Instant::now();
+            let train = make_train(&kit, "time", code, get_train_spec(code, None), &blank, &blank, false);
+            let whole = start.elapsed();
+            let start = std::time::Instant::now();
+            let model = saloon(&train.spec, Role::Coach, &train.coatings.keys);
+            println!("{code}: set {whole:?}, one more interior {:?} ({} draws)", start.elapsed(), model.draws.len());
+        }
     }
 }

@@ -25,7 +25,7 @@ use std::sync::{Arc, LazyLock};
 pub struct Planting<'a> {
     pub course: &'a Course,
     pub land: &'a dyn Land,
-    /// With the mapped rivers, `RiverCover`'s own for the line.
+    /// With the mapped rivers, `RiverCover::cover`.
     pub cover: &'a Cover,
     pub envelope: &'a Clearance,
     pub water: &'a SeoulWater,
@@ -231,4 +231,96 @@ fn scatter((i, j): Cell, seed: &Random) -> impl Iterator<Item = (f64, f64)> {
         let z = (j as f64 + ((n % 24) as f64 + seed.next()) / 24.) * 250.;
         (x, z)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::{Material, Surfaces};
+    use crate::oracle::{self, Value, check};
+    use crate::scene::farmland::{farm_structures, jeongok_lots};
+    use crate::scene::fields::flora;
+    use crate::scene::land::Surface;
+    use crate::scene::woodland::decode;
+
+    /// The land of scripts/port/cases/scene/seoul-land-planting.mjs.
+    struct Made(Cover);
+    impl Surface for Made {
+        fn ground(&self, x: f64, z: f64) -> f64 {
+            24. + 18. * sin(x * 0.0071 + z * 0.0043)
+        }
+    }
+    impl Land for Made {
+        fn water(&self, x: f64, z: f64) -> bool {
+            self.0.at(x, z) == 1
+        }
+        fn planting_clear(&self, x: f64, z: f64, w: f64) -> bool {
+            ((x / 37.).floor() + (z / 53.).floor()) % 4. != 0. || w < 2.5
+        }
+        fn on_track(&self, x: f64, z: f64, w: f64, _: f64, _: f64) -> bool {
+            (((x + w) / 61.).floor() + (z / 47.).floor()) % 5. == 0.
+        }
+        fn roof_at(&self, x: f64, z: f64) -> f64 {
+            if (x / 29. + z / 31.).floor() % 6. == 0. { 40. } else { f64::NEG_INFINITY }
+        }
+    }
+    fn near(rows: &[[f64; 5]], x: f64, z: f64, gap: f64) -> bool {
+        let cell = |v: f64| (v / 40.).floor();
+        rows.iter().any(|&[a, b, c, d, w]| {
+            let r = w * 0.5 + 5.;
+            let within = |v: f64, p: f64, q: f64| (cell(p.min(q) - r)..=cell(p.max(q) + r)).contains(&cell(v));
+            let (dx, dz) = (c - a, d - b);
+            let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+            let (px, pz, reach) = (x - a - t * dx, z - b - t * dz, w * 0.5 + gap);
+            within(x, a, c) && within(z, b, d) && px * px + pz * pz < reach * reach
+        })
+    }
+
+    #[test]
+    fn same_as_web() {
+        let (raw, points, water) = (flora::cover(), decode(&flora::data("woodland")).unwrap(), SeoulWater::load().unwrap());
+        let streets: Vec<std::collections::HashMap<String, Vec<Vec<serde_json::Value>>>> =
+            serde_json::from_slice::<Vec<serde_json::Value>>(&flora::data("streets")).unwrap()[..1]
+                .iter()
+                .map(|v| serde_json::from_value(v.clone()).unwrap())
+                .collect();
+        let road = |r: &Vec<serde_json::Value>| std::array::from_fn(|i| r[i].as_f64().unwrap());
+        let hamlet = jeongok_lots(&raw, |(i, j)| streets[0].get(&format!("{i},{j}")).into_iter().flatten().map(road));
+        let cover = water.river_cover(&raw).cover;
+        let land = Made(cover.clone());
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", Material::standard());
+        check("scene/seoul-land-planting", |_, input| {
+            let course = oracle::course(input);
+            let envelope = Clearance::new(&course);
+            let planting = Planting {
+                course: &course,
+                land: &land,
+                cover: &cover,
+                envelope: &envelope,
+                water: &water,
+                woodland: &points,
+                hamlet: &hamlet,
+            };
+            let fields = |(cell, rows): (Cell, &Value)| {
+                let rows: Vec<[f64; 5]> = rows.list().iter().map(|r| r.nums().try_into().unwrap()).collect();
+                let mut b = Batch::new(&course, &kit, "Fields");
+                b.streets = Some(Arc::new(move |x, z, gap| near(&rows, x, z, gap)));
+                let seed = random((cell.0 * 7821 + cell.1 * 1309) as f64);
+                planting.grove(&b, cell, &seed);
+                if input["whole"].bool() {
+                    let clear = |x: f64, z: f64, r: f64| {
+                        !b.on_street(x, z, r)
+                            && !land.on_track(x, z, 2. * r, 2. * r, 0.)
+                            && envelope.floor(x, z, 2. * r, 2. * r, 0.) == f64::NEG_INFINITY
+                    };
+                    farm_structures(&b, &cover, cell, |x, z| pavement(&land, x, z), clear);
+                    planting.bunds(&b, cell, &seed);
+                }
+                oracle::model(&b.finish(), &kit)
+            };
+            let cells = flora::cells(&input["cells"]);
+            Value::List(cells.into_iter().zip(input["streets"].list()).map(fields).collect())
+        });
+    }
 }

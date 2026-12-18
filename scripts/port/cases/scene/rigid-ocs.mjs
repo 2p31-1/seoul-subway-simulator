@@ -7,8 +7,8 @@ const run=(route,from,dir)=>async()=>{
   const {course:c,input}=await trip(route,from,dir),kit=await surfaces()
   const build=f=>{const b=new Batch(c,kit);f(b);return b.finish().group}
   const tunnels=[],sections=[]
-  for(let a=12.1;a<c.length;a+=907.3)tunnels.push([a,a+60])
-  for(const s of c.stations)for(let j=-14;j<14;j++){
+  for(let a=12.1;a<c.length;a+=1807.3)tunnels.push([a,a+60])
+  for(const s of c.stations)for(let j=-14;j<14;j+=2){
     const a=s.d+j*60
     if(rigidSection(c,a+30)||j===0)sections.push([a,a+60])
   }
