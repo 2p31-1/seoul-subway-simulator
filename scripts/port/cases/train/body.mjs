@@ -10,7 +10,7 @@ import {woojinNumbers} from '../../../../src/train/woojin.ts'
 import {makeIntercity} from '../../../../src/train/intercity.ts'
 import {sets} from './fleet-list.mjs'
 const none={body:{},glass:{},atlas:{},screen:{}}
-function digest(g){
+export function digest(g){
   const a=g.attributes,n=a.position.count,b=Buffer.alloc(n*40)
   for(let i=0;i<n;i++){
     const o=i*40
