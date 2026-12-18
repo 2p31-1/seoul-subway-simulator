@@ -23,6 +23,7 @@ final class SceneWebViewController: UIViewController {
     private var link: CADisplayLink?
     private var started: CFTimeInterval = 0
     private var readyAt: CFTimeInterval?
+    private var pose = ""
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -49,7 +50,10 @@ final class SceneWebViewController: UIViewController {
         guard scene == nil, let layer = canvas.layer as? CAMetalLayer, let resources = Bundle.main.resourceURL else { return }
         canvas.contentScaleFactor = view.window?.screen.scale ?? 2
         let size = pixels
-        let given = UserDefaults.standard.string(forKey: "SceneWebPose") ?? #"{"route":"K3","station":"옥수"}"#
+        // UserDefaults would read an argument in braces as a property list.
+        let arguments = ProcessInfo.processInfo.arguments
+        let given = arguments.firstIndex(of: "-SceneWebPose").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+            ?? #"{"route":"K3","station":"옥수"}"#
         guard var pose = (try? JSONSerialization.jsonObject(with: Data(given.utf8))) as? [String: Any] else {
             label.text = "포즈 JSON을 읽지 못했습니다."
             return
@@ -57,6 +61,7 @@ final class SceneWebViewController: UIViewController {
         // The scene sets its aspect ratio from this.
         if pose["size"] == nil { pose["size"] = [size.width, size.height] }
         let text = String(decoding: (try? JSONSerialization.data(withJSONObject: pose)) ?? Data(), as: UTF8.self)
+        self.pose = text
         feed = SceneFeed(resources: resources, under: view)
         scene = seoul_metal_web_create(Unmanaged.passUnretained(layer).toOpaque(), size.width, size.height, resources.path, text)
         started = CACurrentMediaTime()
@@ -80,7 +85,7 @@ final class SceneWebViewController: UIViewController {
         if readyAt == nil, result == SEOUL_METAL_FRAME_PRESENTED {
             readyAt = now
             label.isHidden = true
-            print(String(format: "SCENE first picture %.2f s", now - started))
+            print(String(format: "SCENE first picture %.2f s", now - started), pose)
         }
         let limit = UserDefaults.standard.double(forKey: "SceneWebSeconds")
         if limit > 0, let readyAt, now - readyAt >= limit {
