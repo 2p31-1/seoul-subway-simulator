@@ -10,6 +10,8 @@ pub mod lines;
 pub mod material;
 pub mod memo;
 pub mod model;
+#[cfg(test)]
+pub mod oracle;
 pub mod scene;
 pub mod seoul;
 pub mod simulation;

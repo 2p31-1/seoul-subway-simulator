@@ -3,7 +3,48 @@
 /// Straight sRGB components and alpha, 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Color(pub [f32; 4]);
+/// `css("#f0ad26")`, with three, four, six or eight digits. In a constant a
+/// wrong notation does not compile.
+pub const fn css(text: &str) -> Color {
+    let s = text.as_bytes();
+    assert!(s[0] == b'#', "a colour begins with #");
+    let wide = match s.len() {
+        4 | 5 => 1,
+        7 | 9 => 2,
+        _ => panic!("a colour has 3, 4, 6 or 8 digits"),
+    };
+    let mut c = [0., 0., 0., 1.];
+    let mut i = 0;
+    while i * wide + 1 < s.len() {
+        let mut v = 0;
+        let mut k = 0;
+        while k < wide {
+            let d = s[1 + i * wide + k];
+            let d = match d {
+                b'0'..=b'9' => d - b'0',
+                b'a'..=b'f' => d - b'a' + 10,
+                b'A'..=b'F' => d - b'A' + 10,
+                _ => panic!("a colour is hexadecimal"),
+            };
+            v = v * 16 + d as u32;
+            k += 1;
+        }
+        c[i] = (if wide == 1 { v * 17 } else { v }) as f32 / 255.;
+        i += 1;
+    }
+    Color(c)
+}
+/// `hex(0xf0ad26)`.
+pub const fn hex(hex: u32) -> Color {
+    Color([(hex >> 16 & 255) as f32 / 255., (hex >> 8 & 255) as f32 / 255., (hex & 255) as f32 / 255., 1.])
+}
+/// `rgba(r,g,b,a)` with components up to 255 and alpha up to 1.
+pub const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Color {
+    Color([r / 255., g / 255., b / 255., a])
+}
+
 impl Color {
+    pub const WHITE: Self = Self([1.; 4]);
     pub const CLEAR: Self = Self([0.; 4]);
     pub const BLACK: Self = Self([0., 0., 0., 1.]);
     pub fn alpha(self, a: f32) -> Self {
@@ -65,7 +106,7 @@ impl Color {
     pub fn parse(text: &str) -> Option<Self> {
         let s = text.trim();
         if let Some(hex) = s.strip_prefix('#') {
-            return Self::hex(hex);
+            return Self::digits(hex);
         }
         let lower = s.to_ascii_lowercase();
         if let Some((name, rest)) = lower.split_once('(') {
@@ -118,10 +159,10 @@ impl Color {
             "beige" => "f5f5dc",
             _ => return None,
         };
-        Self::hex(hex)
+        Self::digits(hex)
     }
 
-    fn hex(s: &str) -> Option<Self> {
+    fn digits(s: &str) -> Option<Self> {
         if !s.is_ascii() {
             return None;
         }
@@ -151,6 +192,11 @@ mod tests {
         assert_eq!(c("rgba(20,26,35,.966)"), Some([20, 26, 35, 246]));
         assert_eq!(c("rgb(50% 0 100 / 50%)"), Some([128, 0, 100, 128]));
         assert_eq!(c("hsl(120,100%,25%)"), Some([0, 128, 0, 255]));
+        for s in ["#fff2", "#0d141de0", "#AbC", "#f0ad26"] {
+            assert_eq!(Some(css(s)), Color::parse(s));
+        }
+        assert_eq!(Some(hex(0xf0ad26)), Color::parse("#f0ad26"));
+        assert_eq!(Some(rgba(20., 26., 35., 0.966)), Color::parse("rgba(20,26,35,.966)"));
         assert_eq!(c("bogus"), None);
         assert_eq!(c("#12"), None);
         let faded = Color::parse("#f00").unwrap().mix(Color::CLEAR, 0.5);
