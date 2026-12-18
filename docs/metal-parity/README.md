@@ -47,4 +47,5 @@ SSIM이나 ΔE가 얼마 이상이면 통과라는 단일 기준은 두지 않�
 - [현황과 회차별 지표](status.md)
 - [격차 목록](inventory.md), [이식 방식과 작업 구분](lanes.md)
 - [장면 묶음 형식](scn-format.md), [웹 셰이더 번역](web-shaders.md)
+- [선로 이식](port-track.md)
 - [배포](release.md)
