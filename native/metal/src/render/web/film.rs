@@ -10,7 +10,11 @@ pub const HDR: g::TextureFormat = g::TextureFormat::Rgba16Float;
 
 /// 크기에 묶인 그림 버퍼.
 pub struct Film {
+    /// 장면을 그리는 크기.
     pub size: [u32; 2],
+    /// 화면에 보이는 크기. 다르면 브라우저가 캔버스를 늘리듯 부호화된 값을 선형 보간한다.
+    pub shown: [u32; 2],
+    stretch: Option<(g::Texture, g::RenderPipeline)>,
     pub samples: u32,
     pub colour: g::TextureView,
     pub depth: g::TextureView,
@@ -27,7 +31,7 @@ pub struct Film {
 }
 
 impl Film {
-    pub fn new(device: &g::Device, size: [u32; 2], samples: u32) -> Self {
+    pub fn new(device: &g::Device, size: [u32; 2], shown: [u32; 2], samples: u32) -> Self {
         let texture = |w: u32, h: u32, format, samples| {
             device.create_texture(&g::TextureDescriptor {
                 label: Some("film"),
@@ -98,6 +102,46 @@ impl Film {
             multiview_mask: None,
             cache: None,
         });
+        let stretch = (shown != size).then(|| {
+            let module = device.create_shader_module(g::ShaderModuleDescriptor {
+                label: Some("stretch"),
+                source: g::ShaderSource::Wgsl(
+                    "@group(0) @binding(0) var image: texture_2d<f32>;
+                    @group(0) @binding(1) var smp: sampler;
+                    struct V { @builtin(position) at: vec4f, @location(0) uv: vec2f };
+                    @vertex fn vertex(@builtin(vertex_index) i: u32) -> V {
+                        let uv = vec2f(f32(i << 1u & 2u), f32(i & 2u));
+                        return V(vec4f(uv.x * 2. - 1., 1. - uv.y * 2., 0., 1.), uv);
+                    }
+                    @fragment fn stretch(v: V) -> @location(0) vec4f {
+                        return textureSampleLevel(image, smp, v.uv, 0.);
+                    }"
+                    .into(),
+                ),
+            });
+            let pipeline = device.create_render_pipeline(&g::RenderPipelineDescriptor {
+                label: Some("stretch"),
+                layout: None,
+                vertex: g::VertexState {
+                    module: &module,
+                    entry_point: Some("vertex"),
+                    buffers: &[],
+                    compilation_options: Default::default(),
+                },
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(g::FragmentState {
+                    module: &module,
+                    entry_point: Some("stretch"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(g::TextureFormat::Rgba8Unorm.into())],
+                }),
+                multiview_mask: None,
+                cache: None,
+            });
+            (texture(w, h, g::TextureFormat::Rgba8Unorm, 1), pipeline)
+        });
         let scene = texture(w, h, HDR, 1);
         let sampler = |filter| {
             device.create_sampler(&g::SamplerDescriptor {
@@ -108,6 +152,8 @@ impl Film {
         };
         Self {
             size,
+            shown,
+            stretch,
             samples,
             colour: if samples > 1 {
                 view(w, h, HDR, samples)
@@ -120,7 +166,7 @@ impl Film {
             flat_depth: view(w, h, g::TextureFormat::R32Float, 1),
             glow: std::array::from_fn(|_| view(w >> 2, h >> 2, HDR, 1)),
             occlusion: view(w, h, g::TextureFormat::Rg16Float, 1),
-            output: texture(w, h, g::TextureFormat::Rgba8Unorm, 1),
+            output: texture(shown[0], shown[1], g::TextureFormat::Rgba8Unorm, 1),
             resolve,
             linear: sampler(g::FilterMode::Linear),
             nearest: sampler(g::FilterMode::Nearest),
@@ -243,8 +289,46 @@ impl Film {
                 ("halo", a, &self.linear),
                 ("occlusionMap", &self.occlusion, &self.nearest),
             ],
-            &self.output.create_view(&Default::default()),
+            &self
+                .stretch
+                .as_ref()
+                .map_or(&self.output, |s| &s.0)
+                .create_view(&Default::default()),
             g::TextureFormat::Rgba8Unorm,
         );
+        let Some((small, pipeline)) = &self.stretch else {
+            return;
+        };
+        let group = gpu.device.create_bind_group(&g::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[
+                g::BindGroupEntry {
+                    binding: 0,
+                    resource: g::BindingResource::TextureView(&small.create_view(&Default::default())),
+                },
+                g::BindGroupEntry {
+                    binding: 1,
+                    resource: g::BindingResource::Sampler(&self.linear),
+                },
+            ],
+        });
+        let output = self.output.create_view(&Default::default());
+        let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+            label: Some("stretch"),
+            color_attachments: &[Some(g::RenderPassColorAttachment {
+                view: &output,
+                depth_slice: None,
+                resolve_target: None,
+                ops: g::Operations {
+                    load: g::LoadOp::Clear(g::Color::BLACK),
+                    store: g::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..3, 0..1);
     }
 }

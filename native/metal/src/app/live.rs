@@ -2,7 +2,7 @@
 //! thread, drawn by the web scene renderer with the interface on top.
 use crate::{
     audio::Sound,
-    render::web::scene,
+    render::{SurfaceSource, web::scene},
     sim::{
         page::{Setup, wall_clock},
         worker::{Order, Update, Worker},
@@ -24,6 +24,11 @@ use winit::{
     window::{CursorIcon, Fullscreen, Window, WindowId},
 };
 
+/// The same game inside an iOS view, with this module's stage.
+#[cfg(any(target_os = "ios", test))]
+#[path = "../host/ios_app.rs"]
+mod ios_app;
+
 const OFFSCREEN: g::TextureFormat = g::TextureFormat::Rgba8UnormSrgb;
 
 /// GPU side of one window or capture.
@@ -44,13 +49,12 @@ struct Stage {
 }
 
 impl Stage {
-    fn new(window: Option<Arc<Window>>, size: (u32, u32), public: PathBuf) -> Result<Self, String> {
+    fn new(source: SurfaceSource, size: (u32, u32), public: PathBuf) -> Result<Self, String> {
         let mut desc = g::InstanceDescriptor::new_without_display_handle();
         desc.backends = g::Backends::METAL;
         let instance = g::Instance::new(desc);
-        let surface = window
-            .map(|w| instance.create_surface(w))
-            .transpose()
+        let surface = source
+            .create(&instance)
             .map_err(|e| format!("창 표면: {e}"))?;
         let adapter = pollster::block_on(instance.request_adapter(&g::RequestAdapterOptions {
             compatible_surface: surface.as_ref(),
@@ -461,7 +465,7 @@ impl ApplicationHandler for Live {
         };
         let size = window.inner_size();
         match Stage::new(
-            Some(window.clone()),
+            SurfaceSource::Window(window.clone()),
             (size.width, size.height),
             setup.public.clone(),
         ) {
@@ -636,6 +640,7 @@ fn options(args: &[String]) -> Result<(), String> {
         .ok_or("자료 폴더를 찾지 못했습니다.")?;
     let mut setup = Setup::new(public, super::trip::settings());
     let mut size = (1280, 720);
+    let mut scale = 1.;
     let mut play = None;
     let mut silent = false;
     let mut sound = None;
@@ -660,6 +665,13 @@ fn options(args: &[String]) -> Result<(), String> {
                     .filter(|(w, h)| (64..=8192).contains(w) && (64..=8192).contains(h))
                     .ok_or("--size 1440x810")?
             }
+            "--scale" => {
+                scale = value
+                    .parse()
+                    .ok()
+                    .filter(|v| (1. ..=3.).contains(v))
+                    .ok_or("--scale 1..3")?
+            }
             _ => return Err(format!("--live와 함께 쓸 수 없는 옵션 {arg}")),
         }
     }
@@ -671,7 +683,7 @@ fn options(args: &[String]) -> Result<(), String> {
             if setup.stored.is_none() {
                 setup = setup.prefer("{}");
             }
-            replay(setup, size, &script, sound.as_deref())
+            replay(setup, size, scale, &script, sound.as_deref())
         }
         None if sound.is_some() => Err("--sound는 --play와 함께 쓰세요.".into()),
         None => launch(setup, size, silent, None),
@@ -714,20 +726,26 @@ pub fn launch(
 ///   `print <expression>`, `memory <label>` of this process
 ///   `shot <file.png>`
 ///   `assert <expression>` fails the replay with the line
+///   `mark`             leave the frames so far out of the times at the end
+/// `scale` is the number of pixels per point, 2 on a Retina display.
 pub fn replay(
     setup: Setup,
     (width, height): (u32, u32),
+    scale: f64,
     script: &str,
     record: Option<&Path>,
 ) -> Result<(), String> {
-    let mut stage = Stage::new(None, (width, height), setup.public.clone())?;
+    let [width, height] = [width, height].map(|v| (f64::from(v) * scale).round() as u32);
+    let mut stage = Stage::new(SurfaceSource::Offscreen, (width, height), setup.public.clone())?;
     let start_wall = setup.wall;
-    let mut worker = Worker::spawn(setup, (width, height, 1.));
+    let mut worker = Worker::spawn(setup, (width, height, scale));
     let mut clock = 0.;
-    let mut spent = Vec::new();
-    let mut drawn = Vec::new();
     let mut sound = record.map(|_| Sound::offline());
-    let mut step = |worker: &mut Worker, stage: &mut Stage| -> Result<(), String> {
+    let mut times = [Vec::new(), Vec::new()];
+    let mut step = |worker: &mut Worker,
+                    stage: &mut Stage,
+                    times: &mut [Vec<f64>; 2]|
+     -> Result<(), String> {
         clock += 1. / 60.;
         worker.advance(1. / 60., start_wall + clock * 1000.);
         let update = worker.wait()?;
@@ -739,15 +757,19 @@ pub fn replay(
             }
             sound.advance(1. / 60.);
         }
-        spent.push(update.spent);
+        times[0].push(update.spent);
         // River reflections and cab monitors come in some packets only, and
         // a skipped one would stay stale. Draw each as the window does.
         if stage.shown && stage.stale {
-            let start = Instant::now();
+            let (start, known) = (Instant::now(), stage.scene.gpu.pipelines());
             stage.scene.render([stage.size.0, stage.size.1]);
-            let recorded = start.elapsed();
             stage.scene.wait();
-            drawn.push([recorded, start.elapsed()].map(|t| t.as_secs_f64() * 1e3));
+            let spent = start.elapsed().as_secs_f64() * 1000.;
+            times[1].push(spent);
+            if spent > 50. {
+                let new = stage.scene.gpu.pipelines() - known;
+                println!("느린 화면 {clock:.2}초 {spent:.0} ms, 새 파이프라인 {new}");
+            }
             stage.stale = false;
         }
         Ok(())
@@ -762,7 +784,7 @@ pub fn replay(
             "run" => {
                 let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;
                 for _ in 0..(seconds * 60.).round().max(1.) as usize {
-                    step(&mut worker, &mut stage)?;
+                    step(&mut worker, &mut stage, &mut times)?;
                 }
             }
             "key" | "down" | "up" => {
@@ -772,11 +794,11 @@ pub fn replay(
                 if word != "down" {
                     worker.script(input.key(rest, "", false, false));
                 }
-                step(&mut worker, &mut stage)?;
+                step(&mut worker, &mut stage, &mut times)?;
             }
             "js" => {
                 worker.script(rest);
-                step(&mut worker, &mut stage)?;
+                step(&mut worker, &mut stage, &mut times)?;
             }
             "until" => {
                 let mut frames = 0;
@@ -785,12 +807,12 @@ pub fn replay(
                     if frames > 60 * 600 {
                         return Err(format!("조건이 이루어지지 않음: {rest}"));
                     }
-                    step(&mut worker, &mut stage)?;
+                    step(&mut worker, &mut stage, &mut times)?;
                 }
             }
             "shot" => {
                 // One more frame so that the page shows its latest state.
-                step(&mut worker, &mut stage)?;
+                step(&mut worker, &mut stage, &mut times)?;
                 stage.save(Path::new(rest))?;
             }
             "assert" => {
@@ -799,6 +821,7 @@ pub fn replay(
                 }
             }
             "memory" => println!("메모리 {rest}: {:.0} MB", resident()),
+            "mark" => times.iter_mut().for_each(Vec::clear),
             "print" => println!("{rest} = {}", worker.ask(rest)?),
             _ => return Err(format!("알 수 없는 명령: {line}")),
         }
@@ -807,11 +830,21 @@ pub fn replay(
         std::fs::write(path, sound.wav()).map_err(|e| format!("{}: {e}", path.display()))?;
         println!("Saved {}", path.display());
     }
-    report("작업 스레드", &mut spent);
-    let mut recorded: Vec<f64> = drawn.iter().map(|t| t[0]).collect();
-    let mut finished: Vec<f64> = drawn.iter().map(|t| t[1]).collect();
-    report("장면 CPU 기록", &mut recorded);
-    report("장면 GPU 완료까지", &mut finished);
+    for (name, mut times) in ["작업 스레드", "GPU 완료"].into_iter().zip(times) {
+        if times.is_empty() {
+            continue;
+        }
+        let slow = times.iter().filter(|t| **t > 50.).count();
+        times.sort_by(f64::total_cmp);
+        let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
+        println!(
+            "{name} {}프레임 ms: 중앙 {:.2}  95% {:.2}  최대 {:.2}  50 ms 초과 {slow}",
+            times.len(),
+            at(0.5),
+            at(0.95),
+            at(1.)
+        );
+    }
     if stage.failures > 0 {
         return Err(format!("적용하지 못한 장면 묶음 {}개", stage.failures));
     }
@@ -821,22 +854,6 @@ pub fn replay(
     } else {
         Err(format!("페이지 오류\n{errors}"))
     }
-}
-
-fn report(name: &str, times: &mut [f64]) {
-    if times.is_empty() {
-        return;
-    }
-    times.sort_by(f64::total_cmp);
-    let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
-    println!(
-        "{name} {}프레임 ms: 중앙 {:.2}  95% {:.2}  99% {:.2}  최대 {:.2}",
-        times.len(),
-        at(0.5),
-        at(0.95),
-        at(0.99),
-        at(1.)
-    );
 }
 
 /// Resident size of this process in MB, as ps counts it.
