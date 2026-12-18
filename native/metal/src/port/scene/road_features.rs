@@ -1,1 +1,162 @@
-//! src/scene/road-features.ts (not ported yet)
+//! `src/scene/road-features.ts`.
+use super::geometry::Batch;
+use super::street_finish::{PAINTED, marking};
+use crate::js;
+use crate::three::*;
+use serde::Deserialize;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Control {
+    Uncontrolled,
+    Signal,
+    Junction,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    Uncontrolled,
+    Signal,
+    Junction,
+    Hump,
+    Table,
+    Bump,
+    Cushion,
+    RumbleStrip,
+    Zebra,
+}
+/// `[edge, kind, t, node]`.
+#[derive(Deserialize)]
+struct Feature([i64; 4], Kind, f64, #[allow(dead_code)] f64);
+thread_local! {
+    static FEATURES: RefCell<HashMap<[i64; 4], Rc<Vec<(Kind, f64)>>>> = RefCell::default();
+    static SHAPES: RefCell<HashMap<[u64; 4], [BufferGeometry; 2]>> = RefCell::default();
+}
+/// `seoul-road-features.bin` after decompression. A second call does
+/// nothing, like the web's shared promise.
+pub fn load_road_features(json: &[u8]) -> Result<(), serde_json::Error> {
+    if FEATURES.with_borrow(|f| !f.is_empty()) {
+        return Ok(());
+    }
+    let mut map: HashMap<[i64; 4], Vec<(Kind, f64)>> = HashMap::new();
+    for Feature(edge, kind, t, _) in serde_json::from_slice::<Vec<Feature>>(json)? {
+        map.entry(edge).or_default().push((kind, t));
+    }
+    FEATURES.set(map.into_iter().map(|(k, v)| (k, Rc::new(v))).collect());
+    Ok(())
+}
+
+/// MOLIT 도로안전시설 설치 및 관리 지침, 과속방지턱. Circular profile,
+/// 3.6 m chord, 100 mm rise. Clip the alternating yellow and white bands
+/// to both kerbs. One pair of shared meshes per road width and design.
+/// Web defaults: length 3.6, height .1, flat 0.
+pub fn hump(width: f64, length: f64, height: f64, flat: f64) -> [BufferGeometry; 2] {
+    let key = [width, length, height, flat].map(f64::to_bits);
+    if let Some(cached) = SHAPES.with_borrow(|s| s.get(&key).cloned()) {
+        return cached;
+    }
+    let radius = length * length / (8. * height) + height * 0.5;
+    let rise = |s: f64| {
+        if js::truthy(flat) {
+            height * js::min(1., (length * 0.5 - js::abs(s)) / ((length - flat) * 0.5))
+        } else {
+            height - s * s / (radius + js::sqrt(radius * radius - s * s))
+        }
+    };
+    let mut bands = [vec![], vec![]];
+    let stripe = 0.59;
+    for j in 0..16 {
+        let a = length * (j as f64 / 16. - 0.5);
+        let b = a + length / 16.;
+        let half = width * 0.5;
+        let mut i = js::floor((-half + a) / stripe);
+        while i * stripe < half + b {
+            let edge = |s: f64, k: f64| js::max(-half, js::min(half, k * stripe - s));
+            let (x, u, z, v) = (edge(a, i), edge(a, i + 1.), edge(b, i), edge(b, i + 1.));
+            let band = i as i64 & 1;
+            i += 1.;
+            if x == u && z == v && x == z {
+                continue;
+            }
+            let (y, h) = (rise(a), rise(b));
+            bands[band as usize].extend([x, y, a, z, h, b, v, h, b, x, y, a, v, h, b, u, y, a]);
+        }
+    }
+    let result = bands
+        .map(|vertices| BufferGeometry::new().set_attribute("position", Float32BufferAttribute(&vertices, 3)).compute_vertex_normals());
+    SHAPES.with_borrow_mut(|s| s.insert(key, result.clone()));
+    result
+}
+
+thread_local!(static BAR: BufferGeometry = BoxGeometry(&[]));
+pub fn road_features(batch: &Batch, row: &[f64], a: f64, b: f64) -> Option<Control> {
+    if FEATURES.with_borrow(HashMap::is_empty) || js::truthy(row[5]) || js::truthy(row[8]) {
+        return None;
+    }
+    let [x, z, u, v, w] = [row[0], row[1], row[2], row[3], row[4]];
+    let key = [x, z, u, v].map(|n| js::round(n * 10.) as i64);
+    let hits = FEATURES.with_borrow(|f| f.get(&key).cloned())?;
+    let mut control = None;
+    for &(kind, t) in hits.iter() {
+        control = match kind {
+            Kind::Signal => Some(Control::Signal),
+            Kind::Junction => Some(Control::Junction),
+            Kind::Uncontrolled => Some(Control::Uncontrolled),
+            _ => control,
+        };
+        if matches!(kind, Kind::Signal | Kind::Junction | Kind::Uncontrolled) {
+            continue;
+        }
+        let length = js::hypot(&[u - x, v - z]);
+        let (dx, dz, grade) = ((u - x) / length, (v - z) / length, (b - a) / length);
+        let forward = *v3(dx, grade, dz).normalize();
+        let side = v3(dz, 0., -dx);
+        let basis = *Matrix4::new().make_basis(side, *Vector3::default().cross_vectors(forward, side), forward);
+        let place = |s: f64, q: f64, h: f64| {
+            let d = t * 0.1 + s;
+            *basis.clone().set_position(x + dx * d + dz * q, a + grade * d + h, z + dz * d - dx * q)
+        };
+        let zebra = |height: f64| {
+            let mut q = -w * 0.5 + 0.67;
+            while q < w * 0.5 - 0.43 {
+                let l = if kind == Kind::Zebra { 3. } else { 4. };
+                batch.add(&marking(), PAINTED, place(0., q, height).scale(v3(0.478, 1., l)), 0xf4f3e7);
+                q += 0.9;
+            }
+        };
+        if kind == Kind::Zebra {
+            zebra(0.052);
+            continue;
+        }
+        if kind == Kind::RumbleStrip {
+            for j in -3..=3 {
+                let mut m = place(j as f64 * 0.31, 0., 0.026);
+                BAR.with(|bar| batch.add(bar, "base", m.scale(v3(w - 0.46, 0.041, 0.114)), 0xe5e3d7));
+            }
+            continue;
+        }
+        // OSM distinguishes short bumps, raised crosswalks, and individual
+        // wheel cushions. Their precise dimensions aren't in the node data.
+        let width = js::round((w - 0.34) * 10.) / 10.;
+        let pieces = match kind {
+            Kind::Table => hump(width, 6.4, 0.10, 4.),
+            Kind::Cushion => hump(1.75, 2.7, 0.076, 1.35),
+            Kind::Bump => hump(width, 0.86, 0.078, 0.),
+            _ => hump(width, 3.6, 0.1, 0.),
+        };
+        let count = if kind == Kind::Cushion { js::max(1., js::or(row[6] + row[7], 1.)) } else { 1. };
+        for i in 0..count as usize {
+            let mat = place(0., ((i as f64 + 0.5) / count - 0.5) * width, 0.012);
+            for k in 0..2 {
+                batch.add(&pieces[k], "base", &mat, if k == 1 { 0xf4ad12 } else { 0xf2efe3 });
+            }
+        }
+        if kind == Kind::Table {
+            batch.add(&marking(), PAINTED, place(0., 0., 0.119).scale(v3(width, 1., 4.02)), 0x535556);
+            zebra(0.128);
+        }
+    }
+    control
+}

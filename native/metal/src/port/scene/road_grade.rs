@@ -12,9 +12,9 @@ use super::seoul_land::Land;
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
 use crate::js::{self, Map, Num, Set};
+use crate::memo::Memo;
 use std::cell::{self, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
-use crate::memo::Memo;
 use std::rc::{Rc, Weak};
 
 /// One road segment. The web row is a plain array whose columns 22 and 23
@@ -400,10 +400,7 @@ impl RoadGrade {
             points[last].local = false;
         }
         // Ease the climb where the narrow field lane levels off at the T.
-        let crest = w == 5.
-            && (31100. ..=31135.).contains(&x)
-            && (-10140. ..=-10025.).contains(&z)
-            && c.line.code.starts_with("Kf");
+        let crest = w == 5. && (31100. ..=31135.).contains(&x) && (-10140. ..=-10025.).contains(&z) && c.line.code.starts_with("Kf");
         let rate = if freeway {
             0.055
         } else if bridge || w >= 12. || crest {
