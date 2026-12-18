@@ -1,7 +1,6 @@
 use super::*;
 use crate::hud::route_map::{self, MapView};
 use crate::map_data::MapData;
-use std::sync::OnceLock;
 use winit::dpi::PhysicalSize;
 
 // A map is a page of the selector, so it shares the selector's simulation,
@@ -12,7 +11,7 @@ pub(crate) struct MapSession {
     pub view: MapView,
     pub train: Option<(usize, f64)>,
     from_menu: bool,
-    drag_distance: Option<f32>,
+    pub(super) drag_distance: Option<f32>,
 }
 
 pub(crate) fn open_map(
@@ -21,8 +20,7 @@ pub(crate) fn open_map(
     key: Option<usize>,
     selection: (usize, usize),
 ) {
-    static DATA: OnceLock<MapData> = OnceLock::new();
-    let data = DATA.get_or_init(|| MapData::new(routes));
+    let data = MapData::shared(routes);
     let mut view = MapView::new(data, selection.0, selection.1);
     if !drive.menu {
         drive.menu_digits.clear();
@@ -140,9 +138,12 @@ impl Game {
                 ..
             } => {
                 if *state == ElementState::Pressed {
-                    if let Some(key) = hud::map_control(x, y) {
+                    // Touch hosts hide the control bar and draw their own.
+                    let touch = self.drive.touch.is_some();
+                    let (top, bottom) = if touch { (0., 720.) } else { (80., 654.) };
+                    if let Some(key) = hud::map_control(x, y).filter(|_| !touch) {
                         self.map_key(key, false);
-                    } else if (0.0..1280.).contains(&x) && (80.0..654.).contains(&y) {
+                    } else if (0.0..1280.).contains(&x) && (top..bottom).contains(&y) {
                         map.drag_distance = Some(0.);
                     }
                 } else if map.drag_distance.take().is_some_and(|d| d < 6.)

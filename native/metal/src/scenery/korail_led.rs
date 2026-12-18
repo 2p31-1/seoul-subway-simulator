@@ -12,7 +12,6 @@
 //! rows or location/status from guesses. Pitch, dimensions and RGB estimated.
 
 use super::{Frame, LIT, Mesh, Route, Stop, block};
-use ab_glyph::{Font, ScaleFont};
 use std::{cell::RefCell, collections::HashMap};
 
 const AMBER: u32 = LIT | 0xffbc56;
@@ -108,26 +107,7 @@ fn raster(ch: char) -> Cell {
         }
         return cell;
     }
-    let face = crate::fonts::station("K1", false);
-    let font = face.as_scaled(64.);
-    let mut cell = [0; 16];
-    if let Some(shape) = font.outline_glyph(font.scaled_glyph(ch)) {
-        let b = shape.px_bounds();
-        let scale = 16. / b.width().max(b.height());
-        let mut coverage = [[0.; 16]; 16];
-        shape.draw(|x, y, a| {
-            let bin = |p: u32, span: f32| (8. + (p as f32 + 0.5 - span * 0.5) * scale) as usize;
-            coverage[bin(y, b.height())][bin(x, b.width())] += a * scale * scale;
-        });
-        for (row, samples) in cell.iter_mut().zip(coverage) {
-            for (x, a) in samples.into_iter().enumerate() {
-                if a >= 0.32 {
-                    *row |= 1 << x;
-                }
-            }
-        }
-    }
-    cell
+    crate::fonts::led_cell(crate::fonts::station("K1", false), ch)
 }
 
 /// Both faces carry the same service. `center` and the two (x, roof y)
@@ -251,9 +231,15 @@ fn dots(
     let up = f.up * (pitch * 0.44);
     let mut col = -(width as f32) * 0.5 + 1.5;
     for &(field, color) in fields {
-        for ch in field.chars() {
-            let rows =
-                CELLS.with_borrow_mut(|cache| *cache.entry(ch).or_insert_with(|| raster(ch)));
+        // A whole destination name comes baked; other text is rasterized.
+        let baked = crate::fonts::led(field);
+        for (i, ch) in field.chars().enumerate() {
+            let rows = match &baked {
+                Some(cells) => cells[i],
+                None => {
+                    CELLS.with_borrow_mut(|cache| *cache.entry(ch).or_insert_with(|| raster(ch)))
+                }
+            };
             for (j, mut bits) in rows.into_iter().enumerate() {
                 while bits != 0 {
                     let dx = (col + bits.trailing_zeros() as f32) * pitch;

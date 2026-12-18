@@ -14,7 +14,7 @@
 //! no claim of surveyed installation dates, exact logos or multilingual fine print.
 
 use super::{Frame, LIT, Mesh, Route, Stop, Vec3, block};
-use crate::fonts::{self, Weight};
+use crate::fonts::{self, PLATE_MAIN, PLATE_SMALL, Weight};
 use std::sync::OnceLock;
 
 const BLUE: u32 = 0x103f89;
@@ -24,9 +24,7 @@ const INK: u32 = 0x212931;
 fn applies(line: &str, code: &str, tunnel: bool) -> bool {
     // Underground Gwangmyeong is Korail. Only the surface Seoul Station
     // platforms would be Korail at 133 (same distinction as koreanSigns.ts).
-    matches!(line, "K1" | "K1S" | "K1D" | "K1G")
-        && !matches!(code.parse::<u16>(), Ok(124..=132))
-        && !(code == "133" && tunnel)
+    fonts::korail_plates(line, code, tunnel)
 }
 
 // Native Stop has no English field. Keep only the four physical stop lists
@@ -133,23 +131,28 @@ impl Panel {
     }
 
     fn text(&self, m: &mut Mesh, s: &str, x: f32, y: f32, w: f32, h: f32, color: u32) {
-        let face = if s.is_ascii() {
-            Weight::Medium.face()
-        } else {
-            fonts::station("K1", false)
-        };
-        fonts::lettering(
-            m,
-            face,
-            s,
+        let (p, size) = (
             self.at(x, y, 0.009),
-            self.right,
-            self.up,
-            w,
-            h,
-            color,
-            if h > 0.14 { 25. } else { 17. },
+            if h > 0.14 { PLATE_MAIN } else { PLATE_SMALL },
         );
+        if s.is_ascii() {
+            fonts::lettering(
+                m,
+                Weight::Medium.face(),
+                s,
+                p,
+                self.right,
+                self.up,
+                w,
+                h,
+                color,
+                size,
+            );
+        } else {
+            // Station names come baked; transfer labels use the installed face.
+            let korail = Some(fonts::Style::Korail);
+            fonts::name(m, korail, s, p, self.right, self.up, w, h, color, size);
+        }
     }
 
     fn badge(&self, m: &mut Mesh, s: &str, x: f32, y: f32, r: f32, color: u32) {

@@ -7,7 +7,9 @@ use winit::keyboard::KeyCode;
 
 mod pause;
 pub mod route_map;
-pub(crate) use pause::{PAUSE_COUNT, pause_hit};
+mod touch;
+pub(crate) use pause::{PAUSE_COUNT, pause_hit, pause_labels};
+pub use touch::TouchHud;
 
 pub fn map_button(x: f64, y: f64) -> bool {
     (515.0..675.).contains(&x) && (108.0..150.).contains(&y)
@@ -117,23 +119,46 @@ pub struct Canvas {
     height: i32,
     scale: f32,
     origin: (f32, f32),
+    /// Desktop scale; touch layouts recompute `scale` every update.
+    base_scale: f32,
+    scale_factor: f64,
+    /// Free-area insets in pixels (top, left, bottom, right); zero on desktop.
+    inset: [f32; 4],
+    /// Touch host: no keyboard or mouse wording.
+    touch: bool,
+    /// Design units every cluster moves up (strip layouts trim the margin).
+    lift: f32,
 }
 impl Canvas {
     pub fn new(width: u32, height: u32, scale_factor: f64) -> Self {
+        let scale = design_scale(width, height, scale_factor) as f32;
         Self {
             pixels: vec![0; width as usize * height as usize * 4],
             width: width as i32,
             height: height as i32,
-            scale: design_scale(width, height, scale_factor) as f32,
+            scale,
             origin: (0., 0.),
+            base_scale: scale,
+            scale_factor,
+            inset: [0.; 4],
+            touch: false,
+            lift: 0.,
         }
+    }
+
+    /// Move the current cluster by design units after `anchor`.
+    fn shift(&mut self, dx: f32, dy: f32) {
+        self.origin.0 += dx * self.scale;
+        self.origin.1 += dy * self.scale;
     }
 
     // Anchor each cluster independently in the extra viewport space.
     fn anchor(&mut self, x: f32, y: f32) {
+        let [top, left, bottom, right] = self.inset;
         self.origin = (
-            x * (self.width as f32 - W as f32 * self.scale),
-            y * (self.height as f32 - H as f32 * self.scale),
+            left + x * (self.width as f32 - left - right - W as f32 * self.scale),
+            top + y * (self.height as f32 - top - bottom - H as f32 * self.scale)
+                - self.lift * self.scale,
         );
     }
 
@@ -153,6 +178,13 @@ impl Canvas {
         pixel[3] = (alpha * 255.).round() as u8;
     }
     fn panel(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, c: u32, a: u8) {
+        // Touch HUDs sit over bright cab gauges: keep dark panels opaque
+        // enough for small text.
+        let a = if self.touch && a >= 200 {
+            a.max(248)
+        } else {
+            a
+        };
         let left = (self.origin.0 + x as f32 * self.scale).round() as i32;
         let top = (self.origin.1 + y as f32 * self.scale).round() as i32;
         let w = (w as f32 * self.scale).round() as i32;
@@ -352,13 +384,54 @@ impl Canvas {
     }
     pub fn update(&mut self, drive: &Drive, r: &Route, selected: &Route, stop: usize) {
         self.pixels.fill(0);
+        let touch = drive.touch.is_some();
+        self.touch = touch;
+        match drive.touch {
+            Some(t) => {
+                self.inset = t.insets.map(|v| if v.is_finite() { v.max(0.) } else { 0. });
+                self.scale = touch::scale(
+                    self.width as u32,
+                    self.height as u32,
+                    self.scale_factor,
+                    self.inset,
+                );
+            }
+            None => {
+                self.inset = [0.; 4];
+                self.scale = self.base_scale;
+            }
+        }
+        let tier = if touch {
+            touch::tier(
+                self.width as f32,
+                self.height as f32,
+                self.inset,
+                self.scale,
+            )
+        } else {
+            touch::Tier::Wide
+        };
+        // Strip rows start 6 units below the free area instead of 20.
+        self.lift = if matches!(tier, touch::Tier::Strip { .. }) {
+            14.
+        } else {
+            0.
+        };
         if let Some(map) = &drive.map {
+            // Map picking assumes the whole viewport, as on the desktop.
+            self.inset = [0.; 4];
+            self.lift = 0.;
             // Unlike the compact HUD the map fills the available 16:9 area.
             let hud_scale = self.scale;
             self.scale = map_scale(self.width as u32, self.height as u32) as f32;
             self.anchor(0.5, 0.5);
             route_map::draw(self, &map.routes, map.data, &map.view, map.train);
             self.panel(0, 654, 1280, 66, 0, PANEL, 255);
+            if touch {
+                // The host draws its own map controls over this band.
+                self.scale = hud_scale;
+                return;
+            }
             for &(l, r, label, key) in MAP_CONTROLS {
                 let start = key == KeyCode::Enter;
                 self.panel(
@@ -383,6 +456,18 @@ impl Canvas {
             return;
         }
         self.anchor(0.5, 0.5);
+        if drive.menu && touch {
+            self.touch_selector(selected, stop, drive);
+            return;
+        }
+        if drive.help && touch {
+            self.touch_help();
+            return;
+        }
+        if drive.pause_menu.is_some() && touch {
+            self.touch_pause(drive, r);
+            return;
+        }
         if drive.menu {
             self.selector(selected, stop, drive);
             self.panel(515, 108, 160, 42, 9, 0x25394d, 255);
@@ -395,6 +480,17 @@ impl Canvas {
         }
         if let Some(focus) = drive.pause_menu {
             self.pause_menu(drive, r, focus);
+            return;
+        }
+        if drive.hud && tier == touch::Tier::Minimal {
+            let limit = r.sample(drive.position as f32).limit;
+            let notch = match drive.notch {
+                -9 => "EB".to_owned(),
+                0 => "N".to_owned(),
+                n if n < 0 => format!("B{}", -n),
+                n => format!("P{n}"),
+            };
+            self.touch_minimal(drive, limit, &notch);
             return;
         }
         if drive.hud {
@@ -440,66 +536,103 @@ impl Canvas {
                 },
                 MUTED,
             );
-            self.advisory(drive, r, here.limit);
+            let strip = matches!(tier, touch::Tier::Strip { .. });
+            if !strip {
+                self.advisory(drive, r, here.limit);
+            }
             self.anchor(1., 0.);
             let clock = drive.clock as u32;
-            self.panel(885, 20, 116, 46, 13, PANEL, 225);
-            self.label(
-                Center(894..992),
-                43,
-                23.,
-                Bold,
-                &format!(
-                    "{:02}:{:02}:{:02}",
-                    clock / 3600,
-                    clock / 60 % 60,
-                    clock % 60
-                ),
-                WHITE,
-            );
-            if drive.follow {
-                self.panel(885, 75, 116, 34, 9, PANEL, 225);
-                self.label(Center(892..994), 92, 20., Medium, "Y   따라보기", MINT);
+            // Compact: the clock sits under the status panel. Narrow: the
+            // status moves to the bottom column and the clock is dropped.
+            // Strip: one row on top; clock and status only where they fit.
+            let (show_clock, show_status) = match tier {
+                touch::Tier::Narrow => (false, true),
+                touch::Tier::Strip { clock, status } => (clock, status),
+                _ => (true, true),
+            };
+            if tier == touch::Tier::Compact {
+                self.shift(1143. - 885., 56.);
             }
-            self.panel(1011, 20, 248, 46, 13, PANEL, 225);
-            self.label(
-                Center(1021..1077),
-                43,
-                21.,
-                Medium,
-                drive.camera_title(),
-                WHITE,
-            );
-            self.label(
-                Center(1085..1163),
-                43,
-                21.,
-                Bold,
-                if drive.paused {
-                    "일시정지"
-                } else if drive.buzzer > 0. {
-                    "출발 대기"
-                } else if drive.doors {
-                    "문 열림"
-                } else if drive.ato.is_some() {
-                    "ATO"
-                } else if drive.reverser < 0 {
-                    "후진"
+            if show_clock {
+                self.panel(885, 20, 116, 46, 13, PANEL, 225);
+                self.label(
+                    Center(894..992),
+                    43,
+                    23.,
+                    Bold,
+                    &format!(
+                        "{:02}:{:02}:{:02}",
+                        clock / 3600,
+                        clock / 60 % 60,
+                        clock % 60
+                    ),
+                    WHITE,
+                );
+            }
+            self.anchor(1., 0.);
+            // Touch hosts show follow and mute on their own toggles.
+            if drive.follow && tier == touch::Tier::Wide {
+                self.panel(885, 75, 116, 34, 9, PANEL, 225);
+                let text = if touch {
+                    "따라보기"
                 } else {
-                    if drive.reverser == 0 {
-                        "중립"
+                    "Y   따라보기"
+                };
+                self.label(Center(892..994), 92, 20., Medium, text, MINT);
+            }
+            if tier == touch::Tier::Narrow {
+                // Above the speed panel, left column.
+                self.anchor(0., 1.);
+                self.shift(20. - 1011., 527. - 20.);
+            }
+            if show_status {
+                self.panel(1011, 20, 248, 46, 13, PANEL, 225);
+                self.label(
+                    Center(1021..1077),
+                    43,
+                    21.,
+                    Medium,
+                    drive.camera_title(),
+                    WHITE,
+                );
+                self.label(
+                    Center(1085..1163),
+                    43,
+                    21.,
+                    Bold,
+                    if drive.paused {
+                        "일시정지"
+                    } else if drive.buzzer > 0. {
+                        "출발 대기"
+                    } else if drive.doors {
+                        "문 열림"
+                    } else if drive.ato.is_some() {
+                        "ATO"
+                    } else if drive.reverser < 0 {
+                        "후진"
                     } else {
-                        "전진"
-                    }
-                },
-                if drive.paused || drive.reverser != 1 || drive.doors || drive.buzzer > 0. {
-                    ORANGE
-                } else {
-                    MINT
-                },
-            );
-            self.label(Center(1171..1249), 43, 20., Medium, "Esc 메뉴", MUTED);
+                        if drive.reverser == 0 {
+                            "중립"
+                        } else {
+                            "전진"
+                        }
+                    },
+                    if drive.paused || drive.reverser != 1 || drive.doors || drive.buzzer > 0. {
+                        ORANGE
+                    } else {
+                        MINT
+                    },
+                );
+            }
+            if !touch {
+                self.label(Center(1171..1249), 43, 20., Medium, "Esc 메뉴", MUTED);
+            }
             self.anchor(0., 1.);
+            if strip {
+                // Beside the route panel on the top row.
+                self.anchor(0., 0.);
+                self.shift(345. - 20., 20. - 583.);
+            }
             self.panel(20, 583, 246, 117, 15, PANEL, 235);
             let danger = speed > here.limit as f64 + 0.5;
             let x = self.label(
@@ -551,21 +684,45 @@ impl Canvas {
                 },
                 MUTED,
             );
-            if drive.muted {
+            if drive.muted && tier == touch::Tier::Wide {
                 self.anchor(1., 0.);
                 let y = if drive.fps.is_some() { 123 } else { 76 };
                 self.panel(1158, y, 100, 32, 9, PANEL, 225);
-                self.label(Center(1165..1251), y + 16, 20., Medium, "M  음소거", MUTED);
+                let text = if touch { "음소거" } else { "M  음소거" };
+                self.label(Center(1165..1251), y + 16, 20., Medium, text, MUTED);
             }
-            self.guide(drive, r);
-            if drive.speed == 0. {
+            // Keyboard hints only make sense with a keyboard; touch hosts
+            // label their own buttons.
+            if !touch {
+                self.guide(drive, r);
+            }
+            if strip {
+                // No room for the banner: the route panel names the stop
+                // and the status panel shows doors and departure.
+            } else if drive.speed == 0. && tier != touch::Tier::Wide {
+                if let Some(stop) = drive.nearby(r) {
+                    self.touch_banner(drive, r, stop, tier);
+                }
+            } else if drive.speed == 0. {
                 self.anchor(0.5, 1.);
+                if touch {
+                    // The legibility floor can widen the clusters past the
+                    // free width: keep the banner clear of the speed panel.
+                    let speed_right = self.inset[1] + (266. + 12.) * self.scale;
+                    let left = self.origin.0 + 427. * self.scale;
+                    if left < speed_right {
+                        self.origin.0 += speed_right - left;
+                    }
+                }
                 if let Some(stop) = drive.nearby(r) {
                     self.panel(427, 643, 426, 57, 13, PANEL, 231);
                     self.label(Center(442..590), 672, 27., Bold, &stop.name, WHITE);
                     self.panel(601, 658, 1, 27, 0, MUTED, 115);
                     let timing;
-                    let message = if drive.buzzer > 0. {
+                    let message = if touch {
+                        timing = touch::stop_message(drive, r, stop);
+                        &timing
+                    } else if drive.buzzer > 0. {
                         timing = format!("출발 부저  ·  {:.1}초", drive.buzzer);
                         &timing
                     } else if drive.doors && drive.auto_doors {
@@ -602,8 +759,14 @@ impl Canvas {
                     );
                 }
             }
-            if let Some(fps) = drive.fps {
+            if let Some(fps) = drive
+                .fps
+                .filter(|_| matches!(tier, touch::Tier::Wide | touch::Tier::Compact))
+            {
                 self.anchor(1., 0.);
+                if tier == touch::Tier::Compact {
+                    self.shift(0., 56.);
+                }
                 self.panel(1100, 79, 159, 35, 8, PANEL, 229);
                 self.label(
                     Center(1109..1250),
