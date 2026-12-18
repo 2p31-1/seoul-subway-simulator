@@ -70,7 +70,7 @@ function control(sim,way,k){
       const notch=sim.remaining< -.9?1:-4
       return notch===sim.notch?undefined:['setNotch',notch]
     }
-    return sim.notch?['setNotch',0]:['moveReverser',1]
+    return sim.notch?['setNotch',0]:['moveReverser',sim.phase==='missed'?-1:1]
   }
   if(sim.phase==='closed')return sim.tractionReady||sim.notch?sim.notch===4?undefined:['setNotch',4]:undefined
   if(sim.phase==='missed')return sim.notch?['setNotch',0]:['moveReverser',-1]
