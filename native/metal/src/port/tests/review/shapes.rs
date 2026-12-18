@@ -72,6 +72,10 @@ pub fn kit() -> Arc<Surfaces> {
 }
 /// `build`는 칸의 시작 거리를 받아 `Model`을 만든다.
 pub fn compare_shapes(name: &str, build: impl Fn(&Arc<Course>, &Arc<Surfaces>, f64) -> Model) {
+    compare_cells(name, |c, kit, a, _| build(c, kit, a));
+}
+/// 칸의 길이도 자료에 적힌 묶음. 길이가 없는 묶음은 60 m다.
+pub fn compare_cells(name: &str, build: impl Fn(&Arc<Course>, &Arc<Surfaces>, f64, f64) -> Model) {
     let Some(dir) = folder() else { return };
     let (courses, web) = (read(&dir, "courses"), read(&dir, &format!("shapes-{name}")));
     let filter = std::env::var("PORT_REVIEW_LINE").ok();
@@ -88,11 +92,12 @@ pub fn compare_shapes(name: &str, build: impl Fn(&Arc<Course>, &Arc<Surfaces>, f
                 bad.push(format!("{id}: 웹 자료 없음"));
                 continue;
             };
-            let want: Vec<&str> = row.as_array().unwrap()[1..].iter().map(|s| s.as_str().unwrap()).collect();
+            let want: Vec<&str> = row.as_array().unwrap()[1..].iter().filter_map(|s| s.as_str()).collect();
+            let length = row[1].as_f64().unwrap_or(60.);
             chunks += 1;
             draws += want.len();
             let names: HashMap<_, _> = want.iter().map(|s| name_of(s)).map(|n| (mat(n), n)).collect();
-            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build(&c, &kit, a)));
+            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build(&c, &kit, a, length)));
             let Ok(model) = made else {
                 bad.push(format!("{id} {a}: 이식이 멈춤"));
                 continue;

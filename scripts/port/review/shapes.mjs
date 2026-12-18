@@ -126,6 +126,28 @@ const sets={
     const w=await import('../../../src/scene/way.ts')
     return c=>grid(c,[-90,c.length+90,...c.track.zones.map(z=>z[0]),...c.stations.flatMap(s=>[s.d-s.half-30,s.d,s.d+s.half+30])],30)
       .map(a=>[a,...digest(w.trackSection(c,kit,a,a+60).group)])
+  },
+  // track의 고른 표본이 놓치는 칸. 노선의 양 끝과 순환선 이음매, 교량·상판·방음벽·터널 구조가 바뀌는 곳,
+  // 옆선이 붙거나 떨어지는 곳이다. 60 m 경계에 맞지 않는 짧고 긴 칸도 넣는다.
+  async edges(){
+    const w=await import('../../../src/scene/way.ts'),br=await import('../../../src/scene/bridges.ts'),y=await import('../../../src/scene/yongsan-tracks.ts')
+    const t=await import('../../../src/scene/seoul-tunnel.ts'),r=await import('../../../src/scene/rail-ground.ts'),v=await import('../../../src/scene/verge.ts')
+    const {seongsuCell,yardCell}=await import('../../../src/seoul/seongsu.ts')
+    return c=>{
+      const at=[1,c.length-1,...br.spans(c).flatMap(p=>[p.a,p.z]),...r.railDecks(c).flatMap(p=>[p.a,p.z]),...t.earlyBores(c).flatMap(p=>[p.a,p.z,p.from,p.to]),
+        ...t.saetgangCuts(c),...v.routeBarriers(c).flatMap(p=>[p.first,p.last])]
+      const hub=y.yongsanTracks(c);if(hub)at.push(hub.from,hub.to)
+      if(c.track.han)at.push(...['north','south','yongsan','noryangjin'].map(k=>c.track.han[k]))
+      for(const j of [seongsuCell(c,0,c.length),yardCell(c,-500,c.length+500)])if(j)at.push(j.start,j.end)
+      let side=0
+      for(let d=0;d<c.length;d+=20){const s=Math.abs(w.sidingAt(c,d))>.01?1:0;if(s!==side)at.push(d);side=s}
+      const seen=new Set(grid(c,[-90,c.length+90,...c.track.zones.map(z=>z[0]),...c.stations.flatMap(s=>[s.d-s.half-30,s.d,s.d+s.half+30])],30))
+      const cells=grid(c,at.filter(Number.isFinite),0).filter(a=>!seen.has(a))
+      // 한 노선에 많으면 고르게 솎는다.
+      const step=Math.max(1,cells.length/40),list=[];for(let i=0;i<cells.length;i+=step)list.push(cells[Math.floor(i)])
+      return [...list.map(a=>[a,60]),[-37.5,60],[c.length-31.25,60],[c.length/3+.125,17.5],[c.length*.61+.3,143.7]]
+        .map(([a,l])=>[a,l,...digest(w.trackSection(c,kit,a,a+l).group)])
+    }
   }
 }
 for(const [name,load] of Object.entries(sets)){

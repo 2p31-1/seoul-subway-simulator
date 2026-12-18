@@ -113,7 +113,7 @@ pub fn course(v: &Value) -> Arc<Course> {
         }),
         zones: list(&t["zones"], nums),
         profile: list(&t["profile"], nums),
-        seongsu: line.code.starts_with("K2").then(|| Roads::new(seongsu)),
+        seongsu: matches!(line.code.as_str(), "K2" | "K2S").then(|| Roads::new(seongsu)),
         water: t["water"].is_array().then(|| list(&t["water"], nums)),
     };
     let (dir, code, track) = (n(&v["dir"]), line.code.clone(), Arc::new(track));
