@@ -1,8 +1,7 @@
 //! src/scene/riverbus-route.ts
+use crate::geom::{CatmullRomCurve3, Curve, Vector3, v3};
 use crate::js;
-use crate::three::{v3, CatmullRomCurve3, Curve, Vector3};
-use std::cell::OnceCell;
-use std::rc::Rc;
+use std::sync::OnceLock;
 
 pub struct Pier {
     pub name: &'static str,
@@ -204,40 +203,34 @@ fn alongside(p: &Pier, s: f64, extra: f64) -> Vector3 {
     let off = p.depth * 0.5 + BEAM * 0.5 + 1.9 + extra;
     v3(p.x + s * js::cos(p.angle) - off * js::sin(p.angle), 0., p.z + s * js::sin(p.angle) + off * js::cos(p.angle))
 }
-thread_local! {
-    static PATHS: [OnceCell<Rc<CatmullRomCurve3>>; 7] = const { [const { OnceCell::new() }; 7] };
-}
-fn path(i: usize) -> Rc<CatmullRomCurve3> {
-    PATHS.with(|paths| {
-        paths[i]
-            .get_or_init(|| {
-                let (a, b) = (&PIERS[i], &PIERS[i + 1]);
-                let ahead = |p: &Pier| js::sign(js::cos(p.angle));
-                let mut points = vec![
-                    alongside(a, 0., 0.),
-                    alongside(a, ahead(a) * 12., 2.5),
-                    if i == 4 {
-                        alongside(a, 16., 42.)
-                    } else if i == 6 {
-                        alongside(a, 24., 58.)
-                    } else {
-                        alongside(a, ahead(a) * 36., 17.)
-                    },
-                ];
-                points.extend(VIA[i].iter().map(|&(x, z)| v3(x, 0., z)));
-                points.extend([
-                    if i == 0 { alongside(b, -16., 50.) } else { alongside(b, -ahead(b) * 36., 17.) },
-                    alongside(b, -ahead(b) * 12., 2.5),
-                    alongside(b, 0., 0.),
-                ]);
-                // Align length samples to the spline knots. Mixing a long reach and
-                // a short berth approach in one sample otherwise jolts the hull.
-                let divisions = (points.len() - 1) * 128;
-                let mut curve = CatmullRomCurve3::new(points);
-                curve.arc_length_divisions = divisions;
-                Rc::new(curve)
-            })
-            .clone()
+fn path(i: usize) -> &'static CatmullRomCurve3 {
+    static PATHS: [OnceLock<CatmullRomCurve3>; 7] = [const { OnceLock::new() }; 7];
+    PATHS[i].get_or_init(|| {
+        let (a, b) = (&PIERS[i], &PIERS[i + 1]);
+        let ahead = |p: &Pier| js::sign(js::cos(p.angle));
+        let mut points = vec![
+            alongside(a, 0., 0.),
+            alongside(a, ahead(a) * 12., 2.5),
+            if i == 4 {
+                alongside(a, 16., 42.)
+            } else if i == 6 {
+                alongside(a, 24., 58.)
+            } else {
+                alongside(a, ahead(a) * 36., 17.)
+            },
+        ];
+        points.extend(VIA[i].iter().map(|&(x, z)| v3(x, 0., z)));
+        points.extend([
+            if i == 0 { alongside(b, -16., 50.) } else { alongside(b, -ahead(b) * 36., 17.) },
+            alongside(b, -ahead(b) * 12., 2.5),
+            alongside(b, 0., 0.),
+        ]);
+        // Align length samples to the spline knots. Mixing a long reach and
+        // a short berth approach in one sample otherwise jolts the hull.
+        let divisions = (points.len() - 1) * 128;
+        let mut curve = CatmullRomCurve3::new(points);
+        curve.arc_length_divisions = divisions;
+        curve
     })
 }
 
@@ -297,11 +290,12 @@ fn position(line: usize, trip: usize, i: usize, t: f64, reverse: bool, at: Optio
 
 // KST seconds on the same service clock as the metro. The predeparture
 // and end-of-trip berth windows are illustrative, not fleet assignments.
-pub fn river_sailings(clock: f64) -> Vec<Sailing> {
+/// Refills `out`.
+pub fn river_sailings(clock: f64, out: &mut Vec<Sailing>) {
+    out.clear();
     let now = ((clock % 86400.) + 86400.) % 86400.;
-    let mut out = vec![];
     if now < 10. * 3600. || now > 22. * 3600. {
-        return out;
+        return;
     }
     for (line, &RiverLine { first, from, to }) in RIVER_LINES.iter().enumerate() {
         let reverse = to < from;
@@ -338,5 +332,32 @@ pub fn river_sailings(clock: f64) -> Vec<Sailing> {
             }
         }
     }
-    out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::Value;
+
+    fn row(s: &Sailing) -> Value {
+        let ids = [s.line, s.trip, s.section].map(Value::from);
+        let numbers = [s.x, s.z, s.heading, s.speed, s.boarding].map(Value::from);
+        Value::List(ids.into_iter().chain(numbers).chain([s.at.into()]).collect())
+    }
+    /// The models are compared in riverbus.rs.
+    pub(in crate::scene) fn sailings(input: &Value) -> Value {
+        let mut list = vec![];
+        Value::List(
+            input
+                .nums()
+                .into_iter()
+                .map(|clock| {
+                    river_sailings(clock, &mut list);
+                    Value::List(list.iter().map(row).collect())
+                })
+                .collect(),
+        )
+    }
+}
+#[cfg(test)]
+pub(super) use tests::sailings;
