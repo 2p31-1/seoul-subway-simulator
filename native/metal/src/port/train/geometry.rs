@@ -2,9 +2,8 @@
 //! mesh inside closures while also calling it directly. Callers pass every
 //! JavaScript default explicitly.
 use crate::js;
-use crate::three::{BufferAttribute, BufferGeometry, Float32BufferAttribute, Group, Material, Mesh, Object3D, TypedArray, color};
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::sync::LazyLock;
 
 pub type V = [f64; 3];
 pub type UV = [f64; 2];
@@ -69,18 +68,6 @@ finishes! {
 }
 
 pub const KINDS: [&str; 4] = ["body", "glass", "atlas", "screen"];
-#[derive(Clone)]
-pub struct Coatings {
-    pub body: Material,
-    pub glass: Material,
-    pub atlas: Material,
-    pub screen: Material,
-}
-impl Coatings {
-    pub fn get(&self, kind: usize) -> &Material {
-        [&self.body, &self.glass, &self.atlas, &self.screen][kind]
-    }
-}
 pub const TAU: f64 = js::PI * 2.;
 pub const SIDES: [f64; 2] = [-1., 1.];
 pub const WHITE: f64 = 0xffffff as f64;
@@ -135,63 +122,116 @@ pub fn rounded(x: f64, y: f64, w: f64, h: f64, r: f64, steps: f64) -> Vec<UV> {
     out
 }
 
-thread_local!(static RGB: RefCell<HashMap<u64, V>> = RefCell::default());
-fn linear(c: f64) -> V {
-    RGB.with_borrow_mut(|rgb| {
-        *rgb.entry(c.to_bits()).or_insert_with(|| {
-            let s = color(c);
-            [s.r, s.g, s.b]
-        })
+/// sRGB byte to linear light, as `Color.setHex`.
+static LINEAR: LazyLock<[f64; 256]> = LazyLock::new(|| {
+    std::array::from_fn(|i| {
+        let c = i as f64 / 255.;
+        if c < 0.04045 { c * 0.0773993808 } else { js::pow(c * 0.9478672986 + 0.0521327014, 2.4) }
     })
+});
+fn linear(c: f64) -> V {
+    let c = js::to_int32(c);
+    [c >> 16, c >> 8, c].map(|n| LINEAR[(n & 255) as usize])
 }
 
-#[derive(Default)]
-struct Packed {
-    pos: Vec<f64>,
-    norm: Vec<f64>,
-    uv: Vec<f64>,
-    colors: Vec<f64>,
-    style: Vec<f64>,
-    motion: Vec<f64>,
-    index: Vec<usize>,
+/// One vertex as the renderer reads it. The web stores the same numbers in
+/// the attributes position, uv, normal, color, railFinish and railSlide.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CoachVertex {
+    pub position: [f32; 3],
+    pub uv: [f32; 2],
+    /// snorm16, the fourth is padding.
+    pub normal: [i16; 4],
+    /// unorm8 linear light, opaque.
+    pub color: [u8; 4],
+    /// Roughness and metal × 255, indirect light × 32, texture number.
+    pub finish: [u8; 4],
+    /// snorm16: how far the left and the right doors move the vertex.
+    pub slide: [i16; 2],
 }
-impl Packed {
-    fn vertex(&mut self, v: V, n: V, tex: UV, c: f64, f: Finish, shift: UV, k: f64) {
-        let [r, g, b] = linear(c);
-        self.pos.extend(v);
-        self.norm.extend(n);
-        self.uv.extend(tex);
-        self.colors.extend([r * k, g * k, b * k]);
-        self.style.extend(f.v);
-        self.motion.extend(shift);
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    pub min: V,
+    pub max: V,
+    pub center: V,
+    pub radius: f64,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MeshBuffers {
+    pub vertices: Vec<CoachVertex>,
+    pub indices: Vec<u32>,
+}
+impl MeshBuffers {
+    /// The box and the sphere around its centre, from the stored positions.
+    pub fn bounds(&self) -> Bounds {
+        let mut min = [f64::INFINITY; 3];
+        let mut max = [f64::NEG_INFINITY; 3];
+        for v in &self.vertices {
+            for k in 0..3 {
+                min[k] = min[k].min(v.position[k] as f64);
+                max[k] = max[k].max(v.position[k] as f64);
+            }
+        }
+        let center = [0, 1, 2].map(|k| (min[k] + max[k]) * 0.5);
+        let far = self.vertices.iter().fold(0f64, |far, v| {
+            let [x, y, z] = [0, 1, 2].map(|k| center[k] - v.position[k] as f64);
+            far.max(x * x + y * y + z * z)
+        });
+        Bounds { min, max, center, radius: far.sqrt() }
     }
-    fn geometry(&self) -> BufferGeometry {
-        let short = |list: &[f64]| TypedArray::I16(list.iter().map(|n| js::to_int32(js::round(n * 32767.)) as i16).collect());
-        let g = BufferGeometry::new();
-        g.set_attribute("position", Float32BufferAttribute(&self.pos, 3));
-        g.set_attribute("normal", BufferAttribute::normalized(short(&self.norm), 3));
-        g.set_attribute(
-            "color",
-            BufferAttribute::normalized(
-                TypedArray::U8(self.colors.iter().map(|n| js::to_int32(js::round(clamp(*n, 0., 1.) * 255.)) as u8).collect()),
-                3,
-            ),
-        );
-        g.set_attribute(
-            "railFinish",
-            BufferAttribute::new(
-                TypedArray::U8(
-                    self.style.iter().enumerate().map(|(i, n)| js::to_int32(js::round(n * [255., 255., 32., 1.][i % 4])) as u8).collect(),
-                ),
-                4,
-            ),
-        );
-        g.set_attribute("railSlide", BufferAttribute::normalized(short(&self.motion), 2));
-        g.set_attribute("uv", Float32BufferAttribute(&self.uv, 2));
-        g.set_index(&self.index);
-        g.compute_bounding_box();
-        g.compute_bounding_sphere();
-        g
+}
+/// The four draw calls of one shell.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CoachBuffers {
+    pub body: MeshBuffers,
+    pub glass: MeshBuffers,
+    pub atlas: MeshBuffers,
+    pub screen: MeshBuffers,
+}
+impl CoachBuffers {
+    /// In the order of `KINDS`.
+    pub fn parts(&self) -> [&MeshBuffers; 4] {
+        [&self.body, &self.glass, &self.atlas, &self.screen]
+    }
+}
+
+fn snorm(n: f64) -> i16 {
+    js::round(n * 32767.) as i16
+}
+/// The attributes every corner of one face shares.
+struct Skin {
+    light: V,
+    finish: [u8; 4],
+    slide: [i16; 2],
+    /// Set while drawing the switchable white emitters of the leading face.
+    front: bool,
+}
+impl Skin {
+    fn new(c: f64, f: Finish, slide: UV, front: bool) -> Self {
+        let [rough, metal, glow, texture] = f.v;
+        let finish = [rough * 255., metal * 255., glow * 32., texture].map(|n| js::round(n) as i32 as u8);
+        // Emitters are told apart before rounding.
+        let front = front && glow >= LIGHT.v[2] && texture == 0.;
+        Self { light: linear(c), finish, slide: slide.map(snorm), front }
+    }
+    fn vertex(&self, v: V, n: V, uv: UV, k: f64) -> CoachVertex {
+        let [r, g, b] = self.light.map(|c| c * k);
+        let mut finish = self.finish;
+        // Red and amber signals have very little green compared with a warm
+        // incandescent headlamp. Test the ratio so vertex shading cancels out.
+        if self.front && g > 0.42 * r {
+            finish[3] = 14
+        }
+        let byte = |c: f64| js::round(clamp(c, 0., 1.) * 255.) as u8;
+        CoachVertex {
+            position: v.map(|x| x as f32),
+            uv: uv.map(|x| x as f32),
+            normal: [snorm(n[0]), snorm(n[1]), snorm(n[2]), 0],
+            color: [byte(r), byte(g), byte(b), 255],
+            finish,
+            slide: self.slide,
+        }
     }
 }
 
@@ -204,7 +244,8 @@ pub type CushionData = (&'static [i16], &'static [u16]);
 /// displacement in local metres, evaluated on the GPU. No per-window or
 /// per-strap Object3D.
 pub struct CoachMesh {
-    data: [RefCell<Packed>; 4],
+    data: [RefCell<MeshBuffers>; 4],
+    front: Cell<bool>,
     pub slide: Cell<UV>,
     pub detailed: bool,
     pub distant: bool,
@@ -216,41 +257,19 @@ pub struct CoachMesh {
 impl CoachMesh {
     /// The web's defaults are `true, false, false`.
     pub fn new(detailed: bool, distant: bool, reversed: bool) -> Self {
-        Self { data: Default::default(), slide: Cell::new([0., 0.]), detailed, distant, reversed, surface: Cell::new(None) }
+        Self { data: Default::default(), front: Cell::new(false), slide: Cell::new([0., 0.]), detailed, distant, reversed, surface: Cell::new(None) }
     }
     /// Only the leading face's white emitters are switchable. Tag this span
     /// while packing so cab lamps, red markers and print slots stay independent.
     pub fn front_lamps(&self, draw: impl FnOnce()) {
-        let start = self.data[0].borrow().style.len();
+        self.front.set(true);
         draw();
-        let Packed { style, colors, .. } = &mut *self.data[0].borrow_mut();
-        for i in (start..style.len()).step_by(4) {
-            if style[i + 2] < LIGHT.v[2] || style[i + 3] != 0. {
-                continue;
-            }
-            // Red and amber signals have very little green compared with a warm
-            // incandescent headlamp. Test the ratio so vertex shading cancels out.
-            let j = i / 4 * 3;
-            if colors[j + 1] > 0.42 * colors[j] {
-                style[i + 3] = 14.
-            }
-        }
+        self.front.set(false);
     }
-    pub fn build(&self, coatings: &Coatings, name: &str) -> Object3D {
-        let group = Group();
-        group.set_name(name);
-        for (k, kind) in KINDS.iter().enumerate() {
-            let buffer = self.data[k].borrow();
-            if buffer.index.is_empty() {
-                continue;
-            }
-            let part = Mesh(&buffer.geometry(), coatings.get(k));
-            part.set_name(&format!("{name} / {kind}"));
-            part.cast_shadow.set(k == 0 && !self.distant);
-            part.receive_shadow.set(k == 0);
-            group.add(&part);
-        }
-        group
+    /// The finished buffers. The mesh is empty afterwards.
+    pub fn take(&self) -> CoachBuffers {
+        let [body, glass, atlas, screen] = [0, 1, 2, 3].map(|k| self.data[k].take());
+        CoachBuffers { body, glass, atlas, screen }
     }
 
     /// Indexed Blender mesh. Local X spans one seat, Y points from the window
@@ -259,7 +278,8 @@ impl CoachMesh {
     pub fn upholstered_pad(&self, data: CushionData, color: f64, side: f64, half: f64, floor: f64, start: f64, end: f64) {
         let (vertices, faces) = data;
         let pack = &mut *self.data[0].borrow_mut();
-        let offset = pack.pos.len() / 3;
+        let offset = pack.vertices.len() as u32;
+        let skin = Skin::new(color, UPHOLSTERY, self.slide.get(), false);
         let mid = (start + end) * 0.5;
         let pitch = end - start;
         let normal_scale = 0.45725 / pitch;
@@ -267,11 +287,11 @@ impl CoachMesh {
             let at = |k: usize| row[k] as f64;
             let p = [side * (half - at(1) * 0.0005), floor + at(2) * 0.0005, mid + pitch * at(0) / 2048.];
             let n = unit([-side * at(4), at(5), normal_scale * at(3)]);
-            pack.vertex(p, n, BLANK_UV, color, UPHOLSTERY, self.slide.get(), at(6) / 255.);
+            pack.vertices.push(skin.vertex(p, n, BLANK_UV, at(6) / 255.));
         }
         for row in faces.chunks_exact(3) {
-            let [a, b, c] = [row[0] as usize, row[1] as usize, row[2] as usize];
-            pack.index.extend([offset + a, offset + if side > 0. { c } else { b }, offset + if side > 0. { b } else { c }]);
+            let [a, b, c] = [row[0] as u32, row[1] as u32, row[2] as u32];
+            pack.indices.extend([offset + a, offset + if side > 0. { c } else { b }, offset + if side > 0. { b } else { c }]);
         }
     }
     fn pack(
@@ -297,15 +317,16 @@ impl CoachMesh {
             0
         };
         let pack = &mut *self.data[kind].borrow_mut();
-        let i = pack.pos.len() / 3;
+        let i = pack.vertices.len() as u32;
         let n = normals.map_or_else(|| unit(cross(minus(d, a), minus(e, b))), |n| n[0]);
+        let skin = Skin::new(c, f, self.slide.get(), kind == 0 && self.front.get());
         for (k, v) in [a, b, d, e].into_iter().enumerate() {
             let normal = if k == 0 { n } else { normals.map_or(n, |list| list[k]) };
-            pack.vertex(v, normal, tex.map_or(BLANK_UV, |t| t[k]), c, f, self.slide.get(), weights.map_or(1., |w| w[k]));
+            pack.vertices.push(skin.vertex(v, normal, tex.map_or(BLANK_UV, |t| t[k]), weights.map_or(1., |w| w[k])));
         }
-        pack.index.extend([i, i + 1, i + 2]);
+        pack.indices.extend([i, i + 1, i + 2]);
         if !triangle {
-            pack.index.extend([i, i + 2, i + 3])
+            pack.indices.extend([i, i + 2, i + 3])
         }
     }
     /// The web skips the second triangle when the last two corners are the same
