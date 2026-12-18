@@ -1,4 +1,5 @@
 //! src/seoul/environment.ts, with the preferences of src/ui.ts it reads.
+use crate::scene::materials::LightMode;
 use std::cell::RefCell;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -38,28 +39,14 @@ impl Quality {
     }
 }
 
-/// The choice in the settings. `Real` follows the clock.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum LightChoice {
-    #[default]
-    Real,
-    Day,
-    Dusk,
-    Night,
-}
-impl LightChoice {
-    pub fn key(self) -> &'static str {
-        ["real", "day", "dusk", "night"][self as usize]
-    }
-}
-
 /// `Preferences` of src/ui.ts.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preferences {
     pub muted: bool,
     pub volume: f64,
     pub quality: Quality,
-    pub light: LightChoice,
+    /// `None` follows the clock.
+    pub light: Option<LightMode>,
     pub assist: bool,
     pub shake: bool,
     /// `HH:MM`, or empty.
@@ -79,7 +66,7 @@ impl Default for Preferences {
             muted: false,
             volume: 0.74,
             quality: Quality::Auto,
-            light: LightChoice::Real,
+            light: None,
             assist: false,
             shake: true,
             time: String::new(),
@@ -126,10 +113,10 @@ pub fn environmental_start(p: &Preferences, elapsed: f64, now: f64, service: Opt
         p.time.as_str()
     } else {
         match p.light {
-            LightChoice::Day => "12:00",
-            LightChoice::Dusk => "18:00",
-            LightChoice::Night => "22:00",
-            LightChoice::Real => {
+            Some(LightMode::Day) => "12:00",
+            Some(LightMode::Dusk) => "18:00",
+            Some(LightMode::Night) => "22:00",
+            None => {
                 return match service {
                     None => now - elapsed * 1000.,
                     Some(service) => (service - 32400.) * 1000.,
@@ -143,7 +130,12 @@ pub fn environmental_start(p: &Preferences, elapsed: f64, now: f64, service: Opt
 pub fn environment_key(p: &Preferences) -> String {
     format!(
         "{}/{}/{}/{}/{}/{}/{}/{}",
-        p.light.key(),
+        match p.light {
+            None => "real",
+            Some(LightMode::Day) => "day",
+            Some(LightMode::Dusk) => "dusk",
+            Some(LightMode::Night) => "night",
+        },
         p.time,
         p.weather.key(),
         p.terrain,

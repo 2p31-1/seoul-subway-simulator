@@ -1,13 +1,25 @@
 //! src/scene/glide.ts
-use std::cell::Cell;
-use std::rc::Rc;
-
 use crate::js;
 use crate::lines::clamp;
-use crate::three::{Object3D, Order, Vector3};
+use crate::three::{Euler, Order, Quaternion, Vector3};
 
-/// Height at east / south metres. NaN and infinities mean no data.
-pub type Surface = Rc<dyn Fn(f64, f64) -> f64>;
+/// Heights at east / south metres. The result is not finite without data.
+pub trait Terrain {
+    fn ground(&self, x: f64, z: f64) -> f64;
+    fn roof(&self, x: f64, z: f64) -> f64;
+}
+
+/// The flight keys held down, as signed axes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Controls {
+    /// W +1, S -1
+    pub forward: f64,
+    /// D +1, A -1
+    pub lateral: f64,
+    /// E +1, Q -1
+    pub lift: f64,
+    pub fast: bool,
+}
 
 const GRAVITY: f64 = 9.81;
 const CLEARANCE: f64 = 9.;
@@ -16,6 +28,7 @@ const TRIM: f64 = -0.11;
 
 /// Point-mass glider in metres and seconds. The eye can turn ahead of the
 /// velocity vector. Pitch control asks for lift, limited by airspeed.
+#[derive(Clone, Debug)]
 pub struct Glide {
     pub speed: f64,
     pub height: f64,
@@ -29,14 +42,10 @@ pub struct Glide {
     yaw: f64,
     pitch: f64,
     fallback: f64,
-    /// Shared with `Flight::position`.
-    position: Rc<Cell<Vector3>>,
-    ground: Surface,
-    roof: Option<Surface>,
 }
 
-impl Glide {
-    pub fn new(position: Rc<Cell<Vector3>>, ground: Surface, roof: Option<Surface>) -> Self {
+impl Default for Glide {
+    fn default() -> Self {
         Self {
             speed: CRUISE,
             height: 0.,
@@ -50,17 +59,17 @@ impl Glide {
             yaw: 0.,
             pitch: TRIM,
             fallback: 0.,
-            position,
-            ground,
-            roof,
         }
     }
-    fn terrain(&self, x: f64, z: f64) -> f64 {
-        let y = (self.ground)(x, z);
+}
+
+impl Glide {
+    fn terrain(&self, land: &impl Terrain, x: f64, z: f64) -> f64 {
+        let y = land.ground(x, z);
         if y.is_finite() { y } else { self.fallback }
     }
     /// The pitch defaults to a trimmed glide.
-    pub fn reset(&mut self, track_y: f64, yaw: f64, pitch: Option<f64>) {
+    pub fn reset(&mut self, land: &impl Terrain, p: &mut Vector3, track_y: f64, yaw: f64, pitch: Option<f64>) {
         self.yaw = yaw;
         self.heading = yaw;
         self.pitch = clamp(pitch.unwrap_or(TRIM), -1.18, 0.86);
@@ -71,43 +80,35 @@ impl Glide {
         self.boost = 1.;
         self.boosting = false;
         self.depleted = false;
-        self.update(track_y);
+        self.update(land, p, track_y);
     }
     pub fn look(&mut self, dx: f64, dy: f64) {
         self.yaw -= dx * 0.005;
         self.pitch = clamp(self.pitch - dy * 0.004, -1.18, 0.86);
     }
-    pub fn update(&mut self, track_y: f64) {
+    pub fn update(&mut self, land: &impl Terrain, p: &mut Vector3, track_y: f64) {
         self.fallback = js::max(0., track_y);
-        let p = self.position.get();
-        let roof = self.roof.as_ref().map(|roof| roof(p.x, p.z));
-        self.check_terrain(match roof {
-            Some(roof) if roof.is_finite() => roof + 4.,
-            _ => f64::NEG_INFINITY,
-        });
+        let roof = land.roof(p.x, p.z);
+        self.check_terrain(land, p, if roof.is_finite() { roof + 4. } else { f64::NEG_INFINITY });
     }
-    fn check_terrain(&mut self, roof_floor: f64) {
-        let mut p = self.position.get();
-        let y = self.terrain(p.x, p.z);
+    fn check_terrain(&mut self, land: &impl Terrain, p: &mut Vector3, roof_floor: f64) {
+        let y = self.terrain(land, p.x, p.z);
         let floor = js::max(y + CLEARANCE, roof_floor);
         // A missing tile or an abrupt seam must never put the eye underground.
         if p.y <= floor {
             p.y = floor;
-            self.position.set(p);
             self.path = js::max(0., self.path);
         }
         self.height = p.y - y;
     }
     // Probe roofs outside the physics loop. Two lookaheads plus the final eye
     // check in update() keep building lookups independent of substep count.
-    fn climb_over_roofs(&self) -> f64 {
-        let Some(probe) = &self.roof else { return f64::NEG_INFINITY };
-        let p = self.position.get();
+    fn climb_over_roofs(&self, land: &impl Terrain, p: Vector3) -> f64 {
         let v = self.speed * js::cos(self.path);
         let (dx, dz) = (-js::sin(self.heading) * v, -js::cos(self.heading) * v);
         let mut climb = f64::NEG_INFINITY;
         for t in [0.55, 1.5] {
-            let roof = probe(p.x + dx * t, p.z + dz * t);
+            let roof = land.roof(p.x + dx * t, p.z + dz * t);
             if roof.is_finite() {
                 climb = js::max(climb, (roof + 6. - p.y) / t);
             }
@@ -133,19 +134,16 @@ impl Glide {
     }
     // Negated on purpose: NaN returns as well.
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
-    pub fn r#move(&mut self, seconds: f64, held: &dyn Fn(&str) -> bool) {
+    pub fn advance(&mut self, land: &impl Terrain, p: &mut Vector3, seconds: f64, held: Controls) {
         if !(seconds > 0.) {
             return;
         }
-        let axis = |a: &str, b: &str| f64::from(held(a)) - f64::from(held(b));
-        let (throttle, turn, lift) = (axis("forward", "back"), axis("left", "right"), axis("up", "down"));
-        let boost = held("fast");
-        let avoid = self.climb_over_roofs();
+        let (throttle, turn, lift) = (held.forward, -held.lateral, held.lift);
+        let avoid = self.climb_over_roofs(land, *p);
         let duration = js::min(seconds, 0.25);
         let steps = (duration * 120.).ceil();
         let dt = duration / steps;
         for _ in 0..steps as usize {
-            let mut p = self.position.get();
             let v = self.speed;
             let error = self.yaw - self.heading;
             let delta = js::atan2(js::sin(error), js::cos(error));
@@ -158,7 +156,7 @@ impl Glide {
             let (dx, dz) = (-js::sin(self.heading), -js::cos(self.heading));
             // Draw out of a dive early, looking up to a second ahead on rising ground.
             let ahead = v * js::cos(self.path);
-            let ridge = self.terrain(p.x + ahead * dx, p.z + ahead * dz);
+            let ridge = self.terrain(land, p.x + ahead * dx, p.z + ahead * dz);
             let floor_angle = js::atan2(ridge + CLEARANCE + 3. - p.y, js::max(1., ahead));
             let request = clamp(js::max(js::max(self.pitch + lift * 0.72, floor_angle), js::atan2(avoid, v)), -1.2, 0.92);
             // Lift is in multiples of g. Banking tilts lift away from vertical.
@@ -168,18 +166,23 @@ impl Glide {
             let normal = GRAVITY * (load * js::cos(self.bank) - js::cos(self.path));
             self.path = clamp(self.path + normal * dt / v, -1.28, 1.05);
             let drag = 0.14 + 0.73 * pressure + 0.21 * load * load / pressure;
-            let drive = throttle * (if throttle > 0. { 5. } else { 9. }) + self.thrust(dt, boost);
+            let drive = throttle * (if throttle > 0. { 5. } else { 9. }) + self.thrust(dt, held.fast);
             self.speed = clamp(v + (drive - drag - GRAVITY * js::sin(self.path)) * dt, 8., 84.);
             let travel = (v + self.speed) * dt * 0.5;
             let horizontal = travel * js::cos(self.path);
             p.x += dx * horizontal;
             p.z += dz * horizontal;
             p.y += js::max(travel * js::sin(self.path), avoid * dt);
-            self.position.set(p);
-            self.check_terrain(f64::NEG_INFINITY);
+            self.check_terrain(land, p, f64::NEG_INFINITY);
         }
     }
-    pub fn place(&self, camera: &Object3D) {
-        camera.set_rotation_order(self.pitch + 0.32 * (self.path - self.pitch), self.yaw, self.bank * 0.62, Order::YXZ);
+    /// The attitude of the eye.
+    pub fn rotation(&self) -> Quaternion {
+        *Quaternion::default().set_from_euler(Euler::ordered(
+            self.pitch + 0.32 * (self.path - self.pitch),
+            self.yaw,
+            self.bank * 0.62,
+            Order::YXZ,
+        ))
     }
 }

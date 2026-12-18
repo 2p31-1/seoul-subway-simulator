@@ -1,12 +1,10 @@
 //! src/scene/flight.ts
-use std::cell::Cell;
-use std::rc::Rc;
-
-use super::glide::{Glide, Surface};
+use super::glide::{Controls, Glide, Terrain};
+use super::world::view::{direction, look_at};
 use crate::course::Course;
 use crate::js::{self, PI};
 use crate::lines::clamp;
-use crate::three::{Object3D, Order, Vector3, v3};
+use crate::three::{Euler, Order, Quaternion, Vector3, v3};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlightMode {
@@ -15,28 +13,38 @@ pub enum FlightMode {
     Glide,
 }
 
-/// `flightKeys`: DOM key code to control.
-pub fn flight_keys(code: &str) -> Option<&'static str> {
+/// `flightKeys`: the control of a DOM key code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlightKey {
+    Forward,
+    Back,
+    Left,
+    Right,
+    Up,
+    Down,
+    Fast,
+}
+pub fn flight_key(code: &str) -> Option<FlightKey> {
     Some(match code {
-        "KeyW" => "forward",
-        "KeyS" => "back",
-        "KeyA" => "left",
-        "KeyD" => "right",
-        "KeyE" => "up",
-        "KeyQ" => "down",
-        "ShiftLeft" | "ShiftRight" => "fast",
+        "KeyW" => FlightKey::Forward,
+        "KeyS" => FlightKey::Back,
+        "KeyA" => FlightKey::Left,
+        "KeyD" => FlightKey::Right,
+        "KeyE" => FlightKey::Up,
+        "KeyQ" => FlightKey::Down,
+        "ShiftLeft" | "ShiftRight" => FlightKey::Fast,
         _ => return None,
     })
 }
 
-const VERTICAL: Vector3 = v3(0., 1., 0.);
 const NORMAL_RADIUS: f64 = 78.;
 
 /// Positions use the same east / south metre grid as Course.frame.
 /// The free camera keeps its own track coordinate for streaming, even when
 /// the train leaves the station. All speeds are per wall-clock second.
+#[derive(Clone, Debug)]
 pub struct Flight {
-    position: Rc<Cell<Vector3>>,
+    pub position: Vector3,
     pub glide: Glide,
     target: Vector3,
     pub distance: f64,
@@ -45,16 +53,13 @@ pub struct Flight {
     pitch: f64,
     height: f64,
     radius: f64,
-    course: Rc<Course>,
-    ground: Surface,
 }
 
-impl Flight {
-    pub fn new(course: Rc<Course>, ground: Surface, roof: Option<Surface>) -> Self {
-        let position = Rc::new(Cell::new(Vector3::default()));
+impl Default for Flight {
+    fn default() -> Self {
         Self {
-            glide: Glide::new(position.clone(), ground.clone(), roof),
-            position,
+            position: Vector3::default(),
+            glide: Glide::default(),
             target: Vector3::default(),
             distance: 0.,
             sky: false,
@@ -62,34 +67,31 @@ impl Flight {
             pitch: 0.,
             height: 54.,
             radius: NORMAL_RADIUS,
-            course,
-            ground,
         }
     }
-    pub fn position(&self) -> Vector3 {
-        self.position.get()
-    }
-    fn mall(&self, d: f64) -> bool {
-        let st = self.course.nearest(d);
+}
+
+impl Flight {
+    fn mall(course: &Course, d: f64) -> bool {
+        let st = course.nearest(d);
         st.stop.name == "용산" && (st.d - d).abs() < 215.
     }
-    pub fn reset(&mut self, mode: FlightMode, d: f64, from: Option<&Object3D>) {
-        let course = self.course.clone();
+    /// `from` is the eye to continue from, as position and rotation.
+    pub fn reset(&mut self, course: &Course, land: &impl Terrain, mode: FlightMode, d: f64, from: Option<(Vector3, Quaternion)>) {
         self.distance = d;
         if mode == FlightMode::Glide {
             let p = course.frame(d);
-            if let Some(from) = from {
-                self.position.set(from.position.get());
-                let look = from.get_world_direction();
-                self.target = look;
-                self.glide.reset(p.y, js::atan2(-look.x, -look.z), Some(js::asin(clamp(look.y, -1., 1.))));
+            if let Some((eye, rotation)) = from {
+                self.position = eye;
+                let look = direction(rotation);
+                self.glide.reset(land, &mut self.position, p.y, js::atan2(-look.x, -look.z), Some(js::asin(clamp(look.y, -1., 1.))));
             } else {
-                let y = (self.ground)(p.x, p.z);
-                self.position.set(v3(p.x, js::max(p.y, if y.is_finite() { y } else { 0. }) + 115., p.z));
-                self.glide.reset(p.y, p.yaw, None);
+                let y = land.ground(p.x, p.z);
+                self.position = v3(p.x, js::max(p.y, if y.is_finite() { y } else { 0. }) + 115., p.z);
+                self.glide.reset(land, &mut self.position, p.y, p.yaw, None);
             }
         } else if mode == FlightMode::Drone {
-            if self.mall(d) {
+            if Self::mall(course, d) {
                 // Start south of the I'Park Mall deck, looking past the apron.
                 self.radius = 274.;
                 self.height = 102.;
@@ -99,16 +101,15 @@ impl Flight {
                 self.height = 54.;
                 self.yaw = 0.86;
             }
-        } else if let Some(from) = from {
-            self.position.set(from.position.get());
-            let v = from.get_world_direction();
-            self.target = v;
+        } else if let Some((eye, rotation)) = from {
+            self.position = eye;
+            let v = direction(rotation);
             self.yaw = js::atan2(-v.x, -v.z);
             self.pitch = js::asin(clamp(v.y, -1., 1.));
-        } else if self.mall(d) {
+        } else if Self::mall(course, d) {
             self.distance = d + course.dir * 245.;
             let p = course.frame(self.distance);
-            self.position.set(v3(p.x, p.y + 31., p.z));
+            self.position = v3(p.x, p.y + 31., p.z);
             self.yaw = p.yaw + if course.dir == 1. { PI } else { 0. };
             self.pitch = -0.26;
         } else {
@@ -116,11 +117,11 @@ impl Flight {
             let p = course.frame(self.distance);
             let tunnel = course.tunnel(self.distance);
             let side = if tunnel { 0. } else { 12. };
-            self.position.set(v3(p.x - p.dz * side, p.y + if tunnel { 2.55 } else { 13. }, p.z + p.dx * side));
+            self.position = v3(p.x - p.dz * side, p.y + if tunnel { 2.55 } else { 13. }, p.z + p.dx * side);
             self.yaw = if tunnel { p.yaw } else { p.yaw + PI - 0.62 };
             self.pitch = if tunnel { 0. } else { -0.44 };
         }
-        self.update(mode, d);
+        self.update(course, land, mode, d);
     }
     pub fn look(&mut self, mode: FlightMode, dx: f64, dy: f64) {
         if mode == FlightMode::Glide {
@@ -136,29 +137,26 @@ impl Flight {
     pub fn zoom(&mut self, delta: f64) {
         self.radius = clamp(self.radius * js::exp(delta * 0.0016), 5., 350.);
     }
-    pub fn r#move(&mut self, mode: FlightMode, dt: f64, held: &dyn Fn(&str) -> bool) {
+    pub fn advance(&mut self, land: &impl Terrain, mode: FlightMode, dt: f64, held: Controls) {
         if mode == FlightMode::Glide {
-            return self.glide.r#move(dt, held);
+            return self.glide.advance(land, &mut self.position, dt, held);
         }
-        let axis = |a: &str, b: &str| f64::from(held(a)) - f64::from(held(b));
-        let (forward, lateral, lift) = (axis("forward", "back"), axis("right", "left"), axis("up", "down"));
-        let seconds = clamp(dt, 0., 0.2) * if held("fast") { 3. } else { 1. };
+        let Controls { forward, lateral, lift, fast } = held;
+        let seconds = clamp(dt, 0., 0.2) * if fast { 3. } else { 1. };
         if mode == FlightMode::Drone {
             self.height = clamp(self.height + lift * seconds * 26., 3., 320.);
             self.radius = clamp(self.radius - forward * seconds * 36., 5., 350.);
             self.yaw -= lateral * seconds * 1.1;
         } else {
             let step = seconds * 14. / js::max(1., js::hypot(&[forward, lateral, lift]));
-            let mut p = self.position.get();
+            let p = &mut self.position;
             p.x += step * (lateral * js::cos(self.yaw) - forward * js::sin(self.yaw));
             p.z -= step * (lateral * js::sin(self.yaw) + forward * js::cos(self.yaw));
             p.y += step * lift;
-            self.position.set(p);
         }
     }
-    pub fn update(&mut self, mode: FlightMode, d: f64) {
-        let c = self.course.clone();
-        let mut v = self.position.get();
+    pub fn update(&mut self, c: &Course, land: &impl Terrain, mode: FlightMode, d: f64) {
+        let mut v = self.position;
         if mode == FlightMode::Drone {
             let nose = d + c.half_train;
             if c.tunnel(nose) {
@@ -168,24 +166,24 @@ impl Flight {
                 let eye = c.place(self.distance, js::sin(self.yaw) * 1.12, clamp(self.height * 0.063, 1., 3.65));
                 let front = c.frame(nose - 1.);
                 self.target.set(front.x, front.y + 1.9, front.z);
-                self.position.set(v3(eye.x, eye.y, eye.z));
+                self.position = v3(eye.x, eye.y, eye.z);
                 self.sky = false;
                 return;
             }
             self.distance = d;
             let p = c.frame(d);
-            let centre = (self.ground)(p.x, p.z);
+            let centre = land.ground(p.x, p.z);
             self.target.set(p.x, if centre.is_finite() { js::max(p.y + 2., centre) } else { p.y + 2. }, p.z);
             v.set(
                 p.x + js::sin(p.yaw + self.yaw) * self.radius,
                 self.target.y + self.height,
                 p.z + js::cos(p.yaw + self.yaw) * self.radius,
             );
-            let terrain = (self.ground)(v.x, v.z);
+            let terrain = land.ground(v.x, v.z);
             if terrain.is_finite() {
                 v.y = js::max(v.y, terrain + 2.);
             }
-            self.position.set(v);
+            self.position = v;
             self.sky = true;
         } else {
             // Project onto the local tangent rather than jumping to a later
@@ -196,24 +194,23 @@ impl Flight {
             let track = c.frame(self.distance);
             if mode == FlightMode::Glide {
                 self.sky = true;
-                self.glide.update(track.y);
+                self.glide.update(land, &mut self.position, track.y);
                 return;
             }
-            let sampled = (self.ground)(v.x, v.z);
+            let sampled = land.ground(v.x, v.z);
             let earth = if sampled.is_finite() { sampled } else { track.y };
             self.sky = sampled.is_finite() && (!c.tunnel(self.distance) || v.y > js::max(track.y + 6., earth - 0.3));
             let floor = if self.sky { earth + 0.6 } else { track.y + 0.3 };
             v.y = clamp(v.y, floor, if sampled.is_finite() { js::max(earth, track.y) + 460. } else { track.y + 4.2 });
-            self.position.set(v);
+            self.position = v;
         }
     }
-    pub fn place(&self, camera: &Object3D, mode: FlightMode) {
-        camera.position.set(self.position.get());
-        camera.up.set(VERTICAL);
+    /// The attitude of the eye, which is at `position`.
+    pub fn rotation(&self, mode: FlightMode) -> Quaternion {
         match mode {
-            FlightMode::Glide => self.glide.place(camera),
-            FlightMode::Drone => camera.look_at(self.target),
-            FlightMode::Free => camera.set_rotation_order(self.pitch, self.yaw, 0., Order::YXZ),
+            FlightMode::Glide => self.glide.rotation(),
+            FlightMode::Drone => look_at(self.position, self.target),
+            FlightMode::Free => *Quaternion::default().set_from_euler(Euler::ordered(self.pitch, self.yaw, 0., Order::YXZ)),
         }
     }
 }

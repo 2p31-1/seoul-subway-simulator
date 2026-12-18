@@ -26,8 +26,8 @@ pub fn exterior(c: &Course, front: f64, face: f64, turn: f64, tilt: f64, small: 
     let mut headroom = open;
     let zones = &c.track.zones;
     for j in 1..zones.len() {
-        let (at, under) = (zones[j].0, zones[j].1);
-        if under == zones[j - 1].1 || (d - at).abs() > 36. {
+        let [at, under, _] = zones[j];
+        if under == zones[j - 1][1] || (d - at).abs() > 36. {
             continue;
         }
         let distance = (d - at) * if under != 0. { -1. } else { 1. };
@@ -35,7 +35,7 @@ pub fn exterior(c: &Course, front: f64, face: f64, turn: f64, tilt: f64, small: 
         headroom = smoothstep(0., 25., distance);
     }
     let span = mix(mix(if tube { 1.78 } else { 2.08 }, 3.55, open), 1.96, near);
-    let left = if c.line.train.wire { mix(span, js::min(span, 1.61), open) } else { span };
+    let left = if c.line.train.wire != 0. { mix(span, js::min(span, 1.61), open) } else { span };
     // Keep the lens inside the centre-column line of Korean box tunnels.
     // When tracks merge there is no adjacent train to avoid. In particular
     // the camera's right limit must never force it through a left-hand mast.
