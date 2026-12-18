@@ -23,7 +23,16 @@ const alias = {includes: 'contains', has: 'contains', length: 'len', some: 'any'
 function tokens(source, rust) {
   const out = []
   let i = 0, line = 1
-  const push = (kind, value, at = line) => out.push({kind, value, line: at})
+  const push = (kind, value, at = line) => {
+    if (kind === 'text') {   // '#rrggbb'와 0xrrggbb, '700 12px 글꼴'과 나눠 쓴 값은 같은 것이다
+      const hex = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(value)
+      if (hex) return out.push({kind: 'num', value: parseInt(hex[1].length === 3 ? hex[1].replace(/./g, '$&$&') : hex[1], 16), line: at})
+      const weight = /^(\d{3}) (?:(\d+)px ?(.*))?$/.exec(value)
+      if (weight) { for (const n of [weight[1], weight[2]]) if (n) out.push({kind: 'num', value: +n, line: at}); if (weight[3]) out.push({kind: 'text', value: weight[3], line: at}); return }
+      if (value === 'px ') return
+    }
+    out.push({kind, value, line: at})
+  }
   const word = /[A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*/y
   const number = rust
     ? /0x[\da-fA-F_]+|\d[\d_]*(?:\.(?![.A-Za-z_])[\d_]*)?(?:[eE][+-]?\d+)?(?:_?(?:f64|f32|usize|u8|u16|u32|u64|i32|i64|isize))?/y
