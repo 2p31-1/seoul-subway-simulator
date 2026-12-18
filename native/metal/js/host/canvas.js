@@ -121,7 +121,7 @@ function drawing(canvas){
   const list=[],ids=new Map()
   const visit=c=>{
     if(!ids.has(c)){
-      const r=c.recorder,entry={width:c.width,height:c.height}
+      const r=c.recorder,entry={width:c.width,height:c.height,opaque:r?.options?.alpha===false}
       if(r&&!r.cleared)console.warn('묶음에 실은 뒤에는 캔버스 화소를 읽을 수 없음')
       ids.set(c,list.push(entry)-1)
       entry.ops=r?encode(r.ops):[]

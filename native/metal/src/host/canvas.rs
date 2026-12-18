@@ -16,6 +16,8 @@ use serde_json::Value;
 struct Drawing {
     width: usize,
     height: usize,
+    #[serde(default)]
+    opaque: bool,
     ops: Vec<Value>,
 }
 
@@ -25,7 +27,7 @@ struct Drawings(Vec<Drawing>);
 impl Drawings {
     fn draw(&self, n: usize) -> Result<Replay, String> {
         let d = self.0.get(n).ok_or("없는 캔버스")?;
-        let mut replay = Replay::new(d.width, d.height);
+        let mut replay = Replay::new(d.width, d.height, d.opaque);
         replay.run(&d.ops, self)?;
         Ok(replay)
     }
