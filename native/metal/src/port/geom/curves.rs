@@ -1,6 +1,6 @@
 use super::{Matrix4, Vector2, Vector3, clamp, v2};
 use crate::js;
-use std::cell::RefCell;
+use std::sync::OnceLock;
 
 /// What a curve needs from its points.
 pub trait Point: Copy + PartialEq + Default {
@@ -33,17 +33,17 @@ impl Point for Vector3 {
 
 /// Cumulative chord lengths of a curve, computed once.
 #[derive(Clone, Debug, Default)]
-pub struct Lengths(RefCell<Vec<f64>>);
+pub struct Lengths(OnceLock<Vec<f64>>);
 
 /// `extras/core/Curve`. Only `get_point` differs between most curves.
 pub trait Curve {
     type P: Point;
     fn get_point(&self, t: f64) -> Self::P;
     fn cache(&self) -> &Lengths;
-
     fn arc_length_divisions(&self) -> usize {
         200
     }
+
     fn get_point_at(&self, u: f64) -> Self::P {
         self.get_point(self.get_u_to_t_mapping(u))
     }
@@ -56,22 +56,20 @@ pub trait Curve {
     fn get_length(&self) -> f64 {
         *self.get_lengths().last().unwrap()
     }
-    fn get_lengths(&self) -> Vec<f64> {
-        let divisions = self.arc_length_divisions();
-        let mut cache = self.cache().0.borrow_mut();
-        if cache.len() != divisions + 1 {
+    fn get_lengths(&self) -> &[f64] {
+        self.cache().0.get_or_init(|| {
             let mut list = vec![0.];
             let mut last = self.get_point(0.);
             let mut sum = 0.;
+            let divisions = self.arc_length_divisions();
             for p in 1..=divisions {
                 let current = self.get_point(p as f64 / divisions as f64);
                 sum += current.distance(last);
                 list.push(sum);
                 last = current;
             }
-            *cache = list;
-        }
-        cache.clone()
+            list
+        })
     }
     fn get_u_to_t_mapping(&self, u: f64) -> f64 {
         let lengths = self.get_lengths();
@@ -171,12 +169,13 @@ pub enum CurveType {
     Chordal,
     CatmullRom,
 }
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct CatmullRomCurve3 {
     pub points: Vec<Vector3>,
     pub closed: bool,
     pub curve_type: CurveType,
     pub tension: f64,
+    pub arc_length_divisions: usize,
     cache: Lengths,
 }
 impl CatmullRomCurve3 {
@@ -184,11 +183,14 @@ impl CatmullRomCurve3 {
         Self::with(points, false, CurveType::Centripetal, 0.5)
     }
     pub fn with(points: Vec<Vector3>, closed: bool, curve_type: CurveType, tension: f64) -> Self {
-        Self { points, closed, curve_type, tension, cache: Lengths::default() }
+        Self { points, closed, curve_type, tension, arc_length_divisions: 200, cache: Lengths::default() }
     }
 }
 impl Curve for CatmullRomCurve3 {
     type P = Vector3;
+    fn arc_length_divisions(&self) -> usize {
+        self.arc_length_divisions
+    }
     fn cache(&self) -> &Lengths {
         &self.cache
     }
