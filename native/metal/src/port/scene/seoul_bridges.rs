@@ -2,12 +2,12 @@
 use super::bridges::spans;
 use super::cheongdam::cheongdam_bridge;
 use super::dongho_truss::{DONGHO_PIERS, dongho_truss};
-use super::geometry::{Batch, P};
+use super::geometry::{Batch, P, coord};
 use super::han::han_layout;
 use super::jungang::jungang_bridge;
 use super::road_network::{Edit, Road, RoadKind, RoadNetwork};
 use super::way::gap_at;
-use crate::course::{Course, HanCrossing};
+use crate::course::{Course, Frame, HanCrossing};
 use crate::material::Mat;
 use crate::js;
 use crate::geom::{BoxGeometry, Geometry, Matrix4, Vector3, v3};
@@ -376,9 +376,17 @@ static STEEL_SECTION: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeo
 static FITTINGS: LazyLock<[Arc<Geometry>; 8]> = LazyLock::new(|| std::array::from_fn(|_| Arc::new(BoxGeometry(&[]).bound())));
 struct Node {
     d: f64,
+    frame: Frame,
+    /// `layout_sign` here.
+    side: f64,
     p: [f64; 6],
     pair: usize,
     trim: &'static Arc<Geometry>,
+}
+impl Node {
+    fn coord(&self, x: f64, y: f64) -> Vector3 {
+        coord(&self.frame, x * self.side, y)
+    }
 }
 fn han_bridge(b: Batch, h: &HanCrossing) -> Model {
     let c = &b.course;
@@ -403,14 +411,15 @@ fn han_bridge(b: Batch, h: &HanCrossing) -> Model {
                 let t = if k <= 80 { k as f64 * 0.45 / 80. } else { 0.45 + (k - 80) as f64 * 0.55 / (10 * panels) as f64 };
                 let d = if k == count { h.south } else { h.north + (h.south - h.north) * t };
                 let at = layout(d);
-                Node { d, p: at.positions, pair: at.pair, trim: &FITTINGS[((t * 8.).floor() as usize).min(7)] }
+                Node { d, frame: c.frame(d), side: c.layout_sign(d), p: at.positions, pair: at.pair, trim: &FITTINGS[((t * 8.).floor() as usize).min(7)] }
             })
             .collect();
         let (paint, dark) = if local { (0xb2b9ba, 0x616a6e) } else { (0x4fab80, 0x275e49) };
         let (half, height) = if single { (2.83, 7.22) } else { (5.16, 8.04) };
         let centre = |p: &[f64; 6]| (p[i] + p[j]) / 2.;
         for k in 0..=count {
-            let Node { d: a, ref p, pair, trim } = nodes[k];
+            let here = &nodes[k];
+            let Node { d: a, ref p, pair, trim, .. } = *here;
             let x = centre(p);
             let detail = |d: f64, at: f64, y: f64, w: f64, h: f64, l: f64, color: u32| b.place(trim, Mat::PAINT, d, at, y, w, h, l, color);
             let truss = k >= 80;
@@ -422,7 +431,7 @@ fn han_bridge(b: Batch, h: &HanCrossing) -> Model {
             // A/B share a cap before the two tracks spread far enough apart.
             // The wider, stained plinth emerges about a metre above the river.
             if pier && !(joined && i == 1) {
-                let water = 5.7 - b.frame(a).y;
+                let water = 5.7 - here.frame.y;
                 let base = water + 0.94;
                 b.box_(Mat::CEMENT, a, mid, -2.39, width + 0.71, 1.08, 3.1, 0xb3ada3);
                 b.box_(Mat::COLUMN, a, mid, (base - 2.86) / 2., width - 0.26, -2.86 - base, 2.52, 0x978e81);
@@ -459,12 +468,13 @@ fn han_bridge(b: Batch, h: &HanCrossing) -> Model {
             if k == count {
                 break;
             }
-            let Node { d: z, p: ref q, .. } = nodes[k + 1];
+            let next = &nodes[k + 1];
+            let Node { d: z, p: ref q, .. } = *next;
             let u = centre(q);
             let beam_of = |xx: f64, y: f64, uu: f64, v: f64, w: f64, height: f64, col: u32, section: &Arc<Geometry>| {
                 // Keep the wide flange horizontal even when the bridge runs
                 // obliquely to the world axes.
-                let (mut start, end) = (b.coord(a, xx, y), b.coord(z, uu, v));
+                let (mut start, end) = (here.coord(xx, y), next.coord(uu, v));
                 let mut axis = *end.clone().sub(start);
                 let length = axis.length();
                 axis.normalize();
@@ -512,13 +522,13 @@ fn han_bridge(b: Batch, h: &HanCrossing) -> Model {
                 beam_of(left, height + 0.25, right, height + 0.25, 0.68, 0.06, dark, trim);
                 if single {
                     let apex = b.coord((a + z) / 2., (left + right) / 2., height);
-                    b.rod(Mat::PAINT, b.coord(a, left, 0.24), apex, 0.2, paint, 0.38);
-                    b.rod(Mat::PAINT, apex, b.coord(z, right, 0.24), 0.2, paint, 0.38);
+                    b.rod(Mat::PAINT, here.coord(left, 0.24), apex, 0.2, paint, 0.38);
+                    b.rod(Mat::PAINT, apex, next.coord(right, 0.24), 0.2, paint, 0.38);
                 } else {
                     beam(left, 0.24, right, height, 0.38, 0.41, paint);
                     beam(left, height, right, 0.24, 0.24, 0.26, paint);
                     b.box_(Mat::PAINT, a, left, height * 0.5, 0.37, height, 0.35, paint);
-                    b.rod(Mat::PAINT, b.coord(a, left, height - 1.6), b.coord(a, left - s * 1.64, height), 0.115, paint, 0.26);
+                    b.rod(Mat::PAINT, here.coord(left, height - 1.6), here.coord(left - s * 1.64, height), 0.115, paint, 0.26);
                 }
                 beam(left, height, u - s * half, height, 0.13, 0.16, dark);
                 for level in [0.35, height] {
