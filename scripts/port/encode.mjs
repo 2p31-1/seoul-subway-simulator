@@ -68,7 +68,7 @@ export function draws(root){
       const list=Array.isArray(o.material)?o.geometry.groups.map((g,i)=>[o.material[g.materialIndex],i]):[[o.material,null]]
       for(const [m,group] of list)out.push({geometry:geometry(o.geometry),material:m.name,vertexColors:m.vertexColors,instances:o.isInstancedMesh?instances(o):null,
         sphere:o.isInstancedMesh?(o.boundingSphere??(o.computeBoundingSphere(),o.boundingSphere)):null,group,world:o.matrixWorld,
-        cast:o.castShadow,receive:o.receiveShadow,culled:o.frustumCulled,order:o.renderOrder,layers:o.layers.mask,visible,range})
+        cast:o.castShadow,receive:o.receiveShadow,culled:o.frustumCulled,order:o.renderOrder,depth:!!o.customDepthMaterial,layers:o.layers.mask,visible,range})
     }
     if(o.isLOD){
       const c=new T.Vector3().setFromMatrixPosition(o.matrixWorld)
