@@ -6,28 +6,32 @@ import {fileURLToPath} from 'node:url'
 import {resolve} from 'node:path'
 import {define,nativePage} from '../game/plugin.mjs'
 const here=fileURLToPath(new URL('.',import.meta.url))
-export async function bundle(file,{minify=false,app=false,live=false}={}){
+/** world.ts의 WebGL 렌더러를 묶음 기록기로 바꾼다. iOS의 페이지 빌드도 쓴다. */
+export function sceneRenderer(){
   const swap=[['new T.WebGLRenderer(','new HostRenderer('],['new T.PMREMGenerator(','new HostPMREM(']]
+  return {
+    name:'seoul-host',
+    resolveId(id){if(id==='three/addons/loaders/HDRLoader.js')return here+'hdr.js'},
+    transform(code,id){
+      if(!id.endsWith('/src/scene/world.ts'))return
+      for(const [from,to] of swap){
+        if(!code.includes(from))throw Error('world.ts에서 '+from+' 를 찾지 못함')
+        code=code.replaceAll(from,to)
+      }
+      return `import {HostRenderer,HostPMREM} from ${JSON.stringify(here+'renderer.js')}\n`+code
+    }
+  }
+}
+export async function bundle(file,{minify=false,app=false,live=false}={}){
   const build=await rolldown({
     input:here+(live?'../game/live.js':app?'app.js':'entry.js'),platform:'browser',logLevel:'warn',
     ...(app||live)&&{transform:{define}},
     onLog(level,log,next){if(log.code!=='EVAL')next(level,log)},
     plugins:[...app||live?[nativePage({live})]:[],{
-      name:'seoul-host',
-      resolveId(id){
-        if(id==='three/addons/loaders/HDRLoader.js')return here+'hdr.js'
-        if(id.endsWith('.css'))return {id:'\0css',moduleSideEffects:false}
-      },
-      load(id){if(id==='\0css')return {code:'',moduleType:'js'}},
-      transform(code,id){
-        if(!id.endsWith('/src/scene/world.ts'))return
-        for(const [from,to] of swap){
-          if(!code.includes(from))throw Error('world.ts에서 '+from+' 를 찾지 못함')
-          code=code.replaceAll(from,to)
-        }
-        return `import {HostRenderer,HostPMREM} from ${JSON.stringify(here+'renderer.js')}\n`+code
-      }
-    }]
+      name:'no-css',
+      resolveId(id){if(id.endsWith('.css'))return {id:'\0css',moduleSideEffects:false}},
+      load(id){if(id==='\0css')return {code:'',moduleType:'js'}}
+    },sceneRenderer()]
   })
   await build.write({file,format:'iife',name:'SeoulHost',codeSplitting:false,strictExecutionOrder:true,minify})
   await build.close()
