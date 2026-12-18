@@ -19,12 +19,18 @@ use std::{
 };
 use wgpu::{self as g, util::DeviceExt};
 
-/// 엮은 정점 버퍼 안의 속성 하나. 인스턴스별 속성은 따로 버퍼를 둔다.
+/// 모든 지오메트리가 함께 쓰는 정점 배치: 이름, 자리(실수 단위), 성분 수.
+///
+/// 배치가 지오메트리마다 다르면 같은 셰이더라도 파이프라인을 새로 컴파일해야 한다.
+/// 없는 속성은 WebGL의 기본값 (0, 0, 0, 1)로 채운다.
+const WOVEN: [(&str, usize, usize); 4] = [("position", 0, 3), ("normal", 3, 3), ("uv", 6, 2), ("color", 8, 4)];
+const WOVEN_STRIDE: usize = 12;
+
+/// 고정 배치에 없는 정점 속성과 인스턴스별 속성.
 struct Stream {
-    own: Option<g::Buffer>,
-    offset: u32,
-    stride: u32,
+    buffer: g::Buffer,
     components: u32,
+    instanced: bool,
 }
 
 struct MorphTable {
@@ -38,6 +44,8 @@ struct MorphTable {
 struct Geometry {
     /// 정점별 속성을 한 버퍼에 엮는다. 그리기마다 버퍼를 한 번만 건다.
     woven: g::Buffer,
+    /// 원래 있던 속성의 이름과 성분 수.
+    attributes: HashMap<String, u32>,
     streams: HashMap<String, Stream>,
     index: Option<(g::Buffer, u32)>,
     vertices: u32,
@@ -545,30 +553,21 @@ impl Renderer {
     fn load_geometry(&self, record: &scn::Geometry, blob: &[u8]) -> Result<Geometry, String> {
         let mut streams = HashMap::new();
         let count = record.attributes.get("position").map_or(0, |a| a.count);
-        let (each, plain): (Vec<_>, Vec<_>) = record.attributes.iter().partition(|(_, a)| a.instanced.is_some());
-        let stride: usize = plain.iter().map(|(_, a)| a.size).sum();
-        let mut woven = vec![0f32; stride * count];
-        let mut at = 0;
-        for (name, a) in plain {
+        let mut woven = [0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 1.].repeat(count);
+        for (name, a) in &record.attributes {
             let data = a.floats(blob)?;
-            for (vertex, value) in woven.chunks_exact_mut(stride).zip(data.chunks_exact(a.size)) {
-                vertex[at..at + a.size].copy_from_slice(value);
+            let fixed = WOVEN.iter().find(|w| w.0 == name && a.instanced.is_none());
+            if let Some((_, at, size)) = fixed {
+                let n = a.size.min(*size);
+                for (vertex, value) in woven.chunks_exact_mut(WOVEN_STRIDE).zip(data.chunks_exact(a.size)) {
+                    vertex[*at..at + n].copy_from_slice(&value[..n]);
+                }
+                continue;
             }
             let stream = Stream {
-                own: None,
-                offset: at as u32 * 4,
-                stride: stride as u32 * 4,
+                buffer: self.vertex_buffer(&data),
                 components: a.size as u32,
-            };
-            streams.insert(name.clone(), stream);
-            at += a.size;
-        }
-        for (name, a) in each {
-            let stream = Stream {
-                own: Some(self.vertex_buffer(&a.floats(blob)?)),
-                offset: 0,
-                stride: a.size as u32 * 4,
-                components: a.size as u32,
+                instanced: a.instanced.is_some(),
             };
             streams.insert(name.clone(), stream);
         }
@@ -593,6 +592,7 @@ impl Renderer {
             .flatten();
         Ok(Geometry {
             woven: self.vertex_buffer(&woven),
+            attributes: record.attributes.iter().map(|(n, a)| (n.clone(), a.size as u32)).collect(),
             streams,
             index,
             vertices: record.attributes.get("position").map_or(0, |a| a.count as u32),
@@ -1077,7 +1077,7 @@ impl Renderer {
         let instances = instances.transpose()?;
         let shadow = c.output.color.is_none();
         let lit = ["Standard", "Physical", "Lambert", "Phong"].iter().any(|k| m.kind.contains(k));
-        let has = |name: &str| geometry.streams.contains_key(name);
+        let has = |name: &str| geometry.attributes.contains_key(name);
         let masked = m.alpha_test > 0.;
         let side = ["front", "back", "double"][slot.side as usize];
         let maps = m
@@ -1086,7 +1086,7 @@ impl Renderer {
             .filter(|(name, _)| !shadow || masked && matches!(name.as_str(), "map" | "alphaMap"))
             .map(|(name, id)| (name.clone(), self.textures.get(id).map_or(0, |t| t.channel)))
             .collect();
-        let alphas = m.vertex_colors && geometry.streams.get("color").is_some_and(|s| s.components == 4);
+        let alphas = m.vertex_colors && geometry.attributes.get("color") == Some(&4);
         // 따로 지정한 깊이 재질이 없으면 고친 재질도 기본 깊이 재질로 던진다.
         let own = !shadow || m.kind == "MeshDepthMaterial";
         let custom = m.program.filter(|_| own).and_then(|p| self.programs.get(&p));
@@ -1159,15 +1159,22 @@ impl Renderer {
                     instanced: true,
                     shared: false,
                 },
-                name => match geometry.streams.get(name) {
-                    Some(s) => Input {
+                name => match (geometry.streams.get(name), WOVEN.iter().find(|w| w.0 == name)) {
+                    (Some(s), _) => Input {
                         components: s.components,
-                        stride: s.stride,
-                        offset: s.offset,
-                        instanced: s.own.is_some() || d.kind == "points",
-                        shared: s.own.is_none(),
+                        stride: s.components * 4,
+                        offset: 0,
+                        instanced: s.instanced || d.kind == "points",
+                        shared: false,
                     },
-                    None => Input {
+                    (None, Some((_, at, size))) => Input {
+                        components: *size as u32,
+                        stride: WOVEN_STRIDE as u32 * 4,
+                        offset: *at as u32 * 4,
+                        instanced: d.kind == "points",
+                        shared: true,
+                    },
+                    (None, None) => Input {
                         components: 4,
                         stride: 0,
                         offset: 0,
@@ -1475,14 +1482,15 @@ impl Renderer {
             }
             let geometry = &self.geometry[&item.geometry];
             let instances = item.instances.map(|i| &self.instances[&i]);
-            for (slot, name) in self.gpu.shaders[item.shader].slots(&self.gpu.inputs[pipeline]) {
+            for (slot, name, shared) in self.gpu.shaders[item.shader].slots(&self.gpu.inputs[pipeline]) {
                 let buffer = match (name, instances) {
+                    _ if shared => &geometry.woven,
                     ("instanceMatrix", Some(i)) => &i.matrix,
                     ("instanceColor", Some(Instances { color: Some(c), .. })) => c,
-                    (name, _) => match geometry.streams.get(name) {
-                        Some(s) => s.own.as_ref().unwrap_or(&geometry.woven),
-                        None => &self.blank.vertices,
-                    },
+                    (name, _) => geometry
+                        .streams
+                        .get(name)
+                        .map_or(&self.blank.vertices, |s| &s.buffer),
                 };
                 if buffers.get(slot) != Some(&buffer) {
                     pass.set_vertex_buffer(slot as u32, buffer.slice(..));

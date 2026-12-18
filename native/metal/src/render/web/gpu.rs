@@ -156,14 +156,14 @@ impl Shader {
     /// 정점 버퍼 자리와 그 자리를 대표하는 속성 이름.
     ///
     /// 간격이 같고 정점별인 속성은 엮은 버퍼 하나를 함께 쓴다.
-    pub fn slots<'a>(&'a self, inputs: &'a [Input]) -> impl Iterator<Item = (usize, &'a str)> {
+    pub fn slots<'a>(&'a self, inputs: &'a [Input]) -> impl Iterator<Item = (usize, &'a str, bool)> {
         let names = self.program.attributes.iter().map(|a| a.name.as_str());
         let owners = places(inputs);
         let mut next = 0;
-        names.zip(owners).filter_map(move |(name, place)| {
+        names.zip(owners).zip(inputs).filter_map(move |((name, place), input)| {
             (place == next).then(|| {
                 next += 1;
-                (place, name)
+                (place, name, input.shared)
             })
         })
     }
@@ -411,6 +411,19 @@ impl Gpu {
             return;
         }
         let start = std::time::Instant::now();
+        // 같은 셰이더를 쓰는 파이프라인을 동시에 만들면 Metal이 같은 소스를 여러 번
+        // 컴파일한다. 셰이더마다 하나를 먼저 만들면 나머지는 그 결과를 다시 쓴다.
+        let mut seen = std::collections::HashSet::new();
+        let (first, rest): (Vec<_>, Vec<_>) = pending.into_iter().partition(|(_, s)| seen.insert(s.shader));
+        self.spread(first);
+        self.spread(rest);
+        self.compiling += start.elapsed();
+    }
+
+    fn spread(&mut self, pending: Vec<(usize, State)>) {
+        if pending.is_empty() {
+            return;
+        }
         let next = std::sync::atomic::AtomicUsize::new(0);
         let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(pending.len());
         let (this, pending, next) = (&*self, &pending, &next);
@@ -431,7 +444,6 @@ impl Gpu {
         for (id, pipeline) in made {
             self.pipelines[id] = Some(pipeline);
         }
-        self.compiling += start.elapsed();
     }
 
     fn build(&self, state: &State) -> g::RenderPipeline {
