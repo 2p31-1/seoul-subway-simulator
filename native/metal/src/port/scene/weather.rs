@@ -1,1 +1,339 @@
-//! src/scene/weather.ts (not ported yet)
+//! src/scene/weather.ts
+#![cfg(feature = "world")]
+use super::bridges::{cheongdam_roof_end, spans};
+use super::derailment::Pose;
+use super::materials::LightMode;
+use super::way::gap_at;
+use super::world::lighting::Lighting;
+use super::world::view::{Body, Mode, View};
+use super::yeongjong::yeongjong_span;
+use crate::course::Course;
+use crate::js::{self, PI};
+use crate::material::{Mat, mat};
+use crate::seoul::environment::Weather;
+use crate::geom::{Color, Quaternion, Vector3, Vector4, v3};
+use std::sync::LazyLock;
+
+/// `T.MathUtils.smoothstep(x, min, max)`.
+fn ease(x: f64, min: f64, max: f64) -> f64 {
+    if x <= min {
+        return 0.;
+    }
+    if x >= max {
+        return 1.;
+    }
+    let x = (x - min) / (max - min);
+    x * x * (3. - 2. * x)
+}
+
+struct Mood {
+    sun: f64,
+    ambient: f64,
+    fog: f64,
+    day: Color,
+    dusk: Color,
+    night: Color,
+}
+struct Palette {
+    haze: Color,
+    flake: Color,
+    drop: Color,
+    /// In the order of `Weather`, without clear.
+    moods: [Mood; 4],
+}
+static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
+    let hex = |c: u32| *Color::default().set_hex(c.into());
+    let mood = |sun, ambient, fog, day, dusk, night| Mood { sun, ambient, fog, day: hex(day), dusk: hex(dusk), night: hex(night) };
+    Palette {
+        haze: hex(0xbad4e6),
+        flake: hex(0xecf4ff),
+        drop: hex(0xa6bdcf),
+        moods: [
+            mood(0.37, 1.32, 0.00144, 0xc3cfd8, 0x7b7881, 0x202b3f),
+            mood(0.18, 1.14, 0.00292, 0xa9b6c1, 0x5a6171, 0x1d293e),
+            mood(0.24, 1.47, 0.00375, 0xd8dfe3, 0x777f91, 0x334053),
+            mood(0.15, 1.35, 0.0102, 0xc6cacc, 0x807d85, 0x364257),
+        ],
+    }
+});
+
+/// Particles in the field, and how many of them snow uses.
+pub const DROPS: usize = 18000;
+pub const FLAKES: usize = 14500;
+/// `makeField`: the per-instance `seed`. The shape is the quad from -1 to 1.
+pub fn field_seeds() -> Vec<[f32; 4]> {
+    let mut state = 7919u32;
+    let mut next = || {
+        state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+        (state as f64 / 4294967296.) as f32
+    };
+    (0..DROPS).map(|_| std::array::from_fn(|_| next())).collect()
+}
+
+/// Wet and snowy ground: the share of cover each surface takes. The flag is
+/// the variant with vertex colours. Terrain skins take `TERRAIN_COVER`.
+pub const GROUND_COVER: [(Mat, bool, f64); 5] = [
+    (mat("track-ballast"), true, 0.81),
+    (mat("ballast"), true, 0.79),
+    (Mat::SLEEPER, false, 0.66),
+    (Mat::STONE, false, 0.7),
+    (Mat::STONE, true, 0.7),
+];
+pub const TERRAIN_COVER: f64 = 0.68;
+
+/// How far precipitation reaches behind and ahead before a tunnel mouth.
+pub fn weather_opening(course: &Course, d: f64) -> [f64; 2] {
+    if course.tunnel(d) {
+        return [0., 0.];
+    }
+    let limit = |sign: f64| {
+        let mut k = 2.;
+        while k <= 38. {
+            if course.tunnel(d + k * sign) {
+                return (k - 1.) * sign;
+            }
+            k += 2.;
+        }
+        40. * sign
+    };
+    [limit(-1.), limit(1.)]
+}
+
+/// `deck`, `carriageway` and `deckPlane`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cover {
+    pub deck: Vector4,
+    pub road: Vector4,
+    pub plane: Vector4,
+}
+impl Default for Cover {
+    fn default() -> Self {
+        let none = Vector4::new(0., 0., 0., 1.);
+        Self { deck: none, road: none, plane: none }
+    }
+}
+
+// Local road sections over the two railway decks. Each band contains its
+// longitudinal limits, signed centre and half-width in camera track space.
+// Match the road offsets in cheongdam.rs and yeongjong.rs. Approximate
+// their bends by the tangent across the 35 m precipitation radius.
+/// Without a deck overhead, the plane keeps its last value.
+pub fn bridge_cover(c: &Course, d: f64, y: f64, pitch: f64, out: &mut Cover) {
+    out.deck = Vector4::new(0., 0., 0., 0.);
+    out.road = Vector4::new(0., 0., 0., 0.);
+    let (code, dir) = (c.line.code.as_str(), c.dir);
+    if code != "K7" && code != "Ke" {
+        return;
+    }
+    let span = if code == "Ke" { yeongjong_span(c).map(|s| (s.a, s.b)) } else { spans(c).first().map(|s| (s.a, s.b)) };
+    let Some((a, b)) = span else { return };
+    if d < a - 100. || d > b + 100. {
+        return;
+    }
+    let start = if dir == 1. { a } else { b };
+    let t = (d - start) * dir;
+    let (sign, mid) = (c.layout_sign(d), gap_at(c, d) * 0.5);
+    let band = |a: f64, b: f64, w: f64, offset: &dyn Fn(f64) -> f64| {
+        let (lo, hi) = ((a - t) * dir, (b - t) * dir);
+        let v = Vector4::new(js::min(lo, hi), js::max(lo, hi), sign * (mid + dir * offset(t)), w);
+        (v, sign * (offset(t + 1.) - offset(t - 1.)) * 0.5)
+    };
+    let (slope, side, height);
+    if code == "K7" {
+        let end = (cheongdam_roof_end(c, a, b) - start) * dir;
+        (out.deck, slope) = band(0., end, 5.6, &|_| 0.);
+        (out.road, side) = band(100., 850., 11.7, &|m| -3.7 - 1.5 * ease(m, 300., 800.));
+        height = 7.1;
+    } else {
+        let length = b - a;
+        (out.deck, slope) = band(0., length, 16.4, &|m| -55. * ease(m, 3350., 4370.));
+        // Only the elevated portion of the north carriageway crosses the tracks.
+        (out.road, side) = band(3930., length, 5.15, &|m| 40.2 - 74. * ease(m, 3640., 4320.));
+        height = 8.5;
+    }
+    out.plane.set(y + height, js::tan(pitch), slope, side);
+}
+
+/// The cloud dome around the eye.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clouds {
+    pub horizon: Color,
+    pub cover: f64,
+    pub texture: f64,
+}
+/// The particle field. Names follow the uniforms of the web shader.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Field {
+    pub snow: bool,
+    pub color: Color,
+    pub amount: f64,
+    pub speed: f64,
+    pub roof_y: f64,
+    /// Track position and direction at the eye: x, z, dx, dz.
+    pub track: [f64; 4],
+    /// Along the track between which the sky is open.
+    pub opening: [f64; 2],
+    pub platform: [f64; 3],
+    pub half_coach: [f64; 2],
+    /// Origin and direction of each coach: x, z, dx, dz.
+    pub coaches: [[f64; 4]; 12],
+    pub car_count: usize,
+}
+impl Field {
+    /// How many of the seeds to draw.
+    pub fn count(&self) -> usize {
+        if self.snow { FLAKES } else { DROPS }
+    }
+}
+/// Rain on the windows: a unit quad placed on the side nearest the gaze.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Beads {
+    pub position: Vector3,
+    pub rotation: Quaternion,
+    pub size: [f64; 2],
+    pub amount: f64,
+}
+/// The shaders of all three also read `seconds`, which is the time elapsed
+/// in the simulation; the renderer passes it on with the frame.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WeatherEffects {
+    pub clouds: Option<Clouds>,
+    pub field: Option<Field>,
+    pub beads: Option<Beads>,
+    /// `deck`, `carriageway` and `deckPlane`, shared with wet ground.
+    pub cover: Cover,
+    /// Rain and snow on the ground. Both 0 when dry.
+    pub ground: [f64; 2],
+}
+
+/// What a frame brings besides the lighting.
+#[derive(Clone, Copy)]
+pub struct WeatherFrame<'a> {
+    pub course: &'a Course,
+    pub view: &'a View,
+    pub body: &'a Body,
+    pub speed: f64,
+    pub doors: f64,
+    pub weather: Weather,
+    pub day: LightMode,
+}
+
+impl WeatherEffects {
+    /// `light` has just been set for clear weather and is changed here.
+    pub fn update(&mut self, frame: &WeatherFrame, light: &mut Lighting) {
+        let WeatherFrame { course, view, body, weather, day, .. } = *frame;
+        let palette = &*PALETTE;
+        let (mode, d) = (view.mode, view.eye_distance);
+        let (outside, station) = (light.outside, light.station);
+        self.clouds = None;
+        self.field = None;
+        self.beads = None;
+        self.ground = [0., 0.];
+        let flying = mode == Mode::Drone || mode == Mode::Free;
+        if outside <= 0. || !flying && course.tunnel(d) {
+            return;
+        }
+        // The base illumination is restored each frame. Increase the
+        // sky contribution in daylight, keeping the cab instruments emissive
+        // and allowing the existing portal adaptation to finish gradually.
+        if day == LightMode::Day {
+            let open = ease(outside, 0.5, 1.);
+            light.ambient.intensity *= 1. + 0.38 * open;
+            light.sun.intensity *= 1. + 0.14 * open;
+            light.reflection_intensity *= 1. + 0.21 * open;
+            light.backdrop_intensity *= 1. + 0.9 * open;
+            if weather == Weather::Clear {
+                light.fog.color.lerp(palette.haze, open);
+                light.fog.density += open * js::max(0., 0.00104 - light.fog.density);
+            }
+        }
+        if weather == Weather::Clear {
+            return;
+        }
+        let mood = &palette.moods[weather as usize - 1];
+        let tint = match day {
+            LightMode::Day => mood.day,
+            LightMode::Dusk => mood.dusk,
+            LightMode::Night => mood.night,
+        };
+        let sunlight = outside * (1. - 0.48 * station);
+        light.sun.intensity *= 1. - sunlight * (1. - mood.sun);
+        light.sun.color.lerp(tint, sunlight * 0.15);
+        light.ambient.intensity *= 1. + sunlight * (mood.ambient - 1.);
+        light.reflection_intensity *= 1. - 0.16 * sunlight;
+        light.fog.color.lerp(tint, outside);
+        light.fog.density += outside * js::max(0., mood.fog - light.fog.density);
+        self.clouds = Some(Clouds {
+            horizon: tint,
+            cover: outside * if weather == Weather::Cloudy { 0.89 } else { 1. },
+            texture: match weather {
+                Weather::Fog => 0.16,
+                Weather::Cloudy => 1.,
+                _ => 0.65,
+            },
+        });
+        if weather != Weather::Rain && weather != Weather::Snow {
+            return;
+        }
+        let snow = weather == Weather::Snow;
+        let (p, st) = (course.frame(d), course.nearest(d));
+        bridge_cover(course, d, p.y, p.pitch, &mut self.cover);
+        self.ground = if snow { [0., outside] } else { [outside, 0.] };
+        let cars = &view.coaches[..view.coaches.len().min(12)];
+        let eye = view.eye.position;
+        let mut coaches = [[0., 0., 0., 1.]; 12];
+        let (mut closest, mut range) = (view.coaches[0], f64::INFINITY);
+        for (car, slot) in cars.iter().zip(&mut coaches) {
+            let v = *v3(0., 0., -1.).apply_quaternion(car.rotation);
+            *slot = [car.position.x, car.position.z, v.x, v.z];
+            let r = car.position.distance_to_squared(eye);
+            if r < range {
+                range = r;
+                closest = *car;
+            }
+        }
+        let shade = match day {
+            LightMode::Night => 0.48,
+            LightMode::Dusk => 0.72,
+            LightMode::Day => 1.4,
+        };
+        self.field = Some(Field {
+            snow,
+            color: *if snow { palette.flake } else { palette.drop }.multiply_scalar(shade),
+            amount: outside,
+            speed: frame.speed,
+            roof_y: p.y + body.height,
+            track: [p.x, p.z, p.dx, p.dz],
+            opening: weather_opening(course, d),
+            platform: [st.d - st.half - d, st.d + st.half - d, js::max(8., st.width.unwrap_or(7.) + 3.)],
+            half_coach: [body.length * 0.5 + 0.28, body.width * 0.5 + 0.154],
+            coaches,
+            car_count: cars.len(),
+        });
+        if flying || snow || station > 0.98 || matches!(mode, Mode::Exterior | Mode::Front) {
+            return;
+        }
+        let sheltered = |band: Vector4| band.x <= 0. && band.y >= 0. && band.z.abs() < band.w;
+        if sheltered(self.cover.deck) || sheltered(self.cover.road) {
+            return;
+        }
+        self.beads = Some(beads(closest, view, body, outside * (1. - station) * if mode == Mode::Cab { 1. } else { 1. - frame.doors }));
+    }
+}
+fn beads(car: Pose, view: &View, body: &Body, amount: f64) -> Beads {
+    let cab = view.mode == Mode::Cab;
+    let size = if cab { [body.width * 0.86, 1.23] } else { [body.length - 0.92, 1.08] };
+    let right = *v3(1., 0., 0.).apply_quaternion(car.rotation);
+    let side = if view.eye.direction().dot(right) >= 0. { 1. } else { -1. };
+    let mut position = v3(
+        if cab { 0. } else { side * (body.width * 0.5 + 0.064) },
+        body.floor + 1.39,
+        if cab { -body.length * 0.5 - 0.095 } else { 0. },
+    );
+    position.apply_quaternion(car.rotation).add(car.position);
+    let mut rotation = car.rotation;
+    if !cab {
+        rotation.multiply(*Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), PI * 0.5));
+    }
+    Beads { position, rotation, size, amount }
+}

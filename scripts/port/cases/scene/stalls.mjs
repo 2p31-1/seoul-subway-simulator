@@ -17,6 +17,6 @@ export default {
       const b=batch();koreanStalls(b,flat,i,j);b.finish()
       for(const o of b.group.children)if(/시장|Market/.test(o.material.name))seen.set(o.material.name,ops(o.material.map))
     }
-    return {input:{places,ops:[...seen]},output:[...seen].map(()=>'same')}
+    return {input:[...seen],output:[...seen].map(()=>'same')}
   }
 }

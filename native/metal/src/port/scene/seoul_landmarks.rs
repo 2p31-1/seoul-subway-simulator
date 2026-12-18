@@ -5,7 +5,7 @@ use super::hanyang_seoul::on_hanyang_hill;
 use super::land::Surface;
 use super::materials::LightMode;
 use super::seoul_facades::SeoulBlock;
-use crate::canvas::canvas_map;
+use crate::canvas::{Align, Font, Gradient, Pen, canvas_map, css};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, Program, Surfaces, mat};
@@ -163,13 +163,34 @@ pub fn hotel_trim(b: &Batch, row: &SeoulBlock, ground: f64) {
 
 const MARKET_SIGN: Mat = mat("noryangjin-market");
 
+pub(super) fn draw_market_sign(ctx: &Pen, w: f64, h: f64) {
+    let mut blue = Gradient::linear(0., 0., 0., h);
+    blue.add_color_stop(0., css("#275896"));
+    blue.add_color_stop(1., css("#0c255d"));
+    ctx.set_fill_style(blue);
+    ctx.fill_rect(0., 0., w, h);
+    ctx.set_fill_style(css("#fff"));
+    ctx.set_text_align(Align::Center);
+    ctx.set_font(Font::new(&["Noto Sans KR", "sans-serif"], 700, 92.));
+    ctx.fill_text("노량진수산시장", w / 2., 89., None);
+    ctx.set_font(Font::new(&["sans-serif"], 700, 19.));
+    ctx.fill_text("N O R Y A N G J I N   F I S H E R I E S   W H O L E S A L E   M A R K E T", w / 2., 116., None);
+    for x in [26., 853.] {
+        ctx.set_stroke_style(css("#87d5ed"));
+        ctx.set_line_width(7.);
+        ctx.begin_path();
+        ctx.move_to(x, 67.);
+        ctx.bezier_curve_to(x + 52., 4., x + 86., 84., x + 146., 32.);
+        ctx.bezier_curve_to(x + 95., 112., x + 53., 37., x, 85.);
+        ctx.stroke();
+    }
+}
 /// The blue end banners are visible along the track, including after dark.
 /// https://sjhitec.co.kr/galleryboard/?bmode=view&idx=6644056
 /// https://minio.nculture.org/amsweb-opt/multimedia_assets/118/28918/8834/c/28918-full-size.jpg
 fn market_lettering(b: &Batch) -> Mat {
     if !b.kit.has(MARKET_SIGN) {
-        // The lettering follows with the canvas port.
-        let map = canvas_map(1024., 128., |_, _, _| ());
+        let map = canvas_map(1024., 128., draw_market_sign);
         b.kit.sign("noryangjin-market", &Arc::new(map), 0.88);
     }
     b.own_sign(MARKET_SIGN);

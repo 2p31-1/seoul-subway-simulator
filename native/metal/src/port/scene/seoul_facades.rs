@@ -1,18 +1,16 @@
 //! `src/scene/seoul-facades.ts`: the streamed blocks of Seoul, their painted
 //! facades and the trees around them.
-use super::clearance::Clearance;
 use super::geometry::{Batch, PI, Random, UNITS, WHITE, random, tint};
 use super::land::Land;
 use super::materials::LightMode;
 use super::seoul_landmarks::{
     Hotel, Rural, Tower, dragon_city, hotel_trim, ichon_estate, office_crown, pavement, ridge_roof, rural_roof, tower_type,
-    yeoncheon_form,
+    yeoncheon_form, ESTATES,
 };
 use super::shop_map::shops_at;
 use super::shopfronts::{Shopfronts, shop_layout};
 use super::storefronts::{Storefronts, storefront_site};
-use super::street_finish::on_street;
-use crate::canvas::canvas_map;
+use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
@@ -38,6 +36,11 @@ pub struct SeoulBlock {
     pub number: f64,
     pub outline: Option<Vec<f64>>,
 }
+/// `Clearance::floor(x, z, w, l, angle)`: the roof of a railway below.
+pub type Floor<'a> = &'a dyn Fn(f64, f64, f64, f64, f64) -> f64;
+/// `traffic.park(batch, x, y, z, yaw, color, suv)`.
+pub type Park<'a> = &'a dyn Fn(&Batch, f64, f64, f64, f64, u32, bool);
+
 /// `Math.imul(a,k)^Math.imul(b,m)`
 fn mix(a: f64, k: i32, b: f64, m: i32) -> i32 {
     js::imul(js::to_int32(a), k) ^ js::imul(js::to_int32(b), m)
@@ -125,7 +128,7 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
     matrix.make_rotation_y(rng.next() * PI);
     matrix.scale(v3(width * (0.86 + rng.next() * 0.36), height, width));
     matrix.set_position(x, y - height * if thicket && height < 6. { 0.27 } else { 0.078 }, z);
-    if on_street(&b.kit, x, z, js::min(2.2, width * 0.18)) {
+    if b.on_street(x, z, js::min(2.2, width * 0.18)) {
         return;
     }
     b.add(&TREES[shape], FOLIAGE, &matrix, shade);
@@ -151,18 +154,282 @@ pub fn load_seoul_trees(kit: &Surfaces) {
     kit.set("Seoul bark", Material::standard());
 }
 
-/// The colour atlas of the facades and the light of its windows. The
-/// drawing (`sheets` of the web) follows with the canvas port.
+const SEOUL: Stack = &["Seoul", "sans-serif"];
+/// Bake grain into the colour atlas once, with no additional GPU texture.
+fn render_grain() -> Picture {
+    let rng = random(725.);
+    let mut pixels = Vec::with_capacity(64 * 64 * 4);
+    for _ in 0..64 * 64 {
+        let v = if rng.next() < 0.6 { 34 } else { 255 };
+        // Stored like `Uint8ClampedArray`, which rounds halves to even.
+        pixels.extend([v, v, v, (rng.next() * 13.).round_ties_even() as u8]);
+    }
+    let tile = Pen::new(64., 64.);
+    tile.write_pixels(&pixels, 0, 0, 64);
+    tile.image()
+}
+
+/// The colour atlas and its light, kept with the surfaces.
 struct Sheets {
     albedo: Arc<Texture>,
     emission: Arc<Texture>,
 }
 fn sheets(kit: &Surfaces) -> Arc<Sheets> {
     kit.memo.get(|| {
-        let blank = || Arc::new(canvas_map(2048., 1024., |_, _, _| ()));
-        Sheets { albedo: blank(), emission: blank() }
+        let (wall, light) = (Pen::new(2048., 1024.), Pen::new(2048., 1024.));
+        paint(&wall, &light);
+        let share = |pen: Pen| {
+            let mut t = Texture::canvas(pen.finish());
+            t.srgb = true;
+            t.anisotropy = 8.;
+            Arc::new(t)
+        };
+        Sheets { albedo: share(wall), emission: share(light) }
     })
 }
+/// Two matching sheets. Curtains, blinds, lighting and mullions are painted
+/// together so light can never spill across a parapet. Modules are four bays
+/// wide and eight storeys tall. Ichon-ro reference (apartment access side)
+/// https://map.kakao.com/link/roadview/37.524373,126.956611
+fn paint(wall: &Pen, light: &Pen) {
+    let rng = random(17186.);
+    let grain = render_grain();
+    light.set_fill_style(css("#000"));
+    light.fill_rect(0., 0., 2048., 1024.);
+    for style in 0..=6usize {
+        for row in 0..8 {
+            for col in 0..4 {
+                let x = ((style % 4) * 512 + col * 128) as f64;
+                let y = if style < 4 { 512 + row * 64 } else { row * 64 } as f64;
+                paint_bay(wall, light, &grain, &rng, style, x, y);
+            }
+        }
+    }
+    wall.set_fill_style(css("#eaedea"));
+    wall.fill_rect(1536., 0., 512., 512.);
+    wall.set_font(Font::new(&["sans-serif"], 700, 104.));
+    wall.set_text_align(Align::Center);
+    wall.set_fill_style(css("#384650"));
+    for i in 0..10 {
+        wall.fill_text(&i.to_string(), (1600 + (i % 4) * 128) as f64, (100 + i / 4 * 128) as f64, None);
+    }
+    // The two unused digit cells hold estate names for Ichon-dong.
+    for (i, label) in ESTATES.into_iter().enumerate() {
+        let (x, y) = ((1856 + (i % 2) * 128) as f64, (256 + i / 2 * 64) as f64);
+        wall.set_fill_style([css("#224369"), css("#286455"), css("#395f8a"), css("#376b57")][i]);
+        wall.fill_rect(x - 54., y + 7., 108., 5.);
+        wall.set_font(Font::new(SEOUL, 700, 27.));
+        wall.fill_text(label, x, y + 46., 107.);
+    }
+    // The last row of the number sheet holds the illuminated fascia
+    // panels. Generic shop types only, no invented business names.
+    let names = ["약 국", "부동산", "세 탁", "카 페", "문 구", "식 당", "편 의 점", "안 경"];
+    let inks = [css("#277252"), css("#b83a29"), css("#26528b"), css("#453830"), css("#334352"), css("#ae532d"), css("#31707f"), css("#464b55")];
+    for (i, title) in names.into_iter().enumerate() {
+        let (x, y) = ((1536 + i % 2 * 256) as f64, (384 + i / 2 * 32) as f64);
+        for (ctx, back, ink) in [(wall, inks[i], css("#fffcf0")), (light, css("#080b0e"), css("#d9dfd3"))] {
+            ctx.set_fill_style(back);
+            ctx.fill_rect(x, y, 256., 32.);
+            ctx.set_font(Font::new(SEOUL, 700, 23.));
+            ctx.set_text_align(Align::Center);
+            ctx.set_fill_style(ink);
+            ctx.fill_text(title, x + 128., y + 24., None);
+        }
+    }
+}
+/// One bay of one storey, 128 by 64 pixels.
+fn paint_bay(wall: &Pen, light: &Pen, grain: &Picture, rng: &Random, style: usize, x: f64, y: f64) {
+    let (glass, shops, storage, stairs) = (style == 2, style == 4, style == 5, style == 1);
+    let fill = |a: f64, b: f64, w: f64, h: f64, color: Ink| {
+        wall.set_fill_style(color);
+        wall.fill_rect(x + a, y + b, w, h);
+    };
+    let pane = |a: f64, b: f64, w: f64, h: f64, n: usize| {
+        let office = glass || shops;
+        let chance = if shops {
+            0.65
+        } else if office {
+            0.29
+        } else if stairs {
+            0.32
+        } else {
+            0.38
+        };
+        let lit = rng.next() < chance;
+        let tones: &[Ink] = if office {
+            &[css("#fcc687"), css("#ddf3ff"), css("#f1faff"), css("#c8eafe")]
+        } else {
+            &[css("#f8be7e"), css("#eefcff"), css("#ffdb9c"), css("#ffd89c"), css("#f0ddc0")]
+        };
+        let color = tones[(rng.next() * if office { 4. } else { 5. }).floor() as usize];
+        let blinds = if rng.next() < if office { 0.36 } else { 0.24 } { (rng.next() * h * 0.9).floor() } else { 0. };
+        let curtain = if !office && blinds == 0. && !storage && rng.next() < 0.59 { (0.1 + rng.next() * 0.36) * w } else { 0. };
+        let fabric = [css("#efe4d3bf"), css("#ccd6dfee"), css("#bfb8abdc"), css("#aba29ddd")][(rng.next() * 4.).floor() as usize];
+        let scene = 0.32 + rng.next() * 0.35;
+        let brightness = 0.32 + rng.next() * 0.55;
+        let frame = js::max(0., a - 1.);
+        fill(frame, b - 2., js::min(128., a + w + 1.) - frame, h + 4., css("#73767a"));
+        fill(a, b - 1., w, h + 2., if office { css("#324550") } else { css("#dee1df") });
+        let parts = n as f64;
+        for j in 0..n {
+            let j = j as f64;
+            let (left, top, s, t) = (x + a + j * w / parts + 1., y + b + 1., w / parts - 2., h - 2.);
+            let mut window = Gradient::linear(left, top, left, top + t);
+            window.add_color_stop(0., if office { css("#3c5869") } else { css("#485459") });
+            window.add_color_stop(scene - 0.14, if office { css("#91b4be") } else { css("#8297a0") });
+            window.add_color_stop(scene, if office { css("#415f69") } else { css("#44585c") });
+            window.add_color_stop(1., if office { css("#203a4a") } else { css("#354751") });
+            wall.set_fill_style(&window);
+            wall.fill_rect(left, top, s, t);
+            wall.set_fill_style(if rng.next() > 0.5 { css("#14253642") } else { css("#d8e9ff2a") });
+            wall.fill_rect(left, top, s, t);
+            if lit {
+                let mut glow = Gradient::linear(left, top, left, top + t);
+                glow.add_color_stop(0., color);
+                glow.add_color_stop(0.46, color.alpha(197. / 255.));
+                glow.add_color_stop(1., color.alpha(87. / 255.));
+                light.set_global_alpha(brightness * (0.83 + rng.next() * 0.17));
+                light.set_fill_style(&glow);
+                light.fill_rect(left, top, s, t);
+                light.set_global_alpha(1.);
+                if office && blinds < 6. {
+                    light.set_fill_style(css("#e5f7ff"));
+                    light.fill_rect(left + 2., top + 6., s - 4., 2.);
+                }
+            }
+            let cover = |u: f64, v: f64, width: f64, height: f64, ink: Ink, shade: Ink| {
+                wall.set_fill_style(ink);
+                wall.fill_rect(left + u, top + v, width, height);
+                if lit {
+                    light.set_fill_style(shade);
+                    light.fill_rect(left + u, top + v, width, height);
+                }
+            };
+            if office || rng.next() < 0.43 {
+                let shelf = 1. + rng.next() * t * 0.32;
+                cover(0., t - shelf, s, shelf, css("#16212365"), css("#0e0903a0"));
+                cover(s * 0.12, t - shelf - 2., s * 0.44, 2., css("#15212a68"), css("#0006"));
+            }
+            if blinds != 0. {
+                cover(0., 0., s, blinds, fabric, css("#0009"));
+                let mut i = 2.;
+                while i < blinds {
+                    cover(0., i, s, 1., css("#493d324c"), css("#0006"));
+                    i += 3.;
+                }
+                cover(0., blinds, s, 1., css("#343d49a0"), css("#000b"));
+            } else if curtain != 0. {
+                // Keep folds continuous across the sash, leaving the frame dark.
+                for side in [-1., 1.] {
+                    let width = js::min(s, curtain - if side < 0. { j } else { parts - 1. - j } * w / parts);
+                    if width <= 0. {
+                        continue;
+                    }
+                    let start = if side < 0. { 0. } else { s - width };
+                    cover(start, 0., width, t, fabric, css("#0006"));
+                    let mut i = 1.;
+                    while i < width - 1. {
+                        cover(start + i, 0., 1.3, t, css("#40383846"), css("#0006"));
+                        i += 4.;
+                    }
+                }
+            }
+            cover(0., 0., s, 1.5, css("#14212e81"), css("#0006"));
+            wall.set_fill_style(css("#e1f5ff57"));
+            wall.fill_rect(left, top + 2., 1., t - 2.);
+        }
+    };
+    fill(0., 0., 128., 64., [css("#ebebe5"), css("#e7e6df"), css("#4a646f"), css("#b58874"), css("#bcc1bf"), css("#c2c8c7"), css("#eaedea")][style]);
+    if matches!(style, 0 | 1 | 6) {
+        wall.set_fill_style(grain);
+        wall.fill_rect(x, y, 128., 64.);
+        let mut wash = Gradient::linear(x, y, x, y + 64.);
+        wash.add_color_stop(0., css("#2625231a"));
+        wash.add_color_stop(0.35, css("#524b4000"));
+        wash.add_color_stop(1., css("#fff8ed24"));
+        wall.set_fill_style(&wash);
+        wall.fill_rect(x, y, 128., 64.);
+        for _ in 0..10 {
+            let a = (rng.next() * 122.).floor();
+            let w = 1. + rng.next() * 5.;
+            fill(a, 2., w, 4. + 27. * rng.next(), css("#5148390b"));
+        }
+    }
+    fill(0., 0., 128., 3., css("#2d323835"));
+    fill(0., 3., 128., 4., css("#24253010"));
+    match style {
+        // balcony
+        0 => {
+            pane(2., 6., 70., 46., 3);
+            pane(74., 6., 52., 46., 3);
+            light.set_fill_style(css("#000"));
+            for i in 0..20 {
+                let i = i as f64;
+                fill(2. + i * 6.3, 37., 1., 17., css("#a3acad"));
+                light.fill_rect(x + 2. + i * 6.3, y + 37., 1., 17.);
+            }
+            light.fill_rect(x, y + 36., 128., 2.);
+            fill(0., 36., 128., 2., css("#c1c9ce"));
+            fill(0., 53., 128., 3., css("#535f62"));
+        }
+        // stairs
+        1 => {
+            pane(3., 9., 33., 25., 2);
+            pane(46., 9., 27., 25., 2);
+            fill(82., 0., 38., 64., css("#919ea1"));
+            fill(84., 0., 35., 64., css("#b7c8cd"));
+            pane(87., 4., 29., 49., 2);
+            fill(119., 0., 5., 64., css("#3a3b3c3d"));
+            if rng.next() < 0.65 {
+                fill(5., 41., 19., 14., css("#c3c8ca"));
+                fill(7., 43., 10., 10., css("#727c80"));
+                for k in 0..5 {
+                    fill(7., 43. + 2. * k as f64, 10., 1., css("#acb4b6"));
+                }
+            }
+        }
+        // glass
+        2 => {
+            pane(0., 3., 64., 45., 3);
+            pane(64., 3., 64., 45., 3);
+            fill(0., 52., 128., 2., css("#adbac2"));
+            fill(0., 62., 128., 2., css("#273843"));
+        }
+        // brick
+        3 => {
+            for j in 0..16 {
+                for i in 0..9 {
+                    let a = (16 * i - (j % 2) * 8) as f64;
+                    if a < 128. {
+                        let width = js::min(js::min(15., 128. - a), 15. + a);
+                        fill(js::max(0., a), (j * 4) as f64, width, 3., if rng.next() < 0.4 { css("#29101138") } else { css("#ffc89e40") });
+                    }
+                }
+            }
+            pane(10., 11., 44., 30., 3);
+            pane(70., 11., 44., 30., 3);
+            fill(0., 58., 128., 4., css("#c6c3be"));
+        }
+        // shops
+        4 => {
+            pane(3., 7., 122., 44., 6);
+            fill(0., 57., 128., 4., css("#545b5a"));
+        }
+        // storage
+        5 => {
+            for i in 0..21 {
+                fill(6. * i as f64, 0., 2., 64., css("#5353532a"));
+            }
+            pane(7., 6., 114., 15., 8);
+        }
+        // end
+        _ => {
+            fill(0., 0., 128., 1., css("#9ea4a4"));
+            fill(0., 1., 128., 1., css("#f4f4ef"));
+        }
+    }
+}
+
 const FACADES: [(Mat, &str); 3] = [
     (mat("Seoul buildings day"), "Seoul buildings day"),
     (mat("Seoul buildings dusk"), "Seoul buildings dusk"),
@@ -643,7 +910,7 @@ impl SeoulBlocks {
             if let Some(land) = land
                 && generic
                 && length > 7.
-                && on_street(&b.kit, (a.x + e.x) * 0.5 - 3.8 * dz, (a.y + e.y) * 0.5 + 3.8 * dx, 3.1)
+                && b.on_street((a.x + e.x) * 0.5 - 3.8 * dz, (a.y + e.y) * 0.5 + 3.8 * dx, 3.1)
             {
                 generic = false;
                 let width = js::min(9.8, length * 0.84);
@@ -694,7 +961,7 @@ impl SeoulBlocks {
                         yaw,
                     );
                 }
-                let clear = !on_street(&b.kit, mx - 1.08 * dz, mz + 1.08 * dx, 0.16) && !land.on_track(mx, mz, width, 3.6, -yaw);
+                let clear = !b.on_street(mx - 1.08 * dz, mz + 1.08 * dx, 0.16) && !land.on_track(mx, mz, width, 3.6, -yaw);
                 if clear {
                     let color = [0x356d59, 0x99392b, 0x255581, 0x5a4234, 0x48525a, 0x983a26, 0x3c7375, 0x434552][fascia];
                     // A level storefront may have its downhill corner above the street.
@@ -821,7 +1088,7 @@ impl SeoulBlocks {
                     }
                     b.block(Mat::BASE, mx + dz * 0.7, top + 1.34, mz - dx * 0.7, 4.3, 3.5, 5.1, 0xafb4ae, turn);
                     b.block(Mat::BASE, mx + dz * 0.7, top + 3.13, mz - dx * 0.7, 4.6, 0.27, 5.5, 0x5c6b6c, turn);
-                    if !on_street(&b.kit, mx - 2.1 * dz, mz + 2.1 * dx, 0.7) && !land.on_track(mx, mz, 6.2, 6.2, -turn) {
+                    if !b.on_street(mx - 2.1 * dz, mz + 2.1 * dx, 0.7) && !land.on_track(mx, mz, 6.2, 6.2, -turn) {
                         let pad = land.ground(mx - 1.51 * dz, mz + 1.51 * dx);
                         b.block(Mat::BASE, mx - 1.42 * dz, pad + 0.081, mz + 1.42 * dx, 4.72, 0.26, 2.97, 0x9e978c, turn);
                         b.block(Mat::BASE, mx - 1.35 * dz, pad + 1.44, mz + 1.35 * dx, 1.98, 2.43, 0.18, 0x24303a, turn);
@@ -1017,7 +1284,7 @@ impl SeoulBlocks {
             b.block(Mat::RED, x + end * 16. * c, base + 252., z - end * 16. * s, 0.92, 0.9, 0.92, WHITE, 0.);
         }
     }
-    pub fn courtyard(&self, row: &SeoulBlock, land: &dyn Land, clearance: &Clearance) {
+    pub fn courtyard(&self, row: &SeoulBlock, land: &dyn Land, clearance: Floor) {
         let SeoulBlock { x, z, w: width, l: length, yaw, h: height, kind, .. } = *row;
         if kind != 1. || height < 18. || width < 21. {
             return;
@@ -1032,7 +1299,7 @@ impl SeoulBlocks {
                 let tx = x + c * (i - width * 0.5) - s * offset;
                 let tz = z + s * (i - width * 0.5) + c * offset;
                 let y = land.ground(tx, tz);
-                if !(clearance.floor(tx, tz, 8., 8., a) > y || land.on_track(tx, tz, 8., 8., a) || on_street(&self.batch.kit, tx, tz, 2.)) {
+                if !(clearance(tx, tz, 8., 8., a) > y || land.on_track(tx, tz, 8., 8., a) || self.batch.on_street(tx, tz, 2.)) {
                     let height = 5. + rng.next() * 5.;
                     tree(&self.batch, tx, y, tz, height, &rng, height, false);
                     // Underplanting is lower and set back towards the plinth.
@@ -1049,7 +1316,7 @@ impl SeoulBlocks {
     /// Ichon-ro runs immediately west of the tracks, screened by posts,
     /// steel lower panels and a row of trees behind the wall.
     /// https://map.kakao.com/link/roadview/37.524566,126.957342
-    pub fn ichon(&self, land: &dyn Land, clearance: &Clearance, roads: &Batch, parked: &Batch) {
+    pub fn ichon(&self, land: &dyn Land, clearance: Floor, roads: &Batch, parked: &Batch, park: Park) {
         let b = &self.batch;
         let rng = random(582.);
         let row = |x: f64, z: f64, u: f64, v: f64, barrier: bool| {
@@ -1062,7 +1329,7 @@ impl SeoulBlocks {
                 let t = i as f64 + 0.5;
                 let (mx, mz) = (x + step * dx * t, z + step * dz * t);
                 let base = land.ground(mx, mz);
-                if clearance.floor(mx, mz, step, 5., angle) > base || land.on_track(mx, mz, step, 5., angle) {
+                if clearance(mx, mz, step, 5., angle) > base || land.on_track(mx, mz, step, 5., angle) {
                     continue;
                 }
                 if barrier {
@@ -1108,7 +1375,7 @@ impl SeoulBlocks {
                 let (a, e) = (x + dx * d - dz * offset, z + dz * d + dx * offset);
                 let y = land.ground(a, e);
                 if !(y < 5.9 || land.water(a, e)) {
-                    let covered = clearance.floor(a, e, 12., 12., 0.) != f64::NEG_INFINITY;
+                    let covered = clearance(a, e, 12., 12., 0.) != f64::NEG_INFINITY;
                     let height = if covered { 3.2 } else { 5. + rng.next() * 8. };
                     tree(b, a, y, e, height, &rng, height * 1.2, true);
                     tree(b, a + 1., y, e + 1., 2. + rng.next() * 2., &rng, 5., true);
@@ -1133,7 +1400,7 @@ impl SeoulBlocks {
                     continue;
                 }
                 let col = [0xd6d6d1, 0x334457, 0x99968e, 0x343537, 0xc9cbcb][(rng.next() * 5.).floor() as usize];
-                land.park(parked, a, y + 0.24, e, -angle + if sign < 0. { PI } else { 0. }, col, rng.next() > 0.63);
+                park(parked, a, y + 0.24, e, -angle + if sign < 0. { PI } else { 0. }, col, rng.next() > 0.63);
             }
         }
     }
@@ -1145,10 +1412,10 @@ impl SeoulBlocks {
         if !self.contact.vertices.is_empty() {
             out.push(self.contact.draw(contact_material(&self.batch.kit)));
         }
-        if let Some(fronts) = self.fronts {
+        if let Some(mut fronts) = self.fronts {
             fronts.finish(&self.batch);
         }
-        if let Some(shops) = self.shops {
+        if let Some(mut shops) = self.shops {
             shops.finish(&self.batch);
         }
         out.append(0, self.batch.finish());
@@ -1156,5 +1423,176 @@ impl SeoulBlocks {
             draw.layers |= MIRROR_LAYER;
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Instance, Shape as Form};
+    use crate::oracle::{Value, check, course};
+    use crate::scene::building_clearance::{fit_building, inside_building};
+    use crate::scene::infill::parse_block;
+    use crate::scene::land::Surface;
+    use crate::scene::road_network::tests::network;
+    use crate::scene::shop_map::load_shop_map;
+    use crate::scene::seoul_icons::{seoul_icon, tests::whole};
+    use crate::scene::seoul_landmarks::{noryangjin_market, on_horizon};
+
+    pub fn rolling(x: f64, z: f64) -> f64 {
+        20. + 8. * js::sin(x * 0.011) + 6. * js::cos(z * 0.017)
+    }
+    fn odd(x: f64, z: f64) -> i32 {
+        (x.floor() as i32 ^ z.floor() as i32) & 15
+    }
+    struct Ground;
+    impl Surface for Ground {
+        fn ground(&self, x: f64, z: f64) -> f64 {
+            rolling(x, z)
+        }
+    }
+    impl Land for Ground {
+        fn on_track(&self, x: f64, z: f64, _: f64, _: f64, _: f64) -> bool {
+            odd(x, z) == 3
+        }
+        fn water(&self, x: f64, z: f64) -> bool {
+            odd(x, z) == 7
+        }
+    }
+    fn covered(x: f64, z: f64, _: f64, _: f64, _: f64) -> f64 {
+        if odd(x, z) & 7 == 5 { 60. } else { f64::NEG_INFINITY }
+    }
+    fn park(b: &Batch, x: f64, y: f64, z: f64, yaw: f64, color: u32, suv: bool) {
+        b.block(Mat::PAINT, x, y, z, if suv { 2. } else { 1. }, 1., 4., color, yaw);
+    }
+    fn rows(list: &Value) -> Vec<SeoulBlock> {
+        list.list()
+            .iter()
+            .map(|r| match r {
+                Value::List(v) => {
+                    let outline = v.get(9).map(Value::nums);
+                    SeoulBlock { outline, ..parse_block(&v[..v.len().min(9)].iter().map(Value::num).collect::<Vec<_>>()) }
+                }
+                r => parse_block(&r.nums()),
+            })
+            .collect()
+    }
+    /// Draws of one shape and material joined, with sorted instances. The
+    /// port shares unit shapes the web keeps apart.
+    fn merged(m: &Model, kit: &Surfaces) -> Value {
+        let mut list: Vec<(String, &Draw, Vec<[f32; 15]>)> = vec![];
+        for d in &m.draws {
+            let Form::Standard(g) = &d.shape else { panic!() };
+            let key = format!("{} {} {}", kit.material(d.material).name, g.vertices.len() * 3, g.indices.len());
+            let at = list.iter().position(|e| e.0 == key).unwrap_or_else(|| {
+                list.push((key, d, vec![]));
+                list.len() - 1
+            });
+            let rows: &[[f32; 15]] = bytemuck::cast_slice::<Instance, _>(&d.instances);
+            list[at].2.extend(rows);
+        }
+        list.sort_by(|a, b| a.0.cmp(&b.0));
+        let order = |a: &[f32; 15], b: &[f32; 15]| a.partial_cmp(b).unwrap();
+        Value::List(
+            list.into_iter()
+                .map(|(_, d, mut rows)| {
+                    rows.sort_by(order);
+                    Value::object([
+                        ("geometry", (&d.shape).into()),
+                        ("material", kit.material(d.material).name.as_str().into()),
+                        ("cast", d.cast_shadow.into()),
+                        ("receive", d.receive_shadow.into()),
+                        ("layers", d.layers.into()),
+                        ("rows", Value::F32(rows.into_iter().flatten().collect())),
+                    ])
+                })
+                .collect(),
+        )
+    }
+    fn mode(input: &Value) -> LightMode {
+        match input["mode"].text() {
+            "day" => LightMode::Day,
+            "dusk" => LightMode::Dusk,
+            _ => LightMode::Night,
+        }
+    }
+    fn near(streets: &[Vec<f64>], x: f64, z: f64, gap: f64) -> bool {
+        // As `onStreet`, including the 40 m bins it looks into.
+        let bin = |v: f64| (v / 40.).floor();
+        streets.iter().any(|s| {
+            let (a, b, c, d, w) = (s[0], s[1], s[2], s[3], s[4]);
+            let r = w * 0.5 + 5.;
+            let inside = |p: f64, a: f64, b: f64| bin(a.min(b) - r) <= bin(p) && bin(p) <= bin(a.max(b) + r);
+            let (dx, dz) = (c - a, d - b);
+            let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
+            let (px, pz) = (x - a - t * dx, z - b - t * dz);
+            inside(x, a, c) && inside(z, b, d) && px * px + pz * pz < (w * 0.5 + gap) * (w * 0.5 + gap)
+        })
+    }
+    fn blocks(input: &Value, course: &Arc<Course>, kit: &Arc<Surfaces>) -> SeoulBlocks {
+        let mut b = SeoulBlocks::new(course, kit, "시험");
+        let streets: Vec<Vec<f64>> = input["streets"].list().iter().map(Value::nums).collect();
+        b.batch.streets = Some(Arc::new(move |x, z, gap| near(&streets, x, z, gap)));
+        b
+    }
+
+    #[test]
+    fn same_as_web() {
+        const NO: f64 = f64::NEG_INFINITY;
+        check("scene/buildings", |case, input| match case {
+            "heights" => Value::F64(rows(input).iter().map(seoul_building_height).collect()),
+            "rules" => Value::List(
+                rows(input).iter().map(|r| [seoul_icon(r.x, r.z, false), seoul_icon(r.x, r.z, true), on_horizon(r.x, r.z, r.h)].into()).collect(),
+            ),
+            "fitted" => {
+                let roads = network();
+                let fitted = |r: SeoulBlock| {
+                    let outline = fit_building(&r, &roads);
+                    let f = SeoulBlock { outline: outline.clone().or(r.outline.clone()), ..r };
+                    let inside = inside_building(&f, r.x + r.w * 0.4, r.z - r.l * 0.3);
+                    Value::List(vec![outline.into(), inside.into()])
+                };
+                Value::List(rows(input).into_iter().map(fitted).collect())
+            }
+            "icons" => whole(&rolling),
+            "facades" => {
+                let kit = Surfaces::open();
+                let modes = [LightMode::Day, LightMode::Dusk, LightMode::Night];
+                Value::List(modes.map(|m| (&*kit.material(seoul_facade(&kit, m))).into()).to_vec())
+            }
+            _ => {
+                let (course, kit, mode) = (course(input), Surfaces::open(), mode(input));
+                load_seoul_trees(&kit);
+                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-shops.bin")).unwrap()).unwrap();
+                let mut b = blocks(input, &course, &kit);
+                if case.starts_with("marks") {
+                    let (roads, parked) = (blocks(input, &course, &kit), blocks(input, &course, &kit));
+                    for r in rows(&input["rows"]) {
+                        b.building(&r, 12., mode, Some(&Ground), NO);
+                    }
+                    b.tower63(11.5, mode);
+                    noryangjin_market(&b.batch, 9.5, mode);
+                    b.ichon(&Ground, &covered, &roads.batch, &parked.batch, &park);
+                    return Value::List([b, roads, parked].map(|x| merged(&x.finish(), &kit)).to_vec());
+                }
+                for (i, r) in rows(&input["rows"]).iter().enumerate() {
+                    let y = rolling(r.x, r.z);
+                    if i % 4 == 3 {
+                        b.building(r, y, mode, None, NO);
+                    } else {
+                        b.building(r, y, mode, Some(&Ground), if i % 7 == 0 { y - 3. } else { NO });
+                        b.courtyard(r, &Ground, &covered);
+                    }
+                }
+                merged(&b.finish(), &kit)
+            }
+        });
+    }
+    #[test]
+    fn sheets_equal_the_web() {
+        let web = seoul_canvas::trace::Web::run("buildings");
+        web.check("facades.0", |p, w, h| paint(p, &Pen::new(w, h)));
+        web.check("facades.2", |p, w, h| paint(&Pen::new(w, h), p));
+        web.check("market.0", crate::scene::seoul_landmarks::draw_market_sign);
     }
 }

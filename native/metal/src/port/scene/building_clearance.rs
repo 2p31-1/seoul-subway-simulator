@@ -1,10 +1,9 @@
 //! `src/scene/building-clearance.ts`: building footprints cut back from the
 //! carriageways of the road network.
 use super::hanyang_seoul::on_hanyang_hill;
-use super::road_grade::{Roads, corrected};
+use super::road_network::{Road, RoadNetwork};
 use super::seoul_facades::SeoulBlock;
 use crate::js;
-use std::sync::Arc;
 
 // All polygons use the same local offsets as seoul-buildings. Keep the
 // building key, floor count, shop records and apartment identity intact.
@@ -80,27 +79,27 @@ fn area(p: &[f64]) -> f64 {
 
 /// Test the finite carriageway first. Extending every tangent into the
 /// neighbouring block would cut off houses on bends and at T-junctions.
-/// A building clear of every road is returned as the same shared row.
-pub fn fit_building(row: &Arc<SeoulBlock>, roads: &Roads) -> Arc<SeoulBlock> {
-    let SeoulBlock { x, z, w, l, .. } = **row;
+/// Returns the new outline, or none for a building clear of every road.
+pub fn fit_building(row: &SeoulBlock, roads: &RoadNetwork) -> Option<Vec<f64>> {
+    let SeoulBlock { x, z, w, l, .. } = *row;
     let campus = on_hanyang_hill(x, z);
     let radius = js::hypot(&[w, l]) * 0.5 + 1.;
     let reach = radius + 44.;
     let mut ring: Option<Vec<f64>> = None;
     for i in ((x - reach) / 250.).floor() as i32..=((x + reach) / 250.).floor() as i32 {
         for j in ((z - reach) / 250.).floor() as i32..=((z + reach) / 250.).floor() as i32 {
-            let Some(rows) = roads.get(i, j) else { continue };
-            for road in corrected(rows).iter() {
-                let [a, b, u, v, width, bridge] = road.head();
-                let walk = road.at(6) == 0. && road.at(7) == 0.;
-                if js::truthy(bridge) || walk && !(campus && road.campus_link.get()) {
+            for id in roads.corrected((i, j)) {
+                let road = &roads[id];
+                let &Road { x: a, z: b, u, v, width, .. } = road;
+                let walk = road.forward == 0. && road.back == 0.;
+                if road.bridge || walk && !(campus && road.is_campus()) {
                     continue;
                 }
                 // Projecting apartment stairwells reach 1.32 m beyond the facade.
                 let projection = if row.kind == 1. && row.h > 18. { 1.6 } else { 0.65 };
                 let edge = width * 0.5
                     + projection
-                    + if campus && js::truthy(road.at(24)) && !js::truthy(road.at(8)) { if width >= 10. { 2.66 } else { 1.74 } } else { 0. };
+                    + if campus && road.divided && !road.freeway { if width >= 10. { 2.66 } else { 1.74 } } else { 0. };
                 if x + radius + edge < js::min(a, u)
                     || x - radius - edge > js::max(a, u)
                     || z + radius + edge < js::min(b, v)
@@ -157,6 +156,5 @@ pub fn fit_building(row: &Arc<SeoulBlock>, roads: &Roads) -> Arc<SeoulBlock> {
             }
         }
     }
-    let Some(ring) = ring else { return row.clone() };
-    Arc::new(SeoulBlock { outline: Some(ring), ..(**row).clone() })
+    ring
 }

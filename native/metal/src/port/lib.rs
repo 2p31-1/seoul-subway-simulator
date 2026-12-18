@@ -5,14 +5,20 @@
 pub mod canvas;
 pub mod course;
 pub mod geom;
+pub mod i18n;
+pub mod identity;
 pub mod js;
 pub mod lines;
 pub mod material;
 pub mod memo;
 pub mod model;
-#[cfg(test)]
+#[cfg(any(test, feature = "oracle"))]
 pub mod oracle;
+#[cfg(any(test, feature = "oracle"))]
+pub mod pmd;
 pub mod scene;
+#[cfg(any(test, feature = "oracle"))]
+pub mod scn;
 pub mod seoul;
 pub mod simulation;
 pub mod texture;
