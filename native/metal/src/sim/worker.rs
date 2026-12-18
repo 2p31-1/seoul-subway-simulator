@@ -9,6 +9,7 @@ use crate::ui::{
     access,
     event::Event,
     gesture::Touches,
+    touch_link::Link,
     view::{self, Patch, View},
 };
 use serde_json::Value;
@@ -46,6 +47,8 @@ pub struct Update {
     pub status: Status,
     pub scene: Option<Vec<u8>>,
     pub interface: Option<Patch>,
+    /// Parts of the picture which follow, with the native controls.
+    pub controls: Vec<Patch>,
     /// Messages for the sound mixer and the speech service.
     pub sounds: Vec<Value>,
     /// Samples of the melodies among them.
@@ -76,6 +79,8 @@ struct Station {
     touch: Option<[f32; 4]>,
     touches: Touches,
     describe: bool,
+    /// Native controls of small windows and touch screens.
+    link: Option<Link>,
 }
 
 impl Station {
@@ -92,6 +97,7 @@ impl Station {
             touch,
             touches: Touches::default(),
             describe: false,
+            link: None,
         };
         station.size(width, height, scale)?;
         Ok(station)
@@ -102,10 +108,21 @@ impl Station {
         view::with(|v| v.resize(width, height, scale, coarse, insets));
         self.page
             .resize(f64::from(width) / scale, f64::from(height) / scale, scale);
+        if let Some(link) = self.link.take() {
+            link.close(&self.page)?;
+        }
+        self.link = Link::new(&self.page, (width, height), scale, self.touch)?;
+        // The new bitmap of the controls needs a page to lie under.
+        view::with(View::repaint);
         self.layout()
     }
 
     fn event(&mut self, event: Event) -> Result<(), String> {
+        if let Some(link) = &mut self.link
+            && link.event(&self.page, &event)?
+        {
+            return Ok(());
+        }
         match event {
             Event::Touch { phase, id, x, y, seconds } => {
                 let events = view::with(|v| self.touches.touch(v, phase, id, [x, y], seconds));
@@ -147,17 +164,29 @@ impl Station {
         };
         let (sounds, tunes) = self.page.sounds()?;
         self.ready = true;
-        let interface = view::patch();
-        let describe = self.describe && interface.is_some();
+        let (interface, controls) = match &mut self.link {
+            Some(link) => link.tick(&self.page, dt, view::patch())?,
+            None => (view::patch(), Vec::new()),
+        };
+        let describe = self.describe && (interface.is_some() || !controls.is_empty());
+        let mut elements = describe.then(|| view::with(access::elements));
+        if let (Some(list), Some(link)) = (&mut elements, &self.link) {
+            link.elements(list);
+        }
+        let cursor = match &self.link {
+            Some(link) if link.points() => "pointer".into(),
+            _ => self.page.eval("game.cursor??'default'")?,
+        };
         Ok(Update {
             status: self.page.status.clone(),
             scene,
             interface,
+            controls,
             field: self.touch.and_then(|_| view::with(access::field)),
-            elements: describe.then(|| view::with(access::elements)),
+            elements,
             sounds,
             tunes,
-            cursor: self.page.eval("game.cursor??'default'")?,
+            cursor,
             typing: self.page.eval("ui.typing")? == "true",
             answer: None,
             spent: start.elapsed().as_secs_f64() * 1e3,

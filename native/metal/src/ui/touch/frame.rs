@@ -18,14 +18,17 @@ pub struct Screen {
     /// Edges lie on whole points instead of pixels, as in the emulated
     /// browser the tests compare with.
     pub whole_points: bool,
+    /// The system asks for more contrast: dark plates behind the readings.
+    pub contrast: bool,
 }
 impl Screen {
     pub fn new(width: f32, height: f32, scale: f32, insets: [f32; 4]) -> Self {
-        Self { width, height, scale, insets, whole_points: false }
+        Self { width, height, scale, insets, whole_points: false, contrast: false }
     }
-    /// macOS uses this layout in small windows, iOS always.
+    /// macOS uses this layout in small windows, iOS always. Up to 570 the
+    /// web has rules of its own for low screens.
     pub fn small(width: f32, height: f32) -> bool {
-        width < 900. || height < 560.
+        width < 900. || height <= 570.
     }
     fn landscape(&self) -> bool {
         self.width > self.height
@@ -54,20 +57,20 @@ impl Screen {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Sheet {
     Views,
     Cab,
     Menu,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Press {
     Power,
     Neutral,
     Brake,
     Emergency,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Fly {
     Forward,
     Back,
@@ -78,7 +81,7 @@ pub enum Fly {
     Fast,
 }
 /// What lies under a finger. Everything which is not listed is the scene.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Part {
     /// The next stop, which opens the list of stops.
     Stops,
@@ -126,6 +129,21 @@ pub struct Spot {
     /// State of a switch.
     pub on: Option<bool>,
     pub name: String,
+    /// In an open sheet. The list of stops has a button there as well.
+    pub sheet: bool,
+}
+impl Spot {
+    /// The same for one button as long as the program runs.
+    pub fn number(&self) -> u32 {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut h = DefaultHasher::new();
+        match self.part {
+            // A disabled part of the lever is only known by its name.
+            Part::Lever | Part::Handle(_) => self.name.hash(&mut h),
+            part => (part, self.sheet).hash(&mut h),
+        }
+        h.finish() as u32
+    }
 }
 /// Buttons which come to the thumb when the train can act on them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,6 +180,8 @@ pub struct Pose {
     /// Position of the knob in notches, while it glides to a new one.
     pub knob: f32,
     pub pressed: Option<Part>,
+    /// How far that button has given way, 0 to 1.
+    pub sink: f32,
     /// Distance an open sheet is scrolled.
     pub scroll: f32,
 }
@@ -184,6 +204,7 @@ const ON_AMBER: Color = rgb(0x1c160a);
 const PILL: Color = rgba(0x0d141eb8);
 const KEY: Color = rgb(0x263241);
 const KEY_TEXT: Color = rgb(0xe2ebf5);
+const PLATE: Color = rgba(0x0d141ecc);
 const FAINT: Color = rgba(0xffffff0d);
 const ON: Color = rgb(0x185143);
 const ON_TEXT: Color = rgb(0x87f5ce);
@@ -263,14 +284,15 @@ impl Build<'_> {
             }
             None => area,
         };
-        self.out.spots.push(Spot { part, area, enabled, on: None, name: name.to_owned() });
+        self.out.spots.push(Spot { part, area, enabled, on: None, name: name.to_owned(), sheet: self.within.is_some() });
         self.out.spots.last_mut().unwrap()
     }
     /// A button shrinks a little under the finger.
     fn begin(&mut self, part: Part, area: Area) -> bool {
         let pressed = self.pose.pressed == Some(part);
         if pressed {
-            self.draw(Draw::Zoom(area.x + area.w / 2., area.y + area.h / 2., 0.97));
+            let z = 1. - 0.03 * self.pose.sink;
+            self.draw(Draw::Zoom(area.x + area.w / 2., area.y + area.h / 2., z));
         }
         pressed
     }
@@ -285,6 +307,9 @@ impl Build<'_> {
     /// `top` is the top of the line box.
     fn text(&mut self, l: Label, x: f32, top: f32, color: Color, ink: bool) {
         let y = top + l.ascent;
+        if l.text.is_empty() {
+            return;
+        }
         self.draw(Draw::Text { label: l, x, y, color, ink });
     }
     /// Text in the middle of a box.
@@ -326,7 +351,10 @@ impl Build<'_> {
     fn next_stop(&mut self) {
         let (s, r) = (self.screen, self.read);
         let tablet = s.tablet();
-        let (awake, x) = (self.pose.awake, self.left);
+        let awake = self.pose.awake;
+        // Room between a plate and its text, across and down.
+        let (side, lid) = if s.contrast { (8., 4.) } else { (0., 2.) };
+        let x = self.left + side;
         let most = s.width - self.left - self.right - if s.short() { 120. } else { 52. };
         let small = if tablet { 14. } else { 12. };
 
@@ -356,11 +384,12 @@ impl Build<'_> {
             };
         } else {
             let stop = when.label.width + label(&r.next, name).width + meters.label.width + 14.;
-            width = width.min(stop.max(132.).max(if awake { heading } else { 0. }));
+            width = width.min(stop.max(132.).max(if awake { heading } else { 0. }) + 2. * side);
         }
-        let width = width.min(most);
+        let outer = width.min(most);
+        let width = outer - 2. * side;
 
-        let mut y = self.top + 2.;
+        let mut y = self.top + lid;
         let start = self.out.draws.len();
         if awake {
             let room = (width - heading + label(&r.destination, destination).width).max(0.);
@@ -456,14 +485,18 @@ impl Build<'_> {
         }
 
         // A button keeps short content in the middle of its least height.
-        let content = y - self.top - 2.;
-        let height = (content + 4.).max(44.);
-        let shift = (height - content - 4.) / 2.;
+        let content = y - self.top - lid;
+        let height = (content + 2. * lid).max(44.);
+        let shift = (height - content - 2. * lid) / 2.;
         if shift > 0. {
             self.out.draws[start..].iter_mut().for_each(|d| lower(d, shift));
         }
-        self.spot(Part::Stops, Area::new(x, self.top, width, height), true, "정차역과 현재 위치");
-        self.identity(x, self.top + height + 2.);
+        let all = Area::new(self.left, self.top, outer, height);
+        if s.contrast {
+            self.out.draws.insert(start, Draw::Fill(all, 10., PLATE));
+        }
+        self.spot(Part::Stops, all, true, "정차역과 현재 위치");
+        self.identity(self.left, self.top + height + 2.);
     }
     /// Clock, notice and frame counter below the next stop.
     fn identity(&mut self, x: f32, y: f32) {
@@ -498,10 +531,13 @@ impl Build<'_> {
         let at = Area::new(x, y, 44., 44.);
         let open = self.pose.sheet == Some(sheet);
         let color = if open { rgb(0xffce7a) } else { WHITE };
-        let quiet = !open && !self.pose.awake;
+        let quiet = !open && !self.pose.awake && !self.screen.contrast;
         let pressed = self.begin(Part::Toggle(sheet), at);
         if quiet {
             self.fade(0.82);
+        }
+        if self.screen.contrast {
+            self.draw(Draw::Fill(at, 14., PLATE));
         }
         self.icon(icon, at.middle(22., 22.), color, Edge::Icon);
         if self.pose.awake {
@@ -555,6 +591,8 @@ impl Build<'_> {
     /// Returns the top.
     fn speed(&mut self, x0: f32, x1: f32, bottom: f32) -> f32 {
         let (s, r) = (self.screen, self.read);
+        let (side, lid) = if s.contrast { (8., 4.) } else { (0., 0.) };
+        let (x0, x1, bottom) = (x0 + side, x1 - side, bottom - lid);
         let tablet = s.tablet();
         let size = if tablet { 66. } else { 46. };
         let sign = if tablet { 40. } else { 29. };
@@ -587,7 +625,12 @@ impl Build<'_> {
         let row = if self.compact() { 2. } else { 5. };
         let tall = speed.height.max(sign);
         let top = bottom - 3. - 5. - row - tall - if shown { height + row } else { 0. };
-        let x = if self.scene.lefty { x1 - total.max(84.) } else { x0 };
+        // The plate takes part of the least width.
+        let least = total.max(84. - 2. * side);
+        let x = if self.scene.lefty { x1 - least } else { x0 };
+        if s.contrast {
+            self.draw(Draw::Fill(Area::new(x, top, least, bottom - top).grow(side, lid), 10., PLATE));
+        }
         let mut y = top;
         if shown {
             let line = height - 5.;
@@ -624,7 +667,7 @@ impl Build<'_> {
         let quarter = s.scale * 4.;
         let part = Area { w: (total * r.gauge as f32 * quarter).round() / quarter, ..bar };
         self.draw(Draw::Bars(vec![(bar, rgba(0xffffff59)), (part, fill)], Edge::Bar));
-        top
+        top - lid
     }
 
     fn flight(&mut self, x0: f32, x1: f32, bottom: f32, covered: bool) -> f32 {
