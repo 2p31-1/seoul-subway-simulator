@@ -536,8 +536,10 @@ impl Font {
             Some((a, d)) if a > 0. && a + d > 0. => (a, d),
             _ => (f64::from(self.ascent), f64::from(self.descent)),
         };
-        let k = self.size / (a + d);
-        (a * k, d * k)
+        // Kept in sixty-fourths of a pixel, like every length of a layout.
+        let unit = |v: f64| (v * 64.).round() / 64.;
+        let a = a * self.size / (a + d);
+        (unit(a), unit(self.size - a))
     }
 }
 

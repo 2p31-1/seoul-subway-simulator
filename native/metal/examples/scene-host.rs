@@ -1,6 +1,9 @@
 //! Compare the embedded scene host with a Node packet, without a window or sound.
 //!
 //!     scene-host pose.json [packet.scn] [--frames n] [--write out.scn]
+#[allow(dead_code)]
+#[path = "../src/canvas/mod.rs"]
+mod canvas;
 #[path = "../src/host/mod.rs"]
 mod host;
 
