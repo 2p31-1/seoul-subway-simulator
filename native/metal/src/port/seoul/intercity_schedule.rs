@@ -288,3 +288,87 @@ pub fn position_on_day(calls: &[Call], forward: f64, days: Days, clock: Intercit
     }
     intercity_position(calls, forward, clock.time + if previous_day { DAY_SECONDS } else { 0. })
 }
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::lines::Journey;
+    use crate::oracle::{Value, check, course};
+    use crate::seoul::service::Service;
+    use std::sync::Arc;
+
+    pub fn kind_name(kind: IntercityKind) -> &'static str {
+        match kind {
+            IntercityKind::Ktx => "ktx",
+            IntercityKind::Sancheon => "sancheon",
+            IntercityKind::Eum => "eum",
+            IntercityKind::Cheongryong => "cheongryong",
+            IntercityKind::Mugunghwa => "mugunghwa",
+            IntercityKind::Itx => "itx",
+        }
+    }
+    /// The player under way, with nothing but a place and a time.
+    pub fn state<'a>(course: &'a Course, plan: &'a Journey, elapsed: f64, position: f64) -> DriveState<'a> {
+        DriveState {
+            course,
+            plan,
+            calls: &[],
+            current: 0,
+            target: 1,
+            last: course.stations.len() - 1,
+            position,
+            speed: 0.,
+            elapsed,
+            environment_start: 0.,
+            stopped: false,
+            driving: true,
+            ato: false,
+            derail_risk: 0.,
+            terminal_signal: None,
+        }
+    }
+    pub fn plan(course: &Course, service: Option<Arc<Service>>) -> Journey {
+        Journey { service, line: course.line.clone(), start: 0, dir: course.dir, stop_indices: None, train: None }
+    }
+    fn path(p: &Path) -> Value {
+        let days: String = (1..=7).filter(|d| p.days.0 >> d & 1 == 1).map(|d| d.to_string()).collect();
+        let calls = p.calls.iter().map(|q| Value::List(vec![q.at.into(), q.time.into(), q.pass.into()])).collect();
+        Value::List(vec![
+            p.number.into(),
+            kind_name(p.kind).into(),
+            days.into(),
+            p.forward.into(),
+            p.via_gm.into(),
+            p.stop_gm.into(),
+            Value::List(calls),
+        ])
+    }
+
+    #[test]
+    fn same_as_web() {
+        // The clock does not look at the course.
+        let anywhere = std::cell::OnceCell::new();
+        check("seoul/intercity-schedule", |case, input| {
+            if case == "clocks" {
+                let trip = anywhere.get_or_init(|| course(&crate::oracle::web("seoul/intercity-schedule")["K3 1"]["input"]));
+                let clock = |row: &Value| {
+                    let service = row[0].some().map(|day| Arc::new(Service { day: Some(day.num()), ..Default::default() }));
+                    let plan = plan(trip, service);
+                    let environment_start = input["environmentStart"].num();
+                    let c = intercity_clock(&DriveState { environment_start, ..state(trip, &plan, row[1].num(), 0.) });
+                    Value::from([c.day as f64, c.time])
+                };
+                return Value::List(input["starts"].list().iter().map(clock).collect());
+            }
+            let paths = intercity_paths(&course(input), &ROWS, input["gm"].some().map(Value::num));
+            let at = |(p, times): (&Path, &Value)| {
+                let at = |t| intercity_position(&p.calls, p.forward, t).unwrap_or(-1e9);
+                Value::F64(times.nums().into_iter().map(at).collect())
+            };
+            Value::object([
+                ("paths", Value::List(paths.iter().map(path).collect())),
+                ("positions", Value::List(paths.iter().zip(input["times"].list()).map(at).collect())),
+            ])
+        });
+    }
+}

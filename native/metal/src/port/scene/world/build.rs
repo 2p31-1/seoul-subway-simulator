@@ -18,13 +18,15 @@ struct Shared<K> {
 type Done<K, T> = (K, u64, Option<T>);
 
 /// Builds a `T` for each key asked for. A key that is cancelled while it is
-/// being built never comes out, even if it is asked for again meanwhile.
+/// being built never comes out, even if it is asked for again meanwhile;
+/// what was built for it is left in `take_discarded`.
 pub struct Builder<K, T> {
     shared: Arc<Shared<K>>,
     done: Receiver<Done<K, T>>,
     /// The ticket of the latest request of each key that is not out yet.
     waiting: HashMap<K, u64>,
     tickets: u64,
+    discarded: Vec<T>,
     workers: Vec<JoinHandle<()>>,
 }
 
@@ -40,7 +42,7 @@ impl<K: Copy + Eq + Hash + Send + 'static, T: Send + 'static> Builder<K, T> {
                 std::thread::Builder::new().name(format!("scene-{i}")).spawn(run).expect("could not start a thread")
             })
             .collect();
-        Self { shared, done, waiting: HashMap::new(), tickets: 0, workers }
+        Self { shared, done, waiting: HashMap::new(), tickets: 0, discarded: Vec::new(), workers }
     }
     /// Requests are taken up in this order.
     pub fn request(&mut self, keys: impl IntoIterator<Item = K>) {
@@ -62,11 +64,17 @@ impl<K: Copy + Eq + Hash + Send + 'static, T: Send + 'static> Builder<K, T> {
         self.shared.queue.lock().unwrap().jobs.retain(|j| j.1 != ticket);
         true
     }
+    /// Pieces built in vain, for releasing what they hold. They turn up as
+    /// `poll` and `wait` come across them.
+    pub fn take_discarded(&mut self) -> Vec<T> {
+        std::mem::take(&mut self.discarded)
+    }
     pub fn pending(&self) -> usize {
         self.waiting.len()
     }
     fn accept(&mut self, (key, ticket, value): Done<K, T>) -> Option<(K, T)> {
         if self.waiting.get(&key) != Some(&ticket) {
+            self.discarded.extend(value);
             return None;
         }
         self.waiting.remove(&key);
@@ -166,6 +174,7 @@ mod tests {
         drop(held);
         // The first piece 1 is thrown away. 2 was never started.
         assert_eq!(b.wait(), Some((3, (3, 1))));
+        assert_eq!(b.take_discarded(), [(1, 0)]);
         assert_eq!(b.wait(), Some((1, (1, 2))));
         assert_eq!(b.wait(), None);
         assert!(!b.cancel(1));

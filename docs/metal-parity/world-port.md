@@ -10,6 +10,7 @@
 | `scene/world/lighting.rs` | `lights()`가 한 프레임의 `Lighting`을 만든다. 등 9개, 하늘, 반사, 안개, 노출 |
 | `scene/world/stream.rs` | `Stream`: 있어야 할 60 m 칸과 역의 번호. 바뀐 것만 `Change`로 준다 |
 | `scene/world/build.rs` | `Builder`: 칸과 역을 작업 스레드에서 만든다. 취소한 것은 나오지 않는다 |
+| `scene/world/pieces.rs` | `Pieces`: 만든 칸을 `SceneSink`에 넘기고, 사라질 때 표지 사용 횟수까지 되돌린다 |
 | `scene/weather.rs` | `WeatherEffects`: 구름, 비·눈, 창의 물방울, 젖은 바닥의 값. `Lighting`을 고친다 |
 | `scene/flight.rs`, `glide.rs` | 드론·자유·비행 시점 |
 | `scene/adaptive.rs` | 자동 화질의 해상도 비율 |
@@ -20,7 +21,7 @@
 ## 한 프레임의 순서
 
 1. `view.flight.update` (비행 시점일 때)
-2. `stream.update(course, 위치, 비행 중)` → 빠진 칸을 `Builder`에 요청하고 사라진 칸을 지운다. 첫 화면과 캡처는 `wait`로 모두 기다린다. `stream::urgent`인 역도 기다린다
+2. `stream.update(course, 위치, 비행 중)` → 빠진 칸을 `Pieces::change`로 넘긴다. `Pieces::collect`가 다 된 칸을 화면에 올리며, 첫 화면과 캡처는 `wait`로 모두 기다린다. `stream::urgent`인 역도 기다린다
 3. `view.locate` → 차량 자세와 눈
 4. `lights` → `weather.update` → `Lighting::reflect_station`. 낮은 화질에서는 마지막을 부르지 않는다
 
@@ -46,10 +47,8 @@
 
 2026년 12월 19일 결과는 모두 비트까지 같다. 0의 부호만 무시한다. 이때 `gapAt`과 `isTube`는 웹에서 기록한 값을, 광명역 범위와 영종대교 구간은 시험용으로 옮긴 식을 썼다. 교량 구간, 정차 완충기, 탈선 자세, 좌석 위치는 각 담당의 이식 코드를 얹어 시험했다.
 
-선로와 역 이식이 함께 빌드될 때까지 `view`, `lighting`, `weather`, `flight`, `exterior`와 이 시험은 Cargo 기능 `world` 뒤에 있다.
-
 ```sh
-cargo test -p seoul-port --release --features world -- world::
+cargo test -p seoul-port --release -- world::
 ```
 
 ## 남은 일

@@ -6,7 +6,7 @@ use crate::course::{Course, Platform};
 use crate::geom::{v3, Euler, Order};
 use crate::js;
 use crate::material::Mat;
-use crate::train::crew_window::{crew_window, korean_eye};
+use crate::train::crew_window::{crew_limits, crew_window, korean_eye};
 
 const ARIAL: Stack = &["Arial", "sans-serif"];
 
@@ -174,7 +174,7 @@ pub fn stop_guide_position(c: &Course, st: &Platform) -> StopGuidePosition {
         "Kj" => (-t.length / 2. + 0.53 + 0.547, t.floor + 1.214),
         "Kk" => ((-t.length / 2. + 0.53 + t.doors[0] - t.door_width / 2.) / 2. - 0.36, t.floor + 1.3),
         _ => {
-            let glass = crew_window(t, None);
+            let glass = crew_window(t, crew_limits(t));
             (glass.z, glass.y)
         }
     };
