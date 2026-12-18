@@ -182,7 +182,9 @@ impl Tree {
         let lines = |t: &Track, tree: &mut Self| ts::GridTemplateComponent::Single(tree.track(t));
         let contained = !s.transform.is_empty() || s.backdrop_blur > 0. || !s.drop_shadows.is_empty() || s.brightness != 1. || s.container;
         let replaced = matches!(content, Content::Replaced(_));
+        let sized = s.size.iter().all(|l| !matches!(l, Length::Auto));
         let aspect = s.aspect.or(match content {
+            _ if sized => None,
             Content::Replaced([Some(w), Some(h)]) if *h > 0. => Some(w / h),
             _ => None,
         });
