@@ -297,6 +297,12 @@ impl Default for Stroke {
 /// Premultiplied, last component alpha.
 const FORMAT: u32 = 1;
 
+/// Synthetic bold of Skia: the outline grows by this share of the size.
+fn extra(size: f64) -> f64 {
+    let k = ((size - 9.) / 27.).clamp(0., 1.);
+    size * (1. / 24. + (1. / 32. - 1. / 24.) * k)
+}
+
 /// What Chromium makes of the coverage CoreGraphics gives a black glyph, for
 /// four ranges of the text's luminance. Measured with one glyph run in both.
 #[rustfmt::skip]
@@ -700,6 +706,13 @@ impl Surface {
                 y: (dy - m.f) / m.d,
             };
         }
+        // Turned text has quarters in both directions.
+        if let Some(back) = m.inverse().filter(|_| self.heavy) {
+            let (dx, dy) = m.apply(x, y);
+            let snap = |v: f64| (v * 4. + 0.5).floor() / 4.;
+            let (x, y) = back.apply(snap(dx), snap(dy));
+            return Point { x, y };
+        }
         Point { x, y }
     }
     /// Draw part of a shaped text with its pen at (x, y).
@@ -716,18 +729,11 @@ impl Surface {
                 )
             })
             .collect();
-        // Skia draws very large glyphs as plain outlines.
-        let tall = run.font.size * self.matrix.det().abs().sqrt() > 256.;
         let coloured = unsafe { CTFontGetSymbolicTraits(run.font.ct.0) } & (1 << 13) != 0;
-        if self.heavy && !tall && !coloured {
-            return self.heavy_glyphs(run, part, &at, c);
-        }
-        if self.heavy && tall {
-            unsafe { CGContextSetShouldSmoothFonts(self.ctx.0, false) };
-        }
-        self.plain_glyphs(run, part, &at, c);
-        if self.heavy && tall {
-            unsafe { CGContextSetShouldSmoothFonts(self.ctx.0, true) };
+        if !self.heavy || coloured {
+            self.plain_glyphs(run, part, &at, c);
+        } else {
+            self.heavy_glyphs(run, part, &at, c);
         }
     }
     /// Smoothed text as Chromium draws it: a black mask, whose coverage then
@@ -754,7 +760,8 @@ impl Surface {
         let mut tile = Surface::new(w, h);
         let m = self.matrix;
         tile.set_matrix(Matrix::new(m.a, m.b, m.c, m.d, m.e - low[0], m.f - low[1]));
-        tile.smooth_text(true);
+        // Skia thickens the outline itself, without the help of CoreGraphics.
+        tile.smooth_text(!run.font.embolden);
         tile.plain_glyphs(run, part, at, Color::BLACK);
         let [r, g, b, _] = c.0;
         let level = ((0.2126 * r + 0.7152 * g + 0.0722 * b) * 255.) as usize / 64;
@@ -768,7 +775,7 @@ impl Surface {
             CGContextSetTextMatrix(self.ctx.0, Matrix::new(1., 0., 0., -1., 0., 0.));
             if run.font.embolden {
                 self.stroke_color(c);
-                CGContextSetLineWidth(self.ctx.0, run.font.size / 24.);
+                CGContextSetLineWidth(self.ctx.0, extra(run.font.size));
                 CGContextSetTextDrawingMode(self.ctx.0, 2);
             }
             // CTFontDrawGlyphs takes positions in text space.
@@ -787,8 +794,11 @@ impl Surface {
     }
     /// `spacing` is added after every character.
     pub fn text(&mut self, shape: &Shape, x: f64, y: f64, spacing: f64, paint: &Paint) {
+        // Skia draws very large glyphs as outlines.
+        let zoom = self.matrix.det().abs().sqrt();
+        let tall = self.heavy && shape.runs.iter().any(|r| r.font.size * zoom > 256.);
         match paint {
-            Paint::Solid(c) => {
+            Paint::Solid(c) if !tall => {
                 for run in &shape.runs {
                     self.glyphs(run, 0..run.glyphs.len(), x, y, |i| spacing * i as f64, *c);
                 }
