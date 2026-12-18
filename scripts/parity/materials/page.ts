@@ -19,6 +19,9 @@ export type Case={
   light?:Light[]
   /** Runs before each rig is drawn. Change uniforms, fog or lights here. */
   prepare?(stage:Stage):void
+  /** Extra passes into the case's own targets, such as the cab's CCTV. They
+   * are drawn after the first shot, which also fills the shadow maps. */
+  passes?(renderer:T.WebGLRenderer,stage:Stage):void
 }
 
 export const size={width:720,height:480}
@@ -100,6 +103,18 @@ function readable(root:T.Object3D){
   })
 }
 
+/** Sends the calls a pass makes to the real renderer and to the packer. */
+function tee(renderer:T.WebGLRenderer,host:HostRenderer){
+  const real=renderer.shadowMap,copy=host.shadowMap
+  return {
+    getRenderTarget:()=>renderer.getRenderTarget(),
+    setRenderTarget(t:T.WebGLRenderTarget|null){renderer.setRenderTarget(t);host.setRenderTarget(t)},
+    clear(){renderer.clear();host.clear()},
+    render(scene:T.Scene,camera:T.Camera){renderer.render(scene,camera);host.render(scene,camera)},
+    shadowMap:{get autoUpdate(){return real.autoUpdate},set autoUpdate(v:boolean){real.autoUpdate=copy.autoUpdate=v}}
+  } as unknown as T.WebGLRenderer
+}
+
 function upright(renderer:T.WebGLRenderer,target:T.WebGLRenderTarget){
   const {width,height}=size,raw=new Uint16Array(width*height*4),rows=new Uint16Array(raw.length),stride=width*4
   renderer.readRenderTargetPixels(target,0,0,width,height,raw)
@@ -149,6 +164,8 @@ export async function run(lanes:Record<string,Case[]>,terms:string[]){
           host.render(scene,camera)
           shots.push({id:shot.id,target:target.texture.id})
           used.push(target)
+          // Passes into 8-bit targets are not counted among the saved shots.
+          if(shots.length===1)c.passes?.(tee(renderer,host),{light,root,scene,kit})
         }
         packer.frame={exposure:1,daylight:light==='tunnel'?0:1,high:true,size:[size.width,size.height],mode:'free',light:light==='tunnel'?'night':light,
           weather:'clear',quality:'high',elapsed:0,clock:0}
