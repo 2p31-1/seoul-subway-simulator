@@ -4,7 +4,7 @@ import {gunzipSync} from 'node:zlib'
 import {MeshBasicMaterial} from 'three'
 import {Course} from '../../../../src/course.ts'
 import {departure} from '../../../../src/seoul/network.ts'
-import {Batch} from '../../../../src/scene/geometry.ts'
+import {Batch,random} from '../../../../src/scene/geometry.ts'
 import {Surfaces} from '../../../../src/scene/materials.ts'
 const data=new URL('../../../../public/data/',import.meta.url)
 const db=JSON.parse(fs.readFileSync(new URL('seoul.json',data)))
@@ -42,3 +42,11 @@ for(const key of [...labels.ads,...[...names,...nine].map(n=>labels[n])])kit.set
 labels.nameFor=other=>other?labels.opposite:labels.name
 /** 긴 의자는 자리만 확인한다. */
 export const bench=b=>(d,x,s)=>b.box('base',d,x,s,1,2,3,0x123456)
+/** lo부터 hi까지(노선 거리) 60 m 칸. */
+export function chunks(lo,hi,step=60){
+  const out=[]
+  for(let a=Math.min(lo,hi),z=Math.max(lo,hi);a<z;a+=step)out.push([a,Math.min(z,a+step)])
+  return out
+}
+/** 평면 좌표를 묻는 판정에 넣을 점. */
+export function scatter(seed,x,z,w,n=4000){const r=random(seed);return Array.from({length:n},()=>[x+(r()-.5)*w,z+(r()-.5)*w])}

@@ -622,7 +622,7 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64]) {
 mod tests {
     use super::*;
     use crate::oracle::Value;
-    use crate::scene::guro_yard::fixture::{bench, course, drawn, labels, station};
+    use crate::scene::guro_yard::fixture::{bench, chunks, course, drawn, labels, station};
 
     #[test]
     fn same_as_web() {
@@ -640,6 +640,15 @@ mod tests {
             });
             let model = drawn(&c, |b| yeongdeungpo_station(b, st, &[], &labels(true), f, 0., &bench(b)));
             vec![Value::List(rows.collect()), model].into()
+        });
+    }
+
+    #[test]
+    fn tracks_same_as_web() {
+        crate::oracle::check("scene/yeongdeungpo-yard", |_, input| {
+            let c = course(input);
+            let st = station(&c, "139");
+            chunks(input, |a, z| drawn(&c, |b| yeongdeungpo_yard(b, st, a, z)))
         });
     }
 }
