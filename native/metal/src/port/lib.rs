@@ -14,6 +14,8 @@ pub mod model;
 pub mod oracle;
 #[cfg(any(test, feature = "oracle"))]
 pub mod pmd;
+#[cfg(test)]
+mod review;
 pub mod scene;
 #[cfg(any(test, feature = "oracle"))]
 pub mod scn;
