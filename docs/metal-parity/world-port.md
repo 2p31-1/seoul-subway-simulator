@@ -10,6 +10,7 @@
 | `scene/world/lighting.rs` | `lights()`가 한 프레임의 `Lighting`을 만든다. 등 9개, 하늘, 반사, 안개, 노출 |
 | `scene/world/stream.rs` | `Stream`: 있어야 할 60 m 칸과 역의 번호. 바뀐 것만 `Change`로 준다 |
 | `scene/world/build.rs` | `Builder`: 칸과 역을 작업 스레드에서 만든다. 취소한 것은 나오지 않는다 |
+| `scene/world/pieces.rs` | `Pieces`: 만든 칸을 `SceneSink`에 넘기고, 사라질 때 표지 사용 횟수까지 되돌린다 |
 | `scene/weather.rs` | `WeatherEffects`: 구름, 비·눈, 창의 물방울, 젖은 바닥의 값. `Lighting`을 고친다 |
 | `scene/flight.rs`, `glide.rs` | 드론·자유·비행 시점 |
 | `scene/adaptive.rs` | 자동 화질의 해상도 비율 |
@@ -20,7 +21,7 @@
 ## 한 프레임의 순서
 
 1. `view.flight.update` (비행 시점일 때)
-2. `stream.update(course, 위치, 비행 중)` → 빠진 칸을 `Builder`에 요청하고 사라진 칸을 지운다. 첫 화면과 캡처는 `wait`로 모두 기다린다. `stream::urgent`인 역도 기다린다
+2. `stream.update(course, 위치, 비행 중)` → 빠진 칸을 `Pieces::change`로 넘긴다. `Pieces::collect`가 다 된 칸을 화면에 올리며, 첫 화면과 캡처는 `wait`로 모두 기다린다. `stream::urgent`인 역도 기다린다
 3. `view.locate` → 차량 자세와 눈
 4. `lights` → `weather.update` → `Lighting::reflect_station`. 낮은 화질에서는 마지막을 부르지 않는다
 
