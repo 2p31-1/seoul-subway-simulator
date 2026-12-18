@@ -48,6 +48,8 @@ async function drive(p){
   p.act?.(g,s)
   g.hud.update(1)
   $('#toast').hidden=true
+  // Touch readings fade a few seconds after the start.
+  $('#game').classList.remove('awake')
   if(p.action){g.stage='on';g.action(p.action);$('#toast').hidden=true;g.stage='pause'}
   return g
 }

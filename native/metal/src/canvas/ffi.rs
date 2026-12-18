@@ -89,6 +89,13 @@ impl Matrix {
     }
 }
 
+/// One segment of a path: move, line, quadratic, cubic, close.
+#[repr(C)]
+pub struct Element {
+    pub kind: i32,
+    pub points: *const Point,
+}
+
 /// An owned CoreFoundation object.
 #[derive(Debug)]
 pub struct Cf(pub Ref);
@@ -234,6 +241,7 @@ unsafe extern "C" {
     pub fn CGPathCloseSubpath(p: Ref);
     pub fn CGPathAddPath(p: Ref, m: *const Matrix, q: Ref);
     pub fn CGPathAddRect(p: Ref, m: *const Matrix, r: Rect);
+    pub fn CGPathApply(p: Ref, info: *mut c_void, f: unsafe extern "C" fn(*mut c_void, *const Element));
     pub fn CGPathIsEmpty(p: Ref) -> bool;
     pub fn CGPathGetBoundingBox(p: Ref) -> Rect;
     pub fn CGPathGetCurrentPoint(p: Ref) -> Point;
