@@ -1,0 +1,169 @@
+//! `src/scene/turnout.ts`.
+use super::geometry::{Batch, P, Sweep};
+use crate::course::{Course, Platform};
+use crate::js;
+use crate::material::Mat;
+
+// Projected platform outlines (OSM 627907293/4, 628199122/5 and
+// 628199084/7) relative to each formation centre. The 5 m clearance
+// at the front of a four-car train at Yeoju is a modelling allowance.
+pub fn platform_reach(c: &Course, st: &Platform, side: f64) -> f64 {
+    if st.stop.code == "K119" {
+        return 105.;
+    }
+    if c.line.code != "Kh" || !st.outside {
+        return st.half;
+    }
+    match st.stop.code.as_str() {
+        "K415" => js::max(st.half, 69.),
+        "K418" => js::max(st.half, if side * c.dir < 0. { 107.6 } else { 72.6 }),
+        "K419" => js::max(st.half, 70.),
+        "K420" => js::max(st.half, if side < 0. { 96.3 } else { 45. }),
+        _ => js::max(st.half, 72.),
+    }
+}
+pub fn platform_end(c: &Course, st: &Platform, side: f64) -> f64 {
+    st.d + side * platform_reach(c, st, side)
+}
+
+// OSM 405047350 and 405047349 share the same two junctions with the
+// inner roads. From the platform centre, Hoegi is west and Sangbong east.
+pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
+    if st.stop.code == "K119" {
+        return st.d + side * if side * c.dir < 0. { 185. } else { 239. };
+    }
+    platform_end(c, st, side) + side * 164.
+}
+
+// Yeoju's two trains stop at opposite ends of one island. Its stairs
+// and covered access stay in the middle when the direction changes.
+pub fn platform_access(c: &Course, st: &Platform) -> f64 {
+    if c.line.code == "Kh" && st.stop.code == "K420" { (platform_end(c, st, -1.) + platform_end(c, st, 1.)) / 2. } else { st.d }
+}
+
+pub const HEAD_WIDTH: f64 = 0.067;
+pub fn rail_centre(gauge: f64) -> f64 {
+    (gauge + HEAD_WIDTH) / 2.
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Switch {
+    pub sign: f64,
+    pub toe: f64,
+    pub crossing: f64,
+    pub dir: f64,
+}
+pub type Axis<'a> = &'a dyn Fn(f64) -> f64;
+
+// Solve for the visible blade and the crossing along the same easing curve
+// used by the centre lines. All offsets are in the local layout frame.
+pub fn switch_geometry(start: f64, end: f64, delta: Axis, gauge: f64) -> Switch {
+    let sign = js::sign(delta(end));
+    let at = |x: f64| {
+        let (mut a, mut z) = (start, end);
+        for _ in 0..24 {
+            let d = (a + z) / 2.;
+            if delta(d) * sign < x {
+                a = d;
+            } else {
+                z = d;
+            }
+        }
+        (a + z) / 2.
+    };
+    Switch { sign, toe: at(0.069), crossing: at(2. * rail_centre(gauge)), dir: js::sign(end - start) }
+}
+
+pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis) {
+    let c = &*b.course;
+    if !c.line.code.starts_with('K') || c.line.code == "Kp" {
+        return;
+    }
+    let fixed = |_: f64| 0.;
+    for r in c.track.sections.iter().flatten() {
+        let Some([p, q]) = r.single else { continue };
+        if p >= a && p < z {
+            junction(b, p, p - 122., &fixed, gap);
+        }
+        if q >= a && q < z {
+            junction(b, q, q + 122., &fixed, gap);
+        }
+    }
+    for st in &c.stations {
+        if st.siding.is_none() || st.stop.code == "211" {
+            continue;
+        }
+        for side in [-1., 1.] {
+            let d = turnout_end(c, st, side);
+            if d < a || d >= z || siding(d).abs() > 0.01 {
+                continue;
+            }
+            let end = if st.stop.code == "K119" { platform_end(c, st, side) } else { d - side * 140. };
+            if siding(end).abs() < 2. {
+                continue;
+            }
+            junction(b, d, end, &fixed, siding);
+            junction(b, d, end, gap, &|x| gap(x) - siding(x));
+        }
+    }
+}
+
+pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
+    let half = rail_centre(b.course.line.train.gauge);
+    let Switch { sign: s, toe, crossing, dir } = switch_geometry(start, end, &|d| branch(d) - main(d), half * 2. - HEAD_WIDTH);
+    let h = |d: f64, x: f64| js::sin(b.frame(d).roll) * b.course.layout_sign(d) * x;
+    // The tongue gradually thickens towards the heel. The switch machine
+    // and throw rods sit outside/below the two running surfaces.
+    let outside = main(toe) - s * (half + 0.84);
+    b.box_(Mat::CEMENT, toe, outside, -0.254, 0.71, 0.19, 1.38, 0x837e75);
+    b.box_(Mat::GRIME, toe, outside, -0.108, 0.604, 0.18, 1.15, 0x46433c);
+    b.box_(Mat::STEEL, toe, outside, 0.011, 0.61, 0.075, 1.18, 0x787774);
+    for shift in [-0.47, -0.36, 0.36, 0.47] {
+        b.box_(Mat::RUBBER, toe + shift, outside, 0.053, 0.585, 0.023, 0.034, 0x312e29);
+    }
+    for u in [-0.16, 0.16] {
+        let d = toe + u;
+        let x = main(d);
+        b.box_(Mat::STEEL, d, x - s * 0.38, -0.102, 2. * half + 0.83, 0.043, 0.045, 0x6c665f);
+        for k in [-1., 1.] {
+            b.box_(Mat::GRIME, d, x + k * half, -0.131, 0.21, 0.045, 0.128, 0x52483e);
+        }
+    }
+    for i in 0..13 {
+        let i = i as f64;
+        let d = toe + dir * (i + 0.5) * 0.56;
+        let x = main(d) + s * (half - 0.136 - i * 0.008);
+        b.box_(Mat::GRIME, d, x, h(d, x - main(d)) - 0.072, 0.013 + i * 0.0043, 0.14, 0.568, 0x745944);
+        b.box_(Mat::STEEL, d, x, h(d, x - main(d)) - 0.008, 0.012 + i * 0.004, 0.016, 0.568, 0xababa6);
+    }
+    let centre = main(crossing) + s * half;
+    b.box_(Mat::GRIME, crossing, centre, -0.154, 0.56, 0.037, 4.8, 0x4c3c32);
+    for side in [-1., 1.] {
+        let route = if side == -1. { main } else { branch };
+        let shift = |d: f64| route(d) + side * s * (half - 0.125 - 0.087 * js::max(0., (d - crossing).abs() - 2.38));
+        b.sweep_with(
+            Mat::GRIME,
+            crossing - 3.2,
+            crossing + 3.2,
+            &[P(-0.055, -0.157), P(-0.031, -0.038), P(0.031, -0.038), P(0.055, -0.157)],
+            0x694637,
+            0.8,
+            0.25,
+            Sweep { shift: Some(&shift), banked: true, ..Sweep::default() },
+        );
+        b.sweep_with(
+            Mat::STEEL,
+            crossing - 3.2,
+            crossing + 3.2,
+            &[P(-0.032, -0.038), P(-0.032, -0.018), P(0.032, -0.018), P(0.032, -0.038)],
+            0xa89987,
+            1.,
+            0.25,
+            Sweep { shift: Some(&shift), banked: true, ..Sweep::default() },
+        );
+        for j in -3..=3 {
+            let d = crossing + j as f64 * 0.625;
+            b.box_(Mat::STEEL, d, shift(d), -0.131, 0.247, 0.025, 0.189, 0x634c39);
+        }
+    }
+}

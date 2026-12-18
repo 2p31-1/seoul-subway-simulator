@@ -1,0 +1,460 @@
+//! src/scene/oryu-yard.ts
+use crate::course::{Course, Platform};
+use crate::js;
+use crate::material::Mat;
+use crate::scene::ballast::ballast;
+use crate::scene::catenary::{support, supports};
+use crate::scene::geometry::{Batch, Sweep, P, P3};
+use crate::scene::gyeongin_station::gaebong_at;
+use crate::scene::turnout::{junction, rail_centre};
+use crate::scene::way::{gap_at, siding_at};
+
+fn oryu(c: &Course) -> Option<&Platform> {
+    c.stations.iter().find(|s| &*s.stop.code == "144" && &*s.stop.name == "오류동")
+}
+
+const FROM: f64 = -560.;
+const TO: f64 = 366.;
+pub fn oryu_limits(c: &Course) -> Vec<f64> {
+    let Some(st) = oryu(c) else { return vec![] };
+    vec![st.d + c.dir * FROM, st.d + c.dir * TO]
+}
+
+pub fn oryu_section(c: &Course, d: f64) -> bool {
+    let Some(st) = oryu(c) else { return false };
+    let u = (d - st.d) * c.dir;
+    u >= FROM && u <= TO
+}
+
+// Exclude the low-detail OSM fragments only inside the hand-connected
+// yard. Use the same survey origin as the sections below.
+pub fn oryu_mapped_yard(c: &Course, x: f64, z: f64) -> bool {
+    let dx = x + 11792.;
+    let dz = z - 7951.;
+    let u = -0.963 * dx + 0.269 * dz;
+    let v = -0.269 * dx - 0.963 * dz;
+    u >= FROM && u <= TO && v >= -38. && v <= 47. && oryu(c).is_some()
+}
+
+/// The centre line of a road.
+#[derive(Clone, Copy)]
+enum Axis {
+    /// The outermost running roads.
+    North,
+    South,
+    /// Index in `Plan::roads`.
+    Yard(usize),
+}
+/// A fixed offset, or a joint with another road.
+enum Place {
+    At(f64),
+    On(Axis),
+}
+use Axis::{North, South, Yard};
+use Place::{At, On};
+struct Road {
+    start: f64,
+    end: f64,
+    /// Metres from the station and the offset there.
+    nodes: Vec<[f64; 2]>,
+    stop: bool,
+    ties: bool,
+}
+struct Switch {
+    toe: f64,
+    heel: f64,
+    main: Axis,
+    branch: Axis,
+}
+struct Plan {
+    /// Distance of the station.
+    origin: f64,
+    roads: Vec<Road>,
+    points: Vec<Switch>,
+    fan: Axis,
+    equipment: Axis,
+}
+impl Plan {
+    fn axis(&self, c: &Course, axis: Axis, q: f64) -> f64 {
+        match axis {
+            North => {
+                if c.dir > 0. {
+                    js::max_of(through(c, q))
+                } else {
+                    js::min_of(through(c, q))
+                }
+            }
+            South => 2. * centre(c, q) - self.axis(c, North, q),
+            Yard(i) => {
+                let v = (q - self.origin) * c.dir;
+                let nodes = &self.roads[i].nodes;
+                let mut k = 1;
+                while k < nodes.len() - 1 && nodes[k][0] < v {
+                    k += 1;
+                }
+                let ([a, x], [z, y]) = (nodes[k - 1], nodes[k]);
+                let t = js::min(1., js::max(0., (v - a) / (z - a)));
+                centre(c, q) + c.dir * (x + (y - x) * t)
+            }
+        }
+    }
+    fn add(&mut self, c: &Course, path: &[(f64, Place)], stop: bool, ties: bool) -> Axis {
+        let origin = self.origin;
+        let d = |u: f64| origin + u * c.dir;
+        let nodes = path
+            .iter()
+            .map(|(v, x)| match x {
+                At(x) => [*v, *x],
+                On(x) => [*v, c.dir * (self.axis(c, *x, d(*v)) - centre(c, d(*v)))],
+            })
+            .collect();
+        let axis = Yard(self.roads.len());
+        let (first, last) = (&path[0], &path[path.len() - 1]);
+        let (start, end) = (d(first.0), d(last.0));
+        self.roads.push(Road { start: js::min(start, end), end: js::max(start, end), nodes, stop, ties });
+        for (sign, (v, parent)) in [(1., first), (-1., last)] {
+            let On(parent) = *parent else { continue };
+            // Stop searching at this turnout, before the next ladder crossing.
+            let mut r = 5.;
+            while r <= 56. && r <= js::abs(end - start) {
+                let heel = d(v + sign * r);
+                if js::abs(self.axis(c, axis, heel) - self.axis(c, parent, heel)) >= 1.8 {
+                    self.points.push(Switch { toe: d(*v), heel, main: parent, branch: axis });
+                    break;
+                }
+                r += 1.;
+            }
+        }
+        axis
+    }
+    /// Staging strip in the wide gap before the north ladder forks.
+    fn staging(&self, c: &Course, q: f64) -> f64 {
+        (self.axis(c, self.fan, q) + self.axis(c, self.equipment, q)) * 0.5
+    }
+}
+
+fn through(c: &Course, d: f64) -> [f64; 4] {
+    // The Guro local changes roads on the Gaebong crossover. Keep the
+    // yard tied to the outer pair while the player's frame moves across it.
+    if let Some(plan) = gaebong_at(c, d) {
+        return std::array::from_fn(|i| plan.road(c, i, d));
+    }
+    let gap = gap_at(c, d);
+    let sid = siding_at(c, d);
+    [0., gap, sid, gap - sid]
+}
+
+fn centre(c: &Course, d: f64) -> f64 {
+    (if let Some(plan) = gaebong_at(c, d) { plan.gap(c, d) } else { gap_at(c, d) }) * 0.5
+}
+
+// OSM metre sections about (-11792,7951), positive towards Onsu and
+// northwards across the tracks. Ends that share a node follow the
+// *rendered* parent road, including when a train is on the express pair.
+// Cross-check: https://www.ii.re.kr/storage/report/BB0000007691.pdf#page=56
+// and the survey and photograph in figs 3.18–19:
+// https://www.codil.or.kr/filebank/original/RK/OTKCRK185143/OTKCRK185143.pdf#page=57
+// Short curves and spacings are adjusted for the simulated island widths.
+fn layout(c: &Course, st: &Platform) -> Plan {
+    let mut plan = Plan { origin: st.d, roads: vec![], points: vec![], fan: North, equipment: North };
+    let mut add = |path: &[(f64, Place)], stop: bool, ties: bool| plan.add(c, path, stop, ties);
+    // North arrival roads. Ways 311725634/704/682, 311725638, 311725635
+    // and 311725684 share a ladder at the Gaebong end.
+    let lead = add(
+        &[
+            (-560., At(14.8)),
+            (-518., At(10.9)),
+            (-495., At(10.3)),
+            (-434., At(10.2)),
+            (-326., At(10.7)),
+            (-266., At(18.8)),
+            (73., At(19.1)),
+            (185., At(18.6)),
+            (216., At(17.3)),
+            (258., On(North)),
+        ],
+        false,
+        true,
+    );
+    let fan = add(
+        &[
+            (-495., On(lead)),
+            (-434., At(16.)),
+            (-393., At(21.4)),
+            (-354., At(26.1)),
+            (-305., At(31.8)),
+            (62., At(33.1)),
+            (113., At(28.4)),
+            (181., At(28.1)),
+            (236., At(34.)),
+            (257., At(34.8)),
+            (275., At(33.1)),
+        ],
+        true,
+        true,
+    );
+    let second = add(
+        &[
+            (-393., On(fan)),
+            (-305., At(23.1)),
+            (91., At(23.8)),
+            (151., At(24.)),
+            (184., At(23.6)),
+            (269., At(21.1)),
+            (348., At(16.2)),
+        ],
+        true,
+        true,
+    );
+    add(&[(-354., On(fan)), (-305., At(27.4)), (59., At(28.3)), (91., On(second))], false, true);
+    // Equipment sidings and stub roads 311725685/690/691/636.
+    add(&[(62., On(fan)), (94., At(32.6)), (135., At(33.)), (218., At(36.6))], true, true);
+    let storage = add(&[(181., On(fan)), (230., At(28.)), (269., At(26.4)), (348., At(20.))], true, true);
+    let equipment =
+        add(&[(-542., On(lead)), (-512., At(18.7)), (-383., At(30.8)), (-335., At(35.3)), (-183., At(36.5))], true, true);
+    add(&[(-560., At(30.8)), (-528., At(34.1)), (-475., At(39.6)), (-421., At(40.5))], true, true);
+    // 311725649, 315014317, 311725662/682/651. Both ends are connections.
+    add(&[(-518., On(lead)), (-481., On(North))], false, false);
+    add(&[(-366., On(North)), (-326., On(lead))], false, false);
+    add(&[(73., On(lead)), (123., On(second))], false, false);
+    add(&[(151., On(second)), (216., On(lead))], false, false);
+    add(&[(184., On(second)), (230., On(storage))], false, false);
+    // South freight and equipment roads 152975065, 311725707 and
+    // 311725694. The west tail meets the Gyeonggi Chemical lead (311725672).
+    let freight = add(
+        &[
+            (-560., At(-14.1)),
+            (-458., At(-13.8)),
+            (-286., At(-13.4)),
+            (-259., At(-14.2)),
+            (-217., At(-19.3)),
+            (-122., At(-20.)),
+            (185., At(-19.5)),
+            (238., At(-19.7)),
+            (273., At(-18.9)),
+            (305., At(-16.)),
+            (366., At(-11.6)),
+        ],
+        false,
+        true,
+    );
+    let loop_ = add(
+        &[
+            (-217., On(freight)),
+            (-195., At(-22.2)),
+            (-171., At(-26.1)),
+            (-123., At(-29.)),
+            (185., At(-29.5)),
+            (223., At(-28.7)),
+            (278., At(-20.6)),
+            (305., On(freight)),
+        ],
+        false,
+        true,
+    );
+    add(
+        &[(-195., On(loop_)), (-171., At(-23.9)), (-122., At(-24.5)), (185., At(-24.3)), (236., At(-24.1)), (278., On(loop_))],
+        false,
+        true,
+    );
+    add(&[(-308., On(South)), (-259., On(freight))], false, false);
+    add(&[(185., On(freight)), (252., On(South))], false, false);
+    add(&[(316., On(South)), (365., On(freight))], false, false);
+    Plan { fan, equipment, ..plan }
+}
+
+pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
+    let c = &b.course;
+    let Some(st) = oryu(c) else { return };
+    let left = st.d + FROM * c.dir;
+    let right = st.d + TO * c.dir;
+    let a = js::max(a, js::min(left, right));
+    let z = js::min(z, js::max(left, right));
+    if a >= z {
+        return;
+    }
+    let plan = c.memo.get(|| layout(c, st));
+    let Plan { roads, points, .. } = &*plan;
+    let staging = |d: f64| plan.staging(c, d);
+    let stone = ballast(&b.kit);
+    let g = rail_centre(c.line.train.gauge);
+    let shoulder = |d: f64, sign: f64| {
+        let live = through(c, d);
+        let mut outer = js::max_of(live.map(|x| x * sign));
+        // Leave a short apron behind the buffer stop, then taper the bank
+        // back to its neighbour instead of dropping its full width in one step.
+        for (i, r) in roads.iter().enumerate() {
+            let q = js::max(r.start, js::min(r.end, d));
+            let past = (d - q) * c.dir;
+            if q == d || r.stop && past > 0. && past < 35. {
+                outer = js::max(outer, plan.axis(c, Yard(i), q) * sign - js::max(0., past - 2.) * 0.8);
+            }
+        }
+        outer + 3.2
+    };
+    // One formation under both ladders. Outside tracks have a weathered
+    // shoulder, and a thin ballast layer avoids steps through the turnouts.
+    let width = |d: f64| shoulder(d, -1.) + shoulder(d, 1.);
+    let span = width((a + z) / 2.);
+    b.sweep_with(
+        stone,
+        a,
+        z,
+        &[P(-3., -12.), P(0., -0.5), P(span, -0.5), P(span + 3., -12.)],
+        0xa69d8b,
+        1.7,
+        2.,
+        Sweep { shift: Some(&|d| -shoulder(d, -1.)), stretch: Some(&|d| width(d) / span), ..Default::default() },
+    );
+    // Short freight containers on concrete pads. Own each by its centre
+    // so streaming boundaries never split a box or repeat its fittings.
+    for (u, color) in [(-466., 0x904d39), (-459., 0x416368), (-445., 0x526c86), (-438., 0xb4a991), (-431., 0x904d39)] {
+        let d = st.d + u * c.dir;
+        if d < a || d >= z {
+            continue;
+        }
+        let x = staging(d);
+        let yaw = -js::atan((staging(d + 3.) - staging(d - 3.)) / 6.);
+        b.box_r(Mat::BASE, d, x, -0.44, 3.1, 0.18, 6.65, 0x88847b, yaw, 0., 0.);
+        b.box_r(Mat::PAINT, d, x, 0.94, 2.44, 2.58, 6.06, color, yaw, 0., 0.);
+        b.box_r(Mat::STEEL, d, x, 2.25, 2.48, 0.08, 6.1, 0xb5b2a6, yaw, 0., 0.);
+        for offset in [-2.96, -1.48, 0., 1.48, 2.96] {
+            b.box_r(Mat::STEEL, d + offset * js::cos(yaw), x - offset * js::sin(yaw), 0.94, 2.51, 2.56, 0.1, color, yaw, 0., 0.);
+        }
+    }
+    for (index, &Road { start, end, stop, ties, .. }) in roads.iter().enumerate() {
+        let axis = |d: f64| plan.axis(c, Yard(index), d);
+        let lo = js::max(a, start);
+        let hi = js::min(z, end);
+        if lo >= hi {
+            continue;
+        }
+        let bed = if ties { -0.28 } else { -0.294 };
+        b.sweep_with(
+            stone,
+            lo,
+            hi,
+            &[P3(-1.94, -0.5, 0.57), P(-1.29, bed), P(1.29, bed), P3(1.94, -0.5, 0.57)],
+            0xb4a692,
+            1.6,
+            2.,
+            Sweep { shift: Some(&axis), ..Default::default() },
+        );
+        for s in [-1., 1.] {
+            let q = g * s;
+            b.sweep_with(
+                Mat::STEEL,
+                lo,
+                hi,
+                &[
+                    P(q - 0.071, -0.156),
+                    P(q - 0.014, -0.117),
+                    P(q - 0.014, -0.041),
+                    P(q - 0.034, -0.03),
+                    P(q + 0.034, -0.03),
+                    P(q + 0.014, -0.041),
+                    P(q + 0.014, -0.117),
+                    P(q + 0.071, -0.156),
+                ],
+                0x78523d,
+                1.,
+                1.7,
+                Sweep { shift: Some(&axis), ..Default::default() },
+            );
+            b.sweep_with(
+                Mat::STEEL,
+                lo,
+                hi,
+                &[P(q - 0.034, -0.031), P(q - 0.033, 0.), P(q + 0.033, 0.), P(q + 0.034, -0.031)],
+                0xb59c84,
+                1.,
+                1.7,
+                Sweep { shift: Some(&axis), ..Default::default() },
+            );
+        }
+        for j in js::upto(js::ceil(lo / 0.69), f64::INFINITY, 1.).take_while(|&j| j * 0.69 < hi) {
+            let d = j * 0.69;
+            let x = axis(d);
+            // At a turnout the parent track already has a tie. Extend its
+            // exposed end under the diverging rail until two full ties fit.
+            let mut delta = f64::INFINITY;
+            for p in through(c, d) {
+                if js::abs(x - p) < js::abs(delta) {
+                    delta = x - p;
+                }
+            }
+            for (k, r) in roads[..index].iter().enumerate() {
+                if r.start > d || r.end < d {
+                    continue;
+                }
+                let diff = x - plan.axis(c, Yard(k), d);
+                if js::abs(diff) < js::abs(delta) {
+                    delta = diff;
+                }
+            }
+            if js::abs(delta) < 2.41 {
+                if js::abs(delta) > 0.18 {
+                    b.box_(
+                        Mat::SLEEPER,
+                        d,
+                        x + js::sign(delta) * 1.205 - delta * 0.5,
+                        -0.227,
+                        js::abs(delta),
+                        0.14,
+                        0.23,
+                        0x8c7f70,
+                    );
+                }
+                continue;
+            }
+            let yaw = -js::atan((axis(d + 0.3) - axis(d - 0.3)) / 0.6);
+            b.box_r(Mat::SLEEPER, d, x, -0.224, 2.41, 0.134, 0.234, if j % 9. == 0. { 0x807164 } else { 0x9d8e80 }, yaw, 0., 0.);
+        }
+        let tip = if c.dir == 1. { end } else { start };
+        if stop && a <= tip && tip < z {
+            let x = axis(tip);
+            for side in [-1., 1.] {
+                b.box_(Mat::STEEL, tip, x + side * g, 0.4, 0.16, 0.94, 0.18, 0x634939);
+                b.box_r(Mat::STEEL, tip - c.dir * 0.54, x + side * g, 0.36, 0.145, 0.14, 1.32, 0x77523e, 0., c.dir * 0.57, 0.);
+            }
+            b.box_(Mat::BASE, tip, x, 0.81, 2.33, 0.24, 0.24, 0x45433f);
+            for k in [-2., 0., 2.] {
+                b.box_(Mat::PAINT, tip, x + 0.45 * k, 0.81, 0.4, 0.247, 0.253, 0xeaad36);
+            }
+        }
+    }
+    for p in points {
+        if p.toe >= a && p.toe < z {
+            junction(b, p.toe, p.heel, &|d| plan.axis(c, p.main, d), &|d| plan.axis(c, p.branch, d));
+        }
+    }
+    supports(a, z, |d, _| {
+        if js::abs(d - st.d) <= st.half {
+            return;
+        }
+        let live = through(c, d);
+        let tracks = roads.iter().enumerate().filter(|(_, r)| r.start <= d && d < r.end).map(|(k, _)| plan.axis(c, Yard(k), d));
+        let all: Vec<f64> = live.into_iter().chain(tracks).collect();
+        support(b, d, &live, js::min_of(all.iter().copied()) - 2.56, js::max_of(all) + 2.56);
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::guro_yard::fixture::{chunks, course, drawn, points};
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/oryu-yard", |_, input| {
+            let c = course(input);
+            vec![
+                oryu_limits(&c).into(),
+                chunks(input, |a, _| oryu_section(&c, a).into()),
+                points(input, |x, z| oryu_mapped_yard(&c, x, z)),
+                chunks(input, |a, z| drawn(&c, |b| oryu_yard(b, a, z))),
+            ]
+            .into()
+        });
+    }
+}

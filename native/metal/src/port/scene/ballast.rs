@@ -1,0 +1,436 @@
+//! `src/scene/ballast.ts`.
+use super::geometry::{Batch, P3, PI, ProfilePoint, Sweep, random, tint};
+use super::turnout::{Axis, rail_centre};
+use crate::course::Course;
+use crate::geom::*;
+use crate::js;
+use crate::material::{Mat, Material, Program, Surfaces, mat};
+use crate::model::{Draw, Instance, Model, Range};
+use crate::texture::{Filter, Format, Texture};
+use std::sync::{Arc, LazyLock};
+
+// A common PC sleeper and spring clip, based on the Korea National Railway
+// track materials gallery (https://www.kr.or.kr/sub/info.do?m=05040301).
+// The mould and wear are estimates, not a survey of individual sleepers.
+const TIE_PITCH: f64 = 0.625;
+/// `T.MathUtils.smoothstep`, whose steps differ from the one in lines.ts.
+fn smoothstep(x: f64, min: f64, max: f64) -> f64 {
+    if x <= min {
+        return 0.;
+    }
+    if x >= max {
+        return 1.;
+    }
+    let x = (x - min) / (max - min);
+    x * x * (3. - 2. * x)
+}
+// Jeongok to Yeoncheon, cab view at 8650 / 8810 / 8970 s in vVKWyFbRGKY.
+// The pale shoulders fade into older stone south of Jeongok. This is a
+// colour estimate, not the surveyed extent of a track renewal.
+fn pale_stone(c: &Course, d: f64) -> f64 {
+    if c.line.train.code != "K1" || c.stations.is_empty() {
+        return 0.;
+    }
+    let n = c.stations.len();
+    let st = if c.stations[0].stop.code == "100-3" {
+        c.stations.get(1)
+    } else if c.stations[n - 1].stop.code == "100-3" {
+        n.checked_sub(2).map(|i| &c.stations[i])
+    } else {
+        None
+    };
+    st.map_or(0., |st| 1. - smoothstep((d - st.d) * c.dir, 0., 1800.))
+}
+fn concrete_mould() -> Geometry {
+    // Retain box UVs and separate face normals, taper the sides, recess the
+    // waist and leave flat seats either side of it for the rail pads.
+    let mut shape = BoxGeometry(&[1., 1., 1., 8., 1., 1.]);
+    for v in &mut shape.vertices {
+        if v.position[1] < 0. {
+            continue;
+        }
+        let x = v.position[0] as f64;
+        let k = js::round(x.abs() * 8.) as usize;
+        v.position = [
+            (js::sign(x) * [0., 0.12, 0.218, 0.402, 0.497][k]) as f32,
+            [0.32, 0.32, 0.5, 0.5, 0.4][k],
+            (v.position[2] as f64 * if k < 2 { 0.72 } else { 0.86 }) as f32,
+        ];
+    }
+    shape.compute_vertex_normals().bound()
+}
+// Cast-in cylindrical shoulder. The middle leg runs down the barrel, the
+// heel seats on the concrete and the toe bears on a pale insulating block.
+fn clip_seat() -> Geometry {
+    let mut shoulder = BoxGeometry(&[1., 1., 1., 4., 1., 1.]);
+    for v in &mut shoulder.vertices {
+        if v.position[1] > 0. {
+            let x = v.position[0] as f64;
+            v.position[1] = (0.5 - 1.55 * (x * x)) as f32;
+        }
+    }
+    let shoulder = shoulder.compute_vertex_normals().scale(0.051, 0.05, 0.071).translate(0.102, -0.136, 0.);
+    let toe = BoxGeometry(&[0.041, 0.015, 0.104]).translate(0.058, -0.124, 0.);
+    let count = shoulder.vertices.len();
+    let mut assembly = merge_geometries(&[shoulder, toe]);
+    let (iron, insulator) = (color(0x654331), color(0xd4c499));
+    for (i, v) in assembly.vertices.iter_mut().enumerate() {
+        *v = v.with_color(if i < count { iron } else { insulator }.to_array());
+    }
+    assembly.has.color = true;
+    assembly.bound()
+}
+fn spring(segments: usize, radial: usize) -> Geometry {
+    let points = [
+        [0.102, -0.131, -0.041],
+        [0.102, -0.131, 0.043],
+        [0.128, -0.118, 0.061],
+        [0.147, -0.141, 0.027],
+        [0.146, -0.151, 0.002],
+        [0.135, -0.117, -0.043],
+        [0.099, -0.093, -0.061],
+        [0.065, -0.101, -0.047],
+        [0.054, -0.108, -0.02],
+        [0.054, -0.108, 0.028],
+    ];
+    let path = CatmullRomCurve3::new(points.map(|[x, y, z]| v3(x, y, z)).to_vec());
+    TubeGeometry(&path, segments, 0.010, radial, false).bound()
+}
+/// Shapes shared by every stretch of track.
+struct Shapes {
+    tie: Arc<Geometry>,
+    bearer: Arc<Geometry>,
+    seat: Arc<Geometry>,
+    spring: Arc<Geometry>,
+    distant_spring: Arc<Geometry>,
+    stone: Arc<Geometry>,
+    crushed: Arc<Geometry>,
+}
+static SHAPES: LazyLock<Shapes> = LazyLock::new(|| Shapes {
+    tie: Arc::new(concrete_mould()),
+    bearer: Arc::new(BoxGeometry(&[]).bound()),
+    seat: Arc::new(clip_seat()),
+    spring: Arc::new(spring(16, 5)),
+    distant_spring: Arc::new(spring(8, 3)),
+    stone: Arc::new(OctahedronGeometry(1., 0).bound()),
+    crushed: Arc::new(IcosahedronGeometry(1., 0).bound()),
+});
+/// `concreteTie`.
+pub fn concrete_tie() -> &'static Arc<Geometry> {
+    &SHAPES.tie
+}
+
+pub fn line_one_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64) {
+    let roll = b.frame(d).roll * b.course.layout_sign(d);
+    let (sin, cos) = (js::sin(roll), js::cos(roll));
+    let seed = random(js::imul(js::to_int32(js::round(d / TIE_PITCH)), 8039081) as f64);
+    let concrete = tint(0x978f83, 0.72 + 0.26 * seed.next() + 0.074 * js::cos(d * 0.34) + 0.17 * pale_stone(&b.course, d));
+    let flip = seed.next() < 0.5;
+    // A single flat bearer spans both roads while a turnout opens.
+    let shape = if js::truthy(extra) { &SHAPES.bearer } else { concrete_tie() };
+    b.place_r(
+        shape,
+        Mat::SLEEPER,
+        d,
+        x + extra * 0.5 * cos + 0.251 * sin,
+        extra * 0.5 * sin - 0.251 * cos,
+        2.47 + extra.abs(),
+        0.18,
+        0.26,
+        concrete,
+        if flip { PI } else { 0. },
+        0.,
+        if flip { -roll } else { roll },
+    );
+    for side in [-1., 1.] {
+        let centre = side * g;
+        let (u, v) = (x + centre * cos + 0.155 * sin, centre * sin - 0.155 * cos);
+        b.box_r(Mat::RUBBER, d, u, v, 0.169, 0.012, 0.193, 0x382e26, 0., 0., roll);
+    }
+}
+
+// The thin loops disappear into the cast shoulders at a distance. Keep
+// them in the same near-field LOD as the loose stones, out of shadow maps.
+fn spring_clips(b: &Batch, a: f64, z: f64, axis: Axis, layer: &mut Layer, player: bool) {
+    let start = (a / TIE_PITCH).ceil() as i64;
+    let end = ((z - 1e-5) / TIE_PITCH).ceil() as i64;
+    if end <= start {
+        return;
+    }
+    let g = rail_centre(b.course.line.train.gauge);
+    let room = (end - start) as usize * 4;
+    let (mut clips, mut seats) = (Vec::with_capacity(room), Vec::with_capacity(room));
+    for i in start..end {
+        let d = i as f64 * TIE_PITCH;
+        let p = b.frame(d);
+        let sign = b.course.layout_sign(d);
+        let seed = random(js::imul(i as i32, 73191) as f64);
+        let position = axis(d);
+        if !player && position.abs() < 2.47 {
+            continue;
+        }
+        let green_share = 0.15 + 0.49 * pale_stone(&b.course, d);
+        // A half turn about the banked normal mirrors the opposite clip.
+        let turns = [-1., 1.].map(|clip| {
+            let yaw = p.yaw + if clip > 0. { 0. } else { PI };
+            *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, clip * p.roll, Order::YXZ))
+        });
+        for centre in [-g, g] {
+            let at = *b.coord(d, position + centre * js::cos(p.roll), centre * sign * js::sin(p.roll)).sub(layer.center);
+            for turn in turns {
+                let m = *Matrix4::new().compose(at, turn, v3(1., 1., 1.));
+                let green = seed.next() < green_share;
+                seats.push(Instance::new(&m, tint(0xffffff, 0.44 + seed.next() * 0.38).to_array()));
+                let iron = tint(if green { 0x385341 } else { 0x674533 }, 0.61 + seed.next() * 0.51);
+                clips.push(Instance::new(&m, iron.to_array()));
+            }
+        }
+    }
+    layer.add(if player { &SHAPES.spring } else { &SHAPES.distant_spring }, clips, false);
+    layer.add(&SHAPES.seat, seats, true);
+}
+/// Small parts placed relative to a centre and drawn only near it.
+struct Layer {
+    center: Vector3,
+    far: f64,
+    model: Model,
+}
+impl Layer {
+    fn new(center: Vector3, far: f64) -> Self {
+        let mut model = Model::default();
+        model.node(0, *Matrix4::new().make_translation(center.x, center.y, center.z));
+        Self { center, far, model }
+    }
+    fn add(&mut self, shape: &Arc<Geometry>, instances: Vec<Instance>, vertex_colors: bool) {
+        let range = Range { center: self.center, near: 0., far: self.far, hysteresis: 0.1 };
+        let draw = Draw::instanced(shape, Mat::BASE, instances);
+        self.model.push(Draw { node: 1, vertex_colors, receive_shadow: true, range: Some(range), ..draw });
+    }
+}
+
+/// Edge of the square `ballast_texels` in pixels.
+const BALLAST_SIZE: usize = 512;
+// Seamless crushed stone. The nearest two jittered cell centres describe
+// an angular grain and its joints. All lengths below are in texture pixels.
+/// RGBA colour (sRGB) and normal map, row by row.
+pub fn ballast_texels() -> [Vec<u8>; 2] {
+    const SIZE: usize = BALLAST_SIZE;
+    const GRID: i32 = 32;
+    let pitch = SIZE as f64 / GRID as f64;
+    let seed = random(7361.);
+    struct Cell {
+        x: f64,
+        y: f64,
+        tone: f64,
+        rust: f64,
+        angle: f64,
+    }
+    let cells: Vec<Cell> = (0..GRID * GRID)
+        .map(|_| Cell {
+            x: seed.next(),
+            y: seed.next(),
+            tone: 83. + seed.next() * 63. + seed.next() * 37.,
+            rust: js::pow(seed.next(), 6.),
+            angle: seed.next() * 6.28,
+        })
+        .collect();
+    let mut pixels = vec![0u8; SIZE * SIZE * 4];
+    let mut normals = vec![0u8; SIZE * SIZE * 4];
+    // Uint8Array truncates; nothing here is negative.
+    let byte = |v: f64| js::to_int32(v) as u8;
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let (a, b) = (x as f64 / pitch, y as f64 / pitch);
+            let i = (y * SIZE + x) * 4;
+            let (mut closest, mut next) = (f64::INFINITY, f64::INFINITY);
+            let (mut c, mut dx, mut dy) = (&cells[0], 0., 0.);
+            let (row, column) = (b.floor() as i32 - 1, a.floor() as i32 - 1);
+            for r in (row..).take_while(|r| *r as f64 <= b + 1.) {
+                for q in (column..).take_while(|q| *q as f64 <= a + 1.) {
+                    let point = &cells[(((r + GRID) % GRID) * GRID + (q + GRID) % GRID) as usize];
+                    let (u, v) = (a - q as f64 - point.x, b - r as f64 - point.y);
+                    let rr = u * u + v * v;
+                    if rr < closest {
+                        next = closest;
+                        closest = rr;
+                        (c, dx, dy) = (point, u, v);
+                    } else if rr < next {
+                        next = rr;
+                    }
+                }
+            }
+            let edge = js::min(1., (next - closest) * 5.);
+            let facet = ((js::atan2(dy, dx) + c.angle) * 0.83).floor() / 0.83 - c.angle;
+            let (nx, ny) = (js::cos(facet), js::sin(facet));
+            let shade = (c.tone + (seed.next() - 0.5) * 43.) * (1. + 0.13 * ny - 0.08 * nx) * (0.55 + 0.45 * edge);
+            pixels[i] = byte(js::min(255., shade * (1. + c.rust * 0.19)));
+            pixels[i + 1] = byte(js::min(255., shade * (0.98 - c.rust * 0.13)));
+            pixels[i + 2] = byte(js::min(255., shade * (0.98 - c.rust * 0.3)));
+            normals[i] = byte(128. + nx * 68.);
+            normals[i + 1] = byte(128. + ny * 68.);
+            normals[i + 2] = 228;
+            normals[i + 3] = 255;
+            pixels[i + 3] = 255;
+        }
+    }
+    [pixels, normals]
+}
+const BALLAST: Mat = mat("ballast");
+pub fn ballast(kit: &Surfaces) -> Mat {
+    if !kit.has(BALLAST) {
+        let [map, normal_map] = ballast_texels().map(|bytes| Texture {
+            min: Filter::LinearMipLinear,
+            mag: Filter::Linear,
+            mipmaps: true,
+            anisotropy: 8.,
+            ..Texture::pixels(bytes, BALLAST_SIZE as u32, BALLAST_SIZE as u32, Format::Rgba8).repeating()
+        });
+        let material = Material {
+            map: Some(Arc::new(Texture { srgb: true, ..map })),
+            normal_map: Some(Arc::new(normal_map)),
+            roughness: 0.94,
+            ..Material::standard()
+        };
+        kit.set("ballast", material);
+    }
+    BALLAST
+}
+
+// Main track, in metres. The grain size is independent of the rail batch
+// length. Darken the ballast next to sleeper ends and under the rail feet,
+// leaving the less contaminated stone on the shoulders a little lighter.
+#[rustfmt::skip]
+const BED_PROFILE: [ProfilePoint; 19] = [
+    P3(-1.93, -0.414, 0.46), P3(-1.67, -0.343, 0.84), P3(-1.43, -0.233, 1.08), P3(-1.26, -0.206, 1.12),
+    P3(-1.08, -0.209, 0.94), P3(-0.89, -0.219, 0.78), P3(-0.75, -0.236, 0.54), P3(-0.59, -0.217, 0.77),
+    P3(-0.36, -0.213, 0.95), P3(0., -0.21, 0.89), P3(0.36, -0.213, 0.95), P3(0.59, -0.217, 0.77),
+    P3(0.75, -0.236, 0.54), P3(0.89, -0.219, 0.78), P3(1.08, -0.209, 0.94), P3(1.26, -0.206, 1.12),
+    P3(1.43, -0.233, 1.08), P3(1.67, -0.343, 0.84), P3(1.93, -0.414, 0.46),
+];
+// Keep UVs local even 100 km into a run. At a reset the shader has
+// completed exactly 25 texture repeats and 166 sleeper intervals.
+const WEATHER_PERIOD: f64 = 166. * TIE_PITCH;
+const TILE: f64 = WEATHER_PERIOD / 25.;
+const TRACK_BALLAST: Mat = mat("track-ballast");
+fn track_stone(kit: &Surfaces) -> Mat {
+    if !kit.has(TRACK_BALLAST) {
+        let texture = |label: &str, anisotropy: f64, srgb: bool| {
+            let file = Texture::file(&format!("materials/gravel_floor_02_{label}.jpg")).repeating();
+            Some(Arc::new(Texture { anisotropy, srgb, ..file }))
+        };
+        let material = Material {
+            map: texture("Diffuse", 8., true),
+            normal_map: texture("nor_gl", 4., false),
+            normal_scale: v2(0.96, 0.96),
+            roughness: 0.94,
+            ..Material::standard()
+        };
+        kit.set("track-ballast", material);
+        // The bed, its stains and the shadows of the sleepers are worked
+        // out in the shader of the copy with vertex colours.
+        kit.edit(TRACK_BALLAST, true, |m| m.program = Some(Program("seoul-ballast")));
+    }
+    TRACK_BALLAST
+}
+
+fn surface_height(x: f64) -> f64 {
+    for i in 10..BED_PROFILE.len() {
+        let [right, y, _] = BED_PROFILE[i];
+        if x > right {
+            continue;
+        }
+        let [left, h, _] = BED_PROFILE[i - 1];
+        return h + (y - h) * (x - left) / (right - left);
+    }
+    BED_PROFILE[BED_PROFILE.len() - 1][1]
+}
+
+// A sparse layer of angular fragments breaks the straight edge of the
+// textured shoulder. All fragments in a streamed batch share one mesh.
+pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) {
+    let c = &*b.course;
+    let origin = (a / WEATHER_PERIOD).floor() * WEATHER_PERIOD;
+    let pale = pale_stone(c, (a + z) / 2.);
+    // The Gyeongin four-track section (vVKWyFbRGKY, 2155–2405 s) has a
+    // common dusty grey-brown fill. Reserve lighter stone for the north.
+    let tone = *Color::of(0xa99f92).lerp(Color::of(0xc3bfb8), pale);
+    let profile = if js::truthy(pale) {
+        BED_PROFILE.map(|[x, y, k]| [x, y, k * (1. + pale * (0.08 + 0.30 * smoothstep(x.abs(), 0.87, 1.31)))])
+    } else {
+        BED_PROFILE
+    };
+    b.sweep_with(
+        track_stone(&b.kit),
+        a,
+        z,
+        &profile,
+        tone,
+        TILE,
+        1.65,
+        Sweep { shift: Some(axis), lum: Some(&|_, _, _| dim), banked: true, uv_origin: origin, ..Sweep::default() },
+    );
+    let detail = c.line.train.gauge > 0.;
+    if !player && !detail {
+        return;
+    }
+    let start = (a / TIE_PITCH).floor() as i64;
+    let end = (z / TIE_PITCH).ceil() as i64;
+    if start == end {
+        return;
+    }
+    // Nearby parallel roads retain the same stone palette and rail hardware.
+    // Only the number of loose fragments and viewing distance change.
+    let dense = player && detail;
+    let [count, in_crib, between_rails] = if dense { [24, 14, 8] } else { [9, 5, 3] };
+    let center = b.coord((a + z) / 2., axis((a + z) / 2.), 0.);
+    let mut layer = Layer::new(center, if player { 82. } else { 54. });
+    let mut chips = Vec::with_capacity((end - start) as usize * count);
+    for i in start..end {
+        let seed = random(js::imul(i as i32, 3176891) as f64);
+        let centre = i as f64 * TIE_PITCH;
+        for j in 0..count {
+            let side = if seed.next() < 0.5 { -1. } else { 1. };
+            let crib = j < in_crib;
+            let x = side
+                * if j < between_rails {
+                    seed.next() * 0.57
+                } else if crib {
+                    0.91 + seed.next() * 0.31
+                } else {
+                    1.27 + seed.next() * 0.36
+                };
+            let d = centre + if crib { 0.163 + seed.next() * 0.299 } else { seed.next() * TIE_PITCH };
+            // Approximate the 22.4–63 mm grading in KRCS A015 07. Bias the
+            // visible layer towards mid-sized chips, with part of each buried.
+            let radius = 0.0112 + 0.0101 * (seed.next() + seed.next());
+            let color = if seed.next() < 0.16 {
+                0x796454
+            } else if seed.next() < 0.43 {
+                0x908e89
+            } else {
+                0x635e58
+            };
+            let light = dim * (0.77 + seed.next() * 0.57) * (1. + pale * 0.48);
+            let turn = Euler::new(seed.next() * 0.7, seed.next() * PI, seed.next() * 0.8);
+            if d < a || d >= z {
+                continue;
+            }
+            let position = axis(d);
+            if !player && position.abs() < 2.47 {
+                continue;
+            }
+            let roll = b.frame(d).roll * c.layout_sign(d);
+            let (sin, cos) = (js::sin(roll), js::cos(roll));
+            let y = surface_height(x.abs()) - radius * 0.23;
+            let at = *b.coord(d, position + x * cos - y * sin, y * cos + x * sin).sub(center);
+            let q = *Quaternion::default().set_from_euler(turn);
+            let m = *Matrix4::new().compose(at, q, v3(radius, radius * 0.72, radius * 0.86));
+            chips.push(Instance::new(&m, tint(color, light).to_array()));
+        }
+    }
+    layer.add(if dense { &SHAPES.crushed } else { &SHAPES.stone }, chips, false);
+    if detail {
+        spring_clips(b, a, z, axis, &mut layer, player);
+    }
+    b.append(layer.model);
+}

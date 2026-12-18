@@ -1,0 +1,730 @@
+//! src/scene/shopfronts.ts
+use crate::canvas::{canvas_map, css, hex, Align, Baseline, Font, Ink, Pen};
+use crate::geom::*;
+use crate::js;
+use crate::material::{Mat, Material};
+use crate::model::Draw;
+use crate::scene::geometry::Batch;
+use crate::scene::korean_cafes::{self, CafeFronts};
+use crate::scene::land::Land;
+use crate::scene::materials::LightMode;
+use crate::scene::seoul_facades::SeoulBlock;
+use crate::scene::seoul_landmarks::pavement;
+use crate::scene::shop_map::{ShopKind, ShopSite};
+use std::sync::{Arc, LazyLock};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Front {
+    pub x: f64,
+    pub z: f64,
+    pub angle: f64,
+    pub width: f64,
+    pub offset: f64,
+    pub edge: f64,
+    pub name: &'static str,
+    pub kind: ShopKind,
+    pub density: f64,
+    pub floor: f64,
+    pub floors: f64,
+    pub known: bool,
+    pub seed: f64,
+}
+fn cafes(k: ShopKind) -> bool {
+    matches!(k, ShopKind::Cafe | ShopKind::Bakery)
+}
+fn upstairs(k: ShopKind) -> bool {
+    matches!(k, ShopKind::Clinic | ShopKind::Beauty | ShopKind::Service | ShopKind::Bar)
+}
+
+// Reported floors win. For untagged tenants keep the entrance businesses on
+// the ground floor, fitting neighbouring shops side by side where possible.
+// Coordinates use the same clockwise edges as the convenience store data.
+pub fn shop_layout(row: &SeoulBlock, sites: &'static [ShopSite], floors: f64) -> Vec<Front> {
+    let SeoulBlock { x, z, w, l, yaw, .. } = *row;
+    let mut placed: Vec<Front> = vec![];
+    if row.outline.is_some() || row.kind == 1. || row.kind == 3. || floors < 1. {
+        return placed;
+    }
+    let rank = |p: &ShopSite| {
+        if p.floor != 0. {
+            0
+        } else if cafes(p.kind) {
+            1
+        } else if upstairs(p.kind) {
+            3
+        } else {
+            2
+        }
+    };
+    let mut sites: Vec<&ShopSite> = sites.iter().collect();
+    sites.sort_by_key(|p| rank(p));
+    for p in sites {
+        let ShopSite { x: bx, z: bz, edge, offset, floor: level, ref name, kind, density } = *p;
+        if x != bx || z != bz || level < 0. || level > floors || name.is_empty() {
+            continue;
+        }
+        let (length, depth) = if edge % 2. != 0. { (l, w) } else { (w, l) };
+        // The offline road/footprint test clears an 8 x 2 metre bay. Include
+        // end caps, overhanging awnings and the projecting sign in that limit.
+        let width = js::min(7.72, length - 2. * js::abs(offset) - 0.4);
+        if width < if cafes(kind) { 6. } else { 4.72 } {
+            continue;
+        }
+        let limit = if level != 0. { 1. } else { js::min(floors, 1. + density + if upstairs(kind) { 1. } else { 0. }) };
+        let start = js::or(level, if upstairs(kind) && density > 0. && floors > 1. { 2. } else { 1. });
+        for i in (0..js::ceil(limit) as i32).map(f64::from) {
+            let floor = js::or(level, 1. + (start + i - 1.) % limit);
+            if placed.iter().any(|s| s.edge == edge && s.floor == floor && js::abs(s.offset - offset) < 8.) {
+                continue;
+            }
+            let angle = yaw * 0.001 + (edge - 2.) * js::PI / 2.;
+            let (c, s) = (js::cos(angle), js::sin(angle));
+            let mut hash = js::imul(js::to_int32(x), 347)
+                ^ js::imul(js::to_int32(z), 129)
+                ^ js::imul(js::to_int32(offset), 193)
+                ^ js::to_int32(floor);
+            for unit in name.encode_utf16() {
+                hash = js::imul(hash, 31).wrapping_add(unit as i32);
+            }
+            let mut seed = hash as u32 as f64;
+            let options = schemes(kind).len() as f64;
+            if options > 1.
+                && placed.iter().any(|p| {
+                    p.edge == edge
+                        && p.floor == floor
+                        && p.kind == kind
+                        && js::abs(p.offset - offset) == 8.
+                        && p.seed % options == seed % options
+                })
+            {
+                seed += 1.;
+            }
+            placed.push(Front {
+                x: x + c * offset - s * depth * 0.5,
+                z: z + s * offset + c * depth * 0.5,
+                angle,
+                width,
+                name,
+                kind,
+                density,
+                floor,
+                floors,
+                known: level > 0.,
+                seed,
+                edge,
+                offset,
+            });
+            break;
+        }
+    }
+    placed
+}
+
+// Sign proportions, lettering density and arrangements observed in Seoul.
+// Ground-floor food alley at night https://www.foodnews.co.kr/news/articleView.html?idxno=112713
+// Stacked medical signs https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0002145034
+// Projecting signs in Jongno https://www.mk.co.kr/news/economy/11213949
+fn category(kind: ShopKind) -> &'static str {
+    match kind {
+        ShopKind::Pharmacy => "약국",
+        ShopKind::Clinic => "의원",
+        ShopKind::Restaurant => "식당",
+        ShopKind::Fastfood => "푸드",
+        ShopKind::Bar => "주점",
+        ShopKind::Market => "마트",
+        ShopKind::Bank => "은행",
+        ShopKind::Beauty => "뷰티",
+        ShopKind::Fashion => "패션",
+        ShopKind::Estate => "부동산",
+        ShopKind::Laundry => "세탁",
+        ShopKind::Service => "서비스",
+        ShopKind::Cafe => "카페",
+        ShopKind::Bakery => "베이커리",
+        ShopKind::Retail => "매장",
+    }
+}
+#[rustfmt::skip]
+const DESCRIPTORS: [&str; 38] = ["이비인후과", "가정의학과", "치과", "한의원", "의원", "약국", "필라테스", "피트니스", "휘트니스", "스튜디오", "학원", "노래방", "안경", "카센터", "사진관", "미용실", "헤어", "정육점", "공인중개사", "부동산", "만두", "닭강정", "칼국수", "우동", "중화요리", "감자탕", "닭갈비", "국밥", "삼겹살", "추어탕", "김밥", "치킨", "피자", "버거", "맥주", "곱창", "회관", "냉면"];
+/// The match of the pattern that tries the descriptors in order.
+fn descriptor(name: &str) -> Option<&'static str> {
+    name.char_indices().find_map(|(i, _)| DESCRIPTORS.into_iter().find(|d| name[i..].starts_with(d)))
+}
+const PAPER: u32 = 0xfff3d9;
+const INK: u32 = 0x252735;
+fn schemes(kind: ShopKind) -> &'static [[u32; 3]] {
+    match kind {
+        ShopKind::Pharmacy => &[[0xf6f9ed, 0xc32430, 0x247d56], [0x236b54, 0xfffcf5, 0xdc343a]],
+        ShopKind::Clinic => &[[0xf2f6f5, 0x244766, 0x2b9195], [0x264461, 0xfff9ec, 0x58b7ba]],
+        ShopKind::Restaurant => &[
+            [0x392e29, PAPER, 0xcd4731],
+            [0x9b2923, PAPER, 0xe9a943],
+            [0xe6dbbd, INK, 0xb6331c],
+            [0x222526, 0xf5dfae, 0xff603a],
+            [0xd48435, 0x292428, 0xb82d20],
+            [0x5a231f, 0xffefcb, 0xd6af63],
+        ],
+        ShopKind::Fastfood => &[[0xb32124, PAPER, 0xffb11c], [0xfac442, INK, 0xb5232e]],
+        ShopKind::Bar => &[[0x20202c, 0xffca48, 0xff4757], [0x292c37, 0xffe1bc, 0xe74f31], [0x162739, 0x8beafe, 0x378fc1]],
+        ShopKind::Market => &[[0x156847, 0xf9f4cd, 0xf45135], [0xf3c431, INK, 0x32814a]],
+        ShopKind::Bank => &[[0x1c5186, 0xf1faff, 0x39a2b6], [0xf8f5ed, 0x24447b, 0x1394a4]],
+        ShopKind::Beauty => &[[0xf2ddd2, 0x3d272f, 0xa85575], [0x382f34, PAPER, 0xb7967f]],
+        ShopKind::Fashion => &[[0x292728, 0xfff9f1, 0x94745a], [0xf4eee7, INK, 0xcfb9ad]],
+        ShopKind::Estate => &[[0xf5c92a, INK, 0xba1c22], [0xf4f1dc, 0xc51e21, 0x226f9d]],
+        ShopKind::Laundry => &[[0xd4eff0, 0x125799, 0x2b9291]],
+        ShopKind::Service => &[[0x222e47, 0xeaf7ff, 0x2da99c], [0xedefec, INK, 0xfa6142]],
+        ShopKind::Cafe => &[[0x342e2a, PAPER, 0x9d7457]],
+        ShopKind::Bakery => &[[0x243751, PAPER, 0xb88552]],
+        ShopKind::Retail => &[[0x354957, PAPER, 0x6a9eaa], [0xf1ebe4, INK, 0xb3433b], [0x712935, PAPER, 0xbe6658]],
+    }
+}
+fn palette(s: &Front) -> [u32; 3] {
+    let list = schemes(s.kind);
+    list[(s.seed % list.len() as f64) as usize]
+}
+// A cell contains a horizontal fascia, a two-sided blade and, at street
+// level, a shop interior behind the entrance. Each streamed tile owns one
+// canvas sized to its tenants and releases it when the tile leaves view.
+const CELL_W: f64 = 288.;
+const CELL_H: f64 = 116.;
+fn lettering(c: &Pen, s: &Front) {
+    let [base, fg, accent] = palette(s).map(hex);
+    let Front { kind, name, seed, floor, .. } = *s;
+    let dining = matches!(kind, ShopKind::Restaurant | ShopKind::Fastfood | ShopKind::Bar);
+    let rect = |x: f64, y: f64, w: f64, h: f64, color: Ink| {
+        c.set_fill_style(color);
+        c.fill_rect(x, y, w, h);
+    };
+    let label = |x: f64, y: f64, size: f64, width: f64, color: Ink, text: &str, serif: bool| {
+        c.set_font(if serif {
+            Font::new(&["AppleMyungjo", "Batang", "serif"], 800, size)
+        } else {
+            Font::new(&["Seoul", "Malgun Gothic", "sans-serif"], 900, size)
+        });
+        c.set_fill_style(color);
+        c.fill_text(text, x, y, width);
+    };
+    let circle = |x: f64, y: f64, r: f64, color: Ink| {
+        c.set_fill_style(color);
+        c.begin_path();
+        c.arc(x, y, r, 0., 2. * js::PI);
+        c.fill();
+    };
+    c.set_text_align(Align::Center);
+    c.set_text_baseline(Baseline::Middle);
+    rect(0., 0., CELL_W, if floor == 1. { CELL_H } else { CELL_H * 0.5 }, base);
+    let title = descriptor(name).unwrap_or(category(kind));
+    rect(0., 0., 240., 4., css("#ffffff1d"));
+    rect(0., 36., 240., 4., css("#10142135"));
+    if kind == ShopKind::Clinic || kind == ShopKind::Pharmacy {
+        circle(23., 20., 14., accent);
+        rect(14., 17., 18., 6., css("#fff"));
+        rect(20., 11., 6., 18., css("#fff"));
+    } else if dining || kind == ShopKind::Market {
+        let x = if seed % 2. != 0. || (s.known && floor > 1.) { 20. } else { 220. };
+        circle(x, 20., 14., accent);
+        if kind == ShopKind::Restaurant {
+            c.set_fill_style(css("#fffae7"));
+            c.begin_path();
+            c.arc(x, 20., 9., 0., js::PI);
+            c.fill();
+            rect(x - 10., 19., 20., 2., css("#fffae7"));
+            rect(x - 4., 28., 8., 1.5, css("#fffae7"));
+            for q in [-5., 0., 5.] {
+                rect(x + q, 11. + js::abs(q) * 0.5, 1.8, 5., css("#fffae7"));
+            }
+        } else {
+            label(x, 21., 14., 23., css("#fff7dc"), if kind == ShopKind::Bar { "BAR" } else { title }, true);
+        }
+    } else {
+        rect(2., 34., 236., 4., accent);
+        rect(4., 3., 54., 2., accent);
+    }
+    let right = s.known && floor > 1.;
+    let center = if (dining || kind == ShopKind::Market) && seed % 2. == 0. && !right {
+        103.
+    } else if kind == ShopKind::Pharmacy || kind == ShopKind::Clinic || dining || kind == ShopKind::Market {
+        138.
+    } else {
+        120.
+    };
+    let title_at = |y: f64, color: Ink| {
+        label(
+            center - (if right { 13. } else { 0. }),
+            y,
+            if js::length(name) <= 6 { 29. } else { 25. },
+            if right { 155. } else { 185. },
+            color,
+            name,
+            dining && seed % 3. != 0.,
+        )
+    };
+    title_at(21.7, css("#10131888"));
+    title_at(20., fg);
+    if right {
+        rect(208., 6., 28., 28., accent);
+        label(222., 20., 17., 24., css("#fff"), &format!("{}F", js::string(floor)), false);
+    }
+    // The tall side sign uses the category for long names, avoiding clipped
+    // branch names and unreadable strings of tiny syllables at rail speed.
+    if floor > 1. {
+        c.scale(1., 0.5);
+    }
+    rect(246., 0., 42., 116., base);
+    rect(248., 2., 38., 5., accent);
+    rect(248., 109., 38., 5., accent);
+    let short = name.replace(|c: char| c.is_whitespace() || c == '\u{feff}', "");
+    if (title == "매장" || title == "서비스") && js::length(&short) > 5 {
+        c.save();
+        c.translate(267., 58.);
+        c.rotate(-js::PI / 2.);
+        label(0., 0., 20., 94., fg, name, false);
+        c.restore();
+    } else {
+        let hangul = !short.is_empty() && short.chars().all(|c| ('가'..='힣').contains(&c));
+        let blade: Vec<String> =
+            if js::length(&short) <= 5 && hangul { &short } else { title }.chars().map(String::from).collect();
+        let length = blade.len() as f64;
+        let step = js::min(30., 98. / length);
+        for (i, letter) in blade.iter().enumerate() {
+            label(267., 59. + (i as f64 - (length - 1.) * 0.5) * step, step * 0.94, 32., fg, letter, dining);
+        }
+    }
+    if floor > 1. {
+        return;
+    }
+    let warm = dining || kind == ShopKind::Beauty;
+    rect(0., 41., 242., 75., if warm { css("#433832") } else { css("#7d878b") });
+    rect(0., 48., 242., 56., if warm { css("#76513b") } else { css("#afbab8") });
+    if dining {
+        rect(0., 60., 242., 8., css("#463429"));
+        for j in (0..21).map(f64::from) {
+            let x = 7. + 11. * j;
+            rect(x, 61., 9., 6., css("#c4aa82"));
+            rect(x + 1., 62., 7., 1.5, css("#faf6e3"));
+            rect(x + 2., 65., 5., 1., css("#4b3e33"));
+        }
+        let tables = 4. + seed % 3.;
+        for j in (0..js::ceil(tables) as i32).map(f64::from) {
+            let x = 12. + j * 220. / tables;
+            circle(x, 56., 12., css("#ffb2473d"));
+            circle(x, 56., 7., css("#ffba4c66"));
+            rect(x, 42., 1., 13., css("#191c20"));
+            circle(x, 57., 4., css("#ffdc93"));
+            rect(x - 7., 53., 14., 5., css("#272424"));
+            rect(x - 9., 80., 18., 23., css("#392b26"));
+            rect(x + 12., 71., 12., 23., css("#e9dabc"));
+            rect(x + 15., 74., 6., 10., css("#b33c2a"));
+            rect(x + 3., 81., 4., 6., css("#213f33"));
+            rect(x + 4., 78., 2., 4., css("#213f33"));
+            rect(x + 3., 82., 4., 3., css("#e4dbcb"));
+            rect(x + 32., 72., 11., 15., css("#312e2b"));
+            rect(x + 33., 73., 9., 12., css("#d9be8c"));
+        }
+        rect(0., 87., 242., 4., css("#bc925c"));
+        rect(0., 91., 242., 21., css("#4a332b"));
+        for i in (0..20).map(f64::from) {
+            rect(i * 12., 92., 1., 20., css("#362c29"));
+        }
+    } else {
+        for j in (0..5).map(f64::from) {
+            rect(10. + j * 49., 47., 25., 2., css("#fffce9"));
+        }
+        for i in (0..5).map(f64::from) {
+            let x = i * 50.;
+            rect(x, 55., 43., 48., css("#51575b"));
+            if kind == ShopKind::Beauty || kind == ShopKind::Fashion {
+                rect(x + 4., 57., 35., 39., css("#ab988a"));
+                rect(x + 1., 87., 41., 16., css("#573e36"));
+                rect(x + 7., 59., 1., 25., css("#ffe7ba"));
+            } else {
+                for j in (0..4).map(f64::from) {
+                    let y = 58. + j * 11.;
+                    for k in (0..7).map(f64::from) {
+                        let u = x + k * 6. + 2.;
+                        let code = (k * (j + 3.) + i + seed) % 6.;
+                        let color =
+                            [css("#d49e85"), css("#4773a0"), css("#f8ebd9"), css("#4b957e"), css("#e1ad40"), css("#bd4943")]
+                                [code as usize];
+                        rect(u, y + code % 3., 5., 8. - code % 3., color);
+                        rect(u, y + 3., 4., 3., css("#ffffffbf"));
+                        rect(u + 1., y + 4., 2., 1., css("#1d202560"));
+                    }
+                    rect(x, y + 8., 43., 2., css("#ece0cc"));
+                }
+            }
+        }
+    }
+    // Diagonal reflection and window decals are behind the mullions.
+    c.begin_path();
+    c.move_to(0., 41.);
+    c.line_to(205., 41.);
+    c.line_to(0., 90.);
+    c.set_fill_style(css("#dcefff2b"));
+    c.fill();
+    if kind == ShopKind::Estate {
+        for j in (0..3).map(f64::from) {
+            for i in (0..6).map(f64::from) {
+                let x = 5. + i * 17.;
+                let y = 71. + j * 12.;
+                rect(x, y, 16., 11., css("#f6f0d4"));
+                rect(x, y, 16., 3., if i % 2. != 0. { accent } else { css("#3581ad") });
+                rect(x + 2., y + 5., 12., 1., css("#6f6f68"));
+                rect(x + 2., y + 7., 8., 1., css("#6f6f68"));
+            }
+        }
+    } else {
+        rect(11., 67., 32., 30., css("#eeeeeb"));
+        rect(12., 68., 30., 28., base);
+        label(
+            27.,
+            82.,
+            if kind == ShopKind::Pharmacy { 23. } else { 13. },
+            27.,
+            fg,
+            if kind == ShopKind::Pharmacy { "약" } else { title },
+            false,
+        );
+        if dining && seed % 3. != 1. {
+            for j in (0..2).map(f64::from) {
+                let x = 188. + j * 27.;
+                rect(x, 67., 24., 31., css("#faf1db"));
+                rect(x + 1., 68., 22., 5., accent);
+                circle(x + 12., 84., 9., css("#422e23"));
+                circle(x + 12., 84., 7., if j != 0. { css("#cb5d34") } else { css("#e69b4f") });
+                for k in (0..6).map(f64::from) {
+                    circle(
+                        x + 12. + js::cos(k) * 5.,
+                        84. + js::sin(k) * 4.,
+                        1.5,
+                        if k % 2. != 0. { css("#479048") } else { css("#fdefb3") },
+                    );
+                }
+                rect(x + 5., 94., 14., 2., css("#402f2c"));
+            }
+        }
+    }
+}
+static SHADE: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
+// Continue the threshold to the limit of the cleared frontage. Follow
+// both components of the local pavement gradient on hillside streets.
+fn apron(b: &Batch, s: &Front, land: &dyn Land, start: f64) {
+    let Front { x, z, angle, width, .. } = *s;
+    let c = js::cos(angle);
+    let d = js::sin(angle);
+    let ax = |u: f64, v: f64| x + c * u - d * v;
+    let az = |u: f64, v: f64| z + d * u + c * v;
+    let end = 1.96;
+    if [-width / 2., 0., width / 2.].into_iter().any(|u| b.on_street(ax(u, end), az(u, end), 0.04)) {
+        return;
+    }
+    let y = |u: f64, v: f64| pavement(land, ax(u, v), az(u, v));
+    let depth = end - start;
+    let mid = (start + end) * 0.5;
+    let span = (width + 0.2) / 4.;
+    let mut matrix = Matrix4::new();
+    for i in (0..4).map(f64::from) {
+        let u = (i - 1.5) * span;
+        let dh = y(u + span * 0.5, mid) - y(u - span * 0.5, mid);
+        let dv = y(u, end) - y(u, start);
+        matrix.set([
+            c * span,
+            0.,
+            -d * depth,
+            ax(u, mid),
+            dh,
+            0.18,
+            dv,
+            y(u, mid) - 0.033,
+            d * span,
+            0.,
+            c * depth,
+            az(u, mid),
+            0.,
+            0.,
+            0.,
+            1.,
+        ]);
+        b.add(&SHADE, Mat::BASE, &matrix, if i % 2. != 0. { 0xb7b4ae } else { 0xbcbab4 });
+    }
+}
+/// The canvas of a tile and the cell of each tenant on it.
+struct Sheet {
+    width: f64,
+    height: f64,
+    origins: Vec<[f64; 2]>,
+}
+#[derive(Default)]
+pub struct Shopfronts {
+    coffee: CafeFronts,
+    /// Each tenant with the index of its first vertex.
+    tenants: Vec<(Front, usize)>,
+    vertices: Vec<Vertex>,
+    uv: Vec<[f64; 2]>,
+    mode: Option<LightMode>,
+}
+impl Shopfronts {
+    pub fn add(&mut self, b: &Batch, sites: &[Front], skirt: f64, pitch: f64, land: &dyn Land, mode: LightMode) {
+        self.mode = Some(mode);
+        for s in sites {
+            let ceiling = skirt + s.floor * pitch - 0.05;
+            if s.floor == 1. && cafes(s.kind) && self.coffee.add(b, &cafe(s), ceiling, land, mode) {
+                apron(b, s, land, 1.42);
+                continue;
+            }
+            self.shop(b, s, ceiling, pitch, land, mode);
+        }
+    }
+    fn shop(&mut self, b: &Batch, s: &Front, mut ceiling: f64, pitch: f64, land: &dyn Land, mode: LightMode) {
+        let Front { x, z, width: w, angle, floor, seed, density, .. } = *s;
+        if land.on_track(x, z, w + 0.5, 3.4, angle) || land.water(x, z) {
+            return;
+        }
+        let dx = js::cos(angle);
+        let dz = js::sin(angle);
+        let ax = |u: f64, v: f64| x + dx * u - dz * v;
+        let az = |u: f64, v: f64| z + dz * u + dx * v;
+        let clear = |v: f64| [-w / 2., 0., w / 2.].into_iter().all(|u| !b.on_street(ax(u, v), az(u, v), 0.09));
+        if !clear(0.48) {
+            return;
+        }
+        let ground = floor == 1.;
+        let wide = clear(1.52);
+        let [tone, _, accent] = palette(s);
+        let frame = if seed % 3. == 1. { 0x34373b } else { 0x514941 };
+        let start = self.uv.len();
+        let box_ = |u: f64, v: f64, y: f64, width: f64, depth: f64, height: f64, color: u32, key: Mat| {
+            b.block(key, ax(u, v), y, az(u, v), width, height, depth, color, -angle)
+        };
+        let mut panel = |u: f64, v: f64, y: f64, width: f64, height: f64, [a, r, c, d]: [f64; 4], turn: f64| {
+            let cx = ax(u, v);
+            let cz = az(u, v);
+            let e = js::cos(angle + turn) * width * 0.5;
+            let f = js::sin(angle + turn) * width * 0.5;
+            for q in [-1., 1.] {
+                for k in [-1., 1.] {
+                    self.vertices.push(Vertex::at([cx + e * k, y + q * height * 0.5, cz + f * k], [0.; 2]));
+                    self.uv.push([a + if k < 0. { 0. } else { c }, r + if q > 0. { 0. } else { d }]);
+                }
+            }
+        };
+        let mut high = 0.;
+        let mut low = 0.;
+        if ground {
+            let mut grades = vec![];
+            for u in [-w / 2., 0., w / 2.] {
+                for v in [0., if wide { 0.84 } else { 0.39 }] {
+                    grades.push(pavement(land, ax(u, v), az(u, v)));
+                }
+            }
+            low = js::min_of(grades.iter().copied());
+            high = js::max_of(grades) + 0.105;
+            if high - low > 0.84 || ceiling - high < 2.46 {
+                return;
+            }
+            ceiling = js::min(ceiling, high + 4.1);
+        } else if pitch < 1.9 {
+            return;
+        }
+        self.tenants.push((s.clone(), start));
+        let h = if ground { js::min(0.93, (ceiling - high) * 0.25) } else { js::min(0.95, pitch * 0.31) };
+        let head = ceiling - h;
+        let v = if ground { 0.37 } else { 0.21 };
+        box_(0., v * 0.5 - 0.01, ceiling - h / 2., w, v + 0.02, h, tone, Mat::BASE);
+        panel(0., v + 0.009, ceiling - h / 2., w - 0.06, h - 0.035, [3., 2., 234., 36.], 0.);
+        box_(0., v - 0.11, ceiling - h - 0.036, w + 0.04, 0.27, 0.072, frame, Mat::BASE);
+        if wide && (density == 2. || (density == 1. && seed % 3. != 0.) || s.kind == ShopKind::Pharmacy) {
+            // Anchor the blade within its storey, with room for a neighbour above.
+            let extent = if ground { js::min(1.38, ceiling - high - 2.07) } else { js::min(2.56, pitch - 0.42) };
+            let offset = (if ground && seed % 2. != 0. { 1. } else { -1. }) * (w * 0.5 - 0.24);
+            let span = if ground { 0.65 } else { 0.89 };
+            let mid = ceiling - 0.11 - extent * 0.5;
+            if extent > 0.6 {
+                box_(offset, 0.38, mid, 0.091, 0.79, extent * 0.66, frame, Mat::BASE);
+                box_(offset, 1.02, mid, 0.173, span, extent, tone, Mat::BASE);
+                for side in [-1., 1.] {
+                    panel(
+                        offset + side * 0.092,
+                        1.02,
+                        mid,
+                        span - 0.035,
+                        extent - 0.036,
+                        if ground { [248., 2., 38., 112.] } else { [248., 1., 38., 56.] },
+                        -side * js::PI * 0.5,
+                    );
+                }
+            }
+        }
+        if !ground {
+            return;
+        }
+        let height = head - high;
+        let mid = high + height * 0.5;
+        let glass = if wide { 0.47 } else { 0.28 };
+        let door = (seed % 3. - 1.) * js::min(2.1, w * 0.5 - 1.32);
+        let depth = if wide { 0.91 } else { 0.39 };
+        box_(
+            0.,
+            depth * 0.5 - 0.02,
+            (high + low - 0.21) * 0.5,
+            w + 0.08,
+            depth + 0.04,
+            high - low + 0.21,
+            0x99968f,
+            Mat::BASE,
+        );
+        panel(0., 0.052, mid, w - 0.03, height, [3., 43., 234., 70.], 0.);
+        box_(0., glass - 0.04, mid, w - 0.09, 0.015, height - 0.025, 0x9db2c1, Mat::GLASS);
+        for side in [-1., 1.] {
+            let jamb = door + side * 0.79;
+            let span = w * 0.5 - side * jamb;
+            box_(side * (w * 0.5 - 0.065), glass * 0.5, mid, 0.13, glass + 0.13, height, frame, Mat::BASE);
+            box_(jamb, glass, mid, 0.074, 0.095, height, frame, Mat::BASE);
+            box_(jamb + side * span * 0.5, glass, high + 0.14, span, 0.12, 0.28, frame, Mat::BASE);
+            let bays = js::ceil(span / 1.67);
+            for j in (1..js::ceil(bays) as i32).map(f64::from) {
+                box_(jamb + side * span * j / bays, glass, mid, 0.049, 0.08, height, frame, Mat::BASE);
+            }
+            box_(door + side * 0.09, glass + 0.06, high + 1.04, 0.032, 0.039, 0.56, 0xc7cbcb, Mat::STEEL);
+        }
+        box_(door, glass, mid, 0.037, 0.061, height, frame, Mat::BASE);
+        box_(0., glass, head - 0.19, w, 0.1, 0.065, frame, Mat::BASE);
+        if !wide {
+            return;
+        }
+        apron(b, s, land, 0.86);
+        if (seed % 4. != 0. || s.kind == ShopKind::Market) && height > 2.34 {
+            let overhang = if seed % 2. != 0. { 1.32 } else { 1.05 };
+            let center = v3(ax(0., 0.12 + overhang / 2.), head - 0.13, az(0., 0.12 + overhang / 2.));
+            let rotation = *Quaternion::default().set_from_euler(Euler::ordered(0.24, -angle, 0., Order::YXZ));
+            let cloth = if seed % 3. == 0. { accent } else { tone };
+            let matrix = *Matrix4::new().compose(center, rotation, v3(w + 0.12, 0.082, overhang));
+            b.add(&SHADE, Mat::BASE, &matrix, cloth);
+            box_(0., 0.12 + overhang, head - 0.34, w + 0.12, 0.058, 0.17, cloth, Mat::BASE);
+            box_(0., 0.12 + overhang, head - 0.405, w + 0.1, 0.065, 0.029, 0xe9d8ba, Mat::BASE);
+        } else {
+            box_(0., 0.48, head - 0.061, w, 0.98, 0.12, frame, Mat::BASE);
+        }
+        box_(
+            0.,
+            0.63,
+            head - 0.25,
+            w * 0.84,
+            0.09,
+            0.04,
+            if mode == LightMode::Day { 0xb8b8ae } else { 0xffeec5 },
+            Mat::LIGHT,
+        );
+    }
+    fn sheet(&self) -> Sheet {
+        // Upper floors have no interior, so two sets of signs share one cell.
+        // Keep the fascia at full resolution even on a dense commercial block.
+        let ground = self.tenants.iter().filter(|t| t.0.floor == 1.).count() as f64;
+        let cells = ground + js::ceil((self.tenants.len() as f64 - ground) / 2.);
+        let cols = js::ceil(js::sqrt(cells * CELL_H / CELL_W));
+        let (width, height) = (cols * CELL_W, js::ceil(cells / cols) * CELL_H);
+        let (mut lower, mut upper) = (0., 0.);
+        let origins: Vec<[f64; 2]> = self
+            .tenants
+            .iter()
+            .map(|(front, _)| {
+                let cell = if front.floor == 1. {
+                    lower += 1.;
+                    lower - 1.
+                } else {
+                    upper += 1.;
+                    ground + (upper - 1.) * 0.5
+                };
+                [js::floor(cell % cols) * CELL_W, (js::floor(cell / cols) + cell % 1.) * CELL_H]
+            })
+            .collect();
+        Sheet { width, height, origins }
+    }
+    fn draw(&self, c: &Pen, origins: &[[f64; 2]]) {
+        for ((front, _), origin) in self.tenants.iter().zip(origins) {
+            c.set_transform(1., 0., 0., 1., origin[0], origin[1]);
+            lettering(c, front);
+        }
+    }
+    pub fn finish(&mut self, b: &Batch) {
+        self.coffee.finish(b);
+        if self.tenants.is_empty() {
+            return;
+        }
+        let Sheet { width, height, origins } = self.sheet();
+        // Patches are local to each tenant until the tile's final size is known.
+        let mut g = Geometry { vertices: std::mem::take(&mut self.vertices), ..Geometry::default() };
+        g.has.uv = true;
+        let ends = self.tenants.iter().skip(1).map(|t| t.1).chain([g.vertices.len()]);
+        for (((_, start), end), origin) in self.tenants.iter().zip(ends).zip(&origins) {
+            for (v, uv) in g.vertices[*start..end].iter_mut().zip(&self.uv[*start..end]) {
+                v.uv = [((uv[0] + origin[0]) / width) as f32, (1. - (uv[1] + origin[1]) / height) as f32];
+            }
+        }
+        for k in (0..g.vertices.len() as u32).step_by(4) {
+            g.indices.extend([k, k + 1, k + 2, k + 1, k + 3, k + 2]);
+        }
+        let map = canvas_map(width, height, |c, _, _| self.draw(c, &origins));
+        let map = Arc::new(map);
+        let emissive_intensity = match self.mode {
+            Some(LightMode::Night) => 1.19,
+            Some(LightMode::Dusk) => 0.73,
+            _ => 0.2,
+        };
+        // Each tile has its own sheet, released with the tile.
+        let name = format!("Seoul shop signs {}", map.id);
+        let lit = Material { map: Some(map.clone()), roughness: 0.56, emissive_map: Some(map), ..Material::standard() };
+        let key = own_material(
+            b,
+            &name,
+            Material { name: "Seoul shop signs".into(), emissive: color(0xffffff), emissive_intensity, ..lit },
+        );
+        b.push(Draw::new(g.compute_vertex_normals().bound(), key));
+        self.tenants.clear();
+        self.uv.clear();
+    }
+}
+/// A material outside the shared table of the web: it keeps its own name and
+/// side, and goes with the model that shows it. `name` tells it from others.
+pub(super) fn own_material(b: &Batch, name: &str, material: Material) -> Mat {
+    let (side, title) = (material.side, material.name.clone());
+    let key = b.kit.set(name, material);
+    b.kit.edit(key, false, |m| {
+        m.name = title;
+        m.side = side;
+        m.force_single_pass = false;
+    });
+    b.own_sign(key);
+    key
+}
+fn cafe(s: &Front) -> korean_cafes::Site {
+    korean_cafes::Site { x: s.x, z: s.z, angle: s.angle, width: s.width, name: s.name, kind: s.kind, floors: Some(s.floors) }
+}
+
+#[cfg(test)]
+impl Front {
+    pub(super) fn value(&self) -> crate::oracle::Value {
+        use crate::oracle::Value;
+        let numbers = [self.x, self.z, self.angle, self.width, self.offset, self.edge].map(Value::from);
+        let kind = format!("{:?}", self.kind).to_lowercase();
+        let rest = [self.density, self.floor, self.floors].map(Value::from);
+        let words = [self.name.into(), kind.into()];
+        Value::List(numbers.into_iter().chain(words).chain(rest).chain([self.known.into(), self.seed.into()]).collect())
+    }
+}
+#[cfg(test)]
+impl Shopfronts {
+    /// Compares the sheets with those of the web, the one of the cafés first.
+    pub(super) fn compare(&self, ops: &[crate::oracle::Value]) -> crate::oracle::Value {
+        use crate::oracle::Value;
+        let mut pens = vec![];
+        pens.extend(self.coffee.traced());
+        if !self.tenants.is_empty() {
+            let Sheet { width, height, origins } = self.sheet();
+            let pen = Pen::new(width, height).traced();
+            self.draw(&pen, &origins);
+            pens.push(pen);
+        }
+        assert_eq!(pens.len(), ops.len());
+        Value::List(pens.iter().zip(ops).map(|(pen, ops)| super::storefronts::testing::compare(pen, ops)).collect())
+    }
+}

@@ -1,0 +1,368 @@
+//! src/scene/yongsan-north-yard.ts
+use crate::course::Course;
+use crate::js;
+use crate::lines::{mix, smoothstep};
+use crate::material::Mat;
+use crate::scene::geometry::{Batch, Sweep, P};
+use crate::scene::han::{han_layout, han_siding};
+use crate::scene::rail_ground::rail_foot;
+use crate::scene::yongsan_tracks::{yongsan_tracks, YongsanTrack};
+use std::sync::Arc;
+
+// Sections normal to OSM 308993740, in metres before Yongsan station.
+// From east to west: Gyeongbu I down (27694985), relief (380059565),
+// three sorting tracks (380059562/550/551), Gyeongbu I up (770798673).
+// Small offsets under the skew bridges leave clearance for the wall piers.
+// https://www.youtube.com/watch?v=vVKWyFbRGKY&t=4077s
+const SECTIONS: [[f64; 7]; 19] = [
+    [-1210., 14., 17.9, 17.9, 17.9, 17.9, 22.5],
+    [-1100., 10.6, 15.1, 15.1, 15.1, 15.1, 19.4],
+    [-1000., 9.5, 13.8, 13.8, 13.8, 13.8, 19.2],
+    [-950., 9.5, 13.5, 13.5, 15.1, 15.1, 19.5],
+    [-900., 9.6, 13.6, 13.6, 17.6, 17.6, 21.7],
+    [-850., 10.2, 14.8, 17.3, 20.6, 20.6, 25.4],
+    [-800., 10.6, 15.1, 20.5, 23.5, 25.7, 29.7],
+    [-750., 11., 15.2, 20.3, 24.8, 29.1, 33.1],
+    [-700., 10.9, 15.1, 23.1, 27.7, 32.3, 36.6],
+    [-650., 11., 15.4, 27.4, 31.9, 37.1, 41.5],
+    [-625., 11., 15.9, 28.8, 33.4, 39.9, 44.3],
+    [-600., 11.1, 16.5, 29.6, 34.5, 42.5, 46.8],
+    [-575., 11.5, 16.6, 29.9, 34.8, 44.6, 48.8],
+    [-550., 12.4, 16.5, 29.7, 34.6, 46.2, 50.6],
+    [-500., 14.2, 18.4, 28.8, 34.1, 42.6, 53.],
+    [-450., 15.6, 19.8, 27.6, 33.1, 41.4, 54.7],
+    [-400., 17.3, 21.8, 28., 36.4, 43.6, 57.],
+    [-350., 17.9, 22.5, 33.1, 42.4, 46.4, 59.8],
+    [-260., 17.4, 22.4, 40.7, 45., 51., 58.6],
+];
+const START: f64 = -1100.;
+const END: f64 = -260.;
+// Replace the coarse OSM scenery only inside the surveyed fan, including
+// the short east sidings. The western maintenance depot stays independent.
+pub fn yongsan_north_mapped(c: &Course, x: f64, z: f64) -> bool {
+    if c.track.han.is_none() || x < -1100. || x > -557. || z < 3020. || z > 3960. {
+        return false;
+    }
+    let Some(road) = yongsan_tracks(c).map(|t| t.one_down) else { return false };
+    let mut s = z - 4247.;
+    for _ in 0..4 {
+        let p = road.point(s);
+        s = p.s + (x - p.x) * p.dx + (z - p.z) * p.dz;
+    }
+    if s < START + 12. || s > -174. {
+        return false;
+    }
+    let p = road.point(s);
+    let q = (z - p.z) * p.dx - (x - p.x) * p.dz;
+    q > (if s < -505. { -3. } else { -22. }) && q < sample(s, 6) + 6.
+}
+
+fn sample(s: f64, column: usize) -> f64 {
+    let mut i = 1;
+    while i < SECTIONS.len() - 1 && SECTIONS[i][0] < s {
+        i += 1;
+    }
+    let a = SECTIONS[i - 1];
+    let b = SECTIONS[i];
+    let v = SECTIONS[i.saturating_sub(2)];
+    let w = SECTIONS[(i + 1).min(SECTIONS.len() - 1)];
+    let span = b[0] - a[0];
+    let t = js::max(0., js::min(1., (s - a[0]) / span));
+    let u = (b[column] - v[column]) / (b[0] - v[0]);
+    let r = (w[column] - a[column]) / (w[0] - a[0]);
+    mix(a[column], b[column], t * t * (3. - 2. * t)) + span * t * (1. - t) * ((1. - t) * u - t * r)
+}
+
+/// How a road runs through the fan.
+enum Route {
+    /// Follows a surveyed column (0 for Line 1 itself), then `target`.
+    Survey { column: usize, target: f64, split: f64 },
+    /// The up road of Line 1, beside the express.
+    Local { target: f64 },
+    /// Terminates south of the flyover.
+    Stub { index: f64, target: f64 },
+    /// Joins another road instead of reaching the platforms.
+    Siding { column: usize, parent: usize },
+    /// Grows out of the player's road.
+    Slot { target: f64 },
+}
+struct Road {
+    from: f64,
+    to: f64,
+    route: Route,
+}
+struct Roads {
+    main: bool,
+    yongsan: f64,
+    one_down: YongsanTrack,
+    lines: Vec<Road>,
+}
+fn roads(c: &Course) -> Arc<Roads> {
+    c.memo.get(|| lay_out(c))
+}
+impl Roads {
+    fn origin(&self, c: &Course, s: f64) -> f64 {
+        if !self.main && c.dir > 0. {
+            return 0.;
+        }
+        let p = c.frame(self.yongsan + c.dir * s);
+        let q = self.one_down.point(s);
+        (q.z - p.z) * p.dx * c.dir - (q.x - p.x) * p.dz * c.dir
+    }
+    fn x(&self, c: &Course, road: &Road, s: f64) -> f64 {
+        let Road { from, to, ref route } = *road;
+        match *route {
+            Route::Survey { column, target, split } => {
+                let mut q = self.origin(c, s) + if column > 0 { sample(s, column) } else { 0. };
+                // The generic Namyeong scenery omits the innermost road beside
+                // the Line 1 formation. Tie into its surviving neighbour at the seam.
+                if !self.main && column == 1 && s < -1030. {
+                    q = mix(self.origin(c, s) + sample(s, 2), q, smoothstep(START, -1030., s));
+                }
+                if self.main && (column == 3 || column == 5) && from < -800. {
+                    q = mix(3.86, q, smoothstep(from, from + 40., s));
+                }
+                mix(q, target, smoothstep(split, END, s))
+            }
+            Route::Local { target } => mix(self.origin(c, s) + 4.54, target, smoothstep(-483., END, s)),
+            Route::Stub { index, target } => {
+                let east = if c.dir > 0. { 0. } else { -3.86 };
+                let lateral = if index > 0. { -12.4 } else { -17.6 };
+                mix(mix(east, lateral + east, smoothstep(from, -368. + index * 15., s)), target, smoothstep(-361., END, s))
+            }
+            Route::Siding { column, parent } => {
+                let mut q = self.origin(c, s) + sample(s, column);
+                if column == 4 {
+                    q = mix(-3.86, q, smoothstep(from, from + 45., s));
+                }
+                mix(q, self.x(c, &self.lines[parent], s), smoothstep(-498., to, s))
+            }
+            Route::Slot { target } => target * smoothstep(from, END, s),
+        }
+    }
+}
+fn lay_out(c: &Course) -> Roads {
+    let hub = yongsan_tracks(c).unwrap();
+    let d = hub.yongsan + END * c.dir;
+    let h = han_layout(c, d).unwrap();
+    let siding = han_siding(c, d);
+    // Use the very same platform slots as parallelTracks. The two eastern
+    // commuter faces are taken by the flyover. Skip the playable pair too.
+    let mut slots: Vec<(f64, usize)> =
+        h.positions.iter().chain(&siding[..siding.len() - 2]).enumerate().map(|(i, x)| (x * c.dir, i)).collect();
+    slots.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    let slots: Vec<f64> = slots.into_iter().skip(2).filter(|o| o.1 != h.pair && o.1 != h.pair + 1).map(|o| o.0).collect();
+    let main = h.pair == 4;
+    let reverse = main && c.dir < 0.;
+    let road = |from, to, route| Road { from, to, route };
+    let survey = |from, column, slot: usize, split| road(from, END, Route::Survey { column, target: slots[slot], split });
+    let mut lines = vec![];
+    if main {
+        // The express follows a main-line road. Draw the displaced Line 1
+        // pair to its east and ease it into the local pair at the throat.
+        lines.push(survey(START, 0, 0, -483.));
+        lines.push(road(START, END, Route::Local { target: slots[1] }));
+    } else {
+        // OSM 405672579 and 507937912 terminate south of the flyover.
+        for i in 0..2 {
+            let index = i as f64;
+            lines.push(road(-474. + index * 27., END, Route::Stub { index, target: slots[i] }));
+        }
+    }
+    if reverse {
+        // The northbound express is on the far western side of the fan.
+        // Bring the intervening sidings back into the local pair in stages.
+        for (column, from, parent, to) in [(1, START, 0, -360.), (2, START, 1, -365.), (3, -900., 1, -325.), (4, -850., 1, -290.)]
+        {
+            lines.push(road(from, to, Route::Siding { column, parent }));
+        }
+        for i in 0..8 {
+            lines.push(road(-415. - i as f64 * 18., END, Route::Slot { target: slots[2 + i] }));
+        }
+    } else {
+        // Expand into platform roads only after clearing both sets of piers.
+        if !main {
+            lines.push(survey(START, 1, 2, -472.));
+            lines.push(survey(START, 2, 3, -465.));
+            lines.push(survey(-465., 2, 4, -465.));
+        }
+        lines.push(survey(-900., 3, if main { 2 } else { 5 }, -465.));
+        lines.push(survey(-850., 4, if main { 4 } else { 6 }, -456.));
+        lines.push(survey(-1000., 5, if main { 6 } else { 7 }, -450.));
+        lines.push(survey(START, 6, 9, -436.));
+        if main {
+            lines.push(survey(-465., 3, 3, -465.));
+            lines.push(survey(-456., 4, 5, -456.));
+            lines.push(survey(-450., 5, 7, -450.));
+        }
+        lines.push(survey(-436., 6, 8, -436.));
+    }
+    Roads { main, yongsan: hub.yongsan, one_down: hub.one_down, lines }
+}
+
+// Feed the same axes to both of way.ts's overhead-support passes. Using
+// only the playable pair here puts poles in the diverging switch tracks.
+pub fn yongsan_north_axes(c: &Course, d: f64) -> Option<Vec<f64>> {
+    let h = c.track.han.as_ref()?;
+    let s = (d - h.yongsan) * c.dir;
+    if s < START || s >= END {
+        return None;
+    }
+    let mut axes: Vec<f64> = vec![0., 3.86];
+    let tracks = roads(c);
+    for road in &tracks.lines {
+        if s < road.from || s >= road.to {
+            continue;
+        }
+        let x = tracks.x(c, road, s) * c.dir;
+        if axes.iter().all(|other| js::abs(other - x) > 0.5) {
+            axes.push(x);
+        }
+    }
+    js::sort_by(&mut axes, |a, b| a - b);
+    Some(axes)
+}
+
+pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
+    let c = &b.course;
+    let Some(h) = &c.track.han else { return };
+    let lo = ((if c.dir > 0. { a } else { z }) - h.yongsan) * c.dir;
+    let hi = lo + z - a;
+    if lo >= END || hi <= START {
+        return;
+    }
+    let at = |s: f64| h.yongsan + s * c.dir;
+    let tracks = roads(c);
+    // Upstream of the station fan the normal formation is just two tracks
+    // wide. Keep a single bed underneath the whole yard across this seam.
+    let u = at(js::max(START, lo));
+    let v = at(js::min(END, hi));
+    // Centre and width.
+    let bounds = |d: f64| {
+        let mut left = 0.;
+        let mut right = 3.86;
+        let s = (d - h.yongsan) * c.dir;
+        for road in &tracks.lines {
+            if s < road.from || s > road.to {
+                continue;
+            }
+            let x = tracks.x(c, road, s) * c.dir;
+            left = js::min(left, x);
+            right = js::max(right, x);
+        }
+        ((left + right) / 2., right - left + 5.4)
+    };
+    // Preserve metre-scale ballast UVs as the formation changes width.
+    let width = bounds((u + v) / 2.).1;
+    let w = width / 2.;
+    b.sweep_with(
+        Mat::STONE,
+        js::min(u, v),
+        js::max(u, v),
+        &[P(-w, -2.35), P(-w, -0.585), P(w, -0.585), P(w, -2.35)],
+        0x867c72,
+        2.,
+        3.,
+        Sweep {
+            shift: Some(&|d| bounds(d).0),
+            stretch: Some(&|d| bounds(d).1 / width),
+            height: Some(&|d, x, y| {
+                if y > -2. {
+                    return y;
+                }
+                let (mid, wide) = bounds(d);
+                js::min(y, rail_foot(c, d, mid + x * wide / width, y, 0., 0.))
+            }),
+            ..Default::default()
+        },
+    );
+    for r in &tracks.lines {
+        let u = js::max(lo, r.from);
+        let v = js::min(hi, r.to);
+        if v - u < 0.001 {
+            continue;
+        }
+        let left = at(if c.dir > 0. { u } else { v });
+        let right = at(if c.dir > 0. { v } else { u });
+        let axis = |d: f64| tracks.x(c, r, (d - h.yongsan) * c.dir) * c.dir;
+        b.sweep_with(
+            Mat::STONE,
+            left,
+            right,
+            &[P(-2.1, -1.98), P(-1.99, -0.53), P(-1.36, -0.274), P(1.36, -0.274), P(1.99, -0.53), P(2.1, -1.98)],
+            0x988f83,
+            1.7,
+            3.,
+            Sweep { shift: Some(&axis), ..Default::default() },
+        );
+        for q in [-0.751, 0.751] {
+            b.sweep_with(
+                Mat::STEEL,
+                left,
+                right,
+                &[P(q - 0.07, -0.15), P(q - 0.035, -0.03), P(q + 0.035, -0.03), P(q + 0.07, -0.15)],
+                0x855239,
+                1.,
+                2.5,
+                Sweep { shift: Some(&axis), ..Default::default() },
+            );
+            b.sweep_with(
+                Mat::CHROME,
+                left,
+                right,
+                &[P(q - 0.034, -0.03), P(q - 0.034, 0.), P(q + 0.034, 0.), P(q + 0.034, -0.03)],
+                0xb7b2a4,
+                1.,
+                2.5,
+                Sweep { shift: Some(&axis), ..Default::default() },
+            );
+        }
+        for y in [c.line.train.wire, c.line.train.wire + 0.93] {
+            b.sweep_with(
+                Mat::STEEL,
+                left,
+                right,
+                &[P(-0.017, y - 0.018), P(-0.017, y + 0.018), P(0.017, y + 0.018), P(0.017, y - 0.018)],
+                0x554b3e,
+                1.,
+                4.,
+                Sweep { shift: Some(&axis), ..Default::default() },
+            );
+        }
+        for i in js::upto(js::ceil(u / 0.69), f64::INFINITY, 1.).take_while(|&i| i * 0.69 < v) {
+            let s = i * 0.69;
+            let d = at(s);
+            let x = axis(d);
+            if i % 7. == 0. {
+                b.box_(Mat::BASE, d, x, c.line.train.wire + 0.46, 0.027, 0.93, 0.027, 0x51463e);
+            }
+            if r.from != START && s < r.from + 15. || r.to != END && s > r.to - 18. {
+                continue;
+            }
+            b.box_(Mat::BASE, d, x, -0.212, 2.4, 0.124, 0.243, 0x968b79);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::Value;
+    use crate::scene::guro_yard::fixture::{chunks, course, drawn, points};
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/yongsan-north-yard", |_, input| {
+            if input.some().is_none() {
+                return Value::Null;
+            }
+            let c = course(input);
+            vec![
+                input["ds"].nums().into_iter().map(|d| yongsan_north_axes(&c, d)).collect::<Vec<_>>().into(),
+                points(input, |x, z| yongsan_north_mapped(&c, x, z)),
+                chunks(input, |a, z| drawn(&c, |b| yongsan_north_yard(b, a, z))),
+            ]
+            .into()
+        });
+    }
+}
