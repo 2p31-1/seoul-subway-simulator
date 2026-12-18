@@ -29,7 +29,7 @@ function shade(root:T.Object3D){
 }
 
 type State={left:number,right:number,speed:number,notch:number,headlight:boolean,foglight:boolean}
-type Options={route:string,vehicle?:string,state?:Partial<State>,light?:Light[],pick?:string[],cctv?:boolean}
+type Options={route:string,vehicle?:string,state?:Partial<State>,light?:Light[],pick?:string[],cctv?:boolean,steps?:Partial<State>[]}
 function views(f:TrainSpec):Shot[]{
   const L=f.length/2,w=f.width/2,y=f.floor,door=f.doors.at(-1)!,cab=cabPosition(f).toArray() as Point
   const end=(Math.min(f.count,3)-1)*f.length+L,drive=!openEnd(f.code)
@@ -52,9 +52,10 @@ function views(f:TrainSpec):Shot[]{
 /** The doors on the left stand half open, so their path is visible in the
  * colour pass and in the shadow on the floor. */
 const running:State={left:.5,right:0,speed:38,notch:3,headlight:true,foglight:false}
-function consist(id:string,{route,vehicle,state,light,pick,cctv}:Options):Case{
+function consist(id:string,{route,vehicle,state,light,pick,cctv,steps}:Options):Case{
   const code=route==='KeX'?'Ke':route,spec=getTrainSpec(route,vehicle),all=views(spec)
-  let monitor:SaloonMonitor|undefined,screen=()=>monitor
+  let monitor:SaloonMonitor|undefined,create=()=>monitor,now=0
+  let drive=(_:Partial<State>)=>{}
   return {id,light,shots:pick?all.filter(s=>pick.includes(s.id)):all,async build(kit){
     release()
     network??=seoulNetwork(db as never)
@@ -67,18 +68,25 @@ function consist(id:string,{route,vehicle,state,light,pick,cctv}:Options):Case{
     keep.forEach((car,i)=>{train.cars[car].position.z=i*train.length;root.add(train.cars[car])})
     shade(root)
     root.add(floor(kit,keep.length*train.length))
-    train.setLamps(s.headlight,s.foglight)
     const display={stations:names,position:.4,dir:1 as const,others:[{number:'3102',position:3,dir:1 as const},{number:'3097',position:5.5,dir:-1 as const}],
       calls:[],itinerary:calls.map(c=>c.name),number:spec.number,now:9*3600,ato:false}
     // Two steps leave the straps swinging and the lamp flicker in a known phase.
-    for(const [time,speed] of [[10,s.speed-.5],[10.12,s.speed]])
-      train.update(speed,s.notch,s.left,s.right,time,calls[1].name,false,80,-1,700,display)
-    // A fresh monitor per rig: an existing one refreshes one channel at a time.
-    screen=()=>monitor=new SaloonMonitor(train.cars[0],train.cab,train.floor,train.length,spec.code!=='K1')
+    let time=10
+    drive=state=>{
+      Object.assign(s,state);time+=.12
+      train.setLamps(s.headlight,s.foglight)
+      train.update(s.speed,s.notch,s.left,s.right,time,calls[1].name,false,80,-1,700,display)
+    }
+    train.update(s.speed-.5,s.notch,s.left,s.right,time,calls[1].name,false,80,-1,700,display)
+    drive({})
+    // The first refresh draws every channel, later ones a single channel.
+    create=()=>monitor=new SaloonMonitor(train.cars[0],train.cab,train.floor,train.length,spec.code!=='K1')
     release=()=>{monitor?.dispose();train.dispose();release=()=>{}}
     root.updateMatrixWorld(true)
     return root
-  },prepare(){monitor?.dispose();monitor=undefined},passes:cctv?(renderer,{scene})=>screen()!.update(renderer,scene,0,false):undefined}
+  },prepare(){monitor?.dispose();monitor=undefined},
+  passes:cctv?(renderer,{scene})=>(monitor??create())!.update(renderer,scene,now+=300,false):undefined,
+  steps:steps?.map(state=>()=>drive(state))}
 }
 const outside=['front','side','rear'],common=[...outside,'doors','cab','saloon']
 const id=(route:string)=>route.toLowerCase()
@@ -109,6 +117,8 @@ function express(kind:IntercityKind):Case{
 const full:Light[]=['day','tunnel','night']
 export const cases:Case[]=[
   consist('k3',{route:'K3',light:full}),
+  consist('k3-run',{route:'K3',cctv:true,pick:['cab','desk','monitor','doors','saloon'],
+    steps:[{left:.8,speed:42,notch:5},{left:1,right:.3,speed:20,notch:-6},{left:0,right:0,speed:0,notch:-8,headlight:false,foglight:true}]}),
   consist('k3-cctv',{route:'K3',cctv:true,light:['day','tunnel'],pick:['cab','monitor']}),
   consist('k1-cctv',{route:'K1',vehicle:'312025',cctv:true,light:['day','tunnel'],pick:['cab','monitor']}),
   consist('k5',{route:'K5',light:full}),

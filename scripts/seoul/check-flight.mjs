@@ -43,7 +43,14 @@ try{
     if(mobile)await page.locator('#install-dismiss').tap()
     await page.click('#drive')
     await page.waitForFunction(()=>window.fly?.stage==='on')
-    if(mobile)await page.locator('[data-view=drone]').tap()
+    const pick=async view=>{
+      const toggle=page.locator('[data-sheet=views]')
+      if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.tap()
+      await page.locator('[data-view='+view+']').tap()
+      // 시점을 고른 뒤 잠시 열려 있는 서랍이 비행 단추를 덮는다.
+      await page.locator('#sheet-views').waitFor({state:'hidden'})
+    }
+    if(mobile)await pick('drone')
     else await page.keyboard.press('8')
     const drone=await shoot('drone')
     assert.equal(drone.mode,'drone')
@@ -58,7 +65,7 @@ try{
       assert.ok((await read()).y>drone.y)
       await page.setViewportSize({width:727,height:393})
       await shoot('wide')
-      await page.locator('[data-view=free]').tap()
+      await pick('free')
     }else{
       await page.mouse.move(612,335)
       await page.mouse.wheel(0,-150)

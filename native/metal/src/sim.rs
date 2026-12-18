@@ -1,6 +1,10 @@
 use crate::{Frame, Route, Stop, lens::Lens};
 use glam::{Mat4, Vec3};
 mod flight;
+mod mirror;
+pub mod page;
+#[cfg(target_os = "macos")]
+pub mod worker;
 use flight::Flight;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +80,8 @@ pub struct Drive {
     pub fov: f32,
     /// Fixed eye of an off-screen capture instead of the selected view.
     lens: Option<Lens>,
+    /// Chainage around which a detached web camera streams its scenery.
+    stream: Option<f32>,
     flight: Option<Flight>,
     pub fps: Option<f32>,
     pub hud: bool,
@@ -120,6 +126,7 @@ impl Drive {
             height: 0.,
             fov: 64.,
             lens: None,
+            stream: None,
             flight: None,
             fps: None,
             hud: true,
@@ -172,6 +179,7 @@ impl Drive {
     pub fn view(&mut self, view: View) {
         self.flight = None;
         self.lens = None;
+        self.stream = None;
         self.cursor_target = None;
         self.view = view;
         self.yaw = 0.;
@@ -432,6 +440,9 @@ impl Drive {
     // Detached cameras stream scenery around the eye, not the train.
     // Only an offscreen capture needs a full search along the route.
     pub fn capture_distance(&self, r: &Route) -> Option<f32> {
+        if self.stream.is_some() {
+            return self.stream;
+        }
         let lens = self.lens.filter(|lens| lens.detached);
         if let (None, Some(flight)) = (lens, &self.flight) {
             return Some(flight.distance);

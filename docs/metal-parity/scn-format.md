@@ -44,11 +44,11 @@
   - 코드로 만든 텍스처(`makeGrain`의 `railNoise` 같은 `DataTexture`, `CanvasTexture`)도 `uniforms`와 `maps`에서 id로 참조하고 화소는 `image`에 담는다.
   - uniforms 값은 수, 참거짓, 수의 배열, `{texture:id}`, 또는 이들의 배열(`vec4[]` 등)이다.
 - **light** `{id, type:'hemisphere'|'directional'|'spot'|'point', color[3], ground[3], intensity, position[3], target[3], distance, decay, angle, penumbra, shadow:{size[2],bias,normalBias,radius,camera:{...}}|null}`. 위치는 월드 좌표다. `shadow.camera`는 정사영이면 `{left,right,top,bottom,near,far}`, 원근이면 `{fov,aspect,near,far}`이다. 조명은 패스마다 켠 세기가 다를 수 있어 `pass.lights`가 이 레코드 전체를 담는다. 최상위 `light`는 비워 둔다.
-- **draw** `{id, object, name, kind:'mesh'|'points'|'line'|'segments'|'loop'|'sprite', geometry, material, instances:id|null, range:[start,count]|null, world[16], group, order, layers, cast, receive, culled, sphere|null, morph:[...]|null, depth:재질 id|null}`
+- **draw** `{id, object, name, kind:'mesh'|'points'|'line'|'segments'|'loop'|'sprite', geometry, material, instances:id|null, range:[start,count]|null, world[16], group, order, layers, cast, receive, culled, morph:[...]|null, depth:재질 id|null}`
   - `range`는 재질 그룹의 구간이다. `geometry.range`와 겹치는 부분만 그린다.
   - 재질이 배열이면 지오메트리 그룹마다 draw를 하나씩 만든다. `id`는 draw의 식별자, `object`는 three.js 물체 id다.
   - `world`는 f64 정밀도의 열 우선 행렬이다. 카메라 위치를 뺀 뒤 f32로 내린다.
-  - `group`은 groupOrder, `order`는 renderOrder다. 정렬과 절두체 제외는 렌더러가 three.js r187 규칙으로 한다. 제외에는 `draw.sphere`(인스턴스 전체) 또는 `geometry.sphere`를 쓴다.
+  - `group`은 groupOrder, `order`는 renderOrder다. 정렬과 절두체 제외는 렌더러가 three.js r187 규칙으로 한다. 제외에는 인스턴스가 있으면 `instances.sphere`(전체를 감싸는 구), 없으면 `geometry.sphere`를 쓴다.
 - **moves** `{ids:배열참조(u32), world:배열참조(f64×16)}`. 행렬만 바뀐 draw다.
 - **pass** 화면을 그리기 전에 배열 순서대로 실행한다. 마지막이 본 화면이다.
   `{name:'main'|'mirror'|'cctv'|'probe'|'target', target:{id,face,viewport[4]|null,scissor[4]|null}|null, clear, camera:{world[16], view[16], projection[16], fov, aspect, near, far, layers}, background:{color[3]}|{texture}|null, backgroundIntensity, backgroundRotation[3], backgroundBlurriness, environment:probe id|null, environmentIntensity, environmentRotation[3], fog:{color[3],density}|null, shadows, lights[], draws:배열참조(u32)}`

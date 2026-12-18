@@ -97,6 +97,42 @@ fn distance(a: &[u8], b: &[u8]) -> Result<(f64, usize), String> {
     Ok((worst, beyond))
 }
 
+/// Open many scenes one after another in the same context. A pose array
+/// reports failures and the memory which earlier scenes left behind.
+fn tour(scene: &host::Scene, poses: &[Value]) -> Result<bool, String> {
+    let memory = || -> f64 {
+        let pid = std::process::id().to_string();
+        let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &pid]).output();
+        let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+        text.trim().parse::<f64>().unwrap_or(0.) / 1024.
+    };
+    let mut failed = 0;
+    for pose in poses {
+        let name = format!("{} {} {}", pose["route"], pose["dir"], pose["station"]);
+        let t = Instant::now();
+        let result = scene.open(&pose.to_string(), |_| ()).and_then(|()| {
+            let first = scene.take()?.len() as f64 / 1e6;
+            for _ in 0..30 {
+                scene.frame(1. / 60.)?;
+            }
+            scene.engine().eval_text("host.errors.splice(0).join()").map(|e| (first, e))
+        });
+        match result {
+            Ok((mb, e)) if e.is_empty() => {
+                println!("통과 {name}: {mb:.0} MB, {:.1?}, 메모리 {:.0} MB", t.elapsed(), memory())
+            }
+            Ok((_, e)) | Err(e) => {
+                failed += 1;
+                println!("실패 {name}: {e}");
+            }
+        }
+    }
+    scene.engine().run("host.close()", "host")?;
+    scene.engine().collect();
+    println!("{}개 중 실패 {failed}, 닫은 뒤 메모리 {:.0} MB", poses.len(), memory());
+    Ok(failed == 0)
+}
+
 fn run() -> Result<bool, String> {
     let mut files = Vec::new();
     let (mut frames, mut write) = (0usize, None);
@@ -114,6 +150,9 @@ fn run() -> Result<bool, String> {
     let t = Instant::now();
     let scene = host::Scene::load(&public)?;
     println!("JIT {}  묶음 실행 {:?}", if scene.jit { "켜짐" } else { "꺼짐" }, t.elapsed());
+    if let Ok(Value::Array(poses)) = serde_json::from_str(&pose) {
+        return tour(&scene, &poses);
+    }
     let t = Instant::now();
     scene.open(&pose, |_| ())?;
     println!("장면 준비 {:?}", t.elapsed());

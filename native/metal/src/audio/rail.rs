@@ -7,8 +7,9 @@ use std::{f64::consts::PI, sync::OnceLock};
 
 mod bands;
 mod bank;
+mod message;
 #[cfg(test)]
-mod parity;
+pub(super) mod parity;
 mod space;
 mod traction;
 
@@ -166,6 +167,7 @@ pub(crate) enum Event {
     Brake,
     Miss,
     Approach,
+    Change,
 }
 
 /// The selected vehicle: fleet code, number of the recorded formation, and
@@ -203,7 +205,8 @@ pub(super) struct Mixer {
     space: Space,
     derailment: Option<DerailmentSound>,
     goal: Option<Frame>,
-    /// Silence a moving train after this many seconds without a frame.
+    /// Silence a standing train after this many seconds without a frame.
+    /// A moving one always stops after the web mixer's 0.85 s.
     pub patience: f64,
     started: bool,
     seed: i32,
@@ -369,6 +372,16 @@ impl Mixer {
     /// Simulation time reached by the samples rendered so far.
     pub(super) fn time(&self) -> f64 {
         self.time
+    }
+
+    /// Smoothed speed, power and regeneration of the last block.
+    pub(super) fn load(&self) -> [f64; 3] {
+        [self.speed, self.power, self.regen]
+    }
+
+    /// Master level of the last block, after pause and volume fades.
+    pub(super) fn level(&self) -> f64 {
+        self.level
     }
 
     /// Door position between frames, when the host draws less often.
@@ -557,7 +570,7 @@ impl Mixer {
                 self.cue("thump", 0.4, 0.81, -0.08, at, FOREVER);
                 self.cue("valve", 0.52, 1.05, -0.19, at + 0.04, FOREVER);
             }
-            Event::Lock | Event::Opened | Event::Buzzer => (),
+            Event::Lock | Event::Opened | Event::Buzzer | Event::Change => (),
         }
     }
 
@@ -897,7 +910,8 @@ impl Mixer {
             return;
         };
         let dt = left.len() as f64 / self.rate;
-        let paused = g.paused || self.since_frame > self.patience;
+        let paused =
+            g.paused || self.since_frame > if g.speed == 0. { self.patience } else { 0.85 };
         self.since_frame += dt;
         if let Some(sound) = &mut self.derailment {
             sound.stopped |= paused;
