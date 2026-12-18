@@ -226,3 +226,39 @@ i += 1.;
 true
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::scene::guro_yard::fixture::drawn;
+    use crate::scene::gyeongwon_yard::fixture::{course, each_chunk};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/jungang", |_, input| {
+let c = course(input);
+let decks = rail_decks(&c);
+let decks: Vec<_> = decks.iter().filter(|q| q.span.is_some_and(|s| s != 0.)).collect();
+let st = c.stations.iter().find(|s| s.stop.code == "K129");
+let mut hits: Vec<Value> = vec![];
+let mut bridges: Vec<Value> = vec![];
+let at = |m: f64| st.unwrap().d + c.dir * m;
+if st.is_some() {
+    for (u, v) in [(310., 1466.), (-900., -350.), (3000., 3100.)] {
+        bridges.push(drawn(&c, |b| hits.push(jungang_bridge(b, js::min(at(u), at(v)), js::max(at(u), at(v))).into())));
+    }
+}
+let every = decks.len().div_ceil(6).max(1);
+let mut viaduct: Vec<Value> = vec![];
+for q in decks.iter().step_by(every) {
+    viaduct.extend(each_chunk(&c, q.a, js::min(q.z, q.a + 240.), 60., |b, a, z| hits.push(jungang_viaduct(b, a, js::min(z, q.z)).into())));
+}
+let bank = match st {
+    Some(_) => drawn(&c, |b| hits.push(jungang_viaduct(b, at(370.) - 20., at(370.) + 20.).into())),
+    None => Value::Null,
+};
+Value::object([("hits", hits.into()), ("bridges", bridges.into()), ("viaduct", viaduct.into()), ("bank", bank)])
+        });
+    }
+}

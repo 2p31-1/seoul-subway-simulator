@@ -1019,6 +1019,68 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
 }
 
 #[cfg(test)]
+impl Signs {
+    /// Plain materials under the names of the web fields, `sign-farHeader`,
+    /// for tests of the stations that hang the signs.
+    #[allow(dead_code)]
+    pub(crate) fn stand_in(kit: &Arc<Surfaces>, nine: bool) -> Self {
+        let key = |name: &str| kit.set(name, crate::material::Material::basic());
+        Self {
+            name: key("sign-name"),
+            opposite: key("sign-opposite"),
+            plaque: None,
+            column: None,
+            city_glass: None,
+            exterior: key("sign-exterior"),
+            lift_name: Some(key("sign-liftName")),
+            warning: Some(key("sign-warning")),
+            store: Some(key("sign-store")),
+            mall: Some(key("sign-mall")),
+            ads: [0, 1, 2, 3].map(|i| key(&format!("sign-ad{i}"))),
+            tower_ad: Some(key("sign-towerAd")),
+            gangnam_guide: Some(key("sign-gangnamGuide")),
+            pole: key("sign-pole"),
+            far_pole: key("sign-farPole"),
+            platform: key("sign-platform"),
+            far_platform: Some(key("sign-farPlatform")),
+            exit: key("sign-exit"),
+            far_exit: key("sign-farExit"),
+            waiting: Some(key("sign-waiting")),
+            daiso: Some(key("sign-daiso")),
+            office: Some(key("sign-office")),
+            yongsan_transfer: Some(key("sign-yongsanTransfer")),
+            map: key("sign-map"),
+            led: key("sign-led"),
+            stop: key("sign-stop"),
+            indicator: Some(key("sign-indicator")),
+            car: key("sign-car"),
+            operator: key("sign-operator"),
+            header: key("sign-header"),
+            far_header: key("sign-farHeader"),
+            wayfinding: Some([0, 1, 2, 3].map(|i| key(&format!("sign-wayfinding{i}")))),
+            nine_local_name: nine.then(|| key("sign-nineLocalName")),
+            nine_express_name: nine.then(|| key("sign-nineExpressName")),
+            nine_far_local_name: nine.then(|| key("sign-nineFarLocalName")),
+            nine_far_express_name: nine.then(|| key("sign-nineFarExpressName")),
+            nine_local_header: nine.then(|| key("sign-nineLocalHeader")),
+            nine_express_header: nine.then(|| key("sign-nineExpressHeader")),
+            nine_far_local_header: nine.then(|| key("sign-nineFarLocalHeader")),
+            nine_far_express_header: nine.then(|| key("sign-nineFarExpressHeader")),
+            nine_local_platform: nine.then(|| key("sign-nineLocalPlatform")),
+            nine_express_platform: nine.then(|| key("sign-nineExpressPlatform")),
+            nine_far_local_platform: nine.then(|| key("sign-nineFarLocalPlatform")),
+            nine_far_express_platform: nine.then(|| key("sign-nineFarExpressPlatform")),
+            nine_local_band: nine.then(|| key("sign-nineLocalBand")),
+            nine_express_band: nine.then(|| key("sign-nineExpressBand")),
+            korail: false,
+            guide: Guide { at: 0., entrance: 20., flash_error: false, bar: false, calls: false, shown: None },
+            keys: vec![],
+            kit: kit.clone(),
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::course::Track;

@@ -1,12 +1,12 @@
 // street-walkers.ts: 보도마다 생기는 사람과 걷는 자세를 기록한다.
 import * as T from 'three'
-import {streetWalkers,updateStreetWalkers,disposeStreetWalkers,walkingDensity} from '../../../src/scene/street-walkers.ts'
-import {random} from '../../../src/scene/geometry.ts'
+import {streetWalkers,updateStreetWalkers,disposeStreetWalkers,walkingDensity} from '../../../../src/scene/street-walkers.ts'
+import {random} from '../../../../src/scene/geometry.ts'
 
-export function density(){
+function density(){
   return Array.from({length:400},(_,k)=>[k*317.7-9000,walkingDensity(k*317.7-9000)])
 }
-export function streets(){
+function streets(){
   const r=random(60611),rows=[]
   for(let n=0;n<24;n++){
     const scene=new T.Scene(),kit={material:()=>new T.MeshStandardMaterial()}
@@ -29,11 +29,18 @@ export function streets(){
       groups[1].visible=!hidden
       updateStreetWalkers(kit,scene,new T.Vector3(...eye),time,clock,true,low)
       const m=scene.getObjectByName('Seoul sidewalk walkers'),count=m?.visible?m.count:0
-      return {eye,time,clock,low,hidden,matrix:count?Array.from(m.instanceMatrix.array.slice(0,count*16)):[],
-        color:count?Array.from(m.instanceColor.array.slice(0,count*3)):[]}
+      // Instance와 같은 15개 수: 행렬의 네 열에서 위 세 행, 그리고 색.
+      const pieces=Float32Array.from({length:count*15},(_,i)=>{
+        const j=i%15,n=Math.floor(i/15)
+        return j<12?m.instanceMatrix.array[n*16+Math.floor(j/3)*4+j%3]:m.instanceColor.array[n*3+j-12]
+      })
+      return [{eye,time,clock,low,hidden},pieces]
     })
     disposeStreetWalkers(kit)
-    rows.push({sides,views})
+    rows.push([{sides,views:views.map(v=>v[0])},views.map(v=>v[1])])
   }
   return rows
 }
+
+const pair=make=>()=>{const rows=make();return {input:rows.map(r=>r[0]),output:rows.map(r=>r[1])}}
+export default {density:pair(density),streets:pair(streets)}

@@ -336,3 +336,105 @@ impl Boarding {
         self.revision
     }
 }
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+    use crate::course::TrackStop;
+    use crate::lines::Stop;
+    use crate::oracle::{Value, check};
+
+    pub fn exit(v: &Value) -> PlatformExit {
+        let [d, x, y, end_d, end_x, end_y, width, steps] = v.nums().try_into().unwrap();
+        PlatformExit { d, x, y, end_d, end_x, end_y, width, steps }
+    }
+    pub fn phase(v: &Value) -> Phase {
+        match v.text() {
+            "open" => Phase::Open,
+            "closing" => Phase::Closing,
+            "closed" => Phase::Closed,
+            "driving" => Phase::Driving,
+            "end" => Phase::End,
+            _ => Phase::Stopped,
+        }
+    }
+    fn id(v: &Value) -> usize {
+        v.num() as usize
+    }
+    fn walks(n: usize, row: &Value) -> Value {
+        let exits: Vec<_> = row["list"].list().iter().map(exit).collect();
+        let (d, who) = (row["d"].num(), id(&row["id"]));
+        let x = (if n % 2 == 1 { -1. } else { 1. }) * platform_lane(&exits, row["edge"].num(), who);
+        let pose = |k: usize| {
+            let p = exit_walk(&exits, d, x, who, (k * k) as f64 * 0.21 - 0.1);
+            p.map(|p| [p.d, p.x, p.y, p.yaw, p.stride, p.lift])
+        };
+        Value::object([("x", x.into()), ("poses", (0..24).map(pose).collect::<Vec<_>>().into())])
+    }
+    fn queue(_: usize, row: &Value) -> Value {
+        let seat = |s: &Value| {
+            let s = s.nums();
+            SeatedRider { rider: Rider { id: s[0] as usize, height: s[1] }, side: s[2], z: s[3] }
+        };
+        let seats: Vec<_> = row["seats"].list().iter().map(seat).collect();
+        let list = terminal_queue(&seats, &row["doors"].nums());
+        let numbers = |q: &Alighting| {
+            let who = q.rider.rider.id as f64;
+            [who, q.rider.z, q.door as f64, q.rise, q.aisle, q.walk, q.at_door, q.start, q.pace]
+        };
+        list.iter().map(numbers).collect::<Vec<_>>().into()
+    }
+    /// Three stations in a row, with one list of exchanges after each step.
+    fn exchanges(_: usize, row: &Value) -> Value {
+        let station = |(index, s): (usize, &Value)| Platform {
+            track: TrackStop { i: id(&s[0]), d: s[1].num(), ..TrackStop::default() },
+            stop: Stop { transfers: s[2].bool().then(|| vec!["x".into()]), ..Stop::default() },
+            index,
+            edge: 1.7,
+            half: 99.,
+            outside: false,
+        };
+        let platforms: Vec<_> = row["stations"].list().iter().enumerate().map(station).collect();
+        let mut flow = Boarding::default();
+        let step = |step: &Value| {
+            let at = |name: &str| step[name].num();
+            let s = Doorway {
+                elapsed: at("elapsed"),
+                stage: at("stage"),
+                phase: phase(&step["phase"]),
+                doors: at("doors"),
+                speed: at("speed"),
+                position: at("position"),
+                current: id(&step["current"]),
+                last: 2,
+            };
+            let st = &platforms[id(&step["at"])];
+            let revision = flow.update(&s, st, id(&step["count"]), at("density"), at("end"));
+            let person = |r: Option<Rider>| Value::from(r.map(|r| [r.id as f64, r.height]));
+            let state = flow.doors.iter().map(|d| {
+                let [a, b, c] = [d.aboard, d.entering, d.waiting].map(person);
+                Value::from([a, d.leaving.into(), b, c, d.lane.into(), d.delay.into(), d.out.into(), d.into.into()])
+            });
+            let walkers = flow.walkers.iter().map(|w| {
+                Value::from([w.rider.id as f64, w.rider.height, w.station as f64, w.offset, w.door as f64, w.start])
+            });
+            let (state, walkers) = (state.collect(), walkers.collect());
+            let parts = [("revision", (revision as f64).into()), ("state", Value::List(state))];
+            let [a, b] = parts;
+            Value::object([a, b, ("walkers", Value::List(walkers))])
+        };
+        Value::List(row["steps"].list().iter().map(step).collect())
+    }
+    #[test]
+    fn same_as_web() {
+        check("scene/boarding", |case, input| {
+            let port = match case {
+                "exits" => walks,
+                "queues" => queue,
+                "doors" => exchanges,
+                _ => panic!("{case}"),
+            };
+            Value::List(input.list().iter().enumerate().map(|(n, row)| port(n, row)).collect())
+        });
+    }
+}

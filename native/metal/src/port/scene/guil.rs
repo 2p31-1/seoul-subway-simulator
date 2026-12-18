@@ -596,7 +596,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::guro_yard::fixture::{chunks, course, drawn, labels};
+    use crate::scene::guro_yard::fixture::{KIT, chunks, course, drawn, labels};
 
     #[test]
     fn same_as_web() {
@@ -614,7 +614,7 @@ mod tests {
                 axes.collect::<Vec<_>>().into(),
                 [7400., 7540.5, 7600., 7750.25, 7900.].map(anyang_x).into(),
                 chunks(input, |a, z| drawn(&c, |b| guil_track(b, a, z, &g))),
-                drawn(&c, |b| guil_station(b, g.st, &labels(true), input["f"].num())),
+                drawn(&c, |b| guil_station(b, g.st, &labels(&KIT, true), input["f"].num())),
             ]
             .into()
         });
