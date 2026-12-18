@@ -334,6 +334,8 @@ pub struct Background {
     pub shape: GradientShape,
     pub stops: Vec<(Option<Length>, Color)>,
     pub repeating: bool,
+    /// Colours such as color-mix() make a gradient interpolate in Oklab.
+    pub oklab: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Transform {
@@ -448,6 +450,8 @@ pub struct Style {
     pub plain_control: bool,
     pub dash: Rc<Vec<f32>>,
     pub dash_offset: f32,
+    /// Seconds over which colours and transforms follow a change.
+    pub transition: f32,
 }
 
 const DEFAULTS: &str = r#"
@@ -585,7 +589,54 @@ impl Style {
             plain_control: false,
             dash: Rc::default(),
             dash_offset: 0.,
+            transition: 0.,
         }
+    }
+    /// Whether a transition has to run between two states.
+    pub fn moves(&self, to: &Self) -> bool {
+        to.transition > 0.
+            && self.display == to.display
+            && (self.text.color != to.text.color
+                || self.background != to.background
+                || self.border_color != to.border_color
+                || self.transform != to.transform)
+    }
+    /// The state between two styles of one element.
+    pub fn between(&self, to: &Self, t: f32) -> Self {
+        let mut s = to.clone();
+        s.text.color = self.text.color.mix(to.text.color, t);
+        s.background = self.background.mix(to.background, t);
+        s.border_color = [0, 1, 2, 3].map(|i| self.border_color[i].mix(to.border_color[i], t));
+        if self.transform != to.transform {
+            // Only scales and shifts of one step occur.
+            let lerp = |a: f32, b: f32| a + (b - a) * t;
+            let length = |a: &Length, b: &Length| match (a, b) {
+                (Length::Value(a, b), Length::Value(c, d)) => Length::Value(lerp(*a, *c), lerp(*b, *d)),
+                _ => b.clone(),
+            };
+            let still = |f: &Transform| match f {
+                Transform::Scale(..) => Transform::Scale(1., 1.),
+                Transform::Translate(..) => Transform::Translate(Length::ZERO, Length::ZERO),
+                Transform::Rotate(_) => Transform::Rotate(0.),
+            };
+            let n = self.transform.len().max(to.transform.len());
+            s.transform = Rc::new(
+                (0..n)
+                    .map(|i| {
+                        let (a, b) = (self.transform.get(i).cloned(), to.transform.get(i).cloned());
+                        let a = a.unwrap_or_else(|| still(b.as_ref().unwrap()));
+                        let b = b.unwrap_or_else(|| still(&a));
+                        match (&a, &b) {
+                            (Transform::Scale(a, b), Transform::Scale(c, d)) => Transform::Scale(lerp(*a, *c), lerp(*b, *d)),
+                            (Transform::Translate(a, b), Transform::Translate(c, d)) => Transform::Translate(length(a, c), length(b, d)),
+                            (Transform::Rotate(a), Transform::Rotate(b)) => Transform::Rotate(lerp(*a, *b)),
+                            _ => b,
+                        }
+                    })
+                    .collect(),
+            );
+        }
+        s
     }
     pub fn positioned(&self) -> bool {
         self.position != Position::Static
@@ -855,6 +906,7 @@ fn gradient(s: &str, units: &Units, current: Color) -> Option<Background> {
         shape,
         stops,
         repeating,
+        oklab: s.contains("color-mix("),
     })
 }
 fn tracks(s: &str, units: &Units) -> Option<Vec<Track>> {
@@ -1369,6 +1421,14 @@ impl Style {
                         .filter_map(|v| v.trim().trim_end_matches("px").parse().ok())
                         .collect(),
                 )
+            }
+            "transition" => {
+                // All lists in the sheets use one duration and the default curve.
+                self.transition = words(value)
+                    .iter()
+                    .flat_map(|w| w.split(','))
+                    .find_map(|w| w.strip_suffix('s')?.parse().ok())
+                    .unwrap_or(0.)
             }
             "stroke-dashoffset" => set!(self.dash_offset, units.px(value)),
 

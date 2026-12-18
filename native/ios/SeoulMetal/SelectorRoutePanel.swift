@@ -361,10 +361,10 @@ final class LineDot: UIControl {
         label.font = Self.digits(max(13, d * 0.42))
     }
 
-    /// Large-title metrics grow the least (about 1.8 times at the largest
-    /// setting), so a single digit still fits the disc without a size cap.
+    /// Title metrics grow to about twice the size at the largest setting, so
+    /// a single digit still fits the disc without a size cap.
     private static func digits(_ size: CGFloat) -> UIFont {
-        UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: .systemFont(ofSize: size, weight: .heavy))
+        UIFontMetrics(forTextStyle: .title1).scaledFont(for: .systemFont(ofSize: size, weight: .heavy))
     }
 }
 

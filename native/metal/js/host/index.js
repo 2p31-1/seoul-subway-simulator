@@ -159,6 +159,8 @@ function arrange(p){
         if(r<best){best=r;f.distance=d}
       }
       f.position.set(x,y,z);f.yaw=Math.atan2(x-tx,z-tz);f.pitch=Math.atan2(ty-y,flat)
+      // 역처럼 지면 아래에 놓은 카메라가 지형 위로 밀려나지 않게 한다.
+      f.update('free',s.position);f.position.set(x,y,z);f.update=()=>{}
     }else if(p.spot){
       const [along,right,up]=p.spot
       f.distance=s.position+along
