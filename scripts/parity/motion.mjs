@@ -1,0 +1,126 @@
+// Check that the Metal renderer follows a moving scene. The web scene code runs
+// for a few seconds and sends one packet per step. At each mark the picture from
+// the accumulated packets must equal the picture from a complete snapshot.
+//   node scripts/parity/motion.mjs <folder> <pose id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15]
+import {createReadStream,existsSync,readdirSync,readFileSync,statSync} from 'node:fs'
+import {mkdir,readFile,rm,writeFile} from 'node:fs/promises'
+import {createServer} from 'node:http'
+import {execFile} from 'node:child_process'
+import {extname,join,resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {parseArgs,promisify} from 'node:util'
+import {bundle} from '../../native/metal/js/host/build.mjs'
+import {binary} from './metal.mjs'
+import {loadPoses,selectPoses} from './poses.mjs'
+import {openBrowser} from './web.mjs'
+
+const {values:o,positionals:[out,...ids]}=parseArgs({allowPositionals:true,options:{act:{type:'string',default:'door'},
+  seconds:{type:'string',default:'6'},marks:{type:'string',default:'4'},fps:{type:'string',default:'15'},port:{type:'string',default:'0'}}})
+if(!out||!ids.length||!['door','run'].includes(o.act)){console.error('motion.mjs <결과 폴더> <포즈 id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15]');process.exit(2)}
+const root=fileURLToPath(new URL('../../',import.meta.url)),folder=resolve(out),run=promisify(execFile)
+await mkdir(folder,{recursive:true})
+const code=join(folder,'host.js')
+await bundle(code)
+const links=[...(await readFile(join(root,'src/seoul/main.ts'),'utf8')).matchAll(/import '(@fontsource[^']+)'/g)]
+  .map(m=>`<link rel="stylesheet" href="/modules/${m[1].endsWith('.css')?m[1]:m[1]+'/index.css'}">`).join('')
+const faces=[...(await readFile(join(root,'src/seoul/style.css'),'utf8')).matchAll(/@font-face\s*\{[^}]*\}/g)].map(m=>m[0]).join('')
+const types={'.json':'application/json','.js':'text/javascript','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.css':'text/css','.woff2':'font/woff2'}
+// The packer records only the path and the size of a panorama.
+const sizes=Object.fromEntries(readdirSync(join(root,'public/materials')).filter(f=>f.endsWith('.hdr')).map(f=>{
+  const m=/-Y (\d+) \+X (\d+)/.exec(readFileSync(join(root,'public/materials',f)).toString('latin1',0,512))
+  return ['materials/'+f,[+m[2],+m[1]]]
+}))
+const server=createServer(async(q,r)=>{
+  const url=new URL(q.url,'http://localhost'),name=decodeURIComponent(url.pathname)
+  if(q.method==='POST'){
+    const parts=[];for await(const b of q)parts.push(b)
+    const save=url.search.slice(1)
+    if(!/^[\w.-]+$/.test(save)){r.writeHead(400).end();return}
+    await writeFile(join(folder,save),Buffer.concat(parts));r.writeHead(204).end();return
+  }
+  if(name==='/'){r.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end('<!doctype html><html lang="ko"><meta charset="utf-8">'+links+'<style>'+faces+'</style><body></body>');return}
+  const file=name==='/host.js'?code:name.startsWith('/modules/')?join(root,'node_modules',name.slice(9)):join(root,'public',name)
+  if(name.includes('..')||!existsSync(file)||!statSync(file).isFile()){r.writeHead(404).end();return}
+  r.writeHead(200,{'content-type':types[extname(file)]??'application/octet-stream'});createReadStream(file).pipe(r)
+})
+await new Promise(done=>server.listen(Number(o.port),'127.0.0.1',done))
+
+/** Runs in the page. Returns the names of the packets and the marks. */
+async function record({pose,act,seconds,marks,fps}){
+  const save=async(name,data)=>{const r=await fetch('/put?'+name,{method:'POST',body:data});if(!r.ok)throw Error('저장 실패 '+name)}
+  await host.open(pose)
+  if(host.error)throw Error(host.error)
+  let now=1000,quiet=0
+  for(let i=0;i<400&&quiet<4;i++){
+    await new Promise(r=>setTimeout(r,30));host.render(now)
+    quiet=host.pending()||globalThis.hostLoading?.()?0:quiet+1
+  }
+  const packets=[],shots=[],total=Math.round(seconds*fps),every=Math.round(total/marks)
+  const keep=async data=>{const name=pose.id+'-'+String(packets.length).padStart(3,'0')+'.scn';await save(name,data);packets.push(name)}
+  await keep(host.take())
+  const s=host.sim
+  if(act==='door')s.useDoor()
+  else{s.reverser=1;s.notch=5}
+  for(let i=1;i<=total;i++){
+    now+=1000/fps
+    await keep(host.frame(1/fps,now))
+    if(i%every)continue
+    const name=pose.id+'-full-'+i+'.scn'
+    await save(name,host.snapshot())
+    shots.push({at:packets.length-1,full:name,phase:s.phase,doors:s.doors,speed:s.speed,walkers:[...host.world.scene.children].filter(m=>m.name==='승강장 승객').reduce((n,m)=>n+m.count,0)})
+  }
+  return {packets,shots,errors:host.errors}
+}
+
+/** Largest channel difference of two PNGs, the share above 8/255 and a composite. */
+async function difference({a,b}){
+  const load=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src='data:image/png;base64,'+src})
+  const [A,B]=[await load(a),await load(b)],w=A.width,h=A.height
+  const pixels=i=>{const c=new OffscreenCanvas(w,h),x=c.getContext('2d');x.drawImage(i,0,0);return x.getImageData(0,0,w,h).data}
+  const p=pixels(A),q=pixels(B);let worst=0,over=0
+  for(let i=0;i<p.length;i+=4){
+    const d=Math.max(Math.abs(p[i]-q[i]),Math.abs(p[i+1]-q[i+1]),Math.abs(p[i+2]-q[i+2]))
+    worst=Math.max(worst,d);if(d>8)over++
+  }
+  const c=document.createElement('canvas');c.width=w;c.height=h/2
+  const x=c.getContext('2d');x.drawImage(A,0,0,w/2,h/2);x.drawImage(B,w/2,0,w/2,h/2)
+  return {worst,over:over/(w*h)*100,image:c.toDataURL('image/jpeg',.9).split(',')[1]}
+}
+
+const browser=await openBrowser()
+let failed=0
+try{
+  for(const pose of selectPoses(await loadPoses(),ids)){
+    const page=await browser.newPage({locale:'ko-KR',timezoneId:'Asia/Seoul'})
+    page.setDefaultTimeout(600000)
+    page.on('pageerror',e=>console.error('page',e.message))
+    await page.goto('http://127.0.0.1:'+server.address().port+'/')
+    await page.evaluate(()=>document.fonts.ready)
+    await page.evaluate(sizes=>{globalThis.native={size:f=>sizes[f]}},sizes)
+    await page.addScriptTag({url:'/host.js'})
+    const {packets,shots,errors}=await page.evaluate(record,{pose,act:o.act,seconds:+o.seconds,marks:+o.marks,fps:+o.fps})
+    if(errors.length)console.error(pose.id,'장면 오류',errors.join(' / ').slice(0,300))
+    const path=name=>join(folder,name),follow=[]
+    for(const [i,p] of packets.entries()){
+      follow.push('--scene',path(p))
+      const mark=shots.find(s=>s.at===i)
+      if(mark)follow.push('--capture',path(mark.full+'.follow.png'))
+    }
+    const size=pose.size.join('x')
+    const {stdout}=await run(binary,[...follow.slice(0,2),'--mute','--headless','--size',size,...follow.slice(2)],{maxBuffer:1e8})
+    const skipped=new Set(stdout.split('\n').filter(l=>l.startsWith('빠진 그리기')))
+    for(const s of skipped)console.error(pose.id,s)
+    for(const s of shots){
+      await run(binary,['--scene',path(s.full),'--mute','--headless','--size',size,'--capture',path(s.full+'.png')],{maxBuffer:1e8})
+      const read=async n=>(await readFile(path(n))).toString('base64')
+      const d=await page.evaluate(difference,{a:await read(s.full+'.png'),b:await read(s.full+'.follow.png')})
+      await writeFile(path(s.full.replace('.scn','.jpg')),Buffer.from(d.image,'base64'))
+      if(d.over>.1)failed++
+      console.log(`${pose.id.padEnd(26)} ${s.phase.padEnd(8)} 문 ${s.doors.toFixed(2)} ${(s.speed*3.6).toFixed(1)} km/h 승강장 승객 ${s.walkers}  최대 ${d.worst}  >8 ${d.over.toFixed(3)}%`)
+      for(const f of [s.full,s.full+'.png',s.full+'.follow.png'])await rm(path(f))
+    }
+    for(const p of packets)await rm(path(p))
+    await page.close()
+  }
+}finally{await browser.close();server.close();await rm(code,{force:true})}
+process.exitCode=failed?1:0

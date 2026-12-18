@@ -49,7 +49,7 @@ export async function captureScene(pose,file,engine){
   try{
     const made=await run('node',[dump,pose.id,'--engine',engine,'-o',scene],{timeout:300000,maxBuffer:1e8})
     const tally=JSON.parse(made.stdout.trim().split('\n').at(-1))
-    const {stdout}=await run(binary,['--headless','--mute','--scene',scene,'--capture',file],{timeout:180000,maxBuffer:1e7})
+    const {stdout}=await run(binary,['--scene',scene,'--capture',file,'--size',pose.size.join('x'),'--headless','--mute'],{timeout:180000,maxBuffer:1e7})
     return {tally,unsupported:[...tally.errors,...stdout.split('\n').filter(l=>l.startsWith('빠진 그리기')),...(pose.hud||pose.screen?['hud']:[])]}
   }finally{await rm(scene,{force:true})}
 }
