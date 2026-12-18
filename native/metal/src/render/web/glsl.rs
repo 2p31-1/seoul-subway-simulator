@@ -3,6 +3,13 @@
 //! 매크로를 풀고 쓰지 않는 선언을 버린 뒤, 결합 샘플러와 낱개 유니폼을 블록으로
 //! 다시 묶어 naga의 GLSL 해석기에 넘긴다. 유니폼의 위치는 naga가 계산한 값을 쓴다.
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+/// 삼각형마다 따로 음영한다. 무게중심 좌표를 지원하지 않는 기기에서만 끈다.
+pub static SEPARATE: AtomicBool = AtomicBool::new(true);
+
+/// 무게중심 좌표로 바꿀 조각 입력의 자리. 실제 varying은 이 번호까지 쓰지 않는다.
+const CORNER: &str = "@location(29)";
 
 type Tokens = Vec<String>;
 
@@ -1015,6 +1022,15 @@ fn emit(
             _ => {}
         }
     }
+    let uses = |names: &[&str]| {
+        list.iter()
+            .any(|i| matches!(i, Item::Function { body, .. } if body.iter().any(|t| names.contains(&t.as_str()))))
+    };
+    let separate =
+        !vertex && SEPARATE.load(Relaxed) && uses(&["dFdx", "dFdy", "fwidth"]) && uses(&["pc_fragColor"]);
+    if separate {
+        out += "layout(location = 29) in vec3 web_corner;\n";
+    }
     out += "void main() {\n";
     if vertex {
         for a in attributes.iter().filter(|a| a.columns > 1) {
@@ -1054,6 +1070,12 @@ fn emit(
     } else {
         spread(&mut out)?;
         out += "  web_main();\n";
+        // Apple GPU는 색인으로 이어진 삼각형들의 화소를 한 묶음으로 합쳐 음영한다. 그러면
+        // dFdx가 이웃 삼각형과의 차이가 되어, 법선 미분으로 거칠기를 높이는 모서리가
+        // WebGL과 달라진다. 무게중심 좌표를 읽는 셰이더는 합치지 않는다.
+        if separate {
+            out += "  if (web_corner.x > 2.0) pc_fragColor = vec4(0.0);\n";
+        }
     }
     out += "}\n";
     Ok(out)
@@ -1140,6 +1162,14 @@ fn compile(source: &str, stage: naga::ShaderStage) -> Result<(naga::Module, Stri
     .map_err(|e| format!("{:?}", e.into_inner()))?;
     let text = naga::back::wgsl::write_string(&module, &info, naga::back::wgsl::WriterFlags::empty())
         .map_err(|e| e.to_string())?;
+    // naga의 GLSL 해석기는 무게중심 좌표를 정수 하나로 읽으므로 이름만 빌린 입력을 바꿔 쓴다.
+    let text = match text.find(CORNER) {
+        Some(at) => {
+            let end = at + text[at..].find(" web_corner").ok_or("무게중심 입력")?;
+            format!("{}@builtin(barycentric){}", &text[..at], &text[end..])
+        }
+        None => text,
+    };
     Ok((module, format!("diagnostic(off, derivative_uniformity);\n{text}")))
 }
 
@@ -1336,6 +1366,15 @@ mod tests {
         let slots = &p.blocks[Group::Material as usize].slots;
         assert_eq!(slots["shadows[1].bias"].offset % 16, 0);
         assert!(p.vertex.contains("@vertex") && p.fragment.contains("@fragment"));
+    }
+
+    #[test]
+    fn derivatives_stay_inside_one_triangle() {
+        let plain = translate(VERTEX, FRAGMENT).unwrap();
+        assert!(!plain.fragment.contains("barycentric"));
+        let source = FRAGMENT.replace("gl_FragColor = ", "gl_FragColor = fwidth( at[ 0 ].x ) * ");
+        let p = translate(VERTEX, &source).unwrap();
+        assert!(p.fragment.contains("@builtin(barycentric) web_corner"), "{}", p.fragment);
     }
 
     #[test]
