@@ -194,5 +194,6 @@
  {"id":"drone-yeongjong","route":"Ke","station":"영종","offset":-3000,"view":"drone","tags":["drone","day","bridge","rail"],"note":"영종대교 하부 선로"},
  {"id":"front-ballast-rain","route":"K3","station":"옥수","offset":-200,"view":"front","weather":"rain","tags":["front","day","rail","weather","rain"],"note":"젖은 자갈과 침목"},
  {"id":"front-ballast-snow","route":"K1","station":"연천","offset":1393,"view":"front","weather":"snow","tags":["front","day","rail","weather","snow"],"note":"눈 덮인 노반"}
+
 ]
 }
