@@ -1,5 +1,5 @@
 //! src/scene/yeongdeungpo.ts
-use crate::canvas::canvas_map;
+use crate::canvas::{canvas_map, css, Align, Font, Stack};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::smoothstep;
@@ -11,6 +11,8 @@ use crate::scene::open_station::Apron;
 use crate::scene::signs::Signs;
 use crate::scene::turnout::rail_centre;
 use std::sync::Arc;
+
+const SANS: Stack = &["sans-serif"];
 
 // OSM 624851875–82, 315166253/5 and 1418621446–59. The transverse
 // origin is midway between the local lines. Positive faces the plaza.
@@ -236,26 +238,26 @@ fn nameboard(b: &Batch, number: f64) -> Mat {
         b.kit.sign(
             &name,
             &Arc::new(canvas_map(672., 144., |g, w, h| {
-                g.set_fill_style("#164376");
+                g.set_fill_style(css("#164376"));
                 g.fill_rect(0., 0., w, h);
-                g.set_fill_style("#fff");
-                g.set_text_align("center");
+                g.set_fill_style(css("#fff"));
+                g.set_text_align(Align::Center);
                 if number == 0. {
-                    g.set_font("bold 89px sans-serif");
+                    g.set_font(Font::new(SANS, 700, 89.));
                     g.fill_text("영등포역", 173., 103., None);
-                    g.set_font("45px sans-serif");
+                    g.set_font(Font::new(SANS, 400, 45.));
                     g.fill_text("Yeongdeungpo", 499., 90., 304.);
                     return;
                 }
-                g.set_font("bold 84px sans-serif");
+                g.set_font(Font::new(SANS, 700, 84.));
                 g.fill_text("영등포", 180., 83., None);
-                g.set_font("38px sans-serif");
+                g.set_font(Font::new(SANS, 400, 38.));
                 g.fill_text("Yeongdeungpo", 180., 127., None);
-                g.set_fill_style("#ffdb52");
-                g.set_font("bold 72px sans-serif");
+                g.set_fill_style(css("#ffdb52"));
+                g.set_font(Font::new(SANS, 700, 72.));
                 g.fill_text(&js::string(number), 490., 73., None);
-                g.set_fill_style("#fff");
-                g.set_font("bold 38px sans-serif");
+                g.set_fill_style(css("#fff"));
+                g.set_font(Font::new(SANS, 700, 38.));
                 g.fill_text(destination[number as usize], 490., 122., 305.);
             })),
             0.92,

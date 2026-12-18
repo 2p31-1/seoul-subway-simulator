@@ -1,5 +1,5 @@
 //! src/scene/gwangmyeong.ts
-use crate::canvas::canvas_map;
+use crate::canvas::{canvas_map, css, Font, Stack};
 use crate::course::Platform;
 use crate::js;
 use crate::material::{mat, Mat};
@@ -8,6 +8,9 @@ use crate::scene::open_station::{Apron, Bench};
 use crate::scene::signs::Signs;
 use crate::scene::turnout::rail_centre;
 use std::sync::Arc;
+
+const SANS: Stack = &["sans-serif"];
+const APPLE: Stack = &["Apple SD Gothic Neo", "sans-serif"];
 
 // OSM ways 167713999, 167719091, 168404940 and 168405060. The shuttle
 // stop_position nodes are 121.6 m apart along the line. Both fall on the
@@ -197,14 +200,14 @@ fn blade(b: &Batch, n: f64) -> Mat {
         b.kit.sign(
             &name,
             &Arc::new(canvas_map(640., 104., |g, w, h| {
-                g.set_fill_style("#123e7c");
+                g.set_fill_style(css("#123e7c"));
                 g.fill_rect(0., 0., w, h);
-                g.set_fill_style("#ffdc52");
-                g.set_font("bold 82px sans-serif");
+                g.set_fill_style(css("#ffdc52"));
+                g.set_font(Font::new(SANS, 700, 82.));
                 g.fill_text(&js::string(n), 24., 81., None);
-                g.set_fill_style("#fff");
+                g.set_fill_style(css("#fff"));
                 g.fill_rect(90., 10., 3., h - 20.);
-                g.set_font("bold 48px \"Apple SD Gothic Neo\",sans-serif");
+                g.set_font(Font::new(APPLE, 700, 48.));
                 g.fill_text(text[n as usize], 115., 70., 505.);
             })),
             0.92,
@@ -442,14 +445,7 @@ fn atrium(b: &Batch, &Layout { start, end, center, .. }: &Layout) {
             b.box_(Mat::STRIP, d, q - s * 1.86, 7.22, 1.67, 0.143, 0.298, 0xfffce4);
             if j < 10. {
                 for t in [-1., 1.] {
-                    b.rod(
-                        Mat::BASE,
-                        b.coord(d, q, 17.62 + t * 3.29),
-                        b.coord(d + 15.35, q, 17.62 - t * 3.29),
-                        0.126,
-                        WHITE,
-                        0.,
-                    );
+                    b.rod(Mat::BASE, b.coord(d, q, 17.62 + t * 3.29), b.coord(d + 15.35, q, 17.62 - t * 3.29), 0.126, WHITE, 0.);
                 }
             }
         }
@@ -519,7 +515,7 @@ fn mouths(b: &Batch, &Layout { start, end, tracks, .. }: &Layout) {
                 continue;
             }
             let outer = d + dir * 14.;
-            b.box_(Mat::GLOOM, outer, x, 3.1, 3.7, 7.41, 0.26, WHITE);
+            b.box_(Mat::GLOOM, outer, x, 3.1, 3.7, 7.41, 0.26, NO_TINT);
             b.box_(Mat::CEMENT, d + dir * 7., x, 6.55, 3.65, 0.44, 14., 0x545658);
             for s in [-1., 1.] {
                 b.box_(Mat::CEMENT, d + dir * 7., x + s * 1.84, 3.18, 0.065, 7.21, 14., 0x474849);
