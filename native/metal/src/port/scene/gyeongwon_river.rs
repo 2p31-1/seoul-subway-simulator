@@ -1,10 +1,10 @@
 //! src/scene/gyeongwon-river.ts
-use crate::canvas::canvas_map;
+use crate::canvas::{Align, Font, Stack, canvas_map, css};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::Mat;
+use crate::material::{Mat, mat};
 use crate::model::{Instance, Model, ModelId, SceneSink, Shape};
 use crate::scene::geometry::*;
 use crate::scene::gyeongwon_road::{dongjak_deck, seobinggo_underpass};
@@ -84,6 +84,7 @@ true
 static STRIPE: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 static WARNING: LazyLock<Arc<Geometry>> =
     LazyLock::new(|| Arc::new(CylinderGeometry(&[0.096, 0.096, 0.03, 14.]).bound()));
+const SANS: Stack = &["sans-serif"];
 const YELLOW: u32 = 0xf0b313;
 const BLACK: u32 = 0x292b2e;
 const CONCRETE: u32 = 0x98948b;
@@ -353,13 +354,13 @@ if !site.service {
 let key = format!("Gyeongwon-crossing-{}", name);
 let board = mat(&key);
 if !b.kit.has(board) {
-b.kit.sign(&key, canvas_map(384., 92., |g, w, h| {
+b.kit.sign(&key, &Arc::new(canvas_map(384., 92., |g, w, h| {
 g.set_fill_style(css("#1f4581"));
 g.fill_rect(0., 0., w, h);
 g.set_stroke_style(css("#eee"));
 g.set_line_width(4.);
 g.stroke_rect(4., 4., w - 8., h - 8.);
-g.set_fill_style(css("white"));
+g.set_fill_style(css("#fff"));
 g.set_text_align(Align::Center);
 g.set_font(Font::new(SANS, 700, 58.));
 g.fill_text(&format!("{}건널목", name), w / 2., 66., Some(w - 24.));
@@ -368,7 +369,7 @@ g.fill_text(&format!("{}건널목", name), w / 2., 66., Some(w - 24.));
 b.own_sign(board);
 part(Mat::BASE, u, v, 4.05, 0.085, 0.33, 1.34, 0x434241, 0.);
 let (d, x) = at(u + 0.048 * s, v);
-b.face(board, d, x, 4.05, 1.32, 0.313, yaw + s * PI / 2.);
+b.face(board, d, x, 4.05, 1.32, 0.313, yaw + s * PI / 2., 0xffffff, 0.);
 }
 }
 if site.service {
