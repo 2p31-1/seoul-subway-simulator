@@ -42,7 +42,7 @@ iconutil -c iconset "$resources/SeoulSubway.icns" -o "$stage/decoded.iconset"
 for size in 16x16 16x16@2x 32x32 32x32@2x 128x128 128x128@2x 256x256 256x256@2x 512x512 512x512@2x; do
     test -s "$stage/decoded.iconset/icon_$size.png"
 done
-codesign --force --sign - --timestamp=none "$app"
+codesign --force --sign - --timestamp=none --entitlements jit.entitlements "$app"
 codesign --verify --deep --strict "$app"
 if [[ ${1:-} == --smoke-test ]]; then
     # Run the signed copy from a fresh cwd. Contents/MacOS executables
