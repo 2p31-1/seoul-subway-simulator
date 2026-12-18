@@ -1,59 +1,54 @@
-//! src/seoul/cover.ts
+//! Land cover of `src/seoul/cover.ts`: 4096 m tiles of 16 m cells from
+//! scripts/seoul/satellite.py.
 use std::collections::HashMap;
-use std::rc::{Rc, Weak};
+use std::sync::Arc;
 
-/// 4096 m tiles of 16 m cells from scripts/seoul/satellite.py, by column
-/// and row (`"i,j"` in the web code).
-pub type Tiles = HashMap<(i32, i32), Rc<Vec<u8>>>;
-/// A shared handle to one set of tiles.
+/// Classes by row and column, 256 × 256.
+pub type CoverTile = Box<[u8; 65536]>;
+/// Tiles by column and row. Cheap to clone: tiles are shared until one of
+/// the copies changes them.
 #[derive(Clone, Debug, Default)]
-pub struct Cover(Rc<Tiles>);
-impl Cover {
-    pub fn new(tiles: Tiles) -> Self {
-        Self(Rc::new(tiles))
-    }
-    pub fn tiles(&self) -> &Tiles {
-        &self.0
-    }
-    pub fn get(&self, k: (i32, i32)) -> Option<&Rc<Vec<u8>>> {
-        self.0.get(&k)
-    }
-    /// `a === b`.
-    pub fn is(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
-    }
-    /// For a `WeakMap<Cover, …>`.
-    pub fn downgrade(&self) -> Weak<Tiles> {
-        Rc::downgrade(&self.0)
-    }
-    pub fn is_weak(&self, other: &Weak<Tiles>) -> bool {
-        other.upgrade().is_some_and(|o| Rc::ptr_eq(&self.0, &o))
-    }
+pub struct Cover {
+    tiles: HashMap<(i32, i32), Arc<CoverTile>>,
 }
 
-/// `"i,j"` to the key of a tile.
+/// `"i,j"`, the tile names of the data files.
 pub fn tile_key(name: &str) -> Option<(i32, i32)> {
     let (i, j) = name.split_once(',')?;
     Some((i.parse().ok()?, j.parse().ok()?))
 }
-pub fn decode_cover(data: &[u8]) -> Result<Cover, String> {
-    let bad = || "Invalid Seoul land cover size".to_string();
-    let n = u32::from_le_bytes(data.get(..4).ok_or_else(bad)?.try_into().unwrap()) as usize;
-    let names: Vec<String> = serde_json::from_slice(data.get(4..4 + n).ok_or_else(bad)?).map_err(|e| e.to_string())?;
-    if 4 + n + 65536 * names.len() != data.len() {
-        return Err(bad());
+impl Cover {
+    pub fn decode(data: &[u8]) -> Result<Self, String> {
+        let bad = || "Invalid Seoul land cover size".to_string();
+        let n = u32::from_le_bytes(data.get(..4).ok_or_else(bad)?.try_into().unwrap()) as usize;
+        let names: Vec<String> = serde_json::from_slice(data.get(4..4 + n).ok_or_else(bad)?).map_err(|e| e.to_string())?;
+        if 4 + n + 65536 * names.len() != data.len() {
+            return Err(bad());
+        }
+        let cells = data[4 + n..].chunks_exact(65536);
+        let tile = |(name, cells): (&String, &[u8])| -> Result<_, String> {
+            let cells: CoverTile = cells.to_vec().into_boxed_slice().try_into().map_err(|_| bad())?;
+            Ok((tile_key(name).ok_or_else(bad)?, Arc::new(cells)))
+        };
+        Ok(Self { tiles: names.iter().zip(cells).map(tile).collect::<Result<_, _>>()? })
     }
-    names
-        .iter()
-        .zip(data[4 + n..].chunks_exact(65536))
-        .map(|(name, tile)| Ok((tile_key(name).ok_or_else(bad)?, Rc::new(tile.to_vec()))))
-        .collect::<Result<Tiles, String>>()
-        .map(Cover::new)
+    pub fn tile(&self, key: (i32, i32)) -> Option<&CoverTile> {
+        self.tiles.get(&key).map(|t| &**t)
+    }
+    /// A tile to change, apart from the other holders of it.
+    pub fn tile_mut(&mut self, key: (i32, i32)) -> Option<&mut CoverTile> {
+        self.tiles.get_mut(&key).map(Arc::make_mut)
+    }
+    pub fn keys(&self) -> impl Iterator<Item = (i32, i32)> {
+        self.tiles.keys().copied()
+    }
+    /// The class at a point, 0 where nothing is mapped.
+    pub fn at(&self, x: f64, z: f64) -> u8 {
+        let (column, row) = ((x / 16.).floor() as i32, (z / 16.).floor() as i32);
+        self.tile((column >> 8, row >> 8)).map_or(0, |t| t[((row & 255) << 8 | column & 255) as usize])
+    }
 }
-
+/// `coverAt(tiles, x, z)`.
 pub fn cover_at(tiles: &Cover, x: f64, z: f64) -> u8 {
-    let (i, j) = ((x / 4096.).floor(), (z / 4096.).floor());
-    tiles.get((i as i32, j as i32)).map_or(0, |tile| {
-        tile[(((z - j * 4096.) / 16.).floor() * 256. + ((x - i * 4096.) / 16.).floor()) as usize]
-    })
+    tiles.at(x, z)
 }
