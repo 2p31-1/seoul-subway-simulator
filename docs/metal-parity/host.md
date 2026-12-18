@@ -1,6 +1,6 @@
 # 장면 호스트
 
-웹 장면 코드(`RailWorld`)를 앱 안의 JavaScriptCore에서 실행해 [장면 묶음](scn-format.md)을 만드는 부분이다. 웹 소스는 고치지 않는다. 묶을 때 `world.ts`의 `new T.WebGLRenderer(`와 `new T.PMREMGenerator(`만 대역으로 바꾸며, 둘 중 하나라도 소스에서 찾지 못하면 빌드가 실패한다.
+웹 장면 코드(`RailWorld`)를 앱 안의 JavaScriptCore에서 실행해 [장면 묶음](scn-format.md)을 만드는 부분이다. 웹 소스는 고치지 않는다. 묶을 때 `world.ts`의 `new T.WebGLRenderer(`와 `new T.PMREMGenerator(`만 대역으로 바꾸며, `network.ts`의 `departure`에는 받은 인자를 남기는 기록만 더한다. 이 가운데 하나라도 소스에서 찾지 못하면 빌드가 실패한다.
 
 ## 구성 (`native/metal/`)
 
@@ -11,9 +11,11 @@
 | `js/host/renderer.js`, `hdr.js` | WebGL 렌더러, PMREM, HDR 로더 대역 |
 | `js/host/pack.js` | 변경 감지와 묶음 직렬화 |
 | `js/host/index.js` | 포즈 배치와 `host.open / frame / take / snapshot / adopt` |
+| `js/host/trip.js` | 노선을 만든 `departure()` 인자의 기록 |
 | `js/host/app.js` | 웹 시작 화면·운행(`js/game`)과 장면을 한 문맥으로 합친 진입점 |
 | `js/host/build.mjs` | rolldown으로 파일 하나로 묶음. `build.rs`가 실행 파일에 넣는다(축소 후 2.8 MB) |
 | `src/host/jsc.rs` | 시스템 JavaScriptCore 연결. 파일 읽기는 `public/` 안으로 제한한다 |
+| `src/host/swap.rs` | 묶음의 `native`에 맞춰 이식 모델을 넣고 뺌 |
 | `src/host/mod.rs` | `Scene`(한 스레드에서 직접 사용)과 `Host`(장면 스레드와 명령·이벤트 통로) |
 | `scripts/scene-dump.mjs` | 포즈를 `.scn` 파일로 저장 |
 | `examples/scene-host.rs` | 창 없이 앱 쪽 결과를 덤프와 비교 |
@@ -23,6 +25,23 @@
 - `render()`(또는 `game.tick()`)마다 `host.take()`를 한 번 부른다. 강 반사와 CCTV는 시간과 거리로 갱신을 거르므로, 여러 프레임을 한 묶음으로 합치면 반사 카메라와 물체 행렬의 시점이 어긋난다.
 - 노선이나 포즈를 새로 열면 첫 묶음이 `full:true`다. 받는 쪽은 이전 레코드를 모두 버린다. 받는 쪽만 다시 시작할 때는 `host.resync()`를 부른다. 역 반사 프로브까지 다시 찍는다. `host.snapshot()`은 시험용이고 프로브 패스가 없다.
 - 묶음의 배열 포인터는 다음 JavaScriptCore 호출까지만 유효하다. `Engine::eval_bytes`는 복사해 돌려준다.
+
+## 이식한 코드로 바꾸기
+
+웹 장면의 한 부분을 [이식한 Rust 코드](rust-port.md)가 대신 그리게 하는 장치다. 웹 코드는 계속 돌지만 그 물체는 본 화면, 그림자, 강 반사, CCTV, 프로브의 모든 목록에서 빠진다. 이식이 끝난 부분을 나머지 웹 장면 안에서 확인하는 데 쓴다.
+
+- `host.replace(['track'])` 뒤에 `host.resync()`를 부른다. 이름은 `track`(60 m 선로 칸), `stations`, `train`(편성과 바닥 그림자)이다. 빈 배열이면 원래대로 돌아간다.
+- 그때부터 묶음의 JSON에 `native`가 실린다. 바꾸지 않을 때는 `null`이다.
+
+```
+{modules:['track'], track:[칸 번호...], stations:[역 번호...], trip:{key, index, dir, vehicle, booking:{day, run, at}|null}|null}
+```
+
+- 칸 `i`는 `i*60` m에서 시작한다. `stations`에는 만들기가 끝난 역만 있다.
+- `trip`은 웹이 `departure()`에 넘긴 인자이고 노선이 바뀐 묶음과 전체 묶음에만 있다. `booking.run`은 그날 시각표 파일을 `readRuns`로 읽은 배열의 번호다. 노선과 선로 값 자체는 싣지 않는다. Rust가 같은 자료로 만든다.
+- `src/host/swap.rs`의 `Swap`이 이 목록에 맞춰 작업 스레드에서 `Model`을 만들고 `SceneSink::insert`와 `remove`를 부른다. 앞뒤로 두 칸씩 미리 만든다. 넣는 순서는 목록 순서와 같다(투명한 면의 정렬 동률을 정한다). 만들다 실패한 칸은 비워 두고 `errors`에 적는다.
+
+만드는 함수는 밖에서 받으며, 아직 앱에 연결된 이식 모듈은 없다. 칸 안에서 매 프레임 바뀌는 것(신호등, 건널목)을 이식 코드로 움직이는 길도 아직 없다.
 
 ## JIT
 
