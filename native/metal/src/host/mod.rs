@@ -12,6 +12,10 @@ use std::time::Duration;
 
 static BUNDLE: &str = include_str!(concat!(env!("OUT_DIR"), "/scene-host.js"));
 
+/// The web start page, the game and the scene in one script. Drive it with
+/// `game.tick(now, wall)` and collect changes with `host.take()`.
+pub static APP: &str = include_str!(concat!(env!("OUT_DIR"), "/scene-app.js"));
+
 /// Loaded scene, still bound to the thread it was created on.
 pub struct Scene {
     engine: Engine,
@@ -27,7 +31,7 @@ impl Scene {
     pub fn load_with(public: &Path, extend: impl FnOnce(&Engine)) -> Result<Self, String> {
         let engine = Engine::new(public);
         extend(&engine);
-        let jit = engine.has_jit();
+        let jit = Engine::has_jit();
         if !jit {
             eprintln!(
                 "경고: JavaScriptCore JIT가 꺼져 있어 장면 준비가 10배 이상 느립니다. \
@@ -68,11 +72,13 @@ impl Scene {
     /// Render until every queued station part and image has arrived.
     pub fn settle(&self) -> Result<(), String> {
         let mut quiet = 0;
-        for _ in 0..400 {
+        for i in 1..=400 {
             self.tick()?;
-            self.engine.run("host.render()", "host")?;
+            // Monitors and boards skip updates by the clock.
+            let render = format!("host.render(performance.now()+{})", i * 250);
+            self.engine.run(&render, "host")?;
             quiet = if self.engine.eval_text("host.pending()")? == "true" { 0 } else { quiet + 1 };
-            if quiet == 4 {
+            if quiet == 5 {
                 break;
             }
         }
@@ -91,6 +97,11 @@ impl Scene {
 
     pub fn take(&self) -> Result<Vec<u8>, String> {
         self.engine.eval_bytes("host.take()")
+    }
+
+    /// Full packet for a receiver which starts over. Later packets build on it.
+    pub fn resync(&self) -> Result<Vec<u8>, String> {
+        self.engine.eval_bytes("host.resync()")
     }
 
     /// Mesh count, instance count and checksum as JSON.

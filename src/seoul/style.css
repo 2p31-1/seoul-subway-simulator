@@ -1,5 +1,5 @@
 :root{font-family:"Inter Variable","Apple SD Gothic Neo","Malgun Gothic",sans-serif;--top:72px;--s-bg:#111a26;--s-edge:#2b3543;--s-muted:#a2b0c2}
-#seoul{height:100%;background:var(--s-bg);letter-spacing:-.025em}
+#seoul{height:100%;padding-top:env(safe-area-inset-top);background:var(--s-bg);letter-spacing:-.025em}
 .s-top,.s-title,.s-actions,.s-actions button,#find,#resume,.s-spec,.s-lines,.s-name,#s-summary{display:flex;align-items:center}
 .s-top{padding:0 24px;height:var(--top);gap:7px;border-bottom:1px solid var(--s-edge);background:#0c131e}
 .s-title{gap:12px;font-size:18px;font-weight:800;margin-right:auto}

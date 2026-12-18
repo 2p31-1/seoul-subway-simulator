@@ -333,7 +333,8 @@ final class LineDot: UIControl {
         layer.addSublayer(ring)
         layer.addSublayer(fill)
         label.text = String(line.code.dropFirst())
-        label.font = .systemFont(ofSize: 15, weight: .heavy)
+        label.font = Self.digits(15)
+        label.adjustsFontForContentSizeCategory = true
         label.textColor = .white
         label.textAlignment = .center
         addSubview(label)
@@ -357,7 +358,13 @@ final class LineDot: UIControl {
         let o = d / 2 + 4
         ring.path = UIBezierPath(ovalIn: CGRect(x: c.x - o, y: c.y - o, width: o * 2, height: o * 2)).cgPath
         label.frame = bounds
-        label.font = .systemFont(ofSize: max(13, d * 0.42), weight: .heavy)
+        label.font = Self.digits(max(13, d * 0.42))
+    }
+
+    /// Large-title metrics grow the least (about 1.8 times at the largest
+    /// setting), so a single digit still fits the disc without a size cap.
+    private static func digits(_ size: CGFloat) -> UIFont {
+        UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: .systemFont(ofSize: size, weight: .heavy))
     }
 }
 

@@ -14,6 +14,8 @@ struct State {
     line: Paint,
     stroke: Stroke,
     font: Spec,
+    /// Letter spacing inherited from the page, in pixels.
+    spacing: f64,
     align: u8,
     baseline: u8,
     alpha: f64,
@@ -72,10 +74,11 @@ fn clean(text: &str) -> String {
 }
 
 /// width, actual left, right, ascent, descent, font ascent, descent
-pub fn measure(font: &str, text: &str, align: u8, baseline: u8) -> Option<[f64; 7]> {
+pub fn measure(font: &str, text: &str, align: u8, baseline: u8, spacing: f64) -> Option<[f64; 7]> {
     let spec = parse_font(font)?;
     let shape = font::shape(&spec, &clean(text));
-    let width = f64::from(shape.width());
+    let gaps = (shape.pen.len() - 1) as f64 * spacing;
+    let width = f64::from(shape.width()) + gaps;
     let dx = width * [0., 0.5, 1.][usize::from(align.min(2))];
     let dy = shift(&spec, baseline);
     let ink = shape
@@ -95,7 +98,7 @@ pub fn measure(font: &str, text: &str, align: u8, baseline: u8) -> Option<[f64; 
     Some([
         width,
         dx - ink[0],
-        ink[2] - dx,
+        ink[2] - dx + (gaps - spacing).min(gaps.max(0.)),
         -ink[1] - dy,
         ink[3] + dy,
         f64::from(face.ascent) - dy,
@@ -133,6 +136,7 @@ impl Context {
                 line: Paint::Solid(Color::BLACK),
                 stroke: Stroke::default(),
                 font: parse_font("10px sans-serif").unwrap(),
+                spacing: 0.,
                 align: 0,
                 baseline: 0,
                 alpha: 1.,
@@ -180,7 +184,8 @@ impl Context {
             return;
         }
         let shape = font::shape(&self.state.font, &clean(text));
-        let width = f64::from(shape.width());
+        let spacing = self.state.spacing;
+        let width = f64::from(shape.width()) + spacing * (shape.pen.len() - 1) as f64;
         let k = if limit.is_finite() && width > limit {
             limit / width
         } else {
@@ -195,13 +200,13 @@ impl Context {
             (tx, ty) = (0., 0.);
         }
         if outlined {
-            let path = outline(&shape, tx, ty);
+            let path = outline(&shape, tx, ty, spacing);
             let paint = self.state.line.clone();
             let stroke = self.state.stroke.clone();
             self.surface.stroke(&path, &paint, &stroke);
         } else {
             let paint = self.state.fill.clone();
-            self.surface.text(&shape, tx, ty, &paint);
+            self.surface.text(&shape, tx, ty, spacing, &paint);
         }
         self.surface.set_matrix(m);
     }
@@ -378,8 +383,9 @@ impl Context {
             34 => {
                 if let Some(f) = parse_font(text(0)) {
                     self.state.font = f;
+                    self.state.spacing = a[1];
                 }
-                1
+                2
             }
             35 => {
                 self.state.align = a[0] as u8;
@@ -411,7 +417,12 @@ impl Context {
                 *self = Self::new(a[0] as usize, a[1] as usize);
                 2
             }
-            _ => panic!("unknown canvas command {op}"),
+            _ => {
+                // Script and program disagree. Nothing after this is safe to
+                // read, and a panic cannot cross the script engine.
+                eprintln!("캔버스 명령 {op}을 알 수 없어 나머지 그리기를 건너뜁니다.");
+                a.len()
+            }
         }
     }
 

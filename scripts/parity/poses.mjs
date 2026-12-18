@@ -13,7 +13,7 @@ const root=new URL('../../',import.meta.url)
 
 /** Fill the defaults and find the web departure station. The web trip
  * begins at a platform, so a negative offset needs an earlier station. */
-export async function loadPoses(file=new URL('poses.json',import.meta.url)){
+export async function loadPoses(file=process.env.PARITY_POSES||new URL('poses.json',import.meta.url)){
   const {defaults,poses}=JSON.parse(await readFile(file,'utf8'))
   const net=seoulNetwork(JSON.parse(await readFile(new URL('public/data/seoul.json',root),'utf8')))
   const ids=new Set()

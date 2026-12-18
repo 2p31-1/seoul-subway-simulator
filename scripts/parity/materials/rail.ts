@@ -5,6 +5,7 @@ import {Course} from '../../../src/course.ts'
 import {departure} from '../../../src/seoul/network.ts'
 import {Batch} from '../../../src/scene/geometry.ts'
 import {bufferSite} from '../../../src/scene/buffer-stop.ts'
+import {span,supportAt} from '../../../src/scene/catenary.ts'
 import {trackSection} from '../../../src/scene/way.ts'
 import type {Surfaces} from '../../../src/scene/materials.ts'
 import {WeatherEffects} from '../../../src/scene/weather.ts'
@@ -35,6 +36,21 @@ function section(id:string,route:string,station:string,offset:number|((c:Course)
     return root
   }}
 }
+/** The same at its true map coordinates, tens of kilometres from the origin.
+ * Rounding in the light matrices only shows up there. */
+function inPlace(...args:Parameters<typeof section>):Case{
+  const c=section(...args),local=c.shots.map(s=>({...s})),build=c.build
+  return {...c,async build(kit){
+    const root=await build(kit),track=root.children[0]
+    const turn=root.rotation.y
+    root.rotation.y=0
+    const shift=track.position.clone().negate()
+    track.position.set(0,0,0);root.updateMatrixWorld(true)
+    const place=(v:Point)=>new T.Vector3(...v).applyAxisAngle(new T.Vector3(0,1,0),-turn).add(shift).toArray() as Point
+    local.forEach((s,i)=>Object.assign(c.shots[i],{eye:place(s.eye),at:place(s.at)}))
+    return root
+  }}
+}
 const cab:Shot={id:'cab',eye:[0,2.4,4],at:[.4,.2,-18],fov:58}
 const close:Shot={id:'close',eye:[1.6,1.1,2.2],at:[.2,-.15,-.6],fov:42}
 const low:Shot={id:'low',eye:[-2.1,.5,3],at:[.6,-.1,-5],fov:50}
@@ -57,6 +73,11 @@ function piece(id:string,build:(b:Batch)=>void,shots:Shot[],light:Light[]=['day'
 function portal(c:Course){
   const near=c.stations.find(s=>s.stop.name==='자양')!.d
   return c.track.zones.find(([d,under])=>under===1&&d>near)![0]-40
+}
+/** A mast with its number plate, on the single track north of Yeoncheon. */
+function mast(c:Course){
+  const st=c.stations.find(s=>s.stop.name==='연천')!
+  return supportAt(Math.round((st.d+2880)/span))
 }
 const eye:Point=[4.2,2.6,5.4]
 export const cases:Case[]=[
@@ -83,6 +104,10 @@ export const cases:Case[]=[
   section('buffer','Kd','인천',c=>bufferSite(c)!.face-20,[cab,{id:'end',eye:[-1.5,2,-11],at:[0,.8,-20],fov:50}],['tunnel']),
   section('portal','K7','청담',portal,[cab],['day'],90),
   section('turnout','K2','성수',400,[cab,low],['day'],90),
+  section('mast','K1','연천',mast,[{id:'foot',eye:[-.9,.6,4.5],at:[-1.84,-.2,0],fov:30},
+    {id:'plate',eye:[-1.5,2.5,2.4],at:[-1.84,2.2,0],fov:26},{id:'track',eye:[0,2.4,21.8],at:[-1.84,.6,0],fov:22}],['day','night']),
+  inPlace('mast-in-place','K1','연천',mast,[{id:'foot',eye:[-.9,.6,4.5],at:[-1.84,-.2,0],fov:30},
+    {id:'track',eye:[0,2.4,21.8],at:[-1.84,.6,0],fov:22}],['night']),
   // Last: the weather patch stays on the shared track materials.
   {...section('rain','K3','옥수',-200,[cab,close],['day']),prepare:weather(1,0)},
   {...section('snow','K3','옥수',-200,[cab,close],['day']),prepare:weather(0,1)}
