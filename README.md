@@ -30,12 +30,14 @@
 | ![운전대 계기와 CCTV 너머로 주황색 동호대교 트러스가 보이는 운전실](docs/images/seoul/metal/live-cab.jpg) | ![동호대교 진입로를 달리는 오금행 3호선 전동차](docs/images/seoul/metal/live-train.jpg) |
 | 3호선 객실 | 7호선 청담대교 · 20:30 |
 | ![승객이 앉고 서 있는 3호선 객실](docs/images/seoul/metal/live-saloon.jpg) | ![청담대교 하층을 달리는 야간 운전실](docs/images/seoul/metal/live-night.jpg) |
+| 1호선 한강철교 · 드론과 조작판 | 2호선 한양대역 · 드론 |
+| ![조작판을 띄운 채 강 위에서 내려다본 한강철교의 1호선 전동차](docs/images/seoul/metal/live-drone.jpg) | ![한양대역 지붕과 왕십리로의 차량, 보도블록](docs/images/seoul/metal/live-hanyang.jpg) |
 
 ![노선도와 계통 카드가 있는 시작 화면](docs/images/seoul/metal/live-select.jpg)
 
-같은 위치와 카메라에서 왼쪽은 웹판(WebGL), 오른쪽은 Metal 앱입니다. 위는 1호선 한강철교, 아래는 2호선 객실입니다. 비교 방법과 남은 차이는 [일치 작업 현황](docs/metal-parity/status.md)에 있습니다.
+같은 위치와 카메라에서 왼쪽은 웹판(WebGL), 오른쪽은 Metal 앱입니다. 위에서부터 1호선 한강철교, 7호선 외부 시점과 조작판, 시작 화면입니다. 비교 방법과 남은 차이는 [일치 작업 현황](docs/metal-parity/status.md)에 있습니다.
 
-![한강철교와 2호선 객실을 웹판과 Metal판으로 나란히 비교한 화면](docs/images/seoul/metal/web-compare.jpg)
+![한강철교, 외부 시점의 조작판, 시작 화면을 웹판과 Metal판으로 나란히 비교한 화면](docs/images/seoul/metal/web-compare.jpg)
 
 ## 시작하기
 

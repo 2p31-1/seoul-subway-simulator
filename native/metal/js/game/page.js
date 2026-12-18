@@ -99,6 +99,16 @@ if(scene){
   doc.createElementNS=(_,name)=>doc.createElement(name)
 }
 define('document',doc)
+// The window follows this after each step, see Update::fullscreen.
+export function setFullscreen(on){
+  if(!!doc.fullscreenElement===on)return
+  doc.fullscreenElement=on?doc.documentElement:null
+  doc.emit(new Event('fullscreenchange'))
+}
+doc.fullscreenElement=null
+doc.fullscreenEnabled=true
+Element.prototype.requestFullscreen=async()=>setFullscreen(true)
+doc.exitFullscreen=async()=>setFullscreen(false)
 define('HTMLElement',Element)
 define('HTMLCanvasElement',Element)
 // Canvases inside the page (map, timetable) draw on a canvas of the scene
