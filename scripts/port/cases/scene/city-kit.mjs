@@ -19,8 +19,6 @@ export function ops(texture){
   reader(d=>(seen=d,new Uint8Array(4)))(texture.image,0,0,1,1)
   return JSON.stringify(JSON.parse(seen)[0].ops)
 }
-/** 장면에 더한 메시의 이름을 재질 이름으로도 쓴다. */
 export function finished(b){
-  for(const o of b.group.children)o.material.name||=o.name
   return {draws:b.group,materials:[...new Set(b.group.children.map(o=>o.material))]}
 }
