@@ -125,7 +125,7 @@ impl Film {
 
     pub fn develop(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64) {
         let (w, h) = (self.size[0] as f64, self.size[1] as f64);
-        let mut run = |gpu: &mut Gpu,
+        let run = |gpu: &mut Gpu,
                        encoder: &mut g::CommandEncoder,
                        name: &str,
                        values: &[(&str, &[f64])],

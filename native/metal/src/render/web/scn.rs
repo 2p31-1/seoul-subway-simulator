@@ -121,6 +121,11 @@ pub struct Image {
     pub height: u32,
     pub path: Option<String>,
     pub pixels: Option<Array>,
+    /// 캔버스의 그리기 명령. 화소가 없으면 이것을 이어 그린다.
+    #[serde(default)]
+    pub ops: Vec<Value>,
+    #[serde(default)]
+    pub reset: bool,
     pub format: Option<String>,
     #[serde(rename = "type")]
     pub scalar: Option<String>,

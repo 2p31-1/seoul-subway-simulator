@@ -1,5 +1,6 @@
 //! 웹 장면 묶음을 그리는 렌더러. 형상과 배치는 웹 코드가 만들고, 여기서는
 //! three.js의 WebGL 렌더러와 같은 규칙으로 그린다.
+mod canvas;
 mod environment;
 mod film;
 pub mod glsl;
@@ -11,20 +12,27 @@ pub mod texture;
 
 use std::{path::Path, time::Instant};
 
-fn open() -> Result<scene::Renderer, String> {
+/// 재질 사진과 자료가 든 웹의 `public` 폴더.
+fn public() -> Result<std::path::PathBuf, String> {
     let data = crate::data_path("");
-    let public = data
-        .ancestors()
-        .find(|d| d.join("materials").is_dir())
-        .ok_or("public/materials 폴더를 찾을 수 없습니다.")?;
-    scene::Renderer::headless(public.to_path_buf())
+    let found = data.ancestors().find(|d| d.join("materials").is_dir());
+    Ok(found.ok_or("public/materials 폴더를 찾을 수 없습니다.")?.to_path_buf())
+}
+
+fn open() -> Result<scene::Renderer, String> {
+    scene::Renderer::headless(public()?)
 }
 
 /// 웹 장면 묶음 전용 옵션이면 실행하고 결과를 돌려준다.
 ///
 /// `--scene a.scn [--capture a.png] [--scene b.scn --capture b.png ...] [--frames N] [--size WxH]`
 /// `--scene-targets 폴더 a.scn ...`
+///
+/// `.scn` 대신 포즈 JSON을 주면 앱 안의 JavaScriptCore가 만든 장면을 그린다.
 pub fn command(args: &[String]) -> Option<Result<(), String>> {
+    // 비교 도구는 다른 캡처와 같이 --headless --mute를 앞에 붙인다. 여기서는 늘 그렇다.
+    let flags = args.iter().take_while(|a| matches!(a.as_str(), "--headless" | "--mute"));
+    let args = &args[flags.count()..];
     match args.first().map(String::as_str) {
         Some("--scene") => Some(scenes(args)),
         Some("--scene-targets") => Some(match args.get(1) {
@@ -84,7 +92,20 @@ fn targets(folder: &Path, files: &[String]) -> Result<(), String> {
 
 /// `.scn` 파일 하나를 화면 밖에서 그려 PNG로 저장한다.
 fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, size: [u32; 2], frames: u64) -> Result<(), String> {
-    let data = std::fs::read(scene).map_err(|e| format!("{}: {e}", scene.display()))?;
+    let mut data = std::fs::read(scene).map_err(|e| format!("{}: {e}", scene.display()))?;
+    #[cfg(target_os = "macos")]
+    let mut host = None;
+    #[cfg(target_os = "macos")]
+    if scene.extension().is_some_and(|e| e == "json") {
+        let start = Instant::now();
+        let pose = String::from_utf8(data).map_err(|e| e.to_string())?;
+        let world = crate::host::Scene::load(&public()?)?;
+        world.open(&pose, |_| ())?;
+        world.settle()?;
+        data = world.take()?;
+        println!("장면 만들기 {:.0} ms", start.elapsed().as_secs_f64() * 1000.);
+        host = Some(world);
+    }
     let start = Instant::now();
     renderer.apply(&data)?;
     println!("장면 올리기 {:.0} ms", start.elapsed().as_secs_f64() * 1000.);
@@ -99,16 +120,34 @@ fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, 
         renderer.gpu.shaders.len()
     );
     if frames > 1 {
+        let (mut built, mut applied): (Vec<f64>, Vec<f64>) = (vec![], vec![]);
         let mut cpu = vec![];
         let mut total = vec![];
         for _ in 1..frames {
+            #[cfg(target_os = "macos")]
+            if let Some(host) = &host {
+                let start = Instant::now();
+                let change = host.frame(1. / 60.)?;
+                built.push(start.elapsed().as_secs_f64() * 1000.);
+                let start = Instant::now();
+                renderer.apply(&change)?;
+                applied.push(start.elapsed().as_secs_f64() * 1000.);
+            }
             let start = Instant::now();
             renderer.render(size);
             cpu.push(start.elapsed().as_secs_f64() * 1000.);
             renderer.wait();
             total.push(start.elapsed().as_secs_f64() * 1000.);
         }
-        for (name, list) in [("CPU 기록", &mut cpu), ("GPU 완료까지", &mut total)] {
+        for (name, list) in [
+            ("장면 갱신", &mut built),
+            ("변경 올리기", &mut applied),
+            ("CPU 기록", &mut cpu),
+            ("GPU 완료까지", &mut total),
+        ] {
+            if list.is_empty() {
+                continue;
+            }
             list.sort_by(f64::total_cmp);
             println!(
                 "{name} 중앙값 {:.2} ms  95% {:.2} ms",

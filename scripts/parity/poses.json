@@ -14,7 +14,6 @@
 {"id":"cab-ke-arex","route":"Ke","station":"청라국제도시","offset":4200,"speed":100,"notch":4,"tags":["cab","day","bridge"],"note":"공항철도 운전대, 영종대교"},
 {"id":"cab-left-k3","route":"K3","station":"옥수","yaw":-70,"tags":["cab","day"],"note":"운전실 왼쪽"},
 {"id":"cab-desk-k3","route":"K3","station":"옥수","yaw":12,"pitch":-24,"fov":45,"tags":["cab","day"],"note":"운전대 계기 확대"},
-
 {"id":"front-oksu","route":"K3","station":"옥수","view":"front","tags":["front","day","station","bridge","core"]},
 {"id":"front-dongho-rain","route":"K3","station":"옥수","offset":350,"view":"front","weather":"rain","tags":["front","day","bridge","weather","rain"]},
 {"id":"front-hangang","route":"K1","station":"용산","offset":1400,"view":"front","tags":["front","day","bridge","yongsan","core"],"note":"한강철교"},
@@ -41,7 +40,6 @@
 {"id":"front-gaehwa","route":"K9","station":"개화","offset":310,"view":"front","tags":["front","day","gaehwa"],"note":"차량기지 인상선"},
 {"id":"front-dusk-ichon","route":"Kc","station":"이촌","offset":711,"view":"front","time":"17:10","tags":["front","dusk","urban"],"note":"해질녘 강변"},
 {"id":"front-fog-ichon","route":"Kc","station":"이촌","offset":711,"view":"front","weather":"fog","tags":["front","day","weather"]},
-
 {"id":"ext-k3-oksu","route":"K3","station":"옥수","view":"exterior","tags":["exterior","day","station","train","core"]},
 {"id":"ext-k1-noryangjin","route":"K1","station":"노량진","offset":400,"view":"exterior","speed":60,"tags":["exterior","day","yongsan","train"]},
 {"id":"ext-k2-ttukseom","route":"K2","station":"뚝섬","view":"exterior","tags":["exterior","day","station","train"]},
@@ -53,7 +51,6 @@
 {"id":"ext-ke-cheongna","route":"Ke","station":"청라국제도시","offset":2600,"view":"exterior","speed":100,"tags":["exterior","day","train"]},
 {"id":"ext-kg-tunnel","route":"Kg","station":"판교","offset":500,"view":"exterior","speed":60,"tags":["exterior","tunnel","train"],"note":"신분당선"},
 {"id":"ext-kl-ui","route":"Kl","station":"북한산우이","view":"exterior","tags":["exterior","tunnel","station","train"],"note":"경전철"},
-
 {"id":"drone-oksu","route":"K3","station":"옥수","view":"drone","tags":["drone","day","urban","bridge","core"]},
 {"id":"drone-hangang","route":"K1","station":"용산","offset":1400,"view":"drone","tags":["drone","day","bridge","yongsan","core"],"note":"한강철교 전경"},
 {"id":"drone-yongsan","route":"K1","station":"용산","view":"drone","tags":["drone","day","yongsan","station","urban"],"note":"아이파크몰"},
@@ -67,7 +64,6 @@
 {"id":"drone-jeongok","route":"K1","station":"전곡","dir":-1,"offset":2000,"view":"drone","tags":["drone","day","rural"]},
 {"id":"drone-seongsu-snow","route":"K2","station":"성수","view":"drone","weather":"snow","tags":["drone","day","urban","weather","snow"]},
 {"id":"drone-tunnel-k5","route":"K5","station":"여의도","offset":300,"view":"drone","tags":["drone","tunnel"]},
-
 {"id":"free-yongsan","route":"K1","station":"용산","view":"free","tags":["free","day","yongsan","station"]},
 {"id":"free-oksu-platform","route":"K3","station":"옥수","view":"free","spot":[-40,-3.6,2.75],"yaw":12,"tags":["free","day","station"],"note":"승강장 눈높이"},
 {"id":"free-gangnam-platform","route":"K2","station":"강남","view":"free","spot":[-40,-3.6,2.75],"yaw":12,"tags":["free","tunnel","station"],"note":"지하 승강장 눈높이"},
@@ -77,7 +73,6 @@
 {"id":"saloon-k2-tunnel","route":"K2","station":"강남","view":"passenger","yaw":180,"doors":true,"tags":["passenger","tunnel","interior"],"note":"문 열림"},
 {"id":"saloon-k9","route":"K9","station":"가양","view":"passenger","tags":["passenger","tunnel","interior"]},
 {"id":"window-hangang","route":"K1","station":"용산","offset":1400,"view":"window","tags":["window","day","bridge","interior"],"note":"창가"},
-
 {"id":"hud-cab-stop","route":"K3","station":"옥수","hud":true,"tags":["hud","day","core"]},
 {"id":"hud-cab-run","route":"K9X","station":"가양","offset":900,"speed":68,"notch":4,"hud":true,"tags":["hud","tunnel"],"note":"급행 통과 안내"},
 {"id":"hud-ext-brake","route":"K7","station":"자양","offset":-300,"view":"exterior","speed":60,"notch":-4,"hud":true,"tags":["hud","day"]},
@@ -92,7 +87,6 @@
 {"id":"menu-pause","route":"K3","station":"옥수","offset":417,"hud":true,"screen":"pause","tags":["menu"]},
 {"id":"menu-stops","route":"K3","station":"옥수","offset":417,"hud":true,"screen":"stops","tags":["menu"],"note":"정차역 목록"},
 {"id":"menu-chart","route":"K3","station":"옥수","offset":417,"hud":true,"screen":"chart","tags":["menu"],"note":"주행 중 지도"},
-
 {"id":"front-dangsan","route":"K2","station":"당산","offset":625,"view":"front","tags":["front","day","bridge"],"note":"당산철교"},
 {"id":"front-jamsil","route":"K2","station":"강변","offset":700,"view":"front","tags":["front","day","bridge"],"note":"잠실철교"},
 {"id":"front-dongjak-night","route":"K4","station":"동작","dir":-1,"offset":848,"view":"front","time":"22:00","tags":["front","night","bridge"],"note":"동작대교"},
@@ -111,7 +105,6 @@
 {"id":"world-gapyeong","route":"Kf","station":"가평","offset":1592,"view":"free","world":[48460,94,-28337,48422,73,-28445],"fov":48,"tags":["world","day","bridge","rural"],"note":"북한강 아치교"},
 {"id":"world-konkuk-platform","route":"K2","station":"건대입구","view":"free","world":[8014,27.45,2825,8063,27,2842],"fov":49,"tags":["world","day","station"],"note":"건대입구 승강장"},
 {"id":"world-hanyang-platform","route":"K2","station":"한양대","dir":-1,"view":"free","world":[5800.98,25.19,1073,5811.93,20.26,1113],"fov":49,"tags":["world","day","station","campus"],"note":"한양대 승강장"},
-
 {"id":"tail-k3-oksu","route":"K3","station":"옥수","offset":900,"view":"free","spot":[-112,1.5,2.2],"yaw":-8,"fov":40,"tags":["free","day","train","tail"],"note":"후미 전면과 후미등"},
 {"id":"tail-k2-seongsu","route":"K2","station":"뚝섬","offset":400,"view":"free","spot":[-112,1.5,2.2],"yaw":-8,"fov":40,"tags":["free","day","train","tail"],"note":"후미 전면과 후미등"},
 {"id":"tail-kc-oksu-night","route":"Kc","station":"옥수","offset":600,"view":"free","time":"22:00","spot":[-92,1.5,2.2],"yaw":-8,"fov":40,"tags":["free","night","train","tail"],"note":"야간 후미등"},
@@ -119,7 +112,6 @@
 {"id":"cab-kn-saetgang","route":"Kn","station":"샛강","offset":60,"tags":["cab","tunnel","train","driverless"],"note":"무인 계통. 운전대 없음"},
 {"id":"cab-lever-p5","route":"K3","station":"옥수","offset":300,"notch":5,"speed":40,"yaw":0,"pitch":-38,"fov":45,"tags":["cab","day","train","lever"],"note":"역행 5단 레버"},
 {"id":"cab-lever-b7","route":"K3","station":"옥수","offset":300,"notch":-7,"speed":40,"yaw":0,"pitch":-38,"fov":45,"tags":["cab","day","train","lever"],"note":"제동 7단 레버"},
-
 {"id":"city-ttukseom-walk","route":"K2","station":"뚝섬","offset":380,"view":"drone","time":"14:00","elapsed":70,"tags":["city","drone","day","road"],"note":"아차산로 차선, 보행 신호와 횡단 보행자, 정지 대기열"},
 {"id":"city-ttukseom-stop","route":"K2","station":"뚝섬","offset":-110,"view":"free","time":"17:30","spot":[0,9,-8.5],"fov":60,"tags":["city","free","dusk","road"],"note":"정류장과 노선 행선판, 퇴근 시간 보행자"},
 {"id":"city-hanyang-signal-a","route":"K2","station":"한양대","offset":222,"view":"drone","time":"14:00","elapsed":10,"tags":["city","drone","day","road"],"note":"신호 축 0 녹색"},
@@ -161,26 +153,26 @@
 {"id":"cab-ko-seoul","route":"Ko","station":"서울역","offset":-40,"tags":["cab","tunnel","station","platform"],"note":"GTX-A 안전문과 문 수"},
 {"id":"front-kl-ui-doors","route":"Kl","station":"북한산우이","dir":-1,"offset":-25,"view":"front","tags":["front","tunnel","station","platform"],"note":"경전철 승강장"},
 {"id":"free-k1-terminal-riders","route":"K1","station":"인천","view":"free","doors":true,"time":"08:00","spot":[-20,4.4,2.75],"yaw":10,"tags":["free","day","station","platform"],"note":"두단식 승강장과 열린 문"},
-    {"id":"front-kj-balgok","route":"Kj","station":"발곡","offset":200,"view":"front","tags":["front","day","rail"],"note":"고무차륜 안내궤도와 고가"},
-    {"id":"front-kn-seowon","route":"Kn","station":"서원","offset":-200,"view":"front","tags":["front","tunnel","rail"],"note":"측방 안내궤도 터널"},
-    {"id":"front-kk-dunjeon","route":"Kk","station":"둔전","offset":300,"view":"front","tags":["front","day","rail"],"note":"리니어모터 반응판"},
-    {"id":"front-kp-maglev","route":"Kp","station":"장기주차장","offset":300,"view":"front","tags":["front","day","rail"],"note":"자기부상 거더"},
-    {"id":"front-oryu","route":"K1","station":"오류동","offset":50,"view":"front","tags":["front","day","rail"],"note":"오류동 측선과 방음벽"},
-    {"id":"front-dongam","route":"K1","station":"동암","offset":-400,"view":"front","tags":["front","day","rail"],"note":"4선 병행과 문형 전차선주"},
-    {"id":"front-jeongok-morning","route":"K1","station":"전곡","offset":-1500,"view":"front","time":"09:00","tags":["front","day","rail","rural"],"note":"단선과 단독주, 선로변 관목"},
-    {"id":"front-cast-wall","route":"K1","station":"연천","offset":1393,"view":"front","tags":["front","day","rail"],"note":"콘크리트 방음벽"},
-    {"id":"front-galmae-wall","route":"Kf","station":"갈매","offset":588,"view":"front","tags":["front","day","rail"],"note":"타공 방음벽"},
-    {"id":"front-portal-namwirye","route":"K8","station":"남위례","offset":463,"view":"front","tags":["front","day","portal","rail"],"note":"도시철도 갱구와 절개 옹벽"},
-    {"id":"front-saetgang","route":"K9","station":"샛강","offset":395,"view":"front","tags":["front","tunnel","rail"],"note":"상자에서 아치로 바뀌는 칼라"},
-    {"id":"front-buffer-incheon","route":"Kd","station":"인천","view":"front","tags":["front","tunnel","rail"],"note":"지하 종점 차막이와 끝벽"},
-    {"id":"front-k4-seonbawi","route":"K4","station":"선바위","offset":-990,"view":"front","tags":["front","tunnel","rail"],"note":"좌우 통행 전환 단선 터널"},
-    {"id":"front-signal-night","route":"K1","station":"연천","offset":2760,"view":"front","time":"22:00","tags":["front","night","rail"],"note":"야간 신호 현시"},
-    {"id":"drone-dongho-truss","route":"K3","station":"옥수","offset":600,"view":"drone","tags":["drone","day","bridge","rail"],"note":"동호대교 트러스와 교면 도로"},
-    {"id":"drone-portal-maseok","route":"Kf","station":"마석","offset":522,"view":"drone","tags":["drone","day","portal","rail","rural"],"note":"산악 갱구와 절토 비탈"},
-    {"id":"drone-noryangjin-yard","route":"K1","station":"노량진","offset":-700,"view":"drone","tags":["drone","day","rail","yongsan"],"note":"한강철교 남단과 측선, 야적장"},
-    {"id":"drone-seongsu-east","route":"K2","station":"성수","offset":400,"view":"drone","tags":["drone","day","rail"],"note":"성수 동쪽 유치선과 건넘선"},
-    {"id":"drone-yeongjong","route":"Ke","station":"영종","offset":-3000,"view":"drone","tags":["drone","day","bridge","rail"],"note":"영종대교 하부 선로"},
-    {"id":"front-ballast-rain","route":"K3","station":"옥수","offset":-200,"view":"front","weather":"rain","tags":["front","day","rail","weather","rain"],"note":"젖은 자갈과 침목"},
-    {"id":"front-ballast-snow","route":"K1","station":"연천","offset":1393,"view":"front","weather":"snow","tags":["front","day","rail","weather","snow"],"note":"눈 덮인 노반"}
-  ]
+{"id":"front-kj-balgok","route":"Kj","station":"발곡","offset":200,"view":"front","tags":["front","day","rail"],"note":"고무차륜 안내궤도와 고가"},
+{"id":"front-kn-seowon","route":"Kn","station":"서원","offset":-200,"view":"front","tags":["front","tunnel","rail"],"note":"측방 안내궤도 터널"},
+{"id":"front-kk-dunjeon","route":"Kk","station":"둔전","offset":300,"view":"front","tags":["front","day","rail"],"note":"리니어모터 반응판"},
+{"id":"front-kp-maglev","route":"Kp","station":"장기주차장","offset":300,"view":"front","tags":["front","day","rail"],"note":"자기부상 거더"},
+{"id":"front-oryu","route":"K1","station":"오류동","offset":50,"view":"front","tags":["front","day","rail"],"note":"오류동 측선과 방음벽"},
+{"id":"front-dongam","route":"K1","station":"동암","offset":-400,"view":"front","tags":["front","day","rail"],"note":"4선 병행과 문형 전차선주"},
+{"id":"front-jeongok-morning","route":"K1","station":"전곡","offset":-1500,"view":"front","time":"09:00","tags":["front","day","rail","rural"],"note":"단선과 단독주, 선로변 관목"},
+{"id":"front-cast-wall","route":"K1","station":"연천","offset":1393,"view":"front","tags":["front","day","rail"],"note":"콘크리트 방음벽"},
+{"id":"front-galmae-wall","route":"Kf","station":"갈매","offset":588,"view":"front","tags":["front","day","rail"],"note":"타공 방음벽"},
+{"id":"front-portal-namwirye","route":"K8","station":"남위례","offset":463,"view":"front","tags":["front","day","portal","rail"],"note":"도시철도 갱구와 절개 옹벽"},
+{"id":"front-saetgang","route":"K9","station":"샛강","offset":395,"view":"front","tags":["front","tunnel","rail"],"note":"상자에서 아치로 바뀌는 칼라"},
+{"id":"front-buffer-incheon","route":"Kd","station":"인천","view":"front","tags":["front","tunnel","rail"],"note":"지하 종점 차막이와 끝벽"},
+{"id":"front-k4-seonbawi","route":"K4","station":"선바위","offset":-990,"view":"front","tags":["front","tunnel","rail"],"note":"좌우 통행 전환 단선 터널"},
+{"id":"front-signal-night","route":"K1","station":"연천","offset":2760,"view":"front","time":"22:00","tags":["front","night","rail"],"note":"야간 신호 현시"},
+{"id":"drone-dongho-truss","route":"K3","station":"옥수","offset":600,"view":"drone","tags":["drone","day","bridge","rail"],"note":"동호대교 트러스와 교면 도로"},
+{"id":"drone-portal-maseok","route":"Kf","station":"마석","offset":522,"view":"drone","tags":["drone","day","portal","rail","rural"],"note":"산악 갱구와 절토 비탈"},
+{"id":"drone-noryangjin-yard","route":"K1","station":"노량진","offset":-700,"view":"drone","tags":["drone","day","rail","yongsan"],"note":"한강철교 남단과 측선, 야적장"},
+{"id":"drone-seongsu-east","route":"K2","station":"성수","offset":400,"view":"drone","tags":["drone","day","rail"],"note":"성수 동쪽 유치선과 건넘선"},
+{"id":"drone-yeongjong","route":"Ke","station":"영종","offset":-3000,"view":"drone","tags":["drone","day","bridge","rail"],"note":"영종대교 하부 선로"},
+{"id":"front-ballast-rain","route":"K3","station":"옥수","offset":-200,"view":"front","weather":"rain","tags":["front","day","rail","weather","rain"],"note":"젖은 자갈과 침목"},
+{"id":"front-ballast-snow","route":"K1","station":"연천","offset":1393,"view":"front","weather":"snow","tags":["front","day","rail","weather","snow"],"note":"눈 덮인 노반"}
+]
 }

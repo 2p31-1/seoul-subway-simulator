@@ -4,6 +4,7 @@
 mod announcement;
 mod ato;
 mod audio;
+mod canvas;
 mod capture;
 pub mod cli;
 mod coach;
@@ -20,6 +21,7 @@ mod render;
 mod route;
 mod scenery;
 mod sim;
+mod ui;
 pub use mesh::Mesh;
 pub use route::{Frame, Route, Stop};
 pub use sim::{Drive, View};
