@@ -22,6 +22,13 @@ for name in $names; do
     cmp "$root/public/data/$name" "$resources/data/$name"
     [[ "$name" != *.bin ]] || gzip -t "$resources/data/$name"
 done
+# The web game (js/game) reads the network, its timetables and the dynamics.
+# Without the sound regions it runs, but the train stays silent.
+mkdir -p "$resources/wasm" "$resources/audio"
+cp "$root"/public/data/{seoul,seoul-map}.json "$resources/data/"
+cp -R "$root/public/data/service" "$resources/data/"
+cp "$root/public/wasm/rail_core.wasm" "$resources/wasm/"
+cp "$root/public/audio/regions.json" "$resources/audio/"
 # Pretendard (OFL 1.1) ships unmodified with its license; station-sign
 # faces are local installs only and must never be packaged.
 for name in Pretendard-{Regular,Medium,Bold}.ttf OFL.txt; do

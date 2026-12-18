@@ -1,0 +1,632 @@
+//! Font selection, metrics and shaping with the rules of the web build:
+//! a family list, the weights of CSS and one fallback face per character.
+use super::ffi::*;
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    rc::Rc,
+};
+
+const INTER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/inter-latin.woff2"));
+const INTER_EXT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/inter-latin-ext.woff2"));
+const BARLOW: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/barlow-condensed.woff2"));
+
+// unicode-range of the @fontsource style sheets.
+fn latin(c: u32) -> bool {
+    matches!(c, 0..=0xff | 0x131 | 0x152..=0x153 | 0x2bb..=0x2bc | 0x2c6 | 0x2da | 0x2dc | 0x304
+        | 0x308 | 0x329 | 0x2000..=0x206f | 0x20ac | 0x2122 | 0x2191 | 0x2193 | 0x2212 | 0x2215
+        | 0xfeff | 0xfffd)
+}
+fn latin_ext(c: u32) -> bool {
+    matches!(c, 0x100..=0x2ba | 0x2bd..=0x2c5 | 0x2c7..=0x2cc | 0x2ce..=0x2d7 | 0x2dd..=0x2ff
+        | 0x1d00..=0x1dbf | 0x1e00..=0x1e9f | 0x1ef2..=0x1eff | 0x2020 | 0x20a0..=0x20ab
+        | 0x20ad..=0x20c0 | 0x2113 | 0x2c60..=0x2c7f | 0xa720..=0xa7ff)
+}
+
+/// One face of a family list, independent of the size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct FaceId(usize);
+
+struct Face {
+    descriptor: Cf,
+    covers: Option<fn(u32) -> bool>,
+    /// Draw a second, offset copy: the requested weight is missing.
+    embolden: bool,
+}
+
+/// A face at one size.
+#[derive(Debug)]
+pub struct Font {
+    pub ct: Cf,
+    pub size: f64,
+    pub embolden: bool,
+    /// Rounded like the line metrics of Chromium.
+    pub ascent: f32,
+    pub descent: f32,
+    pub gap: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Spec {
+    pub families: Rc<[String]>,
+    pub weight: u16,
+    pub italic: bool,
+    /// Sixty-fourths of a pixel.
+    size: u32,
+    pub tabular: bool,
+}
+impl Spec {
+    pub fn new(families: Rc<[String]>, weight: f32, italic: bool, size: f32, tabular: bool) -> Self {
+        Self {
+            families,
+            weight: weight.clamp(1., 1000.) as u16,
+            italic,
+            size: (size.max(0.) * 4096.).round() as u32,
+            tabular,
+        }
+    }
+    pub fn size(&self) -> f64 {
+        f64::from(self.size) / 4096.
+    }
+}
+
+/// Glyphs of one face within a shaped text.
+#[derive(Debug)]
+pub struct Run {
+    pub font: Rc<Font>,
+    pub glyphs: Vec<Glyph>,
+    /// Pen position relative to the start of the text.
+    pub x: Vec<f32>,
+    pub y: Vec<f32>,
+    /// Index of the character which produced the glyph.
+    pub source: Vec<usize>,
+}
+#[derive(Debug)]
+pub struct Shape {
+    pub runs: Vec<Run>,
+    /// Pen position before each character, with the total at the end.
+    pub pen: Vec<f32>,
+}
+impl Shape {
+    pub fn width(&self) -> f32 {
+        *self.pen.last().unwrap()
+    }
+}
+
+type FaceKey = (String, u16, bool);
+#[derive(Default)]
+struct Library {
+    faces: Vec<Face>,
+    family: HashMap<FaceKey, Vec<FaceId>>,
+    fonts: HashMap<(FaceId, u32, bool), Rc<Font>>,
+    glyph: HashMap<(FaceId, char), bool>,
+    fallback: HashMap<(FaceId, char, u16), Option<FaceId>>,
+    named: HashMap<String, FaceId>,
+    shapes: HashMap<(Spec, String, bool), Rc<Shape>>,
+    web: Option<[Cf; 3]>,
+}
+thread_local! {
+    static LIBRARY: RefCell<Library> = RefCell::default();
+}
+
+pub fn shape(spec: &Spec, text: &str) -> Rc<Shape> {
+    LIBRARY.with_borrow_mut(|l| l.shape(spec, text, false))
+}
+/// Text of a canvas. Chromium lays out its words one by one there, so a
+/// space is never kerned.
+pub fn words(spec: &Spec, text: &str) -> Rc<Shape> {
+    LIBRARY.with_borrow_mut(|l| l.shape(spec, text, true))
+}
+/// The first available face, whose metrics set the line box.
+pub fn primary(spec: &Spec) -> Rc<Font> {
+    LIBRARY.with_borrow_mut(|l| {
+        let faces = l.faces(spec);
+        l.font(faces[0], spec)
+    })
+}
+
+const NEO: &str = "Apple SD Gothic Neo";
+
+impl Library {
+    fn add(&mut self, descriptor: Cf, covers: Option<fn(u32) -> bool>, embolden: bool) -> FaceId {
+        self.faces.push(Face {
+            descriptor,
+            covers,
+            embolden,
+        });
+        FaceId(self.faces.len() - 1)
+    }
+
+    fn web(&mut self, index: usize) -> Cf {
+        self.web
+            .get_or_insert_with(|| {
+                [INTER, INTER_EXT, BARLOW].map(|bytes| {
+                    Cf::own(unsafe { CTFontManagerCreateFontDescriptorFromData(data(bytes).0) })
+                        .expect("CoreText could not read an embedded font")
+                })
+            })[index]
+            .clone()
+    }
+
+    /// Faces of one family name, or nothing when it is not installed.
+    fn family(&mut self, name: &str, weight: u16, italic: bool) -> Vec<FaceId> {
+        let key = (name.to_lowercase(), weight, italic);
+        if let Some(found) = self.family.get(&key) {
+            return found.clone();
+        }
+        let found = match key.0.as_str() {
+            "inter variable" => [(0, latin as fn(u32) -> bool), (1, latin_ext)]
+                .map(|(index, covers)| {
+                    let axis = int(i32::from_be_bytes(*b"wght"));
+                    let value = real(f64::from(weight.clamp(100, 900)));
+                    let variation = dictionary(&[(axis.0, &value)]);
+                    let attributes =
+                        dictionary(&[(unsafe { kCTFontVariationAttribute }, &variation)]);
+                    let base = self.web(index);
+                    let d = Cf::own(unsafe {
+                        CTFontDescriptorCreateCopyWithAttributes(base.0, attributes.0)
+                    })
+                    .unwrap();
+                    self.add(d, Some(covers), false)
+                })
+                .to_vec(),
+            "barlow condensed" => {
+                let d = self.web(2);
+                // Only the semibold is shipped. Chromium emboldens it from 700.
+                vec![self.add(d, Some(latin), false)]
+            }
+            // @font-face rules of seoul/style.css resolve local files.
+            "korail" => self.local(if weight >= 600 {
+                &["KorailB", "Korail B", "KorailRoundGothicBold", "KORAIL"]
+            } else {
+                &["KorailM", "Korail M", "KorailRoundGothicMedium", "KORAIL"]
+            }),
+            "seoul" => self.local(if weight >= 600 {
+                &["SeoulNamsanB", "SeoulNamsan B", "서울남산체 B"]
+            } else {
+                &["SeoulNamsanM", "SeoulNamsan M", "서울남산체 M"]
+            }),
+            "sans-serif" | "ui-sans-serif" => self.family("Helvetica", weight, italic),
+            "serif" => self.family("Times", weight, italic),
+            "monospace" => self.family("Courier", weight, italic),
+            _ => self.installed(name, weight, italic).into_iter().collect(),
+        };
+        self.family.insert(key, found.clone());
+        found
+    }
+
+    fn local(&mut self, names: &[&str]) -> Vec<FaceId> {
+        for name in names {
+            let attributes = dictionary(&[(unsafe { kCTFontNameAttribute }, &string(name))]);
+            let d = Cf::own(unsafe { CTFontDescriptorCreateWithAttributes(attributes.0) }).unwrap();
+            let font =
+                Cf::own(unsafe { CTFontCreateWithFontDescriptor(d.0, 16., std::ptr::null()) });
+            // CoreText substitutes a missing name. Accept only the real one.
+            if font.is_some_and(|f| {
+                Cf::own(unsafe { CTFontCopyPostScriptName(f.0) }).is_some_and(|n| text(n.0) == *name)
+            }) {
+                return vec![self.add(d, None, false)];
+            }
+        }
+        Vec::new()
+    }
+
+    /// Nearest weight within an installed family by the CSS matching order.
+    fn installed(&mut self, name: &str, weight: u16, italic: bool) -> Option<FaceId> {
+        let attributes = dictionary(&[(unsafe { kCTFontFamilyNameAttribute }, &string(name))]);
+        let query = Cf::own(unsafe { CTFontDescriptorCreateWithAttributes(attributes.0) })?;
+        let key = [&string_ref(unsafe { kCTFontFamilyNameAttribute })];
+        let mandatory = set(&key);
+        let all = Cf::own(unsafe {
+            CTFontDescriptorCreateMatchingFontDescriptors(query.0, mandatory.0)
+        })?;
+        let mut best: Option<(i32, u16, Ref)> = None;
+        for d in elements(all.0) {
+            let Some(traits) =
+                Cf::own(unsafe { CTFontDescriptorCopyAttribute(d, kCTFontTraitsAttribute) })
+            else {
+                continue;
+            };
+            let number = |k| to_real(unsafe { CFDictionaryGetValue(traits.0, k) }).unwrap_or(0.);
+            let flags = number(unsafe { kCTFontSymbolicTrait }) as u32;
+            let face = css_weight(number(unsafe { kCTFontWeightTrait }));
+            let (w, f) = (i32::from(weight), i32::from(face));
+            // Preferred direction first: lighter below 400, heavier above 500.
+            let order = if w == f {
+                0
+            } else if (400..=500).contains(&w) {
+                if f > w && f <= 500 { f - w } else if f < w { 1000 + w - f } else { 2000 + f - w }
+            } else if w < 400 {
+                if f < w { w - f } else { 1000 + f - w }
+            } else if f > w {
+                f - w
+            } else {
+                1000 + w - f
+            };
+            let slanted = flags & 1 != 0;
+            let condensed = flags & (1 << 6) != 0;
+            let order = order + if slanted == italic { 0 } else { 10000 } + i32::from(condensed) * 20000;
+            if best.is_none_or(|b| order < b.0) {
+                best = Some((order, face, d));
+            }
+        }
+        let (_, face, d) = best?;
+        let d = Cf::keep(d)?;
+        Some(self.add(d, None, weight >= 600 && face < 600))
+    }
+
+    fn faces(&mut self, spec: &Spec) -> Vec<FaceId> {
+        let mut list = Vec::new();
+        for name in spec.families.iter() {
+            list.extend(self.family(name, spec.weight, spec.italic));
+        }
+        if list.is_empty() {
+            list = self.family("Times", spec.weight, spec.italic);
+        }
+        list
+    }
+
+    fn font(&mut self, id: FaceId, spec: &Spec) -> Rc<Font> {
+        if let Some(font) = self.fonts.get(&(id, spec.size, spec.tabular)) {
+            return font.clone();
+        }
+        let face = &self.faces[id.0];
+        let mut descriptor = face.descriptor.clone();
+        if spec.tabular {
+            let feature = dictionary(&[
+                (unsafe { kCTFontOpenTypeFeatureTag }, &string("tnum")),
+                (unsafe { kCTFontOpenTypeFeatureValue }, &int(1)),
+            ]);
+            let attributes = dictionary(&[(
+                unsafe { kCTFontFeatureSettingsAttribute },
+                &array(&[&feature]),
+            )]);
+            if let Some(d) = Cf::own(unsafe {
+                CTFontDescriptorCreateCopyWithAttributes(descriptor.0, attributes.0)
+            }) {
+                descriptor = d;
+            }
+        }
+        let size = spec.size();
+        let ct = Cf::own(unsafe {
+            CTFontCreateWithFontDescriptor(descriptor.0, size.max(1e-3), std::ptr::null())
+        })
+        .unwrap();
+        let (ascent, descent, gap) = unsafe {
+            (
+                CTFontGetAscent(ct.0),
+                CTFontGetDescent(ct.0),
+                CTFontGetLeading(ct.0),
+            )
+        };
+        let mut ascent = ascent.round();
+        // Blink enlarges the three classic Mac families to the line height
+        // of their counterparts on other systems.
+        let family = Cf::own(unsafe { CTFontCopyFamilyName(ct.0) }).map(|f| text(f.0));
+        if matches!(family.as_deref(), Some("Helvetica" | "Times" | "Courier")) {
+            ascent += ((ascent + descent.round()) * 0.15 + 0.5).floor();
+        }
+        let font = Rc::new(Font {
+            ct,
+            size,
+            embolden: face.embolden,
+            ascent: ascent as f32,
+            descent: descent.round() as f32,
+            gap: gap as f32,
+        });
+        self.fonts
+            .insert((id, spec.size, spec.tabular), font.clone());
+        font
+    }
+
+    fn has(&mut self, id: FaceId, c: char) -> bool {
+        if self.faces[id.0].covers.is_some_and(|f| !f(c as u32)) {
+            return false;
+        }
+        if let Some(&v) = self.glyph.get(&(id, c)) {
+            return v;
+        }
+        let font = Cf::own(unsafe {
+            CTFontCreateWithFontDescriptor(self.faces[id.0].descriptor.0, 16., std::ptr::null())
+        })
+        .unwrap();
+        let mut utf = [0; 2];
+        let n = c.encode_utf16(&mut utf).len();
+        let mut glyphs = [0; 2];
+        let found = unsafe {
+            CTFontGetGlyphsForCharacters(font.0, utf.as_ptr(), glyphs.as_mut_ptr(), n as isize)
+        };
+        self.glyph.insert((id, c), found);
+        found
+    }
+
+    /// System substitute for a character missing from the whole list.
+    fn substitute(&mut self, base: FaceId, c: char, weight: u16) -> Option<FaceId> {
+        if let Some(&v) = self.fallback.get(&(base, c, weight)) {
+            return v;
+        }
+        let font = Cf::own(unsafe {
+            CTFontCreateWithFontDescriptor(self.faces[base.0].descriptor.0, 16., std::ptr::null())
+        })
+        .unwrap();
+        let s = string(&c.to_string());
+        let range = Range {
+            start: 0,
+            len: c.len_utf16() as isize,
+        };
+        let other = Cf::own(unsafe { CTFontCreateForString(font.0, s.0, range) });
+        let found = other.and_then(|f| {
+            let family = text(Cf::own(unsafe { CTFontCopyFamilyName(f.0) })?.0);
+            if family == NEO || family == ".Apple SD Gothic NeoI" {
+                return self.installed(NEO, weight, false);
+            }
+            if family == "LastResort" {
+                return None;
+            }
+            let name = text(Cf::own(unsafe { CTFontCopyPostScriptName(f.0) })?.0);
+            if let Some(&id) = self.named.get(&name) {
+                return Some(id);
+            }
+            if let Some(id) = self.installed(&family, weight, false) {
+                self.named.insert(name, id);
+                return Some(id);
+            }
+            let attributes = dictionary(&[(unsafe { kCTFontNameAttribute }, &string(&name))]);
+            let d = Cf::own(unsafe { CTFontDescriptorCreateWithAttributes(attributes.0) })?;
+            let id = self.add(d, None, false);
+            self.named.insert(name, id);
+            Some(id)
+        });
+        self.fallback.insert((base, c, weight), found);
+        found
+    }
+
+    fn shape(&mut self, spec: &Spec, source: &str, words: bool) -> Rc<Shape> {
+        let key = (spec.clone(), source.to_owned(), words);
+        if let Some(s) = self.shapes.get(&key) {
+            return s.clone();
+        }
+        let faces = self.faces(spec);
+        let chars: Vec<char> = source.chars().collect();
+        let mut owner = Vec::with_capacity(chars.len());
+        for &c in &chars {
+            let found = faces.iter().copied().find(|&f| self.has(f, c));
+            owner.push(
+                found
+                    .or_else(|| self.substitute(faces[0], c, spec.weight))
+                    .unwrap_or(faces[0]),
+            );
+        }
+        let mut shape = Shape {
+            runs: Vec::new(),
+            pen: Vec::with_capacity(chars.len() + 1),
+        };
+        let mut pen = 0.;
+        let mut start = 0;
+        while start < chars.len() {
+            let mut end = start + 1;
+            let split = |i: usize| words && (chars[i] == ' ') != (chars[start] == ' ');
+            while end < chars.len() && owner[end] == owner[start] && !split(end) {
+                end += 1;
+            }
+            let font = self.font(owner[start], spec);
+            pen = line(&font, &chars[start..end], start, pen, &mut shape);
+            start = end;
+        }
+        shape.pen.push(pen);
+        let shape = Rc::new(shape);
+        if self.shapes.len() > 4096 {
+            self.shapes.clear();
+        }
+        self.shapes.insert(key, shape.clone());
+        shape
+    }
+}
+
+fn string_ref(r: Ref) -> Cf {
+    Cf::keep(r).unwrap()
+}
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    static kCFTypeSetCallBacks: std::ffi::c_void;
+    fn CFSetCreate(a: Ref, values: *const Ref, n: isize, k: *const std::ffi::c_void) -> Ref;
+}
+fn set(items: &[&Cf]) -> Cf {
+    let values: Vec<Ref> = items.iter().map(|v| v.0).collect();
+    Cf::own(unsafe {
+        CFSetCreate(
+            std::ptr::null(),
+            values.as_ptr(),
+            values.len() as isize,
+            &raw const kCFTypeSetCallBacks,
+        )
+    })
+    .unwrap()
+}
+
+/// CoreText weight trait to the CSS scale.
+fn css_weight(trait_value: f64) -> u16 {
+    const SCALE: [(f64, u16); 9] = [
+        (-0.8, 100),
+        (-0.6, 200),
+        (-0.4, 300),
+        (0., 400),
+        (0.23, 500),
+        (0.3, 600),
+        (0.4, 700),
+        (0.56, 800),
+        (0.62, 900),
+    ];
+    SCALE
+        .iter()
+        .min_by(|a, b| {
+            (a.0 - trait_value)
+                .abs()
+                .total_cmp(&(b.0 - trait_value).abs())
+        })
+        .unwrap()
+        .1
+}
+
+fn line(font: &Rc<Font>, chars: &[char], first: usize, start: f32, out: &mut Shape) -> f32 {
+    let source: String = chars.iter().collect();
+    let attributes = dictionary(&[(unsafe { kCTFontAttributeName }, &font.ct)]);
+    let attributed = Cf::own(unsafe {
+        CFAttributedStringCreate(std::ptr::null(), string(&source).0, attributes.0)
+    })
+    .unwrap();
+    let line = Cf::own(unsafe { CTLineCreateWithAttributedString(attributed.0) }).unwrap();
+    // UTF-16 offset to character index.
+    let mut index = Vec::with_capacity(chars.len());
+    for (i, c) in chars.iter().enumerate() {
+        index.resize(index.len() + c.len_utf16(), i);
+    }
+    let mut advance = vec![0f32; chars.len()];
+    for run in elements(unsafe { CTLineGetGlyphRuns(line.0) }) {
+        let n = unsafe { CTRunGetGlyphCount(run) } as usize;
+        if n == 0 {
+            continue;
+        }
+        let all = Range { start: 0, len: 0 };
+        let mut glyphs = vec![0; n];
+        let mut at = vec![Point::default(); n];
+        let mut adv = vec![Point::default(); n];
+        let mut indices = vec![0isize; n];
+        unsafe {
+            CTRunGetGlyphs(run, all, glyphs.as_mut_ptr());
+            CTRunGetPositions(run, all, at.as_mut_ptr());
+            CTRunGetAdvances(run, all, adv.as_mut_ptr());
+            CTRunGetStringIndices(run, all, indices.as_mut_ptr());
+        }
+        let source: Vec<usize> = indices.iter().map(|&i| first + index[i as usize]).collect();
+        for (s, a) in source.iter().zip(&adv) {
+            advance[s - first] += a.x as f32;
+        }
+        out.runs.push(Run {
+            font: font.clone(),
+            glyphs,
+            x: at.iter().map(|p| start + p.x as f32).collect(),
+            y: at.iter().map(|p| p.y as f32).collect(),
+            source,
+        });
+    }
+    let mut pen = start;
+    for a in advance {
+        out.pen.push(pen);
+        pen += a;
+    }
+    pen
+}
+
+impl Font {
+    /// Ascent and descent of the em box, from the typographic metrics. The
+    /// "middle" baseline of canvas lies halfway between them.
+    pub fn em_box(&self) -> (f64, f64) {
+        let table = Cf::own(unsafe {
+            CTFontCopyTable(self.ct.0, u32::from_be_bytes(*b"OS/2"), 0)
+        });
+        let read = table.and_then(|t| {
+            let bytes = unsafe {
+                std::slice::from_raw_parts(CFDataGetBytePtr(t.0), CFDataGetLength(t.0) as usize)
+            };
+            let at = |i: usize| Some(f64::from(i16::from_be_bytes(bytes.get(i..i + 2)?.try_into().ok()?)));
+            Some((at(68)?, -at(70)?))
+        });
+        let (a, d) = match read {
+            Some((a, d)) if a > 0. && a + d > 0. => (a, d),
+            _ => (f64::from(self.ascent), f64::from(self.descent)),
+        };
+        // Kept in sixty-fourths of a pixel, like every length of a layout.
+        let unit = |v: f64| (v * 64.).round() / 64.;
+        let a = a * self.size / (a + d);
+        (unit(a), unit(self.size - a))
+    }
+}
+
+impl Run {
+    /// Ink bounds (left, top, right, bottom), y downwards from the baseline.
+    pub fn ink(&self) -> Option<[f64; 4]> {
+        let mut rects = vec![Rect::default(); self.glyphs.len()];
+        unsafe {
+            CTFontGetBoundingRectsForGlyphs(
+                self.font.ct.0,
+                0,
+                self.glyphs.as_ptr(),
+                rects.as_mut_ptr(),
+                rects.len() as isize,
+            )
+        };
+        rects
+            .iter()
+            .zip(&self.x)
+            .filter(|(r, _)| r.w > 0.)
+            .map(|(r, &x)| {
+                let x = f64::from(x) + r.x;
+                [x, -(r.y + r.h), x + r.w, -r.y]
+            })
+            .reduce(|a, b| {
+                [
+                    a[0].min(b[0]),
+                    a[1].min(b[1]),
+                    a[2].max(b[2]),
+                    a[3].max(b[3]),
+                ]
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spec(families: &[&str], weight: f32, size: f32) -> Spec {
+        let list: Vec<String> = families.iter().map(|s| s.to_string()).collect();
+        Spec::new(list.into(), weight, false, size, false)
+    }
+
+    // measureText() of Chromium 14x on macOS for the same strings.
+    #[test]
+    fn widths_match_the_browser() {
+        let inter = ["Inter Variable", NEO];
+        for (families, weight, size, text, expected) in [
+            (&["sans-serif"][..], 700., 15., "AVATAR Wave", 100.87646),
+            (&["sans-serif"], 700., 15., "3호선", 34.29227),
+            (&["sans-serif"], 400., 12., "옥수 정차 중", 58.56792),
+            (&["sans-serif"], 900., 35., "335  옥수", 138.39423),
+            (&["Inter Variable", "sans-serif"], 600., 42., "12:00:00", 181.5331),
+            (&["Inter Variable", "sans-serif"], 600., 42., "AVATAR Wave", 286.9433),
+            (&inter, 400., 12.5, "옥수 정차 중", 61.09375),
+            (&inter, 400., 12.5, "→", 8.8125),
+            (&inter, 400., 12.5, "↑", 10.42480),
+            (&inter, 730., 21., "가속해 출발하세요", 150.18224),
+            (&inter, 730., 21., "1×", 23.41734),
+            (&inter, 730., 21., "12:00:00", 93.72327),
+            (&["Arial", NEO], 800., 88., "335  옥수", 347.96265),
+            (&["Barlow Condensed"], 600., 57., "AVATAR Wave", 262.31396),
+            (&["Barlow Condensed"], 600., 57., "0", 25.64999),
+            (&[NEO], 700., 20., "335  옥수", 76.81993),
+            (&[NEO], 700., 20., "12:00:00", 80.83998),
+        ] {
+            let got = shape(&spec(families, weight, size), text).width();
+            assert!(
+                (got - expected).abs() < 0.05,
+                "{families:?} {weight} {size} {text}: {got} for {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn line_metrics_are_rounded_like_the_browser() {
+        for (families, size, expected) in [
+            (&["Inter Variable"][..], 12.5, (12., 3.)),
+            (&["Inter Variable"], 42., (41., 10.)),
+            (&["sans-serif"], 35., (32., 8.)),
+            (&["Barlow Condensed"], 57., (57., 11.)),
+            (&[NEO], 20., (18., 6.)),
+            (&["Arial"], 88., (80., 19.)),
+        ] {
+            let f = primary(&spec(families, 400., size));
+            assert_eq!((f.ascent, f.descent), expected, "{families:?} {size}");
+        }
+    }
+}

@@ -2,7 +2,7 @@
 
 `native/metal/scripts/testflight.sh`가 빌드, 앱 번들 구성, 샌드박스 검사, 서명, 설치 패키지 생성과 업로드를 차례로 처리합니다. Xcode 프로젝트는 쓰지 않습니다. Cargo 실행 파일로 `.xcarchive`를 직접 구성하고 `xcodebuild -exportArchive`에 서명과 업로드를 맡깁니다.
 
-## 현재 상태 (2026-12-18)
+## 현재 상태 (2026-12-19)
 
 앱은 iPhone·iPad판과 같은 App Store Connect 레코드(`kr.railnetwork.sim`, 서울 지하철 시뮬레이터)를 씁니다. 번들 ID가 같으므로 한 레코드에 iOS와 macOS 빌드를 함께 둡니다.
 
@@ -11,7 +11,7 @@
 | arm64 빌드, 앱 번들, 아카이브 | 확인 |
 | 샌드박스 안에서 오프스크린 렌더 | 확인 |
 | 프로파일 발급, Apple Distribution 서명, 설치 패키지 서명 | 확인. Xcode 계정의 자동 서명 사용 |
-| App Store Connect 업로드와 서버 처리 | 확인. macOS 0.1.0 (2612181443), 처리 상태 `VALID`, 내부 테스트 전용 |
+| App Store Connect 업로드와 서버 처리 | 확인. 최근 macOS 0.1.0 (2612181907, JIT 권한 포함), 처리 상태 `VALID`, 내부 테스트 전용 |
 | TestFlight 그룹 배정, 설치와 실행 | 미확인 |
 | API 키를 쓴 서명·업로드, Intel Mac용 통합 바이너리 | 스크립트에 경로만 있으며 미확인 |
 
@@ -63,7 +63,8 @@ xcrun altool --build-status --delivery-id <업로드 ID> --api-key <키 ID> --ap
 
 | 요건 | 처리 |
 | --- | --- |
-| App Sandbox | `release/SeoulMetal.entitlements`. 추가 권한 없음 |
+| App Sandbox | `release/SeoulMetal.entitlements` |
+| JavaScriptCore JIT | 같은 파일의 `com.apple.security.cs.allow-jit`. 운전을 웹 코드로 계산하므로 없으면 해석기로 돌아 느려짐. 개발용 실행(`run.sh`)과 로컬 패키지는 `jit.entitlements`로 서명. 스토어 심사 통과 여부는 확인하지 않음 |
 | Hardened Runtime | `codesign --options runtime`. TestFlight 필수는 아니지만 적용 |
 | 앱 서명과 설치 패키지 서명 | 자동 서명이 Apple Distribution과 Mac Installer Distribution 인증서를 선택. 로컬 키체인에 배포 인증서가 없으면 클라우드 관리 인증서 사용 |
 | 프로비저닝 프로파일 | 자동 서명이 Mac App Store 프로파일을 받아 번들에 포함 |

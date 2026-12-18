@@ -5,7 +5,7 @@ import {chromium,devices} from 'playwright'
 
 const browser=await chromium.launch({
   ...(process.env.CHROME?{executablePath:process.env.CHROME}:existsSync(chromium.executablePath())?{}:{channel:'chrome'}),
-  args:['--enable-unsafe-swiftshader']
+  args:['--enable-unsafe-swiftshader','--mute-audio']
 })
 const errors=[]
 async function check(options,light,cause,reason){
@@ -32,7 +32,7 @@ async function check(options,light,cause,reason){
       }`})
   })
   const route=cause==='buffer'?'Kd&station=신포':cause==='overspeed'?'K1&station=대방':'K1&station=노량진'
-  await page.goto('http://127.0.0.1:5287/?route='+route)
+  await page.goto('http://127.0.0.1:'+(process.env.PORT||5287)+'/?route='+route)
   await page.click('#drive')
   await page.waitForSelector('#loading[hidden]',{state:'attached',timeout:90000})
   const limits=await page.evaluate(cause=>{
@@ -56,7 +56,7 @@ async function check(options,light,cause,reason){
   assert.equal(await warning.evaluate(el=>el.style.getPropertyValue('--risk')),'68%')
   assert.deepEqual(await warning.evaluate(el=>{
     const r=el.getBoundingClientRect()
-    return [...document.querySelectorAll('.trip-context,.game-buttons,.speedo,.console,.views')].filter(other=>{
+    return [...document.querySelectorAll('.trip-context,.game-buttons,.speedo,.console,.views,.touch-cab #driver')].filter(other=>{
       const b=other.getBoundingClientRect()
       return r.left<b.right&&r.right>b.left&&r.top<b.bottom&&r.bottom>b.top
     }).map(other=>other.className)

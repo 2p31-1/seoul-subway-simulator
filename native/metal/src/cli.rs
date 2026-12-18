@@ -1,5 +1,5 @@
 //! Command-line options shared by the macOS binary and the iOS host.
-use crate::{Drive, Route, app, parse_time, render};
+use crate::{Drive, Route, app, capture as still, parse_time, render};
 use glam::Vec3;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -71,6 +71,8 @@ pub(crate) struct Launch {
     pub startup: bool,
     pub headless: bool,
     pub capture: Option<PathBuf>,
+    /// Pixel size of a still.
+    pub size: (u32, u32),
     pub frames: Option<u64>,
     pub sampled_traction: bool,
     /// Compact HUD key hints for touch hosts.
@@ -109,6 +111,7 @@ pub(crate) fn configure_with(
     let mut sampled_traction = true;
     let mut ato = false;
     let mut view = 0;
+    let mut shot = still::Options::default();
     let mut paused = false;
     let mut notch = 0;
     let mut speed = 0.;
@@ -117,6 +120,9 @@ pub(crate) fn configure_with(
     let mut yaw = 0.;
     let mut pitch = 0.;
     while let Some(arg) = args.next() {
+        if shot.accept(&arg, &mut args)? {
+            continue;
+        }
         let mut value = || {
             args.next()
                 .filter(|s| !s.is_empty() && !s.starts_with("--") && s != "-h")
@@ -159,23 +165,7 @@ pub(crate) fn configure_with(
             "--speed" => speed = number()?.clamp(0., 198.) / 3.6,
             "--yaw" => yaw = number()?.to_radians() as f32,
             "--pitch" => pitch = number()?.to_radians() as f32,
-            "--view" => {
-                view = match value()?.as_str() {
-                    "cab" => 0,
-                    "front" => 1,
-                    "chase" => 2,
-                    "drone" => 3,
-                    "platform" => 4,
-                    "saloon" => 5,
-                    "free" => 6,
-                    "flight" => 7,
-                    _ => {
-                        return Err(
-                            "--view cab|front|chase|drone|platform|saloon|free|flight".into()
-                        );
-                    }
-                }
-            }
+            "--view" => view = shot.view(&value()?)?,
             "--menu" => menu = true,
             "--paused" => paused = true,
             "--map" => map = true,
@@ -211,6 +201,7 @@ pub(crate) fn configure_with(
             "--help" | "-h" => {
                 let text = format!(
                     "seoul-metal [--list] [--route K3] [--direction 1|-1] [--station 옥수] [--offset m] [--speed km/h] [--notch -9..5] [--seconds n] [--view cab|front|chase|drone|platform|saloon|free|flight] [--yaw deg] [--pitch deg] [--menu] [--paused] [--ato] [--time HH:MM] [--night] [--mute] [--hide-hud] [--headless] [--capture file.png [--eye X,Y,Z --look-at X,Y,Z] [--fov DEGREES]] [--frames n]\n\
+                     --scene file.scn [--capture file.png] [--frames N] [--size WxH]: 웹 장면 묶음을 창 없이 그림\n\
                      --headless: 창·소리 없이 실행 (--capture file.png 또는 --frames N 필요)\n\
                      --capture file.png: 창 없이 1440×810 PNG 저장 (--headless 생략 가능)\n\
                      --frames N: 기본은 실제 창. --headless에서는 매 프레임 1/60초 진행하며 --capture 지정 시 마지막 프레임만 저장\n\
@@ -218,12 +209,16 @@ pub(crate) fn configure_with(
                      --sampled-traction on|off: 구동음 샘플 사용(기본 on, 운전 중 T로 전환). 미지원 계통은 합성음만 사용\n\
                      --eye / --look-at: 월드 좌표(m, +Y 위쪽), --view / --yaw / --pitch 대신 사용\n\
                      --fov: 수직 시야각(기본 64도, 승강장 49도, 0도 초과 180도 미만)\n\
-                     --touch: 터치 호스트용 짧은 HUD 안내"
+                     --touch: 터치 호스트용 짧은 HUD 안내\n{}",
+                    still::HELP
                 );
                 return Ok(Launch::print(routes, text));
             }
             _ => return Err(format!("알 수 없는 옵션 {arg}")),
         }
+    }
+    if shot.used && capture.is_none() {
+        return Err("--lens, --size, --doors 등 화면 비교 옵션은 --capture 전용입니다.".into());
     }
     if headless && capture.is_none() && frames.is_none() {
         return Err("--headless에는 --capture file.png 또는 --frames N이 필요합니다.".into());
@@ -248,6 +243,7 @@ pub(crate) fn configure_with(
     drive.position = (drive.position + offset).clamp(0., route.length as f64);
     drive.select_camera(route, view);
     drive.look(yaw, pitch);
+    let fov = camera.fov;
     camera.apply(&mut drive, capture.is_some())?;
 
     drive.muted = mute;
@@ -277,6 +273,7 @@ pub(crate) fn configure_with(
         }
         app::open_map(&mut drive, &routes, Some(key), (key, index));
     }
+    shot.apply(&mut drive, route, (yaw, pitch), fov)?;
     Ok(Launch {
         routes,
         key,
@@ -285,6 +282,7 @@ pub(crate) fn configure_with(
         startup,
         headless,
         capture,
+        size: shot.size,
         frames,
         sampled_traction,
         touch,
@@ -303,6 +301,7 @@ impl Launch {
             startup: false,
             headless: true,
             capture: None,
+            size: (1440, 810),
             frames: None,
             sampled_traction: true,
             touch: false,
@@ -313,6 +312,14 @@ impl Launch {
 
 /// The macOS command line: a window, a headless frame run or a capture.
 pub fn run() -> Result<(), String> {
+    let web: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(result) = crate::render::web::command(&web) {
+        return result;
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(result) = app::live::command(&web) {
+        return result;
+    }
     let Launch {
         routes,
         key,
@@ -321,6 +328,7 @@ pub fn run() -> Result<(), String> {
         startup,
         headless,
         capture,
+        size: (width, height),
         frames,
         sampled_traction,
         touch: _,
@@ -345,7 +353,7 @@ pub fn run() -> Result<(), String> {
         );
     }
     if headless || capture.is_some() {
-        let mut renderer = render::Renderer::new(None, 1440, 810);
+        let mut renderer = render::Renderer::new(None, width, height);
         let count = frames.unwrap_or(1);
         for frame in 1..=count {
             // A still captures the configured instant; only frame runs tick.

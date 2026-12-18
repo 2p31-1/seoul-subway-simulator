@@ -95,9 +95,45 @@ fn materials(out: &Path) {
     fs::write(out.join("surfaces.rgba"), bytes).unwrap();
 }
 
+/// The web scene code as one script for JavaScriptCore.
+fn scene_host(out: &Path) {
+    // Directories are watched recursively.
+    for path in ["js/host", "../../src"] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    // The scene alone for comparisons, and together with the web game.
+    for (file, kind) in [("scene-host.js", None), ("scene-app.js", Some("--app")), ("live.js", Some("--live"))] {
+        let status = Command::new("node")
+            .arg("js/host/build.mjs")
+            .arg(out.join(file))
+            .arg("--minify")
+            .args(kind)
+            .status()
+            .expect("Node.js is required to bundle the scene");
+        assert!(status.success(), "could not bundle the scene code");
+    }
+}
+
+/// Faces of the web build, which CoreText reads as they are.
+fn web_fonts(out: &Path) {
+    for (name, source) in [
+        ("inter-latin", "@fontsource-variable/inter/files/inter-latin-wght-normal"),
+        ("inter-latin-ext", "@fontsource-variable/inter/files/inter-latin-ext-wght-normal"),
+        ("barlow-condensed", "@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal"),
+    ] {
+        let source = format!("../../node_modules/{source}.woff2");
+        println!("cargo:rerun-if-changed={source}");
+        fs::copy(&source, out.join(name).with_extension("woff2"))
+            .unwrap_or_else(|e| panic!("{source}: {e}"));
+    }
+}
+
 fn main() {
+    web_fonts(Path::new(&env::var_os("OUT_DIR").unwrap()));
+    scene_host(Path::new(&env::var_os("OUT_DIR").unwrap()));
     materials(Path::new(&env::var_os("OUT_DIR").unwrap()));
     for path in [
+        "js/game",
         "scripts/routes.mjs",
         "scripts/announcement.mjs",
         "scripts/hanyang.mjs",
@@ -105,6 +141,13 @@ fn main() {
         "scripts/seated.mjs",
         "scripts/environment.mjs",
         "scripts/guro.mjs",
+        "scripts/cameras.mjs",
+        "scripts/web-shaders.mjs",
+        "../../src/scene/post.ts",
+        "../../package-lock.json",
+        "../../src/scene/buffer-stop.ts",
+        "../../src/train/crew-window.ts",
+        "../../src/train/fleet.ts",
         "../../src/scene/guro-junction.ts",
         "../../src/scene/guil.ts",
         "../../public/materials/kloofendal_38d_partly_cloudy_puresky.hdr",
@@ -134,6 +177,7 @@ fn main() {
         println!("cargo:rerun-if-changed={path}");
     }
     for script in [
+        "js/game/build.mjs",
         "scripts/routes.mjs",
         "scripts/announcement.mjs",
         "scripts/hanyang.mjs",
@@ -141,6 +185,8 @@ fn main() {
         "scripts/seated.mjs",
         "scripts/environment.mjs",
         "scripts/guro.mjs",
+        "scripts/cameras.mjs",
+        "scripts/web-shaders.mjs",
     ] {
         let result = Command::new("node")
             .arg(script)

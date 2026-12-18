@@ -1,0 +1,62 @@
+# 화면 UI와 캔버스
+
+시작 화면, 주행 HUD, 메뉴는 웹판의 HTML 문자열과 스타일시트를 앱 안에서 그대로 해석해 그린다. 좌표와 색을 Rust에 옮겨 적지 않으므로 `src/hud.ts`, `src/hud.css` 같은 웹 파일이 바뀌면 다음 빌드에 함께 반영된다.
+
+## 구조
+
+| 단계 | 파일(`native/metal/`) | 내용 |
+|---|---|---|
+| 문서 | `js/ui/dom.js`, `src/ui/dom.rs`, `src/ui/script.rs` | 노드는 Rust에 있고 JavaScript에는 번호를 감싼 객체만 있다. HTML 조각 해석, 속성, 폼 값 |
+| 스타일 | `src/ui/css.rs`, `src/ui/style.rs` | 선택자(`:has`, `:is`, `:not`, `:lang`, 중첩 규칙), 미디어·컨테이너 질의, `var()`, `calc()`, `clamp()` |
+| 배치 | `src/ui/layout.rs`, `src/ui/inline.rs` | flex·grid·블록은 taffy, 글줄과 인라인 요소는 직접 계산. `anchor()`와 sticky 포함 |
+| 그리기 | `src/ui/paint.rs`, `src/ui/svg.rs` | 그리기 목록을 직전 목록과 비교해 바뀐 사각형만 다시 그린다 |
+| 합성 | `src/ui/pass.rs`, `src/ui/glass.wgsl` | 장면을 흐린 유리 패널과 UI 비트맵을 sRGB 값으로 합성 |
+| 입력 | `js/ui/input.js` | 적중 판정, 포인터·휠, 글자 입력과 조합 중 글자, 선택 목록 |
+
+`Page::update()`는 필요한 만큼만 다시 계산한다. 글자만 바뀌면 배치부터, 클래스나 구조가 바뀌면 스타일부터 다시 한다.
+
+## 캔버스
+
+`src/canvas/`는 `CanvasRenderingContext2D`를 CoreGraphics와 CoreText로 구현한다.
+
+- `js/canvas/context.js`가 호출을 숫자 배열에 모아 한 번에 넘기고 `context.rs`가 실행한다. 명령 번호는 두 파일이 공유한다.
+- 장면 묶음(`.scn`)의 캔버스 명령은 `replay.rs`가 같은 실행기로 그린다. 렌더러는 `Replay::run(ops, pictures)` 뒤에 `context.surface.pixels()`(승산 알파) 또는 `context.read()`(비승산 알파)를 읽는다.
+- 지원하지 않는 명령과 속성은 조용히 넘기지 않고 오류로 돌려준다. `filter`, `letterSpacing`, 원뿔형 그라디언트가 여기에 해당한다.
+
+### 장면 캔버스의 글자
+
+문서에 붙지 않은 캔버스는 `-webkit-font-smoothing`의 영향을 받지 않아, UI와 다른 규칙으로 글자를 그린다. `Replay`만 이 규칙을 쓴다(`Surface::smooth_text`).
+
+- CoreGraphics의 글자 굵힘을 켜고 검정으로 커버리지를 얻은 뒤, 글자색 휘도(`0.2126R+0.7152G+0.0722B`, 감마 없음)를 64로 나눈 네 단계의 곡선을 적용한다. 곡선은 같은 글자를 Chrome과 CoreGraphics에서 그려 얻은 대응표다. 248개 값에서 모순이 없었다.
+- 굵은 면이 없는 글꼴은 외곽선을 넓혀 채운다. 폭은 크기의 1/24(9px 이하)에서 1/32(36px 이상) 사이를 보간한다. 이때는 글자 굵힘을 끄므로 곡선도 그만큼 되돌린 것을 쓴다.
+- 글자 원점은 진행 방향으로 1/4화소, 수직 방향으로 1화소에 맞춘다. 90도 세운 글자는 축을 바꾸고, 그 밖의 회전은 두 방향 모두 1/4화소다. 256px보다 큰 글자는 맞추지 않고 외곽선으로 채운다.
+- 낱말마다 따로 배열하므로 공백과의 자간 조정은 없다.
+- `middle`·`top`·`bottom`은 줄 높이가 아니라 OS/2 표의 typo 높이를 1em으로 맞춘 값을 쓴다. 이 표가 없는 Courier는 15% 늘린 높이를 쓴다.
+- `alpha:false` 캔버스는 검정에서 시작하고 `clearRect` 뒤에도 검정이다.
+
+```sh
+node native/metal/scripts/scene-dump.mjs cab-k3-oksu --engine chrome -o /tmp/k3.scn
+cargo run --release --locked --target-dir target --example canvas-replay -- /tmp/k3.scn --out /tmp/canvas
+```
+
+`canvas-replay`는 묶음에 함께 실린 Chrome 화소와 앱이 같은 명령으로 그린 화소를 비교한다. 이어지는 묶음을 차례로 주면 바뀐 명령만 이어 그린 결과도 본다. `--out`에는 차이가 큰 캔버스의 그림(Chrome, 앱, 차이)이 남고 `--all`은 전부 남긴다.
+
+2026년 12월 19일 다섯 장면의 캔버스 221개를 비교했다. 64단계 넘게 다른 화소는 가장 큰 것이 0.02%, 16단계 넘게 다른 화소는 1.25%다. 남은 차이는 타원과 곡선 가장자리의 앤티에일리어싱이다.
+
+## 글꼴
+
+- `Inter Variable`과 `Barlow Condensed`는 웹과 같은 woff2 파일을 실행 파일에 넣고 CoreText로 읽는다. `unicode-range` 밖의 글자는 다음 글꼴로 넘긴다.
+- `Korail`과 `Seoul`은 웹의 `@font-face`처럼 설치된 글꼴만 찾는다. 없으면 목록의 다음 글꼴로 그린다.
+- `Apple SD Gothic Neo`의 굵기는 Chromium과 같은 순서로 고른다. 400~500은 500까지 올림, 500 초과는 다음으로 굵은 면이다.
+- `sans-serif`는 Helvetica이고 한글은 시스템 대체 글꼴이다. Helvetica·Times·Courier의 줄 높이는 Blink처럼 15% 늘린다.
+- 글자 폭은 Chromium의 `measureText()`와 0.05 px 안에서 같다(`canvas::font::tests`).
+
+## 웹과 비교하기
+
+같은 UI 코드를 Chromium과 앱에서 실행해 요소 상자와 화면을 비교한다. 3D 장면이 필요 없어 빠르다.
+
+```sh
+node native/metal/scripts/ui-reference.mjs <출력 폴더> [상태...] [--size 1440x810,1024x700] [--scale 2] [--touch]
+```
+
+상태 이름은 `native/metal/js/ui/states.js`에 있다. 상태마다 `<이름>.json`(모든 요소와 글줄의 좌표)과 `<이름>.png`가 생긴다.

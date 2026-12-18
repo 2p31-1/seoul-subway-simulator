@@ -1,0 +1,235 @@
+/* Phone and tablet cab. The scene fills the display. Readings are drawn as
+   outlined text with no panel, and switches live in sheets opened on demand. */
+.touch-cab{
+  --edge:10px;--step:13px;--knob:30px;
+  --top-gap:max(6px,env(safe-area-inset-top));--low-gap:max(8px,env(safe-area-inset-bottom));
+  --left-gap:max(var(--edge),env(safe-area-inset-left));--right-gap:max(var(--edge),env(safe-area-inset-right));
+  --ink:0 0 2px #050a11,0 0 3px #050a11,0 1px 5px #050a11b0;--sheet:#0d141ef2
+}
+.touch-cab #heads-up{background:none;text-shadow:var(--ink);color:#fff}
+.touch-cab #heads-up .ico{filter:drop-shadow(0 0 1.5px #050a11) drop-shadow(0 0 2px #050a11b0)}
+.touch-cab .unseen{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.touch-cab button{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.touch-cab .game-top{top:var(--top-gap);left:var(--left-gap);right:var(--right-gap);pointer-events:none}
+
+/* Next stop */
+.touch-cab .trip-context{width:auto;max-width:calc(100% - 52px);gap:2px;anchor-name:none}
+.touch-cab .trip-context .trip{min-width:0;width:auto;max-width:100%;min-height:44px;padding:2px 0;overflow:visible;text-shadow:inherit}
+.touch-cab .trip-title{gap:6px;margin-bottom:3px}
+.touch-cab .trip-title .badge{--size:20px}
+.touch-cab .trip-title .ico{margin-left:0}
+.touch-cab .trip-name{font-size:13px}
+.touch-cab .trip-dest{font-size:12px;color:#e6eef7}
+.touch-cab .next-stop{margin:0;gap:6px;align-items:baseline}
+.touch-cab .next-stop #when{font-size:12px;font-weight:600;color:#e6eef7}
+.touch-cab .next-stop b{font-size:18px;letter-spacing:-.01em;white-space:nowrap}
+.touch-cab .next-stop #next-id{display:none}
+.touch-cab .next-stop #meters{margin-left:2px;font-size:14px;font-weight:700;color:#fff;overflow:visible}
+.touch-cab #journey-progress{position:static;width:132px;height:2px;margin-top:3px;background:#ffffff59;box-shadow:0 0 2px #050a11}
+.touch-cab #journey-progress i{box-shadow:none}
+.touch-cab #drive-guide{font-size:12px;color:#f0f5fb}
+.touch-cab #drive-guide>div{gap:5px;margin-top:3px;flex-wrap:nowrap}
+.touch-cab :is(#guide-pass time,#limit-distance){margin-left:2px}
+.touch-cab .hud-identity{margin:0;padding:0;background:none;font-size:11px;gap:7px;text-shadow:inherit;color:#eef4fb}
+.touch-cab .hud-identity .operator-symbol,.touch-cab .hud-identity #hud-operator{display:none}
+.touch-cab #watch{font-size:12px;border:0;padding:0;margin:0}
+/* Secondary readings belong to the moment after a tap. */
+.touch-cab:not(.awake) :is(.trip-title,.hud-identity :not(#fps),.thumb-row span,.game-top .ghost span,#hint.timing,#drive-guide>div:not(.near)){display:none}
+.touch-cab:not(.awake) #heads-up #state-pill:not(.alarm,.buzzing,.derail-risk){display:none}
+.touch-cab:not(.awake,.approach,.overspeed) #guidance{display:none}
+
+/* Ghost buttons keep a 44 px target around a small outlined glyph. */
+.touch-cab .ghost{position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;color:#fff;opacity:.82;pointer-events:auto;text-shadow:inherit}
+.touch-cab .ghost span{position:absolute;top:100%;left:50%;transform:translate(-50%,-9px);font-size:11px;font-weight:650;white-space:nowrap}
+.touch-cab.awake .ghost,.touch-cab .ghost[aria-expanded=true]{opacity:1}
+.touch-cab .ghost[aria-expanded=true]{color:#ffce7a}
+.touch-cab .thumb-row{display:flex;gap:6px;margin-left:-8px}
+
+/* Left column: messages, camera pad, speed, sheets. */
+.touch-cab .drive-bottom.seoul-controls{
+  left:var(--left-gap);right:calc(var(--right-gap) + 64px);bottom:var(--low-gap);
+  flex-direction:column;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-end;gap:6px;pointer-events:none
+}
+#game.touch-cab .speedo{
+  display:grid;grid-template-columns:auto auto;align-items:center;justify-content:start;column-gap:7px;
+  min-height:0;margin:0;padding:0;min-width:84px
+}
+.touch-cab #kmh{font:600 46px/.86 "Barlow Condensed";font-variant-numeric:tabular-nums;min-width:1.1em}
+.touch-cab.overspeed #kmh{color:#ff8e78}
+.touch-cab .speed-limit{width:29px;height:29px;border-width:3.5px;font-size:12px;text-shadow:none}
+.touch-cab .speedo svg{grid-column:1/-1;width:0;min-width:100%;height:3px;margin-top:5px;filter:drop-shadow(0 0 1px #050a11)}
+.touch-cab .speedo path{stroke:#ffffff59;stroke-width:3;fill:none}
+.touch-cab .speedo #gauge-fill{stroke:#fff;stroke-linecap:butt}
+.touch-cab.overspeed .speedo #gauge-fill{stroke:#ff6048}
+.touch-cab #guidance{grid-column:1/-1;order:-1;position:static;border:0;padding:0 0 5px;gap:9px;justify-content:flex-start;font-size:12px;color:#f0f5fb}
+
+/* Messages and the one action the train is waiting for. */
+.touch-cab .cues{align-self:stretch;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.touch-cab #heads-up #state-pill{display:flex;background:#0d141eb8;border-radius:20px;padding:4px 10px;font-size:12px;text-shadow:none}
+.touch-cab #heads-up #state-pill.derail-risk{padding-bottom:10px;border-radius:10px;background:#51181af5}
+.touch-cab #heads-up .seoul-controls #hint{font-size:14px;font-weight:680;line-height:1.35;color:#ffe1a7;padding:0;white-space:normal;word-break:keep-all}
+.touch-cab #hint.timing{color:#fff;font-weight:600;font-size:12px}
+.touch-cab #hint kbd{display:none}
+.touch-cab #heads-up #leg-score{position:static;transform:none;display:flex;gap:8px;padding:0;font-size:13px}
+.touch-cab #leg-score b{display:block}
+.touch-cab #change-alert{padding:5px 10px;border-radius:12px;background:#0d141eb8;font-size:13px;text-shadow:none}
+.touch-cab #change-alert div{gap:12px}
+.touch-cab .context{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;pointer-events:none}
+.touch-cab .context:empty{display:none}
+.touch-cab .context button{
+  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;min-width:72px;height:36px;min-height:36px;margin-block:4px;
+  padding:0 14px;border:0;border-radius:18px;font-size:13px;font-weight:720;white-space:nowrap;text-shadow:none;flex:none
+}
+.touch-cab .context button:before{content:"";position:absolute;inset:-4px 0}
+.touch-cab #heads-up .context button .ico{display:block;filter:none}
+.touch-cab #heads-up :is(#reverser,#changeover){position:static;width:auto;margin:0;padding:0;border:0;font-size:13px}
+.touch-cab .context :is(#reverser,#changeover){display:flex;gap:6px}
+.touch-cab .context #changeover button:disabled{display:none}
+.touch-cab .context #changeover button{border-radius:18px;font-size:14px}
+.touch-cab .context #changeover button:after{content:"전환"}
+.touch-cab #changeover b{font-size:inherit}
+.touch-cab .context :is(#reverser,#changeover) button{min-width:52px;padding-inline:10px}
+.touch-cab .context #ato[aria-pressed=true]{min-width:0;height:30px;min-height:30px;margin-block:7px;padding-inline:11px;background:#0f2d26bf;color:#8ff3d5;font-size:12px}
+.touch-cab .context #ato[aria-pressed=true]:before{inset:-7px 0}
+.touch-cab #heads-up #in-car{display:flex;gap:0;padding:0;min-height:44px;font-size:13px}
+.touch-cab #in-car button{display:grid;place-items:center;min-width:44px;height:44px}
+.touch-cab #in-car #sit{border:0;padding:0 6px;color:#ffd08a;font-weight:680;text-shadow:inherit}
+
+/* Master controller. Zones do not move with the knob: upper power, N, brake,
+   then emergency below a gap. Dragging from anywhere is relative. */
+.touch-cab #driver{
+  position:absolute;right:calc(var(--right-gap) - 4px);bottom:calc(var(--low-gap) + var(--rise,56px));
+  display:flex;flex-direction:column;align-items:stretch;gap:0;width:60px;margin:0;padding:0;border:0;
+  height:calc(var(--step)*13 + 34px + 48px);touch-action:none;pointer-events:auto
+}
+.touch-cab #driver:before{
+  content:"";position:absolute;right:19px;top:17px;width:16px;height:calc(var(--step)*13 + 2px);pointer-events:none;
+  background:repeating-linear-gradient(#ffffffd9 0 1.5px,transparent 1.5px var(--step));
+  filter:drop-shadow(0 0 1px #050a11) drop-shadow(0 0 1px #050a11)
+}
+#game.touch-cab #driver button{
+  position:relative;display:flex;flex-direction:row;flex:none;align-items:center;justify-content:flex-start;width:100%;min-width:0;height:auto;margin:0;padding:0;
+  border:0;border-radius:0;background:none;color:#fff;font-size:12px;touch-action:none;text-shadow:inherit;transform:none;opacity:1
+}
+#game.touch-cab #driver button:disabled{pointer-events:none;opacity:.4}
+.touch-cab #driver [data-act=power]{flex-basis:calc(17px + var(--step)*5 - 22px)!important;align-items:flex-start!important}
+.touch-cab #driver [data-act=neutral]{flex-basis:44px!important}
+.touch-cab #driver [data-act=brake]{flex-basis:calc(17px + var(--step)*8 - 22px)!important;align-items:flex-end!important}
+.touch-cab #driver [data-act=power] .ico{margin:6px 0 0 5px;color:#7dffd9}
+.touch-cab #driver [data-act=brake] .ico{margin:0 0 6px 5px;color:#ffb98f}
+.touch-cab #driver [data-act=neutral] i{margin-left:11px;font-style:normal;font-weight:750}
+#game.touch-cab #driver [data-act=emergency]{height:44px;margin-top:4px;justify-content:flex-end;padding-right:7px}
+.touch-cab #driver [data-act=emergency] i{
+  display:grid;place-items:center;width:40px;height:26px;border-radius:13px;border:1.5px solid #ff8f85;color:#ffd0cb;background:#3a0e11c4;
+  font-style:normal;font-size:12px;font-weight:760;text-shadow:none
+}
+.touch-cab #driver.arming [data-act=emergency] i{background:linear-gradient(90deg,#e1352f 50%,#3a0e11c4 50%) 100%/200%;animation:arm .3s linear forwards;color:#fff}
+.touch-cab #driver.arming [data-act=emergency] i{animation-duration:.3s}
+@keyframes arm{to{background-position:0}}
+.touch-cab[data-ctrl=coast] #driver [data-act=neutral] i{visibility:hidden}
+.touch-cab .knob{
+  position:absolute;right:7px;top:calc(17px + var(--step)*(5 - var(--at,0)) - var(--knob)/2);width:40px;height:var(--knob);pointer-events:none;
+  display:grid;place-items:center;border-radius:9px;background:#33404fe0;border:1.5px solid #ffffffd0;box-shadow:0 1px 5px #050a1180;
+  transition:top .09s ease-out,background-color .12s;text-shadow:none
+}
+.touch-cab .knob b{display:block;min-width:0;height:auto;padding:0;background:none!important;font-size:14px;font-weight:780;line-height:1}
+.touch-cab[data-ctrl=power] .knob{background:#0b7d5ce6}
+.touch-cab[data-ctrl=brake] .knob{background:#bd5a18e6}
+.touch-cab .gripped .knob{border-color:#fff;box-shadow:0 0 0 3px #ffffff55}
+
+/* Camera pad */
+.touch-cab #flight{padding:0}
+.touch-cab .flight-keys{display:none}
+.touch-cab #heads-up .flight-pad{display:grid;grid-template:"up forward down" 44px "left reset right" 44px "fast back ." 44px/44px 44px 44px;gap:0}
+#game.touch-cab #flight .flight-pad button{width:44px;min-width:0;height:44px;background:none;color:#fff;font-size:0;gap:0;text-shadow:inherit}
+.touch-cab .flight-pad .ico{width:25px;height:25px}
+.touch-cab .flight-pad button:active{color:#ffce7a!important}
+.touch-cab [data-flight=up]{grid-area:up}.touch-cab [data-flight=down]{grid-area:down}
+.touch-cab [data-flight=left]{grid-area:left}.touch-cab [data-flight=right]{grid-area:right}
+.touch-cab [data-flight=forward]{grid-area:forward}.touch-cab [data-flight=back]{grid-area:back}
+#game.touch-cab [data-flight=reset]{grid-area:reset;opacity:.8}.touch-cab [data-flight=fast]{grid-area:fast}
+.touch-cab #glide-stats{justify-content:flex-start;padding:0 0 4px;gap:8px;font-size:12px}
+.touch-cab #glide-stats b{display:none}
+
+/* Sheets. The controller stays uncovered beside every one of them. */
+.touch-cab .sheet{
+  position:absolute;right:calc(var(--right-gap) + 64px);left:var(--left-gap);bottom:calc(var(--low-gap) + 122px);max-width:340px;
+  padding:8px;border-radius:18px;background:var(--sheet);border:1px solid #cddff02b;box-shadow:0 6px 26px #0007;
+  text-shadow:none;pointer-events:auto;z-index:2;overflow:auto;overscroll-behavior:contain;
+  max-height:calc(100% - var(--top-gap) - var(--low-gap) - 180px)
+}
+.touch-cab.sheet-open :is(.cues,#flight){visibility:hidden}
+#game.touch-cab .sheet .ico{filter:none}
+.touch-cab #sheet-menu{bottom:auto;top:calc(var(--top-gap) + 48px);left:auto;right:calc(var(--right-gap) + 64px);width:min(226px,100% - var(--left-gap) - var(--right-gap) - 64px)}
+.touch-cab .sheet:is(.game-buttons),.touch-cab .sheet .views{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:0}
+.touch-cab .sheet.game-buttons{padding:8px;grid-template-columns:repeat(3,1fr)}
+#game.touch-cab .sheet .tile{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:auto;min-width:0;height:54px;padding:0;border-radius:12px;
+  color:#e6eef7;font-size:14px;font-weight:700;background:#ffffff0d
+}
+#game.touch-cab .sheet .tile:after{content:attr(data-label);font-size:11px;font-weight:620;white-space:nowrap}
+#game.touch-cab .sheet .tile[aria-pressed=true]{background:#544321;color:#ffe29d}
+#game.touch-cab .views .tile[aria-pressed=true] .ico{color:#ffbd59}
+.touch-cab .console{width:auto;display:grid;gap:7px}
+.touch-cab .console>*{margin:0}
+.touch-cab .console #mode-swap{min-height:44px;padding:0 10px;border-radius:12px;background:#ffffff0d;font-size:13px}
+.touch-cab .console :is(#reverser,#changeover,.departure-keys){display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:5px}
+.touch-cab .console .departure-keys:not(:has(button)){display:none}
+.touch-cab .console :is(#reverser,#changeover,.departure-keys,#brake-blend) button{min-height:44px;height:44px;width:auto;border-radius:12px;font-size:13px;font-weight:680;background:#263241;color:#e2ebf5}
+.touch-cab .console .departure-keys #door:enabled{background:var(--amber);color:#1c160a}
+.touch-cab .console :is(#reverser,#changeover) button:disabled{background:#ffffff0d;color:#a9b8c9;opacity:1}
+.touch-cab :is(.console,.context) #reverser button[aria-pressed=true]{background:#185143;color:#87f5ce;opacity:1}
+.touch-cab .context #reverser button{background:#263241e6;color:#e2ebf5}
+.touch-cab .console #cab-aux{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.touch-cab .console #brake-blend{font-size:12px;padding-left:6px}
+.touch-cab .console #brake-blend button{padding-inline:14px}
+.touch-cab .console :is(#ride-info,#follow){min-height:44px;margin:0;padding:0 10px;border:0;border-radius:12px;background:#ffffff0d}
+.touch-cab[data-mode=ride] .console :is(#reverser,.departure-keys,#cab-aux){display:none}
+#game.touch-cab #heads-up #branch-choice{top:calc(var(--top-gap) + 112px);left:var(--left-gap);flex-direction:column;max-width:calc(100% - 90px)}
+.touch-cab #branch-choice button{position:relative;min-height:36px;margin-block:4px;padding:0 12px;background:#131f30c9;text-shadow:none;font-size:13px}
+.touch-cab #branch-choice button:before{content:"";position:absolute;inset:-5px 0}
+.touch-cab #hud-return{top:var(--top-gap);right:var(--right-gap);width:44px;height:44px;opacity:.5}
+#game.touch-cab:not([hidden])~#toast{bottom:auto;top:calc(max(6px,env(safe-area-inset-top)) + 54px)}
+
+/* Short and wide: speed and sheet buttons share the bottom edge and messages
+   take the middle of the cab desk. */
+@media(orientation:landscape){
+  .touch-cab{--rise:0px}
+  .touch-cab .cues{position:absolute;bottom:0;left:170px;right:20px}
+  .touch-cab #hint{display:block}
+  #game.touch-cab #heads-up #branch-choice{flex-direction:row;flex-wrap:wrap}
+}
+@media(orientation:landscape) and (max-height:500px){
+  .touch-cab .sheet{left:calc(var(--left-gap) + 96px);bottom:var(--low-gap);margin-left:auto;max-width:420px;max-height:calc(100% - var(--top-gap) - var(--low-gap))}
+  .touch-cab #sheet-menu{top:var(--top-gap);width:min(330px,100% - 190px);grid-template-columns:repeat(5,1fr)}
+  .touch-cab .game-top .trip-context{max-width:calc(100% - 120px)}
+  .touch-cab .console{grid-template-columns:1fr 1fr}
+  .touch-cab .console #mode-swap,.touch-cab .console #cab-aux{grid-column:1/-1}
+}
+@media(max-height:380px){
+  .touch-cab{--step:10.5px}
+  .touch-cab #heads-up .flight-pad{grid-template:"up forward down reset" 44px "left back right fast" 44px/44px 44px 44px 44px}
+}
+@media(min-width:700px) and (min-height:700px){
+  .touch-cab .sheet{bottom:calc(var(--low-gap) + 150px);max-width:400px}
+  .touch-cab #sheet-menu{bottom:auto}
+  #game.touch-cab #heads-up #branch-choice{top:calc(var(--top-gap) + 128px)}
+  .touch-cab{--step:17px;--knob:34px;--edge:18px;--rise:90px}
+  .touch-cab #kmh{font-size:66px}
+  .touch-cab .speed-limit{width:40px;height:40px;font-size:16px;border-width:4px}
+  .touch-cab .next-stop b{font-size:23px}.touch-cab .next-stop #meters{font-size:17px}.touch-cab .next-stop #when{font-size:14px}
+  .touch-cab #drive-guide,.touch-cab #guidance{font-size:14px}
+  .touch-cab #heads-up .seoul-controls #hint{font-size:17px}
+  .touch-cab .cues{position:absolute;bottom:0;left:150px;right:90px}
+  .touch-cab .context button{height:42px;font-size:15px;min-width:104px}
+}
+/* Mirrored for a left thumb. */
+.touch-cab.lefty #driver{right:auto;left:calc(var(--left-gap) - 4px)}
+.touch-cab.lefty .drive-bottom.seoul-controls{left:calc(var(--left-gap) + 72px);right:var(--right-gap)}
+.touch-cab.lefty .drive-bottom>:is(.speedo,.thumb-row,#flight){align-self:flex-end}
+.touch-cab.lefty .sheet:not(#sheet-menu){left:calc(var(--left-gap) + 64px);right:var(--right-gap);margin-left:auto}
+@media(orientation:landscape){.touch-cab.lefty .cues{left:20px;right:170px}}
+@media(orientation:landscape) and (max-height:500px){.touch-cab.lefty .sheet:not(#sheet-menu){right:calc(var(--right-gap) + 96px);margin-inline:0 auto}}
+@media(prefers-contrast:more){.touch-cab .ghost{opacity:1;background:#0d141ecc}.touch-cab :is(.trip,.speedo){background:#0d141ecc;border-radius:10px;padding:4px 8px!important}}
+@media(prefers-reduced-motion:reduce){.touch-cab .knob{transition:none}}
+@media(display-mode:standalone) and (pointer:coarse){html{height:100vh}}

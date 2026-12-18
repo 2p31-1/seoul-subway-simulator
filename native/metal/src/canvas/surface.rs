@@ -1,0 +1,897 @@
+//! A premultiplied RGBA bitmap and the drawing operations on it.
+use super::{
+    color::Color,
+    ffi::*,
+    font::{Run, Shape},
+};
+use std::rc::Rc;
+
+#[derive(Clone, Debug)]
+pub struct Image(pub Cf);
+impl Image {
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        let source = Cf::own(unsafe {
+            CGImageSourceCreateWithData(data(bytes).0, std::ptr::null())
+        })?;
+        Cf::own(unsafe { CGImageSourceCreateImageAtIndex(source.0, 0, std::ptr::null()) }).map(Self)
+    }
+    pub fn width(&self) -> usize {
+        unsafe { CGImageGetWidth(self.0.0) }
+    }
+    pub fn height(&self) -> usize {
+        unsafe { CGImageGetHeight(self.0.0) }
+    }
+}
+
+pub struct Path(pub Cf);
+impl Default for Path {
+    fn default() -> Self {
+        Self(Cf::own(unsafe { CGPathCreateMutable() }).unwrap())
+    }
+}
+/// Bezier handle length for a quarter circle.
+const KAPPA: f64 = 0.552_284_749_830_793_6;
+impl Path {
+    pub fn empty(&self) -> bool {
+        unsafe { CGPathIsEmpty(self.0.0) }
+    }
+    pub fn bounds(&self) -> Rect {
+        unsafe { CGPathGetBoundingBox(self.0.0) }
+    }
+    pub fn at(&self) -> (f64, f64) {
+        let p = unsafe { CGPathGetCurrentPoint(self.0.0) };
+        (p.x, p.y)
+    }
+    pub fn transformed(&self, m: Matrix) -> Self {
+        Self(Cf::own(unsafe { CGPathCreateMutableCopyByTransformingPath(self.0.0, &m) }).unwrap())
+    }
+    pub fn add(&mut self, other: &Path, m: Matrix) {
+        unsafe { CGPathAddPath(self.0.0, &m, other.0.0) }
+    }
+    pub fn move_to(&mut self, m: Matrix, x: f64, y: f64) {
+        unsafe { CGPathMoveToPoint(self.0.0, &m, x, y) }
+    }
+    pub fn line_to(&mut self, m: Matrix, x: f64, y: f64) {
+        if self.empty() {
+            return self.move_to(m, x, y);
+        }
+        unsafe { CGPathAddLineToPoint(self.0.0, &m, x, y) }
+    }
+    pub fn curve_to(&mut self, m: Matrix, [a, b, c, d, x, y]: [f64; 6]) {
+        if self.empty() {
+            self.move_to(m, a, b);
+        }
+        unsafe { CGPathAddCurveToPoint(self.0.0, &m, a, b, c, d, x, y) }
+    }
+    pub fn quad_to(&mut self, m: Matrix, [cx, cy, x, y]: [f64; 4]) {
+        if self.empty() {
+            self.move_to(m, cx, cy);
+        }
+        let (px, py) = self.at();
+        let (ex, ey) = m.apply(x, y);
+        let (qx, qy) = m.apply(cx, cy);
+        let third = |a: f64, b: f64| a + (b - a) * 2. / 3.;
+        self.curve_to(
+            Matrix::ONE,
+            [
+                third(px, qx),
+                third(py, qy),
+                third(ex, qx),
+                third(ey, qy),
+                ex,
+                ey,
+            ],
+        );
+    }
+    pub fn close(&mut self) {
+        if !self.empty() {
+            unsafe { CGPathCloseSubpath(self.0.0) }
+        }
+    }
+    pub fn rect(&mut self, m: Matrix, r: Rect) {
+        self.move_to(m, r.x, r.y);
+        self.line_to(m, r.x + r.w, r.y);
+        self.line_to(m, r.x + r.w, r.y + r.h);
+        self.line_to(m, r.x, r.y + r.h);
+        self.close();
+        self.move_to(m, r.x, r.y);
+    }
+    /// Radii clockwise from the top left corner as (horizontal, vertical).
+    pub fn round_rect(&mut self, m: Matrix, r: Rect, radii: [[f64; 2]; 4]) {
+        let Rect { x, y, w, h } = r;
+        // Shrink all corners together when two of them would overlap.
+        let mut k: f64 = 1.;
+        for (side, a, b, axis) in [(w, 0, 1, 0), (h, 1, 2, 1), (w, 2, 3, 0), (h, 3, 0, 1)] {
+            let sum = radii[a][axis] + radii[b][axis];
+            if sum > side.abs() {
+                k = k.min(side.abs() / sum);
+            }
+        }
+        let [a, b, c, d] = radii.map(|v| [v[0] * k * w.signum(), v[1] * k * h.signum()]);
+        let n = 1. - KAPPA;
+        self.move_to(m, x + a[0], y);
+        self.line_to(m, x + w - b[0], y);
+        self.curve_to(
+            m,
+            [x + w - b[0] * n, y, x + w, y + b[1] * n, x + w, y + b[1]],
+        );
+        self.line_to(m, x + w, y + h - c[1]);
+        self.curve_to(
+            m,
+            [
+                x + w,
+                y + h - c[1] * n,
+                x + w - c[0] * n,
+                y + h,
+                x + w - c[0],
+                y + h,
+            ],
+        );
+        self.line_to(m, x + d[0], y + h);
+        self.curve_to(
+            m,
+            [x + d[0] * n, y + h, x, y + h - d[1] * n, x, y + h - d[1]],
+        );
+        self.line_to(m, x, y + a[1]);
+        self.curve_to(m, [x, y + a[1] * n, x + a[0] * n, y, x + a[0], y]);
+        self.close();
+    }
+    /// Elliptical arc which first joins the current subpath, as in canvas.
+    pub fn ellipse(&mut self, m: Matrix, e: Ellipse) {
+        let Ellipse {
+            x,
+            y,
+            rx,
+            ry,
+            turn,
+            from,
+            to,
+            ccw,
+        } = e;
+        let tau = std::f64::consts::TAU;
+        let mut sweep = if ccw { from - to } else { to - from };
+        sweep = if sweep >= tau {
+            tau
+        } else {
+            sweep.rem_euclid(tau)
+        };
+        let sweep = if ccw { -sweep } else { sweep };
+        let local = m
+            .then(Matrix::translate(x, y))
+            .then(Matrix::rotate(turn))
+            .then(Matrix::scale(rx, ry));
+        self.line_to(local, from.cos(), from.sin());
+        let n = (sweep.abs() / (std::f64::consts::FRAC_PI_2 + 1e-9)).ceil() as usize;
+        let step = sweep / n.max(1) as f64;
+        let k = 4. / 3. * (step / 4.).tan();
+        for i in 0..n {
+            let (s0, c0) = (from + step * i as f64).sin_cos();
+            let (s1, c1) = (from + step * (i + 1) as f64).sin_cos();
+            self.curve_to(
+                local,
+                [c0 - k * s0, s0 + k * c0, c1 + k * s1, s1 - k * c1, c1, s1],
+            );
+        }
+    }
+    pub fn arc_to(&mut self, m: Matrix, [x1, y1, x2, y2, r]: [f64; 5]) {
+        if self.empty() {
+            self.move_to(m, x1, y1);
+        }
+        let (px, py) = self.at();
+        let Some(back) = m.inverse() else { return };
+        let (x0, y0) = back.apply(px, py);
+        let (ax, ay, bx, by) = (x0 - x1, y0 - y1, x2 - x1, y2 - y1);
+        let (la, lb) = (ax.hypot(ay), bx.hypot(by));
+        let cross = ax * by - ay * bx;
+        if la == 0. || lb == 0. || cross.abs() < 1e-9 || r == 0. {
+            return self.line_to(m, x1, y1);
+        }
+        let angle = ((ax * bx + ay * by) / la / lb).clamp(-1., 1.).acos();
+        let t = r / (angle / 2.).tan();
+        let (sx, sy) = (x1 + ax / la * t, y1 + ay / la * t);
+        let (ex, ey) = (x1 + bx / lb * t, y1 + by / lb * t);
+        let side = cross.signum();
+        let (cx, cy) = (sx - ay / la * r * -side, sy + ax / la * r * -side);
+        self.ellipse(
+            m,
+            Ellipse {
+                x: cx,
+                y: cy,
+                rx: r,
+                ry: r,
+                turn: 0.,
+                from: (sy - cy).atan2(sx - cx),
+                to: (ey - cy).atan2(ex - cx),
+                ccw: cross > 0.,
+            },
+        );
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Ellipse {
+    pub x: f64,
+    pub y: f64,
+    pub rx: f64,
+    pub ry: f64,
+    pub turn: f64,
+    pub from: f64,
+    pub to: f64,
+    pub ccw: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Gradient {
+    /// x, y and radius of both ends. Linear gradients leave the radii at -1.
+    pub from: [f64; 3],
+    pub to: [f64; 3],
+    pub stops: Vec<(f64, Color)>,
+    /// CSS interpolates premultiplied colours, canvas does not.
+    pub premultiplied: bool,
+    pub matrix: Matrix,
+}
+impl Gradient {
+    fn native(&self, space: Ref) -> Option<Cf> {
+        let mut stops = self.stops.clone();
+        if stops.is_empty() {
+            return None;
+        }
+        stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut fine = Vec::with_capacity(stops.len());
+        for pair in stops.windows(2) {
+            let ((p, a), (q, b)) = (pair[0], pair[1]);
+            fine.push((p, a));
+            if self.premultiplied && a.0[3] != b.0[3] && q > p {
+                if a.0[3] == 0. {
+                    fine.push((p, b.alpha(0.)));
+                } else if b.0[3] == 0. {
+                    fine.push((q, a.alpha(0.)));
+                } else if a.0[..3] != b.0[..3] {
+                    for i in 1..8 {
+                        let t = i as f32 / 8.;
+                        fine.push((p + (q - p) * f64::from(t), a.mix(b, t)));
+                    }
+                }
+            }
+        }
+        fine.push(*stops.last().unwrap());
+        let parts: Vec<f64> = fine.iter().flat_map(|s| s.1.0.map(f64::from)).collect();
+        let at: Vec<f64> = fine.iter().map(|s| s.0.clamp(0., 1.)).collect();
+        Cf::own(unsafe {
+            CGGradientCreateWithColorComponents(space, parts.as_ptr(), at.as_ptr(), at.len())
+        })
+    }
+}
+
+#[derive(Clone)]
+pub enum Paint {
+    Solid(Color),
+    Gradient(Rc<Gradient>),
+    /// Repeated in both directions from the origin of the matrix.
+    Pattern(Image, Matrix),
+}
+
+#[derive(Clone, Debug)]
+pub struct Stroke {
+    pub width: f64,
+    /// CoreGraphics codes: butt, round, square and miter, round, bevel.
+    pub cap: i32,
+    pub join: i32,
+    pub miter: f64,
+    pub dash: Vec<f64>,
+    pub phase: f64,
+}
+impl Default for Stroke {
+    fn default() -> Self {
+        Self {
+            width: 1.,
+            cap: 0,
+            join: 0,
+            miter: 10.,
+            dash: Vec::new(),
+            phase: 0.,
+        }
+    }
+}
+
+/// Premultiplied, last component alpha.
+const FORMAT: u32 = 1;
+
+/// Synthetic bold of Skia: the outline grows by this share of the size.
+fn extra(size: f64) -> f64 {
+    let k = ((size - 9.) / 27.).clamp(0., 1.);
+    size * (1. / 24. + (1. / 32. - 1. / 24.) * k)
+}
+
+/// What Chromium makes of the coverage CoreGraphics gives a black glyph, for
+/// four ranges of the text's luminance. Measured with one glyph run in both.
+#[rustfmt::skip]
+const WEIGHT: [(u8, [u8; 4]); 32] = [
+    (0, [0, 0, 0, 0]), (8, [7, 8, 10, 14]), (16, [14, 17, 21, 27]), (24, [21, 25, 31, 40]),
+    (32, [28, 33, 41, 52]), (40, [36, 42, 52, 65]), (48, [43, 50, 62, 77]), (56, [50, 59, 72, 89]),
+    (64, [58, 67, 82, 101]), (72, [65, 76, 92, 112]), (80, [73, 85, 102, 123]), (88, [80, 94, 112, 134]),
+    (96, [88, 102, 122, 145]), (104, [96, 111, 132, 155]), (112, [103, 120, 142, 164]), (120, [111, 129, 152, 174]),
+    (128, [119, 138, 161, 183]), (136, [126, 146, 169, 190]), (144, [135, 156, 179, 199]), (152, [142, 164, 187, 206]),
+    (160, [151, 174, 197, 214]), (168, [159, 182, 204, 219]), (176, [169, 192, 213, 226]), (184, [176, 200, 219, 231]),
+    (192, [184, 208, 226, 236]), (200, [194, 217, 233, 241]), (208, [202, 225, 238, 244]), (216, [213, 233, 243, 248]),
+    (224, [221, 240, 247, 250]), (232, [233, 247, 251, 253]), (240, [242, 251, 253, 254]), (244, [255, 255, 255, 255]),
+];
+fn weight(level: usize) -> [u8; 256] {
+    let mut out = [255; 256];
+    for pair in WEIGHT.windows(2) {
+        let ((a, x), (b, y)) = (pair[0], pair[1]);
+        let (x, y) = (f32::from(x[level]), f32::from(y[level]));
+        for v in a..=b {
+            out[usize::from(v)] = (x + (y - x) * f32::from(v - a) / f32::from(b - a)).round() as u8;
+        }
+    }
+    out
+}
+
+/// The same for an outline filled without CoreGraphics' thicker strokes.
+/// Text above 192 leaves such coverage alone, which gives the inverse.
+fn bare_weight(level: usize) -> [u8; 256] {
+    let (table, light) = (weight(level), weight(3));
+    std::array::from_fn(|v| table[light.iter().position(|&w| usize::from(w) >= v).unwrap_or(255)])
+}
+
+pub struct Surface {
+    ctx: Cf,
+    pixels: Box<[u8]>,
+    pub width: usize,
+    pub height: usize,
+    pub matrix: Matrix,
+    base: Matrix,
+    saved: Vec<Matrix>,
+    layers: Vec<usize>,
+    space: Cf,
+    shadowed: Vec<bool>,
+    shadow: bool,
+    pub heavy: bool,
+    /// No alpha channel: clearing paints black.
+    opaque: bool,
+}
+impl Surface {
+    pub fn new(width: usize, height: usize) -> Self {
+        let (width, height) = (width.clamp(1, 16384), height.clamp(1, 16384));
+        let mut pixels = vec![0u8; width * height * 4].into_boxed_slice();
+        let space = srgb();
+        let ctx = Cf::own(unsafe {
+            CGBitmapContextCreate(
+                pixels.as_mut_ptr().cast(),
+                width,
+                height,
+                8,
+                width * 4,
+                space.0,
+                FORMAT,
+            )
+        })
+        .expect("bitmap context");
+        let base = Matrix::new(1., 0., 0., -1., 0., height as f64);
+        unsafe {
+            CGContextConcatCTM(ctx.0, base);
+            CGContextSetAllowsFontSmoothing(ctx.0, false);
+            CGContextSetShouldSmoothFonts(ctx.0, false);
+            CGContextSetAllowsFontSubpixelPositioning(ctx.0, true);
+            CGContextSetShouldSubpixelPositionFonts(ctx.0, true);
+            CGContextSetAllowsFontSubpixelQuantization(ctx.0, false);
+            CGContextSetShouldSubpixelQuantizeFonts(ctx.0, false);
+            CGContextSetTextMatrix(ctx.0, Matrix::new(1., 0., 0., -1., 0., 0.));
+            CGContextSetInterpolationQuality(ctx.0, 3);
+        }
+        Self {
+            ctx,
+            pixels,
+            width,
+            height,
+            matrix: Matrix::ONE,
+            base,
+            saved: Vec::new(),
+            layers: Vec::new(),
+            space,
+            shadowed: Vec::new(),
+            shadow: false,
+            heavy: false,
+            opaque: false,
+        }
+    }
+    /// The heavier glyphs macOS draws by default. A page can turn them off
+    /// with `-webkit-font-smoothing`, a canvas outside the page cannot.
+    pub fn smooth_text(&mut self, on: bool) {
+        self.heavy = on;
+        unsafe {
+            CGContextSetAllowsFontSmoothing(self.ctx.0, on);
+            CGContextSetShouldSmoothFonts(self.ctx.0, on);
+        }
+    }
+    pub fn opaque(width: usize, height: usize) -> Self {
+        let mut out = Self::new(width, height);
+        out.opaque = true;
+        out.clear(Rect { x: 0., y: 0., w: out.width as f64, h: out.height as f64 });
+        out
+    }
+    pub fn pixels(&self) -> &[u8] {
+        &self.pixels
+    }
+    pub fn pixels_mut(&mut self) -> &mut [u8] {
+        &mut self.pixels
+    }
+    pub fn image(&self) -> Image {
+        Image(Cf::own(unsafe { CGBitmapContextCreateImage(self.ctx.0) }).expect("bitmap image"))
+    }
+
+    pub fn save(&mut self) {
+        self.saved.push(self.matrix);
+        self.shadowed.push(self.shadow);
+        unsafe { CGContextSaveGState(self.ctx.0) }
+    }
+    pub fn restore(&mut self) {
+        if let Some(m) = self.saved.pop() {
+            self.matrix = m;
+            self.shadow = self.shadowed.pop().unwrap();
+            unsafe { CGContextRestoreGState(self.ctx.0) }
+        }
+    }
+    /// After `save`: gather what follows and composite it as one picture.
+    pub fn begin_layer(&mut self, alpha: f64) {
+        self.layers.push(self.saved.len());
+        unsafe {
+            CGContextSetAlpha(self.ctx.0, alpha);
+            CGContextBeginTransparencyLayer(self.ctx.0, std::ptr::null());
+        }
+    }
+    /// `restore`, ending the layer which began at this level.
+    pub fn restore_layer(&mut self) {
+        if self.layers.last() == Some(&self.saved.len()) {
+            self.layers.pop();
+            unsafe { CGContextEndTransparencyLayer(self.ctx.0) }
+        }
+        self.restore();
+    }
+    pub fn concat(&mut self, m: Matrix) {
+        self.matrix = self.matrix.then(m);
+        unsafe { CGContextConcatCTM(self.ctx.0, m) }
+    }
+    pub fn set_matrix(&mut self, m: Matrix) {
+        if let Some(back) = self.matrix.inverse() {
+            unsafe { CGContextConcatCTM(self.ctx.0, back.then(m)) };
+            self.matrix = m;
+        }
+    }
+    pub fn alpha(&mut self, a: f64) {
+        unsafe { CGContextSetAlpha(self.ctx.0, a) }
+    }
+    pub fn blend(&mut self, name: &str) {
+        let mode = match name {
+            "multiply" => 1,
+            "screen" => 2,
+            "overlay" => 3,
+            "darken" => 4,
+            "lighten" => 5,
+            "copy" => 17,
+            "source-in" => 18,
+            "source-out" => 19,
+            "source-atop" => 20,
+            "destination-over" => 21,
+            "destination-in" => 22,
+            "destination-out" => 23,
+            "destination-atop" => 24,
+            "xor" => 25,
+            "lighter" => 27,
+            _ => 0,
+        };
+        unsafe { CGContextSetBlendMode(self.ctx.0, mode) }
+    }
+    /// Offsets and blur are in device pixels, as canvas defines them.
+    pub fn shadow(&mut self, x: f64, y: f64, blur: f64, color: Color) {
+        self.shadow = color.visible() && (x != 0. || y != 0. || blur != 0.);
+        unsafe {
+            if self.shadow {
+                let parts = color.0.map(f64::from);
+                let color = Cf::own(CGColorCreate(self.space.0, parts.as_ptr())).unwrap();
+                CGContextSetShadowWithColor(self.ctx.0, x, -y, blur, color.0);
+            } else {
+                CGContextSetShadowWithColor(self.ctx.0, 0., 0., 0., std::ptr::null());
+            }
+        }
+    }
+
+    fn fill_color(&self, c: Color) {
+        let [r, g, b, a] = c.0.map(f64::from);
+        unsafe { CGContextSetRGBFillColor(self.ctx.0, r, g, b, a) }
+    }
+    fn stroke_color(&self, c: Color) {
+        let [r, g, b, a] = c.0.map(f64::from);
+        unsafe { CGContextSetRGBStrokeColor(self.ctx.0, r, g, b, a) }
+    }
+
+    /// Flood the clip with a gradient or a pattern.
+    fn flood(&mut self, paint: &Paint) {
+        match paint {
+            Paint::Solid(_) => (),
+            Paint::Gradient(g) => {
+                let Some(native) = g.native(self.space.0) else {
+                    return;
+                };
+                let point = |p: [f64; 3]| Point { x: p[0], y: p[1] };
+                unsafe {
+                    CGContextConcatCTM(self.ctx.0, g.matrix);
+                    if g.from[2] < 0. {
+                        CGContextDrawLinearGradient(
+                            self.ctx.0,
+                            native.0,
+                            point(g.from),
+                            point(g.to),
+                            3,
+                        );
+                    } else {
+                        CGContextDrawRadialGradient(
+                            self.ctx.0,
+                            native.0,
+                            point(g.from),
+                            g.from[2],
+                            point(g.to),
+                            g.to[2],
+                            3,
+                        );
+                    }
+                }
+            }
+            Paint::Pattern(image, m) => {
+                let (w, h) = (image.width() as f64, image.height() as f64);
+                unsafe {
+                    CGContextConcatCTM(self.ctx.0, *m);
+                    CGContextConcatCTM(self.ctx.0, Matrix::new(1., 0., 0., -1., 0., h));
+                    CGContextDrawTiledImage(self.ctx.0, Rect { x: 0., y: 0., w, h }, image.0.0);
+                }
+            }
+        }
+    }
+    fn clipped(&mut self, paint: &Paint, clip: impl FnOnce(Ref)) {
+        unsafe {
+            CGContextSaveGState(self.ctx.0);
+            if self.shadow {
+                CGContextBeginTransparencyLayer(self.ctx.0, std::ptr::null());
+            }
+            CGContextBeginPath(self.ctx.0);
+            clip(self.ctx.0);
+            self.flood(paint);
+            if self.shadow {
+                CGContextEndTransparencyLayer(self.ctx.0);
+            }
+            CGContextRestoreGState(self.ctx.0);
+        }
+    }
+
+    /// The path is in the current user space.
+    pub fn fill(&mut self, path: &Path, paint: &Paint, even_odd: bool) {
+        if path.empty() {
+            return;
+        }
+        match paint {
+            Paint::Solid(c) => {
+                if !c.visible() {
+                    return;
+                }
+                self.fill_color(*c);
+                unsafe {
+                    CGContextBeginPath(self.ctx.0);
+                    CGContextAddPath(self.ctx.0, path.0.0);
+                    if even_odd {
+                        CGContextEOFillPath(self.ctx.0)
+                    } else {
+                        CGContextFillPath(self.ctx.0)
+                    }
+                }
+            }
+            _ => self.clipped(paint, |ctx| unsafe {
+                CGContextAddPath(ctx, path.0.0);
+                if even_odd {
+                    CGContextEOClip(ctx)
+                } else {
+                    CGContextClip(ctx)
+                }
+            }),
+        }
+    }
+    pub fn fill_rect(&mut self, r: Rect, paint: &Paint) {
+        match paint {
+            Paint::Solid(c) => {
+                if c.visible() {
+                    self.fill_color(*c);
+                    unsafe { CGContextFillRect(self.ctx.0, r) }
+                }
+            }
+            _ => self.clipped(paint, |ctx| unsafe { CGContextClipToRect(ctx, r) }),
+        }
+    }
+    fn pen(&self, stroke: &Stroke) {
+        unsafe {
+            CGContextSetLineWidth(self.ctx.0, stroke.width);
+            CGContextSetLineCap(self.ctx.0, stroke.cap);
+            CGContextSetLineJoin(self.ctx.0, stroke.join);
+            CGContextSetMiterLimit(self.ctx.0, stroke.miter);
+            CGContextSetLineDash(
+                self.ctx.0,
+                stroke.phase,
+                stroke.dash.as_ptr(),
+                stroke.dash.len(),
+            );
+        }
+    }
+    pub fn stroke(&mut self, path: &Path, paint: &Paint, stroke: &Stroke) {
+        if path.empty() || stroke.width <= 0. {
+            return;
+        }
+        self.pen(stroke);
+        match paint {
+            Paint::Solid(c) => {
+                if c.visible() {
+                    self.stroke_color(*c);
+                    unsafe {
+                        CGContextBeginPath(self.ctx.0);
+                        CGContextAddPath(self.ctx.0, path.0.0);
+                        CGContextStrokePath(self.ctx.0);
+                    }
+                }
+            }
+            _ => self.clipped(paint, |ctx| unsafe {
+                CGContextAddPath(ctx, path.0.0);
+                CGContextReplacePathWithStrokedPath(ctx);
+                CGContextClip(ctx);
+            }),
+        }
+    }
+    pub fn clip(&mut self, path: &Path, even_odd: bool) {
+        unsafe {
+            CGContextBeginPath(self.ctx.0);
+            CGContextAddPath(self.ctx.0, path.0.0);
+            if path.empty() {
+                CGContextClipToRect(self.ctx.0, Rect::default());
+            } else if even_odd {
+                CGContextEOClip(self.ctx.0)
+            } else {
+                CGContextClip(self.ctx.0)
+            }
+        }
+    }
+    pub fn clip_rect(&mut self, r: Rect) {
+        unsafe { CGContextClipToRect(self.ctx.0, r) }
+    }
+    pub fn clear(&mut self, r: Rect) {
+        unsafe {
+            CGContextSaveGState(self.ctx.0);
+            CGContextSetShadowWithColor(self.ctx.0, 0., 0., 0., std::ptr::null());
+            if self.opaque {
+                CGContextSetBlendMode(self.ctx.0, 17);
+                CGContextSetAlpha(self.ctx.0, 1.);
+                CGContextSetRGBFillColor(self.ctx.0, 0., 0., 0., 1.);
+                CGContextFillRect(self.ctx.0, r);
+            } else {
+                CGContextClearRect(self.ctx.0, r);
+            }
+            CGContextRestoreGState(self.ctx.0);
+        }
+    }
+    /// Coverage in 0..=255 per device pixel, multiplied by one colour.
+    pub fn mask(&mut self, x: i32, y: i32, w: usize, h: usize, coverage: &[u8], c: Color) {
+        let mut tile = Surface::new(w, h);
+        let [r, g, b, a] = c.0;
+        for (p, &v) in tile.pixels.chunks_exact_mut(4).zip(coverage) {
+            let k = a * f32::from(v);
+            p.copy_from_slice(&[r * k, g * k, b * k, k].map(|v| v.round() as u8));
+        }
+        let image = tile.image();
+        let m = self.matrix;
+        self.set_matrix(Matrix::ONE);
+        self.image_in(
+            &image,
+            Rect {
+                x: f64::from(x),
+                y: f64::from(y),
+                w: w as f64,
+                h: h as f64,
+            },
+            0,
+        );
+        self.set_matrix(m);
+    }
+    /// Draw a whole image. Quality 0 is nearest neighbour, 3 the default.
+    pub fn image_in(&mut self, image: &Image, r: Rect, quality: i32) {
+        unsafe {
+            CGContextSaveGState(self.ctx.0);
+            CGContextSetInterpolationQuality(self.ctx.0, if quality == 0 { 1 } else { quality });
+            CGContextConcatCTM(
+                self.ctx.0,
+                Matrix::new(1., 0., 0., -1., 0., 2. * r.y + r.h),
+            );
+            CGContextDrawImage(self.ctx.0, r, image.0.0);
+            CGContextRestoreGState(self.ctx.0);
+        }
+    }
+    pub fn image_part(&mut self, image: &Image, part: Rect, r: Rect, quality: i32) {
+        let part = Cf::own(unsafe { CGImageCreateWithImageInRect(image.0.0, part) });
+        if let Some(part) = part {
+            self.image_in(&Image(part), r, quality);
+        }
+    }
+
+    /// Snap a glyph origin like Skia: whole pixels down, quarters across.
+    fn origin(&self, x: f64, y: f64) -> Point {
+        let m = self.matrix;
+        if m.b == 0. && m.c == 0. && m.a != 0. && m.d != 0. {
+            let (dx, dy) = m.apply(x, y);
+            let dx = (dx * 4. + 0.5).floor() / 4.;
+            let dy = (dy + 0.5).floor();
+            return Point {
+                x: (dx - m.e) / m.a,
+                y: (dy - m.f) / m.d,
+            };
+        }
+        // Upright text: the same with the axes exchanged.
+        if m.a.abs() < 1e-9 && m.d.abs() < 1e-9 && self.heavy && m.b != 0. && m.c != 0. {
+            let (dx, dy) = m.apply(x, y);
+            return Point {
+                x: ((dy * 4. + 0.5).floor() / 4. - m.f) / m.b,
+                y: ((dx + 0.5).floor() - m.e) / m.c,
+            };
+        }
+        // Turned text has quarters in both directions.
+        if let Some(back) = m.inverse().filter(|_| self.heavy) {
+            let (dx, dy) = m.apply(x, y);
+            let snap = |v: f64| (v * 4. + 0.5).floor() / 4.;
+            let (x, y) = back.apply(snap(dx), snap(dy));
+            return Point { x, y };
+        }
+        Point { x, y }
+    }
+    /// Draw part of a shaped text with its pen at (x, y).
+    pub fn glyphs(&mut self, run: &Run, part: std::ops::Range<usize>, x: f64, y: f64, gap: impl Fn(usize) -> f64, c: Color) {
+        if !c.visible() || part.is_empty() {
+            return;
+        }
+        let at: Vec<Point> = part
+            .clone()
+            .map(|i| {
+                self.origin(
+                    x + f64::from(run.x[i]) + gap(run.source[i]),
+                    y - f64::from(run.y[i]),
+                )
+            })
+            .collect();
+        let coloured = unsafe { CTFontGetSymbolicTraits(run.font.ct.0) } & (1 << 13) != 0;
+        if !self.heavy || coloured {
+            self.plain_glyphs(run, part, &at, c);
+        } else {
+            self.heavy_glyphs(run, part, &at, c);
+        }
+    }
+    /// Smoothed text as Chromium draws it: a black mask, whose coverage then
+    /// depends on the luminance of the colour.
+    fn heavy_glyphs(&mut self, run: &Run, part: std::ops::Range<usize>, at: &[Point], c: Color) {
+        let glyphs = &run.glyphs[part.clone()];
+        let mut ink = vec![Rect::default(); glyphs.len()];
+        unsafe { CTFontGetBoundingRectsForGlyphs(run.font.ct.0, 0, glyphs.as_ptr(), ink.as_mut_ptr(), glyphs.len() as isize) };
+        let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
+        for (p, r) in at.iter().zip(&ink).filter(|(_, r)| r.w > 0. && r.h > 0.) {
+            for (x, y) in [(r.x, r.y), (r.x + r.w, r.y), (r.x, r.y + r.h), (r.x + r.w, r.y + r.h)] {
+                let (x, y) = self.matrix.apply(p.x + x, p.y - y);
+                low = [low[0].min(x), low[1].min(y)];
+                high = [high[0].max(x), high[1].max(y)];
+            }
+        }
+        // Room for the heavier strokes.
+        let low = [(low[0].floor() - 2.).max(0.), (low[1].floor() - 2.).max(0.)];
+        let high = [(high[0].ceil() + 2.).min(self.width as f64), (high[1].ceil() + 2.).min(self.height as f64)];
+        if !(low[0] < high[0] && low[1] < high[1]) {
+            return;
+        }
+        let (w, h) = ((high[0] - low[0]) as usize, (high[1] - low[1]) as usize);
+        let mut tile = Surface::new(w, h);
+        let m = self.matrix;
+        tile.set_matrix(Matrix::new(m.a, m.b, m.c, m.d, m.e - low[0], m.f - low[1]));
+        if run.font.embolden {
+            let mut bold = Path::default();
+            for (&glyph, p) in glyphs.iter().zip(at) {
+                if let Some(p) = thicker(run.font.ct.0, glyph, extra(run.font.size), *p) {
+                    bold.add(&p, Matrix::ONE);
+                }
+            }
+            tile.fill(&bold, &Paint::Solid(Color::BLACK), false);
+        } else {
+            tile.smooth_text(true);
+            tile.plain_glyphs(run, part, at, Color::BLACK);
+        }
+        let [r, g, b, _] = c.0;
+        let level = ((0.2126 * r + 0.7152 * g + 0.0722 * b) * 255.) as usize / 64;
+        let table = if run.font.embolden { bare_weight(level.min(3)) } else { weight(level.min(3)) };
+        let coverage: Vec<u8> = tile.pixels.chunks_exact(4).map(|p| table[usize::from(p[3])]).collect();
+        self.mask(low[0] as i32, low[1] as i32, w, h, &coverage, c);
+    }
+    fn plain_glyphs(&mut self, run: &Run, part: std::ops::Range<usize>, at: &[Point], c: Color) {
+        self.fill_color(c);
+        unsafe {
+            CGContextSetTextMatrix(self.ctx.0, Matrix::new(1., 0., 0., -1., 0., 0.));
+            if run.font.embolden {
+                self.stroke_color(c);
+                CGContextSetLineWidth(self.ctx.0, extra(run.font.size));
+                CGContextSetTextDrawingMode(self.ctx.0, 2);
+            }
+            // CTFontDrawGlyphs takes positions in text space.
+            let flipped: Vec<Point> = at.iter().map(|p| Point { x: p.x, y: -p.y }).collect();
+            CTFontDrawGlyphs(
+                run.font.ct.0,
+                run.glyphs[part].as_ptr(),
+                flipped.as_ptr(),
+                flipped.len(),
+                self.ctx.0,
+            );
+            if run.font.embolden {
+                CGContextSetTextDrawingMode(self.ctx.0, 0);
+            }
+        }
+    }
+    /// `spacing` is added after every character.
+    pub fn text(&mut self, shape: &Shape, x: f64, y: f64, spacing: f64, paint: &Paint) {
+        // Skia draws very large glyphs as outlines.
+        let zoom = self.matrix.det().abs().sqrt();
+        let tall = self.heavy && shape.runs.iter().any(|r| r.font.size * zoom > 256.);
+        match paint {
+            Paint::Solid(c) if !tall => {
+                for run in &shape.runs {
+                    self.glyphs(run, 0..run.glyphs.len(), x, y, |i| spacing * i as f64, *c);
+                }
+            }
+            _ => {
+                let path = outline(shape, x, y, spacing);
+                self.fill(&path, paint, false);
+            }
+        }
+    }
+    pub fn base(&self) -> Matrix {
+        self.base
+    }
+}
+
+/// A glyph and its stroked edge as one shape.
+fn thicker(font: Ref, glyph: Glyph, width: f64, at: Point) -> Option<Path> {
+    let thin = Cf::own(unsafe { CTFontCreatePathForGlyph(font, glyph, std::ptr::null()) })?;
+    let edge = Cf::own(unsafe { CGPathCreateCopyByStrokingPath(thin.0, std::ptr::null(), width, 0, 0, 4.) })?;
+    let m = Matrix::new(1., 0., 0., -1., at.x, at.y);
+    let mut out = Path::default();
+    out.add(&Path(thin), m);
+    out.add(&Path(edge), m);
+    Some(out)
+}
+
+/// Outline of a text, for strokes and gradient fills.
+pub fn outline(shape: &Shape, x: f64, y: f64, spacing: f64) -> Path {
+    let mut path = Path::default();
+    for run in &shape.runs {
+        for (((&glyph, &gx), &gy), &i) in run.glyphs.iter().zip(&run.x).zip(&run.y).zip(&run.source) {
+            if let Some(p) = Cf::own(unsafe {
+                CTFontCreatePathForGlyph(run.font.ct.0, glyph, std::ptr::null())
+            }) {
+                let m = Matrix::new(1., 0., 0., -1., x + f64::from(gx) + spacing * i as f64, y - f64::from(gy));
+                path.add(&Path(p), m);
+            }
+        }
+    }
+    path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn light_text_is_heavier_than_dark_text() {
+        let dark = weight(0);
+        let light = weight(3);
+        assert!((0..4).all(|k| weight(k)[0] == 0 && weight(k)[255] == 255 && weight(k).is_sorted()));
+        assert_eq!((dark[104], light[104]), (96, 155));
+        // Outlines keep the light curve out: white text has plain coverage.
+        assert!(bare_weight(3).iter().enumerate().all(|(v, &w)| usize::from(w).abs_diff(v) < 13));
+    }
+}

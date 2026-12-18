@@ -1,0 +1,983 @@
+//! Port of `RailMixer` in public/audio/rail.js, the mixer the web game runs
+//! in its AudioWorklet. Every expression keeps the source's double precision
+//! and evaluation order, so both produce the same samples from the same
+//! frames and events. Only the Tokyo fleets are left out. See rail/parity.rs.
+//! Korean sound references are in docs/seoul-audio.md and docs/traction.md.
+use std::{f64::consts::PI, sync::OnceLock};
+
+mod bands;
+mod bank;
+mod message;
+#[cfg(test)]
+pub(super) mod parity;
+mod space;
+mod traction;
+
+use bank::{Bank, Mix, Sample};
+use space::{DerailmentSound, Room, Space};
+use traction::{Axle, Drive, Motion};
+
+const TAU: f64 = 2. * PI;
+/// Frames mixed with one set of smoothed controls, as in an AudioWorklet.
+pub(super) const BLOCK: usize = 128;
+
+fn sin(turns: f64) -> f64 {
+    static WAVE: OnceLock<Vec<f32>> = OnceLock::new();
+    let wave = WAVE.get_or_init(|| {
+        (0..16384)
+            .map(|i| (TAU * f64::from(i) / 16384.).sin() as f32)
+            .collect()
+    });
+    f64::from(wave[(turns * 16384.) as i64 as usize & 16383])
+}
+fn unit(x: f64) -> f64 {
+    if x <= 0. {
+        0.
+    } else if x >= 1. {
+        1.
+    } else {
+        x
+    }
+}
+fn ramp(a: f64, b: f64, x: f64) -> f64 {
+    let t = unit((x - a) / (b - a));
+    t * t * (3. - 2. * t)
+}
+fn smooth(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+fn saturate(x: f64) -> f64 {
+    if x.abs() < 0.7 {
+        x
+    } else {
+        x.signum() * (0.7 + 0.23 * (1. - ((0.7 - x.abs()) / 0.23).exp()))
+    }
+}
+fn clamp_curve(radians_per_metre: f64) -> f64 {
+    (radians_per_metre * 245.).clamp(-1., 1.)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Camera {
+    #[default]
+    Cab,
+    Passenger,
+    #[allow(dead_code)] // The window seat is not a native view yet.
+    Window,
+    Exterior,
+    Front,
+}
+
+#[allow(dead_code)] // Reported by a simulation with incidents.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Cause {
+    Overspeed,
+    Collision,
+    Buffer,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Derailment {
+    pub cause: Cause,
+    pub speed: f64,
+    pub side: f64,
+    pub elapsed: f64,
+    pub duration: f64,
+    pub car: usize,
+}
+
+/// `acousticFrame` in src/audio.ts: the train as heard at the listener's car.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Frame {
+    pub at: f64,
+    pub speed: f64,
+    /// Middle of the listener's car along the route.
+    pub position: f64,
+    pub camera: Camera,
+    /// Half the formation length.
+    pub half: f64,
+    /// Listener ahead of the middle of the formation.
+    pub ear_offset: f64,
+    /// Distance to the middle of an opposing train, or infinity.
+    pub passing: f64,
+    pub rate: f64,
+    pub paused: bool,
+    pub volume: f64,
+    pub station: f64,
+    pub clearance: f64,
+    pub tunnel: bool,
+    pub curve: f64,
+    pub power: f64,
+    pub regen: f64,
+    pub air: f64,
+    pub cut_out: bool,
+    pub car: usize,
+    pub motor: bool,
+    pub cylinder: f64,
+    pub side: f64,
+    pub doors: f64,
+    pub drive: bool,
+    pub notch: i32,
+    pub derailment: Option<Derailment>,
+}
+
+impl Default for Frame {
+    fn default() -> Self {
+        Self {
+            at: 0.,
+            speed: 0.,
+            position: 0.,
+            camera: Camera::Cab,
+            half: 100.,
+            ear_offset: 0.,
+            passing: f64::INFINITY,
+            rate: 1.,
+            paused: false,
+            volume: 0.,
+            station: 0.,
+            clearance: f64::INFINITY,
+            tunnel: false,
+            curve: 0.,
+            power: 0.,
+            regen: 0.,
+            air: 0.,
+            cut_out: false,
+            car: 0,
+            motor: true,
+            cylinder: 0.,
+            side: 1.,
+            doors: 0.,
+            drive: true,
+            notch: 0,
+            derailment: None,
+        }
+    }
+}
+
+/// Simulation events with a sound of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Event {
+    Close,
+    Buzzer,
+    Lock,
+    Unlock,
+    Opened,
+    Depart,
+    Arrival,
+    Brake,
+    Miss,
+    Approach,
+    Change,
+}
+
+/// The selected vehicle: fleet code, number of the recorded formation, and
+/// length of one car in metres.
+pub(super) struct Train<'a> {
+    pub code: &'a str,
+    pub number: &'a str,
+    pub length: f64,
+}
+
+struct Field {
+    vent: Sample,
+    platform: Sample,
+    roll: Sample,
+    rail: Sample,
+    roar: Sample,
+    draft: Sample,
+    pass: Sample,
+    flange: Sample,
+    friction: Sample,
+}
+
+pub(super) struct Mixer {
+    rate: f64,
+    stock: [f64; 8],
+    linear: bool,
+    tyres: bool,
+    levitated: bool,
+    drive: Drive,
+    bank: Bank,
+    ratio: f64,
+    field: Field,
+    voices: [Sample; 32],
+    walls: [usize; 2],
+    space: Space,
+    derailment: Option<DerailmentSound>,
+    goal: Option<Frame>,
+    /// Silence a standing train after this many seconds without a frame.
+    /// A moving one always stops after the web mixer's 0.85 s.
+    pub patience: f64,
+    started: bool,
+    seed: i32,
+    regen: f64,
+    air: f64,
+    pressure: f64,
+    motor_level: f64,
+    time: f64,
+    live_time: f64,
+    position: f64,
+    error: f64,
+    since_frame: f64,
+    buzzer_at: f64,
+    buzzer_phase: f64,
+    speed: f64,
+    power: f64,
+    opening: f64,
+    station: f64,
+    tunnel: f64,
+    steer: f64,
+    outside: f64,
+    front: f64,
+    cab: f64,
+    window: f64,
+    level: f64,
+    approach: f64,
+    relative: f64,
+    cross_speed: f64,
+    cross_level: f64,
+    doppler: f64,
+    impact: f64,
+    ringing: f64,
+    metal: f64,
+    bass: f64,
+    floor: f64,
+    contact: f64,
+    flutter: f64,
+    wheel: f64,
+    phase: f64,
+    secondary: f64,
+    mesh: f64,
+    fan: f64,
+    auxiliary: f64,
+    whistle: f64,
+    last_note: f64,
+    last_valve: f64,
+    last_click: f64,
+    length: f64,
+    axles: [f64; 6],
+}
+
+impl Mixer {
+    pub(super) fn new(rate: f64, train: &Train) -> Self {
+        let code = train.code;
+        let key = match (code, train.number) {
+            ("K1", n @ ("312014" | "311047" | "5111")) => n,
+            ("K1", _) => "312025",
+            ("K2", n @ ("2045" | "2058")) => n,
+            _ => code,
+        };
+        let mut seed = 3569 + i32::from(code.as_bytes()[0]) * 17881;
+        let bank = Bank::new(code);
+        let mut voice = |key| {
+            let mut voice = Sample::looping(bank.region(key));
+            voice.cursor = (0.5 + 0.48 * random(&mut seed)) * voice.region[1] as f64;
+            voice
+        };
+        // The order fixes which random start each loop gets.
+        let field = Field {
+            vent: voice("vent"),
+            platform: voice("platform"),
+            roll: voice("roll"),
+            rail: voice("rail"),
+            roar: voice("roar"),
+            draft: voice("draft"),
+            pass: voice("pass"),
+            flange: voice("flange"),
+            friction: voice("friction"),
+        };
+        let linear = matches!(code, "Kk" | "Kp");
+        let b = train.length * 0.34;
+        let w = if linear { 0.94 } else { 1.055 };
+        Self {
+            rate,
+            stock: bands::stock(code),
+            linear,
+            tyres: matches!(code, "Kj" | "Kn"),
+            levitated: code == "Kp",
+            drive: Drive::new(rate, code, key),
+            ratio: bank.hz / rate,
+            walls: ["chime", "slide"].map(|key| bank.region(key)[0]),
+            bank,
+            field,
+            voices: [Sample::default(); 32],
+            space: Space::new(rate),
+            derailment: None,
+            goal: None,
+            patience: 0.85,
+            started: false,
+            seed,
+            regen: 0.,
+            air: 0.,
+            pressure: 0.,
+            motor_level: 1.,
+            time: 0.,
+            live_time: 0.,
+            position: 0.,
+            error: 0.,
+            since_frame: 0.,
+            buzzer_at: f64::NEG_INFINITY,
+            buzzer_phase: 0.,
+            speed: 0.,
+            power: 0.,
+            opening: 0.,
+            station: 0.,
+            tunnel: 0.,
+            steer: 0.,
+            outside: 0.,
+            front: 0.,
+            cab: 0.,
+            window: 0.,
+            level: 0.,
+            approach: 1.,
+            relative: f64::INFINITY,
+            cross_speed: 0.,
+            cross_level: 0.,
+            doppler: 1.,
+            impact: 0.,
+            ringing: 0.,
+            metal: 0.,
+            bass: 0.,
+            floor: 0.,
+            contact: 0.,
+            flutter: 0.,
+            wheel: 0.,
+            phase: 0.,
+            secondary: 0.,
+            mesh: 0.,
+            fan: 0.,
+            auxiliary: 0.,
+            whistle: 0.,
+            last_note: 0.,
+            last_valve: -10.,
+            last_click: -10.,
+            length: train.length,
+            // Two wheelsets at each bogie, plus the closest bogie of the
+            // following car.
+            axles: [
+                b + w,
+                b - w,
+                -b + w,
+                -b - w,
+                -train.length + b + w,
+                -train.length + b - w,
+            ],
+        }
+    }
+
+    fn random(&mut self) -> f64 {
+        random(&mut self.seed)
+    }
+
+    /// Simulation time reached by the samples rendered so far.
+    pub(super) fn time(&self) -> f64 {
+        self.time
+    }
+
+    /// Smoothed speed, power and regeneration of the last block.
+    pub(super) fn load(&self) -> [f64; 3] {
+        [self.speed, self.power, self.regen]
+    }
+
+    /// Master level of the last block, after pause and volume fades.
+    pub(super) fn level(&self) -> f64 {
+        self.level
+    }
+
+    /// Door position between frames, when the host draws less often.
+    pub(super) fn set_doors(&mut self, doors: f64) {
+        if let Some(goal) = &mut self.goal {
+            goal.doors = doors;
+        }
+    }
+
+    fn play(&mut self, key: &str, level: f64, pitch: f64, pan: f64) {
+        self.cue(key, level, pitch, pan, self.time, f64::INFINITY);
+    }
+
+    fn cue(&mut self, key: &str, level: f64, pitch: f64, pan: f64, at: f64, duration: f64) {
+        let region = self.bank.region(key);
+        *self.quiet() = Sample::enable(region, Mix(level, pitch, pan), at, duration);
+    }
+
+    // The first free voice, or the quietest one when all are sounding.
+    fn quiet(&mut self) -> &mut Sample {
+        let mut best = 0;
+        for (i, voice) in self.voices.iter().enumerate() {
+            if !voice.active() {
+                best = i;
+                break;
+            }
+            if voice.level < self.voices[best].level {
+                best = i;
+            }
+        }
+        &mut self.voices[best]
+    }
+
+    pub(super) fn frame(&mut self, msg: Frame) {
+        let previous = self.goal.replace(msg);
+        if msg.derailment.is_some() || self.derailment.is_some() {
+            if self.derailment.is_none() {
+                self.derailment = msg
+                    .derailment
+                    .map(|incident| DerailmentSound::new(&incident, self.rate));
+                for v in &mut self.voices {
+                    v.stop();
+                }
+            }
+            if let Some(sound) = &mut self.derailment {
+                sound.update(&msg);
+            }
+            self.started = true;
+            self.since_frame = 0.;
+            return;
+        }
+        if previous.is_none_or(|p| p.rate != msg.rate) {
+            for v in &mut self.voices {
+                if v.active()
+                    && let Some(opening) = v.door
+                {
+                    let region = self.bank.door(opening, msg.rate);
+                    v.cursor *= region[1] as f64 / v.region[1] as f64;
+                    v.region = region;
+                }
+            }
+        }
+        self.time = msg.at;
+        if msg.doors > 0. && msg.at >= self.buzzer_at {
+            self.buzzer_at = f64::NEG_INFINITY;
+        }
+        self.since_frame = 0.;
+        if previous.is_none() || (msg.position - self.position).abs() > 8. {
+            self.position = msg.position;
+            self.speed = msg.speed;
+            self.station = msg.station;
+            self.tunnel = f64::from(msg.tunnel);
+            self.opening = msg.doors;
+            self.started = true;
+        }
+        self.error = msg.position - self.position;
+        if msg.passing.is_finite() {
+            // Reconstruct signed separation from the two train centres. The other
+            // train reaches the front car before the centre-to-centre distance is 0.
+            match previous.filter(|p| p.passing.is_finite()) {
+                None => {
+                    self.approach = 1.;
+                    self.cross_speed = 12. + msg.speed;
+                }
+                Some(p) if msg.at - p.at > 0.001 => {
+                    let speed = (p.passing - msg.passing) / (msg.at - p.at);
+                    if speed.abs() > 0.05 {
+                        self.approach = speed.signum();
+                    }
+                    self.cross_speed = smooth(self.cross_speed, speed.abs().min(64.), 0.35);
+                }
+                Some(_) => (),
+            }
+            let next = msg.passing * self.approach - msg.ear_offset;
+            if self.relative.is_finite() && next < self.relative && self.relative - next < 8. {
+                let seam = msg.half - next;
+                let before = msg.half - self.relative;
+                if seam >= 0.
+                    && seam <= msg.half * 2.
+                    && (seam / self.length).floor() != (before / self.length).floor()
+                {
+                    let pitch = 1.12 + self.random() * 0.08;
+                    self.play("seam2", 0.135 * unit(self.cross_speed / 20.), pitch, 0.74);
+                }
+            }
+            self.relative = next;
+        } else {
+            self.relative = f64::INFINITY;
+            self.cross_speed = 0.;
+        }
+        // Changing listening position is not a brake application.
+        if previous.is_none_or(|p| msg.car != p.car) {
+            self.pressure = msg.cylinder;
+        }
+        let Some(previous) = previous.filter(|_| !msg.paused) else {
+            return;
+        };
+        let cab = msg.camera == Camera::Cab;
+        if msg.drive && msg.notch != previous.notch && cab && msg.at - self.last_click > 0.055 {
+            self.last_click = msg.at;
+            let pitch = 0.86 + self.random() * 0.06;
+            self.play("relay", 0.21, pitch, -0.48);
+        }
+        if msg.cut_out != previous.cut_out && cab {
+            self.play("relay", 0.26, if msg.cut_out { 0.77 } else { 1.12 }, -0.38);
+        }
+        // Hiss belongs to cylinder filling and release, not the driver
+        // moving the handle when electric braking takes the entire load.
+        let pressure = msg.cylinder;
+        let delta = pressure - self.pressure;
+        if msg.speed > 0.45 && delta.abs() > 31. && msg.at - self.last_valve > 0.34 {
+            let strength = 0.1 + 0.27 * unit(delta.abs() / 210.);
+            let (key, pitch) = if delta > 0. {
+                ("breathe", 0.94)
+            } else {
+                ("release", 1.08)
+            };
+            self.cue(key, strength, pitch, 0.27, msg.at, 0.58);
+            self.last_valve = msg.at;
+            self.pressure = pressure;
+        } else if msg.speed <= 0.45 {
+            self.pressure = pressure;
+        }
+    }
+
+    pub(super) fn event(&mut self, name: Event, at: f64, side: f64) {
+        const FOREVER: f64 = f64::INFINITY;
+        if self.derailment.is_some() {
+            return;
+        }
+        if name == Event::Buzzer {
+            if self.buzzer_at != at {
+                self.buzzer_at = at;
+                self.buzzer_phase = 0.;
+            }
+            return;
+        }
+        if matches!(name, Event::Close | Event::Unlock | Event::Depart) {
+            self.buzzer_at = f64::NEG_INFINITY;
+        }
+        let pan = side * 0.47;
+        let scatter = self.random() * 0.027;
+        match name {
+            Event::Close | Event::Unlock => {
+                let opening = name == Event::Unlock;
+                let region = self
+                    .bank
+                    .door(opening, self.goal.map_or(1., |goal| goal.rate));
+                let voice = self.quiet();
+                *voice = Sample::enable(region, Mix(0.68, 1., pan), at, FOREVER);
+                voice.door = Some(opening);
+            }
+            Event::Depart => {
+                if self.random() > -0.18 {
+                    self.cue("release", 0.22, 1.1 + scatter, -0.28, at + 0.043, 1.6);
+                } else {
+                    self.cue("valve", 0.192, 0.84 + scatter, -0.24, at + 0.06, 0.94);
+                }
+            }
+            Event::Approach => self.cue("relay", 0.16, 0.87, 0.21, at, FOREVER),
+            Event::Arrival => {
+                self.cue("breathe", 0.29, 0.84, -0.31, at + 0.045, FOREVER);
+                self.cue("valve", 0.184, 1.02 + scatter, 0.24, at + 0.15, 0.95);
+            }
+            Event::Brake | Event::Miss => {
+                self.cue("thump", 0.4, 0.81, -0.08, at, FOREVER);
+                self.cue("valve", 0.52, 1.05, -0.19, at + 0.04, FOREVER);
+            }
+            Event::Lock | Event::Opened | Event::Buzzer | Event::Change => (),
+        }
+    }
+
+    // Post-lock departure buzzer. The envelope uses simulation time, while
+    // the 420 Hz reed and its harmonics run on the physical audio clock.
+    fn buzzer(&mut self, [left, right]: [&mut [f32]; 2], rate: f64) {
+        let age = self.time - self.buzzer_at;
+        let gain = 0.085 * (0.68 + 0.32 * self.cab - 0.26 * self.outside);
+        for (i, (left, right)) in left.iter_mut().zip(right).enumerate() {
+            let t = age + i as f64 * rate / self.rate;
+            if t >= 0.8 {
+                self.buzzer_at = f64::NEG_INFINITY;
+                break;
+            }
+            if t < 0. {
+                continue;
+            }
+            let p = self.buzzer_phase;
+            let wave = sin(p) + 0.34 * sin(3. * p) + 0.16 * sin(5. * p);
+            let sound = gain
+                * ramp(0., 0.012, t)
+                * ramp(0., 0.016, 0.8 - t)
+                * wave
+                * (1. + 0.13 * sin(p / 10.));
+            *left = (f64::from(*left) + sound) as f32;
+            *right = (f64::from(*right) + 0.94 * sound) as f32;
+            self.buzzer_phase = (p + 420. / self.rate) % 10.;
+        }
+    }
+
+    fn joints(&mut self, from: f64, to: f64, clearance: f64, rate: f64) {
+        let speed = self.speed;
+        if self.levitated || self.tyres || speed < 0.32 || to <= from {
+            return;
+        }
+        for (i, axle) in self.axles.into_iter().enumerate() {
+            // Vary seam strength along the right of way. Most welded seams are
+            // almost silent. Turnouts before the platforms produce a harder impact.
+            let id = ((to + axle) / 25.).floor();
+            if id == ((from + axle) / 25.).floor() {
+                continue;
+            }
+            let id = id as i32;
+            let special = (clearance - axle).abs() < 45.;
+            let wear = f64::from(id.wrapping_mul(16807).wrapping_add(47) & 255) / 255.;
+            let severity = if special {
+                0.71 + 0.22 * wear
+            } else if id % 5 == 0 {
+                0.95
+            } else {
+                0.1 + 0.68 * wear * wear
+            };
+            let near = match i {
+                0 | 1 => 1.,
+                2 | 3 => 0.76 - self.cab * 0.32,
+                _ => 0.31,
+            };
+            let grade = severity * near * (unit(speed / 15.) / rate).sqrt();
+            let pan = if i < 2 { 0.21 } else { -0.27 } + self.random() * 0.117;
+            let pitch = 0.84 + speed * 0.014 + self.random() * 0.087;
+            self.play(["seam1", "seam2", "seam3"][i % 3], 0.46 * grade, pitch, pan);
+            self.cue(
+                "thump",
+                (0.19 + self.outside * 0.19) * grade,
+                0.61 + pitch * 0.44,
+                pan,
+                self.time + 0.005,
+                f64::INFINITY,
+            );
+            self.impact = self.impact.max(grade);
+            self.ringing = self.ringing.max(grade);
+        }
+    }
+
+    fn recordings(&mut self, [left, right]: [&mut [f32]; 2], goal: &Frame) {
+        let &mut Self {
+            station,
+            tunnel,
+            outside,
+            window,
+            cab,
+            front,
+            speed,
+            steer,
+            opening,
+            ratio,
+            time: t,
+            ..
+        } = self;
+        let movement = ramp(0.18, 4., speed);
+        let fast = ramp(5., 19., speed);
+        let run = unit(speed / 20.);
+        let side = goal.side;
+        let lfo = sin(self.live_time * 0.29);
+        let track = self.position * 0.001;
+        let rough = 1. + 0.075 * sin(track * 9.86) + 0.034 * sin(track * 24.33);
+        let tube = tunnel * (1. - 0.69 * station);
+        let cabin = 1. - outside * 0.72 - window * 0.13;
+        let pace = 0.82 + 0.19 * run;
+        let platform = station
+            * (0.12 + 0.37 * opening + outside * 0.58 + window * 0.14)
+            * (1. - 0.32 * cab - 0.27 * front);
+        let contact = if self.levitated {
+            0.
+        } else if self.tyres {
+            0.19
+        } else {
+            1.
+        };
+        let slow =
+            movement * (1. - 0.58 * fast) * (0.24 + 0.23 * run) * (1. - 0.34 * outside) * contact;
+        let rail =
+            movement * (0.07 + run * 0.43) * (0.81 + 0.25 * tube) * (1. - 0.44 * outside) * contact;
+        let roar = tube * (0.11 + 0.46 * fast) * movement * if self.linear { 1.17 } else { 1. };
+        let draft = movement
+            * (0.12 + 0.88 * run)
+            * (0.044 + 0.15 * window + 0.07 * tube + 0.48 * outside + 0.17 * front + 0.02 * cab);
+        let flange = if self.levitated || self.tyres {
+            0.
+        } else {
+            unit(steer.abs() * 212.) * ramp(3., 10., speed)
+        };
+        // Let the descending regenerative sound lead. Only bring up sustained pad
+        // friction for the low-speed portion of the stop.
+        let braking = self.air * ramp(0.05, 0.83, speed) * (1.47 - 0.69 * ramp(2.3, 8.35, speed));
+        let pressure = 0.83 + 0.17 * sin(0.44 * self.live_time).powi(2);
+        let friction = (braking * pressure * 0.22 + flange * 0.071)
+            * (0.86 + 0.33 * outside + 0.18 * window)
+            * contact;
+        let bend = clamp_curve(steer);
+        let (bank, field) = (&self.bank, &mut self.field);
+        let mut mix = |voice: &mut Sample, level, pitch, pan| {
+            voice.mix(
+                bank,
+                [&mut *left, &mut *right],
+                t,
+                ratio,
+                Mix(level, pitch, pan),
+            );
+        };
+        mix(&mut field.vent, cabin * (0.193 + 0.021 * lfo), 0.997, -0.04);
+        mix(&mut field.platform, platform, 0.985, side * 0.29);
+        mix(&mut field.roll, slow * rough, 0.7 + run * 0.52, 0.09);
+        mix(&mut field.rail, rail * rough, 0.67 + run * 0.46, -0.19);
+        mix(&mut field.roar, roar * rough, pace * 0.986, 0.16);
+        mix(
+            &mut field.draft,
+            draft * rough,
+            0.8 + run * 0.37,
+            side * 0.29 * window,
+        );
+        mix(
+            &mut field.flange,
+            flange * if self.linear { 0.53 } else { 0.31 },
+            0.86 + 0.15 * run,
+            -0.4 * bend,
+        );
+        mix(
+            &mut field.friction,
+            friction,
+            0.79 + 0.16 * run + 0.017 * lfo,
+            -0.34 * bend,
+        );
+        // Air displacement, wheels and the two ends of an opposing train follow
+        // its relative position. Leave the field voice turning between encounters.
+        let near = self.relative.is_finite();
+        let longitudinal = if near {
+            self.relative - self.since_frame * self.cross_speed * goal.rate
+        } else {
+            0.
+        };
+        let gap = if near {
+            longitudinal.abs() - goal.half
+        } else {
+            f64::INFINITY
+        };
+        let incidence = longitudinal / longitudinal.hypot(12.);
+        let push = (0.21 * (1. - ramp(3., 78., gap))
+            + 0.71 * (1. - ramp(-4., 9., gap))
+            + 0.27 * (1. - ramp(0., 9., gap.abs())))
+            * ramp(0.9, 9., self.cross_speed);
+        let pass = push
+            * (0.59 + 0.59 * outside + 0.26 * window + 0.12 * cab)
+            * (1. + 0.12 * sin(longitudinal / self.length));
+        self.cross_level = smooth(self.cross_level, pass, 0.08);
+        self.doppler = smooth(
+            self.doppler,
+            343. / (343. - self.cross_speed * incidence),
+            0.035,
+        );
+        let cross_pan = smooth(0.66, -side * incidence * 0.43, window);
+        mix(&mut field.pass, self.cross_level, self.doppler, cross_pan);
+        for v in &mut self.voices {
+            if v.active() {
+                let wall = self.walls.contains(&v.region[0]) || v.door.is_some();
+                let level = v.level
+                    * if wall {
+                        1. - 0.26 * cab - 0.17 * outside - 0.32 * front
+                    } else {
+                        1.
+                    };
+                let (pitch, pan) = (v.pitch, v.pan * (1. - 0.6 * window));
+                mix(v, level, pitch, pan);
+            }
+        }
+    }
+
+    fn traction(&mut self, [left, right]: [&mut [f32]; 2], dt: f64) {
+        let &mut Self {
+            speed,
+            power,
+            outside,
+            cab,
+            opening,
+            tunnel,
+            regen: regeneration,
+            ..
+        } = self;
+        let [diameter, gear, cycles, ..] = self.stock;
+        let inv = 1. / self.rate;
+        let progress = unit(speed / 22.);
+        let moving = ramp(0.2, 4., speed);
+        let torque = power + 0.75 * regeneration;
+        let wheel_hz = speed / (PI * diameter);
+        let rotor = wheel_hz * gear;
+        let drift = (power - regeneration)
+            * if cycles == 2. && !self.drive.synchronous {
+                2.25
+            } else {
+                0.
+            };
+        // A linear-motor train has no gear mesh. For the rotating machines the
+        // electrical and mechanical orders follow wheel speed independently.
+        let motor_hz = if self.linear {
+            speed * 6.8 + 3.7 * torque
+        } else {
+            (rotor * cycles + drift).max(0.)
+        };
+        let motor_step = motor_hz * inv;
+        let mesh_step = rotor * 14. * inv;
+        let bass = if self.levitated {
+            0.
+        } else {
+            moving * (0.31 + 0.83 * progress) * (0.88 + 0.21 * tunnel)
+        };
+        let tread = if self.tyres {
+            moving * (0.042 + 0.096 * progress)
+        } else {
+            0.
+        };
+        let hum = 0.0048 * (1. - 0.58 * outside);
+        let seal = 4. * opening * (1. - opening);
+        let friction = if self.levitated || self.tyres {
+            0.
+        } else {
+            ramp(0.15, 1.15, speed) * (1. - ramp(2., 6., speed)) * self.air
+        };
+        let door_step = (264. + 133. * seal) * inv;
+        let lock_step = (1655. + 46. * speed + 23. * sin(self.live_time * 0.87)) * inv;
+        let airborne = progress * progress * (0.006 + outside * 0.016);
+        let impact_decay = (-inv * 21.).exp();
+        let ring_decay = (-inv * 58.).exp();
+        let inertia = 1. - (-inv * TAU * 118.).exp();
+        let lower = 1. - (-inv * TAU * 36.).exp();
+        let rattle = 1. - (-inv * TAU * 1460.).exp();
+        let tone_flutter = 0.32 + 0.68 * sin(self.live_time * 0.88).powi(2);
+        let phase_delta = (motor_step - self.last_note) / left.len() as f64;
+        let wheels = wheel_hz * inv;
+        let converter = (0.95 + 0.29 * outside - 0.1 * cab - 0.3 * self.front) * self.motor_level;
+        let motion = Motion {
+            speed,
+            outside,
+            linear: self.linear,
+            level: if self.levitated { 0.66 } else { self.stock[6] } * converter,
+        };
+        self.drive.prepare(&motion, power, regeneration);
+        let wrap = |phase: &mut f64, step: f64| {
+            *phase += step;
+            if *phase >= 1. {
+                *phase -= 1.;
+            }
+        };
+        for (left, right) in left.iter_mut().zip(right) {
+            let noise = random(&mut self.seed);
+            let other = random(&mut self.seed);
+            self.bass += lower * (noise - self.bass);
+            self.floor += inertia * (noise - self.floor);
+            self.contact += rattle * (noise - self.contact);
+            self.flutter += self.drive.color * (other - self.flutter);
+            self.last_note += phase_delta;
+            wrap(&mut self.wheel, wheels);
+            wrap(&mut self.phase, self.last_note);
+            wrap(&mut self.secondary, motor_step * 1.0039 + 0.41 * inv);
+            wrap(&mut self.mesh, mesh_step);
+            wrap(&mut self.metal, 583. * inv);
+            wrap(&mut self.fan, 49.97 * inv);
+            wrap(&mut self.auxiliary, door_step);
+            wrap(&mut self.whistle, lock_step * (1. + self.flutter * 0.22));
+            let rotor_wobble = 0.027 * sin(self.wheel) + self.flutter * 0.37;
+            let p = self.phase + 0.024 * self.flutter;
+            let axle = Axle {
+                flutter: self.flutter,
+                secondary: self.secondary,
+                wheel: self.wheel,
+                mesh: self.mesh,
+                contact: self.contact,
+            };
+            let motor = self.drive.sample(&axle, p, rotor_wobble);
+            let far = self.drive.far;
+            let bogie = (self.floor - self.bass) * bass * (1. + 0.097 * sin(self.wheel * 2.))
+                + tread * (self.contact - self.floor);
+            let wheel_impact = self.impact
+                * (0.83 * (self.floor - self.bass) + 0.16 * self.contact)
+                + self.ringing
+                    * (0.045 * sin(self.metal) + 0.024 * sin(3. * self.metal) + 0.041 * noise);
+            self.impact *= impact_decay;
+            self.ringing *= ring_decay;
+            let fan = hum * (sin(self.fan) + 0.64 * sin(2. * self.fan) + 0.47 * sin(3. * self.fan));
+            let servo = seal * (0.008 * sin(self.auxiliary) + 0.014 * self.contact);
+            let brake_tone = 0.011
+                * friction
+                * tone_flutter
+                * (sin(self.whistle) + 0.23 * sin(self.whistle * 2. + rotor_wobble));
+            let center = fan + bogie + wheel_impact + servo + brake_tone;
+            *left = (f64::from(*left) + (center + motor + airborne * noise + 0.23 * far)) as f32;
+            *right = (f64::from(*right) + (center + 0.84 * motor + airborne * other + 0.43 * far))
+                as f32;
+        }
+        self.live_time += dt;
+    }
+
+    /// Mix one block of at most `BLOCK` frames.
+    pub(super) fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
+        left.fill(0.);
+        right.fill(0.);
+        let Some(g) = self.goal.filter(|_| self.started) else {
+            return;
+        };
+        let dt = left.len() as f64 / self.rate;
+        let paused =
+            g.paused || self.since_frame > if g.speed == 0. { self.patience } else { 0.85 };
+        self.since_frame += dt;
+        if let Some(sound) = &mut self.derailment {
+            sound.stopped |= paused;
+            let seed = &mut self.seed;
+            sound.render(&g, || random(seed), [left, right]);
+            return;
+        }
+        let volume = if paused { 0. } else { 1.12 * unit(g.volume) };
+        self.level = smooth(self.level, volume, 1. - (-dt * 118.).exp());
+        if volume == 0. && self.level < 0.00001 {
+            self.level = 0.;
+        }
+        if paused && self.level == 0. {
+            return;
+        }
+        let fast = 1. - (-dt * 27.).exp();
+        let slow = 1. - (-dt * 7.).exp();
+        self.speed = smooth(self.speed, g.speed, fast);
+        self.power = smooth(self.power, g.power, 1. - (-dt * 9.).exp());
+        let regen = if g.cut_out { 0. } else { unit(g.regen * 1.7) };
+        self.regen = smooth(self.regen, regen, fast);
+        self.air = smooth(
+            self.air,
+            0.52 * g.air + 0.48 * unit(g.cylinder / 360.),
+            fast,
+        );
+        self.motor_level = smooth(self.motor_level, if g.motor { 1.13 } else { 0.69 }, slow);
+        self.opening = smooth(self.opening, g.doors, fast);
+        self.tunnel = smooth(self.tunnel, f64::from(g.tunnel), slow);
+        self.station = smooth(self.station, g.station, slow);
+        self.steer = smooth(self.steer, g.curve, slow);
+        let is = |camera| f64::from(g.camera == camera);
+        let outside = matches!(g.camera, Camera::Front | Camera::Exterior);
+        self.outside = smooth(self.outside, f64::from(outside), slow);
+        self.front = smooth(self.front, is(Camera::Front), slow);
+        self.cab = smooth(self.cab, is(Camera::Cab), slow);
+        self.window = smooth(self.window, is(Camera::Window), slow);
+        let rate = g.rate.max(0.1);
+        let correction = self.error * fast;
+        self.error -= correction;
+        let next = self.position + (self.speed * dt * rate + correction).max(0.);
+        self.joints(self.position, next, g.clearance, rate);
+        self.position = next;
+        self.recordings([left, right], &g);
+        self.traction([left, right], dt);
+        if self.buzzer_at != f64::NEG_INFINITY {
+            self.buzzer([left, right], if paused { 0. } else { rate });
+        }
+        let room = Room {
+            tunnel: self.tunnel,
+            platform: self.station,
+            outside: self.outside,
+            opening: self.opening,
+        };
+        self.space.process([left, right], &room, self.level);
+        if !paused {
+            self.time += dt * rate;
+        }
+    }
+}
+
+fn random(seed: &mut i32) -> f64 {
+    let mut n = *seed;
+    n ^= n << 13;
+    n ^= (n as u32 >> 17) as i32;
+    n ^= n << 5;
+    *seed = n;
+    f64::from(n) / 2147483648.
+}
