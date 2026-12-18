@@ -1630,7 +1630,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) {
         ]);
     }
     if c.line.code == "T" || c.line.code.starts_with('K') {
-        for span in spans(c) {
+        for span in spans(c).iter() {
             if span.truss || c.line.code != "T" {
                 split.extend([span.a, span.b]);
             }
@@ -1819,7 +1819,7 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
         if let Some(p) = memo.borrow().get(&d.to_bits()) {
             return p.clone();
         }
-        let mut p = han_layout(c, d).map_or_else(|| layout.positions.clone(), |section| section.positions);
+        let mut p = han_layout(c, d).map_or_else(|| layout.positions.to_vec(), |section| section.positions.to_vec());
         p.extend(han_siding(c, d));
         let p = Arc::new(p);
         memo.borrow_mut().insert(d.to_bits(), p.clone());
