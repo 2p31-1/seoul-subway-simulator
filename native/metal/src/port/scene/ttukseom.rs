@@ -1339,7 +1339,8 @@ static RAMPS: LazyLock<Vec<Road>> = LazyLock::new(|| {
     let level = [ARRIVALS, DEPARTURES].map(|p| p.iter().map(|[x, z]| v3(*x, 0., *z)).collect());
     for (n, knots) in elevated.into_iter().chain(level).enumerate() {
         let salt = FIRST_RAMP + n as f64;
-        let curve = CatmullRomCurve3 { arc_length_divisions: 1000, ..CatmullRomCurve3::new(knots) };
+        let mut curve = CatmullRomCurve3::new(knots);
+        curve.arc_length_divisions = 1000;
         let pitch = if salt == STATION_SALT { 2.4 } else { 9.5 };
         let mut points = curve.get_spaced_points((curve.get_length() / pitch).ceil() as usize);
         let lift = |x: f64| js::round(-5. * smoothstep(7724., 7790., x) * (1. - smoothstep(7852., 7896., x)));
