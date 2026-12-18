@@ -1,8 +1,15 @@
 //! src/scene/riverbus.ts
+use crate::canvas::{self, Align, Baseline, Font, Gradient, Pen, canvas_map, css};
+use crate::canvas::{self, Align, Baseline, Font, Gradient, Pen, css};
+use crate::geom::*;
+use crate::geom::{Geometry, Vector3, Vertex, color};
 use crate::js;
+use crate::material::{Blending, Mat, Material, Side, Surfaces, mat};
+use crate::model::{Draw, Instance, Model, ModelId, SceneSink, Topology};
 use crate::scene::materials::LightMode;
-use crate::scene::riverbus_route::{river_sailings, JAMSIL_BUOYS, PIERS};
-use crate::three::{color, Context};
+use crate::scene::riverbus_route::{JAMSIL_BUOYS, PIERS, Sailing, river_sailings};
+use crate::scene::seoul_facades::MIRROR_LAYER;
+use std::sync::Arc;
 
 type Point = [f64; 3];
 const LEVEL: f64 = 5.7;
@@ -18,39 +25,35 @@ const RED: u32 = 0xda3b2b;
 
 // Merge flat panels with shared materials instead of drawing every post,
 // window, sill and handrail separately. X is forward, Z is starboard.
-#[derive(Clone, Debug, Default)]
-pub struct Panels {
-    pub position: Vec<[f32; 3]>,
-    pub normal: Vec<[f32; 3]>,
-    /// Linear.
-    pub color: Vec<[f32; 3]>,
-    /// Only for the panels of the sign atlas.
-    pub uv: Vec<[f32; 2]>,
-    pub index: Vec<u32>,
+#[derive(Default)]
+struct Panels {
+    geometry: Geometry,
+    /// The last colour, and its linear value.
     tint: (u32, [f32; 3]),
 }
 impl Panels {
     fn quad(&mut self, a: Point, b: Point, c: Point, d: Point, col: u32) {
-        if self.tint.0 != col || self.position.is_empty() {
-            let c = color(col);
-            self.tint = (col, [c.r as f32, c.g as f32, c.b as f32]);
-        }
-        let n = self.position.len() as u32;
-        let corners = [a, b, c, d].map(|p| p.map(|v| v as f32));
-        self.position.extend(corners);
-        self.normal.extend(quad_normals(corners));
-        self.color.extend([self.tint.1; 4]);
-        self.index.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
+        self.vertices([a, b, c, d], [[0.; 2]; 4], col);
     }
     fn quad_strip(&mut self, a: Point, b: Point, c: Point, d: Point, strip: f64) {
-        self.quad(a, b, c, d, WHITE);
         let index = strip.floor();
         let unit = if index < 20. || index >= 30. { 1. } else { 1. / 16. };
-        let left = (strip - index + 0.004) as f32;
-        let right = (strip - index + unit - 0.004) as f32;
-        let top = (1. - (index + 0.025) / 32.) as f32;
-        let bottom = (1. - (index + 0.975) / 32.) as f32;
-        self.uv.extend([[left, bottom], [right, bottom], [right, top], [left, top]]);
+        let left = strip - index + 0.004;
+        let right = strip - index + unit - 0.004;
+        let top = 1. - (index + 0.025) / 32.;
+        let bottom = 1. - (index + 0.975) / 32.;
+        self.geometry.has.uv = true;
+        self.vertices([a, b, c, d], [[left, bottom], [right, bottom], [right, top], [left, top]], WHITE);
+    }
+    fn vertices(&mut self, corners: [Point; 4], uv: [[f64; 2]; 4], col: u32) {
+        let Geometry { vertices, indices, .. } = &mut self.geometry;
+        if self.tint.0 != col || vertices.is_empty() {
+            self.tint = (col, color(col).to_array().map(|v| v as f32));
+        }
+        let n = vertices.len() as u32;
+        let corners = std::array::from_fn(|i| Vertex { color: self.tint.1, ..Vertex::at(corners[i], uv[i]) });
+        vertices.extend(with_normals(corners));
+        indices.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
     }
     fn box_(&mut self, x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, col: u32) {
         let (a, b) = (x - w / 2., x + w / 2.);
@@ -75,134 +78,153 @@ impl Panels {
         let (low, high) = (y - h / 2., y + h / 2.);
         self.quad_strip([x, low, a], [x, low, b], [x, high, b], [x, high, a], id);
     }
+    fn finish(mut self) -> Geometry {
+        self.geometry.has.color = true;
+        self.geometry.has.normal = true;
+        self.geometry.bound()
+    }
 }
 
 /// Vertex normals of the triangles abc and acd, summed in single precision
 /// and then normalised.
-fn quad_normals([a, b, c, d]: [[f32; 3]; 4]) -> [[f32; 3]; 4] {
-    let face = |a: [f32; 3], b: [f32; 3], c: [f32; 3]| {
-        let [a, b, c] = [a, b, c].map(|p| p.map(f64::from));
-        let (u, v) = ([c[0] - b[0], c[1] - b[1], c[2] - b[2]], [a[0] - b[0], a[1] - b[1], a[2] - b[2]]);
-        [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
-    };
-    let (first, second) = (face(a, b, c).map(|v| v as f32), face(a, c, d));
-    let both = std::array::from_fn(|i| (first[i] as f64 + second[i]) as f32);
-    [both, first, both, second.map(|v| v as f32)].map(|n| {
-        let [x, y, z] = n.map(f64::from);
-        let length = (x * x + y * y + z * z).sqrt();
-        let scale = 1. / if length == 0. { 1. } else { length };
-        [(x * scale) as f32, (y * scale) as f32, (z * scale) as f32]
+fn with_normals(mut corners: [Vertex; 4]) -> [Vertex; 4] {
+    let [a, b, c, d] = corners.map(|v| v.p());
+    let face = |a: Vector3, b: Vector3, c: Vector3| *c.clone().sub(b).cross(*a.clone().sub(b));
+    let (first, second) = (face(a, b, c), face(a, c, d));
+    corners[1].set_n(first);
+    let sum = *corners[1].n().add(second);
+    corners[0].set_n(sum);
+    corners[2].set_n(sum);
+    corners[3].set_n(second);
+    corners.map(|mut v| {
+        v.set_n(*v.n().normalize());
+        v
     })
 }
-
 /// One model, split by material: lit shell, lamps and sign atlas.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Parts {
-    pub shell: Panels,
-    pub lights: Panels,
-    pub signs: Panels,
+    pub shell: Geometry,
+    pub lights: Geometry,
+    pub signs: Geometry,
+}
+#[derive(Default)]
+struct Building {
+    shell: Panels,
+    lights: Panels,
+    signs: Panels,
+}
+impl Building {
+    fn finish(self) -> Parts {
+        let [shell, lights, signs] = [self.shell, self.lights, self.signs].map(Panels::finish);
+        Parts { shell, lights, signs }
+    }
 }
 
 // Both identification boards and the advertising strips share a single
 // atlas. The billboards are original river graphics, not captured ads.
 /// The sign atlas, 1024 × 2048 and drawn at half height.
-pub fn lettering(p: &Context) {
+pub fn lettering(p: &Pen) {
     p.scale(1., 0.5);
-    let row = |i: f64, bg: &str, ink: &str, s: &str, size: f64| {
+    let row = |i: f64, bg: canvas::Color, ink: canvas::Color, s: &str, size: f64| {
         p.set_fill_style(bg);
         p.fill_rect(0., i * 128., 1024., 128.);
         p.set_fill_style(ink);
-        p.set_font(&format!(r#"bold {}px "Apple SD Gothic Neo",sans-serif"#, js::string(size)));
-        p.set_text_align("center");
-        p.set_text_baseline("middle");
+        p.set_font(Font::new(&["Apple SD Gothic Neo", "sans-serif"], 700, size));
+        p.set_text_align(Align::Center);
+        p.set_text_baseline(Baseline::Middle);
         p.fill_text(s, 512., i * 128. + 67., 985.);
     };
     for (i, p) in PIERS.iter().enumerate() {
-        row(i as f64, "#394550", "#fff", &format!("{}  {}", p.name, p.latin), 82.);
+        row(i as f64, css("#394550"), css("#fff"), &format!("{}  {}", p.name, p.latin), 82.);
     }
-    row(8., "#0000", "#0a367a", "Hangang Bus", 114.);
-    row(9., "#16336d", "#ffffff", "Hangang Bus", 82.);
-    row(10., "#16336d", "#ffffff", "한강버스     HANGANG BUS", 80.);
-    row(11., "#362658", "#d3fe7c", "Nice to   CU", 102.);
-    let sky = p.create_linear_gradient(0., 12. * 128., 0., 13. * 128.);
-    sky.add_color_stop(0., "#1168aa");
-    sky.add_color_stop(0.72, "#efabaa");
-    sky.add_color_stop(1., "#4284af");
+    row(8., css("#0000"), css("#0a367a"), "Hangang Bus", 114.);
+    row(9., css("#16336d"), css("#ffffff"), "Hangang Bus", 82.);
+    row(10., css("#16336d"), css("#ffffff"), "한강버스     HANGANG BUS", 80.);
+    row(11., css("#362658"), css("#d3fe7c"), "Nice to   CU", 102.);
+    let mut sky = Gradient::linear(0., 12. * 128., 0., 13. * 128.);
+    sky.add_color_stop(0., css("#1168aa"));
+    sky.add_color_stop(0.72, css("#efabaa"));
+    sky.add_color_stop(1., css("#4284af"));
     p.set_fill_style(&sky);
     p.fill_rect(0., 12. * 128., 1024., 128.);
     for i in (0..40).map(f64::from) {
         let h = 17. + (i * 83.) % 37.;
-        p.set_fill_style(if i % 3. != 0. { "#365d82" } else { "#5285a6" });
+        p.set_fill_style(if i % 3. != 0. { css("#365d82") } else { css("#5285a6") });
         p.fill_rect(i * 26., 13. * 128. - h, 25., h);
     }
-    p.set_fill_style("#fff");
+    p.set_fill_style(css("#fff"));
     p.fill_text("한강에서 만나는 서울", 512., 12. * 128. + 57., 950.);
-    row(13., "#283742", "#ffe9c4", "bb.q CHICKEN", 88.);
-    row(14., "#234c39", "#fff", "STARBUCKS", 98.);
-    row(15., "#342821", "#fff", "TERAROSA", 98.);
-    row(16., "#2d3848", "#fff", "Vinyl.", 108.);
-    row(17., "#303438", "#fff", "BITE & REST", 94.);
-    row(18., "#283242", "#ffdfbe", "Newcase", 95.);
-    row(19., "#394550", "#fff", "여객 대기실", 84.);
+    row(13., css("#283742"), css("#ffe9c4"), "bb.q CHICKEN", 88.);
+    row(14., css("#234c39"), css("#fff"), "STARBUCKS", 98.);
+    row(15., css("#342821"), css("#fff"), "TERAROSA", 98.);
+    row(16., css("#2d3848"), css("#fff"), "Vinyl.", 108.);
+    row(17., css("#303438"), css("#fff"), "BITE & REST", 94.);
+    row(18., css("#283242"), css("#ffdfbe"), "Newcase", 95.);
+    row(19., css("#394550"), css("#fff"), "여객 대기실", 84.);
     // Interior depth behind the dark glass. The 16 neighbouring panes
     // in each strip share a horizon, bright ceiling and reflected sky.
     for i in (20..30).map(f64::from) {
         let y = i * 128.;
         let cabin = i >= 28.;
-        let sky = p.create_linear_gradient(0., y, 0., y + 128.);
-        sky.add_color_stop(0., if cabin { "#182730" } else { "#1c222a" });
+        let mut sky = Gradient::linear(0., y, 0., y + 128.);
+        sky.add_color_stop(0., if cabin { css("#182730") } else { css("#1c222a") });
         sky.add_color_stop(
             0.28,
             if cabin {
-                "#304454"
+                css("#304454")
             } else if i % 2. != 0. {
-                "#998d7e"
+                css("#998d7e")
             } else {
-                "#788085"
+                css("#788085")
             },
         );
-        sky.add_color_stop(0.72, if cabin { "#213748" } else { "#444e50" });
-        sky.add_color_stop(1., if cabin { "#172c3b" } else { "#6d7171" });
+        sky.add_color_stop(0.72, if cabin { css("#213748") } else { css("#444e50") });
+        sky.add_color_stop(1., if cabin { css("#172c3b") } else { css("#6d7171") });
         p.set_fill_style(&sky);
         p.fill_rect(0., y, 1024., 128.);
         let mut x = 0.;
         while x < 1024. {
             let k = x / 64. + i;
             if !cabin {
-                p.set_fill_style("#fff3d4");
+                p.set_fill_style(css("#fff3d4"));
                 p.fill_rect(x + 6., y + 21. + k % 3. * 4., 44., 5.);
-                p.set_fill_style("#102332");
+                p.set_fill_style(css("#102332"));
                 p.fill_rect(x + 15., y + 27., 4., 76.);
                 if k % 5. == 1. || k % 7. == 3. {
-                    p.set_fill_style(["#edb386", "#ffe2d2", "#a8ddff"][(k % 3.) as usize]);
+                    p.set_fill_style([css("#edb386"), css("#ffe2d2"), css("#a8ddff")][(k % 3.) as usize]);
                     p.fill_rect(x + 20., y + 34., 34., 41.);
-                    p.set_fill_style("#fff8e8");
+                    p.set_fill_style(css("#fff8e8"));
                     p.fill_rect(x + 24., y + 39., 25., 5.);
                 } else if k % 3. != 0. {
-                    let lit = p.create_linear_gradient(x, y + 17., x, y + 107.);
-                    lit.add_color_stop(0., "#fff1cdcf");
-                    lit.add_color_stop(0.55, "#ffce847a");
-                    lit.add_color_stop(1., "#4e464291");
+                    let mut lit = Gradient::linear(x, y + 17., x, y + 107.);
+                    lit.add_color_stop(0., css("#fff1cdcf"));
+                    lit.add_color_stop(0.55, css("#ffce847a"));
+                    lit.add_color_stop(1., css("#4e464291"));
                     p.set_fill_style(&lit);
                     p.fill_rect(x + 21., y + 16., 40., 85.);
                 }
-                p.set_fill_style("#282d30");
+                p.set_fill_style(css("#282d30"));
                 p.fill_rect(x + 2., y + 82., 60., 7.);
                 p.fill_rect(x + 16., y + 85., 6., 31.);
                 p.fill_rect(x + 50., y + 85., 4., 31.);
             }
-            p.set_fill_style(if k % 4. != 0. { (if cabin { "#10243188" } else { "#10243155" }) } else { "#0b1a27bc" });
+            p.set_fill_style(if k % 4. != 0. {
+                (if cabin { css("#10243188") } else { css("#10243155") })
+            } else {
+                css("#0b1a27bc")
+            });
             p.fill_rect(x, y, 64., 128.);
             if k % 3. == 2. {
-                p.set_fill_style("#151e2abb");
+                p.set_fill_style(css("#151e2abb"));
                 p.fill_rect(x + 26., y + 57., 16., 40.);
                 p.begin_path();
                 p.arc(x + 34., y + 50., 8., 0., 2. * js::PI);
                 p.fill();
             }
-            p.set_fill_style("#c3d9e02c");
+            p.set_fill_style(css("#c3d9e02c"));
             p.fill_rect(x + 4., y + 4., k % 3. + 1., 118.);
-            p.set_fill_style("#c7dde62e");
+            p.set_fill_style(css("#c7dde62e"));
             p.fill_rect(x, y + 103., 64., 3.);
             x += 64.;
         }
@@ -211,11 +233,11 @@ pub fn lettering(p: &Context) {
         p.save();
         p.translate(if id == 30. { 0. } else { 1024. }, id * 128.);
         p.scale(if id == 30. { 1. } else { -1. }, 1.);
-        p.set_fill_style("#edf1f4");
+        p.set_fill_style(css("#edf1f4"));
         p.fill_rect(0., 0., 1024., 128.);
         let mut x = -240.;
         while x <= 1024. {
-            p.set_stroke_style("#144586");
+            p.set_stroke_style(css("#144586"));
             p.set_line_width(21. - 17. * x / 1024.);
             p.begin_path();
             p.move_to(x, 128.);
@@ -231,8 +253,8 @@ pub fn lettering(p: &Context) {
 // Boarding rail and pier photographs: https://mediahub.seoul.go.kr/archives/2017458
 const GATE_X: f64 = -12.58;
 pub fn ship() -> Parts {
-    let mut out = Parts::default();
-    let Parts { shell: b, lights, signs } = &mut out;
+    let mut out = Building::default();
+    let Building { shell: b, lights, signs } = &mut out;
     let navy: u32 = 0x102f61;
     // Twin narrow hulls, a broad flat bridge deck and a swept passenger roof.
     for s in [-1., 1.] {
@@ -457,12 +479,12 @@ pub fn ship() -> Parts {
     b.box_(5.09, 5.98, 0., 0.29, 0.15, 1.69, HULL);
     b.box_(1.93, 5.86, 0., 0.086, 0.94, 0.086, SILVER);
     lights.box_(1.93, 6.37, 0., 0.17, 0.11, 0.17, 0xffede7);
-    out
+    out.finish()
 }
 
 // The level difference between the catamaran's aft gate and the
 // floating platform is constant. Mirror this short bridge at the berth.
-pub fn boarding_bridge() -> Panels {
+pub fn boarding_bridge() -> Geometry {
     let mut b = Panels::default();
     b.box_(GATE_X, 1.41, 6.75, 1.64, 0.09, 0.43, SILVER);
     for (y, surface) in [(1.78, SILVER), (1.68, BOARD)] {
@@ -483,7 +505,7 @@ pub fn boarding_bridge() -> Panels {
             b.box_(x, 2.23 - 0.145 * i, 4.58 + 1.13 * i, 0.07, 1., 0.07, WHITE);
         }
     }
-    b
+    b.finish()
 }
 
 // Replace exactly the eight generic map footprints. Two come from
@@ -577,8 +599,8 @@ fn gangway(b: &mut Panels, id: usize, landing: (f64, f64, f64)) {
 // Seoul Forest float and five glazed three-tier terminals with roof LEDs.
 // https://hgbus.co.kr/itc/information/wharf?menuId=24
 pub fn terminal(id: usize) -> Parts {
-    let mut out = Parts::default();
-    let Parts { shell: b, lights, signs } = &mut out;
+    let mut out = Building::default();
+    let Building { shell: b, lights, signs } = &mut out;
     let p = &PIERS[id];
     let low = p.levels == 1.;
     let forest = id == 5;
@@ -787,11 +809,11 @@ pub fn terminal(id: usize) -> Parts {
     for landing in p.lands {
         gangway(b, id, *landing);
     }
-    out
+    out.finish()
 }
 
 /// The foam texture behind a moving boat, 256 pixels square.
-pub fn wake(p: &Context) {
+pub fn wake(p: &Pen) {
     let mut seed = 905.;
     let mut random = || {
         seed = seed * 16807. % 2147483647.;
@@ -802,17 +824,17 @@ pub fn wake(p: &Context) {
         let s = if random() < 0.5 { -1. } else { 1. };
         let centre = 128. + s * (35. + t * 62.);
         let x = centre + (random() - 0.5) * (32. + 67. * t);
-        p.set_fill_style(&format!("rgba(232,248,251,{})", js::string(0.31 * (1. - t))));
+        p.set_fill_style(canvas::rgba(232., 248., 251., (0.31 * (1. - t)) as f32));
         p.fill_rect(x, t * 256., 1. + random() * 6., 1. + random() * 4.);
     }
 }
 
 /// The soft point of a channel lamp, 64 pixels square.
-pub fn lamp(p: &Context) {
-    let glow = p.create_radial_gradient(32., 32., 0., 32., 32., 32.);
-    glow.add_color_stop(0., "#fff");
-    glow.add_color_stop(0.25, "#ffffff9a");
-    glow.add_color_stop(1., "#ffffff00");
+pub fn lamp(p: &Pen) {
+    let mut glow = Gradient::radial(32., 32., 0., 32., 32., 32.);
+    glow.add_color_stop(0., css("#fff"));
+    glow.add_color_stop(0.25, css("#ffffff9a"));
+    glow.add_color_stop(1., css("#ffffff00"));
     p.set_fill_style(&glow);
     p.fill_rect(0., 0., 64., 64.);
 }
@@ -820,7 +842,7 @@ pub fn lamp(p: &Context) {
 // Static floats share a mesh. One soft point per lamp keeps them
 // legible in the distant night view without lighting the entire river.
 /// The floats in world space, and where their lamps are.
-pub fn channel_lights() -> (Panels, [[f32; 3]; 8]) {
+pub fn channel_lights() -> (Geometry, [[f32; 3]; 8]) {
     let mut b = Panels::default();
     let mut lamps = [[0.; 3]; 8];
     for (lamp, (x, z, col)) in lamps.iter_mut().zip(JAMSIL_BUOYS) {
@@ -839,37 +861,49 @@ pub fn channel_lights() -> (Panels, [[f32; 3]; 8]) {
         b.box_(x, LEVEL + 2.76, z, 0.24, 0.23, 0.24, WHITE);
         *lamp = [x as f32, (LEVEL + 2.85) as f32, z as f32];
     }
-    (b, lamps)
+    (b.finish(), lamps)
 }
 
-/// A boat for this frame. The hull stands at (x, LEVEL, z), turned by `yaw`.
+/// A flat strip behind the stern, one metre long and wide.
+pub fn foam_plane() -> Geometry {
+    let turn = -js::PI / 2.;
+    PlaneGeometry(&[1., 1.]).rotate_x(turn).rotate_y(turn).translate(-0.5, 0., 0.).bound()
+}
+
+/// A boat of one frame. Foam and bridge are placed in the frame of the hull.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Boat {
     /// Number in the timetable, from 1.
     pub number: usize,
-    pub x: f64,
-    pub z: f64,
-    pub yaw: f64,
-    /// Scale along X of the foam plane, which starts 17.45 m aft.
-    pub foam: Option<f64>,
-    /// Z offset and Z scale of the boarding bridge.
-    pub bridge: Option<(f64, f64)>,
+    pub hull: Matrix4,
+    pub foam: Option<Matrix4>,
+    pub bridge: Option<Matrix4>,
 }
-
-/// What to draw of the river bus in one frame. The models are constant:
-/// `terminal(id)`, `ship()`, `boarding_bridge()` and `channel_lights()`.
+fn placed(x: f64, y: f64, z: f64, yaw: f64) -> Matrix4 {
+    let turn = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, 0., Order::XYZ));
+    *Matrix4::new().compose(v3(x, y, z), turn, v3(1., 1., 1.))
+}
+fn scaled(at: Vector3, scale: Vector3) -> Matrix4 {
+    *Matrix4::new().compose(at, Quaternion::default(), scale)
+}
+/// Where the terminal of a pier floats.
+pub fn berth(id: usize) -> Matrix4 {
+    placed(PIERS[id].x, LEVEL, PIERS[id].z, -PIERS[id].angle)
+}
+/// What changes from frame to frame.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Frame {
     /// Brightness of the lamps, the signs and the foam.
     pub lights: f64,
     pub signs: f64,
     pub foam: f64,
-    /// Terminals in range, at (x, LEVEL, z) and turned by -angle of `PIERS`.
+    /// Terminals in range.
     pub terminals: [bool; 8],
     /// The floats are drawn, and the linear colours of their lamps when lit.
     pub channel: bool,
     pub lamps: Option<[[f32; 3]; 8]>,
     pub boats: Vec<Boat>,
+    sailings: Vec<Sailing>,
 }
 impl Frame {
     /// Refills the frame. False when the river is out of sight.
@@ -891,29 +925,268 @@ impl Frame {
             std::array::from_fn(|i| {
                 let n = i as f64;
                 let pulse = js::pow(js::sin(clock * (1.9 + n * 0.09) + n), 4.);
-                let c = color(JAMSIL_BUOYS[i].2);
-                let k = 0.57 + 3. * pulse;
-                [(c.r * k) as f32, (c.g * k) as f32, (c.b * k) as f32]
+                color(JAMSIL_BUOYS[i].2).multiply_scalar(0.57 + 3. * pulse).to_array().map(|v| v as f32)
             })
         });
+        river_sailings(clock, &mut self.sailings);
         self.boats.clear();
-        for run in river_sailings(clock) {
+        for run in &self.sailings {
             if squared(run.x, run.z) > range * range {
                 continue;
             }
+            let foam = !low && run.speed > 0.35;
             let bridge = run.at.filter(|_| run.boarding > 0.01).map(|at| {
                 let side = -js::sign(js::cos(run.heading - PIERS[at].angle));
-                (4.53 * side * (1. - run.boarding), side * run.boarding)
+                scaled(v3(0., 0., 4.53 * side * (1. - run.boarding)), v3(1., 1., side * run.boarding))
             });
             self.boats.push(Boat {
                 number: run.line * 8 + run.trip + 1,
-                x: run.x,
-                z: run.z,
-                yaw: -run.heading,
-                foam: (!low && run.speed > 0.35).then_some(7.3 * run.speed),
+                hull: placed(run.x, LEVEL, run.z, -run.heading),
+                foam: foam.then(|| scaled(v3(-17.45, 0.083, 0.), v3(7.3 * run.speed, 1., 20.))),
                 bridge,
             });
         }
         true
+    }
+}
+
+const SHELL: Mat = mat("River bus shell");
+const LIGHTS: Mat = mat("River bus lights");
+const SIGNS: Mat = mat("River bus signs");
+const FOAM: Mat = mat("River bus foam");
+const LAMPS: Mat = mat("River bus channel lamps");
+/// Shell, lights, signs, foam and channel lamps. Their brightness is that
+/// of the frame.
+pub fn materials(frame: &Frame) -> [Material; 5] {
+    let grey = |v: f64| rgb(v, v, v);
+    let sheet = |w: f64, h: f64, draw: fn(&Pen)| Some(Arc::new(canvas_map(w, h, |p, _, _| draw(p))));
+    let signs = Material { map: sheet(1024., 2048., lettering), color: grey(frame.signs), ..Material::basic() };
+    let foam = Material { map: sheet(256., 256., wake), color: grey(frame.foam), transparent: true, ..Material::basic() };
+    let lamps = Material { map: sheet(64., 64., lamp), vertex_colors: true, transparent: true, ..Material::points() };
+    [
+        Material { vertex_colors: true, side: Side::Double, ..Material::lambert() },
+        Material { vertex_colors: true, color: grey(frame.lights), ..Material::basic() },
+        Material { vertex_colors: true, alpha_test: 0.4, ..signs },
+        Material { opacity: 0.68, depth_write: false, ..foam },
+        Material { depth_write: false, blending: Blending::Additive, size_attenuation: false, size: 9., ..lamps },
+    ]
+}
+/// Seen in the river as well as by the camera.
+const LAYERS: u32 = 1 | 1 << MIRROR_LAYER;
+fn part(model: &mut Model, node: usize, shape: &Arc<Geometry>, material: Mat) -> usize {
+    model.push(Draw { node, layers: LAYERS, ..Draw::new(shape.clone(), material) })
+}
+fn model(parts: Parts, place: Matrix4) -> Model {
+    let mut out = Model::default();
+    let node = out.node(0, place);
+    for (shape, material) in [(parts.shell, SHELL), (parts.lights, LIGHTS), (parts.signs, SIGNS)] {
+        part(&mut out, node, &Arc::new(shape), material);
+    }
+    out
+}
+const HULL_NODE: usize = 1;
+const FOAM_NODE: usize = 2;
+const BRIDGE_NODE: usize = 3;
+fn boat() -> Model {
+    let mut out = model(ship(), Matrix4::new());
+    let (foam, bridge) = (out.node(HULL_NODE, Matrix4::new()), out.node(HULL_NODE, Matrix4::new()));
+    debug_assert!(foam == FOAM_NODE && bridge == BRIDGE_NODE);
+    out.push(Draw { node: foam, ..Draw::new(foam_plane(), FOAM) });
+    part(&mut out, bridge, &Arc::new(boarding_bridge()), SHELL);
+    out
+}
+const LAMP_DRAW: usize = 1;
+/// The floats, and one point per lamp as an instance with its colour.
+fn channel() -> (Model, [Instance; 8]) {
+    let (floats, at) = channel_lights();
+    let mut out = Model::default();
+    part(&mut out, 0, &Arc::new(floats), SHELL);
+    let point = Geometry { vertices: vec![Vertex::default()], ..Geometry::default() }.bound();
+    let lamps =
+        at.map(|[x, y, z]| Instance { columns: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [x, y, z]], color: [0.; 3] });
+    let points = Draw::instanced(&Arc::new(point), LAMPS, lamps.to_vec());
+    out.push(Draw { topology: Topology::Points, layers: LAYERS, ..points });
+    (out, lamps)
+}
+
+/// The river bus in the scene. Models are built when first in range.
+#[derive(Default)]
+pub struct RiverBus {
+    frame: Frame,
+    shown: bool,
+    open: bool,
+    brightness: [f64; 3],
+    terminals: [Option<ModelId>; 8],
+    /// Hidden boats wait here for the next sailing in range.
+    boats: Vec<ModelId>,
+    prototype: Option<Model>,
+    channel: Option<(ModelId, [Instance; 8])>,
+}
+impl RiverBus {
+    pub fn update(&mut self, scene: &mut dyn SceneSink, kit: &Surfaces, eye: Point, clock: f64, mode: LightMode, low: bool) {
+        if !self.frame.update(eye, clock, mode, low) {
+            if std::mem::take(&mut self.shown) {
+                self.hide(scene);
+            }
+            return;
+        }
+        self.shown = true;
+        self.light(kit);
+        for id in 0..8 {
+            let active = self.frame.terminals[id];
+            if active && self.terminals[id].is_none() {
+                self.terminals[id] = Some(scene.insert(model(terminal(id), berth(id))));
+            }
+            if let Some(at) = self.terminals[id] {
+                scene.set_node_visible(at, 0, active);
+            }
+        }
+        if self.frame.channel && self.channel.is_none() {
+            let (model, lamps) = channel();
+            self.channel = Some((scene.insert(model), lamps));
+        }
+        if let Some((id, lamps)) = &mut self.channel {
+            scene.set_node_visible(*id, 0, self.frame.channel);
+            scene.set_draw_visible(*id, LAMP_DRAW, self.frame.lamps.is_some());
+            if let Some(colors) = self.frame.lamps {
+                for (lamp, color) in lamps.iter_mut().zip(colors) {
+                    lamp.color = color;
+                }
+                scene.write_instances(*id, LAMP_DRAW, 0, &lamps[..]);
+            }
+        }
+        for (i, b) in self.frame.boats.iter().enumerate() {
+            if i == self.boats.len() {
+                self.boats.push(scene.insert(self.prototype.get_or_insert_with(boat).clone()));
+            }
+            let id = self.boats[i];
+            scene.set_node_visible(id, 0, true);
+            scene.set_transform(id, HULL_NODE, &b.hull);
+            for (node, place) in [(FOAM_NODE, b.foam), (BRIDGE_NODE, b.bridge)] {
+                scene.set_node_visible(id, node, place.is_some());
+                if let Some(m) = place {
+                    scene.set_transform(id, node, &m);
+                }
+            }
+        }
+        for id in &self.boats[self.frame.boats.len()..] {
+            scene.set_node_visible(*id, 0, false);
+        }
+    }
+    fn light(&mut self, kit: &Surfaces) {
+        let keys = [SHELL, LIGHTS, SIGNS, FOAM, LAMPS];
+        let now = [self.frame.lights, self.frame.signs, self.frame.foam];
+        if !self.open {
+            self.open = true;
+            let names =
+                ["River bus shell", "River bus lights", "River bus signs", "River bus foam", "River bus channel lamps"];
+            for ((name, key), m) in names.into_iter().zip(keys).zip(materials(&self.frame)) {
+                let side = m.side;
+                kit.set(name, m);
+                kit.edit(key, false, |m| (m.side, m.force_single_pass) = (side, false));
+            }
+        } else if self.brightness != now {
+            for (key, v) in [LIGHTS, SIGNS, FOAM].into_iter().zip(now) {
+                kit.edit(key, false, |m| m.color = rgb(v, v, v));
+            }
+        }
+        self.brightness = now;
+    }
+    fn models(&self) -> impl Iterator<Item = ModelId> {
+        let channel = self.channel.as_ref().map(|c| c.0);
+        self.terminals.iter().flatten().copied().chain(self.boats.iter().copied()).chain(channel)
+    }
+    fn hide(&self, scene: &mut dyn SceneSink) {
+        self.models().for_each(|id| scene.set_node_visible(id, 0, false));
+    }
+    pub fn dispose(&mut self, scene: &mut dyn SceneSink, kit: &Surfaces) {
+        self.models().for_each(|id| scene.remove(id));
+        kit.remove(&[SHELL, LIGHTS, SIGNS, FOAM, LAMPS]);
+        *self = Self::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+
+    fn parts(p: &Parts) -> Vec<Value> {
+        [&p.shell, &p.lights, &p.signs].map(Value::from).to_vec()
+    }
+    fn frame(f: &Frame, seen: bool) -> Value {
+        let boats = f.boats.iter().map(|b| {
+            Value::object([
+                ("name", format!("한강버스 {}", b.number).into()),
+                ("hull", b.hull.into()),
+                ("foam", b.foam.into()),
+                ("bridge", b.bridge.into()),
+            ])
+        });
+        Value::object([
+            ("lights", f.lights.into()),
+            ("signs", f.signs.into()),
+            ("terminals", f.terminals.into()),
+            ("channel", f.channel.into()),
+            ("lamps", f.lamps.map(|l| l.as_flattened().to_vec()).into()),
+            ("foam", seen.then_some(f.foam).into()),
+            ("boats", Value::List(boats.collect())),
+        ])
+    }
+
+    #[test]
+    fn same_as_web() {
+        check("scene/riverbus", |case, input| match case {
+            "sailings" => crate::scene::riverbus_route::sailings(input),
+            "terminals" => Value::List(
+                (0..8)
+                    .map(|i| {
+                        Value::object([
+                            ("name", format!("{} 선착장", PIERS[i].name).into()),
+                            ("world", berth(i).into()),
+                            ("parts", parts(&terminal(i)).into()),
+                        ])
+                    })
+                    .collect(),
+            ),
+            "boat" => {
+                let mut all = parts(&ship());
+                all.extend([&foam_plane(), &boarding_bridge()].map(Value::from));
+                all.into()
+            }
+            "channel" => {
+                let (floats, lamps) = channel_lights();
+                let lamps = lamps.as_flattened().to_vec();
+                Value::object([("floats", (&floats).into()), ("lamps", lamps.into()), ("count", JAMSIL_BUOYS.len().into())])
+            }
+            "materials" => {
+                let mut frame = Frame::default();
+                frame.update([0., 50., 5000.], 0., LightMode::Day, false);
+                let m = materials(&frame);
+                let mut all: Vec<Value> = m.iter().map(Value::from).collect();
+                all.push(Value::object([("size", m[4].size.into()), ("attenuated", m[4].size_attenuation.into())]));
+                all.into()
+            }
+            "frames" => {
+                let mut f = Frame::default();
+                Value::List(
+                    input
+                        .list()
+                        .iter()
+                        .map(|v| {
+                            let mode = crate::scene::storefronts::testing::mode(&v[4]);
+                            let eye = [v[0].num(), v[1].num(), v[2].num()];
+                            if f.update(eye, v[3].num(), mode, v[5].bool()) { frame(&f, true) } else { Value::Null }
+                        })
+                        .collect(),
+                )
+            }
+            "drawings" => {
+                use crate::scene::storefronts::testing::drawn;
+                let draw: [(f64, f64, fn(&Pen)); 3] = [(1024., 2048., lettering), (256., 256., wake), (64., 64., lamp)];
+                Value::List(input.list().iter().zip(draw).map(|(ops, (w, h, f))| drawn(w, h, f, ops)).collect())
+            }
+            _ => panic!("{case}"),
+        });
     }
 }
