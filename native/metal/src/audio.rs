@@ -18,6 +18,25 @@ use envelope::Envelope;
 use motor::Motor;
 use pattern::Pattern;
 
+/// No device output in this process, whatever the in-app mute says. The
+/// iOS Simulator plays through the Mac's speakers, so automated runs there
+/// are silent unless SEOUL_AUDIO=1. SEOUL_MUTE=1 silences any platform.
+pub(crate) fn silenced() -> bool {
+    static SILENCED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SILENCED.get_or_init(|| {
+        let on = |name| std::env::var(name).is_ok_and(|v| !v.is_empty() && v != "0");
+        silence(
+            cfg!(all(target_os = "ios", target_abi = "sim")),
+            on("SEOUL_MUTE"),
+            on("SEOUL_AUDIO"),
+        )
+    })
+}
+
+fn silence(simulator: bool, mute: bool, audio: bool) -> bool {
+    mute || simulator && !audio
+}
+
 const RATE: f32 = 48000.;
 const DT: f32 = 1. / RATE;
 
@@ -103,6 +122,9 @@ impl Audio {
     #[cfg(target_os = "ios")]
     fn recover(&mut self) {
         use std::time::{Duration, Instant};
+        if silenced() {
+            return;
+        }
         if self
             .checked
             .is_some_and(|t| t.elapsed() < Duration::from_secs(1))
@@ -660,6 +682,14 @@ mod device {
                 synth: Mutex::new(Synth::new()),
                 closed: AtomicBool::new(false),
             });
+            // The sample bank stays available to the controls, but no device
+            // is ever opened. AudioQueue calls on a null queue only fail.
+            if super::silenced() {
+                return Some(Self {
+                    raw: ptr::null_mut(),
+                    state,
+                });
+            }
             let format = Format {
                 rate: RATE as f64,
                 id: u32::from_be_bytes(*b"lpcm"),
@@ -784,6 +814,9 @@ mod device {
     impl Drop for Queue {
         fn drop(&mut self) {
             self.state.closed.store(true, Ordering::Release);
+            if self.raw.is_null() {
+                return; // Silenced: nothing was opened.
+            }
             // SAFETY: The queue is uniquely owned here. Synchronous stop
             // can call refill; closed prevents re-enqueuing during shutdown.
             unsafe {
@@ -801,6 +834,16 @@ mod device {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn simulator_is_silent_unless_audio_is_requested() {
+        // (simulator, SEOUL_MUTE, SEOUL_AUDIO)
+        assert!(silence(true, false, false));
+        assert!(!silence(true, false, true));
+        assert!(silence(true, true, true));
+        assert!(!silence(false, false, false));
+        assert!(silence(false, true, false));
+    }
 
     // No output device or mixer initialization in sample tests.
     fn frame(code: &str) -> Input {

@@ -169,7 +169,8 @@ final class SelectorControlsView: PassthroughView {
         name.numberOfLines = 0
         name.accessibilityTraits = .header
         subtitle.text = "SEOUL SUBWAY SIMULATOR"
-        subtitle.font = .systemFont(ofSize: 9, weight: .semibold)
+        subtitle.font = .scaled(size: 9, weight: .semibold, maximum: 14)
+        subtitle.adjustsFontForContentSizeCategory = true
         subtitle.textColor = SelectorTheme.rgb(0x93a6ba)
         subtitle.isAccessibilityElement = false
         let titles = UIStackView([name, subtitle], axis: .vertical, spacing: 2)

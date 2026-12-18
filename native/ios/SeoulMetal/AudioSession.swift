@@ -82,6 +82,19 @@ struct AudioActivationState: Equatable {
 final class AudioSession {
     static let shared = AudioSession()
 
+    /// Same rule as `silenced()` in native/metal/src/audio.rs: the simulator
+    /// plays through the Mac's speakers, so the session stays untouched there
+    /// unless SEOUL_AUDIO=1. SEOUL_MUTE=1 silences any platform.
+    private static let silenced: Bool = {
+        let env = ProcessInfo.processInfo.environment
+        func on(_ name: String) -> Bool { env[name].map { !$0.isEmpty && $0 != "0" } ?? false }
+        #if targetEnvironment(simulator)
+        return on("SEOUL_MUTE") || !on("SEOUL_AUDIO")
+        #else
+        return on("SEOUL_MUTE")
+        #endif
+    }()
+
     /// Reports whether the engine may run audio now.
     var onAvailabilityChange: ((Bool) -> Void)?
     var interrupted: Bool { state.interrupted }
@@ -116,7 +129,7 @@ final class AudioSession {
     /// synchronous and cheap so the category is in place before the engine
     /// creates its audio output (SceneDelegate calls this at connect time).
     func configure() {
-        guard !configured else { return }
+        guard !configured, !Self.silenced else { return }
         do {
             try AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [.mixWithOthers])
             configured = true
@@ -140,6 +153,10 @@ final class AudioSession {
     }
 
     private func issue(active: Bool, generation g: Int) {
+        guard !Self.silenced else {
+            finished(generation: g, active: active, ok: true, error: nil)
+            return
+        }
         activator.request(active: active) { [weak self] ok, error in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.finished(generation: g, active: active, ok: ok, error: error) }

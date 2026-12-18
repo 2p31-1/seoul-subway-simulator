@@ -407,6 +407,12 @@ extension UIFont {
         let base = UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
         return UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: base.pointSize, weight: weight))
     }
+
+    /// Small decorative text with a fixed design size that still grows with
+    /// Dynamic Type, up to `maximum` points where the layout has no more room.
+    static func scaled(size: CGFloat, weight: UIFont.Weight = .regular, maximum: CGFloat) -> UIFont {
+        UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: size, weight: weight), maximumPointSize: maximum)
+    }
 }
 
 extension UIStackView {
