@@ -167,3 +167,29 @@ pub fn han_siding(c: &Course, d: f64) -> Vec<f64> {
     out.push(p[5] + c.dir * 3.8 * cut);
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/han", |_, input| {
+            let c = &course(input);
+            let layout = |d: f64| {
+                let l = han_layout(c, d).map(|l| {
+                    let mut out = vec![l.pair as f64, l.gap, l.y];
+                    out.extend(l.positions);
+                    out
+                });
+                Value::List(vec![on_han(c, d).into(), l.into(), han_siding(c, d).into()])
+            };
+            let yongsan = c.stations.iter().find(|s| s.stop.name == "용산").unwrap();
+            Value::object([
+                ("layout", input["at"].nums().into_iter().map(layout).collect::<Vec<_>>().into()),
+                ("aprons", yongsan_aprons(c, yongsan).map(|a| [a.left, a.right, a.fence]).into()),
+            ])
+        });
+    }
+}

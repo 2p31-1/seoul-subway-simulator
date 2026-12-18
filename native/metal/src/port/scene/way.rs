@@ -1915,7 +1915,9 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
         if active(i) || !lower(i) {
             continue;
         }
-        let axis = |d: f64| roads(d)[i];
+        // Sidings can end within the span.
+        let road = |d: f64, i: usize| roads(d).get(i).copied().unwrap_or(f64::NAN);
+        let axis = |d: f64| road(d, i);
         let anchor = match i {
             14 => 1,
             15 => 5,
@@ -1929,7 +1931,7 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
             _ if i < 10 - pair => 0,
             _ => 5,
         };
-        if [a, mid, z].iter().all(|d| js::abs(axis(*d) - roads(*d)[anchor]) < 0.026) {
+        if [a, mid, z].iter().all(|d| js::abs(axis(*d) - road(*d, anchor)) < 0.026) {
             continue;
         }
         if !deck {

@@ -83,7 +83,8 @@ struct Crossing {
 struct Crossings(Option<Crossing>);
 fn find_crossing(c: &Course) -> Option<Crossing> {
     let s = c.stations.iter().find(|t| t.stop.code == "728")?;
-    let deck = spans(c).into_iter().next()?;
+    let spans = spans(c);
+    let deck = spans.first()?;
     Some(Crossing {
         north: s.d - c.dir * s.half,
         bridge: if c.dir == 1. { deck.a } else { deck.b },
@@ -95,7 +96,8 @@ fn crossing(c: &Course) -> Option<Crossing> {
     if c.line.code != "K7" {
         return None;
     }
-    c.memo.get(|| Crossings(find_crossing(c))).0
+    let found = c.memo.get(|| Crossings(find_crossing(c)));
+    found.0
 }
 
 struct Attachment {

@@ -28,6 +28,7 @@ pub struct Adjacent {
 /// vertical extent of those approximations using the two running clearances.
 /// In particular a building over an underground station must end above it.
 /// The physical course, elevations and train clearance are read-only here.
+#[derive(Default)]
 pub struct Clearance {
     // Never iterated, so the order of the keys does not matter.
     bins: KeyMap<u64, Vec<Sample>>,
