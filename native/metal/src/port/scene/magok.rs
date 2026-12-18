@@ -184,3 +184,24 @@ pub fn magok_bridge(b: Batch, start: f64, end: f64) -> Model {
     banghwa(&b);
     b.finish()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{model, Value};
+    use crate::scene::guro_yard::fixture::{course, KIT};
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/magok", |case, input| {
+            if case == "deck" {
+                let deck = |row: &Value| banghwa_deck(&row.nums()).map(|d| [d.y, d.end, f64::from(u8::from(d.truss))]);
+                return input["rows"].list().iter().map(deck).collect::<Vec<_>>().into();
+            }
+            let b = Batch::new(&course(input), &KIT, "");
+            let bridge = model(&magok_bridge(b, input["start"].num(), input["end"].num()), &KIT);
+            let names = ["paint", "cement", "strip", "steel"].map(|n| format!("Banghwa {n}"));
+            vec![bridge, names.map(|n| Value::from(&*KIT.material(mat(&n)))).into()].into()
+        });
+    }
+}

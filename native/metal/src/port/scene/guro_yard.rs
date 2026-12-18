@@ -410,8 +410,8 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
 pub(crate) mod fixture {
     use crate::course::{Course, HanCrossing, Platform, Track, TrackStop};
     use crate::lines::{Line, Stop};
-    use crate::material::{Mat, Material, Surfaces, mat};
-    use crate::oracle::{Value, model};
+    use crate::material::{mat, Mat, Material, Surfaces};
+    use crate::oracle::{model, Value};
     use crate::scene::geometry::Batch;
     use crate::scene::open_station::Apron;
     use crate::scene::signs::{IslandSigns, Signs};
@@ -595,10 +595,50 @@ pub(crate) mod fixture {
     pub fn station<'a>(c: &'a Course, code: &str) -> &'a Platform {
         c.stations.iter().find(|s| s.stop.code == code).unwrap()
     }
+    /// The chunks of a case, drawn one by one.
+    pub fn chunks(input: &Value, mut draw: impl FnMut(f64, f64) -> Value) -> Value {
+        Value::List(input["spans"].list().iter().map(|s| draw(s[0].num(), s[1].num())).collect())
+    }
+    pub fn points(input: &Value, test: impl Fn(f64, f64) -> bool) -> Value {
+        input["points"].list().iter().map(|p| test(p[0].num(), p[1].num())).collect::<Vec<_>>().into()
+    }
     /// The draws of one batch.
     pub fn drawn(c: &Arc<Course>, draw: impl FnOnce(&Batch)) -> Value {
         let b = Batch::new(c, &KIT, "");
         draw(&b);
         model(&b.finish(), &KIT)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fixture::{chunks, course, drawn, points};
+    use super::*;
+    use crate::oracle::Value;
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/guro-yard", |_, input| {
+            let c = course(input);
+            let layouts = input["ds"].nums().into_iter().map(|d| {
+                let l = guro_layout(&c, d)?;
+                let mut row = l.positions.to_vec();
+                row.extend([l.t, l.gap]);
+                Some(row)
+            });
+            vec![
+                guro_player(&c).into(),
+                guro_station(&c).into(),
+                guro_limits(&c).into(),
+                layouts.collect::<Vec<_>>().into(),
+                points(input, |x, z| guro_mapped_yard(&c, x, z)),
+                chunks(input, |a, z| {
+                    let mut on = false;
+                    let model = drawn(&c, |b| on = guro_yard(b, a, z, false));
+                    Value::List(vec![on.into(), model])
+                }),
+            ]
+            .into()
+        });
     }
 }

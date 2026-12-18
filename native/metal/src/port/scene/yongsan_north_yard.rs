@@ -343,3 +343,26 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::Value;
+    use crate::scene::guro_yard::fixture::{chunks, course, drawn, points};
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/yongsan-north-yard", |_, input| {
+            if input.some().is_none() {
+                return Value::Null;
+            }
+            let c = course(input);
+            vec![
+                input["ds"].nums().into_iter().map(|d| yongsan_north_axes(&c, d)).collect::<Vec<_>>().into(),
+                points(input, |x, z| yongsan_north_mapped(&c, x, z)),
+                chunks(input, |a, z| drawn(&c, |b| yongsan_north_yard(b, a, z))),
+            ]
+            .into()
+        });
+    }
+}

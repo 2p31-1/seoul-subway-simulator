@@ -639,3 +639,28 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::guro_yard::fixture::{chunks, course, drawn, points};
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/guro-junction", |_, input| {
+            let c = course(input);
+            let j = guro_bounds(&c).unwrap();
+            let traffic = [true, false].map(|inner| {
+                let ds = input["ds"].nums().into_iter();
+                ds.map(|d| guro_traffic(&c, d, inner)).collect::<Vec<_>>()
+            });
+            vec![
+                [j.start, j.a, j.b, j.player].into(),
+                points(input, |x, z| guro_right_of_way(&c, x, z)),
+                traffic.into(),
+                chunks(input, |a, z| drawn(&c, |b| guro_junction(b, a, z, &j))),
+            ]
+            .into()
+        });
+    }
+}
