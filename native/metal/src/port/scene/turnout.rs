@@ -1,5 +1,5 @@
 //! `src/scene/turnout.ts`.
-use super::geometry::{Batch, P, Sweep};
+use super::geometry::{Batch, Sweep, P};
 use crate::course::{Course, Platform};
 use crate::js;
 
@@ -144,8 +144,26 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
     for side in [-1., 1.] {
         let route = if side == -1. { main } else { branch };
         let shift = |d: f64| route(d) + side * s * (half - 0.125 - 0.087 * js::max(0., (d - crossing).abs() - 2.38));
-        b.sweep_with("grime", crossing - 3.2, crossing + 3.2, &[P(-0.055, -0.157), P(-0.031, -0.038), P(0.031, -0.038), P(0.055, -0.157)], 0x694637, 0.8, 0.25, Sweep { shift: Some(&shift), banked: true, ..Sweep::default() });
-        b.sweep_with("steel", crossing - 3.2, crossing + 3.2, &[P(-0.032, -0.038), P(-0.032, -0.018), P(0.032, -0.018), P(0.032, -0.038)], 0xa89987, 1., 0.25, Sweep { shift: Some(&shift), banked: true, ..Sweep::default() });
+        b.sweep_with(
+            "grime",
+            crossing - 3.2,
+            crossing + 3.2,
+            &[P(-0.055, -0.157), P(-0.031, -0.038), P(0.031, -0.038), P(0.055, -0.157)],
+            0x694637,
+            0.8,
+            0.25,
+            Sweep { shift: Some(&shift), banked: true, ..Sweep::default() },
+        );
+        b.sweep_with(
+            "steel",
+            crossing - 3.2,
+            crossing + 3.2,
+            &[P(-0.032, -0.038), P(-0.032, -0.018), P(0.032, -0.018), P(0.032, -0.038)],
+            0xa89987,
+            1.,
+            0.25,
+            Sweep { shift: Some(&shift), banked: true, ..Sweep::default() },
+        );
         for j in -3..=3 {
             let d = crossing + j as f64 * 0.625;
             b.box_("steel", d, shift(d), -0.131, 0.247, 0.025, 0.189, 0x634c39);

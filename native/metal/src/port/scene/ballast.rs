@@ -1,7 +1,7 @@
 //! `src/scene/ballast.ts`.
-use super::geometry::{Batch, PI, P3, ProfilePoint, Sweep, random, tint};
+use super::geometry::{random, tint, Batch, ProfilePoint, Sweep, P3, PI};
 use super::materials::Surfaces;
-use super::turnout::{Axis, rail_centre};
+use super::turnout::{rail_centre, Axis};
 use crate::course::Course;
 use crate::js;
 use crate::three::*;
@@ -84,9 +84,16 @@ fn clip_seat() -> BufferGeometry {
 }
 fn spring(segments: usize, radial: usize) -> BufferGeometry {
     let points = [
-        [0.102, -0.131, -0.041], [0.102, -0.131, 0.043], [0.128, -0.118, 0.061],
-        [0.147, -0.141, 0.027], [0.146, -0.151, 0.002], [0.135, -0.117, -0.043],
-        [0.099, -0.093, -0.061], [0.065, -0.101, -0.047], [0.054, -0.108, -0.02], [0.054, -0.108, 0.028],
+        [0.102, -0.131, -0.041],
+        [0.102, -0.131, 0.043],
+        [0.128, -0.118, 0.061],
+        [0.147, -0.141, 0.027],
+        [0.146, -0.151, 0.002],
+        [0.135, -0.117, -0.043],
+        [0.099, -0.093, -0.061],
+        [0.065, -0.101, -0.047],
+        [0.054, -0.108, -0.02],
+        [0.054, -0.108, 0.028],
     ];
     let path = CatmullRomCurve3::new(points.map(|[x, y, z]| v3(x, y, z)).to_vec());
     TubeGeometry(&path, segments, 0.010, radial, false)

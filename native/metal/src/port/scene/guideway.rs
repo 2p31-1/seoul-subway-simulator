@@ -1,5 +1,5 @@
 //! `src/scene/guideway.ts`.
-use super::geometry::{Batch, P, P3, ProfilePoint, Sweep};
+use super::geometry::{Batch, ProfilePoint, Sweep, P, P3};
 use super::turnout::Axis;
 
 /// `for (let d = Math.ceil(a / step) * step; d < z; d += step)`.
@@ -22,7 +22,14 @@ pub fn tyre_guide(b: &Batch, a: f64, z: f64, axis: Axis) {
         let x = 0.83 * s;
         strip(
             if val { "steel" } else { "cement" },
-            &[P3(x - 0.232, -0.256, 0.3), P(x - 0.232, -0.019), P(x - 0.218, 0.), P(x + 0.218, 0.), P(x + 0.232, -0.019), P3(x + 0.232, -0.256, 0.3)],
+            &[
+                P3(x - 0.232, -0.256, 0.3),
+                P(x - 0.232, -0.019),
+                P(x - 0.218, 0.),
+                P(x + 0.218, 0.),
+                P(x + 0.232, -0.019),
+                P3(x + 0.232, -0.256, 0.3),
+            ],
             if val { 0xa5a39c } else { 0xc9c5bf },
         );
         strip(
@@ -33,7 +40,16 @@ pub fn tyre_guide(b: &Batch, a: f64, z: f64, axis: Axis) {
         let (q, r) = (1.22 * s, 1.36 * s);
         strip(
             "steel",
-            &[P(q, 0.127), P(q, 0.338), P(r, 0.338), P(r, 0.307), P(q + s * 0.081, 0.307), P(q + s * 0.081, 0.156), P(r, 0.156), P(r, 0.127)],
+            &[
+                P(q, 0.127),
+                P(q, 0.338),
+                P(r, 0.338),
+                P(r, 0.307),
+                P(q + s * 0.081, 0.307),
+                P(q + s * 0.081, 0.156),
+                P(r, 0.156),
+                P(r, 0.127),
+            ],
             0x8a8a89,
         );
         strip("chrome", &[P(q - s * 0.002, 0.18), P(q - s * 0.002, 0.28)], 0xb7b6ae);
@@ -52,8 +68,26 @@ pub fn tyre_guide(b: &Batch, a: f64, z: f64, axis: Axis) {
 }
 
 pub fn linear_motor(b: &Batch, a: f64, z: f64, axis: Axis) {
-    b.sweep_with("base", a, z, &[P(-0.234, -0.169), P(-0.234, -0.068), P(0.234, -0.068), P(0.234, -0.169)], 0x4c4542, 1., 1.5, Sweep { shift: Some(axis), banked: true, ..Sweep::default() });
-    b.sweep_with("steel", a, z, &[P(-0.24, -0.072), P(-0.24, -0.036), P(0.24, -0.036), P(0.24, -0.072)], 0xd2cfc9, 0.8, 1.5, Sweep { shift: Some(axis), banked: true, ..Sweep::default() });
+    b.sweep_with(
+        "base",
+        a,
+        z,
+        &[P(-0.234, -0.169), P(-0.234, -0.068), P(0.234, -0.068), P(0.234, -0.169)],
+        0x4c4542,
+        1.,
+        1.5,
+        Sweep { shift: Some(axis), banked: true, ..Sweep::default() },
+    );
+    b.sweep_with(
+        "steel",
+        a,
+        z,
+        &[P(-0.24, -0.072), P(-0.24, -0.036), P(0.24, -0.036), P(0.24, -0.072)],
+        0xd2cfc9,
+        0.8,
+        1.5,
+        Sweep { shift: Some(axis), banked: true, ..Sweep::default() },
+    );
     for d in marks(a, z, 3.) {
         let roll = b.frame(d).roll * b.course.layout_sign(d);
         b.box_r("rubber", d, axis(d), -0.033, 0.48, 0.007, 0.019, 0x474039, 0., 0., roll);

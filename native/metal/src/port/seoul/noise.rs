@@ -116,7 +116,13 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
                 ribs.push([bottom, end, 0., 0.]);
             }
             Flat | Vertical => {
-                let spacing = if face == Vertical { 0.85 } else if pitch == 2. { 0.23 } else { 0.51 };
+                let spacing = if face == Vertical {
+                    0.85
+                } else if pitch == 2. {
+                    0.23
+                } else {
+                    0.51
+                };
                 let rows = (height / spacing).ceil();
                 let mut points = vec![];
                 for i in 0..rows as usize {
@@ -228,12 +234,8 @@ pub fn noise_runs(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> 
 }
 fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> Vec<NoiseRun> {
     let key = c.line.code.as_str();
-    let rows: Vec<&NoiseRow> = noise_w1::ROWS
-        .iter()
-        .chain(noise_w2::ROWS)
-        .chain(noise_w3::ROWS)
-        .filter(|r| r.0 == key || r.0 == "Kf" && key == "KfG")
-        .collect();
+    let rows: Vec<&NoiseRow> =
+        noise_w1::ROWS.iter().chain(noise_w2::ROWS).chain(noise_w3::ROWS).filter(|r| r.0 == key || r.0 == "Kf" && key == "KfG").collect();
     let mut cuts: Vec<[f64; 2]> = spans(c).iter().map(|s| [s.a, s.b]).collect();
     let zones = &c.track.zones;
     for (i, zone) in zones.iter().enumerate() {

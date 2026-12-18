@@ -211,12 +211,8 @@ pub fn sidetrack_bed(ground: Ground, row: &[f64], y: f64, h: f64) -> Matrix4 {
         drop = js::max(drop, y + dy * t - ground(a, b));
     };
     let corner = |t: f64, r: f64| [x + t * dx + nx * r, z + t * dz + nz * r];
-    let corners = [
-        corner(-extend, -WIDTH / 2.),
-        corner(-extend, WIDTH / 2.),
-        corner(1. + extend, WIDTH / 2.),
-        corner(1. + extend, -WIDTH / 2.),
-    ];
+    let corners =
+        [corner(-extend, -WIDTH / 2.), corner(-extend, WIDTH / 2.), corner(1. + extend, WIDTH / 2.), corner(1. + extend, -WIDTH / 2.)];
     for i in 0..4 {
         let ([a, b], [c, d]) = (corners[i], corners[(i + 1) % 4]);
         check(a, b);
@@ -236,10 +232,22 @@ pub fn sidetrack_bed(ground: Ground, row: &[f64], y: f64, h: f64) -> Matrix4 {
     }
     let scale = 1. + 2. * extend;
     *Matrix4::new().set([
-        WIDTH * nx, 0., dx * scale, (x + u) / 2.,
-        0., 0.61 + drop, dy * scale, (y + h) / 2. + 0.035 - drop / 2.,
-        WIDTH * nz, 0., dz * scale, (z + v) / 2.,
-        0., 0., 0., 1.,
+        WIDTH * nx,
+        0.,
+        dx * scale,
+        (x + u) / 2.,
+        0.,
+        0.61 + drop,
+        dy * scale,
+        (y + h) / 2. + 0.035 - drop / 2.,
+        WIDTH * nz,
+        0.,
+        dz * scale,
+        (z + v) / 2.,
+        0.,
+        0.,
+        0.,
+        1.,
     ])
 }
 

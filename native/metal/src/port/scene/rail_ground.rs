@@ -1,6 +1,6 @@
 //! `src/scene/rail-ground.ts`.
-use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
-use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
+use super::geometry::{random, Batch, ProfilePoint, Sweep, P, P3};
+use super::konkuk::{konkuk, HALL_BASE, HALL_HALF};
 use super::oksu_bank::oksu_offset;
 use super::seoul_facades::tree;
 pub use super::turnout::Axis;
@@ -370,7 +370,16 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         let foot = bank_foot(b, &curb, None, 13.);
         b.sweep_with("cement", a, z, &face, 0xa19f96, 2.5, 2., Sweep { shift: Some(&curb), height: Some(&foot), ..Sweep::default() });
         for h in [0.55, 1.13] {
-            b.sweep_with("steel", a, z, &[P(-0.03, h), P(0.03, h), P(0.03, h + 0.055)], 0x898983, 2., 2., Sweep { shift: Some(&curb), ..Sweep::default() });
+            b.sweep_with(
+                "steel",
+                a,
+                z,
+                &[P(-0.03, h), P(0.03, h), P(0.03, h + 0.055)],
+                0x898983,
+                2.,
+                2.,
+                Sweep { shift: Some(&curb), ..Sweep::default() },
+            );
         }
         for d in super::guideway::marks(a, z, 2.5) {
             b.box_("steel", d, curb(d), 0.62, 0.076, 1.18, 0.076, 0x727571);
@@ -381,7 +390,16 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         None => outer(d),
     };
     let shoulder = [P3(1.72, -0.31, 0.55), P(2.53, -0.44), P(3.06, -0.48), P3(4.8, -1.64, 0.56), P3(5.9, -3.32, 0.52)];
-    b.sweep_with("stone", a, z, &sided(side, &shoulder), 0x988b75, 2.15, 2.5, Sweep { shift: Some(&shift), stretch: spread, ..Sweep::default() });
+    b.sweep_with(
+        "stone",
+        a,
+        z,
+        &sided(side, &shoulder),
+        0x988b75,
+        2.15,
+        2.5,
+        Sweep { shift: Some(&shift), stretch: spread, ..Sweep::default() },
+    );
     let axis = |d: f64| shift(d) + side * 5.9 * spread.map_or(1., |s| s(d));
     let ends: Vec<f64> = rail_decks(c).iter().flat_map(|p| [p.a, p.z]).filter(|d| *d > a - 23. && *d < z + 23.).collect();
     let stretch = |d: f64| {
@@ -391,9 +409,19 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         }
         (0.005 + 0.995 * f) * spread.map_or(1., |s| s(d))
     };
-    let profile = [P(0., -3.32), P(3.2, -8.2), P(6.5, -11.2), P(7.5, -11.27), P(15., -18.4), P(16., -18.47), P(23., -25.), P3(25., -36., 0.64)];
+    let profile =
+        [P(0., -3.32), P(3.2, -8.2), P(6.5, -11.2), P(7.5, -11.27), P(15., -18.4), P(16., -18.47), P(23., -25.), P3(25., -36., 0.64)];
     let foot = bank_foot(b, &axis, Some(&stretch), 36.);
-    b.sweep_with(bank_surface(b), a, z, &sided(side, &profile), 0xffffff, 23., 2.5, Sweep { shift: Some(&axis), lum: Some(&light), stretch: Some(&stretch), height: Some(&foot), ..Sweep::default() });
+    b.sweep_with(
+        bank_surface(b),
+        a,
+        z,
+        &sided(side, &profile),
+        0xffffff,
+        23.,
+        2.5,
+        Sweep { shift: Some(&axis), lum: Some(&light), stretch: Some(&stretch), height: Some(&foot), ..Sweep::default() },
+    );
     wall.is_some()
 }
 
@@ -403,7 +431,16 @@ pub fn rail_bank(b: &Batch, a: f64, z: f64, left: Axis, right: Axis) {
     let c = &*b.course;
     let mid = (a + z) * 0.5;
     let centre = |d: f64| (left(d) + right(d)) * 0.5;
-    b.sweep_with("stone", a, z, &[P(-0.5, -0.56), P(0.5, -0.56)], 0x847e71, 2., 2.5, Sweep { shift: Some(&centre), stretch: Some(&|d| right(d) - left(d) + 4.9), ..Sweep::default() });
+    b.sweep_with(
+        "stone",
+        a,
+        z,
+        &[P(-0.5, -0.56), P(0.5, -0.56)],
+        0x847e71,
+        2.,
+        2.5,
+        Sweep { shift: Some(&centre), stretch: Some(&|d| right(d) - left(d) + 4.9), ..Sweep::default() },
+    );
     let retained = c.line.code == "K9" || c.surface_level(mid) >= c.frame(mid).y - 0.8;
     // Wrap the slope into a wing wall over the last 18 m before a bridge.
     // Also close the profile gradually where it enters a portal cutting.
@@ -430,9 +467,34 @@ pub fn rail_bank(b: &Batch, a: f64, z: f64, left: Axis, right: Axis) {
             let edge = (p.x - p.dz * r + 10994.8) * 0.787 - (p.z + p.dx * r - 28443.85) * 0.617;
             js::min(taper(d), js::max(0.05, (36.6 - edge) / 12.))
         };
-        let profile = [P(0., -0.49), P(0.41, -0.57), P(0.92, -0.64), P3(5.6, -4.58, 0.96), P3(6.53, -4.63, 0.94), P3(12., -10.4, 0.84), P3(13., -10.48, 0.86), P3(20., -17., 0.82), P3(23., -30., 0.62)];
+        let profile = [
+            P(0., -0.49),
+            P(0.41, -0.57),
+            P(0.92, -0.64),
+            P3(5.6, -4.58, 0.96),
+            P3(6.53, -4.63, 0.94),
+            P3(12., -10.4, 0.84),
+            P3(13., -10.48, 0.86),
+            P3(20., -17., 0.82),
+            P3(23., -30., 0.62),
+        ];
         let foot = bank_foot(b, &axis, Some(&stretch), 30.);
-        b.sweep_with(if retained { "cement" } else { bank_surface(b) }, a, z, &sided(side, &profile), if retained { 0xa6a39b } else { 0xffffff }, if retained { 2.42 } else { 23. }, 2.5, Sweep { shift: Some(&axis), lum: if retained { None } else { Some(&light) }, stretch: Some(&stretch), height: Some(&foot), ..Sweep::default() });
+        b.sweep_with(
+            if retained { "cement" } else { bank_surface(b) },
+            a,
+            z,
+            &sided(side, &profile),
+            if retained { 0xa6a39b } else { 0xffffff },
+            if retained { 2.42 } else { 23. },
+            2.5,
+            Sweep {
+                shift: Some(&axis),
+                lum: if retained { None } else { Some(&light) },
+                stretch: Some(&stretch),
+                height: Some(&foot),
+                ..Sweep::default()
+            },
+        );
         let Some(land) = verge_land(c).filter(|_| !retained && b.kit.has("Seoul foliage")) else { continue };
         let mut i = (a / 0.78).floor();
         while i * 0.78 < z {
@@ -574,7 +636,16 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         Some(p) if ["뚝섬", "구의", "강변", "잠실나루"].contains(&p.stop.name.as_str()) => 49.,
         _ => 0.,
     };
-    b.sweep_with("cement", a, z, &[P(-0.5, -1.56), P(-0.5, -1.18), P(0.5, -1.18), P(0.5, -1.56), P(-0.5, -1.56)], 0xb7b6af, 2., 2.5, Sweep { shift: Some(&centre), stretch: Some(&slab), ..Sweep::default() });
+    b.sweep_with(
+        "cement",
+        a,
+        z,
+        &[P(-0.5, -1.56), P(-0.5, -1.18), P(0.5, -1.18), P(0.5, -1.56), P(-0.5, -1.56)],
+        0xb7b6af,
+        2.,
+        2.5,
+        Sweep { shift: Some(&centre), stretch: Some(&slab), ..Sweep::default() },
+    );
     let mid = (a + z) * 0.5;
     let deck = rail_decks(c).iter().find(|p| mid >= p.a && mid < p.z).copied();
     for d in [a, z] {
@@ -610,7 +681,15 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         let lo = js::min(-half, posts[0] - 1.7);
         let hi = js::max(half, posts[posts.len() - 1] + 1.7);
         let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
-        let ceiling = if under_hall { if university { HALL_BASE } else { -4.90 } } else { -1.53 };
+        let ceiling = if under_hall {
+            if university {
+                HALL_BASE
+            } else {
+                -4.90
+            }
+        } else {
+            -1.53
+        };
         let soffit = rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2);
         let top = soffit + 0.05;
         for at in posts {

@@ -8,10 +8,10 @@ use crate::js;
 pub fn buffer_stop(c: &Course) -> Option<f64> {
     let last = c.stations.last()?;
     let reach = match (c.line.code.as_str(), c.dir, last.stop.code.as_str()) {
-        ("K1", 1., "161") => 118.2,    // Track 1 after centring the formation, node 2394400586
-        ("K9", -1., "901") => 103.1,   // Gaehwa, way 551414364 to node 2351052961
-        ("Kd", 1., "K272") => 121.1,   // Incheon underground, way 846867974 to 5910775270
-        ("Kk", -1., "Y110") => 13.2,   // Giheung, way 1026259145 to 5892827672
+        ("K1", 1., "161") => 118.2,  // Track 1 after centring the formation, node 2394400586
+        ("K9", -1., "901") => 103.1, // Gaehwa, way 551414364 to node 2351052961
+        ("Kd", 1., "K272") => 121.1, // Incheon underground, way 846867974 to 5910775270
+        ("Kk", -1., "Y110") => 13.2, // Giheung, way 1026259145 to 5892827672
         ("KjD", 1., "임시") => 22.3, // U Line temporary platform, ways 1026054237/43 to 6385356935
         _ => return None,
     };

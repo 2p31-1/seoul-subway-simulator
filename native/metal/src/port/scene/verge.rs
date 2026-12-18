@@ -1,12 +1,12 @@
 //! `src/scene/verge.ts`.
 use super::concrete_weathering::weather_absorber;
-use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
+use super::geometry::{random, tint, Batch, ProfilePoint, Random, Sweep, P, P3};
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::seoul_facades::tree;
 use super::turnout::Axis;
 use crate::course::Course;
 use crate::js;
-use crate::seoul::noise::{DANGSAN_LENGTH, NoiseRun, Run, Section, centre, dangsan, noise_runs, sections};
+use crate::seoul::noise::{centre, dangsan, noise_runs, sections, NoiseRun, Run, Section, DANGSAN_LENGTH};
 use crate::three::*;
 use std::rc::Rc;
 
@@ -202,7 +202,13 @@ fn acoustic_panel(b: &Batch) -> &'static str {
             let offset = (y * SIZE + x) * 4;
             let (u, v) = (((x + ((y >> 2) % 2) * 2) % 4) as i32 - 1, (y % 4) as i32 - 1);
             let hole = u * u + v * v;
-            let value = if hole == 0 { 101. } else if hole == 1 { 225. } else { 244. } + (rng.next() - 0.5) * 21.;
+            let value = if hole == 0 {
+                101.
+            } else if hole == 1 {
+                225.
+            } else {
+                244.
+            } + (rng.next() - 0.5) * 21.;
             texels[offset..offset + 3].fill(js::min(255., value) as u8);
             texels[offset + 3] = 255;
         }
@@ -232,8 +238,7 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
     let (top, knee, foot, bend, pitch, post, setback) = (*top, *knee, *foot, *bend, *pitch, *post, *setback);
     let c = &*b.course;
     let dir = c.dir;
-    let origin =
-        if dir > 0. { run.first } else { run.last } - dir * if side * dir * c.layout_sign((a + z) / 2.) > 0. { 67. } else { 0. };
+    let origin = if dir > 0. { run.first } else { run.last } - dir * if side * dir * c.layout_sign((a + z) / 2.) > 0. { 67. } else { 0. };
     let x = |d: f64| side * (js::max(side * axis(d), outer_rail(c, d, side)) + setback);
     let base = if outer_rail(c, (a + z) / 2., side) > 6. { -12. } else { -1.58 };
     b.sweep_with(
@@ -296,7 +301,15 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
             for [y, h, u, v] in ribs {
                 let low = x(d) + side * (u - 0.036);
                 let high = x(d) + side * (v - 0.036);
-                b.quad("steel", b.coord(d, low, *y), b.coord(d + 0.028, low, *y), b.coord(d + 0.028, high, *h), b.coord(d, high, *h), post, 1.);
+                b.quad(
+                    "steel",
+                    b.coord(d, low, *y),
+                    b.coord(d + 0.028, low, *y),
+                    b.coord(d + 0.028, high, *h),
+                    b.coord(d, high, *h),
+                    post,
+                    1.,
+                );
             }
         });
     }
