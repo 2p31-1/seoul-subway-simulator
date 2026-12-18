@@ -105,7 +105,7 @@ export function material(m){
 }
 export function texture(t){
   const d=t.source.data
-  return {image:d?.getContext?'canvas':d?.path??(d?.data?d.data:null),size:[d?.width??0,d?.height??0],srgb:t.colorSpace===T.SRGBColorSpace,
+  return {image:d?.getContext?'canvas':d?.path??(d?.data?d.data:null),srgb:t.colorSpace===T.SRGBColorSpace,
     wrap:[t.wrapS,t.wrapT],mag:t.magFilter,min:t.minFilter,anisotropy:t.anisotropy,flipY:t.flipY,mipmaps:t.generateMipmaps,
     matrix:(t.updateMatrix(),t.matrix)}
 }

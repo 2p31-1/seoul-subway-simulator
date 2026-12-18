@@ -319,6 +319,9 @@ impl Surfaces {
         entry.revision = self.next();
         key
     }
+    /// Call it only while holding `items` for writing. Otherwise `changed`
+    /// could hand out the number before the entry carries it, and that
+    /// change would never be seen.
     fn next(&self) -> u64 {
         self.revision.fetch_add(1, Ordering::Relaxed) + 1
     }
@@ -338,10 +341,9 @@ impl Surfaces {
             return m;
         }
         let plain = self.material(key).plain_copy();
-        let revision = self.next();
         let mut items = self.items.write().unwrap();
         let entry = items.get_mut(&key).unwrap();
-        entry.revision = revision;
+        entry.revision = self.next();
         entry.vertex.get_or_insert_with(|| Arc::new(Material { vertex_colors: true, ..plain })).clone()
     }
     /// Change a material in place, or its copy with vertex colours.
@@ -349,21 +351,20 @@ impl Surfaces {
         if vertex {
             self.vertex_material(key);
         }
-        let revision = self.next();
         let mut items = self.items.write().unwrap();
         let entry = items.get_mut(&key).unwrap_or_else(|| panic!("Unknown material {key:?}"));
-        entry.revision = revision;
+        entry.revision = self.next();
         let slot = if vertex { &mut entry.vertex } else { &mut entry.material };
         change(Arc::make_mut(slot.as_mut().unwrap()));
     }
     /// Keys changed after a revision, and the present one. The renderer
     /// asks once a frame.
     pub fn changed(&self, since: u64) -> (Vec<Mat>, u64) {
-        let now = self.revision.load(Ordering::Relaxed);
-        if now == since {
-            return (vec![], now);
+        if self.revision.load(Ordering::Relaxed) == since {
+            return (vec![], since);
         }
         let items = self.items.read().unwrap();
+        let now = self.revision.load(Ordering::Relaxed);
         (items.iter().filter(|e| e.1.revision > since).map(|e| *e.0).collect(), now)
     }
     // The same 100 m mark can occur in two different 60 m track batches.
