@@ -1,6 +1,5 @@
 //! src/seoul/environment.ts, with the preferences of src/ui.ts it reads.
 use crate::scene::materials::LightMode;
-use std::cell::RefCell;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Weather {
@@ -80,15 +79,6 @@ impl Default for Preferences {
             lefty: false,
         }
     }
-}
-
-thread_local!(static PREFS: RefCell<Preferences> = RefCell::default());
-/// The module variable `prefs`, read on the scene's thread.
-pub fn prefs() -> Preferences {
-    PREFS.with_borrow(Clone::clone)
-}
-pub fn edit_prefs<R>(change: impl FnOnce(&mut Preferences) -> R) -> R {
-    PREFS.with_borrow_mut(change)
 }
 
 const KST: f64 = 9. * 3600000.;

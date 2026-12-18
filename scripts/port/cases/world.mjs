@@ -1,0 +1,195 @@
+// world.ts, weather.ts, flight.ts, glide.ts, exterior.ts, adaptive.ts: 실제 노선 위에서 시점과 조명을 기록한다.
+// 건물·역·차량을 싣지 않으므로 지면과 지붕은 land()의 간단한 식이다. Rust 시험도 같은 식을 쓴다.
+import * as T from 'three'
+import {RailWorld} from '../../../src/scene/world.ts'
+import {WeatherEffects,weatherOpening} from '../../../src/scene/weather.ts'
+import {Flight} from '../../../src/scene/flight.ts'
+import {exterior} from '../../../src/scene/exterior.ts'
+import {ResolutionPolicy} from '../../../src/scene/adaptive.ts'
+import {random} from '../../../src/scene/geometry.ts'
+import {spans} from '../../../src/scene/bridges.ts'
+import {yeongjongSpan} from '../../../src/scene/yeongjong.ts'
+import {Course} from '../../../src/course.ts'
+import {departure} from '../../../src/seoul/network.ts'
+import {cabPosition} from '../../../src/train/cab.ts'
+import {environmentalStart} from '../../../src/seoul/environment.ts'
+import {defaults,prefs} from '../../../src/ui.ts'
+
+const ground=(x,z)=>Math.abs(x%3000)>2900?Infinity:Math.abs(z%3000)>2900?NaN:x*.013%7+z*.017%5+6
+const roof=(x,z)=>Math.abs(x%90)<20&&Math.abs(z%70)<25?38:-Infinity
+const numbers=list=>list.flatMap(v=>typeof v==='number'?[v]:typeof v==='boolean'?[Number(v)]:v.toArray().filter(n=>typeof n==='number'))
+export const routes=[['K1','용산',1],['K1','용산',-1],['K2','강남',1],['K3','옥수',1],['K5','여의도',1],['K7','자양',1],['K7','자양',-1],
+  ['K9','개화',1],['Ke','청라국제도시',1],['Ke','청라국제도시',-1],['Kc','이촌',1],['Kf','가평',1],['K6','이태원',-1]]
+const modes=['passenger','cab','window','exterior','front','drone','free','glide']
+const incidents=[undefined,undefined,undefined,{cause:'overspeed',side:1,speed:96,limit:60,elapsed:1.1,duration:3.6,car:0},
+  {cause:'collision',side:-1,speed:41,limit:60,elapsed:.7,duration:3.6,car:1},{cause:'buffer',side:1,speed:33,limit:60,elapsed:0,duration:3.6,car:0}]
+
+function stage(database,code,station,dir){
+  const all=database[code].stops
+  const {plan,tracks}=departure(database,code,dir===1?0:all.length-1,dir)
+  const course=new Course(plan.line,dir,tracks),f=course.line.train
+  const scene=new T.Scene(),shadow=()=>new T.DirectionalLight(0xfff2d8,1.39)
+  const w=Object.create(RailWorld.prototype)
+  scene.fog=new T.FogExp2(0x070c12,.012)
+  Object.assign(w,{course,scene,camera:new T.PerspectiveCamera(65,16/9,.035,13000),
+    gaze:new T.Vector2(),gazeTarget:new T.Vector2(),car:0,sitting:false,aimSide:1,rot:{x:0,y:0},desk:false,fov:0,eyeDistance:0,
+    point:new T.Vector3(),focus:new T.Vector3(),sunTarget:new T.Vector3(),offset:0,seat:0,portals:[],mode:'cab',
+    city:{ground},flight:new Flight(course,ground,roof),fog:scene.fog,
+    ambient:new T.HemisphereLight(0xe1edff,0x887568,1.1),direct:shadow(),lamp:new T.SpotLight(0xfff4dd,240,147,.38,.64,1.23),
+    fill:new T.SpotLight(0xe5ebff,78,46,.76,.86,1.48),dots:[0,1,2,3].map(()=>new T.PointLight(0xffedce,10,12,1.75)),
+    bounce:new T.PointLight(0xd4edff,6,9,1.96),
+    env:{texture:'hall'},daylightEnv:{texture:'day'},localEnv:{texture:'probe'},reflectionAt:-1,
+    kit:{sky:'day',darkSky:'dark',has:()=>false},
+    film:{colorSpace:'HDR',blendProbe(a,b,t,yaw){this.blend=[t,yaw];return 'probe'}},
+    captureEnvironment(i){this.reflectionAt=i},
+    train:{length:f.length,width:f.width,height:f.height,floor:f.floor,doors:f.doors,
+      cars:Array.from({length:f.count},()=>new T.Group()),
+      cab:cabPosition(f),passenger:new T.Vector3(-.038,f.floor+1.48,f.doors.at(-1)+.055),
+      update(){},setInteriorCar(){},setLamps(){}}})
+  Object.assign(w.direct.shadow.camera,{top:16,bottom:-16,left:-16,right:16,near:1,far:64})
+  w.direct.shadow.bias=-.00027;w.direct.shadow.radius=4.2
+  w.contacts=w.train.cars.map(()=>new T.Object3D())
+  w.weather=new WeatherEffects(scene)
+  for(const [i,[at,under]] of course.track.zones.entries()){
+    if(i&&course.track.zones[i-1][1]!==under)w.portals.push({at,out:under?-1:1})
+  }
+  return w
+}
+
+/** 시점 8개, 조작, 사고, 낮밤과 날씨를 노선마다 난수로 섞는다. */
+export function world(database,each=160){
+  const rows=[]
+  for(const [code,station,dir] of routes){
+    const w=stage(database,code,station,dir),c=w.course,r=random(code.charCodeAt(1)*97+dir)
+    const middle=c.stations.find(s=>s.stop.name===station).d
+    Object.assign(prefs,defaults,{quality:'high',mouseLook:true})
+    for(let n=0;n<each;n++){
+      const spread=n%3===0?c.length:n%3===1?1200:200
+      const position=Math.min(c.length,Math.max(0,middle+(r()-.5)*spread))
+      const before=c.before(position),stopped=r()<.3
+      const incident=incidents[Math.floor(r()*incidents.length)]
+      const current=before,target=c.stations[before.index+1]
+      const sim={course:c,position,speed:stopped?0:r()*28,accel:(r()-.5)*2,elapsed:r()*400,stopped,doors:stopped?r():0,current,target,
+        progress:(position-current.d)/(target.d-current.d||1),headlight:r()<.7,foglight:r()<.3,
+        derailment:incident&&{...incident,position:position-3}}
+      w.sim=sim
+      const day=['day','dusk','night'][n%3],weather=['clear','cloudy','rain','snow','fog'][Math.floor(r()*5)]
+      const aspect=[16/9,4/3,.46,1][n%4],shake=r()<.5,mode=modes[n%8]
+      Object.assign(prefs,{weather,shake})
+      w.day=day;w.camera.aspect=aspect;w.camera.updateProjectionMatrix()
+      w.switchTo(mode)
+      const look=[(r()-.5)*400,(r()-.5)*300],zoom=(r()-.5)*900,walk=[(r()-.5)*9,(r()-.5)],mouse=[(r()-.5)*2,(r()-.5)*2],dt=r()*.1
+      const head=[(r()-.5)*.2,(r()-.5)*.1],car=Math.floor(r()*c.line.train.count),sitting=r()<.5,choose=mode==='passenger'&&r()<.7
+      const move=r()*.1-.05
+      if(choose)w.passengerChoice(car,sitting);else w.car=0
+      w.zoom(zoom);w.look(...look);w.walk(...walk);w.turnHead(...head);w.moveCab(move)
+      w.followMouse(...mouse);w.trackMouse(dt)
+      if(w.flying)w.flight.update(w.mode,position)
+      w.locate();w.film.blend=undefined;w.lights()
+      const u=name=>w.scene.getObjectByName(name),field=u('Precipitation'),glass=u('Window rain'),sky=u('Weather sky')
+      const value=(o,...keys)=>keys.map(k=>o.material.uniforms[k].value)
+      const lamp=l=>[l.color,l.intensity,l.position,...l.target?[l.target.position]:[],l.distance??0,l.angle??0]
+      rows.push({code,dir,position,speed:sim.speed,accel:sim.accel,elapsed:sim.elapsed,stopped,doors:sim.doors,
+        current:current.index,target:target.index,progress:sim.progress,headlight:sim.headlight,foglight:sim.foglight,
+        incident:incident??null,day,weather,aspect,shake,mode,look,zoom,walk,mouse,dt,head,choose,car,sitting,move,
+        out:{
+          eye:numbers([w.camera.position,w.camera.quaternion,w.camera.fov,w.camera.near,w.eyeDistance,w.audibility]),
+          coaches:w.train.cars.map(o=>numbers([o.position,o.quaternion])),
+          contacts:w.contacts.map(o=>numbers([o.position,o.quaternion])),
+          ambient:w.ambient.intensity,
+          sun:numbers([...lamp(w.direct).slice(0,4),w.direct.shadow.camera.top,w.direct.shadow.camera.far,w.direct.shadow.bias,w.direct.shadow.radius]),
+          lamp:numbers(lamp(w.lamp)),fill:numbers(lamp(w.fill)),dots:w.dots.map(l=>numbers(lamp(l).slice(0,3))),bounce:numbers(lamp(w.bounce).slice(0,3)),
+          fog:numbers([w.fog.color,w.fog.density]),
+          backdrop:typeof w.scene.background==='string'?w.scene.background:'none',backdropIntensity:w.scene.backgroundIntensity,
+          reflection:w.scene.environment,blend:w.film.blend??null,probe:w.reflectionAt,
+          reflectionIntensity:w.scene.environmentIntensity,reflectionYaw:w.scene.environmentRotation.y,
+          exposure:w.film.exposure,daylight:w.film.daylight,
+          clouds:sky.visible?numbers(value(sky,'horizon','cover','textureStrength')):null,
+          field:field.visible?numbers(value(field,'dropColor','snow','amount','speed','roofY','track','opening','platform','halfCoach','carCount','deck','carriageway','deckPlane')):null,
+          particles:field.visible?field.geometry.instanceCount:0,
+          shelters:field.visible?w.weather.coaches.map(v=>v.toArray()):null,
+          ground:w.weather.groundCover.value.toArray(),
+          beads:glass.visible?numbers([glass.position,glass.quaternion,...value(glass,'dimensions','amount')]):null
+        }})
+      w.reflectionAt=-1
+    }
+  }
+  return rows
+}
+
+/** 비행 시점의 연속 조작. 지면이 없는 곳과 지붕 위를 지난다. */
+export function flights(database){
+  const rows=[]
+  for(const [code,station,dir] of routes.slice(0,9)){
+    const c=stage(database,code,station,dir).course,r=random(code.charCodeAt(1)*31+dir)
+    const start=c.stations.find(s=>s.stop.name===station).d
+    for(const mode of ['drone','free','glide']){
+      const f=new Flight(c,ground,roof),camera=new T.PerspectiveCamera(),steps=[]
+      f.reset(mode,start)
+      for(let i=0;i<120;i++){
+        const held=['forward','back','left','right','up','down','fast'].filter(()=>r()<.25)
+        const dt=r()*.2,look=i%5?[0,0]:[(r()-.5)*120,(r()-.5)*90],zoom=i%9?0:(r()-.5)*400
+        f.look(mode,...look);f.zoom(zoom);f.move(mode,dt,k=>held.includes(k));f.update(mode,start+i)
+        f.place(camera,mode)
+        steps.push({held,dt,look,zoom,out:numbers([camera.position,camera.quaternion,f.distance,f.sky,f.glide.speed,f.glide.height,f.glide.boost,f.glide.boosting])})
+      }
+      rows.push({code,dir,start,mode,steps})
+    }
+  }
+  return rows
+}
+
+export function exteriors(database){
+  const rows=[]
+  for(const [code,station,dir] of routes){
+    const c=stage(database,code,station,dir).course,r=random(dir+41)
+    for(let i=0;i<400;i++){
+      const input=[r()*c.length,r()*2-1,(r()-.5)*3,(r()-.5)*2,r()*.8],{d,x,height}=exterior(c,...input)
+      rows.push({code,dir,input,out:[d,x,height]})
+    }
+  }
+  return rows
+}
+
+/** 터널 앞뒤의 강수 범위와 청담대교·영종대교의 지붕. 다리 양 끝 100 m 밖까지 잰다. */
+export function covers(database){
+  const rows=[]
+  for(const [code,station,dir] of routes){
+    const w=stage(database,code,station,dir),c=w.course,at=[]
+    for(const [d] of c.track.zones)for(let x=-44;x<=44;x++)at.push(d+x)
+    const openings=at.map(d=>[d,...weatherOpening(c,d)])
+    const span=code==='Ke'?yeongjongSpan(c):code==='K7'?spans(c)[0]:undefined
+    const decks=[]
+    if(span){
+      w.mode='free';w.flight.position.set(0,0,0);w.sim={course:c,speed:0,elapsed:0,doors:0}
+      for(let d=span.a-110;d<span.b+110;d+=3.7){
+        w.weather.update({camera:w.camera,train:w.train,sim:w.sim,mode:'free',weather:'rain',day:'day',ambient:w.ambient,direct:w.direct,
+          fog:w.fog,outside:1,station:0,eyeDistance:d})
+        const u=w.weather.field.material.uniforms
+        decks.push([d,...numbers([u.deck.value,u.carriageway.value,u.deckPlane.value])])
+      }
+    }
+    rows.push({code,dir,openings,decks})
+  }
+  return rows
+}
+
+export function resolution(){
+  const r=random(5),p=new ResolutionPolicy(),rows=[]
+  let now=0
+  for(let i=0;i<60000;i++){
+    const base=[16.7,24,34,45,9][Math.floor(i/700)%5]
+    now+=r()<.001?400:base*(.8+.4*r())
+    const changed=p.sample(now)
+    if(changed||i%97===0)rows.push([i,now,Number(changed),p.scale])
+  }
+  return rows
+}
+
+export function starts(){
+  const rows=[]
+  for(const time of ['','00:00','07:45','23:59','24:00'])for(const light of ['real','day','dusk','night'])
+    for(const elapsed of [0,12.75,3600])for(const now of [1774000000123,1797609600000,1797606000000.5])for(const service of [null,27930])
+      rows.push({time,light,elapsed,now,service,out:environmentalStart({time,light},elapsed,now,service??undefined)})
+  return rows
+}
