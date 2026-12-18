@@ -11,7 +11,7 @@ use crate::train::fleet::{TrainSpec};
 use crate::train::geometry::*;
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::lcd::gangway_led as has_gangway_led;
-use crate::train::saloon_profile::{door_monitor, light_rail_profile, saloon_profile};
+use crate::train::saloon_profile::{Trim, door_monitor, light_rail_profile, saloon_profile};
 use crate::train::light_rail_interior::{light_rail_door, light_rail_ends};
 use crate::train::gtx_interior::{gtx_display, gtx_vestibule};
 
@@ -737,7 +737,7 @@ m.sticker(MONITOR, SCREEN.car_label, &flat_at(z), 0., b + 2.116, s * 0.306, 0.10
 }
 }
 let cabin = saloon_profile(f);
-if cabin.is_some() && m.detailed && !door_monitor(f) && !(f.code == "K1" && cabin.unwrap().trim == "legacy") && f.code != "Kc" {
+if cabin.is_some() && m.detailed && !door_monitor(f) && !(f.code == "K1" && cabin.unwrap().trim == Trim::Legacy) && f.code != "Kc" {
 // Physical arrows flank both monitors and follow the door on the
 // viewer's side of the coach, including the reversed trailing cab.
 for z in [-4.6, 4.6] {
@@ -745,8 +745,8 @@ for face in SIDES {
 for q in SIDES {
 let at = flat_at(z + face * 0.065);
 let y = g.ceiling - 0.227;
-let edge = if cabin.unwrap().trim == "rotem" || cabin.unwrap().trim == "incheon" { 0.436 } else { 0.506 };
-m.fill(if reverse { REAR_LAMP } else { DOOR_LAMP }, if cabin.unwrap().trim == "incheon" { rgb(0xf02823) } else { rgb(0xff792a) }, &at, &[[q * edge, y - 0.056], [q * (edge + 0.04), y], [q * edge, y + 0.056]]);
+let edge = if cabin.unwrap().trim == Trim::Rotem || cabin.unwrap().trim == Trim::Incheon { 0.436 } else { 0.506 };
+m.fill(if reverse { REAR_LAMP } else { DOOR_LAMP }, if cabin.unwrap().trim == Trim::Incheon { rgb(0xf02823) } else { rgb(0xff792a) }, &at, &[[q * edge, y - 0.056], [q * (edge + 0.04), y], [q * edge, y + 0.056]]);
 }
 }
 }
