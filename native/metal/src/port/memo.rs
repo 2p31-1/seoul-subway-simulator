@@ -1,35 +1,29 @@
-//! Values kept for as long as their owner lives: the `WeakMap<Course, …>`
-//! and `WeakMap<Surfaces, …>` caches of the web code.
+//! Values worked out once for a course or another owner and shared by the
+//! threads that build chunks.
 use std::any::{Any, TypeId};
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::{Arc, RwLock};
 
-/// One slot per type. Give every cache its own type:
-/// `struct Crossings(Vec<Crossing>);` then
-/// `course.memo.get(|| Crossings(find(course)))`.
-/// A cache that changes holds a `RefCell` or `Cell` inside its type.
+/// One slot per type: `struct Crossings(Vec<Crossing>);` then
+/// `course.memo.get(|| Crossings(find(course)))`. Take the `Arc` once
+/// before a loop instead of asking inside it.
 #[derive(Default)]
-pub struct Memo(RefCell<HashMap<TypeId, Rc<dyn Any>>>);
+pub struct Memo(RwLock<Vec<(TypeId, Arc<dyn Any + Send + Sync>)>>);
 impl Memo {
-    /// The value, made on first use. `make` may use the memo itself.
-    pub fn get<T: 'static>(&self, make: impl FnOnce() -> T) -> Rc<T> {
-        if let Some(value) = self.peek() {
+    /// `make` may use the memo itself. Two threads may both compute a new
+    /// value; they get the same one back.
+    pub fn get<T: Send + Sync + 'static>(&self, make: impl FnOnce() -> T) -> Arc<T> {
+        let find = |list: &[(TypeId, Arc<dyn Any + Send + Sync>)]| {
+            list.iter().find(|e| e.0 == TypeId::of::<T>()).map(|e| e.1.clone().downcast::<T>().unwrap())
+        };
+        if let Some(value) = find(&self.0.read().unwrap()) {
             return value;
         }
-        let value = Rc::new(make());
-        self.0.borrow_mut().insert(TypeId::of::<T>(), value.clone());
+        let value = Arc::new(make());
+        let mut list = self.0.write().unwrap();
+        if let Some(value) = find(&list) {
+            return value;
+        }
+        list.push((TypeId::of::<T>(), value.clone()));
         value
-    }
-    pub fn peek<T: 'static>(&self) -> Option<Rc<T>> {
-        self.0.borrow().get(&TypeId::of::<T>()).cloned().map(|v| v.downcast().unwrap())
-    }
-    pub fn set<T: 'static>(&self, value: T) -> Rc<T> {
-        let value = Rc::new(value);
-        self.0.borrow_mut().insert(TypeId::of::<T>(), value.clone());
-        value
-    }
-    pub fn delete<T: 'static>(&self) {
-        self.0.borrow_mut().remove(&TypeId::of::<T>());
     }
 }

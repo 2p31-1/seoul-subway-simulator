@@ -1,11 +1,11 @@
 //! src/scene/geometry.ts
 use crate::course::{Course, Frame};
-use crate::js::{self, Map, Num};
-use crate::memo::Memo;
-use crate::scene::materials::Surfaces;
-use crate::three::*;
+use crate::geom::*;
+use crate::js;
+use crate::material::{KeyMap, Mat, Surfaces};
+use crate::model::{Draw, Instance, Model, Range};
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::sync::{Arc, LazyLock};
 
 pub use crate::js::PI;
 pub const HALF: f64 = PI / 2.;
@@ -26,20 +26,20 @@ pub const WHITE: Color = rgb(1., 1., 1.);
 
 /// The shared unit shapes of geometry.ts.
 pub struct Units {
-    pub unit_box: BufferGeometry,
-    pub tube: BufferGeometry,
-    pub pillar: BufferGeometry,
-    pub plane: BufferGeometry,
+    pub unit_box: Arc<Geometry>,
+    pub tube: Arc<Geometry>,
+    pub pillar: Arc<Geometry>,
+    pub plane: Arc<Geometry>,
 }
-thread_local!(static UNITS: Rc<Units> = Rc::new(Units {
-    unit_box: BoxGeometry(&[]),
-    tube: CylinderGeometry(&[0.5, 0.5, 1., 10., 1.]),
-    pillar: CylinderGeometry(&[0.5, 0.5, 1., 28., 1.]),
-    plane: PlaneGeometry(&[]),
-}));
-pub fn units() -> Rc<Units> {
-    UNITS.with(Rc::clone)
-}
+pub static UNITS: LazyLock<Units> = LazyLock::new(|| {
+    let share = |g: Geometry| Arc::new(g.bound());
+    Units {
+        unit_box: share(BoxGeometry(&[])),
+        tube: share(CylinderGeometry(&[0.5, 0.5, 1., 10., 1.])),
+        pillar: share(CylinderGeometry(&[0.5, 0.5, 1., 28., 1.])),
+        plane: share(PlaneGeometry(&[])),
+    }
+});
 
 /// `random(seed)`. Call `next()` where the web calls the closure.
 #[derive(Clone, Debug)]
@@ -62,17 +62,11 @@ pub fn coord(p: &Frame, x: f64, y: f64) -> Vector3 {
     v3(p.x - p.dz * x, p.y + y, p.z + p.dx * x)
 }
 
-#[derive(Default)]
-struct Buffer {
-    p: Vec<f64>,
-    uv: Vec<f64>,
-    c: Vec<f64>,
-    i: Vec<usize>,
-}
+/// Instances of one shape in one material.
 struct Collection {
-    shape: BufferGeometry,
-    material: Material,
-    instances: Vec<(Matrix4, Color)>,
+    shape: Arc<Geometry>,
+    material: Mat,
+    instances: Vec<Instance>,
 }
 
 /// The rarely used arguments of `sweep`, in their original order. They may
@@ -90,86 +84,71 @@ pub struct Sweep<'a> {
     /// Height at (d, x, y), in place of the profile's.
     pub height: Option<&'a dyn Fn(f64, f64, f64) -> f64>,
 }
-/// The arguments of one `box` call, for a batch that listens to them.
-#[derive(Clone, Debug)]
-pub struct BoxCall<'a> {
-    pub key: &'a str,
+/// Collects the parts of one chunk and turns them into a `Model`. Every
+/// method takes `&self`, so closures can share a batch. One thread fills
+/// it; build chunks in parallel with a batch each.
+pub struct Batch {
+    pub course: Arc<Course>,
+    pub kit: Arc<Surfaces>,
+    pub name: &'static str,
+    frame: Cell<(f64, Frame)>,
+    /// Index into `collections` by shape and material.
+    index: RefCell<KeyMap<(usize, Mat), usize>>,
+    collections: RefCell<Vec<Collection>>,
+    meshes: RefCell<Vec<(Mat, Geometry)>>,
+    signs: RefCell<Vec<Mat>>,
+    /// Draws added whole, kept behind the collected ones.
+    model: RefCell<Model>,
+    /// Upright boxes placed by `box_`, when a station asks for them.
+    pub boxes: RefCell<Option<Vec<BoxCall>>>,
+}
+/// The arguments of one `box` call.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoxCall {
+    pub key: Mat,
     pub d: f64,
     pub x: f64,
     pub y: f64,
     pub w: f64,
     pub h: f64,
     pub l: f64,
-    pub color: Color,
     pub ry: f64,
     pub rx: f64,
     pub rz: f64,
 }
-pub type OnBox = Rc<dyn Fn(&Batch, &BoxCall)>;
-
-/// A shared handle; every method takes `&self`.
-#[derive(Clone)]
-pub struct Batch(Rc<Inner>);
-pub struct Inner {
-    pub course: Rc<Course>,
-    pub kit: Surfaces,
-    pub group: Object3D,
-    /// For `WeakMap<Batch, …>`.
-    pub memo: Memo,
-    /// Runs in place of `box` in a subclass that overrides it, which then
-    /// calls `base_box` for `super.box`.
-    pub on_box: RefCell<Option<OnBox>>,
-    frames: RefCell<std::collections::HashMap<Num, Frame>>,
-    collections: RefCell<Map<(u32, String), Collection>>,
-    meshes: RefCell<Map<String, Buffer>>,
-    own_geometry: RefCell<Vec<BufferGeometry>>,
-    instances: RefCell<Vec<Object3D>>,
-    translation: Cell<f64>,
-    signs: RefCell<js::Set<String>>,
-}
-impl std::ops::Deref for Batch {
-    type Target = Inner;
-    fn deref(&self) -> &Inner {
-        &self.0
-    }
-}
-impl PartialEq for Batch {
-    fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
-    }
-}
 
 #[allow(clippy::too_many_arguments)]
 impl Batch {
-    pub fn new(course: &Rc<Course>, kit: &Surfaces, name: &str) -> Self {
-        let group = Group();
-        group.set_name(name);
-        Self(Rc::new(Inner {
+    pub fn new(course: &Arc<Course>, kit: &Arc<Surfaces>, name: &'static str) -> Self {
+        Self {
             course: course.clone(),
             kit: kit.clone(),
-            group,
-            memo: Memo::default(),
-            on_box: RefCell::default(),
-            frames: RefCell::default(),
+            name,
+            frame: Cell::new((f64::NAN, Frame::default())),
+            index: RefCell::default(),
             collections: RefCell::default(),
             meshes: RefCell::default(),
-            own_geometry: RefCell::default(),
-            instances: RefCell::default(),
-            translation: Cell::new(0.),
             signs: RefCell::default(),
-        }))
+            model: RefCell::default(),
+            boxes: RefCell::default(),
+        }
     }
-    pub fn own_sign(&self, key: &str) {
-        if self.signs.borrow_mut().add(key.into()) {
+    pub fn own_sign(&self, key: Mat) {
+        let mut signs = self.signs.borrow_mut();
+        if !signs.contains(&key) {
+            signs.push(key);
             self.kit.own_sign(key);
         }
     }
     pub fn frame(&self, d: f64) -> Frame {
-        if let Some(p) = self.frames.borrow().get(&Num(d)) {
-            return *p;
+        // Parts of one thing share their distance, so the last frame serves
+        // most calls.
+        let (at, last) = self.frame.get();
+        if at == d {
+            return last;
         }
         let p = self.course.frame(d);
-        self.frames.borrow_mut().insert(Num(d), p);
+        self.frame.set((d, p));
         p
     }
     pub fn coord(&self, d: f64, x: f64, y: f64) -> Vector3 {
@@ -177,14 +156,14 @@ impl Batch {
     }
     /// d = distance along track, x = right, y = railhead height.
     pub fn place<'a>(
-        &self, shape: &BufferGeometry, material: &str, d: f64, x: f64, y: f64, w: f64, h: f64, length: f64,
+        &self, shape: &Arc<Geometry>, material: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, length: f64,
         color: impl Into<Shade<'a>>,
     ) {
         self.place_r(shape, material, d, x, y, w, h, length, color, 0., 0., 0.);
     }
     /// `place` with the angles `ry, rx, rz`.
     pub fn place_r<'a>(
-        &self, shape: &BufferGeometry, material: &str, d: f64, x: f64, y: f64, w: f64, h: f64, length: f64,
+        &self, shape: &Arc<Geometry>, material: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, length: f64,
         color: impl Into<Shade<'a>>, ry: f64, rx: f64, rz: f64,
     ) {
         let p = self.frame(d);
@@ -194,61 +173,51 @@ impl Batch {
         let m = *Matrix4::new().compose(v3(p.x - p.dz * x, p.y + y, p.z + p.dx * x), q, v3(w, h, length));
         self.add(shape, material, &m, color);
     }
-    pub fn add<'a>(&self, shape: &BufferGeometry, key: &str, matrix: &Matrix4, color: impl Into<Shade<'a>>) {
+    pub fn add<'a>(&self, shape: &Arc<Geometry>, key: Mat, matrix: &Matrix4, color: impl Into<Shade<'a>>) {
         // Narrow tunnel columns and fence posts share the original finish.
         // Split the pier batch before looking up the instanced mesh.
         let e = &matrix.elements;
-        let pier = key == "column" && self.course.line.code.starts_with('K') && js::hypot(&e[..3]) >= 0.8;
-        let key = if pier { "seoul-pier" } else { key };
-        let color = Color::of(color);
-        self.collections
-            .borrow_mut()
-            .entry((shape.id, key.into()), || Collection {
-                shape: shape.clone(),
-                material: self.kit.material(key),
-                instances: vec![],
-            })
-            .instances
-            .push((*matrix, color));
+        let pier = key == Mat::COLUMN && self.course.line.code.starts_with('K') && js::hypot(&e[..3]) >= 0.8;
+        let key = if pier { Mat::SEOUL_PIER } else { key };
+        let instance = Instance::new(matrix, Color::of(color).to_array());
+        let mut list = self.collections.borrow_mut();
+        let at = *self.index.borrow_mut().entry((Arc::as_ptr(shape) as usize, key)).or_insert_with(|| {
+            list.push(Collection { shape: shape.clone(), material: key, instances: vec![] });
+            list.len() - 1
+        });
+        list[at].instances.push(instance);
     }
     /// `box(key, d, x, y, w, h, l, c)`. Pass `WHITE` for the default colour.
-    pub fn box_<'a>(&self, key: &str, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>) {
+    pub fn box_<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>) {
         self.box_r(key, d, x, y, w, h, l, c, 0., 0., 0.);
     }
     /// `box` with the angles `ry, rx, rz`.
     pub fn box_r<'a>(
-        &self, key: &str, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, ry: f64, rx: f64, rz: f64,
+        &self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, ry: f64, rx: f64, rz: f64,
     ) {
-        let call = BoxCall { key, d, x, y, w, h, l, color: Color::of(c), ry, rx, rz };
-        let hook = self.on_box.borrow().clone();
-        match hook {
-            Some(hook) => hook(self, &call),
-            None => self.base_box(&call),
+        self.place_r(&UNITS.unit_box, key, d, x, y, w, h, l, c, ry, rx, rz);
+        if let Some(list) = &mut *self.boxes.borrow_mut() {
+            list.push(BoxCall { key, d, x, y, w, h, l, ry, rx, rz });
         }
-    }
-    /// The unchanged `box`, for `on_box`.
-    pub fn base_box(&self, c: &BoxCall) {
-        self.place_r(&units().unit_box, c.key, c.d, c.x, c.y, c.w, c.h, c.l, c.color, c.ry, c.rx, c.rz);
     }
     /// World coordinates, turned by `yaw` about the vertical.
     pub fn block<'a>(
-        &self, key: &str, x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, yaw: f64,
+        &self, key: Mat, x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, yaw: f64,
     ) {
         // The shared helper object of the web keeps the order of `place`.
         let q = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, 0., Order::YXZ));
-        self.add(&units().unit_box, key, Matrix4::new().compose(v3(x, y, z), q, v3(w, h, l)), c);
+        self.add(&UNITS.unit_box, key, Matrix4::new().compose(v3(x, y, z), q, v3(w, h, l)), c);
     }
-    pub fn pole<'a>(&self, key: &str, d: f64, x: f64, y: f64, r: f64, h: f64, c: impl Into<Shade<'a>>) {
-        let u = units();
-        self.place(if r > 0.16 { &u.pillar } else { &u.tube }, key, d, x, y, r * 2., h, r * 2., c);
+    pub fn pole<'a>(&self, key: Mat, d: f64, x: f64, y: f64, r: f64, h: f64, c: impl Into<Shade<'a>>) {
+        self.place(if r > 0.16 { &UNITS.pillar } else { &UNITS.tube }, key, d, x, y, r * 2., h, r * 2., c);
     }
     pub fn face<'a>(
-        &self, key: &str, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>, rx: f64,
+        &self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>, rx: f64,
     ) {
-        self.place_r(&units().plane, key, d, x, y, w, h, 1., c, yaw, rx, 0.);
+        self.place_r(&UNITS.plane, key, d, x, y, w, h, 1., c, yaw, rx, 0.);
     }
     /// Round when `width` is 0, else a flat bar.
-    pub fn rod<'a>(&self, key: &str, a: Vector3, b: Vector3, r: f64, color: impl Into<Shade<'a>>, width: f64) {
+    pub fn rod<'a>(&self, key: Mat, a: Vector3, b: Vector3, r: f64, color: impl Into<Shade<'a>>, width: f64) {
         let mut axis = *b.clone().sub(a);
         let len = axis.length();
         if len < 0.00001 {
@@ -258,40 +227,46 @@ impl Batch {
         let middle = *a.clone().add(b).multiply_scalar(0.5);
         let flat = js::truthy(width);
         let m = *Matrix4::new().compose(middle, q, v3(if flat { width } else { 2. * r }, len, 2. * r));
-        let u = units();
-        self.add(if flat { &u.unit_box } else { &u.tube }, key, &m, color);
+        self.add(if flat { &UNITS.unit_box } else { &UNITS.tube }, key, &m, color);
     }
-    pub fn pipe<'a>(&self, key: &str, start: f64, end: f64, x: f64, y: f64, r: f64, color: impl Into<Shade<'a>>) {
+    pub fn pipe<'a>(&self, key: Mat, start: f64, end: f64, x: f64, y: f64, r: f64, color: impl Into<Shade<'a>>) {
         self.rod(key, self.coord(start, x, y), self.coord(end, x, y), r, color, 0.);
     }
     /// World-space corners in perimeter order, with U along AB and V along AD.
-    pub fn quad<'a>(&self, key: &str, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: impl Into<Shade<'a>>, tile: f64) {
+    pub fn quad<'a>(&self, key: Mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: impl Into<Shade<'a>>, tile: f64) {
         let rgb = Color::of(color);
         let u = a.distance_to(b) / tile;
         let v = a.distance_to(d) / tile;
+        self.mesh(key, |g| {
+            let i = g.vertices.len() as u32;
+            for (p, uv) in [(a, [0., 0.]), (b, [u, 0.]), (c, [u, v]), (d, [0., v])] {
+                g.vertices.push(Vertex::at([p.x, p.y, p.z], uv).with_color(rgb.to_array()));
+            }
+            g.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
+        });
+    }
+    /// The mesh of a material, in the order of the first use.
+    fn mesh(&self, key: Mat, change: impl FnOnce(&mut Geometry)) {
         let mut meshes = self.meshes.borrow_mut();
-        let buf = meshes.entry(key.into(), Buffer::default);
-        let i = buf.p.len() / 3;
-        for p in [a, b, c, d] {
-            buf.p.extend([p.x, p.y, p.z]);
-            buf.c.extend([rgb.r, rgb.g, rgb.b]);
-        }
-        buf.uv.extend([0., 0., u, 0., u, v, 0., v]);
-        buf.i.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
+        let at = meshes.iter().position(|m| m.0 == key).unwrap_or_else(|| {
+            meshes.push((key, Geometry { has: Has { normal: true, uv: true, color: true }, ..Geometry::default() }));
+            meshes.len() - 1
+        });
+        change(&mut meshes[at].1);
     }
     /// Sweep a profile through a curve. UVs in metres keep texture detail
     /// constant. Web defaults: white, tile 1, step 3.2.
-    pub fn sweep<'a>(&self, key: &str, a: f64, b: f64, points: &[ProfilePoint], color: impl Into<Shade<'a>>, tile: f64, step: f64) {
+    pub fn sweep<'a>(&self, key: Mat, a: f64, b: f64, points: &[ProfilePoint], color: impl Into<Shade<'a>>, tile: f64, step: f64) {
         self.sweep_with(key, a, b, points, color, tile, step, Sweep::default());
     }
     pub fn sweep_with<'a>(
-        &self, key: &str, a: f64, b: f64, points: &[ProfilePoint], color: impl Into<Shade<'a>>, tile: f64, step: f64, o: Sweep,
+        &self, key: Mat, a: f64, b: f64, points: &[ProfilePoint], color: impl Into<Shade<'a>>, tile: f64, step: f64, o: Sweep,
     ) {
         if b <= a + 0.0001 {
             return;
         }
         // The order of the meshes follows the first call for a key.
-        self.meshes.borrow_mut().entry(key.into(), Buffer::default);
+        self.mesh(key, |_| ());
         let rgb = Color::of(color);
         let parts = ((b - a) / step).ceil();
         let span = points.len();
@@ -299,8 +274,9 @@ impl Batch {
         for j in 1..span {
             diffs[j] = diffs[j - 1] + js::hypot(&[points[j][0] - points[j - 1][0], points[j][1] - points[j - 1][1]]);
         }
-        let mut out = Buffer::default();
-        for i in 0..=parts as usize {
+        let rings = parts as usize + 1;
+        let mut out = Vec::with_capacity(rings * span);
+        for i in 0..rings {
             let d = a + (b - a) * i as f64 / parts;
             let p = self.frame(d);
             let offset = o.shift.map_or(0., |f| f(d));
@@ -311,81 +287,75 @@ impl Batch {
                 let y = o.height.map_or(h, |f| f(d, xx, h));
                 let sign = self.course.layout_sign(d);
                 let x = (xx * width * cosine + offset) * sign - y * sine;
-                let index = out.p.len() / 3;
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
-                out.p.extend([p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x]);
-                out.c.extend([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]);
-                out.uv.extend([diffs[j] / tile, (d - o.uv_origin) / tile]);
-                // Vertical winding also works for the inside of arches with DoubleSide.
-                if i > 0 && j > 0 {
-                    out.i.extend([index - span - 1, index - span, index, index - span - 1, index, index - 1]);
+                let at = [p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x];
+                let uv = [diffs[j] / tile, (d - o.uv_origin) / tile];
+                out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
+            }
+        }
+        self.mesh(key, |g| {
+            let first = g.vertices.len();
+            g.vertices.append(&mut out);
+            // Vertical winding also works for the inside of arches with DoubleSide.
+            for i in 1..rings {
+                for j in 1..span {
+                    let index = first + i * span + j;
+                    let quad = [index - span - 1, index - span, index, index - span - 1, index, index - 1];
+                    g.indices.extend(quad.map(|v| v as u32));
                 }
             }
-        }
-        let mut meshes = self.meshes.borrow_mut();
-        let buf = meshes.get_mut(key).unwrap();
-        let first = buf.p.len() / 3;
-        buf.p.append(&mut out.p);
-        buf.c.append(&mut out.c);
-        buf.uv.append(&mut out.uv);
-        buf.i.extend(out.i.iter().map(|i| i + first));
+        });
     }
-    pub fn finish(&self) -> &Self {
-        for Collection { shape, material, instances } in self.collections.take().values() {
-            let mesh = InstancedMesh(shape, material, instances.len());
-            mesh.receive_shadow.set(material.is_standard());
-            mesh.cast_shadow.set(mesh.receive_shadow.get() && !material.get(|m| m.transparent));
-            for (i, (m, c)) in instances.iter().enumerate() {
-                mesh.set_matrix_at(i, m);
-                mesh.set_color_at(i, *c);
-            }
-            mesh.compute_bounding_sphere();
-            self.instances.borrow_mut().push(mesh.clone());
-            self.group.add(&mesh);
-        }
-        for (key, b) in self.meshes.take().iter() {
-            let geom = BufferGeometry::new()
-                .set_attribute("position", Float32BufferAttribute(&b.p, 3))
-                .set_attribute("uv", Float32BufferAttribute(&b.uv, 2))
-                .set_attribute("color", Float32BufferAttribute(&b.c, 3))
-                .set_index(&b.i);
-            geom.compute_vertex_normals();
-            geom.compute_bounding_sphere();
-            let mesh = Mesh(&geom, &self.kit.vertex_material(key));
-            mesh.receive_shadow.set(true);
-            self.own_geometry.borrow_mut().push(geom);
-            self.group.add(&mesh);
-        }
-        self.frames.borrow_mut().clear();
-        self
+    /// Add a finished draw, such as `group.add(mesh)` of the web. It comes
+    /// after the collected parts.
+    pub fn push(&self, draw: Draw) {
+        self.model.borrow_mut().push(draw);
     }
-    /// Translate all of a gate's leaves along their local Z axes.
-    pub fn slide(&self, distance: f64) {
-        let delta = distance - self.translation.get();
-        if delta.abs() < 0.00001 {
-            return;
+    /// Parts seen only within a distance of a point (`LOD`).
+    pub fn push_within(&self, mut draw: Draw, range: Range) {
+        draw.range = Some(range);
+        self.push(draw);
+    }
+    /// `b.group.add(other.finish().group)`.
+    pub fn append(&self, other: Model) {
+        self.model.borrow_mut().append(0, other);
+    }
+    /// The buffers for the renderer. Shadows follow the web rules.
+    pub fn finish(self) -> Model {
+        let mut out = Model::default();
+        for c in self.collections.into_inner() {
+            let material = self.kit.material(c.material);
+            let mut draw = Draw::instanced(&c.shape, c.material, c.instances);
+            draw.receive_shadow = material.lighting == crate::material::Lighting::Standard;
+            draw.cast_shadow = draw.receive_shadow && !material.transparent;
+            out.push(draw);
         }
-        self.translation.set(distance);
-        for mesh in self.instances.borrow().iter() {
-            let attribute = mesh.instances().matrix.borrow();
-            let mut values = attribute.array_mut();
-            for j in (0..values.len()).step_by(16) {
-                let k = delta / js::hypot(&[values.get(j + 8), values.get(j + 10)]);
-                let (x, z) = (values.get(j + 12) - k * values.get(j + 8), values.get(j + 14) - k * values.get(j + 10));
-                values.set(j + 12, x);
-                values.set(j + 14, z);
-            }
-            drop(values);
-            attribute.needs_update();
+        for (key, g) in self.meshes.into_inner() {
+            self.kit.vertex_material(key);
+            let mut draw = Draw::new(g.compute_vertex_normals().bound(), key);
+            draw.vertex_colors = true;
+            draw.receive_shadow = true;
+            out.push(draw);
+        }
+        out.append(0, self.model.into_inner());
+        out.signs = self.signs.into_inner();
+        out
+    }
+}
+/// `Batch.slide`: translate all of a gate's leaves along their local Z axes.
+/// `moved` is the distance of the previous call.
+pub fn slide(instances: &mut [Instance], moved: &mut f64, distance: f64) -> bool {
+    let delta = distance - *moved;
+    if delta.abs() < 0.00001 {
+        return false;
+    }
+    *moved = distance;
+    for i in instances {
+        let z = i.columns[2].map(|v| v as f64);
+        let k = delta / js::hypot(&[z[0], z[2]]);
+        for axis in [0, 2] {
+            i.columns[3][axis] = (i.columns[3][axis] as f64 - k * z[axis]) as f32;
         }
     }
-    pub fn dispose(&self) {
-        self.group.remove_from_parent();
-        for key in self.signs.take().keys() {
-            self.kit.drop_sign(key);
-        }
-        self.instances.borrow().iter().for_each(|m| m.dispose());
-        self.own_geometry.borrow().iter().for_each(|g| g.dispose());
-        self.group.clear();
-    }
+    true
 }
