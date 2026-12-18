@@ -18,6 +18,7 @@ include!(concat!(env!("OUT_DIR"), "/controller.rs"));
 mod host;
 mod map;
 mod navigation;
+mod trip;
 pub(crate) use host::{Frame, Host};
 pub(crate) use map::{MapSession, open_map};
 
@@ -35,6 +36,9 @@ struct Game {
     shift: bool,
     movement: std::collections::HashSet<KeyCode>,
     hold: Option<(KeyCode, f64)>,
+    modifiers: crate::sim::page::Modifiers,
+    /// Absent for fixed replays (--frames) and when the engine failed.
+    link: Option<trip::Link>,
 }
 
 impl Game {
@@ -60,6 +64,8 @@ impl Game {
             shift: false,
             movement: Default::default(),
             hold: None,
+            modifiers: Default::default(),
+            link: None,
         }
     }
     fn nearest(&self, key: usize, d: f64) -> usize {
@@ -154,6 +160,7 @@ impl Game {
                 self.startup = false;
                 self.key = key;
                 self.drive.place(&stops[i]);
+                self.depart();
             }
             _ => (),
         }
@@ -169,6 +176,9 @@ impl Game {
     }
     fn keyboard(&mut self, k: KeyCode, pressed: bool, repeat: bool) {
         use KeyCode::*;
+        if self.page_key(k, pressed, repeat) {
+            return;
+        }
         if !pressed {
             self.movement.remove(&k);
             if self.hold.is_some_and(|(owner, _)| owner == k) {
@@ -313,13 +323,22 @@ impl Game {
     }
     fn wants_flight_pointer(&self) -> bool {
         let d = &self.drive;
-        d.flight_speed().is_some() && !d.menu && !d.help && d.pause_menu.is_none()
+        self.link.is_none()
+            && d.flight_speed().is_some()
+            && !d.menu
+            && !d.help
+            && d.pause_menu.is_none()
     }
 
     fn continuous(&self) -> bool {
         let d = &self.drive;
         if d.menu || d.help || d.pause_menu.is_some() {
             return false;
+        }
+        // Platforms, announcements and the sound mixer also need the page
+        // while the train stands.
+        if self.link.is_some() {
+            return self.page_running();
         }
         self.left
             || !self.movement.is_empty()
@@ -336,6 +355,10 @@ impl Game {
                     || (!d.doors && (d.speed > 0. || d.notch > 0 || d.ato.is_some()))))
     }
     fn tick(&mut self, dt: f64) {
+        if self.link.is_some() {
+            self.tick_page(dt);
+            return;
+        }
         if self.drive.pause_menu.is_some() {
             return;
         }
@@ -375,7 +398,11 @@ impl Game {
                 && self.drive.pause_menu.is_some()
                 && let Some(action) = hud::pause_hit(x, y)
             {
-                self.pause_action(action);
+                if self.link.is_some() {
+                    self.page_action(action);
+                } else {
+                    self.pause_action(action);
+                }
             }
             return;
         }
@@ -583,6 +610,7 @@ impl ApplicationHandler for App {
         let size = window.inner_size();
         let renderer = Renderer::new(Some(window.clone()), size.width, size.height);
         self.renderer = Some(renderer);
+        self.game.page_resize(size, window.scale_factor());
         window.request_redraw();
         self.window = Some(window);
         self.previous = Instant::now();
@@ -634,18 +662,24 @@ impl ApplicationHandler for App {
                 el.exit();
             }
             WindowEvent::Resized(size) => {
-                renderer.resize(size.width, size.height, window.scale_factor())
+                renderer.resize(size.width, size.height, window.scale_factor());
+                g.page_resize(size, window.scale_factor());
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 let size = window.inner_size();
                 renderer.resize(size.width, size.height, scale_factor);
+                g.page_resize(size, scale_factor);
             }
             WindowEvent::Focused(true) => self.focused = true,
             WindowEvent::Focused(false) => {
                 g.reset_keys();
                 // macOS winit queues Focused(false) before the first real
                 // focus event. Only pause when leaving an active window.
+                if let Some(link) = &g.link {
+                    link.page.blur();
+                }
                 if self.focused
+                    && g.link.is_none()
                     && !g.drive.menu
                     && !g.drive.help
                     && g.drive.flight_speed().is_some()
@@ -658,12 +692,18 @@ impl ApplicationHandler for App {
             }
             WindowEvent::ModifiersChanged(modifiers) => {
                 g.shift = modifiers.state().shift_key();
+                g.modifiers = trip::modifiers(modifiers.state());
             }
             WindowEvent::RedrawRequested => {
                 let now = Instant::now();
                 let elapsed = now.duration_since(self.previous).as_secs_f64();
                 self.previous = now;
-                let dt = elapsed.min(0.1);
+                // The page integrates long frames itself and pauses after 2 s.
+                let dt = if g.link.is_some() {
+                    elapsed
+                } else {
+                    elapsed.min(0.1)
+                };
                 if !g.continuous() {
                     g.drive.clock_step(elapsed - dt);
                 }
@@ -767,6 +807,12 @@ impl ApplicationHandler for App {
                     && !menu
                     && !g.drive.help
                     && self.pointer == Pointer::Visible;
+                if !menu && !g.drive.help {
+                    let at = self.mouse.to_logical::<f64>(window.scale_factor());
+                    let pressed = state == ElementState::Pressed;
+                    let event = if pressed { "pointerdown" } else { "pointerup" };
+                    g.page_pointer(event, at.x, at.y, pressed);
+                }
                 if state == ElementState::Pressed && menu {
                     let size = window.inner_size();
                     let (x, y) = hud::menu_point(
@@ -781,10 +827,19 @@ impl ApplicationHandler for App {
             }
             WindowEvent::CursorLeft { .. } => {
                 g.drive.cursor_target = None;
+                g.page_pointer("pointerleave", 0., 0., false);
                 self.drag = false;
             }
             WindowEvent::CursorMoved { position, .. } => {
                 if self.pointer == Pointer::Locked {
+                    return;
+                }
+                if g.link.is_some() {
+                    self.mouse = position;
+                    let at = position.to_logical::<f64>(window.scale_factor());
+                    if !g.drive.menu && !g.drive.help {
+                        g.page_pointer("pointermove", at.x, at.y, self.drag);
+                    }
                     return;
                 }
                 if matches!(self.pointer, Pointer::Recenter | Pointer::Unconfined) {
@@ -821,6 +876,21 @@ impl ApplicationHandler for App {
                     );
                 }
                 self.mouse = position;
+            }
+            // Wheel down is positive in the browser and negative here.
+            WindowEvent::MouseWheel { delta, .. }
+                if g.link.is_some() && !g.drive.menu && !g.drive.help =>
+            {
+                let scale = window.scale_factor();
+                let at = self.mouse.to_logical::<f64>(scale);
+                let (dx, dy) = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => (f64::from(x) * 25., f64::from(y) * 25.),
+                    MouseScrollDelta::PixelDelta(p) => {
+                        let p = p.to_logical::<f64>(scale);
+                        (p.x, p.y)
+                    }
+                };
+                g.page_wheel(at.x, at.y, -dx, -dy);
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 let step = match delta {
@@ -861,7 +931,22 @@ pub fn launch(
     startup: bool,
 ) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
-    let game = Game::new(routes, key, index, drive, sampled_traction, startup);
+    // A start inside a run (--speed, --ato, --offset) and a counted replay
+    // have no counterpart on the page.
+    let fixed = frames.is_some()
+        || drive.speed != 0.
+        || drive.notch != 0
+        || drive.ato.is_some()
+        || drive.nearby(&routes[key]).is_none();
+    let opening = drive.camera_index();
+    let mut game = Game::new(routes, key, index, drive, sampled_traction, startup);
+    if !fixed {
+        game.connect();
+        if !startup {
+            game.depart();
+            game.page_view(opening);
+        }
+    }
     let now = Instant::now();
     let mut app = App {
         audio: None,
@@ -939,6 +1024,8 @@ mod tests {
             shift: false,
             movement: Default::default(),
             hold: None,
+            modifiers: Default::default(),
+            link: None,
         }
     }
 

@@ -1350,7 +1350,7 @@ impl Renderer {
         for item in items {
             if item.pipeline != pipeline {
                 pipeline = item.pipeline;
-                pass.set_pipeline(&self.gpu.pipelines[pipeline]);
+                pass.set_pipeline(self.gpu.ready(pipeline));
             }
             let program = &self.gpu.shaders[item.shader].program;
             for k in 0..3u8 {
@@ -1550,8 +1550,9 @@ impl Renderer {
                 _ => return None,
             })
         };
+        self.gpu.compile();
         let shader = &self.gpu.shaders[shader];
-        pass.set_pipeline(&self.gpu.pipelines[pipeline]);
+        pass.set_pipeline(self.gpu.ready(pipeline));
         for k in 0..3 {
             let mut data = shader.block(k, &values);
             data.resize(data.len().max(16), 0);
@@ -1628,6 +1629,7 @@ impl Renderer {
                 shadow_jobs.push((l.id, items));
             }
         }
+        self.gpu.compile();
         for (id, items) in &shadow_jobs {
             for item in items {
                 self.bind(item, &maps);
@@ -1689,6 +1691,7 @@ impl Renderer {
             (v, whole, info.texture.clone(), t.face, info.cube, t.id)
         });
         let items = self.scene_items(encoder, arena, materials, p, output);
+        self.gpu.compile();
         for item in &items {
             self.bind(item, maps);
         }
