@@ -18,7 +18,7 @@ const skip = new Set(('const let mut ref if else for of in while return new as f
   'this self Self js Math true false null undefined None Some Ok fn pub impl struct enum type interface match move loop dyn where use mod crate super ' +
   'f64 f32 u8 u16 u32 u64 i32 i64 usize bool str String string number boolean void Vec Option Rc Ref RefCell Cell Box P P3 p T Vector3 v3 upto through iter into copied collect ' +
   'clone borrow borrow_mut to_vec vec format get unwrap with is_some is_none entries values set WHITE to_string push extend retain filter map as_ref as_deref is_some_and map_or unwrap_or unwrap_or_else unwrap_or_default default Default enumerate ' +
-  'entry or_insert_with chain concat to_owned continue num Num truthy course b c labels or for_each forEach toArray Sweep cloned').split(' '))
+  'entry or_insert_with chain concat to_owned continue num Num truthy white ink st stop s self Some next_back course b c labels or for_each forEach toArray Sweep cloned').split(' '))
 const alias = {includes: 'contains', has: 'contains', length: 'len', some: 'any', find_index: 'position', sort_by: 'sort', box_r: 'box', place_r: 'place', sweep_with: 'sweep', fill_text_in: 'fill_text', to_reversed: 'rev', reverse: 'rev', contains_key: 'contains'}
 function tokens(source, rust) {
   const out = []
@@ -135,7 +135,7 @@ function tokens(source, rust) {
       if ((names.includes(value) || rust && /^(min|max)_of$/.test(value)) && /(Math\.|js::|\.)$/.test(before) && source[i] === '(') push('math', value.replace('_of', ''))
       else if (names_too && !skip.has(value)) {
         const id = value.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase().replace(/^_+|_+$/g, '')
-        if (id && !(!rust && /^\??\s*:\s*(number|string|boolean|Batch|Platform|Signs|Course|T\.|Surfaces|readonly|\(|\[|ProfilePoint|CanvasRendering|Ctx)/.test(source.slice(i, i + 24)) && !/\?[^,(){}:]*$/.test(source.slice(Math.max(0, i - 60), i - value.length))) && !(rust && /^\s*:\s*(&|f64|u32|usize|bool|Vec|Option|\[)/.test(source.slice(i, i + 20)))) push('id', alias[id] ?? id)
+        if (id && !(!rust && /^\??\s*:\s*(number|string|boolean|Batch|Platform|Signs|Course|T\.|Surfaces|readonly|\(|\[|ProfilePoint|CanvasRendering|Ctx)/.test(source.slice(i, i + 24)) && !/\?[^,(){}:]*$/.test(source.slice(Math.max(0, i - 60), i - value.length))) && !(rust && /^\s*:\s*(&|f64|u32|usize|bool|Vec|Option|\[)/.test(source.slice(i, i + 20)))) push('id', alias[id] ?? (rust ? id.replace(/^set_(?=fill_style|stroke_style|font|line_|text_)/, '').replace(/^(fill|stroke|clip)_path$/, '$1') : id))
       }
       continue
     }
