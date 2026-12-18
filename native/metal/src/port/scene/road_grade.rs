@@ -1,1 +1,2 @@
-//! src/scene/road-grade.ts (not ported yet)
+//! src/scene/road-grade.ts (port in progress)
+pub use super::road_network::*;
