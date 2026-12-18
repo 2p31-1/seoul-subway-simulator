@@ -1,13 +1,13 @@
 //! src/scene/guro-junction.ts
-use crate::material::{Mat};
 use crate::course::Course;
+use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use crate::js;
 use crate::lines::{mix, smoothstep};
+use crate::material::Mat;
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{Batch, PI};
 use crate::scene::guro_yard::{guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
 use crate::scene::turnout::rail_centre;
-use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
@@ -367,7 +367,6 @@ pub struct Plan {
 }
 fn build(c: &Course, j: &Junction) -> Plan {
     let Junction { player, start, .. } = *j;
-    let dir = c.dir;
     fn position(c: &Course, player: f64, start: f64, id: f64, t: f64) -> Vector3 {
         let dir = c.dir;
         let p = c.frame(start + t * dir);
@@ -379,11 +378,11 @@ fn build(c: &Course, j: &Junction) -> Plan {
         let mut delta = v3(-0.663 * (u - a) - 0.748 * (q - r), grade(id, t) - p.y, 0.748 * (u - a) - 0.663 * (q - r));
         let normal = |x: f64, h: f64| v3(-p.dz * x * dir, h - p.y, p.dx * x * dir);
         let entry = GURO_OFFSETS.get(id as usize).copied().unwrap_or(GURO_OFFSETS[8]) - GURO_OFFSETS[player as usize];
-        *delta.lerp(normal(entry, p.y), 1. - smoothstep(145., 218., t));
+        delta.lerp(normal(entry, p.y), 1. - smoothstep(145., 218., t));
         if let (Some(local), Some(reference)) = (guil(id), guil(player)) {
-            *delta.lerp(normal(local - reference, if id == 3. { 26.3 } else { 17.5 }), smoothstep(913., 1100., t));
+            delta.lerp(normal(local - reference, if id == 3. { 26.3 } else { 17.5 }), smoothstep(913., 1100., t));
         } else if id == MATES[player as usize] {
-            *delta.lerp(normal(dir * 4.3, p.y), smoothstep(890., 1100., t));
+            delta.lerp(normal(dir * 4.3, p.y), smoothstep(890., 1100., t));
         }
         let mut point = *delta.add(v3(p.x, p.y, p.z));
         // One set of rails until the depot lead splits from platform 9.
@@ -398,8 +397,8 @@ fn build(c: &Course, j: &Junction) -> Plan {
             let mut nodes = vec![];
             let end = if id == 6. || id == 11. { 740. } else { 1100. };
             for t in js::through(if id == 11. { 175. } else { 145. }, end, 5.) {
-                    nodes.push(Axis { t, p: position(id, t) });
-                }
+                nodes.push(Axis { t, p: position(id, t) });
+            }
             Road { id, nodes }
         })
         .collect();
@@ -522,13 +521,14 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
     let beam = |u: Vector3, v: Vector3, key: Mat, width: f64, h: f64, color: u32, roll: f64| {
         let mut axis = *v.clone().sub(u);
         let length = axis.length();
-        *axis.normalize();
+        axis.normalize();
         let side = *Vector3::default().cross_vectors(UP, axis).normalize();
         let mut m = *Matrix4::new().make_basis(side, *Vector3::default().cross_vectors(axis, side), axis);
         if roll != 0. {
-            *m.multiply(*Matrix4::new().make_rotation_z(roll));
+            m.multiply(*Matrix4::new().make_rotation_z(roll));
         }
-        *m.scale(v3(width, h, length + 0.048)).set_position(*u.clone().lerp(v, 0.5));
+        let middle = *u.clone().lerp(v, 0.5);
+        m.scale(v3(width, h, length + 0.048)).set_position(middle.x, middle.y, middle.z);
         b.add(&GIRDER, key, &m, color);
     };
     // These supports follow the actual wire grid, even in the reverse

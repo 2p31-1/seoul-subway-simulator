@@ -1,7 +1,7 @@
 //! src/scene/oryu-yard.ts
-use crate::material::{Mat};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::material::Mat;
 use crate::scene::ballast::ballast;
 use crate::scene::catenary::{support, supports};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
@@ -137,7 +137,7 @@ fn through(c: &Course, d: f64) -> [f64; 4] {
     // The Guro local changes roads on the Gaebong crossover. Keep the
     // yard tied to the outer pair while the player's frame moves across it.
     if let Some(plan) = gaebong_at(c, d) {
-        return std::array::from_fn(|i| (plan.roads[i])(d));
+        return std::array::from_fn(|i| plan.road(c, i, d));
     }
     let gap = gap_at(c, d);
     let sid = siding_at(c, d);
@@ -145,7 +145,7 @@ fn through(c: &Course, d: f64) -> [f64; 4] {
 }
 
 fn centre(c: &Course, d: f64) -> f64 {
-    (if let Some(plan) = gaebong_at(c, d) { (plan.gap)(d) } else { gap_at(c, d) }) * 0.5
+    (if let Some(plan) = gaebong_at(c, d) { plan.gap(c, d) } else { gap_at(c, d) }) * 0.5
 }
 
 // OSM metre sections about (-11792,7951), positive towards Onsu and
@@ -373,43 +373,43 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
             );
         }
         for j in js::upto(js::ceil(lo / 0.69), f64::INFINITY, 1.).take_while(|&j| j * 0.69 < hi) {
-                let d = j * 0.69;
-                let x = axis(d);
-                // At a turnout the parent track already has a tie. Extend its
-                // exposed end under the diverging rail until two full ties fit.
-                let mut delta = f64::INFINITY;
-                for p in through(c, d) {
-                    if js::abs(x - p) < js::abs(delta) {
-                        delta = x - p;
-                    }
+            let d = j * 0.69;
+            let x = axis(d);
+            // At a turnout the parent track already has a tie. Extend its
+            // exposed end under the diverging rail until two full ties fit.
+            let mut delta = f64::INFINITY;
+            for p in through(c, d) {
+                if js::abs(x - p) < js::abs(delta) {
+                    delta = x - p;
                 }
-                for (k, r) in roads[..index].iter().enumerate() {
-                    if r.start > d || r.end < d {
-                        continue;
-                    }
-                    let diff = x - plan.axis(c, Yard(k), d);
-                    if js::abs(diff) < js::abs(delta) {
-                        delta = diff;
-                    }
-                }
-                if js::abs(delta) < 2.41 {
-                    if js::abs(delta) > 0.18 {
-                        b.box_(
-                            Mat::SLEEPER,
-                            d,
-                            x + js::sign(delta) * 1.205 - delta * 0.5,
-                            -0.227,
-                            js::abs(delta),
-                            0.14,
-                            0.23,
-                            0x8c7f70,
-                        );
-                    }
+            }
+            for (k, r) in roads[..index].iter().enumerate() {
+                if r.start > d || r.end < d {
                     continue;
                 }
-                let yaw = -js::atan((axis(d + 0.3) - axis(d - 0.3)) / 0.6);
-                b.box_r(Mat::SLEEPER, d, x, -0.224, 2.41, 0.134, 0.234, if j % 9. == 0. { 0x807164 } else { 0x9d8e80 }, yaw, 0., 0.);
+                let diff = x - plan.axis(c, Yard(k), d);
+                if js::abs(diff) < js::abs(delta) {
+                    delta = diff;
+                }
             }
+            if js::abs(delta) < 2.41 {
+                if js::abs(delta) > 0.18 {
+                    b.box_(
+                        Mat::SLEEPER,
+                        d,
+                        x + js::sign(delta) * 1.205 - delta * 0.5,
+                        -0.227,
+                        js::abs(delta),
+                        0.14,
+                        0.23,
+                        0x8c7f70,
+                    );
+                }
+                continue;
+            }
+            let yaw = -js::atan((axis(d + 0.3) - axis(d - 0.3)) / 0.6);
+            b.box_r(Mat::SLEEPER, d, x, -0.224, 2.41, 0.134, 0.234, if j % 9. == 0. { 0x807164 } else { 0x9d8e80 }, yaw, 0., 0.);
+        }
         let tip = if c.dir == 1. { end } else { start };
         if stop && a <= tip && tip < z {
             let x = axis(tip);

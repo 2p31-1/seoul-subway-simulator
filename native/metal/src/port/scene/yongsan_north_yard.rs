@@ -1,13 +1,13 @@
 //! src/scene/yongsan-north-yard.ts
-use crate::material::{Mat};
 use crate::course::Course;
 use crate::js;
-use std::sync::Arc;
 use crate::lines::{mix, smoothstep};
+use crate::material::Mat;
 use crate::scene::geometry::{Batch, Sweep, P};
 use crate::scene::han::{han_layout, han_siding};
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::yongsan_tracks::{yongsan_tracks, YongsanTrack};
+use std::sync::Arc;
 
 // Sections normal to OSM 308993740, in metres before Yongsan station.
 // From east to west: Gyeongbu I down (27694985), relief (380059565),
@@ -271,7 +271,7 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
                     return y;
                 }
                 let (mid, wide) = bounds(d);
-                js::min(y, rail_foot(c, d, mid + x * wide / width, y))
+                js::min(y, rail_foot(c, d, mid + x * wide / width, y, 0., 0.))
             }),
             ..Default::default()
         },
@@ -330,16 +330,16 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
             );
         }
         for i in js::upto(js::ceil(u / 0.69), f64::INFINITY, 1.).take_while(|&i| i * 0.69 < v) {
-                let s = i * 0.69;
-                let d = at(s);
-                let x = axis(d);
-                if i % 7. == 0. {
-                    b.box_(Mat::BASE, d, x, c.line.train.wire + 0.46, 0.027, 0.93, 0.027, 0x51463e);
-                }
-                if r.from != START && s < r.from + 15. || r.to != END && s > r.to - 18. {
-                    continue;
-                }
-                b.box_(Mat::BASE, d, x, -0.212, 2.4, 0.124, 0.243, 0x968b79);
+            let s = i * 0.69;
+            let d = at(s);
+            let x = axis(d);
+            if i % 7. == 0. {
+                b.box_(Mat::BASE, d, x, c.line.train.wire + 0.46, 0.027, 0.93, 0.027, 0x51463e);
             }
+            if r.from != START && s < r.from + 15. || r.to != END && s > r.to - 18. {
+                continue;
+            }
+            b.box_(Mat::BASE, d, x, -0.212, 2.4, 0.124, 0.243, 0x968b79);
+        }
     }
 }

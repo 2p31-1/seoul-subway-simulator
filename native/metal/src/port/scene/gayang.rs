@@ -1,13 +1,13 @@
 //! src/scene/gayang.ts
-use crate::material::{Mat};
 use crate::course::Platform;
+use crate::geom::{Geometry, PlaneGeometry};
 use crate::js;
 use crate::lines::{clamp, smoothstep};
-use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, P3, PI, WHITE};
+use crate::material::Mat;
+use crate::model::Model;
+use crate::scene::geometry::{slide, tint, Batch, Sweep, HALF, P, P3, PI, WHITE};
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::signs::Signs;
-use crate::geom::{Geometry, PlaneGeometry};
-use crate::model::Model;
 use std::cell::Cell;
 use std::sync::{Arc, LazyLock};
 
@@ -106,7 +106,7 @@ pub fn gayang_doors(
     let own = timed.map(|_| ["Gayang express A", "Gayang express B"].map(|name| Batch::new(&b.course, &b.kit, name)));
     let leaves = own.as_ref().map(|l| [&l[0], &l[1]]).or(leaves);
     let band = if fast { 0xbb1829 } else { 0x53687c };
-    let text = (if fast { labels.nine_express_band } else { labels.nine_local_band }); 
+    let text = if fast { labels.nine_express_band } else { labels.nine_local_band };
     let header = match (remote, fast) {
         (false, false) => labels.nine_local_header,
         (false, true) => labels.nine_express_header,
@@ -162,8 +162,7 @@ pub fn gayang_doors(
             leaf.box_(Mat::PAINT, p, q, f + 1.036, 0.046, 0.121, len - 0.03, if side < 0. { band } else { 0x515462 });
             if let (true, Some(text)) = (side < 0., text) {
                 for sign in [-1., 1.] {
-                    let shape =
-                        &BANDS[usize::from(sign * b.course.layout_sign(p) > 0.)];
+                    let shape = &BANDS[usize::from(sign * b.course.layout_sign(p) > 0.)];
                     leaf.place(shape, text, p, q + sign * 0.026, f + 1.036, 1., 0.116, 0.58, WHITE);
                 }
             } else {
@@ -230,8 +229,8 @@ fn stair(b: &Batch, d: f64, x: f64, dir: f64, f: f64, labels: &Signs) {
         b.box_(Mat::GRANITE, d + dir * 4.13, q, f + 0.063, 0.275, 0.126, 9.11, 0xabaaa3);
         b.box_(Mat::PAINT, d - dir * 0.32, q, f + 0.133, 0.218, 0.014, 0.042, 0xffbf2a);
         for i in js::upto(0., n, 3.) {
-                b.pole(Mat::STEEL, d + dir * i * run, q, f + 0.49 + i * rise, 0.024, 0.98, STEEL);
-            }
+            b.pole(Mat::STEEL, d + dir * i * run, q, f + 0.49 + i * rise, 0.024, 0.98, STEEL);
+        }
         for h in [0.72, 1.01] {
             b.rod(Mat::STEEL, b.coord(d, q, f + h), b.coord(d + dir * n * run, q, f + n * rise + h), 0.032, STEEL, 0.);
             b.rod(Mat::STEEL, b.coord(d - dir * 0.37, q, f + h), b.coord(d, q, f + h), 0.032, STEEL, 0.);
@@ -311,9 +310,9 @@ fn lighting(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64, origin: f6
 fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool) {
     let dir = b.course.dir;
     let at = |d: f64| st.d + d * dir;
-    let local = (if other { labels.nine_far_local_name } else { labels.nine_local_name }).unwrap_or_else(|| labels.name_for(other));
-    let express =
-        (if other { labels.nine_far_express_name } else { labels.nine_express_name }).unwrap_or(local);
+    let local =
+        (if other { labels.nine_far_local_name } else { labels.nine_local_name }).unwrap_or_else(|| labels.name_for(other));
+    let express = (if other { labels.nine_far_express_name } else { labels.nine_express_name }).unwrap_or(local);
     for u in [-57., -3.] {
         let d = at(u);
         b.box_(Mat::GRANITE, d, x, f + 1.56, 1.58, 3.12, 3.64, tint(0xd2d5d0, 1.31));
@@ -441,7 +440,7 @@ pub fn gayang_station(
             0xdadbd6,
             1.,
             1.5,
-            Sweep { lum: Some(&|d| 0.86 + 0.11 * js::cos((d - st.d) * 2.09)), ..Default::default() },
+            Sweep { lum: Some(&|d, _, _| 0.86 + 0.11 * js::cos((d - st.d) * 2.09)), ..Default::default() },
         );
         b.sweep(Mat::RIBS, a, z, &[P(guide - 0.15, f + 0.022), P(guide + 0.15, f + 0.022)], 0xffffff, 0.301, 3.2);
         for i in (-81..=81).map(f64::from) {

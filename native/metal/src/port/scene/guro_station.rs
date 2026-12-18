@@ -1,7 +1,7 @@
 //! src/scene/guro-station.ts
-use crate::material::{Mat};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::material::Mat;
 use crate::scene::geometry::{Batch, HALF, P, PI, WHITE};
 use crate::scene::guro_yard::{guro_layout, guro_station};
 use crate::scene::open_station::Apron;
@@ -85,7 +85,15 @@ fn canopy(
             let start = js::min(at(a), at(z));
             let last = js::max(at(a), at(z));
             let top = slope(left);
-            b.sweep(Mat::PAINT, start, last, &[P(left, top), P(edge, h), P(edge, h - 0.14), P(left, top - 0.14)], 0x5285ac, 1., 3.2);
+            b.sweep(
+                Mat::PAINT,
+                start,
+                last,
+                &[P(left, top), P(edge, h), P(edge, h - 0.14), P(left, top - 0.14)],
+                0x5285ac,
+                1.,
+                3.2,
+            );
         }
         let a = js::min(at(-101.5), at(end));
         let z = js::max(at(-101.5), at(end));
@@ -101,8 +109,8 @@ fn canopy(
             3.2,
         );
         for t in js::upto(-99.8, end - 1.6, 3.3) {
-                b.box_(Mat::LAMP, at(t), strip, h - 0.257, 0.142, 0.058, 3.07, 0xd9e7ed);
-            }
+            b.box_(Mat::LAMP, at(t), strip, h - 0.257, 0.142, 0.058, 3.07, 0xd9e7ed);
+        }
     }
     for i in (0..29).map(f64::from) {
         let t = -98.2 + i * 7.13;
@@ -186,11 +194,11 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
             beam(t, x(u), 11.75, 0.21, 0.41, len + 0.62, FRAME);
         }
         for i in js::upto(l + 1.22, r - 0.5, 1.22) {
-                beam(t, x(i), 11.684, 0.037, 0.04, len + 0.1, 0x9ea5a6);
-            }
+            beam(t, x(i), 11.684, 0.037, 0.04, len + 0.1, 0x9ea5a6);
+        }
         for i in js::upto(a + 0.3, z, 1.64) {
-                beam(i, q, 6.36, w, 0.30, 0.21, 0x676b69);
-            }
+            beam(i, q, 6.36, w, 0.30, 0.21, 0x676b69);
+        }
         for v in [a, z] {
             beam(v, q, 11.18, w + 0.48, 0.18, 0.68, 0xb2b5b2);
             beam(v, q, 11.51, w + 0.52, 0.49, 0.45, IVORY);
@@ -209,29 +217,29 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
             beam(t, u, 3.43, 0.09, 6.17, z - a, IVORY);
             b.box_(Mat::STEEL, at(t), u, 9.32, 0.14, 1.85, z - a - 2.2, PANE);
             for i in js::upto(a + 1.2, z - 1., 1.42) {
-                    beam(i, u, 9.32, 0.2, 1.87, 0.07, FRAME);
-                }
+                beam(i, u, 9.32, 0.2, 1.87, 0.07, FRAME);
+            }
             for i in js::upto(a + 2.4, z - 2., 5.2) {
-                    b.box_(Mat::STEEL, at(i), u, 4.66, 0.15, 0.64, 2.46, PANE);
-                    beam(i, u, 4.66, 0.21, 0.65, 0.08, IVORY);
-                    if r < 0. && side > 0. {
-                        beam(i, u + s * 0.23, 3.69, 0.45, 0.79, 1.3, 0xb9c2bc);
-                        for j in (-2..=2).map(f64::from) {
-                            beam(i, u + s * 0.47, 3.69 + j * 0.106, 0.043, 0.035, 1.08, 0x606867);
-                        }
+                b.box_(Mat::STEEL, at(i), u, 4.66, 0.15, 0.64, 2.46, PANE);
+                beam(i, u, 4.66, 0.21, 0.65, 0.08, IVORY);
+                if r < 0. && side > 0. {
+                    beam(i, u + s * 0.23, 3.69, 0.45, 0.79, 1.3, 0xb9c2bc);
+                    for j in (-2..=2).map(f64::from) {
+                        beam(i, u + s * 0.47, 3.69 + j * 0.106, 0.043, 0.035, 1.08, 0x606867);
                     }
                 }
+            }
             let v = if side > 0. { z } else { a };
             b.box_(Mat::STEEL, at(v + side * 0.081), q, 9.43, r - l - 2.1, 1.74, 0.142, PANE);
             for i in js::upto(l + 1.16, r - 1., 1.5) {
-                    beam(v + side * 0.15, x(i), 9.43, 0.114, 1.78, 0.095, FRAME);
-                }
+                beam(v + side * 0.15, x(i), 9.43, 0.114, 1.78, 0.095, FRAME);
+            }
             if side > 0. {
                 b.box_(Mat::STEEL, at(v + 0.086), q, 2.24, r - l - 2.1, 4.56, 0.21, PANE);
                 beam(v + 1.49, q, 4.61, r - l, 0.22, 3.09, 0xabb4b7);
                 for i in js::upto(l + 1.23, r - 1., 1.68) {
-                        beam(v + 0.2, x(i), 2.29, 0.122, 4.63, 0.091, FRAME);
-                    }
+                    beam(v + 0.2, x(i), 2.29, 0.122, 4.63, 0.091, FRAME);
+                }
             }
         }
     }
@@ -325,8 +333,8 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
                 b.pipe(Mat::STEEL, d - 105., d + 105., u, f + y, 0.042, FRAME);
             }
             for t in js::through(-105., 105., 2.) {
-                    beam(t, u, f + 0.59, 0.061, 1.18, 0.061, FRAME);
-                }
+                beam(t, u, f + 0.59, 0.061, 1.18, 0.061, FRAME);
+            }
         }
         let active = player < 9. && js::abs(q) < width / 2. + st.edge + 0.01;
         canopy(b, &at, apron, q, front, end - 16.7, f, active, labels, bench);

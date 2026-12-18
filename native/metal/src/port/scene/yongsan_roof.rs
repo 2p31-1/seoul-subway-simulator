@@ -1,6 +1,6 @@
 //! src/scene/yongsan-roof.ts
-use crate::material::{Mat};
 use crate::js;
+use crate::material::Mat;
 use crate::scene::geometry::{Batch, PI};
 
 // The five open 8F pitches and two on 10F follow the aerial footprint.
@@ -141,14 +141,14 @@ pub fn yongsan_roof(b: &Batch, d: f64, center: f64, end: f64) {
     // Raised ridge and triangular steel trusses over alternate glazing bars.
     part(-20., -3., 46.2, 0.42, 0.42, 42., frame);
     for i in js::through(-7., 7., 2.) {
-            let t = -20. + i * 2.95;
-            let ridge = b.coord(at(t), x(-3.), 46.2);
-            part(t, -3., 45., 0.26, 2.4, 0.26, frame);
-            for s in [-1., 1.] {
-                let foot = b.coord(at(t), x(-3. + s * 14.15), 43.8);
-                b.rod(Mat::BASE, foot, ridge, 0.16, frame, 0.32);
-            }
+        let t = -20. + i * 2.95;
+        let ridge = b.coord(at(t), x(-3.), 46.2);
+        part(t, -3., 45., 0.26, 2.4, 0.26, frame);
+        for s in [-1., 1.] {
+            let foot = b.coord(at(t), x(-3. + s * 14.15), 43.8);
+            b.rod(Mat::BASE, foot, ridge, 0.16, frame, 0.32);
         }
+    }
     for s in [-1., 1.] {
         for off in [54., 68.] {
             part(0., off * s, 43.1, 1.1, 1.05, 138., frame);

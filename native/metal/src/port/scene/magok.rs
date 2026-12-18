@@ -1,10 +1,10 @@
 //! src/scene/magok.ts
-use crate::material::{Mat, Program, mat};
-use crate::js;
-use crate::scene::geometry::{Batch, Sweep, P, PI};
-use crate::model::Model;
-use crate::scene::way::gap_at;
 use crate::geom::v3;
+use crate::js;
+use crate::material::{mat, Mat, Program};
+use crate::model::Model;
+use crate::scene::geometry::{Batch, Sweep, P, PI};
+use crate::scene::way::gap_at;
 use std::sync::LazyLock;
 
 // The two OSM motorway carriageways cross the Han about 1.4 km west of

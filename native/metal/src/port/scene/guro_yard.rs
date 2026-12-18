@@ -1,7 +1,7 @@
 //! src/scene/guro-yard.ts
-use crate::material::{Mat};
 use crate::course::Course;
 use crate::js;
+use crate::material::Mat;
 use crate::scene::ballast::{ballast, track_bed};
 use crate::scene::catenary::{aerial, support, supports};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
@@ -299,7 +299,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
     // the stone grain as the fan expands from 25 to 70 metres.
     let parts = js::ceil((z - a) / 4.);
     for k in js::range(0., parts) {
-        let mut p = a + (z - a) * k / parts;
+        let p = a + (z - a) * k / parts;
         let q = a + (z - a) * (k + 1.) / parts;
         let left = js::min(lo(p), lo(q)) - 0.35;
         let right = js::max(hi(p), hi(q)) + 0.35;
@@ -367,22 +367,22 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
             );
         }
         for k in js::upto(js::ceil(a / 0.625), f64::INFINITY, 1.).take_while(|&k| k * 0.625 < z) {
-                let d = k * 0.625;
-                let x = axis(d);
-                let mut nearest = f64::INFINITY;
-                for j in drawn.iter() {
-                    let delta = roads(d)[*j as usize] - x;
-                    if js::abs(nearest) > js::abs(delta) {
-                        nearest = delta;
-                    }
+            let d = k * 0.625;
+            let x = axis(d);
+            let mut nearest = f64::INFINITY;
+            for j in drawn.iter() {
+                let delta = roads(d)[*j as usize] - x;
+                if js::abs(nearest) > js::abs(delta) {
+                    nearest = delta;
                 }
-                // Extend ties only on the exposed side of a diverging road.
-                let overlap = js::max(0., 2.45 - js::abs(nearest));
-                if overlap > 2.41 {
-                    continue;
-                }
-                b.box_(Mat::SLEEPER, d, x - js::sign(nearest) * overlap * 0.5, -0.213, 2.45 - overlap, 0.122, 0.238, 0x93887c);
             }
+            // Extend ties only on the exposed side of a diverging road.
+            let overlap = js::max(0., 2.45 - js::abs(nearest));
+            if overlap > 2.41 {
+                continue;
+            }
+            b.box_(Mat::SLEEPER, d, x - js::sign(nearest) * overlap * 0.5, -0.213, 2.45 - overlap, 0.122, 0.238, 0x93887c);
+        }
         aerial(b, a, z, &axis);
         drawn.push(i);
     }

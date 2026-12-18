@@ -1,8 +1,9 @@
 //! src/scene/gaehwa.ts
-use crate::material::{Mat, mat, Material, Program};
 use crate::course::Platform;
+use crate::geom::*;
 use crate::js;
 use crate::lines::smoothstep;
+use crate::material::{mat, Mat, Material, Program};
 use crate::scene::ballast::ballast;
 use crate::scene::geometry::{random, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Bench;
@@ -11,7 +12,6 @@ use crate::scene::signs::Signs;
 use crate::scene::turnout::rail_centre;
 use crate::scene::verge::grass_clump;
 use crate::scene::way::{gap_at, gimpo_lead};
-use crate::geom::*;
 use crate::texture::Texture;
 use std::sync::{Arc, LazyLock};
 
@@ -22,8 +22,8 @@ const LINE_GOLD: u32 = 0xb29456;
 static BOX_SHAPE: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 static CYLINDER: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(CylinderGeometry(&[1., 1., 1., 36.]).bound()));
 const DEPOT_BALLAST: Mat = mat("depot ballast");
-const DEPOT_GRASS: Mat = mat(DEPOT_GRASS);
-const FOLIAGE: Mat = mat(FOLIAGE);
+const DEPOT_GRASS: Mat = mat("depot grass");
+const FOLIAGE: Mat = mat("Seoul foliage");
 // Local survey axes in metres. t increases towards Gimpo Airport and
 // q towards the maintenance sheds. Keep the depot fixed as the train
 // turns south. Both directions have a different OSM stop position.
@@ -49,8 +49,8 @@ fn yard_materials(b: &Batch) {
     let turf = Material { roughness: 1., map: Some(Arc::new(map)), ..Material::standard() };
     let crushed = b.kit.material(ballast(&b.kit)).plain_copy();
     // The shaders hold the metres per repeat: 0.16 and 0.58.
-    b.kit.set(DEPOT_GRASS, turf.with_program(Program(DEPOT_GRASS), vec![]));
-    b.kit.set(DEPOT_BALLAST, crushed.with_program(Program("depot ballast"), vec![]));
+    b.kit.set("depot grass", turf.with_program(Program("depot grass"), vec![]));
+    b.kit.set("depot ballast", crushed.with_program(Program("depot ballast"), vec![]));
 }
 
 fn strip(b: &Batch, key: Mat, a: Vector3, z: Vector3, width: f64, height: f64, color: u32, roll: f64) {
@@ -60,9 +60,10 @@ fn strip(b: &Batch, key: Mat, a: Vector3, z: Vector3, width: f64, height: f64, c
     let normal = *Vector3::default().cross_vectors(axis, side).normalize();
     let mut matrix = *Matrix4::new().make_basis(side, normal, *axis.normalize());
     if roll != 0. {
-        *matrix.multiply(*Matrix4::new().make_rotation_z(roll));
+        matrix.multiply(*Matrix4::new().make_rotation_z(roll));
     }
-    *matrix.scale(v3(width, height, length + 0.017)).set_position(*a.clone().lerp(z, 0.5));
+    let middle = *a.clone().lerp(z, 0.5);
+    matrix.scale(v3(width, height, length + 0.017)).set_position(middle.x, middle.y, middle.z);
     b.add(&BOX_SHAPE, key, &matrix, color);
 }
 
@@ -201,7 +202,7 @@ fn concourse(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs) {
     if b.kit.has(FOLIAGE) {
         for i in (-2..=2).map(f64::from) {
             let p = b.coord(at(-145. + seed.next() * 4.), c + i * 4.51, 0.13);
-            tree(b, p.x, p.y, p.z, 3.91 + seed.next() * 3.66, &seed, 3.71);
+            tree(b, p.x, p.y, p.z, 3.91 + seed.next() * 3.66, &seed, 3.71, false);
         }
     }
     for k in [-1., 1.] {
@@ -225,7 +226,14 @@ fn concourse(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs) {
             let d = at(-33. - 8. * i);
             b.box_(Mat::BASE, d, x(k * 15.74), 10.99, 0.254, 6.31, 0.204, IVORY);
             for j in [-1., 1.] {
-                b.rod(Mat::BASE, b.coord(d, x(k * 15.94), 8.02), b.coord(d + dir * 4. * j, x(k * 15.94), 14.17), 0.086, IVORY, 0.);
+                b.rod(
+                    Mat::BASE,
+                    b.coord(d, x(k * 15.94), 8.02),
+                    b.coord(d + dir * 4. * j, x(k * 15.94), 14.17),
+                    0.086,
+                    IVORY,
+                    0.,
+                );
             }
         }
         for y in [8.19, 11.08, 13.87] {
@@ -364,7 +372,7 @@ fn fan() -> Vec<&'static [Point]> {
             [601.6, 105.6],
             [680.2, 121.9],
         ],
-        HEADSHUNT,
+        &HEADSHUNT,
         &[[446., 32.2], [483.2, 46.9]],
     ];
     const REST: &[&[Point]] = &[
@@ -413,7 +421,7 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
     // yard at 374.1 and regains the yard grade before OSM 420058747 joins it.
     let dip = |t: f64| entry * (1. - smoothstep(HEADSHUNT[0][0], HEADSHUNT[5][0], t));
     for &row in rows {
-        let main = row == HEADSHUNT;
+        let main = row == &HEADSHUNT[..];
         let near = row[0][1] < 50. || row[0][0] < 0.;
         for i in js::range(1., row.len() as f64) {
             let [t, x] = row[(i - 1.) as usize];
@@ -430,16 +438,7 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
                 slab(Mat::BASE, 0., -1.97, 3.63, 2.61, 0x837861);
             }
             for k in [-1., 1.] {
-                strip(
-                    b,
-                    "depot ballast",
-                    side(0., k * 1.756, -0.49),
-                    side(1., k * 1.756, -0.49),
-                    0.664,
-                    0.13,
-                    0xa99c88,
-                    k * 0.68,
-                );
+                strip(b, DEPOT_BALLAST, side(0., k * 1.756, -0.49), side(1., k * 1.756, -0.49), 0.664, 0.13, 0xa99c88, k * 0.68);
                 slab(Mat::STEEL, k * 0.751, -0.089, 0.082, 0.156, 0x744f36);
                 slab(Mat::CHROME, k * 0.751, -0.014, 0.069, 0.029, 0xccccbf);
             }
@@ -458,16 +457,16 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
                 b.rod(Mat::BASE, side(p, 0., 4.6), side(p, 0., 5.58), 0.015, grey, 0.);
             }
             for t0 in js::upto(js::ceil((t - 14.) / 35.) * 35. + 14., u, 35.) {
-                    let q = x + (z - x) * (t0 - t) / (u - t);
-                    let at = anchors.iter().position(|a| a.0 == t0).unwrap_or_else(|| {
+                let q = x + (z - x) * (t0 - t) / (u - t);
+                let at = anchors.iter().position(|a| a.0 == t0).unwrap_or_else(|| {
                     anchors.push((t0, vec![]));
                     anchors.len() - 1
                 });
                 let axes = &mut anchors[at].1;
-                    if !axes.iter().any(|a| js::abs(a.0 - q) < 1.3) {
-                        axes.push((q, rise((t0 - t) / (u - t))));
-                    }
+                if !axes.iter().any(|a| js::abs(a.0 - q) < 1.3) {
+                    axes.push((q, rise((t0 - t) / (u - t))));
                 }
+            }
         }
         if SIDINGS.contains(&row) || main {
             // Stop faces point along the rails towards the train. The headshunt
@@ -632,8 +631,8 @@ fn scissors(b: &Batch, st: &Platform) {
     // The centre of each bearer must line up with the 625 mm track grid.
     b.sweep(ballast(&b.kit), a, z, &[P(0.91, -0.292), P(span / 2., -0.275), P(span - 0.91, -0.292)], 0xb4a99a, 1.7, 2.);
     for d in js::upto(js::ceil(a / 0.625) * 0.625, z, 0.625) {
-            b.box_(Mat::SLEEPER, d, span / 2., -0.214, span - 2.4, 0.124, 0.248, 0x867e73);
-        }
+        b.box_(Mat::SLEEPER, d, span / 2., -0.214, span - 2.4, 0.124, 0.248, 0x867e73);
+    }
 }
 
 // Stationary six-car sets. Place each car between two points on its own
@@ -835,7 +834,7 @@ fn landscape(b: &Batch, st: &Platform) {
     strip(b, Mat::BASE, point(560., -4., -4.941 + shift(560.)), point(740., -4., -10.25), 136., 8.44, 0x777556, 0.);
     for q in [-25.6, 11.97] {
         for i in (-29..128).map(f64::from) {
-            let mut t = i * 3.25;
+            let t = i * 3.25;
             if q > 0. && (t < 4. || t > 368.) {
                 continue;
             }
@@ -860,17 +859,17 @@ fn landscape(b: &Batch, st: &Platform) {
                 let mut t = a;
                 while t < z {
                     let p = point(t, q + rng.next() * 1.5, -0.66);
-                    tree(b, p.x, p.y, p.z, 4.28 + rng.next() * 3.76, &rng, 3.51 + rng.next() * 2.78);
+                    tree(b, p.x, p.y, p.z, 4.28 + rng.next() * 3.76, &rng, 3.51 + rng.next() * 2.78, false);
                     t += 6. + rng.next() * 4.;
                 }
             }
         }
     }
     for t in js::upto(4., 356., 42.) {
-            block(b, Mat::STEEL, t, 17.64, 2.86, 0.103, 7.14, 0.103, 0x868a86, 0.);
-            block(b, Mat::BASE, t, 17.06, 6.31, 1.24, 0.115, 0.141, ZINC, 0.);
-            block(b, Mat::LAMP, t, 16.66, 6.23, 0.49, 0.054, 0.128, 0xddcfad, 0.);
-        }
+        block(b, Mat::STEEL, t, 17.64, 2.86, 0.103, 7.14, 0.103, 0x868a86, 0.);
+        block(b, Mat::BASE, t, 17.06, 6.31, 1.24, 0.115, 0.141, ZINC, 0.);
+        block(b, Mat::LAMP, t, 16.66, 6.23, 0.49, 0.054, 0.128, 0xddcfad, 0.);
+    }
 }
 
 pub fn gaehwa(b: &Batch, st: &Platform, gap: f64, f: f64, labels: &Signs, bench: Bench) {

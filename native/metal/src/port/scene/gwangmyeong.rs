@@ -1,12 +1,13 @@
 //! src/scene/gwangmyeong.ts
-use crate::material::{Mat, mat};
+use crate::canvas::canvas_map;
 use crate::course::Platform;
 use crate::js;
+use crate::material::{mat, Mat};
 use crate::scene::geometry::{Batch, Sweep, HALF, P, PI, WHITE as NO_TINT};
-use crate::canvas::canvas_map;
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::signs::Signs;
 use crate::scene::turnout::rail_centre;
+use std::sync::Arc;
 
 // OSM ways 167713999, 167719091, 168404940 and 168405060. The shuttle
 // stop_position nodes are 121.6 m apart along the line. Both fall on the
@@ -45,16 +46,16 @@ fn track_hall(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
         );
         let near = x < 5.;
         for d in js::upto(start + 0.3, end, 0.625) {
-                b.box_(Mat::SLEEPER, d, x, -0.212, 2.47, 0.124, 0.248, 0x888580);
-                if near {
-                    for q in [x - gauge, x + gauge] {
-                        b.box_(Mat::RUBBER, d, q, -0.147, 0.302, 0.024, 0.187, 0x312f2e);
-                        for s in [-1., 1.] {
-                            b.box_(Mat::GRIME, d, q + s * 0.093, -0.112, 0.047, 0.053, 0.112, 0x875f42);
-                        }
+            b.box_(Mat::SLEEPER, d, x, -0.212, 2.47, 0.124, 0.248, 0x888580);
+            if near {
+                for q in [x - gauge, x + gauge] {
+                    b.box_(Mat::RUBBER, d, q, -0.147, 0.302, 0.024, 0.187, 0x312f2e);
+                    for s in [-1., 1.] {
+                        b.box_(Mat::GRIME, d, q + s * 0.093, -0.112, 0.047, 0.053, 0.112, 0x875f42);
                     }
                 }
             }
+        }
         for q in [x - gauge, x + gauge] {
             b.sweep(
                 Mat::GRIME,
@@ -106,8 +107,8 @@ fn track_hall(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
             3.2,
         );
         for d in js::upto(start, end, 4.2) {
-                b.box_(Mat::STEEL, d, x, 1.895, 0.2, 0.57, 0.074, 0x969698);
-            }
+            b.box_(Mat::STEEL, d, x, 1.895, 0.2, 0.57, 0.074, 0x969698);
+        }
     }
     hall_wires(b, &Layout { start, end, center, tracks });
 }
@@ -128,7 +129,7 @@ pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
             0x564c45,
             1.,
             2.,
-            Sweep { shift: Some(&|| x), banked: shuttle(x), ..Default::default() },
+            Sweep { shift: Some(&|_| x), banked: shuttle(x), ..Default::default() },
         );
         b.sweep(Mat::STEEL, start, end, &[P(x - 0.013, 6.18), P(x, 6.201), P(x + 0.013, 6.18)], 0x564c45, 1., 3.2);
         for j in (-37..=37).map(f64::from) {
@@ -145,37 +146,37 @@ pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
         }
     }
     for i in js::upto(0., 8., 2.) {
-            let x = tracks[i as usize];
-            let y = tracks[(i + 1.) as usize];
-            let side = js::sign(y - x);
-            let q = if i == 0. {
-                y + side * 3.39
+        let x = tracks[i as usize];
+        let y = tracks[(i + 1.) as usize];
+        let side = js::sign(y - x);
+        let q = if i == 0. {
+            y + side * 3.39
+        } else {
+            if i == 6. {
+                x - side * 3.39
             } else {
-                if i == 6. {
-                    x - side * 3.39
-                } else {
-                    (x + y) / 2.
-                }
-            };
-            for j in (-7..=7).map(f64::from) {
-                let d = center + j * 30.;
-                b.pole(Mat::BASE, d, q, 3.25, 0.105, 6.94, 0x919495);
-                for a in [x, y] {
-                    b.rod(Mat::STEEL, b.coord(d, q, 6.48), b.coord(d, a, 6.48), 0.054, 0x858483, 0.095);
-                    let h = height(a);
-                    let roll = if shuttle(a) { b.frame(d).roll * b.course.layout_sign(d) } else { 0. };
-                    b.rod(
-                        Mat::STEEL,
-                        b.coord(d, q, 5.9),
-                        b.coord(d, a - h * js::sin(roll), h * js::cos(roll) + 0.011),
-                        0.026,
-                        0x888688,
-                        0.,
-                    );
-                    b.box_(Mat::RUBBER, d, a, 6.345, 0.11, 0.32, 0.115, 0x6c5948);
-                }
+                (x + y) / 2.
+            }
+        };
+        for j in (-7..=7).map(f64::from) {
+            let d = center + j * 30.;
+            b.pole(Mat::BASE, d, q, 3.25, 0.105, 6.94, 0x919495);
+            for a in [x, y] {
+                b.rod(Mat::STEEL, b.coord(d, q, 6.48), b.coord(d, a, 6.48), 0.054, 0x858483, 0.095);
+                let h = height(a);
+                let roll = if shuttle(a) { b.frame(d).roll * b.course.layout_sign(d) } else { 0. };
+                b.rod(
+                    Mat::STEEL,
+                    b.coord(d, q, 5.9),
+                    b.coord(d, a - h * js::sin(roll), h * js::cos(roll) + 0.011),
+                    0.026,
+                    0x888688,
+                    0.,
+                );
+                b.box_(Mat::RUBBER, d, a, 6.345, 0.11, 0.32, 0.115, 0x6c5948);
             }
         }
+    }
 }
 
 // Wayfinding reconstructed from the blue overhead blades in the station
@@ -195,17 +196,17 @@ fn blade(b: &Batch, n: f64) -> Mat {
         ];
         b.kit.sign(
             &name,
-            canvas_map(640., 104., |g, w, h| {
+            &Arc::new(canvas_map(640., 104., |g, w, h| {
                 g.set_fill_style("#123e7c");
                 g.fill_rect(0., 0., w, h);
                 g.set_fill_style("#ffdc52");
                 g.set_font("bold 82px sans-serif");
-                g.fill_text(&js::string(n), 24., 81.);
+                g.fill_text(&js::string(n), 24., 81., None);
                 g.set_fill_style("#fff");
                 g.fill_rect(90., 10., 3., h - 20.);
                 g.set_font("bold 48px \"Apple SD Gothic Neo\",sans-serif");
                 g.fill_text(text[n as usize], 115., 70., 505.);
-            }),
+            })),
             0.92,
         );
     }
@@ -346,7 +347,7 @@ fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs) {
             }
             for s in [-1., 1.] {
                 let q = x + s * 1.36;
-                for [y, width, key, color] in
+                for (y, width, key, color) in
                     [(-0.234, 0.355, Mat::BASE, WHITE), (0.56, 0.533, Mat::GLASS, 0x5bb3a8), (1.14, 0.058, Mat::RUBBER, 0x33383c)]
                 {
                     b.rod(key, b.coord(foot, q, h + y), b.coord(top, q, deck + y), width, color, 0.133);
@@ -415,7 +416,7 @@ fn atrium(b: &Batch, &Layout { start, end, center, .. }: &Layout) {
         }
     }
     for j in (-10..=10).map(f64::from) {
-        let mut d = center + j * 15.35;
+        let d = center + j * 15.35;
         for i in (-8..8).map(f64::from) {
             let u = i * 5.;
             let v = u + 5.;
@@ -441,7 +442,14 @@ fn atrium(b: &Batch, &Layout { start, end, center, .. }: &Layout) {
             b.box_(Mat::STRIP, d, q - s * 1.86, 7.22, 1.67, 0.143, 0.298, 0xfffce4);
             if j < 10. {
                 for t in [-1., 1.] {
-                    b.rod(Mat::BASE, b.coord(d, q, 17.62 + t * 3.29), b.coord(d + 15.35, q, 17.62 - t * 3.29), 0.126, NO_TINT, 0.);
+                    b.rod(
+                        Mat::BASE,
+                        b.coord(d, q, 17.62 + t * 3.29),
+                        b.coord(d + 15.35, q, 17.62 - t * 3.29),
+                        0.126,
+                        NO_TINT,
+                        0.,
+                    );
                 }
             }
         }
@@ -462,8 +470,8 @@ fn atrium(b: &Batch, &Layout { start, end, center, .. }: &Layout) {
         b.sweep(sky, a, z, &[P(q + s * 7., 8.5), P(q + s * 7., 13.3)], 0xa9c6d1, 1., 6.);
         b.sweep(Mat::STEEL, a, z, &[P(q + s * 1.65 - 0.15, 17.45), P(q + s * 1.65 + 0.12, 17.69)], 0xbbbbbb, 1., 6.);
         for d in js::through(a, z, 4.) {
-                b.box_(Mat::BASE, d, q + s * 3., 10.94, 0.25, 4.85, 0.22, WHITE);
-            }
+            b.box_(Mat::BASE, d, q + s * 3., 10.94, 0.25, 4.85, 0.22, WHITE);
+        }
         let face = if s < 0. { a } else { z };
         // The platform continues under the low concrete end decks. The curtain
         // wall closes only the space above them, keeping the track mouths open.
@@ -479,7 +487,7 @@ fn atrium(b: &Batch, &Layout { start, end, center, .. }: &Layout) {
             b.box_(Mat::BASE, face, axis, h, js::min(85., w * 2.), 0.115, 0.183, 0x979c9e);
         }
         for i in (0..5).map(f64::from) {
-            let mut d = face + s * (7. + i * 13.7);
+            let d = face + s * (7. + i * 13.7);
             b.box_(Mat::BASE, d, axis, 7.23, 90., 0.66, 0.77, WHITE);
             for x in [-7., 12.6, 48.8, 68.7] {
                 b.pole(Mat::CEMENT, d, x, 4.12, 0.46, 6.64, 0xc9c8c1);

@@ -1,7 +1,7 @@
 //! src/scene/sindorim.ts
-use crate::material::{Mat};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::material::Mat;
 use crate::scene::geometry::{Batch, HALF, P, PI, WHITE};
 use crate::scene::guro_yard::guro_layout;
 use crate::scene::open_station::Apron;
@@ -60,8 +60,8 @@ fn ends(b: &Batch, st: &Platform, p: &Apron, i: f64, f: f64) {
             b.box_(Mat::CEMENT, d, mid, -3.245, w, 5.69, 0.16, 0x797b78);
         }
         for t in js::through(-100., 100., 10.) {
-                b.box_(Mat::CEMENT, st.d + t, mid, -1.27, w, 1.81, 0.77, 0x888988);
-            }
+            b.box_(Mat::CEMENT, st.d + t, mid, -1.27, w, 1.81, 0.77, 0x888988);
+        }
         return;
     }
     let a = st.d - HALF_LENGTH * s;
@@ -178,7 +178,15 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
         for o in [-1., 1.] {
             let e = x + o * (w / 2. + 0.21);
             let l = x + o * (w / 2. - 1.21);
-            b.sweep(Mat::BASE, a, z, &[P(x, h + 0.36), P(x, h + 0.56), P(e, h + 0.17), P(e, h), P(x, h + 0.36)], 0x868b9b, 2., 3.2);
+            b.sweep(
+                Mat::BASE,
+                a,
+                z,
+                &[P(x, h + 0.36), P(x, h + 0.56), P(e, h + 0.17), P(e, h), P(x, h + 0.36)],
+                0x868b9b,
+                2.,
+                3.2,
+            );
             for r in [0.28, 0.56, 0.84] {
                 let q = x + (e - x) * r;
                 let y = h + 0.56 - 0.39 * r;
@@ -204,8 +212,8 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
                 3.2,
             );
             for d in js::upto(a + 1.42, z, 2.91) {
-                    b.box_(Mat::LAMP, d, l, h - 0.29, 0.163, 0.047, 2.73, 0xe5ebf2);
-                }
+                b.box_(Mat::LAMP, d, l, h - 0.29, 0.163, 0.047, 2.73, 0xe5ebf2);
+            }
         }
     }
     // Closed roof flanks above the stairs.
@@ -223,50 +231,50 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
         );
     }
     for t in js::through(-102., 102., 6.) {
-            if t >= -24. && t <= 3. {
-                continue;
-            }
-            let mut d = at(t);
-            b.box_(Mat::STEEL, d, x, h - 0.066, w + 0.37, 0.175, 0.16, STEEL);
-            b.box_(Mat::BASE, d, x, h + 0.134, 0.31, 0.35, 0.28, METAL);
-            b.box_(Mat::PAINT, d, x, (f + h) / 2., 0.29, h - f, 0.35, 0xc2c0b8);
-            b.box_(Mat::STEEL, d, x, f + 0.16, 0.45, 0.32, 0.47, STEEL);
+        if t >= -24. && t <= 3. {
+            continue;
+        }
+        let d = at(t);
+        b.box_(Mat::STEEL, d, x, h - 0.066, w + 0.37, 0.175, 0.16, STEEL);
+        b.box_(Mat::BASE, d, x, h + 0.134, 0.31, 0.35, 0.28, METAL);
+        b.box_(Mat::PAINT, d, x, (f + h) / 2., 0.29, h - f, 0.35, 0xc2c0b8);
+        b.box_(Mat::STEEL, d, x, f + 0.16, 0.45, 0.32, 0.47, STEEL);
+        for o in [-1., 1.] {
+            b.rod(Mat::STEEL, b.coord(d, x, h - 0.93), b.coord(d, x + o * 1.68, h - 0.14), 0.066, METAL, 0.112);
+            b.face(labels.pole, d, x + o * 0.15, f + 1.59, 0.34, 0.454, o * HALF, WHITE, 0.);
+        }
+        if t == 102. || t == -30. {
+            continue;
+        }
+        let m = at(t + 3.);
+        if t % 18. == 0. {
+            b.box_(Mat::BASE, m, x, f + 2.58, 0.12, 0.79, 3.54, STEEL);
             for o in [-1., 1.] {
-                b.rod(Mat::STEEL, b.coord(d, x, h - 0.93), b.coord(d, x + o * 1.68, h - 0.14), 0.066, METAL, 0.112);
-                b.face(labels.pole, d, x + o * 0.15, f + 1.59, 0.34, 0.454, o * HALF, WHITE, 0.);
+                b.box_(Mat::STEEL, m + o * 1.16, x, 4.43, 0.066, 1.32, 0.066, METAL);
+                b.face(labels.name_for(o == st.side), m, x + o * 0.066, f + 2.58, 3.44, 0.717, o * HALF, WHITE, 0.);
             }
-            if t == 102. || t == -30. {
-                continue;
-            }
-            let m = at(t + 3.);
-            if t % 18. == 0. {
-                b.box_(Mat::BASE, m, x, f + 2.58, 0.12, 0.79, 3.54, STEEL);
-                for o in [-1., 1.] {
-                    b.box_(Mat::STEEL, m + o * 1.16, x, 4.43, 0.066, 1.32, 0.066, METAL);
-                    b.face(labels.name_for(o == st.side), m, x + o * 0.066, f + 2.58, 3.44, 0.717, o * HALF, WHITE, 0.);
-                }
-            } else if (t + 108.) % 18. == 6. {
-                bench(m, x, js::or(p.fence, s));
-            } else if active {
-                let q = x - st.side * 1.67;
-                let screen = (t + 108.) % 36. == 12.;
-                b.box_(Mat::RUBBER, m, q, f + 2.55, 2.44, if screen { 0.74 } else { 0.55 }, 0.17, 0x202426);
-                for o in [-1., 1.] {
-                    b.face(
-                        if screen { labels.led } else { labels.platform },
-                        m + o * 0.089,
-                        q,
-                        f + 2.55,
-                        2.34,
-                        if screen { 0.66 } else { 0.475 },
-                        if o > 0. { PI } else { 0. },
-                        WHITE,
-                        0.,
-                    );
-                    b.box_(Mat::STEEL, m, q + o * 0.78, 4.42, 0.045, 1.35, 0.045, STEEL);
-                }
+        } else if (t + 108.) % 18. == 6. {
+            bench(m, x, js::or(p.fence, s));
+        } else if active {
+            let q = x - st.side * 1.67;
+            let screen = (t + 108.) % 36. == 12.;
+            b.box_(Mat::RUBBER, m, q, f + 2.55, 2.44, if screen { 0.74 } else { 0.55 }, 0.17, 0x202426);
+            for o in [-1., 1.] {
+                b.face(
+                    if screen { labels.led } else { labels.platform },
+                    m + o * 0.089,
+                    q,
+                    f + 2.55,
+                    2.34,
+                    if screen { 0.66 } else { 0.475 },
+                    if o > 0. { PI } else { 0. },
+                    WHITE,
+                    0.,
+                );
+                b.box_(Mat::STEEL, m, q + o * 0.78, 4.42, 0.045, 1.35, 0.045, STEEL);
             }
         }
+    }
 }
 
 // OSM 553675216. The glazed concourse spans all six roads. Its short
@@ -328,8 +336,8 @@ fn concourse(b: &Batch, st: &Platform, aprons: &[Apron], f: f64) {
         let side = x + o * w / 2.;
         b.box_(Mat::STEEL, d, side, 10.72, 0.32, 4.8, 51., 0x476777);
         for j in js::through(-24., 24., 2.) {
-                b.box_(Mat::PAINT, d + j, side + o * 0.2, 10.72, 0.24, 4.93, 0.12, METAL);
-            }
+            b.box_(Mat::PAINT, d + j, side + o * 0.2, 10.72, 0.24, 4.93, 0.12, METAL);
+        }
         b.box_(Mat::CEMENT, d, side, 3.28, 0.73, 8.44, 51., 0x9e9e99);
     }
     // An elliptical clerestory over the northern half of the concourse.
@@ -354,8 +362,8 @@ fn concourse(b: &Batch, st: &Platform, aprons: &[Apron], f: f64) {
     b.box_(Mat::PAINT, at(34.), wing, 8.64, 8.03, 0.22, 36.08, NAVY);
     b.box_(Mat::STEEL, at(34.), wing, 11.74, 8.13, 0.114, 36.04, METAL);
     for i in js::through(17., 52., 2.) {
-            b.box_(Mat::STEEL, at(i), wing, 9.82, 8.07, 4.71, 0.15, METAL);
-        }
+        b.box_(Mat::STEEL, at(i), wing, 9.82, 8.07, 4.71, 0.15, METAL);
+    }
     for t in [21., 34., 49.] {
         b.box_(Mat::CEMENT, at(t), wing, 3.19, 1.12, 8.54, 1.19, STONE);
     }

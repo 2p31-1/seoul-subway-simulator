@@ -1,14 +1,14 @@
 //! src/scene/guil.ts
-use crate::material::{Mat, mat};
+use crate::canvas::canvas_map;
 use crate::course::{Course, Platform};
+use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use crate::js;
 use crate::lines::smoothstep;
+use crate::material::{mat, Mat};
 use crate::scene::geometry::{random, Batch, HALF, P, PI, WHITE};
-use crate::canvas::canvas_map;
 use crate::scene::open_station::station_doors;
 use crate::scene::signs::Signs;
 use crate::scene::way::{gap_at, siding_at};
-use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use std::sync::{Arc, LazyLock};
 
 // OSM ways 311725617, 311725621, 311725620, 311725670, south to north.
@@ -78,10 +78,11 @@ static BEAM_SHAPE: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeomet
 fn beam(b: &Batch, key: Mat, a: Vector3, z: Vector3, width: f64, height: f64, color: u32) {
     let mut axis = *z.clone().sub(a);
     let length = axis.length();
-    *axis.normalize();
+    axis.normalize();
     let across = *v3(axis.z, 0., -axis.x).normalize();
     let mut basis = *Matrix4::new().make_basis(across, *Vector3::default().cross_vectors(axis, across), axis);
-    *basis.scale(v3(width, height, length + 0.02)).set_position(*a.clone().lerp(z, 0.5));
+    let middle = *a.clone().lerp(z, 0.5);
+    basis.scale(v3(width, height, length + 0.02)).set_position(middle.x, middle.y, middle.z);
     b.add(&BEAM_SHAPE, key, &basis, color);
 }
 
@@ -97,8 +98,7 @@ pub fn guil_track(b: &Batch, a: f64, z: f64, g: &Guil) {
         for j in js::range(0., n) {
             let s = a + (z - a) * j / n;
             let t = a + (z - a) * (j + 1.) / n;
-            let slab =
-                |key: Mat, x: f64, y: f64, w: f64, h: f64, color: u32| beam(b, key, at(s, x, y), at(t, x, y), w, h, color);
+            let slab = |key: Mat, x: f64, y: f64, w: f64, h: f64, color: u32| beam(b, key, at(s, x, y), at(t, x, y), w, h, color);
             slab(Mat::CEMENT, 0., -0.85, 4.08, 1.02, 0x92918e);
             slab(Mat::PAINT, 0., -1.56, 3.6, 0.47, if elevated { 0x729394 } else { 0x6d7379 });
             if i == g.active {
@@ -143,91 +143,91 @@ pub fn guil_track(b: &Batch, a: f64, z: f64, g: &Guil) {
         }
         if i != g.active {
             for d in js::upto(js::ceil(a / 0.625) * 0.625, z, 0.625) {
-                    let q = guil_axis(c, g, d, i);
-                    b.box_(Mat::SLEEPER, d, q.x, q.y - 0.21, 2.45, 0.126, 0.236, 0x998f80);
-                }
+                let q = guil_axis(c, g, d, i);
+                b.box_(Mat::SLEEPER, d, q.x, q.y - 0.21, 2.45, 0.126, 0.236, 0x998f80);
+            }
         }
     }
     // East abutment, Kakao Roadview 1212851820 (2026-07). Chamfered
     // openings face the highway on the south side. Span the crossing
     // wherever an express track is too close for another column.
     for d in js::upto(g.st.d + js::ceil((a - g.st.d) / 8.) * 8., z, 8.) {
-            let t = (d - g.st.d) * c.dir;
-            if t > -112. {
-                continue;
-            }
-            let top = guil_axis(c, g, d, 0.);
-            let loc = top.x - 1.42 * c.dir;
-            if [1., 2., 3.].into_iter().any(|i| js::abs(guil_axis(c, g, d, i).x - loc) < 3.45) {
-                continue;
-            }
-            b.box_(Mat::CEMENT, d, loc, top.y - 9.21, 1.91, 1.59, 8.45, 0xadaba4);
-            b.box_(Mat::CEMENT, d, loc, top.y - 4.92, 1.21, 7.42, 2.03, 0xc1b59e);
-            for sign in [-1., 1.] {
-                b.box_r(Mat::CEMENT, d + sign * 1.1, loc, top.y - 1.74, 1.21, 1.64, 1.64, 0xc1b59e, 0., PI / 4., 0.);
-            }
+        let t = (d - g.st.d) * c.dir;
+        if t > -112. {
+            continue;
         }
+        let top = guil_axis(c, g, d, 0.);
+        let loc = top.x - 1.42 * c.dir;
+        if [1., 2., 3.].into_iter().any(|i| js::abs(guil_axis(c, g, d, i).x - loc) < 3.45) {
+            continue;
+        }
+        b.box_(Mat::CEMENT, d, loc, top.y - 9.21, 1.91, 1.59, 8.45, 0xadaba4);
+        b.box_(Mat::CEMENT, d, loc, top.y - 4.92, 1.21, 7.42, 2.03, 0xc1b59e);
+        for sign in [-1., 1.] {
+            b.box_r(Mat::CEMENT, d + sign * 1.1, loc, top.y - 1.74, 1.21, 1.64, 1.64, 0xc1b59e, 0., PI / 4., 0.);
+        }
+    }
     // Columns on the upper road straddle the express crossover. Never put
     // a pier under the upper centre line while a lower track passes below.
     for d in js::upto(g.st.d + js::ceil((a - g.st.d - 15.) / 30.) * 30. + 15., z, 30.) {
-            let t = (d - g.st.d) * c.dir;
-            let tracks = [0., 1., 2., 3.].map(|i| guil_axis(c, g, d, i));
-            let lower = tracks[1].y;
-            let upper = tracks[0].y;
-            let bed = (if js::abs(t) < 118. { 6.2 } else { js::min(c.surface_level(d) - 1., c.frame(d).y + lower - 3.5) })
-                - c.frame(d).y;
-            let pier = |x: f64, y: f64, w: f64| {
-                let h = y - 1.92 - bed;
-                if h <= 0. {
-                    return;
-                }
-                b.box_(Mat::CEMENT, d, x, y - 2.1, w + 0.95, 0.74, 2.46, 0xb4b2a8);
-                b.box_(Mat::COLUMN, d, x, bed + h / 2., w, h, 1.7, 0xa9a9a0);
-                if js::abs(t) < 118. {
-                    b.box_(Mat::CEMENT, d, x, bed + 2.96, w + 0.75, 1.15, 2.43, 0x6c706b);
-                }
-            };
-            for q in &tracks[1..] {
-                pier(q.x, lower, 1.91);
+        let t = (d - g.st.d) * c.dir;
+        let tracks = [0., 1., 2., 3.].map(|i| guil_axis(c, g, d, i));
+        let lower = tracks[1].y;
+        let upper = tracks[0].y;
+        let bed =
+            (if js::abs(t) < 118. { 6.2 } else { js::min(c.surface_level(d) - 1., c.frame(d).y + lower - 3.5) }) - c.frame(d).y;
+        let pier = |x: f64, y: f64, w: f64| {
+            let h = y - 1.92 - bed;
+            if h <= 0. {
+                return;
             }
-            if js::abs(t) <= 105. {
-                for [i, drift] in [[0., -4.05], [1., 5.25], [3., 4.05]] {
-                    let q = tracks[i as usize];
-                    let x = q.x + drift * c.dir;
-                    pier(x, q.y, 1.58);
-                    b.box_(Mat::CEMENT, d, x, q.y - 1.16, 5.65, 1.29, 1.72, 0xaba9a1);
-                }
+            b.box_(Mat::CEMENT, d, x, y - 2.1, w + 0.95, 0.74, 2.46, 0xb4b2a8);
+            b.box_(Mat::COLUMN, d, x, bed + h / 2., w, h, 1.7, 0xa9a9a0);
+            if js::abs(t) < 118. {
+                b.box_(Mat::CEMENT, d, x, bed + 2.96, w + 0.75, 1.15, 2.43, 0x6c706b);
             }
-            let suspended = upper - lower > 7.;
-            if suspended && t < -105. {
-                let lo = js::min_of(tracks.map(|q| q.x)) - 3.85;
-                let hi = js::max_of(tracks.map(|q| q.x)) + 3.85;
-                for x in [lo, hi] {
-                    pier(x, upper, 1.36);
-                }
-                b.box_(Mat::CEMENT, d, (lo + hi) / 2., upper - 2.04, hi - lo + 0.9, 0.71, 1.88, 0xb3b1a9);
-            } else {
-                pier(tracks[0].x, upper, 1.82);
-            }
-            for (i, q) in tracks.iter().enumerate() {
-                let i = i as f64;
-                let sign = if i == 0. || i == 1. { -c.dir } else { c.dir };
-                let near = js::abs(t) <= 105.;
-                if i == 1. || i == 2. {
-                    let x = (tracks[1].x + tracks[2].x) / 2.;
-                    if i == 1. {
-                        b.pole(Mat::STEEL, d, x, lower + 3.56, 0.14, 7.24, 0x5f7278);
-                    }
-                    b.box_(Mat::STEEL, d, (q.x + x) / 2., lower + 6.33, js::abs(q.x - x) + 0.24, 0.12, 0.17, 0x53646a);
-                } else {
-                    let x = q.x + sign * (if near { 4.13 } else { 2.46 });
-                    b.pole(Mat::STEEL, d, x, q.y + 3.46, 0.14, 7.16, 0x65757a);
-                    b.box_(Mat::STEEL, d, (q.x + x) / 2., q.y + 6.4, js::abs(q.x - x) + 0.3, 0.12, 0.15, 0x6c7777);
-                    b.rod(Mat::STEEL, b.coord(d, x, q.y + 5.1), b.coord(d, q.x + sign * 0.64, q.y + 6.36), 0.056, 0x6d7c80, 0.);
-                }
-                b.pole(Mat::STEEL, d, q.x, q.y + 5.77, 0.036, 1.18, 0x535553);
+        };
+        for q in &tracks[1..] {
+            pier(q.x, lower, 1.91);
+        }
+        if js::abs(t) <= 105. {
+            for [i, drift] in [[0., -4.05], [1., 5.25], [3., 4.05]] {
+                let q = tracks[i as usize];
+                let x = q.x + drift * c.dir;
+                pier(x, q.y, 1.58);
+                b.box_(Mat::CEMENT, d, x, q.y - 1.16, 5.65, 1.29, 1.72, 0xaba9a1);
             }
         }
+        let suspended = upper - lower > 7.;
+        if suspended && t < -105. {
+            let lo = js::min_of(tracks.map(|q| q.x)) - 3.85;
+            let hi = js::max_of(tracks.map(|q| q.x)) + 3.85;
+            for x in [lo, hi] {
+                pier(x, upper, 1.36);
+            }
+            b.box_(Mat::CEMENT, d, (lo + hi) / 2., upper - 2.04, hi - lo + 0.9, 0.71, 1.88, 0xb3b1a9);
+        } else {
+            pier(tracks[0].x, upper, 1.82);
+        }
+        for (i, q) in tracks.iter().enumerate() {
+            let i = i as f64;
+            let sign = if i == 0. || i == 1. { -c.dir } else { c.dir };
+            let near = js::abs(t) <= 105.;
+            if i == 1. || i == 2. {
+                let x = (tracks[1].x + tracks[2].x) / 2.;
+                if i == 1. {
+                    b.pole(Mat::STEEL, d, x, lower + 3.56, 0.14, 7.24, 0x5f7278);
+                }
+                b.box_(Mat::STEEL, d, (q.x + x) / 2., lower + 6.33, js::abs(q.x - x) + 0.24, 0.12, 0.17, 0x53646a);
+            } else {
+                let x = q.x + sign * (if near { 4.13 } else { 2.46 });
+                b.pole(Mat::STEEL, d, x, q.y + 3.46, 0.14, 7.16, 0x65757a);
+                b.box_(Mat::STEEL, d, (q.x + x) / 2., q.y + 6.4, js::abs(q.x - x) + 0.3, 0.12, 0.15, 0x6c7777);
+                b.rod(Mat::STEEL, b.coord(d, x, q.y + 5.1), b.coord(d, q.x + sign * 0.64, q.y + 6.36), 0.056, 0x6d7c80, 0.);
+            }
+            b.pole(Mat::STEEL, d, q.x, q.y + 5.77, 0.036, 1.18, 0x535553);
+        }
+    }
 }
 
 // WorldCover 16 m water cells either side of the bridge.
@@ -330,8 +330,8 @@ fn west_exit(b: &Batch, g: &Guil, f: f64) {
                 b.box_(Mat::STEEL, d + 2.23 * s, x(u + k * 1.16), y + height / 2., 0.11, height, 0.11, frame);
             }
             for j in js::upto(0., height, 1.3) {
-                    b.box_(Mat::STEEL, d + 2.23 * s, x(u), y + j, 2.43, 0.065, 0.13, frame);
-                }
+                b.box_(Mat::STEEL, d + 2.23 * s, x(u), y + j, 2.43, 0.065, 0.13, frame);
+            }
         }
         b.box_(Mat::PAINT, d, x(u), floor + 3.83, 3.78, 0.63, 4.84, white);
     }
@@ -343,7 +343,7 @@ fn placard(b: &Batch, n: f64) -> Mat {
     if !b.kit.has(key) {
         b.kit.sign(
             &name,
-            canvas_map(768., 160., |p, w, h| {
+            &Arc::new(canvas_map(768., 160., |p, w, h| {
                 p.set_fill_style("#143878");
                 p.fill_rect(0., 0., w, h);
                 p.set_fill_style("#f9f8f2");
@@ -351,11 +351,11 @@ fn placard(b: &Batch, n: f64) -> Mat {
                 p.set_fill_style("#142d5c");
                 p.set_text_align("center");
                 p.set_font("bold 103px sans-serif");
-                p.fill_text(&js::string(n), 71., 119.);
+                p.fill_text(&js::string(n), 71., 119., None);
                 let text = ["", "구로 · 서울역 방면", "구로 · 용산 방면", "부평 · 동인천 방면", "개봉 · 인천 방면"];
                 p.set_fill_style("white");
                 p.set_font("bold 51px sans-serif");
-                p.fill_text(text[n as usize], 448., 77.);
+                p.fill_text(text[n as usize], 448., 77., None);
                 p.set_fill_style(if n == 2. || n == 3. { "#ffdc77" } else { "#d9e8ff" });
                 p.set_font("bold 28px sans-serif");
                 p.fill_text(
@@ -370,8 +370,9 @@ fn placard(b: &Batch, n: f64) -> Mat {
                     },
                     448.,
                     129.,
+                    None,
                 );
-            }),
+            })),
             0.92,
         );
     }
@@ -414,7 +415,8 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             3.2,
         );
         b.sweep(Mat::GRANITE, a, z, &[P(l, y - 0.13), P(l, y), P(r, y), P(r, y - 0.13)], 0xdad8ce, 1., 3.2);
-        for &side in if i == 1. { &[-1., 1.][..] } else { &[-s] } {
+        let own = [-s];
+        for &side in if i == 1. { &[-1., 1.][..] } else { &own } {
             let x = centre + side * (width / 2. - 0.63);
             b.sweep(Mat::BUMPS, a, z, &[P(x - 0.155, y + 0.012), P(x + 0.155, y + 0.012)], 0xffffff, 0.31, 3.2);
             // End posts follow their own platform elevation, even when the
@@ -546,8 +548,8 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             b.sweep(Mat::GLASS, a, z, &[P(back, y + 1.), P(back, y + 3.68)], 0x83a8b1, 1., 3.2);
             b.sweep(Mat::PAINT, a, z, &[P(back, y + 3.04), P(back, y + 4.04)], 0xe4e1d4, 1., 3.2);
             for u in js::upto(a, z, 1.56) {
-                    b.box_(Mat::STEEL, u, back, y + 2., 0.09, 2.12, 0.062, 0x777e80);
-                }
+                b.box_(Mat::STEEL, u, back, y + 2., 0.09, 2.12, 0.062, 0x777e80);
+            }
             for h in [1.03, 2.88, 3.61] {
                 b.sweep(Mat::STEEL, a, z, &[P(back - s * 0.04, y + h), P(back - s * 0.04, y + h + 0.067)], 0x90999b, 1., 3.2);
             }
@@ -566,7 +568,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             if !island {
                 b.rod(Mat::STEEL, b.coord(d, col, roof - 1.56), b.coord(d, centre, roof - 0.31), 0.071, 0xabc1be, 0.12);
             }
-            for &sign in if island { &[-1., 1.][..] } else { &[-s] } {
+            for &sign in if island { &[-1., 1.][..] } else { &own } {
                 let x = centre + sign * (width / 2. - 1.28);
                 b.box_(Mat::BASE, d, x, roof - 0.48, 0.26, 0.094, 2.96, 0x96978e);
                 b.box_(Mat::STRIP, d, x, roof - 0.54, 0.18, 0.035, 2.87, 0xfff3d2);

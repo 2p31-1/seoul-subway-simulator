@@ -1,8 +1,8 @@
 //! src/scene/noryangjin-market.ts
-use crate::material::{Mat};
-use crate::js;
-use crate::scene::geometry::Batch;
 use crate::geom::{v3, Vector3};
+use crate::js;
+use crate::material::Mat;
+use crate::scene::geometry::Batch;
 
 // Keep the mapped footprint fixed in the world across all six running tracks.
 // u increases west towards Daebang, v north towards the river.
@@ -50,33 +50,33 @@ pub fn noryangjin_market(b: &Batch, a: f64, z: f64) {
     // Wall limits and heights estimated from the baseball ground photograph.
     // https://sjhitec.co.kr/galleryboard/?bmode=view&idx=6644056
     for n in js::upto(-258., 162., 6.) {
-            if !owns(n + 3.) {
-                continue;
-            }
-            let top = if n < -112. { 1.72 } else { 1.46 };
-            box_(Mat::CEMENT, n + 3., top - 6., 57., 6., 12., 0.37, if n % 18. != 0. { 0xb7afa1 } else { 0xaea89a });
-            box_(Mat::BASE, n + 3., top, 57., 6., 0.16, 0.54, 0xaca69b);
-            box_(Mat::CEMENT, n, top - 2.35, 56.82, 0.24, 4.92, 0.34, 0x969287);
-            box_(Mat::BASE, n + 3., top - 0.48, 56.79, 6., 0.046, 0.078, 0x908a80);
-            // Support the rail and sleeper stacks on the level yard shoulder.
-            if n >= -234. && n < -132. {
-                box_(Mat::BASE, n + 3., -6.52, 40.5, 6., 12., 33., 0x928570);
-            }
+        if !owns(n + 3.) {
+            continue;
         }
+        let top = if n < -112. { 1.72 } else { 1.46 };
+        box_(Mat::CEMENT, n + 3., top - 6., 57., 6., 12., 0.37, if n % 18. != 0. { 0xb7afa1 } else { 0xaea89a });
+        box_(Mat::BASE, n + 3., top, 57., 6., 0.16, 0.54, 0xaca69b);
+        box_(Mat::CEMENT, n, top - 2.35, 56.82, 0.24, 4.92, 0.34, 0x969287);
+        box_(Mat::BASE, n + 3., top - 0.48, 56.79, 6., 0.046, 0.078, 0x908a80);
+        // Support the rail and sleeper stacks on the level yard shoulder.
+        if n >= -234. && n < -132. {
+            box_(Mat::BASE, n + 3., -6.52, 40.5, 6., 12., 33., 0x928570);
+        }
+    }
     // At the new market the solid wall gives way to an open fence.
     let v = |u: f64| 57. - 10. * js::min(1., (u - 162.) / 36.);
     for n in js::upto(162., 450., 6.) {
-            if !owns(n + 3.) {
-                continue;
-            }
-            box_(Mat::STEEL, n, 0.61, v(n), 0.12, 1.86, 0.12, 0x848987);
-            for height in [0.18, 0.83, 1.48] {
-                b.rod(Mat::BASE, at(n, height, v(n)), at(n + 6., height, v(n + 6.)), 0.036, 0x78817c, 0.068);
-            }
-            let delta = v(n + 6.) - v(n);
-            let p = at(n + 3., -6., v(n + 3.));
-            b.block(Mat::CEMENT, p.x, p.y, p.z, js::hypot(&[6., delta]), 12., 0.34, 0xada99b, yaw - js::atan2(delta, 6.));
+        if !owns(n + 3.) {
+            continue;
         }
+        box_(Mat::STEEL, n, 0.61, v(n), 0.12, 1.86, 0.12, 0x848987);
+        for height in [0.18, 0.83, 1.48] {
+            b.rod(Mat::BASE, at(n, height, v(n)), at(n + 6., height, v(n + 6.)), 0.036, 0x78817c, 0.068);
+        }
+        let delta = v(n + 6.) - v(n);
+        let p = at(n + 3., -6., v(n + 3.));
+        b.block(Mat::CEMENT, p.x, p.y, p.z, js::hypot(&[6., delta]), 12., 0.34, 0xada99b, yaw - js::atan2(delta, 6.));
+    }
     // OSM 688383917: tall black ball-stop poles along the diamond.
     if owns(-172.) {
         box_(Mat::BASE, -171., -7.99, 101., 96., 12., 72., 0x477446);

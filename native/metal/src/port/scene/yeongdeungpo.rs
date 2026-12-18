@@ -1,15 +1,16 @@
 //! src/scene/yeongdeungpo.ts
-use crate::material::{Mat, mat};
+use crate::canvas::canvas_map;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::smoothstep;
+use crate::material::{mat, Mat};
 use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
-use crate::canvas::canvas_map;
 use crate::scene::open_station::Apron;
 use crate::scene::signs::Signs;
 use crate::scene::turnout::rail_centre;
+use std::sync::Arc;
 
 // OSM 624851875–82, 315166253/5 and 1418621446–59. The transverse
 // origin is midway between the local lines. Positive faces the plaza.
@@ -83,7 +84,7 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         0xafa797,
         1.6,
         3.,
-        Sweep { shift: Some(&shift), lum: Some(&shade), stretch: Some(&width), ..Default::default() },
+        Sweep { shift: Some(&shift), lum: Some(&|d, _, _| shade(d)), stretch: Some(&width), ..Default::default() },
     );
     let barrier = |d: f64| center(d) + c.dir * (4.3 + 7.2 * (1. - smoothstep(145., 230., js::abs(d - st.d))));
     b.sweep_with(
@@ -110,11 +111,11 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         );
     }
     for d in js::upto(js::ceil(a / 3.) * 3., z, 3.) {
-            b.box_(Mat::STEEL, d, barrier(d), 1.72, 0.2, 2.08, 0.112, 0x777a73);
-        }
+        b.box_(Mat::STEEL, d, barrier(d), 1.72, 0.2, 2.08, 0.112, 0x777a73);
+    }
     let g = rail_centre(1.435);
     for i in js::range(0., ROADS.len() as f64) {
-        if i == active || paired && i == (js::to_int32(active) ^ js::to_int32(1.)) {
+        if i == active || paired && i == ((js::to_int32(active) ^ 1) as f64) {
             continue;
         }
         let axis = |d: f64| section(d)[i as usize];
@@ -126,11 +127,11 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
             0xb6ada1,
             1.7,
             2.,
-            Sweep { shift: Some(&axis), lum: Some(&shade), ..Default::default() },
+            Sweep { shift: Some(&axis), lum: Some(&|d, _, _| shade(d)), ..Default::default() },
         );
         for d in js::upto(js::ceil(a / 0.65) * 0.65, z, 0.65) {
-                b.box_(Mat::SLEEPER, d, axis(d), -0.212, 2.47, 0.124, 0.248, if shade(d) < 0.7 { 0x69655f } else { 0x958e85 });
-            }
+            b.box_(Mat::SLEEPER, d, axis(d), -0.212, 2.47, 0.124, 0.248, if shade(d) < 0.7 { 0x69655f } else { 0x958e85 });
+        }
         for q in [-g, g] {
             b.sweep_with(
                 Mat::GRIME,
@@ -157,7 +158,7 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
                 0xc9c9bd,
                 1.,
                 2.,
-                Sweep { shift: Some(&axis), lum: Some(&shade), ..Default::default() },
+                Sweep { shift: Some(&axis), lum: Some(&|d, _, _| shade(d)), ..Default::default() },
             );
         }
         for h in [5.2, 5.96] {
@@ -203,7 +204,7 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         }
         for (i, &x) in axes.iter().enumerate() {
             let i = i as f64;
-            if i == active || paired && i == (js::to_int32(active) ^ js::to_int32(1.)) {
+            if i == active || paired && i == ((js::to_int32(active) ^ 1) as f64) {
                 suspension(b, d, x, if i % 2. != 0. { 1. } else { -1. }, 6.63, None);
             } else {
                 b.box_(Mat::STEEL, d, x, 6.29, 0.056, 0.66, 0.058, 0x747674);
@@ -234,29 +235,29 @@ fn nameboard(b: &Batch, number: f64) -> Mat {
         ];
         b.kit.sign(
             &name,
-            canvas_map(672., 144., |g, w, h| {
+            &Arc::new(canvas_map(672., 144., |g, w, h| {
                 g.set_fill_style("#164376");
                 g.fill_rect(0., 0., w, h);
                 g.set_fill_style("#fff");
                 g.set_text_align("center");
                 if number == 0. {
                     g.set_font("bold 89px sans-serif");
-                    g.fill_text("영등포역", 173., 103.);
+                    g.fill_text("영등포역", 173., 103., None);
                     g.set_font("45px sans-serif");
                     g.fill_text("Yeongdeungpo", 499., 90., 304.);
                     return;
                 }
                 g.set_font("bold 84px sans-serif");
-                g.fill_text("영등포", 180., 83.);
+                g.fill_text("영등포", 180., 83., None);
                 g.set_font("38px sans-serif");
-                g.fill_text("Yeongdeungpo", 180., 127.);
+                g.fill_text("Yeongdeungpo", 180., 127., None);
                 g.set_fill_style("#ffdb52");
                 g.set_font("bold 72px sans-serif");
-                g.fill_text(&js::string(number), 490., 73.);
+                g.fill_text(&js::string(number), 490., 73., None);
                 g.set_fill_style("#fff");
                 g.set_font("bold 38px sans-serif");
                 g.fill_text(destination[number as usize], 490., 122., 305.);
-            }),
+            })),
             0.92,
         );
     }
@@ -349,7 +350,8 @@ pub fn yeongdeungpo_station(
                 b.box_(Mat::STEEL, end, mid(end) + w * (j / 6. - 0.5), h + 0.53, 0.055, 1.06, 0.058, 0x777772);
             }
         }
-        for &i in if first == 0. { &[0.][..] } else { &[first, last] } {
+        let edges = [first, last];
+        for &i in if first == 0. { &edges[..1] } else { &edges[..] } {
             let sign = if i % 2. != 0. { 1. } else { -1. };
             let side = sign * dir;
             let face = |d: f64| section(d)[i as usize] - side * (if high { edge } else { 1.73 });
@@ -382,11 +384,11 @@ pub fn yeongdeungpo_station(
             b.box_(Mat::STEEL, st.d, glass, h + 2.57, 0.24, 0.74, 210., 0xb2b3ac);
             b.box_(Mat::PAINT, st.d, glass + side * 0.128, h + 2.31, 0.022, 0.047, 210., 0x29507a);
             for t in js::through(-104., 104., 2.) {
-                    b.box_(Mat::STEEL, at(t), glass, h + 1.12, 0.1, 2.24, 0.079, 0x8a8b8a);
-                    if t % 20. == 0. {
-                        b.face(nameboard(b, i + 1.), at(t), glass + side * 0.127, h + 2.64, 3.12, 0.57, side * HALF, WHITE, 0.);
-                    }
+                b.box_(Mat::STEEL, at(t), glass, h + 1.12, 0.1, 2.24, 0.079, 0x8a8b8a);
+                if t % 20. == 0. {
+                    b.face(nameboard(b, i + 1.), at(t), glass + side * 0.127, h + 2.64, 3.12, 0.57, side * HALF, WHITE, 0.);
                 }
+            }
         }
         // The intercity canopies continue into daylight west of the hall.
         let start = if high { -135. } else { -70. };
@@ -435,38 +437,38 @@ pub fn yeongdeungpo_station(
             );
         }
         for t in js::upto(start + 4., end, 9.) {
-                let d = at(t);
-                let q = mid(d);
-                let under = t < 75.;
-                let top = if under { 6.92 } else { roof };
-                let stairs = t > -31. && t < 2.;
-                if stairs {
-                    continue;
+            let d = at(t);
+            let q = mid(d);
+            let under = t < 75.;
+            let top = if under { 6.92 } else { roof };
+            let stairs = t > -31. && t < 2.;
+            if stairs {
+                continue;
+            }
+            b.box_(Mat::CEMENT, d, q, (top + h) / 2., 0.73, top - h, 0.78, 0xd3d3c9);
+            b.box_(Mat::PAINT, d, q, h + 0.82, 0.75, 1.64, 0.8, if high { 0x799e94 } else { 0x388b79 });
+            b.box_(Mat::PAINT, d, q, h + 1.78, 0.75, 0.28, 0.8, if high { 0x556b76 } else { 0x9d4a4b });
+            b.box_(Mat::STEEL, d, q, roof - 0.16, half(d) * 1.93, 0.25, 0.21, 0x767974);
+            if t < end - 10. && js::abs(t - start - 4.) % 36. == 0. {
+                for s in [-1., 1.] {
+                    b.box_(Mat::BASE, d, q + s * 0.42, h + 2.07, 0.1, 0.78, 3.44, 0x172733);
+                    b.face(
+                        nameboard(b, 1. + (if s == dir { first } else { last })),
+                        d,
+                        q + s * 0.478,
+                        h + 2.07,
+                        3.3,
+                        0.69,
+                        s * HALF,
+                        WHITE,
+                        0.,
+                    );
                 }
-                b.box_(Mat::CEMENT, d, q, (top + h) / 2., 0.73, top - h, 0.78, 0xd3d3c9);
-                b.box_(Mat::PAINT, d, q, h + 0.82, 0.75, 1.64, 0.8, if high { 0x799e94 } else { 0x388b79 });
-                b.box_(Mat::PAINT, d, q, h + 1.78, 0.75, 0.28, 0.8, if high { 0x556b76 } else { 0x9d4a4b });
-                b.box_(Mat::STEEL, d, q, roof - 0.16, half(d) * 1.93, 0.25, 0.21, 0x767974);
-                if t < end - 10. && js::abs(t - start - 4.) % 36. == 0. {
-                    for s in [-1., 1.] {
-                        b.box_(Mat::BASE, d, q + s * 0.42, h + 2.07, 0.1, 0.78, 3.44, 0x172733);
-                        b.face(
-                            nameboard(b, 1. + (if s == dir { first } else { last })),
-                            d,
-                            q + s * 0.478,
-                            h + 2.07,
-                            3.3,
-                            0.69,
-                            s * HALF,
-                            WHITE,
-                            0.,
-                        );
-                    }
-                    if high {
-                        bench(at(t + 4.), q, dir);
-                    }
+                if high {
+                    bench(at(t + 4.), q, dir);
                 }
             }
+        }
         // Stairs to the concourse above the platform.
         let w = js::min(span - 2.8, 2.48);
         for j in (0..39).map(f64::from) {
@@ -492,7 +494,7 @@ pub fn yeongdeungpo_station(
         b.box_(Mat::CEMENT, d, q, 3.62, 1.57, 8.6, 2.22, 0x93928c);
         b.box_(Mat::CEMENT, d, q, 7.99, 4.8, 0.78, 3.1, 0x868581);
     }
-    station_building(b, st, center);
+    station_building(b, st, &center);
 }
 
 fn station_offset(c: &Course, st: &Platform) -> f64 {
@@ -511,11 +513,10 @@ fn station_offset(c: &Course, st: &Platform) -> f64 {
 // shop storeys and rooftop plant are visual estimates from the aerial view.
 fn station_building(b: &Batch, st: &Platform, tracks: &[f64]) {
     let dir = b.course.dir;
-    let offset = station_offset(b.course, st);
+    let offset = station_offset(&b.course, st);
     let at = |t: f64| st.d + dir * (t - offset);
     let x = |q: f64| tracks[0] + dir * (q - ROADS[0]);
-    let box_ =
-        |key: Mat, t: f64, q: f64, y: f64, w: f64, h: f64, l: f64, color: u32| b.box_(key, at(t), x(q), y, w, h, l, color);
+    let box_ = |key: Mat, t: f64, q: f64, y: f64, w: f64, h: f64, l: f64, color: u32| b.box_(key, at(t), x(q), y, w, h, l, color);
     box_(Mat::CEMENT, -35., -16.5, 7.5, 70., 1.18, 210., 0x595750);
     // The road deck cuts diagonally across the corner of the plan. Step
     // the rear wing back along it, rather than enclosing the overpass.
@@ -529,12 +530,12 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64]) {
     }
     box_(Mat::CEMENT, -2., 26., 7.5, 20., 1.18, 156., 0x77786e);
     for t in js::through(-136., 70., 6.) {
-            let back = if t >= -88. { -49. - 8. * rear.iter().filter(|end| t < **end).count() as f64 } else { -49. };
-            box_(Mat::BASE, t, (back + 16.) / 2., 6.75, 16. - back, 0.39, 0.45, 0x474641);
-            if t >= -88. && t < 24. {
-                box_(Mat::CEMENT, t, -84., 3.25, 1.28, 7., 1.2, 0x959890);
-            }
+        let back = if t >= -88. { -49. - 8. * rear.iter().filter(|end| t < **end).count() as f64 } else { -49. };
+        box_(Mat::BASE, t, (back + 16.) / 2., 6.75, 16. - back, 0.39, 0.45, 0x474641);
+        if t >= -88. && t < 24. {
+            box_(Mat::CEMENT, t, -84., 3.25, 1.28, 7., 1.2, 0x959890);
         }
+    }
     for q in [13.1, -8.4, -25.2, -41., -58.] {
         let start = if q < -50. { -89. } else { -140. };
         let end = if q < -50. { 48. } else { 70. };
