@@ -3,80 +3,30 @@
 //! AUDIO_WAV_DIR=dir also keeps both results as WAV files for listening.
 use super::*;
 use serde_json::Value;
-use std::{fs, path::Path, process::Command};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 const HZ: f64 = 48000.;
 
 fn number(v: &Value) -> f64 {
-    v.as_f64()
-        .or_else(|| v.as_bool().map(f64::from))
-        .unwrap_or(f64::INFINITY)
+    v.as_f64().unwrap()
 }
 
-fn frame(m: &Value) -> Frame {
-    let n = |key: &str| number(&m[key]);
-    let on = |key: &str| m[key].as_bool().unwrap();
-    Frame {
-        at: n("at"),
-        speed: n("speed"),
-        position: n("position"),
-        camera: match m["camera"].as_str().unwrap() {
-            "cab" => Camera::Cab,
-            "passenger" => Camera::Passenger,
-            "window" => Camera::Window,
-            "front" => Camera::Front,
-            _ => Camera::Exterior,
-        },
-        half: n("half"),
-        ear_offset: n("earOffset"),
-        passing: n("passing"),
-        rate: n("rate"),
-        paused: on("paused"),
-        volume: n("volume"),
-        station: n("station"),
-        clearance: n("clearance"),
-        tunnel: n("tunnel") != 0.,
-        curve: n("curve"),
-        power: n("power"),
-        regen: n("regen"),
-        air: n("air"),
-        cut_out: on("cutOut"),
-        car: n("carIndex") as usize,
-        motor: on("motor"),
-        cylinder: n("cylinder"),
-        side: n("side"),
-        doors: n("doors"),
-        drive: on("drive"),
-        notch: n("notch") as i32,
-        derailment: m.get("derailment").map(|d| Derailment {
-            cause: match d["cause"].as_str().unwrap() {
-                "collision" => Cause::Collision,
-                "buffer" => Cause::Buffer,
-                _ => Cause::Overspeed,
-            },
-            speed: number(&d["speed"]),
-            side: number(&d["side"]),
-            elapsed: number(&d["elapsed"]),
-            duration: number(&d["duration"]),
-            car: number(&d["car"]) as usize,
-        }),
-    }
-}
-
-fn event(name: &str) -> Event {
-    match name {
-        "close" => Event::Close,
-        "buzzer" => Event::Buzzer,
-        "lock" => Event::Lock,
-        "unlock" => Event::Unlock,
-        "opened" => Event::Opened,
-        "depart" => Event::Depart,
-        "arrival" => Event::Arrival,
-        "brake" => Event::Brake,
-        "miss" => Event::Miss,
-        "approach" => Event::Approach,
-        _ => panic!("{name} has no sound"),
-    }
+/// Run the web side. Without names it renders every scenario.
+pub(in crate::audio) fn web_output(tag: &str, scenarios: &[&str]) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("seoul-audio-{tag}-{}", std::process::id()));
+    let status = Command::new("node")
+        .arg("scripts/audio-parity.mjs")
+        .arg(&dir)
+        .args(scenarios)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .status()
+        .expect("Node.js runs the web mixer");
+    assert!(status.success());
+    dir
 }
 
 fn replay(run: &Value, frames: usize) -> Vec<f32> {
@@ -95,10 +45,10 @@ fn replay(run: &Value, frames: usize) -> Vec<f32> {
         while let Some(c) = commands.next_if(|c| c[0].as_u64() == Some(block as u64)) {
             let msg = &c[1];
             if msg["type"] == "event" {
-                let name = event(msg["name"].as_str().unwrap());
+                let name = Event::decode(msg["name"].as_str().unwrap()).unwrap();
                 mixer.event(name, number(&msg["at"]), number(&msg["side"]));
             } else {
-                mixer.frame(frame(msg));
+                mixer.frame(Frame::decode(msg).unwrap());
             }
         }
         mixer.render(&mut left, &mut right);
@@ -151,14 +101,7 @@ fn wav(path: &Path, stereo: &[f32]) {
 
 #[test]
 fn native_mixer_matches_the_web_mixer_sample_by_sample() {
-    let dir = std::env::temp_dir().join(format!("seoul-audio-parity-{}", std::process::id()));
-    let status = Command::new("node")
-        .arg("scripts/audio-parity.mjs")
-        .arg(&dir)
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .status()
-        .expect("Node.js runs the web mixer");
-    assert!(status.success());
+    let dir = web_output("mixer", &[]);
     let read = |name: &str| fs::read(dir.join(name)).unwrap();
     let json = |name: &str| serde_json::from_slice::<Value>(&read(name)).unwrap();
     let keep = std::env::var_os("AUDIO_WAV_DIR");

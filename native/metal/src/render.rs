@@ -17,9 +17,9 @@ mod freight;
 mod leaves;
 mod seated;
 pub mod settings;
-pub mod surface;
 #[allow(dead_code)]
 mod skins;
+pub mod surface;
 mod traffic;
 #[allow(dead_code)]
 pub mod web;

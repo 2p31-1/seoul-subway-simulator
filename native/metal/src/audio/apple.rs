@@ -1,7 +1,7 @@
-//! Minimal Objective-C runtime bridge for iOS system services. Only the
-//! speech synthesizer uses it, always from the thread that drives the app
-//! (UIKit's main thread), inside a local autorelease pool. The audio session
-//! belongs to the Swift host and is never touched from Rust.
+//! Minimal Objective-C runtime bridge. Only the speech synthesizer uses it,
+//! always from the thread that drives the app, inside a local autorelease
+//! pool. The iOS audio session belongs to the Swift host and is never
+//! touched from Rust.
 use std::ffi::{CStr, c_char, c_void};
 
 pub(crate) type Id = *mut c_void;
