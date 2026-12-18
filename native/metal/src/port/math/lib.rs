@@ -2,11 +2,13 @@
 //!
 //! V8 15.8 (Chrome 158) takes its elementary functions from LLVM's libc,
 //! which rounds them correctly, so any other correctly rounded
-//! implementation gives the same bits. Older V8, such as the one in Node
+//! implementation gives the same bits. Only `atan` is rounded less
+//! strictly there and follows its steps. Older V8, such as the one in Node
 //! 26, carries fdlibm and differs in the last bit for about 5 % of inputs;
 //! so do JavaScriptCore and the system libm. `tests` compares all of them
 //! with values recorded from Chrome by `scripts/port/math-truth.mjs`.
-#![allow(clippy::missing_safety_doc)]
+mod atan;
+pub use atan::atan;
 
 pub fn sin(x: f64) -> f64 {
     pxfm::f_sin(x)
@@ -22,9 +24,6 @@ pub fn asin(x: f64) -> f64 {
 }
 pub fn acos(x: f64) -> f64 {
     pxfm::f_acos(x)
-}
-pub fn atan(x: f64) -> f64 {
-    pxfm::f_atan(x)
 }
 pub fn atan2(y: f64, x: f64) -> f64 {
     pxfm::f_atan2(y, x)
@@ -87,9 +86,11 @@ pub fn sinh(x: f64) -> f64 {
     }
     x * 1.0e307
 }
-/// V8 calls the C library here, as Rust does.
+/// V8 calls the C library here, as Rust does on Apple systems. The
+/// WebAssembly build has no such library and is off by one unit in the
+/// last place for 0.3 % of inputs.
 pub fn tanh(x: f64) -> f64 {
-    x.tanh()
+    if cfg!(target_arch = "wasm32") { pxfm::f_tanh(x) } else { x.tanh() }
 }
 /// `Math.pow` and `**`. V8 shortcuts squares and square roots and leaves
 /// the rest to the C library.
@@ -132,7 +133,7 @@ pub fn hypot(list: &[f64]) -> f64 {
     sum.sqrt() * top
 }
 
-// WebAssembly has no system libm, so pow, hypot and tanh are not exported.
+// WebAssembly has no system libm, so pow is not exported, nor is hypot.
 // Node's own agree with Chrome.
 macro_rules! export {
     ($($name:ident $symbol:ident),+) => { $(
@@ -142,7 +143,7 @@ macro_rules! export {
     )+ };
 }
 export!(sin js_sin, cos js_cos, tan js_tan, asin js_asin, acos js_acos, atan js_atan, exp js_exp, expm1 js_expm1,
-    log js_log, log1p js_log1p, log2 js_log2, log10 js_log10, cbrt js_cbrt, asinh js_asinh, sinh js_sinh);
+    log js_log, log1p js_log1p, log2 js_log2, log10 js_log10, cbrt js_cbrt, asinh js_asinh, sinh js_sinh, tanh js_tanh);
 #[cfg(target_arch = "wasm32")]
 #[unsafe(no_mangle)]
 pub extern "C" fn js_atan2(y: f64, x: f64) -> f64 {
