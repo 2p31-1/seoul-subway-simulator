@@ -569,3 +569,23 @@ impl SeoulIcons {
         *self = Self::default();
     }
 }
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+    use crate::model::Shape as Form;
+
+    /// The towers in one mesh, as the web keeps them.
+    pub fn whole(ground: &dyn Fn(f64, f64) -> f64) -> crate::oracle::Value {
+        let model = SeoulIcons::model(&Surfaces::open(), ground);
+        let parts: Vec<Geometry> = model
+            .draws
+            .iter()
+            .map(|d| {
+                let Form::Standard(g) = &d.shape else { panic!() };
+                (**g).clone()
+            })
+            .collect();
+        (&merge_geometries(&parts)).into()
+    }
+}
