@@ -23,11 +23,11 @@ pub struct PlatformExit {
 }
 /// By platform index: the web keys a `WeakMap` with the platform object.
 #[derive(Default)]
-struct Paths(RefCell<HashMap<usize, Vec<PlatformExit>>>);
+struct Paths(RefCell<HashMap<usize, Rc<Vec<PlatformExit>>>>);
 fn paths(memo: &Memo) -> Rc<Paths> {
     memo.get(Paths::default)
 }
-pub fn platform_exits(c: &Course, st: &Platform) -> Vec<PlatformExit> {
+pub fn platform_exits(c: &Course, st: &Platform) -> Rc<Vec<PlatformExit>> {
     paths(&c.memo).0.borrow().get(&(st.index as usize)).cloned().unwrap_or_default()
 }
 
@@ -175,6 +175,6 @@ impl PlatformBatch {
         // platform and parallel islands in the same station batch.
         let nearest = js::min_of(routes.iter().map(|r| js::abs(r.x)));
         routes.retain(|r| js::abs(r.x) < nearest + 2.6);
-        paths(&c.memo).0.borrow_mut().insert(st.index as usize, routes);
+        paths(&c.memo).0.borrow_mut().insert(st.index as usize, Rc::new(routes));
     }
 }
