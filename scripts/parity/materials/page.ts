@@ -151,8 +151,7 @@ export async function run(lanes:Record<string,Case[]>,terms:string[]){
         const [w,h]=[maps[source].image.width,maps[source].image.height]
         packer.probeOf.set(env[source].texture,{kind:'equirect',map:{source:{data:{path:'materials/'+file[source]+'.hdr',width:w,height:h}}}})
         // Disposing a target before take() would put it on the removal list.
-        let pass=0
-        const shots:{id:string,target:number,pass:number}[]=[],used:T.WebGLRenderTarget[]=[]
+        const shots=[],used:T.WebGLRenderTarget[]=[]
         for(const shot of c.shots){
           const camera=new T.PerspectiveCamera(shot.fov??45,size.width/size.height,.1,shot.far??2000)
           camera.position.set(...shot.eye);camera.lookAt(...shot.at)
@@ -163,13 +162,10 @@ export async function run(lanes:Record<string,Case[]>,terms:string[]){
           await post(name+'.'+shots.length+'.web.f16',upright(renderer,target))
           host.setRenderTarget(target)
           host.render(scene,camera)
-          shots.push({id:shot.id,target:target.texture.id,pass:pass++})
+          shots.push({id:shot.id,target:target.texture.id})
           used.push(target)
-          if(shots.length===1&&c.passes){
-            const before=packer.passes.length
-            c.passes(tee(renderer,host),{light,root,scene,kit})
-            pass+=packer.passes.length-before
-          }
+          // Passes into 8-bit targets are not counted among the saved shots.
+          if(shots.length===1)c.passes?.(tee(renderer,host),{light,root,scene,kit})
         }
         packer.frame={exposure:1,daylight:light==='tunnel'?0:1,high:true,size:[size.width,size.height],mode:'free',light:light==='tunnel'?'night':light,
           weather:'clear',quality:'high',elapsed:0,clock:0}
