@@ -305,7 +305,7 @@ b.pole(Mat::CEMENT, at(210.), q, 1.43, 0.51, 5.32, 0xbebfb9);
 
 pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64, leaves: [&Batch; 2], bench: Bench, steps: &Batch) {
 let c = &b.course;
-let t = c.line.train;
+let t = &c.line.train;
 let dir = c.dir;
 let e = st.edge;
 let g = layout(c, st, gap);
