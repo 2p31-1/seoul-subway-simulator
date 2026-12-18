@@ -269,3 +269,50 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+    use crate::scene::verge::{VergeLand, set_verge_land};
+
+    #[test]
+    fn same_as_web() {
+        let kit = Surfaces::open();
+        check("scene/mountain-tunnel", |_, input| {
+            let (bare, c) = (&course(input), &course(input));
+            set_verge_land(c, VergeLand {
+                ground: Some(Box::new(|x, z| 30. + x * 0.0001 + 3. * js::sin(x * 0.031 + z * 0.017))),
+                planting_clear: Box::new(|x, z, w| js::sin(x * 0.05) * js::cos(z * 0.07) * 20. + 20. > w),
+                rail_pier_clear: None,
+            });
+            let at: Vec<_> = input["at"].list().iter().map(Value::nums).collect();
+            let portal = |q: &Vec<f64>| {
+                let b = Batch::new(if q[3] != 0. { c } else { bare }, &kit, "");
+                mountain_portal(&b, q[0], q[1], q[2] != 0.);
+                model(&b.finish(), &kit)
+            };
+            let mut sections = vec![];
+            let mut d = 0.;
+            while d < c.length {
+                sections.push(mountain_section(c, d));
+                d += c.length / 700.;
+            }
+            let near = |d: f64| {
+                let p = c.frame(d);
+                js::hypot(&[p.x - 31167., p.z + 10131.]) < 10.
+            };
+            let b = Batch::new(bare, &kit, "");
+            let a = input["a"].num();
+            mountain_lining(&b, a, a + 57., &|d| 4.2 + 0.3 * js::sin(d * 0.01));
+            Value::object([
+                ("portals", at.iter().map(portal).collect::<Vec<_>>().into()),
+                ("sections", sections.into()),
+                // Every mouth comes four times.
+                ("maseok", (at.iter().filter(|q| near(q[0])).count() / 4).into()),
+                ("lining", model(&b.finish(), &kit)),
+            ])
+        });
+    }
+}

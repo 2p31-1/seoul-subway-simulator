@@ -640,3 +640,80 @@ impl FarBridges {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course, model};
+    use std::collections::HashMap;
+
+    const MODES: [LightMode; 3] = [LightMode::Day, LightMode::Dusk, LightMode::Night];
+    /// What a renderer would show.
+    #[derive(Default)]
+    struct Stage {
+        models: HashMap<ModelId, Model>,
+        next: u64,
+    }
+    impl SceneSink for Stage {
+        fn insert(&mut self, model: Model) -> ModelId {
+            self.next += 1;
+            self.models.insert(ModelId(self.next), model);
+            ModelId(self.next)
+        }
+        fn remove(&mut self, id: ModelId) {
+            self.models.remove(&id).expect("only live models are removed");
+        }
+        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {
+            unreachable!()
+        }
+        fn set_node_visible(&mut self, _: ModelId, _: usize, _: bool) {
+            unreachable!()
+        }
+        fn set_draw_visible(&mut self, id: ModelId, draw: usize, visible: bool) {
+            self.models.get_mut(&id).unwrap().draws[draw].visible = visible;
+        }
+        fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
+            self.models.get_mut(&id).unwrap().draws[draw].instances[first..first + instances.len()].copy_from_slice(instances);
+        }
+        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {
+            unreachable!()
+        }
+        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn same_as_web() {
+        let kit = Surfaces::open();
+        check("scene/far-bridges", |case, input| {
+            if case == "models" {
+                FarBridges::new(&kit, &course(&crate::oracle::web("scene/bridges")["K7+"]["input"]));
+                let one = |v: &Value| {
+                    let q = v.nums();
+                    let span = &HAN_SPANS[q[0] as usize];
+                    let mut shape = Silhouette::new(span, q[1] != 0.);
+                    shape.illuminate(MODES[q[2] as usize]);
+                    model(&shape.model(span), &kit)
+                };
+                return input.list().iter().map(one).collect::<Vec<_>>().into();
+            }
+            let mut stage = Stage::default();
+            let mut far = FarBridges::new(&kit, &course(input));
+            let step = |v: &Value| {
+                let q = v.nums();
+                far.update(&mut stage, q[1], q[2], MODES[q[3] as usize], q[4] != 0., (q[5] != 0.).then_some(q[0]));
+                let shown = |s: &HanSpan| {
+                    let here = |m: &&Model| m.nodes[1].local.elements[12] == s.a[0] && m.nodes[1].local.elements[14] == s.a[1];
+                    let draw = &stage.models.values().find(here)?.draws[0];
+                    draw.visible.then(|| [draw.instances.len() as f64, draw.instances[0].color[0] as f64])
+                };
+                HAN_SPANS.iter().map(shown).collect::<Vec<_>>()
+            };
+            let steps: Vec<_> = input["steps"].list().iter().map(step).collect();
+            far.dispose(&mut stage);
+            assert!(stage.models.is_empty());
+            steps.into()
+        });
+    }
+}

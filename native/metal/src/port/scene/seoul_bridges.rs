@@ -5,7 +5,7 @@ use super::dongho_truss::{DONGHO_PIERS, dongho_truss};
 use super::geometry::{Batch, P};
 use super::han::han_layout;
 use super::jungang::jungang_bridge;
-use super::road_grade::{Edit, Road, RoadKind, RoadNetwork};
+use super::road_network::{Edit, Road, RoadKind, RoadNetwork};
 use super::way::gap_at;
 use crate::course::{Course, HanCrossing};
 use crate::material::Mat;
@@ -545,4 +545,38 @@ fn han_bridge(b: Batch, h: &HanCrossing) -> Model {
         d
     }));
     model
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+    use crate::scene::road_network::RoadMap;
+
+    #[test]
+    fn same_as_web() {
+        let kit = Surfaces::open();
+        check("scene/seoul-bridges", |_, input| {
+            let c = &course(input);
+            let bridges = spans(c).iter().map(|s| model(&seoul_bridge(Batch::new(c, &kit, ""), s.a, s.b), &kit)).collect::<Vec<_>>();
+            let road = |v: &Value| {
+                let r = v.nums();
+                Road { x: r[0], z: r[1], u: r[2], v: r[3], width: r[4], bridge: r[5] != 0., ..Road::default() }
+            };
+            let cell = |v: &Value| (v[0][0].num() as i32, v[0][1].num() as i32);
+            let cells = input["cells"].list();
+            // A cell the map lacks has an empty list in the input.
+            let known = cells.iter().filter(|v| !v[1].list().is_empty());
+            let map = RoadMap::new(known.map(|v| (cell(v), v[1].list().iter().map(road).collect())));
+            let mut net = RoadNetwork::new(Arc::new(map));
+            metro_bridge_roads(c, &mut net);
+            let row = |r: &Road| {
+                let level = |x, z| metro_deck_level(c, r, x, z).into();
+                Value::List(vec![[r.x, r.z, r.u, r.v, r.width, r.bridge as u8 as f64].into(), level(r.x, r.z), level(r.u, r.v)])
+            };
+            let roads = cells.iter().map(|v| net.cell(cell(v)).map(|id| row(&net[id])).collect::<Vec<_>>()).collect::<Vec<_>>();
+            Value::object([("bridges", bridges.into()), ("roads", roads.into())])
+        });
+    }
 }

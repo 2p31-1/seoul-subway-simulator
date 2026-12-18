@@ -373,3 +373,41 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+
+    #[test]
+    fn same_as_web() {
+        let kit = Surfaces::open();
+        check("scene/seoul-tunnel", |_, input| {
+            let c = &course(input);
+            let at: Vec<_> = input["at"].list().iter().map(|v| (v[0].num(), v[1].num() != 0.)).collect();
+            let chunk = |&(a, tube): &(f64, bool)| {
+                let b = Batch::new(c, &kit, "");
+                seoul_tunnel(&b, a, a + 48.5, tube);
+                model(&b.finish(), &kit)
+            };
+            let mut pure: Vec<Value> = vec![];
+            let mut d = 0.;
+            while d < c.length {
+                pure.extend([line_nine_shield(c, d).into(), line_nine_arch(c, d).into(), bore_spacing(c, d, 3.9).into()]);
+                d += c.length / 700.;
+            }
+            let bore = |b: &Bore| Value::List(vec![b.a.into(), b.z.into(), b.from.into(), b.to.into(), b.partition.into()]);
+            let portals = Batch::new(c, &kit, "");
+            bore_portal(&portals, at[0].0);
+            saetgang_portal(&portals, at[1].0 + 9.);
+            Value::object([
+                ("chunks", at.iter().map(chunk).collect::<Vec<_>>().into()),
+                ("pure", Value::List(pure)),
+                ("bores", early_bores(c).iter().map(bore).collect::<Vec<_>>().into()),
+                ("cuts", saetgang_cuts(c).map_or(vec![], |v| v.to_vec()).into()),
+                ("portals", model(&portals.finish(), &kit)),
+            ])
+        });
+    }
+}

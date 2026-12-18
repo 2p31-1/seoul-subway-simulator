@@ -1,5 +1,5 @@
 //! src/scene/han-crossings.ts
-use super::road_grade::Road;
+use super::road_network::Road;
 use crate::course::Course;
 use crate::js;
 use std::collections::HashMap;
@@ -244,4 +244,35 @@ pub fn dongho_pier(row: &Road, length: f64) -> Option<f64> {
         return Some(length - 12.);
     }
     Some(length * 0.5)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/han-crossings", |case, input| {
+            if case == "spans" {
+                let span = |s: &HanSpan| {
+                    let numbers = [s.width, s.spans as f64, s.colour as f64, s.light as f64, s.length, s.dx, s.dz, s.x, s.z];
+                    let along = |i: i32| [deck_offset(s, s.length * i as f64 / 40.), deck_level(s, i as f64 / 40.)];
+                    Value::List(vec![s.name.into(), numbers.into(), (0..41).map(along).collect::<Vec<_>>().into()])
+                };
+                return HAN_SPANS.iter().map(span).collect::<Vec<_>>().into();
+            }
+            let c = &course(input);
+            let judge = |v: &Value| {
+                let r = v.nums();
+                let r = &Road { x: r[0], z: r[1], u: r[2], v: r[3], width: r[4], bridge: r[5] != 0., ..Road::default() };
+                let mut out: Vec<Value> = vec![far_bridge_deck(r, c).into(), dongho_pier(r, 18.4).into()];
+                for (x, z) in [(r.x, r.z), (r.u, r.v)] {
+                    out.extend([han_deck_floor(c, r, x, z).into(), dongho_approach(c, r, x, z).into(), hallim_level(r, x, z).into()]);
+                }
+                Value::List(out)
+            };
+            input["rows"].list().iter().map(judge).collect::<Vec<_>>().into()
+        });
+    }
 }

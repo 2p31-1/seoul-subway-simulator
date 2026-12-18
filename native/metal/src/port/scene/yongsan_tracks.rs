@@ -303,3 +303,31 @@ pub fn yongsan_train_path(c: &Course) -> Option<TrainPath> {
     let Junction { ktx, yongsan, from, to, .. } = yongsan_tracks(c)?;
     Some(TrainPath { track: ktx, yongsan, from, to })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course};
+
+    #[test]
+    fn same_as_web() {
+        let values = |t: &YongsanTrack| {
+            let mut out = vec![];
+            let mut s = -2000.;
+            while s < 0. {
+                let p = t.point(s);
+                out.extend([p.s, p.x, p.y, p.z, p.dx, p.dz, p.yaw, p.pitch]);
+                s += 3.1;
+            }
+            let ends = [t.start, t.end, t.bridge_start, t.bridge_end, t.points().len() as f64].map(Value::Num);
+            Value::List(ends.into_iter().chain([Value::F64(out)]).collect())
+        };
+        check("scene/yongsan-tracks", |_, input| {
+            let Some(j) = yongsan_tracks(&course(input)) else { return Value::Null };
+            Value::object([
+                ("hub", [j.yongsan, j.from, j.to].into()),
+                ("tracks", [&j.ktx, &j.spur, &j.down, &j.up, &j.one_down, &j.one_up].map(values).into()),
+            ])
+        });
+    }
+}

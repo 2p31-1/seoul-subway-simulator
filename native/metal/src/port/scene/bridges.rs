@@ -67,3 +67,27 @@ pub fn covered_cheongdam(c: &Course, d: f64) -> bool {
 pub fn on_truss(c: &Course, d: f64) -> bool {
     spans(c).iter().any(|s| s.truss && s.a < d && s.b > d)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/bridges", |_, input| {
+            let c = &course(input);
+            let mut inside = vec![];
+            let mut d = 0.;
+            while d < c.length {
+                inside.extend([covered_cheongdam(c, d), on_truss(c, d)]);
+                d += c.length / 900.;
+            }
+            Value::object([
+                ("spans", spans(c).iter().map(|s| [s.a, s.b, s.mid]).collect::<Vec<_>>().into()),
+                ("truss", spans(c).iter().map(|s| s.truss).collect::<Vec<_>>().into()),
+                ("inside", inside.into()),
+            ])
+        });
+    }
+}
