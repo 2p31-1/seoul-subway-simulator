@@ -522,6 +522,14 @@ impl Pen {
     }
 }
 
+#[cfg(feature = "trace")]
+impl Drop for Inner {
+    fn drop(&mut self) {
+        let (w, h) = (self.width(), self.height());
+        trace::dropped(w, h, &mut self.trace);
+    }
+}
+
 /// The state behind a pen.
 struct Inner {
     surface: Surface,
