@@ -2,7 +2,7 @@
 
 `native/metal/scripts/testflight.sh`가 빌드, 앱 번들 구성, 샌드박스 검사, 서명, 설치 패키지 생성과 업로드를 차례로 처리합니다. Xcode 프로젝트는 쓰지 않습니다. Cargo 실행 파일로 `.xcarchive`를 직접 구성하고 `xcodebuild -exportArchive`에 서명과 업로드를 맡깁니다.
 
-## 현재 상태 (2026-12-18)
+## 현재 상태 (2026-12-19)
 
 앱은 iPhone·iPad판과 같은 App Store Connect 레코드(`kr.railnetwork.sim`, 서울 지하철 시뮬레이터)를 씁니다. 번들 ID가 같으므로 한 레코드에 iOS와 macOS 빌드를 함께 둡니다.
 
@@ -11,7 +11,7 @@
 | arm64 빌드, 앱 번들, 아카이브 | 확인 |
 | 샌드박스 안에서 오프스크린 렌더 | 확인 |
 | 프로파일 발급, Apple Distribution 서명, 설치 패키지 서명 | 확인. Xcode 계정의 자동 서명 사용 |
-| App Store Connect 업로드와 서버 처리 | 확인. macOS 0.1.0 (2612181443), 처리 상태 `VALID`, 내부 테스트 전용 |
+| App Store Connect 업로드와 서버 처리 | 확인. 최근 macOS 0.1.0 (2612181907, JIT 권한 포함), 처리 상태 `VALID`, 내부 테스트 전용 |
 | TestFlight 그룹 배정, 설치와 실행 | 미확인 |
 | API 키를 쓴 서명·업로드, Intel Mac용 통합 바이너리 | 스크립트에 경로만 있으며 미확인 |
 
