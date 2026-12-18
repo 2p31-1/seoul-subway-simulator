@@ -1,9 +1,9 @@
 //! src/scene/yongsan-tracks.ts
-use super::yongsan_profile::{HYOCHANG_HEIGHT, YONGSAN_CREST, YONGSAN_HEIGHT, align_ramp};
+use crate::seoul::yongsan_profile::{HYOCHANG_HEIGHT, YONGSAN_CREST, YONGSAN_HEIGHT, align_ramp};
 use crate::course::{Course, Frame, elevation};
 use crate::js;
-use crate::lines::{clamp, mix, segment};
-use std::rc::Rc;
+use crate::lines::{clamp, mix, segment, smoothstep};
+use std::sync::{Arc, LazyLock};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct YongsanPoint {
@@ -22,18 +22,91 @@ impl From<YongsanPoint> for Frame {
         Frame { x: p.x, y: p.y, z: p.z, dx: p.dx, dz: p.dz, yaw: p.yaw, pitch: p.pitch, roll: p.roll }
     }
 }
+/// A surveyed centreline, sampled every two metres.
+pub struct Survey {
+    start: f64,
+    end: f64,
+    points: Vec<YongsanPoint>,
+}
+impl Survey {
+    fn point(&self, s: f64) -> YongsanPoint {
+        let (start, points) = (self.start, &self.points);
+        let s = clamp(s, start, self.end);
+        let i = (points.len() - 2).min(((s - start) / 2.).floor() as usize);
+        let (a, b) = (points[i], points[i + 1]);
+        let f = (s - a.s) / (b.s - a.s);
+        let (dx, dz) = (mix(a.dx, b.dx, f), mix(a.dz, b.dz, f));
+        YongsanPoint {
+            s,
+            x: mix(a.x, b.x, f),
+            y: mix(a.y, b.y, f),
+            z: mix(a.z, b.z, f),
+            dx,
+            dz,
+            yaw: js::atan2(-dx, -dz),
+            pitch: mix(a.pitch, b.pitch, f),
+            roll: 0.,
+        }
+    }
+}
+/// How the last 310 m before Yongsan leave the survey.
+#[derive(Clone)]
+enum Bend {
+    None,
+    /// Ease by an offset into a road of the station.
+    Approach { ox: f64, oy: f64, oz: f64 },
+    /// Merge from one road into another.
+    Ladder { from: Arc<Survey>, to: Box<YongsanTrack> },
+}
 #[derive(Clone)]
 pub struct YongsanTrack {
     pub start: f64,
     pub end: f64,
     pub bridge_start: f64,
     pub bridge_end: f64,
-    pub points: Rc<Vec<YongsanPoint>>,
-    pub at: Rc<dyn Fn(f64) -> YongsanPoint>,
+    survey: Arc<Survey>,
+    bend: Bend,
 }
 impl YongsanTrack {
+    pub fn points(&self) -> &[YongsanPoint] {
+        &self.survey.points
+    }
     pub fn point(&self, s: f64) -> YongsanPoint {
-        (self.at)(s)
+        let q = self.survey.point(s);
+        if s <= -310. {
+            return q;
+        }
+        match &self.bend {
+            Bend::None => q,
+            Bend::Approach { ox, oy, oz } => {
+                let t = smoothstep(-310., self.end, s);
+                let derivative = 6. * (s + 310.) * (self.end - s) / 2197000.;
+                let (u, v) = (q.dx + derivative * ox, q.dz + derivative * oz);
+                let len = js::hypot(&[u, v]);
+                let yaw = js::atan2(-u, -v);
+                YongsanPoint { x: q.x + t * ox, z: q.z + t * oz, y: q.y + t * oy, dx: u / len, dz: v / len, yaw, ..q }
+            }
+            Bend::Ladder { from, to } => {
+                let last = self.survey.point(self.survey.end);
+                let extra = s - q.s;
+                let (original, target) = (from.point(s), to.point(s));
+                let t = smoothstep(self.survey.end, self.end, s);
+                YongsanPoint {
+                    s,
+                    x: target.x + (q.x + last.dx * extra - original.x) * (1. - t),
+                    z: target.z + (q.z + last.dz * extra - original.z) * (1. - t),
+                    ..target
+                }
+            }
+        }
+    }
+    /// Ease over the last 130 m so that `end` moves by the offset.
+    pub fn approach(&self, end: f64, ox: f64, oy: f64, oz: f64) -> Self {
+        Self { end, bend: Bend::Approach { ox, oy, oz }, ..self.clone() }
+    }
+    /// Cross from the surveyed road `from` and merge into `to` at `end`.
+    pub fn ladder(&self, end: f64, from: &Self, to: &Self) -> Self {
+        Self { end, bend: Bend::Ladder { from: from.survey.clone(), to: Box::new(to.clone()) }, ..self.clone() }
     }
 }
 
@@ -107,31 +180,12 @@ fn alignment(origin: f64, coords: &[(f64, f64)], profile: &[[f64; 3]], start: f6
             roll: 0.,
         });
     }
-    let point = move |points: &[YongsanPoint], s: f64| {
-        let s = clamp(s, start, end);
-        let i = (points.len() - 2).min(((s - start) / 2.).floor() as usize);
-        let (a, b) = (points[i], points[i + 1]);
-        let f = (s - a.s) / (b.s - a.s);
-        let (dx, dz) = (mix(a.dx, b.dx, f), mix(a.dz, b.dz, f));
-        YongsanPoint {
-            s,
-            x: mix(a.x, b.x, f),
-            y: mix(a.y, b.y, f),
-            z: mix(a.z, b.z, f),
-            dx,
-            dz,
-            yaw: js::atan2(-dx, -dz),
-            pitch: mix(a.pitch, b.pitch, f),
-            roll: 0.,
-        }
-    };
-    if points[points.len() - 1].s > end {
-        let last = point(&points, end);
-        *points.last_mut().unwrap() = last;
+    let mut survey = Survey { start, end, points };
+    if survey.points[survey.points.len() - 1].s > end {
+        let last = survey.point(end);
+        *survey.points.last_mut().unwrap() = last;
     }
-    let points = Rc::new(points);
-    let list = points.clone();
-    YongsanTrack { start, end, bridge_start, bridge_end, points, at: Rc::new(move |s| point(&list, s)) }
+    YongsanTrack { start, end, bridge_start, bridge_end, survey: Arc::new(survey), bend: Bend::None }
 }
 
 #[derive(Clone)]
@@ -227,7 +281,7 @@ fn build() -> Junction {
     Junction { ktx, spur, down, up, one_down, one_up, yongsan: 0., from: 0., to: 0. }
 }
 
-thread_local!(static TRACKS: Junction = build());
+static TRACKS: LazyLock<Junction> = LazyLock::new(build);
 pub fn yongsan_tracks(c: &Course) -> Option<Junction> {
     let kc = &*c.line.code == "Kc";
     if !kc && c.track.han.is_none() {
@@ -236,7 +290,7 @@ pub fn yongsan_tracks(c: &Course) -> Option<Junction> {
     let yongsan = c.stations.iter().find(|s| s.stop.name == "용산")?.d;
     let a = yongsan - c.dir * if kc { 1300. } else { 2300. };
     let b = yongsan + c.dir * 400.;
-    Some(Junction { yongsan, from: js::min(a, b), to: js::max(a, b), ..TRACKS.with(Clone::clone) })
+    Some(Junction { yongsan, from: js::min(a, b), to: js::max(a, b), ..TRACKS.clone() })
 }
 
 pub struct TrainPath {

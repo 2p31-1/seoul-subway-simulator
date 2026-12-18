@@ -2,13 +2,13 @@
 use super::bridges::spans;
 use super::cheongdam::cheongdam_bridge;
 use super::dongho_truss::{DONGHO_PIERS, dongho_truss};
-use super::geometry::{Batch, P, Sweep};
+use super::geometry::{Batch, P};
 use super::han::han_layout;
 use super::jungang::jungang_bridge;
 use super::road_grade::{Roads, Row};
 use super::way::gap_at;
 use crate::course::{Course, HanCrossing};
-use crate::js::{self, Map};
+use crate::js;
 use crate::three::{BoxGeometry, BufferGeometry, Group, LOD, Matrix4, Vector3, v3};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -507,7 +507,7 @@ fn han_bridge(b: &Batch, h: &HanCrossing) {
             };
             let beam = |x: f64, y: f64, u: f64, v: f64, w: f64, h: f64, col: u32| beam_of(x, y, u, v, w, h, col, steel_section);
             // Longitudinal plate girders and floor beams support all six tracks.
-            for &track in if single { &[i][..] } else { &[i, j][..] } {
+            for &track in &[i, j][..if single { 1 } else { 2 }] {
                 for side in [-1., 1.] {
                     let offset = side * 0.78;
                     beam(p[track] + offset, -0.87, q[track] + offset, -0.87, 0.49, 1.23, dark);

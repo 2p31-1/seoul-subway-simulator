@@ -1,11 +1,12 @@
 //! src/scene/mountain-tunnel.ts
-use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
+use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, coord, random};
 use super::seoul_facades::tree;
 use super::verge::verge_land;
 use crate::course::Course;
 use crate::js::{self, PI};
 use crate::lines::{mix, smoothstep};
 use crate::three::v2;
+use std::cell::Cell;
 
 /// KORAIL cab views xd6NO3G6Lh8 and y1SC3C0GhiI. These are scenery profiles
 /// inferred from the footage, not surveyed dimensions of individual bores.
@@ -94,7 +95,9 @@ pub fn mountain_lining(b: &Batch, a: f64, z: f64, gap: &dyn Fn(f64) -> f64) {
 }
 
 pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
-    let into = if b.course.tunnel(d + 4.) { 1. } else { -1. };
+    let c = &b.course.clone();
+    let place = |d: f64, x: f64, y: f64| coord(&c.frame(d), x * c.layout_sign(d), y);
+    let into = if c.tunnel(d + 4.) { 1. } else { -1. };
     let rng = random(js::round(d * 8.));
     let mid = gap / 2.;
     // Single-track cut on the northern extension uses the circular bore.
@@ -102,7 +105,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     let (cy, ry) = if single { (2.51, 3.06) } else { (SPRING, RISE) };
     let pos = |i: i32, r: f64, t: f64| {
         let theta = i as f64 * PI / JOINTS as f64;
-        b.coord(d + into * t, mid - (radius + r) * js::cos(theta), cy + (ry + r) * js::sin(theta))
+        place(d + into * t, mid - (radius + r) * js::cos(theta), cy + (ry + r) * js::sin(theta))
     };
     // Flared concrete headwall and a rough, recessed earth face behind it.
     for i in 0..JOINTS {
@@ -112,14 +115,14 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         stone(0.28, 0.08, 0.35, 0.95, if i % 3 != 0 { 0xbab4a8 } else { 0xc2beb1 });
         stone(0.55, 0.66, 0.44, 0.74, 0x948f80);
     }
-    let land = &verge_land(&b.course);
+    let land = &verge_land(c);
     let ground = |at: f64, x: f64| {
-        let p = b.coord(at, x, 0.);
+        let p = place(at, x, 0.);
         land.as_ref().and_then(|land| land.ground(p.x, p.z)).map_or(-8., |h| h - p.y)
     };
     let at = |t: f64| d + into * t;
     let rim = radius + 0.55;
-    let portal = b.frame(d);
+    let portal = c.frame(d);
     let maseok = js::hypot(&[portal.x - 31167., portal.z + 10131.]) < 10.;
     // Maseok, eastern portal (37.65730, 127.33056). The road runs along
     // the north shoulder, while the opposite slope carries a wider wood.
@@ -127,7 +130,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     // https://map.kakao.com/?panoid=1202946491&pan=105&map_attribute=ROADVIEW
     // Fit the cut to rendered terrain, including road grading. Nearby bores
     // meet midway if there isn't enough natural cover between the two mouths.
-    let zones = &b.course.track.zones;
+    let zones = &c.track.zones;
     let other = if into > 0. {
         zones.iter().find(|z| z[0] > d + 1. && z[1] == 0.)
     } else {
@@ -153,7 +156,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     }
     let under_road = |s: f64, x: f64, width: f64| {
         let Some(land) = land else { return false };
-        let p = b.coord(s, x, 0.);
+        let p = place(s, x, 0.);
         !land.planting_clear(p.x, p.z, width)
     };
     let slope = |s: f64, x: f64, lip: f64| {
@@ -170,7 +173,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         // the last metres across the skew road, avoiding sawtooth shoulders
         // where a longitudinal grid would otherwise meet the edge obliquely.
         if maseok && t > 12. {
-            let p = b.coord(s, x, 0.);
+            let p = place(s, x, 0.);
             let lane = js::hypot(&[p.x - 31118.5, js::max_of([0., p.z + 10069., -10138. - p.z])]);
             if lane < 29. {
                 let bank = mix(floor, top, weight * smoothstep(7., 29., lane));
@@ -193,7 +196,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     };
     // Root shrubs at actual mesh vertices. A smooth equation sampled
     // between vertices can be several metres above a steep cut triangle.
-    let plant = |s: f64, x: f64, h: f64| {
+    let plant = |b: &Batch, s: f64, x: f64, h: f64| {
         let (t, q) = ((s - d) * into, (x - mid).abs());
         if q < rim && rng.next() > 0.115 {
             return;
@@ -201,7 +204,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         if rng.next() > 0.66 || h < ground(s, x) + 0.55 {
             return;
         }
-        let p = b.coord(s, x, h - 0.17);
+        let p = place(s, x, h - 0.17);
         let w = 3.8 + rng.next() * 3.5;
         // Allow for the sunk base and maximum width of the crossed cards.
         if q < rim + 0.66 * w && h < cy + ry + 1.9 {
@@ -213,23 +216,35 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let height = 3.1 + rng.next() * if t < 10. { 2.4 } else { 6.2 };
         tree(b, p.x, p.y, p.z, height, &rng, w, true);
     };
-    let surface = |a: f64, z: f64, points: &[ProfilePoint], height: &dyn Fn(f64, f64, f64) -> f64, color: u32, step: f64| {
-        let lum = |s: f64, x: f64, _: f64| 1. + 0.19 * js::cos(x * 0.63 + s * 0.42) + 0.14 * js::sin(s * 0.3 - x * 0.4);
-        let height = |s: f64, x: f64, h: f64| {
-            let y = height(s, x, h);
-            if y > -0.5 || (x - mid).abs() > rim {
-                plant(s, x, y);
-            }
-            y
-        };
+    // Heights are found first, vertex by vertex, as planting draws random
+    // numbers in that order.
+    let surface = |b: &Batch, a: f64, z: f64, points: &[ProfilePoint], height: &dyn Fn(f64, f64, f64) -> f64, color: u32, step: f64| {
         let (lo, hi) = (js::min(at(a), at(z)), js::max(at(a), at(z)));
+        if hi <= lo + 0.0001 {
+            return;
+        }
+        let parts = ((hi - lo) / step).ceil();
+        let mut heights = Vec::with_capacity((parts as usize + 1) * points.len());
+        for i in 0..=parts as usize {
+            let s = lo + (hi - lo) * i as f64 / parts;
+            for &[x, h, _] in points {
+                let y = height(s, x, h);
+                if y > -0.5 || (x - mid).abs() > rim {
+                    plant(b, s, x, y);
+                }
+                heights.push(y);
+            }
+        }
+        let next = Cell::new(0);
+        let height = |_: f64, _: f64, _: f64| heights[next.replace(next.get() + 1)];
+        let lum = |s: f64, x: f64, _: f64| 1. + 0.19 * js::cos(x * 0.63 + s * 0.42) + 0.14 * js::sin(s * 0.3 - x * 0.4);
         b.sweep_with("stone", lo, hi, points, color, 4., step, Sweep { lum: Some(&lum), uv_origin: d, height: Some(&height), ..Default::default() });
     };
-    surface(0.5, reach, &profile, &slope, 0x5e9073, 3.);
+    surface(b, 0.5, reach, &profile, &slope, 0x5e9073, 3.);
     // Sink the bridge seat into the ground without drawing a face across
     // the track opening. The front of each wing flares away from the rails.
     let seat = |s: f64, x: f64, _: f64| mix(-0.55, js::min(-1., ground(at(0.5), x) - 1.5), smoothstep(-0.48, 0.5, (s - d) * into));
-    surface(-0.48, 0.5, &[P(mid - rim, 0.), P(mid, 0.), P(mid + rim, 0.)], &seat, 0x998877, 4.);
+    surface(b, -0.48, 0.5, &[P(mid - rim, 0.), P(mid, 0.), P(mid + rim, 0.)], &seat, 0x998877, 4.);
     for side in [-1., 1.] {
         let x = mid + side * (radius + 0.39);
         b.box_("cement", d, x, cy / 2. - 0.32, 0.79, cy + 0.78, 1.2, 0x999587);
@@ -243,7 +258,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
             }
             mix(f, slope(at(0.5), q, h), smoothstep(-19., 0.5, (s - d) * into))
         };
-        surface(-19., 0.5, &wing, &flare, 0x70886b, 2.8);
+        surface(b, -19., 0.5, &wing, &flare, 0x70886b, 2.8);
         let base = js::min(-1., ground(d, x) - 1.2);
         b.box_("cement", d, x, (base - 0.56) * 0.5, 0.87, -0.56 - base, 1.2, 0x88857e);
         for i in 0..5 {

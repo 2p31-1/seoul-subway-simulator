@@ -3,9 +3,7 @@ use super::geometry::{Batch, random};
 use super::han::{han_layout, han_siding};
 use super::yongsan_tracks::{Junction, YongsanPoint, YongsanTrack, yongsan_tracks};
 use crate::js;
-use crate::lines::smoothstep;
 use crate::three::{BoxGeometry, BufferGeometry, IcosahedronGeometry, Matrix4, Vector3, v3};
-use std::rc::Rc;
 
 // Yongsan Bridge, OSM 308993307/311 and 380059536/578. The upper
 // tracks cross the lower yard at a shallow angle. The two openings over
@@ -71,51 +69,12 @@ fn approaches(part: &Part, hub: &Junction) -> (YongsanTrack, YongsanTrack, Yongs
         roads.extend(&siding[..siding.len().saturating_sub(2)]);
         js::sort_by(&mut roads, |a, b| (a - b) * c.dir);
         let x = roads[index] * c.layout_sign(d);
-        let (ox, oz, oy) = (f.x - f.dz * x - p.x, f.z + f.dx * x - p.z, f.y - p.y);
-        let from = r.clone();
-        let at = move |s: f64| {
-            if s <= -310. {
-                return from.point(s);
-            }
-            let (q, t) = (from.point(s), smoothstep(-310., end, s));
-            let derivative = 6. * (s + 310.) * (end - s) / 2197000.;
-            let (u, v) = (q.dx + derivative * ox, q.dz + derivative * oz);
-            let len = js::hypot(&[u, v]);
-            YongsanPoint {
-                x: q.x + t * ox,
-                z: q.z + t * oz,
-                y: q.y + t * oy,
-                dx: u / len,
-                dz: v / len,
-                yaw: js::atan2(-u, -v),
-                ..q
-            }
-        };
-        YongsanTrack { end, at: Rc::new(at), ..r.clone() }
+        r.approach(end, f.x - f.dz * x - p.x, f.y - p.y, f.z + f.dx * x - p.z)
     };
     let (down, up) = (approach(&hub.down, 0), approach(&hub.up, 1));
     // At the ladder the connector crosses the down road and then merges
     // with the up road. Its final turnout is scenery only.
-    let rail = hub.ktx.clone();
-    let p = rail.point(rail.end);
-    let (from, hub_up, to) = (rail.clone(), hub.up.clone(), up.clone());
-    let at = move |s: f64| {
-        if s <= -310. {
-            return from.point(s);
-        }
-        let q = from.point(s);
-        let extra = s - q.s;
-        let (original, target) = (hub_up.point(s), to.point(s));
-        let t = smoothstep(from.end, -193., s);
-        YongsanPoint {
-            s,
-            x: target.x + (q.x + p.dx * extra - original.x) * (1. - t),
-            z: target.z + (q.z + p.dz * extra - original.z) * (1. - t),
-            y: target.y,
-            ..target
-        }
-    };
-    let ktx = YongsanTrack { end: -193., at: Rc::new(at), ..rail };
+    let ktx = hub.ktx.ladder(-193., &hub.up, &up);
     (down, up, ktx)
 }
 

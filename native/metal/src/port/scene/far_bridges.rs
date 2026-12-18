@@ -2,9 +2,10 @@
 use super::bridges::{Span, spans};
 use super::dongho_truss::{DONGHO_PIERS, dongho_truss};
 use super::han_crossings::{HAN_SPANS, HanSpan, deck_level, deck_offset};
+use super::materials::LightMode;
 use crate::course::Course;
 use crate::js;
-use crate::three::{Matrix4, Quaternion, Vector3, v3};
+use crate::three::{Color, Matrix4, Quaternion, Vector3, v3};
 
 const AXIS: Vector3 = v3(1., 0., 0.);
 const PALE: u32 = 0xc0bbb0;
@@ -35,7 +36,7 @@ pub struct Parts<'a> {
     s: &'a HanSpan,
     coarse: bool,
     fascia_light: u32,
-    pub matrices: Vec<Matrix4>,
+    pub matrices: Vec<[f32; 16]>,
     pub day: Vec<u32>,
     pub lights: Vec<u32>,
     start: Vector3,
@@ -51,6 +52,9 @@ impl Parts<'_> {
     fn level(&self, d: f64) -> f64 {
         deck_level(self.s, d / self.s.length)
     }
+    fn matrix(&self) -> [f32; 16] {
+        Matrix4::new().compose(self.start, self.rotation, self.scale).elements.map(|e| e as f32)
+    }
     fn member(&mut self, a: f64, q: f64, y: f64, b: f64, r: f64, z: f64, w: f64, h: f64, col: u32, lit: u32) {
         self.start = v3(a, self.level(a) + y, q + deck_offset(self.s, a));
         self.end = v3(b, self.level(b) + z, r + deck_offset(self.s, b));
@@ -62,7 +66,7 @@ impl Parts<'_> {
         self.end.sub(self.start).normalize();
         self.rotation.set_from_unit_vectors(AXIS, self.end);
         self.scale.set(length, h, w);
-        self.matrices.push(*Matrix4::new().compose(self.start, self.rotation, self.scale));
+        self.matrices.push(self.matrix());
         self.day.push(col);
         self.lights.push(lit);
     }
@@ -97,16 +101,16 @@ impl Parts<'_> {
             if i != 0. {
                 let turn = *Quaternion::default().set_from_axis_angle(AXIS, i * js::PI / 3.);
                 self.rotation.multiply(turn);
-                self.matrices.last_mut().unwrap().compose(self.start, self.rotation, self.scale);
+                *self.matrices.last_mut().unwrap() = self.matrix();
             }
         }
     }
     fn deck(&mut self, a: f64, b: f64, q: f64, width: f64, y: f64, end_y: f64) {
-        let (colour, fascia) = (self.s.colour, self.fascia_light);
+        let (colour, fascia, coarse) = (self.s.colour, self.fascia_light, self.coarse);
         let mut strip = |r: f64, offset: f64, w: f64, h: f64, col: u32, lit: u32| self.bar(a, b, r, y + offset, w, h, col, lit, end_y + offset);
         // Asphalt and traffic markings in loaded road tiles sit just above
         // this continuous slab. Keep the fascias visible outside the lanes.
-        if self.coarse {
+        if coarse {
             // The lit parapet alone is sub-pixel beyond about 2 km. Include
             // reflected light on the girder to retain a continuous silhouette.
             strip(q, -0.86, width, 2.65, colour, 0x625249);
@@ -495,6 +499,111 @@ pub fn han_bridge_models(c: &Course, water: &[Span]) -> Vec<(&'static HanSpan, S
     }
     active
 }
-pub fn active(c: &Course) -> Vec<(&'static HanSpan, Span)> {
-    han_bridge_models(c, &spans(c))
+
+/// Brightness of the faces of the unit box, baked into its vertex colours:
+/// the material takes no light.
+pub fn face_shade(normal: [f32; 3]) -> f32 {
+    match normal {
+        [_, y, _] if y > 0. => 1.,
+        [_, y, _] if y < 0. => 0.42,
+        [_, _, z] if z > 0. => 0.86,
+        _ => 0.71,
+    }
+}
+/// One crossing as instances of the unit box, ready for upload. Drawn
+/// unlit with the skyline fog, also in the river's mirror pass.
+pub struct Model {
+    pub span: &'static HanSpan,
+    pub coarse: bool,
+    pub visible: bool,
+    /// World position of the local frame and its turn about the vertical.
+    pub position: [f64; 3],
+    pub yaw: f64,
+    pub matrices: Vec<[f32; 16]>,
+    /// Linear colours in the light of `mode`.
+    pub colors: Vec<[f32; 3]>,
+    /// Goes up whenever the matrices or colours change.
+    pub revision: u32,
+    mode: LightMode,
+    day: Vec<u32>,
+    lights: Vec<u32>,
+}
+impl Model {
+    pub fn new(span: &'static HanSpan, coarse: bool, mode: LightMode, revision: u32) -> Self {
+        let Parts { matrices, day, lights, .. } = parts(span, coarse);
+        let colors = Vec::with_capacity(day.len());
+        let (position, yaw) = ([span.a[0], 0., span.a[1]], -js::atan2(span.dz, span.dx));
+        let mut m = Self { span, coarse, visible: true, position, yaw, matrices, colors, revision, mode, day, lights };
+        m.paint();
+        m
+    }
+    fn illuminate(&mut self, mode: LightMode) {
+        if mode != self.mode {
+            self.mode = mode;
+            self.revision += 1;
+            self.paint();
+        }
+    }
+    fn paint(&mut self) {
+        let night = match self.mode {
+            LightMode::Day => None,
+            LightMode::Dusk => Some((0.42, 0.49)),
+            LightMode::Night => Some((0.078, 1.4)),
+        };
+        self.colors.clear();
+        self.colors.extend(self.day.iter().zip(&self.lights).map(|(&day, &light)| {
+            let mut color = Color::of(day);
+            if let Some((ambient, glow)) = night {
+                color.multiply_scalar(ambient);
+                if light != 0 {
+                    color.add(*Color::of(light).multiply_scalar(glow));
+                }
+            }
+            [color.r as f32, color.g as f32, color.b as f32]
+        }));
+    }
+}
+
+/// The silhouettes of every crossing the player is not driving over.
+pub struct FarBridges {
+    /// Parallel to `HAN_SPANS`.
+    pub decks: Vec<Option<Model>>,
+    active: Vec<Option<Span>>,
+    pub visible: bool,
+}
+impl FarBridges {
+    pub fn new(c: &Course) -> Self {
+        let near = han_bridge_models(c, &spans(c));
+        let active = HAN_SPANS.iter().map(|s| near.iter().find(|v| std::ptr::eq(v.0, s)).map(|v| v.1)).collect();
+        Self { decks: HAN_SPANS.iter().map(|_| None).collect(), active, visible: false }
+    }
+    pub fn update(&mut self, x: f64, z: f64, mode: LightMode, visible: bool, d: Option<f64>) {
+        self.visible = visible;
+        if !visible {
+            return;
+        }
+        for ((s, deck), detail) in HAN_SPANS.iter().zip(&mut self.decks).zip(&self.active) {
+            // The same limits as Rivers.update, including the discontinuous
+            // sections on K2. The player can see one bridge from the other.
+            let near = detail.is_some_and(|q| d.is_none_or(|d| q.a < d + 2160. && q.b > d - 2160.));
+            let squared = |v: f64| v * v;
+            let dist = squared(x - s.x) + squared(z - s.z);
+            if near || dist > squared(12000. + s.length / 2.) {
+                if let Some(m) = deck {
+                    m.visible = false;
+                }
+                continue;
+            }
+            // The 240 m margin avoids switching back and forth on bends.
+            let was = deck.as_ref().map(|m| (m.coarse, m.revision));
+            let coarse = dist > squared(if was.is_some_and(|m| m.0) { 1840. } else { 2080. });
+            match deck {
+                Some(m) if m.coarse == coarse => {
+                    m.visible = true;
+                    m.illuminate(mode);
+                }
+                _ => *deck = Some(Model::new(s, coarse, mode, was.map_or(0, |m| m.1 + 1))),
+            }
+        }
+    }
 }

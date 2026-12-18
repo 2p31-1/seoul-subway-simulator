@@ -11,7 +11,7 @@ pub struct Span {
 }
 pub fn spans(c: &Course) -> Vec<Span> {
     let mut merged: Vec<(f64, f64)> = vec![];
-    for &(a, b) in c.track.water.iter().flatten() {
+    for &[a, b] in c.track.water.iter().flatten() {
         match merged.last_mut() {
             Some(prev) if a - prev.1 < 112. => prev.1 = b,
             _ => merged.push((a, b)),

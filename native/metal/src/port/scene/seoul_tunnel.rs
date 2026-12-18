@@ -1,10 +1,10 @@
 //! src/scene/seoul-tunnel.ts
 use super::geometry::{Batch, P, P3, PI, ProfilePoint, Sweep};
 use super::way::{gap_at, proportions, siding_at};
-use crate::course::{Course, Layout};
+use crate::course::Course;
 use crate::js;
 use crate::lines::smoothstep;
-use crate::three::{BufferGeometry, ExtrudeGeometry, Extrude, Shape};
+use crate::three::{BufferGeometry, Extrude, ExtrudeGeometry, Shape};
 use std::rc::Rc;
 
 /// `Number(stop.code)`: NaN for codes with letters.
@@ -200,7 +200,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     let c = &b.course;
     let code = &*c.line.code;
     let nine = code.starts_with("K9");
-    let single_box = tube && c.nearest((a + z) / 2.).layout == Some(Layout::Stacked);
+    let single_box = tube && c.nearest((a + z) / 2.).layout.as_deref() == Some("stacked");
     let shape = if single_box {
         TunnelShape::Box
     } else if tube {
