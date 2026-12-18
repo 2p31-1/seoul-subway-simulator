@@ -79,9 +79,10 @@ impl Packet {
         let mut fresh = vec![];
         for model in models {
             for draw in &model.draws {
-                let name = kit.material(draw.material).name.clone();
-                let Some(material) = materials.get(&(name.clone(), draw.vertex_colors)).copied() else {
-                    let note = if draw.vertex_colors { format!("{name} (vertex colours)") } else { name };
+                let own = kit.material(draw.material);
+                let (name, colors) = (own.name.clone(), draw.vertex_colors || own.vertex_colors);
+                let Some(material) = materials.get(&(name.clone(), colors)).copied() else {
+                    let note = if colors { format!("{name} (vertex colours)") } else { name };
                     if !missing.contains(&note) {
                         missing.push(note);
                     }
@@ -146,9 +147,21 @@ impl Packet {
             let color: Vec<f32> = d.instances.iter().flat_map(|i| i.color).collect();
             let n = d.instances.len();
             let matrix = self.array(bytemuck::cast_slice(&matrix), "f32", 16, 4);
-            let color = self.array(bytemuck::cast_slice(&color), "f32", 3, 4);
+            // The web has no colours here, and a shader without them, unless it sets one.
+            let color = if color.iter().all(|c| *c == 1.) { J::Null } else { self.array(bytemuck::cast_slice(&color), "f32", 3, 4) };
+            let morph = (!d.morph_weights.is_empty()).then(|| {
+                // The first number of a row is the share of the base shape.
+                let Shape::Standard(g) = &d.shape else { unreachable!("coaches have no morph targets") };
+                let size = g.morphs.len();
+                let row = |w: &[f32]| {
+                    let base = if g.morphs_relative { 1. } else { 1. - w.iter().sum::<f32>() };
+                    std::iter::once(base).chain(w.iter().copied()).collect::<Vec<_>>()
+                };
+                let weights: Vec<f32> = d.morph_weights.chunks_exact(size).take(n).flat_map(row).collect();
+                json!({"weights": self.array(bytemuck::cast_slice(&weights), "f32", size + 1, 4), "size": size + 1})
+            });
             let record = json!({"id": id, "version": 1, "count": n, "capacity": n, "matrix": matrix, "color": color,
-                "morph": null, "sphere": sphere});
+                "morph": morph, "sphere": sphere});
             self.list("instances").push(record);
             id
         });
@@ -199,8 +212,12 @@ impl Packet {
         }
         let index = (!g.indices.is_empty()).then(|| self.array(bytemuck::cast_slice(&g.indices), "u32", 1, 4));
         let s = g.sphere.unwrap_or_else(|| g.bounding_sphere());
+        let morph = (!g.morphs.is_empty()).then(|| {
+            let targets: Vec<J> = g.morphs.iter().map(|m| self.array(bytemuck::cast_slice(m), "f32", 3, 4)).collect();
+            json!({"relative": g.morphs_relative, "attributes": {"position": targets}})
+        });
         let record = json!({"id": id, "version": 1, "attributes": attributes, "index": index, "groups": [], "range": [0, null],
-            "instanceCount": null, "sphere": [s.center.x, s.center.y, s.center.z, s.radius], "morph": null});
+            "instanceCount": null, "sphere": [s.center.x, s.center.y, s.center.z, s.radius], "morph": morph});
         self.list("geometry").push(record);
         id
     }
