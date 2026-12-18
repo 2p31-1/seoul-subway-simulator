@@ -7,7 +7,7 @@ publish = false
 # The macOS app is the `seoul-metal` binary; the iOS UIKit host links the
 # same engine as a static library through the C ABI in include/seoul_metal.h.
 [workspace]
-members = ["src/port", "src/port/math"]
+members = ["src/canvas", "src/port", "src/port/math"]
 
 [lib]
 name = "seoul_metal"
@@ -29,6 +29,7 @@ objc2-metal = { version = "0.3", default-features = false, features = ["MTLDevic
 png = "0.18"
 pollster = "0.4"
 rail-core = { path = "../core" }
+seoul-canvas = { path = "src/canvas" }
 seoul-port = { path = "src/port" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
