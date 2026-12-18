@@ -399,7 +399,8 @@ fn short(v: &Value) -> String {
     }
 }
 
-fn read(bytes: &mut &[u8]) -> Value {
+/// Read what scripts/port/encode.mjs wrote.
+pub fn read(bytes: &mut &[u8]) -> Value {
     fn take<'a>(bytes: &mut &'a [u8], n: usize) -> &'a [u8] {
         let (head, rest) = bytes.split_at(n);
         *bytes = rest;
@@ -457,8 +458,10 @@ fn chrome_math() -> PathBuf {
         // A folder of its own: the build that runs this test may hold the other.
         let exe = std::env::current_exe().unwrap();
         let target = exe.ancestors().nth(3).unwrap().join("oracle-math");
-        let status = Command::new(env!("CARGO"))
-            .args(["build", "-q", "-p", "seoul-math", "--release", "--target", "wasm32-unknown-unknown", "--target-dir"])
+        // A cargo from elsewhere may come first in PATH, but only the one of
+        // rustup has the standard library for WebAssembly.
+        let status = Command::new("rustup")
+            .args(["run", "stable", "cargo", "build", "-q", "-p", "seoul-math", "--release", "--target", "wasm32-unknown-unknown", "--target-dir"])
             .arg(&target)
             .current_dir(root().join("native/metal"))
             .status()
