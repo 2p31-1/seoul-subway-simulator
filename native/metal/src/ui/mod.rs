@@ -1,0 +1,14 @@
+//! The web interface without a browser: its HTML and CSS, laid out and
+//! drawn natively. docs/metal-parity/native-ui.md describes the parts.
+pub mod css;
+pub mod dom;
+pub mod inline;
+pub mod layout;
+pub mod page;
+pub mod paint;
+pub mod pass;
+#[cfg(target_os = "macos")]
+pub mod script;
+pub mod style;
+pub mod svg;
+pub mod view;

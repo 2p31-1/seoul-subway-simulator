@@ -114,7 +114,22 @@ fn scene_host(out: &Path) {
     }
 }
 
+/// Faces of the web build, which CoreText reads as they are.
+fn web_fonts(out: &Path) {
+    for (name, source) in [
+        ("inter-latin", "@fontsource-variable/inter/files/inter-latin-wght-normal"),
+        ("inter-latin-ext", "@fontsource-variable/inter/files/inter-latin-ext-wght-normal"),
+        ("barlow-condensed", "@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal"),
+    ] {
+        let source = format!("../../node_modules/{source}.woff2");
+        println!("cargo:rerun-if-changed={source}");
+        fs::copy(&source, out.join(name).with_extension("woff2"))
+            .unwrap_or_else(|e| panic!("{source}: {e}"));
+    }
+}
+
 fn main() {
+    web_fonts(Path::new(&env::var_os("OUT_DIR").unwrap()));
     scene_host(Path::new(&env::var_os("OUT_DIR").unwrap()));
     materials(Path::new(&env::var_os("OUT_DIR").unwrap()));
     for path in [
