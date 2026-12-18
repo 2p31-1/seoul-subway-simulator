@@ -92,6 +92,8 @@ pub struct Draw {
     pub material: Mat,
     /// The copy of the material with vertex colours.
     pub vertex_colors: bool,
+    /// `customDepthMaterial`, for the shadow of a surface its shader moves.
+    pub depth: Option<Mat>,
     /// Empty for a single object placed by its node.
     pub instances: Vec<Instance>,
     /// Attributes per instance that only a special shader reads.
@@ -120,6 +122,7 @@ impl Draw {
             shape: shape.into(),
             material,
             vertex_colors: false,
+            depth: None,
             instances: vec![],
             instance_extra: vec![],
             morph_weights: vec![],
