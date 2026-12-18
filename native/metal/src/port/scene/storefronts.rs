@@ -1,15 +1,14 @@
 //! src/scene/storefronts.ts
-use crate::canvas::{Align, Baseline, Font, Ink, Pen, canvas_map, css};
+use crate::canvas::{canvas_map, css, Align, Baseline, Font, Ink, Pen};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Blending, Mat, Material, Surfaces, mat};
+use crate::material::{mat, Blending, Mat, Material, Surfaces};
 use crate::model::Draw;
-use crate::scene::geometry::{Batch, random};
+use crate::scene::geometry::{random, Batch};
 use crate::scene::land::Land;
 use crate::scene::materials::LightMode;
 use crate::scene::seoul_facades::SeoulBlock;
 use crate::scene::seoul_landmarks::pavement;
-use crate::scene::street_finish::on_street;
 use crate::texture::Texture;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -293,7 +292,7 @@ impl Storefronts {
         let mut grades = vec![];
         for u in [-w * 0.5, 0., w * 0.5] {
             // The projecting sign reaches 1.855 m from the façade.
-            if on_street(&b.kit, ax(u, 1.86), az(u, 1.86), 0.12) {
+            if b.on_street(ax(u, 1.86), az(u, 1.86), 0.12) {
                 return false;
             }
             for v in [0., 1.86] {
@@ -492,7 +491,11 @@ pub(super) mod testing {
     }
     impl Surface for Ground {
         fn ground(&self, x: f64, z: f64) -> f64 {
-            if self.even { 20. + 0.0021 * x - 0.0013 * z } else { 20. + 0.02 * (x % 100.) + 0.015 * (z % 70.) }
+            if self.even {
+                20. + 0.0021 * x - 0.0013 * z
+            } else {
+                20. + 0.02 * (x % 100.) + 0.015 * (z % 70.)
+            }
         }
     }
     impl Land for Ground {
@@ -542,8 +545,7 @@ pub(super) mod testing {
             outline: v["outline"].some().map(Value::nums),
         }
     }
-    /// The model of a batch beside `finished` of city-kit.mjs. Sheets of
-    /// their own carry the number of their texture at the end of the name.
+    /// The model of a batch beside `finished` of city-kit.mjs.
     pub fn finished(b: Batch) -> [(&'static str, Value); 2] {
         let kit = b.kit.clone();
         let model = b.finish();
@@ -552,9 +554,6 @@ pub(super) mod testing {
             if !keys.contains(&d.material) {
                 keys.push(d.material);
             }
-        }
-        for k in &keys {
-            kit.edit(*k, false, |m| m.name = m.name.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end().into());
         }
         let materials = keys.iter().map(|k| Value::from(&*kit.material(*k))).collect();
         [("draws", crate::oracle::model(&model, &kit)), ("materials", Value::List(materials))]
@@ -575,10 +574,10 @@ pub(super) mod testing {
 mod tests {
     use super::testing::*;
     use super::*;
-    use crate::oracle::{Value, check};
+    use crate::oracle::{check, Value};
     use crate::scene::land::Surface;
     use crate::scene::shop_map::{load_shop_map, shops_at};
-    use crate::scene::shopfronts::{Shopfronts, shop_layout};
+    use crate::scene::shopfronts::{shop_layout, Shopfronts};
 
     fn stores(v: &Value) -> (Batch, Vec<Value>) {
         let (b, land, mut fronts, mut kept) = (batch(), Ground::new(false), Storefronts::default(), vec![]);
