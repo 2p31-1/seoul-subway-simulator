@@ -1,5 +1,5 @@
 //! `src/scene/road-junction.ts`.
-use super::road_grade::{Road, RoadNetwork};
+use super::road_network::{Road, RoadNetwork};
 use crate::js;
 
 /// Project the outside of each angled branch onto the incoming curb.

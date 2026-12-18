@@ -10,7 +10,7 @@
 //! from roads.py divide(). Interpolating the same shared nodes avoids cracks
 //! at tile boundaries. Width uses the simulator's 3.25 m pitch, not a
 //! surveyed curb width. Chain salts are local selectors, not OSM way IDs.
-use super::road_grade::Road;
+use super::road_network::Road;
 use crate::js;
 
 struct Check {
