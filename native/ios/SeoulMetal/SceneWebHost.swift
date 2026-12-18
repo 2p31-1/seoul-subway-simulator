@@ -55,9 +55,6 @@ final class SceneWebHost: NSObject {
         webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: configuration)
         super.init()
         webView.isUserInteractionEnabled = false
-        // WebKit's layer shows through in the corner even below an opaque view.
-        webView.isOpaque = false
-        webView.backgroundColor = .clear
         webView.accessibilityElementsHidden = true
         webView.navigationDelegate = self
         files.settings = { [weak self] in self?.settings ?? Data() }
