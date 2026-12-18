@@ -8,7 +8,7 @@ use super::lcd::{View, gangway_board, gangway_led, korail_led, passenger, passen
 use super::line_two_decals::line_two_decals;
 use super::line5::line_five_car;
 use super::metro_display::*;
-use super::passenger_art::{campaign, index_of, line_ink};
+use super::passenger_art::{campaign, index_of, line_ink, line_of};
 use crate::canvas::*;
 use crate::i18n::tr;
 use crate::identity::{display_code, display_line, display_text, draw_mark, draw_operator};
@@ -689,7 +689,7 @@ fn atlas(spec: &TrainSpec, destination: &str, service: &str, stops: &[StopLabel]
         } else {
             draw(c, A.strip, css("#fafaf8"), |_, _| strip_map(c, code, stops, network));
         }
-        if matches!(&spec.code[..2], "K1" | "Kc" | "Kd" | "Kf" | "Kg" | "Kh" | "Ki") {
+        if matches!(line_of(&spec.code), "K1" | "Kc" | "Kd" | "Kf" | "Kg" | "Kh" | "Ki") {
             draw(c, A.metro_strip, css("#fafaf8"), |w, h| {
                 c.scale(w / 640., h / 320.);
                 system_map(c, code, stops, network, true);
@@ -1508,7 +1508,7 @@ impl Prints {
     fn redraw(&mut self, s: &PrintState) {
         let PrintState { speed, notch, left, right, next, at_station, line_speed: limit, time, door_side, remaining, .. } = *s;
         let spec = self.spec.clone();
-        let line = &spec.code[..2];
+        let line = line_of(&spec.code);
         let near = remaining < 350.;
         let open = [left > 0.01, right > 0.01];
         let visit = s.display.and_then(|d| d.call_index);
