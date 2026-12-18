@@ -97,7 +97,8 @@ pub struct Batch {
     collections: RefCell<Vec<Collection>>,
     meshes: RefCell<Vec<(Mat, Geometry)>>,
     signs: RefCell<Vec<Mat>>,
-    /// Draws added whole, kept behind the collected ones.
+    /// Draws added whole. They come first, as children the web adds to the
+    /// group before `finish` do.
     model: RefCell<Model>,
     /// Upright boxes placed by `box_`, when a station asks for them.
     pub boxes: RefCell<Option<Vec<BoxCall>>>,
@@ -306,8 +307,8 @@ impl Batch {
             }
         });
     }
-    /// Add a finished draw, such as `group.add(mesh)` of the web. It comes
-    /// after the collected parts.
+    /// Add a finished draw, such as `group.add(mesh)` of the web. For one
+    /// the web adds after `finish`, push it to the returned model.
     pub fn push(&self, draw: Draw) {
         self.model.borrow_mut().push(draw);
     }
@@ -322,7 +323,7 @@ impl Batch {
     }
     /// The buffers for the renderer. Shadows follow the web rules.
     pub fn finish(self) -> Model {
-        let mut out = Model::default();
+        let mut out = self.model.into_inner();
         for c in self.collections.into_inner() {
             let material = self.kit.material(c.material);
             let mut draw = Draw::instanced(&c.shape, c.material, c.instances);
@@ -337,8 +338,7 @@ impl Batch {
             draw.receive_shadow = true;
             out.push(draw);
         }
-        out.append(0, self.model.into_inner());
-        out.signs = self.signs.into_inner();
+        out.signs.extend(self.signs.into_inner());
         out
     }
 }
