@@ -29,6 +29,9 @@ unsafe extern "C" {
     fn JSValueMakeNumber(c: Ref, value: f64) -> Ref;
     fn JSValueMakeNull(c: Ref) -> Ref;
     fn JSValueMakeUndefined(c: Ref) -> Ref;
+    fn JSValueMakeBoolean(c: Ref, value: bool) -> Ref;
+    fn JSObjectGetTypedArrayBytesPtr(c: Ref, array: Ref, e: *mut Ref) -> *mut c_void;
+    fn JSObjectGetTypedArrayByteLength(c: Ref, array: Ref, e: *mut Ref) -> usize;
     fn JSValueMakeString(c: Ref, text: Ref) -> Ref;
     fn JSObjectMake(c: Ref, class: Ref, data: *mut c_void) -> Ref;
     fn JSObjectMakeArray(c: Ref, n: usize, values: *const Ref, e: *mut Ref) -> Ref;
@@ -107,6 +110,30 @@ pub unsafe fn js_text(c: Ref, value: &str) -> Ref {
 
 pub unsafe fn js_number(c: Ref, value: f64) -> Ref {
     unsafe { JSValueMakeNumber(c, value) }
+}
+
+pub unsafe fn js_null(c: Ref) -> Ref {
+    unsafe { JSValueMakeNull(c) }
+}
+
+pub unsafe fn js_bool(c: Ref, value: bool) -> Ref {
+    unsafe { JSValueMakeBoolean(c, value) }
+}
+
+pub unsafe fn js_array(c: Ref, values: &[Ref]) -> Ref {
+    unsafe { JSObjectMakeArray(c, values.len(), values.as_ptr(), null_mut()) }
+}
+
+/// Copy the first numbers of a Float64Array.
+pub unsafe fn floats(c: Ref, value: Ref, n: usize) -> Vec<f64> {
+    unsafe {
+        let size = JSObjectGetTypedArrayByteLength(c, value, null_mut()) / 8;
+        let p = JSObjectGetTypedArrayBytesPtr(c, value, null_mut());
+        if p.is_null() {
+            return Vec::new();
+        }
+        std::slice::from_raw_parts(p.cast::<f64>(), n.min(size)).to_vec()
+    }
 }
 
 unsafe extern "C" fn release(bytes: *mut c_void, n: *mut c_void) {
