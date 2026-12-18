@@ -1,5 +1,6 @@
 //! The face `SeoulLand` shows to the other modules. On the web they import
 //! its type from `seoul-land.ts`; a trait here keeps them from waiting for it.
+use crate::js;
 use crate::memo::Memo;
 use crate::scene::geometry::Batch;
 use crate::scene::road_grade::{Roads, Row};
@@ -77,3 +78,15 @@ pub trait Land: Surface {
         unimplemented!("set_roof_at")
     }
 }
+
+/// A 32 m terrain vertex near a tunnel, with its place in the cross section.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TunnelNode {
+    pub range: f64,
+    pub x: f64,
+    pub y: f64,
+    pub inside: f64,
+}
+/// Keyed by `i * 65536 + j`. The web looks up fractional keys between the
+/// vertices too, so the key stays a number.
+pub type TerrainNodes = js::Map<js::Num, TunnelNode>;
