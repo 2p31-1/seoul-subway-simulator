@@ -9,7 +9,7 @@ import '../canvas/context.js'
 const call=globalThis.native.dom
 const op={create:0,text:1,get:2,set:3,drop:4,insert:5,detach:6,parse:7,clear:8,write:9,read:10,html:11,parent:12,
   children:13,query:14,matches:15,rect:16,scroll:17,scrollTo:18,focus:19,tag:20,value:21,setValue:22,checked:23,setChecked:24,
-  client:25,modal:26,media:27,size:28,reveal:29,revision:30,attributes:31,source:32,spacing:33}
+  client:25,modal:26,media:27,size:28,reveal:29,revision:30,attributes:31,source:32,spacing:33,variable:34}
 const kit=globalThis.__canvasKit(globalThis.native.canvasKit)
 export const {Path2D}=kit
 globalThis.Path2D??=Path2D
@@ -21,6 +21,7 @@ export class Event {
     this.defaultPrevented=false
     this.stopped=false
     this.target=this.currentTarget=null
+    this.timeStamp=performance.now()
     Object.assign(this,init)
   }
   preventDefault(){this.defaultPrevented=true}
@@ -32,25 +33,27 @@ export class Emitter {
   #listeners=new Map()
   addEventListener(type,run,options){
     if(!run)return
-    const {once=false,signal}=typeof options==='object'&&options||{}
+    const {once=false,signal,capture=false}=typeof options==='object'&&options||{capture:options===true}
     if(signal?.aborted)return
     let list=this.#listeners.get(type)
     if(!list)this.#listeners.set(type,list=[])
     if(list.some(l=>l.run===run))return
-    list.push({run,once})
+    list.push({run,once,capture})
     signal?.addEventListener('abort',()=>this.removeEventListener(type,run),{once:true})
   }
   removeEventListener(type,run){
     const list=this.#listeners.get(type)
     if(list)this.#listeners.set(type,list.filter(l=>l.run!==run))
   }
-  /** Handlers of this object only. Return false after stopPropagation. */
-  emit(event){
+  /** Handlers of this object only, for the way down or for the way up.
+   * Return false after stopPropagation. */
+  emit(event,down=false){
     event.currentTarget=this
     event.target??=this
-    this['on'+event.type]?.call(this,event)
-    for(const {run,once} of this.#listeners.get(event.type)??[]){
+    if(!down)this['on'+event.type]?.call(this,event)
+    for(const {run,once,capture} of this.#listeners.get(event.type)??[]){
       if(event.halted)break
+      if(capture!==down)continue
       if(once)this.removeEventListener(event.type,run)
       typeof run==='function'?run.call(this,event):run.handleEvent(event)
     }
@@ -58,7 +61,10 @@ export class Emitter {
   }
   dispatchEvent(event){
     event.target=this
-    for(let node=this;node?.emit(event)&&event.bubbles;)node=node.parentNode
+    const path=[this]
+    for(let node=this.parentNode;node;node=node.parentNode)path.push(node)
+    for(const node of path.toReversed())if(!node.emit(event,true))return !event.defaultPrevented
+    for(const node of path)if(!node.emit(event)||!event.bubbles)break
     return !event.defaultPrevented
   }
 }
@@ -351,6 +357,9 @@ for(const [name,fallback] of [['width',300],['height',150]])Object.definePropert
   }
 })
 
+/** Custom properties only: nothing else is asked for. */
+globalThis.getComputedStyle=el=>({getPropertyValue:name=>call(op.variable,el.id_,name)})
+
 export class Document extends Emitter {
   hidden=false
   title=''
@@ -371,6 +380,8 @@ export class Document extends Emitter {
   createElement(name){return wrap(call(op.create,0,name))}
   createElementNS(_,name){return this.createElement(name)}
   createTextNode(text){return wrap(call(op.text,0,String(text)))}
+  /** Only marks a place in the tree: an empty text does the same. */
+  createComment(){return this.createTextNode('')}
   getElementById(id){return this.querySelector('#'+id)}
   querySelector(selector){return this.documentElement.querySelector(selector)}
   querySelectorAll(selector){return this.documentElement.querySelectorAll(selector)}

@@ -6,7 +6,7 @@ import {chromium} from 'playwright'
 
 const browser=await chromium.launch({
   ...(process.env.CHROME?{executablePath:process.env.CHROME}:existsSync(chromium.executablePath())?{}:{channel:'chrome'}),
-  args:['--disable-gpu']
+  args:['--disable-gpu','--mute-audio']
 })
 try{
   const errors=[]

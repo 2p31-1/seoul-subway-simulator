@@ -185,7 +185,7 @@
 .touch-cab .console #brake-blend button{padding-inline:14px}
 .touch-cab .console :is(#ride-info,#follow){min-height:44px;margin:0;padding:0 10px;border:0;border-radius:12px;background:#ffffff0d}
 .touch-cab[data-mode=ride] .console :is(#reverser,.departure-keys,#cab-aux){display:none}
-#game.touch-cab #heads-up #branch-choice{top:calc(var(--top-gap) + 92px);left:var(--left-gap);flex-direction:column;max-width:calc(100% - 90px)}
+#game.touch-cab #heads-up #branch-choice{top:calc(var(--top-gap) + 112px);left:var(--left-gap);flex-direction:column;max-width:calc(100% - 90px)}
 .touch-cab #branch-choice button{position:relative;min-height:36px;margin-block:4px;padding:0 12px;background:#131f30c9;text-shadow:none;font-size:13px}
 .touch-cab #branch-choice button:before{content:"";position:absolute;inset:-5px 0}
 .touch-cab #hud-return{top:var(--top-gap);right:var(--right-gap);width:44px;height:44px;opacity:.5}
@@ -213,6 +213,7 @@
 @media(min-width:700px) and (min-height:700px){
   .touch-cab .sheet{bottom:calc(var(--low-gap) + 150px);max-width:400px}
   .touch-cab #sheet-menu{bottom:auto}
+  #game.touch-cab #heads-up #branch-choice{top:calc(var(--top-gap) + 128px)}
   .touch-cab{--step:17px;--knob:34px;--edge:18px;--rise:90px}
   .touch-cab #kmh{font-size:66px}
   .touch-cab .speed-limit{width:40px;height:40px;font-size:16px;border-width:4px}
@@ -226,8 +227,9 @@
 .touch-cab.lefty #driver{right:auto;left:calc(var(--left-gap) - 4px)}
 .touch-cab.lefty .drive-bottom.seoul-controls{left:calc(var(--left-gap) + 72px);right:var(--right-gap)}
 .touch-cab.lefty .drive-bottom>:is(.speedo,.thumb-row,#flight){align-self:flex-end}
-.touch-cab.lefty .sheet{left:calc(var(--left-gap) + 72px);right:var(--right-gap);margin-left:auto}
+.touch-cab.lefty .sheet:not(#sheet-menu){left:calc(var(--left-gap) + 64px);right:var(--right-gap);margin-left:auto}
 @media(orientation:landscape){.touch-cab.lefty .cues{left:20px;right:170px}}
+@media(orientation:landscape) and (max-height:500px){.touch-cab.lefty .sheet:not(#sheet-menu){right:calc(var(--right-gap) + 96px);margin-inline:0 auto}}
 @media(prefers-contrast:more){.touch-cab .ghost{opacity:1;background:#0d141ecc}.touch-cab :is(.trip,.speedo){background:#0d141ecc;border-radius:10px;padding:4px 8px!important}}
 @media(prefers-reduced-motion:reduce){.touch-cab .knob{transition:none}}
 @media(display-mode:standalone) and (pointer:coarse){html{height:100vh}}

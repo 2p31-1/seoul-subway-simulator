@@ -36,8 +36,17 @@ final class CompactLandscapeTests: SeoulUITestCase {
         for id in AXID.Drive.assisted {
             XCTAssertFalse(visible(id), "\(id)는 보조를 열기 전 접혀 있어야 함")
         }
-        for camera in AXID.Camera.allCases {
-            XCTAssertFalse(visible(camera.id), "\(camera.rawValue) 시점은 서랍 안")
+        // Wide phones fit every view button in the top bar; narrow ones show
+        // one picker there and keep the eight views in the drawer.
+        let cameras = AXID.Camera.allCases.map(\.id)
+        if visible(AXID.Drive.viewPicker) {
+            for id in cameras { XCTAssertFalse(visible(id), "\(id) 시점은 서랍 안") }
+        } else {
+            for id in cameras {
+                XCTAssertTrue(visible(id), "시점 선택 버튼이 없으면 \(id)가 상단 막대에 있어야 함")
+                assertTouchTarget(id, inside: safe)
+            }
+            assertNoOverlap(direct + cameras)
         }
         for id in [AXID.Drive.eyeUp, AXID.Drive.eyeDown, AXID.Drive.eyeHeight, AXID.Drive.cameraReset] {
             XCTAssertFalse(visible(id), "\(id)는 소형 가로에서 서랍 안")

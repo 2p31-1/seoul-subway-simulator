@@ -297,3 +297,103 @@ impl Pass {
         step("Interface", target, true, &self.compose, &[self.bind(device, &s.mix, &s.page_view, none)], 3);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A scene split into black and white halves, a frosted panel across the
+    /// edge and a half transparent page, read back from the target.
+    #[test]
+    fn blends_display_values_and_blurs_only_below_panels() {
+        let instance = g::Instance::default();
+        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+        let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let (w, h) = (256u32, 64u32);
+        let format = g::TextureFormat::Rgba8UnormSrgb;
+        let mut pass = Pass::new(&device, format);
+        pass.scene(&device, (w, h));
+        assert!(pass.needs_full());
+        // The scene's bytes are display values in an sRGB texture.
+        let scene: Vec<u8> = (0..h)
+            .flat_map(|_| (0..w).flat_map(|x| [if x < w / 2 { 0 } else { 255 }; 3].into_iter().chain([255])))
+            .collect();
+        let s = pass.sized.as_mut().unwrap();
+        s.scene = device.create_texture(&g::TextureDescriptor {
+            label: None,
+            size: s.scene.size(),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: g::TextureDimension::D2,
+            format,
+            usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let layout = |row| g::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(row),
+            rows_per_image: None,
+        };
+        queue.write_texture(s.scene.as_image_copy(), &scene, layout(w * 4), s.scene.size());
+
+        let glass = vec![Glass {
+            rect: [64., 0., 128., 32.],
+            radius: 8.,
+            sigma: 16.,
+            opacity: 1.,
+        }];
+        // Half covered by a grey of 128, premultiplied, in the last column.
+        let mut pixels = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h {
+            pixels[((y * w + w - 1) * 4) as usize..][..4].copy_from_slice(&[64, 64, 64, 128]);
+        }
+        let part = Patch {
+            size: (w, h),
+            rect: [0, 0, 1, 1],
+            pixels: vec![255; 4],
+            glass: vec![],
+        };
+        pass.apply(&queue, &part);
+        assert!(pass.needs_full(), "a part cannot fill a new texture");
+        let whole = Patch {
+            rect: [0, 0, w as i32, h as i32],
+            pixels,
+            glass,
+            ..part.clone()
+        };
+        pass.apply(&queue, &whole);
+        assert!(!pass.needs_full());
+        let mut last = part;
+        last.rect = [255, 63, 256, 64];
+        last.glass.clone_from(&whole.glass);
+        pass.apply(&queue, &last);
+
+        let target = texture(&device, "Target", (w, h), format, g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC);
+        let mut encoder = device.create_command_encoder(&Default::default());
+        pass.draw(&device, &mut encoder, &target.create_view(&Default::default()));
+        let buffer = device.create_buffer(&g::BufferDescriptor {
+            label: None,
+            size: u64::from(w * h * 4),
+            usage: g::BufferUsages::COPY_DST | g::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            g::TexelCopyBufferInfo { buffer: &buffer, layout: layout(w * 4) },
+            target.size(),
+        );
+        queue.submit([encoder.finish()]);
+        buffer.map_async(g::MapMode::Read, .., |r| r.unwrap());
+        device.poll(g::PollType::wait_indefinitely()).unwrap();
+        let data = buffer.slice(..).get_mapped_range().unwrap();
+        let at = |x: u32, y: u32| data[((y * w + x) * 4) as usize];
+        assert_eq!((at(100, 50), at(200, 50)), (0, 255), "sharp outside the panel");
+        // A gaussian of sigma 16 over the edge at 128: 255 * cdf(-7.5 / 16) and 255 * cdf(8.5 / 16).
+        assert!(at(120, 16).abs_diff(82) < 5 && at(136, 16).abs_diff(179) < 5, "{} {}", at(120, 16), at(136, 16));
+        assert!(at(127, 16).abs_diff(at(128, 16)) < 8);
+        assert_eq!(at(64, 0), 0, "rounded corner");
+        // 255 * (1 - 128/255) + 64 in display values, not in linear light.
+        assert!(at(255, 10).abs_diff(191) < 2, "{}", at(255, 10));
+        assert_eq!(at(255, 63), 255, "a later patch replaces one pixel");
+    }
+}

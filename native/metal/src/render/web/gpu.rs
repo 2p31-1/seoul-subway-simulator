@@ -1,6 +1,7 @@
 //! 번역한 프로그램을 wgpu 파이프라인과 바인드 그룹으로 묶는다.
 use super::{
     glsl::{self, Dimension, Scalar, Slot},
+    profile::{Profiler, Stamp},
     program::{Params, Source, assemble},
 };
 use crate::render::skins;
@@ -240,9 +241,23 @@ pub struct Gpu {
     states: HashMap<State, usize>,
     /// 번호만 정해 두고 아직 만들지 않은 파이프라인.
     pending: Vec<(usize, State)>,
+    /// 셰이더 번역과 파이프라인 생성에 쓴 시간. 첫 화면을 늦추는 원인을 잰다.
+    pub translating: std::time::Duration,
+    pub compiling: std::time::Duration,
+    pub profiler: Option<Profiler>,
     /// 전체 화면 삼각형과 안쪽에서 보는 상자. 위치와 UV를 함께 담는다.
     quad: g::Buffer,
     cube: g::Buffer,
+}
+
+/// Metal은 다른 앱을 배려해 동시에 컴파일하는 셰이더 수를 줄인다. 장면을 여는 동안은
+/// 사용자가 기다리므로 그 제한을 푼다.
+fn maximise_compilation(device: &g::Device) {
+    use objc2_metal::MTLDevice;
+    // SAFETY: 기기를 빌려 속성 하나만 바꾸고 수명이나 명령 큐는 건드리지 않는다.
+    if let Some(metal) = unsafe { device.as_hal::<g::hal::api::Metal>() } {
+        metal.raw_device().setShouldMaximizeConcurrentCompilation(true);
+    }
 }
 
 pub enum Shape {
@@ -251,6 +266,7 @@ pub enum Shape {
 }
 
 pub struct Fill<'a> {
+    pub label: &'a str,
     pub shader: usize,
     pub shape: Shape,
     pub values: &'a Values,
@@ -261,6 +277,7 @@ pub struct Fill<'a> {
 
 impl Gpu {
     pub fn new(device: g::Device, queue: g::Queue) -> Self {
+        maximise_compilation(&device);
         let vertices = |data: &[[f32; 5]]| {
             device.create_buffer_init(&g::util::BufferInitDescriptor {
                 label: Some("fill"),
@@ -293,9 +310,20 @@ impl Gpu {
             pipelines: vec![],
             states: HashMap::new(),
             pending: vec![],
+            translating: Default::default(),
+            compiling: Default::default(),
+            profiler: None,
             quad,
             cube,
         }
+    }
+
+    pub fn stamp(&mut self, name: &str) -> Option<Stamp> {
+        self.profiler.as_mut()?.stamp(name)
+    }
+
+    pub fn pipelines(&self) -> usize {
+        self.pipelines.len()
     }
 
     pub fn cube(&self) -> &g::Buffer {
@@ -307,6 +335,7 @@ impl Gpu {
         if let Some(&id) = self.variants.get(&(params.clone(), origin)) {
             return Ok(id);
         }
+        let start = std::time::Instant::now();
         let (mut vertex, mut fragment) = assemble(params, source)?;
         if let Some(skin) = skins::find(key) {
             (skin.patch)(&mut vertex, &mut fragment);
@@ -315,6 +344,7 @@ impl Gpu {
         let program = glsl::translate(&vertex, &fragment).map_err(|e| format!("{label}: {e}"))?;
         self.shaders.push(Shader::new(&self.device, &label, program));
         self.variants.insert((params.clone(), origin), self.shaders.len() - 1);
+        self.translating += start.elapsed();
         Ok(self.shaders.len() - 1)
     }
 
@@ -337,6 +367,7 @@ impl Gpu {
         if pending.is_empty() {
             return;
         }
+        let start = std::time::Instant::now();
         let next = std::sync::atomic::AtomicUsize::new(0);
         let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(pending.len());
         let (this, pending, next) = (&*self, &pending, &next);
@@ -357,6 +388,7 @@ impl Gpu {
         for (id, pipeline) in made {
             self.pipelines[id] = Some(pipeline);
         }
+        self.compiling += start.elapsed();
     }
 
     fn build(&self, state: &State) -> g::RenderPipeline {
@@ -469,6 +501,7 @@ impl Gpu {
             fragment: true,
         });
         self.compile();
+        let stamp = self.stamp(fill.label);
         let shader = &self.shaders[fill.shader];
         let groups: Vec<_> = (0..3)
             .map(|k| {
@@ -500,6 +533,7 @@ impl Gpu {
                     store: g::StoreOp::Store,
                 },
             })],
+            timestamp_writes: stamp.as_ref().map(Stamp::writes),
             ..Default::default()
         });
         pass.set_pipeline(self.ready(pipeline));

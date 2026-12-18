@@ -50,8 +50,8 @@ export async function captureScene(pose,file,engine){
     const input=file+'.json'
     try{
       await writeFile(input,JSON.stringify(pose))
-      const {stdout}=await run(binary,['--scene',input,'--capture',file,'--size',pose.size.join('x'),'--headless','--mute'],{timeout:300000,maxBuffer:1e7})
-      return {unsupported:[...stdout.split('\n').filter(l=>l.startsWith('빠진 그리기')),...(pose.hud||pose.screen?['hud']:[])]}
+      const {stdout,stderr}=await run(binary,['--scene',input,'--capture',file,'--size',pose.size.join('x'),'--headless','--mute'],{timeout:300000,maxBuffer:1e7})
+      return {unsupported:[...stdout.split('\n').filter(l=>l.startsWith('빠진 그리기')),...stderr.split('\n').filter(l=>l.startsWith('장면 ')),...(pose.hud||pose.screen?['hud']:[])]}
     }finally{await rm(input,{force:true})}
   }
   const scene=file+'.scn',dump=fileURLToPath(new URL('../../native/metal/scripts/scene-dump.mjs',import.meta.url))

@@ -47,7 +47,7 @@ export async function captureWeb(browser,pose,file,base){
       localStorage.setItem('ts:prefs:v1',JSON.stringify(prefs))
     },{now:Date.parse(pose.date+'T12:00:00+09:00'),prefs:{muted:true,quality:'high',light:'real',time:pose.time,weather:pose.weather,
       shake:false,assist:false,terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false}})
-    await page.goto(base+'/?'+new URLSearchParams({route:pose.route,station:pose.from.name,dir:String(pose.dir)}))
+    await page.goto(base+'/?'+new URLSearchParams({route:pose.route,station:pose.from.name,dir:String(pose.dir),...(pose.vehicle&&{vehicle:pose.vehicle})}))
     await page.waitForSelector('#drive')
     await page.evaluate(()=>document.fonts.ready)
     const quiet=async(ms=400,limit=45000)=>{

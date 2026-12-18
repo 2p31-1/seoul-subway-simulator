@@ -107,13 +107,7 @@ fn main() -> Result<(), String> {
             let ops = image["ops"].as_array().map_or(&[][..], |v| v);
             let mut replay = match canvases.remove(&id) {
                 Some(r) if image["reset"] != true => r,
-                _ => {
-                    let mut r = Replay::new(w, h);
-                    if image["opaque"] == true {
-                        r.context.write(&[0, 0, 0, 255].repeat(w * h), 0, 0, w);
-                    }
-                    r
-                }
+                _ => Replay::new(w, h, image["opaque"] == true),
             };
             let start = Instant::now();
             let shelf = Shelf { bundle: &bundle, canvases: &canvases, files: &pictures };
@@ -125,6 +119,9 @@ fn main() -> Result<(), String> {
             if let Err(e) = result {
                 failed += 1;
                 println!("실패 {name} {w}x{h}: {e}");
+            }
+            if let Some(to) = std::env::var_os("CANVAS_RAW") {
+                std::fs::write(PathBuf::from(to).join(format!("{name}.rgba")), &app).map_err(|e| e.to_string())?;
             }
             let Some(web) = bundle.bytes(&image["pixels"]) else { continue };
             let (mut some, mut big, mut sum) = (0, 0, 0.);

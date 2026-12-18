@@ -4,6 +4,8 @@
 mod announcement;
 mod ato;
 mod audio;
+// The scene renderer and the page thread take these over step by step.
+#[allow(dead_code)]
 mod canvas;
 mod capture;
 pub mod cli;
@@ -25,6 +27,7 @@ mod render;
 mod route;
 mod scenery;
 mod sim;
+#[allow(dead_code)]
 mod ui;
 pub use mesh::Mesh;
 pub use route::{Frame, Route, Stop};
