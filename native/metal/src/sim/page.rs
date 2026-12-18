@@ -148,43 +148,93 @@ pub fn wall_clock() -> f64 {
     now.map_or(0., |t| t.as_secs_f64() * 1000.)
 }
 
+/// How a page starts.
+pub struct Setup {
+    /// Directory with the public files of the web build.
+    pub public: PathBuf,
+    /// The part of the web address after "?".
+    pub query: String,
+    /// Saved preferences: read from here unless `stored` is given, and
+    /// written back. None keeps changes in memory.
+    pub settings: Option<PathBuf>,
+    pub stored: Option<String>,
+    /// Milliseconds since 1970 when the page opens.
+    pub wall: f64,
+}
+impl Setup {
+    pub fn new(public: &Path, settings: Option<PathBuf>) -> Self {
+        Self {
+            public: public.to_path_buf(),
+            query: String::new(),
+            settings,
+            stored: None,
+            wall: wall_clock(),
+        }
+    }
+    /// Preferences as JSON, replacing the saved ones for this run only.
+    pub fn prefer(mut self, preferences: &str) -> Self {
+        let all = serde_json::json!({ "ts:prefs:v1": preferences });
+        self.stored = Some(all.to_string());
+        self.settings = None;
+        self
+    }
+}
+
 impl Page {
-    /// `query` is the part of the web address after "?". Preferences are
-    /// kept in `settings`, or in memory only when it is None.
-    pub fn new(public: &Path, query: &str, settings: Option<PathBuf>) -> Result<Self, String> {
-        let stored = settings
-            .as_ref()
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .unwrap_or_default();
-        Self::with_storage(public, query, &stored, settings)
+    /// Operation and cameras only, for the native scenery.
+    pub fn new(setup: Setup) -> Result<Self, String> {
+        Self::start(setup, BUNDLE, |_| Ok(()))
     }
 
-    /// Muted, without reading or changing the saved preferences.
-    pub fn silent(public: &Path) -> Result<Self, String> {
-        let stored = r#"{"ts:prefs:v1":"{\"muted\":true}"}"#;
-        Self::with_storage(public, "", stored, None)
-    }
-
-    fn with_storage(
-        public: &Path,
-        query: &str,
-        stored: &str,
-        settings: Option<PathBuf>,
+    /// With the web scene and interface. `install` adds the functions of
+    /// the native document before the page runs.
+    #[cfg(target_os = "macos")]
+    pub fn with_scene(
+        setup: Setup,
+        install: impl FnOnce(&Engine) -> Result<(), String>,
     ) -> Result<Self, String> {
-        let engine = Engine::new(public);
+        static LIVE: &str = include_str!(concat!(env!("OUT_DIR"), "/live.js"));
+        if !Engine::has_jit() {
+            eprintln!(
+                "경고: JavaScriptCore JIT가 꺼져 있어 장면 준비가 10배 이상 느립니다. \
+                 com.apple.security.cs.allow-jit 권한으로 서명하세요."
+            );
+        }
+        Self::start(setup, LIVE, install)
+    }
+
+    fn start(
+        setup: Setup,
+        bundle: &str,
+        install: impl FnOnce(&Engine) -> Result<(), String>,
+    ) -> Result<Self, String> {
+        let Setup {
+            public,
+            query,
+            settings,
+            stored,
+            wall,
+        } = setup;
+        let stored = stored.unwrap_or_else(|| {
+            let saved = settings
+                .as_ref()
+                .and_then(|p| std::fs::read_to_string(p).ok());
+            saved.unwrap_or_default()
+        });
+        let engine = Engine::new(&public);
         engine.function("height", ground);
         engine.run(
             &format!(
-                "native.query={};native.wall={};native.stored={};native.load=()=>native.stored;\
-                 native.save=s=>{{native.unsaved=s}};\
+                "native.query={};native.wall={wall};native.stored={};\
+                 native.load=()=>native.stored;native.save=s=>{{native.unsaved=s}};\
                  native.ground=(x,z)=>native.height(x,z)",
-                quoted(query),
-                wall_clock(),
-                quoted(stored)
+                quoted(&query),
+                quoted(&stored)
             ),
             "native",
         )?;
-        engine.run(BUNDLE, "game.js")?;
+        install(&engine)?;
+        engine.run(bundle, "game.js")?;
         let mut page = Self {
             engine,
             time: 0.,
@@ -193,16 +243,23 @@ impl Page {
         };
         // Every file read completes at once. Only promise chains remain.
         for _ in 0..200 {
-            page.tick(0.001, wall_clock())?;
-            if page
-                .engine
-                .eval_text("!!document.querySelector('#drive')")?
-                == "true"
-            {
+            page.tick(0.001, wall)?;
+            if page.eval("!!document.querySelector('#drive')")? == "true" {
                 return Ok(page);
             }
         }
         Err("운행 화면을 준비하지 못했습니다.".into())
+    }
+
+    pub fn run(&self, source: &str) -> Result<(), String> {
+        self.engine.run(source, "page")
+    }
+    pub fn eval(&self, source: &str) -> Result<String, String> {
+        self.engine.eval_text(source)
+    }
+    #[cfg(target_os = "macos")]
+    pub fn bytes(&self, source: &str) -> Result<Vec<u8>, String> {
+        self.engine.eval_bytes(source)
     }
 
     /// Terrain under the detached cameras, by world x and z.
@@ -330,7 +387,7 @@ pub(crate) mod tests {
             .unwrap();
     }
     impl Page {
-        pub(crate) fn run(&mut self, seconds: f64) {
+        pub(crate) fn play(&mut self, seconds: f64) {
             for _ in 0..(seconds * 60.).round() as usize {
                 self.tick(1. / 60., 1_797_390_000_000.).unwrap();
             }
@@ -351,7 +408,7 @@ pub(crate) mod tests {
         large_stack(|| {
             let folder = std::env::temp_dir().join(format!("seoul-page-{}", std::process::id()));
             let file = folder.join("settings.json");
-            let mut page = Page::new(&public(), "", Some(file.clone())).unwrap();
+            let mut page = Page::new(Setup::new(&public(), Some(file.clone()))).unwrap();
             assert_eq!(page.status.screen, "select");
             page.depart("K3", 1, "335").unwrap();
             let start = page.trip().position;
@@ -360,19 +417,19 @@ pub(crate) mod tests {
                 ("open", 1.)
             );
             page.tap("Space");
-            page.run(4.6);
+            page.play(4.6);
             page.key("KeyW", true, false, Modifiers::default());
-            page.run(1.);
+            page.play(1.);
             page.key("KeyW", false, false, Modifiers::default());
-            page.run(10.);
+            page.play(10.);
             assert_eq!(page.trip().notch, 5);
             assert!(page.trip().speed > 5. && page.trip().position > start + 30.);
             assert!(page.text("#next-name").contains("압구정"));
             page.tap("KeyY");
-            page.run(0.05);
+            page.play(0.05);
             assert!(page.status.preferences.mouse_look);
             drop(page);
-            let page = Page::new(&public(), "", Some(file)).unwrap();
+            let page = Page::new(Setup::new(&public(), Some(file))).unwrap();
             assert!(page.status.preferences.mouse_look);
             std::fs::remove_dir_all(folder).unwrap();
         });

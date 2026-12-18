@@ -11,12 +11,16 @@ const swaps=[
   ['seoul/main.ts','../game.ts','game.js'],
   ['game.ts','./scene/world.ts','world.js']
 ]
-export function nativePage(){
+/** With `live`, the document, styles and canvases are native (js/ui). */
+export function nativePage({live=false}={}){
   return {
     name:'native-page',
     resolveId(source,importer){
       // Fonts come from the application bundle.
       if(source.startsWith('@fontsource'))return '\0empty'
+      if(live&&source==='./dom.js'&&importer?.startsWith(here('./')))return here('../ui/dom.js')
+      // Resolved here, before other plugins drop style sheets.
+      if(importer&&source.endsWith('.css'))return resolve(dirname(importer),source)
       const rule=importer&&swaps.find(([from,request])=>importer===web+from&&source===request)
       if(rule)return here(rule[2])
     },

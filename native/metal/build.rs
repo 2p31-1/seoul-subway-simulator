@@ -102,7 +102,7 @@ fn scene_host(out: &Path) {
         println!("cargo:rerun-if-changed={path}");
     }
     // The scene alone for comparisons, and together with the web game.
-    for (file, kind) in [("scene-host.js", None), ("scene-app.js", Some("--app"))] {
+    for (file, kind) in [("scene-host.js", None), ("scene-app.js", Some("--app")), ("live.js", Some("--live"))] {
         let status = Command::new("node")
             .arg("js/host/build.mjs")
             .arg(out.join(file))

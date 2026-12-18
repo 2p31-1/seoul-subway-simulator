@@ -3,6 +3,8 @@ use glam::{Mat4, Vec3};
 mod flight;
 mod mirror;
 pub mod page;
+#[cfg(target_os = "macos")]
+pub mod worker;
 use flight::Flight;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
