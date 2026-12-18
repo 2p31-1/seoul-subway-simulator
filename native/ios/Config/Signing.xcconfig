@@ -1,0 +1,11 @@
+// Signing identity for local builds. Nothing here is registered with Apple:
+// with DEVELOPMENT_TEAM empty, simulator builds sign to run locally and
+// device builds need a team supplied from outside, for example
+//   cp Config/Signing.local.xcconfig.example Config/Signing.local.xcconfig
+// or xcodebuild ... SEOUL_DEVELOPMENT_TEAM=XXXXXXXXXX SEOUL_BUNDLE_ID=com.example.app
+SEOUL_DEVELOPMENT_TEAM =
+SEOUL_BUNDLE_ID = kr.railnetwork.sim
+
+#include? "Signing.local.xcconfig"
+
+DEVELOPMENT_TEAM = $(SEOUL_DEVELOPMENT_TEAM)

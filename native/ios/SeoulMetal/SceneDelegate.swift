@@ -1,0 +1,48 @@
+import UIKit
+
+/// Maps scene lifecycle onto the engine: inactive scenes stop the clock,
+/// audio and held inputs; backgrounding also saves the session.
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    private var game: GameViewController? { window?.rootViewController as? GameViewController }
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: windowScene)
+        window.rootViewController = GameViewController()
+        window.backgroundColor = .black
+        self.window = window
+        window.makeKeyAndVisible()
+        AudioSession.shared.configure()
+        AudioSession.shared.onAvailabilityChange = { [weak self] available in
+            guard let self, let scene = self.window?.windowScene else { return }
+            self.game?.setSceneActive(available && scene.activationState == .foregroundActive)
+        }
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        AudioSession.shared.activate()
+        game?.setSceneState("active")
+        game?.setSceneActive(!AudioSession.shared.interrupted)
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        game?.setSceneState("inactive")
+        game?.setSceneActive(false)
+    }
+
+    func sceneWillEnterForeground(_ scene: UIScene) { game?.setSceneState("inactive") }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        game?.sceneDidEnterBackground()
+        AudioSession.shared.deactivate()
+    }
+
+    func windowScene(_ windowScene: UIWindowScene, didUpdate previousCoordinateSpace: UICoordinateSpace,
+                     interfaceOrientation previousInterfaceOrientation: UIInterfaceOrientation,
+                     traitCollection previousTraitCollection: UITraitCollection) {
+        // Stage Manager / Split View resizes arrive through layout; the
+        // screen may also change (external display), so refresh refresh-rate.
+        SeoulSettingsStore.shared.updateScreen(windowScene.screen)
+    }
+}
