@@ -187,7 +187,7 @@ pub unsafe fn bytes<'a>(c: Ref, value: Ref) -> &'a [u8] {
     }
 }
 
-unsafe fn throw(c: Ref, message: &str, e: *mut Ref) -> Ref {
+pub unsafe fn throw(c: Ref, message: &str, e: *mut Ref) -> Ref {
     unsafe {
         if !e.is_null() {
             *e = js_text(c, message);
@@ -196,7 +196,7 @@ unsafe fn throw(c: Ref, message: &str, e: *mut Ref) -> Ref {
     }
 }
 
-unsafe fn argument(c: Ref, n: usize, list: *const Ref, i: usize) -> Ref {
+pub unsafe fn argument(c: Ref, n: usize, list: *const Ref, i: usize) -> Ref {
     unsafe { if i < n { *list.add(i) } else { JSValueMakeUndefined(c) } }
 }
 
@@ -295,7 +295,7 @@ impl Engine {
             let native = JSObjectMake(context, null_mut(), null_mut());
             set(context, JSContextGetGlobalObject(context), "native", native);
             let engine = Self { context, native };
-            let table: [(&str, Callback); 7] = [
+            let table: [(&str, Callback); 9] = [
                 ("read", read),
                 ("gunzip", gunzip),
                 ("text", decode),
@@ -303,6 +303,8 @@ impl Engine {
                 ("size", size),
                 ("now", now),
                 ("log", log),
+                ("paint", super::canvas::paint),
+                ("measure", super::canvas::measure),
             ];
             for (name, call) in table {
                 engine.function(name, call);
