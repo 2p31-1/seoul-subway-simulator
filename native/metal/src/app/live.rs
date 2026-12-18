@@ -644,7 +644,8 @@ pub fn launch(setup: Setup, size: (u32, u32), silent: bool) -> Result<(), String
 ///   `run <seconds>`    at 60 frames per second
 ///   `key <code>`       press and release, `down <code>` / `up <code>`
 ///   `js <statement>`   anything else, such as a click
-///   `until <expression> [seconds]`
+///   `until <expression>`   for ten minutes of page time at most
+///   `print <expression>`
 ///   `shot <file.png>`
 pub fn replay(setup: Setup, (width, height): (u32, u32), script: &str) -> Result<(), String> {
     let mut stage = Stage::new(None, (width, height), setup.public.clone())?;
@@ -652,14 +653,18 @@ pub fn replay(setup: Setup, (width, height): (u32, u32), script: &str) -> Result
     let mut worker = Worker::spawn(setup, (width, height, 1.));
     let mut clock = 0.;
     let mut spent = Vec::new();
-    let mut step = |worker: &mut Worker, stage: &mut Stage, draw: bool| -> Result<(), String> {
+    let mut step = |worker: &mut Worker, stage: &mut Stage| -> Result<(), String> {
         clock += 1. / 60.;
         worker.advance(1. / 60., start_wall + clock * 1000.);
         let update = worker.wait()?;
         stage.apply(&update);
         spent.push(update.spent);
-        if draw && stage.shown {
+        // River reflections and cab monitors come in some packets only, and
+        // a skipped one would stay stale. Draw each as the window does.
+        if stage.shown && stage.stale {
             stage.scene.render([stage.size.0, stage.size.1]);
+            stage.scene.wait();
+            stage.stale = false;
         }
         Ok(())
     };
@@ -673,7 +678,7 @@ pub fn replay(setup: Setup, (width, height): (u32, u32), script: &str) -> Result
             "run" => {
                 let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;
                 for _ in 0..(seconds * 60.).round().max(1.) as usize {
-                    step(&mut worker, &mut stage, false)?;
+                    step(&mut worker, &mut stage)?;
                 }
             }
             "key" | "down" | "up" => {
@@ -683,11 +688,11 @@ pub fn replay(setup: Setup, (width, height): (u32, u32), script: &str) -> Result
                 if word != "down" {
                     worker.script(input.key(rest, "", false, false));
                 }
-                step(&mut worker, &mut stage, false)?;
+                step(&mut worker, &mut stage)?;
             }
             "js" => {
                 worker.script(rest);
-                step(&mut worker, &mut stage, false)?;
+                step(&mut worker, &mut stage)?;
             }
             "until" => {
                 let mut frames = 0;
@@ -696,12 +701,12 @@ pub fn replay(setup: Setup, (width, height): (u32, u32), script: &str) -> Result
                     if frames > 60 * 600 {
                         return Err(format!("조건이 이루어지지 않음: {rest}"));
                     }
-                    step(&mut worker, &mut stage, false)?;
+                    step(&mut worker, &mut stage)?;
                 }
             }
             "shot" => {
                 // One more frame so that the page shows its latest state.
-                step(&mut worker, &mut stage, false)?;
+                step(&mut worker, &mut stage)?;
                 stage.save(Path::new(rest))?;
             }
             "print" => println!("{rest} = {}", worker.ask(rest)?),

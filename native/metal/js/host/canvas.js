@@ -34,7 +34,7 @@ export function pathClass(Real){
   }
 }
 
-/** 명령을 모으는 컨텍스트. native는 {measure(font,text,align,baseline),read(canvas,x,y,w,h)}를 줄 수 있다. */
+/** 명령을 모으는 컨텍스트. native는 {measure(font,text,align,baseline,spacing),read(canvas,x,y,w,h)}를 줄 수 있다. */
 export class Recorder{
   constructor(canvas,real,native,options){
     this.canvas=canvas;this.real=real;this.native=native;this.options=options
@@ -109,7 +109,7 @@ export class Recorder{
   measureText(text){
     text=String(text)
     if(this.real)return this.real.measureText(text)
-    const known=this.native?.measure?.(this.state.font,text,this.state.textAlign,this.state.textBaseline)
+    const known=this.native?.measure?.(this.state.font,text,this.state.textAlign,this.state.textBaseline,parseFloat(this.state.letterSpacing)||0)
     if(known)return known
     const size=+(/([\d.]+)px/.exec(this.state.font)?.[1]??16)
     let width=0
@@ -190,8 +190,8 @@ export const reader=paint=>(canvas,x,y,w,h)=>new Uint8ClampedArray(paint(drawing
 
 const aligns={left:0,start:0,center:1,right:2,end:2},baselines={alphabetic:0,middle:1,top:2,bottom:3,hanging:4,ideographic:5}
 /** 앱이 재생할 때와 같은 글꼴로 폭을 잰다. 잴 수 없으면 null이다. */
-export const ruler=measure=>(font,text,align,baseline)=>{
-  const m=measure(font,text,aligns[align],baselines[baseline])
+export const ruler=measure=>(font,text,align,baseline,spacing)=>{
+  const m=measure(font,text,aligns[align],baselines[baseline],spacing)
   return m&&{width:m[0],actualBoundingBoxLeft:m[1],actualBoundingBoxRight:m[2],actualBoundingBoxAscent:m[3],
     actualBoundingBoxDescent:m[4],fontBoundingBoxAscent:m[5],fontBoundingBoxDescent:m[6]}
 }
