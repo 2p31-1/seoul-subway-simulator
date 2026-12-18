@@ -1,11 +1,12 @@
 //! src/scene/mountain-tunnel.ts
-use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, coord, random};
+use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::seoul_facades::tree;
 use super::verge::verge_land;
 use crate::course::Course;
+use crate::material::Mat;
 use crate::js::{self, PI};
 use crate::lines::{mix, smoothstep};
-use crate::three::v2;
+use crate::geom::{Vector2, v2};
 use std::cell::Cell;
 
 /// KORAIL cab views xd6NO3G6Lh8 and y1SC3C0GhiI. These are scenery profiles
@@ -16,7 +17,7 @@ pub fn mountain_section(c: &Course, d: f64) -> bool {
     let code = &*c.line.code;
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     if code.starts_with("K1") {
-        return pair.iter().any(|s| &*s.name == "청산");
+        return pair.iter().any(|s| s.name == "청산");
     }
     if code.starts_with("Kf") {
         // /^P1[23]\d$/
@@ -31,14 +32,14 @@ pub fn mountain_section(c: &Course, d: f64) -> bool {
     if code == "Kh" {
         return pair.iter().all(|s| !["판교", "성남"].contains(&&*s.name));
     }
-    code == "K4" && pair.iter().any(|s| &*s.name == "대야미" || &*s.name == "반월")
+    code == "K4" && pair.iter().any(|s| s.name == "대야미" || s.name == "반월")
 }
 
 const SPRING: f64 = 2.12;
 const RISE: f64 = 5.03;
 const EDGE: f64 = 3.45;
 const JOINTS: i32 = 28;
-pub fn vault_point(gap: f64, i: i32) -> crate::three::Vector2 {
+pub fn vault_point(gap: f64, i: i32) -> Vector2 {
     let theta = i as f64 * PI / JOINTS as f64;
     v2(gap / 2. - (EDGE + gap / 2.) * js::cos(theta), SPRING + RISE * js::sin(theta))
 }
@@ -56,38 +57,38 @@ pub fn mountain_lining(b: &Batch, a: f64, z: f64, gap: &dyn Fn(f64) -> f64) {
     let center = |d: f64| gap(d) / 2.;
     let width = |d: f64| 1. + center(d) / EDGE;
     let lit = Sweep { shift: Some(&center), lum: Some(&light), stretch: Some(&width), ..Default::default() };
-    b.sweep_with("liner", a, z, &profile, 0xafa99c, 3.3, 2.1, lit);
+    b.sweep_with(Mat::LINER, a, z, &profile, 0xafa99c, 3.3, 2.1, lit);
     let plain = Sweep { shift: Some(&center), stretch: Some(&width), ..Default::default() };
-    b.sweep_with("bed", a, z, &[P(-EDGE, -0.38), P(EDGE, -0.38)], 0x494747, 2.3, 2.1, plain);
+    b.sweep_with(Mat::BED, a, z, &[P(-EDGE, -0.38), P(EDGE, -0.38)], 0x494747, 2.3, 2.1, plain);
     let mut i = (a / 10.).ceil();
     while i * 10. < z {
         let d = i * 10.;
         let w = gap(d);
         for k in 0..JOINTS {
             let (p, q) = (vault_point(w, k), vault_point(w, k + 1));
-            b.rod("rubber", b.coord(d, p.x, p.y), b.coord(d, q.x, q.y), 0.012, 0x433b35, 0.);
+            b.rod(Mat::RUBBER, b.coord(d, p.x, p.y), b.coord(d, q.x, q.y), 0.012, 0x433b35, 0.);
         }
         i += 1.;
     }
     for side in [-1., 1.] {
         let wall = |d: f64| if side < 0. { -EDGE } else { gap(d) + EDGE };
         let x: f64 = -side;
-        let sweep = |key: &str, points: &[ProfilePoint], color: u32, tile: f64| {
+        let sweep = |key: Mat, points: &[ProfilePoint], color: u32, tile: f64| {
             b.sweep_with(key, a, z, points, color, tile, 2.1, Sweep { shift: Some(&wall), ..Default::default() });
         };
-        sweep("cement", &[P(0., 0.17), P(x * 0.87, 0.17), P(x * 0.87, -0.4)], 0x908981, 2.);
-        sweep("paint", &[P(x * 0.72, 0.174), P(x * 0.81, 0.174)], 0xbdac7d, 1.);
+        sweep(Mat::CEMENT, &[P(0., 0.17), P(x * 0.87, 0.17), P(x * 0.87, -0.4)], 0x908981, 2.);
+        sweep(Mat::PAINT, &[P(x * 0.72, 0.174), P(x * 0.81, 0.174)], 0xbdac7d, 1.);
         for y in [0.36, 1.16, 1.21, 2.69] {
-            sweep("rubber", &[P(x * 0.06, y), P(x * 0.14, y), P(x * 0.14, y + 0.039), P(x * 0.06, y + 0.039)], 0x403839, 1.);
+            sweep(Mat::RUBBER, &[P(x * 0.06, y), P(x * 0.14, y), P(x * 0.14, y + 0.039), P(x * 0.06, y + 0.039)], 0x403839, 1.);
         }
         let mut i = (a / 5.).ceil();
         while i * 5. < z {
             let d = i * 5.;
-            b.box_("steel", d, wall(d) + x * 0.066, 1.15, 0.09, 0.27, 0.055, 0x646459);
+            b.box_(Mat::STEEL, d, wall(d) + x * 0.066, 1.15, 0.09, 0.27, 0.055, 0x646459);
             if i % 8. == if side == 1. { 4. } else { 0. } {
-                b.box_("steel", d, wall(d) + x * 0.13, 1.56, 0.19, 0.22, 1.72, 0x444848);
-                b.box_("lamp", d, wall(d) + x * 0.235, 1.56, 0.052, 0.103, 1.49, 0xd4edee);
-                b.box_("dim", d, wall(d) + x * 0.73, 0.215, 0.088, 0.074, 0.31, 0xffd379);
+                b.box_(Mat::STEEL, d, wall(d) + x * 0.13, 1.56, 0.19, 0.22, 1.72, 0x444848);
+                b.box_(Mat::LAMP, d, wall(d) + x * 0.235, 1.56, 0.052, 0.103, 1.49, 0xd4edee);
+                b.box_(Mat::DIM, d, wall(d) + x * 0.73, 0.215, 0.088, 0.074, 0.31, 0xffd379);
             }
             i += 1.;
         }
@@ -95,8 +96,9 @@ pub fn mountain_lining(b: &Batch, a: f64, z: f64, gap: &dyn Fn(f64) -> f64) {
 }
 
 pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
-    let c = &b.course.clone();
-    let place = |d: f64, x: f64, y: f64| coord(&c.frame(d), x * c.layout_sign(d), y);
+    let c = &b.course;
+    // The batch keeps the frame of the last distance.
+    let place = |d: f64, x: f64, y: f64| b.coord(d, x, y);
     let into = if c.tunnel(d + 4.) { 1. } else { -1. };
     let rng = random(js::round(d * 8.));
     let mid = gap / 2.;
@@ -110,7 +112,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     // Flared concrete headwall and a rough, recessed earth face behind it.
     for i in 0..JOINTS {
         let stone = |r: f64, t: f64, width: f64, thickness: f64, color: u32| {
-            b.rod("cement", pos(i, r, t), pos(i + 1, r, t), width, color, thickness);
+            b.rod(Mat::CEMENT, pos(i, r, t), pos(i + 1, r, t), width, color, thickness);
         };
         stone(0.28, 0.08, 0.35, 0.95, if i % 3 != 0 { 0xbab4a8 } else { 0xc2beb1 });
         stone(0.55, 0.66, 0.44, 0.74, 0x948f80);
@@ -118,11 +120,11 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     let land = &verge_land(c);
     let ground = |at: f64, x: f64| {
         let p = place(at, x, 0.);
-        land.as_ref().and_then(|land| land.ground(p.x, p.z)).map_or(-8., |h| h - p.y)
+        land.as_ref().and_then(|land| land.ground.as_ref()).map_or(-8., |ground| ground(p.x, p.z) - p.y)
     };
     let at = |t: f64| d + into * t;
     let rim = radius + 0.55;
-    let portal = c.frame(d);
+    let portal = b.frame(d);
     let maseok = js::hypot(&[portal.x - 31167., portal.z + 10131.]) < 10.;
     // Maseok, eastern portal (37.65730, 127.33056). The road runs along
     // the north shoulder, while the opposite slope carries a wider wood.
@@ -157,7 +159,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     let under_road = |s: f64, x: f64, width: f64| {
         let Some(land) = land else { return false };
         let p = place(s, x, 0.);
-        !land.planting_clear(p.x, p.z, width)
+        !(land.planting_clear)(p.x, p.z, width)
     };
     let slope = |s: f64, x: f64, lip: f64| {
         let t = (s - d) * into;
@@ -210,7 +212,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         if q < rim + 0.66 * w && h < cy + ry + 1.9 {
             return;
         }
-        if land.as_ref().is_some_and(|land| !land.planting_clear(p.x, p.z, w + 1.)) {
+        if land.as_ref().is_some_and(|land| !(land.planting_clear)(p.x, p.z, w + 1.)) {
             return;
         }
         let height = 3.1 + rng.next() * if t < 10. { 2.4 } else { 6.2 };
@@ -238,7 +240,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let next = Cell::new(0);
         let height = |_: f64, _: f64, _: f64| heights[next.replace(next.get() + 1)];
         let lum = |s: f64, x: f64, _: f64| 1. + 0.19 * js::cos(x * 0.63 + s * 0.42) + 0.14 * js::sin(s * 0.3 - x * 0.4);
-        b.sweep_with("stone", lo, hi, points, color, 4., step, Sweep { lum: Some(&lum), uv_origin: d, height: Some(&height), ..Default::default() });
+        b.sweep_with(Mat::STONE, lo, hi, points, color, 4., step, Sweep { lum: Some(&lum), uv_origin: d, height: Some(&height), ..Default::default() });
     };
     surface(b, 0.5, reach, &profile, &slope, 0x5e9073, 3.);
     // Sink the bridge seat into the ground without drawing a face across
@@ -247,7 +249,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     surface(b, -0.48, 0.5, &[P(mid - rim, 0.), P(mid, 0.), P(mid + rim, 0.)], &seat, 0x998877, 4.);
     for side in [-1., 1.] {
         let x = mid + side * (radius + 0.39);
-        b.box_("cement", d, x, cy / 2. - 0.32, 0.79, cy + 0.78, 1.2, 0x999587);
+        b.box_(Mat::CEMENT, d, x, cy / 2. - 0.32, 0.79, cy + 0.78, 1.2, 0x999587);
         let toe = P(mid + side * (rim - 0.19), -1.5);
         let n = shoulders.len() + 1;
         let wing = if side < 0. { [&profile[..n], &[toe]].concat() } else { [&[toe], &profile[profile.len() - n..]].concat() };
@@ -260,10 +262,57 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         };
         surface(b, -19., 0.5, &wing, &flare, 0x70886b, 2.8);
         let base = js::min(-1., ground(d, x) - 1.2);
-        b.box_("cement", d, x, (base - 0.56) * 0.5, 0.87, -0.56 - base, 1.2, 0x88857e);
+        b.box_(Mat::CEMENT, d, x, (base - 0.56) * 0.5, 0.87, -0.56 - base, 1.2, 0x88857e);
         for i in 0..5 {
             let color = if i % 2 != 0 { 0xedb638 } else { 0x333237 };
-            b.box_("paint", d - into * 0.63, x, 0.58 + i as f64 * 0.21, 0.45, 0.21, 0.057, color);
+            b.box_(Mat::PAINT, d - into * 0.63, x, 0.58 + i as f64 * 0.21, 0.45, 0.21, 0.057, color);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+    use crate::scene::verge::{VergeLand, set_verge_land};
+
+    #[test]
+    fn same_as_web() {
+        let kit = Surfaces::open();
+        check("scene/mountain-tunnel", |_, input| {
+            let (bare, c) = (&course(input), &course(input));
+            set_verge_land(c, VergeLand {
+                ground: Some(Box::new(|x, z| 30. + x * 0.0001 + 3. * js::sin(x * 0.031 + z * 0.017))),
+                planting_clear: Box::new(|x, z, w| js::sin(x * 0.05) * js::cos(z * 0.07) * 20. + 20. > w),
+                rail_pier_clear: None,
+            });
+            let at: Vec<_> = input["at"].list().iter().map(Value::nums).collect();
+            let portal = |q: &Vec<f64>| {
+                let b = Batch::new(if q[3] != 0. { c } else { bare }, &kit, "");
+                mountain_portal(&b, q[0], q[1], q[2] != 0.);
+                model(&b.finish(), &kit)
+            };
+            let mut sections = vec![];
+            let mut d = 0.;
+            while d < c.length {
+                sections.push(mountain_section(c, d));
+                d += c.length / 700.;
+            }
+            let near = |d: f64| {
+                let p = c.frame(d);
+                js::hypot(&[p.x - 31167., p.z + 10131.]) < 10.
+            };
+            let b = Batch::new(bare, &kit, "");
+            let a = input["a"].num();
+            mountain_lining(&b, a, a + 57., &|d| 4.2 + 0.3 * js::sin(d * 0.01));
+            Value::object([
+                ("portals", at.iter().map(portal).collect::<Vec<_>>().into()),
+                ("sections", sections.into()),
+                // Every mouth comes four times.
+                ("maseok", (at.iter().filter(|q| near(q[0])).count() / 4).into()),
+                ("lining", model(&b.finish(), &kit)),
+            ])
+        });
     }
 }

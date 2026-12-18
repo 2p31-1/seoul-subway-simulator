@@ -1,1 +1,884 @@
-//! src/scene/catenary.ts (not ported yet)
+//! `src/scene/catenary.ts`.
+use super::bridges::{cheongdam_roof_end, spans};
+use super::catenary_types::{SupportType, feeder_height, k_line, support_type};
+use super::geometry::Batch;
+use super::han::han_position;
+use super::rigid_ocs::rigid_section;
+use super::turnout::platform_reach;
+use crate::course::Course;
+use crate::js;
+use crate::seoul::track_spacing::shared_route;
+use crate::geom::{CylinderGeometry, Geometry, LatheGeometry, Vector3, v2};
+use crate::material::Mat;
+use std::sync::{Arc, LazyLock};
+
+// Common span grid for the station, open line and all Han River decks.
+// Approximate dimensions in metres. The contact shoe is modelled in
+// train/equipment.ts with its upper face exactly at train.wire.
+pub const SPAN: f64 = 30.;
+pub const ORIGIN: f64 = 2.;
+pub fn support_at(i: f64) -> f64 {
+    i * SPAN + ORIGIN
+}
+pub fn supports(a: f64, z: f64, mut visit: impl FnMut(f64, f64)) {
+    let mut i = js::ceil((a - ORIGIN) / SPAN);
+    while support_at(i) < z {
+        visit(support_at(i), i);
+        i += 1.;
+    }
+}
+const ZINC: u32 = 0xaab1ac;
+const SHADE: u32 = 0x6d7776;
+const BRIGHT: u32 = 0xcbd0c7;
+const PORCELAIN: u32 = 0x835f42;
+const COPPER: u32 = 0x53433a;
+const MESSENGER: u32 = 0x4a504f;
+
+type Axis<'a> = &'a dyn Fn(f64) -> f64;
+
+// End the stagger at the same section planes used by trackSection.
+// The 12 m run-in is a visual estimate. The bar itself stays centred.
+struct Joins(Vec<f64>);
+fn joins(c: &Course) -> Joins {
+    let zones = &c.track.zones;
+    let mut points: Vec<f64> =
+        (1..zones.len()).filter(|&i| zones[i][1] != zones[i - 1][1]).map(|i| zones[i][0]).collect();
+    if c.line.code == "Ke" {
+        for s in &c.stations {
+            if s.stop.code == "A10" || s.stop.code == "A11" {
+                points.extend([s.d - s.half, s.d + s.half]);
+            }
+        }
+    }
+    js::sort_by(&mut points, |a, b| a - b);
+    Joins(points)
+}
+fn run_in(c: &Course, d: f64) -> f64 {
+    let joins = c.memo.get(|| joins(c));
+    let points = &joins.0;
+    let (mut lo, mut hi) = (0, points.len());
+    while lo < hi {
+        let mid = (lo + hi) >> 1;
+        if points[mid] < d {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    let after = points.get(lo).copied().unwrap_or(f64::INFINITY);
+    let before = if lo > 0 { points[lo - 1] } else { f64::NEG_INFINITY };
+    js::min_of([1., (after - d) / 12., (d - before) / 12.])
+}
+
+// The lower railway deck continues after the road swings away. Only the
+// tunnel mouth is an electrical transition. Include Jayang's suspended
+// fittings and interpolate the last span to the portal in both directions.
+#[derive(Clone, Copy)]
+struct Crossing {
+    north: f64,
+    bridge: f64,
+    roof: f64,
+    south: f64,
+}
+struct Crossings(Option<Crossing>);
+fn find_crossing(c: &Course) -> Option<Crossing> {
+    let s = c.stations.iter().find(|t| t.stop.code == "728")?;
+    let spans = spans(c);
+    let deck = spans.first()?;
+    Some(Crossing {
+        north: s.d - c.dir * s.half,
+        bridge: if c.dir == 1. { deck.a } else { deck.b },
+        roof: cheongdam_roof_end(c, deck.a, deck.b),
+        south: if c.dir == 1. { deck.b } else { deck.a },
+    })
+}
+fn crossing(c: &Course) -> Option<Crossing> {
+    if c.line.code != "K7" {
+        return None;
+    }
+    let found = c.memo.get(|| Crossings(find_crossing(c)));
+    found.0
+}
+
+struct Attachment {
+    offset: f64,
+    height: f64,
+    return_offset: f64,
+}
+// The west-side poles between Dongducheon and Yeoncheon stay on the same
+// physical side in both directions. Interpolate attachment coordinates between
+// adjacent supports, including the spans straddling a turnout. Never switch a
+// feed from one side to the other at an arbitrary chunk or turnout boundary.
+fn attachment(c: &Course, d: f64, axis: f64) -> Attachment {
+    if c.track.sections.is_some() && shared_route(c, d, 0.) {
+        let s = -c.dir;
+        // Jeongok–Yeoncheon cab views at 8810 and 8970 s show the upper
+        // suspension inboard and a second run outside the mast. Offsets estimated.
+        // https://www.youtube.com/watch?v=vVKWyFbRGKY&t=8970s
+        return Attachment {
+            offset: s * 1.53,
+            height: 6.88,
+            return_offset: s * if c.line.code.starts_with("K1") { 3.04 } else { 2.12 },
+        };
+    }
+    // At a track fan, split the feed gradually with the second running rail.
+    let side = 2. * js::min(1., js::max(0., axis / 3.6)) - 1.;
+    if let Some(deck) = crossing(c) {
+        if (d - deck.north) * c.dir >= 0. && (d - deck.south) * c.dir <= SPAN {
+            // Keep the two auxiliary runs inboard, clear of the outer pull-offs.
+            let raised = (d - deck.roof) * c.dir > 0. && (deck.south - d) * c.dir > 0.35;
+            return Attachment { offset: -side * 1.12, height: if raised { 6.85 } else { 5.82 }, return_offset: 0. };
+        }
+    }
+    // Under portals the auxiliary line is suspended inboard of the
+    // registration tube, clear of the diagonal stay.
+    let kind = support_type(c, d);
+    let reach = match kind {
+        SupportType::Airport | SupportType::Tube => 1.36,
+        SupportType::Concrete | SupportType::Lattice => 1.17,
+        _ => 0.51,
+    };
+    Attachment { offset: side * reach, height: feeder_height(kind), return_offset: 0. }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Overhead {
+    pub x: f64,
+    pub y: f64,
+    pub top: f64,
+    pub feed: f64,
+    pub height: f64,
+    pub return_x: f64,
+    pub return_y: f64,
+    pub paired: bool,
+}
+pub fn overhead(c: &Course, d: f64, axis: f64) -> Overhead {
+    let u = (d - ORIGIN) / SPAN;
+    let i = js::floor(u);
+    let t = u - i;
+    let roll = c.frame(d).roll * c.layout_sign(d);
+    let ramp = run_in(c, d);
+    let stagger = (if i % 2. == 0. { 1. } else { -1. }) * 0.155 * (1. - 2. * t) * ramp;
+    let h = c.line.train.wire;
+    let x = axis - h * js::sin(roll) + stagger * js::cos(roll);
+    let y = h * js::cos(roll) + stagger * js::sin(roll);
+    // Only the messenger and the feeder sag. The tensioned running
+    // wire stays on the pantograph, even on a canted curve.
+    let (a, z) = (attachment(c, support_at(i), axis), attachment(c, support_at(i + 1.), axis));
+    let feed = axis + a.offset + (z.offset - a.offset) * t;
+    // Duck the two upper conductors below the south portal lintel.
+    let dip = match crossing(c) {
+        Some(deck) if js::abs(deck.south - d) < 12. => 1. - ramp,
+        _ => 0.,
+    };
+    let height = a.height + (z.height - a.height) * t - 1.14 * t * (1. - t) - 0.51 * dip;
+    Overhead {
+        x,
+        y,
+        top: y + 1.08 - 1.84 * t * (1. - t) - 0.41 * dip,
+        feed,
+        height,
+        return_x: axis + js::or(a.return_offset, z.return_offset),
+        return_y: 6.25 - 0.87 * t * (1. - t),
+        paired: js::truthy(a.return_offset) && js::truthy(z.return_offset),
+    }
+}
+
+// Break at every dropper, even when streaming splits a span over multiple
+// batches. Never approximate the endpoints using a section's midpoint.
+pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
+    struct Point {
+        p: Overhead,
+        shoe: Vector3,
+        high: Vector3,
+        upper: Vector3,
+    }
+    let c = b.course.clone();
+    let step = 5.;
+    let point = |b: &Batch, d: f64| {
+        let p = overhead(&c, d, axis(d));
+        Point {
+            p,
+            shoe: b.coord(d, p.x, p.y + 0.013),
+            high: b.coord(d, p.x, p.top),
+            upper: b.coord(d, p.feed, p.height),
+        }
+    };
+    // Running and messenger wire clips are distinct from the vertical drop
+    // wire. Make the clips once even if a stream boundary hits a dropper.
+    let drop = |b: &Batch, q: &Point, d: f64| {
+        b.rod(Mat::BASE, q.shoe, q.high, 0.01, SHADE, 0.02);
+        let end = b.coord(d, q.p.x, q.p.top - 0.082);
+        b.rod(Mat::BASE, q.high, end, 0.025, 0x8a7457, 0.055);
+        let end = b.coord(d, q.p.x, q.p.y + 0.072);
+        b.rod(Mat::BASE, q.shoe, end, 0.022, 0x916842, 0.045);
+    };
+    let (mut p, mut previous) = (point(b, a), a);
+    let mut i = js::floor((a - ORIGIN) / step) + 1.;
+    loop {
+        let d = js::min(z, ORIGIN + step * i);
+        let q = point(b, d);
+        b.rod(Mat::BASE, p.shoe, q.shoe, 0.013, COPPER, 0.026);
+        b.rod(Mat::BASE, p.high, q.high, 0.014, MESSENGER, 0.028);
+        b.rod(Mat::BASE, p.upper, q.upper, 0.017, 0x474740, 0.034);
+        // The second, lower wire ends on the last single-line pole.
+        if p.p.paired {
+            let start = b.coord(previous, p.p.return_x, p.p.return_y);
+            let end = b.coord(d, q.p.return_x, q.p.return_y);
+            b.rod(Mat::BASE, start, end, 0.012, 0x5b5752, 0.024);
+        }
+        if d < z && i % 6. != 0. {
+            drop(b, &q, d);
+        }
+        if d >= z {
+            break;
+        }
+        (p, previous) = (q, d);
+        i += 1.;
+    }
+    if (a - ORIGIN) % step == 0. && (a - ORIGIN) % SPAN != 0. {
+        let q = point(b, a);
+        drop(b, &q, a);
+    }
+    // The flexible side owns the termination. Carry the messenger and
+    // the feeder to a common lug above the incoming rigid conductor.
+    for d in [a, z] {
+        if run_in(&c, d) == 0. {
+            let q = point(b, d);
+            let lug = b.coord(d, q.p.x, q.p.y + 0.135);
+            b.rod(Mat::BASE, q.high, lug, 0.019, SHADE, 0.038);
+            b.rod(Mat::BASE, q.upper, q.high, 0.019, COPPER, 0.038);
+            b.box_(Mat::BASE, d, q.p.x, q.p.y + 0.079, 0.09, 0.15, 0.28, 0x987456);
+        }
+    }
+}
+
+struct Shapes {
+    ribs: Arc<Geometry>,
+    concrete_pole: Arc<Geometry>,
+    steel_pole: Arc<Geometry>,
+    discs: Arc<Geometry>,
+}
+static SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
+    let share = |g: Geometry| Arc::new(g.bound());
+    // One instanced mesh per ribbed porcelain or composite insulator, with its
+    // local Y axis running along the tie, including the sloping compression stay.
+    let mut ribs = vec![];
+    for i in 0..6 {
+        let y = (i as f64 - 3.) / 6.;
+        ribs.extend([v2(0.041, y), v2(0.092, y + 0.047)]);
+    }
+    ribs.push(v2(0.041, 0.5));
+    // Cheongdam south approach, IMG_2379 and IMG_2424, https://lus-ty.com/67/.
+    // Laced posts continue under the highway. Short white disc pairs, Y hangers,
+    // bent pull-offs and lights on the mast faces are visible in the photographs.
+    // Frame spacing, bracket bends and clearances are visual estimates.
+    let discs = [
+        (-0.13, 0.028), (-0.09, 0.033), (-0.078, 0.098), (-0.062, 0.098), (-0.047, 0.034),
+        (0.047, 0.034), (0.062, 0.098), (0.078, 0.098), (0.09, 0.033), (0.13, 0.028),
+    ];
+    Shapes {
+        ribs: share(LatheGeometry(&ribs, &[5.])),
+        concrete_pole: share(CylinderGeometry(&[0.355, 0.5, 1., 12.])),
+        steel_pole: share(CylinderGeometry(&[0.47, 0.5, 1., 12.])),
+        discs: share(LatheGeometry(&discs.map(|(y, r)| v2(r, y)), &[9.])),
+    }
+});
+fn insulator(b: &Batch, d: f64, x: f64, y: f64, length: f64, angle: f64, tint: u32) {
+    b.place_r(&SHAPES.ribs, Mat::BASE, d, x, y, 1., length, 1., tint, 0., 0., angle);
+}
+fn disc_pair(b: &Batch, d: f64, x: f64, y: f64) {
+    b.place_r(&SHAPES.discs, Mat::BASE, d, x, y, 1., 1., 1., 0xe3e2d6, 0., 0., js::PI / 2.);
+}
+#[allow(clippy::too_many_arguments)]
+fn tube(b: &Batch, d: f64, x: f64, y: f64, v: f64, h: f64, r: f64, color: u32) {
+    let (start, end) = (b.coord(d, x, y), b.coord(d, v, h));
+    b.rod(Mat::BASE, start, end, r, color, 2. * r);
+}
+fn register(b: &Batch, d: f64, p: &Overhead, arm: f64, height: f64) {
+    let &Overhead { x, y, top, .. } = p;
+    tube(b, d, arm, height, x, y + 0.067, 0.023, BRIGHT);
+    // Bronze contact-wire ear, messenger saddle and keeper.
+    b.box_(Mat::BASE, d, x, y + 0.041, 0.096, 0.069, 0.14, 0x9d7854);
+    b.box_(Mat::BASE, d, x, top, 0.112, 0.091, 0.16, SHADE);
+    b.box_(Mat::BASE, d, arm, height, 0.112, 0.1, 0.13, SHADE);
+}
+#[allow(clippy::too_many_arguments)]
+fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: bool, finish: u32) {
+    let leg = if metro { 0.127 } else { 0.174 };
+    // The Yongsan fan sits on fill at -0.52, falling towards the shoulder.
+    // Bridge masts instead bolt through a shoe on the outer girder (top +0.396).
+    if deck {
+        b.box_(Mat::BASE, d, x, 0.48, 0.56, 0.2, 0.72, SHADE);
+        for side in [-1., 1.] {
+            b.box_(Mat::BASE, d + side * 0.27, x, 0.382, 0.41, 0.44, 0.06, finish);
+        }
+    } else {
+        let bottom = if b.course.line.code.starts_with("K1") { -0.81 } else { -0.399 };
+        b.box_(Mat::CEMENT, d, x, (0.591 + bottom) / 2., 0.72, 0.591 - bottom, 0.8, 0xb7b4a6);
+    }
+    b.box_(Mat::BASE, d, x, 0.617, 0.62, 0.09, 0.6, SHADE);
+    for s in [-1., 1.] {
+        if !laced {
+            b.box_(Mat::BASE, d, x + s * leg, (top + 0.65) / 2., 0.075, top - 0.63, 0.24, finish);
+        }
+        for sign in [-1., 1.] {
+            if laced {
+                // Four open angle sections instead of a solid web. Both the track
+                // face and the return face have diagonal lacing.
+                b.box_(Mat::BASE, d + sign * 0.146, x + s * leg, (top + 0.65) / 2., 0.083, top - 0.63, 0.036, SHADE);
+                b.box_(Mat::BASE, d + sign * 0.121, x + s * (leg + 0.024), (top + 0.65) / 2., 0.038, top - 0.63, 0.093, finish);
+            } else {
+                b.box_(Mat::BASE, d + sign * 0.137, x + s * leg, (top + 0.65) / 2., 0.12, top - 0.63, 0.036, BRIGHT);
+            }
+            b.box_(Mat::BASE, d + sign * 0.21, x + s * 0.216, 0.7, 0.054, 0.125, 0.054, SHADE);
+        }
+    }
+    let n = js::ceil((top - 0.66) / 0.51);
+    let mut i = 0.;
+    while i < n {
+        let off = if i % 2. != 0. { leg } else { -leg };
+        let y = 0.66 + i * (top - 0.66) / n;
+        let end = y + (top - 0.66) / n;
+        if laced {
+            for side in [-1., 1.] {
+                tube(b, d + side * 0.143, x - off, y, x + off, end, 0.022, SHADE);
+                let p = b.coord(d - off * 0.79, x + side * leg, y);
+                let q = b.coord(d + off * 0.79, x + side * leg, end);
+                b.rod(Mat::BASE, p, q, 0.02, SHADE, 0.05);
+            }
+        } else if !metro {
+            tube(b, d, x - off, y, x + off, end, 0.024, SHADE);
+        }
+        i += 1.;
+    }
+    if metro {
+        b.box_(Mat::BASE, d, x, (top + 0.65) / 2., 0.28, top - 0.63, 0.043, SHADE);
+    }
+    for y in [0.87, 3.4, 5.71, top] {
+        b.box_(Mat::BASE, d, x, y, 0.47, 0.089, 0.36, finish);
+    }
+    if laced {
+        b.box_(Mat::BASE, d, x, 1.02, 0.45, 0.75, 0.36, 0x808884);
+        b.box_(Mat::BASE, d, x, 0.72, 0.54, 0.14, 0.43, finish);
+        b.box_(Mat::BASE, d - 0.179, x, 2.24, 0.246, 0.394, 0.035, 0xe3e4d6);
+        b.box_(Mat::BASE, d - 0.201, x, 2.34, 0.211, 0.094, 0.015, 0x38506b);
+        return;
+    }
+    if metro {
+        // Elevated urban viaducts use narrower towers and a small inspection
+        // plate instead of the broad striped yard marker.
+        b.box_(Mat::BASE, d - 0.172, x, 2.23, 0.237, 0.369, 0.038, 0xe8e8dc);
+        for y in [2.15, 2.23, 2.31] {
+            b.box_(Mat::BASE, d - 0.195, x, y, 0.126, 0.027, 0.018, 0x3e4243);
+        }
+        return;
+    }
+    b.box_(Mat::BASE, d, x, 1.67, 0.39, 0.51, 0.35, 0x6e746d);
+    for i in 0..3 {
+        b.box_(Mat::PAINT, d, x, 1.48 + i as f64 * 0.17, 0.407, 0.074, 0.37, 0xe4b642);
+    }
+}
+#[allow(clippy::too_many_arguments)]
+fn headspan(b: &Batch, d: f64, left: f64, right: f64, y: f64, depth: f64, columns: &[f64], finish: u32) {
+    let (width, center) = (right - left, (left + right) / 2.);
+    let count = js::max(6., js::ceil(width / (depth * 1.43)));
+    for side in [-1., 1.] {
+        let at = d + side * 0.18;
+        for h in [y, y + depth] {
+            b.box_(Mat::BASE, at, center, h, width + 0.36, 0.075, 0.097, if side == 1. { SHADE } else { finish });
+        }
+        let mut j = 0.;
+        while j < count {
+            let x = left + j * width / count;
+            let odd = j % 2. != 0.;
+            let p = b.coord(at, x, if odd { y + depth } else { y });
+            let q = b.coord(at, x + width / count, if odd { y } else { y + depth });
+            b.rod(Mat::BASE, p, q, 0.024, finish, 0.055);
+            if odd {
+                b.box_(Mat::BASE, at, x, y + depth / 2., 0.042, depth, 0.058, SHADE);
+            }
+            j += 1.;
+        }
+    }
+    for &x in columns {
+        b.box_(Mat::BASE, d, x, y + depth / 2., 0.33, depth + 0.1, 0.54, SHADE);
+        // Knee braces connect the portal beam back to both faces of the mast.
+        for s in [-1., 1.] {
+            for z in [d - 0.18, d + 0.18] {
+                if x == left && s < 0. || x == right && s > 0. {
+                    continue;
+                }
+                tube(b, z, x, y - 0.81, x + s * 0.78, y, 0.032, finish);
+                b.box_(Mat::BASE, z, x + s * 0.75, y, 0.21, 0.121, 0.119, SHADE);
+            }
+        }
+    }
+}
+
+// A steel drop post carries two opposing cantilevers. The two lower stays
+// are inclined to the messenger saddles, with separate contact wire ears.
+fn double_cantilever(b: &Batch, d: f64, left: f64, right: f64, level: f64) {
+    let (mid, lower, upper) = ((left + right) / 2., 4.69, 5.8);
+    b.box_(Mat::BASE, d, mid, level, 0.57, 0.14, 0.48, SHADE);
+    for sign in [-1., 1.] {
+        let root = mid + sign * 0.067;
+        tube(b, d, mid + sign * 0.21, level, root, upper, 0.038, SHADE);
+        tube(b, d, root, upper, root, lower, 0.039, SHADE);
+        let p = overhead(&b.course, d, if sign < 0. { left } else { right });
+        let x = p.x + sign * 0.44;
+        let (dx, dy) = (x - root, p.top - lower);
+        let arm = p.x - sign * 0.88;
+        let y = lower + dy * (arm - root) / dx;
+        tube(b, d, root, lower, x, p.top, 0.033, ZINC);
+        tube(b, d, root, upper, x, p.top, 0.027, ZINC);
+        tube(b, d, p.x, p.top, p.x, lower + dy * (p.x - root) / dx, 0.023, SHADE);
+        tube(b, d, arm, y, p.x - sign * 0.32, p.top, 0.023, SHADE);
+        for h in [lower, upper] {
+            let rise = p.top - h;
+            insulator(b, d, root + dx * 0.32, h + rise * 0.32, 0.6, -js::atan2(dx, rise), 0x554e44);
+        }
+        register(b, d, &p, arm, y);
+        if p.height < level {
+            underslung_feeder(b, d, &p, level);
+        }
+    }
+    for y in [lower, upper] {
+        b.box_(Mat::BASE, d, mid, y, 0.26, 0.116, 0.177, SHADE);
+    }
+}
+
+// A separate inverted-U steel frame rises from the upper chord. It carries
+// the insulated feeders above the beam, not between the two running wires.
+fn feeder_frame(b: &Batch, d: f64, axes: &[f64], chord: f64) {
+    let points: Vec<Overhead> = axes.iter().map(|&x| overhead(&b.course, d, x)).collect();
+    let (lo, hi) = (points[0].feed - 0.58, points[points.len() - 1].feed + 0.58);
+    let top = points[0].height + 0.67;
+    for x in [lo, hi] {
+        b.box_(Mat::BASE, d, x, chord, 0.197, 0.099, 0.48, SHADE);
+        tube(b, d, x, chord, x, top, 0.034, SHADE);
+    }
+    tube(b, d, lo - 0.055, top, hi + 0.055, top, 0.032, SHADE);
+    for Overhead { feed, height, .. } in points {
+        tube(b, d, feed, top, feed, height, 0.021, SHADE);
+        insulator(b, d, feed, top - 0.32, 0.49, 0., 0x514942);
+        b.box_(Mat::BASE, d, feed, height, 0.091, 0.068, 0.13, ZINC);
+    }
+}
+pub fn suspension(b: &Batch, d: f64, axis: f64, s: f64, top: f64, edge: Option<f64>) {
+    let p = overhead(&b.course, d, axis);
+    let arm = p.x + s * 1.05;
+    let reach = edge.map_or(0.75, |edge| js::min(0.75, (edge - arm) * s - 0.105));
+    let stay = arm + s * reach;
+    // Light ribbed strings on the suspended arms above Line 1 platforms.
+    // https://commons.wikimedia.org/wiki/File:20250815_1호선_용산역_승강장.jpg
+    let ceramic = if b.course.line.code.starts_with("K1") { 0xdedfd4 } else { PORCELAIN };
+    // The beam carries an earthed drop tube. A separate short tension link
+    // restrains its toe. The two insulated arms hold the catenary clear of it.
+    tube(b, d, arm, top, arm, p.y + 0.34, 0.042, SHADE);
+    tube(b, d, stay, top, arm, p.y + 0.45, 0.026, ZINC);
+    tube(b, d, arm, p.top, p.x - 0.18 * s, p.top, 0.032, BRIGHT);
+    insulator(b, d, arm - s * 0.29, p.top, 0.34, s * js::PI / 2., ceramic);
+    insulator(b, d, arm, top - 0.25, 0.34, 0., ceramic);
+    for x in [arm, stay] {
+        b.box_(Mat::BASE, d, x, top, 0.205, 0.1, 0.467, SHADE);
+    }
+    register(b, d, &p, arm, p.y + 0.34);
+    if p.height < top {
+        underslung_feeder(b, d, &p, top);
+    }
+}
+fn underslung_feeder(b: &Batch, d: f64, p: &Overhead, top: f64) {
+    tube(b, d, p.feed, top, p.feed, p.height, 0.022, SHADE);
+    let length = js::max(0.05, js::min(0.67, top - p.height - 0.04));
+    insulator(b, d, p.feed, p.height + length / 2. + 0.015, length, 0., 0x614632);
+    b.box_(Mat::BASE, d, p.feed, top, 0.18, 0.065, 0.44, SHADE);
+    b.box_(Mat::BASE, d, p.feed, p.height, 0.091, 0.068, 0.13, ZINC);
+}
+
+fn bracket(b: &Batch, d: f64, axis: f64, post: f64, kind: SupportType, single: bool) {
+    let s = if post > axis { 1. } else { -1. };
+    let p = overhead(&b.course, d, axis);
+    let steel = single || kind == SupportType::Tube || kind == SupportType::Airport;
+    let laced = kind == SupportType::Lattice || kind == SupportType::HanBank;
+    let high = if single { 7.62 } else { js::max(6.87, p.height + 0.77) };
+    let diameter = if steel { 0.287 } else { 0.354 };
+    let pole = if steel { &SHAPES.steel_pole } else { &SHAPES.concrete_pole };
+    let band = |b: &Batch, y: f64| {
+        if laced {
+            b.box_(Mat::BASE, d, post, y, 0.453, 0.073, 0.367, SHADE);
+            return;
+        }
+        let width = diameter * (1. - y / high * if steel { 0.06 } else { 0.29 }) + 0.034;
+        b.place(pole, Mat::BASE, d, post, y, width, 0.046, width, SHADE);
+    };
+    if laced {
+        mast(b, d, post, high, false, false, true, ZINC);
+    } else {
+        let finish = if steel { 0xb6bdbe } else { 0xb2afa5 };
+        b.place(pole, Mat::BASE, d, post, (high + 0.39) / 2., diameter, high - 0.39, diameter, finish);
+        let bottom = if b.course.line.code.starts_with("K1") { -0.81 } else { -0.48 };
+        b.box_(Mat::CEMENT, d, post, (0.443 + bottom) / 2., 0.596, 0.443 - bottom, 0.635, 0xa4a098);
+        b.box_(Mat::BASE, d, post, 0.48, 0.51, 0.077, 0.55, SHADE);
+        for x in [-0.185, 0.185] {
+            for z in [-0.213, 0.213] {
+                b.box_(Mat::BASE, d + z, post + x, 0.545, 0.058, 0.072, 0.058, ZINC);
+            }
+        }
+    }
+    let (upper, lower) = (p.top + 0.055, p.y - 0.225);
+    for y in [lower, upper, high - 0.328, high] {
+        band(b, y);
+    }
+    // Inclined compression member passes through the messenger saddle and
+    // reaches the upper tie. Insulators follow the slope of each member.
+    let end = p.x - 0.18 * s;
+    let (dx, dy) = (end - post, upper - lower);
+    let arm = p.x + s * 1.02;
+    let arm_height = lower + dy * (arm - post) / dx;
+    tube(b, d, post, lower, end, upper, 0.038, BRIGHT);
+    tube(b, d, post, upper, end, upper, 0.027, ZINC);
+    tube(b, d, p.x, upper, p.x, p.top, 0.027, SHADE);
+    let tint = if steel { 0x596260 } else { PORCELAIN };
+    insulator(b, d, post + dx * 0.205, lower + dy * 0.205, 0.414, -js::atan2(dx, dy), tint);
+    insulator(b, d, post + dx * 0.205, upper, 0.407, s * js::PI / 2., tint);
+    for y in [lower, upper] {
+        b.box_(Mat::BASE, d, post - s * 0.134, y, 0.188, 0.13, 0.108, SHADE);
+    }
+    register(b, d, &p, arm, arm_height);
+    // The upper feeder is fastened to the pole cap, independent of the
+    // cantilever. On single track the second wire sits on a shorter arm.
+    tube(b, d, post + s * 0.137, high - 0.065, p.feed - 0.12 * s, high - 0.065, 0.034, ZINC);
+    tube(b, d, post, high - 0.39, p.feed + 0.22 * s, high - 0.065, 0.021, SHADE);
+    tube(b, d, p.feed, high - 0.065, p.feed, p.height, 0.019, SHADE);
+    insulator(b, d, p.feed, (p.height + high - 0.065) / 2., high - p.height - 0.173, 0., tint);
+    b.box_(Mat::BASE, d, p.feed, p.height, 0.122, 0.084, 0.124, ZINC);
+    if single {
+        if js::abs(p.return_x - axis) > js::abs(post - axis) {
+            band(b, p.return_y - 0.18);
+            tube(b, d, post, p.return_y - 0.51, p.return_x - 0.08 * s, p.return_y - 0.18, 0.021, SHADE);
+        }
+        tube(b, d, post, p.return_y - 0.18, p.return_x, p.return_y - 0.18, 0.029, ZINC);
+        tube(b, d, p.return_x, p.return_y - 0.18, p.return_x, p.return_y, 0.033, SHADE);
+        insulator(b, d, p.return_x, p.return_y - 0.09, 0.145, 0., tint);
+    }
+    // Identification plate on the driver's side of the pole and band clamps.
+    if laced {
+        return;
+    }
+    b.box_(Mat::BASE, d - 0.157, post, 2.26, 0.211, 0.313, 0.031, 0xedefea);
+    for j in [-1., 0., 1.] {
+        b.box_(Mat::BASE, d - 0.176, post, 2.26 + j * 0.068, 0.126, 0.026, 0.012, SHADE);
+    }
+    for y in [2.165, 2.353] {
+        band(b, y);
+    }
+}
+
+fn pull_off(b: &Batch, d: f64, p: &Overhead, arm: f64, s: f64) {
+    let (low, bend) = (p.y + 0.327, p.x + s * 0.48);
+    tube(b, d, arm, low, bend, low, 0.024, ZINC);
+    tube(b, d, bend, low, bend - s * 0.17, low + 0.045, 0.023, BRIGHT);
+    disc_pair(b, d, arm - s * 0.21, low);
+    register(b, d, p, bend - s * 0.17, low + 0.045);
+}
+pub fn cheongdam_suspension(b: &Batch, d: f64, axis: f64, s: f64, level: f64) {
+    let p = overhead(&b.course, d, axis);
+    let arm = axis + 1.26 * s;
+    for sign in [-1., 1.] {
+        let x = arm + sign * 0.28;
+        b.box_(Mat::BASE, d, x, level, 0.159, 0.097, 0.46, SHADE);
+        tube(b, d, x, level, arm, p.top - 0.12, 0.03, SHADE);
+    }
+    tube(b, d, arm, level, arm, p.y + 0.327, 0.037, SHADE);
+    tube(b, d, arm, p.top, p.x - s * 0.16, p.top, 0.026, ZINC);
+    disc_pair(b, d, arm - s * 0.21, p.top);
+    pull_off(b, d, &p, arm, s);
+    underslung_feeder(b, d, &p, level);
+}
+
+fn cheongdam_portal(b: &Batch, d: f64, gap: f64, remaining: f64) {
+    // On the southbound grid one registration point falls inside the
+    // portal lintel. Bolt the droppers to it instead of erecting a mast.
+    if remaining < 0.35 {
+        cheongdam_suspension(b, d, 0., -1., 5.56);
+        cheongdam_suspension(b, d, gap, 1., 5.56);
+        return;
+    }
+    // March 2025, Cheongdam road park. The central Y carries the pull-offs.
+    // Two small frames rise above the truss only beyond the highway soffit.
+    // https://i.ytimg.com/vi/TAHFE8Fyupc/maxresdefault.jpg
+    let (level, mid, neck) = (6.04, gap / 2., 5.29);
+    let (columns, finish) = ([-2.15, gap + 2.15], 0x89766a);
+    headspan(b, d, columns[0], columns[1], level, 0.33, &columns, finish);
+    tube(b, d, mid, neck, mid, 4.86, 0.038, SHADE);
+    for s in [-1., 1.] {
+        let axis = if s < 0. { 0. } else { gap };
+        let p = overhead(&b.course, d, axis);
+        b.box_(Mat::BASE, d, mid + s * 0.29, level, 0.165, 0.082, 0.47, SHADE);
+        tube(b, d, mid + s * 0.29, level, mid, neck, 0.029, ZINC);
+        pull_off(b, d, &p, mid, -s);
+        b.box_(Mat::BASE, d, p.x, level, 0.15, 0.077, 0.46, SHADE);
+        tube(b, d, p.x, level, p.x, p.top, 0.023, SHADE);
+        insulator(b, d, p.x, (level + p.top) / 2., 0.243, 0., PORCELAIN);
+        if p.height > level {
+            feeder_frame(b, d, &[axis], level + 0.33);
+        } else {
+            underslung_feeder(b, d, &p, level);
+        }
+        let x = axis + s * 2.15;
+        mast(b, d, x, level + 0.369, false, false, true, finish);
+        b.box_(Mat::BASE, d, x - s * 0.22, 1.81, 0.21, 0.52, 0.34, 0x6e5d55);
+        // Set the short inward-facing shelf above the canted roof envelope.
+        b.box_(Mat::STEEL, d, x - s * 0.28, 4.19, 0.39, 0.059, 0.18, SHADE);
+        b.box_r(Mat::STEEL, d, x - s * 0.42, 4.298, 0.254, 0.205, 0.34, 0x574c46, 0., 0., s * 0.47);
+        b.box_r(Mat::DIM, d, x - s * 0.534, 4.24, 0.021, 0.157, 0.298, 0xf5dfa9, 0., 0., s * 0.47);
+    }
+}
+
+/// Portal shared by station roofs, yard fans, and bridge approaches.
+pub fn support(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
+    if !js::truthy(b.course.line.train.wire) || rigid_section(&b.course, d) {
+        return;
+    }
+    let c = b.course.clone();
+    let station = c.nearest(d);
+    if let Some(deck) = crossing(&c) {
+        if rails.len() == 2 && (d - deck.bridge) * c.dir >= 0. && (deck.south - d) * c.dir >= 0. {
+            return cheongdam_portal(b, d, rails[1], (deck.south - d) * c.dir);
+        }
+    }
+    let kind = support_type(&c, d);
+    let mut open = js::abs(station.d - d) > platform_reach(&c, station, d - station.d) + 20.;
+    // Match the merge tolerance for the Han approach rails (way.ts).
+    let mut live: Vec<f64> = vec![];
+    let mut sorted = rails.to_vec();
+    js::sort_by(&mut sorted, |a, b| a - b);
+    for x in sorted {
+        if live.last().is_none_or(|last| x - last >= 0.026) {
+            live.push(x);
+        }
+    }
+    if c.line.code.starts_with("K1") {
+        // The elevated Gyeongui / KTX line crosses the lower approach.
+        if let Some(han) = &c.track.han {
+            let f = c.frame(d);
+            let (x, y, z) = (f.x, f.y, f.z);
+            let north = (han.yongsan - d) * c.dir;
+            if north >= 500. && north <= 630. && x >= -840. && x <= -685. && z >= 3520. && z <= 3718. {
+                // The two skewed spans of the Yongsan flyover carry the lower
+                // contact wires on channels bolted to their girder flanges.
+                if north >= 521. && north <= 545. || north >= 551. && north <= 572. {
+                    let (lo, hi) = (live[0] - 2.4, live[live.len() - 1] + 2.4);
+                    b.box_(Mat::BASE, d, (lo + hi) / 2., 6.44, hi - lo, 0.197, 0.261, SHADE);
+                    for q in [-0.56, 3.78] {
+                        let top = 30.86 - y;
+                        b.box_(Mat::BASE, d, q, (6.44 + top) / 2., 0.142, top - 6.44, 0.17, ZINC);
+                        b.box_(Mat::BASE, d, q, top - 0.32, 0.371, 0.098, 0.36, SHADE);
+                    }
+                    for &q in &live {
+                        suspension(b, d, q, if q < (lo + hi) / 2. { -1. } else { 1. }, 6.36, None);
+                    }
+                }
+                return;
+            }
+        }
+        let id = station.stop.code.as_str();
+        if id == "139" && js::abs(d - station.d) < 475. {
+            return;
+        }
+        // The Guro yard supplies all axes together, including Sindorim.
+        if id == "140" && js::abs(d - station.d) <= 110. {
+            if rails.len() <= 2 {
+                return;
+            }
+            open = false;
+            if c.dir > 0. {
+                right = js::max(right, rails[0] + 14.7);
+            } else {
+                left = js::min(left, rails[0] - 14.7);
+            }
+            let t = (d - station.d) * c.dir;
+            if t >= -35.5 && t <= 16.5 {
+                for &x in &live {
+                    suspension(b, d, x, if x > (left + right) / 2. { 1. } else { -1. }, 7.43, None);
+                }
+                return;
+            }
+        }
+        if id == "141" {
+            let t = (d - station.d) * c.dir + if c.line.code == "K1G" { 63. } else { 0. };
+            if t <= 145. && rails.len() <= 2 {
+                return;
+            }
+            if js::abs(t) <= 110. {
+                open = false;
+                // The outer side platform extends 9.16 m beyond road 1.
+                if c.dir > 0. {
+                    right = js::max(right, rails[0] + 9.85);
+                } else {
+                    left = js::min(left, rails[0] - 9.85);
+                }
+            }
+            // At the transfer bridge and southern concourse, use the two
+            // explicit roof fixings supplied by the yard instead of a portal.
+            let bridge = js::abs(t + 21.6);
+            if bridge <= 3.8 || t >= 123.4 && t <= 146. {
+                if bridge < 0.001 || js::abs(t - 135.) < 0.001 {
+                    for (i, &x) in rails.iter().enumerate() {
+                        if bridge < 0.001 && i >= 8 {
+                            continue;
+                        }
+                        suspension(b, d, x, (if i % 2 != 0 { 1. } else { -1. }) * c.dir, 6.18, None);
+                    }
+                }
+                return;
+            }
+        }
+    }
+    let han = c.track.han.as_ref();
+    let deck = han.is_some_and(|h| han_position(h, d) >= 0. && han_position(h, d) <= 1.);
+    if let Some(han) = han {
+        if js::abs(d - han.noryangjin) < 106. {
+            // The outer mainline siding ends beside the disused seventh platform.
+            // Clear its 1.79 m setback and 5.62 m deck in either travel direction.
+            let x = if c.dir == 1. { live[live.len() - 1] + 8.25 } else { live[0] - 8.25 };
+            if c.dir == 1. {
+                right = x;
+            } else {
+                left = x;
+            }
+            let ground = js::min(-0.86, c.surface_level(d) - c.frame(d).y - 0.3);
+            b.box_(Mat::CEMENT, d, x, (ground - 0.58) / 2., 0.81, -0.58 - ground, 0.91, 0x989992);
+        }
+    }
+    if live.len() == 1 && c.track.sections.is_some() && shared_route(&c, d, 0.) {
+        bracket(b, d, live[0], if c.dir == 1. { left } else { right }, kind, true);
+        return;
+    }
+    if kind == SupportType::HanBank {
+        // Each separate deck retains its own support line until the roads
+        // converge. Never straddle the open space between the three formations.
+        let mut i = 0;
+        while i < live.len() {
+            let mut j = i + 1;
+            while j < live.len() && live[j] - live[j - 1] < 7.1 {
+                j += 1;
+            }
+            let (lo, hi) = (live[i] - 2.94, live[j - 1] + 2.94);
+            if j == i + 1 {
+                bracket(b, d, live[i], if i == 0 { lo } else { hi }, kind, false);
+            } else {
+                portal(b, d, &live[i..j], lo, hi, kind, open, deck);
+            }
+            i = j;
+        }
+        return;
+    }
+    if open
+        && live.len() == 2
+        && right - left < 11.
+        && (k_line(&c.line.code, "1cdefhi") || kind == SupportType::Concrete)
+        && !deck
+    {
+        bracket(b, d, live[0], left, kind, false);
+        bracket(b, d, live[1], right, kind, false);
+        return;
+    }
+    portal(b, d, &live, left, right, kind, open, deck);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportType, open: bool, deck: bool) {
+    use SupportType::*;
+    let (width, level) = (right - left, 6.36);
+    let mut columns = vec![left, right];
+    // Break up very wide yard portals only where a gap between tracks
+    // leaves room for the intermediate footings. Never plant a mast on
+    // an island platform.
+    if open && width > 27. {
+        for i in 1..live.len() {
+            let x = (live[i] + live[i - 1]) / 2.;
+            if live[i] - live[i - 1] > 7.2 && columns.iter().all(|p| js::abs(x - p) > 11.) {
+                columns.push(x);
+            }
+        }
+    }
+    let metro = kind == Urban && width < 15.;
+    let laced = matches!(kind, HanBank | Crossbeam | Gyeongin | Lattice);
+    let depth = if width > 21. {
+        0.78
+    } else if metro {
+        0.338
+    } else if laced {
+        0.66
+    } else {
+        0.48
+    };
+    let top = level + depth;
+    for &x in &columns {
+        mast(b, d, x, top + if laced { 0.53 } else { 0.13 }, metro, deck, laced, ZINC);
+    }
+    headspan(b, d, left, right, level, depth, &columns, ZINC);
+    let raised = feeder_height(kind) > level;
+    let at = |i: usize| live.get(i).copied().unwrap_or(f64::INFINITY);
+    let mut i = 0;
+    while i < live.len() {
+        let x = live[i];
+        // Turn hangers away from one another where two running tracks converge.
+        let before = x - if i > 0 { live[i - 1] } else { f64::NEG_INFINITY };
+        let after = at(i + 1) - x;
+        if (raised || kind == Gyeongin) && after >= 3.55 && after < 5.9 && before > 2.7 && at(i + 2) - live[i + 1] > 2.7 {
+            double_cantilever(b, d, x, live[i + 1], level);
+            if raised {
+                feeder_frame(b, d, &[x, live[i + 1]], top);
+            }
+            i += 2;
+            continue;
+        }
+        let mut side = if x < (left + right) / 2. { -1. } else { 1. };
+        if js::min(before, after) < 1.9 {
+            side = if before < after { 1. } else { -1. };
+        }
+        suspension(b, d, x, side, level, None);
+        if raised {
+            feeder_frame(b, d, &[x], top);
+        }
+        i += 1;
+    }
+}
+
+pub fn han_support(b: &Batch, d: f64, tracks: &[f64]) {
+    let truss = han_position(b.course.track.han.as_ref().unwrap(), d) >= 0.45;
+    // The two single-track bridges start on a common abutment. Until
+    // they separate only the outside edges have room for a steel mast.
+    let pairs: &[&[usize]] =
+        if js::abs(tracks[1] - tracks[0]) < 6.4 { &[&[0, 1], &[2, 3], &[4, 5]] } else { &[&[0], &[1], &[2, 3], &[4, 5]] };
+    for indices in pairs {
+        let rails: Vec<f64> = indices.iter().map(|&i| tracks[i]).collect();
+        let last = rails[rails.len() - 1];
+        let center = (rails[0] + last) / 2.;
+        let half = if indices[0] < 2 { 2.83 + js::abs(rails[0] - last) / 2. } else { 5.16 };
+        if !truss {
+            support(b, d, &rails, center - half, center + half);
+            continue;
+        }
+        // Fasten the cross-arm to the two continuous upper chords instead
+        // of creating a second row of free-standing portals inside the truss.
+        let top = if rails.len() == 1 { 7.22 } else { 8.04 };
+        b.box_(Mat::BASE, d, center, top - 0.19, half * 2., 0.16, 0.26, SHADE);
+        for side in [-1., 1.] {
+            let p = b.coord(d, center + side * half, top);
+            let q = b.coord(d, center + side * (half - 1.24), 6.37);
+            b.rod(Mat::BASE, p, q, 0.054, ZINC, 0.098);
+            b.box_(Mat::BASE, d, center + side * (half - 1.24), (top + 6.34) / 2., 0.091, top - 6.34, 0.09, SHADE);
+        }
+        b.box_(Mat::BASE, d, center, 6.37, half * 2. - 1.9, 0.12, 0.21, ZINC);
+        for x in rails {
+            let side = if x < center { -1. } else { 1. };
+            // The lower channel ends 0.95 m inside each truss. Keep both
+            // attachment plates on it even at maximum contact-wire stagger.
+            suspension(b, d, x, side, 6.37, Some(center + side * (half - 0.95)));
+        }
+    }
+}

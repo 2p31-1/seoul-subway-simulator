@@ -5,7 +5,11 @@ use super::han_crossings::{HAN_SPANS, HanSpan, deck_level, deck_offset};
 use super::materials::LightMode;
 use crate::course::Course;
 use crate::js;
-use crate::three::{Color, Matrix4, Quaternion, Vector3, v3};
+use crate::geom::{BoxGeometry, Color, Geometry, Matrix4, Quaternion, Vector3, v3};
+use crate::material::{Mat, Material, Program, Surfaces, mat};
+use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
+use std::sync::{Arc, LazyLock};
+use super::seoul_facades::MIRROR_LAYER;
 
 const AXIS: Vector3 = v3(1., 0., 0.);
 const PALE: u32 = 0xc0bbb0;
@@ -32,13 +36,13 @@ const PIER_SHIFT: &[(&str, &[(i32, Option<f64>)])] = &[
 ];
 
 /// The instances of one crossing in its local frame.
-pub struct Parts<'a> {
+struct Parts<'a> {
     s: &'a HanSpan,
     coarse: bool,
     fascia_light: u32,
-    pub matrices: Vec<[f32; 16]>,
-    pub day: Vec<u32>,
-    pub lights: Vec<u32>,
+    instances: Vec<Instance>,
+    day: Vec<u32>,
+    lights: Vec<u32>,
     start: Vector3,
     end: Vector3,
     rotation: Quaternion,
@@ -52,8 +56,8 @@ impl Parts<'_> {
     fn level(&self, d: f64) -> f64 {
         deck_level(self.s, d / self.s.length)
     }
-    fn matrix(&self) -> [f32; 16] {
-        Matrix4::new().compose(self.start, self.rotation, self.scale).elements.map(|e| e as f32)
+    fn instance(&self) -> Instance {
+        Instance::new(Matrix4::new().compose(self.start, self.rotation, self.scale), [0.; 3])
     }
     fn member(&mut self, a: f64, q: f64, y: f64, b: f64, r: f64, z: f64, w: f64, h: f64, col: u32, lit: u32) {
         self.start = v3(a, self.level(a) + y, q + deck_offset(self.s, a));
@@ -66,7 +70,7 @@ impl Parts<'_> {
         self.end.sub(self.start).normalize();
         self.rotation.set_from_unit_vectors(AXIS, self.end);
         self.scale.set(length, h, w);
-        self.matrices.push(self.matrix());
+        self.instances.push(self.instance());
         self.day.push(col);
         self.lights.push(lit);
     }
@@ -101,7 +105,7 @@ impl Parts<'_> {
             if i != 0. {
                 let turn = *Quaternion::default().set_from_axis_angle(AXIS, i * js::PI / 3.);
                 self.rotation.multiply(turn);
-                *self.matrices.last_mut().unwrap() = self.matrix();
+                *self.instances.last_mut().unwrap() = self.instance();
             }
         }
     }
@@ -219,7 +223,7 @@ impl Parts<'_> {
 /// Build each crossing once in its local frame. A single instanced draw
 /// contains the roadway, piers, lamps, arch ribs, truss panels and stays.
 /// The +X axis runs from station 0 at the first abutment to the other bank.
-pub fn parts(s: &HanSpan, coarse: bool) -> Parts<'_> {
+fn parts(s: &HanSpan, coarse: bool) -> Parts<'_> {
     let (name, l, w, colour, light, n) = (s.name, s.length, s.width, s.colour, s.light, s.spans);
     let step = l / n as f64;
     let zero = v3(0., 0., 0.);
@@ -227,7 +231,7 @@ pub fn parts(s: &HanSpan, coarse: bool) -> Parts<'_> {
         s,
         coarse,
         fascia_light: if name == "동호대교" { 0x3f70ff } else { light },
-        matrices: vec![],
+        instances: vec![],
         day: vec![],
         lights: vec![],
         start: zero,
@@ -500,58 +504,47 @@ pub fn han_bridge_models(c: &Course, water: &[Span]) -> Vec<(&'static HanSpan, S
     active
 }
 
-/// Brightness of the faces of the unit box, baked into its vertex colours:
+const SILHOUETTE: Mat = mat("far-han-bridges");
+/// The unit box with the brightness of its faces in the vertex colours, as
 /// the material takes no light.
-pub fn face_shade(normal: [f32; 3]) -> f32 {
-    match normal {
-        [_, y, _] if y > 0. => 1.,
-        [_, y, _] if y < 0. => 0.42,
-        [_, _, z] if z > 0. => 0.86,
-        _ => 0.71,
+static SHAPE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
+    let mut g = BoxGeometry(&[]).bound();
+    for v in &mut g.vertices {
+        let [_, y, z] = v.normal;
+        let f = if y > 0. {
+            1.
+        } else if y < 0. {
+            0.42
+        } else if z > 0. {
+            0.86
+        } else {
+            0.71
+        };
+        v.color = [f; 3];
     }
-}
-/// One crossing as instances of the unit box, ready for upload. Drawn
-/// unlit with the skyline fog, also in the river's mirror pass.
-pub struct Model {
-    pub span: &'static HanSpan,
-    pub coarse: bool,
-    pub visible: bool,
-    /// World position of the local frame and its turn about the vertical.
-    pub position: [f64; 3],
-    pub yaw: f64,
-    pub matrices: Vec<[f32; 16]>,
-    /// Linear colours in the light of `mode`.
-    pub colors: Vec<[f32; 3]>,
-    /// Goes up whenever the matrices or colours change.
-    pub revision: u32,
-    mode: LightMode,
+    g.has.color = true;
+    Arc::new(g)
+});
+
+/// One crossing as instances of the unit box.
+pub struct Silhouette {
+    instances: Vec<Instance>,
+    /// Colours by day, and those of the lamps and floodlights or 0.
     day: Vec<u32>,
     lights: Vec<u32>,
 }
-impl Model {
-    pub fn new(span: &'static HanSpan, coarse: bool, mode: LightMode, revision: u32) -> Self {
-        let Parts { matrices, day, lights, .. } = parts(span, coarse);
-        let colors = Vec::with_capacity(day.len());
-        let (position, yaw) = ([span.a[0], 0., span.a[1]], -js::atan2(span.dz, span.dx));
-        let mut m = Self { span, coarse, visible: true, position, yaw, matrices, colors, revision, mode, day, lights };
-        m.paint();
-        m
+impl Silhouette {
+    pub fn new(span: &HanSpan, coarse: bool) -> Self {
+        let Parts { instances, day, lights, .. } = parts(span, coarse);
+        Self { instances, day, lights }
     }
-    fn illuminate(&mut self, mode: LightMode) {
-        if mode != self.mode {
-            self.mode = mode;
-            self.revision += 1;
-            self.paint();
-        }
-    }
-    fn paint(&mut self) {
-        let night = match self.mode {
+    pub fn illuminate(&mut self, mode: LightMode) {
+        let night = match mode {
             LightMode::Day => None,
             LightMode::Dusk => Some((0.42, 0.49)),
             LightMode::Night => Some((0.078, 1.4)),
         };
-        self.colors.clear();
-        self.colors.extend(self.day.iter().zip(&self.lights).map(|(&day, &light)| {
+        for ((i, &day), &light) in self.instances.iter_mut().zip(&self.day).zip(&self.lights) {
             let mut color = Color::of(day);
             if let Some((ambient, glow)) = night {
                 color.multiply_scalar(ambient);
@@ -559,51 +552,168 @@ impl Model {
                     color.add(*Color::of(light).multiply_scalar(glow));
                 }
             }
-            [color.r as f32, color.g as f32, color.b as f32]
-        }));
+            i.color = color.to_array().map(|v| v as f32);
+        }
+    }
+    /// The draw stands at the first abutment, turned along the bridge, and
+    /// also shows in the mirror of the river.
+    pub fn model(&self, span: &HanSpan) -> Model {
+        let mut model = Model::default();
+        let mut local = *Matrix4::new().make_rotation_y(-js::atan2(span.dz, span.dx));
+        local.set_position(span.a[0], 0., span.a[1]);
+        let node = model.node(0, local);
+        let mut draw = Draw::instanced(&SHAPE, SILHOUETTE, self.instances.clone());
+        draw.node = node;
+        draw.vertex_colors = true;
+        draw.layers |= MIRROR_LAYER;
+        model.push(draw);
+        model
     }
 }
 
+struct Deck {
+    id: ModelId,
+    shape: Silhouette,
+    coarse: bool,
+    visible: bool,
+    mode: LightMode,
+}
 /// The silhouettes of every crossing the player is not driving over.
 pub struct FarBridges {
-    /// Parallel to `HAN_SPANS`.
-    pub decks: Vec<Option<Model>>,
+    /// Parallel to `HAN_SPANS`, like `active`.
+    decks: Vec<Option<Deck>>,
     active: Vec<Option<Span>>,
-    pub visible: bool,
 }
 impl FarBridges {
-    pub fn new(c: &Course) -> Self {
+    pub fn new(kit: &Surfaces, c: &Course) -> Self {
+        // The program is the skyline fog of seoul-landmarks.ts.
+        let material = Material { vertex_colors: true, ..Material::basic() }.with_program(Program("far-han-bridges"), vec![]);
+        kit.set("far-han-bridges", material);
         let near = han_bridge_models(c, &spans(c));
         let active = HAN_SPANS.iter().map(|s| near.iter().find(|v| std::ptr::eq(v.0, s)).map(|v| v.1)).collect();
-        Self { decks: HAN_SPANS.iter().map(|_| None).collect(), active, visible: false }
+        Self { decks: HAN_SPANS.iter().map(|_| None).collect(), active }
     }
-    pub fn update(&mut self, x: f64, z: f64, mode: LightMode, visible: bool, d: Option<f64>) {
-        self.visible = visible;
-        if !visible {
-            return;
-        }
+    pub fn update(&mut self, sink: &mut dyn SceneSink, x: f64, z: f64, mode: LightMode, visible: bool, d: Option<f64>) {
+        let squared = |v: f64| v * v;
         for ((s, deck), detail) in HAN_SPANS.iter().zip(&mut self.decks).zip(&self.active) {
             // The same limits as Rivers.update, including the discontinuous
             // sections on K2. The player can see one bridge from the other.
             let near = detail.is_some_and(|q| d.is_none_or(|d| q.a < d + 2160. && q.b > d - 2160.));
-            let squared = |v: f64| v * v;
             let dist = squared(x - s.x) + squared(z - s.z);
-            if near || dist > squared(12000. + s.length / 2.) {
-                if let Some(m) = deck {
+            if !visible || near || dist > squared(12000. + s.length / 2.) {
+                if let Some(m) = deck
+                    && m.visible
+                {
                     m.visible = false;
+                    sink.set_draw_visible(m.id, 0, false);
                 }
                 continue;
             }
             // The 240 m margin avoids switching back and forth on bends.
-            let was = deck.as_ref().map(|m| (m.coarse, m.revision));
-            let coarse = dist > squared(if was.is_some_and(|m| m.0) { 1840. } else { 2080. });
+            let coarse = dist > squared(if deck.as_ref().is_some_and(|m| m.coarse) { 1840. } else { 2080. });
             match deck {
                 Some(m) if m.coarse == coarse => {
-                    m.visible = true;
-                    m.illuminate(mode);
+                    if !m.visible {
+                        m.visible = true;
+                        sink.set_draw_visible(m.id, 0, true);
+                    }
+                    if m.mode != mode {
+                        m.mode = mode;
+                        m.shape.illuminate(mode);
+                        sink.write_instances(m.id, 0, 0, &m.shape.instances);
+                    }
                 }
-                _ => *deck = Some(Model::new(s, coarse, mode, was.map_or(0, |m| m.1 + 1))),
+                _ => {
+                    if let Some(m) = deck {
+                        sink.remove(m.id);
+                    }
+                    let mut shape = Silhouette::new(s, coarse);
+                    shape.illuminate(mode);
+                    *deck = Some(Deck { id: sink.insert(shape.model(s)), shape, coarse, visible: true, mode });
+                }
             }
         }
+    }
+    pub fn dispose(&mut self, sink: &mut dyn SceneSink) {
+        for deck in self.decks.iter_mut().filter_map(Option::take) {
+            sink.remove(deck.id);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course, model};
+    use std::collections::HashMap;
+
+    const MODES: [LightMode; 3] = [LightMode::Day, LightMode::Dusk, LightMode::Night];
+    /// What a renderer would show.
+    #[derive(Default)]
+    struct Stage {
+        models: HashMap<ModelId, Model>,
+        next: u64,
+    }
+    impl SceneSink for Stage {
+        fn insert(&mut self, model: Model) -> ModelId {
+            self.next += 1;
+            self.models.insert(ModelId(self.next), model);
+            ModelId(self.next)
+        }
+        fn remove(&mut self, id: ModelId) {
+            self.models.remove(&id).expect("only live models are removed");
+        }
+        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {
+            unreachable!()
+        }
+        fn set_node_visible(&mut self, _: ModelId, _: usize, _: bool) {
+            unreachable!()
+        }
+        fn set_draw_visible(&mut self, id: ModelId, draw: usize, visible: bool) {
+            self.models.get_mut(&id).unwrap().draws[draw].visible = visible;
+        }
+        fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
+            self.models.get_mut(&id).unwrap().draws[draw].instances[first..first + instances.len()].copy_from_slice(instances);
+        }
+        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {
+            unreachable!()
+        }
+        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn same_as_web() {
+        let kit = Surfaces::open();
+        check("scene/far-bridges", |case, input| {
+            if case == "models" {
+                FarBridges::new(&kit, &course(&crate::oracle::web("scene/bridges")["K7+"]["input"]));
+                let one = |v: &Value| {
+                    let q = v.nums();
+                    let span = &HAN_SPANS[q[0] as usize];
+                    let mut shape = Silhouette::new(span, q[1] != 0.);
+                    shape.illuminate(MODES[q[2] as usize]);
+                    model(&shape.model(span), &kit)
+                };
+                return input.list().iter().map(one).collect::<Vec<_>>().into();
+            }
+            let mut stage = Stage::default();
+            let mut far = FarBridges::new(&kit, &course(input));
+            let step = |v: &Value| {
+                let q = v.nums();
+                far.update(&mut stage, q[1], q[2], MODES[q[3] as usize], q[4] != 0., (q[5] != 0.).then_some(q[0]));
+                let shown = |s: &HanSpan| {
+                    let here = |m: &&Model| m.nodes[1].local.elements[12] == s.a[0] && m.nodes[1].local.elements[14] == s.a[1];
+                    let draw = &stage.models.values().find(here)?.draws[0];
+                    draw.visible.then(|| [draw.instances.len() as f64, draw.instances[0].color[0] as f64])
+                };
+                HAN_SPANS.iter().map(shown).collect::<Vec<_>>()
+            };
+            let steps: Vec<_> = input["steps"].list().iter().map(step).collect();
+            far.dispose(&mut stage);
+            assert!(stage.models.is_empty());
+            steps.into()
+        });
     }
 }

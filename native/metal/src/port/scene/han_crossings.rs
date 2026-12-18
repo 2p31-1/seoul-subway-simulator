@@ -1,4 +1,5 @@
 //! src/scene/han-crossings.ts
+use super::road_network::Road;
 use crate::course::Course;
 use crate::js;
 use std::collections::HashMap;
@@ -134,13 +135,9 @@ static CELLS: LazyLock<HashMap<i64, Vec<usize>>> = LazyLock::new(|| {
     }
     cells
 });
-/// A column the row may lack, which compares and tests like `undefined`.
-fn column(row: &[f64], i: usize) -> f64 {
-    row.get(i).copied().unwrap_or(f64::NAN)
-}
-fn road_span(row: &[f64], c: &Course) -> Option<&'static HanSpan> {
-    let [x, z, u, v, w, bridge] = [0, 1, 2, 3, 4, 5].map(|i| column(row, i));
-    if !js::truthy(bridge) || w < 5. {
+fn road_span(row: &Road, c: &Course) -> Option<&'static HanSpan> {
+    let &Road { x, z, u, v, width, bridge, .. } = row;
+    if !bridge || width < 5. {
         return None;
     }
     let (cx, cz) = ((x + u) / 2., (z + v) / 2.);
@@ -164,7 +161,7 @@ fn road_span(row: &[f64], c: &Course) -> Option<&'static HanSpan> {
     None
 }
 
-pub fn far_bridge_deck(row: &[f64], c: &Course) -> bool {
+pub fn far_bridge_deck(row: &Road, c: &Course) -> bool {
     road_span(row, c).is_some()
 }
 
@@ -180,7 +177,7 @@ pub fn deck_level(span: &HanSpan, t: f64) -> f64 {
 /// The riverbed DEM has no deck height. Preserve it for land and use the
 /// projected deck as a lower bound for traffic in the bridge corridor.
 /// Existing road-grade propagation runs on both banks of each crossing.
-pub fn han_deck_floor(c: &Course, row: &[f64], x: f64, z: f64) -> Option<f64> {
+pub fn han_deck_floor(c: &Course, row: &Road, x: f64, z: f64) -> Option<f64> {
     let span = road_span(row, c)?;
     // Magok handles Banghwa traffic in RoadGrade. The far silhouette
     // must not propagate its motorway lift through unrelated courses.
@@ -199,14 +196,14 @@ const OKSU: [(f64, f64); 16] = [
     (3502., 2777.), (3519., 2810.), (3548., 2808.), (3527., 2770.), (3505., 2728.), (3491., 2697.),
     (3486., 2684.), (3472., 2645.), (3465., 2622.), (3456., 2584.),
 ];
-pub fn dongho_approach(c: &Course, row: &[f64], x: f64, z: f64) -> Option<f64> {
-    if x < 3420. || x > 3620. || z < 2580. || z > 2910. || !js::truthy(column(row, 5)) {
+pub fn dongho_approach(c: &Course, row: &Road, x: f64, z: f64) -> Option<f64> {
+    if x < 3420. || x > 3620. || z < 2580. || z > 2910. || !row.bridge {
         return None;
     }
     if OKSU.contains(&(x, z)) {
         return Some(28.4);
     }
-    if &*c.line.code == "Kc" && road_span(row, c).is_some_and(|s| s.name == "동호대교") {
+    if c.line.code == "Kc" && road_span(row, c).is_some_and(|s| s.name == "동호대교") {
         return han_deck_floor(c, row, x, z);
     }
     None
@@ -216,8 +213,8 @@ pub fn dongho_approach(c: &Course, row: &[f64], x: f64, z: f64) -> Option<f64> {
 /// the station overhead, especially when seen from the Gyeongwon line.
 /// Tie all four street ends to the modelled entrance apron and ease the
 /// approach from the west. The 13.3 m level is a visual estimate.
-pub fn hallim_level(row: &[f64], x: f64, z: f64) -> Option<f64> {
-    if js::truthy(column(row, 5)) || x < 3405. || x > 3588. || z < 2686. || z > 2738. {
+pub fn hallim_level(row: &Road, x: f64, z: f64) -> Option<f64> {
+    if row.bridge || x < 3405. || x > 3588. || z < 2686. || z > 2738. {
         return None;
     }
     let levels = [
@@ -232,8 +229,8 @@ pub fn hallim_level(row: &[f64], x: f64, z: f64) -> Option<f64> {
 /// on the west. Support it from the shoulder and the Dongho abutment.
 /// Measure along the approach from the station end. Line 3 moves the
 /// other end by up to 13 m to align with the active bridge.
-pub fn dongho_pier(row: &[f64], length: f64) -> Option<f64> {
-    let [x, z, u, v] = [row[0], row[1], row[2], row[3]];
+pub fn dongho_pier(row: &Road, length: f64) -> Option<f64> {
+    let &Road { x, z, u, v, .. } = row;
     if x == 3466. && z == 2704. && u == 3484. && v == 2745. {
         return Some(13.5);
     }
@@ -247,4 +244,35 @@ pub fn dongho_pier(row: &[f64], length: f64) -> Option<f64> {
         return Some(length - 12.);
     }
     Some(length * 0.5)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/han-crossings", |case, input| {
+            if case == "spans" {
+                let span = |s: &HanSpan| {
+                    let numbers = [s.width, s.spans as f64, s.colour as f64, s.light as f64, s.length, s.dx, s.dz, s.x, s.z];
+                    let along = |i: i32| [deck_offset(s, s.length * i as f64 / 40.), deck_level(s, i as f64 / 40.)];
+                    Value::List(vec![s.name.into(), numbers.into(), (0..41).map(along).collect::<Vec<_>>().into()])
+                };
+                return HAN_SPANS.iter().map(span).collect::<Vec<_>>().into();
+            }
+            let c = &course(input);
+            let judge = |v: &Value| {
+                let r = v.nums();
+                let r = &Road { x: r[0], z: r[1], u: r[2], v: r[3], width: r[4], bridge: r[5] != 0., ..Road::default() };
+                let mut out: Vec<Value> = vec![far_bridge_deck(r, c).into(), dongho_pier(r, 18.4).into()];
+                for (x, z) in [(r.x, r.z), (r.u, r.v)] {
+                    out.extend([han_deck_floor(c, r, x, z).into(), dongho_approach(c, r, x, z).into(), hallim_level(r, x, z).into()]);
+                }
+                Value::List(out)
+            };
+            input["rows"].list().iter().map(judge).collect::<Vec<_>>().into()
+        });
+    }
 }
