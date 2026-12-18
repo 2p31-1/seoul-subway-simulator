@@ -181,6 +181,7 @@ pub struct Renderer {
     blank: Blank,
     film: Option<Film>,
     samples: u32,
+    drawing: [u32; 2],
     failures: BTreeMap<String, usize>,
     removed: scn::Removed,
     canvases: Canvases,
@@ -517,6 +518,7 @@ impl Renderer {
             blank,
             film: None,
             samples: 4,
+            drawing: [0; 2],
             failures: BTreeMap::new(),
             removed: Default::default(),
             canvases: Canvases::default(),
@@ -948,6 +950,12 @@ impl Renderer {
             let last = self.lists.get(&(key.0, key.1, None));
             p.list = last.cloned().unwrap_or_default();
         }
+        // 웹은 낮은 화질에서 shadowMap.enabled를 끈다.
+        if b.frame.quality == "low" {
+            for light in passes.iter_mut().flat_map(|p| &mut p.lights) {
+                light.shadow = None;
+            }
+        }
         // 화면이 묶음보다 느리면 그리지 못한 반사·CCTV 패스를 잃지 않게 앞에 남긴다.
         if !self.drawn && !b.full {
             let place = |p: &Pass| {
@@ -994,7 +1002,7 @@ impl Renderer {
         set("refractionRatio", vec![0.98]);
         set("ior", vec![1.5]);
         set("size", vec![m.size]);
-        set("scale", vec![self.frame.size[1] as f64 * 0.5]);
+        set("scale", vec![self.drawing[1] as f64 * 0.5]);
         for (name, id) in &m.maps {
             if let Some(t) = self.textures.get(id) {
                 set(&format!("{name}Transform"), t.matrix.to_vec());
@@ -1479,7 +1487,7 @@ impl Renderer {
         let mut values = values;
         let size = match p.target.as_ref().and_then(|t| t.viewport) {
             Some([.., w, h]) => [w as f64, h as f64],
-            None => self.frame.size.map(f64::from),
+            None => self.drawing.map(f64::from),
         };
         values.insert("web_viewport".into(), size.to_vec());
         let reach = p.environment.and_then(|id| self.environment(encoder, id));
@@ -1647,16 +1655,25 @@ impl Renderer {
 
     /// 마지막 묶음의 패스를 모두 그린다. 결과는 [`Self::output`]에 남는다.
     pub fn render(&mut self, size: [u32; 2]) -> Stats {
-        // 웹은 그래픽 '낮음'에서 다중 표본을 쓰지 않는다.
-        self.samples = if self.frame.high { 4 } else { 1 };
-        if self
-            .film
-            .as_ref()
-            .is_none_or(|f| f.size != size || f.samples != self.samples)
-        {
-            self.film = Some(Film::new(&self.gpu.device, size, self.samples));
+        let inner = self.frame.size;
+        let ratio = |s: [u32; 2]| s[0] as f64 / s[1] as f64;
+        // 크기를 정하지 않은 묶음이나 비율이 다른 출력은 출력 크기 그대로 그린다.
+        let inner = if inner[0] > 0 && inner[1] > 0 && (ratio(inner) / ratio(size) - 1.).abs() < 0.02 {
+            inner
+        } else {
+            size
+        };
+        self.samples = if self.frame.quality == "low" { 1 } else { 4 };
+        let stale = |f: &Film| (f.size, f.shown, f.samples) != (inner, size, self.samples);
+        if self.film.as_ref().is_none_or(stale) {
+            self.film = Some(Film::new(&self.gpu.device, inner, size, self.samples));
         }
-        self.frame.size = size;
+        if self.drawing != inner {
+            // 점 크기가 그리는 높이를 따른다.
+            self.drawing = inner;
+            self.uniforms.clear();
+            self.blocks.clear();
+        }
         let ids: Vec<_> = self.materials.keys().copied().collect();
         for id in ids {
             if !self.uniforms.contains_key(&id) {
@@ -1801,11 +1818,9 @@ impl Renderer {
         let film = self.film.take().unwrap();
         let mut scratch = None;
         let (colour, depth, resolve) = match &place {
-            None => (
-                film.colour.clone(),
-                film.depth.clone(),
-                (film.samples > 1).then(|| film.scene.clone()),
-            ),
+            // 표본이 하나면 장면에 바로 그린다.
+            None if film.samples == 1 => (film.scene.clone(), film.depth.clone(), None),
+            None => (film.colour.clone(), film.depth.clone(), Some(film.scene.clone())),
             Some(([x, y, w, h], whole, texture, layer, ..)) => {
                 let (w, h) = (&(w + x % 2), &(h + y % 2));
                 let make = |format, usage| {

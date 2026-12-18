@@ -1,1 +1,413 @@
-//! src/scene/seoul-tunnel.ts (not ported yet)
+//! src/scene/seoul-tunnel.ts
+use super::geometry::{Batch, P, P3, PI, ProfilePoint, Sweep};
+use super::way::{gap_at, proportions, siding_at};
+use crate::course::Course;
+use crate::material::Mat;
+use crate::js;
+use crate::lines::smoothstep;
+use std::sync::{Arc, LazyLock};
+use crate::geom::{Geometry, Extrude, ExtrudeGeometry, Shape};
+
+/// `Number(stop.code)`: NaN for codes with letters.
+fn number(code: &str) -> f64 {
+    code.parse().unwrap_or(f64::NAN)
+}
+// The same physical pair is numbered in opposite orders on the return run.
+fn line_nine_pair(c: &Course, d: f64) -> f64 {
+    let previous = c.before(d);
+    let next = c.stations.get(previous.index + 1).map_or(f64::NAN, |s| number(&s.stop.code));
+    js::min(number(&previous.stop.code), next)
+}
+
+// Published distances give lengths, not portal coordinates. Centre each
+// drive between the station markers, preserving the reversing alignment.
+// https://www.apub.kr/ebook/jkta/tunnel_3-4/tunnel_3-4.pdf pp. 7–8
+// https://www.newswire.co.kr/newsRead.php?no=108728
+#[derive(Clone, Copy, Debug)]
+pub struct Bore {
+    pub a: f64,
+    pub z: f64,
+    pub from: f64,
+    pub to: f64,
+    pub partition: bool,
+}
+pub struct EarlyBores(Vec<Bore>);
+pub fn early_bores(c: &Course) -> Arc<EarlyBores> {
+    c.memo.get(|| {
+        let mut segments = vec![];
+        if c.line.code.starts_with("K9") {
+            for (code, length) in [("903", 533.), ("913", 2390. / 2.), ("914", 1224. / 2.)] {
+                let Some(i) = c.stations.iter().position(|st| st.stop.code == code) else { continue };
+                let left = &c.stations[i];
+                let Some(right) = c.stations.get((i as f64 + c.dir) as isize as usize) else { continue };
+                let (start, end) = if left.d < right.d { (left, right) } else { (right, left) };
+                let mid = (start.d + end.d) * 0.5;
+                segments.push(Bore {
+                    a: mid - length / 2.,
+                    z: mid + length / 2.,
+                    from: start.d + start.half,
+                    to: end.d - end.half,
+                    partition: code == "903",
+                });
+            }
+        }
+        EarlyBores(segments)
+    })
+}
+impl std::ops::Deref for EarlyBores {
+    type Target = [Bore];
+    fn deref(&self) -> &[Bore] {
+        &self.0
+    }
+}
+pub fn bore_at(c: &Course, d: f64) -> Option<Bore> {
+    early_bores(c).iter().find(|p| d >= p.a && d < p.z).copied()
+}
+pub fn bore_spacing(c: &Course, d: f64, base: f64) -> f64 {
+    let bores = early_bores(c);
+    let Some(p) = bores.iter().find(|v| v.from < d && d < v.to) else { return base };
+    let k = smoothstep(p.from, p.a, d) * (1. - smoothstep(p.z, p.to, d));
+    // 4.4–4.91 m between centres in the shared vault. Use a wider
+    // separation for two independent segment linings under Yeouido.
+    base + ((if p.partition { 4.65 } else { 8.64 }) - base) * k
+}
+
+fn mouth() -> Geometry {
+    let mut outline = Shape::new();
+    let q = js::asin(3.04 / 3.42);
+    outline.move_to(-4.32, -0.45);
+    outline.absarc(0., 2.59, 3.42, PI + q, -q, true);
+    outline.line_to(4.32, -0.45);
+    outline.line_to(4.32, 6.91);
+    outline.line_to(-4.32, 6.91);
+    outline.close_path();
+    ExtrudeGeometry(&outline, Extrude { depth: 0.46, curve_segments: 24, bevel_enabled: false, ..Default::default() })
+        .translate(0., 0., -0.23)
+}
+static SURROUND: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(mouth().bound()));
+static COLLAR: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(collar().bound()));
+pub fn bore_portal(b: &Batch, d: f64) {
+    for x in [0., 8.64] {
+        b.place(&SURROUND, Mat::CEMENT, d, x, 0., 1., 1., 1., 0x89897f);
+        let profile = tunnel_profile(TunnelShape::Shield, 3.42, 5.86, 2.59);
+        for i in 1..profile.len() {
+            let ([a, y, _], [z, h, _]) = (profile[i - 1], profile[i]);
+            b.rod(Mat::STEEL, b.coord(d, x + a, y), b.coord(d, x + z, h), 0.09, 0x777873, 0.);
+        }
+    }
+}
+
+/// Seokchon and Olympic Park shield construction, Seoul Metropolitan Government.
+/// https://news.seoul.go.kr/citybuild/archives/215233
+/// https://news.seoul.go.kr/citybuild/archives/216475
+/// The interstation limits and finished bore diameter are model estimates.
+pub fn line_nine_shield(c: &Course, d: f64) -> bool {
+    let pair = line_nine_pair(c, d);
+    pair >= 931. && pair <= 935. || bore_at(c, d).is_some_and(|p| !p.partition)
+}
+
+// Section 910, Fig. 18. Use the rounded station chainage (17.7 km)
+// to place the two drives and the cut-and-cover ventilation shaft.
+// https://www.apub.kr/ebook/jkta/tunnel_3-4/tunnel_3-4.pdf#page=17
+struct RiverCuts(Option<[f64; 4]>);
+pub fn saetgang_cuts(c: &Course) -> Option<[f64; 4]> {
+    c.memo
+        .get(|| {
+            let stop = if c.line.code.starts_with("K9") { c.stations.iter().find(|s| s.stop.code == "916") } else { None };
+            RiverCuts(stop.map(|stop| {
+                let mut cuts = [414., 729.42, 760.72, 922.096].map(|m| stop.d + c.dir * m);
+                js::sort_by(&mut cuts, |a, b| a - b);
+                cuts
+            }))
+        })
+        .0
+}
+
+// The outer corners above the haunches are closed, with a smooth
+// intrados and a level central soffit. Scale only the horizontal axis.
+fn collar() -> Geometry {
+    let mut face = Shape::new();
+    face.move_to(-1., 2.54);
+    for i in 1..=48 {
+        let t = PI * i as f64 / 48.;
+        face.line_to(-js::cos(t), js::min(5.66, 2.54 + 4.05 * js::sin(t)));
+    }
+    face.line_to(1., 6.68);
+    face.line_to(-1., 6.68);
+    face.close_path();
+    ExtrudeGeometry(&face, Extrude { depth: 0.58, bevel_enabled: false, ..Default::default() }).translate(0., 0., -0.29)
+}
+pub fn saetgang_portal(b: &Batch, d: f64) {
+    let centre = gap_at(&b.course, d) / 2.;
+    let span = centre + proportions(&b.course).side;
+    b.place(&COLLAR, Mat::CEMENT, d, centre, 0., span, 1., 1., 0x85847e);
+}
+
+/// Cab footage at 00:55 and 02:45 distinguishes the Yeouido box from the
+/// twin-track arch beyond Saetgang. Neighbouring stretches and stage 2 use
+/// representative section profiles. Pier lengths and spacing are estimates.
+/// https://www.youtube.com/watch?v=rgWF_vBONXU&t=165s
+/// https://news.seoul.go.kr/citybuild/archives/204495
+pub fn line_nine_arch(c: &Course, d: f64) -> bool {
+    let pair = line_nine_pair(c, d);
+    if pair == 916. {
+        return saetgang_cuts(c).is_some_and(|[a, b, u, v]| d >= a && d < b || d >= u && d < v);
+    }
+    pair >= 917. && pair < 920. || pair >= 925. && pair < 930. || bore_at(c, d).is_some_and(|p| p.partition)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TunnelShape {
+    Box,
+    Arch,
+    Shield,
+}
+fn repeat(a: f64, z: f64, pitch: f64, offset: f64, mut draw: impl FnMut(f64, i64)) {
+    let mut i = ((a - offset) / pitch).ceil();
+    while i * pitch + offset < z - 1e-5 {
+        draw(i * pitch + offset, i as i64);
+        i += 1.;
+    }
+}
+
+/// `cy` is 2.59 unless given.
+pub fn tunnel_profile(shape: TunnelShape, wall: f64, roof: f64, cy: f64) -> Vec<ProfilePoint> {
+    match shape {
+        TunnelShape::Box => vec![
+            P3(-wall, -0.4, 0.49), P(-wall, 1.), P(-wall, roof - 0.55), P3(-wall + 0.41, roof, 0.76),
+            P3(wall - 0.41, roof, 0.76), P(wall, roof - 0.55), P(wall, 1.), P3(wall, -0.4, 0.49),
+        ],
+        TunnelShape::Arch => {
+            let mut profile = vec![P3(-wall, -0.4, 0.49)];
+            for i in 0..=24 {
+                let t = PI * i as f64 / 24.;
+                profile.push(P3(-wall * js::cos(t), 2.54 + 4.05 * js::sin(t), 0.92 + 0.08 * js::cos(t * 4.)));
+            }
+            profile.push(P3(wall, -0.4, 0.49));
+            profile
+        }
+        TunnelShape::Shield => (0..=24)
+            .map(|i| {
+                let t = PI * (1.33 - 1.66 * i as f64 / 24.);
+                P(wall * js::cos(t), cy + wall * js::sin(t))
+            })
+            .collect(),
+    }
+}
+
+pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
+    let c = &b.course;
+    let code = &*c.line.code;
+    let nine = code.starts_with("K9");
+    let single_box = tube && c.nearest((a + z) / 2.).layout.as_deref() == Some("stacked");
+    let shape = if single_box {
+        TunnelShape::Box
+    } else if tube {
+        TunnelShape::Shield
+    } else if nine && line_nine_arch(c, (a + z) / 2.) {
+        TunnelShape::Arch
+    } else {
+        TunnelShape::Box
+    };
+    let shield = shape == TunnelShape::Shield;
+    let boxed = shape == TunnelShape::Box;
+    let dim = proportions(c);
+    let roof = dim.roof;
+    let wall = if shield { if nine { 3.42 } else { dim.tube_r } } else { dim.side };
+    let cy = if nine { 2.59 } else { dim.cy };
+    let centre = |d: f64| if tube { 0. } else { gap_at(c, d) * 0.5 };
+    let half = |d: f64| wall + centre(d) - if tube { 0. } else { js::min(0., siding_at(c, d)) };
+    let width = |d: f64| half(d) / wall;
+    let pitch = if nine { 12. } else { 15. };
+    let illumination = |d: f64, _x: f64, y: f64| {
+        let pool = 0.5 + 0.5 * js::cos(2. * PI * (d - 1.25) / pitch);
+        (0.53 + 0.63 * pool * pool) * (0.65 + 0.35 * js::min(1., js::max(0., y) / 1.5))
+    };
+    let profile = tunnel_profile(shape, wall, roof, cy);
+    let lit = Sweep { shift: Some(&centre), lum: Some(&illumination), stretch: Some(&width), ..Default::default() };
+    b.sweep_with(if shield { Mat::LINER } else { Mat::CEMENT }, a, z, &profile, if nine { 0xc1beb4 } else { 0xaaa7a0 }, 4.8, 1.5, lit);
+    let floor = [P(-wall, -0.38), P(wall, -0.38)];
+    b.sweep_with(Mat::BED, a, z, &floor, 0x454648, 3., 1.5, Sweep { shift: Some(&centre), stretch: Some(&width), ..Default::default() });
+    let bore = if nine { bore_at(c, (a + z) / 2.) } else { None };
+    if let Some(bore) = bore {
+        if bore.partition {
+            // A single NATM vault, divided all the way up to the crown.
+            b.sweep_with(
+                Mat::CEMENT, a, z, &[P(-0.105, -0.39), P(-0.105, 6.59), P(0.105, 6.59), P(0.105, -0.39)], 0x948e82, 3.2, 1.5,
+                Sweep { shift: Some(&centre), lum: Some(&illumination), ..Default::default() },
+            );
+            b.sweep_with(
+                Mat::CEMENT, a, z, &[P(-0.19, -0.38), P(-0.19, 0.19), P(0.19, 0.19), P(0.19, -0.38)], 0x6b6860, 2., 1.5,
+                Sweep { shift: Some(&centre), ..Default::default() },
+            );
+            repeat(a, z, 6., 0., |d, _| b.box_(Mat::BASE, d, centre(d), 3.09, 0.219, 6.92, 0.018, 0x484541));
+        } else {
+            // The second road remains visible through the neighbouring mouth.
+            let beside = |_: f64| 8.64;
+            let lit = Sweep { shift: Some(&beside), lum: Some(&illumination), ..Default::default() };
+            b.sweep_with(Mat::LINER, a, z, &profile, 0x888782, 4.8, 1.5, lit);
+            b.sweep_with(Mat::BED, a, z, &floor, 0x454648, 3., 1.5, Sweep { shift: Some(&beside), ..Default::default() });
+        }
+    }
+    if boxed {
+        // Separate the shuttle approaches where they straddle Gwangmyeong's
+        // high-speed platforms. Follow the moving outer road on the far side.
+        let middle = (a + z) / 2.;
+        if nine
+            && let Some([_, start, end, _]) = saetgang_cuts(c)
+            && middle >= start
+            && middle < end
+        {
+            // Recessed ventilation louvres along both sides of the shaft.
+            for side in [-1., 1.] {
+                for delta in [-5., 0., 5.] {
+                    let d = (start + end) / 2. + delta;
+                    if d < a || d >= z {
+                        continue;
+                    }
+                    let x = centre(d) + side * (half(d) - 0.085);
+                    b.box_(Mat::RUBBER, d, x, 4.13, 0.1, 1.58, 4.72, 0x242625);
+                    for i in 0..10 {
+                        b.box_(Mat::STEEL, d, x - side * 0.09, 3.45 + 0.15 * i as f64, 0.13, 0.054, 4.63, 0x72756e);
+                    }
+                    for q in [-2.33, 0., 2.33] {
+                        b.box_(Mat::STEEL, d + q, x - side * 0.12, 4.13, 0.15, 1.62, 0.075, 0x868880);
+                    }
+                }
+            }
+        }
+        let shuttle = code == "K1G" && &*c.nearest(middle).stop.code == "P144-1" && gap_at(c, middle) > 6.;
+        if shuttle {
+            b.sweep_with(
+                Mat::CEMENT, a, z, &[P(2.55, roof), P(2.26, roof - 0.49), P(2.26, -0.39)], 0x928a85, 3., 1.5,
+                Sweep { lum: Some(&illumination), ..Default::default() },
+            );
+            let far = |d: f64| gap_at(c, d);
+            b.sweep_with(
+                Mat::CEMENT, a, z, &[P(-2.26, -0.39), P(-2.26, roof - 0.49), P(-2.55, roof)], 0x948884, 3., 1.5,
+                Sweep { shift: Some(&far), lum: Some(&illumination), ..Default::default() },
+            );
+        }
+        // Long plain reinforced-concrete piers. No hazard bands on the shaft.
+        repeat(a, z, if nine { 8. } else { 9. }, 0., |d, i| {
+            let (x, span) = (centre(d), half(d));
+            if !shuttle && x > 1.83 && !js::truthy(siding_at(c, d)) {
+                let length = if nine { 2.32 } else { 1.84 };
+                b.box_(Mat::COLUMN, d, x, roof * 0.5 - 0.21, 0.36, roof + 0.31, length, if i % 3 != 0 { 0x94938c } else { 0x898984 });
+                b.box_(Mat::CEMENT, d, x, roof - 0.54, 0.58, 0.87, length + 0.24, 0x86847e);
+                b.box_(Mat::CEMENT, d, x, 0.04, 0.43, 0.61, length + 0.09, 0x646460);
+            }
+            if nine {
+                b.box_(Mat::CEMENT, d, x, roof - 0.23, span * 2. - 0.18, 0.48, 0.55, 0x96948e);
+                for sign in [-1., 1.] {
+                    b.box_(Mat::CEMENT, d, x + sign * (span - 0.11), roof * 0.5, 0.24, roof, 0.52, 0xa3a096);
+                    b.box_r(Mat::CEMENT, d, x + sign * (span - 0.47), roof - 0.67, 0.94, 0.32, 0.54, 0x96948e, 0., 0., -sign * 0.75);
+                }
+            }
+        });
+    } else {
+        // Shallow lining joints and alternating segment seams in the shield.
+        repeat(a, z, if tube { 1.5 } else { 10. }, 0., |d, i| {
+            let (span, mid) = (width(d), centre(d));
+            for j in 1..profile.len() {
+                let ([x, y, _], [u, v, _]) = (profile[j - 1], profile[j]);
+                b.rod(Mat::RUBBER, b.coord(d, mid + x * span, y), b.coord(d, mid + u * span, v), if tube { 0.013 } else { 0.017 }, 0x504f4b, 0.);
+                if tube && (j as i64 + i % 2 * 2) % 4 == 0 {
+                    let end = d + 1.5;
+                    b.rod(Mat::RUBBER, b.coord(d, x, y), b.coord(end, x, y), 0.012, 0x565650, 0.);
+                }
+            }
+        });
+        // The existing trolley-wire hangers end at the standard box roof.
+        repeat(a, z, 7.5, 0.23, |d, _| {
+            let (span, x) = (half(d), centre(d));
+            let crown = if tube { cy + wall } else { 2.54 + 4.05 * (1. - js::pow(x / span, 2.)).sqrt() };
+            if crown > roof - 0.2 {
+                for rail in if tube { vec![0.] } else { vec![0., 2. * x] } {
+                    b.box_(Mat::STEEL, d, rail, (roof - 0.18 + crown) / 2., 0.072, crown - roof + 0.2, 0.07, 0x646464);
+                }
+            }
+        });
+    }
+    for sign in [-1., 1.] {
+        let edge = |d: f64| centre(d) + sign * (half(d) - if shield { 0.48 } else { 0. });
+        let depth = sign * if tube { 0.59 } else { 0.71 };
+        b.sweep_with(
+            Mat::CEMENT, a, z, &[P(0., 0.21), P(-depth, 0.21), P(-depth, -0.4)], 0x83827d, 3., 2.,
+            Sweep { shift: Some(&edge), lum: Some(&illumination), ..Default::default() },
+        );
+        // The power and signalling cable racks stay below the inspection lamps.
+        for i in 0..if nine { 5 } else { 7 } {
+            let thick = i < 4;
+            let y = 0.48 + i as f64 * 0.132 + if i >= 4 { 0.25 } else { 0. };
+            let x = -sign * if thick { 0.17 } else { 0.12 };
+            let r = if thick { 0.044 } else { 0.034 };
+            let ring = [
+                P(x - r, y), P(x - r * 0.64, y + r), P(x + r * 0.64, y + r), P(x + r, y),
+                P(x + r * 0.62, y - r), P(x - r * 0.62, y - r), P(x - r, y),
+            ];
+            let (key, color) = if thick { (Mat::RUBBER, 0x2d2d2e) } else { (Mat::STEEL, 0x565656) };
+            b.sweep_with(key, a, z, &ring, color, 1., 3., Sweep { shift: Some(&edge), ..Default::default() });
+        }
+        repeat(a, z, 3., 0., |d, i| {
+            let x = edge(d);
+            b.box_(Mat::STEEL, d, x - sign * 0.05, 0.95, 0.061, 1.41, 0.053, 0x61615f);
+            for y in [0.405, 1.18] {
+                b.box_(Mat::STEEL, d, x - sign * 0.15, y, 0.31, 0.044, 0.058, 0x727370);
+            }
+            if i % 16 == 4 && sign < 0. {
+                b.box_(Mat::STEEL, d, x - sign * 0.23, 1.04, 0.34, 1.58, 0.77, 0x858784);
+                b.box_(Mat::BASE, d, x - sign * 0.41, 1.17, 0.023, 0.13, 0.28, 0x433c38);
+            }
+        });
+        if nine && boxed && sign > 0. {
+            continue;
+        }
+        repeat(a, z, pitch, 1.25, |d, _| {
+            let x = edge(d) - sign * if boxed { 0.28 } else if tube { 0.12 } else { 0.19 };
+            let y = if nine { 3.04 } else if tube { cy + 0.67 } else { 2.84 };
+            b.box_(Mat::STEEL, d, x, y, 0.124, 0.19, 1.48, 0x555659);
+            b.box_(Mat::LAMP, d, x - sign * 0.078, y, 0.055, 0.092, 1.36, if nine { 0xf5f4e2 } else { 0xc8e2f5 });
+            b.box_(Mat::BASE, d, x - sign * 0.09, y, 0.07, 0.12, 0.026, 0x717474);
+        });
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+
+    #[test]
+    fn same_as_web() {
+        let kit = Surfaces::open();
+        check("scene/seoul-tunnel", |_, input| {
+            let c = &course(input);
+            let at: Vec<_> = input["at"].list().iter().map(|v| (v[0].num(), v[1].num() != 0.)).collect();
+            let chunk = |&(a, tube): &(f64, bool)| {
+                let b = Batch::new(c, &kit, "");
+                seoul_tunnel(&b, a, a + 48.5, tube);
+                model(&b.finish(), &kit)
+            };
+            let mut pure: Vec<Value> = vec![];
+            let mut d = 0.;
+            while d < c.length {
+                pure.extend([line_nine_shield(c, d).into(), line_nine_arch(c, d).into(), bore_spacing(c, d, 3.9).into()]);
+                d += c.length / 700.;
+            }
+            let bore = |b: &Bore| Value::List(vec![b.a.into(), b.z.into(), b.from.into(), b.to.into(), b.partition.into()]);
+            let portals = Batch::new(c, &kit, "");
+            bore_portal(&portals, at[0].0);
+            saetgang_portal(&portals, at[1].0 + 9.);
+            Value::object([
+                ("chunks", at.iter().map(chunk).collect::<Vec<_>>().into()),
+                ("pure", Value::List(pure)),
+                ("bores", early_bores(c).iter().map(bore).collect::<Vec<_>>().into()),
+                ("cuts", saetgang_cuts(c).map_or(vec![], |v| v.to_vec()).into()),
+                ("portals", model(&portals.finish(), &kit)),
+            ])
+        });
+    }
+}

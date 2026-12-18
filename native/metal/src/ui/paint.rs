@@ -19,6 +19,7 @@ use std::{
     collections::HashMap,
     hash::{DefaultHasher, Hash, Hasher},
     rc::Rc,
+    sync::Arc,
 };
 
 type Radii = [[f64; 2]; 4];
@@ -33,7 +34,7 @@ enum Draw {
     Cast(Shadow),
     Pop,
     Fill(Rect, Radii, Color),
-    Gradient(Rect, Radii, Rc<Gradient>),
+    Gradient(Rect, Radii, Arc<Gradient>),
     /// Outer and inner outline with one colour between them.
     Ring(Rect, Radii, Rect, Radii, Color),
     Shadow(Rect, Radii, Shadow),
@@ -345,7 +346,7 @@ impl Writer<'_> {
         }
         for layer in style.layers.iter().rev() {
             if let Some(g) = gradient(layer, inner, k) {
-                self.push(m, Draw::Gradient(outer, radii, Rc::new(g)));
+                self.push(m, Draw::Gradient(outer, radii, Arc::new(g)));
             }
         }
         for s in style.shadow.iter().rev().filter(|s| s.inset) {

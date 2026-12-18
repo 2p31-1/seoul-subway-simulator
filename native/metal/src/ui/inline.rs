@@ -33,6 +33,14 @@ pub struct Builder {
 }
 impl Builder {
     pub fn text(&mut self, node: Id, style: &Rc<Style>, text: &str) {
+        // pre, pre-wrap and pre-line keep the line breaks of the text.
+        if style.text.preserve
+            && let Some((line, rest)) = text.split_once('\n')
+        {
+            self.text(node, style, line);
+            self.line_break();
+            return self.text(node, style, rest);
+        }
         let mut out = String::with_capacity(text.len());
         for c in text.chars() {
             if style.text.preserve {

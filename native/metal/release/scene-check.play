@@ -1,0 +1,10 @@
+# 배포 전 검사: 시작 화면, 지상역, 지하역. @ROUTE@와 @SHOT@은 스크립트가 바꾼다.
+js document.querySelector('[data-key=@ROUTE@]').click()
+run .4
+shot @SHOT@-menu.png
+js document.querySelector('#drive').click()
+until game.current?.stage==='on'||!document.querySelector('#toast').hidden
+run 6
+print game.current?.stage
+assert !game.errors.length
+shot @SHOT@-drive.png
