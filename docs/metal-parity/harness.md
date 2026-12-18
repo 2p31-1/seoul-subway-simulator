@@ -13,6 +13,7 @@ node scripts/parity/run.mjs --run before                 # 전체
 node scripts/parity/run.mjs --run tunnel @tunnel         # 태그
 node scripts/parity/run.mjs --run cab 'cab-*' hud-doors  # 접두사, 포즈 id
 node scripts/parity/run.mjs --run after --before before @core
+node scripts/parity/run.mjs --run live --live 'hud-*' 'menu-*' # 조작판과 메뉴까지 앱 전체 경로
 node scripts/parity/run.mjs --list
 ```
 
