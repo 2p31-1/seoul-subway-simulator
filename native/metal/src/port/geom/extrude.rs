@@ -1,5 +1,5 @@
 use super::{
-    BufferGeometry, Curve, Float32BufferAttribute, Shape, Vector2, Vector3, compute_frenet_frames, is_clock_wise, triangulate_shape, v2,
+    Curve, Geometry, Group, Shape, Vector2, Vector3, compute_frenet_frames, is_clock_wise, triangulate_shape, v2,
 };
 use crate::js;
 
@@ -95,22 +95,22 @@ fn movements(ring: &[Vector2]) -> Vec<Vector2> {
 
 /// `new T.ExtrudeGeometry(shape, options)` with the default UV generator.
 #[allow(non_snake_case)]
-pub fn ExtrudeGeometry(shape: &Shape, options: Extrude) -> BufferGeometry {
+pub fn ExtrudeGeometry(shape: &Shape, options: Extrude) -> Geometry {
     ExtrudeGeometries(std::slice::from_ref(shape), options)
 }
 #[allow(non_snake_case)]
-pub fn ExtrudeGeometries(shapes: &[Shape], options: Extrude) -> BufferGeometry {
-    let out = BufferGeometry::new();
+pub fn ExtrudeGeometries(shapes: &[Shape], options: Extrude) -> Geometry {
+    let mut groups = vec![];
     let (mut vertices, mut uvs) = (vec![], vec![]);
     for shape in shapes {
-        extrude(&out, shape, &options, &mut vertices, &mut uvs);
+        extrude(&mut groups, shape, &options, &mut vertices, &mut uvs);
     }
-    out.set_attribute("position", Float32BufferAttribute(&vertices, 3))
-        .set_attribute("uv", Float32BufferAttribute(&uvs, 2))
-        .compute_vertex_normals()
+    let mut out = Geometry::from_lists(&[], &vertices, None, Some(&uvs), None);
+    out.groups = groups;
+    out.compute_vertex_normals()
 }
 
-fn extrude(scope: &BufferGeometry, shape: &Shape, o: &Extrude, out: &mut Vec<f64>, uvs: &mut Vec<f64>) {
+fn extrude(groups: &mut Vec<Group>, shape: &Shape, o: &Extrude, out: &mut Vec<f64>, uvs: &mut Vec<f64>) {
     let (steps, depth) = (o.steps, o.depth);
     let bevel = o.bevel_enabled && o.extrude_path.is_none();
     let (segments, thickness, size, offset) = if bevel {
@@ -196,7 +196,7 @@ fn extrude(scope: &BufferGeometry, shape: &Shape, o: &Extrude, out: &mut Vec<f64
     for f in &faces {
         lid(f[0] + vlen * layers, f[1] + vlen * layers, f[2] + vlen * layers);
     }
-    scope.add_group(start, out.len() / 3 - start, 0);
+    groups.push(Group { start, count: out.len() / 3 - start, material_index: 0 });
 
     let start = out.len() / 3;
     let mut offset = 0;
@@ -217,5 +217,5 @@ fn extrude(scope: &BufferGeometry, shape: &Shape, o: &Extrude, out: &mut Vec<f64
         }
         offset += ring.len();
     }
-    scope.add_group(start, out.len() / 3 - start, 1);
+    groups.push(Group { start, count: out.len() / 3 - start, material_index: 1 });
 }

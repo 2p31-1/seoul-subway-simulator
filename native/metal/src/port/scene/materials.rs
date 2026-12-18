@@ -1,1 +1,214 @@
-//! src/scene/materials.ts (not ported yet)
+//! src/scene/materials.ts. The table itself is `material::Surfaces`.
+use crate::canvas::{Canvas2d, canvas_map};
+use crate::geom::{color, rgb, v2};
+use crate::js;
+use crate::material::{Blending, Mat, Material, Param, Program, Surfaces};
+use crate::scene::concrete_weathering::cast_finish;
+use crate::scene::geometry::random;
+use crate::texture::Texture;
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LightMode {
+    Day,
+    Dusk,
+    Night,
+}
+/// `lightingMode`: `choice` is None for 'real'. `time` is in milliseconds.
+pub fn lighting_mode(choice: Option<LightMode>, time: f64) -> LightMode {
+    if let Some(choice) = choice {
+        return choice;
+    }
+    let local = time + 32400000.;
+    let minutes = (local / 60000.).floor().rem_euclid(1440.);
+    let hour = (minutes / 60.).floor() + minutes % 60. / 60.;
+    let k = js::cos((month(local) as f64 - 0.12) * js::PI / 6.);
+    let (dawn, dusk) = (5.4 + 1.15 * k, 17.6 - 1.11 * k);
+    if hour < dawn - 0.55 || hour > dusk + 0.58 {
+        LightMode::Night
+    } else if hour < dawn + 0.52 || hour > dusk - 0.64 {
+        LightMode::Dusk
+    } else {
+        LightMode::Day
+    }
+}
+/// `getUTCMonth()` of a time in milliseconds.
+fn month(ms: f64) -> i64 {
+    let days = (ms / 86400000.).floor() as i64 + 719468;
+    let of_era = days.rem_euclid(146097);
+    let year = (of_era - of_era / 1460 + of_era / 36524 - of_era / 146096) / 365;
+    let day = of_era - (365 * year + year / 4 - year / 100);
+    // Months counted from March.
+    let shifted = (5 * day + 2) / 153;
+    (shifted + 2) % 12
+}
+
+/// Metres one tile of the photographs covers.
+pub mod tile {
+    pub const CEMENT: f64 = 1.82;
+    pub const LINER: f64 = 2.1;
+    pub const BED: f64 = 2.5;
+    pub const STONE: f64 = 1.7;
+    pub const GRANITE: f64 = 1.8;
+    pub const TILE: f64 = 1.27;
+    pub const PORCELAIN: f64 = 1.9;
+    pub const GRIME: f64 = 2.;
+}
+const PHOTOGRAPHS: [(&str, &str); 8] = [
+    ("cement", "concrete_wall_009"),
+    ("liner", "concrete_slab_wall_02"),
+    ("bed", "concrete_floor_03"),
+    ("stone", "gravel_floor"),
+    ("granite", "granite_tile_03"),
+    ("tile", "long_white_tiles"),
+    ("porcelain", "interior_tiles"),
+    ("grime", "metal_plate_02"),
+];
+
+fn gradient(c: &mut dyn Canvas2d, _w: f64) {
+    // Filled in with the canvas port: a radial or linear fade to clear.
+    let _ = c;
+}
+fn tactile(bump: bool) -> Texture {
+    canvas_map(256., 256., |c, w, h| {
+        c.set_fill_style("#f0ad26");
+        c.fill_rect(0., 0., w, h);
+        let rng = random(4771.);
+        for _ in 0..7000 {
+            c.set_fill_style(if rng.next() > 0.5 { "#fff2" } else { "#2222" });
+            let (x, y) = (rng.next() * w, rng.next() * h);
+            c.fill_rect(x, y, 1.5, 1.5);
+        }
+        // The studs and bars follow with the canvas port.
+        let _ = bump;
+    })
+    .repeating()
+}
+
+impl Surfaces {
+    /// The constructor and `load` of the web. Pictures are named here and
+    /// read by the renderer.
+    pub fn open() -> Arc<Self> {
+        let kit = Self::default();
+        let standard = |roughness, metalness| Material { roughness, metalness, ..Material::standard() };
+        let basic = |r, g, b| Material { color: rgb(r, g, b), ..Material::basic() };
+        kit.set("base", standard(0.64, 0.08));
+        kit.set("rubber", standard(0.91, 0.));
+        kit.set("paint", standard(0.26, 0.19));
+        kit.set("steel", standard(0.33, 0.76));
+        kit.set("chrome", standard(0.16, 0.91));
+        kit.set(
+            "glass",
+            Material { color: color(0xbddeea), transparent: true, opacity: 0.185, depth_write: false, ..standard(0.12, 0.4) },
+        );
+        kit.set("light", Material::basic());
+        kit.set("dim", basic(0.48, 0.48, 0.48));
+        kit.set("gloom", Material { color: color(0x020509), ..Material::basic() });
+        kit.set("red", basic(2.8, 0.065, 0.02));
+        kit.set("lamp", basic(3.6, 3.56, 3.39));
+        kit.set("strip", basic(1.44, 1.5, 1.54));
+        let fade = || Some(Arc::new(canvas_map(128., 128., |c, w, _| gradient(c, w))));
+        kit.set(
+            "shadow",
+            Material {
+                transparent: true,
+                opacity: 0.72,
+                depth_write: false,
+                color: color(0x050708),
+                map: fade(),
+                ..Material::basic()
+            },
+        );
+        kit.set(
+            "reflection",
+            Material {
+                transparent: true,
+                opacity: 0.1,
+                depth_write: false,
+                blending: Blending::Additive,
+                map: fade(),
+                ..Material::basic()
+            },
+        );
+        for bump in [true, false] {
+            let texture = Some(Arc::new(tactile(bump)));
+            let name = if bump { "bumps" } else { "ribs" };
+            kit.set(name, Material { map: texture.clone(), bump_map: texture, bump_scale: 0.04, ..standard(0.49, 0.) });
+        }
+        for (key, name) in PHOTOGRAPHS {
+            let photo = |kind: &str| {
+                let mut t = Texture::file(&format!("materials/{name}_{kind}.jpg")).repeating();
+                t.anisotropy = if kind == "Diffuse" { 8. } else { 4. };
+                t.srgb = kind == "Diffuse";
+                Some(Arc::new(t))
+            };
+            let glossy = matches!(key, "granite" | "tile" | "porcelain");
+            let scale = if glossy {
+                0.48
+            } else if key == "stone" {
+                1.25
+            } else {
+                0.88
+            };
+            let roughness = if key == "granite" {
+                0.47
+            } else if glossy {
+                0.55
+            } else {
+                0.94
+            };
+            let metalness = if key == "grime" {
+                0.56
+            } else if glossy {
+                0.1
+            } else {
+                0.
+            };
+            kit.set(
+                key,
+                Material {
+                    map: photo("Diffuse"),
+                    normal_map: photo("nor_gl"),
+                    roughness_map: photo("Rough"),
+                    normal_scale: v2(scale, scale),
+                    ..standard(roughness, metalness)
+                },
+            );
+        }
+        // The faces of instanced moulded parts are far smaller than one metre.
+        // Sample in local object metres to avoid stretching a full concrete slab
+        // over one clamp, sleeper or steel post.
+        let patina = kit.material(Mat::BED).map.clone().unwrap();
+        kit.set("sleeper", standard(0.92, 0.).with_program(Program("weathered-sleeper"), vec![("patina", (&patina).into())]));
+        // Reuse the metal plate's surface detail, with the matte finish and
+        // warm oxide of the web instead of the polished rail head's reflection.
+        let plate = kit.material(Mat::GRIME);
+        kit.set(
+            "rail-web",
+            Material {
+                map: plate.map.clone(),
+                normal_map: plate.normal_map.clone(),
+                normal_scale: v2(0.42, 0.42),
+                ..standard(0.82, 0.14)
+            },
+        );
+        kit.edit(Mat::RAIL_WEB, true, |m| m.program = Some(Program("oxidised-rail")));
+        kit.set("column", standard(0.83, 0.));
+        cast_finish(&kit, Mat::SEOUL_PIER);
+        cast_finish(&kit, Mat::CAST_PANEL);
+        for (key, amount) in [
+            (Mat::BASE, 0.25),
+            (Mat::STEEL, 0.115),
+            (Mat::RUBBER, 0.17),
+            (Mat::PAINT, 0.085),
+            (Mat::CHROME, 0.051),
+            (Mat::COLUMN, 0.38),
+        ] {
+            kit.edit(key, false, |m| {
+                m.program = Some(Program("built-surface-v1"));
+                m.params = vec![("patina", (&patina).into()), ("amount", Param::Number(amount))];
+            });
+        }
+        Arc::new(kit)
+    }
+}

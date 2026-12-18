@@ -1,18 +1,19 @@
-//! Scene code of the web edition in Rust. Every file mirrors one web
-//! module, with the same functions, argument order, order of arithmetic and
-//! order of random numbers. See docs/metal-parity/rust-port.md.
+//! The scene of the web edition in native Rust. Each file takes over one
+//! web module: the same algorithm and the same numbers, producing buffers
+//! the renderer uploads as they are. See docs/metal-parity/rust-port.md.
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub mod canvas;
 pub mod course;
+pub mod geom;
 pub mod i18n;
 pub mod identity;
 pub mod js;
 pub mod lines;
+pub mod material;
 pub mod memo;
-#[cfg(any(test, feature = "oracle"))]
-pub mod oracle;
-pub mod record;
+pub mod model;
 pub mod scene;
 pub mod seoul;
 pub mod simulation;
-pub mod three;
+pub mod texture;
 pub mod train;
