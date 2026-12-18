@@ -306,3 +306,69 @@ fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool) -> [f64; 3] {
     }
     at(c.place(p, gap_at(c, p) * c.layout_sign(p), 0.))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::seoul::network::{Database, departure};
+    use crate::seoul::service::{Booking, read_runs, runs_file};
+    use std::cell::Cell;
+
+    fn shown(c: &Course, s: &Shown) -> Value {
+        if s.cars.is_empty() {
+            return Value::Null;
+        }
+        let car = |p: &CarPose| {
+            let ([x, y, z], [a, b, c]) = (p.position, p.rotation);
+            [p.car as f64, x, y, z, a, b, c]
+        };
+        let m = &s.motion;
+        Value::object([
+            ("cars", Value::F64(s.cars.iter().flat_map(car).collect())),
+            ("motion", Value::List(vec![m.speed.into(), m.left.into(), m.right.into(), m.standing.into(), m.limit.into()])),
+            ("station", c.stations[m.station].stop.name.as_str().into()),
+        ])
+    }
+    #[test]
+    fn same_as_web() {
+        let file = |name: &str| std::fs::read(format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let db = Database::read(&file("seoul.json")).unwrap();
+        // The comparison means nothing unless trains do meet and overtake.
+        let (met, overtaken) = (Cell::new(0), Cell::new(0));
+        check("scene/traffic", |_, input| {
+            let mut timetable = None;
+            let ride = |q: &Value| {
+                let (key, dir) = (q["key"].text(), q["dir"].num());
+                let booking = q["booking"].some().map(|b| {
+                    let day = b["day"].num();
+                    let runs = timetable.get_or_insert_with(|| read_runs(&file(&runs_file(key, day)), key).unwrap()).clone();
+                    let run = runs.iter().find(|r| r.number == b["number"].text()).unwrap().clone();
+                    Booking { run, day, at: b["at"].num() as usize, runs }
+                });
+                let (plan, tracks) = departure(&db, key, q["index"].num() as usize, dir, booking.as_ref(), None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let mut traffic = Traffic::new(&c, q["start"].num());
+                let tick = |t: &[f64]| {
+                    traffic.update(&c, t[0], t[1]);
+                    met.set(met.get() + traffic.other.cars.len());
+                    overtaken.set(overtaken.get() + traffic.passing.cars.len());
+                    let light = traffic.light.map(|b| {
+                        let ([x, y, z], [u, v, w]) = (b.position, b.target);
+                        [x, y, z, u, v, w, b.intensity]
+                    });
+                    Value::object([
+                        ("other", shown(&c, &traffic.other)),
+                        ("passing", shown(&c, &traffic.passing)),
+                        ("distance", traffic.distance.into()),
+                        ("light", light.into()),
+                    ])
+                };
+                Value::List(q["ticks"].nums().chunks(2).map(tick).collect())
+            };
+            Value::List(input.list().iter().map(ride).collect())
+        });
+        println!("opposing cars {}, overtaking cars {}", met.get(), overtaken.get());
+        assert!(met.get() > 10000 && overtaken.get() > 500);
+    }
+}
