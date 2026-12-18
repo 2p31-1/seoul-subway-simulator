@@ -19,7 +19,7 @@ path = "src/main.rs"
 ab_glyph = "0.2"
 bytemuck = { version = "1", features = ["derive"] }
 flate2 = "1"
-glam = { version = "0.30", features = ["bytemuck"] }
+glam = { version = "0.30", features = ["bytemuck", "serde"] }
 image = { version = "0.25", default-features = false, features = ["hdr", "jpeg", "png", "webp"] }
 naga = { version = "30", features = ["glsl-in", "wgsl-out", "termcolor"] }
 png = "0.18"

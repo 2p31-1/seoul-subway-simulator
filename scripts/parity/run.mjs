@@ -53,8 +53,10 @@ try{
     try{
       const key=cache+'/'+pose.id+'-'+createHash('sha256').update(JSON.stringify(look)).update(page).update(capture).digest('hex').slice(0,12)
       if(o.fresh||!await exists(key+'.json')){
-        const state=await captureWeb(browser,pose,key+'.part.jpg',web)
-        await rename(key+'.part.jpg',key+'.jpg')
+        // Concurrent runs share this cache.
+        const part=key+'.'+process.pid+'.jpg'
+        const state=await captureWeb(browser,pose,part,web)
+        await rename(part,key+'.jpg')
         await writeFile(key+'.json',JSON.stringify(state))
       }
       await copyFile(key+'.jpg',dir+'/web.jpg')
