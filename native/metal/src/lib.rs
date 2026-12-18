@@ -4,9 +4,7 @@
 mod announcement;
 mod ato;
 mod audio;
-// The scene renderer and the page thread take these over step by step.
-#[allow(dead_code)]
-mod canvas;
+pub(crate) use seoul_canvas as canvas;
 mod capture;
 pub mod cli;
 mod coach;
