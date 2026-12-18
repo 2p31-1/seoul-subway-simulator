@@ -567,6 +567,7 @@ pub fn track(v: &Value) -> Track {
     let triples = |k: &str| v[k].list().iter().map(|p| [p[0].num(), p[1].num(), p[2].num()]).collect();
     let pair = |p: &Value| [p[0].num(), p[1].num()];
     Track {
+        seongsu: None,
         sections: v["sections"].some().map(|l| {
             l.list().iter().map(|s| RunningSection { metres: s["metres"].num(), single: s["single"].some().map(pair) }).collect()
         }),
