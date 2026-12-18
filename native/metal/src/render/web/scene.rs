@@ -5,6 +5,7 @@ use super::{
     film::{Film, HDR},
     glsl::Dimension,
     gpu::{DEPTH, Gpu, Input, Object, State, Values, write},
+    profile::{Profiler, Stamp},
     program::{LIBRARY, Lights, Params, Source},
     scn::{self, Background, Bundle, Frustum, Light, Pass},
     texture::{self, Mipper},
@@ -386,7 +387,7 @@ impl Renderer {
     pub fn device(adapter: &g::Adapter) -> g::DeviceDescriptor<'static> {
         g::DeviceDescriptor {
             label: Some("web scene"),
-            required_features: adapter.features() & (g::Features::FLOAT32_FILTERABLE | g::Features::SHADER_BARYCENTRICS),
+            required_features: adapter.features() & (g::Features::FLOAT32_FILTERABLE | g::Features::SHADER_BARYCENTRICS | g::Features::TIMESTAMP_QUERY),
             required_limits: adapter.limits(),
             ..Default::default()
         }
@@ -638,6 +639,22 @@ impl Renderer {
             record.matrix.floats(blob)?,
             record.color.as_ref().map(|a| a.floats(blob)).transpose()?,
         );
+        let morph = record
+            .morph
+            .as_ref()
+            .map(|m| {
+                let data = m.weights.floats(blob)?;
+                let rows = data.len() as u32 / m.size.max(1);
+                let table = texture::table(
+                    &self.gpu.device,
+                    &self.gpu.queue,
+                    [m.size, rows, 1],
+                    g::TextureFormat::R32Float,
+                    &data,
+                );
+                Ok::<_, String>(table.create_view(&Default::default()))
+            })
+            .transpose()?;
         let capacity = record.capacity.max(record.matrix.count as u32).max(1);
         if let (Some(ranges), Some(old)) = (&record.ranges, self.instances.get_mut(&record.id))
             && old.capacity >= capacity
@@ -660,26 +677,15 @@ impl Renderer {
             if let (Some(buffer), Some(data)) = (&old.color, &colour) {
                 update(buffer, &ranges.color, data)?;
             }
+            // 모프 가중치는 구간 없이 늘 전체가 온다. 걷는 승객의 자세가 여기에 담긴다.
+            if morph.is_some() {
+                old.morph = morph;
+                self.binds.retain(|k, _| k.1 != 2);
+            }
             old.count = record.count;
             old.sphere = record.sphere;
             return Ok(());
         }
-        let morph = record
-            .morph
-            .as_ref()
-            .map(|m| {
-                let data = m.weights.floats(blob)?;
-                let rows = data.len() as u32 / m.size.max(1);
-                let table = texture::table(
-                    &self.gpu.device,
-                    &self.gpu.queue,
-                    [m.size, rows, 1],
-                    g::TextureFormat::R32Float,
-                    &data,
-                );
-                Ok::<_, String>(table.create_view(&Default::default()))
-            })
-            .transpose()?;
         let room = |data: &[f32], size: u32| {
             let buffer = self.gpu.device.create_buffer(&g::BufferDescriptor {
                 label: Some("web instances"),
@@ -1634,9 +1640,20 @@ impl Renderer {
         pass.draw(0..36, 0..1);
     }
 
+    /// 마지막 묶음이 바라는 화면 크기(웹 캔버스의 화소 수).
+    pub fn size(&self) -> [u32; 2] {
+        self.frame.size
+    }
+
     /// 마지막 묶음의 패스를 모두 그린다. 결과는 [`Self::output`]에 남는다.
     pub fn render(&mut self, size: [u32; 2]) -> Stats {
-        if self.film.as_ref().is_none_or(|f| f.size != size) {
+        // 웹은 그래픽 '낮음'에서 다중 표본을 쓰지 않는다.
+        self.samples = if self.frame.high { 4 } else { 1 };
+        if self
+            .film
+            .as_ref()
+            .is_none_or(|f| f.size != size || f.samples != self.samples)
+        {
             self.film = Some(Film::new(&self.gpu.device, size, self.samples));
         }
         self.frame.size = size;
@@ -1699,6 +1716,7 @@ impl Renderer {
             for item in items {
                 self.bind(item, &maps);
             }
+            let stamp = self.gpu.stamp("그림자");
             let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
                 label: Some("web shadow"),
                 depth_stencil_attachment: Some(g::RenderPassDepthStencilAttachment {
@@ -1709,6 +1727,7 @@ impl Renderer {
                     }),
                     stencil_ops: None,
                 }),
+                timestamp_writes: stamp.as_ref().map(Stamp::writes),
                 ..Default::default()
             });
             self.encode(&mut pass, items);
@@ -1735,6 +1754,9 @@ impl Renderer {
         }
         self.passes = passes;
         self.drawn = true;
+        if let Some(p) = &self.gpu.profiler {
+            p.resolve(&mut encoder);
+        }
         self.gpu.queue.submit([encoder.finish()]);
         stats.skipped = self.failures.clone();
         stats
@@ -1779,7 +1801,11 @@ impl Renderer {
         let film = self.film.take().unwrap();
         let mut scratch = None;
         let (colour, depth, resolve) = match &place {
-            None => (film.colour.clone(), film.depth.clone(), Some(film.scene.clone())),
+            None => (
+                film.colour.clone(),
+                film.depth.clone(),
+                (film.samples > 1).then(|| film.scene.clone()),
+            ),
             Some(([x, y, w, h], whole, texture, layer, ..)) => {
                 let (w, h) = (&(w + x % 2), &(h + y % 2));
                 let make = |format, usage| {
@@ -1816,6 +1842,7 @@ impl Renderer {
             }
         };
         {
+            let stamp = self.gpu.stamp(&p.name);
             let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
                 label: Some("web scene"),
                 color_attachments: &[Some(g::RenderPassColorAttachment {
@@ -1844,6 +1871,7 @@ impl Renderer {
                     }),
                     stencil_ops: None,
                 }),
+                timestamp_writes: stamp.as_ref().map(Stamp::writes),
                 ..Default::default()
             });
             // 2×2 화소 묶음의 홀짝을 타깃과 맞춰야 dFdx가 웹과 같다.
@@ -2024,6 +2052,10 @@ impl Renderer {
             .filter(|t| t.format == HDR && !t.cube)
             .map(|t| self.read(&t.texture, 8))
             .collect()
+    }
+
+    pub fn profile(&mut self, on: bool) {
+        self.gpu.profiler = on.then(|| Profiler::new(&self.gpu.device, &self.gpu.queue)).flatten();
     }
 
     pub fn wait(&self) {
