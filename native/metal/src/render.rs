@@ -97,7 +97,7 @@ fn camera(d: &Drive, r: &Route, aspect: f32, capture_distance: Option<f32>) -> C
     let (eye, direction, up) = d.camera(r);
     let fov = d.fov.to_radians();
     let view = Mat4::look_to_rh(Vec3::ZERO, direction, up);
-    let clip = Mat4::perspective_infinite_reverse_rh(fov, aspect, 0.035) * view;
+    let clip = Mat4::perspective_infinite_reverse_rh(fov, aspect, d.near()) * view;
     let right = direction.cross(up).normalize();
     let height = (fov * 0.5).tan();
     let lead = r.sample(d.lead(r));
@@ -1422,7 +1422,7 @@ impl Renderer {
         self.queue.write_buffer(
             &self.projection,
             0,
-            bytemuck::bytes_of(&[focal, optical_weight, 0., 0.]),
+            bytemuck::bytes_of(&[focal, optical_weight, d.near(), 0.]),
         );
         let mut transforms = vec![Mat4::IDENTITY];
         for car in 0..route.cars {

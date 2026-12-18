@@ -644,6 +644,25 @@ struct Land<'a> {
     konkuk: Option<Frame>,
 }
 impl Land<'_> {
+    fn new(route: &Route, samples: Vec<Frame>, start: f32, end: f32) -> Self {
+        let mut land = Land {
+            atlas: MAP.get_or_init(Atlas::load),
+            samples,
+            campus: None,
+            konkuk: route
+                .stops
+                .iter()
+                .find(|s| route.code == "K2" && s.code == "212")
+                .map(|s| route.sample(s.d)),
+        };
+        let campus = |s: &crate::Stop| {
+            s.code == "209" && s.d >= start - 250. && s.d <= end + 250. && route.code == "K2"
+        };
+        if land.samples.iter().any(|f| !f.tunnel) && route.stops.iter().any(campus) {
+            land.campus = Some(hanyang::Hill::new(|x, z| land.coarse_ground(x, z)));
+        }
+        land
+    }
     // Both K2 services share the junction; the Bundang tunnel below it
     // must not inherit surface works from the elevated railway.
     fn seongsu(&self) -> bool {
@@ -4100,6 +4119,14 @@ fn surveyed_screen(route: &Route, d: f32) -> bool {
     route.noise.iter().any(|r| r.first < d + 5. && r.last > d)
 }
 
+/// Surface height below an aerial camera near the distance d on the route.
+pub fn ground_at(route: &Route, d: f32, x: f32, z: f32) -> f32 {
+    let samples = (-40..=40)
+        .map(|i| route.sample(d + i as f32 * 20.))
+        .collect();
+    Land::new(route, samples, d - 800., d + 800.).ground(x, z)
+}
+
 pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3>) -> Vec<usize> {
     let mut moving = Vec::new();
     if !start.is_finite() || !end.is_finite() || end <= start {
@@ -4155,25 +4182,7 @@ pub fn build(m: &mut Mesh, route: &Route, start: f32, end: f32, eye: Option<Vec3
         guro.clearance(&mut samples, start, end);
     }
     let surface = samples.iter().any(|f| !f.tunnel);
-    let mut land = Land {
-        atlas: MAP.get_or_init(Atlas::load),
-        samples,
-        campus: None,
-        konkuk: route
-            .stops
-            .iter()
-            .find(|s| route.code == "K2" && s.code == "212")
-            .map(|s| route.sample(s.d)),
-    };
-    if surface
-        && route.code == "K2"
-        && route
-            .stops
-            .iter()
-            .any(|s| s.code == "209" && s.d >= start - 250. && s.d <= end + 250.)
-    {
-        land.campus = Some(hanyang::Hill::new(|x, z| land.coarse_ground(x, z)));
-    }
+    let land = Land::new(route, samples, start, end);
     if surface || eye.is_some() {
         landscape(
             m,

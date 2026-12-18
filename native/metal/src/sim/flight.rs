@@ -21,10 +21,10 @@ impl Drive {
     // Route distance still chooses the track, stations and portal. Only
     // detached eyes can leave that corridor and need a separate city window.
     pub(crate) fn detached_eye(&self) -> Option<Vec3> {
-        self.flight
-            .as_ref()
-            .map(|f| f.eye)
-            .or_else(|| self.capture_pose.map(|(eye, _)| eye))
+        self.lens
+            .filter(|lens| lens.detached)
+            .map(|lens| lens.eye)
+            .or_else(|| self.flight.as_ref().map(|f| f.eye))
     }
 
     pub fn camera_index(&self) -> usize {
