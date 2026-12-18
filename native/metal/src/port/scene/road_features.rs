@@ -1,9 +1,5 @@
 //! `src/scene/road-features.ts`.
-<<<<<<< HEAD
 use super::geometry::{Batch, UNITS};
-=======
-use super::geometry::Batch;
->>>>>>> metal/p-city-road
 use super::road_grade::Road;
 use super::street_finish::{MARKING, PAINTED};
 use crate::geom::*;
@@ -94,10 +90,6 @@ fn bands(width: f64, length: f64, height: f64, flat: f64, colour: i64) -> Geomet
     Geometry { vertices, ..Geometry::default() }
 }
 
-<<<<<<< HEAD
-=======
-static BAR: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
->>>>>>> metal/p-city-road
 pub fn road_features(batch: &Batch, road: &Road, a: f64, b: f64) -> Option<Control> {
     if road.bridge || road.freeway {
         return None;
@@ -140,11 +132,7 @@ pub fn road_features(batch: &Batch, road: &Road, a: f64, b: f64) -> Option<Contr
         if kind == Kind::RumbleStrip {
             for j in -3..=3 {
                 let mut m = place(j as f64 * 0.31, 0., 0.026);
-<<<<<<< HEAD
                 batch.add(&UNITS.unit_box, Mat::BASE, m.scale(v3(w - 0.46, 0.041, 0.114)), 0xe5e3d7);
-=======
-                batch.add(&BAR, Mat::BASE, m.scale(v3(w - 0.46, 0.041, 0.114)), 0xe5e3d7);
->>>>>>> metal/p-city-road
             }
             continue;
         }
