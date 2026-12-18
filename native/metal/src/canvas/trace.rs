@@ -424,6 +424,89 @@ impl Trace {
     }
 }
 
+/// A picture as it was when its pen was dropped.
+pub struct Drawn {
+    pub width: f64,
+    pub height: f64,
+    pub calls: Vec<Value>,
+}
+thread_local!(static BOOK: std::cell::RefCell<Option<Vec<Drawn>>> = const { std::cell::RefCell::new(None) });
+/// `tracing`, with every picture drawn by this thread.
+pub fn collect<T>(run: impl FnOnce() -> T) -> (T, Vec<Drawn>) {
+    BOOK.set(Some(Vec::new()));
+    let out = tracing(run);
+    (out, BOOK.take().unwrap_or_default())
+}
+pub(crate) fn dropped(width: f64, height: f64, trace: &mut Trace) {
+    if trace.calls.is_empty() {
+        return;
+    }
+    // A pen kept by a thread local may go after the book.
+    let _ = BOOK.try_with(|b| {
+        if let Some(book) = &mut *b.borrow_mut() {
+            book.push(Drawn { width, height, calls: std::mem::take(&mut trace.calls) });
+        }
+    });
+}
+/// Pairs the pictures of the web (a list of `canvas-record.mjs`) with ours,
+/// whatever their order. Equal pictures count once. Returns how many pairs
+/// there are and a line for every picture without a partner.
+pub fn pair(web: &Value, ours: Vec<Drawn>) -> (usize, Vec<String>) {
+    struct One {
+        size: (f64, f64),
+        calls: Vec<Value>,
+        /// Drawn into another one.
+        source: bool,
+        met: bool,
+    }
+    fn add(to: &mut Vec<One>, one: One) {
+        match to.iter_mut().find(|o| o.size == one.size && o.calls.len() == one.calls.len() && o.calls.iter().zip(&one.calls).all(|(a, b)| same(a, b))) {
+            Some(known) => known.source &= one.source,
+            None => to.push(one),
+        }
+    }
+    let (mut theirs, mut mine) = (Vec::new(), Vec::new());
+    for d in web.as_array().unwrap() {
+        let size = (number(&d["width"]), number(&d["height"]));
+        let pen = Pen::new(size.0, size.1).traced();
+        replay(&pen, &d["ops"], &Nested(&d["canvases"]));
+        let calls = visible(&pen.calls(), size.0, size.1);
+        if !calls.is_empty() {
+            add(&mut theirs, One { size, calls, source: d["source"] == true, met: false });
+        }
+    }
+    for d in ours {
+        let calls = visible(&d.calls, d.width, d.height);
+        add(&mut mine, One { size: (d.width, d.height), calls, source: false, met: false });
+    }
+    let alike = |a: &One, b: &One| a.calls.iter().zip(&b.calls).take_while(|(a, b)| same(a, b)).count();
+    let mut pairs = 0;
+    for a in &mut mine {
+        if let Some(b) = theirs.iter_mut().find(|b| !b.met && a.size == b.size && a.calls.len() == b.calls.len() && alike(a, b) == a.calls.len()) {
+            (a.met, b.met, pairs) = (true, true, pairs + 1);
+        }
+    }
+    let show = |v: Option<&Value>| -> String { v.map_or("nothing".into(), |v| v.to_string().chars().take(900).collect()) };
+    let words = |o: &One| {
+        let list: Vec<&str> = o.calls.iter().filter_map(|c| c["text"][0].as_str()).take(6).collect();
+        format!("{}x{} {list:?}", o.size.0, o.size.1)
+    };
+    let mut lines = Vec::new();
+    for a in mine.iter().filter(|a| !a.met) {
+        let near = theirs.iter().filter(|b| !b.met && a.size == b.size).max_by_key(|b| alike(a, b));
+        lines.push(match near {
+            None => format!("only in the port: {}", words(a)),
+            Some(b) => {
+                let i = alike(a, b);
+                let (n, m) = (a.calls.len(), b.calls.len());
+                format!("{}: call {i} of {n} and {m}\n native {}\n web    {}", words(a), show(a.calls.get(i)), show(b.calls.get(i)))
+            }
+        });
+    }
+    lines.extend(theirs.iter().filter(|b| !b.met && !b.source).map(|b| format!("only on the web: {}", words(b))));
+    (pairs, lines)
+}
+
 /// Drawings of `scripts/port/canvas/<module>.mjs`, run by Node on the web
 /// code of this repository.
 pub struct Web {
@@ -480,8 +563,8 @@ impl Web {
 }
 struct Nested<'a>(&'a Value);
 impl Pictures for Nested<'_> {
-    fn image(&self, id: u64) -> Image {
-        panic!("image {id}")
+    fn image(&self, _: u64) -> Image {
+        panic!("a picture file drawn into a canvas")
     }
     fn canvas(&self, id: u64) -> Image {
         let d = &self.0[id as usize];
