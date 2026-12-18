@@ -59,7 +59,7 @@ fn layout(car: f64, count: f64, banks: f64, spec: Option<Stock>, priority: bool)
     if let Some(old) = LAYOUTS.with_borrow(|m| m.get(&key).cloned()) {
         return old;
     }
-    let mut rng = random(341. + car * 169. + if priority { 5719. } else { 0. });
+    let rng = random(341. + car * 169. + if priority { 5719. } else { 0. });
     let places = count as usize;
     let total = banks as usize * places;
     let mut people = Vec::with_capacity(total);
@@ -76,9 +76,9 @@ fn layout(car: f64, count: f64, banks: f64, spec: Option<Stock>, priority: bool)
         let mut usable: Option<(usize, usize)> = None;
         for k in 0..places {
             let index = start + k;
-            let style = (8. * rng()).floor();
-            people.push(Person { style, height: 0.977 + rng() * 0.055 });
-            tie.push(rng());
+            let style = (8. * rng.next()).floor();
+            people.push(Person { style, height: 0.977 + rng.next() * 0.055 });
+            tie.push(rng.next());
             let wanted = if priority { SeatKind::Priority } else { SeatKind::Regular };
             if spec.is_some_and(|s| seat_kind_of(s.code, s.number, side, mid, k as f64, false) != wanted) {
                 continue;
