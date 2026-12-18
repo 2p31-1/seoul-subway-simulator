@@ -8,6 +8,9 @@ mod capture;
 pub mod cli;
 mod coach;
 mod fonts;
+// Scene code runs in JavaScriptCore with JIT, which iOS apps cannot enable.
+#[cfg(target_os = "macos")]
+mod host;
 mod hud;
 pub mod ios;
 mod lens;

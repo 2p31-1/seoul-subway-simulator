@@ -18,7 +18,11 @@ mod leaves;
 mod seated;
 pub mod settings;
 pub mod surface;
+#[allow(dead_code)]
+mod skins;
 mod traffic;
+#[allow(dead_code)]
+pub mod web;
 #[allow(unused_imports)]
 pub use settings::{GraphicsSettings, OptionKind, RENDER_OPTIONS, RenderOption};
 #[allow(unused_imports)]
@@ -309,6 +313,7 @@ struct Scene {
     lanes: Vec<scenery::road_traffic::Lane>,
     cab: Shape,
     nose: Shape,
+    tail: Shape,
     trailer: Shape,
     motor: Shape,
     plates: Vec<Option<Shape>>,
@@ -402,9 +407,11 @@ impl Scene {
         let geometry = landscape(r, centre, focus);
         let mut cab = Mesh::default();
         let mut nose = Mesh::default();
+        let mut tail = Mesh::default();
         let mut trailer = Mesh::default();
         coach::build(&mut cab, &r.code, r.color, true, r);
         coach::build(&mut nose, &r.code, r.color, false, r);
+        coach::rear(&mut tail, &r.code, r.color, r);
         coach::trailer(&mut trailer, &r.code, r.color, false);
         let mut motor = Mesh::default();
         coach::trailer(&mut motor, &r.code, r.color, true);
@@ -441,6 +448,7 @@ impl Scene {
             doors: scenery::DoorMotion::default(),
             cab: Shape::upload(device, cab),
             nose: Shape::upload(device, nose),
+            tail: Shape::upload(device, tail),
             trailer: Shape::upload(device, trailer),
             motor: Shape::upload(device, motor),
             plates,
@@ -451,8 +459,10 @@ impl Scene {
         }
     }
     fn body(&self, route: &Route, car: usize) -> &Shape {
-        if car == 0 || car + 1 == route.cars {
+        if car == 0 {
             &self.nose
+        } else if car + 1 == route.cars {
+            &self.tail
         } else if coach::motor(&route.code, route.cars, car) {
             &self.motor
         } else {

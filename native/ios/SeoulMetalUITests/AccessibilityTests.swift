@@ -317,15 +317,27 @@ final class AccessibilityTests: SeoulUITestCase {
         return out
     }
 
+    /// VoiceOver speaks through the Mac's speakers in the simulator, and the
+    /// app cannot silence it. Run with TEST_RUNNER_SEOUL_AUDIO=1 to opt in.
+    private func requireAudio() throws {
+        #if targetEnvironment(simulator)
+        guard ProcessInfo.processInfo.environment["SEOUL_AUDIO"] == "1" else {
+            throw XCTSkip("VoiceOver가 Mac 스피커로 낭독하므로 TEST_RUNNER_SEOUL_AUDIO=1일 때만 실행")
+        }
+        #endif
+    }
+
     /// iOS 27 adds VoiceOver automation to XCUIAutomation.
     func testVoiceOverReachesEmergencyAndAnnouncesState() throws {
         guard #available(iOS 27.0, *) else { throw XCTSkip("XCUIVoiceOverService는 iOS 27 이상") }
+        try requireAudio()
         launch()
         checkVoiceOverPath(try voiceOverPathToEmergency(), "운전")
     }
 
     func testVoiceOverReachesEmergencyInFlight() throws {
         guard #available(iOS 27.0, *) else { throw XCTSkip("XCUIVoiceOverService는 iOS 27 이상") }
+        try requireAudio()
         launch(view: .flight)
         checkVoiceOverPath(try voiceOverPathToEmergency(), "비행")
     }

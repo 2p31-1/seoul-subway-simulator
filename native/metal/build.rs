@@ -95,7 +95,23 @@ fn materials(out: &Path) {
     fs::write(out.join("surfaces.rgba"), bytes).unwrap();
 }
 
+/// The web scene code as one script for JavaScriptCore.
+fn scene_host(out: &Path) {
+    // Directories are watched recursively.
+    for path in ["js/host", "../../src"] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    let status = Command::new("node")
+        .arg("js/host/build.mjs")
+        .arg(out.join("scene-host.js"))
+        .arg("--minify")
+        .status()
+        .expect("Node.js is required to bundle the scene");
+    assert!(status.success(), "could not bundle the scene code");
+}
+
 fn main() {
+    scene_host(Path::new(&env::var_os("OUT_DIR").unwrap()));
     materials(Path::new(&env::var_os("OUT_DIR").unwrap()));
     for path in [
         "scripts/routes.mjs",
@@ -106,6 +122,9 @@ fn main() {
         "scripts/environment.mjs",
         "scripts/guro.mjs",
         "scripts/cameras.mjs",
+        "scripts/web-shaders.mjs",
+        "../../src/scene/post.ts",
+        "../../package-lock.json",
         "../../src/scene/buffer-stop.ts",
         "../../src/train/crew-window.ts",
         "../../src/train/fleet.ts",
@@ -146,6 +165,7 @@ fn main() {
         "scripts/environment.mjs",
         "scripts/guro.mjs",
         "scripts/cameras.mjs",
+        "scripts/web-shaders.mjs",
     ] {
         let result = Command::new("node")
             .arg(script)
