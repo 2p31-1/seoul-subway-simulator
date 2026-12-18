@@ -91,9 +91,12 @@ pub enum Aspect {
     G,
 }
 pub fn aspect_for(h: &Signal, sim: &SignalState, adjacent: bool) -> Aspect {
+    aspect_on(h, sim, adjacent, gyeongin_road(sim.course, h.d, adjacent))
+}
+/// `aspect_for` with the road beside the signal, which never changes.
+pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Road>) -> Aspect {
     let c = sim.course;
     let half = c.half_train;
-    let road = gyeongin_road(c, h.d, adjacent);
     let (front, rear) = (sim.position + half, sim.position - half);
     let mut near = false;
     if !adjacent && !h.reverse {

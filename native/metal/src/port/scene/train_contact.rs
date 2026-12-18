@@ -1,6 +1,6 @@
 //! Port of `src/scene/train-contact.ts`.
 use crate::js;
-use crate::three::{Matrix3, Matrix4, Vector3, v3};
+use crate::geom::{Matrix3, Matrix4, Vector3, v3};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Contact {

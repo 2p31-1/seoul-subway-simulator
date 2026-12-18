@@ -28,11 +28,11 @@ impl Signal {
         }
     }
 }
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Section {
     pub start: f64,
     pub end: f64,
-    pub location: String,
+    pub location: &'static str,
     pub power: Option<Power>,
     pub signal: Option<Signal>,
 }
@@ -47,28 +47,54 @@ pub fn changeover_sections(course: &Course) -> Vec<Section> {
         return sections;
     }
     let forward = course.dir == 1.;
-    let gap = |a: &str, b: &str, power: Power| {
+    // Both names are kept, so a section needs no text of its own.
+    let gap = |a: &str, b: &str, names: [&'static str; 2], power: Power| {
         let (from, to) = if forward { (a, b) } else { (b, a) };
         let first = course.stations.iter().find(|st| st.stop.name == from)?;
         let second = course.stations.get(first.index + 1).filter(|st| st.stop.name == to)?;
         let centre = (first.d + second.d) / 2.;
-        Some(Section { start: centre - 33., end: centre + 33., location: format!("{from}–{to}"), power: Some(power), signal: None })
+        Some(Section { start: centre - 33., end: centre + 33., location: names[!forward as usize], power: Some(power), signal: None })
     };
     let towards = |there: Power, back: Power| if forward { there } else { back };
     if fourth {
-        sections.extend(gap("남태령", "선바위", towards(Power::Ac, Power::Dc)));
+        sections.extend(gap("남태령", "선바위", ["남태령–선바위", "선바위–남태령"], towards(Power::Ac, Power::Dc)));
         if let Some(station) = course.stations.iter().find(|st| st.stop.name == "금정") {
             let signal = Some(if forward { Signal::Ats } else { Signal::Atc });
-            sections.push(Section { start: station.d, end: station.d, location: "금정".into(), power: None, signal });
+            sections.push(Section { start: station.d, end: station.d, location: "금정", power: None, signal });
         }
     } else {
-        sections.extend(gap("회기", "청량리", towards(Power::Dc, Power::Ac)));
-        sections.extend(gap("서울역", "남영", towards(Power::Ac, Power::Dc)));
+        sections.extend(gap("회기", "청량리", ["회기–청량리", "청량리–회기"], towards(Power::Dc, Power::Ac)));
+        sections.extend(gap("서울역", "남영", ["서울역–남영", "남영–서울역"], towards(Power::Ac, Power::Dc)));
     }
     sections.sort_by(|a, b| a.start.total_cmp(&b.start));
     sections
 }
 
+/// What the cab display says. Printing it gives the text.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Notice {
+    #[default]
+    None,
+    /// In the neutral section, with the equipment to switch to if any.
+    Neutral(Option<&'static str>),
+    /// Ahead of a section: whether it is electric, the target and the action.
+    Ahead { power: bool, target: &'static str, action: &'static str },
+    /// Past the section without having switched.
+    Overdue(&'static str),
+}
+impl std::fmt::Display for Notice {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Notice::None => Ok(()),
+            Notice::Neutral(Some(target)) => write!(f, "절연구간 · {target} 전환"),
+            Notice::Neutral(None) => f.write_str("절연구간 · 타행"),
+            Notice::Ahead { power, target, action } => {
+                write!(f, "{} · {target} {action}", if *power { "절연구간 예고" } else { "신호 전환 예고" })
+            }
+            Notice::Overdue(target) => write!(f, "{target} 전환 필요"),
+        }
+    }
+}
 #[derive(Clone, Debug)]
 pub struct ChangeoverState {
     pub power: Power,
@@ -77,8 +103,8 @@ pub struct ChangeoverState {
     pub neutral: bool,
     pub traction_blocked: bool,
     pub distance: f64,
-    pub location: String,
-    pub notice: String,
+    pub location: &'static str,
+    pub notice: Notice,
     sections: Vec<Section>,
     next: usize,
     active: Option<usize>,
@@ -94,8 +120,8 @@ impl ChangeoverState {
             neutral: false,
             traction_blocked: false,
             distance: f64::INFINITY,
-            location: String::new(),
-            notice: String::new(),
+            location: "",
+            notice: Notice::None,
             sections: changeover_sections(course).into_iter().filter(|s| s.start < last).collect(),
             next: 0,
             active: None,
@@ -127,7 +153,7 @@ impl ChangeoverState {
 
     pub fn update(&mut self, position: f64, automatic: bool) {
         self.automatic = automatic;
-        let Some(section) = self.sections.get(self.next).cloned() else { return };
+        let Some(section) = self.sections.get(self.next).copied() else { return };
         if position < section.start - CHANGEOVER_WARNING {
             return;
         }
@@ -143,25 +169,24 @@ impl ChangeoverState {
         let target = section.power.map(Power::name).or(section.signal.map(Signal::name)).unwrap_or_default();
         self.traction_blocked = self.neutral || position >= section.end && pending;
         if self.neutral {
-            self.notice = if pending { format!("절연구간 · {target} 전환") } else { "절연구간 · 타행".into() };
+            self.notice = Notice::Neutral(pending.then_some(target));
         } else if position < section.start {
-            let label = if section.power.is_some() { "절연구간 예고" } else { "신호 전환 예고" };
             let action = if automatic {
-                " 자동"
+                "자동"
             } else if pending {
-                " 전환"
+                "전환"
             } else {
-                " 예약"
+                "예약"
             };
-            self.notice = format!("{label} · {target}{action}");
+            self.notice = Notice::Ahead { power: section.power.is_some(), target, action };
         } else if pending {
-            self.notice = format!("{target} 전환 필요");
+            self.notice = Notice::Overdue(target);
         } else {
             self.next += 1;
             self.active = None;
             self.distance = f64::INFINITY;
-            self.location.clear();
-            self.notice.clear();
+            self.location = "";
+            self.notice = Notice::None;
         }
     }
 }

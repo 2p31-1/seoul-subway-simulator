@@ -1,6 +1,6 @@
 //! Port of `src/scene/derailment.ts`.
 use crate::js;
-use crate::three::{Quaternion, Vector3, v3};
+use crate::geom::{Quaternion, Vector3, v3};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cause {

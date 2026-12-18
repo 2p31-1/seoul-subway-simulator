@@ -5,6 +5,7 @@
 //! ATS equipment on Lines 1 and 2, including the secondary system on 2.
 //! These are visual placements on our alignment, not signalling survey data.
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use super::catenary::{ORIGIN, SPAN as MAST_SPAN};
 use super::gwangmyeong::gwangmyeong_layout;
@@ -361,6 +362,10 @@ pub struct WaysidePlan {
 impl WaysidePlan {
     pub fn new(c: &Course) -> Self {
         Self { sites: build(c) }
+    }
+    /// The plan kept with its course.
+    pub fn of(c: &Course) -> Arc<Self> {
+        c.memo.get(|| Self::new(c))
     }
     /// The sites from `a` up to, but not including, `z`.
     pub fn sites_in(&self, a: f64, z: f64) -> &[WaysideSite] {
