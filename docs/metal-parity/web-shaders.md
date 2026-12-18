@@ -18,6 +18,18 @@ Metal판은 웹의 GLSL을 WGSL로 자동 번역해 쓴다. three.js의 기본 �
 
 `dFdx`나 `texture`를 조건 분기 안에서 쓰는 웹 셰이더가 있어 미분 균일성 검사는 끈다. 분기 경계의 값은 WebGL에서도 정해져 있지 않다.
 
+### 삼각형 사이의 미분
+
+Apple GPU는 색인으로 이어진 작은 삼각형들의 2×2 화소 묶음을 합쳐 음영한다. 합쳐진 묶음에서는 `dFdx`·`dFdy`가 삼각형 안의 기울기가 아니라 이웃 삼각형 화소와의 차이가 된다. three.js는 법선의 미분으로 거칠기를 높이므로, 합치지 않는 웹 화면과 비교하면 레일 머리 같은 모서리의 반사가 점선처럼 달라진다.
+
+조각 셰이더가 `discard`, 깊이 출력, 샘플 마스크 출력, 무게중심 좌표 가운데 하나를 쓰면 합치지 않는다. Chrome의 ANGLE은 샘플 마스크를 출력한다. 삼각형 번호(`primitive_index`)는 효과가 없다. 번역기는 미분을 쓰는 셰이더에 결과를 바꾸지 않는 무게중심 좌표 읽기를 넣는다. `SHADER_BARYCENTRICS`가 없는 기기에서는 넣지 않는다.
+
+### 깊이의 반올림
+
+서울 장면의 좌표는 원점에서 수십 km까지 간다. 단정밀도 행렬 곱에서 큰 항이 상쇄되면 깊이 오차가 그림자 편향만큼 커지므로, 웹과 같은 무늬를 얻으려면 계산 순서도 같아야 한다. ANGLE은 깊이를 0~1로 옮기는 식을 실행 중의 값으로 감싼다. 같은 식을 상수로 쓰면 컴파일러가 앞의 행렬 곱과 묶어 다시 정리한다. 그래서 번역기는 늘 0인 유니폼 `web_depth`로 식을 가린다.
+
+나머지 곱셈의 순서는 컴파일러가 정하므로 완전히 같아지지는 않는다. 원점에서 먼 곳에서는 수 mm 간격으로 겹친 면과 자기 그림자의 경계가 웹과 다를 수 있다.
+
 ## 확인
 
 ```sh
@@ -30,7 +42,7 @@ WEB_SHADERS=/tmp/web-programs cargo test --release --locked --target-dir target 
 
 2026년 12월 19일, 커밋 46893019의 웹 화면 기준으로 포즈 13개에서 프로그램 174쌍을 모아 전부 통과했다. 포즈는 `cab-k3-oksu`, `cab-k2-gangnam`, `front-dongho-rain`, `front-cheongdam-night`, `front-hanyang`, `ext-ke-cheongna`, `drone-yongsan`, `drone-gaehwa`, `drone-jeongok`, `drone-seongsu-snow`, `saloon-k3`, `drone-hangang-dusk`, `world-konkuk-platform`이다.
 
-이 시험은 번역과 검증까지만 확인한다. 화소가 같은지는 같은 포즈의 화면을 비교해야 한다.
+이 시험은 번역과 검증까지만 확인한다. 화소가 같은지는 [재질 대조 시험](materials.md)과 같은 포즈의 화면 비교로 확인한다.
 
 ## 재질별 재정의
 

@@ -7,7 +7,7 @@ import {relative,resolve} from 'node:path'
 import {parseArgs} from 'node:util'
 import {loadPoses,selectPoses} from './poses.mjs'
 import {captureWeb,openBrowser} from './web.mjs'
-import {absent,binary,cameraDelta,captureMetal} from './metal.mjs'
+import {absent,binary,cameraDelta,captureMetal,captureScene} from './metal.mjs'
 import {compare,openComparer} from './compare.mjs'
 import {writeGallery} from './gallery.mjs'
 
@@ -15,15 +15,19 @@ const help=`node scripts/parity/run.mjs [옵션] [포즈 id | 접두사* | @태�
   --run <id>       결과 폴더 이름 (기본: 날짜와 시각)
   --poses <파일>   포즈 목록 (기본: scripts/parity/poses.json)
   --camera <방식>  lens 웹에서 읽은 카메라 그대로 (기본) | web 이식한 수식 | native Metal 고유 시점
+  --scene <엔진>   Rust 장면 대신 웹 장면 묶음을 Metal로 그림. chrome 캔버스 화소 포함 | node 화소 없이 빠르게
   --before <run>   이전 결과의 Metal 화면과 나란히 연결하고 지표 변화를 출력
   --fresh          저장된 웹 화면을 쓰지 않고 다시 캡처
   --web-only       웹 화면만 캡처
   --list           포즈 목록만 출력
 환경 변수: PARITY_OUT 결과 폴더, PARITY_WEB 웹 기준 주소, METAL_BIN 실행 파일, CHROME 브라우저`
 const {values:o,positionals}=parseArgs({allowPositionals:true,options:{run:{type:'string'},poses:{type:'string'},camera:{type:'string',default:'lens'},
-  before:{type:'string'},fresh:{type:'boolean'},'web-only':{type:'boolean'},list:{type:'boolean'},help:{type:'boolean',short:'h'}}})
+  before:{type:'string'},scene:{type:'string'},fresh:{type:'boolean'},'web-only':{type:'boolean'},list:{type:'boolean'},help:{type:'boolean',short:'h'}}})
 if(o.help){console.log(help);process.exit()}
 if(!['lens','web','native'].includes(o.camera))throw Error('--camera lens|web|native')
+if(o.scene&&!['chrome','node'].includes(o.scene))throw Error('--scene chrome|node')
+// The scene dump reads the same list in its own process.
+if(o.poses)process.env.PARITY_POSES=resolve(o.poses)
 const poses=selectPoses(await loadPoses(o.poses&&resolve(o.poses)),positionals)
 if(o.list){for(const p of poses)console.log(p.id.padEnd(30),p.tags.join(' '));process.exit()}
 const root=resolve(process.env.PARITY_OUT||'outputs/parity')
@@ -38,7 +42,7 @@ const capture=await readFile(new URL('web.mjs',import.meta.url),'utf8')
 const before=o.before&&JSON.parse(await readFile(root+'/'+o.before+'/results.json','utf8')).results
 await mkdir(cache,{recursive:true});await mkdir(out,{recursive:true})
 const git=(...a)=>{try{return execFileSync('git',a,{encoding:'utf8'}).trim()}catch{return ''}}
-const info={id,web,camera:o.camera,revision:git('rev-parse','--short','HEAD')+(git('status','--porcelain','--','native','src')?'+변경':''),date:new Date().toISOString()}
+const info={id,web,camera:o.camera,scene:o.scene,revision:git('rev-parse','--short','HEAD')+(git('status','--porcelain','--','native','src')?'+변경':''),date:new Date().toISOString()}
 const browser=await openBrowser(),comparer=await openComparer(browser)
 // A partial rerun updates its poses and keeps the others in the gallery.
 const previous=await readFile(out+'/results.json','utf8').then(s=>JSON.parse(s).results,()=>[])
@@ -63,15 +67,15 @@ try{
       row.web=JSON.parse(await readFile(key+'.json','utf8'));row.images=true
       if(row.web.errors.length)console.warn('  웹 오류',row.web.errors.join(' / ').slice(0,200))
       if(!o['web-only']){
-        const nothing=absent(pose)
+        const nothing=o.scene?pose.screen&&'screen:'+pose.screen:absent(pose)
         let png
         if(nothing)row.missing.push(nothing)
         else{
           png=dir+'/metal.png'
-          row.metal=await captureMetal(pose,png,o.camera,row.web.camera)
+          row.metal=o.scene?await captureScene(pose,png,o.scene):await captureMetal(pose,png,o.camera,row.web.camera)
           row.missing.push(...row.metal.unsupported)
-          if(!pose.world)row.model=cameraDelta(row.web.camera,row.metal.model)
-          row.used=cameraDelta(row.web.camera,row.metal.camera)
+          if(!pose.world&&!o.scene)row.model=cameraDelta(row.web.camera,row.metal.model)
+          if(!o.scene)row.used=cameraDelta(row.web.camera,row.metal.camera)
           // Aerial cameras also inherit differences in the terrain.
           if(row.model?.metres>(['drone','free','glide'].includes(pose.view)?3:.1))
             console.warn('  카메라 또는 열차 위치가 '+row.model.metres.toFixed(2)+' m 다릅니다.')

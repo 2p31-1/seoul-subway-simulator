@@ -10,6 +10,14 @@ pub struct AutoRun {
 }
 
 impl AutoRun {
+    /// Marks a run which the web game controls. It never acts here.
+    pub fn external() -> Self {
+        Self {
+            end: 0.,
+            envelope: vec![0.],
+            until_control: 0.,
+        }
+    }
     fn plan(r: &Route, start: f64, end: f64) -> Self {
         let count = (end - start).ceil() as usize;
         let mut envelope = Vec::with_capacity(count + 1);

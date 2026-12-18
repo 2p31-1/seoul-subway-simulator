@@ -353,6 +353,14 @@ impl Surface {
             shadow: false,
         }
     }
+    /// The heavier glyphs macOS draws by default. A page can turn them off
+    /// with `-webkit-font-smoothing`, a canvas outside the page cannot.
+    pub fn smooth_text(&mut self, on: bool) {
+        unsafe {
+            CGContextSetAllowsFontSmoothing(self.ctx.0, on);
+            CGContextSetShouldSmoothFonts(self.ctx.0, on);
+        }
+    }
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }

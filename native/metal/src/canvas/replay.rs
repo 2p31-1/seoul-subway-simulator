@@ -102,6 +102,34 @@ fn segment(name: &str, a: &[Value], out: &mut Stream) -> bool {
     true
 }
 
+/// The commands of a Path2D.
+fn shape(list: &Value) -> Result<Path, String> {
+    let mut out = Path::default();
+    for part in list.as_array().into_iter().flatten() {
+        let Some((Value::String(name), a)) = part.as_array().and_then(|o| o.split_first()) else {
+            return Err(format!("경로 명령 형식 오류: {part}"));
+        };
+        match name.as_str() {
+            "svg" => out.add(&super::svg::path(a[0].as_str().unwrap_or("")), Matrix::ONE),
+            "addPath" => {
+                let m = match a.get(1).and_then(Value::as_array).map(|m| numbers(m)).as_deref() {
+                    Some(&[a, b, c, d, e, f]) => Matrix::new(a, b, c, d, e, f),
+                    _ => Matrix::ONE,
+                };
+                out.add(&shape(&a[0])?, m);
+            }
+            _ => {
+                let mut s = Stream::default();
+                if !segment(name, a, &mut s) {
+                    return Err(format!("지원하지 않는 경로 명령 {name}"));
+                }
+                super::context::draw_to(&mut out, Matrix::ONE, s.ops[0] as u32, &s.ops[1..]);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Pictures a record refers to: other canvases, files and raw pixels.
 pub trait Pictures {
     fn image(&self, id: u64) -> Option<Image>;
@@ -112,8 +140,10 @@ pub trait Pictures {
 
 impl Replay {
     pub fn new(width: usize, height: usize) -> Self {
+        let mut context = Context::new(width, height);
+        context.surface.smooth_text(true);
         Self {
-            context: Context::new(width, height),
+            context,
             gradients: HashMap::new(),
             patterns: HashMap::new(),
             paths: HashMap::new(),
@@ -242,17 +272,7 @@ impl Replay {
                     self.patterns.insert(number(&a[0]) as u64, a[1].clone());
                 }
                 "#path" => {
-                    let mut p = Stream::default();
-                    for part in a[1].as_array().into_iter().flatten() {
-                        if let Some((Value::String(n), args)) = part.as_array().and_then(|o| o.split_first()) {
-                            segment(n, args, &mut p);
-                        }
-                    }
-                    let mut shape = Path::default();
-                    let mut at = 0;
-                    while at < p.ops.len() {
-                        at += 1 + super::context::draw_to(&mut shape, Matrix::ONE, p.ops[at] as u32, &p.ops[at + 1..]);
-                    }
+                    let shape = shape(&a[1])?;
                     self.paths.insert(number(&a[0]) as u32, shape);
                 }
                 "#matrix" => (),
@@ -378,6 +398,8 @@ mod tests {
             ["putImageData", {"pixels": {"width": 2, "height": 2, "data": null}}, 0, 0],
             ["#path", 9, [["moveTo", 30, 10], ["lineTo", 40, 10], ["lineTo", 40, 20], ["lineTo", 30, 20], ["closePath"]]],
             ["=fillStyle", "white"], ["fill", {"path": 9}],
+            ["#path", 10, [["svg", "M0 16H4V20H0Z"], ["addPath", [["svg", "M0 0h4v4h-4z"]], [1, 0, 0, 1, 6, 16]]]],
+            ["=fillStyle", "#00f"], ["fill", {"path": 10}],
         ]);
         r.run(ops.as_array().unwrap(), &Nothing).unwrap();
         let at = |x, y| <[u8; 4]>::try_from(r.context.read(x, y, 1, 1)).unwrap();
@@ -385,6 +407,7 @@ mod tests {
         assert_eq!(at(11, 1), [255, 0, 0, 255]);
         assert_eq!(at(3, 12), [0, 255, 0, 255]);
         assert_eq!(at(35, 15), [255; 4]);
+        assert_eq!([at(1, 18), at(5, 18), at(8, 18)], [[0, 0, 255, 255], [0, 255, 0, 255], [0, 0, 255, 255]]);
         let mid = at(25, 5);
         assert!(mid[0] == mid[1] && (125..=145).contains(&mid[0]), "{mid:?}");
         assert!(r.run(&[json!(["=filter", "blur(2px)"])], &Nothing).is_err());

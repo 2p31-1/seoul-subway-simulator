@@ -42,6 +42,18 @@ export async function captureMetal(pose,file,mode,camera){
   return {...result,args:args.slice(0,-4),log:stdout.trim().split('\n').slice(1,3)}
 }
 
+/** Run the web scene code, pack its scene and let the Metal build draw that.
+ * The camera, the models and the canvases all come from the web. */
+export async function captureScene(pose,file,engine){
+  const scene=file+'.scn',dump=fileURLToPath(new URL('../../native/metal/scripts/scene-dump.mjs',import.meta.url))
+  try{
+    const made=await run('node',[dump,pose.id,'--engine',engine,'-o',scene],{timeout:300000,maxBuffer:1e8})
+    const tally=JSON.parse(made.stdout.trim().split('\n').at(-1))
+    const {stdout}=await run(binary,['--scene',scene,'--capture',file,'--size',pose.size.join('x'),'--headless','--mute'],{timeout:180000,maxBuffer:1e7})
+    return {tally,unsupported:[...tally.errors,...stdout.split('\n').filter(l=>l.startsWith('빠진 그리기')),...(pose.hud||pose.screen?['hud']:[])]}
+  }finally{await rm(scene,{force:true})}
+}
+
 /** Distance between two cameras in metres and degrees. */
 export function cameraDelta(a,b){
   if(!a||!b)return

@@ -363,6 +363,10 @@ final class DriverControlsView: PassthroughView {
         NSLayoutConstraint.activate(layoutConstraints)
     }
 
+    /// The top bar, set by the host once both views share a window. Its height
+    /// follows its labels, so the phone-landscape pillars use the real frame.
+    weak var topBar: UIView? { didSet { relayout() } }
+
     /// Phone landscape (compact height): two thin full-height pillars at the
     /// screen edges, so the engine HUD (speed, limit, notch) and the forward
     /// view keep the middle. Handed edge: lever + [비상, N, 제동]. Other edge:
@@ -390,16 +394,20 @@ final class DriverControlsView: PassthroughView {
         // toggle sits top-right. Still ≥ 55 % of the height, so they remain
         // side bands for the engine HUD.
         let pillarTop = side + 20
-        let leverTop = pillarTop
-        let opsTop = pillarTop
+        let leverPreferred = leverStack.topAnchor.constraint(equalTo: safe.topAnchor, constant: pillarTop)
+        leverPreferred.priority = .defaultHigh
+        layoutConstraints.append(leverStack.topAnchor.constraint(greaterThanOrEqualTo: safe.topAnchor, constant: pillarTop))
+        if let topBar {
+            layoutConstraints.append(leverStack.topAnchor.constraint(greaterThanOrEqualTo: topBar.bottomAnchor, constant: 8))
+        }
         layoutConstraints += [
-            leverStack.topAnchor.constraint(equalTo: safe.topAnchor, constant: leverTop),
+            leverPreferred,
             leverStack.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -edge),
             leverStack.widthAnchor.constraint(equalToConstant: brakeLever.isHidden ? 68 : 140),
-            leverSide.topAnchor.constraint(equalTo: safe.topAnchor, constant: leverTop),
+            leverSide.topAnchor.constraint(equalTo: leverStack.topAnchor),
             leverSide.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -edge),
             leverSide.widthAnchor.constraint(equalToConstant: side),
-            opsSide.topAnchor.constraint(equalTo: safe.topAnchor, constant: opsTop),
+            opsSide.topAnchor.constraint(equalTo: leverStack.topAnchor),
             opsSide.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -edge),
             opsSide.widthAnchor.constraint(equalToConstant: side + 8),
             assistPanel.topAnchor.constraint(equalTo: opsSide.topAnchor),

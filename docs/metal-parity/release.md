@@ -63,7 +63,8 @@ xcrun altool --build-status --delivery-id <업로드 ID> --api-key <키 ID> --ap
 
 | 요건 | 처리 |
 | --- | --- |
-| App Sandbox | `release/SeoulMetal.entitlements`. 추가 권한 없음 |
+| App Sandbox | `release/SeoulMetal.entitlements` |
+| JavaScriptCore JIT | 같은 파일의 `com.apple.security.cs.allow-jit`. 운전을 웹 코드로 계산하므로 없으면 해석기로 돌아 느려짐. 개발용 실행(`run.sh`)과 로컬 패키지는 `jit.entitlements`로 서명. 스토어 심사 통과 여부는 확인하지 않음 |
 | Hardened Runtime | `codesign --options runtime`. TestFlight 필수는 아니지만 적용 |
 | 앱 서명과 설치 패키지 서명 | 자동 서명이 Apple Distribution과 Mac Installer Distribution 인증서를 선택. 로컬 키체인에 배포 인증서가 없으면 클라우드 관리 인증서 사용 |
 | 프로비저닝 프로파일 | 자동 서명이 Mac App Store 프로파일을 받아 번들에 포함 |
