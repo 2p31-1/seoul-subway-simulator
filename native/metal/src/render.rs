@@ -12,7 +12,11 @@ mod commuters;
 mod freight;
 mod leaves;
 mod seated;
+#[allow(dead_code)]
+mod skins;
 mod traffic;
+#[allow(dead_code)]
+pub mod web;
 use winit::window::Window;
 
 #[repr(C)]
