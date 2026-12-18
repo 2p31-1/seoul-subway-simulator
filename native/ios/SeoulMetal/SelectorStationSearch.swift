@@ -261,7 +261,8 @@ private final class ResultCell: UITableViewCell {
         selected.backgroundColor = UIColor.white.withAlphaComponent(0.06)
         selectedBackgroundView = selected
 
-        badge.font = .systemFont(ofSize: 12, weight: .bold)
+        badge.font = .scaled(size: 12, weight: .bold, maximum: 18)
+        badge.adjustsFontForContentSizeCategory = true
         badge.textColor = .white
         badge.textAlignment = .center
         badge.adjustsFontSizeToFitWidth = true

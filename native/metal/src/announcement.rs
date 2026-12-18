@@ -401,7 +401,7 @@ impl Announcement {
             self.trip.dir = route.dir;
         }
         if let Some(cue) = self.trip.cue(drive, route) {
-            if self.worker.is_none() {
+            if self.worker.is_none() && !crate::audio::silenced() {
                 self.worker = Worker::new();
                 if let Some(w) = &self.worker
                     && self.volume < 1.

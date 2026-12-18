@@ -43,6 +43,20 @@ xcodebuild test-without-building -project SeoulMetal.xcodeproj -scheme SeoulMeta
 # 한 분류만: -only-testing:SeoulMetalUITests/SettingsTests
 ```
 
+### 소리
+
+시뮬레이터는 Mac 스피커로 소리를 낸다. 그래서 시뮬레이터에서는 앱이 오디오 장치·오디오 세션·안내방송 합성기를 열지 않는다. 화면의 음소거 상태와 스위치는 그대로 동작하므로 시험 결과에는 영향이 없다.
+
+| 환경변수 | 동작 |
+|---|---|
+| (없음) | 시뮬레이터는 무음, 실기기와 macOS는 평소대로 재생 |
+| `SEOUL_AUDIO=1` | 시뮬레이터에서도 재생. `simctl launch`에는 `SIMCTL_CHILD_SEOUL_AUDIO=1`로 넘긴다 |
+| `SEOUL_MUTE=1` | 모든 플랫폼에서 무음. `SEOUL_AUDIO`보다 우선한다 |
+
+VoiceOver 낭독은 앱이 끌 수 없으므로 `testVoiceOverReachesEmergency*` 2개는 시뮬레이터에서 기본으로 건너뛴다. 소리가 나도 되는 환경에서만 `TEST_RUNNER_SEOUL_AUDIO=1 xcodebuild test-without-building ...`으로 실행한다.
+
+무음 여부는 시험 중 `pmset -g assertions`의 `audio-out` 항목에 시뮬레이터 앱이 없는지로 확인한다.
+
 `HardwareKeyboardTests`는 시뮬레이터 메뉴 I/O > Keyboard > Connect Hardware Keyboard를 켜야 한다. 앱이 탐침에 `keyboard=0`을 보고하면 이 테스트는 실패로 표시된다.
 
 Return·Esc·F1 시험(`testReturnKeyStartsTrip`, `testEscapeKeyPausesAndResumes`, `testF1KeyTogglesHelp`)은 **기본 실행에 항상 포함한다.** 코드 안에 기기·환경별 자동 제외는 없다. XCUITest가 합성한 이 키들을 앱에 전달하지 않는 것으로 확인된 시뮬레이터에서 실행할 때만, 실행 명령에서 직접 뺀다.

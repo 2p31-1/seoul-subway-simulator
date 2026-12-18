@@ -482,7 +482,8 @@ final class SelectorNetworkMapView: UIView {
         addSubview(zoomStack)
 
         attribution.text = "© OpenStreetMap contributors"
-        attribution.font = .systemFont(ofSize: 10)
+        attribution.font = .scaled(size: 10, maximum: 15)
+        attribution.adjustsFontForContentSizeCategory = true
         attribution.textColor = UIColor(red: 0x9d / 255, green: 0xb0 / 255, blue: 0xc3 / 255, alpha: 1)
         attribution.backgroundColor = UIColor(red: 0x0e / 255, green: 0x18 / 255, blue: 0x25 / 255, alpha: 0.85)
         attribution.translatesAutoresizingMaskIntoConstraints = false
