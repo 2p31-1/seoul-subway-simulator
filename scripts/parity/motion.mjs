@@ -2,7 +2,9 @@
 // for a few seconds and sends one packet per step. At each mark the picture from
 // the accumulated packets must equal the picture from a complete snapshot.
 // A snapshot has no cab monitor picture. Choose a view outside the cab.
-//   node scripts/parity/motion.mjs <folder> <pose id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15]
+// With --canvas app the accumulated packets carry no canvas pixels. The app then
+// draws every canvas from its commands, as it does while running.
+//   node scripts/parity/motion.mjs <folder> <pose id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15] [--canvas chrome|app]
 import {createReadStream,existsSync,readdirSync,readFileSync,statSync} from 'node:fs'
 import {mkdir,readFile,rm,writeFile} from 'node:fs/promises'
 import {createServer} from 'node:http'
@@ -16,8 +18,8 @@ import {loadPoses,selectPoses} from './poses.mjs'
 import {openBrowser} from './web.mjs'
 
 const {values:o,positionals:[out,...ids]}=parseArgs({allowPositionals:true,options:{act:{type:'string',default:'door'},
-  seconds:{type:'string',default:'6'},marks:{type:'string',default:'4'},fps:{type:'string',default:'15'},port:{type:'string',default:'0'}}})
-if(!out||!ids.length||!['door','run'].includes(o.act)){console.error('motion.mjs <결과 폴더> <포즈 id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15]');process.exit(2)}
+  seconds:{type:'string',default:'6'},marks:{type:'string',default:'4'},fps:{type:'string',default:'15'},port:{type:'string',default:'0'},canvas:{type:'string',default:'chrome'}}})
+if(!out||!ids.length||!['door','run'].includes(o.act)||!['chrome','app'].includes(o.canvas)){console.error('motion.mjs <결과 폴더> <포즈 id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15] [--canvas chrome|app]');process.exit(2)}
 const root=fileURLToPath(new URL('../../',import.meta.url)),folder=resolve(out),run=promisify(execFile)
 await mkdir(folder,{recursive:true})
 const code=join(folder,'host.js')
@@ -85,6 +87,15 @@ async function record({pose,act,seconds,marks,fps}){
   return {packets,shots,errors:host.errors}
 }
 
+/** Remove the canvas pixels from a packet. Spaces keep the offsets valid. */
+async function strip(file){
+  const b=await readFile(file),n=b.readUInt32LE(4),j=JSON.parse(b.toString('utf8',16,16+n))
+  for(const i of j.image)if(i.kind==='canvas')i.pixels=null
+  const text=Buffer.from(JSON.stringify(j))
+  b.fill(32,16,16+n);text.copy(b,16)
+  await writeFile(file,b)
+}
+
 /** Largest channel difference of two PNGs, the share above 8/255 and a composite. */
 async function difference({a,b}){
   const load=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src='data:image/png;base64,'+src})
@@ -115,6 +126,7 @@ try{
     if(errors.length)console.error(pose.id,'장면 오류',errors.join(' / ').slice(0,300))
     const path=name=>join(folder,name),follow=[]
     for(const [i,p] of packets.entries()){
+      if(o.canvas==='app')await strip(path(p))
       follow.push('--scene',path(p))
       const mark=shots.find(s=>s.at===i)
       if(mark)follow.push('--capture',path(mark.full+'.follow.png'))

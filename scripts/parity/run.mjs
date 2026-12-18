@@ -16,7 +16,7 @@ const help=`node scripts/parity/run.mjs [옵션] [포즈 id | 접두사* | @태�
   --poses <파일>   포즈 목록 (기본: scripts/parity/poses.json)
   --camera <방식>  lens 웹에서 읽은 카메라 그대로 (기본) | web 이식한 수식 | native Metal 고유 시점
   --scene <엔진>   Rust 장면 대신 웹 장면 묶음을 Metal로 그림. chrome 캔버스 화소 포함 | node 화소 없이 빠르게
-                   app 앱 안에서 장면 코드와 캔버스를 모두 실행
+                   app 장면과 캔버스를 모두 앱이 만듦 (allow-jit 서명 필요)
   --before <run>   이전 결과의 Metal 화면과 나란히 연결하고 지표 변화를 출력
   --fresh          저장된 웹 화면을 쓰지 않고 다시 캡처
   --web-only       웹 화면만 캡처

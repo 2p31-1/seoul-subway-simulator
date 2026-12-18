@@ -40,6 +40,7 @@ node scripts/parity/run.mjs --list
 | `world` | 자유 시점을 월드 좌표로 놓는다. 눈과 표적 `[x,y,z,x,y,z]`(m). 기존 Metal `--eye`·`--look-at` 장면을 그대로 옮길 때 쓴다 |
 | `time`, `date`, `weather` | 시각, 날짜(해 뜨고 지는 시각에 영향), `clear` `cloudy` `rain` `snow` `fog` |
 | `speed`, `notch`, `doors`, `headlight`, `foglight` | 속도(km/h), 노치(-9~5), 문 열림, 등화 |
+| `vehicle` | 1호선 편성: 312025(기본), 311047, 5111, 312014 |
 | `hud`, `screen` | 운전 안내 표시, `select` `help` `settings` `pause` `stops` `schedule` `search` `chart` |
 | `size`, `elapsed` | 화면 크기, 주행 시작 후 흐른 시간(초) |
 
@@ -98,6 +99,8 @@ Metal 선형표는 4m 간격이고 웹은 2m 간격이다. Metal의 절대 좌�
 ```sh
 node scripts/parity/run.mjs --run scene --scene chrome @platform
 ```
+
+`--scene app`은 실행 파일이 JavaScriptCore로 장면을 만들고 캔버스도 CoreGraphics로 그린다. Chrome이 그린 화소가 들어가지 않으므로 앱 경로의 실제 결과를 잰다. 실행 파일을 `native/metal/jit.entitlements`로 서명하지 않으면 매우 느리다.
 
 `빠진 그리기`가 표시되면 번역하지 못한 재질이 있다는 뜻이다. 웹 화면은 JPEG(품질 95)라 같은 화면이어도 SSIM은 0.985~0.99, ΔE는 0.7~0.9에서 멈춘다. 구도가 0.998보다 낮으면 실제 차이를 찾는다.
 

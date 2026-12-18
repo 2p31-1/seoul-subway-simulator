@@ -43,9 +43,17 @@ export async function captureMetal(pose,file,mode,camera){
 }
 
 /** Run the web scene code, pack its scene and let the Metal build draw that.
- * The camera, the models and the canvases all come from the web. */
+ * The camera, the models and the canvases all come from the web. With 'app'
+ * the executable runs the scene code and draws the canvases itself. */
 export async function captureScene(pose,file,engine){
-  if(engine==='app')return captureApp(pose,file)
+  if(engine==='app'){
+    const input=file+'.json'
+    try{
+      await writeFile(input,JSON.stringify(pose))
+      const {stdout,stderr}=await run(binary,['--scene',input,'--capture',file,'--size',pose.size.join('x'),'--headless','--mute'],{timeout:300000,maxBuffer:1e7})
+      return {unsupported:[...stdout.split('\n').filter(l=>l.startsWith('빠진 그리기')),...stderr.split('\n').filter(l=>l.startsWith('장면 ')),...(pose.hud||pose.screen?['hud']:[])]}
+    }finally{await rm(input,{force:true})}
+  }
   const scene=file+'.scn',dump=fileURLToPath(new URL('../../native/metal/scripts/scene-dump.mjs',import.meta.url))
   try{
     const made=await run('node',[dump,pose.id,'--engine',engine,'-o',scene],{timeout:300000,maxBuffer:1e8})
@@ -53,19 +61,6 @@ export async function captureScene(pose,file,engine){
     const {stdout}=await run(binary,['--scene',scene,'--capture',file,'--size',pose.size.join('x'),'--headless','--mute'],{timeout:180000,maxBuffer:1e7})
     return {tally,unsupported:[...tally.errors,...stdout.split('\n').filter(l=>l.startsWith('빠진 그리기')),...(pose.hud||pose.screen?['hud']:[])]}
   }finally{await rm(scene,{force:true})}
-}
-
-/** The path of the shipped app: the scene code runs in JavaScriptCore and the
- * canvases are drawn with CoreGraphics. Nothing comes from Chrome. */
-async function captureApp(pose,file){
-  const source=file+'.pose.json'
-  try{
-    await writeFile(source,JSON.stringify(pose))
-    const {stdout,stderr}=await run(binary,['--scene',source,'--capture',file,'--size',pose.size.join('x'),'--headless','--mute'],{timeout:600000,maxBuffer:1e8})
-    const lines=stdout.split('\n')
-    return {log:lines.slice(1,4),unsupported:[...lines.filter(l=>l.startsWith('빠진 그리기')),
-      ...stderr.split('\n').filter(l=>l.trim()&&!l.startsWith('경고: JavaScriptCore JIT')),...(pose.hud||pose.screen?['hud']:[])]}
-  }finally{await rm(source,{force:true})}
 }
 
 /** Distance between two cameras in metres and degrees. */
