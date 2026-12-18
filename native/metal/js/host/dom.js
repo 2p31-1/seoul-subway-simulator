@@ -2,7 +2,7 @@
 //   native.read(path) -> ArrayBuffer   native.gunzip(buffer) -> ArrayBuffer   native.text(buffer) -> string
 //   native.utf8(string) -> ArrayBuffer native.size(path) -> [w,h]             native.now() -> ms
 //   native.log(level,text)             native.paint(ops,x,y,w,h) -> RGBA8 ArrayBuffer (선택)
-//   native.measure(font,text,align,baseline) -> measureText의 수 일곱 개 (선택)
+//   native.measure(font,text,align,baseline,spacing) -> measureText의 수 일곱 개 (선택)
 // 진짜 브라우저(화소까지 담는 덤프)에서는 캔버스 생성만 가로챈다.
 import {makeCanvas,pathClass,reader,ruler} from './canvas.js'
 const g=globalThis,native=g.native??{}
