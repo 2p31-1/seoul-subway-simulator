@@ -83,15 +83,18 @@ xcodebuild ... SEOUL_DEVELOPMENT_TEAM=<팀 ID> SEOUL_BUNDLE_ID=<등록한 번들
 
 `Config/TestFlightInternal.plist`는 본인 테스트용 내보내기 설정입니다. App Store Connect에 업로드하되 `testFlightInternalTestingOnly`가 켜져 있어 외부 TestFlight와 App Store에는 배포할 수 없습니다. 서명은 자동 서명이며, Xcode가 빌드 번호를 바꾸지 않습니다(`manageAppVersionAndBuildNumber = false`). 팀 ID는 파일에 넣지 않고 아카이브에 사용한 팀을 그대로 씁니다. 개인 ID나 API 키도 저장하지 않습니다.
 
-빌드 번호는 `Config/SeoulMetal.xcconfig`를 고치지 않고 명령줄에서 지정합니다. App Store Connect에 이미 올라간 번호보다 커야 합니다. 아래 예시는 빌드 번호 3을 씁니다. 산출물은 git에서 제외된 `native/ios/build/`에 둡니다(`native/ios/.gitignore`의 `build/`).
+`scripts/testflight.sh`가 아카이브, 서명, 업로드, 테스트 그룹 배정을 차례로 처리합니다. 빌드 번호는 App Store Connect에 이미 올라간 iOS 빌드보다 커야 합니다. 산출물은 git에서 제외된 `native/ios/build/testflight/<빌드 번호>/`에 둡니다.
 
 ```sh
-cd native/ios   # 저장소 루트에서 이동. 아래 경로는 모두 이 위치 기준입니다.
-xcodebuild -project SeoulMetal.xcodeproj -scheme SeoulMetal -configuration Release \
-  -destination 'generic/platform=iOS' -archivePath build/SeoulMetal-3.xcarchive archive \
-  SEOUL_DEVELOPMENT_TEAM=<팀 ID> CURRENT_PROJECT_VERSION=3 -allowProvisioningUpdates
-xcodebuild -exportArchive -archivePath build/SeoulMetal-3.xcarchive \
-  -exportOptionsPlist Config/TestFlightInternal.plist -exportPath build/export-3 -allowProvisioningUpdates
+TEAM_ID=<팀 ID> BUILD_NUMBER=<번호> \
+  TESTFLIGHT_GROUP="<내부 그룹 이름>" ASC_KEY_ID=<키 ID> ASC_ISSUER_ID=<Issuer ID> \
+  native/ios/scripts/testflight.sh upload
+
+# 이미 올린 빌드의 상태만 조회(변경 없음). --check를 빼면 그룹에 배정
+TESTFLIGHT_GROUP="<내부 그룹 이름>" ASC_KEY_ID=<키 ID> ASC_ISSUER_ID=<Issuer ID> \
+  node native/ios/scripts/testflight-group.mjs kr.railnetwork.sim 0.1.0 <번호> --check
 ```
 
-이 설정은 빌드를 "내부 테스트 전용"으로 표시하기만 합니다. 본인만 받는 내부 테스트 그룹 생성과 테스터 배정은 App Store Connect에서 따로 해야 합니다.
+`TESTFLIGHT_GROUP`을 주면 처리가 끝나기를 최대 60분 기다렸다가 그 iOS 빌드 하나만 내부 그룹에 넣으며, 곧바로 테스터에게 배포됩니다. 주지 않으면 배정하지 않습니다. 서명과 업로드에는 Xcode에 로그인한 계정을 쓰고, API 키는 배정에만 씁니다.
+
+그룹의 자동 배포 설정(`hasAccessToAllBuilds`)은 쓰지 않습니다. 앱 레코드에 macOS 빌드도 함께 있는데 이 설정은 플랫폼을 가릴 수 있다는 근거가 없고, 공개 API에서는 그룹을 만들 때만 지정할 수 있습니다. 그룹 생성과 테스터 추가는 App Store Connect에서 합니다.

@@ -12,7 +12,8 @@
 | 샌드박스 안에서 오프스크린 렌더 | 확인 |
 | 프로파일 발급, Apple Distribution 서명, 설치 패키지 서명 | 확인. Xcode 계정의 자동 서명 사용 |
 | App Store Connect 업로드와 서버 처리 | 확인. 최근 macOS 0.1.0 (2612181907, JIT 권한 포함), 처리 상태 `VALID`, 내부 테스트 전용 |
-| TestFlight 그룹 배정, 설치와 실행 | 미확인 |
+| iOS 빌드의 내부 그룹 배정 | 확인. iOS 0.1.0 (4)까지 배포 중. 방법은 [iOS판 README](../../native/ios/README.md) |
+| macOS 빌드의 그룹 배정, 설치와 실행 | 배정하지 않음. 설치 미확인 |
 | API 키를 쓴 서명·업로드, Intel Mac용 통합 바이너리 | 스크립트에 경로만 있으며 미확인 |
 
 기존 레코드에 iOS만 있어도 macOS 빌드는 그대로 접수됩니다. 업로드 전에 macOS 플랫폼을 추가할 필요는 없었습니다. App Store에 macOS판을 출시하려면 레코드에 macOS 버전을 따로 만들어야 합니다.
@@ -22,7 +23,7 @@
 ## 최초 한 번 할 일
 
 1. Xcode 설정의 계정에 Apple Developer Program 팀의 Apple ID를 등록합니다.
-2. TestFlight의 내부 테스트 그룹에 macOS 빌드를 추가합니다. 자동 배포를 켜지 않은 그룹에는 새 빌드를 올릴 때마다 추가해야 합니다.
+2. macOS 빌드는 자동으로 배포하지 않습니다. 배포하려면 TestFlight의 내부 테스트 그룹에 빌드를 직접 추가합니다.
 
 다른 번들 ID를 쓰려면 `release/Info.plist`를 바꾸고 App Store Connect에서 앱 레코드를 먼저 만들어야 합니다. 공개 API에는 앱 레코드 생성 기능이 없습니다.
 
