@@ -119,6 +119,12 @@ fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, 
         stats.triangles,
         renderer.gpu.shaders.len()
     );
+    println!(
+        "  번역 {:.0} ms  컴파일 {:.0} ms  파이프라인 {}",
+        renderer.gpu.translating.as_secs_f64() * 1000.,
+        renderer.gpu.compiling.as_secs_f64() * 1000.,
+        renderer.gpu.pipelines()
+    );
     if frames > 1 {
         let (mut built, mut applied): (Vec<f64>, Vec<f64>) = (vec![], vec![]);
         let mut cpu = vec![];
