@@ -39,10 +39,16 @@ pub struct Shader {
 impl Shader {
     fn new(device: &g::Device, label: &str, program: glsl::Program) -> Self {
         let module = |source: &str| {
-            device.create_shader_module(g::ShaderModuleDescriptor {
+            let descriptor = g::ShaderModuleDescriptor {
                 label: Some(label),
                 source: g::ShaderSource::Wgsl(source.into()),
-            })
+            };
+            let mut checks = g::ShaderRuntimeChecks::unchecked();
+            checks.bounds_checks = true;
+            // SAFETY: 소스는 앱에 든 three.js와 장면 코드뿐이고 외부 입력이 섞이지 않는다.
+            // 반복문은 모두 상수나 유니폼으로 끝이 정해져 있고 0으로 나누는 정수식이 없다.
+            // 배열 경계 검사는 남기고 반복 횟수 검사만 빼 Metal 컴파일과 실행을 줄인다.
+            unsafe { device.create_shader_module_trusted(descriptor, checks) }
         };
         let (vertex, fragment) = (module(&program.vertex), module(&program.fragment));
         let groups = std::array::from_fn(|k| {
@@ -193,8 +199,10 @@ pub struct Gpu {
     pub queue: g::Queue,
     pub shaders: Vec<Shader>,
     variants: HashMap<(Params, u64), usize>,
-    pub pipelines: Vec<g::RenderPipeline>,
+    pipelines: Vec<Option<g::RenderPipeline>>,
     states: HashMap<State, usize>,
+    /// 번호만 정해 두고 아직 만들지 않은 파이프라인.
+    pending: Vec<(usize, State)>,
     /// 전체 화면 삼각형과 안쪽에서 보는 상자. 위치와 UV를 함께 담는다.
     quad: g::Buffer,
     cube: g::Buffer,
@@ -247,6 +255,7 @@ impl Gpu {
             variants: HashMap::new(),
             pipelines: vec![],
             states: HashMap::new(),
+            pending: vec![],
             quad,
             cube,
         }
@@ -272,10 +281,48 @@ impl Gpu {
         Ok(self.shaders.len() - 1)
     }
 
+    /// 파이프라인의 번호를 정한다. 쓰기 전에 [`Self::compile`]을 불러야 한다.
     pub fn pipeline(&mut self, state: State) -> usize {
-        if let Some(&id) = self.states.get(&state) {
-            return id;
+        *self.states.entry(state).or_insert_with_key(|state| {
+            self.pipelines.push(None);
+            self.pending.push((self.pipelines.len() - 1, state.clone()));
+            self.pipelines.len() - 1
+        })
+    }
+
+    pub fn ready(&self, id: usize) -> &g::RenderPipeline {
+        self.pipelines[id].as_ref().expect("컴파일하지 않은 파이프라인")
+    }
+
+    /// 밀린 파이프라인을 나눠 만든다. Metal 컴파일이 첫 화면 시간의 대부분이다.
+    pub fn compile(&mut self) {
+        let pending = std::mem::take(&mut self.pending);
+        if pending.is_empty() {
+            return;
         }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(pending.len());
+        let (this, pending, next) = (&*self, &pending, &next);
+        let made: Vec<_> = std::thread::scope(|s| {
+            let workers: Vec<_> = (0..workers)
+                .map(|_| {
+                    s.spawn(move || {
+                        let mut made = vec![];
+                        while let Some((id, state)) = pending.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                            made.push((*id, this.build(state)));
+                        }
+                        made
+                    })
+                })
+                .collect();
+            workers.into_iter().flat_map(|w| w.join().expect("pipeline compiler")).collect()
+        });
+        for (id, pipeline) in made {
+            self.pipelines[id] = Some(pipeline);
+        }
+    }
+
+    fn build(&self, state: &State) -> g::RenderPipeline {
         let shader = &self.shaders[state.shader];
         let mut attributes: Vec<Vec<g::VertexAttribute>> = vec![];
         for (a, input) in shader.program.attributes.iter().zip(&state.inputs) {
@@ -315,7 +362,7 @@ impl Gpu {
             blend: state.blend,
             write_mask: state.writes,
         });
-        let pipeline = self.device.create_render_pipeline(&g::RenderPipelineDescriptor {
+        self.device.create_render_pipeline(&g::RenderPipelineDescriptor {
             label: Some("web"),
             layout: Some(&shader.layout),
             vertex: g::VertexState {
@@ -353,10 +400,7 @@ impl Gpu {
             }),
             multiview_mask: None,
             cache: None,
-        });
-        self.pipelines.push(pipeline);
-        self.states.insert(state, self.pipelines.len() - 1);
-        self.pipelines.len() - 1
+        })
     }
 
     /// 필터와 후처리처럼 한 면을 통째로 채우는 패스.
@@ -387,6 +431,7 @@ impl Gpu {
             samples: 1,
             fragment: true,
         });
+        self.compile();
         let shader = &self.shaders[fill.shader];
         let groups: Vec<_> = (0..3)
             .map(|k| {
@@ -420,7 +465,7 @@ impl Gpu {
             })],
             ..Default::default()
         });
-        pass.set_pipeline(&self.pipelines[pipeline]);
+        pass.set_pipeline(self.ready(pipeline));
         for (k, group) in groups.iter().enumerate() {
             let offsets: &[u32] = if shader.program.blocks[k].size > 0 { &[0] } else { &[] };
             pass.set_bind_group(k as u32, group, offsets);
