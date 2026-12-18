@@ -1,0 +1,100 @@
+import XCTest
+
+/// The game without a web view, driven by real touches. Its elements come
+/// from the engine's own page.
+@MainActor
+final class NativeGameTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app = XCUIApplication()
+        // Silent in the simulator: AudioSession.silenced.
+        app.launchArguments = ["-NativeGame", "1", "-NativeElements", "1"]
+    }
+
+    override func tearDown() async throws { XCUIDevice.shared.orientation = .portrait }
+
+    private func launch(_ query: String = "route=K3&station=옥수&dir=1") {
+        app.launchArguments += ["-NativeGameQuery", query]
+        app.launch()
+    }
+
+    private func keep(_ name: String) {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
+    private func button(_ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+    }
+
+    private func tap(_ label: String, wait: TimeInterval = 10) {
+        let target = button(label)
+        XCTAssertTrue(target.waitForExistence(timeout: wait), label)
+        target.tap()
+    }
+
+    /// Names fade after a while; a tap on the scene brings them back.
+    private func wake() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
+    }
+
+    private func depart() {
+        tap("직접 운전", wait: 90)
+        // Without JIT the scene takes a while.
+        XCTAssertTrue(button("문 닫기").waitForExistence(timeout: 180))
+        sleep(3)
+    }
+
+    func testDrivesWithTouches() {
+        launch()
+        XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
+        keep("select")
+        depart()
+        keep("stop")
+        wake()
+        tap("문 닫기")
+        XCTAssertTrue(button("문 닫기").waitForNonExistence(timeout: 30))
+        sleep(7)
+        for _ in 0..<5 { button("역행 쪽으로 한 단계").tap() }
+        sleep(8)
+        keep("run")
+        wake()
+        tap("시점")
+        tap("외부")
+        sleep(3)
+        keep("exterior")
+        wake()
+        tap("메뉴")
+        tap("일시 정지")
+        sleep(1)
+        keep("pause")
+        tap("계속 운행")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(4)
+        keep("landscape")
+        // Away and back: the trip pauses and is still there.
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        app.activate()
+        XCTAssertTrue(button("계속 운행").waitForExistence(timeout: 10))
+        keep("back")
+    }
+
+    /// The system keyboard fills in the page's search field.
+    func testSearchesWithTheKeyboard() {
+        launch("")
+        XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
+        tap("역 검색")
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.typeText("341")
+        sleep(1)
+        keep("search")
+        XCTAssertEqual(field.value as? String, "341")
+    }
+}
