@@ -12,6 +12,10 @@ use std::time::Duration;
 
 static BUNDLE: &str = include_str!(concat!(env!("OUT_DIR"), "/scene-host.js"));
 
+/// The web start page, the game and the scene in one script. Drive it with
+/// `game.tick(now, wall)` and collect changes with `host.take()`.
+pub static APP: &str = include_str!(concat!(env!("OUT_DIR"), "/scene-app.js"));
+
 /// Loaded scene, still bound to the thread it was created on.
 pub struct Scene {
     engine: Engine,

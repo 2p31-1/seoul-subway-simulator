@@ -11,6 +11,7 @@
 | `js/host/renderer.js`, `hdr.js` | WebGL 렌더러, PMREM, HDR 로더 대역 |
 | `js/host/pack.js` | 변경 감지와 묶음 직렬화 |
 | `js/host/index.js` | 포즈 배치와 `host.open / frame / take / snapshot / adopt` |
+| `js/host/app.js` | 웹 시작 화면·운행(`js/game`)과 장면을 한 문맥으로 합친 진입점 |
 | `js/host/build.mjs` | rolldown으로 파일 하나로 묶음. `build.rs`가 실행 파일에 넣는다(축소 후 2.8 MB) |
 | `src/host/jsc.rs` | 시스템 JavaScriptCore 연결. 파일 읽기는 `public/` 안으로 제한한다 |
 | `src/host/mod.rs` | `Scene`(한 스레드에서 직접 사용)과 `Host`(장면 스레드와 명령·이벤트 통로) |
@@ -31,7 +32,8 @@ target/release/examples/scene-host pose.json dump.scn --frames 240
 
 1. **앱과 덤프 비교**: draw·지오메트리·인스턴스·재질·텍스처 수와 정점·인덱스 바이트가 같아야 한다. 인스턴스 행렬, 색, draw 행렬은 1e-9 이하이거나 f32 끝자리 하나(1 ulp) 이내여야 한다. 바이트로 비교하지 않는 이유는 V8과 JavaScriptCore의 `sin`·`cos` 마지막 비트가 다르기 때문이다. 같은 포즈를 Node에서 두 번 만들면 바이트까지 같다.
 2. **변경분 누적**: `node --test js/host/replay.test.mjs`. 240걸음 달리며 시점과 날씨를 바꾸고, 받은 변경분을 누적한 상태가 `host.snapshot()`의 전체 묶음과 같은지 본다.
-3. **여러 노선**: 포즈 배열을 주면 한 문맥에서 차례로 열고 오류와 메모리를 적는다.
+3. **운행과 장면**: `node --test js/host/app.test.mjs`. 웹 시작 화면에서 출발해 `game.tick()` 뒤 `host.take()`로 변경분을 받는다.
+4. **여러 노선**: 포즈 배열을 주면 한 문맥에서 차례로 열고 오류와 메모리를 적는다.
 
 ## 남은 차이
 

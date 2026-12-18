@@ -41,7 +41,7 @@ host.open=async pose=>{
 /** 다른 쪽(js/game)이 만든 RailWorld를 묶는다. 이때 시간과 입력은 그쪽이 진행하고 take()만 부른다.
  * open()보다 먼저 불러야 첫 묶음이 전체 장면을 담는다. */
 host.adopt=(nextWorld,nextSim=nextWorld.sim)=>{
-  world=nextWorld;sim=nextSim;attach(world);host.ready=false
+  world=nextWorld;sim=nextSim;attach(world);host.ready=true
   return world
 }
 /** 이 묶음의 RailWorld. 렌더러 대역이 이미 끼워져 있다. */
