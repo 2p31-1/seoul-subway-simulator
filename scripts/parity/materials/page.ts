@@ -8,7 +8,7 @@ import {HostRenderer} from '../../../native/metal/js/host/renderer.js'
 
 export type Point=[number,number,number]
 export type Light='day'|'tunnel'|'night'
-export type Shot={id:string,eye:Point,at:Point,fov?:number}
+export type Shot={id:string,eye:Point,at:Point,fov?:number,far?:number}
 export type Stage={light:Light,root:T.Object3D,scene:T.Scene,kit:Surfaces}
 export type Case={
   id:string
@@ -22,8 +22,10 @@ export type Case={
 }
 
 export const size={width:720,height:480}
-const post=async(name:string,body:BodyInit)=>{
-  const r=await fetch('/put?'+encodeURIComponent(name),{method:'POST',body})
+// A Blob stays out of the developer tools protocol, which fails on bundles
+// of several hundred megabytes.
+const post=async(name:string,body:BlobPart)=>{
+  const r=await fetch('/put?'+encodeURIComponent(name),{method:'POST',body:new Blob([body])})
   if(!r.ok)throw Error('저장 실패 '+name)
 }
 
@@ -133,9 +135,10 @@ export async function run(lanes:Record<string,Case[]>,terms:string[]){
         host.setSize(size.width,size.height)
         const [w,h]=[maps[source].image.width,maps[source].image.height]
         packer.probeOf.set(env[source].texture,{kind:'equirect',map:{source:{data:{path:'materials/'+file[source]+'.hdr',width:w,height:h}}}})
-        const shots=[]
+        // Disposing a target before take() would put it on the removal list.
+        const shots=[],used:T.WebGLRenderTarget[]=[]
         for(const shot of c.shots){
-          const camera=new T.PerspectiveCamera(shot.fov??45,size.width/size.height,.1,2000)
+          const camera=new T.PerspectiveCamera(shot.fov??45,size.width/size.height,.1,shot.far??2000)
           camera.position.set(...shot.eye);camera.lookAt(...shot.at)
           const target=new T.WebGLRenderTarget(size.width,size.height,{type:T.HalfFloatType})
           target.texture.name=shot.id
@@ -145,9 +148,12 @@ export async function run(lanes:Record<string,Case[]>,terms:string[]){
           host.setRenderTarget(target)
           host.render(scene,camera)
           shots.push({id:shot.id,target:target.texture.id})
-          target.dispose()
+          used.push(target)
         }
-        await post(name+'.scn',host.packer.take())
+        packer.frame={exposure:1,daylight:light==='tunnel'?0:1,high:true,size:[size.width,size.height],mode:'free',light:light==='tunnel'?'night':light,
+          weather:'clear',quality:'high',elapsed:0,clock:0}
+        await post(name+'.scn',packer.take())
+        for(const target of used)target.dispose()
         done.push({name,lane,id:c.id,light,shots})
         scene.remove(lights,root)
         lights.traverse(o=>{if(o instanceof T.Light)o.dispose()})
