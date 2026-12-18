@@ -1511,6 +1511,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
+name = "seoul-canvas"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "seoul-math"
+version = "0.1.0"
+dependencies = [
+ "pxfm",
+]
+
+[[package]]
 name = "seoul-metal"
 version = "0.1.0"
 dependencies = [
@@ -1524,11 +1538,26 @@ dependencies = [
  "png",
  "pollster",
  "rail-core",
+ "seoul-canvas",
+ "seoul-port",
  "serde",
  "serde_json",
  "taffy",
  "wgpu",
  "winit",
+]
+
+[[package]]
+name = "seoul-port"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "flate2",
+ "rail-core",
+ "seoul-canvas",
+ "seoul-math",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

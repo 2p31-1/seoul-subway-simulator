@@ -22,13 +22,19 @@ for name in $names; do
     cmp "$root/public/data/$name" "$resources/data/$name"
     [[ "$name" != *.bin ]] || gzip -t "$resources/data/$name"
 done
-# The web game (js/game) reads the network, its timetables and the dynamics.
-# Without the sound regions it runs, but the train stays silent.
-mkdir -p "$resources/wasm" "$resources/audio"
-cp "$root"/public/data/{seoul,seoul-map}.json "$resources/data/"
-cp -R "$root/public/data/service" "$resources/data/"
-cp "$root/public/wasm/rail_core.wasm" "$resources/wasm/"
-cp "$root/public/audio/regions.json" "$resources/audio/"
+# The web game and scene (js/game, js/host) are inside the executable and read
+# their files by the same paths as below public/. Globs: some names are
+# composed at run time, and a missing file only leaves a gap in the picture.
+files="$(cd "$root/public" && printf '%s\n' data/seoul*.{json,bin} data/service/* data/satellite/*.webp \
+    art/*.png art/seoul/*.webp materials/*.{jpg,hdr} wasm/rail_core.wasm audio/regions.json)"
+scene=0
+while IFS= read -r file; do
+    mkdir -p "$resources/$(dirname "$file")"
+    cp "$root/public/$file" "$resources/$file"
+    cmp "$root/public/$file" "$resources/$file"
+    scene=$((scene + 1))
+done <<< "$files"
+(( scene > 400 )) || { echo "Only $scene scene files found" >&2; exit 1; }
 # Pretendard (OFL 1.1) ships unmodified with its license; station-sign
 # faces are local installs only and must never be packaged.
 for name in Pretendard-{Regular,Medium,Bold}.ttf OFL.txt; do
@@ -40,6 +46,7 @@ if find "$app" -iname '*seoulnamsan*' -o -iname '*korail*' | grep -q .; then
     exit 1
 fi
 cp "$root"/public/licenses/{seoul,data}.md "$root/LICENSE" "$resources/"
+cp -R "$root/public/licenses" "$resources/"
 "$here/scripts/icon.sh" "$resources/SeoulSubway.icns"
 cp "$here/release/Info.plist" "$plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"

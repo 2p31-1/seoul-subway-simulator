@@ -16,4 +16,5 @@ mod reference;
 pub mod script;
 pub mod style;
 pub mod svg;
+pub mod touch;
 pub mod view;
