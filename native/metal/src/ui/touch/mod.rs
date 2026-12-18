@@ -1,0 +1,521 @@
+//! Controls of phones, tablets and small windows: the scene fills the
+//! display, readings are outlined text, and switches live in sheets which
+//! open on demand. Behaviour and numbers are those of src/touch-hud.ts and
+//! src/touch-hud.css; docs/mobile-immersive-ui.md explains the design.
+//!
+//! The application passes pointers to [`TouchHud::pointer`], calls
+//! [`TouchHud::update`] after the simulation has moved, and carries out
+//! [`TouchHud::commands`] in order. Times are in milliseconds of any clock
+//! that never runs back.
+mod draw;
+mod frame;
+mod guide;
+mod icons;
+mod reading;
+#[cfg(all(test, target_os = "macos"))]
+mod tests;
+pub mod trip;
+
+use crate::canvas::surface::Surface;
+pub use draw::Area;
+pub use frame::{Cue, Fly, Part, Press, Screen, Sheet, Spot};
+use frame::{Frame, Pose};
+use reading::Reading;
+use trip::{Journey, Mode, Phase, Scene, Trip};
+
+/// Service range on the lever. Emergency is past a detent, not the next step.
+const TOP: i32 = 5;
+const BOTTOM: i32 = -8;
+pub const EMERGENCY: i32 = -9;
+const LONG_PRESS: f64 = 300.;
+const DETENT: f32 = 1.6;
+const DETENT_HOLD: f64 = 180.;
+const IDLE_AFTER: f64 = 4000.;
+const SHEET_IDLE: f64 = 9000.;
+/// Movement which still counts as a tap.
+const SLACK: f32 = 8.;
+const KNOB_GLIDE: f64 = 90.;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    Power,
+    Brake,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Command {
+    /// Move the controller to this step.
+    Notch(i32),
+    /// One step now, then repeat every 135 ms until `Release`.
+    Hold(Way),
+    Step(Way),
+    Release,
+    /// Explain that the emergency brake wants a long press.
+    EmergencyHint,
+    /// A button was tapped.
+    Tap(Part),
+    /// A key of the flying camera went down or up.
+    Fly(Fly, bool),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Down,
+    Move,
+    Up,
+    Cancel,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Pointer {
+    pub kind: Kind,
+    pub id: u64,
+    /// Points from the top left corner.
+    pub x: f32,
+    pub y: f32,
+    pub time: f64,
+}
+/// Feedback for a new position of the controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Haptic {
+    Step,
+    Neutral,
+    Emergency,
+}
+pub fn haptic(notch: i32) -> Haptic {
+    match notch {
+        EMERGENCY => Haptic::Emergency,
+        0 => Haptic::Neutral,
+        _ => Haptic::Step,
+    }
+}
+
+struct Grip {
+    id: u64,
+    y: f32,
+    base: f32,
+    press: Option<Press>,
+    moved: bool,
+    held: bool,
+    past: bool,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Due {
+    Hold(Way),
+    Emergency { held: bool },
+}
+/// A finger which is not on the lever.
+struct Touch {
+    id: u64,
+    part: Option<Part>,
+    x: f32,
+    y: f32,
+    time: f64,
+    /// Scrolls the sheet and no longer taps.
+    scrolls: bool,
+    last: f32,
+}
+
+pub struct TouchHud {
+    screen: Screen,
+    pose: Pose,
+    frame: Frame,
+    reading: Option<Reading>,
+    painter: draw::Painter,
+    grip: Option<Grip>,
+    touches: Vec<Touch>,
+    timer: Option<(f64, Due)>,
+    idle: Option<f64>,
+    closing: Option<f64>,
+    /// Start and duration of the filling of the emergency button.
+    arming: Option<f64>,
+    /// Start of the knob's glide and where it began.
+    glide: Option<(f64, f32)>,
+    notch: f32,
+    phase: Option<Phase>,
+    /// Without animation, for people who asked the system for that.
+    pub still: bool,
+    /// Keep the labels: a screen reader is running.
+    pub steady: bool,
+    pub commands: Vec<Command>,
+}
+
+impl TouchHud {
+    pub fn new(screen: Screen, now: f64) -> Self {
+        let mut hud = Self {
+            screen,
+            pose: Pose::default(),
+            frame: Frame::default(),
+            reading: None,
+            painter: draw::Painter::default(),
+            grip: None,
+            touches: Vec::new(),
+            timer: None,
+            idle: None,
+            closing: None,
+            arming: None,
+            glide: None,
+            notch: 0.,
+            phase: None,
+            still: false,
+            steady: false,
+            commands: Vec::new(),
+        };
+        // The first labels stand in for an introduction.
+        hud.wake(now, 8000.);
+        hud
+    }
+    pub fn resize(&mut self, screen: Screen) {
+        self.screen = screen;
+        self.painter.reset();
+    }
+    pub fn screen(&self) -> Screen {
+        self.screen
+    }
+    /// Show names and secondary readings for a moment after a tap.
+    fn wake(&mut self, now: f64, ms: f64) {
+        self.pose.awake = true;
+        self.idle = Some(now + ms);
+    }
+    /// Everything which can be touched, the topmost last.
+    pub fn spots(&self) -> &[Spot] {
+        &self.frame.spots
+    }
+    pub fn sheet(&self) -> Option<Sheet> {
+        self.pose.sheet
+    }
+    /// Next time at which `update` has work without any new input.
+    pub fn due(&self, now: f64) -> Option<f64> {
+        let moving = !self.still && (self.arming.is_some() || self.glide.is_some());
+        let soon = moving.then_some(now);
+        [self.timer.map(|t| t.0), self.idle, self.closing, soon].into_iter().flatten().reduce(f64::min)
+    }
+
+    /// Returns whether the controls use this pointer. All others move the
+    /// camera. A pointer keeps its owner from press to release.
+    pub fn pointer(&mut self, e: &Pointer, t: &Trip) -> bool {
+        match e.kind {
+            Kind::Down => self.down(e, t),
+            Kind::Move => {
+                if self.grip.as_ref().is_some_and(|g| g.id == e.id) {
+                    self.drag(e, t);
+                    return true;
+                }
+                self.slide(e)
+            }
+            Kind::Up | Kind::Cancel => {
+                if self.grip.as_ref().is_some_and(|g| g.id == e.id) {
+                    if e.kind == Kind::Up { self.drop() } else { self.cancel() }
+                    return true;
+                }
+                self.lift(e)
+            }
+        }
+    }
+    fn down(&mut self, e: &Pointer, t: &Trip) -> bool {
+        // A lost release must not leave an old finger behind.
+        self.touches.retain(|f| f.id != e.id);
+        let spot = self.frame.at(e.x, e.y).map(|s| (s.part, s.enabled));
+        let part = spot.map(|s| s.0);
+        let finger = Touch { id: e.id, part, x: e.x, y: e.y, time: e.time, scrolls: false, last: e.y };
+        let Some((part, enabled)) = spot else {
+            self.open(None, e.time, SHEET_IDLE);
+            self.touches.push(finger);
+            return false;
+        };
+        // Waking adds a line above these. Do not move one out from under a
+        // tap.
+        // In a sheet the same buttons stay where they are.
+        if self.pose.sheet.is_some() || !Self::loose(part) {
+            self.wake(e.time, IDLE_AFTER);
+        }
+        if self.closing.is_some() {
+            self.closing = Some(e.time + SHEET_IDLE);
+        }
+        match part {
+            Part::Lever | Part::Handle(_) => {
+                if self.grip.is_none() {
+                    self.grab(e, part, t);
+                } else {
+                    // A second finger on the lever does nothing.
+                    self.touches.push(Touch { part: Some(Part::Panel), ..finger });
+                }
+                return true;
+            }
+            Part::Fly(m) => self.commands.push(Command::Fly(m, true)),
+            _ => (),
+        }
+        if enabled {
+            self.pose.pressed = Some(part);
+        }
+        self.touches.push(finger);
+        true
+    }
+    /// Buttons of the column which grows with the labels.
+    fn loose(part: Part) -> bool {
+        use Part::*;
+        matches!(
+            part,
+            Reverser(_) | SwitchPower | SwitchSignal | Door | Ato | Fly(_) | ResetCamera | Branch(_)
+                | PreviousCar | NextCar | Seat | Panel
+        )
+    }
+    fn slide(&mut self, e: &Pointer) -> bool {
+        let inside = self.frame.spots.iter().find(|s| s.part == Part::Panel).map(|s| s.area);
+        let Some(f) = self.touches.iter_mut().find(|f| f.id == e.id) else {
+            return false;
+        };
+        if f.part.is_none() {
+            return false;
+        }
+        let in_sheet = self.pose.sheet.is_some() && inside.is_some_and(|a| a.contains(f.x, f.y));
+        if in_sheet && self.frame.overflow > 0. && (e.y - f.y).abs() >= SLACK {
+            f.scrolls = true;
+            self.pose.pressed = None;
+        }
+        if f.scrolls {
+            self.pose.scroll = (self.pose.scroll + f.last - e.y).clamp(0., self.frame.overflow);
+            self.closing = Some(e.time + SHEET_IDLE);
+        }
+        f.last = e.y;
+        true
+    }
+    fn lift(&mut self, e: &Pointer) -> bool {
+        let Some(i) = self.touches.iter().position(|f| f.id == e.id) else {
+            return false;
+        };
+        let f = self.touches.remove(i);
+        if self.pose.pressed == f.part {
+            self.pose.pressed = None;
+        }
+        let Some(part) = f.part else {
+            if e.kind == Kind::Up && (e.x - f.x).hypot(e.y - f.y) < 9. && e.time - f.time < 300. {
+                self.wake(e.time, IDLE_AFTER);
+            }
+            return false;
+        };
+        if let Part::Fly(m) = part {
+            self.commands.push(Command::Fly(m, false));
+            return true;
+        }
+        let hit = self.frame.at(e.x, e.y).filter(|s| s.part == part && s.enabled);
+        if e.kind == Kind::Up && !f.scrolls && hit.is_some() {
+            self.tap(part, e.time);
+        }
+        true
+    }
+    /// Activate a button, by a finger, a key or assistive technology.
+    pub fn tap(&mut self, part: Part, now: f64) {
+        match part {
+            Part::Toggle(sheet) => {
+                let open = self.pose.sheet == Some(sheet);
+                self.open((!open).then_some(sheet), now, SHEET_IDLE);
+                return;
+            }
+            Part::Panel | Part::Lever => return,
+            Part::Handle(press) => {
+                // Without a finger on the lever each activation is one step.
+                self.commands.push(match press {
+                    Press::Power => Command::Step(Way::Power),
+                    Press::Brake => Command::Step(Way::Brake),
+                    Press::Neutral => Command::Notch(0),
+                    Press::Emergency => Command::Notch(EMERGENCY),
+                });
+                return;
+            }
+            Part::View(_) | Part::Dispatch => self.open(Some(Sheet::Views), now, 3200.),
+            Part::Sound | Part::Rate => (),
+            _ if self.pose.sheet == Some(Sheet::Menu) => self.open(None, now, SHEET_IDLE),
+            _ => (),
+        }
+        self.commands.push(Command::Tap(part));
+    }
+    fn open(&mut self, sheet: Option<Sheet>, now: f64, ms: f64) {
+        if self.pose.sheet != sheet {
+            self.pose.scroll = 0.;
+        }
+        self.pose.sheet = sheet;
+        self.closing = sheet.map(|_| now + ms);
+    }
+
+    fn grab(&mut self, e: &Pointer, part: Part, t: &Trip) {
+        let press = if let Part::Handle(p) = part { Some(p) } else { None };
+        self.grip = Some(Grip {
+            id: e.id,
+            y: e.y,
+            base: if t.ato { 0. } else { t.notch as f32 },
+            press,
+            moved: false,
+            held: false,
+            past: false,
+        });
+        self.pose.gripped = true;
+        let due = match press {
+            Some(Press::Power) => Due::Hold(Way::Power),
+            Some(Press::Brake) => Due::Hold(Way::Brake),
+            Some(Press::Emergency) => {
+                self.arming = Some(e.time);
+                Due::Emergency { held: true }
+            }
+            _ => return,
+        };
+        self.timer = Some((e.time + LONG_PRESS, due));
+    }
+    fn drag(&mut self, e: &Pointer, t: &Trip) {
+        let step = self.screen.step();
+        let grip = self.grip.as_mut().unwrap();
+        let dy = e.y - grip.y;
+        if grip.held {
+            // A thumb that rested first can still pull. Stop repeating and
+            // carry on from the step it reached.
+            if dy.abs() < SLACK {
+                return;
+            }
+            let past = t.notch == EMERGENCY;
+            grip.held = false;
+            grip.moved = true;
+            grip.past = past;
+            grip.y = e.y;
+            grip.base = if past { BOTTOM - 2 } else { t.notch } as f32;
+            self.commands.push(Command::Release);
+            return;
+        }
+        if !grip.moved {
+            if dy.abs() < SLACK {
+                return;
+            }
+            grip.moved = true;
+            self.timer = None;
+            self.arming = None;
+        }
+        let raw = grip.base - dy / step;
+        let past = raw < BOTTOM as f32 - DETENT;
+        if past != grip.past {
+            grip.past = past;
+            self.arming = past.then_some(e.time);
+            self.timer = past.then_some((e.time + DETENT_HOLD, Due::Emergency { held: false }));
+        }
+        // Emergency stays applied until the finger pulls back above the
+        // detent.
+        if past && t.notch == EMERGENCY {
+            return;
+        }
+        let next = (guide::round(f64::from(raw)) as i32).clamp(BOTTOM, TOP);
+        if next != t.notch {
+            self.commands.push(Command::Notch(next));
+        }
+    }
+    fn drop(&mut self) {
+        let Some(grip) = &self.grip else { return };
+        let (press, tap) = (grip.press, !grip.moved && !grip.held);
+        self.cancel();
+        if !tap {
+            return;
+        }
+        match press {
+            Some(Press::Power) => self.commands.push(Command::Step(Way::Power)),
+            Some(Press::Brake) => self.commands.push(Command::Step(Way::Brake)),
+            Some(Press::Neutral) => self.commands.push(Command::Notch(0)),
+            Some(Press::Emergency) => self.commands.push(Command::EmergencyHint),
+            None => (),
+        }
+    }
+    /// Let go of the lever where it is, as when the application becomes
+    /// inactive.
+    pub fn cancel(&mut self) {
+        self.timer = None;
+        self.grip = None;
+        self.arming = None;
+        self.pose.gripped = false;
+        self.commands.push(Command::Release);
+    }
+    fn run_timers(&mut self, now: f64) {
+        if let Some((at, due)) = self.timer
+            && at <= now
+        {
+            self.timer = None;
+            let held = !matches!(due, Due::Emergency { held: false });
+            if let Some(g) = self.grip.as_mut().filter(|_| held) {
+                g.held = true;
+            }
+            match due {
+                Due::Hold(way) => self.commands.push(Command::Hold(way)),
+                Due::Emergency { .. } => {
+                    self.arming = None;
+                    self.commands.push(Command::Notch(EMERGENCY));
+                }
+            }
+        }
+        if self.idle.is_some_and(|at| at <= now) && !self.steady {
+            self.idle = None;
+            self.pose.awake = false;
+        }
+        if self.closing.is_some_and(|at| at <= now) {
+            self.open(None, now, SHEET_IDLE);
+        }
+    }
+
+    /// Read the trip, run the timers and lay everything out again.
+    pub fn update(&mut self, j: &Journey, t: &Trip, scene: &Scene, now: f64) {
+        self.run_timers(now);
+        // An open cab sheet holds every switch, so nothing is left beneath.
+        let cab = self.pose.sheet == Some(Sheet::Cab);
+        for cue in Cue::ALL {
+            let here = self.pose.cues.contains(&cue);
+            let due = !cab && cue.due(t);
+            if due && !here {
+                self.pose.cues.push(cue);
+            } else if here && !due {
+                self.pose.cues.retain(|&c| c != cue);
+            }
+        }
+        // An arrival, a missed stop and locked doors end what a finger was
+        // doing.
+        let ends = matches!(t.phase, Phase::Stopped | Phase::Missed | Phase::Closed);
+        let changed = self.phase.replace(t.phase).is_some_and(|p| p != t.phase);
+        if changed && ends || t.mode == Mode::Ride && self.grip.is_some() {
+            self.cancel();
+        }
+        self.pose.arming = self.arming.map(|from| if self.still { 1. } else { ((now - from) / 300.).min(1.) as f32 });
+        let notch = if t.notch == EMERGENCY { BOTTOM - 2 } else { t.notch } as f32;
+        if self.reading.is_none() || self.still {
+            (self.pose.knob, self.glide) = (notch, None);
+        } else if notch != self.notch {
+            self.glide = Some((now, self.pose.knob));
+        }
+        self.notch = notch;
+        if let Some((from, start)) = self.glide {
+            let p = ((now - from) / KNOB_GLIDE).min(1.) as f32;
+            self.pose.knob = start + (notch - start) * ease_out(p);
+            if p >= 1. {
+                self.glide = None;
+            }
+        }
+        let reading = reading::read(j, t, scene);
+        self.frame = frame::build(&self.screen, j, t, scene, &reading, &self.pose);
+        self.pose.scroll = self.pose.scroll.min(self.frame.overflow);
+        self.reading = Some(reading);
+    }
+    /// Draw what changed. Returns the parts in pixels: left, top, right,
+    /// bottom.
+    pub fn paint(&mut self, surface: &mut Surface) -> Vec<[i32; 4]> {
+        self.painter.paint(&self.frame.draws, (self.screen.scale, self.screen.grid()), surface)
+    }
+}
+
+/// cubic-bezier(0, 0, .58, 1)
+fn ease_out(x: f32) -> f32 {
+    let (mut lo, mut hi) = (0f32, 1f32);
+    for _ in 0..16 {
+        let u = (lo + hi) / 2.;
+        let at = 3. * (1. - u) * u * u * 0.58 + u * u * u;
+        if at < x { lo = u } else { hi = u }
+    }
+    let u = (lo + hi) / 2.;
+    3. * (1. - u) * u * u + u * u * u
+}
+
+/// Share of the display in which the scene can be seen: the mean
+/// transparency, as scripts/seoul/check-immersion.mjs measures it.
+pub fn visible_share(surface: &Surface) -> f64 {
+    let pixels = surface.pixels().chunks_exact(4);
+    let n = pixels.len() as f64;
+    1. - pixels.map(|p| f64::from(p[3])).sum::<f64>() / 255. / n
+}
