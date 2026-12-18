@@ -67,6 +67,30 @@
 - 낮·밤 전환: `airport-stations.ts:airportLight`가 `arex-skylight` 재질 색만 바꾼다(0xc5e7ff, 0xffc7a1, 0x27374e).
 - 기반 주의: `base`·`steel`·`rubber`·`paint`는 이 파일들이 가장 많이 쓰는 재질이고 `materials.ts`의 `built-surface-v1` 패치(때, 모서리 밝기, 바닥 그늘)가 걸린다. 계측상 역 삼각형의 90% 안팎이 이 네 재질과 `light`·`glass`다. 이 패치를 먼저 옮기면 역 전체 인상이 함께 맞는다.
 
+### 셰이더 조합 실측
+
+재질 대조 시험의 역 사례 15곳(강남, 시청, 여의도 5·9호선, 동작 급행, 김포공항, 가양, 인천공항1터미널, 수서, 북한산우이, 옥수, 신도림, 성수, 남위례, 덕정)을 장면 묶음으로 저장해 센 결과다. 역 하나가 드로 42~76개, 재질 30~45개, 캔버스 12~27장(210만~640만 화소)을 쓴다. 고유 셰이더 키는 세 개뿐이고 나머지는 three.js 기본 재질의 조합이다.
+
+| 재질 | 키 | 정점·맵 | 쓰는 곳 |
+|---|---|---|---|
+| Standard, 양면, 인스턴스 | `built-surface-v1` | 인스턴스 색 | `base` `steel` `paint` `rubber` `chrome` `column` |
+| Standard, 양면, 인스턴스 | `seoul-pier` | 인스턴스 색 | 폭 0.8 m 이상의 `column`(`Batch.add`가 바꿔 넣음) |
+| Standard, 양면 | 없음 | 정점색 | 같은 여섯 재질의 `sweep`. **복제할 때 `onBeforeCompile`이 따라오지 않으므로 때·모서리 효과가 없다** |
+| Standard, 양면 | 없음 | 정점색(1 초과), map, normalMap, roughnessMap | 벽·바닥 `sweep`: `tile` `porcelain` `granite` `cement` `bed` `liner` `grime` |
+| Standard, 양면, 인스턴스 | 없음 | map, normalMap, roughnessMap | 상자로 놓은 석재·타일 |
+| Standard, 양면 | 없음 | 정점색, map, bumpMap | 점자블록 `bumps` `ribs`. 같은 캔버스를 두 맵에 쓴다 |
+| Standard, 반투명, 한 번만 그림 | 없음 | 인스턴스 색 | `glass`, 옥수 `oksu-polycarbonate`(정점색) |
+| Basic, 양면 | 없음 | 인스턴스 색 또는 정점색 | `light` `lamp` `strip` `red` `dim` `gloom`, `arex-skylight` |
+| Basic, 앞면 | 없음 | map(캔버스), 일부 alphaTest 0.48 | 역명판·안내판·광고·전광판 |
+| Basic, 반투명 | 없음 | map | 접지 그림자 `shadow` |
+| Basic, 가산 | 없음 | map, 정점색 | 바닥 반사 띠 `reflection` |
+| Standard, 앞면 | 없음 | 정점색, 인스턴스 모프 4개 | 승객 |
+
+- `weathered-sleeper`도 나오지만 역이 아니라 개별 장소 모듈이 놓은 침목이다. 레인 3의 재질을 그대로 쓴다.
+- 비·눈에서는 Standard 재질의 키 뒤에 `-weather-무게`가 붙는다(`weather.ts`). 지붕 있는 승강장도 같은 재질을 쓰므로 젖음 처리는 레인 6과 함께 확인한다.
+- 전용 렌더 패스는 없다. 지하역의 반사는 `world.ts`가 만드는 반사 프로브와 환경맵 혼합에 기댄다.
+- 인천공항 천창 `arex-skylight`의 색은 게임 시계의 분이 바뀔 때 `airportLight`가 정한다. 첫 분에는 역을 만들기 전에 불려 효과가 없으므로, 밤에 출발하면 다음 분까지 낮 색이 남는다(`free-ke-t1-night`). 웹의 동작이므로 Metal에서 따로 고치지 않는다.
+
 ## 동적 요소
 
 | 객체 | 입력 | 갱신 방식 |

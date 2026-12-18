@@ -3,8 +3,17 @@
 //! 매크로를 풀고 쓰지 않는 선언을 버린 뒤, 결합 샘플러와 낱개 유니폼을 블록으로
 //! 다시 묶어 naga의 GLSL 해석기에 넘긴다. 유니폼의 위치는 naga가 계산한 값을 쓴다.
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+/// 삼각형마다 따로 음영한다. 무게중심 좌표를 지원하지 않는 기기에서만 끈다.
+pub static SEPARATE: AtomicBool = AtomicBool::new(true);
+
+/// 무게중심 좌표로 바꿀 조각 입력의 자리. 실제 varying은 이 번호까지 쓰지 않는다.
+const CORNER: &str = "@location(29)";
 
 type Tokens = Vec<String>;
+
+const POINT: &str = "web_PointCoord";
 
 fn word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
@@ -673,7 +682,8 @@ pub fn group(name: &str) -> Group {
         | "pointLights" | "hemisphereLights" | "directionalLightShadows" | "spotLightShadows"
         | "directionalShadowMatrix" | "spotLightMatrix" | "directionalShadowMap"
         | "spotShadowMap" | "directionalShadowMap_0" | "spotShadowMap_0" | "fogColor"
-        | "fogDensity" | "dfgLUT" | "envMap" | "envMapRotation" | "envMapIntensity" | "toneMappingExposure" => Group::Frame,
+        | "fogDensity" | "dfgLUT" | "envMap" | "envMapRotation" | "envMapIntensity" | "toneMappingExposure"
+        | "web_viewport" => Group::Frame,
         _ => Group::Material,
     }
 }
@@ -730,6 +740,8 @@ pub struct Attribute {
 
 #[derive(Clone, Debug)]
 pub struct Program {
+    /// 점을 사각형으로 펼친다. 정점 여섯 개를 점 개수만큼 인스턴스로 그려야 한다.
+    pub points: bool,
     pub vertex: String,
     pub fragment: String,
     pub attributes: Vec<Attribute>,
@@ -890,6 +902,11 @@ fn emit(
             }
         }
     }
+    // wgpu에는 점의 크기가 없다. 점마다 삼각형 둘을 그리고 속성은 점 단위로 읽는다.
+    let points = varyings.iter().any(|(v, ..)| v.name == POINT);
+    if points && vertex {
+        out += "float gl_PointSize;\n";
+    }
     let way = if vertex { "out" } else { "in" };
     for (v, flat, location) in varyings {
         let flat = if *flat { "flat " } else { "" };
@@ -943,6 +960,8 @@ fn emit(
                 out.push(t.clone());
             } else if let Some(combined) = kinds.get(t) {
                 out.push(format!("{combined}({t}, {t}_smp)"));
+            } else if t == "gl_PointCoord" {
+                out.push(POINT.into());
             } else if booleans.contains(t.as_str()) {
                 out.push(format!("({t} != 0)"));
             } else if floats.contains(t.as_str()) && body.get(i + 1).is_some_and(|x| x == "[") {
@@ -1003,6 +1022,15 @@ fn emit(
             _ => {}
         }
     }
+    let uses = |names: &[&str]| {
+        list.iter()
+            .any(|i| matches!(i, Item::Function { body, .. } if body.iter().any(|t| names.contains(&t.as_str()))))
+    };
+    let separate =
+        !vertex && SEPARATE.load(Relaxed) && uses(&["dFdx", "dFdy", "fwidth"]) && uses(&["pc_fragColor"]);
+    if separate {
+        out += "layout(location = 29) in vec3 web_corner;\n";
+    }
     out += "void main() {\n";
     if vertex {
         for a in attributes.iter().filter(|a| a.columns > 1) {
@@ -1027,6 +1055,14 @@ fn emit(
     if vertex {
         out += "  web_main();\n";
         spread(&mut out)?;
+        if points {
+            out += &format!(
+                "  int k = int(gl_VertexIndex);
+  vec2 corner = vec2(k == 1 || k == 2 || k == 4 ? 1.0 : 0.0, k == 2 || k == 4 || k == 5 ? 1.0 : 0.0);
+  {POINT} = vec2(corner.x, 1.0 - corner.y);
+  gl_Position.xy += (corner * 2.0 - 1.0) * gl_PointSize / web_viewport * gl_Position.w;\n"
+            );
+        }
         // 행 0이 WebGL처럼 아래쪽이 되도록 뒤집고 깊이를 0~1로 옮긴다.
         // 텍스처 좌표, gl_FragCoord, dFdy가 모두 WebGL과 같아진다.
         out += "  gl_Position.y = -gl_Position.y;\n";
@@ -1034,6 +1070,13 @@ fn emit(
     } else {
         spread(&mut out)?;
         out += "  web_main();\n";
+        // Apple GPU는 색인으로 이어진 삼각형들의 화소를 한 묶음으로 합쳐 음영한다. 그러면
+        // dFdx가 이웃 삼각형과의 차이가 되어, 법선 미분으로 거칠기를 높이는 모서리가
+        // WebGL과 달라진다. 무게중심 좌표를 읽는 셰이더는 합치지 않는다. MSAA에서는 화소
+        // 중심이 작은 삼각형 밖에 놓여 좌표가 1을 크게 넘으므로 나올 수 없는 값과 견준다.
+        if separate {
+            out += "  if (web_corner.x == 1.5e30) pc_fragColor = vec4(0.0);\n";
+        }
     }
     out += "}\n";
     Ok(out)
@@ -1120,12 +1163,28 @@ fn compile(source: &str, stage: naga::ShaderStage) -> Result<(naga::Module, Stri
     .map_err(|e| format!("{:?}", e.into_inner()))?;
     let text = naga::back::wgsl::write_string(&module, &info, naga::back::wgsl::WriterFlags::empty())
         .map_err(|e| e.to_string())?;
+    // naga의 GLSL 해석기는 무게중심 좌표를 정수 하나로 읽으므로 이름만 빌린 입력을 바꿔 쓴다.
+    let text = match text.find(CORNER) {
+        Some(at) => {
+            let end = at + text[at..].find(" web_corner").ok_or("무게중심 입력")?;
+            format!("{}@builtin(barycentric){}", &text[..at], &text[end..])
+        }
+        None => text,
+    };
     Ok((module, format!("diagnostic(off, derivative_uniformity);\n{text}")))
 }
 
 /// WebGLProgram이 컴파일하는 최종 GLSL 한 쌍을 옮긴다.
 pub fn translate(vertex: &str, fragment: &str) -> Result<Program, String> {
-    let (v, f) = (load(vertex)?, load(fragment)?);
+    let (mut v, f) = (load(vertex)?, load(fragment)?);
+    let points = v.iter().any(|i| matches!(i, Item::Function { body, .. } if body.iter().any(|t| t == "gl_PointSize")));
+    if points {
+        v.push(Item::Uniform(Variable {
+            ty: "vec2".into(),
+            name: "web_viewport".into(),
+            size: None,
+        }));
+    }
     let mut uniforms = Uniforms {
         blocks: Default::default(),
         textures: vec![],
@@ -1218,6 +1277,14 @@ pub fn translate(vertex: &str, fragment: &str) -> Result<Program, String> {
             };
         }
     }
+    if points {
+        let var = Variable {
+            ty: "vec2".into(),
+            name: POINT.into(),
+            size: None,
+        };
+        varyings.push((var, false, location));
+    }
     // 조각 쪽에서 읽지 않는 출력은 일반 전역 변수로 남긴다.
     let mut dropped = vec![];
     for item in &v {
@@ -1246,6 +1313,7 @@ pub fn translate(vertex: &str, fragment: &str) -> Result<Program, String> {
     reflect(&vm, &mut blocks);
     reflect(&fm, &mut blocks);
     Ok(Program {
+        points,
         vertex,
         fragment,
         attributes,
@@ -1299,6 +1367,15 @@ mod tests {
         let slots = &p.blocks[Group::Material as usize].slots;
         assert_eq!(slots["shadows[1].bias"].offset % 16, 0);
         assert!(p.vertex.contains("@vertex") && p.fragment.contains("@fragment"));
+    }
+
+    #[test]
+    fn derivatives_stay_inside_one_triangle() {
+        let plain = translate(VERTEX, FRAGMENT).unwrap();
+        assert!(!plain.fragment.contains("barycentric"));
+        let source = FRAGMENT.replace("gl_FragColor = ", "gl_FragColor = fwidth( at[ 0 ].x ) * ");
+        let p = translate(VERTEX, &source).unwrap();
+        assert!(p.fragment.contains("@builtin(barycentric) web_corner"), "{}", p.fragment);
     }
 
     #[test]

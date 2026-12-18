@@ -1,0 +1,245 @@
+//! 웹 `src/scene/post.ts`의 `Film`. 셰이더 원문은 빌드 때 그 파일에서 가져온다.
+use super::{
+    gpu::{Fill, Gpu, Shape, Values},
+    program::{LIBRARY, Params},
+    scn::Frame,
+};
+use wgpu as g;
+
+pub const HDR: g::TextureFormat = g::TextureFormat::Rgba16Float;
+
+/// 크기에 묶인 그림 버퍼.
+pub struct Film {
+    pub size: [u32; 2],
+    pub samples: u32,
+    pub colour: g::TextureView,
+    pub depth: g::TextureView,
+    /// 다중 표본을 합친 장면.
+    pub scene: g::TextureView,
+    pub linear_scene: g::Texture,
+    flat_depth: g::TextureView,
+    glow: [g::TextureView; 2],
+    occlusion: g::TextureView,
+    pub output: g::Texture,
+    resolve: g::RenderPipeline,
+    linear: g::Sampler,
+    nearest: g::Sampler,
+}
+
+impl Film {
+    pub fn new(device: &g::Device, size: [u32; 2], samples: u32) -> Self {
+        let texture = |w: u32, h: u32, format, samples| {
+            device.create_texture(&g::TextureDescriptor {
+                label: Some("film"),
+                size: g::Extent3d {
+                    width: w.max(1),
+                    height: h.max(1),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: samples,
+                dimension: g::TextureDimension::D2,
+                format,
+                usage: g::TextureUsages::RENDER_ATTACHMENT
+                    | g::TextureUsages::TEXTURE_BINDING
+                    | if samples == 1 {
+                        g::TextureUsages::COPY_SRC
+                    } else {
+                        g::TextureUsages::empty()
+                    },
+                view_formats: if format == g::TextureFormat::Rgba8Unorm {
+                    &[g::TextureFormat::Rgba8UnormSrgb]
+                } else {
+                    &[]
+                },
+            })
+        };
+        let [w, h] = size;
+        let view = |w, h, format, samples| texture(w, h, format, samples).create_view(&Default::default());
+        let module = device.create_shader_module(g::ShaderModuleDescriptor {
+            label: Some("depth resolve"),
+            // WebGL의 깊이 블릿처럼 첫 표본을 고른다.
+            source: g::ShaderSource::Wgsl(
+                format!(
+                    "@group(0) @binding(0) var depth: {};
+                    @vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {{
+                        return vec4f(f32(i << 1u & 2u) * 2. - 1., 1. - f32(i & 2u) * 2., 0., 1.);
+                    }}
+                    @fragment fn first(@builtin(position) at: vec4f) -> @location(0) vec4f {{
+                        return vec4f(textureLoad(depth, vec2u(at.xy), 0));
+                    }}",
+                    if samples > 1 {
+                        "texture_depth_multisampled_2d"
+                    } else {
+                        "texture_depth_2d"
+                    }
+                )
+                .into(),
+            ),
+        });
+        let resolve = device.create_render_pipeline(&g::RenderPipelineDescriptor {
+            label: Some("depth resolve"),
+            layout: None,
+            vertex: g::VertexState {
+                module: &module,
+                entry_point: Some("vertex"),
+                buffers: &[],
+                compilation_options: Default::default(),
+            },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(g::FragmentState {
+                module: &module,
+                entry_point: Some("first"),
+                compilation_options: Default::default(),
+                targets: &[Some(g::TextureFormat::R32Float.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let scene = texture(w, h, HDR, 1);
+        let sampler = |filter| {
+            device.create_sampler(&g::SamplerDescriptor {
+                mag_filter: filter,
+                min_filter: filter,
+                ..Default::default()
+            })
+        };
+        Self {
+            size,
+            samples,
+            colour: view(w, h, HDR, samples),
+            depth: view(w, h, super::gpu::DEPTH, samples),
+            scene: scene.create_view(&Default::default()),
+            linear_scene: scene,
+            flat_depth: view(w, h, g::TextureFormat::R32Float, 1),
+            glow: std::array::from_fn(|_| view(w >> 2, h >> 2, HDR, 1)),
+            occlusion: view(w, h, g::TextureFormat::Rg16Float, 1),
+            output: texture(w, h, g::TextureFormat::Rgba8Unorm, 1),
+            resolve,
+            linear: sampler(g::FilterMode::Linear),
+            nearest: sampler(g::FilterMode::Nearest),
+        }
+    }
+
+    pub fn develop(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64) {
+        let (w, h) = (self.size[0] as f64, self.size[1] as f64);
+        let run = |gpu: &mut Gpu,
+                       encoder: &mut g::CommandEncoder,
+                       name: &str,
+                       values: &[(&str, &[f64])],
+                       textures: &[(&str, &g::TextureView, &g::Sampler)],
+                       view: &g::TextureView,
+                       format| {
+            let params = Params {
+                kind: "ShaderMaterial".into(),
+                name: name.into(),
+                srgb_output: name == "composite",
+                ..Default::default()
+            };
+            let shader = gpu
+                .shader(&params, "", 0, &LIBRARY.film[name])
+                .unwrap_or_else(|e| panic!("{e}"));
+            let values: Values = values.iter().map(|(k, v)| (k.to_string(), v.to_vec())).collect();
+            gpu.fill(
+                encoder,
+                Fill {
+                    shader,
+                    shape: Shape::Quad,
+                    values: &values,
+                    textures,
+                    view,
+                    format,
+                },
+            );
+        };
+        let pixel = [1. / w, 1. / h];
+        let [a, b] = &self.glow;
+        let small = [((self.size[0] >> 2).max(1)) as f64, ((self.size[1] >> 2).max(1)) as f64];
+        run(
+            gpu,
+            encoder,
+            "bright",
+            &[("pixel", &pixel)],
+            &[("inputFrame", &self.scene, &self.linear)],
+            a,
+            HDR,
+        );
+        for k in if frame.high { &[0.8, 2.4][..] } else { &[1.5] } {
+            run(
+                gpu,
+                encoder,
+                "blur",
+                &[("delta", &[k / small[0], 0.])],
+                &[("inputFrame", a, &self.linear)],
+                b,
+                HDR,
+            );
+            run(
+                gpu,
+                encoder,
+                "blur",
+                &[("delta", &[0., k / small[1]])],
+                &[("inputFrame", b, &self.linear)],
+                a,
+                HDR,
+            );
+        }
+        if frame.high {
+            let source = gpu.device.create_bind_group(&g::BindGroupDescriptor {
+                label: None,
+                layout: &self.resolve.get_bind_group_layout(0),
+                entries: &[g::BindGroupEntry {
+                    binding: 0,
+                    resource: g::BindingResource::TextureView(&self.depth),
+                }],
+            });
+            {
+                let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+                    label: Some("depth resolve"),
+                    color_attachments: &[Some(g::RenderPassColorAttachment {
+                        view: &self.flat_depth,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: g::Operations {
+                            load: g::LoadOp::Clear(g::Color::WHITE),
+                            store: g::StoreOp::Store,
+                        },
+                    })],
+                    ..Default::default()
+                });
+                pass.set_pipeline(&self.resolve);
+                pass.set_bind_group(0, &source, &[]);
+                pass.draw(0..3, 0..1);
+            }
+            run(
+                gpu,
+                encoder,
+                "occlusion",
+                &[("px", &pixel), ("planes", &[near, far]), ("radius", &[h * 0.085])],
+                &[("zMap", &self.flat_depth, &self.nearest)],
+                &self.occlusion,
+                g::TextureFormat::Rg16Float,
+            );
+        }
+        run(
+            gpu,
+            encoder,
+            "composite",
+            &[
+                ("px", &pixel),
+                ("exposure", &[frame.exposure]),
+                ("daylight", &[frame.daylight]),
+                ("fx", &[frame.high as u8 as f64]),
+            ],
+            &[
+                ("frame", &self.scene, &self.linear),
+                ("halo", a, &self.linear),
+                ("occlusionMap", &self.occlusion, &self.nearest),
+            ],
+            &self.output.create_view(&Default::default()),
+            g::TextureFormat::Rgba8Unorm,
+        );
+    }
+}
