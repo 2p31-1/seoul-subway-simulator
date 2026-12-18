@@ -31,6 +31,8 @@ pub struct Update {
     pub interface: Option<Patch>,
     /// Messages for the sound mixer and the speech service.
     pub sounds: Vec<Value>,
+    /// Samples of the melodies among them: id, left and right.
+    pub tunes: Vec<(u64, [Vec<f32>; 2])>,
     pub cursor: String,
     /// A text field has the focus.
     pub typing: bool,
@@ -99,12 +101,29 @@ impl Station {
             None
         };
         let sounds = self.page.eval("game.sounds()")?;
+        let sounds: Vec<Value> =
+            serde_json::from_str(&sounds).map_err(|e| format!("소리 명령: {e}"))?;
+        let mut tunes = Vec::new();
+        for id in sounds
+            .iter()
+            .filter(|m| m["type"] == "music")
+            .filter_map(|m| m["id"].as_u64())
+        {
+            let data = self.page.bytes(&format!("game.tune({id})"))?;
+            let all: Vec<f32> = data
+                .chunks_exact(4)
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect();
+            let (left, right) = all.split_at(all.len() / 2);
+            tunes.push((id, [left.to_vec(), right.to_vec()]));
+        }
         self.ready = true;
         Ok(Update {
             status: self.page.status.clone(),
             scene,
             interface: view::patch(),
-            sounds: serde_json::from_str(&sounds).map_err(|e| format!("소리 명령: {e}"))?,
+            sounds,
+            tunes,
             cursor: self.page.eval("game.cursor??'default'")?,
             typing: self.page.eval("ui.typing")? == "true",
             answer: None,

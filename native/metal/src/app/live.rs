@@ -320,10 +320,54 @@ fn key_name(key: &Key) -> String {
     }
 }
 
+/// The native mixer and speech service behind the web's sound commands.
+struct Sound {
+    mixer: crate::audio::Audio,
+    speech: crate::announcement::Speech,
+    introduced: bool,
+}
+impl Sound {
+    fn new() -> Self {
+        Self {
+            mixer: crate::audio::Audio::new(),
+            speech: crate::announcement::Speech::new(),
+            introduced: false,
+        }
+    }
+    fn play(&mut self, update: &Update) {
+        for message in &update.sounds {
+            if message["type"] == "music" {
+                let id = message["id"].as_u64();
+                let tune = update.tunes.iter().find(|t| Some(t.0) == id);
+                if let Some((id, channels)) = tune {
+                    let number = |name: &str| message[name].as_f64().unwrap_or(0.) as f32;
+                    let (volume, rate) = (number("volume"), number("sampleRate"));
+                    self.mixer.music(*id, volume, rate, channels.clone());
+                }
+            } else if !self.mixer.message(message) {
+                self.speech.message(message);
+            }
+        }
+    }
+    /// Voices once, then the progress of spoken lines.
+    fn report(&mut self, worker: &Worker) {
+        if !self.introduced {
+            self.introduced = true;
+            let voices = serde_json::Value::from(self.speech.voices());
+            worker.script(format!("game.setVoices({voices})"));
+        }
+        for (id, event) in self.speech.poll() {
+            worker.script(format!("game.spoken({id},{})", quoted(event)));
+        }
+    }
+}
+
 struct Live {
     setup: Option<(Setup, (u32, u32))>,
     worker: Option<Worker>,
     stage: Option<Stage>,
+    /// Absent in silent runs.
+    sound: Option<Sound>,
     window: Option<Arc<Window>>,
     input: Input,
     previous: Instant,
@@ -352,6 +396,9 @@ impl Live {
             match update {
                 Ok(update) => {
                     stage.apply(&update);
+                    if let Some(sound) = &mut self.sound {
+                        sound.play(&update);
+                    }
                     if self.cursor != update.cursor {
                         self.cursor.clone_from(&update.cursor);
                         window.set_cursor(match update.cursor.as_str() {
@@ -370,6 +417,9 @@ impl Live {
                 }
                 Err(e) => return self.fail(el, e),
             }
+        }
+        if let Some(sound) = &mut self.sound {
+            sound.report(worker);
         }
         if stage.interface.needs_full() {
             worker.send(Order::Repaint);
@@ -532,10 +582,12 @@ fn options(args: &[String]) -> Result<(), String> {
     let mut setup = Setup::new(public, super::trip::settings());
     let mut size = (1280, 720);
     let mut play = None;
+    let mut silent = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         if arg == "--mute" {
             setup = setup.prefer(r#"{"muted":true}"#);
+            silent = true;
             continue;
         }
         let value = rest.next().ok_or_else(|| format!("{arg} 값이 필요합니다."))?;
@@ -564,18 +616,19 @@ fn options(args: &[String]) -> Result<(), String> {
             }
             replay(setup, size, &script)
         }
-        None => launch(setup, size),
+        None => launch(setup, size, silent),
     }
 }
 
 /// Open the window. Returns when it is closed.
-pub fn launch(setup: Setup, size: (u32, u32)) -> Result<(), String> {
+pub fn launch(setup: Setup, size: (u32, u32), silent: bool) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     event_loop.set_control_flow(ControlFlow::Wait);
     let mut live = Live {
         setup: Some((setup, size)),
         worker: None,
         stage: None,
+        sound: (!silent).then(Sound::new),
         window: None,
         input: Input::default(),
         previous: Instant::now(),
