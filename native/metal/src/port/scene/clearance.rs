@@ -1,1 +1,117 @@
-//! src/scene/clearance.ts (not ported yet)
+//! `src/scene/clearance.ts`.
+use super::arex_west::susaek_rails;
+use super::han::{han_layout, han_siding};
+use super::way::{gap_at, proportions};
+use crate::course::Course;
+use crate::js;
+use crate::seoul::seongsu::{seongsu_cell, yard_cell};
+use crate::material::KeyMap;
+
+const SIZE: f64 = 60.;
+fn cell(a: f64, b: f64) -> u64 {
+    (a * 4096. + b) as i64 as u64
+}
+struct Sample {
+    x: f64,
+    z: f64,
+    roof: f64,
+    r: f64,
+    rail: f64,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Adjacent {
+    pub distance: f64,
+    pub height: f64,
+}
+
+/// The scenery footprint files contain plan rectangles only. Limit the
+/// vertical extent of those approximations using the two running clearances.
+/// In particular a building over an underground station must end above it.
+/// The physical course, elevations and train clearance are read-only here.
+pub struct Clearance {
+    // Never iterated, so the order of the keys does not matter.
+    bins: KeyMap<u64, Vec<Sample>>,
+}
+impl Clearance {
+    pub fn new(c: &Course) -> Self {
+        let mut bins: KeyMap<u64, Vec<Sample>> = KeyMap::default();
+        let mut push = |s: Sample| bins.entry(cell(js::floor(s.x / SIZE), js::floor(s.z / SIZE))).or_default().push(s);
+        let top = proportions(c).roof + 0.83;
+        let junctions = [
+            seongsu_cell(c, 0., c.length).map(|j| j.rows.clone()),
+            yard_cell(c, -500., c.length + 500.).map(|j| j.rows.clone()),
+        ];
+        for rows in junctions.into_iter().flatten() {
+            for row in rows {
+                for [x, y, z, _] in row {
+                    push(Sample { x, z, rail: y, roof: y + top, r: 3.85 });
+                }
+            }
+        }
+        let mut d = -180.;
+        while d < c.length + 180. {
+            let (p, s) = (c.frame(d), c.nearest(d));
+            let gap = gap_at(c, d);
+            let station = js::abs(s.d - d) < s.half + 3.;
+            let mut offsets = if station { vec![0., gap * 0.5, gap] } else { vec![0., gap] };
+            if c.line.code == "Ke" {
+                offsets.extend(susaek_rails(c, d));
+            }
+            if let Some(han) = han_layout(c, d) {
+                offsets.extend(han.positions);
+                offsets.extend(han_siding(c, d));
+            }
+            if station && s.side < 0. {
+                offsets.extend([-3.6, gap + 3.6]);
+            }
+            for local in offsets {
+                let dx = local * c.layout_sign(d);
+                let (x, z) = (p.x - p.dz * dx, p.z + p.dx * dx);
+                push(Sample { x, z, rail: p.y, roof: p.y + top, r: if station { 3.85 } else { 3.27 } });
+            }
+            d += 3.;
+        }
+        Self { bins }
+    }
+    pub fn adjacent(&self, x: f64, z: f64) -> Adjacent {
+        let mut out = Adjacent { distance: 60., height: 0. };
+        let (i, j) = (js::floor(x / SIZE), js::floor(z / SIZE));
+        for a in [i - 1., i, i + 1.] {
+            for b in [j - 1., j, j + 1.] {
+                for p in self.bins.get(&cell(a, b)).into_iter().flatten() {
+                    let r = js::hypot(&[p.x - x, p.z - z]);
+                    if r < out.distance {
+                        out = Adjacent { distance: r, height: p.rail };
+                    }
+                }
+            }
+        }
+        out
+    }
+    pub fn floor(&self, x: f64, z: f64, w: f64, l: f64, rotation: f64) -> f64 {
+        assert!((x + z + w + l + rotation).is_finite(), "Invalid scenery footprint");
+        let (cs, sn) = (js::cos(rotation), js::sin(rotation));
+        let ex = (js::abs(cs) * w + js::abs(sn) * l) * 0.5 + 4.;
+        let ez = (js::abs(sn) * w + js::abs(cs) * l) * 0.5 + 4.;
+        let mut y = f64::NEG_INFINITY;
+        let (right, last) = (js::floor((x + ex) / SIZE), js::floor((z + ez) / SIZE));
+        let mut a = js::floor((x - ex) / SIZE);
+        while a <= right {
+            let mut b = js::floor((z - ez) / SIZE);
+            while b <= last {
+                for p in self.bins.get(&cell(a, b)).into_iter().flatten() {
+                    let (dx, dz) = (p.x - x, p.z - z);
+                    if js::abs(dx * cs + dz * sn) > w * 0.5 + p.r || js::abs(dz * cs - dx * sn) > l * 0.5 + p.r {
+                        continue;
+                    }
+                    if p.roof > y {
+                        y = p.roof;
+                    }
+                }
+                b += 1.;
+            }
+            a += 1.;
+        }
+        y
+    }
+}
