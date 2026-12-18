@@ -28,7 +28,20 @@ pub fn write(out: &mut [u8], slot: &Slot, data: &[f64]) {
     }
 }
 
+/// 물체 묶음의 값. 그릴 때마다 쓰므로 이름을 미리 풀어 둔다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Object {
+    Model,
+    ModelView,
+    Normal,
+    Receive,
+    Influences,
+    BaseInfluence,
+    MorphSize,
+}
+
 pub struct Shader {
+    pub objects: Vec<(Object, Slot)>,
     pub program: glsl::Program,
     vertex: g::ShaderModule,
     fragment: g::ShaderModule,
@@ -106,7 +119,25 @@ impl Shader {
             bind_group_layouts: &[Some(&groups[0]), Some(&groups[1]), Some(&groups[2])],
             immediate_size: 0,
         });
+        let objects = program.blocks[2]
+            .slots
+            .iter()
+            .filter_map(|(name, slot)| {
+                let kind = match name.as_str() {
+                    "modelMatrix" => Object::Model,
+                    "modelViewMatrix" => Object::ModelView,
+                    "normalMatrix" => Object::Normal,
+                    "receiveShadow" => Object::Receive,
+                    "morphTargetInfluences" => Object::Influences,
+                    "morphTargetBaseInfluence" => Object::BaseInfluence,
+                    "morphTargetsTextureSize" => Object::MorphSize,
+                    _ => return None,
+                };
+                Some((kind, slot.clone()))
+            })
+            .collect();
         Self {
+            objects,
             program,
             vertex,
             fragment,

@@ -4,7 +4,7 @@ use super::{
     environment::{Filtered, Filters},
     film::{Film, HDR},
     glsl::Dimension,
-    gpu::{DEPTH, Gpu, Input, State, Values},
+    gpu::{DEPTH, Gpu, Input, Object, State, Values, write},
     program::{LIBRARY, Lights, Params, Source},
     scn::{self, Background, Bundle, Frustum, Light, Pass},
     texture::{self, Mipper},
@@ -14,6 +14,7 @@ use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::PathBuf,
+    sync::Arc,
 };
 use wgpu::{self as g, util::DeviceExt};
 
@@ -162,7 +163,9 @@ pub struct Renderer {
     programs: HashMap<u32, (u64, Source)>,
     materials: HashMap<u32, scn::Material>,
     uniforms: HashMap<u32, Values>,
-    draws: HashMap<u32, scn::Draw>,
+    /// 프로그램의 자리에 맞춰 쓴 재질 값.
+    blocks: HashMap<(usize, u32), Vec<u8>>,
+    draws: HashMap<u32, Arc<scn::Draw>>,
     passes: Vec<Pass>,
     lists: HashMap<(String, u32, Option<[u32; 4]>), Vec<u32>>,
     frame: scn::Frame,
@@ -496,6 +499,7 @@ impl Renderer {
             programs: HashMap::new(),
             materials: HashMap::new(),
             uniforms: HashMap::new(),
+            blocks: HashMap::new(),
             draws: HashMap::new(),
             passes: vec![],
             lists: HashMap::new(),
@@ -795,6 +799,7 @@ impl Renderer {
             self.programs.clear();
             self.materials.clear();
             self.uniforms.clear();
+            self.blocks.clear();
             self.draws.clear();
             self.lists.clear();
         }
@@ -891,7 +896,7 @@ impl Renderer {
             self.materials.insert(m.id, m);
         }
         for d in b.draw {
-            self.draws.insert(d.id, d);
+            self.draws.insert(d.id, Arc::new(d));
         }
         if let Some(m) = &b.moves {
             let ids = m.ids.integers(blob)?;
@@ -899,7 +904,7 @@ impl Renderer {
             for (id, w) in ids.iter().zip(world.chunks_exact(128)) {
                 if let Some(d) = self.draws.get_mut(id) {
                     let v: Vec<f64> = w.as_chunks().0.iter().map(|b| f64::from_le_bytes(*b)).collect();
-                    d.world = DMat4::from_cols_slice(&v);
+                    Arc::make_mut(d).world = DMat4::from_cols_slice(&v);
                 }
             }
         }
@@ -925,6 +930,7 @@ impl Renderer {
             self.prepared.clear();
             self.binds.clear();
             self.uniforms.clear();
+            self.blocks.clear();
         }
         Ok(())
     }
@@ -1179,34 +1185,40 @@ impl Renderer {
             .blocks
             .entry(ready.shader)
             .or_insert_with(|| arena.push(&shader.block(0, &|name| c.values.get(name).cloned())));
-        let uniforms = &self.uniforms[&material];
-        let mine = *materials
-            .entry((ready.shader, material))
-            .or_insert_with(|| arena.push(&shader.block(1, &|name| uniforms.get(name).cloned())));
+        let mine = *materials.entry((ready.shader, material)).or_insert_with(|| {
+            let uniforms = &self.uniforms[&material];
+            let block = self
+                .blocks
+                .entry((ready.shader, material))
+                .or_insert_with(|| shader.block(1, &|name| uniforms.get(name).cloned()));
+            arena.push(block)
+        });
         let model = c.view * d.world;
         let morph = geometry.morph.as_ref();
-        let object = shader.block(2, &|name| {
-            Some(match name {
-                "modelMatrix" => d.world.to_cols_array().to_vec(),
-                "modelViewMatrix" => model.to_cols_array().to_vec(),
-                "normalMatrix" => {
+        let mut object = vec![0; shader.program.blocks[2].size as usize];
+        for (kind, slot) in &shader.objects {
+            match kind {
+                Object::Model => write(&mut object, slot, &d.world.to_cols_array()),
+                Object::ModelView => write(&mut object, slot, &model.to_cols_array()),
+                Object::Normal => {
                     let m = DMat3::from_mat4(model);
-                    if m.determinant() == 0. {
-                        vec![0.; 9]
-                    } else {
-                        m.inverse().transpose().to_cols_array().to_vec()
+                    if m.determinant() != 0. {
+                        write(&mut object, slot, &m.inverse().transpose().to_cols_array());
                     }
                 }
-                "receiveShadow" => vec![d.receive as u8 as f64],
-                "morphTargetInfluences" => d.morph.clone()?,
-                "morphTargetBaseInfluence" => {
-                    let sum: f64 = d.morph.as_ref()?.iter().sum();
-                    vec![if morph?.relative { 1. } else { 1. - sum }]
+                Object::Receive => write(&mut object, slot, &[d.receive as u8 as f64]),
+                Object::Influences => write(&mut object, slot, d.morph.as_deref().unwrap_or(&[])),
+                Object::BaseInfluence => {
+                    let sum: f64 = d.morph.iter().flatten().sum();
+                    let relative = morph.is_some_and(|m| m.relative);
+                    write(&mut object, slot, &[if relative { 1. } else { 1. - sum }]);
                 }
-                "morphTargetsTextureSize" => morph?.size.map(f64::from).to_vec(),
-                _ => return None,
-            })
-        });
+                Object::MorphSize => {
+                    let size = morph.map_or([1, 1], |m| m.size);
+                    write(&mut object, slot, &size.map(f64::from));
+                }
+            }
+        }
         let offsets = [frame, mine, arena.push(&object)];
         Some(Item {
             pipeline: ready.pipeline,
