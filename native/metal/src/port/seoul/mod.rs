@@ -9,6 +9,7 @@ pub mod city;
 pub mod cover;
 pub mod dispatch;
 pub mod drive_guide;
+pub mod drive_state;
 pub mod driving_keys;
 pub mod dynamics;
 pub mod environment;
