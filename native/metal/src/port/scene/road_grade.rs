@@ -31,6 +31,8 @@ pub struct RowData {
     /// Membership of `campusLinks` and of its stairs.
     pub campus_link: cell::Cell<bool>,
     pub campus_steps: cell::Cell<bool>,
+    /// Start and end of `joins` in campus.ts.
+    pub campus_join: cell::Cell<Option<(Option<f64>, Option<f64>)>>,
 }
 impl std::ops::Deref for Row {
     type Target = RowData;

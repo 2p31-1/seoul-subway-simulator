@@ -76,7 +76,7 @@ struct Driver {
     half: f64,
     kind: RoadVehicle,
     seed: u32,
-    route: Option<String>,
+    route: Option<&'static str>,
 }
 #[derive(Clone, Copy)]
 struct Gate {
@@ -118,12 +118,12 @@ fn car(path: &Path, id: f64, s: f64) -> Rc<RefCell<Driver>> {
         let TrafficLane { x, z, dx, dz, q, sign, .. } = *lane;
         let d = if sign > 0. { s - link.start } else { link.end - s };
         let (px, pz) = (x + dx * d - dz * q, z + dz * d + dx * q);
-        let route = |kind: RoadVehicle| get_bus_route(px, pz, kind == RoadVehicle::Blue, seed as f64).map(str::to_owned);
+        let route = |kind: RoadVehicle| get_bus_route(px, pz, kind == RoadVehicle::Blue, seed as f64);
         vehicle.route = route(kind);
-        if vehicle.route.as_deref().unwrap_or("").is_empty() {
+        if vehicle.route.unwrap_or("").is_empty() {
             let alternate = if kind == RoadVehicle::Blue { RoadVehicle::Green } else { RoadVehicle::Blue };
             vehicle.route = route(alternate);
-            if !vehicle.route.as_deref().unwrap_or("").is_empty() {
+            if !vehicle.route.unwrap_or("").is_empty() {
                 vehicle.kind = alternate;
             }
         }
@@ -297,7 +297,7 @@ pub struct Visit<'a> {
     pub kind: RoadVehicle,
     pub seed: u32,
     pub braking: bool,
-    pub route: Option<&'a str>,
+    pub route: Option<&'static str>,
 }
 pub struct RoadFlow {
     paths: Vec<Path>,
@@ -400,7 +400,7 @@ impl RoadFlow {
                     kind: car.kind,
                     seed: car.seed,
                     braking: car.v < speed * 0.64,
-                    route: car.route.as_deref(),
+                    route: car.route,
                 });
             }
         }
