@@ -95,6 +95,50 @@ export function shares(draw){
   return out
 }
 
+/** 여러 모듈이 섞인 웹 그리기에서 한 모듈의 몫만 떼어 낸다. 모듈 하나만 실행한 Rust 출력과 비교할 때 쓴다. */
+export function slice(draws,owner){
+  const out=[]
+  for(const d of draws){
+    const all=shares(d),own=all.filter(s=>s.owner===owner)
+    if(!own.length)continue
+    if(own.length===all.length){out.push({...d,owner,spans:undefined,parts:undefined,geometryOwner:owner});continue}
+    const cut=(data,size)=>{
+      const r=new data.constructor(own.reduce((n,s)=>n+(s.z-s.a)*size,0));let at=0
+      for(const s of own){r.set(data.subarray(s.a*size,s.z*size),at);at+=(s.z-s.a)*size}
+      return r
+    }
+    const next={...d,owner,spans:undefined,parts:undefined,geometryOwner:owner}
+    if(d.instances)next.instances=cut(d.instances,15)
+    else{
+      const attributes=Object.fromEntries(Object.entries(d.shape.attributes).map(([k,a])=>[k,{size:a.size,data:cut(a.data,a.size)}]))
+      let index=null
+      if(d.shape.index){
+        const map=new Map();let n=0
+        for(const s of own)for(let v=s.a;v<s.z;v++)map.set(v,n++)
+        index=Uint32Array.from([...d.shape.index].filter(v=>map.has(v)).map(v=>map.get(v)))
+      }
+      next.shape={attributes,index,hash:sha(...Object.entries(attributes).sort().flatMap(([k,a])=>[k,a.data]),index??'')}
+    }
+    out.push(next)
+  }
+  return out
+}
+/** 그리기 목록 → PMD1 바이트 */
+export function packNative(draws,input,module){
+  const chunks=[];let length=0
+  const ref=(data,size)=>{
+    if(!data)return null
+    const at=length,type=Object.keys(arrays).find(k=>arrays[k]===data.constructor)
+    chunks.push(Buffer.from(data.buffer,data.byteOffset,data.byteLength),Buffer.alloc((data.byteLength+15&~15)-data.byteLength));length+=data.byteLength+15&~15
+    return {at,bytes:data.byteLength,type,size,count:data.length/size}
+  }
+  const json=Buffer.from(JSON.stringify({input,module,draws:draws.map(({shape,instances,material,key,owner,geometryOwner,materialOwner,spans,parts,range,...d})=>({...d,
+    shape:{attributes:Object.fromEntries(Object.entries(shape.attributes).map(([k,a])=>[k,ref(a.data,a.size)])),index:ref(shape.index,1)},
+    instances:ref(instances,15),material:{...material,name:key}}))}))
+  const head=Buffer.alloc(16);head.write('PMD1','latin1');head.writeUInt32LE(json.length,4);head.writeUInt32LE(length,8)
+  return Buffer.concat([head,json,Buffer.alloc((json.length+15&~15)-json.length,' '),...chunks])
+}
+
 /** 웹 장면 전체의 모듈별 개수와 지문. 지문이 같으면 그 모듈의 출력은 비트까지 같다. */
 export function digest(draws){
   const modules={},hashes={},seen=new Set()
@@ -136,7 +180,7 @@ export function compare(web,native,{only,limit=1}={}){
   const size=d=>d.instances?d.instances.length/15:d.shape.attributes.position?.data.length/3||0
   // 재질 이름, 도형, 크기가 모두 같은 것부터 짝짓고 남은 것은 조건을 줄여 짝짓는다.
   const keys=[d=>[d.key,!!d.instances,d.shape.hash,size(d)],d=>[d.key,!!d.instances,d.instances?d.shape.hash:'',size(d)],
-    d=>[d.key,!!d.instances,d.instances?d.shape.hash:''],d=>[!!d.instances,d.shape.hash,size(d)]]
+    d=>[d.key,!!d.instances,d.instances?d.shape.hash:''],d=>[!!d.instances,d.shape.hash,size(d)],d=>[d.key,!!d.instances,size(d)],d=>[d.key,!!d.instances]]
   const pair=new Map()
   for(const key of keys){
     const index=new Map()
@@ -171,6 +215,8 @@ export function compare(web,native,{only,limit=1}={}){
     }
     if(n&&(!only||only.has(d.owner))){
       const o=at(d.owner)
+      if(size(n)>size(d)){o.extra+=size(n)-size(d);o.first??=`${d.key}: 웹 ${size(d)}개, Rust ${size(n)}개`}
+      if(d.instances&&n.shape.hash!==d.shape.hash){o.flags++;o.first??=d.key+' 인스턴스의 도형이 다름'}
       for(const f of ['visible','order','layers','cast','receive','culled'])if(n[f]!==undefined&&n[f]!==d[f]){o.flags++;o.first??=`${d.key} ${f}: 웹 ${d[f]} Rust ${n[f]}`}
       if(d.shape.index&&!isDeepStrictEqual([...d.shape.index],[...n.shape.index??[]])){o.flags++;o.first??=d.key+' 인덱스가 다름'}
       if(d.world.some((v,i)=>Math.abs(v-n.world[i])>1e-9)){o.flags++;o.first??=d.key+' 배치 행렬이 다름'}
