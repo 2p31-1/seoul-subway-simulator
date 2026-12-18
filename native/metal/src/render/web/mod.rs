@@ -25,6 +25,9 @@ fn open() -> Result<scene::Renderer, String> {
 /// `--scene a.scn [--capture a.png] [--scene b.scn --capture b.png ...] [--frames N] [--size WxH]`
 /// `--scene-targets 폴더 a.scn ...`
 pub fn command(args: &[String]) -> Option<Result<(), String>> {
+    // 비교 도구는 다른 캡처와 같이 --headless --mute를 앞에 붙인다. 여기서는 늘 그렇다.
+    let flags = args.iter().take_while(|a| matches!(a.as_str(), "--headless" | "--mute"));
+    let args = &args[flags.count()..];
     match args.first().map(String::as_str) {
         Some("--scene") => Some(scenes(args)),
         Some("--scene-targets") => Some(match args.get(1) {
