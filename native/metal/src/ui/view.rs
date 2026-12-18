@@ -314,6 +314,10 @@ impl View {
         self.paint();
         self.painter.hit(&self.page, x, y)
     }
+    /// `hit` on the page as it was painted last.
+    pub fn at(&self, x: f32, y: f32) -> Option<Id> {
+        self.painter.hit(&self.page, x, y)
+    }
     /// Straight alpha, as a file or a test wants it.
     pub fn straight(&self) -> Vec<u8> {
         let mut out = self.surface.pixels().to_vec();

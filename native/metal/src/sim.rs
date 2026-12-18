@@ -3,7 +3,7 @@ use glam::{Mat4, Vec3};
 mod flight;
 mod mirror;
 pub mod page;
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 pub mod worker;
 use flight::Flight;
 
