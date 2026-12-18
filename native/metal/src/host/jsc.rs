@@ -1,0 +1,332 @@
+//! Minimal binding to the system JavaScriptCore.
+//!
+//! An [`Engine`] lives on the thread which created it. Values on the Rust
+//! stack are found by the collector's conservative scan; anything kept
+//! longer has to be protected.
+use std::ffi::{CString, c_char, c_void};
+use std::path::{Path, PathBuf};
+use std::ptr::null_mut;
+use std::time::Instant;
+
+pub type Ref = *mut c_void;
+pub type Callback = unsafe extern "C" fn(Ref, Ref, Ref, usize, *const Ref, *mut Ref) -> Ref;
+type Release = unsafe extern "C" fn(*mut c_void, *mut c_void);
+
+#[link(name = "JavaScriptCore", kind = "framework")]
+unsafe extern "C" {
+    fn JSGlobalContextCreate(class: Ref) -> Ref;
+    fn JSGlobalContextRelease(context: Ref);
+    fn JSContextGetGlobalObject(context: Ref) -> Ref;
+    fn JSGarbageCollect(context: Ref);
+    fn JSEvaluateScript(c: Ref, script: Ref, this: Ref, url: Ref, line: i32, e: *mut Ref) -> Ref;
+    fn JSStringCreateWithUTF8CString(text: *const c_char) -> Ref;
+    fn JSStringGetMaximumUTF8CStringSize(text: Ref) -> usize;
+    fn JSStringGetUTF8CString(text: Ref, out: *mut c_char, size: usize) -> usize;
+    fn JSStringRelease(text: Ref);
+    fn JSValueToStringCopy(c: Ref, value: Ref, e: *mut Ref) -> Ref;
+    fn JSValueToNumber(c: Ref, value: Ref, e: *mut Ref) -> f64;
+    fn JSValueIsObject(c: Ref, value: Ref) -> bool;
+    fn JSValueMakeNumber(c: Ref, value: f64) -> Ref;
+    fn JSValueMakeNull(c: Ref) -> Ref;
+    fn JSValueMakeUndefined(c: Ref) -> Ref;
+    fn JSValueMakeString(c: Ref, text: Ref) -> Ref;
+    fn JSObjectMake(c: Ref, class: Ref, data: *mut c_void) -> Ref;
+    fn JSObjectMakeArray(c: Ref, n: usize, values: *const Ref, e: *mut Ref) -> Ref;
+    fn JSObjectMakeFunctionWithCallback(c: Ref, name: Ref, call: Callback) -> Ref;
+    fn JSObjectMakeArrayBufferWithBytesNoCopy(
+        c: Ref,
+        bytes: *mut c_void,
+        n: usize,
+        release: Release,
+        context: *mut c_void,
+        e: *mut Ref,
+    ) -> Ref;
+    fn JSObjectGetArrayBufferBytesPtr(c: Ref, buffer: Ref, e: *mut Ref) -> *mut c_void;
+    fn JSObjectGetArrayBufferByteLength(c: Ref, buffer: Ref, e: *mut Ref) -> usize;
+    fn JSObjectGetProperty(c: Ref, object: Ref, name: Ref, e: *mut Ref) -> Ref;
+    fn JSObjectSetProperty(c: Ref, o: Ref, name: Ref, value: Ref, attributes: u32, e: *mut Ref);
+}
+
+unsafe fn string(text: &str) -> Ref {
+    // A C string ends at the first NUL. No script or file name holds one.
+    let text = CString::new(text.replace('\0', "\u{fffd}")).unwrap();
+    unsafe { JSStringCreateWithUTF8CString(text.as_ptr()) }
+}
+
+unsafe fn rust_string(text: Ref) -> String {
+    unsafe {
+        let mut bytes = vec![0u8; JSStringGetMaximumUTF8CStringSize(text)];
+        let n = JSStringGetUTF8CString(text, bytes.as_mut_ptr().cast(), bytes.len());
+        bytes.truncate(n.saturating_sub(1));
+        String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into())
+    }
+}
+
+/// Text of any value. Empty when its conversion throws.
+pub unsafe fn text(c: Ref, value: Ref) -> String {
+    unsafe {
+        let copy = JSValueToStringCopy(c, value, null_mut());
+        if copy.is_null() {
+            return String::new();
+        }
+        let out = rust_string(copy);
+        JSStringRelease(copy);
+        out
+    }
+}
+
+pub unsafe fn number(c: Ref, value: Ref) -> f64 {
+    unsafe { JSValueToNumber(c, value, null_mut()) }
+}
+
+pub unsafe fn property(c: Ref, object: Ref, name: &str) -> Ref {
+    unsafe {
+        let key = string(name);
+        let value = JSObjectGetProperty(c, object, key, null_mut());
+        JSStringRelease(key);
+        value
+    }
+}
+
+unsafe fn set(c: Ref, object: Ref, name: &str, value: Ref) {
+    unsafe {
+        let key = string(name);
+        JSObjectSetProperty(c, object, key, value, 0, null_mut());
+        JSStringRelease(key);
+    }
+}
+
+pub unsafe fn js_text(c: Ref, value: &str) -> Ref {
+    unsafe {
+        let copy = string(value);
+        let out = JSValueMakeString(c, copy);
+        JSStringRelease(copy);
+        out
+    }
+}
+
+pub unsafe fn js_number(c: Ref, value: f64) -> Ref {
+    unsafe { JSValueMakeNumber(c, value) }
+}
+
+unsafe extern "C" fn release(bytes: *mut c_void, n: *mut c_void) {
+    let slice = std::ptr::slice_from_raw_parts_mut(bytes as *mut u8, n as usize);
+    drop(unsafe { Box::from_raw(slice) });
+}
+
+/// Move bytes into an ArrayBuffer without a copy.
+pub unsafe fn buffer(c: Ref, bytes: Vec<u8>, e: *mut Ref) -> Ref {
+    unsafe {
+        let n = bytes.len();
+        let bytes = Box::into_raw(bytes.into_boxed_slice());
+        JSObjectMakeArrayBufferWithBytesNoCopy(c, bytes.cast(), n, release, n as _, e)
+    }
+}
+
+/// Borrow an ArrayBuffer. The pointer is valid until the next call into the engine.
+pub unsafe fn bytes<'a>(c: Ref, value: Ref) -> &'a [u8] {
+    unsafe {
+        if value.is_null() || !JSValueIsObject(c, value) {
+            return &[];
+        }
+        let n = JSObjectGetArrayBufferByteLength(c, value, null_mut());
+        let p = JSObjectGetArrayBufferBytesPtr(c, value, null_mut());
+        if p.is_null() || n == 0 {
+            return &[];
+        }
+        std::slice::from_raw_parts(p.cast(), n)
+    }
+}
+
+unsafe fn throw(c: Ref, message: &str, e: *mut Ref) -> Ref {
+    unsafe {
+        if !e.is_null() {
+            *e = js_text(c, message);
+        }
+        JSValueMakeUndefined(c)
+    }
+}
+
+unsafe fn argument(c: Ref, n: usize, list: *const Ref, i: usize) -> Ref {
+    unsafe { if i < n { *list.add(i) } else { JSValueMakeUndefined(c) } }
+}
+
+thread_local! {
+    static ROOT: std::cell::RefCell<PathBuf> = const { std::cell::RefCell::new(PathBuf::new()) };
+    static CLOCK: Instant = Instant::now();
+}
+
+/// Files are named relative to public/. Nothing outside it can be read.
+fn resource(name: &str) -> Option<PathBuf> {
+    let plain = Path::new(name)
+        .components()
+        .all(|c| matches!(c, std::path::Component::Normal(_)));
+    plain.then(|| ROOT.with(|r| r.borrow().join(name)))
+}
+
+/// Image headers, including the metadata in front of a JPEG frame.
+fn head(path: &Path) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    std::fs::File::open(path)?.take(256 << 10).read_to_end(&mut out)?;
+    Ok(out)
+}
+
+unsafe extern "C" fn read(c: Ref, _: Ref, _: Ref, n: usize, a: *const Ref, e: *mut Ref) -> Ref {
+    unsafe {
+        let name = text(c, argument(c, n, a, 0));
+        match resource(&name).and_then(|p| std::fs::read(p).ok()) {
+            Some(data) => buffer(c, data, e),
+            None => JSValueMakeNull(c),
+        }
+    }
+}
+
+unsafe extern "C" fn gunzip(c: Ref, _: Ref, _: Ref, n: usize, a: *const Ref, e: *mut Ref) -> Ref {
+    unsafe {
+        let mut out = Vec::new();
+        let source = bytes(c, argument(c, n, a, 0));
+        match std::io::Read::read_to_end(&mut flate2::read::MultiGzDecoder::new(source), &mut out) {
+            Ok(_) => buffer(c, out, e),
+            Err(x) => throw(c, &format!("gzip 해제 실패: {x}"), e),
+        }
+    }
+}
+
+unsafe extern "C" fn decode(c: Ref, _: Ref, _: Ref, n: usize, a: *const Ref, _: *mut Ref) -> Ref {
+    unsafe { js_text(c, &String::from_utf8_lossy(bytes(c, argument(c, n, a, 0)))) }
+}
+
+unsafe extern "C" fn utf8(c: Ref, _: Ref, _: Ref, n: usize, a: *const Ref, e: *mut Ref) -> Ref {
+    unsafe { buffer(c, text(c, argument(c, n, a, 0)).into_bytes(), e) }
+}
+
+unsafe extern "C" fn size(c: Ref, _: Ref, _: Ref, n: usize, a: *const Ref, e: *mut Ref) -> Ref {
+    unsafe {
+        let name = text(c, argument(c, n, a, 0));
+        let found = resource(&name)
+            .and_then(|p| head(&p).ok())
+            .and_then(|b| super::image_size(&b));
+        match found {
+            Some((w, h)) => {
+                let list = [JSValueMakeNumber(c, w as f64), JSValueMakeNumber(c, h as f64)];
+                JSObjectMakeArray(c, 2, list.as_ptr(), e)
+            }
+            None => JSValueMakeNull(c),
+        }
+    }
+}
+
+unsafe extern "C" fn now(c: Ref, _: Ref, _: Ref, _: usize, _: *const Ref, _: *mut Ref) -> Ref {
+    unsafe { JSValueMakeNumber(c, CLOCK.with(|t| t.elapsed().as_secs_f64() * 1000.)) }
+}
+
+unsafe extern "C" fn log(c: Ref, _: Ref, _: Ref, n: usize, a: *const Ref, _: *mut Ref) -> Ref {
+    unsafe {
+        let level = text(c, argument(c, n, a, 0));
+        if level != "log" && level != "debug" {
+            eprintln!("장면 {level}: {}", text(c, argument(c, n, a, 1)));
+        }
+        JSValueMakeUndefined(c)
+    }
+}
+
+pub struct Engine {
+    context: Ref,
+    native: Ref,
+}
+
+impl Engine {
+    /// `root` is the public/ directory which the scene code fetches from.
+    pub fn new(root: &Path) -> Self {
+        ROOT.with(|r| *r.borrow_mut() = root.to_path_buf());
+        CLOCK.with(|_| ());
+        unsafe {
+            let context = JSGlobalContextCreate(null_mut());
+            let native = JSObjectMake(context, null_mut(), null_mut());
+            set(context, JSContextGetGlobalObject(context), "native", native);
+            let engine = Self { context, native };
+            let table: [(&str, Callback); 7] = [
+                ("read", read),
+                ("gunzip", gunzip),
+                ("text", decode),
+                ("utf8", utf8),
+                ("size", size),
+                ("now", now),
+                ("log", log),
+            ];
+            for (name, call) in table {
+                engine.function(name, call);
+            }
+            engine
+        }
+    }
+
+    /// Add `native.<name>` before the scene bundle is loaded.
+    pub fn function(&self, name: &str, call: Callback) {
+        unsafe {
+            let key = string(name);
+            let f = JSObjectMakeFunctionWithCallback(self.context, key, call);
+            JSStringRelease(key);
+            set(self.context, self.native, name, f);
+        }
+    }
+
+    fn evaluate(&self, source: &str, url: &str) -> Result<Ref, String> {
+        unsafe {
+            let (script, name) = (string(source), string(url));
+            let mut e = null_mut();
+            let value = JSEvaluateScript(self.context, script, null_mut(), name, 1, &mut e);
+            JSStringRelease(script);
+            JSStringRelease(name);
+            if e.is_null() { Ok(value) } else { Err(self.describe(e)) }
+        }
+    }
+
+    fn describe(&self, e: Ref) -> String {
+        unsafe {
+            let mut out = text(self.context, e);
+            if JSValueIsObject(self.context, e) {
+                let stack = text(self.context, property(self.context, e, "stack"));
+                let line = text(self.context, property(self.context, e, "line"));
+                out += &format!(" (줄 {line})\n{stack}");
+            }
+            out
+        }
+    }
+
+    pub fn run(&self, source: &str, url: &str) -> Result<(), String> {
+        self.evaluate(source, url).map(|_| ())
+    }
+
+    pub fn eval_text(&self, source: &str) -> Result<String, String> {
+        self.evaluate(source, "host").map(|v| unsafe { text(self.context, v) })
+    }
+
+    pub fn eval_number(&self, source: &str) -> Result<f64, String> {
+        self.evaluate(source, "host").map(|v| unsafe { number(self.context, v) })
+    }
+
+    /// Copy the ArrayBuffer which the expression returns.
+    pub fn eval_bytes(&self, source: &str) -> Result<Vec<u8>, String> {
+        self.evaluate(source, "host").map(|v| unsafe { bytes(self.context, v).to_vec() })
+    }
+
+    pub fn collect(&self) {
+        unsafe { JSGarbageCollect(self.context) }
+    }
+
+    /// Without com.apple.security.cs.allow-jit the engine silently falls
+    /// back to its interpreter. A hot loop tells the two apart.
+    pub fn has_jit(&self) -> bool {
+        let source = "(()=>{const f=n=>{let a=1;for(let i=0;i<n;i++)a=Math.imul(a^i,16777619);return a};f(1e6);\
+            const t=native.now();f(1e7);return native.now()-t})()";
+        self.eval_number(source).is_ok_and(|ms| ms < 60.)
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        unsafe { JSGlobalContextRelease(self.context) }
+    }
+}
