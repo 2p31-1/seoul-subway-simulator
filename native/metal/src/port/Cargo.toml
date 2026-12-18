@@ -1,0 +1,21 @@
+[package]
+name = "seoul-port"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Scene code of the web edition, ported to Rust bit for bit"
+
+# Kept free of wgpu and platform code, so a module and its comparison
+# with the web original build in seconds.
+[lib]
+path = "lib.rs"
+
+[[test]]
+name = "oracle"
+path = "tests/oracle.rs"
+
+[dependencies]
+flate2 = "1"
+seoul-math = { path = "math" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
