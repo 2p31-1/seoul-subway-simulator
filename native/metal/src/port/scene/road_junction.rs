@@ -38,7 +38,11 @@ fn setback(roads: &RoadNetwork, x: f64, z: f64, dx: f64, dz: f64, w: f64) -> f64
             }
         }
     }
-    if count >= 3 { cut } else { 0. }
+    if count >= 3 {
+        cut
+    } else {
+        0.
+    }
 }
 
 /// The part of a road, along its length, that is clear of the junctions at
