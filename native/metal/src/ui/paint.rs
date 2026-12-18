@@ -522,12 +522,12 @@ impl Writer<'_> {
                 let shape = font::shape(&spec, label.trim_matches(|c: char| c.is_ascii_whitespace()));
                 let n = shape.pen.len() - 1;
                 self.push(m, Draw::Clip(Rect { x: f64::from(x), y: f64::from(y), w: f64::from(w - 8.), h: f64::from(h) }, Default::default()));
-                self.text(m, &shape, (0, n), x, baseline(&shape).0, &style);
+                self.text(m, &shape, (0, n), x + 4., baseline(&shape).0, &style);
                 self.push(m, Draw::Pop);
                 // The chevron of Chromium's menu button.
                 let (full, tall) = b.size();
-                let right = f64::from(full - style.border[1]) - 4.;
-                let mid = f64::from(tall) / 2.;
+                let right = f64::from(full - style.border[1]) - 3.2;
+                let mid = f64::from(tall) / 2. - 0.3;
                 let mut p = Path::default();
                 p.move_to(Matrix::ONE, right - 8.6, mid - 2.);
                 p.line_to(Matrix::ONE, right - 4.5, mid + 2.1);
@@ -800,8 +800,22 @@ fn gradient(b: &Background, r: Rect, k: f64) -> Option<Gradient> {
         }
     }
     let mut stops: Vec<(f64, Color)> = at.iter().zip(&b.stops).map(|(p, s)| (p.unwrap(), s.1)).collect();
+    if b.oklab {
+        // Short sRGB steps along the curve.
+        stops = stops
+            .windows(2)
+            .flat_map(|p| {
+                let (p, q) = (p[0], p[1]);
+                (0..16).map(move |i| {
+                    let t = i as f32 / 16.;
+                    (p.0 + (q.0 - p.0) * f64::from(t), p.1.mix_oklab(q.1, t))
+                })
+            })
+            .chain(stops.last().copied())
+            .collect();
+    }
     if b.repeating {
-        let period = stops[n - 1].0 - stops[0].0;
+        let period = stops[stops.len() - 1].0 - stops[0].0;
         if period <= 0. {
             return None;
         }
@@ -812,7 +826,7 @@ fn gradient(b: &Background, r: Rect, k: f64) -> Option<Gradient> {
             shift += period;
         }
         cut(&mut stops);
-    } else if stops[0].0 < 0. || stops[n - 1].0 > 1. {
+    } else if stops[0].0 < 0. || stops[stops.len() - 1].0 > 1. {
         cut(&mut stops);
     }
     Some(Gradient { from, to, stops, premultiplied: true, matrix })
