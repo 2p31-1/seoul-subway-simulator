@@ -1,5 +1,5 @@
 //! src/scene/korean-cafes.ts
-use crate::canvas::{self, Align, Baseline, Font, Gradient, Pen, Stack, canvas_map, css, hex};
+use crate::canvas::{Align, Baseline, Font, Gradient, Ink, Pen, Stack, canvas_map, css, hex};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material};
@@ -86,21 +86,22 @@ fn finish(s: &Site) -> Finish {
 
 const LETTERS: Stack = &["Inter Variable", "Apple SD Gothic Neo", "Noto Sans KR", "sans-serif"];
 const SHEET_WIDTH: f64 = 768.;
+const SCALE: f64 = 2. / 3.;
 const TOP: f64 = 384.;
 const ROW: f64 = 96.;
 fn graphics(c: &Pen, rows: &[Finish]) {
     let rand = random(9284.);
-    let rect = |x: f64, y: f64, w: f64, h: f64, col: canvas::Color| {
+    let rect = |x: f64, y: f64, w: f64, h: f64, col: Ink| {
         c.set_fill_style(col);
         c.fill_rect(x, y, w, h);
     };
-    let dot = |x: f64, y: f64, r: f64, col: canvas::Color| {
+    let dot = |x: f64, y: f64, r: f64, col: Ink| {
         c.set_fill_style(col);
         c.begin_path();
         c.arc(x, y, r, 0., js::PI * 2.);
         c.fill();
     };
-    let text = |value: &str, x: f64, y: f64, w: f64, h: f64, color: canvas::Color, weight: u16| {
+    let text = |value: &str, x: f64, y: f64, w: f64, h: f64, color: Ink, weight: u16| {
         c.set_fill_style(color);
         c.set_font(Font::new(LETTERS, weight, h));
         c.set_text_baseline(Baseline::Middle);
@@ -560,11 +561,18 @@ impl CafeFronts {
         }
         true
     }
+    fn height(&self) -> f64 {
+        TOP + self.rows.len() as f64 * ROW
+    }
+    fn draw(&self, c: &Pen) {
+        c.scale(SCALE, SCALE);
+        graphics(c, &self.rows);
+    }
     pub fn finish(&mut self, b: &Batch) {
         if self.rows.is_empty() {
             return;
         }
-        let height = TOP + self.rows.len() as f64 * ROW;
+        let height = self.height();
         let mut g = std::mem::take(&mut self.geometry);
         g.has = Has { uv: true, color: true, normal: false };
         for (vertex, v) in g.vertices.iter_mut().zip(self.v.drain(..)) {
@@ -572,14 +580,20 @@ impl CafeFronts {
         }
         // The 448 × 64 wordmark remains sharp even at the nearest curb while
         // keeping a one-tenant tile to 512 × 320 pixels, including the interior.
-        let scale = 2. / 3.;
-        let map = Arc::new(canvas_map(SHEET_WIDTH * scale, height * scale, |c, _, _| {
-            c.scale(scale, scale);
-            graphics(c, &self.rows);
-        }));
+        let map = Arc::new(canvas_map(SHEET_WIDTH * SCALE, height * SCALE, |c, _, _| self.draw(c)));
         let name = format!("Korean café signs and interiors {}", map.id);
         let key = own_material(b, &name, Material { map: Some(map), vertex_colors: true, ..Material::basic() });
         b.push(Draw::new(g.bound(), key));
         self.rows.clear();
+    }
+}
+#[cfg(test)]
+impl CafeFronts {
+    pub(super) fn traced(&self) -> Option<Pen> {
+        (!self.rows.is_empty()).then(|| {
+            let pen = Pen::new(SHEET_WIDTH * SCALE, self.height() * SCALE).traced();
+            self.draw(&pen);
+            pen
+        })
     }
 }

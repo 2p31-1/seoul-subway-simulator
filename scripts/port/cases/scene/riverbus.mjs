@@ -31,7 +31,7 @@ function update([x,y,z,clock,mode,low]){
     boats:boats.map(b=>{
       const [,,,foam,bridge]=b.children
       for(const o of [b,foam,bridge])o.updateMatrix()
-      return {name:b.name,hull:b.matrix,foam:foam.visible?foam.matrix:null,bridge:bridge.visible?bridge.matrix:null}
+      return {name:b.name,hull:b.matrix.clone(),foam:foam.visible?foam.matrix.clone():null,bridge:bridge.visible?bridge.matrix.clone():null}
     })}
 }
 const shown=()=>{

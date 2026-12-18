@@ -5,7 +5,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::bus_routes::BusStop;
 use crate::scene::geometry::Batch;
-use crate::scene::road_grade::Row;
+use crate::scene::road_network::{Road, RoadId};
 use crate::scene::street_finish::StreetSigns;
 
 const SIGN: Stack = &["Seoul", "Apple SD Gothic Neo", "Noto Sans KR", "sans-serif"];
@@ -53,7 +53,8 @@ pub fn draw_stop(c: &Pen, key: &str) {
 #[derive(Clone, Debug)]
 pub struct Berth {
     pub stop: &'static BusStop,
-    pub row: Row,
+    pub road: RoadId,
+    pub width: f64,
     pub sign: f64,
     pub t: f64,
     pub span: f64,
@@ -61,16 +62,15 @@ pub struct Berth {
 
 // Stop locations are survey points. The street centreline and carriageway
 // width are estimates, so project to the closest usable curb, not a lane.
-pub fn bus_berth(stop: &'static BusStop, rows: &[Row]) -> Option<Berth> {
+pub fn bus_berth<'a>(stop: &'static BusStop, roads: impl IntoIterator<Item = (RoadId, &'a Road)>) -> Option<Berth> {
     if stop.kind == "중앙차로" {
         return None;
     }
     let mut best = None;
     let mut score = 5.5;
-    for row in rows {
-        let [x, z, u, v, width, bridge, forward, back, freeway] = row.head();
-        let on = |i: usize| js::truthy(row.at(i));
-        if width < 6. || js::truthy(bridge) || js::truthy(freeway) {
+    for (id, road) in roads {
+        let Road { x, z, u, v, width, .. } = *road;
+        if width < 6. || road.bridge || road.freeway {
             continue;
         }
         let length = js::hypot(&[u - x, v - z]);
@@ -81,17 +81,17 @@ pub fn bus_berth(stop: &'static BusStop, rows: &[Row]) -> Option<Berth> {
         let dz = (v - z) / length;
         let q = (stop.z - z) * dx - (stop.x - x) * dz;
         let sign = if q < 0. { -1. } else { 1. };
-        if if sign < 0. { !js::truthy(back) || on(24) } else { !js::truthy(forward) } {
+        if if sign < 0. { road.back == 0. || road.divided } else { road.forward == 0. } {
             continue;
         }
-        let from = js::or(row.at(16), 0.) * 0.1;
-        let to = length - js::or(row.at(17), 0.) * 0.1;
+        let from = road.start * 0.1;
+        let to = length - road.stop * 0.1;
         let t = (stop.x - x) * dx + (stop.z - z) * dz;
         let room = js::min(t - from, to - t);
         if room < 0.92 {
             continue;
         }
-        let crossing = if on(11) && on(18) { js::abs(t - row.at(18) * 0.1) } else { f64::INFINITY };
+        let crossing = if road.crossing != 0. && road.centre != 0. { js::abs(t - road.centre * 0.1) } else { f64::INFINITY };
         if crossing < 4. {
             continue;
         }
@@ -109,7 +109,7 @@ pub fn bus_berth(stop: &'static BusStop, rows: &[Row]) -> Option<Berth> {
         } else {
             1.58
         };
-        best = Some(Berth { stop, row: row.clone(), sign, t, span });
+        best = Some(Berth { stop, road: id, width, sign, t, span });
         score = error;
     }
     best
@@ -117,8 +117,12 @@ pub fn bus_berth(stop: &'static BusStop, rows: &[Row]) -> Option<Berth> {
 const GRAPHITE: u32 = 0x424744;
 const STEEL: u32 = 0x777c7b;
 pub fn shelter(b: &Batch, signs: &StreetSigns, berth: &Berth, at: &dyn Fn(f64, f64, f64) -> Vector3, yaw: f64) {
-    let &Berth { stop, t, sign, span, ref row } = berth;
-    let edge = row.at(4) / 2.;
+    build(b, &|key, p, yaw, w, h| signs.post(b, key, p, yaw, w, h), berth, at, yaw);
+}
+type Post<'a> = &'a dyn Fn(&str, Vector3, f64, f64, f64);
+fn build(b: &Batch, post: Post, berth: &Berth, at: &dyn Fn(f64, f64, f64) -> Vector3, yaw: f64) {
+    let &Berth { stop, t, sign, span, width, .. } = berth;
+    let edge = width / 2.;
     let ground = at(t, sign * edge, 0.135).y;
     let point = |d: f64, q: f64, y: f64| {
         let mut p = at(t + d * sign, (edge + q) * sign, 0.);
@@ -141,7 +145,7 @@ pub fn shelter(b: &Batch, signs: &StreetSigns, berth: &Berth, at: &dyn Fn(f64, f
     let case_panel = |d: f64, q: f64, y: f64, w: f64, h: f64| {
         block(d, q, y, w + 0.08, 0.13, h + 0.18, GRAPHITE, Mat::BASE);
         block(d, q - 0.081, y, w, 0.036, h, 0xe1e6df, Mat::BASE);
-        signs.post(b, key, point(d, q - 0.142, y + h * 0.397), front, w * 0.92, h * 0.175);
+        post(key, point(d, q - 0.142, y + h * 0.397), front, w * 0.92, h * 0.175);
         for i in 0..blue.len() + green.len() {
             let line = y + (0.22 - i as f64 * 0.178) * h;
             block(
@@ -161,7 +165,7 @@ pub fn shelter(b: &Batch, signs: &StreetSigns, berth: &Berth, at: &dyn Fn(f64, f
     };
     if !js::truthy(span) {
         column(0., 0.77, 2.68, 0.105);
-        signs.post(b, key, point(0., 0.69, 2.34), front, 1.42, 0.45);
+        post(key, point(0., 0.69, 2.34), front, 1.42, 0.45);
         case_panel(0., 0.68, 1.43, 0.47, 0.89);
         return;
     }
@@ -198,7 +202,7 @@ pub fn shelter(b: &Batch, signs: &StreetSigns, berth: &Berth, at: &dyn Fn(f64, f
         block(d, back - 0.2, 0.216, 0.092, 0.32, 0.432, GRAPHITE, Mat::BASE);
     }
     block(0., 0.621, 2.478, seat, 0.09, 0.037, 0xfff6cd, Mat::STRIP);
-    signs.post(b, key, point(0., back - 0.05, 2.13), front, seat, 0.424);
+    post(key, point(0., back - 0.05, 2.13), front, seat, 0.424);
     if !full {
         return;
     }
@@ -223,13 +227,34 @@ mod tests {
     use crate::scene::bus_routes::{self, nearby_bus_stops};
     use crate::scene::storefronts::testing::{batch, drawn};
 
-    fn berth(b: &Value) -> Option<(Berth, usize)> {
+    fn road(row: &Value) -> Road {
+        let n = row.nums();
+        let on = |i: usize| n[i] != 0.;
+        Road {
+            x: n[0],
+            z: n[1],
+            u: n[2],
+            v: n[3],
+            width: n[4],
+            bridge: on(5),
+            forward: n[6],
+            back: n[7],
+            freeway: on(8),
+            crossing: n[11],
+            start: n[16],
+            stop: n[17],
+            centre: n[18],
+            divided: on(24),
+            ..Road::default()
+        }
+    }
+    fn berth(b: &Value) -> Option<(Berth, Road)> {
         let at = b["at"].nums();
         let stop = nearby_bus_stops(at[0], at[1], 0.5).into_iter().find(|s| s.id == b["id"].text()).unwrap();
-        let rows: Vec<Row> = b["rows"].list().iter().map(|r| r.nums().into()).collect();
-        let berth = bus_berth(stop, &rows)?;
-        let index = rows.iter().position(|r| r.is(&berth.row)).unwrap();
-        Some((berth, index))
+        let roads: Vec<Road> = b["rows"].list().iter().map(road).collect();
+        let berth = bus_berth(stop, (0..).zip(&roads))?;
+        let road = roads[berth.road as usize].clone();
+        Some((berth, road))
     }
 
     #[test]
@@ -239,8 +264,8 @@ mod tests {
             "terminals" => bus_routes::tests::terminals(),
             "berths" => {
                 let one = |b: &Value| match berth(b) {
-                    Some((b, row)) => {
-                        Value::List(vec![b.stop.id.as_str().into(), row.into(), b.sign.into(), b.t.into(), b.span.into()])
+                    Some((b, _)) => {
+                        Value::List(vec![b.stop.id.as_str().into(), b.road.into(), b.sign.into(), b.t.into(), b.span.into()])
                     }
                     None => Value::Null,
                 };
@@ -248,14 +273,18 @@ mod tests {
             }
             "shelters" => {
                 let one = |b: &Value| {
-                    let (berth, _) = berth(b).unwrap();
-                    let (yaw, street, signs) = (b["yaw"].num(), batch(), StreetSigns::new(&Default::default()));
+                    let (berth, road) = berth(b).unwrap();
+                    let (yaw, street, signs) = (b["yaw"].num(), batch(), std::cell::RefCell::new(vec![]));
                     let (sin, cos) = (js::sin(yaw), js::cos(yaw));
-                    let [x, z] = berth.row.head();
-                    let at = |t: f64, q: f64, y: f64| v3(x + t * sin + q * cos, 30. + 0.02 * t + y, z + t * cos - q * sin);
-                    shelter(&street, &signs, &berth, &at, yaw);
+                    let at = |t: f64, q: f64, y: f64| {
+                        v3(road.x + t * sin + q * cos, 30. + 0.02 * t + y, road.z + t * cos - q * sin)
+                    };
+                    let post = |key: &str, p: Vector3, yaw: f64, w: f64, h: f64| {
+                        signs.borrow_mut().push(Value::List(vec![key.into(), p.into(), yaw.into(), w.into(), h.into()]));
+                    };
+                    build(&street, &post, &berth, &at, yaw);
                     let kit = street.kit.clone();
-                    Value::object([("signs", signs.posted()), ("draws", model(&street.finish(), &kit))])
+                    Value::object([("signs", Value::List(signs.take())), ("draws", model(&street.finish(), &kit))])
                 };
                 Value::List(input.list().iter().map(one).collect())
             }

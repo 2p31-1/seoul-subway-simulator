@@ -578,6 +578,7 @@ pub fn track(v: &Value) -> Track {
             road: h["road"].text().into(),
         }),
         service: None,
+        seongsu: None,
         opposite: f(&v["opposite"]),
         change_at: f(&v["changeAt"]),
         path: triples("path"),
