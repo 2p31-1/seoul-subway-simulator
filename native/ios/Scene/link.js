@@ -8,7 +8,7 @@ const limit=2
 let sending=0,serial=0,broken=false
 // 전체 장면처럼 큰 묶음을 넘기느라 프레임이 오래 끊기면 그 시간을 화면 시계에서 뺀다.
 // 웹의 Game은 2초 넘게 끊기면 일시정지하므로, 그대로 두면 출발하자마자 멈춘다.
-const clock=performance.now.bind(performance),large=1<<20,hitch=250,step=50
+const clock=performance.now.bind(performance),large=1<<20,hitch=1000,step=50
 let lag=0,previous=0,stalled=false
 performance.now=()=>clock()-lag
 export const busy=()=>sending>=limit
