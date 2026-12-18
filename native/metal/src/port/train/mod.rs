@@ -34,6 +34,7 @@ pub mod light_rail_lcd;
 pub mod line2_controls;
 pub mod line5;
 pub mod line_nine_lcd;
+pub mod line_two_decals;
 pub mod metro_desk;
 pub mod metro_display;
 pub mod nose;
