@@ -14,6 +14,20 @@ export function loadInputs(){
   for(const p of list){if(ids.has(p.id))throw Error('같은 이름의 입력 '+p.id);ids.add(p.id)}
   return list
 }
+/** 모듈별 대조 사례(cases/*.mjs)에서 기준 입력과 같은 노선과 위치를 쓴다.
+ * 출발역을 고르는 규칙은 장면 실행기(js/host/index.js)와 같다. d는 열차 가운데의 거리다. */
+export async function place(id){
+  const p=loadInputs().find(p=>p.id===id)
+  if(!p)throw Error('없는 입력 '+id)
+  const {trip,network}=await import('./fixture.mjs'),{boardable}=await import('../../src/seoul/network.ts')
+  const stops=(await network())[p.route].stops,last=p.route==='K2'?stops.length-1:stops.length,wrap=i=>p.route==='K2'?(i+last)%last:i
+  const at=stops.findIndex(s=>s.code===p.station)
+  let from=at
+  if(p.offset<-1.25||p.route==='K2'||at===(p.dir===1?stops.length-1:0))do from=wrap(from-p.dir);while(!boardable(p.route,stops[from].name))
+  const {plan,course,input}=await trip(p.route,from,p.dir)
+  const start=course.stations.find(s=>s.stop.code===stops[from].code).d,marker=course.stations.find(s=>s.stop.code===p.station&&s.d>=start-.1)
+  return {...p,plan,course,input,d:Math.min(course.length,Math.max(0,marker.d+p.offset))}
+}
 async function generate(){
   const {seoulNetwork,departure,boardable}=await import('../../src/seoul/network.ts')
   const {Course}=await import('../../src/course.ts')
