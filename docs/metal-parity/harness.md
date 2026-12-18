@@ -40,6 +40,7 @@ node scripts/parity/run.mjs --list
 | `world` | 자유 시점을 월드 좌표로 놓는다. 눈과 표적 `[x,y,z,x,y,z]`(m). 기존 Metal `--eye`·`--look-at` 장면을 그대로 옮길 때 쓴다 |
 | `time`, `date`, `weather` | 시각, 날짜(해 뜨고 지는 시각에 영향), `clear` `cloudy` `rain` `snow` `fog` |
 | `speed`, `notch`, `doors`, `headlight`, `foglight` | 속도(km/h), 노치(-9~5), 문 열림, 등화 |
+| `vehicle` | 1호선 편성: 312025(기본), 311047, 5111, 312014 |
 | `hud`, `screen` | 운전 안내 표시, `select` `help` `settings` `pause` `stops` `schedule` `search` `chart` |
 | `size`, `elapsed` | 화면 크기, 주행 시작 후 흐른 시간(초) |
 

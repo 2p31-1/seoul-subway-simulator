@@ -414,7 +414,9 @@ impl Context {
                 1
             }
             41 => {
+                let heavy = self.surface.heavy;
                 *self = Self::new(a[0] as usize, a[1] as usize);
+                self.surface.smooth_text(heavy);
                 2
             }
             _ => {

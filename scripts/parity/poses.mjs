@@ -3,12 +3,13 @@
 import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import {boardable,routes,seoulNetwork} from '../../src/seoul/network.ts'
+import {lineOneCars} from '../../src/train/fleet.ts'
 
 export const views=['cab','front','passenger','window','exterior','drone','free','glide']
 export const screens=['select','help','settings','pause','stops','schedule','search','chart']
 const weathers=['clear','cloudy','rain','snow','fog']
 const keys=new Set(['id','tags','note','route','dir','station','offset','view','yaw','pitch','fov','spot','world','orbit',
-  'time','date','weather','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight'])
+  'time','date','weather','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle'])
 const root=new URL('../../',import.meta.url)
 
 /** Fill the defaults and find the web departure station. The web trip
@@ -27,6 +28,7 @@ export async function loadPoses(file=new URL('poses.json',import.meta.url)){
     assert.ok(p.dir===1||p.dir===-1,fail('dir'))
     assert.ok(views.includes(p.view),fail('view '+p.view))
     assert.ok(weathers.includes(p.weather),fail('weather '+p.weather))
+    assert.ok(!p.vehicle||p.route==='K1'&&lineOneCars.includes(p.vehicle),fail('vehicle '+p.vehicle))
     assert.ok(!p.screen||screens.includes(p.screen),fail('screen '+p.screen))
     assert.ok(!p.world||p.view==='free'&&p.world.length===6&&p.world.every(Number.isFinite),fail('world needs six numbers and the free view'))
     assert.match(p.time,/^([01]\d|2[0-3]):[0-5]\d$/,fail('time'))

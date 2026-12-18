@@ -126,6 +126,9 @@ fn main() -> Result<(), String> {
                 failed += 1;
                 println!("실패 {name} {w}x{h}: {e}");
             }
+            if let Some(to) = std::env::var_os("CANVAS_RAW") {
+                std::fs::write(PathBuf::from(to).join(format!("{name}.rgba")), &app).map_err(|e| e.to_string())?;
+            }
             let Some(web) = bundle.bytes(&image["pixels"]) else { continue };
             let (mut some, mut big, mut sum) = (0, 0, 0.);
             let mut heat = vec![0u8; w * h];

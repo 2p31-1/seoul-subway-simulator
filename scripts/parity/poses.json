@@ -181,6 +181,12 @@
     {"id":"drone-seongsu-east","route":"K2","station":"성수","offset":400,"view":"drone","tags":["drone","day","rail"],"note":"성수 동쪽 유치선과 건넘선"},
     {"id":"drone-yeongjong","route":"Ke","station":"영종","offset":-3000,"view":"drone","tags":["drone","day","bridge","rail"],"note":"영종대교 하부 선로"},
     {"id":"front-ballast-rain","route":"K3","station":"옥수","offset":-200,"view":"front","weather":"rain","tags":["front","day","rail","weather","rain"],"note":"젖은 자갈과 침목"},
-    {"id":"front-ballast-snow","route":"K1","station":"연천","offset":1393,"view":"front","weather":"snow","tags":["front","day","rail","weather","snow"],"note":"눈 덮인 노반"}
+    {"id":"front-ballast-snow","route":"K1","station":"연천","offset":1393,"view":"front","weather":"snow","tags":["front","day","rail","weather","snow"],"note":"눈 덮인 노반"},
+{"id":"cab-k1-311047","route":"K1","station":"용산","offset":180,"vehicle":"311047","tags":["cab","day","train"],"note":"1호선 311047호 편성"},
+{"id":"ext-k1-311047","route":"K1","station":"노량진","offset":400,"vehicle":"311047","view":"exterior","speed":60,"tags":["exterior","day","train"],"note":"1호선 311047호 편성"},
+{"id":"cab-k1-5111","route":"K1","station":"용산","offset":180,"vehicle":"5111","tags":["cab","day","train"],"note":"1호선 5111호 편성"},
+{"id":"ext-k1-5111","route":"K1","station":"노량진","offset":400,"vehicle":"5111","view":"exterior","speed":60,"tags":["exterior","day","train"],"note":"1호선 5111호 편성"},
+{"id":"cab-k1-312014","route":"K1","station":"용산","offset":180,"vehicle":"312014","tags":["cab","day","train"],"note":"1호선 312014호 편성"},
+{"id":"ext-k1-312014","route":"K1","station":"노량진","offset":400,"vehicle":"312014","view":"exterior","speed":60,"tags":["exterior","day","train"],"note":"1호선 312014호 편성"}
 ]
 }

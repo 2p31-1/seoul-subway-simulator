@@ -297,6 +297,31 @@ impl Default for Stroke {
 /// Premultiplied, last component alpha.
 const FORMAT: u32 = 1;
 
+/// What Chromium makes of the coverage CoreGraphics gives a black glyph, for
+/// four ranges of the text's luminance. Measured with one glyph run in both.
+#[rustfmt::skip]
+const WEIGHT: [(u8, [u8; 4]); 32] = [
+    (0, [0, 0, 0, 0]), (8, [7, 8, 10, 14]), (16, [14, 17, 21, 27]), (24, [21, 25, 31, 40]),
+    (32, [28, 33, 41, 52]), (40, [36, 42, 52, 65]), (48, [43, 50, 62, 77]), (56, [50, 59, 72, 89]),
+    (64, [58, 67, 82, 101]), (72, [65, 76, 92, 112]), (80, [73, 85, 102, 123]), (88, [80, 94, 112, 134]),
+    (96, [88, 102, 122, 145]), (104, [96, 111, 132, 155]), (112, [103, 120, 142, 164]), (120, [111, 129, 152, 174]),
+    (128, [119, 138, 161, 183]), (136, [126, 146, 169, 190]), (144, [135, 156, 179, 199]), (152, [142, 164, 187, 206]),
+    (160, [151, 174, 197, 214]), (168, [159, 182, 204, 219]), (176, [169, 192, 213, 226]), (184, [176, 200, 219, 231]),
+    (192, [184, 208, 226, 236]), (200, [194, 217, 233, 241]), (208, [202, 225, 238, 244]), (216, [213, 233, 243, 248]),
+    (224, [221, 240, 247, 250]), (232, [233, 247, 251, 253]), (240, [242, 251, 253, 254]), (244, [255, 255, 255, 255]),
+];
+fn weight(level: usize) -> [u8; 256] {
+    let mut out = [255; 256];
+    for pair in WEIGHT.windows(2) {
+        let ((a, x), (b, y)) = (pair[0], pair[1]);
+        let (x, y) = (f32::from(x[level]), f32::from(y[level]));
+        for v in a..=b {
+            out[usize::from(v)] = (x + (y - x) * f32::from(v - a) / f32::from(b - a)).round() as u8;
+        }
+    }
+    out
+}
+
 pub struct Surface {
     ctx: Cf,
     pixels: Box<[u8]>,
@@ -309,6 +334,7 @@ pub struct Surface {
     space: Cf,
     shadowed: Vec<bool>,
     shadow: bool,
+    pub heavy: bool,
 }
 impl Surface {
     pub fn new(width: usize, height: usize) -> Self {
@@ -351,11 +377,13 @@ impl Surface {
             space,
             shadowed: Vec::new(),
             shadow: false,
+            heavy: false,
         }
     }
     /// The heavier glyphs macOS draws by default. A page can turn them off
     /// with `-webkit-font-smoothing`, a canvas outside the page cannot.
     pub fn smooth_text(&mut self, on: bool) {
+        self.heavy = on;
         unsafe {
             CGContextSetAllowsFontSmoothing(self.ctx.0, on);
             CGContextSetShouldSmoothFonts(self.ctx.0, on);
@@ -688,6 +716,53 @@ impl Surface {
                 )
             })
             .collect();
+        // Skia draws very large glyphs as plain outlines.
+        let tall = run.font.size * self.matrix.det().abs().sqrt() > 256.;
+        let coloured = unsafe { CTFontGetSymbolicTraits(run.font.ct.0) } & (1 << 13) != 0;
+        if self.heavy && !tall && !coloured {
+            return self.heavy_glyphs(run, part, &at, c);
+        }
+        if self.heavy && tall {
+            unsafe { CGContextSetShouldSmoothFonts(self.ctx.0, false) };
+        }
+        self.plain_glyphs(run, part, &at, c);
+        if self.heavy && tall {
+            unsafe { CGContextSetShouldSmoothFonts(self.ctx.0, true) };
+        }
+    }
+    /// Smoothed text as Chromium draws it: a black mask, whose coverage then
+    /// depends on the luminance of the colour.
+    fn heavy_glyphs(&mut self, run: &Run, part: std::ops::Range<usize>, at: &[Point], c: Color) {
+        let glyphs = &run.glyphs[part.clone()];
+        let mut ink = vec![Rect::default(); glyphs.len()];
+        unsafe { CTFontGetBoundingRectsForGlyphs(run.font.ct.0, 0, glyphs.as_ptr(), ink.as_mut_ptr(), glyphs.len() as isize) };
+        let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
+        for (p, r) in at.iter().zip(&ink).filter(|(_, r)| r.w > 0. && r.h > 0.) {
+            for (x, y) in [(r.x, r.y), (r.x + r.w, r.y), (r.x, r.y + r.h), (r.x + r.w, r.y + r.h)] {
+                let (x, y) = self.matrix.apply(p.x + x, p.y - y);
+                low = [low[0].min(x), low[1].min(y)];
+                high = [high[0].max(x), high[1].max(y)];
+            }
+        }
+        // Room for the heavier strokes.
+        let low = [(low[0].floor() - 2.).max(0.), (low[1].floor() - 2.).max(0.)];
+        let high = [(high[0].ceil() + 2.).min(self.width as f64), (high[1].ceil() + 2.).min(self.height as f64)];
+        if !(low[0] < high[0] && low[1] < high[1]) {
+            return;
+        }
+        let (w, h) = ((high[0] - low[0]) as usize, (high[1] - low[1]) as usize);
+        let mut tile = Surface::new(w, h);
+        let m = self.matrix;
+        tile.set_matrix(Matrix::new(m.a, m.b, m.c, m.d, m.e - low[0], m.f - low[1]));
+        tile.smooth_text(true);
+        tile.plain_glyphs(run, part, at, Color::BLACK);
+        let [r, g, b, _] = c.0;
+        let level = ((0.2126 * r + 0.7152 * g + 0.0722 * b) * 255.) as usize / 64;
+        let table = weight(level.min(3));
+        let coverage: Vec<u8> = tile.pixels.chunks_exact(4).map(|p| table[usize::from(p[3])]).collect();
+        self.mask(low[0] as i32, low[1] as i32, w, h, &coverage, c);
+    }
+    fn plain_glyphs(&mut self, run: &Run, part: std::ops::Range<usize>, at: &[Point], c: Color) {
         self.fill_color(c);
         unsafe {
             CGContextSetTextMatrix(self.ctx.0, Matrix::new(1., 0., 0., -1., 0., 0.));
