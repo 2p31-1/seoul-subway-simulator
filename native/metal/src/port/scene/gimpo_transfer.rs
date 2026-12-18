@@ -225,14 +225,14 @@ let s = if local == nine { st.side } else { -st.side };
 let key = direction_sign(b, upper, local);
 let line = if local { GOLD } else { BLUE };
 let pillar = level_sign(b, upper, local);
-let boards = Signs {
-korail: false,
-warning: None,
-far_header: key,
-header: key,
-operator: if local == nine { labels.operator } else { key },
-..labels.clone()
-};
+let mut boards = labels.clone();
+boards.korail = false;
+boards.warning = None;
+boards.far_header = key;
+boards.header = key;
+if local != nine {
+boards.operator = key;
+}
 // Eight-car gate banks, but only the six occupied cars open.
 let reserve = st.half >= 81. && t.count == 6.;
 let split = if reserve { 60. } else { st.half };

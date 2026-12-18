@@ -1,5 +1,5 @@
 //! src/scene/shopfronts.ts
-use crate::canvas::{Align, Baseline, Font, Ink, Pen, canvas_map, css, hex};
+use crate::canvas::{canvas_map, css, hex, Align, Baseline, Font, Ink, Pen};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material};
@@ -11,7 +11,6 @@ use crate::scene::materials::LightMode;
 use crate::scene::seoul_facades::SeoulBlock;
 use crate::scene::seoul_landmarks::pavement;
 use crate::scene::shop_map::{ShopKind, ShopSite};
-use crate::scene::street_finish::on_street;
 use std::sync::{Arc, LazyLock};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -415,7 +414,7 @@ fn apron(b: &Batch, s: &Front, land: &dyn Land, start: f64) {
     let ax = |u: f64, v: f64| x + c * u - d * v;
     let az = |u: f64, v: f64| z + d * u + c * v;
     let end = 1.96;
-    if [-width / 2., 0., width / 2.].into_iter().any(|u| on_street(&b.kit, ax(u, end), az(u, end), 0.04)) {
+    if [-width / 2., 0., width / 2.].into_iter().any(|u| b.on_street(ax(u, end), az(u, end), 0.04)) {
         return;
     }
     let y = |u: f64, v: f64| pavement(land, ax(u, v), az(u, v));
@@ -484,7 +483,7 @@ impl Shopfronts {
         let dz = js::sin(angle);
         let ax = |u: f64, v: f64| x + dx * u - dz * v;
         let az = |u: f64, v: f64| z + dz * u + dx * v;
-        let clear = |v: f64| [-w / 2., 0., w / 2.].into_iter().all(|u| !on_street(&b.kit, ax(u, v), az(u, v), 0.09));
+        let clear = |v: f64| [-w / 2., 0., w / 2.].into_iter().all(|u| !b.on_street(ax(u, v), az(u, v), 0.09));
         if !clear(0.48) {
             return;
         }
@@ -674,18 +673,23 @@ impl Shopfronts {
         // Each tile has its own sheet, released with the tile.
         let name = format!("Seoul shop signs {}", map.id);
         let lit = Material { map: Some(map.clone()), roughness: 0.56, emissive_map: Some(map), ..Material::standard() };
-        let key = own_material(b, &name, Material { emissive: color(0xffffff), emissive_intensity, ..lit });
+        let key = own_material(
+            b,
+            &name,
+            Material { name: "Seoul shop signs".into(), emissive: color(0xffffff), emissive_intensity, ..lit },
+        );
         b.push(Draw::new(g.compute_vertex_normals().bound(), key));
         self.tenants.clear();
         self.uv.clear();
     }
 }
-/// A material outside the shared table of the web: it keeps its front side
-/// and goes with the model that shows it.
+/// A material outside the shared table of the web: it keeps its own name and
+/// side, and goes with the model that shows it. `name` tells it from others.
 pub(super) fn own_material(b: &Batch, name: &str, material: Material) -> Mat {
-    let side = material.side;
+    let (side, title) = (material.side, material.name.clone());
     let key = b.kit.set(name, material);
     b.kit.edit(key, false, |m| {
+        m.name = title;
         m.side = side;
         m.force_single_pass = false;
     });
