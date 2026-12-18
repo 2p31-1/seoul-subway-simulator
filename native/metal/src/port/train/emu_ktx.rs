@@ -111,9 +111,9 @@ fn shell(m: &CoachMesh, length: f64, cab: bool, dragon: bool) {
     };
     for side in SIDES {
         let mut p = outline(sections[0], side);
-        for j in count(1., sections.len() as f64) {
+        for j in js::range(1., sections.len() as f64) {
             let q = outline(sections[j as usize], side);
-            for i in count(0., colors.len() as f64) {
+            for i in js::range(0., colors.len() as f64) {
                 let c = if cab && i >= 3. && i <= 5. && sections[(j - 1.) as usize][0] < (if dragon { 2.15 } else { 1.85 }) {
                     silver
                 } else {
@@ -143,7 +143,7 @@ fn shell(m: &CoachMesh, length: f64, cab: bool, dragon: bool) {
             if (index == 0.) == (side > 0.) {
                 path.reverse();
             }
-            for j in count(1., path.len() as f64) {
+            for j in js::range(1., path.len() as f64) {
                 m.tri(PAINT, if index == 0. && cab { silver } else { SEAL }, path[(j - 1.) as usize], path[j as usize], center);
             }
         }
@@ -182,7 +182,7 @@ fn windscreen(m: &CoachMesh, dragon: bool) {
     for side in SIDES {
         let lens = |u: f64, v: f64| crown(1.79 + dz + u * 0.81, side * (0.60 - 0.026 * u) + (v - 0.5) * (0.12 + u * 0.053), 0.083);
         m.patch(WINDOW, rgb(0x40525c), &lens, 3., 1.);
-        for i in count(0., 4.) {
+        for i in js::range(0., 4.) {
             m.patch(
                 if i >= 2. { LIGHT } else { LED },
                 rgb(0xebfbff),
@@ -330,7 +330,7 @@ fn coach(m: &CoachMesh, length: f64, cab: bool, dragon: bool, pickup: bool) {
             19.
         };
         let pitch = (last - first) / (windows - 1.);
-        for i in count(0., windows) {
+        for i in js::range(0., windows) {
             let z = first + pitch * i;
             m.round(WINDOW, rgb(0x273f4e), &face, z, 2.60, pitch * 0.81, 0.82, 0.12, 1.);
             m.sheet(MONITOR, if i % 4. == 1. { rgb(0x597284) } else { rgb(0x83969e) }, &view, z - pitch * 0.344, 2.37, z + pitch * 0.344, 2.91, None);
@@ -361,7 +361,7 @@ pub(super) fn car(m: &CoachMesh, dragon: bool, cab: bool, pickup: bool) {
 }
 pub(super) fn formation(dragon: bool) -> Vec<IntercityCar> {
     let cars = if dragon { 8. } else { 6. };
-    count(0., cars)
+    js::range(0., cars)
         .map(|i| {
             let end = js::min(i, cars - i - 1.);
             IntercityCar {

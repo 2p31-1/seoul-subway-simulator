@@ -107,7 +107,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let lo = 0.178;
     let hi = 0.437;
     panel(PAINT, ORANGE, -jamb, jamb, &|_: f64| lo, &|_: f64| hi, 0.012, 12., 1.);
-    for i in count(0., 19.) {
+    for i in js::range(0., 19.) {
         let y = base + 0.047 + i * 0.052;
         if y > lo - 0.01 && y < hi {
             continue;
@@ -122,7 +122,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         let x = d * 0.763;
         panel(PAINT, rgb(0xd6d8d6), d * jamb, d * w, &|_: f64| lo, &|_: f64| hi, 0.012, 10., 1.);
         for s in SIDES {
-            for j in count(0., 4.) {
+            for j in js::range(0., 4.) {
                 let y = 0.213 + j * 0.055;
                 panel(TRIM, rgb(0x797d82), x + s * 0.146, x + s * 0.253, &|_: f64| y, &|_: f64| y + 0.012, 0.019, 3., 1.);
             }

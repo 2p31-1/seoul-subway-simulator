@@ -62,7 +62,7 @@ fn lamps<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, y: f64, rea
             );
             m.round(if on { if inner { LIGHT } else { LED } } else { ENAMEL }, color, &S(0.068), cx, y, 0.174, 0.126, 0.02, 4.);
             if !m.distant {
-                for i in count_to(-3., 3.) {
+                for i in js::range_to(-3., 3.) {
                     let u = cx + i * 0.021;
                     m.sheet(ENAMEL, if inner { rgb(0xafaca2) } else { rgb(0x661117) }, &S(0.071), u - 0.0015, y - 0.05, u + 0.0015, y + 0.05, None);
                 }
@@ -226,7 +226,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         let p = S(depth);
         let [u, v, du, dv] = rect;
         let n = 6.;
-        for i in count(0., n) {
+        for i in js::range(0., n) {
             let l = x + w * (0.5 - i / n);
             let r = l - w / n;
             m.card(

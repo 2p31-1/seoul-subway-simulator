@@ -5,7 +5,7 @@ use crate::js;
 use crate::train::fleet::{TrainSpec};
 use crate::train::shell::{CarSpace};
 use crate::train::geometry::*;
-use crate::train::printing::{PLACARD};
+use crate::train::printing::PLACARD;
 
 // Approximate proportions from 블루힐's photographs of the actual four sets.
 // https://hnlee6.tistory.com/1767  5111 before renumbering (2008-06-17)
@@ -68,11 +68,11 @@ m.rod(TRIM, rgb(0x484643), S(0.057)(a, b), S(0.063)(a, b), 0.008, 6., 0.008, tru
 // cover its handed outline. An ordinary capsule loses the lower lip.
 let bezel = |inset: f64, depth: f64| {
 let mut rim: Vec<V> = vec![];
-for j in count(0., 4.) {
+for j in js::range(0., 4.) {
 let radius = vec![0.071, 0.179, 0.065, 0.176][j as usize];
 let cx = (if j == 0. || j == 3. { 1. } else { -1. }) * (0.216 - radius);
 let cy = (if j < 2. { 1. } else { -1. }) * (0.335 - radius);
-for k in count_to(0., 5.) {
+for k in js::range_to(0., 5.) {
 let angle = (j + k / 5.) * js::PI / 2.;
 let dy = cy + js::sin(angle) * (radius - inset);
 rim.push(S(depth)(x + d * (cx + js::cos(angle) * (radius - inset) + dy * 0.068), y + dy));
@@ -84,7 +84,7 @@ let glass = bezel(0.04, 0.059);
 m.loft(RUBBER, SEAL, &bezel(0., 0.038), &bezel(0.014, 0.055), true);
 m.loft(LIGHT_METAL, rgb(0x62656a), &bezel(0.014, 0.055), &glass, true);
 let center = S(0.059)(x, y);
-for k in count(0., glass.len() as f64) {
+for k in js::range(0., glass.len() as f64) {
 m.tri(REFLECTOR, rgb(0x525964), glass[k as usize], glass[((k + 1.) % glass.len() as f64) as usize], center);
 if m.detailed && k % 3. == 0. {
 let [a, b, _] = glass[k as usize];
@@ -120,8 +120,8 @@ let h = 0.118;
 m.ring_with(REFLECTOR, rgb(0xa5a196), &S(0.06), a, b, w + 0.007, h + 0.007, 0.019, 0.008, &S(0.066), js::max(0.001, 0.019 - 0.008), 5.);
 m.round(PAINT, if active { if rear { rgb(0x9c1412) } else { rgb(0xbac2bd) } } else { lens }, &S(0.067), a, b, w - 0.008, h - 0.01, 0.012, 5.);
 if m.detailed {
-for j in count(0., 4.) {
-for k in count(0., 5.) {
+for j in js::range(0., 4.) {
+for k in js::range(0., 5.) {
 let cx = a + (k - 2.) * w * 0.171;
 let cy = b + (j - 1.5) * h * 0.217;
 m.rod(if active { LED } else { REFLECTOR }, if active { beam } else { lens }, S(0.067)(cx, cy), S(0.072)(cx, cy), 0.012, 7., 0.012, true);
@@ -137,7 +137,7 @@ m.rod(REFLECTOR, rgb(0xbdb8ae), S(0.068)(a, b), S(0.075)(a, b), rad, 20., rad - 
 m.rod(TRIM, rgb(0x4a4948), S(0.075)(a, b), S(0.079)(a, b), rad - 0.012, 20., rad - 0.012, true);
 m.rod(if active { LED } else { PAINT }, if active { beam } else { lens }, S(0.08)(a, b), S(0.084)(a, b), rad * 0.704, 20., rad * 0.704, true);
 if m.detailed {
-for k in count(0., 8.) {
+for k in js::range(0., 8.) {
 let u = a + rad * 0.81 * js::sin(k * 0.7854);
 let v = b + rad * 0.81 * js::cos(k * 0.7854);
 m.rod(REFLECTOR, rgb(0xe1dfd1), S(0.079)(u, v), S(0.082)(u, v), 0.005, 5., 0.005, true);
@@ -213,7 +213,7 @@ let mat = if rect == plate && classic { DARK_GLYPH } else if rect == PLACARD.ad[
 // Leave a little more vertical gutter around the white wordmark so
 // the next row of ads is not sampled by the smaller mip levels.
 let margin = if rect == PLACARD.ad[4] { 0.053 } else { 0. };
-for i in count(0., 12.) {
+for i in js::range(0., 12.) {
 let a = x + w * (0.5 - i / 12.);
 let b = a - w / 12.;
 let t = y + height * (0.5 - margin);
@@ -391,7 +391,7 @@ if !classic {
 m.rod(TRIM, rgb(0x838987), S(0.034)(0., display_y), S(0.046)(0., display_y), 0.071, 18., 0.071, true);
 m.rod(ALLOY, rgb(0xc3c9c9), S(0.047)(0., display_y), S(0.051)(0., display_y), 0.055, 14., 0.055, true);
 if m.detailed {
-for i in count(0., 6.) {
+for i in js::range(0., 6.) {
 let a = 0.036 * js::cos(i * js::PI / 3.);
 let b = display_y + 0.036 * js::sin(i * js::PI / 3.);
 m.rod(REFLECTOR, rgb(0xf0e6cb), S(0.051)(a, b), S(0.055)(a, b), 0.011, 7., 0.011, true);
@@ -441,7 +441,7 @@ let c = ring(-0.321, 0.191, 0.156, -0.017);
 m.loft(RUBBER, rgb(0x202328), &a, &b, true);
 m.loft(RUBBER, rgb(0x292a2f), &b, &c, true);
 let center = [0.036, y - 0.123, front - 0.296];
-for i in count(0., c.len() as f64) {
+for i in js::range(0., c.len() as f64) {
 m.tri(RUBBER, if js::truthy(i % 2.) { rgb(0x2f3134) } else { rgb(0x222426) }, c[i as usize], c[((i + 1.) % c.len() as f64) as usize], center);
 }
 }
@@ -461,7 +461,7 @@ let row = |[h, width]: UV| {
 let k = (0.925 - h) * 0.067;
 vec![[d * width, h, front + 0.142 + k], [d * 1.376, h, front + 0.179 + k], [d * 1.49, h, front + 0.236 + k], [d * 1.541, h, front + 0.305 + k], [d * half, h, front + 0.407], [d * half, h, front + 1.081]]
 };
-for k in count(1., rows.len() as f64) {
+for k in js::range(1., rows.len() as f64) {
 m.loft(PAINT, f.body, &row(rows[(k - 1.) as usize]), &row(rows[k as usize]), false);
 }
 let edge = row(rows[0]).into_iter().map(|[x, y, z]| [x, y - 0.018, z - 0.008]).collect::<Vec<_>>();
@@ -476,7 +476,7 @@ m.box_(TRIM, rgb(0x343639), [d * 1.487, 0.735, front + 0.644], [0.059, 0.392, 0.
 }
 let x = d * (if white { 0.852 } else { 0.805 });
 m.housing(TRIM, rgb(0x282a2d), [x, 0.853, front + 0.103], [if white { 0.339 } else { 0.423 }, 0.337, 0.261], 0.055, 'z', 4.);
-for k in count(0., 5.) {
+for k in js::range(0., 5.) {
 let y = 0.724 + k * 0.058;
 m.box_(TRIM, rgb(0x626361), [x, y, front - 0.038], [if white { 0.286 } else { 0.371 }, 0.029, 0.066]);
 if m.detailed {
@@ -504,7 +504,7 @@ let t = (0.917 - h) / (if round { 0.572 } else { 0.696 });
 let point = |x: f64, z: f64, lift: f64| [d * (x - (if round { 0.074 } else { 0.082 }) * t * x / 1.45), h + (if round { js::pow(t, 3.) * lift } else { 0. }), front + z + (if round { 0.161 * js::pow(t, 3.) } else { 0.063 * t })];
 vec![point(width, 0.148, 0.), point(0.944, 0.179, 0.), point(1.253, 0.217, 0.018), point(1.387, 0.284, 0.072), point(1.436, 0.393, 0.13), point(1.436, 0.953, 0.13)]
 };
-for k in count(1., rows.len() as f64) {
+for k in js::range(1., rows.len() as f64) {
 let p = row(rows[(k - 1.) as usize]);
 let q = row(rows[k as usize]);
 m.loft(LIGHT_METAL, if round { rgb(0xb5b5b0) } else { rgb(0xbcbcb6) }, &p, &q, false);

@@ -4,7 +4,7 @@ use crate::js;
 use crate::train::cushion_data::{BACK, PAN};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
-use crate::train::placards::PLACARD;
+use crate::train::printing::PLACARD;
 use crate::train::saloon_profile::{SeatKind, Trim, saloon_profile, seat_colour, seat_kind};
 use crate::train::util::*;
 

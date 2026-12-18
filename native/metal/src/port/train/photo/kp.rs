@@ -24,7 +24,7 @@ fn emblem(m: &CoachMesh, P: Surface, x: f64, y: f64, w: f64, c: f64) {
     let steps = if m.distant { 4. } else { 10. };
     for d in SIDES {
         let mut path: Vec<V> = vec![];
-        for j in count_to(0., steps) {
+        for j in js::range_to(0., steps) {
             let t = j / steps;
             path.push(P(x + d * t * w, y + w * (0.11 - 0.39 * js::cos(js::PI * t))));
         }
@@ -109,7 +109,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
                 true,
             );
         } else {
-            for j in count(0., 10.) {
+            for j in js::range(0., 10.) {
                 let u = j / 10.;
                 m.rod(
                     if rear { PAINT } else { LED },

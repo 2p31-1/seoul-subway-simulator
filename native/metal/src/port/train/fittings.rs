@@ -2,7 +2,7 @@
 #![allow(non_snake_case)]
 use crate::js;
 use crate::train::geometry::*;
-use crate::train::placards::PLACARD;
+use crate::train::printing::PLACARD;
 use crate::train::util::*;
 
 pub fn cab_fittings(m: &CoachMesh, x: f64, z: f64, b: f64, d: f64) {

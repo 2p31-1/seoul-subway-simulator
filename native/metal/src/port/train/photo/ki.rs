@@ -217,7 +217,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         let blade = |t: f64| paint_at(0.03)(d * (0.096 + t * 0.976), sill - 0.122 + t * 0.786);
         m.rod(RUBBER, SEAL, S(d * 0.096, sill - 0.122), pivot, 0.042, 12., 0.042, true);
         m.rod(TRIM, rgb(0x232b33), pivot, blade(0.53), 0.019, 7., 0.011, true);
-        m.tube(RUBBER, rgb(0x10171a), &count(0., 9.).map(|i| blade(0.25 + i * 0.092)).collect::<Vec<_>>(), 0.013, 6., false);
+        m.tube(RUBBER, rgb(0x10171a), &js::range(0., 9.).map(|i| blade(0.25 + i * 0.092)).collect::<Vec<_>>(), 0.013, 6., false);
         if m.detailed {
             m.rod(RUBBER, SEAL, blade(0.51), blade(0.65), 0.023, 6., 0.023, true);
         }

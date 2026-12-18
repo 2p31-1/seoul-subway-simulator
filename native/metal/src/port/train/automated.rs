@@ -171,7 +171,7 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
             m.patch(mat, c, &(|u: f64, v: f64| edge(d * half * mix(width(a, u), width(b, u), v), mix(a[0], b[0], v))), 6., 2.);
         }
     };
-    for k in count(1., rows.len() as f64) {
+    for k in js::range(1., rows.len() as f64) {
         let a = rows[(k - 1.) as usize];
         let b = rows[k as usize];
         panel(a, b, 1., white, PAINT);
@@ -271,7 +271,7 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
     let sticker = |mat: Finish, rect: Rect, x: f64, y: f64, w: f64, h: f64| {
         let [u, v, du, dv] = rect;
         let label = S(0.023);
-        for k in count(0., 12.) {
+        for k in js::range(0., 12.) {
             let l = x + w * (0.5 - k / 12.);
             let r = l - w / 12.;
             m.card(mat, [u + k * du / 12., v, du / 12., dv], label(l, y + h / 2.), label(r, y + h / 2.), label(r, y - h / 2.), label(l, y - h / 2.));
@@ -288,7 +288,7 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
         m.fill(TRIM, rgb(0x6a4024), &S(0.018), &[[-0.067, 0.834], [0.067, 0.834], [0.095, 1.143], [-0.095, 1.143]]);
         m.fill(LIGHT, rgb(0xff4315), &S(0.028), &[[-0.049, 0.857], [0.049, 0.857], [0.073, 1.116], [-0.073, 1.116]]);
         if !m.distant {
-            for k in count(0., 7.) {
+            for k in js::range(0., 7.) {
                 m.sheet(PAINT, rgb(0x923619), &S(0.034), -0.051, 0.877 + k * 0.032, 0.051, 0.884 + k * 0.032, None);
             }
         }
@@ -367,7 +367,7 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
         if !m.distant {
             m.rod(TRIM, rgb(0x777b7a), P(d * 0.348, 0.603, 0.284), P(d * 0.348, 0.63, 0.121), 0.074, 10., 0.074, true);
             m.box_(TRIM, rgb(0x454a4f), P(d * 0.327, 0.541, 0.169), [0.135, 0.206, 0.136]);
-            for i in count(0., 4.) {
+            for i in js::range(0., 4.) {
                 m.box_(TRIM, rgb(0x797e80), P(d * 0.337, 0.482 + 0.039 * i, 0.084), [0.115, 0.019, 0.065]);
             }
             m.tube(

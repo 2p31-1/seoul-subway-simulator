@@ -4,7 +4,7 @@ use crate::js;
 use crate::train::cushion_data::{BACK, PAN};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
-use crate::train::placards::{PLACARD, SCREEN};
+use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::saloon_profile::{LightRail, has_long_bench, light_rail_profile};
 use crate::train::shell::CarSpace;
 use crate::train::util::*;

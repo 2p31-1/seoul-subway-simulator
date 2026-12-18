@@ -3,7 +3,7 @@
 use crate::js;
 use crate::train::airport_display::AIRPORT_SCREENS;
 use crate::train::geometry::*;
-use crate::train::placards::PLACARD;
+use crate::train::printing::PLACARD;
 use crate::train::util::*;
 
 const BLUE_GREY: f64 = rgb(0x626a80);

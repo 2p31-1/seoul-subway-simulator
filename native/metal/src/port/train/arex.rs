@@ -7,7 +7,7 @@ use crate::train::util::*;
 // 05:02, 05:45). The 20 m car spacing stays fixed at the platform doors.
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
-use crate::train::printing::AirportPlacard;
+use crate::train::printing::PLACARD;
 use crate::train::shell::CarSpace;
 
 const MASK: f64 = rgb(0x101824);
@@ -15,7 +15,7 @@ const SILVER: f64 = rgb(0xe0e5eb);
 
 // type Decals=Record<string,Rect>
 
-pub fn airport_nose(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool, prints: &AirportPlacard) {
+pub fn airport_nose(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let front = g.front;
     let half = g.half;
     let eave = g.eave;
@@ -101,7 +101,7 @@ pub fn airport_nose(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool, prin
         };
         lamp(-0.045, 1., 0.165, CHROME, rgb(0xcbd2d8), 0.014);
         lamp(0., 0.96, 0.151, RUBBER, rgb(0x10161f), 0.024);
-        for j in count(0., 5.) {
+        for j in js::range(0., 5.) {
             let t = 0.139 + j * 0.165;
             let x = d * (0.932 + 0.494 * t);
             let y = 1.373 + 0.241 * t;
@@ -173,7 +173,7 @@ pub fn airport_nose(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool, prin
     m.tube(
         TRIM,
         rgb(0x3c424b),
-        &count(0., 24.)
+        &js::range(0., 24.)
             .map(|i| {
                 let y = 0.239 + 1.102 * i / 23.;
                 face(if y < 0.88 { 0.008 } else { 0.03 })(0., y)
@@ -183,7 +183,7 @@ pub fn airport_nose(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool, prin
         6.,
         false,
     );
-    m.tube(TRIM, rgb(0x555e6a), &count(0., 21.).map(|i| face(0.03)((i - 10.) * 0.079, lip((i - 10.) * 0.079))).collect::<Vec<_>>(), 0.007, 6., false);
+    m.tube(TRIM, rgb(0x555e6a), &js::range(0., 21.).map(|i| face(0.03)((i - 10.) * 0.079, lip((i - 10.) * 0.079))).collect::<Vec<_>>(), 0.007, 6., false);
     for d in SIDES {
         for y in [1.41, 1.81] {
             m.round(CHROME, rgb(0xbfc7cd), &face(0.011), d * 0.575, y, 0.032, 0.032, 0.016, 5.);
@@ -194,19 +194,19 @@ pub fn airport_nose(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool, prin
     }
     // Divide the print into strips, otherwise the flat corners lift off the
     // compound curvature and the centre clips through the destination board.
-    let label = |key: &str, x: f64, y: f64, w: f64, h: f64, finish: Finish| {
-        let [a, b, c, e] = prints(key).unwrap();
+    let label = |rect: Rect, x: f64, y: f64, w: f64, h: f64, finish: Finish| {
+        let [a, b, c, e] = rect;
         let S = face(0.025);
-        for i in count(0., 12.) {
+        for i in js::range(0., 12.) {
             let l = x + w * (0.5 - i / 12.);
             let r = l - w / 12.;
             m.card(finish, [a + i * c / 12., b, c / 12., e], S(l, y + h / 2.), S(r, y + h / 2.), S(r, y - h / 2.), S(l, y - h / 2.));
         }
     };
-    label(if rear { "service" } else { "number" }, -0.576, 1.911, 0.332, 0.096, GLYPH);
-    label("operator", 0., 1.631, 0.796, 0.209, GLYPH);
+    label(if rear { PLACARD.service } else { PLACARD.number }, -0.576, 1.911, 0.332, 0.096, GLYPH);
+    label(PLACARD.operator, 0., 1.631, 0.796, 0.209, GLYPH);
     span(TRIM, rgb(0x303844), 3.144, 3.45, &(|_: f64| 0.772), 0.011);
-    label("destination", 0., 3.296, 1.472, 0.265, INK);
+    label(PLACARD.destination, 0., 3.296, 1.472, 0.265, INK);
     // The windscreen overhangs the original cab. Close the resulting gap
     // with an anti-glare shelf stepped down at the right-hand console.
     for [a, b, y] in [[-1.36, 0.303, 2.211], [0.303, 1.34, 1.967]] {
@@ -236,7 +236,7 @@ pub fn airport_stripe(m: &CoachMesh, f: &TrainSpec, x: f64, a: f64, b: f64, cab:
     }
     let start = if cab { js::max(a, -5.32) } else { a };
     if start < b {
-        for i in count(0., 3.) {
+        for i in js::range(0., 3.) {
             let y = 1.166 + i * 0.188;
             m.sheet(PAINT, if i == 2. { f.accent } else { f.band }, &side_at(x + js::sign(x) * 0.008), start, y, b, y + 0.082, None);
         }
@@ -292,18 +292,18 @@ pub fn airport_stripe(m: &CoachMesh, f: &TrainSpec, x: f64, a: f64, b: f64, cab:
     }
 }
 
-pub fn airport_side(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, side: f64, a: f64, b: f64, j: f64, cab: bool, prints: &AirportPlacard) {
+pub fn airport_side(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, side: f64, a: f64, b: f64, j: f64, cab: bool) {
     let x = g.half * side;
     let mid = (a + b) / 2.;
     airport_stripe(m, f, x, a, b, cab, false);
     if j == 1. || j == 3. {
         let S = side_at(x + side * 0.011);
         m.sheet(ALLOY, f.body, &S, mid - 0.983, 1.157, mid + 0.983, 1.682, None);
-        m.sticker(DARK_GLYPH, prints.emblem, &side_at(x + side * 0.014), mid, 1.404, -side * 1.722, 0.483);
+        m.sticker(DARK_GLYPH, PLACARD.emblem, &side_at(x + side * 0.014), mid, 1.404, -side * 1.722, 0.483);
     }
     if j == 2. {
         let S = side_at(x + side * 0.007);
         m.round(RUBBER, rgb(0x11171c), &S, mid, 3.037, 0.816, 0.18, 0.026, 5.);
-        m.sticker(INK, prints.destination, &side_at(x + side * 0.012), mid, 3.04, -side * 0.739, 0.148);
+        m.sticker(INK, PLACARD.destination, &side_at(x + side * 0.012), mid, 3.04, -side * 0.739, 0.148);
     }
 }

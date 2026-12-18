@@ -66,7 +66,7 @@ fn coupler_detail(m: &CoachMesh, f: &TrainSpec, x: f64, y: f64, z: f64) {
         let a = d * 0.775;
         m.housing(ALLOY, rgb(0x5c6569), [a, y - 0.041, z + 0.208], [0.223, 0.176, 0.117], 0.011, 'z', 4.);
         m.round(TRIM, rgb(0x292d2e), &flat_at(z + 0.141), a, y - 0.039, 0.173, 0.119, 0.012, 5.);
-        for i in count(0., 3.) {
+        for i in js::range(0., 3.) {
             m.box_(ALLOY, rgb(0x6f797b), [a, y - 0.067 + i * 0.03, z + 0.13], [0.151, 0.009, 0.011]);
         }
         for k in SIDES {
@@ -89,7 +89,7 @@ fn coupler_detail(m: &CoachMesh, f: &TrainSpec, x: f64, y: f64, z: f64) {
     m.rod(RUBBER, rgb(0x15181a), [x + 0.018, y, z - 0.159], [x + 0.019, y, z - 0.16], 0.026, 10., 0.026, true);
     m.housing(TRIM, rgb(0x686f70), [x, y - 0.182, z + 0.053], [0.298, 0.094, 0.081], 0.013, 'z', 4.);
     m.housing(ALLOY, LIGHT, [x, y - 0.185, z + 0.009], [0.261, 0.068, 0.022], 0.009, 'z', 4.);
-    for i in count(0., 9.) {
+    for i in js::range(0., 9.) {
         m.box_(TRIM, rgb(0x333b3e), [x - 0.11 + i * 0.0275, y - 0.185, z - 0.003], [0.011, 0.035, 0.006]);
     }
     if f.code == "G" || f.code == "M" {
@@ -142,7 +142,7 @@ fn bogie(m: &CoachMesh, f: &TrainSpec, z: f64) {
             m.box_(ENAMEL, rgb(0x4c5051), [x + d * 0.167, r, zz], [0.196, 0.204, 0.349]);
             m.rod(TRIM, STEEL, p(0.225), p(0.278), 0.115, 9., 0.115, true);
             if m.detailed {
-                for i in count(0., 6.) {
+                for i in js::range(0., 6.) {
                     let a = i * js::PI / 3.;
                     m.rod(
                         ALLOY,
@@ -178,7 +178,7 @@ fn bogie(m: &CoachMesh, f: &TrainSpec, z: f64) {
         m.box_(ENAMEL, FRAME, [x, y - 0.092, z], [0.173, 0.152, 2. * spacing + 0.427]);
         m.rod(RUBBER, rgb(0x181a1b), [x, y - 0.063, z], [x, y + 0.103, z], 0.242, 11., 0.242, true);
         if m.detailed {
-            for j in count(0., 4.) {
+            for j in js::range(0., 4.) {
                 m.rod(TRIM, STEEL, [x, y - 0.117 + j * 0.051, z], [x, y - 0.098 + j * 0.051, z], 0.249, 11., 0.249, false);
             }
             m.rod(TRIM, rgb(0x474847), [x + d * 0.127, y - 0.22, z - 0.623], [x + d * 0.127, y - 0.215, z + 0.617], 0.042, 7., 0.042, true);
@@ -239,7 +239,7 @@ fn oedo_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         let edges = [shelf, top, bevel, foot, bottom, bottom_back];
         for index in [0., 7.] {
             let outer = edges.iter().map(|s| s[index as usize]).collect::<Vec<_>>();
-            for k in count(1., outer.len() as f64 - 1.) {
+            for k in js::range(1., outer.len() as f64 - 1.) {
                 m.tri(lacquer, rgb(0x8a2147), outer[0], outer[k as usize], outer[(k + 1.) as usize]);
             }
         }
@@ -292,7 +292,7 @@ fn oedo_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     }
     m.rod(TRIM, rgb(0x323633), [0.032, y + 0.069, z - 0.206], [0.018, y + 0.051, z - 0.274], 0.011, 7., 0.011, true);
     m.rod(TRIM, rgb(0x323633), [-0.038, y - 0.028, z - 0.23], [-0.051, y - 0.015, z - 0.265], 0.013, 7., 0.013, true);
-    for i in count(0., 6.) {
+    for i in js::range(0., 6.) {
         let x = -0.147 + i * 0.06;
         m.box_(casting, rgb(0x8b8981), [x, y - 0.212, z - 0.154], [0.041, 0.035, 0.005]);
     }
@@ -428,7 +428,7 @@ fn connector(m: &CoachMesh, f: &TrainSpec, z: f64, sign: f64) {
         m.box_(mat, col, [0., (foot + b + 0.02) / 2., at], [1., b + 0.02 - foot, depth]);
     };
     fold(RUBBER, rgb(0x202528), z + sign * 0.139, 1.303, 2.04, 0.284);
-    for i in count(0., 4.) {
+    for i in js::range(0., 4.) {
         fold(TRIM, rgb(0x353b3e), z + sign * (0.033 + i * 0.049), 1.321, 2.087, 0.023);
     }
     m.box_(TRIM, FRAME, [0., b - 0.211, z + sign * 0.18], [0.333, 0.242, 0.4]);
@@ -495,7 +495,7 @@ pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
         m.box_(TRIM, DARK, [(g.half - 0.16) * d, b - 0.221, 0.], [0.19, 0.143, L - (if f.number == "311047" { 1.04 } else { 0.671 })]);
     }
     let packs = if L < 18. { 4. } else { 5. };
-    for j in count(0., packs) {
+    for j in js::range(0., packs) {
         let z = (j - (packs - 1.) / 2.) * 1.62;
         for d in SIDES {
             let x = d * (g.half - 0.463);
@@ -508,7 +508,7 @@ pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
                 continue;
             }
             if j % 2. == 0. {
-                for k in count(0., 17.) {
+                for k in js::range(0., 17.) {
                     m.box_(TRIM, rgb(0x22292e), [outside + d * 0.023, b - 0.251 - hh / 2., z - 0.429 + k * 0.055], [0.023, hh * 0.56, 0.021]);
                 }
             } else {
@@ -542,10 +542,10 @@ pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
                 }
                 for d in SIDES {
                     m.box_(TRIM, rgb(0x45484a), [d * 0.823, f.height + 0.142, z], [0.014, 0.196, 1.769]);
-                    for j in count_to(0., 5.) {
+                    for j in js::range_to(0., 5.) {
                         m.box_(ALLOY, unit, [d * 0.842, f.height + 0.142, z - 0.88 + 0.352 * j], [0.018, 0.202, 0.023]);
                     }
-                    for j in count(0., 6.) {
+                    for j in js::range(0., 6.) {
                         m.box_(ALLOY, STEEL, [d * 0.835, f.height + 0.059 + j * 0.034, z], [0.021, 0.012, 1.768]);
                     }
                 }
@@ -559,7 +559,7 @@ pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
                 for d in SIDES {
                     let x = 0.89 * d;
                     m.box_(TRIM, rgb(0x373e43), [x, f.height + 0.111, z], [0.018, 0.13, 1.719]);
-                    for k in count(0., 5.) {
+                    for k in js::range(0., 5.) {
                         m.box_(ALLOY, rgb(0xb1b4b3), [x * 1.012, f.height + 0.056 + k * 0.028, z], [0.018, 0.012, 1.73]);
                     }
                 }
@@ -587,11 +587,11 @@ pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
             for s in SIDES {
                 m.box_(TRIM, FRAME, [s * 0.781, y + h / 2. - 0.027, z], [0.021, h * 0.611, 2.813]);
             }
-            for j in count(0., 2.) {
+            for j in js::range(0., 2.) {
                 let a = z + (j - 0.5) * 1.36;
                 m.rod(RUBBER, DARK, [0., y + h - 0.022, a], [0., y + h - 0.006, a], 0.55, 15., 0.55, true);
                 if m.detailed {
-                    for k in count_to(-6., 6.) {
+                    for k in js::range_to(-6., 6.) {
                         m.box_(TRIM, rgb(0x858a8b), [k * 0.083, y + h + 0.002, a], [0.026, 0.016, 1.07]);
                     }
                 }

@@ -3,7 +3,7 @@
 use crate::js;
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
-use crate::train::placards::{PLACARD, SCREEN};
+use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::saloon_profile::{maternity_seat, saloon_profile};
 use crate::train::saloon_seats::maternity_mark;
 use crate::train::shell::CarSpace;

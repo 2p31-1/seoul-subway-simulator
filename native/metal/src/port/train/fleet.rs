@@ -1,7 +1,7 @@
 //! src/train/fleet.ts. See scripts/train/README.md for rolling stock
 //! references and approximations.
 use super::line5::line_five_car;
-use super::util::{count, rgb};
+use super::util::rgb;
 use crate::js;
 use crate::seoul::stock;
 
@@ -49,7 +49,7 @@ fn car(
         _ if length == 18. => 6.,
         _ => 5.18,
     };
-    let doors = count(0., door_count).map(|i| (i - (door_count - 1.) / 2.) * pitch).collect();
+    let doors = js::range(0., door_count).map(|i| (i - (door_count - 1.) / 2.) * pitch).collect();
     let wire = match code.as_bytes() {
         [b'K', b'b' | b'j'..=b'n' | b'p', ..] | b"M" | b"G" => 0.,
         b"E" => 3.60,

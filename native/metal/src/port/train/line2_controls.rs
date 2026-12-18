@@ -2,7 +2,7 @@
 #![allow(non_snake_case)]
 use crate::js;
 use crate::train::geometry::*;
-use crate::train::placards::PLACARD;
+use crate::train::printing::PLACARD;
 use crate::train::util::*;
 
 const STEEL: f64 = rgb(0xb9b9b4);

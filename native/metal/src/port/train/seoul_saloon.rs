@@ -5,7 +5,7 @@ use crate::train::cushion_data::{BACK as CUSHION_BACK, PAN};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::gtx_interior::{gtx_end_bay, gtx_end_led, gtx_seats};
-use crate::train::placards::{PLACARD, SCREEN};
+use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::saloon_profile::{MouldedSeat, SeatKind, Trim, door_monitor, moulded_seat, saloon_profile, seat_colour, seat_kind};
 use crate::train::saloon_seats::{maternity_mark, shaped_bench};
 use crate::train::shell::CarSpace;

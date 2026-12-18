@@ -100,7 +100,7 @@ fn gear(m: &CoachMesh, f: &TrainSpec) {
             m.rod(ALLOY, rgb(0x797b72), [s * 0.183, y + j * 0.106, z - 0.174], [s * 0.183, y + j * 0.106, z - 0.19], 0.011, 6., 0.011, true);
         }
         m.housing(TRIM, rgb(0x5b605c), [s * 0.438, y - 0.021, z + 0.183], [0.111, 0.206, 0.104], 0.013, 'z', 4.);
-        for i in count(0., 4.) {
+        for i in js::range(0., 4.) {
             m.box_(RUBBER, SEAL, [s * 0.438, y + 0.024 - i * 0.026, z + 0.125], [0.064, 0.012, 0.019]);
         }
         m.tube(
@@ -203,7 +203,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     // Four pieces of glass including the wraparound quarter lights. The
     // right-hand escape door follows its own joint down to the bottom seam.
     let joints = [-h, -1.302, 0.534, 1.193, h];
-    for i in count(1., joints.len() as f64) {
+    for i in js::range(1., joints.len() as f64) {
         let l = joints[(i - 1.) as usize];
         let r = joints[i as usize];
         let ql = if i == 1. { 0.051 } else { 0.024 };
@@ -317,7 +317,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         let [a, z, du, dv] = rect;
         let n = 8.;
         let P = skin(depth);
-        for i in count(0., n) {
+        for i in js::range(0., n) {
             let l = x - w / 2. + w * i / n;
             let r = l + w / n;
             m.card(style, [a + du * i / n, z, du / n, dv], P(l, y + dy / 2.), P(r, y + dy / 2.), P(r, y - dy / 2.), P(l, y - dy / 2.));

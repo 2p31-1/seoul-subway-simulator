@@ -66,7 +66,7 @@ fn cluster<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, d: f64, r
             );
         }
         if m.detailed {
-            for i in count_to(-2., 2.) {
+            for i in js::range_to(-2., 2.) {
                 let h = r * i * 0.16;
                 let w = r * js::sqrt(0.34 - js::pow(h / r, 2.));
                 m.rod(CHROME, rgb(0xc6c6b9), S(0.09)(x - w, y + h), S(0.09)(x + w, y + h), 0.0019, 4., 0.0019, true);
@@ -113,7 +113,7 @@ fn plough<R: Fn(f64, f64) -> V>(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, S: &
         );
         let p = S(0.022)(d * 0.788, base + 0.03);
         m.housing(TRIM, rgb(0x868d91), p, [0.325, 0.244, 0.12], 0.052, 'z', 3.);
-        for j in count_to(-2., 2.) {
+        for j in js::range_to(-2., 2.) {
             m.box_(ALLOY, rgb(0x656f72), [p[0], p[1] + j * 0.037, p[2] - 0.06], [0.278, 0.017, 0.025]);
         }
         m.round(RUBBER, rgb(0x18202a), &S(0.014), d * 1.126, 0.811, 0.128, 0.22, 0.052, 5.);
@@ -159,7 +159,7 @@ fn plough<R: Fn(f64, f64) -> V>(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, S: &
         7.,
         false,
     );
-    for i in count(0., 7.) {
+    for i in js::range(0., 7.) {
         m.box_(ALLOY, rgb(0x939594), [(i - 3.) * 0.048, 0.561, z - 0.126], [0.025, 0.041, 0.012]);
     }
 }
@@ -258,7 +258,7 @@ pub fn rotem_face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool, metal:
     let mark = |rect: Rect, finish: Finish, x: f64, y: f64, width: f64, height: f64| {
         let [u, v, du, dv] = rect;
         let P = S(0.029);
-        for j in count(0., 10.) {
+        for j in js::range(0., 10.) {
             let a = x + width * (0.5 - j / 10.);
             let b = a - width / 10.;
             let hi = y + height / 2.;
@@ -278,7 +278,7 @@ pub fn rotem_face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool, metal:
         m.tube(
             RUBBER,
             rgb(0x23282b),
-            &count(0., steps + 1.).map(|i| P(mix(ax, bx, i / steps), mix(ay, by, i / steps))).collect::<Vec<_>>(),
+            &js::range(0., steps + 1.).map(|i| P(mix(ax, bx, i / steps), mix(ay, by, i / steps))).collect::<Vec<_>>(),
             0.0065,
             5.,
             false,
@@ -355,7 +355,7 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, cab: bool)
             let a = clamp((min - root) / (2.137 - root), 0., 1.);
             let v = clamp((max - root) / (2.137 - root), 0., 1.);
             let n = js::ceil((v - a) * 24.);
-            for j in count(0., n) {
+            for j in js::range(0., n) {
                 let t = mix(a, v, j / n);
                 let u = mix(a, v, (j + 1.) / n);
                 let pair = |s: f64| limit(path(s) - span(s), path(s) + span(s), l, r);

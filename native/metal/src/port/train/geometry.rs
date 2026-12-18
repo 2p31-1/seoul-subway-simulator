@@ -1,7 +1,9 @@
 //! src/train/geometry.ts. `CoachMesh` methods take `&self`: the web keeps the
 //! mesh inside closures while also calling it directly. Callers pass every
 //! JavaScript default explicitly.
+use crate::geom::{Sphere, Vector3};
 use crate::js;
+use crate::model::{CoachGeometry, CoachVertex};
 use std::cell::{Cell, RefCell};
 use std::sync::LazyLock;
 
@@ -134,66 +136,39 @@ fn linear(c: f64) -> V {
     [c >> 16, c >> 8, c].map(|n| LINEAR[(n & 255) as usize])
 }
 
-/// One vertex as the renderer reads it. The web stores the same numbers in
-/// the attributes position, uv, normal, color, railFinish and railSlide.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct CoachVertex {
-    pub position: [f32; 3],
-    pub uv: [f32; 2],
-    /// snorm16, the fourth is padding.
-    pub normal: [i16; 4],
-    /// unorm8 linear light, opaque.
-    pub color: [u8; 4],
-    /// Roughness and metal × 255, indirect light × 32, texture number.
-    pub finish: [u8; 4],
-    /// snorm16: how far the left and the right doors move the vertex.
-    pub slide: [i16; 2],
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Bounds {
-    pub min: V,
-    pub max: V,
-    pub center: V,
-    pub radius: f64,
-}
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct MeshBuffers {
-    pub vertices: Vec<CoachVertex>,
-    pub indices: Vec<u32>,
-}
-impl MeshBuffers {
-    /// The box and the sphere around its centre, from the stored positions.
-    pub fn bounds(&self) -> Bounds {
-        let mut min = [f64::INFINITY; 3];
-        let mut max = [f64::NEG_INFINITY; 3];
-        for v in &self.vertices {
-            for k in 0..3 {
-                min[k] = min[k].min(v.position[k] as f64);
-                max[k] = max[k].max(v.position[k] as f64);
-            }
-        }
-        let center = [0, 1, 2].map(|k| (min[k] + max[k]) * 0.5);
-        let far = self.vertices.iter().fold(0f64, |far, v| {
-            let [x, y, z] = [0, 1, 2].map(|k| center[k] - v.position[k] as f64);
-            far.max(x * x + y * y + z * z)
-        });
-        Bounds { min, max, center, radius: far.sqrt() }
-    }
-}
-/// The four draw calls of one shell.
+/// The four draw calls of one shell, ready for the GPU.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CoachBuffers {
-    pub body: MeshBuffers,
-    pub glass: MeshBuffers,
-    pub atlas: MeshBuffers,
-    pub screen: MeshBuffers,
+    pub body: CoachGeometry,
+    pub glass: CoachGeometry,
+    pub atlas: CoachGeometry,
+    pub screen: CoachGeometry,
 }
 impl CoachBuffers {
     /// In the order of `KINDS`.
-    pub fn parts(&self) -> [&MeshBuffers; 4] {
-        [&self.body, &self.glass, &self.atlas, &self.screen]
+    pub fn parts(self) -> [CoachGeometry; 4] {
+        [self.body, self.glass, self.atlas, self.screen]
     }
+}
+/// `BufferGeometry.computeBoundingSphere`: around the centre of the box.
+fn sphere(vertices: &[CoachVertex]) -> Sphere {
+    if vertices.is_empty() {
+        return Sphere::default();
+    }
+    let points = || vertices.iter().map(|v| v.position.map(f64::from));
+    let (mut min, mut max) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for p in points() {
+        for k in 0..3 {
+            min[k] = min[k].min(p[k]);
+            max[k] = max[k].max(p[k]);
+        }
+    }
+    let center = [0, 1, 2].map(|k| (min[k] + max[k]) * 0.5);
+    let far = points().fold(0f64, |far, p| {
+        let [x, y, z] = [0, 1, 2].map(|k| center[k] - p[k]);
+        far.max(x * x + y * y + z * z)
+    });
+    Sphere { center: Vector3::new(center[0], center[1], center[2]), radius: far.sqrt() }
 }
 
 fn snorm(n: f64) -> i16 {
@@ -244,7 +219,7 @@ pub type CushionData = (&'static [i16], &'static [u16]);
 /// displacement in local metres, evaluated on the GPU. No per-window or
 /// per-strap Object3D.
 pub struct CoachMesh {
-    data: [RefCell<MeshBuffers>; 4],
+    data: [RefCell<CoachGeometry>; 4],
     front: Cell<bool>,
     pub slide: Cell<UV>,
     pub detailed: bool,
@@ -268,7 +243,11 @@ impl CoachMesh {
     }
     /// The finished buffers. The mesh is empty afterwards.
     pub fn take(&self) -> CoachBuffers {
-        let [body, glass, atlas, screen] = [0, 1, 2, 3].map(|k| self.data[k].take());
+        let [body, glass, atlas, screen] = [0, 1, 2, 3].map(|k| {
+            let mut part = self.data[k].take();
+            part.sphere = sphere(&part.vertices);
+            part
+        });
         CoachBuffers { body, glass, atlas, screen }
     }
 
@@ -337,6 +316,10 @@ impl CoachMesh {
     /// `quad(f, c, a, b, d, d)`. Four vertices, one triangle.
     pub fn tri(&self, f: Finish, c: f64, a: V, b: V, d: V) {
         self.pack(f, c, [a, b, d, d], true, None, None, None)
+    }
+    /// The same with texture coordinates.
+    pub fn tri_textured(&self, f: Finish, c: f64, a: V, b: V, d: V, [u, v, w]: [UV; 3]) {
+        self.pack(f, c, [a, b, d, d], true, Some(&[u, v, w, w]), None, None)
     }
     pub fn box_(&self, f: Finish, c: f64, [x, y, z]: V, [w, h, d]: V) {
         let [l, r, b, t, a, v] = [x - w / 2., x + w / 2., y - h / 2., y + h / 2., z - d / 2., z + d / 2.];

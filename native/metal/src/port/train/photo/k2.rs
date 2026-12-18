@@ -11,10 +11,10 @@ use crate::js;
 // https://commons.wikimedia.org/wiki/File:Seoul-metro-2022-20180916-102152.jpg
 // https://commons.wikimedia.org/wiki/File:Seoul_Metro_2000_(2nd-gen),_Line_2,_Gangbyeon_(20250817)_(54776424027).jpg
 // https://commons.wikimedia.org/wiki/File:Seoul_Metro_2000_(2nd-gen),_Line_2,_Sindaebang_(20240406)_(54219626122).jpg
-use crate::train::fleet::{rear_number, TrainSpec};
+use crate::train::fleet::TrainSpec;
 use crate::train::shell::{CarSpace};
 use crate::train::printing::PLACARD;
-use crate::train::carriage_map::{ATLAS_HEIGHT};
+use crate::train::carriage_map::ATLAS_HEIGHT;
 use crate::train::geometry::*;
 
 const MINT: f64 = rgb(0x6adeae);
@@ -120,7 +120,7 @@ fn sign<R: Fn(f64, f64) -> V>(m: &CoachMesh, layer: &impl Fn(f64) -> R, rect: Re
 let front = layer(d);
 let n = if m.detailed { 10. } else { 5. };
 let [u, v, du, dv] = rect;
-for i in count(0., n) {
+for i in js::range(0., n) {
 let a = x + w * (0.5 - i / n);
 let b = a - w / n;
 m.card(mat, [u + du * i / n, v, du / n, dv], front(a, y + h / 2.), front(b, y + h / 2.), front(b, y - h / 2.), front(a, y - h / 2.));
@@ -146,13 +146,13 @@ let p = face(x, y);
 };
 m.patch(if modern { PAINT } else { ALLOY }, if modern { rgb(0xeeeeef) } else { METAL }, &shape, 14., rows);
 let arc = |u: f64| shape(u, 0.);
-let lip = count(0., 15.).map(|i| arc(i / 14.)).collect::<Vec<_>>();
+let lip = js::range(0., 15.).map(|i| arc(i / 14.)).collect::<Vec<_>>();
 m.loft(TRIM, rgb(0x404044), &lip, &lip.iter().copied().map(|[x, y, t]| [x, y + 0.015, t + 0.25]).collect::<Vec<_>>(), false);
-let jamb = count(0., rows + 1.).map(|i| shape(0., i / rows)).collect::<Vec<_>>();
+let jamb = js::range(0., rows + 1.).map(|i| shape(0., i / rows)).collect::<Vec<_>>();
 m.loft(TRIM, rgb(0x252528), &jamb, &jamb.iter().copied().map(|[x, y, t]| [x, y, t + 0.197]).collect::<Vec<_>>(), false);
-let edge = count(0., 7.).map(|i| shape(1., i / 6.)).collect::<Vec<_>>();
+let edge = js::range(0., 7.).map(|i| shape(1., i / 6.)).collect::<Vec<_>>();
 m.loft(ALLOY, METAL, &edge, &edge.iter().copied().map(|[x, y, _]| [x, y, z + 0.79]).collect::<Vec<_>>(), false);
-let rim = count(0., 17.).map(|i| shape(i / 16., 1.)).collect::<Vec<_>>();
+let rim = js::range(0., 17.).map(|i| shape(i / 16., 1.)).collect::<Vec<_>>();
 m.tube(TRIM, rgb(0x423f41), &rim, 0.005, 5., false);
 if modern {
 m.rod(RUBBER, SEAL, [d * 1.023, 0.743, z + 0.32], [d * 1.023, 0.743, z + 0.118], 0.123, 14., 0.123, true);
@@ -169,7 +169,7 @@ m.rod(GEL, rgb(0x918772), p(0.026), p(0.033), 0.038, 10., 0.038, true);
 }
 let stop = d * (if modern { 0.817 } else { 0.703 });
 m.housing(RUBBER, SEAL, [stop, 0.893, z + 0.12], [0.225, 0.186, 0.17], 0.025, 'z', 4.);
-for i in count(0., 4.) {
+for i in js::range(0., 4.) {
 m.box_(TRIM, rgb(0x555658), [stop, 0.828 + i * 0.044, z + 0.033], [0.214, 0.015, 0.023]);
 }
 if !m.detailed {
@@ -194,7 +194,7 @@ return;
 let fold = [[0.22, 0.963, z - 0.151], [0.115, 0.951, z - 0.218], [-0.178, 0.962, z - 0.18], [-0.23, 0.74, z - 0.19], [-0.186, 0.659, z - 0.187], [0.03, 0.621, z - 0.225], [0.211, 0.657, z - 0.202], [0.216, 0.784, z - 0.174]];
 m.loft(RUBBER, rgb(0x222224), &fold, &fold.iter().copied().map(|[x, y, _]| [x, y, z + 0.127]).collect::<Vec<_>>(), true);
 let knot = [-0.025, 0.787, z - 0.239];
-for i in count(0., fold.len() as f64) {
+for i in js::range(0., fold.len() as f64) {
 m.tri(RUBBER, vec![rgb(0x303034), rgb(0x202022), rgb(0x28292b)][(i % 3.) as usize], fold[i as usize], fold[((i + 1.) % fold.len() as f64) as usize], knot);
 }
 }
@@ -218,8 +218,8 @@ m.round(GEL, if x == main { rgb(0x545c5f) } else if modern { rgb(0x494241) } els
 let cols = if m.detailed { 5. } else { 3. };
 let rows = if m.detailed { 3. } else { 2. };
 let center = if rear { marker } else { main };
-for i in count(0., cols) {
-for j in count(0., rows) {
+for i in js::range(0., cols) {
+for j in js::range(0., rows) {
 let x = center + (i / (cols - 1.) - 0.5) * (if modern { 0.189 } else { 0.133 });
 let y = (j / (rows - 1.) - 0.5) * (if modern { 0.119 } else { 0.078 });
 let p = |depth: f64| plane(depth)(x, y);
@@ -332,7 +332,7 @@ sign(m, &layer, [LOGO[0] + LOGO[2] * 0.354, LOGO[1], LOGO[2] * 0.292, LOGO[3] * 
 // Genuine openings with a recessed glass shader, never an opaque texture
 // behind the driving position. The wide pane is on the driver's side.
 let sections = if modern { vec![-w, w] } else { vec![-w, 0.661, w] };
-for i in count(1., sections.len() as f64) {
+for i in js::range(1., sections.len() as f64) {
 let a = sections[(i - 1.) as usize];
 let b = sections[i as usize];
 let l = a + 0.057;

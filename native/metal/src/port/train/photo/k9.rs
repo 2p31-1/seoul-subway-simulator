@@ -41,7 +41,7 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
     let d = if (z0 + z1) / 2. > center.unwrap() { 1. } else { -1. };
     let a = if d > 0. { z0 } else { z1 };
     let b = if d > 0. { z1 } else { z0 };
-    for i in count(0., 5.) {
+    for i in js::range(0., 5.) {
         m.sheet(LACQUER, GOLD, &S, a, y + i * step, if js::truthy(i % 2.) { b - 0.122 * d } else { b }, y + (i + 1.) * step, None);
     }
 }
@@ -91,8 +91,8 @@ fn lamps<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, rear: bool,
         }
         return;
     }
-    for i in count_to(-7., 7.) {
-        for row in count_to(-1., 1.) {
+    for i in js::range_to(-7., 7.) {
+        for row in js::range_to(-1., 1.) {
             let x = cx + i * 0.016;
             let y = cy + row * 0.019;
             m.sheet(

@@ -7,7 +7,7 @@ use crate::train::cushion_data::{BACK as BACK_CUSHION, PAN as PAN_CUSHION};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::light_rail_interior::light_rail_bench;
-use crate::train::placards::{PLACARD, SCREEN};
+use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::saloon_profile::{Trim, light_rail_profile, saloon_profile};
 use crate::train::seoul_saloon::seoul_saloon;
 use crate::train::shell::CarSpace;

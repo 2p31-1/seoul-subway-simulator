@@ -12,7 +12,7 @@ use crate::train::line2_controls::metro_grip;
 use crate::train::metro_desk::{indicator_bank, metro_console, selector_windows};
 use crate::train::metro_display::metro_desk;
 use crate::train::nose::driving_side;
-use crate::train::placards::{PLACARD, SCREEN};
+use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::shell::CarSpace;
 use crate::train::util::*;
 

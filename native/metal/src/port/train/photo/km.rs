@@ -23,7 +23,7 @@ const BLACK: f64 = rgb(0x11151b);
 
 // export type Skin=(depth?:number)=>Surface
 
-pub fn moulding(
+pub fn moulding<'a>(
     m: &CoachMesh,
     f: &TrainSpec,
     g: &CarSpace,
@@ -31,23 +31,23 @@ pub fn moulding(
     body: f64,
     mask: f64,
     bow: f64,
-    rake: &impl Fn(f64) -> f64,
-) -> impl Fn(f64) -> Box<dyn Fn(f64, f64) -> V> {
+    rake: &'a impl Fn(f64) -> f64,
+) -> impl Fn(f64) -> Box<dyn Fn(f64, f64) -> V + 'a> {
     let h = g.half;
     let b = f.floor;
     let z = -f.length / 2.;
     let eave = g.eave - b;
-    let S = |depth: f64| {
+    let S = move |depth: f64| {
         Box::new(move |x: f64, y: f64| {
             let t = js::abs(x) / h;
             let k = clamp((t - 0.72) / 0.28, 0., 1.);
             let setback = bow * (0.39 * t * t + 0.61 * (1. - js::sqrt(1. - k * k)));
             [-x, b + y, z + 0.075 + setback + rake(y) * (1. - 0.79 * js::pow(t, 4.)) - depth]
-        }) as Box<dyn Fn(f64, f64) -> V + '_>
+        }) as Box<dyn Fn(f64, f64) -> V + 'a>
     };
     let front = S(0.);
     let n = if m.distant { 5. } else { 10. };
-    for i in count(1., rows.len() as f64) {
+    for i in js::range(1., rows.len() as f64) {
         let a = rows[(i - 1.) as usize];
         let q = rows[i as usize];
         let nv = if m.distant { 1. } else { js::max(1., js::ceil((q[0] - a[0]) / 0.3)) };
@@ -76,7 +76,7 @@ pub fn moulding(
             9.,
         );
     }
-    let last = at(&rows, -1.).unwrap()[0];
+    let last = rows[rows.len() - 1][0];
     m.patch(
         PAINT,
         body,
@@ -108,7 +108,7 @@ pub fn legend<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, key: R
     let [u, v, du, dv] = key;
     let P = S(0.026);
     let n = if m.distant { 4. } else { 10. };
-    for i in count(0., n) {
+    for i in js::range(0., n) {
         let a = x + w * (i / n - 0.5);
         let b = a + w / n;
         m.card(
@@ -130,7 +130,7 @@ pub fn wiper<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, pivot: 
     m.rod(RUBBER, rgb(0x15181a), S(0.048)(pivot[0], pivot[1]), S(0.071)(joint[0], joint[1]), 0.011, 6., 0.011, true);
     m.rod(TRIM, rgb(0x41464a), S(0.072)(joint[0], joint[1]), S(0.052)(tip[0], tip[1]), 0.009, 6., 0.009, true);
     let mut points: Vec<V> = vec![];
-    for i in count_to(0., 7.) {
+    for i in js::range_to(0., 7.) {
         let t = mix(-0.86, 1., i / 7.);
         points.push(S(0.034)(mix(joint[0], tip[0], t), mix(joint[1], tip[1], t)));
     }
@@ -250,7 +250,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
                 true,
             );
             if !m.distant {
-                for j in count(0., 6.) {
+                for j in js::range(0., 6.) {
                     let t = js::PI * j / 3.;
                     let dx = 0.053 * js::cos(t);
                     let dy = 0.053 * js::sin(t);

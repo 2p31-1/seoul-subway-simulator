@@ -4,7 +4,7 @@ use crate::js;
 use crate::geom::{Geometry, PlaneGeometry};
 use crate::train::geometry::*;
 use crate::train::line2_controls::metro_worktop;
-use crate::train::placards::{PLACARD, SCREEN};
+use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::util::*;
 
 const BLACK: f64 = rgb(0x15191e);

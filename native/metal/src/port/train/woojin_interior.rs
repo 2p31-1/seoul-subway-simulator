@@ -4,7 +4,7 @@ use crate::js;
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::line5::{Place, line_five_bench, line_five_seats};
-use crate::train::placards::PLACARD;
+use crate::train::printing::PLACARD;
 use crate::train::util::*;
 
 const IVORY: f64 = rgb(0xecebe5);
