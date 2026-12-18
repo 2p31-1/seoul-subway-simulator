@@ -37,7 +37,7 @@ CarSpace { front, back, cab_back, eave, ceiling, door_height, half: f.width / 2.
 }
 
 pub fn painted(f: &TrainSpec) -> Finish {
-{ if open_end(&*f.code) || "GMA".contains(&*f.code) || (f.code == "K2" && f.count == 6.) || matches!(f.code.as_bytes(), [b'K', b'3' | b'4' | b'5' | b'l' | b'm' | b'p']) || f.code == "KeX" || f.number == "312025" { PAINT } else { ALLOY } }
+if open_end(&*f.code) || "GMA".contains(&*f.code) || (f.code == "K2" && f.count == 6.) || matches!(f.code.as_bytes(), [b'K', b'3' | b'4' | b'5' | b'l' | b'm' | b'p']) || f.code == "KeX" || f.number == "312025" { PAINT } else { ALLOY }
 }
 
 fn bay_width(code: &str) -> Option<f64> {
@@ -145,7 +145,7 @@ for [lo, hi, c] in band_profile(f).into_iter() {
 if code == "N" {
 let wave = |z: f64| -0.095 * js::cos(js::PI * 4. * z / f.length);
 let n = js::max(1., js::ceil((z1 - z0) / 0.28));
-for j in count(0., n) {
+for j in js::range(0., n) {
 let a = mix(z0, z1, j / n);
 let b = mix(z0, z1, (j + 1.) / n);
 m.quad(PAINT, c, S(a, floor + lo + wave(a)), S(b, floor + lo + wave(b)), S(b, floor + hi + wave(b)), S(a, floor + hi + wave(a)), None, None, None);
@@ -174,7 +174,7 @@ m.sheet(PAINT, band, &side_at(x + js::sign(x) * 0.012), z0, eave - 0.112, -4.72,
 } else if code == "M" {
 b(0.199, 0.027, rgb(0xe9e7e1));
 for sign in SIDES {
-for j in count(0., 150.) {
+for j in js::range(0., 150.) {
 let a = mix(z0, z1, j / 150.);
 let v = mix(z0, z1, (j + 1.) / 150.);
 let y = |z: f64| eave - 0.113 + sign * 0.034 * js::sin(z * 7.7);
@@ -311,7 +311,7 @@ m.box_(RUBBER, rgb(0x263635), [inner - dir * 0.012, wy + 0.155, center], [0.019,
 }
 }
 
-fn car_door(mut m: &CoachMesh, f: &TrainSpec, g: &CarSpace, side: f64, z: f64, index: f64, reverse: bool, cab: bool) {
+fn car_door(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, side: f64, z: f64, index: f64, reverse: bool, cab: bool) {
 let half = g.half;
 let dh = g.door_height;
 let eave = g.eave;
@@ -544,7 +544,7 @@ m.box_(RAIL, rgb(0xc5cdce), [i - side * 0.017, top - 0.032, z], [0.012, 0.014, D
 m.box_(RAIL, rgb(0xa1a6a3), [o + side * 0.008, b - 0.012, z], [0.091, 0.025, D + 0.046]);
 m.box_(RUBBER, rgb(0x191d21), [o + side * 0.023, b - 0.072, z], [0.036, 0.081, D + 0.057]);
 m.box_(ALLOY, rgb(0xbcc0c2), [o + side * 0.042, b - 0.109, z], [0.044, 0.022, D + 0.103]);
-for j in count(0., 6.) {
+for j in js::range(0., 6.) {
 m.box_(RAIL, if js::truthy(j % 2.) { rgb(0x4b5152) } else { rgb(0xb3b7bc) }, [o - side * (0.007 + j * 0.019), b + 0.012, z], [0.007, 0.004, D - 0.012]);
 }
 for k in SIDES {
@@ -561,7 +561,7 @@ m.rod(CHROME, rgb(0xa8b2b3), [o + side * 0.011, b + h, edge + k * 0.021], [o + s
 }
 if f.code != "K9" && f.code != "Ko" && f.code != "Ki" && f.code != "Kc" {
 m.box_(RAIL, rgb(0x9da6a7), [i - side * 0.012, top + 0.125, edge + k * 0.074], [0.022, 0.137, 0.126]);
-for j in count(0., 6.) {
+for j in js::range(0., 6.) {
 m.box_(TRIM, rgb(0x424849), [i - side * 0.027, top + 0.083 + j * 0.016, edge + k * 0.074], [0.007, 0.006, 0.093]);
 }
 m.box_(RAIL, rgb(0xa7a8a4), [i - side * 0.008, top + 0.18, edge + k * 0.236], [0.011, 0.043, 0.031]);
@@ -588,7 +588,7 @@ m.housing(GEL, rgb(0xe6e1ce), [i - side * 0.02, b + 1.435, call], [0.024, 0.136,
 m.rod(RAIL, rgb(0x8e8b84), [i - side * 0.032, b + 1.46, call], [i - side * 0.037, b + 1.46, call], 0.025, 16., 0.025, true);
 m.rod(RUBBER, rgb(0x232829), [i - side * 0.036, b + 1.46, call], [i - side * 0.038, b + 1.46, call], 0.02, 16., 0.02, true);
 m.rod(GEL, rgb(0xb42521), [i - side * 0.038, b + 1.46, call], [i - side * 0.047, b + 1.46, call], 0.017, 16., 0.014, true);
-for j in count(0., 5.) {
+for j in js::range(0., 5.) {
 m.box_(RUBBER, rgb(0x282927), [i - side * 0.033, b + 1.387 + j * 0.007, call], [0.002, 0.003, 0.032]);
 }
 for u in SIDES {
@@ -658,7 +658,7 @@ if korail {
 m.box_(RAIL, rgb(0xb4b7b5), [o + side * 0.008, b - 0.067, dc], [0.036, 0.035, size + 0.081]);
 let lamp = dc + size / 2. + 0.25;
 m.box_(TRIM, rgb(0x272d31), [o + side * 0.014, b + 1.978, lamp], [0.037, 0.187, 0.089]);
-for j in count(0., 3.) {
+for j in js::range(0., 3.) {
 m.box_(ENAMEL, vec![rgb(0xa83337), rgb(0xe9b02f), rgb(0xb1cd8c)][j as usize], [o + side * 0.037, b + 1.932 + j * 0.052, lamp], [0.017, 0.028, 0.048]);
 }
 korail_ribs(m, f, o, dc + size / 2. + 0.022, z1);
@@ -757,7 +757,7 @@ let i = side * (half - 0.115);
 if cab && !open_end(&*f.code) {
 crew_side(m, f, g, side);
 }
-for j in count_to(0., f.doors.len() as f64) {
+for j in js::range_to(0., f.doors.len() as f64) {
 let a = if j == 0. { if cab && !open_end(&*f.code) { cab_back } else { front } } else { f.doors[(j - 1.) as usize] + D / 2. };
 let v = if j == f.doors.len() as f64 { back } else { f.doors[j as usize] - D / 2. };
 let len = v - a;
@@ -800,7 +800,7 @@ panel(m, &Bay { z0: if n == -1. { a } else { center - pitch / 2. }, z1: if n == 
 // openings and an opaque pocket for each sliding door leaf.
 let pocket = D / 2. + 0.053;
 let step = (len - 2. * pocket) / 6.;
-for k in count(0., 6.) {
+for k in js::range(0., 6.) {
 let z0 = a + pocket + k * step;
 panel(m, &Bay { z0, z1: z0 + step, ww: step - 0.042, radius: 0.038, dark_frame: Some(true), ..bay });
 }
@@ -842,7 +842,7 @@ automated_bay(m, f, o, a, v, j, reverse);
 if f.code == "K5" {
 woojin_side(m, f, side, a, v, j, width);
 } else if airport {
-airport_side(m, f, g, side, a, v, j, cab, PLACARD);
+airport_side(m, f, g, side, a, v, j, cab);
 } else if f.code == "Kj" {
 m.sheet(PAINT, rgb(0x17489f), &side_at(o + side * 0.006), a, 1.018, v, 1.089, None);
 } else if !(f.code == "Kk" && end) {
@@ -866,7 +866,7 @@ let start = if d > 0. { mid + width / 2. } else { v - len };
 let stop = if d > 0. { v } else { mid - width / 2. };
 m.sheet(PAINT, color, &S, start, wy - 0.455, stop, wy + 0.455, None);
 if f.code == "A" && stop - start > 0.22 {
-for h in count(0., 4.) {
+for h in js::range(0., 4.) {
 let line = side_at(o + side * 0.006);
 let t = if d > 0. { stop } else { start };
 let y = wy + 0.346 - h * 0.115;
@@ -951,7 +951,7 @@ for sign in SIDES {
 let p = [[sign * (half - 0.116), eave - 0.006, front], [sign * (half - 0.193), soffit, front], [sign * (half - 0.366), ceiling, front]];
 m.loft(LINING, rgb(0xd5d5d1), &p, &p.iter().copied().map(|[x, y, _]| [x, y, back]).collect::<Vec<_>>(), false);
 if m.detailed {
-for z in stride(front + 1.21, back - 0.62, 1.62) {
+for z in js::upto(front + 1.21, back - 0.62, 1.62) {
 m.box_(TRIM, rgb(0x69686a), [sign * js::min(0.69, half - 0.423), f.height - 0.014, z], [0.771, 0.017, 0.032]);
 }
 }

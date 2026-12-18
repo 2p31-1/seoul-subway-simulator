@@ -52,8 +52,8 @@ fn headlamp<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, s: f64, 
                 m.round(LED, beam, &S(0.056), u, y, 0.159, 0.106, 0.018, 5.);
             }
         } else {
-            for i in count_to(-2., 2.) {
-                for j in count_to(-1., 1.) {
+            for i in js::range_to(-2., 2.) {
+                for j in js::range_to(-1., 1.) {
                     let a = u + i * 0.032;
                     let b = y + j * 0.038;
                     m.rod(
@@ -204,7 +204,7 @@ fn cab_roof(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         );
         m.box_(TRIM, rgb(0x53585c), [s * 0.834, y + 0.083, z], [0.018, 0.261, 2.584]);
         if !m.distant {
-            for j in count(0., 7.) {
+            for j in js::range(0., 7.) {
                 m.box_(BRUSHED, STEEL, [s * 0.848, y + 0.01 + j * 0.031, z], [0.02, 0.012, 2.586]);
             }
         }

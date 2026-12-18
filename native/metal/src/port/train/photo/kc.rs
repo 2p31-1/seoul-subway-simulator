@@ -70,7 +70,7 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
 fn plate(m: &CoachMesh, mat: Finish, rect: Rect, skin: Surface, x: f64, y: f64, w: f64, h: f64) {
     let [u, v, a, b] = rect;
     let n = if m.distant { 4. } else { 12. };
-    for i in count(0., n) {
+    for i in js::range(0., n) {
         let l = x + w * (0.5 - i / n);
         let r = l - w / n;
         let t = y + h / 2.;
@@ -493,7 +493,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     }
     if m.detailed {
         for x in [bar + 0.048, 1.186] {
-            for y in stride(2.02, top, 0.199) {
+            for y in js::upto(2.02, top, 0.199) {
                 m.rod(CHROME, rgb(0x9b9d9a), seam(x, y), skin(0.039)(x, y), 0.005, 6., 0.005, true);
             }
         }

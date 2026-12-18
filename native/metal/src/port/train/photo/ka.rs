@@ -95,7 +95,7 @@ impl<D: Fn(f64, f64) -> f64> Incheon<'_, D> {
         // The trailing number lives in a shorter atlas slot. Crop its blank sides
         // so the four digits keep the same proportions at either end of the set.
         let width = if tail { du * dv / PLACARD.number[3] } else { du };
-        for i in count(0., n) {
+        for i in js::range(0., n) {
             m.sticker(mat, [u + (du - width) / 2. + width * i / n, v, width / n, dv], &p, x + w * ((i + 0.5) / n - 0.5), y, w / n, h);
         }
     }

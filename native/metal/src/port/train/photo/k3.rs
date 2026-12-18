@@ -27,7 +27,7 @@ const STAINLESS: Finish = Finish::new([0.26, 0.43, 0.16, 2.]);
 fn decal(m: &CoachMesh, mat: Finish, rect: Rect, S: Surface, x: f64, y: f64, w: f64, h: f64) {
     let [u, v, r, t] = rect;
     let n = if w > 0.6 { 12. } else { 4. };
-    for i in count(0., n) {
+    for i in js::range(0., n) {
         let a = x + w * (0.5 - i / n);
         let b = a - w / n;
         m.card(mat, [u + r * i / n, v, r / n, t], S(a, y + h / 2.), S(b, y + h / 2.), S(b, y - h / 2.), S(a, y - h / 2.));
@@ -44,10 +44,10 @@ fn badge<R: Fn(f64, f64) -> V>(m: &CoachMesh, P: &impl Fn(f64) -> R) {
     let uv = |a: f64, b: f64| [u + (0.5 - a / 2.) * w, 1. - v - (0.5 - b / 2.) * h];
     let edge = |t: f64| S(0.09 * js::cos(t), y + 0.09 * js::sin(t));
     let tex = |t: f64| uv(js::cos(t), js::sin(t));
-    for i in count(0., 22.) {
+    for i in js::range(0., 22.) {
         let a = js::PI * i / 11.;
         let b = js::PI * (i + 1.) / 11.;
-        m.quad(GLYPH, rgb(0xffffff), edge(a), edge(b), center, center, Some(&[tex(a), tex(b), uv(0., 0.), uv(0., 0.)]), None, None);
+        m.tri_textured(GLYPH, WHITE, edge(a), edge(b), center, [tex(a), tex(b), uv(0., 0.)]);
     }
 }
 
@@ -89,7 +89,7 @@ fn lights<R: Fn(f64, f64) -> V>(m: &CoachMesh, P: &impl Fn(f64) -> R, s: f64, re
         } else {
             8.
         };
-        for i in count(0., n) {
+        for i in js::range(0., n) {
             let left = mix(a, b, (i + 0.061) / n);
             let right = mix(a, b, (i + 0.94) / n);
             m.sheet(if lit { LED } else { CHROME }, color, &P(0.031), s * left, y - 0.019, s * right, y + 0.019, None);
@@ -119,7 +119,7 @@ fn running_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         m.fill(PAINT, rgb(0xffc322), &flat_at(front - 0.181), &[[s * 0.089, 0.49], [s * 0.138, 0.49], [s * 0.113, 0.537]]);
         let x = s * 0.922;
         m.housing(TRIM, rgb(0x272c31), at(x, 0.842, 0.212), [0.316, 0.303, 0.317], 0.053, 'z', 4.);
-        for i in count(0., 4.) {
+        for i in js::range(0., 4.) {
             m.box_(ALLOY, rgb(0x464b50), at(x, 0.702 + i * 0.075, 0.048), [0.283, 0.022, 0.066]);
         }
         m.box_(TRIM, GRAPHITE, at(s * 1.15, 0.698, 0.241), [0.111, 0.178, 0.156]);

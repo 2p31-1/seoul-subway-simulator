@@ -5,7 +5,7 @@ use crate::js;
 use crate::train::fleet::{TrainSpec};
 use crate::train::shell::{CarSpace};
 use crate::train::geometry::*;
-use crate::train::printing::{PLACARD};
+use crate::train::printing::PLACARD;
 
 // Approximate the outline from the straight-on photo of 5101 (HKBS 665116)
 // and the two views of the cab ends in Seoul Media Hub 2003699 and 2009264.
@@ -83,7 +83,7 @@ m.round(GEL, if lit { if rear { rgb(0xaf181b) } else { rgb(0xb9bbad) } } else { 
 if lit {
 m.sticker(PANE, [if rear { 4. } else { 2. }, 0., 1., 1.], &S(0.051), x, cy, 0.684, 0.357);
 }
-for i in count(0., 5.) {
+for i in js::range(0., 5.) {
 for row in SIDES {
 let px = x + 0.043 * (i - 2.) + row * 0.006;
 let py = cy + row * 0.019;
@@ -104,7 +104,7 @@ let x = mix(-h, h, u);
 let sign = |rect: Rect, x: f64, y: f64, w: f64, height: f64, mat: Finish| {
 let [u, v, uw, vh] = rect;
 let p = S(0.013);
-for i in count(0., 10.) {
+for i in js::range(0., 10.) {
 let a = x + w * (0.5 - i / 10.);
 let z = a - w / 10.;
 m.card(mat, [u + uw * i / 10., v, uw / 10., vh], p(a, y + height / 2.), p(z, y + height / 2.), p(z, y - height / 2.), p(a, y - height / 2.));
@@ -176,7 +176,7 @@ m.loft(RUBBER, rgb(0x13171b), &top, &top.iter().copied().map(|[x, h, z]| [x, h +
 let px = s * 0.996;
 m.box_(TRIM, rgb(0x373c40), [px, y - 0.048, front + 0.263], [0.321, 0.163, 0.338]);
 m.rod(TRIM, rgb(0x505658), [px, y - 0.059, front + 0.147], [px, y - 0.059, front - 0.084], 0.091, 10., 0.091, true);
-for i in count(0., 3.) {
+for i in js::range(0., 3.) {
 m.box_(PAINT, rgb(0xcbd0cf), [px, y - 0.117 + i * 0.056, front - 0.101], [0.341, 0.048, 0.054]);
 }
 m.rod(ALLOY, rgb(0x797e7e), [s * 1.236, y - 0.038, front + 0.263], [s * 1.236, y - 0.038, front + 0.013], 0.081, 10., 0.081, true);

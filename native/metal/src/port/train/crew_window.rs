@@ -2,7 +2,7 @@
 use super::fleet::TrainSpec;
 use super::photo::has_photo_model;
 use crate::js;
-use crate::three::Vector3;
+use crate::geom::Vector3;
 
 pub fn korean_eye(f: &TrainSpec) -> Vector3 {
     let code = &*f.code;

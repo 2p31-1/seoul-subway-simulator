@@ -1,7 +1,7 @@
 //! src/train/line5.ts. Woojin set 501. Car order is defined from the Hanam /
 //! Macheon end. See Seoul's 2022 introduction photos and seat layout:
 //! https://mediahub.seoul.go.kr/archives/2003699
-use super::util::{count, rgb};
+use super::util::rgb;
 use crate::js;
 
 const CARS: [&str; 8] = ["5101", "5201", "5301", "5401", "5501", "5601", "5701", "5001"];
@@ -46,7 +46,7 @@ pub fn line_five_bench(a: f64, b: f64, side: f64) -> Vec<Place> {
     let accessible = side == 1. && js::abs(mid) < 1.;
     let places = if priority { js::min(3., js::floor((b - a) / 0.48)) } else { 6. };
     let mut z = mid - 0.24 * places - if accessible { 0.05 } else { 0. };
-    count(0., places)
+    js::range(0., places)
         .map(|j| {
             let pink = accessible && (j == 0. || j == places - 1.);
             let color = if priority {

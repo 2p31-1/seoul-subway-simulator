@@ -9,7 +9,7 @@ use crate::train::korail::{korail_nose};
 use crate::train::fleet::{TrainSpec};
 use crate::train::geometry::*;
 use crate::train::shell::{painted, CarSpace};
-use crate::train::printing::{PLACARD};
+use crate::train::printing::PLACARD;
 
 struct FaceStyle {
 pub width: f64,
@@ -58,7 +58,7 @@ _ => return None,
 // type Profile=(x:number)=>number
 
 pub fn driving_side(f: &TrainSpec) -> f64 {
-{ if f.code == "E" || f.code == "K7" || f.code == "K9" { -1. } else { 1. } }
+if f.code == "E" || f.code == "K7" || f.code == "K9" { -1. } else { 1. }
 }
 
 const MASK_BLACK: f64 = rgb(0x151c25);
@@ -93,7 +93,7 @@ S(0.)(x, mix(pt[1], if q < 0. { base } else { low(x) }, v))
 }), size, 2.);
 let arc = |extent: f64, r: f64, rise: f64, depth: f64| {
 let mut path: Vec<V> = vec![];
-for j in count_to(0., size) {
+for j in js::range_to(0., size) {
 path.push(section(extent, r, rise, depth, j / size, q));
 }
 path
@@ -121,7 +121,7 @@ m.rod(CHROME, rgb(0xd4d6dc), axis(-0.048), axis(-0.037), 0.069, n, 0.064, true);
 m.rod(TRIM, rgb(0x4b525b), axis(-0.036), axis(-0.029), 0.06, n, 0.06, true);
 m.rod(if lit { LED } else { GEL }, if lit { if rear { rgb(0xfc1527) } else { rgb(0xfffaf2) } } else { rgb(0x69717a) }, axis(-0.028), axis(-0.02), 0.055, n, 0.051, true);
 if m.detailed {
-for i in count_to(-3., 3.) {
+for i in js::range_to(-3., 3.) {
 let a = js::sqrt(js::pow(0.048, 2.) - js::pow(i * 0.012, 2.)) * 0.707;
 let h = i * 0.0085;
 m.rod(if lit { LIGHT } else { TRIM }, if lit { if rear { rgb(0xff2630) } else { rgb(0xfff7ec) } } else { rgb(0x2a323b) }, [axis(-0.019)[0] - a + h, y - a - h, axis(-0.019)[2]], [axis(-0.019)[0] + a + h, y + a - h, axis(-0.019)[2]], 0.003, 5., 0.003, true);
@@ -137,7 +137,7 @@ if photo_face(m, f, g, rear) {
 return;
 }
 if f.code == "Ke" {
-return airport_nose(m, f, g, rear, PLACARD);
+return airport_nose(m, f, g, rear);
 }
 if f.code == "K5" {
 return woojin_face(m, f, g, rear);
@@ -341,7 +341,7 @@ let [l, r] = style.seams.map(|x| x * w);
 let center_header = seoul || c == "I" || c == "A" || c == "E" || c == "M";
 let divider = if c == "K9" { 0.72 } else { 0.55 };
 let bounds = if seoul { if swept { vec![-w, w] } else { vec![-w, divider * w, w] } } else { [&[-w, l][..], &(if r < 0.97 * w { vec![r] } else { vec![] })[..], &[w][..]].concat() };
-for i in count(1., bounds.len() as f64) {
+for i in js::range(1., bounds.len() as f64) {
 let left = bounds[(i - 1.) as usize];
 let right = bounds[i as usize];
 let a = left + (if i == 1. { 0.048 } else { 0.032 });
@@ -390,7 +390,7 @@ strip(PAINT, band, -w, w, &|_: f64| b + 0.467, &|_: f64| b + 0.519, 0.011, 42., 
 }
 if c == "T" || c == "M" || c == "N" || c == "G" || c == "S" {
 let anti = if c == "N" { b - 0.12 } else { b - 0.115 };
-for j in count(0., if c == "N" { 2. } else { 3. }) {
+for j in js::range(0., if c == "N" { 2. } else { 3. }) {
 let y = anti + j * 0.034;
 strip(if c == "M" { PAINT } else { CHROME }, if c == "M" { rgb(0x9b1824) } else { rgb(0x9a9d99) }, -h + 0.03, h - 0.03, &|_: f64| y - 0.014, &|_: f64| y + 0.014, 0.012, 36., 1.);
 strip(TRIM, rgb(0x393b3e), -h + 0.03, h - 0.03, &|_: f64| y - 0.019, &|_: f64| y - 0.013, 0.016, 36., 1.);
@@ -453,7 +453,7 @@ strip(PAINT, rgb(0x068679), -j, j, &|_: f64| b + 0.026, &|_: f64| b + 0.225, 0.0
 if "FYZ".contains(c) {
 let base_tint = if c == "Z" { b + 0.28 } else { b + 0.359 };
 strip(PAINT, band, -w * 0.704, w * 0.704, &|_: f64| base_tint, &low, 0.009, 24., 1.);
-strip(PAINT, accent, -w * 0.704, w * 0.704, if c == "Z" { &|_: f64| b + 0.027 } else { &|_: f64| b + 0.291 }, &|_: f64| base_tint, 0.009, 24., 1.);
+strip(PAINT, accent, -w * 0.704, w * 0.704, &|_: f64| b + if c == "Z" { 0.027 } else { 0.291 }, &|_: f64| base_tint, 0.009, 24., 1.);
 for d in SIDES {
 strip(PAINT, band, d * w * 0.704, d * w, &|_: f64| base_tint, &low, 0.005, 24., 1.);
 }
@@ -489,7 +489,7 @@ let sign_card = |rect: Rect, x: f64, y: f64, width: f64, height: f64, depth: f64
 let [tx, ty, tw, th] = rect;
 let edge = S(depth);
 let n = 8.;
-for i in count(0., n) {
+for i in js::range(0., n) {
 let x0 = x + width / 2. - sign * width * i / n - (if sign < 0. { width } else { 0. });
 let x1 = x0 - sign * width / n;
 let finish = if rect == PLACARD.number { GLYPH } else if rect == PLACARD.emblem { GLASS_NOTE } else { INK };
@@ -563,7 +563,7 @@ m.rod(CHROME, rgb(0xd8d7cf), p(depth - 0.023), p(depth - 0.005), r * 1.06, n, r,
 m.rod(TRIM, rgb(0x444c4f), p(depth - 0.006), p(depth + 0.001), r * 0.89, n, r * 0.89, true);
 m.rod(if on { LED } else { GEL }, if on { beam } else { rgb(0x7e191a) }, p(depth + 0.002), p(depth + 0.011), r * 0.761, n, r * 0.683, true);
 if on && m.detailed {
-for i in count_to(-1., 1.) {
+for i in js::range_to(-1., 1.) {
 m.rod(LIGHT, beam, S(depth + 0.013)(x - r * 0.477, y + i * r * 0.28), S(depth + 0.013)(x + r * 0.477, y + i * r * 0.28), 0.004, 5., 0.004, true);
 }
 }
@@ -582,7 +582,7 @@ m.round(LED, beam, &S(0.056), cx, y + off, 0.412, 0.024, 0.01, 5.);
 m.round(CHROME, rgb(0xcccccc), &S(0.026), cx, y, 0.523, 0.257, 0.034, 5.);
 m.round(RUBBER, MASK_BLACK, &S(0.038), cx, y, 0.488, 0.207, 0.031, 5.);
 if swept {
-for j in count_to(-2., 2.) {
+for j in js::range_to(-2., 2.) {
 round_lamp(cx + j * 0.072, y, 0.031, true, 0.066);
 }
 } else {
@@ -603,7 +603,7 @@ round_lamp(0.69 * x, b + 0.398, 0.071, true, 0.055);
 round_lamp(0.757 * x, b + 0.449, 0.038, true, 0.055);
 } else if c == "H" {
 m.round(RUBBER, rgb(0x21282a), &S(0.037), x * 0.754, b + 0.445, 0.404, 0.242, 0.028, 5.);
-for j in count(0., 5.) {
+for j in js::range(0., 5.) {
 round_lamp(x * 0.754 + d * (j - 2.) * 0.048, b + 0.504, 0.022, true, 0.061);
 }
 m.sheet(ALLOY, rgb(0xb9c3cc), &S(0.052), x * 0.898, b + 0.31, x * 0.602, b + 0.422, None);
@@ -619,7 +619,7 @@ round_lamp(x * 0.709, y - 0.039, 0.057, true, 0.055);
 round_lamp(x * 0.808, y + 0.038, 0.073, true, 0.055);
 } else if c == "Z" {
 m.fill(RUBBER, rgb(0x13181c), &S(0.032), &[[x * 0.599, b + 0.277], [x * 0.838, b + 0.332], [x * 0.881, b + 0.488], [x * 0.644, b + 0.425]]);
-for j in count(0., 4.) {
+for j in js::range(0., 4.) {
 round_lamp(x * (0.707 + 0.037 * j), b + 0.372 + 0.009 * j, 0.023, true, 0.064);
 }
 } else if c == "N" {

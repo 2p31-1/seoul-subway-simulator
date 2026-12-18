@@ -87,7 +87,7 @@ pub(super) fn locomotive(m: &CoachMesh) {
             for y in [0.88, 1.04, 1.20] {
                 m.sheet(ALLOY, STEEL, &door, end * 6.01, y, end * 6.77, y + 0.034, None);
             }
-            for j in count(0., 5.) {
+            for j in js::range(0., 5.) {
                 let z = end * (4.56 + j * 0.18);
                 m.quad(
                     RUBBER,
@@ -189,7 +189,7 @@ pub(super) fn locomotive(m: &CoachMesh) {
         m.box_(RUBBER, COAL, [s * 0.075, 0.85, s * 9.784], [0.16, 0.215, 0.009]);
         m.box_(ALLOY, rgb(0x4b5359), [0., 0.33, s * 9.18], [2.81, 0.32, 0.51]);
         m.box_(ALLOY, rgb(0x50535b), [0., 3.94, s * 2.28], [1.31, 0.22, 3.13]);
-        for j in count(0., 4.) {
+        for j in js::range(0., 4.) {
             m.box_(RUBBER, COAL, [s * 0.79, 4.06, -2.72 + 1.76 * j], [0.17, 0.39, 0.17]);
         }
         m.box_(ALLOY, STEEL, [s * 0.79, 4.26, 0.], [0.04, 0.04, 5.65]);
@@ -219,7 +219,7 @@ fn saloon(m: &CoachMesh, itx: bool, cab: bool, last: bool) {
             let z0 = if cab { -5.43 } else { start };
             m.sheet(ALLOY, STEEL, &side, z0, 0.98, z1, 1.91, None);
             m.sheet(PAINT, IVORY, &at(0.033), z0, 1.79, z1, 1.92, None);
-            for j in count(0., 5.) {
+            for j in js::range(0., 5.) {
                 m.sheet(ALLOY, rgb(0x757d86), &at(0.033), z0, 1.03 + j * 0.145, z1, 1.072 + j * 0.145, None);
             }
             if cab {
@@ -257,7 +257,7 @@ fn saloon(m: &CoachMesh, itx: bool, cab: bool, last: bool) {
         };
         let left = if cab { -6.36 } else { -8.71 };
         let right = 8.71;
-        for j in count(0., n) {
+        for j in js::range(0., n) {
             let z = mix(left, right, j / (n - 1.));
             let w = if itx { 1.59 } else { 1.29 };
             m.round(RUBBER, rgb(0x121921), &at(0.034), z, 2.47, w, 0.944, 0.1, 1.);
@@ -329,7 +329,7 @@ pub(super) fn itx_cab(m: &CoachMesh) {
     let levels = [0.59, 0.86, 1.26, 1.62, 1.89, 2.39, 2.93, 3.18, 3.36, 3.52, 3.64, 3.69];
     let band = |y: f64| {
         let limit = js::min(1.57, 0.73 + js::max(0., y - 1.62) * 0.53);
-        let mut a = count(0., 15.).map(|j| section((j - 7.) * limit / 7., y, 0.)).collect::<Vec<_>>();
+        let mut a = js::range(0., 15.).map(|j| section((j - 7.) * limit / 7., y, 0.)).collect::<Vec<_>>();
         for k in [1., 2.] {
             let t = mix(limit, js::PI / 2., k / 2.);
             a.insert(0, section(-t, y, 0.));
@@ -363,12 +363,12 @@ pub(super) fn itx_cab(m: &CoachMesh) {
                 .collect::<Vec<_>>()
         })
         .collect::<Vec<_>>();
-    for i in count(1., rows.len() as f64) {
+    for i in js::range(1., rows.len() as f64) {
         let a = &rows[(i - 1.) as usize];
         let b = &rows[i as usize];
         let lo = &normals[(i - 1.) as usize];
         let hi = &normals[i as usize];
-        for j in count(0., 18.) {
+        for j in js::range(0., 18.) {
             let red = i <= 3. || j < 2. || j >= 16.;
             m.quad(
                 PAINT,
@@ -386,7 +386,7 @@ pub(super) fn itx_cab(m: &CoachMesh) {
     for y in [0.59, 3.69] {
         let a = band(y);
         let centre = [0., y, -8.61];
-        for i in count(0., 18.) {
+        for i in js::range(0., 18.) {
             m.tri(PAINT, if y < 1. { COAL } else { rgb(0x484f56) }, a[i as usize], a[(i + 1.) as usize], centre);
         }
     }
@@ -427,7 +427,7 @@ pub(super) fn itx_cab(m: &CoachMesh) {
             m.round(if a > 1. { LED } else { LIGHT }, rgb(0xf7ffe8), &pane(0.081), 0., 0., 0.171, 0.171, 0.085, 2.);
         }
         m.round(RUBBER, rgb(0x7c1830), &cover, s * 0.195, 0.9, 0.176, 0.266, 0.088, 2.);
-        for j in count_to(-3., 3.) {
+        for j in js::range_to(-3., 3.) {
             let h = 0.9 + j * 0.031;
             let w = 0.079 * js::sqrt(1. - j * j / 16.);
             m.sheet(RUBBER, rgb(0x22181c), &(|x: f64, y: f64| section(x, y, 0.044)), s * 0.195 - w, h, s * 0.195 + w, h + 0.013, None);

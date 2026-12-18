@@ -76,10 +76,10 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
     let end = if mid > 0. { z1 } else { z0 };
     let d = if mid > 0. { -1. } else { 1. };
     let coat = side_at(x + s * 0.004);
-    for i in count(0., 9.) {
+    for i in js::range(0., 9.) {
         let z = end + d * (0.072 + i * 0.128);
         let r = 0.063 - 0.0058 * i;
-        for j in count(0., 19.) {
+        for j in js::range(0., 19.) {
             let y = b - 0.152 + j * 0.13 + i % 2. * 0.065;
             if y > b + 2.27 || (y > b + 0.746 && y < b + 1.81 && js::abs(z - mid) < half_window + 0.07) {
                 continue;
@@ -201,8 +201,8 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
                 block(x0, x0 + 0.232, 0.078, if on { LED } else { GEL }, if on { c } else { rgb(0x565862) }, 0.016);
                 continue;
             }
-            for i in count(0., 6.) {
-                for j in count_to(-1., 1.) {
+            for i in js::range(0., 6.) {
+                for j in js::range_to(-1., 1.) {
                     let x = side * (x0 + i * 0.039 + 0.018 + j * 0.033);
                     let q = y + j * 0.052;
                     m.rod(CHROME, rgb(0x9398a1), coat(0.013)(x, q), coat(0.017)(x, q), 0.019, 8., 0.019, true);
@@ -270,7 +270,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     m.rod(TRIM, rgb(0x252d31), coat(0.)(0.071, low - 0.134), pivot, 0.049, 14., 0.049, true);
     let blade = |t: f64| coat(0.028)(0.049 - 1.097 * t, low - 0.118 + t * 1.075);
     m.rod(RUBBER, SEAL, pivot, blade(0.658), 0.018, 7., 0.013, true);
-    m.tube(RUBBER, SEAL, &count(0., 10.).map(|i| blade(0.37 + i * 0.068)).collect::<Vec<_>>(), 0.012, 6., false);
+    m.tube(RUBBER, SEAL, &js::range(0., 10.).map(|i| blade(0.37 + i * 0.068)).collect::<Vec<_>>(), 0.012, 6., false);
     if m.detailed {
         m.rod(TRIM, rgb(0x394149), pivot, blade(0.48), 0.01, 6., 0.01, true);
         m.rod(RUBBER, SEAL, blade(0.59), blade(0.74), 0.021, 6., 0.021, true);

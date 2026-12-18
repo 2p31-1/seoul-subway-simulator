@@ -198,7 +198,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         m.round(CHROME, rgb(0x7e8287), &shell(0.022), d * 0.989, 0.731, 0.116, 0.116, 0.058, 4.);
         m.round(TRIM, rgb(0x39434a), &shell(0.031), d * 0.989, 0.731, 0.081, 0.081, 0.04, 3.);
         m.round(RUBBER, rgb(0x181f22), &S, d * 1.193, 0.991, 0.233, 0.146, 0.013, 2.);
-        for j in count(0., 3.) {
+        for j in js::range(0., 3.) {
             m.sheet(TRIM, rgb(0x606469), &shell(0.022), d * 1.084, 0.936 + j * 0.045, d * 1.302, 0.953 + j * 0.045, None);
         }
         // Crimson cheek sweeping over the cab roof, separated by the ivory eyebrow.
@@ -239,7 +239,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let label = |rect: Rect, x: f64, y: f64, w: f64, height: f64, mat: Finish| {
         let [a, b, u, v] = rect;
         let B = shell(0.034);
-        for i in count(0., 8.) {
+        for i in js::range(0., 8.) {
             let l = x + w * (0.5 - i / 8.);
             let r = l - w / 8.;
             m.card(mat, [a + u * i / 8., b, u / 8., v], B(l, y + height / 2.), B(r, y + height / 2.), B(r, y - height / 2.), B(l, y - height / 2.));
@@ -261,7 +261,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         m.round(TRIM, rgb(0x731327), &S, x, y, 0.32, 0.32, 0.16, 6.);
         m.round(CHROME, rgb(0x999b97), &shell(0.021), x, y, 0.282, 0.282, 0.141, 6.);
         m.round(RUBBER, SEAL, &shell(0.028), x, y, 0.259, 0.259, 0.129, 6.);
-        for i in count(0., 7.) {
+        for i in js::range(0., 7.) {
             let a = i * js::PI / 3.;
             let r = if i == 6. { 0. } else { 0.068 };
             m.round(
@@ -295,7 +295,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
             m.rod(RUBBER, SEAL, shell(0.035)(d * (0.861 + k), 1.973), shell(0.042)(d * (1.174 + k), 2.602), 0.009, 5., 0.009, true);
         }
         let mut blade: Vec<V> = vec![];
-        for j in count_to(0., 6.) {
+        for j in js::range_to(0., 6.) {
             blade.push(shell(0.041)(d * (1.123 + 0.122 * j / 6.), 2.171 + j * 0.118));
         }
         m.tube(RUBBER, SEAL, &blade, 0.013, 5., false);

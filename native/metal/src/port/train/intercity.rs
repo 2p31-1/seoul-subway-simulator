@@ -2,8 +2,78 @@
 #![allow(non_snake_case)]
 use crate::train::util::*;
 use crate::js;
+use crate::model::CoachGeometry;
 use crate::train::geometry::*;
 use crate::train::conventional;
+
+/// Background stock. Railhead datum, -Z forward. No coach-specific textures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum IntercityKind {
+    Ktx,
+    Sancheon,
+    Eum,
+    Cheongryong,
+    Mugunghwa,
+    Itx,
+}
+/// One body shared by every car that looks the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CarModel {
+    Power { san: bool },
+    Trailer { san: bool, end: bool, premium: bool },
+    /// A Jacobs bogie belongs to the front of each trailer in its local
+    /// orientation. The two reversed half-sets meet at one extra shared bogie.
+    Centre { san: bool },
+    Emu { dragon: bool, cab: bool, pickup: bool },
+    Locomotive,
+    Coach,
+    Tail,
+    ItxCab,
+    ItxPower,
+    ItxCoach,
+}
+impl CarModel {
+    /// Only the body part is filled: glazing is opaque and there is no atlas.
+    pub fn build(self) -> CoachGeometry {
+        // Forward lamps are distinguished from other lit surfaces.
+        let m = &CoachMesh::new(false, false, false);
+        m.surface.set(Some(|f| {
+            if f == MONITOR {
+                INTERIOR_LIGHT
+            } else if f == WINDOW {
+                GLAZING
+            } else {
+                f
+            }
+        }));
+        match self {
+            Self::Power { san } => power_car(m, san),
+            Self::Trailer { san, end, premium } => trailer(m, san, end, premium),
+            Self::Centre { san } => {
+                trailer(m, san, false, false);
+                m.bogie(9.35)
+            }
+            Self::Emu { dragon, cab, pickup } => super::emu_ktx::car(m, dragon, cab, pickup),
+            Self::Locomotive => conventional::locomotive(m),
+            Self::Coach => conventional::coach(m),
+            Self::Tail => conventional::tail(m),
+            Self::ItxCab => conventional::itx_cab(m),
+            Self::ItxPower => conventional::itx_power(m),
+            Self::ItxCoach => conventional::itx_coach(m),
+        }
+        m.take().body
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IntercityCar {
+    pub length: f64,
+    pub model: CarModel,
+    /// Turned round, with red tail lamps.
+    pub reverse: bool,
+}
+
+const CHASSIS: f64 = rgb(0x32383c);
+const TYRE: f64 = rgb(0x484849);
 
 pub trait Railcar {
 /// `bottom` is .96 by default.
@@ -67,7 +137,7 @@ fn express(san: bool) -> Vec<IntercityCar> {
     let middle = if san { 6. } else { 16. };
     let car = |length, model, reverse| IntercityCar { length, model, reverse };
     let (power, end) = (CarModel::Power { san }, CarModel::Trailer { san, end: true, premium: false });
-    let trailers = count(0., middle).map(|i| {
+    let trailers = js::range(0., middle).map(|i| {
         let model = if i == middle / 2. - 1. {
             CarModel::Centre { san }
         } else {
@@ -185,7 +255,7 @@ v[0] = 0.;
 v
 } }).collect::<Vec<_>>() }).collect::<Vec<_>>();
 let normal = |i: f64, k: f64| along(normals[i as usize][js::floor(k) as usize], normals[i as usize][js::ceil(k) as usize], k - js::floor(k));
-for i in count(1., rings.len() as f64) {
+for i in js::range(1., rings.len() as f64) {
 let prev = rows[(i - 1.) as usize][0];
 let d = rows[i as usize][0];
 let post = prev >= glass_end;
@@ -208,21 +278,21 @@ m.quad(finish, c, q, p, t, r, None, Some(&[n(x, b), n(x, a), n(y, u), n(y, v)]),
 // Split the row wherever the paint boundary crosses a longitudinal
 // seam. This keeps even a wide change in the bonnet stripe continuous.
 let mut cuts = vec![0., 1.];
-for j in count(6., 11.) {
+for j in js::range(6., 11.) {
 let t = (j - e0) / (e1 - e0);
 if t > 0. && t < 1. {
 cuts.push(t);
 }
 }
 cuts.sort_by(f64::total_cmp);
-for j in count(0., 11.) {
+for j in js::range(0., 11.) {
 if j < 5. {
 let color = if j < 2. { rgb(0x60676c) } else if j == 2. { GREY } else if j == 3. { if san { rgb(0xaeb8bf) } else { AZURE } } else { WHITE };
 panel(PAINT, color, j, j + 1., j, j + 1., 0., 0., 1.);
 continue;
 }
 let edge = |t: f64| js::max(j, js::min(j + 1., mix(e0, e1, t)));
-for q in count(1., cuts.len() as f64) {
+for q in js::range(1., cuts.len() as f64) {
 let a = cuts[(q - 1.) as usize];
 let b = cuts[q as usize];
 let u = edge(a);
@@ -236,7 +306,7 @@ panel(PAINT, head, u, j + 1., v, j + 1., 0., a, b);
 }
 }
 if prev >= glass_start && d <= glass_end {
-for k in count(8., 11.) {
+for k in js::range(8., 11.) {
 let end = if k == 10. && !san { 10.923 } else { k + 1. };
 panel(WINDOW, rgb(0x19252d), k, end, k, end, 0.018, 0., 1.);
 panel(WINDOW, if k == 8. { rgb(0x263642) } else { rgb(0x354d5a) }, if k == 8. { 8.26 } else { k }, end, if k == 8. { 8.32 } else { k }, end, 0.023, 0., 1.);
@@ -245,7 +315,7 @@ panel(WINDOW, if k == 8. { rgb(0x263642) } else { rgb(0x354d5a) }, if k == 8. { 
 if prev >= glass_start && d <= (if san { 5.69 } else { 6.79 }) {
 let leading = prev == glass_start;
 let last = d == (if san { 5.69 } else { 6.79 });
-for k in count_to(5., 6.) {
+for k in js::range_to(5., 6.) {
 let lo = if k == 5. { 5.22 } else { 6. };
 let hi = if k == 5. { 6. } else { 6.927 };
 panel(RUBBER, rgb(0x263038), lo, if leading { lo } else { hi }, lo, hi, 0.023, if leading { 0.39 } else { 0. }, 1.);
@@ -260,7 +330,7 @@ m.rod(TRIM, CHASSIS, surface(i - 1., 5.268, 0.029), surface(i - 1., 7.02, 0.029)
 }
 let first = &rings[0];
 let front = [0., 0., -1.];
-for j in count(0., 11.) {
+for j in js::range(0., 11.) {
 let shade = if j < 2. { rgb(0x60676c) } else if j == 2. { GREY } else if j == 3. { if san { rgb(0xaeb8bf) } else { AZURE } } else { WHITE };
 let a = if s > 0. { j + 1. } else { j };
 let b = if s > 0. { j } else { j + 1. };
@@ -280,8 +350,8 @@ if v < 0.5 { along(a, b, v * 2.) } else { along(b, c, v * 2. - 1.) }
 let outer = |v: f64| { if san { 7.24 - v * 1.32 } else { 7.261 - v * 0.62 } };
 let inner = |v: f64| { if san { 9.11 - v * 1.49 } else { 10.193 - v * 0.97 } };
 let patch = |v: f64, u: f64| point(mix(outer(v), inner(v), u), v);
-for a in count(0., 6.) {
-for b in count(0., 8.) {
+for a in js::range(0., 6.) {
+for b in js::range(0., 8.) {
 let at = |i: f64, j: f64| patch(0.067 + 0.838 * i / 6., 0.5 + (j / 8. - 0.5) * (1. - (if san { 0.22 } else { 0.73 }) * js::pow((i - 3.) / 3., 4.)));
 m.quad(WINDOW, rgb(0x17242b), at(a, b), at(a + 1., b), at(a + 1., b + 1.), at(a, b + 1.), None, None, None);
 }
@@ -293,14 +363,14 @@ m.rod(RAIL, GREY, p, end, 0.092, 8., 0.092, true);
 m.rod(if (t > 0.5) == san { LED } else { LIGHT }, rgb(0xfff3cf), end, [end[0] + s * 0.008, end[1] + 0.012, end[2] - 0.011], 0.066, 8., 0.066, true);
 }
 if !san {
-for q in count(0., 5.) {
+for q in js::range(0., 5.) {
 let k = 10.417 + q * 0.125;
 m.rod(RUBBER, CHASSIS, point(k, 0.125), point(k, 0.668), 0.015, 4., 0.015, true);
 }
 }
 if san {
-for i in count(0., 5.) {
-for j in count(0., 3.) {
+for i in js::range(0., 5.) {
+for j in js::range(0., 3.) {
 let v = 0.17 + i * 0.108;
 let k = inner(v) + 0.22 + j * 0.205;
 m.quad(RUBBER, CHASSIS, point(k, v), point(k + 0.098, v), point(k + 0.098, v + 0.05), point(k, v + 0.05), None, None, None);
@@ -372,7 +442,7 @@ m.sheet(PAINT, if san { rgb(0xb1bcc4) } else { AZURE }, &side, start, 1.156, end
 m.sheet(PAINT, if san { INDIGO } else { rgb(0xcad1d7) }, &side, 8.983, 1.258, end, 3.531, None);
 m.sheet(ALLOY, if san { rgb(0xd6dce1) } else { rgb(0x626262) }, &pane(0.017), start + 0.127, 1.732, 9.315, 2.955, None);
 if !san {
-for i in count(0., 10.) {
+for i in js::range(0., 10.) {
 m.sheet(TRIM, rgb(0x535255), &pane(0.022), start + 0.127, 1.765 + i * 0.117, 9.304, 1.792 + i * 0.117, None);
 }
 m.sheet(PAINT, AZURE, &pane(0.01), start, 3.182, end, 3.261, None);
@@ -380,7 +450,7 @@ m.sheet(PAINT, AZURE, &pane(0.01), start, 3.182, end, 3.261, None);
 let vent = |z: f64, y: f64| [s * (w - 0.33 * (y - height + 0.46) + 0.017), y, z];
 for [a, b] in [[start + 0.063, 2.617], [7.375, end - 0.16]] {
 m.sheet(RUBBER, rgb(0x242d36), &vent, a, height - 0.46, b, height - 0.052, None);
-for z in stride(a + 0.145, b, 0.286) {
+for z in js::upto(a + 0.145, b, 0.286) {
 m.sheet(ALLOY, GREY, &vent, z, height - 0.46, z + 0.048, height - 0.052, None);
 }
 }
@@ -409,10 +479,10 @@ if san {
 let S = at(0.009);
 m.quad(PAINT, INDIGO, S(start, 1.238), S(start + 1.798, 1.238), S(start + 1.151, 3.245), S(start, 3.245), None, None, None);
 } else {
-for j in count(0., 3.) {
+for j in js::range(0., 3.) {
 let z = start + 0.864 + j * 1.17;
 m.sheet(ALLOY, rgb(0x818991), &at(0.009), z - 0.486, 1.482, z + 0.486, 2.858, None);
-for n in count(0., 6.) {
+for n in js::range(0., 6.) {
 m.sheet(TRIM, rgb(0x606568), &at(0.017), z - 0.47, 1.53 + n * 0.236, z + 0.47, 1.578 + n * 0.236, None);
 }
 }
@@ -421,7 +491,7 @@ m.sheet(TRIM, rgb(0x606568), &at(0.017), z - 0.47, 1.53 + n * 0.236, z + 0.47, 1
 let n = if end { 7. } else if special { 9. } else { 11. };
 let a = door + 0.641;
 let pitch = (stop - 0.93 - a) / n;
-for j in count(0., n) {
+for j in js::range(0., n) {
 let z = a + (j + 0.5) * pitch;
 let tint = if j % 3. == 1. { rgb(0x626a68) } else { rgb(0x465965) };
 m.round(MONITOR, tint, &at(0.014), z, 2.251, pitch - 0.16, 0.674, 0.06, 2.);

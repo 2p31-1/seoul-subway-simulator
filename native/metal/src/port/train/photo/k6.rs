@@ -169,7 +169,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
             0.011,
             n,
         );
-        for j in count(0., n) {
+        for j in js::range(0., n) {
             let a = x - width / 2. + j * width / n;
             let r = a + width / n;
             m.card(INK, [u + w * j / n, v, w / n, k], p(a, y + height / 2.), p(r, y + height / 2.), p(r, y - height / 2.), p(a, y - height / 2.));
@@ -270,7 +270,7 @@ fn number(m: &CoachMesh, p: Surface, y: f64, rear: bool) {
         m.tube(
             RUBBER,
             rgb(0x141c28),
-            &count(0., 14.).map(|j| p(-1.003 + 0.043 * js::cos(j * js::PI / 7.), y + 0.054 * js::sin(j * js::PI / 7.))).collect::<Vec<_>>(),
+            &js::range(0., 14.).map(|j| p(-1.003 + 0.043 * js::cos(j * js::PI / 7.), y + 0.054 * js::sin(j * js::PI / 7.))).collect::<Vec<_>>(),
             0.009,
             6.,
             true,

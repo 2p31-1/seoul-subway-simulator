@@ -214,7 +214,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     }
     // Stop at the two tangent points with triangles, where the sill and
     // the rear edge of its underside meet.
-    for j in count(-n, n) {
+    for j in js::range(-n, n) {
         let a = j * half / n;
         let b = (j + 1.) * half / n;
         let p = F(a, heel(a));
@@ -283,7 +283,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         let [u, v, uw, vh] = rect;
         let S = at(depth);
         let steps = if m.distant { 4. } else { 12. };
-        for i in count(0., steps) {
+        for i in js::range(0., steps) {
             let l = x + w * (0.5 - i / steps);
             let r = l - w / steps;
             m.card(mat, [u + uw * i / steps, v, uw / steps, vh], S(l, y + h / 2.), S(r, y + h / 2.), S(r, y - h / 2.), S(l, y - h / 2.));
@@ -380,7 +380,7 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, cab: bool)
         } else {
             vec![z0, z1]
         };
-        for j in count(1., cuts.len() as f64) {
+        for j in js::range(1., cuts.len() as f64) {
             let a = cuts[(j - 1.) as usize];
             let b = cuts[j as usize];
             let p = crest(a);

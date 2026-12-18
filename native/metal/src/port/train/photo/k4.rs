@@ -178,7 +178,7 @@ fn apron(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         let x = 0.748 * s;
         m.housing(TRIM, rgb(0x4e4945), [x, y, z + 0.147], [0.38, 0.235, 0.56], 0.044, 'z', 4.);
         m.rod(ALLOY, rgb(0x676361), [x, y, z - 0.091], [x, y, z - 0.212], 0.104, 10., 0.104, true);
-        for j in count(0., 5.) {
+        for j in js::range(0., 5.) {
             m.box_(TRIM, rgb(0x25292e), [x, y - 0.105 + j * 0.053, z - 0.23], [0.434, 0.033, 0.137]);
         }
         m.box_(ALLOY, rgb(0x575754), [x, y, z - 0.173], [0.427, 0.26, 0.048]);
@@ -204,7 +204,7 @@ fn apron(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         m.rod(TRIM, STEEL, [0., y, z + d], [0., y, z + d - 0.028], 0.172, 12., 0.172, true);
     }
     m.housing(RUBBER, rgb(0x232327), [0., y, z - 0.21], [0.424, 0.306, 0.281], 0.062, 'z', 4.);
-    for i in count(0., 3.) {
+    for i in js::range(0., 3.) {
         m.tube(
             RUBBER,
             rgb(0x383536),
@@ -274,7 +274,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     ];
     let crown = |x: f64| g.eave + (f.height - g.eave) * js::pow(js::max(0., 1. - js::pow(x / h, 2.)), 0.34);
     for s in SIDES {
-        for i in count(1., rows.len() as f64) {
+        for i in js::range(1., rows.len() as f64) {
             let [lo, q0, w0] = rows[(i - 1.) as usize];
             let [hi, q1, w1] = rows[i as usize];
             let segment = |mat: Finish, color: f64, l: f64, r: f64, t: f64, u: f64, count: f64| {
@@ -293,7 +293,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         let top = |x: f64| crown(x) - 0.047 - (crown(1.393) - 0.047 - b - 2.253) * js::pow(clamp((x - 0.87) / 0.523, 0., 1.), 3.);
         // The outermost strip converges onto a single point. An explicit
         // normal there avoids a triangular shadow at the top of each cheek.
-        for i in count(0., n) {
+        for i in js::range(0., n) {
             let x = i * 1.393 / n;
             let r = (i + 1.) * 1.393 / n;
             m.quad(PAINT, MASK, S(0.)(s * x, b + 2.253), S(0.)(s * r, b + 2.253), S(0.)(s * r, top(r)), S(0.)(s * x, top(x)), None, None, None);
@@ -355,7 +355,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let sign = |rect: Rect, y: f64, w: f64, height: f64, finish: Finish| {
         let [a, b, width, hh] = rect;
         let p = S(0.011);
-        for j in count(0., n) {
+        for j in js::range(0., n) {
             let x = w * (0.5 - j / n);
             let r = x - w / n;
             m.card(
@@ -372,7 +372,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     sign(PLACARD.emblem, b + 0.464, 0.833, 0.155, GLYPH);
     sign(if rear { PLACARD.tail_number } else { PLACARD.number }, b + 0.178, if rear { 0.625 } else { 0.39 }, 0.118, GLYPH);
     for [y, w] in [[0.902, 0.949], [1.909, 1.152]] {
-        m.tube(RUBBER, SEAL, &count(0., 13.).map(|i| S(0.008)(w * (i - 6.) / 6., b + y)).collect::<Vec<_>>(), 0.014, 6., false);
+        m.tube(RUBBER, SEAL, &js::range(0., 13.).map(|i| S(0.008)(w * (i - 6.) / 6., b + y)).collect::<Vec<_>>(), 0.014, 6., false);
     }
     let p = S(0.055);
     for s in SIDES {

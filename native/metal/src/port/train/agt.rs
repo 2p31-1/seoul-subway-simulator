@@ -64,7 +64,7 @@ pub fn rubber_bogie(m: &CoachMesh, f: &TrainSpec, z: f64) {
             m.rod(TRIM, STEEL, point(-0.382), point(-0.087), 0.198, 12., 0.198, true);
         }
         if m.detailed {
-            for j in count(0., 8.) {
+            for j in js::range(0., 8.) {
                 let angle = js::PI * j / 4.;
                 let cy = r + 0.137 * js::cos(angle);
                 let cz = z + 0.137 * js::sin(angle);
@@ -112,14 +112,14 @@ pub fn rubber_equipment(m: &CoachMesh, f: &TrainSpec) {
         // Cabinets are confined to the free space between guide beams.
         let packs = if val { 4. } else { 2. };
         let step = (axis - 1.04) * 2. / packs;
-        for i in count(0., packs) {
+        for i in js::range(0., packs) {
             let z = step * (i - (packs - 1.) * 0.5);
             m.box_(TRIM, if js::truthy(i % 2.) { STEEL } else { rgb(0x606265) }, [d * (x - 0.386), b - 0.502, z], [0.556, 0.455, step - 0.038]);
             if m.distant {
                 continue;
             }
             m.box_(ALLOY, if val { rgb(0x777979) } else { rgb(0x929490) }, [d * (x - 0.093), b - 0.472, z], [0.032, 0.314, step - 0.084]);
-            for k in count(0., 6.) {
+            for k in js::range(0., 6.) {
                 m.box_(TRIM, rgb(0x414747), [d * (x - 0.071), b - 0.556 + k * 0.035, z], [0.016, 0.019, step * 0.68]);
             }
         }
@@ -137,7 +137,7 @@ pub fn rubber_equipment(m: &CoachMesh, f: &TrainSpec) {
                     let z = 2.57 * d + v * 0.421;
                     m.box_(TRIM, rgb(0x757f80), [s * 0.869, f.height + 0.013, z], [0.017, 0.132, 0.688]);
                     if !m.distant {
-                        for j in count(0., 4.) {
+                        for j in js::range(0., 4.) {
                             m.box_(ALLOY, rgb(0xbcbdba), [s * 0.88, f.height - 0.03 + j * 0.029, z], [0.011, 0.013, 0.692]);
                         }
                     }
