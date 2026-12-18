@@ -328,6 +328,13 @@ fn weight(level: usize) -> [u8; 256] {
     out
 }
 
+/// The same for an outline filled without CoreGraphics' thicker strokes.
+/// Text above 192 leaves such coverage alone, which gives the inverse.
+fn bare_weight(level: usize) -> [u8; 256] {
+    let (table, light) = (weight(level), weight(3));
+    std::array::from_fn(|v| table[light.iter().position(|&w| usize::from(w) >= v).unwrap_or(255)])
+}
+
 pub struct Surface {
     ctx: Cf,
     pixels: Box<[u8]>,
@@ -341,6 +348,8 @@ pub struct Surface {
     shadowed: Vec<bool>,
     shadow: bool,
     pub heavy: bool,
+    /// No alpha channel: clearing paints black.
+    opaque: bool,
 }
 impl Surface {
     pub fn new(width: usize, height: usize) -> Self {
@@ -384,6 +393,7 @@ impl Surface {
             shadowed: Vec::new(),
             shadow: false,
             heavy: false,
+            opaque: false,
         }
     }
     /// The heavier glyphs macOS draws by default. A page can turn them off
@@ -394,6 +404,12 @@ impl Surface {
             CGContextSetAllowsFontSmoothing(self.ctx.0, on);
             CGContextSetShouldSmoothFonts(self.ctx.0, on);
         }
+    }
+    pub fn opaque(width: usize, height: usize) -> Self {
+        let mut out = Self::new(width, height);
+        out.opaque = true;
+        out.clear(Rect { x: 0., y: 0., w: out.width as f64, h: out.height as f64 });
+        out
     }
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
@@ -647,7 +663,14 @@ impl Surface {
         unsafe {
             CGContextSaveGState(self.ctx.0);
             CGContextSetShadowWithColor(self.ctx.0, 0., 0., 0., std::ptr::null());
-            CGContextClearRect(self.ctx.0, r);
+            if self.opaque {
+                CGContextSetBlendMode(self.ctx.0, 17);
+                CGContextSetAlpha(self.ctx.0, 1.);
+                CGContextSetRGBFillColor(self.ctx.0, 0., 0., 0., 1.);
+                CGContextFillRect(self.ctx.0, r);
+            } else {
+                CGContextClearRect(self.ctx.0, r);
+            }
             CGContextRestoreGState(self.ctx.0);
         }
     }
@@ -706,6 +729,14 @@ impl Surface {
                 y: (dy - m.f) / m.d,
             };
         }
+        // Upright text: the same with the axes exchanged.
+        if m.a.abs() < 1e-9 && m.d.abs() < 1e-9 && self.heavy && m.b != 0. && m.c != 0. {
+            let (dx, dy) = m.apply(x, y);
+            return Point {
+                x: ((dy * 4. + 0.5).floor() / 4. - m.f) / m.b,
+                y: ((dx + 0.5).floor() - m.e) / m.c,
+            };
+        }
         // Turned text has quarters in both directions.
         if let Some(back) = m.inverse().filter(|_| self.heavy) {
             let (dx, dy) = m.apply(x, y);
@@ -760,12 +791,21 @@ impl Surface {
         let mut tile = Surface::new(w, h);
         let m = self.matrix;
         tile.set_matrix(Matrix::new(m.a, m.b, m.c, m.d, m.e - low[0], m.f - low[1]));
-        // Skia thickens the outline itself, without the help of CoreGraphics.
-        tile.smooth_text(!run.font.embolden);
-        tile.plain_glyphs(run, part, at, Color::BLACK);
+        if run.font.embolden {
+            let mut bold = Path::default();
+            for (&glyph, p) in glyphs.iter().zip(at) {
+                if let Some(p) = thicker(run.font.ct.0, glyph, extra(run.font.size), *p) {
+                    bold.add(&p, Matrix::ONE);
+                }
+            }
+            tile.fill(&bold, &Paint::Solid(Color::BLACK), false);
+        } else {
+            tile.smooth_text(true);
+            tile.plain_glyphs(run, part, at, Color::BLACK);
+        }
         let [r, g, b, _] = c.0;
         let level = ((0.2126 * r + 0.7152 * g + 0.0722 * b) * 255.) as usize / 64;
-        let table = weight(level.min(3));
+        let table = if run.font.embolden { bare_weight(level.min(3)) } else { weight(level.min(3)) };
         let coverage: Vec<u8> = tile.pixels.chunks_exact(4).map(|p| table[usize::from(p[3])]).collect();
         self.mask(low[0] as i32, low[1] as i32, w, h, &coverage, c);
     }
@@ -814,6 +854,17 @@ impl Surface {
     }
 }
 
+/// A glyph and its stroked edge as one shape.
+fn thicker(font: Ref, glyph: Glyph, width: f64, at: Point) -> Option<Path> {
+    let thin = Cf::own(unsafe { CTFontCreatePathForGlyph(font, glyph, std::ptr::null()) })?;
+    let edge = Cf::own(unsafe { CGPathCreateCopyByStrokingPath(thin.0, std::ptr::null(), width, 0, 0, 4.) })?;
+    let m = Matrix::new(1., 0., 0., -1., at.x, at.y);
+    let mut out = Path::default();
+    out.add(&Path(thin), m);
+    out.add(&Path(edge), m);
+    Some(out)
+}
+
 /// Outline of a text, for strokes and gradient fills.
 pub fn outline(shape: &Shape, x: f64, y: f64, spacing: f64) -> Path {
     let mut path = Path::default();
@@ -828,4 +879,19 @@ pub fn outline(shape: &Shape, x: f64, y: f64, spacing: f64) -> Path {
         }
     }
     path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn light_text_is_heavier_than_dark_text() {
+        let dark = weight(0);
+        let light = weight(3);
+        assert!((0..4).all(|k| weight(k)[0] == 0 && weight(k)[255] == 255 && weight(k).is_sorted()));
+        assert_eq!((dark[104], light[104]), (96, 155));
+        // Outlines keep the light curve out: white text has plain coverage.
+        assert!(bare_weight(3).iter().enumerate().all(|(v, &w)| usize::from(w).abs_diff(v) < 13));
+    }
 }

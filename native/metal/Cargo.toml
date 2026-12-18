@@ -22,6 +22,7 @@ flate2 = "1"
 glam = { version = "0.30", features = ["bytemuck", "serde"] }
 image = { version = "0.25", default-features = false, features = ["hdr", "jpeg", "png", "webp"] }
 naga = { version = "30", features = ["glsl-in", "wgsl-out", "termcolor"] }
+objc2-metal = { version = "0.3", default-features = false, features = ["MTLDevice"] }
 png = "0.18"
 pollster = "0.4"
 rail-core = { path = "../core" }
