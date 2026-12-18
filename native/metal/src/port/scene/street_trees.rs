@@ -1,5 +1,4 @@
 //! `src/scene/street-trees.ts`.
-use super::clearance::Clearance;
 use super::geometry::{Batch, Random};
 use super::seoul_facades::tree;
 use super::seoul_land::Land;
@@ -7,6 +6,10 @@ use crate::geom::*;
 use crate::js::{self, PI};
 use crate::material::{mat, Mat, Material};
 use std::sync::{Arc, LazyLock};
+
+/// `Clearance::floor`: the highest train roof under a footprint at
+/// (x, z, width, length, rotation), or -∞.
+pub type Floor<'a> = dyn Fn(f64, f64, f64, f64, f64) -> f64 + 'a;
 
 /// The verge beside one side of a road segment.
 pub struct Verge<'a> {
@@ -28,14 +31,14 @@ pub struct Verge<'a> {
 /// A road may run beside a cutting even when its pavement clears the track.
 /// Check each crown against both the active line and the mapped sidings.
 /// The same 1.26 factor as SeoulLand.root covers the rotated, bent foliage.
-pub fn street_tree_base(land: &dyn Land, clearance: &Clearance, p: Vector3, width: f64) -> Option<f64> {
+pub fn street_tree_base(land: &dyn Land, floor: &Floor, p: Vector3, width: f64) -> Option<f64> {
     let Vector3 { x, z, .. } = p;
     let (y, span) = (land.ground(x, z), 1.26 * width);
     if js::abs(y - p.y) > 2.1 || land.water(x, z) || land.on_track(x, z, span, span, 0.) {
         return None;
     }
     // Keep street trees over deep tunnels where soil is above the clearance.
-    if clearance.floor(x, z, span, span, 0.) > y {
+    if floor(x, z, span, span, 0.) > y {
         return None;
     }
     Some(y)
@@ -172,7 +175,7 @@ fn avenue(b: &Batch, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, sch
     b.add(&CROWN, FOLIAGE, &matrix, tone);
 }
 
-pub fn street_trees(b: &Batch, land: &dyn Land, clearance: &Clearance, o: &Verge) {
+pub fn street_trees(b: &Batch, land: &dyn Land, floor: &Floor, o: &Verge) {
     if !b.kit.has(FOLIAGE) {
         return;
     }
@@ -204,7 +207,7 @@ pub fn street_trees(b: &Batch, land: &dyn Land, clearance: &Clearance, o: &Verge
         }
         let height = if urban { (if school { 7.15 } else { 6.3 }) + seed.next() * 1.74 } else { 4.7 + seed.next() * 4.1 };
         let width = if urban { (if school { 4.24 } else { 3.45 }) + seed.next() * 0.67 } else { height };
-        let Some(y) = street_tree_base(land, clearance, p, width) else { continue };
+        let Some(y) = street_tree_base(land, floor, p, width) else { continue };
         if urban {
             if y > p.y - 0.01 || p.y - y > 1.21 {
                 continue;
@@ -217,7 +220,7 @@ pub fn street_trees(b: &Batch, land: &dyn Land, clearance: &Clearance, o: &Verge
                 if b.on_street(other.x, other.z, 1.43) {
                     continue;
                 }
-                if let Some(base) = street_tree_base(land, clearance, other, 3.6) {
+                if let Some(base) = street_tree_base(land, floor, other, 3.6) {
                     tree(b, other.x, base, other.z, 1.32 + seed.next() * 0.74, seed, 3.6, true);
                 }
             }
