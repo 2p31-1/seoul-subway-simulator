@@ -5,7 +5,9 @@
 //! longer has to be protected.
 use std::ffi::{CString, c_char, c_void};
 use std::path::{Path, PathBuf};
-use std::ptr::{null, null_mut};
+#[cfg(target_os = "macos")]
+use std::ptr::null;
+use std::ptr::null_mut;
 use std::time::Instant;
 
 pub type Ref = *mut c_void;
@@ -50,6 +52,7 @@ unsafe extern "C" {
     fn JSObjectSetProperty(c: Ref, o: Ref, name: Ref, value: Ref, attributes: u32, e: *mut Ref);
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "Security", kind = "framework")]
 unsafe extern "C" {
     fn SecTaskCreateFromSelf(allocator: *const c_void) -> *const c_void;
@@ -60,6 +63,7 @@ unsafe extern "C" {
     ) -> *const c_void;
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     static kCFBooleanTrue: *const c_void;
@@ -370,6 +374,7 @@ impl Engine {
     /// Without com.apple.security.cs.allow-jit the engine silently falls
     /// back to its interpreter. Timing a loop is unreliable on a busy
     /// machine, so ask for the entitlement itself.
+    #[cfg(target_os = "macos")]
     pub fn has_jit() -> bool {
         unsafe {
             let task = SecTaskCreateFromSelf(null());
@@ -387,6 +392,11 @@ impl Engine {
             }
             on
         }
+    }
+    /// Apps never get the entitlement on iOS.
+    #[cfg(not(target_os = "macos"))]
+    pub fn has_jit() -> bool {
+        false
     }
 }
 

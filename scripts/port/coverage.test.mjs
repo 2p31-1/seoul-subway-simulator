@@ -1,0 +1,46 @@
+// 비교기가 실제 차이를 놓치지 않는지 확인한다. node --test scripts/port/coverage.test.mjs
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {compare,digest,nativeDraws,packNative,passed,sha,slice} from './coverage-scene.mjs'
+
+const A='src/scene/a.ts',B='src/scene/b.ts',world=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]
+const shape=(n,index)=>{const p=Float32Array.from({length:n*3},(_,i)=>i*.25+1);const ix=Uint32Array.from(index);return {attributes:{position:{size:3,data:p}},index:ix,hash:sha('position',p,ix)}}
+const base=(key,rest)=>({key,material:{name:key,roughness:.5},world,order:0,layers:1,cast:true,receive:true,culled:true,kind:'mesh',range:null,visible:true,owner:A,geometryOwner:A,materialOwner:A,...rest})
+// 정점 8개 가운데 앞뒤 2개씩과 인스턴스 4개 가운데 가운데 2개를 b가 넣었다.
+const scene=()=>[
+  base('ground',{shape:shape(8,[0,1,0, 2,3,4, 3,4,5, 6,7,6]),instances:null,spans:[[0,B],[2,A],[6,B]]}),
+  base('steel',{shape:shape(3,[0,1,2]),instances:Float32Array.from({length:60},(_,i)=>i+.5),parts:[[0,A],[1,B],[3,A]]})
+]
+const trip=(draws,module)=>nativeDraws(packNative(draws,{id:'x'},module)).draws
+const only=(web,native)=>compare(slice(web,B),native)[B]
+
+test('같은 출력은 통과하고 모듈별 수가 맞는다',()=>{
+  const r=compare(scene(),trip(scene(),A))
+  assert.ok(Object.values(r).every(passed));assert.equal(r[A].exact,6);assert.equal(r[B].exact,6)
+  const d=digest(scene());assert.deepEqual([d[A].vertices,d[A].triangles,d[A].instances,d[B].vertices,d[B].triangles],[4,2,2,4,2])
+})
+test('모듈 몫만 떼면 떨어진 구간이 이어지고 인덱스가 다시 매겨진다',()=>{
+  const [g,s]=slice(scene(),B)
+  assert.deepEqual([...g.shape.index],[0,1,0,2,3,2]);assert.equal(s.instances[0],15.5);assert.equal(s.instances.length,30)
+  assert.ok(passed(only(scene(),trip(slice(scene(),B),B))))
+})
+for(const [name,change,expect] of [
+  ['정점 하나',d=>{d[0].shape.attributes.position.data[0]+=.01},r=>r.off===1],
+  ['끝자리 하나',d=>{const p=d[0].shape.attributes.position.data,i=new Uint32Array(p.buffer);i[0]++},r=>r.near===1&&passed(r)],
+  ['인스턴스 값',d=>{d[1].instances[20]=-1},r=>r.off===1],
+  ['인스턴스 부족',d=>{d[1].instances=d[1].instances.slice(0,15)},r=>r.missing===1],
+  ['인스턴스의 도형',d=>{d[1].shape.hash='x'},r=>r.flags===1],
+  ['남는 그리기',d=>{d.push({...d[1],key:'other'})},r=>r.extra===2],
+  ['빠진 그리기',d=>{d.pop()},r=>r.missing===2],
+  ['인덱스',d=>{d[0].shape.index[1]=0},r=>r.flags===1],
+  ['그림자',d=>{d[0].cast=false},r=>r.flags===1],
+  ['재질 값',d=>{d[0].material={...d[0].material,roughness:.6}},r=>r.flags===1],
+  ['NaN',d=>{d[1].instances[3]=NaN},r=>r.off===1]
+])test('차이를 찾는다: '+name,()=>{
+  const native=trip(slice(scene(),B),B);change(native)
+  const r=only(scene(),native);assert.ok(expect(r),JSON.stringify(r));if(!name.startsWith('끝자리'))assert.ok(!passed(r))
+})
+test('남은 인스턴스를 찾는다',()=>{
+  const native=trip(slice(scene(),B),B);native[1].instances=Float32Array.from([...native[1].instances,...native[1].instances])
+  assert.ok(!passed(only(scene(),native)))
+})
