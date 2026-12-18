@@ -3,15 +3,10 @@ use crate::js::round;
 use crate::material::Mat;
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
 use crate::scene::geometry::random;
+use crate::scene::land::Land;
 use crate::geom::{Euler, Matrix4, Order, Quaternion, SphereGeometry, Vector3, color, v3};
 use seoul_math::{atan2, cos, hypot, sin};
 use std::f64::consts::PI;
-
-/// What the walkers ask of `SeoulLand`.
-pub trait Footing {
-    fn water(&self, x: f64, z: f64) -> bool;
-    fn ground(&self, x: f64, z: f64) -> f64;
-}
 
 /// One side of a street.
 pub struct Side<'a> {
@@ -113,7 +108,7 @@ pub fn walking_density(clock: f64) -> f64 {
 /// `start` is the first three numbers of the road, which seed the
 /// walkers; `named` says it has a name. Roads on a bridge or motorway and
 /// those outside Seoul have none, and must not be passed.
-pub fn street_walkers(walkers: &mut Vec<Walker>, land: &impl Footing, start: [f64; 3], named: bool, s: &Side) {
+pub fn street_walkers(walkers: &mut Vec<Walker>, land: &dyn Land, start: [f64; 3], named: bool, s: &Side) {
     let Side { at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, .. } = *s;
     if side < 1.6 || to - from < 9. {
         return;
@@ -311,16 +306,19 @@ pub fn update_street_walkers<'a>(
 mod tests {
     use super::*;
     use crate::oracle::{Value, check};
+    use crate::scene::land::Surface;
 
     struct Ground {
         wet: f64,
     }
-    impl Footing for Ground {
-        fn water(&self, x: f64, _: f64) -> bool {
-            (x - self.wet).abs() < 3.
-        }
+    impl Surface for Ground {
         fn ground(&self, _: f64, z: f64) -> f64 {
             if z > 90. { 2. } else { 0. }
+        }
+    }
+    impl Land for Ground {
+        fn water(&self, x: f64, _: f64) -> bool {
+            (x - self.wet).abs() < 3.
         }
     }
     /// The streets of the case file, by the same formulas.
