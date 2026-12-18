@@ -76,17 +76,17 @@ pub fn station_doors(
     };
     let rapid = paired && s == (if other { 1. } else { -1. });
     let band = if rapid {
-        &labels.nine_express_band
+        labels.nine_express_band
     } else {
-        &labels.nine_local_band
+        labels.nine_local_band
     };
     let header = match (paired, other, rapid) {
-        (true, true, true) => &labels.nine_far_express_header,
-        (true, true, false) => &labels.nine_far_local_header,
-        (true, false, true) => &labels.nine_express_header,
-        (true, false, false) => &labels.nine_local_header,
-        (false, true, _) => &labels.far_header,
-        (false, false, _) => &labels.header,
+        (true, true, true) => labels.nine_far_express_header,
+        (true, true, false) => labels.nine_far_local_header,
+        (true, false, true) => labels.nine_express_header,
+        (true, false, false) => labels.nine_local_header,
+        (false, true, _) => Some(labels.far_header),
+        (false, false, _) => Some(labels.header),
     };
     // The return train at Yeoju faces the opposite end of the island.
     let turned: Vec<f64>;
@@ -247,7 +247,7 @@ pub fn station_doors(
             );
             if let (Some(glass), true) = (&labels.city_glass, l > 0.95 && j == 0.) {
                 for k in [-1., 1.] {
-                    b.face(&glass.name, d, pane + k * 0.023, f + 1.5, 0.77, 0.294, k * HALF, WHITE, 0.);
+                    b.face(glass.name, d, pane + k * 0.023, f + 1.5, 0.77, 0.294, k * HALF, WHITE, 0.);
                 }
             } else if let (Some(band), true) = (band, l > 0.8) {
                 b.face(band, d, pane + s * 0.022, f + 1.09, 0.77, 0.154, s * HALF, WHITE, 0.);
@@ -297,10 +297,10 @@ pub fn station_doors(
             if let Some(glass) = &labels.city_glass {
                 leaf.box_(Mat::PAINT, mid, px, f + 1.036, 0.033, 0.074, span - 0.106, 0x343539);
                 for k in [-1., 1.] {
-                    leaf.face(&glass.name, mid, px + k * 0.023, f + 1.5, 0.57, 0.218, k * HALF, WHITE, 0.);
-                    leaf.face(&glass.gap, mid, px + k * 0.023, f + 0.694, 0.73, 0.431, k * HALF, WHITE, 0.);
+                    leaf.face(glass.name, mid, px + k * 0.023, f + 1.5, 0.57, 0.218, k * HALF, WHITE, 0.);
+                    leaf.face(glass.gap, mid, px + k * 0.023, f + 0.694, 0.73, 0.431, k * HALF, WHITE, 0.);
                 }
-            } else if let Some(warning) = &labels.warning {
+            } else if let Some(warning) = labels.warning {
                 leaf.box_(Mat::PAINT, mid, px, f + 1.036, 0.033, 0.036, span - 0.106, 0x9c5148);
                 for k in [-1., 1.] {
                     leaf.face(warning, mid, px + k * 0.024, f + 1.38, 0.691, 0.207, k * HALF, WHITE, 0.);
@@ -834,7 +834,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             }
             if active && i % 2. == 0. && (!gyeonggang || i % 6. == 0.) {
                 let screen = i % 6. == 0.;
-                let sign = if screen { &labels.led } else { &labels.platform };
+                let sign = if screen { labels.led } else { labels.platform };
                 let x = center - side * 0.55;
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + 0.86;
@@ -1753,7 +1753,8 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
                     let d = mid + j * 1.69;
                     b.box_(Mat::BASE, d, edge, f + 1.12, 0.14, 2.25, 0.097, 0x8f9498);
                     b.box_(Mat::RUBBER, d + 0.058, edge, f + 1.12, 0.057, 2.16, 0.024, 0x282d30);
-                    if let (Some(header), true) = (&labels.header, !split && j % 4. == 0.) {
+                    if !split && j % 4. == 0. {
+                        let header = labels.header;
                         b.face(header, d, edge - k * 0.112, f + 2.5, 1.98, 0.33, -k * HALF, WHITE, 0.);
                     }
                 }
@@ -1842,7 +1843,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         let sign = mid + side * 77.6;
         let q = x + dir * 37.;
         shell(Mat::BASE, sign, q, 47.57, 26.3, 10.19, 2.18, 0x47494c);
-        if let Some(mall) = &labels.mall {
+        if let Some(mall) = labels.mall {
             b.face(
                 mall,
                 sign + side * 1.9,
@@ -1864,7 +1865,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     }
     b.pole(Mat::BASE, mid - 57. * dir, east, 38.68, 16.4, 1.64, 0xcdcece);
     b.pole(Mat::PAINT, mid - 57. * dir, east, 32.78, 16.23, 8.03, 0xeaa42d);
-    if let Some(store) = &labels.store {
+    if let Some(store) = labels.store {
         b.face(
             store,
             mid - 73.4 * dir,
@@ -2634,7 +2635,7 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
     // Lightbox on the street face of the lift shaft, clear of the
     // track-facing passage. The entrance itself carries a separate strip.
     b.box_(Mat::PAINT, tower, lift, 12.69, 4.33, 2.14, 4.11, 0xe6e6de);
-    if let Some(lift_name) = &labels.lift_name {
+    if let Some(lift_name) = labels.lift_name {
         b.face(lift_name, tower, lift - dir * 2.182, 12.69, 3.49, 1.235, -dir * HALF, WHITE, 0.);
     }
     for o in [-1., 1.] {
