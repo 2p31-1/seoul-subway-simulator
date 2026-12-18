@@ -1,1 +1,1 @@
-//! src/scene/street-signals.ts (not ported yet)
+//! src/scene/street-signals.ts (port in progress)
