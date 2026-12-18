@@ -683,7 +683,7 @@ pub fn group(name: &str) -> Group {
         | "directionalShadowMatrix" | "spotLightMatrix" | "directionalShadowMap"
         | "spotShadowMap" | "directionalShadowMap_0" | "spotShadowMap_0" | "fogColor"
         | "fogDensity" | "dfgLUT" | "envMap" | "envMapRotation" | "envMapIntensity" | "toneMappingExposure"
-        | "web_viewport" => Group::Frame,
+        | "web_viewport" | "web_depth" => Group::Frame,
         _ => Group::Material,
     }
 }
@@ -1066,7 +1066,11 @@ fn emit(
         // 행 0이 WebGL처럼 아래쪽이 되도록 뒤집고 깊이를 0~1로 옮긴다.
         // 텍스처 좌표, gl_FragCoord, dFdy가 모두 WebGL과 같아진다.
         out += "  gl_Position.y = -gl_Position.y;\n";
-        out += "  gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n";
+        // 깊이 식이 상수로 정해지면 컴파일러가 앞의 행렬 곱과 묶어 다시 정리한다. 원점에서
+        // 수십 km 떨어진 곳에서는 그 반올림 차이가 그림자 편향보다 크다. ANGLE처럼 실행
+        // 중의 값으로 가려 두면 같은 순서로 계산한다. web_depth는 늘 0이다.
+        out += "  gl_Position.z = gl_Position.z * (web_depth < 0.0 ? -1.0 : 1.0);\n";
+        out += "  if (web_depth == 0.0) gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n";
     } else {
         spread(&mut out)?;
         out += "  web_main();\n";
@@ -1185,6 +1189,11 @@ pub fn translate(vertex: &str, fragment: &str) -> Result<Program, String> {
             size: None,
         }));
     }
+    v.push(Item::Uniform(Variable {
+        ty: "float".into(),
+        name: "web_depth".into(),
+        size: None,
+    }));
     let mut uniforms = Uniforms {
         blocks: Default::default(),
         textures: vec![],
@@ -1367,6 +1376,7 @@ mod tests {
         let slots = &p.blocks[Group::Material as usize].slots;
         assert_eq!(slots["shadows[1].bias"].offset % 16, 0);
         assert!(p.vertex.contains("@vertex") && p.fragment.contains("@fragment"));
+        assert!(p.blocks[Group::Frame as usize].slots.contains_key("web_depth"));
     }
 
     #[test]
