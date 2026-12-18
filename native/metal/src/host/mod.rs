@@ -72,11 +72,13 @@ impl Scene {
     /// Render until every queued station part and image has arrived.
     pub fn settle(&self) -> Result<(), String> {
         let mut quiet = 0;
-        for _ in 0..400 {
+        for i in 1..=400 {
             self.tick()?;
-            self.engine.run("host.render()", "host")?;
+            // Monitors and boards skip updates by the clock.
+            let render = format!("host.render(performance.now()+{})", i * 250);
+            self.engine.run(&render, "host")?;
             quiet = if self.engine.eval_text("host.pending()")? == "true" { 0 } else { quiet + 1 };
-            if quiet == 4 {
+            if quiet == 5 {
                 break;
             }
         }
@@ -95,6 +97,11 @@ impl Scene {
 
     pub fn take(&self) -> Result<Vec<u8>, String> {
         self.engine.eval_bytes("host.take()")
+    }
+
+    /// Full packet for a receiver which starts over. Later packets build on it.
+    pub fn resync(&self) -> Result<Vec<u8>, String> {
+        self.engine.eval_bytes("host.resync()")
     }
 
     /// Mesh count, instance count and checksum as JSON.

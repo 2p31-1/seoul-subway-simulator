@@ -22,8 +22,8 @@ function parse(buffer){
   return {...json,...Object.fromEntries([...kinds,'pass','moves'].map(k=>[k,open(json[k])])),bytes:b.length}
 }
 class Mirror{
-  constructor(){for(const k of kinds)this[k]=new Map();this.lists=new Map()}
-  apply(p){
+  constructor(){for(const k of kinds)this[k]=new Map();this.lists=new Map();this.faces=new Map()}
+  apply(p,probes=true){
     for(const k of kinds)for(const r of p[k]){
       if(k==='instances'&&r.ranges){
         const old=this.instances.get(r.id),next={...r}
@@ -54,7 +54,19 @@ class Mirror{
       assert.ok(this.lists.has(key),'목록 없음 '+key)
       return {...q,draws:this.lists.get(key)}
     })
+    for(const q of this.passes)if(q.target?.face!==undefined&&q.name==='probe'){
+      if(!this.faces.has(q.target.id))this.faces.set(q.target.id,new Set())
+      this.faces.get(q.target.id).add(q.target.face)
+    }
+    if(probes)for(const q of this.passes)if(q.name==='main'&&q.environment!==null)this.lit(q.environment)
     for(const q of this.passes)if(q.name==='main')for(const id of q.draws)this.check(id)
+  }
+  // 환경맵은 받은 자료만으로 만들 수 있어야 한다. 큐브 프로브는 여섯 면을 모두 그린 적이 있어야 한다.
+  lit(id){
+    const p=this.probe.get(id);assert.ok(p,'probe '+id)
+    if(p.kind==='equirect')assert.ok(this.image.has(p.image),'probe image')
+    if(p.kind==='cube')assert.equal(this.faces.get(p.target)?.size,6,'그리지 않은 프로브 '+id)
+    if(p.kind==='blend'){this.lit(p.base);this.lit(p.station)}
   }
   // 그리는 데 필요한 레코드가 모두 있어야 한다.
   check(id){
@@ -79,7 +91,7 @@ const arrays=(a,b,where)=>{
   for(const k in a)arrays(a[k],b[k],where+'.'+k)
 }
 function compare(mirror,full,label){
-  const fresh=new Mirror();fresh.apply(full)
+  const fresh=new Mirror();fresh.apply(full,false)
   const main=m=>m.passes.find(p=>p.name==='main')
   const name=m=>id=>{const d=m.draw.get(id);return d.object+'/'+d.material+'/'+d.range}
   assert.deepEqual(main(mirror).draws.map(name(mirror)),main(fresh).draws.map(name(fresh)),label+' 그릴 목록')
@@ -129,6 +141,11 @@ for(const trip of trips)test(trip.route+' '+trip.station,async()=>{
     sizes.push(p.bytes);mirror.apply(p)
     if(i%40===0||i===81||i===121||i===161||i===201)compare(mirror,parse(box.evaluate('host.snapshot()')),trip.route+' '+i)
   }
+  // 처음부터 다시 받아도 같은 화면이어야 하고, 그 뒤의 변경분이 이어져야 한다.
+  const again=new Mirror(),full=parse(box.evaluate('host.resync()'))
+  assert.ok(full.full);again.apply(full)
+  for(let i=0;i<20;i++)again.apply(parse(box.evaluate('host.sim.position+=9;host.frame(0)')))
+  compare(again,parse(box.evaluate('host.snapshot()')),trip.route+' 다시 받기')
   sizes.sort((a,b)=>a-b)
   console.log(trip.route,'묶음 KB 중앙',Math.round(sizes[120]/1e3),'p95',Math.round(sizes[228]/1e3),'최대',Math.round(sizes.at(-1)/1e3))
   assert.deepEqual([...box.evaluate('host.errors')],[])
