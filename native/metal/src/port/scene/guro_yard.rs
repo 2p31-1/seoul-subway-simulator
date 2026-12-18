@@ -1,1 +1,410 @@
-//! src/scene/guro-yard.ts (not ported yet)
+//! src/scene/guro-yard.ts
+use crate::course::Course;
+use crate::js;
+use crate::scene::ballast::{ballast, track_bed};
+use crate::scene::catenary::{aerial, support, supports};
+use crate::scene::geometry::{Batch, Sweep, P, P3};
+use crate::seoul::track_spacing::spacing;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+// Looking south from Sindorim. Guro platforms 1–9, followed by the two
+// long-distance roads. The Gwangmyeong shuttle marker is 63 m farther south.
+pub const GURO_OFFSETS: [f64; 11] = [15.2, 11., 0.3, -4.1, -15.3, -19.6, -30.3, -34.1, -45.7, -50.4, -55.2];
+pub fn guro_player(c: &Course) -> f64 {
+    let up = c.dir < 0.;
+    if &*c.line.code == "K1G" {
+        return if up { 4. } else { 8. };
+    }
+    let road = c.track.han.as_ref().map(|h| &*h.road);
+    if road == Some("main") {
+        return if up { 9. } else { 10. };
+    }
+    if road == Some("express") {
+        return if up { 5. } else { 7. };
+    }
+    if &*c.line.code == "K1" {
+        if up {
+            1.
+        } else {
+            3.
+        }
+    } else {
+        if up {
+            0.
+        } else {
+            2.
+        }
+    }
+}
+
+struct Origin(Option<f64>);
+pub fn guro_station(c: &Course) -> Option<f64> {
+    if !matches!(&*c.line.code, "K1" | "K1S" | "K1D" | "K1G") {
+        return None;
+    }
+    let origin = c.memo.get(|| {
+        let st = c.stations.iter().find(|s| &*s.stop.code == "141");
+        Origin(st.map(|st| st.d - if &*c.line.code == "K1G" { 63. * c.dir } else { 0. }))
+    });
+    origin.0
+}
+
+// Envelope of the running routes projected onto Guro's station axes.
+// The offline yard tiles also contain these tracks, offset vertically
+// from the game profile. Keep their generic rails and poles off the fan.
+const FOOTPRINT: [[f64; 3]; 15] = [
+    [-1671., -477., -449.],
+    [-1494., -408., -379.],
+    [-1278., -332., -292.],
+    [-1213., -309., -266.],
+    [-997., -229., -187.],
+    [-864., -185., -149.],
+    [-785., -166., -134.],
+    [-638., -137., -111.],
+    [-491., -109., -82.],
+    [-412., -94., -66.],
+    [-276., -68., -30.],
+    [-199., -57., -8.],
+    [-120., -54., 9.],
+    [-50., -54., 15.],
+    [145., -55., 16.],
+];
+pub fn guro_mapped_yard(c: &Course, x: f64, z: f64) -> bool {
+    let t = -0.663 * (x + 8460.7) + 0.748 * (z - 6938.5);
+    if t < FOOTPRINT[0][0] || t > 145. || guro_station(c).is_none() {
+        return false;
+    }
+    let q = -0.748 * (x + 8460.7) - 0.663 * (z - 6938.5);
+    let mut i = 1.;
+    while t > FOOTPRINT[i as usize][0] {
+        i += 1.;
+    }
+    let a = FOOTPRINT[(i - 1.) as usize];
+    let b = FOOTPRINT[i as usize];
+    let f = (t - a[0]) / (b[0] - a[0]);
+    q >= a[1] + f * (b[1] - a[1]) - 8. && q <= a[2] + f * (b[2] - a[2]) + 8.
+}
+
+// Cross-SECTIONS normal to the Gyeongin down road. OSM 335346392,
+// 772081513, 773670501, 772081517 and 772081521 at Sindorim, 634612733–6,
+// 625354986, 1175012745, 773670502 and 634602538 on the Guro approach.
+// Columns are running road 1 through 9 and up/down through roads. Coincident
+// entries are one physical road. Hold the platform centres parallel through
+// both stations. The north edge tapers into the simulator's two-track scene.
+type Row = [f64; 11];
+static STATION: LazyLock<Row> = LazyLock::new(|| GURO_OFFSETS.map(|q| q - GURO_OFFSETS[3]));
+static SECTIONS: LazyLock<Vec<[f64; 12]>> = LazyLock::new(|| {
+    let mut last = [-105.; 12];
+    last[1..].copy_from_slice(&*STATION);
+    vec![
+        [-1480., 7.3, 7.3, 0., 0., -4.7, -4.7, -4.7, -11.8, -11.8, -16., -20.2],
+        [-1350., 11.7, 11.7, 0., 0., -4.3, -4.3, -4.3, -15.3, -15.3, -19.1, -22.9],
+        [-1250., 14., 14., 0., 0., -4.1, -4.1, -4.1, -18.1, -18.1, -21.9, -25.7],
+        [-870., 14., 14., 0., 0., -4.1, -4.1, -4.1, -18.1, -18.1, -21.9, -25.7],
+        [-800., 8.8, 8.8, 0., 0., -4.9, -4.9, -4.9, -11.4, -11.4, -16.3, -20.8],
+        [-750., 7.9, 7.9, 0., 0., -4.8, -4.8, -4.8, -9.6, -9.6, -14.4, -19.3],
+        [-650., 5.1, 5.1, 0., 0., -5., -5., -5., -9.8, -9.8, -14.8, -19.8],
+        [-550., 5.5, 5.5, 0., 0., -5.8, -5.8, -5.8, -9.8, -9.8, -14.7, -19.6],
+        [-480., 5.9, 5.9, 0., 0., -5.2, -5.2, -5.2, -9.8, -9.8, -14.7, -19.6],
+        [-400., 7.9, 7.9, 0., 0., -7.2, -7.2, -7.2, -11.3, -11.3, -15.7, -19.9],
+        [-374., 8.2, 8.2, 0., 0., -7.7, -7.7, -7.7, -12.6, -12.6, -17.3, -21.3],
+        [-350., 8.5, 8.5, 0., 0., -8.2, -8.2, -9.8, -14.2, -14.2, -18.9, -22.6],
+        [-327., 8.7, 8.7, 0., 0., -8.1, -8.1, -10.7, -15.6, -15.6, -20.4, -24.],
+        [-300., 9., 9., 0., 0., -6.7, -8., -11.6, -17.2, -17.2, -22.1, -25.7],
+        [-274., 9.2, 9.2, 0., 0., -6.2, -8.6, -12.7, -18.4, -18.4, -24., -27.6],
+        [-250., 10.2, 9.3, 1.3, 0., -5.7, -9.3, -13.6, -19.5, -19.5, -26.1, -29.7],
+        [-200., 12.5, 9.1, 3.4, 0., -6.3, -10.3, -16.2, -21.3, -26.1, -32.2, -36.],
+        [-150., 16.2, 12.2, 4.3, 0., -8., -12.2, -19.9, -24., -34., -39.1, -43.8],
+        last,
+    ]
+});
+const NORTH: f64 = -1740.;
+// Divergence chainage, straight road, diverging road. The compact point
+// machines and check rails are schematic, not a signalling survey.
+const POINTS: [[f64; 3]; 5] = [[-374., 4., 6.], [-327., 4., 5.], [-274., 1., 0.], [-274., 3., 2.], [-250., 7., 8.]];
+pub fn guro_limits(c: &Course) -> Vec<f64> {
+    let Some(centre) = guro_station(c) else { return vec![] };
+    let mut toes: js::Set<js::Num> = js::Set::new();
+    for p in POINTS {
+        toes.add(js::Num(p[0]));
+    }
+    [NORTH, -1480.].into_iter().chain(toes.keys().map(|t| t.0)).chain([-105., 105., 145.]).map(|t| centre + t * c.dir).collect()
+}
+
+fn cross_section(c: &Course, d: f64, t: f64, player: f64) -> Row {
+    if t >= -105. {
+        return *STATION;
+    }
+    let first = SECTIONS[0];
+    if t < first[0] {
+        let ratio = js::max(0., (t - NORTH) / (first[0] - NORTH));
+        let pair = if player < 4. {
+            2.
+        } else {
+            if player < 9. {
+                7.
+            } else {
+                10.
+            }
+        };
+        let width = spacing(c, d);
+        return std::array::from_fn(|i| (if (i as f64) < pair { width } else { 0. }) * (1. - ratio) + first[i + 1] * ratio);
+    }
+    let mut j = 1.;
+    while j < SECTIONS.len() as f64 - 1. && t > SECTIONS[j as usize][0] {
+        j += 1.;
+    }
+    let a = SECTIONS[(j - 1.) as usize];
+    let b = SECTIONS[j as usize];
+    let f = (t - a[0]) / (b[0] - a[0]);
+    std::array::from_fn(|i| a[i + 1] + f * (b[i + 1] - a[i + 1]))
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct GuroLayout {
+    pub positions: [f64; 11],
+    pub player: f64,
+    pub t: f64,
+    pub gap: f64,
+}
+pub fn guro_layout(c: &Course, d: f64) -> Option<GuroLayout> {
+    let centre = guro_station(c)?;
+    let t = (d - centre) * c.dir;
+    if t < NORTH - 0.0001 || t > 145.0001 {
+        return None;
+    }
+    let player = guro_player(c);
+    let raw = cross_section(c, d, t, player);
+    let positions = raw.map(|x| if x == raw[player as usize] { 0. } else { (x - raw[player as usize]) * c.dir });
+    let mate = [2., 3., 0., 1., 8., 7., 7., 5., 4., 10., 9.][player as usize];
+    Some(GuroLayout { positions, player, t, gap: positions[mate as usize] })
+}
+
+fn fittings(b: &Batch, a: f64, z: f64, origin: f64, roads: &dyn Fn(f64) -> Row) {
+    let dir = b.course.dir;
+    let at = |t: f64| origin + t * dir;
+    let first = js::min(a * dir, z * dir) - origin * dir;
+    let last = js::max(a * dir, z * dir) - origin * dir;
+    if first > -175. || last < -374. {
+        return;
+    }
+    for [toe, main, branch] in POINTS {
+        if first > toe + 60. || last < toe {
+            continue;
+        }
+        let s = js::sign(main - branch) * dir;
+        let d = at(toe + 3.);
+        if a <= d && d < z {
+            let x = roads(d)[main as usize];
+            let q = x - 1.57 * s;
+            b.box_("base", d, q, -0.114, 0.57, 0.255, 1.05, 0x393e3c);
+            b.box_("steel", d, q, 0.036, 0.61, 0.055, 1.09, 0x8d938f);
+            for side in [-1., 1.] {
+                b.box_("steel", d + side * 0.23, x - 0.51 * s, -0.119, 2.01, 0.054, 0.07, 0x4d5150);
+            }
+        }
+        // Check rails flank the crossing where the two inner rails intersect.
+        let mut k = 1.;
+        let spread = |r: [f64; 12]| js::abs(r[(main + 1.) as usize] - r[(branch + 1.) as usize]);
+        while k < SECTIONS.len() as f64 - 1. && spread(SECTIONS[k as usize]) < 1.502 {
+            k += 1.;
+        }
+        let p = SECTIONS[(k - 1.) as usize];
+        let q = SECTIONS[k as usize];
+        let centre = at(p[0] + (q[0] - p[0]) * (1.502 - spread(p)) / (spread(q) - spread(p)));
+        let start = js::max(a, centre - 2.46);
+        let end = js::min(z, centre + 2.46);
+        if start >= end {
+            continue;
+        }
+        for i in [main, branch] {
+            let side = if i == main { -s } else { s };
+            let axis = |j: f64| roads(j)[i as usize] + side * (0.632 - 0.1 * js::max(0., js::abs(j - centre) - 1.62));
+            b.sweep_with(
+                "rail-web",
+                start,
+                end,
+                &[P(-0.04, -0.14), P(-0.032, -0.023), P(0.032, -0.023), P(0.04, -0.14)],
+                0x704733,
+                1.,
+                0.4,
+                Sweep { shift: Some(&axis), ..Default::default() },
+            );
+        }
+    }
+}
+
+// Schematic yard office overlooking the first turnout. Keep the projecting
+// eaves behind the outer portal legs on the road 1 side in both directions.
+fn yard_office(b: &Batch, d: f64, outer: f64) {
+    let s = b.course.dir;
+    let x = outer + s * 6.3;
+    b.box_("cement", d, x, -1.9, 4.8, 4.4, 8.6, 0x97968d);
+    b.box_("base", d, x, 1.92, 4.5, 3.24, 8.2, 0xd8d3bf);
+    b.box_("steel", d - 2.8 * s, x - s * 2.25, 1.4, 0.1, 2.2, 1.1, 0x526c73);
+    for off in [-0.8, 1., 2.8] {
+        b.box_("base", d + off * s, x - s * 2.25, 2.12, 0.1, 1.06, 1.36, 0x415964);
+    }
+    b.box_("steel", d, x, 3.61, 4.9, 0.14, 8.6, 0x455c64);
+    b.box_("base", d, x, 4.39, 4.5, 1.42, 8.2, 0x334e59);
+    for end in [-1., 1.] {
+        for off in [-1.32, 0., 1.32] {
+            b.box_("base", d + end * 4.1, x + off, 4.39, 0.1, 1.42, 0.14, 0xcbd0c7);
+        }
+    }
+    for i in (-3..=3).map(f64::from) {
+        b.box_("base", d + i * 1.34, x - s * 2.25, 4.39, 0.14, 1.42, 0.1, 0xcbd0c7);
+    }
+    b.box_("steel", d, x, 5.22, 5.5, 0.24, 9.2, 0x336581);
+    b.box_("base", d, x, 5.39, 5.56, 0.1, 9.26, 0xcbd0c7);
+}
+
+pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
+    let c = &b.course;
+    let mid = (a + z) * 0.5;
+    let Some(layout) = guro_layout(c, mid) else { return false };
+    let origin = guro_station(c).unwrap();
+    let memo = RefCell::new(HashMap::new());
+    let roads = |d: f64| {
+        *memo.borrow_mut().entry(js::Num(d)).or_insert_with(|| guro_layout(c, d).map_or(layout.positions, |l| l.positions))
+    };
+    let lo = |d: f64| js::min_of(roads(d));
+    let hi = |d: f64| js::max_of(roads(d));
+    let stone = ballast(&b.kit);
+    for s in [-1., 1.] {
+        let edge = |d: f64| if s < 0. { lo(d) } else { hi(d) };
+        b.sweep_with(
+            stone,
+            a,
+            z,
+            &[P(0., -0.42), P(s * 2.35, -0.46), P3(s * 3.6, -0.75, 0.74), P3(s * 8., -11., 0.4)],
+            0x989083,
+            2.,
+            2.,
+            Sweep { shift: Some(&edge), ..Default::default() },
+        );
+        b.sweep_with(
+            "cement",
+            a,
+            z,
+            &[P(-0.24, -0.51), P(-0.24, -0.22), P(0.24, -0.22), P(0.24, -0.51)],
+            0x97948a,
+            1.,
+            2.,
+            Sweep { shift: Some(&|d| edge(d) + s * 2.14), ..Default::default() },
+        );
+    }
+    // Shared ballast apron: use short constant-width strips to avoid stretching
+    // the stone grain as the fan expands from 25 to 70 metres.
+    let parts = js::ceil((z - a) / 4.);
+    for k in js::range(0., parts) {
+        let mut p = a + (z - a) * k / parts;
+        let q = a + (z - a) * (k + 1.) / parts;
+        let left = js::min(lo(p), lo(q)) - 0.35;
+        let right = js::max(hi(p), hi(q)) + 0.35;
+        b.sweep(stone, p, q, &[P(left, -0.47), P(right, -0.47)], 0xaba296, 1.54, 4.);
+    }
+    // way.ts already built the player's road. Even when it shares a parent
+    // track with another service, only one set of sleepers and wires is needed.
+    let mut drawn = vec![layout.player];
+    for i in js::range(0., layout.positions.len() as f64) {
+        if drawn.iter().any(|j| layout.positions[i as usize] == layout.positions[*j as usize]) {
+            continue;
+        }
+        let axis = |d: f64| roads(d)[i as usize];
+        // Only the immediate neighbours need the stone fragment layer.
+        if js::abs(axis(mid)) < 6.5 {
+            track_bed(b, a, z, &axis, false, 0.95);
+        } else {
+            b.sweep_with(
+                stone,
+                a,
+                z,
+                &[
+                    P3(-1.87, -0.45, 0.6),
+                    P(-1.3, -0.23),
+                    P3(-0.73, -0.254, 0.76),
+                    P(0., -0.235),
+                    P3(0.73, -0.254, 0.76),
+                    P(1.3, -0.23),
+                    P3(1.87, -0.45, 0.6),
+                ],
+                0xc5bbae,
+                1.47,
+                2.,
+                Sweep { shift: Some(&axis), ..Default::default() },
+            );
+        }
+        for sign in [-1., 1.] {
+            let x = sign * 0.751;
+            b.sweep_with(
+                "rail-web",
+                a,
+                z,
+                &[
+                    P(x - 0.069, -0.152),
+                    P(x - 0.015, -0.108),
+                    P(x - 0.032, -0.019),
+                    P(x + 0.032, -0.019),
+                    P(x + 0.015, -0.108),
+                    P(x + 0.069, -0.152),
+                ],
+                0x724e3d,
+                0.91,
+                2.,
+                Sweep { shift: Some(&axis), ..Default::default() },
+            );
+            b.sweep_with(
+                "chrome",
+                a,
+                z,
+                &[P(x - 0.0335, -0.023), P(x - 0.031, 0.), P(x + 0.031, 0.), P(x + 0.0335, -0.023)],
+                0xd2c8bb,
+                1.,
+                2.,
+                Sweep { shift: Some(&axis), ..Default::default() },
+            );
+        }
+        {
+            let mut k = js::ceil(a / 0.625);
+            while k * 0.625 < z {
+                let k = std::mem::replace(&mut k, k + 1.);
+                let d = k * 0.625;
+                let x = axis(d);
+                let mut nearest = f64::INFINITY;
+                for j in drawn.iter() {
+                    let delta = roads(d)[*j as usize] - x;
+                    if js::abs(nearest) > js::abs(delta) {
+                        nearest = delta;
+                    }
+                }
+                // Extend ties only on the exposed side of a diverging road.
+                let overlap = js::max(0., 2.45 - js::abs(nearest));
+                if overlap > 2.41 {
+                    continue;
+                }
+                b.box_("sleeper", d, x - js::sign(nearest) * overlap * 0.5, -0.213, 2.45 - overlap, 0.122, 0.238, 0x93887c);
+            }
+        }
+        aerial(b, a, z, &axis);
+        drawn.push(i);
+    }
+    fittings(b, a, z, origin, &roads);
+    let office = origin - 425. * c.dir;
+    if a <= office && office < z {
+        yard_office(b, office, roads(office)[0]);
+    }
+    supports(a, z, |d, _| {
+        let p = roads(d);
+        support(b, d, &p, js::min_of(p) - 2.63, js::max_of(p) + 2.63);
+    });
+    for t in [-21.6, 135.] {
+        let d = origin + t * c.dir;
+        if a <= d && d < z {
+            support(b, d, &roads(d), 0., 0.);
+        }
+    }
+    true
+}
