@@ -5,7 +5,7 @@ use crate::lines::{Journey, Vehicle};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// Seconds since midnight of the service day. Zero arrival means a pass
 /// (except the first row). The optional fields record an inferred overtake.
@@ -47,10 +47,10 @@ pub struct Run {
     pub dir: f64,
     pub calls: Vec<Call>,
 }
-pub type Runs = Rc<Vec<Rc<Run>>>;
+pub type Runs = Arc<Vec<Arc<Run>>>;
 #[derive(Clone, Debug)]
 pub struct Booking {
-    pub run: Rc<Run>,
+    pub run: Arc<Run>,
     pub day: f64,
     pub at: usize,
     pub runs: Runs,
@@ -91,10 +91,10 @@ pub fn available(key: &str) -> bool {
 /// Keep the other branch visible on the shared trunk, but never offer a
 /// truncated run for boarding or interpolate it onto the wrong platform.
 pub fn corridor_runs(data: Vec<Run>, key: &str) -> Runs {
-    let data: Vec<Rc<Run>> = data.into_iter().map(Rc::new).collect();
-    let mut base: Vec<Rc<Run>> = data.iter().filter(|r| r.key == corridor(key)).cloned().collect();
+    let data: Vec<Arc<Run>> = data.into_iter().map(Arc::new).collect();
+    let mut base: Vec<Arc<Run>> = data.iter().filter(|r| r.key == corridor(key)).cloned().collect();
     if key != "K5" && key != "K5M" {
-        return Rc::new(base);
+        return Arc::new(base);
     }
     let numbers: HashSet<String> = base.iter().map(|r| r.number.clone()).collect();
     for r in &data {
@@ -103,10 +103,10 @@ pub fn corridor_runs(data: Vec<Run>, key: &str) -> Runs {
         }
         let shared: Vec<Call> = r.calls.iter().filter(|c| c.station <= 38.).cloned().collect();
         if shared.len() > 1 {
-            base.push(Rc::new(Run { calls: shared, ..(**r).clone() }));
+            base.push(Arc::new(Run { calls: shared, ..(**r).clone() }));
         }
     }
-    Rc::new(base)
+    Arc::new(base)
 }
 /// The file `readRuns` fetches, below the data folder.
 pub fn runs_file(key: &str, day: f64) -> String {
@@ -208,7 +208,7 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
         }
     }
     let keep = key.strip_prefix('K').and_then(|k| k.bytes().next()).is_some_and(|b| matches!(b, b'2'..=b'8'));
-    let service = Rc::new(Service {
+    let service = Arc::new(Service {
         times,
         pass_times: Some(pass_times),
         start: t,
