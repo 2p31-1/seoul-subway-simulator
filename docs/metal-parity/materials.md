@@ -1,0 +1,36 @@
+# 재질 대조 시험
+
+웹 재질로 만든 작은 장면을 WebGL과 Metal에서 같은 입력으로 그려 화소를 비교한다. 전체 화면 비교(`run.mjs`)에서는 형상, 조명, 후처리의 차이가 섞이므로, 재질 셰이더와 텍스처가 맞는지는 여기서 먼저 확인한다.
+
+## 흐름
+
+1. `scripts/parity/materials/<분야>.ts`의 사례가 실제 `Surfaces` 재질로 물체를 만든다. 선로 사례는 실제 노선의 `trackSection`을 원점으로 옮겨 쓴다.
+2. `materials/page.ts`가 `world.ts`의 값에 맞춘 조명, 그림자, 안개, 환경맵을 넣는다. 조건은 `day`, `tunnel`, `night`이다.
+3. 헤드리스 Chrome의 `WebGLRenderer`가 선형 half-float 타깃에 그린다. 톤 매핑, MSAA, 후처리는 없다.
+4. 같은 장면을 장면 호스트의 `Packer`로 [.scn](scn-format.md)에 담는다. 화면마다 렌더 타깃 패스가 하나씩 들어간다.
+5. Metal 렌더러가 `.scn`의 타깃을 그려 half-float로 저장하고, 두 결과를 비교한다.
+
+## 실행
+
+```sh
+(cd native/metal && cargo build --release --locked --target-dir target)
+node scripts/parity/materials.mjs /tmp/mat rail              # 분야 전체
+node scripts/parity/materials.mjs /tmp/mat rail/pier         # 사례 하나
+node scripts/parity/materials.mjs /tmp/mat 'rail/cast*' --metal-only   # 저장해 둔 웹 결과와 다시 비교
+```
+
+`<장면>.<화면>.jpg`는 왼쪽부터 웹, Metal, 차이다. `summary.txt`의 값은 밝기의 제곱근에서 잰다. 어두운 터널의 오차도 밝은 곳과 비슷하게 잡기 위해서다. `>0.02`는 눈에 띄기 시작하는 차이의 화소 비율이고, `편향`은 RGB별 평균 차이(Metal − 웹)다.
+
+## 사례 추가
+
+```ts
+export const cases:Case[]=[{
+  id:'pier',
+  light:['day','night'],
+  shots:[{id:'near',eye:[4,2,5],at:[0,2,0],fov:45}],
+  build:kit=>new T.Mesh(new T.BoxGeometry(2,6,2),kit.material('base')),
+  prepare({light,root,scene,kit}){ /* 유니폼, 안개, 조명을 바꿀 때 */ }
+}]
+```
+
+새 파일은 자동으로 목록에 들어간다. `kit`은 모든 사례가 함께 쓰므로 재질을 바꾸는 사례(젖음, 적설)는 맨 뒤에 둔다.
