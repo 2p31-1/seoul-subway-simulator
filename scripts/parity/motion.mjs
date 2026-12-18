@@ -49,7 +49,12 @@ await new Promise(done=>server.listen(Number(o.port),'127.0.0.1',done))
 
 /** Runs in the page. Returns the names of the packets and the marks. */
 async function record({pose,act,seconds,marks,fps}){
-  const save=async(name,data)=>{const r=await fetch('/put?'+name,{method:'POST',body:new Blob([data])});if(!r.ok)throw Error('저장 실패 '+name)}
+  // A reused connection can close just as the next packet is sent. Try again.
+  const save=async(name,data,left=3)=>{
+    const r=await fetch('/put?'+name,{method:'POST',body:new Blob([data])}).catch(e=>{if(!left)throw e})
+    if(!r)return save(name,data,left-1)
+    if(!r.ok)throw Error('저장 실패 '+name)
+  }
   await host.open(pose)
   if(host.error)throw Error(host.error)
   let now=1000,quiet=0
