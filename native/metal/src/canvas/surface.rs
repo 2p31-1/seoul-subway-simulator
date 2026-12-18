@@ -42,6 +42,55 @@ impl Path {
         let p = unsafe { CGPathGetCurrentPoint(self.0.0) };
         (p.x, p.y)
     }
+    /// Length of all segments, curves within about a thousandth.
+    pub fn length(&self) -> f64 {
+        struct Walk {
+            total: f64,
+            at: Point,
+            start: Point,
+        }
+        unsafe extern "C" fn step(walk: *mut std::ffi::c_void, e: *const Element) {
+            let (walk, e) = unsafe { (&mut *walk.cast::<Walk>(), &*e) };
+            let p = |i: usize| unsafe { *e.points.add(i) };
+            let from = walk.at;
+            let mut go = |to: Point| {
+                walk.total += (to.x - walk.at.x).hypot(to.y - walk.at.y);
+                walk.at = to;
+            };
+            match e.kind {
+                0 => {
+                    walk.at = p(0);
+                    walk.start = p(0);
+                }
+                1 => go(p(0)),
+                2 | 3 => {
+                    let n = if e.kind == 2 { 2 } else { 3 };
+                    for i in 1..=32 {
+                        let t = f64::from(i) / 32.;
+                        let mut c = [from, p(0), p(1), if n == 3 { p(2) } else { p(1) }];
+                        for k in (1..=n).rev() {
+                            for j in 0..k {
+                                c[j].x += (c[j + 1].x - c[j].x) * t;
+                                c[j].y += (c[j + 1].y - c[j].y) * t;
+                            }
+                        }
+                        go(c[0]);
+                    }
+                }
+                _ => {
+                    let start = walk.start;
+                    go(start);
+                }
+            }
+        }
+        let mut walk = Walk {
+            total: 0.,
+            at: Point::default(),
+            start: Point::default(),
+        };
+        unsafe { CGPathApply(self.0.0, (&raw mut walk).cast(), step) };
+        walk.total
+    }
     pub fn transformed(&self, m: Matrix) -> Self {
         Self(Cf::own(unsafe { CGPathCreateMutableCopyByTransformingPath(self.0.0, &m) }).unwrap())
     }
