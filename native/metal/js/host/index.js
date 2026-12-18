@@ -34,6 +34,9 @@ host.open=async pose=>{
     attach(world)
     await world.open(m=>{host.message=m})
     arrange(p)
+    // 열차를 옮긴 뒤에는 CCTV 네 칸을 한꺼번에 다시 그린다. 한 칸씩 갱신하면 묶음에
+    // 옛 위치의 카메라가 남아 차 밖이 찍힌다.
+    if(world.saloonMonitor)Object.assign(world.saloonMonitor,{tile:0,last:-Infinity})
     host.pose=p;host.ready=true
   }catch(e){host.error=e?.stack?String(e)+'\n'+e.stack:String(e);report(e)}
   host.busy=false

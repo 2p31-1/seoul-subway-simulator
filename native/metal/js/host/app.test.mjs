@@ -11,7 +11,7 @@ test('운행과 장면이 한 문맥에서 돈다',async()=>{
   const file=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'scene-app-')),'app.js')
   await bundle(file,{app:true})
   const stored=JSON.stringify({'ts:prefs:v1':JSON.stringify({quality:'high',time:'12:00'})})
-  const box=load(`native.load=()=>${JSON.stringify(stored)};native.save=()=>{};native.query=''\n`+fs.readFileSync(file,'utf8'))
+  const box=load(`native.load=()=>${JSON.stringify(stored)};native.save=()=>{};native.query='';\n`+fs.readFileSync(file,'utf8'))
   const wall=Date.parse('2026-03-20T12:00:00+09:00');let now=0
   const step=async n=>{for(let i=0;i<n;i++){box.evaluate(`game.tick(${now+=16},${wall+now})`);await new Promise(r=>setTimeout(r))}}
   await step(20)
