@@ -414,7 +414,7 @@ pub(crate) mod fixture {
     use crate::oracle::{model, Value};
     use crate::scene::geometry::Batch;
     use crate::scene::open_station::Apron;
-    use crate::scene::signs::{IslandSigns, Signs};
+    use crate::scene::signs::Signs;
     use crate::seoul::service::Service;
     use crate::seoul::track_spacing::RunningSection;
     use crate::train::fleet::TrainSpec;
@@ -423,74 +423,12 @@ pub(crate) mod fixture {
 
     pub static KIT: LazyLock<Arc<Surfaces>> = LazyLock::new(|| {
         let kit = Surfaces::open();
-        for name in SIGNS {
-            kit.set(name, Material::basic());
-        }
+        labels(&kit, true);
         kit
     });
-    /// Stand-ins for the signs: only their names matter.
-    const SIGNS: [&str; 28] = [
-        "sign-name",
-        "sign-opposite",
-        "sign-pole",
-        "sign-led",
-        "sign-platform",
-        "sign-exit",
-        "sign-exterior",
-        "sign-map",
-        "sign-header",
-        "sign-farHeader",
-        "sign-ad0",
-        "sign-ad1",
-        "sign-ad2",
-        "sign-ad3",
-        "sign-nineLocalName",
-        "sign-nineExpressName",
-        "sign-nineFarLocalName",
-        "sign-nineFarExpressName",
-        "sign-nineLocalHeader",
-        "sign-nineExpressHeader",
-        "sign-nineFarLocalHeader",
-        "sign-nineFarExpressHeader",
-        "sign-nineLocalPlatform",
-        "sign-nineExpressPlatform",
-        "sign-nineFarLocalPlatform",
-        "sign-nineFarExpressPlatform",
-        "sign-nineLocalBand",
-        "sign-nineExpressBand",
-    ];
-    pub fn labels(nine: bool) -> Signs {
-        let k = SIGNS.map(mat);
-        let islands = nine.then(|| IslandSigns {
-            local_name: k[14],
-            express_name: k[15],
-            far_local_name: k[16],
-            far_express_name: k[17],
-            local_header: k[18],
-            express_header: k[19],
-            far_local_header: k[20],
-            far_express_header: k[21],
-            local_platform: k[22],
-            express_platform: k[23],
-            far_local_platform: k[24],
-            far_express_platform: k[25],
-            local_band: k[26],
-            express_band: k[27],
-        });
-        Signs {
-            name: k[0],
-            opposite: k[1],
-            pole: k[2],
-            led: k[3],
-            platform: k[4],
-            exit: k[5],
-            exterior: k[6],
-            map: k[7],
-            header: k[8],
-            far_header: k[9],
-            ads: [k[10], k[11], k[12], k[13]],
-            islands,
-        }
+    /// Signs whose pictures are left out: only their names matter here.
+    pub fn labels(kit: &Arc<Surfaces>, nine: bool) -> Signs {
+        Signs::stand_in(kit, nine)
     }
     /// Marks the place of a bench with a box.
     pub fn bench(b: &Batch) -> impl Fn(f64, f64, f64) {

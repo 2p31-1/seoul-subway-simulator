@@ -344,7 +344,7 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::guro_yard::fixture::{bench, course, drawn, labels, platforms, station};
+    use crate::scene::guro_yard::fixture::{KIT, bench, course, drawn, labels, platforms, station};
 
     #[test]
     fn same_as_web() {
@@ -352,7 +352,7 @@ mod tests {
             let (c, f) = (course(input), input["f"].num());
             let st = station(&c, "141");
             let aprons = guro_aprons(&c, st);
-            let model = drawn(&c, |b| build_guro(b, st, &aprons, &labels(true), f, &bench(b)));
+            let model = drawn(&c, |b| build_guro(b, st, &aprons, &labels(&KIT, true), f, &bench(b)));
             vec![platforms(&aprons), model].into()
         });
     }
