@@ -129,6 +129,9 @@ pub struct Image {
     pub ops: Vec<Value>,
     #[serde(default)]
     pub reset: bool,
+    /// `alpha: false` 캔버스. 빈 곳이 투명하지 않고 검다.
+    #[serde(default)]
+    pub opaque: bool,
     pub format: Option<String>,
     #[serde(rename = "type")]
     pub scalar: Option<String>,
