@@ -44,3 +44,21 @@ pub fn yongsan_profile(profile: &mut Vec<[f64; 3]>, labels: &[&str], distances: 
         align_ramp(x, z);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+
+    #[test]
+    fn same_as_web() {
+        check("seoul/yongsan-profile", |_, input| {
+            let triples = |v: &Value| v.list().iter().map(|p| [p[0].num(), p[1].num(), p[2].num()]).collect::<Vec<_>>();
+            let labels: Vec<_> = input["labels"].list().iter().map(Value::text).collect();
+            let mut profile = triples(&input["profile"]);
+            let mut path = input["path"].some().map(triples);
+            yongsan_profile(&mut profile, &labels, &input["distances"].nums(), path.as_deref_mut());
+            Value::object([("profile", profile.into()), ("path", path.into())])
+        });
+    }
+}

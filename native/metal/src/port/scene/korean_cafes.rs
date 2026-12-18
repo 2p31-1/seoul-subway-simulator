@@ -11,7 +11,6 @@ use crate::scene::seoul_landmarks::pavement;
 use crate::scene::shop_map::ShopKind;
 use crate::scene::shopfronts::own_material;
 use crate::scene::storefronts::glow;
-use crate::scene::street_finish::on_street;
 use std::sync::{Arc, LazyLock};
 
 const WHITE: u32 = 0xfdfbf6;
@@ -299,7 +298,7 @@ impl CafeFronts {
         let az = |u: f64, v: f64| z + dz * u + dx * v;
         let mut grades = vec![];
         for u in [-w * 0.5, 0., w * 0.5] {
-            if on_street(&b.kit, ax(u, 1.86), az(u, 1.86), 0.12) {
+            if b.on_street(ax(u, 1.86), az(u, 1.86), 0.12) {
                 return false;
             }
             for v in [0., 1.86] {

@@ -272,3 +272,22 @@ pier(ISLAND + i * 60., true);
 }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::scene::gyeongwon_yard::fixture::{chunks, course};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/yeongjong", |_, input| {
+let c = course(input);
+let s = yeongjong_span(&c).unwrap();
+Value::object([
+    ("span", vec![s.a, s.b, s.start].into()),
+    ("bridge", chunks(&c, s.a, s.b, 240., |b, a, z| yeongjong_bridge(b, a, js::min(z, s.b), &s))),
+])
+        });
+    }
+}

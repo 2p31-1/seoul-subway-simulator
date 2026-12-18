@@ -9,7 +9,7 @@ use crate::scene::catenary::{support, supports};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Bench, station_doors};
 use crate::scene::signs::Signs;
-use crate::scene::turnout::junction;
+use crate::scene::turnout::{Axis, junction};
 use crate::scene::way::rails;
 use crate::seoul::track_spacing::spacing;
 use std::sync::Arc;
@@ -79,7 +79,12 @@ fn layout(c: &Course, st: &Platform, gap: f64) -> Layout {
     g
 }
 
+/// `way::rails`, or a stand-in in comparisons.
+type Rails<'a> = &'a dyn Fn(&Batch, f64, f64, bool, u8, Option<Axis>);
 pub fn incheon_track(b: &Batch, a: f64, z: f64) {
+    lay_track(b, a, z, &rails);
+}
+fn lay_track(b: &Batch, a: f64, z: f64, rails: Rails) {
 let c = &b.course;
 let dir = c.dir;
 let st = end_station(c);
@@ -432,3 +437,43 @@ b.box_(Mat::LAMP, at(u), q - dir * 1.08, f + 4.61, 0.68, 0.12, 0.28, 0xffedcd);
 concourse(b, &g, f, labels);
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Model;
+    use crate::oracle::{Value, check, model};
+    use crate::scene::guro_yard::fixture::{KIT, bench, course, drawn, labels, station};
+    use crate::scene::gyeongwon_yard::fixture::{chunks, floor, sample};
+    use std::cell::RefCell;
+
+    #[test]
+    fn same_as_web() {
+        check("scene/incheon-terminal", |case, input| {
+            let c = course(input);
+            let start = incheon_start(&c);
+            if case == "other" {
+                return start.into();
+            }
+            let (st, at) = (station(&c, "161"), start.unwrap());
+            let gap = 2. * st.edge + st.width.unwrap();
+            let calls = RefCell::new(vec![]);
+            let rails: Rails = &|_, a, z, second, siding, axis| {
+                let x = axis.unwrap();
+                calls.borrow_mut().push(vec![a, z, f64::from(second), f64::from(siding), x(a), x((a + z) / 2.), x(z)]);
+            };
+            let track = chunks(&c, at - 60., at + c.dir * 420., 60., |b, a, z| lay_track(b, a, z, rails));
+            let parts: [Batch; 3] = std::array::from_fn(|_| Batch::new(&c, &KIT, ""));
+            let hall = drawn(&c, |b| incheon_terminal(b, st, &labels(false), floor(&c), gap, [&parts[0], &parts[1]], &bench(b), &parts[2]));
+            let part = |b: Batch| -> Value { let m: Model = b.finish(); model(&m, &KIT) };
+            Value::object([
+                ("start", at.into()),
+                ("gap", sample(st.d - 300., st.d + 300., 17., |d| incheon_gap(&c, st, d, 4.3).into())),
+                ("calls", calls.into_inner().into()),
+                ("track", track),
+                ("hall", hall),
+                ("parts", parts.into_iter().map(part).collect::<Vec<_>>().into()),
+            ])
+        });
+    }
+}

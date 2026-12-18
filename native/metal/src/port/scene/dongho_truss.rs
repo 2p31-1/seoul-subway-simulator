@@ -62,3 +62,21 @@ pub fn dongho_truss(beam: &mut Beam, coarse: bool) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::check;
+
+    #[test]
+    fn same_as_web() {
+        check("scene/dongho-truss", |case, input| {
+            if case == "piers" {
+                return DONGHO_PIERS.into();
+            }
+            let mut out = vec![];
+            dongho_truss(&mut |a, x, y, b, u, v, w, h, color| out.push([a, x, y, b, u, v, w, h, color as f64]), input.bool());
+            out.into()
+        });
+    }
+}
