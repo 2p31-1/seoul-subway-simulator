@@ -948,6 +948,10 @@ fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Bo
     }
     Prepared { stops: stops.clone(), forward, back }
 }
+fn css_text(color: crate::canvas::Ink) -> String {
+    let [r, g, b, _] = color.0.map(|v| (v * 255.).round() as u8);
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
 fn build_line(key: &str, route: &Prepared) -> Line {
     let label = seoul_label(key);
     let n = &key[..2];
@@ -977,7 +981,7 @@ fn build_line(key: &str, route: &Prepared) -> Line {
         name: label.name.into(),
         en: label.en.into(),
         operator: label.operator.into(),
-        color: stock(n).expect("no rolling stock").color.css().into(),
+        color: css_text(stock(n).expect("no rolling stock").color),
         ink: "#fff".into(),
         model: format!("{}{}", train.series, if n == "Kp" { "" } else { "호대" }),
         max: match key.as_bytes()[1] {
@@ -1083,4 +1087,93 @@ pub fn departure(
     }
     let tracks = HashMap::from([(key.to_string(), pair.map(Arc::new))]);
     (plan, tracks)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::seoul::service::{read_runs, runs_file};
+
+    fn text(v: Option<&str>) -> Value {
+        v.map_or(Value::Null, Value::from)
+    }
+    fn line(l: &Line) -> Value {
+        let names = [&l.code, &l.name, &l.en, &l.color, &l.ink, &l.operator, &l.model, &l.train.series, &l.train.number];
+        let stop = |s: &Stop| Value::List(vec![(&s.name).into(), (&s.en).into(), (&s.code).into(), s.transfers.clone().into()]);
+        Value::object([
+            ("names", Value::List(names.map(Value::from).to_vec())),
+            ("numbers", [l.max, l.accel, l.brake, l.home as f64, l.length, l.train.count, l.train.length].into()),
+            ("stops", Value::List(l.stops.iter().map(stop).collect())),
+            ("places", Value::F64(l.stops.iter().flat_map(|s| [s.d, s.x, s.y]).collect())),
+            ("path", Value::F64(l.path.concat())),
+        ])
+    }
+    fn track(t: &Track) -> Value {
+        let han = |h: &HanCrossing| {
+            Value::List(vec![h.north.into(), h.south.into(), h.yongsan.into(), h.noryangjin.into(), (&h.road).into()])
+        };
+        let stop = |s: &TrackStop| {
+            let length = s.platform_length.unwrap_or(-1.);
+            let levels = [s.ground.unwrap(), s.rail_z.unwrap_or(-1e9), s.platform_depth.unwrap()];
+            let parallel = if s.parallel { 1. } else { 0. };
+            [s.d, s.i as f64, s.side, s.src, length, s.width.unwrap(), levels[0], levels[1], levels[2], parallel]
+        };
+        let labels = |s: &TrackStop| {
+            let list = [&s.level, &s.layout, &s.platform, &s.siding, &s.elevation_source];
+            Value::List(list.map(|v| text(v.as_deref())).to_vec())
+        };
+        let sections = t.sections.as_ref().map(|list| {
+            let row = |s: &crate::seoul::track_spacing::RunningSection| {
+                let [a, b] = s.single.unwrap_or([-1., -1.]);
+                [s.metres, a, b]
+            };
+            Value::F64(list.iter().flat_map(row).collect())
+        });
+        Value::object([
+            ("path", Value::F64(t.path.concat())),
+            ("zones", Value::F64(t.zones.concat())),
+            ("profile", Value::F64(t.profile.concat())),
+            ("water", Value::F64(t.water.as_ref().unwrap().concat())),
+            ("opposite", t.opposite.into()),
+            ("changeAt", t.change_at.into()),
+            ("han", t.han.as_ref().map_or(Value::Null, han)),
+            ("sections", sections.unwrap_or(Value::Null)),
+            ("stops", Value::F64(t.stops.iter().flat_map(stop).collect())),
+            ("labels", Value::List(t.stops.iter().map(labels).collect())),
+        ])
+    }
+
+    #[test]
+    fn same_as_web() {
+        let file = |name: &str| std::fs::read(format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let db = Database::read(&file("seoul.json")).unwrap();
+        check("seoul/network", |case, input| {
+            if case == "lines" {
+                return Value::List(seoul_network(&db).iter().map(|l| line(l)).collect());
+            }
+            let mut timetable = None;
+            let make = |q: &Value| {
+                let (key, dir) = (q["key"].text(), q["dir"].num());
+                let booking = q["booking"].some().map(|b| {
+                    let day = b["day"].num();
+                    let runs = timetable.get_or_insert_with(|| read_runs(&file(&runs_file(key, day)), key).unwrap()).clone();
+                    let run = runs.iter().find(|r| r.number == b["number"].text()).unwrap().clone();
+                    Booking { run, day, at: b["at"].num() as usize, runs }
+                });
+                let vehicle = q["vehicle"].some().map(Value::text);
+                let (plan, tracks) = departure(&db, key, q["index"].num() as usize, dir, booking.as_ref(), vehicle);
+                let train = plan.train.as_ref().map(|t| Value::List(vec![(&t.number).into(), (&t.destination).into()]));
+                Value::object([
+                    ("line", line(&plan.line)),
+                    ("plan", [plan.start as f64, plan.dir].into()),
+                    ("stopIndices", plan.stop_indices.clone().into()),
+                    ("train", train.unwrap_or(Value::Null)),
+                    ("start", plan.service.as_ref().map(|s| s.start).into()),
+                    ("tracks", Value::List(tracks[key].iter().map(|t| track(t)).collect())),
+                ])
+            };
+            Value::List(input.list().iter().map(make).collect())
+        });
+    }
 }
