@@ -1,3 +1,5 @@
+use super::cab::lever_arm;
+use super::shell::sides;
 use super::*;
 
 // Trace a forward sightline through the finished coach, including trim that
