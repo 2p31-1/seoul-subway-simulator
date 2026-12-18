@@ -17,7 +17,6 @@ mod tests;
 pub mod trip;
 
 use crate::canvas::surface::Surface;
-pub use draw::Area;
 pub use frame::{Cue, Fly, Part, Press, Screen, Sheet, Spot};
 use frame::{Frame, Pose};
 use reading::Reading;
@@ -35,6 +34,7 @@ const SHEET_IDLE: f64 = 9000.;
 /// Movement which still counts as a tap.
 const SLACK: f32 = 8.;
 const KNOB_GLIDE: f64 = 90.;
+const PRESS: f64 = 160.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
@@ -130,6 +130,8 @@ pub struct TouchHud {
     glide: Option<(f64, f32)>,
     notch: f32,
     phase: Option<Phase>,
+    /// Start of a button's way down or up, and how deep it was then.
+    press: Option<(f64, f32, bool)>,
     /// Without animation, for people who asked the system for that.
     pub still: bool,
     /// Keep the labels: a screen reader is running.
@@ -154,6 +156,7 @@ impl TouchHud {
             glide: None,
             notch: 0.,
             phase: None,
+            press: None,
             still: false,
             steady: false,
             commands: Vec::new(),
@@ -178,12 +181,16 @@ impl TouchHud {
     pub fn spots(&self) -> &[Spot] {
         &self.frame.spots
     }
+    /// The topmost of them at a point.
+    pub fn at(&self, x: f32, y: f32) -> Option<&Spot> {
+        self.frame.at(x, y)
+    }
     pub fn sheet(&self) -> Option<Sheet> {
         self.pose.sheet
     }
     /// Next time at which `update` has work without any new input.
     pub fn due(&self, now: f64) -> Option<f64> {
-        let moving = !self.still && (self.arming.is_some() || self.glide.is_some());
+        let moving = !self.still && (self.arming.is_some() || self.glide.is_some() || self.press.is_some());
         let soon = moving.then_some(now);
         [self.timer.map(|t| t.0), self.idle, self.closing, soon].into_iter().flatten().reduce(f64::min)
     }
@@ -243,7 +250,9 @@ impl TouchHud {
             _ => (),
         }
         if enabled {
+            let deep = if self.pose.pressed == Some(part) { self.pose.sink } else { 0. };
             self.pose.pressed = Some(part);
+            self.press = Some((e.time, deep, true));
         }
         self.touches.push(finger);
         true
@@ -266,9 +275,9 @@ impl TouchHud {
             return false;
         }
         let in_sheet = self.pose.sheet.is_some() && inside.is_some_and(|a| a.contains(f.x, f.y));
-        if in_sheet && self.frame.overflow > 0. && (e.y - f.y).abs() >= SLACK {
+        if in_sheet && self.frame.overflow > 0. && !f.scrolls && (e.y - f.y).abs() >= SLACK {
             f.scrolls = true;
-            self.pose.pressed = None;
+            self.press = Some((e.time, self.pose.sink, false));
         }
         if f.scrolls {
             self.pose.scroll = (self.pose.scroll + f.last - e.y).clamp(0., self.frame.overflow);
@@ -282,8 +291,8 @@ impl TouchHud {
             return false;
         };
         let f = self.touches.remove(i);
-        if self.pose.pressed == f.part {
-            self.pose.pressed = None;
+        if self.pose.pressed == f.part && f.part.is_some() {
+            self.press = Some((e.time, self.pose.sink, false));
         }
         let Some(part) = f.part else {
             if e.kind == Kind::Up && (e.x - f.x).hypot(e.y - f.y) < 9. && e.time - f.time < 300. {
@@ -488,10 +497,23 @@ impl TouchHud {
                 self.glide = None;
             }
         }
+        if let Some((from, deep, down)) = self.press {
+            let p = if self.still { 1. } else { ((now - from) / PRESS).clamp(0., 1.) as f32 };
+            let to = if down { 1. } else { 0. };
+            self.pose.sink = deep + (to - deep) * ease(p);
+            if p >= 1. {
+                self.press = None;
+                self.pose.pressed = self.pose.pressed.filter(|_| down);
+            }
+        }
         let reading = reading::read(j, t, scene);
         self.frame = frame::build(&self.screen, j, t, scene, &reading, &self.pose);
         self.pose.scroll = self.pose.scroll.min(self.frame.overflow);
         self.reading = Some(reading);
+    }
+    /// Show nothing until the next update.
+    pub fn blank(&mut self) {
+        self.frame = Frame::default();
     }
     /// Draw what changed. Returns the parts in pixels: left, top, right,
     /// bottom.
@@ -500,16 +522,21 @@ impl TouchHud {
     }
 }
 
-/// cubic-bezier(0, 0, .58, 1)
-fn ease_out(x: f32) -> f32 {
+/// cubic-bezier(x1, y1, x2, y2) of CSS.
+fn bezier([x1, y1, x2, y2]: [f32; 4], x: f32) -> f32 {
+    let at = |a: f32, b: f32, u: f32| 3. * (1. - u) * (1. - u) * u * a + 3. * (1. - u) * u * u * b + u * u * u;
     let (mut lo, mut hi) = (0f32, 1f32);
     for _ in 0..16 {
         let u = (lo + hi) / 2.;
-        let at = 3. * (1. - u) * u * u * 0.58 + u * u * u;
-        if at < x { lo = u } else { hi = u }
+        if at(x1, x2, u) < x { lo = u } else { hi = u }
     }
-    let u = (lo + hi) / 2.;
-    3. * (1. - u) * u * u + u * u * u
+    at(y1, y2, (lo + hi) / 2.)
+}
+fn ease_out(x: f32) -> f32 {
+    bezier([0., 0., 0.58, 1.], x)
+}
+fn ease(x: f32) -> f32 {
+    bezier([0.25, 0.1, 0.25, 1.], x)
 }
 
 /// Share of the display in which the scene can be seen: the mean
