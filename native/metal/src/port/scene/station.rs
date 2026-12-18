@@ -1,6 +1,6 @@
 //! src/scene/station.ts
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
-use super::geometry::{random, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE};
+use super::geometry::{random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE};
 use super::gimpo_transfer::gimpo_transfer;
 use super::guro_station::guro_aprons;
 use super::guro_yard::guro_station;
@@ -12,7 +12,7 @@ use super::nine_station::nine_station;
 use super::open_station::{below_concourse, noryangjin_aprons, open_station, station_doors, Apron};
 use super::platform_access::register_exits;
 use super::platform_screens::single_board;
-use super::signs::{signs, Sheet, Signs};
+use super::signs::{signs, Signs};
 use super::sindorim::sindorim_aprons;
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
@@ -793,9 +793,9 @@ impl Core {
                     campaign.set((campaign.get() + 1.) % 4.);
                 }
             };
-            let mut index = 0.;
-            let mut d = st.d - js::floor((st.half - 3.) / 4.7) * 4.7;
-            while d < z - 2.06 {
+            let first = st.d - js::floor((st.half - 3.) / 4.7) * 4.7;
+            for (index, d) in js::upto(first, z - 2.06, 4.7).enumerate() {
+                let index = index as f64;
                 let is_label = js::abs(d - st.d) < 1. || index % 3. == 1.;
                 if ginza {
                     // A continuous charcoal wall, silver street scenes and discreet
@@ -896,16 +896,18 @@ impl Core {
                             WHITE,
                             0.,
                         );
-                    } else if open_bays += 1. % 3. == 0. {
-                        // Paired clip frames on the column, keeping views between bays.
-                        for dy in [-0.5, 0.5] {
-                            b.box_(Mat::STEEL, d, x + 0.231 * sign, 2.58 + dy, 0.062, 0.069, 3.22, 0x73797a);
+                    } else {
+                        let bay = open_bays;
+                        open_bays += 1.;
+                        if bay % 3. == 0. {
+                            // Paired clip frames on the column, keeping views between bays.
+                            for dy in [-0.5, 0.5] {
+                                b.box_(Mat::STEEL, d, x + 0.231 * sign, 2.58 + dy, 0.062, 0.069, 3.22, 0x73797a);
+                            }
+                            posters(d, 2.58, 0.317);
                         }
-                        posters(d, 2.58, 0.317);
                     }
                 }
-                d += 4.7;
-                index += 1.;
             }
         }
     }
@@ -1839,11 +1841,11 @@ impl Core {
             }
         }
         // Suspended station boards and real connection colours.
-        let mut j = 0.;
         // Signs and their paired indicators hang between the 6.2 m pillar
         // centres. A cumulative phase error previously intersected end pillars.
-        let mut bay = st.d + 1.97 - js::floor((st.half + 0.6) / 12.4) * 12.4;
-        while bay < z - 3.1 {
+        let first = st.d + 1.97 - js::floor((st.half + 0.6) / 12.4) * 12.4;
+        for (j, bay) in js::upto(first, z - 3.1, 12.4).enumerate() {
+            let j = j as f64;
             // Move the sign above the stair opening to the clear bay between
             // the two preceding columns. Only its approach face points to the exit.
             let guide = if bay >= st.d - 11.8 && bay < st.d + 1. {
@@ -1934,8 +1936,6 @@ impl Core {
                     );
                 }
             }
-            bay += 12.4;
-            j += 1.;
         }
     }
     fn ends(&self) {

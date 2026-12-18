@@ -3,6 +3,7 @@ use super::geometry::{Batch, HALF};
 use super::materials::{canvas_map, LATIN};
 use super::wayside::receiver;
 use super::wayside_plan::{Beacon, BeaconKind};
+use crate::canvas::{canvas_map, hex, Align, Baseline, Font, LATIN};
 use crate::geom::{CylinderGeometry, Geometry};
 use crate::js;
 use crate::material::{mat, Mat};
@@ -31,25 +32,26 @@ fn stop_limit(b: &Batch, d: f64, x: f64) {
 // illuminated stopping lines (table 8-14, 선로 중앙 설치용).
 fn car_count(b: &Batch, d: f64) {
     let n = b.course.line.train.count;
-    let key = format!("terminal-cars-{}", js::string(n));
-    if !b.kit.has(&key) {
+    let name = format!("terminal-cars-{}", js::string(n));
+    let key = mat(&name);
+    if !b.kit.has(key) {
         let texture = canvas_map(512., 96., |p, w, h| {
-            p.set_fill_style("#fffef5");
+            p.set_fill_style(hex(0xfffef5));
             p.fill_rect(0., 0., w, h);
-            p.set_fill_style("#c1161c");
-            p.set_text_align("center");
-            p.set_text_baseline("middle");
-            p.set_font(&format!("800 91px {LATIN}"));
-            p.fill_text(&js::string(n), w / 2., h * 0.45);
+            p.set_fill_style(hex(0xc1161c));
+            p.set_text_align(Align::Center);
+            p.set_text_baseline(Baseline::Middle);
+            p.set_font(Font::new(LATIN, 800, 91.));
+            p.fill_text(&js::string(n), w / 2., h * 0.45, None);
         });
-        b.kit.sign(&key, &texture, 0.83);
+        b.kit.sign(&name, &Arc::new(texture), 0.83);
     }
-    b.own_sign(&key);
+    b.own_sign(key);
     for x in [-0.37, 0.37] {
         b.box_(Mat::STEEL, d, x, -0.079, 0.06, 0.185, 0.07, 0x595d5d);
     }
     b.box_r(Mat::STEEL, d, 0., 0.028, 1.016, 0.2, 0.021, 0x777a76, 0., -HALF / 2., 0.);
-    b.face(&key, d - 0.009, 0., 0.037, 1., 0.189, 0., 0xffffff, -HALF / 2.);
+    b.face(key, d - 0.009, 0., 0.037, 1., 0.189, 0., 0xffffff, -HALF / 2.);
 }
 
 // Seoul Line 7 signalling design (CODIL CIGCSP510255 §5.1). The platform

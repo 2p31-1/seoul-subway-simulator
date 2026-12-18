@@ -28,13 +28,7 @@ fn paths(memo: &Memo) -> Arc<Paths> {
     memo.get(Paths::default)
 }
 pub fn platform_exits(c: &Course, st: &Platform) -> Arc<Vec<PlatformExit>> {
-    paths(&c.memo)
-        .0
-        .read()
-        .unwrap()
-        .get(&(st.index as usize))
-        .cloned()
-        .unwrap_or_default()
+    paths(&c.memo).0.read().unwrap().get(&st.index).cloned().unwrap_or_default()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,6 +38,10 @@ struct Tread {
     y: f64,
     w: f64,
     l: f64,
+}
+
+pub fn set_platform_exits(c: &Course, st: &Platform, list: Vec<PlatformExit>) {
+    paths(&c.memo).0.write().unwrap().insert(st.index, Arc::new(list));
 }
 
 // The existing 14 m opening has guard rails and tactile paving at d-7.
@@ -197,5 +195,5 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
     // platform and parallel islands in the same station batch.
     let nearest = js::min_of(routes.iter().map(|r| js::abs(r.x)));
     routes.retain(|r| js::abs(r.x) < nearest + 2.6);
-    paths(&c.memo).0.write().unwrap().insert(st.index as usize, Arc::new(routes));
+    set_platform_exits(c, st, routes);
 }

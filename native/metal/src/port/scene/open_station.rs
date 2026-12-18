@@ -2373,9 +2373,10 @@ fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bo
             let soffit = if hub { yongsan_ceiling((d - st.d) * c.dir) } else { 0. };
             let mut seen: Vec<f64> = vec![];
             for x in roads {
-                if !seen.add(Num(x)) {
+                if seen.contains(&x) {
                     continue;
                 }
+                seen.push(x);
                 let t = 2. * (x - min) / (max - min) - 1.;
                 let hanger = js::or(
                     js::or(vault, soffit),

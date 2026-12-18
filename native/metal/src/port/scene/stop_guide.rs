@@ -1,12 +1,14 @@
 //! src/scene/stop-guide.ts
 use super::geometry::{Batch, WHITE};
 use super::korean_signs::{is_korail, station_font};
-use crate::canvas::CanvasRenderingContext2D;
+use crate::canvas::{hex, rgba, Align, Baseline, Font, Ink, Pen, Stack};
 use crate::course::{Course, Platform};
 use crate::geom::{v3, Euler, Order};
 use crate::js;
 use crate::material::Mat;
 use crate::train::crew_window::{crew_window, korean_eye};
+
+const ARIAL: Stack = &["Arial", "sans-serif"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct StopGuideState {
@@ -64,36 +66,36 @@ pub fn stop_guide_state(error: f64, open: f64, elapsed: f64, flash_error: bool, 
 // SR, 토목 일반, table 8-14 (한국철도공사). Applied as a shared approximation
 // where a station-specific plate could not be verified.
 // https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=260
-pub fn stop_plate(p: &CanvasRenderingContext2D, w: f64, h: f64, station: &str, count: f64, disc: bool, rail: bool) {
-    p.set_text_baseline("middle");
-    p.set_text_align("center");
+pub fn stop_plate(p: &Pen, w: f64, h: f64, station: &str, count: f64, disc: bool, rail: bool) {
+    p.set_text_baseline(Baseline::Middle);
+    p.set_text_align(Align::Center);
     if disc {
         p.clear_rect(0., 0., w, h);
-        for (r, color) in [(0.5, "#fafafa"), (0.48, "#d91222"), (0.295, "#fafafa")] {
+        for (r, color) in [(0.5, hex(0xfafafa)), (0.48, hex(0xd91222)), (0.295, hex(0xfafafa))] {
             p.set_fill_style(color);
             p.begin_path();
             p.arc(w / 2., h / 2., w * r, 0., js::PI * 2.);
             p.fill();
         }
-        p.set_fill_style("#141719");
-        p.set_font(&format!("700 {}px Arial, sans-serif", js::string(w * 0.4)));
+        p.set_fill_style(hex(0x141719));
+        p.set_font(Font::new(ARIAL, 700, w * 0.4));
         p.fill_text(&js::string(count), w / 2., h * 0.53, w * 0.45);
     } else if rail {
-        p.set_fill_style("#008ecc");
+        p.set_fill_style(hex(0x008ecc));
         p.fill_rect(0., 0., w, h);
-        p.set_fill_style("#fff");
-        p.set_font(&format!("700 {}px {}", js::string(h * 0.16), station_font(rail, station)));
+        p.set_fill_style(Ink::WHITE);
+        p.set_font(Font::new(station_font(rail, station), 700, h * 0.16));
         p.fill_text(station, w / 2., h * 0.21, w * 0.82);
-        p.set_font(&format!("700 {}px Arial, sans-serif", js::string(h * 0.56)));
+        p.set_font(Font::new(ARIAL, 700, h * 0.56));
         p.fill_text(&js::string(count), w / 2., h * 0.64, w * 0.69);
     } else {
         // Seoul council transportation committee, 2022-11-08, L944–946:
         // black ~300×500 mm board on lines 1–4. Shared urban-rail style here.
         // https://ms.smc.seoul.kr/record/recordView.do?key=66febf907df27571305e43ca9f65583f4c9854197dbfb4f82565f23569a0e030e375c1c595b1238b
-        p.set_fill_style("#131618");
+        p.set_fill_style(hex(0x131618));
         p.fill_rect(0., 0., w, h);
-        p.set_fill_style("#fafaf5");
-        p.set_font(&format!("700 {}px Arial, sans-serif", js::string(h * 0.61)));
+        p.set_fill_style(hex(0xfafaf5));
+        p.set_font(Font::new(ARIAL, 700, h * 0.61));
         p.fill_text(&js::string(count), w / 2., h * 0.527, w * 0.89);
         for top in [0., h * 0.81] {
             p.fill_rect(w * 0.474, top, w * 0.052, h * 0.19);
@@ -102,30 +104,30 @@ pub fn stop_plate(p: &CanvasRenderingContext2D, w: f64, h: f64, station: &str, c
     }
 }
 
-pub fn stop_display(p: &CanvasRenderingContext2D, w: f64, h: f64, state: Option<&StopGuideState>, bar: bool) {
-    p.set_fill_style("#090e0e");
+pub fn stop_display(p: &Pen, w: f64, h: f64, state: Option<&StopGuideState>, bar: bool) {
+    p.set_fill_style(hex(0x090e0e));
     p.fill_rect(0., 0., w, h);
     let Some(state) = state else { return };
-    p.set_text_align("center");
-    p.set_text_baseline("middle");
+    p.set_text_align(Align::Center);
+    p.set_text_baseline(Baseline::Middle);
     p.set_fill_style(if !state.red {
-        "#41f760"
+        hex(0x41f760)
     } else if state.dim {
-        "#6b1814"
+        hex(0x6b1814)
     } else {
-        "#ff3520"
+        hex(0xff3520)
     });
     // The northbound Yongsan view shows a full-width green field above
     // signed millimetres. youtube.com/watch?v=vVKWyFbRGKY&t=4040s
     if bar && state.word == "양호" {
         p.fill_rect(w * 0.04, h * 0.055, w * 0.92, h * 0.53);
     } else {
-        p.set_font(&format!("800 {}px {}", js::string(h * 0.5), station_font(true, state.word)));
+        p.set_font(Font::new(station_font(true, state.word), 800, h * 0.5));
         p.fill_text(state.word, w / 2., h * 0.315, w * 0.92);
     }
-    p.set_font(&format!("700 {}px monospace", js::string(h * 0.355)));
+    p.set_font(Font::new(&["monospace"], 700, h * 0.355));
     p.fill_text(&state.distance, w / 2., h * 0.816, w * 0.89);
-    p.set_fill_style("rgba(0,0,0,.28)");
+    p.set_fill_style(rgba(0., 0., 0., 0.28));
     for x in js::upto(0., w, 5.) {
         p.fill_rect(x, 0., 1., h);
     }

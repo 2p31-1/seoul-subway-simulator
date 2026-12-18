@@ -1,10 +1,10 @@
 //! src/scene/board.ts
 use super::platform_screens::{BoardDisplay, Calendar, Edge, Following, OtherTrain, PlatformScreen};
+use crate::canvas::Pen;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::Stop;
 use crate::seoul::service::{format_time, Call, Service};
-use crate::three::CanvasRenderingContext2D as Ctx;
 use std::cell::RefCell;
 use std::sync::Arc;
 
@@ -311,7 +311,7 @@ impl StationBoard {
             schedule: RefCell::default(),
         }
     }
-    pub fn paint(&self, p: &Ctx) {
+    pub fn paint(&self, p: &Pen) {
         self.last.take();
         let (dest, status) = ("열차 운행 안내".into(), "잠시만 기다려 주십시오".into());
         self.draw(
@@ -323,7 +323,7 @@ impl StationBoard {
             },
         );
     }
-    pub fn draw(&self, p: &Ctx, d: &BoardDisplay) {
+    pub fn draw(&self, p: &Pen, d: &BoardDisplay) {
         self.screen.draw(p, d);
     }
     /// The new contents, or `None` while nothing shown has changed.
