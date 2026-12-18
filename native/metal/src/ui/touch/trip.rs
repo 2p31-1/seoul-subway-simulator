@@ -1,0 +1,258 @@
+//! What the touch controls read from the simulation, once per update.
+//! Lengths in metres, speeds in m/s unless noted.
+use serde::Deserialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Ride,
+    Drive,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase {
+    Open,
+    Closing,
+    Closed,
+    Driving,
+    Stopped,
+    Opening,
+    Missed,
+    Derailed,
+    End,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LimitKind {
+    Line,
+    Curve,
+    Stop,
+}
+/// A place where the limit changes.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Change {
+    pub at: f64,
+    /// km/h
+    pub limit: f64,
+    pub kind: LimitKind,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct Line {
+    pub name: String,
+    /// Label of the badge.
+    pub short: String,
+    /// "#rrggbb"
+    pub color: String,
+    pub cars: u32,
+    /// Separate power and brake handles.
+    pub twin: bool,
+    pub code: String,
+}
+/// A station in travel order.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Station {
+    /// Position in the order of the line, the key of the timetable.
+    pub i: i32,
+    pub name: String,
+    pub d: f64,
+    /// 1 right, -1 left
+    pub door_side: i8,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct Call {
+    pub arrive: f64,
+    pub depart: f64,
+    /// The train which overtakes here.
+    pub other: Option<String>,
+}
+/// Seconds of the day by `Station::i`.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Service {
+    pub times: std::collections::BTreeMap<i32, Call>,
+    pub passes: std::collections::BTreeMap<i32, f64>,
+}
+/// Fixed for the length of a trip.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Journey {
+    pub line: Line,
+    pub stations: Vec<Station>,
+    /// Stations with a stop, as indices of `stations`.
+    pub calls: Vec<usize>,
+    pub service: Option<Service>,
+    /// The route has an AC/DC or signalling boundary.
+    pub changeover: bool,
+    pub changes: Vec<Change>,
+}
+impl Journey {
+    pub fn last(&self) -> usize {
+        self.calls.last().copied().unwrap_or(0)
+    }
+    /// Lines 2 to 8 have the dispatch board in the cab.
+    pub fn board(&self) -> bool {
+        matches!(self.line.code.as_bytes(), [b'K', b'2'..=b'8', ..])
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Changeover {
+    pub power: String,
+    pub signal: String,
+    pub neutral: bool,
+    pub traction_blocked: bool,
+    pub distance: Option<f64>,
+    pub notice: String,
+    pub location: String,
+    pub can_switch_power: bool,
+    pub can_switch_signal: bool,
+}
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Brakes {
+    /// Share of the maximum service brake.
+    pub regen: f64,
+    pub air: f64,
+    pub cut_out: bool,
+}
+/// Protection before the buffer stop of a terminus.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Terminal {
+    pub system: String,
+    /// km/h
+    pub limit: f64,
+    pub braking: bool,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct Score {
+    pub name: String,
+    pub error: f64,
+    pub score: f64,
+}
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Trip {
+    pub mode: Mode,
+    pub phase: Phase,
+    pub position: f64,
+    pub speed: f64,
+    /// -9 emergency, -8 to -1 service brake, 0 coast, 1 to 5 power
+    pub notch: i32,
+    /// 1 forward, 0 neutral, -1 reverse
+    pub reverser: i32,
+    pub auto_doors: bool,
+    /// Seconds left of the door buzzer.
+    pub buzzer: f64,
+    pub dwell: f64,
+    pub headlight: bool,
+    pub foglight: bool,
+    pub ato: bool,
+    pub ato_available: bool,
+    pub can_dispatch: bool,
+    pub traction_ready: bool,
+    pub auto_braking: bool,
+    pub driver_assist: bool,
+    pub over_limit: bool,
+    pub at_reverse_boundary: bool,
+    /// Limits and advisories in km/h.
+    pub line_speed: f64,
+    pub reference: f64,
+    pub suggested: f64,
+    pub derail_limit: f64,
+    pub derail_risk: f64,
+    pub braking_distance: f64,
+    pub terminal: Option<Terminal>,
+    /// Indices of `Journey::stations`.
+    pub current: usize,
+    pub target: usize,
+    pub elapsed: f64,
+    /// Milliseconds since 1970 at the start, outside and by the timetable.
+    pub environment_start: f64,
+    pub clock: f64,
+    /// Seconds of the day.
+    pub service_time: f64,
+    pub changeover: Option<Changeover>,
+    pub brakes: Brakes,
+    /// The last one is shown after an arrival.
+    pub results: Vec<Score>,
+}
+impl Trip {
+    /// km/h
+    pub fn velocity(&self) -> f64 {
+        self.speed * 3.6
+    }
+    pub fn stopped(&self) -> bool {
+        !matches!(self.phase, Phase::Driving | Phase::Missed | Phase::Derailed)
+    }
+    pub fn remaining(&self, j: &Journey) -> f64 {
+        j.stations[self.target].d - self.position
+    }
+    pub fn progress(&self, j: &Journey) -> f64 {
+        let (a, b) = (j.stations[self.current].d, j.stations[self.target].d);
+        let span = if b == a { 1. } else { b - a };
+        ((self.position - a) / span).clamp(0., 1.)
+    }
+    fn call<'a>(&self, j: &'a Journey, at: usize) -> Option<&'a Call> {
+        j.service.as_ref()?.times.get(&j.stations[at].i)
+    }
+    /// Zero in a timetable means no time.
+    pub fn departure(&self, j: &Journey) -> Option<f64> {
+        self.call(j, self.current).map(|c| c.depart).filter(|&t| t != 0.)
+    }
+    pub fn arrival(&self, j: &Journey) -> Option<f64> {
+        self.call(j, self.target).map(|c| c.arrive).filter(|&t| t != 0.)
+    }
+    pub fn overtaker<'a>(&self, j: &'a Journey) -> Option<&'a str> {
+        self.call(j, self.current)?.other.as_deref()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum View {
+    Cab,
+    Passenger,
+    Window,
+    Exterior,
+    Front,
+    Drone,
+    Free,
+    Glide,
+}
+impl View {
+    pub fn flying(self) -> bool {
+        matches!(self, Self::Drone | Self::Free | Self::Glide)
+    }
+}
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+pub struct Glide {
+    pub speed: f64,
+    pub height: f64,
+    pub boost: f64,
+    pub boosting: bool,
+}
+/// Settings and the camera, which the application owns.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Scene {
+    pub view: View,
+    /// The cab camera looks at the dispatch board.
+    #[serde(default)]
+    pub dispatch: bool,
+    pub car: u32,
+    pub seated: bool,
+    pub glide: Glide,
+    /// Speed-up of time: 1, 2 or 4.
+    pub rate: u32,
+    pub muted: bool,
+    /// Frames per second, when the counter is on.
+    pub fps: Option<String>,
+    /// Only Android and desktop systems can leave the full screen.
+    pub fullscreen: bool,
+    pub lefty: bool,
+    /// Instruments are hidden.
+    pub hidden: bool,
+    /// Show the result of the last stop.
+    pub score: bool,
+    /// Other routes which start from this station.
+    pub branches: Vec<String>,
+}
