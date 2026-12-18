@@ -482,7 +482,14 @@ final class DriverControlsView: PassthroughView {
         return "지금은 ATO를 켤 수 없습니다. 정차역에서 출입문을 닫고 출발 준비가 되면 다시 시도하세요."
     }
 
+    private var lastView: EngineState.View?
+
     func update(_ s: EngineState) {
+        // A new view starts uncovered, however it was chosen (bar, keyboard).
+        if lastView != s.view {
+            if lastView != nil { closeAssist() }
+            lastView = s.view
+        }
         lever.minValue = s.notchMin
         lever.maxValue = s.notchMax
         brakeLever.minValue = s.notchMin

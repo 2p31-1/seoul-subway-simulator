@@ -4,7 +4,7 @@
 //! the web interface itself is drawn.
 use super::{Game, KeyCode, hud};
 use crate::sim::page::{Modifiers, Page, Setup, wall_clock};
-use crate::{Route, scenery};
+use crate::{Route, audio::Sound, scenery};
 use KeyCode::*;
 use std::{cell::Cell, path::PathBuf, rc::Rc, sync::Arc};
 
@@ -14,6 +14,9 @@ type Anchor = Rc<Cell<(usize, f32)>>;
 pub(crate) struct Link {
     pub page: Page,
     anchor: Anchor,
+    /// Opened by the first tick. Muted runs never do.
+    sound: Option<Sound>,
+    muted: bool,
 }
 
 pub(super) fn settings() -> Option<PathBuf> {
@@ -41,7 +44,38 @@ impl Link {
             let (key, d) = at.get();
             f64::from(scenery::ground_at(&routes[key], d, x as f32, z as f32))
         });
-        Ok(Self { page, anchor })
+        Ok(Self {
+            page,
+            anchor,
+            sound: None,
+            muted,
+        })
+    }
+
+    /// Pass the page's sound on, and the progress of the voice back.
+    fn hear(&mut self) {
+        let (messages, tunes) = match self.page.sounds() {
+            Ok(sounds) => sounds,
+            Err(e) => return eprintln!("{e}"),
+        };
+        if self.muted {
+            return;
+        }
+        let sound = self.sound.get_or_insert_with(Sound::new);
+        sound.hold(false);
+        sound.play(&messages, &tunes);
+        for call in sound.replies() {
+            if let Err(e) = self.page.run(&call) {
+                eprintln!("{e}");
+            }
+        }
+    }
+
+    /// No ticks follow for now.
+    fn hold_sound(&self) {
+        if let Some(sound) = &self.sound {
+            sound.hold(true);
+        }
     }
 }
 
@@ -74,11 +108,12 @@ impl Game {
     pub(super) fn tick_page(&mut self, dt: f64) {
         let Some(link) = &mut self.link else { return };
         if self.drive.menu || self.drive.help {
-            return;
+            return link.hold_sound();
         }
         if let Err(e) = link.page.tick(dt, wall_clock()) {
             eprintln!("{e}");
         }
+        link.hear();
         self.reflect(dt);
     }
 
@@ -204,6 +239,17 @@ impl Game {
         {
             let size = size.to_logical::<f64>(scale);
             link.page.resize(size.width, size.height, scale);
+        }
+    }
+    /// The page pauses in a hidden window, which is not redrawn.
+    pub(super) fn page_visible(&self, visible: bool) {
+        if let Some(link) = &self.link {
+            if let Err(e) = link.page.run(&format!("game.visibility({visible})")) {
+                eprintln!("{e}");
+            }
+            if !visible {
+                link.hold_sound();
+            }
         }
     }
     pub(super) fn page_pointer(&self, event: &str, x: f64, y: f64, pressed: bool) {

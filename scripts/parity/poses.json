@@ -161,6 +161,7 @@
 {"id":"cab-ko-seoul","route":"Ko","station":"서울역","offset":-40,"tags":["cab","tunnel","station","platform"],"note":"GTX-A 안전문과 문 수"},
 {"id":"front-kl-ui-doors","route":"Kl","station":"북한산우이","dir":-1,"offset":-25,"view":"front","tags":["front","tunnel","station","platform"],"note":"경전철 승강장"},
 {"id":"free-k1-terminal-riders","route":"K1","station":"인천","view":"free","doors":true,"time":"08:00","spot":[-20,4.4,2.75],"yaw":10,"tags":["free","day","station","platform"],"note":"두단식 승강장과 열린 문"},
+ {"id":"free-k1-terminal-alight","route":"K1","station":"인천","view":"free","time":"08:00","spot":[-20,4.4,2.75],"yaw":10,"tags":["free","day","station","platform"],"note":"종착역 도착. 움직임 시험에서 문을 열면 모두 내린다"},
     {"id":"front-kj-balgok","route":"Kj","station":"발곡","offset":200,"view":"front","tags":["front","day","rail"],"note":"고무차륜 안내궤도와 고가"},
     {"id":"front-kn-seowon","route":"Kn","station":"서원","offset":-200,"view":"front","tags":["front","tunnel","rail"],"note":"측방 안내궤도 터널"},
     {"id":"front-kk-dunjeon","route":"Kk","station":"둔전","offset":300,"view":"front","tags":["front","day","rail"],"note":"리니어모터 반응판"},

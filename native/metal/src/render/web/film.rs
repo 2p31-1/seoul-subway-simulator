@@ -155,7 +155,11 @@ impl Film {
             shown,
             stretch,
             samples,
-            colour: view(w, h, HDR, samples),
+            colour: if samples > 1 {
+                view(w, h, HDR, samples)
+            } else {
+                scene.create_view(&Default::default())
+            },
             depth: view(w, h, super::gpu::DEPTH, samples),
             scene: scene.create_view(&Default::default()),
             linear_scene: scene,

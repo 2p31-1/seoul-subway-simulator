@@ -159,12 +159,17 @@ impl Units<'_> {
     fn product(&self, s: &str) -> Option<Calc> {
         let mut value: Option<Calc> = None;
         let mut k = 1.;
-        for (i, part) in split(s, '*').into_iter().enumerate() {
+        for part in split(s, '*') {
             for (j, part) in split(part, '/').into_iter().enumerate() {
-                let bare = part.trim().parse::<f32>().ok();
+                // Numbers, also computed ones such as (5 - 3).
+                let plain = !part.contains(|c: char| c.is_ascii_alphabetic() || c == '%');
+                let bare = match part.trim().strip_prefix('(').and_then(|p| p.strip_suffix(')')) {
+                    Some(inner) if plain => self.sum(inner).map(|c| c.resolve(0.)),
+                    _ => part.trim().parse::<f32>().ok(),
+                };
                 match bare {
                     Some(n) if j > 0 => k /= n,
-                    Some(n) if value.is_some() || i == 0 && s.contains('*') => k *= n,
+                    Some(n) if s.contains('*') => k *= n,
                     _ => value = Some(self.term(part)?),
                 }
             }
@@ -334,6 +339,10 @@ pub struct Background {
     pub shape: GradientShape,
     pub stops: Vec<(Option<Length>, Color)>,
     pub repeating: bool,
+    /// Colours such as color-mix() make a gradient interpolate in Oklab.
+    pub oklab: bool,
+    /// Width relative to the box, drawn from its left edge.
+    pub width: f32,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Transform {
@@ -407,7 +416,8 @@ pub struct Style {
     pub shadow: Rc<Vec<Shadow>>,
     pub backdrop_blur: f32,
     pub brightness: f32,
-    pub drop_shadow: Option<Shadow>,
+    /// `filter: drop-shadow()`, in the order of the list.
+    pub drop_shadows: Rc<Vec<Shadow>>,
     pub clip: Option<Rc<Vec<[Length; 2]>>>,
     pub outline: Option<(f32, Color)>,
     pub outline_offset: f32,
@@ -448,6 +458,8 @@ pub struct Style {
     pub plain_control: bool,
     pub dash: Rc<Vec<f32>>,
     pub dash_offset: f32,
+    /// Seconds over which colours and transforms follow a change.
+    pub transition: f32,
 }
 
 const DEFAULTS: &str = r#"
@@ -546,7 +558,7 @@ impl Style {
             shadow: Rc::default(),
             backdrop_blur: 0.,
             brightness: 1.,
-            drop_shadow: None,
+            drop_shadows: Rc::default(),
             clip: None,
             outline: None,
             outline_offset: 0.,
@@ -585,7 +597,54 @@ impl Style {
             plain_control: false,
             dash: Rc::default(),
             dash_offset: 0.,
+            transition: 0.,
         }
+    }
+    /// Whether a transition has to run between two states.
+    pub fn moves(&self, to: &Self) -> bool {
+        to.transition > 0.
+            && self.display == to.display
+            && (self.text.color != to.text.color
+                || self.background != to.background
+                || self.border_color != to.border_color
+                || self.transform != to.transform)
+    }
+    /// The state between two styles of one element.
+    pub fn between(&self, to: &Self, t: f32) -> Self {
+        let mut s = to.clone();
+        s.text.color = self.text.color.mix(to.text.color, t);
+        s.background = self.background.mix(to.background, t);
+        s.border_color = [0, 1, 2, 3].map(|i| self.border_color[i].mix(to.border_color[i], t));
+        if self.transform != to.transform {
+            // Only scales and shifts of one step occur.
+            let lerp = |a: f32, b: f32| a + (b - a) * t;
+            let length = |a: &Length, b: &Length| match (a, b) {
+                (Length::Value(a, b), Length::Value(c, d)) => Length::Value(lerp(*a, *c), lerp(*b, *d)),
+                _ => b.clone(),
+            };
+            let still = |f: &Transform| match f {
+                Transform::Scale(..) => Transform::Scale(1., 1.),
+                Transform::Translate(..) => Transform::Translate(Length::ZERO, Length::ZERO),
+                Transform::Rotate(_) => Transform::Rotate(0.),
+            };
+            let n = self.transform.len().max(to.transform.len());
+            s.transform = Rc::new(
+                (0..n)
+                    .map(|i| {
+                        let (a, b) = (self.transform.get(i).cloned(), to.transform.get(i).cloned());
+                        let a = a.unwrap_or_else(|| still(b.as_ref().unwrap()));
+                        let b = b.unwrap_or_else(|| still(&a));
+                        match (&a, &b) {
+                            (Transform::Scale(a, b), Transform::Scale(c, d)) => Transform::Scale(lerp(*a, *c), lerp(*b, *d)),
+                            (Transform::Translate(a, b), Transform::Translate(c, d)) => Transform::Translate(length(a, c), length(b, d)),
+                            (Transform::Rotate(a), Transform::Rotate(b)) => Transform::Rotate(lerp(*a, *b)),
+                            _ => b,
+                        }
+                    })
+                    .collect(),
+            );
+        }
+        s
     }
     pub fn positioned(&self) -> bool {
         self.position != Position::Static
@@ -725,6 +784,10 @@ impl Cascade<'_> {
         for (name, value) in pending {
             style.apply(name, &value, parent, &units);
         }
+        if let Some(name) = style.content.as_deref().and_then(|c| c.strip_prefix("attr(")) {
+            let value = self.dom.attr(id, name.trim_end_matches(')').trim());
+            style.content = Some(value.unwrap_or("").into());
+        }
         if pseudo != Pseudo::None && pseudo != Pseudo::Backdrop && style.content.is_none() {
             return None;
         }
@@ -800,7 +863,25 @@ fn gradient(s: &str, units: &Units, current: Color) -> Option<Background> {
         Some(n) => (true, n),
         None => (false, &s[..open]),
     };
-    let mut args = split(s[open + 1..].strip_suffix(')')?, ',');
+    let mut depth = 0;
+    let close = open
+        + s[open..]
+            .char_indices()
+            .find(|(_, c)| {
+                depth += match c {
+                    '(' => 1,
+                    ')' => -1,
+                    _ => 0,
+                };
+                depth == 0
+            })?
+            .0;
+    // "<position> / <size>" after the gradient. Only widths are used.
+    let width = s[close + 1..]
+        .split_once('/')
+        .and_then(|(_, size)| size.trim().split(' ').next()?.strip_suffix('%')?.parse::<f32>().ok())
+        .map_or(1., |w| w / 100.);
+    let mut args = split(&s[open + 1..close], ',');
     let first = args.first()?.trim();
     let shape = match name {
         "linear-gradient" => {
@@ -855,6 +936,8 @@ fn gradient(s: &str, units: &Units, current: Color) -> Option<Background> {
         shape,
         stops,
         repeating,
+        oklab: s.contains("color-mix("),
+        width,
     })
 }
 fn tracks(s: &str, units: &Units) -> Option<Vec<Track>> {
@@ -1009,6 +1092,18 @@ impl Style {
     }
 
     fn apply(&mut self, name: &str, value: &str, parent: &Style, units: &Units) {
+        if value == "inherit" {
+            let (t, p) = (&mut self.text, &parent.text);
+            match name {
+                "text-shadow" => return t.shadow = p.shadow.clone(),
+                "white-space" => return (t.nowrap, t.preserve) = (p.nowrap, p.preserve),
+                "pointer-events" => return t.events = p.events,
+                "cursor" => return t.cursor = p.cursor.clone(),
+                "background" | "background-color" => return self.background = parent.background,
+                "border-radius" => return self.radius = parent.radius.clone(),
+                _ => (),
+            }
+        }
         let current = self.text.color;
         let list = || words(value);
         let len = || units.length(value);
@@ -1203,18 +1298,32 @@ impl Style {
                     .unwrap_or(0.)
             }
             "filter" => {
-                (self.brightness, self.drop_shadow) = (1., None);
+                self.brightness = 1.;
+                let mut drops = Vec::new();
                 for f in list() {
                     if let Some(v) = f.strip_prefix("brightness(").and_then(|v| v.strip_suffix(')')) {
                         self.brightness = v.parse().unwrap_or(1.);
                     } else if let Some(v) = f.strip_prefix("drop-shadow(").and_then(|v| v.strip_suffix(')')) {
-                        self.drop_shadow = shadows(v, units, current).pop();
+                        drops.extend(shadows(v, units, current));
                     }
                 }
+                self.drop_shadows = Rc::new(drops);
             }
             "clip-path" => {
                 if value == "inherit" {
                     self.clip = parent.clip.clone();
+                    return;
+                }
+                if let Some(v) = value.strip_prefix("inset(").and_then(|v| v.strip_suffix(')')) {
+                    let v: Option<Vec<Length>> = words(v).into_iter().map(|w| units.length(w)).collect();
+                    self.clip = v.and_then(|v| sides(&v)).map(|[t, r, b, l]| {
+                        // Distances from the far edges, as parts of the size.
+                        let far = |v: &Length| match v {
+                            Length::Value(px, part) => Length::Value(-px, 1. - part),
+                            other => other.clone(),
+                        };
+                        Rc::new(vec![[l.clone(), t.clone()], [far(&r), t], [far(&r), far(&b)], [l, far(&b)]])
+                    });
                     return;
                 }
                 self.clip = value
@@ -1370,6 +1479,14 @@ impl Style {
                         .collect(),
                 )
             }
+            "transition" => {
+                // All lists in the sheets use one duration and the default curve.
+                self.transition = words(value)
+                    .iter()
+                    .flat_map(|w| w.split(','))
+                    .find_map(|w| w.strip_suffix('s')?.parse().ok())
+                    .unwrap_or(0.)
+            }
             "stroke-dashoffset" => set!(self.dash_offset, units.px(value)),
 
             "font-family" => self.text.families = crate::canvas::context::families(value),
@@ -1486,6 +1603,8 @@ mod tests {
             ("-.025em", 0., -0.5),
             ("min(65dvh,calc(100dvh - var - 140px))", 0., f32::NAN),
             ("calc((100% - 10px)/2 + 2*3px)", 110., 56.),
+            ("calc(17px + 13px*(5 - -2) - 30px/2)", 0., 93.),
+            ("calc(13px*13 + 34px)", 0., 203.),
         ] {
             let got = u.length(s).map_or(f32::NAN, |l| l.resolve(basis));
             assert!(

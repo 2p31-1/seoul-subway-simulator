@@ -290,7 +290,8 @@ pub struct Gpu {
 }
 
 /// Metal은 다른 앱을 배려해 동시에 컴파일하는 셰이더 수를 줄인다. 장면을 여는 동안은
-/// 사용자가 기다리므로 그 제한을 푼다.
+/// 사용자가 기다리므로 그 제한을 푼다. 이 속성은 macOS에만 있다.
+#[cfg(target_os = "macos")]
 fn maximise_compilation(device: &g::Device) {
     use objc2_metal::MTLDevice;
     // SAFETY: 기기를 빌려 속성 하나만 바꾸고 수명이나 명령 큐는 건드리지 않는다.
@@ -316,6 +317,7 @@ pub struct Fill<'a> {
 
 impl Gpu {
     pub fn new(device: g::Device, queue: g::Queue) -> Self {
+        #[cfg(target_os = "macos")]
         maximise_compilation(&device);
         let vertices = |data: &[[f32; 5]]| {
             device.create_buffer_init(&g::util::BufferInitDescriptor {

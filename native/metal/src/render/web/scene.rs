@@ -1691,6 +1691,11 @@ impl Renderer {
         pass.draw(0..36, 0..1);
     }
 
+    /// 마지막 묶음이 바라는 화면 크기(웹 캔버스의 화소 수).
+    pub fn size(&self) -> [u32; 2] {
+        self.frame.size
+    }
+
     /// 마지막 묶음의 패스를 모두 그린다. 결과는 [`Self::output`]에 남는다.
     pub fn render(&mut self, size: [u32; 2]) -> Stats {
         let inner = self.frame.size;

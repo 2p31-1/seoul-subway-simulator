@@ -25,15 +25,20 @@ class Mirror{
   constructor(){for(const k of kinds)this[k]=new Map();this.lists=new Map();this.faces=new Map()}
   apply(p,probes=true){
     for(const k of kinds)for(const r of p[k]){
+      if(k==='image'&&r.kind==='canvas')assert.ok(!r.reset||r.ops.length,'빈 캔버스 '+r.id+' '+r.width+'x'+r.height)
       if(k==='instances'&&r.ranges){
         const old=this.instances.get(r.id),next={...r}
         assert.ok(old,'처음 보는 인스턴스의 부분 갱신 '+r.id)
         for(const name of ['matrix','color']){
           if(!r[name])continue
           const ranges=r.ranges[name]
-          if(!ranges)continue
-          const data=Buffer.from(old[name].data);let at=0
-          for(const [start,count] of ranges){r[name].data.copy(data,start*4,at,at+count*4);at+=count*4}
+          assert.equal(r.capacity,old.capacity)
+          if(!ranges){
+            const data=Buffer.from(old[name].data);assert.ok(r[name].data.length<=data.length)
+            r[name].data.copy(data);next[name]={...old[name],data};continue
+          }
+          const data=Buffer.alloc(Math.max(old[name].data.length,r.capacity*r[name].size*4));old[name].data.copy(data);let at=0
+          for(const [start,count] of ranges){r[name].data.copy(data,start*4,at,at+count*4);at+=count*4;assert.ok((start+count)*4<=data.length)}
           assert.equal(at,r[name].data.length)
           next[name]={...old[name],data}
         }
@@ -103,6 +108,15 @@ function compare(mirror,full,label){
       if(key===null)continue
       const x=mirror[kind].get(key),y=fresh[kind].get(key)
       const {ranges:_,...p}=x,{ranges:__,...q}=y
+      // 배열은 쓰는 개수까지만 같으면 된다.
+      if(kind==='instances'){
+        assert.equal(p.count,q.count,where);assert.deepEqual(p.sphere,q.sphere,where+' sphere')
+        for(const name of ['matrix','color'])if(q[name]){
+          const n=q.count*q[name].size*4
+          assert.ok(p[name].data.length>=n&&p[name].data.subarray(0,n).equals(q[name].data.subarray(0,n)),where+' '+name)
+        }
+        arrays(p.morph,q.morph,where+' morph');continue
+      }
       same(p,q,where+' '+kind);if(kind!=='material')arrays(p,q,where+' '+kind)
     }
     const m=fresh.material.get(b.material)

@@ -2,6 +2,7 @@
 //! same frames and events at the same block and must give the same samples.
 //! AUDIO_WAV_DIR=dir also keeps both results as WAV files for listening.
 use super::*;
+use crate::audio::web::wav;
 use serde_json::Value;
 use std::{
     fs,
@@ -83,20 +84,45 @@ fn spectrum(stereo: &[f32]) -> Vec<f64> {
         .collect()
 }
 
-fn wav(path: &Path, stereo: &[f32]) {
-    let bytes = stereo.len() as u32 * 2;
-    let mut out = Vec::new();
-    out.extend(b"RIFF");
-    out.extend((36 + bytes).to_le_bytes());
-    out.extend(b"WAVEfmt \x10\0\0\0\x01\0\x02\0");
-    out.extend((HZ as u32).to_le_bytes());
-    out.extend((HZ as u32 * 4).to_le_bytes());
-    out.extend(b"\x04\0\x10\0data");
-    out.extend(bytes.to_le_bytes());
-    for x in stereo {
-        out.extend(((x * 32767.).round() as i16).to_le_bytes());
-    }
-    fs::write(path, out).unwrap();
+/// The web mixer's output for messages recorded elsewhere, each with the
+/// block it precedes. The first one opens the ride.
+pub(in crate::audio) fn web_replay(commands: &[Value], frames: usize) -> Vec<f32> {
+    let dir = std::env::temp_dir().join(format!("seoul-audio-replay-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("messages.json");
+    let run = serde_json::json!({"frames": frames, "commands": commands});
+    fs::write(&file, run.to_string()).unwrap();
+    let status = Command::new("node")
+        .args(["scripts/audio-parity.mjs", "--replay"])
+        .arg(&file)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .status()
+        .expect("Node.js runs the web mixer");
+    assert!(status.success());
+    let out = floats(&fs::read(dir.join("messages.json.f32")).unwrap());
+    fs::remove_dir_all(dir).unwrap();
+    out
+}
+
+fn floats(bytes: &[u8]) -> Vec<f32> {
+    let words = bytes.as_chunks::<4>().0.iter();
+    words.map(|b| f32::from_le_bytes(*b)).collect()
+}
+
+/// Largest sample difference, largest band difference in dB and web RMS.
+pub(in crate::audio) fn compare(web: &[f32], native: &[f32]) -> (f64, f64, f64) {
+    assert_eq!(web.len(), native.len());
+    let pairs = web.iter().zip(native);
+    let peak = pairs.map(|(a, b)| f64::from(a - b).abs());
+    let bands = spectrum(web)
+        .into_iter()
+        .zip(spectrum(native))
+        .map(|(a, b)| (a - b).abs());
+    (
+        peak.fold(0., f64::max),
+        bands.fold(0., f64::max),
+        rms(web.iter().map(|&x| f64::from(x))),
+    )
 }
 
 #[test]
@@ -110,33 +136,17 @@ fn native_mixer_matches_the_web_mixer_sample_by_sample() {
     assert!(list.as_array().unwrap().len() > 45);
     for name in list.as_array().unwrap() {
         let name = name.as_str().unwrap();
-        let web: Vec<f32> = read(&format!("{name}.f32"))
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|b| f32::from_le_bytes(*b))
-            .collect();
+        let web = floats(&read(&format!("{name}.f32")));
         let native = replay(&json(&format!("{name}.json")), web.len() / 2);
-        let delta = |(a, b): (&f32, &f32)| f64::from(a - b);
-        let peak = web
-            .iter()
-            .zip(&native)
-            .map(|x| delta(x).abs())
-            .fold(0., f64::max);
-        let level = rms(web.iter().map(|&x| f64::from(x)));
-        let error = rms(web.iter().zip(&native).map(delta));
-        let bands = spectrum(&web)
-            .into_iter()
-            .zip(spectrum(&native))
-            .map(|(a, b)| (a - b).abs())
-            .fold(0., f64::max);
+        let (peak, bands, level) = compare(&web, &native);
         println!(
-            "{name:20} web {:6.2} dBFS  max |delta| {peak:.2e}  rms delta {error:.2e}  worst band {bands:.4} dB",
+            "{name:20} web {:6.2} dBFS  max |delta| {peak:.2e}  worst band {bands:.4} dB",
             20. * level.log10()
         );
         if let Some(keep) = &keep {
-            wav(&Path::new(keep).join(format!("{name}-web.wav")), &web);
-            wav(&Path::new(keep).join(format!("{name}-metal.wav")), &native);
+            let keep = Path::new(keep);
+            fs::write(keep.join(format!("{name}-web.wav")), wav(&web)).unwrap();
+            fs::write(keep.join(format!("{name}-metal.wav")), wav(&native)).unwrap();
         }
         assert!(level > 0.003, "{name} is silent");
         // One 16-bit step is 3e-5.

@@ -7,7 +7,7 @@ use super::{
     style::{self, Calc, Cascade, Length, Overflow, Position, Style, Transform},
 };
 use crate::canvas::{ffi::Matrix, font};
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Instant};
 
 pub type Box4 = [f32; 4];
 
@@ -62,7 +62,15 @@ pub struct Page {
     /// Incremented whenever boxes may have moved.
     pub generation: u64,
     pub edit: Edit,
+    /// Run transitions. Stills show the final state at once.
+    pub motion: bool,
+    moving: HashMap<Id, Motion>,
     selectors: RefCell<HashMap<String, Rc<Vec<Selector>>>>,
+}
+struct Motion {
+    from: Rc<Style>,
+    to: Rc<Style>,
+    start: Instant,
 }
 /// Text input in the focused field.
 #[derive(Default)]
@@ -108,6 +116,8 @@ impl Page {
             media: Media::default(),
             generation: 0,
             edit: Edit::default(),
+            motion: false,
+            moving: HashMap::new(),
             selectors: RefCell::default(),
         }
     }
@@ -254,6 +264,57 @@ impl Page {
         }
     }
 
+    /// A transition is running, so the next frame will differ.
+    pub fn animating(&self) -> bool {
+        !self.moving.is_empty()
+    }
+    /// Start transitions for elements whose style has just changed.
+    fn begin(&mut self, old: &Styles) {
+        if !self.motion {
+            return;
+        }
+        for (&(id, pseudo), to) in &self.styles {
+            if pseudo != Pseudo::None || to.transition <= 0. {
+                continue;
+            }
+            let Some(from) = old.get(&(id, pseudo)) else { continue };
+            match self.moving.get(&id) {
+                Some(m) if *m.to == **to => continue,
+                None if !from.moves(to) => continue,
+                _ => (),
+            }
+            self.moving.insert(id, Motion { from: from.clone(), to: to.clone(), start: Instant::now() });
+        }
+        let styles = &self.styles;
+        self.moving.retain(|id, _| styles.contains_key(&(*id, Pseudo::None)));
+    }
+    /// Replace the styles of moving elements by their present state.
+    fn advance(&mut self) {
+        let mut styles = std::mem::take(&mut self.styles);
+        let rem = styles.get(&(self.dom.root, Pseudo::None)).map_or(16., |s| s.text.size);
+        let widths = self.container_widths();
+        let mut done = Vec::new();
+        for (&id, m) in &self.moving {
+            let t = (m.start.elapsed().as_secs_f32() / m.to.transition).min(1.);
+            if t >= 1. {
+                done.push(id);
+            }
+            // The "ease" curve within one percent.
+            let eased = 1. - (1. - t).powi(3) * (1. + 1.2 * t);
+            let now = if t >= 1. { m.to.clone() } else { Rc::new(m.from.between(&m.to, eased)) };
+            styles.insert((id, Pseudo::None), now.clone());
+            if m.from.text.color != m.to.text.color {
+                for child in self.dom.elements(id) {
+                    self.compute(child, &now, None, &widths, rem, &mut styles);
+                }
+            }
+        }
+        self.styles = styles;
+        for id in done {
+            self.moving.remove(&id);
+        }
+    }
+
     /// Bring styles and layout up to date. Returns whether anything changed.
     pub fn update(&mut self) -> bool {
         let mut change = self.dom.change.replace(Change::None);
@@ -283,10 +344,9 @@ impl Page {
                 self.styles = styles;
             }
         }
-        if change == Change::Layout && self.sheet.watches_empty {
-            // A text which appears or vanishes can match :empty.
-            let empty = |p: &Self| -> Vec<Id> { p.query(p.dom.body, "#limit-notice:empty,#limit-distance:empty,#hud-operator:empty", true) };
-            let _ = empty;
+        if change < Change::Style && self.animating() {
+            self.advance();
+            change = Change::Layout;
         }
         match change {
             Change::None => return false,
@@ -297,6 +357,7 @@ impl Page {
             }
             Change::Layout => self.arrange(),
             Change::Style => {
+                let old = std::mem::take(&mut self.styles);
                 let mut widths = self.container_widths();
                 // A container query can change the width it depends on.
                 for _ in 0..3 {
@@ -310,6 +371,11 @@ impl Page {
                         break;
                     }
                     widths = next;
+                }
+                self.begin(&old);
+                if self.animating() {
+                    self.advance();
+                    self.arrange();
                 }
             }
         }
@@ -441,7 +507,9 @@ impl Page {
                 top = e.scroll.1;
                 inner = inner.then(Matrix::translate(f64::from(-e.scroll.0), f64::from(-e.scroll.1)));
             }
-            scroller = Some(([0., l.border.top, w, h - l.border.top - l.border.bottom], top));
+            // Sticky boxes keep clear of the container's own padding.
+            let (a, z) = (l.border.top + l.padding.top, l.border.bottom + l.padding.bottom);
+            scroller = Some(([0., a, w, h - a - z], top));
         }
         // Out-of-flow boxes are placed from their containing block.
         let b = &self.tree.boxes[index];

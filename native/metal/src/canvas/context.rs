@@ -560,6 +560,19 @@ mod tests {
         }
     }
 
+    // A shop sign whose baseline lies on the edge between two pixels.
+    #[test]
+    fn baselines_are_kept_in_sixty_fourths() {
+        let a = 0.858 * 23.03125;
+        assert!(((a * 64_f64).round() - ((23.03125 - a) * 64.).round()) / 128. == 8.25);
+        let spec = parse_font("900 23.03px Seoul").unwrap();
+        let file = font::primary(&spec).em_box();
+        // The face is optional. Without it the list falls back to another.
+        if (file.0 - a).abs() < 0.01 {
+            assert_eq!(shift(&spec, 1), 8.25);
+        }
+    }
+
     #[test]
     fn spaces_are_not_kerned() {
         let w = |s| measure("100px Arial", s, 0, 0, 0.).unwrap()[0];

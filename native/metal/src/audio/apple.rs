@@ -29,6 +29,29 @@ pub(crate) fn default_speech_rate() -> f32 {
 #[link(name = "Foundation", kind = "framework")]
 unsafe extern "C" {}
 
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    static kCFRunLoopDefaultMode: *const c_void;
+    fn CFRunLoopRunInMode(mode: *const c_void, seconds: f64, once: u8) -> i32;
+}
+
+pub(crate) fn main_thread() -> bool {
+    unsafe extern "C" {
+        fn pthread_main_np() -> i32;
+    }
+    // SAFETY: no preconditions.
+    unsafe { pthread_main_np() != 0 }
+}
+
+/// Handle what is queued for this thread's run loop. A windowless process
+/// has no event loop that would.
+pub(crate) fn run_loop(seconds: f64) {
+    // SAFETY: runs the current thread's own loop.
+    pool(|| unsafe {
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, seconds, 1);
+    });
+}
+
 /// `msg!(receiver, "selector:with:", arg => Type, ...; Return)`
 macro_rules! msg {
     ($obj:expr, $sel:literal $(, $arg:expr => $ty:ty)* ; $ret:ty) => {{

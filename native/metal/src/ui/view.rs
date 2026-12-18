@@ -54,6 +54,7 @@ pub struct View {
     /// Painted, but not yet handed out by `patch`.
     unsent: Option<[i32; 4]>,
     root: PathBuf,
+    opened: std::time::Instant,
 }
 
 /// Canvas contexts count up from one. Images use their own range.
@@ -90,6 +91,7 @@ impl View {
             sent: Vec::new(),
             unsent: None,
             root,
+            opened: std::time::Instant::now(),
         }
     }
     pub fn resize(&mut self, width: u32, height: u32, scale: f64, coarse: bool, insets: [f32; 4]) {
@@ -195,7 +197,25 @@ impl View {
         self.page.edit.hidden = false;
     }
 
+    /// The bar of the loading screen: 1.15 s to either side.
+    fn travel(&mut self) {
+        if !self.page.motion {
+            return;
+        }
+        for id in self.page.query(self.page.dom.body, "#loading:not([hidden]) .loader i", true) {
+            let t = (self.opened.elapsed().as_secs_f32() / 1.15) % 2.;
+            let t = if t > 1. { 2. - t } else { t };
+            let shift = t * t * (3. - 2. * t) * 164.;
+            self.page.dom.set_attr(id, "style", &format!("transform:translateX({shift:.2}%)"));
+        }
+    }
+    /// The picture changes by itself: keep asking for patches.
+    pub fn animating(&self) -> bool {
+        self.page.animating()
+            || self.page.motion && !self.page.query(self.page.dom.body, "#loading:not([hidden])", false).is_empty()
+    }
     pub fn patch(&mut self) -> Option<Patch> {
+        self.travel();
         self.paint();
         let rect = self.unsent.take();
         if rect.is_none() && self.sent == self.painter.glass {
@@ -273,6 +293,21 @@ impl View {
                 dom.touch(Change::Style);
             }
         }
+    }
+    /// Share of the window in which the scene can be seen, by the rules of
+    /// scripts/seoul/check-immersion.mjs: the mean transparency, with every
+    /// frosted box counted as covered.
+    pub fn visible_share(&mut self) -> f64 {
+        self.paint();
+        let (w, h) = (self.surface.width, self.surface.height);
+        let mut alpha: Vec<u8> = self.surface.pixels().iter().skip(3).step_by(4).copied().collect();
+        for g in &self.painter.glass {
+            let [x, y, gw, gh] = g.rect.map(|v| v.round().max(0.) as usize);
+            for row in y.min(h)..(y + gh).min(h) {
+                alpha[row * w + x.min(w)..row * w + (x + gw).min(w)].fill(255);
+            }
+        }
+        1. - alpha.iter().map(|&a| f64::from(a)).sum::<f64>() / (w * h) as f64 / 255.
     }
     /// Topmost element at a position in CSS pixels.
     pub fn hit(&mut self, x: f32, y: f32) -> Option<Id> {

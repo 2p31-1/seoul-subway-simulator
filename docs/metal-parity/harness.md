@@ -13,6 +13,7 @@ node scripts/parity/run.mjs --run before                 # 전체
 node scripts/parity/run.mjs --run tunnel @tunnel         # 태그
 node scripts/parity/run.mjs --run cab 'cab-*' hud-doors  # 접두사, 포즈 id
 node scripts/parity/run.mjs --run after --before before @core
+node scripts/parity/run.mjs --run live --live 'hud-*' 'menu-*' # 조작판과 메뉴까지 앱 전체 경로
 node scripts/parity/run.mjs --list
 ```
 
@@ -111,7 +112,10 @@ node scripts/parity/run.mjs --run scene --scene chrome @platform
 ```sh
 node scripts/parity/motion.mjs /tmp/motion free-k2-sicheong-open              # 출입문을 여닫는다
 node scripts/parity/motion.mjs /tmp/motion front-k1-deokjeong --act run --seconds 14  # 5노치로 달린다
+node scripts/parity/motion.mjs /tmp/motion free-k1-terminal-alight --seconds 16 --canvas app --web
 ```
+
+`--canvas app`은 묶음에서 Chrome의 캔버스 화소를 지워 앱처럼 명령으로 그리게 한다. `--web`은 전체 묶음 대신 실제 웹 화면과 비교한다. 종착역에서 문을 열면 시험이 하차에 걸리는 시간을 장면에 넘기므로 승객이 내려 걸어간다.
 
 ## 다른 검사 도구와의 구분
 
