@@ -82,6 +82,8 @@ pub struct Drive {
     pub menu: bool,
     pub(crate) map: Option<crate::app::MapSession>,
     pub help: bool,
+    /// Set by touch hosts: information-only HUD inside the free area.
+    pub touch: Option<crate::hud::TouchHud>,
 }
 impl Drive {
     pub fn new(stop: &Stop) -> Self {
@@ -124,6 +126,7 @@ impl Drive {
             menu: false,
             map: None,
             help: false,
+            touch: None,
         }
     }
 

@@ -97,7 +97,8 @@ for(const [key,[title,home]] of Object.entries(routes)){
       map:[stop.x,stop.y,stop.d],transfers:stop.transfers
     }))})
     const stops=c.stations.map(s=>({
-      code:s.stop.code,name:s.stop.name,d:s.d,side:c.doorSide(s),length:s.half*2,
+      // English name from the same seoul.json label row as code and name.
+      code:s.stop.code,name:s.stop.name,en:s.stop.en,d:s.d,side:c.doorSide(s),length:s.half*2,
       aprons:aprons(c,s),
       twin:twin(c,s),
       serve:!plan.stopIndices||plan.stopIndices.includes(s.i)
@@ -116,7 +117,7 @@ for(const [key,[title,home]] of Object.entries(routes)){
       if(!row.every(Number.isFinite))throw Error(key+' '+dir+' '+d+' '+row.join(','))
       row.forEach((v,k)=>buffer.writeFloatLE(v,i*48+k*4))
     }
-    catalog.push({key,title,dir,home,twin:handleLayout(key)==='twin',name:line.name,model:line.model,color:parseInt(line.color.slice(1),16),
+    catalog.push({key,title,dir,home,twin:handleLayout(key)==='twin',name:line.name,operator:line.operator,model:line.model,color:parseInt(line.color.slice(1),16),
       cars:line.train.count,car_length:line.train.length,accel:line.accel,brake:line.brake,
       length:c.length,offset,count,stops,gyeongin:gyeongin(c),seongsu,eastYard:eastYard(c),noise:noise(c),
       ...twist&&{twist:{...twist,changeAt:c.track.changeAt}}})

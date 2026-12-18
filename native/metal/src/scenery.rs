@@ -122,6 +122,8 @@ mod oksu;
 mod oksu_exterior;
 mod parked;
 mod platform_doors;
+#[cfg(test)]
+mod station_art_tests;
 pub(crate) use platform_doors::leaves as platform_leaves;
 pub(crate) mod road_car;
 pub(crate) mod road_traffic;
@@ -2393,9 +2395,10 @@ fn inscription_at_scale(
     color: u32,
     scale: f32,
 ) {
-    crate::fonts::lettering(
+    // Station names among these use the baked Seoul Namsan artwork.
+    crate::fonts::name(
         m,
-        crate::fonts::seoul(),
+        Some(crate::fonts::Style::Seoul),
         text,
         origin,
         right,
@@ -2403,7 +2406,7 @@ fn inscription_at_scale(
         w,
         height,
         color,
-        23. * scale,
+        crate::fonts::INSCRIPTION * scale,
     );
 }
 
@@ -2426,10 +2429,11 @@ fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, p: f32, side: f
     );
     let center = f.at(p - side * 0.105, y + 0.066, 0.);
     let face = crate::fonts::station(&route.code, f.tunnel);
+    let style = crate::fonts::station_style(&route.code, f.tunnel);
     if compact {
-        crate::fonts::lettering(
+        crate::fonts::name(
             m,
-            face,
+            style,
             &stop.name,
             center + f.up * 0.073,
             -f.f * side,
@@ -2452,9 +2456,9 @@ fn nameplate(m: &mut Mesh, route: &Route, stop: &Stop, f: Frame, p: f32, side: f
             24.,
         );
     } else {
-        crate::fonts::lettering(
+        crate::fonts::name(
             m,
-            face,
+            style,
             &stop.name,
             center - f.f * side * 0.295,
             -f.f * side,
@@ -3506,9 +3510,9 @@ fn suspended_sign(
         let r = f.r * side;
         let ink = if park { 0x18232e } else { LIT | 0xdce5df };
         let face = crate::fonts::station(&route.code, f.tunnel);
-        crate::fonts::lettering(
+        crate::fonts::name(
             m,
-            face,
+            crate::fonts::station_style(&route.code, f.tunnel),
             &s.name,
             p + r * 0.36,
             r,

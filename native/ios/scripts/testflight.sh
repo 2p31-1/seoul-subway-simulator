@@ -1,0 +1,77 @@
+#!/bin/bash
+# Archive, sign and upload the iPhone/iPad app to App Store Connect.
+#   testflight.sh archive   release build and signed archive
+#   testflight.sh export    archive, then write a signed .ipa
+#   testflight.sh upload    archive, export, then send the build to TestFlight
+#
+# TEAM_ID         Apple Developer team (required)
+# BUILD_NUMBER    required unless ARCHIVE is set; must be larger than the last
+#                 iOS upload of the same version
+# ARCHIVE         reuse an existing .xcarchive instead of building
+# ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH
+#                 optional API key; otherwise the account in Xcode is used
+set -euo pipefail
+action="${1:-archive}"
+case "$action" in archive | export | upload) ;; *)
+    sed -n '2,12s/^# \{0,1\}//p' "$0"
+    exit 2
+    ;;
+esac
+: "${TEAM_ID:?Set TEAM_ID to the Apple Developer team}"
+if [[ -n "${ARCHIVE:-}" ]]; then
+    ARCHIVE="$(cd "$ARCHIVE" && pwd -P)"
+    BUILD_NUMBER="$(plutil -extract ApplicationProperties.CFBundleVersion raw "$ARCHIVE/Info.plist")"
+fi
+build="${BUILD_NUMBER:?Set BUILD_NUMBER above the last uploaded iOS build}"
+[[ $build =~ ^[1-9][0-9]*$ ]] || { echo "Invalid BUILD_NUMBER: $build" >&2; exit 2; }
+cd "$(dirname "$0")/.."
+out="$PWD/build/testflight/$build"
+archive="${ARCHIVE:-$out/SeoulMetal.xcarchive}"
+mkdir -p "$out"
+auth=()
+if [[ -n "${ASC_ISSUER_ID:-}" ]]; then
+    : "${ASC_KEY_ID:?Set ASC_KEY_ID together with ASC_ISSUER_ID}"
+    auth=(-authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+        -authenticationKeyPath "${ASC_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8}")
+fi
+
+if [[ -z "${ARCHIVE:-}" ]]; then
+    [[ ! -e "$archive" ]] || { echo "$archive already exists" >&2; exit 1; }
+    xcodebuild -project SeoulMetal.xcodeproj -scheme SeoulMetal -configuration Release \
+        -destination 'generic/platform=iOS' -derivedDataPath build/derived \
+        -archivePath "$archive" archive -quiet \
+        SEOUL_DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="$build" \
+        -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}
+fi
+app="$archive/Products/Applications/SeoulMetal.app"
+codesign --verify --deep --strict "$app"
+[[ "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" == "$build" ]]
+# The engine needs its scenery and fonts; a missing phase would still link.
+for file in data/seoul-{buildings,dem,streets}.bin fonts/{Pretendard-Regular.ttf,OFL.txt}; do
+    test -s "$app/$file" || { echo "Missing $file in the app" >&2; exit 1; }
+done
+# No folder names of the build machine may ship.
+if LC_ALL=C grep -aq "$HOME/" "$app/SeoulMetal"; then
+    echo "The executable contains local paths" >&2
+    exit 1
+fi
+echo "Archive: $archive"
+
+# Config/TestFlightInternal.plist uploads; the export copy only differs in
+# its destination. Both keep the build internal-testing only.
+export_archive() {
+    local options="$out/ExportOptions-$1.plist"
+    cp Config/TestFlightInternal.plist "$options"
+    plutil -replace destination -string "$1" "$options"
+    plutil -insert teamID -string "$TEAM_ID" "$options"
+    xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
+        -exportPath "$out/$1" -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}
+}
+if [[ "$action" != archive ]]; then
+    export_archive export
+    ls -l "$out"/export/*.ipa
+fi
+if [[ "$action" == upload ]]; then
+    export_archive upload
+    echo "Uploaded iOS build $build. It appears in TestFlight after processing."
+fi

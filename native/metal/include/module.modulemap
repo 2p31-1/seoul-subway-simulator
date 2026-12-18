@@ -1,0 +1,4 @@
+module SeoulMetalCore {
+    header "seoul_metal.h"
+    export *
+}

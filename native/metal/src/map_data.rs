@@ -2,6 +2,7 @@
 use crate::route::Route;
 use glam::Vec2;
 use serde_json::Value;
+use std::sync::OnceLock;
 
 pub struct MapData {
     /// Same order as Route::catalog, including both directions.
@@ -26,6 +27,13 @@ pub struct MapCourse {
 }
 
 impl MapData {
+    /// The one map for the route catalog, built on first use and shared by
+    /// the map page and the host catalog (station search, touch selector).
+    pub fn shared(routes: &[Route]) -> &'static Self {
+        static DATA: OnceLock<MapData> = OnceLock::new();
+        DATA.get_or_init(|| Self::new(routes))
+    }
+
     pub fn new(routes: &[Route]) -> Self {
         let maps: Vec<Value> =
             serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/map.json"))).unwrap();
@@ -111,6 +119,17 @@ impl MapCourse {
             path_d,
             chainage,
         }
+    }
+
+    /// Douglas-Peucker overview of `path` (20 m), forward direction.
+    pub fn overview(&self) -> &[Vec2] {
+        &self.overview
+    }
+
+    /// Web map chainage of each stop in travel order (decreasing when the
+    /// route runs against the map's forward direction).
+    pub fn map_chainage(&self) -> impl Iterator<Item = f32> + '_ {
+        self.chainage.iter().map(|&(_, d)| d)
     }
 
     pub fn path_at_zoom(&self, zoom: f32) -> &[Vec2] {
