@@ -101,13 +101,17 @@ fn scene_host(out: &Path) {
     for path in ["js/host", "../../src"] {
         println!("cargo:rerun-if-changed={path}");
     }
-    let status = Command::new("node")
-        .arg("js/host/build.mjs")
-        .arg(out.join("scene-host.js"))
-        .arg("--minify")
-        .status()
-        .expect("Node.js is required to bundle the scene");
-    assert!(status.success(), "could not bundle the scene code");
+    // The scene alone for comparisons, and together with the web game.
+    for (file, kind) in [("scene-host.js", None), ("scene-app.js", Some("--app")), ("live.js", Some("--live"))] {
+        let status = Command::new("node")
+            .arg("js/host/build.mjs")
+            .arg(out.join(file))
+            .arg("--minify")
+            .args(kind)
+            .status()
+            .expect("Node.js is required to bundle the scene");
+        assert!(status.success(), "could not bundle the scene code");
+    }
 }
 
 /// Faces of the web build, which CoreText reads as they are.
@@ -129,6 +133,7 @@ fn main() {
     scene_host(Path::new(&env::var_os("OUT_DIR").unwrap()));
     materials(Path::new(&env::var_os("OUT_DIR").unwrap()));
     for path in [
+        "js/game",
         "scripts/routes.mjs",
         "scripts/announcement.mjs",
         "scripts/hanyang.mjs",
@@ -172,6 +177,7 @@ fn main() {
         println!("cargo:rerun-if-changed={path}");
     }
     for script in [
+        "js/game/build.mjs",
         "scripts/routes.mjs",
         "scripts/announcement.mjs",
         "scripts/hanyang.mjs",

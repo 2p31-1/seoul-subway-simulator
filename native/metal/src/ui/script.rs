@@ -184,6 +184,10 @@ fn dom(v: &mut View, op: u32, a: &Args) -> Out {
                 Out::Number(v.image_handle(id))
             }
         }
+        33 => {
+            page.update();
+            Out::Number(page.styles.get(&(id, css::Pseudo::None)).map_or(0., |s| f64::from(s.text.spacing)))
+        }
         _ => Out::Null,
     }
 }
@@ -208,7 +212,7 @@ unsafe extern "C" fn canvas_call(c: Ref, _: Ref, _: Ref, n: usize, a: *const Ref
                 jsc::js_null(c)
             }
             1 => {
-                let m = context::measure(&args.text(1), &args.text(2), args.num(3) as u8, args.num(4) as u8);
+                let m = context::measure(&args.text(1), &args.text(2), args.num(3) as u8, args.num(4) as u8, args.num(5));
                 Out::Numbers(m.unwrap_or_default().to_vec()).value(c)
             }
             2 => {
@@ -278,8 +282,8 @@ unsafe extern "C" fn input_call(c: Ref, _: Ref, _: Ref, n: usize, a: *const Ref,
 }
 unsafe extern "C" fn style_call(c: Ref, _: Ref, _: Ref, n: usize, a: *const Ref, _: *mut Ref) -> Ref {
     unsafe {
-        let css = Args::new(c, n, a).text(0);
-        with(|v| v.page.add_style(&css));
+        let a = Args::new(c, n, a);
+        with(|v| v.page.add_style(&a.text(0), &a.text(1)));
         jsc::js_null(c)
     }
 }

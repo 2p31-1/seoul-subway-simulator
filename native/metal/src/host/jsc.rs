@@ -5,7 +5,7 @@
 //! longer has to be protected.
 use std::ffi::{CString, c_char, c_void};
 use std::path::{Path, PathBuf};
-use std::ptr::null_mut;
+use std::ptr::{null, null_mut};
 use std::time::Instant;
 
 pub type Ref = *mut c_void;
@@ -48,6 +48,28 @@ unsafe extern "C" {
     fn JSObjectGetArrayBufferByteLength(c: Ref, buffer: Ref, e: *mut Ref) -> usize;
     fn JSObjectGetProperty(c: Ref, object: Ref, name: Ref, e: *mut Ref) -> Ref;
     fn JSObjectSetProperty(c: Ref, o: Ref, name: Ref, value: Ref, attributes: u32, e: *mut Ref);
+}
+
+#[link(name = "Security", kind = "framework")]
+unsafe extern "C" {
+    fn SecTaskCreateFromSelf(allocator: *const c_void) -> *const c_void;
+    fn SecTaskCopyValueForEntitlement(
+        task: *const c_void,
+        name: *const c_void,
+        e: *mut *const c_void,
+    ) -> *const c_void;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    static kCFBooleanTrue: *const c_void;
+    fn CFStringCreateWithCString(
+        allocator: *const c_void,
+        text: *const c_char,
+        encoding: u32,
+    ) -> *const c_void;
+    fn CFEqual(a: *const c_void, b: *const c_void) -> u8;
+    fn CFRelease(object: *const c_void);
 }
 
 unsafe fn string(text: &str) -> Ref {
@@ -346,11 +368,25 @@ impl Engine {
     }
 
     /// Without com.apple.security.cs.allow-jit the engine silently falls
-    /// back to its interpreter. A hot loop tells the two apart.
-    pub fn has_jit(&self) -> bool {
-        let source = "(()=>{const f=n=>{let a=1;for(let i=0;i<n;i++)a=Math.imul(a^i,16777619);return a};f(1e6);\
-            const t=native.now();f(1e7);return native.now()-t})()";
-        self.eval_number(source).is_ok_and(|ms| ms < 60.)
+    /// back to its interpreter. Timing a loop is unreliable on a busy
+    /// machine, so ask for the entitlement itself.
+    pub fn has_jit() -> bool {
+        unsafe {
+            let task = SecTaskCreateFromSelf(null());
+            if task.is_null() {
+                return false;
+            }
+            let name = c"com.apple.security.cs.allow-jit";
+            let key = CFStringCreateWithCString(null(), name.as_ptr(), 0x0800_0100);
+            let value = SecTaskCopyValueForEntitlement(task, key, null_mut());
+            let on = !value.is_null() && CFEqual(value, kCFBooleanTrue) != 0;
+            for object in [value, key, task] {
+                if !object.is_null() {
+                    CFRelease(object);
+                }
+            }
+            on
+        }
     }
 }
 

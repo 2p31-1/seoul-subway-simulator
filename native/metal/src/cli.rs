@@ -316,6 +316,10 @@ pub fn run() -> Result<(), String> {
     if let Some(result) = crate::render::web::command(&web) {
         return result;
     }
+    #[cfg(target_os = "macos")]
+    if let Some(result) = app::live::command(&web) {
+        return result;
+    }
     let Launch {
         routes,
         key,

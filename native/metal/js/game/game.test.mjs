@@ -277,3 +277,10 @@ test('크기 변경은 관찰 중인 요소에만 번호로 알린다',async()=>
   assert.equal(app.evaluate('sizes.join()'),'find')
   clean(app)
 })
+
+test('첫 화면의 시계와 출발 시각이 실제 시각에서 시작한다',async()=>{
+  const app=await launch({date:'2026-12-16T07:45:10+09:00'})
+  assert.match(app.text('#kst'),/^07:45:1\d KST$/)
+  assert.equal(app.$('#start-time').value,'07:45')
+  clean(app)
+})

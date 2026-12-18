@@ -7,6 +7,7 @@
 //   gunzip(buffer)     ArrayBuffer
 //   text(buffer)       decoded UTF-8
 //   log(level, text)
+//   wall               ms since 1970 when the script runs, for the first clock
 //   query              "?route=K3&station=..." as on the web page
 //   load() / save(s)   persisted localStorage as one JSON string
 //   ground(x, z)       optional terrain height for the detached cameras
@@ -14,8 +15,9 @@ import {Document,Element,Emitter,Event,fromHandle} from './dom.js'
 
 export const native=globalThis.native
 const root=globalThis
-// The scene host's environment, when both share a context. Its canvases and
-// images carry what the renderer needs, so keep creating those there.
+// The scene host's environment, when both share a context. Scene code makes
+// its textures with createElement and needs the host's recorders and images.
+// Canvases in the page's own templates are parsed and never come from there.
 const scene=root.document
 const define=(name,value)=>{root[name]=value}
 // The host's versions of these are only as complete as the scene needs.
@@ -25,7 +27,7 @@ const provide=(name,make)=>{if(scene||root[name]===undefined)define(name,make())
 // Timers and frames only advance inside tick(), in order of their due time.
 // Wall clock and monotonic time are separate: a sleeping computer moves the
 // former only, and captures pin both.
-let now=0,epoch=0,epochAt=0,serial=0
+let now=0,epoch=native.wall??0,epochAt=0,serial=0
 const timers=new Map()
 let frames=new Map()
 export const clock={get now(){return now}}
@@ -102,7 +104,7 @@ define('HTMLCanvasElement',Element)
 // Canvases inside the page (map, timetable) draw on a canvas of the scene
 // host when there is one. Otherwise the commands go nowhere and only text
 // widths, which place labels, are estimated.
-Element.prototype.getContext=function(kind){
+Element.prototype.getContext??=function(kind){
   if(kind!=='2d')return null
   if(scene){
     const surface=this.surface??=scene.createElement('canvas')
