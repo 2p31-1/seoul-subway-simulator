@@ -98,6 +98,6 @@ TESTFLIGHT_GROUP="<내부 그룹 이름>" ASC_KEY_ID=<키 ID> ASC_ISSUER_ID=<Iss
   node native/ios/scripts/testflight-group.mjs kr.railnetwork.sim 0.1.0 <번호> --check
 ```
 
-`TESTFLIGHT_GROUP`을 주면 처리가 끝나기를 최대 60분 기다렸다가 그 iOS 빌드 하나만 내부 그룹에 넣으며, 곧바로 테스터에게 배포됩니다. 주지 않으면 배정하지 않습니다. 서명과 업로드에는 Xcode에 로그인한 계정을 쓰고, API 키는 배정에만 씁니다.
+`TESTFLIGHT_GROUP`을 주면 처리가 끝나기를 최대 60분 기다렸다가 그 iOS 빌드 하나만 내부 그룹에 넣으며, 곧바로 테스터에게 배포됩니다. 주지 않으면 배정하지 않습니다. `TESTFLIGHT_NOTES`에 적은 글은 배정 전에 "테스트할 내용"으로 등록합니다. 서명과 업로드에는 Xcode에 로그인한 계정을 쓰고, API 키는 배정에만 씁니다.
 
 그룹의 자동 배포 설정(`hasAccessToAllBuilds`)은 쓰지 않습니다. 앱 레코드에 macOS 빌드도 함께 있는데 이 설정은 플랫폼을 가릴 수 있다는 근거가 없고, 공개 API에서는 그룹을 만들 때만 지정할 수 있습니다. 그룹 생성과 테스터 추가는 App Store Connect에서 합니다.

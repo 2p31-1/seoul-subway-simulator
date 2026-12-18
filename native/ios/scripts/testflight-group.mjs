@@ -7,6 +7,7 @@
 //
 // ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH   App Store Connect API key
 // TESTFLIGHT_GROUP                          name of the internal group
+// TESTFLIGHT_NOTES                          "What to Test" text, set before testers get it
 // TESTFLIGHT_WAIT                           minutes to wait (default 60)
 import {createPrivateKey, sign} from 'node:crypto'
 import {readFileSync} from 'node:fs'
@@ -28,11 +29,11 @@ function token() {
     const head = `${part({alg: 'ES256', kid, typ: 'JWT'})}.${part({iss, iat: now, exp: now + 300, aud: 'appstoreconnect-v1'})}`
     return `${head}.${sign('sha256', Buffer.from(head), {key, dsaEncoding: 'ieee-p1363'}).toString('base64url')}`
 }
-async function api(path, query = {}, body) {
+async function api(path, query = {}, body, method = body ? 'POST' : 'GET') {
     const url = new URL(`https://api.appstoreconnect.apple.com/v1/${path}`)
     for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v)
     const answer = await fetch(url, {
-        method: body ? 'POST' : 'GET',
+        method,
         headers: {Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json'},
         body: body && JSON.stringify(body),
     })
@@ -68,6 +69,17 @@ for (;;) {
 }
 const member = async () => (await api(`betaGroups/${group.id}/relationships/builds`, {limit: 200})).data
     .some(b => b.id === build.id)
+const notes = process.env.TESTFLIGHT_NOTES
+if (flag !== '--check' && notes) {
+    const texts = (await api(`builds/${build.id}/betaBuildLocalizations`)).data
+    for (const {id, type} of texts) {
+        await api(`${type}/${id}`, {}, {data: {type, id, attributes: {whatsNew: notes}}}, 'PATCH')
+    }
+    if (!texts.length) await api('betaBuildLocalizations', {}, {data: {
+        type: 'betaBuildLocalizations', attributes: {locale: 'ko', whatsNew: notes},
+        relationships: {build: {data: {type: 'builds', id: build.id}}},
+    }})
+}
 if (flag !== '--check' && !await member()) {
     await api(`betaGroups/${group.id}/relationships/builds`, {}, {data: [{type: 'builds', id: build.id}]})
 }

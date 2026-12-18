@@ -14,10 +14,12 @@
 # TESTFLIGHT_GROUP
 #                 internal group which gets the uploaded build once it is
 #                 processed (needs the API key). Without it nothing is assigned.
+# TESTFLIGHT_NOTES
+#                 "What to Test" text for that build
 set -euo pipefail
 action="${1:-archive}"
 case "$action" in archive | export | upload) ;; *)
-    sed -n '2,17s/^# \{0,1\}//p' "$0"
+    sed -n '2,19s/^# \{0,1\}//p' "$0"
     exit 2
     ;;
 esac
