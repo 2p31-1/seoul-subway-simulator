@@ -2,8 +2,10 @@
 use super::geometry::{Batch, random};
 use super::han::{han_layout, han_siding};
 use super::yongsan_tracks::{Junction, YongsanPoint, YongsanTrack, yongsan_tracks};
+use crate::material::Mat;
 use crate::js;
-use crate::three::{BoxGeometry, BufferGeometry, IcosahedronGeometry, Matrix4, Vector3, v3};
+use crate::geom::{BoxGeometry, Geometry, IcosahedronGeometry, Matrix4, Vector3, v3};
+use std::sync::{Arc, LazyLock};
 
 // Yongsan Bridge, OSM 308993307/311 and 380059536/578. The upper
 // tracks cross the lower yard at a shallow angle. The two openings over
@@ -14,10 +16,8 @@ const STEEL: u32 = 0x44695d;
 const FLANGE: u32 = 0x36574d;
 const CEMENT: u32 = 0xbab9b0;
 const IRON: u32 = 0x757878;
-thread_local! {
-    static UNIT: BufferGeometry = BoxGeometry(&[]);
-    static LEAVES: BufferGeometry = IcosahedronGeometry(0.5, 0);
-}
+static LEAVES: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(IcosahedronGeometry(0.5, 0).bound()));
+static UNIT: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 struct Part<'a> {
     b: &'a Batch,
     lo: f64,
@@ -28,13 +28,13 @@ fn offset(p: &YongsanPoint, x: f64, h: f64) -> Vector3 {
     v3(p.x - p.dz * x, p.y + h, p.z + p.dx * x)
 }
 #[allow(clippy::too_many_arguments)]
-fn block(b: &Batch, p: &YongsanPoint, key: &str, x: f64, h: f64, w: f64, rise: f64, len: f64, color: u32) {
+fn block(b: &Batch, p: &YongsanPoint, key: Mat, x: f64, h: f64, w: f64, rise: f64, len: f64, color: u32) {
     b.block(key, p.x - p.dz * x, p.y + h, p.z + p.dx * x, w, rise, len, color, p.yaw);
 }
 
 // All long pieces share a chord and grade. Adjacent batches may cut
 // through a span, but always use the same XYZ at their common boundary.
-fn chord(b: &Batch, a: YongsanPoint, z: YongsanPoint) -> impl Fn(&str, f64, f64, f64, f64, u32) {
+fn chord(b: &Batch, a: YongsanPoint, z: YongsanPoint) -> impl Fn(Mat, f64, f64, f64, f64, u32) {
     let (dx, dy, dz) = (z.x - a.x, z.y - a.y, z.z - a.z);
     let len = js::hypot(&[dx, dy, dz]);
     let mut rot = *Matrix4::new().make_rotation_y(js::atan2(-dx, -dz));
@@ -47,7 +47,7 @@ fn chord(b: &Batch, a: YongsanPoint, z: YongsanPoint) -> impl Fn(&str, f64, f64,
             (a.y + z.y) / 2. + h,
             (a.z + z.z) / 2. + rot.elements[2] * x,
         );
-        UNIT.with(|unit| b.add(unit, key, &m, color));
+        b.add(&UNIT, key, &m, color);
     }
 }
 
@@ -117,33 +117,33 @@ fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool) 
             side > 0 || m < -418. || m > -268.
         };
         if !active {
-            bar("stone", 0., -0.45, 3.9, 0.36, if upper { 0xb0a495 } else { 0x877966 });
+            bar(Mat::STONE, 0., -0.45, 3.9, 0.36, if upper { 0xb0a495 } else { 0x877966 });
             for sign in [-1., 1.] {
-                bar("base", sign * 0.751, -0.115, 0.114, 0.16, 0x684941);
-                bar("steel", sign * 0.751, -0.019, 0.078, 0.042, 0xb2b4ad);
+                bar(Mat::BASE, sign * 0.751, -0.115, 0.114, 0.16, 0x684941);
+                bar(Mat::STEEL, sign * 0.751, -0.019, 0.078, 0.042, 0xb2b4ad);
             }
-            bar("base", 0., 5.19, 0.03, 0.028, 0x574b39);
-            bar("base", 0., 6.02, 0.03, 0.028, 0x4b4335);
-            block(b, p, "steel", 0., 5.61, 0.021, 0.85, 0.021, 0x554839);
+            bar(Mat::BASE, 0., 5.19, 0.03, 0.028, 0x574b39);
+            bar(Mat::BASE, 0., 6.02, 0.03, 0.028, 0x4b4335);
+            block(b, p, Mat::STEEL, 0., 5.61, 0.021, 0.85, 0.021, 0x554839);
         }
         if !upper {
-            bar("stone", 0., -2.93, 4.55, 4.64, 0x827965);
+            bar(Mat::STONE, 0., -2.93, 4.55, 4.64, 0x827965);
             continue;
         }
-        bar("base", 0., -0.74, 5.8, 0.46, 0x98988e);
+        bar(Mat::BASE, 0., -0.74, 5.8, 0.46, 0x98988e);
         if bridge {
-            bar("base", 0., -1.04, 5.45, 0.26, 0x565853);
+            bar(Mat::BASE, 0., -1.04, 5.45, 0.26, 0x565853);
             for k in [-1., 1.] {
-                bar("paint", k * 1.94, -1.88, 0.23, 1.73, STEEL);
-                bar("paint", k * 1.94, -2.71, 0.72, 0.16, FLANGE);
+                bar(Mat::PAINT, k * 1.94, -1.88, 0.23, 1.73, STEEL);
+                bar(Mat::PAINT, k * 1.94, -2.71, 0.72, 0.16, FLANGE);
             }
-            block(b, p, "paint", 0., -1.76, 4.04, 1.18, 0.19, 0x38574f);
+            block(b, p, Mat::PAINT, 0., -1.76, 4.04, 1.18, 0.19, 0x38574f);
         } else {
             // Retaining walls follow the rising tracks from the turnout and
             // the Hyochang tunnel. Only the crossing itself is open underneath.
             let depth = js::max(2., p.y - 14.);
-            bar("cement", 0., -0.92 - depth / 2., 5.34, depth, CEMENT);
-            block(b, p, "base", 0., -0.9 - depth / 2., 5.5, depth, 0.24, 0x999b96);
+            bar(Mat::CEMENT, 0., -0.92 - depth / 2., 5.34, depth, CEMENT);
+            block(b, p, Mat::BASE, 0., -0.9 - depth / 2., 5.5, depth, 0.24, 0x999b96);
         }
         let walls = if single {
             vec![-1., 1.]
@@ -153,17 +153,17 @@ fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool) 
             vec![]
         };
         for k in walls {
-            bar("base", k * 2.73, -0.41, 0.46, 0.65, CEMENT);
-            bar("base", k * 2.76, -0.07, 0.52, 0.11, 0x979a90);
+            bar(Mat::BASE, k * 2.73, -0.41, 0.46, 0.65, CEMENT);
+            bar(Mat::BASE, k * 2.76, -0.07, 0.52, 0.11, 0x979a90);
             for h in [0.28, 0.65, 1.04] {
-                bar("steel", k * 2.78, h, 0.062, 0.058, IRON);
+                bar(Mat::STEEL, k * 2.78, h, 0.062, 0.058, IRON);
             }
             for d in [a, (a + z) / 2.] {
                 let post = &r.point(d);
-                block(b, post, "base", k * 2.78, 0.49, 0.083, 1.18, 0.09, IRON);
+                block(b, post, Mat::BASE, k * 2.78, 0.49, 0.083, 1.18, 0.09, IRON);
                 if bridge {
-                    block(b, post, "paint", k * 2.1, -1.89, 0.34, 1.53, 0.125, 0x628779);
-                    block(b, post, "steel", k * 2.64, -0.73, 0.17, 0.14, 0.22, 0x575751);
+                    block(b, post, Mat::PAINT, k * 2.1, -1.89, 0.34, 1.53, 0.125, 0x628779);
+                    block(b, post, Mat::STEEL, k * 2.64, -0.73, 0.17, 0.14, 0.22, 0x575751);
                 }
             }
         }
@@ -178,7 +178,7 @@ fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool) 
             if branch && (if side > 0 { s < -756. || s > -356. } else { s > -289. && s < -272. || s > -212. }) {
                 continue;
             }
-            block(b, &r.point(s), "base", 0., if branch { -0.225 } else { -0.211 }, 2.37, 0.123, 0.238, 0x918a7d);
+            block(b, &r.point(s), Mat::BASE, 0., if branch { -0.225 } else { -0.211 }, 2.37, 0.123, 0.238, 0x918a7d);
         }
     }
 }
@@ -204,7 +204,7 @@ fn portals(part: &Part, r: &YongsanTrack, from: f64, to: f64, pair: Option<&Yong
             let other = pair.point(s - (q.x - p.x) * p.dx - (q.z - p.z) * p.dz);
             width = (other.z - p.z) * p.dx - (other.x - p.x) * p.dz;
         }
-        let place = |x: f64, h: f64, w: f64, height: f64, l: f64, c: u32| block(b, p, "base", x, h, w, height, l, c);
+        let place = |x: f64, h: f64, w: f64, height: f64, l: f64, c: u32| block(b, p, Mat::BASE, x, h, w, height, l, c);
         for x in [-2.57, width + 2.57] {
             place(x, 3.48, 0.23, 7.72, 0.23, 0x808582);
             place(x, 0.12, 0.48, 0.54, 0.48, CEMENT);
@@ -220,7 +220,7 @@ fn portals(part: &Part, r: &YongsanTrack, from: f64, to: f64, pair: Option<&Yong
         for j in 0..n {
             let x = -2.57 + j as f64 * (width + 5.14) / n as f64;
             let (y0, y1) = if j % 2 != 0 { (7.12, 6.61) } else { (6.61, 7.12) };
-            b.rod("steel", offset(p, x, y0), offset(p, x + (width + 5.14) / n as f64, y1), 0.028, IRON, 0.058);
+            b.rod(Mat::STEEL, offset(p, x, y0), offset(p, x + (width + 5.14) / n as f64, y1), 0.028, IRON, 0.058);
         }
         for x in if pair.is_some() { vec![0., width] } else { vec![0.] } {
             place(x, 6.31, 0.048, 0.64, 0.048, IRON);
@@ -229,7 +229,7 @@ fn portals(part: &Part, r: &YongsanTrack, from: f64, to: f64, pair: Option<&Yong
                 place(x, 6.26 + j as f64 * 0.075, 0.21, 0.046, 0.21, 0x574535);
             }
             place(x + k * 0.51, 5.26, 1.06, 0.07, 0.07, IRON);
-            b.rod("steel", offset(p, x + k, 5.27), offset(p, x + k * 2.53, 6.21), 0.045, IRON, 0.);
+            b.rod(Mat::STEEL, offset(p, x + k, 5.27), offset(p, x + k * 2.53, 6.21), 0.045, IRON, 0.);
         }
     }
 }
@@ -249,14 +249,14 @@ fn supports(part: &Part, hub: &Junction) {
         }
         let p = &hub.one_down.point(s);
         let h = top - p.y;
-        block(b, p, "cement", x, (h - 6.) / 2., 1.16, h + 6., length, 0xb5b1a6);
-        block(b, p, "base", x, h - 0.51, 1.54, 0.92, length + 0.23, 0x9d9c93);
-        block(b, p, "base", x, h - 0.12, 1.67, 0.24, length + 0.29, 0xd0cec3);
+        block(b, p, Mat::CEMENT, x, (h - 6.) / 2., 1.16, h + 6., length, 0xb5b1a6);
+        block(b, p, Mat::BASE, x, h - 0.51, 1.54, 0.92, length + 0.23, 0x9d9c93);
+        block(b, p, Mat::BASE, x, h - 0.12, 1.67, 0.24, length + 0.29, 0xd0cec3);
         let mut j = -length / 2. + 1.;
         while j < length / 2. {
             let q = &hub.one_down.point(s + j);
-            block(b, q, "cement", x, (h - 2.) / 2., 1.44, h, 0.62, 0xaba99e);
-            block(b, q, "base", x, h - 1.17, 1.59, 0.62, 0.75, 0x999990);
+            block(b, q, Mat::CEMENT, x, (h - 2.) / 2., 1.44, h, 0.62, 0xaba99e);
+            block(b, q, Mat::BASE, x, h - 1.17, 1.59, 0.62, 0.75, 0x999990);
             j += 2.75;
         }
     }
@@ -267,10 +267,10 @@ fn supports(part: &Part, hub: &Junction) {
         }
         let p = &hub.down.point(s);
         let height = p.y - 16.;
-        block(b, p, "cement", 2.12, -2.96, 9.76, 1.37, 1.78, CEMENT);
+        block(b, p, Mat::CEMENT, 2.12, -2.96, 9.76, 1.37, 1.78, CEMENT);
         for x in [-0.78, 5.02] {
-            block(b, p, "cement", x, -3.38 - height / 2., 1.42, height, 1.62, 0xb8b8ac);
-            block(b, p, "base", x, -3.96, 2.04, 0.89, 1.74, 0x999c8e);
+            block(b, p, Mat::CEMENT, x, -3.38 - height / 2., 1.42, height, 1.62, 0xb8b8ac);
+            block(b, p, Mat::BASE, x, -3.96, 2.04, 0.89, 1.74, 0x999c8e);
         }
     }
 }
@@ -285,12 +285,12 @@ fn equipment(part: &Part, hub: &Junction) {
         }
         let p = &hub.one_down.point(s);
         let at = |x: f64| offset(p, x, 0.19);
-        block(b, p, "cement", -7.75, -0.86, 2.24, 0.43, 2.13, 0x918d81);
-        b.rod("base", at(-8.36), at(-7.14), 0.71, 0x385990, 0.);
+        block(b, p, Mat::CEMENT, -7.75, -0.86, 2.24, 0.43, 2.13, 0x918d81);
+        b.rod(Mat::BASE, at(-8.36), at(-7.14), 0.71, 0x385990, 0.);
         for x in [-8.4, -7.1] {
-            b.rod("paint", at(x - 0.06), at(x + 0.06), 0.85, 0xc8a12a, 0.);
-            b.rod("base", at(x - 0.09), at(x + 0.09), 0.22, 0xa37e2b, 0.);
-            b.rod("base", at(x - 0.10), at(x + 0.10), 0.091, 0x574b37, 0.);
+            b.rod(Mat::PAINT, at(x - 0.06), at(x + 0.06), 0.85, 0xc8a12a, 0.);
+            b.rod(Mat::BASE, at(x - 0.09), at(x + 0.09), 0.22, 0xa37e2b, 0.);
+            b.rod(Mat::BASE, at(x - 0.10), at(x + 0.10), 0.091, 0x574b37, 0.);
         }
     }
     for s in [-488., -471., -443., -414., -392., -364.] {
@@ -313,7 +313,7 @@ fn equipment(part: &Part, hub: &Junction) {
                 let (w, h, l) = (0.37 + roll() * 0.39, 1.08 + roll() * 0.64, 0.64 + roll() * 0.48);
                 shape.scale(v3(w, h, l)).set_position(centre.x, centre.y, centre.z);
                 let color = [0x4e613b, 0x415333, 0x626e3c, 0x617646][(4. * roll()).floor() as usize];
-                LEAVES.with(|leaves| b.add(leaves, "base", &shape, color));
+                b.add(&LEAVES, Mat::BASE, &shape, color);
                 k += 0.72;
             }
             j += 0.49;
@@ -330,7 +330,7 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
     let lo = ((if c.dir > 0. { a } else { z }) - hub.yongsan) * c.dir;
     let hi = lo + z - a;
     let part = &Part { b, lo, hi };
-    let commuter = &*c.line.code == "Kc";
+    let commuter = c.line.code == "Kc";
     if lo >= if commuter { -140. } else { -180. } || hi <= hub.ktx.start {
         return;
     }
@@ -351,4 +351,25 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
     portals(part, down, -261., -209., Some(up), false);
     supports(part, hub);
     equipment(part, hub);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{check, course, model};
+
+    #[test]
+    fn same_as_web() {
+        let kit = Surfaces::open();
+        check("scene/yongsan-flyover", |_, input| {
+            let c = &course(input);
+            let chunk = |a: f64| {
+                let b = Batch::new(c, &kit, "");
+                yongsan_flyover(&b, a, a + 60.);
+                model(&b.finish(), &kit)
+            };
+            input["at"].nums().into_iter().map(chunk).collect::<Vec<_>>().into()
+        });
+    }
 }
