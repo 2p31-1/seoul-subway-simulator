@@ -133,3 +133,19 @@ pub fn noryangjin_market(b: &Batch, a: f64, z: f64) {
         turf(Mat::BASE, 0., 0.09, 0., 0.15, 0.04, 66., 0xe2e2d7);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::Value;
+    use crate::scene::guro_yard::fixture::{course, drawn};
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/noryangjin-market", |_, input| {
+            let c = course(input);
+            let spans = input["spans"].list();
+            Value::List(spans.iter().map(|s| drawn(&c, |b| noryangjin_market(b, s[0].num(), s[1].num()))).collect())
+        });
+    }
+}

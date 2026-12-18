@@ -163,3 +163,17 @@ pub fn yongsan_roof(b: &Batch, d: f64, center: f64, end: f64) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::guro_yard::fixture::{course, drawn};
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/yongsan-roof", |_, input| {
+            let a = input["args"].nums();
+            drawn(&course(input), |b| yongsan_roof(b, a[0], a[1], a[2]))
+        });
+    }
+}
