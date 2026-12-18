@@ -100,6 +100,13 @@ PORT=5297 node scripts/seoul/check-pwa.mjs
 
 검사에는 Playwright의 Chromium을 사용합니다. 설치 안내, 닫은 뒤 재방문, 수동 열기, 설치된 화면, 앱 아이콘과 오프라인 홈 재시작을 검사합니다. iOS와 Android의 브라우저 환경과 설치 이벤트는 모의합니다. 설치 후 실제 기기에서 아이콘과 독립 실행을 별도로 확인하세요.
 
+개발 서버에서 주행 중 조작계가 3D 화면을 가리는 비율을 기기별로 잽니다. 방법과 목표는 [모바일 화면 설계](../../docs/mobile-immersive-ui.md)에 있습니다.
+
+```sh
+MIN=90 node scripts/seoul/check-immersion.mjs
+node tests/changeover-hud.browser.mjs
+```
+
 ## 일반열차와 고속열차
 
 2026년 11월 3일 적용 KTX·일반열차 시각표 엑셀 파일 두 개가 있는 디렉터리를 지정합니다. 변환에는 Python과 openpyxl이 필요합니다.
