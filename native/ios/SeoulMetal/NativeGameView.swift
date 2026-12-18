@@ -129,6 +129,7 @@ final class NativeGameView: UIView {
             "query": query,
             "width": width, "height": height, "scale": Double(scale),
             "insets": [edge.top, edge.right, edge.bottom, edge.left].map(Double.init),
+            "silent": AudioSession.silenced,
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: options),
               let text = String(data: json, encoding: .utf8) else { return }
