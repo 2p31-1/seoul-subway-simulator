@@ -107,13 +107,7 @@ fn main() -> Result<(), String> {
             let ops = image["ops"].as_array().map_or(&[][..], |v| v);
             let mut replay = match canvases.remove(&id) {
                 Some(r) if image["reset"] != true => r,
-                _ => {
-                    let mut r = Replay::new(w, h);
-                    if image["opaque"] == true {
-                        r.context.write(&[0, 0, 0, 255].repeat(w * h), 0, 0, w);
-                    }
-                    r
-                }
+                _ => Replay::new(w, h, image["opaque"] == true),
             };
             let start = Instant::now();
             let shelf = Shelf { bundle: &bundle, canvases: &canvases, files: &pictures };

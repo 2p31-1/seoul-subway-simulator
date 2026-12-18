@@ -534,7 +534,7 @@ impl Font {
         });
         let (a, d) = match read {
             Some((a, d)) if a > 0. && a + d > 0. => (a, d),
-            _ => unsafe { (CTFontGetAscent(self.ct.0), CTFontGetDescent(self.ct.0)) },
+            _ => (f64::from(self.ascent), f64::from(self.descent)),
         };
         let k = self.size / (a + d);
         (a * k, d * k)
