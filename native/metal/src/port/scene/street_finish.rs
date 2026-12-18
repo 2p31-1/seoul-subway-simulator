@@ -577,16 +577,7 @@ mod tests {
                 kit.set("Seoul foliage", Material { vertex_colors: true, ..Material::standard() });
                 let b = Batch::new(&course(input), &kit, "");
                 let seed = random(5.);
-                let clearance =
-                    crate::scene::clearance::Clearance::sampled(
-                        |x, _, _, _, _| {
-                            if (x / 60.).floor() % 9. == 0. {
-                                99.
-                            } else {
-                                f64::NEG_INFINITY
-                            }
-                        },
-                    );
+                let floor = |x: f64, _: f64, _: f64, _: f64, _: f64| if (x / 60.).floor() % 9. == 0. { 99. } else { f64::NEG_INFINITY };
                 for i in 0..90 {
                     let width = [10., 14., 23.4][i % 3];
                     let (at, yaw, _) = frame(i);
@@ -599,7 +590,7 @@ mod tests {
                     street_trees(
                         &b,
                         &Ground,
-                        &clearance,
+                        &floor,
                         &Verge {
                             at: &near,
                             edge: sign * width / 2.,
