@@ -1,7 +1,7 @@
 //! Platform signs of the Seoul network (src/scene/koreanSigns.ts).
 use super::sign_readings::readings;
 use super::station_plaques::spread;
-use crate::course::{Platform, Siding};
+use crate::course::Platform;
 use crate::identity::display_line;
 use crate::js;
 use crate::lines::{Line, Stop};
@@ -155,7 +155,7 @@ pub(super) fn among(code: &str, set: &str) -> bool {
 pub struct KoreanSigns {
     line: Arc<Line>,
     s: Stop,
-    siding: Option<Siding>,
+    siding: Option<String>,
     outside: bool,
     links: Vec<Arc<Line>>,
     extra: &'static str,
@@ -220,7 +220,7 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>]) -> Kor
     KoreanSigns {
         line: line.clone(),
         s: s.clone(),
-        siding: st.siding,
+        siding: st.siding.clone(),
         outside: st.outside,
         links: links.to_vec(),
         extra,
@@ -605,10 +605,10 @@ impl KoreanSigns {
             self.label(p, &self.s.name, 823., 93., 105., 493., hue, 700.);
             self.label(p, english(&self.s), 823., 180., 46., 495., hue, 500.);
             self.label(p, self.extra, 823., 234., 34., 495., hue, 500.);
-            if matches!(self.siding, Some(Siding::Inner | Siding::Outer)) {
+            if matches!(self.siding.as_deref(), Some("inner" | "outer")) {
                 self.label(
                     p,
-                    if self.siding == Some(Siding::Inner) { "급행 Express" } else { "일반 Local" },
+                    if self.siding.as_deref() == Some("inner") { "급행 Express" } else { "일반 Local" },
                     1354.,
                     248.,
                     32.,

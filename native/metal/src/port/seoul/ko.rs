@@ -1,4 +1,5 @@
 //! Korean wording of the interface and the signs (src/seoul/ko.ts).
+use std::borrow::Cow;
 
 fn labels(en: &str) -> Option<&'static str> {
     Some(match en {
@@ -189,11 +190,11 @@ fn signs(s: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
-pub fn sign_text(s: &str) -> String {
+pub fn sign_text(s: &str) -> Cow<'_, str> {
     if let Some(sign) = signs(s) {
         return sign.into();
     }
-    let mut out = s.to_owned();
+    let mut out = Cow::Borrowed(s);
     for (from, to) in [
         (" 方面", " 방면"),
         ("号車", "호차"),
@@ -202,7 +203,9 @@ pub fn sign_text(s: &str) -> String {
         ("右側のドア", "내리실 문 오른쪽"),
         ("駅のご案内", "노선도"),
     ] {
-        out = out.replacen(from, to, 1);
+        if out.contains(from) {
+            out = out.replacen(from, to, 1).into();
+        }
     }
     out
 }

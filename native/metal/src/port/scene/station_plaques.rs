@@ -6,10 +6,8 @@ use crate::course::Platform;
 use crate::js;
 use crate::lines::{Line, Stop};
 use crate::three::Path2D;
-use std::rc::Rc;
 
-pub type Paint = Rc<dyn Fn(&Ctx, f64, Option<&Stop>, Option<&Stop>)>;
-#[derive(Clone)]
+pub type Paint = Box<dyn Fn(&Ctx, f64, Option<&Stop>, Option<&Stop>) + Send + Sync>;
 pub struct Panel {
     pub width: f64,
     pub height: f64,
@@ -24,8 +22,8 @@ pub struct Panel {
     pub paint: Paint,
 }
 impl Panel {
-    fn new(width: f64, height: f64, px: f64, py: f64, paint: impl Fn(&Ctx, f64, Option<&Stop>, Option<&Stop>) + 'static) -> Self {
-        Self { width, height, px, py, edge: None, bands: Vec::new(), enamel: false, panels: None, paint: Rc::new(paint) }
+    fn new(width: f64, height: f64, px: f64, py: f64, paint: impl Fn(&Ctx, f64, Option<&Stop>, Option<&Stop>) + Send + Sync + 'static) -> Self {
+        Self { width, height, px, py, edge: None, bands: Vec::new(), enamel: false, panels: None, paint: Box::new(paint) }
     }
 }
 /// `text.split('').join(gap)`.
