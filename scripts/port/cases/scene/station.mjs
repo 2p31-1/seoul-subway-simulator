@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {Station} from '../../../../src/scene/station.ts'
 import {platformExits} from '../../../../src/scene/platform-access.ts'
+import {loadSeoulTrees} from '../../../../src/scene/seoul-facades.ts'
 import {trip,surfaces,network} from '../../fixture.mjs'
 // 노선, 출발역, 방향, 만들 역의 번호(역 코드).
 const places=[
@@ -21,6 +22,7 @@ const cases={}
 const only=process.env.STATION
 for(const [route,from,dir,code,name] of places)if(!only||only.split(',').includes(route+':'+(code??'')))cases[route+' '+(dir>0?'':'역방향 ')+(code??'')+' '+name]=async()=>{
   const {course,input}=await trip(route,from,dir),kit=await surfaces(),scene=new T.Scene(),net=await network()
+  await loadSeoulTrees(kit)
   const st=code?course.stations.find(s=>s.stop.code===code):course.stations[1]
   if(!st)throw Error('역 없음 '+route+' '+code+': '+course.stations.map(s=>s.stop.code+s.stop.name).join(' '))
   const station=new Station(course,kit,st,net,scene)
