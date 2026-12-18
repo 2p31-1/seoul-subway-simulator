@@ -291,7 +291,7 @@ impl From<&Material> for Value {
         put("normalScale", only(lit, m.normal_scale.into()));
         put("bumpScale", only(lit, m.bump_scale.into()));
         put("aoMapIntensity", only(l != Lighting::Custom && l != Lighting::Points, m.ao_map_intensity.into()));
-        put("envMapIntensity", only(lit || l == Lighting::Basic, m.env_map_intensity.into()));
+        put("envMapIntensity", only(lit, m.env_map_intensity.into()));
         put("program", m.program.map(|p| p.0).into());
         for (k, t) in [
             ("map", &m.map),
@@ -355,6 +355,8 @@ fn compare(path: &str, web: &Value, port: &Value, out: &mut Vec<String>) {
     };
     match (web, port) {
         (Value::Num(a), Value::Num(b)) if a.to_bits() == b.to_bits() || a.is_nan() && b.is_nan() => {}
+        // `==` would take 0 and -0 for the same.
+        (Value::Num(a), Value::Num(b)) => out.push(format!("{path}: web {a:?} port {b:?}")),
         (Value::F32(a), Value::F32(b)) if a.len() == b.len() => {
             let bad = |(_, (a, b)): &(usize, (&f32, &f32))| a.to_bits() != b.to_bits() && !(a.is_nan() && b.is_nan());
             many(a.iter().zip(b).enumerate().filter(bad).map(|(i, (a, b))| row(i, *a as f64, *b as f64)).collect(), a.len());
