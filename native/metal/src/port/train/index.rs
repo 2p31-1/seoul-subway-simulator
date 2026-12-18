@@ -78,16 +78,21 @@ fn parts(buffers: CoachBuffers) -> Parts {
     let list = buffers.parts().into_iter().enumerate();
     list.filter(|(_, g)| !g.indices.is_empty()).map(|(kind, g)| (kind, Arc::new(g))).collect()
 }
-fn add(model: &mut Model, node: usize, keys: &[Mat; 4], parts: &Parts, distant: bool) -> Range<usize> {
+fn add(model: &mut Model, node: usize, coatings: &Coatings, parts: &Parts, distant: bool) -> Range<usize> {
     let from = model.draws.len();
     for (kind, g) in parts {
-        let mut draw = Draw::new(Shape::Coach(g.clone()), keys[*kind]);
+        let mut draw = Draw::new(Shape::Coach(g.clone()), coatings.keys[*kind]);
+        draw.depth = Some(coatings.depth);
         draw.node = node;
         draw.cast_shadow = *kind == 0 && !distant;
         draw.receive_shadow = *kind == 0;
         model.push(draw);
     }
     from..model.draws.len()
+}
+fn share_shadows(kit: &Surfaces, draw: &mut Draw) {
+    draw.cast_shadow = !kit.material(draw.material).transparent;
+    draw.receive_shadow = true;
 }
 pub(super) fn posed(position: Vector3, turn: Euler) -> Matrix4 {
     let mut q = Quaternion::default();
@@ -127,6 +132,10 @@ pub struct Train {
     places: Vec<Matrix4>,
     shells: Stage,
     saloons: [Stage; 3],
+    /// Interiors that already take part in the shadows, and the material
+    /// of each draw of those the renderer has.
+    shared: [bool; 3],
+    interiors: [Vec<Mat>; 3],
     last_time: Option<f64>,
     last_speed: f64,
 }
@@ -167,7 +176,7 @@ pub fn make_train(
         let [lead, coach, rear] = [Role::Lead, Role::Coach, Role::Rear].map(body);
         let saloon = (!distant).then(|| s.spawn(|| saloon(f, Role::Lead, &coatings)));
         let [lead, coach, rear] = [lead, coach, rear].map(|t| t.join().unwrap());
-        let keys = &coatings.keys;
+        let keys = &coatings;
         let collector = (f.wire != 0.).then(|| parts(mesh(|m| pantograph(m, f))));
         let mut model = Model::default();
         let mut bodies = vec![];
@@ -196,7 +205,10 @@ pub fn make_train(
             if let Some(collector) = collector.as_ref().filter(|_| powered) {
                 let turned = f.code == "K5" && f.number == "5001";
                 let node = self::facing(&mut model, car, turned);
-                add(&mut model, node, keys, collector, false);
+                // A clone in three.js loses its material for shadows.
+                for draw in add(&mut model, node, keys, collector, false) {
+                    model.draws[draw].depth = None
+                }
             }
         }
         (model, bodies, saloon.map(|t| t.join().unwrap()))
@@ -214,6 +226,8 @@ pub fn make_train(
         places: vec![Matrix4::new(); cars],
         shells: Stage::Ready(model),
         saloons: [saloon.map_or(Stage::Missing, Stage::Ready), Stage::Missing, Stage::Missing],
+        shared: [false; 3],
+        interiors: Default::default(),
         last_time: None,
         last_speed: 0.,
         coatings,
@@ -223,7 +237,7 @@ pub fn make_train(
 /// The detailed interior of one kind of car. Takes a while, so prepare the
 /// one needed next on a worker thread and hand it over with `set_saloon`.
 pub fn saloon(f: &TrainSpec, role: Role, coatings: &Coatings) -> Model {
-    let keys = &coatings.keys;
+    let keys = coatings;
     let mut model = Model::default();
     let car = model.node(0, Matrix4::new());
     let lead = role == Role::Lead && !open_end(&f.code);
@@ -272,6 +286,46 @@ impl Train {
     pub fn show(&mut self, sink: &mut dyn SceneSink) {
         insert(&mut self.shells, sink);
         self.set_interior_car(sink, 0.);
+    }
+    /// `show` for the train the player rides, opened at a car. The world
+    /// lets every part it finds in the cars take part in the shadows. The
+    /// plain body of the open car is not among them and keeps its own.
+    pub fn show_own(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, car: f64) {
+        let first = self.car_at(car);
+        if let Stage::Ready(shells) = &mut self.shells {
+            let hidden = if self.distant { 0..0 } else { self.bodies[first].clone() };
+            for (_, draw) in shells.draws.iter_mut().enumerate().filter(|(i, _)| !hidden.contains(i)) {
+                share_shadows(kit, draw)
+            }
+        }
+        insert(&mut self.shells, sink);
+        self.choose_car(kit, sink, car);
+    }
+    /// `set_interior_car` for a passenger who picks a car, which brings its
+    /// interior into the shadows too.
+    pub fn choose_car(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, car: f64) {
+        if self.distant || !car.is_finite() {
+            return;
+        }
+        let index = self.car_at(car);
+        if let Some(role) = self.needs_saloon(index) {
+            self.saloons[role as usize] = Stage::Ready(saloon(&self.spec, role, &self.coatings))
+        }
+        let role = role(&self.spec, index) as usize;
+        let shared = std::mem::replace(&mut self.shared[role], true);
+        match &mut self.saloons[role] {
+            Stage::Ready(model) => model.draws.iter_mut().for_each(|draw| share_shadows(kit, draw)),
+            Stage::Shown(id) if !shared => {
+                for (i, key) in self.interiors[role].iter().enumerate() {
+                    sink.set_draw_shadow(*id, i, !kit.material(*key).transparent, true)
+                }
+            }
+            _ => (),
+        }
+        self.set_interior_car(sink, car);
+    }
+    fn car_at(&self, index: f64) -> usize {
+        clamp(js::trunc(index), 0., self.places.len() as f64 - 1.) as usize
     }
     /// Move a car. The matrix puts the local rail-level frame in the world.
     pub fn place(&mut self, sink: &mut dyn SceneSink, car: usize, world: Matrix4) {
@@ -336,7 +390,7 @@ impl Train {
         if self.distant || !index.is_finite() {
             return;
         }
-        let index = clamp(js::trunc(index), 0., self.places.len() as f64 - 1.) as usize;
+        let index = self.car_at(index);
         if self.selected == Some(index) {
             return;
         }
@@ -352,7 +406,11 @@ impl Train {
         for draw in self.bodies[index].clone() {
             sink.set_draw_visible(shells, draw, false)
         }
-        let id = insert(&mut self.saloons[role(&self.spec, index) as usize], sink);
+        let role = role(&self.spec, index) as usize;
+        if let Stage::Ready(model) = &self.saloons[role] {
+            self.interiors[role] = model.draws.iter().map(|d| d.material).collect()
+        }
+        let id = insert(&mut self.saloons[role], sink);
         sink.set_transform(id, 1, &self.places[index]);
         sink.set_node_visible(id, 1, true);
         // Seoul coach sheets include fixed livery marks and priority placards.
@@ -548,6 +606,10 @@ mod tests {
                 self.hidden.push((id.0 as usize, draw))
             }
         }
+        fn set_draw_shadow(&mut self, id: ModelId, draw: usize, cast: bool, receive: bool) {
+            let draw = &mut self.models[id.0 as usize].draws[draw];
+            (draw.cast_shadow, draw.receive_shadow) = (cast, receive)
+        }
         fn write_instances(&mut self, _: ModelId, _: usize, _: usize, _: &[crate::model::Instance]) {}
         fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
         fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
@@ -574,6 +636,7 @@ mod tests {
                         let numbers = |pick: fn(&crate::geom::Vertex) -> Vec<f32>| Value::F32(g.vertices.iter().flat_map(pick).collect());
                         views.push(Value::object([
                             ("at", model.world(draw.node).into()),
+                            ("shadow", [draw.cast_shadow, draw.receive_shadow].into()),
                             ("position", numbers(|v| v.position.to_vec())),
                             ("normal", numbers(|v| v.normal.to_vec())),
                             ("uv", numbers(|v| v.uv.to_vec())),
@@ -589,6 +652,7 @@ mod tests {
                     ("saloon", (id != 0).into()),
                     ("at", model.world(draw.node).into()),
                     ("shadow", [draw.cast_shadow, draw.receive_shadow].into()),
+                    ("depth", draw.depth.map_or(Value::Null, |key| kit.material(key).program.unwrap().0.into())),
                     ("kind", kit.material(draw.material).program.unwrap().0.into()),
                     ("mesh", stage.digests.borrow_mut().entry(Arc::as_ptr(g)).or_insert_with(|| digest(g, false)).clone()),
                 ]))
@@ -633,6 +697,24 @@ mod tests {
                 ("moved", moved),
                 ("switched", look(&train, &stage, &kit)),
             ])
+        });
+    }
+
+    /// The world shares the shadows of the train a passenger rides.
+    #[test]
+    fn rides_same_as_web() {
+        check("train/ride", |_, input| {
+            let code = input["code"].text();
+            let (kit, mut stage) = (Surfaces::default(), Stage::default());
+            let mut train = make_train(&kit, "test", code, get_train_spec(code, None), &blank(), false);
+            train.show_own(&kit, &mut stage, input["first"].num());
+            let mut seen = vec![look(&train, &stage, &kit)["cars"].clone()];
+            for step in input["steps"].list() {
+                let (car, choose) = (step["car"].num(), step["choose"].bool());
+                if choose { train.choose_car(&kit, &mut stage, car) } else { train.set_interior_car(&mut stage, car) }
+                seen.push(look(&train, &stage, &kit)["cars"].clone());
+            }
+            seen.into()
         });
     }
 

@@ -4,12 +4,12 @@ import {getTrainSpec} from '../../../../src/train/fleet.ts'
 import {makeTrain} from '../../../../src/train/index.ts'
 import {digest} from './body.mjs'
 import {sets} from './fleet-list.mjs'
-const stop=(name,code)=>({name,code,en:name,d:0,x:0,y:0})
+export const stop=(name,code)=>({name,code,en:name,d:0,x:0,y:0})
 const steps=[[0,0,0,0,50000],[12,5,0,0,50000.2],[31.5,3,0,0,50001.4],[40,-4,0,0,50001.5],[8,-9,0,0,50002],[0,-9,.35,0,50002.1],[0,0,1,1,50002.6]]
 const digests=new WeakMap()
 function once(g){let d=digests.get(g);if(!d)digests.set(g,d=digest(g));return d}
 const matrix=m=>[...m.elements]
-function look(train){
+export function look(train){
   const views=[]
   const cars=train.cars.map(car=>{
     car.updateMatrixWorld(true)
@@ -18,12 +18,12 @@ function look(train){
       if(!o.isMesh)return
       const a=o.geometry.attributes,m=o.material
       if(!a.railFinish){
-        views.push({at:matrix(o.matrixWorld),position:a.position.array,normal:a.normal.array,uv:a.uv.array,color:m.color.toArray(),
+        views.push({at:matrix(o.matrixWorld),shadow:[o.castShadow,o.receiveShadow],position:a.position.array,normal:a.normal.array,uv:a.uv.array,color:m.color.toArray(),
           emissive:m.emissive?.toArray()??[0,0,0],toneMapped:m.toneMapped,front:m.side===FrontSide})
         return
       }
       out.push({saloon:/saloon|controller/.test(o.parent.name),at:matrix(o.matrixWorld),shadow:[o.castShadow,o.receiveShadow],
-        kind:o.material.customProgramCacheKey(),mesh:once(o.geometry),id:o.id})
+        depth:o.customDepthMaterial?.customProgramCacheKey()??null,kind:o.material.customProgramCacheKey(),mesh:once(o.geometry),id:o.id})
     })
     // 같은 거리의 물체는 만든 순서(id)로 그려진다.
     return out.sort((a,b)=>b.saloon-a.saloon||a.id-b.id).map(({id,...rest})=>rest)
