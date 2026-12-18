@@ -1,0 +1,390 @@
+//! Materials as plain descriptions. The renderer turns each into a pipeline
+//! and a bind group once, when a model that uses it arrives.
+use crate::geom::{Color, Vector2, rgb, v2};
+use crate::texture::Texture;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
+
+/// The key of a material: a hash of its web name, worked out by the
+/// compiler for fixed names. `const PANEL: Mat = mat("oksu-web");`
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Mat(pub u64);
+/// FNV-1a. Use it at run time only where a sign gets its name.
+pub const fn mat(name: &str) -> Mat {
+    let bytes = name.as_bytes();
+    let mut h = 0xcbf29ce484222325u64;
+    let mut i = 0;
+    while i < bytes.len() {
+        h = (h ^ bytes[i] as u64).wrapping_mul(0x100000001b3);
+        i += 1;
+    }
+    Mat(h)
+}
+impl std::fmt::Debug for Mat {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "Mat({:016x})", self.0)
+    }
+}
+/// The materials of materials.ts. Other modules declare their own the same way.
+impl Mat {
+    pub const BASE: Self = mat("base");
+    pub const RUBBER: Self = mat("rubber");
+    pub const PAINT: Self = mat("paint");
+    pub const STEEL: Self = mat("steel");
+    pub const CHROME: Self = mat("chrome");
+    pub const GLASS: Self = mat("glass");
+    pub const LIGHT: Self = mat("light");
+    pub const DIM: Self = mat("dim");
+    pub const GLOOM: Self = mat("gloom");
+    pub const RED: Self = mat("red");
+    pub const LAMP: Self = mat("lamp");
+    pub const STRIP: Self = mat("strip");
+    pub const SHADOW: Self = mat("shadow");
+    pub const REFLECTION: Self = mat("reflection");
+    pub const BUMPS: Self = mat("bumps");
+    pub const RIBS: Self = mat("ribs");
+    pub const CEMENT: Self = mat("cement");
+    pub const LINER: Self = mat("liner");
+    pub const BED: Self = mat("bed");
+    pub const STONE: Self = mat("stone");
+    pub const GRANITE: Self = mat("granite");
+    pub const TILE: Self = mat("tile");
+    pub const PORCELAIN: Self = mat("porcelain");
+    pub const GRIME: Self = mat("grime");
+    pub const SLEEPER: Self = mat("sleeper");
+    pub const RAIL_WEB: Self = mat("rail-web");
+    pub const COLUMN: Self = mat("column");
+    pub const SEOUL_PIER: Self = mat("seoul-pier");
+    pub const CAST_PANEL: Self = mat("cast-panel");
+}
+/// Keys are hashes already.
+#[derive(Clone, Copy, Default)]
+pub struct KeyHasher(u64);
+impl std::hash::Hasher for KeyHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0.rotate_left(5) ^ *b as u64).wrapping_mul(0x517cc1b727220a95);
+        }
+    }
+    fn write_u64(&mut self, v: u64) {
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x517cc1b727220a95);
+    }
+}
+pub type KeyMap<K, V> = HashMap<K, V, std::hash::BuildHasherDefault<KeyHasher>>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lighting {
+    Standard,
+    Lambert,
+    /// Unlit.
+    Basic,
+    Points,
+    Sprite,
+    Depth,
+    /// The program alone decides (`ShaderMaterial`).
+    Custom,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Front,
+    Back,
+    Double,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blending {
+    Off,
+    Normal,
+    Additive,
+    Multiply,
+    Custom,
+}
+/// A shader that replaces or patches the plain one, by the name the web
+/// gives as `customProgramCacheKey` or the name of a `ShaderMaterial`. The
+/// source is translated from the web when the app is built, so ports only
+/// name it and fill in the parameters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Program(pub &'static str);
+/// A uniform of the program.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Param {
+    Number(f64),
+    /// Vectors, colours, matrices and arrays.
+    Numbers(Vec<f64>),
+    Texture(Arc<Texture>),
+}
+impl From<f64> for Param {
+    fn from(v: f64) -> Self {
+        Self::Number(v)
+    }
+}
+impl From<Vec<f64>> for Param {
+    fn from(v: Vec<f64>) -> Self {
+        Self::Numbers(v)
+    }
+}
+impl From<Color> for Param {
+    fn from(c: Color) -> Self {
+        Self::Numbers(vec![c.r, c.g, c.b])
+    }
+}
+impl From<Vector2> for Param {
+    fn from(v: Vector2) -> Self {
+        Self::Numbers(vec![v.x, v.y])
+    }
+}
+impl From<&Arc<Texture>> for Param {
+    fn from(t: &Arc<Texture>) -> Self {
+        Self::Texture(t.clone())
+    }
+}
+pub type Map = Option<Arc<Texture>>;
+
+/// Write one with the differences from the web default:
+/// `Material { roughness: 0.64, metalness: 0.08, ..Material::standard() }`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Material {
+    pub name: String,
+    pub lighting: Lighting,
+    pub color: Color,
+    pub emissive: Color,
+    pub emissive_intensity: f64,
+    pub roughness: f64,
+    pub metalness: f64,
+    pub opacity: f64,
+    pub transparent: bool,
+    pub alpha_test: f64,
+    pub side: Side,
+    pub shadow_side: Option<Side>,
+    /// Draw both sides of a transparent surface at once.
+    pub force_single_pass: bool,
+    pub blending: Blending,
+    /// Source, destination and equation, then those of alpha, as three.js numbers.
+    pub blend: Option<[f64; 6]>,
+    pub depth_write: bool,
+    pub depth_test: bool,
+    /// `LessEqualDepth` unless the web sets `EqualDepth`.
+    pub depth_equal: bool,
+    pub color_write: bool,
+    pub vertex_colors: bool,
+    pub fog: bool,
+    pub tone_mapped: bool,
+    pub visible: bool,
+    /// Factor and units of `polygonOffset`.
+    pub polygon_offset: Option<[f64; 2]>,
+    pub normal_scale: Vector2,
+    pub bump_scale: f64,
+    pub ao_map_intensity: f64,
+    pub env_map_intensity: f64,
+    pub flat_shading: bool,
+    /// Of points.
+    pub size: f64,
+    pub size_attenuation: bool,
+    pub map: Map,
+    pub normal_map: Map,
+    pub roughness_map: Map,
+    pub metalness_map: Map,
+    pub emissive_map: Map,
+    pub alpha_map: Map,
+    pub ao_map: Map,
+    pub bump_map: Map,
+    pub program: Option<Program>,
+    pub params: Vec<(&'static str, Param)>,
+}
+impl Material {
+    fn new(lighting: Lighting) -> Self {
+        Self {
+            name: String::new(),
+            lighting,
+            color: Color::default(),
+            emissive: rgb(0., 0., 0.),
+            emissive_intensity: 1.,
+            roughness: 1.,
+            metalness: 0.,
+            opacity: 1.,
+            transparent: lighting == Lighting::Sprite,
+            alpha_test: 0.,
+            side: Side::Front,
+            shadow_side: None,
+            force_single_pass: lighting == Lighting::Custom,
+            blending: Blending::Normal,
+            blend: None,
+            depth_write: true,
+            depth_test: true,
+            depth_equal: false,
+            color_write: true,
+            vertex_colors: false,
+            fog: lighting != Lighting::Custom,
+            tone_mapped: true,
+            visible: true,
+            polygon_offset: None,
+            normal_scale: v2(1., 1.),
+            bump_scale: 1.,
+            ao_map_intensity: 1.,
+            env_map_intensity: 1.,
+            flat_shading: false,
+            size: 1.,
+            size_attenuation: true,
+            map: None,
+            normal_map: None,
+            roughness_map: None,
+            metalness_map: None,
+            emissive_map: None,
+            alpha_map: None,
+            ao_map: None,
+            bump_map: None,
+            program: None,
+            params: vec![],
+        }
+    }
+    /// `new T.MeshStandardMaterial()`
+    pub fn standard() -> Self {
+        Self::new(Lighting::Standard)
+    }
+    /// `new T.MeshBasicMaterial()`
+    pub fn basic() -> Self {
+        Self::new(Lighting::Basic)
+    }
+    pub fn lambert() -> Self {
+        Self::new(Lighting::Lambert)
+    }
+    pub fn points() -> Self {
+        Self::new(Lighting::Points)
+    }
+    pub fn depth() -> Self {
+        Self::new(Lighting::Depth)
+    }
+    /// `new T.ShaderMaterial()`
+    pub fn custom(program: Program) -> Self {
+        Self { program: Some(program), ..Self::new(Lighting::Custom) }
+    }
+    pub fn with_program(mut self, program: Program, params: Vec<(&'static str, Param)>) -> Self {
+        self.program = Some(program);
+        self.params = params;
+        self
+    }
+    /// `material.clone()`, which keeps the maps but not a patched shader.
+    pub fn plain_copy(&self) -> Self {
+        let mut out = self.clone();
+        if self.lighting != Lighting::Custom {
+            out.program = None;
+            out.params.clear();
+        }
+        out
+    }
+    pub fn set_param(&mut self, name: &'static str, value: impl Into<Param>) {
+        match self.params.iter_mut().find(|p| p.0 == name) {
+            Some(slot) => slot.1 = value.into(),
+            None => self.params.push((name, value.into())),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Entry {
+    material: Option<Arc<Material>>,
+    /// The copy for meshes with vertex colours.
+    vertex: Option<Arc<Material>>,
+    /// Batches that show this sign.
+    users: usize,
+    revision: u64,
+}
+/// `Surfaces` of materials.ts: the materials of one scene, shared by the
+/// threads that build chunks and the renderer.
+#[derive(Default)]
+pub struct Surfaces {
+    items: RwLock<KeyMap<Mat, Entry>>,
+    revision: AtomicU64,
+    /// For `WeakMap<Surfaces, …>`.
+    pub memo: crate::memo::Memo,
+}
+impl Surfaces {
+    pub fn has(&self, key: Mat) -> bool {
+        self.items.read().unwrap().get(&key).is_some_and(|e| e.material.is_some())
+    }
+    /// `set(key, material)`. Returns the key of the name.
+    pub fn set(&self, name: &str, mut material: Material) -> Mat {
+        material.side = Side::Double;
+        material.force_single_pass = true;
+        material.name = name.into();
+        let key = mat(name);
+        let mut items = self.items.write().unwrap();
+        let entry = items.entry(key).or_default();
+        // Two names with one hash would mix up materials.
+        assert!(entry.material.as_ref().is_none_or(|m| m.name == name), "{name} clashes with another material");
+        entry.material = Some(Arc::new(material));
+        entry.revision = self.next();
+        key
+    }
+    fn next(&self) -> u64 {
+        self.revision.fetch_add(1, Ordering::Relaxed) + 1
+    }
+    /// `sign(key, texture, brightness)`; the web default is 0.92.
+    pub fn sign(&self, name: &str, texture: &Arc<Texture>, brightness: f64) -> Mat {
+        let color = rgb(brightness, brightness, brightness);
+        self.set(name, Material { map: Some(texture.clone()), color, ..Material::basic() })
+    }
+    pub fn material(&self, key: Mat) -> Arc<Material> {
+        let items = self.items.read().unwrap();
+        items.get(&key).and_then(|e| e.material.clone()).unwrap_or_else(|| panic!("Unknown material {key:?}"))
+    }
+    /// `material(key, true)`. Made from the plain one on first use and not
+    /// changed with it afterwards, as in the web.
+    pub fn vertex_material(&self, key: Mat) -> Arc<Material> {
+        if let Some(m) = self.items.read().unwrap().get(&key).and_then(|e| e.vertex.clone()) {
+            return m;
+        }
+        let plain = self.material(key).plain_copy();
+        let revision = self.next();
+        let mut items = self.items.write().unwrap();
+        let entry = items.get_mut(&key).unwrap();
+        entry.revision = revision;
+        entry.vertex.get_or_insert_with(|| Arc::new(Material { vertex_colors: true, ..plain })).clone()
+    }
+    /// Change a material in place, or its copy with vertex colours.
+    pub fn edit(&self, key: Mat, vertex: bool, change: impl FnOnce(&mut Material)) {
+        if vertex {
+            self.vertex_material(key);
+        }
+        let revision = self.next();
+        let mut items = self.items.write().unwrap();
+        let entry = items.get_mut(&key).unwrap_or_else(|| panic!("Unknown material {key:?}"));
+        entry.revision = revision;
+        let slot = if vertex { &mut entry.vertex } else { &mut entry.material };
+        change(Arc::make_mut(slot.as_mut().unwrap()));
+    }
+    /// Keys changed after a revision, and the present one. The renderer
+    /// asks once a frame.
+    pub fn changed(&self, since: u64) -> (Vec<Mat>, u64) {
+        let now = self.revision.load(Ordering::Relaxed);
+        if now == since {
+            return (vec![], now);
+        }
+        let items = self.items.read().unwrap();
+        (items.iter().filter(|e| e.1.revision > since).map(|e| *e.0).collect(), now)
+    }
+    // The same 100 m mark can occur in two different 60 m track batches.
+    // Release its map as soon as the final visible owner is gone.
+    pub fn own_sign(&self, key: Mat) {
+        self.items.write().unwrap().entry(key).or_default().users += 1;
+    }
+    pub fn drop_sign(&self, key: Mat) {
+        let mut items = self.items.write().unwrap();
+        if let Some(entry) = items.get_mut(&key) {
+            match entry.users {
+                0 => {}
+                1 => drop(items.remove(&key)),
+                _ => entry.users -= 1,
+            }
+        }
+    }
+    pub fn remove(&self, keys: &[Mat]) {
+        let mut items = self.items.write().unwrap();
+        for key in keys {
+            items.remove(key);
+        }
+    }
+}
