@@ -565,7 +565,7 @@ impl Silhouette {
         let mut draw = Draw::instanced(&SHAPE, SILHOUETTE, self.instances.clone());
         draw.node = node;
         draw.vertex_colors = true;
-        draw.layers |= 1 << MIRROR_LAYER;
+        draw.layers |= MIRROR_LAYER;
         model.push(draw);
         model
     }
