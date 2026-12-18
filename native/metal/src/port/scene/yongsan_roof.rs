@@ -1,4 +1,5 @@
 //! src/scene/yongsan-roof.ts
+use crate::material::{Mat};
 use crate::js;
 use crate::scene::geometry::{Batch, PI};
 
@@ -14,7 +15,7 @@ pub fn yongsan_roof(b: &Batch, d: f64, center: f64, end: f64) {
     let line = 0xe1e6dc;
     let scale = (end - 80.) / 97.8;
     let south = |t: f64| 80. + (t - 80.) * scale;
-    let part = |t: f64, q: f64, y: f64, w: f64, h: f64, l: f64, color: u32| b.box_("base", at(t), x(q), y, w, h, l, color);
+    let part = |t: f64, q: f64, y: f64, w: f64, h: f64, l: f64, color: u32| b.box_(Mat::BASE, at(t), x(q), y, w, h, l, color);
     let pitch = |t: f64, u: f64, floor: f64, w: f64, l: f64| {
         let turf = floor + 0.14;
         let top = turf + 5.4;
@@ -98,7 +99,7 @@ pub fn yongsan_roof(b: &Batch, d: f64, center: f64, end: f64) {
         }
         let ring = |a: f64| b.coord(at(t + 2.57 * js::sin(a)), x(u + 2.57 * js::cos(a)), turf + 0.02);
         for j in (0..12).map(f64::from) {
-            b.rod("base", ring(j * PI / 6.), ring((j + 1.) * PI / 6.), 0.105, line, 0.055);
+            b.rod(Mat::BASE, ring(j * PI / 6.), ring((j + 1.) * PI / 6.), 0.105, line, 0.055);
         }
     };
     part(south(129.), 0., 32.5, 119., 0.08, 97. * scale, 0xaaa49a);
@@ -139,19 +140,15 @@ pub fn yongsan_roof(b: &Batch, d: f64, center: f64, end: f64) {
     }
     // Raised ridge and triangular steel trusses over alternate glazing bars.
     part(-20., -3., 46.2, 0.42, 0.42, 42., frame);
-    {
-        let mut i = -7.;
-        while i <= 7. {
-            let i = std::mem::replace(&mut i, i + 2.);
+    for i in js::through(-7., 7., 2.) {
             let t = -20. + i * 2.95;
             let ridge = b.coord(at(t), x(-3.), 46.2);
             part(t, -3., 45., 0.26, 2.4, 0.26, frame);
             for s in [-1., 1.] {
                 let foot = b.coord(at(t), x(-3. + s * 14.15), 43.8);
-                b.rod("base", foot, ridge, 0.16, frame, 0.32);
+                b.rod(Mat::BASE, foot, ridge, 0.16, frame, 0.32);
             }
         }
-    }
     for s in [-1., 1.] {
         for off in [54., 68.] {
             part(0., off * s, 43.1, 1.1, 1.05, 138., frame);
@@ -161,7 +158,7 @@ pub fn yongsan_roof(b: &Batch, d: f64, center: f64, end: f64) {
             let t = i * 15.4;
             part(t, q, 43.79, 9., 2.44, 11.1, 0xb4b6b2);
             for k in [-1., 1.] {
-                b.pole("base", at(t + k * 2.52), x(q), 45.18, 2.08, 0.39, 0x454a48);
+                b.pole(Mat::BASE, at(t + k * 2.52), x(q), 45.18, 2.08, 0.39, 0x454a48);
             }
         }
     }

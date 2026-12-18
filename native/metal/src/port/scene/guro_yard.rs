@@ -1,4 +1,5 @@
 //! src/scene/guro-yard.ts
+use crate::material::{Mat};
 use crate::course::Course;
 use crate::js;
 use crate::scene::ballast::{ballast, track_bed};
@@ -7,7 +8,7 @@ use crate::scene::geometry::{Batch, Sweep, P, P3};
 use crate::seoul::track_spacing::spacing;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::LazyLock;
 
 // Looking south from Sindorim. Guro platforms 1–9, followed by the two
 // long-distance roads. The Gwangmyeong shuttle marker is 63 m farther south.
@@ -126,11 +127,9 @@ const NORTH: f64 = -1740.;
 const POINTS: [[f64; 3]; 5] = [[-374., 4., 6.], [-327., 4., 5.], [-274., 1., 0.], [-274., 3., 2.], [-250., 7., 8.]];
 pub fn guro_limits(c: &Course) -> Vec<f64> {
     let Some(centre) = guro_station(c) else { return vec![] };
-    let mut toes: js::Set<js::Num> = js::Set::new();
-    for p in POINTS {
-        toes.add(js::Num(p[0]));
-    }
-    [NORTH, -1480.].into_iter().chain(toes.keys().map(|t| t.0)).chain([-105., 105., 145.]).map(|t| centre + t * c.dir).collect()
+    let mut toes: Vec<f64> = POINTS.iter().map(|p| p[0]).collect();
+    toes.dedup();
+    [NORTH, -1480.].into_iter().chain(toes).chain([-105., 105., 145.]).map(|t| centre + t * c.dir).collect()
 }
 
 fn cross_section(c: &Course, d: f64, t: f64, player: f64) -> Row {
@@ -199,10 +198,10 @@ fn fittings(b: &Batch, a: f64, z: f64, origin: f64, roads: &dyn Fn(f64) -> Row) 
         if a <= d && d < z {
             let x = roads(d)[main as usize];
             let q = x - 1.57 * s;
-            b.box_("base", d, q, -0.114, 0.57, 0.255, 1.05, 0x393e3c);
-            b.box_("steel", d, q, 0.036, 0.61, 0.055, 1.09, 0x8d938f);
+            b.box_(Mat::BASE, d, q, -0.114, 0.57, 0.255, 1.05, 0x393e3c);
+            b.box_(Mat::STEEL, d, q, 0.036, 0.61, 0.055, 1.09, 0x8d938f);
             for side in [-1., 1.] {
-                b.box_("steel", d + side * 0.23, x - 0.51 * s, -0.119, 2.01, 0.054, 0.07, 0x4d5150);
+                b.box_(Mat::STEEL, d + side * 0.23, x - 0.51 * s, -0.119, 2.01, 0.054, 0.07, 0x4d5150);
             }
         }
         // Check rails flank the crossing where the two inner rails intersect.
@@ -223,7 +222,7 @@ fn fittings(b: &Batch, a: f64, z: f64, origin: f64, roads: &dyn Fn(f64) -> Row) 
             let side = if i == main { -s } else { s };
             let axis = |j: f64| roads(j)[i as usize] + side * (0.632 - 0.1 * js::max(0., js::abs(j - centre) - 1.62));
             b.sweep_with(
-                "rail-web",
+                Mat::RAIL_WEB,
                 start,
                 end,
                 &[P(-0.04, -0.14), P(-0.032, -0.023), P(0.032, -0.023), P(0.04, -0.14)],
@@ -241,24 +240,24 @@ fn fittings(b: &Batch, a: f64, z: f64, origin: f64, roads: &dyn Fn(f64) -> Row) 
 fn yard_office(b: &Batch, d: f64, outer: f64) {
     let s = b.course.dir;
     let x = outer + s * 6.3;
-    b.box_("cement", d, x, -1.9, 4.8, 4.4, 8.6, 0x97968d);
-    b.box_("base", d, x, 1.92, 4.5, 3.24, 8.2, 0xd8d3bf);
-    b.box_("steel", d - 2.8 * s, x - s * 2.25, 1.4, 0.1, 2.2, 1.1, 0x526c73);
+    b.box_(Mat::CEMENT, d, x, -1.9, 4.8, 4.4, 8.6, 0x97968d);
+    b.box_(Mat::BASE, d, x, 1.92, 4.5, 3.24, 8.2, 0xd8d3bf);
+    b.box_(Mat::STEEL, d - 2.8 * s, x - s * 2.25, 1.4, 0.1, 2.2, 1.1, 0x526c73);
     for off in [-0.8, 1., 2.8] {
-        b.box_("base", d + off * s, x - s * 2.25, 2.12, 0.1, 1.06, 1.36, 0x415964);
+        b.box_(Mat::BASE, d + off * s, x - s * 2.25, 2.12, 0.1, 1.06, 1.36, 0x415964);
     }
-    b.box_("steel", d, x, 3.61, 4.9, 0.14, 8.6, 0x455c64);
-    b.box_("base", d, x, 4.39, 4.5, 1.42, 8.2, 0x334e59);
+    b.box_(Mat::STEEL, d, x, 3.61, 4.9, 0.14, 8.6, 0x455c64);
+    b.box_(Mat::BASE, d, x, 4.39, 4.5, 1.42, 8.2, 0x334e59);
     for end in [-1., 1.] {
         for off in [-1.32, 0., 1.32] {
-            b.box_("base", d + end * 4.1, x + off, 4.39, 0.1, 1.42, 0.14, 0xcbd0c7);
+            b.box_(Mat::BASE, d + end * 4.1, x + off, 4.39, 0.1, 1.42, 0.14, 0xcbd0c7);
         }
     }
     for i in (-3..=3).map(f64::from) {
-        b.box_("base", d + i * 1.34, x - s * 2.25, 4.39, 0.14, 1.42, 0.1, 0xcbd0c7);
+        b.box_(Mat::BASE, d + i * 1.34, x - s * 2.25, 4.39, 0.14, 1.42, 0.1, 0xcbd0c7);
     }
-    b.box_("steel", d, x, 5.22, 5.5, 0.24, 9.2, 0x336581);
-    b.box_("base", d, x, 5.39, 5.56, 0.1, 9.26, 0xcbd0c7);
+    b.box_(Mat::STEEL, d, x, 5.22, 5.5, 0.24, 9.2, 0x336581);
+    b.box_(Mat::BASE, d, x, 5.39, 5.56, 0.1, 9.26, 0xcbd0c7);
 }
 
 pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
@@ -268,7 +267,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
     let origin = guro_station(c).unwrap();
     let memo = RefCell::new(HashMap::new());
     let roads = |d: f64| {
-        *memo.borrow_mut().entry(js::Num(d)).or_insert_with(|| guro_layout(c, d).map_or(layout.positions, |l| l.positions))
+        *memo.borrow_mut().entry(d.to_bits()).or_insert_with(|| guro_layout(c, d).map_or(layout.positions, |l| l.positions))
     };
     let lo = |d: f64| js::min_of(roads(d));
     let hi = |d: f64| js::max_of(roads(d));
@@ -286,7 +285,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
             Sweep { shift: Some(&edge), ..Default::default() },
         );
         b.sweep_with(
-            "cement",
+            Mat::CEMENT,
             a,
             z,
             &[P(-0.24, -0.51), P(-0.24, -0.22), P(0.24, -0.22), P(0.24, -0.51)],
@@ -340,7 +339,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
         for sign in [-1., 1.] {
             let x = sign * 0.751;
             b.sweep_with(
-                "rail-web",
+                Mat::RAIL_WEB,
                 a,
                 z,
                 &[
@@ -357,7 +356,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
                 Sweep { shift: Some(&axis), ..Default::default() },
             );
             b.sweep_with(
-                "chrome",
+                Mat::CHROME,
                 a,
                 z,
                 &[P(x - 0.0335, -0.023), P(x - 0.031, 0.), P(x + 0.031, 0.), P(x + 0.0335, -0.023)],
@@ -367,10 +366,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
                 Sweep { shift: Some(&axis), ..Default::default() },
             );
         }
-        {
-            let mut k = js::ceil(a / 0.625);
-            while k * 0.625 < z {
-                let k = std::mem::replace(&mut k, k + 1.);
+        for k in js::upto(js::ceil(a / 0.625), f64::INFINITY, 1.).take_while(|&k| k * 0.625 < z) {
                 let d = k * 0.625;
                 let x = axis(d);
                 let mut nearest = f64::INFINITY;
@@ -385,9 +381,8 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
                 if overlap > 2.41 {
                     continue;
                 }
-                b.box_("sleeper", d, x - js::sign(nearest) * overlap * 0.5, -0.213, 2.45 - overlap, 0.122, 0.238, 0x93887c);
+                b.box_(Mat::SLEEPER, d, x - js::sign(nearest) * overlap * 0.5, -0.213, 2.45 - overlap, 0.122, 0.238, 0x93887c);
             }
-        }
         aerial(b, a, z, &axis);
         drawn.push(i);
     }

@@ -1,4 +1,5 @@
 //! src/scene/guro-junction.ts
+use crate::material::{Mat};
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -6,9 +7,9 @@ use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{Batch, PI};
 use crate::scene::guro_yard::{guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
 use crate::scene::turnout::rail_centre;
-use crate::three::{v3, BoxGeometry, BufferGeometry, Matrix4, Vector3};
+use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::{Arc, LazyLock};
 
 // Metres SW along the Guro platforms and metres to the right, sampled
 // from OSM in platform order. Lengths are measured along each road.
@@ -396,13 +397,9 @@ fn build(c: &Course, j: &Junction) -> Plan {
         .map(|id| {
             let mut nodes = vec![];
             let end = if id == 6. || id == 11. { 740. } else { 1100. };
-            {
-                let mut t = if id == 11. { 175. } else { 145. };
-                while t <= end {
-                    let t = std::mem::replace(&mut t, t + 5.);
+            for t in js::through(if id == 11. { 175. } else { 145. }, end, 5.) {
                     nodes.push(Axis { t, p: position(id, t) });
                 }
-            }
             Road { id, nodes }
         })
         .collect();
@@ -474,7 +471,7 @@ impl Plan {
     }
 }
 
-pub fn layout(c: &Course, j: &Junction) -> Rc<Plan> {
+pub fn layout(c: &Course, j: &Junction) -> Arc<Plan> {
     c.memo.get(|| build(c, j))
 }
 pub use layout as guro_junction_layout;
@@ -512,7 +509,7 @@ pub fn guro_traffic(c: &Course, d: f64, inner: bool) -> Option<Vector3> {
     Some(*nodes[i as usize].p.clone().lerp(nodes[(i + 1.) as usize].p, index - i))
 }
 
-thread_local!(static GIRDER: BufferGeometry = BoxGeometry(&[]));
+static GIRDER: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 const UP: Vector3 = v3(0., 1., 0.);
 const STEEL: u32 = 0x648584;
 const EDGE: u32 = 0x9db3aa;
@@ -521,9 +518,8 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
     let plan = layout(c, j);
     let roads = &plan.roads;
     let clear = |p: Vector3, bottom: f64, top: f64, r: f64, skip: f64| plan.clear(p, bottom, top, r, skip);
-    let girder = GIRDER.with(Clone::clone);
     let gauge = rail_centre(c.line.train.gauge);
-    let beam = |u: Vector3, v: Vector3, key: &str, width: f64, h: f64, color: u32, roll: f64| {
+    let beam = |u: Vector3, v: Vector3, key: Mat, width: f64, h: f64, color: u32, roll: f64| {
         let mut axis = *v.clone().sub(u);
         let length = axis.length();
         *axis.normalize();
@@ -533,7 +529,7 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
             *m.multiply(*Matrix4::new().make_rotation_z(roll));
         }
         *m.scale(v3(width, h, length + 0.048)).set_position(*u.clone().lerp(v, 0.5));
-        b.add(&girder, key, &m, color);
+        b.add(&GIRDER, key, &m, color);
     };
     // These supports follow the actual wire grid, even in the reverse
     // direction. Where an overpass is close, use a suspended arm.
@@ -548,10 +544,10 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
         }
         let Some(side) = side else { return };
         let post = side * 2.43;
-        b.box_("cement", d, post, -0.08, 0.49, 0.99, 0.52, 0x999890);
-        b.box_("steel", d, post, 3.34, 0.21, 6.4, 0.23, 0x929593);
-        b.box_("steel", d, post * 0.36, 6.44, 3.27, 0.14, 0.17, 0x929593);
-        b.rod("steel", b.coord(d, post, 5.41), b.coord(d, post * 0.6, 6.44), 0.035, 0x858580, 0.);
+        b.box_(Mat::CEMENT, d, post, -0.08, 0.49, 0.99, 0.52, 0x999890);
+        b.box_(Mat::STEEL, d, post, 3.34, 0.21, 6.4, 0.23, 0x929593);
+        b.box_(Mat::STEEL, d, post * 0.36, 6.44, 3.27, 0.14, 0.17, 0x929593);
+        b.rod(Mat::STEEL, b.coord(d, post, 5.41), b.coord(d, post * 0.6, 6.44), 0.035, 0x858580, 0.);
         suspension(b, d, 0., side, 6.4, None);
     });
     for Road { id, nodes } in roads {
@@ -571,35 +567,35 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
             let length = delta.length();
             let normal = *v3(-delta.z, 0., delta.x).normalize();
             let at = |f: f64, x: f64, h: f64| *u.clone().lerp(v, f).add_scaled_vector(normal, x).add_scaled_vector(UP, h);
-            let slab = |key: &str, x: f64, y: f64, w: f64, h: f64, col: u32| beam(at(0., x, y), at(1., x, y), key, w, h, col, 0.);
+            let slab = |key: Mat, x: f64, y: f64, w: f64, h: f64, col: u32| beam(at(0., x, y), at(1., x, y), key, w, h, col, 0.);
             let high = guro_upper_road(id, t);
             if !player {
-                slab("stone", 0., -0.345, 3.49, 0.18, 0x9d8e7b);
+                slab(Mat::STONE, 0., -0.345, 3.49, 0.18, 0x9d8e7b);
                 for s in [-1., 1.] {
-                    slab("steel", s * gauge, -0.085, 0.092, 0.142, 0x744f3b);
-                    slab("chrome", s * gauge, -0.012, 0.067, 0.027, 0xc6c6bb);
+                    slab(Mat::STEEL, s * gauge, -0.085, 0.092, 0.142, 0x744f3b);
+                    slab(Mat::CHROME, s * gauge, -0.012, 0.067, 0.027, 0xc6c6bb);
                 }
                 let n = js::ceil(length / 0.74);
                 for k in js::range(0., n) {
                     let f = (k + 0.5) / n;
-                    beam(at(f, -1.19, -0.211), at(f, 1.19, -0.211), "sleeper", 0.225, 0.12, 0x8e8479, 0.);
+                    beam(at(f, -1.19, -0.211), at(f, 1.19, -0.211), Mat::SLEEPER, 0.225, 0.12, 0x8e8479, 0.);
                 }
                 for h in [4.6, 5.69] {
-                    slab("steel", 0., h, 0.033, 0.034, 0x4f4941);
+                    slab(Mat::STEEL, 0., h, 0.033, 0.034, 0x4f4941);
                 }
-                b.rod("steel", at(0.5, 0., 4.6), at(0.5, 0., 5.69), 0.013, 0x64615a, 0.);
+                b.rod(Mat::STEEL, at(0.5, 0., 4.6), at(0.5, 0., 5.69), 0.013, 0x64615a, 0.);
                 if i % 6. == 1. {
                     if let Some(s) = [1., -1.].into_iter().find(|k| clear(at(0., 2.34 * k, 0.), u.y - 0.4, u.y + 6.28, 0.2, -1.))
                     {
                         let post = at(0., s * 2.34, 0.);
-                        b.block("steel", post.x, post.y + 2.97, post.z, 0.18, 6.74, 0.18, 0x89918e, 0.);
-                        beam(at(0., s * 2.34, 6.19), at(0., -s * 0.41, 6.19), "steel", 0.115, 0.156, 0x89918e, 0.);
-                        b.rod("steel", at(0., 0., 6.19), at(0., 0., 5.69), 0.049, 0x5c4940, 0.);
+                        b.block(Mat::STEEL, post.x, post.y + 2.97, post.z, 0.18, 6.74, 0.18, 0x89918e, 0.);
+                        beam(at(0., s * 2.34, 6.19), at(0., -s * 0.41, 6.19), Mat::STEEL, 0.115, 0.156, 0x89918e, 0.);
+                        b.rod(Mat::STEEL, at(0., 0., 6.19), at(0., 0., 5.69), 0.049, 0x5c4940, 0.);
                     }
                 }
             }
             if !high {
-                slab("stone", 0., -3.48, 3.94, 6.1, 0x898172);
+                slab(Mat::STONE, 0., -3.48, 3.94, 6.1, 0x898172);
                 // Shared fill at the throat falls away towards the diving roads.
                 // Keep both the shoulder and its toe clear of adjacent rails.
                 for s in [-1., 1.] {
@@ -610,35 +606,35 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
                     if t > 615. && guil(id).is_some() {
                         // Flat fill between the low roads on the approach to the
                         // Guil bridge. The vertical end of the fill is its abutment.
-                        slab("stone", s * 3.92, -3.65, 4.06, 6.01, 0x948977);
+                        slab(Mat::STONE, s * 3.92, -3.65, 4.06, 6.01, 0x948977);
                         continue;
                     }
-                    beam(at(0., x, -2.71), at(1., x, -2.71), "stone", 6.35, 0.25, 0x928970, s * 0.79);
+                    beam(at(0., x, -2.71), at(1., x, -2.71), Mat::STONE, 6.35, 0.25, 0x928970, s * 0.79);
                 }
                 continue;
             }
-            slab("cement", 0., -0.655, 4.18, 0.487, 0xb0aba1);
+            slab(Mat::CEMENT, 0., -0.655, 4.18, 0.487, 0xb0aba1);
             for s in [-1., 1.] {
-                slab("paint", s * 1.52, -1.11, 0.43, 1.09, STEEL);
-                slab("paint", s * 1.52, -1.65, 0.71, 0.095, EDGE);
+                slab(Mat::PAINT, s * 1.52, -1.11, 0.43, 1.09, STEEL);
+                slab(Mat::PAINT, s * 1.52, -1.65, 0.71, 0.095, EDGE);
                 let x = s * 2.02;
                 if !clear(at(0.5, x, 0.), u.y - 0.2, u.y + 1.08, 0.14, id) {
                     continue;
                 }
-                slab("cement", x, -0.29, 0.21, 0.54, 0x9b9b91);
+                slab(Mat::CEMENT, x, -0.29, 0.21, 0.54, 0x9b9b91);
                 for h in [0.42, 0.95] {
-                    slab("steel", x, h, 0.072, 0.065, EDGE);
+                    slab(Mat::STEEL, x, h, 0.072, 0.065, EDGE);
                 }
                 for f in [0., 0.5] {
                     let p = at(f, x, 0.43);
-                    b.block("steel", p.x, p.y, p.z, 0.075, 1.11, 0.075, EDGE, 0.);
+                    b.block(Mat::STEEL, p.x, p.y, p.z, 0.075, 1.11, 0.075, EDGE, 0.);
                 }
             }
             if i % 6. == 0. && clear(u, 10., u.y - 1.7, 1.48, -1.) {
                 let h = u.y - 11.75;
-                b.block("column", u.x, 10. + h / 2., u.z, 1.95, h, 1.95, 0x9a9891, 0.);
+                b.block(Mat::COLUMN, u.x, 10. + h / 2., u.z, 1.95, h, 1.95, 0x9a9891, 0.);
                 let cap = at(0., 0., -2.11);
-                b.block("cement", cap.x, cap.y, cap.z, 4.17, 0.87, 1.81, 0xa5a29b, js::atan2(delta.x, delta.z));
+                b.block(Mat::CEMENT, cap.x, cap.y, cap.z, 4.17, 0.87, 1.81, 0xa5a29b, js::atan2(delta.x, delta.z));
             }
         }
     }

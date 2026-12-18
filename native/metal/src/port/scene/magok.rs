@@ -1,9 +1,10 @@
 //! src/scene/magok.ts
+use crate::material::{Mat, Program, mat};
 use crate::js;
 use crate::scene::geometry::{Batch, Sweep, P, PI};
-use crate::scene::seoul_landmarks::SKYLINE_FOG;
+use crate::model::Model;
 use crate::scene::way::gap_at;
-use crate::three::v3;
+use crate::geom::v3;
 use std::sync::LazyLock;
 
 // The two OSM motorway carriageways cross the Han about 1.4 km west of
@@ -46,17 +47,15 @@ fn banghwa(b: &Batch) {
     // At 1.4 km, local track fog used to erase most of the red arch and
     // its supports. Keep their material properties and share the same
     // weather-dependent attenuation as the distant Han bridges.
-    let finish = |key: &str| {
-        let id = format!("Banghwa {key}");
-        if !b.kit.has(&id) {
-            let m = b.kit.material(key).dup();
-            m.set_program_key("banghwa");
-            m.on_before_compile(|shader| {
-                shader.fragment_shader = shader.fragment_shader.replacen("#include <fog_fragment>", SKYLINE_FOG, 1);
-            });
-            b.kit.set(&id, m);
+    let finish = |name: &str| {
+        let id = format!("Banghwa {name}");
+        let key = mat(&id);
+        if !b.kit.has(key) {
+            // Distant fog of seoul-landmarks.ts in place of the track fog.
+            let copy = b.kit.material(mat(name)).plain_copy();
+            b.kit.set(&id, copy.with_program(Program("banghwa"), vec![]));
         }
-        id
+        key
     };
     let paint = finish("paint");
     let cement = finish("cement");
@@ -66,8 +65,8 @@ fn banghwa(b: &Batch) {
     let red = 0xcf4026;
     for d in [-270., -192., -90., 90., 192., 270.] {
         let p = point(d, 0., 0.);
-        b.block(&cement, p.x, 10., p.z, 16., 15., 4.5, 0x908e83, heading);
-        b.block(&cement, p.x, 18.8, p.z, 25., 3., 5., 0xb0afa6, heading);
+        b.block(cement, p.x, 10., p.z, 16., 15., 4.5, 0x908e83, heading);
+        b.block(cement, p.x, 18.8, p.z, 25., 3., 5., 0xb0afa6, heading);
     }
     for side in [-1., 1.] {
         let x = side * 11.8;
@@ -80,14 +79,14 @@ fn banghwa(b: &Batch) {
             let hi = point(a, x, upper(a));
             let next = point(z, x, upper(z));
             let foot = point(z, x, lower(z));
-            b.rod(&paint, hi, next, 0.93, red, 1.45);
-            b.rod(&paint, lo, foot, 0.78, red, 1.32);
-            b.rod(&paint, if i % 2. != 0. { lo } else { hi }, if i % 2. != 0. { next } else { foot }, 0.44, red, 0.73);
-            b.rod(&strip, point(a, x + side * 0.82, upper(a)), point(z, x + side * 0.82, upper(z)), 0.26, 0xff5629, 0.36);
+            b.rod(paint, hi, next, 0.93, red, 1.45);
+            b.rod(paint, lo, foot, 0.78, red, 1.32);
+            b.rod(paint, if i % 2. != 0. { lo } else { hi }, if i % 2. != 0. { next } else { foot }, 0.44, red, 0.73);
+            b.rod(strip, point(a, x + side * 0.82, upper(a)), point(z, x + side * 0.82, upper(z)), 0.26, 0xff5629, 0.36);
             if js::abs(a) < 90. {
-                b.rod(&steel, point(a, x, 22.), lo, 0.18, 0x803f31, 0.27);
+                b.rod(steel, point(a, x, 22.), lo, 0.18, 0x803f31, 0.27);
                 if side == 1. && i % 2. == 0. {
-                    b.rod(&paint, hi, point(a, -x, upper(a)), 0.53, red, 1.06);
+                    b.rod(paint, hi, point(a, -x, upper(a)), 0.53, red, 1.06);
                 }
             }
         }
@@ -98,7 +97,7 @@ fn banghwa(b: &Batch) {
 // longest span are published. The subdivision and member sizes are estimates.
 // https://encykorea.aks.ac.kr/Article/E0081085
 // https://info.korail.com/info/selectBbsNttView.do?bbsNo=467&key=1445&nttNo=13924
-pub fn magok_bridge(b: &Batch, start: f64, end: f64) -> f64 {
+pub fn magok_bridge(b: Batch, start: f64, end: f64) -> Model {
     let c = &b.course;
     let from_south = |metres: f64| if c.dir == 1. { end - metres } else { start + metres };
     let horizontal = |s: f64| gap_at(c, s) / 2.;
@@ -106,7 +105,7 @@ pub fn magok_bridge(b: &Batch, start: f64, end: f64) -> f64 {
     // Match the banking applied to both rails by the track renderer.
     for shift in [&(|_: f64| 0.) as &dyn Fn(f64) -> f64, &|d: f64| gap_at(c, d)] {
         b.sweep_with(
-            "cement",
+            Mat::CEMENT,
             start,
             end,
             &[P(-1.52, -0.31), P(-1.35, -0.143), P(1.35, -0.143), P(1.52, -0.31)],
@@ -127,21 +126,21 @@ pub fn magok_bridge(b: &Batch, start: f64, end: f64) -> f64 {
         let y = c.frame(a).y;
         let depth = if truss || i == 16. { 8.2 } else { 3.35 };
         let h = js::max(1., y - depth - 1.);
-        b.box_("cement", a, x, -depth - 0.37, 10.4, 1.06, 3.6, 0xb1b1a9);
-        b.box_("column", a, x, -depth - 0.85 - h / 2., 6.5, h, 2.7, 0xaca9a1);
+        b.box_(Mat::CEMENT, a, x, -depth - 0.37, 10.4, 1.06, 3.6, 0xb1b1a9);
+        b.box_(Mat::COLUMN, a, x, -depth - 0.85 - h / 2., 6.5, h, 2.7, 0xaca9a1);
         if truss || i == 16. {
-            b.box_("cement", a, x, 5.7 - y, 9.4, 1.48, 5.3, 0x7a786f);
+            b.box_(Mat::CEMENT, a, x, 5.7 - y, 9.4, 1.48, 5.3, 0x7a786f);
             for side in [-1., 1.] {
-                b.pole("cement", a, x + side * 3.16, -depth - 0.85 - h / 2., 1.35, h, 0xa6a6a1);
+                b.pole(Mat::CEMENT, a, x + side * 3.16, -depth - 0.85 - h / 2., 1.35, h, 0xa6a6a1);
             }
             // Adjacent spans share one end post and bearing shoe per chord.
             for side in [-1., 1.] {
                 let chord = x + side * 4.22;
-                b.box_("paint", a, chord, -4.8, 0.88, 6.1, 0.78, 0x809fad);
-                b.box_("steel", a, chord, -7.94, 1.52, 0.62, 1.86, 0x506878);
+                b.box_(Mat::PAINT, a, chord, -4.8, 0.88, 6.1, 0.78, 0x809fad);
+                b.box_(Mat::STEEL, a, chord, -7.94, 1.52, 0.62, 1.86, 0x506878);
             }
             if i == 6. || i == 16. {
-                b.box_("cement", a, x, -5.61, 7.72, 4.94, 2.8, 0x9d9b97);
+                b.box_(Mat::CEMENT, a, x, -5.61, 7.72, 4.94, 2.8, 0x9d9b97);
             }
         }
         let count = if truss { 12. } else { 5. };
@@ -150,12 +149,12 @@ pub fn magok_bridge(b: &Batch, start: f64, end: f64) -> f64 {
             let t = from_south(offset + (k + 1.) * width / count);
             let p = horizontal(s);
             let q = horizontal(t);
-            b.box_("cement", (s + t) / 2., (p + q) / 2., -1.24, 10.7, 0.67, width / count + 0.16, 0xb2aca0);
+            b.box_(Mat::CEMENT, (s + t) / 2., (p + q) / 2., -1.24, 10.7, 0.67, width / count + 0.16, 0xb2aca0);
             for side in [-1., 1.] {
                 let left = p + 4.22 * side;
                 let right = q + 4.22 * side;
                 let beam = |y0: f64, y1: f64, r: f64, w: f64, col: u32| {
-                    b.rod("paint", b.coord(s, left, y0), b.coord(t, right, y1), r, col, w)
+                    b.rod(Mat::PAINT, b.coord(s, left, y0), b.coord(t, right, y1), r, col, w)
                 };
                 if !truss {
                     beam(-2.3, -2.3, 0.92, 1.61, 0x7f9ba8);
@@ -173,15 +172,15 @@ pub fn magok_bridge(b: &Batch, start: f64, end: f64) -> f64 {
                 );
                 if k % 2. != 0. {
                     // Lower-node gussets frame the transverse ties.
-                    b.box_("paint", s, left, bottom(k) + 0.12, 1.26, 1.36, 1.52, 0x789aaa);
+                    b.box_(Mat::PAINT, s, left, bottom(k) + 0.12, 1.26, 1.36, 1.52, 0x789aaa);
                     if side == 1. {
-                        b.rod("steel", b.coord(s, left, bottom(k)), b.coord(s, p - 4.22, bottom(k)), 0.32, 0x607d8b, 0.61);
+                        b.rod(Mat::STEEL, b.coord(s, left, bottom(k)), b.coord(s, p - 4.22, bottom(k)), 0.32, 0x607d8b, 0.61);
                     }
                 }
             }
         }
         offset += width;
     }
-    banghwa(b);
+    banghwa(&b);
     b.finish()
 }

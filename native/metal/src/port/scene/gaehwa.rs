@@ -1,4 +1,5 @@
 //! src/scene/gaehwa.ts
+use crate::material::{Mat, mat, Material, Program};
 use crate::course::Platform;
 use crate::js;
 use crate::lines::smoothstep;
@@ -10,17 +11,19 @@ use crate::scene::signs::Signs;
 use crate::scene::turnout::rail_centre;
 use crate::scene::verge::grass_clump;
 use crate::scene::way::{gap_at, gimpo_lead};
-use crate::three::*;
-use std::sync::LazyLock;
+use crate::geom::*;
+use crate::texture::Texture;
+use std::sync::{Arc, LazyLock};
 
 const ZINC: u32 = 0xb9bcb6;
 const IVORY: u32 = 0xdfddd1;
 const BLUE_GLASS: u32 = 0x416a73;
 const LINE_GOLD: u32 = 0xb29456;
-thread_local! {
-static BOX_SHAPE: BufferGeometry = BoxGeometry(&[]);
-static CYLINDER: BufferGeometry = CylinderGeometry(&[1., 1., 1., 36.]);
-}
+static BOX_SHAPE: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
+static CYLINDER: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(CylinderGeometry(&[1., 1., 1., 36.]).bound()));
+const DEPOT_BALLAST: Mat = mat("depot ballast");
+const DEPOT_GRASS: Mat = mat(DEPOT_GRASS);
+const FOLIAGE: Mat = mat(FOLIAGE);
 // Local survey axes in metres. t increases towards Gimpo Airport and
 // q towards the maintenance sheds. Keep the depot fixed as the train
 // turns south. Both directions have a different OSM stop position.
@@ -39,43 +42,18 @@ const UP: Vector3 = v3(0., 1., 0.);
 // The same box geometry carries 3 m and 300 m slabs. Use world metres
 // for the surface grain and normal rather than one UV repeat per box.
 fn yard_materials(b: &Batch) {
-    if b.kit.has("depot ballast") {
+    if b.kit.has(DEPOT_BALLAST) {
         return;
     }
-    let map = b.kit.keep(&file_texture("./materials/sparse_grass_diff_1k.jpg", (1024, 1024)));
-    map.repeat_wrapping();
-    map.edit(|t| t.anisotropy = 8.);
-    let turf = MeshStandardMaterial(|m| {
-        m.roughness = 1.;
-        m.map = Some(map.clone());
-    });
-    let crushed = b.kit.material(ballast(&b.kit)).dup();
-    let tile = |key: &str, m: Material, scale: f64| {
-        m.set_program_key(key);
-        m.on_before_compile(move |shader| {
-            shader.vertex_shader = shader.vertex_shader.replacen(
-                "#include <uv_vertex>",
-                &format!(
-                    "
-        #include <uv_vertex>
-        vec3 world=(instanceMatrix * vec4(position,1.)).xyz;
-        vMapUv=(world.xz+world.y*vec2(.92,.61))*{};
-        #ifdef USE_NORMALMAP
-          vNormalMapUv=vMapUv;
-        #endif
-      ",
-                    js::string(scale)
-                ),
-                1,
-            );
-        });
-        b.kit.set(key, m);
-    };
-    tile("depot grass", turf, 0.16);
-    tile("depot ballast", crushed, 0.58);
+    let map = Texture { anisotropy: 8., ..Texture::file("./materials/sparse_grass_diff_1k.jpg").repeating() };
+    let turf = Material { roughness: 1., map: Some(Arc::new(map)), ..Material::standard() };
+    let crushed = b.kit.material(ballast(&b.kit)).plain_copy();
+    // The shaders hold the metres per repeat: 0.16 and 0.58.
+    b.kit.set(DEPOT_GRASS, turf.with_program(Program(DEPOT_GRASS), vec![]));
+    b.kit.set(DEPOT_BALLAST, crushed.with_program(Program("depot ballast"), vec![]));
 }
 
-fn strip(b: &Batch, key: &str, a: Vector3, z: Vector3, width: f64, height: f64, color: u32, roll: f64) {
+fn strip(b: &Batch, key: Mat, a: Vector3, z: Vector3, width: f64, height: f64, color: u32, roll: f64) {
     let mut axis = *z.clone().sub(a);
     let length = axis.length();
     let side = *Vector3::default().cross_vectors(UP, axis).normalize();
@@ -85,7 +63,7 @@ fn strip(b: &Batch, key: &str, a: Vector3, z: Vector3, width: f64, height: f64, 
         *matrix.multiply(*Matrix4::new().make_rotation_z(roll));
     }
     *matrix.scale(v3(width, height, length + 0.017)).set_position(*a.clone().lerp(z, 0.5));
-    BOX_SHAPE.with(|shape| b.add(shape, key, &matrix, color));
+    b.add(&BOX_SHAPE, key, &matrix, color);
 }
 
 fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Bench) {
@@ -102,9 +80,9 @@ fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Benc
         let h = rise(x);
         let xx = x + 0.806;
         let y = rise(xx);
-        b.sweep("base", a, z, &[P(c + x, h), P(c + xx, y)], 0xe6e4de, 1., 3.2);
+        b.sweep(Mat::BASE, a, z, &[P(c + x, h), P(c + xx, y)], 0xe6e4de, 1., 3.2);
         b.sweep(
-            "steel",
+            Mat::STEEL,
             a,
             z,
             &[P(c + x, h + 0.027), P(c + x, h - 0.132), P(c + x + 0.051, h - 0.132), P(c + x + 0.051, h + 0.027)],
@@ -122,10 +100,10 @@ fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Benc
             let h = rise(x) - 0.12;
             let y = rise(xx) - 0.12;
             for k in [0., 0.5] {
-                b.rod("paint", b.coord(d, c + x, h - k), b.coord(d, c + xx, y - k), 0.064, steel, 0.);
+                b.rod(Mat::PAINT, b.coord(d, c + x, h - k), b.coord(d, c + xx, y - k), 0.064, steel, 0.);
             }
             b.rod(
-                "paint",
+                Mat::PAINT,
                 b.coord(d, c + x, h - (if j % 2. != 0. { 0.5 } else { 0. })),
                 b.coord(d, c + xx, y - (if j % 2. != 0. { 0. } else { 0.5 })),
                 0.034,
@@ -134,32 +112,32 @@ fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Benc
             );
         }
         if i % 2. == 0. {
-            b.box_("tile", d, c, f + 0.94, 1.38, 1.89, 1.54, 0xece8dc);
-            b.box_("paint", d, c, f + 1.92, 1.41, 0.068, 1.59, 0xb6bbb8);
-            b.box_("base", d, c, f + 0.085, 1.42, 0.164, 1.58, 0x877368);
+            b.box_(Mat::TILE, d, c, f + 0.94, 1.38, 1.89, 1.54, 0xece8dc);
+            b.box_(Mat::PAINT, d, c, f + 1.92, 1.41, 0.068, 1.59, 0xb6bbb8);
+            b.box_(Mat::BASE, d, c, f + 0.085, 1.42, 0.164, 1.58, 0x877368);
             for s in [-1., 1.] {
                 let x = c + s * 0.39;
-                b.pole("steel", d, x, 4.32, 0.17, 2.76, ZINC);
-                b.pole("steel", d, x, 3.13, 0.215, 0.21, steel);
-                b.rod("paint", b.coord(d, x, 4.7), b.coord(d, c + s * 3.06, 5.36), 0.116, steel, 0.);
-                b.face(&labels.pole, d, c + s * 0.699, f + 1.38, 0.54, 0.72, s * HALF, WHITE, 0.);
+                b.pole(Mat::STEEL, d, x, 4.32, 0.17, 2.76, ZINC);
+                b.pole(Mat::STEEL, d, x, 3.13, 0.215, 0.21, steel);
+                b.rod(Mat::PAINT, b.coord(d, x, 4.7), b.coord(d, c + s * 3.06, 5.36), 0.116, steel, 0.);
+                b.face(labels.pole, d, c + s * 0.699, f + 1.38, 0.54, 0.72, s * HALF, WHITE, 0.);
                 if i < 16. {
                     for j in [0., 1.] {
-                        b.pipe("steel", d, at(t + 12.), x + s * 0.126 * j, 5.68, 0.05, steel);
+                        b.pipe(Mat::STEEL, d, at(t + 12.), x + s * 0.126 * j, 5.68, 0.05, steel);
                     }
                 }
             }
             if i % 4. == 0. {
-                b.pole("red", d + 0.976, c, f + 0.303, 0.11, 0.52, 0x8d2121);
-                b.pole("steel", d + 0.976, c, f + 0.608, 0.043, 0.1, 0x474949);
+                b.pole(Mat::RED, d + 0.976, c, f + 0.303, 0.11, 0.52, 0x8d2121);
+                b.pole(Mat::STEEL, d + 0.976, c, f + 0.608, 0.043, 0.1, 0x474949);
             }
         } else if i < 17. {
             let panel = i % 4. == 1.;
             let x = c - 1.8;
             for s in [-1., 1.] {
-                b.box_("steel", d, x + s * 0.83, 4.783, 0.043, 1.61, 0.044, steel);
+                b.box_(Mat::STEEL, d, x + s * 0.83, 4.783, 0.043, 1.61, 0.044, steel);
                 b.face(
-                    if panel { &labels.led } else { &labels.platform },
+                    if panel { labels.led } else { labels.platform },
                     d + s * 0.102,
                     x,
                     3.87,
@@ -170,27 +148,27 @@ fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Benc
                     0.,
                 );
             }
-            b.box_("rubber", d, x, 3.87, 2.5, if panel { 0.754 } else { 0.578 }, 0.19, 0x24272a);
+            b.box_(Mat::RUBBER, d, x, 3.87, 2.5, if panel { 0.754 } else { 0.578 }, 0.19, 0x24272a);
             if panel {
                 bench(d, c, 1.);
             } else {
-                b.box_("steel", d, c, f + 1.58, 0.132, 0.84, 3.68, 0x596360);
+                b.box_(Mat::STEEL, d, c, f + 1.58, 0.132, 0.84, 3.68, 0x596360);
                 for s in [-1., 1.] {
-                    b.face(&labels.name_for(s > 0.), d, c + s * 0.071, f + 1.58, 3.56, 0.743, s * HALF, WHITE, 0.);
-                    b.box_("steel", d + s * 1.6, c, f + 0.64, 0.068, 1.3, 0.066, steel);
+                    b.face(labels.name_for(s > 0.), d, c + s * 0.071, f + 1.58, 3.56, 0.743, s * HALF, WHITE, 0.);
+                    b.box_(Mat::STEEL, d + s * 1.6, c, f + 0.64, 0.068, 1.3, 0.066, steel);
                 }
             }
         }
     }
     for s in [-1., 1.] {
         let x = c + s * 4.838;
-        b.sweep("paint", a, z, &[P(x, 5.42), P(x, 4.79), P(x - s * 0.115, 4.79)], 0xa09e92, 1., 3.2);
-        b.sweep("paint", a, z, &[P(x + s * 0.012, 4.89), P(x + s * 0.012, 5.08)], LINE_GOLD, 1., 3.2);
+        b.sweep(Mat::PAINT, a, z, &[P(x, 5.42), P(x, 4.79), P(x - s * 0.115, 4.79)], 0xa09e92, 1., 3.2);
+        b.sweep(Mat::PAINT, a, z, &[P(x + s * 0.012, 4.89), P(x + s * 0.012, 5.08)], LINE_GOLD, 1., 3.2);
         for h in [4.84, 5.32] {
-            b.sweep("steel", a, z, &[P(x + s * 0.019, h), P(x + s * 0.019, h + 0.049)], 0x686e6c, 1., 3.2);
+            b.sweep(Mat::STEEL, a, z, &[P(x + s * 0.019, h), P(x + s * 0.019, h + 0.049)], 0x686e6c, 1., 3.2);
         }
         for i in (0..34).map(f64::from) {
-            b.box_("lamp", at(-35.5 + 3. * i), c + s * 2.01, 5.34, 0.146, 0.046, 2.83, 0xe1e9e7);
+            b.box_(Mat::LAMP, at(-35.5 + 3. * i), c + s * 2.01, 5.34, 0.146, 0.046, 2.83, 0xe1e9e7);
         }
     }
 }
@@ -203,121 +181,121 @@ fn concourse(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs) {
     let at = |t: f64| st.d + dir * t;
     let x = |q: f64| c - dir * q;
     let facade = at(-33.);
-    b.box_("base", at(-81.), c, 7.38, 31.3, 1.52, 96., 0xb1b6b4);
-    b.box_("steel", at(-81.), c, 11.03, 31.28, 5.93, 95.9, BLUE_GLASS);
-    b.box_("base", at(-81.), c, 14.26, 32.4, 0.64, 96.98, 0xc7c9c6);
+    b.box_(Mat::BASE, at(-81.), c, 7.38, 31.3, 1.52, 96., 0xb1b6b4);
+    b.box_(Mat::STEEL, at(-81.), c, 11.03, 31.28, 5.93, 95.9, BLUE_GLASS);
+    b.box_(Mat::BASE, at(-81.), c, 14.26, 32.4, 0.64, 96.98, 0xc7c9c6);
     // Open sightline under the hall, visible on 1dCc7_OklwE at 04:51.
     // The upper floors span the tracks. Only the sides reach ground level.
-    b.box_("cement", at(-71.), c, -0.711, 31.2, 0.55, 76., 0x948d82);
-    b.box_("cement", at(-133.), c, -0.383, 31.2, 1.04, 51., 0xada99a);
+    b.box_(Mat::CEMENT, at(-71.), c, -0.711, 31.2, 0.55, 76., 0x948d82);
+    b.box_(Mat::CEMENT, at(-133.), c, -0.383, 31.2, 1.04, 51., 0xada99a);
     for i in (0..=14).map(f64::from) {
-        b.box_("steel", at(-139.), c - 14. + 2. * i, 0.905, 0.093, 1.62, 0.091, 0x515d57);
+        b.box_(Mat::STEEL, at(-139.), c - 14. + 2. * i, 0.905, 0.093, 1.62, 0.091, 0x515d57);
         if i == 14. {
             continue;
         }
         for y in [0.51, 1.19, 1.69] {
-            b.box_("steel", at(-139.), c - 13. + 2. * i, y, 2.01, 0.051, 0.055, 0x5f7066);
+            b.box_(Mat::STEEL, at(-139.), c - 13. + 2. * i, y, 2.01, 0.051, 0.055, 0x5f7066);
         }
     }
     let seed = random(307.);
-    if b.kit.has("Seoul foliage") {
+    if b.kit.has(FOLIAGE) {
         for i in (-2..=2).map(f64::from) {
             let p = b.coord(at(-145. + seed.next() * 4.), c + i * 4.51, 0.13);
             tree(b, p.x, p.y, p.z, 3.91 + seed.next() * 3.66, &seed, 3.71);
         }
     }
     for k in [-1., 1.] {
-        b.box_("cement", at(-111.), x(k * 12.82), 2.61, 5.56, 8.24, 36., 0xb9b9b0);
+        b.box_(Mat::CEMENT, at(-111.), x(k * 12.82), 2.61, 5.56, 8.24, 36., 0xb9b9b0);
         for j in (0..6).map(f64::from) {
             let d = at(-38. - j * 15.7);
-            b.box_("cement", d, x(k * 9.7), 3.07, 0.643, 7.16, 0.91, 0xb3b5b1);
-            b.box_("steel", d, x(k * 6.06), 6.11, 7.53, 0.32, 0.4, 0x7b7e7a);
+            b.box_(Mat::CEMENT, d, x(k * 9.7), 3.07, 0.643, 7.16, 0.91, 0xb3b5b1);
+            b.box_(Mat::STEEL, d, x(k * 6.06), 6.11, 7.53, 0.32, 0.4, 0x7b7e7a);
             for i in (0..3).map(f64::from) {
-                b.box_("steel", d, x(k * (9.23 - i * 0.13)), 5.27, 0.08, 0.089, 15.75, 0x777773);
+                b.box_(Mat::STEEL, d, x(k * (9.23 - i * 0.13)), 5.27, 0.08, 0.089, 15.75, 0x777773);
             }
         }
-        b.box_("base", at(-79.), x(k * 11.97), -0.337, 4.68, 0.73, 91., 0x868580);
+        b.box_(Mat::BASE, at(-79.), x(k * 11.97), -0.337, 4.68, 0.73, 91., 0x868580);
         let wall = x(k * 14.81);
-        b.box_("cement", at(-63.), wall, 2.99, 1.66, 7.66, 60., 0xc5c8c4);
-        b.box_("steel", at(-63.), wall + k * dir * 0.846, 3.14, 0.089, 2.86, 58., BLUE_GLASS);
+        b.box_(Mat::CEMENT, at(-63.), wall, 2.99, 1.66, 7.66, 60., 0xc5c8c4);
+        b.box_(Mat::STEEL, at(-63.), wall + k * dir * 0.846, 3.14, 0.089, 2.86, 58., BLUE_GLASS);
         for i in (0..=30).map(f64::from) {
-            b.box_("base", at(-33. - 2. * i), wall + k * dir * 0.94, 3.13, 0.117, 3.16, 0.086, ZINC);
+            b.box_(Mat::BASE, at(-33. - 2. * i), wall + k * dir * 0.94, 3.13, 0.117, 3.16, 0.086, ZINC);
         }
         for i in (0..=12).map(f64::from) {
             let d = at(-33. - 8. * i);
-            b.box_("base", d, x(k * 15.74), 10.99, 0.254, 6.31, 0.204, IVORY);
+            b.box_(Mat::BASE, d, x(k * 15.74), 10.99, 0.254, 6.31, 0.204, IVORY);
             for j in [-1., 1.] {
-                b.rod("base", b.coord(d, x(k * 15.94), 8.02), b.coord(d + dir * 4. * j, x(k * 15.94), 14.17), 0.086, IVORY, 0.);
+                b.rod(Mat::BASE, b.coord(d, x(k * 15.94), 8.02), b.coord(d + dir * 4. * j, x(k * 15.94), 14.17), 0.086, IVORY, 0.);
             }
         }
         for y in [8.19, 11.08, 13.87] {
-            b.box_("steel", at(-81.), x(k * 15.7), y, 0.185, 0.154, 96., ZINC);
+            b.box_(Mat::STEEL, at(-81.), x(k * 15.7), y, 0.185, 0.154, 96., ZINC);
         }
-        b.box_("cement", at(-62.), x(k * 2.39), 3.51, 0.42, 6.43, 43., 0xc4c4be);
-        b.box_("steel", at(-62.), x(k * 2.61), 3.03, 0.087, 1.91, 41., BLUE_GLASS);
+        b.box_(Mat::CEMENT, at(-62.), x(k * 2.39), 3.51, 0.42, 6.43, 43., 0xc4c4be);
+        b.box_(Mat::STEEL, at(-62.), x(k * 2.61), 3.03, 0.087, 1.91, 41., BLUE_GLASS);
         // Divide the track-facing ribbon into bays within the glazing depth.
         for i in (-5..=5).map(f64::from) {
-            b.box_("base", at(-62. + i * 4.1), x(k * 2.64), 3.03, 0.046, 1.93, 0.105, ZINC);
+            b.box_(Mat::BASE, at(-62. + i * 4.1), x(k * 2.64), 3.03, 0.046, 1.93, 0.105, ZINC);
         }
         for y in [2.08, 3.61, 3.98] {
-            b.box_("base", at(-62.), x(k * 2.64), y, 0.046, 0.075, 41., ZINC);
+            b.box_(Mat::BASE, at(-62.), x(k * 2.64), y, 0.046, 0.075, 41., ZINC);
         }
         for i in (0..4).map(f64::from) {
-            b.box_("lamp", at(-40. - 13. * i), x(k * 3.43), 6.49, 0.18, 0.06, 4.2, 0xe8f0ff);
+            b.box_(Mat::LAMP, at(-40. - 13. * i), x(k * 3.43), 6.49, 0.18, 0.06, 4.2, 0xe8f0ff);
         }
     }
     for i in (-8..=8).map(f64::from) {
-        b.box_("steel", facade, c + i * 1.9, 10.98, 0.093, 5.94, 0.19, ZINC);
+        b.box_(Mat::STEEL, facade, c + i * 1.9, 10.98, 0.093, 5.94, 0.19, ZINC);
     }
     for y in [8.08, 10.11, 12.16, 13.92] {
-        b.box_("base", facade, c, y, 31.49, 0.136, 0.24, ZINC);
+        b.box_(Mat::BASE, facade, c, y, 31.49, 0.136, 0.24, ZINC);
     }
     // Projecting sunshades flank the nameboard, aligned to the glazing grid.
     for k in [-1., 1.] {
         for q in [5.7, 15.2] {
-            b.box_("base", at(-32.84), x(k * q), 11., 0.31, 5.94, 0.49, IVORY);
+            b.box_(Mat::BASE, at(-32.84), x(k * q), 11., 0.31, 5.94, 0.49, IVORY);
         }
         for y in [10.11, 12.16] {
-            b.box_("steel", at(-32.65), x(k * 10.45), y, 9.5, 0.16, 0.84, IVORY);
+            b.box_(Mat::STEEL, at(-32.65), x(k * 10.45), y, 9.5, 0.16, 0.84, IVORY);
         }
     }
-    b.box_("paint", at(-32.96), c, 7.66, 31.32, 0.24, 0.14, LINE_GOLD);
-    b.box_("base", facade, c, 10.83, 10.37, 2.12, 0.74, 0x272e34);
-    b.face(&labels.exterior, facade + dir * 0.39, c, 10.83, 10.14, 2.01, if dir > 0. { PI } else { 0. }, WHITE, 0.);
-    b.box_("rubber", at(-39.), c, f + 2.79, 3.16, 0.861, 0.169, 0x24282a);
-    b.face(&labels.exit, at(-38.91), c, f + 2.79, 3.01, 0.759, if dir > 0. { PI } else { 0. }, WHITE, 0.);
+    b.box_(Mat::PAINT, at(-32.96), c, 7.66, 31.32, 0.24, 0.14, LINE_GOLD);
+    b.box_(Mat::BASE, facade, c, 10.83, 10.37, 2.12, 0.74, 0x272e34);
+    b.face(labels.exterior, facade + dir * 0.39, c, 10.83, 10.14, 2.01, if dir > 0. { PI } else { 0. }, WHITE, 0.);
+    b.box_(Mat::RUBBER, at(-39.), c, f + 2.79, 3.16, 0.861, 0.169, 0x24282a);
+    b.face(labels.exit, at(-38.91), c, f + 2.79, 3.01, 0.759, if dir > 0. { PI } else { 0. }, WHITE, 0.);
     for k in [-1., 1.] {
-        b.pole("steel", at(-39.), c + k * 1.04, 5.36, 0.038, 2.72, ZINC);
+        b.pole(Mat::STEEL, at(-39.), c + k * 1.04, 5.36, 0.038, 2.72, ZINC);
     }
     // Slightly recessed ticket gates and a lower stone apron.
     for j in (-2..=2).map(f64::from) {
-        b.box_("steel", at(-51.), c + j * 0.97, f + 0.516, 0.267, 1.024, 1.84, 0x959fa0);
-        b.box_("paint", at(-50.23), c + j * 0.97, f + 0.913, 0.274, 0.16, 0.309, 0x363c3e);
-        b.box_("light", at(-50.05), c + j * 0.97, f + 0.862, 0.154, 0.067, 0.056, 0x4bd7a2);
+        b.box_(Mat::STEEL, at(-51.), c + j * 0.97, f + 0.516, 0.267, 1.024, 1.84, 0x959fa0);
+        b.box_(Mat::PAINT, at(-50.23), c + j * 0.97, f + 0.913, 0.274, 0.16, 0.309, 0x363c3e);
+        b.box_(Mat::LIGHT, at(-50.05), c + j * 0.97, f + 0.862, 0.154, 0.067, 0.056, 0x4bd7a2);
     }
     let d = at(-86.4);
-    b.box_("steel", d, x(-41.67), 9.17, 53.32, 4.11, 6.88, 0x498387);
+    b.box_(Mat::STEEL, d, x(-41.67), 9.17, 53.32, 4.11, 6.88, 0x498387);
     for h in [6.99, 11.31] {
-        b.box_("base", d, x(-41.67), h, 53.53, 0.303, 7.12, 0xb8b8b5);
+        b.box_(Mat::BASE, d, x(-41.67), h, 53.53, 0.303, 7.12, 0xb8b8b5);
     }
     for i in (0..27).map(f64::from) {
-        b.box_("base", d, x(-15.62 - 2. * i), 9.13, 0.058, 4.11, 6.95, ZINC);
+        b.box_(Mat::BASE, d, x(-15.62 - 2. * i), 9.13, 0.058, 4.11, 6.95, ZINC);
     }
     for q in [-22., -45., -65.] {
-        b.pole("cement", d, x(q), -0.4, 0.66, 14.68, 0xb1b7b6);
+        b.pole(Mat::CEMENT, d, x(q), -0.4, 0.66, 14.68, 0xb1b7b6);
     }
     let hub = x(-88.47);
-    b.box_("base", at(-98.), hub, 1.3, 39.43, 16.29, 113., 0xb9bebb);
+    b.box_(Mat::BASE, at(-98.), hub, 1.3, 39.43, 16.29, 113., 0xb9bebb);
     for j in (0..4).map(f64::from) {
-        b.box_("steel", at(-98.), hub, -3.95 + j * 3.89, 39.7, 2.44, 113.14, 0x45656b);
-        b.box_("base", at(-98.), hub, -5.39 + j * 3.89, 40.17, 0.5, 113.6, 0xd3d4d1);
+        b.box_(Mat::STEEL, at(-98.), hub, -3.95 + j * 3.89, 39.7, 2.44, 113.14, 0x45656b);
+        b.box_(Mat::BASE, at(-98.), hub, -5.39 + j * 3.89, 40.17, 0.5, 113.6, 0xd3d4d1);
     }
     for j in (0..15).map(f64::from) {
-        b.box_("base", at(-42. - j * 8.), hub, 1.21, 39.98, 16.36, 0.46, IVORY);
+        b.box_(Mat::BASE, at(-42. - j * 8.), hub, 1.21, 39.98, 16.36, 0.46, IVORY);
     }
 }
 
-fn block(b: &Batch, material: &str, t: f64, q: f64, h: f64, w: f64, y: f64, l: f64, color: u32, slope: f64) {
+fn block(b: &Batch, material: Mat, t: f64, q: f64, h: f64, w: f64, y: f64, l: f64, color: u32, slope: f64) {
     let p = point(t, q, h);
     b.block(material, p.x, p.y, p.z, w, y, l, color, YAW - js::atan(slope));
 }
@@ -430,7 +408,7 @@ fn fan() -> Vec<&'static [Point]> {
 fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
     let grey = 0x888e8b;
     // Offset and lift of the roads at each mast.
-    let mut anchors: js::Map<js::Num, Vec<(f64, f64)>> = js::Map::new();
+    let mut anchors: Vec<(f64, Vec<(f64, f64)>)> = vec![];
     // The two game directions have different grades. The lead meets the
     // yard at 374.1 and regains the yard grade before OSM 420058747 joins it.
     let dip = |t: f64| entry * (1. - smoothstep(HEADSHUNT[0][0], HEADSHUNT[5][0], t));
@@ -444,12 +422,12 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
             let rise = |a: f64| if main { dip(t) * (1. - a) + dip(u) * a } else { 0. };
             let side =
                 |a: f64, q: f64, y: f64| point(t + a * (u - t) - q * (z - x) / d, x + a * (z - x) + q * (u - t) / d, y + rise(a));
-            let slab = |key: &str, q: f64, h: f64, w: f64, height: f64, color: u32| {
+            let slab = |key: Mat, q: f64, h: f64, w: f64, height: f64, color: u32| {
                 strip(b, key, side(0., q, h), side(1., q, h), w, height, color, 0.)
             };
-            slab("depot ballast", 0., -0.479, 3.12, 0.49, 0xb2a692);
+            slab(DEPOT_BALLAST, 0., -0.479, 3.12, 0.49, 0xb2a692);
             if main && t < HEADSHUNT[5][0] {
-                slab("base", 0., -1.97, 3.63, 2.61, 0x837861);
+                slab(Mat::BASE, 0., -1.97, 3.63, 2.61, 0x837861);
             }
             for k in [-1., 1.] {
                 strip(
@@ -462,34 +440,34 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
                     0xa99c88,
                     k * 0.68,
                 );
-                slab("steel", k * 0.751, -0.089, 0.082, 0.156, 0x744f36);
-                slab("chrome", k * 0.751, -0.014, 0.069, 0.029, 0xccccbf);
+                slab(Mat::STEEL, k * 0.751, -0.089, 0.082, 0.156, 0x744f36);
+                slab(Mat::CHROME, k * 0.751, -0.014, 0.069, 0.029, 0xccccbf);
             }
             let count = js::ceil(d / (if near { 0.69 } else { 1.24 }));
             for j in js::range(0., count) {
                 let p = (j + 0.5) / count;
-                strip(b, "sleeper", side(p, -1.15, -0.222), side(p, 1.15, -0.222), 0.23, 0.137, 0x928d83, 0.);
+                strip(b, Mat::SLEEPER, side(p, -1.15, -0.222), side(p, 1.15, -0.222), 0.23, 0.137, 0x928d83, 0.);
             }
             // Messenger and contact wire with suspension droppers.
             for h in [4.6, 5.58] {
-                slab("steel", 0., h, 0.032, 0.034, 0x4e4a45);
+                slab(Mat::STEEL, 0., h, 0.032, 0.034, 0x4e4a45);
             }
             let drops = js::ceil(d / 6.);
             for j in js::range(0., drops) {
                 let p = (j + 0.5) / drops;
-                b.rod("base", side(p, 0., 4.6), side(p, 0., 5.58), 0.015, grey, 0.);
+                b.rod(Mat::BASE, side(p, 0., 4.6), side(p, 0., 5.58), 0.015, grey, 0.);
             }
-            {
-                let mut t0 = js::ceil((t - 14.) / 35.) * 35. + 14.;
-                while t0 < u {
-                    let t0 = std::mem::replace(&mut t0, t0 + 35.);
+            for t0 in js::upto(js::ceil((t - 14.) / 35.) * 35. + 14., u, 35.) {
                     let q = x + (z - x) * (t0 - t) / (u - t);
-                    let axes = anchors.entry(js::Num(t0), Vec::new);
+                    let at = anchors.iter().position(|a| a.0 == t0).unwrap_or_else(|| {
+                    anchors.push((t0, vec![]));
+                    anchors.len() - 1
+                });
+                let axes = &mut anchors[at].1;
                     if !axes.iter().any(|a| js::abs(a.0 - q) < 1.3) {
                         axes.push((q, rise((t0 - t) / (u - t))));
                     }
                 }
-            }
         }
         if SIDINGS.contains(&row) || main {
             // Stop faces point along the rails towards the train. The headshunt
@@ -498,12 +476,12 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
             let [t, x] = if sign > 0. { row[0] } else { row[row.len() - 1] };
             let [u, z] = if sign > 0. { row[1] } else { row[row.len() - 2] };
             let slope = (z - x) / (u - t);
-            block(b, "steel", t, x, 0.48, 1.86, 1.08, 0.43, 0x414749, slope);
-            block(b, "paint", t + 0.24 * sign, x + 0.24 * sign * slope, 0.93, 2.08, 0.27, 0.09, 0xe5b34e, slope);
+            block(b, Mat::STEEL, t, x, 0.48, 1.86, 1.08, 0.43, 0x414749, slope);
+            block(b, Mat::PAINT, t + 0.24 * sign, x + 0.24 * sign * slope, 0.93, 2.08, 0.27, 0.09, 0xe5b34e, slope);
             for k in [-1., 1.] {
                 block(
                     b,
-                    "rubber",
+                    Mat::RUBBER,
                     t + 0.34 * sign - 0.61 * k * slope,
                     x + 0.34 * sign * slope + 0.61 * k,
                     0.93,
@@ -516,9 +494,7 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
             }
         }
     }
-    for (t, list) in anchors.iter() {
-        let t = t.0;
-        let mut list = list.clone();
+    for (t, mut list) in anchors {
         js::sort_by(&mut list, |a, b| a.0 - b.0);
         let mut left = 0.;
         for i in js::range(0., list.len() as f64) {
@@ -537,23 +513,23 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
             let mid = (lo + hi) / 2.;
             let bracket = |q: f64| {
                 let pier = if entry < 0. && q <= cut_edge(t) { -entry + 0.32 } else { 0.13 };
-                block(b, "cement", t, q, 0.014 - pier / 2., 0.58, 1.22 + pier, 0.64, 0x878788, 0.);
-                block(b, "base", t, q, 3.74, 0.207, 6.43, 0.237, grey, 0.);
+                block(b, Mat::CEMENT, t, q, 0.014 - pier / 2., 0.58, 1.22 + pier, 0.64, 0x878788, 0.);
+                block(b, Mat::BASE, t, q, 3.74, 0.207, 6.43, 0.237, grey, 0.);
                 for k in [-1., 1.] {
-                    block(b, "steel", t, q + k * 0.105, 3.74, 0.061, 6.43, 0.326, 0x878e8a, 0.);
+                    block(b, Mat::STEEL, t, q + k * 0.105, 3.74, 0.061, 6.43, 0.326, 0x878e8a, 0.);
                 }
             };
             bracket(hi);
             if i > left {
                 bracket(lo);
                 for h in [6.37, 6.91] {
-                    block(b, "base", t, mid, h, hi - lo, 0.085, 0.166, grey, 0.);
+                    block(b, Mat::BASE, t, mid, h, hi - lo, 0.085, 0.166, grey, 0.);
                 }
                 let n = js::ceil((hi - lo) / 0.83);
                 for j in js::range(0., n) {
                     let q = lo + (hi - lo) * j / n;
                     b.rod(
-                        "base",
+                        Mat::BASE,
                         point(t, q, if j % 2. != 0. { 6.37 } else { 6.91 }),
                         point(t, q + (hi - lo) / n, if j % 2. != 0. { 6.91 } else { 6.37 }),
                         0.034,
@@ -562,14 +538,14 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
                     );
                 }
             } else {
-                block(b, "base", t, start + 0.83, 6.35, 3.29, 0.112, 0.119, grey, 0.);
-                b.rod("steel", point(t, hi, 6.89), point(t, start, 6.35), 0.038, grey, 0.);
+                block(b, Mat::BASE, t, start + 0.83, 6.35, 3.29, 0.112, 0.119, grey, 0.);
+                b.rod(Mat::STEEL, point(t, hi, 6.89), point(t, start, 6.35), 0.038, grey, 0.);
             }
             for &(q, shift) in &list[left as usize..=i as usize] {
-                block(b, "base", t, q, 6.01 + shift / 2., 0.065, 0.87 - shift, 0.068, grey, 0.);
-                block(b, "rubber", t, q, 6.14, 0.139, 0.34, 0.132, 0x645347, 0.);
-                block(b, "base", t, q + 0.48, 5.46 + shift / 2., 0.059, 1.79 - shift, 0.058, grey, 0.);
-                block(b, "steel", t, q + 0.23, 4.625 + shift, 0.82, 0.045, 0.078, grey, 0.);
+                block(b, Mat::BASE, t, q, 6.01 + shift / 2., 0.065, 0.87 - shift, 0.068, grey, 0.);
+                block(b, Mat::RUBBER, t, q, 6.14, 0.139, 0.34, 0.132, 0x645347, 0.);
+                block(b, Mat::BASE, t, q + 0.48, 5.46 + shift / 2., 0.059, 1.79 - shift, 0.058, grey, 0.);
+                block(b, Mat::STEEL, t, q + 0.23, 4.625 + shift, 0.82, 0.045, 0.078, grey, 0.);
             }
             left = i + 1.;
         }
@@ -594,7 +570,7 @@ fn scissors(b: &Batch, st: &Platform) {
         let shift = |d: f64| span * (if k < 0. { position(d) } else { 1. - position(d) });
         for x in [-w, w] {
             b.sweep_with(
-                "steel",
+                Mat::STEEL,
                 a + 5.,
                 z - 5.,
                 &[
@@ -611,7 +587,7 @@ fn scissors(b: &Batch, st: &Platform) {
                 Sweep { shift: Some(&shift), banked: true, ..Default::default() },
             );
             b.sweep_with(
-                "chrome",
+                Mat::CHROME,
                 a + 5.,
                 z - 5.,
                 &[P(x - 0.034, -0.02), P(x - 0.033, -0.002), P(x + 0.033, -0.002), P(x + 0.034, -0.02)],
@@ -622,7 +598,7 @@ fn scissors(b: &Batch, st: &Platform) {
             );
         }
         b.sweep_with(
-            "steel",
+            Mat::STEEL,
             a,
             z,
             &[P(-0.014, 4.595), P(-0.014, 4.619), P(0.014, 4.619), P(0.014, 4.595)],
@@ -635,14 +611,14 @@ fn scissors(b: &Batch, st: &Platform) {
             let tip = center + side * (half - 5.);
             let x = shift(tip);
             let toward = if x < span / 2. { 1. } else { -1. };
-            b.box_("base", tip, x - toward * 1.73, -0.11, 0.631, 0.24, 1.21, 0x393d42);
-            b.box_("steel", tip, x - toward * 1.73, 0.028, 0.65, 0.059, 1.22, 0x8e9190);
+            b.box_(Mat::BASE, tip, x - toward * 1.73, -0.11, 0.631, 0.24, 1.21, 0x393d42);
+            b.box_(Mat::STEEL, tip, x - toward * 1.73, 0.028, 0.65, 0.059, 1.22, 0x8e9190);
             for j in [-1., 1.] {
-                b.box_("steel", tip + j * 0.22, x - toward * 0.72, -0.11, 2.35, 0.051, 0.089, 0x56575a);
+                b.box_(Mat::STEEL, tip + j * 0.22, x - toward * 0.72, -0.11, 2.35, 0.051, 0.089, 0x56575a);
             }
             let frog = center + side * 6.13;
             b.box_(
-                "steel",
+                Mat::STEEL,
                 frog,
                 (if x < span / 2. { 0. } else { span }) + toward * (w - 0.154),
                 -0.075,
@@ -655,13 +631,9 @@ fn scissors(b: &Batch, st: &Platform) {
     }
     // The centre of each bearer must line up with the 625 mm track grid.
     b.sweep(ballast(&b.kit), a, z, &[P(0.91, -0.292), P(span / 2., -0.275), P(span - 0.91, -0.292)], 0xb4a99a, 1.7, 2.);
-    {
-        let mut d = js::ceil(a / 0.625) * 0.625;
-        while d < z {
-            let d = std::mem::replace(&mut d, d + 0.625);
-            b.box_("sleeper", d, span / 2., -0.214, span - 2.4, 0.124, 0.248, 0x867e73);
+    for d in js::upto(js::ceil(a / 0.625) * 0.625, z, 0.625) {
+            b.box_(Mat::SLEEPER, d, span / 2., -0.214, span - 2.4, 0.124, 0.248, 0x867e73);
         }
-    }
 }
 
 // Stationary six-car sets. Place each car between two points on its own
@@ -687,39 +659,39 @@ fn stabled(b: &Batch, row: &[Point]) {
         let length = js::hypot(&[u - t, z - q]);
         let cos = (u - t) / length;
         let sin = (z - q) / length;
-        let part = |key: &str, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, color: u32| {
+        let part = |key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, color: u32| {
             block(b, key, t + d * cos - x * sin, q + d * sin + x * cos, y, w, h, l, color, sin / cos)
         };
-        part("base", 10., 0., 2.33, 3.09, 2.78, 19.58, 0xbfc1ba);
-        part("steel", 10., 0., 3.84, 2.88, 0.28, 19.58, 0xc6cac4);
-        part("base", 10., 0., 0.72, 2.59, 0.48, 19.57, 0x353638);
-        part("paint", 10., 0., 1.78, 3.121, 0.45, 19.58, LINE_GOLD);
+        part(Mat::BASE, 10., 0., 2.33, 3.09, 2.78, 19.58, 0xbfc1ba);
+        part(Mat::STEEL, 10., 0., 3.84, 2.88, 0.28, 19.58, 0xc6cac4);
+        part(Mat::BASE, 10., 0., 0.72, 2.59, 0.48, 19.57, 0x353638);
+        part(Mat::PAINT, 10., 0., 1.78, 3.121, 0.45, 19.58, LINE_GOLD);
         for d in [3.57, 16.43] {
-            part("rubber", d, 0., 0.412, 2.46, 0.738, 2.82, 0x343737);
-            part("base", d, 0., 4.086, 2.27, 0.29, 3.85, 0x969b9a);
+            part(Mat::RUBBER, d, 0., 0.412, 2.46, 0.738, 2.82, 0x343737);
+            part(Mat::BASE, d, 0., 4.086, 2.27, 0.29, 3.85, 0x969b9a);
         }
         for d in [5.23, 10., 14.77] {
-            part("steel", d, 0., 2.66, 3.126, 1.21, 2.36, 0x3e4c53);
+            part(Mat::STEEL, d, 0., 2.66, 3.126, 1.21, 2.36, 0x3e4c53);
         }
         for d in [2.91, 7.64, 12.36, 17.09] {
-            part("steel", d, 0., 2.23, 3.146, 2.24, 1.65, 0xadb4b6);
-            part("paint", d, 0., 1.78, 3.156, 0.45, 1.65, LINE_GOLD);
+            part(Mat::STEEL, d, 0., 2.23, 3.146, 2.24, 1.65, 0xadb4b6);
+            part(Mat::PAINT, d, 0., 1.78, 3.156, 0.45, 1.65, LINE_GOLD);
             for k in [-1., 1.] {
-                part("steel", d + k * 0.385, 0., 2.73, 3.157, 1.02, 0.546, 0x334248);
+                part(Mat::STEEL, d + k * 0.385, 0., 2.73, 3.157, 1.02, 0.546, 0x334248);
             }
         }
         if car == 0. || car == 5. {
             let s = if car == 0. { -1. } else { 1. };
             let x = if s > 0. { 19.84 } else { 0.16 };
-            part("rubber", x, 0., 2.34, 3.09, 2.97, 0.397, 0x20242a);
-            part("steel", x + s * 0.211, 0., 2.77, 2.77, 1.55, 0.071, 0x24313c);
-            part("paint", x + s * 0.243, 0., 1.67, 3.09, 0.45, 0.08, 0xb99a59);
+            part(Mat::RUBBER, x, 0., 2.34, 3.09, 2.97, 0.397, 0x20242a);
+            part(Mat::STEEL, x + s * 0.211, 0., 2.77, 2.77, 1.55, 0.071, 0x24313c);
+            part(Mat::PAINT, x + s * 0.243, 0., 1.67, 3.09, 0.45, 0.08, 0xb99a59);
             for k in [-1., 1.] {
-                part("paint", x + s * 0.234, 0.986 * k, 1.24, 0.53, 0.095, 0.056, 0xa55040);
+                part(Mat::PAINT, x + s * 0.234, 0.986 * k, 1.24, 0.53, 0.095, 0.056, 0xa55040);
             }
         }
         if car > 0. {
-            part("rubber", 0.04, 0., 2.21, 2.61, 2.84, 0.83, 0x303539);
+            part(Mat::RUBBER, 0.04, 0., 2.21, 2.61, 2.84, 0.83, 0x303539);
         }
     }
 }
@@ -727,68 +699,68 @@ fn stabled(b: &Batch, row: &[Point]) {
 fn depot(b: &Batch) {
     // The maintenance hall fronts the fan. Floor openings on the east
     // elevation follow OSM 1162781129 and the individual inspection tracks.
-    block(b, "base", 69., 86.5, 5.73, 92.4, 12.83, 139., 0xb1b1ac, 0.);
-    block(b, "paint", 69., 86.5, 12.31, 94., 0.42, 140.76, 0x6a89a2, 0.);
+    block(b, Mat::BASE, 69., 86.5, 5.73, 92.4, 12.83, 139., 0xb1b1ac, 0.);
+    block(b, Mat::PAINT, 69., 86.5, 12.31, 94., 0.42, 140.76, 0x6a89a2, 0.);
     for x in [40.14, 132.86] {
         for i in (0..29).map(f64::from) {
             let t = 2.5 + 4.79 * i;
             for y in [3.03, 8.79] {
-                block(b, "steel", t, x, y, 0.32, 1.87, 4.3, BLUE_GLASS, 0.);
-                block(b, "steel", t, x - 0.21, y, 0.091, 1.98, 0.068, ZINC, 0.);
-                block(b, "base", t, x - 0.178, y - 0.965, 0.175, 0.102, 4.46, IVORY, 0.);
+                block(b, Mat::STEEL, t, x, y, 0.32, 1.87, 4.3, BLUE_GLASS, 0.);
+                block(b, Mat::STEEL, t, x - 0.21, y, 0.091, 1.98, 0.068, ZINC, 0.);
+                block(b, Mat::BASE, t, x - 0.178, y - 0.965, 0.175, 0.102, 4.46, IVORY, 0.);
             }
-            block(b, "base", t + 2.35, x, 5.8, 0.327, 12.31, 0.18, ZINC, 0.);
+            block(b, Mat::BASE, t + 2.35, x, 5.8, 0.327, 12.31, 0.18, ZINC, 0.);
         }
-        block(b, "paint", 69., x, 11.6, 0.58, 0.84, 140., 0x4b7690, 0.);
+        block(b, Mat::PAINT, 69., x, 11.6, 0.58, 0.84, 140., 0x4b7690, 0.);
     }
     for q in SHED_TRACKS {
-        block(b, "rubber", 139.08, q, 2.54, 4., 6.24, 0.91, 0x20272b, 0.);
-        block(b, "steel", 139.64, q, 6.13, 4.12, 1.13, 0.23, 0x6d747b, 0.);
-        block(b, "steel", 139.09, q, 9.08, 4.35, 1.98, 0.39, BLUE_GLASS, 0.);
+        block(b, Mat::RUBBER, 139.08, q, 2.54, 4., 6.24, 0.91, 0x20272b, 0.);
+        block(b, Mat::STEEL, 139.64, q, 6.13, 4.12, 1.13, 0.23, 0x6d747b, 0.);
+        block(b, Mat::STEEL, 139.09, q, 9.08, 4.35, 1.98, 0.39, BLUE_GLASS, 0.);
         for k in [-1., 1.] {
-            block(b, "base", 139.53, q + 2.056 * k, 2.88, 0.196, 6.93, 0.44, ZINC, 0.);
+            block(b, Mat::BASE, 139.53, q + 2.056 * k, 2.88, 0.196, 6.93, 0.44, ZINC, 0.);
             for i in (0..4).map(f64::from) {
-                block(b, "paint", 139.77, q + 2.056 * k, 0.16 + i * 0.364, 0.209, 0.155, 0.056, 0xd9ad35, 0.);
+                block(b, Mat::PAINT, 139.77, q + 2.056 * k, 0.16 + i * 0.364, 0.209, 0.155, 0.056, 0xd9ad35, 0.);
             }
         }
     }
     for x in [50., 66., 82., 98., 114.] {
-        block(b, "base", 69., x, 12.99, 4.58, 1.22, 119., IVORY, 0.);
-        block(b, "steel", 69., x, 12.96, 4.77, 0.62, 117., BLUE_GLASS, 0.);
+        block(b, Mat::BASE, 69., x, 12.99, 4.58, 1.22, 119., IVORY, 0.);
+        block(b, Mat::STEEL, 69., x, 12.96, 4.77, 0.62, 117., BLUE_GLASS, 0.);
     }
-    block(b, "base", 51., 181.7, 5.62, 88., 14.1, 181., 0x9ca4a5, 0.);
+    block(b, Mat::BASE, 51., 181.7, 5.62, 88., 14.1, 181., 0x9ca4a5, 0.);
     for h in [2.24, 8.34, 11.78] {
-        block(b, "steel", 51., 137.55, h, 0.89, 1.52, 178., BLUE_GLASS, 0.);
+        block(b, Mat::STEEL, 51., 137.55, h, 0.89, 1.52, 178., BLUE_GLASS, 0.);
     }
     // Administration wing with its rounded blue-green curtain wall.
-    block(b, "base", -133., 43.6, 9.2, 57.67, 19.9, 31.66, 0xbec7c6, 0.);
+    block(b, Mat::BASE, -133., 43.6, 9.2, 57.67, 19.9, 31.66, 0xbec7c6, 0.);
     for i in (0..6).map(f64::from) {
         let h = 1.45 + i * 3.13;
-        block(b, "steel", -133., 45., h, 55.66, 2.31, 32.12, 0x316072, 0.);
+        block(b, Mat::STEEL, -133., 45., h, 55.66, 2.31, 32.12, 0x316072, 0.);
         for (r, dy, height, col) in [(16.44, 0., 3.15, 0x3a707c), (16.61, 1.43, 0.3, 0xc9ccca)] {
             let p = point(-133., 18.1, h + dy);
-            CYLINDER.with(|shape| b.add(shape, "base", Matrix4::new().make_scale(r, height, r).set_position(p.x, p.y, p.z), col));
+            b.add(&CYLINDER, Mat::BASE, Matrix4::new().make_scale(r, height, r).set_position(p.x, p.y, p.z), col);
         }
         for j in (0..21).map(f64::from) {
-            block(b, "base", -116.91, 35. + j * 1.81, h, 0.077, 2.42, 0.12, ZINC, 0.);
+            block(b, Mat::BASE, -116.91, 35. + j * 1.81, h, 0.077, 2.42, 0.12, ZINC, 0.);
         }
     }
     // Two groups of service buildings at the throat (420058705/713).
     for [t, q, width, length] in [[650.8, 53.5, 19.7, 48.8], [667., 84.9, 21., 51.]] {
-        block(b, "base", t, q, -1.71, width, 13.68, length, 0x956c50, 0.);
-        block(b, "base", t, q, 5.23, width + 1.14, 0.28, length + 1.44, 0x5482a1, 0.);
+        block(b, Mat::BASE, t, q, -1.71, width, 13.68, length, 0x956c50, 0.);
+        block(b, Mat::BASE, t, q, 5.23, width + 1.14, 0.28, length + 1.44, 0x5482a1, 0.);
         for j in (-2..=2).map(f64::from) {
-            block(b, "steel", t + j * 8., q - width / 2., 2.89, 0.35, 1.97, 4.58, BLUE_GLASS, 0.);
-            block(b, "base", t + j * 8., q - width / 2., 1.89, 0.66, 0.17, 4.99, IVORY, 0.);
+            block(b, Mat::STEEL, t + j * 8., q - width / 2., 2.89, 0.35, 1.97, 4.58, BLUE_GLASS, 0.);
+            block(b, Mat::BASE, t + j * 8., q - width / 2., 1.89, 0.66, 0.17, 4.99, IVORY, 0.);
         }
     }
     // OSM 1162782617–19 pass through the station end of the shed.
     for q in [79.5, 84.9, 89.7] {
-        block(b, "rubber", 641.33, q, 2.25, 4.08, 5.2, 0.36, 0x21282a, 0.);
+        block(b, Mat::RUBBER, 641.33, q, 2.25, 4.08, 5.2, 0.36, 0x21282a, 0.);
         for k in [-1., 1.] {
-            block(b, "base", 641.12, q + 2.1 * k, 2.25, 0.17, 5.39, 0.27, ZINC, 0.);
+            block(b, Mat::BASE, 641.12, q + 2.1 * k, 2.25, 0.17, 5.39, 0.27, ZINC, 0.);
             for j in (0..4).map(f64::from) {
-                block(b, "paint", 640.97, q + 2.1 * k, 0.24 + 0.36 * j, 0.18, 0.15, 0.06, 0xd9ad35, 0.);
+                block(b, Mat::PAINT, 640.97, q + 2.1 * k, 0.24 + 0.36 * j, 0.18, 0.15, 0.06, 0xd9ad35, 0.);
             }
         }
     }
@@ -818,7 +790,7 @@ fn landscape(b: &Batch, st: &Platform) {
     let rng = random(901.);
     // Replace the vertical drop to the coarse DEM with a continuous sloping
     // yard. The front third shares the rail datum with the departure track.
-    let pad = |a: f64, z: f64, x: f64, q: f64, y: f64, color: u32, key: &str| {
+    let pad = |a: f64, z: f64, x: f64, q: f64, y: f64, color: u32, key: Mat| {
         let mid = (x + q) / 2.;
         strip(b, key, point(a, mid, y - 0.22), point(z, mid, y - 0.22), q - x, 0.44, color, 0.);
     };
@@ -831,50 +803,50 @@ fn landscape(b: &Batch, st: &Platform) {
         let [t, edge] = WIDTHS[(i - 1.) as usize];
         let u = WIDTHS[i as usize][0];
         let bottom = |a: f64, y: f64| point(a, (edge - 19.) / 2., y + shift(a));
-        strip(b, "base", bottom(t, -4.941), bottom(u, -4.941), edge + 19., 8.44, 0x7f795f, 0.);
+        strip(b, Mat::BASE, bottom(t, -4.941), bottom(u, -4.941), edge + 19., 8.44, 0x7f795f, 0.);
         if t < 450. {
-            strip(b, "depot ballast", bottom(t, -0.68), bottom(u, -0.68), edge + 19., 0.44, 0xbcb2a2, 0.);
+            strip(b, DEPOT_BALLAST, bottom(t, -0.68), bottom(u, -0.68), edge + 19., 0.44, 0xbcb2a2, 0.);
         } else {
-            strip(b, "depot grass", bottom(t, -0.88), bottom(u, -0.88), edge + 19., 0.44, 0x949c75, 0.);
+            strip(b, DEPOT_GRASS, bottom(t, -0.88), bottom(u, -0.88), edge + 19., 0.44, 0x949c75, 0.);
         }
         for [l, r] in [[-72., -19.], [edge, 133.]] {
-            pad(t, u, l, r, -0.664, 0x949c75, "depot grass");
-            strip(b, "base", point(t, (l + r) / 2., -4.941), point(u, (l + r) / 2., -4.941), r - l, 8.44, 0x7f795f, 0.);
+            pad(t, u, l, r, -0.664, 0x949c75, DEPOT_GRASS);
+            strip(b, Mat::BASE, point(t, (l + r) / 2., -4.941), point(u, (l + r) / 2., -4.941), r - l, 8.44, 0x7f795f, 0.);
         }
     }
     for [t, u] in [[-156., 65.], [65., 560.]] {
-        pad(t, js::min(u, 383.), 13.4, 17.48, -0.565, 0x92918c, "base");
+        pad(t, js::min(u, 383.), 13.4, 17.48, -0.565, 0x92918c, Mat::BASE);
         for q in [13.69, 17.2] {
-            pad(t, js::min(u, 383.), q, q + 0.127, -0.548, 0xdad4bc, "base");
+            pad(t, js::min(u, 383.), q, q + 0.127, -0.548, 0xdad4bc, Mat::BASE);
         }
-        pad(t, u, -32., -28.6, -0.571, 0x7e786d, "base");
+        pad(t, u, -32., -28.6, -0.571, 0x7e786d, Mat::BASE);
         for q in [-71.8, 132.83] {
-            pad(t, u, q, q + 0.32, -0.762, 0x77786d, "cement");
+            pad(t, u, q, q + 0.32, -0.762, 0x77786d, Mat::CEMENT);
         }
     }
     // Keep the inspection fan and headshunt on the same embankment as
     // their rails while the terrain falls away on the main-line side.
     for [t, u, edge] in [[560., 710., 64.], [710., 935., 95.], [935., 1119., 105.]] {
-        pad(t, u, edge, 133., -0.664, 0x949c75, "depot grass");
+        pad(t, u, edge, 133., -0.664, 0x949c75, DEPOT_GRASS);
         let q = (edge + 133.) / 2.;
-        strip(b, "base", point(t, q, -4.941), point(u, q, -4.941), 133. - edge, 8.44, 0x777556, 0.);
+        strip(b, Mat::BASE, point(t, q, -4.941), point(u, q, -4.941), 133. - edge, 8.44, 0x777556, 0.);
     }
-    strip(b, "depot grass", point(560., -4., -0.882 + shift(560.)), point(740., -4., -6.19), 136., 0.44, 0x949c75, 0.);
-    strip(b, "base", point(560., -4., -4.941 + shift(560.)), point(740., -4., -10.25), 136., 8.44, 0x777556, 0.);
+    strip(b, DEPOT_GRASS, point(560., -4., -0.882 + shift(560.)), point(740., -4., -6.19), 136., 0.44, 0x949c75, 0.);
+    strip(b, Mat::BASE, point(560., -4., -4.941 + shift(560.)), point(740., -4., -10.25), 136., 8.44, 0x777556, 0.);
     for q in [-25.6, 11.97] {
         for i in (-29..128).map(f64::from) {
             let mut t = i * 3.25;
             if q > 0. && (t < 4. || t > 368.) {
                 continue;
             }
-            block(b, "steel", t, q, 0.29, 0.086, 1.99, 0.078, 0x477665, 0.);
+            block(b, Mat::STEEL, t, q, 0.29, 0.086, 1.99, 0.078, 0x477665, 0.);
             for h in [-0.34, 0.51, 1.24] {
-                block(b, "steel", t + 1.625, q, h, 0.046, 0.044, 3.26, 0x538273, 0.);
+                block(b, Mat::STEEL, t + 1.625, q, h, 0.046, 0.044, 3.26, 0x538273, 0.);
             }
         }
     }
     // Alternating tree rows and paved service roads, visible in F3eXA1j1wWw.
-    if b.kit.has("Seoul foliage") {
+    if b.kit.has(FOLIAGE) {
         for [q, a, z] in [
             [-35., -18., 536.],
             [-23., 46., 540.],
@@ -894,15 +866,11 @@ fn landscape(b: &Batch, st: &Platform) {
             }
         }
     }
-    {
-        let mut t = 4.;
-        while t < 356. {
-            let t = std::mem::replace(&mut t, t + 42.);
-            block(b, "steel", t, 17.64, 2.86, 0.103, 7.14, 0.103, 0x868a86, 0.);
-            block(b, "base", t, 17.06, 6.31, 1.24, 0.115, 0.141, ZINC, 0.);
-            block(b, "lamp", t, 16.66, 6.23, 0.49, 0.054, 0.128, 0xddcfad, 0.);
+    for t in js::upto(4., 356., 42.) {
+            block(b, Mat::STEEL, t, 17.64, 2.86, 0.103, 7.14, 0.103, 0x868a86, 0.);
+            block(b, Mat::BASE, t, 17.06, 6.31, 1.24, 0.115, 0.141, ZINC, 0.);
+            block(b, Mat::LAMP, t, 16.66, 6.23, 0.49, 0.054, 0.128, 0xddcfad, 0.);
         }
-    }
 }
 
 pub fn gaehwa(b: &Batch, st: &Platform, gap: f64, f: f64, labels: &Signs, bench: Bench) {

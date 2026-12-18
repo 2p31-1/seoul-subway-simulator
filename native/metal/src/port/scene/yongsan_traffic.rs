@@ -1,6 +1,7 @@
 //! src/scene/yongsan-traffic.ts
 use crate::course::Course;
 use crate::js;
+use crate::scene::intercity::{Days, Row};
 use crate::scene::yongsan_tracks::{yongsan_train_path, TrainPath, YongsanPoint};
 
 // Distance references relative to Yongsan in the game's network. The Line 1
@@ -8,24 +9,16 @@ use crate::scene::yongsan_tracks::{yongsan_train_path, TrainPath, YongsanPoint};
 // never the geometry of the flyover. There is no published intermediate time.
 const SEOUL: f64 = -3150.;
 const CHEONGNYANGNI: f64 = 12753.;
-pub struct Row {
-    pub number: String,
-    pub type_: String,
-    pub line: String,
-    pub days: String,
-    pub stops: Vec<(String, f64)>,
-}
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Call {
     pub at: f64,
     pub time: f64,
 }
-/// Always a KTX-Eum: `kind` is fixed in the web record.
+/// A KTX-Eum over the single track.
 #[derive(Clone, Debug, PartialEq)]
 pub struct YongsanPassage {
-    pub number: String,
-    pub kind: &'static str,
-    pub days: String,
+    pub number: &'static str,
+    pub days: Days,
     pub forward: f64,
     pub calls: [Call; 2],
 }
@@ -35,8 +28,8 @@ pub struct YongsanTraffic {
 }
 
 pub fn yongsan_passages(rows: &[Row]) -> Vec<YongsanPassage> {
-    let mut paths: js::Map<String, YongsanPassage> = js::Map::new();
-    for row in rows.iter() {
+    let mut paths: Vec<YongsanPassage> = vec![];
+    for row in rows {
         if row.type_ != "KTX-이음" || row.line != "강릉선" && row.line != "중앙선" {
             continue;
         }
@@ -45,30 +38,24 @@ pub fn yongsan_passages(rows: &[Row]) -> Vec<YongsanPassage> {
         if i.abs_diff(j) != 1 {
             continue;
         }
-        let start = row.stops[i].1;
-        let end = row.stops[j].1;
+        let (start, end) = (row.stops[i].1, row.stops[j].1);
         let forward = if i < j { 1. } else { -1. };
         if (end - start) * forward <= 0. {
-            continue;
-        }
-        // A coupled Gangneung/Jungang train has two numbers but uses the
-        // same single track at the same time. Keep one background model.
-        let key = format!("{}/{}", js::string(start), js::string(end));
-        if let Some(shared) = paths.get_mut(&key) {
-            let mut days = js::Set::new();
-            for day in shared.days.chars().chain(row.days.chars()) {
-                days.add(day);
-            }
-            shared.days = days.keys().collect();
             continue;
         }
         let mut calls = [Call { at: SEOUL, time: start }, Call { at: CHEONGNYANGNI, time: end }];
         if forward < 0. {
             calls.reverse();
         }
-        paths.set(key, YongsanPassage { number: row.number.clone(), kind: "eum", days: row.days.clone(), forward, calls });
+        // A coupled Gangneung/Jungang train has two numbers but uses the
+        // same single track at the same time. Keep one background model.
+        if let Some(shared) = paths.iter_mut().find(|p| p.calls == calls) {
+            shared.days = Days(shared.days.0 | row.days.0);
+            continue;
+        }
+        paths.push(YongsanPassage { number: row.number, days: row.days, forward, calls });
     }
-    paths.values().cloned().collect()
+    paths
 }
 
 pub fn yongsan_traffic(c: &Course, rows: &[Row]) -> Option<YongsanTraffic> {

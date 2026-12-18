@@ -1,4 +1,5 @@
 //! src/scene/oryu-yard.ts
+use crate::material::{Mat};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::scene::ballast::ballast;
@@ -314,11 +315,11 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
         }
         let x = staging(d);
         let yaw = -js::atan((staging(d + 3.) - staging(d - 3.)) / 6.);
-        b.box_r("base", d, x, -0.44, 3.1, 0.18, 6.65, 0x88847b, yaw, 0., 0.);
-        b.box_r("paint", d, x, 0.94, 2.44, 2.58, 6.06, color, yaw, 0., 0.);
-        b.box_r("steel", d, x, 2.25, 2.48, 0.08, 6.1, 0xb5b2a6, yaw, 0., 0.);
+        b.box_r(Mat::BASE, d, x, -0.44, 3.1, 0.18, 6.65, 0x88847b, yaw, 0., 0.);
+        b.box_r(Mat::PAINT, d, x, 0.94, 2.44, 2.58, 6.06, color, yaw, 0., 0.);
+        b.box_r(Mat::STEEL, d, x, 2.25, 2.48, 0.08, 6.1, 0xb5b2a6, yaw, 0., 0.);
         for offset in [-2.96, -1.48, 0., 1.48, 2.96] {
-            b.box_r("steel", d + offset * js::cos(yaw), x - offset * js::sin(yaw), 0.94, 2.51, 2.56, 0.1, color, yaw, 0., 0.);
+            b.box_r(Mat::STEEL, d + offset * js::cos(yaw), x - offset * js::sin(yaw), 0.94, 2.51, 2.56, 0.1, color, yaw, 0., 0.);
         }
     }
     for (index, &Road { start, end, stop, ties, .. }) in roads.iter().enumerate() {
@@ -342,7 +343,7 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
         for s in [-1., 1.] {
             let q = g * s;
             b.sweep_with(
-                "steel",
+                Mat::STEEL,
                 lo,
                 hi,
                 &[
@@ -361,7 +362,7 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
                 Sweep { shift: Some(&axis), ..Default::default() },
             );
             b.sweep_with(
-                "steel",
+                Mat::STEEL,
                 lo,
                 hi,
                 &[P(q - 0.034, -0.031), P(q - 0.033, 0.), P(q + 0.033, 0.), P(q + 0.034, -0.031)],
@@ -371,10 +372,7 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
                 Sweep { shift: Some(&axis), ..Default::default() },
             );
         }
-        {
-            let mut j = js::ceil(lo / 0.69);
-            while j * 0.69 < hi {
-                let j = std::mem::replace(&mut j, j + 1.);
+        for j in js::upto(js::ceil(lo / 0.69), f64::INFINITY, 1.).take_while(|&j| j * 0.69 < hi) {
                 let d = j * 0.69;
                 let x = axis(d);
                 // At a turnout the parent track already has a tie. Extend its
@@ -397,7 +395,7 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
                 if js::abs(delta) < 2.41 {
                     if js::abs(delta) > 0.18 {
                         b.box_(
-                            "sleeper",
+                            Mat::SLEEPER,
                             d,
                             x + js::sign(delta) * 1.205 - delta * 0.5,
                             -0.227,
@@ -410,19 +408,18 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
                     continue;
                 }
                 let yaw = -js::atan((axis(d + 0.3) - axis(d - 0.3)) / 0.6);
-                b.box_r("sleeper", d, x, -0.224, 2.41, 0.134, 0.234, if j % 9. == 0. { 0x807164 } else { 0x9d8e80 }, yaw, 0., 0.);
+                b.box_r(Mat::SLEEPER, d, x, -0.224, 2.41, 0.134, 0.234, if j % 9. == 0. { 0x807164 } else { 0x9d8e80 }, yaw, 0., 0.);
             }
-        }
         let tip = if c.dir == 1. { end } else { start };
         if stop && a <= tip && tip < z {
             let x = axis(tip);
             for side in [-1., 1.] {
-                b.box_("steel", tip, x + side * g, 0.4, 0.16, 0.94, 0.18, 0x634939);
-                b.box_r("steel", tip - c.dir * 0.54, x + side * g, 0.36, 0.145, 0.14, 1.32, 0x77523e, 0., c.dir * 0.57, 0.);
+                b.box_(Mat::STEEL, tip, x + side * g, 0.4, 0.16, 0.94, 0.18, 0x634939);
+                b.box_r(Mat::STEEL, tip - c.dir * 0.54, x + side * g, 0.36, 0.145, 0.14, 1.32, 0x77523e, 0., c.dir * 0.57, 0.);
             }
-            b.box_("base", tip, x, 0.81, 2.33, 0.24, 0.24, 0x45433f);
+            b.box_(Mat::BASE, tip, x, 0.81, 2.33, 0.24, 0.24, 0x45433f);
             for k in [-2., 0., 2.] {
-                b.box_("paint", tip, x + 0.45 * k, 0.81, 0.4, 0.247, 0.253, 0xeaad36);
+                b.box_(Mat::PAINT, tip, x + 0.45 * k, 0.81, 0.4, 0.247, 0.253, 0xeaad36);
             }
         }
     }

@@ -1,12 +1,15 @@
 //! src/scene/gayang.ts
+use crate::material::{Mat};
 use crate::course::Platform;
 use crate::js;
 use crate::lines::{clamp, smoothstep};
 use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, P3, PI, WHITE};
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::signs::Signs;
-use crate::three::{BufferGeometry, PlaneGeometry};
+use crate::geom::{Geometry, PlaneGeometry};
+use crate::model::Model;
 use std::cell::Cell;
+use std::sync::{Arc, LazyLock};
 
 // Line 9 phase 1, drawing A-501 (KONEPS 20240909598, file 15, p.21).
 // The dimension strings give a 165 m platform and a 27.8 m station box.
@@ -46,20 +49,34 @@ pub fn gayang_aprons(st: &Platform, gap: f64, siding: f64) -> Vec<Apron> {
 
 // Door leaves use their instance's Z axis for sliding. Rotate the plane
 // geometry instead, so the lettering travels with the leaf on either side.
-thread_local!(static BANDS: [BufferGeometry; 2] =
-[PlaneGeometry(&[]).rotate_y(-HALF), PlaneGeometry(&[]).rotate_y(HALF)]);
-struct Passing {
+static BANDS: LazyLock<[Arc<Geometry>; 2]> =
+    LazyLock::new(|| [-HALF, HALF].map(|a| Arc::new(PlaneGeometry(&[]).rotate_y(a).bound())));
+/// One half of the doors of the passing track.
+pub struct Leaf {
+    pub model: Model,
+    moved: f64,
+}
+/// Doors that open for a train on the express road while the player waits.
+/// The station keeps it and draws both leaves ahead of its other parts.
+pub struct Passing {
     arrival: f64,
     departure: f64,
-    leaves: [Batch; 2],
     distance: f64,
+    pub leaves: [Leaf; 2],
 }
 // Same arrival, departure and two-second stroke as Traffic.overtake.
-pub fn update_gayang(b: &Batch, elapsed: f64) {
-    let Some(train) = b.memo.peek::<Passing>() else { return };
+/// True when the leaves have moved.
+pub fn update_gayang(train: &mut Passing, elapsed: f64) -> bool {
     let open = clamp(js::min(elapsed - train.arrival, train.departure - elapsed) / 2., 0., 1.);
-    train.leaves[0].slide(-open * train.distance);
-    train.leaves[1].slide(open * train.distance);
+    let mut changed = false;
+    for (leaf, to) in train.leaves.iter_mut().zip([-open * train.distance, open * train.distance]) {
+        let from = leaf.moved;
+        for draw in &mut leaf.model.draws {
+            leaf.moved = from;
+            changed |= slide(&mut draw.instances, &mut leaf.moved, to);
+        }
+    }
+    changed
 }
 
 // 2025-05-08 express/local header photographs and 2025-07-02 platform
@@ -76,41 +93,31 @@ pub fn gayang_doors(
     a: f64,
     z: f64,
     leaves: Option<[&Batch; 2]>,
-) {
+) -> Option<Passing> {
     let st = b.course.nearest((a + z) / 2.);
     let mid = island_half(st);
     let remote = edge > mid;
     let fast = js::abs(edge - mid) < PAIR * 0.5;
     let timetable = b.course.track.service.as_ref();
-    let call = timetable.and_then(|t| t.times[st.i as usize].as_ref());
-    let arrival = call.and_then(|c| c.get(3).copied()).unwrap_or(0.);
-    let departure = call.and_then(|c| c.get(5).copied()).unwrap_or(0.);
-    let timetable = timetable
-        .filter(|_| fast && !remote && leaves.is_none() && js::truthy(arrival) && js::truthy(departure) && departure > arrival);
-    let passing = timetable.map(|timetable| {
-        let leaves = [Batch::new(&b.course, &b.kit, "Gayang express A"), Batch::new(&b.course, &b.kit, "Gayang express B")];
-        b.memo.set(Passing {
-            arrival: arrival - timetable.start,
-            departure: departure - timetable.start,
-            leaves,
-            distance: js::max(0.93, b.course.line.train.door_width * 0.5 + 0.17),
-        })
-    });
-    let timed = passing.is_some();
-    let leaves = passing.as_ref().map(|p| [&p.leaves[0], &p.leaves[1]]).or(leaves);
+    let call = timetable.and_then(|t| t.times.get(&st.i));
+    let arrival = call.and_then(|c| c.pass_at).unwrap_or(0.);
+    let departure = call.and_then(|c| c.leave).unwrap_or(0.);
+    let timed = timetable.filter(|_| fast && !remote && leaves.is_none() && arrival != 0. && departure > arrival);
+    let own = timed.map(|_| ["Gayang express A", "Gayang express B"].map(|name| Batch::new(&b.course, &b.kit, name)));
+    let leaves = own.as_ref().map(|l| [&l[0], &l[1]]).or(leaves);
     let band = if fast { 0xbb1829 } else { 0x53687c };
-    let text = (if fast { &labels.nine_express_band } else { &labels.nine_local_band }).as_ref();
+    let text = (if fast { labels.nine_express_band } else { labels.nine_local_band }); 
     let header = match (remote, fast) {
-        (false, false) => &labels.nine_local_header,
-        (false, true) => &labels.nine_express_header,
-        (true, false) => &labels.nine_far_local_header,
-        (true, true) => &labels.nine_far_express_header,
+        (false, false) => labels.nine_local_header,
+        (false, true) => labels.nine_express_header,
+        (true, false) => labels.nine_far_local_header,
+        (true, true) => labels.nine_far_express_header,
     };
-    let header = header.as_ref().or(if remote { labels.far_header.as_ref() } else { labels.header.as_ref() });
+    let header = header.or(if remote { labels.far_header } else { labels.header });
     let x = edge + s * 0.165;
     let top = f + 2.2;
     b.sweep(
-        "base",
+        Mat::BASE,
         a,
         z,
         &[P(x - s * 0.11, top), P(x - s * 0.11, top + 0.55), P(x + s * 0.11, top + 0.55), P(x + s * 0.11, top)],
@@ -118,10 +125,10 @@ pub fn gayang_doors(
         1.,
         3.2,
     );
-    b.sweep("rubber", a, z, &[P(x + s * 0.115, top + 0.54), P(x + s * 0.115, f + 3.14)], COAL, 1., 3.2);
+    b.sweep(Mat::RUBBER, a, z, &[P(x + s * 0.115, top + 0.54), P(x + s * 0.115, f + 3.14)], COAL, 1., 3.2);
     for j in (0..8).map(f64::from) {
         let y = top + 0.56 + j * 0.046;
-        b.sweep("base", a, z, &[P(x + s * 0.122, y), P(x + s * 0.122, y + 0.012)], SLATE, 1., 3.2);
+        b.sweep(Mat::BASE, a, z, &[P(x + s * 0.122, y), P(x + s * 0.122, y + 0.012)], SLATE, 1., 3.2);
     }
     let fixed = |lo: f64, hi: f64| {
         let n = js::ceil((hi - lo) / 1.48);
@@ -131,10 +138,10 @@ pub fn gayang_doors(
         let pitch = (hi - lo) / n;
         for i in js::range(0., n) {
             let d = lo + (i + 0.5) * pitch;
-            b.box_("glass", d, x, f + 1.1, 0.036, 2.13, pitch - 0.045, GLASS);
-            b.box_("steel", d - pitch / 2., x, f + 1.1, 0.12, 2.2, 0.063, STEEL);
-            b.box_("base", d, x, f + 0.074, 0.114, 0.146, pitch, SLATE);
-            b.box_("paint", d, x, f + 1.036, 0.049, 0.032, pitch - 0.05, band);
+            b.box_(Mat::GLASS, d, x, f + 1.1, 0.036, 2.13, pitch - 0.045, GLASS);
+            b.box_(Mat::STEEL, d - pitch / 2., x, f + 1.1, 0.12, 2.2, 0.063, STEEL);
+            b.box_(Mat::BASE, d, x, f + 0.074, 0.114, 0.146, pitch, SLATE);
+            b.box_(Mat::PAINT, d, x, f + 1.036, 0.049, 0.032, pitch - 0.05, band);
         }
     };
     let cursor = Cell::new(a);
@@ -146,28 +153,28 @@ pub fn gayang_doors(
             let p = d + side * width / 4.;
             let q = x + s * 0.067;
             let len = width / 2. - 0.012;
-            leaf.box_("glass", p, q, f + 1.12, 0.031, 2.08, len, GLASS);
+            leaf.box_(Mat::GLASS, p, q, f + 1.12, 0.031, 2.08, len, GLASS);
             for end in [-1., 1.] {
-                leaf.box_("base", p + end * (len / 2. - 0.014), q, f + 1.1, 0.063, 2.2, 0.029, SLATE);
+                leaf.box_(Mat::BASE, p + end * (len / 2. - 0.014), q, f + 1.1, 0.063, 2.2, 0.029, SLATE);
             }
-            leaf.box_("base", p, q, f + 0.071, 0.093, 0.142, len, SLATE);
-            leaf.box_("base", p, q, top - 0.038, 0.075, 0.076, len, SLATE);
-            leaf.box_("paint", p, q, f + 1.036, 0.046, 0.121, len - 0.03, if side < 0. { band } else { 0x515462 });
+            leaf.box_(Mat::BASE, p, q, f + 0.071, 0.093, 0.142, len, SLATE);
+            leaf.box_(Mat::BASE, p, q, top - 0.038, 0.075, 0.076, len, SLATE);
+            leaf.box_(Mat::PAINT, p, q, f + 1.036, 0.046, 0.121, len - 0.03, if side < 0. { band } else { 0x515462 });
             if let (true, Some(text)) = (side < 0., text) {
                 for sign in [-1., 1.] {
                     let shape =
-                        BANDS.with(|bands| bands[(if sign * b.course.layout_sign(p) > 0. { 1. } else { 0. }) as usize].clone());
-                    leaf.place(&shape, text, p, q + sign * 0.026, f + 1.036, 1., 0.116, 0.58, WHITE);
+                        &BANDS[usize::from(sign * b.course.layout_sign(p) > 0.)];
+                    leaf.place(shape, text, p, q + sign * 0.026, f + 1.036, 1., 0.116, 0.58, WHITE);
                 }
             } else {
                 for k in [-1., 0., 1.] {
-                    leaf.box_("light", p + 0.056 * k, q, f + 1.036, 0.048, 0.042, 0.024, 0xe1e1df);
+                    leaf.box_(Mat::LIGHT, p + 0.056 * k, q, f + 1.036, 0.048, 0.042, 0.024, 0xe1e1df);
                 }
             }
-            b.box_("steel", d + side * width / 2., x, f + 1.1, 0.187, 2.2, 0.071, STEEL);
+            b.box_(Mat::STEEL, d + side * width / 2., x, f + 1.1, 0.187, 2.2, 0.071, STEEL);
             for k in [-1., 1.] {
                 b.box_r(
-                    "rubber",
+                    Mat::RUBBER,
                     d + side * 0.69 + k * 0.053,
                     edge + s * 0.59,
                     f + 0.029,
@@ -181,25 +188,25 @@ pub fn gayang_doors(
                 );
             }
         }
-        b.box_("light", d, x, top + 0.041, 0.24, 0.066, width, 0xf7fbff);
-        b.box_("base", d, x, top + 0.525, 0.237, 0.016, 2.48, 0x22262c);
+        b.box_(Mat::LIGHT, d, x, top + 0.041, 0.24, 0.066, width, 0xf7fbff);
+        b.box_(Mat::BASE, d, x, top + 0.525, 0.237, 0.016, 2.48, 0x22262c);
         if let Some(header) = header {
             b.face(header, d, x + s * 0.116, top + 0.295, 2.48, 0.413, s * HALF, WHITE, 0.);
         }
         if i % 4 == 2 {
             let at = d - 2.27;
-            b.box_("base", at, x + s * 0.139, top + 0.386, 0.118, 0.667, 1.42, COAL);
-            b.face(&labels.ads[(i >> 2) % 4], at, x + s * 0.205, top + 0.386, 1.37, 0.62, s * HALF, WHITE, 0.);
+            b.box_(Mat::BASE, at, x + s * 0.139, top + 0.386, 0.118, 0.667, 1.42, COAL);
+            b.face(labels.ads[(i >> 2) % 4], at, x + s * 0.205, top + 0.386, 1.37, 0.62, s * HALF, WHITE, 0.);
         }
     }
     fixed(cursor.get(), z);
-    if let (true, Some(leaves)) = (timed, leaves) {
-        for leaf in leaves {
-            b.group.add(&leaf.finish().group);
-            let owned = leaf.clone();
-            leaf.group.on_removed(move || owned.dispose());
-        }
-    }
+    let start = timed?.start;
+    Some(Passing {
+        arrival: arrival - start,
+        departure: departure - start,
+        distance: js::max(0.93, b.course.line.train.door_width * 0.5 + 0.17),
+        leaves: own?.map(|leaf| Leaf { model: leaf.finish(), moved: 0. }),
+    })
 }
 
 // See the staircase, central guide path and T-shaped door markers in
@@ -212,36 +219,32 @@ fn stair(b: &Batch, d: f64, x: f64, dir: f64, f: f64, labels: &Signs) {
     for i in js::range(0., n) {
         let h = rise * (i + 1.);
         let p = d + dir * (i + 0.5) * run;
-        b.box_("granite", p, x, f + h / 2., width, h, run, tint(0xd2d5d0, 1.31));
-        b.box_("steel", p - dir * 0.115, x, f + h, width, 0.012, 0.049, 0xb9bbba);
+        b.box_(Mat::GRANITE, p, x, f + h / 2., width, h, run, tint(0xd2d5d0, 1.31));
+        b.box_(Mat::STEEL, p - dir * 0.115, x, f + h, width, 0.012, 0.049, 0xb9bbba);
         if i % 4. == 0. {
-            b.box_("light", p - dir * 0.151, x, f + h - 0.077, 0.49, 0.035, 0.012, 0xcfe7c4);
+            b.box_(Mat::LIGHT, p - dir * 0.151, x, f + h - 0.077, 0.49, 0.035, 0.012, 0xcfe7c4);
         }
     }
     for s in [-1., 1.] {
         let q = x + s * 0.933;
-        b.box_("granite", d + dir * 4.13, q, f + 0.063, 0.275, 0.126, 9.11, 0xabaaa3);
-        b.box_("paint", d - dir * 0.32, q, f + 0.133, 0.218, 0.014, 0.042, 0xffbf2a);
-        {
-            let mut i = 0.;
-            while i < n {
-                let i = std::mem::replace(&mut i, i + 3.);
-                b.pole("steel", d + dir * i * run, q, f + 0.49 + i * rise, 0.024, 0.98, STEEL);
+        b.box_(Mat::GRANITE, d + dir * 4.13, q, f + 0.063, 0.275, 0.126, 9.11, 0xabaaa3);
+        b.box_(Mat::PAINT, d - dir * 0.32, q, f + 0.133, 0.218, 0.014, 0.042, 0xffbf2a);
+        for i in js::upto(0., n, 3.) {
+                b.pole(Mat::STEEL, d + dir * i * run, q, f + 0.49 + i * rise, 0.024, 0.98, STEEL);
             }
-        }
         for h in [0.72, 1.01] {
-            b.rod("steel", b.coord(d, q, f + h), b.coord(d + dir * n * run, q, f + n * rise + h), 0.032, STEEL, 0.);
-            b.rod("steel", b.coord(d - dir * 0.37, q, f + h), b.coord(d, q, f + h), 0.032, STEEL, 0.);
+            b.rod(Mat::STEEL, b.coord(d, q, f + h), b.coord(d + dir * n * run, q, f + n * rise + h), 0.032, STEEL, 0.);
+            b.rod(Mat::STEEL, b.coord(d - dir * 0.37, q, f + h), b.coord(d, q, f + h), 0.032, STEEL, 0.);
         }
-        b.box_("base", d + dir * 5.91, q, f + 1.54, 0.16, 3.07, 5.19, 0xb1b2ac);
-        b.box_("steel", d + dir * 5.91, q, f + 0.115, 0.176, 0.223, 5.19, 0x797a72);
+        b.box_(Mat::BASE, d + dir * 5.91, q, f + 1.54, 0.16, 3.07, 5.19, 0xb1b2ac);
+        b.box_(Mat::STEEL, d + dir * 5.91, q, f + 0.115, 0.176, 0.223, 5.19, 0x797a72);
     }
-    b.box_("bumps", d - dir * 0.17, x, f + 0.025, 1.57, 0.018, 0.31, WHITE);
+    b.box_(Mat::BUMPS, d - dir * 0.17, x, f + 0.025, 1.57, 0.018, 0.31, WHITE);
     let sign = d - dir * 0.97;
-    b.box_("base", sign, x, f + 2.64, 3.49, 0.436, 0.123, SLATE);
-    b.face(&labels.exit, sign - dir * 0.065, x, f + 2.64, 3.45, 0.383, if dir > 0. { 0. } else { PI }, WHITE, 0.);
+    b.box_(Mat::BASE, sign, x, f + 2.64, 3.49, 0.436, 0.123, SLATE);
+    b.face(labels.exit, sign - dir * 0.065, x, f + 2.64, 3.45, 0.383, if dir > 0. { 0. } else { PI }, WHITE, 0.);
     for s in [-1., 1.] {
-        b.pole("steel", sign, x + s * 1.27, f + 2.985, 0.019, 0.26, STEEL);
+        b.pole(Mat::STEEL, sign, x + s * 1.27, f + 2.985, 0.019, 0.26, STEEL);
     }
 }
 
@@ -256,7 +259,7 @@ fn lighting(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64, origin: f6
     let panels = |d0: f64, d1: f64, x0: f64, x1: f64| {
         // Shadow the panel edges against the screen headers and stair opening.
         b.sweep(
-            "base",
+            Mat::BASE,
             d0,
             d1,
             &[P3(x0, h, 0.55), P(x0 + 0.22, h), P(x1 - 0.22, h), P3(x1, h, 0.55)],
@@ -267,7 +270,7 @@ fn lighting(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64, origin: f6
         for delta in [-2.04, -1.27, -0.61, 0.61, 1.27, 2.04] {
             let x = m + delta;
             if x > x0 && x < x1 {
-                b.sweep("base", d0, d1, &[P(x - 0.005, h - 0.009), P(x + 0.005, h - 0.009)], 0x656668, 1., 3.2);
+                b.sweep(Mat::BASE, d0, d1, &[P(x - 0.005, h - 0.009), P(x + 0.005, h - 0.009)], 0x656668, 1., 3.2);
             }
         }
     };
@@ -279,26 +282,26 @@ fn lighting(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64, origin: f6
         let d = origin + i * dir;
         let open = d >= lo && d <= hi;
         if !open {
-            b.box_("base", d, m, h - 0.008, right - left, 0.012, 0.012, 0x7b7b78);
+            b.box_(Mat::BASE, d, m, h - 0.008, right - left, 0.012, 0.012, 0x7b7b78);
         }
         if !open && (i - 1.) % 3. == 0. {
-            b.box_("base", d - 0.5, m, h - 0.023, 1.44, 0.038, 0.222, 0x969894);
+            b.box_(Mat::BASE, d - 0.5, m, h - 0.023, 1.44, 0.038, 0.222, 0x969894);
             for k in [-1., 1.] {
-                b.box_("lamp", d - 0.5 + k * 0.052, m, h - 0.052, 1.35, 0.034, 0.041, 0xfffeef);
+                b.box_(Mat::LAMP, d - 0.5 + k * 0.052, m, h - 0.052, 1.35, 0.034, 0.041, 0xfffeef);
             }
-            b.face("reflection", d - 0.5, m, f + 0.025, 1.37, 0.206, 0., 0xdde8e5, -HALF);
+            b.face(Mat::REFLECTION, d - 0.5, m, f + 0.025, 1.37, 0.206, 0., 0xdde8e5, -HALF);
         }
         for s in [-1., 1.] {
             if i % 2. == 0. {
                 let x = m + s * 2.47;
-                b.box_("steel", d + 0.5, x, h - 0.018, 0.179, 0.032, 0.37, STEEL);
-                b.box_("lamp", d + 0.5, x, h - 0.039, 0.108, 0.018, 0.292, 0xe0eeff);
+                b.box_(Mat::STEEL, d + 0.5, x, h - 0.018, 0.179, 0.032, 0.37, STEEL);
+                b.box_(Mat::LAMP, d + 0.5, x, h - 0.039, 0.108, 0.018, 0.292, 0xe0eeff);
             }
             if i % 6. == 0. {
                 let x = m + s * 1.66;
-                b.box_("base", d + 0.5, x, h - 0.015, 0.478, 0.023, 0.489, 0x666962);
+                b.box_(Mat::BASE, d + 0.5, x, h - 0.015, 0.478, 0.023, 0.489, 0x666962);
                 for u in [0.45, 0.343, 0.24] {
-                    b.box_("steel", d + 0.5, x, h - 0.038 + (u - 0.45) * 0.075, u, 0.015, u, STEEL);
+                    b.box_(Mat::STEEL, d + 0.5, x, h - 0.038 + (u - 0.45) * 0.075, u, 0.015, u, STEEL);
                 }
             }
         }
@@ -308,21 +311,19 @@ fn lighting(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64, origin: f6
 fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool) {
     let dir = b.course.dir;
     let at = |d: f64| st.d + d * dir;
-    let local = (if other { &labels.nine_far_local_name } else { &labels.nine_local_name })
-        .clone()
-        .unwrap_or_else(|| labels.name_for(other).into());
+    let local = (if other { labels.nine_far_local_name } else { labels.nine_local_name }).unwrap_or_else(|| labels.name_for(other));
     let express =
-        (if other { &labels.nine_far_express_name } else { &labels.nine_express_name }).clone().unwrap_or_else(|| local.clone());
+        (if other { labels.nine_far_express_name } else { labels.nine_express_name }).unwrap_or(local);
     for u in [-57., -3.] {
         let d = at(u);
-        b.box_("granite", d, x, f + 1.56, 1.58, 3.12, 3.64, tint(0xd2d5d0, 1.31));
+        b.box_(Mat::GRANITE, d, x, f + 1.56, 1.58, 3.12, 3.64, tint(0xd2d5d0, 1.31));
         for j in (1..6).map(f64::from) {
-            b.box_("rubber", d, x, f + j * 0.52, 1.59, 0.012, 3.65, 0x555854);
+            b.box_(Mat::RUBBER, d, x, f + j * 0.52, 1.59, 0.012, 3.65, 0x555854);
         }
         for s in [-1., 1.] {
-            b.box_("base", d, x + s * 0.8, f + 1.61, 0.019, 1.005, 1.94, SLATE);
+            b.box_(Mat::BASE, d, x + s * 0.8, f + 1.61, 0.019, 1.005, 1.94, SLATE);
             b.face(
-                if s == (if other { -1. } else { 1. }) { &express } else { &local },
+                if s == (if other { -1. } else { 1. }) { express } else { local },
                 d,
                 x + s * 0.816,
                 f + 1.61,
@@ -332,26 +333,26 @@ fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool)
                 WHITE,
                 0.,
             );
-            b.box_("steel", d, x + s * 0.8, f + 0.115, 0.033, 0.223, 3.64, 0x797a72);
+            b.box_(Mat::STEEL, d, x + s * 0.8, f + 0.115, 0.033, 0.223, 3.64, 0x797a72);
         }
-        b.box_("steel", d - dir * 1.838, x, f + 1.127, 1.24, 2.254, 0.052, 0x8e918e);
-        b.box_("rubber", d - dir * 1.87, x, f + 1.127, 0.014, 2.23, 0.012, 0x33363b);
-        b.box_("light", d - dir * 1.862, x, f + 2.47, 0.42, 0.156, 0.041, 0x91c096);
+        b.box_(Mat::STEEL, d - dir * 1.838, x, f + 1.127, 1.24, 2.254, 0.052, 0x8e918e);
+        b.box_(Mat::RUBBER, d - dir * 1.87, x, f + 1.127, 0.014, 2.23, 0.012, 0x33363b);
+        b.box_(Mat::LIGHT, d - dir * 1.862, x, f + 2.47, 0.42, 0.156, 0.041, 0x91c096);
     }
     for u in [-68., -43., -28., -13., 8., 43., 58., 73.] {
         let d = at(u);
-        b.box_("steel", d, x, f + 1.56, 0.64, 3.12, 0.75, 0xbcbab1);
-        b.box_("steel", d, x, f + 0.084, 0.663, 0.168, 0.768, 0x888a85);
+        b.box_(Mat::STEEL, d, x, f + 1.56, 0.64, 3.12, 0.75, 0xbcbab1);
+        b.box_(Mat::STEEL, d, x, f + 0.084, 0.663, 0.168, 0.768, 0x888a85);
         for j in (1..6).map(f64::from) {
-            b.box_("rubber", d, x, f + 0.52 * j, 0.647, 0.011, 0.757, 0x4e514d);
+            b.box_(Mat::RUBBER, d, x, f + 0.52 * j, 0.647, 0.011, 0.757, 0x4e514d);
         }
-        b.box_("base", d, x, f + 1.955, 0.659, 0.282, 0.769, 0x325885);
+        b.box_(Mat::BASE, d, x, f + 1.955, 0.659, 0.282, 0.769, 0x325885);
         for s in [-1., 1.] {
-            b.face(&labels.pole, d + s * 0.389, x, f + 1.565, 0.336, 0.448, if s < 0. { 0. } else { PI }, WHITE, 0.);
+            b.face(labels.pole, d + s * 0.389, x, f + 1.565, 0.336, 0.448, if s < 0. { 0. } else { PI }, WHITE, 0.);
         }
-        b.box_("paint", d - 0.399, x, f + 0.87, 0.15, 0.15, 0.052, 0xb44a3b);
-        b.pole("paint", d - 0.555, x, f + 0.294, 0.119, 0.508, 0xb42029);
-        b.box_("rubber", d - 0.555, x, f + 0.575, 0.196, 0.055, 0.086, COAL);
+        b.box_(Mat::PAINT, d - 0.399, x, f + 0.87, 0.15, 0.15, 0.052, 0xb44a3b);
+        b.pole(Mat::PAINT, d - 0.555, x, f + 0.294, 0.119, 0.508, 0xb42029);
+        b.box_(Mat::RUBBER, d - 0.555, x, f + 0.575, 0.196, 0.055, 0.086, COAL);
     }
     for u in [-38., 12., 48.] {
         let d = at(u);
@@ -360,25 +361,25 @@ fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool)
             let fast = s == (if other { -1. } else { 1. });
             let key = if other {
                 if fast {
-                    &labels.nine_far_express_platform
+                    labels.nine_far_express_platform
                 } else {
-                    &labels.nine_far_local_platform
+                    labels.nine_far_local_platform
                 }
             } else {
                 if fast {
-                    &labels.nine_express_platform
+                    labels.nine_express_platform
                 } else {
-                    &labels.nine_local_platform
+                    labels.nine_local_platform
                 }
             };
             let led = !other && u == 12. && fast == inner(st);
             let w = 2.06;
             let h = if led { w / 3.55 } else { w / 5. };
             let y = f + 2.61;
-            b.box_("rubber", d, q, y, w + 0.082, h + 0.081, 0.129, COAL);
+            b.box_(Mat::RUBBER, d, q, y, w + 0.082, h + 0.081, 0.129, COAL);
             for k in [-1., 1.] {
                 b.face(
-                    if led { &labels.led } else { key.as_ref().unwrap_or(&labels.platform) },
+                    if led { labels.led } else { key.unwrap_or(labels.platform) },
                     d + k * 0.069,
                     q,
                     y,
@@ -388,7 +389,7 @@ fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool)
                     WHITE,
                     0.,
                 );
-                b.pole("base", d, q + k * 0.66, f + 2.98, 0.017, 0.262, 0x777b78);
+                b.pole(Mat::BASE, d, q + k * 0.66, f + 2.98, 0.017, 0.262, 0x777b78);
             }
         }
     }
@@ -415,14 +416,14 @@ pub fn gayang_station(
     let lo = mid - 13.9;
     let hi = mid + 13.9;
     for [x, sign] in [[lo, 1.], [hi, -1.]] {
-        b.sweep("cement", a, z, &[P3(x, -0.41, 0.44), P(x, 1.15), P3(x, y, 0.6)], 0x77797c, 2.3, 3.2);
+        b.sweep(Mat::CEMENT, a, z, &[P3(x, -0.41, 0.44), P(x, 1.15), P3(x, y, 0.6)], 0x77797c, 2.3, 3.2);
         for h in [0.69, 0.93, 1.17, 3.74] {
-            b.sweep("rubber", a, z, &[P(x + sign * 0.068, h), P(x + sign * 0.068, h + 0.039)], 0x292e32, 1., 3.2);
+            b.sweep(Mat::RUBBER, a, z, &[P(x + sign * 0.068, h), P(x + sign * 0.068, h + 0.039)], 0x292e32, 1., 3.2);
         }
     }
-    b.sweep("cement", a, z, &[P(lo, y), P(hi, y)], 0x727476, 2., 3.2);
+    b.sweep(Mat::CEMENT, a, z, &[P(lo, y), P(hi, y)], 0x727476, 2., 3.2);
     for i in (-16..=16).map(f64::from) {
-        b.box_("cement", st.d + 5. * i, mid, y / 2. - 0.2, 0.45, y + 0.4, 3.58, 0x777b7e);
+        b.box_(Mat::CEMENT, st.d + 5. * i, mid, y / 2. - 0.2, 0.45, y + 0.4, 3.58, 0x777b7e);
     }
     for (index, &Apron { left, right, .. }) in aprons.iter().enumerate() {
         let x = (left + right) / 2.;
@@ -433,7 +434,7 @@ pub fn gayang_station(
         // Fade the floor under the screens, returning to full light at the bumps.
         let floor = f + 0.005;
         b.sweep_with(
-            "base",
+            Mat::BASE,
             a,
             z,
             &[P3(left, floor, 0.42), P(left + 0.48, floor), P(x, floor), P(right - 0.48, floor), P3(right, floor, 0.42)],
@@ -442,28 +443,28 @@ pub fn gayang_station(
             1.5,
             Sweep { lum: Some(&|d| 0.86 + 0.11 * js::cos((d - st.d) * 2.09)), ..Default::default() },
         );
-        b.sweep("ribs", a, z, &[P(guide - 0.15, f + 0.022), P(guide + 0.15, f + 0.022)], 0xffffff, 0.301, 3.2);
+        b.sweep(Mat::RIBS, a, z, &[P(guide - 0.15, f + 0.022), P(guide + 0.15, f + 0.022)], 0xffffff, 0.301, 3.2);
         for i in (-81..=81).map(f64::from) {
             let d = st.d + i;
-            b.box_("base", d, x, f + 0.009, right - left, 0.005, 0.008, 0x989890);
+            b.box_(Mat::BASE, d, x, f + 0.009, right - left, 0.005, 0.008, 0x989890);
             if i % 10. == 0. {
-                b.box_("base", d, x, f + 0.013, 2.21, 0.006, 0.182, 0x595d5c);
+                b.box_(Mat::BASE, d, x, f + 0.013, 2.21, 0.006, 0.182, 0x595d5c);
             }
         }
         for k in (-4..=4).map(f64::from) {
             let q = x + k * 0.611;
-            b.sweep("base", a, z, &[P(q - 0.004, f + 0.01), P(q + 0.004, f + 0.01)], 0xacaca4, 1., 3.2);
+            b.sweep(Mat::BASE, a, z, &[P(q - 0.004, f + 0.01), P(q + 0.004, f + 0.01)], 0xacaca4, 1., 3.2);
         }
         let t = &b.course.line.train;
         for i in js::range(0., t.count as f64) {
             for &dz in &t.doors {
                 let d = st.d + b.course.half_train - (i + 0.5) * t.length - dz;
                 for e in [left + 0.626, right - 0.626] {
-                    b.box_("bumps", d, e, f + 0.016, 0.297, 0.014, 1.82, WHITE);
+                    b.box_(Mat::BUMPS, d, e, f + 0.016, 0.297, 0.014, 1.82, WHITE);
                 }
                 // A single crossing per car keeps the guidance path out of lifts.
                 if dz == t.doors[1] && js::abs(d - st.d) > 5. && js::abs((d - st.d) * b.course.dir - 29.) > 6. {
-                    b.box_r("ribs", d, x, f + 0.015, 0.301, 0.013, right - left - 1.55, 0xffffff, HALF, 0., 0.);
+                    b.box_r(Mat::RIBS, d, x, f + 0.015, 0.301, 0.013, right - left - 1.55, 0xffffff, HALF, 0., 0.);
                 }
             }
         }
@@ -472,13 +473,13 @@ pub fn gayang_station(
         // Close the back of the platform around the two end stairs. The
         // running track remains open past each side of the stair enclosure.
         for [end, dir] in [[a, -1.], [z, 1.]] {
-            b.box_("cement", end, x, (f - 0.399) / 2., right - left, f + 0.4, 0.092, 0x92948d);
+            b.box_(Mat::CEMENT, end, x, (f - 0.399) / 2., right - left, f + 0.4, 0.092, 0x92948d);
             let width = (right - left) * 0.5 - 1.06;
             for side in [-1., 1.] {
                 let q = x + side * (1.06 + width * 0.5);
-                b.box_("base", end, q, f + 1.56, width, 3.12, 0.15, 0xb6b5ad);
-                b.box_("steel", end - dir * 0.084, q, f + 1.07, 0.931, 2.14, 0.04, 0x777d7e);
-                b.box_("glass", end - dir * 0.117, q, f + 1.51, 0.584, 0.49, 0.043, GLASS);
+                b.box_(Mat::BASE, end, q, f + 1.56, width, 3.12, 0.15, 0xb6b5ad);
+                b.box_(Mat::STEEL, end - dir * 0.084, q, f + 1.07, 0.931, 2.14, 0.04, 0x777d7e);
+                b.box_(Mat::GLASS, end - dir * 0.117, q, f + 1.51, 0.584, 0.49, 0.043, GLASS);
             }
         }
         for u in [-22., 38.] {

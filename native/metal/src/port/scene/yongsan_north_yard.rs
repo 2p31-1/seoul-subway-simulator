@@ -1,6 +1,8 @@
 //! src/scene/yongsan-north-yard.ts
+use crate::material::{Mat};
 use crate::course::Course;
 use crate::js;
+use std::sync::Arc;
 use crate::lines::{mix, smoothstep};
 use crate::scene::geometry::{Batch, Sweep, P};
 use crate::scene::han::{han_layout, han_siding};
@@ -95,7 +97,7 @@ struct Roads {
     one_down: YongsanTrack,
     lines: Vec<Road>,
 }
-fn roads(c: &Course) -> Shared<Roads> {
+fn roads(c: &Course) -> Arc<Roads> {
     c.memo.get(|| lay_out(c))
 }
 impl Roads {
@@ -254,7 +256,7 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
     let width = bounds((u + v) / 2.).1;
     let w = width / 2.;
     b.sweep_with(
-        "stone",
+        Mat::STONE,
         js::min(u, v),
         js::max(u, v),
         &[P(-w, -2.35), P(-w, -0.585), P(w, -0.585), P(w, -2.35)],
@@ -284,7 +286,7 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
         let right = at(if c.dir > 0. { v } else { u });
         let axis = |d: f64| tracks.x(c, r, (d - h.yongsan) * c.dir) * c.dir;
         b.sweep_with(
-            "stone",
+            Mat::STONE,
             left,
             right,
             &[P(-2.1, -1.98), P(-1.99, -0.53), P(-1.36, -0.274), P(1.36, -0.274), P(1.99, -0.53), P(2.1, -1.98)],
@@ -295,7 +297,7 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
         );
         for q in [-0.751, 0.751] {
             b.sweep_with(
-                "steel",
+                Mat::STEEL,
                 left,
                 right,
                 &[P(q - 0.07, -0.15), P(q - 0.035, -0.03), P(q + 0.035, -0.03), P(q + 0.07, -0.15)],
@@ -305,7 +307,7 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
                 Sweep { shift: Some(&axis), ..Default::default() },
             );
             b.sweep_with(
-                "chrome",
+                Mat::CHROME,
                 left,
                 right,
                 &[P(q - 0.034, -0.03), P(q - 0.034, 0.), P(q + 0.034, 0.), P(q + 0.034, -0.03)],
@@ -317,7 +319,7 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
         }
         for y in [c.line.train.wire, c.line.train.wire + 0.93] {
             b.sweep_with(
-                "steel",
+                Mat::STEEL,
                 left,
                 right,
                 &[P(-0.017, y - 0.018), P(-0.017, y + 0.018), P(0.017, y + 0.018), P(0.017, y - 0.018)],
@@ -327,21 +329,17 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
                 Sweep { shift: Some(&axis), ..Default::default() },
             );
         }
-        {
-            let mut i = js::ceil(u / 0.69);
-            while i * 0.69 < v {
-                let i = std::mem::replace(&mut i, i + 1.);
+        for i in js::upto(js::ceil(u / 0.69), f64::INFINITY, 1.).take_while(|&i| i * 0.69 < v) {
                 let s = i * 0.69;
                 let d = at(s);
                 let x = axis(d);
                 if i % 7. == 0. {
-                    b.box_("base", d, x, c.line.train.wire + 0.46, 0.027, 0.93, 0.027, 0x51463e);
+                    b.box_(Mat::BASE, d, x, c.line.train.wire + 0.46, 0.027, 0.93, 0.027, 0x51463e);
                 }
                 if r.from != START && s < r.from + 15. || r.to != END && s > r.to - 18. {
                     continue;
                 }
-                b.box_("base", d, x, -0.212, 2.4, 0.124, 0.243, 0x968b79);
+                b.box_(Mat::BASE, d, x, -0.212, 2.4, 0.124, 0.243, 0x968b79);
             }
-        }
     }
 }
