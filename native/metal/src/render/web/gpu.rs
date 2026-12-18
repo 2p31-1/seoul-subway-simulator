@@ -8,6 +8,37 @@ use crate::render::skins;
 use std::collections::HashMap;
 use wgpu::{self as g, util::DeviceExt};
 
+/// 번호를 열쇠로 쓰는 표의 해시. 그리기마다 여러 번 찾으므로 기본 해시보다 가벼워야 한다.
+#[derive(Default, Clone, Copy)]
+pub struct Quick(u64);
+
+impl std::hash::Hasher for Quick {
+    fn finish(&self) -> u64 {
+        self.0.rotate_left(26)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes.chunks(8) {
+            let mut word = [0; 8];
+            word[..b.len()].copy_from_slice(b);
+            self.write_u64(u64::from_le_bytes(word));
+        }
+    }
+    fn write_u8(&mut self, v: u8) {
+        self.write_u64(v as u64);
+    }
+    fn write_u32(&mut self, v: u32) {
+        self.write_u64(v as u64);
+    }
+    fn write_usize(&mut self, v: usize) {
+        self.write_u64(v as u64);
+    }
+    fn write_u64(&mut self, v: u64) {
+        self.0 = self.0.wrapping_add(v).wrapping_mul(0xf135_7aea_2e62_a9c5);
+    }
+}
+
+pub type Map<K, V> = HashMap<K, V, std::hash::BuildHasherDefault<Quick>>;
+
 /// 유니폼 이름과 값. 행렬은 열 우선이다.
 pub type Values = HashMap<String, Vec<f64>>;
 
@@ -43,6 +74,8 @@ pub enum Object {
 
 pub struct Shader {
     pub objects: Vec<(Object, Slot)>,
+    /// 패스 묶음의 자리. 이름은 [`Gpu::names`]의 번호다.
+    pub frame: Vec<(u32, Slot)>,
     pub program: glsl::Program,
     vertex: g::ShaderModule,
     fragment: g::ShaderModule,
@@ -145,6 +178,7 @@ impl Shader {
             .collect();
         Self {
             objects,
+            frame: vec![],
             program,
             vertex,
             fragment,
@@ -156,7 +190,7 @@ impl Shader {
     /// 정점 버퍼 자리와 그 자리를 대표하는 속성 이름.
     ///
     /// 간격이 같고 정점별인 속성은 엮은 버퍼 하나를 함께 쓴다.
-    pub fn slots<'a>(&'a self, inputs: &'a [Input]) -> impl Iterator<Item = (usize, &'a str, From)> {
+    pub fn slots<'a>(&'a self, inputs: &'a [Input]) -> impl Iterator<Item = (usize, &'a str, Feed)> {
         let names = self.program.attributes.iter().map(|a| a.name.as_str());
         let owners = places(inputs);
         let mut next = 0;
@@ -168,12 +202,12 @@ impl Shader {
         })
     }
 
-    pub fn block(&self, group: usize, values: &dyn Fn(&str) -> Option<Vec<f64>>) -> Vec<u8> {
+    pub fn block<V: AsRef<[f64]>>(&self, group: usize, values: &dyn Fn(&str) -> Option<V>) -> Vec<u8> {
         let block = &self.program.blocks[group];
         let mut out = vec![0; block.size as usize];
         for (name, slot) in &block.slots {
             if let Some(data) = values(name) {
-                write(&mut out, slot, &data);
+                write(&mut out, slot, data.as_ref());
             }
         }
         out
@@ -225,12 +259,12 @@ pub struct Input {
     pub stride: u32,
     pub offset: u32,
     pub instanced: bool,
-    pub from: From,
+    pub from: Feed,
 }
 
 /// 속성을 읽을 버퍼.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum From {
+pub enum Feed {
     /// 여러 속성을 엮은 정점 버퍼.
     Vertex,
     /// 행렬과 색을 엮은 인스턴스 버퍼.
@@ -250,9 +284,9 @@ fn places(inputs: &[Input]) -> Vec<usize> {
     inputs
         .iter()
         .map(|i| match i.from {
-            From::Vertex => *woven[0].get_or_insert_with(&mut fresh),
-            From::Instance => *woven[1].get_or_insert_with(&mut fresh),
-            From::Own => fresh(),
+            Feed::Vertex => *woven[0].get_or_insert_with(&mut fresh),
+            Feed::Instance => *woven[1].get_or_insert_with(&mut fresh),
+            Feed::Own => fresh(),
         })
         .collect()
 }
@@ -282,6 +316,8 @@ pub struct Gpu {
     pub queue: g::Queue,
     pub shaders: Vec<Shader>,
     variants: HashMap<(Params, u64), usize>,
+    /// 패스 유니폼의 이름. 셰이더마다 같은 이름을 문자열로 다시 찾지 않게 번호를 준다.
+    pub names: Vec<String>,
     pipelines: Vec<Option<g::RenderPipeline>>,
     states: HashMap<State, usize>,
     /// 파이프라인마다 정점 입력의 배치.
@@ -356,6 +392,7 @@ impl Gpu {
             queue,
             shaders: vec![],
             variants: HashMap::new(),
+            names: vec![],
             pipelines: vec![],
             states: HashMap::new(),
             inputs: vec![],
@@ -392,7 +429,15 @@ impl Gpu {
         }
         let label = format!("{} {key} {}", params.kind, params.name);
         let program = glsl::translate(&vertex, &fragment).map_err(|e| format!("{label}: {e}"))?;
-        self.shaders.push(Shader::new(&self.device, &label, program));
+        let mut shader = Shader::new(&self.device, &label, program);
+        for (name, slot) in &shader.program.blocks[0].slots {
+            let at = self.names.iter().position(|n| n == name).unwrap_or_else(|| {
+                self.names.push(name.clone());
+                self.names.len() - 1
+            });
+            shader.frame.push((at as u32, slot.clone()));
+        }
+        self.shaders.push(shader);
         self.variants.insert((params.clone(), origin), self.shaders.len() - 1);
         self.translating += start.elapsed();
         Ok(self.shaders.len() - 1)
@@ -545,7 +590,7 @@ impl Gpu {
                 stride: 20,
                 offset: if a.name == "uv" { 12 } else { 0 },
                 instanced: false,
-                from: From::Vertex,
+                from: Feed::Vertex,
             })
             .collect::<Vec<_>>();
         let pipeline = self.pipeline(State {
@@ -567,7 +612,7 @@ impl Gpu {
         let shader = &self.shaders[fill.shader];
         let groups: Vec<_> = (0..3)
             .map(|k| {
-                let mut data = shader.block(k, &|name| fill.values.get(name).cloned());
+                let mut data = shader.block(k, &|name| fill.values.get(name));
                 data.resize(data.len().max(16), 0);
                 let buffer = self.device.create_buffer_init(&g::util::BufferInitDescriptor {
                     label: Some("fill"),
@@ -625,8 +670,8 @@ mod tests {
             instanced: false,
             from,
         };
-        use From::{Instance as I, Own as O, Vertex as V};
-        let of = |list: &[From]| places(&list.iter().map(|f| input(*f)).collect::<Vec<_>>());
+        use Feed::{Instance as I, Own as O, Vertex as V};
+        let of = |list: &[Feed]| places(&list.iter().map(|f| input(*f)).collect::<Vec<_>>());
         assert_eq!(of(&[V, O, V, O]), [0, 1, 0, 2]);
         assert_eq!(of(&[I, V, V, I]), [0, 1, 1, 0]);
     }

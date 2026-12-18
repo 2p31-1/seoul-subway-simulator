@@ -5,6 +5,8 @@ mod environment;
 mod film;
 pub mod glsl;
 mod gpu;
+mod material;
+mod native;
 mod profile;
 pub mod program;
 pub mod scene;
@@ -148,7 +150,7 @@ fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, 
             total.push(start.elapsed().as_secs_f64() * 1000.);
             let gpu = &mut renderer.gpu;
             if let Some(profiler) = &mut gpu.profiler {
-                profiler.collect(&gpu.device);
+                profiler.collect(&gpu.device, &gpu.queue);
             }
         }
         for (name, list) in [
