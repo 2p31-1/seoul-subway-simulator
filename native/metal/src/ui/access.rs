@@ -1,5 +1,5 @@
 //! What assistive technology and interface tests see of the page.
-use super::{css::Pseudo, dom::Id, view::View};
+use super::{css::Pseudo, dom::Id, style::Display, view::View};
 use serde::Serialize;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -40,6 +40,7 @@ fn kind(view: &View, id: Id) -> Option<&'static str> {
             "range" => "range",
             _ => "field",
         },
+        _ if dom.parent(id).is_some_and(|p| dom.attr(p, "id") == Some("native-menu")) => "button",
         _ => return None,
     })
 }
@@ -74,8 +75,29 @@ fn label(view: &View, id: Id) -> String {
         }
         return named("placeholder").or(named("title")).map(squeezed).unwrap_or_default();
     }
-    let text = squeezed(&dom.content(id));
+    let mut text = String::new();
+    read(view, id, &mut text);
+    let text = squeezed(&text);
     if text.is_empty() { named("title").map(squeezed).unwrap_or_default() } else { text }
+}
+
+/// Text as it is read out: boxes on lines of their own are separate words.
+fn read(view: &View, id: Id, out: &mut String) {
+    let dom = &view.page.dom;
+    for &c in dom.children(id) {
+        if dom.as_element(c).is_none() {
+            out.push_str(&dom.content(c));
+            continue;
+        }
+        let inline = view.page.styles.get(&(c, Pseudo::None)).is_none_or(|s| s.display == Display::Inline);
+        let parent = view.page.styles.get(&(id, Pseudo::None)).map(|s| s.display);
+        // Children of a flex box or a grid are boxes whatever they say.
+        let boxed = matches!(parent, Some(Display::Flex | Display::InlineFlex | Display::Grid | Display::InlineGrid));
+        let gap = if inline && !boxed { "" } else { " " };
+        out.push_str(gap);
+        read(view, c, out);
+        out.push_str(gap);
+    }
 }
 
 /// Everything that can be seen and, for controls, touched: whatever lies
@@ -83,8 +105,11 @@ fn label(view: &View, id: Id) -> String {
 pub fn elements(view: &mut View) -> Vec<Element> {
     view.paint();
     let mut out = Vec::new();
-    let body = view.page.dom.body;
-    walk(view, body, &mut out);
+    let dom = &view.page.dom;
+    // The last thing opened is the only one in reach: a dialog or a list.
+    let open = view.page.query(dom.body, "[open]", false);
+    let modal = open.into_iter().rfind(|&d| dom.as_element(d).is_some_and(|e| e.modal));
+    walk(view, modal.unwrap_or(dom.body), &mut out);
     out
 }
 
@@ -174,6 +199,7 @@ mod tests {
              <button style='top:50px' disabled>일시 <b>정지</b></button>\
              <button style='top:100px' hidden>안 보임</button>\
              <button style='top:150px'>가려짐</button><div id='top' style='position:absolute;left:0;top:150px;width:300px;height:50px'></div>\
+             <button style='top:200px;height:8px'>오금행<small style='display:block'>압구정 방면</small></button>\
              <p style='top:210px'>다음 역 <b>압구정</b></p>\
              <label style='top:250px'><span>출발역</span><select><option>옥수</option><option selected>금호</option></select></label>",
         );
@@ -185,11 +211,23 @@ mod tests {
             [
                 ("button", "문 닫기", ""),
                 ("button", "일시 정지", ""),
+                ("button", "오금행 압구정 방면", ""),
                 ("text", "다음 역 압구정", ""),
                 ("text", "출발역", ""),
                 ("select", "출발역", "금호")
             ]
         );
         assert!(list[0].on && list[1].disabled && !list[1].on);
+
+        // Nothing beside a modal dialog can be reached.
+        v.page.dom.parse_into(body, None, "<button style='top:250px'>뒤</button><dialog open style='position:fixed;left:0;top:0;width:200px;height:60px'><button style='top:0'>닫기</button></dialog>");
+        let dialog = v.page.query(body, "dialog", false)[0];
+        v.page.update();
+        assert!(elements(&mut v).len() > 1);
+        v.page.dom.element_mut(dialog).unwrap().modal = true;
+        v.page.dom.touch(crate::ui::dom::Change::Style);
+        v.page.update();
+        let seen: Vec<_> = elements(&mut v).into_iter().map(|e| e.label).collect();
+        assert_eq!(seen, ["닫기"]);
     }
 }

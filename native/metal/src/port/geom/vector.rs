@@ -88,7 +88,7 @@ impl Vector2 {
         js::atan2(-self.y, -self.x) + js::PI
     }
     pub fn rotate_around(&mut self, center: Self, angle: f64) -> &mut Self {
-        let (c, s) = (js::cos(angle), js::sin(angle));
+        let (s, c) = js::sin_cos(angle);
         let (x, y) = (self.x - center.x, self.y - center.y);
         self.x = x * c - y * s + center.x;
         self.y = x * s + y * c + center.y;

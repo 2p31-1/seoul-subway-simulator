@@ -2,6 +2,7 @@
 //! `Roads` record and its rows in `src/scene/road-grade.ts`.
 use super::road_survey::survey;
 use crate::js;
+use crate::material::KeyMap;
 use crate::seoul::pack::{BLOCK, Streets};
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -86,7 +87,7 @@ pub struct RoadMap {
     blocks: Vec<OnceLock<Box<[Road]>>>,
     packed: Option<Streets>,
     count: usize,
-    cells: HashMap<Cell, Range<RoadId>>,
+    cells: KeyMap<Cell, Range<RoadId>>,
     /// Corrections of the survey.
     surveyed: Vec<(RoadId, Road)>,
 }
@@ -94,6 +95,7 @@ impl RoadMap {
     /// The map packed into the program.
     pub fn open() -> Self {
         let (packed, cells) = Streets::open();
+        let cells = cells.into_iter().collect();
         let count = packed.count;
         // Blocks read for this are let go again.
         let surveyed = (0..count.div_ceil(BLOCK)).into_par_iter().flat_map_iter(|i| {
@@ -146,7 +148,7 @@ impl std::ops::Index<RoadId> for RoadMap {
 pub struct RoadNetwork {
     map: Arc<RoadMap>,
     added: Vec<Road>,
-    changed: HashMap<Cell, Vec<RoadId>>,
+    changed: KeyMap<Cell, Vec<RoadId>>,
     /// Local corrections of the survey, filled by `finish`.
     surveyed: HashMap<RoadId, RoadId>,
 }

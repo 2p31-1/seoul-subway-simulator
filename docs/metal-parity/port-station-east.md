@@ -34,6 +34,46 @@ CARGO_TARGET_DIR=<작업 폴더마다 다른 폴더> cargo test --release -p seo
 PORT_COST=1 cargo test --release -p seoul-port --lib -- --nocapture oksu_     # 생성 시간도 출력
 ```
 
+### 조립한 장면에서
+
+[이식 진행표](port-progress.md)의 기준 입력으로 장면 전체를 이식 코드만으로 만들고, 웹 장면에서 이 모듈들이 만든 인스턴스와 꼭짓점이 모두 들어 있는지 비트로 찾았다. 지형, 도로망, 안내 표지가 시험용이 아닌 실제 값이다.
+
+| 입력 | 모듈: 인스턴스와 꼭짓점 수 | 없는 것 |
+|---|---|---|
+| K3a-s335 옥수 | oksu-station 19,958 · oksu-park 14,080 | 0 |
+| K3a-bridge 동호대교 | oksu-park 12,590 | 0 |
+| Kca-sk114 옥수 | oksu-station 13,807 · oksu-park 28,340 | 0 |
+| K7b-s728 자양 | jayang 22,801 · cheongdam 23,120 · ttukseom 1,766 | 0 |
+| K7a-bridge 청담대교 | cheongdam 23,118 | 0 |
+| K2b-s209 한양대 | hanyang-seoul 2,557 | 0 |
+| K2b-s212 건대입구 | konkuk 500 | 0 |
+| K2a-s211, K2Sa-s211 성수 | seongsu 18,662 · 56,730 | 0 |
+| K4a-s449, Kda-sk251 한대앞 | 각각 hanyang-platform 378 · hanyang-yard 25,148 | 0 |
+| K7a-s709 장암, K7a-s710 도봉산 | dobong 1,903 · 6,792 | 0 |
+
+```sh
+cargo run --release -p seoul-port --features oracle --example world-scene -- <폴더> K3a-s335
+node scripts/port/coverage.mjs dump K3a-s335 src/scene/oksu-station.ts -o web.pmd
+node scripts/port/coverage-find.mjs web.pmd <폴더>/K3a-s335/world.pmd
+```
+
+`coverage.mjs run --native`의 모듈별 표에는 그 밖의 차이가 남아 보일 수 있다. 재질과 크기가 같은 그리기를 순서대로 짝짓기 때문에 순서가 다르면 다른 것끼리 비교한다. 위 표는 순서를 보지 않으며, 그리기 순서는 확인하지 않았다.
+
+### 생성 비용
+
+다른 빌드가 함께 도는 M2 Pro에서 잰 스레드 CPU 시간이다. 목표는 칸 하나에 2 ms다. 역은 나누지 않고 한 번에 만든다.
+
+| 대상 | 두 번째부터의 중앙값 |
+|---|---|
+| 자양역 | 1.1~2.6 ms |
+| 옥수역 | 1.0~2.1 ms |
+| 한대앞역과 유치선 | 1.9~3.7 ms |
+| 한양대, 건대입구, 도봉산, 장암 | 0.04~0.53 ms |
+| 청담대교 전체(자벌레와 뚝섬한강공원 포함) | 1.2~1.3 ms |
+| 옥수 한강공원의 가장 촘촘한 칸 | 0.13~0.35 ms |
+
+청담대교는 처음 만들 때 재질 그림까지 173~207 ms가 든다. 대부분 공원 그림(3072×960) 한 장이며 163 ms다.
+
 ## 조명
 
 웹의 자벌레 벽과 청담대교 투광은 `Street LEDs` 재질의 색을 매 프레임 따라간다. Rust에서는 가로등 색을 바꾼 쪽이 `cheongdam::cheongdam_lighting(kit)`을 한 번 부른다. 값이 바뀔 때만 부르면 된다.

@@ -20,6 +20,7 @@ use super::sindorim::sindorim_aprons;
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
+use crate::texture::Texture;
 use crate::canvas::canvas_map;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -237,15 +238,15 @@ impl Station {
             open: 0.,
         }
     }
-    /// Redraws the departure board when what it shows has changed.
-    pub fn update_board(&mut self, sim: &BoardInput) -> bool {
+    /// The new picture of the departure board, when what it shows has
+    /// changed. Lettering takes several milliseconds, so it is drawn on
+    /// another thread; then it goes to `labels.led`.
+    pub fn board_picture(&mut self, sim: &BoardInput) -> Option<impl FnOnce() -> Texture + Send + use<>> {
         if !self.kit.has(self.labels.led) {
-            return false;
+            return None;
         }
-        let Some(shown) = self.board.update(sim) else { return false };
-        let map = canvas_map(1280., 360., |p, _, _| self.board.draw(p, &shown));
-        self.kit.edit(self.labels.led, false, |m| m.map = Some(Arc::new(map)));
-        true
+        let (shown, screen) = (self.board.update(sim)?, self.board.screen());
+        Some(move || canvas_map(1280., 360., |p, _, _| screen.draw(p, &shown)))
     }
     /// Call `labels.update_guide` for the stopping guide.
     pub fn update(&mut self, open: f64, elapsed: f64) -> Moved {
@@ -2106,6 +2107,39 @@ mod tests {
         });
     }
 
+    /// Frame by frame, since the web adds each step to the same matrices.
+    #[test]
+    fn doors_move_as_in_the_web() {
+        check("scene/station-doors", |_, input| {
+            let kit = Surfaces::open();
+            crate::scene::seoul_facades::load_seoul_trees(&kit);
+            let c = course(input);
+            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
+            let mut station = Station::new(&c, &kit, &c.stations[input["index"].num() as usize], &net);
+            let frames = input["frames"].list();
+            let mut out = vec![];
+            for (i, f) in frames.iter().enumerate() {
+                station.update(f[0].num(), f[1].num());
+                if i % 13 == 7 || i == frames.len() - 1 {
+                    let leaves = station.passing.iter().flat_map(|p| &p.leaves).map(|l| &l.model);
+                    let models = leaves.chain([&station.model, &station.slide_a.model, &station.slide_b.model, &station.steps.model]);
+                    let draws = models.flat_map(|m| &m.draws).filter(|d| !d.instances.is_empty());
+                    out.push(Value::List(draws.map(|d| Value::F32(matrices(&d.instances))).collect()));
+                }
+            }
+            Value::List(out)
+        });
+    }
+    fn matrices(list: &[Instance]) -> Vec<f32> {
+        list.iter()
+            .take(400)
+            .flat_map(|i| {
+                let v: &[f32] = bytemuck::cast_slice(std::slice::from_ref(i));
+                (0..4).flat_map(|c| [v[c * 3], v[c * 3 + 1], v[c * 3 + 2], if c == 3 { 1. } else { 0. }]).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     /// Where the time of a station goes. The least of several runs, since
     /// other work on the machine only ever adds to it.
     #[test]
@@ -2113,9 +2147,9 @@ mod tests {
     fn cost_of_a_station() {
         // Processor time of this thread. Signs also paint on others.
         unsafe extern "C" {
-            fn clock_gettime_nsec_np(clock: i32) -> u64;
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
         }
-        const THREAD: i32 = 16;
+        const THREAD: u32 = 16;
         let now = || unsafe { clock_gettime_nsec_np(THREAD) } as f64 / 1e6;
         let cases = crate::oracle::web("scene/station");
         for (case, v) in cases.entries() {

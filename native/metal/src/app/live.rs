@@ -7,7 +7,7 @@ use crate::{
         page::{Setup, wall_clock},
         worker::{Order, Update, Worker},
     },
-    ui::{event::Event, pass::Pass},
+    ui::pass::Pass,
 };
 use std::{
     path::{Path, PathBuf},
@@ -159,10 +159,6 @@ impl Stage {
             self.interface.scene(&self.device, self.size);
             self.interface.apply(&self.queue, patch);
         }
-        for patch in &update.controls {
-            self.interface.scene(&self.device, self.size);
-            self.interface.apply(&self.queue, patch);
-        }
         self.shown = update.status.screen == "trip";
     }
 
@@ -304,9 +300,13 @@ impl Input {
             | (m.alt_key() as u8) << 2
             | (m.super_key() as u8) << 3
     }
-    fn pointer(&self, event: &'static str) -> Order {
+    fn pointer(&self, event: &str) -> String {
         let (x, y) = self.at;
-        Order::Event(Event::Pointer { event, x, y, buttons: self.buttons, id: 1, kind: "mouse" })
+        format!(
+            "game.cursor=ui.pointer({},{x},{y},{})",
+            quoted(event),
+            self.buttons
+        )
     }
     /// Fields and open lists see a key first, then the game.
     fn key(&self, code: &str, name: &str, down: bool, repeat: bool) -> String {
@@ -376,11 +376,6 @@ struct Live {
 }
 
 impl Live {
-    fn send(&self, order: Order) {
-        if let Some(worker) = &self.worker {
-            worker.send(order);
-        }
-    }
     fn script(&self, source: String) {
         if let Some(worker) = &self.worker {
             worker.script(source);
@@ -519,7 +514,7 @@ impl ApplicationHandler for Live {
                     });
                 }
             }
-            WindowEvent::Focused(false) => self.send(Order::Event(Event::Blur)),
+            WindowEvent::Focused(false) => self.script("game.blur()".into()),
             WindowEvent::Occluded(hidden) => {
                 self.script(format!("game.visibility({})", !hidden));
                 // A hidden window steps no page that could pause the sound.
@@ -534,9 +529,9 @@ impl ApplicationHandler for Live {
             WindowEvent::CursorMoved { position, .. } => {
                 let at = position.to_logical::<f64>(scale);
                 self.input.at = (at.x, at.y);
-                self.send(self.input.pointer("pointermove"));
+                self.script(self.input.pointer("pointermove"));
             }
-            WindowEvent::CursorLeft { .. } => self.send(self.input.pointer("pointerleave")),
+            WindowEvent::CursorLeft { .. } => self.script(self.input.pointer("pointerleave")),
             WindowEvent::MouseInput {
                 button: MouseButton::Left,
                 state,
@@ -544,7 +539,7 @@ impl ApplicationHandler for Live {
             } => {
                 let down = state == ElementState::Pressed;
                 self.input.buttons = down.into();
-                self.send(
+                self.script(
                     self.input
                         .pointer(if down { "pointerdown" } else { "pointerup" }),
                 );
@@ -604,8 +599,7 @@ impl ApplicationHandler for Live {
 /// `--live` opens the web scene and interface in a window.
 /// `--live --play file.txt` replays the file off screen instead, see
 /// [`replay`]. Further options: `--size WxH`, `--query text`, `--mute`,
-/// `--insets t,r,b,l` (a touch screen with
-/// these safe areas), `--prefs json` (for this run only), `--wall ms` (time of day) and, with
+/// `--prefs json` (for this run only), `--wall ms` (time of day) and, with
 /// a replay, `--sound file.wav` to keep what would be heard.
 pub fn command(args: &[String]) -> Option<Result<(), String>> {
     (args.first()? == "--live").then(|| options(&args[1..]))
@@ -664,10 +658,6 @@ fn options(args: &[String]) -> Result<(), String> {
             "--query" => setup.query.clone_from(value),
             "--prefs" => setup = setup.prefer(value),
             "--wall" => setup.wall = value.parse().map_err(|_| "--wall 밀리초")?,
-            "--insets" => {
-                let list: Vec<f32> = value.split(',').filter_map(|v| v.parse().ok()).collect();
-                setup.touch = Some(list.try_into().map_err(|_| "--insets 위,오른쪽,아래,왼쪽")?);
-            }
             "--size" => {
                 size = value
                     .split_once('x')
@@ -731,7 +721,6 @@ pub fn launch(
 /// Replay a script without a window. Each line is one of
 ///   `run <seconds>`    at 60 frames per second
 ///   `key <code>`       press and release, `down <code>` / `up <code>`
-///   `point <down|move|up> <x> <y>`  the mouse, or a finger with --insets
 ///   `js <statement>`   anything else, such as a click
 ///   `until <expression>` for up to ten minutes of page time
 ///   `print <expression>`, `memory <label>` of this process
@@ -808,21 +797,6 @@ pub fn replay(
                 }
                 step(&mut worker, &mut stage, &mut times)?;
             }
-            "point" => {
-                let mut parts = rest.split_whitespace();
-                let event = match parts.next() {
-                    Some("down") => "pointerdown",
-                    Some("move") => "pointermove",
-                    Some("up") => "pointerup",
-                    _ => return Err(format!("point down|move|up x y: {line}")),
-                };
-                let at: Vec<f64> = parts.filter_map(|v| v.parse().ok()).collect();
-                let [x, y] = at[..] else {
-                    return Err(format!("point down|move|up x y: {line}"));
-                };
-                worker.send(Input { at: (x, y), buttons: u8::from(event != "pointerup"), ..input }.pointer(event));
-                step(&mut worker, &mut stage, &mut times)?;
-            }
             "js" => {
                 worker.script(rest);
                 step(&mut worker, &mut stage, &mut times)?;
@@ -871,7 +845,7 @@ pub fn replay(
     }
 }
 
-fn report(name: &str, times: &mut [f64]) {
+pub(super) fn report(name: &str, times: &mut [f64]) {
     if times.is_empty() {
         return;
     }
@@ -889,7 +863,7 @@ fn report(name: &str, times: &mut [f64]) {
 }
 
 /// Resident size of this process in MB, as ps counts it.
-fn resident() -> f64 {
+pub(super) fn resident() -> f64 {
     let id = std::process::id().to_string();
     let out = std::process::Command::new("ps")
         .args(["-o", "rss=", "-p", &id])

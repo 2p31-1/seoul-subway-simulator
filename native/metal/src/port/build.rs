@@ -14,6 +14,7 @@ fn main() {
     write("yards.pack", yards(&source("yards")));
     write("dem.pack", heights(&source("dem")));
     write("cover.pack", cover(&source("cover")));
+    write("power.pack", power(&source("power")));
 }
 fn source(name: &str) -> Vec<u8> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../../public/data/seoul-{name}.bin"));
@@ -92,6 +93,14 @@ impl Json<'_> {
     }
     /// A number in tenths.
     fn tenths(&mut self) -> i32 {
+        let start = self.1;
+        let value = self.signed_tenths();
+        // A road end at -0 would differ from the one at 0.
+        assert!(value != i32::MIN, "negative zero at byte {start}");
+        value
+    }
+    /// The same, with `i32::MIN` for -0.
+    fn signed_tenths(&mut self) -> i32 {
         let negative = self.eat(b'-');
         let (start, mut value) = (self.1, 0i32);
         let digits = |s: &mut Self, value: &mut i32| {
@@ -111,9 +120,11 @@ impl Json<'_> {
             value = value.checked_mul(10).unwrap();
         }
         assert!(!matches!(self.0[self.1], b'e' | b'E'), "exponent at byte {}", self.1);
-        // A road end at -0 would differ from the one at 0.
-        assert!(!(negative && value == 0), "negative zero at byte {start}");
-        if negative { -value } else { value }
+        match (negative, value) {
+            (true, 0) => i32::MIN,
+            (true, _) => -value,
+            _ => value,
+        }
     }
     fn whole<T: TryFrom<i32>>(&mut self) -> T {
         let v = self.tenths();
@@ -339,6 +350,64 @@ fn cover(data: &[u8]) -> Vec<u8> {
         put_cell(&mut out, *name);
         put_count(&mut out, runs.len());
         out.extend(runs);
+    }
+    out
+}
+/// Poles and towers, then the street and the high voltage cells of 250 m,
+/// each with its supports and the spans centred in it, in the file's order.
+fn power(text: &[u8]) -> Vec<u8> {
+    #[derive(Default)]
+    struct Cell(Vec<u8>, Vec<u8>);
+    type Grid = std::collections::BTreeMap<[i16; 2], Cell>;
+    let mut grids = [Grid::new(), Grid::new()];
+    // In floating point like the web: half a sum may fall on either side.
+    let at = |x: f64, z: f64| [x, z].map(|v| fit::<i16>((v / 250.).floor() as i32));
+    let (mut rows, mut nodes) = (vec![], vec![]);
+    let mut json = Json(text, 0);
+    json.expect(b'[');
+    json.list(|s| {
+        let (mut n, mut columns) = ([0i32; 6], 0);
+        s.list(|s| {
+            n[columns] = if columns < 2 { s.signed_tenths() } else { s.whole() };
+            columns += 1;
+        });
+        assert!(columns == 6, "support with {columns} columns");
+        let [x, z] = [n[0], n[1]].map(|v| if v == i32::MIN { -0. } else { f64::from(v) / 10. });
+        let cell = grids[usize::from(n[3] >= 2)].entry(at(x, z)).or_default();
+        put_count(&mut cell.0, nodes.len());
+        nodes.push((x, z, n[3]));
+        put(&mut rows, n[0].to_le_bytes());
+        put(&mut rows, n[1].to_le_bytes());
+        put(&mut rows, fit::<i16>(n[2]).to_le_bytes());
+        put(&mut rows, fit::<i16>(n[4]).to_le_bytes());
+        rows.extend([fit::<u8>(n[3]), fit(n[5])]);
+    });
+    json.expect(b',');
+    json.list(|s| {
+        s.expect(b'[');
+        let i = s.whole::<u32>() as usize;
+        s.expect(b',');
+        let j = s.whole::<u32>() as usize;
+        s.expect(b']');
+        let ((x, z, kind), (u, v, other)) = (nodes[i], nodes[j]);
+        let cell = grids[usize::from(kind.max(other) >= 2)].entry(at((x + u) / 2., (z + v) / 2.)).or_default();
+        put_count(&mut cell.1, i);
+        put_count(&mut cell.1, j);
+    });
+    json.expect(b']');
+    json.end();
+    let mut out = vec![];
+    put_count(&mut out, nodes.len());
+    out.extend(rows);
+    for grid in grids {
+        put_count(&mut out, grid.len());
+        for (key, Cell(supports, spans)) in grid {
+            put_cell(&mut out, key);
+            put_count(&mut out, supports.len() / 4);
+            put_count(&mut out, spans.len() / 8);
+            out.extend(supports);
+            out.extend(spans);
+        }
     }
     out
 }
