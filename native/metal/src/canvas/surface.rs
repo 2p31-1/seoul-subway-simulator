@@ -408,7 +408,7 @@ pub struct Surface {
     /// small step away from the edge of a pixel, see `origin`.
     canvas: bool,
     /// No alpha channel: clearing paints black.
-    opaque: bool,
+    pub(crate) opaque: bool,
 }
 impl Surface {
     pub fn new(width: usize, height: usize) -> Self {

@@ -1825,6 +1825,38 @@ mod tests {
         assert!(errors.is_empty(), "{}", errors[..errors.len().min(12)].join("\n"));
     }
 
+    /// CPU time of this thread in milliseconds.
+    fn spent() -> f64 {
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: i32) -> u64;
+        }
+        // CLOCK_THREAD_CPUTIME_ID of macOS.
+        unsafe { clock_gettime_nsec_np(16) as f64 * 1e-6 }
+    }
+    /// A new train as the app makes it: on a thread which may be new too.
+    /// `cargo test --release -p seoul-port --lib first_print_time -- --ignored --nocapture`
+    #[test]
+    #[ignore = "measures time"]
+    fn first_print_time() {
+        let web = Web::run("printing");
+        let net = Arc::new(network(&web.values["network"]));
+        let sets = web.values["sets"].as_array().unwrap();
+        for code in ["K3", "K9", "K2"] {
+            let v = sets.iter().find(|v| v["code"] == code && v["low"] != true).unwrap();
+            for thread in 1..=std::env::var("THREADS").map_or(3, |n| n.parse().unwrap()) {
+                let (net, v) = (net.clone(), v.clone());
+                let times = std::thread::spawn(move || {
+                    [(); 3].map(|()| {
+                        let t = spent();
+                        drop(run(&v, &net));
+                        spent() - t
+                    })
+                });
+                println!("{code} thread {thread}: CPU {:.1?} ms", times.join().unwrap());
+            }
+        }
+    }
+
     /// `cargo test --release -p seoul-port --lib display_time -- --ignored --nocapture`
     #[test]
     #[ignore = "measures time"]

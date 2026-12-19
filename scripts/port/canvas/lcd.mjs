@@ -1,11 +1,11 @@
 // 객실 화면. 모든 계통에서 역, 쪽, 문 방향, 접근 상태를 섞어 고른다.
-import {network} from '../fixture.mjs'
+import {transfers} from '../fixture.mjs'
 import {passenger,passengerPage,korailLed,gangwayBoard,gangwayLed,campaign} from '../../../src/train/lcd.ts'
 import {random} from '../../../src/scene/geometry.ts'
 
 const services=['','일반','급행','특급','서울 급행','직통','일반·급행선'],vehicles=['','2045','214','519','245','UL07']
 export default async({draw,give})=>{
-  const net=await network(),lines=[]
+  const net=await transfers(),lines=[]
   for(const [code,l] of Object.entries(net))lines.push({code,color:l.color,stops:l.stops.map(({name,en,code,d,transfers})=>({name,en,code,d,transfers}))})
   give('network',lines)
   const rng=random(20261219),pick=n=>Math.floor(rng()*n),one=list=>list[pick(list.length)]
@@ -23,6 +23,15 @@ export default async({draw,give})=>{
       draw('view.'+code+'.'+n,1280,360,p=>passenger(p,code,stops,v.network?net:undefined,next,destination,v.side,v.stopped,v.near,
         v.page,i,v.now,v.ad,v.car,v.opened,v.vehicle,v.service,v.speed,v.remaining),v)
     }
+  }
+  // 환승역마다 양방향으로 환승 쪽을 모두 본다.
+  for(const [code,line] of Object.entries(net))for(const back of [false,true]){
+    const stops=line.stops.slice();if(back)stops.reverse()
+    stops.forEach((s,i)=>{if(s.transfers?.length)for(const [page,stopped] of [[2,false],[4,false],[5,false],[6,false],[7,false],[4,true],[6,true]]){
+      const v={code,from:0,to:stops.length,back,next:s.name,destination:stops.at(-1).name,side:0,stopped,near:false,page,i,
+        now:page%2||stopped?30000:undefined,car:String(1+i%6),opened:0,vehicle:'',service:'일반',speed:40,remaining:700,network:true,ad:undefined}
+      draw('view.'+code+'.t'+back+i+'.'+page+stopped,1280,360,p=>passenger(p,code,stops,net,v.next,v.destination,0,stopped,false,page,i,v.now,undefined,v.car,0,'','일반',40,700),v)
+    }})
   }
   give('pages',Object.keys(net).flatMap(code=>Array.from({length:60},()=>{
     const t=rng()*200-5,arriving=rng()<.5

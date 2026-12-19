@@ -397,10 +397,10 @@ class Sheet{
   get height(){return this.#height}
   set height(v){this.#height=Math.max(0,Math.floor(v)||0);this.#context?.resize(this.#width,this.#height)}
   get __context(){return this.#context}
-  getContext(kind){
+  getContext(kind,options){
     if(kind!=='2d')return null
     if(!this.#context){
-      this.#context=kit.create(this)
+      this.#context=kit.create(this,options??{})
       sheets.set(this.#context.id,new WeakRef(this.#context))
     }
     return this.#context

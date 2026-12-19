@@ -1,5 +1,5 @@
 // 차량 인쇄물과 운전실·객실 화면. 편성마다 한 벌을 만들고 화면을 여러 번 갱신한다.
-import {network} from '../fixture.mjs'
+import {transfers} from '../fixture.mjs'
 import {getTrainSpec} from '../../../src/train/fleet.ts'
 import {airportPlacard,placard,printing,screen} from '../../../src/train/printing.ts'
 import {BrakeBlend} from '../../../src/seoul/brake-blend.ts'
@@ -8,7 +8,7 @@ import {random} from '../../../src/scene/geometry.ts'
 // 편성 번호에 따라 인쇄물이 달라지는 차량.
 const numbers={K1:['312025','311047','5111','312014'],K2:['2045','2545','2017','214'],K5:['5101','5001'],Ke:['2823'],K9:['9017','9523']}
 export default async({capture,give})=>{
-  const net=await network(),lines=[],sets=[]
+  const net=await transfers(),lines=[],sets=[]
   for(const [code,l] of Object.entries(net))lines.push({code,color:l.color,
     stops:l.stops.map(({name,en,code,d,x,y,transfers})=>({name,en,code,d,x,y,transfers}))})
   give('network',lines);give('placard',{placard,airportPlacard,screen})

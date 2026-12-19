@@ -302,12 +302,28 @@ impl Faces {
         found
     }
 
+    /// Inter and Barlow, which come with the application, and two of macOS.
+    fn sans(&self, id: FaceId) -> bool {
+        let face = &self.faces[id.0];
+        face.covers.is_some()
+            || Cf::own(unsafe { CTFontDescriptorCopyAttribute(face.descriptor.0, kCTFontFamilyNameAttribute) })
+                .is_some_and(|f| matches!(text(f.0).as_str(), "Helvetica" | "Arial"))
+    }
     /// System substitute for a character missing from the whole list. Chrome
     /// asks for it in steps of a hundred: 640 gets the semibold, not the bold.
     fn substitute(&mut self, base: FaceId, c: char, weight: u16) -> Option<FaceId> {
         let weight = (weight + 50) / 100 * 100;
         if let Some(&v) = self.fallback.get(&(base, c, weight)) {
             return v;
+        }
+        // Known without asking for the faces most signs use. The first question
+        // to each face costs CoreText 15 to 30 ms, and a train has seven.
+        // Serif faces get AppleMyungjo.
+        if matches!(c, '\u{ac00}'..='\u{d7a3}')
+            && self.sans(base)
+            && let Some(&neo) = self.family(NEO, weight, false).first()
+        {
+            return Some(neo);
         }
         let font = Cf::own(unsafe {
             CTFontCreateWithFontDescriptor(self.faces[base.0].descriptor.0, 16., std::ptr::null())
@@ -606,6 +622,27 @@ mod tests {
     fn spec(families: &[&str], weight: f32, size: f32) -> Spec {
         let list: Vec<String> = families.iter().map(|s| s.to_string()).collect();
         Spec::new(list.into(), weight, false, size, false)
+    }
+
+    // `substitute` relies on this.
+    #[test]
+    fn korean_syllables_are_drawn_with_gothic_neo() {
+        {
+            let mut l = FACES.lock().unwrap();
+            for (name, weight) in [("Barlow Condensed", 600), ("Barlow Condensed", 800), ("Inter Variable", 400), ("Inter Variable", 800),
+                ("Helvetica", 400), ("Helvetica", 700), ("Arial", 400), ("Arial", 900)]
+            {
+                let base = l.family(name, weight, false)[0];
+                assert!(l.sans(base), "{name}");
+                let font = Cf::own(unsafe { CTFontCreateWithFontDescriptor(l.faces[base.0].descriptor.0, 16., std::ptr::null()) }).unwrap();
+                for c in ('\u{ac00}'..='\u{d7a3}').step_by(11) {
+                    let other = Cf::own(unsafe { CTFontCreateForString(font.0, string(&c.to_string()).0, Range { start: 0, len: 1 }) }).unwrap();
+                    assert_eq!(text(Cf::own(unsafe { CTFontCopyFamilyName(other.0) }).unwrap().0), NEO, "{name} {c}");
+                }
+            }
+            let serif = l.family("Times", 700, false)[0];
+            assert!(!l.sans(serif));
+        }
     }
 
     // measureText() of Chromium 14x on macOS for the same strings.
