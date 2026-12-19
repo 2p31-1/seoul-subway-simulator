@@ -51,6 +51,7 @@ seoul-metal --headless --mute --scene 포즈.json --native --frames 420 --captur
 | `free-signal-seongsu` | 720 | 0.0001% | 9 | 픽셀 하나 |
 | `free-signal-dongam-night` | 1 | 0.0066% | 100 | 건물 창과 지면 경계 |
 | `free-signal-dongam-night` | 420 | 0.0064% | 74 | 건물 창과 지면 경계 |
+| `free-signal-seonbawi` | 1, 30 | 0 | 0 | |
 | `free-signal-seonbawi` | 420 | 0.0003% | 1 | |
 | `front-signal-night` | 300 | 0.021% | 84 | 먼 들판 끝 |
 
