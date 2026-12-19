@@ -254,6 +254,10 @@ impl Native {
             };
             session.set_up(scene.ok_or("장면이 없습니다.")?, set).ok_or("운행이 없습니다.")?
         })?;
+        self.settle()
+    }
+    /// Build and draw all that a trip standing still has in view.
+    pub fn settle(&mut self) -> Result<(), String> {
         let (Some(game), Some(world), Some(renderer)) = (self.session.game(), self.world.as_deref_mut(), self.renderer.as_deref_mut()) else {
             return Err("장면이 없습니다.".into());
         };
