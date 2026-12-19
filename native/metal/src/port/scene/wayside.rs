@@ -569,6 +569,16 @@ mod tests {
         });
     }
 
+    /// Milliseconds this thread has run, which other work on the machine
+    /// disturbs less than the clock on the wall.
+    fn cpu() -> f64 {
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        const THREAD_CPUTIME: u32 = 16;
+        unsafe { clock_gettime_nsec_np(THREAD_CPUTIME) as f64 / 1e6 }
+    }
+
     #[test]
     #[ignore = "a measurement, not a check"]
     fn cost_of_a_chunk() {
@@ -576,33 +586,33 @@ mod tests {
         let kit = Surfaces::open();
         for route in ["K1+", "K2+", "K9+"] {
             let c = course(&web[route]["input"]);
-            let start = std::time::Instant::now();
+            let start = cpu();
             let plan = WaysidePlan::of(&c);
-            let planned = start.elapsed().as_secs_f64() * 1000.;
-            // Round 0 also paints the faces.
-            for round in 0..2 {
-                let mut times = vec![];
-                let mut a = 0.;
-                while a < c.length {
-                    let start = std::time::Instant::now();
-                    let b = Batch::new(&c, &kit, "");
-                    let lamps = wayside(&b, a, a + 60.);
-                    let model = b.finish();
-                    if let Some(mut l) = lamps {
-                        l.attach(&model);
+            println!("{route}: plan {:.2} ms for {} sites", cpu() - start, plan.sites.len());
+            // Round 0 also paints the faces, round 2 does so on a new thread.
+            for round in 0..3 {
+                let kit = if round == 2 { Surfaces::open() } else { kit.clone() };
+                let run = || {
+                    let mut times = vec![];
+                    let mut a = 0.;
+                    while a < c.length {
+                        let start = cpu();
+                        let b = Batch::new(&c, &kit, "");
+                        let lamps = wayside(&b, a, a + 60.);
+                        let model = b.finish();
+                        if let Some(mut l) = lamps {
+                            l.attach(&model);
+                        }
+                        times.push((cpu() - start, a));
+                        a += 60.;
                     }
-                    times.push(start.elapsed().as_secs_f64() * 1000.);
-                    a += 60.;
-                }
-                times.sort_by(f64::total_cmp);
-                let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
-                println!(
-                    "{route} round {round}: plan {planned:.2} ms for {} sites, chunk median {:.3} p95 {:.3} max {:.3} ms",
-                    plan.sites.len(),
-                    at(0.5),
-                    at(0.95),
-                    at(1.)
-                );
+                    times
+                };
+                let mut times = if round == 2 { std::thread::scope(|s| s.spawn(run).join().unwrap()) } else { run() };
+                times.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize].0;
+                let worst: Vec<_> = times.iter().rev().take(4).map(|t| format!("{:.2} at {}", t.0, t.1)).collect();
+                println!("{route} round {round}: median {:.3} p95 {:.3} ms, worst {}", at(0.5), at(0.95), worst.join(", "));
             }
         }
     }

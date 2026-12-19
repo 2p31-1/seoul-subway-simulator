@@ -3,10 +3,11 @@
 //!
 //! ```sh
 //! cargo run --release -p seoul-port --features oracle --example play -- K3 옥수 1 60 [drive|ride]
+//! cargo run --release -p seoul-port --features oracle --example play -- all 20    # 모든 계통 양방향, 기다리지 않음
 //! ```
 use seoul_port::game::{Action, Effect, Game, Key, KeyPress, Stage as GameStage};
 use seoul_port::scene::world::RailWorld;
-use seoul_port::scene::world::live::Live;
+use seoul_port::scene::world::controls::Stagehand;
 use seoul_port::scene::world::stage::{Calls, Stage};
 use seoul_port::session::{Pick, Railway};
 use seoul_port::seoul::environment::{Preferences, Quality};
@@ -21,8 +22,8 @@ struct Player {
     stage: Stage,
 }
 impl Player {
-    fn with<T>(&mut self, call: impl FnOnce(&mut Game, &mut Live) -> T) -> T {
-        call(&mut self.game, &mut Live { world: &mut self.world, sink: &mut self.stage })
+    fn with<T>(&mut self, call: impl FnOnce(&mut Game, &mut Stagehand) -> T) -> T {
+        call(&mut self.game, &mut Stagehand { world: &mut self.world, sink: &mut self.stage })
     }
     fn press(&mut self, key: Key) {
         self.with(|game, scene| {
@@ -73,16 +74,42 @@ fn report(name: &str, times: &mut [f64]) {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [key, station, dir, seconds, rest @ ..] = &args[..] else { panic!("play <계통> <역> <1|-1> <초> [drive|ride]") };
-    let mode = if rest.first().is_some_and(|m| m == "ride") { Mode::Ride } else { Mode::Drive };
     seoul_port::seoul::city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public"));
     let begin = Instant::now();
     let railway = Railway::open().unwrap();
+    println!("노선 자료 {:.0} ms", begin.elapsed().as_secs_f64() * 1e3);
+    let pick = |key: &str, index: usize, dir: f64| Pick { key: key.into(), index, dir, booking: None, vehicle: "312025".into() };
+    if let [all, seconds] = &args[..]
+        && all == "all"
+    {
+        let mut failed = vec![];
+        for line in railway.network.iter() {
+            for dir in [1., -1.] {
+                let n = line.stops.len();
+                let mode = if dir == 1. { Mode::Drive } else { Mode::Ride };
+                let from = pick(&line.code, if dir == 1. { n / 3 } else { n - 1 - n / 3 }, dir);
+                println!("== {} {} {dir}", line.code, line.stops[from.index].name);
+                let run = || trip(&railway, &from, mode, seconds.parse().unwrap(), false);
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).is_err() {
+                    failed.push(format!("{} {dir}", line.code));
+                }
+            }
+        }
+        println!("실패 {}: {}", failed.len(), failed.join(", "));
+        std::process::exit(i32::from(!failed.is_empty()));
+    }
+    let [key, station, dir, seconds, rest @ ..] = &args[..] else { panic!("play <계통> <역> <1|-1> <초> [drive|ride]") };
+    let mode = if rest.first().is_some_and(|m| m == "ride") { Mode::Ride } else { Mode::Drive };
     let line = railway.line(key).expect("계통 없음");
     let index = line.stops.iter().position(|s| s.name == *station).expect("역 없음");
-    let pick = Pick { key: key.clone(), index, dir: dir.parse().unwrap(), booking: None, vehicle: "312025".into() };
+    trip(&railway, &pick(key, index, dir.parse().unwrap()), mode, seconds.parse().unwrap(), true);
+}
+
+/// `paced`: as fast as a window shows it, else as fast as it goes.
+fn trip(railway: &Railway, pick: &Pick, mode: Mode, seconds: f64, paced: bool) {
+    let begin = Instant::now();
     let preferences = Preferences { quality: Quality::High, time: "12:00".into(), ..Preferences::default() };
-    let game = railway.depart(&pick, mode, preferences, 1_797_562_800_000., None).unwrap();
+    let game = railway.depart(pick, mode, preferences, 1_797_562_800_000., None).unwrap();
     println!("운행 준비 {:.0} ms", begin.elapsed().as_secs_f64() * 1e3);
 
     let start = Instant::now();
@@ -98,7 +125,7 @@ fn main() {
     let mut events = vec![];
     // The clock starts here, so the first frame is not taken for a hitch.
     let clock = Instant::now();
-    let frames = (seconds.parse::<f64>().unwrap() * 1000. / FRAME) as usize;
+    let frames = (seconds * 1000. / FRAME) as usize;
     p.stage.take();
     for k in 1..=frames {
         let now = k as f64 * FRAME;
@@ -122,6 +149,9 @@ fn main() {
         if calls.inserted > heavy.inserted {
             heavy = calls;
         }
+        if paced && spent > 30. {
+            println!("  느린 프레임 {:.1}초 {spent:.0} ms, 시점 {:?}, 남은 일 {}, {calls:?}", now / 1e3, p.world.view.mode, p.world.pending());
+        }
         for effect in p.game.effects() {
             if let Effect::Event(name, at) = effect {
                 events.push(format!("{name:?} {at:.1}"));
@@ -131,7 +161,9 @@ fn main() {
             break;
         }
         // Other threads build meanwhile, as they do behind a window.
-        std::thread::sleep(Duration::from_secs_f64((now / 1e3 - clock.elapsed().as_secs_f64()).max(0.)));
+        if paced {
+            std::thread::sleep(Duration::from_secs_f64((now / 1e3 - clock.elapsed().as_secs_f64()).max(0.)));
+        }
     }
     report("프레임 CPU", &mut times);
     let s = &p.game.sim;

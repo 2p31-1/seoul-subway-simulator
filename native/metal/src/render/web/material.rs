@@ -263,6 +263,19 @@ impl From<scn::Material> for Material {
     }
 }
 
+/// three.js의 재질 이름.
+pub fn kind_name(lighting: port::Lighting) -> &'static str {
+    match lighting {
+        port::Lighting::Standard => "MeshStandardMaterial",
+        port::Lighting::Lambert => "MeshLambertMaterial",
+        port::Lighting::Basic => "MeshBasicMaterial",
+        port::Lighting::Points => "PointsMaterial",
+        port::Lighting::Sprite => "SpriteMaterial",
+        port::Lighting::Depth => "MeshDepthMaterial",
+        port::Lighting::Custom => "ShaderMaterial",
+    }
+}
+
 /// 이식한 재질이 쓰는 셰이더의 이름. 웹 묶음의 `key`와 같다.
 pub fn program_key(m: &port::Material) -> String {
     let name = match m.program {
@@ -286,16 +299,8 @@ impl Material {
         defines: BTreeMap<String, Value>,
         mut find: impl FnMut(&std::sync::Arc<seoul_port::texture::Texture>) -> u32,
     ) -> Self {
-        use port::{Blending, Lighting, Param};
-        let kind = match m.lighting {
-            Lighting::Standard => "MeshStandardMaterial",
-            Lighting::Lambert => "MeshLambertMaterial",
-            Lighting::Basic => "MeshBasicMaterial",
-            Lighting::Points => "PointsMaterial",
-            Lighting::Sprite => "SpriteMaterial",
-            Lighting::Depth => "MeshDepthMaterial",
-            Lighting::Custom => "ShaderMaterial",
-        };
+        use port::{Blending, Param};
+        let kind = kind_name(m.lighting);
         let blending = match m.blending {
             Blending::Off => "none",
             Blending::Normal => "normal",

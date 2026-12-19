@@ -29,7 +29,7 @@ use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
 use super::road_network::{Road, RoadMap, RoadNetwork};
 use super::seoul_bridges::metro_bridge_roads;
-use super::sidetrack_support::{SidetrackLevels, SidetrackMap, draw_sidetrack_bed, sidetrack_mast_clear};
+use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, sidetrack_mast_clear};
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
@@ -43,8 +43,8 @@ use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, Material, Program, Surfaces, mat};
 use crate::model::Model;
 use crate::seoul::city::{read, unzip};
-use crate::seoul::cover::{Cover, tile_key};
-use serde::de::DeserializeOwned;
+use crate::seoul::cover::Cover;
+use crate::seoul::pack;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, OnceLock};
 
@@ -78,7 +78,7 @@ pub struct Heights {
 impl Heights {
     fn raw(&self, i: i32, j: i32) -> f64 {
         let (x, z, u, v) = (i >> 6, j >> 6, i & 63, j & 63);
-        let at = |x: i32, z: i32, u: i32, v: i32| Some(self.raster.get(&(x, z))?[(v * 65 + u) as usize]);
+        let at = |x: i32, z: i32, u: i32, v: i32| Some(f64::from(self.raster.get(&(x, z))?[(v * 65 + u) as usize]));
         // The last row and column are shared with neighbouring DEM tiles.
         // Only fall back to them when a neighbouring tile is absent.
         at(x, z, u, v)
@@ -434,41 +434,29 @@ pub struct LandData {
     pub towers: Towers,
     pub cover: Cover,
     pub yards: Yards,
-    pub sidetracks: SidetrackMap,
     pub woodland: Woodland,
     pub water: Arc<SeoulWater>,
     pub ways: Vec<Way>,
 }
 impl LandData {
+    /// Most of it is packed into the program; see `seoul/pack.rs`.
     pub fn load() -> Result<Arc<Self>, String> {
-        fn json<T: DeserializeOwned>(name: &str) -> Result<T, String> {
-            serde_json::from_slice(&unzip(&format!("data/seoul-{name}.bin"))?).map_err(|e| format!("{name}: {e}"))
-        }
-        /// Rows by `"i,j"`.
-        fn tiles<T>(rows: HashMap<String, T>) -> Result<HashMap<Cell, T>, String> {
-            rows.into_iter().map(|(k, v)| Ok((tile_key(&k).ok_or_else(|| format!("tile {k}"))?, v))).collect()
-        }
         std::thread::scope(|s| {
-            let raster = s.spawn(|| tiles(json("dem")?));
-            let yards = s.spawn(|| {
-                let yards: Yards = tiles(json("yards")?)?;
-                let sidetracks = SidetrackMap::new(&yards);
-                Ok::<_, String>((yards, sidetracks))
-            });
-            let cover = s.spawn(|| Cover::decode(&unzip("data/seoul-cover.bin")?));
+            let streets = s.spawn(RoadMap::open);
+            let grids = s.spawn(|| (pack::raster(), pack::yards(), pack::towers()));
             let water = s.spawn(SeoulWater::load);
-            let (streets, towers): (RoadMap, HashMap<String, Box<[[f64; 6]]>>) = json("streets")?;
-            let (yards, sidetracks) = yards.join().unwrap()?;
+            let woodland = woodland::decode(&unzip("data/seoul-woodland.bin")?)?;
+            let ways = read_ways(&read("data/seoul-campus.json")?).map_err(|e| e.to_string())?;
+            let (raster, yards, towers) = grids.join().unwrap();
             Ok(Arc::new(Self {
-                raster: Arc::new(raster.join().unwrap()?),
-                streets: Arc::new(streets),
-                towers: tiles(towers)?,
-                cover: cover.join().unwrap()?,
+                raster: Arc::new(raster),
+                streets: Arc::new(streets.join().unwrap()),
+                towers,
+                cover: Cover::open(),
                 yards,
-                sidetracks,
-                woodland: woodland::decode(&unzip("data/seoul-woodland.bin")?)?,
+                woodland,
                 water: water.join().unwrap()?,
-                ways: read_ways(&read("data/seoul-campus.json")?).map_err(|e| e.to_string())?,
+                ways,
             }))
         })
     }
@@ -621,7 +609,7 @@ impl SeoulLand {
             && range(x).any(|i| range(z).any(|j| self.junction.get(&(i, j)).is_some_and(|points| points.iter().any(near))))
     }
     fn formation(&self, x: f64, z: f64) -> f64 {
-        self.levels.at(&self.data.sidetracks, &self.surface, &|x, z| self.envelope.adjacent(x, z), &self.course, x, z)
+        self.levels.at(&self.data.yards, &self.surface, &|x, z| self.envelope.adjacent(x, z), &self.course, x, z)
     }
     // These tracks are scenery only. Player and traffic geometry use the route file.
     fn side_track(&self, row: [f64; 4]) -> Option<SideTrack> {
@@ -824,14 +812,9 @@ pub(crate) mod tests {
     #[test]
     fn same_as_web() {
         let water = SeoulWater::load().unwrap();
-        let raster: HashMap<String, Box<[f64]>> =
-            serde_json::from_slice(&unzip("data/seoul-dem.bin").unwrap()).unwrap();
-        let raster: Raster = raster.into_iter().map(|(k, v)| (tile_key(&k).unwrap(), v)).collect();
-        let raster = Arc::new(raster);
-        let yards: HashMap<String, Box<[[f64; 4]]>> =
-            serde_json::from_slice(&unzip("data/seoul-yards.bin").unwrap()).unwrap();
-        let yards: Yards = yards.into_iter().map(|(k, v)| (tile_key(&k).unwrap(), v)).collect();
-        let cover = water.river_cover(&Cover::decode(&unzip("data/seoul-cover.bin").unwrap()).unwrap()).cover;
+        let raster = Arc::new(pack::raster());
+        let yards = pack::yards();
+        let cover = water.river_cover(&Cover::open()).cover;
         check("scene/seoul-land", |_, input| {
             let c = course(input);
             let mountain = input["mountain"].nums();

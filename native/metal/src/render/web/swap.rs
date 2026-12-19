@@ -65,6 +65,7 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
     let bare = bare.write();
     renderer.apply(&bare)?;
     renderer.surfaces(kit.clone());
+    renderer.settle();
     let without = shoot(&mut renderer, ".bare")?;
     let mut ids = vec![];
     for chunk in chunks {
@@ -80,7 +81,7 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
             start.elapsed().as_secs_f64() * 1000.
         );
     }
-    let network: Network = input["network"].some().map_or(vec![], |n| n.list().iter().map(|l| Arc::new(line(l))).collect());
+    let network: Network = input["net"].some().map_or(vec![], |n| n.list().iter().map(|l| Arc::new(line(l))).collect());
     for entry in stations {
         let st = &course.stations[entry["index"].num() as usize];
         let start = Instant::now();
@@ -128,11 +129,6 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
     // CCTV와 강 반사는 묶음이 올 때만 다시 그린다.
     renderer.apply(&bare)?;
     let ported = shoot(&mut renderer, ".port")?;
-    let differ = |a: &[u8], b: &[u8]| {
-        let pairs = a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0);
-        let gaps: Vec<u8> = pairs.map(|(a, b)| (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap()).collect();
-        (gaps.iter().filter(|g| **g > 0).count(), gaps.iter().max().copied().unwrap_or(0))
-    };
     let (n, most) = differ(&web, &without);
     println!("선로가 차지하는 화소 {n}, 가장 큰 차이 {most}");
     let (n, most) = differ(&web, &ported);
@@ -149,4 +145,10 @@ fn answers(list: &Value) -> impl Fn(f64, f64, f64) -> f64 + Send + Sync + use<> 
     let key = |q: [f64; 3]| q.map(|v| (v + 0.).to_bits());
     let known: HashMap<[u64; 3], f64> = list.nums().chunks(4).map(|q| (key([q[0], q[1], q[2]]), q[3])).collect();
     move |x, z, w| *known.get(&key([x, z, w])).unwrap_or_else(|| panic!("웹이 묻지 않은 자리 {x}, {z}, {w}"))
+}
+/// 다른 화소의 수와 가장 큰 차이.
+pub(crate) fn differ(a: &[u8], b: &[u8]) -> (usize, u8) {
+    let pairs = a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0);
+    let gaps: Vec<u8> = pairs.map(|(a, b)| (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap()).collect();
+    (gaps.iter().filter(|g| **g > 0).count(), gaps.iter().max().copied().unwrap_or(0))
 }

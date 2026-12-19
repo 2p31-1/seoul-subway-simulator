@@ -3,6 +3,7 @@
 mod canvas;
 mod environment;
 mod film;
+pub mod frame;
 pub mod glsl;
 pub mod gpu;
 mod material;
@@ -15,5 +16,7 @@ pub mod scn;
 pub mod skins;
 #[cfg(feature = "oracle")]
 pub mod swap;
+#[cfg(feature = "oracle")]
+pub mod swap_train;
 pub mod texture;
 pub mod tool;

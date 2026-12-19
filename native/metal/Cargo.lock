@@ -1584,13 +1584,24 @@ dependencies = [
  "pollster",
  "rail-core",
  "seoul-canvas",
+ "seoul-play",
  "seoul-port",
  "seoul-render",
+ "seoul-ui",
  "serde",
  "serde_json",
  "taffy",
  "wgpu",
  "winit",
+]
+
+[[package]]
+name = "seoul-play"
+version = "0.1.0"
+dependencies = [
+ "seoul-port",
+ "seoul-ui",
+ "serde_json",
 ]
 
 [[package]]
@@ -1624,6 +1635,17 @@ dependencies = [
  "serde",
  "serde_json",
  "wgpu",
+]
+
+[[package]]
+name = "seoul-ui"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "seoul-canvas",
+ "serde",
+ "serde_json",
+ "taffy",
 ]
 
 [[package]]

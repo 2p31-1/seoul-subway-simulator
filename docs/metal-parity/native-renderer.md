@@ -36,8 +36,27 @@ cargo run --release -p seoul-render -- --scene a.scn --capture a.png
 
 웹 묶음 그대로의 화면과, 선로를 빼고 이식한 선로를 넣은 화면을 한 기기에서 그려 다른 화소를 센다. 모델을 지운 뒤 흔적이 남는지도 본다.
 
+## 웹 묶음 없이 그리기
+
+`frame.rs`의 `Renderer::frame(&Frame, output)`은 `RailWorld::render` 뒤의 시점, 조명, 날씨를 받아 한 프레임을 그린다. 패스는 웹과 같은 순서로 만든다: 역 반사 프로브(역이 바뀔 때만 여섯 면), 강 반사, CCTV, 본 화면. 하늘과 역사의 환경맵, 구름·강수·창의 물방울도 여기서 만든다.
+
+```sh
+cargo run --release -p seoul-render --example world -- K3 옥수 1 cab 결과.png
+```
+
+고친 셰이더의 원문은 세 곳에서 온다.
+
+| 원문 | 만드는 때 |
+|---|---|
+| three.js 본문, 후처리, 환경맵 필터, 구름·비, 젖은 땅의 덧붙임 | 빌드 때 `scripts/web-shaders.mjs` |
+| 재질마다 고친 것 | `render/web/programs.json`. `scripts/shader-table.mjs`로 만들고 `--check`로 웹과 같은지 본다 |
+| 표에 없는 이름 | 함께 온 웹 묶음. 없으면 기본 재질로 그리고 이름을 남긴다 |
+
+앱은 실행 중에 GLSL을 WGSL로 번역한다. JavaScript는 쓰지 않는다.
+
 ## 남은 것
 
-- 고친 셰이더의 원문은 함께 온 웹 묶음에서 이름으로 찾는다. 웹 묶음 없이 그리려면 빌드 때 원문을 모아 앱에 넣어야 한다.
+- 첫 설치의 셰이더 컴파일이 길다. 옥수에서 셰이더 15쌍을 골라 캐시에 없는 내용으로 재면 MSL 소스 컴파일이 11.4초, GPU 코드 생성이 0.8초였다(부하가 큰 기계, 한 스레드). 미리 컴파일한 Metal 라이브러리를 넣으면 앞의 몫이 없어진다. 빌드하는 기계에 Xcode의 Metal Toolchain이 있어야 한다.
+- 역 반사를 찍을 때의 환경 세기는 섞인 값에서 되돌려 구한다. `Lighting`이 섞기 전의 값을 따로 주면 정확해진다.
 - `write_instances`는 제외용 구를 다시 계산하지 않는다. 멀리 움직이는 인스턴스는 `culled`를 끄거나 마디를 옮겨야 한다.
 - 한 번 쓴 재질은 재질표에 있는 동안 GPU에 남는다.

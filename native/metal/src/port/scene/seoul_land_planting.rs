@@ -292,6 +292,7 @@ mod tests {
     use crate::scene::land::Surface;
     use crate::scene::oksu_park::oksu_park;
     use crate::scene::seoul_land::{LandData, SeoulLand, tests::joined};
+    use crate::scene::street_finish::street_materials;
     use crate::scene::woodland::decode;
 
     /// The land of scripts/port/cases/scene/seoul-land-planting.mjs.
@@ -377,10 +378,9 @@ mod tests {
     fn lines_same_as_web() {
         let data = LandData::load().unwrap();
         let kit = Surfaces::open();
-        // The lamps of the Oksu park light up once `RoadTile` has set these.
-        for name in ["Seoul foliage", "Street LEDs", "Street lighting"] {
-            kit.set(name, Material::standard());
-        }
+        kit.set("Seoul foliage", Material::standard());
+        // `RoadTile` sets these; with them the lamps of the Oksu park are lit.
+        street_materials(&kit);
         check("scene/seoul-land-planting-line", |case, input| {
             let course = joined(input);
             let land = SeoulLand::new(&course, &data, &Arc::new(Clearance::new(&course)));
@@ -402,16 +402,15 @@ mod tests {
             let near = cells.iter().zip(input["streets"].list()).map(|(cell, rows)| {
                 let started = std::time::Instant::now();
                 let model = near_cell(&planting, &course, &kit, *cell, rows.nums(), true);
-                times.push(started.elapsed().as_secs_f64() * 1e3);
+                times.push((started.elapsed().as_secs_f64() * 1e3, *cell));
                 oracle::model(&model, &kit)
             });
             let near: Vec<_> = near.collect();
             let started = std::time::Instant::now();
             let far: Vec<_> = pairs("spots").into_iter().map(|(x, z)| far_cells(&planting, &course, &kit, x, z)).collect();
             let far_time = started.elapsed().as_secs_f64() * 1e3 / far.len() as f64;
-            times.sort_by(f64::total_cmp);
-            let (median, most) = (times[times.len() / 2], times[times.len() - 1]);
-            eprintln!("{case}: near median {median:.2} ms, most {most:.2} ms; far {far_time:.0} ms");
+            times.sort_by(|a, b| a.0.total_cmp(&b.0));
+            eprintln!("{case}: near median {:.2} ms, most {:.2?}; far {far_time:.0} ms", times[times.len() / 2].0, &times[times.len() - 3..]);
             let far: Vec<_> = far.iter().map(|m| oracle::model(m, &kit)).collect();
             Value::object([("near", near.into()), ("far", far.into())])
         });
