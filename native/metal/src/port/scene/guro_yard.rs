@@ -501,4 +501,42 @@ mod tests {
             .into()
         });
     }
+
+    /// `cargo test -p seoul-port --release -- --ignored --nocapture cost_of_the_west`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_the_west() {
+        use super::fixture::KIT;
+        use crate::scene::{guil, guro_junction, noryangjin_market, oryu_yard, yongsan_north_yard};
+        let cost = |name: &str, case: &str, draw: &dyn Fn(&Batch, f64, f64)| {
+            let web = crate::oracle::web(name);
+            let input = &web[case]["input"];
+            let c = course(input);
+            let mut times = vec![];
+            for _ in 0..5 {
+                for s in input["spans"].list() {
+                    // Chunks of 60 m, as the world builds them.
+                    let (a, z) = (s[0].num(), js::min(s[0].num() + 60., s[1].num()));
+                    let start = std::time::Instant::now();
+                    let b = Batch::new(&c, &KIT, "");
+                    draw(&b, a, z);
+                    std::hint::black_box(b.finish());
+                    times.push(start.elapsed().as_secs_f64() * 1000.);
+                }
+            }
+            times.sort_by(f64::total_cmp);
+            println!("{name}: {} chunks, median {:.2} ms, worst {:.2} ms", times.len(), times[times.len() / 2], times[times.len() - 1]);
+        };
+        cost("scene/guro-yard", "K1일반1", &|b, a, z| {
+            guro_yard(b, a, z, false);
+        });
+        cost("scene/guro-junction", "K1일반1", &|b, a, z| {
+            let j = guro_junction::guro_bounds(&b.course).unwrap();
+            guro_junction::guro_junction(b, a, z, &j)
+        });
+        cost("scene/guil", "일반1", &|b, a, z| guil::guil_track(b, a, z, &guil::guil_limits(&b.course).unwrap()));
+        cost("scene/oryu-yard", "일반1", &|b, a, z| oryu_yard::oryu_yard(b, a, z));
+        cost("scene/yongsan-north-yard", "K1일반1", &|b, a, z| yongsan_north_yard::yongsan_north_yard(b, a, z));
+        cost("scene/noryangjin-market", "일반1", &|b, a, z| noryangjin_market::noryangjin_market(b, a, z));
+    }
 }
