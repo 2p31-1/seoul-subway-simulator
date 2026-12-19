@@ -7,6 +7,9 @@ import UIKit
 ///   -SceneWebPose '{"route":"K3",...}' one pose of scripts/parity/poses.json
 ///   -SceneWebSeconds 20                print counters that long after the
 ///                                      first picture, then exit
+///   -SceneWebLog 5                     from the first picture on, add memory
+///                                      and counters to Documents/web.txt
+///                                      that often
 ///   -SceneWebScript 'javascript'       run in the page after the first load
 final class SceneWebViewController: UIViewController {
     /// The UI tests of the native screens start without the argument.
@@ -78,6 +81,12 @@ final class SceneWebViewController: UIViewController {
     }
 
     private func measure(since started: CFTimeInterval, bytes: Int) {
+        let pause = UserDefaults.standard.double(forKey: "SceneWebLog")
+        if pause > 0 {
+            Timer.scheduledTimer(withTimeInterval: pause, repeats: true) { [canvas] _ in
+                MainActor.assumeIsolated { canvas?.status { Measurements.add($0, to: "web.txt") } }
+            }
+        }
         let seconds = UserDefaults.standard.double(forKey: "SceneWebSeconds")
         guard seconds > 0 else { return }
         print(String(format: "SCENE first packet %.2f s, %.1f MB", CACurrentMediaTime() - started, Double(bytes) / 1e6))

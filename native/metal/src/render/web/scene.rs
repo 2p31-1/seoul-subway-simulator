@@ -281,7 +281,7 @@ pub struct Renderer {
     pub(super) geometry: Map<u32, Geometry>,
     pub(super) instances: Map<u32, Instances>,
     images: Map<u32, scn::Image>,
-    pixels: HashMap<u32, texture::Pixels>,
+    pub(super) pixels: HashMap<u32, texture::Pixels>,
     /// 화소 없이 명령만 온 캔버스가 있다.
     replays: bool,
     samplers: Map<u32, scn::Texture>,
@@ -554,10 +554,13 @@ impl Renderer {
             usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let (mut mipper, filters) = (Mipper::new(&device), Filters::new(&device));
+        let gpu = Gpu::new(device, queue);
+        mipper.gate = gpu.gate.clone();
         Self {
-            mipper: Mipper::new(&device),
-            filters: Filters::new(&device),
-            gpu: Gpu::new(device, queue),
+            mipper,
+            filters,
+            gpu,
             public,
             geometry: Map::default(),
             instances: Map::default(),
@@ -1865,8 +1868,10 @@ impl Renderer {
     fn scene_items(&mut self, encoder: &mut g::CommandEncoder, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, p: &Pass, output: Output) -> Vec<Item> {
         let (values, lights) = Self::pass_values(p);
         let mut values = values;
-        let size = match p.target.as_ref().and_then(|t| t.viewport) {
-            Some([.., w, h]) => [w as f64, h as f64],
+        // 점의 크기는 그리는 곳의 화소로 센다. 작은 타깃에서는 그만큼 크게 보인다.
+        let size = match &p.target {
+            Some(scn::PassTarget { viewport: Some([.., w, h]), .. }) => [*w as f64, *h as f64],
+            Some(t) => self.target_size(t.id).unwrap_or(self.drawing).map(f64::from),
             None => self.drawing.map(f64::from),
         };
         values.insert("web_viewport".into(), size.to_vec());
@@ -2161,7 +2166,7 @@ impl Renderer {
         }
         self.passes = passes;
         self.drawn = true;
-        self.gpu.queue.submit([encoder.finish()]);
+        self.gpu.gate.submit(&self.gpu.queue, encoder);
         stats.skipped = self.failures.clone();
         stats.waiting = std::mem::take(&mut self.waiting);
         stats
@@ -2425,7 +2430,7 @@ impl Renderer {
         pass.draw(0..3, 0..1);
     }
 
-    fn read(&self, texture: &g::Texture, texel: u32) -> Vec<u8> {
+    pub(crate) fn read(&self, texture: &g::Texture, texel: u32) -> Vec<u8> {
         let (w, h) = (texture.width(), texture.height());
         let stride = (w * texel).next_multiple_of(g::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buffer = self.gpu.device.create_buffer(&g::BufferDescriptor {
@@ -2447,7 +2452,7 @@ impl Renderer {
             },
             texture.size(),
         );
-        self.gpu.queue.submit([encoder.finish()]);
+        self.gpu.gate.submit(&self.gpu.queue, encoder);
         buffer.map_async(g::MapMode::Read, .., |r| r.expect("image readback"));
         self.wait();
         let data = buffer.slice(..).get_mapped_range().unwrap();
@@ -2480,11 +2485,22 @@ impl Renderer {
 
     /// 앱에 든 목록의 셰이더를 다른 스레드에서 미리 만든다. 앱을 열자마자 한 번 부른다.
     pub fn warm(&self) {
-        self.gpu.warmer.start(&self.gpu.device, &self.gpu.memo, super::warm::list());
+        self.warm_for(false);
+    }
+
+    /// 지금 화질의 것을 먼저 만들고 다른 화질의 것을 이어서 만든다. [`Self::loading`]은 앞의 것만
+    /// 센다. 화질을 바꿀 때 화면이 멈추지 않게 한다.
+    pub fn warm_for(&self, low: bool) {
+        self.gpu.warmer.start(&self.gpu.device, &self.gpu.memo, super::warm::order(low));
     }
 
     pub fn profile(&mut self, on: bool) {
         self.gpu.profiler = on.then(|| Profiler::new(&self.gpu.device, &self.gpu.queue)).flatten();
+    }
+
+    /// 앱이 화면을 떠날 때 닫고 돌아오면 여는 문. 다른 스레드가 장면을 만드는 동안에도 쓴다.
+    pub fn gate(&self) -> std::sync::Arc<super::gate::Gate> {
+        self.gpu.gate.clone()
     }
 
     pub fn wait(&self) {

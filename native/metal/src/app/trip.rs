@@ -16,6 +16,7 @@ pub(crate) struct Link {
     anchor: Anchor,
     /// Opened by the first tick. Muted runs never do.
     sound: Option<Sound>,
+    #[cfg(feature = "web-oracle")]
     muted: bool,
 }
 
@@ -52,10 +53,12 @@ impl Link {
             page,
             anchor,
             sound: None,
+            #[cfg(feature = "web-oracle")]
             muted,
         })
     }
 
+    #[cfg(feature = "web-oracle")]
     /// Pass the page's sound on, and the progress of the voice back.
     fn hear(&mut self) {
         let (messages, tunes) = match self.page.sounds() {
@@ -117,6 +120,7 @@ impl Game {
         if let Err(e) = link.page.tick(dt, wall_clock()) {
             eprintln!("{e}");
         }
+        #[cfg(feature = "web-oracle")]
         link.hear();
         self.reflect(dt);
     }
@@ -277,5 +281,5 @@ pub(super) fn modifiers(state: winit::keyboard::ModifiersState) -> Modifiers {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "web-oracle"))]
 mod tests;

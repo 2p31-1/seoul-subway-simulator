@@ -475,6 +475,17 @@ impl Pen {
     }
     /// The pixels, when nothing is drawn any more.
     pub fn into_surface(self) -> Surface {
+        #[cfg(feature = "trace")]
+        {
+            // The trace is kept when the rest is dropped, so the surface
+            // cannot be moved out.
+            let mut inner = self.0.into_inner();
+            let (w, h) = (inner.width(), inner.height());
+            trace::dropped(w, h, &mut inner.trace);
+            inner.trace.on = false;
+            std::mem::replace(&mut inner.surface, Surface::new(1, 1))
+        }
+        #[cfg(not(feature = "trace"))]
         self.0.into_inner().surface
     }
     /// The part `from` of an image into the rectangle `to`.
@@ -536,7 +547,10 @@ impl Pen {
     }
     /// Measures text and reads pixels as the recorded web code did.
     pub fn measured_as_web(self) -> Self {
-        self.0.borrow_mut().trace.on = true;
+        {
+            let trace = &mut self.0.borrow_mut().trace;
+            (trace.on, trace.made) = (true, None);
+        }
         self
     }
     pub fn calls(&self) -> Vec<serde_json::Value> {
@@ -909,8 +923,10 @@ impl Inner {
 
     #[cfg(feature = "trace")]
     fn note(&mut self, name: &str, args: &[f64]) {
-        let step = trace::step(name, args, self.surface.matrix);
-        self.trace.path.push(step);
+        if self.trace.on {
+            let step = trace::step(name, args, self.surface.matrix);
+            self.trace.path.push(step);
+        }
     }
     #[cfg(not(feature = "trace"))]
     #[inline(always)]

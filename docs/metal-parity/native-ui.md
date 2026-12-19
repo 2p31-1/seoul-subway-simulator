@@ -136,6 +136,7 @@ OVER_REFERENCE=<합성 폴더> OVER_BEHIND=<그림 폴더> cargo test --release 
 
 - CoreGraphics의 글자 굵힘을 켜고 검정으로 커버리지를 얻은 뒤, 글자색 휘도(`0.2126R+0.7152G+0.0722B`, 감마 없음)를 64로 나눈 네 단계의 곡선을 적용한다. 곡선은 같은 글자를 Chrome과 CoreGraphics에서 그려 얻은 대응표다. 248개 값에서 모순이 없었다.
 - 굵은 면이 없는 글꼴은 외곽선을 넓혀 채운다. 폭은 크기의 1/24(9px 이하)에서 1/32(36px 이상) 사이를 보간한다. 이때는 글자 굵힘을 끄므로 곡선도 그만큼 되돌린 것을 쓴다.
+- 테두리 글자(`strokeText`)도 글자마다 마스크를 만들어 같은 자리에 놓는다. 외곽선을 그대로 긋지 않는다.
 - 글자 원점은 진행 방향으로 1/4화소, 수직 방향으로 1화소에 맞춘다. 90도 세운 글자는 축을 바꾸고, 그 밖의 회전은 두 방향 모두 1/4화소다. 256px보다 큰 글자는 맞추지 않고 외곽선으로 채운다.
 - 낱말마다 따로 배열하므로 공백과의 자간 조정은 없다.
 - `middle`·`top`·`bottom`은 줄 높이가 아니라 OS/2 표의 typo 높이를 1em으로 맞춘 값을 쓴다. 이 표가 없는 Courier는 15% 늘린 높이를 쓴다.
@@ -143,12 +144,40 @@ OVER_REFERENCE=<합성 폴더> OVER_BEHIND=<그림 폴더> cargo test --release 
 
 ```sh
 node native/metal/scripts/scene-dump.mjs cab-k3-oksu --engine chrome -o /tmp/k3.scn
-cargo run --release --locked --target-dir target --example canvas-replay -- /tmp/k3.scn --out /tmp/canvas
+cargo run --release --locked --target-dir target -p seoul-canvas --example canvas-replay -- /tmp/k3.scn --out /tmp/canvas
 ```
 
 `canvas-replay`는 묶음에 함께 실린 Chrome 화소와 앱이 같은 명령으로 그린 화소를 비교한다. 이어지는 묶음을 차례로 주면 바뀐 명령만 이어 그린 결과도 본다. `--out`에는 차이가 큰 캔버스의 그림(Chrome, 앱, 차이)이 남고 `--all`은 전부 남긴다.
 
 2026년 12월 19일 다섯 장면의 캔버스 221개를 비교했다. 64단계 넘게 다른 화소는 가장 큰 것이 0.02%, 16단계 넘게 다른 화소는 1.25%다. 남은 차이는 타원과 곡선 가장자리의 앤티에일리어싱이다.
+
+### 그리기 함수의 화소 비교
+
+그리기 명령이 웹과 같은지는 `scripts/port/canvas.mjs`로 본다. 여기서는 글자 폭을 추정식으로 재므로 실제 글꼴의 화소는 알 수 없다. 화소는 같은 사례(`scripts/port/canvas/<모듈>.mjs`)를 Chrome에서 실행해 비교한다.
+
+```sh
+node scripts/port/canvas-pixels.mjs /tmp/px maps --every 6      # Chrome의 명령, 화소, 글자 폭
+cd native/metal
+cargo run --release --locked -p seoul-canvas --example canvas-replay -- /tmp/px/maps-*.scn --out /tmp/px/maps
+```
+
+게임의 캔버스는 GPU가 그린다. 장면 묶음을 만드는 기록기는 `willReadFrequently`를 청하므로 CPU가 그린다. 둘은 도형 가장자리가 다르다. CPU는 원을 성긴 다각형으로 채워 가장자리가 최대 52단계 옅고, GPU는 정확한 면적과 12단계 안에서 같다. 그래서 `canvas-pixels.mjs`는 GPU 캔버스를 기준으로 삼고, `--cpu`를 줄 때만 CPU 캔버스를 쓴다.
+
+2026년 12월 19일 13개 모듈에서 495장을 비교했다.
+
+| 모듈 | 장수 | 평균 차이(/255) | 64단계 넘게 다른 화소의 최대 |
+|---|---|---|---|
+| 객실 LCD(lcd) | 140 | 0.20 | 0.45% |
+| 노선도(maps) | 64 | 0.65 | 0.04% |
+| 운전실 화면(cab) | 158 | 0.15 | 0.00% |
+| 차량 인쇄물(printing) | 6 | 0.22 | 0.06% |
+| 선로변 표지(waysideBoards) | 35 | 0.46 | 0.84% |
+| 건물, 도로, 역의 표지(8개 모듈) | 92 | 0.01~1.03 | 0.06% |
+
+남은 차이는 다음과 같다.
+
+- 기기 크기 162~256px 글자: Skia의 GPU 쪽은 162px 글리프의 거리장을 늘려 그린다. 앱은 그 크기의 글리프를 바로 그려 테두리가 조금 다르다. 161px까지 검은 글자의 화소는 거의 같다(평균 0.01 이하). 곡선 반경 표지와 코레일 LED의 큰 글자가 여기에 해당한다.
+- 출입문 위 작은 노선도: 64단계 넘는 차이는 거의 없으나, 가는 선과 글자 후광의 가장자리에서 화소의 약 6%가 16단계 넘게 다르다.
 
 ## 글꼴
 

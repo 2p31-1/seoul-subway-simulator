@@ -144,8 +144,9 @@ final class NativeGameView: UIView {
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: options),
               let text = String(data: json, encoding: .utf8) else { return }
-        // Contents mode of a layer whose picture is a moment behind a rotation.
-        layer.contentsGravity = .resize
+        // Until a picture of the new size is there, a turned screen shows a
+        // part of the old one in its right proportions.
+        layer.contentsGravity = .resizeAspectFill
         app = text.withCString { seoul_metal_app_create(Unmanaged.passUnretained(layer).toOpaque(), $0) }
         if app == nil {
             state.error = "화면을 만들지 못했습니다."
@@ -321,10 +322,16 @@ final class NativeGameView: UIView {
         }
     }
     override var isAccessibilityElement: Bool { get { false } set {} }
+    #if DEBUG
+    private lazy var probe = PictureProbe(of: self)
+    #endif
     /// The text field being edited stands in for its picture, so that
     /// assistive technology finds the keyboard's focus.
     override var accessibilityElements: [Any]? {
         get {
+            #if DEBUG
+            if PictureProbe.wanted { return elements + [probe] }
+            #endif
             guard keyboard.isFirstResponder else { return elements }
             let at = keyboard.frame
             let under = elements.first {
@@ -337,12 +344,20 @@ final class NativeGameView: UIView {
     }
 
     /// A tap in the middle, as a finger would do it.
-    fileprivate func activate(_ rect: CGRect) {
+    fileprivate func activate(_ rect: CGRect) { tap(CGPoint(x: rect.midX, y: rect.midY)) }
+    fileprivate func tap(_ point: CGPoint) {
         let time = CACurrentMediaTime(), id = nextFinger
         nextFinger = nextFinger % 1_000_000 + 1
         for phase in [SEOUL_METAL_POINTER_DOWN, SEOUL_METAL_POINTER_UP] {
-            seoul_metal_app_touch(app, phase, id, Float(rect.midX), Float(rect.midY), time)
+            seoul_metal_app_touch(app, phase, id, Float(point.x), Float(point.y), time)
         }
+    }
+
+    /// The two-finger scrub of VoiceOver closes a sheet, as Escape does.
+    override func accessibilityPerformEscape() -> Bool {
+        let escape = UInt16(UIKeyboardHIDUsage.keyboardEscape.rawValue)
+        _ = seoul_metal_app_key(app, escape, "", true, 0)
+        return seoul_metal_app_key(app, escape, "", false, 0)
     }
 
     private final class PageElement: UIAccessibilityElement {
@@ -356,6 +371,17 @@ final class NativeGameView: UIView {
         override func accessibilityActivate() -> Bool {
             view?.activate(accessibilityFrameInContainerSpace)
             return view != nil
+        }
+        override func accessibilityIncrement() { move(0.1) }
+        override func accessibilityDecrement() { move(-0.1) }
+        /// Press a slider a tenth further along than its value.
+        private func move(_ by: CGFloat) {
+            guard let text = accessibilityValue, let value = Double(text.trimmingCharacters(in: ["%"])) else { return }
+            let rect = accessibilityFrameInContainerSpace
+            // Half a thumb from either end.
+            let room = rect.insetBy(dx: min(8, rect.width / 4), dy: 0)
+            let share = min(1, max(0, (text.hasSuffix("%") ? value / 100 : value) + by))
+            view?.tap(CGPoint(x: room.minX + room.width * share, y: rect.midY))
         }
     }
 }

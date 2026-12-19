@@ -1,5 +1,6 @@
 //! Trips of the web game, rendered to memory. Nothing is played.
 use super::*;
+#[cfg(feature = "web-oracle")]
 use crate::{
     audio::rail::parity::{compare, web_replay},
     sim::page::{
@@ -7,10 +8,14 @@ use crate::{
         tests::{large_stack, public},
     },
 };
+#[cfg(feature = "web-oracle")]
+use serde_json::Value;
 use serde_json::json;
 
+#[cfg(feature = "web-oracle")]
 const WALL: f64 = 1_797_390_000_000.;
 
+#[cfg(feature = "web-oracle")]
 struct Trip {
     page: Page,
     sound: Sound,
@@ -19,6 +24,7 @@ struct Trip {
     tick: u64,
 }
 
+#[cfg(feature = "web-oracle")]
 impl Trip {
     fn new(code: &str, dir: i32, station: &str) -> Self {
         let mut page = Page::new(Setup::new(&public(), None)).unwrap();
@@ -72,6 +78,7 @@ fn level(stereo: &[f32], from: f64, to: f64) -> f64 {
 
 /// The train of a whole app trip, against the web mixer given the same
 /// messages.
+#[cfg(feature = "web-oracle")]
 #[test]
 fn the_app_trip_sounds_like_the_web_trip() {
     large_stack(|| {
@@ -124,6 +131,7 @@ fn the_app_trip_sounds_like_the_web_trip() {
 
 /// Music first, then Korean and English one after the other, as StationPA
 /// orders them. Real voices: scripts/check-announcement.mjs.
+#[cfg(feature = "web-oracle")]
 #[test]
 fn the_app_announces_an_interchange_in_both_languages() {
     large_stack(|| {
@@ -215,6 +223,7 @@ fn voices_are_converted_without_images() {
 }
 
 /// Cost of the audio thread. cargo test --release -- --ignored mixer_cost
+#[cfg(feature = "web-oracle")]
 #[test]
 #[ignore = "prints a measurement"]
 fn mixer_cost() {

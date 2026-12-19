@@ -4,25 +4,24 @@
 //!
 //! One of two engines runs on the thread made here: the game without
 //! JavaScript (`ios_play.rs`), or the web code in JavaScriptCore to compare
-//! it with ([`Player`], which has a further thread for the page). UIKit's
-//! main thread never waits for them, except to let the GPU finish when the
-//! app leaves the screen.
+//! it with (`ios_web.rs`, feature `web-oracle`), which has a further thread
+//! for the page. UIKit's main thread never waits for them, except to let the
+//! GPU finish when the app leaves the screen.
 #[path = "ios_play.rs"]
 mod ios_play;
+#[cfg(feature = "web-oracle")]
+#[path = "ios_web.rs"]
+mod ios_web;
 
-use super::Stage;
 use crate::{
-    audio::{Sound, apple},
+    audio::apple,
+    host::gaps::Gaps,
     render::SurfaceSource,
-    sim::{
-        page::{Setup, wall_clock},
-        worker::{Order, Update, Worker},
-    },
+    sim::order::Order,
     ui::{
         access::{Element, Field},
         event::{Comfort, Event},
         gesture::Phase,
-        touch::Haptic,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -31,11 +30,11 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Condvar, Mutex, MutexGuard,
-        atomic::{AtomicU32, AtomicUsize, Ordering},
+        atomic::{AtomicU32, Ordering},
         mpsc::{Sender, channel},
     },
     thread::JoinHandle,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 const STATE: u32 = 1;
@@ -107,7 +106,11 @@ struct Public {
     gpu: Vec<f64>,
     /// Seconds from the start to the first frame of the page and of a trip.
     first: [Option<f64>; 2],
+    /// Milliseconds until the line was read, the surroundings were built and
+    /// the first picture was drawn, for the last scene.
+    open: [f64; 3],
     frames: usize,
+    late: Gaps,
 }
 
 #[derive(Default)]
@@ -170,19 +173,10 @@ impl App {
                 ios_play::Play::new(shared, source, options, inbox).map(|p| Box::new(p) as Box<dyn Engine + '_>)
             });
         }
-        let size = (options.width.max(1), options.height.max(1));
-        let settings = (!options.settings.as_os_str().is_empty()).then_some(options.settings);
-        let mut setup = Setup::new(&options.resources, settings);
-        setup.query = options.query;
-        setup.touch = Some(options.insets);
-        let public = setup.public.clone();
-        let silent = options.silent;
-        let worker = Worker::spawn(setup, (size.0, size.1, options.scale));
-        Self::run(worker.orders(), move |shared| {
-            let stage = Stage::new(source, size, public)?;
-            let sound = (!silent).then(Sound::new);
-            Ok(Box::new(Player::new(shared, stage, worker, sound)))
-        })
+        #[cfg(feature = "web-oracle")]
+        return ios_web::open(source, options);
+        #[cfg(not(feature = "web-oracle"))]
+        Self::run(channel().0, |_| Err("웹 코드가 없는 빌드입니다(기능 web-oracle).".into()))
     }
     /// `make` builds the engine on its own thread, which then runs it.
     fn run(
@@ -196,6 +190,7 @@ impl App {
             .spawn({
                 let shared = shared.clone();
                 move || {
+                    hurry();
                     let play = || {
                         run(&shared, &mut *make(&shared)?);
                         Ok(())
@@ -288,6 +283,15 @@ impl Drop for App {
     }
 }
 
+/// What the player sees now depends on this thread: run it on a fast core.
+fn hurry() {
+    unsafe extern "C" {
+        fn pthread_set_qos_class_self_np(class: u32, relative: i32) -> i32;
+    }
+    const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
+    unsafe { pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) };
+}
+
 /// What the drawing thread runs.
 trait Engine {
     /// Once per display frame, with its time in seconds.
@@ -324,153 +328,6 @@ fn run(shared: &Shared, engine: &mut dyn Engine) {
     }
 }
 
-/// The web code in JavaScriptCore.
-struct Player<'a> {
-    shared: &'a Shared,
-    stage: Stage,
-    worker: Worker,
-    sound: Option<Sound>,
-    started: Instant,
-    /// Display time of the previous frame. None after a break.
-    previous: Option<f64>,
-    owed: f64,
-    waiting: bool,
-    failed: bool,
-    dirty: bool,
-    /// Pictures the GPU has not finished.
-    queued: Arc<AtomicUsize>,
-    timings: Arc<Mutex<Vec<f64>>>,
-}
-
-impl<'a> Player<'a> {
-    fn new(shared: &'a Shared, stage: Stage, worker: Worker, sound: Option<Sound>) -> Self {
-        Self {
-            shared,
-            stage,
-            worker,
-            sound,
-            started: Instant::now(),
-            previous: None,
-            owed: 0.,
-            waiting: false,
-            failed: false,
-            dirty: true,
-            queued: Arc::default(),
-            timings: Arc::default(),
-        }
-    }
-
-    fn hold(&self, held: bool) {
-        if let Some(sound) = &self.sound {
-            sound.hold(held);
-        }
-    }
-
-    fn take(&mut self, update: Update) {
-        self.dirty |= update.interface.is_some() || update.scene.is_some();
-        self.stage.apply(&update);
-        if let Some(haptic) = update.haptic {
-            let kind = match haptic {
-                Haptic::Step => 1,
-                Haptic::Neutral => 2,
-                Haptic::Emergency => 3,
-            };
-            self.shared.haptic.store(kind, Ordering::Release);
-        }
-        if let Some(sound) = &mut self.sound {
-            sound.play(&update.sounds, &update.tunes);
-        }
-        let mut public = lock(&self.shared.public);
-        keep(&mut public.page, update.spent);
-        let at = self.started.elapsed().as_secs_f64();
-        public.first[0].get_or_insert(at);
-        if let Some(elements) = update.elements {
-            public.elements = elements;
-            self.shared.publish(ELEMENTS);
-        }
-        drop(public);
-        self.shared.state(|s| {
-            s.screen = update.status.screen;
-            s.stage = update.status.stage;
-            s.field = update.field;
-        });
-    }
-
-    fn draw(&mut self) {
-        let _ = self.stage.device.poll(wgpu::PollType::Poll);
-        // A slow GPU would otherwise collect several pictures and show every
-        // touch that much later. The next one has the latest scene anyway.
-        if !self.dirty || self.queued.load(Ordering::Acquire) >= 2 {
-            return;
-        }
-        self.dirty = false;
-        let start = Instant::now();
-        self.stage.present();
-        self.queued.fetch_add(1, Ordering::AcqRel);
-        let (queued, timings) = (self.queued.clone(), self.timings.clone());
-        self.stage.queue.on_submitted_work_done(move || {
-            queued.fetch_sub(1, Ordering::AcqRel);
-            keep(&mut lock(&timings), start.elapsed().as_secs_f64() * 1e3);
-        });
-        let mut public = lock(&self.shared.public);
-        keep(&mut public.draw, start.elapsed().as_secs_f64() * 1e3);
-        public.gpu.append(&mut lock(&self.timings));
-        if public.gpu.len() > KEPT {
-            public.gpu.drain(..KEPT / 2);
-        }
-        public.frames += 1;
-        if self.stage.shown {
-            let at = self.started.elapsed().as_secs_f64();
-            public.first[1].get_or_insert(at);
-        }
-    }
-}
-
-impl Engine for Player<'_> {
-    fn rest(&mut self) {
-        self.hold(true);
-        self.previous = None;
-        let _ = self.stage.device.poll(wgpu::PollType::wait_indefinitely());
-    }
-
-    fn step(&mut self, time: f64, size: Option<(u32, u32)>) {
-        if let Some((width, height)) = size {
-            self.stage.resize(width, height);
-            self.dirty = true;
-        }
-        match self.previous.replace(time) {
-            Some(before) => self.owed += (time - before).max(0.),
-            None => {
-                self.owed = 1. / 60.;
-                self.hold(false);
-            }
-        }
-        while let Some(update) = self.worker.poll() {
-            self.waiting = false;
-            match update {
-                Ok(update) => self.take(update),
-                Err(e) => {
-                    log(&e);
-                    self.failed = true;
-                    self.shared.state(|s| s.error = e);
-                }
-            }
-        }
-        for call in self.sound.as_mut().map(Sound::replies).unwrap_or_default() {
-            self.worker.script(call);
-        }
-        if self.stage.interface.needs_full() {
-            self.worker.send(Order::Repaint);
-        }
-        if !self.waiting && !self.failed {
-            let dt = std::mem::take(&mut self.owed);
-            self.worker.advance(if dt > GAP { 1. / 60. } else { dt }, wall_clock());
-            self.waiting = true;
-        }
-        self.draw();
-    }
-}
-
 /// A closed stderr must not abort the app.
 fn log(text: &str) {
     use std::io::Write;
@@ -491,9 +348,11 @@ impl Public {
             "state": self.state,
             "frames": self.frames,
             "first_s": self.first,
+            "open_ms": self.open.map(f64::round),
             "page_ms": spread(&self.page),
             "draw_ms": spread(&self.draw),
             "gpu_ms": spread(&self.gpu),
+            "late": self.late.list,
         })
         .to_string()
     }
@@ -722,7 +581,7 @@ pub unsafe extern "C" fn seoul_metal_app_elements_json(app: *const App, buf: *mu
 mod tests {
     use super::*;
     use serde_json::Value;
-    use std::ffi::CString;
+    use std::{ffi::CString, time::Instant};
 
     struct Phone(*mut App, f64);
     impl Phone {
@@ -793,6 +652,7 @@ mod tests {
     fn a_finger_starts_and_pauses_a_trip() {
         drive(Phone::new(false));
     }
+    #[cfg(feature = "web-oracle")]
     #[test]
     fn the_web_code_behaves_the_same() {
         drive(Phone::new(true));
@@ -823,6 +683,19 @@ mod tests {
         phone.tap("계속 운행");
         phone.until("재개", |p| p.state()["stage"] == "on");
         println!("{}", phone.json(seoul_metal_app_state_json));
+    }
+
+    #[test]
+    fn a_scene_waits_for_the_app_to_return() {
+        let mut phone = Phone::new(false);
+        phone.until("선택 화면", |p| p.state()["screen"] == "select");
+        phone.tap("직접 운전");
+        phone.until("장면 준비", |p| p.state()["screen"] == "loading");
+        unsafe { seoul_metal_app_set_active(phone.0, false) };
+        assert!(lock(&unsafe { &*phone.0 }.shared.mail).idle, "GPU를 놓지 않았다");
+        std::thread::sleep(Duration::from_secs(5));
+        unsafe { seoul_metal_app_set_active(phone.0, true) };
+        phone.until("운행", |p| p.state()["screen"] == "trip");
     }
 
     #[test]

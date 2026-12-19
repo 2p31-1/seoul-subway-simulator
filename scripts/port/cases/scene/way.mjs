@@ -11,7 +11,8 @@ import {spans} from '../../../../src/scene/bridges.ts'
 import {routes} from '../../../../src/seoul/network.ts'
 import {courseInput,surfaces,trip} from '../../fixture.mjs'
 import {draws,geometry} from '../../encode.mjs'
-const {PORT_ALL:all,PORT_ROUTE:only,PORT_CELL:single}=process.env
+// 1호선처럼 긴 노선은 PORT_PART=1/4로 칸을 나눠야 Node의 기본 메모리에 들어간다.
+const {PORT_ALL:all,PORT_ROUTE:only,PORT_CELL:single,PORT_PART:part='1/1'}=process.env,[nth,parts]=part.split('/')
 // FNV-1a. 32비트씩 먹인다. Rust 쪽은 way.rs의 시험에 있다.
 const print=a=>{
   const bits=a instanceof Float32Array?new Uint32Array(a.buffer,a.byteOffset,a.length):a
@@ -42,7 +43,7 @@ function cells(c){
   const han=c.track.han
   if(han)for(const d of [han.north,han.south,(han.north+han.south)/2,...[-600,-300,-200,0].map(v=>han.yongsan+c.dir*v),han.noryangjin-c.dir*130,han.noryangjin+c.dir*300])at(d)
   for(let d=700,step=all?60:c.length/6;d<c.length;d+=step)at(d)
-  return [...cut].sort((a,b)=>a-b)
+  return [...cut].sort((a,b)=>a-b).filter((_,i)=>Math.floor(i/2)%parts===nth-1)
 }
 // 나무 재질은 도시를 불러올 때 생긴다. 여기서는 이름만 같은 재질을 둔다.
 let kit

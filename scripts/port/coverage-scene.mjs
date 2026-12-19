@@ -57,8 +57,10 @@ export function webDraws(bytes,trace){
   }
   // 준비용으로 잠깐 만들었다 지운 물체는 목록에 남아 있어도 화면에 나오지 않는다.
   const gone=new Set(json.removed.draw)
-  // 본 화면의 목록에 있는 것만 보인다. 거리에 따라 바뀌는 물체는 Rust가 모두 적으므로 여기서도 남긴다.
-  const main=json.pass?.findLast(p=>p.name==='main'&&p.draws),seen=main&&new Set(view(main.draws))
+  // 묶음에는 CCTV처럼 앞서 그린 패스의 물체도 남는다. 본 화면에 없고 다른 패스에만 나오는 것은 뺀다.
+  // 거리 때문에 어느 패스에도 없는 물체(LOD)는 양쪽에 다 있으므로 남긴다.
+  const ids=p=>p.draws?[...view(p.draws)]:[],passes=json.pass??[],main=new Set(passes.at(-1)?ids(passes.at(-1)):[])
+  if(main.size)for(const p of passes)for(const id of ids(p))if(!main.has(id))gone.add(id)
   return json.draw.filter(d=>!gone.has(d.id)).map(d=>{
     const i=d.instances&&instances.get(d.instances),n=i?.count??0
     const matrix=i&&view(i.matrix),color=i?.color&&view(i.color),rows=i&&new Float32Array(n*15)
@@ -70,7 +72,7 @@ export function webDraws(bytes,trace){
     return {shape:shape(d.geometry),instances:rows,material:m,key:m.name||m.key||m.type,world:d.world,order:d.order,layers:d.layers,
       cast:d.cast,receive:d.receive,culled:d.culled,kind:d.kind,range:d.range,
       owner:from('object',d.object),geometryOwner:from('geometry',d.geometry),materialOwner:from('material',d.material),
-      visible:materials.has(d.material),shown:!seen||seen.has(d.id)||!!d.range,spans:trace?.spans.get(d.geometry),parts:trace?.parts.get(d.object)}
+      visible:materials.has(d.material),spans:trace?.spans.get(d.geometry),parts:trace?.parts.get(d.object)}
   })
 }
 /** Rust 시험이 Model::draws를 적은 파일 → 같은 그리기 목록. 형식은 docs/metal-parity/port-progress.md. */
@@ -183,7 +185,7 @@ export function digest(draws){
  * exact는 비트 동일, near는 f32 끝자리 limit개 이내, off는 그보다 큰 차이, missing은 짝이 없음. */
 export function compare(web,native,{only,limit=1}={}){
   const result={},at=o=>result[o]??={exact:0,near:0,off:0,missing:0,extra:0,flags:0,worst:0,first:null}
-  const wanted=web.filter(d=>d.shown!==false&&(!only||shares(d).some(s=>only.has(s.owner)))),free=new Set(native)
+  const wanted=web.filter(d=>!only||shares(d).some(s=>only.has(s.owner))),free=new Set(native)
   const size=d=>d.instances?d.instances.length/15:d.shape.attributes.position?.data.length/3||0
   // 열차마다 붙는 재질 이름의 구분은 웹에 없다.
   for(const d of native)d.key=d.key.replace(/^(Rolling stock) \w+ \//,'$1 /')

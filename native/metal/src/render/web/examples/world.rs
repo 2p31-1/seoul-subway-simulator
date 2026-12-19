@@ -52,8 +52,10 @@ fn main() -> Result<(), String> {
         booking: None,
         vehicle: line.train.number.clone(),
     };
+    // `LOW`면 낮은 화질.
+    let low = std::env::var_os("LOW").is_some();
     let prefs = Preferences {
-        quality: Quality::High,
+        quality: if low { Quality::Low } else { Quality::High },
         time: rest.get(1).cloned().unwrap_or("12:00".into()),
         weather,
         shake: false,
@@ -69,7 +71,7 @@ fn main() -> Result<(), String> {
     let collect = args.iter().any(|a| a == "--warm");
     if !collect && std::env::var_os("COLD").is_none() {
         let start = Instant::now();
-        renderer.warm();
+        renderer.warm_for(low);
         while renderer.loading() > 0 {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
@@ -99,7 +101,7 @@ fn main() -> Result<(), String> {
             probe: probe_position(course, course.nearest(world.view.eye_distance).index),
             hidden_from_probe: &hidden,
             size,
-            low: false,
+            low,
         };
         if now == 0. {
             let start = Instant::now();

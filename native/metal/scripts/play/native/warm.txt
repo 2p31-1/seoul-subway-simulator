@@ -1,0 +1,946 @@
+# 처음 보는 셰이더로 멈추지 않게 미리 만들 목록을 모은다. 계통, 시간대, 날씨, 여덟 시점, 달리는 중과 역 도착을 지난다.
+# seoul-metal --native --mute --size 640x360 --collect src/render/web/warm.json --play scripts/play/native/warm.txt
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K1 1 용산 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"22:30","weather":"rain"}
+depart K1 -1 구로 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"09:00","weather":"clear"}
+depart K2 1 강남 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"18:20","weather":"cloudy"}
+depart K2 -1 뚝섬 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"12:00","weather":"snow"}
+depart K3 1 옥수 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"23:00","weather":"clear"}
+depart K4 -1 선바위 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"07:30","weather":"fog"}
+depart K5 1 여의도 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K6 1 이태원 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"18:30","weather":"rain"}
+depart K7 1 자양 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"12:00","weather":"cloudy"}
+depart K8 1 암사역사공원 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"21:00","weather":"snow"}
+depart K9 1 개화 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart Ke 1 영종 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"19:00","weather":"clear"}
+depart Kc 1 이촌 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"08:00","weather":"fog"}
+depart Kf 1 가평 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"12:00","weather":"rain"}
+depart Kd 1 오이도 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart Kg 1 판교 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"12:00","weather":"snow"}
+depart Kk 1 기흥 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"22:00","weather":"clear"}
+depart Kj 1 동오 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart Kp 1 파라다이스시티 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit2
+run 0.2
+key KeyT
+key KeyT
+until phase = Open
+key Digit3
+run 0.2
+key Digit5
+run 0.2
+key Digit2
+run 0.2
+
+prefs {"quality":"high","time":"12:00"}
+depart Ka 1 간석오거리 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit5
+run 0.2
+
+prefs {"quality":"high","time":"12:00"}
+depart Kb 1 서부여성회관 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit5
+run 0.2
+
+prefs {"quality":"high","time":"12:00"}
+depart Kh 1 곤지암 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit5
+run 0.2
+
+prefs {"quality":"high","time":"12:00"}
+depart Ki 1 소새울 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit5
+run 0.2
+
+prefs {"quality":"high","time":"12:00"}
+depart Kl 1 삼양사거리 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit5
+run 0.2
+
+prefs {"quality":"high","time":"12:00"}
+depart Km 1 걸포북변 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit5
+run 0.2
+
+prefs {"quality":"high","time":"12:00"}
+depart Kn 1 보라매병원 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit5
+run 0.2
+
+prefs {"quality":"high","time":"12:00"}
+depart Ko 1 대곡 ride
+key Digit3
+run 0.2
+key Digit4
+run 0.2
+key Digit5
+run 0.2
+key Digit6
+run 0.2
+key Digit8
+run 0.2
+key Digit9
+run 0.2
+key Digit0
+run 0.2
+key Digit2
+run 0.2
+until phase = Driving
+run 25
+key Digit5
+run 0.2

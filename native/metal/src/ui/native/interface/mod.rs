@@ -297,6 +297,9 @@ impl Interface {
 
     pub fn loading(&mut self, title: &str, note: &str) {
         self.screen = Screen::Loading { title: title.into(), note: note.into() };
+        if let Some(s) = &mut self.small {
+            s.hud.renew(self.now);
+        }
         self.shut();
     }
     pub fn trip(&mut self) {

@@ -9,7 +9,8 @@ use crate::geom::rgb;
 use crate::js;
 use crate::material::{Mat, Material, mat};
 use crate::seoul::changeover::Power;
-use std::sync::Arc;
+use crate::texture::Texture;
+use std::sync::{Arc, OnceLock};
 
 const BLACK: &str = "#111214";
 const WHITE: &str = "#f4f5ec";
@@ -97,8 +98,7 @@ impl Board {
         let name = self.name();
         let key = mat(&name);
         if !b.kit.has(key) {
-            let (w, h) = self.size();
-            let texture = canvas_map(w, h, |p, w, h| self.paint(p, w, h));
+            let texture = self.picture();
             let color = rgb(0.78, 0.78, 0.78);
             b.kit.set(
                 &name,
@@ -112,6 +112,17 @@ impl Board {
         }
         b.own_sign(key);
         key
+    }
+    fn picture(self) -> Texture {
+        // Signals come and go all along the line, and the lens takes longer
+        // to paint than any plate. Its pixels are kept.
+        static LENS: OnceLock<Texture> = OnceLock::new();
+        let (w, h) = self.size();
+        let paint = || canvas_map(w, h, |p, w, h| self.paint(p, w, h));
+        match self {
+            Board::Lens => LENS.get_or_init(paint).copy(),
+            _ => paint(),
+        }
     }
     fn paint(self, p: &Pen, w: f64, h: f64) {
         match self {

@@ -17,6 +17,7 @@ pub mod trains;
 pub mod view;
 pub mod work;
 
+use self::build::Builder;
 use self::ground::{GroundStream, GroundView, Grounds};
 use self::lighting::{Lamps as Switches, Lighting, Portal, lights, portals};
 use self::pieces::Shown;
@@ -55,6 +56,7 @@ use crate::seoul::city::read;
 use crate::seoul::dispatch::Dispatch;
 use crate::seoul::environment::{Preferences, Quality, Weather};
 use crate::seoul::service::{read_runs, runs_file};
+use crate::texture::Texture;
 use crate::simulation::{self, Phase, Simulation};
 use crate::train::player::FeedShots;
 use crate::train::saloon_profile::passenger_seat;
@@ -63,6 +65,7 @@ use std::sync::Arc;
 
 const GLAZING: Mat = mat("gwangmyeong-glazing");
 
+type Picture = Box<dyn FnOnce() -> Texture + Send>;
 struct Track {
     shown: Shown,
     lamps: Option<Lamps>,
@@ -109,6 +112,8 @@ pub struct RailWorld {
     air: Air,
     stream: Stream,
     work: Queue,
+    /// Pictures of the departure boards on their way, by material.
+    boards: Builder<Mat, Picture, Texture>,
     track: HashMap<i64, Track>,
     stations: HashMap<usize, Stop>,
     bridges: HashMap<usize, Option<Shown>>,
@@ -146,16 +151,30 @@ impl RailWorld {
         street_materials(&kit);
         water_material(&kit);
         let signs = SignSheet::of(&kit);
-        let (files, blocks) = std::thread::scope(|s| {
+        // None of these waits for another. The trains make materials in no
+        // fixed order there, so they get their places when they are shown.
+        kit.order_by_draws(true);
+        let (own, other, dispatch, blocks, ground) = std::thread::scope(|s| {
+            let own = s.spawn(|| Player::assemble(c, &kit, sim, net));
+            let other = s.spawn(|| OtherTrains::assemble(c, &kit));
+            let metro = matches!(c.line.code.as_bytes(), [b'K', b'2'..=b'8', ..]);
+            let dispatch = s.spawn(move || metro.then(|| dispatch(sim, net)));
             let blocks = s.spawn(Blocks::load);
-            (Grounds::load_files(), blocks.join().unwrap())
+            let envelope = s.spawn(|| Arc::new(Clearance::new(c)));
+            fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
+                thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
+            }
+            let ground = Grounds::load_files().map(|(data, hills, power)| {
+                (SeoulLand::new(&course, &data, &done(envelope)), data, hills, power)
+            });
+            (done(own), done(other), done(dispatch), done(blocks), ground)
         });
-        let ((data, hills, power), blocks) = (files?, blocks?);
-        let land = SeoulLand::new(&course, &data, &Arc::new(Clearance::new(c)));
+        kit.order_by_draws(false);
+        let ((land, data, hills, power), blocks) = (ground?, blocks?);
         land.attach_verges();
         let grounds = Grounds::new(&land, &kit, hills, power);
         let (floor, sky) = (grounds.clearance(), grounds.clone());
-        let mut city = City::new(
+        let city = City::new(
             course.clone(),
             kit.clone(),
             land.clone(),
@@ -165,7 +184,6 @@ impl RailWorld {
             Box::new(move |b, x, z, tower| sky.skyline(b, x, z, tower)),
             park,
         );
-        city.streets = Some(grounds.on_street());
         let city = Arc::new(city);
         let roofs = Arc::downgrade(&city);
         land.set_roofs(move |x, z| roofs.upgrade().map_or(f64::NEG_INFINITY, |city| city.roof(x, z)));
@@ -173,13 +191,14 @@ impl RailWorld {
         let planes = model.draws.iter().take(model.draws.len() - 2).map(|d| d.visible).collect();
         let water = sink.insert(model);
 
-        let dispatch = matches!(c.line.code.as_bytes(), [b'K', b'2'..=b'8', ..]).then(|| dispatch(sim, net));
-        let mut player = Player::new(&course, &kit, sink, sim, net, dispatch);
+        let mut player = Player::new(own, &kit, sink, dispatch);
         player.prepare();
+        // The threads of the workshop make materials in any order.
+        kit.order_by_draws(true);
         let workshop = Workshop { course: course.clone(), kit: kit.clone(), net: net.clone(), grounds: grounds.clone(), city: city.clone() };
         let mut out = Self {
             view: View::new(c, mode, aspect),
-            others: OtherTrains::new(&course, &kit, sink, sim.position),
+            others: OtherTrains::new(other, c, &kit, sink, sim.position),
             player,
             lighting: Lighting::default(),
             weather: WeatherEffects::default(),
@@ -191,6 +210,7 @@ impl RailWorld {
             air: Air(city.clone(), land.clone()),
             stream: Stream::default(),
             work: workshop.open(threads()),
+            boards: Builder::new(1, |_, draw: Picture| draw()),
             track: HashMap::new(),
             stations: HashMap::new(),
             bridges: HashMap::new(),
@@ -430,8 +450,19 @@ impl RailWorld {
                     slide.instances().for_each(|(n, list)| sink.write_instances(id, n, 0, list));
                 }
             }
-            s.update_board(&board);
+            if let Some(draw) = s.board_picture(&board) {
+                let led = s.labels.led;
+                // Only the latest picture matters.
+                self.boards.cancel(led);
+                self.boards.request(led, 0, Box::new(draw));
+            }
         }
+        while let Some((led, map)) = if until.is_some() { self.boards.wait() } else { self.boards.poll() } {
+            if self.kit.has(led) {
+                self.kit.edit(led, false, |m| m.map = Some(Arc::new(map)));
+            }
+        }
+        self.boards.take_discarded();
         let signals = state::signals(sim, &self.estimates);
         for track in self.track.values_mut() {
             if let Some(lamps) = &mut track.lamps

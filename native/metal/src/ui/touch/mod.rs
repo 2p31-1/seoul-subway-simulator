@@ -165,6 +165,12 @@ impl TouchHud {
         hud.wake(now, 8000.);
         hud
     }
+    /// Controls as new for the next trip. What is on the screen stays known,
+    /// so that the next drawing removes it.
+    pub fn renew(&mut self, now: f64) {
+        let painter = std::mem::take(&mut self.painter);
+        *self = Self { painter, still: self.still, steady: self.steady, ..Self::new(self.screen, now) };
+    }
     pub fn resize(&mut self, screen: Screen) {
         self.screen = screen;
         self.painter.reset();
@@ -184,6 +190,10 @@ impl TouchHud {
     /// The topmost of them at a point.
     pub fn at(&self, x: f32, y: f32) -> Option<&Spot> {
         self.frame.at(x, y)
+    }
+    /// The names and secondary readings are shown.
+    pub fn awake(&self) -> bool {
+        self.pose.awake
     }
     pub fn sheet(&self) -> Option<Sheet> {
         self.pose.sheet

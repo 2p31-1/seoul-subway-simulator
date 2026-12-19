@@ -190,6 +190,15 @@ impl Session {
         std::mem::take(&mut self.orders)
     }
 
+    /// Change the trip from outside, for a picture of a given moment.
+    pub fn set_up<S: Scene, T>(&mut self, scene: &mut S, change: impl FnOnce(&mut Game, &mut S) -> T) -> Option<T> {
+        let out = change(&mut self.ride.as_mut()?.game, scene);
+        self.effects(Some(scene));
+        let ride = self.ride.as_mut()?;
+        ride.trip = readings::trip(&ride.game.sim, ride.clock);
+        self.ui.toast("", 0.);
+        Some(out)
+    }
     /// Set out without the start screen.
     pub fn set_out(&mut self, pick: Pick, mode: Mode) {
         self.depart(pick, mode, None);
