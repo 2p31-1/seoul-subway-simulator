@@ -10,20 +10,18 @@
 //!
 //! `.bare.scn` has nobody in it, to show what the swap covers.
 #[path = "crowd/shared.rs"]
+#[allow(dead_code)]
 mod shared;
-use shared::{difference, exit};
+use shared::difference;
 
 use seoul_port::geom::Matrix4;
 use seoul_port::material::{Mat, Surfaces, mat};
 use seoul_port::model::{Draw, Instance, Model, ModelId, SceneSink};
 use seoul_port::oracle::{Value, course, read};
-use seoul_port::scene::boarding::{Doorway, Motion, Phase};
-use seoul_port::scene::passengers::{Carriage, Coaches, Passengers};
-use seoul_port::scene::platform_access::set_platform_exits;
-use seoul_port::scene::street_walkers::{Parade, Walker};
+use seoul_port::scene::passengers::Passengers;
+use seoul_port::scene::street_walkers::Parade;
 use seoul_port::scn::Packet;
 use std::collections::HashSet;
-use std::time::{Duration, Instant};
 
 /// What a renderer holds after the calls: models, and how many instances
 /// of each draw are in use.
@@ -86,22 +84,11 @@ impl SceneSink for Stage {
     }
 }
 
-fn phase(v: &Value) -> Phase {
-    match v.text() {
-        "open" => Phase::Open,
-        "closing" => Phase::Closing,
-        "closed" => Phase::Closed,
-        "driving" => Phase::Driving,
-        "end" => Phase::End,
-        _ => Phase::Stopped,
-    }
-}
 fn main() {
     let base = std::env::args().nth(1).expect("path of the pose without its extension");
     let packet = std::fs::read(format!("{base}.scn")).unwrap();
     let input = read(&mut std::fs::read(format!("{base}.port")).unwrap().as_slice());
     let c = course(&input);
-    let spec = &c.line.train;
     let kit = Surfaces::open();
     Passengers::set_material(&kit);
     // The web gives this material no name.
@@ -110,46 +97,9 @@ fn main() {
 
     let mut people = Passengers::default();
     let mut stage = Stage::default();
-    let mut slowest = Duration::ZERO;
-    let frames = input["frames"].list();
-    for f in frames {
-        let at = |name: &str| f[name].num();
-        for e in f["exits"].list() {
-            let [index, list] = e.list() else { panic!("exits") };
-            set_platform_exits(&c, &c.stations[index.num() as usize], list.list().iter().map(exit).collect());
-        }
-        let carriage = |w: &Value| {
-            let w = w.nums();
-            Carriage { world: Matrix4 { elements: w[..16].try_into().unwrap() }, yaw: w[16] }
-        };
-        let cars: Vec<Carriage> = f["worlds"].list().iter().map(carriage).collect();
-        let coaches =
-            Coaches { cars: &cars, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length };
-        let doorway = Doorway {
-            elapsed: at("elapsed"),
-            stage: at("stage"),
-            phase: phase(&f["phase"]),
-            doors: at("doors"),
-            speed: at("speed"),
-            position: at("position"),
-            current: at("current") as usize,
-            last: at("last") as usize,
-        };
-        let motion = Motion { doorway, target: at("target") as usize, course: &c, clock: at("clock") };
-        let car = at("car") as usize;
-        let start = Instant::now();
-        people.update(&coaches, &motion, car, f["eye"].vec3(), f["enabled"].bool(), at("unloading"));
-        people.sync(&coaches, car, &mut stage);
-        slowest = slowest.max(start.elapsed());
-    }
-    let tiles: Vec<Vec<Walker>> =
-        input["tiles"].list().iter().map(|t| t.list().iter().map(Walker::read).collect()).collect();
-    let s = &input["street"];
-    let (elapsed, clock) = (s["elapsed"].num(), s["clock"].num());
-    let shown = tiles.iter().map(Vec::as_slice);
-    Parade::default().update(shown, s["eye"].vec3(), elapsed, clock, s["enabled"].bool(), s["low"].bool(), &mut stage);
-
-    println!("{} updates, {} calls to the renderer, slowest update {slowest:?}", frames.len(), stage.calls);
+    let slowest = shared::ride(&input, &c, &mut people, &mut stage);
+    shared::stroll(&input, &mut Parade::default(), &mut stage);
+    println!("{} updates, {} calls to the renderer, slowest update {slowest:?}", input["frames"].list().len(), stage.calls);
     let (aboard, outside): (Vec<_>, Vec<_>) = stage.shown().into_iter().partition(|(id, _)| people.aboard().any(|a| a == *id));
     let [aboard, outside] = [aboard, outside].map(|list| list.into_iter().map(|(_, m)| m).collect::<Vec<Model>>());
     let web = input["web"].list();

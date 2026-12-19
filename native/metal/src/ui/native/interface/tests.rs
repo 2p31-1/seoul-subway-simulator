@@ -35,6 +35,7 @@ fn interface() -> Interface {
     let window = Window { width: 1200., height: 800., scale: 1. };
     let mut ui = Interface::new(catalog, &[], PathBuf::new(), Prefs::default(), window);
     ui.still(true);
+    ui.patient(true);
     ui.frame(0., 43200., None);
     ui
 }
@@ -304,6 +305,15 @@ fn the_keyboard_reaches_every_control() {
     ui.event(Event::Key(Key::Escape));
     frame(&mut ui);
     assert!(ui.open.is_none() && ui.ring.is_none());
+    // Controls below the edge of the panel come into sight.
+    ui.resize(Window { width: 1000., height: 600., scale: 1. }, false, [0.; 4]);
+    frame(&mut ui);
+    assert!(ui.elements().iter().all(|e| e.label != "직접 운전"));
+    while ui.ring != Some(Act::Drive) {
+        ui.event(Event::Key(Key::Tab));
+    }
+    frame(&mut ui);
+    assert!(ui.elements().iter().any(|e| e.label == "직접 운전"));
 }
 
 #[test]
@@ -320,4 +330,39 @@ fn a_resting_pointer_explains_the_control() {
     ui.event(Event::Leave);
     frame(&mut ui);
     assert!(!explains(&ui));
+}
+
+#[test]
+fn repairs_give_the_same_picture_as_a_new_one() {
+    let mut ui = interface();
+    let same = |ui: &mut Interface, what: &str| {
+        let mut new = Surface::new(ui.surface.width, ui.surface.height);
+        Painter::default().paint(&ui.tree, 1., &mut new);
+        let wide = ui.surface.width * 4;
+        let pairs = new.pixels().iter().zip(ui.surface.pixels()).enumerate();
+        let far: Vec<_> = pairs.filter(|(_, (a, b))| a.abs_diff(**b) > 2).map(|(i, (a, b))| (i % wide / 4, i / wide, *a, *b)).collect();
+        assert!(far.is_empty(), "{what}: {} {:?} {:?}", far.len(), &far[..far.len().min(6)], far.last());
+    };
+    same(&mut ui, "start");
+    // Frosted panels lie over what changes, and contain what changes.
+    click(&mut ui, Act::Settings);
+    same(&mut ui, "settings");
+    click(&mut ui, Act::Weather(2));
+    same(&mut ui, "weather");
+    let now = ui.now + 16.;
+    ui.frame(now, 45296., None);
+    same(&mut ui, "clock below the sheet");
+    click(&mut ui, Act::Choose(Choice::Quality));
+    same(&mut ui, "list");
+    ui.event(Event::Key(Key::Escape));
+    frame(&mut ui);
+    ui.event(Event::Key(Key::Escape));
+    frame(&mut ui);
+    same(&mut ui, "closed");
+    ui.toast("알림", 100.);
+    frame(&mut ui);
+    same(&mut ui, "toast");
+    let now = ui.now + 200.;
+    ui.frame(now, 45296., None);
+    same(&mut ui, "toast gone");
 }

@@ -7,6 +7,8 @@ import {Clearance} from '../../../../src/scene/clearance.ts'
 import {FarBridges} from '../../../../src/scene/far-bridges.ts'
 import {SeoulLand} from '../../../../src/scene/seoul-land.ts'
 import {Skyline} from '../../../../src/scene/cityscape.ts'
+import {corrected} from '../../../../src/scene/road-grade.ts'
+import {indexStreets} from '../../../../src/scene/street-finish.ts'
 import {loadShopMap} from '../../../../src/scene/shop-map.ts'
 import {prefs} from '../../../../src/ui.ts'
 import {trip,surfaces} from '../../fixture.mjs'
@@ -14,8 +16,16 @@ import {clearance,ground,land,merged} from './buildings.mjs'
 
 const [roads,towers]=JSON.parse(gunzipSync(Buffer.from(await (await fetch('./data/seoul-streets.bin')).arrayBuffer())))
 const near=(x,z)=>Object.values(towers).flat().filter(r=>Math.hypot(r[0]-x,r[1]-z)<1500)
+// 웹은 건물보다 먼저 둘레의 도로 칸 25개를 깐다. 건물과 나무는 그 도로만 피한다.
+function lay(x,z){
+  const u=Math.floor(x/250),v=Math.floor(z/250),next=new Map()
+  for(let i=u-2;i<=u+2;i++)for(let j=v-2;j<=v+2;j++)next.set(i+','+j,this.laid?.get(i+','+j)??corrected(roads[i+','+j]??[]))
+  for(const [k,rows] of next)if(!this.laid?.has(k))indexStreets(this.kit,rows)
+  for(const [k,rows] of this.laid??[])if(!next.has(k))indexStreets(this.kit,rows,true)
+  this.laid=next
+}
 // 지형 모듈은 따로 대조한다. 여기서는 도시가 묻는 것만 답한다.
-Object.assign(SeoulLand.prototype,{ground,water:land.water,onTrack:land.onTrack,roadBase:(x,z)=>ground(x,z)-1,load:async()=>{},update(){},
+Object.assign(SeoulLand.prototype,{ground,water:land.water,onTrack:land.onTrack,roadBase:(x,z)=>ground(x,z)-1,load:async()=>{},update:lay,
   skyline(b,x,z,tower){b.block('steel',x,1,z,2,3,4,0x123456,.5);near(x,z).forEach(tower)}})
 for(const [k,v] of [['buildingRoads',roads],['backgroundTowers',towers]])Object.defineProperty(SeoulLand.prototype,k,{get:()=>v})
 Clearance.prototype.floor=clearance.floor

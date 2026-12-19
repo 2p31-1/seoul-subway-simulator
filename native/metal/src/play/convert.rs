@@ -128,7 +128,8 @@ pub fn flight(f: Fly) -> FlightKey {
 pub fn preferences(p: &Prefs) -> Preferences {
     Preferences {
         muted: p.muted,
-        volume: p.volume.into(),
+        // The slider has steps of a hundredth. 0.74 has to stay 0.74.
+        volume: (f64::from(p.volume) * 1000.).round() / 1000.,
         quality: [Quality::Auto, Quality::High, Quality::Low].into_iter().find(|q| q.key() == p.quality).unwrap_or_default(),
         light: match &*p.light {
             "day" => Some(LightMode::Day),

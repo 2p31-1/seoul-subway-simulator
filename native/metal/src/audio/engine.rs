@@ -25,6 +25,31 @@ pub(super) enum Command {
     Hold(bool),
 }
 
+/// One line for the comparison of two rides. Numbers are exact, and the
+/// numbers of tunes, which every ride counts for itself, are left out.
+impl std::fmt::Display for Command {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let tune = |t: &Tune| {
+            let samples = t.channels.iter().flatten();
+            let sum = samples.fold(0u64, |h, v| (h ^ u64::from(v.to_bits())).wrapping_mul(0x100_0000_01b3));
+            format!("{} Hz, {} samples {sum:016x}, volume {}", t.hz, t.channels[0].len(), t.volume)
+        };
+        match self {
+            Self::Ride(mixer) => write!(f, "ride {}", mixer.is_some()),
+            Self::Frame(frame) => write!(f, "frame {frame:?}"),
+            Self::Event(name, at, side) => write!(f, "event {name:?} {at} {side}"),
+            Self::Doors(open, at) => write!(f, "doors {open} {at}"),
+            Self::Layer(fleet, on) => write!(f, "layer {fleet} {on}"),
+            Self::Music(t) => write!(f, "music {}", tune(t)),
+            Self::MusicVolume(_, volume, seconds) => write!(f, "music-volume {volume} {seconds}"),
+            Self::MusicStop(_, seconds) => write!(f, "music-stop {seconds}"),
+            Self::Speech(t) => write!(f, "speech {}", tune(t)),
+            Self::Silence(_) => write!(f, "silence"),
+            Self::Hold(on) => write!(f, "hold {on}"),
+        }
+    }
+}
+
 /// What the audio thread no longer needs. The app thread frees it.
 #[allow(dead_code)] // Only dropped.
 pub(super) enum Retired {

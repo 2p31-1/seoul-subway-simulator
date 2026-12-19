@@ -1,0 +1,76 @@
+// The sound of the app without JavaScript against the web game in the app.
+//   node scripts/sound-parity.mjs OUT [file.txt ...] [--app target/release/seoul-metal]
+// Both play the same keys. What they tell the mixer and the voices has to be
+// the same for every display frame. No device is opened.
+// The web's part is slow unless the app is signed with jit.entitlements, and
+// is kept in OUT: delete <name>-web.txt to record it again.
+import {spawnSync} from 'node:child_process'
+import {existsSync,mkdirSync,readFileSync,readdirSync,writeFileSync} from 'node:fs'
+import {basename,dirname,join,resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+
+const here=dirname(fileURLToPath(import.meta.url)),argv=process.argv.slice(2)
+const at=argv.indexOf('--app'),app=resolve(at<0?join(here,'../target/release/seoul-metal'):argv.splice(at,2)[1])
+const out=resolve(argv.shift()),folder=join(here,'play/sound')
+const files=argv.length?argv:readdirSync(folder).sort().map(f=>join(folder,f))
+const db=JSON.parse(readFileSync(join(here,'../../../public/data/seoul.json')))
+const common=['--mute','--size','640x400','--wall',String(Date.parse('2026-03-20T12:00:00+09:00')),'--prefs',
+  JSON.stringify({muted:false,volume:.74,quality:'low',light:'real',time:'12:00',weather:'clear'})]
+mkdirSync(out,{recursive:true})
+
+/** The same script for `--live`. */
+const web=text=>text.replace(/^depart (\S+) (\S+) (\S+) ?(\S*).*$/gm,(_,key,dir,name,mode)=>{
+  const stop=db[key].stops.find(s=>s.includes(name))
+  if(!stop)throw Error(`${key} ${name}`)
+  return `js game.depart('${key}',${dir},'${stop[0]}','${mode||'drive'}')\nuntil game.current?.stage==='on'`
+})
+function play(kind,script,file){
+  const run=spawnSync(app,[kind,'--play',script,'--sound',file,...common],{encoding:'utf8',timeout:1.8e6,env:{...process.env,REPLAY_RATE:64}})
+  if(run.status!==0)throw Error(`${kind} ${basename(script)}: ${run.stderr||run.stdout||run.error}`)
+  return frames(readFileSync(file,'utf8'))
+}
+/** Lines of every display frame, from the first in which the trip runs. */
+function frames(text){
+  const all=text.split('tick\n').map(t=>t.split('\n').filter(l=>l&&!l.startsWith('layer ')))
+  const first=all.findIndex(lines=>lines.some(l=>l.startsWith('frame ')&&l.includes('paused: false')))
+  if(first<0)throw Error('주행한 프레임이 없음')
+  return all.slice(first)
+}
+/** How far two lines are apart: infinitely, or by their worst number. */
+function gap(x,y){
+  const number=/-?\d+(?:\.\d+)?(?:e-?\d+)?/g
+  if(x===y)return 0
+  if(x===undefined||y===undefined||x.replace(number,'#')!==y.replace(number,'#'))return Infinity
+  const [p,q]=[x,y].map(v=>v.match(number).map(Number))
+  return Math.max(...p.map((v,i)=>Math.abs(v-q[i])))
+}
+const apart=(x,y)=>Array.from({length:Math.max(x.length,y.length)},(_,i)=>gap(x[i],y[i])).reduce((m,v)=>Math.max(m,v),0)
+let failed=false
+for(const file of files){
+  const name=basename(file,'.txt'),text=readFileSync(file,'utf8')
+  const live=join(out,name+'-live.play'),own=join(out,name+'-native.play')
+  writeFileSync(live,web(text))
+  // The first frame of the trip does not count for `--native`, which goes on
+  // as soon as the scene is there. Its `down` and `up` take no frame either.
+  writeFileSync(own,text.replace(/^(depart|down|up) .*$/gm,'$&\nrun 0.01'))
+  const kept=join(out,name+'-web.txt')
+  const a=existsSync(kept)?frames(readFileSync(kept,'utf8')):play('--live',live,kept),b=play('--native',own,join(out,name+'-native.txt'))
+  // The replays take a frame more or less to notice that the scene is there.
+  // Both count in steps of 1/64 s. The clocks begin elsewhere, and with 1/60
+  // the sums would end a buzzer one step of the simulation earlier or later.
+  const compare=shift=>{
+    // The very first values come twice from the app, a frame early.
+    const from=Math.max(1,-shift),to=Math.min(a.length,b.length-shift)-1
+    const off=Array.from({length:to-from},(_,i)=>apart(a[from+i],b[from+i+shift]))
+    return {shift,from,wrong:off.flatMap((v,i)=>v>1e-6?[from+i]:[]),worst:off.filter(v=>v<=1e-6).reduce((m,v)=>Math.max(m,v),0)}
+  }
+  const {shift,wrong,worst}=[0,1,-1,2,-2,3,-3].map(compare).reduce((m,v)=>v.wrong.length<m.wrong.length?v:m)
+  const count=a.flat().reduce((n,l)=>{const k=l.split(' ')[0];n[k]=(n[k]??0)+1;return n},{})
+  console.log(`${name}: 웹 ${a.length}, 앱 ${b.length}프레임, 시작 차이 ${shift}, 다른 프레임 ${wrong.length}, 나머지의 최대 차이 ${worst.toExponential(1)}`,JSON.stringify(count))
+  for(const i of wrong.slice(0,6)){
+    console.log(`  ${(i/64).toFixed(2)}초`)
+    a[i].forEach(l=>console.log('    웹',l));b[i+shift].forEach(l=>console.log('    앱',l))
+  }
+  if(wrong.length||Math.abs(a.length-b.length)>6)failed=true
+}
+if(failed)process.exitCode=1

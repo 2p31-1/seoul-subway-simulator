@@ -97,12 +97,20 @@ pub struct Native {
     moved: bool,
     /// How long the last scene took, see `Scenery`.
     pub took: [Duration; 3],
+    /// How long the last frame took: the trip, its scene and the interface,
+    /// and then to record the picture.
+    pub spent: [Duration; 2],
     /// Frames drawn, for measurements.
     pub drawn: usize,
     /// What went wrong, for a replay to report.
     pub errors: Vec<String>,
 }
 
+fn renderer(device: &g::Device, queue: &g::Queue, public: &Path) -> Box<Renderer> {
+    let renderer = Renderer::new(device.clone(), queue.clone(), public.into());
+    renderer.warm();
+    Box::new(renderer)
+}
 fn pixels(w: &Window) -> [u32; 2] {
     [w.width, w.height].map(|v| ((v * w.scale).round() as u32).max(1))
 }
@@ -146,6 +154,11 @@ impl Job {
         world.render(&sim, &self.preferences, self.now, 0., false, renderer);
         let built = start.elapsed();
         renderer.settle();
+        // Shaders made in advance, while the start screen was shown.
+        while renderer.loading() > 0 {
+            std::thread::sleep(Duration::from_millis(5));
+            renderer.settle();
+        }
         draw(renderer, &mut world, &sim, self.preferences.quality, &self.window);
         renderer.wait();
         let took = [opened, built, start.elapsed()];
@@ -160,7 +173,7 @@ impl Native {
         let session = Session::new(public, settings, window)?;
         Ok(Self {
             session,
-            renderer: Some(Box::new(Renderer::new(device.clone(), queue.clone(), public.into()))),
+            renderer: Some(renderer(&device, &queue, public)),
             device,
             queue,
             public: public.into(),
@@ -176,6 +189,7 @@ impl Native {
             wall: 0.,
             moved: false,
             took: [Duration::ZERO; 3],
+            spent: [Duration::ZERO; 2],
             drawn: 0,
             errors: vec![],
         })
@@ -330,9 +344,15 @@ impl Native {
             let glide = &w.view.flight.glide;
             Glide { speed: glide.speed, height: glide.height, boost: glide.boost, boosting: glide.boosting }
         });
+        let start = Instant::now();
         let patches = self.with(|session, scene| session.frame(scene, now, wall, glide));
+        let moved = start.elapsed();
         self.draw();
-        self.mix();
+        self.spent = [moved, start.elapsed() - moved];
+        if let Some(sound) = &mut self.sound {
+            sound.wait(now / 1000.);
+            self.session.caption(&sound.caption_text());
+        }
         patches.into_iter().map(patch).collect()
     }
     fn draw(&mut self) {
@@ -444,8 +464,8 @@ impl Native {
     fn receive(&mut self) {
         let Some((ticket, thread)) = self.opening.take_if(|o| o.1.is_finished()) else { return };
         let (renderer, world) = thread.join().unwrap_or_else(|_| {
-            let new = Renderer::new(self.device.clone(), self.queue.clone(), self.public.clone());
-            (Box::new(new), Err("장면을 만드는 중에 멈췄습니다.".into()))
+            let new = renderer(&self.device, &self.queue, &self.public);
+            (new, Err("장면을 만드는 중에 멈췄습니다.".into()))
         });
         self.renderer = Some(renderer);
         match world {

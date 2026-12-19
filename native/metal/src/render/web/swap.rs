@@ -103,7 +103,7 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
         let sim = &input["board"];
         let at = |k: &str| sim[k].num();
         let calls: Vec<usize> = sim["calls"].nums().into_iter().map(|v| v as usize).collect();
-        s.update_board(&BoardInput {
+        let picture = s.board_picture(&BoardInput {
             elapsed: at("elapsed"),
             position: at("position"),
             stopped: sim["stopped"].bool(),
@@ -124,6 +124,10 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
             environment_start: at("environmentStart"),
             train: None,
         });
+        if let Some(picture) = picture {
+            let map = Arc::new(picture());
+            kit.edit(s.labels.led, false, |m| m.map = Some(map));
+        }
         let draws = s.model.draws.len();
         if let Some(passing) = &s.passing {
             ids.extend(passing.leaves.iter().map(|l| renderer.insert(l.model.clone())));

@@ -5,6 +5,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
+use std::cell::Cell;
 
 // Hanyang Univ. at Ansan, local chainage increasing towards Jungang.
 // OSM 833822498 / 833822500 are the two outside loops. 833822499 is
@@ -140,6 +141,15 @@ pub fn hanyang_yard(b: &Batch, st: &Platform) {
             1.25,
             Sweep { shift: Some(&axis), ..Default::default() },
         );
+        // The four rail sweeps stop at the same places, 1 m apart.
+        let parts = js::ceil(z - a);
+        let axes: Vec<_> = js::range_to(0., parts).map(|i| axis(a + (z - a) * i / parts)).collect();
+        let next = Cell::new(0);
+        let rail = |_: f64| {
+            let i = next.get();
+            next.set((i + 1) % axes.len());
+            axes[i]
+        };
         for s in [-1., 1.] {
             let q = s * 0.751;
             b.sweep_with(
@@ -150,7 +160,7 @@ pub fn hanyang_yard(b: &Batch, st: &Platform) {
                 0x77503a,
                 1.,
                 1.,
-                Sweep { shift: Some(&axis), ..Default::default() },
+                Sweep { shift: Some(&rail), ..Default::default() },
             );
             b.sweep_with(
                 Mat::CHROME,
@@ -160,7 +170,7 @@ pub fn hanyang_yard(b: &Batch, st: &Platform) {
                 0xc8c4b9,
                 1.,
                 1.,
-                Sweep { shift: Some(&axis), ..Default::default() },
+                Sweep { shift: Some(&rail), ..Default::default() },
             );
         }
         for d in js::upto(js::ceil(a / 0.625) * 0.625, z, 0.625) {

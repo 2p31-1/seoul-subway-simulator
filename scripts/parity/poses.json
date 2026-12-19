@@ -219,6 +219,15 @@
  {"id":"front-ke-yeongjong","route":"Ke","station":"청라국제도시","offset":3700,"view":"front","speed":100,"tags":["front","day","bridge","rail"],"note":"영종대교 트러스 안"},
  {"id":"front-ke-susaek","route":"Ke","station":"디지털미디어시티","offset":2800,"view":"front","speed":80,"tags":["front","day","bridge","rail"],"note":"수색 연결선 갱구와 고가"},
  {"id":"front-yeongdeungpo","route":"K1","station":"영등포","offset":-170,"view":"front","tags":["front","day","station"],"note":"영등포역 진입, 승강장과 안내판"},
- {"id":"drone-ke-magok","route":"Ke","station":"마곡나루","offset":-2350,"view":"drone","tags":["drone","day","bridge"],"note":"마곡대교와 방화대교"}
+ {"id":"drone-ke-magok","route":"Ke","station":"마곡나루","offset":-2350,"view":"drone","tags":["drone","day","bridge"],"note":"마곡대교와 방화대교"},
+ {"id":"city-stall-cup","route":"K1","station":"노량진","offset":-700,"view":"free","time":"14:00","world":[-2866,24.5,5833,-2875.3,21.6,5821],"fov":55,"tags":["city","world","street"],"note":"노량진 컵밥 좌판의 손님 쪽"},
+ {"id":"city-cafe-noryangjin","route":"K1","station":"노량진","offset":-700,"view":"free","time":"14:00","world":[-3068,23,5810,-3066.6,22.4,5823],"fov":55,"tags":["city","world","street"],"note":"카페 간판과 실내"},
+ {"id":"city-store-noryangjin","route":"K1","station":"노량진","offset":-700,"view":"free","time":"21:00","world":[-3076,30.5,5927,-3081,29.8,5913.5],"fov":55,"tags":["city","world","street"],"note":"편의점 야간"},
+ {"id":"city-cafe-ttukseom","route":"K2","station":"뚝섬","offset":-110,"view":"free","time":"17:30","world":[6452,21.5,1939.5,6442,20.8,1947],"fov":55,"tags":["city","world","street"],"note":"카페 황혼"},
+ {"id":"city-shops-seongsu","route":"K2","station":"성수","offset":-250,"view":"free","time":"14:00","world":[6414,17,2258,6409,16,2274],"fov":55,"tags":["city","world","street"],"note":"여러 층 간판과 카페"},
+ {"id":"city-bikes-ttukseom","route":"K7","station":"자양","offset":600,"view":"free","time":"14:00","world":[7807,12.4,4046,7800.2,10.2,4038.6],"fov":55,"tags":["city","world","street"],"note":"뚝섬 한강공원 따릉이 거치대"},
+ {"id":"city-shelter-ttukseom","route":"K2","station":"뚝섬","offset":-110,"view":"free","time":"14:00","world":[5974.5,12.6,2022.5,5967.7,11.9,2032.2],"fov":55,"tags":["city","world","street"],"note":"버스 승차대와 노선 표지"},
+ {"id":"city-shelter-hanyang","route":"K2","station":"한양대","offset":0,"view":"free","time":"20:30","world":[5768,22,1060,5757.8,21.2,1066.7],"fov":55,"tags":["city","world","street"],"note":"야간 승차대와 캠퍼스 길"},
+ {"id":"city-busstop-noryangjin","route":"K1S","station":"노량진","offset":-240,"view":"free","time":"14:00","world":[-3189.5,21,5819.5,-3193.8,21,5824.6],"fov":55,"tags":["city","world","street"],"note":"기둥형 정류장 표지"}
 ]
 }

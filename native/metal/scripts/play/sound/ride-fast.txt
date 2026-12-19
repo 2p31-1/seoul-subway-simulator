@@ -1,0 +1,5 @@
+# 4배속 방송과 배속별 환승 음악.
+depart K2 1 사당 ride
+key KeyT
+key KeyT
+run 80
