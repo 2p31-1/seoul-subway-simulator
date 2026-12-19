@@ -349,6 +349,13 @@ impl Train {
             self.saloons[role as usize] = Stage::Ready(model)
         }
     }
+    pub fn cars(&self) -> usize {
+        self.places.len()
+    }
+    /// Where a car stands, as last given to `place`.
+    pub fn car(&self, index: usize) -> &Matrix4 {
+        &self.places[index]
+    }
     /// Select the visible passenger interior without moving any axle or
     /// parent transform.
     pub fn set_interior_car(&mut self, sink: &mut dyn SceneSink, index: f64) {

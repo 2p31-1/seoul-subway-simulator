@@ -507,8 +507,13 @@ impl Pen {
 }
 #[cfg(feature = "trace")]
 impl Pen {
-    /// A pen for a comparison.
+    /// A pen for a comparison. It writes down the calls and draws nothing.
     pub fn traced(self) -> Self {
+        self.0.borrow_mut().trace.dry = true;
+        self.measured_as_web()
+    }
+    /// Measures text and reads pixels as the recorded web code did.
+    pub fn measured_as_web(self) -> Self {
         self.0.borrow_mut().trace.on = true;
         self
     }
@@ -550,7 +555,7 @@ impl Inner {
             stack: Vec::new(),
             path: surface::Path::default(),
             #[cfg(feature = "trace")]
-            trace: Trace::default(),
+            trace: Trace::begin(),
         }
     }
     fn width(&self) -> f64 {
@@ -682,6 +687,9 @@ impl Inner {
     }
     fn fill_with(&mut self, even_odd: bool) {
         self.draw(if even_odd { "fillEvenOdd" } else { "fill" }, Shape::Current, false);
+        if self.dry() {
+            return;
+        }
         let (paint, m) = (self.placed(&self.state.fill), self.surface.matrix);
         self.surface.set_matrix(Matrix::ONE);
         self.surface.fill(&self.path, &paint, even_odd);
@@ -689,14 +697,23 @@ impl Inner {
     }
     fn fill_path(&mut self, outline: &Outline) {
         self.draw("fill", Shape::Outline(outline), false);
+        if self.dry() {
+            return;
+        }
         self.surface.fill(&outline.path, &self.state.fill.0, false);
     }
     fn fill_path_even_odd(&mut self, outline: &Outline) {
         self.draw("fillEvenOdd", Shape::Outline(outline), false);
+        if self.dry() {
+            return;
+        }
         self.surface.fill(&outline.path, &self.state.fill.0, true);
     }
     fn stroke(&mut self) {
         self.draw("stroke", Shape::Current, true);
+        if self.dry() {
+            return;
+        }
         if let Some(back) = self.surface.matrix.inverse() {
             let path = self.path.transformed(back);
             self.surface.stroke(&path, &self.state.line.0, &self.state.stroke);
@@ -704,10 +721,16 @@ impl Inner {
     }
     fn stroke_path(&mut self, outline: &Outline) {
         self.draw("stroke", Shape::Outline(outline), true);
+        if self.dry() {
+            return;
+        }
         self.surface.stroke(&outline.path, &self.state.line.0, &self.state.stroke);
     }
     fn clip(&mut self) {
         self.draw("clip", Shape::Current, false);
+        if self.dry() {
+            return;
+        }
         let m = self.surface.matrix;
         self.surface.set_matrix(Matrix::ONE);
         self.surface.clip(&self.path, false);
@@ -715,20 +738,32 @@ impl Inner {
     }
     fn clip_path(&mut self, outline: &Outline) {
         self.draw("clip", Shape::Outline(outline), false);
+        if self.dry() {
+            return;
+        }
         self.surface.clip(&outline.path, false);
     }
     fn fill_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
         self.draw("fillRect", Shape::Numbers(&[x, y, w, h]), false);
+        if self.dry() {
+            return;
+        }
         self.surface.fill_rect(Rect { x, y, w, h }, &self.state.fill.0);
     }
     fn stroke_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
         self.draw("strokeRect", Shape::Numbers(&[x, y, w, h]), true);
+        if self.dry() {
+            return;
+        }
         let mut path = surface::Path::default();
         path.rect(Matrix::ONE, Rect { x, y, w, h });
         self.surface.stroke(&path, &self.state.line.0, &self.state.stroke);
     }
     fn clear_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
         self.draw("clearRect", Shape::Numbers(&[x, y, w, h]), false);
+        if self.dry() {
+            return;
+        }
         self.surface.clear(Rect { x, y, w, h });
     }
 
@@ -741,6 +776,9 @@ impl Inner {
     }
     fn write(&mut self, text: &str, x: f64, y: f64, max: Option<f64>, outlined: bool) {
         self.draw(if outlined { "strokeText" } else { "fillText" }, Shape::Text(text, x, y, max), outlined);
+        if self.dry() {
+            return;
+        }
         let limit = max.unwrap_or(f64::INFINITY);
         if !(x.is_finite() && y.is_finite()) || limit.is_nan() || limit <= 0. {
             return;
@@ -800,6 +838,9 @@ impl Inner {
     /// The part `from` of an image into the rectangle `to`.
     fn draw_image_part(&mut self, image: &Image, from: [f64; 4], to: [f64; 4]) {
         self.draw("drawImage", Shape::Image(image, from, to), false);
+        if self.dry() {
+            return;
+        }
         let rect = |[x, y, w, h]: [f64; 4]| Rect { x, y, w, h };
         let (part, to) = (rect(from), rect(to));
         if to.w == 0. || to.h == 0. || part.w <= 0. || part.h <= 0. {
@@ -824,6 +865,9 @@ impl Inner {
     /// transform and clip.
     fn write_pixels(&mut self, data: &[u8], x: i32, y: i32, w: usize) {
         self.draw("putImageData", Shape::Pixels(data, x, y, w), false);
+        if self.dry() {
+            return;
+        }
         self.surface.write(data, x, y, w);
     }
 
@@ -835,6 +879,16 @@ impl Inner {
     #[cfg(not(feature = "trace"))]
     #[inline(always)]
     fn note(&mut self, _: &str, _: &[f64]) {}
+    /// Only the trace is wanted.
+    #[cfg(feature = "trace")]
+    fn dry(&self) -> bool {
+        self.trace.dry
+    }
+    #[cfg(not(feature = "trace"))]
+    #[inline(always)]
+    fn dry(&self) -> bool {
+        false
+    }
     #[cfg(feature = "trace")]
     fn draw(&mut self, name: &'static str, shape: Shape, line: bool) {
         self.trace.draw(name, shape, line, &mut self.state, self.surface.matrix);

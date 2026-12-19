@@ -66,10 +66,7 @@ pub struct Canvases {
     /// `RouteMonitor`, where the desk has one (`has_route_monitor`).
     pub route: Option<Arc<Texture>>,
 }
-/// `metroDesk(code)`: Seoul Metro lines 2 to 8.
-pub fn has_route_monitor(code: &str) -> bool {
-    matches!(code.as_bytes(), [b'K', b'2'..=b'8', ..])
-}
+pub use super::metro_display::metro_desk as has_route_monitor;
 /// `id` tells the trains of one scene apart.
 pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canvases) -> Coatings {
     let Canvases { atlas, display, route } = canvases;

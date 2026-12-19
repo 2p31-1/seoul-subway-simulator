@@ -1,9 +1,12 @@
 //! src/train/metro-desk.ts
 #![allow(non_snake_case)]
+use crate::canvas::Pen;
 use crate::js;
+use crate::seoul::dispatch::CabDisplay;
 use crate::geom::{Geometry, PlaneGeometry};
 use crate::train::geometry::*;
 use crate::train::line2_controls::metro_worktop;
+use crate::train::metro_display::{run_card, traffic_display};
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::util::*;
 
@@ -131,6 +134,34 @@ pub fn route_planes(x: f64, b: f64, z: f64, six: bool, two: bool) -> [Geometry; 
         }
         g
     })
+}
+
+/// Draws both, the location screen on the left and the timetable on the right.
+pub fn route_canvas(p: &Pen, code: &str, data: &CabDisplay, next: &str) {
+    p.save();
+    p.begin_path();
+    p.rect(0., 0., 896., 594.);
+    p.clip();
+    traffic_display(p, code, data);
+    p.restore();
+    p.save();
+    p.translate(896., 0.);
+    run_card(p, data, next, code);
+    p.restore();
+}
+/// Tells when the canvas has to be drawn again.
+#[derive(Debug, Default)]
+pub struct RouteMonitor(Option<(f64, usize, String, String)>);
+impl RouteMonitor {
+    pub fn due(&mut self, data: &CabDisplay, next: &str) -> bool {
+        if let Some((now, count, number, station)) = &self.0
+            && (*now, *count, &**number, &**station) == (data.now, data.others.len(), &*data.number, next)
+        {
+            return false;
+        }
+        self.0 = Some((data.now, data.others.len(), data.number.clone(), next.into()));
+        true
+    }
 }
 
 pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {
@@ -291,7 +322,7 @@ pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {
         if two {
             m.ring(RAIL, STEEL, &face(gauges, 0.021), u, -0.081, 0.057, 0.064, 0.006, 0.004);
             for j in js::range(0., 3.) {
-                lamp(gauges, side * 0.168, -0.114 + 0.032 * j, 0.007, vec![rgb(0x7e3430), rgb(0x39835e), rgb(0x453633)][j as usize], false);
+                lamp(gauges, side * 0.168, -0.114 + 0.032 * j, 0.007, [rgb(0x7e3430), rgb(0x39835e), rgb(0x453633)][j as usize], false);
             }
         }
     }
@@ -311,7 +342,7 @@ pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {
                 u,
                 v,
                 if i == 1. || i >= 3. { 0.015 } else { 0.023 },
-                vec![rgb(0x861d1b), rgb(0x20aa72), rgb(0x7f201b), rgb(0x29ad76), rgb(0xe9ae2a), rgb(0xecb836)][i as usize],
+                [rgb(0x861d1b), rgb(0x20aa72), rgb(0x7f201b), rgb(0x29ad76), rgb(0xe9ae2a), rgb(0xecb836)][i as usize],
                 i >= 3.,
             );
             m.sticker(BOARD, PLACARD.switch[(i) as usize], &face(Lamps, 0.012), u, v - 0.052, 0.064, 0.023);
@@ -357,7 +388,7 @@ pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {
                 m.rod(CHROME, STEEL, [a, b + 0.717, t], [a, b + 0.748, t], 0.022, 14., 0.022, true);
                 m.rod(
                     CONTROL,
-                    vec![rgb(0x272832), rgb(0x8e2224), rgb(0x246e47), rgb(0xe1ac32)][((i + 3. * j) % 4.) as usize],
+                    [rgb(0x272832), rgb(0x8e2224), rgb(0x246e47), rgb(0xe1ac32)][((i + 3. * j) % 4.) as usize],
                     [a, b + 0.748, t],
                     [a, b + 0.758, t],
                     0.018,
@@ -394,4 +425,20 @@ pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {
     m.box_(DESK, BLACK, [x, b + 0.235, z + 1.55], [0.332, 0.445, 0.359]);
     m.housing(UPHOLSTERY, rgb(0x326684), [x, b + 0.478, z + 1.536], [0.503, 0.091, 0.47], 0.041, 'z', 4.);
     m.housing(UPHOLSTERY, rgb(0x326684), [x, b + 0.824, z + 1.876], [0.51, 0.694, 0.098], 0.045, 'z', 4.);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{cab::cab_position, fleet::get_train_spec};
+    use super::*;
+    use crate::oracle::{Value, check};
+
+    #[test]
+    fn route_planes_same_as_web() {
+        check("train/route-planes", |_, input| {
+            let f = &get_train_spec(input["code"].text(), None);
+            let planes = route_planes(cab_position(f).x, f.floor, -f.length / 2., f.code == "K6", f.code == "K2");
+            planes.iter().map(Value::from).collect::<Vec<_>>().into()
+        });
+    }
 }
