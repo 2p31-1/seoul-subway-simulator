@@ -3,6 +3,7 @@ use super::{
     canvas::Canvases,
     environment::{Filtered, Filters},
     film::{Film, HDR},
+    frame::Memory,
     glsl::Dimension,
     gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
     material::{Material, Side},
@@ -276,6 +277,7 @@ pub struct Renderer {
     canvases: Canvases,
     blit: Option<(g::TextureFormat, g::RenderPipeline)>,
     pub(super) native: Native,
+    pub(super) memory: Memory,
 }
 
 /// three.js `Vector3.transformDirection`.
@@ -393,7 +395,7 @@ fn light_values(lights: &[Light], view: &DMat4) -> (Values, Lights) {
     (out, n)
 }
 
-fn hash(text: &[&str]) -> u64 {
+pub(super) fn hash(text: &[&str]) -> u64 {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut h = DefaultHasher::new();
     text.hash(&mut h);
@@ -556,6 +558,7 @@ impl Renderer {
             canvases: Canvases::default(),
             blit: None,
             native: Native::default(),
+            memory: Memory::default(),
         }
     }
 
@@ -937,11 +940,94 @@ impl Renderer {
         self.binds.retain(|k, _| k.1 != 1 || !gone.contains(&(k.2 as u32)));
     }
 
-    /// 이름이 같은 패스가 그리는 렌더 타깃.
-    pub(super) fn target_named(&self, name: &str) -> Option<g::TextureView> {
-        let pass = self.passes.iter().find(|p| p.name == name)?;
-        let target = self.targets.get(&pass.target.as_ref()?.id)?;
-        Some(target.texture.create_view(&Default::default()))
+    /// 이식한 재질이 이름으로 가리키는 렌더 타깃의 화면.
+    pub(super) fn target_named(&mut self, name: &str) -> Option<g::TextureView> {
+        let id = self.native_target(name)?;
+        Some(self.targets.get(&id)?.texture.create_view(&Default::default()))
+    }
+
+    pub(super) fn has_target(&self, id: u32) -> bool {
+        self.targets.contains_key(&id)
+    }
+
+    pub(super) fn target_size(&self, id: u32) -> Option<[u32; 2]> {
+        self.targets.get(&id).map(|t| t.size)
+    }
+
+    /// 이름 있는 8비트 렌더 타깃을 만들고 그것을 읽는 텍스처의 화면을 바꾼다.
+    pub(super) fn make_target(&mut self, id: u32, name: &str, size: [u32; 2]) {
+        self.load_target(&scn::Target {
+            id,
+            kind: "flat".into(),
+            width: size[0],
+            height: size[1],
+            scalar: "u8".into(),
+            samples: 0,
+        });
+        self.show_target(id, name);
+    }
+
+    pub(super) fn make_cube(&mut self, id: u32, size: u32) {
+        self.load_target(&scn::Target {
+            id,
+            kind: "cube".into(),
+            width: size,
+            height: size,
+            scalar: "f16".into(),
+            samples: 0,
+        });
+    }
+
+    pub(super) fn target_view(&self, id: u32) -> g::TextureView {
+        self.targets[&id].texture.create_view(&Default::default())
+    }
+
+    /// 프로브를 넣거나 바꾼다. 걸러 둔 환경맵은 다시 만든다.
+    pub(super) fn set_probe(&mut self, p: scn::Probe) {
+        self.environments.remove(&p.id);
+        self.binds.retain(|k, _| k.1 != 0 || k.2 != p.id as u64 + 1);
+        self.probes.insert(p.id, p);
+    }
+
+    /// 푼 파노라마를 배경 텍스처와 환경맵의 원본으로 둔다.
+    pub(super) fn set_panorama(&mut self, id: u32, pixels: &texture::Pixels) {
+        let record = scn::Texture {
+            id,
+            image: Some(id),
+            color_space: "linear".into(),
+            wrap: ["clamp".into(), "clamp".into()],
+            mag: "linear".into(),
+            min: "linear".into(),
+            anisotropy: 1,
+            flip_y: true,
+            mipmaps: false,
+            premultiply: false,
+            channel: 0,
+            matrix: [1., 0., 0., 0., 1., 0., 0., 0., 1.],
+        };
+        let look = Look::from(&record);
+        let size = (pixels.width, pixels.height, pixels.half);
+        let made = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &look);
+        let shown = Texture {
+            view: made.create_view(&Default::default()),
+            sampler: texture::sampler(&self.gpu.device, &look),
+            channel: 0,
+            matrix: record.matrix,
+        };
+        self.textures.insert(id, shown);
+        self.samplers.insert(id, record);
+        self.pixels.insert(id, pixels.clone());
+        self.skies.remove(&id);
+        self.environments.remove(&id);
+        self.binds.retain(|k, _| k.1 != 0);
+    }
+
+    /// 이식한 장면이 만든 패스를 다음 [`Self::render`]에서 그린다.
+    pub(super) fn set_passes(&mut self, passes: Vec<Pass>, frame: scn::Frame) {
+        self.failures.clear();
+        self.passes = passes;
+        self.frame = frame;
+        self.drawn = false;
     }
 
     pub(super) fn blank_view(&self) -> g::TextureView {
@@ -957,15 +1043,15 @@ impl Renderer {
             // 이식한 모델은 따로 넣고 빼므로 남긴다.
             self.geometry.retain(|i, _| *i >= NATIVE);
             self.instances.retain(|i, _| *i >= NATIVE);
-            self.images.clear();
-            self.pixels.clear();
+            self.images.retain(|i, _| *i >= NATIVE);
+            self.pixels.retain(|i, _| *i >= NATIVE);
             self.canvases.clear();
-            self.samplers.clear();
+            self.samplers.retain(|i, _| *i >= NATIVE);
             self.textures.retain(|i, _| *i >= NATIVE);
-            self.targets.clear();
-            self.probes.clear();
-            self.environments.clear();
-            self.skies.clear();
+            self.targets.retain(|i, _| *i >= NATIVE);
+            self.probes.retain(|i, _| *i >= NATIVE);
+            self.environments.retain(|i, _| *i >= NATIVE);
+            self.skies.retain(|i, _| *i >= NATIVE);
             self.programs.retain(|i, _| *i >= NATIVE);
             self.materials.retain(|i, _| *i >= NATIVE);
             self.blocks.clear();
@@ -1078,7 +1164,7 @@ impl Renderer {
         if !self.replays {
             let images = &self.images;
             self.pixels
-                .retain(|id, p| p.half || images.get(id).is_none_or(|i| i.path.is_none()));
+                .retain(|id, p| *id >= NATIVE || p.half || images.get(id).is_none_or(|i| i.path.is_none()));
         }
         if !b.probe.is_empty() {
             self.binds.retain(|k, _| k.1 != 0);
@@ -1087,6 +1173,7 @@ impl Renderer {
             self.environments.remove(&p.id);
             self.probes.insert(p.id, p);
         }
+        self.native.arrived |= !b.program.is_empty();
         for p in b.program {
             let origin = hash(&[&p.vertex, &p.fragment]);
             let source = Source {
@@ -1690,7 +1777,7 @@ impl Renderer {
         };
         let class = self.class(&c);
         let mut list = p.list.clone();
-        self.add_native(&mut list, p.camera.layers as u32, p.camera.world.w_axis.truncate());
+        self.add_native(&mut list, &p.hidden, p.camera.layers as u32, p.camera.world.w_axis.truncate());
         let [solid, clear] = self.visible(&list, &(p.camera.projection * p.camera.view));
         let mut items = vec![];
         for id in solid.into_iter().chain(clear) {
@@ -1905,7 +1992,7 @@ impl Renderer {
                 }
                 let v = shadow_view(l, s);
                 let mut list = main.list.clone();
-                self.add_native(&mut list, main.camera.layers as u32, main.camera.world.w_axis.truncate());
+                self.add_native(&mut list, &main.hidden, main.camera.layers as u32, main.camera.world.w_axis.truncate());
                 let items = self.shadow_items(&mut arena, &mut materials, &list, &v);
                 shadow_jobs.push((l.id, items));
             }

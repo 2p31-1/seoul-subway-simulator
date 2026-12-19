@@ -3,6 +3,7 @@
 mod canvas;
 mod environment;
 mod film;
+pub mod frame;
 pub mod glsl;
 pub mod gpu;
 mod material;

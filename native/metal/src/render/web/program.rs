@@ -18,6 +18,25 @@ pub struct Lut {
     pub data: Vec<f32>,
 }
 
+/// 젖거나 눈 덮인 땅. 땅 재질이 이미 쓰는 조각 셰이더에 덧붙인다(`WeatherEffects.surface`).
+#[derive(Deserialize)]
+pub struct Cover {
+    head: String,
+    spot: String,
+    /// `WEIGHT` 자리에 덮이는 비율이 들어간다.
+    body: String,
+}
+
+impl Cover {
+    pub fn patch(&self, source: &Source, weight: f64) -> Source {
+        let body = self.body.replace("WEIGHT", &format!("{weight:.3}"));
+        Source {
+            fragment: self.head.clone() + &source.fragment.replacen(&self.spot, &body, 1),
+            ..source.clone()
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub struct Library {
     pub chunks: BTreeMap<String, String>,
@@ -25,6 +44,8 @@ pub struct Library {
     pub pmrem: BTreeMap<String, Source>,
     pub sky: Source,
     pub film: BTreeMap<String, Source>,
+    pub weather: BTreeMap<String, Source>,
+    pub cover: Cover,
     pub dfg: Lut,
 }
 
@@ -32,6 +53,31 @@ pub static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
     serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/web-shaders.json")))
         .expect("web shader library")
 });
+
+/// 웹 재질이 고쳐 쓰는 셰이더. `scripts/shader-table.mjs`가 만든다.
+#[derive(Deserialize)]
+struct Patched {
+    name: String,
+    kind: String,
+    defines: BTreeMap<String, serde_json::Value>,
+    /// 비어 있으면 three.js의 원문 그대로다.
+    vertex: Option<String>,
+    fragment: Option<String>,
+}
+
+/// 재질 종류와 이름으로 찾은 원문. `defines`는 재질에 붙은 것이다.
+pub fn patched(kind: &str, name: &str) -> Option<Source> {
+    static TABLE: LazyLock<Vec<Patched>> =
+        LazyLock::new(|| serde_json::from_str(include_str!("programs.json")).expect("shader table"));
+    let found = TABLE.iter().find(|p| p.kind == kind && p.name == name)?;
+    let plain = LIBRARY.library.get(kind);
+    let side = |own: &Option<String>, plain: Option<&String>| own.clone().or_else(|| plain.cloned());
+    Some(Source {
+        vertex: side(&found.vertex, plain.map(|p| &p.vertex))?,
+        fragment: side(&found.fragment, plain.map(|p| &p.fragment))?,
+        defines: found.defines.clone(),
+    })
+}
 
 /// 조명 개수. 셰이더의 배열 길이가 된다.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug)]
@@ -418,6 +464,36 @@ mod tests {
         let matrix = rich.attributes.iter().find(|a| a.name == "instanceMatrix").unwrap();
         assert_eq!((matrix.columns, matrix.components), (4, 4));
         assert!(rich.textures.iter().any(|t| t.name == "morphTargetsTexture"));
+    }
+
+    #[test]
+    fn patched_shaders_translate() {
+        for (kind, name) in [
+            ("MeshStandardMaterial", "seoul-ballast"),
+            ("MeshStandardMaterial", "rail-v3-body"),
+            ("MeshBasicMaterial", "river-skyline"),
+            ("ShaderMaterial", "seoul-water"),
+        ] {
+            let source = patched(kind, name).unwrap_or_else(|| panic!("{name}"));
+            let railway = name.starts_with("rail-v3");
+            build(&Params { kind: kind.into(), coach: railway, ..standard() }, &source);
+        }
+        assert!(patched("MeshBasicMaterial", "seoul-ballast").is_none());
+    }
+
+    #[test]
+    fn weather_and_wet_ground_translate() {
+        let custom = Params {
+            kind: "ShaderMaterial".into(),
+            ..Default::default()
+        };
+        for (name, source) in &LIBRARY.weather {
+            let made = build(&Params { instancing: name == "weather-field", ..custom.clone() }, source);
+            assert!(made.blocks[1].slots.contains_key("seconds"), "{name}");
+        }
+        let wet = LIBRARY.cover.patch(&LIBRARY.library["MeshStandardMaterial"], 0.7);
+        assert!(wet.fragment.contains("0.700") && !wet.fragment.contains("WEIGHT"));
+        assert!(build(&standard(), &wet).blocks[1].slots.contains_key("precipitation"));
     }
 
     #[test]

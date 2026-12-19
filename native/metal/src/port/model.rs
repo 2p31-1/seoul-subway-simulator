@@ -232,6 +232,9 @@ pub struct ModelId(pub u64);
 /// buffers, pipelines or draw lists: only `insert` and `remove` do that,
 /// and `Surfaces::changed` says which materials are new in structure.
 pub trait SceneSink {
+    /// A new scene with its table of materials, before any `insert`. What
+    /// is left of the last scene goes.
+    fn begin(&mut self, _kit: &std::sync::Arc<crate::material::Surfaces>) {}
     /// The model is moved in, so its buffers can go straight to the GPU.
     fn insert(&mut self, model: Model) -> ModelId;
     fn remove(&mut self, id: ModelId);

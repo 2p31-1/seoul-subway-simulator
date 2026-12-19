@@ -32,6 +32,7 @@ pub fn to_half(v: f32) -> u16 {
     }
 }
 
+#[derive(Clone)]
 pub struct Pixels {
     pub width: u32,
     pub height: u32,
