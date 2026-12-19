@@ -653,10 +653,9 @@ mod tests {
     use crate::oracle::{check, course, model, Value};
     use crate::scene::land::Surface;
     use crate::scene::road_features::load_road_features;
-    use crate::scene::campus::read_ways;
-    use crate::scene::road_network::line_roads;
-    use crate::scene::road_network::tests::{data, network, MAP};
+    use crate::scene::road_network::tests::{data, network};
     use crate::scene::seoul_facades::load_seoul_trees;
+    use crate::scene::seoul_land::{line_roads, LandData};
 
     /// The same as in scripts/port/cases/scene/roads.mjs.
     struct Ground;
@@ -759,6 +758,43 @@ mod tests {
         });
     }
 
+    /// Time to solve the levels of a line and to build its tiles.
+    #[test]
+    #[ignore = "measures time"]
+    fn speed() {
+        use std::time::Instant;
+        load_road_features(&data("seoul-road-features.bin")).unwrap();
+        let roads = network();
+        let web = crate::oracle::web("scene/seoul-roads");
+        for name in ["busy", "center"] {
+            let input = &web[name]["input"];
+            let (course, kit) = (course(input), Surfaces::open());
+            let clearance: Arc<Clear> = Arc::new(|x: f64, z: f64, _: f64, _: f64, _: f64| floor(x, z));
+            let ground = Arc::new(|x, z| Ground.ground(x, z));
+            let start = Instant::now();
+            let grade = Arc::new(RoadGrade::new(course.clone(), ground, clearance.clone(), roads.clone()));
+            let solved = start.elapsed();
+            let source = StreetSource { course: course.clone(), kit: kit.clone(), land: Arc::new(Ground), clearance, grade };
+            let (u, v) = (input["u"].num() as i32, input["v"].num() as i32);
+            let present: HashSet<Cell> = (u - 2..=u + 2).flat_map(|i| (v - 2..=v + 2).map(move |j| (i, j))).collect();
+            let streets = Streets { roads: roads.clone(), tiles: Arc::new(present.clone()) };
+            let mut times = vec![];
+            for round in 0..4 {
+                for cell in &present {
+                    let start = Instant::now();
+                    let mut grove = Batch::new(&course, &kit, "");
+                    grove.streets = Some(streets.check());
+                    let tile = RoadTile::new(&source, &grove, *cell, &streets);
+                    std::hint::black_box((&tile.street, grove.finish()));
+                    if round > 0 {
+                        times.push(start.elapsed().as_secs_f64() * 1e3);
+                    }
+                }
+            }
+            times.sort_by(f64::total_cmp);
+            println!("{name}: levels {solved:.1?}, tile median {:.2} ms, worst {:.2} ms", times[times.len() / 2], times[times.len() - 1]);
+        }
+    }
     /// Answers of the web's terrain, by the bits of the arguments.
     struct Asked(&'static str, HashMap<Vec<u64>, f64>);
     impl Asked {
@@ -769,7 +805,11 @@ mod tests {
         }
         fn get(&self, args: &[f64]) -> f64 {
             let key: Vec<u64> = args.iter().map(|n| (n + 0.).to_bits()).collect();
-            *self.1.get(&key).unwrap_or_else(|| panic!("the web never asked {}{args:?}", self.0))
+            self.1.get(&key).copied().unwrap_or_else(|| {
+                // The comparison goes on, to show where the two part.
+                println!("the web never asked {}{args:?}", self.0);
+                0.
+            })
         }
     }
     struct Recorded([Asked; 6]);
@@ -799,12 +839,11 @@ mod tests {
     #[test]
     fn real_ground_same_as_web() {
         load_road_features(&data("seoul-road-features.bin")).unwrap();
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-campus.json");
-        let ways = read_ways(&std::fs::read(file).unwrap()).unwrap();
+        let maps = LandData::load().unwrap();
         check("scene/seoul-roads-real", |_, input| {
             let (course, kit) = (course(input), Surfaces::open());
             load_seoul_trees(&kit);
-            let roads = line_roads(&course, &MAP, &ways);
+            let roads = line_roads(&course, &maps);
             let names = ["ground", "roadBase", "water", "onTrack", "plantingClear", "railPierClear"];
             let land = Arc::new(Recorded(names.map(|n| Asked::new(input, n))));
             let floor = Asked::new(input, "floor");
