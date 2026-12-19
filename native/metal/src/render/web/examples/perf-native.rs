@@ -5,6 +5,8 @@
 //! cargo run --release -p seoul-render --features oracle --example perf-native -- pieces K3 옥수 1 3000  # 앞 3 km의 조각마다 만드는 시간
 //! cargo run --release -p seoul-render --features oracle --example perf-native -- open K3 옥수 1          # 첫 화면까지
 //! cargo run --release -p seoul-render --features oracle --example perf-native -- ride K1 서울역 1 500    # 갱구 앞뒤의 프레임 시계열
+//! cargo run --release -p seoul-render --features oracle --example perf-native -- ride K1 남영 -1 1500 --passes  # 패스별 GPU도
+//! cargo run --release -p seoul-render --features oracle --example perf-native -- overlap K3 옥수 1 600   # 두 프레임을 겹쳐 돌린 간격
 //! ```
 //! 결과는 한 줄에 하나씩 JSON으로 표준 출력에 낸다. `scripts/perf/native.mjs`가 표로 모은다.
 //!
@@ -348,6 +350,54 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, ou
     Ok(())
 }
 
+/// 창처럼 앞 프레임의 GPU를 기다리지 않고 다음 프레임을 만든다. GPU에 두 프레임까지 쌓고, 쉬지 않고
+/// 그려 프레임의 간격을 잰다. 운행의 시계는 프레임마다 1/60초라 실제보다 빨리 달린다.
+fn overlap(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize) -> Result<(), String> {
+    let mut t = open(s, public, view, size, false)?;
+    for k in 0..240 {
+        t.now += 1e3 / 60.;
+        t.world.render(&t.game.sim, &s.prefs, t.now, 0., false, &mut t.renderer);
+        t.draw();
+        if k % 2 == 0 {
+            t.renderer.wait();
+        }
+    }
+    for (name, moving) in [("정지", false), ("주행", true)] {
+        if moving {
+            t.leave()?;
+        }
+        let begin = load();
+        let (mut work, mut gaps) = (vec![], vec![]);
+        let mut flying = std::collections::VecDeque::new();
+        let mut last = Instant::now();
+        for k in 1..=count {
+            let m = Meter::start();
+            if moving {
+                t.advance(k);
+            } else {
+                t.now += 1e3 / 60.;
+                t.world.render(&t.game.sim, &s.prefs, t.now, 0., false, &mut t.renderer);
+            }
+            t.draw();
+            work.push(m.stop());
+            let gpu = &t.renderer.gpu;
+            flying.push_back(gpu.queue.submit([]));
+            if flying.len() > 2 {
+                let poll = wgpu::PollType::Wait { submission_index: flying.pop_front(), timeout: None };
+                gpu.device.poll(poll).map_err(|e| e.to_string())?;
+            }
+            let now = Instant::now();
+            gaps.push([(now - last).as_secs_f64() * 1e3, 0., 0., 0., 0.]);
+            last = now;
+        }
+        t.renderer.wait();
+        series(&format!("겹침 {name} CPU"), &work);
+        series(&format!("겹침 {name} 간격"), &gaps);
+        println!(r#"{{"overlap":"{name}","load":[{begin:.0},{:.0}],"pending":{}}}"#, load(), t.world.pending());
+    }
+    Ok(())
+}
+
 /// 렌더러로 가는 호출을 종류마다 세고 잰다.
 #[derive(Clone, Copy, Default)]
 struct Calls {
@@ -407,7 +457,7 @@ impl SceneSink for Tally<'_> {
 
 /// 지하와 지상이 바뀌는 첫 갱구의 앞뒤를 창과 같은 속도로 지나며 프레임마다 잰다. 셰이더는 창처럼
 /// 기다리지 않는다. 갱구 400 m 앞까지는 드문드문 그리며 빨리 간다.
-fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, out: Option<&str>) -> Result<(), String> {
+fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, passes: bool, out: Option<&str>) -> Result<(), String> {
     let mut t = open(s, public, view, size, false)?;
     let course = t.world.course.clone();
     let from = t.game.sim.position;
@@ -440,6 +490,7 @@ fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, out: O
     println!(r#"{{"columns":["d","km/h","wall","scene","scene_cpu","insert","remove","texture","instances","record","record_cpu","wait","new_pipelines","waiting","pending","inserts","model_kb","texture_kb","texture_writes"]}}"#);
     let begin = load();
     let mut shot = false;
+    t.renderer.profile(passes);
     while t.game.sim.position < gate + after && k < 60 * 1800 {
         k += 1;
         let known = t.renderer.gpu.pipelines();
@@ -462,9 +513,16 @@ fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, out: O
         t.renderer.wait();
         let waited = w.elapsed().as_secs_f64() * 1e3;
         let wall = pace.elapsed().as_secs_f64() * 1e3;
+        // 눈금을 읽는 시간은 프레임에 넣지 않는다.
+        let gpu = &mut t.renderer.gpu;
+        let times = gpu.profiler.as_mut().map(|p| {
+            p.collect(&gpu.device, &gpu.queue);
+            let cells: Vec<_> = std::mem::take(&mut p.times).iter().map(|(name, ms)| format!(r#""{name}":{:.2}"#, ms.iter().sum::<f64>())).collect();
+            format!(r#","gpu":{{{}}}"#, cells.join(","))
+        });
         let [insert, remove, texture, instances] = calls.spent;
         println!(
-            r#"{{"f":[{:.1},{:.0},{wall:.2},{:.2},{:.2},{insert:.2},{remove:.2},{texture:.2},{instances:.2},{:.2},{:.2},{waited:.2},{},{},{},{},{},{},{}]}}"#,
+            r#"{{"f":[{:.1},{:.0},{wall:.2},{:.2},{:.2},{insert:.2},{remove:.2},{texture:.2},{instances:.2},{:.2},{:.2},{waited:.2},{},{},{},{},{},{},{}]{}}}"#,
             t.game.sim.position - gate,
             t.game.sim.speed * 3.6,
             a[0],
@@ -478,6 +536,7 @@ fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, out: O
             calls.bytes[0] >> 10,
             calls.bytes[1] >> 10,
             calls.count[2],
+            times.unwrap_or_default(),
         );
         if let Some(out) = out
             && !shot
@@ -620,6 +679,7 @@ fn pieces(s: &Setup, length: f64) -> Result<(), String> {
 
 fn main() -> Result<(), String> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let passes = args.iter().position(|a| a == "--passes").map(|k| args.remove(k)).is_some();
     let mut option = |name: &str| {
         let at = args.iter().position(|a| a == name)?;
         args.remove(at);
@@ -639,7 +699,7 @@ fn main() -> Result<(), String> {
     let weather = option("--weather").unwrap_or("clear".into());
     let time = option("--time").unwrap_or("12:00".into());
     let [what, key, station, dir, rest @ ..] = &args[..] else {
-        return Err("perf-native <frame|pieces|open|ride> <계통> <역> <1|-1> [수]".into());
+        return Err("perf-native <frame|pieces|open|ride|overlap> <계통> <역> <1|-1> [수]".into());
     };
     let number: f64 = rest.first().map_or(Ok(600.), |n| n.parse()).map_err(|_| "수")?;
     let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public"));
@@ -666,7 +726,8 @@ fn main() -> Result<(), String> {
     match what.as_str() {
         "frame" => frames(&setup, public, view, size, number as usize, out.as_deref()),
         "pieces" => pieces(&setup, number),
-        "ride" => ride(&setup, public, view, size, number, out.as_deref()),
+        "ride" => ride(&setup, public, view, size, number, passes, out.as_deref()),
+        "overlap" => overlap(&setup, public, view, size, number as usize),
         "open" => open(&setup, public, view, size, rest.first().is_some_and(|r| r == "cold")).map(|_| ()),
         _ => Err(format!("할 일 {what}")),
     }
