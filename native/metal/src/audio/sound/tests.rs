@@ -8,6 +8,8 @@ use crate::{
         tests::{large_stack, public},
     },
 };
+#[cfg(feature = "web-oracle")]
+use serde_json::Value;
 use serde_json::json;
 
 #[cfg(feature = "web-oracle")]

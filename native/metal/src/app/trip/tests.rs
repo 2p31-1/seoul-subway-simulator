@@ -17,7 +17,7 @@ fn session(code: &str, station: &str) -> Game {
     assert!(public().is_dir());
     let mut drive = Drive::new(&routes[key].stops[stop]);
     drive.muted = true;
-    let mut game = Game::new(routes, key, stop, drive, true, false);
+    let mut game = Game::new(routes, key, stop, drive, false);
     game.connect();
     game.depart();
     assert!(game.page_running() && game.continuous());
