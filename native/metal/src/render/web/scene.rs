@@ -1508,6 +1508,11 @@ impl Renderer {
         };
         if own {
             source.defines.extend(m.defines.clone());
+            if custom.is_none() {
+                // three.js의 재질은 `STANDARD`를 정의에도 담아 오지만 원문의 첫 줄에 이미 있다.
+                // 남기면 미리 만든 셰이더와 다른 것으로 본다.
+                source.defines.remove("STANDARD");
+            }
         }
         Ok((params, if own { &m.key } else { "" }, origin(from, &source), source))
     }
