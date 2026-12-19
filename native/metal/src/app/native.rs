@@ -543,6 +543,8 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
             }
             "go" => {
                 r.still = false;
+                // `pose` stopped the buttons between two colours.
+                r.game.session.ui.still(false);
                 r.game.complete = !setup.pace.hasty;
             }
             "prefs" => r.game.session.ui.prefs = Prefs::read(rest),
