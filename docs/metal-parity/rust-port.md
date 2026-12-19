@@ -1,6 +1,6 @@
 # Rust 이식
 
-웹 장면 코드를 Rust로 옮겨 앱에서 JavaScript 실행을 없애는 작업의 기준이다. 지금의 JavaScriptCore 장면([host.md](host.md))은 이식이 끝날 때까지의 임시 경로이자 정답이다.
+웹 장면 코드를 Rust로 옮겨 앱에서 JavaScript 실행을 없애는 작업의 기준이다. JavaScriptCore로 실행하는 웹 장면([host.md](host.md))은 비교의 정답으로 쓴다.
 
 ## 원칙
 
@@ -115,6 +115,23 @@ mod tests {
 - 실패하면 처음 다른 값과 다른 개수를 보여 준다. 0과 -0도 다른 값으로 본다.
 
 ### 화면으로 확인하기
+
+이식한 장면만으로 그린 화면을 Chrome의 웹 화면과 비교한다. 웹 코드는 실행하지 않는다.
+
+```sh
+node scripts/parity/run.mjs --run <이름> --scene native cab-k3-oksu '@tunnel'
+```
+
+2026년 12월 19일 a12f03d0의 결과는 3D 포즈 204개 평균 SSIM 0.988, 구도 0.999, ΔE 0.76이다. 같은 렌더러로 웹 장면 묶음을 그렸을 때와 차이가 없다. 구도가 0.994보다 낮은 포즈는 `front-gaehwa` 하나이며 이유는 [port-west.md](port-west.md)에 있다. 모두 정지 화면이다.
+
+화면이 다르면 장면 자료부터 나눠 본다. 아래는 같은 입력의 모든 그리기를 웹과 비교해 모듈마다 다른 개수를 보여 준다([port-progress.md](port-progress.md)).
+
+```sh
+cargo run --release -p seoul-port --features oracle --example world-scene -- <폴더> K3a-bridge
+node scripts/port/coverage.mjs run K3a-bridge --native <폴더> --fresh
+```
+
+#### 선로만 바꿔 그리기
 
 웹 장면 묶음에서 선로의 물체를 빼고 이식한 선로를 넣어 같은 렌더러로 그린다. 묶음은 이 확인에만 쓰고 앱의 실행 경로에는 없다.
 
