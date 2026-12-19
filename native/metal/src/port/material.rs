@@ -374,6 +374,14 @@ impl Surfaces {
         entry.made[0] = self.place(entry.revision);
         key
     }
+    /// A material the web never hands to its table. `set` makes every surface
+    /// double-sided; this one stays as written.
+    pub fn set_apart(&self, name: &str, material: Material) -> Mat {
+        let (side, single) = (material.side, material.force_single_pass);
+        let key = self.set(name, material);
+        self.edit(key, false, |m| (m.side, m.force_single_pass) = (side, single));
+        key
+    }
     /// Call it only while holding `items` for writing. Otherwise `changed`
     /// could hand out the number before the entry carries it, and that
     /// change would never be seen.
