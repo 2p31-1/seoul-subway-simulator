@@ -71,7 +71,7 @@ fn main() -> Result<(), String> {
     let collect = args.iter().any(|a| a == "--warm");
     if !collect && std::env::var_os("COLD").is_none() {
         let start = Instant::now();
-        renderer.warm_for(low);
+        renderer.warm_for(warm::Origin::Native, low);
         while renderer.loading() > 0 {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
@@ -118,12 +118,13 @@ fn main() -> Result<(), String> {
         if now == 0. {
             let gpu = &renderer.gpu;
             println!(
-                "장면 {:.0} ms  그리기 {:.0} ms(번역 {:.0}, 컴파일 {:.0})  파이프라인 {}",
+                "장면 {:.0} ms  그리기 {:.0} ms(셰이더 {:.0}, 컴파일 {:.0})  파이프라인 {}  실행 중에 옮긴 셰이더 {}",
                 building[0],
                 done[0],
                 gpu.translating.as_secs_f64() * 1e3,
                 gpu.compiling.as_secs_f64() * 1e3,
-                gpu.pipelines()
+                gpu.pipelines(),
+                seoul_render::TRANSLATED.load(std::sync::atomic::Ordering::Relaxed)
             );
             renderer.profile(true);
         }

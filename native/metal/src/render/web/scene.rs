@@ -226,6 +226,48 @@ impl Context {
     }
 }
 
+/// 이번 프레임에 고쳐 쓸 버퍼 조각. 조각마다 올리면 그때마다 Metal 버퍼가 하나씩 생기므로
+/// 모아서 한 버퍼로 올리고 그리기 전에 옮긴다.
+#[derive(Default)]
+pub(super) struct Uploads {
+    data: Vec<u8>,
+    list: Vec<(g::Buffer, u64, usize)>,
+}
+
+impl Uploads {
+    pub fn push(&mut self, buffer: &g::Buffer, at: u64, data: &[u8]) {
+        if !data.is_empty() {
+            self.data.extend_from_slice(data);
+            self.list.push((buffer.clone(), at, data.len()));
+        }
+    }
+
+    /// 그리지 않는 동안 많이 쌓였는지.
+    pub fn is_heavy(&self) -> bool {
+        self.data.len() > 4 << 20
+    }
+
+    /// 넣은 순서대로 옮기는 명령.
+    pub fn flush(&mut self, device: &g::Device) -> Option<g::CommandBuffer> {
+        if self.list.is_empty() {
+            return None;
+        }
+        let staging = device.create_buffer_init(&g::util::BufferInitDescriptor {
+            label: Some("uploads"),
+            contents: &self.data,
+            usage: g::BufferUsages::COPY_SRC,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let mut from = 0;
+        for (buffer, at, size) in self.list.drain(..) {
+            encoder.copy_buffer_to_buffer(&staging, from, &buffer, at, size as u64);
+            from += size as u64;
+        }
+        self.data.clear();
+        Some(encoder.finish())
+    }
+}
+
 #[derive(Default)]
 struct Arena {
     data: Vec<u8>,
@@ -301,9 +343,10 @@ pub struct Renderer {
     lists: HashMap<(String, u32, Option<[u32; 4]>), Vec<u32>>,
     frame: scn::Frame,
     prepared: Map<Slot, Option<Prepared>>,
-    classes: Vec<(Output, Lights, bool, Option<(u32, u32)>)>,
+    classes: Vec<(Output, Lights, bool, bool)>,
     binds: Map<(usize, u8, u64), g::BindGroup>,
     uniform: g::Buffer,
+    pub(super) uploads: Uploads,
     shadows: HashMap<u32, (g::Texture, g::TextureView)>,
     blank: Blank,
     film: Option<Film>,
@@ -311,6 +354,18 @@ pub struct Renderer {
     drawing: [u32; 2],
     /// 처음 보는 셰이더를 기다렸다가 그린다.
     patient: bool,
+    /// [`Self::live`]을 불렀다.
+    streaming: bool,
+    /// 지난 프레임에 미룬 그리기가 있었다.
+    late: bool,
+    /// 빠진 물체가 있는 채로 찍은 프로브. 셰이더가 준비되면 한 번 다시 찍는다.
+    retry: Vec<Pass>,
+    /// 장면에서 없어졌지만 `retry`가 아직 쓰는 렌더 타깃.
+    spent: Vec<u32>,
+    /// 묶음이 쓰는 사진 가운데 다른 스레드가 풀고 있는 것의 경로와 이미지 번호.
+    pub(super) wanted: HashMap<String, HashSet<u32>>,
+    /// 묶음을 이어 그릴 때 미리 풀고 걸러 둔 파노라마. 하늘이 처음 보이는 갱구에서 멈추지 않게 한다.
+    pub(super) panoramas: HashMap<String, (texture::Pixels, Option<Filtered>)>,
     waiting: usize,
     failures: BTreeMap<String, usize>,
     removed: scn::Removed,
@@ -582,12 +637,19 @@ impl Renderer {
             classes: vec![],
             binds: Map::default(),
             uniform,
+            uploads: Uploads::default(),
             shadows: HashMap::new(),
             blank,
             film: None,
             samples: 4,
             drawing: [0; 2],
             patient: true,
+            streaming: false,
+            late: false,
+            retry: vec![],
+            spent: vec![],
+            wanted: HashMap::new(),
+            panoramas: HashMap::new(),
             waiting: 0,
             failures: BTreeMap::new(),
             removed: Default::default(),
@@ -820,14 +882,51 @@ impl Renderer {
         Ok(self.instances.insert(record.id, instances).is_some())
     }
 
+    /// 사진을 다른 스레드에서 풀게 한다. 다 풀면 [`Self::receive_photos`]가 올린다.
+    fn want(&mut self, path: &str, image: u32) {
+        self.photos().request(path);
+        self.wanted.entry(path.into()).or_default().insert(image);
+    }
+
+    pub(super) fn keep_panorama(&mut self, path: &str, pixels: &texture::Pixels) {
+        if self.streaming {
+            self.panoramas.insert(path.into(), (pixels.clone(), None));
+        }
+    }
+
+    /// 뒤에서 푼 사진을 그 사진을 쓰는 웹 텍스처에 올린다.
+    pub(super) fn photo_arrived(&mut self, path: &str, pixels: &texture::Pixels) -> Result<(), String> {
+        let Some(images) = self.wanted.remove(path) else {
+            return Ok(());
+        };
+        for id in images.iter().filter(|id| self.images.contains_key(id)) {
+            self.pixels.insert(*id, pixels.clone());
+        }
+        let users = self.samplers.values().filter(|t| t.image.is_some_and(|i| images.contains(&i)));
+        let users: Vec<_> = users.cloned().collect();
+        for t in &users {
+            self.load_texture(t)?;
+            self.skies.remove(&t.id);
+        }
+        self.rebind(&users.iter().map(|t| t.id).collect::<Vec<_>>());
+        if !self.replays {
+            images.iter().for_each(|id| drop(self.pixels.remove(id)));
+        }
+        Ok(())
+    }
+
     fn load_texture(&mut self, record: &scn::Texture) -> Result<(), String> {
         // 올린 뒤 화소를 놓은 사진을 다른 텍스처가 또 쓰면 파일에서 다시 푼다.
         if let Some(i) = record.image.and_then(|id| self.images.get(&id))
-            && i.path.is_some()
+            && let Some(path) = i.path.clone()
             && !self.pixels.contains_key(&i.id)
-            && let Some(p) = texture::decode(i, &[], &self.public)?
         {
-            self.pixels.insert(i.id, p);
+            let id = i.id;
+            if self.streaming && !self.patient {
+                self.want(&path, id);
+            } else if let Some(p) = texture::decode(i, &[], &self.public)? {
+                self.pixels.insert(id, p);
+            }
         }
         let look = Look::from(record);
         let image = record.image.and_then(|id| self.images.get(&id).map(|i| (id, i)));
@@ -908,7 +1007,16 @@ impl Renderer {
             self.samplers.remove(i);
             self.skies.remove(i);
         });
-        r.target.iter().for_each(|i| drop(self.targets.remove(i)));
+        // 다시 찍을 프로브의 타깃은 찍고 나서 지운다.
+        self.spent.extend(&r.target);
+        let held: HashSet<u32> = self.retry.iter().filter_map(|p| Some(p.target.as_ref()?.id)).collect();
+        for id in std::mem::take(&mut self.spent) {
+            if held.contains(&id) {
+                self.spent.push(id);
+            } else {
+                self.targets.remove(&id);
+            }
+        }
         r.probe.iter().for_each(|i| {
             self.probes.remove(i);
             self.environments.remove(i);
@@ -1077,6 +1185,12 @@ impl Renderer {
         self.failures.clear();
         self.sweep();
         if b.full {
+            self.retry.clear();
+            self.spent.clear();
+            self.wanted.clear();
+            if self.streaming {
+                self.patient(true);
+            }
             // 이식한 모델은 따로 넣고 빼므로 남긴다.
             self.geometry.retain(|i, _| *i >= NATIVE);
             self.instances.retain(|i, _| *i >= NATIVE);
@@ -1125,12 +1239,28 @@ impl Renderer {
         for t in &b.target {
             self.load_target(t);
         }
-        // 사진 해독이 준비 시간의 대부분이라 나눠서 푼다.
+        // 사진 해독이 준비 시간의 대부분이라 나눠서 푼다. 달리는 중에는 그동안 멈추지 않게
+        // 뒤에서 푼다. 캔버스가 사진을 그릴 수 있으면 먼저 부탁한 것까지 기다린다.
+        let drawing = b.image.iter().any(|i| i.kind == "canvas" && i.pixels.is_none());
+        if drawing && !self.wanted.is_empty() {
+            self.receive_photos(true);
+        }
+        let behind = self.streaming && !b.full && !drawing;
+        for i in b.image.iter().filter(|_| behind) {
+            if let Some(path) = &i.path {
+                if let Some((pixels, _)) = self.panoramas.get(path) {
+                    self.pixels.insert(i.id, pixels.clone());
+                    continue;
+                }
+                self.pixels.remove(&i.id);
+                self.want(path, i.id);
+            }
+        }
+        let now: Vec<&scn::Image> = b.image.iter().filter(|i| !(behind && i.path.is_some())).collect();
         let public = &self.public;
         let decoded: Vec<_> = std::thread::scope(|s| {
-            let parts = b.image.len().div_ceil(8).max(1);
-            let workers: Vec<_> = b
-                .image
+            let parts = now.len().div_ceil(8).max(1);
+            let workers: Vec<_> = now
                 .chunks(parts)
                 .map(|part| {
                     s.spawn(move || {
@@ -1214,8 +1344,8 @@ impl Renderer {
         for p in b.program {
             let origin = hash(&[&p.vertex, &p.fragment]);
             let source = Source {
-                vertex: p.vertex,
-                fragment: p.fragment,
+                vertex: p.vertex.into(),
+                fragment: p.fragment.into(),
                 defines: Default::default(),
             };
             self.programs.insert(p.id, (origin, source));
@@ -1298,7 +1428,7 @@ impl Renderer {
     }
 
     fn class(&mut self, c: &Context) -> u32 {
-        let key = (c.output, c.lights, c.fog, c.reach);
+        let key = (c.output, c.lights, c.fog, c.reach.is_some());
         let at = self.classes.iter().position(|k| *k == key);
         at.unwrap_or_else(|| {
             self.classes.push(key);
@@ -1340,7 +1470,7 @@ impl Renderer {
             instance_color: !shadow && instances.is_some_and(|i| i.coloured),
             instance_morph: instances.is_some_and(|i| i.morph.is_some()),
             fog: c.fog && m.fog && !shadow,
-            environment: if lit && !shadow { c.reach } else { None },
+            environment: lit && !shadow && c.reach.is_some(),
             maps,
             normals: has("normal"),
             colors: m.vertex_colors && !shadow,
@@ -1479,6 +1609,9 @@ impl Renderer {
 
     /// 처음 나온 조합의 셰이더를 한꺼번에 번역한다. 하나씩 하면 새 장면의 첫 화면이 늦다.
     fn translate_new(&mut self, c: &Context, class: u32, list: &[(Arc<scn::Draw>, u32, Side)]) {
+        if !self.patient {
+            return;
+        }
         let mut found = vec![];
         for (d, material, side) in list {
             let slot = Slot {
@@ -1497,7 +1630,7 @@ impl Renderer {
                 found.push((params, key.to_string(), origin, source));
             }
         }
-        if !found.is_empty() && self.patient {
+        if !found.is_empty() {
             self.gpu.translate_all(found.iter().map(|(p, k, o, s)| (p.clone(), k.as_str(), *o, s.clone())).collect());
         }
     }
@@ -1689,12 +1822,48 @@ impl Renderer {
         [solid, clear].map(|l| l.into_iter().map(|e| e.6).collect())
     }
 
+    /// 지금 보이지 않는 하늘도 첫 화면에서 걸러 둔다. 갱구를 나설 때 하면 화면이 멈춘다.
+    fn prepare_skies(&mut self, encoder: &mut g::CommandEncoder) {
+        let skies: Vec<u32> = self.probes.values().filter(|p| p.kind == "equirect" && p.id >= NATIVE).map(|p| p.id).collect();
+        for id in skies {
+            self.environment(encoder, id);
+        }
+        if !self.streaming {
+            return;
+        }
+        self.receive_photos(true);
+        for (pixels, ready) in self.panoramas.values_mut().filter(|p| p.1.is_none()) {
+            let look = Look {
+                srgb: false,
+                wrap: [g::AddressMode::ClampToEdge; 2],
+                mag: g::FilterMode::Linear,
+                min: g::FilterMode::Linear,
+                mip: None,
+                anisotropy: 1,
+                flip_y: true,
+                mipmaps: false,
+                premultiply: false,
+            };
+            let size = (pixels.width, pixels.height, pixels.half);
+            let source = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &look);
+            let view = source.create_view(&Default::default());
+            *ready = Some(self.filters.panorama(&mut self.gpu, encoder, &view, pixels.width));
+        }
+    }
+
     fn environment(&mut self, encoder: &mut g::CommandEncoder, id: u32) -> Option<(u32, u32)> {
         if !self.environments.contains_key(&id) {
             let probe = self.probes.get(&id)?.clone();
             let made = match probe.kind.as_str() {
                 "equirect" => {
                     let image = probe.image?;
+                    let path = self.images.get(&image).and_then(|i| i.path.clone());
+                    if let Some((_, Some(ready))) = path.as_ref().and_then(|p| self.panoramas.get(p)) {
+                        let ready = ready.share();
+                        let size = (ready.lods - 1, ready.size);
+                        self.environments.insert(id, ready);
+                        return Some(size);
+                    }
                     let pixels = self.pixels.get(&image)?;
                     let width = pixels.width;
                     let look = Look {
@@ -1873,6 +2042,9 @@ impl Renderer {
         };
         values.insert("web_viewport".into(), size.to_vec());
         let reach = p.environment.and_then(|id| self.environment(encoder, id));
+        if let Some((lod, _)) = reach {
+            values.insert("web_envMapMaxLod".into(), vec![lod as f64]);
+        }
         let mut c = Context {
             values,
             view: p.camera.view,
@@ -1975,11 +2147,7 @@ impl Renderer {
 
     /// `WebGLBackground`의 상자. 장면보다 먼저, 깊이 없이 그린다.
     fn background(&mut self, pass: &mut g::RenderPass, p: &Pass, id: u32, output: Output) {
-        let params = Params {
-            kind: "BackgroundCubeMaterial".into(),
-            flip: true,
-            ..Default::default()
-        };
+        let params = Params::background();
         let source = &LIBRARY.library["BackgroundCubeMaterial"];
         let shader = self.gpu.shader(&params, "", 0, source).unwrap_or_else(|e| panic!("{e}"));
         let inputs = self.gpu.shaders[shader]
@@ -2069,6 +2237,9 @@ impl Renderer {
         self.sync_surfaces();
         self.receive_photos(false);
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
+        if self.patient {
+            self.prepare_skies(&mut encoder);
+        }
         let mut arena = Arena::default();
         let mut materials = Map::default();
         let passes = std::mem::take(&mut self.passes);
@@ -2147,15 +2318,32 @@ impl Renderer {
             skipped: BTreeMap::new(),
             waiting: 0,
         };
+        if !self.retry.is_empty() && !self.gpu.busy() {
+            for p in std::mem::take(&mut self.retry) {
+                let before = self.waiting;
+                self.run(&mut encoder, &mut arena, &mut materials, &p, &maps, &mut stats);
+                if self.waiting > before {
+                    self.retry.push(p);
+                }
+            }
+        }
         for p in passes.iter().filter(|p| !self.drawn || p.target.is_none()).collect::<Vec<_>>() {
+            let before = self.waiting;
             self.run(&mut encoder, &mut arena, &mut materials, p, &maps, &mut stats);
+            if p.name == "probe" {
+                let face = |p: &Pass| p.target.as_ref().map(|t| (t.id, t.face));
+                self.retry.retain(|r| face(r) != face(p));
+                if self.waiting > before {
+                    self.retry.push(p.clone());
+                }
+            }
         }
         assert!(
             arena.data.len() as u64 <= Arena::LIMIT,
             "유니폼 {}MB가 한도를 넘었습니다.",
             arena.data.len() >> 20
         );
-        self.gpu.queue.write_buffer(&self.uniform, 0, &arena.data);
+        self.uploads.push(&self.uniform, 0, &arena.data);
         if let Some(main) = passes.last() {
             let film = self.film.take().unwrap();
             film.develop(&mut self.gpu, &mut encoder, &self.frame, main.camera.near, main.camera.far);
@@ -2163,9 +2351,14 @@ impl Renderer {
         }
         self.passes = passes;
         self.drawn = true;
-        self.gpu.queue.submit([encoder.finish()]);
+        let uploads = self.uploads.flush(&self.gpu.device);
+        self.gpu.queue.submit(uploads.into_iter().chain([encoder.finish()]));
         stats.skipped = self.failures.clone();
         stats.waiting = std::mem::take(&mut self.waiting);
+        self.late = stats.waiting > 0;
+        if self.streaming && self.patient {
+            self.patient(false);
+        }
         stats
     }
 
@@ -2482,13 +2675,28 @@ impl Renderer {
 
     /// 앱에 든 목록의 셰이더를 다른 스레드에서 미리 만든다. 앱을 열자마자 한 번 부른다.
     pub fn warm(&self) {
-        self.warm_for(false);
+        self.warm_for(super::warm::Origin::Native, false);
     }
 
     /// 지금 화질의 것을 먼저 만들고 다른 화질의 것을 이어서 만든다. [`Self::loading`]은 앞의 것만
     /// 센다. 화질을 바꿀 때 화면이 멈추지 않게 한다.
-    pub fn warm_for(&self, low: bool) {
-        self.gpu.warmer.start(&self.gpu.device, &self.gpu.memo, super::warm::order(low));
+    pub fn warm_for(&self, from: super::warm::Origin, low: bool) {
+        self.gpu.warmer.start(&self.gpu.device, &self.gpu.memo, super::warm::order(from, low));
+    }
+
+    /// 웹 장면 묶음을 창에 이어 그리는 자리가 부른다. 셰이더를 미리 만들고, 새 장면의 첫 화면만
+    /// 기다린다. 그 뒤에 처음 나온 셰이더는 준비될 때까지 그 물체를 건너뛴다.
+    pub fn live(&mut self) {
+        self.streaming = true;
+        for (_, path) in super::frame::PANORAMAS {
+            self.photos().request(path);
+        }
+        self.warm_for(super::warm::Origin::Packets, false);
+    }
+
+    /// 아직 건너뛰는 것이 있어, 장면이 그대로여도 다시 그려야 한다.
+    pub fn unfinished(&self) -> bool {
+        self.late || !self.retry.is_empty() || !self.wanted.is_empty()
     }
 
     pub fn profile(&mut self, on: bool) {

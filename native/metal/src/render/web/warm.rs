@@ -4,9 +4,11 @@
 //! 무엇을 만들지는 `warm.json`에 있다. `examples/world.rs --warm`이 대표 장면들에서 모은다.
 use super::{
     glsl,
-    gpu::{Shader, State, build, translate},
-    program::{Params, Source, origin, source},
+    gpu::{Shader, State, build},
+    program::{Params, Source},
+    ready::translate,
 };
+use seoul_shaders::named;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -30,14 +32,31 @@ pub struct Entry {
 /// 번역을 끝낸 셰이더. 그리는 쪽이 같은 변형을 다시 번역하지 않게 남겨 둔다.
 pub type Memo = Arc<Mutex<HashMap<(Params, u64), glsl::Program>>>;
 
+/// 미리 만들어 둔 셰이더와 파이프라인. 처음 쓰는 프레임이 꺼내 간다.
+pub type Store = Arc<Mutex<HashMap<(Params, u64), (Shader, Vec<(State, g::RenderPipeline)>)>>>;
+
 #[derive(Default)]
 pub struct Warmer {
     left: Arc<AtomicUsize>,
+    pub store: Store,
+}
+
+/// 장면이 어디서 오는가. 정점 배치가 달라 파이프라인도 다르다.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Origin {
+    /// 이식한 Rust 장면.
+    Native,
+    /// 웹 장면 묶음.
+    Packets,
 }
 
 /// 앱에 든 목록.
-pub fn list() -> Vec<Entry> {
-    serde_json::from_str(include_str!("warm.json")).expect("warm list")
+pub fn list(from: Origin) -> Vec<Entry> {
+    let text = match from {
+        Origin::Native => include_str!("warm.json"),
+        Origin::Packets => include_str!("warm-web.json"),
+    };
+    serde_json::from_str(text).expect("warm list")
 }
 
 /// 파일에서 읽은 목록. 모으는 도구가 쓴다.
@@ -51,8 +70,7 @@ fn low(list: &[Entry]) -> Vec<Entry> {
     let mut out: Vec<Entry> = vec![];
     for e in list.iter().filter(|e| e.states.iter().any(|s| s.color.is_some())) {
         let mut e = e.clone();
-        e.params.shadows = false;
-        (e.params.lights.directional_shadows, e.params.lights.spot_shadows) = (0, 0);
+        e.params = e.params.without_shadows();
         e.states.retain(|s| s.color.is_some());
         e.states.iter_mut().for_each(|s| s.samples = 1);
         let old = out.iter_mut().find(|o| (&o.params, &o.key) == (&e.params, &e.key));
@@ -74,8 +92,8 @@ fn low(list: &[Entry]) -> Vec<Entry> {
 }
 
 /// 먼저 만들 것과 나중에 만들 것. 지금 화질을 앞에 두고 다른 화질은 뒤에서 이어 만든다.
-pub fn order(low_quality: bool) -> [Vec<Entry>; 2] {
-    let high = list();
+pub fn order(from: Origin, low_quality: bool) -> [Vec<Entry>; 2] {
+    let high = list(from);
     let low = low(&high);
     if low_quality { [low, high] } else { [high, low] }
 }
@@ -95,14 +113,27 @@ impl Warmer {
         let queue = Arc::new(Mutex::new(entries.into_iter().chain(later).enumerate()));
         for k in 0..workers {
             let (queue, device, memo, left) = (queue.clone(), device.clone(), memo.clone(), self.left.clone());
+            let store = self.store.clone();
             let work = move || {
+                let mut back = false;
                 loop {
                     let next = queue.lock().unwrap().next();
                     let Some((k, entry)) = next else {
                         return;
                     };
-                    if let Err(e) = compile(&device, &memo, &entry) {
-                        eprintln!("미리 만들지 못한 셰이더: {e}");
+                    // 앞의 것은 로딩 화면이 기다리므로 물리지 않는다.
+                    if k >= first && !back {
+                        behind();
+                        back = true;
+                    }
+                    match compile(&device, &entry) {
+                        // 다른 화질의 것은 시스템의 캐시에만 남긴다.
+                        Ok((name, made, program)) if k < first => {
+                            memo.lock().unwrap().insert(name.clone(), program);
+                            store.lock().unwrap().insert(name, made);
+                        }
+                        Ok(_) => {}
+                        Err(e) => eprintln!("미리 만들지 못한 셰이더: {e}"),
                     }
                     if k < first {
                         left.fetch_sub(1, Ordering::Relaxed);
@@ -114,16 +145,28 @@ impl Warmer {
     }
 }
 
-fn compile(device: &g::Device, memo: &Memo, entry: &Entry) -> Result<(), String> {
+type Compiled = ((Params, u64), (Shader, Vec<(State, g::RenderPipeline)>), glsl::Program);
+
+fn compile(device: &g::Device, entry: &Entry) -> Result<Compiled, String> {
     let Entry { params, key, states } = entry;
-    let (from, source) = source(&params.kind, key).ok_or_else(|| format!("{} {key}의 원문이 없습니다.", params.kind))?;
-    let program = translate(params, key, &source)?;
-    memo.lock().unwrap().insert((params.clone(), origin(from, &source)), program.clone());
-    let shader = Shader::new(device, key, program);
-    for state in states {
-        build(device, &shader, state);
+    let (origin, source) = named(params, key).ok_or_else(|| format!("{} {key}의 원문이 없습니다.", params.kind))?;
+    let program = translate(params, key, origin, &source)?;
+    let shader = Shader::new(device, key, program.clone());
+    let made = states.iter().map(|s| (s.clone(), build(device, &shader, s))).collect();
+    Ok(((params.clone(), origin), (shader, made), program))
+}
+
+/// 이 스레드를 화면을 그리는 스레드 뒤로 물린다. iPhone에서는 효율 코어로 간다.
+fn behind() {
+    #[cfg(target_vendor = "apple")]
+    {
+        unsafe extern "C" {
+            fn pthread_set_qos_class_self_np(class: u32, relative: i32) -> i32;
+        }
+        const UTILITY: u32 = 0x11;
+        // SAFETY: 부르는 스레드의 우선순위만 바꾼다.
+        unsafe { pthread_set_qos_class_self_np(UTILITY, 0) };
     }
-    Ok(())
 }
 
 /// 이 렌더러가 지금까지 쓴 변형을 목록 파일에 더한다. 목록을 모으는 도구가 부른다.
@@ -175,7 +218,7 @@ impl Builder {
                     let made = match next {
                         Ok(Job::Shader(params, key, origin, source)) => {
                             let ready = memo.lock().unwrap().remove(&(params.clone(), origin));
-                            let program = ready.map_or_else(|| translate(&params, &key, &source), Ok);
+                            let program = ready.map_or_else(|| translate(&params, &key, origin, &source), Ok);
                             let shader = program.map(|p| Box::new(Shader::new(&device, &key, p)));
                             Made::Shader(params, key, origin, shader)
                         }
@@ -207,6 +250,10 @@ impl Builder {
         self.send(Job::Pipeline(id, shader, state));
     }
 
+    pub fn busy(&self) -> bool {
+        self.left > 0
+    }
+
     fn send(&mut self, job: Job) {
         self.left += 1;
         self.ask.send(job).expect("shader compiler");
@@ -232,29 +279,30 @@ mod tests {
 
     #[test]
     fn every_listed_shader_translates_and_is_listed_once() {
-        let list = list();
-        assert!(list.len() > 90);
+        for list in [Origin::Native, Origin::Packets].map(list) {
+        assert!(list.len() > 60);
         for (i, e) in list.iter().enumerate() {
-            let (_, source) = source(&e.params.kind, &e.key).unwrap_or_else(|| panic!("{} {}", e.params.kind, e.key));
-            let program = translate(&e.params, &e.key, &source).unwrap();
+            let (_, source) = named(&e.params, &e.key).unwrap_or_else(|| panic!("{} {}", e.params.kind, e.key));
+            let program = seoul_shaders::translate(&e.params, &e.key, &source).unwrap();
             for state in &e.states {
                 // 목록을 모은 뒤 셰이더의 입력이 바뀌면 어긋난다.
                 assert_eq!(state.inputs.len(), program.attributes.len(), "{} {}", e.params.kind, e.key);
             }
             assert!(list[..i].iter().all(|o| (&o.params, &o.key) != (&e.params, &e.key)));
         }
+        }
     }
 
     #[test]
     fn low_quality_has_its_own_shaders_without_shadows() {
-        let [first, later] = order(true);
-        assert_eq!(later, list());
+        let [first, later] = order(Origin::Native, true);
+        assert_eq!(later, list(Origin::Native));
         assert!(!first.is_empty() && first.len() < later.len());
         for e in &first {
             assert!(!e.params.shadows && e.params.lights.spot_shadows == 0);
             assert!(e.states.iter().all(|s| s.samples == 1 && s.color.is_some()));
-            let (_, source) = source(&e.params.kind, &e.key).unwrap();
-            assert_eq!(translate(&e.params, &e.key, &source).unwrap().attributes.len(), e.states[0].inputs.len());
+            let (_, source) = named(&e.params, &e.key).unwrap();
+            assert_eq!(seoul_shaders::translate(&e.params, &e.key, &source).unwrap().attributes.len(), e.states[0].inputs.len());
         }
     }
 }

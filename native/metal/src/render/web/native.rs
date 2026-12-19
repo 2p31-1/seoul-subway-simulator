@@ -213,7 +213,7 @@ impl Renderer {
         self.photos().request(path);
     }
 
-    fn photos(&mut self) -> &mut Photos {
+    pub(super) fn photos(&mut self) -> &mut Photos {
         let public = &self.public;
         self.native.photos.get_or_insert_with(|| Photos::new(public.clone()))
     }
@@ -422,6 +422,7 @@ impl Renderer {
             let pixels = match pixels {
                 Ok(p) => p,
                 Err(e) => {
+                    self.wanted.remove(&path);
                     self.fail(format!("텍스처: {e}"));
                     continue;
                 }
@@ -430,6 +431,12 @@ impl Renderer {
                 self.set_panorama(id, &pixels);
             }
             self.native.panoramas.retain(|p| p.0 != path);
+            if path.ends_with(".hdr") {
+                self.keep_panorama(&path, &pixels);
+            }
+            if let Err(e) = self.photo_arrived(&path, &pixels) {
+                self.fail(format!("텍스처: {e}"));
+            }
             for (key, p) in &mut self.native.pictures {
                 if p.texture.is_some() || key.0 != Source::File(path.clone()) {
                     continue;
@@ -838,7 +845,11 @@ impl SceneSink for Renderer {
         i.clusters.clear();
         assert!(first + instances.len() <= i.capacity as usize, "인스턴스가 처음 개수를 넘습니다.");
         let at = (i.first as usize + first) * size_of::<Instance>();
-        self.gpu.queue.write_buffer(&i.buffer, at as u64, bytemuck::cast_slice(instances));
+        self.uploads.push(&i.buffer, at as u64, bytemuck::cast_slice(instances));
+        if self.uploads.is_heavy() {
+            let part = self.uploads.flush(&self.gpu.device);
+            self.gpu.queue.submit(part);
+        }
     }
 
     fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize) {

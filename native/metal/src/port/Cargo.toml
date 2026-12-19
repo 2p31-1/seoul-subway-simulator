@@ -43,6 +43,10 @@ name = "power-swap"
 required-features = ["oracle"]
 
 [[example]]
+name = "repeat"
+required-features = ["oracle"]
+
+[[example]]
 name = "river-swap"
 required-features = ["oracle"]
 

@@ -49,18 +49,36 @@ cargo run --release -p seoul-render --example world -- K3 옥수 1 cab 결과.pn
 | 원문 | 만드는 때 |
 |---|---|
 | three.js 본문, 후처리, 환경맵 필터, 구름·비, 젖은 땅의 덧붙임 | 빌드 때 `scripts/web-shaders.mjs` |
-| 재질마다 고친 것 | `render/web/programs.json`. `scripts/shader-table.mjs`로 만들고 `--check`로 웹과 같은지 본다 |
+| 재질마다 고친 것 | `render/web/shaders/programs.json`. `scripts/shader-table.mjs`로 만들고 `--check`로 웹과 같은지 본다 |
 | 표에 없는 이름 | 함께 온 웹 묶음. 없으면 기본 재질로 그리고 이름을 남긴다 |
 
-앱은 실행 중에 GLSL을 WGSL로 번역한다. JavaScript는 쓰지 않는다.
+조립과 번역은 `seoul-shaders` 크레이트(`render/web/shaders`)가 한다. `seoul-render`의 빌드 스크립트가 같은 함수로 `warm.json`과 `warm-web.json`의 변형, 하늘·필터·후처리 셰이더를 미리 WGSL로 옮겨 압축해 넣고, 앱은 꺼내 쓴다(`ready.rs`). 목록에 없는 변형만 실행 중에 옮기며 그 수는 `seoul_render::TRANSLATED`다. 실행 중에 JavaScript는 쓰지 않는다.
 
 ## 셰이더를 미리 만들기
 
-Metal은 처음 보는 셰이더를 오래 컴파일하고 다음부터 캐시에서 꺼낸다. 앱은 열자마자 `Renderer::warm()`을 불러 `warm.json`의 변형을 다른 스레드에서 만든다. 남은 수는 `loading()`에 들어가므로 로딩 화면이 이것까지 기다린다. 목록에 없는 변형은 처음 나올 때 만들며, 한 화면에 여럿이면 나눠서 번역한다.
+Metal은 처음 보는 셰이더를 오래 컴파일하고 다음부터 캐시에서 꺼낸다. 앱은 열자마자 목록의 변형을 다른 스레드에서 만들고, 만든 파이프라인은 처음 쓰는 프레임이 바로 꺼내 간다. 다른 화질의 변형은 그 뒤에 낮은 우선순위로 만들어 시스템 캐시에만 남긴다.
 
-주행 중에는 `patient(false)`로 바꾼다. 목록에 없던 셰이더가 처음 나오면 다른 스레드에서 만들고, 준비될 때까지 그 그리기만 건너뛴다. 미룬 수는 `Stats::waiting`이다. 역 반사 프로브는 미룬 것이 있으면 다음 프레임에 다시 찍는다. 캡처와 첫 화면은 기본값대로 기다린다.
+| 경로 | 부르는 것 | 목록 |
+|---|---|---|
+| 이식한 장면(`sim/native.rs`) | `warm()`, 첫 화면 뒤 `patient(false)` | `warm.json` |
+| 웹 장면 묶음을 이어 그리는 창(`app/live.rs`, `host/ios_view.rs`) | `live()` 한 번 | `warm-web.json` |
 
-목록은 이식한 장면을 그리며 모은다. 셰이더나 조명의 개수, 정점 배치를 바꾸면 다시 모아야 한다. 어긋나도 그림은 같고 그 변형만 늦게 만들어진다.
+정점 배치가 달라 두 목록은 따로 모은다. 첫 화면은 셰이더를 모두 기다린다. 그 뒤에 목록에 없던 셰이더가 처음 나오면 다른 스레드에서 만들고, 준비될 때까지 그 그리기만 건너뛴다. 미룬 수는 `Stats::waiting`이고, `unfinished()`가 참이면 장면이 그대로여도 다시 그려야 한다. 빠진 물체가 있는 채로 찍은 역 반사 프로브는 준비된 뒤 한 번 다시 찍는다. 묶음 경로는 재질 사진도 다른 스레드에서 푼다. 캡처는 기본값대로 모두 기다린다.
+
+### 갱구에서 멈추지 않기
+
+땅속과 지상의 환경맵은 크기가 다르다. three.js는 크기를 셰이더 상수로 적으므로 그대로 옮기면 갱구에서 보이는 재질이 모두 새 셰이더가 된다. 여기서는 밉의 수를 유니폼 `web_envMapMaxLod`로 받아 변형이 늘지 않는다. 낮 하늘의 환경맵은 첫 화면에서 미리 걸러 둔다.
+
+1호선 서울역에서 남영, 청량리에서 회기로 달리며 프레임마다 시간을 적는다.
+
+```sh
+seoul-metal --native --mute --hasty --pace --trace 결과.tsv --play scripts/play/native/portal.txt
+seoul-metal --live --mute --hasty --pace --trace 결과.tsv --play scripts/play/portal.txt
+```
+
+`--hasty`는 창과 같이 셰이더를 기다리지 않고, `--pace`는 실제 시간보다 빨리 돌지 않는다. 셰이더 캐시는 번들 ID마다 따로라, 첫 설치는 새 ID로 감싼 사본으로 흉내 낸다.
+
+`warm.json`은 이식한 장면을 그리며 모은다(`scripts/play/native/warm.txt`). `warm-web.json`은 `scripts/play/warm.txt`로 모은다. 셰이더나 조명의 개수, 정점 배치를 바꾸면 다시 모아야 한다. 어긋나도 그림은 같고 그 변형만 늦게 만들어진다.
 
 ```sh
 cargo run --release -p seoul-render --example world -- K1 용산 1 exterior 결과.png 0 12:00 rain --warm
@@ -71,6 +89,5 @@ cargo run --release -p seoul-render --example world -- K1 용산 1 exterior 결�
 ## 남은 것
 
 - 첫 설치의 셰이더 컴파일이 길다. 옥수에서 셰이더 15쌍을 골라 캐시에 없는 내용으로 재면 MSL 소스 컴파일이 11.4초, GPU 코드 생성이 0.8초였다(부하가 큰 기계, 한 스레드). 미리 컴파일한 Metal 라이브러리를 넣으면 앞의 몫이 없어진다. 빌드하는 기계에 Xcode의 Metal Toolchain이 있어야 한다.
-- 역 반사를 찍을 때의 환경 세기는 섞인 값에서 되돌려 구한다. `Lighting`이 섞기 전의 값을 따로 주면 정확해진다.
 - `write_instances`는 제외용 구를 다시 계산하지 않는다. 멀리 움직이는 인스턴스는 `culled`를 끄거나 마디를 옮겨야 한다.
 - 한 번 쓴 재질은 재질표에 있는 동안 GPU에 남는다.
