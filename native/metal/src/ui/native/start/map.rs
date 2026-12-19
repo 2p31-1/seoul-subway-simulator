@@ -3,7 +3,7 @@ use super::catalog::{Catalog, Pick, Route};
 use crate::canvas::{
     color::{Color, css},
     pen::{Cap, Font, Join, Outline, Pen, Stack},
-    surface::Image,
+    surface::{Image, Surface},
 };
 use std::{collections::HashMap, sync::mpsc, thread};
 
@@ -53,7 +53,7 @@ fn tiles(lines: &[Vec<[f64; 2]>]) -> Vec<Tile> {
 /// Roads, rivers and lines of a larger area than the window shows. Dragging
 /// only moves it, because drawing it takes a while.
 struct Base {
-    image: Image,
+    pixels: Surface,
     job: Job,
 }
 /// What a base shows.
@@ -106,7 +106,7 @@ impl Ground {
             p.set_line_width(if active { 5.4 } else if near { 3.5 } else { 2.65 } / z);
             p.stroke_path(&self.lines[i]);
         }
-        Base { image: p.image(), job }
+        Base { pixels: p.into_surface(), job }
     }
 }
 /// Draws bases on a thread of its own, one after the other.
@@ -239,6 +239,10 @@ impl Map {
     }
     pub fn zoom(&self) -> f64 {
         self.zoom
+    }
+    /// A gesture goes on. Its pictures may be a little rough.
+    pub fn moving(&self) -> bool {
+        self.moving
     }
     pub fn hits(&self) -> &[Hit] {
         &self.hits
@@ -418,10 +422,15 @@ impl Map {
         let base = self.ground(catalog);
         let p = Pen::screen((w * ratio).round(), (h * ratio).round(), SPACING);
         p.set_transform(ratio, 0., 0., ratio, 0., 0.);
-        p.set_fill_style(css("#101b28"));
-        p.fill_rect(0., 0., w, h);
+        if self.reach(&base) < 0. {
+            p.set_fill_style(css("#101b28"));
+            p.fill_rect(0., 0., w, h);
+        }
         let [x, y, u, v] = self.placed(&base);
-        p.draw_image_sized(&base.image, x, y, u, v);
+        // Another zoom than the one of the ground: the names need not stand
+        // between pixels either, so that they can be used again.
+        let rough = self.moving && base.job.zoom != z;
+        p.lay(&base.pixels, [x, y, u, v].map(|v| v * ratio));
         self.base = Some(base);
         let (tx, ty) = (w / 2. - self.center[0] * z, h / 2. - self.center[1] * z);
         let group = catalog.routes[chosen].group();
@@ -510,8 +519,9 @@ impl Map {
                 }
                 occupied.push([left, top, left + width, top + 19.]);
                 // Whole pixels, and what is left of the place between them.
-                let (dx, dy) = ((left * ratio).floor(), (top * ratio).floor());
-                let rest = [left * ratio - dx, top * ratio - dy];
+                let (left, top) = if rough { ((left * ratio).round() / ratio, (top * ratio).round() / ratio) } else { (left, top) };
+                let (dx, dy) = ((left * ratio + 1e-6).floor(), (top * ratio + 1e-6).floor());
+                let rest = [left * ratio - dx, top * ratio - dy].map(|v| v.max(0.));
                 let rank = if active { 2 } else { u8::from(branch) };
                 let key = (route, i, rank, rest.map(|v| (v * 64.).round() as u8));
                 let tag = old.remove(&key).or_else(|| tags.remove(&key)).unwrap_or_else(|| tag(name, rank, width, rest, ratio));

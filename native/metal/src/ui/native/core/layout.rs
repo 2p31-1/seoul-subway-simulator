@@ -51,6 +51,8 @@ pub enum Picture {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Fit {
     Fill,
+    /// Like `Fill` with the nearest pixels, for a picture which moves.
+    Rough,
     Contain,
 }
 /// Content of an input. The box around it is an ordinary style.
