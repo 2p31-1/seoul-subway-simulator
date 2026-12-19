@@ -21,10 +21,10 @@
 | `Resources/` | `Info.plist`, 앱 아이콘 자산, `PrivacyInfo.xcprivacy` |
 | `Config/` | 공통 xcconfig와 서명 설정 |
 | `scripts/build-rust.sh` | 빌드 단계 ① `cargo build --lib`로 SDK에 맞는 `libseoul_metal.a`를 만들고 Mach-O 플랫폼을 검사합니다. |
-| `scripts/copy-assets.sh` | 빌드 단계 ② 풍경 자료 10개와 시작 화면 지도 `seoul-map.json`을 `<App>.app/data/`에, Pretendard 3종과 OFL을 `<App>.app/fonts/`에, 시작 화면 열차 그림(`public/art/seoul/*.webp` 전부)를 `<App>.app/art/seoul/`에, 라이선스를 `<App>.app/licenses/`에 복사하고 대조합니다. 서울남산체·코레일체 파일이 들어가면 실패합니다. |
+| `scripts/copy-assets.sh` | 빌드 단계 ② 풍경 자료 10개와 시작 화면 지도 `seoul-map.json`을 `<App>.app/data/`에, 시작 화면 열차 그림(`public/art/seoul/*.webp` 전부)를 `<App>.app/art/seoul/`에, 라이선스를 `<App>.app/licenses/`에 복사하고 대조합니다. 서울남산체·코레일체 파일이 들어가면 실패합니다. |
 | `scripts/make-app-icon.sh` | `public/icons/seoul.svg`에서 1024px 불투명 앱 아이콘을 다시 만듭니다. |
 
-엔진이 Metal로 그리는 메뉴와 운전대 글자는 앱에 포함한 [Pretendard](../fonts/README.md) Regular·Medium·Bold(v1.3.9, SIL OFL 1.1)를 `<App>.app/fonts/`에서 읽고, 없으면 CoreText의 Apple SD Gothic Neo로 대체합니다. 서울남산체·코레일체 원본 파일은 배포하지 않으며, 빌드하는 Mac에 설치돼 있으면 해당 역의 역명 표기만 빌드 시 생성해 넣고 없으면 Pretendard Bold로 대체합니다.
+화면과 장면의 글자는 웹판과 같은 Inter와 Barlow Condensed(실행 파일에 포함)를 쓰고, 한글은 시스템의 Apple SD Gothic Neo로 그립니다. 서울남산체·코레일체 원본 파일은 배포하지 않으며 앱에 들어가면 빌드가 실패합니다.
 
 ## 시작 화면의 자료
 
