@@ -410,7 +410,6 @@ impl RailWorld {
         self.collect(until.or(late.then_some(Rank::Station)), sink);
         self.ground.drive(&ground, prefs, sink);
         self.signs.upload(sink);
-        self.ground.drive(&ground, prefs, sink);
 
         let active = if sim.stopped() { sim.current } else { sim.target };
         let board = state::board(sim);
