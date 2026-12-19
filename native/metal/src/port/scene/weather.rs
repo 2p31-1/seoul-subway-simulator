@@ -8,7 +8,7 @@ use super::world::view::{Body, Mode, View};
 use super::yeongjong::yeongjong_span;
 use crate::course::Course;
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, Surfaces, mat};
 use crate::seoul::environment::Weather;
 use crate::geom::{Color, Quaternion, Vector3, Vector4, v3};
 use std::sync::LazyLock;
@@ -217,7 +217,45 @@ pub struct WeatherFrame<'a> {
     pub day: LightMode,
 }
 
+/// The last values given to the ground.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GroundCover {
+    precipitation: [f64; 2],
+    track: [f64; 4],
+    platform: [f64; 3],
+    cover: Cover,
+}
 impl WeatherEffects {
+    /// Give the outdoor materials what their shaders need for wetness and
+    /// snow. They take part from the first rain on, and are dry without it.
+    /// `last` is the result for the frame before.
+    pub fn cover_ground(&self, kit: &Surfaces, skins: impl Iterator<Item = Mat>, last: Option<GroundCover>) -> Option<GroundCover> {
+        let now = match (&self.field, last) {
+            (Some(f), _) => GroundCover { precipitation: self.ground, track: f.track, platform: f.platform, cover: self.cover },
+            (None, Some(last)) => GroundCover { precipitation: [0., 0.], ..last },
+            (None, None) => return None,
+        };
+        let vector = |v: Vector4| vec![v.x, v.y, v.z, v.w];
+        for (key, copy, weight) in GROUND_COVER.into_iter().chain(skins.map(|key| (key, false, TERRAIN_COVER))) {
+            if !kit.has(key) {
+                continue;
+            }
+            let part = if copy { kit.vertex_material(key) } else { kit.material(key) }.weather.is_some();
+            if part && last == Some(now) || !part && self.field.is_none() {
+                continue;
+            }
+            kit.edit(key, copy, |m| {
+                m.weather = Some(weight);
+                m.set_param("precipitation", now.precipitation.to_vec());
+                m.set_param("coverTrack", now.track.to_vec());
+                m.set_param("coverRoof", now.platform.to_vec());
+                m.set_param("deck", vector(now.cover.deck));
+                m.set_param("carriageway", vector(now.cover.road));
+                m.set_param("deckPlane", vector(now.cover.plane));
+            });
+        }
+        Some(now)
+    }
     /// `light` has just been set for clear weather and is changed here.
     pub fn update(&mut self, frame: &WeatherFrame, light: &mut Lighting) {
         let WeatherFrame { course, view, body, weather, day, .. } = *frame;

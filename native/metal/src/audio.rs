@@ -16,9 +16,9 @@ mod web;
 pub(crate) use drive::Journey;
 use engine::Command;
 pub(crate) use rail::Event;
-use rail::{Frame, Mixer, Train};
+use rail::{Mixer, Train};
 #[allow(unused_imports)] // The web game runs on macOS only so far.
-pub(crate) use web::{Sound, Tunes};
+pub(crate) use web::{Sound, Tunes, record};
 
 const RATE: f32 = 48000.;
 /// The web game's initial volume setting.
@@ -260,9 +260,9 @@ fn decode(m: &serde_json::Value) -> Option<Command> {
                 length: number("length")?,
             },
         )))),
-        "frame" => Command::Frame(Frame::decode(m)?),
+        "frame" => Command::Frame(rail::message::frame(m)?),
         "event" => Command::Event(
-            Event::decode(m["name"].as_str()?)?,
+            rail::message::event(m["name"].as_str()?)?,
             number("at")?,
             number("side")?,
         ),

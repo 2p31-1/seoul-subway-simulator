@@ -80,7 +80,7 @@ const STRIPS: &[Verge] = &[
 
 fn draw_ivy(g: &Pen, w: f64, h: f64) {
     let rng = random(913724.);
-    for i in js::range(0., 312.) {
+    for _ in js::range(0., 312.) {
         let y = rng.next() * h;
         let extent = (0.054 + js::pow(rng.next(), 2.) * 0.36) * (0.73 + 0.24 * js::cos(y * 0.037) + 0.18 * js::sin(y * 0.095));
         let lean = (rng.next() - 0.5) * 0.67;
@@ -91,7 +91,7 @@ fn draw_ivy(g: &Pen, w: f64, h: f64) {
         g.set_line_width(1.8);
         g.line_to(extent * w, y + lean * extent * w);
         g.stroke();
-        for j in js::range(0., extent * 94.) {
+        for _ in js::range(0., extent * 94.) {
             let u = rng.next() * extent * w;
             let v = y + lean * u + (rng.next() - 0.5) * 22.;
             let size = 3.5 + rng.next() * 6.5;
@@ -701,7 +701,7 @@ fn seobinggo_lane(b: &Batch) {
         shed(x, z, w, l, h, i);
     }
     // Keep the portal itself and the open forecourt of the crossing clear.
-    for i in js::range(0., 188.) {
+    for _ in js::range(0., 188.) {
         let x = 1156. + rng.next() * 217.;
         let z = 5161. + rng.next() * 69.;
         if x + z > 6528. && x < 1304. || x + z > 6560. || x >= 1296. && x + z < 6502. {
@@ -792,7 +792,7 @@ fn wangsimni_plaza(b: &Batch) {
             tree(b, p.x, p.y, p.z, 6.04 + rng.next() * 3.68, &rng, 5.47 + rng.next() * 2.71, false);
         }
     }
-    for j in js::range(0., 56.) {
+    for _ in js::range(0., 56.) {
         let t = rng.next() * 42. - 56.;
         let q = -82. + rng.next() * 23.;
         let p = pos(t, q, 0.);

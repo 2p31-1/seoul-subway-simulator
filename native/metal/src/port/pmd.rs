@@ -79,7 +79,7 @@ pub fn bytes(input: &str, module: Option<&str>, model: &Model, kit: &Surfaces) -
             if d.instances.is_empty() { J::Null } else { blob.put(bytemuck::cast_slice(&d.instances), "f32", 15) };
         let m = if d.vertex_colors { kit.vertex_material(d.material) } else { kit.material(d.material) };
         let mut node = Some(d.node);
-        let mut visible = d.visible;
+        let mut visible = d.visible && m.visible;
         while let Some(i) = node {
             visible &= model.nodes[i].visible;
             node = model.nodes[i].parent;

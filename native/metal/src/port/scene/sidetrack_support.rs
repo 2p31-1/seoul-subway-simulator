@@ -79,18 +79,11 @@ fn yongsan_level(ground: &dyn Surface, c: &Course, nodes: &mut [Node]) {
 // Solve one connected component at a time, including its neighbours across
 // tile boundaries. A junction must have the same level whichever tile loads
 // first. Only the scenery is adjusted, never the playable track profile.
-/// The sections meeting at each mapped point, the same for every line.
-pub struct SidetrackMap(HashMap<Key, Vec<[f64; 4]>>);
-impl SidetrackMap {
-    pub fn new(yards: &Yards) -> Self {
-        let mut at: HashMap<Key, Vec<[f64; 4]>> = HashMap::new();
-        for row in yards.values().flat_map(|rows| rows.iter()) {
-            for k in [0, 2] {
-                at.entry(key(row[k], row[k + 1])).or_default().push(*row);
-            }
-        }
-        Self(at)
-    }
+/// The sections meeting at a mapped point, whichever tiles own them.
+fn joined(yards: &Yards, x: f64, z: f64) -> impl Iterator<Item = &[f64; 4]> {
+    let cells = |q: f64| ((q - 11.) / 250.).floor() as i32..=((q + 11.) / 250.).floor() as i32;
+    let rows = cells(x).flat_map(move |i| cells(z).filter_map(move |j| yards.get(&(i, j)))).flat_map(|rows| rows.iter());
+    rows.filter(move |&&[a, b, u, v]| a == x && b == z || u == x && v == z)
 }
 /// `Clearance::adjacent`.
 pub type Near<'a> = &'a dyn Fn(f64, f64) -> Adjacent;
@@ -99,17 +92,17 @@ pub type Near<'a> = &'a dyn Fn(f64, f64) -> Adjacent;
 #[derive(Default)]
 pub struct SidetrackLevels(Mutex<HashMap<Key, f64>>);
 impl SidetrackLevels {
-    pub fn at(&self, map: &SidetrackMap, ground: &dyn Surface, adjacent: Near, c: &Course, x: f64, z: f64) -> f64 {
+    pub fn at(&self, yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x: f64, z: f64) -> f64 {
         if let Some(y) = self.0.lock().unwrap().get(&key(x, z)) {
             return *y;
         }
-        let nodes = component(map, ground, adjacent, c, x, z);
+        let nodes = component(yards, ground, adjacent, c, x, z);
         let mut levels = self.0.lock().unwrap();
         levels.extend(nodes.iter().map(|p| (key(p.x, p.z), p.y)));
         nodes[0].y
     }
 }
-fn component(map: &SidetrackMap, ground: &dyn Surface, adjacent: Near, c: &Course, x: f64, z: f64) -> Vec<Node> {
+fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x: f64, z: f64) -> Vec<Node> {
     let mut nodes: Vec<Node> = vec![];
     let mut known: HashMap<Key, usize> = HashMap::new();
     let follow = ["K1", "Kc", "Kd", "Ke", "Kf", "Kh", "Ki"].iter().any(|k| c.line.code.starts_with(k));
@@ -131,7 +124,7 @@ fn component(map: &SidetrackMap, ground: &dyn Surface, adjacent: Near, c: &Cours
     let mut n = 0;
     while n < nodes.len() {
         let (px, pz) = (nodes[n].x, nodes[n].z);
-        for &[x, z, u, v] in map.0.get(&key(px, pz)).into_iter().flatten() {
+        for &[x, z, u, v] in joined(yards, px, pz) {
             let to = if px == x && pz == z { point(&mut nodes, u, v) } else { point(&mut nodes, x, z) };
             let drop = 0.08 * js::hypot(&[px - nodes[to].x, pz - nodes[to].z]);
             nodes[n].edges.push(Edge { to, drop });
@@ -260,12 +253,12 @@ mod tests {
             let tiles = input["yards"].entries().iter();
             let tiles: Vec<_> = tiles.map(|(k, v)| (tile_key(k).unwrap(), v.list().iter().map(row).collect::<Box<_>>())).collect();
             let yards: Yards = tiles.iter().cloned().collect();
-            let (map, levels) = (SidetrackMap::new(&yards), SidetrackLevels::default());
+            let levels = SidetrackLevels::default();
             let (mut heights, mut clear) = (vec![], vec![]);
             let b = Batch::new(&c, &kit, "");
             let paving = Arc::new(BoxGeometry(&[]).bound());
             for &row in tiles.iter().flat_map(|(_, rows)| rows.iter()) {
-                let [y, h] = [0, 2].map(|k| levels.at(&map, &ground, &adjacent, &c, row[k], row[k + 1]));
+                let [y, h] = [0, 2].map(|k| levels.at(&yards, &ground, &adjacent, &c, row[k], row[k + 1]));
                 heights.extend([y, h]);
                 draw_sidetrack_bed(&b, &paving, &ground, row, y, h);
                 clear.extend([0., 1.7, 1.9, 11.].map(|d| sidetrack_mast_clear(&yards, row[0] + d, row[1] - d)));

@@ -30,12 +30,23 @@ delete globalThis.fetch
 const log=console.log;console.log=console.error
 await import('../../native/metal/js/host/dom.js')
 const {encode}=await import('./encode.mjs')
+// PORT_CANVAS=1이면 사례들이 만든 캔버스의 명령을 '#canvases'에 함께 낸다(port/oracle.rs의 canvases).
+const canvases=[]
+if(process.env.PORT_CANVAS){
+  const create=document.createElement
+  document.createElement=name=>{const e=create(name);if(name==='canvas')canvases.push(e);return e}
+}
 const out=[]
 for(const name of process.argv.slice(2)){
   const file=path.join(path.dirname(fileURLToPath(import.meta.url)),'cases',name+'.mjs')
   const cases=(await import(pathToFileURL(file))).default
   const list={}
   for(const key in cases)list[key]=await cases[key]()
+  if(process.env.PORT_CANVAS){
+    const {record}=await import('./canvas-record.mjs'),used=new Set()
+    const drawn=canvases.splice(0).filter(c=>c.recorder?.log.length).map(c=>[c,record(c,used)])
+    list['#canvases']=JSON.stringify(drawn.map(([c,r])=>({...r,source:used.has(c)})))
+  }
   out.push(list)
 }
 process.stdout.write(encode(out.length===1?out[0]:out))
