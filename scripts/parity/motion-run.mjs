@@ -131,8 +131,14 @@ function clockwork(){
           if(a.press||a.down)key('keydown',a.press??a.down)
           if(a.press||a.up)key('keyup',a.press??a.up)
         }
-        now=1e7+i*1000/fps
-        for(const [n,j] of [...jobs].filter(([,j])=>j.at<=now).sort((a,b)=>a[1].at-b[1].at))if(jobs.delete(n))j.f()
+        // Timers run at their own time. One may start another one.
+        const next=1e7+i*1000/fps
+        for(;;){
+          const due=[...jobs].filter(([,j])=>j.at<=next).sort((a,b)=>a[1].at-b[1].at)[0]
+          if(!due)break
+          jobs.delete(due[0]);now=Math.max(now,due[1].at);due[1].f()
+        }
+        now=next
         for(const [n,j] of [...jobs].filter(([,j])=>j.frame))if(jobs.delete(n))j.f(now)
         move()
         // Let files that have arrived be decoded, as between two real frames.

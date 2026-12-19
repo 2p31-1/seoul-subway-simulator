@@ -71,6 +71,8 @@ export const drives=[
   {id:'app-changeover',app:true,note:'조작판 포함, 남태령 절연구간 안내와 절환 단추',
     route:'K4',station:'남태령',offset:200,speed:50,acts:[{at:1,down:'KeyW'},{at:3,up:'KeyW'},{at:14,press:'KeyN'},
       ...[18,21,24,27,30].flatMap(at=>[{at,press:'KeyJ'},{at:at+1,press:'KeyK'}])],seconds:50,every:8},
+  {id:'app-buttons',app:true,note:'조작판 포함, 단추와 안내의 색이 바뀌는 0.16초를 걸음마다',
+    route:'K2',station:'성수',doors:true,acts:[{at:.5,press:'Space'},{at:6,press:'KeyU'},{at:6.5,press:'Digit8'},{at:7,press:'Digit2'},{at:7.5,press:'KeyF'}],seconds:8.5,every:1},
   {id:'app-terminus',app:true,note:'조작판 포함, 인천 종착과 결과 화면',
     route:'K1',station:'인천',offset:-120,speed:30,time:'08:00',acts:[{at:30,press:'Space'}],seconds:60,every:8},
   {id:'app-crash',app:true,note:'조작판 포함, 완충기 충돌과 뒤의 화면',
