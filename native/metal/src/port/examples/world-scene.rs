@@ -82,9 +82,6 @@ fn scene(db: &Arc<Database>, net: &Arc<seoul_port::lines::Network>, id: &str, p:
     };
     let mut stage = Stage::default();
     let mut world = RailWorld::open(&sim, net, Mode::Cab, 16. / 9., &mut stage).unwrap();
-    // The web draws the departure station first. Road traffic depends on it:
-    // a lane keeps its cars from the moment its tile arrives.
-    world.render(&sim, &prefs, 1e6, 0., true, &mut stage);
     let opened = start.elapsed();
 
     // The web draws the first station before the train is moved, and keeps
@@ -139,6 +136,8 @@ fn scene(db: &Arc<Database>, net: &Arc<seoul_port::lines::Network>, id: &str, p:
         whole.draws.len(),
         stage.calls
     );
+    let order: Vec<_> = stage.materials.iter().filter(|m| m.1).map(|m| world.kit.material(m.0).name.to_string()).collect();
+    println!("{id}: 정점색 재질이 처음 쓰인 순서 {}", order.join(", "));
     pmd::dump(id, "world", None, &whole, &world.kit);
     world.dispose(&mut stage);
     assert!(stage.is_empty(), "{id}: models left behind");

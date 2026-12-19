@@ -5,6 +5,7 @@ import {chromium} from 'playwright'
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {dirname,join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {rolldown} from 'rolldown'
 import {bundleUi} from './ui.mjs'
 
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../..')
@@ -15,13 +16,21 @@ const sizes=(at<0?'1440x810,1440x900@2,1920x1080,1024x700,900x600@2':argv.splice
   return {name,width,height,scale:Number(scale)}
 })
 const {code}=await bundleUi()
+// The interface is bundled without sound, but the station PA writes on it.
+const voice=await rolldown({input:join(root,'src/seoul/announcement.ts'),cwd:root,logLevel:'silent'})
+const pa=(await voice.generate({format:'iife',name:'__pa',codeSplitting:false})).output[0].code
+await voice.close()
 const types={js:'text/javascript',css:'text/css',html:'text/html',json:'application/json',svg:'image/svg+xml',webp:'image/webp',png:'image/png',woff2:'font/woff2',wasm:'application/wasm'}
 const shell=readFileSync(join(root,'index.html'),'utf8')
   .replace('</head>','<link rel="stylesheet" href="/fonts/@fontsource-variable/inter/index.css"><link rel="stylesheet" href="/fonts/@fontsource/barlow-condensed/600.css"></head>')
-  .replace(/<script[^]*<\/script>/,`<script src="/states.js"></script><script src="/ui.js"></script>`)
+  .replace(/<script[^]*<\/script>/,`<script src="/states.js"></script><script src="/pa.js"></script><script src="/ui.js"></script>`)
 
 // States of js/ui/states.js, or more of the same, with what is done on top
 // of each. Variants run in order on one page.
+const captions=state=>({state,
+  ...Object.fromEntries(['close','approach'].map(name=>[name,`say('${name}')`])),
+  long:`say('depart','이번 역은 동대문역사문화공원, 동대문역사문화공원역입니다. 내리실 문은 오른쪽입니다. 2호선이나 4호선으로 갈아타실 고객께서는 이번 역에서 내리시기 바랍니다.','This stop is Dongdaemun History & Culture Park. The doors are on your right. You can transfer to Line 2 or Line 4.')`
+})
 const variants={
   'hud-stop':{'':'',dispatch:`g.action('dispatch')`,window:`g.hud.view('window',9,true)`,'long-name':`g.hud.view('cab');s.phase='driving';s.speed=15;s.position+=300;s.target.stop={...s.target.stop,name:'동대문역사문화공원'};g.hud.update(4)`},
   'hud-run':{'':'',emergency:`s.setNotch(-9);g.hud.update(1)`},
@@ -38,6 +47,7 @@ const variants={
     notice:`s.changeover.active={power:'AC'};s.changeover.power='DC';s.changeover.notice='절연구간 예고 · AC 전환';s.changeover.location='남태령~선바위';s.changeover.distance=249.5;g.hud.update(1)`,
     blocked:`s.changeover.tractionBlocked=true;s.changeover.notice='AC 전환 필요';s.changeover.distance=0;g.hud.update(1)`},
   'hud-passenger':{'':''},'hud-ride':{'':''},'hud-score':{'':''},'hud-risk':{'':''},'hud-missed':{'':''},'hud-fps':{'':''},'hud-hidden':{'':''},
+  'hud-caption':captions('hud-doors'),'hud-caption-ride':captions('hud-ride'),
   pause:{'':''},stops:{'':''},finish:{'':''},incident:{'':''}
 }
 const browser=await chromium.launch({...(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'}),headless:true,
@@ -79,6 +89,7 @@ function trip(){
       view:hud.shown[0],dispatch:document.querySelector('#desk-view')?.getAttribute('aria-pressed')==='true',car:hud.shown[1],seated:hud.shown[2],hidden:hud.hidden,
       rate:parseInt(text('#time-rate')),muted:true,fps:document.querySelector('#fps').hidden?null:text('#fps'),
       score:!document.querySelector('#leg-score').hidden,
+      caption:document.querySelector('#heads-up>.glass[role=status]')?.textContent??'',
       branches:[...document.querySelectorAll('#branch-choice button')].map(b=>b.textContent),
       glide:{speed:g.world.glide.speed,height:g.world.glide.height,boost:g.world.glide.boost,boosting:g.world.glide.boosting},
       fullscreen:true,lefty:false,
@@ -99,6 +110,7 @@ try{
       const reply=(body,type)=>route.fulfill({body,contentType:types[type]??'application/octet-stream'})
       if(path==='/')return reply(shell,'html')
       if(path==='/ui.js')return reply(code,'js')
+      if(path==='/pa.js')return reply(pa,'js')
       if(path==='/states.js')return reply(readFileSync(join(here,'../js/ui/states.js')),'js')
       const file=path.startsWith('/fonts/')?join(root,'node_modules',path.slice(7)):join(root,'public',path)
       return existsSync(file)?reply(readFileSync(file),path.split('.').at(-1)):route.fulfill({status:404,body:''})
@@ -114,12 +126,18 @@ try{
     await page.goto('http://ui.test/')
     await page.waitForSelector('#drive')
     await page.evaluate(()=>document.fonts.ready)
-    await page.evaluate(n=>__states[n](),name)
+    const {state=name,...steps}=variants[name]
+    await page.evaluate(n=>__states[n](),state)
     await page.addStyleTag({content:`*,:before,:after{transition:none!important;animation:none!important}
       html,body,#app,#game{background:none!important}#view,#toast{visibility:hidden!important}`})
-    for(const [variant,step] of Object.entries(variants[name])){
+    for(const [variant,step] of Object.entries(steps)){
       if(step)await page.evaluate(step=>{
         const g=__metalGame,s=g.sim
+        const say=(name,ko,en)=>{
+          const b=__pa.bulletin(name,s,4),p=globalThis.__station??=new __pa.StationPA
+          p.stop()
+          p.showCaption('ko',ko??b.ko,1e6);p.showCaption('en',en??(b.en||'Doors closing.'),1e6)
+        }
         eval(step);document.querySelector('#toast').hidden=true
       },step)
       for(const {name:size,width,height,scale} of sizes){

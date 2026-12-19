@@ -94,6 +94,7 @@ impl Ride {
             hidden: false,
             score: false,
             branches: Vec::new(),
+            caption: String::new(),
         };
         Self { journey: readings::journey(sim), trip: readings::trip(sim, clock), show, clock, scored: None, branches: Vec::new(), pick, game }
     }
@@ -301,7 +302,9 @@ impl Session {
     }
     /// A key for fields and lists, such as an arrow or the return key.
     pub fn edit<S: Scene>(&mut self, scene: Option<&mut S>, key: edit::Key) -> bool {
-        self.ui.takes_keys() && self.event(scene, Event::Key(key))
+        // While the train runs the keys are its controls.
+        let menu = self.ride.as_ref().is_none_or(|r| r.game.stage != Stage::On);
+        (self.ui.takes_keys() || menu) && self.event(scene, Event::Key(key))
     }
     /// The window is hidden.
     pub fn hide<S: Scene>(&mut self, mut scene: Option<&mut S>) {
@@ -457,6 +460,13 @@ impl Session {
         let departures = service::departures(&table.runs, &code, pick.stop, pick.way.into(), day);
         let departures = departures.iter().map(|b| (places[&Arc::as_ptr(&b.run)], b.at)).collect();
         Ok(Arc::new(Day { runs: table.shown.clone(), departures }))
+    }
+
+    /// What the station says without a voice, or nothing.
+    pub fn caption(&mut self, text: &str) {
+        if let Some(ride) = self.ride.as_mut().filter(|r| r.show.caption != text) {
+            ride.show.caption = text.into();
+        }
     }
 
     // Frames.

@@ -11,7 +11,7 @@ final class NativeGameTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
         // Silent in the simulator: AudioSession.silenced.
-        app.launchArguments = ["-NativeGame", "1", "-NativeElements", "1"]
+        app.launchArguments = ["-NativeGame", "1", "-NativeElements", "1", "-NativeGameSeconds", "5"]
     }
 
     override func tearDown() async throws { XCUIDevice.shared.orientation = .portrait }
@@ -85,14 +85,36 @@ final class NativeGameTests: XCTestCase {
         keep("back")
     }
 
+    /// A list has rows for fingers and changes the departure station.
+    func testChoosesFromAList() {
+        launch()
+        XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
+        let list = app.buttons.matching(NSPredicate(format: "label == %@", "출발역")).firstMatch
+        XCTAssertTrue(list.exists)
+        list.tap()
+        let row = button("334")
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertGreaterThan(row.frame.height, 43.9)
+        // Clear of the camera and the home indicator.
+        XCTAssertGreaterThan(button("335").frame.minY, app.frame.height * 0.08)
+        XCTAssertLessThan(button("335").frame.maxY, app.frame.height * 0.93)
+        sleep(1)
+        keep("list")
+        row.tap()
+        let chosen = app.buttons.matching(NSPredicate(format: "label == %@ AND value CONTAINS %@", "출발역", "금호"))
+        XCTAssertTrue(chosen.firstMatch.waitForExistence(timeout: 10))
+    }
+
     /// The system keyboard fills in the page's search field.
     func testSearchesWithTheKeyboard() {
         launch("")
         XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
-        tap("역 검색")
-        let field = app.searchFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        app.typeText("341")
+        tap("역번호 검색")
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        // The rest of the page cannot be reached behind the dialog.
+        XCTAssertFalse(button("직접 운전").exists)
+        field.typeText("341")
         sleep(1)
         keep("search")
         XCTAssertEqual(field.value as? String, "341")

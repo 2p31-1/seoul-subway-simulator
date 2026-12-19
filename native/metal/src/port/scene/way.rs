@@ -1509,9 +1509,13 @@ struct Streets(RwLock<Option<OnStreet>>);
 pub fn set_streets(c: &Course, streets: OnStreet) {
     *c.memo.get(Streets::default).0.write().unwrap() = Some(streets);
 }
-pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64) -> TrackSection {
+pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> TrackSection {
+    track_beside(c, kit, a, z, c.memo.get(Streets::default).0.read().unwrap().clone())
+}
+/// `track_section` beside the roads that were on screen when it was asked for.
+pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64, streets: Option<OnStreet>) -> TrackSection {
     let mut b = Batch::new(c, kit, "Track");
-    b.streets = c.memo.get(Streets::default).0.read().unwrap().clone();
+    b.streets = streets;
     let mut lamps = None;
     // Like the web, keep only the lamps of the last span that has any.
     let mut span = |a: f64, z: f64| {

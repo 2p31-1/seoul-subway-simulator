@@ -64,7 +64,7 @@ fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str) -> Result<
         }
         sound.advance(1. / 60.);
     }
-    std::fs::write(file, sound.wav()).map_err(|e| format!("{file}: {e}"))?;
+    sound.save(file.as_ref())?;
     println!("Saved {file}");
     Ok(())
 }

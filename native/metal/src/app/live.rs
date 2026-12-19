@@ -7,14 +7,14 @@ use crate::{
         page::{Setup, wall_clock},
         worker::{Order, Update, Worker},
     },
-    ui::{event::Event, pass::Pass},
+    ui::event::Event,
 };
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
     time::Instant,
 };
-use wgpu as g;
+use super::screen::Screen;
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -29,121 +29,37 @@ use winit::{
 #[path = "../host/ios_app.rs"]
 mod ios_app;
 
-const OFFSCREEN: g::TextureFormat = g::TextureFormat::Rgba8UnormSrgb;
-
-/// GPU side of one window or capture.
+/// A screen with the renderer of the web scene.
 struct Stage {
-    device: g::Device,
-    queue: g::Queue,
-    surface: Option<(g::Surface<'static>, g::SurfaceConfiguration)>,
-    size: (u32, u32),
+    screen: Screen,
     scene: scene::Renderer,
     /// A scene packet has arrived and the trip is displayed.
     shown: bool,
     stale: bool,
     /// Packets which could not be applied.
     failures: usize,
-    interface: Pass,
-    blit: g::RenderPipeline,
-    layout: g::BindGroupLayout,
 }
-
+impl std::ops::Deref for Stage {
+    type Target = Screen;
+    fn deref(&self) -> &Screen {
+        &self.screen
+    }
+}
+impl std::ops::DerefMut for Stage {
+    fn deref_mut(&mut self) -> &mut Screen {
+        &mut self.screen
+    }
+}
 impl Stage {
     fn new(source: SurfaceSource, size: (u32, u32), public: PathBuf) -> Result<Self, String> {
-        let mut desc = g::InstanceDescriptor::new_without_display_handle();
-        desc.backends = g::Backends::METAL;
-        let instance = g::Instance::new(desc);
-        let surface = source
-            .create(&instance)
-            .map_err(|e| format!("창 표면: {e}"))?;
-        let adapter = pollster::block_on(instance.request_adapter(&g::RequestAdapterOptions {
-            compatible_surface: surface.as_ref(),
-            power_preference: g::PowerPreference::HighPerformance,
-            ..Default::default()
-        }))
-        .map_err(|e| format!("Metal GPU: {e}"))?;
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&scene::Renderer::device(&adapter)))
-                .map_err(|e| format!("Metal device: {e}"))?;
-        let surface = match surface {
-            Some(s) => {
-                let mut config = s
-                    .get_default_config(&adapter, size.0, size.1)
-                    .ok_or("지원하지 않는 창 표면")?;
-                let formats = s.get_capabilities(&adapter).formats;
-                if let Some(format) = formats.into_iter().find(g::TextureFormat::is_srgb) {
-                    config.format = format;
-                }
-                config.present_mode = g::PresentMode::Fifo;
-                s.configure(&device, &config);
-                Some((s, config))
-            }
-            None => None,
-        };
-        let format = surface.as_ref().map_or(OFFSCREEN, |(_, c)| c.format);
-        let layout = device.create_bind_group_layout(&g::BindGroupLayoutDescriptor {
-            label: Some("Scene"),
-            entries: &[g::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: g::ShaderStages::FRAGMENT,
-                ty: g::BindingType::Texture {
-                    sample_type: g::TextureSampleType::Float { filterable: false },
-                    view_dimension: g::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            }],
-        });
-        let module = device.create_shader_module(g::include_wgsl!("live.wgsl"));
-        let blit = device.create_render_pipeline(&g::RenderPipelineDescriptor {
-            label: Some("Scene"),
-            layout: Some(&device.create_pipeline_layout(&g::PipelineLayoutDescriptor {
-                label: Some("Scene"),
-                bind_group_layouts: &[Some(&layout)],
-                ..Default::default()
-            })),
-            vertex: g::VertexState {
-                module: &module,
-                entry_point: Some("cover"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(g::FragmentState {
-                module: &module,
-                entry_point: Some("show"),
-                compilation_options: Default::default(),
-                targets: &[Some(format.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
-        Ok(Self {
-            scene: scene::Renderer::new(device.clone(), queue.clone(), public),
-            interface: Pass::new(&device, format),
-            device,
-            queue,
-            surface,
-            size,
-            shown: false,
-            stale: false,
-            failures: 0,
-            blit,
-            layout,
-        })
+        let screen = Screen::new(source, size)?;
+        let scene = scene::Renderer::new(screen.device.clone(), screen.queue.clone(), public);
+        Ok(Self { screen, scene, shown: false, stale: false, failures: 0 })
     }
-
     fn resize(&mut self, width: u32, height: u32) {
-        self.size = (width.max(1), height.max(1));
-        if let Some((surface, config)) = &mut self.surface {
-            (config.width, config.height) = self.size;
-            surface.configure(&self.device, config);
-        }
+        self.screen.resize(width, height);
         self.stale = true;
     }
-
     fn apply(&mut self, update: &Update) {
         if let Some(packet) = &update.scene {
             match self.scene.apply(packet) {
@@ -154,135 +70,28 @@ impl Stage {
                 }
             }
         }
-        if let Some(patch) = &update.interface {
-            // Creates the texture which the patch goes to.
-            self.interface.scene(&self.device, self.size);
-            self.interface.apply(&self.queue, patch);
-        }
-        for patch in &update.controls {
-            self.interface.scene(&self.device, self.size);
-            self.interface.apply(&self.queue, patch);
+        for patch in update.interface.iter().chain(&update.controls) {
+            self.screen.apply(patch);
         }
         self.shown = update.status.screen == "trip";
     }
 
-    fn compose(&mut self, target: &g::TextureView) {
+    /// Draw the scene if it has changed.
+    fn refresh(&mut self) {
         if self.shown && self.stale {
             self.scene.render([self.size.0, self.size.1]);
             self.stale = false;
         }
-        let behind = self.interface.scene(&self.device, self.size);
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        let picture = self.scene.output().filter(|_| self.shown).map(|texture| {
-            self.device.create_bind_group(&g::BindGroupDescriptor {
-                label: Some("Scene"),
-                layout: &self.layout,
-                entries: &[g::BindGroupEntry {
-                    binding: 0,
-                    resource: g::BindingResource::TextureView(
-                        &texture.create_view(&Default::default()),
-                    ),
-                }],
-            })
-        });
-        {
-            let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
-                label: Some("Scene"),
-                color_attachments: &[Some(g::RenderPassColorAttachment {
-                    view: &behind,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: g::Operations {
-                        load: g::LoadOp::Clear(g::Color::BLACK),
-                        store: g::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            if let Some(picture) = &picture {
-                pass.set_pipeline(&self.blit);
-                pass.set_bind_group(0, picture, &[]);
-                pass.draw(0..3, 0..1);
-            }
-        }
-        self.interface.draw(&self.device, &mut encoder, target);
-        self.queue.submit([encoder.finish()]);
     }
-
     fn present(&mut self) {
-        let Some((surface, config)) = &self.surface else {
-            return;
-        };
-        let frame = match surface.get_current_texture() {
-            g::CurrentSurfaceTexture::Success(frame)
-            | g::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-            g::CurrentSurfaceTexture::Outdated | g::CurrentSurfaceTexture::Lost => {
-                surface.configure(&self.device, config);
-                return;
-            }
-            _ => return,
-        };
-        self.compose(&frame.texture.create_view(&Default::default()));
-        self.queue.present(frame);
+        self.refresh();
+        let scene = self.scene.output().filter(|_| self.shown);
+        self.screen.present(scene);
     }
-
-    /// Composite off screen and read it back, top row first.
     fn save(&mut self, path: &Path) -> Result<(), String> {
-        let (width, height) = self.size;
-        let texture = self.device.create_texture(&g::TextureDescriptor {
-            label: Some("Capture"),
-            size: g::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: g::TextureDimension::D2,
-            format: OFFSCREEN,
-            usage: g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        self.compose(&texture.create_view(&Default::default()));
-        let stride = (width * 4).next_multiple_of(g::COPY_BYTES_PER_ROW_ALIGNMENT);
-        let buffer = self.device.create_buffer(&g::BufferDescriptor {
-            label: Some("Capture"),
-            size: u64::from(stride * height),
-            usage: g::BufferUsages::COPY_DST | g::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        encoder.copy_texture_to_buffer(
-            texture.as_image_copy(),
-            g::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: g::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(stride),
-                    rows_per_image: None,
-                },
-            },
-            texture.size(),
-        );
-        self.queue.submit([encoder.finish()]);
-        buffer.map_async(g::MapMode::Read, .., |r| r.expect("capture"));
-        self.device
-            .poll(g::PollType::wait_indefinitely())
-            .map_err(|e| e.to_string())?;
-        let data = buffer.slice(..).get_mapped_range().unwrap();
-        let pixels: Vec<u8> = data
-            .chunks_exact(stride as usize)
-            .flat_map(|row| row[..(width * 4) as usize].iter().copied())
-            .collect();
-        let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let mut png = png::Encoder::new(std::io::BufWriter::new(file), width, height);
-        png.set_color(png::ColorType::Rgba);
-        png.set_depth(png::BitDepth::Eight);
-        png.write_header()
-            .and_then(|mut w| w.write_image_data(&pixels))
-            .map_err(|e| e.to_string())?;
-        println!("Saved {}", path.display());
-        Ok(())
+        self.refresh();
+        let scene = self.scene.output().filter(|_| self.shown);
+        self.screen.save(scene, path)
     }
 }
 
@@ -737,7 +546,6 @@ pub fn launch(
 ///   `print <expression>`, `memory <label>` of this process
 ///   `shot <file.png>`
 ///   `mark`             leave the frames so far out of the times at the end
-///   `assert <expression>` fails the replay with the line
 /// `scale` is the number of pixels per point, 2 on a Retina display.
 pub fn replay(
     setup: Setup,
@@ -752,10 +560,10 @@ pub fn replay(
     let mut worker = Worker::spawn(setup, (width, height, scale));
     let mut clock = 0.;
     let mut sound = record.map(|_| Sound::offline());
-    let mut times = [Vec::new(), Vec::new(), Vec::new()];
+    let mut times = [Vec::new(), Vec::new()];
     let mut step = |worker: &mut Worker,
                     stage: &mut Stage,
-                    times: &mut [Vec<f64>; 3]|
+                    times: &mut [Vec<f64>; 2]|
      -> Result<(), String> {
         clock += 1. / 60.;
         worker.advance(1. / 60., start_wall + clock * 1000.);
@@ -854,7 +662,7 @@ pub fn replay(
         }
     }
     if let (Some(path), Some(sound)) = (record, &sound) {
-        std::fs::write(path, sound.wav()).map_err(|e| format!("{}: {e}", path.display()))?;
+        sound.save(path)?;
         println!("Saved {}", path.display());
     }
     for (name, times) in ["작업 스레드", "장면 CPU 기록", "장면 GPU 완료까지"].into_iter().zip(&mut times) {
@@ -871,7 +679,7 @@ pub fn replay(
     }
 }
 
-fn report(name: &str, times: &mut [f64]) {
+pub(super) fn report(name: &str, times: &mut [f64]) {
     if times.is_empty() {
         return;
     }
@@ -889,7 +697,7 @@ fn report(name: &str, times: &mut [f64]) {
 }
 
 /// Resident size of this process in MB, as ps counts it.
-fn resident() -> f64 {
+pub(super) fn resident() -> f64 {
     let id = std::process::id().to_string();
     let out = std::process::Command::new("ps")
         .args(["-o", "rss=", "-p", &id])

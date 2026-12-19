@@ -57,6 +57,10 @@ export function webDraws(bytes,trace){
   }
   // 준비용으로 잠깐 만들었다 지운 물체는 목록에 남아 있어도 화면에 나오지 않는다.
   const gone=new Set(json.removed.draw)
+  // 묶음에는 CCTV처럼 앞서 그린 패스의 물체도 남는다. 본 화면에 없고 다른 패스에만 나오는 것은 뺀다.
+  // 거리 때문에 어느 패스에도 없는 물체(LOD)는 양쪽에 다 있으므로 남긴다.
+  const ids=p=>p.draws?[...view(p.draws)]:[],passes=json.pass??[],main=new Set(passes.at(-1)?ids(passes.at(-1)):[])
+  if(main.size)for(const p of passes)for(const id of ids(p))if(!main.has(id))gone.add(id)
   return json.draw.filter(d=>!gone.has(d.id)).map(d=>{
     const i=d.instances&&instances.get(d.instances),n=i?.count??0
     const matrix=i&&view(i.matrix),color=i?.color&&view(i.color),rows=i&&new Float32Array(n*15)

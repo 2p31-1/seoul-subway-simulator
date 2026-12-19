@@ -14,7 +14,7 @@ use seoul_port::material::Surfaces;
 use seoul_port::model::{Instance, Model, ModelId, SceneSink};
 use seoul_port::oracle::{Value, course, read};
 use seoul_port::scene::clearance::Clearance;
-use seoul_port::scene::cityscape::{Blocks, City, Job, Skyline, View};
+use seoul_port::scene::cityscape::{Blocks, City, Job, Piece, Skyline, View};
 use seoul_port::scene::materials::LightMode;
 use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scene::seoul_facades::{SeoulBlock, load_seoul_trees};
@@ -60,7 +60,10 @@ impl SceneSink for Stage {
         list.extend(instances);
     }
     fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize) {
-        self.model(id).draws[draw].instances.truncate(count);
+        let draw = &mut self.model(id).draws[draw];
+        draw.instances.truncate(count);
+        // An empty list would mean a single object.
+        draw.visible &= count > 0;
     }
     fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
     fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
@@ -129,6 +132,12 @@ fn main() {
         let piece = skyline.city.make(job);
         if matches!(job, Job::Horizon(..)) || t.elapsed().as_millis() > 8 {
             println!("{job:?} in {:.2} ms", t.elapsed().as_secs_f64() * 1e3);
+        }
+        // Every tile has signs of its own: one name for the shops, none for the cafés.
+        if let (Job::Tile((i, j), _), Piece::Tile(model)) = (job, &piece) {
+            for draw in model.draws.iter().filter(|d| matches!(&*kit.material(d.material).name, "" | "Seoul shop signs")) {
+                kit.edit(draw.material, false, |m| m.name += &format!(" {i},{j}"));
+            }
         }
         skyline.accept(&mut stage, job, piece);
     }

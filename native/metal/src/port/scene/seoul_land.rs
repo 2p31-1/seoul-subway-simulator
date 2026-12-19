@@ -6,7 +6,7 @@
 //! that is drawn, carved by the roads. What other modules know about a line
 //! comes in through `Rails`.
 use super::bridges::{Span, spans};
-use super::campus::{Way, campus_network, read_ways};
+use super::campus::{campus_network, read_ways};
 use super::clearance::Clearance;
 use super::far_corridor::{corridor_reach, distant_profile};
 use super::far_land::{Key, Raster};
@@ -40,7 +40,7 @@ use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
 use crate::lines::{mix, smoothstep};
-use crate::material::{Mat, Material, Program, Surfaces, mat};
+use crate::material::{KeyMap, Mat, Material, Program, Surfaces, mat};
 use crate::model::Model;
 use crate::seoul::city::{read, unzip};
 use crate::seoul::cover::Cover;
@@ -71,7 +71,7 @@ pub fn is_water(cover: &Cover, anyang_x: fn(f64) -> f64, x: f64, z: f64) -> bool
 /// surface around the railway is lowered; the rail profile is untouched.
 pub struct Heights {
     raster: Arc<Raster>,
-    pub cut: HashMap<(i32, i32), f64>,
+    pub cut: KeyMap<(i32, i32), f64>,
     /// Signed place in the tunnel section of the 32 m vertices near one.
     pub nodes: TerrainNodes,
 }
@@ -103,7 +103,7 @@ impl Heights {
 
     /// `shapeTerrain`.
     pub fn new(c: &Course, raster: &Arc<Raster>, cover: &Cover, rails: Rails) -> Self {
-        let mut out = Self { raster: raster.clone(), cut: HashMap::new(), nodes: rails.nodes };
+        let mut out = Self { raster: raster.clone(), cut: KeyMap::default(), nodes: rails.nodes };
         let water = |x: f64, z: f64| is_water(cover, rails.anyang_x, x, z);
         out.cut_rivers(c, &water);
         out.cut_railway(c, rails.mountain);
@@ -300,7 +300,7 @@ pub struct Ground {
     water: Arc<SeoulWater>,
     carve: Arc<Carve>,
     /// For every tile of the raster and one around it.
-    blocks: HashMap<(i32, i32), OnceLock<Block>>,
+    blocks: KeyMap<(i32, i32), OnceLock<Block>>,
 }
 impl Ground {
     pub fn new(course: &Arc<Course>, heights: &Arc<Heights>, water: &Arc<SeoulWater>, carve: Arc<Carve>) -> Self {
@@ -430,33 +430,42 @@ pub fn on_track(yards: &Yards, x: f64, z: f64, w: f64, l: f64, angle: f64) -> bo
 /// The files every line shares, read once.
 pub struct LandData {
     pub raster: Arc<Raster>,
-    pub streets: Arc<RoadMap>,
+    /// The road map with the ways of the campuses.
+    pub streets: RoadNetwork,
     pub towers: Towers,
-    pub cover: Cover,
+    /// The land cover with the rivers drawn in.
+    pub cover: RiverCover,
     pub yards: Yards,
     pub woodland: Woodland,
     pub water: Arc<SeoulWater>,
-    pub ways: Vec<Way>,
 }
 impl LandData {
     /// Most of it is packed into the program; see `seoul/pack.rs`.
     pub fn load() -> Result<Arc<Self>, String> {
         std::thread::scope(|s| {
-            let streets = s.spawn(RoadMap::open);
+            let streets = s.spawn(|| {
+                let ways = read_ways(&read("data/seoul-campus.json")?).map_err(|e| e.to_string())?;
+                let mut streets = RoadNetwork::new(Arc::new(RoadMap::open()));
+                campus_network(&mut streets, &ways);
+                Ok::<_, String>(streets)
+            });
             let grids = s.spawn(|| (pack::raster(), pack::yards(), pack::towers()));
-            let water = s.spawn(SeoulWater::load);
+            let water = s.spawn(|| {
+                let water = SeoulWater::load()?;
+                let cover = water.river_cover(&Cover::open());
+                Ok::<_, String>((water, cover))
+            });
             let woodland = woodland::decode(&unzip("data/seoul-woodland.bin")?)?;
-            let ways = read_ways(&read("data/seoul-campus.json")?).map_err(|e| e.to_string())?;
+            let (water, cover) = water.join().unwrap()?;
             let (raster, yards, towers) = grids.join().unwrap();
             Ok(Arc::new(Self {
                 raster: Arc::new(raster),
-                streets: Arc::new(streets.join().unwrap()),
+                streets: streets.join().unwrap()?,
                 towers,
-                cover: Cover::open(),
+                cover,
                 yards,
                 woodland,
-                water: water.join().unwrap()?,
-                ways,
+                water,
             }))
         })
     }
@@ -467,8 +476,7 @@ impl LandData {
 // Keep crossing streets, ramps and the original shared map for other lines.
 /// `bridgeRoads(c, await campusRoads(roads))`: the roads of one line.
 pub fn line_roads(c: &Course, data: &LandData) -> Arc<RoadNetwork> {
-    let mut roads = RoadNetwork::new(data.streets.clone());
-    campus_network(&mut roads, &data.ways);
+    let mut roads = data.streets.clone();
     match &*c.line.code {
         "K7" => ttukseom_roads(&mut roads),
         "Kc" => gyeongwon_roads(&mut roads),
@@ -544,7 +552,7 @@ pub struct SeoulLand {
 impl SeoulLand {
     pub fn new(course: &Arc<Course>, data: &Arc<LandData>, envelope: &Arc<Clearance>) -> Arc<Self> {
         let c = &**course;
-        let cover = data.water.river_cover(&data.cover);
+        let cover = data.cover.clone();
         let mut nodes = TerrainNodes::new();
         gyeongwon_cutting(c, &mut nodes);
         if c.line.code == "Kc" && c.stations.iter().any(|s| s.stop.code == "K113") {
@@ -942,7 +950,7 @@ pub(crate) mod tests {
             let (plan, tracks) = departure(&db, code, from, 1., None, None);
             let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
             let envelope = time("clearance", 1, || Arc::new(Clearance::new(&c)));
-            time("river cover", 1, || data.water.river_cover(&data.cover));
+            time("river cover", 1, || data.water.river_cover(&Cover::open()));
             time("roads", 1, || line_roads(&c, &data));
             let land = time("whole line", 1, || SeoulLand::new(&c, &data, &envelope));
             time("heights", 1, || {
