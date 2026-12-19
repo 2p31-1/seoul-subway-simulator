@@ -283,11 +283,13 @@ impl Renderer {
             hidden: vec![],
         };
         let mut passes = vec![];
+        let mut probing = false;
         if let Reflection::Probe { index, yaw, .. } = l.reflection
             && self.memory.station != Some(index)
             && !f.low
         {
             self.memory.station = Some(index);
+            probing = true;
             if !self.has_target(CUBE) {
                 self.make_cube(CUBE, 256);
             }
@@ -356,7 +358,12 @@ impl Renderer {
                 quality: if f.low { "low" } else { "high" }.into(),
             },
         );
-        self.render(output)
+        let stats = self.render(output);
+        if stats.waiting > 0 && probing {
+            // 빠진 물체가 있는 채로 찍었다. 셰이더가 준비되면 다시 찍는다.
+            self.memory.station = None;
+        }
+        stats
     }
 
     /// 구름, 비와 눈, 창의 물방울. 재질의 값과 보이는지만 프레임마다 바꾼다.
