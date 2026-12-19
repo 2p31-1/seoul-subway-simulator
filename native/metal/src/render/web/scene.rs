@@ -1865,8 +1865,10 @@ impl Renderer {
     fn scene_items(&mut self, encoder: &mut g::CommandEncoder, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, p: &Pass, output: Output) -> Vec<Item> {
         let (values, lights) = Self::pass_values(p);
         let mut values = values;
-        let size = match p.target.as_ref().and_then(|t| t.viewport) {
-            Some([.., w, h]) => [w as f64, h as f64],
+        // 점의 크기는 그리는 곳의 화소로 센다. 작은 타깃에서는 그만큼 크게 보인다.
+        let size = match &p.target {
+            Some(scn::PassTarget { viewport: Some([.., w, h]), .. }) => [*w as f64, *h as f64],
+            Some(t) => self.target_size(t.id).unwrap_or(self.drawing).map(f64::from),
             None => self.drawing.map(f64::from),
         };
         values.insert("web_viewport".into(), size.to_vec());
