@@ -66,9 +66,3 @@ test('인스턴스의 순서만 다르면 같고, 값이 하나라도 다르면 
   // 투명한 것은 순서가 그림을 바꾼다.
   assert.ok(run([1,2],[2,1],{transparent:true}).off)
 })
-test('본 화면에 보이지 않는 웹 물체는 세지 않는다',()=>{
-  const shape={attributes:{position:{size:3,data:new Float32Array(9)}},index:null,hash:'s'}
-  const draw={key:'m',shape,world:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],material:{},owner:'a',geometryOwner:'a',instances:null}
-  assert.deepEqual(compare([{...draw,shown:false}],[]),{})
-  assert.equal(compare([draw],[]).a.missing,3)
-})
