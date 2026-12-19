@@ -8,7 +8,7 @@ use crate::{
     canvas::surface::{Image, Surface},
     core::{
         Glass, Hands, Painter, Patch, Tree, Ui,
-        paint::behind,
+        paint::{behind, bounds, veiled},
         style::{BLOCK, Overflow},
     },
     desk::{self, Layer, Show, Window},
@@ -141,6 +141,8 @@ const REST: f32 = 0.02;
 struct Small {
     hud: TouchHud,
     surface: Surface,
+    /// The same behind the frosted panels of a menu.
+    veiled: Option<Surface>,
     /// What the fingers act on.
     trip: Option<Trip>,
     shown: bool,
@@ -151,6 +153,8 @@ pub struct Interface {
     space: Space,
     /// The map in the window.
     place: [f32; 4],
+    /// Last time at which a gesture has moved the map.
+    map_moved: f64,
     catalog: Catalog,
     map: Map,
     pick: Pick,
@@ -216,6 +220,7 @@ impl Interface {
             window,
             space: Space { width: 0., height: 0., touch: false, insets: [0.; 4] },
             place: [0.; 4],
+            map_moved: f64::NEG_INFINITY,
             catalog,
             map,
             pick,
@@ -263,6 +268,7 @@ impl Interface {
         self.small = (touch || touch::Screen::small(width, height)).then(|| Small {
             hud: TouchHud::new(touch::Screen::new(width, height, scale, insets), self.now),
             surface: Surface::new(self.surface.width, self.surface.height),
+            veiled: None,
             trip: None,
             shown: false,
         });
@@ -370,6 +376,10 @@ impl Interface {
     pub fn tree(&self) -> &Tree<Act> {
         &self.tree
     }
+    /// The picture of the small controls as it lies below the rest.
+    pub fn controls_picture(&self) -> Option<&Surface> {
+        self.small.as_ref().map(|s| s.veiled.as_ref().unwrap_or(&s.surface))
+    }
     pub fn surface(&self) -> &Surface {
         &self.surface
     }
@@ -402,6 +412,9 @@ impl Interface {
         if self.toast.as_ref().is_some_and(|t| t.1 <= now) {
             self.toast = None;
         }
+        if now - self.map_moved > 150. {
+            self.map.settle();
+        }
         self.layered = view.is_some_and(|v| v.layer.is_some());
         self.build(clock, view);
         // The size of the map follows from the rest of the screen.
@@ -424,7 +437,22 @@ impl Interface {
                     small.trip = None;
                 }
             }
-            dirty.extend(small.hud.paint(&mut small.surface));
+            let parts = small.hud.paint(&mut small.surface);
+            let glass = self.painter.glass();
+            let full = [0, 0, small.surface.width as i32, small.surface.height as i32];
+            let seen = |g: &Glass| {
+                let b = bounds(g);
+                [b[0].max(full[0]), b[1].max(full[1]), b[2].min(full[2]), b[3].min(full[3])]
+            };
+            if !small.shown || glass.is_empty() {
+                if small.veiled.take().is_some() {
+                    dirty.push(full);
+                }
+            } else if !parts.is_empty() || small.veiled.is_none() || self.sent != glass {
+                small.veiled = Some(veiled(&small.surface, glass));
+                dirty.extend(self.sent.iter().chain(glass).map(seen).filter(|b| b[0] < b[2] && b[1] < b[3]));
+            }
+            dirty.extend(parts);
         }
         self.patches(crate::core::paint::joined(dirty))
     }
@@ -445,7 +473,7 @@ impl Interface {
                 pixels.extend_from_slice(&self.surface.pixels()[y * row + from..y * row + to]);
             }
             if let Some(small) = &self.small {
-                behind(&small.surface, rect, &mut pixels);
+                behind(small.veiled.as_ref().unwrap_or(&small.surface), rect, &mut pixels);
             }
             Patch { size, rect, pixels, glass: glass.clone() }
         };
@@ -761,6 +789,7 @@ impl Interface {
         if act == Act::Plan {
             let [l, t, ..] = self.place;
             self.map.scale_at(f64::from(-dy * 0.002).exp(), f64::from(x - l), f64::from(y - t));
+            self.map_moved = self.now;
             return true;
         }
         let _ = dx;
@@ -883,6 +912,7 @@ impl Interface {
         }
     }
     fn drag_map(&mut self, i: usize, dx: f32, dy: f32) {
+        self.map_moved = self.now;
         let [l, t, ..] = self.place;
         let f = (self.held[i].x, self.held[i].y);
         let other = self.held.iter().enumerate().find(|(k, o)| *k != i && o.act == Some(Act::Plan)).map(|(_, o)| (o.x, o.y));
@@ -1027,6 +1057,23 @@ impl Interface {
         true
     }
 
+    /// Scroll the lists around a control until it can be seen.
+    fn reveal(&mut self, act: Act) {
+        let Some(i) = self.tree.nodes.iter().position(|n| n.action == Some(act)) else { return };
+        let [_, y, _, h] = self.tree.nodes[i].area();
+        let mut at = i;
+        while at != 0 {
+            at = self.tree.nodes[at].parent;
+            let n = &self.tree.nodes[at];
+            if let Some(list) = n.action.filter(|_| n.style.overflow == Overflow::Scroll) {
+                let [_, top, _, tall] = n.area();
+                let by = if y < top { y - top } else { (y + h - top - tall).clamp(0., (y - top).max(0.)) };
+                if by != 0. {
+                    self.scroll(list, by);
+                }
+            }
+        }
+    }
     /// On to the next control, in reading order, and round again.
     fn move_ring(&mut self) {
         let list = self.reachable();
@@ -1037,7 +1084,11 @@ impl Interface {
         };
         self.blur();
         let at = now.and_then(|n| list.iter().position(|a| *a == n));
-        self.ring = list.get(at.map_or(0, |i| (i + 1) % list.len().max(1))).copied();
+        let next: Option<Act> = list.get(at.map_or(0, |i| (i + 1) % list.len().max(1))).copied();
+        self.ring = next;
+        if let Some(act) = next {
+            self.reveal(act);
+        }
         if let Some(act @ (Act::Query | Act::StartTime | Act::SceneTime | Act::TrainTime)) = self.ring.take_if(|a| matches!(a, Act::Query | Act::StartTime | Act::SceneTime | Act::TrainTime)) {
             let left = self.tree.nodes.iter().find(|n| n.action == Some(act)).map_or(0., |n| n.area()[0]);
             self.focus_on(act, left);
