@@ -353,13 +353,20 @@ mod tests {
                     return Value::Null;
                 }
                 let (d, e) = (cuts[i], cuts[i + 1]);
-                chunks(&c, d, e, (e - d).abs(), |b, a, z| drop(arex_west(b, a, z)))
+                chunks(&c, d, e, (e - d).abs(), |b, a, z| {
+                    arex_west(b, a, z);
+                })
             });
             Value::object([
                 ("cuts", cuts.clone().into()),
                 ("rails", sample(lo, hi, 11.3, |d| susaek_rails(&c, d).into())),
                 ("flags", flags.into()),
-                ("track", chunks(&c, lo + 1400., hi, 120., |b, a, z| drop(arex_west(b, a, z)))),
+                (
+                    "track",
+                    chunks(&c, lo + 1400., hi, 120., |b, a, z| {
+                        arex_west(b, a, z);
+                    }),
+                ),
                 ("split", split.collect::<Vec<_>>().into()),
             ])
         });

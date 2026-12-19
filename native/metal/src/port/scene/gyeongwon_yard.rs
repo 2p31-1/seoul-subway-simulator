@@ -285,7 +285,7 @@ pub fn gyeongwon_building(x: f64, z: f64) -> bool {
 // keeps the combined grade (including the rising main) below 30 per mille.
 pub fn bundang_cut_depth(t: f64) -> f64 {
     let u = js::max(0., js::min(1., (t + 620.) / 360.));
-    let rise = if u < 0.1 { 5. * u * u } else { if u > 0.9 { 0.9 - 5. * js::pow((1. - u), 2.) } else { u - 0.05 } };
+    let rise = if u < 0.1 { 5. * u * u } else { if u > 0.9 { 0.9 - 5. * js::pow(1. - u, 2.) } else { u - 0.05 } };
     7.9 * (1. - rise / 0.9)
 }
 
@@ -424,13 +424,13 @@ fn cut_wires(b: &Batch, yard: &Yard, a: f64, z: f64, track: &Branch, x: Axis) {
     }
     supports(a, z, |d, _| {
         let out = x(d) + sign * c.dir * 3.48;
-        let H = h(d);
-        let top = H + 1.2;
-        let bottom = js::min(0., H - 1.);
+        let level = h(d);
+        let top = level + 1.2;
+        let bottom = js::min(0., level - 1.);
         b.pole(Mat::STEEL, d, out, (bottom + top) / 2., 0.108, top - bottom, 0x918f86);
-        b.rod(Mat::STEEL, b.coord(d, out, top), b.coord(d, x(d), H + 0.88), 0.059, 0x797770, 0.);
-        b.rod(Mat::STEEL, b.coord(d, out, H - 0.58), b.coord(d, x(d), H), 0.032, 0x605e59, 0.);
-        b.rod(Mat::STEEL, b.coord(d, out, H - 0.66), b.coord(d, (out + x(d)) / 2., H + 1.04), 0.04, 0x888987, 0.);
+        b.rod(Mat::STEEL, b.coord(d, out, top), b.coord(d, x(d), level + 0.88), 0.059, 0x797770, 0.);
+        b.rod(Mat::STEEL, b.coord(d, out, level - 0.58), b.coord(d, x(d), level), 0.032, 0x605e59, 0.);
+        b.rod(Mat::STEEL, b.coord(d, out, level - 0.66), b.coord(d, (out + x(d)) / 2., level + 1.04), 0.04, 0x888987, 0.);
     });
 }
 
@@ -650,7 +650,7 @@ pub(crate) mod fixture {
     use crate::js;
     use crate::oracle::Value;
     use crate::scene::geometry::Batch;
-    use crate::scene::guro_yard::fixture::{self, KIT, drawn};
+    use crate::scene::guro_yard::fixture::{self, drawn};
     use crate::scene::open_station::Apron;
     use crate::scene::verge::{VergeLand, set_verge_land};
     use crate::scene::way::gap_at;
@@ -748,7 +748,9 @@ mod tests {
             }
             let building = [[-1504., 4539.], [586., 5187.], [1287., 5167.], [1., 2.]].map(|[x, z]| Value::from(gyeongwon_building(x, z)));
             let shoulder = |a: f64, z: f64, s: f64| {
-                chunks(&c, a, z, 120., |b, a, z| drop(gyeongwon_yard_shoulder(b, a, z, s, &|d| s * 2. + d * 1e-5)))
+                chunks(&c, a, z, 120., |b, a, z| {
+                    gyeongwon_yard_shoulder(b, a, z, s, &|d| s * 2. + d * 1e-5);
+                })
             };
             let mapped = |x: f64| sample(200., 5220., 101., |z| f64::from(gyeongwon_mapped(&c, x, z)).into());
             Value::object([

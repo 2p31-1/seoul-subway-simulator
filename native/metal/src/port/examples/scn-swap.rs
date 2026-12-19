@@ -14,14 +14,25 @@ use seoul_port::oracle::{Value, course, read};
 use seoul_port::scene::verge::{VergeLand, set_verge_land};
 use seoul_port::scene::way::track_section;
 use seoul_port::scn::Packet;
+use seoul_port::seoul::network::{Database, departure};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::Instant;
 
 fn main() {
     let base = std::env::args().nth(1).expect("path of the pose without its extension");
     let packet = std::fs::read(format!("{base}.scn")).unwrap();
     let input = read(&mut std::fs::read(format!("{base}.port")).unwrap().as_slice());
-    let course = course(&input);
+    let mut course = course(&input);
+    if course.line.code.starts_with("K2") {
+        // The other roads at Seongsu, which the comparison files leave out.
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul.json");
+        let network = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let roads = departure(&network, &course.line.code, 0, 1., None, None).1[&course.line.code][0].seongsu.clone();
+        Arc::make_mut(&mut Arc::get_mut(&mut course).unwrap().track).seongsu = roads;
+        // The roads look the network up when a cell first needs them.
+        std::mem::forget(network);
+    }
     let kit = Surfaces::open();
     if input["asked"]["ground"].some().is_some() {
         let ground = answers(&input["asked"]["ground"]);

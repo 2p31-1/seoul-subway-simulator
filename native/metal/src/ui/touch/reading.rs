@@ -62,6 +62,8 @@ pub struct Reading {
     /// Share of the risk of derailment, when there is one.
     pub risk: f64,
     pub hint: String,
+    /// The hint asks for the brake.
+    pub brake: bool,
     /// The hint is only a time, which waits for a tap.
     pub timing: bool,
     pub alert: Option<Alert>,
@@ -91,7 +93,7 @@ fn whole(v: f64) -> String {
     format!("{}", round(v) as i64)
 }
 /// "12:34:56" of seconds of the day.
-fn clock(seconds: f64) -> String {
+pub fn clock(seconds: f64) -> String {
     let s = ((seconds * 1000.).trunc() / 1000.).floor().rem_euclid(86400.) as u32;
     format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
 }
@@ -357,6 +359,7 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
         buzzing,
         risk,
         timing: hint == timing,
+        brake,
         hint,
         alert,
         door: match t.phase {

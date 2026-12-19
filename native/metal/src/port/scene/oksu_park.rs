@@ -1460,6 +1460,14 @@ mod tests {
             web.check(&format!("jayang.{}", n - 1), |p, w, h| jayang::totem(p, n, w, h));
         }
         assert_eq!(web.drawings.len(), 17);
+        if std::env::var_os("PORT_COST").is_some() {
+            use crate::canvas::canvas_map;
+            use crate::scene::oksu_station::tests::spent;
+            println!("park map {:.1} ms", spent(|| canvas_map(3072., 960., ttukseom::park_map)));
+            println!("lane marks {:.1} ms", spent(|| canvas_map(180., 3072., ttukseom::lane_marks)));
+            println!("gallery {:.1} ms", spent(|| canvas_map(2048., 384., |p, w, h| cheongdam::gallery_panels(p, w, h, false))));
+            println!("setts {:.1} ms", spent(|| canvas_map(512., 512., setts)));
+        }
     }
 
     #[test]

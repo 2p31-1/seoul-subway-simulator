@@ -1,5 +1,4 @@
 //! src/scene/jungang.ts
-use crate::course::Course;
 use crate::geom::*;
 use crate::js;
 use crate::material::Mat;
@@ -54,7 +53,7 @@ fn yangsu_cycleway(b: &Batch, pool: f64) {
             box_(Mat::PAINT, mid, x, -0.9, 0.32, 1.74, run - 0.08, chord);
             box_(Mat::PAINT, mid, x, -1.71, 0.51, 0.17, run - 0.08, 0x5c4036);
             box_(Mat::STEEL, mid, side * 1.86, 0.97, 0.069, 0.092, run, 0x795648);
-            for j in js::range(0., (if through { 20. } else { 10. })) {
+            for j in js::range(0., if through { 20. } else { 10. }) {
                 let d = a + j * short / 10.;
                 box_(Mat::PAINT, d, x, -0.83, 0.51, 1.74, 0.095, 0x765042);
                 box_(Mat::STEEL, d, side * 1.86, 0.43, 0.064, 1.12, 0.064, 0x63463d);
@@ -102,7 +101,7 @@ fn yangsu_cycleway(b: &Batch, pool: f64) {
 fn girder(b: &Batch, start: f64, end: f64, bays: f64, pool: f64, long: bool) {
     let c = &b.course;
     let rise = if long { 3.16 } else { 0. };
-    let depth = |fraction: f64| 2.85 + rise * js::pow((2. * fraction - 1.), 2.);
+    let depth = |fraction: f64| 2.85 + rise * js::pow(2. * fraction - 1., 2.);
     let step = (end - start) / bays;
     for i in js::range_to(0., bays) {
         let a = start + i * step;

@@ -9,7 +9,7 @@
 #[path = "../src/render/web/glsl.rs"]
 mod glsl;
 #[allow(dead_code)]
-#[path = "../src/render/skins/mod.rs"]
+#[path = "../src/render/web/skins.rs"]
 mod skins;
 
 use serde::Deserialize;

@@ -1,0 +1,124 @@
+//! Time, weather, scenery and sound.
+use super::*;
+use crate::{act::Toggle, icons::Icon, touch::guide::round};
+
+pub struct Settings<'a> {
+    /// What the list of times of day shows.
+    pub light: &'a str,
+    /// "12:00"
+    pub time: &'a str,
+    /// 맑음, 흐림, 비, 눈, 안개
+    pub weather: usize,
+    /// Switches which are on.
+    pub on: &'a [Toggle],
+    pub quality: &'a str,
+    pub volume: f32,
+    /// With the choice of the hand for the lever.
+    pub touch: bool,
+}
+const LABEL: Type = Type::new(13., 650., css("#c2ccda"));
+const TWO: [Track; 2] = [Track::Share(1.); 2];
+const FIVE: [Track; 5] = [Track::Fraction(1.); 5];
+const PAIR: Style = Style { columns: &TWO, gap: [10., 10.], ..BLOCK }.fixed();
+
+impl Settings<'_> {
+    pub(super) fn show(&self, ui: &mut Ui<Act>, space: &Space) {
+        let small = space.small();
+        title(ui, "환경 설정", small);
+        let field = input(small).margin(8., 0., 0., 0.);
+        let field = field.text(field.text.weight(650.));
+        let pair = if small { PAIR.gaps(7.) } else { PAIR };
+        let around = if small { 12. } else { 20. };
+        let light = if space.width <= 410. { field.text(field.text.size(13.)) } else { field };
+        ui.add(pair, |ui| {
+            ui.add(COLUMN, |ui| {
+                ui.say(LABEL, "시간대");
+                crate::start::choice(ui, Choice::Light, light, self.light.to_owned());
+            });
+            ui.add(COLUMN, |ui| {
+                ui.say(LABEL, "시각 설정");
+                ui.field(Act::SceneTime, field, Field::Time(self.time.to_owned()));
+            });
+        });
+        let note = Type::new(12., 400., css("#96a8bd")).line(1.85);
+        ui.text(BLOCK.text(note).margin(6., 0., 0., 0.).fixed(), "시간표 운행 중에는 풍경의 시각만 바뀝니다.");
+
+        ui.add(COLUMN.margin(around, 0., around, 0.).fixed(), |ui| {
+            ui.text(BLOCK.text(LABEL).margin(0., 0., 9., 0.), "날씨");
+            let sky = ui.tree.enter(Style { columns: &FIVE, ..BLOCK.gaps(if small { 5. } else { 7. }) });
+            let list: [(Icon, &str); 5] =
+                [(icons::SUN, "맑음"), (icons::CLOUD, "흐림"), (icons::CLOUD_RAIN, "비"), (icons::SNOWFLAKE, "눈"), (icons::CLOUD_FOG, "안개")];
+            for (i, (icon, name)) in list.into_iter().enumerate() {
+                let on = i == self.weather;
+                let (ink, back, edge) = if on { ("#defc89", "#2b392d", "#acc957") } else { ("#c2ccda", "#1b2635", "#344353") };
+                let ink = css(ink);
+                let style = Style { column: true, ..MIDDLE.gaps(if small { 5. } else { 8. }).pad(if small { sides(9., 1.) } else { sides(13., 2.) }).round(12.).fill(css(back)).line(1., css(edge)) };
+                ui.on(on).control(Act::Weather(i as u8), true, style, |ui| {
+                    ui.icon(icon, 21., ink);
+                    ui.say(Type::new(13., 400., ink), name);
+                });
+            }
+            ui.tree.leave(sky);
+        });
+        ui.add(COLUMN.margin(0., 0., around, 0.).fixed(), |ui| {
+            ui.text(BLOCK.text(LABEL).margin(0., 0., 9., 0.), "풍경과 승객");
+            let layers = ui.tree.enter(pair);
+            self.switch(ui, space, Toggle::Terrain, Some(icons::MOUNTAIN), "지형");
+            self.switch(ui, space, Toggle::Roads, Some(icons::MILESTONE), "도로");
+            self.switch(ui, space, Toggle::Cars, Some(icons::CAR_FRONT), "자동차·버스");
+            self.switch(ui, space, Toggle::Passengers, Some(icons::USERS), "승객·보행자");
+            ui.tree.leave(layers);
+        });
+        let more = ui.tree.enter(pair);
+        ui.add(COLUMN, |ui| {
+            ui.say(LABEL, "그래픽");
+            crate::start::choice(ui, Choice::Quality, field, self.quality.to_owned());
+        });
+        ui.add(COLUMN, |ui| {
+            ui.add(BLOCK.spread(), |ui| {
+                ui.say(LABEL, "음량");
+                ui.say(LABEL.color(css("#e2edff")), &format!("{}%", round(f64::from(self.volume) * 100.)));
+            });
+            ui.field(Act::Volume, BLOCK.height(44.).line(1., Color::CLEAR).margin(8., 0., 0., 0.), Field::Range { value: self.volume, accent: LIME });
+        });
+        self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
+        ui.tree.leave(more);
+        let more = ui.tree.enter(pair);
+        self.switch(ui, space, Toggle::MouseLook, None, "마우스 따라보기 · Y");
+        self.switch(ui, space, Toggle::Assist, None, "제동 보조");
+        if self.touch {
+            self.switch(ui, space, Toggle::Lefty, None, "왼손 배치");
+        }
+        ui.tree.leave(more);
+        let wide = Style { at_column: [Place::Line(1), Place::Line(-1)], min: [Auto, Px(42.)], ..MIDDLE.round(10.).fill(LIME) };
+        let mut last = PAIR.margin(16., 0., 0., 0.);
+        if small {
+            // Always in sight while the sheet scrolls.
+            last = Style { position: Position::Sticky, ..PAIR.margin(5., 0., 0., 0.).pad([8., 0., 12., 0.]).fill(css("#141e2b")) };
+            last.inset[2] = Px(-12.);
+        }
+        ui.add(last, |ui| {
+            ui.control(Act::Done, true, wide, |ui| {
+                ui.say(Type::new(14., 750., css("#122016")), "완료");
+            });
+        });
+    }
+    fn switch(&self, ui: &mut Ui<Act>, space: &Space, toggle: Toggle, icon: Option<Icon>, name: &str) {
+        let on = self.on.contains(&toggle);
+        let ink = css("#e7edf4");
+        let row = if space.small() { Style { min: [Auto, Px(45.)], ..ROW.gaps(4.).pad(sides(9., 7.)) } } else { ROW.gaps(8.).pad(sides(12., 11.)) };
+        let style = row.round(10.).fill(css("#1b2635")).line(1., css("#334150"));
+        ui.on(on).control(Act::Toggle(toggle), true, style, |ui| {
+            if let Some(icon) = icon.filter(|_| space.width > 410.) {
+                ui.icon(icon, 18., ink);
+            }
+            ui.say(LABEL.color(ink).size(if space.width <= 355. { 12. } else { 13. }), name);
+            let (track, knob) = if on { (LIME, css("#142111")) } else { (css("#506075"), WHITE) };
+            let track = Style { margin: [Px(0.), Px(0.), Px(0.), Auto], ..BLOCK.width(32.).height(19.).pad(all(3.)).round(12.).fill(track).fixed() };
+            ui.add(track, |ui| {
+                let left = if on { 13. } else { 0. };
+                ui.add(BLOCK.square(13.).round(7.).fill(knob).margin(0., 0., 0., left).fixed(), |_| ());
+            });
+        });
+    }
+}

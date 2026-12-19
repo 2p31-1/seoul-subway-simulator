@@ -2,8 +2,9 @@
 //! the packet renderer draws both and the pictures can be compared. The
 //! format is in docs/metal-parity/scn-format.md. The app does not use this.
 use crate::geom::ExtraData;
-use crate::material::Surfaces;
+use crate::material::{Blending, Material, Side, Surfaces};
 use crate::model::{CoachGeometry, CoachVertex, Draw, Model, Shape, Topology};
+use crate::texture::{Filter, Image, Wrap};
 use serde_json::{Value as J, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -79,6 +80,12 @@ impl Packet {
             "instanceCount": null, "sphere": [s.center.x, s.center.y, s.center.z, s.radius], "morph": null});
         self.list("geometry").push(record);
         id
+    }
+    /// Give a canvas new pixels: straight RGBA, the first row on top.
+    pub fn paint(&mut self, image: u64, pixels: &[u8]) {
+        let pixels = self.array(pixels, "u8", 4, 1);
+        let record = self.list("image").iter_mut().find(|i| i["id"] == image).expect("no such image");
+        (record["pixels"], record["ops"]) = (pixels, json!([]));
     }
     fn ids(&self, array: &J) -> Vec<u32> {
         let at = array["at"].as_u64().unwrap() as usize;
@@ -157,6 +164,94 @@ impl Packet {
             self.json["pass"][p]["draws"] = self.array(&bytes, "u32", 1, 4);
         }
         (gone.len(), count, missing)
+    }
+
+    /// Names of the plain materials in the packet.
+    pub fn materials(&self) -> Vec<String> {
+        let list = self.json["material"].as_array().unwrap();
+        list.iter().filter_map(|m| m["name"].as_str()).filter(|n| !n.is_empty()).map(String::from).collect()
+    }
+    /// Put the canvas of a ported sign in place of the picture of the web
+    /// material with its name. Returns what else differs: the settings of
+    /// the material and of its texture. `None` without such a material.
+    pub fn repaint(&mut self, ours: &Material) -> Option<Vec<String>> {
+        let web = self.list("material").iter().find(|m| m["name"] == *ours.name)?.clone();
+        let mut out = vec![];
+        let mut same = |name: &str, web: &J, ours: J| {
+            let equal = match (web.as_f64(), ours.as_f64()) {
+                (Some(a), Some(b)) => a == b,
+                _ => *web == ours,
+            };
+            if !equal {
+                out.push(format!("{name}: {web} / {ours}"));
+            }
+        };
+        let side = match ours.side {
+            Side::Front => "front",
+            Side::Back => "back",
+            Side::Double => "double",
+        };
+        same("type", &web["type"], if ours.lighting == crate::material::Lighting::Basic { "MeshBasicMaterial" } else { "other" }.into());
+        for (i, c) in [ours.color.r, ours.color.g, ours.color.b].into_iter().enumerate() {
+            same("color", &web["color"][i], c.into());
+        }
+        same("side", &web["side"], side.into());
+        same("blending", &web["blending"], if ours.blending == Blending::Normal { "normal" } else { "other" }.into());
+        for (name, v) in [("opacity", ours.opacity), ("alphaTest", ours.alpha_test)] {
+            same(name, &web[name], v.into());
+        }
+        let flags = [
+            ("transparent", ours.transparent),
+            ("forceSinglePass", ours.force_single_pass),
+            ("depthWrite", ours.depth_write),
+            ("depthTest", ours.depth_test),
+            ("colorWrite", ours.color_write),
+            ("vertexColors", ours.vertex_colors),
+            ("fog", ours.fog),
+            ("toneMapped", ours.tone_mapped),
+        ];
+        for (name, v) in flags {
+            same(name, &web[name], v.into());
+        }
+        same("maps", &web["maps"].as_object().map_or(0, |m| m.len()).into(), 1.into());
+        let map = ours.map.as_ref().unwrap();
+        let Image::Canvas(canvas) = &map.image else { panic!("{} is not a canvas", ours.name) };
+        let texture = self.list("texture").iter().find(|t| t["id"] == web["maps"]["map"]).unwrap().clone();
+        let wrap = |w| match w {
+            Wrap::Clamp => "clamp",
+            Wrap::Repeat => "repeat",
+            Wrap::Mirror => "mirror",
+        };
+        let filter = |f| match f {
+            Filter::Nearest => "nearest",
+            Filter::Linear => "linear",
+            Filter::NearestMipNearest => "nearest-mip-nearest",
+            Filter::LinearMipNearest => "linear-mip-nearest",
+            Filter::NearestMipLinear => "nearest-mip-linear",
+            Filter::LinearMipLinear => "linear-mip-linear",
+        };
+        same("colorSpace", &texture["colorSpace"], if map.srgb { "srgb" } else { "linear" }.into());
+        for i in 0..2 {
+            same("wrap", &texture["wrap"][i], wrap(map.wrap[i]).into());
+        }
+        same("mag", &texture["mag"], filter(map.mag).into());
+        same("min", &texture["min"], filter(map.min).into());
+        same("anisotropy", &texture["anisotropy"], map.anisotropy.into());
+        for (name, v) in [("flipY", map.flip_y), ("mipmaps", map.mipmaps), ("premultiply", map.premultiply)] {
+            same(name, &texture[name], v.into());
+        }
+        same("channel", &texture["channel"], map.channel.into());
+        for (i, v) in map.matrix().elements.into_iter().enumerate() {
+            same("matrix", &texture["matrix"][i], v.into());
+        }
+        let at = self.list("image").iter().position(|i| i["id"] == texture["image"]).unwrap();
+        same("width", &self.json["image"][at]["width"], canvas.width.into());
+        same("height", &self.json["image"][at]["height"], canvas.height.into());
+        let pixels = self.array(&canvas.pixels, "u8", 4, 1);
+        let image = &mut self.json["image"][at];
+        image["ops"] = json!([]);
+        image["pixels"] = pixels;
+        Some(out)
     }
 
     fn draw(&mut self, model: &Model, d: &Draw, material: u64, shapes: &mut HashMap<usize, u64>) -> (u64, u32) {

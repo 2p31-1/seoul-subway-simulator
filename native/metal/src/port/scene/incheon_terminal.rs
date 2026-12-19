@@ -1,5 +1,5 @@
 //! src/scene/incheon-terminal.ts
-use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
+use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::smoothstep;
@@ -330,7 +330,6 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
     let e = st.edge;
     let g = layout(c, st, gap);
     let (at, x) = (|u: f64| g.at(u), |q: f64| g.x(q));
-    let roads = g.roads;
     let side = gap + 4.32 + e;
     let slab = |u: f64, v: f64, l: f64, r: f64| {
         let a = js::min(at(u), at(v));
