@@ -1,6 +1,7 @@
 // 비교 포즈의 웹 장면을 .scn 묶음으로 저장한다. 형식: docs/metal-parity/scn-format.md
-//   node native/metal/scripts/scene-dump.mjs cab-k3-oksu [@core ...] [--engine node|chrome] [-o 폴더 또는 파일.scn]
+//   node native/metal/scripts/scene-dump.mjs cab-k3-oksu [@core ...] [--engine node|chrome] [--plain-fonts] [-o 폴더 또는 파일.scn]
 // node는 캔버스 화소 없이 명령만, chrome은 헤드리스 Chrome의 2D 캔버스로 화소까지 담는다.
+// --plain-fonts는 이 컴퓨터에 따로 설치한 글꼴(서울남산체, 코레일체 등)이 없는 것처럼 그린다.
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
@@ -10,10 +11,11 @@ import {bundle} from '../js/host/build.mjs'
 import {imageSize,load,shared} from '../js/host/node.mjs'
 
 const root=fileURLToPath(new URL('../../../',import.meta.url))
-const terms=[];let engine='node',out='.'
+const terms=[];let engine='node',out='.',plain=false
 for(let i=2;i<process.argv.length;i++){
   const a=process.argv[i]
   if(a==='--engine')engine=process.argv[++i]
+  else if(a==='--plain-fonts')plain=true
   else if(a==='-o')out=process.argv[++i]
   else terms.push(a)
 }
@@ -86,7 +88,7 @@ if(engine==='node'){
       await page.goto(base)
       await page.evaluate(()=>document.fonts.ready)
       await page.evaluate(sizes=>{globalThis.native={size:f=>sizes[f]}},Object.fromEntries(fs.readdirSync(shared+'materials').filter(f=>f.endsWith('.hdr')).map(f=>['materials/'+f,imageSize(fs.readFileSync(shared+'materials/'+f))])))
-      await page.addScriptTag({content:source})
+      await page.addScriptTag({content:(plain?'globalThis.plainFonts=true;':'')+source})
       saved=undefined
       const {tally,errors}=await page.evaluate(async({p,run})=>{
         const {buffer,...rest}=await (0,eval)('('+run+')')(p)

@@ -18,7 +18,7 @@ xcodebuild test -project SeoulMetal.xcodeproj -scheme SeoulMetal -destination 'p
 xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/pictures   # 단계마다 남긴 그림
 ```
 
-이전 화면을 여는 시험은 `WebSceneTests` 전부와 `RotationTests`·`PortalTests`의 일부이며 Debug에서만 된다. 나머지는 `-configuration Release`로 배포본과 같은 앱을 시험할 수 있다.
+`WebSceneTests`와 `PortalTests`의 일부는 이전 화면을, `RotationTests`는 앱이 알려 주는 그림 크기(`-PictureProbe 1`)를 쓰므로 Debug에서만 된다. 나머지는 `-configuration Release`로 배포본과 같은 앱을 시험할 수 있다.
 
 `RUST_PROFILE=release`를 주지 않으면 엔진이 매우 느려 시험이 시간을 넘긴다. 실행 인자는 `SceneWebViewController.swift`와 `NativeGameViewController.swift`의 첫머리에 있다.
 

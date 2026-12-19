@@ -46,8 +46,11 @@ void seoul_metal_app_resize(const SeoulMetalApp *app, uint32_t width_px, uint32_
 /* Once per CADisplayLink tick. Ticks which come too fast are dropped. */
 void seoul_metal_app_frame(const SeoulMetalApp *app, double timestamp_s);
 /* false: pauses the trip and the sound and returns when the GPU is idle
- * (3 s at most). Call it in didEnterBackground and on interruptions. */
+ * (3 s at most). Call it in didEnterBackground. */
 void seoul_metal_app_set_active(const SeoulMetalApp *app, bool active);
+/* false: an interruption (call, alarm) has taken the sound. Pauses the trip;
+ * the screen goes on and the player may resume it in silence. */
+void seoul_metal_app_set_audible(const SeoulMetalApp *app, bool audible);
 
 /* Every finger under its own id; phase as SEOUL_METAL_POINTER_*. */
 void seoul_metal_app_touch(const SeoulMetalApp *app, uint32_t phase, uint32_t id, float x_pt, float y_pt,
