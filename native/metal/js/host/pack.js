@@ -26,8 +26,23 @@ const plainCompile=T.Material.prototype.onBeforeCompile
 const plainRender=T.Material.prototype.onBeforeRender
 const num=v=>Number.isFinite(v)?v:v>0?1e308:v<0?-1e308:0
 const hash=text=>{let h=0x811c9dc5;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),0x01000193);return (h>>>0).toString(16).padStart(8,'0')}
+/** 셰이더 원문의 64비트 식별값. 장면과 실행 순서에 상관없이 같다. */
+export const identity=text=>{
+  let a=0xdeadbeef,b=0x41c6ce57
+  for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}
+  a=Math.imul(a^a>>>16,2246822507)^Math.imul(b^b>>>13,3266489909)
+  b=Math.imul(b^b>>>16,2246822507)^Math.imul(a^a>>>13,3266489909)
+  return (b>>>0).toString(16).padStart(8,'0')+(a>>>0).toString(16).padStart(8,'0')
+}
 const sphere=s=>s?[s.center.x,s.center.y,s.center.z,s.radius].map(num):null
 const sameMatrix=(a,b)=>{for(let i=0;i<16;i++)if(a[i]!==b[i])return false;return true}
+// NaN은 자기 자신과 같게 본다. 매 프레임 물체마다 불리므로 콜백 없이 돈다.
+const equal=(a,b)=>{
+  const n=a.length
+  if(n!==b.length)return false
+  for(let i=0;i<n;i++)if(a[i]!==b[i]&&(a[i]===a[i]||b[i]===b[i]))return false
+  return true
+}
 const keepDead=600
 
 export class Packer{
@@ -35,7 +50,7 @@ export class Packer{
     this.renderer=renderer
     this.probeOf=new Map()
     this.seq=0;this.drawSerial=0;this.imageSerial=0;this.probeSerial=0
-    this.programs=new Map();this.keys=new Map();this.known=new Set()
+    this.programs=new Map();this.known=new Set()
     this.sent={geometry:new Map(),instances:new Map(),image:new Map(),texture:new Map(),target:new Map(),probe:new Map(),material:new Map()}
     this.objects=new Map()
     this.images=new WeakMap()
@@ -44,6 +59,7 @@ export class Packer{
     this.compiled=new WeakMap()
     this.frame={}
     this.state={}
+    this.native=null
     this.clearOut()
   }
   clearOut(){
@@ -88,11 +104,11 @@ export class Packer{
     if(g.boundingSphere){const {center:c,radius}=g.boundingSphere;versions.push(c.x,c.y,c.z,radius)}
     if(e){
       e.seen=this.seq
-      if(e.versions.length===versions.length&&versions.every((v,i)=>Object.is(v,e.versions[i])))return g.id
+      if(equal(versions,e.versions))return g.id
       e.versions=versions;e.version++
     }else{
       this.sent.geometry.set(g.id,e={versions,version:1,seen:this.seq})
-      g.addEventListener('dispose',e.drop=()=>this.drop('geometry',g.id,g,e.drop))
+      this.listen(e,g,()=>this.drop('geometry',g.id))
     }
     const attributes={}
     for(const name in g.attributes)attributes[name]=this.attribute(g.attributes[name])
@@ -114,7 +130,7 @@ export class Packer{
     const now=[m,m.version,c,c?.version,w,w?.version,o.count,radius,p.x,p.y,p.z]
     if(e){
       e.seen=this.seq
-      if(now.every((v,i)=>Object.is(v,e.now[i])))return o.id
+      if(equal(now,e.now))return o.id
     }
     // 자리를 넉넉히 잡은 배열이 많다. 쓰는 만큼만 보내고 모자라면 두 배로 늘려 다시 보낸다.
     const count=Math.min(o.count,m.count),full=!e||e.now[0]!==m||e.now[2]!==c||count>e.room
@@ -201,7 +217,7 @@ export class Packer{
     if(e){e.seen=this.seq;if(e.now===now)return id}
     else{
       this.sent.target.set(id,e={version:0,seen:this.seq})
-      target.addEventListener('dispose',e.drop=()=>this.drop('target',id,target,e.drop))
+      this.listen(e,target,()=>this.drop('target',id))
     }
     e.now=now
     this.out.target.push({id,kind:target.isWebGLCubeRenderTarget?'cube':'2d',width:target.width,height:target.height,
@@ -230,7 +246,7 @@ export class Packer{
     if(e){e.seen=this.seq;if(e.text===text)return t.id}
     else{
       this.sent.texture.set(t.id,e={version:0,seen:this.seq})
-      t.addEventListener('dispose',e.drop=()=>this.drop('texture',t.id,t,e.drop))
+      this.listen(e,t,()=>this.drop('texture',t.id))
     }
     e.text=text;e.version++
     this.out.texture.push({...record,version:e.version})
@@ -268,27 +284,22 @@ export class Packer{
     if(patched)m.onBeforeCompile(shader,this.renderer)
     const uniforms={}
     for(const name in shader.uniforms)if(own||shader.uniforms[name]!==standard[name])uniforms[name]=shader.uniforms[name]
-    let program=null
+    let program=null,code=null
     if(own||patched){
       const text=shader.vertexShader+'\0'+shader.fragmentShader
-      program=this.programs.get(text)
+      code=identity(text);program=this.programs.get(text)
       if(program===undefined){
         this.programs.set(text,program=this.programs.size+1)
       }
       if(!this.known.has(program)){
         this.known.add(program)
-        this.out.program.push({id:program,vertex:shader.vertexShader,fragment:shader.fragmentShader})
+        this.out.program.push({id:program,hash:code,vertex:shader.vertexShader,fragment:shader.fragmentShader})
       }
     }
     let key=''
     if(patched){key=String(m.customProgramCacheKey());if(/[{(\n]/.test(key)||key.length>80)key='src:'+hash(shader.vertexShader+shader.fragmentShader)}
     else if(own)key='shader:'+(m.name||hash(shader.vertexShader+shader.fragmentShader))
-    if(program!==null){
-      const first=this.keys.get(key)
-      if(first===undefined)this.keys.set(key,program)
-      else if(first!==program)key+='#'+hash(shader.vertexShader+shader.fragmentShader)
-    }
-    const result={version:m.version,uniforms,program,key}
+    const result={version:m.version,uniforms,program,key,hash:code}
     this.compiled.set(m,result)
     if(!old)m.addEventListener('dispose',()=>this.compiled.delete(m))
     return result
@@ -308,8 +319,8 @@ export class Packer{
   material(m){
     let e=this.sent.material.get(m.id)
     if(e?.done===this.seq)return m.id
-    const {uniforms,program,key}=this.compile(m)
-    const record={id:m.id,type:m.type,name:m.name,key,program}
+    const {uniforms,program,key,hash}=this.compile(m)
+    const record={id:m.id,type:m.type,name:m.name,key,program,hash}
     if(m.color)record.color=m.color.toArray()
     if(m.emissive)record.emissive=m.emissive.toArray()
     for(const name of scalars)if(m[name]!==undefined)record[name]=m[name]
@@ -327,15 +338,34 @@ export class Packer{
     const text=JSON.stringify(record)
     if(!e){
       this.sent.material.set(m.id,e={version:0})
-      m.addEventListener('dispose',e.drop=()=>this.drop('material',m.id,m,e.drop))
+      this.listen(e,m,()=>this.drop('material',m.id))
     }
     e.done=e.seen=this.seq
     if(e.text!==text){e.text=text;e.version++;this.out.material.push({...record,version:e.version})}
     return m.id
   }
-  drop(kind,id,source,listener){
-    source?.removeEventListener('dispose',listener)
-    if(this.sent[kind].delete(id))this.gone[kind].push(id)
+  listen(e,source,call){
+    e.source=source;e.heard=call
+    source.addEventListener('dispose',call)
+  }
+  // 단위 상자처럼 모듈이 쥔 형상은 장면보다 오래 산다. 기록을 지울 때 듣개도 떼지 않으면
+  // 그 형상이 이 Packer를, Packer가 지난 장면 전체를 붙잡는다.
+  forget(kind,id){
+    const e=this.sent[kind].get(id)
+    if(!e)return false
+    e.source?.removeEventListener('dispose',e.heard)
+    return this.sent[kind].delete(id)
+  }
+  drop(kind,id){
+    if(this.forget(kind,id))this.gone[kind].push(id)
+  }
+  /** 장면이 끝났다. 바깥에서 닿을 수 있는 참조를 모두 끊는다.
+   * 이어받은 Packer와 나눠 쓰는 표가 있으므로 비우지 않고 새 표로 바꾼다. */
+  release(){
+    for(const kind in this.sent)for(const id of [...this.sent[kind].keys()])this.forget(kind,id)
+    this.objects=new Map();this.probeOf=new Map();this.lists=new Map();this.images=new WeakMap();this.compiled=new WeakMap()
+    this.live=new Set();this.shown=new Map();this.skipped=new Set();this.passes=[];this.scene=undefined
+    this.clearOut()
   }
   // --- 그리는 물체 ---
   object(o,group){
@@ -348,8 +378,7 @@ export class Packer{
     fields.push(o.geometry,o.geometry.groups.length,o.renderOrder,o.layers.mask,o.castShadow,o.receiveShadow,o.frustumCulled,group,o.customDepthMaterial)
     if(list)fields.push(...o.material);else fields.push(o.material)
     if(morph&&!o.isInstancedMesh)fields.push(...morph)
-    let same=fields.length===e.fields.length
-    for(let i=0;same&&i<fields.length;i++)same=fields[i]===e.fields[i]
+    const same=equal(fields,e.fields)
     const moved=!sameMatrix(e.world,o.matrixWorld.elements)
     if(moved)e.world.set(o.matrixWorld.elements)
     if(!same){
@@ -362,27 +391,25 @@ export class Packer{
     return e
   }
   project(o,camera,group,pass){
-    if(!o.visible)return
+    if(!o.visible||this.skipped.has(o))return
     if(o.layers.test(camera.layers)){
       if(o.isGroup)group=o.renderOrder
       else if(o.isLOD){if(o.autoUpdate)o.update(camera)}
       else if(o.isLight)pass.lights.push(this.light(o))
       else if(o.isMesh||o.isLine||o.isPoints||o.isSprite){
-        const e=this.object(o,group)
-        this.geometry(o.geometry)
-        if(o.isInstancedMesh)this.instances(o)
-        for(let i=0;i<e.parts.length;i++){
-          const m=e.parts[i][0]
-          if(!m.visible)continue
-          if(m.onBeforeRender!==plainRender)m.onBeforeRender(this.renderer,pass.scene,camera,o.geometry,o,null)
-          this.live.add(m)
-          pass.list.push(e.ids[i])
-        }
-        if(o.customDepthMaterial)this.live.add(o.customDepthMaterial)
+        // 변경 검사는 take()에서 물체마다 한 번만 한다. 여기서는 무엇이 보이는지만 적는다.
+        const m=o.material
+        if(Array.isArray(m)){for(const x of m)if(x.visible&&x.onBeforeRender!==plainRender)x.onBeforeRender(this.renderer,pass.scene,camera,o.geometry,o,null)}
+        else if(m.visible&&m.onBeforeRender!==plainRender)m.onBeforeRender(this.renderer,pass.scene,camera,o.geometry,o,null)
+        this.shown.set(o,group)
+        pass.list.push(o)
       }
     }
     for(const child of o.children)this.project(child,camera,group,pass)
   }
+  shown=new Map()
+  /** 이식한 코드가 대신 그리는 물체의 뿌리. 이 나무는 어느 패스에도 넣지 않는다. */
+  skipped=new Set()
   live=new Set()
   light(o){
     const p=o.matrixWorld.elements,t=o.target?.matrixWorld.elements,s=o.castShadow?o.shadow:null,c=s?.camera
@@ -397,6 +424,7 @@ export class Packer{
     const r=this.renderer,target=r.target
     if(scene.matrixWorldAutoUpdate)scene.updateMatrixWorld()
     if(camera.parent===null&&camera.matrixWorldAutoUpdate)camera.updateMatrixWorld()
+    this.skipped=r.skip?.()??this.skipped
     const name=target===null?'main':target.isWebGLCubeRenderTarget?'probe':camera.layers.mask===1<<6?'mirror':camera.parent?'cctv':'target'
     const p={name,scene,lights:[],list:[],target:target?{id:this.target(target),face:r.face,
       viewport:target.viewport.toArray(),scissor:target.scissorTest?target.scissor.toArray():null}:null}
@@ -421,14 +449,21 @@ export class Packer{
   }
   /** 지금까지의 변경을 바이트로 만든다. roots에 든 나무에서 빠진 물체는 지운다. */
   take(){
+    const inTree=o=>{while(o.parent)o=o.parent;return o===this.scene}
+    for(const [o,group] of this.shown){
+      if(!inTree(o))continue
+      const e=this.object(o,group)
+      this.geometry(o.geometry)
+      if(o.isInstancedMesh)this.instances(o)
+      for(const [m] of e.parts)if(m.visible)this.live.add(m)
+      if(o.customDepthMaterial)this.live.add(o.customDepthMaterial)
+    }
+    this.shown.clear()
     for(const m of this.live)this.material(m)
     this.live.clear()
-    const inTree=new Set()
-    const walk=o=>{inTree.add(o);for(const c of o.children)walk(c)}
-    if(this.scene)walk(this.scene)
     const references=new Set()
     for(const [o,e] of this.objects){
-      if(!inTree.has(o)){
+      if(!inTree(o)){
         this.objects.delete(o)
         if(e.sent)for(const id of e.ids)this.gone.draw.push(id)
         for(const id of e.ids)this.moved.delete(id)
@@ -453,16 +488,19 @@ export class Packer{
       }
     }
     for(const id of this.sent.geometry.keys())if(!references.has(id)){
-      this.sent.geometry.delete(id);this.gone.geometry.push(id)
+      this.drop('geometry',id)
       this.out.geometry=this.out.geometry.filter(r=>r.id!==id)
     }
     for(const kind of ['material','texture','image'])for(const [id,e] of this.sent[kind])if(e.seen<this.seq-keepDead){
-      this.sent[kind].delete(id);this.gone[kind].push(id)
+      this.drop(kind,id)
     }
-    const known=new Set()
-    for(const e of this.objects.values())for(const id of e.ids)known.add(id)
     this.out.pass=this.passes.map(({scene,list,...p})=>{
-      const ids=list.filter(id=>known.has(id)),key=p.name+(p.target?.face??'')+(p.target?.id??''),old=this.lists.get(key)
+      const ids=[]
+      for(const o of list){
+        const e=this.objects.get(o)
+        if(e)for(let i=0;i<e.parts.length;i++)if(e.parts[i][0].visible)ids.push(e.ids[i])
+      }
+      const key=p.name+(p.target?.face??'')+(p.target?.id??''),old=this.lists.get(key)
       const same=old&&old.length===ids.length&&ids.every((v,i)=>v===old[i])
       this.lists.set(key,ids)
       return {...p,draws:same?null:this.array(Uint32Array.from(ids),1)}
@@ -479,7 +517,7 @@ export class Packer{
       this.gone[kind]=this.gone[kind].filter(id=>!fresh.has(id)||!this.sent[kind]?.has(id)&&kind!=='draw')
     }
     const full=this.seq===0
-    const json={version:1,full,seq:this.seq,frame:this.frame,state:this.state,chunks:full?T.ShaderChunk:null,library:full?library():null,...this.out,moves,removed:this.gone}
+    const json={version:1,full,seq:this.seq,frame:this.frame,state:this.state,native:this.native,chunks:full?T.ShaderChunk:null,library:full?library():null,...this.out,moves,removed:this.gone}
     const head=new Uint8Array(globalThis.native?.utf8?globalThis.native.utf8(JSON.stringify(json)):new TextEncoder().encode(JSON.stringify(json)))
     const start=16+head.length+15&~15,bytes=new Uint8Array(start+this.length),view=new DataView(bytes.buffer)
     bytes.set([0x53,0x43,0x4e,0x31]);view.setUint32(4,head.length,true);view.setUint32(8,this.length,true)

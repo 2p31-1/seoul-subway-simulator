@@ -16,7 +16,7 @@ use super::seoul_saloon::individual_end_bay;
 use super::shell::{car_space, roof, sides_and_doors};
 use super::util::rgb;
 use super::woojin::woojin_numbers;
-use crate::geom::{Euler, Matrix4, Quaternion, Vector3, v3};
+use crate::geom::{Box3, Euler, Matrix4, Quaternion, Vector3, v3};
 use crate::js;
 use crate::material::{Mat, Surfaces};
 use crate::model::{CoachGeometry, Draw, Model, ModelId, SceneSink, Shape};
@@ -282,6 +282,26 @@ fn lever(f: &TrainSpec, layout: HandleLayout, notch: f64, brake: bool) -> Matrix
 }
 
 impl Train {
+    /// The corners of the opaque body of each car as a whole, with its place
+    /// in the car. Call it before `show`.
+    pub fn bodies(&self) -> Vec<(Matrix4, Box3)> {
+        let Stage::Ready(model) = &self.shells else { return vec![] };
+        let part = |draws: &Range<usize>| {
+            let draw = draws.clone().map(|i| &model.draws[i]).find(|d| d.material == self.coatings.keys[0])?;
+            let turn = if draw.node > self.bodies.len() { model.nodes[draw.node].local } else { Matrix4::new() };
+            Some((turn, draw.shape.bounding_box()))
+        };
+        self.bodies.iter().filter_map(part).collect()
+    }
+    /// What the renderer has of this train.
+    pub fn models(&self) -> impl Iterator<Item = ModelId> {
+        std::iter::once(&self.shells).chain(&self.saloons).filter_map(|s| if let Stage::Shown(id) = s { Some(*id) } else { None })
+    }
+    pub fn set_car_visible(&self, sink: &mut dyn SceneSink, car: usize, visible: bool) {
+        if let Stage::Shown(id) = self.shells {
+            sink.set_node_visible(id, car + 1, visible);
+        }
+    }
     /// Hand the bodies to the renderer and open the interior of the lead car.
     pub fn show(&mut self, sink: &mut dyn SceneSink) {
         insert(&mut self.shells, sink);

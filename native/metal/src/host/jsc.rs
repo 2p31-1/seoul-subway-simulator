@@ -5,7 +5,9 @@
 //! longer has to be protected.
 use std::ffi::{CString, c_char, c_void};
 use std::path::{Path, PathBuf};
-use std::ptr::{null, null_mut};
+#[cfg(target_os = "macos")]
+use std::ptr::null;
+use std::ptr::null_mut;
 use std::time::Instant;
 
 pub type Ref = *mut c_void;
@@ -50,6 +52,7 @@ unsafe extern "C" {
     fn JSObjectSetProperty(c: Ref, o: Ref, name: Ref, value: Ref, attributes: u32, e: *mut Ref);
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "Security", kind = "framework")]
 unsafe extern "C" {
     fn SecTaskCreateFromSelf(allocator: *const c_void) -> *const c_void;
@@ -60,6 +63,7 @@ unsafe extern "C" {
     ) -> *const c_void;
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     static kCFBooleanTrue: *const c_void;
@@ -70,6 +74,14 @@ unsafe extern "C" {
     ) -> *const c_void;
     fn CFEqual(a: *const c_void, b: *const c_void) -> u8;
     fn CFRelease(object: *const c_void);
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    static kCFRunLoopDefaultMode: *const c_void;
+    fn CFRunLoopGetCurrent() -> *const c_void;
+    fn CFRunLoopGetMain() -> *const c_void;
+    fn CFRunLoopRunInMode(mode: *const c_void, seconds: f64, one: u8) -> i32;
 }
 
 unsafe fn string(text: &str) -> Ref {
@@ -203,6 +215,7 @@ pub unsafe fn argument(c: Ref, n: usize, list: *const Ref, i: usize) -> Ref {
 thread_local! {
     static ROOT: std::cell::RefCell<PathBuf> = const { std::cell::RefCell::new(PathBuf::new()) };
     static CLOCK: Instant = Instant::now();
+    static GARBAGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Files are named relative to public/. Nothing outside it can be read.
@@ -280,6 +293,12 @@ unsafe extern "C" fn log(c: Ref, _: Ref, _: Ref, n: usize, a: *const Ref, _: *mu
     }
 }
 
+/// The scene asks for a collection once a new world is complete.
+unsafe extern "C" fn garbage(c: Ref, _: Ref, _: Ref, _: usize, _: *const Ref, _: *mut Ref) -> Ref {
+    GARBAGE.set(true);
+    unsafe { JSValueMakeUndefined(c) }
+}
+
 pub struct Engine {
     context: Ref,
     native: Ref,
@@ -295,7 +314,7 @@ impl Engine {
             let native = JSObjectMake(context, null_mut(), null_mut());
             set(context, JSContextGetGlobalObject(context), "native", native);
             let engine = Self { context, native };
-            let table: [(&str, Callback); 9] = [
+            let table: [(&str, Callback); 10] = [
                 ("read", read),
                 ("gunzip", gunzip),
                 ("text", decode),
@@ -303,6 +322,7 @@ impl Engine {
                 ("size", size),
                 ("now", now),
                 ("log", log),
+                ("garbage", garbage),
                 ("paint", super::canvas::paint),
                 ("measure", super::canvas::measure),
             ];
@@ -347,7 +367,16 @@ impl Engine {
     }
 
     pub fn run(&self, source: &str, url: &str) -> Result<(), String> {
-        self.evaluate(source, url).map(|_| ())
+        let result = self.evaluate(source, url).map(|_| ());
+        self.tidy();
+        result
+    }
+
+    /// Only after a script have its variables gone out of scope.
+    fn tidy(&self) {
+        if GARBAGE.take() {
+            self.collect();
+        }
     }
 
     pub fn eval_text(&self, source: &str) -> Result<String, String> {
@@ -360,16 +389,27 @@ impl Engine {
 
     /// Copy the ArrayBuffer which the expression returns.
     pub fn eval_bytes(&self, source: &str) -> Result<Vec<u8>, String> {
-        self.evaluate(source, "host").map(|v| unsafe { bytes(self.context, v).to_vec() })
+        let out = self.evaluate(source, "host").map(|v| unsafe { bytes(self.context, v).to_vec() });
+        self.tidy();
+        out
     }
 
+    /// Free unreachable objects. Alone, the call works late or in part on a
+    /// thread whose run loop never turns, as on the scene thread, so it
+    /// turns here for 0.3 s. Small heaps are left as they are. Shorter times have not been tried.
     pub fn collect(&self) {
-        unsafe { JSGarbageCollect(self.context) }
+        unsafe {
+            JSGarbageCollect(self.context);
+            if CFRunLoopGetCurrent() != CFRunLoopGetMain() {
+                CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.3, 0);
+            }
+        }
     }
 
     /// Without com.apple.security.cs.allow-jit the engine silently falls
     /// back to its interpreter. Timing a loop is unreliable on a busy
     /// machine, so ask for the entitlement itself.
+    #[cfg(target_os = "macos")]
     pub fn has_jit() -> bool {
         unsafe {
             let task = SecTaskCreateFromSelf(null());
@@ -387,6 +427,11 @@ impl Engine {
             }
             on
         }
+    }
+    /// Apps never get the entitlement on iOS.
+    #[cfg(not(target_os = "macos"))]
+    pub fn has_jit() -> bool {
+        false
     }
 }
 

@@ -3,15 +3,17 @@ use super::{
     canvas::Canvases,
     environment::{Filtered, Filters},
     film::{Film, HDR},
+    frame::Memory,
     glsl::Dimension,
-    gpu::{DEPTH, Gpu, Input, Object, State, Values, write},
+    gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
+    material::{Material, Side},
+    native::{NATIVE, Native},
     profile::{Profiler, Stamp},
     program::{LIBRARY, Lights, Params, Source},
-    scn::{self, Background, Bundle, Frustum, Light, Pass},
-    texture::{self, Mipper},
+    scn::{self, Background, Bundle, Frustum, Kind, Light, Pass},
+    texture::{self, Look, Mipper},
 };
 use glam::{DMat3, DMat4, DVec3, DVec4};
-use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::PathBuf,
@@ -19,44 +21,103 @@ use std::{
 };
 use wgpu::{self as g, util::DeviceExt};
 
-struct Stream {
-    buffer: g::Buffer,
-    components: u32,
-    instanced: bool,
+/// 모든 지오메트리가 함께 쓰는 정점 배치: 이름, 자리(실수 단위), 성분 수.
+///
+/// 배치가 지오메트리마다 다르면 같은 셰이더라도 파이프라인을 새로 컴파일해야 한다.
+/// 이식한 장면의 `Vertex`(44바이트)와 같다. 알파가 있는 정점색은 따로 둔다.
+const WOVEN: [(&str, usize, usize); 4] = [("position", 0, 3), ("normal", 3, 3), ("uv", 6, 2), ("color", 8, 3)];
+const WOVEN_STRIDE: usize = 11;
+
+/// 엮은 정점 버퍼의 배치.
+pub(super) struct Layout {
+    stride: u32,
+    /// 이름, 형식, 자리(바이트).
+    fields: &'static [(&'static str, g::VertexFormat, u32)],
 }
 
-struct MorphTable {
+pub(super) static COMMON: Layout = Layout {
+    stride: WOVEN_STRIDE as u32 * 4,
+    fields: &[
+        ("position", floats(3), 0),
+        ("normal", floats(3), 12),
+        ("uv", floats(2), 24),
+        ("color", floats(3), 32),
+    ],
+};
+
+/// 이식한 장면의 `CoachVertex`(40바이트).
+pub(super) static COACH: Layout = Layout {
+    stride: 40,
+    fields: &[
+        ("position", floats(3), 0),
+        ("uv", floats(2), 12),
+        ("normal", g::VertexFormat::Snorm16x4, 20),
+        ("color", g::VertexFormat::Unorm8x4, 28),
+        ("railFinishBytes", g::VertexFormat::Uint8x4, 32),
+        ("railSlide", g::VertexFormat::Snorm16x2, 36),
+    ],
+};
+
+/// 인스턴스 하나: 행렬의 열 넷에서 위 세 행, 그다음 선형 색. 이식한 장면의 `Instance`와 같다.
+pub(super) type Placed = [f32; 15];
+const PLACED: Placed = [1., 0., 0., 0., 1., 0., 0., 0., 1., 0., 0., 0., 1., 1., 1.];
+
+/// 고정 배치에 없는 정점 속성과 인스턴스별 속성.
+pub(super) struct Stream {
+    pub buffer: g::Buffer,
+    pub components: u32,
+    pub instanced: bool,
+}
+
+pub(super) struct MorphTable {
     view: g::TextureView,
     size: [u32; 2],
-    count: u32,
+    pub count: u32,
     stride: u8,
-    relative: bool,
+    pub relative: bool,
 }
 
-struct Geometry {
-    streams: HashMap<String, Stream>,
-    index: Option<(g::Buffer, u32)>,
-    vertices: u32,
-    range: (u32, Option<u32>),
-    instances: Option<u32>,
-    sphere: Option<[f64; 4]>,
-    morph: Option<MorphTable>,
+pub(super) struct Geometry {
+    /// 정점별 속성을 한 버퍼에 엮는다. 그리기마다 버퍼를 한 번만 건다.
+    pub woven: g::Buffer,
+    pub layout: &'static Layout,
+    /// 버퍼 안에서 이 형상의 첫 정점. 이식한 모델은 여러 형상이 버퍼를 나눠 쓴다.
+    pub base: u32,
+    /// 원래 있던 속성의 이름과 성분 수.
+    pub attributes: HashMap<String, u32>,
+    pub streams: HashMap<String, Stream>,
+    /// 인덱스 버퍼와 첫 자리, 개수.
+    pub index: Option<(g::Buffer, u32, u32)>,
+    pub vertices: u32,
+    pub range: (u32, Option<u32>),
+    pub instances: Option<u32>,
+    pub sphere: Option<[f64; 4]>,
+    pub morph: Option<MorphTable>,
 }
 
-struct Instances {
-    capacity: u32,
-    matrix: g::Buffer,
-    color: Option<g::Buffer>,
-    morph: Option<g::TextureView>,
-    count: u32,
-    sphere: Option<[f64; 4]>,
+pub(super) struct Instances {
+    /// 웹 묶음은 성분의 구간만 보내므로 원본을 남긴다. 이식한 모델은 비어 있다.
+    pub data: Vec<Placed>,
+    pub buffer: g::Buffer,
+    /// 버퍼 안에서 첫 인스턴스의 자리.
+    pub first: u32,
+    pub capacity: u32,
+    /// 웹 물체에 `instanceColor`가 있는지. 없으면 색을 읽지 않는 셰이더를 쓴다.
+    pub coloured: bool,
+    pub morph: Option<g::TextureView>,
+    /// 제자리에서 고쳐 쓰는 모프 가중치.
+    pub weights: Option<g::Texture>,
+    /// 고친 셰이더만 읽는 인스턴스별 속성.
+    pub streams: HashMap<String, Stream>,
+    pub count: u32,
+    pub sphere: Option<[f64; 4]>,
 }
 
-struct Texture {
-    view: g::TextureView,
-    sampler: g::Sampler,
-    channel: u8,
-    matrix: [f64; 9],
+pub(super) struct Texture {
+    pub view: g::TextureView,
+    pub sampler: g::Sampler,
+    pub channel: u8,
+    pub matrix: [f64; 9],
 }
 
 struct Target {
@@ -105,7 +166,29 @@ struct Context {
     environment: Option<u32>,
     reach: Option<(u32, u32)>,
     output: Output,
-    blocks: HashMap<usize, u32>,
+    blocks: Map<usize, u32>,
+    /// 번호로 찾는 `values`. 처음 쓰는 이름만 문자열로 찾아 `numbers`에 옮긴다.
+    table: Vec<Option<(usize, usize)>>,
+    numbers: Vec<f64>,
+}
+
+impl Context {
+    fn block(&mut self, gpu: &Gpu, shader: usize) -> Vec<u8> {
+        let shader = &gpu.shaders[shader];
+        let mut out = vec![0; shader.program.blocks[0].size as usize];
+        self.table.resize(gpu.names.len(), None);
+        for (name, slot) in &shader.frame {
+            let (from, to) = *self.table[*name as usize].get_or_insert_with(|| {
+                let from = self.numbers.len();
+                if let Some(v) = self.values.get(&gpu.names[*name as usize]) {
+                    self.numbers.extend_from_slice(v);
+                }
+                (from, self.numbers.len())
+            });
+            write(&mut out, slot, &self.numbers[from..to]);
+        }
+        out
+    }
 }
 
 #[derive(Default)]
@@ -115,6 +198,12 @@ struct Arena {
 
 impl Arena {
     const LIMIT: u64 = 32 << 20;
+    /// 0으로 채운 자리를 잡고 시작 위치를 준다.
+    fn reserve(&mut self, size: usize) -> (u32, &mut [u8]) {
+        let at = self.data.len();
+        self.data.resize((at + size).next_multiple_of(256), 0);
+        (at as u32, &mut self.data[at..at + size])
+    }
     fn push(&mut self, block: &[u8]) -> u32 {
         let at = self.data.len();
         self.data.extend_from_slice(block);
@@ -137,7 +226,7 @@ struct Slot {
     /// 조명 개수, 안개, 환경맵, 출력 형식을 묶은 번호.
     class: u32,
     /// 재질의 면을 바꿔 그릴 때 쓴다.
-    side: u8,
+    side: Side,
     mirrored: bool,
 }
 
@@ -149,55 +238,46 @@ pub struct Stats {
 
 pub struct Renderer {
     pub gpu: Gpu,
-    public: PathBuf,
-    mipper: Mipper,
+    pub(super) public: PathBuf,
+    pub(super) mipper: Mipper,
     filters: Filters,
-    geometry: HashMap<u32, Geometry>,
-    instances: HashMap<u32, Instances>,
-    images: HashMap<u32, scn::Image>,
+    pub(super) geometry: Map<u32, Geometry>,
+    pub(super) instances: Map<u32, Instances>,
+    images: Map<u32, scn::Image>,
     pixels: HashMap<u32, texture::Pixels>,
-    samplers: HashMap<u32, scn::Texture>,
-    textures: HashMap<u32, Texture>,
-    targets: HashMap<u32, Target>,
-    probes: HashMap<u32, scn::Probe>,
-    environments: HashMap<u32, Filtered>,
-    skies: HashMap<u32, g::TextureView>,
-    programs: HashMap<u32, (u64, Source)>,
-    materials: HashMap<u32, scn::Material>,
-    uniforms: HashMap<u32, Values>,
+    /// 화소 없이 명령만 온 캔버스가 있다.
+    replays: bool,
+    samplers: Map<u32, scn::Texture>,
+    pub(super) textures: Map<u32, Texture>,
+    targets: Map<u32, Target>,
+    probes: Map<u32, scn::Probe>,
+    environments: Map<u32, Filtered>,
+    skies: Map<u32, g::TextureView>,
+    pub(super) programs: Map<u32, (u64, Source)>,
+    pub(super) materials: Map<u32, Material>,
     /// 프로그램의 자리에 맞춰 쓴 재질 값.
-    blocks: HashMap<(usize, u32), Vec<u8>>,
-    draws: HashMap<u32, Arc<scn::Draw>>,
+    blocks: Map<u32, Vec<(usize, Vec<u8>)>>,
+    pub(super) draws: Map<u32, Arc<scn::Draw>>,
     passes: Vec<Pass>,
     /// 지금 패스 목록을 이미 그렸다. 렌더 타깃은 새 묶음이 올 때까지 다시 그리지 않는다.
     drawn: bool,
     lists: HashMap<(String, u32, Option<[u32; 4]>), Vec<u32>>,
     frame: scn::Frame,
-    prepared: HashMap<Slot, Option<Prepared>>,
+    prepared: Map<Slot, Option<Prepared>>,
     classes: Vec<(Output, Lights, bool, Option<(u32, u32)>)>,
-    binds: HashMap<(usize, u8, u64), g::BindGroup>,
+    binds: Map<(usize, u8, u64), g::BindGroup>,
     uniform: g::Buffer,
     shadows: HashMap<u32, (g::Texture, g::TextureView)>,
     blank: Blank,
     film: Option<Film>,
     samples: u32,
+    drawing: [u32; 2],
     failures: BTreeMap<String, usize>,
     removed: scn::Removed,
     canvases: Canvases,
     blit: Option<(g::TextureFormat, g::RenderPipeline)>,
-}
-
-fn flatten(v: &Value, out: &mut Vec<f64>) {
-    match v {
-        Value::Number(n) => out.push(n.as_f64().unwrap_or(0.)),
-        Value::Bool(b) => out.push(*b as u8 as f64),
-        Value::Array(a) => a.iter().for_each(|v| flatten(v, out)),
-        _ => {}
-    }
-}
-
-fn texture_id(v: &Value) -> Option<u32> {
-    v.get("texture")?.as_u64().map(|v| v as u32)
+    pub(super) native: Native,
+    pub(super) memory: Memory,
 }
 
 /// three.js `Vector3.transformDirection`.
@@ -315,52 +395,7 @@ fn light_values(lights: &[Light], view: &DMat4) -> (Values, Lights) {
     (out, n)
 }
 
-fn blend(m: &scn::Material) -> Option<g::BlendState> {
-    use g::{BlendComponent as C, BlendFactor as F, BlendOperation::Add};
-    if m.blending == "normal" && !m.transparent {
-        return None;
-    }
-    let part = |src_factor, dst_factor| C {
-        src_factor,
-        dst_factor,
-        operation: Add,
-    };
-    Some(match m.blending.as_str() {
-        "none" => return None,
-        "additive" => g::BlendState {
-            color: part(F::SrcAlpha, F::One),
-            alpha: part(F::One, F::One),
-        },
-        "subtractive" => g::BlendState {
-            color: part(F::Zero, F::OneMinusSrc),
-            alpha: part(F::Zero, F::One),
-        },
-        "multiply" => g::BlendState {
-            color: part(F::Dst, F::OneMinusSrcAlpha),
-            alpha: part(F::Zero, F::One),
-        },
-        _ => g::BlendState {
-            color: part(F::SrcAlpha, F::OneMinusSrcAlpha),
-            alpha: part(F::One, F::OneMinusSrcAlpha),
-        },
-    })
-}
-
-fn compare(name: Option<&str>) -> g::CompareFunction {
-    use g::CompareFunction::*;
-    match name {
-        Some("never") => Never,
-        Some("always") => Always,
-        Some("less") => Less,
-        Some("equal") => Equal,
-        Some("greater-equal") => GreaterEqual,
-        Some("greater") => Greater,
-        Some("not-equal") => NotEqual,
-        _ => LessEqual,
-    }
-}
-
-fn hash(text: &[&str]) -> u64 {
+pub(super) fn hash(text: &[&str]) -> u64 {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut h = DefaultHasher::new();
     text.hash(&mut h);
@@ -490,41 +525,44 @@ impl Renderer {
             filters: Filters::new(&device),
             gpu: Gpu::new(device, queue),
             public,
-            geometry: HashMap::new(),
-            instances: HashMap::new(),
-            images: HashMap::new(),
+            geometry: Map::default(),
+            instances: Map::default(),
+            images: Map::default(),
             pixels: HashMap::new(),
-            samplers: HashMap::new(),
-            textures: HashMap::new(),
-            targets: HashMap::new(),
-            probes: HashMap::new(),
-            environments: HashMap::new(),
-            skies: HashMap::new(),
-            programs: HashMap::new(),
-            materials: HashMap::new(),
-            uniforms: HashMap::new(),
-            blocks: HashMap::new(),
-            draws: HashMap::new(),
+            replays: false,
+            samplers: Map::default(),
+            textures: Map::default(),
+            targets: Map::default(),
+            probes: Map::default(),
+            environments: Map::default(),
+            skies: Map::default(),
+            programs: Map::default(),
+            materials: Map::default(),
+            blocks: Map::default(),
+            draws: Map::default(),
             passes: vec![],
             drawn: false,
             lists: HashMap::new(),
             frame: Default::default(),
-            prepared: HashMap::new(),
+            prepared: Map::default(),
             classes: vec![],
-            binds: HashMap::new(),
+            binds: Map::default(),
             uniform,
             shadows: HashMap::new(),
             blank,
             film: None,
             samples: 4,
+            drawing: [0; 2],
             failures: BTreeMap::new(),
             removed: Default::default(),
             canvases: Canvases::default(),
             blit: None,
+            native: Native::default(),
+            memory: Memory::default(),
         }
     }
 
-    fn vertex_buffer(&self, data: &[f32]) -> g::Buffer {
+    pub(super) fn vertex_buffer(&self, data: &[f32]) -> g::Buffer {
         self.gpu.device.create_buffer_init(&g::util::BufferInitDescriptor {
             label: Some("web vertices"),
             contents: if data.is_empty() {
@@ -538,16 +576,24 @@ impl Renderer {
 
     fn load_geometry(&self, record: &scn::Geometry, blob: &[u8]) -> Result<Geometry, String> {
         let mut streams = HashMap::new();
+        let count = record.attributes.get("position").map_or(0, |a| a.count);
+        let mut woven = vec![0f32; count * WOVEN_STRIDE];
         for (name, a) in &record.attributes {
             let data = a.floats(blob)?;
-            streams.insert(
-                name.clone(),
-                Stream {
-                    buffer: self.vertex_buffer(&data),
-                    components: a.size as u32,
-                    instanced: a.instanced.is_some(),
-                },
-            );
+            let fixed = WOVEN.iter().find(|w| w.0 == name && a.size <= w.2 && a.instanced.is_none());
+            if let Some((_, at, size)) = fixed {
+                let n = *size.min(&a.size);
+                for (vertex, value) in woven.chunks_exact_mut(WOVEN_STRIDE).zip(data.chunks_exact(a.size)) {
+                    vertex[*at..at + n].copy_from_slice(&value[..n]);
+                }
+                continue;
+            }
+            let stream = Stream {
+                buffer: self.vertex_buffer(&data),
+                components: a.size as u32,
+                instanced: a.instanced.is_some(),
+            };
+            streams.insert(name.clone(), stream);
         }
         let index = record
             .index
@@ -559,7 +605,7 @@ impl Renderer {
                     contents: bytemuck::cast_slice(&data),
                     usage: g::BufferUsages::INDEX,
                 });
-                Ok::<_, String>((buffer, data.len() as u32))
+                Ok::<_, String>((buffer, 0, data.len() as u32))
             })
             .transpose()?;
         let morph = record
@@ -569,6 +615,10 @@ impl Renderer {
             .transpose()?
             .flatten();
         Ok(Geometry {
+            woven: self.vertex_buffer(&woven),
+            layout: &COMMON,
+            base: 0,
+            attributes: record.attributes.iter().map(|(n, a)| (n.clone(), a.size as u32)).collect(),
             streams,
             index,
             vertices: record.attributes.get("position").map_or(0, |a| a.count as u32),
@@ -596,45 +646,55 @@ impl Renderer {
         } else {
             1
         };
-        let most = self.gpu.device.limits().max_texture_dimension_2d;
-        let texels = vertices * stride;
-        let size = [texels.min(most), texels.div_ceil(most)];
-        let layer = (size[0] * size[1] * 4) as usize;
-        let mut data = vec![0f32; layer * targets as usize];
+        let mut layers = vec![vec![0f32; (vertices * stride * 4) as usize]; targets as usize];
         for (k, name) in ["position", "normal", "color"].iter().enumerate() {
-            for (t, a) in m.attributes.get(*name).into_iter().flatten().enumerate() {
+            for (layer, a) in layers.iter_mut().zip(m.attributes.get(*name).into_iter().flatten()) {
                 for (v, p) in a.floats(blob)?.chunks_exact(a.size).enumerate() {
-                    let at = t * layer + (v * stride as usize + k) * 4;
+                    let at = (v * stride as usize + k) * 4;
                     for (c, value) in p.iter().take(4).enumerate() {
-                        data[at + c] = *value;
+                        layer[at + c] = *value;
                     }
                     if k == 2 && a.size < 4 {
-                        data[at + 3] = 1.;
+                        layer[at + 3] = 1.;
                     }
                 }
             }
         }
+        Ok(Some(self.morph_table(&layers, vertices, stride, m.relative)))
+    }
+
+    /// 대상마다 정점 순서로 늘어놓은 텍셀을 텍스처 배열로 올린다.
+    pub(super) fn morph_table(&self, layers: &[Vec<f32>], vertices: u32, stride: u32, relative: bool) -> MorphTable {
+        let most = self.gpu.device.limits().max_texture_dimension_2d;
+        let texels = vertices * stride;
+        let size = [texels.min(most), texels.div_ceil(most)];
+        let layer = (size[0] * size[1] * 4) as usize;
+        let mut data = vec![0f32; layer * layers.len()];
+        for (to, from) in data.chunks_exact_mut(layer).zip(layers) {
+            to[..from.len()].copy_from_slice(from);
+        }
+        let count = layers.len() as u32;
         let table = texture::table(
             &self.gpu.device,
             &self.gpu.queue,
-            [size[0], size[1], targets],
+            [size[0], size[1], count],
             g::TextureFormat::Rgba32Float,
             &data,
         );
-        Ok(Some(MorphTable {
+        MorphTable {
             view: table.create_view(&g::TextureViewDescriptor {
                 dimension: Some(g::TextureViewDimension::D2Array),
                 ..Default::default()
             }),
             size,
-            count: targets,
+            count,
             stride: stride as u8,
-            relative: m.relative,
-        }))
+            relative,
+        }
     }
 
-    fn load_instances(&mut self, record: &scn::Instances, blob: &[u8]) -> Result<(), String> {
-        let copy = g::BufferUsages::COPY_DST;
+    /// 버퍼를 새로 만들어 있던 것을 바꿨으면 참이다.
+    fn load_instances(&mut self, record: &scn::Instances, blob: &[u8]) -> Result<bool, String> {
         let (matrix, colour) = (
             record.matrix.floats(blob)?,
             record.color.as_ref().map(|a| a.floats(blob)).transpose()?,
@@ -655,27 +715,40 @@ impl Renderer {
                 Ok::<_, String>(table.create_view(&Default::default()))
             })
             .transpose()?;
-        let capacity = record.capacity.max(record.matrix.count as u32).max(1);
-        if let (Some(ranges), Some(old)) = (&record.ranges, self.instances.get_mut(&record.id))
-            && old.capacity >= capacity
-        {
-            let queue = &self.gpu.queue;
-            let update = |buffer: &g::Buffer, ranges: &Option<Vec<[usize; 2]>>, data: &[f32]| {
-                let Some(ranges) = ranges else {
-                    queue.write_buffer(buffer, 0, bytemuck::cast_slice(data));
-                    return Ok(());
-                };
-                let mut at = 0;
-                for [start, count] in ranges {
-                    let part = data.get(at..at + count).ok_or("인스턴스 구간")?;
-                    queue.write_buffer(buffer, *start as u64 * 4, bytemuck::cast_slice(part));
-                    at += count;
+        // 인스턴스 번호와 성분 번호로 흩어진 값을 채운다. 구간이 없으면 처음부터 전부다.
+        let fill = |out: &mut [Placed], data: &[f32], size: usize, ranges: &Option<Vec<[usize; 2]>>| {
+            let whole = [[0, data.len()]];
+            let (mut at, mut low, mut high) = (0, out.len(), 0);
+            for [start, count] in ranges.as_deref().unwrap_or(&whole) {
+                for k in *start..start + count {
+                    let (i, c) = (k / size, k % size);
+                    let (v, slot) = (data.get(at), out.get_mut(i));
+                    let (Some(v), Some(slot)) = (v, slot) else {
+                        return Err("인스턴스 구간".to_string());
+                    };
+                    at += 1;
+                    match (size, c % 4) {
+                        (16, 3) => continue,
+                        (16, _) => slot[c / 4 * 3 + c % 4] = *v,
+                        _ => slot[12 + c] = *v,
+                    }
+                    (low, high) = (low.min(i), high.max(i + 1));
                 }
-                Ok::<_, String>(())
-            };
-            update(&old.matrix, &ranges.matrix, &matrix)?;
-            if let (Some(buffer), Some(data)) = (&old.color, &colour) {
-                update(buffer, &ranges.color, data)?;
+            }
+            Ok((low, high))
+        };
+        let capacity = (record.capacity as usize).max(record.matrix.count).max(1);
+        if let (Some(ranges), Some(old)) = (&record.ranges, self.instances.get_mut(&record.id))
+            && old.data.len() >= capacity
+        {
+            let (mut low, mut high) = fill(&mut old.data, &matrix, 16, &ranges.matrix)?;
+            if let Some(data) = &colour {
+                let more = fill(&mut old.data, data, 3, &ranges.color)?;
+                (low, high) = (low.min(more.0), high.max(more.1));
+            }
+            if low < high {
+                let part = bytemuck::cast_slice(&old.data[low..high]);
+                self.gpu.queue.write_buffer(&old.buffer, low as u64 * size_of::<Placed>() as u64, part);
             }
             // 모프 가중치는 구간 없이 늘 전체가 온다. 걷는 승객의 자세가 여기에 담긴다.
             if morph.is_some() {
@@ -684,31 +757,42 @@ impl Renderer {
             }
             old.count = record.count;
             old.sphere = record.sphere;
-            return Ok(());
+            return Ok(false);
         }
-        let room = |data: &[f32], size: u32| {
-            let buffer = self.gpu.device.create_buffer(&g::BufferDescriptor {
-                label: Some("web instances"),
-                size: (capacity * size * 4) as u64,
-                usage: g::BufferUsages::VERTEX | copy,
-                mapped_at_creation: false,
-            });
-            self.gpu.queue.write_buffer(&buffer, 0, bytemuck::cast_slice(data));
-            buffer
-        };
+        let mut data = vec![PLACED; capacity];
+        fill(&mut data, &matrix, 16, &None)?;
+        if let Some(colour) = &colour {
+            fill(&mut data, colour, 3, &None)?;
+        }
         let instances = Instances {
-            capacity,
-            matrix: room(&matrix, 16),
-            color: colour.map(|c| room(&c, 3)),
+            buffer: self.gpu.device.create_buffer_init(&g::util::BufferInitDescriptor {
+                label: Some("web instances"),
+                contents: bytemuck::cast_slice(&data),
+                usage: g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST,
+            }),
+            data,
+            first: 0,
+            capacity: capacity as u32,
+            coloured: colour.is_some(),
             morph,
+            weights: None,
+            streams: HashMap::new(),
             count: record.count,
             sphere: record.sphere,
         };
-        self.instances.insert(record.id, instances);
-        Ok(())
+        Ok(self.instances.insert(record.id, instances).is_some())
     }
 
     fn load_texture(&mut self, record: &scn::Texture) -> Result<(), String> {
+        // 올린 뒤 화소를 놓은 사진을 다른 텍스처가 또 쓰면 파일에서 다시 푼다.
+        if let Some(i) = record.image.and_then(|id| self.images.get(&id))
+            && i.path.is_some()
+            && !self.pixels.contains_key(&i.id)
+            && let Some(p) = texture::decode(i, &[], &self.public)?
+        {
+            self.pixels.insert(i.id, p);
+        }
+        let look = Look::from(record);
         let image = record.image.and_then(|id| self.images.get(&id).map(|i| (id, i)));
         let view = match image {
             Some((_, i)) if i.target.is_some() => self
@@ -716,21 +800,19 @@ impl Renderer {
                 .get(&i.target.unwrap())
                 .map(|t| t.texture.create_view(&Default::default()))
                 .ok_or("렌더 타깃 텍스처")?,
-            Some((id, _)) if self.pixels.contains_key(&id) => texture::upload(
-                &self.gpu.device,
-                &self.gpu.queue,
-                &mut self.mipper,
-                &self.pixels[&id],
-                record,
-            )
-            .create_view(&Default::default()),
+            Some((id, _)) if self.pixels.contains_key(&id) => {
+                let p = &self.pixels[&id];
+                let size = (p.width, p.height, p.half);
+                texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &p.data, &look)
+                    .create_view(&Default::default())
+            }
             _ => self.blank.flat.clone(),
         };
         self.textures.insert(
             record.id,
             Texture {
                 view,
-                sampler: texture::sampler(&self.gpu.device, record),
+                sampler: texture::sampler(&self.gpu.device, &look),
                 channel: record.channel,
                 matrix: record.matrix,
             },
@@ -794,13 +876,162 @@ impl Renderer {
             self.probes.remove(i);
             self.environments.remove(i);
         });
-        r.material.iter().for_each(|i| drop(self.materials.remove(i)));
-        r.draw.iter().for_each(|i| drop(self.draws.remove(i)));
-        let lists = [&r.geometry, &r.instances, &r.texture, &r.target, &r.probe, &r.material, &r.draw];
-        if lists.iter().any(|l| !l.is_empty()) {
-            self.prepared.clear();
-            self.binds.clear();
+        self.drop_materials(&r.material);
+        self.forget_draws(&r.draw);
+        // 남은 바인드 그룹이 없어진 자료를 붙들지 않게 한다.
+        if !r.probe.is_empty() {
+            self.binds.retain(|k, _| k.1 != 0);
         }
+        if !(r.geometry.is_empty() && r.instances.is_empty()) {
+            self.binds.retain(|k, _| k.1 != 2);
+        }
+    }
+
+    /// 없어졌거나 다시 온 그리기의 준비 결과를 버린다.
+    pub(super) fn forget_draws(&mut self, ids: &[u32]) {
+        if ids.is_empty() {
+            return;
+        }
+        let gone: HashSet<u32> = ids.iter().copied().collect();
+        self.prepared.retain(|k, _| !gone.contains(&k.draw));
+        gone.iter().for_each(|i| drop(self.draws.remove(i)));
+    }
+
+    /// 재질을 넣거나 바꾼다. 값만 바뀌었으면 유니폼만 다시 쓴다.
+    pub(super) fn set_material(&mut self, id: u32, m: Material) {
+        let old = self.materials.insert(id, m);
+        self.blocks.remove(&id);
+        if old.is_some_and(|o| o.structure != self.materials[&id].structure) {
+            self.forget_materials(&[id]);
+        }
+    }
+
+    pub(super) fn set_values(&mut self, id: u32, values: Values) {
+        if let Some(m) = self.materials.get_mut(&id) {
+            m.values = values;
+            self.blocks.remove(&id);
+        }
+    }
+
+    pub(super) fn drop_materials(&mut self, ids: &[u32]) {
+        for id in ids {
+            self.materials.remove(id);
+        }
+        self.forget_materials(ids);
+    }
+
+    /// 바뀐 텍스처를 쓰는 재질의 준비 결과를 버린다.
+    pub(super) fn rebind(&mut self, textures: &[u32]) {
+        let stale: HashSet<u32> = textures.iter().copied().collect();
+        let users = self.materials.iter().filter(|(_, m)| m.maps.values().chain(m.textures.values()).any(|t| stale.contains(t)));
+        let users: Vec<u32> = users.map(|(id, _)| *id).collect();
+        self.forget_materials(&users);
+    }
+
+    fn forget_materials(&mut self, ids: &[u32]) {
+        if ids.is_empty() {
+            return;
+        }
+        for id in ids {
+            self.blocks.remove(id);
+        }
+        let gone: HashSet<u32> = ids.iter().copied().collect();
+        self.prepared.retain(|k, _| !gone.contains(&k.material));
+        self.binds.retain(|k, _| k.1 != 1 || !gone.contains(&(k.2 as u32)));
+    }
+
+    /// 이식한 재질이 이름으로 가리키는 렌더 타깃의 화면.
+    pub(super) fn target_named(&mut self, name: &str) -> Option<g::TextureView> {
+        let id = self.native_target(name)?;
+        Some(self.targets.get(&id)?.texture.create_view(&Default::default()))
+    }
+
+    pub(super) fn has_target(&self, id: u32) -> bool {
+        self.targets.contains_key(&id)
+    }
+
+    pub(super) fn target_size(&self, id: u32) -> Option<[u32; 2]> {
+        self.targets.get(&id).map(|t| t.size)
+    }
+
+    /// 이름 있는 8비트 렌더 타깃을 만들고 그것을 읽는 텍스처의 화면을 바꾼다.
+    pub(super) fn make_target(&mut self, id: u32, name: &str, size: [u32; 2]) {
+        self.load_target(&scn::Target {
+            id,
+            kind: "flat".into(),
+            width: size[0],
+            height: size[1],
+            scalar: "u8".into(),
+            samples: 0,
+        });
+        self.show_target(id, name);
+    }
+
+    pub(super) fn make_cube(&mut self, id: u32, size: u32) {
+        self.load_target(&scn::Target {
+            id,
+            kind: "cube".into(),
+            width: size,
+            height: size,
+            scalar: "f16".into(),
+            samples: 0,
+        });
+    }
+
+    pub(super) fn target_view(&self, id: u32) -> g::TextureView {
+        self.targets[&id].texture.create_view(&Default::default())
+    }
+
+    /// 프로브를 넣거나 바꾼다. 걸러 둔 환경맵은 다시 만든다.
+    pub(super) fn set_probe(&mut self, p: scn::Probe) {
+        self.environments.remove(&p.id);
+        self.binds.retain(|k, _| k.1 != 0 || k.2 != p.id as u64 + 1);
+        self.probes.insert(p.id, p);
+    }
+
+    /// 푼 파노라마를 배경 텍스처와 환경맵의 원본으로 둔다.
+    pub(super) fn set_panorama(&mut self, id: u32, pixels: &texture::Pixels) {
+        let record = scn::Texture {
+            id,
+            image: Some(id),
+            color_space: "linear".into(),
+            wrap: ["clamp".into(), "clamp".into()],
+            mag: "linear".into(),
+            min: "linear".into(),
+            anisotropy: 1,
+            flip_y: true,
+            mipmaps: false,
+            premultiply: false,
+            channel: 0,
+            matrix: [1., 0., 0., 0., 1., 0., 0., 0., 1.],
+        };
+        let look = Look::from(&record);
+        let size = (pixels.width, pixels.height, pixels.half);
+        let made = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &look);
+        let shown = Texture {
+            view: made.create_view(&Default::default()),
+            sampler: texture::sampler(&self.gpu.device, &look),
+            channel: 0,
+            matrix: record.matrix,
+        };
+        self.textures.insert(id, shown);
+        self.samplers.insert(id, record);
+        self.pixels.insert(id, pixels.clone());
+        self.skies.remove(&id);
+        self.environments.remove(&id);
+        self.binds.retain(|k, _| k.1 != 0);
+    }
+
+    /// 이식한 장면이 만든 패스를 다음 [`Self::render`]에서 그린다.
+    pub(super) fn set_passes(&mut self, passes: Vec<Pass>, frame: scn::Frame) {
+        self.failures.clear();
+        self.passes = passes;
+        self.frame = frame;
+        self.drawn = false;
+    }
+
+    pub(super) fn blank_view(&self) -> g::TextureView {
+        self.blank.flat.clone()
     }
 
     /// 묶음을 적용한다. 첫 묶음이면 이전 장면을 비운다.
@@ -809,41 +1040,50 @@ impl Renderer {
         self.failures.clear();
         self.sweep();
         if b.full {
-            self.geometry.clear();
-            self.instances.clear();
-            self.images.clear();
-            self.pixels.clear();
+            // 이식한 모델은 따로 넣고 빼므로 남긴다.
+            self.geometry.retain(|i, _| *i >= NATIVE);
+            self.instances.retain(|i, _| *i >= NATIVE);
+            self.images.retain(|i, _| *i >= NATIVE);
+            self.pixels.retain(|i, _| *i >= NATIVE);
             self.canvases.clear();
-            self.samplers.clear();
-            self.textures.clear();
-            self.targets.clear();
-            self.probes.clear();
-            self.environments.clear();
-            self.skies.clear();
-            self.programs.clear();
-            self.materials.clear();
-            self.uniforms.clear();
+            self.samplers.retain(|i, _| *i >= NATIVE);
+            self.textures.retain(|i, _| *i >= NATIVE);
+            self.targets.retain(|i, _| *i >= NATIVE);
+            self.probes.retain(|i, _| *i >= NATIVE);
+            self.environments.retain(|i, _| *i >= NATIVE);
+            self.skies.retain(|i, _| *i >= NATIVE);
+            self.programs.retain(|i, _| *i >= NATIVE);
+            self.materials.retain(|i, _| *i >= NATIVE);
             self.blocks.clear();
-            self.draws.clear();
+            self.draws.retain(|i, _| *i >= NATIVE);
             self.lists.clear();
+            self.shadows.clear();
+            self.prepared.clear();
+            self.binds.clear();
         }
-        let resources = !(b.geometry.is_empty()
-            && b.instances.is_empty()
-            && b.image.is_empty()
-            && b.texture.is_empty()
-            && b.target.is_empty()
-            && b.material.is_empty()
-            && b.draw.is_empty()
-            && b.probe.is_empty());
+        // 지난 준비 결과 가운데 새 레코드와 닿는 것만 버린다.
+        let mut replaced = false;
         for r in &b.geometry {
             let geometry = self
                 .load_geometry(r, blob)
                 .map_err(|e| format!("형상 {}: {e}", r.id))?;
-            self.geometry.insert(r.id, geometry);
+            replaced |= self.geometry.insert(r.id, geometry).is_some();
         }
         for r in &b.instances {
-            self.load_instances(r, blob)
+            replaced |= self
+                .load_instances(r, blob)
                 .map_err(|e| format!("인스턴스 {}: {e}", r.id))?;
+        }
+        if replaced {
+            self.prepared.clear();
+            self.binds.retain(|k, _| k.1 != 2);
+        }
+        if !b.target.is_empty() {
+            self.binds.clear();
+        }
+        if !(b.geometry.is_empty() && b.instances.is_empty() && b.material.is_empty() && b.program.is_empty()) {
+            // 빠진 자료가 이제 왔을 수 있다.
+            self.prepared.retain(|_, p| p.is_some());
         }
         for t in &b.target {
             self.load_target(t);
@@ -872,7 +1112,19 @@ impl Renderer {
             };
         }
         // 캔버스는 사진과 다른 캔버스를 쓸 수 있어 사진을 푼 뒤 온 순서대로 그린다.
-        for i in b.image.iter().filter(|i| i.kind == "canvas" && i.pixels.is_none()) {
+        let drawn = |i: &&scn::Image| i.kind == "canvas" && i.pixels.is_none();
+        if !self.replays && b.image.iter().any(|i| drawn(&i)) {
+            self.replays = true;
+            // 지금까지 놓은 사진도 이 캔버스들이 그릴 수 있다.
+            for i in self.images.values().filter(|i| i.path.is_some()) {
+                if !self.pixels.contains_key(&i.id)
+                    && let Some(p) = texture::decode(i, &[], &self.public)?
+                {
+                    self.pixels.insert(i.id, p);
+                }
+            }
+        }
+        for i in b.image.iter().filter(drawn) {
             match self.canvases.draw(i, &self.pixels, blob) {
                 Ok(p) => {
                     self.pixels.insert(i.id, p);
@@ -903,10 +1155,25 @@ impl Renderer {
                 .map_err(|e| format!("텍스처 {}: {e}", t.id))?;
             self.skies.remove(&t.id);
         }
+        if !stale.is_empty() {
+            // 텍스처의 뷰, UV 채널, 변환 행렬이 재질에 묶여 있다.
+            self.rebind(&stale.iter().map(|t| t.id).collect::<Vec<_>>());
+        }
+        // 사진은 파일에서 다시 풀 수 있으므로 GPU에 올린 뒤 화소를 놓는다.
+        // 명령만 온 캔버스가 있으면 나중에도 사진을 그릴 수 있어 그대로 둔다.
+        if !self.replays {
+            let images = &self.images;
+            self.pixels
+                .retain(|id, p| *id >= NATIVE || p.half || images.get(id).is_none_or(|i| i.path.is_none()));
+        }
+        if !b.probe.is_empty() {
+            self.binds.retain(|k, _| k.1 != 0);
+        }
         for p in b.probe {
             self.environments.remove(&p.id);
             self.probes.insert(p.id, p);
         }
+        self.native.arrived |= !b.program.is_empty();
         for p in b.program {
             let origin = hash(&[&p.vertex, &p.fragment]);
             let source = Source {
@@ -917,8 +1184,10 @@ impl Renderer {
             self.programs.insert(p.id, (origin, source));
         }
         for m in b.material {
-            self.materials.insert(m.id, m);
+            self.set_material(m.id, m.into());
         }
+        let again: Vec<u32> = b.draw.iter().map(|d| d.id).filter(|i| self.draws.contains_key(i)).collect();
+        self.forget_draws(&again);
         for d in b.draw {
             self.draws.insert(d.id, Arc::new(d));
         }
@@ -948,6 +1217,12 @@ impl Renderer {
             let last = self.lists.get(&(key.0, key.1, None));
             p.list = last.cloned().unwrap_or_default();
         }
+        // 웹은 낮은 화질에서 shadowMap.enabled를 끈다.
+        if b.frame.quality == "low" {
+            for light in passes.iter_mut().flat_map(|p| &mut p.lights) {
+                light.shadow = None;
+            }
+        }
         // 화면이 묶음보다 느리면 그리지 못한 반사·CCTV 패스를 잃지 않게 앞에 남긴다.
         if !self.drawn && !b.full {
             let place = |p: &Pass| {
@@ -965,63 +1240,24 @@ impl Renderer {
         self.drawn = false;
         self.passes = passes;
         self.frame = b.frame;
-        if resources || b.full {
-            self.prepared.clear();
-            self.binds.clear();
-            self.uniforms.clear();
-            self.blocks.clear();
-        }
         Ok(())
     }
 
-    fn material_values(&self, m: &scn::Material) -> Values {
-        let sign = if m.side == "back" { -1. } else { 1. };
-        let mut out = Values::new();
-        let mut set = |name: &str, v: Vec<f64>| {
-            out.insert(name.into(), v);
-        };
-        set("diffuse", m.color.to_vec());
-        set("emissive", m.emissive.map(|v| v * m.emissive_intensity).to_vec());
-        set("roughness", vec![m.roughness]);
-        set("metalness", vec![m.metalness]);
-        set("opacity", vec![m.opacity]);
-        set("alphaTest", vec![m.alpha_test]);
-        set("bumpScale", vec![m.bump_scale * sign]);
-        set("normalScale", m.normal_scale.unwrap_or([1.; 2]).map(|v| v * sign).to_vec());
-        set("aoMapIntensity", vec![m.ao_map_intensity]);
-        set("lightMapIntensity", vec![1.]);
-        set("reflectivity", vec![1.]);
-        set("refractionRatio", vec![0.98]);
-        set("ior", vec![1.5]);
-        set("size", vec![m.size]);
-        set("scale", vec![self.frame.size[1] as f64 * 0.5]);
-        for (name, id) in &m.maps {
-            if let Some(t) = self.textures.get(id) {
-                set(&format!("{name}Transform"), t.matrix.to_vec());
-                if name == "map" {
-                    set("uvTransform", t.matrix.to_vec());
-                }
-            }
+    /// 재질 유니폼 하나. 맵의 변환 행렬과 점의 배율은 재질 밖에서 온다.
+    fn material_value<'a>(&'a self, m: &'a Material, name: &str) -> Option<std::borrow::Cow<'a, [f64]>> {
+        if let Some(v) = m.values.get(name) {
+            return Some(v.as_slice().into());
         }
-        for (name, v) in &m.uniforms {
-            let mut data = vec![];
-            flatten(v, &mut data);
-            if !data.is_empty() {
-                set(name, data);
-            }
+        if name == "scale" {
+            return Some(vec![self.drawing[1] as f64 * 0.5].into());
         }
-        out
+        let map = if name == "uvTransform" { "map" } else { name.strip_suffix("Transform")? };
+        let texture = self.textures.get(m.maps.get(map)?)?;
+        Some(texture.matrix.as_slice().into())
     }
 
-    fn material_texture(&self, m: &scn::Material, name: &str) -> Option<&Texture> {
-        let id = m.maps.get(name).copied().or_else(|| {
-            m.uniforms.get(name).and_then(texture_id).or_else(|| {
-                // `tex_2`는 텍스처 배열 유니폼의 원소다.
-                let (base, k) = name.rsplit_once('_')?;
-                texture_id(m.uniforms.get(base)?.get(k.parse::<usize>().ok()?)?)
-            })
-        })?;
-        self.textures.get(&id)
+    fn material_texture(&self, m: &Material, name: &str) -> Option<&Texture> {
+        self.textures.get(m.maps.get(name).or_else(|| m.textures.get(name))?)
     }
 
     fn class(&mut self, c: &Context) -> u32 {
@@ -1033,7 +1269,7 @@ impl Renderer {
         }) as u32
     }
 
-    fn fail(&mut self, reason: String) {
+    pub(super) fn fail(&mut self, reason: String) {
         if !self.failures.contains_key(&reason) {
             eprintln!("웹 장면: {reason}");
         }
@@ -1041,22 +1277,22 @@ impl Renderer {
     }
 
     /// 물체와 재질의 조합에 맞는 프로그램과 파이프라인.
-    fn prepare(&mut self, c: &Context, d: &scn::Draw, m: &scn::Material, slot: Slot) -> Result<Prepared, String> {
+    fn prepare(&mut self, c: &Context, d: &scn::Draw, m: &Material, slot: Slot) -> Result<Prepared, String> {
         let geometry = self.geometry.get(&d.geometry).ok_or("형상이 없습니다.")?;
         let instances = d.instances.map(|i| self.instances.get(&i).ok_or("인스턴스가 없습니다."));
         let instances = instances.transpose()?;
         let shadow = c.output.color.is_none();
         let lit = ["Standard", "Physical", "Lambert", "Phong"].iter().any(|k| m.kind.contains(k));
-        let has = |name: &str| geometry.streams.contains_key(name);
-        let masked = m.alpha_test > 0.;
-        let side = ["front", "back", "double"][slot.side as usize];
+        let has = |name: &str| geometry.attributes.contains_key(name);
+        let masked = m.masked;
+        let side = slot.side;
         let maps = m
             .maps
             .iter()
             .filter(|(name, _)| !shadow || masked && matches!(name.as_str(), "map" | "alphaMap"))
             .map(|(name, id)| (name.clone(), self.textures.get(id).map_or(0, |t| t.channel)))
             .collect();
-        let alphas = m.vertex_colors && geometry.streams.get("color").is_some_and(|s| s.components == 4);
+        let alphas = m.vertex_colors && geometry.attributes.get("color") == Some(&4);
         // 따로 지정한 깊이 재질이 없으면 고친 재질도 기본 깊이 재질로 던진다.
         let own = !shadow || m.kind == "MeshDepthMaterial";
         let custom = m.program.filter(|_| own).and_then(|p| self.programs.get(&p));
@@ -1064,7 +1300,7 @@ impl Renderer {
             kind: if shadow { "MeshDepthMaterial".into() } else { m.kind.clone() },
             name: String::new(),
             instancing: instances.is_some(),
-            instance_color: !shadow && instances.is_some_and(|i| i.color.is_some()),
+            instance_color: !shadow && instances.is_some_and(|i| i.coloured),
             instance_morph: instances.is_some_and(|i| i.morph.is_some()),
             fog: c.fog && m.fog && !shadow,
             environment: if lit && !shadow { c.reach } else { None },
@@ -1072,14 +1308,15 @@ impl Renderer {
             normals: has("normal"),
             colors: m.vertex_colors && !shadow,
             alphas: alphas && !shadow,
-            flat: !shadow && (m.flat_shading || lit && !has("normal") && !m.maps.contains_key("normalMap")),
+            flat: !shadow && (m.flat || lit && !has("normal") && !m.maps.contains_key("normalMap")),
             morph: geometry.morph.as_ref().map(|m| (m.count, m.stride)),
-            double: side == "double",
-            flip: side == "back",
+            double: side == Side::Double,
+            flip: side == Side::Back,
             shadows: !shadow && c.lights.directional_shadows + c.lights.spot_shadows > 0,
             alpha_test: masked,
-            opaque: !m.transparent && m.blending == "normal",
-            points_uv: d.kind == "points" && has("uv") && m.maps.contains_key("map"),
+            opaque: m.opaque,
+            points_uv: d.kind == Kind::Points && has("uv") && m.maps.contains_key("map"),
+            coach: std::ptr::eq(geometry.layout, &COACH),
             size_attenuation: m.size_attenuation,
             depth_packing: shadow.then_some(3200),
             srgb_output: false,
@@ -1099,65 +1336,78 @@ impl Renderer {
         if own {
             source.defines.extend(m.defines.clone());
         }
-        let topology = match d.kind.as_str() {
-            "mesh" | "points" => g::PrimitiveTopology::TriangleList,
-            "segments" => g::PrimitiveTopology::LineList,
-            "line" => g::PrimitiveTopology::LineStrip,
-            other => return Err(format!("그리지 않는 종류 {other}")),
+        let topology = match d.kind {
+            Kind::Mesh | Kind::Points => g::PrimitiveTopology::TriangleList,
+            Kind::Segments => g::PrimitiveTopology::LineList,
+            Kind::Line => g::PrimitiveTopology::LineStrip,
+            Kind::Unknown => return Err("그리지 않는 종류".into()),
         };
         let defines = serde_json::to_string(&source.defines).unwrap();
         let origin = hash(&[&origin.to_string(), &defines]);
         let shader = self.gpu.shader(&params, if own { &m.key } else { "" }, origin, &source)?;
         let geometry = &self.geometry[&d.geometry];
-        let instances = d.instances.and_then(|i| self.instances.get(&i));
+        let instances = d.instances.map(|i| &self.instances[&i]);
         let inputs = self.gpu.shaders[shader]
             .program
             .attributes
             .iter()
-            .map(|a| match a.name.as_str() {
-                "instanceMatrix" => Input {
-                    components: 4,
-                    stride: 64,
+            .map(|a| {
+                let points = d.kind == Kind::Points;
+                // 점 하나를 인스턴스마다 그릴 때는 모두 같은 정점을 읽는다.
+                let step = |stride: u32| if points && d.instances.is_some() { 0 } else { stride };
+                let plain = Input {
+                    format: floats(4),
+                    stride: 0,
                     offset: 0,
+                    instanced: false,
+                    from: Feed::Own,
+                };
+                let placed = Input {
+                    format: floats(3),
+                    stride: size_of::<Placed>() as u32,
                     instanced: true,
-                },
-                "instanceColor" if instances.is_some_and(|i| i.color.is_some()) => Input {
-                    components: 3,
-                    stride: 12,
-                    offset: 0,
-                    instanced: true,
-                },
-                name => match geometry.streams.get(name) {
-                    Some(s) => Input {
-                        components: s.components,
-                        stride: s.components * 4,
-                        offset: 0,
-                        instanced: s.instanced || d.kind == "points",
-                    },
-                    None => Input {
-                        components: 4,
-                        stride: 0,
-                        offset: 0,
-                        instanced: false,
-                    },
-                },
+                    from: Feed::Instance,
+                    ..plain
+                };
+                let name = a.name.as_str();
+                match name {
+                    "instanceMatrix" => return placed,
+                    "instanceColor" => return Input { offset: 48, ..placed },
+                    _ => {}
+                }
+                if let Some(s) = instances.and_then(|i| i.streams.get(name)).or_else(|| geometry.streams.get(name)) {
+                    return Input {
+                        format: floats(s.components),
+                        stride: if s.instanced { s.components * 4 } else { step(s.components * 4) },
+                        instanced: s.instanced || points,
+                        ..plain
+                    };
+                }
+                let fixed = geometry.layout.fields.iter().find(|f| f.0 == name);
+                fixed.map_or(plain, |(_, format, at)| Input {
+                    format: *format,
+                    stride: step(geometry.layout.stride),
+                    offset: *at,
+                    instanced: points,
+                    from: Feed::Vertex,
+                })
             })
             .collect();
         // 세로를 뒤집어 그리므로 WebGL의 반시계 앞면이 시계 방향이 된다.
-        let flipped = (side == "back") != slot.mirrored;
+        let flipped = (side == Side::Back) != slot.mirrored;
         let pipeline = self.gpu.pipeline(State {
             shader,
             inputs,
             topology,
             front: if flipped { g::FrontFace::Ccw } else { g::FrontFace::Cw },
-            cull: (side != "double").then_some(g::Face::Back),
+            cull: (side != Side::Double).then_some(g::Face::Back),
             depth: Some(if shadow {
                 (true, g::CompareFunction::LessEqual)
             } else {
                 (
                     m.depth_write && m.depth_test,
                     if m.depth_test {
-                        compare(m.depth_func.as_deref())
+                        m.depth_func
                     } else {
                         g::CompareFunction::Always
                     },
@@ -1167,7 +1417,7 @@ impl Renderer {
                 Some([factor, units]) if !shadow => (units as i32, (factor as f32).to_bits()),
                 _ => (0, 0),
             },
-            blend: if shadow { None } else { blend(m) },
+            blend: if shadow { None } else { m.blend },
             writes: if m.color_write {
                 g::ColorWrites::ALL
             } else {
@@ -1180,7 +1430,7 @@ impl Renderer {
         Ok(Prepared { shader, pipeline })
     }
 
-    fn item(&mut self, c: &mut Context, arena: &mut Arena, materials: &mut HashMap<(usize, u32), u32>, class: u32, d: &scn::Draw, material: u32, side: u8) -> Option<Item> {
+    fn item(&mut self, c: &mut Context, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, class: u32, d: &scn::Draw, material: u32, side: Side) -> Option<Item> {
         let slot = Slot {
             draw: d.id,
             material,
@@ -1209,7 +1459,7 @@ impl Renderer {
             Some(i) => i.count,
             None => geometry.instances.unwrap_or(1),
         };
-        let total = geometry.index.as_ref().map_or(geometry.vertices, |i| i.1);
+        let total = geometry.index.as_ref().map_or(geometry.vertices, |i| i.2);
         let (a, n) = geometry.range;
         let end = n.map_or(total, |n| (a + n).min(total));
         let range = match d.range {
@@ -1219,46 +1469,59 @@ impl Renderer {
         if copies == 0 || range.0 >= range.1 {
             return None;
         }
+        let frame = match c.blocks.get(&ready.shader) {
+            Some(at) => *at,
+            None => {
+                let at = arena.push(&c.block(&self.gpu, ready.shader));
+                c.blocks.insert(ready.shader, at);
+                at
+            }
+        };
         let shader = &self.gpu.shaders[ready.shader];
-        let frame = *c
-            .blocks
-            .entry(ready.shader)
-            .or_insert_with(|| arena.push(&shader.block(0, &|name| c.values.get(name).cloned())));
-        let mine = *materials.entry((ready.shader, material)).or_insert_with(|| {
-            let uniforms = &self.uniforms[&material];
-            let block = self
-                .blocks
-                .entry((ready.shader, material))
-                .or_insert_with(|| shader.block(1, &|name| uniforms.get(name).cloned()));
-            arena.push(block)
-        });
+        let mine = match materials.get(&(ready.shader, material)) {
+            Some(at) => *at,
+            None => {
+                let old = self.blocks.get(&material).and_then(|b| b.iter().find(|b| b.0 == ready.shader));
+                let at = if let Some((_, block)) = old {
+                    arena.push(block)
+                } else {
+                    let m = &self.materials[&material];
+                    let block = shader.block(1, &|name| self.material_value(m, name));
+                    let at = arena.push(&block);
+                    self.blocks.entry(material).or_default().push((ready.shader, block));
+                    at
+                };
+                materials.insert((ready.shader, material), at);
+                at
+            }
+        };
         let model = c.view * d.world;
         let morph = geometry.morph.as_ref();
-        let mut object = vec![0; shader.program.blocks[2].size as usize];
+        let (placed, object) = arena.reserve(shader.program.blocks[2].size as usize);
         for (kind, slot) in &shader.objects {
             match kind {
-                Object::Model => write(&mut object, slot, &d.world.to_cols_array()),
-                Object::ModelView => write(&mut object, slot, &model.to_cols_array()),
+                Object::Model => write(object, slot, &d.world.to_cols_array()),
+                Object::ModelView => write(object, slot, &model.to_cols_array()),
                 Object::Normal => {
                     let m = DMat3::from_mat4(model);
                     if m.determinant() != 0. {
-                        write(&mut object, slot, &m.inverse().transpose().to_cols_array());
+                        write(object, slot, &m.inverse().transpose().to_cols_array());
                     }
                 }
-                Object::Receive => write(&mut object, slot, &[d.receive as u8 as f64]),
-                Object::Influences => write(&mut object, slot, d.morph.as_deref().unwrap_or(&[])),
+                Object::Receive => write(object, slot, &[d.receive as u8 as f64]),
+                Object::Influences => write(object, slot, d.morph.as_deref().unwrap_or(&[])),
                 Object::BaseInfluence => {
                     let sum: f64 = d.morph.iter().flatten().sum();
                     let relative = morph.is_some_and(|m| m.relative);
-                    write(&mut object, slot, &[if relative { 1. } else { 1. - sum }]);
+                    write(object, slot, &[if relative { 1. } else { 1. - sum }]);
                 }
                 Object::MorphSize => {
                     let size = morph.map_or([1, 1], |m| m.size);
-                    write(&mut object, slot, &size.map(f64::from));
+                    write(object, slot, &size.map(f64::from));
                 }
             }
         }
-        let offsets = [frame, mine, arena.push(&object)];
+        let offsets = [frame, mine, placed];
         Some(Item {
             pipeline: ready.pipeline,
             shader: ready.shader,
@@ -1303,7 +1566,7 @@ impl Renderer {
             let s = sphere.unwrap_or([0.; 4]);
             let z = (*camera * d.world * DVec4::new(s[0], s[1], s[2], 1.)).z;
             let variant = d.instances.is_some();
-            out[m.transparent as usize].push((d.group, d.order, d.material, variant, z, d.object, *id));
+            out[m.transparent as usize].push((d.group, d.order, m.rank, variant, z, d.object, *id));
         }
         let [mut solid, mut clear] = out;
         solid.sort_by(|a, b| {
@@ -1331,21 +1594,19 @@ impl Renderer {
                     let image = probe.image?;
                     let pixels = self.pixels.get(&image)?;
                     let width = pixels.width;
-                    let record = scn::Texture {
-                        id: 0,
-                        image: Some(image),
-                        color_space: "linear".into(),
-                        wrap: ["clamp".into(), "clamp".into()],
-                        mag: "linear".into(),
-                        min: "linear".into(),
+                    let look = Look {
+                        srgb: false,
+                        wrap: [g::AddressMode::ClampToEdge; 2],
+                        mag: g::FilterMode::Linear,
+                        min: g::FilterMode::Linear,
+                        mip: None,
                         anisotropy: 1,
                         flip_y: true,
                         mipmaps: false,
                         premultiply: false,
-                        channel: 0,
-                        matrix: [1., 0., 0., 0., 1., 0., 0., 0., 1.],
                     };
-                    let source = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, pixels, &record);
+                    let size = (width, pixels.height, pixels.half);
+                    let source = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &look);
                     let view = source.create_view(&Default::default());
                     self.filters.panorama(&mut self.gpu, encoder, &view, width)
                 }
@@ -1418,39 +1679,58 @@ impl Renderer {
 
     fn encode(&self, pass: &mut g::RenderPass, items: &[Item]) {
         let mut pipeline = usize::MAX;
+        // 직전 그리기와 같은 바인딩은 다시 걸지 않는다.
+        let mut bound: [Option<(usize, u64, u32)>; 3] = [None; 3];
+        let mut buffers: Vec<&g::Buffer> = vec![];
+        let mut index: Option<&g::Buffer> = None;
         for item in items {
             if item.pipeline != pipeline {
                 pipeline = item.pipeline;
                 pass.set_pipeline(self.gpu.ready(pipeline));
             }
             let program = &self.gpu.shaders[item.shader].program;
-            for k in 0..3u8 {
-                let group = &self.binds[&(item.shader, k, item.keys[k as usize])];
-                let used = program.blocks[k as usize].size > 0;
-                let offset = [item.offsets[k as usize]];
+            for k in 0..3usize {
+                let now = (item.shader, item.keys[k], item.offsets[k]);
+                if bound[k] == Some(now) {
+                    continue;
+                }
+                bound[k] = Some(now);
+                let group = &self.binds[&(item.shader, k as u8, item.keys[k])];
+                let used = program.blocks[k].size > 0;
+                let offset = [item.offsets[k]];
                 pass.set_bind_group(k as u32, group, if used { &offset } else { &[] });
             }
             let geometry = &self.geometry[&item.geometry];
             let instances = item.instances.map(|i| &self.instances[&i]);
-            for (slot, a) in program.attributes.iter().enumerate() {
-                let buffer = match (a.name.as_str(), instances) {
-                    ("instanceMatrix", Some(i)) => &i.matrix,
-                    ("instanceColor", Some(Instances { color: Some(c), .. })) => c,
-                    (name, _) => geometry
-                        .streams
-                        .get(name)
+            for (slot, name, from) in self.gpu.shaders[item.shader].slots(&self.gpu.inputs[pipeline]) {
+                let buffer = match (from, instances) {
+                    (Feed::Vertex, _) => &geometry.woven,
+                    (Feed::Instance, Some(i)) => &i.buffer,
+                    _ => instances
+                        .and_then(|i| i.streams.get(name))
+                        .or_else(|| geometry.streams.get(name))
                         .map_or(&self.blank.vertices, |s| &s.buffer),
                 };
-                pass.set_vertex_buffer(slot as u32, buffer.slice(..));
+                if buffers.get(slot) != Some(&buffer) {
+                    pass.set_vertex_buffer(slot as u32, buffer.slice(..));
+                    buffers.resize(buffers.len().max(slot + 1), &self.blank.vertices);
+                    buffers[slot] = buffer;
+                }
             }
             let (a, b) = item.range;
+            let first = instances.map_or(0, |i| i.first);
+            let copies = first..first + item.copies;
             if program.points {
-                pass.draw(0..6, a..b);
-            } else if let Some((index, _)) = &geometry.index {
-                pass.set_index_buffer(index.slice(..), g::IndexFormat::Uint32);
-                pass.draw_indexed(a..b, 0, 0..item.copies);
+                let each = if item.instances.is_some() { copies } else { a + geometry.base..b + geometry.base };
+                pass.draw(0..6, each);
+            } else if let Some((buffer, start, _)) = &geometry.index {
+                if index != Some(buffer) {
+                    pass.set_index_buffer(buffer.slice(..), g::IndexFormat::Uint32);
+                    index = Some(buffer);
+                }
+                pass.draw_indexed(a + start..b + start, geometry.base as i32, copies);
             } else {
-                pass.draw(a..b, 0..item.copies);
+                pass.draw(a + geometry.base..b + geometry.base, copies);
             }
         }
     }
@@ -1474,12 +1754,12 @@ impl Renderer {
         (out, lights)
     }
 
-    fn scene_items(&mut self, encoder: &mut g::CommandEncoder, arena: &mut Arena, materials: &mut HashMap<(usize, u32), u32>, p: &Pass, output: Output) -> Vec<Item> {
+    fn scene_items(&mut self, encoder: &mut g::CommandEncoder, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, p: &Pass, output: Output) -> Vec<Item> {
         let (values, lights) = Self::pass_values(p);
         let mut values = values;
         let size = match p.target.as_ref().and_then(|t| t.viewport) {
             Some([.., w, h]) => [w as f64, h as f64],
-            None => self.frame.size.map(f64::from),
+            None => self.drawing.map(f64::from),
         };
         values.insert("web_viewport".into(), size.to_vec());
         let reach = p.environment.and_then(|id| self.environment(encoder, id));
@@ -1491,20 +1771,23 @@ impl Renderer {
             environment: p.environment.filter(|_| reach.is_some()),
             reach,
             output,
-            blocks: HashMap::new(),
+            blocks: Map::default(),
+            table: vec![],
+            numbers: vec![],
         };
         let class = self.class(&c);
-        let [solid, clear] = self.visible(&p.list, &(p.camera.projection * p.camera.view));
+        let mut list = p.list.clone();
+        self.add_native(&mut list, &p.hidden, p.camera.layers as u32, p.camera.world.w_axis.truncate());
+        let [solid, clear] = self.visible(&list, &(p.camera.projection * p.camera.view));
         let mut items = vec![];
         for id in solid.into_iter().chain(clear) {
             let d = self.draws[&id].clone();
             let m = &self.materials[&d.material];
-            let two = m.transparent && m.side == "double" && !m.force_single_pass;
-            let sides: &[u8] = match m.side.as_str() {
-                _ if two => &[1, 0],
-                "front" => &[0],
-                "back" => &[1],
-                _ => &[2],
+            let sides: &[Side] = match m.side {
+                Side::Double if m.transparent && !m.single_pass => &[Side::Back, Side::Front],
+                Side::Front => &[Side::Front],
+                Side::Back => &[Side::Back],
+                Side::Double => &[Side::Double],
             };
             for side in sides {
                 items.extend(self.item(&mut c, arena, materials, class, &d, d.material, *side));
@@ -1513,7 +1796,7 @@ impl Renderer {
         items
     }
 
-    fn shadow_items(&mut self, arena: &mut Arena, materials: &mut HashMap<(usize, u32), u32>, list: &[u32], v: &ShadowView) -> Vec<Item> {
+    fn shadow_items(&mut self, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, list: &[u32], v: &ShadowView) -> Vec<Item> {
         let mut values = Values::new();
         values.insert("projectionMatrix".into(), v.projection.to_cols_array().to_vec());
         values.insert("viewMatrix".into(), v.view.to_cols_array().to_vec());
@@ -1528,7 +1811,9 @@ impl Renderer {
                 color: None,
                 samples: 1,
             },
-            blocks: HashMap::new(),
+            blocks: Map::default(),
+            table: vec![],
+            numbers: vec![],
         };
         let class = self.class(&c);
         let frustum = Frustum::new(v.projection * v.view);
@@ -1543,17 +1828,12 @@ impl Renderer {
             let Some(m) = self.materials.get(&d.material) else {
                 continue;
             };
-            let side = match m.shadow_side.as_deref() {
-                Some("front") => 0,
-                Some("back") => 1,
-                Some(_) => 2,
-                // 앞면 재질은 뒷면을 던져 자기 그림자를 줄인다.
-                None => match m.side.as_str() {
-                    "front" => 1,
-                    "back" => 0,
-                    _ => 2,
-                },
-            };
+            // 앞면 재질은 뒷면을 던져 자기 그림자를 줄인다.
+            let side = m.shadow_side.unwrap_or(match m.side {
+                Side::Front => Side::Back,
+                Side::Back => Side::Front,
+                Side::Double => Side::Double,
+            });
             let (d, material) = (d.clone(), d.depth.unwrap_or(d.material));
             items.extend(self.item(&mut c, arena, materials, class, &d, material, side));
         }
@@ -1587,10 +1867,11 @@ impl Renderer {
             .attributes
             .iter()
             .map(|_| Input {
-                components: 3,
+                format: floats(3),
                 stride: 20,
                 offset: 0,
                 instanced: false,
+                from: Feed::Own,
             })
             .collect();
         let pipeline = self.gpu.pipeline(State {
@@ -1647,26 +1928,29 @@ impl Renderer {
 
     /// 마지막 묶음의 패스를 모두 그린다. 결과는 [`Self::output`]에 남는다.
     pub fn render(&mut self, size: [u32; 2]) -> Stats {
-        // 웹은 그래픽 '낮음'에서 다중 표본을 쓰지 않는다.
-        self.samples = if self.frame.high { 4 } else { 1 };
-        if self
-            .film
-            .as_ref()
-            .is_none_or(|f| f.size != size || f.samples != self.samples)
-        {
-            self.film = Some(Film::new(&self.gpu.device, size, self.samples));
+        let inner = self.frame.size;
+        let ratio = |s: [u32; 2]| s[0] as f64 / s[1] as f64;
+        // 크기를 정하지 않은 묶음이나 비율이 다른 출력은 출력 크기 그대로 그린다.
+        let inner = if inner[0] > 0 && inner[1] > 0 && (ratio(inner) / ratio(size) - 1.).abs() < 0.02 {
+            inner
+        } else {
+            size
+        };
+        self.samples = if self.frame.quality == "low" { 1 } else { 4 };
+        let stale = |f: &Film| (f.size, f.shown, f.samples) != (inner, size, self.samples);
+        if self.film.as_ref().is_none_or(stale) {
+            self.film = Some(Film::new(&self.gpu.device, inner, size, self.samples));
         }
-        self.frame.size = size;
-        let ids: Vec<_> = self.materials.keys().copied().collect();
-        for id in ids {
-            if !self.uniforms.contains_key(&id) {
-                let values = self.material_values(&self.materials[&id]);
-                self.uniforms.insert(id, values);
-            }
+        if self.drawing != inner {
+            // 점 크기가 그리는 높이를 따른다.
+            self.drawing = inner;
+            self.blocks.clear();
         }
+        self.sync_surfaces();
+        self.receive_photos(false);
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         let mut arena = Arena::default();
-        let mut materials = HashMap::new();
+        let mut materials = Map::default();
         let passes = std::mem::take(&mut self.passes);
 
         // 그림자 지도는 본 화면의 조명으로 한 번 만든다. 웹에서 먼저 도는 반사와
@@ -1707,7 +1991,9 @@ impl Renderer {
                     self.binds.clear();
                 }
                 let v = shadow_view(l, s);
-                let items = self.shadow_items(&mut arena, &mut materials, &main.list, &v);
+                let mut list = main.list.clone();
+                self.add_native(&mut list, &main.hidden, main.camera.layers as u32, main.camera.world.w_axis.truncate());
+                let items = self.shadow_items(&mut arena, &mut materials, &list, &v);
                 shadow_jobs.push((l.id, items));
             }
         }
@@ -1754,15 +2040,12 @@ impl Renderer {
         }
         self.passes = passes;
         self.drawn = true;
-        if let Some(p) = &self.gpu.profiler {
-            p.resolve(&mut encoder);
-        }
         self.gpu.queue.submit([encoder.finish()]);
         stats.skipped = self.failures.clone();
         stats
     }
 
-    fn run(&mut self, encoder: &mut g::CommandEncoder, arena: &mut Arena, materials: &mut HashMap<(usize, u32), u32>, p: &Pass, maps: &[(String, u32)], stats: &mut Stats) {
+    fn run(&mut self, encoder: &mut g::CommandEncoder, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, p: &Pass, maps: &[(String, u32)], stats: &mut Stats) {
         let target = p.target.as_ref().and_then(|t| Some((t, self.targets.get(&t.id)?)));
         if p.target.is_some() && target.is_none() {
             return;
@@ -1801,11 +2084,9 @@ impl Renderer {
         let film = self.film.take().unwrap();
         let mut scratch = None;
         let (colour, depth, resolve) = match &place {
-            None => (
-                film.colour.clone(),
-                film.depth.clone(),
-                (film.samples > 1).then(|| film.scene.clone()),
-            ),
+            // 표본이 하나면 장면에 바로 그린다.
+            None if film.samples == 1 => (film.scene.clone(), film.depth.clone(), None),
+            None => (film.colour.clone(), film.depth.clone(), Some(film.scene.clone())),
             Some(([x, y, w, h], whole, texture, layer, ..)) => {
                 let (w, h) = (&(w + x % 2), &(h + y % 2));
                 let make = |format, usage| {

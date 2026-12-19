@@ -267,6 +267,10 @@ impl PlayerTrain {
         }
         upload(std::mem::take(&mut self.early), sink);
     }
+    /// What the renderer has of this train, with the screen of the cameras.
+    pub fn models(&self) -> impl Iterator<Item = ModelId> {
+        self.train.models().chain(self.feed.as_ref().and_then(|f| f.model))
+    }
     /// Move a car. The matrix puts the local rail-level frame in the world.
     pub fn place(&mut self, sink: &mut dyn SceneSink, car: usize, world: Matrix4) {
         self.train.place(sink, car, world);
@@ -460,7 +464,7 @@ mod tests {
             number: word("number"),
             type_: word("type"),
             calls: input["calls"].list().iter().map(call).collect(),
-            network: None,
+            network: Some(Arc::new(input["net"].list().iter().map(|l| Arc::new(crate::oracle::line(l))).collect())),
             clock: None,
         }
     }

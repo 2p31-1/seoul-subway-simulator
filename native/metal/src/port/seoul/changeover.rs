@@ -102,6 +102,9 @@ pub enum Notice {
     },
     /// Past the section without having switched.
     Overdue(&'static str),
+    /// Stopped without power, and then pulled out. Set by the simulation.
+    Stranded,
+    Rescue,
 }
 impl std::fmt::Display for Notice {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -113,6 +116,8 @@ impl std::fmt::Display for Notice {
                 write!(f, "{} · {target} {action}", if *power { "절연구간 예고" } else { "신호 전환 예고" })
             }
             Notice::Overdue(target) => write!(f, "{target} 전환 필요"),
+            Notice::Stranded => f.write_str("절연구간 정지 · W 구원"),
+            Notice::Rescue => f.write_str("절연구간 · 구원 이동"),
         }
     }
 }
