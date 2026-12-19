@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 mod canvas;
 pub mod jsc;
+pub mod swap;
 
 use jsc::Engine;
 use std::path::{Path, PathBuf};
