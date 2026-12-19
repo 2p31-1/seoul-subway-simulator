@@ -396,7 +396,7 @@ fn options(args: &[String]) -> Result<(), String> {
     let mut setup = Setup::new(public, super::trip::settings());
     let mut size = (1280, 720);
     let mut scale = 1.;
-    let mut hz = 60.;
+    let mut hz = replay_rate();
     let mut play = None;
     let mut silent = false;
     let mut sound = None;
@@ -617,6 +617,13 @@ pub fn replay(
     } else {
         Err(format!("페이지 오류\n{errors}"))
     }
+}
+
+/// Frames per second of a replay: 60, or REPLAY_RATE. With 64 the clocks of
+/// two applications add up to the same digits wherever they begin.
+pub(super) fn replay_rate() -> f64 {
+    let given = std::env::var("REPLAY_RATE").ok();
+    given.and_then(|v| v.parse().ok()).filter(|r| (10. ..=240.).contains(r)).unwrap_or(60.)
 }
 
 pub(super) fn report(name: &str, times: &mut [f64]) {

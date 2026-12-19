@@ -19,7 +19,6 @@ use seoul_port::scene::materials::LightMode;
 use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scene::seoul_facades::{SeoulBlock, load_seoul_trees};
 use seoul_port::scene::shop_map::load_shop_map;
-use seoul_port::scene::street_finish::Streets;
 use seoul_port::scn::Packet;
 use seoul_port::seoul::network::{Database, departure};
 use std::collections::{BTreeMap, HashSet};
@@ -90,12 +89,10 @@ fn main() {
     let data = LandData::load().unwrap();
     let envelope = Arc::new(Clearance::new(&course));
     let land = SeoulLand::new(&course, &data, &envelope);
-    let tiles: HashSet<(i32, i32)> = input["streets"].list().iter().map(|k| (k.nums()[0] as i32, k.nums()[1] as i32)).collect();
-    let streets = Streets { roads: land.roads.clone(), tiles: Arc::new(tiles) };
     let rows: Vec<Vec<f64>> = input["rows"].list().iter().map(Value::nums).collect();
     let block = |r: &Vec<f64>| SeoulBlock { x: r[0], z: r[1], w: r[2], l: r[3], yaw: r[4], h: r[5], ..SeoulBlock::default() };
     let background = rows.iter().map(block).collect::<Vec<_>>();
-    let mut city = City::new(
+    let city = City::new(
         course,
         kit.clone(),
         land.clone(),
@@ -105,7 +102,6 @@ fn main() {
         Box::new(move |_, _, _, tower| background.iter().for_each(tower)),
         |_, _, _, _, _, _, _| (),
     );
-    city.streets = Some(Arc::new(move |x, z, gap| streets.contains(x, z, gap)));
     let last = input["last"].text().to_string();
     let mode = [("day", LightMode::Day), ("dusk", LightMode::Dusk), ("night", LightMode::Night)]
         .into_iter()
@@ -134,7 +130,7 @@ fn main() {
             println!("{job:?} in {:.2} ms", t.elapsed().as_secs_f64() * 1e3);
         }
         // Every tile has signs of its own: one name for the shops, none for the cafés.
-        if let (Job::Tile((i, j), _), Piece::Tile(model)) = (job, &piece) {
+        if let (Job::Tile((i, j), ..), Piece::Tile(model)) = (job, &piece) {
             for draw in model.draws.iter().filter(|d| matches!(&*kit.material(d.material).name, "" | "Seoul shop signs")) {
                 kit.edit(draw.material, false, |m| m.name += &format!(" {i},{j}"));
             }

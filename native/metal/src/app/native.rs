@@ -115,7 +115,7 @@ impl Setup {
             minutes: None,
             first: None,
             silent: false,
-            hz: 60.,
+            hz: super::live::replay_rate(),
             hasty: false,
             collect: None,
         })
@@ -204,6 +204,7 @@ struct Replay<'a> {
     setup: &'a Setup,
     /// Seconds.
     clock: f64,
+    /// Frames per second.
     /// Milliseconds of the trip and the recording of the scene, and until
     /// the GPU was done.
     times: [Vec<f64>; 2],

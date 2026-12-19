@@ -138,7 +138,7 @@ seoul-metal --headless --mute --scene <폴더>/cab-k3-oksu.native.scn --capture 
 | `front-signal-night` | 단선, 야간 신호 | 0.0001% | 1 | 0 |
 | `front-portal-gapyeong` | 산악 터널 갱문 | 0 | 0 | 3 |
 
-모두 정지 화면이다. 움직이는 동안의 신호 변화는 앱에 연결한 뒤 확인해야 한다.
+모두 정지 화면이다. 움직이는 동안의 비교는 [port-wayside.md](port-wayside.md)에 있다.
 
 ### 후처리
 
@@ -166,6 +166,8 @@ PORT_CANVAS=1 cargo test -p seoul-port --lib -- --nocapture
 - `equal 수 파일:줄` 웹과 같은 그림과 그것을 만든 Rust 소스의 자리
 - `missing` 웹에만 있는 그림. 시험이 대역을 쓰거나 재질표를 비워 두어 그리지 않은 것이며 실패가 아니다
 - Rust에만 있거나 명령이 다른 그림은 시험의 실패다
+
+9호선의 차체 인쇄물 한 장은 다르다고 나온다. 칸을 옮길 때 문 옆 표기 8장을 웹은 큰 그림에 이어 그리고 Rust는 작은 그림으로 따로 올리기 때문이며, 그 8장은 `train::printing`의 시험이 비교한다.
 
 같은 스레드에서 그린 것만 모은다. 자리 목록에 없는 `canvas_map`이나 `Pen::new`는 대조된 적이 없는 그림이다. 글자 폭은 양쪽 모두 같은 추정식으로 재므로, 실제 글꼴로 그린 화소가 같은지는 이 시험으로 알 수 없다.
 

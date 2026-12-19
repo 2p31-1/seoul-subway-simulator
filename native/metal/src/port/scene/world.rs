@@ -175,7 +175,7 @@ impl RailWorld {
         land.attach_verges();
         let grounds = Grounds::new(&land, &kit, hills, power);
         let (floor, sky) = (grounds.clearance(), grounds.clone());
-        let mut city = City::new(
+        let city = City::new(
             course.clone(),
             kit.clone(),
             land.clone(),
@@ -185,7 +185,6 @@ impl RailWorld {
             Box::new(move |b, x, z, tower| sky.skyline(b, x, z, tower)),
             park,
         );
-        city.streets = Some(grounds.on_street());
         let city = Arc::new(city);
         let roofs = Arc::downgrade(&city);
         land.set_roofs(move |x, z| roofs.upgrade().map_or(f64::NEG_INFINITY, |city| city.roof(x, z)));
