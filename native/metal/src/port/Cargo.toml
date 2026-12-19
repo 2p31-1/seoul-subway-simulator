@@ -14,14 +14,8 @@ path = "lib.rs"
 # Comparison with the web, for tests and the tools in examples/.
 oracle = []
 
-name = "play"
-
 [[example]]
-name = "scn-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "crowd-swap"
+name = "bridge-swap"
 required-features = ["oracle"]
 
 [[example]]
@@ -29,11 +23,19 @@ name = "city-swap"
 required-features = ["oracle"]
 
 [[example]]
+name = "crowd-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "play"
+required-features = ["oracle"]
+
+[[example]]
 name = "river-swap"
 required-features = ["oracle"]
 
 [[example]]
-name = "world-scene"
+name = "scn-swap"
 required-features = ["oracle"]
 
 [[example]]
@@ -41,7 +43,7 @@ name = "train-swap"
 required-features = ["oracle"]
 
 [[example]]
-name = "bridge-swap"
+name = "world-scene"
 required-features = ["oracle"]
 
 [dependencies]
