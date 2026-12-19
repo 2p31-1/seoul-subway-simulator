@@ -584,9 +584,12 @@ fn pieces(s: &Setup, length: f64) -> Result<(), String> {
 
     // 앱처럼 처음 한 번씩 만든 뒤, 같은 것을 되풀이해 계산만의 시간을 얻는다.
     let mut table: Vec<(&str, String, Cost, Cost)> = vec![];
-    for (kind, name, job) in &jobs {
+    // PERF_ONLY="선로 칸"이면 그 종류만, PERF_REPEAT=n이면 n번씩. 표본 추출기를 붙일 때 쓴다.
+    let only = std::env::var("PERF_ONLY").unwrap_or_default();
+    let repeat = std::env::var("PERF_REPEAT").ok().and_then(|n| n.parse().ok()).unwrap_or(4).max(2);
+    for (kind, name, job) in jobs.iter().filter(|j| j.0.contains(&only)) {
         let mut costs = vec![];
-        for _ in 0..4 {
+        for _ in 0..repeat {
             let (key, job) = job();
             let m = Meter::start();
             let made = shop.make(key, job);
