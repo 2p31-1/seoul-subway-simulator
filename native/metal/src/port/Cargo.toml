@@ -19,7 +19,7 @@ name = "bridge-swap"
 required-features = ["oracle"]
 
 [[example]]
-name = "crowd-world"
+name = "cab-swap"
 required-features = ["oracle"]
 
 [[example]]
@@ -31,11 +31,7 @@ name = "crowd-swap"
 required-features = ["oracle"]
 
 [[example]]
-name = "power-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "world-scene"
+name = "crowd-world"
 required-features = ["oracle"]
 
 [[example]]
@@ -43,26 +39,34 @@ name = "play"
 required-features = ["oracle"]
 
 [[example]]
+name = "power-swap"
+required-features = ["oracle"]
+
+[[example]]
 name = "river-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "scn-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "cab-swap"
 required-features = ["oracle"]
 
 [[example]]
 name = "ruler"
 
 [[example]]
-name = "train-swap"
+name = "scn-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "sign-swap"
 required-features = ["oracle"]
 
 [[example]]
 name = "station-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "train-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "world-scene"
 required-features = ["oracle"]
 
 [dependencies]

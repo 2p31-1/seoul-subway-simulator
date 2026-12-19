@@ -11,7 +11,7 @@ use crate::scene::far_corridor::{CORRIDOR, CorridorView, FarCorridor, Strip, cor
 use crate::scene::far_land::{FarLand, Hills, decode_hills};
 use crate::scene::farmland::{Lot, farm_structures, jeongok_lots};
 use crate::scene::fields::land_mask;
-use crate::scene::geometry::{Batch, random};
+use crate::scene::geometry::{Batch, OnStreet, random};
 use crate::scene::korean_stalls::korean_stalls;
 use crate::scene::land::{Cell, Land, Surface};
 use crate::scene::materials::LightMode;
@@ -143,9 +143,13 @@ impl Grounds {
         })
     }
     /// `onStreet` for the streets on screen at the time of the question.
-    pub fn on_street(&self) -> crate::scene::geometry::OnStreet {
+    pub fn on_street(&self) -> OnStreet {
         let streets = self.streets.clone();
         Arc::new(move |x, z, gap| streets.read().unwrap().contains(x, z, gap))
+    }
+    /// `onStreet` for the streets on screen now, whenever it is asked.
+    pub fn streets_now(&self) -> OnStreet {
+        self.streets.read().unwrap().check()
     }
     pub fn clearance(&self) -> Arc<Clear> {
         self.source.clearance.clone()
@@ -391,6 +395,9 @@ impl GroundStream {
             serials: 0,
             changed: true,
         }
+    }
+    pub fn streets_now(&self) -> OnStreet {
+        self.grounds.streets_now()
     }
     /// The materials of the textured terrain on screen.
     pub fn skins(&self) -> impl Iterator<Item = Mat> {

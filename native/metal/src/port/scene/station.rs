@@ -1,7 +1,7 @@
 //! src/scene/station.ts
 use super::board::{BoardInput, StationBoard};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
-use super::geometry::{random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE};
+use super::geometry::{OnStreet, random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE};
 use super::gimpo_transfer::gimpo_transfer;
 use super::guro_station::guro_aprons;
 use super::guro_yard::guro_station;
@@ -175,7 +175,12 @@ pub struct Moved {
 }
 impl Station {
     pub fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network) -> Self {
-        let core = Core::new(c, kit, st, net);
+        Self::beside(c, kit, st, net, None)
+    }
+    /// `streets`: the roads on screen when the station was asked for.
+    pub fn beside(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network, streets: Option<OnStreet>) -> Self {
+        let mut core = Core::new(c, kit, st, net);
+        core.batch.streets = streets;
         let code = &*c.line.code;
         let stop = &*st.stop.code;
         let bench = |d: f64, x: f64, s: f64| core.bench(d, x, s);
