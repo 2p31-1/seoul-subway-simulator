@@ -85,6 +85,18 @@ final class NativeGameTests: XCTestCase {
         keep("back")
     }
 
+    /// Away while the scene is being made, and back.
+    func testLeavesWhileTheSceneOpens() {
+        launch()
+        tap("직접 운전", wait: 90)
+        XCUIDevice.shared.press(.home)
+        sleep(6)
+        app.activate()
+        XCTAssertTrue(button("메뉴").waitForExistence(timeout: 180))
+        sleep(2)
+        keep("opened-after-return")
+    }
+
     /// The lever under a thumb, and the camera under the other fingers.
     func testDragsTheLever() {
         launch("route=K7&station=도봉산&dir=1")

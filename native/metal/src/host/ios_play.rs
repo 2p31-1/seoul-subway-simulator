@@ -26,11 +26,8 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         mpsc::Receiver,
     },
-    time::{Duration, Instant},
+    time::Instant,
 };
-
-/// Longer than this the app may not keep UIKit waiting.
-const PATIENCE: Duration = Duration::from_millis(2500);
 
 pub struct Play<'a> {
     shared: &'a Shared,
@@ -259,6 +256,7 @@ impl Engine for Play<'_> {
             self.screen.resize(width, height);
             self.dirty = true;
         }
+        self.game.away(false);
         self.receive();
         let _ = self.screen.device.poll(wgpu::PollType::Poll);
         // A slow GPU would otherwise collect pictures and show every touch
@@ -285,18 +283,21 @@ impl Engine for Play<'_> {
             self.present();
         }
     }
-    /// The scene of a trip is made on the GPU too, so let it finish.
+    /// A scene that is being made goes on when the app is back.
     fn rest(&mut self) {
         self.receive();
-        let start = Instant::now();
-        while self.game.opening() && start.elapsed() < PATIENCE {
-            std::thread::sleep(Duration::from_millis(10));
-            self.game.frame(self.clock, wall_clock());
-        }
         self.requests();
+        self.game.away(true);
         self.previous = None;
         self.dirty = true;
         let _ = self.screen.device.poll(wgpu::PollType::wait_indefinitely());
+    }
+}
+
+impl Drop for Play<'_> {
+    /// A thread that waits with a scene could not end.
+    fn drop(&mut self) {
+        self.game.away(false);
     }
 }
 

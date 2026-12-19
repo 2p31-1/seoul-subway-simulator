@@ -840,6 +840,19 @@ mod tests {
     }
 
     #[test]
+    fn a_scene_waits_for_the_app_to_return() {
+        let mut phone = Phone::new(false);
+        phone.until("선택 화면", |p| p.state()["screen"] == "select");
+        phone.tap("직접 운전");
+        phone.until("장면 준비", |p| p.state()["screen"] == "loading");
+        unsafe { seoul_metal_app_set_active(phone.0, false) };
+        assert!(lock(&unsafe { &*phone.0 }.shared.mail).idle, "GPU를 놓지 않았다");
+        std::thread::sleep(Duration::from_secs(5));
+        unsafe { seoul_metal_app_set_active(phone.0, true) };
+        phone.until("운행", |p| p.state()["screen"] == "trip");
+    }
+
+    #[test]
     fn names_keys_as_a_browser_does() {
         assert_eq!(key_name("Space", " "), " ");
         assert_eq!(key_name("ArrowUp", "UIKeyInputUpArrow"), "ArrowUp");
