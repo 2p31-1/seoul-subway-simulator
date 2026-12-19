@@ -144,8 +144,9 @@ final class NativeGameView: UIView {
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: options),
               let text = String(data: json, encoding: .utf8) else { return }
-        // Contents mode of a layer whose picture is a moment behind a rotation.
-        layer.contentsGravity = .resize
+        // Until a picture of the new size is there, a turned screen shows a
+        // part of the old one in its right proportions.
+        layer.contentsGravity = .resizeAspectFill
         app = text.withCString { seoul_metal_app_create(Unmanaged.passUnretained(layer).toOpaque(), $0) }
         if app == nil {
             state.error = "화면을 만들지 못했습니다."
@@ -321,10 +322,16 @@ final class NativeGameView: UIView {
         }
     }
     override var isAccessibilityElement: Bool { get { false } set {} }
+    #if DEBUG
+    private lazy var probe = PictureProbe(of: self)
+    #endif
     /// The text field being edited stands in for its picture, so that
     /// assistive technology finds the keyboard's focus.
     override var accessibilityElements: [Any]? {
         get {
+            #if DEBUG
+            if PictureProbe.wanted { return elements + [probe] }
+            #endif
             guard keyboard.isFirstResponder else { return elements }
             let at = keyboard.frame
             let under = elements.first {
