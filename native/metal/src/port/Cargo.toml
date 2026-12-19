@@ -19,6 +19,10 @@ name = "scn-swap"
 required-features = ["oracle"]
 
 [[example]]
+name = "crowd-swap"
+required-features = ["oracle"]
+
+[[example]]
 name = "city-swap"
 required-features = ["oracle"]
 
