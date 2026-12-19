@@ -31,6 +31,7 @@ use super::bridges::spans;
 use super::cityscape::{self, Blocks, City, Skyline, near_daylight};
 use super::clearance::Clearance;
 use super::far_bridges::FarBridges;
+use super::flight::Stand;
 use super::glide::{Controls, Terrain};
 use super::gyeongwon_river::CrossingMotion;
 use super::land::{Land, Surface};
@@ -220,6 +221,18 @@ impl RailWorld {
         }
         self.view.switch_to(&self.course, &self.air, &state::motion(sim), mode);
         self.player.set_car(&self.kit, sink, self.view.listener_car());
+    }
+    /// Put the eye in place for a capture, after `switch_to`. Angles are
+    /// radians to the right and up, `fov` in degrees.
+    pub fn stand(&mut self, sim: &Simulation, stand: Option<Stand>, turn: f64, tilt: f64, fov: Option<f64>) {
+        match self.view.mode.flight() {
+            Some(mode) => self.view.flight.stand(&self.course, &self.air, mode, sim.position, stand, turn, tilt),
+            None => self.view.aim(-turn, tilt),
+        }
+        if let Some(fov) = fov {
+            self.view.set_fov(&self.course, fov);
+        }
+        self.stream.refresh();
     }
     pub fn passenger_choice(&mut self, sim: &Simulation, index: usize, sitting: bool, sink: &mut dyn SceneSink) {
         self.view.passenger_choice(&self.course, &self.air, &state::motion(sim), &self.player.body, index, sitting);
