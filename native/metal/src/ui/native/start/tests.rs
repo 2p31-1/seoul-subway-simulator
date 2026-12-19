@@ -74,6 +74,9 @@ struct Case {
     time: String,
     #[serde(default)]
     typing: bool,
+    /// The browser scrolls to a field which takes the keyboard.
+    #[serde(default)]
+    aside: f32,
     fixed: bool,
     clock: String,
     booked: Option<Chosen>,
@@ -161,7 +164,7 @@ fn matches_chromium() {
             waiting: false,
             map: None,
             art: image,
-            scroll: 0.,
+            scroll: case.aside,
         };
         let mut hands = Hands::default();
         hands.focus = case.typing.then_some(Act::StartTime);
@@ -246,12 +249,12 @@ fn map_cost() {
         let mut times: Vec<f64> = (0..40)
             .map(|_| {
                 map.pan(7., 3.);
-                let start = std::time::Instant::now();
+                let start = check::spent();
                 map.image(&catalog);
-                start.elapsed().as_secs_f64() * 1e3
+                check::spent() - start
             })
             .collect();
         times.sort_by(f64::total_cmp);
-        println!("지도 {name}: 중앙 {:.2} ms, 최대 {:.2} ms", times[20], times[39]);
+        println!("지도 끌기 {name}: 중앙 {:.2} ms, 최대 {:.2} ms (CPU)", times[20], times[39]);
     }
 }

@@ -180,7 +180,13 @@ impl RailAudio {
         self.pa.advance(now);
         self.announce();
     }
-    /// Once for every display frame, after the events.
+    /// Once for every display frame: what the PA waits for.
+    pub fn wait(&mut self, now: f64) {
+        self.pa.advance(now);
+        self.announce();
+    }
+    /// What the listener hears now, after the events. The game calls for it
+    /// twenty times a second and when something changes.
     pub fn update(&mut self, sim: &Simulation, hearing: &Hearing, now: f64) {
         let silent = hearing.paused || sim.derailment.is_some();
         self.pa.set_volume(if silent { 0. } else { hearing.volume });

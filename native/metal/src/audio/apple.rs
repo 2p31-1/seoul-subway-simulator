@@ -1,6 +1,5 @@
 //! Minimal Objective-C runtime bridge. Only the speech synthesizer uses it,
-//! always from the thread that drives the app, inside a local autorelease
-//! pool. The iOS audio session belongs to the Swift host and is never
+//! on the main thread and inside a local autorelease pool. The iOS audio session belongs to the Swift host and is never
 //! touched from Rust.
 use std::ffi::{CStr, c_char, c_void};
 
@@ -41,6 +40,29 @@ pub(crate) fn main_thread() -> bool {
     }
     // SAFETY: no preconditions.
     unsafe { pthread_main_np() != 0 }
+}
+
+/// Do this on the main thread: at once if this is it, otherwise soon and in
+/// the order of the calls.
+pub(crate) fn on_main(work: impl FnOnce() + Send + 'static) {
+    type Work = Box<dyn FnOnce() + Send>;
+    #[repr(C)]
+    struct Queue([u8; 0]);
+    unsafe extern "C" {
+        static _dispatch_main_q: Queue;
+        fn dispatch_async_f(queue: *const Queue, context: *mut c_void, work: extern "C" fn(*mut c_void));
+    }
+    extern "C" fn run(context: *mut c_void) {
+        // SAFETY: the box made below, which comes here once.
+        let work = unsafe { Box::from_raw(context.cast::<Work>()) };
+        pool(*work);
+    }
+    if main_thread() {
+        return work();
+    }
+    let work: Box<Work> = Box::new(Box::new(work));
+    // SAFETY: the main queue lives as long as the process.
+    unsafe { dispatch_async_f(&raw const _dispatch_main_q, Box::into_raw(work).cast(), run) }
 }
 
 /// Handle what is queued for this thread's run loop. A windowless process
