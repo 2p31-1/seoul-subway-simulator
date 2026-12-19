@@ -398,7 +398,17 @@ mod tests {
         });
     }
 
+    /// Time this thread has spent computing, which a busy machine hardly changes.
+    #[cfg(target_os = "macos")]
+    fn busy() -> std::time::Duration {
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        const THREAD_CPUTIME: u32 = 16;
+        std::time::Duration::from_nanos(unsafe { clock_gettime_nsec_np(THREAD_CPUTIME) })
+    }
     /// Timings: `cargo test --release speed -- --ignored --nocapture`.
+    #[cfg(target_os = "macos")]
     #[test]
     #[ignore = "measures time"]
     fn speed() {
@@ -421,10 +431,10 @@ mod tests {
         };
         let tile: Vec<Walker> = (0..400).map(walker).collect();
         let mut pieces = vec![];
-        let start = std::time::Instant::now();
+        let start = busy();
         for i in 0..1000 {
             update_street_walkers(&mut pieces, [tile.as_slice()], v3(5., 1., 5.), i as f64, 30000., false);
         }
-        println!("{} pieces of sidewalk walkers: {:?}", pieces.len(), start.elapsed() / 1000);
+        println!("{} pieces of sidewalk walkers: {:?}", pieces.len(), (busy() - start) / 1000);
     }
 }
