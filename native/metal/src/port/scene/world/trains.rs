@@ -121,9 +121,13 @@ pub struct OtherTrains {
     works: Builder<Stock, Option<Labels>, Made>,
 }
 impl OtherTrains {
-    pub fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, sink: &mut dyn SceneSink, start: f64) -> Self {
+    /// The train from the other direction. May run on any thread.
+    pub fn assemble(c: &Course, kit: &Surfaces) -> Train {
         let run = calls(c.stations.iter().rev().map(|s| s.stop.clone()), "일반");
-        let order = Labels { id: "other", line: c.line.clone(), destination: c.stations[0].stop.name.clone(), service: "34".into(), run };
+        let destination = c.stations[0].stop.name.clone();
+        assemble(kit, Labels { id: "other", line: c.line.clone(), destination, service: "34".into(), run })
+    }
+    pub fn new(other: Train, c: &Course, kit: &Arc<Surfaces>, sink: &mut dyn SceneSink, start: f64) -> Self {
         let shared = kit.clone();
         let mut works = Builder::new(1, move |key, order: Option<Labels>| match key {
             Stock::Passing => Made::Train(Box::new(assemble(&shared, order.expect("the labels of the train")))),
@@ -140,7 +144,7 @@ impl OtherTrains {
         Self {
             traffic: Traffic::new(c, start),
             intercity,
-            other: Consist::new(assemble(kit, order), sink),
+            other: Consist::new(other, sink),
             passing: None,
             guests: HashMap::new(),
             stock: HashMap::new(),
