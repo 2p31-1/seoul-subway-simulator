@@ -1,23 +1,16 @@
 //! The web game (js/game) running in JavaScriptCore. Operation, input and
 //! cameras come from there. Rust supplies time, input events and files, and
 //! reads the state back after every tick.
-#[cfg(feature = "web-oracle")]
 use crate::host::jsc;
-#[cfg(not(feature = "web-oracle"))]
-#[path = "no_engine.rs"]
-mod jsc;
 use jsc::{Engine, Ref};
 use serde::Deserialize;
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
 };
+use crate::wall_clock;
 
-#[cfg(feature = "web-oracle")]
 static BUNDLE: &str = include_str!(concat!(env!("OUT_DIR"), "/game.js"));
-#[cfg(not(feature = "web-oracle"))]
-static BUNDLE: &str = "";
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -146,11 +139,6 @@ fn quoted(text: &str) -> String {
     serde_json::Value::from(text).to_string()
 }
 
-pub fn wall_clock() -> f64 {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    now.map_or(0., |t| t.as_secs_f64() * 1000.)
-}
-
 /// How a page starts.
 pub struct Setup {
     /// Directory with the public files of the web build.
@@ -165,7 +153,6 @@ pub struct Setup {
     pub wall: f64,
     /// Touch screen: the safe area in points, from the top clockwise as in
     /// CSS.
-    #[cfg(feature = "web-oracle")]
     pub touch: Option<[f32; 4]>,
 }
 impl Setup {
@@ -176,8 +163,7 @@ impl Setup {
             settings,
             stored: None,
             wall: wall_clock(),
-            #[cfg(feature = "web-oracle")]
-            touch: None,
+                    touch: None,
         }
     }
     /// Preferences as JSON, replacing the saved ones for this run only.
@@ -197,7 +183,6 @@ impl Page {
 
     /// With the web scene and interface. `install` adds the functions of
     /// the native document before the page runs.
-    #[cfg(feature = "web-oracle")]
     pub fn with_scene(
         setup: Setup,
         install: impl FnOnce(&Engine) -> Result<(), String>,
@@ -267,12 +252,10 @@ impl Page {
     pub fn eval(&self, source: &str) -> Result<String, String> {
         self.engine.eval_text(source)
     }
-    #[cfg(feature = "web-oracle")]
     pub fn bytes(&self, source: &str) -> Result<Vec<u8>, String> {
         self.engine.eval_bytes(source)
     }
 
-    #[cfg(feature = "web-oracle")]
     /// Messages for the sound mixer and the speech service since the last
     /// call, and the samples of the melodies among them.
     pub fn sounds(&self) -> Result<(Vec<serde_json::Value>, crate::audio::Tunes), String> {
@@ -413,7 +396,6 @@ pub(crate) mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public")
     }
     /// The web code recurses deeper than a test thread's default stack.
-    #[cfg(feature = "web-oracle")]
     pub(crate) fn large_stack(run: impl FnOnce() + Send + 'static) {
         std::thread::Builder::new()
             .stack_size(16 << 20)
@@ -422,7 +404,6 @@ pub(crate) mod tests {
             .join()
             .unwrap();
     }
-    #[cfg(feature = "web-oracle")]
     impl Page {
         pub(crate) fn play(&mut self, seconds: f64) {
             for _ in 0..(seconds * 60.).round() as usize {
@@ -440,7 +421,6 @@ pub(crate) mod tests {
         }
     }
 
-    #[cfg(feature = "web-oracle")]
     #[test]
     fn drives_in_the_embedded_engine_and_keeps_settings() {
         large_stack(|| {

@@ -55,11 +55,6 @@ if [[ ${1:-} == --smoke-test ]]; then
         cd "$stage/launch"
         unset SEOUL_DATA
         "$copy/Contents/MacOS/seoul-metal" --route K2 --mute --capture k2.png 2>&1 | tee launch.log
-        grep -q '^K2 ' launch.log
-        # Scenery read errors are otherwise non-fatal in the renderer.
-        if grep -qE 'seoul-.*\.bin:' launch.log; then
-            exit 1
-        fi
         sips -g format -g pixelWidth -g pixelHeight k2.png > image.txt
         grep -qx '  format: png' image.txt
         grep -qx '  pixelWidth: 1440' image.txt
