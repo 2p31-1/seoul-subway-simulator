@@ -104,6 +104,8 @@ export const drives=[
     route:'Kd',station:'소래포구',offset:-700,speed:65,view:'window',time:'18:10',acts:ride,seconds:50,every:6},
   {id:'line-ke',note:'영종대교를 건너는 공항철도, 드론',
     route:'Ke',station:'청라국제도시',offset:3500,speed:105,view:'drone',acts:ride,seconds:50,every:6},
+  {id:'line-ke-t2',note:'인천공항2터미널 종착, 앞 시점',
+    route:'Ke',station:'인천공항2터미널',offset:-900,speed:70,view:'front',acts:ride,seconds:50,every:6},
   {id:'line-kf',note:'가평의 터널과 진입, 앞 시점',
     route:'Kf',station:'가평',offset:-900,speed:80,view:'front',acts:ride,seconds:50,every:6},
   {id:'line-kfg',note:'상봉 진입, 드론, 밤',
