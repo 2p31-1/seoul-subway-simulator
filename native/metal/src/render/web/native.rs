@@ -9,7 +9,7 @@ use super::{
     material::{Material, kind_name, program_key},
     photos::Photos,
     program,
-    scene::{COACH, COMMON, Geometry, Instances, Placed, Renderer, Stream, Texture},
+    scene::{COACH, COMMON, Geometry, Instances, Placed, Renderer, Stream, Texture, clusters},
     scn::{self, Kind},
     texture::{self, Look},
 };
@@ -701,6 +701,12 @@ impl SceneSink for Renderer {
                     streams: d.instance_extra.iter().map(|e| self.stream(e, true)).collect(),
                     count,
                     sphere: d.sphere.as_ref().map(ball),
+                    // 정점을 스스로 배치하는 셰이더는 형상의 구로 자리를 알 수 없다.
+                    clusters: if own || self.materials[&surface].kind == "ShaderMaterial" {
+                        vec![]
+                    } else {
+                        clusters(bytemuck::cast_slice(&d.instances), self.geometry[&geometry].sphere)
+                    },
                 };
                 self.instances.insert(id, record);
             }
@@ -817,9 +823,10 @@ impl SceneSink for Renderer {
     }
 
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
-        let Some(i) = self.part(id, draw).and_then(|id| self.instances.get(&id)) else {
+        let Some(i) = self.part(id, draw).and_then(|id| self.instances.get_mut(&id)) else {
             return;
         };
+        i.clusters.clear();
         assert!(first + instances.len() <= i.capacity as usize, "인스턴스가 처음 개수를 넘습니다.");
         let at = (i.first as usize + first) * size_of::<Instance>();
         self.gpu.queue.write_buffer(&i.buffer, at as u64, bytemuck::cast_slice(instances));
