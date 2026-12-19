@@ -439,3 +439,51 @@ fn buttons_change_their_state_softly() {
     assert_eq!(look(&ui, Act::Way(-1)), on);
     assert_eq!(look(&ui, Act::Way(1)), off);
 }
+
+/// The system keyboard of a phone lies over the lower part of the window.
+#[test]
+fn what_is_typed_in_stays_above_the_keyboard() {
+    for (width, height, keyboard, insets) in [(402., 874., 336., [62., 0., 34., 0.]), (874., 402., 209., [0., 62., 20., 62.])] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 3. }, true, insets);
+        frame(&mut ui);
+        let area = |ui: &Interface, act| ui.tree.nodes.iter().find(|n| n.action == Some(act)).unwrap().area();
+        let edge = height - keyboard;
+
+        click(&mut ui, Act::Find);
+        let before = area(&ui, Act::Sheet);
+        ui.cover(keyboard);
+        frame(&mut ui);
+        for act in [Act::Query, Act::Sheet, Act::Result(0)] {
+            let [_, y, _, h] = area(&ui, act);
+            assert!(y >= insets[0] && y + h <= edge, "{width}: {act:?} {y} {h}");
+        }
+        ui.cover(0.);
+        frame(&mut ui);
+        assert_eq!(area(&ui, Act::Sheet), before);
+        click(&mut ui, Act::CloseSheet);
+
+        // On its side the panel has to be scrolled first.
+        ui.reveal(Act::StartTime);
+        frame(&mut ui);
+        click(&mut ui, Act::StartTime);
+        ui.cover(keyboard);
+        frame(&mut ui);
+        let [_, y, _, h] = area(&ui, Act::StartTime);
+        assert!(y >= 0. && y + h <= edge, "{width}: {y} {h}");
+        // Nor does the button which stays at the lower end hide it.
+        let bar = |ui: &Interface| ui.tree.nodes.iter().find(|n| n.style.position == Position::Sticky).map_or(edge, |n| n.area()[1]);
+        assert!(y + h <= bar(&ui), "{width}: {y} {h}");
+        ui.cover(0.);
+        frame(&mut ui);
+        // The page is back. The panel stays where it was scrolled to.
+        assert_eq!(ui.lift, 0.);
+
+        click(&mut ui, Act::Settings);
+        click(&mut ui, Act::SceneTime);
+        ui.cover(keyboard);
+        frame(&mut ui);
+        let [_, y, _, h] = area(&ui, Act::SceneTime);
+        assert!(y >= area(&ui, Act::Sheet)[1] && y + h <= bar(&ui), "{width}: {y} {h}");
+    }
+}

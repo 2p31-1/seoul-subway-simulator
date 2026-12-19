@@ -7,9 +7,9 @@ use crate::{
     act::{Act, Choice},
     canvas::surface::{Image, Surface},
     core::{
-        Glass, Hands, Painter, Patch, Tree, Ui,
+        Glass, Hands, Node, Painter, Patch, Tree, Ui,
         paint::{behind, bounds, veiled},
-        style::{BLOCK, Overflow},
+        style::{BLOCK, Overflow, Position},
     },
     desk::{self, Layer, Show, Window},
     edit::{Clock, Key, Line, Part},
@@ -114,6 +114,14 @@ enum Focus {
     Query,
     Clock(Act, Clock),
 }
+impl Focus {
+    fn act(&self) -> Act {
+        match self {
+            Self::Query => Act::Query,
+            Self::Clock(act, _) => *act,
+        }
+    }
+}
 struct List {
     choice: Choice,
     names: Vec<String>,
@@ -197,6 +205,10 @@ pub struct Interface {
     painter: Painter,
     surface: Surface,
     sent: Vec<Glass>,
+    /// The keyboard came or went: show the field again.
+    uncover: bool,
+    /// The start screen moves up by this, as a browser does it.
+    lift: f32,
     /// Milliseconds of a clock which never runs back.
     now: f64,
     blink: f64,
@@ -224,7 +236,7 @@ impl Interface {
         hands.animate(true);
         let mut s = Self {
             window,
-            space: Space { width: 0., height: 0., touch: false, insets: [0.; 4] },
+            space: Space { width: 0., height: 0., touch: false, insets: [0.; 4], keyboard: 0. },
             place: [0.; 4],
             map_moved: f64::NEG_INFINITY,
             catalog,
@@ -257,6 +269,8 @@ impl Interface {
             painter: Painter::default(),
             surface: Surface::new(1, 1),
             sent: Vec::new(),
+            uncover: false,
+            lift: 0.,
             now: 0.,
             blink: 0.,
             requests: Vec::new(),
@@ -269,7 +283,8 @@ impl Interface {
     pub fn resize(&mut self, window: Window, touch: bool, insets: [f32; 4]) {
         self.release();
         self.window = window;
-        self.space = Space { width: window.width, height: window.height, touch, insets };
+        self.space = Space { width: window.width, height: window.height, touch, insets, keyboard: self.space.keyboard };
+        self.uncover = true;
         let px = |v: f32| (v * window.scale).round().max(1.) as usize;
         self.surface = Surface::new(px(window.width), px(window.height));
         self.painter.reset();
@@ -284,6 +299,12 @@ impl Interface {
             let surface = Surface::new(self.surface.width, self.surface.height);
             Small { hud, surface, veiled: None, trip: None, shown: false }
         });
+    }
+    /// The system keyboard covers this much of the window from below.
+    /// What is typed in stays in sight above it.
+    pub fn cover(&mut self, height: f32) {
+        self.uncover |= self.space.keyboard != height;
+        self.space.keyboard = height;
     }
     /// A key went to the trip and not through `event`.
     pub fn key_used(&mut self) {
@@ -465,6 +486,17 @@ impl Interface {
         if self.measure_map() {
             self.build(clock, view);
         }
+        if std::mem::take(&mut self.uncover) {
+            let field = self.focus.map(|f| f.act());
+            if let Some(field) = field {
+                self.reveal(field);
+                self.build(clock, view);
+            }
+            let lift = field.filter(|_| self.open.is_none()).map_or(0., |f| self.hidden_part(f));
+            if std::mem::replace(&mut self.lift, lift) != lift {
+                self.build(clock, view);
+            }
+        }
         let mut dirty = self.painter.paint(&self.tree, f64::from(self.window.scale), &mut self.surface);
         if let Some(small) = &mut self.small {
             match view.filter(|v| self.screen == Screen::Trip && v.trip.fault.is_none()) {
@@ -550,10 +582,7 @@ impl Interface {
         let time = self.prefs.fixed_time().unwrap_or(&words[..5]).to_owned();
         let booked = self.booking.as_ref().map(|b| b.describe(&self.catalog, self.pick.route));
         let (query, light) = (self.query(), self.light());
-        let field = self.focus.map(|f| match f {
-            Focus::Query => Act::Query,
-            Focus::Clock(act, _) => act,
-        });
+        let field = self.focus.map(|f| f.act());
         self.hands.focus = field.or(self.ring.filter(|_| !self.unseen));
         let focus = self.focus;
         let part = |act: Act| match focus {
@@ -596,7 +625,13 @@ impl Interface {
                     art,
                     scroll: offset(Act::Aside),
                 };
-                start::screen(&mut ui, &show, &self.space);
+                if self.lift > 0. {
+                    let page = ui.tree.enter(start::lifted(self.lift));
+                    start::screen(&mut ui, &show, &self.space);
+                    ui.tree.leave(page);
+                } else {
+                    start::screen(&mut ui, &show, &self.space);
+                }
             }
         }
         if let Screen::Loading { title, note } = &self.screen {
@@ -1130,12 +1165,30 @@ impl Interface {
             let n = &self.tree.nodes[at];
             if let Some(list) = n.action.filter(|_| n.style.overflow == Overflow::Scroll) {
                 let [_, top, _, tall] = n.area();
+                // Above the keyboard there is so little room that the button
+                // at the lower end would hide the field.
+                let within = |mut i: usize| {
+                    while i > at {
+                        i = self.tree.nodes[i].parent;
+                    }
+                    i == at
+                };
+                let stays = |n: &&Node<Act>| n.style.position == Position::Sticky && within(n.parent);
+                let foot = self.tree.nodes.iter().find(stays).filter(|_| self.space.keyboard > 0.);
+                let tall = tall - foot.map_or(0., |n| (top + tall - n.area()[1]).max(0.) + 8.);
                 let by = if y < top { y - top } else { (y + h - top - tall).clamp(0., (y - top).max(0.)) };
                 if by != 0. {
                     self.scroll(list, by);
                 }
             }
         }
+    }
+    /// How far a field of the start screen has to move up from its own place
+    /// to lie above the keyboard.
+    fn hidden_part(&self, act: Act) -> f32 {
+        let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(act)).filter(|_| self.space.keyboard > 0.) else { return 0. };
+        let [_, y, _, h] = n.area();
+        (y + self.lift + h + 12. + self.space.keyboard - self.space.height).max(0.).ceil()
     }
     /// On to the next control, in reading order, and round again.
     fn move_ring(&mut self) {

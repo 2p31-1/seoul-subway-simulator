@@ -47,6 +47,8 @@ final class NativeGameView: UIView {
     private let keyboard = FieldProxy()
     private var elements: [UIAccessibilityElement] = []
     private var describing = false
+    /// The system keyboard on the screen.
+    private var keyboardFrame = CGRect.zero
     private let query: String
 
     init(query: String) {
@@ -66,6 +68,8 @@ final class NativeGameView: UIView {
         wheel.allowedScrollTypesMask = .all
         wheel.allowedTouchTypes = []
         addGestureRecognizer(wheel)
+        NotificationCenter.default.addObserver(self, selector: #selector(covered),
+                                               name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         for name in [
             UIAccessibility.voiceOverStatusDidChangeNotification,
             UIAccessibility.switchControlStatusDidChangeNotification,
@@ -129,6 +133,7 @@ final class NativeGameView: UIView {
             seoul_metal_app_resize(app, width, height, Float(scale), Float(edge.top), Float(edge.left),
                                    Float(edge.bottom), Float(edge.right))
         }
+        cover()
     }
 
     private func open(_ width: UInt32, _ height: UInt32, _ scale: CGFloat) {
@@ -284,6 +289,20 @@ final class NativeGameView: UIView {
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let rest = keys(presses, down: false)
         if !rest.isEmpty { super.pressesCancelled(rest, with: event) }
+    }
+
+    /// The system keyboard or the time wheel comes, goes or changes. One that
+    /// floats on an iPad covers nothing for good.
+    @objc private func covered(_ note: Notification) {
+        guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        keyboardFrame = end
+        cover()
+    }
+    private func cover() {
+        guard let window, app != nil else { return }
+        let over = bounds.intersection(convert(keyboardFrame, from: window.screen.coordinateSpace))
+        let docked = !over.isEmpty && over.maxY > bounds.maxY - 1 && over.width > bounds.width * 0.9
+        seoul_metal_app_set_keyboard(app, docked ? Float(over.height) : 0)
     }
 
     // MARK: Accessibility
