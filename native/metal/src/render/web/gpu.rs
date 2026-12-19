@@ -391,6 +391,7 @@ pub struct Fill<'a> {
 
 impl Gpu {
     pub fn new(device: g::Device, queue: g::Queue) -> Self {
+        super::msl::limit();
         #[cfg(target_os = "macos")]
         maximise_compilation(&device);
         let vertices = |data: &[[f32; 5]]| {

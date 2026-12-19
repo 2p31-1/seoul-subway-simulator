@@ -5,7 +5,7 @@ use super::cctv::{LENS, SaloonMonitor, Shot};
 use super::coatings::{Canvases, has_route_monitor};
 use super::fleet::TrainSpec;
 use super::index::{Role, Train, make_train, train_spec};
-use super::metro_desk::{ROUTE_CANVAS, RouteMonitor, route_canvas};
+use super::metro_desk::{ROUTE_CANVAS, RouteMonitor};
 use super::printing::{PrintState, Prints, RunLabels, StopLabel, printing};
 use crate::canvas::{Bitmap, Pen};
 use crate::geom::{Matrix4, clamp};
@@ -16,7 +16,7 @@ use crate::model::{Draw, LateTextures, Model, ModelId, SceneSink};
 use crate::seoul::{brake_blend::BrakeBlend, changeover::ChangeoverState, dispatch::CabDisplay};
 use crate::texture::{Filter, Image, Texture};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Name of the texture the saloon cameras draw into.
 pub const SALOON_FEED: &str = "saloon-monitor";
@@ -35,6 +35,8 @@ pub struct Run {
 }
 
 struct RoutePainter {
+    /// The code of the route, such as K2S.
+    code: String,
     texture: Arc<Texture>,
     pen: Pen,
     monitor: RouteMonitor,
@@ -85,38 +87,36 @@ impl Frame {
 #[derive(Default)]
 struct Job {
     car: Option<f64>,
-    frame: Option<Frame>,
+    frame: Option<Arc<Frame>>,
 }
-/// Everything on the train that is drawn while it runs.
-struct Screens {
-    /// The code of the route, such as K2S.
-    code: String,
-    prints: Prints,
-    route: Option<RoutePainter>,
+fn rect(x: u32, y: u32, b: &Bitmap) -> [u32; 4] {
+    [x, y, b.width as u32, b.height as u32]
 }
-impl Screens {
+/// What draws the screens of one thread.
+trait Screens: Send + 'static {
+    fn paint(&mut self, job: &Job) -> Vec<Write>;
+}
+impl Screens for Prints {
     fn paint(&mut self, job: &Job) -> Vec<Write> {
-        let mut list = job.car.map_or(vec![], |car| self.prints.set_car(car));
-        let state = job.frame.as_ref().map(Frame::state);
-        if let Some(s) = &state {
-            list.extend(self.prints.update(s))
+        let mut list = job.car.map_or(vec![], |car| self.set_car(car));
+        if let Some(frame) = &job.frame {
+            list.extend(self.update(&frame.state()))
         }
-        let rect = |x, y, b: &Bitmap| [x, y, b.width as u32, b.height as u32];
-        let mut out: Vec<_> = list
-            .into_iter()
-            .map(|r| Write { texture: r.texture.id, rect: rect(r.x, r.y, &r.bitmap), pixels: r.bitmap.pixels })
-            .collect();
-        // A slow-changing screen: nothing is drawn while its data stay.
-        if let (Some(route), Some(s)) = (&mut self.route, &state)
-            && let Some(data) = s.display.filter(|_| job.frame.as_ref().is_some_and(|f| f.desk))
-            && route.monitor.due(data, s.next)
-        {
-            route_canvas(&route.pen, &self.code, data, s.next);
-            let [w, h] = ROUTE_CANVAS.map(|n| n as usize);
-            let all = route.pen.bitmap(0, 0, w, h);
-            out.push(Write { texture: route.texture.id, rect: rect(0, 0, &all), pixels: all.pixels });
-        }
-        out
+        list.into_iter().map(|r| Write { texture: r.texture.id, rect: rect(r.x, r.y, &r.bitmap), pixels: r.bitmap.pixels }).collect()
+    }
+}
+impl Screens for RoutePainter {
+    /// A slow-changing screen: nothing is drawn while its data stay.
+    fn paint(&mut self, job: &Job) -> Vec<Write> {
+        let Some(frame) = job.frame.as_ref().filter(|f| f.desk) else {
+            return vec![];
+        };
+        let Some(data) = frame.display.as_ref().filter(|data| self.monitor.due(data, &frame.next)) else {
+            return vec![];
+        };
+        let width = self.monitor.draw(&self.pen, &self.code, data, &frame.next);
+        let new = self.pen.bitmap(0, 0, width as usize, ROUTE_CANVAS[1] as usize);
+        vec![Write { texture: self.texture.id, rect: rect(0, 0, &new), pixels: new.pixels }]
     }
 }
 /// How long a frame waits for its screens once all the rest is ready. What
@@ -143,7 +143,7 @@ impl Shared {
         self.desk.lock().unwrap_or_else(PoisonError::into_inner)
     }
     /// The painter's thread.
-    fn work(&self, mut screens: Screens) {
+    fn work(&self, mut screens: impl Screens) {
         struct Leaving<'a>(&'a Shared);
         impl Drop for Leaving<'_> {
             fn drop(&mut self) {
@@ -166,30 +166,43 @@ impl Shared {
             self.news.notify_all();
         }
     }
-    /// Wait until all it has been told is drawn, or for `patience`. Also
+    /// Wait until all it has been told is drawn, or until `end`. Also
     /// whether that is all.
-    fn take(&self, patience: Option<Duration>) -> (Vec<Write>, bool) {
+    fn take(&self, end: Option<Instant>) -> (Vec<Write>, bool) {
         let under_way = |d: &mut Desk| (d.busy || d.job.is_some()) && !d.closed && !d.broken;
-        let mut desk = match patience {
+        let mut desk = match end {
             None => self.news.wait_while(self.desk(), under_way).unwrap_or_else(PoisonError::into_inner),
-            Some(time) => self.news.wait_timeout_while(self.desk(), time, under_way).unwrap_or_else(PoisonError::into_inner).0,
+            Some(end) => {
+                let time = end.saturating_duration_since(Instant::now());
+                self.news.wait_timeout_while(self.desk(), time, under_way).unwrap_or_else(PoisonError::into_inner).0
+            }
         };
         assert!(!desk.broken, "the train screens are gone");
         (std::mem::take(&mut desk.done), !under_way(&mut desk))
     }
 }
-impl LateTextures for Shared {
+/// The instruments, and the route monitor of the trains which have one.
+struct Late(Vec<Arc<Shared>>);
+impl LateTextures for Late {
     fn finish(&self, write: &mut dyn FnMut(u64, [u32; 4], &[u8])) -> bool {
-        let (list, whole) = self.take(Some(PATIENCE));
-        list.iter().for_each(|w| write(w.texture, w.rect, &w.pixels));
-        whole
+        let end = Instant::now() + PATIENCE;
+        self.0.iter().fold(true, |all, shared| {
+            let (list, whole) = shared.take(Some(end));
+            list.iter().for_each(|w| write(w.texture, w.rect, &w.pixels));
+            all && whole
+        })
     }
 }
-/// The screens on a thread of their own, which draws them while the rest of
-/// the frame is worked out. While it is busy only the latest state is kept.
-struct Painter(Arc<Shared>);
+/// The screens on threads of their own, which draw them while the rest of
+/// the frame is worked out. While one is busy only the latest state is kept.
+struct Painter(Arc<Late>);
 impl Painter {
-    fn new(screens: Screens) -> Self {
+    fn new(prints: Prints, route: Option<RoutePainter>) -> Self {
+        let mut all = vec![Self::begin(prints)];
+        all.extend(route.map(Self::begin));
+        Self(Arc::new(Late(all)))
+    }
+    fn begin(screens: impl Screens) -> Arc<Shared> {
         let shared = Arc::new(Shared::default());
         let own = shared.clone();
         let run = move || {
@@ -197,23 +210,29 @@ impl Painter {
             own.work(screens)
         };
         std::thread::Builder::new().name("train-screens".into()).spawn(run).expect("could not start a thread");
-        Self(shared)
+        shared
     }
     fn tell(&self, car: Option<f64>, frame: Option<Frame>) {
-        let mut desk = self.0.desk();
-        let job = desk.job.get_or_insert_default();
-        job.car = car.or(job.car);
-        job.frame = frame.or(job.frame.take());
-        self.0.news.notify_all();
+        let frame = frame.map(Arc::new);
+        for shared in &self.0.0 {
+            let mut desk = shared.desk();
+            let job = desk.job.get_or_insert_default();
+            job.car = car.or(job.car);
+            job.frame = frame.clone().or(job.frame.take());
+            shared.news.notify_all();
+        }
     }
     fn settle(&self, sink: &mut dyn SceneSink, patience: Option<Duration>) {
-        upload(self.0.take(patience).0, sink)
+        let end = patience.map(|time| Instant::now() + time);
+        self.0.0.iter().for_each(|shared| upload(shared.take(end).0, sink))
     }
 }
 impl Drop for Painter {
     fn drop(&mut self) {
-        self.0.desk().closed = true;
-        self.0.news.notify_all();
+        for shared in &self.0.0 {
+            shared.desk().closed = true;
+            shared.news.notify_all();
+        }
     }
 }
 /// The thread of the window waits for this one, so it must not rank lower.
@@ -279,12 +298,12 @@ impl PlayerTrain {
             clock: run.clock,
         };
         let spec = train_spec(code, &run.destination, &line.stops, &labels);
-        let prints = printing(&spec, &run.destination, service(line, run), &line.stops, &labels, code);
+        let mut prints = printing(&spec, &run.destination, service(line, run), &line.stops, &labels, code);
         let route = has_route_monitor(&spec.code).then(|| {
             let [w, h] = ROUTE_CANVAS;
             let blank = Bitmap { width: w as usize, height: h as usize, pixels: vec![0; (w * h) as usize * 4] };
             let texture = Arc::new(Texture { srgb: true, anisotropy: 4., ..Texture::canvas(blank) });
-            RoutePainter { texture, pen: Pen::new(w, h), monitor: RouteMonitor::default() }
+            RoutePainter { code: code.into(), texture, pen: Pen::new(w, h), monitor: RouteMonitor::default() }
         });
         let canvases = Canvases {
             atlas: prints.atlas.clone(),
@@ -301,9 +320,8 @@ impl PlayerTrain {
             Feed { monitor, material, model: None }
         });
         let train = make_train(kit, id, code, spec, &canvases, false);
-        let mut screens = Screens { code: code.into(), prints, route };
-        let early = screens.paint(&Job { car: Some(0.), frame: None });
-        Self { train, painter: Painter::new(screens), feed, early }
+        let early = prints.paint(&Job { car: Some(0.), frame: None });
+        Self { train, painter: Painter::new(prints, route), feed, early }
     }
     /// Hand everything to the renderer, with the lead car open.
     pub fn show(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink) {
@@ -641,16 +659,15 @@ mod tests {
             let input = &value["input"];
             let (course, kit, mut stage) = (course(input), Surfaces::default(), Stage::default());
             let run = run(input, &course.line);
-            let at = std::time::Instant::now();
+            let at = Instant::now();
             let mut player = PlayerTrain::new(&kit, "player", &course.line, &run);
             let made = at.elapsed().as_secs_f64() * 1000.;
             player.show(&kit, &mut stage);
             let spec = player.train.spec.clone();
             let labels = RunLabels { calls: Some(run.calls.clone()), ..RunLabels::default() };
             let at = worked();
-            let prints = printing(&spec, &run.destination, "1234", &course.line.stops, &labels, &course.line.code);
+            let mut prints = printing(&spec, &run.destination, "1234", &course.line.stops, &labels, &course.line.code);
             let printed = worked() - at;
-            let mut screens = Screens { code: course.line.code.clone(), prints, route: None };
             let shown = input["steps"].list().iter().find_map(|s| display(&s["display"]));
             let (mut frames, mut paints, mut waits, mut idle) = (vec![], vec![], vec![], vec![]);
             for i in 0..60 {
@@ -668,15 +685,15 @@ mod tests {
                 player.update(&kit, &mut stage, &state);
                 frames.push(worked() - at);
                 // At its longest: nothing else is done in the meantime.
-                let at = std::time::Instant::now();
+                let at = Instant::now();
                 player.painter.settle(&mut stage, None);
                 waits.push(at.elapsed().as_secs_f64() * 1000.);
                 player.update(&kit, &mut stage, &state);
-                let at = std::time::Instant::now();
+                let at = Instant::now();
                 player.painter.settle(&mut stage, None);
                 idle.push(at.elapsed().as_secs_f64() * 1000.);
                 let at = worked();
-                screens.paint(&Job { car: None, frame: Some(Frame::new(&state, true)) });
+                prints.paint(&Job { car: None, frame: Some(Frame::new(&state, true).into()) });
                 paints.push(worked() - at);
             }
             let [frame, paint, wait, idle] = [frames, paints, waits, idle].map(|mut v| {
