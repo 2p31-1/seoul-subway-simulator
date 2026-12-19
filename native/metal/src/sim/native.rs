@@ -89,6 +89,10 @@ pub struct Native {
     next: Option<Job>,
     /// Absent in silent runs.
     pub sound: Option<Sound>,
+    /// Why it stands still: no frame comes that could pause it, or a call
+    /// has taken the device away.
+    hidden: bool,
+    called: bool,
     requests: Vec<Request>,
     window: Window,
     fingers: Vec<Finger>,
@@ -199,6 +203,8 @@ impl Native {
             opening: None,
             next: None,
             sound,
+            hidden: false,
+            called: false,
             requests: vec![],
             window,
             fingers: vec![],
@@ -439,9 +445,22 @@ impl Native {
         if hidden {
             self.with(|session, scene| session.hide(scene));
         }
-        // No frame comes that could pause the sound.
-        if let Some(sound) = &self.sound {
-            sound.hold(hidden);
+        self.hidden = hidden;
+        self.rest_sound();
+    }
+    /// A call, an alarm or Siri takes the sound. The trip pauses, but the
+    /// player can look at it and go on in silence.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub fn call(&mut self, on: bool) {
+        if on {
+            self.with(|session, scene| session.hide(scene));
+        }
+        self.called = on;
+        self.rest_sound();
+    }
+    fn rest_sound(&mut self) {
+        if let Some(sound) = &mut self.sound {
+            sound.hold(self.hidden || self.called);
         }
     }
 

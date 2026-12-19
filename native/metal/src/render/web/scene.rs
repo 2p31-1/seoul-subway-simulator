@@ -14,6 +14,7 @@ use super::{
     texture::{self, Look, Mipper},
 };
 use glam::{DMat3, DMat4, DVec3, DVec4};
+use seoul_port::model::SceneSink;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::PathBuf,
@@ -313,6 +314,9 @@ pub struct Stats {
     pub skipped: BTreeMap<String, usize>,
     /// 셰이더가 아직 준비되지 않아 이번에 미룬 그리기. [`Renderer::patient`]를 끌 때만 생긴다.
     pub waiting: usize,
+    /// 다른 스레드가 그리는 화면을 기다린 ms와, 다 받지 못해 다음 프레임으로 넘겼는지.
+    pub awaited: f64,
+    pub behind: bool,
 }
 
 pub struct Renderer {
@@ -2381,6 +2385,8 @@ impl Renderer {
             triangles: 0,
             skipped: BTreeMap::new(),
             waiting: 0,
+            awaited: 0.,
+            behind: false,
         };
         if !self.retry.is_empty() && !self.gpu.busy() {
             for p in std::mem::take(&mut self.retry) {
@@ -2415,6 +2421,12 @@ impl Renderer {
         }
         self.passes = passes;
         self.drawn = true;
+        // 다른 스레드가 이 프레임과 함께 그리는 그림은 기록을 마친 뒤에 받아야 기다림이 가장 짧다.
+        if let Some(late) = self.native.late.take() {
+            let start = std::time::Instant::now();
+            stats.behind = !late.finish(&mut |texture, rect, pixels| self.write_texture(texture, rect, pixels));
+            stats.awaited = start.elapsed().as_secs_f64() * 1e3;
+        }
         let uploads = self.uploads.flush(&self.gpu.device);
         self.gpu.gate.send(&self.gpu.queue, uploads.into_iter().chain([encoder.finish()]));
         stats.skipped = self.failures.clone();
