@@ -5,6 +5,15 @@ import {Surfaces} from '../../src/scene/materials.ts'
 let database,net
 export const data=async()=>database??=await (await fetch('./data/seoul.json')).json()
 export const network=async()=>net??=seoulNetwork(await data())
+/** 실제 운행처럼 역마다 환승 노선(stop.transfers)을 채운 노선망. */
+export async function transfers(){
+  const db=await data(),all=await network()
+  for(const [code,line] of Object.entries(all)){
+    const own=departure(db,code,0,1,undefined,'312025').plan.line.stops
+    for(const s of line.stops)s.transfers=own.find(o=>o.name===s.name)?.transfers??[]
+  }
+  return all
+}
 /** 계통, 출발역 번호 또는 이름, 방향(1·-1)으로 만든 노선. */
 export async function trip(route,from=0,dir=1,vehicle='312025'){
   const all=await network(),stops=all[route].stops
