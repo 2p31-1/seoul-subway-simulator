@@ -9,7 +9,7 @@
 use crate::{scene::Renderer, tool::save};
 use seoul_port::{
     lines::Network,
-    material::{Material, Surfaces},
+    material::{Material, Surfaces, mat},
     model::SceneSink,
     oracle::{Value, course, line, read},
     scene::{
@@ -45,6 +45,14 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
                 rail_pier_clear: Some(Box::new(move |x, z, r| piers(x, z, r) != 0.)),
             },
         );
+    }
+    // 한 평면에 겹친 면은 재질이 생긴 순서로 위아래가 정해진다. 일부만 넣으면 정점색 사본이
+    // 처음 쓰이는 순서가 달라지므로 웹의 순서대로 먼저 만든다.
+    for name in input["copies"].some().map_or(&[][..], Value::list) {
+        let key = mat(name.text());
+        if kit.has(key) {
+            kit.vertex_material(key);
+        }
     }
     let chunks = input["chunks"].list();
     let stations = input["stations"].some().map_or(&[][..], Value::list);

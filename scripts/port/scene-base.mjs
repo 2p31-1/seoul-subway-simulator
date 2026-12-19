@@ -89,7 +89,7 @@ const run=async p=>{
     last:s.final.index,calls:s.calls.map(c=>c.index),serviceTime:s.serviceTime,environmentStart:s.environmentStart}
   const net=Object.values(w.net).map(l=>({...l,path:[]}))
   const frame=host.take()
-  return {buffer:frame,port:JSON.stringify({trains,run,ride,net,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks,stations,board,asked}),errors:host.errors}
+  return {buffer:frame,port:JSON.stringify({trains,run,ride,net,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks,stations,board,copies:[...w.kit.copies.keys()],asked}),errors:host.errors}
 }
 for(const p of selectPoses(await loadPoses(),[term])){
   const context=load(math()+fs.readFileSync(code,'utf8'),code,measure&&{measure})
