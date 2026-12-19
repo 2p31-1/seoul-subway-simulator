@@ -41,6 +41,7 @@ pub mod nose;
 pub mod passenger_art;
 pub mod passenger_transfer;
 pub mod photo;
+pub mod player;
 pub mod printing;
 pub mod saloon_profile;
 pub mod saloon_seats;

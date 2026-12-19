@@ -3,7 +3,7 @@
 //! format is in docs/metal-parity/scn-format.md. The app does not use this.
 use crate::geom::ExtraData;
 use crate::material::Surfaces;
-use crate::model::{Draw, Model, Shape, Topology};
+use crate::model::{CoachGeometry, CoachVertex, Draw, Model, Shape, Topology};
 use serde_json::{Value as J, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -45,6 +45,40 @@ impl Packet {
     }
     fn list(&mut self, kind: &str) -> &mut Vec<J> {
         self.json[kind].as_array_mut().unwrap()
+    }
+    pub fn json(&mut self) -> &mut J {
+        &mut self.json
+    }
+    /// Add the geometry of a coach and return its id.
+    pub fn add_coach(&mut self, g: &CoachGeometry) -> u64 {
+        let id = self.id();
+        self.coach(id, g)
+    }
+    fn coach(&mut self, id: u64, g: &CoachGeometry) -> u64 {
+        let v = &g.vertices;
+        let f32s = |pick: &dyn Fn(&CoachVertex) -> Vec<f32>| v.iter().flat_map(pick).collect::<Vec<f32>>();
+        let (position, uv) = (f32s(&|v| v.position.to_vec()), f32s(&|v| v.uv.to_vec()));
+        let normal: Vec<i16> = v.iter().flat_map(|v| [v.normal[0], v.normal[1], v.normal[2]]).collect();
+        let color: Vec<u8> = v.iter().flat_map(|v| [v.color[0], v.color[1], v.color[2]]).collect();
+        let finish: Vec<u8> = v.iter().flat_map(|v| v.finish).collect();
+        let slide: Vec<i16> = v.iter().flat_map(|v| v.slide).collect();
+        let mut attributes = json!({
+            "position": self.array(bytemuck::cast_slice(&position), "f32", 3, 4),
+            "normal": self.array(bytemuck::cast_slice(&normal), "i16", 3, 2),
+            "color": self.array(&color, "u8", 3, 1),
+            "railFinish": self.array(&finish, "u8", 4, 1),
+            "railSlide": self.array(bytemuck::cast_slice(&slide), "i16", 2, 2),
+            "uv": self.array(bytemuck::cast_slice(&uv), "f32", 2, 4),
+        });
+        for name in ["normal", "color", "railSlide"] {
+            attributes[name]["normalized"] = true.into();
+        }
+        let index = self.array(bytemuck::cast_slice(&g.indices), "u32", 1, 4);
+        let s = g.sphere;
+        let record = json!({"id": id, "version": 1, "attributes": attributes, "index": index, "groups": [], "range": [0, null],
+            "instanceCount": null, "sphere": [s.center.x, s.center.y, s.center.z, s.radius], "morph": null});
+        self.list("geometry").push(record);
+        id
     }
     fn ids(&self, array: &J) -> Vec<u32> {
         let at = array["at"].as_u64().unwrap() as usize;
@@ -170,7 +204,10 @@ impl Packet {
     }
     fn geometry(&mut self, d: &Draw) -> u64 {
         let id = self.id();
-        let Shape::Standard(g) = &d.shape else { todo!("coaches are drawn by their own comparison") };
+        let g = match &d.shape {
+            Shape::Standard(g) => g,
+            Shape::Coach(g) => return self.coach(id, g),
+        };
         let mut attributes = serde_json::Map::new();
         let three = |pick: fn(&crate::geom::Vertex) -> [f32; 3]| -> Vec<f32> { g.vertices.iter().flat_map(pick).collect() };
         let mut put = |me: &mut Self, has: bool, name: &str, size: usize, data: Vec<f32>| {
