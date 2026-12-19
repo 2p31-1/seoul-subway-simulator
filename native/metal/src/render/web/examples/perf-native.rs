@@ -240,11 +240,12 @@ impl Trip {
     }
 }
 
-/// 앱이 노선을 고른 뒤 첫 그림까지 하는 일을 같은 순서로 한다.
+/// 앱이 노선을 고른 뒤 첫 그림까지 하는 일을 같은 순서로 한다. 첫 그림은 거기에 필요한 셰이더만
+/// 기다리고 나머지는 뒤에서 만든다.
 fn open(s: &Setup, public: &Path, view: View, size: [u32; 2], cold: bool) -> Result<Trip, String> {
     let mut renderer = step("렌더러", || Renderer::headless(public.to_path_buf()))?;
     if !cold {
-        renderer.warm();
+        renderer.warm_for(seoul_render::warm::Origin::Native, false);
     }
     let game = step("운행", || s.depart(Mode::Drive));
     let aspect = size[0] as f64 / size[1] as f64;
@@ -252,12 +253,6 @@ fn open(s: &Setup, public: &Path, view: View, size: [u32; 2], cold: bool) -> Res
     let mut world = step("장면 열기", || RailWorld::open(&game.sim, &s.railway.network, view, aspect, &mut renderer))?;
     step("둘레 만들기", || world.render(&game.sim, &s.prefs, 0., 0., false, &mut renderer));
     step("사진", || renderer.settle());
-    step("셰이더 기다리기", || {
-        while renderer.loading() > 0 {
-            std::thread::sleep(Duration::from_millis(2));
-            renderer.settle();
-        }
-    });
     let mut trip = Trip { game, world, renderer, size, now: 0. };
     let stats = step("첫 기록", || trip.draw());
     step("첫 GPU", || trip.renderer.wait());
@@ -491,7 +486,8 @@ fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, passes
     let begin = load();
     let mut shot = false;
     t.renderer.profile(passes);
-    while t.game.sim.position < gate + after && k < 60 * 1800 {
+    // 다음 역에 서면 끝낸다.
+    while t.game.sim.position < gate + after && t.game.sim.speed > 0. && k < 60 * 1800 {
         k += 1;
         let known = t.renderer.gpu.pipelines();
         let pace = Instant::now();
