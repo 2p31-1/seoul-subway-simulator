@@ -781,6 +781,8 @@ mod tests {
             assert!(sink.shown.is_empty());
             out.into()
         });
+    }
+
     /// A hill and the textured tile in its place never share a frame, and
     /// every tile in sight is there as one of the two.
     #[test]
