@@ -3,7 +3,7 @@
 use crate::geom::{Color, Vector2, rgb, v2};
 use crate::texture::Texture;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 /// The key of a material: a hash of its web name, worked out by the
@@ -336,7 +336,8 @@ struct Entry {
     /// Of the last change, and of the last that was more than values.
     revision: u64,
     structure: u64,
-    /// When the material and its copy were made.
+    /// The place of the material and of its copy in the order of `made`.
+    /// 0 until the first draw when `order_by_draws` was called before.
     made: [u64; 2],
 }
 /// `Surfaces` of materials.ts: the materials of one scene, shared by the
@@ -345,6 +346,7 @@ struct Entry {
 pub struct Surfaces {
     items: RwLock<KeyMap<Mat, Entry>>,
     revision: AtomicU64,
+    by_draws: AtomicBool,
     /// Batches being filled, and the signs to release once there are none.
     /// A batch that found a sign with `has` can own it later.
     building: AtomicUsize,
@@ -369,7 +371,7 @@ impl Surfaces {
         entry.material = Some(Arc::new(material));
         entry.revision = self.next();
         entry.structure = entry.revision;
-        entry.made[0] = entry.revision;
+        entry.made[0] = self.place(entry.revision);
         key
     }
     /// Call it only while holding `items` for writing. Otherwise `changed`
@@ -402,16 +404,36 @@ impl Surfaces {
         }
         entry.revision = self.next();
         entry.structure = entry.revision;
-        entry.made[1] = entry.revision;
+        entry.made[1] = self.place(entry.revision);
         let copy = Arc::new(Material { vertex_colors: true, ..plain });
         entry.vertex = Some(copy.clone());
         copy
     }
+    /// Call it before worker threads make materials. From here on the order
+    /// of `made` is that of the first draws, not of the threads.
+    pub fn order_by_draws(&self) {
+        self.by_draws.store(true, Ordering::Relaxed);
+    }
+    fn place(&self, revision: u64) -> u64 {
+        if self.by_draws.load(Ordering::Relaxed) { 0 } else { revision }
+    }
     /// Grows in the order materials are made, like the ids of three.js that
-    /// settle the order of opaque draws. Only materials made before the
-    /// worker threads start have the same order in every run.
+    /// settle the order of opaque draws: of two faces in one plane the later
+    /// one is seen. The renderer asks when it first draws with a material,
+    /// in the order models are inserted, which is the same in every run.
     pub fn made(&self, key: Mat, vertex: bool) -> u64 {
-        self.items.read().unwrap().get(&key).map_or(0, |e| e.made[vertex as usize])
+        let i = vertex as usize;
+        match self.items.read().unwrap().get(&key).map(|e| (e.made[i], if vertex { &e.vertex } else { &e.material }.is_some())) {
+            None | Some((0, false)) => return 0,
+            Some((0, true)) => {}
+            Some((n, _)) => return n,
+        }
+        let mut items = self.items.write().unwrap();
+        let entry = items.get_mut(&key).unwrap();
+        if entry.made[i] == 0 {
+            entry.made[i] = self.next();
+        }
+        entry.made[i]
     }
     /// Change a material in place, or its copy with vertex colours.
     pub fn edit(&self, key: Mat, vertex: bool, change: impl FnOnce(&mut Material)) {
@@ -533,4 +555,18 @@ fn later_materials_come_later() {
     kit.edit(a, true, |m| m.weather = Some(0.5));
     kit.vertex_material(a);
     assert_eq!(kit.made(a, true), first);
+}
+#[test]
+fn materials_of_worker_threads_are_ordered_by_their_draws() {
+    let kit = Surfaces::default();
+    let a = kit.set("a", Material::standard());
+    let early = kit.made(a, false);
+    kit.order_by_draws();
+    let b = kit.set("b", Material::standard());
+    kit.vertex_material(a);
+    kit.vertex_material(b);
+    let order = [kit.made(b, true), kit.made(a, true), kit.made(b, false)];
+    assert!(early < order[0] && order.is_sorted() && order[0] < order[1] && order[1] < order[2]);
+    assert_eq!([kit.made(b, true), kit.made(a, true), kit.made(b, false)], order);
+    assert_eq!(kit.made(a, false), early);
 }
