@@ -384,21 +384,25 @@ impl<A> Writer<'_, A> {
         let rect = |x: f32, y: f32, w: f32, h: f32| Rect { x: f64::from(x), y: f64::from(y), w: f64::from(w), h: f64::from(h) };
         // Baseline, ascent and descent of a line in the middle.
         let middle = |shape: &Glyphs| {
-            let (a, d) = super::inline::metrics(t, Some((shape, 0..shape.pen.len())));
+            let (a, d) = super::inline::metrics(t, Some((shape, 0..shape.pen.len())), self.tree.grid);
             (y + (h - a - d) / 2. + a, a, d)
         };
         match field {
             Field::Select(label) => {
                 let shape = font::shape(&spec, label);
                 self.push(m, Draw::Clip(rect(x, y, w - 8., h), SQUARE));
-                self.text(m, &shape, 0..shape.pen.len() - 1, x + 4., middle(&shape).0, t);
+                // The browser centres a line of the first font, even when the
+                // letters of another one would make it taller.
+                let (a, d) = super::inline::metrics(t, None, self.tree.grid);
+                self.text(m, &shape, 0..shape.pen.len() - 1, x + 4., y + (h - a - d) / 2. + a, t);
                 self.push(m, Draw::Pop);
-                // The chevron of Chromium's menu button.
-                let (full, tall) = n.size();
-                let at = Matrix::translate(f64::from(full - n.style.border[1]) - 3.2, f64::from(tall) / 2. - 0.3);
+                // The chevron of Chromium's menu button hangs on whole pixels.
+                let b = self.border_box(index);
+                let k = m.a.abs();
+                let at = Matrix::translate(b.x + b.w - CHEVRON_INSET * k, b.y + (b.h / 2.).floor()).then(Matrix::scale(k, k));
                 thread_local!(static CHEVRON: Rc<Path> = Rc::new(crate::canvas::svg::path("M-8.6-2L-4.5 2.1L-.4-2")));
                 let stroke = Stroke { color: t.color, width: 2., dash: Vec::new(), butt: true };
-                self.push(m, Draw::Vector(at, [Shape { path: CHEVRON.with(Rc::clone), fill: None, stroke: Some(stroke) }].into()));
+                self.push(Matrix::ONE, Draw::Vector(at, [Shape { path: CHEVRON.with(Rc::clone), fill: None, stroke: Some(stroke) }].into()));
             }
             Field::Range { value, accent } => {
                 let mid = y + h / 2.;
@@ -432,12 +436,14 @@ impl<A> Writer<'_, A> {
             Field::Time(value, typed) => {
                 self.push(m, Draw::Clip(rect(x, y, w, h), SQUARE));
                 let mut at = x;
+                // All parts stand on the line of the Korean one.
+                let base = middle(&font::shape(&spec, "오")).0;
                 // Every part which can be edited has a padding of one point.
                 for (i, (part, pad)) in clock(value).into_iter().enumerate() {
                     let shape = font::shape(&spec, &part);
                     let count = shape.pen.len() - 1;
                     let wide = shape.width() + t.spacing * count as f32 + 2. * pad;
-                    let (base, a, d) = middle(&shape);
+                    let (_, a, d) = middle(&shape);
                     // Noon, space, hour, colon and minute.
                     let chosen = pad > 0. && *typed == Some(i / 2);
                     if chosen {
@@ -542,6 +548,9 @@ fn clock(value: &str) -> [(String, f32); 5] {
     let minute = if m.is_empty() { "--" } else { m };
     [(noon.into(), 1.), (" ".into(), 0.), (hour, 1.), (":".into(), 0.), (minute.into(), 1.)]
 }
+
+/// From the right edge of a list to its chevron.
+const CHEVRON_INSET: f64 = 2.2;
 
 /// Borders cover whole pixels, but at least one.
 fn edges(style: &Style, k: f64) -> [f64; 4] {

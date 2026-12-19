@@ -167,11 +167,11 @@ fn ground_from_the_other_thread() {
         for map in [&mut hurried, &mut patient] {
             match step {
                 // The second window is on another display.
-                0 => _ = map.resize(400., 300., 1., &[]),
+                0 => _ = map.resize(400., 300., 1., 1., &[]),
                 1 => (0..30).for_each(|_| map.pan(-9., 4.)),
                 2 => map.scale_at(1.7, 90., 40.),
-                3 => _ = map.resize(460., 333., 1., &[]),
-                4 => _ = map.resize(460., 333., 2., &[]),
+                3 => _ = map.resize(460., 333., 1., 1., &[]),
+                4 => _ = map.resize(460., 333., 2., 1., &[]),
                 _ => map.select(&catalog, Pick { route: 1, stop: 12, way: 1 }, true, None),
             }
             map.image(&catalog);
@@ -196,13 +196,13 @@ fn ground_from_the_other_thread() {
 fn dragging_shows_no_edge() {
     let (catalog, mut map) = little_map();
     map.patient = true;
-    map.resize(300., 200., 1., &[]);
+    map.resize(300., 200., 1., 1., &[]);
     map.look([17000., 2000.], 0.05);
     for _ in 0..40 {
         map.pan(13., 0.);
         let dragged = pixels(&map.image(&catalog).unwrap().0);
         let (_, mut fresh) = little_map();
-        fresh.resize(300., 200., 1., &[]);
+        fresh.resize(300., 200., 1., 1., &[]);
         fresh.look(map.center(), 0.05);
         assert_eq!(empty(&dragged), empty(&pixels(&fresh.image(&catalog).unwrap().0)));
     }
@@ -250,15 +250,17 @@ fn matches_chromium() {
         // First without the map, whose size follows from the rest.
         let root = BLOCK.width(width).height(height);
         let mut ui = Ui::new(root, &mut hands, scale);
+        ui.tree.grid = if case.touch { 1. } else { scale };
         screen(&mut ui, &show, &space);
         let mut tree = ui.tree;
         tree.place(width, height);
         let ([_, _, w, h], controls) = map_place(&tree).unwrap();
         let (w, h) = (f64::from(w).round(), f64::from(h).round());
-        map.resize(w, h, f64::from(scale), &controls);
+        map.resize(w, h, f64::from(scale), f64::from(tree.grid), &controls);
         map.look([(w / 2. - case.map.x) / case.map.zoom, (h / 2. - case.map.y) / case.map.zoom], case.map.zoom);
         show.map = map.image(&catalog);
         let mut ui = Ui::new(root, &mut hands, scale);
+        ui.tree.grid = if case.touch { 1. } else { scale };
         screen(&mut ui, &show, &space);
 
         let found = catalog.search(&case.query);
@@ -269,7 +271,7 @@ fn matches_chromium() {
             let seconds = |s: &str| s.split(':').map(|p| p.parse::<f64>().unwrap()).fold(0., |a, b| a * 60. + b);
             let chosen = trains.iter().position(|r| r.number == rows[t.active].number);
             let size = chart_size(&space).map(f64::from);
-            let d = diagram::draw(size, &catalog.routes[route], case.stop, case.way, &trains, seconds(&rows[t.active].time), chosen);
+            let d = diagram::draw(size, &catalog.routes[route], case.stop, case.way, &trains, seconds(&rows[t.active].time), chosen, ui.tree.grid);
             (rows, d.image)
         });
         let table = case.table.as_ref().zip(table.as_ref()).map(|(t, (rows, chart))| {
@@ -307,7 +309,7 @@ fn matches_chromium() {
         let built = start.elapsed();
         let mut surface = check::surface(width, height, scale);
         Painter::default().paint(&tree, f64::from(scale), &mut surface);
-        check::Shown { texts: check::texts(&tree), boxes: case.boxes, surface, fine: scale > 1., built, drawn: start.elapsed() - built }
+        check::Shown { texts: check::texts(&tree), boxes: case.boxes, surface, width, fine: scale > 1. && case.touch, built, drawn: start.elapsed() - built }
     });
     assert_eq!(report.wrong, 0, "글자 위치가 다른 화면 {}개", report.wrong);
     assert!(report.worst < 0.7, "크게 다른 화소 {}%", report.worst);
@@ -323,7 +325,7 @@ fn map_cost() {
     let pick = catalog.choose(catalog.find("K3").unwrap(), None, 1);
     let mut map = Map::new(&catalog, &ground, pick);
     for (zoom, name) in [(0.049, "가까이"), (0.012, "멀리")] {
-        map.resize(1022., 828., 2., &[]);
+        map.resize(1022., 828., 2., 1., &[]);
         map.look([900., 2850.], zoom);
         let mut times: Vec<f64> = (0..40)
             .map(|_| {

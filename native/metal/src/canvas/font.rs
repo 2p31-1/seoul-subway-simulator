@@ -41,10 +41,24 @@ pub struct Font {
     pub ct: Cf,
     pub size: f64,
     pub embolden: bool,
+    classic: bool,
     /// Rounded like the line metrics of Chromium.
     pub ascent: f32,
     pub descent: f32,
     pub gap: f32,
+}
+
+impl Font {
+    /// Ascent, descent and gap of this font in `k` times the size.
+    pub fn enlarged(&self, k: f32) -> [f32; 3] {
+        let k = f64::from(k);
+        let raw = unsafe { [CTFontGetAscent(self.ct.0), CTFontGetDescent(self.ct.0), CTFontGetLeading(self.ct.0)] };
+        let (mut ascent, descent) = ((raw[0] * k).round(), (raw[1] * k).round());
+        if self.classic {
+            ascent += ((ascent + descent) * 0.15 + 0.5).floor();
+        }
+        [ascent, descent, raw[2] * k].map(|v| v as f32)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -230,7 +244,12 @@ impl Library {
             };
             let number = |k| to_real(unsafe { CFDictionaryGetValue(traits.0, k) }).unwrap_or(0.);
             let flags = number(unsafe { kCTFontSymbolicTrait }) as u32;
-            let face = css_weight(number(unsafe { kCTFontWeightTrait }));
+            let mut face = css_weight(number(unsafe { kCTFontWeightTrait }));
+            // ExtraBold and Heavy of the Korean system font state one weight.
+            let heavy = |n: Cf| text(n.0).ends_with("-Heavy");
+            if face == 800 && Cf::own(unsafe { CTFontDescriptorCopyAttribute(d, kCTFontNameAttribute) }).is_some_and(heavy) {
+                face = 900;
+            }
             let (w, f) = (i32::from(weight), i32::from(face));
             // Preferred direction first: lighter below 400, heavier above 500.
             let order = if w == f {
@@ -293,28 +312,13 @@ impl Library {
             CTFontCreateWithFontDescriptor(descriptor.0, size.max(1e-3), std::ptr::null())
         })
         .unwrap();
-        let (ascent, descent, gap) = unsafe {
-            (
-                CTFontGetAscent(ct.0),
-                CTFontGetDescent(ct.0),
-                CTFontGetLeading(ct.0),
-            )
-        };
-        let mut ascent = ascent.round();
         // Blink enlarges the three classic Mac families to the line height
         // of their counterparts on other systems.
         let family = Cf::own(unsafe { CTFontCopyFamilyName(ct.0) }).map(|f| text(f.0));
-        if matches!(family.as_deref(), Some("Helvetica" | "Times" | "Courier")) {
-            ascent += ((ascent + descent.round()) * 0.15 + 0.5).floor();
-        }
-        let font = Rc::new(Font {
-            ct,
-            size,
-            embolden: face.embolden,
-            ascent: ascent as f32,
-            descent: descent.round() as f32,
-            gap: gap as f32,
-        });
+        let classic = matches!(family.as_deref(), Some("Helvetica" | "Times" | "Courier"));
+        let mut font = Font { ct, size, embolden: face.embolden, classic, ascent: 0., descent: 0., gap: 0. };
+        [font.ascent, font.descent, font.gap] = font.enlarged(1.);
+        let font = Rc::new(font);
         self.fonts
             .insert((id, spec.size, spec.tabular), font.clone());
         font
@@ -583,6 +587,18 @@ mod tests {
     fn spec(families: &[&str], weight: f32, size: f32) -> Spec {
         let list: Vec<String> = families.iter().map(|s| s.to_string()).collect();
         Spec::new(list.into(), weight, false, size, false)
+    }
+
+    #[test]
+    fn every_korean_weight_has_its_face() {
+        let name = |weight| {
+            let face = primary(&spec(&[NEO], weight, 13.));
+            text(Cf::own(unsafe { CTFontCopyPostScriptName(face.ct.0) }).unwrap().0)
+        };
+        let faces = [(400., "Regular"), (500., "Medium"), (590., "SemiBold"), (700., "Bold"), (800., "ExtraBold"), (900., "Heavy")];
+        for (weight, face) in faces {
+            assert_eq!(name(weight), format!("AppleSDGothicNeo-{face}"));
+        }
     }
 
     // measureText() of Chromium 14x on macOS for the same strings.

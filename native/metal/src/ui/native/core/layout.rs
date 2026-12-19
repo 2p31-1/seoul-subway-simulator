@@ -129,10 +129,13 @@ pub fn hull(m: Matrix, [x, y, w, h]: Area) -> Area {
 pub struct Tree<A> {
     pub nodes: Vec<Node<A>>,
     open: usize,
+    /// Lines and layers start on parts of a point of this number. Chromium
+    /// takes the pixels of the screen, phones whole points.
+    pub grid: f32,
 }
 impl<A> Tree<A> {
     pub fn new(root: Style) -> Self {
-        let mut tree = Self { nodes: Vec::with_capacity(256), open: 0 };
+        let mut tree = Self { nodes: Vec::with_capacity(256), open: 0, grid: 1. };
         tree.push(root, Content::Boxes);
         tree
     }
@@ -231,7 +234,8 @@ impl<A> Tree<A> {
         let [sx, sy] = n.style.shift;
         let mut m = outer.then(Matrix::translate(f64::from(x + sx * w), f64::from(y + sy * h)));
         if n.style.whole {
-            let at = [(m.e + 0.5).floor(), (m.f + 0.5).floor()];
+            let k = f64::from(self.grid);
+            let at = [m.e, m.f].map(|v| (v * k + 0.5).floor() / k);
             n.nudge = [(at[0] - m.e) as f32, (at[1] - m.f) as f32];
             [m.e, m.f] = at;
         }
@@ -412,7 +416,7 @@ impl<A> LayoutPartialTree for Tree<A> {
                 Content::Text(_) => tree.lines(usize::from(id), inputs),
                 Content::Picture(_) => tree.leaf(usize::from(id), inputs, |_, _| Size::ZERO),
                 Content::Field(f) => {
-                    let (a, d) = inline::metrics(&n.style.text, None);
+                    let (a, d) = inline::metrics(&n.style.text, None, tree.grid);
                     // The label inside a list has a padding of one point.
                     let tall = a + d + if matches!(f, Field::Select(_)) { 2. } else { 0. };
                     let mut out = tree.leaf(usize::from(id), inputs, |_, _| Size { width: 0., height: tall });
@@ -502,10 +506,10 @@ impl<A> Tree<A> {
                 AvailableSpace::MinContent => 0.,
                 AvailableSpace::MaxContent => f32::INFINITY,
             });
-            lines = inline::lines(items, &s.text, s.wrap, limit);
+            lines = inline::lines(items, &s.text, s.wrap, limit, self.grid);
             // Widths round up to the 1/64 px grid of the browser's layout.
             let width = lines.iter().map(|l| l.width).fold(0., f32::max);
-            Size { width: (width * 64.).ceil() / 64., height: lines.iter().map(|l| l.height).sum() }
+            Size { width: (width * self.grid * 64.).ceil() / 64. / self.grid, height: lines.iter().map(|l| l.height).sum() }
         });
         let top = s.padding[0] + s.border[0];
         output.baselines = taffy::Baselines { first: lines.first().map(|l| top + l.baseline), last: lines.last().map(|l| top + l.baseline) };

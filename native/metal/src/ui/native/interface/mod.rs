@@ -498,13 +498,13 @@ impl Interface {
     fn measure_map(&mut self) -> bool {
         let Some((area, controls)) = start::map_place(&self.tree) else { return false };
         self.place = area;
-        self.map.resize(f64::from(area[2]), f64::from(area[3]), f64::from(self.window.scale), &controls)
+        self.map.resize(f64::from(area[2]), f64::from(area[3]), f64::from(self.window.scale), f64::from(self.tree.grid), &controls)
     }
     fn build(&mut self, clock: f64, view: Option<&View>) {
         let Window { width, height, scale } = self.window;
         let art = (self.screen == Screen::Start).then(|| self.picture()).flatten();
         let chart = match &mut self.open {
-            Some(Open::Trains(t)) => t.chart(&self.catalog, chart_size(&self.space)).map(|(d, v)| (d.image.clone(), v)),
+            Some(Open::Trains(t)) => t.chart(&self.catalog, chart_size(&self.space), if self.space.touch { 1. } else { scale }).map(|(d, v)| (d.image.clone(), v)),
             _ => None,
         };
         let map = (self.screen == Screen::Start).then(|| self.map.image(&self.catalog)).flatten();
@@ -525,6 +525,9 @@ impl Interface {
         let offset = |act: Act| self.scrolls.get(&act).copied().unwrap_or(0.);
 
         let mut ui = Ui::new(BLOCK.width(width).height(height), &mut self.hands, scale);
+        if self.space.touch {
+            ui.tree.grid = 1.;
+        }
         let mut center = None;
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
@@ -1194,7 +1197,7 @@ impl Interface {
     /// Scroll the list of trains to a row.
     fn reveal_train(&mut self, row: usize, middle: bool) {
         let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Trains)) else { return };
-        let (seen, tall) = (n.size().1, sheet::train_row_height(self.space.small()));
+        let (seen, tall) = (n.size().1, sheet::train_row_height(self.space.small(), self.tree.grid));
         let above = match &self.open {
             Some(Open::Trains(t)) if t.over => 14. * 1.85 + 28.,
             _ => 0.,
