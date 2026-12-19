@@ -26,6 +26,7 @@ Recorder.prototype.measureText=function(text){
 export function start(cases){
   window.pixels=async({name,every,from,only,...rest})=>{
     cpu=rest.cpu
+    globalThis.plainFonts=rest.plain
     // 게임은 글꼴을 다 읽은 뒤에 장면을 만든다. 이 기계에 없는 글꼴은 게임에서도 빠진다.
     await Promise.all([...document.fonts].map(f=>f.load().catch(()=>{})))
     let files=0,count=0,seen=0,out,parts,size
