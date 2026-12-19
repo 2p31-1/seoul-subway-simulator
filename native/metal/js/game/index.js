@@ -1,6 +1,6 @@
 // Entry of the bundle. Evaluate once per context after defining native,
 // then call globalThis.game from the native event loop.
-import {tick,errors,drain,layout,media,notifyResized,setVoices,spoken,win,pending} from './page.js'
+import {tick,errors,drain,layout,media,notifyResized,setFullscreen,setVoices,spoken,win,pending} from './page.js'
 import {Event,domRevision,fromHandle,handle,snapshot} from './dom.js'
 import {current} from './game.js'
 import {state} from './state.js'
@@ -15,7 +15,7 @@ const dialog=()=>[...document.querySelectorAll('dialog')].findLast(d=>d.open)
 
 const tunes=new Map()
 globalThis.game={
-  tick,errors,drain,setVoices,spoken,pending,useWorld,prefs,notifyResized,
+  tick,errors,drain,setVoices,spoken,pending,useWorld,prefs,notifyResized,setFullscreen,
   get current(){return current},
   /** Station codes offered for boarding, by service. */
   catalog(){

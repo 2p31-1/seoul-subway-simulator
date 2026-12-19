@@ -22,7 +22,12 @@ pub struct Call {
 }
 impl Call {
     pub fn new(station: f64, arr: f64, dep: f64) -> Self {
-        Self { station, arr, dep, ..Self::default() }
+        Self {
+            station,
+            arr,
+            dep,
+            ..Self::default()
+        }
     }
 }
 impl From<Vec<Value>> for Call {
@@ -84,7 +89,10 @@ pub fn corridor(key: &str) -> &str {
     if key == "K9X" { "K9" } else { key }
 }
 pub fn available(key: &str) -> bool {
-    key.strip_prefix('K').and_then(|k| k.bytes().next()).is_some_and(|b| matches!(b, b'1'..=b'9' | b'a'..=b'i')) && key != "KcD"
+    key.strip_prefix('K')
+        .and_then(|k| k.bytes().next())
+        .is_some_and(|b| matches!(b, b'1'..=b'9' | b'a'..=b'i'))
+        && key != "KcD"
 }
 
 /// The two Line 5 files share indices up to Gangdong and diverge after it.
@@ -103,7 +111,10 @@ pub fn corridor_runs(data: Vec<Run>, key: &str) -> Runs {
         }
         let shared: Vec<Call> = r.calls.iter().filter(|c| c.station <= 38.).cloned().collect();
         if shared.len() > 1 {
-            base.push(Arc::new(Run { calls: shared, ..(**r).clone() }));
+            base.push(Arc::new(Run {
+                calls: shared,
+                ..(**r).clone()
+            }));
         }
     }
     Arc::new(base)
@@ -125,7 +136,12 @@ pub fn departures(runs: &Runs, key: &str, index: usize, dir: f64, day: f64) -> V
         .filter_map(|run| {
             let mut calls = run.calls.iter().enumerate();
             let at = calls.position(|(j, c)| c.station == station && (js::truthy(c.arr) || j == 0) && js::truthy(c.dep))?;
-            Some(Booking { run: run.clone(), at, day, runs: runs.clone() })
+            Some(Booking {
+                run: run.clone(),
+                at,
+                day,
+                runs: runs.clone(),
+            })
         })
         .collect();
     out.sort_by(|a, b| a.run.calls[a.at].dep.total_cmp(&b.run.calls[b.at].dep));
@@ -134,7 +150,9 @@ pub fn departures(runs: &Runs, key: &str, index: usize, dir: f64, day: f64) -> V
 
 pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, index: usize) {
     let Booking { run, at, runs, day } = booking;
-    let Run { number, type_, calls: raw, .. } = &**run;
+    let Run {
+        number, type_, calls: raw, ..
+    } = &**run;
     let (start, dir) = (plan.start as i64, plan.dir);
     let key = plan.line.code.clone();
     let shift = if key == "K9X" { 1 } else { 0 };
@@ -142,9 +160,15 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
     let mut pass_times = BTreeMap::new();
     let mut stop_indices: Vec<usize> = vec![];
     for (j, call) in raw.iter().enumerate().skip(*at) {
-        let i = if key == "K2" { start + dir as i64 * (j - at) as i64 } else { call.station as i64 - shift };
+        let i = if key == "K2" {
+            start + dir as i64 * (j - at) as i64
+        } else {
+            call.station as i64 - shift
+        };
         if j != *at && !js::truthy(call.arr) {
-            if js::truthy(call.dep) {
+            // A train that comes from Gaehwa passes it before stop 0 of the
+            // express. The web files it under "-1", which nothing reads.
+            if js::truthy(call.dep) && i >= 0 {
                 pass_times.insert(i as usize, call.dep);
             }
             continue;
@@ -155,7 +179,11 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
     let destination_index = *stop_indices.last().unwrap();
     let destination = plan.line.stops[destination_index].name.clone();
     let first = &times[&plan.start];
-    let t = if first.pass_at.is_some_and(js::truthy) { first.arr } else { first.dep - 9.5 };
+    let t = if first.pass_at.is_some_and(js::truthy) {
+        first.arr
+    } else {
+        first.dep - 9.5
+    };
     plan.train = Some(Vehicle {
         number: number.clone(),
         type_: type_.clone(),
@@ -204,10 +232,17 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
                 opposing.push(result.clone());
             }
             // A Gyeongwon rapid uses the outer local pair west of Guro.
-            signal_trains.push(SignalTrain { calls: result, reverse, express: other.type_ != "일반" && other.type_ != "경원 급행" });
+            signal_trains.push(SignalTrain {
+                calls: result,
+                reverse,
+                express: other.type_ != "일반" && other.type_ != "경원 급행",
+            });
         }
     }
-    let keep = key.strip_prefix('K').and_then(|k| k.bytes().next()).is_some_and(|b| matches!(b, b'2'..=b'8'));
+    let keep = key
+        .strip_prefix('K')
+        .and_then(|k| k.bytes().next())
+        .is_some_and(|b| matches!(b, b'2'..=b'8'));
     let service = Arc::new(Service {
         times,
         pass_times: Some(pass_times),
@@ -236,17 +271,147 @@ pub fn counterpart(calls: &[Call], time: f64, reverse: bool) -> Option<Counterpa
     }
     for (i, &Call { station: at, arr, dep, .. }) in calls.iter().enumerate() {
         if time < js::or(arr, dep) && i > 0 {
-            let &Call { station: from, dep: start, .. } = &calls[i - 1];
+            let &Call {
+                station: from, dep: start, ..
+            } = &calls[i - 1];
             if if reverse { from < at } else { from > at } {
                 return None; // discontinuity at the circular line origin
             }
             let dt = js::or(arr, dep) - start;
             let t = (time - start) / dt;
-            return Some(Counterpart { at: from + (at - from) * t, v: (from - at).abs() / dt, dwell: 0. });
+            return Some(Counterpart {
+                at: from + (at - from) * t,
+                v: (from - at).abs() / dt,
+                dwell: 0.,
+            });
         }
         if time <= js::or(dep, arr) {
-            return Some(Counterpart { at, v: 0., dwell: js::or(dep, arr) - time });
+            return Some(Counterpart {
+                at,
+                v: 0.,
+                dwell: js::or(dep, arr) - time,
+            });
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::course::TrackStop;
+    use crate::lines::{Line, Stop};
+    use crate::oracle::{Value, check};
+
+    fn call(c: &Call) -> Value {
+        let mut out = vec![c.station.into(), c.arr.into(), c.dep.into()];
+        if c.pass_at.is_some() {
+            out.extend([c.pass_at.into(), c.other.clone().into(), c.leave.into()]);
+        }
+        Value::List(out)
+    }
+    fn calls(list: &[Call]) -> Value {
+        Value::List(list.iter().map(call).collect())
+    }
+
+    #[test]
+    fn bookings_equal_the_web() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../public/data");
+        check("seoul/service", |_, input| {
+            let (key, day) = (input["key"].text(), input["day"].num());
+            assert_eq!(runs_file(key, day), input["file"].text());
+            let runs = read_runs(&std::fs::read(data.join(input["file"].text())).unwrap(), key).unwrap();
+            let book = |row: &Value| {
+                let (dir, index) = (row["dir"].num(), row["index"].num() as usize);
+                let list = departures(&runs, key, index, dir, day);
+                let names: Vec<String> = list.iter().map(|b| format!("{}/{}", b.run.number, b.at)).collect();
+                let Some(pick) = row["pick"].some() else {
+                    return Value::object([("list", names.into())]);
+                };
+                let stop = |name: &Value| Stop {
+                    name: name.text().into(),
+                    ..Stop::default()
+                };
+                let stops = row["names"].list().iter().map(stop).collect();
+                let line = Arc::new(Line {
+                    code: row["code"].text().into(),
+                    stops,
+                    ..Line::default()
+                });
+                let start = row["start"].num() as usize;
+                let mut plan = Journey {
+                    service: None,
+                    line,
+                    start,
+                    dir,
+                    stop_indices: None,
+                    train: None,
+                };
+                let stops = row["stops"]
+                    .nums()
+                    .into_iter()
+                    .map(|d| TrackStop { d, ..TrackStop::default() })
+                    .collect();
+                let mut track = Track { stops, ..Track::default() };
+                apply_booking(&mut plan, &mut track, &list[pick.num() as usize], index);
+                let (s, t) = (plan.service.unwrap(), plan.train.unwrap());
+                let signals = s.signal_trains.as_ref().unwrap();
+                let timed = |(i, c): (&usize, &Call)| {
+                    let Value::List(mut row) = call(c) else { unreachable!() };
+                    row.insert(0, (*i).into());
+                    Value::List(row)
+                };
+                let meet = |time: f64| {
+                    let at = |t: &SignalTrain| {
+                        counterpart(&t.calls, s.start + time, t.reverse)
+                            .map(|m| [m.at, m.v, m.dwell])
+                            .into()
+                    };
+                    Value::List(signals.iter().map(at).collect())
+                };
+                Value::object([
+                    ("list", names.into()),
+                    ("start", s.start.into()),
+                    ("times", Value::List(s.times.iter().map(timed).collect())),
+                    (
+                        "passTimes",
+                        s.pass_times
+                            .as_ref()
+                            .unwrap()
+                            .iter()
+                            .map(|(i, t)| [*i as f64, *t])
+                            .collect::<Vec<_>>()
+                            .into(),
+                    ),
+                    ("opposing", Value::List(s.opposing.iter().map(|c| calls(c)).collect())),
+                    (
+                        "signalTrains",
+                        Value::List(
+                            signals
+                                .iter()
+                                .map(|t| Value::List(vec![calls(&t.calls), t.reverse.into(), t.express.into()]))
+                                .collect(),
+                        ),
+                    ),
+                    ("runs", s.runs.is_some().into()),
+                    (
+                        "train",
+                        Value::List(vec![
+                            t.number.into(),
+                            t.type_.into(),
+                            t.destination.into(),
+                            t.destination_index.into(),
+                            t.stop_indices.into(),
+                        ]),
+                    ),
+                    ("clock", format_time(s.start).into()),
+                    ("meets", Value::List(input["times"].nums().into_iter().map(meet).collect())),
+                ])
+            };
+            Value::object([
+                ("size", runs.len().into()),
+                ("trips", Value::List(input["trips"].list().iter().map(book).collect())),
+            ])
+        });
+    }
 }

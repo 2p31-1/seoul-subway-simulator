@@ -16,7 +16,7 @@ use winit::{
 
 include!(concat!(env!("OUT_DIR"), "/controller.rs"));
 mod host;
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 pub(crate) mod live;
 mod map;
 mod navigation;

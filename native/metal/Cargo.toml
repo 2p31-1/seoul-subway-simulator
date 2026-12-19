@@ -7,7 +7,7 @@ publish = false
 # The macOS app is the `seoul-metal` binary; the iOS UIKit host links the
 # same engine as a static library through the C ABI in include/seoul_metal.h.
 [workspace]
-members = ["src/canvas", "src/port", "src/port/math"]
+members = ["src/canvas", "src/port", "src/port/math", "src/render/web"]
 
 [lib]
 name = "seoul_metal"
@@ -17,6 +17,10 @@ crate-type = ["rlib", "staticlib"]
 [[bin]]
 name = "seoul-metal"
 path = "src/main.rs"
+
+[features]
+# 이식한 장면을 웹 장면과 견주는 개발 명령(--scene-port).
+oracle = ["seoul-render/oracle"]
 
 [dependencies]
 ab_glyph = "0.2"
@@ -31,6 +35,7 @@ pollster = "0.4"
 rail-core = { path = "../core" }
 seoul-canvas = { path = "src/canvas" }
 seoul-port = { path = "src/port" }
+seoul-render = { path = "src/render/web" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 taffy = { version = "0.17", default-features = false, features = ["std", "flexbox", "grid", "block_layout", "float_layout", "content_size", "calc"] }

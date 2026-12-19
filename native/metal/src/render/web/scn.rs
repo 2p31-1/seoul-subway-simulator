@@ -191,6 +191,9 @@ pub struct Program {
 fn one() -> f64 {
     1.
 }
+fn first() -> i64 {
+    1
+}
 fn white() -> [f64; 3] {
     [1.; 3]
 }
@@ -230,6 +233,9 @@ pub struct Material {
     #[serde(default)]
     pub force_single_pass: bool,
     pub blending: String,
+    /// `custom`일 때의 원본, 대상, 식과 알파 쪽의 셋. three.js 상수다.
+    #[serde(default)]
+    pub blend: Option<[Option<f64>; 6]>,
     #[serde(default = "yes")]
     pub depth_write: bool,
     #[serde(default = "yes")]
@@ -299,13 +305,23 @@ pub struct Light {
     pub shadow: Option<Shadow>,
 }
 
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Mesh,
+    Points,
+    /// 두 점씩 잇는 선.
+    Segments,
+    Line,
+    #[serde(other)]
+    Unknown,
+}
+
 #[derive(Deserialize, Clone, Debug)]
 pub struct Draw {
     pub id: u32,
     pub object: u32,
-    #[serde(default)]
-    pub name: String,
-    pub kind: String,
+    pub kind: Kind,
     pub geometry: u32,
     pub material: u32,
     pub instances: Option<u32>,
@@ -342,6 +358,9 @@ pub struct Camera {
     pub projection: DMat4,
     pub near: f64,
     pub far: f64,
+    /// 보이는 층의 비트. 이식한 그리기를 고를 때 쓴다.
+    #[serde(default = "first")]
+    pub layers: i64,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -385,7 +404,9 @@ pub struct Frame {
     pub exposure: f64,
     pub daylight: f64,
     pub high: bool,
+    /// 웹 렌더러가 그리는 크기. 화질과 자동 해상도에 따라 화면보다 작을 수 있다.
     pub size: [u32; 2],
+    pub quality: String,
 }
 
 #[derive(Deserialize, Default)]

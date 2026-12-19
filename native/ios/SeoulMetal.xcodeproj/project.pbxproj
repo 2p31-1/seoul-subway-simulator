@@ -12,6 +12,7 @@
 		2CF38F4D78AFCCF82E67CD44 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF167D2C0AB604A6B82C6362 /* CoreGraphics.framework */; };
 		30AC7C860CDB231AE3836F80 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 39523905E770ADE6988E0516 /* AudioToolbox.framework */; };
 		3D9E04C84025F90CB0239DF1 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 26F353C5BA2676AC00E146EC /* QuartzCore.framework */; };
+		563F0DFB94499FDD22FBBC78 /* ImageIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DA1C0DD030B4C1C07C3B505B /* ImageIO.framework */; };
 		661C2AA60F2035AE95F0EC91 /* CoreFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5D5822D5A27FFE578018493E /* CoreFoundation.framework */; };
 		69DE214AD313517D174B00C0 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A16B688AFB56C66B49A3F382 /* UIKit.framework */; };
 		84D6256BEACF4697A300D017 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8722A15B947D038D777521AD /* Assets.xcassets */; };
@@ -19,6 +20,7 @@
 		AD7F31FB152C177F4B42B484 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9E16FAA4D5635C30FEE65FC7 /* PrivacyInfo.xcprivacy */; };
 		E126AEE3D313EAF810CEC7FE /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C796832099098033D7E6077E /* Foundation.framework */; };
 		E21104526909EF3586F339C0 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B97E5AFB765B07FA196A2227 /* AVFoundation.framework */; };
+		E5F9E57215F18117971D310E /* JavaScriptCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 70D7E61A88D4A43748C4EA6E /* JavaScriptCore.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -32,16 +34,21 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		011CFAE43335E700D48BBB36 /* testflight-group.mjs */ = {isa = PBXFileReference; path = "testflight-group.mjs"; sourceTree = "<group>"; };
 		020F035A3964A449C55675A6 /* copy-assets.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "copy-assets.sh"; sourceTree = "<group>"; };
+		0F4903E09C42D1632AD6F048 /* testflight.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = testflight.sh; sourceTree = "<group>"; };
 		15668B9102D9DB497F603C3C /* build-rust.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "build-rust.sh"; sourceTree = "<group>"; };
 		20597D9EB6900B69125A5F20 /* SeoulMetal.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = SeoulMetal.xcconfig; sourceTree = "<group>"; };
 		26F353C5BA2676AC00E146EC /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		315B94B0B6E55EE67A6C92EE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		39523905E770ADE6988E0516 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
+		41899B27AA123C05062ED0E4 /* TestFlightInternal.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = TestFlightInternal.plist; sourceTree = "<group>"; };
 		4EB0587E0DFAA629582E7F85 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		558B3BADD2D84F5C4006BB4C /* CoreText.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreText.framework; path = System/Library/Frameworks/CoreText.framework; sourceTree = SDKROOT; };
 		5D5822D5A27FFE578018493E /* CoreFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreFoundation.framework; path = System/Library/Frameworks/CoreFoundation.framework; sourceTree = SDKROOT; };
 		60CA79A1D095B0B94E6AC924 /* make-app-icon.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "make-app-icon.sh"; sourceTree = "<group>"; };
+		70D7E61A88D4A43748C4EA6E /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
+		75F7FE04539B9FE564624C83 /* copy-scene.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "copy-scene.sh"; sourceTree = "<group>"; };
 		8722A15B947D038D777521AD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		947A47D3F432110941BB8A0A /* Signing.local.xcconfig.example */ = {isa = PBXFileReference; path = Signing.local.xcconfig.example; sourceTree = "<group>"; };
 		9E16FAA4D5635C30FEE65FC7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -50,6 +57,7 @@
 		B97E5AFB765B07FA196A2227 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
 		BF167D2C0AB604A6B82C6362 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
 		C796832099098033D7E6077E /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+		DA1C0DD030B4C1C07C3B505B /* ImageIO.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ImageIO.framework; path = System/Library/Frameworks/ImageIO.framework; sourceTree = SDKROOT; };
 		E16C5EC14AEAF10DA0409EA4 /* SeoulMetal.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SeoulMetal.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EFD9614E5B2FAF3170456D9A /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		F8E8B3635C72A7E776A5D75A /* GameController.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = GameController.framework; path = System/Library/Frameworks/GameController.framework; sourceTree = SDKROOT; };
@@ -87,6 +95,8 @@
 				893C6540214829E13296C4F2 /* GameController.framework in Frameworks */,
 				2CF38F4D78AFCCF82E67CD44 /* CoreGraphics.framework in Frameworks */,
 				1560E2AA32327E0686E5C6E7 /* CoreText.framework in Frameworks */,
+				563F0DFB94499FDD22FBBC78 /* ImageIO.framework in Frameworks */,
+				E5F9E57215F18117971D310E /* JavaScriptCore.framework in Frameworks */,
 				E126AEE3D313EAF810CEC7FE /* Foundation.framework in Frameworks */,
 				30AC7C860CDB231AE3836F80 /* AudioToolbox.framework in Frameworks */,
 				E21104526909EF3586F339C0 /* AVFoundation.framework in Frameworks */,
@@ -116,6 +126,8 @@
 				558B3BADD2D84F5C4006BB4C /* CoreText.framework */,
 				C796832099098033D7E6077E /* Foundation.framework */,
 				F8E8B3635C72A7E776A5D75A /* GameController.framework */,
+				DA1C0DD030B4C1C07C3B505B /* ImageIO.framework */,
+				70D7E61A88D4A43748C4EA6E /* JavaScriptCore.framework */,
 				EFD9614E5B2FAF3170456D9A /* Metal.framework */,
 				26F353C5BA2676AC00E146EC /* QuartzCore.framework */,
 				A16B688AFB56C66B49A3F382 /* UIKit.framework */,
@@ -129,6 +141,7 @@
 				20597D9EB6900B69125A5F20 /* SeoulMetal.xcconfig */,
 				947A47D3F432110941BB8A0A /* Signing.local.xcconfig.example */,
 				4EB0587E0DFAA629582E7F85 /* Signing.xcconfig */,
+				41899B27AA123C05062ED0E4 /* TestFlightInternal.plist */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -151,7 +164,10 @@
 			children = (
 				15668B9102D9DB497F603C3C /* build-rust.sh */,
 				020F035A3964A449C55675A6 /* copy-assets.sh */,
+				75F7FE04539B9FE564624C83 /* copy-scene.sh */,
 				60CA79A1D095B0B94E6AC924 /* make-app-icon.sh */,
+				011CFAE43335E700D48BBB36 /* testflight-group.mjs */,
+				0F4903E09C42D1632AD6F048 /* testflight.sh */,
 			);
 			path = scripts;
 			sourceTree = "<group>";
