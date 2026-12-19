@@ -9,9 +9,9 @@
 //! that never runs back.
 mod draw;
 mod frame;
-mod guide;
+pub(crate) mod guide;
 mod icons;
-mod reading;
+pub(crate) mod reading;
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
 pub mod trip;

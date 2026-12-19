@@ -1561,6 +1561,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "seoul-ui"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "seoul-canvas",
+ "serde",
+ "serde_json",
+ "taffy",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"

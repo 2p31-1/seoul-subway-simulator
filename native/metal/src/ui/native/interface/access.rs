@@ -1,0 +1,175 @@
+//! What assistive technology and tests of the application see.
+use super::{Interface, Phase};
+use crate::{
+    act::{Act, Choice, Toggle},
+    core::{
+        Field,
+        layout::{Content, Node},
+        style::Overflow,
+    },
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Element {
+    /// The same for a control as long as the application runs.
+    pub id: u32,
+    /// button, select, field, range, toggle or text.
+    pub kind: &'static str,
+    pub label: String,
+    pub value: String,
+    /// Left, top, width and height in points.
+    pub rect: [f32; 4],
+    pub disabled: bool,
+    /// Chosen or switched on.
+    pub on: bool,
+}
+
+fn id(text: &str) -> u32 {
+    text.bytes().fold(0x811c_9dc5, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193))
+}
+impl Act {
+    fn id(self) -> u32 {
+        id(&format!("{self:?}"))
+    }
+    /// Only marks an area.
+    fn silent(self) -> bool {
+        matches!(
+            self,
+            Self::Plan | Self::Aside | Self::Shade | Self::Sheet | Self::Results | Self::Trains | Self::Stops | Self::Options | Self::Chart
+        )
+    }
+    /// Names of controls which show a drawing or only a value.
+    fn name(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Line => "정차역과 현재 위치",
+            Self::Rate => "시간 배속",
+            Self::Pause => "일시 정지",
+            Self::Menu => "메뉴",
+            Self::Sound => "소리 전환",
+            Self::Hide => "계기판 전환",
+            Self::Map => "노선도에서 위치 보기",
+            Self::PreviousCar => "앞 차량",
+            Self::NextCar => "뒤 차량",
+            Self::Neutral => "타행",
+            Self::Regen => "회생제동",
+            Self::Settings => "설정",
+            Self::Help => "도움말",
+            Self::Full => "전체 화면",
+            Self::CloseStops | Self::CloseSheet => "닫기",
+            Self::StartTime | Self::TrainTime => "출발 시각",
+            Self::SceneTime => "시각 설정",
+            Self::ZoomIn => "확대",
+            Self::ZoomOut => "축소",
+            Self::Locate => "출발역으로 이동",
+            Self::Fit => "선택 노선 전체 보기",
+            Self::Query => "역 이름 · 역번호",
+            Self::Volume => "음량",
+            Self::Choose(c) => match c {
+                Choice::Region => "수도권 전철 노선",
+                Choice::Car => "1호선 차량",
+                Choice::Route => "운행 계통",
+                Choice::Station => "출발역",
+                Choice::Day => "운행일",
+                Choice::Kind => "열차 종류",
+                Choice::Light => "시간대",
+                Choice::Quality => "그래픽",
+            },
+            Self::Toggle(Toggle::Fps) => "FPS 표시",
+            Self::Toggle(Toggle::MouseLook) => "마우스 따라보기",
+            _ => return None,
+        })
+    }
+}
+
+impl Interface {
+    fn words(&self, index: usize, out: &mut Vec<String>) {
+        let n = &self.tree.nodes[index];
+        if let Content::Text(items) = &n.content {
+            let line: String = items.iter().flat_map(|i| i.chars.iter()).collect();
+            out.push(line.trim().to_owned());
+        }
+        n.children.iter().for_each(|&c| self.words(c, out));
+    }
+    fn label(&self, act: Act, index: usize) -> String {
+        if let Act::Group(i) = act {
+            return self.catalog.routes[usize::from(i)].name.clone();
+        }
+        if let Some(name) = act.name() {
+            return name.into();
+        }
+        let mut words = Vec::new();
+        self.words(index, &mut words);
+        words.retain(|w| !w.is_empty());
+        words.join(" ")
+    }
+    /// Controls and texts which can be seen, in reading order. What lies
+    /// under a sheet, a list or a menu is left out.
+    pub fn elements(&self) -> Vec<Element> {
+        let nodes = &self.tree.nodes;
+        // The topmost cover, whose content comes after it.
+        let covers = |n: &Node<Act>| matches!(n.action, Some(Act::CloseSheet | Act::Shade | Act::Options)) && !n.children.is_empty() && n.style.positioned();
+        let from = nodes.iter().rposition(|n| covers(n) && n.style.z > 0).unwrap_or(0);
+        let mut out = Vec::new();
+        for (i, n) in nodes.iter().enumerate().skip(from + 1) {
+            if from > 0 && !self.within(i, from) || !self.visible(i) {
+                continue;
+            }
+            let act = n.action.filter(|a| !a.silent());
+            let Some(act) = act else {
+                // Texts outside of controls.
+                if matches!(n.content, Content::Text(_)) && !self.in_control(i) {
+                    let mut words = Vec::new();
+                    self.words(i, &mut words);
+                    let label = words.concat();
+                    if !label.is_empty() {
+                        let id = id(&format!("text {i}"));
+                        out.push(Element { id, kind: "text", label, value: String::new(), rect: n.area(), disabled: false, on: false });
+                    }
+                }
+                continue;
+            };
+            let (kind, value) = match &n.content {
+                Content::Field(Field::Select(v)) => ("select", v.clone()),
+                Content::Field(Field::Time(v)) => ("field", v.clone()),
+                Content::Field(Field::Text { value, .. }) => ("field", value.clone()),
+                Content::Field(Field::Range { value, .. }) => ("range", format!("{}%", (value * 100.).round())),
+                _ if matches!(act, Act::Toggle(_)) => ("toggle", String::new()),
+                _ => ("button", String::new()),
+            };
+            let label = self.label(act, i);
+            // The name above a field is not read twice.
+            if out.last().is_some_and(|e: &Element| e.kind == "text" && e.label == label) {
+                out.pop();
+            }
+            out.push(Element { id: act.id(), kind, label, value, rect: n.area(), disabled: !n.enabled, on: n.on });
+        }
+        out
+    }
+    fn parents(&self, index: usize) -> impl Iterator<Item = usize> {
+        std::iter::successors(Some(index), |&i| (i > 0).then(|| self.tree.nodes[i].parent)).skip(1)
+    }
+    fn within(&self, index: usize, outer: usize) -> bool {
+        self.parents(index).any(|p| p == outer)
+    }
+    fn in_control(&self, index: usize) -> bool {
+        self.parents(index).any(|p| self.tree.nodes[p].action.is_some_and(|a| !a.silent()))
+    }
+    /// The middle is in the window and in all lists around.
+    fn visible(&self, index: usize) -> bool {
+        let [x, y, w, h] = self.tree.nodes[index].area();
+        let (cx, cy) = (x + w / 2., y + h / 2.);
+        let inside = |[l, t, w, h]: [f32; 4]| cx >= l && cy >= t && cx < l + w && cy < t + h;
+        w >= 1. && h >= 1. && inside([0., 0., self.window.width, self.window.height])
+            && self.parents(index).map(|p| &self.tree.nodes[p]).all(|p| p.style.overflow == Overflow::Visible || inside(p.area()))
+    }
+    /// Press a control by its number, as with a finger on its middle.
+    pub fn activate(&mut self, id: u32) -> bool {
+        let found = self.tree.nodes.iter().rfind(|n| n.enabled && n.action.is_some_and(|a| !a.silent() && a.id() == id));
+        let Some([x, y, w, h]) = found.map(Node::area) else { return false };
+        let finger = u64::MAX;
+        for phase in [Phase::Down, Phase::Up] {
+            self.point(phase, finger, x + w / 2., y + h / 2., true);
+        }
+        true
+    }
+}

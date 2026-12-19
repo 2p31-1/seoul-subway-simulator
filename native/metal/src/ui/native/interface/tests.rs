@@ -1,0 +1,281 @@
+use super::*;
+use crate::{
+    sheet::diagram::{Call, Run},
+    start::catalog::{Route, Stop},
+};
+
+fn route(code: &str, name: &str, title: &str, stops: &[&str]) -> Route {
+    let stops: Vec<Stop> = stops
+        .iter()
+        .enumerate()
+        .map(|(i, n)| Stop { name: n.to_string(), en: format!("Stop {i}"), code: format!("{}", 100 + i), x: i as f64 * 1000., y: 0., d: i as f64 * 1000., boardable: true })
+        .collect();
+    Route {
+        code: code.into(),
+        name: name.into(),
+        title: title.into(),
+        color: "#1654ab".into(),
+        operator: "서울교통공사".into(),
+        model: "3000호대".into(),
+        cars: 10,
+        length: 1000. * stops.len() as f64,
+        home: 1,
+        path: stops.iter().map(|s| [s.x, s.y]).collect(),
+        stops,
+    }
+}
+fn interface() -> Interface {
+    let catalog = Catalog::new(vec![
+        route("K1", "1호선", "연천  ↔  인천", &["연천", "시청", "구로", "인천"]),
+        route("K1S", "1호선", "연천 ↔ 신창", &["연천", "시청", "구로", "신창"]),
+        route("K2", "2호선", "을지로순환선", &["시청", "강남", "신도림", "시청"]),
+        route("K3", "3호선", "대화 ↔ 오금", &["대화", "옥수", "오금"]),
+        route("Ka", "인천 1호선", "검단 ↔ 송도", &["검단", "계양", "송도"]),
+    ]);
+    let window = Window { width: 1200., height: 800., scale: 1. };
+    let mut ui = Interface::new(catalog, &[], PathBuf::new(), Prefs::default(), window);
+    ui.still(true);
+    ui.frame(0., 43200., None);
+    ui
+}
+/// Middle of a control in the last frame.
+fn middle(ui: &Interface, act: Act) -> (f32, f32) {
+    let n = ui.tree.nodes.iter().rfind(|n| n.action == Some(act)).unwrap_or_else(|| panic!("{act:?} is not shown"));
+    let [x, y, w, h] = n.area();
+    (x + w / 2., y + h / 2.)
+}
+fn click(ui: &mut Interface, act: Act) {
+    let (x, y) = middle(ui, act);
+    let at = |phase| Event::Point { phase, id: 1, x, y, touch: false };
+    assert!(ui.event(at(Phase::Move)));
+    assert_eq!(ui.hands.over, Some(act));
+    ui.event(at(Phase::Down));
+    ui.event(at(Phase::Up));
+    frame(ui);
+}
+fn frame(ui: &mut Interface) {
+    let now = ui.now + 16.;
+    ui.frame(now, 43200., None);
+}
+fn shows(ui: &Interface, act: Act) -> bool {
+    ui.tree.nodes.iter().any(|n| n.action == Some(act))
+}
+
+#[test]
+fn a_trip_is_chosen_and_started() {
+    let mut ui = interface();
+    let (x, y) = middle(&ui, Act::Group(0));
+    assert!(x > 0. && y > 72.);
+    click(&mut ui, Act::Group(3));
+    assert_eq!(ui.pick, Pick { route: 3, stop: 1, way: 1 });
+    click(&mut ui, Act::Way(-1));
+    click(&mut ui, Act::Choose(Choice::Station));
+    assert!(ui.takes_keys());
+    click(&mut ui, Act::Option(0));
+    // Trains turn at the terminus.
+    assert_eq!(ui.pick, Pick { route: 3, stop: 0, way: 1 });
+    assert!(!shows(&ui, Act::Option(0)));
+    click(&mut ui, Act::Drive);
+    let Some(Request::Depart { ride: false, pick, booking: None, .. }) = ui.requests.pop() else { panic!() };
+    assert_eq!(pick, ui.pick);
+}
+
+#[test]
+fn routes_of_a_line_keep_the_station() {
+    let mut ui = interface();
+    click(&mut ui, Act::Choose(Choice::Station));
+    click(&mut ui, Act::Option(2));
+    click(&mut ui, Act::Choose(Choice::Route));
+    ui.event(Event::Key(Key::Down));
+    ui.event(Event::Key(Key::Enter));
+    frame(&mut ui);
+    assert_eq!(ui.pick, Pick { route: 1, stop: 2, way: 1 });
+    click(&mut ui, Act::Choose(Choice::Region));
+    click(&mut ui, Act::Option(1));
+    assert_eq!(ui.pick.route, 4);
+    assert_eq!(ui.catalog.routes[0].title, "연천 ↔ 인천");
+}
+
+#[test]
+fn stations_are_found_while_a_syllable_is_composed() {
+    let mut ui = interface();
+    click(&mut ui, Act::Find);
+    let typing = ui.typing().unwrap();
+    assert!(typing.kind == TypingKind::Query && typing.value.is_empty() && typing.rect[2] > 300.);
+    for s in ["ㅇ", "오", "옥"] {
+        assert!(ui.event(Event::Compose(s.into())));
+    }
+    frame(&mut ui);
+    let Some(Open::Search { found, .. }) = &ui.open else { panic!() };
+    assert_eq!(found, &[(3, 1)]);
+    click(&mut ui, Act::Result(0));
+    assert_eq!(ui.pick, Pick { route: 3, stop: 1, way: 1 });
+    assert!(ui.open.is_none() && !ui.event(Event::Text("a".into())));
+}
+
+#[test]
+fn times_settings_and_volume() {
+    let mut ui = interface();
+    click(&mut ui, Act::StartLive);
+    assert_eq!(ui.prefs.time, "12:00");
+    click(&mut ui, Act::StartTime);
+    ui.event(Event::Text("0930".into()));
+    assert!(ui.prefs.time.ends_with("30"), "{}", ui.prefs.time);
+    ui.event(Event::Key(Key::Enter));
+    click(&mut ui, Act::StartLive);
+    assert_eq!(ui.prefs.time, "");
+    click(&mut ui, Act::Settings);
+    click(&mut ui, Act::Weather(3));
+    click(&mut ui, Act::Toggle(Toggle::Roads));
+    assert!(ui.prefs.weather == "snow" && !ui.prefs.roads);
+    let n = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Volume)).unwrap();
+    let [x, y, w, h] = n.area();
+    for (phase, x) in [(Phase::Down, x + w / 2.), (Phase::Move, x + w + 50.), (Phase::Up, x + w + 50.)] {
+        ui.event(Event::Point { phase, id: 1, x, y: y + h / 2., touch: false });
+    }
+    assert_eq!(ui.prefs.volume, 1.);
+    ui.event(Event::Key(Key::Escape));
+    assert!(ui.open.is_none());
+    assert!(ui.requests.iter().all(|r| matches!(r, Request::Prefs)));
+}
+use crate::act::Toggle;
+
+#[test]
+fn a_train_is_booked() {
+    let mut ui = interface();
+    click(&mut ui, Act::Group(3));
+    click(&mut ui, Act::Timetable);
+    let Some(Request::Trains { pick, holiday: false }) = ui.requests.pop() else { panic!() };
+    let run = |n: u32| {
+        let t = 25200. + 600. * f64::from(n);
+        let call = |stop, arrive, depart| Call { stop, arrive, depart, other: None };
+        Run {
+            number: format!("30{n:02}"),
+            kind: if n % 2 == 0 { "일반" } else { "급행" }.into(),
+            corridor: "K3".into(),
+            way: 1,
+            calls: vec![call(0, 0., t), call(1, t + 100., t + 130.), call(2, t + 260., 0.)],
+        }
+    };
+    let day = Day { runs: (0..30).map(run).collect(), departures: (0..30).map(|i| (i, 1)).collect() };
+    ui.timetable(pick, false, Some(Arc::new(day)));
+    frame(&mut ui);
+    click(&mut ui, Act::Choose(Choice::Kind));
+    // No train is overtaken.
+    let closed = ui.list.as_ref().unwrap().closed.clone();
+    assert_eq!(closed, [false, false, false, true]);
+    click(&mut ui, Act::Option(2));
+    let Some(Open::Trains(t)) = &ui.open else { panic!() };
+    assert_eq!((t.rows.len(), &*t.rows[0].number), (15, "3001"));
+    // Pointing at a train moves the diagram, the wheel moves the list.
+    let (x, y) = middle(&ui, Act::Train(2));
+    ui.event(Event::Point { phase: Phase::Move, id: 1, x, y, touch: false });
+    ui.event(Event::Wheel { x, y, dx: 0., dy: 60. });
+    frame(&mut ui);
+    let Some(Open::Trains(t)) = &ui.open else { panic!() };
+    assert_eq!(t.active, 2);
+    assert!((ui.scrolls[&Act::Trains] - 60.).abs() < 0.1);
+    click(&mut ui, Act::Train(2));
+    let b = ui.booking.as_ref().unwrap().describe(&ui.catalog, 3);
+    assert_eq!((&*b.label, &*b.summary), ("07:52:10 · 3005 급행 · 오금행", "1개 구간 · 07:54:20 도착 예정"));
+    assert!(!shows(&ui, Act::StartTime));
+    click(&mut ui, Act::Ride);
+    assert!(matches!(&ui.requests[..], [.., Request::Depart { ride: true, booking: Some(_), .. }]));
+}
+
+#[test]
+fn the_map_moves_and_picks_stations() {
+    let mut ui = interface();
+    let [l, t, w, h] = ui.place;
+    let (x, y) = (l + w / 2., t + h / 2.);
+    let before = ui.map.center();
+    for (phase, x) in [(Phase::Down, x), (Phase::Move, x + 80.), (Phase::Up, x + 80.)] {
+        ui.event(Event::Point { phase, id: 1, x, y, touch: false });
+    }
+    let moved = before[0] - ui.map.center()[0];
+    assert!((moved - 80. / ui.map.zoom()).abs() < 1., "{moved}");
+    ui.event(Event::Wheel { x, y, dx: 0., dy: -100. });
+    frame(&mut ui);
+    let hit = *ui.map.hits().iter().find(|h| h.route != ui.pick.route || h.stop != ui.pick.stop).unwrap();
+    let at = (l + hit.x as f32, t + hit.y as f32);
+    for phase in [Phase::Down, Phase::Up] {
+        ui.event(Event::Point { phase, id: 1, x: at.0, y: at.1, touch: false });
+    }
+    assert_eq!((ui.pick.route, ui.pick.stop), (hit.route, hit.stop));
+    // Two fingers zoom and never pick.
+    let (pick, zoom) = (ui.pick, ui.map.zoom());
+    let mut finger = |phase, id, x| ui.event(Event::Point { phase, id, x, y, touch: true });
+    finger(Phase::Down, 1, x - 50.);
+    finger(Phase::Down, 2, x + 50.);
+    finger(Phase::Move, 2, x + 150.);
+    finger(Phase::Up, 1, x - 50.);
+    finger(Phase::Up, 2, x + 150.);
+    assert!((ui.map.zoom() / zoom - 2.).abs() < 1e-6 && ui.pick == pick);
+}
+
+#[test]
+fn only_changes_are_sent() {
+    let mut ui = interface();
+    frame(&mut ui);
+    assert!(ui.frame(100., 43200., None).is_none());
+    let patch = ui.frame(116., 43201., None).expect("the clock has changed");
+    let [l, t, r, b] = patch.rect;
+    assert!((r - l) * (b - t) < 200 * 40, "{:?}", patch.rect);
+    assert_eq!(patch.pixels.len(), ((r - l) * (b - t) * 4) as usize);
+}
+
+#[test]
+fn assistive_technology_sees_names_and_states() {
+    let mut ui = interface();
+    click(&mut ui, Act::Group(3));
+    let all = ui.elements();
+    let find = |label: &str| all.iter().find(|e| e.label == label).unwrap_or_else(|| panic!("{label}: {all:?}"));
+    assert!(find("3호선").on && !find("2호선").on);
+    assert_eq!((find("출발역").value.as_str(), find("출발역").kind), ("101　옥수", "select"));
+    assert_eq!(find("설정").kind, "button");
+    assert!(all.iter().all(|e| !e.label.is_empty()), "{all:?}");
+    let mut ids: Vec<u32> = all.iter().filter(|e| e.kind != "text").map(|e| e.id).collect();
+    let n = ids.len();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), n);
+    // A sheet covers the rest.
+    let settings = find("설정").id;
+    ui.activate(settings);
+    frame(&mut ui);
+    let all = ui.elements();
+    assert!(all.iter().all(|e| e.id != settings));
+    let roads = all.iter().find(|e| e.label == "도로").unwrap();
+    assert!(roads.on && roads.kind == "toggle");
+    ui.activate(roads.id);
+    assert!(!ui.prefs.roads);
+    assert_eq!(all.iter().find(|e| e.kind == "range").unwrap().value, "74%");
+}
+
+#[test]
+fn a_thrown_list_slows_down() {
+    let mut ui = interface();
+    let window = Window { width: 393., height: 600., scale: 1. };
+    ui.resize(window, true, [0.; 4]);
+    click(&mut ui, Act::Help);
+    let mut at = |phase, y: f32| {
+        ui.event(Event::Point { phase, id: 1, x: 200., y, touch: true });
+        frame(&mut ui);
+    };
+    at(Phase::Down, 500.);
+    for i in 1..=10 {
+        at(Phase::Move, 500. - 20. * i as f32);
+    }
+    at(Phase::Up, 300.);
+    let offset = |ui: &Interface| ui.scrolls[&Act::Sheet];
+    let first = offset(&ui);
+    let mut last = first;
+    let mut steps = Vec::new();
+    while ui.thrown.is_some() {
+        frame(&mut ui);
+        steps.push(offset(&ui) - last);
+        last = offset(&ui);
+    }
+    assert!(first > 100. && last > first + 200., "{first} {last}");
+    assert!(steps.windows(2).all(|s| s[1] <= s[0] + 0.01), "{steps:?}");
+}

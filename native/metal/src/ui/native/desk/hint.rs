@@ -1,0 +1,95 @@
+//! The key which the hint of the moment asks for.
+use super::{Desk, PANEL, key};
+use crate::{
+    canvas::color::css,
+    core::{style::*, widget::KEY},
+    touch::{
+        reading::Reading,
+        trip::{Mode, Phase, Trip, View},
+    },
+};
+
+/// Flying takes the letters, so other keys move the controller.
+struct Keys {
+    power: &'static str,
+    brake: &'static str,
+}
+
+fn wanted(t: &Trip, read: &Reading, keys: &Keys) -> &'static str {
+    if t.mode == Mode::Ride || t.buzzer > 0. || t.auto_doors && matches!(t.phase, Phase::Open | Phase::Stopped) {
+        return "";
+    }
+    if matches!(t.phase, Phase::Closed | Phase::Driving) {
+        if t.phase == Phase::Closed && t.notch > 0 {
+            return "N";
+        }
+        match t.reverser {
+            0 => return "↑ / ↓",
+            -1 if t.at_reverse_boundary => return "↑",
+            -1 => return "",
+            _ => (),
+        }
+    }
+    match t.phase {
+        Phase::Open | Phase::Stopped => "Space",
+        Phase::Closed => match &t.changeover {
+            Some(c) if c.traction_blocked && !c.neutral => {
+                if c.can_switch_power { "J" } else { "K" }
+            }
+            _ => keys.power,
+        },
+        Phase::Driving if read.brake => keys.brake,
+        _ => "",
+    }
+}
+
+impl Desk<'_, '_> {
+    pub(super) fn hint(&mut self, read: &Reading) {
+        if read.hint.is_empty() {
+            return;
+        }
+        let flying = self.s.view.flying();
+        let keys = if flying { Keys { power: "Z", brake: "마침표" } } else { Keys { power: "W", brake: "S" } };
+        let mut cue = read.hint.clone();
+        if self.t.phase == Phase::Missed && self.t.mode == Mode::Drive {
+            cue = cue.replace("역행으로", &format!("{}로", keys.power));
+        }
+        let wanted = wanted(self.t, read, &keys);
+        let t = Type::new(13., 590., css("#ffe1a7"));
+        let panel = Style { max: [Pc(1.), Auto], radius: 10., ..PANEL.pad(sides(8., 13.)).gaps(9.) };
+        self.ui.add(panel, |ui| {
+            ui.text(Style { text_align: Align::Center, wrap: Wrap::Words, ..BLOCK.text(t) }, &cue);
+            if !wanted.is_empty() {
+                key(ui, KEY.height(20.).text(KEY.text.size(11.)), wanted);
+            }
+        });
+    }
+    pub(super) fn flight(&mut self) {
+        let keys = match self.s.view {
+            View::Drone => "W/S·휠 거리 조절 · A/D·드래그 회전\nE 상승 · Q 하강 · Shift 가속 · R 초기화",
+            View::Free => "WASD 이동 · 드래그 회전 · 휠 화각\nE 상승 · Q 하강 · Shift 가속 · R 초기화",
+            View::Glide => "W/S 가속·감속 · A/D 선회 · 마우스 조향\nE 상승 · Q 하강 · Shift 추진 · R 초기화",
+            _ => return,
+        };
+        let g = self.s.glide;
+        let glide = self.s.view == View::Glide;
+        let t = Type::new(12., 400., PAPER);
+        self.ui.add(Style { align: Align::Auto, column: true, ..PANEL.pad(all(3.)) }, |ui| {
+            if glide {
+                let t = t.tabular();
+                let green = t.color(css("#9ef1d1"));
+                let row = Style { justify: Align::Evenly, ..ROW.gaps(9.).pad(sides(5., 8.)) };
+                ui.add(row, |ui| {
+                    let round = crate::touch::guide::round;
+                    ui.text(BLOCK.text(green.weight(700.)).nowrap(), "비행");
+                    ui.text(BLOCK.text(t).nowrap(), &format!("{} km/h", round(g.speed * 3.6)));
+                    ui.text(BLOCK.text(t).nowrap(), &format!("지상 {} m", round(g.height)));
+                    let boost = if g.boosting { "추진 중" } else { "추진" };
+                    ui.text(BLOCK.text(green).nowrap(), &format!("{boost} {}%", round(g.boost * 100.)));
+                });
+            }
+            let keys_style = Style { text_align: Align::Center, wrap: Wrap::Words, ..BLOCK.pad(sides(3., 10.)) };
+            ui.text(keys_style.text(t.line(1.6)), keys);
+        });
+    }
+}
