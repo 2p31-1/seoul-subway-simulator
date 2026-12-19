@@ -130,6 +130,16 @@ fn text_is_marked_with_the_pointer_and_the_keyboard() {
     point(&mut ui, Phase::Move, 300.);
     point(&mut ui, Phase::Up, 300.);
     assert_eq!(ui.marked().as_deref(), Some("서울역 133"));
+    // With the shift key a click moves the end of what is marked.
+    for (shift, x) in [(false, 300.), (true, 1.)] {
+        ui.now += 1000.;
+        ui.shift(shift);
+        point(&mut ui, Phase::Down, x);
+        point(&mut ui, Phase::Up, x);
+        assert_eq!(ui.marked().is_some(), shift);
+    }
+    assert_eq!(ui.marked().as_deref(), Some("서울역 133"));
+    ui.shift(false);
     frame(&mut ui);
     // Two quick clicks at the right edge of a letter choose its word.
     let end = (0..200).find(|&x| {
@@ -337,18 +347,18 @@ fn the_keyboard_reaches_every_control() {
     ui.event(Event::Key(Key::Enter));
     frame(&mut ui);
     assert!(shows(&ui, Act::Weather(0)));
-    // Round the sheet once, with a stop in the field of the time.
-    let n = ui.reachable().len();
+    // Round the sheet once, with three stops in the field of the time.
+    let n = ui.reachable().len() + 2;
     let mut typed = 0;
     for _ in 0..n {
         ui.event(Event::Key(Key::Tab));
         typed += usize::from(ui.focus.is_some());
         frame(&mut ui);
     }
-    assert_eq!(typed, 1);
+    assert_eq!(typed, 3);
     ui.event(Event::Key(Key::Escape));
     frame(&mut ui);
-    assert!(ui.open.is_none() && ui.ring.is_none());
+    assert!(ui.open.is_none() && ui.ring == Some(Act::Settings));
     // Controls below the edge of the panel come into sight.
     ui.resize(Window { width: 1000., height: 600., scale: 1. }, false, [0.; 4]);
     frame(&mut ui);
@@ -482,6 +492,89 @@ fn buttons_change_their_state_softly() {
     assert!(steps[4] != off.0[0] && steps[4] != on.0[0], "{steps:?}");
     assert_eq!(look(&ui, Act::Way(-1)), on);
     assert_eq!(look(&ui, Act::Way(1)), off);
+}
+
+fn key(ui: &mut Interface, key: Key) -> bool {
+    let used = ui.event(Event::Key(key));
+    frame(ui);
+    used
+}
+/// The control with the keyboard, and whether that is shown.
+fn has(ui: &Interface) -> Option<(Act, bool)> {
+    ui.ring.map(|act| (act, !ui.unseen))
+}
+
+/// As Chrome does it, see scripts/parity/keys.mjs.
+#[test]
+fn the_keyboard_comes_back_from_a_sheet() {
+    let mut ui = interface();
+    click(&mut ui, Act::Help);
+    assert_eq!(has(&ui), Some((Act::CloseSheet, false)));
+    key(&mut ui, Key::Escape);
+    assert_eq!(has(&ui), Some((Act::Help, true)));
+    key(&mut ui, Key::BackTab);
+    assert_eq!(has(&ui), Some((Act::Settings, true)));
+    key(&mut ui, Key::Enter);
+    assert_eq!(has(&ui), Some((Act::CloseSheet, true)));
+    key(&mut ui, Key::Enter);
+    assert!(ui.open.is_none());
+    assert_eq!(has(&ui), Some((Act::Settings, true)));
+    // A click takes the keyboard along, unseen until the next key.
+    click(&mut ui, Act::Group(3));
+    assert_eq!(has(&ui), Some((Act::Group(3), false)));
+    key(&mut ui, Key::Tab);
+    assert_eq!(has(&ui), Some((Act::Choose(Choice::Region), true)));
+    // From the map on to what follows it.
+    let (x, y) = middle(&ui, Act::Plan);
+    ui.event(Event::Point { phase: Phase::Down, id: 1, x, y, touch: false });
+    ui.event(Event::Point { phase: Phase::Cancel, id: 1, x, y, touch: false });
+    assert_eq!(has(&ui), None);
+    key(&mut ui, Key::Tab);
+    assert_eq!(has(&ui), Some((Act::Find, true)));
+}
+
+#[test]
+fn every_kind_of_control_has_its_keys() {
+    let mut ui = interface();
+    click(&mut ui, Act::Find);
+    // The space bar is a letter here.
+    assert!(!key(&mut ui, Key::Space));
+    key(&mut ui, Key::Enter);
+    assert!(ui.focus == Some(Focus::Query));
+    key(&mut ui, Key::Escape);
+    click(&mut ui, Act::Settings);
+    while has(&ui).is_none_or(|r| r.0 != Act::Volume) {
+        key(&mut ui, Key::Tab);
+    }
+    let volume = |ui: &mut Interface, k| {
+        key(ui, k);
+        (ui.prefs.volume * 100.).round()
+    };
+    ui.prefs.volume = 0.75;
+    assert_eq!([Key::Right, Key::Up, Key::Left, Key::PageDown, Key::End, Key::Home].map(|k| volume(&mut ui, k)), [76., 77., 76., 66., 100., 0.]);
+    while has(&ui).is_none_or(|r| !matches!(r.0, Act::Toggle(_))) {
+        key(&mut ui, Key::Tab);
+    }
+    let before = ui.prefs.write();
+    key(&mut ui, Key::Enter);
+    assert_eq!(ui.prefs.write(), before);
+    key(&mut ui, Key::Space);
+    assert_ne!(ui.prefs.write(), before);
+    // Noon, hours and minutes one after the other, and back.
+    while ui.focus.is_none() {
+        key(&mut ui, Key::Tab);
+    }
+    let part = |ui: &Interface| match ui.focus {
+        Some(Focus::Clock(_, c)) => Some(c.part),
+        _ => None,
+    };
+    let mut seen = vec![part(&ui)];
+    for k in [Key::Tab, Key::Tab, Key::Tab, Key::BackTab, Key::BackTab, Key::BackTab, Key::BackTab] {
+        key(&mut ui, k);
+        seen.push(part(&ui));
+    }
+    let [n, h, m] = [Part::Noon, Part::Hour, Part::Minute].map(Some);
+    assert_eq!(seen, [n, h, m, None, m, h, n, None]);
 }
 
 /// The system keyboard of a phone lies over the lower part of the window.

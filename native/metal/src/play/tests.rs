@@ -436,3 +436,51 @@ fn a_small_window_with_a_mouse_keeps_the_instruments() {
     p.run(2.);
     assert!(p.says("최대 상용제동 대비 제동량"));
 }
+
+#[test]
+fn the_keyboard_presses_buttons_in_a_trip() {
+    let mut p = Player::new(1440., 1300.);
+    let press = |p: &mut Player, code: &str, how: Held| {
+        let used = p.session.press(p.scene.as_mut(), code, true, how);
+        p.session.press(p.scene.as_mut(), code, false, how);
+        p.frame();
+        p.frame();
+        used
+    };
+    let once = Held::default();
+    let reach = |p: &mut Player, name: &str| {
+        for _ in 0..60 {
+            if p.session.ui.ringed().is_some_and(|r| r.0 == name && r.1) {
+                return;
+            }
+            press(p, "Tab", once);
+        }
+        panic!("{name} is not reached");
+    };
+    // From the start screen, where the space bar presses as well.
+    reach(&mut p, "설정");
+    assert!(press(&mut p, "Space", once) && p.session.ui.sheet_name() == "환경 설정");
+    press(&mut p, "Escape", once);
+    reach(&mut p, "직접 운전");
+    press(&mut p, "Enter", once);
+    assert!(p.session.riding() && p.session.ui.ringed().is_none());
+    let rate = |p: &Player| p.session.game().unwrap().rate;
+    reach(&mut p, "시간 배속");
+    press(&mut p, "Enter", once);
+    assert_eq!(rate(&p), 2.);
+    // The button does not keep the keyboard, but the next Tab goes on there.
+    assert!(!press(&mut p, "Enter", once));
+    assert_eq!(rate(&p), 2.);
+    press(&mut p, "Tab", Held { shift: true, ..once });
+    reach(&mut p, "시간 배속");
+    // Here the space bar is for the doors.
+    press(&mut p, "Space", once);
+    assert_eq!((rate(&p), p.sim().phase), (2., Phase::Closing));
+    reach(&mut p, "제동");
+    press(&mut p, "Enter", once);
+    assert_eq!(p.sim().notch, -1);
+    press(&mut p, "KeyP", once);
+    reach(&mut p, "계속 운행");
+    press(&mut p, "Enter", once);
+    assert_eq!(p.session.game().unwrap().stage, Stage::On);
+}

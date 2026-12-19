@@ -7,7 +7,7 @@ use crate::{
     act::{Act, Choice},
     canvas::surface::{Image, Surface},
     core::{
-        Glass, Hands, Node, Painter, Patch, Tree, Ui,
+        Glass, Hands, Node, Painter, Patch, Shade, Tree, Ui,
         paint::{behind, bounds, veiled},
         style::{BLOCK, Overflow, Position},
     },
@@ -116,6 +116,16 @@ enum Focus {
     Query,
     Clock(Act, Clock),
 }
+/// Takes text, and has its own mark instead of the ring.
+fn field(act: Act) -> bool {
+    matches!(act, Act::Query | Act::StartTime | Act::SceneTime | Act::TrainTime)
+}
+/// A button of the trip whose text changes when it is pressed. A browser
+/// remembers the place of the keyboard by what is inside of a button, and then
+/// takes the place to be behind its beginning.
+fn renews(act: Act) -> bool {
+    matches!(act, Act::Sound | Act::Rate | Act::Swap | Act::Ato | Act::Door | Act::Seat)
+}
 impl Focus {
     fn act(&self) -> Act {
         match self {
@@ -152,7 +162,7 @@ struct Small {
     hud: TouchHud,
     surface: Surface,
     /// The same behind the frosted panels of a menu.
-    veiled: Option<Surface>,
+    veiled: Option<(Surface, Vec<Option<Arc<Shade>>>)>,
     /// What the fingers act on.
     trip: Option<Trip>,
     shown: bool,
@@ -177,19 +187,36 @@ pub struct Interface {
     open: Option<Open>,
     list: Option<List>,
     focus: Option<Focus>,
-    /// A control which was reached with the Tab key.
+    /// The control which has the keyboard, by the Tab key or a click.
     ring: Option<Act>,
     /// The ring came without a key, after a click: it works, unseen.
     unseen: bool,
+    /// Of several controls which do the same, the number of that one.
+    twin: usize,
+    /// The control from which the Tab key goes on without a ring, and its
+    /// number.
+    from: Option<(Act, usize)>,
+    /// Backwards the Tab key returns to `from` itself, see `renews`.
+    pressed: bool,
+    /// What came before `ring` or `from`, when that was last seen.
+    before: Option<(Act, usize)>,
+    /// `ring`, `from` and `twin` before a sheet was opened.
+    opener: (Option<Act>, usize, Option<(Act, usize)>),
+    /// `from` of the trip which waits behind the map.
+    behind: Option<(Act, usize)>,
     /// The last input came from the keyboard, or there was none.
     keyed: bool,
     /// The report of an accident is shown.
     report: bool,
+    /// The stops of the trip are shown.
+    stops: bool,
     /// What the pointer rests on, since when and where.
     rest: Option<(Act, f64, [f32; 2])>,
     toast: Option<(String, f64)>,
     /// The last click into the field: when, which one in a row, and where.
     clicks: (f64, u32, f32),
+    /// The shift key is held.
+    shift: bool,
     /// Offsets of everything which scrolls.
     scrolls: HashMap<Act, f32>,
     hands: Hands<Act>,
@@ -203,6 +230,8 @@ pub struct Interface {
     small: Option<Small>,
     /// A menu lies over the instruments.
     layered: bool,
+    /// The instruments are put away.
+    bare: bool,
     /// The pointer is over a button of the small controls.
     over_controls: bool,
     tree: Tree<Act>,
@@ -259,11 +288,19 @@ impl Interface {
             focus: None,
             ring: None,
             unseen: false,
+            from: None,
+            twin: 0,
+            pressed: false,
+            before: None,
+            opener: Default::default(),
+            behind: None,
             keyed: true,
             report: false,
+            stops: false,
             rest: None,
             toast: None,
             clicks: (f64::NEG_INFINITY, 0, 0.),
+            shift: false,
             scrolls: HashMap::new(),
             hands,
             held: Vec::new(),
@@ -272,6 +309,7 @@ impl Interface {
             pictures,
             small: None,
             layered: false,
+            bare: false,
             over_controls: false,
             tree: Tree::new(BLOCK),
             painter: Painter::default(),
@@ -316,7 +354,7 @@ impl Interface {
     }
     /// A key went to the trip and not through `event`.
     pub fn key_used(&mut self) {
-        self.keyed = true;
+        (self.keyed, self.unseen) = (true, false);
     }
     /// Colours change at once, for people who asked the system for that.
     pub fn still(&mut self, on: bool) {
@@ -345,18 +383,23 @@ impl Interface {
         if let Some(s) = &mut self.small {
             s.hud.renew(self.now);
         }
-        self.shut();
+        self.behind = None;
+        self.leave();
     }
     pub fn trip(&mut self) {
         (self.screen, self.waiting) = (Screen::Trip, false);
-        self.shut();
+        let untouched = self.ring.is_none() && self.from.is_none();
+        self.leave();
+        self.from = self.behind.take().filter(|_| untouched);
+        self.pressed = false;
     }
     /// The start screen, after a trip or while one waits at this place.
     pub fn start(&mut self, waits_at: Option<[f64; 2]>) {
         self.screen = Screen::Start;
         self.waiting = waits_at.is_some();
+        self.behind = self.start_of_tab().filter(|_| self.waiting);
         self.map.select(&self.catalog, self.pick, true, waits_at);
-        self.shut();
+        self.leave();
     }
     pub fn toast(&mut self, text: &str, ms: f64) {
         self.toast = Some((text.into(), self.now + ms));
@@ -380,16 +423,32 @@ impl Interface {
         self.booking = Some(train);
     }
     pub fn settings(&mut self) {
-        self.open = Some(Open::Settings);
+        self.sheet(Open::Settings);
         self.scrolls.remove(&Act::Sheet);
     }
     pub fn help(&mut self) {
-        self.open = Some(Open::Help);
+        self.sheet(Open::Help);
         self.scrolls.remove(&Act::Sheet);
     }
+    /// Open a sheet. Its first control takes the keyboard.
+    fn sheet(&mut self, sheet: Open) {
+        if self.open.is_none() {
+            self.opener = (self.ring, self.twin, self.from);
+        }
+        (self.open, self.focus) = (Some(sheet), None);
+        (self.ring, self.twin, self.unseen) = (Some(Act::CloseSheet), 0, !self.keyed);
+    }
+    /// Close it. The control which had opened it has the keyboard again.
     fn shut(&mut self) {
-        (self.open, self.list, self.focus, self.ring) = (None, None, None, None);
+        (self.open, self.list, self.focus) = (None, None, None);
+        (self.ring, self.twin, self.from) = std::mem::take(&mut self.opener);
+        self.unseen = !self.keyed;
         self.release();
+    }
+    /// Another screen takes the place of this one.
+    fn leave(&mut self) {
+        self.opener = Default::default();
+        self.shut();
     }
     fn release(&mut self) {
         for f in std::mem::take(&mut self.held) {
@@ -436,7 +495,7 @@ impl Interface {
     }
     /// The picture of the small controls as it lies below the rest.
     pub fn controls_picture(&self) -> Option<&Surface> {
-        self.small.as_ref().map(|s| s.veiled.as_ref().unwrap_or(&s.surface))
+        self.small.as_ref().map(|s| s.veiled.as_ref().map_or(&s.surface, |v| &v.0))
     }
     pub fn surface(&self) -> &Surface {
         &self.surface
@@ -486,14 +545,41 @@ impl Interface {
         let report = view.is_some_and(|v| v.layer == Some(Layer::Incident));
         if std::mem::replace(&mut self.report, report) != report {
             // The way on from an accident is ready for the return key.
-            self.ring = report.then_some(Act::Restart);
+            (self.ring, self.twin) = (report.then_some(Act::Restart), 0);
             self.unseen = !self.keyed;
         }
         if self.held.is_empty() && self.space.keyboard != self.covered {
             self.space.keyboard = self.covered;
             self.uncover = true;
         }
+        // What precedes the control with the keyboard, in case it goes away.
+        let start = self.start_of_tab().and_then(|f| self.place(f.0));
+        let before: Vec<Act> = start.map_or(vec![], |at| self.tree.nodes[..at].iter().filter_map(|n| n.action).filter(|a| !a.silent()).collect());
         self.build(clock, view);
+        let bare = view.is_some_and(|v| v.scene.hidden);
+        if std::mem::replace(&mut self.bare, bare) != bare
+            && let Some(act) = self.ring.take()
+        {
+            // The button which shows the instruments again lies behind them
+            // all, and is another one than that which puts them away.
+            self.from = Some((act, self.twin)).filter(|_| bare || act != Act::Hide);
+            self.pressed = false;
+        } else if !bare && start.is_some() && self.start_of_tab().is_some_and(|f| self.place(f.0).is_none()) {
+            // It may come back, as the choice of the car does.
+            (self.from, self.ring) = (self.start_of_tab(), None);
+            let last = before.iter().rposition(|&a| self.place(a).is_some());
+            self.before = last.map(|i| (before[i], before[..i].iter().filter(|a| **a == before[i]).count()));
+        }
+        let stops = view.is_some_and(|v| v.layer == Some(Layer::Stops));
+        if std::mem::replace(&mut self.stops, stops) != stops && stops {
+            // The list was moved to the next stop, and the Tab key goes on
+            // from there.
+            (self.from, self.pressed) = (Some((Act::Stops, 0)), false);
+        }
+        if self.ring.is_some_and(|act| !self.reachable().iter().any(|r| r.1 == act)) {
+            (self.from, self.ring) = (self.start_of_tab(), None);
+            self.build(clock, view);
+        }
         // The size of the map follows from the rest of the screen.
         if self.measure_map() {
             self.build(clock, view);
@@ -546,12 +632,20 @@ impl Interface {
     }
     fn patches(&mut self, parts: Vec<[i32; 4]>) -> Vec<Patch> {
         let size = (self.surface.width as u32, self.surface.height as u32);
-        let glass = self.painter.glass().to_vec();
-        if parts.is_empty() && self.sent != glass {
-            self.sent.clone_from(&glass);
+        let mut glass = self.painter.glass().to_vec();
+        let same = self.sent == glass;
+        self.sent.clone_from(&glass);
+        // On small screens the controls on their own picture hide the scene.
+        if let Some((_, shades)) = self.small.as_ref().and_then(|s| s.veiled.as_ref()) {
+            for (g, shade) in glass.iter_mut().zip(shades) {
+                if shade.is_some() {
+                    g.shade.clone_from(shade);
+                }
+            }
+        }
+        if parts.is_empty() && !same {
             return vec![Patch { size, rect: [0; 4], pixels: Vec::new(), glass }];
         }
-        self.sent.clone_from(&glass);
         let row = self.surface.width * 4;
         let cut = |rect: [i32; 4]| {
             let (from, to) = (rect[0] as usize * 4, rect[2] as usize * 4);
@@ -561,7 +655,7 @@ impl Interface {
                 pixels.extend_from_slice(&self.surface.pixels()[y * row + from..y * row + to]);
             }
             if let Some(small) = &self.small {
-                behind(small.veiled.as_ref().unwrap_or(&small.surface), rect, &mut pixels);
+                behind(small.veiled.as_ref().map_or(&small.surface, |v| &v.0), rect, &mut pixels);
             }
             Patch { size, rect, pixels, glass: glass.clone() }
         };
@@ -596,6 +690,7 @@ impl Interface {
         let (query, light) = (self.query(), self.light());
         let field = self.focus.map(|f| f.act());
         self.hands.focus = field.or(self.ring.filter(|_| !self.unseen));
+        (self.hands.twins, self.hands.seen) = (if field.is_some() { 0 } else { self.twin }, 0);
         let focus = self.focus;
         let part = |act: Act| match focus {
             Some(Focus::Clock(a, c)) if a == act => Some(c.part as usize),
@@ -784,7 +879,7 @@ impl Interface {
             }
             Event::Wheel { x, y, dx, dy } => self.wheel(x, y, dx, dy),
             Event::Key(key) => {
-                self.keyed = true;
+                self.key_used();
                 self.key(key)
             }
             Event::Text(text) => self.typed(|l| l.insert(&text), |c| c.insert(&text)),
@@ -825,9 +920,12 @@ impl Interface {
                 true
             }
             Some(Focus::Clock(act, c)) => {
+                let before = c.time();
                 clock(c);
                 let (act, time) = (*act, c.time());
-                self.set_time(act, time);
+                if time != before {
+                    self.set_time(act, time);
+                }
                 true
             }
             None => false,
@@ -845,6 +943,10 @@ impl Interface {
                 _ => (),
             }
         }
+    }
+    /// With the shift key a click marks the text up to it.
+    pub fn shift(&mut self, held: bool) {
+        self.shift = held;
     }
     /// The marked text of the field, for the clipboard.
     pub fn marked(&self) -> Option<String> {
@@ -963,7 +1065,10 @@ impl Interface {
         let act = under.filter(|u| u.1).map(|u| u.0);
         match phase {
             Phase::Down => {
-                (self.ring, self.rest, self.keyed) = (None, None, false);
+                (self.rest, self.keyed) = (None, false);
+                if self.list.is_none() {
+                    self.touch_ring(under);
+                }
                 self.hands.over = act;
                 self.held.retain(|f| f.id != id);
                 if self.focus.is_some() && !matches!(act, Some(Act::Query | Act::StartTime | Act::TrainTime | Act::SceneTime)) {
@@ -1087,6 +1192,7 @@ impl Interface {
         let [left, _, wide_field, _] = n.content_area();
         let (x, spec, gap) = (x - n.area()[0] - left, n.style.text.spec(), n.style.text.spacing);
         if act == Act::Query {
+            let drag = drag || self.shift && self.focus == Some(Focus::Query);
             self.focus = Some(Focus::Query);
             if let Some(Open::Search { line, .. }) = &mut self.open {
                 let shape = crate::canvas::font::shape(&spec, &line.shown());
@@ -1139,7 +1245,7 @@ impl Interface {
     fn key(&mut self, key: Key) -> bool {
         if let Some(l) = &mut self.list {
             match key {
-                Key::Escape | Key::Tab => self.list = None,
+                Key::Escape | Key::Tab | Key::BackTab => self.list = None,
                 Key::Enter | Key::Space => {
                     let at = l.at;
                     self.pick_from_list(at);
@@ -1157,6 +1263,7 @@ impl Interface {
             }
             return true;
         }
+        let mut changed = false;
         let known = match &mut self.focus {
             Some(Focus::Query) => match &mut self.open {
                 Some(Open::Search { line, found }) => {
@@ -1168,41 +1275,114 @@ impl Interface {
                 }
                 _ => false,
             },
-            Some(Focus::Clock(_, c)) => c.key(key),
+            Some(Focus::Clock(_, c)) => {
+                let before = c.time();
+                let known = c.key(key);
+                changed = c.time() != before;
+                known
+            }
             None => false,
         };
         self.blink = self.now;
         if known {
-            if let Some(Focus::Clock(act, c)) = self.focus {
+            if let Some(Focus::Clock(act, c)) = self.focus.filter(|_| changed) {
                 self.set_time(act, c.time());
             }
             return true;
         }
+        if let Some(act) = self.ring.filter(|_| self.focus.is_none())
+            && self.ring_key(act, key)
+        {
+            return true;
+        }
         match (key, &mut self.open) {
             (Key::Escape, Some(_)) => self.shut(),
-            (Key::Enter, _) if self.focus.is_some() => self.blur(),
-            (Key::Tab, _) => self.move_ring(),
-            (Key::Enter | Key::Space, _) if self.ring.is_some() => {
-                let act = self.ring.unwrap();
-                if self.screen == Screen::Trip && self.open.is_none() {
-                    self.requests.push(Request::Tap(act));
-                } else {
-                    self.tap(act, 0., 0.);
-                }
-            }
+            (Key::Tab | Key::BackTab, _) => self.move_ring(key == Key::BackTab),
+            // A character for the field.
+            (Key::Space, _) if self.focus == Some(Focus::Query) => return false,
+            // Fields keep the keyboard.
+            (Key::Enter, _) if self.focus.is_some() => (),
             (Key::Up | Key::Down, Some(Open::Trains(t))) if !t.rows.is_empty() => {
                 let last = t.rows.len() - 1;
                 let at = if key == Key::Down { (t.active + 1).min(last) } else { t.active.saturating_sub(1) };
                 t.mark(at, false);
+                (self.ring, self.twin) = (Some(Act::Train(at as u16)), 0);
                 self.reveal_train(at, false);
-            }
-            (Key::Enter, Some(Open::Trains(t))) => {
-                let at = t.active;
-                self.tap(Act::Train(at as u16), 0., 0.);
             }
             _ => return self.open.is_some(),
         }
         true
+    }
+    /// What a key does to the control with the ring, as in a browser.
+    fn ring_key(&mut self, act: Act, key: Key) -> bool {
+        let press = match act {
+            Act::Volume => {
+                let v = (self.prefs.volume * 100.).round();
+                let v = match key {
+                    Key::Right | Key::Up => v + 1.,
+                    Key::Left | Key::Down => v - 1.,
+                    Key::PageUp => v + 10.,
+                    Key::PageDown => v - 10.,
+                    Key::Home => 0.,
+                    Key::End => 100.,
+                    _ => return false,
+                };
+                self.set_volume(v.clamp(0., 100.) / 100.);
+                return true;
+            }
+            Act::Choose(_) => matches!(key, Key::Space | Key::Up | Key::Down),
+            Act::Toggle(_) => key == Key::Space,
+            Act::Credit | Act::Sources => key == Key::Enter,
+            _ => matches!(key, Key::Enter | Key::Space),
+        };
+        if press && self.screen == Screen::Trip && self.open.is_none() {
+            // The page takes the ring from a button which was pressed.
+            self.ring = None;
+            if self.bare {
+                self.from = None;
+            }
+            self.pressed = renews(act);
+            self.requests.extend([Request::Press(act), Request::Tap(act), Request::Release(act)]);
+        } else if press {
+            self.tap(act, 0., 0.);
+        }
+        press
+    }
+    /// A control was pressed with the mouse or a finger. The buttons of a
+    /// trip do not keep the keyboard.
+    fn touch_ring(&mut self, under: Option<(Act, bool, usize)>) {
+        let list = self.reachable();
+        let trip = self.screen == Screen::Trip && self.open.is_none();
+        (self.ring, self.unseen) = (under.filter(|u| u.1 && !trip && !field(u.0) && list.iter().any(|r| r.1 == u.0)).map(|u| u.0), true);
+        // Or else the last one before that place.
+        self.from = under.and_then(|u| list.iter().rfind(|r| r.0 <= u.2)).map(|r| (r.1, r.2));
+        self.twin = self.from.map_or(0, |f| f.1);
+        self.pressed = trip && self.from.is_some_and(|f| renews(f.0));
+    }
+    /// What has the keyboard, for comparisons: its name, and whether that is
+    /// shown.
+    pub fn ringed(&self) -> Option<(String, bool)> {
+        let act = match self.focus {
+            Some(Focus::Query) => Act::Query,
+            Some(Focus::Clock(act, _)) => act,
+            None => self.ring?,
+        };
+        let at = self.tree.nodes.iter().position(|n| n.action == Some(act))?;
+        Some((self.label(act, at), self.focus.is_some() || !self.unseen))
+    }
+    /// A train of the timetable is chosen.
+    pub fn booked(&self) -> bool {
+        self.booking.is_some()
+    }
+    /// The name of the open sheet, for comparisons.
+    pub fn sheet_name(&self) -> &'static str {
+        match self.open {
+            None => "",
+            Some(Open::Search { .. }) => "역 검색",
+            Some(Open::Settings) => "환경 설정",
+            Some(Open::Help) => "조작 방법",
+            Some(Open::Trains(_)) => "열차 시간표",
+        }
     }
 
     /// Scroll the lists around a control until it can be seen.
@@ -1240,30 +1420,63 @@ impl Interface {
         let [_, y, _, h] = n.area();
         (y + self.lift + h + 12. + self.space.keyboard - self.space.height).max(0.).ceil()
     }
-    /// On to the next control, in reading order, and round again.
-    fn move_ring(&mut self) {
+    /// The control from which the Tab key goes on, and its number.
+    fn start_of_tab(&self) -> Option<(Act, usize)> {
+        self.ring.map(|act| (act, self.twin)).or(self.from)
+    }
+    fn place(&self, act: Act) -> Option<usize> {
+        self.tree.nodes.iter().position(|n| n.action == Some(act))
+    }
+    /// On to the next control or back to the one before, in reading order,
+    /// and round again. The parts of a time are stops of their own.
+    fn move_ring(&mut self, back: bool) {
+        if let Some(Focus::Clock(_, c)) = &mut self.focus
+            && c.part != if back { Part::Noon } else { Part::Minute }
+        {
+            c.key(if back { Key::Left } else { Key::Right });
+            return;
+        }
         let list = self.reachable();
         let now = match self.focus {
-            Some(Focus::Query) => Some(Act::Query),
-            Some(Focus::Clock(act, _)) => Some(act),
-            None => self.ring,
+            Some(Focus::Query) => Some((Act::Query, 0)),
+            Some(Focus::Clock(act, _)) => Some((act, 0)),
+            None => self.start_of_tab(),
         };
+        let gone = now.is_some_and(|f| self.place(f.0).is_none());
+        let pressed = gone || self.pressed && self.ring.is_none() && self.focus.is_none();
+        let now = if gone { self.before } else { now };
+        let now = now.and_then(|(act, twin)| list.iter().filter(|r| r.1 == act).take(twin + 1).last().map(|r| r.0).or(self.place(act)));
+        let next = if back {
+            list.iter().rfind(|r| now.is_some_and(|at| r.0 < at || r.0 == at && pressed)).or(list.last())
+        } else {
+            list.iter().find(|r| now.is_none_or(|at| r.0 > at)).or(list.first())
+        };
+        let Some(&(_, act, twin)) = next else { return };
+        self.twin = twin;
         self.blur();
-        let at = now.and_then(|n| list.iter().position(|a| *a == n));
-        let next: Option<Act> = list.get(at.map_or(0, |i| (i + 1) % list.len().max(1))).copied();
-        (self.ring, self.unseen) = (next, false);
-        if let Some(act) = next {
-            self.reveal(act);
+        (self.ring, self.from, self.unseen) = (Some(act), Some((act, self.twin)), false);
+        self.reveal(act);
+        if let (Act::Train(i), Some(Open::Trains(t))) = (act, &mut self.open) {
+            t.mark(i.into(), false);
         }
-        if let Some(act @ (Act::Query | Act::StartTime | Act::SceneTime | Act::TrainTime)) = self.ring.take_if(|a| matches!(a, Act::Query | Act::StartTime | Act::SceneTime | Act::TrainTime)) {
-            let left = self.tree.nodes.iter().find(|n| n.action == Some(act)).map_or(0., |n| n.area()[0]);
-            self.focus_on(act, left, false);
+        if field(act) {
+            self.ring = None;
+            self.focus_on(act, 0., false);
+            if let Some(Focus::Clock(_, c)) = self.focus.as_mut().filter(|_| back) {
+                c.part = Part::Minute;
+            }
         }
     }
     fn tap(&mut self, act: Act, x: f32, y: f32) {
         match act {
             Act::Group(i) => self.choose(self.catalog.choose(i.into(), None, 1), true),
-            Act::Way(w) => self.choose(self.catalog.choose(self.pick.route, Some(self.pick.stop), w), false),
+            Act::Way(w) => {
+                self.choose(self.catalog.choose(self.pick.route, Some(self.pick.stop), w), false);
+                // The page makes these buttons anew. The keyboard goes on
+                // between them and the station.
+                self.ring = None;
+                (self.from, self.pressed) = (Some((Act::Choose(Choice::Station), 0)), true);
+            }
             Act::Choose(c) => self.offer(c),
             Act::Option(i) => self.pick_from_list(i.into()),
             Act::Options => self.list = None,
@@ -1276,7 +1489,7 @@ impl Interface {
                 let time = self.prefs.fixed_time().unwrap_or("07:00").to_owned();
                 let t = Trains::new(self.pick, self.booking.as_ref(), &time);
                 self.requests.push(Request::Trains { pick: t.pick, holiday: t.holiday });
-                self.open = Some(Open::Trains(Box::new(t)));
+                self.sheet(Open::Trains(Box::new(t)));
                 self.scrolls.retain(|a, _| !matches!(a, Act::Sheet | Act::Trains));
             }
             Act::Ride | Act::Drive => {
@@ -1287,8 +1500,8 @@ impl Interface {
             Act::CancelLoading => self.requests.push(Request::CancelLoading),
             Act::Find => {
                 let line = Line::default();
-                self.open = Some(Open::Search { found: self.catalog.search(""), line });
-                self.focus = Some(Focus::Query);
+                self.sheet(Open::Search { found: self.catalog.search(""), line });
+                (self.ring, self.focus) = (None, Some(Focus::Query));
                 self.blink = self.now;
                 self.scrolls.retain(|a, _| !matches!(a, Act::Sheet | Act::Results));
             }

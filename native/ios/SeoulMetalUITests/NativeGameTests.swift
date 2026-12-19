@@ -124,6 +124,14 @@ final class NativeGameTests: XCTestCase {
         XCTAssertTrue(button("계속 운행").waitForExistence(timeout: 10))
         app.typeKey("p", modifierFlags: [])
         XCTAssertTrue(button("계속 운행").waitForNonExistence(timeout: 10))
+        // From button to button.
+        app.typeKey("p", modifierFlags: [])
+        XCTAssertTrue(button("계속 운행").waitForExistence(timeout: 10))
+        app.typeKey(.tab, modifierFlags: [])
+        sleep(1)
+        keep("keys-ring")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(button("계속 운행").waitForNonExistence(timeout: 10))
         wake()
         tap("문 닫기")
         XCTAssertTrue(button("문 닫기").waitForNonExistence(timeout: 30))
@@ -131,11 +139,9 @@ final class NativeGameTests: XCTestCase {
         for _ in 0..<5 { app.typeKey("z", modifierFlags: []) }
         sleep(6)
         keep("keys-power")
-        print("KEYS", app.debugDescription)
         app.typeKey("1", modifierFlags: [])
         sleep(3)
         keep("keys-emergency")
-        print("KEYS", app.debugDescription)
     }
 
     /// Away while the scene is being made, and back.

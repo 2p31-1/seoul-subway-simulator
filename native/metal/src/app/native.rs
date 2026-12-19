@@ -1,8 +1,7 @@
 //! `--native`: the window of the game that runs without JavaScript, and
 //! its replay off screen.
-use super::{mouse::Mouse, screen::Screen};
+use super::{keyboard::Keyboard, mouse::Mouse, screen::Screen};
 use crate::{
-    audio::apple::{Id, NsString, class, msg, string},
     audio::Sound,
     host::pose::Pose,
     render::SurfaceSource,
@@ -17,7 +16,6 @@ use seoul_port::{
 };
 use seoul_ui::{
     desk::Window as Place,
-    edit::{self, Edit, Go, Reach},
     interface::{Event, Phase},
     prefs::Prefs,
 };
@@ -29,9 +27,9 @@ use std::{
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
+    event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
-    keyboard::{KeyCode, ModifiersState, PhysicalKey},
+    keyboard::PhysicalKey,
     window::{CursorIcon, Fullscreen, Window, WindowId},
 };
 
@@ -284,6 +282,7 @@ struct Replay<'a> {
     /// The trip stands at a pose. Menus go on.
     still: bool,
     mouse: Mouse,
+    keyboard: Keyboard,
     /// Milliseconds of the trip and the recording of the scene, and until
     /// the GPU was done.
     times: [Vec<f64>; 2],
@@ -301,7 +300,7 @@ impl<'a> Replay<'a> {
         if let Some(insets) = setup.insets {
             game.resize(place, true, insets);
         }
-        let mut r = Self { game, screen, setup, clock: 0., still: false, mouse: Mouse::default(), times: Default::default(), rows: vec![] };
+        let mut r = Self { game, screen, setup, clock: 0., still: false, mouse: Mouse::default(), keyboard: Keyboard::default(), times: Default::default(), rows: vec![] };
         r.step();
         Ok(r)
     }
@@ -366,9 +365,35 @@ impl<'a> Replay<'a> {
         self.game.errors.pop().map_or(Ok(()), Err)
     }
     fn press(&mut self, code: &str, down: bool) -> Result<(), String> {
-        let key = Key::parse(code).ok_or_else(|| format!("키 없음: {code}"))?;
-        self.game.key(KeyPress { key, repeat: false, shift: false, command: false }, down);
-        Ok(())
+        self.keyboard.read(&mut self.game, code, down)
+    }
+    /// What the keys of the page change, as JSON.
+    fn state(&self) -> serde_json::Value {
+        let ui = &self.game.session.ui;
+        let mut all = serde_json::json!({
+            "sheet": ui.sheet_name(), "riding": self.game.session.riding(), "muted": ui.prefs.muted, "volume": ui.prefs.volume,
+            "route": ui.catalog().routes[ui.pick().route].code, "station": ui.pick().stop, "booked": ui.booked(),
+            "time": ui.prefs.time, "light": ui.prefs.light, "weather": ui.prefs.weather, "quality": ui.prefs.quality,
+            "layers": [ui.prefs.terrain, ui.prefs.roads, ui.prefs.cars, ui.prefs.passengers],
+            "focus": ui.ringed().map(|(name, shown)| if shown { name } else { name + " (숨음)" }),
+        });
+        if let Some((game, world)) = self.game.session.game().zip(self.game.world()) {
+            let (s, view) = (&game.sim, &world.view);
+            let turn = serde_json::from_str::<serde_json::Value>(&view.sight()).expect("it is JSON");
+            let trip = serde_json::json!({
+                "stage": format!("{:?}", game.stage), "rate": game.rate, "hidden": game.hidden, "view": format!("{:?}", view.mode),
+                "car": view.car, "sitting": view.sitting, "phase": format!("{:?}", s.phase), "mode": format!("{:?}", s.mode),
+                "notch": s.notch, "reverser": s.reverser as i32, "ato": s.ato, "autoDoors": s.auto_doors, "headlight": s.headlight,
+                "foglight": s.foglight, "cutOut": s.brakes.as_ref().is_some_and(|b| b.cut_out), "position": s.position,
+                "mouseLook": game.preferences.mouse_look, "fps": game.preferences.fps, "assist": game.preferences.assist,
+                "held": game.held_keys().iter().map(|k| format!("{k:?}")).collect::<Vec<_>>(),
+                "turn": turn["turn"], "fov": turn["fov"], "offset": turn["offset"],
+            });
+            if let (Some(all), serde_json::Value::Object(trip)) = (all.as_object_mut(), trip) {
+                all.extend(trip);
+            }
+        }
+        all
     }
     fn click(&mut self, at: &str) -> Result<(), String> {
         let at = at.split_once(' ').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
@@ -498,7 +523,11 @@ impl<'a> Replay<'a> {
 ///   `set <settings>`   during a trip, as the dialog does. At a pose, waits
 ///                      for what they bring into view
 ///   `run <seconds>`    at 60 frames per second
-///   `key <code>`       press and release, `down <code>` / `up <code>`
+///   `key <code>`       press and release, `down <code>` / `up <code>`. Then
+///                      `shift`, `super`, `control`, `alt` or `repeat`
+///   `hold`             the clock of the trip stands still until `go`
+///   `blur`             another window is in front
+///   `state`            prints what the keys change
 ///   `click <x> <y>`    in points
 ///   `move <x> <y>`, `press` and `release <left|right|middle>`, `double` for
 ///                      two clicks, `wheel <points> [shift]`, `pinch <scale>`
@@ -593,6 +622,12 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                     println!("{name} = {}", r.value(name)?);
                 }
             }
+            "hold" => r.still = true,
+            "blur" => _ = r.game.event(Event::Blur),
+            "state" => {
+                r.step();
+                println!("state {}", r.state());
+            }
             "shot" => r.shot(Path::new(rest))?,
             "memory" => println!(
                 "메모리 {rest}: {:.0} MB, 힙에서 쓰는 중 {:.0} MB",
@@ -628,11 +663,9 @@ struct Live {
     window: Option<Arc<Window>>,
     start: Instant,
     mouse: Mouse,
-    modifiers: ModifiersState,
+    keyboard: Keyboard,
     pointing: bool,
     typing: bool,
-    /// The input method holds an unfinished syllable and owns the keys.
-    composing: bool,
     error: Option<String>,
 }
 
@@ -646,10 +679,9 @@ fn window(setup: Setup) -> Result<(), String> {
         window: None,
         start: Instant::now(),
         mouse: Mouse::default(),
-        modifiers: ModifiersState::default(),
+        keyboard: Keyboard::default(),
         pointing: false,
         typing: false,
-        composing: false,
         error: None,
     };
     event_loop.run_app(&mut live).map_err(|e| e.to_string())?;
@@ -666,86 +698,11 @@ fn less_motion() -> bool {
         !space.is_null() && msg!(space, "accessibilityDisplayShouldReduceMotion"; bool)
     })
 }
-/// A key which marks text or works on what is marked, with the change which
-/// it makes in the field. Copying makes none.
-fn marking(code: KeyCode, m: ModifiersState) -> Option<Option<Edit>> {
-    let (shift, option, command) = (m.shift_key(), m.alt_key(), m.super_key());
-    let reach = match () {
-        () if command => Reach::End,
-        () if option => Reach::Word,
-        () => Reach::Letter,
-    };
-    let (back, reach, act) = match code {
-        KeyCode::KeyA if command => return Some(Some(Edit::All)),
-        KeyCode::KeyC if command => return Some(None),
-        KeyCode::KeyX if command => return Some(Some(Edit::Cut)),
-        KeyCode::ArrowLeft | KeyCode::ArrowRight if shift || option || command => {
-            (code == KeyCode::ArrowLeft, reach, if shift { Go::Extend } else { Go::Move })
-        }
-        KeyCode::Home | KeyCode::End if shift => (code == KeyCode::Home, Reach::End, Go::Extend),
-        KeyCode::Backspace if option || command => (true, reach, Go::Erase),
-        KeyCode::Delete if option => (false, reach, Go::Erase),
-        _ => return None,
-    };
-    Some(Some(Edit::Go(back, reach, act)))
-}
-fn copy(text: &str) {
-    // SAFETY: the shared pasteboard lives as long as the process.
-    crate::audio::apple::pool(|| unsafe { write_to(shared(), text) });
-}
-/// The text which was copied last, on one line.
-fn clipboard() -> String {
-    // SAFETY: as above.
-    crate::audio::apple::pool(|| unsafe { read_from(shared()) })
-}
-fn shared() -> Id {
-    // SAFETY: a class method without arguments.
-    unsafe { msg!(class("NSPasteboard\0"), "generalPasteboard"; Id) }
-}
-/// # Safety
-/// `board` is a pasteboard or null, and a pool is open.
-unsafe fn write_to(board: Id, text: &str) {
-    if let (false, Some(kind), Some(text)) = (board.is_null(), NsString::new(PLAIN), NsString::new(text)) {
-        // SAFETY: the pasteboard copies the text.
-        unsafe {
-            msg!(board, "clearContents"; isize);
-            msg!(board, "setString:forType:", text.0 => Id, kind.0 => Id; bool);
-        }
-    }
-}
-/// # Safety
-/// As for `write_to`.
-unsafe fn read_from(board: Id) -> String {
-    let (false, Some(kind)) = (board.is_null(), NsString::new(PLAIN)) else { return String::new() };
-    // SAFETY: the text which is returned lives as long as the pool.
-    let text = unsafe { string(msg!(board, "stringForType:", kind.0 => Id; Id)) };
-    text.lines().collect()
-}
-const PLAIN: &str = "public.utf8-plain-text";
 /// The window in points.
 fn bounds(window: &Window) -> Place {
     let (size, scale) = (window.inner_size(), window.scale_factor() as f32);
     Place { width: size.width as f32 / scale, height: size.height as f32 / scale, scale }
 }
-/// A key as fields and lists take it.
-fn editing(code: KeyCode) -> Option<edit::Key> {
-    Some(match code {
-        KeyCode::ArrowLeft => edit::Key::Left,
-        KeyCode::ArrowRight => edit::Key::Right,
-        KeyCode::ArrowUp => edit::Key::Up,
-        KeyCode::ArrowDown => edit::Key::Down,
-        KeyCode::Home => edit::Key::Home,
-        KeyCode::End => edit::Key::End,
-        KeyCode::Backspace => edit::Key::Back,
-        KeyCode::Delete => edit::Key::Delete,
-        KeyCode::Enter | KeyCode::NumpadEnter => edit::Key::Enter,
-        KeyCode::Space => edit::Key::Space,
-        KeyCode::Escape => edit::Key::Escape,
-        KeyCode::Tab => edit::Key::Tab,
-        _ => return None,
-    })
-}
-
 impl Live {
     fn open(&mut self, el: &ActiveEventLoop) -> Result<(), String> {
         let (width, height) = self.setup.size;
@@ -817,44 +774,10 @@ impl Live {
         }
         if typing != self.typing {
             self.typing = typing;
-            self.composing = false;
+            self.keyboard.settle();
             window.set_ime_allowed(typing);
         }
         window.request_redraw();
-    }
-    fn press(&mut self, code: KeyCode, down: bool, repeat: bool, text: Option<&str>) {
-        let Some(game) = &mut self.game else { return };
-        if down && self.composing {
-            return;
-        }
-        let m = self.modifiers;
-        let command = m.super_key() || m.control_key() || m.alt_key();
-        if down && code == KeyCode::KeyV && m.super_key() && game.session.ui.typing().is_some() {
-            game.event(Event::Text(clipboard()));
-            return;
-        }
-        if down && game.session.ui.typing().is_some() && let Some(edit) = marking(code, m) {
-            if matches!(code, KeyCode::KeyC | KeyCode::KeyX)
-                && let Some(text) = game.session.ui.marked()
-            {
-                copy(&text);
-            }
-            if let Some(edit) = edit {
-                game.event(Event::Edit(edit));
-            }
-            return;
-        }
-        if down && game.session.ui.takes_keys() {
-            let edited = editing(code).is_some_and(|key| game.edit(key));
-            let typed = text.filter(|t| !edited && !m.super_key() && !m.control_key() && !t.chars().any(char::is_control));
-            if let Some(text) = typed {
-                game.event(Event::Text(text.into()));
-            }
-            return;
-        }
-        if let Some(key) = Key::parse(&format!("{code:?}")) {
-            game.key(KeyPress { key, repeat, shift: m.shift_key(), command }, down);
-        }
     }
 }
 
@@ -895,7 +818,10 @@ impl ApplicationHandler for Live {
                     window.request_redraw();
                 }
             }
-            WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
+            WindowEvent::ModifiersChanged(m) => {
+                self.keyboard.modifiers = m.state();
+                game.session.ui.shift(self.keyboard.modifiers.shift_key());
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 let at = position.to_logical::<f32>(scale);
                 self.mouse.moved(game, [at.x, at.y]);
@@ -903,26 +829,15 @@ impl ApplicationHandler for Live {
             WindowEvent::CursorLeft { .. } => _ = game.event(Event::Leave),
             WindowEvent::MouseInput { button, state, .. } => self.mouse.button(game, button, state == ElementState::Pressed),
             WindowEvent::PinchGesture { delta, .. } => self.mouse.pinch(game, delta),
-            WindowEvent::MouseWheel { delta, .. } => self.mouse.wheel(game, delta, scale, self.modifiers.shift_key()),
+            WindowEvent::MouseWheel { delta, .. } => self.mouse.wheel(game, delta, scale, self.keyboard.modifiers.shift_key()),
             WindowEvent::KeyboardInput { event, is_synthetic, .. }
                 if !is_synthetic || event.state == ElementState::Released =>
             {
                 if let PhysicalKey::Code(code) = event.physical_key {
-                    self.press(code, event.state == ElementState::Pressed, event.repeat, event.text.as_deref());
+                    self.keyboard.press(game, code, event.state == ElementState::Pressed, event.repeat, event.text.as_deref());
                 }
             }
-            // Without a word about the syllable, which must not go on owning
-            // the keys of the trip.
-            WindowEvent::Ime(Ime::Disabled) => self.composing = false,
-            WindowEvent::Ime(Ime::Preedit(text, _)) => {
-                self.composing = !text.is_empty();
-                game.event(Event::Compose(text));
-            }
-            WindowEvent::Ime(Ime::Commit(text)) => {
-                self.composing = false;
-                game.event(Event::Compose(String::new()));
-                game.event(Event::Text(text));
-            }
+            WindowEvent::Ime(ime) => self.keyboard.compose(game, ime),
             _ => (),
         }
     }
@@ -942,45 +857,5 @@ mod tests {
         // SAFETY: a lookup in a class which exists.
         assert!(!unsafe { class_getInstanceMethod(space, sel("accessibilityDisplayShouldReduceMotion\0")) }.is_null());
         super::less_motion();
-    }
-    /// On a pasteboard of its own, so that the user's stays as it is.
-    #[test]
-    fn text_is_copied_and_read_again() {
-        use crate::audio::apple::{Id, class, msg, pool};
-        // SAFETY: the pasteboard lives until it is released here.
-        let text = pool(|| unsafe {
-            let board = msg!(class("NSPasteboard\0"), "pasteboardWithUniqueName"; Id);
-            super::write_to(board, "서울역 133");
-            let text = super::read_from(board);
-            msg!(board, "releaseGlobally"; ());
-            text
-        });
-        assert_eq!(text, "서울역 133");
-    }
-    #[test]
-    fn keys_mark_text_as_on_a_mac() {
-        use super::{Edit, Go, KeyCode as K, ModifiersState as M, Reach, marking};
-        let go = |back, reach, act| Some(Some(Edit::Go(back, reach, act)));
-        for (code, with, change) in [
-            (K::KeyA, M::SUPER, Some(Some(Edit::All))),
-            (K::KeyC, M::SUPER, Some(None)),
-            (K::KeyX, M::SUPER, Some(Some(Edit::Cut))),
-            (K::KeyC, M::empty(), None),
-            (K::ArrowLeft, M::empty(), None),
-            (K::ArrowLeft, M::SHIFT, go(true, Reach::Letter, Go::Extend)),
-            (K::ArrowRight, M::ALT, go(false, Reach::Word, Go::Move)),
-            (K::ArrowRight, M::SHIFT | M::ALT, go(false, Reach::Word, Go::Extend)),
-            (K::ArrowLeft, M::SUPER, go(true, Reach::End, Go::Move)),
-            (K::Backspace, M::ALT, go(true, Reach::Word, Go::Erase)),
-            (K::Backspace, M::SUPER, go(true, Reach::End, Go::Erase)),
-            (K::Backspace, M::empty(), None),
-        ] {
-            assert_eq!(marking(code, with), change, "{code:?} {with:?}");
-        }
-    }
-    /// The call is sound. What was copied is the user's.
-    #[test]
-    fn the_clipboard_can_be_read() {
-        assert!(!super::clipboard().contains('\n'));
     }
 }
