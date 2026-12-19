@@ -364,7 +364,7 @@ export class Packer{
   release(){
     for(const kind in this.sent)for(const id of [...this.sent[kind].keys()])this.forget(kind,id)
     this.objects=new Map();this.probeOf=new Map();this.lists=new Map();this.images=new WeakMap();this.compiled=new WeakMap()
-    this.live=new Set();this.shown=new Map();this.skipped=new Set();this.passes=[];this.scene=undefined
+    this.live=new Set();this.shown=new Map();this.skipped=new Set();this.primed=new WeakSet();this.passes=[];this.scene=undefined
     this.clearOut()
   }
   // --- 그리는 물체 ---
@@ -391,7 +391,8 @@ export class Packer{
     return e
   }
   project(o,camera,group,pass){
-    if(!o.visible||this.skipped.has(o))return
+    if(!o.visible)return
+    if(this.skipped.has(o))return this.prime(o)
     if(o.layers.test(camera.layers)){
       if(o.isGroup)group=o.renderOrder
       else if(o.isLOD){if(o.autoUpdate)o.update(camera)}
@@ -410,6 +411,15 @@ export class Packer{
   shown=new Map()
   /** 이식한 코드가 대신 그리는 물체의 뿌리. 이 나무는 어느 패스에도 넣지 않는다. */
   skipped=new Set()
+  primed=new WeakSet()
+  // 렌더러는 이식한 재질의 셰이더 원문을 이름이 같은 웹 재질에서 얻으므로 재질은 한 번 보낸다.
+  prime(root){
+    if(this.primed.has(root))return
+    this.primed.add(root)
+    root.traverse(o=>{
+      for(const m of [o.material,o.customDepthMaterial].flat())if(m)this.live.add(m)
+    })
+  }
   live=new Set()
   light(o){
     const p=o.matrixWorld.elements,t=o.target?.matrixWorld.elements,s=o.castShadow?o.shadow:null,c=s?.camera
