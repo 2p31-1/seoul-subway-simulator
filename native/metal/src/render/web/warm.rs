@@ -11,9 +11,9 @@ use super::{
 use seoul_shaders::named;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicUsize, Ordering},
         mpsc,
     },
@@ -35,9 +35,28 @@ pub type Memo = Arc<Mutex<HashMap<(Params, u64), glsl::Program>>>;
 /// 미리 만들어 둔 셰이더와 파이프라인. 처음 쓰는 프레임이 꺼내 간다.
 pub type Store = Arc<Mutex<HashMap<(Params, u64), (Shader, Vec<(State, g::RenderPipeline)>)>>>;
 
+type Name = (Params, u64);
+
+struct Task {
+    name: Name,
+    entry: Entry,
+    /// 지금 화질의 것. [`Warmer::left`]가 세고, 만든 것을 남겨 둔다.
+    now: bool,
+}
+
+/// 만들 것의 줄.
+#[derive(Default)]
+struct Board {
+    /// 줄을 채우는 중이다.
+    filling: usize,
+    queue: VecDeque<Task>,
+    making: HashSet<Name>,
+}
+
 #[derive(Default)]
 pub struct Warmer {
     left: Arc<AtomicUsize>,
+    board: Arc<(Mutex<Board>, Condvar)>,
     pub store: Store,
 }
 
@@ -104,44 +123,86 @@ impl Warmer {
         self.left.load(Ordering::Relaxed)
     }
 
+    /// 줄에 있거나 만드는 중인 것을 먼저 만들어 달라고 하고 다 될 때까지 기다린다. 첫 화면은
+    /// 목록 전체가 아니라 이것만 기다린다. 줄에 없는 것은 부르는 쪽이 만든다.
+    pub fn fetch(&self, names: &HashSet<Name>) {
+        let (board, changed) = &*self.board;
+        let mut b = changed.wait_while(board.lock().unwrap(), |b| b.filling > 0).unwrap();
+        let (mut wanted, rest): (VecDeque<_>, VecDeque<_>) = b.queue.drain(..).partition(|t| names.contains(&t.name));
+        for t in &mut wanted {
+            if !std::mem::replace(&mut t.now, true) {
+                self.left.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        wanted.extend(rest);
+        b.queue = wanted;
+        let waiting = |b: &mut Board| b.making.iter().chain(b.queue.iter().map(|t| &t.name)).any(|n| names.contains(n));
+        drop(changed.wait_while(b, waiting).unwrap());
+    }
+
     /// `later`는 세지 않으므로 로딩 화면이 기다리지 않는다.
     pub fn start(&self, device: &g::Device, memo: &Memo, [entries, later]: [Vec<Entry>; 2]) {
         let first = entries.len();
         self.left.fetch_add(first, Ordering::Relaxed);
-        // 화면과 장면을 만드는 스레드에 자리를 남긴다.
-        let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).saturating_sub(2).max(2);
-        let queue = Arc::new(Mutex::new(entries.into_iter().chain(later).enumerate()));
-        for k in 0..workers {
-            let (queue, device, memo, left) = (queue.clone(), device.clone(), memo.clone(), self.left.clone());
-            let store = self.store.clone();
-            let work = move || {
-                let mut back = false;
-                loop {
-                    let next = queue.lock().unwrap().next();
-                    let Some((k, entry)) = next else {
-                        return;
-                    };
-                    // 앞의 것은 로딩 화면이 기다리므로 물리지 않는다.
-                    if k >= first && !back {
-                        behind();
-                        back = true;
-                    }
-                    match survive(|| compile(&device, &entry)) {
-                        // 다른 화질의 것은 시스템의 캐시에만 남긴다.
-                        Ok((name, made, program)) if k < first => {
-                            memo.lock().unwrap().insert(name.clone(), program);
-                            store.lock().unwrap().insert(name, made);
-                        }
-                        Ok(_) => {}
-                        Err(e) => eprintln!("미리 만들지 못한 셰이더: {e}"),
-                    }
-                    if k < first {
-                        left.fetch_sub(1, Ordering::Relaxed);
-                    }
+        self.board.0.lock().unwrap().filling += 1;
+        let (board, left) = (self.board.clone(), self.left.clone());
+        let (store, device, memo) = (self.store.clone(), device.clone(), memo.clone());
+        // 이름을 매기려면 원문을 모두 읽어야 해서 이것도 부르는 스레드 밖에서 한다.
+        let fill = move || {
+            for (k, entry) in entries.into_iter().chain(later).enumerate() {
+                let task = named(&entry.params, &entry.key).map(|(origin, _)| Task {
+                    name: (entry.params.clone(), origin),
+                    entry,
+                    now: k < first,
+                });
+                match task {
+                    Some(task) => board.0.lock().unwrap().queue.push_back(task),
+                    None if k < first => drop(left.fetch_sub(1, Ordering::Relaxed)),
+                    None => {}
                 }
-            };
-            std::thread::Builder::new().name(format!("shader {k}")).spawn(work).expect("shader compiler");
-        }
+            }
+            board.0.lock().unwrap().filling -= 1;
+            board.1.notify_all();
+            // 화면과 장면을 만드는 스레드에 자리를 남긴다.
+            let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).saturating_sub(2).max(2);
+            for k in 0..workers {
+                let (board, left, store, device, memo) = (board.clone(), left.clone(), store.clone(), device.clone(), memo.clone());
+                let work = move || {
+                    let mut back = false;
+                    loop {
+                        let task = {
+                            let mut b = board.0.lock().unwrap();
+                            let Some(task) = b.queue.pop_front() else {
+                                return;
+                            };
+                            b.making.insert(task.name.clone());
+                            task
+                        };
+                        // 앞의 것은 로딩 화면이 기다리므로 물리지 않는다.
+                        if !task.now && !back {
+                            behind();
+                            back = true;
+                        }
+                        match survive(|| compile(&device, &task.entry)) {
+                            // 다른 화질의 것은 시스템의 캐시에만 남긴다.
+                            Ok((name, made, program)) if task.now => {
+                                memo.lock().unwrap().insert(name.clone(), program);
+                                store.lock().unwrap().insert(name, made);
+                            }
+                            Ok(_) => {}
+                            Err(e) => eprintln!("미리 만들지 못한 셰이더: {e}"),
+                        }
+                        board.0.lock().unwrap().making.remove(&task.name);
+                        board.1.notify_all();
+                        if task.now {
+                            left.fetch_sub(1, Ordering::Relaxed);
+                        }
+                    }
+                };
+                std::thread::Builder::new().name(format!("shader {k}")).spawn(work).expect("shader compiler");
+            }
+        };
+        std::thread::Builder::new().name("shader list".into()).spawn(fill).expect("shader list");
     }
 }
 

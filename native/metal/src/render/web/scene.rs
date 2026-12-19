@@ -1827,14 +1827,10 @@ impl Renderer {
 
     /// 지금 보이지 않는 하늘도 첫 화면에서 걸러 둔다. 갱구를 나설 때 하면 화면이 멈춘다.
     fn prepare_skies(&mut self, encoder: &mut g::CommandEncoder) {
-        let skies: Vec<u32> = self.probes.values().filter(|p| p.kind == "equirect" && p.id >= NATIVE).map(|p| p.id).collect();
-        for id in skies {
-            self.environment(encoder, id);
+        self.filters.apart = true;
+        if self.streaming {
+            self.receive_photos(true);
         }
-        if !self.streaming {
-            return;
-        }
-        self.receive_photos(true);
         for (pixels, ready) in self.panoramas.values_mut().filter(|p| p.1.is_none()) {
             let look = Look {
                 srgb: false,
@@ -1852,6 +1848,24 @@ impl Renderer {
             let view = source.create_view(&Default::default());
             *ready = Some(self.filters.panorama(&mut self.gpu, encoder, &view, pixels.width));
         }
+        let before = (self.environments.len(), self.skies.len());
+        let skies: Vec<u32> = self.probes.values().filter(|p| p.kind == "equirect").map(|p| p.id).collect();
+        for id in skies {
+            self.environment(encoder, id);
+        }
+        // 낮과 밤의 하늘도 만들어 두고, 다 쓴 화소는 놓는다.
+        let photos: Vec<u32> = self.pixels.iter().filter(|(id, p)| **id >= NATIVE && p.half).map(|(id, _)| *id).collect();
+        for id in photos {
+            self.sky(encoder, id);
+            let probed = self.probes.get(&id).is_none_or(|_| self.environments.contains_key(&id));
+            if probed && self.skies.contains_key(&id) {
+                self.pixels.remove(&id);
+            }
+        }
+        if before != (self.environments.len(), self.skies.len()) {
+            self.gpu.turn(encoder);
+        }
+        self.filters.apart = false;
     }
 
     fn environment(&mut self, encoder: &mut g::CommandEncoder, id: u32) -> Option<(u32, u32)> {
