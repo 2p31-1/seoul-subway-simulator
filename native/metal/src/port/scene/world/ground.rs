@@ -626,13 +626,20 @@ impl GroundStream {
                 return;
             }
         };
+        if let Plot::Far(cell) = plot
+            && self.terrain.contains_key(&cell)
+        {
+            // The detailed tile was quicker.
+            self.wanted.remove(&plot);
+            return;
+        }
         let shown = Shown::new(model, sink);
         let id = shown.id;
         let old = match plot {
             Plot::Terrain(cell) => {
                 sink.set_draw_visible(id, usize::from(terrain), false);
-                self.far_last = None;
-                // The hill in its place would cover the track for a frame.
+                // The hill that stood in its place must not cover it, not
+                // even for this frame.
                 if let Some(hill) = self.far.remove(&cell) {
                     self.wanted.remove(&Plot::Far(cell));
                     hill.remove(&kit, sink);
@@ -698,6 +705,10 @@ mod tests {
     use crate::oracle::{Value, check};
     use crate::scene::clearance::Clearance;
     use crate::scene::seoul_land::tests::joined;
+    use crate::course::Course;
+    use crate::scene::street_finish::street_materials;
+    use crate::scene::world::stage::Stage;
+    use crate::seoul::network::{Database, departure, seoul_network};
     use std::collections::BTreeMap;
 
     /// Which models are there, and whether they show.
@@ -770,5 +781,50 @@ mod tests {
             assert!(sink.shown.is_empty());
             out.into()
         });
+    /// A hill and the textured tile in its place never share a frame, and
+    /// every tile in sight is there as one of the two.
+    #[test]
+    fn hills_make_way_for_the_detailed_terrain() {
+        let (data, hills, power) = Grounds::load_files().unwrap();
+        let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let line = net.iter().find(|l| l.code == "K1").unwrap();
+        let (plan, tracks) = departure(&db, "K1", 0, 1., None, None);
+        let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+        assert_eq!(line.code, plan.line.code);
+        let kit = Surfaces::open();
+        street_materials(&kit);
+        let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+        let grounds = Grounds::new(&land, &kit, hills, power);
+        let mut ground = GroundStream::new(&grounds);
+        let builder = grounds.clone();
+        let mut work: Builder<Key, Job, Piece> = Builder::new(2, move |key, job| match (key, job) {
+            (Key::Plot(plot), Job::Plot(order)) => Piece::Plot(builder.build(plot, order)),
+            _ => unreachable!("only the ground asks"),
+        });
+        let (prefs, mut stage) = (Preferences::default(), Stage::default());
+        let mut handed_over = 0;
+        for step in 0..6 {
+            let d = 1000. + step as f64 * 2800.;
+            let p = c.frame(d);
+            let view = GroundView { x: p.x, z: p.z, active: true, time: 0., mode: LightMode::Day, extent: [d - 300., d + 480.], distance: d };
+            let hills: Vec<Cell> = ground.far.keys().copied().collect();
+            ground.update(&view, &prefs, &mut work, &mut stage);
+            while let Some((key, piece)) = work.wait() {
+                let (Key::Plot(plot), Piece::Plot(built)) = (key, piece) else { unreachable!() };
+                ground.accept(plot, built, &mut stage);
+            }
+            handed_over += hills.iter().filter(|k| ground.terrain.contains_key(k)).count();
+            for cell in land.tiles(p.x, p.z) {
+                assert!(ground.terrain.contains_key(&cell), "{d} m: no detailed tile {cell:?}");
+                assert!(!ground.far.contains_key(&cell), "{d} m: a hill covers the detailed tile {cell:?}");
+            }
+            let far = grounds.far_land().wanted(p.x, p.z, |k| ground.terrain.contains_key(&k));
+            assert!(far.iter().all(|k| ground.far.contains_key(k)), "{d} m: a hole on the horizon");
+            assert_eq!(far.len(), ground.far.len(), "{d} m");
+        }
+        assert!(handed_over > 0, "the trip must cross into a tile that was a hill");
+        ground.dispose(&mut stage);
+        assert!(stage.is_empty());
     }
 }
