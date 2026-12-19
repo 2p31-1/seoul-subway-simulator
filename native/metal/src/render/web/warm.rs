@@ -108,8 +108,8 @@ impl Warmer {
     pub fn start(&self, device: &g::Device, memo: &Memo, [entries, later]: [Vec<Entry>; 2]) {
         let first = entries.len();
         self.left.fetch_add(first, Ordering::Relaxed);
-        // 장면을 만드는 스레드에 자리를 남긴다.
-        let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).div_ceil(2);
+        // 화면과 장면을 만드는 스레드에 자리를 남긴다.
+        let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).saturating_sub(2).max(2);
         let queue = Arc::new(Mutex::new(entries.into_iter().chain(later).enumerate()));
         for k in 0..workers {
             let (queue, device, memo, left) = (queue.clone(), device.clone(), memo.clone(), self.left.clone());
@@ -126,7 +126,7 @@ impl Warmer {
                         behind();
                         back = true;
                     }
-                    match compile(&device, &entry) {
+                    match survive(|| compile(&device, &entry)) {
                         // 다른 화질의 것은 시스템의 캐시에만 남긴다.
                         Ok((name, made, program)) if k < first => {
                             memo.lock().unwrap().insert(name.clone(), program);
@@ -143,6 +143,11 @@ impl Warmer {
             std::thread::Builder::new().name(format!("shader {k}")).spawn(work).expect("shader compiler");
         }
     }
+}
+
+/// 만들다 패닉해도 일꾼이 남아 로딩 화면이 끝나게 한다.
+fn survive<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| Err("만들다 멈췄습니다.".into()))
 }
 
 type Compiled = ((Params, u64), (Shader, Vec<(State, g::RenderPipeline)>), glsl::Program);
@@ -218,8 +223,10 @@ impl Builder {
                     let made = match next {
                         Ok(Job::Shader(params, key, origin, source)) => {
                             let ready = memo.lock().unwrap().remove(&(params.clone(), origin));
-                            let program = ready.map_or_else(|| translate(&params, &key, origin, &source), Ok);
-                            let shader = program.map(|p| Box::new(Shader::new(&device, &key, p)));
+                            let shader = survive(|| {
+                                let program = ready.map_or_else(|| translate(&params, &key, origin, &source), Ok);
+                                program.map(|p| Box::new(Shader::new(&device, &key, p)))
+                            });
                             Made::Shader(params, key, origin, shader)
                         }
                         Ok(Job::Pipeline(id, shader, state)) => Made::Pipeline(id, build(&device, &shader, &state)),
@@ -291,6 +298,12 @@ mod tests {
             assert!(list[..i].iter().all(|o| (&o.params, &o.key) != (&e.params, &e.key)));
         }
         }
+    }
+
+    #[test]
+    fn a_panic_while_compiling_is_an_error() {
+        assert!(survive(|| -> Result<(), String> { panic!("일부러 낸 패닉") }).is_err());
+        assert_eq!(survive(|| Ok(1)), Ok(1));
     }
 
     #[test]
