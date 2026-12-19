@@ -395,6 +395,7 @@ impl RailWorld {
         // A station must be there when the train is about to enter it.
         let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));
         self.collect(until.or(late.then_some(Rank::Station)), sink);
+        self.ground.drive(&ground, prefs, sink);
         self.signs.upload(sink);
         self.ground.drive(&ground, prefs, sink);
 
