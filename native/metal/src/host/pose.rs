@@ -106,10 +106,14 @@ pub struct Posed {
     pub prefs: Preferences,
     /// Milliseconds of the clock that paces mirrors and monitors.
     now: f64,
+    /// Code and name of the station of the pose.
+    stop: [String; 2],
 }
 
 impl Posed {
-    /// The same steps as `open` and `arrange` of js/host/index.js.
+    /// The trip as it opens, in the cab at the first platform. Draw it once
+    /// before `place`: the web takes the reflections of that station from
+    /// there, with the lamps that are lit around the cab.
     pub fn open(pose: &Pose, aspect: f64, sink: &mut dyn SceneSink) -> Result<Self, String> {
         let database = seoul_port::seoul::city::read("data/seoul.json")?;
         let database = Database::read(&database).map_err(|e| format!("seoul.json: {e}"))?;
@@ -142,11 +146,16 @@ impl Posed {
         // The web draws the first station before the train is moved. The
         // cars on its roads set out then.
         world.render(&sim, &prefs, 1e6, 0., true, sink);
-        let mut out = Self { sim, world, prefs, now: 1e6 };
-        out.arrange(pose, &stops[at].code, &stops[at].name, sink)?;
-        out.now += 250.;
-        out.world.render(&out.sim, &out.prefs, out.now, 0., true, sink);
-        Ok(out)
+        let stop = [stops[at].code.clone(), stops[at].name.clone()];
+        Ok(Self { sim, world, prefs, now: 1e6, stop })
+    }
+
+    /// Move the train and the eye to the pose.
+    pub fn place(&mut self, pose: &Pose, sink: &mut dyn SceneSink) -> Result<(), String> {
+        let [code, name] = self.stop.clone();
+        self.arrange(pose, &code, &name, sink)?;
+        self.refresh(sink);
+        Ok(())
     }
 
     /// The trip begins at a platform, so a place before one needs an
@@ -277,6 +286,9 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
     println!("렌더러 {:.0} ms", ms(start));
     let start = Instant::now();
     let mut posed = Posed::open(&pose, size[0] as f64 / size[1] as f64, &mut renderer)?;
+    renderer.settle();
+    posed.draw(&mut renderer, size);
+    posed.place(&pose, &mut renderer)?;
     println!("장면 만들기 {:.0} ms", ms(start));
     let start = Instant::now();
     renderer.settle();
