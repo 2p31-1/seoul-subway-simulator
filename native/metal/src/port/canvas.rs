@@ -13,6 +13,7 @@ pub const JAPANESE: Stack = &["Noto Sans JP Variable", "Yu Gothic UI", "sans-ser
 pub const LATIN: Stack = &["Inter Variable", "Arial", "sans-serif"];
 
 /// `canvasMap(w, h, draw)` of materials.ts.
+#[track_caller]
 pub fn canvas_map(w: f64, h: f64, draw: impl FnOnce(&Pen, f64, f64)) -> Texture {
     let pen = Pen::new(w, h);
     draw(&pen, w, h);
