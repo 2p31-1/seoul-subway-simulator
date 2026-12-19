@@ -15,6 +15,7 @@ mod ios_web;
 
 use crate::{
     audio::apple,
+    host::gaps::Gaps,
     render::SurfaceSource,
     sim::order::Order,
     ui::{
@@ -109,6 +110,7 @@ struct Public {
     /// the first picture was drawn, for the last scene.
     open: [f64; 3],
     frames: usize,
+    late: Gaps,
 }
 
 #[derive(Default)]
@@ -350,6 +352,7 @@ impl Public {
             "page_ms": spread(&self.page),
             "draw_ms": spread(&self.draw),
             "gpu_ms": spread(&self.gpu),
+            "late": self.late.list,
         })
         .to_string()
     }
