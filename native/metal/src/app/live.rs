@@ -21,7 +21,7 @@ use winit::{
     event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, ModifiersState, NamedKey, PhysicalKey},
-    window::{CursorIcon, Window, WindowId},
+    window::{CursorIcon, Fullscreen, Window, WindowId},
 };
 
 /// The same game inside an iOS view, with this module's stage.
@@ -41,6 +41,8 @@ struct Stage {
     /// A scene packet has arrived and the trip is displayed.
     shown: bool,
     stale: bool,
+    /// Packets which could not be applied.
+    failures: usize,
     interface: Pass,
     blit: g::RenderPipeline,
     layout: g::BindGroupLayout,
@@ -127,6 +129,7 @@ impl Stage {
             size,
             shown: false,
             stale: false,
+            failures: 0,
             blit,
             layout,
         })
@@ -145,7 +148,10 @@ impl Stage {
         if let Some(packet) = &update.scene {
             match self.scene.apply(packet) {
                 Ok(()) => self.stale = true,
-                Err(e) => eprintln!("장면 묶음: {e}"),
+                Err(e) => {
+                    self.failures += 1;
+                    eprintln!("장면 묶음: {e}");
+                }
             }
         }
         if let Some(patch) = &update.interface {
@@ -325,7 +331,35 @@ fn key_name(key: &Key) -> String {
     }
 }
 
+/// A trip which begins without the start screen.
+pub struct Start {
+    pub route: String,
+    pub direction: i32,
+    /// Station number.
+    pub station: String,
+    /// Departure in minutes of the day. None keeps the saved choice.
+    pub minutes: Option<u16>,
+    /// Key of the first view, such as Digit6.
+    pub view: &'static str,
+}
+impl Start {
+    fn script(&self) -> String {
+        let time = self.minutes.map_or(String::new(), |m| {
+            format!("game.set('#start-time','{:02}:{:02}');", m / 60, m % 60)
+        });
+        format!(
+            "{time}game.depart({},{},{},'drive');game.first={}",
+            quoted(&self.route),
+            self.direction,
+            quoted(&self.station),
+            quoted(self.view)
+        )
+    }
+}
+
 struct Live {
+    start: Option<Start>,
+    fullscreen: bool,
     setup: Option<(Setup, (u32, u32))>,
     worker: Option<Worker>,
     stage: Option<Stage>,
@@ -336,6 +370,8 @@ struct Live {
     previous: Instant,
     cursor: String,
     typing: bool,
+    /// The input method holds an unfinished syllable and owns the keys.
+    composing: bool,
     error: Option<String>,
 }
 
@@ -377,6 +413,17 @@ impl Live {
                             "not-allowed" => CursorIcon::NotAllowed,
                             _ => CursorIcon::Default,
                         });
+                    }
+                    if self.fullscreen != update.fullscreen {
+                        self.fullscreen = update.fullscreen;
+                        window.set_fullscreen(
+                            self.fullscreen.then_some(Fullscreen::Borderless(None)),
+                        );
+                    }
+                    // The first view waits until the trip has opened.
+                    if self.start.is_some() && update.status.stage.as_deref() == Some("on") {
+                        self.start = None;
+                        worker.script("game.key(game.first,true);game.key(game.first,false)");
                     }
                     if self.typing != update.typing {
                         self.typing = update.typing;
@@ -434,6 +481,9 @@ impl ApplicationHandler for Live {
             setup,
             (size.width, size.height, window.scale_factor()),
         ));
+        if let Some(start) = &self.start {
+            self.script(start.script());
+        }
         self.previous = Instant::now();
         window.request_redraw();
         self.window = Some(window);
@@ -454,6 +504,12 @@ impl ApplicationHandler for Live {
                 }
                 if let Some(stage) = &mut self.stage {
                     stage.resize(size.width, size.height);
+                }
+                // Leaving through the window's own button.
+                let full = window.fullscreen().is_some();
+                if full != self.fullscreen {
+                    self.fullscreen = full;
+                    self.script(format!("game.setFullscreen({full})"));
                 }
                 if let Some(worker) = &self.worker {
                     worker.send(Order::Size {
@@ -514,6 +570,9 @@ impl ApplicationHandler for Live {
                     return;
                 };
                 let down = event.state == ElementState::Pressed;
+                if down && self.composing {
+                    return;
+                }
                 let name = key_name(&event.logical_key);
                 self.script(
                     self.input
@@ -530,9 +589,11 @@ impl ApplicationHandler for Live {
                 }
             }
             WindowEvent::Ime(Ime::Preedit(text, _)) => {
+                self.composing = !text.is_empty();
                 self.script(format!("ui.compose({})", quoted(&text)))
             }
             WindowEvent::Ime(Ime::Commit(text)) => {
+                self.composing = false;
                 self.script(format!("ui.compose('');ui.text({})", quoted(&text)))
             }
             _ => (),
@@ -550,7 +611,35 @@ pub fn command(args: &[String]) -> Option<Result<(), String>> {
     (args.first()? == "--live").then(|| options(&args[1..]))
 }
 
+/// Whether the files of the web scene are installed. Without them the
+/// window falls back to the native scenery.
+pub fn available() -> bool {
+    let data = crate::data_path("");
+    data.parent().is_some_and(|public| {
+        ["materials", "art/seoul", "data/service"]
+            .iter()
+            .all(|d| public.join(d).is_dir())
+            && public.join("data/seoul.json").is_file()
+    })
+}
+
+/// The ordinary window of the application.
+pub fn open(muted: bool, start: Option<Start>) -> Result<(), String> {
+    let data = crate::data_path("");
+    let public = data.parent().ok_or("자료 폴더를 찾지 못했습니다.")?;
+    let mut setup = Setup::new(public, super::trip::settings());
+    if muted {
+        setup = setup.prefer(r#"{"muted":true}"#);
+    }
+    launch(setup, (1280, 720), muted, start)
+}
+
 fn options(args: &[String]) -> Result<(), String> {
+    // The ordinary window would open the native scenery instead. A package
+    // check has to notice that its files are incomplete.
+    if !available() {
+        return Err("웹 장면 자료가 빠져 있습니다(materials, art/seoul, data).".into());
+    }
     let data = crate::data_path("");
     let public = data
         .parent()
@@ -607,15 +696,22 @@ fn options(args: &[String]) -> Result<(), String> {
             replay(setup, size, scale, &script, sound.as_deref())
         }
         None if sound.is_some() => Err("--sound는 --play와 함께 쓰세요.".into()),
-        None => launch(setup, size, silent),
+        None => launch(setup, size, silent, None),
     }
 }
 
 /// Open the window. Returns when it is closed.
-pub fn launch(setup: Setup, size: (u32, u32), silent: bool) -> Result<(), String> {
+pub fn launch(
+    setup: Setup,
+    size: (u32, u32),
+    silent: bool,
+    start: Option<Start>,
+) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     event_loop.set_control_flow(ControlFlow::Wait);
     let mut live = Live {
+        start,
+        fullscreen: false,
         setup: Some((setup, size)),
         worker: None,
         stage: None,
@@ -625,6 +721,7 @@ pub fn launch(setup: Setup, size: (u32, u32), silent: bool) -> Result<(), String
         previous: Instant::now(),
         cursor: "default".into(),
         typing: false,
+        composing: false,
         error: None,
     };
     event_loop.run_app(&mut live).map_err(|e| e.to_string())?;
@@ -637,8 +734,9 @@ pub fn launch(setup: Setup, size: (u32, u32), silent: bool) -> Result<(), String
 ///   `point <down|move|up> <x> <y>`  the mouse, or a finger with --insets
 ///   `js <statement>`   anything else, such as a click
 ///   `until <expression>` for up to ten minutes of page time
-///   `print <expression>`
+///   `print <expression>`, `memory <label>` of this process
 ///   `shot <file.png>`
+///   `assert <expression>` fails the replay with the line
 ///   `mark`             leave the frames so far out of the times at the end
 /// `scale` is the number of pixels per point, 2 on a Retina display.
 pub fn replay(
@@ -743,6 +841,12 @@ pub fn replay(
                 step(&mut worker, &mut stage, &mut times)?;
                 stage.save(Path::new(rest))?;
             }
+            "assert" => {
+                if worker.ask(&format!("!!({rest})"))? != "true" {
+                    return Err(format!("확인 실패: {rest}"));
+                }
+            }
+            "memory" => println!("메모리 {rest}: {:.0} MB", resident()),
             "mark" => times.iter_mut().for_each(Vec::clear),
             "print" => println!("{rest} = {}", worker.ask(rest)?),
             _ => return Err(format!("알 수 없는 명령: {line}")),
@@ -767,10 +871,24 @@ pub fn replay(
             at(1.)
         );
     }
+    if stage.failures > 0 {
+        return Err(format!("적용하지 못한 장면 묶음 {}개", stage.failures));
+    }
     let errors = worker.ask("game.errors.join('\\n')")?;
     if errors.is_empty() {
         Ok(())
     } else {
         Err(format!("페이지 오류\n{errors}"))
     }
+}
+
+/// Resident size of this process in MB, as ps counts it.
+fn resident() -> f64 {
+    let id = std::process::id().to_string();
+    let out = std::process::Command::new("ps")
+        .args(["-o", "rss=", "-p", &id])
+        .output();
+    out.ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok()?.trim().parse::<f64>().ok())
+        .map_or(0., |kb| kb / 1024.)
 }

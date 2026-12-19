@@ -1,1 +1,922 @@
-//! src/scene/seoul-land.ts (not ported yet)
+//! `src/scene/seoul-land.ts`: the terrain of the Seoul lines.
+//!
+//! It is made in steps, each read-only for the next, so that chunks can be
+//! built on any thread: `Heights` is the elevation raster cut for rivers and
+//! railways, the road grades are solved on that, and `Ground` is the surface
+//! that is drawn, carved by the roads. What other modules know about a line
+//! comes in through `Rails`.
+use super::bridges::{Span, spans};
+use super::campus::{Way, campus_network, read_ways};
+use super::clearance::Clearance;
+use super::far_corridor::{corridor_reach, distant_profile};
+use super::far_land::{Key, Raster};
+use super::geometry::Batch;
+use super::guil::anyang_x;
+use super::guro_junction::guro_right_of_way;
+use super::gyeongwon_road::{gyeongwon_roads, oksu_approach_roads, seobinggo_road_cut};
+use super::gyeongwon_yard::{gyeongwon_building, gyeongwon_cutting, gyeongwon_mapped};
+use super::han_crossings::far_bridge_deck;
+use super::hanyang_seoul::{HILL_GRID, campus_offset, hanyang_roads, hill_level, on_hanyang_hill, refine_hanyang};
+use super::hanyang_yard::{Overlay, hanyang_overlay};
+pub use super::land::{Land, SideTrack, Surface};
+use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
+use super::magok::banghwa_deck;
+use super::mountain_tunnel::mountain_section;
+use super::oksu_bank::{oksu_ground, oksu_rail_level};
+use super::oksu_station::oksu_mapped;
+use super::oryu_yard::oryu_mapped_yard;
+use super::riverside::{RiverCover, SeoulWater, water_level};
+use super::road_grade::{Grade, RoadGrade};
+use super::road_network::{Road, RoadMap, RoadNetwork};
+use super::seoul_bridges::metro_bridge_roads;
+use super::sidetrack_support::{SidetrackLevels, SidetrackMap, draw_sidetrack_bed, sidetrack_mast_clear};
+use super::ttukseom::ttukseom_roads;
+use super::verge::{VergeLand, set_verge_land};
+use super::woodland::{self, Woodland};
+use super::yeongdeungpo::yeongdeungpo_mapped;
+use super::yongsan_north_yard::yongsan_north_mapped;
+use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
+use crate::course::Course;
+use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
+use crate::js::{self, through, upto};
+use crate::lines::{mix, smoothstep};
+use crate::material::{Mat, Material, Program, Surfaces, mat};
+use crate::model::Model;
+use crate::seoul::city::{read, unzip};
+use crate::seoul::cover::{Cover, tile_key};
+use serde::de::DeserializeOwned;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, OnceLock};
+
+const SIZE: f64 = 4096.;
+
+/// What the cuts need to know from the modules of the line.
+pub struct Rails<'a> {
+    /// `mountainSection(c, d)`.
+    pub mountain: &'a (dyn Fn(f64) -> bool + Sync),
+    /// `anyangX(z)`, the middle of the Anyangcheon at Guil.
+    pub anyang_x: fn(f64) -> f64,
+    /// Whether the line has the tracks of the Yongsan junction.
+    pub yongsan: bool,
+    /// Vertices already masked by `gyeongwon_cutting` and `seobinggo_road_cut`.
+    pub nodes: TerrainNodes,
+}
+
+/// `water(x, z)` of SeoulLand.
+pub fn is_water(cover: &Cover, anyang_x: fn(f64) -> f64, x: f64, z: f64) -> bool {
+    (z - 7750.).abs() < 224. && (x - anyang_x(z)).abs() < 35. || cover.at(x, z) == 1
+}
+
+/// Elevations every 64 m, in the same local metres as the track. Only the
+/// surface around the railway is lowered; the rail profile is untouched.
+pub struct Heights {
+    raster: Arc<Raster>,
+    pub cut: HashMap<(i32, i32), f64>,
+    /// Signed place in the tunnel section of the 32 m vertices near one.
+    pub nodes: TerrainNodes,
+}
+impl Heights {
+    fn raw(&self, i: i32, j: i32) -> f64 {
+        let (x, z, u, v) = (i >> 6, j >> 6, i & 63, j & 63);
+        let at = |x: i32, z: i32, u: i32, v: i32| Some(self.raster.get(&(x, z))?[(v * 65 + u) as usize]);
+        // The last row and column are shared with neighbouring DEM tiles.
+        // Only fall back to them when a neighbouring tile is absent.
+        at(x, z, u, v)
+            .or_else(|| if u == 0 { at(x - 1, z, 64, v) } else { None })
+            .or_else(|| if v == 0 { at(x, z - 1, u, 64) } else { None })
+            .or_else(|| if u == 0 && v == 0 { at(x - 1, z - 1, 64, 64) } else { None })
+            .unwrap_or(0.)
+    }
+    fn level(&self, i: i32, j: i32) -> f64 {
+        self.cut.get(&(i, j)).copied().unwrap_or_else(|| self.raw(i, j))
+    }
+    pub fn road_base(&self, x: f64, z: f64) -> f64 {
+        let (i, j) = ((x / 64.).floor(), (z / 64.).floor());
+        let (u, v) = (x / 64. - i, z / 64. - j);
+        let (i, j) = (i as i32, j as i32);
+        mix(
+            mix(self.level(i, j), self.level(i + 1, j), u),
+            mix(self.level(i, j + 1), self.level(i + 1, j + 1), u),
+            v,
+        )
+    }
+
+    /// `shapeTerrain`.
+    pub fn new(c: &Course, raster: &Arc<Raster>, cover: &Cover, rails: Rails) -> Self {
+        let mut out = Self { raster: raster.clone(), cut: HashMap::new(), nodes: rails.nodes };
+        let water = |x: f64, z: f64| is_water(cover, rails.anyang_x, x, z);
+        out.cut_rivers(c, &water);
+        out.cut_railway(c, rails.mountain);
+        out.level_yeongdeungpo(c);
+        // The local DEM includes the bridge deck and surrounding ramps.
+        // Lower the bed under the narrow Anyangcheon channel at Guil only.
+        if &*c.line.code == "K1" {
+            for i in -151..=-148 {
+                for j in 116..=127 {
+                    let z = j as f64 * 64.;
+                    let x = i as f64 * 64. - (rails.anyang_x)(z);
+                    let edge = js::max(smoothstep(57., 114., x.abs()), smoothstep(212., 316., (z - 7750.).abs()));
+                    if edge < 1. {
+                        out.cut.insert((i, j), js::min(out.level(i, j), 7.5 + edge * 8.));
+                    }
+                }
+            }
+        }
+        if rails.yongsan {
+            // Keep the ground below the Gyeongui overpass at the Line 1 crossing.
+            for i in -14..=-10 {
+                for j in 53..=59 {
+                    out.cut.insert((i, j), js::min(22.35, out.level(i, j)));
+                }
+            }
+        }
+        out
+    }
+    // The 64 m elevation raster records the water surface (or the
+    // bridge deck) at different heights along the same reach. Submerge
+    // only water-classified cells inside a rendered river rectangle.
+    // WorldCover classifies the wide road deck over Cheongdam as built-up
+    // land. Look beyond both edges of the deck to recover the channel, but
+    // keep the Ttukseom park under the northern approach above the water.
+    fn cut_rivers(&mut self, c: &Course, water: &dyn Fn(f64, f64) -> bool) {
+        let cheongdam = &*c.line.code == "K7";
+        for &[a, z] in c.track.water.iter().flatten() {
+            let p = c.frame((a + z) / 2.);
+            let bottom = water_level(c, a, z) - 1.15;
+            let length = (z - a) / 2. + 500.;
+            let range = (js::hypot(&[1770., length]) / 64.).ceil() as i32;
+            let (i, j) = (js::round(p.x / 64.) as i32, js::round(p.z / 64.) as i32);
+            for u in i - range..=i + range {
+                for v in j - range..=j + range {
+                    let (x, y) = (u as f64 * 64., v as f64 * 64.);
+                    let (dx, dz) = (x - p.x, y - p.z);
+                    if (dx * p.dx + dz * p.dz).abs() > length || (dx * p.dz - dz * p.dx).abs() > 1760. {
+                        continue;
+                    }
+                    let across = |r: f64| water(x - r * p.dz, y + r * p.dx) && water(x + r * p.dz, y - r * p.dx);
+                    if water(x, y) || across(32.) || cheongdam && across(64.) {
+                        self.cut.insert((u, v), js::min(self.raw(u, v), bottom));
+                    }
+                }
+            }
+        }
+    }
+    fn cut_railway(&mut self, c: &Course, mountain: &dyn Fn(f64) -> bool) {
+        let code = &*c.line.code;
+        let (cheongdam, central) = (code == "K7", code == "Kc");
+        let stop = |code: &str| c.stations.iter().find(|s| s.stop.code == code).filter(|_| central).map(|s| s.d);
+        let yongsan = c.stations.iter().find(|s| s.stop.name == "용산").map(|s| s.d);
+        let (hannam, wangsimni) = (stop("K113"), stop("K116"));
+        let portals: Vec<f64> = c.track.zones.windows(2).filter(|z| z[0][1] != z[1][1]).map(|z| z[1][0]).collect();
+        let near_portal = |d: f64, reach: f64| portals.iter().any(|p| (p - d).abs() < reach);
+        let mut yard_range: HashMap<(i32, i32), f64> = HashMap::new();
+        for d in upto(-128., c.length + 128., 24.) {
+            // A DEM triangle crossing the track behind a tunnel mouth can
+            // hide the rails. Continue the terrain cut through the visible
+            // portal throat, until the tunnel itself occludes the surface.
+            if c.closed_circuit() && (d < 0. || d > c.length) {
+                continue;
+            }
+            let tunnel = c.tunnel(d);
+            // Testing just two points misses short stretches of daylight
+            // between adjoining cuts, for example south of Gimyujeong.
+            if tunnel && !near_portal(d, 480.) {
+                continue;
+            }
+            // The campus paths climb over the Wangsimni tunnel. Cutting the
+            // whole hill to rail elevation leaves its roof exposed from above.
+            if tunnel && (mountain(d) || c.closed_circuit() && c.nearest(d).stop.code == "209") {
+                self.tunnel_clearance(c, d);
+                if !near_portal(d, 24.) {
+                    continue;
+                }
+            }
+            let p = c.frame(d);
+            // Upstream of the city the viaduct approaches cross fields and roads.
+            // Only the classified channel above should be cut to the waterline.
+            let upstream = cheongdam || ["Kc", "Ke", "Kf"].iter().any(|k| code.starts_with(k));
+            let river = !upstream && c.track.water.iter().flatten().any(|[a, b]| a - 42. < d && d < b + 42.);
+            let (i, j) = (js::round(p.x / 64.) as i32, js::round(p.z / 64.) as i32);
+            let first = c.before(d);
+            let plain = code.starts_with("K1")
+                && (first.stop.name == "연천" || c.stations[first.index + 1].stop.name == "연천");
+            // From the Baekbin approach to Hannam the transverse roads and the
+            // station yards sit on the ground. Keep the adjacent DEM triangles
+            // close to the ballast, preserving river banks beyond the railway.
+            let from = |at: f64| (d - at) * c.dir;
+            let gyeongwon = hannam.zip(yongsan).is_some_and(|(h, y)| from(y) >= 460. && from(h) < 150.)
+                || wangsimni.is_some_and(|w| from(w) >= -155. && from(w) < 234.);
+            let yard = code.starts_with("K1") && yongsan.is_some_and(|y| from(y) > -740. && from(y) < 510.);
+            let target = if river {
+                5.
+            } else if plain {
+                p.y - 2.1
+            } else {
+                js::min(p.y - 2., c.surface_level(d) - 0.6)
+            };
+            for u in i - 2..=i + 2 {
+                for v in j - 2..=j + 2 {
+                    let r = js::hypot(&[p.x - u as f64 * 64., p.z - v as f64 * 64.]);
+                    if r > 130. {
+                        continue;
+                    }
+                    let (k, raw) = ((u, v), self.raw(u, v));
+                    let closest = r < yard_range.get(&k).copied().unwrap_or(f64::INFINITY);
+                    if gyeongwon && r < 112. {
+                        if closest {
+                            let level = p.y - 0.78;
+                            self.cut.insert(k, mix(level, js::min(level, raw), smoothstep(55., 112., r)));
+                            yard_range.insert(k, r);
+                        }
+                    } else if yard {
+                        // Adjacent track samples share terrain vertices. The closest
+                        // sample controls the flat yard, including at oblique crossings.
+                        if closest {
+                            let level = p.y - 0.85;
+                            self.cut.insert(k, mix(level, js::min(level, raw), smoothstep(65., 130., r)));
+                            yard_range.insert(k, r);
+                        }
+                    } else if !yard_range.contains_key(&k) {
+                        let slope = smoothstep(if tunnel { 95. } else { 66. }, 130., r);
+                        let old = self.cut.get(&k).copied().unwrap_or(f64::INFINITY);
+                        self.cut.insert(k, js::min_of([raw, mix(target, raw, slope), old]));
+                    }
+                }
+            }
+        }
+    }
+    // The station building in the DEM spans the entire rail fan. Level
+    // the underlying ground across both sides, including the shuttle stub.
+    fn level_yeongdeungpo(&mut self, c: &Course) {
+        let Some(st) = c.stations.iter().find(|s| s.stop.code == "139").filter(|_| c.line.code.starts_with("K1")) else {
+            return;
+        };
+        let base = c.frame(st.d).y - 0.7;
+        for i in -106..=-89 {
+            for j in 81..=94 {
+                let (u, v) = (i as f64 * 64. + 6249.294, j as f64 * 64. - 5577.896);
+                let (t, q) = (-0.89299 * u + 0.45008 * v, -0.45008 * u - 0.89299 * v);
+                let r = (q + 31. + js::max(0., -t - 216.) * 0.33).abs();
+                let edge = js::max(smoothstep(410., 503., t.abs()), smoothstep(130., 190., r));
+                if edge < 1. {
+                    self.cut.insert((i, j), mix(base, self.level(i, j), edge));
+                }
+            }
+        }
+    }
+    // Keep the hill intact beyond the mouth. Only mask fragments that
+    // intrude into the tunnel, for both textured and plain ground materials.
+    // Signed offsets interpolate over the same triangles as the surface.
+    fn tunnel_clearance(&mut self, c: &Course, d: f64) {
+        let p = c.frame(d);
+        let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
+        for u in i - 2..=i + 2 {
+            for v in j - 2..=j + 2 {
+                let (dx, dz) = (u as f64 * 32. - p.x, v as f64 * 32. - p.z);
+                let range = dx * dx + dz * dz;
+                if range > 64. * 64. || self.nodes.get(&(u, v)).is_some_and(|n| range >= n.range) {
+                    continue;
+                }
+                let x = (dz * p.dx - dx * p.dz) * c.layout_sign(d) - 1.93;
+                let s = d + dx * p.dx + dz * p.dz;
+                let inside = if c.tunnel(s) { 1. } else { -1. };
+                self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y, inside });
+            }
+        }
+    }
+}
+
+/// `RoadGrade::cut`: the surface at a 32 m vertex, lowered under the roads.
+pub type Carve = dyn Fn(f64, f64, f64) -> f64 + Send + Sync;
+/// Vertices of a 1024 m square.
+type Block = Box<[OnceLock<f64>; 1024]>;
+
+/// The drawn surface. The road profile is solved against the original
+/// railway cut; the excavated 32 m mesh is sampled once per vertex,
+/// including shared tile edges.
+pub struct Ground {
+    course: Arc<Course>,
+    heights: Arc<Heights>,
+    water: Arc<SeoulWater>,
+    carve: Arc<Carve>,
+    /// For every tile of the raster and one around it.
+    blocks: HashMap<(i32, i32), OnceLock<Block>>,
+}
+impl Ground {
+    pub fn new(course: &Arc<Course>, heights: &Arc<Heights>, water: &Arc<SeoulWater>, carve: Arc<Carve>) -> Self {
+        let around = |&(i, j): &Key| (i * 4 - 1..=i * 4 + 4).flat_map(move |u| (j * 4 - 1..=j * 4 + 4).map(move |v| (u, v)));
+        let blocks = heights.raster.keys().flat_map(around).map(|k| (k, OnceLock::new())).collect();
+        Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks }
+    }
+    fn node(&self, i: i32, j: i32) -> f64 {
+        let sample = || {
+            let (x, z) = (i as f64 * 32., j as f64 * 32.);
+            let bed = self.water.river_bed(&self.course, x, z, self.heights.road_base(x, z));
+            (self.carve)(x, z, oksu_ground(&self.course, x, z, bed))
+        };
+        let Some(block) = self.blocks.get(&(i >> 5, j >> 5)) else { return sample() };
+        let block = block.get_or_init(|| Box::new([const { OnceLock::new() }; 1024]));
+        *block[((j & 31) << 5 | i & 31) as usize].get_or_init(sample)
+    }
+    fn coarse(&self, x: f64, z: f64) -> f64 {
+        let (i, j) = ((x / 32.).floor(), (z / 32.).floor());
+        let (u, v) = (x / 32. - i, z / 32. - j);
+        let (i, j) = (i as i32, j as i32);
+        if u == 0. && v == 0. {
+            return self.node(i, j);
+        }
+        // PlaneGeometry splits each cell on the (i+1,j)–(i,j+1) diagonal.
+        let (right, bottom) = (self.node(i + 1, j), self.node(i, j + 1));
+        if u + v <= 1. {
+            (1. - u - v) * self.node(i, j) + u * right + v * bottom
+        } else {
+            (u + v - 1.) * self.node(i + 1, j + 1) + (1. - v) * right + (1. - u) * bottom
+        }
+    }
+    /// The textured terrain of one tile, about its middle.
+    pub fn mesh(&self, (i, j): Key) -> Geometry {
+        let mut geometry = PlaneGeometry(&[SIZE, SIZE, 128., 128.]).rotate_x(-js::PI / 2.);
+        let campus = self.course.closed_circuit();
+        if campus && (i, j) == (1, 0) {
+            geometry = refine_hanyang(geometry);
+        }
+        let (ox, oz) = ((i as f64 + 0.5) * SIZE, (j as f64 + 0.5) * SIZE);
+        let mut frames = Vec::with_capacity(geometry.vertices.len() * 3);
+        for vertex in &mut geometry.vertices {
+            let p = vertex.p();
+            let (x, z) = (ox + p.x, oz + p.z);
+            vertex.set_p(v3(p.x, self.ground(x, z), p.z));
+            let whole = x % 32. == 0. && z % 32. == 0.;
+            let node = || self.heights.nodes.get(&((x / 32.) as i32, (z / 32.) as i32));
+            let frame = if campus && on_hanyang_hill(x, z) && z > 954. && z < 1248. {
+                // Mask the buried part of both platforms, leaving the roof garden.
+                let span = if z < 1034. { 6.4 } else { 10.3 };
+                [campus_offset(x, z) * 6.4 / span, 22.48, 1.]
+            } else if let Some(q) = whole.then(node).flatten() {
+                [q.x, q.y, q.inside]
+            } else {
+                [0., 0., -10.]
+            };
+            frames.extend(frame.map(|v| v as f32));
+        }
+        geometry.extra.push(Extra::f32("tunnelFrame", 3, frames));
+        geometry.compute_vertex_normals().bound()
+    }
+}
+impl Surface for Ground {
+    fn ground(&self, x: f64, z: f64) -> f64 {
+        if !self.course.closed_circuit() || !on_hanyang_hill(x, z) {
+            return self.coarse(x, z);
+        }
+        let (a, b) = ((x / HILL_GRID).floor() * HILL_GRID, (z / HILL_GRID).floor() * HILL_GRID);
+        let (u, v) = ((x - a) / HILL_GRID, (z - b) / HILL_GRID);
+        let node = |x: f64, z: f64| hill_level(x, z, self.coarse(x, z));
+        if u == 0. && v == 0. {
+            return node(a, b);
+        }
+        let (right, bottom) = (node(a + HILL_GRID, b), node(a, b + HILL_GRID));
+        if u + v <= 1. {
+            (1. - u - v) * node(a, b) + u * right + v * bottom
+        } else {
+            (u + v - 1.) * node(a + HILL_GRID, b + HILL_GRID) + (1. - v) * right + (1. - u) * bottom
+        }
+    }
+}
+
+/// The 250 m cells around a point.
+fn cells(x: f64, z: f64, reach: f64) -> impl Iterator<Item = (i32, i32)> {
+    let range = move |q: f64| ((q - reach) / 250.).floor() as i32..=((q + reach) / 250.).floor() as i32;
+    range(x).flat_map(move |i| range(z).map(move |j| (i, j)))
+}
+/// `railPierClear`: keep support columns out of the roads, and of the
+/// service tracks in the yard overlay.
+pub fn rail_pier_clear(roads: &RoadNetwork, yards: &Yards, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
+    let clear = |[a, b, u, v]: [f64; 4], w: f64| {
+        let (dx, dz) = (u - a, v - b);
+        let t = ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.);
+        let t = js::max(0., js::min(1., t));
+        let (p, q, r) = (x - a - dx * t, z - b - dz * t, w * 0.5 + radius);
+        p * p + q * q >= r * r
+    };
+    cells(x, z, radius + 50.).all(|cell| {
+        roads.cell(cell).map(|id| &roads[id]).all(|r| {
+            ignore_paths && r.forward == 0. && r.is_campus() || clear([r.x, r.z, r.u, r.v], r.width)
+        }) && yards.get(&cell).is_none_or(|rows| rows.iter().all(|row| clear(*row, 4.)))
+    })
+}
+/// `plantingClear`. The road renderer indexes only resident tiles. Check
+/// the source segments here so even distant crowns and the first tile
+/// loaded obey the same mask. roads.py splits at 48 m, with a maximum 34 m
+/// carriageway.
+pub fn planting_clear(
+    water: impl Fn(f64, f64) -> bool, roads: &RoadNetwork, yards: &Yards, x: f64, z: f64, width: f64,
+) -> bool {
+    // Includes the maximum random stretch and bend in the foliage atlas.
+    let radius = 0.63 * width;
+    let cells = |q: f64| through(((q - radius) / 16.).floor(), ((q + radius) / 16.).floor(), 1.);
+    !cells(x).any(|i| cells(z).any(|j| water(i * 16. + 8., j * 16. + 8.)))
+        && rail_pier_clear(roads, yards, x, z, radius + 0.4, false)
+}
+/// `onTrack`, but for `gyeongwonBuilding`: whether a footprint touches a
+/// side track.
+pub fn on_track(yards: &Yards, x: f64, z: f64, w: f64, l: f64, angle: f64) -> bool {
+    let (cs, sn) = (js::cos(angle), js::sin(angle));
+    cells(x, z, (w + l) * 0.5 + 14.).filter_map(|cell| yards.get(&cell)).flat_map(|rows| rows.iter()).any(|[a, b, u, v]| {
+        let (dx, dz) = ((a + u) / 2. - x, (b + v) / 2. - z);
+        (dx * cs + dz * sn).abs() < w / 2. + 1.7 && (dz * cs - dx * sn).abs() < l / 2. + 1.7
+    })
+}
+
+/// The files every line shares, read once.
+pub struct LandData {
+    pub raster: Arc<Raster>,
+    pub streets: Arc<RoadMap>,
+    pub towers: Towers,
+    pub cover: Cover,
+    pub yards: Yards,
+    pub sidetracks: SidetrackMap,
+    pub woodland: Woodland,
+    pub water: Arc<SeoulWater>,
+    pub ways: Vec<Way>,
+}
+impl LandData {
+    pub fn load() -> Result<Arc<Self>, String> {
+        fn json<T: DeserializeOwned>(name: &str) -> Result<T, String> {
+            serde_json::from_slice(&unzip(&format!("data/seoul-{name}.bin"))?).map_err(|e| format!("{name}: {e}"))
+        }
+        /// Rows by `"i,j"`.
+        fn tiles<T>(rows: HashMap<String, T>) -> Result<HashMap<Cell, T>, String> {
+            rows.into_iter().map(|(k, v)| Ok((tile_key(&k).ok_or_else(|| format!("tile {k}"))?, v))).collect()
+        }
+        std::thread::scope(|s| {
+            let raster = s.spawn(|| tiles(json("dem")?));
+            let yards = s.spawn(|| {
+                let yards: Yards = tiles(json("yards")?)?;
+                let sidetracks = SidetrackMap::new(&yards);
+                Ok::<_, String>((yards, sidetracks))
+            });
+            let cover = s.spawn(|| Cover::decode(&unzip("data/seoul-cover.bin")?));
+            let water = s.spawn(SeoulWater::load);
+            let (streets, towers): (RoadMap, HashMap<String, Box<[[f64; 6]]>>) = json("streets")?;
+            let (yards, sidetracks) = yards.join().unwrap()?;
+            Ok(Arc::new(Self {
+                raster: Arc::new(raster.join().unwrap()?),
+                streets: Arc::new(streets),
+                towers: tiles(towers)?,
+                cover: cover.join().unwrap()?,
+                yards,
+                sidetracks,
+                woodland: woodland::decode(&unzip("data/seoul-woodland.bin")?)?,
+                water: water.join().unwrap()?,
+                ways: read_ways(&read("data/seoul-campus.json")?).map_err(|e| e.to_string())?,
+            }))
+        })
+    }
+}
+
+// Jamsil, Dongho and Dongjak already include the two roadways
+// in seoulBridge. Generic OSM road heights would draw another deck below.
+// Keep crossing streets, ramps and the original shared map for other lines.
+/// `bridgeRoads(c, await campusRoads(roads))`: the roads of one line.
+pub fn line_roads(c: &Course, data: &LandData) -> Arc<RoadNetwork> {
+    let mut roads = RoadNetwork::new(data.streets.clone());
+    campus_network(&mut roads, &data.ways);
+    match &*c.line.code {
+        "K7" => ttukseom_roads(&mut roads),
+        "Kc" => gyeongwon_roads(&mut roads),
+        _ if c.closed_circuit() => {
+            hanyang_roads(&mut roads);
+            metro_bridge_roads(c, &mut roads);
+        }
+        "K3" => {
+            oksu_approach_roads(&mut roads);
+            metro_bridge_roads(c, &mut roads);
+        }
+        "K2" | "K4" => metro_bridge_roads(c, &mut roads),
+        "Ke" => airport_roads(c, &mut roads),
+        _ => {}
+    }
+    roads.finish()
+}
+/// Drop the decks of the bridges the airport line shares with a motorway.
+fn airport_roads(c: &Course, roads: &mut RoadNetwork) {
+    let original = roads.clone();
+    for &Span { a, b, mid, .. } in spans(c).iter() {
+        let p = c.frame(mid);
+        if p.x > -25000. {
+            continue; // rail-only Magok
+        }
+        let own_deck = |r: &Road| {
+            if !(r.bridge || r.freeway) || r.width < 5. {
+                return false;
+            }
+            let (cx, cz) = ((r.x + r.u) / 2., (r.z + r.v) / 2.);
+            let mut d = mid + (cx - p.x) * p.dx + (cz - p.z) * p.dz;
+            if d > a - 120. && d < b + 120. {
+                let q = c.frame(d);
+                d += (cx - q.x) * q.dx + (cz - q.z) * q.dz;
+            }
+            if d < a || d > b {
+                return false;
+            }
+            let q = c.frame(d);
+            js::hypot(&[cx - q.x, cz - q.z]) <= 50.
+                && js::abs((r.u - r.x) * q.dx + (r.v - r.z) * q.dz) >= 0.95 * r.length()
+        };
+        for cell in cells(p.x, p.z, (b - a) / 2. + 60.) {
+            let keep: Vec<_> = original.cell(cell).filter(|id| !own_deck(&original[*id])).collect();
+            if keep.len() != original.cell(cell).len() {
+                roads.set_cell(cell, keep);
+            }
+        }
+    }
+}
+
+/// Shared by the side tracks and the distant decks of a batch, apart from
+/// the unit box of the other modules.
+static PAVING: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
+const DECK: Mat = mat("Seoul distant deck");
+
+/// The land of one line: everything that answers questions about it, all
+/// read-only once made.
+pub struct SeoulLand {
+    pub course: Arc<Course>,
+    pub data: Arc<LandData>,
+    pub envelope: Arc<Clearance>,
+    /// With the rivers of the line.
+    pub cover: RiverCover,
+    pub roads: Arc<RoadNetwork>,
+    pub grade: Arc<RoadGrade>,
+    pub surface: Ground,
+    /// The tracks of the Yongsan junction by squares of 8 m.
+    junction: HashMap<Cell, Vec<YongsanPoint>>,
+    levels: SidetrackLevels,
+    roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
+}
+impl SeoulLand {
+    pub fn new(course: &Arc<Course>, data: &Arc<LandData>, envelope: &Arc<Clearance>) -> Arc<Self> {
+        let c = &**course;
+        let cover = data.water.river_cover(&data.cover);
+        let mut nodes = TerrainNodes::new();
+        gyeongwon_cutting(c, &mut nodes);
+        if c.line.code == "Kc" && c.stations.iter().any(|s| s.stop.code == "K113") {
+            seobinggo_road_cut(&mut nodes);
+        }
+        let hub = yongsan_tracks(c);
+        let rails = Rails { mountain: &|d| mountain_section(c, d), anyang_x, yongsan: hub.is_some(), nodes };
+        let heights = Arc::new(Heights::new(c, &data.raster, &cover.cover, rails));
+        let roads = line_roads(c, data);
+        let base = heights.clone();
+        let base = Arc::new(move |x: f64, z: f64| base.road_base(x, z));
+        let clear = envelope.clone();
+        let clear = Arc::new(move |x: f64, z: f64, w: f64, l: f64, turn: f64| clear.floor(x, z, w, l, turn));
+        let grade = Arc::new(RoadGrade::new(course.clone(), base, clear, roads.clone()));
+        let carve = grade.clone();
+        let carve = Arc::new(move |x: f64, z: f64, y: f64| carve.cut(x, z, y));
+        let mut junction: HashMap<Cell, Vec<YongsanPoint>> = HashMap::new();
+        if let Some(hub) = &hub {
+            for line in [&hub.ktx, &hub.spur, &hub.down, &hub.up, &hub.one_down, &hub.one_up] {
+                for p in line.points() {
+                    junction.entry(((p.x / 8.).floor() as i32, (p.z / 8.).floor() as i32)).or_default().push(*p);
+                }
+            }
+        }
+        Arc::new(Self {
+            course: course.clone(),
+            data: data.clone(),
+            envelope: envelope.clone(),
+            surface: Ground::new(course, &heights, &data.water, carve),
+            cover,
+            roads,
+            grade,
+            junction,
+            levels: SidetrackLevels::default(),
+            roofs: OnceLock::new(),
+        })
+    }
+    /// Let the verges of the track ask this land, for as long as it exists.
+    pub fn attach_verges(self: &Arc<Self>) {
+        let [planting, ground, pier] = [(); 3].map(|_| Arc::downgrade(self));
+        set_verge_land(&self.course, VergeLand {
+            planting_clear: Box::new(move |x, z, w| planting.upgrade().is_none_or(|l| l.planting_clear(x, z, w))),
+            ground: Some(Box::new(move |x, z| ground.upgrade().map_or(0., |l| l.ground(x, z)))),
+            rail_pier_clear: Some(Box::new(move |x, z, r| pier.upgrade().is_none_or(|l| l.rail_pier_clear(x, z, r, false)))),
+        });
+    }
+    /// `roofAt`, known once the city is there.
+    pub fn set_roofs(&self, roof: impl Fn(f64, f64) -> f64 + Send + Sync + 'static) {
+        let _ = self.roofs.set(Box::new(roof));
+    }
+    /// `type(x, z)`.
+    pub fn class(&self, x: f64, z: f64) -> u8 {
+        if is_water(&self.cover.cover, anyang_x, x, z) { 1 } else { self.cover.cover.at(x, z) }
+    }
+    fn on_junction(&self, x: f64, y: f64, z: f64) -> bool {
+        let near = |p: &YongsanPoint| {
+            let (dx, dz) = (x - p.x, z - p.z);
+            (y - p.y).abs() < 4.5 && (dx * p.dx + dz * p.dz).abs() <= 1.01 && (dx * p.dz - dz * p.dx).abs() < 1.7
+        };
+        let range = |q: f64| ((q - 2.) / 8.).floor() as i32..=((q + 2.) / 8.).floor() as i32;
+        !self.junction.is_empty()
+            && range(x).any(|i| range(z).any(|j| self.junction.get(&(i, j)).is_some_and(|points| points.iter().any(near))))
+    }
+    fn formation(&self, x: f64, z: f64) -> f64 {
+        self.levels.at(&self.data.sidetracks, &self.surface, &self.envelope, &self.course, x, z)
+    }
+    // These tracks are scenery only. Player and traffic geometry use the route file.
+    fn side_track(&self, row: [f64; 4]) -> Option<SideTrack> {
+        let c = &*self.course;
+        let code = &*c.line.code;
+        let overlay = if matches!(code, "K4" | "Kd") {
+            hanyang_overlay(c, row, &|x, z| self.formation(x, z))
+        } else {
+            Overlay::Keep
+        };
+        let (row, lead) = match overlay {
+            Overlay::Keep => (row, None),
+            Overlay::Remove => return None,
+            Overlay::Lead { row, y, h } => (row, Some((y, h))),
+        };
+        let [x, z, u, v] = row;
+        let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
+        let length = js::hypot(&[dx, dz]);
+        if yongsan_north_mapped(c, cx, cz)
+            || gyeongwon_mapped(c, cx, cz)
+            || oksu_mapped(c, cx, cz)
+            || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
+            || oryu_mapped_yard(c, cx, cz)
+            || guro_right_of_way(c, cx, cz)
+        {
+            return None;
+        }
+        if code == "K1" {
+            let t = -0.866 * (cx + 9573.) + 0.5 * (cz - 7760.);
+            let q = -0.5 * (cx + 9573.) - 0.866 * (cz - 7760.);
+            if t >= -300. && t < 390. && q > -6. && q < 31. {
+                return None;
+            }
+        }
+        if code == "K9" {
+            // Local coordinates along the depot throat. Gaehwa supplies the graded yard.
+            let (dx, dz) = (cx + 16016., cz + 1380.1);
+            let (along, across) = (-0.940686 * dx + 0.339278 * dz, -0.339278 * dx - 0.940686 * dz);
+            if along > -155. && along < 560. && across > -24. && across < 133. {
+                return None;
+            }
+        }
+        if length < 0.4
+            || lead.is_none() && self.envelope.floor(cx, cz, 5., length, -js::atan2(dx, dz)) != f64::NEG_INFINITY
+        {
+            return None;
+        }
+        let level = |x: f64, z: f64| oksu_rail_level(c, x, z, self.formation(x, z));
+        let (y, h) = lead.unwrap_or_else(|| (level(x, z), level(u, v)));
+        let sunk = (y - h).abs() > 0.18 * length || js::min(y, h) < 6. && self.water(cx, cz);
+        (!sunk && !self.on_junction(cx, (y + h) / 2. + 0.593, cz)).then_some(SideTrack { x, z, u, v, y, h })
+    }
+    /// The mapped side tracks of a 250 m cell.
+    pub fn sidetracks(&self, b: &Batch, cell: Cell) {
+        for track in self.background_tracks(cell) {
+            self.sidetrack(b, track);
+        }
+    }
+    fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack) {
+        let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
+        let length = js::hypot(&[dx, dz]);
+        let mut dir = v3(dx, h - y, dz);
+        let span = dir.length();
+        dir.normalize();
+        let normal = v3(dz / length, 0., -dx / length);
+        let up = *v3(0., 0., 0.).cross_vectors(dir, normal);
+        let turn = *Quaternion::default().set_from_rotation_matrix(*Matrix4::new().make_basis(normal, up, dir));
+        let block = |key: Mat, t: f64, q: f64, level: f64, size: Vector3, color: u32| {
+            let mut p = v3(cx, (y + h) * 0.5 + level, cz);
+            p.add_scaled_vector(dir, t).add_scaled_vector(normal, q);
+            b.add(&PAVING, key, Matrix4::new().compose(p, turn, size), color);
+        };
+        draw_sidetrack_bed(b, &PAVING, &self.surface, [x, z, u, v], y, h);
+        // Contact wire and headspan. The two ends of every span share
+        // the adjacent track elevation, even on sloped or curved sections.
+        block(Mat::STEEL, 0., 0., 5.19, v3(0.044, 0.044, span + 0.05), 0x443d34);
+        block(Mat::STEEL, 0., 0., 5.98, v3(0.039, 0.042, span + 0.05), 0x3a3734);
+        let droppers = (span / 5.).ceil();
+        for n in 0..droppers as i32 {
+            let t = ((n as f64 + 0.5) / droppers - 0.5) * span;
+            block(Mat::STEEL, t, 0., 5.58, v3(0.028, 0.79, 0.028), 0x46443f);
+        }
+        if span > 6. {
+            // Try either shoulder, then the narrower gap in a parallel yard.
+            let free = |q: &f64| {
+                let (px, pz) = (x + normal.x * q, z + normal.z * q);
+                self.envelope.floor(px, pz, 1.52, 1.52, 0.) == f64::NEG_INFINITY
+                    && sidetrack_mast_clear(&self.data.yards, px, pz)
+            };
+            if let Some(q) = [2.32, -2.32, 2., -2.].into_iter().find(free) {
+                let (side, end) = (js::sign(q), -span / 2.);
+                block(Mat::BASE, end, q, 3.44, v3(0.21, 6.52, 0.21), 0x979a95);
+                for level in [2.1, 5.3, 6.58] {
+                    block(Mat::BASE, end, q, level, v3(0.252, 0.092, 0.252), 0x60605a);
+                }
+                block(Mat::CEMENT, end, q, 0.73, v3(0.42, 1.12, 0.42), 0x938f84);
+                block(Mat::CEMENT, end, q - side * 0.22, 0.12, v3(0.98, 0.32, 0.74), 0x8c8980);
+                block(Mat::BASE, end, side * 0.95, 6.62, v3(3.03, 0.11, 0.11), 0x999b94);
+                block(Mat::RUBBER, end, 0., 6.32, v3(0.134, 0.57, 0.14), 0x50432f);
+                block(Mat::STEEL, end, 0., 5.65, v3(0.055, 0.95, 0.055), 0x484542);
+                block(Mat::STEEL, end, side * 0.53, 5.31, v3(1.54, 0.06, 0.07), 0x5c5a53);
+            }
+        }
+        for s in [-1., 1.] {
+            block(Mat::STEEL, 0., s * 0.751, 0.513, v3(0.088, 0.141, span + 0.04), 0x714b39);
+            block(Mat::STEEL, 0., s * 0.751, 0.584, v3(0.069, 0.018, span + 0.04), 0xb5aa98);
+        }
+        let count = (span / 0.71).ceil();
+        for n in 0..count as i32 {
+            let t = ((n as f64 + 0.5) / count - 0.5) * span;
+            block(Mat::SLEEPER, t, 0., 0.39, v3(2.34, 0.13, 0.22), 0x817669);
+        }
+    }
+    // Decks and approach streets must change detail on the same 250 m
+    // boundary. Building tiles are 176 m wide and do not share that edge.
+    /// `bridgeSpans`: the distant road bridges around a cell.
+    pub fn bridge_spans(&self, kit: &Arc<Surfaces>, (u, v): Cell, low: bool) -> Model {
+        if !kit.has(DECK) {
+            let plain = Material { roughness: 0.92, ..Material::standard() };
+            kit.set("Seoul distant deck", plain.with_program(Program("seoul-distant-deck"), vec![]));
+        }
+        let c = &*self.course;
+        let b = Batch::new(&self.course, kit, "Distant bridge decks");
+        let reach = corridor_reach(low);
+        let around = (u - reach..=u + reach).flat_map(|i| (v - reach..=v + reach).map(move |j| (i, j)));
+        for id in around.filter(|(i, j)| (i - u).abs().max((j - v).abs()) > 2).flat_map(|cell| self.roads.cell(cell)) {
+            let road = &self.roads[id];
+            if !road.bridge || road.width < 7. || far_bridge_deck(road, c) {
+                continue;
+            }
+            let &Road { x, z, u, v, width: w, .. } = road;
+            let angle = js::atan2(u - x, v - z);
+            let truss = c.line.code == "Ke" && {
+                let row = [x, z, u, v, w, 1., road.forward, road.back, road.freeway as u32 as f64];
+                banghwa_deck(&row).is_some_and(|d| d.truss)
+            };
+            let Grade { a: from, b: to, upper, .. } = distant_profile(self, &self.grade, id, road);
+            let (length, cx, cz, top) = (road.length(), (x + u) / 2., (z + v) / 2., (from + to) / 2.);
+            let mut m = Matrix4::new();
+            m.make_rotation_from_euler(Euler::ordered(js::atan2(from - to, length), angle, 0., Order::YXZ));
+            m.scale(v3(if upper { 13.5 } else { w }, 1.6, js::hypot(&[length, from - to]) + 2.)).set_position(cx, top - 0.8, cz);
+            b.add(&PAVING, DECK, &m, 0x5b5c5e);
+            let open = !truss && (!upper || cz < 3900. || cz > 4780.);
+            if open && self.envelope.floor(cx, cz, w, 5., -angle) == f64::NEG_INFINITY {
+                let foot = self.ground(cx, cz) - 1.;
+                if foot < top - 1.5 {
+                    b.block(DECK, cx, (top - 1.5 + foot) / 2., cz, w * 0.58, top - 1.5 - foot, 2., 0x868278, angle);
+                }
+            }
+        }
+        b.finish()
+    }
+    /// The textured terrain tiles within sight.
+    pub fn tiles(&self, x: f64, z: f64) -> impl Iterator<Item = Key> + '_ {
+        let range = |q: f64| ((q - 1880.) / SIZE).floor() as i32..=((q + 1880.) / SIZE).floor() as i32;
+        let (i, j) = (range(x), range(z));
+        i.flat_map(move |i| j.clone().map(move |j| (i, j))).filter(|k| self.data.raster.contains_key(k))
+    }
+}
+impl Surface for SeoulLand {
+    fn ground(&self, x: f64, z: f64) -> f64 {
+        self.surface.ground(x, z)
+    }
+}
+impl Land for SeoulLand {
+    fn road_base(&self, x: f64, z: f64) -> f64 {
+        self.surface.heights.road_base(x, z)
+    }
+    fn water(&self, x: f64, z: f64) -> bool {
+        self.class(x, z) == 1
+    }
+    // Keep simplified building rectangles out of the surface track footprint.
+    fn on_track(&self, x: f64, z: f64, w: f64, l: f64, angle: f64) -> bool {
+        self.course.line.code == "Kc" && gyeongwon_building(x, z) || on_track(&self.data.yards, x, z, w, l, angle)
+    }
+    fn planting_clear(&self, x: f64, z: f64, width: f64) -> bool {
+        planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
+    }
+    fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
+        rail_pier_clear(&self.roads, &self.data.yards, x, z, radius, ignore_paths)
+    }
+    fn roof_at(&self, x: f64, z: f64) -> f64 {
+        self.roofs.get().map_or(f64::NEG_INFINITY, |roof| roof(x, z))
+    }
+    fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
+        let rows = self.data.yards.get(&cell).into_iter().flatten();
+        rows.filter_map(|row| self.side_track(*row)).collect()
+    }
+    fn background_towers(&self, cell: Cell) -> &[[f64; 6]] {
+        self.data.towers.get(&cell).map_or(&[], |rows| rows)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course, model};
+    use crate::seoul::seongsu::Roads;
+
+    #[test]
+    fn same_as_web() {
+        let water = SeoulWater::load().unwrap();
+        let raster: HashMap<String, Box<[f64]>> =
+            serde_json::from_slice(&unzip("data/seoul-dem.bin").unwrap()).unwrap();
+        let raster: Raster = raster.into_iter().map(|(k, v)| (tile_key(&k).unwrap(), v)).collect();
+        let raster = Arc::new(raster);
+        let yards: HashMap<String, Box<[[f64; 4]]>> =
+            serde_json::from_slice(&unzip("data/seoul-yards.bin").unwrap()).unwrap();
+        let yards: Yards = yards.into_iter().map(|(k, v)| (tile_key(&k).unwrap(), v)).collect();
+        let cover = water.river_cover(&Cover::decode(&unzip("data/seoul-cover.bin").unwrap()).unwrap()).cover;
+        check("scene/seoul-land", |_, input| {
+            let c = course(input);
+            let mountain = input["mountain"].nums();
+            let node = |row: &[f64]| {
+                let key = (row[0] as i32, row[1] as i32);
+                (key, TunnelNode { range: row[2], x: row[3], y: row[4], inside: row[5] })
+            };
+            let heights = Heights::new(&c, &raster, &cover, Rails {
+                mountain: &|d| mountain.contains(&d),
+                anyang_x,
+                yongsan: input["yongsan"].bool(),
+                nodes: input["nodes"].nums().chunks_exact(6).map(node).collect(),
+            });
+            let mut cut: Vec<_> = heights.cut.iter().map(|(k, h)| [k.0 as f64, k.1 as f64, *h]).collect();
+            let order = |a: &[f64], b: &[f64]| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1]));
+            cut.sort_by(|a, b| order(a, b));
+            let nodes = heights.nodes.iter();
+            let mut nodes: Vec<_> =
+                nodes.map(|(k, n)| [k.0 as f64, k.1 as f64, n.range, n.x, n.y, n.inside]).collect();
+            nodes.sort_by(|a, b| order(a, b));
+            // The case file carves the same made-up hollows.
+            let carve = |x: f64, z: f64, base: f64| js::min(base, 30. + (x * 3. + z * 5.) % 41.);
+            let ground = Ground::new(&c, &Arc::new(heights), &water, Arc::new(carve));
+            let points = input["points"].nums();
+            let points = || points.chunks_exact(2).map(|p| (p[0], p[1]));
+            let tiles = input["tiles"].nums();
+            let tiles: Vec<Geometry> = std::thread::scope(|s| {
+                let jobs: Vec<_> =
+                    tiles.chunks_exact(2).map(|k| s.spawn(|| ground.mesh((k[0] as i32, k[1] as i32)))).collect();
+                jobs.into_iter().map(|j| j.join().unwrap()).collect()
+            });
+            Value::object([
+                ("cut", Value::F64(cut.concat())),
+                ("nodes", Value::F64(nodes.concat())),
+                ("base", Value::F64(points().map(|(x, z)| ground.heights.road_base(x, z)).collect())),
+                ("ground", Value::F64(points().map(|(x, z)| ground.ground(x, z)).collect())),
+                ("water", points().map(|(x, z)| is_water(&cover, anyang_x, x, z)).collect::<Vec<_>>().into()),
+                ("onTrack", points().map(|(x, z)| on_track(&yards, x, z, 12., 30., x)).collect::<Vec<_>>().into()),
+                ("clear", {
+                    let wet = |x: f64, z: f64| is_water(&cover, anyang_x, x, z);
+                    let none = RoadNetwork::default();
+                    points().map(|(x, z)| planting_clear(wet, &none, &yards, x, z, 6.)).collect::<Vec<_>>().into()
+                }),
+                ("tiles", tiles.iter().map(Value::from).collect::<Vec<_>>().into()),
+            ])
+        });
+    }
+
+    /// The course of a case, with the tracks around Seongsu on Line 2.
+    pub fn joined(input: &Value) -> Arc<Course> {
+        let mut c = Arc::into_inner(course(input)).unwrap();
+        if let [a, b, d, e] = input["roads"].some().map_or(&[][..], Value::list) {
+            let roads = [a, b, d, e].map(course);
+            Arc::make_mut(&mut c.track).seongsu = Some(Roads::new(move || roads.each_ref().map(Arc::clone)));
+        }
+        Arc::new(c)
+    }
+    /// The whole line as the app makes it, with the real roads.
+    #[test]
+    fn lines_same_as_web() {
+        let data = LandData::load().unwrap();
+        let kit = Surfaces::open();
+        check("scene/seoul-land-line", |_, input| {
+            let c = joined(input);
+            let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+            let pairs = |name: &str| input[name].nums().chunks_exact(2).map(|p| (p[0], p[1])).collect::<Vec<_>>();
+            let cells = |name: &str| pairs(name).into_iter().map(|(i, j)| (i as i32, j as i32)).collect::<Vec<Cell>>();
+            let points = pairs("points");
+            let flags = |test: &dyn Fn(f64, f64) -> bool| points.iter().map(|p| test(p.0, p.1)).collect::<Vec<_>>().into();
+            let tracks = |cell: &Cell| land.background_tracks(*cell).into_iter().flat_map(|t| [t.x, t.z, t.u, t.v, t.y, t.h]);
+            let drawn = |cell: &Cell| {
+                let b = Batch::new(&c, &kit, "Street");
+                land.sidetracks(&b, *cell);
+                model(&b.finish(), &kit)
+            };
+            let decks = |(n, cell): (usize, &Cell)| model(&land.bridge_spans(&kit, *cell, n % 2 == 1), &kit);
+            Value::object([
+                ("ground", Value::F64(points.iter().map(|p| land.ground(p.0, p.1)).collect())),
+                ("clear", flags(&|x, z| land.planting_clear(x, z, 6.))),
+                ("pier", flags(&|x, z| land.rail_pier_clear(x, z, 1.3, true))),
+                ("onTrack", flags(&|x, z| land.on_track(x, z, 12., 30., x))),
+                ("tracks", Value::F64(cells("yards").iter().flat_map(tracks).collect())),
+                ("drawn", cells("drawn").iter().map(drawn).collect::<Vec<_>>().into()),
+                ("decks", cells("decks").iter().enumerate().map(decks).collect::<Vec<_>>().into()),
+            ])
+        });
+    }
+}

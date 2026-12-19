@@ -568,7 +568,7 @@ impl Inner {
             stack: Vec::new(),
             path: surface::Path::default(),
             #[cfg(feature = "trace")]
-            trace: Trace::default(),
+            trace: Trace::begin(),
         }
     }
     fn width(&self) -> f64 {

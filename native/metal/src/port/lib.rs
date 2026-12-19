@@ -4,6 +4,7 @@
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub mod canvas;
 pub mod course;
+pub mod game;
 pub mod geom;
 pub mod i18n;
 pub mod identity;
@@ -20,6 +21,7 @@ pub mod scene;
 #[cfg(any(test, feature = "oracle"))]
 pub mod scn;
 pub mod seoul;
+pub mod session;
 pub mod simulation;
 pub mod texture;
 pub mod train;
