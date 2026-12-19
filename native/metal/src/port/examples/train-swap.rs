@@ -117,6 +117,10 @@ fn main() {
                     shadows += 1;
                     println!("  {}: shadow {} {} on the web", old["name"], old["cast"], old["receive"]);
                 }
+                if old["depth"].is_null() != draw.depth.is_none() {
+                    shadows += 1;
+                    println!("  {}: material for shadows {} on the web", old["name"], old["depth"]);
+                }
                 let paint = &materials[&old["material"].as_u64().unwrap()];
                 if checked.insert(draw.material) {
                     for (name, value) in &material.params {

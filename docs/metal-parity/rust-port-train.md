@@ -17,12 +17,14 @@
 - `CoachMesh`는 점을 넣는 순간 GPU 형식(`CoachVertex`, 40바이트)으로 바꿔 저장한다. 반올림식은 웹의 `Packed.geometry()`와 같다.
 - `Train`은 본체 모델 하나와 객실 모델 셋(선두, 중간, 후미)을 `SceneSink`에 넘긴다. 칸 `i`의 자리는 본체 모델의 노드 `i + 1`, 객실 모델의 노드 `1`이다. 칸을 바꾸면 본체를 숨기고 객실을 보인다.
 - 다음 칸의 객실을 작업 스레드에서 미리 만들려면 `needs_saloon`으로 종류를 묻고 `saloon`을 만들어 `set_saloon`에 준다.
+- 승객이 탄 편성은 `show` 대신 `show_own`으로 올리고, 승객이 칸을 고르면 `choose_car`를 부른다. 웹의 세계가 그때 붙어 있는 모든 부품의 그림자를 켜기 때문이다(`world.ts`의 `buildTrain`, `passengerChoice`). 시점만 바꿀 때는 `set_interior_car`다.
 - 배경 열차의 차체는 문자열과 함수 대신 열거형 `CarModel`로 구분하며 같은 모델은 정점을 함께 쓴다.
 
 ## 렌더러가 지킬 것
 
 - 재질의 `program`은 `rail-v3-body`, `rail-v3-glass`, `rail-v3-atlas`, `rail-v3-screen`, `intercity`, `intercity-rear`이고 매개변수 이름은 웹의 uniform과 같다.
-- 웹은 그림자에 `customDepthMaterial`(`rail-depth`)을 쓴다. `Draw`에는 이 자리가 없으므로 `rail-v3-*` 재질의 그리기는 그림자에서 `rail-depth`를 쓰고 `railPlug`, `railDoors`, `railSize`, `railMotion`을 본체 재질에서 읽어야 한다.
+- 문과 손잡이는 셰이더가 움직이므로 그림자도 `Draw::depth`의 재질(`rail-depth`)로 그린다. 집전장치는 이 값이 없다. three.js의 `clone()`이 `customDepthMaterial`을 옮기지 않아 웹도 기본 깊이 재질로 그리기 때문이다.
+- `set_draw_shadow`는 이미 올린 객실을 승객이 고를 때만 부른다.
 - `CoachVertex`의 법선과 색의 네 번째 값은 채움이다. 배경 열차의 `uv`와 `slide`는 쓰지 않는다.
 
 ## 대조 결과
@@ -34,13 +36,34 @@
 | `train/body.mjs` | 46개 편성 × 선두·중간·후미 × 보통·상세·원거리의 옆면, 지붕, 기기, 전면과 집전장치·차호, 배경 열차 6종. 묶음마다 정점 수·색인 수·CRC-32·경계구 |
 | `train/coatings.mjs` | 46개 편성의 재질 매개변수와 무늬 텍스처 |
 | `train/index.mjs` | 46개 편성의 조립, 일곱 단계의 주행·출입문·제어기 움직임, 칸 전환, 노선 화면의 평면과 재질 색 |
+| `train/ride.mjs` | 승객이 탄 편성 5가지에서 칸을 옮길 때의 그림자 설정 |
 
 `train/index.mjs`는 물체를 만든 순서(`id`)로 견준다. three.js가 같은 거리의 물체를 그 순서로 그리기 때문이다.
 
-오라클은 `seoul-math`를 WebAssembly로 빌드한다. Homebrew의 cargo가 PATH에서 rustup보다 앞서면 `can't find crate for std`로 실패한다. 그때는 `PATH=$HOME/.cargo/bin:$PATH RUSTUP_TOOLCHAIN=stable`로 따로 빌드하고 `PORT_MATH_WASM`에 그 파일을 준다.
+### 실제 장면에서 그리기
+
+`train-swap`은 웹 장면 묶음에서 차량 물체마다 정점, 자리, 그림자 설정을 이식 출력으로 바꾼다. 재질과 텍스처, 나머지 장면은 웹의 것이다. 대응하는 물체가 없거나 값이 다르면 출력한다.
+
+```sh
+node scripts/port/scene-base.mjs ext-k3-oksu <폴더>
+cargo run --release -p seoul-port --features oracle --example train-swap -- <폴더>/ext-k3-oksu
+seoul-metal --headless --mute --scene <폴더>/ext-k3-oksu.train.scn --capture train.png
+```
+
+1440×810으로 그려 웹 묶음을 그린 화면과 비교했다.
+
+| 포즈 | 바꾼 물체 | 다른 화소 | 가장 큰 차이(0~255) |
+|---|---:|---:|---:|
+| `ext-k3-oksu` | 70 / 70 | 0 | 0 |
+| `ext-k1-311047` (마주 오는 편성 포함) | 69 / 69 | 0 | 0 |
+| `ext-k2-ttukseom` | 35 / 35 | 0 | 0 |
+
+장면은 실행마다 하나씩 그려야 한다. 한 번 실행해 다른 장면에 이어 그리면 몇 화소가 1단계 달라진다. 웹 묶음의 색인 형식만 바꿔 이어 그려도 같은 다섯 화소가 달라지므로 이식과 관계없는 렌더러의 현상이다.
+
+K1에서는 제동 제어기의 법선 네 값이 1만큼 다르지만 화면에는 나타나지 않는다. 반올림 경계(-16383.5)에 놓인 값이며, 같은 웹 코드가 Node의 `Math`로는 -16384, Chrome의 함수로는 -16383을 낸다. 묶음은 Node로 만들었고 이식 출력은 Chrome 쪽과 같다.
 
 ## 남은 일
 
 - 텍스처는 `Canvases`로 밖에서 받는다. 플레이어 열차의 행선기·차호·안내 화면, 노선 화면, 객실 감시 화면은 `player.rs`가 붙인다([rust-port-cab.md](rust-port-cab.md)). 마주 오는 열차에는 아직 붙지 않았다.
-- 렌더러가 `Shape::Coach`를 아직 그리지 않아 이 코드로 그린 화면은 없다.
+- 앱은 아직 이 코드를 쓰지 않는다. 렌더러의 `SceneSink` 구현을 기다린다.
 - 생성 시간은 다른 작업이 함께 도는 기계에서만 쟀다(편성 하나 15~106 ms). 조용한 상태에서 다시 재야 한다.

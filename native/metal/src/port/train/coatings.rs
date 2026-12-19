@@ -49,6 +49,8 @@ pub struct Motion {
 #[derive(Clone, Debug)]
 pub struct Coatings {
     pub keys: [Mat; 4],
+    /// For shadows: doors and straps move there too.
+    pub depth: Mat,
     /// Of the route screen and the paper timetable on the desks of lines 2 to 8.
     pub route: Option<[Mat; 2]>,
     pub state: Motion,
@@ -117,7 +119,7 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
     };
     let bench = bays[1] - spec.door_width - 0.222;
     let pitch = plan.map_or_else(|| bench / js::max(1., js::round(bench / 0.457)), |p| p.pitch);
-    let mut out = Coatings { keys: [Mat(0); 4], route: None, state, bays };
+    let mut out = Coatings { keys: [Mat(0); 4], depth: Mat(0), route: None, state, bays };
     let flag = |on: bool| Param::Number(f64::from(on));
     // `moving` relies on the first four staying in front.
     let params: Vec<(&'static str, Param)> = vec![
@@ -136,6 +138,9 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
         ("railPitch", pitch.into()),
         ("railDarkText", flag(code == "G")),
     ];
+    let shadow = params.iter().filter(|(name, _)| ["railDoors", "railMotion", "railSize", "railPlug"].contains(name)).cloned().collect();
+    out.depth = kit.set(&format!("Rolling stock {id} / depth"), Material::depth().with_program(Program("rail-depth"), shadow));
+    kit.edit(out.depth, false, |m| (m.side, m.force_single_pass) = (Side::Front, false));
     let base = || Material { vertex_colors: true, ..Material::standard() };
     let kinds = [
         ("body", "rail-v3-body", base()),
@@ -161,7 +166,7 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
         [("map", screen), ("sheet", card)].map(|(name, material)| {
             let key = kit.set(&format!("Rolling stock {id} / route {name}"), material);
             // `set` makes every surface double-sided; these two are not.
-            kit.edit(key, false, |m| m.side = Side::Front);
+            kit.edit(key, false, |m| (m.side, m.force_single_pass) = (Side::Front, false));
             key
         })
     });
@@ -184,9 +189,17 @@ impl Coatings {
                 }
             })
         }
+        kit.edit(self.depth, false, |m| {
+            for (slot, values) in m.params.iter_mut().zip([&self.state.doors[..], &self.state.motion]) {
+                if let Param::Numbers(v) = &mut slot.1 {
+                    v.copy_from_slice(values)
+                }
+            }
+        })
     }
     pub fn dispose(&self, kit: &Surfaces) {
         kit.remove(&self.keys);
+        kit.remove(&[self.depth]);
         kit.remove(self.route.as_ref().map_or(&[], |r| &r[..]))
     }
 }
