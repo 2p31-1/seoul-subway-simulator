@@ -16,6 +16,23 @@ use std::time::{Duration, Instant};
 
 const FRAME: f64 = 1000. / 60.;
 
+/// 이 스레드가 실제로 쓴 CPU 시간(ms). 다른 일로 바쁜 기계에서도 순서를 빼앗긴 동안은 세지 않는다.
+fn cpu() -> f64 {
+    #[repr(C)]
+    struct Time {
+        seconds: i64,
+        nanos: i64,
+    }
+    unsafe extern "C" {
+        fn clock_gettime(clock: u32, out: *mut Time) -> i32;
+    }
+    const THREAD: u32 = 16;
+    let mut now = Time { seconds: 0, nanos: 0 };
+    // SAFETY: `Time` is `timespec` on 64-bit macOS.
+    assert_eq!(unsafe { clock_gettime(THREAD, &mut now) }, 0);
+    now.seconds as f64 * 1e3 + now.nanos as f64 * 1e-6
+}
+
 struct Player {
     game: Game,
     world: RailWorld,
@@ -121,7 +138,7 @@ fn trip(railway: &Railway, pick: &Pick, mode: Mode, seconds: f64, paced: bool) {
     p.with(|game, scene| game.begin(scene, 0.));
     println!("첫 프레임 {:.0} ms", start.elapsed().as_secs_f64() * 1e3);
 
-    let (mut times, mut heavy) = (vec![], Calls::default());
+    let (mut times, mut work, mut heavy) = (vec![], vec![], Calls::default());
     let mut events = vec![];
     // The clock starts here, so the first frame is not taken for a hitch.
     let clock = Instant::now();
@@ -141,16 +158,17 @@ fn trip(railway: &Railway, pick: &Pick, mode: Mode, seconds: f64, paced: bool) {
             1440 => p.press(Key::Digit(2)),
             _ => (),
         }
-        let frame = Instant::now();
+        let (frame, before) = (Instant::now(), cpu());
         p.with(|game, scene| game.frame(scene, now));
-        let spent = frame.elapsed().as_secs_f64() * 1e3;
+        let (used, spent) = (cpu() - before, frame.elapsed().as_secs_f64() * 1e3);
+        work.push(used);
         times.push(spent);
         let calls = p.stage.take();
         if calls.inserted > heavy.inserted {
             heavy = calls;
         }
-        if paced && spent > 30. {
-            println!("  느린 프레임 {:.1}초 {spent:.0} ms, 시점 {:?}, 남은 일 {}, {calls:?}", now / 1e3, p.world.view.mode, p.world.pending());
+        if paced && used > 4. {
+            println!("  느린 프레임 {:.1}초 CPU {used:.1} ms, 벽시계 {spent:.0} ms, 시점 {:?}, 남은 일 {}, {calls:?}", now / 1e3, p.world.view.mode, p.world.pending());
         }
         for effect in p.game.effects() {
             if let Effect::Event(name, at) = effect {
@@ -165,7 +183,8 @@ fn trip(railway: &Railway, pick: &Pick, mode: Mode, seconds: f64, paced: bool) {
             std::thread::sleep(Duration::from_secs_f64((now / 1e3 - clock.elapsed().as_secs_f64()).max(0.)));
         }
     }
-    report("프레임 CPU", &mut times);
+    report("프레임 CPU", &mut work);
+    report("프레임 벽시계", &mut times);
     let s = &p.game.sim;
     println!("가장 많이 넣은 프레임 {heavy:?}");
     println!("{:.0} m 주행, {}역 정차, 평균 {}점, 상태 {:?}, 단계 {:?}", s.distance_travelled, s.results.len(), s.score(), s.phase, p.game.stage);

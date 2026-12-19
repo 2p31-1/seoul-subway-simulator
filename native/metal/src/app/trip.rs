@@ -277,5 +277,5 @@ pub(super) fn modifiers(state: winit::keyboard::ModifiersState) -> Modifiers {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "web-oracle"))]
 mod tests;
