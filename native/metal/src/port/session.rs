@@ -90,6 +90,116 @@ impl Railway {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::{Action, Effect, Scene};
+    use crate::scene::glide::Controls;
+    use crate::scene::world::view::Mode as View;
+    use crate::oracle::{Value, check};
+    use crate::seoul::service::departures;
+    use crate::simulation::tests::{control, mode, row};
+
+    /// A trip has no need of a scene here.
+    struct Nowhere;
+    #[rustfmt::skip]
+    impl Scene for Nowhere {
+        fn mode(&self) -> View { View::Cab }
+        fn car(&self) -> usize { 0 }
+        fn sitting(&self) -> bool { false }
+        fn switch_to(&mut self, _: &Simulation, _: View) {}
+        fn reset(&mut self, _: &Simulation) {}
+        fn passenger_choice(&mut self, _: &Simulation, _: usize, _: bool) {}
+        fn focus_dispatch(&mut self, _: &Simulation) {}
+        fn follow_mouse(&mut self, _: f64, _: f64) {}
+        fn release_mouse(&mut self) {}
+        fn track_mouse(&mut self, _: f64, _: bool) {}
+        fn move_flight(&mut self, _: f64, _: Controls) {}
+        fn move_cab(&mut self, _: f64) {}
+        fn turn_head(&mut self, _: f64, _: f64) {}
+        fn zoom(&mut self, _: f64) {}
+        fn walk(&mut self, _: f64, _: f64) {}
+        fn render(&mut self, _: &Simulation, _: &Preferences, _: f64, _: f64) {}
+        fn check_contact(&mut self, _: &mut Simulation) {}
+        fn update_settings(&mut self) {}
+    }
+
+    fn listed(all: &[Branch]) -> Value {
+        all.iter()
+            .map(|b| Value::List(vec![(&b.key).into(), b.index.into(), b.dir.into(), (&b.junction).into(), (&b.destination).into()]))
+            .collect::<Vec<_>>()
+            .into()
+    }
+    fn travel(railway: &Railway, input: &Value) -> Value {
+        let mut mode = mode(&input["mode"]);
+        let wall = input["wall"].num();
+        let mut pick = Pick {
+            key: input["key"].text().into(),
+            index: input["index"].num() as usize,
+            dir: input["dir"].num(),
+            booking: None,
+            vehicle: input["vehicle"].text().into(),
+        };
+        if let Some(n) = input["booked"].some() {
+            let runs = railway.runs(&pick.key, 0.).unwrap();
+            pick.booking = Some(departures(&runs, &pick.key, pick.index, pick.dir, 0.).swap_remove(n.num() as usize));
+        }
+        let mut game = railway.depart(&pick, mode, Preferences::default(), wall, None).unwrap();
+        game.stage = crate::game::Stage::On;
+        let mut legs = vec![];
+        for leg in input["legs"].list() {
+            let sim = &mut game.sim;
+            let from = sim.current_platform().stop.name.clone();
+            let mut rows = row(sim).to_vec();
+            let mut controls = leg["controls"].list().iter().peekable();
+            for tick in 0..leg["ticks"].num() as usize {
+                while let Some(c) = controls.next_if(|c| c[0].num() == tick as f64) {
+                    control(sim, c[1].text(), &c.list()[2..]);
+                }
+                sim.step(0.5);
+                if tick % 10 == 0 {
+                    rows.extend(row(sim));
+                }
+            }
+            rows.extend(row(sim));
+            let choices = railway.branches(&pick, &game.sim);
+            let sim = &game.sim;
+            legs.push(Value::object([
+                ("line", (&sim.course.line.code).into()),
+                ("from", from.into()),
+                ("at", (&sim.current_platform().stop.name).into()),
+                ("destination", sim.destination().into()),
+                ("choices", listed(&choices)),
+                ("results", sim.results.len().into()),
+                ("rows", Value::F64(rows)),
+            ]));
+            let Some(step) = leg["step"].some().map(Value::text) else { break };
+            if let Some(n) = step.strip_prefix("branch ") {
+                let to = &choices[n.parse::<usize>().unwrap() % choices.len()];
+                pick = pick.branch(to);
+                game = railway.depart(&pick, sim.mode, Preferences::default(), wall, Some(sim)).unwrap();
+            } else {
+                game.effects();
+                game.act(&mut Nowhere, Action::parse(step).unwrap());
+                let asked = game.effects().find_map(|e| if let Effect::Restart(mode, plan) = e { Some((mode, plan)) } else { None });
+                let (again, plan) = asked.expect("a restart");
+                (mode, pick) = (again, pick.again(&plan));
+                game = railway.depart(&pick, mode, Preferences::default(), wall, None).unwrap();
+            }
+            game.stage = crate::game::Stage::On;
+        }
+        legs.into()
+    }
+    #[test]
+    fn same_as_web() {
+        let railway = Railway::open().unwrap();
+        check("session", |case, input| match case {
+            "options" => input
+                .list()
+                .iter()
+                .map(|a| listed(&branch_options(&railway.network, a[0].text(), a[1].text(), a[2].num())))
+                .collect::<Vec<_>>()
+                .into(),
+            _ => travel(&railway, input),
+        });
+    }
 
     fn pick(railway: &Railway, key: &str, station: &str, dir: Dir) -> Pick {
         let index = railway.line(key).unwrap().stops.iter().position(|s| s.name == station).unwrap();

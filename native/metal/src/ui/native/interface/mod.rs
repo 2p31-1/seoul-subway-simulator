@@ -786,7 +786,7 @@ impl Interface {
         loop {
             let n = &self.tree.nodes[i];
             if n.style.overflow == Overflow::Scroll {
-                let room = if dy > 0. { n.scroll_range() - n.scroll } else { n.scroll };
+                let room = if dy > 0. { n.scroll_range(self.tree.grid) - n.scroll } else { n.scroll };
                 if let Some(act) = n.action.filter(|_| room > 0.5) {
                     return Some(act);
                 }
@@ -812,7 +812,7 @@ impl Interface {
             self.thrown = None;
             return;
         };
-        let ends = if speed > 0. { n.scroll_range() - n.scroll } else { n.scroll } < 0.5;
+        let ends = if speed > 0. { n.scroll_range(self.tree.grid) - n.scroll } else { n.scroll } < 0.5;
         // Integral of v * DECAY^t over the step.
         let fade = DECAY.powf(ms);
         self.scroll(list, speed * (fade - 1.) / DECAY.ln());
