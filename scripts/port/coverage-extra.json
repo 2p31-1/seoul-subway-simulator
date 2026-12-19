@@ -58,5 +58,10 @@
 {"id":"Kha-sk420","route":"Kh","dir":1,"station":"K420","name":"여주","offset":0,"view":"free","time":"18:50","weather":"clear","date":"2026-03-20","speed":0,"notch":0,"doors":true},
 {"id":"Kha-sk412","route":"Kh","dir":1,"station":"K412","name":"삼동","offset":0,"view":"front","time":"22:30","weather":"cloudy","date":"2026-07-15","speed":0,"notch":0,"doors":false},
 {"id":"Kfa-sk117","route":"Kf","dir":1,"station":"K117","name":"청량리","offset":0,"view":"passenger","time":"07:10","weather":"rain","date":"2026-10-25","speed":0,"notch":0,"doors":true},
-{"id":"Kpa-s101","route":"Kp","dir":1,"station":"101","name":"인천공항1터미널","offset":0,"view":"drone","time":"15:30","weather":"clear","date":"2026-01-12","speed":0,"notch":0,"doors":false}
+{"id":"Kpa-s101","route":"Kp","dir":1,"station":"101","name":"인천공항1터미널","offset":0,"view":"drone","time":"15:30","weather":"clear","date":"2026-01-12","speed":0,"notch":0,"doors":false},
+{"id":"K1a-s144","route":"K1","dir":1,"station":"144","name":"오류동","offset":50,"view":"front","time":"12:00","weather":"clear","date":"2026-03-20","speed":0,"notch":0,"doors":false},
+{"id":"K1b-s144","route":"K1","dir":-1,"station":"144","name":"오류동","offset":-300,"view":"cab","time":"18:50","weather":"cloudy","date":"2026-03-20","speed":0,"notch":0,"doors":false},
+{"id":"K1a-s135-600","route":"K1","dir":1,"station":"135","name":"용산","offset":-600,"view":"front","time":"12:00","weather":"clear","date":"2026-03-20","speed":0,"notch":0,"doors":false},
+{"id":"K1a-s141-420","route":"K1","dir":1,"station":"141","name":"구로","offset":420,"view":"drone","time":"15:30","weather":"clear","date":"2026-03-20","speed":0,"notch":0,"doors":false},
+{"id":"K1b-s136-600","route":"K1","dir":-1,"station":"136","name":"노량진","offset":-600,"view":"cab","time":"07:10","weather":"rain","date":"2026-03-20","speed":0,"notch":0,"doors":false}
 ]

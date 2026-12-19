@@ -1,0 +1,794 @@
+//! 이식한 장면의 모델을 GPU 자료로 바꾼다. 웹 묶음의 레코드와 같은 표에 담기므로 정렬, 제외,
+//! 그림자, 셰이더는 두 출처가 똑같이 거친다.
+//!
+//! 모델 하나의 정점, 인덱스, 인스턴스는 버퍼 세 개에 이어 붙인다. 그리기마다 버퍼를 바꿔 걸지
+//! 않고, 모델을 지우면 버퍼도 함께 사라진다.
+use super::{
+    gpu::Map,
+    material::{Material, program_key},
+    photos::Photos,
+    scene::{COACH, COMMON, Geometry, Instances, Placed, Renderer, Stream, Texture},
+    scn::{self, Kind},
+    texture::{self, Look},
+};
+use glam::{DMat4, DVec3};
+use seoul_port::{
+    geom::{self, Extra, ExtraData, Matrix4, Sphere},
+    material::{Change, Mat, Surfaces},
+    model::{CoachGeometry, CoachVertex, Instance, Model, ModelId, Range, SceneSink, Shape, Topology},
+    texture as port,
+};
+use std::{
+    any::Any,
+    collections::{BTreeMap, HashMap},
+    sync::{Arc, Weak},
+};
+use wgpu::{self as g, util::DeviceExt};
+
+/// 이식한 자료의 번호는 여기서 시작한다. 웹 물체의 번호는 이보다 훨씬 작다.
+pub const NATIVE: u32 = 1 << 31;
+
+const _: () = assert!(size_of::<Instance>() == size_of::<Placed>() && size_of::<CoachVertex>() == 40);
+
+struct Node {
+    parent: Option<usize>,
+    local: DMat4,
+    world: DMat4,
+    visible: bool,
+    /// 위쪽 마디까지 모두 보이는지.
+    shown: bool,
+}
+
+struct Part {
+    id: u32,
+    node: usize,
+    visible: bool,
+    layers: u32,
+    /// 거리에 따라 보이는 그리기와 지금 보이는지.
+    range: Option<(Range, bool)>,
+    shape: usize,
+    material: (Mat, bool),
+    depth: Option<(Mat, bool)>,
+}
+
+struct Placement {
+    nodes: Vec<Node>,
+    parts: Vec<Part>,
+}
+
+impl Placement {
+    /// `from`과 그 아래 마디를 다시 계산하고 바뀐 마디를 표시한다. 부모는 늘 앞에 있다.
+    fn refresh(&mut self, from: usize) -> Vec<bool> {
+        let mut dirty = vec![false; self.nodes.len()];
+        dirty[from] = true;
+        for i in from..self.nodes.len() {
+            let parent = self.nodes[i].parent;
+            if i != from && !parent.is_some_and(|p| dirty[p]) {
+                continue;
+            }
+            dirty[i] = true;
+            let (world, shown) = parent.map_or((DMat4::IDENTITY, true), |p| (self.nodes[p].world, self.nodes[p].shown));
+            let node = &mut self.nodes[i];
+            node.world = if parent.is_some() { world * node.local } else { node.local };
+            node.shown = shown && node.visible;
+        }
+        dirty
+    }
+}
+
+/// 같은 원본 화소와 저장 방법이면 텍스처 하나를 함께 쓴다.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Source {
+    File(String),
+    Memory(usize),
+}
+
+struct Picture {
+    /// 사진을 아직 푸는 중이면 비어 있다.
+    texture: Option<g::Texture>,
+    look: Look,
+    users: usize,
+    /// 원본의 주소를 열쇠로 쓰는 동안 그 주소가 다시 쓰이지 않게 붙든다. 화소는 붙들지 않는다.
+    _pin: Option<Weak<dyn Any + Send + Sync>>,
+}
+
+struct Loaded {
+    id: u32,
+    users: usize,
+    look: Look,
+    picture: Option<(Source, [bool; 4])>,
+}
+
+struct Surface {
+    id: u32,
+    users: usize,
+    textures: Vec<u64>,
+    /// 셰이더 원문이 아직 오지 않았다.
+    waiting: bool,
+}
+
+struct Solid {
+    id: u32,
+    users: usize,
+    _pin: Weak<dyn Any + Send + Sync>,
+}
+
+#[derive(Default)]
+pub struct Native {
+    kit: Option<Arc<Surfaces>>,
+    /// 재질 변경을 어디까지 읽었는지.
+    seen: u64,
+    next: u32,
+    models: BTreeMap<u64, Placement>,
+    shapes: HashMap<usize, Solid>,
+    materials: Map<(Mat, bool), Surface>,
+    textures: Map<u64, Loaded>,
+    photos: Option<Photos>,
+    pictures: HashMap<(Source, [bool; 4]), Picture>,
+    /// 웹 묶음에서 새 원문이 왔다. 기다리던 재질을 다시 풀어 본다.
+    pub arrived: bool,
+    /// 셰이더 이름마다 가져온 원문의 번호와 정의.
+    programs: HashMap<String, (u32, BTreeMap<String, serde_json::Value>)>,
+}
+
+fn matrix(m: &Matrix4) -> DMat4 {
+    DMat4::from_cols_array(&m.elements)
+}
+
+fn ball(s: &Sphere) -> [f64; 4] {
+    [s.center.x, s.center.y, s.center.z, s.radius]
+}
+
+fn floats(e: &Extra) -> Vec<f32> {
+    let n = e.normalized;
+    match &e.data {
+        ExtraData::F32(v) => v.clone(),
+        ExtraData::U8(v) => v.iter().map(|v| if n { *v as f32 / 255. } else { *v as f32 }).collect(),
+        ExtraData::I16(v) => v.iter().map(|v| if n { (*v as f32 / 32767.).max(-1.) } else { *v as f32 }).collect(),
+    }
+}
+
+/// 공용 버퍼에서 형상 하나가 차지하는 자리.
+struct Slice<'a> {
+    vertices: (&'a g::Buffer, u32),
+    indices: (&'a g::Buffer, u32),
+}
+
+impl Renderer {
+    /// 장면의 재질표를 잇는다. 이후의 변경은 [`Self::render`]가 프레임마다 읽는다.
+    pub fn surfaces(&mut self, kit: Arc<Surfaces>) {
+        self.clear_models();
+        self.native.kit = Some(kit);
+        self.native.seen = 0;
+    }
+
+    pub fn clear_models(&mut self) {
+        for id in self.native.models.keys().copied().collect::<Vec<_>>() {
+            self.remove(ModelId(id));
+        }
+        for key in self.native.materials.keys().copied().collect::<Vec<_>>() {
+            self.drop_surface(key);
+        }
+    }
+
+    fn number(&mut self) -> u32 {
+        self.native.next += 1;
+        NATIVE + self.native.next
+    }
+
+    fn buffer(&self, data: &[u8], usage: g::BufferUsages) -> g::Buffer {
+        self.gpu.device.create_buffer_init(&g::util::BufferInitDescriptor {
+            label: Some("model"),
+            contents: if data.is_empty() { &[0; 16] } else { data },
+            usage,
+        })
+    }
+
+    fn stream(&self, e: &Extra, instanced: bool) -> (String, Stream) {
+        let stream = Stream {
+            buffer: self.vertex_buffer(&floats(e)),
+            components: e.size as u32,
+            instanced,
+        };
+        (e.name.into(), stream)
+    }
+
+    /// 형상 하나를 올린다. `place`가 있으면 모델의 공용 버퍼에 이미 들어 있다.
+    fn solid(&self, s: &geom::Geometry, place: Option<Slice>) -> Geometry {
+        let (woven, base, indices, first) = match place {
+            Some(p) => (p.vertices.0.clone(), p.vertices.1, p.indices.0.clone(), p.indices.1),
+            None => (
+                self.buffer(bytemuck::cast_slice(&s.vertices), g::BufferUsages::VERTEX),
+                0,
+                self.buffer(bytemuck::cast_slice(&s.indices), g::BufferUsages::INDEX),
+                0,
+            ),
+        };
+        let has = [("position", 3, true), ("normal", 3, s.has.normal), ("uv", 2, s.has.uv), ("color", 3, s.has.color)];
+        let own = has.into_iter().filter(|h| h.2).map(|h| (h.0.into(), h.1));
+        let extra = s.extra.iter().map(|e| (e.name.into(), e.size as u32));
+        let morph = (!s.morphs.is_empty()).then(|| {
+            let vertices = s.vertices.len() as u32;
+            let layers: Vec<Vec<f32>> = s.morphs.iter().map(|m| m.iter().flat_map(|p| [p[0], p[1], p[2], 0.]).collect()).collect();
+            self.morph_table(&layers, vertices, 1, s.morphs_relative)
+        });
+        Geometry {
+            woven,
+            layout: &COMMON,
+            base,
+            attributes: own.chain(extra).collect(),
+            streams: s.extra.iter().map(|e| self.stream(e, false)).collect(),
+            index: (!s.indices.is_empty()).then(|| (indices, first, s.indices.len() as u32)),
+            vertices: s.vertices.len() as u32,
+            range: (0, None),
+            instances: None,
+            sphere: Some(ball(&s.sphere.unwrap_or_else(|| s.bounding_sphere()))),
+            morph,
+        }
+    }
+
+    /// 객차는 양자화한 정점을 그대로 올린다.
+    fn coach(&self, s: &CoachGeometry) -> Geometry {
+        let names = [("position", 3), ("uv", 2), ("normal", 3), ("color", 3), ("railFinish", 4), ("railSlide", 2)];
+        Geometry {
+            woven: self.buffer(bytemuck::cast_slice(&s.vertices), g::BufferUsages::VERTEX),
+            layout: &COACH,
+            base: 0,
+            attributes: names.into_iter().map(|(n, c)| (n.into(), c)).collect(),
+            streams: HashMap::new(),
+            index: Some((self.buffer(bytemuck::cast_slice(&s.indices), g::BufferUsages::INDEX), 0, s.indices.len() as u32)),
+            vertices: s.vertices.len() as u32,
+            range: (0, None),
+            instances: None,
+            sphere: Some(ball(&s.sphere)),
+            morph: None,
+        }
+    }
+
+    /// 인스턴스마다 한 줄인 모프 가중치.
+    fn weights(data: &[f32], targets: usize, relative: bool) -> Vec<f32> {
+        // 첫 칸은 원형의 몫이다(`InstancedMesh.setMorphAt`).
+        data.chunks_exact(targets.max(1))
+            .flat_map(|w| {
+                let sum: f64 = w.iter().map(|v| *v as f64).sum();
+                let base = if relative { 1. } else { (1. - sum) as f32 };
+                std::iter::once(base).chain(w.iter().copied())
+            })
+            .collect()
+    }
+
+    /// 텍스처를 올리거나 이미 올린 것을 찾는다.
+    fn load_native_texture(&mut self, t: &Arc<port::Texture>) -> u32 {
+        if let Some(t) = self.native.textures.get_mut(&t.id) {
+            t.users += 1;
+            return t.id;
+        }
+        let look = Look::from(&**t);
+        let (source, pin): (Option<Source>, Option<Weak<dyn Any + Send + Sync>>) = match &t.image {
+            port::Image::File(path) => (Some(Source::File(path.clone())), None),
+            port::Image::Canvas(c) => {
+                let weak: Weak<dyn Any + Send + Sync> = Arc::downgrade(&(c.clone() as Arc<dyn Any + Send + Sync>));
+                (Some(Source::Memory(Arc::as_ptr(c) as *const () as usize)), Some(weak))
+            }
+            port::Image::Pixels { data, .. } => {
+                let weak: Weak<dyn Any + Send + Sync> = Arc::downgrade(&(data.clone() as Arc<dyn Any + Send + Sync>));
+                (Some(Source::Memory(Arc::as_ptr(data) as *const () as usize)), Some(weak))
+            }
+            port::Image::Target(_) => (None, None),
+        };
+        let key = source.map(|s| (s, look.storage()));
+        let view = match (&key, &t.image) {
+            (Some(key), image) => {
+                if !self.native.pictures.contains_key(key) {
+                    let texture = match image {
+                        port::Image::File(path) => {
+                            let public = &self.public;
+                            self.native.photos.get_or_insert_with(|| Photos::new(public.clone())).request(path);
+                            None
+                        }
+                        _ => Some(self.upload_native(image, &look)),
+                    };
+                    let made = Picture { texture, look, users: 0, _pin: pin };
+                    self.native.pictures.insert(key.clone(), made);
+                }
+                let picture = self.native.pictures.get_mut(key).unwrap();
+                picture.users += 1;
+                picture.texture.as_ref().map(|t| t.create_view(&Default::default()))
+            }
+            (None, port::Image::Target(name)) => {
+                let view = self.target_named(name);
+                if view.is_none() {
+                    self.fail(format!("렌더 타깃 {name}"));
+                }
+                view
+            }
+            _ => None,
+        };
+        let id = self.number();
+        let m = t.matrix().elements;
+        let loaded = Texture {
+            view: view.unwrap_or_else(|| self.blank_view()),
+            sampler: texture::sampler(&self.gpu.device, &look),
+            channel: t.channel as u8,
+            matrix: m,
+        };
+        self.textures.insert(id, loaded);
+        let record = Loaded { id, users: 1, look, picture: key };
+        self.native.textures.insert(t.id, record);
+        id
+    }
+
+    fn upload_native(&mut self, image: &port::Image, look: &Look) -> g::Texture {
+        let wide;
+        let (size, data): (_, &[u8]) = match image {
+            port::Image::Canvas(c) => ((c.width as u32, c.height as u32, false), &c.pixels),
+            port::Image::Pixels { format, width, height, data } => {
+                let (channels, scalar) = match format {
+                    port::Format::Rgba8 => (4, "u8"),
+                    port::Format::R8 => (1, "u8"),
+                    port::Format::Rg8 => (2, "u8"),
+                    port::Format::Rgba16Float => (4, "f16"),
+                    port::Format::Rgba32Float => (4, "f32"),
+                    port::Format::R32Float => (1, "f32"),
+                };
+                wide = texture::widen(*width, *height, channels, scalar, data);
+                ((*width, *height, wide.half), &wide.data)
+            }
+            port::Image::File(_) | port::Image::Target(_) => unreachable!("화소가 없는 이미지"),
+        };
+        texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, data, look)
+    }
+
+    /// 아직 풀고 있는 사진의 수. 장면을 처음 열 때는 0이 될 때까지 화면을 내지 않는다.
+    pub fn loading(&self) -> usize {
+        self.native.photos.as_ref().map_or(0, Photos::pending)
+    }
+
+    /// 풀고 있는 사진을 모두 기다린다.
+    pub fn settle(&mut self) {
+        self.receive_photos(true);
+    }
+
+    /// 다 푼 사진을 올리고 그 사진을 쓰는 재질을 다시 묶는다.
+    pub(super) fn receive_photos(&mut self, wait: bool) {
+        let Some(photos) = &mut self.native.photos else {
+            return;
+        };
+        let mut users = vec![];
+        for (path, pixels) in photos.collect(wait) {
+            let pixels = match pixels {
+                Ok(p) => p,
+                Err(e) => {
+                    self.fail(format!("텍스처: {e}"));
+                    continue;
+                }
+            };
+            for (key, p) in &mut self.native.pictures {
+                if p.texture.is_some() || key.0 != Source::File(path.clone()) {
+                    continue;
+                }
+                let size = (pixels.width, pixels.height, pixels.half);
+                let made = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &p.look);
+                for t in self.native.textures.values().filter(|t| t.picture.as_ref() == Some(key)) {
+                    if let Some(shown) = self.textures.get_mut(&t.id) {
+                        shown.view = made.create_view(&Default::default());
+                    }
+                    users.push(t.id);
+                }
+                p.texture = Some(made);
+            }
+        }
+        if !users.is_empty() {
+            self.rebind(&users);
+        }
+    }
+
+    fn release_texture(&mut self, key: u64) {
+        let Some(t) = self.native.textures.get_mut(&key) else {
+            return;
+        };
+        t.users -= 1;
+        if t.users > 0 {
+            return;
+        }
+        let t = self.native.textures.remove(&key).unwrap();
+        self.textures.remove(&t.id);
+        if let Some(key) = t.picture
+            && let Some(p) = self.native.pictures.get_mut(&key)
+        {
+            p.users -= 1;
+            if p.users == 0 {
+                self.native.pictures.remove(&key);
+            }
+        }
+    }
+
+    /// 이름으로 셰이더 원문을 찾는다. 같은 이름의 웹 재질이 온 적이 있으면 그 원문을 쓴다.
+    fn native_program(&mut self, key: &str) -> Option<(u32, BTreeMap<String, serde_json::Value>)> {
+        if let Some(p) = self.native.programs.get(key) {
+            return Some(p.clone());
+        }
+        let found = self.materials.values().find(|m| m.key == key && m.program.is_some_and(|p| p < NATIVE))?;
+        let defines = found.defines.clone();
+        let source = self.programs.get(&found.program?)?.clone();
+        let id = self.number();
+        self.programs.insert(id, source);
+        self.native.programs.insert(key.into(), (id, defines.clone()));
+        Some((id, defines))
+    }
+
+    /// 재질표에서 재질을 읽어 쓰는 자료로 바꾼다.
+    fn load_surface(&mut self, key: (Mat, bool)) -> u32 {
+        let kit = self.native.kit.clone().expect("재질표를 먼저 이어야 합니다.");
+        let source = if key.1 { kit.vertex_material(key.0) } else { kit.material(key.0) };
+        // 웹 재질의 번호는 모두 이보다 작다.
+        let rank = NATIVE as u64 + kit.made(key.0, key.1);
+        let name = program_key(&source);
+        let program = if name.is_empty() { None } else { self.native_program(&name) };
+        let waiting = program.is_none() && !name.is_empty();
+        if waiting {
+            self.fail(format!("이식한 재질 {}의 셰이더 {name}", source.name));
+        }
+        let (program, defines) = program.map_or((None, BTreeMap::new()), |(id, d)| (Some(id), d));
+        let mut textures = vec![];
+        let made = Material::native(&source, rank, program, defines, |t| {
+            textures.push(t.id);
+            self.load_native_texture(t)
+        });
+        let (id, users, old) = match self.native.materials.remove(&key) {
+            Some(s) => (s.id, s.users, s.textures),
+            None => (self.number(), 0, vec![]),
+        };
+        self.set_material(id, made);
+        self.native.materials.insert(key, Surface { id, users, textures, waiting });
+        // 새것을 올린 뒤에 놓아야 그대로인 텍스처를 다시 올리지 않는다.
+        old.into_iter().for_each(|t| self.release_texture(t));
+        id
+    }
+
+    /// 그리기 하나가 쓸 재질의 번호. 처음 쓰면 올린다.
+    fn use_surface(&mut self, key: (Mat, bool)) -> u32 {
+        if !self.native.materials.contains_key(&key) {
+            self.load_surface(key);
+        }
+        let s = self.native.materials.get_mut(&key).unwrap();
+        s.users += 1;
+        s.id
+    }
+
+    fn drop_surface(&mut self, key: (Mat, bool)) {
+        if let Some(s) = self.native.materials.remove(&key) {
+            self.drop_materials(&[s.id]);
+            s.textures.into_iter().for_each(|t| self.release_texture(t));
+        }
+    }
+
+    /// 재질표의 변경을 옮긴다. 값만 바뀐 재질은 유니폼만 다시 쓴다.
+    pub(super) fn sync_surfaces(&mut self) {
+        let Some(kit) = self.native.kit.clone() else {
+            return;
+        };
+        let (changed, seen) = kit.changed(self.native.seen);
+        self.native.seen = seen;
+        for (mat, change) in changed {
+            for key in [(mat, false), (mat, true)] {
+                let Some(s) = self.native.materials.get(&key) else {
+                    continue;
+                };
+                let id = s.id;
+                if change == Change::Structure || s.waiting {
+                    self.load_surface(key);
+                    continue;
+                }
+                let source = if key.1 { kit.vertex_material(mat) } else { kit.material(mat) };
+                let textures = &self.native.textures;
+                let values = Material::native(&source, 0, None, BTreeMap::new(), |t| textures[&t.id].id).values;
+                self.set_values(id, values);
+            }
+        }
+        if std::mem::take(&mut self.native.arrived) {
+            let waiting: Vec<_> = self.native.materials.iter().filter(|(_, s)| s.waiting).map(|(k, _)| *k).collect();
+            for key in waiting {
+                self.load_surface(key);
+            }
+        }
+    }
+
+    /// 이 패스에서 보이는 이식한 그리기를 넣은 순서대로 붙인다.
+    pub(super) fn add_native(&mut self, list: &mut Vec<u32>, layers: u32, eye: DVec3) {
+        for m in self.native.models.values_mut() {
+            for p in &mut m.parts {
+                let node = &m.nodes[p.node];
+                if !p.visible || !node.shown || p.layers & layers == 0 {
+                    continue;
+                }
+                if let Some((r, shown)) = &mut p.range {
+                    // 중심은 마디와 상관없이 월드 좌표다.
+                    let centre = DVec3::new(r.center.x, r.center.y, r.center.z);
+                    let far = if *shown { r.far } else { r.far * (1. - r.hysteresis) };
+                    *shown = (r.near..far).contains(&eye.distance(centre));
+                    if !*shown {
+                        continue;
+                    }
+                }
+                list.push(p.id);
+            }
+        }
+    }
+
+    fn part(&self, id: ModelId, draw: usize) -> Option<u32> {
+        Some(self.native.models.get(&id.0)?.parts.get(draw)?.id)
+    }
+}
+
+/// 공용 버퍼에 넣을 수 있는 형상. 모프, 따로 둔 속성, 한 점은 정점 번호가 0부터여야 한다.
+fn poolable(s: &geom::Geometry) -> bool {
+    s.morphs.is_empty() && s.extra.is_empty() && s.vertices.len() > 1
+}
+
+impl SceneSink for Renderer {
+    fn insert(&mut self, model: Model) -> ModelId {
+        self.sync_surfaces();
+        let address = |s: &Shape| match s {
+            Shape::Standard(g) => Arc::as_ptr(g) as usize,
+            Shape::Coach(g) => Arc::as_ptr(g) as usize,
+        };
+        let mut uses: HashMap<usize, usize> = HashMap::new();
+        for d in &model.draws {
+            *uses.entry(address(&d.shape)).or_default() += 1;
+        }
+        // 이 모델만 쓰는 형상과 모든 인스턴스를 이어 붙인다.
+        let (mut vertices, mut indices, mut instances) = (vec![], vec![], vec![]);
+        let mut pooled: HashMap<usize, (u32, u32)> = HashMap::new();
+        for d in &model.draws {
+            let key = address(&d.shape);
+            if let Shape::Standard(s) = &d.shape
+                && Arc::strong_count(s) == uses[&key]
+                && poolable(s)
+                && !pooled.contains_key(&key)
+                && !self.native.shapes.contains_key(&key)
+            {
+                pooled.insert(key, (vertices.len() as u32, indices.len() as u32));
+                vertices.extend_from_slice(&s.vertices);
+                indices.extend_from_slice(&s.indices);
+            }
+            instances.extend_from_slice(&d.instances);
+        }
+        let vertices = self.buffer(bytemuck::cast_slice(&vertices), g::BufferUsages::VERTEX);
+        let indices = self.buffer(bytemuck::cast_slice(&indices), g::BufferUsages::INDEX);
+        let shared = self.buffer(bytemuck::cast_slice(&instances), g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST);
+
+        let nodes = model.nodes.iter().map(|n| Node {
+            parent: n.parent,
+            local: matrix(&n.local),
+            world: DMat4::IDENTITY,
+            visible: n.visible,
+            shown: true,
+        });
+        let mut placement = Placement { nodes: nodes.collect(), parts: vec![] };
+        placement.refresh(0);
+        let mut first = 0;
+        for d in model.draws {
+            let key = address(&d.shape);
+            let geometry = match self.native.shapes.get_mut(&key) {
+                Some(s) => {
+                    s.users += 1;
+                    s.id
+                }
+                None => {
+                    let id = self.number();
+                    let place = pooled.get(&key).map(|(v, i)| Slice { vertices: (&vertices, *v), indices: (&indices, *i) });
+                    let (made, pin): (_, Weak<dyn Any + Send + Sync>) = match &d.shape {
+                        Shape::Standard(s) => (self.solid(s, place), Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>))),
+                        Shape::Coach(s) => (self.coach(s), Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>))),
+                    };
+                    self.geometry.insert(id, made);
+                    self.native.shapes.insert(key, Solid { id, users: 1, _pin: pin });
+                    id
+                }
+            };
+            let material = (d.material, d.vertex_colors);
+            let surface = self.use_surface(material);
+            let depth = d.depth.map(|m| (m, false));
+            let shadow = depth.map(|m| self.use_surface(m));
+            let id = self.number();
+            let count = d.instances.len() as u32;
+            // 웹의 모프 물체는 인스턴스마다 다른 자세를 가질 수 있고, 하나뿐이면 유니폼을 쓴다.
+            let targets = self.geometry[&geometry].morph.as_ref().map_or(0, |m| m.count as usize);
+            let relative = self.geometry[&geometry].morph.as_ref().is_some_and(|m| m.relative);
+            if count > 0 {
+                let own = targets > 0 || !d.instance_extra.is_empty();
+                let (buffer, at) = if own {
+                    let usage = g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST;
+                    (self.buffer(bytemuck::cast_slice(&d.instances), usage), 0)
+                } else {
+                    (shared.clone(), first)
+                };
+                let weights = (targets > 0 && !d.morph_weights.is_empty()).then(|| {
+                    let rows = Self::weights(&d.morph_weights, targets, relative);
+                    texture::table(&self.gpu.device, &self.gpu.queue, [targets as u32 + 1, count, 1], g::TextureFormat::R32Float, &rows)
+                });
+                let record = Instances {
+                    data: vec![],
+                    buffer,
+                    first: at,
+                    capacity: count,
+                    coloured: true,
+                    morph: weights.as_ref().map(|t| t.create_view(&Default::default())),
+                    weights,
+                    streams: d.instance_extra.iter().map(|e| self.stream(e, true)).collect(),
+                    count,
+                    sphere: d.sphere.as_ref().map(ball),
+                };
+                self.instances.insert(id, record);
+            }
+            first += count;
+            let range = d.group.and_then(|k| match &d.shape {
+                Shape::Standard(s) => s.groups.get(k).map(|g| (g.start as u32, Some(g.count as u32))),
+                Shape::Coach(_) => None,
+            });
+            let record = scn::Draw {
+                id,
+                object: id,
+                kind: match d.topology {
+                    Topology::Triangles => Kind::Mesh,
+                    Topology::Points => Kind::Points,
+                    Topology::Lines => Kind::Segments,
+                },
+                geometry,
+                material: surface,
+                instances: (count > 0).then_some(id),
+                range,
+                world: placement.nodes[d.node].world,
+                group: 0.,
+                order: d.order,
+                cast: d.cast_shadow,
+                receive: d.receive_shadow,
+                culled: d.culled,
+                morph: (count == 0 && targets > 0).then(|| d.morph_weights.iter().map(|v| *v as f64).collect()),
+                depth: shadow,
+            };
+            self.draws.insert(id, Arc::new(record));
+            placement.parts.push(Part {
+                id,
+                node: d.node,
+                visible: d.visible,
+                layers: d.layers,
+                // three.js의 LOD는 먼 쪽 단계가 보이는 상태로 시작한다.
+                range: d.range.map(|r| (r, false)),
+                shape: key,
+                material,
+                depth,
+            });
+        }
+        let id = self.number() as u64;
+        self.native.models.insert(id, placement);
+        ModelId(id)
+    }
+
+    fn remove(&mut self, id: ModelId) {
+        let Some(model) = self.native.models.remove(&id.0) else {
+            return;
+        };
+        let kit = self.native.kit.clone();
+        let mut gone = vec![];
+        for p in &model.parts {
+            self.draws.remove(&p.id);
+            self.instances.remove(&p.id);
+            gone.push(p.id);
+            if let Some(s) = self.native.shapes.get_mut(&p.shape) {
+                s.users -= 1;
+                if s.users == 0 {
+                    self.geometry.remove(&s.id);
+                    self.native.shapes.remove(&p.shape);
+                }
+            }
+            for key in std::iter::once(p.material).chain(p.depth) {
+                let Some(s) = self.native.materials.get_mut(&key) else {
+                    continue;
+                };
+                s.users -= 1;
+                // 강철처럼 늘 쓰는 재질은 다음 칸이 곧 다시 쓰므로 재질표에 있는 한 남긴다.
+                if s.users == 0 && kit.as_ref().is_none_or(|k| !k.has(key.0)) {
+                    self.drop_surface(key);
+                }
+            }
+        }
+        self.forget_draws(&gone);
+    }
+
+    fn set_transform(&mut self, id: ModelId, node: usize, local: &Matrix4) {
+        let Some(m) = self.native.models.get_mut(&id.0) else {
+            return;
+        };
+        m.nodes[node].local = matrix(local);
+        let dirty = m.refresh(node);
+        for p in m.parts.iter().filter(|p| dirty[p.node]) {
+            if let Some(d) = self.draws.get_mut(&p.id) {
+                Arc::make_mut(d).world = m.nodes[p.node].world;
+            }
+        }
+    }
+
+    fn set_node_visible(&mut self, id: ModelId, node: usize, visible: bool) {
+        if let Some(m) = self.native.models.get_mut(&id.0)
+            && m.nodes[node].visible != visible
+        {
+            m.nodes[node].visible = visible;
+            m.refresh(node);
+        }
+    }
+
+    fn set_draw_visible(&mut self, id: ModelId, draw: usize, visible: bool) {
+        if let Some(m) = self.native.models.get_mut(&id.0) {
+            m.parts[draw].visible = visible;
+        }
+    }
+
+    fn set_draw_shadow(&mut self, id: ModelId, draw: usize, cast: bool, receive: bool) {
+        if let Some(d) = self.part(id, draw).and_then(|id| self.draws.get_mut(&id))
+            && (d.cast, d.receive) != (cast, receive)
+        {
+            let d = Arc::make_mut(d);
+            (d.cast, d.receive) = (cast, receive);
+        }
+    }
+
+    fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
+        let Some(i) = self.part(id, draw).and_then(|id| self.instances.get(&id)) else {
+            return;
+        };
+        assert!(first + instances.len() <= i.capacity as usize, "인스턴스가 처음 개수를 넘습니다.");
+        let at = (i.first as usize + first) * size_of::<Instance>();
+        self.gpu.queue.write_buffer(&i.buffer, at as u64, bytemuck::cast_slice(instances));
+    }
+
+    fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize) {
+        if let Some(i) = self.part(id, draw).and_then(|id| self.instances.get_mut(&id)) {
+            i.count = (count as u32).min(i.capacity);
+        }
+    }
+
+    fn write_morph_weights(&mut self, id: ModelId, draw: usize, weights: &[f32]) {
+        let Some(id) = self.part(id, draw) else {
+            return;
+        };
+        let Some(d) = self.draws.get_mut(&id) else {
+            return;
+        };
+        if d.instances.is_none() {
+            Arc::make_mut(d).morph = Some(weights.iter().map(|v| *v as f64).collect());
+            return;
+        }
+        let Some((targets, relative)) = self.geometry[&d.geometry].morph.as_ref().map(|m| (m.count as usize, m.relative)) else {
+            return;
+        };
+        if let Some(table) = &self.instances[&id].weights {
+            let rows = Self::weights(weights, targets, relative);
+            let width = table.width();
+            let size = g::Extent3d {
+                width,
+                height: (rows.len() as u32 / width).min(table.height()),
+                depth_or_array_layers: 1,
+            };
+            let layout = g::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: None,
+            };
+            self.gpu.queue.write_texture(table.as_image_copy(), bytemuck::cast_slice(&rows), layout, size);
+        }
+    }
+
+    fn write_texture(&mut self, texture: u64, rect: [u32; 4], pixels: &[u8]) {
+        let Some(t) = self.native.textures.get(&texture) else {
+            return;
+        };
+        let Some(p) = t.picture.as_ref().and_then(|key| self.native.pictures.get(key)) else {
+            return;
+        };
+        if let Some(made) = &p.texture {
+            texture::replace(&self.gpu.device, &self.gpu.queue, &mut self.mipper, made, &t.look, rect, pixels);
+        }
+    }
+}
