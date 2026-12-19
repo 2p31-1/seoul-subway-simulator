@@ -139,6 +139,11 @@ fn cover(roads: &mut RoadNetwork, row: &mut Vec<RoadId>, cell: Cell, kind: WayKi
     let mut narrowed = vec![];
     for (k, id) in roads.cell(cell).enumerate() {
         let r = &roads[id];
+        // Most are too far off for the tests below, whatever their direction.
+        let reach = r.width * 0.5 + 3.;
+        if px < r.x.min(r.u) - reach || px > r.x.max(r.u) + reach || pz < r.z.min(r.v) - reach || pz > r.z.max(r.v) + reach {
+            continue;
+        }
         let (a, b) = (r.u - r.x, r.v - r.z);
         let d = js::hypot(&[a, b]);
         if r.bridge || d < 1. || js::abs(a * dx + b * dz) < 0.94 * d * len {

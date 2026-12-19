@@ -38,6 +38,54 @@ impl Act {
             Self::Plan | Self::Aside | Self::Shade | Self::Sheet | Self::Results | Self::Trains | Self::Stops | Self::Options | Self::Chart
         )
     }
+    /// Explained after a moment, with the key which does the same.
+    pub(super) fn tip(self) -> Option<&'static str> {
+        use crate::touch::trip::View;
+        Some(match self {
+            Self::Line => "정차역과 현재 위치 (L)",
+            Self::Rate => "시간 배속 (T)",
+            Self::Pause => "일시 정지 (P)",
+            Self::Menu => "메뉴 (Esc)",
+            Self::Sound => "소리 전환 (M)",
+            Self::Hide => "계기판 전환 (H)",
+            Self::Map => "노선도에서 위치 보기 (G)",
+            Self::PreviousCar => "앞 차량",
+            Self::NextCar => "뒤 차량",
+            Self::View(View::Cab) => "운전실 (2)",
+            Self::View(View::Passenger) => "객실 (3)",
+            Self::View(View::Window) => "창가 (4)",
+            Self::View(View::Exterior) => "외부 (5)",
+            Self::View(View::Front) => "전방 (6)",
+            Self::Dispatch => "열차 위치·시각표 (7)",
+            Self::View(View::Drone) => "드론 시점 (8)",
+            Self::View(View::Free) => "자유 시점 (9)",
+            Self::View(View::Glide) => "비행 모드 (0)",
+            Self::Swap => "운전 전환 (C)",
+            Self::Regen => "회생제동 개방·복귀 (I)",
+            Self::Reverser(1) => "전진 선택 [ · 정차 후 노치 N에서 전환",
+            Self::Reverser(0) => "역전기 중립 선택 \\ · 정차 후 노치 N에서 전환",
+            Self::Reverser(_) => "후진 선택 ] · 정차 후 노치 N에서 전환",
+            Self::DoorAuto => "자동문 전환 (X)",
+            Self::Headlight => "전조등 (U)",
+            Self::Foglight => "안개등 (O)",
+            Self::Door => "출입문 (Space)",
+            Self::Ato => "자동운전 출발·해제 (F)",
+            Self::Brake => "제동 (S)",
+            Self::Neutral => "타행 (N)",
+            Self::Power => "가속 (W)",
+            Self::Emergency => "비상 제동 (1, B, /)",
+            Self::SwitchPower => "교직 절환 · AC / DC (J)",
+            Self::SwitchSignal => "신호 절환 · ATS / ATC (K)",
+            Self::ZoomIn => "확대",
+            Self::ZoomOut => "축소",
+            Self::Locate => "출발역으로 이동",
+            Self::Fit => "선택 노선 전체 보기",
+            Self::StartLive => "현재 시각과 지정 시각 전환",
+            Self::Toggle(Toggle::Fps) => "초당 프레임 수 표시 (F3)",
+            Self::Toggle(Toggle::MouseLook) => "마우스를 움직여 시선을 돌립니다 (Y)",
+            _ => return None,
+        })
+    }
     /// Names of controls which show a drawing or only a value.
     fn name(self) -> Option<&'static str> {
         Some(match self {
@@ -130,7 +178,7 @@ impl Interface {
             };
             let (kind, value) = match &n.content {
                 Content::Field(Field::Select(v)) => ("select", v.clone()),
-                Content::Field(Field::Time(v)) => ("field", v.clone()),
+                Content::Field(Field::Time(v, _)) => ("field", v.clone()),
                 Content::Field(Field::Text { value, .. }) => ("field", value.clone()),
                 Content::Field(Field::Range { value, .. }) => ("range", format!("{}%", (value * 100.).round())),
                 _ if matches!(act, Act::Toggle(_)) => ("toggle", String::new()),
@@ -158,6 +206,12 @@ impl Interface {
             }));
         }
         out
+    }
+    /// Controls for the keyboard, where `elements` finds them.
+    pub(super) fn reachable(&self) -> Vec<Act> {
+        let ids: Vec<u32> = self.elements().iter().filter(|e| e.kind != "text" && !e.disabled).map(|e| e.id).collect();
+        let acts: Vec<Act> = self.tree.nodes.iter().filter_map(|n| n.action).collect();
+        ids.iter().filter_map(|id| acts.iter().find(|a| a.id() == *id).copied()).collect()
     }
     fn parents(&self, index: usize) -> impl Iterator<Item = usize> {
         std::iter::successors(Some(index), |&i| (i > 0).then(|| self.tree.nodes[i].parent)).skip(1)

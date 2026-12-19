@@ -19,6 +19,7 @@ use crate::scene::oksu_park::oksu_park;
 use crate::scene::powerlines::{self, Data as Power};
 use crate::scene::road_features::load_road_features;
 use crate::scene::road_grade::Clear;
+use crate::scene::road_models::fleet_material;
 use crate::scene::road_traffic::{RoadTraffic, TrafficLane};
 use crate::scene::seoul_facades::{FOLIAGE, SeoulBlock, load_seoul_trees};
 use crate::scene::seoul_land::{LandData, SeoulLand};
@@ -113,6 +114,9 @@ impl Grounds {
     }
     pub fn new(land: &Arc<SeoulLand>, kit: &Arc<Surfaces>, hills: Arc<Hills>, power: Arc<Power>) -> Arc<Self> {
         load_seoul_trees(kit);
+        // Stations and estates park cars only when the material is there, and
+        // they are built on other threads before the first car drives.
+        fleet_material(kit);
         corridor_material(kit);
         // `excludeTunnel`: the hill stays whole, only what reaches into the
         // tunnel is cut away.
@@ -448,8 +452,8 @@ impl GroundStream {
     }
     /// Move the viewer. New plots are asked of `work`; hand each result to
     /// `accept`.
-    pub fn update(&mut self, view: GroundView, prefs: &Preferences, work: &mut Builder<Key, Job, Piece>, sink: &mut dyn SceneSink) {
-        let GroundView { x, z, active, time, mode, extent, distance } = view;
+    pub fn update(&mut self, view: &GroundView, prefs: &Preferences, work: &mut Builder<Key, Job, Piece>, sink: &mut dyn SceneSink) {
+        let GroundView { x, z, active, mode, extent, distance, .. } = *view;
         let grounds = self.grounds.clone();
         let kit = &grounds.kit;
         let here = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
@@ -538,8 +542,13 @@ impl GroundStream {
             }
         }
 
+    }
+    /// The vehicles. Call it after the new tiles have been accepted: lanes
+    /// fill with cars when the traffic first hears of them.
+    pub fn drive(&mut self, view: &GroundView, prefs: &Preferences, sink: &mut dyn SceneSink) {
+        let GroundView { x, z, active, time, mode, .. } = *view;
         let force = std::mem::take(&mut self.changed);
-        let streets = &self.streets;
+        let (kit, streets) = (&self.grounds.kit, &self.streets);
         let lanes = || in_order(streets).flat_map(|t| t.lanes.iter().cloned()).collect();
         self.traffic.update(sink, kit, x, z, time, active && prefs.cars, lanes, force, mode != LightMode::Day, prefs.roads);
     }

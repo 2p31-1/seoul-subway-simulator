@@ -362,7 +362,7 @@ impl RailWorld {
         let (x, z) = if above { (eye.x, eye.z) } else { (c.frame(d).x, c.frame(d).z) };
         let active = above || near_daylight(c, d);
         let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent: self.stream.extent(), distance: d };
-        self.ground.update(ground, prefs, &mut self.work, sink);
+        self.ground.update(&ground, prefs, &mut self.work, sink);
         if self.street_light != Some((self.day, prefs.weather)) {
             self.street_light = Some((self.day, prefs.weather));
             street_lighting(&self.kit, self.day, prefs.weather);
@@ -408,6 +408,7 @@ impl RailWorld {
         // A station must be there when the train is about to enter it.
         let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));
         self.collect(until.or(late.then_some(Rank::Station)), sink);
+        self.ground.drive(&ground, prefs, sink);
         self.signs.upload(sink);
 
         let active = if sim.stopped() { sim.current } else { sim.target };
