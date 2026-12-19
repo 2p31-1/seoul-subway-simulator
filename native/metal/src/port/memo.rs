@@ -1,31 +1,44 @@
 //! Values worked out once for a course or another owner and shared by the
 //! threads that build chunks.
+use crate::material::KeyHasher;
 use std::any::{Any, TypeId};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::hash::{BuildHasher, BuildHasherDefault};
+use std::sync::{Arc, OnceLock};
 
-type Value = Arc<dyn Any + Send + Sync>;
 /// One slot per type: `struct Crossings(Vec<Crossing>);` then
-/// `course.memo.get(|| Crossings(find(course)))`. Take the `Arc` once
-/// before a loop instead of asking inside it.
+/// `course.memo.get(|| Crossings(find(course)))`.
+///
+/// Slots are only ever added, so reading takes no lock and writes nothing:
+/// threads asking for the same value do not slow each other down.
 #[derive(Default)]
-pub struct Memo(RwLock<Vec<(TypeId, Arc<OnceLock<Value>>)>>);
+pub struct Memo([OnceLock<Box<Slot>>; 32]);
+struct Slot {
+    id: TypeId,
+    value: OnceLock<Box<dyn Any + Send + Sync>>,
+    next: OnceLock<Box<Slot>>,
+}
 impl Memo {
     /// `make` runs once; other threads wait for it. It may ask the memo for
     /// values of other types.
     pub fn get<T: Send + Sync + 'static>(&self, make: impl FnOnce() -> T) -> Arc<T> {
+        self.arc(make).clone()
+    }
+    /// `get` for values asked at every distance.
+    pub fn peek<T: Send + Sync + 'static>(&self, make: impl FnOnce() -> T) -> &T {
+        self.arc(make)
+    }
+    fn arc<T: Send + Sync + 'static>(&self, make: impl FnOnce() -> T) -> &Arc<T> {
         let id = TypeId::of::<T>();
-        let find = |list: &[(TypeId, Arc<OnceLock<Value>>)]| list.iter().find(|e| e.0 == id).map(|e| e.1.clone());
-        let known = find(&self.0.read().unwrap());
-        let slot = known.unwrap_or_else(|| {
-            let mut list = self.0.write().unwrap();
-            find(&list).unwrap_or_else(|| {
-                let slot = Arc::<OnceLock<Value>>::default();
-                list.push((id, slot.clone()));
-                slot
-            })
-        });
-        // No lock on the list is held here.
-        slot.get_or_init(|| Arc::new(make())).clone().downcast().unwrap()
+        let hash = BuildHasherDefault::<KeyHasher>::default().hash_one(id);
+        let mut at = &self.0[(hash >> 59) as usize];
+        loop {
+            let slot = at.get_or_init(|| Box::new(Slot { id, value: OnceLock::new(), next: OnceLock::new() }));
+            if slot.id == id {
+                // Nothing but this value is locked while it is made.
+                return slot.value.get_or_init(|| Box::new(Arc::new(make()))).downcast_ref().unwrap();
+            }
+            at = &slot.next;
+        }
     }
 }
 
@@ -47,4 +60,5 @@ fn each_value_is_made_once() {
         }
     });
     assert_eq!(MADE.load(std::sync::atomic::Ordering::Relaxed), 1);
+    assert_eq!(memo.peek(|| A(0)).0, 20);
 }
