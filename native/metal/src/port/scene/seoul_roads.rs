@@ -691,7 +691,8 @@ mod tests {
             let streets = Streets { roads: roads.clone(), tiles: Arc::new(present.clone()) };
             let mut grove = Batch::new(course, kit, "");
             grove.streets = Some(streets.check());
-            let tile = RoadTile::new(source, &grove, cell, &streets);
+            let mut tile = RoadTile::new(source, &grove, cell, &streets);
+            tile.signs.claim([&mut tile.pavement, &mut tile.street]);
             let flag = |v: bool| v as u32 as f64;
             let lane = |l: &Arc<TrafficLane>| {
                 let c = l.crossing.as_ref();

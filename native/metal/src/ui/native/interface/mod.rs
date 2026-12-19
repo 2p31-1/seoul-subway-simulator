@@ -677,6 +677,7 @@ impl Interface {
             sheet::tip(&mut ui, text, x, y, (width, height));
         }
         let mut tree = ui.tree;
+        self.hands.tint(&mut tree);
         tree.place(width, height);
         if let Some((list, row)) = center {
             desk::bring_to_middle(&mut tree, list, row);

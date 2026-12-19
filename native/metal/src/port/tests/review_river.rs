@@ -5,6 +5,7 @@ use review::*;
 use seoul_port::scene::{bridges, han, yongsan_tracks};
 
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn bridge_spans() {
     compare("bridges", |c, web| {
         let mut out = vec![];
@@ -18,6 +19,7 @@ fn bridge_spans() {
     });
 }
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn han_layouts() {
     compare("han", |c, web| {
         let mut out = vec![];
@@ -33,6 +35,7 @@ fn han_layouts() {
     });
 }
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn yongsan_alignments() {
     compare("yongsan", |c, _| {
         let Some(hub) = yongsan_tracks::yongsan_tracks(c) else { return vec![] };

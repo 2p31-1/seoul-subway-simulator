@@ -549,6 +549,17 @@ fn window(setup: Setup) -> Result<(), String> {
     event_loop.run_app(&mut live).map_err(|e| e.to_string())?;
     live.error.map_or(Ok(()), Err)
 }
+/// Whether the system is asked to reduce motion, like the media query
+/// `prefers-reduced-motion` of the web.
+fn less_motion() -> bool {
+    use crate::audio::apple::{Id, class, msg, pool};
+    // SAFETY: both methods take no arguments, and the shared workspace lives
+    // as long as the process. winit has loaded AppKit.
+    pool(|| unsafe {
+        let space = msg!(class("NSWorkspace\0"), "sharedWorkspace"; Id);
+        !space.is_null() && msg!(space, "accessibilityDisplayShouldReduceMotion"; bool)
+    })
+}
 /// The window in points.
 fn bounds(window: &Window) -> Place {
     let (size, scale) = (window.inner_size(), window.scale_factor() as f32);
@@ -595,6 +606,7 @@ impl Live {
             let (pick, mode) = pick(&game.session, &text)?;
             game.depart(pick, mode);
         }
+        game.session.ui.still(less_motion());
         window.request_redraw();
         (self.game, self.screen, self.window) = (Some(game), Some(screen), Some(window));
         Ok(())
@@ -710,6 +722,8 @@ impl ApplicationHandler for Live {
                 }
             }
             WindowEvent::Focused(false) => _ = game.event(Event::Blur),
+            // The setting may have changed elsewhere.
+            WindowEvent::Focused(true) => game.session.ui.still(less_motion()),
             WindowEvent::Occluded(hidden) => {
                 game.hide(hidden);
                 if !hidden {
@@ -755,5 +769,22 @@ impl ApplicationHandler for Live {
             }
             _ => (),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The class and its answer exist. The answer itself is the user's.
+    #[test]
+    fn the_setting_for_less_motion_can_be_read() {
+        use crate::audio::apple::{class, sel};
+        unsafe extern "C" {
+            fn class_getInstanceMethod(class: crate::audio::apple::Id, name: crate::audio::apple::Id) -> *const std::ffi::c_void;
+        }
+        let space = class("NSWorkspace\0");
+        assert!(!space.is_null());
+        // SAFETY: a lookup in a class which exists.
+        assert!(!unsafe { class_getInstanceMethod(space, sel("accessibilityDisplayShouldReduceMotion\0")) }.is_null());
+        super::less_motion();
     }
 }

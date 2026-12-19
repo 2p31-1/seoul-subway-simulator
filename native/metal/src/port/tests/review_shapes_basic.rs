@@ -10,6 +10,7 @@ fn sway(d: f64) -> f64 {
     1.4 * js::sin(d * 0.013)
 }
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn bed_and_guideway() {
     compare_shapes("basic", |c, kit, a| {
         let b = Batch::new(c, kit, "");

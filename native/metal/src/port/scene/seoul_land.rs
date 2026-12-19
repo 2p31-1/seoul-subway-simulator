@@ -814,8 +814,7 @@ impl Land for SeoulLand {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::oracle::{Value, check, course, model};
-    use crate::seoul::seongsu::Roads;
+    use crate::oracle::{Value, check, course, joined, model};
     use std::collections::HashSet;
 
     #[test]
@@ -872,15 +871,6 @@ pub(crate) mod tests {
         });
     }
 
-    /// The course of a case, with the tracks around Seongsu on Line 2.
-    pub fn joined(input: &Value) -> Arc<Course> {
-        let mut c = Arc::into_inner(course(input)).unwrap();
-        if let [a, b, d, e] = input["roads"].some().map_or(&[][..], Value::list) {
-            let roads = [a, b, d, e].map(course);
-            Arc::make_mut(&mut c.track).seongsu = Some(Roads::new(move || roads.each_ref().map(Arc::clone)));
-        }
-        Arc::new(c)
-    }
     /// The whole line as the app makes it, with the real roads.
     #[test]
     fn lines_same_as_web() {

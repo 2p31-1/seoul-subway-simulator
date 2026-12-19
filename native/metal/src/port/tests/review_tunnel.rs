@@ -5,6 +5,7 @@ use review::*;
 use seoul_port::scene::{mountain_tunnel, seoul_tunnel};
 
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn tunnel_sections() {
     compare("tunnel", |c, web| {
         let mut out = vec![];

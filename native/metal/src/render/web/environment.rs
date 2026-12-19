@@ -33,6 +33,14 @@ pub fn face(k: u32, near: f64, far: f64) -> (DMat4, DMat4) {
     )
 }
 
+/// 여러 프레임에 나눠 거르는 큐브맵.
+pub struct Sifting {
+    source: g::TextureView,
+    out: g::Texture,
+    size: u32,
+    step: usize,
+}
+
 pub struct Filters {
     /// 거르는 동안 명령을 나눠 제출한다([`Gpu::turn`]). 같은 명령 버퍼에 아직 유니폼을 올리지 않은
     /// 다른 패스가 있으면 안 되므로 프레임을 시작할 때만 켠다.
@@ -107,12 +115,13 @@ impl Filters {
         source: &Source,
         extra: &[(&str, f64)],
         textures: &[(&str, &g::TextureView, &g::Sampler)],
+        sides: std::ops::Range<u32>,
     ) {
         let params = Params::faces(name);
         let shader = gpu
             .shader(&params, "", 0, source)
             .unwrap_or_else(|e| panic!("{e}"));
-        for k in 0..6 {
+        for k in sides {
             let mut values = values(k);
             for (name, v) in extra {
                 values.insert(name.to_string(), vec![*v]);
@@ -144,7 +153,7 @@ impl Filters {
     pub fn sky(&mut self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, panorama: &g::TextureView, height: u32) -> g::TextureView {
         let cube = Self::cube(&gpu.device, height, 1);
         let textures = [("tEquirect", panorama, &self.panorama)];
-        Self::faces(gpu, encoder, &cube, 0, "CubemapFromEquirect", &LIBRARY.sky, &[], &textures);
+        Self::faces(gpu, encoder, &cube, 0, "CubemapFromEquirect", &LIBRARY.sky, &[], &textures, 0..6);
         Self::view(&cube)
     }
 
@@ -171,49 +180,92 @@ impl Filters {
         textures: &[(&str, &g::TextureView, &g::Sampler)],
         apart: bool,
     ) -> Filtered {
-        const SAMPLES: f64 = 256.;
-        const INTEGRATION_SIZE: f64 = 16.;
+        let t = self.start(gpu, encoder, size, convert, extra, textures, apart);
+        for lod in 0..=Self::last(t.size) {
+            if apart {
+                gpu.turn(encoder);
+            }
+            self.level(gpu, encoder, &t, lod, 0..6);
+        }
+        t.done()
+    }
+
+    /// 렌더 타깃 큐브를 [`Self::sift`]로 나눠 거르기 시작한다.
+    pub fn sifting(&mut self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, image: &g::TextureView, size: u32) -> Sifting {
+        let smooth = self.smooth.clone();
+        let textures = [("envMap", image, &smooth)];
+        self.start(gpu, encoder, size, "cubemap", &[("flipEnvMap", 1.)], &textures, false)
+    }
+
+    /// 한 프레임의 몫만 거른다. 다 되면 참이다. 표본 수의 셋에 둘쯤이 1단계에 있어 그 면들을 나눈다.
+    pub fn sift(&mut self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, t: &mut Sifting) -> bool {
+        t.step += 1;
+        match t.step {
+            1 => {
+                self.level(gpu, encoder, t, 0, 0..6);
+                self.level(gpu, encoder, t, 1, 0..3);
+            }
+            2 => self.level(gpu, encoder, t, 1, 3..6),
+            _ => (2..=Self::last(t.size)).for_each(|lod| self.level(gpu, encoder, t, lod, 0..6)),
+        }
+        t.step >= 3
+    }
+
+    /// 가장 거친 단계.
+    fn last(size: u32) -> u32 {
+        size.ilog2() - 3
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn start(
+        &mut self,
+        gpu: &mut Gpu,
+        encoder: &mut g::CommandEncoder,
+        size: u32,
+        convert: &str,
+        extra: &[(&str, f64)],
+        textures: &[(&str, &g::TextureView, &g::Sampler)],
+        apart: bool,
+    ) -> Sifting {
         let size = 1u32 << size.max(256).ilog2();
         let source = Self::cube(&gpu.device, size, size.ilog2() + 1);
-        Self::faces(gpu, encoder, &source, 0, convert, &LIBRARY.pmrem[convert], extra, textures);
+        Self::faces(gpu, encoder, &source, 0, convert, &LIBRARY.pmrem[convert], extra, textures, 0..6);
         if apart {
             gpu.turn(encoder);
         }
         self.mipper.generate(&gpu.device, encoder, &source);
-        let source = Self::view(&source);
-        let max = size.ilog2() - 3;
-        let out = Self::cube(&gpu.device, size, max + 1);
-        let textures = [("envMap", &source, &self.smooth)];
-        for lod in 0..=max {
-            let roughness = 1. - (1. - lod as f64 / max as f64).sqrt();
-            let (name, extra) = if lod > max - 3 {
-                (
-                    "integrate",
-                    vec![
-                        ("roughness", roughness),
-                        ("sourceLod", (size as f64 / INTEGRATION_SIZE).log2()),
-                        ("sourceSize", INTEGRATION_SIZE),
-                    ],
-                )
-            } else {
-                let bias = if roughness > 0. {
-                    (size as f64).log2() + 0.5 * (6. / (SAMPLES * roughness.powi(4))).log2() + 0.5
-                } else {
-                    0.
-                };
-                ("ggx", vec![("roughness", roughness), ("lodBias", bias)])
-            };
-            if apart {
-                gpu.turn(encoder);
-            }
-            Self::faces(gpu, encoder, &out, lod, name, &LIBRARY.pmrem[name], &extra, &textures);
-        }
-        Filtered {
-            view: Self::view(&out),
-            texture: out,
+        Sifting {
+            source: Self::view(&source),
+            out: Self::cube(&gpu.device, size, Self::last(size) + 1),
             size,
-            lods: max + 1,
+            step: 0,
         }
+    }
+
+    fn level(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, t: &Sifting, lod: u32, sides: std::ops::Range<u32>) {
+        const SAMPLES: f64 = 256.;
+        const INTEGRATION_SIZE: f64 = 16.;
+        let (size, max) = (t.size, Self::last(t.size));
+        let textures = [("envMap", &t.source, &self.smooth)];
+        let roughness = 1. - (1. - lod as f64 / max as f64).sqrt();
+        let (name, extra) = if lod > max - 3 {
+            (
+                "integrate",
+                vec![
+                    ("roughness", roughness),
+                    ("sourceLod", (size as f64 / INTEGRATION_SIZE).log2()),
+                    ("sourceSize", INTEGRATION_SIZE),
+                ],
+            )
+        } else {
+            let bias = if roughness > 0. {
+                (size as f64).log2() + 0.5 * (6. / (SAMPLES * roughness.powi(4))).log2() + 0.5
+            } else {
+                0.
+            };
+            ("ggx", vec![("roughness", roughness), ("lodBias", bias)])
+        };
+        Self::faces(gpu, encoder, &t.out, lod, name, &LIBRARY.pmrem[name], &extra, &textures, sides);
     }
 
     /// `Film.blendProbe`: 역 경계에서 두 환경맵을 거칠기마다 섞는다.
@@ -259,6 +311,17 @@ impl Filters {
             texture: out,
             size: base.size,
             lods: base.lods,
+        }
+    }
+}
+
+impl Sifting {
+    pub fn done(self) -> Filtered {
+        Filtered {
+            view: Filters::view(&self.out),
+            texture: self.out,
+            size: self.size,
+            lods: Filters::last(self.size) + 1,
         }
     }
 }

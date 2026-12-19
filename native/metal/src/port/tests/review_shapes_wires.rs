@@ -6,6 +6,7 @@ use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::{catenary, rigid_ocs};
 
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn contact_lines() {
     compare_shapes("wires", |c, kit, a| {
         let b = Batch::new(c, kit, "");

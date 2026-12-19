@@ -1274,7 +1274,7 @@ mod tests {
             _ => panic!("{}", s.name),
         };
         for s in &sheets {
-            assert!(pixels(&one, s).pixels == pixels(&all, s).pixels, "{}", s.name);
+            assert!(pixels(&one, s).pixels() == pixels(&all, s).pixels(), "{}", s.name);
         }
         assert!(sheets.windows(2).all(|w| all.made(w[0].key, false) < all.made(w[1].key, false)));
     }
