@@ -2244,6 +2244,14 @@ mod tests {
         });
     }
 
+    /// Seconds this thread has run, without the time other programs took.
+    fn cpu_time() -> f64 {
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        const CLOCK_THREAD_CPUTIME_ID: u32 = 16;
+        unsafe { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) as f64 / 1e9 }
+    }
     /// `cargo test -p seoul-port --release --lib -- --ignored --nocapture cost_of_a_cell`
     #[test]
     #[ignore = "a measurement, not a check"]
@@ -2262,9 +2270,9 @@ mod tests {
                 .iter()
                 .map(|k| {
                     let best = (0..3).map(|_| {
-                        let start = std::time::Instant::now();
+                        let start = cpu_time();
                         std::hint::black_box(build(*k));
-                        start.elapsed().as_secs_f64() * 1000.
+                        (cpu_time() - start) * 1000.
                     });
                     (best.fold(f64::INFINITY, f64::min), *k)
                 })

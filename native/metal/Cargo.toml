@@ -37,8 +37,6 @@ seoul-canvas = { path = "src/canvas" }
 seoul-port = { path = "src/port" }
 seoul-render = { path = "src/render/web" }
 seoul-ui = { path = "src/ui/native" }
-seoul-ui = { path = "src/ui/native" }
-seoul-render = { path = "src/render/web" }
 seoul-play = { path = "src/play" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
