@@ -25,8 +25,10 @@ node scripts/port/coverage-inputs.mjs                             # 노선 자�
 ```sh
 node scripts/port/coverage-parts.mjs cases <폴더> '/K3a-bridge/'     # 노선과 칸
 (cd native/metal && PORT_PARTS=<폴더> PORT_DUMP=<폴더> cargo test -p seoul-port --release --features oracle --test coverage)   # 폴더는 절대 경로
-node scripts/port/coverage-parts.mjs compare <폴더>                  # 모듈별 차이
+node scripts/port/coverage-parts.mjs compare <폴더> '/K3a/' 4        # 모듈별 차이. 끝 숫자는 동시 실행 수
 ```
+
+거리에 따라 바뀌는 물체(자갈, 풀)는 모든 단계를 비교하고, 도시가 싣는 나무 재질은 양쪽에 똑같이 넣는다. 인덱스는 자료형(웹 u16, Rust u32)이 아니라 값을 비교한다. `-0`과 `0`은 같게 본다. Rust가 만들지 못한 입력도 실패로 친다.
 
 장면 하나에 한가한 기계에서 CPU 시간 약 15초, 메모리 약 1 GB를 쓴다. `run`은 이미 끝난 입력을 건너뛰므로 중간에 멈춰도 이어서 돈다. 웹 코드나 `seoul-math`가 바뀌면 `--fresh`로 처음부터 돌린다.
 
