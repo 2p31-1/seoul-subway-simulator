@@ -13,14 +13,14 @@
 | `clearance::Clearance` | 건물·도로 시설이 침범하면 안 되는 선로 둘레의 높이 |
 
 - `post.ts`의 `Film`과 `blendProbe`는 GPU 처리뿐이라 장면 크레이트로 옮기지 않았다. 렌더러의 `render/web/film.rs`와 `environment.rs`가 맡고, 셰이더는 빌드할 때 웹 원문에서 번역한다. `port/scene/post.rs`에는 이 위치만 적혀 있다.
-- `seoul-power.bin`은 전용 해석기로 읽는다. 소수 15자리까지는 나눗셈 한 번으로 `JSON.parse`와 같은 값이 나오며, 시험이 파일의 모든 수를 JSON 해석기와 비교한다.
+- `seoul-power.bin`은 `build.rs`가 이진 자료(3.0 MB)로 묶어 실행 파일에 넣고 `seoul/pack.rs`의 `Power`가 읽는다. 시작할 때는 칸 목록만 만들고 지지물은 쓸 때 푼다. 좌표는 0.1 m 단위 정수이며 x가 -0인 전봇대 하나도 그대로 보존한다. `power_pack_equals_the_file` 시험이 원본 JSON의 모든 값, 칸, 순서와 비교한다.
 - 전차선의 치수, 전봇대의 장비 구성, 종류 0인 전봇대의 위치는 웹과 같이 사진과 도로를 참고한 추정이며 실측이 아니다.
 
 ## 대조 시험
 
 ```sh
 cd native/metal
-cargo test -p seoul-port --release --locked --lib -- scene::catenary scene::rigid_ocs scene::powerlines scene::clearance
+cargo test -p seoul-port --release --locked --lib -- scene::catenary scene::rigid_ocs scene::powerlines scene::clearance seoul::pack
 ```
 
 | 시험 | 입력 |
