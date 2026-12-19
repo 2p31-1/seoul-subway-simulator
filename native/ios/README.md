@@ -8,7 +8,7 @@
 - rustup의 `stable` 도구 모음과 `aarch64-apple-ios`, `aarch64-apple-ios-sim` 타깃. 빌드 단계는 타깃을 설치하지 않으며, 빠져 있으면 설치 명령을 안내하고 중단합니다. 저장소 기본 도구 모음이 오래된 버전이어도 `RUSTUP_TOOLCHAIN=stable`로 빌드합니다.
 - 엔진 `build.rs`가 쓰는 Node.js와 저장소 npm 의존성(`npm ci`)
 
-앱을 열면 웹 게임이 나옵니다. 화면과 운전은 투명한 WKWebView의 웹 페이지가 맡고, 3D 장면은 그 아래에 Metal로 그립니다. 방법과 측정은 [docs/metal-parity/ios-scene.md](../../docs/metal-parity/ios-scene.md)에 있습니다. 웹 코드 없이 도는 네이티브 화면은 실행 인자 `-NativeGame 1`로 엽니다.
+앱은 macOS의 기본 창과 같은 Rust 엔진으로 운행·장면·화면·소리를 만들고 Metal로 그립니다. 웹 코드를 실행하지 않으며, Swift는 창·입력·오디오 세션·수명주기만 맡습니다. 구조와 측정은 [docs/metal-parity/ios-scene.md](../../docs/metal-parity/ios-scene.md)에 있습니다. 실기기에서 확인할 때까지 이전 화면(WKWebView의 웹 페이지와 Metal)을 실행 인자 `-SceneWeb 1`로 남겨 둡니다.
 
 ## 구성
 
@@ -17,7 +17,7 @@
 | `project.yml` | XcodeGen 원본. 수정한 뒤 `xcodegen generate`로 `SeoulMetal.xcodeproj`를 다시 만듭니다. |
 | `SeoulMetal/` | 앱 Swift 소스. 동기화 폴더라서 새 `.swift` 파일이 자동으로 포함됩니다. |
 | `SeoulMetalUITests/` | XCUITest 번들(`SeoulMetalUITests`). 이 폴더도 자동으로 포함됩니다. 확인하는 범위와 실행 방법은 [TESTING.md](TESTING.md)에 있습니다. |
-| `Scene/` | 앱에 넣는 웹 페이지의 시작점과 빌드. `scripts/copy-scene.sh`가 자료와 함께 앱에 넣습니다. |
+| `Scene/` | 이전 화면(`-SceneWeb 1`)에 쓰는 웹 페이지의 시작점과 빌드. `scripts/copy-scene.sh`가 자료와 함께 앱에 넣습니다. |
 | `Resources/` | `Info.plist`, 앱 아이콘 자산, `PrivacyInfo.xcprivacy` |
 | `Config/` | 공통 xcconfig와 서명 설정 |
 | `scripts/build-rust.sh` | 빌드 단계 ① `cargo build --lib`로 SDK에 맞는 `libseoul_metal.a`를 만들고 Mach-O 플랫폼을 검사합니다. |

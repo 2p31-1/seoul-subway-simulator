@@ -34,7 +34,7 @@ function special(sim,way,k){
   if(way==='stubborn'&&(c?.canSwitchPower||c?.canSwitchSignal)&&k%400<300)return ['setNotch',k%2?3:0]
   return control(sim,sim.mode==='ride'?'ride':['ato','reckless'].includes(way)?way:'manual',k)
 }
-const row=s=>{
+export const row=s=>{
   const c=s.changeover,t=s.terminalSignal,b=s.brakes
   return [s.position,s.speed,s.accel,s.notch,phases.indexOf(s.phase),s.mode==='drive',s.stage,s.elapsed,s.doors,s.dwell,s.buzzer,s.reverser,
     s.current.index,s.target.index,s.ato,s.autoDoors,s.autoBraking,s.overLimit,s.distanceTravelled,s.lastError,s.following,s.referenceAge,s.derailRisk,

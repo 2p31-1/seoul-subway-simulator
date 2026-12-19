@@ -35,7 +35,7 @@ impl Desk<'_, '_> {
             ui.picture(COVER, dial);
             let middle = Style { align: Align::Center, justify: Align::End, ..COLUMN.pad([0., 0., 7., 0.]) };
             ui.add(middle.absolute_at([Px(0.); 4]), |ui| {
-                let digits = Type { family: Family::Digits, ..Type::new(if narrow { 48. } else { 57. }, 600., PAPER).line(0.88).tabular() };
+                let digits = Type { family: Family::Digits, ..Type::new(if narrow { 48. } else { 57. }, 600., PAPER).line(0.88) };
                 ui.text(BLOCK.text(digits).nowrap().fixed(), &read.speed);
                 let unit = Type::new(if narrow { 10. } else { 12. }, 400., css("#b4c1cf")).line(1.);
                 ui.text(BLOCK.text(unit).nowrap().margin(5., 0., 0., 0.).fixed(), "km/h");

@@ -322,6 +322,7 @@ impl Replay<'_> {
 ///   `pose <file.json>` stands still at an entry of scripts/parity/poses.json
 ///   `prefs <json>`     the settings of the trips from here on
 ///   `open`             waits for the scene of a trip that was begun by a click
+///   `set <settings>`   during a trip, as the dialog does
 ///   `run <seconds>`    at 60 frames per second
 ///   `key <code>`       press and release, `down <code>` / `up <code>`
 ///   `click <x> <y>`    in points
@@ -366,6 +367,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.still = true;
             }
             "prefs" => r.game.session.ui.prefs = Prefs::read(rest),
+            "set" => r.game.set(Prefs::read(rest)),
             "run" => {
                 let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;
                 for _ in 0..(seconds * setup.hz).round().max(1.) as usize {

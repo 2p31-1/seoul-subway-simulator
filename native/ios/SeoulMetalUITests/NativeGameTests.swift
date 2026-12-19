@@ -11,7 +11,7 @@ final class NativeGameTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
         // Silent in the simulator: AudioSession.silenced.
-        app.launchArguments = ["-NativeGame", "1", "-NativeElements", "1", "-NativeGameSeconds", "5"]
+        app.launchArguments = ["-NativeElements", "1", "-NativeGameSeconds", "5"]
     }
 
     override func tearDown() async throws { XCUIDevice.shared.orientation = .portrait }

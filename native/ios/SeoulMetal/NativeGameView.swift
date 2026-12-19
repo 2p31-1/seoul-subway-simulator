@@ -86,6 +86,8 @@ final class NativeGameView: UIView {
         link = nil
         guard window != nil else { return }
         let link = CADisplayLink(target: LinkTarget(self), selector: #selector(LinkTarget.tick))
+        // An iPad with 120 Hz would get warm for little gain.
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link.add(to: .main, forMode: .common)
         self.link = link
     }
