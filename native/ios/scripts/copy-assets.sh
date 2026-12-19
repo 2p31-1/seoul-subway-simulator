@@ -1,9 +1,9 @@
 #!/bin/bash
 # Xcode "Copy scenery data" phase: puts the engine's offline scenery and
-# the route picker's map (seoul-map.json) at <App>.app/data/, Pretendard
-# with its OFL at <App>.app/fonts/, the route picker's train previews at
+# the route picker's map (seoul-map.json) at <App>.app/data/, its train
+# previews at
 # <App>.app/art/seoul/ and the licenses at <App>.app/licenses/. The
-# scenery and font lists match native/package-metal.sh; every file is
+# scenery list matches native/package-metal.sh; every file is
 # verified after the copy.
 set -euo pipefail
 ios="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -40,14 +40,6 @@ if ! plutil -convert binary1 -o /dev/null "$dst" >/dev/null 2>&1; then
     echo "error: $dst is not valid JSON" >&2
     exit 1
 fi
-# Unmodified upstream Pretendard; station-sign faces are never bundled.
-mkdir -p "$app/fonts"
-for file in Pretendard-{Regular,Medium,Bold}.ttf OFL.txt; do
-    src="$root/native/fonts/$file"
-    [[ -s $src ]] || { echo "error: missing $src" >&2; exit 1; }
-    cp "$src" "$app/fonts/$file"
-    cmp "$src" "$app/fonts/$file"
-done
 if find "$app" -iname '*seoulnamsan*' -o -iname '*korail*' | grep -q .; then
     echo "error: station-sign fonts must not be bundled" >&2
     exit 1
