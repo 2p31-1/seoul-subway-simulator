@@ -6,7 +6,7 @@
 //!       cargo test -p seoul-ui -- --ignored --nocapture desk::over
 //!
 //! OVER_STATES narrows the states, OVER_OUTPUT receives pictures.
-use super::{tests::load, *};
+use super::{tests::{hands, load}, *};
 use crate::core::{check, paint::Painter};
 use std::{path::PathBuf, sync::Mutex};
 use wgpu as g;
@@ -73,7 +73,7 @@ fn matches_chromium() {
         let case = load(file);
         let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: case.layer, scroll: None };
         let start = std::time::Instant::now();
-        let tree = frame(case.window, &show, &mut Hands::default());
+        let tree = frame(case.window, &show, &mut hands(&case));
         let built = start.elapsed();
         let Window { width, height, scale } = case.window;
         let mut surface = check::surface(width, height, scale);
@@ -110,6 +110,6 @@ fn matches_chromium() {
         println!("  유리 평균 차이 {gap:.2} {place}");
     }
     assert_eq!(report.wrong, 0, "글자 위치가 다른 화면 {}개", report.wrong);
-    assert!(report.worst < 0.6, "크게 다른 화소 {}%", report.worst);
-    assert!(worst[0].0 < 2.5, "유리 평균 차이 {}", worst[0].0);
+    assert!(report.worst < 0.1, "크게 다른 화소 {}%", report.worst);
+    assert!(worst[0].0 < 1.8, "유리 평균 차이 {}", worst[0].0);
 }
