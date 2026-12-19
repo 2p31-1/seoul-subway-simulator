@@ -2,7 +2,6 @@ import UIKit
 
 /// The complete web game: the page on top, its scene in Metal below.
 /// Launch arguments for development:
-///   -SceneWeb 0                        the earlier native screens instead
 ///   -SceneWebQuery 'route=K3&dir=1'    part of the web address after "?"
 ///   -SceneWebPose '{"route":"K3",...}' one pose of scripts/parity/poses.json
 ///   -SceneWebSeconds 20                print counters that long after the
@@ -12,12 +11,6 @@ import UIKit
 ///                                      that often
 ///   -SceneWebScript 'javascript'       run in the page after the first load
 final class SceneWebViewController: UIViewController {
-    /// The UI tests of the native screens start without the argument.
-    static var requested: Bool {
-        let defaults = UserDefaults.standard
-        return defaults.object(forKey: "SceneWeb") == nil ? !defaults.bool(forKey: "UITestMode") : defaults.bool(forKey: "SceneWeb")
-    }
-
     private var host: SceneWebHost!
     private var canvas: SceneMetalView!
 

@@ -20,7 +20,12 @@ impl Gaps {
         let start = *self.start.get_or_insert(now);
         if let Some(last) = self.last.replace(now) {
             let ms = (now - last).as_secs_f64() * 1e3;
-            if ms > LATE && self.list.len() < KEPT {
+            if ms > LATE {
+                // The longest ones matter.
+                if self.list.len() >= KEPT {
+                    let least = (0..KEPT).min_by(|a, b| self.list[*a][1].total_cmp(&self.list[*b][1]));
+                    self.list.remove(least.unwrap());
+                }
                 self.list.push([(now - start).as_secs_f64(), ms].map(|v| (v * 10.).round() / 10.));
             }
         }
@@ -48,5 +53,10 @@ mod tests {
         wait();
         gaps.picture();
         assert_eq!(gaps.list.len(), 1);
+        gaps.list = vec![[0., 1e4]; KEPT];
+        gaps.list[7] = [0., 40.];
+        wait();
+        gaps.picture();
+        assert!(gaps.list.len() == KEPT && gaps.list.iter().all(|g| g[1] >= 50.));
     }
 }
