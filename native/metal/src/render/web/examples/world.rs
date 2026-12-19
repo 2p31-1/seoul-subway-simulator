@@ -52,8 +52,10 @@ fn main() -> Result<(), String> {
         booking: None,
         vehicle: line.train.number.clone(),
     };
+    // `LOW`면 낮은 화질.
+    let low = std::env::var_os("LOW").is_some();
     let prefs = Preferences {
-        quality: Quality::High,
+        quality: if low { Quality::Low } else { Quality::High },
         time: rest.get(1).cloned().unwrap_or("12:00".into()),
         weather,
         shake: false,
@@ -69,7 +71,7 @@ fn main() -> Result<(), String> {
     let collect = args.iter().any(|a| a == "--warm");
     if !collect && std::env::var_os("COLD").is_none() {
         let start = Instant::now();
-        renderer.warm();
+        renderer.warm_for(low);
         while renderer.loading() > 0 {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
@@ -79,6 +81,9 @@ fn main() -> Result<(), String> {
     let mut world = RailWorld::open(&game.sim, &railway.network, mode, size[0] as f64 / size[1] as f64, &mut renderer)?;
     lap("장면 열기", start);
     let (mut building, mut drawing, mut done): (Vec<f64>, Vec<f64>, Vec<f64>) = (vec![], vec![], vec![]);
+    // `IMPATIENT`면 첫 화면부터 셰이더를 기다리지 않고 그린다.
+    let impatient = std::env::var_os("IMPATIENT").is_some();
+    let mut late = vec![];
     let mut shoot = |world: &mut RailWorld, now: f64| -> Stats {
         let spent = |start: Instant| start.elapsed().as_secs_f64() * 1e3;
         let start = Instant::now();
@@ -96,7 +101,7 @@ fn main() -> Result<(), String> {
             probe: probe_position(course, course.nearest(world.view.eye_distance).index),
             hidden_from_probe: &hidden,
             size,
-            low: false,
+            low,
         };
         if now == 0. {
             let start = Instant::now();
@@ -104,7 +109,9 @@ fn main() -> Result<(), String> {
             println!("사진 {:.0} ms", spent(start));
         }
         let start = Instant::now();
+        renderer.patient(!impatient);
         let stats = renderer.frame(&frame, size);
+        late.push(stats.waiting);
         drawing.push(spent(start));
         renderer.wait();
         done.push(spent(start));
@@ -142,25 +149,16 @@ fn main() -> Result<(), String> {
             println!("  GPU {name} 중앙값 {:.2} ms  ({}프레임)", list[list.len() / 2], list.len());
         }
     }
+    if impatient {
+        println!("미룬 그리기 {:?}", late.iter().step_by(10).collect::<Vec<_>>());
+    }
     println!("그리기 {}  삼각형 {}", stats.draws, stats.triangles);
     for (reason, count) in &stats.skipped {
         println!("빠진 것 {count}: {reason}");
     }
     if collect {
-        let mut list = warm::list_at(Path::new(WARM))?;
-        for e in renderer.gpu.manifest() {
-            match list.iter_mut().find(|o| (&o.params, &o.key) == (&e.params, &e.key)) {
-                Some(old) => {
-                    let fresh: Vec<_> = e.states.into_iter().filter(|s| !old.states.contains(s)).collect();
-                    old.states.extend(fresh);
-                }
-                None => list.push(e),
-            }
-        }
-        // 한 줄에 하나씩 적어 무엇이 늘었는지 보이게 한다.
-        let lines: Vec<String> = list.iter().map(|e| serde_json::to_string(e).unwrap()).collect();
-        std::fs::write(WARM, format!("[\n{}\n]\n", lines.join(",\n"))).map_err(|e| e.to_string())?;
-        println!("셰이더 {}  파이프라인 {}", list.len(), list.iter().map(|e| e.states.len()).sum::<usize>());
+        let (shaders, pipelines) = warm::collect(&renderer, Path::new(WARM))?;
+        println!("셰이더 {shaders}  파이프라인 {pipelines}");
     }
     save(Path::new(out), size, &renderer.pixels())
 }

@@ -3,11 +3,11 @@ use super::{
     glsl::{self, Dimension, Scalar, Slot},
     profile::{Profiler, Stamp},
     program::{Params, Source, assemble},
-    warm::{Entry, Memo, Warmer},
+    warm::{Builder, Entry, Made, Memo, Warmer},
 };
 use crate::skins;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 use wgpu::{self as g, util::DeviceExt};
 
 /// 번호를 열쇠로 쓰는 표의 해시. 그리기마다 여러 번 찾으므로 기본 해시보다 가벼워야 한다.
@@ -332,11 +332,13 @@ pub const DEPTH: g::TextureFormat = g::TextureFormat::Depth32Float;
 pub struct Gpu {
     pub device: g::Device,
     pub queue: g::Queue,
-    pub shaders: Vec<Shader>,
+    pub shaders: Vec<Arc<Shader>>,
     variants: HashMap<(Params, u64), usize>,
     /// 미리 번역한 셰이더. 쓰면 뺀다.
     pub memo: Memo,
     pub warmer: Warmer,
+    builder: Option<Builder>,
+    broken: std::collections::HashSet<(Params, u64)>,
     /// 패스 유니폼의 이름. 셰이더마다 같은 이름을 문자열로 다시 찾지 않게 번호를 준다.
     pub names: Vec<String>,
     pipelines: Vec<Option<g::RenderPipeline>>,
@@ -415,6 +417,8 @@ impl Gpu {
             variants: HashMap::new(),
             memo: Default::default(),
             warmer: Warmer::default(),
+            builder: None,
+            broken: Default::default(),
             names: vec![],
             pipelines: vec![],
             states: HashMap::new(),
@@ -451,7 +455,14 @@ impl Gpu {
             Some(p) => p,
             None => translate(params, key, source)?,
         };
-        let mut shader = Shader::new(&self.device, &format!("{} {key} {}", params.kind, params.name), program);
+        let shader = Shader::new(&self.device, &format!("{} {key} {}", params.kind, params.name), program);
+        let id = self.adopt(shader, params, key, origin);
+        self.translating += start.elapsed();
+        Ok(id)
+    }
+
+    /// 만든 셰이더에 번호를 준다.
+    fn adopt(&mut self, mut shader: Shader, params: &Params, key: &str, origin: u64) -> usize {
         shader.variant = (params.clone(), key.into());
         for (name, slot) in &shader.program.blocks[0].slots {
             let at = self.names.iter().position(|n| n == name).unwrap_or_else(|| {
@@ -460,10 +471,59 @@ impl Gpu {
             });
             shader.frame.push((at as u32, slot.clone()));
         }
-        self.shaders.push(shader);
+        self.shaders.push(Arc::new(shader));
         self.variants.insert((params.clone(), origin), self.shaders.len() - 1);
-        self.translating += start.elapsed();
-        Ok(self.shaders.len() - 1)
+        self.shaders.len() - 1
+    }
+
+    pub fn has(&self, params: &Params, origin: u64) -> bool {
+        self.variants.contains_key(&(params.clone(), origin))
+    }
+
+    /// 셰이더를 뒤에서 만들어 달라고 한다. 이미 부탁했으면 아무 일도 없다.
+    pub fn request(&mut self, params: Params, key: &str, origin: u64, source: Source) {
+        let (device, memo) = (&self.device, &self.memo);
+        let builder = self.builder.get_or_insert_with(|| Builder::new(device.clone(), memo.clone()));
+        builder.shader(params, key, origin, source);
+    }
+
+    /// 기다리지 않고 밀린 파이프라인을 뒤로 넘기고, 다 된 것을 받는다.
+    pub fn advance(&mut self) {
+        let pending = std::mem::take(&mut self.pending);
+        if !pending.is_empty() {
+            let (device, memo) = (&self.device, &self.memo);
+            let builder = self.builder.get_or_insert_with(|| Builder::new(device.clone(), memo.clone()));
+            for (id, state) in pending {
+                builder.pipeline(id, self.shaders[state.shader].clone(), state);
+            }
+        }
+        self.receive(false);
+    }
+
+    /// 뒤에서 다 된 것을 받는다. `wait`이면 부탁한 것이 모두 올 때까지 기다린다.
+    pub fn receive(&mut self, wait: bool) {
+        let done = self.builder.as_mut().map_or(vec![], |b| b.collect(wait));
+        for made in done {
+            match made {
+                Made::Shader(params, key, origin, Ok(shader)) => {
+                    if !self.has(&params, origin) {
+                        self.adopt(*shader, &params, &key, origin);
+                    }
+                }
+                // 실패는 그리는 쪽이 `shader()`에서 다시 만나 알린다.
+                Made::Shader(params, _, origin, Err(_)) => drop(self.broken.insert((params, origin))),
+                Made::Pipeline(id, pipeline) => self.pipelines[id] = Some(pipeline),
+            }
+        }
+    }
+
+    /// 뒤에서 만들다 실패한 변형.
+    pub fn is_broken(&self, params: &Params, origin: u64) -> bool {
+        self.broken.contains(&(params.clone(), origin))
+    }
+
+    pub fn is_ready(&self, id: usize) -> bool {
+        self.pipelines[id].is_some()
     }
 
     /// 처음 보는 변형들을 나눠 번역해 둔다. 실패는 [`Self::shader`]가 다시 만나 알린다.
@@ -551,14 +611,14 @@ impl Gpu {
         }
         let next = std::sync::atomic::AtomicUsize::new(0);
         let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(pending.len());
-        let (this, pending, next) = (&*self, &pending, &next);
+        let (device, shaders, pending, next) = (&self.device, &self.shaders, &pending, &next);
         let made: Vec<_> = std::thread::scope(|s| {
             let workers: Vec<_> = (0..workers)
                 .map(|_| {
                     s.spawn(move || {
                         let mut made = vec![];
                         while let Some((id, state)) = pending.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
-                            made.push((*id, build(&this.device, &this.shaders[state.shader], state)));
+                            made.push((*id, build(device, &shaders[state.shader], state)));
                         }
                         made
                     })
