@@ -2,7 +2,6 @@
 //! and runs one frame; what it shows goes to a `SceneSink`, and what the
 //! renderer needs besides is in its public fields.
 pub mod build;
-pub mod controls;
 pub mod ground;
 pub mod lighting;
 pub mod live;

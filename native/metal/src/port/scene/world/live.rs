@@ -32,8 +32,8 @@ impl Scene for Live<'_> {
     fn passenger_choice(&mut self, sim: &Simulation, car: usize, sitting: bool) {
         self.world.passenger_choice(sim, car, sitting, self.sink);
     }
-    fn focus_dispatch(&mut self, sim: &Simulation) {
-        self.world.view.focus_dispatch(&sim.course);
+    fn focus_dispatch(&mut self, _: &Simulation) {
+        self.world.focus_dispatch();
     }
     fn follow_mouse(&mut self, x: f64, y: f64) {
         self.world.view.follow_mouse(x, y);

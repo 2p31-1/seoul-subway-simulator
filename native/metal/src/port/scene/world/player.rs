@@ -102,7 +102,11 @@ impl Player {
             turns,
             carriages: vec![],
             contacts: sink.insert(ground),
-            saloons: Builder::new(1, |role, Interior { spec, coatings }| saloon(&spec, ROLES[role as usize], &coatings)),
+            saloons: Builder::new(1, |role, Interior { spec, coatings }| {
+                // The first riders turn up soon as well.
+                Passengers::prepare();
+                saloon(&spec, ROLES[role as usize], &coatings)
+            }),
         }
     }
     fn ask(&mut self, car: usize) -> bool {
@@ -153,3 +157,44 @@ impl Player {
             at_station: sim.stopped(),
             line_speed: sim.line_speed(),
             time: sim.elapsed,
+            door_side: sim.course.door_side(at),
+            remaining: if sim.stopped() { 0. } else { at.d - sim.position },
+            display: display.map(|d| &*d),
+            changeover: sim.changeover.as_ref(),
+            brakes: sim.brakes.as_ref(),
+            clock: Some(state::clock(sim)),
+        };
+        self.own.update(kit, sink, &print);
+        if settle {
+            self.own.settle(sink);
+        }
+    }
+    /// The riders, once the eye is known.
+    pub fn board(&mut self, sink: &mut dyn SceneSink, sim: &Simulation, view: &View, enabled: bool, unloading: f64) {
+        let spec = &self.own.train.spec;
+        let coaches =
+            Coaches { cars: &self.carriages, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length };
+        let car = view.listener_car();
+        self.passengers.update(&coaches, &state::boarding(sim), car, view.eye.position, enabled, unloading);
+        self.passengers.sync(&coaches, car, sink);
+    }
+    /// The pictures of the saloon cameras due now.
+    pub fn feed(&mut self, now: f64, low: bool) -> Option<FeedShots> {
+        self.own.feed(now, low)
+    }
+    pub fn moving(&self) -> Moving<'_> {
+        Moving { cars: &self.cars, length: self.body.length, width: self.body.width, height: self.body.height }
+    }
+    pub fn has_dispatch(&self) -> bool {
+        self.dispatch.is_some()
+    }
+    /// Everything that moves with the train.
+    pub fn models(&self) -> Vec<ModelId> {
+        self.own.models().chain(self.passengers.aboard()).chain([self.contacts]).collect()
+    }
+    pub fn dispose(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink) {
+        self.own.dispose(kit, sink);
+        self.passengers.dispose(sink);
+        sink.remove(self.contacts);
+    }
+}
