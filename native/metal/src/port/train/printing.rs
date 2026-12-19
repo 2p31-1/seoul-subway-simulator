@@ -1836,17 +1836,21 @@ mod tests {
                 made = made.min(t.elapsed());
             }
             let mut prints = printing(&spec, "다", "1234", &stops, &RunLabels::default(), code);
-            let mut times: Vec<_> = (0..200)
-                .map(|i| {
-                    // Another speed each time, and another page now and then.
-                    let state = PrintState { speed: f64::from(i % 80), time: f64::from(i) * 0.1, ..PrintState::standing("나") };
-                    let t = std::time::Instant::now();
-                    drop(prints.update(&state));
-                    t.elapsed()
-                })
-                .collect();
-            times.sort();
-            println!("{code}: made in {made:?}, update median {:?}, 95% {:?}, worst {:?}", times[100], times[190], times[199]);
+            // The second round shows the same pages, whose letters are known.
+            for round in ["first", "again"] {
+                let mut times: Vec<_> = (0..200)
+                    .map(|i| {
+                        // Another speed each time, and another page now and then.
+                        let state = PrintState { speed: f64::from(i % 80), time: f64::from(i) * 0.1, ..PrintState::standing("나") };
+                        let t = std::time::Instant::now();
+                        drop(prints.update(&state));
+                        t.elapsed()
+                    })
+                    .collect();
+                times.sort();
+                println!("{code} {round}: update median {:?}, 95% {:?}, worst {:?}", times[100], times[190], times[199]);
+            }
+            println!("{code}: made in {made:?}");
         }
     }
 }

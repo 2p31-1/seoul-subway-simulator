@@ -516,7 +516,10 @@ impl Pen {
     }
     /// Measures text and reads pixels as the recorded web code did.
     pub fn measured_as_web(self) -> Self {
-        self.0.borrow_mut().trace.on = true;
+        {
+            let trace = &mut self.0.borrow_mut().trace;
+            (trace.on, trace.made) = (true, None);
+        }
         self
     }
     pub fn calls(&self) -> Vec<serde_json::Value> {
@@ -884,8 +887,10 @@ impl Inner {
 
     #[cfg(feature = "trace")]
     fn note(&mut self, name: &str, args: &[f64]) {
-        let step = trace::step(name, args, self.surface.matrix);
-        self.trace.path.push(step);
+        if self.trace.on {
+            let step = trace::step(name, args, self.surface.matrix);
+            self.trace.path.push(step);
+        }
     }
     #[cfg(not(feature = "trace"))]
     #[inline(always)]
