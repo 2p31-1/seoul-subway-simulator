@@ -1,1 +1,334 @@
-//! src/seoul/announcement.ts (not ported yet)
+//! The order in which the station PA plays music, speaks and falls back to
+//! captions (src/seoul/announcement.ts). Times are in seconds of any clock
+//! which only runs forward. Nothing here makes a sound: the owner carries
+//! out the orders and reports how each spoken line went.
+use super::announcement_scripts::{Bulletin, Occasion, bulletin};
+use super::drive_state::DriveState;
+use super::transfer_music::{Cue, transfer_lead, transfer_music};
+use crate::js;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Language {
+    Korean,
+    English,
+}
+impl Language {
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::Korean => "ko-KR",
+            Self::English => "en-US",
+        }
+    }
+    fn narrator(self, name: &str) -> bool {
+        let name = name.to_lowercase();
+        match self {
+            Self::Korean => ["유나", "yuna", "sunhi", "선히", "heami"].iter().any(|n| name.contains(n)),
+            Self::English => name.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|word| {
+                matches!(word, "samantha" | "aria" | "jenny" | "daniel" | "karen" | "moira" | "ava" | "alex")
+            }),
+        }
+    }
+}
+
+/// An installed voice, as `SpeechSynthesisVoice`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Voice {
+    pub id: String,
+    pub name: String,
+    pub lang: String,
+    pub local: bool,
+    pub default: bool,
+}
+impl Voice {
+    fn locale(&self) -> String {
+        self.lang.replace('_', "-")
+    }
+    fn speaks(&self, lang: Language) -> bool {
+        self.locale().split('-').next().is_some_and(|l| l.eq_ignore_ascii_case(&lang.tag()[..2]))
+    }
+}
+/// The narrator for a language, never a voice of another language.
+fn local_voice(voices: &[Voice], lang: Language, previous: Option<&str>) -> Option<usize> {
+    // macOS also advertises novelty voices as en-US. Prefer a narrator
+    // in another English locale ahead of those, including on retry.
+    let score = |v: &Voice| {
+        8 * v.local as u8
+            + 4 * lang.narrator(&v.name) as u8
+            + 2 * v.locale().eq_ignore_ascii_case(lang.tag()) as u8
+            + v.default as u8
+    };
+    let candidates = voices.iter().enumerate().filter(|(_, v)| v.speaks(lang) && previous != Some(v.id.as_str()));
+    // The first of equals.
+    candidates.rev().max_by_key(|(_, v)| score(v)).map(|(i, _)| i)
+}
+
+/// Spell acronyms and numbers explicitly for Korean voices that switch
+/// languages mid-sentence or read e.g. 4.19 as a decimal.
+fn pronounce(text: &str) -> String {
+    let text = text.replace("GTX-A", "지티엑스 에이").replace("SRT", "에스알티").replace("KTX", "케이티엑스");
+    let text = text.replace("4.19", "사일구");
+    let mut out = String::with_capacity(text.len() + 8);
+    for (i, c) in text.char_indices() {
+        let rest = &text[i + c.len_utf8()..];
+        let read = ["호선", "가", "터미널"].iter().any(|unit| rest.starts_with(unit));
+        match c {
+            '1'..='9' if read => out.push(['일', '이', '삼', '사', '오', '육', '칠', '팔', '구'][c as usize - '1' as usize]),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// A line for the speech service.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub id: u64,
+    pub text: String,
+    /// `Voice::id`.
+    pub voice: String,
+    pub language: Language,
+    /// Speed factor.
+    pub rate: f64,
+    pub volume: f64,
+}
+/// How a line went.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    Start,
+    End,
+    Error,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Order {
+    Music { cue: Cue, volume: f64 },
+    /// Approach a level with a time constant.
+    MusicVolume { volume: f64, seconds: f64 },
+    /// Fade out linearly and end.
+    MusicStop { seconds: f64 },
+    Speak(Line),
+    /// Give up the line with this number.
+    Silence(u64),
+    /// Text for the top of the screen, one paragraph for each language, or
+    /// none to remove it.
+    Caption(Vec<(Language, String)>),
+}
+
+/// One announcement in progress.
+struct Message {
+    text: Bulletin,
+    brief: Bulletin,
+    closing: bool,
+    rate: f64,
+    /// Seconds a caption stays.
+    duration: f64,
+}
+#[derive(Clone, Debug)]
+enum Wait {
+    /// Music before the voice.
+    Lead,
+    /// For the system to list a voice of this language.
+    Voice(Language),
+    Speak { lang: Language, wait: bool, previous: Option<String> },
+    /// For the accepted line to begin.
+    Start,
+}
+struct Active {
+    id: u64,
+    lang: Language,
+    voice: String,
+    /// The second voice for the same text.
+    retry: bool,
+    started: bool,
+}
+
+#[derive(Default)]
+pub struct StationPa {
+    voices: Vec<Voice>,
+    volume: f64,
+    message: Option<Message>,
+    active: Option<Active>,
+    waiting: Option<(f64, Wait)>,
+    /// End of the music in progress.
+    music: Option<f64>,
+    caption: Vec<(Language, String)>,
+    caption_end: f64,
+    lines: u64,
+    orders: Vec<Order>,
+}
+
+impl StationPa {
+    /// What to do since the last call.
+    pub fn orders(&mut self) -> Vec<Order> {
+        std::mem::take(&mut self.orders)
+    }
+    pub fn set_voices(&mut self, voices: Vec<Voice>, now: f64) {
+        self.voices = voices;
+        // Some systems publish installed and network voices separately. An
+        // unrelated update must not end the wait prematurely.
+        if let Some((_, Wait::Voice(lang))) = self.waiting
+            && local_voice(&self.voices, lang, None).is_some()
+        {
+            self.waiting = None;
+            self.speak(lang, false, None, now);
+        }
+    }
+    pub fn set_volume(&mut self, volume: f64) {
+        if volume == self.volume {
+            return;
+        }
+        self.volume = volume;
+        if volume <= 0. {
+            self.stop();
+        } else if self.music.is_some() {
+            self.orders.push(Order::MusicVolume { volume: js::min(1., volume), seconds: 0.012 });
+        }
+    }
+    pub fn stop(&mut self) {
+        self.waiting = None;
+        self.message = None;
+        if !self.caption.is_empty() {
+            self.caption.clear();
+            self.orders.push(Order::Caption(vec![]));
+        }
+        if self.music.take().is_some() {
+            self.orders.push(Order::MusicStop { seconds: 0.018 });
+        }
+        if let Some(line) = self.active.take() {
+            self.orders.push(Order::Silence(line.id));
+        }
+    }
+    pub fn say(&mut self, occasion: Occasion, sim: &DriveState, volume: f64, rate: f64, now: f64) {
+        if volume <= 0. {
+            self.stop();
+            return;
+        }
+        let text = bulletin(occasion, sim, rate);
+        if text.ko.is_empty() {
+            return;
+        }
+        self.stop();
+        self.volume = volume;
+        let transfer = text.transfer;
+        if transfer {
+            let cue = transfer_music(text.korail, rate);
+            self.music = Some(now + cue[0].len() as f64 / super::transfer_music::SAMPLE_RATE);
+            self.orders.push(Order::Music { cue, volume: js::min(1., volume) });
+        }
+        let closing = occasion == Occasion::Close;
+        self.message = Some(Message {
+            text,
+            brief: bulletin(occasion, sim, 4.),
+            closing,
+            rate,
+            duration: if closing { 3.6 / rate } else { js::max(5., 9. / rate) },
+        });
+        if transfer {
+            self.waiting = Some((now + transfer_lead(rate), Wait::Lead));
+        } else {
+            self.speak(Language::Korean, true, None, now);
+        }
+    }
+
+    fn speak(&mut self, lang: Language, wait: bool, previous: Option<&str>, now: f64) {
+        let Some(message) = &self.message else { return };
+        let korean = lang == Language::Korean;
+        // An empty list or a failed voice is not permission to use the
+        // system default. It may read the entire message in another language.
+        let Some(selected) = local_voice(&self.voices, lang, previous) else {
+            if wait {
+                let patience = if self.voices.is_empty() { 0.9 } else { 0.25 };
+                self.waiting = Some((now + patience, Wait::Voice(lang)));
+            } else {
+                self.next(lang, true, now);
+            }
+            return;
+        };
+        let text = match (korean, message.text.en.as_str()) {
+            (true, _) => pronounce(&message.text.ko),
+            (_, "") => "Doors closing.".into(),
+            (_, en) => en.into(),
+        };
+        let pace = match (message.closing, korean) {
+            (true, _) => 1.22,
+            (_, true) => 1.,
+            _ => 1.03,
+        };
+        let rate = message.rate;
+        let voice = self.voices[selected].id.clone();
+        self.lines += 1;
+        self.active = Some(Active {
+            id: self.lines,
+            lang,
+            voice: voice.clone(),
+            retry: previous.is_some(),
+            started: false,
+        });
+        // A voice service can accept a line but never start it.
+        self.waiting = Some((now + js::min(1.8, 3. / rate), Wait::Start));
+        self.orders.push(Order::Speak(Line {
+            id: self.lines,
+            text,
+            voice,
+            language: lang,
+            rate: js::min(1.85, js::max(0.95, rate * pace)),
+            volume: js::min(1., self.volume * 1.35),
+        }));
+    }
+    /// After a line, whether it was heard or not.
+    fn next(&mut self, lang: Language, failed: bool, now: f64) {
+        let Some(message) = &self.message else { return };
+        let (korean, rate) = (lang == Language::Korean, message.rate);
+        let english = !message.text.en.is_empty();
+        if failed {
+            let text = match (korean, message.brief.en.as_str()) {
+                (true, _) => message.brief.ko.clone(),
+                (_, "") => "Doors closing.".into(),
+                (_, en) => en.into(),
+            };
+            self.caption_end = now + message.duration;
+            self.caption.push((lang, text));
+            self.orders.push(Order::Caption(self.caption.clone()));
+        }
+        if korean && (english || failed) {
+            let pause = if failed { 0. } else { 0.18 / rate };
+            self.waiting = Some((now + pause, Wait::Speak { lang: Language::English, wait: !failed, previous: None }));
+        }
+    }
+    /// News of a line, unless it has been given up since.
+    pub fn progress(&mut self, id: u64, progress: Progress, now: f64) {
+        let Some(line) = self.active.as_mut().filter(|line| line.id == id) else { return };
+        self.waiting = None;
+        if progress == Progress::Start {
+            line.started = true;
+            return;
+        }
+        let failed = progress == Progress::Error;
+        let Active { lang, voice, retry, started, .. } = self.active.take().unwrap();
+        if failed && !started && !retry {
+            self.waiting = Some((now + 0.05, Wait::Speak { lang, wait: false, previous: Some(voice) }));
+        } else {
+            self.next(lang, failed, now);
+        }
+    }
+    /// Let time pass. Call it with every frame, also while the train stands.
+    pub fn advance(&mut self, now: f64) {
+        self.music.take_if(|end| now >= *end);
+        while let Some((_, wait)) = self.waiting.take_if(|(due, _)| now >= *due) {
+            match wait {
+                Wait::Lead => self.speak(Language::Korean, true, None, now),
+                Wait::Voice(lang) => self.speak(lang, false, None, now),
+                Wait::Speak { lang, wait, previous } => self.speak(lang, wait, previous.as_deref(), now),
+                Wait::Start => {
+                    if let Some(line) = self.active.take() {
+                        self.orders.push(Order::Silence(line.id));
+                        self.next(line.lang, true, now);
+                    }
+                }
+            }
+        }
+        if !self.caption.is_empty() && now >= self.caption_end {
+            self.caption.clear();
+            self.orders.push(Order::Caption(vec![]));
+        }
+    }
+}

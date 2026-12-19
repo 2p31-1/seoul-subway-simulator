@@ -475,6 +475,7 @@ impl RailWorld {
         if sim.derailment.is_none_or(|d| d.cause != super::derailment::Cause::Collision) {
             self.others.update(&self.kit, sink, &sim.state());
         }
+        self.lighting.oncoming(self.others.traffic.light);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));
         self.parade.update(self.ground.walkers(), eye, sim.elapsed, clock, prefs.passengers, low, sink);
         self.river_bus.update(sink, &self.kit, [eye.x, eye.y, eye.z], clock, self.day, low);

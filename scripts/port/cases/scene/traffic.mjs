@@ -8,15 +8,15 @@ import {data,network} from '../../fixture.mjs'
 const db=await data(),net=await network()
 /** makeTrain이 만든 편성에 넘어가는 값을 붙잡는다. */
 function watch(train){
-  if(!train||train.seen)return
+  if(!train)return
   const update=train.update
-  train.seen=[]
   train.update=function(...args){train.seen=args;return update.apply(this,args)}
 }
 function shown(train){
   if(!train)return null
   const cars=train.cars.flatMap((car,i)=>car.visible?[i,...car.position.toArray(),car.rotation.x,car.rotation.y,car.rotation.z]:[])
-  if(!cars.length)return null
+  // 추월 편성은 칸이 모두 범위 밖이어도 웹이 움직인다. 그 틱도 비교한다.
+  if(!train.seen){if(cars.length)throw Error('움직이지 않은 편성이 보임');return null}
   const [speed,,left,right,,name,standing,limit]=train.seen
   return {cars:Float64Array.from(cars),motion:[speed,left,right,standing,limit],station:name}
 }
@@ -27,6 +27,7 @@ function watched(c,start,ticks){
   let passing
   Object.defineProperty(traffic,'passing',{get:()=>passing,set:t=>{watch(t);passing=t}})
   const output=ticks.map(([d,elapsed])=>{
+    for(const train of [traffic.other,passing])if(train)train.seen=undefined
     traffic.update(d,elapsed)
     const b=traffic.light,lit=b.intensity>0
     return {other:shown(traffic.other),passing:shown(passing),distance:traffic.distance,

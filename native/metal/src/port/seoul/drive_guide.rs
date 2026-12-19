@@ -9,11 +9,12 @@ pub enum ChangeKind {
     Curve,
     Stop,
 }
+/// A place where the limit changes, in km/h.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Change {
-    at: f64,
-    limit: f64,
-    kind: ChangeKind,
+pub struct Change {
+    pub at: f64,
+    pub limit: f64,
+    pub kind: ChangeKind,
 }
 /// How the time of a pass is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,6 +123,10 @@ impl DriveGuide {
     /// For the whole trip to the terminus `sim.last`.
     pub fn new(sim: &DriveState) -> Self {
         Self { profile: changes(sim.course, sim.platform(sim.last).d), index: 0 }
+    }
+    /// In the order of the trip.
+    pub fn changes(&self) -> &[Change] {
+        &self.profile
     }
     pub fn read(&mut self, sim: &DriveState, now: f64) -> GuideReading {
         let signal = sim.terminal_signal;
