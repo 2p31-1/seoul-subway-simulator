@@ -17,4 +17,6 @@ pub mod script;
 pub mod style;
 pub mod svg;
 pub mod touch;
+#[cfg(target_vendor = "apple")]
+pub mod touch_link;
 pub mod view;
