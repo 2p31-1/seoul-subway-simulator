@@ -1,5 +1,5 @@
 // 이식 진행표(docs/metal-parity/port-progress.md)를 다시 쓴다.
-//   node scripts/port/coverage-report.mjs [--results .cache/coverage] [--tests cargo-test.log] [--refs 'metal/p-*'] [--print]
+//   node scripts/port/coverage-report.mjs [--results .cache/coverage] [--tests cargo-test.log] [--refs 'metal/p-*'] [--parts parts.json] [--print]
 // --refs를 주면 아직 병합되지 않은 브랜치의 작성 상황도 센다. 시험 통과는 지금 작업 폴더의 것만 센다.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -66,6 +66,8 @@ for(const r of good){
   for(const [m,v] of Object.entries(r.modules)){const o=output[m]??={inputs:0,size:0,hashes:new Set()};o.inputs++;o.size+=v.vertices+v.instances;o.hashes.add(v.hash);total+=v.vertices+v.instances}
   for(const [m,v] of Object.entries(r.native??{})){const n=native[m]??={inputs:0,ok:0,first:null};n.inputs++;if(passed(v))n.ok++;else n.first??=r.id+': '+(v.first??'')}
 }
+// 선로 칸만 따로 비교한 결과(coverage-parts.mjs). 장면 전체 대조가 아니므로 상태에는 넣지 않고 따로 적는다.
+const partsFile=opt('parts')??path.join(results,'parts/parts.json'),parts=fs.existsSync(partsFile)?JSON.parse(fs.readFileSync(partsFile)):null
 const calls={},functions=path.join(results,'functions.json')
 if(fs.existsSync(functions))for(const f of Object.values(JSON.parse(fs.readFileSync(functions)))){const c=calls[f.module]??={all:0,used:0};c.all++;if(f.inputs)c.used++}
 
@@ -98,10 +100,19 @@ ${refs?left('병합 전 브랜치까지 포함해 작성 시작',r=>r.drafted)+'
 |---|---|---:|---:|---:|---:|---:|---:|
 `+rows.filter(r=>test(r.m)).map(r=>`| ${r.m.slice(4,-3)} | ${r.state} | ${r.web} | ${r.lines||(r.draft?`(${r.draft})`:'')} | ${r.unit} | ${r.inputs?`${r.inputs}(${r.kinds})`:''} | ${r.size?pct(r.size,total):''} | ${r.calls?`${r.calls.used}/${r.calls.all}`:''} |`).join('\n')).join('\n\n')+
   (rows.some(r=>r.first)?'\n\n### 처음 발견된 차이\n\n'+rows.filter(r=>r.first).map(r=>`- ${r.m}: ${r.first}`).join('\n'):'')
-if(process.argv.includes('--print'))console.log(table)
+const partsTable=!parts?'':`
+
+### 선로 칸만 따로 만든 대조
+
+열차나 도시 없이 선로 칸 세 개(180 m)만 양쪽에서 만들어 비교했다. 입력 ${Object.keys(parts.results).length}곳의 결과이고, 숫자는 그리기에서 비교한 정점과 인스턴스의 수다. 재질의 텍스처 그림은 비교하지 않는다.
+
+| 웹 모듈 | 같은 입력 | 비트 동일 | 끝자리 1 | 큰 차이 | 빠짐 | 남음 | 그림자·순서·재질 값 | 처음 발견된 차이 |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+`+Object.entries(parts.total).sort().map(([m,t])=>`| ${m.slice(4,-3)} | ${t.ok}/${t.parts} | ${t.exact} | ${t.near} | ${t.off} | ${t.missing} | ${t.extra} | ${t.flags} | ${(t.first??'').replaceAll('|','\\|').slice(0,160)} |`).join('\n')
+if(process.argv.includes('--print'))console.log(table+partsTable)
 else{
   const start='<!-- 여기부터 coverage-report.mjs가 쓴다 -->',end='<!-- 여기까지 -->',old=fs.readFileSync(doc,'utf8'),a=old.indexOf(start),b=old.indexOf(end)
   if(a<0||b<a)throw Error('진행표 표시를 찾지 못함: '+doc)
-  fs.writeFileSync(doc,old.slice(0,a+start.length)+'\n\n'+table+'\n\n'+old.slice(b))
+  fs.writeFileSync(doc,old.slice(0,a+start.length)+'\n\n'+table+partsTable+'\n\n'+old.slice(b))
   console.log(doc)
 }

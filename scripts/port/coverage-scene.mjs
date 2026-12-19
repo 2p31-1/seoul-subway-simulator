@@ -24,8 +24,11 @@ export function webDraws(bytes,trace){
   const image=id=>{
     const i=images.get(id);if(!i)return null
     const {id:_,version,pixels,ops,reset,...rest}=i
-    const deep=v=>Array.isArray(v)?v.map(deep):v&&typeof v==='object'?v.type&&v.at!==undefined?sha(view(v)):
-      v.canvas?{canvas:image(v.canvas)}:v.image?{image:image(v.image)}:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,deep(x)])):v
+    // 경로와 그라디언트의 번호는 장면 전체에서 매긴 것이라, 이 그림에 나온 순서로 다시 매긴다.
+    const serials=new Map(),serial=(kind,n)=>{const k=kind+n;if(!serials.has(k))serials.set(k,serials.size);return serials.get(k)}
+    const deep=v=>Array.isArray(v)?typeof v[0]==='string'&&v[0][0]==='#'?[v[0],serial({'#stop':'gradient','#matrix':'pattern'}[v[0]]??v[0].slice(1),v[1]),...v.slice(2).map(deep)]:v.map(deep):v&&typeof v==='object'?v.type&&v.at!==undefined?sha(view(v)):
+      v.canvas?{canvas:image(v.canvas)}:v.image?{image:image(v.image)}:
+      Number.isInteger(v.path)?{path:serial('path',v.path)}:Number.isInteger(v.gradient)?{gradient:serial('gradient',v.gradient)}:Number.isInteger(v.pattern)?{pattern:serial('pattern',v.pattern)}:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,deep(x)])):v
     return {...rest,...ops&&{ops:sha(JSON.stringify(deep(ops)))},...pixels&&{pixels:sha(view(pixels))}}
   }
   const texture=id=>{
