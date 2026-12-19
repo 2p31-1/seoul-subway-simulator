@@ -3,7 +3,8 @@
 
     python3 scripts/play/compare.py <결과 폴더> [장면 이름...]
 
-두 쪽 모두 60분의 1초씩 진행하므로 운행 상태는 같다. 장면마다 웹 | 네이티브 | 차이(4배) 그림과
+두 쪽 모두 같은 간격으로 진행하므로 운행 상태는 같다. 60 Hz에서는 문과 부저의 끝이 프레임과 정확히
+겹쳐 합의 끝자리에 따라 한 프레임 갈리므로 60.5 Hz로 돌린다. 장면마다 웹 | 네이티브 | 차이(4배) 그림과
 8단계 넘게 다른 화소의 비율, 평균 차이를 남긴다.
 """
 import pathlib, subprocess, sys
@@ -24,10 +25,18 @@ SCENES = {
     "gangnam": ("K2", 1, "222", "ride", "09:00", "clear", "run 16|shot hall|key Digit2|run 8|shot tunnel|key KeyH|run 1|shot plain"),
 }
 
+STATE = "(s=>[s.position,s.elapsed,s.velocity,s.notch].map(v=>v.toFixed(3)).join(' '))(game.current.sim)"
+
+def states(text):
+    """The numbers printed after each step."""
+    lines = [l.split(" = ")[-1] for l in text.splitlines() if " = " in l]
+    return [float(v) for l in lines for v in l.split()]
+
 def scripts(name, scene, out):
     line, way, station, mode, _, _, steps = scene
     live = [f"js game.depart('{line}',{way},'{station}','{mode}')", "until game.current?.stage==='on'"]
-    native = [f"depart {line} {way} {station} {mode}"]
+    # The web notices one frame later that the trip has begun.
+    native = [f"depart {line} {way} {station} {mode}", "run 0.01"]
     shots = []
     for step in steps.split("|"):
         if step.startswith("shot "):
@@ -35,10 +44,8 @@ def scripts(name, scene, out):
             live.append(f"shot {out}/{name}-{shots[-1]}-web.png")
             native.append(f"shot {out}/{name}-{shots[-1]}-native.png")
         else:
-            live.append(step)
-            native.append(step)
-    live.append("print JSON.stringify([game.current.sim.position,game.current.sim.elapsed,game.current.sim.notch])")
-    native.append("print position elapsed notch")
+            live += [step, "print " + STATE]
+            native += [step, "print position elapsed speed notch"]
     return live, native, shots
 
 def main():
@@ -49,15 +56,19 @@ def main():
         scene = SCENES[name]
         live, native, shots = scripts(name, scene, out)
         prefs = PREFS % scene[4:6]
+        found = []
         for kind, lines in (("live", live), ("native", native)):
             script = out / f"{name}-{kind}.txt"
             script.write_text("\n".join(lines) + "\n")
-            run = subprocess.run([APP, f"--{kind}", "--mute", "--size", "1440x810", "--wall", "1797562800000", "--prefs", prefs,
+            run = subprocess.run([APP, f"--{kind}", "--mute", "--size", "1440x810", "--hz", "60.5", "--wall", "1797562800000", "--prefs", prefs,
                                   "--play", script], capture_output=True, text=True, cwd=ROOT)
             (out / f"{name}-{kind}.log").write_text(run.stdout + run.stderr)
             if run.returncode:
                 print(f"{name} {kind}: 실패\n{run.stderr[-1500:]}")
-            print(f"{name} {kind}:", *[l for l in run.stdout.splitlines() if " = " in l])
+            found.append(states(run.stdout))
+        apart = [i for i, (a, b) in enumerate(zip(*found)) if abs(a - b) > 1e-3]
+        same = len(found[0]) == len(found[1]) and not apart
+        rows.append(f"{name}: 운행 상태 " + ("같음" if same else f"다름, 단계 {apart[0] // 4 + 1 if apart else '수'}부터"))
         for shot in shots:
             files = [out / f"{name}-{shot}-{kind}.png" for kind in ("web", "native")]
             if not all(f.exists() for f in files):
