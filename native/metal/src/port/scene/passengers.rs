@@ -208,6 +208,11 @@ impl Passengers {
             }
         }
     }
+    /// The models of those in the car. Whoever hides the train has to hide
+    /// them too, as the web does for the reflections of a station.
+    pub fn aboard(&self) -> impl Iterator<Item = ModelId> {
+        self.crowd.0.iter().filter(|g| g.place != Place::Walking).filter_map(|g| g.model)
+    }
     pub fn dispose(&mut self, sink: &mut dyn SceneSink) {
         for g in &mut self.crowd.0 {
             if let Some(id) = g.model.take() {
