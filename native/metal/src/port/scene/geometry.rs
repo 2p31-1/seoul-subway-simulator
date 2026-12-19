@@ -294,10 +294,10 @@ impl Batch {
             let offset = o.shift.map_or(0., |f| f(d));
             let width = o.stretch.map_or(1., |f| f(d));
             let (sine, cosine) = if o.banked { js::sin_cos(p.roll) } else { (0., 1.) };
+            let sign = self.course.layout_sign(d);
             for j in 0..span {
                 let [xx, h, k] = points[j];
                 let y = o.height.map_or(h, |f| f(d, xx, h));
-                let sign = self.course.layout_sign(d);
                 let x = (xx * width * cosine + offset) * sign - y * sine;
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
                 let at = [p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x];

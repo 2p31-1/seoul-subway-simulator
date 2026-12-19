@@ -346,6 +346,10 @@ impl Interface {
         self.booking = None;
         self.map.select(&self.catalog, pick, center, None);
     }
+    /// The train of the timetable for the chosen trip.
+    pub fn book(&mut self, train: Booking) {
+        self.booking = Some(train);
+    }
     pub fn settings(&mut self) {
         self.open = Some(Open::Settings);
         self.scrolls.remove(&Act::Sheet);

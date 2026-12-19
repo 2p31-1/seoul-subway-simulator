@@ -29,6 +29,7 @@ function choose(p){
 const js=(f,...args)=>`js (0,eval)(${JSON.stringify(`(${f})(${args.map(a=>JSON.stringify(a)).join(',')})`)})`
 
 export async function captureLive(pose,file){
+  if(pose.service||pose.then)throw Error('웹 코드로 도는 앱은 service와 then을 받지 않습니다')
   const script=[js(choose,pose)]
   if(pose.screen in outside){
     if(outside[pose.screen])script.push(`js document.querySelector('${outside[pose.screen]}').click()`,'js document.activeElement.blur()')
@@ -66,20 +67,21 @@ export async function captureNative(pose,file){
   }else{
     // The same data for the trip and for the place on the way.
     await writeFile(look,JSON.stringify({...pose,station:pose.code}))
-    script.push('depart '+trip(pose.from.name)+' drive'+(pose.vehicle?' '+pose.vehicle:''),'pose '+look)
+    script.push('begin '+look)
+    if(pose.then)script.push('set '+JSON.stringify({...preferences(pose),...pose.then}))
     if(pose.screen)script.push('key '+{pause:'KeyP',stops:'KeyL',chart:'KeyG'}[pose.screen],'run .5')
   }
   try{return await play('--native',pose,file,script)}finally{await rm(look,{force:true})}
 }
 
+const preferences=pose=>({muted:true,quality:'high',light:'real',time:pose.time,weather:pose.weather,shake:false,assist:false,
+  terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false,...pose.prefs})
+
 async function play(engine,pose,file,script){
-  if(pose.service||pose.then)throw Error('service와 then은 이식한 장면(--scene native)으로 비교합니다')
   const list=file+'.play'
   await writeFile(list,[...script,'shot '+file].join('\n')+'\n')
-  const prefs={muted:true,quality:'high',light:'real',time:pose.time,weather:pose.weather,shake:false,assist:false,
-    terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false,...pose.prefs}
-  const args=[engine,'--mute','--size',pose.size.join('x'),'--wall',String(Date.parse(pose.date+'T12:00:00+09:00')),
-    '--prefs',JSON.stringify(prefs),'--play',list]
+  const args=[engine,'--mute',...(engine==='--native'&&!pose.hud&&!pose.screen?['--hide-hud']:[]),'--size',pose.size.join('x'),'--wall',String(Date.parse(pose.date+'T12:00:00+09:00')),
+    '--prefs',JSON.stringify(preferences(pose)),'--play',list]
   try{
     const {stdout,stderr}=await run(binary,args,{timeout:600000,maxBuffer:1e7})
     return {unsupported:[],args,log:(stdout+stderr).trim().split('\n').slice(-6)}

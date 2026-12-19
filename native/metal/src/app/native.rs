@@ -38,6 +38,7 @@ use winit::{
 /// off screen instead, see [`replay`]. Further options: `--size WxH`,
 /// `--scale n`, `--mute`, `--prefs json` (for this run only), `--wall ms`
 /// (time of day), `--depart "K3 1 옥수 drive"` and, with a replay,
+/// `--hide-hud` to leave the interface out of the pictures,
 /// `--sound file.wav` to keep what would be heard, `--hasty` to leave out
 /// what still waits for its shader, as the window does, and
 /// `--collect warm.json` to add the shaders used to that list.
@@ -98,6 +99,8 @@ struct Setup {
     pace: Pace,
     /// Leave the interface out of the pictures.
     bare: bool,
+    /// A phone with these parts covered: top, right, bottom and left.
+    insets: Option<[f32; 4]>,
 }
 
 impl Setup {
@@ -120,6 +123,7 @@ impl Setup {
             hz: super::measure::replay_rate(),
             pace: Pace::default(),
             bare: false,
+            insets: None,
         })
     }
     /// Read the stored settings.
@@ -200,6 +204,10 @@ fn run(args: &[String]) -> Result<(), String> {
             setup.silent = true;
             continue;
         }
+        if arg == "--hide-hud" {
+            setup.bare = true;
+            continue;
+        }
         if setup.pace.flag(arg) {
             continue;
         }
@@ -214,6 +222,10 @@ fn run(args: &[String]) -> Result<(), String> {
             "--wall" => setup.wall = value.parse().map_err(|_| "--wall 밀리초")?,
             "--scale" => setup.scale = value.parse().ok().filter(|v| (1. ..=3.).contains(v)).ok_or("--scale 1..3")?,
             "--hz" => setup.hz = value.parse().ok().filter(|v| *v >= 1.).ok_or("--hz 프레임 수")?,
+            "--insets" => {
+                let sides: Option<Vec<f32>> = value.split(',').map(|v| v.parse().ok()).collect();
+                setup.insets = Some(sides.and_then(|v| v.try_into().ok()).ok_or("--insets 위,오른쪽,아래,왼쪽")?);
+            }
             "--size" => {
                 let size = value.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
                 let fits = |(w, h): &(u32, u32)| (64..=8192).contains(w) && (64..=8192).contains(h);
@@ -234,7 +246,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let script = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
             replay(&setup, &script, record)
         }
-        None if record.is_some() => Err("--sound는 --play와 함께 쓰세요.".into()),
+        None if record.is_some() || setup.insets.is_some() => Err("--sound와 --insets는 --play와 함께 쓰세요.".into()),
         None => window(setup),
     }
 }
@@ -285,6 +297,9 @@ impl<'a> Replay<'a> {
         let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
         game.patient = !setup.pace.hasty;
         game.session.ui.patient(true);
+        if let Some(insets) = setup.insets {
+            game.resize(place, true, insets);
+        }
         let mut r = Self { game, screen, setup, clock: 0., still: false, mouse: Mouse::default(), times: Default::default(), rows: vec![] };
         r.step();
         Ok(r)
@@ -309,7 +324,7 @@ impl<'a> Replay<'a> {
         }
         let start = Instant::now();
         let drawn = self.game.drawn;
-        let known = self.game.renderer().map_or(0, |r| r.gpu.pipelines());
+        let known = self.game.renderer().map_or(0, |r| r.gpu.late());
         let patches = self.game.frame(self.clock * 1000., self.setup.wall + self.clock * 1000.);
         let spent = start.elapsed().as_secs_f64() * 1e3;
         for patch in patches.iter().filter(|_| !self.setup.bare) {
@@ -322,7 +337,7 @@ impl<'a> Replay<'a> {
             self.times[1].push(spent);
             let [scene, record] = self.game.spent.map(|t| t.as_secs_f64() * 1e3);
             let renderer = self.game.renderer().expect("it has drawn");
-            let (new, waiting) = (renderer.gpu.pipelines().saturating_sub(known), usize::from(renderer.unfinished()));
+            let (new, waiting) = (renderer.gpu.late().saturating_sub(known), usize::from(renderer.unfinished()));
             self.rows.push(format!("{:.3}\t{scene:.2}\t0\t{record:.2}\t{spent:.2}\t{spent:.2}\t{new}\t{waiting}\t\t", self.clock));
             if spent > 250. {
                 println!("느린 화면 {:.2}초 {spent:.0} ms: 운행·장면 {scene:.0}, 기록 {record:.0}, 새 파이프라인 {new}", self.clock);
@@ -413,6 +428,21 @@ impl<'a> Replay<'a> {
         }
         Ok(true)
     }
+    /// The mouse, or a finger on a phone. The next frame shows what it did.
+    fn finger(&mut self, what: &str) -> Result<(), String> {
+        let wrong = || format!("point down|move|up x y: {what}");
+        let words: Vec<&str> = what.split_whitespace().collect();
+        let [kind, x, y] = words[..] else { return Err(wrong()) };
+        let phase = match kind {
+            "down" => Phase::Down,
+            "move" => Phase::Move,
+            "up" => Phase::Up,
+            _ => return Err(wrong()),
+        };
+        let [x, y] = [x.parse().map_err(|_| wrong())?, y.parse().map_err(|_| wrong())?];
+        self.game.event(Event::Point { phase, id: 1, x, y, touch: self.setup.insets.is_some() });
+        Ok(())
+    }
     /// What `print` and `expect` can ask for.
     fn value(&self, name: &str) -> Result<String, String> {
         let game = self.game.session.game().ok_or("운행이 없습니다.")?;
@@ -459,11 +489,13 @@ impl<'a> Replay<'a> {
 ///   `depart <route> <1|-1> <station> [drive|ride] [car]`, and waits for the scene
 ///   `pick <route> <1|-1> <station>` on the start screen
 ///   `pose <file.json>` stands still at an entry of scripts/parity/poses.json
+///   `begin <file.json>` sets out on the trip of such an entry and stands there
 ///   `go`               drives on from there, every frame with all its pieces
 ///                      unless the replay is `--hasty`
 ///   `prefs <json>`     the settings of the trips from here on
 ///   `open`             waits for the scene of a trip that was begun by a click
-///   `set <settings>`   during a trip, as the dialog does
+///   `set <settings>`   during a trip, as the dialog does. At a pose, waits
+///                      for what they bring into view
 ///   `run <seconds>`    at 60 frames per second
 ///   `key <code>`       press and release, `down <code>` / `up <code>`
 ///   `click <x> <y>`    in points
@@ -472,6 +504,8 @@ impl<'a> Replay<'a> {
 ///   `view <name>`, `straight` as after two clicks, `sight` prints where the
 ///                      camera was turned to, `under <step>` what is under
 ///                      the pointer on a grid of points
+///   `point <down|move|up> <x> <y>`  a finger with `--insets t,r,b,l`, which
+///                      makes the window a phone, and else the mouse
 ///   `until <name> = <value>`, also `<` and `>`, for up to ten minutes
 ///   `expect <name> = <value>` fails the replay with the line
 ///   `print <names>`    see `Replay::value`
@@ -498,12 +532,25 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.game.pose(&Pose::read(rest)?)?;
                 r.still = true;
             }
+            "begin" => {
+                let pose = Pose::read(rest)?;
+                let pick = pose.pick(r.game.session.network())?;
+                r.game.depart(pick, Mode::Drive);
+                r.open()?;
+                r.game.pose(&pose)?;
+                r.still = true;
+            }
             "go" => {
                 r.still = false;
                 r.game.complete = !setup.pace.hasty;
             }
             "prefs" => r.game.session.ui.prefs = Prefs::read(rest),
-            "set" => r.game.set(Prefs::read(rest)),
+            "set" => {
+                r.game.set(Prefs::read(rest));
+                if r.still {
+                    r.game.settle()?;
+                }
+            }
             "run" => {
                 let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;
                 for _ in 0..(seconds * setup.hz).round().max(1.) as usize {
@@ -521,6 +568,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.click(rest)?;
                 r.step();
             }
+            "point" => r.finger(rest)?,
             "until" => {
                 let mut left = 36000;
                 while !r.holds(rest)? {

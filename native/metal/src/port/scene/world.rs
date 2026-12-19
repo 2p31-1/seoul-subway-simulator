@@ -533,7 +533,9 @@ impl RailWorld {
         }
         self.lighting.oncoming(self.others.traffic.light);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));
-        self.parade.update(self.ground.walkers(), eye, sim.elapsed, clock, prefs.passengers, low, sink);
+        // The people of a street are hidden with it.
+        let people = prefs.passengers && prefs.roads;
+        self.parade.update(self.ground.walkers(), eye, sim.elapsed, clock, people, low, sink);
         self.river_bus.update(sink, &self.kit, [eye.x, eye.y, eye.z], clock, self.day, low);
 
         self.reflection = Reflection::default();

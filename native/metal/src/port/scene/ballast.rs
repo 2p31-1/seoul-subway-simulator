@@ -5,7 +5,7 @@ use crate::course::{Course, Frame};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, Program, Surfaces, mat};
-use crate::model::{Draw, Instance, Model, Range};
+use crate::model::{Draw, Instance, Model, Range, Reach};
 use crate::texture::{Filter, Format, Texture};
 use std::cell::OnceCell;
 use std::sync::{Arc, LazyLock};
@@ -106,22 +106,30 @@ struct Shapes {
     distant_spring: Arc<Geometry>,
     stone: Arc<Geometry>,
     crushed: Arc<Geometry>,
+    /// Around `seat`, `distant_spring`, `spring`, `stone` and `crushed`.
+    around: [Sphere; 5],
     /// Linear colours of the loose parts, which come by the thousand.
     iron: Color,
     painted: Color,
     stones: [Color; 3],
 }
-static SHAPES: LazyLock<Shapes> = LazyLock::new(|| Shapes {
-    tie: Arc::new(concrete_mould()),
-    bearer: Arc::new(BoxGeometry(&[]).bound()),
-    seat: Arc::new(clip_seat()),
-    spring: Arc::new(spring(16, 5)),
-    distant_spring: Arc::new(spring(8, 3)),
-    stone: Arc::new(OctahedronGeometry(1., 0).bound()),
-    crushed: Arc::new(IcosahedronGeometry(1., 0).bound()),
-    iron: color(0x674533),
-    painted: color(0x385341),
-    stones: [color(0x796454), color(0x908e89), color(0x635e58)],
+static SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
+    let [seat, distant_spring, spring] = [clip_seat(), spring(8, 3), spring(16, 5)].map(Arc::new);
+    let [stone, crushed] = [OctahedronGeometry(1., 0), IcosahedronGeometry(1., 0)].map(|g| Arc::new(g.bound()));
+    let around = [&seat, &distant_spring, &spring, &stone, &crushed].map(|g| g.sphere.unwrap_or_else(|| g.bounding_sphere()));
+    Shapes {
+        around,
+        tie: Arc::new(concrete_mould()),
+        bearer: Arc::new(BoxGeometry(&[]).bound()),
+        seat,
+        spring,
+        distant_spring,
+        stone,
+        crushed,
+        iron: color(0x674533),
+        painted: color(0x385341),
+        stones: [color(0x796454), color(0x908e89), color(0x635e58)],
+    }
 });
 /// `concreteTie`.
 pub fn concrete_tie() -> &'static Arc<Geometry> {
@@ -188,9 +196,11 @@ struct Fastening {
     spot: Spot,
     /// Seat and clip, for each side of the left and then the right rail.
     parts: [[Instance; 2]; 4],
+    /// Of seat and clip, for the left and the right side of either rail.
+    reach: [[Reach; 2]; 2],
 }
 /// The wear follows from the number of the sleeper, so parallel roads share it.
-fn fastenings(b: &Batch, a: f64, z: f64, mut each: impl FnMut(&Fastening)) {
+fn fastenings(b: &Batch, a: f64, z: f64, player: bool, mut each: impl FnMut(&Fastening)) {
     for i in sleepers(a, z) {
         let d = i as f64 * TIE_PITCH;
         let p = b.frame(d);
@@ -202,13 +212,15 @@ fn fastenings(b: &Batch, a: f64, z: f64, mut each: impl FnMut(&Fastening)) {
             let turn = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, clip * p.roll, Order::YXZ));
             *Matrix4::new().compose(v3(0., 0., 0.), turn, v3(1., 1., 1.))
         });
+        let bases = [SHAPES.around[0], SHAPES.around[1 + player as usize]];
+        let reach = turns.each_ref().map(|turn| bases.map(|base| Reach::new(base, &Instance::new(turn, [0.; 3]))));
         let parts = std::array::from_fn(|k| {
             let green = seed.next() < green_share;
             let seat = Instance::new(&turns[k % 2], tint(WHITE, 0.44 + seed.next() * 0.38).to_array());
             let iron = tint(if green { SHAPES.painted } else { SHAPES.iron }, 0.61 + seed.next() * 0.51);
             [seat, Instance::new(&turns[k % 2], iron.to_array())]
         });
-        each(&Fastening { spot: Spot::new(b, d, &p, p.roll), parts });
+        each(&Fastening { spot: Spot::new(b, d, &p, p.roll), parts, reach });
     }
 }
 fn sleepers(a: f64, z: f64) -> std::ops::Range<i64> {
@@ -223,6 +235,7 @@ struct Stone {
     lean: f64,
     y: f64,
     part: Instance,
+    reach: Reach,
 }
 fn stones(b: &Batch, a: f64, z: f64, dense: bool, pale: f64, dim: f64, mut each: impl FnMut(&Stone)) {
     let [count, in_crib, between_rails] = if dense { DENSE } else { SPARSE };
@@ -262,7 +275,8 @@ fn stones(b: &Batch, a: f64, z: f64, dense: bool, pale: f64, dim: f64, mut each:
             let q = *Quaternion::default().set_from_euler(turn);
             let m = *Matrix4::new().compose(v3(0., 0., 0.), q, v3(radius, radius * 0.72, radius * 0.86));
             let part = Instance::new(&m, tint(color, light).to_array());
-            each(&Stone { spot, x: x * spot.cos, lean: y * spot.sin, y: y * spot.cos + x * spot.sin, part });
+            let reach = Reach::new(SHAPES.around[3 + dense as usize], &part);
+            each(&Stone { spot, x: x * spot.cos, lean: y * spot.sin, y: y * spot.cos + x * spot.sin, part, reach });
         }
     }
 }
@@ -278,12 +292,13 @@ impl Layer {
         model.node(0, *Matrix4::new().make_translation(center.x, center.y, center.z));
         Self { center, far, model }
     }
-    fn add(&mut self, shape: &Arc<Geometry>, instances: Vec<Instance>, vertex_colors: bool) {
+    /// `sphere` holds all the instances.
+    fn add(&mut self, shape: &Arc<Geometry>, instances: Vec<Instance>, sphere: Sphere, vertex_colors: bool) {
         if instances.is_empty() {
             return;
         }
         let range = Range { center: self.center, near: 0., far: self.far, hysteresis: 0.1 };
-        let draw = Draw::instanced(shape, Mat::BASE, instances);
+        let draw = Draw { instances, sphere: Some(sphere), ..Draw::new(shape.clone(), Mat::BASE) };
         self.model.push(Draw { node: 1, vertex_colors, receive_shadow: true, range: Some(range), ..draw });
     }
 }
@@ -314,14 +329,18 @@ pub fn ballast_texels() -> [Vec<u8>; 2] {
             angle: seed.next() * 6.28,
         })
         .collect();
+    // Drawn by lot in the order of the pixels, so that the rows can be
+    // worked out side by side.
+    let grain: Vec<f64> = (0..SIZE * SIZE).map(|_| seed.next()).collect();
     let mut pixels = vec![0u8; SIZE * SIZE * 4];
     let mut normals = vec![0u8; SIZE * SIZE * 4];
     // Uint8Array truncates; nothing here is negative.
     let byte = |v: f64| js::to_int32(v) as u8;
-    for y in 0..SIZE {
+    let cells = &cells;
+    let row = |y: usize, pixels: &mut [u8], normals: &mut [u8], grain: &[f64]| {
         for x in 0..SIZE {
             let (a, b) = (x as f64 / pitch, y as f64 / pitch);
-            let i = (y * SIZE + x) * 4;
+            let i = x * 4;
             let (mut closest, mut next) = (f64::INFINITY, f64::INFINITY);
             let (mut c, mut dx, mut dy) = (&cells[0], 0., 0.);
             let (row, column) = (b.floor() as i32 - 1, a.floor() as i32 - 1);
@@ -342,7 +361,7 @@ pub fn ballast_texels() -> [Vec<u8>; 2] {
             let edge = js::min(1., (next - closest) * 5.);
             let facet = ((js::atan2(dy, dx) + c.angle) * 0.83).floor() / 0.83 - c.angle;
             let (nx, ny) = (js::cos(facet), js::sin(facet));
-            let shade = (c.tone + (seed.next() - 0.5) * 43.) * (1. + 0.13 * ny - 0.08 * nx) * (0.55 + 0.45 * edge);
+            let shade = (c.tone + (grain[x] - 0.5) * 43.) * (1. + 0.13 * ny - 0.08 * nx) * (0.55 + 0.45 * edge);
             pixels[i] = byte(js::min(255., shade * (1. + c.rust * 0.19)));
             pixels[i + 1] = byte(js::min(255., shade * (0.98 - c.rust * 0.13)));
             pixels[i + 2] = byte(js::min(255., shade * (0.98 - c.rust * 0.3)));
@@ -352,7 +371,22 @@ pub fn ballast_texels() -> [Vec<u8>; 2] {
             normals[i + 3] = 255;
             pixels[i + 3] = 255;
         }
-    }
+    };
+    // Plain threads: a thread of a shared pool could pick up work that waits
+    // for this very texture.
+    const BAND: usize = SIZE / 8;
+    std::thread::scope(|s| {
+        let bands = pixels.chunks_mut(BAND * SIZE * 4).zip(normals.chunks_mut(BAND * SIZE * 4));
+        for (k, ((pixels, normals), grain)) in bands.zip(grain.chunks(BAND * SIZE)).enumerate() {
+            let row = &row;
+            s.spawn(move || {
+                let rows = pixels.chunks_mut(SIZE * 4).zip(normals.chunks_mut(SIZE * 4));
+                for (y, ((pixels, normals), grain)) in rows.zip(grain.chunks(SIZE)).enumerate() {
+                    row(k * BAND + y, pixels, normals, grain);
+                }
+            });
+        }
+    });
     [pixels, normals]
 }
 const BALLAST: Mat = mat("ballast");
@@ -450,7 +484,7 @@ pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) 
     if detail {
         road.clips.reserve_exact(sleepers(a, z).count() * 4);
         road.seats.reserve_exact(sleepers(a, z).count() * 4);
-        fastenings(b, a, z, |f| road.fasten(f, axis(f.spot.d)));
+        fastenings(b, a, z, player, |f| road.fasten(f, axis(f.spot.d)));
     }
     b.append(road.finish(dense));
 }
@@ -478,9 +512,11 @@ impl<'a, R> TrackBeds<'a, R> {
             return;
         }
         let (loose, fixed) = self.parts.get_or_init(|| {
-            let (mut loose, mut fixed) = (vec![], vec![]);
+            let ties = ((z - a) / TIE_PITCH) as usize + 2;
+            let mut loose = Vec::with_capacity(ties * SPARSE[0]);
+            let mut fixed = Vec::with_capacity(ties);
             stones(b, a, z, false, pale, dim, |s| loose.push((*s, roads(s.spot.d))));
-            fastenings(b, a, z, |f| fixed.push((*f, roads(f.spot.d))));
+            fastenings(b, a, z, false, |f| fixed.push((*f, roads(f.spot.d))));
             (loose, fixed)
         });
         let mut road = Road::new(b, a, z, axis, false);
@@ -500,13 +536,15 @@ struct Road {
     chips: Vec<Instance>,
     clips: Vec<Instance>,
     seats: Vec<Instance>,
+    /// Around the chips, clips and seats.
+    spheres: [Sphere; 3],
 }
 impl Road {
     fn new(b: &Batch, a: f64, z: f64, axis: Axis, player: bool) -> Self {
         let center = b.coord((a + z) / 2., axis((a + z) / 2.), 0.);
         let layer = Layer::new(center, if player { 82. } else { 54. });
         let rail = rail_centre(b.course.line.train.gauge);
-        Self { player, rail, layer, chips: vec![], clips: vec![], seats: vec![] }
+        Self { player, rail, layer, chips: vec![], clips: vec![], seats: vec![], spheres: [Sphere::default(); 3] }
     }
     /// The player's own road already has the parts there.
     fn taken(&self, position: f64) -> bool {
@@ -518,6 +556,7 @@ impl Road {
         }
         let mut part = s.part;
         part.columns[3] = s.spot.seen(self.layer.center, position + s.x - s.lean, s.y);
+        s.reach.cover(&mut self.spheres[0], &part.columns[3]);
         self.chips.push(part);
     }
     fn fasten(&mut self, f: &Fastening, position: f64) {
@@ -529,17 +568,20 @@ impl Road {
             let Spot { sign, sin, cos, .. } = f.spot;
             let at = f.spot.seen(self.layer.center, position + centre * cos, centre * sign * sin);
             (seat.columns[3], clip.columns[3]) = (at, at);
+            let [seat_reach, clip_reach] = &f.reach[k % 2];
+            clip_reach.cover(&mut self.spheres[1], &at);
+            seat_reach.cover(&mut self.spheres[2], &at);
             self.seats.push(seat);
             self.clips.push(clip);
         }
     }
     fn finish(self, dense: bool) -> Model {
-        let Self { mut layer, player, chips, clips, seats, .. } = self;
-        layer.add(if dense { &SHAPES.crushed } else { &SHAPES.stone }, chips, false);
+        let Self { mut layer, player, chips, clips, seats, spheres, .. } = self;
+        layer.add(if dense { &SHAPES.crushed } else { &SHAPES.stone }, chips, spheres[0], false);
         // The thin loops disappear into the cast shoulders at a distance. Keep
         // them in the same near-field LOD as the loose stones, out of shadow maps.
-        layer.add(if player { &SHAPES.spring } else { &SHAPES.distant_spring }, clips, false);
-        layer.add(&SHAPES.seat, seats, true);
+        layer.add(if player { &SHAPES.spring } else { &SHAPES.distant_spring }, clips, spheres[1], false);
+        layer.add(&SHAPES.seat, seats, spheres[2], true);
         layer.model
     }
 }
