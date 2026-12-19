@@ -246,15 +246,14 @@ impl PlayerTrain {
             kit.edit(material, false, |m| m.side = Side::Front);
             Feed { monitor, material, model: None }
         });
-        let mut train = make_train(kit, id, code, spec, &canvases, false);
-        train.shade_all(kit);
+        let train = make_train(kit, id, code, spec, &canvases, false);
         let mut screens = Screens { code: code.into(), prints, route };
         let early = screens.paint(&Job { car: Some(0.), frame: None });
         Self { train, painter: Painter::new(screens), feed, early }
     }
     /// Hand everything to the renderer, with the lead car open.
-    pub fn show(&mut self, sink: &mut dyn SceneSink) {
-        self.train.show(sink);
+    pub fn show(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink) {
+        self.train.show_own(kit, sink, 0.);
         if let Some(feed) = &mut self.feed
             && feed.model.is_none()
         {
@@ -267,6 +266,10 @@ impl PlayerTrain {
             feed.model = Some(sink.insert(model));
         }
         upload(std::mem::take(&mut self.early), sink);
+    }
+    /// What the renderer has of this train, with the screen of the cameras.
+    pub fn models(&self) -> impl Iterator<Item = ModelId> {
+        self.train.models().chain(self.feed.as_ref().and_then(|f| f.model))
     }
     /// Move a car. The matrix puts the local rail-level frame in the world.
     pub fn place(&mut self, sink: &mut dyn SceneSink, car: usize, world: Matrix4) {
@@ -288,9 +291,7 @@ impl PlayerTrain {
         if !index.is_finite() || self.train.selected == Some(index as usize) {
             return;
         }
-        self.train.prepare_saloon(index as usize);
-        self.train.shade_saloon(index as usize, kit);
-        self.train.set_interior_car(sink, index);
+        self.train.choose_car(kit, sink, index);
         self.painter.waiting.car = Some(index);
         self.painter.poll(sink);
     }
@@ -473,7 +474,7 @@ mod tests {
         check("train/player", |_, input| {
             let (course, kit, mut stage) = (course(input), Surfaces::default(), Stage::default());
             let mut player = PlayerTrain::new(&kit, "player", &course.line, &run(input, &course.line));
-            player.show(&mut stage);
+            player.show(&kit, &mut stage);
             for i in 0..player.train.cars() {
                 player.place(&mut stage, i, *Matrix4::new().make_translation(i as f64 * 0.25, 1., i as f64 * 20.));
             }
@@ -537,7 +538,7 @@ mod tests {
             let at = std::time::Instant::now();
             let mut player = PlayerTrain::new(&kit, "player", &course.line, &run);
             let made = at.elapsed().as_secs_f64() * 1000.;
-            player.show(&mut stage);
+            player.show(&kit, &mut stage);
             let spec = player.train.spec.clone();
             let labels = RunLabels { calls: Some(run.calls.clone()), ..RunLabels::default() };
             let at = worked();

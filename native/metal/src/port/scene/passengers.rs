@@ -9,6 +9,8 @@ use crate::js::{self, round};
 use crate::geom::{Matrix4, Sphere, Vector3, v3};
 use crate::material::{Mat, Material, Side, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
+use crate::simulation::ARRIVAL_WINDOW;
+use crate::train::airport_interior::AIRPORT_BENCH;
 use crate::train::line5::line_five_bench;
 use crate::train::saloon_profile::{
     SeatKind, has_long_bench, light_rail_profile, moulded_seat, saloon_profile, seat_kind,
@@ -19,10 +21,6 @@ use std::f64::consts::PI;
 
 /// All riders share one rough, vertex-coloured material.
 const RIDERS: Mat = mat("riders");
-/// `arrivalWindow` of simulation.ts.
-const ARRIVAL_WINDOW: f64 = 1.25;
-/// Count and pitch of `airportBench` in airport-interior.ts.
-const AIRPORT_BENCH: (f64, f64) = (6., 0.48);
 
 fn ease(n: f64) -> f64 {
     let q = n.clamp(0., 1.);
@@ -207,6 +205,11 @@ impl Passengers {
                 sink.set_transform(id, 1, &t.cars[car].world);
             }
         }
+    }
+    /// The models of those in the car. Whoever hides the train has to hide
+    /// them too, as the web does for the reflections of a station.
+    pub fn aboard(&self) -> impl Iterator<Item = ModelId> {
+        self.crowd.0.iter().filter(|g| g.place != Place::Walking).filter_map(|g| g.model)
     }
     pub fn dispose(&mut self, sink: &mut dyn SceneSink) {
         for g in &mut self.crowd.0 {
@@ -460,7 +463,7 @@ fn seat_riders(t: &Coaches, s: &Motion, car: usize, rear: bool, density: f64) ->
     let code = spec.code.as_str();
     let saloon = saloon_profile(spec);
     let bench = if code == "Ke" {
-        Some(AIRPORT_BENCH)
+        Some((AIRPORT_BENCH.count, AIRPORT_BENCH.pitch))
     } else {
         saloon
             .map(|p| (p.count, p.pitch))

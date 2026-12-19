@@ -916,7 +916,7 @@ mod tests {
         pictures("verge", |key, p, w, h| match key {
             "Gyeongwon ivy" => draw_ivy(p, w, h),
             "Gyeongwon Hangang Church" => draw_church_name(p, w, h),
-            _ => {} // the crossings, compared in gyeongwon_river.rs
+            _ => panic!("{key}"),
         });
     }
 }

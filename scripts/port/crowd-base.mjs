@@ -1,7 +1,8 @@
 // 승객·보행자 화면 비교용 바탕 장면. 웹 장면 묶음과 함께, 승객 배치에 들어간 값과 웹이 그린 결과를 적는다.
 //   node scripts/port/crowd-base.mjs <포즈,포즈|포즈 파일.json> 폴더
 // 폴더에 <포즈>.scn과 <포즈>.port가 생긴다. cargo run -p seoul-port --features oracle --example crowd-swap 이 읽는다.
-// 포즈에 seconds를 주면 그만큼 운행을 진행하고, end를 주면 종점 하차로 놓는다.
+// 포즈에 seconds를 주면 그만큼 운행을 진행하고, end를 주면 종점 하차로 놓는다. 자유 시점에서 aim을 주면
+// 걷는 승객('platform')이나 보행자('street')가 가장 모인 곳을 aim.back m 떨어져 본다.
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -52,6 +53,19 @@ const run=async p=>{
     if(p.end){s.elapsed+=.125;unloading+=.125}else s.step(.125)
     host.render(now+=125)
   }
+  if(p.aim){
+    const at=[],f=w.flight
+    if(p.aim.at==='platform')for(const [key,m] of w.passengers.people)if(key<10&&m.visible)
+      for(let i=0;i<m.count;i++)at.push([...m.instanceMatrix.array.slice(i*16+12,i*16+15)])
+    if(p.aim.at==='street')for(const list of walkers.get(w.kit)?.tiles.values()??[])for(const v of list)if(v.rank<.5)at.push([(v.a.x+v.b.x)/2,(v.a.y+v.b.y)/2,(v.a.z+v.b.z)/2])
+    const near=a=>at.filter(b=>Math.hypot(a[0]-b[0],a[2]-b[2])<(p.aim.at==='street'?20:5)).length
+    const best=at.sort((a,b)=>near(b)-near(a))[0]
+    if(!best)throw Error('볼 사람이 없음')
+    const yaw=c.frame(s.position).yaw+(p.aim.yaw??0)*Math.PI/180,back=p.aim.back??5,up=p.aim.up??1.7
+    f.position.set(best[0]+Math.sin(yaw)*back,best[1]+up,best[2]+Math.cos(yaw)*back)
+    f.yaw=yaw;f.pitch=Math.atan2(1-up,back);f.update=()=>{}
+    for(let i=0;i<3;i++)host.render(now+=250)
+  }
   const buffer=host.resync(now+=125)
   const column=(m,color)=>{
     const a=m.instanceMatrix.array,k=m.instanceColor?.array,out=[]
@@ -61,7 +75,7 @@ const run=async p=>{
     }
     return Float32Array.from(out)
   }
-  const shown=m=>({object:m.id,name:m.name,instances:column(m,true),
+  const shown=m=>({object:m.id,name:m.name,aboard:m.parent!==w.scene,instances:column(m,true),
     weights:Float32Array.from({length:m.morphTexture?m.count*4:0},(_,i)=>m.morphTexture.image.data[(i>>2)*5+1+i%4]),
     world:[...m.matrixWorld.elements],cast:m.castShadow,receive:m.receiveShadow,order:m.renderOrder,layers:m.layers.mask,
     position:m.geometry.attributes.position.array})

@@ -2,7 +2,7 @@
 use super::geometry::{Batch, HALF};
 use super::wayside::receiver;
 use super::wayside_plan::{Beacon, BeaconKind};
-use crate::canvas::{canvas_map, hex, Align, Baseline, Font, LATIN};
+use crate::canvas::{canvas_map, hex, Align, Baseline, Font, Pen, LATIN};
 use crate::geom::{CylinderGeometry, Geometry};
 use crate::js;
 use crate::material::{mat, Mat};
@@ -28,6 +28,15 @@ fn stop_limit(b: &Batch, d: f64, x: f64) {
     b.box_(Mat::PAINT, d - 0.067, x, 2., 0.246, 0.05, 0.002, 0x101218);
 }
 
+fn plate(p: &Pen, w: f64, h: f64, cars: f64) {
+    p.set_fill_style(hex(0xfffef5));
+    p.fill_rect(0., 0., w, h);
+    p.set_fill_style(hex(0xc1161c));
+    p.set_text_align(Align::Center);
+    p.set_text_baseline(Baseline::Middle);
+    p.set_font(Font::new(LATIN, 800, 91.));
+    p.fill_text(&js::string(cars), w / 2., h * 0.45, None);
+}
 // KORAIL centre-of-track car count plate, between the existing two
 // illuminated stopping lines (table 8-14, 선로 중앙 설치용).
 fn car_count(b: &Batch, d: f64) {
@@ -35,15 +44,7 @@ fn car_count(b: &Batch, d: f64) {
     let name = format!("terminal-cars-{}", js::string(n));
     let key = mat(&name);
     if !b.kit.has(key) {
-        let texture = canvas_map(512., 96., |p, w, h| {
-            p.set_fill_style(hex(0xfffef5));
-            p.fill_rect(0., 0., w, h);
-            p.set_fill_style(hex(0xc1161c));
-            p.set_text_align(Align::Center);
-            p.set_text_baseline(Baseline::Middle);
-            p.set_font(Font::new(LATIN, 800, 91.));
-            p.fill_text(&js::string(n), w / 2., h * 0.45, None);
-        });
+        let texture = canvas_map(512., 96., |p, w, h| plate(p, w, h, n));
         b.kit.sign(&name, &Arc::new(texture), 0.83);
     }
     b.own_sign(key);
@@ -99,5 +100,33 @@ pub fn terminal_markers(b: &Batch, a: f64, z: f64) {
         }
     } else if owns(front - 2.7) {
         platform_loop(b, front - 2.7);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+    use seoul_canvas::trace::{NoPictures, compare};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/terminal-markers", |_, input| {
+            let (c, kit) = (course(input), Surfaces::open());
+            let models = input["spans"].list().iter().map(|s| {
+                let b = Batch::new(&c, &kit, "");
+                terminal_markers(&b, s[0].num(), s[1].num());
+                model(&b.finish(), &kit)
+            });
+            let models = Value::List(models.collect());
+            let shown = kit.has(mat(&format!("terminal-cars-{}", js::string(c.line.train.count))));
+            let pen = Pen::new(512., 96.).traced();
+            plate(&pen, 512., 96., c.line.train.count);
+            // The trace compares drawings; the web's log stands for an equal one.
+            let log = input["plate"].some().map(|v| v.text().to_string());
+            let same = log.as_ref().is_some_and(|v| compare(&pen, &serde_json::from_str(v).unwrap(), &NoPictures).is_ok());
+            Value::object([("models", models), ("plate", (shown && same).into())])
+        });
     }
 }

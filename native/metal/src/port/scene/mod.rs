@@ -103,6 +103,7 @@ pub mod seoul_bridges;
 pub mod seoul_facades;
 pub mod seoul_icons;
 pub mod seoul_land;
+pub mod seoul_land_planting;
 pub mod seoul_landmarks;
 pub mod seoul_roads;
 pub mod seoul_tunnel;

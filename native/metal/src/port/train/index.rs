@@ -16,7 +16,7 @@ use super::seoul_saloon::individual_end_bay;
 use super::shell::{car_space, roof, sides_and_doors};
 use super::util::rgb;
 use super::woojin::woojin_numbers;
-use crate::geom::{Euler, Matrix4, Quaternion, Vector3, v3};
+use crate::geom::{Box3, Euler, Matrix4, Quaternion, Vector3, v3};
 use crate::js;
 use crate::material::{Mat, Surfaces};
 use crate::model::{CoachGeometry, Draw, Model, ModelId, SceneSink, Shape};
@@ -282,6 +282,26 @@ fn lever(f: &TrainSpec, layout: HandleLayout, notch: f64, brake: bool) -> Matrix
 }
 
 impl Train {
+    /// The corners of the opaque body of each car as a whole, with its place
+    /// in the car. Call it before `show`.
+    pub fn bodies(&self) -> Vec<(Matrix4, Box3)> {
+        let Stage::Ready(model) = &self.shells else { return vec![] };
+        let part = |draws: &Range<usize>| {
+            let draw = draws.clone().map(|i| &model.draws[i]).find(|d| d.material == self.coatings.keys[0])?;
+            let turn = if draw.node > self.bodies.len() { model.nodes[draw.node].local } else { Matrix4::new() };
+            Some((turn, draw.shape.bounding_box()))
+        };
+        self.bodies.iter().filter_map(part).collect()
+    }
+    /// What the renderer has of this train.
+    pub fn models(&self) -> impl Iterator<Item = ModelId> {
+        std::iter::once(&self.shells).chain(&self.saloons).filter_map(|s| if let Stage::Shown(id) = s { Some(*id) } else { None })
+    }
+    pub fn set_car_visible(&self, sink: &mut dyn SceneSink, car: usize, visible: bool) {
+        if let Stage::Shown(id) = self.shells {
+            sink.set_node_visible(id, car + 1, visible);
+        }
+    }
     /// Hand the bodies to the renderer and open the interior of the lead car.
     pub fn show(&mut self, sink: &mut dyn SceneSink) {
         insert(&mut self.shells, sink);
@@ -349,33 +369,6 @@ impl Train {
             self.saloons[role as usize] = Stage::Ready(model)
         }
     }
-    /// The world lets everything opaque on its own train cast shadows, and
-    /// everything receive them. The plain body of the lead car is not in
-    /// place at that moment and keeps what `make_train` gave it. Call this
-    /// before `show`.
-    pub(super) fn shade_all(&mut self, kit: &Surfaces) {
-        let lead = self.bodies[0].clone();
-        if let Stage::Ready(model) = &mut self.shells {
-            for (i, draw) in model.draws.iter_mut().enumerate() {
-                if !lead.contains(&i) {
-                    shade(draw, kit)
-                }
-            }
-        }
-        self.shade_saloon(0, kit);
-    }
-    /// The same for the interior of a car, if it is not on the screen yet.
-    pub(super) fn shade_saloon(&mut self, car: usize, kit: &Surfaces) {
-        if let Stage::Ready(model) = &mut self.saloons[role(&self.spec, car) as usize] {
-            model.draws.iter_mut().for_each(|d| shade(d, kit));
-        }
-    }
-    /// Build the interior of a car unless there is one.
-    pub(super) fn prepare_saloon(&mut self, car: usize) {
-        if let Some(role) = self.needs_saloon(car) {
-            self.saloons[role as usize] = Stage::Ready(saloon(&self.spec, role, &self.coatings))
-        }
-    }
     pub fn cars(&self) -> usize {
         self.places.len()
     }
@@ -394,7 +387,9 @@ impl Train {
         if self.selected == Some(index) {
             return;
         }
-        self.prepare_saloon(index);
+        if let Some(role) = self.needs_saloon(index) {
+            self.saloons[role as usize] = Stage::Ready(saloon(&self.spec, role, &self.coatings))
+        }
         if let Some(old) = self.selected {
             if let Stage::Shown(id) = self.saloons[role(&self.spec, old) as usize] {
                 sink.set_node_visible(id, 1, false)
@@ -455,10 +450,6 @@ impl Train {
         self.selected = None;
         self.coatings.dispose(kit);
     }
-}
-fn shade(draw: &mut Draw, kit: &Surfaces) {
-    draw.cast_shadow = !kit.material(draw.material).transparent;
-    draw.receive_shadow = true;
 }
 fn insert(stage: &mut Stage, sink: &mut dyn SceneSink) -> ModelId {
     let id = match std::mem::replace(stage, Stage::Missing) {

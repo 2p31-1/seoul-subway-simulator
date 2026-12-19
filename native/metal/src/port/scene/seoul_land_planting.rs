@@ -288,7 +288,10 @@ mod tests {
     use crate::oracle::{self, Value, check};
     use crate::scene::farmland::{farm_structures, jeongok_lots};
     use crate::scene::fields::flora;
+    use crate::model::Model;
     use crate::scene::land::Surface;
+    use crate::scene::oksu_park::oksu_park;
+    use crate::scene::seoul_land::{LandData, SeoulLand, tests::joined};
     use crate::scene::woodland::decode;
 
     /// The land of scripts/port/cases/scene/seoul-land-planting.mjs.
@@ -338,7 +341,7 @@ mod tests {
         let land = Made(cover.clone());
         let kit = Surfaces::open();
         kit.set("Seoul foliage", Material::standard());
-        check("scene/seoul-land-planting", |_, input| {
+        check("scene/seoul-land-planting", |case, input| {
             let course = oracle::course(input);
             let envelope = Clearance::new(&course);
             let planting = Planting {
@@ -350,44 +353,102 @@ mod tests {
                 woodland: &points,
                 hamlet: &hamlet,
             };
+            let kit = &kit;
             let fields = |(cell, rows): (Cell, &Value)| {
-                let rows: Vec<[f64; 5]> = rows.list().iter().map(|r| r.nums().try_into().unwrap()).collect();
-                let mut b = Batch::new(&course, &kit, "Fields");
-                b.streets = Some(Arc::new(move |x, z, gap| near(&rows, x, z, gap)));
-                let seed = random((cell.0 * 7821 + cell.1 * 1309) as f64);
-                planting.grove(&b, cell, &seed);
-                if input["whole"].bool() {
-                    let clear = |x: f64, z: f64, r: f64| {
-                        !b.on_street(x, z, r)
-                            && !land.on_track(x, z, 2. * r, 2. * r, 0.)
-                            && envelope.floor(x, z, 2. * r, 2. * r, 0.) == f64::NEG_INFINITY
-                    };
-                    farm_structures(&b, &cover, cell, |x, z| pavement(&land, x, z), clear);
-                    planting.bunds(&b, cell, &seed);
-                }
-                oracle::model(&b.finish(), &kit)
+                let rows = rows.list().iter().flat_map(Value::nums).collect();
+                let whole = input["whole"].bool();
+                let started = std::time::Instant::now();
+                let model = near_cell(&planting, &course, kit, cell, rows, whole);
+                eprintln!("{case} {cell:?}: {:.2} ms", started.elapsed().as_secs_f64() * 1e3);
+                oracle::model(&model, kit)
             };
             if let Some(at) = input["skyline"].some() {
-                // As in `skyline`: the hamlet first, then the far cells row by row.
                 let (x, z) = (at.nums()[0], at.nums()[1]);
-                let b = Batch::new(&course, &kit, "Skyline");
-                let mut towers = vec![];
-                for lot in planting.houses(x, z) {
-                    towers.push(vec![lot.x, lot.z, lot.w, lot.l, lot.yaw, lot.h, lot.kind as f64]);
-                    planting.garden(&b, lot);
-                }
-                let (u, v) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
-                for i in u - 9..=u + 9 {
-                    for j in v - 9..=v + 9 {
-                        if (i - u).abs().max((j - v).abs()) > 2 {
-                            distant_forest(&b, &planting.crowns((i, j)));
-                        }
-                    }
-                }
-                return Value::object([("towers", Value::F64(towers.concat())), ("draws", oracle::model(&b.finish(), &kit))]);
+                let towers = planting.houses(x, z).flat_map(|q| [q.x, q.z, q.w, q.l, q.yaw, q.h, q.kind as f64]).collect();
+                let draws = oracle::model(&far_cells(&planting, &course, kit, x, z), kit);
+                return Value::object([("towers", Value::F64(towers)), ("draws", draws)]);
             }
             let cells = flora::cells(&input["cells"]);
             Value::List(cells.into_iter().zip(input["streets"].list()).map(fields).collect())
         });
+    }
+    /// The line as the app makes it: real terrain, roads, yards and tracks.
+    #[test]
+    fn lines_same_as_web() {
+        let data = LandData::load().unwrap();
+        let kit = Surfaces::open();
+        // The lamps of the Oksu park light up once `RoadTile` has set these.
+        for name in ["Seoul foliage", "Street LEDs", "Street lighting"] {
+            kit.set(name, Material::standard());
+        }
+        check("scene/seoul-land-planting-line", |case, input| {
+            let course = joined(input);
+            let land = SeoulLand::new(&course, &data, &Arc::new(Clearance::new(&course)));
+            let segments =
+                |cell: Cell| land.roads.cell(cell).map(|id| &land.roads[id]).map(|r| [r.x, r.z, r.u, r.v, r.width]);
+            let hamlet = jeongok_lots(&land.cover.cover, segments);
+            let planting = Planting {
+                course: &course,
+                land: &*land,
+                cover: &land.cover.cover,
+                envelope: &land.envelope,
+                water: &data.water,
+                woodland: &data.woodland,
+                hamlet: &hamlet,
+            };
+            let pairs = |name: &str| input[name].nums().chunks_exact(2).map(|p| (p[0], p[1])).collect::<Vec<_>>();
+            let cells: Vec<Cell> = pairs("cells").into_iter().map(|(i, j)| (i as i32, j as i32)).collect();
+            let mut times = vec![];
+            let near = cells.iter().zip(input["streets"].list()).map(|(cell, rows)| {
+                let started = std::time::Instant::now();
+                let model = near_cell(&planting, &course, &kit, *cell, rows.nums(), true);
+                times.push(started.elapsed().as_secs_f64() * 1e3);
+                oracle::model(&model, &kit)
+            });
+            let near: Vec<_> = near.collect();
+            let started = std::time::Instant::now();
+            let far: Vec<_> = pairs("spots").into_iter().map(|(x, z)| far_cells(&planting, &course, &kit, x, z)).collect();
+            let far_time = started.elapsed().as_secs_f64() * 1e3 / far.len() as f64;
+            times.sort_by(f64::total_cmp);
+            let (median, most) = (times[times.len() / 2], times[times.len() - 1]);
+            eprintln!("{case}: near median {median:.2} ms, most {most:.2} ms; far {far_time:.0} ms");
+            let far: Vec<_> = far.iter().map(|m| oracle::model(m, &kit)).collect();
+            Value::object([("near", near.into()), ("far", far.into())])
+        });
+    }
+
+    /// The 'Fields' batch of `stream`. `rows` are the streets of the cell, and
+    /// without `whole` only the trees are planted.
+    fn near_cell(p: &Planting, course: &Arc<Course>, kit: &Arc<Surfaces>, cell: Cell, rows: Vec<f64>, whole: bool) -> Model {
+        let rows: Vec<[f64; 5]> = rows.chunks_exact(5).map(|r| r.try_into().unwrap()).collect();
+        let mut b = Batch::new(course, kit, "Fields");
+        b.streets = Some(Arc::new(move |x, z, gap| near(&rows, x, z, gap)));
+        let seed = random((cell.0 * 7821 + cell.1 * 1309) as f64);
+        p.grove(&b, cell, &seed);
+        if whole {
+            let clear = |x: f64, z: f64, r: f64| {
+                !b.on_street(x, z, r)
+                    && !p.land.on_track(x, z, 2. * r, 2. * r, 0.)
+                    && p.envelope.floor(x, z, 2. * r, 2. * r, 0.) == f64::NEG_INFINITY
+            };
+            farm_structures(&b, p.cover, cell, |x, z| pavement(p.land, x, z), clear);
+            oksu_park(&b, p.land, cell.0, cell.1);
+            p.bunds(&b, cell, &seed);
+        }
+        b.finish()
+    }
+    /// As in `skyline`: the hamlet first, then the far cells row by row.
+    fn far_cells(p: &Planting, course: &Arc<Course>, kit: &Arc<Surfaces>, x: f64, z: f64) -> Model {
+        let b = Batch::new(course, kit, "Skyline");
+        p.houses(x, z).for_each(|lot| p.garden(&b, lot));
+        let (u, v) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+        for i in u - 9..=u + 9 {
+            for j in v - 9..=v + 9 {
+                if (i - u).abs().max((j - v).abs()) > 2 {
+                    distant_forest(&b, &p.crowns((i, j)));
+                }
+            }
+        }
+        b.finish()
     }
 }

@@ -33,7 +33,7 @@ if [ "$at" != none ];then
   nice -n 10 node scripts/port/coverage-parts.mjs cases "$parts" "$at"
   if PORT_PARTS=$parts PORT_DUMP=$parts cargo_run test -p seoul-port --features oracle --test coverage >"$out/parts-test.log" 2>&1;then :;else status=1;echo "선로 칸 시험 실패: $out/parts-test.log";fi
   # 일부 입력만 만들지 못했어도 만든 것은 비교한다.
-  [ -z "$(find "$parts" -name '*.pmd' | head -1)" ] || nice -n 10 node scripts/port/coverage-parts.mjs compare "$parts" >"$out/parts.log" || status=1
+  [ -z "$(find "$parts" -name '*.pmd' | head -1)" ] || nice -n 10 node scripts/port/coverage-parts.mjs compare "$parts" "$at" "${PORT_JOBS:-2}" >"$out/parts.log" || status=1
 fi
 node scripts/port/coverage-report.mjs --results "$out" --tests "$out/cargo-test.log" ${PORT_REFS:+--refs "$PORT_REFS"}
 exit "$status"

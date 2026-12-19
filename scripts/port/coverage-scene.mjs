@@ -12,6 +12,8 @@ export function unpack(bytes){
   const view=r=>r&&new arrays[r.type](blob,r.at,r.bytes/arrays[r.type].BYTES_PER_ELEMENT)
   return {magic,json,view}
 }
+// 웹은 작은 도형의 인덱스를 u16으로, Rust는 늘 u32로 적는다. 자료형이 아니라 값을 비교한다.
+const wide=index=>index&&Uint32Array.from(index)
 const identity=JSON.stringify([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1])
 
 /** 웹 장면 묶음(.scn) → 그리기 목록. trace가 있으면 정점과 인스턴스 구간의 출처를 붙인다. */
@@ -50,7 +52,7 @@ export function webDraws(bytes,trace){
   const shape=id=>{
     const key='g'+id;if(cache.has(key))return cache.get(key)
     const g=geometry.get(id),attributes=Object.fromEntries(Object.entries(g.attributes).filter(([,r])=>!r.instanced).map(([k,r])=>[k,{size:r.size,data:view(r)}]))
-    const index=view(g.index),out={attributes,index,hash:sha(...Object.entries(attributes).sort().flatMap(([k,a])=>[k,a.data]),index??'')}
+    const index=wide(view(g.index)),out={attributes,index,hash:sha(...Object.entries(attributes).sort().flatMap(([k,a])=>[k,a.data]),index??'')}
     cache.set(key,out);return out
   }
   // 준비용으로 잠깐 만들었다 지운 물체는 목록에 남아 있어도 화면에 나오지 않는다.
@@ -74,7 +76,7 @@ export function nativeDraws(bytes){
   const {magic,json,view}=unpack(bytes)
   if(magic!=='PMD1')throw Error('PMD1 형식이 아님: '+magic)
   return {input:json.input,module:json.module,draws:json.draws.map(d=>{
-    const attributes=Object.fromEntries(Object.entries(d.shape.attributes).map(([k,r])=>[k,{size:r.size,data:view(r)}])),index=view(d.shape.index)
+    const attributes=Object.fromEntries(Object.entries(d.shape.attributes).map(([k,r])=>[k,{size:r.size,data:view(r)}])),index=wide(view(d.shape.index))
     return {...d,shape:{attributes,index,hash:sha(...Object.entries(attributes).sort().flatMap(([k,a])=>[k,a.data]),index??'')},
       instances:view(d.instances),key:d.material?.name||d.material?.key||'',world:d.world??JSON.parse(identity),owner:json.module}
   })}
@@ -181,9 +183,16 @@ export function compare(web,native,{only,limit=1}={}){
   const result={},at=o=>result[o]??={exact:0,near:0,off:0,missing:0,extra:0,flags:0,worst:0,first:null}
   const wanted=web.filter(d=>!only||shares(d).some(s=>only.has(s.owner))),free=new Set(native)
   const size=d=>d.instances?d.instances.length/15:d.shape.attributes.position?.data.length/3||0
-  // 재질 이름, 도형, 크기가 모두 같은 것부터 짝짓고 남은 것은 조건을 줄여 짝짓는다.
-  const keys=[d=>[d.key,!!d.instances,d.shape.hash,size(d)],d=>[d.key,!!d.instances,d.instances?d.shape.hash:'',size(d)],
-    d=>[d.key,!!d.instances,d.instances?d.shape.hash:''],d=>[!!d.instances,d.shape.hash,size(d)],d=>[d.key,!!d.instances,size(d)],d=>[d.key,!!d.instances]]
+  // 내용까지 같은 것부터 짝짓는다. 칸마다 같은 도형을 같은 수만큼 두는 일이 많아 개수만으로는 다른 칸과 짝지어진다.
+  // 남은 것은 조건을 줄여 짝짓는다. 첫 인스턴스의 위치가 같으면 같은 칸으로 본다.
+  const rows=new Map(),content=d=>{let h=rows.get(d);if(!h)rows.set(d,h=d.instances?sha(d.instances):'');return h}
+  const first=d=>d.instances?[...d.instances.subarray(9,12)].join():d.world.slice(12,15).map(Math.fround).join()
+  const keys=[d=>[d.key,d.shape.hash,content(d),first(d),d.cast,d.receive,d.layers],d=>[d.key,d.shape.hash,content(d)],
+    d=>[d.key,!!d.instances,d.shape.hash,size(d),first(d)],d=>[d.key,!!d.instances,d.shape.hash,first(d)],
+    d=>[d.key,!!d.instances,d.shape.hash,size(d)],d=>[d.key,!!d.instances,d.instances?d.shape.hash:'',size(d)],
+    d=>[d.key,!!d.instances,d.instances?d.shape.hash:''],d=>[!!d.instances,d.shape.hash,size(d)],
+    // 이름 없는 셰이더는 웹이 쓰지 않는 속성을 빼기도 하므로 위치만 본다.
+    d=>[!!d.instances,sha(d.shape.attributes.position?.data??''),size(d)],d=>[d.key,!!d.instances,size(d)],d=>[d.key,!!d.instances]]
   const pair=new Map()
   for(const key of keys){
     const index=new Map()
@@ -226,7 +235,7 @@ export function compare(web,native,{only,limit=1}={}){
       if(n.material)for(const [k,v] of Object.entries(n.material))if(k!=='key'&&k!=='name'&&k in d.material&&!isDeepStrictEqual(v,d.material[k])){o.flags++;o.first??=`${d.key} 재질 ${k}: 웹 ${JSON.stringify(d.material[k])} Rust ${JSON.stringify(v)}`}
     }
   }
-  for(const n of free)at(n.owner??'?').extra+=size(n)
+  for(const n of free){const o=at(n.owner??'?');o.extra+=size(n);o.first??=`웹에 없는 그리기: ${n.key} ${size(n)}개`}
   return result
 }
 export const passed=r=>!r.off&&!r.missing&&!r.extra&&!r.flags
