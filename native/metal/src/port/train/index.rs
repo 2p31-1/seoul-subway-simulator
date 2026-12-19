@@ -349,33 +349,6 @@ impl Train {
             self.saloons[role as usize] = Stage::Ready(model)
         }
     }
-    /// The world lets everything opaque on its own train cast shadows, and
-    /// everything receive them. The plain body of the lead car is not in
-    /// place at that moment and keeps what `make_train` gave it. Call this
-    /// before `show`.
-    pub(super) fn shade_all(&mut self, kit: &Surfaces) {
-        let lead = self.bodies[0].clone();
-        if let Stage::Ready(model) = &mut self.shells {
-            for (i, draw) in model.draws.iter_mut().enumerate() {
-                if !lead.contains(&i) {
-                    shade(draw, kit)
-                }
-            }
-        }
-        self.shade_saloon(0, kit);
-    }
-    /// The same for the interior of a car, if it is not on the screen yet.
-    pub(super) fn shade_saloon(&mut self, car: usize, kit: &Surfaces) {
-        if let Stage::Ready(model) = &mut self.saloons[role(&self.spec, car) as usize] {
-            model.draws.iter_mut().for_each(|d| shade(d, kit));
-        }
-    }
-    /// Build the interior of a car unless there is one.
-    pub(super) fn prepare_saloon(&mut self, car: usize) {
-        if let Some(role) = self.needs_saloon(car) {
-            self.saloons[role as usize] = Stage::Ready(saloon(&self.spec, role, &self.coatings))
-        }
-    }
     pub fn cars(&self) -> usize {
         self.places.len()
     }
@@ -394,7 +367,9 @@ impl Train {
         if self.selected == Some(index) {
             return;
         }
-        self.prepare_saloon(index);
+        if let Some(role) = self.needs_saloon(index) {
+            self.saloons[role as usize] = Stage::Ready(saloon(&self.spec, role, &self.coatings))
+        }
         if let Some(old) = self.selected {
             if let Stage::Shown(id) = self.saloons[role(&self.spec, old) as usize] {
                 sink.set_node_visible(id, 1, false)
@@ -455,10 +430,6 @@ impl Train {
         self.selected = None;
         self.coatings.dispose(kit);
     }
-}
-fn shade(draw: &mut Draw, kit: &Surfaces) {
-    draw.cast_shadow = !kit.material(draw.material).transparent;
-    draw.receive_shadow = true;
 }
 fn insert(stage: &mut Stage, sink: &mut dyn SceneSink) -> ModelId {
     let id = match std::mem::replace(stage, Stage::Missing) {
