@@ -253,6 +253,27 @@
 {"id":"cab-k1-changeover","route":"K1","station":"서울역","offset":870,"speed":45,"tags":["cab","day","changeover"],"note":"1호선 교직·신호 절환 구간의 운전실 화면"},
 {"id":"cab-k1-changeover-ahead","route":"K1","station":"서울역","offset":640,"speed":45,"tags":["cab","day","changeover"],"note":"절환 구간 예고"},
 {"id":"cab-k4-changeover","route":"K4","station":"남태령","offset":990,"speed":45,"tags":["cab","tunnel","changeover"],"note":"4호선 교직 절환 구간의 운전실 화면"},
-{"id":"cab-k4-changeover-ahead","route":"K4","station":"남태령","offset":760,"speed":45,"tags":["cab","tunnel","changeover"],"note":"4호선 절환 구간 예고"}
+{"id":"cab-k4-changeover-ahead","route":"K4","station":"남태령","offset":760,"speed":45,"tags":["cab","tunnel","changeover"],"note":"4호선 절환 구간 예고"},
+{"id":"bare-oksu-drone","route":"K3","station":"옥수","view":"drone","prefs":{"terrain":false},"tags":["options","settings"],"note":"지형 끔"},
+{"id":"car-311047","route":"K1","station":"시청","view":"exterior","vehicle":"311047","tags":["options","vehicle"],"note":"1호선 다른 편성"},
+{"id":"car-312014","route":"K1","station":"노량진","view":"exterior","vehicle":"312014","tags":["options","vehicle"],"note":"1호선 다른 편성"},
+{"id":"car-5111","route":"K1","station":"용산","view":"cab","vehicle":"5111","tags":["options","vehicle"],"note":"1호선 다른 편성"},
+{"id":"empty-gangnam-platform","route":"K2","station":"강남","view":"free","spot":[10,6,2.4],"yaw":-20,"prefs":{"passengers":false},"tags":["options","settings"],"note":"승객 끔"},
+{"id":"low-gapyeong-snow","size":[1280,720],"route":"Kf","station":"가평","view":"front","weather":"snow","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
+{"id":"low-dongho-drone","size":[1280,720],"route":"K3","station":"옥수","offset":417,"view":"drone","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
+{"id":"low-gangnam-ext","size":[1280,720],"route":"K2","station":"강남","view":"exterior","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
+{"id":"low-hanyang-rain","size":[1280,720],"route":"K2","station":"한양대","view":"front","offset":-120,"weather":"rain","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
+{"id":"low-jayang-night","size":[1280,720],"route":"K7","station":"자양","offset":360,"view":"front","time":"21:00","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
+{"id":"low-oksu-cab","size":[1280,720],"route":"K3","station":"옥수","view":"cab","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
+{"id":"nocars-yongsan","route":"K1","station":"용산","view":"drone","prefs":{"cars":false},"tags":["options","settings"],"note":"도로 차량 끔"},
+{"id":"noroads-hanyang","route":"K2","station":"한양대","view":"drone","prefs":{"roads":false},"tags":["options","settings"],"note":"도로 끔"},
+{"id":"run-k1-guro-back","dir":-1,"route":"K1","station":"구로","view":"drone","service":"08:30","tags":["options","service"],"note":"시간표 열차"},
+{"id":"run-k1-yongsan","route":"K1","station":"용산","view":"exterior","service":"17:30","tags":["options","service"],"note":"시간표 열차"},
+{"id":"run-k3-oksu","route":"K3","station":"옥수","view":"front","service":"08:10","tags":["options","service"],"note":"시간표 열차"},
+{"id":"run-k4-changdong","route":"K4","station":"창동","view":"front","service":"18:40","tags":["options","service"],"note":"시간표 열차"},
+{"id":"run-k5-gangdong","route":"K5","station":"천호","view":"front","service":"07:30","tags":["options","service"],"note":"시간표 열차"},
+{"id":"run-k9-dongjak","route":"K9","station":"동작","view":"cab","service":"08:00","tags":["options","service"],"note":"시간표 열차"},
+{"id":"run-k9x-yeouido","route":"K9X","station":"여의도","view":"front","service":"08:00","tags":["options","service"],"note":"시간표 열차"},
+{"id":"run-kc-deokso","route":"Kc","station":"덕소","view":"front","service":"12:00","tags":["options","service"],"note":"시간표 열차"}
 ]
 }
