@@ -1373,6 +1373,7 @@ mod tests {
     use crate::scene::cheongdam::*;
     use crate::scene::hanyang_seoul::hanyang_roads;
     use crate::scene::land::{Cell, Surface};
+    use crate::scene::oksu_station::tests::cost;
     use crate::scene::road_network::RoadNetwork;
     use crate::scene::road_network::tests::{MAP, columns};
     use crate::scene::ttukseom::*;
@@ -1459,6 +1460,14 @@ mod tests {
             web.check(&format!("jayang.{}", n - 1), |p, w, h| jayang::totem(p, n, w, h));
         }
         assert_eq!(web.drawings.len(), 17);
+        if std::env::var_os("PORT_COST").is_some() {
+            use crate::canvas::canvas_map;
+            use crate::scene::oksu_station::tests::spent;
+            println!("park map {:.1} ms", spent(|| canvas_map(3072., 960., ttukseom::park_map)));
+            println!("lane marks {:.1} ms", spent(|| canvas_map(180., 3072., ttukseom::lane_marks)));
+            println!("gallery {:.1} ms", spent(|| canvas_map(2048., 384., |p, w, h| cheongdam::gallery_panels(p, w, h, false))));
+            println!("setts {:.1} ms", spent(|| canvas_map(512., 512., setts)));
+        }
     }
 
     #[test]
@@ -1479,9 +1488,10 @@ mod tests {
                     let b = Batch::new(&c, &kit, "");
                     oksu_park(&b, &land, i, j);
                     oksu_ramps(&b, &land, i, j);
-                    model(&b.finish(), &kit)
+                    b.finish()
                 };
-                let draws = Value::List(cells().map(tile).collect());
+                cost(&format!("{case}, densest tile"), || tile((14, 11)));
+                let draws = Value::List(cells().map(|cell| model(&tile(cell), &kit)).collect());
                 return Value::object([("draws", draws), ("made", made(&kit))]);
             }
             if case.starts_with("bridge") {
@@ -1491,7 +1501,10 @@ mod tests {
                     rail_pier_clear: None,
                 };
                 set_verge_land(&c, land);
-                let bridge = |s: &Value| model(&cheongdam_bridge(Batch::new(&c, &kit, ""), s[0].num(), s[1].num()), &kit);
+                let bridge = |s: &Value| {
+                    let build = || cheongdam_bridge(Batch::new(&c, &kit, ""), s[0].num(), s[1].num());
+                    model(&cost(case, build), &kit)
+                };
                 let draws = Value::List(input["spans"].list().iter().map(bridge).collect());
                 return Value::object([("draws", draws), ("made", made(&kit))]);
             }

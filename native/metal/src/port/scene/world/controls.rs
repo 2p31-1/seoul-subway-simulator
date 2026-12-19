@@ -11,8 +11,6 @@ use crate::simulation::{Cause, Simulation};
 pub struct Stagehand<'a> {
     pub world: &'a mut RailWorld,
     pub sink: &'a mut dyn SceneSink,
-    /// As of the last `update_settings`.
-    pub preferences: &'a mut Preferences,
 }
 impl Scene for Stagehand<'_> {
     fn mode(&self) -> Mode {
@@ -60,16 +58,15 @@ impl Scene for Stagehand<'_> {
     fn walk(&mut self, forward: f64, across: f64) {
         self.world.walk(forward, across);
     }
-    fn render(&mut self, sim: &Simulation, now: f64, unloading: f64) {
-        self.world.render(sim, self.preferences, now, unloading, false, self.sink);
+    fn render(&mut self, sim: &Simulation, preferences: &Preferences, now: f64, unloading: f64) {
+        self.world.render(sim, preferences, now, unloading, false, self.sink);
     }
     fn check_contact(&mut self, sim: &mut Simulation) {
         if let Some(hit) = self.world.contact(sim) {
             sim.derail(Cause::Collision, hit.car, hit.side);
         }
     }
-    fn update_settings(&mut self, _: &Simulation, preferences: &Preferences) {
-        self.preferences.clone_from(preferences);
+    fn update_settings(&mut self) {
         self.world.update_settings();
     }
 }

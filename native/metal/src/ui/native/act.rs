@@ -1,0 +1,122 @@
+//! Everything which can be pointed at.
+use crate::touch::trip::View;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Act {
+    /// Stops of the trip.
+    Line,
+    /// Speed-up of time.
+    Rate,
+    Pause,
+    Menu,
+    Sound,
+    /// Hide or show the instruments.
+    Hide,
+    Map,
+    PreviousCar,
+    NextCar,
+    Seat,
+    View(View),
+    Dispatch,
+    /// Change between riding and driving.
+    Swap,
+    Regen,
+    Reverser(i8),
+    DoorAuto,
+    Headlight,
+    Foglight,
+    Door,
+    Ato,
+    Brake,
+    Neutral,
+    Power,
+    Emergency,
+    Assist,
+    SwitchPower,
+    SwitchSignal,
+    Branch(u8),
+    Resume,
+    Restart,
+    Turn,
+    Exit,
+    Help,
+    Settings,
+    Full,
+    CloseStops,
+    /// List of the stops, which scrolls.
+    Stops,
+    /// Background of a menu.
+    Shade,
+
+    // The start screen.
+    /// Back to the trip which waits.
+    Return,
+    /// A numbered line.
+    Group(u8),
+    /// The panel beside the map, which scrolls.
+    Aside,
+    /// Opens a list of choices.
+    Choose(Choice),
+    Way(i8),
+    /// The time at which free trips start.
+    StartTime,
+    StartLive,
+    Timetable,
+    Ride,
+    Drive,
+    Plan,
+    Find,
+    ZoomIn,
+    ZoomOut,
+    Locate,
+    Fit,
+    Credit,
+
+    // Sheets.
+    /// The sheet itself, which may scroll.
+    Sheet,
+    CloseSheet,
+    Query,
+    Results,
+    Result(u16),
+    Free,
+    TrainTime,
+    Chart,
+    Trains,
+    Train(u16),
+    SceneTime,
+    Weather(u8),
+    Toggle(Toggle),
+    Volume,
+    Done,
+    Sources,
+
+    // Lists of choices.
+    Options,
+    Option(u16),
+    CancelLoading,
+}
+/// A control which offers a list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Choice {
+    Region,
+    Car,
+    Route,
+    Station,
+    Day,
+    Kind,
+    Light,
+    Quality,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Toggle {
+    Terrain,
+    Roads,
+    Cars,
+    Passengers,
+    Fps,
+    MouseLook,
+    Assist,
+    Lefty,
+}
+

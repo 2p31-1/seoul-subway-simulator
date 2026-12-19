@@ -47,15 +47,12 @@ pub fn gimpo_layout(st: &Platform, dir: f64) -> GimpoLayout {
 
 fn draw_direction(ctx: &Pen, w: f64, h: f64, upper: bool, nine: bool) {
     let line = if nine { "9호선" } else { "공항철도" };
-    let to = if nine {
-        (if upper { "중앙보훈병원" } else { "개화" })
-    } else {
-        (if upper { "서울역" } else { "인천공항2터미널" })
-    };
+    let to =
+        if nine { if upper { "중앙보훈병원" } else { "개화" } } else { if upper { "서울역" } else { "인천공항2터미널" } };
     let en = if nine {
-        (if upper { "VHS Medical Center" } else { "Gaehwa" })
+        if upper { "VHS Medical Center" } else { "Gaehwa" }
     } else {
-        (if upper { "Seoul Station" } else { "Incheon Airport Terminal 2" })
+        if upper { "Seoul Station" } else { "Incheon Airport Terminal 2" }
     };
     ctx.set_fill_style(if nine { css("#574b35") } else { css("#007fb6") });
     ctx.fill_rect(0., 0., w, h);
@@ -97,9 +94,9 @@ fn draw_level(ctx: &Pen, w: f64, h: f64, upper: bool, nine: bool) {
     ctx.set_font(Font::new(SANS, 700, 52.));
     ctx.fill_text(
         if nine {
-            (if upper { "중앙보훈병원" } else { "개화 방면" })
+            if upper { "중앙보훈병원" } else { "개화 방면" }
         } else {
-            (if upper { "서울역 방면" } else { "인천공항 방면" })
+            if upper { "서울역 방면" } else { "인천공항 방면" }
         },
         192.,
         357.,

@@ -20,12 +20,15 @@ export class HostRenderer{
   setRenderTarget(target,face=0,level=0){this.target=target;this.face=face;this.level=level}
   getRenderTarget(){return this.target} getActiveCubeFace(){return this.face} getActiveMipmapLevel(){return this.level}
   getContext(){return {getExtension:()=>null,getParameter:()=>'' ,isContextLost:()=>false}}
-  initTexture(){} clear(){} clearDepth(){} dispose(){} forceContextLoss(){} setAnimationLoop(){}
+  dispose(){this.packer.release();this.disposed?.()}
+  initTexture(){} clear(){} clearDepth(){} forceContextLoss(){} setAnimationLoop(){}
   async compileAsync(){} compile(){}
   render(scene,camera){this.packer.pass(scene,camera)}
 }
 export class HostPMREM{
-  constructor(renderer){this.packer=renderer.packer}
+  // Packer는 resync에서 바뀌므로 쥐고 있지 않는다.
+  constructor(renderer){this.renderer=renderer}
+  get packer(){return this.renderer.packer}
   make(record){
     const texture=new T.Texture()
     texture.isPMREMTexture=true;texture.mipmaps=[]

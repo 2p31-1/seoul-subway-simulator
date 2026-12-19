@@ -1824,4 +1824,33 @@ mod tests {
         println!("{} drawings, {} differ", web.drawings.len(), errors.len());
         assert!(errors.is_empty(), "{}", errors[..errors.len().min(12)].join("\n"));
     }
+
+    /// `cargo test --release -p seoul-port --lib display_time -- --ignored --nocapture`
+    #[test]
+    #[ignore = "measures time"]
+    fn display_time() {
+        for code in ["K2", "K3", "K7", "Ke"] {
+            let spec = get_train_spec(code, None);
+            let stop = |name: &str| StopLabel { name: name.into(), en: name.into(), ..StopLabel::default() };
+            let stops = [stop("가"), stop("나"), stop("다")];
+            let mut made = std::time::Duration::MAX;
+            for _ in 0..5 {
+                let t = std::time::Instant::now();
+                drop(printing(&spec, "다", "1234", &stops, &RunLabels::default(), code));
+                made = made.min(t.elapsed());
+            }
+            let mut prints = printing(&spec, "다", "1234", &stops, &RunLabels::default(), code);
+            let mut times: Vec<_> = (0..200)
+                .map(|i| {
+                    // Another speed each time, and another page now and then.
+                    let state = PrintState { speed: f64::from(i % 80), time: f64::from(i) * 0.1, ..PrintState::standing("나") };
+                    let t = std::time::Instant::now();
+                    drop(prints.update(&state));
+                    t.elapsed()
+                })
+                .collect();
+            times.sort();
+            println!("{code}: made in {made:?}, update median {:?}, 95% {:?}, worst {:?}", times[100], times[190], times[199]);
+        }
+    }
 }

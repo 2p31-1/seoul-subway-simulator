@@ -69,18 +69,70 @@ export class Emitter {
   }
 }
 
+/** 문서에 놓인 노드. 듣개가 여기에 달리므로 강하게 쥔다. */
 const live=new Map()
+/** 문서에서 떼었거나 아직 붙이지 않은 노드. 브라우저처럼 쓰는 쪽이 놓으면 사라지도록 약하게만 쥔다.
+ * 떼어낸 나무는 하나라도 쓰이는 동안 통째로 남아야 듣개를 잃지 않으므로 group으로 서로를 잡는다. */
+const loose=new Map()
+let root
 const wrap=id=>{
   if(!id)return null
-  let node=live.get(id)
+  let node=live.get(id)??loose.get(id)?.deref()
   if(!node){
     const tag=call(op.tag,id)
     node=tag?new Element(id,tag):new Text(id)
-    live.set(id,node)
+    let top=id,group
+    for(let up;up=call(op.parent,top);top=up)group??=loose.get(up)?.deref()?.group
+    if(root===undefined||top===root)live.set(id,node)
+    else join(node,group??loose.get(top)?.deref()?.group??[])
   }
   return node
 }
-const release=ids=>{for(const id of ids)live.delete(id)}
+const join=(node,group)=>{
+  live.delete(node.id_)
+  loose.set(node.id_,new WeakRef(node))
+  node.group=group
+  group.push(node)
+  const context=node.__context
+  if(context&&contexts.delete(context))sheets.set(context.id,new WeakRef(context))
+}
+/** 문서에서 떼어낸 노드와 그 아래를 한 묶음으로 푼다. 이미 떼어낸 나무에서 나오면 묶음을 그대로 둔다. */
+const detached=node=>{
+  if(node.group)return
+  const group=[]
+  const visit=id=>{
+    const n=live.get(id)
+    if(n)join(n,group)
+    for(const c of call(op.children,id))visit(c)
+  }
+  visit(node.id_)
+}
+/** node가 place가 있는 나무에 들어갔다. */
+const placed=(node,place)=>{
+  const from=node.group,to=place.group
+  if(from===to)return
+  if(!from){detached(node);return placed(node,place)}
+  for(const n of from){
+    if(to){n.group=to;to.push(n);continue}
+    n.group=undefined
+    if(!loose.delete(n.id_))continue
+    live.set(n.id_,n)
+    const context=n.__context
+    if(context&&sheets.delete(context.id))contexts.add(context)
+  }
+}
+const insert=(parent,node,before,place)=>{
+  call(op.insert,parent,idOf(node),before)
+  if(node instanceof Node)placed(node,place)
+}
+const release=ids=>{
+  for(const id of ids){
+    const context=live.get(id)?.__context
+    // 노드는 사라져도 그림은 다른 캔버스가 아직 쓸 수 있다.
+    if(context&&contexts.delete(context))sheets.set(context.id,new WeakRef(context))
+    live.delete(id);loose.delete(id)
+  }
+}
 const idOf=node=>node instanceof Node?node.id_:call(op.text,0,String(node))
 
 class Node extends Emitter {
@@ -88,16 +140,16 @@ class Node extends Emitter {
   get parentNode(){return wrap(call(op.parent,this.id_))}
   get parentElement(){return this.parentNode}
   get isConnected(){return document.documentElement.contains(this)}
-  remove(){call(op.detach,this.id_)}
+  remove(){call(op.detach,this.id_);detached(this)}
   before(...nodes){
     const parent=call(op.parent,this.id_)
-    if(parent)for(const node of nodes)call(op.insert,parent,idOf(node),this.id_)
+    if(parent)for(const node of nodes)insert(parent,node,this.id_,this)
   }
   after(...nodes){
     const parent=call(op.parent,this.id_)
     if(!parent)return
     const list=call(op.children,parent),next=list[list.indexOf(this.id_)+1]??0
-    for(const node of nodes)call(op.insert,parent,idOf(node),next)
+    for(const node of nodes)insert(parent,node,next,this)
   }
 }
 export class Text extends Node {
@@ -192,11 +244,11 @@ export class Element extends Node {
     release(call(op.clear,this.id_))
     call(op.parse,this.id_,0,String(html))
   }
-  append(...nodes){for(const node of nodes)call(op.insert,this.id_,idOf(node),0)}
+  append(...nodes){for(const node of nodes)insert(this.id_,node,0,this)}
   appendChild(node){this.append(node);return node}
   prepend(...nodes){
     const [first=0]=call(op.children,this.id_)
-    for(const node of nodes)call(op.insert,this.id_,idOf(node),first)
+    for(const node of nodes)insert(this.id_,node,first,this)
   }
   replaceChildren(...nodes){
     release(call(op.clear,this.id_))
@@ -329,11 +381,62 @@ export class Element extends Node {
     return this.#context
   }
 }
+/** 문서에 놓인 캔버스. 프레임마다 밀린 명령을 넘긴다. */
 const contexts=new Set()
+/** 문서 밖에서 그리는 캔버스. 장면 텍스처가 모두 여기에 속한다. 장면과 함께 버려지므로 약하게만 쥔다. */
+const sheets=new Map()
+class Sheet{
+  style={}
+  dataset={}
+  localName='canvas'
+  #width=300
+  #height=150
+  #context
+  get width(){return this.#width}
+  set width(v){this.#width=Math.max(0,Math.floor(v)||0);this.#context?.resize(this.#width,this.#height)}
+  get height(){return this.#height}
+  set height(v){this.#height=Math.max(0,Math.floor(v)||0);this.#context?.resize(this.#width,this.#height)}
+  get __context(){return this.#context}
+  getContext(kind){
+    if(kind!=='2d')return null
+    if(!this.#context){
+      this.#context=kit.create(this)
+      sheets.set(this.#context.id,new WeakRef(this.#context))
+    }
+    return this.#context
+  }
+  addEventListener(){}
+  removeEventListener(){}
+  setAttribute(){}
+  remove(){}
+}
+/** 수거된 캔버스의 화소를 놓는다. 엔진의 마무리 함수는 실행 고리가 없는 이 스레드에서 불리지 않는다. */
+function sweep(){
+  const dead=[]
+  for(const [id,ref] of sheets){
+    const context=ref.deref()
+    // 살아 있는 캔버스의 밀린 명령이 곧 놓을 캔버스를 그릴 수 있으므로 먼저 넘긴다.
+    if(context)context.flush()
+    else dead.push(id)
+  }
+  for(const id of dead){
+    sheets.delete(id)
+    kit.release({id})
+  }
+  for(const [id,ref] of loose)if(!ref.deref()){
+    loose.delete(id)
+    // 자식부터 놓는다. 떼어낸 뿌리 자체는 빈 노드로 남는다.
+    if(call(op.tag,id)!==null)for(const c of call(op.clear,id))loose.delete(c)
+  }
+}
+let turns=0
 /** Pointers which keep reporting to the element that captured them. */
 export const captured=new Map()
 /** Hand the recorded drawing commands to the painter. */
-export function flushCanvases(){for(const c of contexts)c.flush()}
+export function flushCanvases(){
+  for(const c of contexts)c.flush()
+  if(++turns%120===0)sweep()
+}
 
 for(const name of ['id','title','lang','href','src','alt','type','name','role'])
   Object.defineProperty(Element.prototype,name,{
@@ -370,6 +473,7 @@ export class Document extends Emitter {
     globalThis.document??=this
     Object.defineProperty(Node.prototype,'ownerDocument',{value:this,configurable:true})
     this.documentElement=wrap(call(op.parent,call(op.focus,-1)))
+    root=this.documentElement.id_
     this.body=wrap(call(op.focus,-1))
     this.documentElement.lang='ko'
     this.head=this.createElement('head')
@@ -377,7 +481,7 @@ export class Document extends Emitter {
     this.body.innerHTML='<main id="app"></main>'
   }
   get activeElement(){return wrap(call(op.focus,-2))??this.body}
-  createElement(name){return wrap(call(op.create,0,name))}
+  createElement(name){return name==='canvas'?new Sheet():wrap(call(op.create,0,name))}
   createElementNS(_,name){return this.createElement(name)}
   createTextNode(text){return wrap(call(op.text,0,String(text)))}
   /** Only marks a place in the tree: an empty text does the same. */
@@ -390,6 +494,6 @@ export class Document extends Emitter {
 export const domRevision=()=>call(op.revision,0)
 export const matchesMedia=query=>call(op.media,0,query)
 export const handle=el=>el?.id_??0
-export const fromHandle=id=>live.get(id)??(call(op.tag,id)===null?null:wrap(id))
+export const fromHandle=id=>live.get(id)??loose.get(id)?.deref()??(call(op.tag,id)===null?null:wrap(id))
 /** The tree needs no copy: the painter reads it directly. */
 export const snapshot=()=>null

@@ -86,6 +86,11 @@ fn scene(db: &Arc<Database>, net: &Arc<seoul_port::lines::Network>, id: &str, p:
     world.render(&sim, &prefs, 1e6, 0., true, &mut stage);
     let opened = start.elapsed();
 
+    // The web draws the first station before the train is moved, and keeps
+    // the tiles it has built there.
+    let mut now = 1e6;
+    world.render(&sim, &prefs, now, 0., true, &mut stage);
+
     // `arrange`
     let c = &*course;
     let (code, name) = (&stops[at].code, &stops[at].name);
@@ -111,7 +116,7 @@ fn scene(db: &Arc<Database>, net: &Arc<seoul_port::lines::Network>, id: &str, p:
     world.view.aim(-num("yaw").to_radians(), num("pitch").to_radians());
 
     let start = Instant::now();
-    let mut now = 1e6;
+    now += 250.;
     world.render(&sim, &prefs, now, 0., true, &mut stage);
     let first = start.elapsed();
     let mut frames = vec![];
