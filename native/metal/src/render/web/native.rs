@@ -4,9 +4,11 @@
 //! 모델 하나의 정점, 인덱스, 인스턴스는 버퍼 세 개에 이어 붙인다. 그리기마다 버퍼를 바꿔 걸지
 //! 않고, 모델을 지우면 버퍼도 함께 사라진다.
 use super::{
+    frame::RESERVED,
     gpu::Map,
-    material::{Material, program_key},
+    material::{Material, kind_name, program_key},
     photos::Photos,
+    program,
     scene::{COACH, COMMON, Geometry, Instances, Placed, Renderer, Stream, Texture},
     scn::{self, Kind},
     texture::{self, Look},
@@ -28,7 +30,13 @@ use wgpu::{self as g, util::DeviceExt};
 /// 이식한 자료의 번호는 여기서 시작한다. 웹 물체의 번호는 이보다 훨씬 작다.
 pub const NATIVE: u32 = 1 << 31;
 
+/// 강물 셰이더가 강 반사를 읽는 이름.
+const REFLECTED: &str = "reflectedCity";
+
 const _: () = assert!(size_of::<Instance>() == size_of::<Placed>() && size_of::<CoachVertex>() == 40);
+
+/// 셰이더의 `#define`.
+type Defines = BTreeMap<String, serde_json::Value>;
 
 struct Node {
     parent: Option<usize>,
@@ -97,6 +105,8 @@ struct Loaded {
     users: usize,
     look: Look,
     picture: Option<(Source, [bool; 4])>,
+    /// 사진 대신 읽는 렌더 타깃.
+    target: Option<String>,
 }
 
 struct Surface {
@@ -124,11 +134,15 @@ pub struct Native {
     materials: Map<(Mat, bool), Surface>,
     textures: Map<u64, Loaded>,
     photos: Option<Photos>,
+    /// 강 반사를 읽는 텍스처.
+    mirror: Option<Arc<port::Texture>>,
+    /// 배경과 환경맵으로 쓰는 사진의 경로와 번호.
+    panoramas: Vec<(String, u32)>,
     pictures: HashMap<(Source, [bool; 4]), Picture>,
     /// 웹 묶음에서 새 원문이 왔다. 기다리던 재질을 다시 풀어 본다.
     pub arrived: bool,
     /// 셰이더 이름마다 가져온 원문의 번호와 정의.
-    programs: HashMap<String, (u32, BTreeMap<String, serde_json::Value>)>,
+    programs: HashMap<(String, String), (u32, Defines)>,
 }
 
 fn matrix(m: &Matrix4) -> DMat4 {
@@ -160,6 +174,7 @@ impl Renderer {
         self.clear_models();
         self.native.kit = Some(kit);
         self.native.seen = 0;
+        self.prepare_frames();
     }
 
     pub fn clear_models(&mut self) {
@@ -171,9 +186,36 @@ impl Renderer {
         }
     }
 
+    pub(super) fn kit(&self) -> Option<Arc<Surfaces>> {
+        self.native.kit.clone()
+    }
+
+    /// 파노라마를 부탁한다. 다 풀면 [`Self::receive_photos`]가 올린다.
+    pub(super) fn load_panorama(&mut self, id: u32, path: &str) {
+        self.native.panoramas.push((path.into(), id));
+        self.photos().request(path);
+    }
+
+    fn photos(&mut self) -> &mut Photos {
+        let public = &self.public;
+        self.native.photos.get_or_insert_with(|| Photos::new(public.clone()))
+    }
+
+    /// 다시 만든 렌더 타깃을 그것을 읽는 텍스처에 잇는다.
+    pub(super) fn show_target(&mut self, id: u32, name: &str) {
+        let users: Vec<u32> = self.native.textures.values().filter(|t| t.target.as_deref() == Some(name)).map(|t| t.id).collect();
+        for user in &users {
+            let view = self.target_view(id);
+            if let Some(t) = self.textures.get_mut(user) {
+                t.view = view;
+            }
+        }
+        self.rebind(&users);
+    }
+
     fn number(&mut self) -> u32 {
         self.native.next += 1;
-        NATIVE + self.native.next
+        NATIVE + RESERVED + self.native.next
     }
 
     fn buffer(&self, data: &[u8], usage: g::BufferUsages) -> g::Buffer {
@@ -282,8 +324,7 @@ impl Renderer {
                 if !self.native.pictures.contains_key(key) {
                     let texture = match image {
                         port::Image::File(path) => {
-                            let public = &self.public;
-                            self.native.photos.get_or_insert_with(|| Photos::new(public.clone())).request(path);
+                            self.photos().request(path);
                             None
                         }
                         _ => Some(self.upload_native(image, &look)),
@@ -313,7 +354,11 @@ impl Renderer {
             matrix: m,
         };
         self.textures.insert(id, loaded);
-        let record = Loaded { id, users: 1, look, picture: key };
+        let target = match &t.image {
+            port::Image::Target(name) => Some(name.to_string()),
+            _ => None,
+        };
+        let record = Loaded { id, users: 1, look, picture: key, target };
         self.native.textures.insert(t.id, record);
         id
     }
@@ -363,6 +408,10 @@ impl Renderer {
                     continue;
                 }
             };
+            for id in self.native.panoramas.iter().filter(|p| p.0 == path).map(|p| p.1).collect::<Vec<_>>() {
+                self.set_panorama(id, &pixels);
+            }
+            self.native.panoramas.retain(|p| p.0 != path);
             for (key, p) in &mut self.native.pictures {
                 if p.texture.is_some() || key.0 != Source::File(path.clone()) {
                     continue;
@@ -403,18 +452,39 @@ impl Renderer {
         }
     }
 
-    /// 이름으로 셰이더 원문을 찾는다. 같은 이름의 웹 재질이 온 적이 있으면 그 원문을 쓴다.
-    fn native_program(&mut self, key: &str) -> Option<(u32, BTreeMap<String, serde_json::Value>)> {
-        if let Some(p) = self.native.programs.get(key) {
+    /// 이름으로 셰이더 원문을 찾아 번호를 준다.
+    fn native_program(&mut self, key: &str, kind: &str) -> Option<(u32, Defines)> {
+        // 종류가 다르면 이름이 같아도 원문이 다르다.
+        let known = (kind.to_string(), key.to_string());
+        if let Some(p) = self.native.programs.get(&known) {
             return Some(p.clone());
         }
-        let found = self.materials.values().find(|m| m.key == key && m.program.is_some_and(|p| p < NATIVE))?;
-        let defines = found.defines.clone();
-        let source = self.programs.get(&found.program?)?.clone();
+        let (source, defines) = self.native_source(key, kind)?;
         let id = self.number();
-        self.programs.insert(id, source);
-        self.native.programs.insert(key.into(), (id, defines.clone()));
+        self.programs.insert(id, (super::scene::hash(&[&source.vertex, &source.fragment]), source));
+        self.native.programs.insert(known, (id, defines.clone()));
         Some((id, defines))
+    }
+
+    fn native_source(&self, key: &str, kind: &str) -> Option<(program::Source, Defines)> {
+        // 손대지 않은 재질의 원문. 젖은 땅의 바탕이 된다.
+        if key.is_empty() {
+            return Some((program::LIBRARY.library.get(kind)?.clone(), Defines::new()));
+        }
+        if let Some((base, weight)) = key.rsplit_once("-weather-") {
+            let (source, defines) = self.native_source(base, kind)?;
+            return Some((program::LIBRARY.cover.patch(&source, weight.parse().ok()?), defines));
+        }
+        if let Some(s) = key.strip_prefix("shader:").and_then(|name| program::LIBRARY.weather.get(name)) {
+            return Some((s.clone(), Defines::new()));
+        }
+        if let Some(mut s) = program::patched(kind, key.strip_prefix("shader:").unwrap_or(key)) {
+            let defines = std::mem::take(&mut s.defines);
+            return Some((s, defines));
+        }
+        // 표에 없으면 함께 온 웹 묶음에서 찾는다.
+        let found = self.materials.values().find(|m| m.key == key && m.kind == kind && m.program.is_some_and(|p| p < NATIVE))?;
+        Some((self.programs.get(&found.program?)?.1.clone(), found.defines.clone()))
     }
 
     /// 재질표에서 재질을 읽어 쓰는 자료로 바꾼다.
@@ -424,17 +494,27 @@ impl Renderer {
         // 웹 재질의 번호는 모두 이보다 작다.
         let rank = NATIVE as u64 + kit.made(key.0, key.1);
         let name = program_key(&source);
-        let program = if name.is_empty() { None } else { self.native_program(&name) };
+        let program = if name.is_empty() { None } else { self.native_program(&name, kind_name(source.lighting)) };
         let waiting = program.is_none() && !name.is_empty();
         if waiting {
             self.fail(format!("이식한 재질 {}의 셰이더 {name}", source.name));
         }
         let (program, defines) = program.map_or((None, BTreeMap::new()), |(id, d)| (Some(id), d));
         let mut textures = vec![];
-        let made = Material::native(&source, rank, program, defines, |t| {
+        let mut made = Material::native(&source, rank, program, defines, |t| {
             textures.push(t.id);
             self.load_native_texture(t)
         });
+        // 강물은 렌더러가 그린 반사를 읽는다. 이식한 재질은 그것을 따로 적지 않는다.
+        if made.program.and_then(|p| self.programs.get(&p)).is_some_and(|p| p.1.fragment.contains(REFLECTED)) {
+            let mirror = self.native.mirror.get_or_insert_with(|| {
+                let image = port::Image::Target("mirror");
+                Arc::new(port::Texture { flip_y: false, mipmaps: false, min: port::Filter::Linear, ..port::Texture::new(image) })
+            });
+            let mirror = mirror.clone();
+            textures.push(mirror.id);
+            made.structure.textures.insert(REFLECTED.into(), self.load_native_texture(&mirror));
+        }
         let (id, users, old) = match self.native.materials.remove(&key) {
             Some(s) => (s.id, s.users, s.textures),
             None => (self.number(), 0, vec![]),
@@ -495,8 +575,8 @@ impl Renderer {
     }
 
     /// 이 패스에서 보이는 이식한 그리기를 넣은 순서대로 붙인다.
-    pub(super) fn add_native(&mut self, list: &mut Vec<u32>, layers: u32, eye: DVec3) {
-        for m in self.native.models.values_mut() {
+    pub(super) fn add_native(&mut self, list: &mut Vec<u32>, hidden: &[u64], layers: u32, eye: DVec3) {
+        for (_, m) in self.native.models.iter_mut().filter(|(id, _)| !hidden.contains(id)) {
             for p in &mut m.parts {
                 let node = &m.nodes[p.node];
                 if !p.visible || !node.shown || p.layers & layers == 0 {
@@ -527,6 +607,10 @@ fn poolable(s: &geom::Geometry) -> bool {
 }
 
 impl SceneSink for Renderer {
+    fn begin(&mut self, kit: &Arc<Surfaces>) {
+        self.surfaces(kit.clone());
+    }
+
     fn insert(&mut self, model: Model) -> ModelId {
         self.sync_surfaces();
         let address = |s: &Shape| match s {
