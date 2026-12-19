@@ -5,6 +5,8 @@ pub(crate) mod live;
 #[cfg(any(target_os = "ios", test))]
 #[path = "host/ios_app.rs"]
 mod ios_app;
+#[cfg(target_os = "macos")]
+mod keyboard;
 #[cfg(any(target_os = "macos", feature = "web-oracle"))]
 mod measure;
 #[cfg(target_os = "macos")]

@@ -8,7 +8,7 @@
 use crate::audio::Sound;
 use crate::host::pose::{Pose, place};
 use crate::ui::{paint::Glass, view::Patch};
-use seoul_play::{Order, Session};
+use seoul_play::{Held, Order, Session};
 use seoul_port::{
     audio::{Hearing, Listener},
     course::Course,
@@ -28,7 +28,6 @@ use seoul_render::{frame::Frame, gate::Gate, scene::Renderer};
 use seoul_ui::{
     core,
     desk::Window,
-    edit,
     interface::{Event, Phase},
     touch::trip::Glide,
 };
@@ -438,8 +437,9 @@ impl Native {
     pub fn key(&mut self, press: KeyPress, down: bool) -> bool {
         self.with(|session, scene| session.key(scene, press, down))
     }
-    pub fn edit(&mut self, key: edit::Key) -> bool {
-        self.with(|session, scene| session.edit(scene, key))
+    /// A key by its W3C code. Text goes to `event`.
+    pub fn press(&mut self, code: &str, down: bool, how: Held) -> bool {
+        self.with(|session, scene| session.press(scene, code, down, how))
     }
     pub fn hide(&mut self, hidden: bool) {
         if hidden {
@@ -650,6 +650,6 @@ impl Native {
 }
 
 fn patch(p: core::Patch) -> Patch {
-    let glass = p.glass.iter().map(|g| Glass { rect: g.rect, radius: g.radius, sigma: g.sigma, opacity: g.opacity });
+    let glass = p.glass.iter().map(|g| Glass { rect: g.rect, radius: g.radius, sigma: g.sigma, opacity: g.opacity, shade: g.shade.clone() });
     Patch { size: p.size, rect: p.rect, glass: glass.collect(), pixels: p.pixels }
 }

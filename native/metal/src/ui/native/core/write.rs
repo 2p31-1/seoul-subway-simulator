@@ -49,14 +49,26 @@ pub(super) struct Op {
     pub draw: Draw,
 }
 
+/// How much the interface below a veil hides of the scene. Where it covers
+/// the scene, nothing of the scene may spread into the surroundings.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Shade {
+    pub size: (u32, u32),
+    /// Device pixels which a value covers in each direction.
+    pub step: u32,
+    pub alpha: Vec<u8>,
+}
+
 /// Part of the scene behind the page which shows through blurred.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Glass {
     /// Device pixels: x, y, width, height.
     pub rect: [f32; 4],
     pub radius: f32,
     pub sigma: f32,
     pub opacity: f32,
+    /// For a panel over the whole page with something below it.
+    pub shade: Option<Arc<Shade>>,
 }
 
 pub(super) struct Writer<'a, A> {
@@ -519,7 +531,7 @@ impl<A> Writer<'_, A> {
             let sigma = style.blur * k as f32;
             self.push(one, Draw::Backdrop(outer, radii, sigma));
             let rect = [outer.x, outer.y, outer.w, outer.h].map(|v| v as f32);
-            self.glass.push(Glass { rect, radius: radii[0][0] as f32, sigma, opacity: self.fade });
+            self.glass.push(Glass { rect, radius: radii[0][0] as f32, sigma, opacity: self.fade, shade: None });
         }
         self.decorations(index);
         if style.overflow != Overflow::Visible {

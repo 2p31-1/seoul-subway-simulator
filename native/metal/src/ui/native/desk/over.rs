@@ -12,7 +12,7 @@ use std::{path::PathBuf, sync::Mutex};
 use wgpu as g;
 
 mod paint {
-    pub use crate::core::Glass;
+    pub use crate::core::{Glass, Shade};
 }
 mod view {
     pub use crate::core::Patch;

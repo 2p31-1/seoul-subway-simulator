@@ -9,6 +9,7 @@ use super::{
     style::{Background, GradientShape, Overflow, Shadow, Style},
     svg,
 };
+pub use seoul_ui::core::Shade;
 use crate::canvas::{
     color::Color,
     ffi::{Matrix, Rect},
@@ -62,7 +63,7 @@ struct Op {
 }
 
 /// Part of the scene behind the page which shows through blurred.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Glass {
     /// Device pixels: x, y, width, height.
     pub rect: [f32; 4],
@@ -70,6 +71,8 @@ pub struct Glass {
     pub sigma: f32,
     /// Order among the glasses: later ones lie on top.
     pub opacity: f32,
+    /// What the interface below a veil hides of the scene.
+    pub shade: Option<std::sync::Arc<Shade>>,
 }
 
 #[derive(Default)]
@@ -681,6 +684,7 @@ impl Writer<'_> {
                 radius: radii[0][0] as f32,
                 sigma: style.backdrop_blur * k as f32,
                 opacity: self.fade,
+                shade: None,
             });
         }
         let mut pops = usize::from(style.opacity < 1.);
@@ -933,7 +937,7 @@ impl Painter {
                     if s.backdrop_blur > 0. {
                         let sigma = s.backdrop_blur * scale as f32;
                         w.push(Matrix::ONE, Draw::Backdrop(all, Default::default(), sigma));
-                        w.glass.push(Glass { rect: [0., 0., all.w as f32, all.h as f32], radius: 0., sigma, opacity: 1. });
+                        w.glass.push(Glass { rect: [0., 0., all.w as f32, all.h as f32], radius: 0., sigma, opacity: 1., shade: None });
                     }
                     w.push(Matrix::ONE, Draw::Fill(all, Default::default(), s.background));
                 }
