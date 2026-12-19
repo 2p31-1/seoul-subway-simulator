@@ -565,7 +565,9 @@ impl GroundStream {
         // The web drops old tiles after it has built the new ones, so these
         // still see them.
         let mut present: HashSet<Cell> = self.wanted.iter().filter_map(|p| if let Plot::Street(c) = p { Some(*c) } else { None }).collect();
-        let old: Vec<Cell> = present.iter().filter(|c| !cells.contains(c)).copied().collect();
+        let mut old: Vec<Cell> = present.iter().filter(|c| !cells.contains(c)).copied().collect();
+        // As they came. The places their signs leave are taken in this order.
+        old.sort_by_key(|c| (self.streets.get(c).map_or(u64::MAX, |s| s.serial), *c));
         for &cell in &cells {
             if self.wanted.insert(Plot::Street(cell)) {
                 present.insert(cell);
