@@ -1,1 +1,666 @@
-//! src/scene/guro-junction.ts (not ported yet)
+//! src/scene/guro-junction.ts
+use crate::course::Course;
+use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
+use crate::js;
+use crate::lines::{mix, smoothstep};
+use crate::material::Mat;
+use crate::scene::catenary::{supports, suspension};
+use crate::scene::geometry::{Batch, PI};
+use crate::scene::guro_yard::{guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
+use crate::scene::turnout::rail_centre;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
+
+// Metres SW along the Guro platforms and metres to the right, sampled
+// from OSM in platform order. Lengths are measured along each road.
+// 311725639/666: the two Gyeongbu flyovers over 315014331/311725625.
+// 314992663: only the Incheon-bound local climbs a second time at Guil.
+// 311725637, 311747037, 311747022, 311725619, 311725692, 311747036,
+// 589960561, 772081521: bypasses, express roads, depot and main lines.
+// Heights and pier positions are estimates. See railroad.tistory.com/11021484.
+// Gyeongbu approach footage: https://www.youtube.com/watch?v=S9hQu2RW5nw&t=1970s
+const KNOTS: [f64; 16] = [145., 245., 315., 365., 410., 450., 490., 530., 575., 625., 675., 740., 810., 900., 1000., 1100.];
+const ATLAS: [&[[f64; 2]]; 12] = [
+    &[
+        [145., 15.],
+        [245., 19.],
+        [315., 21.],
+        [365., 22.],
+        [409., 20.],
+        [449., 13.],
+        [487., 1.],
+        [524., -15.],
+        [561., -40.],
+        [598., -74.],
+        [629., -112.],
+        [666., -166.],
+        [705., -224.],
+        [754., -299.],
+        [815., -379.],
+        [883., -452.],
+    ],
+    &[
+        [145., 11.],
+        [245., 12.],
+        [315., 13.],
+        [365., 15.],
+        [410., 17.],
+        [449., 23.],
+        [489., 30.],
+        [528., 40.],
+        [571., 52.],
+        [618., 68.],
+        [665., 85.],
+        [727., 106.],
+        [793., 128.],
+        [878., 157.],
+        [973., 190.],
+        [1068., 220.],
+    ],
+    &[
+        [145., 0.],
+        [245., 4.],
+        [315., 6.],
+        [364., 7.],
+        [409., 6.],
+        [449., 0.],
+        [487., -12.],
+        [523., -29.],
+        [562., -52.],
+        [598., -86.],
+        [630., -125.],
+        [666., -179.],
+        [703., -239.],
+        [749., -316.],
+        [805., -399.],
+        [871., -473.],
+    ],
+    &[
+        [145., -4.],
+        [245., -3.],
+        [315., -2.],
+        [365., -1.],
+        [410., 2.],
+        [449., 8.],
+        [488., 19.],
+        [526., 30.],
+        [569., 44.],
+        [617., 60.],
+        [664., 76.],
+        [725., 98.],
+        [791., 120.],
+        [877., 149.],
+        [972., 181.],
+        [1067., 210.],
+    ],
+    &[
+        [145., -16.],
+        [245., -13.],
+        [315., -12.],
+        [365., -11.],
+        [410., -13.],
+        [449., -20.],
+        [488., -31.],
+        [524., -48.],
+        [562., -72.],
+        [599., -105.],
+        [631., -144.],
+        [670., -196.],
+        [712., -251.],
+        [765., -324.],
+        [828., -402.],
+        [898., -473.],
+    ],
+    &[
+        [145., -20.],
+        [245., -22.],
+        [315., -22.],
+        [365., -22.],
+        [410., -21.],
+        [450., -17.],
+        [489., -11.],
+        [528., 0.],
+        [570., 15.],
+        [616., 34.],
+        [662., 55.],
+        [721., 82.],
+        [785., 109.],
+        [870., 140.],
+        [964., 173.],
+        [1059., 205.],
+    ],
+    &[
+        [145., -31.],
+        [245., -30.],
+        [314., -36.],
+        [364., -40.],
+        [409., -42.],
+        [449., -44.],
+        [489., -46.],
+        [528., -51.],
+        [572., -64.],
+        [618., -83.],
+        [659., -110.],
+        [708., -154.],
+    ],
+    &[
+        [145., -34.],
+        [245., -36.],
+        [315., -36.],
+        [365., -36.],
+        [410., -34.],
+        [450., -29.],
+        [488., -20.],
+        [527., -8.],
+        [568., 8.],
+        [614., 29.],
+        [660., 49.],
+        [719., 77.],
+        [783., 103.],
+        [868., 134.],
+        [962., 167.],
+        [1057., 199.],
+    ],
+    &[
+        [145., -46.],
+        [245., -49.],
+        [315., -54.],
+        [364., -59.],
+        [409., -63.],
+        [449., -69.],
+        [487., -78.],
+        [525., -92.],
+        [565., -114.],
+        [605., -143.],
+        [641., -178.],
+        [679., -230.],
+        [714., -291.],
+        [763., -366.],
+        [829., -441.],
+        [900., -511.],
+    ],
+    &[
+        [145., -51.],
+        [244., -57.],
+        [313., -70.],
+        [361., -83.],
+        [404., -98.],
+        [441., -112.],
+        [478., -129.],
+        [513., -148.],
+        [552., -170.],
+        [594., -196.],
+        [634., -227.],
+        [684., -269.],
+        [734., -318.],
+        [798., -381.],
+        [869., -451.],
+        [940., -522.],
+    ],
+    &[
+        [145., -55.],
+        [245., -62.],
+        [313., -75.],
+        [362., -88.],
+        [404., -102.],
+        [442., -116.],
+        [478., -133.],
+        [513., -152.],
+        [552., -174.],
+        [594., -201.],
+        [633., -232.],
+        [683., -274.],
+        [733., -323.],
+        [796., -388.],
+        [868., -457.],
+        [940., -527.],
+    ],
+    &[
+        [145., -46.],
+        [245., -40.],
+        [315., -44.],
+        [365., -45.],
+        [410., -47.],
+        [450., -48.],
+        [489., -51.],
+        [529., -56.],
+        [572., -69.],
+        [618., -88.],
+        [659., -116.],
+        [708., -159.],
+    ],
+];
+// The south leg of the Guro triangle (311725616 / 187632629).
+const TRIANGLE: [[f64; 2]; 20] = [
+    [927., 154.],
+    [872., 131.],
+    [844., 118.],
+    [817., 104.],
+    [788., 85.],
+    [764., 64.],
+    [746., 44.],
+    [729., 21.],
+    [711., -12.],
+    [702., -37.],
+    [693., -72.],
+    [689., -105.],
+    [692., -143.],
+    [698., -176.],
+    [713., -217.],
+    [733., -252.],
+    [783., -329.],
+    [816., -370.],
+    [837., -395.],
+    [898., -473.],
+];
+type Pair = [f64; 2];
+pub fn guro_right_of_way(c: &Course, x: f64, z: f64) -> bool {
+    if guro_station(c).is_none() {
+        return false;
+    }
+    if guro_mapped_yard(c, x, z) {
+        return true;
+    }
+    let u = -0.663 * (x + 8460.7) + 0.748 * (z - 6938.5);
+    let q = -0.748 * (x + 8460.7) - 0.663 * (z - 6938.5);
+    if u < 143. || u > 1090. || q < -550. || q > 245. {
+        return false;
+    }
+    for p in ATLAS.into_iter().chain([&TRIANGLE[..]]) {
+        for i in js::range(1., p.len() as f64) {
+            let [a, l] = p[(i - 1.) as usize];
+            let [b, r] = p[i as usize];
+            let dx = b - a;
+            let dz = r - l;
+            if js::abs(u - a) > js::abs(dx) + 5. {
+                continue;
+            }
+            let f = js::max(0., js::min(1., ((u - a) * dx + (q - l) * dz) / (dx * dx + dz * dz)));
+            if js::hypot(&[a + f * dx - u, l + f * dz - q]) < 5. {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Junction {
+    pub start: f64,
+    pub a: f64,
+    pub b: f64,
+    pub player: f64,
+}
+pub fn guro_bounds(c: &Course) -> Option<Junction> {
+    let start = guro_station(c)?;
+    let u = start + 145. * c.dir;
+    let z = start + 1100. * c.dir;
+    Some(Junction { start, a: js::min(u, z), b: js::max(u, z), player: guro_player(c) })
+}
+
+const GUIL: [(f64, f64); 4] = [(3., 0.), (1., 9.4), (5., -2.5), (7., -7.5)];
+fn guil(id: f64) -> Option<f64> {
+    GUIL.iter().find(|g| g.0 == id).map(|g| g.1)
+}
+const MATES: [f64; 11] = [2., 3., 0., 1., 8., 7., 7., 5., 4., 10., 9.];
+fn sample(row: &[Pair], t: f64) -> Pair {
+    let mut i = 1.;
+    while i < row.len() as f64 - 1. && KNOTS[i as usize] < t {
+        i += 1.;
+    }
+    let a = KNOTS[(i - 1.) as usize];
+    let z = KNOTS[i as usize];
+    let f = (t - a) / (z - a);
+    let component = |k: f64| {
+        let slope = |j: f64| {
+            let l = js::max(j - 1., 0.);
+            let r = js::min(row.len() as f64 - 1., j + 1.);
+            (row[r as usize][k as usize] - row[l as usize][k as usize]) / (KNOTS[r as usize] - KNOTS[l as usize])
+        };
+        mix(row[(i - 1.) as usize][k as usize], row[i as usize][k as usize], f * f * (3. - 2. * f))
+            + (z - a) * f * (1. - f) * ((1. - f) * slope(i - 1.) - f * slope(i))
+    };
+    [component(0.), component(1.)]
+}
+
+// Only the running road follows the simulation profile. Match its
+// neighbours to the same vertical datum at the two section boundaries.
+fn grade(i: f64, t: f64) -> f64 {
+    let climb = smoothstep(145., 345., t);
+    match i {
+        0. => {
+            return 21.9 + 4.4 * climb - 5.8 * smoothstep(865., 1148., t);
+        }
+        2. => {
+            return 21.9 + 4.4 * climb + 1.7 * (smoothstep(550., 780., t) - smoothstep(835., 1462., t));
+        }
+        3. => {
+            return 21.9 - 4.4 * climb + 8.8 * smoothstep(620., 1000., t);
+        }
+        4. => {
+            return 21.9 + 4.4 * climb - 7.1 * smoothstep(473., 773., t) + 1.3 * smoothstep(818., 1123., t);
+        }
+        8. => {
+            return 21.9 - 1.4 * smoothstep(145., 510., t) + 5.8 * smoothstep(510., 808., t);
+        }
+        9. | 10. => {
+            return 21.9 - 4.4 * smoothstep(145., 400., t) + 3. * smoothstep(970., 1450., t);
+        }
+        _ => {
+            return 21.9 - 4.4 * climb;
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Axis {
+    pub t: f64,
+    pub p: Vector3,
+}
+pub struct Road {
+    pub id: f64,
+    pub nodes: Vec<Axis>,
+}
+pub struct Plan {
+    pub roads: Vec<Road>,
+    cells: HashMap<i64, Vec<(f64, Vector3)>>,
+}
+fn build(c: &Course, j: &Junction) -> Plan {
+    let Junction { player, start, .. } = *j;
+    fn position(c: &Course, player: f64, start: f64, id: f64, t: f64) -> Vector3 {
+        let dir = c.dir;
+        let p = c.frame(start + t * dir);
+        if id == player {
+            return v3(p.x, p.y, p.z);
+        }
+        let [u, q] = sample(ATLAS[id as usize], t);
+        let [a, r] = sample(ATLAS[player as usize], t);
+        let mut delta = v3(-0.663 * (u - a) - 0.748 * (q - r), grade(id, t) - p.y, 0.748 * (u - a) - 0.663 * (q - r));
+        let normal = |x: f64, h: f64| v3(-p.dz * x * dir, h - p.y, p.dx * x * dir);
+        let entry = GURO_OFFSETS.get(id as usize).copied().unwrap_or(GURO_OFFSETS[8]) - GURO_OFFSETS[player as usize];
+        delta.lerp(normal(entry, p.y), 1. - smoothstep(145., 218., t));
+        if let (Some(local), Some(reference)) = (guil(id), guil(player)) {
+            delta.lerp(normal(local - reference, if id == 3. { 26.3 } else { 17.5 }), smoothstep(913., 1100., t));
+        } else if id == MATES[player as usize] {
+            delta.lerp(normal(dir * 4.3, p.y), smoothstep(890., 1100., t));
+        }
+        let mut point = *delta.add(v3(p.x, p.y, p.z));
+        // One set of rails until the depot lead splits from platform 9.
+        if id == 11. && t < 235. {
+            return *point.lerp(position(c, player, start, 8., t), 1. - smoothstep(175., 235., t));
+        }
+        point
+    }
+    let position = |id: f64, t: f64| position(c, player, start, id, t);
+    let mut roads: Vec<Road> = js::range(0., ATLAS.len() as f64)
+        .map(|id| {
+            let mut nodes = vec![];
+            let end = if id == 6. || id == 11. { 740. } else { 1100. };
+            for t in js::through(if id == 11. { 175. } else { 145. }, end, 5.) {
+                nodes.push(Axis { t, p: position(id, t) });
+            }
+            Road { id, nodes }
+        })
+        .collect();
+    // The triangle leaves the down express and climbs over the two depot
+    // leads. Tie both ends to the rendered rails, not just the OSM datum.
+    let first = position(7., 960.);
+    let last = position(0., 1100.);
+    let world = |[u, q]: Pair| v3(-8460.7 - 0.663 * u - 0.748 * q, 0., 6938.5 + 0.748 * u - 0.663 * q);
+    let begin = *first.clone().sub(world(TRIANGLE[0]));
+    let end = *last.clone().sub(world(TRIANGLE[TRIANGLE.len() - 1]));
+    let controls: Vec<Axis> = TRIANGLE
+        .iter()
+        .zip(js::range(0., f64::INFINITY))
+        .map(|(&pair, i)| {
+            let f = i / (TRIANGLE.len() as f64 - 1.);
+            let mut p = *world(pair).add(*begin.clone().lerp(end, f));
+            p.y = mix(first.y, 26.3, smoothstep(0., 0.6, f)) + (last.y - 26.3) * smoothstep(0.77, 1., f);
+            Axis { t: 960. - 300. * js::sin(PI * f) + 140. * f, p }
+        })
+        .collect();
+    let mut nodes = vec![controls[0]];
+    for i in js::range(1., controls.len() as f64) {
+        let u = controls[(i - 1.) as usize];
+        let z = controls[i as usize];
+        let n = js::ceil(u.p.distance_to(z.p) / 5.);
+        for k in js::range_to(1., n) {
+            nodes.push(Axis { t: mix(u.t, z.t, k / n), p: *u.p.clone().lerp(z.p, k / n) });
+        }
+    }
+    roads.push(Road { id: ATLAS.len() as f64, nodes });
+    // A small metric grid keeps piers and catenary posts out of the lower
+    // routes, including the diagonal crossings between survey samples.
+    let mut cells: HashMap<i64, Vec<(f64, Vector3)>> = HashMap::new();
+    for Road { id, nodes } in &roads {
+        for i in js::range(1., nodes.len() as f64) {
+            let a = nodes[(i - 1.) as usize].p;
+            let z = nodes[i as usize].p;
+            let n = js::ceil(a.distance_to(z) / 1.4);
+            for k in js::range_to(0., n) {
+                let p = *a.clone().lerp(z, k / n);
+                cells.entry(key(p)).or_default().push((*id, p));
+            }
+        }
+    }
+    Plan { roads, cells }
+}
+fn key(p: Vector3) -> i64 {
+    (js::floor(p.x / 8.) * 65536. + js::floor(p.z / 8.)) as i64
+}
+impl Plan {
+    /// Pass -1 for `skip` to test every road.
+    pub fn clear(&self, p: Vector3, bottom: f64, top: f64, r: f64, skip: f64) -> bool {
+        let cell = key(p);
+        for i in [-65536, 0, 65536] {
+            for k in -1..=1 {
+                if let Some(points) = self.cells.get(&(cell + i + k)) {
+                    for (id, q) in points {
+                        if *id == skip || bottom > q.y + 6.64 || top < q.y - 0.41 {
+                            continue;
+                        }
+                        if js::pow(p.x - q.x, 2.) + js::pow(p.z - q.z, 2.) < js::pow(r + 1.99, 2.) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+}
+
+pub fn layout(c: &Course, j: &Junction) -> Arc<Plan> {
+    c.memo.get(|| build(c, j))
+}
+pub use layout as guro_junction_layout;
+
+pub fn guro_upper_road(id: f64, t: f64) -> bool {
+    (id == 0. || id == 2. || id == 4.) && t > 262. || id == 3. && t > 620. || id == 8. && t > 515. || id == ATLAS.len() as f64
+}
+
+// Interpolate on the same five-metre chords used to draw the rails.
+pub fn guro_traffic(c: &Course, d: f64, inner: bool) -> Option<Vector3> {
+    if &*c.line.code != "K1" {
+        return None;
+    }
+    let j = guro_bounds(c)?;
+    if d < j.a || d > j.b {
+        return None;
+    }
+    let id = if c.dir > 0. {
+        if inner {
+            5.
+        } else {
+            1.
+        }
+    } else {
+        if inner {
+            7.
+        } else {
+            3.
+        }
+    };
+    let plan = layout(c, &j);
+    let nodes = &plan.roads[id as usize].nodes;
+    let index = ((d - j.start) * c.dir - 145.) / 5.;
+    let i = js::min(nodes.len() as f64 - 2., js::max(0., js::floor(index)));
+    Some(*nodes[i as usize].p.clone().lerp(nodes[(i + 1.) as usize].p, index - i))
+}
+
+static GIRDER: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
+const UP: Vector3 = v3(0., 1., 0.);
+const STEEL: u32 = 0x648584;
+const EDGE: u32 = 0x9db3aa;
+pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
+    let c = &b.course;
+    let plan = layout(c, j);
+    let roads = &plan.roads;
+    let clear = |p: Vector3, bottom: f64, top: f64, r: f64, skip: f64| plan.clear(p, bottom, top, r, skip);
+    let gauge = rail_centre(c.line.train.gauge);
+    let beam = |u: Vector3, v: Vector3, key: Mat, width: f64, h: f64, color: u32, roll: f64| {
+        let mut axis = *v.clone().sub(u);
+        let length = axis.length();
+        axis.normalize();
+        let side = *Vector3::default().cross_vectors(UP, axis).normalize();
+        let mut m = *Matrix4::new().make_basis(side, *Vector3::default().cross_vectors(axis, side), axis);
+        if roll != 0. {
+            m.multiply(*Matrix4::new().make_rotation_z(roll));
+        }
+        let middle = *u.clone().lerp(v, 0.5);
+        m.scale(v3(width, h, length + 0.048)).set_position(middle.x, middle.y, middle.z);
+        b.add(&GIRDER, key, &m, color);
+    };
+    // These supports follow the actual wire grid, even in the reverse
+    // direction. Where an overpass is close, use a suspended arm.
+    supports(a, z, |d, _| {
+        let t = (d - j.start) * c.dir;
+        let under = guil(j.player).is_some() && t > 358. && t < 560.;
+        let p = b.coord(d, 0., 0.);
+        let side = [-1., 1.].into_iter().find(|s| clear(b.coord(d, s * 2.43, 0.), p.y - 0.56, p.y + 6.5, 0.21, -1.));
+        if under && side.is_none() {
+            suspension(b, d, 0., 1., 6.7, None);
+            return;
+        }
+        let Some(side) = side else { return };
+        let post = side * 2.43;
+        b.box_(Mat::CEMENT, d, post, -0.08, 0.49, 0.99, 0.52, 0x999890);
+        b.box_(Mat::STEEL, d, post, 3.34, 0.21, 6.4, 0.23, 0x929593);
+        b.box_(Mat::STEEL, d, post * 0.36, 6.44, 3.27, 0.14, 0.17, 0x929593);
+        b.rod(Mat::STEEL, b.coord(d, post, 5.41), b.coord(d, post * 0.6, 6.44), 0.035, 0x858580, 0.);
+        suspension(b, d, 0., side, 6.4, None);
+    });
+    for Road { id, nodes } in roads {
+        let id = *id;
+        let player = id == j.player;
+        for i in js::range(1., nodes.len() as f64) {
+            let first = nodes[(i - 1.) as usize];
+            let last = nodes[i as usize];
+            let t = (first.t + last.t) * 0.5;
+            let d = j.start + c.dir * t;
+            if d < a || d >= z {
+                continue;
+            }
+            let u = first.p;
+            let v = last.p;
+            let delta = *v.clone().sub(u);
+            let length = delta.length();
+            let normal = *v3(-delta.z, 0., delta.x).normalize();
+            let at = |f: f64, x: f64, h: f64| *u.clone().lerp(v, f).add_scaled_vector(normal, x).add_scaled_vector(UP, h);
+            let slab = |key: Mat, x: f64, y: f64, w: f64, h: f64, col: u32| beam(at(0., x, y), at(1., x, y), key, w, h, col, 0.);
+            let high = guro_upper_road(id, t);
+            if !player {
+                slab(Mat::STONE, 0., -0.345, 3.49, 0.18, 0x9d8e7b);
+                for s in [-1., 1.] {
+                    slab(Mat::STEEL, s * gauge, -0.085, 0.092, 0.142, 0x744f3b);
+                    slab(Mat::CHROME, s * gauge, -0.012, 0.067, 0.027, 0xc6c6bb);
+                }
+                let n = js::ceil(length / 0.74);
+                for k in js::range(0., n) {
+                    let f = (k + 0.5) / n;
+                    beam(at(f, -1.19, -0.211), at(f, 1.19, -0.211), Mat::SLEEPER, 0.225, 0.12, 0x8e8479, 0.);
+                }
+                for h in [4.6, 5.69] {
+                    slab(Mat::STEEL, 0., h, 0.033, 0.034, 0x4f4941);
+                }
+                b.rod(Mat::STEEL, at(0.5, 0., 4.6), at(0.5, 0., 5.69), 0.013, 0x64615a, 0.);
+                if i % 6. == 1. {
+                    if let Some(s) = [1., -1.].into_iter().find(|k| clear(at(0., 2.34 * k, 0.), u.y - 0.4, u.y + 6.28, 0.2, -1.))
+                    {
+                        let post = at(0., s * 2.34, 0.);
+                        b.block(Mat::STEEL, post.x, post.y + 2.97, post.z, 0.18, 6.74, 0.18, 0x89918e, 0.);
+                        beam(at(0., s * 2.34, 6.19), at(0., -s * 0.41, 6.19), Mat::STEEL, 0.115, 0.156, 0x89918e, 0.);
+                        b.rod(Mat::STEEL, at(0., 0., 6.19), at(0., 0., 5.69), 0.049, 0x5c4940, 0.);
+                    }
+                }
+            }
+            if !high {
+                slab(Mat::STONE, 0., -3.48, 3.94, 6.1, 0x898172);
+                // Shared fill at the throat falls away towards the diving roads.
+                // Keep both the shoulder and its toe clear of adjacent rails.
+                for s in [-1., 1.] {
+                    let x = s * 3.93;
+                    if ![0., 0.5, 1.].into_iter().all(|f| clear(at(f, x, 0.), u.y - 4.98, u.y - 0.2, 2.6, id)) {
+                        continue;
+                    }
+                    if t > 615. && guil(id).is_some() {
+                        // Flat fill between the low roads on the approach to the
+                        // Guil bridge. The vertical end of the fill is its abutment.
+                        slab(Mat::STONE, s * 3.92, -3.65, 4.06, 6.01, 0x948977);
+                        continue;
+                    }
+                    beam(at(0., x, -2.71), at(1., x, -2.71), Mat::STONE, 6.35, 0.25, 0x928970, s * 0.79);
+                }
+                continue;
+            }
+            slab(Mat::CEMENT, 0., -0.655, 4.18, 0.487, 0xb0aba1);
+            for s in [-1., 1.] {
+                slab(Mat::PAINT, s * 1.52, -1.11, 0.43, 1.09, STEEL);
+                slab(Mat::PAINT, s * 1.52, -1.65, 0.71, 0.095, EDGE);
+                let x = s * 2.02;
+                if !clear(at(0.5, x, 0.), u.y - 0.2, u.y + 1.08, 0.14, id) {
+                    continue;
+                }
+                slab(Mat::CEMENT, x, -0.29, 0.21, 0.54, 0x9b9b91);
+                for h in [0.42, 0.95] {
+                    slab(Mat::STEEL, x, h, 0.072, 0.065, EDGE);
+                }
+                for f in [0., 0.5] {
+                    let p = at(f, x, 0.43);
+                    b.block(Mat::STEEL, p.x, p.y, p.z, 0.075, 1.11, 0.075, EDGE, 0.);
+                }
+            }
+            if i % 6. == 0. && clear(u, 10., u.y - 1.7, 1.48, -1.) {
+                let h = u.y - 11.75;
+                b.block(Mat::COLUMN, u.x, 10. + h / 2., u.z, 1.95, h, 1.95, 0x9a9891, 0.);
+                let cap = at(0., 0., -2.11);
+                b.block(Mat::CEMENT, cap.x, cap.y, cap.z, 4.17, 0.87, 1.81, 0xa5a29b, js::atan2(delta.x, delta.z));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::guro_yard::fixture::{chunks, course, drawn, points};
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/guro-junction", |_, input| {
+            let c = course(input);
+            let j = guro_bounds(&c).unwrap();
+            let traffic = [true, false].map(|inner| {
+                let ds = input["ds"].nums().into_iter();
+                ds.map(|d| guro_traffic(&c, d, inner)).collect::<Vec<_>>()
+            });
+            vec![
+                [j.start, j.a, j.b, j.player].into(),
+                points(input, |x, z| guro_right_of_way(&c, x, z)),
+                traffic.into(),
+                chunks(input, |a, z| drawn(&c, |b| guro_junction(b, a, z, &j))),
+            ]
+            .into()
+        });
+    }
+}

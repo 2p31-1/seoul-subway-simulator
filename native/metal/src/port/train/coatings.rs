@@ -5,7 +5,7 @@ use super::saloon_profile::{Trim, saloon_profile};
 use super::util::rgb;
 use crate::geom::color;
 use crate::js;
-use crate::material::{Mat, Material, Param, Program, Surfaces};
+use crate::material::{Mat, Material, Param, Program, Side, Surfaces};
 use crate::texture::{Filter, Format, Texture};
 use std::sync::{Arc, LazyLock};
 
@@ -49,13 +49,28 @@ pub struct Motion {
 #[derive(Clone, Debug)]
 pub struct Coatings {
     pub keys: [Mat; 4],
+    /// Of the route screen and the paper timetable on the desks of lines 2 to 8.
+    pub route: Option<[Mat; 2]>,
     pub state: Motion,
     /// First door, door pitch and half a door width.
     bays: [f64; 3],
 }
 
+/// The canvases of one train.
+#[derive(Clone, Debug)]
+pub struct Canvases {
+    pub atlas: Arc<Texture>,
+    pub display: Arc<Texture>,
+    /// `RouteMonitor`, where the desk has one (`has_route_monitor`).
+    pub route: Option<Arc<Texture>>,
+}
+/// `metroDesk(code)`: Seoul Metro lines 2 to 8.
+pub fn has_route_monitor(code: &str) -> bool {
+    matches!(code.as_bytes(), [b'K', b'2'..=b'8', ..])
+}
 /// `id` tells the trains of one scene apart.
-pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, atlas: &Arc<Texture>, display: &Arc<Texture>) -> Coatings {
+pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canvases) -> Coatings {
+    let Canvases { atlas, display, route } = canvases;
     let code = &*spec.code;
     // `new Vector4()` starts with w = 1.
     let state = Motion { doors: [0.; 2], headlamps: [1., 0.], travel: 0., motion: [0., 0., 0., 1.] };
@@ -105,7 +120,7 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, atlas: &Arc<Tex
     };
     let bench = bays[1] - spec.door_width - 0.222;
     let pitch = plan.map_or_else(|| bench / js::max(1., js::round(bench / 0.457)), |p| p.pitch);
-    let mut out = Coatings { keys: [Mat(0); 4], state, bays };
+    let mut out = Coatings { keys: [Mat(0); 4], route: None, state, bays };
     let flag = |on: bool| Param::Number(f64::from(on));
     // `moving` relies on the first four staying in front.
     let params: Vec<(&'static str, Param)> = vec![
@@ -134,6 +149,25 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, atlas: &Arc<Tex
     for (slot, (kind, program, material)) in out.keys.iter_mut().zip(kinds) {
         *slot = kit.set(&format!("Rolling stock {id} / {kind}"), material.with_program(Program(program), params.clone()));
     }
+    out.route = route.as_ref().filter(|_| has_route_monitor(code)).map(|map| {
+        let screen = Material { map: Some(map.clone()), tone_mapped: false, ..Material::basic() };
+        // A paper timetable catches daylight from the side window. The small
+        // reading lamp keeps the same printed ink legible in tunnels and at night.
+        let card = Material {
+            map: Some(map.clone()),
+            color: color(0xeae9e4),
+            emissive_map: Some(map.clone()),
+            emissive: color(0x827b71),
+            tone_mapped: false,
+            ..Material::lambert()
+        };
+        [("map", screen), ("sheet", card)].map(|(name, material)| {
+            let key = kit.set(&format!("Rolling stock {id} / route {name}"), material);
+            // `set` makes every surface double-sided; these two are not.
+            kit.edit(key, false, |m| m.side = Side::Front);
+            key
+        })
+    });
     out
 }
 impl Coatings {
@@ -155,7 +189,8 @@ impl Coatings {
         }
     }
     pub fn dispose(&self, kit: &Surfaces) {
-        kit.remove(&self.keys)
+        kit.remove(&self.keys);
+        kit.remove(self.route.as_ref().map_or(&[], |r| &r[..]))
     }
 }
 
@@ -170,7 +205,7 @@ mod tests {
         check("train/coatings", |_, input| {
             let spec = super::super::fleet::get_train_spec(input["code"].text(), input["vehicle"].some().map(Value::text));
             let (kit, blank) = (Surfaces::default(), Arc::new(Texture::pixels(vec![0; 4], 1, 1, Format::Rgba8)));
-            let c = make_coatings(&kit, "x", &spec, &blank, &blank);
+            let c = make_coatings(&kit, "x", &spec, &Canvases { atlas: blank.clone(), display: blank, route: None });
             let list = c.keys.map(|key| {
                 let m = kit.material(key);
                 let params = m.params.iter().map(|(name, p)| {

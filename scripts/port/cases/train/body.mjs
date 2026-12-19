@@ -10,7 +10,7 @@ import {woojinNumbers} from '../../../../src/train/woojin.ts'
 import {makeIntercity} from '../../../../src/train/intercity.ts'
 import {sets} from './fleet-list.mjs'
 const none={body:{},glass:{},atlas:{},screen:{}}
-function digest(g){
+export function digest(g){
   const a=g.attributes,n=a.position.count,b=Buffer.alloc(n*40)
   for(let i=0;i<n;i++){
     const o=i*40
@@ -53,6 +53,9 @@ for(const [code,vehicle] of sets)cases[code+(vehicle??'')]=()=>{
 }
 for(const kind of ['ktx','sancheon','eum','cheongryong','mugunghwa','itx'])cases[kind]=()=>{
   const {cars,lengths}=makeIntercity(kind)
-  return {input:{kind},output:cars.map((c,i)=>({length:lengths[i],reverse:c.children[0].rotation.y!==0,mesh:digest(c.children[0].geometry)}))}
+  return {input:{kind},output:cars.map((c,i)=>{
+    const m=c.children[0];c.updateMatrixWorld(true)
+    return {length:lengths[i],at:[...m.matrixWorld.elements],shadow:[m.castShadow,m.receiveShadow],program:m.material.customProgramCacheKey(),mesh:digest(m.geometry)}
+  })}
 }
 export default cases

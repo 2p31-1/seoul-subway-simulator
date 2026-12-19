@@ -579,4 +579,77 @@ mod tests {
             out
         });
     }
+
+    /// Time this thread has really worked, whatever else the machine does.
+    #[derive(Clone, Copy)]
+    struct Cpu(u64);
+    impl Cpu {
+        fn now() -> Self {
+            unsafe extern "C" {
+                fn clock_gettime_nsec_np(clock: u32) -> u64;
+            }
+            const THREAD_CPUTIME: u32 = 16;
+            Self(unsafe { clock_gettime_nsec_np(THREAD_CPUTIME) })
+        }
+        fn elapsed(self) -> std::time::Duration {
+            std::time::Duration::from_nanos(Self::now().0 - self.0)
+        }
+    }
+    /// `cargo test -p seoul-port --release -- --ignored --nocapture cost_of_the_city`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_the_city() {
+        crate::seoul::city::set_source(|file| std::fs::read(format!("{}/../../../../public/{file}", env!("CARGO_MANIFEST_DIR"))).ok());
+        load_shop_map(&packed("seoul-shops.bin")).unwrap();
+        let t = Cpu::now();
+        let text = crate::seoul::city::unzip("./data/seoul-buildings.bin").unwrap();
+        println!("records unpacked {:?}", t.elapsed());
+        let t = Cpu::now();
+        let rows = crate::scene::infill::parse_blocks(&text).unwrap();
+        println!("records read {:?}", t.elapsed());
+        let t = Cpu::now();
+        Blocks::new(rows);
+        println!("records sorted {:?}", t.elapsed());
+        let blocks = Blocks::load().unwrap();
+        let t = Cpu::now();
+        let network = network();
+        println!("roads {:?}", t.elapsed());
+        let line = crate::oracle::web("scene/geometry");
+        let (course, kit, towers) = (course(&line["straight"]["input"]), Surfaces::open(), towers());
+        load_seoul_trees(&kit);
+        let city = City::new(course, kit, Arc::new(Ground), Box::new(covered), network, blocks, Box::new(|_, _, _, _| ()), park);
+        let t = Cpu::now();
+        let skyline = Skyline::new(Arc::new(city), &towers);
+        println!("index of distant towers {:?}", t.elapsed());
+        let (city, night) = (&skyline.city, LightMode::Night);
+        let t = Cpu::now();
+        city.kit.material(super::super::seoul_facades::seoul_facade(&city.kit, night));
+        println!("window sheets {:?}", t.elapsed());
+        for pass in ["first", "again"] {
+            for (name, x, z) in [("ichon", -1700., 4600.), ("campus", 5790., 1100.), ("yeouido", -3900., 4700.)] {
+                let (i, j) = key(x, z);
+                let mut times: Vec<(f64, usize)> = vec![];
+                for a in i - 3..=i + 3 {
+                    for b in j - 3..=j + 3 {
+                        let t = Cpu::now();
+                        let model = city.tile((a, b), night);
+                        let n = model.draws.iter().map(|d| d.instances.len()).sum();
+                        times.push((t.elapsed().as_secs_f64() * 1e3, n));
+                    }
+                }
+                times.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let total: f64 = times.iter().map(|t| t.0).sum();
+                let t = Cpu::now();
+                let h = city.horizon(x, z, night);
+                let far = t.elapsed();
+                let vertices: usize = h.blocks.draws.iter().map(|d| if let Shape::Standard(g) = &d.shape { g.vertices.len() } else { 0 }).sum();
+                let t = Cpu::now();
+                let n = skyline.distant.select(x, z, false, &|_, _| 20., &|_, _, _, _| false).len();
+                println!(
+                    "{pass} {name}: 49 tiles {total:.1} ms, median {:.2}, worst {:.2} ({} parts); horizon {far:?}, {vertices} vertices; {n} distant in {:?}",
+                    times[24].0, times[48].0, times[48].1, t.elapsed()
+                );
+            }
+        }
+    }
 }

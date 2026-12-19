@@ -1,5 +1,6 @@
 //! src/scene/oksu-bank.ts
 use super::oksu_station::oksu_cut;
+use super::road_network::Road;
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -287,6 +288,67 @@ pub fn ttukseom_link_level(c: &Course, x: f64) -> f64 {
     } else {
         11.34 + 0.42 * smoothstep(3900., 4042., x)
     }
+}
+
+// On Line 3 the hillside streets were sampled before the background
+// railway cut. Keep them near the terrace instead of elevating the
+// roads to apartment-roof height. Chain numbers come from seoul-streets.
+pub fn oksu_street_grade(c: &Course, road: &Road, x: f64, z: f64) -> Option<f64> {
+    if c.line.code != "K3" || x < 2700. || x > 3916. || z < 2530. || z > 4100. {
+        return None;
+    }
+    let chain = road.salt;
+    if ((chain == 1250. || chain == 3779.) && !road.bridge) || chain == 5232. || chain == 1077. {
+        let lower = 17.95 - 2.1 * smoothstep(2700., 2980., x) - 2.5 * smoothstep(3270., 3360., x) - 1.12 * smoothstep(3400., 3480., x);
+        if chain == 1250. || chain == 3779. {
+            return Some(lower);
+        }
+        return Some(lower + (1.4 + 4.65 * smoothstep(2905., 2992., x)) * (1. - smoothstep(3369., 3480., x)));
+    }
+    if !road.bridge && (chain == 2058. || chain == 401.) {
+        return Some(12.23 + 4.57 * smoothstep(3672., 3810., x));
+    }
+    None
+}
+// Two one-way viaducts from Hannam to the Jungnangcheon confluence.
+// OSM 37395728, 524280031, 1193124016/7, 59059281 and 47072620.
+// These local heights are estimates from the train window view, with
+// clearance under Dongho Bridge and a smooth rise over the confluence.
+pub fn oksu_road_level(c: &Course, road: &Road, x: f64, z: f64) -> Option<f64> {
+    if !in_course(c) {
+        return None;
+    }
+    // The upper Seobinggo-ro deck (OSM 175357600) overlaps the lower
+    // carriageway. Approximate its clearance from the local road profile
+    // instead of sampling the steep hillside behind the railway.
+    if c.line.code == "Kc" && road.salt == 5232. && x >= 2880. && x < 3365. && z > 3080. && z < 3960. {
+        return Some(
+            17.2 + 3.7 * smoothstep(2880., 2979., x) + 0.75 * smoothstep(2979., 3041., x)
+                - 3.5 * smoothstep(3014., 3335., x)
+                - 3.25 * smoothstep(3288., 3351., x),
+        );
+    }
+    if c.line.code == "Kc" && road.salt == 1077. && x > 3340. && x < 3450. && z > 2900. && z < 3110. {
+        return Some(14.9 + 0.19 * smoothstep(0., 75., 3100. - z) - 2.29 * smoothstep(0., 115., 3025. - z));
+    }
+    // Ttukseom-ro splits here. Grade the two carriageways to the same
+    // junction, including the narrow OSM 83339292 connecting lane.
+    if x >= 3915. && x <= 4027. && z >= 2420. && z <= 2550. && (road.salt == 2058. || road.salt == 3236. || road.salt == 4876.) {
+        return Some(ttukseom_link_level(c, x));
+    }
+    if !road.freeway {
+        return oksu_street_grade(c, road, x, z);
+    }
+    if !road.bridge || x < 2780. || x > 4581. || z < 2400. || z > 4110. {
+        return None;
+    }
+    if x < 4104. && (road.width != 14. || js::abs(oksu_offset(x, z)) > 65.) {
+        return None;
+    }
+    if x >= 4104. && (z > 2585. || z < 2468.) {
+        return None;
+    }
+    return Some(16.75 + 1.55 * smoothstep(40., 1100., z - x) + 2.2 * smoothstep(3720., 4270., x));
 }
 
 #[cfg(test)]

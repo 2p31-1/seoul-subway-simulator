@@ -224,21 +224,24 @@ fn mixer_cost() {
         trip.page.script(
             "{const s=game.current.sim;s.phase='driving';s.doors=0;s.speed=15;s.setNotch(3)}",
         );
-        trip.run(1.);
-        let mut worst = 0_f64;
-        let (mut total, n) = (0., 5000);
-        for _ in 0..n {
-            let start = std::time::Instant::now();
-            trip.sound.advance(512. / f64::from(RATE));
-            let spent = start.elapsed().as_secs_f64();
+        // With frames arriving, or the mixer would fall silent and cheap.
+        let (mut worst, mut total) = (0_f64, 0.);
+        let start = trip.sound.samples().len();
+        for _ in 0..60 * 60 {
+            trip.page.tick(1. / 60., WALL).unwrap();
+            let (messages, tunes) = trip.page.sounds().unwrap();
+            trip.sound.play(&messages, &tunes);
+            let begin = std::time::Instant::now();
+            trip.sound.advance(1. / 60.);
+            let spent = begin.elapsed().as_secs_f64();
             (total, worst) = (total + spent, worst.max(spent));
         }
-        let buffer = 512. / f64::from(RATE);
+        let heard = level(&trip.sound.samples()[start..], 1., 59.);
         println!(
-            "{:.2}% of one core, slowest buffer {:.2} ms of {:.2} ms",
-            total / (n as f64 * buffer) * 100.,
-            worst * 1e3,
-            buffer * 1e3
+            "{:.2}% of one core, slowest 800 samples {:.2} ms of 16.67 ms, level {heard:.3}",
+            total / 60. * 100.,
+            worst * 1e3
         );
+        assert!(heard > 0.01);
     });
 }

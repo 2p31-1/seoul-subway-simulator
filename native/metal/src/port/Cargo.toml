@@ -18,6 +18,10 @@ oracle = []
 name = "scn-swap"
 required-features = ["oracle"]
 
+[[example]]
+name = "city-swap"
+required-features = ["oracle"]
+
 [dependencies]
 rail-core = { path = "../../../core" }
 bytemuck = { version = "1", features = ["derive"] }
