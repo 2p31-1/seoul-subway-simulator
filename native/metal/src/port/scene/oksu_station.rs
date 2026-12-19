@@ -9,7 +9,7 @@ use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::{mat, Mat, Material};
+use crate::material::{Mat, Material, mat};
 use crate::texture::{Filter, Format, Texture};
 use std::sync::{Arc, LazyLock};
 
@@ -1192,9 +1192,10 @@ fn upper_hall(b: &Batch, labels: &Signs) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::material::Surfaces;
+    use crate::model::Model;
     use crate::oracle::{Value, check, course, model};
     use crate::scene::dobong::{dobongsan_station, jangam_station};
     use crate::scene::hanyang_platform::hanyang_platform;
@@ -1214,6 +1215,44 @@ mod tests {
     fn set_land(c: &Course) {
         let land = VergeLand { planting_clear: Box::new(|_, _, _| true), ground: Some(Box::new(ground)), rail_pier_clear: None };
         set_verge_land(c, land);
+    }
+
+    /// With `PORT_COST` set, print the time of the first build and
+    /// the median of nine more.
+    ///
+    /// ```sh
+    /// PORT_COST=1 cargo test -p seoul-port --release --lib -- oksu_ --nocapture
+    /// ```
+    pub(crate) fn cost(name: &str, build: impl Fn() -> Model) -> Model {
+        if std::env::var_os("PORT_COST").is_some() {
+            let first = spent(&build);
+            let mut times = [(); 9].map(|_| spent(&build));
+            times.sort_by(f64::total_cmp);
+            println!("{name}: first {first:.2} ms, then median {:.2} ms, worst {:.2} ms", times[4], times[8]);
+        }
+        build()
+    }
+    /// Processor time of this thread in milliseconds, which other programs
+    /// hardly change.
+    pub(crate) fn spent<T>(work: impl FnOnce() -> T) -> f64 {
+        #[repr(C)]
+        struct Time {
+            seconds: i64,
+            nanoseconds: i64,
+        }
+        unsafe extern "C" {
+            fn clock_gettime(clock: i32, out: *mut Time) -> i32;
+        }
+        let now = || {
+            let mut t = Time { seconds: 0, nanoseconds: 0 };
+            // SAFETY: `t` has the layout of `struct timespec` on 64-bit
+            // Apple systems, where 16 is CLOCK_THREAD_CPUTIME_ID.
+            assert_eq!(unsafe { clock_gettime(16, &mut t) }, 0);
+            t.seconds as f64 * 1e3 + t.nanoseconds as f64 / 1e6
+        };
+        let start = now();
+        std::hint::black_box(work());
+        now() - start
     }
 
     /// Every station module of the eastern lines.
@@ -1259,22 +1298,24 @@ mod tests {
             let labels = &Signs::stand_in(&kit, false);
             let n = |k: &str| input[k].num();
             let (f, gap, lo, hi) = (n("f"), n("gap"), n("lo"), n("hi"));
-            let aprons: Vec<_> =
-                input["aprons"].nums().chunks_exact(3).map(|p| Apron { left: p[0], right: p[1], fence: p[2] }).collect();
-            let batch = Batch::new(&c, &kit, "");
-            let b = &batch;
-            let bench = |d: f64, x: f64, s: f64| b.box_(Mat::BASE, d, x, s, 1., 2., 3., 0x123456);
-            match case.split(" out").next().unwrap().split(" back").next().unwrap() {
-                "jayang" => jayang_station(b, st, labels, f, gap),
-                "oksu" | "oksu Gyeongui" => oksu_station(b, st, &aprons, labels, f, gap, &bench),
-                "hanyang Seoul" => hanyang_seoul(b, st, lo, hi, f),
-                "hanyang Ansan" | "hanyang Suin" => hanyang_platform(b, st, n("a"), n("z"), lo, hi, &aprons),
-                "konkuk" => konkuk_hall(b, st, lo, hi, f),
-                "dobongsan" => dobongsan_station(b, st, lo, hi, labels),
-                "jangam" => jangam_station(b, st, &aprons[0], labels, f),
-                name => panic!("{name}"),
-            }
-            model(&batch.finish(), &kit)
+            let aprons: Vec<_> = input["aprons"].nums().chunks_exact(3).map(|p| Apron { left: p[0], right: p[1], fence: p[2] }).collect();
+            let build = || {
+                let batch = Batch::new(&c, &kit, "");
+                let b = &batch;
+                let bench = |d: f64, x: f64, s: f64| b.box_(Mat::BASE, d, x, s, 1., 2., 3., 0x123456);
+                match case.split(" out").next().unwrap().split(" back").next().unwrap() {
+                    "jayang" => jayang_station(b, st, labels, f, gap),
+                    "oksu" | "oksu Gyeongui" => oksu_station(b, st, &aprons, labels, f, gap, &bench),
+                    "hanyang Seoul" => hanyang_seoul(b, st, lo, hi, f),
+                    "hanyang Ansan" | "hanyang Suin" => hanyang_platform(b, st, n("a"), n("z"), lo, hi, &aprons),
+                    "konkuk" => konkuk_hall(b, st, lo, hi, f),
+                    "dobongsan" => dobongsan_station(b, st, lo, hi, labels),
+                    "jangam" => jangam_station(b, st, &aprons[0], labels, f),
+                    name => panic!("{name}"),
+                }
+                batch.finish()
+            };
+            model(&cost(case, build), &kit)
         });
     }
 }

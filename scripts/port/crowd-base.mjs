@@ -1,6 +1,7 @@
 // 승객·보행자 화면 비교용 바탕 장면. 웹 장면 묶음과 함께, 승객 배치에 들어간 값과 웹이 그린 결과를 적는다.
 //   node scripts/port/crowd-base.mjs <포즈,포즈|포즈 파일.json> 폴더
 // 폴더에 <포즈>.scn과 <포즈>.port가 생긴다. cargo run -p seoul-port --features oracle --example crowd-swap 이 읽는다.
+// PORT_MATH_WASM에 seoul_math.wasm을 지정한다. 이식 코드와 같은 Chrome의 산술로 실행한다.
 // 포즈에 seconds를 주면 그만큼 운행을 진행하고, end를 주면 종점 하차로 놓는다. 자유 시점에서 aim을 주면
 // 걷는 승객('platform')이나 보행자('street')가 가장 모인 곳을 aim.back m 떨어져 본다.
 import fs from 'node:fs'
@@ -10,13 +11,14 @@ import {loadPoses,selectPoses} from '../parity/poses.mjs'
 import {bundle} from '../../native/metal/js/host/build.mjs'
 import {load} from '../../native/metal/js/host/node.mjs'
 import {encode} from './encode.mjs'
+import {exactMath} from './coverage-trace.mjs'
 const [term,out]=process.argv.slice(2)
 if(!out){console.error('crowd-base.mjs <포즈|파일.json> <폴더>');process.exit(2)}
 const root=fileURLToPath(new URL('../../',import.meta.url)),code=path.join(root,'.cache','crowd-host-'+process.pid+'.js')
 fs.mkdirSync(path.dirname(code),{recursive:true});fs.mkdirSync(out,{recursive:true})
 await bundle(code)
 // 모듈 안에만 있는 값 셋을 밖에서 볼 수 있게 한다. 동작은 바꾸지 않는다.
-let source=fs.readFileSync(code,'utf8')
+let source=exactMath()+fs.readFileSync(code,'utf8')
 fs.unlinkSync(code)
 function expose(from,to){
   const n=source.split(from).length-1

@@ -114,7 +114,7 @@ export function mathFile(){
   return [process.env.PORT_MATH_WASM,root+'native/metal/target/wasm32-unknown-unknown/release/seoul_math.wasm'].find(f=>f&&fs.existsSync(f))
 }
 // 모듈 상단의 상수도 이 값을 쓰도록 묶음보다 먼저 실행되는 한 줄로 만든다.
-function exactMath(){
+export function exactMath(){
   const file=mathFile()
   if(!file)throw Error('seoul_math.wasm이 없음. native/metal에서 cargo build -p seoul-math --release --target wasm32-unknown-unknown --target-dir target 을 먼저 실행하거나 PORT_MATH_WASM을 지정하세요.')
   const code=fs.readFileSync(file),e=new WebAssembly.Instance(new WebAssembly.Module(code),{}).exports

@@ -255,6 +255,10 @@ impl View {
             self.fov = clamp(self.fov + amount * 0.033, 25. - base, 112. - base);
         }
     }
+    /// Fix the angle of view, in degrees.
+    pub fn set_fov(&mut self, course: &Course, fov: f64) {
+        self.fov = fov - self.base_fov(course);
+    }
     pub fn look(&mut self, dx: f64, dy: f64) {
         if let Some(mode) = self.mode.flight() {
             return self.flight.look(mode, dx, dy);

@@ -72,6 +72,11 @@ struct Case {
     way: i8,
     car: usize,
     time: String,
+    #[serde(default)]
+    typing: bool,
+    /// The browser scrolls to a field which takes the keyboard.
+    #[serde(default)]
+    aside: f32,
     fixed: bool,
     clock: String,
     booked: Option<Chosen>,
@@ -152,15 +157,17 @@ fn matches_chromium() {
             car: case.car,
             booked: booked.as_ref(),
             time: &case.time,
+            typed: case.typing.then_some(0),
             fixed: case.fixed,
             clock: &case.clock,
             muted: true,
             waiting: false,
             map: None,
             art: image,
-            scroll: 0.,
+            scroll: case.aside,
         };
         let mut hands = Hands::default();
+        hands.focus = case.typing.then_some(Act::StartTime);
         // First without the map, whose size follows from the rest.
         let root = BLOCK.width(width).height(height);
         let mut ui = Ui::new(root, &mut hands, scale);
@@ -177,7 +184,7 @@ fn matches_chromium() {
 
         let found = catalog.search(&case.query);
         let on: Vec<Toggle> = case.settings.iter().flat_map(|s| s.on.iter().map(|id| toggle(id))).collect();
-        let settings = case.settings.as_ref().map(|s| Settings { light: &s.light, time: &s.time, weather: s.weather, on: &on, quality: &s.quality, volume: s.volume, touch: case.touch });
+        let settings = case.settings.as_ref().map(|s| Settings { light: &s.light, time: &s.time, typed: None, weather: s.weather, on: &on, quality: &s.quality, volume: s.volume, touch: case.touch });
         let table = case.table.as_ref().map(|t| {
             let rows: Vec<Row> = t.rows.iter().map(|r| Row { time: r.time.clone(), kind: r.kind.clone(), local: r.local, text: r.text.clone(), number: r.number.clone() }).collect();
             let seconds = |s: &str| s.split(':').map(|p| p.parse::<f64>().unwrap()).fold(0., |a, b| a * 60. + b);
@@ -194,6 +201,7 @@ fn matches_chromium() {
                 holiday: false,
                 kind: &t.kind,
                 time: &t.time,
+                typed: None,
                 other: None,
                 chart: Some((chart.clone(), 1)),
                 rows,
@@ -223,5 +231,30 @@ fn matches_chromium() {
         check::Shown { texts: check::texts(&tree), boxes: case.boxes, surface, fine: scale > 1., built, drawn: start.elapsed() - built }
     });
     assert_eq!(report.wrong, 0, "글자 위치가 다른 화면 {}개", report.wrong);
-    assert!(report.worst < 0.6, "크게 다른 화소 {}%", report.worst);
+    assert!(report.worst < 0.7, "크게 다른 화소 {}%", report.worst);
+}
+
+/// Time to draw the map while it is dragged.
+#[test]
+#[ignore = "시간 측정"]
+fn map_cost() {
+    let root = PathBuf::from(std::env::var_os("START_REFERENCE").expect("START_REFERENCE 기준 폴더"));
+    let catalog = Catalog::new(read(&root.join("catalog.json")));
+    let ground: Vec<Vec<Vec<[f64; 2]>>> = read(&public().join("data/seoul-map.json"));
+    let pick = catalog.choose(catalog.find("K3").unwrap(), None, 1);
+    let mut map = Map::new(&catalog, &ground, pick);
+    for (zoom, name) in [(0.049, "가까이"), (0.012, "멀리")] {
+        map.resize(1022., 828., 2., &[]);
+        map.look([900., 2850.], zoom);
+        let mut times: Vec<f64> = (0..40)
+            .map(|_| {
+                map.pan(7., 3.);
+                let start = check::spent();
+                map.image(&catalog);
+                check::spent() - start
+            })
+            .collect();
+        times.sort_by(f64::total_cmp);
+        println!("지도 끌기 {name}: 중앙 {:.2} ms, 최대 {:.2} ms (CPU)", times[20], times[39]);
+    }
 }

@@ -97,6 +97,9 @@ pub struct Native {
     moved: bool,
     /// How long the last scene took, see `Scenery`.
     pub took: [Duration; 3],
+    /// How long the last frame took: the trip, its scene and the interface,
+    /// and then to record the picture.
+    pub spent: [Duration; 2],
     /// Frames drawn, for measurements.
     pub drawn: usize,
     /// What went wrong, for a replay to report.
@@ -186,6 +189,7 @@ impl Native {
             wall: 0.,
             moved: false,
             took: [Duration::ZERO; 3],
+            spent: [Duration::ZERO; 2],
             drawn: 0,
             errors: vec![],
         })
@@ -340,8 +344,11 @@ impl Native {
             let glide = &w.view.flight.glide;
             Glide { speed: glide.speed, height: glide.height, boost: glide.boost, boosting: glide.boosting }
         });
+        let start = Instant::now();
         let patches = self.with(|session, scene| session.frame(scene, now, wall, glide));
+        let moved = start.elapsed();
         self.draw();
+        self.spent = [moved, start.elapsed() - moved];
         if let Some(sound) = &mut self.sound {
             sound.wait(now / 1000.);
             self.session.caption(&sound.caption_text());

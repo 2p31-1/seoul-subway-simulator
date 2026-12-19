@@ -3,7 +3,7 @@
 //! the page and puts the native ones below what else the page shows. All of
 //! this goes away with the page; nothing in `touch` knows of it.
 use super::touch::{
-    Command, Fly, Kind, Part, Pointer, Screen, TouchHud, Way,
+    Command, Fly, Haptic, Kind, Part, Pointer, Screen, TouchHud, Way, haptic,
     trip::{self, Journey, Scene, Trip},
 };
 use crate::{
@@ -11,7 +11,7 @@ use crate::{
     sim::page::Page,
     ui::{
         access::Element,
-        event::Event,
+        event::{Comfort, Event},
         gesture,
         view::{self, Patch},
     },
@@ -29,6 +29,8 @@ struct Read {
     trip: Trip,
     show: Scene,
     dialog: bool,
+    /// The step of the controller which a finger has just reached.
+    felt: Option<i32>,
 }
 pub struct Link {
     hud: TouchHud,
@@ -39,20 +41,24 @@ pub struct Link {
     time: f64,
     size: (u32, u32),
     mouse: Option<(f32, f32)>,
+    comfort: Comfort,
+    felt: Option<Haptic>,
 }
 
 impl Link {
     /// None where the page keeps its own large controls.
-    pub fn new(page: &Page, (width, height): (u32, u32), scale: f64, insets: Option<[f32; 4]>) -> Result<Option<Self>, String> {
+    pub fn new(page: &Page, (width, height): (u32, u32), scale: f64, insets: Option<[f32; 4]>, comfort: Comfort) -> Result<Option<Self>, String> {
         let k = scale as f32;
         let (w, h) = (width as f32 / k, height as f32 / k);
         if insets.is_none() && !Screen::small(w, h) {
             return Ok(None);
         }
         page.run(SCRIPT)?;
-        let screen = Screen::new(w, h, k, insets.unwrap_or_default());
+        let screen = Screen { contrast: comfort.contrast, ..Screen::new(w, h, k, insets.unwrap_or_default()) };
         Ok(Some(Self {
             hud: TouchHud::new(screen, 0.),
+            comfort,
+            felt: None,
             surface: Surface::new(width as usize, height as usize),
             read: None,
             covered: true,
@@ -157,6 +163,8 @@ impl Link {
             None => self.read.take().expect("a known trip").1,
         };
         self.covered = read.dialog;
+        self.felt = read.felt.map(haptic).or(self.felt);
+        (self.hud.still, self.hud.steady) = (self.comfort.still, self.comfort.steady);
         self.hud.update(&journey, &read.trip, &read.show, self.time);
         self.read = Some((read, journey));
         Ok(())
@@ -188,6 +196,16 @@ impl Link {
             parts.iter().map(cut).collect()
         });
         Ok((whole, more))
+    }
+    pub fn set_comfort(&mut self, comfort: Comfort) {
+        if comfort.contrast != self.comfort.contrast {
+            self.hud.resize(Screen { contrast: comfort.contrast, ..self.hud.screen() });
+        }
+        self.comfort = comfort;
+    }
+    /// What the finger on the lever should feel, once.
+    pub fn haptic(&mut self) -> Option<Haptic> {
+        self.felt.take()
     }
     /// The mouse is over a button of the controls.
     pub fn points(&self) -> bool {

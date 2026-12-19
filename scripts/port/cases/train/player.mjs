@@ -62,7 +62,7 @@ for(const [code,dir,vehicle] of sets)cases[[code,dir,vehicle??''].join(' ')]=asy
   run(1.5,names[2],display(40001,'3021',3))
   step({car:1});run(1.6,names[2],display(40009,'3021',3))
   step({car:n+4});step({car:0});run(1.7,names[2],display(40009,'3021',3))
-  return {input:{...input,destination:sim.destination,number:sim.plan.train?.number??null,type:sim.plan.train?.type??null,calls:calls.map(c=>c.stop),steps},
+  return {input:{...input,net:Object.values(net).map(l=>({...l,path:[]})),destination:sim.destination,number:sim.plan.train?.number??null,type:sim.plan.train?.type??null,calls:calls.map(c=>c.stop),steps},
     output:{looks:out,drawn,feed:!!w.saloonMonitor}}
 }
 export default cases

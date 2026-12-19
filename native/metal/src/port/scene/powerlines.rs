@@ -5,9 +5,9 @@ use super::land::Land;
 use crate::course::Course;
 use crate::js;
 use crate::geom::{CylinderGeometry, Geometry, Matrix4, Vector3, v3};
-use crate::material::{KeyMap, Mat, Surfaces};
-use crate::model::{Model, ModelId, SceneSink};
-use std::collections::{HashMap, HashSet};
+use crate::material::{Mat, Surfaces};
+use crate::model::Model;
+use crate::seoul::pack::{Power, PowerCell};
 use std::sync::{Arc, LazyLock};
 
 // See scripts/seoul/powerlines.py. Only type 0 poles are inferred from roads.
@@ -34,100 +34,8 @@ impl Support {
         self.5
     }
 }
-type Span = (usize, usize);
-#[derive(Debug, Default)]
-pub struct Cell {
-    pub supports: Vec<usize>,
-    pub spans: Vec<Span>,
-}
-#[derive(Debug, Default)]
-pub struct Data {
-    pub nodes: Vec<Support>,
-    pub grids: [KeyMap<i64, Cell>; 2],
-}
 pub fn key(i: f64, j: f64) -> i64 {
     (i * 8192. + j) as i64
-}
-/// A number and the index after it. Up to 15 digits over a power of ten
-/// round once, in the division, so the result is the one of `JSON.parse`.
-fn decimal(bytes: &[u8], mut i: usize) -> Option<(f64, usize)> {
-    let negative = bytes[i] == b'-';
-    i += usize::from(negative);
-    let (mut digits, mut count, mut places) = (0u64, 0, None);
-    while let Some(b @ (b'0'..=b'9' | b'.')) = bytes.get(i) {
-        if *b == b'.' {
-            places = Some(0);
-        } else {
-            digits = digits * 10 + u64::from(b - b'0');
-            count += 1;
-            places = places.map(|n| n + 1);
-            if count > 15 {
-                return None;
-            }
-        }
-        i += 1;
-    }
-    const TEN: [f64; 16] = [1., 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15];
-    let value = digits as f64 / TEN[places.unwrap_or(0)];
-    (count > 0).then_some((if negative { -value } else { value }, i))
-}
-impl Data {
-    /// The text of `seoul-power.bin` once unzipped: `[nodes, spans]`, two
-    /// lists of rows of short decimal numbers. None if it is anything else.
-    pub fn read(text: &str) -> Option<Self> {
-        let (mut nodes, mut spans) = (vec![], vec![]);
-        let mut row = ([0.; 6], 0);
-        // Which list is open and how many brackets are.
-        let (mut list, mut depth) = (0, 0);
-        let bytes = text.as_bytes();
-        let mut i = 0;
-        while i < bytes.len() {
-            match bytes[i] {
-                b'[' => depth += 1,
-                b']' => {
-                    match (depth, list, row.1) {
-                        (3, 0, 6) => {
-                            let [x, z, heading, kind, height, circuits] = row.0;
-                            nodes.push(Support(x, z, heading, kind, height, circuits));
-                        }
-                        (3, 1, 2) => spans.push((row.0[0] as usize, row.0[1] as usize)),
-                        (2, ..) => list += 1,
-                        (1, 2, 0) => {}
-                        _ => return None,
-                    }
-                    row.1 = 0;
-                    depth -= 1;
-                }
-                b',' | b' ' | b'\n' => {}
-                b'-' | b'0'..=b'9' => {
-                    let (value, end) = decimal(bytes, i)?;
-                    *row.0.get_mut(row.1)? = value;
-                    row.1 += 1;
-                    i = end;
-                    continue;
-                }
-                _ => return None,
-            }
-            i += 1;
-        }
-        let known = |s: &Span| s.0 < nodes.len() && s.1 < nodes.len();
-        (list == 2 && depth == 0 && spans.iter().all(known)).then(|| Self::index(nodes, &spans))
-    }
-    pub fn index(nodes: Vec<Support>, spans: &[Span]) -> Self {
-        let mut grids = [KeyMap::default(), KeyMap::default()];
-        fn cell(grids: &mut [KeyMap<i64, Cell>; 2], x: f64, z: f64, kind: f64) -> &mut Cell {
-            grids[usize::from(kind >= 2.)].entry(key(js::floor(x / 250.), js::floor(z / 250.))).or_default()
-        }
-        for (i, p) in nodes.iter().enumerate() {
-            cell(&mut grids, p.x(), p.z(), p.kind()).supports.push(i);
-        }
-        for &(i, j) in spans {
-            let (a, b) = (&nodes[i], &nodes[j]);
-            let (x, z) = ((a.x() + b.x()) / 2., (a.z() + b.z()) / 2.);
-            cell(&mut grids, x, z, js::max(a.kind(), b.kind())).spans.push((i, j));
-        }
-        Self { nodes, grids }
-    }
 }
 
 const STEEL: u32 = 0x777975;
@@ -458,11 +366,11 @@ pub struct Site<'a> {
     pub clearance: &'a Clearance,
 }
 /// The poles or towers of one 250 m cell and the spans centred in it.
-pub fn build(site: Site, nodes: &[Support], block: &Cell, high: bool) -> Model {
+pub fn build(site: Site, power: &Power, block: &PowerCell, high: bool) -> Model {
     let Site { land, clearance, .. } = site;
     let b = Batch::new(site.course, site.kit, if high { "Transmission towers" } else { "Street distribution lines" });
-    for &i in &block.supports {
-        let p = &nodes[i];
+    for i in block.supports() {
+        let p = &power.support(i);
         if !valid(p, land, clearance) {
             continue;
         }
@@ -473,8 +381,8 @@ pub fn build(site: Site, nodes: &[Support], block: &Cell, high: bool) -> Model {
             distribution(&b, p, &at);
         }
     }
-    for &(i, j) in &block.spans {
-        let (a, d) = (&nodes[i], &nodes[j]);
+    for ends in block.spans() {
+        let [a, d] = &ends.map(|i| power.support(i));
         if !valid(a, land, clearance) || !valid(d, land, clearance) {
             continue;
         }
@@ -488,63 +396,10 @@ pub fn build(site: Site, nodes: &[Support], block: &Cell, high: bool) -> Model {
     model
 }
 
-/// Streams the poles and towers around the train into the scene.
-pub struct PowerLines {
-    data: Arc<Data>,
-    last: Option<(i64, bool)>,
-    tiles: HashMap<i64, ModelId>,
-}
-impl PowerLines {
-    pub fn new(data: Arc<Data>) -> Self {
-        Self { data, last: None, tiles: HashMap::new() }
-    }
-    pub fn update(&mut self, x: f64, z: f64, active: bool, site: Site, scene: &mut dyn SceneSink) {
-        let (u, v) = (js::floor(x / 250.), js::floor(z / 250.));
-        let token = (key(u, v), active);
-        if self.last == Some(token) {
-            return;
-        }
-        self.last = Some(token);
-        for &id in self.tiles.values() {
-            scene.set_node_visible(id, 0, active);
-        }
-        if !active {
-            return;
-        }
-        let mut keep = HashSet::new();
-        for (index, grid) in self.data.grids.iter().enumerate() {
-            let radius = if index == 1 { 6 } else { 1 };
-            for i in -radius..=radius {
-                for j in -radius..=radius {
-                    let k = key(u + i as f64, v + j as f64);
-                    let Some(tile) = grid.get(&k) else { continue };
-                    let id = k * 2 + index as i64;
-                    keep.insert(id);
-                    self.tiles.entry(id).or_insert_with(|| scene.insert(build(site, &self.data.nodes, tile, index == 1)));
-                }
-            }
-        }
-        self.tiles.retain(|id, model| {
-            let stays = keep.contains(id);
-            if !stays {
-                scene.remove(*model);
-            }
-            stays
-        });
-    }
-    pub fn dispose(&mut self, scene: &mut dyn SceneSink) {
-        for (_, model) in self.tiles.drain() {
-            scene.remove(model);
-        }
-        self.last = None;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::land::Surface;
     use super::*;
-    use crate::model::{Instance, Model};
     use crate::oracle::{Value, check, course, model};
 
     /// The slope of cases/scene/powerlines.mjs.
@@ -562,35 +417,9 @@ mod tests {
             js::abs(x % 400.) < 6. + w * 0.1 + angle * 0.01
         }
     }
-    fn text() -> String {
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-power.bin");
-        std::io::read_to_string(flate2::read::GzDecoder::new(std::fs::File::open(file).unwrap())).unwrap()
-    }
-    fn data() -> Data {
-        Data::read(&text()).unwrap()
-    }
-    #[test]
-    fn numbers_read_like_json() {
-        let text = text();
-        let (nodes, spans): (Vec<[f64; 6]>, Vec<Span>) = serde_json::from_str(&text).unwrap();
-        let data = Data::read(&text).unwrap();
-        assert_eq!(nodes.len(), data.nodes.len());
-        for (a, p) in nodes.iter().zip(&data.nodes) {
-            assert_eq!(a.map(f64::to_bits), [p.0, p.1, p.2, p.3, p.4, p.5].map(f64::to_bits));
-        }
-        let mut read: Vec<Span> = data.grids.iter().flat_map(|g| g.values()).flat_map(|c| c.spans.clone()).collect();
-        let mut spans = spans;
-        read.sort();
-        spans.sort();
-        assert_eq!(read, spans);
-        for bad in ["", "[[],[]", "[[[1,2]],[]]", "[[[1,2,3,4,5,6]],[[0,1]]]", "[[],[],[[1,2]]]", "[[[1e3,2,3,4,5,6]],[]]"] {
-            assert!(Data::read(bad).is_none(), "{bad}");
-        }
-    }
-
     #[test]
     fn same_as_web() {
-        let (kit, data) = (Surfaces::open(), data());
+        let (kit, data) = (Surfaces::open(), Power::open());
         check("scene/powerlines", |case, input| {
             if case == "sag" {
                 return [(40., false), (400., false), (300., true), (900., true)].map(|(d, high)| power_sag(d, high)).into();
@@ -601,51 +430,25 @@ mod tests {
             let high = input["high"].bool();
             let grid = &data.grids[usize::from(high)];
             let tiles = input["cells"].nums().into_iter();
-            Value::List(tiles.map(|k| model(&build(site, &data.nodes, &grid[&(k as i64)], high), &kit)).collect())
+            Value::List(tiles.map(|k| model(&build(site, &data, &grid[&(k as i64)], high), &kit)).collect())
         });
     }
 
-    #[derive(Default)]
-    struct Shown(HashMap<u64, bool>, u64);
-    impl SceneSink for Shown {
-        fn insert(&mut self, _: Model) -> ModelId {
-            self.1 += 1;
-            self.0.insert(self.1, true);
-            ModelId(self.1)
-        }
-        fn remove(&mut self, id: ModelId) {
-            assert!(self.0.remove(&id.0).is_some());
-        }
-        fn set_node_visible(&mut self, id: ModelId, _: usize, visible: bool) {
-            self.0.insert(id.0, visible);
-        }
-        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {}
-        fn set_draw_visible(&mut self, _: ModelId, _: usize, _: bool) {}
-        fn write_instances(&mut self, _: ModelId, _: usize, _: usize, _: &[Instance]) {}
-        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
-        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
-        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
-    }
+    /// The poles and towers along a line, on its real ground.
     #[test]
-    fn tiles_follow_the_train() {
-        let kit = Surfaces::open();
-        let course = course(&crate::oracle::web("scene/powerlines")["street"]["input"]);
-        let clearance = Clearance::default();
-        let site = Site { course: &course, kit: &kit, land: &Slope, clearance: &clearance };
-        let (mut lines, mut scene) = (PowerLines::new(Arc::new(data())), Shown::default());
-        let p = course.frame(course.length / 2.);
-        lines.update(p.x, p.z, true, site, &mut scene);
-        let (first, made) = (scene.0.len(), scene.1);
-        assert!(first > 0);
-        // Nothing is rebuilt within the cell, hidden or shown again.
-        lines.update(p.x, p.z, true, site, &mut scene);
-        lines.update(p.x, p.z, false, site, &mut scene);
-        assert!(scene.0.values().all(|shown| !shown));
-        lines.update(p.x, p.z, true, site, &mut scene);
-        assert!(scene.0.values().all(|shown| *shown) && scene.1 == made);
-        lines.update(p.x + 250., p.z, true, site, &mut scene);
-        assert!(scene.1 > made && scene.0.len() == lines.tiles.len());
-        lines.dispose(&mut scene);
-        assert!(scene.0.is_empty());
+    fn lines_same_as_web() {
+        use super::super::seoul_land::{LandData, SeoulLand, tests::joined};
+        let (kit, data, files) = (Surfaces::open(), Power::open(), LandData::load().unwrap());
+        check("scene/powerlines-line", |_, input| {
+            let course = joined(input);
+            let land = SeoulLand::new(&course, &files, &Arc::new(Clearance::new(&course)));
+            let site = Site { course: &course, kit: &kit, land: &*land, clearance: &land.envelope };
+            let tiles = |name: &str, high: bool| {
+                let grid = &data.grids[usize::from(high)];
+                let tile = |k: &f64| model(&build(site, &data, &grid[&(*k as i64)], high), &kit);
+                Value::List(input[name].nums().iter().map(tile).collect())
+            };
+            Value::object([("street", tiles("street", false)), ("towers", tiles("towers", true))])
+        });
     }
 }

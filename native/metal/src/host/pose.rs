@@ -1,0 +1,336 @@
+//! One comparison pose (an entry of scripts/parity/poses.json) without any
+//! JavaScript: the ported simulation and scene, drawn off screen.
+//!
+//! ```sh
+//! seoul-metal --headless --mute --scene pose.json --native --capture out.png [--frames N] [--size WxH]
+//! ```
+use seoul_render::{
+    frame::Frame,
+    scene::{Renderer, Stats},
+    tool::save,
+};
+use seoul_port::course::Course;
+use seoul_port::geom::v3;
+use seoul_port::model::SceneSink;
+use seoul_port::scene::flight::Stand;
+use seoul_port::scene::world::{RailWorld, lighting::probe_position, view::Mode};
+use seoul_port::seoul::city::set_source_dir;
+use seoul_port::seoul::environment::{Preferences, Quality, Weather, environmental_start};
+use seoul_port::seoul::network::{Database, boardable, departure, seoul_network};
+use seoul_port::simulation::{self, Phase, Simulation};
+use serde::Deserialize;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Instant;
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default)]
+pub struct Pose {
+    route: String,
+    station: String,
+    dir: f64,
+    offset: f64,
+    view: String,
+    /// Degrees to the right and up.
+    yaw: f64,
+    pitch: f64,
+    fov: Option<f64>,
+    orbit: Option<Orbit>,
+    /// Eye and target in world coordinates.
+    world: Option<[f64; 6]>,
+    /// Along the track from the train, to the right and up.
+    spot: Option<[f64; 3]>,
+    time: String,
+    date: Option<String>,
+    weather: String,
+    /// km/h
+    speed: f64,
+    notch: i32,
+    doors: bool,
+    headlight: bool,
+    foglight: bool,
+    elapsed: f64,
+    vehicle: String,
+}
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default)]
+struct Orbit {
+    radius: Option<f64>,
+    height: Option<f64>,
+}
+impl Default for Pose {
+    fn default() -> Self {
+        Self {
+            route: String::new(),
+            station: String::new(),
+            dir: 1.,
+            offset: 0.,
+            view: "cab".into(),
+            yaw: 0.,
+            pitch: 0.,
+            fov: None,
+            orbit: None,
+            world: None,
+            spot: None,
+            time: "12:00".into(),
+            date: None,
+            weather: "clear".into(),
+            speed: 0.,
+            notch: 0,
+            doors: false,
+            headlight: true,
+            foglight: false,
+            elapsed: 3.,
+            vehicle: "312025".into(),
+        }
+    }
+}
+
+/// Noon in Seoul on an ISO date, in milliseconds.
+fn noon(date: &str) -> Option<f64> {
+    let mut parts = date.split('-').map(|v| v.parse::<i64>().ok());
+    let (y, m, d) = (parts.next()??, parts.next()??, parts.next()??);
+    let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let days = y * 365 + y / 4 - y / 100 + y / 400 + (m * 153 + 2) / 5 + d - 1 - 719468;
+    Some(((days * 24 + 3) * 3600000) as f64)
+}
+
+/// A trip standing at a pose.
+pub struct Posed {
+    pub sim: Simulation,
+    pub world: RailWorld,
+    pub prefs: Preferences,
+    /// Milliseconds of the clock that paces mirrors and monitors.
+    now: f64,
+}
+
+impl Posed {
+    /// The same steps as `open` and `arrange` of js/host/index.js.
+    pub fn open(pose: &Pose, aspect: f64, sink: &mut dyn SceneSink) -> Result<Self, String> {
+        let database = seoul_port::seoul::city::read("data/seoul.json")?;
+        let database = Database::read(&database).map_err(|e| format!("seoul.json: {e}"))?;
+        let network = Arc::new(seoul_network(&database));
+        let line = network.iter().find(|l| l.code == pose.route).ok_or_else(|| format!("계통 없음 {}", pose.route))?;
+        let stops = &line.stops;
+        let named = |s: &seoul_port::lines::Stop| s.name == pose.station || s.code == pose.station;
+        let at = stops.iter().position(|s| named(s) && boardable(&pose.route, &s.name));
+        let at = at.ok_or_else(|| format!("역 없음 {} {}", pose.route, pose.station))?;
+        let from = Self::origin(pose, stops.len(), at, |i| boardable(&pose.route, &stops[i].name));
+        let from = from.ok_or("출발역 없음")?;
+        let (plan, tracks) = departure(&database, &pose.route, from, pose.dir, None, Some(&pose.vehicle));
+        let course = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+        let made = Simulation::new(course.clone(), Arc::new(plan), simulation::Mode::Drive);
+        let mut sim = made.map_err(|_| "종점에서 출발할 수 없음")?;
+        let prefs = Preferences {
+            quality: Quality::High,
+            time: pose.time.clone(),
+            weather: Weather::parse(&pose.weather).ok_or_else(|| format!("날씨 {}", pose.weather))?,
+            shake: false,
+            ..Preferences::default()
+        };
+        let today = || std::time::SystemTime::UNIX_EPOCH.elapsed().map_or(0., |t| t.as_secs_f64() * 1e3);
+        let wall = match &pose.date {
+            Some(date) => noon(date).ok_or_else(|| format!("날짜 {date}"))?,
+            None => today(),
+        };
+        sim.environment_start = environmental_start(&prefs, 0., wall, None);
+        let mut world = RailWorld::open(&sim, &network, Mode::Cab, aspect, sink)?;
+        // The web draws the first station before the train is moved. What
+        // the threads have built counts from the second frame on: the cars
+        // on the roads start out now, not when the train has been moved.
+        world.render(&sim, &prefs, 1e6, 0., true, sink);
+        world.render(&sim, &prefs, 1e6, 0., true, sink);
+        let mut out = Self { sim, world, prefs, now: 1e6 };
+        out.arrange(pose, &stops[at].code, &stops[at].name, sink)?;
+        out.now += 250.;
+        out.world.render(&out.sim, &out.prefs, out.now, 0., true, sink);
+        Ok(out)
+    }
+
+    /// The trip begins at a platform, so a place before one needs an
+    /// earlier station. `resolve` of js/host/index.js.
+    fn origin(pose: &Pose, stops: usize, at: usize, open: impl Fn(usize) -> bool) -> Option<usize> {
+        let ring = pose.route == "K2";
+        let edge = if pose.dir == 1. { stops - 1 } else { 0 };
+        if pose.offset >= -1.25 && !ring && at != edge {
+            return Some(at);
+        }
+        let mut from = at as i64;
+        loop {
+            from -= pose.dir as i64;
+            if ring {
+                from = from.rem_euclid(stops as i64 - 1);
+            }
+            let i = usize::try_from(from).ok().filter(|i| *i < stops)?;
+            if open(i) {
+                return Some(i);
+            }
+        }
+    }
+
+    fn arrange(&mut self, p: &Pose, code: &str, name: &str, sink: &mut dyn SceneSink) -> Result<(), String> {
+        let mode = match p.view.as_str() {
+            "cab" => Mode::Cab,
+            "front" => Mode::Front,
+            "passenger" => Mode::Passenger,
+            "window" => Mode::Window,
+            "exterior" => Mode::Exterior,
+            "drone" => Mode::Drone,
+            "free" => Mode::Free,
+            "glide" => Mode::Glide,
+            other => return Err(format!("시점 {other}")),
+        };
+        let s = &mut self.sim;
+        let course = s.course.clone();
+        let c = &*course;
+        let start = c.stations[s.current].d - 0.1;
+        let marker = c.stations.iter().find(|v| v.stop.code == code && v.d >= start);
+        let marker = marker.or_else(|| c.stations.iter().find(|v| v.stop.name == name)).ok_or("노선에 없는 역")?;
+        s.position = (marker.d + p.offset).max(0.).min(c.length);
+        s.elapsed = p.elapsed;
+        s.environment_start -= p.elapsed * 1000.;
+        (s.speed, s.accel, s.notch, s.buzzer, s.stage) = (p.speed / 3.6, 0., p.notch, 0., 1.);
+        (s.headlight, s.foglight) = (p.headlight, p.foglight);
+        let here = s.calls.iter().rposition(|i| c.stations[*i].d <= s.position + 1.25).unwrap_or(0);
+        s.current = s.calls[here];
+        s.target = s.calls.get(here + 1).copied().unwrap_or(s.last);
+        let stopped = p.speed == 0. && (c.stations[s.current].d - s.position).abs() <= 1.25;
+        s.phase = match (stopped, p.doors) {
+            (false, _) => Phase::Driving,
+            (true, true) => Phase::Open,
+            (true, false) => Phase::Closed,
+        };
+        s.doors = f64::from(stopped && p.doors);
+        let position = s.position;
+        if let Some(changeover) = &mut s.changeover {
+            changeover.update(position, true);
+        }
+        s.update_brakes(0.);
+        self.world.switch_to(&self.sim, mode, sink);
+        let stand = match (p.orbit, p.world, p.spot) {
+            _ if mode == Mode::Drone => p.orbit.map(|o| Stand::Orbit { radius: o.radius, height: o.height }),
+            (_, Some([x, y, z, a, b, c]), _) => Some(Stand::World { eye: v3(x, y, z), target: v3(a, b, c) }),
+            (_, _, Some([along, right, up])) => Some(Stand::Track { along, right, up }),
+            _ => None,
+        };
+        self.world.stand(&self.sim, stand, p.yaw.to_radians(), p.pitch.to_radians(), p.fov);
+        Ok(())
+    }
+
+    /// Run for `dt` seconds and build everything that then comes into view.
+    pub fn advance(&mut self, dt: f64, sink: &mut dyn SceneSink) {
+        self.sim.step(dt);
+        self.now += dt * 1000.;
+        self.world.render(&self.sim, &self.prefs, self.now, 0., true, sink);
+    }
+
+    /// Let the clock of mirrors and monitors run on while the trip stands still.
+    pub fn refresh(&mut self, sink: &mut dyn SceneSink) {
+        self.now += 250.;
+        self.world.render(&self.sim, &self.prefs, self.now, 0., true, sink);
+    }
+
+    pub fn draw(&self, renderer: &mut Renderer, size: [u32; 2]) -> Stats {
+        let (world, course) = (&self.world, &self.world.course);
+        let hidden = world.hidden_from_probe();
+        let frame = Frame {
+            eye: &world.view.eye,
+            lighting: &world.lighting,
+            weather: &world.weather,
+            seconds: self.sim.elapsed,
+            mirror: world.reflection.mirror.as_ref(),
+            feed: world.feed.as_ref(),
+            probe: probe_position(course, course.nearest(world.view.eye_distance).index),
+            hidden_from_probe: &hidden,
+            size,
+            low: false,
+        };
+        renderer.frame(&frame, size)
+    }
+}
+
+/// The command above, when `args` ask for it.
+pub fn command(args: &[String], public: &Path) -> Option<Result<(), String>> {
+    let native = args.iter().any(|a| a == "--native") && args.iter().any(|a| a == "--scene");
+    native.then(|| capture(args, public))
+}
+
+fn capture(args: &[String], public: &Path) -> Result<(), String> {
+    let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
+    let file = value("--scene").ok_or("--scene 포즈.json")?;
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+    let pose: Pose = serde_json::from_str(&text).map_err(|e| format!("{file}: {e}"))?;
+    let frames: usize = value("--frames").map_or(Ok(1), |n| n.parse()).map_err(|_| "--frames 정수")?;
+    let size = match value("--size") {
+        None => [1440, 810],
+        Some(s) => {
+            let pair = s.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]));
+            pair.filter(|s: &[u32; 2]| s.iter().all(|v| (1..=8192).contains(v))).ok_or("--size WxH")?
+        }
+    };
+    let ms = |t: Instant| t.elapsed().as_secs_f64() * 1e3;
+    set_source_dir(public.to_str().ok_or("public 경로")?);
+    let start = Instant::now();
+    let mut renderer = Renderer::headless(public.to_path_buf())?;
+    println!("렌더러 {:.0} ms", ms(start));
+    let start = Instant::now();
+    let mut posed = Posed::open(&pose, size[0] as f64 / size[1] as f64, &mut renderer)?;
+    println!("장면 만들기 {:.0} ms", ms(start));
+    let start = Instant::now();
+    renderer.settle();
+    // The monitors in the cab take turns, one picture a frame.
+    for _ in 0..4 {
+        posed.draw(&mut renderer, size);
+        posed.refresh(&mut renderer);
+    }
+    let mut stats = posed.draw(&mut renderer, size);
+    renderer.wait();
+    println!("첫 화면 {:.0} ms  그리기 {}  삼각형 {}", ms(start), stats.draws, stats.triangles);
+    let (mut built, mut recorded, mut total) = (vec![], vec![], vec![]);
+    for _ in 1..frames {
+        let start = Instant::now();
+        posed.advance(1. / 60., &mut renderer);
+        built.push(ms(start));
+        renderer.settle();
+        let start = Instant::now();
+        stats = posed.draw(&mut renderer, size);
+        recorded.push(ms(start));
+        renderer.wait();
+        total.push(ms(start));
+    }
+    for (name, list) in [("장면 갱신", &mut built), ("CPU 기록", &mut recorded), ("GPU 완료까지", &mut total)] {
+        if !list.is_empty() {
+            list.sort_by(f64::total_cmp);
+            println!("{name} 중앙값 {:.2} ms  95% {:.2} ms", list[list.len() / 2], list[list.len() * 95 / 100]);
+        }
+    }
+    for (reason, count) in &stats.skipped {
+        println!("빠진 그리기 {count}: {reason}");
+    }
+    if let Some(path) = value("--capture") {
+        save(Path::new(path), size, &renderer.pixels())?;
+        println!("Saved {path}");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn poses_start_where_the_web_starts_them() {
+        assert_eq!(noon("2026-03-20"), Some(1_773_975_600_000.));
+        assert_eq!(noon("2026-03"), None);
+        let pose = |route: &str, dir: f64, offset: f64| Pose { route: route.into(), dir, offset, ..Pose::default() };
+        let from = |p: &Pose, at| Posed::origin(p, 10, at, |i| i != 4);
+        assert_eq!(from(&pose("K3", 1., 0.), 5), Some(5));
+        // Before the platform, and past one where nobody boards.
+        assert_eq!(from(&pose("K3", 1., -20.), 5), Some(3));
+        assert_eq!(from(&pose("K3", 1., 0.), 9), Some(8));
+        assert_eq!(from(&pose("K3", 1., -20.), 0), None);
+        // The last stop of the ring is the first one again.
+        assert_eq!(from(&pose("K2", 1., 0.), 0), Some(8));
+        assert_eq!(from(&pose("K2", -1., 0.), 8), Some(0));
+    }
+}

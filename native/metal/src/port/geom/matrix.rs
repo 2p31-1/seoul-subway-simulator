@@ -68,7 +68,7 @@ impl Matrix3 {
     }
     #[allow(clippy::too_many_arguments)]
     pub fn set_uv_transform(&mut self, tx: f64, ty: f64, sx: f64, sy: f64, rotation: f64, cx: f64, cy: f64) -> &mut Self {
-        let (c, s) = (js::cos(rotation), js::sin(rotation));
+        let (s, c) = js::sin_cos(rotation);
         self.set(
             sx * c,
             sx * s,
@@ -142,9 +142,9 @@ impl Matrix4 {
         self
     }
     pub fn make_rotation_from_euler(&mut self, r: Euler) -> &mut Self {
-        let (a, b) = (js::cos(r.x), js::sin(r.x));
-        let (c, d) = (js::cos(r.y), js::sin(r.y));
-        let (e, f) = (js::cos(r.z), js::sin(r.z));
+        let (b, a) = js::sin_cos(r.x);
+        let (d, c) = js::sin_cos(r.y);
+        let (f, e) = js::sin_cos(r.z);
         self.identity();
         let te = &mut self.elements;
         match r.order {
@@ -362,22 +362,22 @@ impl Matrix4 {
     }
     #[rustfmt::skip]
     pub fn make_rotation_x(&mut self, theta: f64) -> &mut Self {
-        let (c, s) = (js::cos(theta), js::sin(theta));
+        let (s, c) = js::sin_cos(theta);
         self.rows([1., 0., 0., 0.,  0., c, -s, 0.,  0., s, c, 0.,  0., 0., 0., 1.])
     }
     #[rustfmt::skip]
     pub fn make_rotation_y(&mut self, theta: f64) -> &mut Self {
-        let (c, s) = (js::cos(theta), js::sin(theta));
+        let (s, c) = js::sin_cos(theta);
         self.rows([c, 0., s, 0.,  0., 1., 0., 0.,  -s, 0., c, 0.,  0., 0., 0., 1.])
     }
     #[rustfmt::skip]
     pub fn make_rotation_z(&mut self, theta: f64) -> &mut Self {
-        let (c, s) = (js::cos(theta), js::sin(theta));
+        let (s, c) = js::sin_cos(theta);
         self.rows([c, -s, 0., 0.,  s, c, 0., 0.,  0., 0., 1., 0.,  0., 0., 0., 1.])
     }
     #[rustfmt::skip]
     pub fn make_rotation_axis(&mut self, axis: Vector3, angle: f64) -> &mut Self {
-        let (c, s) = (js::cos(angle), js::sin(angle));
+        let (s, c) = js::sin_cos(angle);
         let t = 1. - c;
         let Vector3 { x, y, z } = axis;
         let (tx, ty) = (t * x, t * y);

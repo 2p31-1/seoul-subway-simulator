@@ -397,6 +397,9 @@ pub struct Surface {
     shadowed: Vec<bool>,
     shadow: bool,
     pub heavy: bool,
+    /// Shows a canvas. Its letters match those of the browser without the
+    /// small step away from the edge of a pixel, see `origin`.
+    canvas: bool,
     /// No alpha channel: clearing paints black.
     opaque: bool,
 }
@@ -442,8 +445,13 @@ impl Surface {
             shadowed: Vec::new(),
             shadow: false,
             heavy: false,
+            canvas: false,
             opaque: false,
         }
+    }
+    /// The picture of a canvas, which is always drawn as a whole.
+    pub fn as_canvas(&mut self) {
+        self.canvas = true;
     }
     /// The heavier glyphs macOS draws by default. A page can turn them off
     /// with `-webkit-font-smoothing`, a canvas outside the page cannot.
@@ -771,8 +779,12 @@ impl Surface {
         let m = self.matrix;
         if m.b == 0. && m.c == 0. && m.a != 0. && m.d != 0. {
             let (dx, dy) = m.apply(x, y);
-            let dx = (dx * 4. + 0.5).floor() / 4.;
-            let dy = (dy + 0.5).floor();
+            // CoreGraphics looks up the quarter below. Stay clear of its edge,
+            // where the rounding of earlier transforms would decide.
+            let clear = if self.heavy || self.canvas { 0. } else { 1. / 64. };
+            let dx = (dx * 4. + 0.5).floor() / 4. + clear;
+            // Its axis points up.
+            let dy = (dy + 0.5).floor() - clear;
             return Point {
                 x: (dx - m.e) / m.a,
                 y: (dy - m.f) / m.d,
@@ -865,6 +877,11 @@ impl Surface {
             if run.font.embolden {
                 self.stroke_color(c);
                 CGContextSetLineWidth(self.ctx.0, extra(run.font.size));
+                // Not the caps, joins and dashes of the last drawing.
+                CGContextSetLineCap(self.ctx.0, 0);
+                CGContextSetLineJoin(self.ctx.0, 0);
+                CGContextSetMiterLimit(self.ctx.0, 4.);
+                CGContextSetLineDash(self.ctx.0, 0., std::ptr::null(), 0);
                 CGContextSetTextDrawingMode(self.ctx.0, 2);
             }
             // CTFontDrawGlyphs takes positions in text space.
@@ -906,8 +923,15 @@ impl Surface {
         if self.opaque && (x, y) == (0, 0) && (w, h) == (self.width, self.height) {
             return self.pixels.to_vec();
         }
-        let mut out = vec![0; w * h * 4];
         let (width, height) = (self.width as i32, self.height as i32);
+        if self.opaque && x >= 0 && y >= 0 && x + w as i32 <= width && y + h as i32 <= height {
+            let mut out = Vec::with_capacity(w * h * 4);
+            for row in self.pixels.chunks_exact(self.width * 4).skip(y as usize).take(h) {
+                out.extend_from_slice(&row[x as usize * 4..][..w * 4]);
+            }
+            return out;
+        }
+        let mut out = vec![0; w * h * 4];
         for j in 0..h as i32 {
             for i in 0..w as i32 {
                 let (u, v) = (x + i, y + j);
@@ -986,5 +1010,21 @@ mod tests {
         assert_eq!((dark[104], light[104]), (96, 155));
         // Outlines keep the light curve out: white text has plain coverage.
         assert!(bare_weight(3).iter().enumerate().all(|(v, &w)| usize::from(w).abs_diff(v) < 13));
+    }
+
+    #[test]
+    fn a_part_is_read_as_it_is_in_the_whole() {
+        for mut s in [Surface::opaque(7, 5), Surface::new(7, 5)] {
+            let colours: Vec<u8> = (0..7 * 5).flat_map(|i| [i * 7, 200 - i, i, 255]).collect();
+            s.write(&colours, 0, 0, 7);
+            let whole = s.read(0, 0, 7, 5);
+            assert_eq!(whole, colours);
+            let part: Vec<u8> = (1..4).flat_map(|y| whole[(y * 7 + 2) * 4..][..4 * 4].to_vec()).collect();
+            assert_eq!(s.read(2, 1, 4, 3), part);
+            // Nothing lies beyond the edge.
+            let edge = s.read(5, 4, 3, 2);
+            assert_eq!(edge[..8], whole[(4 * 7 + 5) * 4..][..8]);
+            assert!(edge[8..].iter().all(|v| *v == 0));
+        }
     }
 }

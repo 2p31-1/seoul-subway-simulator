@@ -1,7 +1,7 @@
 // 비교기가 실제 차이를 놓치지 않는지 확인한다. node --test scripts/port/coverage.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {compare,digest,nativeDraws,packNative,passed,sha,slice} from './coverage-scene.mjs'
+import {compare,digest,nativeDraws,packNative,passed,sha,slice,webDraws} from './coverage-scene.mjs'
 
 const A='src/scene/a.ts',B='src/scene/b.ts',world=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]
 const shape=(n,index)=>{const p=Float32Array.from({length:n*3},(_,i)=>i*.25+1);const ix=Uint32Array.from(index);return {attributes:{position:{size:3,data:p}},index:ix,hash:sha('position',p,ix)}}
@@ -43,4 +43,32 @@ for(const [name,change,expect] of [
 test('남은 인스턴스를 찾는다',()=>{
   const native=trip(slice(scene(),B),B);native[1].instances=Float32Array.from([...native[1].instances,...native[1].instances])
   assert.ok(!passed(only(scene(),native)))
+})
+test('경로와 그라디언트 번호가 달라도 같은 그림이면 같다',()=>{
+  const bytes=n=>{
+    const json={geometry:[{id:1,attributes:{}}],instances:[],texture:[{id:1,image:1}],program:[],removed:{draw:[]},
+      image:[{id:1,kind:'canvas',ops:[['#gradient',n,'linear',0,1],['#stop',n,0,'#fff'],['set','fillStyle',{gradient:n}],['#path',n+5,[['moveTo',1,2]]],['fill',{path:n+5}]]}],
+      material:[{id:1,name:'a',maps:{map:1},uniforms:{}}],draw:[{id:1,geometry:1,material:1,object:1}]}
+    const text=Buffer.from(JSON.stringify(json)),head=Buffer.alloc(16);head.write('SCN1');head.writeUInt32LE(text.length,4)
+    return Buffer.concat([head,text,Buffer.alloc(16)])
+  }
+  const a=webDraws(bytes(3))[0].material,b=webDraws(bytes(40))[0].material
+  assert.ok(a.maps.map.image.ops);assert.deepEqual(a,b)
+})
+test('인스턴스의 순서만 다르면 같고, 값이 하나라도 다르면 다르다',()=>{
+  const shape={attributes:{position:{size:3,data:new Float32Array(9)}},index:null,hash:'s'},world=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]
+  const draw=(rows,material={})=>({key:'m',shape,world,kind:'mesh',order:0,layers:1,cast:false,receive:false,culled:true,owner:'a',geometryOwner:'a',
+    material,instances:Float32Array.from(rows.flatMap(v=>Array(15).fill(v)))})
+  const run=(a,b,m)=>compare([draw(a,m)],[draw(b,m)]).a
+  assert.equal(run([1,2,2,3],[3,2,1,2]).exact,4)
+  const wrong=run([1,2,2,3],[3,2,1,4])
+  assert.deepEqual([wrong.exact,wrong.off],[3,1])
+  // 투명한 것은 순서가 그림을 바꾼다.
+  assert.ok(run([1,2],[2,1],{transparent:true}).off)
+})
+test('본 화면에 보이지 않는 웹 물체는 세지 않는다',()=>{
+  const shape={attributes:{position:{size:3,data:new Float32Array(9)}},index:null,hash:'s'}
+  const draw={key:'m',shape,world:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],material:{},owner:'a',geometryOwner:'a',instances:null}
+  assert.deepEqual(compare([{...draw,shown:false}],[]),{})
+  assert.equal(compare([draw],[]).a.missing,3)
 })

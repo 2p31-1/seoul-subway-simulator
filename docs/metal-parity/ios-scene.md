@@ -1,5 +1,66 @@
 # iOS 장면과 화면
 
+최종 목표는 웹 코드를 실행하지 않고 macOS와 같은 Rust 엔진으로 장면·운행·화면·소리를 만드는 앱이다. 지금 배포하는 화면은 WKWebView를 쓰는 임시 방식이고, 네이티브 화면은 실행 인자로만 켠다.
+
+| 화면 | 켜는 방법 | 장면·운행·UI를 만드는 쪽 | 그리기·소리 |
+|---|---|---|---|
+| 웹 페이지와 Metal | 기본 | WKWebView 안의 웹 코드 | Rust(Metal) · 웹 |
+| **네이티브** | `-NativeGame 1` | Rust | Rust(Metal) · Rust |
+| 네이티브 비교용 | `-NativeGame web` | 앱 안의 JavaScriptCore | Rust(Metal) · Rust |
+| 이전 네이티브 | `-SceneWeb 0` | 이전 Rust 장면과 Swift 조작판 | Rust |
+
+## 네이티브 화면
+
+```
+UIKit(주 스레드)                     그리기 스레드                       장면 스레드
+NativeGameView ─ 프레임 시각 ─────► Play ─► sim::native::Native ─ 출발 ─► 장면 만들기
+   │  ▲                             │        ├ seoul-ui   화면            (렌더러를 빌려 감)
+   │  └─ 상태·요소(JSON), 진동 ─────┘        ├ seoul-port 운행·장면
+   └──── Event(손가락·키·글자) ────►         └ seoul-render, 음향
+```
+
+Swift는 레이어, 입력, 오디오 세션, 수명주기만 맡는다. 게임에 관한 판단은 하지 않는다. macOS의 `--native` 창과 같은 `Native`를 쓴다.
+
+| 파일 | 역할 |
+|---|---|
+| `SeoulMetal/NativeGameView.swift` | 레이어, 여러 손가락, 외장 키보드·트랙패드, 시스템 키보드, 진동, VoiceOver 요소 |
+| `SeoulMetal/NativeGameViewController.swift` | 앱 전환, 통화 중단, 화면 꺼짐 방지, 오류와 출처 표시 |
+| `native/metal/src/host/ios_app.rs` | `seoul_metal_app_*` C ABI와 그리기 스레드, 비교용 엔진 |
+| `native/metal/src/host/ios_play.rs` | UIKit의 입력을 `Native`에 넘기고 바뀐 상태를 알림 |
+| `native/metal/src/ui/event.rs` | 플랫폼과 무관한 입력 |
+
+- **배경**: 앱을 떠나면 운행을 일시정지하고, 만들던 장면과 GPU에 남은 일이 끝날 때까지 최대 3초 기다린다. 배경에서 GPU를 쓰면 시스템이 작업을 거부한다.
+- **긴 걸음**: 1초 넘게 멈추면 그 시간은 운행 시간에 넣지 않는다.
+- **GPU 대기**: 끝나지 않은 화면이 둘이면 한 걸음 쉬고, 지난 시간은 다음 걸음에 더한다.
+- **글자 입력**: 포커스를 받은 입력란과 같은 내용의 `UITextField`를 두고 바뀐 전체 글자를 보낸다. 시각 입력란에는 시간 휠이 나온다. 조합, 자동 완성, 받아쓰기는 시스템 입력란과 같다.
+- **진동**: 손가락이 노치를 바꿀 때만 울린다. 한 단, N, 비상제동의 느낌이 다르다. 웹이 `navigator.vibrate`를 부르는 시점과 같다.
+- **시스템 설정**: 동작 줄이기, 대비 증가, VoiceOver와 스위치 제어 실행 여부를 조작계에 알린다. 화면 낭독기가 켜져 있으면 보조 표시가 사라지지 않는다.
+- **화면 가장자리**: 주행 중에만 아래와 양옆의 시스템 제스처를 한 번 늦추고 홈 표시줄을 숨긴다. 위쪽은 알림을 위해 늦추지 않는다.
+- **요소 목록**은 VoiceOver나 스위치 제어가 켜졌을 때와 `-NativeElements 1`에서만 만든다. 대화상자나 목록이 열려 있으면 그 안의 요소만 나온다. 편집 중인 입력란은 실제 `UITextField`가 대신한다.
+
+### 이식 단계
+
+| 단계 | 상태 |
+|---|---|
+| 1. 연결층 | 끝남 |
+| 2. 장면 | 연결됨. 남은 차이는 [port-progress.md](port-progress.md) |
+| 3. 운행 | 연결됨([port-game.md](port-game.md)) |
+| 4. 화면 | 연결됨([native-ui.md](native-ui.md), [touch-ui.md](touch-ui.md)) |
+| 5. 네이티브 화면을 기본으로 바꾸고 WKWebView 화면, `Scene/`, JavaScriptCore 연결, 이전 네이티브 화면 삭제 | 하지 않음. 실기기에서 프레임·메모리·발열·소리를 확인하고 전체 화면 비교 지표가 웹 경로보다 떨어지지 않아야 한다 |
+
+### 확인
+
+```sh
+cargo test --release --locked --target-dir target --lib -- ios_app     # C ABI로 출발, 비상제동 진동, 앱 전환, 재개
+xcodebuild ... -only-testing:SeoulMetalUITests/NativeGameTests test     # 시뮬레이터에서 실제 터치
+```
+
+앞의 시험은 같은 동작을 두 엔진에서 모두 확인한다. `-NativeGameSeconds 5`를 주면 첫 운행부터 5초마다 메모리(MB, 현재와 최대)와 프레임 시간을 앱의 `Documents/native.txt`에 적는다.
+
+@MEASURE@
+
+# 임시 배포 화면(WKWebView)
+
 iOS 앱에서 웹과 같은 장면과 화면을 얻는 방법을 비교하고 고른 결과다. 장면 묶음 형식은 [scn-format.md](scn-format.md), macOS의 방법은 [lanes.md](lanes.md)에 있다.
 
 ## 결론
