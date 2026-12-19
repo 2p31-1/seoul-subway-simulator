@@ -1584,6 +1584,7 @@ dependencies = [
  "pollster",
  "rail-core",
  "seoul-canvas",
+ "seoul-play",
  "seoul-port",
  "seoul-render",
  "seoul-ui",

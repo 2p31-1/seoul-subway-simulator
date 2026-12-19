@@ -29,6 +29,8 @@ pub fn command(args: &[String], public: &Path, open: Open) -> Option<Result<(), 
         }),
         #[cfg(feature = "oracle")]
         Some("--scene-port") => Some(args.get(1).ok_or("--scene-port 경로".into()).and_then(|base| crate::swap::compare(base, public))),
+        #[cfg(feature = "oracle")]
+        Some("--train-port") => Some(args.get(1).ok_or("--train-port 경로".into()).and_then(|base| crate::swap_train::compare(base, public))),
         _ => None,
     }
 }
