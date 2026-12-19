@@ -274,12 +274,13 @@ impl Interface {
         self.surface = Surface::new(px(window.width), px(window.height));
         self.painter.reset();
         let Window { width, height, scale } = window;
-        self.small = (touch || touch::Screen::small(width, height)).then(|| Small {
-            hud: TouchHud::new(touch::Screen::new(width, height, scale, insets), self.now),
-            surface: Surface::new(self.surface.width, self.surface.height),
-            veiled: None,
-            trip: None,
-            shown: false,
+        // A phone which is turned keeps its open sheet and shows no names anew.
+        let (screen, now, known) = (touch::Screen::new(width, height, scale, insets), self.now, self.small.take());
+        self.small = (touch || touch::Screen::small(width, height)).then(|| {
+            let mut hud = known.map_or_else(|| TouchHud::new(screen, now), |s| s.hud);
+            hud.resize(screen);
+            let surface = Surface::new(self.surface.width, self.surface.height);
+            Small { hud, surface, veiled: None, trip: None, shown: false }
         });
     }
     /// A key went to the trip and not through `event`.
