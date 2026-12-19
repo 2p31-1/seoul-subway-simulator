@@ -74,10 +74,12 @@ let replaced=new Set(),tripSent
 const skip=w=>new Set([...replaced].flatMap(name=>parts[name](w)))
 function nativePart(w,full){
   if(!replaced.size)return null
-  const trip=trips.get(w.sim.plan),fresh=full||tripSent!==trip
+  const s=w.sim,trip=trips.get(s.plan),fresh=full||tripSent!==trip
   if(!trip||trip.booking?.run<0)throw Error('노선을 만든 인자를 알 수 없음')
   tripSent=trip
   return {modules:[...replaced],track:[...w.track.keys()],stations:[...w.stations.values()].filter(s=>!s.pending).map(s=>s.st.index),
+    signal:{position:s.position,elapsed:s.elapsed,serviceTime:s.serviceTime,last:s.final.index,current:s.current.index,stopped:s.stopped,
+      closed:s.phase==='closed',departureTime:s.departureTime??null},
     trip:fresh?trip:null}
 }
 host.take=()=>{
@@ -88,6 +90,8 @@ host.take=()=>{
     phase:sim.phase,doors:sim.doors,left:sim.left,right:sim.right,station:sim.current.stop.name,next:sim.target.stop.name,
     distance:sim.target.d-sim.position,limit:sim.lineSpeed,tunnel:sim.course.tunnel(sim.position)}
   k.native=nativePart(w,k.seq===0)
+  // 앞 장면과 이 장면을 만들며 나온 임시 값을 장면마다 한 번 치운다.
+  if(w.renderer.fresh){w.renderer.fresh=false;globalThis.native?.garbage?.()}
   return k.take()
 }
 /** 받는 쪽이 처음부터 다시 시작할 때 부른다. 새 전체 묶음을 돌려주고 이후 변경분도 이 묶음을 기준으로 한다.
@@ -124,6 +128,7 @@ function attach(w){
   renderer.skip=()=>skip(w)
   // 다음 장면을 만드는 동안 끝난 장면을 쥐고 있지 않는다.
   renderer.disposed=()=>{if(world===w){world=undefined;sim=undefined;host.ready=false}}
+  renderer.fresh=true
   const blend=new T.Texture()
   blend.isPMREMTexture=true
   film.blendProbe=(base,station,weight,yaw=0)=>{

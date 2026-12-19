@@ -26,6 +26,11 @@
 - 노선이나 포즈를 새로 열면 첫 묶음이 `full:true`다. 받는 쪽은 이전 레코드를 모두 버린다. 받는 쪽만 다시 시작할 때는 `host.resync()`를 부른다. 역 반사 프로브까지 다시 찍는다. `host.snapshot()`은 시험용이고 프로브 패스가 없다.
 - 묶음의 배열 포인터는 다음 JavaScriptCore 호출까지만 유효하다. `Engine::eval_bytes`는 복사해 돌려준다.
 
+## 메모리
+
+- 묶음 기록기는 형상·재질·텍스처에 `dispose` 듣개를 단다. 모듈이 쥔 형상은 장면보다 오래 살기 때문에, 기록을 지울 때 듣개도 떼고 장면이 끝나면 `Packer.release()`로 참조를 모두 끊는다. 그러지 않으면 노선을 바꿀 때마다 지난 장면이 통째로 남는다.
+- 새 장면의 첫 묶음을 넘긴 직후 한 번 수거한다(`native.garbage`). 장면 스레드에서는 `JSGarbageCollect`만으로 늦게 듣거나 일부만 들어서, 같은 스레드의 실행 고리를 0.3초 돌린다. 그동안 장면 갱신이 한 번 멈춘다.
+
 ## 이식한 코드로 바꾸기
 
 웹 장면의 한 부분을 [이식한 Rust 코드](rust-port.md)가 대신 그리게 하는 장치다. 웹 코드는 계속 돌지만 그 물체는 본 화면, 그림자, 강 반사, CCTV, 프로브의 모든 목록에서 빠진다. 이식이 끝난 부분을 나머지 웹 장면 안에서 확인하는 데 쓴다.
@@ -34,10 +39,13 @@
 - 그때부터 묶음의 JSON에 `native`가 실린다. 바꾸지 않을 때는 `null`이다.
 
 ```
-{modules:['track'], track:[칸 번호...], stations:[역 번호...], trip:{key, index, dir, vehicle, booking:{day, run, at}|null}|null}
+{modules:['track'], track:[칸 번호...], stations:[역 번호...],
+ signal:{position, elapsed, serviceTime, last, current, stopped, closed, departureTime|null},
+ trip:{key, index, dir, vehicle, booking:{day, run, at}|null}|null}
 ```
 
 - 칸 `i`는 `i*60` m에서 시작한다. `stations`에는 만들기가 끝난 역만 있다.
+- `signal`은 신호등과 건널목이 읽는 운행 값이다. `last`와 `current`는 종착역과 현재 역의 번호다.
 - `trip`은 웹이 `departure()`에 넘긴 인자이고 노선이 바뀐 묶음과 전체 묶음에만 있다. `booking.run`은 그날 시각표 파일을 `readRuns`로 읽은 배열의 번호다. 노선과 선로 값 자체는 싣지 않는다. Rust가 같은 자료로 만든다.
 - `src/host/swap.rs`의 `Swap`이 이 목록에 맞춰 작업 스레드에서 `Model`을 만들고 `SceneSink::insert`와 `remove`를 부른다. 앞뒤로 두 칸씩 미리 만든다. 넣는 순서는 목록 순서와 같다(투명한 면의 정렬 동률을 정한다). 만들다 실패한 칸은 비워 두고 `errors`에 적는다.
 

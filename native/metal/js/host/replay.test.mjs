@@ -195,6 +195,7 @@ test('이식한 부분은 모든 패스에서 빠지고 나머지는 그대로�
   const {key,index,dir,booking,vehicle}=p.native.trip
   assert.deepEqual({key,dir,booking,vehicle},{key:'K3',dir:1,booking:null,vehicle:'312025'})
   assert.ok(index>=0&&index===box.evaluate('host.pose.from.index'))
+  assert.ok(Object.values(p.native.signal).every(v=>v!==undefined)&&p.native.signal.last>p.native.signal.current)
   // 칸이 바뀌면 번호가 따라오고, 노선은 다시 싣지 않는다.
   const next=parse(box.evaluate('host.sim.position+=120;host.frame(0)'))
   after.apply(next)
