@@ -227,8 +227,20 @@ impl Interface {
         }
         out
     }
-    /// Controls for the keyboard, in the order of `elements`: their nodes,
-    /// and how many before do the same.
+    /// The place of a node for the Tab key. The page has the choice of the
+    /// branches behind all other instruments, but the results have it inside.
+    pub(super) fn order(&self, i: usize) -> usize {
+        let nodes = &self.tree.nodes;
+        match nodes[i].action {
+            Some(Act::Branch(n)) if nodes.iter().skip(i).any(|n| n.action == Some(Act::Hide)) || !self.layered => {
+                let end = nodes.iter().position(|n| n.action == Some(Act::Shade)).unwrap_or(nodes.len());
+                end * 8 - 7 + usize::from(n).min(6)
+            }
+            _ => i * 8,
+        }
+    }
+    /// Controls for the keyboard, in their order: the places, and how many
+    /// before do the same.
     pub(super) fn reachable(&self) -> Vec<(usize, Act, usize)> {
         let mut out: Vec<(usize, Act, usize)> = Vec::new();
         for (i, e) in self.collect(true) {
@@ -236,9 +248,10 @@ impl Interface {
                 && !e.disabled
             {
                 let twin = out.iter().filter(|o| o.1 == act).count();
-                out.push((i, act, twin));
+                out.push((self.order(i), act, twin));
             }
         }
+        out.sort_by_key(|o| o.0);
         out
     }
     fn parents(&self, index: usize) -> impl Iterator<Item = usize> {
