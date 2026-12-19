@@ -45,6 +45,7 @@ pub struct Font {
     pub ascent: f32,
     pub descent: f32,
     pub gap: f32,
+    em: std::cell::OnceCell<(f64, f64)>,
     /// Thickened glyphs by their transform, with the place in a pixel.
     pub(crate) bold: RefCell<HashMap<(Glyph, [u64; 6]), super::surface::Stamp>>,
 }
@@ -316,6 +317,7 @@ impl Library {
             ascent: ascent as f32,
             descent: descent.round() as f32,
             gap: gap as f32,
+            em: Default::default(),
             bold: RefCell::default(),
         });
         self.fonts
@@ -526,6 +528,9 @@ impl Font {
     /// Ascent and descent of the em box, from the typographic metrics. The
     /// "middle" baseline of canvas lies halfway between them.
     pub fn em_box(&self) -> (f64, f64) {
+        *self.em.get_or_init(|| self.read_em_box())
+    }
+    fn read_em_box(&self) -> (f64, f64) {
         let table = Cf::own(unsafe {
             CTFontCopyTable(self.ct.0, u32::from_be_bytes(*b"OS/2"), 0)
         });
