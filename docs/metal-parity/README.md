@@ -51,4 +51,5 @@ SSIM이나 ΔE가 얼마 이상이면 통과라는 단일 기준은 두지 않�
 - [용산·서부 역 이식](port-west.md)
 - [광역·공항 노선 역사 이식](port-station-lines.md)
 - [동부·2호선 역사와 한강공원 이식](port-station-east.md)
+- [성능 측정](perf.md), [메모리 측정](memory.md), [이식 진행표](port-progress.md)
 - [배포](release.md)

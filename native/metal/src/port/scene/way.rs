@@ -51,7 +51,7 @@ use crate::seoul::seongsu::{ISLAND_PITCH, seongsu_cell, west, yard_cell};
 use crate::seoul::track_spacing::{shared_route, spacing};
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 // Course.tunnel samples every 2 m. At a mesh boundary the short tail of
 // an open span can round into the tunnel or vice versa. The track and its
@@ -1501,8 +1501,21 @@ pub struct TrackSection {
     pub model: Model,
     pub lamps: Option<Lamps>,
 }
-pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64) -> TrackSection {
-    let b = Batch::new(c, kit, "Track");
+#[derive(Default)]
+struct Streets(RwLock<Option<OnStreet>>);
+/// The roads on screen, which keep trees off them in the sections built from
+/// now on. Like `set_verge_land`, call it once the city is there. The check
+/// is asked from the threads that build sections.
+pub fn set_streets(c: &Course, streets: OnStreet) {
+    *c.memo.get(Streets::default).0.write().unwrap() = Some(streets);
+}
+pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> TrackSection {
+    track_beside(c, kit, a, z, c.memo.get(Streets::default).0.read().unwrap().clone())
+}
+/// `track_section` beside the roads that were on screen when it was asked for.
+pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64, streets: Option<OnStreet>) -> TrackSection {
+    let mut b = Batch::new(c, kit, "Track");
+    b.streets = streets;
     let mut lamps = None;
     // Like the web, keep only the lamps of the last span that has any.
     let mut span = |a: f64, z: f64| {
