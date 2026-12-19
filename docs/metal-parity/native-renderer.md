@@ -21,14 +21,17 @@ renderer.remove(id);
 
 - 패스마다 층 마스크(`camera.layers`), 마디와 그리기의 표시 여부, 거리(`Range`)로 고른다. `Range`의 중심은 월드 좌표이고, three.js의 `LOD`처럼 숨은 상태에서 시작한다.
 - 불투명 물체는 재질이 만들어진 순서(`Surfaces::made`)로 묶는다. 웹 묶음의 재질이 항상 앞에 온다. 웹에서 두 재질이 섞인 순서와 다를 수 있지만 깊이가 같은 면이 겹칠 때만 화면에 나타난다.
+- 인스턴스 행렬의 마지막 행은 버퍼에 두지 않지만 셰이더에 상수로 적지 않는다. 상수로 적으면 Metal이 곱셈을 다시 묶어 정점 자리가 조금 달라지고, 물체의 외곽과 겹친 면에서 웹과 다른 화소가 장면마다 2만~13만 개 생긴다. 정점 읽기가 빈 성분에 채우는 1에서 값을 얻는다.
 - 점은 정점 하나인 형상과 인스턴스로도 그릴 수 있다.
 
 ## 대조
 
+렌더러는 앱과 떨어진 `seoul-render` 크레이트(`native/metal/src/render/web`)라 따로 빌드하고 실행할 수 있다.
+
 ```sh
 node scripts/port/scene-base.mjs cab-k3-oksu <폴더>
-cargo build --release --features oracle
-seoul-metal --headless --mute --scene-port <폴더>/cab-k3-oksu
+cargo run --release -p seoul-render --features oracle -- --scene-port <폴더>/cab-k3-oksu
+cargo run --release -p seoul-render -- --scene a.scn --capture a.png
 ```
 
 웹 묶음 그대로의 화면과, 선로를 빼고 이식한 선로를 넣은 화면을 한 기기에서 그려 다른 화소를 센다. 모델을 지운 뒤 흔적이 남는지도 본다.
