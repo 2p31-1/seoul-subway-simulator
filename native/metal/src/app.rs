@@ -20,6 +20,7 @@ mod host;
 pub(crate) mod live;
 mod map;
 mod navigation;
+mod screen;
 mod trip;
 pub(crate) use host::{Frame, Host};
 pub(crate) use map::{MapSession, open_map};
