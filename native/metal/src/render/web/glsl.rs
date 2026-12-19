@@ -887,7 +887,8 @@ fn emit(
             let ty = match (a.columns, a.integer) {
                 (4, _) => "mat4".to_string(),
                 (3, _) => "mat3".to_string(),
-                (_, true) => format!("ivec{n}"),
+                // 바이트를 그대로 읽는 속성뿐이라 모두 부호가 없다.
+                (_, true) => format!("uvec{n}"),
                 (_, false) if n == 1 => "float".into(),
                 _ => format!("vec{n}"),
             };
