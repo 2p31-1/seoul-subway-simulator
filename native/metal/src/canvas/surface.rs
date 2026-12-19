@@ -94,6 +94,47 @@ impl Path {
     pub fn transformed(&self, m: Matrix) -> Self {
         Self(Cf::own(unsafe { CGPathCreateMutableCopyByTransformingPath(self.0.0, &m) }).unwrap())
     }
+    /// This shape with its edge, a stroke of this width.
+    fn widened(self, width: f64) -> Option<Self> {
+        if width <= 0. {
+            return Some(self);
+        }
+        let stroke = |p: &Self| Some(Self(Cf::own(unsafe { CGPathCreateCopyByStrokingPath(p.0.0, std::ptr::null(), width, 0, 0, 4.) })?));
+        let mut edge = stroke(&self)?;
+        // Where the two turn in opposite ways they would cancel out. The
+        // outlines of TrueType fonts turn the other way than those of others.
+        if edge.turning() * self.turning() < 0. {
+            let mirror = Matrix::scale(1., -1.);
+            edge = stroke(&self.transformed(mirror))?.transformed(mirror);
+        }
+        let mut out = Path::default();
+        out.add(&self, Matrix::ONE);
+        out.add(&edge, Matrix::ONE);
+        Some(out)
+    }
+    /// The sign tells which way the outlines turn: twice the area of their
+    /// corners, with the control points of the curves.
+    fn turning(&self) -> f64 {
+        unsafe extern "C" fn step(walk: *mut std::ffi::c_void, e: *const Element) {
+            let ((sum, at, start), e) = unsafe { (&mut *walk.cast::<(f64, Point, Point)>(), &*e) };
+            let mut go = |p: Point| {
+                *sum += at.x * p.y - p.x * at.y;
+                *at = p;
+            };
+            match e.kind {
+                0 => {
+                    go(*start);
+                    *start = unsafe { *e.points };
+                    *at = *start;
+                }
+                4.. => go(*start),
+                n => (0..n as usize).for_each(|i| go(unsafe { *e.points.add(i) })),
+            }
+        }
+        let mut walk = (0., Point::default(), Point::default());
+        unsafe { CGPathApply(self.0.0, (&raw mut walk).cast(), step) };
+        walk.0
+    }
     pub fn add(&mut self, other: &Path, m: Matrix) {
         unsafe { CGPathAddPath(self.0.0, &m, other.0.0) }
     }
@@ -383,6 +424,28 @@ fn bare_weight(level: usize) -> [u8; 256] {
     let (table, light) = (weight(level), weight(3));
     // Several inputs reach 255. A full pixel stays full.
     std::array::from_fn(|v| if v == 255 { 255 } else { table[light.iter().position(|&w| usize::from(w) >= v).unwrap_or(255)] })
+}
+
+/// CoreGraphics of iOS does not thicken text, so it is done here.
+const THICKENS: bool = cfg!(target_os = "macos");
+
+/// Pixels by which CoreGraphics of macOS widens the strokes of smoothed text,
+/// the same in all directions. Measured with squares in 36 sizes, also under
+/// uneven scales and turned: only the area of the em in pixels counts. It also
+/// lifts the glyph by half of it, so that the feet stay on their row.
+fn smoothing(size: f64, m: Matrix) -> f64 {
+    (0.0116 * size * m.det().abs().sqrt()).min(0.6)
+}
+
+/// How `stamps` draws glyphs.
+#[derive(Clone, Copy)]
+enum Look<'a> {
+    /// The synthetic bold of Skia.
+    Bold,
+    /// Only the stroke of the edge.
+    Edge(&'a Stroke),
+    /// What smoothed text of macOS looks like.
+    Smooth,
 }
 
 /// Which of the four luminance ranges a text colour is in.
@@ -956,7 +1019,10 @@ impl Surface {
     /// depends on the luminance of the colour.
     fn heavy_glyphs(&mut self, run: &Run, part: std::ops::Range<usize>, at: &[Point], c: Color) {
         if run.font.embolden {
-            return self.stamps(run, part, at, None, c);
+            return self.stamps(run, part, at, Look::Bold, c);
+        }
+        if !THICKENS || run.font.boost > 0. {
+            return self.stamps(run, part, at, Look::Smooth, c);
         }
         let glyphs = &run.glyphs[part.clone()];
         let mut ink = vec![Rect::default(); glyphs.len()];
@@ -985,24 +1051,30 @@ impl Surface {
         let coverage: Vec<u8> = tile.pixels.chunks_exact(4).map(|p| table[usize::from(p[3])]).collect();
         self.mask(low[0] as i32, low[1] as i32, w, h, &coverage, c);
     }
-    /// Glyphs filled as outlines: thickened ones, or with `edge` only their
-    /// stroke. Like Skia this rasterises each glyph by itself and keeps the
-    /// result: CoreGraphics takes long over such outlines, and is coarser
-    /// when a text is one path.
-    fn stamps(&mut self, run: &Run, part: std::ops::Range<usize>, at: &[Point], edge: Option<&Stroke>, c: Color) {
+    /// Glyphs filled as outlines: thickened ones, or only their stroke. Like
+    /// Skia this rasterises each glyph by itself and keeps the result:
+    /// CoreGraphics takes long over such outlines, and is coarser when a text
+    /// is one path.
+    fn stamps(&mut self, run: &Run, part: std::ops::Range<usize>, at: &[Point], look: Look, c: Color) {
         let m = self.matrix;
-        let style = edge.map_or([0; 3], |s| [s.width.to_bits(), s.miter.to_bits(), (s.cap * 4 + s.join) as u64]);
+        let style = match look {
+            Look::Edge(s) => [s.width.to_bits(), s.miter.to_bits(), (s.cap * 4 + s.join) as u64],
+            _ => [0; 3],
+        };
         // Origins are snapped to quarters, but for rounding errors.
         let whole = |v: f64| (v + 1. / 1024.).floor();
         let rest = |v: f64| ((v - whole(v)) * 256.).round() / 256.;
         let mut made = run.font.stamps.borrow_mut();
+        if made.len() > 1024 {
+            made.clear();
+        }
         let mut place = Vec::with_capacity(at.len());
         let (mut low, mut high) = ([i32::MAX; 2], [i32::MIN; 2]);
         for (&glyph, p) in run.glyphs[part].iter().zip(at) {
             let (x, y) = m.apply(p.x, p.y);
             let turn = Matrix { e: rest(x), f: rest(y), ..m };
             let key = (glyph, [turn.a, turn.b, turn.c, turn.d, turn.e, turn.f].map(f64::to_bits), style);
-            let stamp = made.entry(key).or_insert_with(|| Stamp::new(&run.font, glyph, edge, turn));
+            let stamp = made.entry(key).or_insert_with(|| Stamp::new(&run.font, glyph, look, turn));
             if stamp.width == 0 {
                 continue;
             }
@@ -1033,7 +1105,7 @@ impl Surface {
                 }
             }
         }
-        let table = bare_weight(level(c));
+        let table = if let Look::Smooth = look { weight(level(c)) } else { bare_weight(level(c)) };
         coverage.iter_mut().for_each(|v| *v = table[usize::from(*v)]);
         self.mask(low[0], low[1], w, h, &coverage, c);
     }
@@ -1042,9 +1114,10 @@ impl Surface {
         let _turn = self.turn(c.0[3]);
         unsafe {
             CGContextSetTextMatrix(self.ctx.0, Matrix::new(1., 0., 0., -1., 0., 0.));
-            if run.font.embolden {
+            let edge = if run.font.embolden { extra(run.font.size) } else { run.font.boost };
+            if edge > 0. {
                 self.stroke_color(c);
-                CGContextSetLineWidth(self.ctx.0, extra(run.font.size));
+                CGContextSetLineWidth(self.ctx.0, edge);
                 // Not the caps, joins and dashes of the last drawing.
                 CGContextSetLineCap(self.ctx.0, 0);
                 CGContextSetLineJoin(self.ctx.0, 0);
@@ -1061,7 +1134,7 @@ impl Surface {
                 flipped.len(),
                 self.ctx.0,
             );
-            if run.font.embolden {
+            if edge > 0. {
                 CGContextSetTextDrawingMode(self.ctx.0, 0);
             }
         }
@@ -1096,7 +1169,7 @@ impl Surface {
                     let at: Vec<Point> = (run.x.iter().zip(&run.y).zip(&run.source))
                         .map(|((&gx, &gy), &i)| self.origin(x + f64::from(gx) + spacing * i as f64, y - f64::from(gy)))
                         .collect();
-                    self.stamps(run, 0..run.glyphs.len(), &at, Some(stroke), *c);
+                    self.stamps(run, 0..run.glyphs.len(), &at, Look::Edge(stroke), *c);
                 }
             }
             _ => self.stroke(&outline(shape, x, y, spacing), paint, stroke),
@@ -1168,12 +1241,7 @@ const CLEAR: f64 = 1e-6;
 /// A glyph and its stroked edge as one shape.
 fn thicker(font: Ref, glyph: Glyph, width: f64) -> Option<Path> {
     let thin = Cf::own(unsafe { CTFontCreatePathForGlyph(font, glyph, std::ptr::null()) })?;
-    let edge = Cf::own(unsafe { CGPathCreateCopyByStrokingPath(thin.0, std::ptr::null(), width, 0, 0, 4.) })?;
-    let m = Matrix::new(1., 0., 0., -1., 0., 0.);
-    let mut out = Path::default();
-    out.add(&Path(thin), m);
-    out.add(&Path(edge), m);
-    Some(out)
+    Some(Path(thin).widened(width)?.transformed(Matrix::new(1., 0., 0., -1., 0., 0.)))
 }
 /// Only the edge of a glyph.
 fn edged(font: Ref, glyph: Glyph, s: &Stroke) -> Option<Path> {
@@ -1192,11 +1260,21 @@ pub struct Stamp {
     coverage: Vec<u8>,
 }
 impl Stamp {
-    fn new(font: &Font, glyph: Glyph, edge: Option<&Stroke>, m: Matrix) -> Self {
+    fn new(font: &Font, glyph: Glyph, look: Look, m: Matrix) -> Self {
         let blank = Self { left: 0, top: 0, width: 0, coverage: vec![] };
-        let path = match edge {
-            Some(s) => edged(font.ct.0, glyph, s),
-            None => thicker(font.ct.0, glyph, extra(font.size)),
+        let mut m = m;
+        let path = match look {
+            // The edge of a widened glyph, which is filled over its inner half.
+            Look::Edge(s) => edged(font.ct.0, glyph, &Stroke { width: s.width + font.boost, ..s.clone() }),
+            Look::Bold => thicker(font.ct.0, glyph, extra(font.size)),
+            Look::Smooth => {
+                // Pixels count, not the units of the canvas.
+                let widen = smoothing(font.size, m);
+                let up = Matrix { f: m.f - widen / 2., ..m };
+                let path = thicker(font.ct.0, glyph, font.boost).and_then(|p| p.transformed(up).widened(widen));
+                m = Matrix::ONE;
+                path
+            }
         };
         let Some(path) = path.filter(|p| !p.empty()) else { return blank };
         let r = path.bounds();
@@ -1219,11 +1297,8 @@ pub fn outline(shape: &Shape, x: f64, y: f64, spacing: f64) -> Path {
     let mut path = Path::default();
     for run in &shape.runs {
         for (((&glyph, &gx), &gy), &i) in run.glyphs.iter().zip(&run.x).zip(&run.y).zip(&run.source) {
-            if let Some(p) = Cf::own(unsafe {
-                CTFontCreatePathForGlyph(run.font.ct.0, glyph, std::ptr::null())
-            }) {
-                let m = Matrix::new(1., 0., 0., -1., x + f64::from(gx) + spacing * i as f64, y - f64::from(gy));
-                path.add(&Path(p), m);
+            if let Some(p) = thicker(run.font.ct.0, glyph, run.font.boost) {
+                path.add(&p, Matrix::new(1., 0., 0., 1., x + f64::from(gx) + spacing * i as f64, y - f64::from(gy)));
             }
         }
     }
@@ -1385,6 +1460,48 @@ mod tests {
         assert_eq!(whole, draw(10.1, 50.4));
         assert_ne!(whole, draw(10.25, 50.));
         assert_ne!(whole, draw(10., 50.6));
+    }
+
+    // What iOS draws, compared where CoreGraphics can do it itself.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn strokes_are_widened_like_those_of_macos() {
+        use crate::font::{Spec, words};
+        let (w, h) = (900, 240);
+        for (family, text) in [("Apple SD Gothic Neo", "옥수 하계동 용산구청"), ("Helvetica", "HOxegS 335 Wan")] {
+            for size in [10., 15., 24., 40., 72.] {
+                for m in [Matrix::new(1., 0., 0., 1., 0., 0.), Matrix::new(0.6, 0., 0., 1., 0., 0.)] {
+                    let shape = words(&Spec::new([family.to_string()].into(), 700., false, size, false), text);
+                    let draw = |look: Option<bool>| {
+                        let mut s = Surface::new(w, h);
+                        s.smooth_text(look != Some(false));
+                        s.set_matrix(m);
+                        for run in &shape.runs {
+                            let at: Vec<Point> = run.x.iter().map(|&x| s.origin(8. + f64::from(x), 120.)).collect();
+                            if look.is_some() {
+                                s.plain_glyphs(run, 0..run.glyphs.len(), &at, Color::BLACK);
+                            } else {
+                                s.stamps(run, 0..run.glyphs.len(), &at, Look::Smooth, Color::BLACK);
+                            }
+                        }
+                        s.pixels.chunks_exact(4).map(|p| p[3]).collect::<Vec<u8>>()
+                    };
+                    // The stamps went through the curve of black text.
+                    let curve = weight(0);
+                    let apple: Vec<u8> = draw(Some(true)).iter().map(|&v| curve[usize::from(v)]).collect();
+                    let thin: Vec<u8> = draw(Some(false)).iter().map(|&v| curve[usize::from(v)]).collect();
+                    let ours = draw(None);
+                    let ink = |p: &[u8]| p.iter().map(|&v| f64::from(v)).sum::<f64>();
+                    let off = |p: &[u8]| p.iter().zip(&apple).map(|(&a, &b)| f64::from(a.abs_diff(b))).sum::<f64>() / ink(&apple);
+// Small letters are also fitted to the rows there.
+                    let (more, apart) = if size < 20. { (0.04, 0.13) } else { (0.015, 0.03) };
+                    let ratio = ink(&ours) / ink(&apple);
+                    assert!((ratio - 1.).abs() < more && off(&ours) < apart, "{family} {size} {}: {ratio} {}", m.a, off(&ours));
+                    // Otherwise there would be nothing to do.
+                    assert!(ink(&thin) / ink(&apple) < 0.93);
+                }
+            }
+        }
     }
 
     #[test]

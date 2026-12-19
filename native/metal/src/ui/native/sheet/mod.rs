@@ -54,7 +54,7 @@ pub enum Sheet<'a> {
 /// The panel in the middle of a darkened window. `scroll` is the offset of
 /// sheets which are taller than the window.
 pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
-    let &Space { width, height, insets, .. } = space;
+    let &Space { width, height, insets, keyboard, .. } = space;
     let small = space.small();
     let wide = match sheet {
         Sheet::Timetable(_) => (0.94 * width).min(690.),
@@ -63,12 +63,15 @@ pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
     };
     // The browser leaves some room around dialogs.
     let wide = wide.min(width - 34.);
+    let above = height - keyboard - insets[0] - 12.;
     let tall = match sheet {
+        _ if keyboard > 0. => (0.94 * height).min(above),
         _ if small => (0.94 * height).min(height - insets[0] - insets[2] - 12.),
         Sheet::Timetable(_) | Sheet::Settings(_) => 0.92 * height,
         _ => height - 34.,
     };
     let shade = Style { justify: Align::Center, align: Align::Center, blur: 6., background: css("#020710a8"), z: 50, ..BLOCK.absolute_at([Px(0.); 4]) };
+    let shade = if keyboard > 0. { shade.pad([insets[0], 0., keyboard, 0.]) } else { shade };
     let shade = ui.tree.enter(shade);
     ui.tree.nodes[shade].action = Some(Act::CloseSheet);
     let panel = Style {
@@ -126,6 +129,11 @@ fn search(ui: &mut Ui<Act>, s: &Search, space: &Space) {
         ui.tree.nodes[at].style.outline = Some((2., 2., css("#ffbd55")));
     }
     let visible = if small { 0.48 } else { 0.49 } * space.height;
+    // All of the panel has room above the keyboard: without its padding, the
+    // title, the field and the gap below it. At least one row is there.
+    let rest = if small { 24. + 2. + 52. + 44. + 12. } else { 46. + 2. + 50. + 44. + 12. };
+    let above = space.height - space.keyboard - space.insets[0] - 12. - rest;
+    let visible = if space.keyboard > 0. { visible.min(above.max(56.)) } else { visible };
     let list = Style { max: [Auto, Px(visible)], overflow: Overflow::Scroll, ..COLUMN.margin(12., 0., 0., 0.) };
     let list = ui.solid(Act::Results, list, |_| ());
     ui.tree.nodes[list].scroll = s.scroll;

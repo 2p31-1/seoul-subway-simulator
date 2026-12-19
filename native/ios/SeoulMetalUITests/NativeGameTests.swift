@@ -85,6 +85,59 @@ final class NativeGameTests: XCTestCase {
         keep("back")
     }
 
+    /// A call pauses the trip and takes the sound. The screen still answers.
+    /// Debug builds only: AudioSession listens to the test there.
+    func testGoesOnDuringACall() {
+        launch()
+        depart()
+        ring("began")
+        XCTAssertTrue(button("계속 운행").waitForExistence(timeout: 10))
+        keep("call")
+        tap("계속 운행")
+        XCTAssertTrue(button("계속 운행").waitForNonExistence(timeout: 10))
+        wake()
+        tap("메뉴")
+        tap("일시 정지")
+        XCTAssertTrue(button("계속 운행").waitForExistence(timeout: 10))
+        // Away and back without hearing that the call is over.
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        app.activate()
+        tap("계속 운행")
+        XCTAssertTrue(button("계속 운행").waitForNonExistence(timeout: 10))
+        ring("ended")
+        sleep(2)
+        XCTAssertFalse(button("계속 운행").exists)
+        keep("after-call")
+    }
+    private func ring(_ what: String) {
+        let name = CFNotificationName("org.seoulsubwaysimulator.call.\(what)" as CFString)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), name, nil, nil, true)
+    }
+
+    /// A hardware keyboard drives like that of a Mac. Escape does not reach
+    /// an app from here.
+    func testDrivesWithKeys() {
+        launch()
+        depart()
+        app.typeKey("p", modifierFlags: [])
+        XCTAssertTrue(button("계속 운행").waitForExistence(timeout: 10))
+        app.typeKey("p", modifierFlags: [])
+        XCTAssertTrue(button("계속 운행").waitForNonExistence(timeout: 10))
+        wake()
+        tap("문 닫기")
+        XCTAssertTrue(button("문 닫기").waitForNonExistence(timeout: 30))
+        sleep(7)
+        for _ in 0..<5 { app.typeKey("z", modifierFlags: []) }
+        sleep(6)
+        keep("keys-power")
+        print("KEYS", app.debugDescription)
+        app.typeKey("1", modifierFlags: [])
+        sleep(3)
+        keep("keys-emergency")
+        print("KEYS", app.debugDescription)
+    }
+
     /// Away while the scene is being made, and back.
     func testLeavesWhileTheSceneOpens() {
         launch()
@@ -205,5 +258,55 @@ final class NativeGameTests: XCTestCase {
         sleep(1)
         keep("search")
         XCTAssertEqual(field.value as? String, "341")
+    }
+
+    /// What is typed in stays above the keyboard, whichever way the phone
+    /// is held.
+    func testSearchesAboveTheKeyboard() {
+        launch("")
+        XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
+        tap("역번호 검색")
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("산")
+        turned { name in
+            keep("many-\(name)")
+            let edge = app.keyboards.firstMatch.frame.minY
+            XCTAssertGreaterThan(edge, 0, name)
+            XCTAssertLessThanOrEqual(field.frame.maxY, edge, name)
+            XCTAssertLessThanOrEqual(button("산").frame.maxY, edge, name)
+        }
+    }
+
+    /// The same with the time wheel over the start screen and the settings.
+    func testSetsTheTimeAboveTheWheel() {
+        launch()
+        XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
+        func check(_ name: String) {
+            let wheel = app.datePickers.firstMatch, field = app.textFields.firstMatch
+            XCTAssertTrue(wheel.waitForExistence(timeout: 10), name)
+            turned { way in
+                keep("\(name)-\(way)")
+                XCTAssertLessThanOrEqual(field.frame.maxY, wheel.frame.minY, "\(name) \(way)")
+            }
+        }
+        app.searchFields["출발 시각"].tap()
+        check("start")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+        sleep(2)
+        keep("start-done")
+        tap("설정")
+        app.searchFields["시각 설정"].tap()
+        check("settings")
+    }
+
+    private func turned(_ check: (String) -> Void) {
+        for (way, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
+            XCUIDevice.shared.orientation = way
+            sleep(4)
+            check(name)
+        }
+        XCUIDevice.shared.orientation = .portrait
+        sleep(3)
     }
 }

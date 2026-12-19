@@ -94,6 +94,7 @@ impl<'a> Play<'a> {
                     self.dirty = true;
                 }
                 Order::Audible(on) => self.game.call(!on),
+                Order::Keyboard(height) => self.game.session.ui.cover(height),
                 Order::Describe(on) => {
                     self.describe = on;
                     self.dirty = true;
