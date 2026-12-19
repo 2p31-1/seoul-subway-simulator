@@ -22,6 +22,14 @@ required-features = ["oracle"]
 name = "city-swap"
 required-features = ["oracle"]
 
+[[example]]
+name = "world-scene"
+required-features = ["oracle"]
+
+[[example]]
+name = "train-swap"
+required-features = ["oracle"]
+
 [dependencies]
 rail-core = { path = "../../../core" }
 bytemuck = { version = "1", features = ["derive"] }

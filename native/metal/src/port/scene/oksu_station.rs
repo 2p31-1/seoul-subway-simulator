@@ -1190,3 +1190,91 @@ fn upper_hall(b: &Batch, labels: &Signs) {
         part.run(Mat::GRANITE, 0., 13.326, 2.72, 0.022, 0xbab8ad);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+    use crate::scene::dobong::{dobongsan_station, jangam_station};
+    use crate::scene::hanyang_platform::hanyang_platform;
+    use crate::scene::hanyang_seoul::hanyang_seoul;
+    use crate::scene::hanyang_yard::{Overlay, hanyang_overlay, hanyang_side};
+    use crate::scene::jayang::jayang_station;
+    use crate::scene::konkuk::konkuk_hall;
+    use crate::scene::seongsu::junction_tracks;
+    use crate::scene::verge::{VergeLand, set_verge_land};
+    use crate::seoul::seongsu::{Roads, seongsu_cell, yard_cell};
+    use std::sync::Arc;
+
+    /// `ground` of scripts/port/cases/scene/roads.mjs.
+    fn ground(x: f64, z: f64) -> f64 {
+        14. + js::floor(x / 64.) % 7. * 0.83 + js::floor(z / 96.) % 5. * 1.17 + 0.001 * (x % 64.)
+    }
+    fn set_land(c: &Course) {
+        let land = VergeLand { planting_clear: Box::new(|_, _, _| true), ground: Some(Box::new(ground)), rail_pier_clear: None };
+        set_verge_land(c, land);
+    }
+
+    /// Every station module of the eastern lines.
+    #[test]
+    fn same_as_web() {
+        check("scene/east-stations", |case, input| {
+            let kit = Surfaces::open();
+            if case.starts_with("junction") {
+                let pair = [0, 1, 2, 3].map(|i| course(&input["roads"][i]));
+                let mut c = Arc::into_inner(course(input)).unwrap();
+                Arc::make_mut(&mut c.track).seongsu = Some(Roads::new(move || pair.each_ref().map(Arc::clone)));
+                let c = Arc::new(c);
+                set_land(&c);
+                let mut out = vec![];
+                for a in js::upto(-480., c.length + 400., 60.) {
+                    let b = Batch::new(&c, &kit, "");
+                    let cells = [seongsu_cell(&c, a, a + 60.), yard_cell(&c, a, a + 60.)];
+                    let cells: Vec<_> = cells.into_iter().flatten().collect();
+                    for j in &cells {
+                        junction_tracks(&b, j, a, a + 60.);
+                    }
+                    if !cells.is_empty() {
+                        out.push(Value::List(vec![a.into(), model(&b.finish(), &kit)]));
+                    }
+                }
+                return Value::List(out);
+            }
+            let c = course(input);
+            let st = &c.stations[input["index"].num() as usize];
+            if case.starts_with("overlay") {
+                let row = |r: &[f64]| match hanyang_overlay(&c, [r[0], r[1], r[2], r[3]], &ground) {
+                    Overlay::Keep => Value::from("mapped"),
+                    Overlay::Remove => Value::Null,
+                    Overlay::Lead { row: [x, z, u, v], y, h } => [x, z, u, v, y, h].into(),
+                };
+                let rows = input["rows"].nums().chunks_exact(4).map(row).collect();
+                let side = js::upto(-300., 450., 3.7).flat_map(|t| [-1., 1.].map(|s| hanyang_side(&c, st.d + t * c.dir, s)));
+                return Value::object([("side", Value::F64(side.collect())), ("rows", Value::List(rows))]);
+            }
+            if input["land"].bool() {
+                set_land(&c);
+            }
+            let labels = &Signs::stand_in(&kit, false);
+            let n = |k: &str| input[k].num();
+            let (f, gap, lo, hi) = (n("f"), n("gap"), n("lo"), n("hi"));
+            let aprons: Vec<_> =
+                input["aprons"].nums().chunks_exact(3).map(|p| Apron { left: p[0], right: p[1], fence: p[2] }).collect();
+            let batch = Batch::new(&c, &kit, "");
+            let b = &batch;
+            let bench = |d: f64, x: f64, s: f64| b.box_(Mat::BASE, d, x, s, 1., 2., 3., 0x123456);
+            match case.split(" out").next().unwrap().split(" back").next().unwrap() {
+                "jayang" => jayang_station(b, st, labels, f, gap),
+                "oksu" | "oksu Gyeongui" => oksu_station(b, st, &aprons, labels, f, gap, &bench),
+                "hanyang Seoul" => hanyang_seoul(b, st, lo, hi, f),
+                "hanyang Ansan" | "hanyang Suin" => hanyang_platform(b, st, n("a"), n("z"), lo, hi, &aprons),
+                "konkuk" => konkuk_hall(b, st, lo, hi, f),
+                "dobongsan" => dobongsan_station(b, st, lo, hi, labels),
+                "jangam" => jangam_station(b, st, &aprons[0], labels, f),
+                name => panic!("{name}"),
+            }
+            model(&batch.finish(), &kit)
+        });
+    }
+}
