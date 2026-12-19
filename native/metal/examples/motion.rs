@@ -94,6 +94,8 @@ fn run() -> Result<(), String> {
         renderer.settle();
     }
     renderer.wait();
+    // The window leaves out what still waits for its shader.
+    renderer.patient(!paced);
 
     // Compared on another thread, so that a paced run keeps its pace.
     let (send, pictures) = std::sync::mpsc::sync_channel::<(usize, Value, Vec<u8>)>(64);
@@ -268,6 +270,8 @@ fn compare(web: &[u8], own: &[u8], [w, h]: [u32; 2], before: Option<&[f32]>) -> 
         json!([v, (i % bw) * BLOCK + BLOCK / 2, (i / bw) * BLOCK + BLOCK / 2])
     };
     let block = worst(&mut errors.iter().copied());
+    let wrong = errors.iter().enumerate().filter(|(_, v)| v.abs() > 8.).take(60);
+    let wrong: Vec<_> = wrong.map(|(i, v)| [*v, ((i % bw) * BLOCK + BLOCK / 2) as f32, ((i / bw) * BLOCK + BLOCK / 2) as f32]).collect();
     let (mut jump, mut jumped) = (Value::Null, 0);
     if let Some(old) = before {
         jump = worst(&mut errors.iter().zip(old).map(|(a, b)| a - b));
@@ -275,7 +279,7 @@ fn compare(web: &[u8], own: &[u8], [w, h]: [u32; 2], before: Option<&[f32]>) -> 
     }
     let mean = |p: &[f64]| p.iter().sum::<f64>() / p.len() as f64;
     let out = json!({"ssim": ssim(&a, &b, w, h), "layout": ssim(&luma(&sa), &luma(&sb), w / 4, h / 4), "deltaE": delta,
-        "over": over as f64 / (w * h) as f64, "block": block, "jump": jump, "jumped": jumped, "light": [mean(&a), mean(&b)]});
+        "over": over as f64 / (w * h) as f64, "block": block, "wrong": wrong, "jump": jump, "jumped": jumped, "light": [mean(&a), mean(&b)]});
     (out, errors)
 }
 

@@ -369,7 +369,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
             }
             "go" => {
                 r.still = false;
-                r.game.complete = !setup.hasty;
+                r.game.complete = !setup.pace.hasty;
             }
             "prefs" => r.game.session.ui.prefs = Prefs::read(rest),
             "run" => {
