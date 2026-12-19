@@ -15,7 +15,7 @@ const random=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return see
 const phases=['open','closing','closed','driving','stopped','opening','missed','derailed','end']
 const vehicle=t=>({id:t.id,line:t.line,from:t.from,to:t.to,dir:t.dir,destinationIndex:t.destinationIndex,updatedAt:t.updatedAt,
   progress:t.progress,segmentSeconds:t.segmentSeconds,basis:t.basis,stopIndices:t.stopIndices})
-const written=({start,dir,stopIndices,service:s,train:t})=>({start,dir,stopIndices:stopIndices??null,train:t?vehicle(t):null,
+export const written=({start,dir,stopIndices,service:s,train:t})=>({start,dir,stopIndices:stopIndices??null,train:t?vehicle(t):null,
   service:s?{start:s.start,day:s.day,runs:false,times:Object.entries(s.times),passTimes:null}:null})
 // 천천히 정지 위치를 지나치거나, 절연구간에서 멈춘 뒤 구원을 부른다.
 function special(sim,way,k){

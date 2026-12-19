@@ -338,7 +338,7 @@ mod tests {
         let land = Made(cover.clone());
         let kit = Surfaces::open();
         kit.set("Seoul foliage", Material::standard());
-        check("scene/seoul-land-planting", |_, input| {
+        check("scene/seoul-land-planting", |case, input| {
             let course = oracle::course(input);
             let envelope = Clearance::new(&course);
             let planting = Planting {
@@ -354,6 +354,7 @@ mod tests {
                 let rows: Vec<[f64; 5]> = rows.list().iter().map(|r| r.nums().try_into().unwrap()).collect();
                 let mut b = Batch::new(&course, &kit, "Fields");
                 b.streets = Some(Arc::new(move |x, z, gap| near(&rows, x, z, gap)));
+                let started = std::time::Instant::now();
                 let seed = random((cell.0 * 7821 + cell.1 * 1309) as f64);
                 planting.grove(&b, cell, &seed);
                 if input["whole"].bool() {
@@ -365,7 +366,9 @@ mod tests {
                     farm_structures(&b, &cover, cell, |x, z| pavement(&land, x, z), clear);
                     planting.bunds(&b, cell, &seed);
                 }
-                oracle::model(&b.finish(), &kit)
+                let model = b.finish();
+                eprintln!("{case} {cell:?}: {:.2} ms", started.elapsed().as_secs_f64() * 1e3);
+                oracle::model(&model, &kit)
             };
             if let Some(at) = input["skyline"].some() {
                 // As in `skyline`: the hamlet first, then the far cells row by row.

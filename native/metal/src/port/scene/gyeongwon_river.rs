@@ -547,4 +547,41 @@ mod tests {
     fn signs_equal_the_web() {
         pictures("crossing", |key, p, w, h| draw_crossing(p, w, h, key.strip_prefix("Gyeongwon-crossing-").unwrap()));
     }
+
+    /// Time to build 60 m sections of the modules of this group, on one thread.
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_a_section() {
+        use crate::oracle::web;
+        use crate::scene::arex_west::arex_west;
+        use crate::scene::jungang::jungang_viaduct;
+        use crate::scene::yeongjong::{yeongjong_bridge, yeongjong_span};
+        let time = |name: &str, c: &Arc<Course>, from: f64, to: f64, draw: &dyn Fn(&Batch, f64, f64)| {
+            let mut all = vec![];
+            // The signs are drawn once and kept, so the first round is left out.
+            for round in 0..3 {
+                let mut a = from;
+                while a < to {
+                    let start = std::time::Instant::now();
+                    let b = Batch::new(c, &KIT, "");
+                    draw(&b, a, js::min(a + 60., to));
+                    std::hint::black_box(b.finish());
+                    if round > 0 {
+                        all.push((start.elapsed().as_secs_f64() * 1e3, a));
+                    }
+                    a += 60.;
+                }
+            }
+            all.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let mean = all.iter().map(|v| v.0).sum::<f64>() / all.len() as f64;
+            println!("{name}: {} sections, mean {mean:.3} ms, slowest {:.3?}", all.len(), &all[..4]);
+        };
+        let kc = course(&web("scene/gyeongwon-river")["down"]["input"]);
+        time("gyeongwon_river", &kc, 0., kc.length, &gyeongwon_river);
+        time("jungang_viaduct", &kc, 0., kc.length, &|b, a, z| drop(jungang_viaduct(b, a, z)));
+        let ke = course(&web("scene/arex-west")["down"]["input"]);
+        time("arex_west", &ke, 0., ke.length, &|b, a, z| drop(arex_west(b, a, z)));
+        let sea = yeongjong_span(&ke).unwrap();
+        time("yeongjong_bridge", &ke, sea.a, sea.b, &|b, a, z| yeongjong_bridge(b, a, z, &sea));
+    }
 }

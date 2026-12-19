@@ -1,5 +1,4 @@
-//! Models that come and go with the viewer, such as sections of track:
-//! built by `Builder`, handed to the renderer, and released again.
+//! Models on screen, with the signs each of them holds.
 use super::build::Builder;
 use crate::material::{Mat, Surfaces};
 use crate::model::{Model, ModelId, SceneSink};
@@ -7,23 +6,38 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::Arc;
 
-struct Live {
-    id: ModelId,
+pub struct Shown {
+    pub id: ModelId,
     signs: Vec<Mat>,
 }
+impl Shown {
+    pub fn new(mut model: Model, sink: &mut dyn SceneSink) -> Self {
+        let signs = std::mem::take(&mut model.signs);
+        Self { id: sink.insert(model), signs }
+    }
+    pub fn remove(self, kit: &Surfaces, sink: &mut dyn SceneSink) {
+        sink.remove(self.id);
+        release(kit, &self.signs);
+    }
+}
+/// For a model that was built in vain.
+pub fn discard(kit: &Surfaces, model: &Model) {
+    release(kit, &model.signs);
+}
+fn release(kit: &Surfaces, signs: &[Mat]) {
+    signs.iter().for_each(|sign| kit.drop_sign(*sign));
+}
+
+/// Models of one kind that come and go with the viewer: built by `Builder`,
+/// handed to the renderer, and released again.
 pub struct Pieces<K> {
     kit: Arc<Surfaces>,
-    builder: Builder<K, Model>,
-    live: HashMap<K, Live>,
+    builder: Builder<K, (), Model>,
+    live: HashMap<K, Shown>,
 }
 impl<K: Copy + Eq + Hash + Send + 'static> Pieces<K> {
     pub fn new(kit: &Arc<Surfaces>, threads: usize, make: impl Fn(K) -> Model + Send + Sync + 'static) -> Self {
-        Self { kit: kit.clone(), builder: Builder::new(threads, make), live: HashMap::new() }
-    }
-    fn release(&self, signs: &[Mat]) {
-        for sign in signs {
-            self.kit.drop_sign(*sign);
-        }
+        Self { kit: kit.clone(), builder: Builder::new(threads, move |k, ()| make(k)), live: HashMap::new() }
     }
     /// Drop some keys and ask for others.
     pub fn change(&mut self, drop: impl IntoIterator<Item = K>, add: impl IntoIterator<Item = K>, sink: &mut dyn SceneSink) {
@@ -31,25 +45,26 @@ impl<K: Copy + Eq + Hash + Send + 'static> Pieces<K> {
             if !self.builder.cancel(key)
                 && let Some(live) = self.live.remove(&key)
             {
-                sink.remove(live.id);
-                self.release(&live.signs);
+                live.remove(&self.kit, sink);
             }
         }
-        let add: Vec<K> = add.into_iter().filter(|k| !self.live.contains_key(k)).collect();
-        self.builder.request(add);
+        for key in add {
+            if !self.live.contains_key(&key) {
+                self.builder.request(key, 0, ());
+            }
+        }
     }
-    /// Show what has been finished. With `wait`, everything asked for is
-    /// there afterwards, as for the first picture and for captures. Returns
-    /// how many pieces arrived.
+    /// Show what has been finished, in the order asked for. With `wait`,
+    /// everything is there afterwards, as for the first picture and for
+    /// captures. Returns how many pieces arrived.
     pub fn collect(&mut self, wait: bool, sink: &mut dyn SceneSink) -> usize {
         let mut arrived = 0;
-        while let Some((key, mut model)) = if wait { self.builder.wait() } else { self.builder.poll() } {
-            let signs = std::mem::take(&mut model.signs);
-            self.live.insert(key, Live { id: sink.insert(model), signs });
+        while let Some((key, model)) = if wait { self.builder.wait() } else { self.builder.poll() } {
+            self.live.insert(key, Shown::new(model, sink));
             arrived += 1;
         }
         for model in self.builder.take_discarded() {
-            self.release(&model.signs);
+            discard(&self.kit, &model);
         }
         arrived
     }
@@ -61,13 +76,11 @@ impl<K: Copy + Eq + Hash + Send + 'static> Pieces<K> {
     }
     /// Remove everything from the renderer.
     pub fn dispose(&mut self, sink: &mut dyn SceneSink) {
-        for (_, live) in std::mem::take(&mut self.live) {
-            sink.remove(live.id);
-            self.release(&live.signs);
+        for (_, live) in self.live.drain() {
+            live.remove(&self.kit, sink);
         }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
