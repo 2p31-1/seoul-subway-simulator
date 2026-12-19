@@ -1640,7 +1640,7 @@ impl Renderer {
             if d.culled && sphere.is_some_and(|s| !frustum.sees(s, &d.world)) {
                 continue;
             }
-            let Some(m) = self.materials.get(&d.material) else {
+            let Some(m) = self.materials.get(&d.material).filter(|m| m.visible) else {
                 continue;
             };
             let s = sphere.unwrap_or([0.; 4]);
@@ -1915,7 +1915,7 @@ impl Renderer {
             if !d.cast || d.culled && self.sphere(d).is_some_and(|s| !frustum.sees(s, &d.world)) {
                 continue;
             }
-            let Some(m) = self.materials.get(&d.material) else {
+            let Some(m) = self.materials.get(&d.material).filter(|m| m.visible) else {
                 continue;
             };
             // 앞면 재질은 뒷면을 던져 자기 그림자를 줄인다.
