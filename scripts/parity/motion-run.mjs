@@ -210,6 +210,9 @@ async function film(page,shoot,drive,dir,fingers){
   return rows
 }
 
+/** Where the mouse lies during a drive: on the scene, clear of the panels. */
+const rest=({size:[w,h]})=>[Math.round(w/2),Math.round(h*.37)]
+
 /** Drive the application without its window through the same steps. */
 async function play(drive,out){
   await mkdir(out,{recursive:true})
@@ -217,7 +220,7 @@ async function play(drive,out){
   await writeFile(look,JSON.stringify({...drive,station:drive.code}))
   // While the game pauses its clock catches up with the one of the pose.
   // The web page was last touched by a click, which hides the ring of the focus.
-  const script=[['depart',drive.route,drive.dir,drive.from.name,'drive',drive.vehicle??''].join(' ').trim(),'pose '+look,'key KeyP','run 4','key KeyP',...(drive.insets?[]:['click 720 300']),'go']
+  const script=[['depart',drive.route,drive.dir,drive.from.name,'drive',drive.vehicle??''].join(' ').trim(),'pose '+look,'key KeyP','run 4','key KeyP',...(drive.insets?[]:['click '+rest(drive).join(' ')]),'go']
   const touches=drive.insets?JSON.parse(await readFile(join(out,'../web/touches.json'),'utf8')):[]
   let at=0
   const to=step=>{if(step>at)script.push('run '+((step-at)/drive.fps).toFixed(6));at=step}
@@ -275,6 +278,7 @@ async function web(browser,drive,dir){
       }
       page.screenshot=async options=>{
         if(drive.app){
+          if(!fingers)await page.mouse.move(...rest(drive))
           rows=await film(page,shoot,drive,dir,fingers)
           if(fingers)await writeFile(join(dir,'touches.json'),JSON.stringify(fingers.list))
           return shoot(options)
