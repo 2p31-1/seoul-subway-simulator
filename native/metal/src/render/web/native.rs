@@ -125,6 +125,8 @@ pub struct Native {
     textures: Map<u64, Loaded>,
     photos: Option<Photos>,
     pictures: HashMap<(Source, [bool; 4]), Picture>,
+    /// 웹 묶음에서 새 원문이 왔다. 기다리던 재질을 다시 풀어 본다.
+    pub arrived: bool,
     /// 셰이더 이름마다 가져온 원문의 번호와 정의.
     programs: HashMap<String, (u32, BTreeMap<String, serde_json::Value>)>,
 }
@@ -484,8 +486,12 @@ impl Renderer {
                 self.set_values(id, values);
             }
         }
-        let waiting: Vec<_> = self.native.materials.iter().filter(|(_, s)| s.waiting).map(|(k, _)| *k).collect();
-        waiting.into_iter().for_each(|key| drop(self.load_surface(key)));
+        if std::mem::take(&mut self.native.arrived) {
+            let waiting: Vec<_> = self.native.materials.iter().filter(|(_, s)| s.waiting).map(|(k, _)| *k).collect();
+            for key in waiting {
+                self.load_surface(key);
+            }
+        }
     }
 
     /// 이 패스에서 보이는 이식한 그리기를 넣은 순서대로 붙인다.
