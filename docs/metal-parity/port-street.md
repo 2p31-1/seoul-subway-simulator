@@ -41,7 +41,17 @@ cargo run --release -p seoul-port --features oracle --example river-swap -- <폴
 seoul-metal --headless --mute --scene <폴더>/city-river-jamsil.native.scn --capture native.png
 ```
 
-네 포즈 모두 웹 묶음을 그린 화면과 화소 차이가 0이다. 장면 묶음을 거친 비교이므로 `SceneSink`로 바로 그리는 경로는 따로 확인해야 한다.
+네 포즈 모두 웹 묶음을 그린 화면과 화소 차이가 0이다.
+
+앱 안의 이식 장면만으로 그린 화면은 하네스로 Chrome 화면과 비교한다.
+
+```sh
+node scripts/parity/run.mjs --run street --scene native 'city-river-*' 'city-street-*' 'city-cafe-*' 'city-store-*' 'city-shelter-*' 'city-stall-*' city-shops-seongsu city-bikes-ttukseom city-busstop-noryangjin
+```
+
+25개 포즈의 평균은 SSIM 0.988, 구도 0.999, ΔE 0.81이다. 웹 화면이 JPEG라서 같은 화면이어도 이 정도에서 멈춘다. 카페·편의점·식당 간판과 실내, 승차대와 기둥형 정류장 표지, 컵밥·포장마차·침구·청과 좌판, 따릉이 거치대, 한양대 캠퍼스, 선착장과 배를 눈으로 확인했다. 주행 중 화면은 비교하지 않았다.
+
+- 물에 비친 부표 등불: 점의 크기는 화면 배율이 아니라 **그리는 타깃의 화소**로 센다. 반사 화면은 480×256이라 같은 9화소 점이 본 화면보다 크게 비친다. 네이티브 반사 패스가 창 크기를 쓰던 것을 고쳐 웹과 같아졌다.
 
 ## 생성 시간
 
@@ -56,6 +66,8 @@ seoul-metal --headless --mute --scene <폴더>/city-river-jamsil.native.scn --ca
 | 간판 60개의 그림 | 57~85 ms (전에는 103~186 ms) |
 | 상가가 가장 많은 건물 칸, 첫 방문 | 23 ms (전에는 43 ms) |
 | 같은 칸, 다시 방문 | 9 ms (전에는 35 ms) |
+
+시험에서 잰 간판 시간에는 캔버스 명령 기록(`trace`, 약 14%)이 들어 있다. 앱에는 이 기능이 없다. 나머지는 외곽선 채우기와 합성에 고르게 나뉜다.
 
 간판의 명조 글자는 굵은 글꼴이 없어 글자에 테두리를 두르는데, 이 외곽선을 채우는 일이 대부분이었다. 지금은 글자마다 한 번 채운 농도를 보관한다. 칸의 중앙값은 0.1 ms 안팎이다.
 

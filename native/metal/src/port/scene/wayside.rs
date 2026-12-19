@@ -645,10 +645,10 @@ mod tests {
             for round in 0..3 {
                 let kit = if round == 2 { Surfaces::open() } else { kit.clone() };
                 let run = || {
-                    let mut times = vec![];
+                    let (mut times, mut walls) = (vec![], vec![]);
                     let mut a = 0.;
                     while a < c.length {
-                        let start = cpu();
+                        let (start, clock) = (cpu(), std::time::Instant::now());
                         let b = Batch::new(&c, &kit, "");
                         let lamps = wayside(&b, a, a + 60.);
                         let model = b.finish();
@@ -656,15 +656,23 @@ mod tests {
                             l.attach(&model);
                         }
                         times.push((cpu() - start, a));
+                        walls.push((clock.elapsed().as_secs_f64() * 1e3, a));
                         a += 60.;
                     }
-                    times
+                    [times, walls]
                 };
-                let mut times = if round == 2 { std::thread::scope(|s| s.spawn(run).join().unwrap()) } else { run() };
-                times.sort_by(|a, b| a.0.total_cmp(&b.0));
-                let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize].0;
-                let worst: Vec<_> = times.iter().rev().take(4).map(|t| format!("{:.2} at {}", t.0, t.1)).collect();
-                println!("{route} round {round}: median {:.3} p95 {:.3} ms, worst {}", at(0.5), at(0.95), worst.join(", "));
+                let both = if round == 2 { std::thread::scope(|s| s.spawn(run).join().unwrap()) } else { run() };
+                for (kind, mut times) in ["cpu", "wall"].into_iter().zip(both) {
+                    times.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize].0;
+                    let worst: Vec<_> = times.iter().rev().take(4).map(|t| format!("{:.2} at {}", t.0, t.1)).collect();
+                    println!(
+                        "{route} round {round} {kind}: median {:.3} p95 {:.3} ms, worst {}",
+                        at(0.5),
+                        at(0.95),
+                        worst.join(", ")
+                    );
+                }
             }
         }
     }

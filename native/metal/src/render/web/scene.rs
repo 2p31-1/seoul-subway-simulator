@@ -281,7 +281,7 @@ pub struct Renderer {
     pub(super) geometry: Map<u32, Geometry>,
     pub(super) instances: Map<u32, Instances>,
     images: Map<u32, scn::Image>,
-    pixels: HashMap<u32, texture::Pixels>,
+    pub(super) pixels: HashMap<u32, texture::Pixels>,
     /// 화소 없이 명령만 온 캔버스가 있다.
     replays: bool,
     samplers: Map<u32, scn::Texture>,
@@ -2427,7 +2427,7 @@ impl Renderer {
         pass.draw(0..3, 0..1);
     }
 
-    fn read(&self, texture: &g::Texture, texel: u32) -> Vec<u8> {
+    pub(crate) fn read(&self, texture: &g::Texture, texel: u32) -> Vec<u8> {
         let (w, h) = (texture.width(), texture.height());
         let stride = (w * texel).next_multiple_of(g::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buffer = self.gpu.device.create_buffer(&g::BufferDescriptor {

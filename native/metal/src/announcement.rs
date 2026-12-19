@@ -257,8 +257,8 @@ impl Speech {
         Self::with(Speaker::new())
     }
 
-    /// For rides without a window, which wait for every line. Only the main
-    /// thread can, others have no voices.
+    /// For rides without a window, which wait for every line. On any other
+    /// than the main thread there are no voices: nobody may serve its loop.
     pub fn offline() -> Self {
         Self::with(audio::apple::main_thread().then(Speaker::new).flatten())
     }
@@ -361,7 +361,11 @@ impl Speech {
             && !speech::ready(serial)
             && start.elapsed().as_secs() < 20
         {
-            audio::apple::run_loop(0.02);
+            if audio::apple::main_thread() {
+                audio::apple::run_loop(0.02);
+            } else {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
         }
     }
 

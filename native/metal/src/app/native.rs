@@ -115,7 +115,7 @@ impl Setup {
             minutes: None,
             first: None,
             silent: false,
-            hz: 60.,
+            hz: super::measure::replay_rate(),
             hasty: false,
             collect: None,
         })

@@ -15,7 +15,7 @@ use std::{
     sync::Arc,
     time::Instant,
 };
-use super::{measure::{footprint, report}, screen::Screen};
+use super::{measure::{footprint, replay_rate, report}, screen::Screen};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -393,7 +393,7 @@ fn options(args: &[String]) -> Result<(), String> {
     let mut setup = Setup::new(public, super::trip::settings());
     let mut size = (1280, 720);
     let mut scale = 1.;
-    let mut hz = 60.;
+    let mut hz = replay_rate();
     let mut play = None;
     let mut silent = false;
     let mut sound = None;
