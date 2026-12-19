@@ -45,18 +45,22 @@ fn wanted(t: &Trip, read: &Reading, keys: &Keys) -> &'static str {
 
 impl Desk<'_, '_> {
     pub(super) fn hint(&mut self, read: &Reading) {
-        if read.hint.is_empty() {
+        if read.hint.is_empty() || self.w.flat() {
             return;
         }
         let flying = self.s.view.flying();
+        let compact = self.w.compact();
+        if flying && self.w.height <= 640. && self.w.height >= self.w.width {
+            return;
+        }
         let keys = if flying { Keys { power: "Z", brake: "마침표" } } else { Keys { power: "W", brake: "S" } };
         let mut cue = read.hint.clone();
         if self.t.phase == Phase::Missed && self.t.mode == Mode::Drive {
             cue = cue.replace("역행으로", &format!("{}로", keys.power));
         }
         let wanted = wanted(self.t, read, &keys);
-        let t = Type::new(13., 590., css("#ffe1a7"));
-        let panel = Style { max: [Pc(1.), Auto], radius: 10., ..PANEL.pad(sides(8., 13.)).gaps(9.) };
+        let t = Type::new(if compact { 11. } else { 13. }, 590., css("#ffe1a7"));
+        let panel = Style { max: [Pc(1.), Auto], radius: 10., ..PANEL.pad(if compact { sides(6., 9.) } else { sides(8., 13.) }).gaps(9.) };
         self.ui.add(panel, |ui| {
             ui.text(Style { text_align: Align::Center, wrap: Wrap::Words, ..BLOCK.text(t) }, &cue);
             if !wanted.is_empty() {
@@ -64,7 +68,8 @@ impl Desk<'_, '_> {
             }
         });
     }
-    pub(super) fn flight(&mut self) {
+    /// `room` is the width of the camera menu.
+    pub(super) fn flight(&mut self, room: f32) {
         let keys = match self.s.view {
             View::Drone => "W/S·휠 거리 조절 · A/D·드래그 회전\nE 상승 · Q 하강 · Shift 가속 · R 초기화",
             View::Free => "WASD 이동 · 드래그 회전 · 휠 화각\nE 상승 · Q 하강 · Shift 가속 · R 초기화",
@@ -76,9 +81,9 @@ impl Desk<'_, '_> {
         let t = Type::new(12., 400., PAPER);
         self.ui.add(Style { align: Align::Auto, column: true, ..PANEL.pad(all(3.)) }, |ui| {
             if glide {
-                let t = t.tabular();
+                let t = if room <= 390. { t.size(11.) } else { t }.tabular();
                 let green = t.color(css("#9ef1d1"));
-                let row = Style { justify: Align::Evenly, ..ROW.gaps(9.).pad(sides(5., 8.)) };
+                let row = Style { justify: Align::Evenly, ..ROW.gaps(if room <= 390. { 5. } else { 9. }).pad(sides(5., 8.)) };
                 ui.add(row, |ui| {
                     let round = crate::touch::guide::round;
                     ui.text(BLOCK.text(green.weight(700.)).nowrap(), "비행");

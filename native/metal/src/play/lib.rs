@@ -202,7 +202,19 @@ impl Session {
     /// Set out without the start screen.
     pub fn set_out(&mut self, pick: Pick, mode: Mode) {
         self.select(&pick.key, pick.index, pick.dir);
+        if let Some(train) = &pick.booking {
+            self.book(train);
+        }
         self.depart(pick, mode, None);
+    }
+    /// Show a train as the one that was chosen in the timetable.
+    fn book(&mut self, train: &service::Booking) {
+        let (pick, holiday) = (self.ui.pick(), train.day != 0.);
+        let Ok(day) = self.day(pick, holiday) else { return };
+        let key = (self.ui.catalog().routes[pick.route].code.clone(), holiday);
+        if let Some(run) = self.timetables[&key].runs.iter().position(|r| *r == train.run) {
+            self.ui.book(Booking { day, holiday, run, at: train.at });
+        }
     }
     /// The start screen and the map during the trip show the same route.
     fn select(&mut self, key: &str, stop: usize, dir: f64) {
@@ -496,6 +508,12 @@ impl Session {
     pub fn frame<S: Scene>(&mut self, scene: Option<&mut S>, now: f64, wall: f64, glide: Option<Glide>) -> Vec<Patch> {
         (self.now, self.wall) = (now, wall);
         let mut scene = scene;
+        if let Some(at) = self.ui.held(now) {
+            if let (Some(ride), Some(scene)) = (&mut self.ride, scene.as_deref_mut()) {
+                ride.game.tick(scene, at);
+            }
+            self.carry_out(scene.as_deref_mut());
+        }
         if let (Some(ride), Some(scene)) = (&mut self.ride, scene.as_deref_mut()) {
             ride.game.frame(scene, now);
         }

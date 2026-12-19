@@ -146,15 +146,29 @@ impl Pose {
             other => return Err(format!("시점 {other}")),
         })
     }
+    /// The station of the pose among the stops of its line.
+    fn at(&self, line: &Line) -> Result<usize, String> {
+        let named = |s: &Stop| s.name == self.station || s.code == self.station;
+        let at = line.stops.iter().position(|s| named(s) && boardable(&self.route, &s.name));
+        at.ok_or_else(|| format!("역 없음 {} {}", self.route, self.station))
+    }
     /// The trip that leads to the pose.
     pub fn pick(&self, network: &[Arc<Line>]) -> Result<Pick, String> {
         let line = network.iter().find(|l| l.code == self.route).ok_or_else(|| format!("계통 없음 {}", self.route))?;
-        let named = |s: &Stop| s.name == self.station || s.code == self.station;
-        let at = line.stops.iter().position(|s| named(s) && boardable(&self.route, &s.name));
-        let at = at.ok_or_else(|| format!("역 없음 {} {}", self.route, self.station))?;
+        let at = self.at(line)?;
         let from = Posed::origin(self, line.stops.len(), at, |i| boardable(&self.route, &line.stops[i].name));
         let index = from.ok_or("출발역 없음")?;
-        Ok(Pick { key: self.route.clone(), index, dir: self.dir, booking: None, vehicle: self.vehicle.clone() })
+        let booking = self.service.as_ref().map(|time| self.booking(time, index)).transpose()?;
+        Ok(Pick { key: self.route.clone(), index, dir: self.dir, booking, vehicle: self.vehicle.clone() })
+    }
+    /// The first departure from `time` on.
+    fn booking(&self, time: &str, from: usize) -> Result<Booking, String> {
+        let (h, m) = time.split_once(':').and_then(|(h, m)| Some((h.parse::<f64>().ok()?, m.parse::<f64>().ok()?))).ok_or("service HH:MM")?;
+        let file = seoul_port::seoul::city::read(&format!("data/{}", runs_file(&self.route, 0.)))?;
+        let runs = read_runs(&file, &self.route).map_err(|e| format!("시간표: {e}"))?;
+        let all = departures(&runs, &self.route, from, self.dir, 0.);
+        let found = all.into_iter().find(|b| b.run.calls[b.at].dep >= h * 3600. + m * 60.);
+        found.ok_or_else(|| format!("시간표에 없음 {} {time}", self.route))
     }
     /// The station as it was written, a name or a number.
     pub fn station(&self) -> &str {
@@ -204,17 +218,9 @@ impl Posed {
         let database = Database::read(&database).map_err(|e| format!("seoul.json: {e}"))?;
         let network = Arc::new(seoul_network(&database));
         let line = network.iter().find(|l| l.code == pose.route).ok_or_else(|| format!("계통 없음 {}", pose.route))?;
-        let stops = &line.stops;
-        let named = |s: &seoul_port::lines::Stop| s.name == pose.station || s.code == pose.station;
-        let at = stops.iter().position(|s| named(s) && boardable(&pose.route, &s.name));
-        let at = at.ok_or_else(|| format!("역 없음 {} {}", pose.route, pose.station))?;
-        let from = Self::origin(pose, stops.len(), at, |i| boardable(&pose.route, &stops[i].name));
-        let from = from.ok_or("출발역 없음")?;
-        let booking = match &pose.service {
-            Some(time) => Some(Self::booking(pose, time, from)?),
-            None => None,
-        };
-        let (plan, tracks) = departure(&database, &pose.route, from, pose.dir, booking.as_ref(), Some(&pose.vehicle));
+        let at = line.stops[pose.at(line)?].clone();
+        let pick = pose.pick(&network)?;
+        let (plan, tracks) = departure(&database, &pose.route, pick.index, pose.dir, pick.booking.as_ref(), Some(&pose.vehicle));
         let start = plan.service.as_ref().map(|s| s.start);
         let course = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
         let made = Simulation::new(course.clone(), Arc::new(plan), simulation::Mode::Drive);
@@ -240,17 +246,7 @@ impl Posed {
         // The web draws the first station before the train is moved. The
         // cars on its roads set out then.
         world.render(&sim, &prefs, 1e6, 0., true, sink);
-        Ok(Self { sim, world, prefs, now: 1e6, wall, station: [stops[at].code.clone(), stops[at].name.clone()] })
-    }
-
-    /// The first departure from `time` on.
-    fn booking(pose: &Pose, time: &str, from: usize) -> Result<Booking, String> {
-        let (h, m) = time.split_once(':').and_then(|(h, m)| Some((h.parse::<f64>().ok()?, m.parse::<f64>().ok()?))).ok_or("service HH:MM")?;
-        let file = seoul_port::seoul::city::read(&format!("data/{}", runs_file(&pose.route, 0.)))?;
-        let runs = read_runs(&file, &pose.route).map_err(|e| format!("시간표: {e}"))?;
-        let all = departures(&runs, &pose.route, from, pose.dir, 0.);
-        let found = all.into_iter().find(|b| b.run.calls[b.at].dep >= h * 3600. + m * 60.);
-        found.ok_or_else(|| format!("시간표에 없음 {} {time}", pose.route))
+        Ok(Self { sim, world, prefs, now: 1e6, wall, station: [at.code, at.name] })
     }
 
     /// The trip begins at a platform, so a place before one needs an

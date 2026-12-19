@@ -276,7 +276,9 @@ impl Interface {
         let Window { width, height, scale } = window;
         // A phone which is turned keeps its open sheet and shows no names anew.
         let (screen, now, known) = (touch::Screen::new(width, height, scale, insets), self.now, self.small.take());
-        self.small = (touch || touch::Screen::small(width, height)).then(|| {
+        // With a mouse small windows have the instruments of large ones, in
+        // a compact form.
+        self.small = touch.then(|| {
             let mut hud = known.map_or_else(|| TouchHud::new(screen, now), |s| s.hud);
             hud.resize(screen);
             let surface = Surface::new(self.surface.width, self.surface.height);
@@ -344,6 +346,10 @@ impl Interface {
         self.booking = None;
         self.map.select(&self.catalog, pick, center, None);
     }
+    /// The train of the timetable for the chosen trip.
+    pub fn book(&mut self, train: Booking) {
+        self.booking = Some(train);
+    }
     pub fn settings(&mut self) {
         self.open = Some(Open::Settings);
         self.scrolls.remove(&Act::Sheet);
@@ -389,7 +395,7 @@ impl Interface {
     }
     /// A hand shows that something can be pressed.
     pub fn points(&self) -> bool {
-        self.over_controls || self.hands.over.is_some_and(|a| !matches!(a, Act::Plan | Act::Aside | Act::Shade | Act::Sheet | Act::Results | Act::Trains | Act::Stops))
+        self.over_controls || self.hands.over.is_some_and(|a| !matches!(a, Act::Plan | Act::Aside | Act::Shade | Act::Sheet | Act::Results | Act::Trains | Act::Stops | Act::Brakes | Act::Cars))
     }
     /// The touch controls now in use, e.g. to keep their labels for a screen
     /// reader.
@@ -424,6 +430,15 @@ impl Interface {
         image.clone().map(|i| (i, version))
     }
 
+    /// What a finger held for long enough has come to ask for, with the time
+    /// when it did. Call this before the trip moves on, which a timer of the
+    /// browser does not miss either.
+    pub fn held(&mut self, now: f64) -> Option<f64> {
+        let s = self.small.as_mut().filter(|s| s.shown)?;
+        let at = s.hud.elapse(now)?;
+        self.requests.extend(std::mem::take(&mut s.hud.commands).into_iter().map(Request::Touch));
+        Some(at)
+    }
     /// Draw a frame. `now` in milliseconds of a clock which never runs back,
     /// `clock` the time of day in seconds. Returns the parts of the picture
     /// which changed.
@@ -663,7 +678,8 @@ impl Interface {
             }
         }
         if let Some((text, _)) = &self.toast {
-            sheet::toast(&mut ui, text, width);
+            let controls = self.screen == Screen::Trip && self.small.is_some();
+            sheet::toast(&mut ui, text, width, controls.then(|| self.space.insets[0].max(6.) + 54.));
         }
         if let Some(l) = &self.list {
             // The field is where the last frame had it.
@@ -761,6 +777,9 @@ impl Interface {
         }
     }
     fn blur(&mut self) {
+        if let (Some(Focus::Query), Some(Open::Search { line, .. })) = (self.focus, &mut self.open) {
+            line.settle();
+        }
         self.focus = None;
     }
     fn set_time(&mut self, act: Act, time: String) {
@@ -781,6 +800,10 @@ impl Interface {
         let i = self.painter.hit(&self.tree, x, y)?;
         let n = &self.tree.nodes[i];
         n.action.map(|a| (a, n.enabled, i))
+    }
+    /// Whether the map of the start screen is under a point.
+    pub fn map_at(&self, x: f32, y: f32) -> bool {
+        self.at(x, y).is_some_and(|u| u.0 == Act::Plan)
     }
     /// The nearest list under a point which can move that way.
     fn scroller(&self, x: f32, y: f32, dy: f32) -> Option<Act> {
@@ -833,8 +856,8 @@ impl Interface {
         if let Some(list) = self.scroller(x, y, dy) {
             self.scroll(list, dy);
         }
-        // The wheel over the instruments belongs to the camera.
-        self.screen != Screen::Trip || self.open.is_some() || matches!(act, Act::Shade | Act::Stops | Act::CloseStops)
+        // The camera has the wheel only where the scene itself is.
+        true
     }
 
     fn point(&mut self, phase: Phase, id: u64, x: f32, y: f32, touch: bool) -> bool {
@@ -849,7 +872,10 @@ impl Interface {
                 Phase::Cancel => touch::Kind::Cancel,
             };
             let used = hud.pointer(&touch::Pointer { kind, id, x, y, time: now }, trip);
-            let over = hud.at(x, y).is_some_and(|s| s.enabled && s.part != touch::Part::Panel);
+            let under = hud.at(x, y);
+            let over = under.is_some_and(|s| s.enabled && s.part != touch::Part::Panel);
+            // A mouse is above them without a button, too.
+            let used = used || !touch && phase == Phase::Move && under.is_some();
             let commands = std::mem::take(&mut hud.commands);
             self.over_controls = over && !touch;
             self.requests.extend(commands.into_iter().map(Request::Touch));

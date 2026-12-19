@@ -171,27 +171,43 @@ impl Draw {
         };
         let mut sphere = Sphere::default();
         for i in &self.instances {
-            let [x, y, z, t] = &i.columns;
-            let (x, y, z, t) = (wide(x), wide(y), wide(z), wide(t));
-            let (u, v, w) = (base.center.x, base.center.y, base.center.z);
-            // `Sphere::apply_matrix4` for a matrix without perspective.
-            let part = Sphere::new(
-                v3(
-                    x.x * u + y.x * v + z.x * w + t.x,
-                    x.y * u + y.y * v + z.y * w + t.y,
-                    x.z * u + y.z * v + z.z * w + t.z,
-                ),
-                base.radius * js::max(js::max(x.length_sq(), y.length_sq()), z.length_sq()).sqrt(),
-            );
-            // Parts well inside the sphere of those before them leave it as
-            // it is. The micrometre covers the rounding of `union`.
-            let room = sphere.radius - part.radius - 1e-6;
-            if part.radius >= 0. && room > 0. && part.center.distance_to_squared(sphere.center) < room * room {
-                continue;
-            }
-            sphere.union(part);
+            Reach::new(base, i).cover(&mut sphere, &i.columns[3]);
         }
         self.sphere = Some(sphere);
+    }
+}
+
+/// The sphere around one instance, all but its place. Instances that differ
+/// only in their last column share it.
+#[derive(Clone, Copy, Debug)]
+pub struct Reach {
+    center: Vector3,
+    radius: f64,
+}
+impl Reach {
+    #[inline]
+    pub fn new(base: Sphere, i: &Instance) -> Self {
+        let [x, y, z, _] = &i.columns;
+        let (x, y, z) = (wide(x), wide(y), wide(z));
+        let (u, v, w) = (base.center.x, base.center.y, base.center.z);
+        // `Sphere::apply_matrix4` for a matrix without perspective.
+        Self {
+            center: v3(x.x * u + y.x * v + z.x * w, x.y * u + y.y * v + z.y * w, x.z * u + y.z * v + z.z * w),
+            radius: base.radius * js::max(js::max(x.length_sq(), y.length_sq()), z.length_sq()).sqrt(),
+        }
+    }
+    /// Grow `sphere` to hold the instance at `place`.
+    #[inline]
+    pub fn cover(&self, sphere: &mut Sphere, place: &[f32; 3]) {
+        let t = wide(place);
+        let part = Sphere::new(v3(self.center.x + t.x, self.center.y + t.y, self.center.z + t.z), self.radius);
+        // Parts well inside the sphere of those before them leave it as
+        // it is. The micrometre covers the rounding of `union`.
+        let room = sphere.radius - part.radius - 1e-6;
+        if part.radius >= 0. && room > 0. && part.center.distance_to_squared(sphere.center) < room * room {
+            return;
+        }
+        sphere.union(part);
     }
 }
 
