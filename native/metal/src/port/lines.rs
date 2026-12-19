@@ -116,16 +116,10 @@ pub fn dest_name(plan: &Journey) -> &str {
 }
 /// The last item at or before `d`, but never the final one.
 pub fn segment<T>(path: &[T], d: f64, station: impl Fn(&T) -> f64) -> usize {
-    let (mut lo, mut hi) = (0, path.len().saturating_sub(1));
-    while hi - lo > 1 {
-        let mid = (lo + hi) >> 1;
-        if station(&path[mid]) <= d {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
+    match path {
+        [_, inner @ .., _] => inner.partition_point(|p| station(p) <= d),
+        _ => 0,
     }
-    lo
 }
 pub struct PathPoint {
     pub x: f64,

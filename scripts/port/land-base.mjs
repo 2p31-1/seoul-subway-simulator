@@ -17,6 +17,29 @@ fs.mkdirSync(path.dirname(code),{recursive:true});fs.mkdirSync(out,{recursive:tr
 await bundle(code)
 const source=fs.readFileSync(code,'utf8')
 fs.unlinkSync(code)
+// Node의 캔버스 대역은 화소를 읽지 못해, 읽어서 잡티를 더하는 보도블록이 검게 된다. 네모만 채운 그림은 여기서 계산한다.
+const readable=()=>{
+  const type=Object.getPrototypeOf(document.createElement('canvas').getContext('2d')),fill=type.fillRect,drawn=new WeakMap()
+  type.fillRect=function(...q){
+    if(!drawn.has(this))drawn.set(this,[])
+    drawn.get(this).push([this.fillStyle,...q])
+    return fill.apply(this,q)
+  }
+  type.getImageData=function(x,y,w,h){
+    const data=new Uint8ClampedArray(w*h*4)
+    for(const [style,a,b,c,d] of drawn.get(this)??[]){
+      const hex=/^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(style)
+      if(!hex)throw Error('읽을 수 없는 채우기 '+style)
+      const rgb=[0,2,4].map(i=>parseInt(hex[1].slice(i,i+2),16)),o=hex[2]?parseInt(hex[2],16)/255:1
+      for(let v=Math.max(y,b);v<Math.min(y+h,b+d);v++)for(let u=Math.max(x,a);u<Math.min(x+w,a+c);u++){
+        const k=((v-y)*w+u-x)*4
+        for(let i=0;i<3;i++)data[k+i]+=(rgb[i]-data[k+i])*o
+        data[k+3]+=(255-data[k+3])*o
+      }
+    }
+    return {width:w,height:h,data}
+  }
+}
 const run=async p=>{
   await host.open(p)
   if(host.error)throw Error(host.error)
@@ -48,7 +71,7 @@ const run=async p=>{
     }
     seen[name]=shown
   }
-  return {buffer:host.take(),errors:host.errors,seen,port:JSON.stringify({line:c.line,dir:c.dir,track:{...c.track,service:undefined},
+  return {buffer:host.resync(now+=250),errors:host.errors,seen,port:JSON.stringify({line:c.line,dir:c.dir,track:{...c.track,service:undefined},
     x,z,active,time,mode,extent:extent??null,distance:distance??null,prefs:p.weather??'clear',river:asked.rivers,objects})}
 }
 for(const p of selectPoses(await loadPoses(),term.split(','))){
@@ -57,6 +80,7 @@ for(const p of selectPoses(await loadPoses(),term.split(','))){
   for(const name of Object.getOwnPropertyNames(Math))if(typeof Math[name]==='function')math[name]=Math[name]
   context.evaluate(source)
   context.input=JSON.stringify(p)
+  context.evaluate('('+readable+')()')
   const {buffer,port,errors,seen}=await context.evaluate('('+run+')(JSON.parse(input))')
   if(errors.length)console.error(errors.join('\n'))
   fs.writeFileSync(path.join(out,p.id+'.scn'),Buffer.from(buffer))

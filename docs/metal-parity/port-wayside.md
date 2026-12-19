@@ -34,3 +34,53 @@ cargo test -p seoul-port --release --lib -- scene::wayside scene::signal_traffic
 | `scene/derailment` | 탈선 252가지에서 10량의 자세 |
 
 모두 비트까지 같다(2026년 12월 19일).
+
+## 달리는 화면
+
+같은 포즈를 웹 장면 코드로, 그리고 JavaScript 없이(`--native`) 진행시켜 마지막 프레임을 비교한다. 한 프레임은 1/60초다.
+
+```sh
+seoul-metal --headless --mute --scene 포즈.json --frames 420 --capture web.png
+seoul-metal --headless --mute --scene 포즈.json --native --frames 420 --capture native.png
+```
+
+| 포즈 | 프레임 | 다른 픽셀 | 최대 차이(0~255) | 차이가 있는 곳 |
+|---|---|---|---|---|
+| `free-signal-seongsu` | 1 | 0.038% | 34 | 먼 건물 |
+| `free-signal-seongsu` | 300 | 0.0003% | 1 | |
+| `free-signal-seongsu` | 720 | 0.0001% | 9 | 픽셀 하나 |
+| `free-signal-dongam-night` | 1 | 0.0066% | 100 | 건물 창과 지면 경계 |
+| `free-signal-dongam-night` | 420 | 0.0064% | 74 | 건물 창과 지면 경계 |
+| `free-signal-seonbawi` | 420 | 0.0003% | 1 | |
+| `front-signal-night` | 300 | 0.021% | 84 | 먼 들판 끝 |
+
+동암에서는 열차가 신호기를 지나며 초록이 빨강으로 바뀌는 것이 양쪽에서 같다. 남은 차이는 선로변 시설이 아니다. 이 표의 비교 상대는 앱 안에서 실행한 웹 장면이다.
+
+## Chrome 화면과의 비교
+
+하네스의 native 엔진(`run.mjs --scene native`)으로 Chrome이 그린 웹 화면과 정지 화면을 비교했다. 주행한 뒤의 화면은 Chrome과 비교하지 않았다.
+
+| 포즈 | SSIM | 구도 | ΔE |
+|---|---|---|---|
+| `free-signal-seongsu` | 0.990 | 0.999 | 0.7 |
+| `free-signal-dongam-night` | 0.989 | 0.999 | 0.8 |
+| `free-signal-seonbawi` | 0.984 | 0.998 | 0.7 |
+| `front-signal-night` | 0.986 | 0.998 | 0.8 |
+| `front-portal-namwirye` | 0.988 | 0.999 | 0.7 |
+| `front-portal-gapyeong` | 0.986 | 0.999 | 0.9 |
+| `cab-k4-namtaeryeong` | 0.989 | 0.999 | 0.7 |
+| `cab-k1-yongsan` | 0.990 | 0.999 | 0.7 |
+
+신호등 색, 표지, 터널 벽에 비치는 전조등이 눈으로 보아 같다. 웹 화면은 JPEG로 저장되므로 같은 그림이라도 지표가 1이 되지 않는다.
+
+## 만드는 시간
+
+`cost_of_a_chunk`와 `cost_of_a_face`(`--ignored --nocapture --test-threads=1`)가 60 m 칸 하나의 선로변 몫과 표지 한 장의 시간을 잰다. 칸은 작업 스레드에서 만든다. 다음은 다른 작업이 많이 도는 기계에서 한 번 잰 스레드 CPU 시간이다.
+
+| 노선 | 배치 계획 | 중앙값 | 95% | 처음 두 칸의 최대 | 그 뒤의 최대 |
+|---|---|---|---|---|---|
+| K1 | 0.44 ms | 0.011 ms | 0.64 ms | 9.70 ms | 1.89 ms |
+| K2 | 0.30 ms | 0.013 ms | 0.42 ms | 1.49 ms | 1.49 ms |
+| K9 | 0.23 ms | 0.005 ms | 0.29 ms | 0.59 ms | 0.95 ms |
+
+시간의 대부분은 새 표지를 그리는 데 든다. 처음 두 칸에는 글꼴을 처음 여는 시간과 신호등 렌즈를 그리는 시간(1~2.5 ms)이 들어 있다. 렌즈의 화소는 한 번만 그려 두고 같이 쓴다.

@@ -22,6 +22,17 @@ fn single(v: [f64; 3]) -> [f32; 3] {
 fn double(v: [f32; 3]) -> Vector3 {
     v3(v[0] as f64, v[1] as f64, v[2] as f64)
 }
+/// The cross product of two edges of a triangle, in f64.
+#[inline(always)]
+fn face(a: &Vertex, b: &Vertex, c: &Vertex) -> [f64; 3] {
+    let edge = |p: &Vertex| [0, 1, 2].map(|k| p.position[k] as f64 - b.position[k] as f64);
+    let (u, v) = (edge(c), edge(a));
+    [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+}
+#[inline(always)]
+fn plus(sum: [f32; 3], n: [f64; 3]) -> [f32; 3] {
+    [(sum[0] as f64 + n[0]) as f32, (sum[1] as f64 + n[1]) as f32, (sum[2] as f64 + n[2]) as f32]
+}
 impl Vertex {
     /// Position and texture coordinates from f64, stored as f32.
     pub fn at(position: [f64; 3], uv: [f64; 2]) -> Self {
@@ -193,10 +204,16 @@ impl Geometry {
 
     /// The box over the base and every morph target.
     pub fn bounding_box(&self) -> Box3 {
-        let mut b = Box3::default();
+        // Widening to f64 keeps the order of f32 values, so the vertices
+        // are compared as stored.
+        let (mut lo, mut hi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
         for v in &self.vertices {
-            b.expand_by_point(v.p());
+            for k in 0..3 {
+                lo[k] = lo[k].min(v.position[k]);
+                hi[k] = hi[k].max(v.position[k]);
+            }
         }
+        let mut b = Box3::new(double(lo), double(hi));
         for morph in &self.morphs {
             let mut m = Box3::default();
             for p in morph {
@@ -217,7 +234,10 @@ impl Geometry {
         let center = self.bounding_box().get_center();
         let mut far = 0f64;
         for v in &self.vertices {
-            far = js::max(far, center.distance_to_squared(v.p()));
+            let d = center.distance_to_squared(v.p());
+            if d > far {
+                far = d;
+            }
         }
         for morph in &self.morphs {
             for (i, p) in morph.iter().enumerate() {
@@ -235,10 +255,6 @@ impl Geometry {
         self.sphere = Some(self.bounding_sphere());
         self
     }
-    fn face(&self, [a, b, c]: [usize; 3]) -> Vector3 {
-        let (pa, pb, pc) = (self.vertices[a].p(), self.vertices[b].p(), self.vertices[c].p());
-        *pc.clone().sub(pb).cross(*pa.clone().sub(pb))
-    }
     /// `computeVertexNormals`. The running sums are f32, as in three.js.
     pub fn compute_vertex_normals(mut self) -> Self {
         for v in &mut self.vertices {
@@ -247,21 +263,23 @@ impl Geometry {
         self.has.normal = true;
         if self.indices.is_empty() {
             for i in (0..self.vertices.len() / 3 * 3).step_by(3) {
-                let n = self.face([i, i + 1, i + 2]);
-                for v in &mut self.vertices[i..i + 3] {
-                    v.set_n(n);
+                let corners = &mut self.vertices[i..i + 3];
+                let n = face(&corners[0], &corners[1], &corners[2]);
+                for v in corners {
+                    v.normal = single(n);
                 }
             }
         } else {
-            for t in (0..self.indices.len() / 3 * 3).step_by(3) {
-                let corner = [0, 1, 2].map(|k| self.indices[t + k] as usize);
-                let cb = self.face(corner);
+            let vertices = &mut self.vertices[..];
+            for t in self.indices.chunks_exact(3) {
+                let (a, b, c) = (t[0] as usize, t[1] as usize, t[2] as usize);
+                let n = face(&vertices[a], &vertices[b], &vertices[c]);
                 // All three are read before any is written, so a triangle
                 // using a vertex twice adds to it once.
-                let sums = corner.map(|v| *self.vertices[v].n().add(cb));
-                for (v, s) in corner.into_iter().zip(sums) {
-                    self.vertices[v].set_n(s);
-                }
+                let (na, nb, nc) = (plus(vertices[a].normal, n), plus(vertices[b].normal, n), plus(vertices[c].normal, n));
+                vertices[a].normal = na;
+                vertices[b].normal = nb;
+                vertices[c].normal = nc;
             }
         }
         self.normalize_normals()
@@ -334,4 +352,54 @@ pub fn merge_geometries(list: &[Geometry]) -> Geometry {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The loops above against the vector arithmetic of three.js, which the
+    /// web comparisons cover: same bits, zero signs included.
+    #[test]
+    fn quick_loops_keep_every_bit() {
+        let mut seed = 7u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 8) as f64 / 16777216.
+        };
+        for round in 0..200 {
+            let place = |r: f64| if r < 0.1 { 0. } else if r < 0.2 { -0. } else { (r - 0.5) * 1e4 };
+            let vertices: Vec<_> = (0..3 + round % 40).map(|_| Vertex::at([0; 3].map(|_| place(next())), [0.; 2])).collect();
+            let n = vertices.len();
+            let indices = if round % 3 == 0 { vec![] } else { (0..round * 3).map(|_| (next() * n as f64) as u32).collect() };
+            let g = Geometry { vertices, indices, ..Geometry::default() };
+
+            let mut b = Box3::default();
+            for v in &g.vertices {
+                b.expand_by_point(v.p());
+            }
+            let center = b.get_center();
+            let far = g.vertices.iter().fold(0., |far, v| js::max(far, center.distance_to_squared(v.p())));
+            let bits = |v: Vector3| [v.x, v.y, v.z].map(f64::to_bits);
+            let (sphere, quick) = (g.bounding_sphere(), g.bounding_box());
+            assert_eq!([bits(b.min), bits(b.max)], [bits(quick.min), bits(quick.max)]);
+            assert_eq!((bits(center), far.sqrt().to_bits()), (bits(sphere.center), sphere.radius.to_bits()));
+
+            // Without indices the cross product is stored, not added to 0.
+            let stored = g.indices.is_empty();
+            let mut sums = vec![[0f32; 3]; n];
+            let corners: Vec<_> = if stored { (0..n as u32 / 3 * 3).collect() } else { g.indices.clone() };
+            for t in corners.chunks_exact(3) {
+                let [a, b, c] = [0, 1, 2].map(|k| g.vertices[t[k] as usize].p());
+                let cross = *c.clone().sub(b).cross(*a.clone().sub(b));
+                let added = [0, 1, 2].map(|k| if stored { cross } else { *double(sums[t[k] as usize]).add(cross) });
+                for k in 0..3 {
+                    sums[t[k] as usize] = single([added[k].x, added[k].y, added[k].z]);
+                }
+            }
+            let want: Vec<_> = sums.into_iter().map(|s| *double(s).normalize()).map(|v| single([v.x, v.y, v.z]).map(f32::to_bits)).collect();
+            let got: Vec<_> = g.compute_vertex_normals().vertices.iter().map(|v| v.normal.map(f32::to_bits)).collect();
+            assert_eq!(want, got);
+        }
+    }
 }
