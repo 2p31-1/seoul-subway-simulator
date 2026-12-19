@@ -80,7 +80,7 @@ final class RotationTests: XCTestCase {
     }
 
     func testWebPage() {
-        app.launchArguments = ["-PictureProbe", "1", "-SceneWebQuery", "route=K3&station=옥수&dir=1"]
+        app.launchArguments = ["-SceneWeb", "1", "-PictureProbe", "1", "-SceneWebQuery", "route=K3&station=옥수&dir=1"]
         // For measurements: TEST_RUNNER_SCENE_SCRIPT=$(base64 -i file.js) xcodebuild test
         if let script = ProcessInfo.processInfo.environment["SCENE_SCRIPT"].flatMap({ Data(base64Encoded: $0) }) {
             app.launchArguments += ["-SceneWebScript", String(decoding: script, as: UTF8.self)]
@@ -89,7 +89,7 @@ final class RotationTests: XCTestCase {
     }
 
     func testNative() {
-        app.launchArguments = ["-NativeGame", "1", "-PictureProbe", "1", "-NativeElements", "1", "-NativeGameQuery", "route=K3&station=옥수&dir=1"]
+        app.launchArguments = ["-PictureProbe", "1", "-NativeElements", "1", "-NativeGameQuery", "route=K3&station=옥수&dir=1"]
         tour("native")
     }
 }
