@@ -66,7 +66,7 @@ impl Planting<'_> {
     fn shade(&self, b: &Batch, x: f64, y: f64, z: f64, size: f64) {
         soil_shade(b, |x, z| pavement(self.land, x, z), x, y, z, size);
     }
-    pub fn plant(&self, b: &Batch, x: f64, z: f64, height: f64, width: f64, seed: &Random, shade: bool) {
+    fn plant(&self, b: &Batch, x: f64, z: f64, height: f64, width: f64, seed: &Random, shade: bool) {
         let Some(y) = self.root(x, z, width) else { return };
         tree(b, x, y, z, height, seed, width, true);
         if shade {
