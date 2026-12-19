@@ -144,7 +144,7 @@ fn main() {
     let input = read(&mut std::fs::read(format!("{base}.port")).unwrap().as_slice());
     let (course, ride) = (course(&input), &input["ride"]);
     let own = &course.line;
-    let stop = |v: &Value| own.stops.iter().find(|s| s.name == v.text()).unwrap().clone();
+    let stop = |v: &Value| own.stops.iter().find(|s| s.name == v["name"].text() && s.d == v["d"].num()).unwrap().clone();
     let run = Run {
         destination: ride["destination"].text().into(),
         number: word(&ride["number"]),
@@ -166,7 +166,7 @@ fn main() {
         b
     });
     let changeover = ride["changeover"].some().map(|_| {
-        let (at, last) = (ride["position"].num(), stop(&ride["destination"]).name);
+        let (at, last) = (ride["position"].num(), ride["destination"].text());
         let last = course.stations.iter().rfind(|s| s.stop.name == last).unwrap().d;
         ChangeoverState::new(&course, at, last, ride["ride"].bool())
     });
