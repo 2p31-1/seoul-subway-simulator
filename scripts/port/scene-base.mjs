@@ -27,10 +27,12 @@ const run=async p=>{
   if(land){
     const type=Object.getPrototypeOf(land)
     for(const name of ['ground','plantingClear','railPierClear']){
-      const list=asked[name]=[],own=type[name],seen=new Set()
+      const list=asked[name]=[],own=type[name],seen=new Map()
       type[name]=function(...q){
         const v=own.apply(this,q),row=[q[0],q[1],name==='ground'?0:q[2]],key=row.join()
-        if(!(name==='railPierClear'&&q[3])&&!seen.has(key)){seen.add(key);list.push(...row,+v)}
+        // 불러오는 도중 바뀌는 답은 마지막 것을 남긴다.
+        if(seen.has(key))list[seen.get(key)]=+v
+        else if(!(name==='railPierClear'&&q[3])){list.push(...row,+v);seen.set(key,list.length-1)}
         return v
       }
     }

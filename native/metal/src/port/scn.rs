@@ -104,10 +104,12 @@ impl Packet {
             // three.js sorts opaque draws by material, then in the order they
             // were made. Where surfaces touch, that order decides the pixel,
             // so each draw goes where the first of its material was.
+            // Parts that are not on screen yet appear a little later than at
+            // their full distance, as with `LOD`.
             let mut left: Vec<(u32, u64)> = fresh
                 .iter()
                 .filter(|((_, mask, _), range)| {
-                    mask & layers != 0 && range.is_none_or(|r| (r.near..r.far).contains(&eye.distance_to(r.center)))
+                    mask & layers != 0 && range.is_none_or(|r| (r.near..r.far * (1. - r.hysteresis)).contains(&eye.distance_to(r.center)))
                 })
                 .map(|((id, _, material), _)| (*id as u32, *material))
                 .collect();
