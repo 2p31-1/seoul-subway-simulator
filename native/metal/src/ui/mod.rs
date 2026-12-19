@@ -10,13 +10,14 @@ pub mod layout;
 pub mod page;
 pub mod paint;
 pub mod pass;
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(all(test, feature = "web-oracle"))]
 mod reference;
-#[cfg(target_vendor = "apple")]
+#[cfg(feature = "web-oracle")]
 pub mod script;
 pub mod style;
 pub mod svg;
+#[allow(unused_imports)] // only the iOS view
 pub use seoul_ui::touch;
-#[cfg(target_vendor = "apple")]
+#[cfg(feature = "web-oracle")]
 pub mod touch_link;
 pub mod view;

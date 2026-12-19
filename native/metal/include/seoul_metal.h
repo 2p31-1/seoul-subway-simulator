@@ -107,7 +107,8 @@ typedef struct SeoulMetalApp SeoulMetalApp;
 /* layer: CAMetalLayer* which outlives the app. options_json:
  * {"resources":bundle path,"settings":file for the preferences,
  *  "query":"route=K3&station=..","width":px,"height":px,"scale":px per pt,
- *  "insets":[top,right,bottom,left] in pt,"silent":bool} */
+ *  "insets":[top,right,bottom,left] in pt,"silent":bool,
+ *  "web":true for the web code in JavaScriptCore, to compare with} */
 SeoulMetalApp *seoul_metal_app_create(void *layer, const char *options_json);
 void seoul_metal_app_destroy(SeoulMetalApp *app);
 void seoul_metal_app_resize(const SeoulMetalApp *app, uint32_t width_px, uint32_t height_px, float scale,
@@ -133,13 +134,20 @@ void seoul_metal_app_end_editing(const SeoulMetalApp *app);
 
 /* Collect the elements of the page (VoiceOver, UI tests). */
 void seoul_metal_app_describe(const SeoulMetalApp *app, bool on);
+/* Reduce Motion, a running screen reader and Increase Contrast. */
+void seoul_metal_app_set_comfort(const SeoulMetalApp *app, bool still, bool steady, bool contrast);
+/* What a finger on the lever should feel, once: 0 nothing, 1 a step,
+ * 2 neutral, 3 emergency brake. */
+uint32_t seoul_metal_app_haptic(const SeoulMetalApp *app);
 /* What changed since the last call. */
 #define SEOUL_METAL_APP_STATE (1u << 0)
 #define SEOUL_METAL_APP_ELEMENTS (1u << 1)
 uint32_t seoul_metal_app_news(const SeoulMetalApp *app);
 /* {"state":{"screen":"select|loading|trip","stage":"on|pause|route|finish",
  *   "field":{"kind":"text|search|time","value":"..","rect":[x,y,w,h]},
- *   "error":".."},"frames":n,"first_s":[page,trip],
+ *   "error":"..","link":"https://.. or file in the bundle, to show when",
+ *   "links":"goes up"},"frames":n,"first_s":[page,trip],
+ *  "open_ms":[line read,surroundings built,first picture],
  *  "page_ms":[median,p95,max],"draw_ms":[..],"gpu_ms":[..]} */
 size_t seoul_metal_app_state_json(const SeoulMetalApp *app, char *buf, size_t cap);
 /* [{"id":n,"kind":"button|link|field|select|range|toggle|text","label":"..",

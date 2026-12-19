@@ -309,7 +309,7 @@ impl Curve for PathCurve {
                 let mut x = center.x + radius.x * js::cos(angle);
                 let mut y = center.y + radius.y * js::sin(angle);
                 if *rotation != 0. {
-                    let (c, s) = (js::cos(*rotation), js::sin(*rotation));
+                    let (s, c) = js::sin_cos(*rotation);
                     let (tx, ty) = (x - center.x, y - center.y);
                     x = tx * c - ty * s + center.x;
                     y = tx * s + ty * c + center.y;

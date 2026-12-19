@@ -3,9 +3,11 @@ use super::{
     glsl::{self, Dimension, Scalar, Slot},
     profile::{Profiler, Stamp},
     program::{Params, Source, assemble},
+    warm::{Builder, Entry, Made, Memo, Warmer},
 };
 use crate::skins;
-use std::collections::HashMap;
+use serde::{Deserialize, Serialize};
+use std::{collections::HashMap, sync::Arc};
 use wgpu::{self as g, util::DeviceExt};
 
 /// 번호를 열쇠로 쓰는 표의 해시. 그리기마다 여러 번 찾으므로 기본 해시보다 가벼워야 한다.
@@ -76,6 +78,8 @@ pub struct Shader {
     pub objects: Vec<(Object, Slot)>,
     /// 패스 묶음의 자리. 이름은 [`Gpu::names`]의 번호다.
     pub frame: Vec<(u32, Slot)>,
+    /// 이 셰이더를 만든 변형과 고친 이름.
+    pub variant: (Params, String),
     pub program: glsl::Program,
     vertex: g::ShaderModule,
     fragment: g::ShaderModule,
@@ -84,7 +88,7 @@ pub struct Shader {
 }
 
 impl Shader {
-    fn new(device: &g::Device, label: &str, program: glsl::Program) -> Self {
+    pub fn new(device: &g::Device, label: &str, program: glsl::Program) -> Self {
         let module = |source: &str| {
             let descriptor = g::ShaderModuleDescriptor {
                 label: Some(label),
@@ -179,6 +183,7 @@ impl Shader {
         Self {
             objects,
             frame: vec![],
+            variant: Default::default(),
             program,
             vertex,
             fragment,
@@ -253,7 +258,7 @@ impl Shader {
 }
 
 /// 정점 속성 하나의 배치: 형식, 간격, 인스턴스별 여부.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub struct Input {
     /// 열 하나의 형식.
     pub format: g::VertexFormat,
@@ -274,7 +279,7 @@ pub const fn floats(components: u32) -> g::VertexFormat {
 }
 
 /// 속성을 읽을 버퍼.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub enum Feed {
     /// 여러 속성을 엮은 정점 버퍼.
     Vertex,
@@ -302,8 +307,10 @@ fn places(inputs: &[Input]) -> Vec<usize> {
         .collect()
 }
 
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub struct State {
+    /// [`Gpu::shaders`]의 번호. 저장하지 않는다.
+    #[serde(skip)]
     pub shader: usize,
     pub inputs: Vec<Input>,
     pub topology: g::PrimitiveTopology,
@@ -325,8 +332,15 @@ pub const DEPTH: g::TextureFormat = g::TextureFormat::Depth32Float;
 pub struct Gpu {
     pub device: g::Device,
     pub queue: g::Queue,
-    pub shaders: Vec<Shader>,
+    /// 앱이 화면에 없는 동안 닫힌다.
+    pub gate: Arc<super::gate::Gate>,
+    pub shaders: Vec<Arc<Shader>>,
     variants: HashMap<(Params, u64), usize>,
+    /// 미리 번역한 셰이더. 쓰면 뺀다.
+    pub memo: Memo,
+    pub warmer: Warmer,
+    builder: Option<Builder>,
+    broken: std::collections::HashSet<(Params, u64)>,
     /// 패스 유니폼의 이름. 셰이더마다 같은 이름을 문자열로 다시 찾지 않게 번호를 준다.
     pub names: Vec<String>,
     pipelines: Vec<Option<g::RenderPipeline>>,
@@ -401,8 +415,13 @@ impl Gpu {
         Self {
             device,
             queue,
+            gate: Default::default(),
             shaders: vec![],
             variants: HashMap::new(),
+            memo: Default::default(),
+            warmer: Warmer::default(),
+            builder: None,
+            broken: Default::default(),
             names: vec![],
             pipelines: vec![],
             states: HashMap::new(),
@@ -434,13 +453,20 @@ impl Gpu {
             return Ok(id);
         }
         let start = std::time::Instant::now();
-        let (mut vertex, mut fragment) = assemble(params, source)?;
-        if let Some(skin) = skins::find(key) {
-            (skin.patch)(&mut vertex, &mut fragment);
-        }
-        let label = format!("{} {key} {}", params.kind, params.name);
-        let program = glsl::translate(&vertex, &fragment).map_err(|e| format!("{label}: {e}"))?;
-        let mut shader = Shader::new(&self.device, &label, program);
+        let ready = self.memo.lock().unwrap().remove(&(params.clone(), origin));
+        let program = match ready {
+            Some(p) => p,
+            None => translate(params, key, source)?,
+        };
+        let shader = Shader::new(&self.device, &format!("{} {key} {}", params.kind, params.name), program);
+        let id = self.adopt(shader, params, key, origin);
+        self.translating += start.elapsed();
+        Ok(id)
+    }
+
+    /// 만든 셰이더에 번호를 준다.
+    fn adopt(&mut self, mut shader: Shader, params: &Params, key: &str, origin: u64) -> usize {
+        shader.variant = (params.clone(), key.into());
         for (name, slot) in &shader.program.blocks[0].slots {
             let at = self.names.iter().position(|n| n == name).unwrap_or_else(|| {
                 self.names.push(name.clone());
@@ -448,10 +474,108 @@ impl Gpu {
             });
             shader.frame.push((at as u32, slot.clone()));
         }
-        self.shaders.push(shader);
+        self.shaders.push(Arc::new(shader));
         self.variants.insert((params.clone(), origin), self.shaders.len() - 1);
+        self.shaders.len() - 1
+    }
+
+    pub fn has(&self, params: &Params, origin: u64) -> bool {
+        self.variants.contains_key(&(params.clone(), origin))
+    }
+
+    /// 셰이더를 뒤에서 만들어 달라고 한다. 이미 부탁했으면 아무 일도 없다.
+    pub fn request(&mut self, params: Params, key: &str, origin: u64, source: Source) {
+        let (device, memo) = (&self.device, &self.memo);
+        let builder = self.builder.get_or_insert_with(|| Builder::new(device.clone(), memo.clone()));
+        builder.shader(params, key, origin, source);
+    }
+
+    /// 기다리지 않고 밀린 파이프라인을 뒤로 넘기고, 다 된 것을 받는다.
+    pub fn advance(&mut self) {
+        let pending = std::mem::take(&mut self.pending);
+        if !pending.is_empty() {
+            let (device, memo) = (&self.device, &self.memo);
+            let builder = self.builder.get_or_insert_with(|| Builder::new(device.clone(), memo.clone()));
+            for (id, state) in pending {
+                builder.pipeline(id, self.shaders[state.shader].clone(), state);
+            }
+        }
+        self.receive(false);
+    }
+
+    /// 뒤에서 다 된 것을 받는다. `wait`이면 부탁한 것이 모두 올 때까지 기다린다.
+    pub fn receive(&mut self, wait: bool) {
+        let done = self.builder.as_mut().map_or(vec![], |b| b.collect(wait));
+        for made in done {
+            match made {
+                Made::Shader(params, key, origin, Ok(shader)) => {
+                    if !self.has(&params, origin) {
+                        self.adopt(*shader, &params, &key, origin);
+                    }
+                }
+                // 실패는 그리는 쪽이 `shader()`에서 다시 만나 알린다.
+                Made::Shader(params, _, origin, Err(_)) => drop(self.broken.insert((params, origin))),
+                Made::Pipeline(id, pipeline) => self.pipelines[id] = Some(pipeline),
+            }
+        }
+    }
+
+    /// 뒤에서 만들다 실패한 변형.
+    pub fn is_broken(&self, params: &Params, origin: u64) -> bool {
+        self.broken.contains(&(params.clone(), origin))
+    }
+
+    pub fn is_ready(&self, id: usize) -> bool {
+        self.pipelines[id].is_some()
+    }
+
+    /// 처음 보는 변형들을 나눠 번역해 둔다. 실패는 [`Self::shader`]가 다시 만나 알린다.
+    pub fn translate_all(&mut self, mut list: Vec<(Params, &str, u64, Source)>) {
+        let start = std::time::Instant::now();
+        {
+            let memo = self.memo.lock().unwrap();
+            let mut seen = std::collections::HashSet::new();
+            list.retain(|v| {
+                let id = (v.0.clone(), v.2);
+                !self.variants.contains_key(&id) && !memo.contains_key(&id) && seen.insert(id)
+            });
+        }
+        if list.len() < 2 {
+            return;
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(list.len());
+        std::thread::scope(|s| {
+            for _ in 0..workers {
+                s.spawn(|| {
+                    while let Some((params, key, origin, source)) = list.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                        if let Ok(p) = translate(params, key, source) {
+                            self.memo.lock().unwrap().insert((params.clone(), *origin), p);
+                        }
+                    }
+                });
+            }
+        });
         self.translating += start.elapsed();
-        Ok(self.shaders.len() - 1)
+    }
+
+    /// 지금까지 만든 셰이더와 파이프라인 가운데 이름으로 다시 만들 수 있는 것.
+    pub fn manifest(&self) -> Vec<Entry> {
+        let mut out: Vec<Entry> = vec![];
+        for ((params, from), id) in &self.variants {
+            let key = &self.shaders[*id].variant.1;
+            let named = super::program::source(&params.kind, key).map(|(o, s)| super::program::origin(o, &s));
+            if named != Some(*from) {
+                continue;
+            }
+            let states = self.states.keys().filter(|s| s.shader == *id);
+            out.push(Entry {
+                params: params.clone(),
+                key: key.clone(),
+                states: states.map(|s| State { shader: 0, ..s.clone() }).collect(),
+            });
+        }
+        out
     }
 
     /// 파이프라인의 번호를 정한다. 쓰기 전에 [`Self::compile`]을 불러야 한다.
@@ -490,14 +614,14 @@ impl Gpu {
         }
         let next = std::sync::atomic::AtomicUsize::new(0);
         let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(pending.len());
-        let (this, pending, next) = (&*self, &pending, &next);
+        let (device, shaders, pending, next) = (&self.device, &self.shaders, &pending, &next);
         let made: Vec<_> = std::thread::scope(|s| {
             let workers: Vec<_> = (0..workers)
                 .map(|_| {
                     s.spawn(move || {
                         let mut made = vec![];
                         while let Some((id, state)) = pending.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
-                            made.push((*id, this.build(state)));
+                            made.push((*id, build(device, &shaders[state.shader], state)));
                         }
                         made
                     })
@@ -508,81 +632,6 @@ impl Gpu {
         for (id, pipeline) in made {
             self.pipelines[id] = Some(pipeline);
         }
-    }
-
-    fn build(&self, state: &State) -> g::RenderPipeline {
-        let shader = &self.shaders[state.shader];
-        let mut attributes: Vec<(Input, Vec<g::VertexAttribute>)> = vec![];
-        let places = places(&state.inputs);
-        for ((a, input), place) in shader.program.attributes.iter().zip(&state.inputs).zip(places) {
-            let format = input.format;
-            if place == attributes.len() {
-                attributes.push((*input, vec![]));
-            }
-            attributes[place].1.extend((0..a.columns).map(|c| g::VertexAttribute {
-                format,
-                offset: input.offset as u64 + c as u64 * format.size(),
-                shader_location: a.location + c,
-            }));
-        }
-        let buffers: Vec<_> = attributes
-            .iter()
-            .map(|(input, attributes)| {
-                Some(g::VertexBufferLayout {
-                    array_stride: input.stride as u64,
-                    step_mode: if input.instanced {
-                        g::VertexStepMode::Instance
-                    } else {
-                        g::VertexStepMode::Vertex
-                    },
-                    attributes,
-                })
-            })
-            .collect();
-        let target = state.color.map(|format| g::ColorTargetState {
-            format,
-            blend: state.blend,
-            write_mask: state.writes,
-        });
-        self.device.create_render_pipeline(&g::RenderPipelineDescriptor {
-            label: Some("web"),
-            layout: Some(&shader.layout),
-            vertex: g::VertexState {
-                module: &shader.vertex,
-                entry_point: Some("main"),
-                buffers: &buffers,
-                compilation_options: Default::default(),
-            },
-            primitive: g::PrimitiveState {
-                topology: state.topology,
-                front_face: state.front,
-                cull_mode: state.cull,
-                ..Default::default()
-            },
-            depth_stencil: state.depth.map(|(write, compare)| g::DepthStencilState {
-                format: DEPTH,
-                depth_write_enabled: Some(write),
-                depth_compare: Some(compare),
-                stencil: Default::default(),
-                bias: g::DepthBiasState {
-                    constant: state.bias.0,
-                    slope_scale: f32::from_bits(state.bias.1),
-                    clamp: 0.,
-                },
-            }),
-            multisample: g::MultisampleState {
-                count: state.samples,
-                ..Default::default()
-            },
-            fragment: state.fragment.then(|| g::FragmentState {
-                module: &shader.fragment,
-                entry_point: Some("main"),
-                compilation_options: Default::default(),
-                targets: if target.is_some() { std::slice::from_ref(&target) } else { &[] },
-            }),
-            multiview_mask: None,
-            cache: None,
-        })
     }
 
     /// 필터와 후처리처럼 한 면을 통째로 채우는 패스.
@@ -661,6 +710,89 @@ impl Gpu {
         pass.set_vertex_buffer(0, buffer.slice(..));
         pass.draw(0..count, 0..1);
     }
+}
+
+/// 변형의 GLSL을 조립해 번역한다.
+pub fn translate(params: &Params, key: &str, source: &Source) -> Result<glsl::Program, String> {
+    let (mut vertex, mut fragment) = assemble(params, source)?;
+    if let Some(skin) = skins::find(key) {
+        (skin.patch)(&mut vertex, &mut fragment);
+    }
+    glsl::translate(&vertex, &fragment).map_err(|e| format!("{} {key} {}: {e}", params.kind, params.name))
+}
+
+pub fn build(device: &g::Device, shader: &Shader, state: &State) -> g::RenderPipeline {
+    let mut attributes: Vec<(Input, Vec<g::VertexAttribute>)> = vec![];
+    let places = places(&state.inputs);
+    for ((a, input), place) in shader.program.attributes.iter().zip(&state.inputs).zip(places) {
+        let format = input.format;
+        if place == attributes.len() {
+            attributes.push((*input, vec![]));
+        }
+        attributes[place].1.extend((0..a.columns).map(|c| g::VertexAttribute {
+            format,
+            offset: input.offset as u64 + c as u64 * format.size(),
+            shader_location: a.location + c,
+        }));
+    }
+    let buffers: Vec<_> = attributes
+        .iter()
+        .map(|(input, attributes)| {
+            Some(g::VertexBufferLayout {
+                array_stride: input.stride as u64,
+                step_mode: if input.instanced {
+                    g::VertexStepMode::Instance
+                } else {
+                    g::VertexStepMode::Vertex
+                },
+                attributes,
+            })
+        })
+        .collect();
+    let target = state.color.map(|format| g::ColorTargetState {
+        format,
+        blend: state.blend,
+        write_mask: state.writes,
+    });
+    device.create_render_pipeline(&g::RenderPipelineDescriptor {
+        label: Some("web"),
+        layout: Some(&shader.layout),
+        vertex: g::VertexState {
+            module: &shader.vertex,
+            entry_point: Some("main"),
+            buffers: &buffers,
+            compilation_options: Default::default(),
+        },
+        primitive: g::PrimitiveState {
+            topology: state.topology,
+            front_face: state.front,
+            cull_mode: state.cull,
+            ..Default::default()
+        },
+        depth_stencil: state.depth.map(|(write, compare)| g::DepthStencilState {
+            format: DEPTH,
+            depth_write_enabled: Some(write),
+            depth_compare: Some(compare),
+            stencil: Default::default(),
+            bias: g::DepthBiasState {
+                constant: state.bias.0,
+                slope_scale: f32::from_bits(state.bias.1),
+                clamp: 0.,
+            },
+        }),
+        multisample: g::MultisampleState {
+            count: state.samples,
+            ..Default::default()
+        },
+        fragment: state.fragment.then(|| g::FragmentState {
+            module: &shader.fragment,
+            entry_point: Some("main"),
+            compilation_options: Default::default(),
+            targets: if target.is_some() { std::slice::from_ref(&target) } else { &[] },
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
 }
 
 #[cfg(test)]

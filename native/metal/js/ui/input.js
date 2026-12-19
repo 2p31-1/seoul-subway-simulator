@@ -197,7 +197,9 @@ const menu={
   box:undefined,select:undefined,at:0,
   open(select){
     this.close()
-    const r=select.getBoundingClientRect(),options=select.options,row=24
+    const r=select.getBoundingClientRect(),options=select.options
+    // A finger needs taller rows, and a phone has no room at its edges.
+    const coarse=matchMedia('(pointer:coarse)').matches,row=coarse?44:24,edge=coarse?innerHeight*.08:8
     const box=document.createElement('div')
     box.id='native-menu'
     this.at=Math.max(0,select.selectedIndex)
@@ -209,8 +211,8 @@ const menu={
       box.append(item)
     }
     // Like the system, put the current row over the control.
-    const tall=Math.min(innerHeight-16,options.length*row+12)
-    const top=Math.min(innerHeight-8-tall,Math.max(8,r.y+r.height/2-6-(this.at+.5)*row))
+    const tall=Math.min(innerHeight-edge*2,options.length*row+12)
+    const top=Math.min(innerHeight-edge-tall,Math.max(edge,r.y+r.height/2-6-(this.at+.5)*row))
     box.setAttribute('style',`left:${Math.max(8,r.x-6)}px;top:${top}px;width:${r.width+12}px;height:${tall}px`)
     box.setAttribute('open','')
     document.body.append(box)

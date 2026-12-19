@@ -2,7 +2,6 @@
 import {tick,report,errors} from './dom.js'
 import * as T from 'three'
 import {tally,Packer} from './pack.js'
-import {trips} from './trip.js'
 import {departure,seoulNetwork,boardable} from '../../../../src/seoul/network.ts'
 import {environmentalStart} from '../../../../src/seoul/environment.ts'
 import {Course} from '../../../../src/course.ts'
@@ -59,29 +58,6 @@ host.frame=(dt=0,now=performance.now())=>{
   return host.take()
 }
 host.render=(now=performance.now())=>world.render(now)
-/** 이식한 Rust 코드가 대신 그릴 부분. 웹 코드는 그대로 돌지만 그 물체는 묶음의 모든 패스에서 빠지고,
- * 묶음의 native에 무엇이 있어야 하는지가 실린다. 바꾼 뒤 resync하면 받는 쪽도 처음부터 맞춘다. */
-host.replace=names=>{
-  for(const name of names)if(!parts[name])throw Error('교체할 수 없는 부분 '+name)
-  replaced=new Set(names);tripSent=undefined
-}
-const parts={
-  track:w=>[...w.track.values()].map(b=>b.group),
-  stations:w=>[...w.stations.values()].map(s=>s.group),
-  train:w=>[...w.train?.cars??[],...w.contacts]
-}
-let replaced=new Set(),tripSent
-const skip=w=>new Set([...replaced].flatMap(name=>parts[name](w)))
-function nativePart(w,full){
-  if(!replaced.size)return null
-  const s=w.sim,trip=trips.get(s.plan),fresh=full||tripSent!==trip
-  if(!trip||trip.booking?.run<0)throw Error('노선을 만든 인자를 알 수 없음')
-  tripSent=trip
-  return {modules:[...replaced],track:[...w.track.keys()],stations:[...w.stations.values()].filter(s=>!s.pending).map(s=>s.st.index),
-    signal:{position:s.position,elapsed:s.elapsed,serviceTime:s.serviceTime,last:s.final.index,current:s.current.index,stopped:s.stopped,
-      closed:s.phase==='closed',departureTime:s.departureTime??null},
-    trip:fresh?trip:null}
-}
 host.take=()=>{
   const w=world,k=w.renderer.packer
   k.frame={exposure:w.film.exposure,daylight:w.film.daylight,high:prefs.quality!=='low',size:w.renderer.size,mode:w.mode,light:w.day,
@@ -89,7 +65,6 @@ host.take=()=>{
   k.state={route:sim.course.line.code,dir:sim.course.dir,position:sim.position,speed:sim.speed,accel:sim.accel,notch:sim.notch,reverser:sim.reverser,
     phase:sim.phase,doors:sim.doors,left:sim.left,right:sim.right,station:sim.current.stop.name,next:sim.target.stop.name,
     distance:sim.target.d-sim.position,limit:sim.lineSpeed,tunnel:sim.course.tunnel(sim.position)}
-  k.native=nativePart(w,k.seq===0)
   // 앞 장면과 이 장면을 만들며 나온 임시 값을 장면마다 한 번 치운다.
   if(w.renderer.fresh){w.renderer.fresh=false;globalThis.native?.garbage?.()}
   return k.take()
@@ -125,7 +100,6 @@ function attach(w){
   const {film,renderer}=w
   film.render=(scene,camera)=>{renderer.setRenderTarget(null);renderer.render(scene,camera)}
   film.prepare=async()=>{}
-  renderer.skip=()=>skip(w)
   // 다음 장면을 만드는 동안 끝난 장면을 쥐고 있지 않는다.
   renderer.disposed=()=>{if(world===w){world=undefined;sim=undefined;host.ready=false}}
   renderer.fresh=true

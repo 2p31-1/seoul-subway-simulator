@@ -104,6 +104,9 @@ pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, 
     if t.fault.is_none() && !show.bare {
         if s.hidden { desk.shown_again() } else { desk.instruments() }
     }
+    if t.fault.is_none() && !s.hidden && !s.caption.is_empty() {
+        desk.caption();
+    }
     let list = show.layer.and_then(|l| desk.layer(l));
     if let Some(((list, _), at)) = list.zip(show.scroll) {
         desk.ui.tree.nodes[list].scroll = at;
@@ -159,6 +162,21 @@ impl Desk<'_, '_> {
             self.score(PANEL.absolute_at(at), false);
         }
         self.ui.tree.leave(at);
+    }
+    /// Announcement without a voice, see src/seoul/announcement.ts.
+    fn caption(&mut self) {
+        let Window { width, height, .. } = self.w;
+        let size = (0.012 * width).clamp(12., 16.);
+        let style = Style {
+            size: [Length::MaxContent, Auto],
+            max: [Px((0.78 * width).min(40. * size)), Auto],
+            shift: [-0.5, 0.],
+            text_align: Align::Center,
+            wrap: Wrap::WordsAnywhere,
+            ..PANEL.pad(sides(8., 14.)).text(Type::new(size, 400., PAPER).line(1.5))
+        };
+        let top = (0.15 * height).clamp(98., 132.);
+        self.ui.text(style.absolute_at([Px(top), Auto, Auto, Part(0.5)]), &self.s.caption);
     }
     /// The trip card shows the next limits, and other panels hang below it.
     fn guided(&self) -> bool {

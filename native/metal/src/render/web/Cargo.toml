@@ -18,6 +18,14 @@ path = "main.rs"
 # Comparison of ported models with the web scene. Development only.
 oracle = ["seoul-port/oracle"]
 
+[[example]]
+name = "crowd"
+required-features = ["oracle"]
+
+[[example]]
+name = "land-swap"
+required-features = ["oracle"]
+
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 glam = { version = "0.30", features = ["bytemuck", "serde"] }
@@ -30,7 +38,7 @@ seoul-canvas = { path = "../../canvas" }
 seoul-port = { path = "../../port" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "metal", "wgsl"] }
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "metal", "wgsl", "serde"] }
 
 [dev-dependencies]
 log = "0.4"

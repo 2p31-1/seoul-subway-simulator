@@ -59,7 +59,10 @@ export default {
     }
     return {input:steps,output}
   },
-  model:async()=>{const scene=new T.Scene();new RoadTraffic(scene,await surfaces());return {input:null,output:draws(scene).map(d=>({...d,instances:null,sphere:null,visible:true,material:undefined}))}},
+  model:async()=>{const scene=new T.Scene();new RoadTraffic(scene,await surfaces())
+    // 빈 인스턴스 그리기는 목록에서 빠지므로 하나씩 있는 것으로 한다.
+    scene.traverse(o=>{if(o.isInstancedMesh)o.count=1})
+    return {input:null,output:draws(scene).map(d=>({...d,instances:null,sphere:null,visible:true,material:undefined}))}},
   vehicles:async()=>{
     const roads=await streets(),lane=tile(roads,12,-2,{visible:true})[3],out=[]
     for(const t of [0,17.3,-400,1e5])eachVehicle(lane,t,(k,s)=>out.push([k,s,lanePosition(lane,s,new T.Vector3())]))

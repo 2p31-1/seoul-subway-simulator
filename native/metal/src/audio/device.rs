@@ -75,6 +75,11 @@ struct State {
     bank: local::Bank,
     mailbox: Mutex<Mailbox>,
     engine: Mutex<Engine>,
+}
+
+/// What the callback of one queue may touch.
+struct Link {
+    state: Arc<State>,
     closed: AtomicBool,
 }
 
@@ -96,19 +101,22 @@ impl State {
     }
 }
 
-pub(super) struct Queue {
-    /// Null without a device.
+/// A running AudioQueue.
+struct Device {
     raw: Handle,
+    link: Arc<Link>,
+}
+
+/// The engine and the device it plays on. A device may fail, or come late.
+/// The engine keeps the ride until the next one is there.
+pub(super) struct Queue {
+    device: Option<Device>,
     /// Rendered by `record` rather than by a device.
     offline: bool,
     state: Arc<State>,
 }
 
 impl Queue {
-    pub(super) fn bank(&self) -> &local::Bank {
-        &self.state.bank
-    }
-
     fn idle(offline: bool) -> Self {
         let state = Arc::new(State {
             bank: local::Bank::load(),
@@ -118,10 +126,9 @@ impl Queue {
                 spoken: Vec::with_capacity(16),
             }),
             engine: Mutex::new(Engine::new()),
-            closed: AtomicBool::new(false),
         });
         Self {
-            raw: ptr::null_mut(),
+            device: None,
             offline,
             state,
         }
@@ -132,6 +139,15 @@ impl Queue {
         Self::idle(true)
     }
 
+    /// Without a device if there is none or this process is silent.
+    pub(super) fn open() -> Self {
+        let mut queue = Self::idle(false);
+        if !super::silenced() {
+            queue.device = Device::open(&queue.state);
+        }
+        queue
+    }
+
     /// The next samples of an offline queue, interleaved stereo.
     pub(super) fn record(&self, samples: &mut [f32]) {
         if self.offline {
@@ -139,9 +155,9 @@ impl Queue {
         }
     }
 
-    /// Whether commands reach an engine that renders.
+    /// Whether anything sent here is heard or recorded.
     pub(super) fn audible(&self) -> bool {
-        self.offline || !self.raw.is_null()
+        self.offline || self.device.is_some()
     }
 
     /// Spoken lines which began (true) or ended since the last call.
@@ -150,93 +166,27 @@ impl Queue {
         mail.map_or_else(|_| Vec::new(), |mut mail| mail.spoken.drain(..).collect())
     }
 
-    pub(super) fn open() -> Option<Self> {
-        let mut queue = Self::idle(false);
-        // The sample bank stays available to the controls, but no device is
-        // ever opened.
-        if super::silenced() {
-            return Some(queue);
-        }
-        let format = Format {
-            rate: RATE as f64,
-            id: u32::from_be_bytes(*b"lpcm"),
-            flags: 1 | 8, // kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked
-            packet_bytes: 8,
-            packet_frames: 1,
-            frame_bytes: 8,
-            channels: 2,
-            bits: 32,
-            reserved: 0,
-        };
-        let mut raw = ptr::null_mut();
-        // SAFETY: context has a stable address through synchronous disposal.
-        // A null run loop gives AudioToolbox its own playback thread.
-        unsafe {
-            let status = AudioQueueNewOutput(
-                &format,
-                refill,
-                Arc::as_ptr(&queue.state).cast_mut().cast(),
-                ptr::null_mut(),
-                ptr::null_mut(),
-                0,
-                &mut raw,
-            );
-            if status != 0 || raw.is_null() {
-                return None;
-            }
-            queue.raw = raw;
-            for _ in 0..3 {
-                let mut buffer = ptr::null_mut();
-                if AudioQueueAllocateBuffer(raw, BYTES, &mut buffer) != 0 || buffer.is_null() {
-                    return None;
-                }
-                let data = (*buffer).data;
-                if (*buffer).capacity < BYTES || data.is_null() || !data.is_aligned() {
-                    return None;
-                }
-                // Prime with initialized silence. Each subsequent callback
-                // can safely build a slice of floats of the same length.
-                data.write_bytes(0, FRAMES * 2);
-                (*buffer).size = BYTES;
-                if AudioQueueEnqueueBuffer(raw, buffer, 0, ptr::null()) != 0 {
-                    return None;
-                }
-            }
-            if AudioQueueStart(raw, ptr::null()) != 0 {
-                return None;
-            }
-            Some(queue)
-        }
-    }
-
-    /// False once the queue stopped or could not re-enqueue a buffer.
+    /// Play on, on a new device if the old one was torn down or none ever
+    /// opened. The ride, the music and a spoken line go on where they were.
     #[cfg(target_os = "ios")]
-    pub(super) fn running(&self) -> bool {
-        const IS_RUNNING: u32 = u32::from_be_bytes(*b"aqrn");
-        if self.state.closed.load(Ordering::Acquire) {
-            return false;
+    pub(super) fn recover(&mut self) {
+        if super::silenced() || self.device.as_ref().is_some_and(|d| d.running() || d.restart()) {
+            return;
         }
-        let mut value = 0u32;
-        let mut size = size_of::<u32>() as u32;
-        // SAFETY: a UInt32 property read into a correctly sized buffer.
-        let status = unsafe {
-            AudioQueueGetProperty(self.raw, IS_RUNNING, (&raw mut value).cast(), &mut size)
-        };
-        status == 0 && value != 0
-    }
-
-    /// Resume a queue the system stopped. Its primed buffers are still
-    /// enqueued unless a refill failed, in which case it must be rebuilt.
-    #[cfg(target_os = "ios")]
-    pub(super) fn restart(&self) -> bool {
-        // SAFETY: the queue is alive and owned by self.
-        !self.state.closed.load(Ordering::Acquire)
-            && unsafe { AudioQueueStart(self.raw, ptr::null()) } == 0
+        // Drop the dead queue first so only one ever owns the hardware.
+        self.device = None;
+        self.device = Device::open(&self.state);
     }
 
     pub(super) fn send(&self, commands: impl IntoIterator<Item = Command>) {
         if !self.audible() {
-            return; // Silenced: nothing was opened.
+            // Nobody renders. Know the train in case a device comes.
+            if let Ok(mut engine) = self.state.engine.lock() {
+                let lasting = |c: &Command| matches!(c, Command::Ride(_) | Command::Layer(_) | Command::Hold(_));
+                commands.into_iter().filter(lasting).for_each(|c| engine.receive(c));
+                engine.retired.clear();
+            }
+            return;
         }
         // Only the app thread may wait. The audio side takes the commands
         // without blocking or leaves them for its next buffer.
@@ -258,33 +208,112 @@ impl Queue {
     }
 }
 
+impl Device {
+    fn open(state: &Arc<State>) -> Option<Self> {
+        let format = Format {
+            rate: RATE as f64,
+            id: u32::from_be_bytes(*b"lpcm"),
+            flags: 1 | 8, // kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked
+            packet_bytes: 8,
+            packet_frames: 1,
+            frame_bytes: 8,
+            channels: 2,
+            bits: 32,
+            reserved: 0,
+        };
+        let link = Arc::new(Link {
+            state: state.clone(),
+            closed: AtomicBool::new(false),
+        });
+        let mut raw = ptr::null_mut();
+        // SAFETY: context has a stable address through synchronous disposal.
+        // A null run loop gives AudioToolbox its own playback thread.
+        unsafe {
+            let status = AudioQueueNewOutput(
+                &format,
+                refill,
+                Arc::as_ptr(&link).cast_mut().cast(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                0,
+                &mut raw,
+            );
+            if status != 0 || raw.is_null() {
+                return None;
+            }
+            // Disposes of the queue on every early return.
+            let device = Self { raw, link };
+            for _ in 0..3 {
+                let mut buffer = ptr::null_mut();
+                if AudioQueueAllocateBuffer(raw, BYTES, &mut buffer) != 0 || buffer.is_null() {
+                    return None;
+                }
+                let data = (*buffer).data;
+                if (*buffer).capacity < BYTES || data.is_null() || !data.is_aligned() {
+                    return None;
+                }
+                // Prime with initialized silence. Each subsequent callback
+                // can safely build a slice of floats of the same length.
+                data.write_bytes(0, FRAMES * 2);
+                (*buffer).size = BYTES;
+                if AudioQueueEnqueueBuffer(raw, buffer, 0, ptr::null()) != 0 {
+                    return None;
+                }
+            }
+            (AudioQueueStart(raw, ptr::null()) == 0).then_some(device)
+        }
+    }
+
+    /// False once the queue stopped or could not re-enqueue a buffer.
+    #[cfg(target_os = "ios")]
+    fn running(&self) -> bool {
+        const IS_RUNNING: u32 = u32::from_be_bytes(*b"aqrn");
+        if self.link.closed.load(Ordering::Acquire) {
+            return false;
+        }
+        let mut value = 0u32;
+        let mut size = size_of::<u32>() as u32;
+        // SAFETY: a UInt32 property read into a correctly sized buffer.
+        let status = unsafe {
+            AudioQueueGetProperty(self.raw, IS_RUNNING, (&raw mut value).cast(), &mut size)
+        };
+        status == 0 && value != 0
+    }
+
+    /// Resume a queue the system stopped. Its primed buffers are still
+    /// enqueued unless a refill failed, in which case it must be rebuilt.
+    #[cfg(target_os = "ios")]
+    fn restart(&self) -> bool {
+        // SAFETY: the queue is alive and owned by self.
+        !self.link.closed.load(Ordering::Acquire)
+            && unsafe { AudioQueueStart(self.raw, ptr::null()) } == 0
+    }
+}
+
 unsafe extern "C" fn refill(ctx: Handle, queue: Handle, buffer: *mut Buffer) {
     // SAFETY: Only our primed buffers can be returned here. AudioToolbox
     // hands the client exclusive access until the buffer is re-enqueued.
-    // Queue::drop synchronously drains callbacks before releasing State.
-    let state = unsafe { &*ctx.cast::<State>() };
-    if state.closed.load(Ordering::Acquire) {
+    // Device::drop synchronously drains callbacks before releasing the Link.
+    let link = unsafe { &*ctx.cast::<Link>() };
+    if link.closed.load(Ordering::Acquire) {
         return;
     }
     let samples = unsafe { std::slice::from_raw_parts_mut((*buffer).data, FRAMES * 2) };
-    state.fill(samples);
-    if !state.closed.load(Ordering::Acquire) {
+    link.state.fill(samples);
+    if !link.closed.load(Ordering::Acquire) {
         // SAFETY: exclusive ownership ends at the enqueue call.
         unsafe {
             (*buffer).size = BYTES;
             if AudioQueueEnqueueBuffer(queue, buffer, 0, ptr::null()) != 0 {
-                state.closed.store(true, Ordering::Release);
+                link.closed.store(true, Ordering::Release);
             }
         }
     }
 }
 
-impl Drop for Queue {
+impl Drop for Device {
     fn drop(&mut self) {
-        self.state.closed.store(true, Ordering::Release);
-        if self.raw.is_null() {
-            return;
-        }
+        self.link.closed.store(true, Ordering::Release);
         // SAFETY: The queue is uniquely owned here. Synchronous stop
         // can call refill; closed prevents re-enqueuing during shutdown.
         unsafe {
@@ -292,8 +321,32 @@ impl Drop for Queue {
             if AudioQueueDispose(self.raw, 1) != 0 {
                 // A device failure must never make a late callback use a
                 // dangling context if teardown could not be confirmed.
-                std::mem::forget(self.state.clone());
+                std::mem::forget(self.link.clone());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio::rail::{Mixer, Train};
+
+    /// On iOS the first queue may fail while the session is being activated,
+    /// and the system may tear one down in a ride.
+    #[test]
+    fn the_train_waits_for_a_device() {
+        let train = Train { code: "K3", number: "312025", length: 20. };
+        let ride = Command::Ride(Some(Box::new(Mixer::new(f64::from(RATE), &train))));
+        let mut queue = Queue::idle(false);
+        assert!(!queue.audible());
+        queue.send([ride, Command::Layer(b'3')]);
+        assert!(queue.state.mailbox.lock().unwrap().commands.is_empty());
+        assert!(queue.state.engine.lock().unwrap().riding());
+        // The next ride replaces it, also without a device.
+        queue.send([Command::Ride(None)]);
+        assert!(!queue.state.engine.lock().unwrap().riding());
+        queue.offline = true;
+        assert!(queue.audible());
     }
 }

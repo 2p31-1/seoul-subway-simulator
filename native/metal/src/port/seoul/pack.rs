@@ -1,11 +1,13 @@
 //! The map around the lines as build.rs packs it: the roads, side tracks,
-//! distant towers, elevations and land cover of `public/data`, ready to use
+//! distant towers, power lines, elevations and land cover of `public/data`, ready to use
 //! without unzipping or reading JSON. Numbers are little-endian. Coordinates
 //! are in tenths of a metre: the nearest double to a tenth is also what
 //! JSON gives.
 use super::cover::CoverTile;
+use crate::material::KeyMap;
 use crate::scene::far_land::Raster;
 use crate::scene::land::{Towers, Yards};
+use crate::scene::powerlines::{self, Support};
 use crate::scene::road_network::{Cell, Road, RoadId};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -16,6 +18,7 @@ static TOWERS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/towers.pack"));
 static YARDS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/yards.pack"));
 static DEM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/dem.pack"));
 static COVER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/cover.pack"));
+static POWER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/power.pack"));
 
 #[derive(Clone, Copy)]
 struct Bytes(&'static [u8]);
@@ -129,15 +132,15 @@ impl Streets {
     }
 }
 
-fn grid<const N: usize>(bytes: &'static [u8], row: impl Fn(&mut Bytes) -> [f64; N]) -> HashMap<Cell, Box<[[f64; N]]>> {
+/// The cells in the order of the file.
+fn grid<const N: usize, T: FromIterator<(Cell, Box<[[f64; N]]>)>>(bytes: &'static [u8], row: impl Fn(&mut Bytes) -> [f64; N]) -> T {
     let mut s = Bytes(bytes);
     let tiles = s.count();
-    let mut out = HashMap::with_capacity(tiles);
-    for _ in 0..tiles {
+    let cells = (0..tiles).map(|_| {
         let (cell, count) = (s.cell(), s.count());
-        out.insert(cell, (0..count).map(|_| row(&mut s)).collect());
-    }
-    out
+        (cell, (0..count).map(|_| row(&mut s)).collect())
+    });
+    cells.collect()
 }
 pub fn yards() -> Yards {
     grid(YARDS, Bytes::ends)
@@ -156,6 +159,57 @@ pub fn raster() -> Raster {
         (Bytes(key).cell(), samples.collect())
     };
     DEM.chunks_exact(4 + 65 * 65 * 2).map(tile).collect()
+}
+
+/// Poles, towers and the spans between them, read from the pack as they are
+/// asked for. Only the cells are listed at the start.
+#[derive(Debug)]
+pub struct Power {
+    supports: &'static [[u8; 14]],
+    /// The cells of the street lines and of the high voltage lines.
+    pub grids: [KeyMap<i64, PowerCell>; 2],
+}
+/// Numbers of the supports in a cell and at the ends of its spans.
+#[derive(Clone, Copy, Debug)]
+pub struct PowerCell {
+    supports: &'static [[u8; 4]],
+    spans: &'static [[[u8; 4]; 2]],
+}
+impl PowerCell {
+    pub fn supports(&self) -> impl ExactSizeIterator<Item = usize> {
+        self.supports.iter().map(|n| u32::from_le_bytes(*n) as usize)
+    }
+    pub fn spans(&self) -> impl ExactSizeIterator<Item = [usize; 2]> {
+        self.spans.iter().map(|s| s.map(|n| u32::from_le_bytes(n) as usize))
+    }
+}
+impl Power {
+    pub fn open() -> Self {
+        let mut s = Bytes(POWER);
+        let count = s.count();
+        let supports = s.skip(count * 14).as_chunks().0;
+        let grids = std::array::from_fn(|_| {
+            let count = s.count();
+            let cells = (0..count).map(|_| {
+                let ((i, j), supports, spans) = (s.cell(), s.count(), s.count());
+                let supports = s.skip(supports * 4).as_chunks().0;
+                let spans = s.skip(spans * 8).as_chunks().0.as_chunks().0;
+                (powerlines::key(i.into(), j.into()), PowerCell { supports, spans })
+            });
+            cells.collect()
+        });
+        Self { supports, grids }
+    }
+    pub fn count(&self) -> usize {
+        self.supports.len()
+    }
+    pub fn support(&self, i: usize) -> Support {
+        let mut s = Bytes(&self.supports[i]);
+        // One pole stands at x = -0.
+        let [x, z] = [s.i32(), s.i32()].map(|v| if v == i32::MIN { -0. } else { f64::from(v) / 10. });
+        let (heading, height) = (s.i16().into(), s.i16().into());
+        Support(x, z, heading, s.byte().into(), height, s.byte().into())
+    }
 }
 
 /// The runs of every land cover tile.
@@ -220,7 +274,11 @@ mod tests {
             assert!(columns(a).iter().zip(columns(b)).all(|(a, b)| a.to_bits() == b.to_bits()), "road {id}: {a:?} {b:?}");
             assert_eq!((&a.name, &a.english, a.chained, &a.kind), (&b.name, &b.english, b.chained, &b.kind), "road {id}");
         }
-        same(&tiles(far), &towers());
+        let (far, packed): (HashMap<_, _>, _) = (tiles(far), towers());
+        assert_eq!(far.len(), packed.values().count());
+        for (k, rows) in &far {
+            assert_eq!(Some(&**rows), packed.get(k), "{k:?}");
+        }
         same(&tiles(json("yards")), &yards());
         let dem: HashMap<Cell, Box<[f64]>> = tiles(json("dem"));
         let raster = raster();
@@ -232,5 +290,26 @@ mod tests {
         let cover = Cover::open();
         assert_eq!((source.keys().count(), cover.keys().count()), (386, 386));
         assert!(source.keys().all(|k| source.tile(k) == cover.tile(k)));
+    }
+    #[test]
+    fn power_pack_equals_the_file() {
+        type Lists = (Vec<usize>, Vec<[usize; 2]>);
+        let (nodes, spans): (Vec<[f64; 6]>, Vec<[usize; 2]>) = json("power");
+        let power = Power::open();
+        assert_eq!((nodes.len(), spans.len(), power.count()), (117439, 92283, 117439));
+        let mut grids: [HashMap<i64, Lists>; 2] = Default::default();
+        let key = |x: f64, z: f64| powerlines::key((x / 250.).floor(), (z / 250.).floor());
+        for (i, n) in nodes.iter().enumerate() {
+            let p = power.support(i);
+            assert_eq!(n.map(f64::to_bits), [p.0, p.1, p.2, p.3, p.4, p.5].map(f64::to_bits), "support {i}");
+            grids[usize::from(n[3] >= 2.)].entry(key(n[0], n[1])).or_default().0.push(i);
+        }
+        for s in spans {
+            let [a, b] = s.map(|i| nodes[i]);
+            let cell = key((a[0] + b[0]) / 2., (a[1] + b[1]) / 2.);
+            grids[usize::from(a[3].max(b[3]) >= 2.)].entry(cell).or_default().1.push(s);
+        }
+        let packed = power.grids.each_ref().map(|g| g.iter().map(|(k, c)| (*k, (c.supports().collect(), c.spans().collect()))).collect());
+        assert!(grids == packed, "cells of the power lines");
     }
 }

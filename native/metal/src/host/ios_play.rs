@@ -1,0 +1,332 @@
+//! The game without JavaScript behind the iOS view: passes what UIKit sends
+//! to `sim::native` and tells it what changed.
+use super::{ELEMENTS, Engine, GAP, Options, Shared, State, keep, lock, log};
+use crate::{
+    app::screen::Screen,
+    audio::Sound,
+    render::SurfaceSource,
+    sim::{
+        native::{Native, Request},
+        page::wall_clock,
+        order::Order,
+    },
+    ui::{access, event, gesture, touch},
+};
+use seoul_port::game::{Key, KeyPress, Stage};
+use seoul_ui::{
+    desk::Window,
+    edit,
+    interface::{Event, Phase, TypingKind},
+    touch::Screen as Panel,
+};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+        mpsc::Receiver,
+    },
+    time::Instant,
+};
+
+pub struct Play<'a> {
+    shared: &'a Shared,
+    game: Native,
+    screen: Screen,
+    inbox: Receiver<Order>,
+    /// File of the settings, if they are kept.
+    store: PathBuf,
+    insets: [f32; 4],
+    comfort: event::Comfort,
+    describe: bool,
+    started: Instant,
+    previous: Option<f64>,
+    /// Milliseconds of the trip. Stands still while the app is away.
+    clock: f64,
+    dirty: bool,
+    drawn: usize,
+    queued: Arc<AtomicUsize>,
+    timings: Arc<Mutex<Vec<f64>>>,
+}
+
+fn window(width: u32, height: u32, scale: f64) -> Window {
+    let scale = scale as f32;
+    Window { width: width as f32 / scale, height: height as f32 / scale, scale }
+}
+
+impl<'a> Play<'a> {
+    pub fn new(shared: &'a Shared, source: SurfaceSource, options: Options, inbox: Receiver<Order>) -> Result<Self, String> {
+        let size = (options.width.max(1), options.height.max(1));
+        let screen = Screen::new(source, size)?;
+        let sound = (!options.silent).then(Sound::new);
+        let settings = std::fs::read_to_string(&options.settings).unwrap_or_default();
+        let place = window(size.0, size.1, options.scale);
+        let (device, queue) = (screen.device.clone(), screen.queue.clone());
+        let mut game = Native::new(&options.resources, &settings, place, device, queue, sound)?;
+        game.resize(place, true, options.insets);
+        choose(&mut game, &options.query);
+        Ok(Self {
+            shared,
+            game,
+            screen,
+            inbox,
+            store: options.settings,
+            insets: options.insets,
+            comfort: Default::default(),
+            describe: false,
+            started: Instant::now(),
+            previous: None,
+            clock: 0.,
+            dirty: true,
+            drawn: 0,
+            queued: Arc::default(),
+            timings: Arc::default(),
+        })
+    }
+
+    fn receive(&mut self) {
+        while let Ok(order) = self.inbox.try_recv() {
+            match order {
+                Order::Event(event) => self.event(event),
+                Order::Insets(insets) => self.insets = insets,
+                Order::Size { width, height, scale } => {
+                    self.game.resize(window(width, height, scale), true, self.insets);
+                    self.dirty = true;
+                }
+                Order::Describe(on) => {
+                    self.describe = on;
+                    self.dirty = true;
+                }
+                // The rest is for the page.
+                _ => (),
+            }
+        }
+    }
+    fn event(&mut self, event: event::Event) {
+        use event::Event as In;
+        let game = &mut self.game;
+        match event {
+            In::Touch { phase, id, x, y, .. } => {
+                let phase = match phase {
+                    gesture::Phase::Down => Phase::Down,
+                    gesture::Phase::Move => Phase::Move,
+                    gesture::Phase::Up => Phase::Up,
+                    gesture::Phase::Cancel => Phase::Cancel,
+                };
+                game.event(Event::Point { phase, id: id.into(), x, y, touch: true });
+            }
+            In::Wheel { x, y, dx, dy, modifiers } => {
+                game.wheel([x as f32, y as f32], [dx as f32, dy as f32], modifiers & 1 != 0);
+            }
+            In::Key { code, down, repeat, modifiers, .. } => {
+                if down && game.session.ui.takes_keys() {
+                    if let Some(key) = editing(&code) {
+                        game.edit(key);
+                    }
+                } else if let Some(key) = Key::parse(&code) {
+                    let press = KeyPress { key, repeat, shift: modifiers & 1 != 0, command: modifiers & 14 != 0 };
+                    game.key(press, down);
+                }
+            }
+            In::Text(text) => _ = game.event(Event::Text(text)),
+            In::Compose(text) => _ = game.event(Event::Compose(text)),
+            In::Replace(text) => _ = game.event(Event::Replace(text)),
+            In::Done | In::Blur => _ = game.event(Event::Blur),
+            In::Visible(on) => game.hide(!on),
+            In::Comfort(comfort) => {
+                self.comfort = comfort;
+                self.dirty = true;
+            }
+            // Only the window of the Mac sends the mouse this way.
+            In::Pointer { .. } => (),
+        }
+    }
+    /// The controls of the trip are made anew with every trip and size.
+    fn comfort(&mut self) {
+        let event::Comfort { still, steady, contrast } = self.comfort;
+        self.game.session.ui.still(still);
+        if let Some(hud) = self.game.session.ui.small() {
+            (hud.still, hud.steady) = (still, steady);
+            if hud.screen().contrast != contrast {
+                hud.resize(Panel { contrast, ..hud.screen() });
+            }
+        }
+    }
+
+    fn requests(&mut self) {
+        for request in self.game.requests() {
+            match request {
+                Request::Save(settings) if !self.store.as_os_str().is_empty() => {
+                    let folder = self.store.parent().map_or(Ok(()), std::fs::create_dir_all);
+                    if let Err(e) = folder.and_then(|()| std::fs::write(&self.store, settings)) {
+                        log(&format!("설정 저장: {e}"));
+                    }
+                }
+                Request::Haptic(notch) => {
+                    let kind = match touch::haptic(notch) {
+                        touch::Haptic::Step => 1,
+                        touch::Haptic::Neutral => 2,
+                        touch::Haptic::Emergency => 3,
+                    };
+                    self.shared.haptic.store(kind, Ordering::Release);
+                }
+                Request::Browse(link) => self.shared.state(|s| {
+                    s.link = link.into();
+                    s.links += 1;
+                }),
+                // An app always fills its window here.
+                Request::Save(_) | Request::Fullscreen => (),
+            }
+        }
+    }
+    fn publish(&mut self, changed: bool) {
+        let session = &self.game.session;
+        let (screen, stage) = if session.riding() {
+            let stage = match session.game().map(|g| g.stage) {
+                Some(Stage::Pause) => "pause",
+                Some(Stage::Route) => "route",
+                Some(Stage::Finish) => "finish",
+                _ => "on",
+            };
+            ("trip", Some(stage))
+        } else {
+            (if self.game.opening() { "loading" } else { "select" }, None)
+        };
+        let field = session.ui.typing().map(|t| access::Field {
+            kind: if t.kind == TypingKind::Time { "time" } else { "search" }.into(),
+            value: t.value,
+            rect: t.rect,
+        });
+        self.shared.state(|s: &mut State| {
+            if s.screen != screen {
+                s.screen = screen.into();
+            }
+            if s.stage.as_deref() != stage {
+                s.stage = stage.map(Into::into);
+            }
+            s.field = field;
+        });
+        if self.describe && changed {
+            let list = session.ui.elements().into_iter().map(|e| access::Element {
+                id: e.id,
+                kind: e.kind,
+                label: e.label,
+                value: e.value,
+                rect: e.rect,
+                disabled: e.disabled,
+                on: e.on,
+            });
+            let list: Vec<_> = list.collect();
+            let mut public = lock(&self.shared.public);
+            if public.elements != list {
+                public.elements = list;
+                drop(public);
+                self.shared.publish(ELEMENTS);
+            }
+        }
+    }
+
+    fn present(&mut self) {
+        let start = Instant::now();
+        self.screen.present(self.game.scene());
+        self.queued.fetch_add(1, Ordering::AcqRel);
+        let (queued, timings) = (self.queued.clone(), self.timings.clone());
+        self.screen.queue.on_submitted_work_done(move || {
+            queued.fetch_sub(1, Ordering::AcqRel);
+            keep(&mut lock(&timings), start.elapsed().as_secs_f64() * 1e3);
+        });
+        let mut public = lock(&self.shared.public);
+        keep(&mut public.draw, start.elapsed().as_secs_f64() * 1e3);
+        for ms in std::mem::take(&mut *lock(&self.timings)) {
+            keep(&mut public.gpu, ms);
+        }
+        public.frames += 1;
+        public.open = self.game.took.map(|t| t.as_secs_f64() * 1e3);
+        let at = self.started.elapsed().as_secs_f64();
+        public.first[0].get_or_insert(at);
+        if self.game.scene().is_some() {
+            public.first[1].get_or_insert(at);
+        }
+    }
+}
+
+impl Engine for Play<'_> {
+    fn step(&mut self, time: f64, size: Option<(u32, u32)>) {
+        if let Some((width, height)) = size {
+            self.screen.resize(width, height);
+            self.dirty = true;
+        }
+        self.game.away(false);
+        self.receive();
+        let _ = self.screen.device.poll(wgpu::PollType::Poll);
+        // A slow GPU would otherwise collect pictures and show every touch
+        // that much later. The time is made up for in the next step.
+        if self.queued.load(Ordering::Acquire) >= 2 {
+            return;
+        }
+        let dt = self.previous.replace(time).map_or(1. / 60., |before| (time - before).max(0.));
+        self.clock += if dt > GAP { 1. / 60. } else { dt } * 1e3;
+        self.comfort();
+        let start = Instant::now();
+        let patches = self.game.frame(self.clock, wall_clock());
+        keep(&mut lock(&self.shared.public).page, start.elapsed().as_secs_f64() * 1e3);
+        for patch in &patches {
+            self.screen.apply(patch);
+        }
+        while let Some(error) = self.game.errors.pop() {
+            log(&error);
+        }
+        self.requests();
+        self.publish(!patches.is_empty() || self.dirty);
+        if !patches.is_empty() || self.dirty || self.game.drawn != self.drawn {
+            (self.dirty, self.drawn) = (false, self.game.drawn);
+            self.present();
+        }
+    }
+    /// A scene that is being made goes on when the app is back.
+    fn rest(&mut self) {
+        self.receive();
+        self.requests();
+        self.game.away(true);
+        self.previous = None;
+        self.dirty = true;
+        let _ = self.screen.device.poll(wgpu::PollType::wait_indefinitely());
+    }
+}
+
+impl Drop for Play<'_> {
+    /// A thread that waits with a scene could not end.
+    fn drop(&mut self) {
+        self.game.away(false);
+    }
+}
+
+/// `route=K3&station=옥수&dir=1`, as in the address of the web edition.
+fn choose(game: &mut Native, query: &str) {
+    let value = |name: &str| query.split('&').find_map(|p| p.strip_prefix(name)?.strip_prefix('='));
+    let ui = &mut game.session.ui;
+    let Some(route) = value("route").and_then(|code| ui.catalog().find(code)) else { return };
+    let stops = &ui.catalog().routes[route].stops;
+    let stop = value("station").and_then(|name| stops.iter().position(|s| s.name == name || s.code == name));
+    let way = if value("dir") == Some("-1") { -1 } else { 1 };
+    let pick = ui.catalog().choose(route, stop, way);
+    ui.choose(pick, true);
+}
+/// A key as fields and lists take it.
+fn editing(code: &str) -> Option<edit::Key> {
+    Some(match code {
+        "ArrowLeft" => edit::Key::Left,
+        "ArrowRight" => edit::Key::Right,
+        "ArrowUp" => edit::Key::Up,
+        "ArrowDown" => edit::Key::Down,
+        "Home" => edit::Key::Home,
+        "End" => edit::Key::End,
+        "Backspace" => edit::Key::Back,
+        "Delete" => edit::Key::Delete,
+        "Enter" | "NumpadEnter" => edit::Key::Enter,
+        "Space" => edit::Key::Space,
+        "Escape" => edit::Key::Escape,
+        "Tab" => edit::Key::Tab,
+        _ => return None,
+    })
+}

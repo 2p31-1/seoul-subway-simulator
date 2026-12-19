@@ -1,5 +1,92 @@
 # iOS 장면과 화면
 
+최종 목표는 웹 코드를 실행하지 않고 macOS와 같은 Rust 엔진으로 장면·운행·화면·소리를 만드는 앱이다. 지금 배포하는 화면은 WKWebView를 쓰는 임시 방식이고, 네이티브 화면은 실행 인자로만 켠다.
+
+| 화면 | 켜는 방법 | 장면·운행·UI를 만드는 쪽 | 그리기·소리 |
+|---|---|---|---|
+| 웹 페이지와 Metal | 기본 | WKWebView 안의 웹 코드 | Rust(Metal) · 웹 |
+| **네이티브** | `-NativeGame 1` | Rust | Rust(Metal) · Rust |
+| 네이티브 비교용 | `-NativeGame web` | 앱 안의 JavaScriptCore | Rust(Metal) · Rust |
+| 이전 네이티브 | `-SceneWeb 0` | 이전 Rust 장면과 Swift 조작판 | Rust |
+
+## 네이티브 화면
+
+```
+UIKit(주 스레드)                     그리기 스레드                       장면 스레드
+NativeGameView ─ 프레임 시각 ─────► Play ─► sim::native::Native ─ 출발 ─► 장면 만들기
+   │  ▲                             │        ├ seoul-ui   화면            (렌더러를 빌려 감)
+   │  └─ 상태·요소(JSON), 진동 ─────┘        ├ seoul-port 운행·장면
+   └──── Event(손가락·키·글자) ────►         └ seoul-render, 음향
+```
+
+Swift는 레이어, 입력, 오디오 세션, 수명주기만 맡는다. 게임에 관한 판단은 하지 않는다. macOS의 `--native` 창과 같은 `Native`를 쓴다.
+
+| 파일 | 역할 |
+|---|---|
+| `SeoulMetal/NativeGameView.swift` | 레이어, 여러 손가락, 외장 키보드·트랙패드, 시스템 키보드, 진동, VoiceOver 요소 |
+| `SeoulMetal/NativeGameViewController.swift` | 앱 전환, 통화 중단, 화면 꺼짐 방지, 오류와 출처 표시 |
+| `native/metal/src/host/ios_app.rs` | `seoul_metal_app_*` C ABI와 그리기 스레드, 비교용 엔진 |
+| `native/metal/src/host/ios_play.rs` | UIKit의 입력을 `Native`에 넘기고 바뀐 상태를 알림 |
+| `native/metal/src/ui/event.rs` | 플랫폼과 무관한 입력 |
+
+- **배경**: 앱을 떠나면 운행을 일시정지하고, 만들던 장면과 GPU에 남은 일이 끝날 때까지 최대 3초 기다린다. 배경에서 GPU를 쓰면 시스템이 작업을 거부한다.
+- **긴 걸음**: 1초 넘게 멈추면 그 시간은 운행 시간에 넣지 않는다.
+- **GPU 대기**: 끝나지 않은 화면이 둘이면 한 걸음 쉬고, 지난 시간은 다음 걸음에 더한다.
+- **글자 입력**: 포커스를 받은 입력란과 같은 내용의 `UITextField`를 두고 바뀐 전체 글자를 보낸다. 시각 입력란에는 시간 휠이 나온다. 조합, 자동 완성, 받아쓰기는 시스템 입력란과 같다.
+- **진동**: 손가락이 노치를 바꿀 때만 울린다. 한 단, N, 비상제동의 느낌이 다르다. 웹이 `navigator.vibrate`를 부르는 시점과 같다.
+- **시스템 설정**: 동작 줄이기, 대비 증가, VoiceOver와 스위치 제어 실행 여부를 조작계에 알린다. 화면 낭독기가 켜져 있으면 보조 표시가 사라지지 않는다.
+- **화면 가장자리**: 주행 중에만 아래와 양옆의 시스템 제스처를 한 번 늦추고 홈 표시줄을 숨긴다. 위쪽은 알림을 위해 늦추지 않는다.
+- **요소 목록**은 VoiceOver나 스위치 제어가 켜졌을 때와 `-NativeElements 1`에서만 만든다. 대화상자나 목록이 열려 있으면 그 안의 요소만 나온다. 편집 중인 입력란은 실제 `UITextField`가 대신한다.
+
+### 이식 단계
+
+| 단계 | 상태 |
+|---|---|
+| 1. 연결층 | 끝남 |
+| 2. 장면 | 연결됨. 남은 차이는 [port-progress.md](port-progress.md) |
+| 3. 운행 | 연결됨([port-game.md](port-game.md)) |
+| 4. 화면 | 연결됨([native-ui.md](native-ui.md), [touch-ui.md](touch-ui.md)) |
+| 5. 네이티브 화면을 기본으로 바꾸고 WKWebView 화면, `Scene/`, JavaScriptCore 연결, 이전 네이티브 화면 삭제 | 하지 않음. 실기기에서 프레임·메모리·발열·소리를 확인하고 전체 화면 비교 지표가 웹 경로보다 떨어지지 않아야 한다 |
+
+### 확인
+
+```sh
+cargo test --release --locked --target-dir target --lib -- ios_app     # C ABI로 출발, 비상제동 진동, 앱 전환, 재개
+xcodebuild ... -only-testing:SeoulMetalUITests/NativeGameTests test     # 시뮬레이터에서 실제 터치
+```
+
+앞의 시험은 같은 동작을 두 엔진에서 모두 확인한다. `-NativeGameSeconds 5`를 주면 첫 운행부터 5초마다 메모리(MB, 현재와 최대)와 프레임 시간을 앱의 `Documents/native.txt`에 적는다.
+
+### 측정
+
+iOS 27.0 시뮬레이터(iPhone 17 Pro)에서 3호선 옥수 터치 시험을 하며 쟀다. 여러 빌드가 함께 돌던 기계(부하 평균 약 300)라 시간은 불리한 값이고, **실기기에서는 재지 않았다.**
+
+| 항목 | 네이티브 | 웹 코드(JavaScriptCore, JIT 없음) |
+|---|---|---|
+| 앱 메모리, 시험 끝 / 최대 | 501 / 539 MB | 1,103 / 1,559 MB |
+| CPU 중앙값 / 95% | 10 / 18 ms(운행·장면·기록) | 11 / 72 ms(장면 스레드)와 21 / 46 ms(기록) |
+| 제출부터 GPU 완료까지, 중앙값 / 95% | 20 / 63 ms | 60 / 152 ms |
+| 장면 열기(노선 읽기 / 주변 / 첫 그림까지, 누적) | 1.3 / 2.4 / 3.3초 | 재지 않음 |
+
+두 엔진을 같은 시각에 재지 않았으므로 시간은 비율로 견줄 수 없다. 장면 열기의 목표는 3초다.
+
+**새로 설치한 앱은 훨씬 느리다.** Metal이 셰이더를 기기에서 처음 컴파일하기 때문이다. 부하가 약 500일 때 2호선 강남 객실을 여는 데 47초가 걸렸고 그중 42초가 첫 그림이었다. 두 번째 실행부터는 2.6~3.9초다. 그래픽을 `낮음`으로 처음 바꿀 때도 4.7초 멈춘다(캐시가 있으면 0.26초). 재려면 앱을 지우고 다시 설치한다.
+
+### 기본 화면으로 바꾼 뒤 지울 것
+
+- `native/ios/Scene/`, `SceneWebHost.swift`, `SceneWebViewController.swift`, `SceneMetalView.swift`, `scripts/copy-scene.sh`가 만드는 `scene*` 자료, `host/ios_view.rs`
+- `GameViewController.swift`와 이전 조작판·노선 선택·설정 화면(Swift), `src/ios.rs`의 이전 C ABI. `hid_key`는 남긴다
+- `ios_app.rs`의 `Player`와 `web` 인자. macOS의 `--live`가 없어지면 `host/jsc.rs`, `sim/page.rs`, `sim/worker.rs`, `js/`도 함께 지운다
+
+### 확인하지 않은 것
+
+- 실기기의 프레임, 발열, 메모리 한도, 소리, 안내 방송, 진동, 햇빛 아래 대비, 시스템 제스처와 레버의 간섭
+- VoiceOver를 켠 조작. 요소 목록과 이름은 시험이 쓰지만 낭독 순서는 듣지 않았다
+- iOS 17. 설치된 시뮬레이터가 iOS 27뿐이다
+- 장면을 여는 중에 앱을 떠나 2.5초 안에 끝나지 않는 경우
+
+# 임시 배포 화면(WKWebView)
+
 iOS 앱에서 웹과 같은 장면과 화면을 얻는 방법을 비교하고 고른 결과다. 장면 묶음 형식은 [scn-format.md](scn-format.md), macOS의 방법은 [lanes.md](lanes.md)에 있다.
 
 ## 결론

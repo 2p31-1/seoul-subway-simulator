@@ -4,11 +4,12 @@
 //! keeps drawing the previous scene meanwhile and the elapsed time is made
 //! up for in the next step. Every update is a difference, so the window has
 //! to apply all of them, in order.
-use super::page::{Page, Setup, Status};
+use super::{order::Order, page::{Page, Setup, Status}};
 use crate::ui::{
     access,
-    event::Event,
+    event::{Comfort, Event},
     gesture::Touches,
+    touch::Haptic,
     touch_link::Link,
     view::{self, Patch, View},
 };
@@ -18,30 +19,8 @@ use std::{
     thread::JoinHandle,
 };
 
-pub enum Order {
-    /// Input, as a JavaScript statement.
-    Script(String),
-    Event(Event),
-    /// Safe area of a touch screen. The next size takes it up.
-    Insets([f32; 4]),
-    /// Whether updates list the elements of the page.
-    Describe(bool),
-    Size {
-        width: u32,
-        height: u32,
-        scale: f64,
-    },
-    /// Send the whole interface again.
-    Repaint,
-    /// Seconds of page time and the wall clock in milliseconds.
-    Tick {
-        dt: f64,
-        wall: f64,
-    },
-    /// Like Tick, and the value of an expression afterwards.
-    Ask(String),
-}
-
+// The iOS view reads all of it, the window only a part.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 #[derive(Default)]
 pub struct Update {
     pub status: Status,
@@ -61,6 +40,7 @@ pub struct Update {
     pub field: Option<access::Field>,
     /// After `Order::Describe`, when something changed.
     pub elements: Option<Vec<access::Element>>,
+    pub haptic: Option<Haptic>,
     pub answer: Option<String>,
     /// Milliseconds the step took on the worker.
     pub spent: f64,
@@ -82,6 +62,7 @@ struct Station {
     describe: bool,
     /// Native controls of small windows and touch screens.
     link: Option<Link>,
+    comfort: Comfort,
 }
 
 impl Station {
@@ -99,6 +80,7 @@ impl Station {
             touches: Touches::default(),
             describe: false,
             link: None,
+            comfort: Comfort::default(),
         };
         station.size(width, height, scale)?;
         Ok(station)
@@ -112,13 +94,20 @@ impl Station {
         if let Some(link) = self.link.take() {
             link.close(&self.page)?;
         }
-        self.link = Link::new(&self.page, (width, height), scale, self.touch)?;
+        self.link = Link::new(&self.page, (width, height), scale, self.touch, self.comfort)?;
         // The new bitmap of the controls needs a page to lie under.
         view::with(View::repaint);
         self.layout()
     }
 
     fn event(&mut self, event: Event) -> Result<(), String> {
+        if let Event::Comfort(comfort) = event {
+            self.comfort = comfort;
+            if let Some(link) = &mut self.link {
+                link.set_comfort(comfort);
+            }
+            return Ok(());
+        }
         if let Some(link) = &mut self.link
             && link.event(&self.page, &event)?
         {
@@ -189,6 +178,7 @@ impl Station {
             tunes,
             cursor,
             typing: self.page.eval("ui.typing")? == "true",
+            haptic: self.link.as_mut().and_then(Link::haptic),
             fullscreen: self.page.eval("!!document.fullscreenElement")? == "true",
             answer: None,
             spent: start.elapsed().as_secs_f64() * 1e3,
@@ -279,6 +269,7 @@ impl Worker {
     }
 
     /// Another way in for input, usable from other threads.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub fn orders(&self) -> Sender<Order> {
         self.orders.clone().expect("the worker runs")
     }

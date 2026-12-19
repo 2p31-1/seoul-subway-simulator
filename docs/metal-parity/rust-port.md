@@ -1,6 +1,6 @@
 # Rust 이식
 
-웹 장면 코드를 Rust로 옮겨 앱에서 JavaScript 실행을 없애는 작업의 기준이다. 지금의 JavaScriptCore 장면([host.md](host.md))은 이식이 끝날 때까지의 임시 경로이자 정답이다.
+웹 장면 코드를 Rust로 옮겨 앱에서 JavaScript 실행을 없애는 작업의 기준이다. JavaScriptCore로 실행하는 웹 장면([host.md](host.md))은 비교의 정답으로 쓴다.
 
 ## 원칙
 
@@ -116,6 +116,23 @@ mod tests {
 
 ### 화면으로 확인하기
 
+이식한 장면만으로 그린 화면을 Chrome의 웹 화면과 비교한다. 웹 코드는 실행하지 않는다.
+
+```sh
+node scripts/parity/run.mjs --run <이름> --scene native cab-k3-oksu '@tunnel'
+```
+
+2026년 12월 19일 a12f03d0의 결과는 3D 포즈 204개 평균 SSIM 0.988, 구도 0.999, ΔE 0.76이다. 같은 렌더러로 웹 장면 묶음을 그렸을 때와 차이가 없다. 구도가 0.994보다 낮은 포즈는 `front-gaehwa` 하나이며 이유는 [port-west.md](port-west.md)에 있다. 모두 정지 화면이다.
+
+화면이 다르면 장면 자료부터 나눠 본다. 아래는 같은 입력의 모든 그리기를 웹과 비교해 모듈마다 다른 개수를 보여 준다([port-progress.md](port-progress.md)).
+
+```sh
+cargo run --release -p seoul-port --features oracle --example world-scene -- <폴더> K3a-bridge
+node scripts/port/coverage.mjs run K3a-bridge --native <폴더> --fresh
+```
+
+#### 선로만 바꿔 그리기
+
 웹 장면 묶음에서 선로의 물체를 빼고 이식한 선로를 넣어 같은 렌더러로 그린다. 묶음은 이 확인에만 쓰고 앱의 실행 경로에는 없다.
 
 ```sh
@@ -124,7 +141,52 @@ cargo run --release -p seoul-port --features oracle --example scn-swap -- <폴�
 seoul-metal --headless --mute --scene <폴더>/cab-k3-oksu.native.scn --capture native.png
 ```
 
-`.bare.scn`은 선로를 빼기만 한 것이다. 이 그림까지 웹과 같으면 교체가 되지 않은 것이므로 항상 함께 그린다. K3 옥수 운전실(`cab-k3-oksu`, 1440×810) 정지 화면 하나에서 웹의 선로 그리기 283개를 이식한 것으로 바꾼 그림이 웹 장면의 그림과 모든 픽셀이 같았다. 다른 포즈와 움직이는 화면은 아직 확인하지 않았다.
+`.bare.scn`은 선로를 빼기만 한 것이다. 이 그림까지 웹과 같으면 교체가 되지 않은 것이므로 항상 함께 그린다. K3 옥수 운전실(`cab-k3-oksu`, 1440×810) 정지 화면에서 웹의 선로 그리기 283개를 이식한 것으로 바꾼 그림이 웹 장면의 그림과 모든 픽셀이 같았다.
+
+지형, 열차, 건물은 웹의 것을 그대로 쓰고 선로만 바꾼다. 선로가 지형에 묻는 세 가지(`plantingClear`, `ground`, `railPierClear`)는 웹의 답을 기록해 넘긴다. 이식한 지형과 함께 그린 것이 아니다. 신호등은 웹의 운행 상태를 넘겨 이식 코드가 현시를 다시 계산한다. `places the web did not ask about`는 기록에 없는 자리를 물은 횟수이며 이때는 기본값으로 답한다.
+
+| 포즈 | 보는 것 | 다른 픽셀 | 최대 차이(0~255) | 기록에 없던 자리 |
+|---|---|---|---|---|
+| `free-signal-seongsu` | 4선 고가, 폐색신호기 | 0.0002% | 1 | 23 |
+| `free-signal-dongam-night` | 복복선의 완행·급행 신호기, 야간 | 0.0001% | 1 | 1 |
+| `free-signal-seonbawi` | 터널 신호기 | 0 | 0 | 0 |
+| `cab-k4-namtaeryeong` | 절연구간 앞 터널 | 0 | 0 | 0 |
+| `cab-k1-yongsan` | 용산 구내, 거리표 | 0 | 0 | 0 |
+| `front-signal-night` | 단선, 야간 신호 | 0.0001% | 1 | 0 |
+| `front-portal-gapyeong` | 산악 터널 갱문 | 0 | 0 | 3 |
+
+모두 정지 화면이다. 움직이는 동안의 비교는 [port-wayside.md](port-wayside.md)에 있다.
+
+### 후처리
+
+`src/scene/post.ts`의 `Film`은 장면과 따로 비교한다. 하늘, 땅, 가는 기둥과 전선, 밝은 등을 둔 선형 색과 깊이를 만들어 Chrome의 `Film`과 `render/web/film.rs`에 똑같이 넣고 화면에 나갈 화소를 견준다.
+
+```sh
+node scripts/parity/film.mjs <폴더>       # Chrome의 결과
+FILM_CASES=<폴더> cargo test --release -p seoul-render --lib -- --ignored --nocapture film   # native/metal에서
+```
+
+주간, 야간, 역, 높은 고도, 낮은 화질, 4로 나누어지지 않는 크기의 여섯 사례에서 다른 화소는 4~11개(사례마다 61만~117만 화소 중)이고 차이는 모두 1단계다(M2 Pro). 빛 번짐, 접촉 그늘, 색조, 주변 감광, 디더가 여기에 든다. 다중 표본 합치기는 한 화소의 표본이 모두 같은 그림이라 시험되지 않는다.
+
+같은 도구가 환경맵도 본다. 파노라마 둘을 `PMREMGenerator`로 거른 것과 `blendProbe`로 섞은 것(비율 0.37, 회전 0.8)을 거칠기 여섯 단계, 여섯 면에서 모두 읽어 비교하며, 가장 큰 차이는 0.09%로 반정밀도 부동소수의 한 자리다.
+
+### 캔버스 그림의 전수 대조
+
+`check`는 캔버스 텍스처를 `"canvas"`라는 글자로만 비교한다. 그림의 내용은 같은 시험을 `PORT_CANVAS=1`로 실행해 본다.
+
+```sh
+PORT_CANVAS=1 cargo test -p seoul-port --lib -- --nocapture
+```
+
+이때는 정점 대신, 사례를 만드는 동안 양쪽에서 그려진 모든 캔버스의 그리기 명령을 짝지어 비교한다. 출력은 세 가지다.
+
+- `equal 수 파일:줄` 웹과 같은 그림과 그것을 만든 Rust 소스의 자리
+- `missing` 웹에만 있는 그림. 시험이 대역을 쓰거나 재질표를 비워 두어 그리지 않은 것이며 실패가 아니다
+- Rust에만 있거나 명령이 다른 그림은 시험의 실패다
+
+9호선의 차체 인쇄물 한 장은 다르다고 나온다. 칸을 옮길 때 문 옆 표기 8장을 웹은 큰 그림에 이어 그리고 Rust는 작은 그림으로 따로 올리기 때문이며, 그 8장은 `train::printing`의 시험이 비교한다.
+
+같은 스레드에서 그린 것만 모은다. 자리 목록에 없는 `canvas_map`이나 `Pen::new`는 대조된 적이 없는 그림이다. 글자 폭은 양쪽 모두 같은 추정식으로 재므로, 실제 글꼴로 그린 화소가 같은지는 이 시험으로 알 수 없다.
 
 현재 통과한 대조: `geom`(수학, 곡선, 도형), `course`(14개 노선), `scene/geometry`(Batch, 4개 구간), `scene/materials`(재질 33종과 정점색 사본, 시간대 판정).
 

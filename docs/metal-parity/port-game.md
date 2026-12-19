@@ -34,3 +34,38 @@
 ```sh
 cd native/metal && cargo test -p seoul-port --lib -- simulation:: game:: session::
 ```
+
+## 앱
+
+옵션 없이 열면 JavaScript 없이 도는 창이 뜬다. `--route`, `--station`, `--direction`, `--time`, `--view`, `--mute`는 시작 조건이고, 개발용 옵션은 `--native` 뒤에 쓴다. 웹 코드를 실행하는 창(`--live`)은 비교용이며 `web-oracle` 기능을 켠 빌드에만 있다.
+
+| 파일 | 내용 |
+|---|---|
+| `src/sim/native.rs` | 창과 무관한 부분. 화면과 운행(`seoul-play`), 장면(`RailWorld`), 렌더러, 소리를 묶고 카메라 조작을 처리한다. iOS도 이것을 쓴다 |
+| `src/app/native.rs` | macOS 창과 화면 밖 재생 |
+| `src/app/screen.rs` | 장면 위에 화면 UI를 합성하고 파일로 저장. `--live`와 함께 쓴다 |
+
+장면은 별도 스레드에서 연다. 그동안 렌더러를 그 스레드에 빌려 주므로 창은 로딩 화면만 그린다. 첫 프레임까지 그려 셰이더와 사진을 준비한 뒤 운행을 시작한다. 여는 중에 취소하거나 다른 운행을 고르면 끝난 장면을 버리고 마지막에 고른 것을 연다.
+
+```sh
+seoul-metal --native --mute --play scripts/play/native/driving.txt [--size 1440x810] [--depart "K3 1 옥수 drive"]
+```
+
+재생은 60분의 1초씩 진행하며 명령은 `src/app/native.rs`의 `replay`에 적혀 있다. `expect`가 틀리거나 장면을 열지 못하면 실패로 끝난다.
+
+### 웹 코드와 화면 비교
+
+```sh
+cargo build --release --features web-oracle --target-dir target   # --live는 이 기능을 켠 빌드에만 있다
+python3 scripts/play/compare.py <결과 폴더> [oksu jayang yongsan gangnam]
+```
+
+`--live`(웹 코드)와 `--native`에 같은 조작을 넣고 같은 순간의 화면을 비교한다. 단계마다 위치·경과 시간·속도·노치도 견준다. 60 Hz에서는 문 3.6초와 부저 0.8초의 끝이 프레임과 정확히 겹쳐, 부동소수 합의 끝자리에 따라 한 프레임 갈린다. 그래서 간격이 이진수로 정확한 64 Hz(`--hz 64`)로 돌린다.
+
+### 미리 만드는 셰이더
+
+주행 중 처음 나온 셰이더는 다른 스레드에서 만들고, 그동안 그 물체만 그리지 않는다. 그런 일이 드물도록 `src/render/web/warm.json`의 셰이더를 시작 화면에서 미리 만든다. 장면이나 재질이 바뀌면 다시 모은다.
+
+```sh
+seoul-metal --native --mute --size 640x360 --collect src/render/web/warm.json --play scripts/play/native/warm.txt
+```

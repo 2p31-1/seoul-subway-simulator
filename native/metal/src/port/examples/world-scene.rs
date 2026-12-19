@@ -136,6 +136,13 @@ fn scene(db: &Arc<Database>, net: &Arc<seoul_port::lines::Network>, id: &str, p:
         whole.draws.len(),
         stage.calls
     );
+    // Opaque draws in one plane are settled by the order of their materials.
+    let mut order: Vec<_> = stage.materials.iter().filter(|m| m.1).map(|m| m.0).collect();
+    // Asked as the renderer does, at the first draw.
+    order.iter().for_each(|m| drop((world.kit.vertex_material(*m), world.kit.made(*m, true))));
+    order.sort_by_key(|m| world.kit.made(*m, true));
+    let order: Vec<_> = order.into_iter().map(|m| world.kit.material(m).name.to_string()).collect();
+    println!("{id}: 정점색 재질 {}", order.join(", "));
     pmd::dump(id, "world", None, &whole, &world.kit);
     world.dispose(&mut stage);
     assert!(stage.is_empty(), "{id}: models left behind");

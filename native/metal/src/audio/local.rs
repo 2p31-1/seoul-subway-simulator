@@ -33,10 +33,6 @@ impl Bank {
         }
     }
 
-    pub(super) fn is_empty(&self) -> bool {
-        self.four.is_none() && self.five.is_none()
-    }
-
     pub(super) fn supports(&self, fleet: u8) -> bool {
         self.clip(fleet).is_some()
     }
@@ -214,7 +210,7 @@ mod tests {
         bytes[20] = 3; // float rather than PCM
         assert!(Clip::decode(&bytes).is_none());
         let bank = Bank::default();
-        assert!(bank.is_empty());
+        assert!(!bank.supports(b'4') && !bank.supports(b'5'));
         assert_eq!(Player::default().tick(&bank, b'4', 8.5, 1., 0.), 0.);
     }
 

@@ -8,16 +8,21 @@ pub use super::write::Glass;
 use crate::canvas::{
     color::Color,
     ffi::{Matrix, Rect},
-    surface::{Paint, Path, Stroke, Surface},
+    surface::{Image, Paint, Path, Stroke, Surface},
 };
-use std::{collections::HashMap, rc::Rc};
+use std::{
+    collections::{HashMap, HashSet},
+    hash::{DefaultHasher, Hash, Hasher},
+};
 
 #[derive(Default)]
 pub struct Painter {
     ops: Vec<Op>,
     /// Blurred rounded rectangles by position below the pixel, size, radius
     /// and blur.
-    masks: HashMap<[i32; 6], Rc<Mask>>,
+    masks: Masks,
+    prints: Prints,
+    tiles: Tiles,
     glass: Vec<Glass>,
     /// Controls from back to front with the visible device area.
     order: Vec<(usize, [i32; 4])>,
@@ -28,6 +33,8 @@ struct Mask {
     width: usize,
     height: usize,
     pad: i32,
+    /// With the last colour, and whether the mask was inverted.
+    tinted: Option<(Color, bool, Image)>,
 }
 
 /// Changed pixels of the interface, for the renderer.
@@ -65,6 +72,29 @@ pub fn behind(under: &Surface, rect: [i32; 4], pixels: &mut [u8]) {
     }
 }
 
+/// A copy of a picture as it looks through frosted panels.
+pub fn veiled(under: &Surface, glass: &[Glass]) -> Surface {
+    let mut s = Surface::new(under.width, under.height);
+    s.pixels_mut().copy_from_slice(under.pixels());
+    for g in glass {
+        let Some(tile) = blurred(bounds(g), g.sigma, &s) else { continue };
+        let [x, y, w, h] = g.rect.map(f64::from);
+        let mut outline = Path::default();
+        outline.round_rect(Matrix::ONE, Rect { x, y, w, h }, [[f64::from(g.radius); 2]; 4]);
+        s.save();
+        s.clip(&outline, false);
+        s.blend("copy");
+        s.image_in(&tile.image, tile.area, if tile.smooth { 2 } else { 0 });
+        s.restore();
+    }
+    s
+}
+/// Device pixels of a panel: left, top, right, bottom.
+pub fn bounds(g: &Glass) -> [i32; 4] {
+    let [x, y, w, h] = g.rect;
+    [x.floor() as i32, y.floor() as i32, (x + w).ceil() as i32, (y + h).ceil() as i32]
+}
+
 impl Painter {
     /// The next picture is drawn completely.
     pub fn reset(&mut self) {
@@ -92,18 +122,21 @@ impl Painter {
         let mut w = Writer { tree, scale, ops: Vec::with_capacity(self.ops.len() + 16), glass: Vec::new(), clips: Vec::new(), fade: 1., limit: full, order: Vec::new() };
         w.layer(0);
         (self.glass, self.order, self.scale) = (w.glass, w.order, scale);
-        let next = w.ops;
+        let mut next = w.ops;
+        for i in 0..next.len() {
+            if matches!(next[i].draw, Draw::Backdrop(..)) {
+                let mut h = DefaultHasher::new();
+                let under = next[..i].iter().filter(|op| !empty(overlap(op.bounds, next[i].bounds)));
+                under.for_each(|op| op.key.hash(&mut h));
+                next[i].below = h.finish();
+            }
+        }
+        let used: HashSet<(u64, u64)> = next.iter().filter(|op| op.below != 0).map(|op| (op.key, op.below)).collect();
+        self.tiles.retain(|k, _| used.contains(k));
+        self.prints.retain(|k, _| next.iter().any(|op| op.key == *k));
         let mut dirty = if self.ops.is_empty() { vec![full] } else { difference(&self.ops, &next) };
         self.ops = next;
-        // A blur spreads changes below it over its whole area.
-        for d in &mut dirty {
-            for op in &self.ops {
-                if matches!(op.draw, Draw::Backdrop(..)) && !empty(overlap(*d, op.bounds)) {
-                    *d = hull(*d, op.bounds);
-                }
-            }
-            *d = overlap(*d, full);
-        }
+        dirty.iter_mut().for_each(|d| *d = overlap(*d, full));
         dirty.retain(|d| !empty(*d));
         let dirty = joined(dirty);
         for d in &dirty {
@@ -128,15 +161,28 @@ impl Painter {
                 hidden = i32::from(nests);
                 continue;
             }
-            draw(&mut self.masks, op, surface);
+            draw(&mut self.masks, &mut self.tiles, &mut self.prints, op, surface);
         }
         surface.restore();
     }
-
 }
-type Masks = HashMap<[i32; 6], Rc<Mask>>;
+type Masks = HashMap<[i32; 6], Mask>;
+/// Pictures by the operation which draws them.
+type Prints = HashMap<u64, Print>;
+struct Print {
+    image: Image,
+    shade: Option<(Image, i32, i32)>,
+}
+/// Blurred backdrops by the operation and what lies below it. None where
+/// that has a single colour.
+type Tiles = HashMap<(u64, u64), Option<Tile>>;
+struct Tile {
+    image: Image,
+    area: Rect,
+    smooth: bool,
+}
 
-fn draw(masks: &mut Masks, op: &Op, s: &mut Surface) {
+fn draw(masks: &mut Masks, tiles: &mut Tiles, prints: &mut Prints, op: &Op, s: &mut Surface) {
     let m = op.matrix;
     let outline = |r: &Rect, q: &Radii| {
         let mut p = Path::default();
@@ -249,90 +295,134 @@ fn draw(masks: &mut Masks, op: &Op, s: &mut Surface) {
                 }
             }
         }
-        Draw::Image { image, to, brightness, shadow, .. } => {
+        Draw::Image { image, to, brightness, shadow, rough, .. } => {
             s.save();
             s.set_matrix(m);
-            if shadow.color.visible() {
-                // The length is a standard deviation here.
-                s.shadow(f64::from(shadow.x), f64::from(shadow.y), f64::from(shadow.blur) * 2., shadow.color);
-            }
-            if *brightness != 1. {
-                let (w, h) = (to.w.round().max(1.) as usize, to.h.round().max(1.) as usize);
-                let mut t = Surface::new(w, h);
-                t.image_in(image, Rect { x: 0., y: 0., w: w as f64, h: h as f64 }, 3);
-                for p in t.pixels_mut().chunks_exact_mut(4) {
-                    for i in 0..3 {
-                        p[i] = (f32::from(p[i]) * brightness).round().min(f32::from(p[3])) as u8;
-                    }
+            if *brightness != 1. || shadow.color.visible() {
+                let p = prints.entry(op.key).or_insert_with(|| print(image, *to, *brightness, shadow));
+                if let Some((shade, x, y)) = &p.shade {
+                    s.stamp(shade, *x, *y);
                 }
-                s.image_in(&t.image(), *to, 3);
+                s.image_in(&p.image, *to, 3);
+            } else if *rough {
+                unscaled(image, *to, s);
             } else {
                 s.image_in(image, *to, 3);
             }
             s.restore();
         }
         Draw::Backdrop(r, q, sigma) => {
-            let b = overlap(op.bounds, [0, 0, s.width as i32, s.height as i32]);
-            if empty(b) {
-                return;
-            }
-            let (w, h) = ((b[2] - b[0]) as usize, (b[3] - b[1]) as usize);
-            let width = s.width;
-            let px = s.pixels();
-            let at = |x: usize, y: usize| {
-                let i = ((b[1] as usize + y) * width + b[0] as usize + x) * 4;
-                &px[i..i + 4]
-            };
-            let first = at(0, 0);
-            let row = |y: usize| &px[((b[1] as usize + y) * width + b[0] as usize) * 4..][..w * 4];
-            if (0..h).all(|y| row(y).chunks_exact(4).all(|p| p == first)) {
-                return;
-            }
-            // A wide blur leaves nothing that a smaller picture would lose.
-            let f = ((*sigma / 3.) as usize).clamp(1, 8);
-            let (sw, sh) = (w.div_ceil(f), h.div_ceil(f));
-            let mut tile = vec![0u8; sw * sh * 4];
-            for y in 0..sh {
-                let rows = y * f..((y + 1) * f).min(h);
-                let mut sums = vec![[0u32; 4]; sw];
-                for j in rows.clone() {
-                    for (x, cells) in row(j).chunks(f * 4).enumerate() {
-                        for p in cells.chunks_exact(4) {
-                            for k in 0..4 {
-                                sums[x][k] += u32::from(p[k]);
-                            }
-                        }
-                    }
-                }
-                for (x, sum) in sums.iter().enumerate() {
-                    let n = (rows.len() * (((x + 1) * f).min(w) - x * f)) as u32;
-                    for k in 0..4 {
-                        tile[(y * sw + x) * 4 + k] = ((sum[k] + n / 2) / n) as u8;
-                    }
-                }
-            }
-            blur(&mut tile, sw, sh, *sigma / f as f32);
-            let mut t = Surface::new(sw, sh);
-            t.pixels_mut().copy_from_slice(&tile);
+            let tile = tiles.entry((op.key, op.below)).or_insert_with(|| blurred(op.bounds, *sigma, s));
+            let Some(tile) = tile else { return };
             s.save();
             s.set_matrix(m);
             s.clip(&outline(r, q), false);
             s.set_matrix(Matrix::ONE);
-            let area = Rect { x: f64::from(b[0]), y: f64::from(b[1]), w: (sw * f) as f64, h: (sh * f) as f64 };
             s.blend("copy");
-            s.image_in(&t.image(), area, if f > 1 { 2 } else { 0 });
+            s.image_in(&tile.image, tile.area, if tile.smooth { 2 } else { 0 });
             s.restore();
         }
     }
 }
 
+/// A brighter picture with its shadow, which follows the opaque parts.
+/// CoreGraphics also draws such shadows, but once in many thousand pictures
+/// on several threads one had the colour of something else.
+fn print(image: &Image, to: Rect, brightness: f32, shadow: &super::style::Shadow) -> Print {
+    let (w, h) = (to.w.round().max(1.) as usize, to.h.round().max(1.) as usize);
+    let mut t = Surface::new(w, h);
+    t.image_in(image, Rect { x: 0., y: 0., w: w as f64, h: h as f64 }, 3);
+    for p in t.pixels_mut().chunks_exact_mut(4) {
+        for i in 0..3 {
+            p[i] = (f32::from(p[i]) * brightness).round().min(f32::from(p[3])) as u8;
+        }
+    }
+    let shade = shadow.color.visible().then(|| {
+        let pad = (shadow.blur * 3.).ceil() + 1.;
+        let at = [to.x + f64::from(shadow.x - pad), to.y + f64::from(shadow.y - pad)];
+        let (x, y) = (at[0].floor(), at[1].floor());
+        let place = Rect { x: at[0] - x + f64::from(pad), y: at[1] - y + f64::from(pad), ..to };
+        let side = |v: f64| (v + 2. * f64::from(pad)).ceil() as usize + 1;
+        let mut u = Surface::new(side(to.w), side(to.h));
+        u.image_in(image, place, 3);
+        let alpha: Vec<f32> = u.pixels().chunks_exact(4).map(|p| f32::from(p[3])).collect();
+        let soft = gaussian(&alpha, u.width, u.height, shadow.blur);
+        (Surface::tinted(u.width, u.height, &soft, shadow.color), x as i32, y as i32)
+    });
+    Print { image: t.image(), shade }
+}
+
+/// A picture whose size may miss its place by a pixel, as that of a canvas
+/// does. Repeat the last pixels then, because stretching takes far longer.
+fn unscaled(image: &Image, to: Rect, s: &mut Surface) {
+    let (w, h) = (image.width() as f64, image.height() as f64);
+    let (right, below) = (to.w - w, to.h - h);
+    if !(0. ..=2.).contains(&right) || !(0. ..=2.).contains(&below) {
+        return s.image_in(image, to, 0);
+    }
+    if right > 0. {
+        s.image_part(image, Rect { x: w - 1., y: 0., w: 1., h }, Rect { x: to.x + w, y: to.y, w: right, h }, 0);
+    }
+    if below > 0. {
+        s.image_part(image, Rect { x: 0., y: h - 1., w, h: 1. }, Rect { x: to.x, y: to.y + h, w, h: below }, 0);
+    }
+    s.image_in(image, Rect { w, h, ..to }, 0);
+}
+
+/// The picture below a backdrop, blurred. None for a single colour.
+fn blurred(bounds: [i32; 4], sigma: f32, s: &Surface) -> Option<Tile> {
+    let b = overlap(bounds, [0, 0, s.width as i32, s.height as i32]);
+    if empty(b) {
+        return None;
+    }
+    let (w, h) = ((b[2] - b[0]) as usize, (b[3] - b[1]) as usize);
+    let width = s.width;
+    let px = s.pixels();
+    let at = |x: usize, y: usize| {
+        let i = ((b[1] as usize + y) * width + b[0] as usize + x) * 4;
+        &px[i..i + 4]
+    };
+    let first = at(0, 0);
+    let row = |y: usize| &px[((b[1] as usize + y) * width + b[0] as usize) * 4..][..w * 4];
+    if (0..h).all(|y| row(y).chunks_exact(4).all(|p| p == first)) {
+        return None;
+    }
+    // A wide blur leaves nothing that a smaller picture would lose.
+    let f = ((sigma / 3.) as usize).clamp(1, 8);
+    let (sw, sh) = (w.div_ceil(f), h.div_ceil(f));
+    let mut tile = vec![0u8; sw * sh * 4];
+    for y in 0..sh {
+        let rows = y * f..((y + 1) * f).min(h);
+        let mut sums = vec![[0u32; 4]; sw];
+        for j in rows.clone() {
+            for (x, cells) in row(j).chunks(f * 4).enumerate() {
+                for p in cells.chunks_exact(4) {
+                    for k in 0..4 {
+                        sums[x][k] += u32::from(p[k]);
+                    }
+                }
+            }
+        }
+        for (x, sum) in sums.iter().enumerate() {
+            let n = (rows.len() * (((x + 1) * f).min(w) - x * f)) as u32;
+            for k in 0..4 {
+                tile[(y * sw + x) * 4 + k] = ((sum[k] + n / 2) / n) as u8;
+            }
+        }
+    }
+    blur(&mut tile, sw, sh, sigma / f as f32);
+    let mut t = Surface::new(sw, sh);
+    t.pixels_mut().copy_from_slice(&tile);
+    let area = Rect { x: f64::from(b[0]), y: f64::from(b[1]), w: (sw * f) as f64, h: (sh * f) as f64 };
+    Some(Tile { image: t.image(), area, smooth: f > 1 })
+}
 
 /// A rounded rectangle blurred by a Gaussian.
 fn soft(masks: &mut Masks, s: &mut Surface, r: Rect, q: Radii, sigma: f64, c: Color, inverse: bool) {
     let pad = (sigma * 3.).ceil() as i32 + 1;
     let (x, y) = (r.x.floor(), r.y.floor());
     let key = [r.x - x, r.y - y, r.w, r.h, q[0][0], sigma].map(|v| (v * 64.).round() as i32);
-    if masks.len() > 256 {
+    if masks.len() > 96 {
         masks.clear();
     }
     let mask = masks.entry(key).or_insert_with(|| {
@@ -344,15 +434,21 @@ fn soft(masks: &mut Masks, s: &mut Surface, r: Rect, q: Radii, sigma: f64, c: Co
         p.round_rect(Matrix::ONE, at, q);
         t.fill(&p, &Paint::Solid(Color::BLACK), false);
         let alpha: Vec<f32> = t.pixels().chunks_exact(4).map(|p| f32::from(p[3])).collect();
-        Rc::new(Mask { coverage: gaussian(&alpha, width, height, sigma as f32), width, height, pad })
+        Mask { coverage: gaussian(&alpha, width, height, sigma as f32), width, height, pad, tinted: None }
     });
-    let at = [x as i32 - mask.pad, y as i32 - mask.pad];
-    if inverse {
-        let flipped: Vec<u8> = mask.coverage.iter().map(|v| 255 - v).collect();
-        s.mask(at[0], at[1], mask.width, mask.height, &flipped, c);
-    } else {
-        s.mask(at[0], at[1], mask.width, mask.height, &mask.coverage, c);
+    let (px, py) = (x as i32 - mask.pad, y as i32 - mask.pad);
+    let (w, h) = (mask.width, mask.height);
+    if let Some((_, _, image)) = mask.tinted.as_ref().filter(|t| t.0 == c && t.1 == inverse) {
+        return s.stamp(image, px, py);
     }
+    let image = if inverse {
+        let flipped: Vec<u8> = mask.coverage.iter().map(|v| 255 - v).collect();
+        Surface::tinted(w, h, &flipped, c)
+    } else {
+        Surface::tinted(w, h, &mask.coverage, c)
+    };
+    s.stamp(&image, px, py);
+    mask.tinted = Some((c, inverse, image));
 }
 
 /// Wide kernels are three running averages, whose cost does not depend on
@@ -507,19 +603,21 @@ pub(crate) fn joined(mut list: Vec<[i32; 4]>) -> Vec<[i32; 4]> {
     }
     list
 }
-/// Bounds of everything which appears in only one of two lists.
+/// Bounds of everything which appears in only one of two lists, with the
+/// backdrops which lie above such an operation.
 fn difference(a: &[Op], b: &[Op]) -> Vec<[i32; 4]> {
-    let head = a.iter().zip(b).take_while(|(x, y)| x.key == y.key).count();
-    let tail = a[head..].iter().rev().zip(b[head..].iter().rev()).take_while(|(x, y)| x.key == y.key).count();
+    let same = |p: &(&Op, &Op)| p.0.key == p.1.key && p.0.below == p.1.below;
+    let head = a.iter().zip(b).take_while(same).count();
+    let tail = a[head..].iter().rev().zip(b[head..].iter().rev()).take_while(same).count();
     let (a, b) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
-    let mut count: HashMap<u64, i32> = HashMap::new();
+    let mut count: HashMap<(u64, u64), i32> = HashMap::new();
     for op in a {
-        *count.entry(op.key).or_default() += 1;
+        *count.entry((op.key, op.below)).or_default() += 1;
     }
     for op in b {
-        *count.entry(op.key).or_default() -= 1;
+        *count.entry((op.key, op.below)).or_default() -= 1;
     }
-    let list = a.iter().chain(b).filter(|op| count[&op.key] != 0 && !empty(op.bounds));
+    let list = a.iter().chain(b).filter(|op| count[&(op.key, op.below)] != 0 && !empty(op.bounds));
     joined(list.map(|op| op.bounds).collect())
 }
 
@@ -558,3 +656,4 @@ mod tests {
         }
     }
 }
+

@@ -20,6 +20,8 @@ final class NativeGameView: UIView {
         var stage: String?
         var field: Field?
         var error: String?
+        var link: String?
+        var links = 0
     }
     private struct Report: Decodable { var state: State }
     private struct Element: Decodable {
@@ -34,6 +36,8 @@ final class NativeGameView: UIView {
 
     /// Called on the main thread when the screen, the trip or an error changes.
     var onState: ((State) -> Void)?
+    /// The player asks for a web page or a text of the bundle.
+    var onLink: ((String) -> Void)?
     private(set) var state = State()
 
     private var app: OpaquePointer?
@@ -62,8 +66,14 @@ final class NativeGameView: UIView {
         wheel.allowedScrollTypesMask = .all
         wheel.allowedTouchTypes = []
         addGestureRecognizer(wheel)
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(describe), name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
+        for name in [
+            UIAccessibility.voiceOverStatusDidChangeNotification,
+            UIAccessibility.switchControlStatusDidChangeNotification,
+            UIAccessibility.reduceMotionStatusDidChangeNotification,
+            UIAccessibility.darkerSystemColorsStatusDidChangeNotification,
+        ] {
+            NotificationCenter.default.addObserver(self, selector: #selector(assist), name: name, object: nil)
+        }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -129,6 +139,8 @@ final class NativeGameView: UIView {
             "query": query,
             "width": width, "height": height, "scale": Double(scale),
             "insets": [edge.top, edge.right, edge.bottom, edge.left].map(Double.init),
+            "silent": AudioSession.silenced,
+            "web": UserDefaults.standard.string(forKey: "NativeGame") == "web",
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: options),
               let text = String(data: json, encoding: .utf8) else { return }
@@ -139,7 +151,7 @@ final class NativeGameView: UIView {
             state.error = "화면을 만들지 못했습니다."
             onState?(state)
         }
-        describe()
+        assist()
     }
 
     // MARK: Frames
@@ -147,9 +159,28 @@ final class NativeGameView: UIView {
     private func tick(_ time: CFTimeInterval) {
         guard app != nil else { return }
         seoul_metal_app_frame(app, time)
+        pulse(seoul_metal_app_haptic(app))
         let news = seoul_metal_app_news(app)
         if news & UInt32(SEOUL_METAL_APP_STATE) != 0 { readState() }
         if news & UInt32(SEOUL_METAL_APP_ELEMENTS) != 0 { readElements() }
+    }
+
+    // MARK: Haptics
+
+    private let step = UISelectionFeedbackGenerator()
+    private let neutral = UIImpactFeedbackGenerator(style: .rigid)
+    private let emergency = UINotificationFeedbackGenerator()
+
+    /// The lever has a detent at every step; N and the emergency brake feel
+    /// different. The system setting for haptics applies.
+    private func pulse(_ kind: UInt32) {
+        switch kind {
+        case 1: step.selectionChanged()
+        case 2: neutral.impactOccurred()
+        case 3: emergency.notificationOccurred(.warning)
+        default: return
+        }
+        step.prepare()
     }
 
     func setActive(_ active: Bool) {
@@ -178,6 +209,7 @@ final class NativeGameView: UIView {
         else { return }
         let before = state
         state = report.state
+        if before.links != state.links, let link = state.link { onLink?(link) }
         if before.field != state.field { keyboard.show(state.field) }
         if (before.screen, before.stage, before.error) != (state.screen, state.stage, state.error) { onState?(state) }
     }
@@ -254,8 +286,11 @@ final class NativeGameView: UIView {
     /// the app that one runs.
     private static let tested = UserDefaults.standard.bool(forKey: "NativeElements")
 
-    @objc private func describe() {
-        let wanted = Self.tested || UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+    @objc private func assist() {
+        let reader = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+        seoul_metal_app_set_comfort(app, UIAccessibility.isReduceMotionEnabled, reader,
+                                    UIAccessibility.isDarkerSystemColorsEnabled)
+        let wanted = Self.tested || reader
         guard wanted != describing else { return }
         describing = wanted
         if !wanted { elements = [] }
@@ -286,15 +321,36 @@ final class NativeGameView: UIView {
         }
     }
     override var isAccessibilityElement: Bool { get { false } set {} }
-    override var accessibilityElements: [Any]? { get { elements } set {} }
+    /// The text field being edited stands in for its picture, so that
+    /// assistive technology finds the keyboard's focus.
+    override var accessibilityElements: [Any]? {
+        get {
+            guard keyboard.isFirstResponder else { return elements }
+            let at = keyboard.frame
+            let under = elements.first {
+                $0.accessibilityTraits.contains(.searchField) && $0.accessibilityFrameInContainerSpace.intersects(at)
+            }
+            keyboard.accessibilityLabel = under?.accessibilityLabel
+            return elements.map { $0 === under ? keyboard : $0 }
+        }
+        set {}
+    }
 
     /// A tap in the middle, as a finger would do it.
-    fileprivate func activate(_ rect: CGRect) {
+    fileprivate func activate(_ rect: CGRect) { tap(CGPoint(x: rect.midX, y: rect.midY)) }
+    fileprivate func tap(_ point: CGPoint) {
         let time = CACurrentMediaTime(), id = nextFinger
         nextFinger = nextFinger % 1_000_000 + 1
         for phase in [SEOUL_METAL_POINTER_DOWN, SEOUL_METAL_POINTER_UP] {
-            seoul_metal_app_touch(app, phase, id, Float(rect.midX), Float(rect.midY), time)
+            seoul_metal_app_touch(app, phase, id, Float(point.x), Float(point.y), time)
         }
+    }
+
+    /// The two-finger scrub of VoiceOver closes a sheet, as Escape does.
+    override func accessibilityPerformEscape() -> Bool {
+        let escape = UInt16(UIKeyboardHIDUsage.keyboardEscape.rawValue)
+        _ = seoul_metal_app_key(app, escape, "", true, 0)
+        return seoul_metal_app_key(app, escape, "", false, 0)
     }
 
     private final class PageElement: UIAccessibilityElement {
@@ -308,6 +364,17 @@ final class NativeGameView: UIView {
         override func accessibilityActivate() -> Bool {
             view?.activate(accessibilityFrameInContainerSpace)
             return view != nil
+        }
+        override func accessibilityIncrement() { move(0.1) }
+        override func accessibilityDecrement() { move(-0.1) }
+        /// Press a slider a tenth further along than its value.
+        private func move(_ by: CGFloat) {
+            guard let text = accessibilityValue, let value = Double(text.trimmingCharacters(in: ["%"])) else { return }
+            let rect = accessibilityFrameInContainerSpace
+            // Half a thumb from either end.
+            let room = rect.insetBy(dx: min(8, rect.width / 4), dy: 0)
+            let share = min(1, max(0, (text.hasSuffix("%") ? value / 100 : value) + by))
+            view?.tap(CGPoint(x: room.minX + room.width * share, y: rect.midY))
         }
     }
 }
@@ -324,10 +391,11 @@ private final class FieldProxy: UITextField, UITextFieldDelegate {
 
     init() {
         super.init(frame: .zero)
-        // Hidden views cannot become first responder.
-        alpha = 0.01
-        isUserInteractionEnabled = false
-        isAccessibilityElement = false
+        // Hidden views and those without interaction cannot become first
+        // responder. Touches go to the game, see point(inside:).
+        alpha = 0.02
+        textColor = .clear
+        tintColor = .clear
         autocorrectionType = .no
         autocapitalizationType = .none
         spellCheckingType = .no
@@ -340,6 +408,8 @@ private final class FieldProxy: UITextField, UITextFieldDelegate {
         clock.addTarget(self, action: #selector(turned), for: .valueChanged)
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func point(inside _: CGPoint, with _: UIEvent?) -> Bool { false }
 
     func show(_ field: NativeGameView.Field?) {
         guard let field else {

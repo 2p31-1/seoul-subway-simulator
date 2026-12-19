@@ -11,10 +11,8 @@ pub(super) enum Command {
     Ride(Option<Box<Mixer>>),
     Frame(Frame),
     Event(Event, f64, f64),
-    /// The doors started to open (true) or close at this simulation time.
-    Doors(bool, f64),
-    /// Vehicle of the optional local layer, and whether it is enabled.
-    Layer(u8, bool),
+    /// Fleet of the optional local layer.
+    Layer(u8),
     Music(Tune),
     MusicVolume(u64, f32, f32),
     MusicStop(u64, f32),
@@ -23,6 +21,30 @@ pub(super) enum Command {
     Silence(u64),
     /// Stand still, silently, until released.
     Hold(bool),
+}
+
+/// One line for the comparison of two rides. Numbers are exact, and the
+/// numbers of tunes, which every ride counts for itself, are left out.
+impl std::fmt::Display for Command {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let tune = |t: &Tune| {
+            let samples = t.channels.iter().flatten();
+            let sum = samples.fold(0u64, |h, v| (h ^ u64::from(v.to_bits())).wrapping_mul(0x100_0000_01b3));
+            format!("{} Hz, {} samples {sum:016x}, volume {}", t.hz, t.channels[0].len(), t.volume)
+        };
+        match self {
+            Self::Ride(mixer) => write!(f, "ride {}", mixer.is_some()),
+            Self::Frame(frame) => write!(f, "frame {frame:?}"),
+            Self::Event(name, at, side) => write!(f, "event {name:?} {at} {side}"),
+            Self::Layer(fleet) => write!(f, "layer {fleet}"),
+            Self::Music(t) => write!(f, "music {}", tune(t)),
+            Self::MusicVolume(_, volume, seconds) => write!(f, "music-volume {volume} {seconds}"),
+            Self::MusicStop(_, seconds) => write!(f, "music-stop {seconds}"),
+            Self::Speech(t) => write!(f, "speech {}", tune(t)),
+            Self::Silence(_) => write!(f, "silence"),
+            Self::Hold(on) => write!(f, "hold {on}"),
+        }
+    }
 }
 
 /// What the audio thread no longer needs. The app thread frees it.
@@ -44,21 +66,9 @@ pub(super) struct Engine {
     held: bool,
     /// Level lost to a hold, 0 to 1.
     hush: f32,
-    doors: Option<(bool, f64)>,
-    layer: (u8, bool),
-    layer_mix: f32,
+    layer: u8,
     local: local::Player,
     pub retired: Vec<Retired>,
-}
-
-/// Door travel of the web Simulation, 0 shut to 1 open.
-pub(super) fn door_travel(opening: bool, t: f64) -> f64 {
-    let smooth = |t: f64| 0.5 - 0.5 * (t.clamp(0., 1.) * std::f64::consts::PI).cos();
-    if opening {
-        smooth((t - 0.15) / 1.82)
-    } else {
-        1. - smooth((t - 1.48) / 1.9)
-    }
 }
 
 /// Start a tune while the one before fades. Returns what was still fading.
@@ -81,12 +91,16 @@ impl Engine {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn riding(&self) -> bool {
+        self.mixer.is_some()
+    }
+
     pub(super) fn receive(&mut self, command: Command) {
         match command {
             Command::Ride(mixer) => {
                 let old = std::mem::replace(&mut self.mixer, mixer);
                 self.retired.extend(old.map(Retired::Mixer));
-                self.doors = None;
             }
             Command::Frame(frame) => {
                 if let Some(mixer) = &mut self.mixer {
@@ -98,8 +112,7 @@ impl Engine {
                     mixer.event(event, at, side);
                 }
             }
-            Command::Doors(opening, at) => self.doors = Some((opening, at)),
-            Command::Layer(fleet, on) => self.layer = (fleet, on),
+            Command::Layer(fleet) => self.layer = fleet,
             Command::Music(tune) => self.retired.extend(replace(&mut self.music, tune)),
             Command::MusicVolume(id, volume, seconds) => {
                 if let Some(p) = self.music[0].as_mut().filter(|p| p.id() == id) {
@@ -137,9 +150,6 @@ impl Engine {
                 continue;
             }
             if let Some(mixer) = &mut self.mixer {
-                if let Some((opening, at)) = self.doors {
-                    mixer.set_doors(door_travel(opening, mixer.time() - at));
-                }
                 mixer.render(left, right);
             }
             self.motor_layer(left, right, bank);
@@ -168,19 +178,15 @@ impl Engine {
 
     // User-supplied K4 and K5 motor loops, on top of the untouched web mix.
     fn motor_layer(&mut self, left: &mut [f32], right: &mut [f32], bank: &local::Bank) {
-        let (fleet, on) = self.layer;
-        let Some(mixer) = self.mixer.as_ref().filter(|_| bank.supports(fleet)) else {
+        let Some(mixer) = self.mixer.as_ref().filter(|_| bank.supports(self.layer)) else {
             return;
         };
         let [speed, power, regen] = mixer.load().map(|x| x as f32);
         let level = mixer.level() as f32;
         for (left, right) in left.iter_mut().zip(right) {
-            // A 30 ms linear ramp reaches exact zero, unlike a one-pole tail.
-            const STEP: f32 = 1. / (0.030 * RATE);
-            self.layer_mix += (f32::from(on) - self.layer_mix).clamp(-STEP, STEP);
-            let x = self.local.tick(bank, fleet, speed, power, regen);
-            *left += self.layer_mix * level * x;
-            *right += self.layer_mix * level * x;
+            let x = level * self.local.tick(bank, self.layer, speed, power, regen);
+            *left += x;
+            *right += x;
         }
     }
 }

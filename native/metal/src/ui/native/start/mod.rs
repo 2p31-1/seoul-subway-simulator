@@ -40,6 +40,8 @@ pub struct Start<'a> {
     pub booked: Option<&'a Booked>,
     /// "12:00", and whether it stays at that.
     pub time: &'a str,
+    /// Part of the time which is being typed.
+    pub typed: Option<usize>,
     pub fixed: bool,
     /// "12:00:00"
     pub clock: &'a str,
@@ -47,6 +49,8 @@ pub struct Start<'a> {
     /// A trip waits for the player.
     pub waiting: bool,
     pub map: Option<(Image, u64)>,
+    /// The map follows a finger or the wheel.
+    pub moving: bool,
     /// Picture of the train.
     pub art: Option<(Image, u64)>,
     /// Offset of the panel.
@@ -420,7 +424,7 @@ fn departure(ui: &mut Ui<Act>, s: &Start, space: &Space) {
             ui.text(BLOCK.text(say(13., 650., ink)).nowrap(), "출발 시각");
         });
         let field = Style { text: say(13., 650., WHITE).tabular(), ..INPUT.width(139.).height(tall).pad(sides(0., 9.)) };
-        ui.field(Act::StartTime, field, Field::Time(s.time.to_owned()));
+        ui.field(Act::StartTime, field, Field::Time(s.time.to_owned(), s.typed));
         let (ink, back, edge) = if s.fixed { ("#defc89", "#2b392d", "#728c3b") } else { ("#bfd0df", "#1c2735", "#374556") };
         let button = Style { min: [Px(60.), Auto], ..MIDDLE.height(tall).round(10.).fill(css(back)).line(1., css(edge)) };
         ui.on(s.fixed).control(Act::StartLive, true, button, |ui| {
@@ -493,7 +497,7 @@ fn map(ui: &mut Ui<Act>, s: &Start, space: &Space) {
     let at = ui.solid(Act::Plan, side, |_| ());
     ui.tree.reopen(at);
     if let Some((image, version)) = &s.map {
-        let picture = Picture::Image { image: image.clone(), version: *version, fit: Fit::Fill, brightness: 1., shadow: Shadow::NONE };
+        let picture = Picture::Image { image: image.clone(), version: *version, fit: if s.moving { Fit::Rough } else { Fit::Fill }, brightness: 1., shadow: Shadow::NONE };
         ui.picture(BLOCK.absolute_at([Px(0.); 4]), picture);
     }
     let shadow = [Shadow::drop(4., 18., css("#0005")), Shadow::NONE];

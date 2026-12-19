@@ -45,8 +45,8 @@ pub struct Trace {
     pub calls: Vec<Value>,
     pub(crate) path: Vec<Value>,
     clips: usize,
-    /// Where the pen was made.
-    made: Option<&'static Location<'static>>,
+    /// Where the pen was made. Nothing for the pen of a test.
+    pub(crate) made: Option<&'static Location<'static>>,
 }
 
 fn place(m: Matrix) -> [f64; 6] {
@@ -81,6 +81,9 @@ fn paint(p: &Paint) -> Value {
 
 impl Trace {
     pub(crate) fn draw(&mut self, name: &str, shape: Shape, line: bool, s: &mut State, m: Matrix) {
+        if !self.on {
+            return;
+        }
         let mut call = json!({"call": name, "matrix": place(m)});
         let mut text = false;
         match shape {
@@ -445,13 +448,14 @@ pub fn collect<T>(run: impl FnOnce() -> T) -> (T, Vec<Drawn>) {
     (out, BOOK.take().unwrap_or_default())
 }
 pub(crate) fn dropped(width: f64, height: f64, trace: &mut Trace) {
-    if trace.calls.is_empty() {
+    // Not the pictures a test draws to compare them itself.
+    if trace.calls.is_empty() || trace.made.is_none() {
         return;
     }
     // A pen kept by a thread local may go after the book.
     let _ = BOOK.try_with(|b| {
         if let Some(book) = &mut *b.borrow_mut() {
-            let made = trace.made.map_or(String::new(), |l| format!("{}:{}", l.file(), l.line()));
+            let made = trace.made.map_or_else(String::new, |l| format!("{}:{}", l.file(), l.line()));
             book.push(Drawn { width, height, calls: std::mem::take(&mut trace.calls), made });
         }
     });

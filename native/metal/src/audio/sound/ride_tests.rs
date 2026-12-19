@@ -76,8 +76,7 @@ impl Ride {
             self.sound.event(event, &self.sim, t);
         }
         self.sound.mix(&self.sim, hearing, t);
-        let caption: Vec<_> = self.sound.caption().iter().map(|c| c.1.as_str()).collect();
-        let caption = caption.join("\n");
+        let caption = self.sound.caption_text();
         if self.captions.last().map_or("", |c| c.1.as_str()) != caption {
             self.captions.push((t, caption));
         }

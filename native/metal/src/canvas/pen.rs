@@ -308,6 +308,7 @@ impl Pen {
         let pen = Self::new(width, height);
         let mut p = pen.0.borrow_mut();
         p.surface.smooth_text(false);
+        p.surface.as_canvas();
         p.spacing = spacing;
         drop(p);
         pen
@@ -467,6 +468,26 @@ impl Pen {
     pub fn draw_image_sized(&self, image: &Image, x: f64, y: f64, w: f64, h: f64) {
         self.0.borrow_mut().draw_image_sized(image, x, y, w, h);
     }
+    /// Put a surface under everything drawn later, in pixels, see
+    /// `Surface::lay`. Not part of a trace.
+    pub fn lay(&self, from: &Surface, [x, y, w, h]: [f64; 4]) {
+        self.0.borrow_mut().surface.lay(from, Rect { x, y, w, h });
+    }
+    /// The pixels, when nothing is drawn any more.
+    pub fn into_surface(self) -> Surface {
+        #[cfg(feature = "trace")]
+        {
+            // The trace is kept when the rest is dropped, so the surface
+            // cannot be moved out.
+            let mut inner = self.0.into_inner();
+            let (w, h) = (inner.width(), inner.height());
+            trace::dropped(w, h, &mut inner.trace);
+            inner.trace.on = false;
+            std::mem::replace(&mut inner.surface, Surface::new(1, 1))
+        }
+        #[cfg(not(feature = "trace"))]
+        self.0.into_inner().surface
+    }
     /// The part `from` of an image into the rectangle `to`.
     pub fn draw_image_part(&self, image: &Image, from: [f64; 4], to: [f64; 4]) {
         self.0.borrow_mut().draw_image_part(image, from, to);
@@ -526,7 +547,10 @@ impl Pen {
     }
     /// Measures text and reads pixels as the recorded web code did.
     pub fn measured_as_web(self) -> Self {
-        self.0.borrow_mut().trace.on = true;
+        {
+            let trace = &mut self.0.borrow_mut().trace;
+            (trace.on, trace.made) = (true, None);
+        }
         self
     }
     pub fn calls(&self) -> Vec<serde_json::Value> {
@@ -899,8 +923,10 @@ impl Inner {
 
     #[cfg(feature = "trace")]
     fn note(&mut self, name: &str, args: &[f64]) {
-        let step = trace::step(name, args, self.surface.matrix);
-        self.trace.path.push(step);
+        if self.trace.on {
+            let step = trace::step(name, args, self.surface.matrix);
+            self.trace.path.push(step);
+        }
     }
     #[cfg(not(feature = "trace"))]
     #[inline(always)]

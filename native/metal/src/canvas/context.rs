@@ -4,7 +4,7 @@ use super::{
     color::Color,
     ffi::{Matrix, Rect},
     font::{self, Spec},
-    surface::{Ellipse, Gradient, Image, Paint, Path, Stroke, Surface, outline},
+    surface::{Ellipse, Gradient, Image, Paint, Path, Stroke, Surface},
 };
 use std::{collections::HashMap, sync::Arc};
 
@@ -133,7 +133,8 @@ impl Context {
     pub fn new(width: usize, height: usize) -> Self {
         Self::on(Surface::new(width, height))
     }
-    pub fn on(surface: Surface) -> Self {
+    pub fn on(mut surface: Surface) -> Self {
+        surface.as_canvas();
         Self {
             surface,
             state: State {
@@ -205,10 +206,7 @@ impl Context {
             (tx, ty) = (0., 0.);
         }
         if outlined {
-            let path = outline(&shape, tx, ty, spacing);
-            let paint = self.state.line.clone();
-            let stroke = self.state.stroke.clone();
-            self.surface.stroke(&path, &paint, &stroke);
+            self.surface.stroke_text(&shape, tx, ty, spacing, &self.state.line, &self.state.stroke);
         } else {
             let paint = self.state.fill.clone();
             self.surface.text(&shape, tx, ty, spacing, &paint);
@@ -422,6 +420,7 @@ impl Context {
                 let heavy = self.surface.heavy;
                 *self = Self::new(a[0] as usize, a[1] as usize);
                 self.surface.smooth_text(heavy);
+                self.surface.as_canvas();
                 2
             }
             _ => {

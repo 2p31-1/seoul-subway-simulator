@@ -45,6 +45,8 @@ pub struct Structure {
     /// 고친 셰이더 원문의 번호.
     pub program: Option<u32>,
     pub defines: BTreeMap<String, Value>,
+    /// 거짓이면 어느 패스에서도 그리지 않는다. 웹 묶음은 그런 물체를 아예 빼고 보낸다.
+    pub visible: bool,
     pub side: Side,
     pub shadow_side: Option<Side>,
     pub single_pass: bool,
@@ -237,6 +239,7 @@ impl From<scn::Material> for Material {
         }
         let structure = Structure {
             program: m.program,
+            visible: true,
             side,
             shadow_side: m.shadow_side.as_deref().map(Side::named),
             single_pass: m.force_single_pass,
@@ -347,6 +350,7 @@ impl Material {
             key: program_key(m),
             program,
             defines,
+            visible: m.visible,
             side,
             shadow_side: m.shadow_side.map(Side::from),
             single_pass: m.force_single_pass,

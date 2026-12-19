@@ -55,3 +55,14 @@ test('경로와 그라디언트 번호가 달라도 같은 그림이면 같다',
   const a=webDraws(bytes(3))[0].material,b=webDraws(bytes(40))[0].material
   assert.ok(a.maps.map.image.ops);assert.deepEqual(a,b)
 })
+test('인스턴스의 순서만 다르면 같고, 값이 하나라도 다르면 다르다',()=>{
+  const shape={attributes:{position:{size:3,data:new Float32Array(9)}},index:null,hash:'s'},world=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]
+  const draw=(rows,material={})=>({key:'m',shape,world,kind:'mesh',order:0,layers:1,cast:false,receive:false,culled:true,owner:'a',geometryOwner:'a',
+    material,instances:Float32Array.from(rows.flatMap(v=>Array(15).fill(v)))})
+  const run=(a,b,m)=>compare([draw(a,m)],[draw(b,m)]).a
+  assert.equal(run([1,2,2,3],[3,2,1,2]).exact,4)
+  const wrong=run([1,2,2,3],[3,2,1,4])
+  assert.deepEqual([wrong.exact,wrong.off],[3,1])
+  // 투명한 것은 순서가 그림을 바꾼다.
+  assert.ok(run([1,2],[2,1],{transparent:true}).off)
+})

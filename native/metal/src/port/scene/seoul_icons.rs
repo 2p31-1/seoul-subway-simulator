@@ -55,13 +55,20 @@ struct Cluster {
 const NIGHT: u32 = 0x192533;
 const SIDES: [f64; 2] = [-1., 1.];
 impl Cluster {
-    /// Every site on its own, so each can be shown and hidden.
-    fn one(site: &Site, ground: f64) -> Geometry {
+    /// All sites in one mesh, and where the indices of each begin.
+    fn whole(ground: &dyn Fn(f64, f64) -> f64) -> (Geometry, Vec<usize>) {
         let shape = Geometry { has: Has { normal: false, uv: false, color: true }, ..Geometry::default() };
         let mut data = Self { shape, dark: vec![], panes: vec![], x: 0., z: 0., y: 0., co: 1., si: 0. };
-        data.build(site, ground);
+        let mut starts = vec![];
+        for site in &SITES {
+            let (_, x, z, _, base, _) = *site;
+            let sampled = ground(x, z);
+            starts.push(data.shape.indices.len());
+            data.build(site, if sampled.is_finite() { sampled } else { base });
+        }
+        starts.push(data.shape.indices.len());
         data.shape.extra = vec![Extra::f32("afterDark", 3, data.dark), Extra::f32("pane", 3, data.panes)];
-        data.shape.bound()
+        (data.shape.bound(), starts)
     }
     fn build(&mut self, site: &Site, ground: f64) {
         let (name, x, z, yaw, ..) = *site;
@@ -498,35 +505,23 @@ impl Cluster {
     }
 }
 
-const ICONS: Mat = mat("Seoul landmarks");
-/// One draw for each tower. The web puts them into one mesh and rewrites
-/// its index buffer; here the far versions are switched by visibility.
+const ICONS: Mat = mat("seoul-icons");
+/// All towers share a single draw, as on the web. Which far versions stand in
+/// for detailed blocks changes only when the viewer crosses a line some
+/// kilometres away, so the indices of the active ones are sent anew then.
 pub struct SeoulIcons {
-    id: Option<ModelId>,
+    mesh: Option<(Geometry, Vec<usize>)>,
+    /// The draw on screen and the towers in it.
+    drawn: Option<(ModelId, [bool; SITES.len()])>,
     active: [bool; SITES.len()],
     night: f64,
 }
 impl Default for SeoulIcons {
     fn default() -> Self {
-        Self { id: None, active: [false; SITES.len()], night: f64::NAN }
+        Self { mesh: None, drawn: None, active: [false; SITES.len()], night: f64::NAN }
     }
 }
 impl SeoulIcons {
-    /// The towers on the sampled ground, all hidden.
-    pub fn model(kit: &Surfaces, ground: &dyn Fn(f64, f64) -> f64) -> Model {
-        let material = Material { vertex_colors: true, ..Material::basic() };
-        kit.set("Seoul landmarks", material.with_program(Program("seoul-icons"), vec![("iconNight", 0f64.into())]));
-        let mut out = Model::default();
-        for site in &SITES {
-            let (_, x, z, _, base, _) = *site;
-            let sampled = ground(x, z);
-            let mut draw = Draw::new(Cluster::one(site, if sampled.is_finite() { sampled } else { base }), ICONS);
-            draw.layers |= MIRROR_LAYER;
-            draw.visible = false;
-            out.push(draw);
-        }
-        out
-    }
     /// Which towers stand in for the detailed ones seen from a point.
     fn visible(x: f64, z: f64) -> [bool; SITES.len()] {
         SITES.map(|(_, u, v, _, _, far)| {
@@ -538,13 +533,6 @@ impl SeoulIcons {
         &mut self, sink: &mut dyn SceneSink, kit: &Surfaces, ground: &dyn Fn(f64, f64) -> f64, x: f64, z: f64, mode: LightMode,
         visible: bool,
     ) {
-        let on = if visible { Self::visible(x, z) } else { [false; SITES.len()] };
-        if self.id.is_none() {
-            if !on.contains(&true) {
-                return;
-            }
-            self.id = Some(sink.insert(Self::model(kit, ground)));
-        }
         let night = match mode {
             LightMode::Day => 0.,
             LightMode::Dusk => 0.47,
@@ -552,18 +540,41 @@ impl SeoulIcons {
         };
         if night != self.night {
             self.night = night;
-            kit.edit(ICONS, false, |m| m.set_param("iconNight", night));
-        }
-        let id = self.id.unwrap();
-        for (i, on) in on.into_iter().enumerate() {
-            if self.active[i] != on {
-                self.active[i] = on;
-                sink.set_draw_visible(id, i, on);
+            if kit.has(ICONS) {
+                kit.edit(ICONS, false, |m| m.set_param("iconNight", night));
+            } else {
+                let material = Material { vertex_colors: true, ..Material::basic() };
+                kit.set("seoul-icons", material.with_program(Program("seoul-icons"), vec![("iconNight", night.into())]));
             }
+        }
+        let on = if visible { Self::visible(x, z) } else { [false; SITES.len()] };
+        if self.active == on {
+            return;
+        }
+        self.active = on;
+        let any = on.contains(&true);
+        if let Some((id, drawn)) = self.drawn
+            && (!any || drawn == on)
+        {
+            sink.set_draw_visible(id, 0, any);
+            return;
+        }
+        if !any {
+            return;
+        }
+        let (whole, starts) = self.mesh.get_or_insert_with(|| Cluster::whole(ground));
+        let indices = starts.windows(2).zip(on).filter(|(_, on)| *on).flat_map(|(w, _)| &whole.indices[w[0]..w[1]]).copied().collect();
+        let mut draw = Draw::new(Geometry { indices, ..whole.clone() }, ICONS);
+        draw.layers |= MIRROR_LAYER;
+        let mut model = Model::default();
+        model.push(draw);
+        let id = sink.insert(model);
+        if let Some((old, _)) = self.drawn.replace((id, on)) {
+            sink.remove(old);
         }
     }
     pub fn dispose(&mut self, sink: &mut dyn SceneSink) {
-        if let Some(id) = self.id.take() {
+        if let Some((id, _)) = self.drawn.take() {
             sink.remove(id);
         }
         *self = Self::default();
@@ -573,19 +584,8 @@ impl SeoulIcons {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-    use crate::model::Shape as Form;
 
-    /// The towers in one mesh, as the web keeps them.
     pub fn whole(ground: &dyn Fn(f64, f64) -> f64) -> crate::oracle::Value {
-        let model = SeoulIcons::model(&Surfaces::open(), ground);
-        let parts: Vec<Geometry> = model
-            .draws
-            .iter()
-            .map(|d| {
-                let Form::Standard(g) = &d.shape else { panic!() };
-                (**g).clone()
-            })
-            .collect();
-        (&merge_geometries(&parts)).into()
+        (&Cluster::whole(ground).0).into()
     }
 }

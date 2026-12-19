@@ -17,6 +17,7 @@ pub mod trains;
 pub mod view;
 pub mod work;
 
+use self::build::Builder;
 use self::ground::{GroundStream, GroundView, Grounds};
 use self::lighting::{Lamps as Switches, Lighting, Portal, lights, portals};
 use self::pieces::Shown;
@@ -31,6 +32,7 @@ use super::bridges::spans;
 use super::cityscape::{self, Blocks, City, Skyline, near_daylight};
 use super::clearance::Clearance;
 use super::far_bridges::FarBridges;
+use super::flight::Stand;
 use super::glide::{Controls, Terrain};
 use super::gyeongwon_river::CrossingMotion;
 use super::land::{Land, Surface};
@@ -54,6 +56,7 @@ use crate::seoul::city::read;
 use crate::seoul::dispatch::Dispatch;
 use crate::seoul::environment::{Preferences, Quality, Weather};
 use crate::seoul::service::{read_runs, runs_file};
+use crate::texture::Texture;
 use crate::simulation::{self, Phase, Simulation};
 use crate::train::player::FeedShots;
 use crate::train::saloon_profile::passenger_seat;
@@ -62,6 +65,7 @@ use std::sync::Arc;
 
 const GLAZING: Mat = mat("gwangmyeong-glazing");
 
+type Picture = Box<dyn FnOnce() -> Texture + Send>;
 struct Track {
     shown: Shown,
     lamps: Option<Lamps>,
@@ -108,6 +112,8 @@ pub struct RailWorld {
     air: Air,
     stream: Stream,
     work: Queue,
+    /// Pictures of the departure boards on their way, by material.
+    boards: Builder<Mat, Picture, Texture>,
     track: HashMap<i64, Track>,
     stations: HashMap<usize, Stop>,
     bridges: HashMap<usize, Option<Shown>>,
@@ -145,16 +151,30 @@ impl RailWorld {
         street_materials(&kit);
         water_material(&kit);
         let signs = SignSheet::of(&kit);
-        let (files, blocks) = std::thread::scope(|s| {
+        // None of these waits for another. The trains make materials in no
+        // fixed order there, so they get their places when they are shown.
+        kit.order_by_draws(true);
+        let (own, other, dispatch, blocks, ground) = std::thread::scope(|s| {
+            let own = s.spawn(|| Player::assemble(c, &kit, sim, net));
+            let other = s.spawn(|| OtherTrains::assemble(c, &kit));
+            let metro = matches!(c.line.code.as_bytes(), [b'K', b'2'..=b'8', ..]);
+            let dispatch = s.spawn(move || metro.then(|| dispatch(sim, net)));
             let blocks = s.spawn(Blocks::load);
-            (Grounds::load_files(), blocks.join().unwrap())
+            let envelope = s.spawn(|| Arc::new(Clearance::new(c)));
+            fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
+                thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
+            }
+            let ground = Grounds::load_files().map(|(data, hills, power)| {
+                (SeoulLand::new(&course, &data, &done(envelope)), data, hills, power)
+            });
+            (done(own), done(other), done(dispatch), done(blocks), ground)
         });
-        let ((data, hills, power), blocks) = (files?, blocks?);
-        let land = SeoulLand::new(&course, &data, &Arc::new(Clearance::new(c)));
+        kit.order_by_draws(false);
+        let ((land, data, hills, power), blocks) = (ground?, blocks?);
         land.attach_verges();
         let grounds = Grounds::new(&land, &kit, hills, power);
         let (floor, sky) = (grounds.clearance(), grounds.clone());
-        let mut city = City::new(
+        let city = City::new(
             course.clone(),
             kit.clone(),
             land.clone(),
@@ -164,7 +184,6 @@ impl RailWorld {
             Box::new(move |b, x, z, tower| sky.skyline(b, x, z, tower)),
             park,
         );
-        city.streets = Some(grounds.on_street());
         let city = Arc::new(city);
         let roofs = Arc::downgrade(&city);
         land.set_roofs(move |x, z| roofs.upgrade().map_or(f64::NEG_INFINITY, |city| city.roof(x, z)));
@@ -172,13 +191,14 @@ impl RailWorld {
         let planes = model.draws.iter().take(model.draws.len() - 2).map(|d| d.visible).collect();
         let water = sink.insert(model);
 
-        let dispatch = matches!(c.line.code.as_bytes(), [b'K', b'2'..=b'8', ..]).then(|| dispatch(sim, net));
-        let mut player = Player::new(&course, &kit, sink, sim, net, dispatch);
+        let mut player = Player::new(own, &kit, sink, dispatch);
         player.prepare();
+        // The threads of the workshop make materials in any order.
+        kit.order_by_draws(true);
         let workshop = Workshop { course: course.clone(), kit: kit.clone(), net: net.clone(), grounds: grounds.clone(), city: city.clone() };
         let mut out = Self {
             view: View::new(c, mode, aspect),
-            others: OtherTrains::new(&course, &kit, sink, sim.position),
+            others: OtherTrains::new(other, c, &kit, sink, sim.position),
             player,
             lighting: Lighting::default(),
             weather: WeatherEffects::default(),
@@ -190,6 +210,7 @@ impl RailWorld {
             air: Air(city.clone(), land.clone()),
             stream: Stream::default(),
             work: workshop.open(threads()),
+            boards: Builder::new(1, |_, draw: Picture| draw()),
             track: HashMap::new(),
             stations: HashMap::new(),
             bridges: HashMap::new(),
@@ -220,6 +241,18 @@ impl RailWorld {
         }
         self.view.switch_to(&self.course, &self.air, &state::motion(sim), mode);
         self.player.set_car(&self.kit, sink, self.view.listener_car());
+    }
+    /// Put the eye in place for a capture, after `switch_to`. Angles are
+    /// radians to the right and up, `fov` in degrees.
+    pub fn stand(&mut self, sim: &Simulation, stand: Option<Stand>, turn: f64, tilt: f64, fov: Option<f64>) {
+        match self.view.mode.flight() {
+            Some(mode) => self.view.flight.stand(&self.course, &self.air, mode, sim.position, stand, turn, tilt),
+            None => self.view.aim(-turn, tilt),
+        }
+        if let Some(fov) = fov {
+            self.view.set_fov(&self.course, fov);
+        }
+        self.stream.refresh();
     }
     pub fn passenger_choice(&mut self, sim: &Simulation, index: usize, sitting: bool, sink: &mut dyn SceneSink) {
         self.view.passenger_choice(&self.course, &self.air, &state::motion(sim), &self.player.body, index, sitting);
@@ -338,39 +371,18 @@ impl RailWorld {
                 self.drop_station(i, sink);
             }
             for i in change.add_sections {
-                self.work.request(Key::Section(i), Rank::Track as u8, Job::Plain);
+                self.work.request(Key::Section(i), Rank::Track as u8, Job::Beside(self.ground.streets_now()));
             }
             for i in change.add_stations {
-                self.work.request(Key::Station(i), Rank::Station as u8, Job::Plain);
+                self.work.request(Key::Station(i), Rank::Station as u8, Job::Beside(self.ground.streets_now()));
             }
         }
-        // `Rivers.update`
-        for (i, q) in spans(c).iter().enumerate() {
-            let shown = q.a < d + 2160. && q.b > d - 2160.;
-            if shown && !self.bridges.contains_key(&i) {
-                self.bridges.insert(i, None);
-                self.work.request(Key::Bridge(i), Rank::Terrain as u8, Job::Plain);
-            } else if !shown && let Some(old) = self.bridges.remove(&i) {
-                self.work.cancel(Key::Bridge(i));
-                if let Some(old) = old {
-                    old.remove(&self.kit, sink);
-                }
-            }
-        }
-        for (i, (old, now)) in self.planes.iter_mut().zip(self.rivers.visible(d)).enumerate() {
-            if *old != now {
-                *old = now;
-                sink.set_draw_visible(self.water, i, now);
-            }
-        }
-        self.rivers.light(&self.kit, sim.elapsed, self.day);
-
         let eye = self.view.flight.position;
         let above = flight.is_some() && self.view.flight.sky;
         let (x, z) = if above { (eye.x, eye.z) } else { (c.frame(d).x, c.frame(d).z) };
         let active = above || near_daylight(c, d);
         let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent: self.stream.extent(), distance: d };
-        self.ground.update(ground, prefs, &mut self.work, sink);
+        self.ground.update(&ground, prefs, &mut self.work, sink);
         if self.street_light != Some((self.day, prefs.weather)) {
             self.street_light = Some((self.day, prefs.weather));
             street_lighting(&self.kit, self.day, prefs.weather);
@@ -392,9 +404,31 @@ impl RailWorld {
         }
         self.far_bridges.update(sink, x, z, self.day, active && prefs.roads, Some(d));
 
+        // `Rivers.update`, after the streets have moved on.
+        for (i, q) in spans(c).iter().enumerate() {
+            let shown = q.a < d + 2160. && q.b > d - 2160.;
+            if shown && !self.bridges.contains_key(&i) {
+                self.bridges.insert(i, None);
+                self.work.request(Key::Bridge(i), Rank::Terrain as u8, Job::Beside(self.ground.streets_now()));
+            } else if !shown && let Some(old) = self.bridges.remove(&i) {
+                self.work.cancel(Key::Bridge(i));
+                if let Some(old) = old {
+                    old.remove(&self.kit, sink);
+                }
+            }
+        }
+        for (i, (old, now)) in self.planes.iter_mut().zip(self.rivers.visible(d)).enumerate() {
+            if *old != now {
+                *old = now;
+                sink.set_draw_visible(self.water, i, now);
+            }
+        }
+        self.rivers.light(&self.kit, sim.elapsed, self.day);
+
         // A station must be there when the train is about to enter it.
         let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));
         self.collect(until.or(late.then_some(Rank::Station)), sink);
+        self.ground.drive(&ground, prefs, sink);
         self.signs.upload(sink);
 
         let active = if sim.stopped() { sim.current } else { sim.target };
@@ -416,8 +450,19 @@ impl RailWorld {
                     slide.instances().for_each(|(n, list)| sink.write_instances(id, n, 0, list));
                 }
             }
-            s.update_board(&board);
+            if let Some(draw) = s.board_picture(&board) {
+                let led = s.labels.led;
+                // Only the latest picture matters.
+                self.boards.cancel(led);
+                self.boards.request(led, 0, Box::new(draw));
+            }
         }
+        while let Some((led, map)) = if until.is_some() { self.boards.wait() } else { self.boards.poll() } {
+            if self.kit.has(led) {
+                self.kit.edit(led, false, |m| m.map = Some(Arc::new(map)));
+            }
+        }
+        self.boards.take_discarded();
         let signals = state::signals(sim, &self.estimates);
         for track in self.track.values_mut() {
             if let Some(lamps) = &mut track.lamps

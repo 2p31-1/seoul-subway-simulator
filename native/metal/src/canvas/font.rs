@@ -45,6 +45,10 @@ pub struct Font {
     pub ascent: f32,
     pub descent: f32,
     pub gap: f32,
+    em: std::cell::OnceCell<(f64, f64)>,
+    /// Glyphs drawn as outlines by their transform, with the place in a
+    /// pixel, and by the stroke of their edge.
+    pub(crate) stamps: RefCell<HashMap<(Glyph, [u64; 6], [u64; 3]), super::surface::Stamp>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -102,7 +106,8 @@ struct Library {
     fonts: HashMap<(FaceId, u32, bool), Rc<Font>>,
     glyph: HashMap<(FaceId, char), bool>,
     fallback: HashMap<(FaceId, char, u16), Option<FaceId>>,
-    named: HashMap<String, FaceId>,
+    /// Of one family Chrome takes the face nearest to the weight it wants.
+    named: HashMap<(String, u16), FaceId>,
     shapes: HashMap<(Spec, String, bool), Rc<Shape>>,
     web: Option<[Cf; 3]>,
 }
@@ -314,6 +319,8 @@ impl Library {
             ascent: ascent as f32,
             descent: descent.round() as f32,
             gap: gap as f32,
+            em: Default::default(),
+            stamps: RefCell::default(),
         });
         self.fonts
             .insert((id, spec.size, spec.tabular), font.clone());
@@ -341,8 +348,10 @@ impl Library {
         found
     }
 
-    /// System substitute for a character missing from the whole list.
+    /// System substitute for a character missing from the whole list. Chrome
+    /// asks for it in steps of a hundred: 640 gets the semibold, not the bold.
     fn substitute(&mut self, base: FaceId, c: char, weight: u16) -> Option<FaceId> {
+        let weight = (weight + 50) / 100 * 100;
         if let Some(&v) = self.fallback.get(&(base, c, weight)) {
             return v;
         }
@@ -365,17 +374,17 @@ impl Library {
                 return None;
             }
             let name = text(Cf::own(unsafe { CTFontCopyPostScriptName(f.0) })?.0);
-            if let Some(&id) = self.named.get(&name) {
+            if let Some(&id) = self.named.get(&(name.clone(), weight)) {
                 return Some(id);
             }
             if let Some(id) = self.installed(&family, weight, false) {
-                self.named.insert(name, id);
+                self.named.insert((name, weight), id);
                 return Some(id);
             }
             let attributes = dictionary(&[(unsafe { kCTFontNameAttribute }, &string(&name))]);
             let d = Cf::own(unsafe { CTFontDescriptorCreateWithAttributes(attributes.0) })?;
             let id = self.add(d, None, false);
-            self.named.insert(name, id);
+            self.named.insert((name, weight), id);
             Some(id)
         });
         self.fallback.insert((base, c, weight), found);
@@ -523,6 +532,9 @@ impl Font {
     /// Ascent and descent of the em box, from the typographic metrics. The
     /// "middle" baseline of canvas lies halfway between them.
     pub fn em_box(&self) -> (f64, f64) {
+        *self.em.get_or_init(|| self.read_em_box())
+    }
+    fn read_em_box(&self) -> (f64, f64) {
         let table = Cf::own(unsafe {
             CTFontCopyTable(self.ct.0, u32::from_be_bytes(*b"OS/2"), 0)
         });
@@ -586,6 +598,15 @@ mod tests {
     }
 
     // measureText() of Chromium 14x on macOS for the same strings.
+    #[test]
+    fn hangul_falls_back_to_the_weight_chrome_takes() {
+        // Compared with the pixels of Chrome 158.
+        for (weight, face) in [(620., "SemiBold"), (640., "SemiBold"), (650., "Bold"), (700., "Bold"), (720., "Bold"), (450., "Medium")] {
+            let shape = shape(&spec(&["Inter Variable", "sans-serif"], weight, 20.), "하");
+            let name = text(Cf::own(unsafe { CTFontCopyPostScriptName(shape.runs[0].font.ct.0) }).unwrap().0);
+            assert_eq!(name, format!("AppleSDGothicNeo-{face}"), "{weight}");
+        }
+    }
     #[test]
     fn widths_match_the_browser() {
         let inter = ["Inter Variable", NEO];

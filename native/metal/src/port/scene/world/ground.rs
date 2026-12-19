@@ -11,14 +11,15 @@ use crate::scene::far_corridor::{CORRIDOR, CorridorView, FarCorridor, Strip, cor
 use crate::scene::far_land::{FarLand, Hills, decode_hills};
 use crate::scene::farmland::{Lot, farm_structures, jeongok_lots};
 use crate::scene::fields::land_mask;
-use crate::scene::geometry::{Batch, random};
+use crate::scene::geometry::{Batch, OnStreet, random};
 use crate::scene::korean_stalls::korean_stalls;
 use crate::scene::land::{Cell, Land, Surface};
 use crate::scene::materials::LightMode;
 use crate::scene::oksu_park::oksu_park;
-use crate::scene::powerlines::{self, Data as Power};
+use crate::scene::powerlines;
 use crate::scene::road_features::load_road_features;
 use crate::scene::road_grade::Clear;
+use crate::scene::road_models::fleet_material;
 use crate::scene::road_traffic::{RoadTraffic, TrafficLane};
 use crate::scene::seoul_facades::{FOLIAGE, SeoulBlock, load_seoul_trees};
 use crate::scene::seoul_land::{LandData, SeoulLand};
@@ -30,6 +31,7 @@ use crate::scene::street_finish::{StreetSigns, Streets};
 use crate::scene::street_walkers::Walker;
 use crate::seoul::city::{read, unzip};
 use crate::seoul::environment::{Preferences, Quality, Weather};
+use crate::seoul::pack::Power;
 use crate::texture::Texture;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, RwLock};
@@ -99,20 +101,20 @@ impl Grounds {
     pub fn load_files() -> Result<(Arc<LandData>, Arc<Hills>, Arc<Power>), String> {
         std::thread::scope(|s| {
             let hills = s.spawn(|| decode_hills(&unzip("data/seoul-hills.bin")?));
-            let power = s.spawn(|| {
-                let text = String::from_utf8(unzip("data/seoul-power.bin")?).map_err(|e| e.to_string())?;
-                Power::read(&text).ok_or_else(|| "power lines".to_string())
-            });
+            let power = s.spawn(Power::open);
             let features = s.spawn(|| load_road_features(&unzip("data/seoul-road-features.bin")?).map_err(|e| e.to_string()));
             let shops = s.spawn(|| load_shop_map(&read("data/seoul-shops.bin")?));
             let land = LandData::load()?;
             features.join().unwrap()?;
             shops.join().unwrap()?;
-            Ok((land, Arc::new(hills.join().unwrap()?), Arc::new(power.join().unwrap()?)))
+            Ok((land, Arc::new(hills.join().unwrap()?), Arc::new(power.join().unwrap())))
         })
     }
     pub fn new(land: &Arc<SeoulLand>, kit: &Arc<Surfaces>, hills: Arc<Hills>, power: Arc<Power>) -> Arc<Self> {
         load_seoul_trees(kit);
+        // Stations and estates park cars only when the material is there, and
+        // they are built on other threads before the first car drives.
+        fleet_material(kit);
         corridor_material(kit);
         // `excludeTunnel`: the hill stays whole, only what reaches into the
         // tunnel is cut away.
@@ -145,9 +147,13 @@ impl Grounds {
         })
     }
     /// `onStreet` for the streets on screen at the time of the question.
-    pub fn on_street(&self) -> crate::scene::geometry::OnStreet {
+    pub fn on_street(&self) -> OnStreet {
         let streets = self.streets.clone();
         Arc::new(move |x, z, gap| streets.read().unwrap().contains(x, z, gap))
+    }
+    /// `onStreet` for the streets on screen now, whenever it is asked.
+    pub fn streets_now(&self) -> OnStreet {
+        self.streets.read().unwrap().check()
     }
     pub fn clearance(&self) -> Arc<Clear> {
         self.source.clearance.clone()
@@ -176,7 +182,7 @@ impl Grounds {
                 let land = &*self.land;
                 let site = powerlines::Site { course: &land.course, kit: &self.kit, land, clearance: &land.envelope };
                 let tile = &self.power.grids[usize::from(high)][&k];
-                BuiltPlot::Model(powerlines::build(site, &self.power.nodes, tile, high))
+                BuiltPlot::Model(powerlines::build(site, &self.power, tile, high))
             }
             _ => unreachable!("a plot without its order"),
         }
@@ -394,6 +400,9 @@ impl GroundStream {
             changed: true,
         }
     }
+    pub fn streets_now(&self) -> OnStreet {
+        self.grounds.streets_now()
+    }
     /// The materials of the textured terrain on screen.
     pub fn skins(&self) -> impl Iterator<Item = Mat> {
         self.terrain.values().flat_map(|t| t.signs())
@@ -441,8 +450,8 @@ impl GroundStream {
     }
     /// Move the viewer. New plots are asked of `work`; hand each result to
     /// `accept`.
-    pub fn update(&mut self, view: GroundView, prefs: &Preferences, work: &mut Builder<Key, Job, Piece>, sink: &mut dyn SceneSink) {
-        let GroundView { x, z, active, time, mode, extent, distance } = view;
+    pub fn update(&mut self, view: &GroundView, prefs: &Preferences, work: &mut Builder<Key, Job, Piece>, sink: &mut dyn SceneSink) {
+        let GroundView { x, z, active, mode, extent, distance, .. } = *view;
         let grounds = self.grounds.clone();
         let kit = &grounds.kit;
         let here = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
@@ -531,8 +540,13 @@ impl GroundStream {
             }
         }
 
+    }
+    /// The vehicles. Call it after the new tiles have been accepted: lanes
+    /// fill with cars when the traffic first hears of them.
+    pub fn drive(&mut self, view: &GroundView, prefs: &Preferences, sink: &mut dyn SceneSink) {
+        let GroundView { x, z, active, time, mode, .. } = *view;
         let force = std::mem::take(&mut self.changed);
-        let streets = &self.streets;
+        let (kit, streets) = (&self.grounds.kit, &self.streets);
         let lanes = || in_order(streets).flat_map(|t| t.lanes.iter().cloned()).collect();
         self.traffic.update(sink, kit, x, z, time, active && prefs.cars, lanes, force, mode != LightMode::Day, prefs.roads);
     }
@@ -612,16 +626,28 @@ impl GroundStream {
                 return;
             }
         };
+        if let Plot::Far(cell) = plot
+            && self.terrain.contains_key(&cell)
+        {
+            // The detailed tile was quicker.
+            self.wanted.remove(&plot);
+            return;
+        }
         let shown = Shown::new(model, sink);
         let id = shown.id;
         let old = match plot {
             Plot::Terrain(cell) => {
                 sink.set_draw_visible(id, usize::from(terrain), false);
-                self.far_last = None;
+                // The hill that stood in its place must not cover it, not
+                // even for this frame.
+                if let Some(hill) = self.far.remove(&cell) {
+                    self.wanted.remove(&Plot::Far(cell));
+                    hill.remove(&kit, sink);
+                }
                 self.terrain.insert(cell, shown)
             }
             Plot::Far(cell) => {
-                sink.set_node_visible(id, 0, self.far_shown);
+                sink.set_node_visible(id, 0, self.far_shown && !self.terrain.contains_key(&cell));
                 self.far.insert(cell, shown)
             }
             Plot::Power(k, high) => {
@@ -668,5 +694,139 @@ pub fn discard_plot(kit: &Surfaces, built: &BuiltPlot) {
     match built {
         BuiltPlot::Model(m) => discard(kit, m),
         BuiltPlot::Street(s) => [&s.street, &s.fields, &s.pavement, &s.fixtures].into_iter().for_each(|m| discard(kit, m)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geom::Matrix4;
+    use crate::model::{Instance, ModelId};
+    use crate::oracle::{Value, check};
+    use crate::scene::clearance::Clearance;
+    use crate::scene::seoul_land::tests::joined;
+    use crate::course::Course;
+    use crate::scene::street_finish::street_materials;
+    use crate::scene::world::stage::Stage;
+    use crate::seoul::network::{Database, departure, seoul_network};
+    use std::collections::BTreeMap;
+
+    /// Which models are there, and whether they show.
+    #[derive(Default)]
+    struct Screen {
+        next: u64,
+        shown: BTreeMap<u64, bool>,
+    }
+    impl SceneSink for Screen {
+        fn insert(&mut self, _: Model) -> ModelId {
+            self.next += 1;
+            self.shown.insert(self.next, true);
+            ModelId(self.next)
+        }
+        fn remove(&mut self, id: ModelId) {
+            self.shown.remove(&id.0).expect("removed twice");
+        }
+        fn set_node_visible(&mut self, id: ModelId, _: usize, visible: bool) {
+            *self.shown.get_mut(&id.0).expect("a model that is gone") = visible;
+        }
+        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {}
+        fn set_draw_visible(&mut self, _: ModelId, _: usize, _: bool) {}
+        fn write_instances(&mut self, _: ModelId, _: usize, _: usize, _: &[Instance]) {}
+        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
+        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
+        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
+    }
+
+    /// `PowerLines.update`: the poles and towers that come and go with the
+    /// viewer, in the order of the web, however late each one arrives.
+    #[test]
+    fn power_lines_come_and_go_as_on_the_web() {
+        let kit = Arc::new(Surfaces::open());
+        let (files, hills, power) = Grounds::load_files().unwrap();
+        check("scene/powerlines-stream", |_, input| {
+            let course = joined(input);
+            let land = SeoulLand::new(&course, &files, &Arc::new(Clearance::new(&course)));
+            let grounds = Grounds::new(&land, &kit, hills.clone(), power.clone());
+            let mut stream = GroundStream::new(&grounds);
+            let mut sink = Screen::default();
+            let mut work: Builder<Key, Job, Piece> = Builder::new(2, |_, _| Piece::Plot(BuiltPlot::Model(Model::default())));
+            let mut out = vec![];
+            for row in input["steps"].nums().chunks_exact(5) {
+                let &[x, z, active, terrain, settled] = row else { unreachable!() };
+                let view = GroundView { x, z, active: active != 0., time: 0., mode: LightMode::Day, extent: [0.; 2], distance: 0. };
+                let prefs = Preferences { terrain: terrain != 0., ..Preferences::default() };
+                stream.update(&view, &prefs, &mut work, &mut sink);
+                // While on the move only a few pieces arrive in time.
+                let mut arrivals = if settled != 0. { usize::MAX } else { 2 };
+                while arrivals > 0
+                    && let Some((key, piece)) = work.wait()
+                {
+                    // The empty model stands in for the poles only.
+                    if let (Key::Plot(plot @ Plot::Power(..)), Piece::Plot(built)) = (key, piece) {
+                        stream.accept(plot, built, &mut sink);
+                        arrivals -= 1;
+                    }
+                }
+                if settled != 0. {
+                    let mut tiles: Vec<_> = stream.power.iter().map(|((k, high), m)| (m.id.0, k * 2 + i64::from(*high))).collect();
+                    tiles.sort();
+                    assert_eq!(tiles.len(), sink.shown.len(), "a model without its tile");
+                    out.push(Value::object([
+                        ("cells", Value::F64(tiles.iter().map(|t| t.1 as f64).collect())),
+                        ("shown", tiles.iter().map(|t| sink.shown[&t.0]).collect::<Vec<_>>().into()),
+                    ]));
+                }
+            }
+            stream.dispose(&mut sink);
+            assert!(sink.shown.is_empty());
+            out.into()
+        });
+    }
+
+    /// A hill and the textured tile in its place never share a frame, and
+    /// every tile in sight is there as one of the two.
+    #[test]
+    fn hills_make_way_for_the_detailed_terrain() {
+        let (data, hills, power) = Grounds::load_files().unwrap();
+        let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let line = net.iter().find(|l| l.code == "K1").unwrap();
+        let (plan, tracks) = departure(&db, "K1", 0, 1., None, None);
+        let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+        assert_eq!(line.code, plan.line.code);
+        let kit = Surfaces::open();
+        street_materials(&kit);
+        let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+        let grounds = Grounds::new(&land, &kit, hills, power);
+        let mut ground = GroundStream::new(&grounds);
+        let builder = grounds.clone();
+        let mut work: Builder<Key, Job, Piece> = Builder::new(2, move |key, job| match (key, job) {
+            (Key::Plot(plot), Job::Plot(order)) => Piece::Plot(builder.build(plot, order)),
+            _ => unreachable!("only the ground asks"),
+        });
+        let (prefs, mut stage) = (Preferences::default(), Stage::default());
+        let mut handed_over = 0;
+        for step in 0..6 {
+            let d = 1000. + step as f64 * 2800.;
+            let p = c.frame(d);
+            let view = GroundView { x: p.x, z: p.z, active: true, time: 0., mode: LightMode::Day, extent: [d - 300., d + 480.], distance: d };
+            let hills: Vec<Cell> = ground.far.keys().copied().collect();
+            ground.update(&view, &prefs, &mut work, &mut stage);
+            while let Some((key, piece)) = work.wait() {
+                let (Key::Plot(plot), Piece::Plot(built)) = (key, piece) else { unreachable!() };
+                ground.accept(plot, built, &mut stage);
+            }
+            handed_over += hills.iter().filter(|k| ground.terrain.contains_key(k)).count();
+            for cell in land.tiles(p.x, p.z) {
+                assert!(ground.terrain.contains_key(&cell), "{d} m: no detailed tile {cell:?}");
+                assert!(!ground.far.contains_key(&cell), "{d} m: a hill covers the detailed tile {cell:?}");
+            }
+            let far = grounds.far_land().wanted(p.x, p.z, |k| ground.terrain.contains_key(&k));
+            assert!(far.iter().all(|k| ground.far.contains_key(k)), "{d} m: a hole on the horizon");
+            assert_eq!(far.len(), ground.far.len(), "{d} m");
+        }
+        assert!(handed_over > 0, "the trip must cross into a tile that was a hill");
+        ground.dispose(&mut stage);
+        assert!(stage.is_empty());
     }
 }
