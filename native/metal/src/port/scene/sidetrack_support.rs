@@ -239,3 +239,32 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surfac
     }
     b.add(paving, Mat::STONE, &top, 0x80776d);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+
+    #[test]
+    fn levels_and_beds_equal_the_web() {
+        let kit = Surfaces::open();
+        let ground = |x: f64, z: f64| 12. + 9. * js::sin(x * 0.013) * js::cos(z * 0.017) + 3. * js::sin(z * 0.19);
+        let adjacent = |x: f64, z: f64| Adjacent { distance: (x * 0.31 + z * 0.17).abs() % 60., height: 15. + 4. * js::sin(x * 0.01) };
+        check("scene/sidetrack-support", |_, input| {
+            let c = course(input);
+            let tiles = input["yards"].entries();
+            let yards: Yards = tiles.iter().map(|(k, v)| (k.clone(), v.list().iter().map(Value::nums).collect())).collect();
+            let (mut levels, mut heights, mut clear) = (SidetrackLevels::new(), vec![], vec![]);
+            let b = Batch::new(&c, &kit, "");
+            let paving = Arc::new(BoxGeometry(&[]).bound());
+            for row in tiles.iter().flat_map(|(k, _)| &yards[k]) {
+                let [y, h] = [0, 2].map(|k| levels.at(&ground, &yards, &adjacent, &c, row[k], row[k + 1]));
+                heights.extend([y, h]);
+                draw_sidetrack_bed(&b, &paving, &ground, row, y, h);
+                clear.extend([0., 1.7, 1.9, 11.].map(|d| sidetrack_mast_clear(&yards, row[0] + d, row[1] - d)));
+            }
+            Value::object([("heights", heights.into()), ("clear", clear.into()), ("group", model(&b.finish(), &kit))])
+        });
+    }
+}
