@@ -414,26 +414,19 @@ siding(b, yard, p, a, z);
 pub(crate) mod fixture {
     use crate::course::{Course, Platform};
     use crate::js;
-    use crate::material::Material;
     use crate::oracle::Value;
     use crate::scene::geometry::Batch;
     use crate::scene::guro_yard::fixture::{self, KIT, drawn};
     use crate::scene::open_station::Apron;
     use crate::scene::verge::{VergeLand, set_verge_land};
     use crate::scene::way::gap_at;
-    use std::sync::{Arc, Once};
+    use std::sync::Arc;
 
     // The same formulas are in scripts/port/cases/scene/lines.mjs.
     pub fn ground(x: f64, z: f64) -> f64 {
         14. + (x / 64.).floor() % 7. * 0.83 + (z / 96.).floor() % 5. * 1.17 + 0.001 * (x % 64.)
     }
     pub fn course(input: &Value) -> Arc<Course> {
-        static STAND_INS: Once = Once::new();
-        STAND_INS.call_once(|| {
-            for name in ["Seoul foliage", "Seoul road vehicles"] {
-                KIT.set(name, Material::basic());
-            }
-        });
         let c = fixture::course(input);
         if !input["bare"].bool() {
             set_verge_land(

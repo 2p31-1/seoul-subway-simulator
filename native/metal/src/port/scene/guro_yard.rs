@@ -409,7 +409,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
 #[cfg(test)]
 pub(crate) mod fixture {
     use crate::course::{Course, Platform};
-    use crate::material::{Mat, Surfaces};
+    use crate::material::{Mat, Material, Surfaces};
     use crate::oracle::{self, model, Value};
     use crate::scene::geometry::Batch;
     use crate::scene::open_station::Apron;
@@ -421,6 +421,10 @@ pub(crate) mod fixture {
     pub static KIT: LazyLock<Arc<Surfaces>> = LazyLock::new(|| {
         let kit = Surfaces::open();
         labels(&kit);
+        // From the start: the tests share this kit and run in any order.
+        for name in ["Seoul foliage", "Seoul road vehicles"] {
+            kit.set(name, Material::basic());
+        }
         kit
     });
     /// Signs whose pictures are left out: only their names matter here.
