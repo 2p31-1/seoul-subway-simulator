@@ -275,7 +275,7 @@ impl Packet {
         let at = self.list("image").iter().position(|i| i["id"] == texture["image"]).unwrap();
         same("width", &self.json["image"][at]["width"], canvas.width.into());
         same("height", &self.json["image"][at]["height"], canvas.height.into());
-        let pixels = self.array(&canvas.pixels, "u8", 4, 1);
+        let pixels = self.array(&canvas.pixels().unwrap(), "u8", 4, 1);
         let image = &mut self.json["image"][at];
         image["ops"] = json!([]);
         image["pixels"] = pixels;
