@@ -2,10 +2,12 @@
 //! `Roads` record and its rows in `src/scene/road-grade.ts`.
 use super::road_survey::survey;
 use crate::js;
-use serde::de::{Deserialize, Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use crate::material::KeyMap;
+use crate::seoul::pack::{BLOCK, Streets};
+use rayon::prelude::*;
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// One road segment between two map nodes, at most about 48 m long. See
 /// scripts/seoul/roads.py for the columns this comes from.
@@ -74,114 +76,70 @@ impl Road {
     }
 }
 
-/// A row of 9 to 25 columns as roads.py writes it.
-impl<'de> Deserialize<'de> for Road {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct Row;
-        impl<'de> Visitor<'de> for Row {
-            type Value = Road;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a road row")
-            }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Road, A::Error> {
-                let mut n = [0f64; 22];
-                let mut columns = 0;
-                while columns < n.len() {
-                    let Some(v) = seq.next_element()? else { break };
-                    n[columns] = v;
-                    columns += 1;
-                }
-                if columns < 9 {
-                    return Err(A::Error::invalid_length(columns, &self));
-                }
-                let name = |text: Option<&str>| text.filter(|t| !t.is_empty()).map(Arc::from);
-                let (mut korean, mut english, mut divided) = (None, None, false);
-                if columns == n.len() {
-                    korean = name(seq.next_element::<std::borrow::Cow<str>>()?.as_deref());
-                    english = name(seq.next_element::<std::borrow::Cow<str>>()?.as_deref());
-                    divided = seq.next_element::<f64>()?.is_some_and(|v| v != 0.);
-                    while seq.next_element::<IgnoredAny>()?.is_some() {}
-                }
-                Ok(Road {
-                    x: n[0],
-                    z: n[1],
-                    u: n[2],
-                    v: n[3],
-                    width: n[4],
-                    bridge: n[5] != 0.,
-                    forward: n[6],
-                    back: n[7],
-                    freeway: n[8] != 0.,
-                    salt: n[9],
-                    chain: n[10],
-                    crossing: n[11],
-                    begin: n[12],
-                    end: n[13],
-                    lift: [n[14], n[15]],
-                    start: n[16],
-                    stop: n[17],
-                    centre: n[18],
-                    speed: n[19],
-                    turns: n[20],
-                    bus_lane: n[21],
-                    name: korean,
-                    english,
-                    divided,
-                    chained: columns >= 12,
-                    kind: RoadKind::Mapped,
-                })
-            }
-        }
-        d.deserialize_seq(Row)
-    }
-}
-
 /// Index of a 250 m cell.
 pub type Cell = (i32, i32);
 pub type RoadId = u32;
 
-/// The road map of the whole city, shared by every line.
+/// The road map of the whole city, shared by every line. Roads are unpacked
+/// in blocks when they are first looked at: a ride passes few of them.
 #[derive(Debug, Default)]
 pub struct RoadMap {
-    roads: Vec<Road>,
-    cells: HashMap<Cell, Range<RoadId>>,
+    blocks: Vec<OnceLock<Box<[Road]>>>,
+    packed: Option<Streets>,
+    count: usize,
+    cells: KeyMap<Cell, Range<RoadId>>,
+    /// Corrections of the survey.
+    surveyed: Vec<(RoadId, Road)>,
 }
 impl RoadMap {
+    /// The map packed into the program.
+    pub fn open() -> Self {
+        let (packed, cells) = Streets::open();
+        let cells = cells.into_iter().collect();
+        let count = packed.count;
+        // Blocks read for this are let go again.
+        let surveyed = (0..count.div_ceil(BLOCK)).into_par_iter().flat_map_iter(|i| {
+            let block = packed.block(i);
+            let fixes: Vec<_> = block.iter().enumerate().filter_map(|(n, r)| Some(((i * BLOCK + n) as RoadId, survey(r)?))).collect();
+            fixes
+        });
+        let surveyed = surveyed.collect();
+        Self { blocks: vec![OnceLock::new(); count.div_ceil(BLOCK)], packed: Some(packed), count, cells, surveyed }
+    }
     pub fn new(cells: impl IntoIterator<Item = (Cell, Vec<Road>)>) -> Self {
-        let mut map = Self::default();
+        let (mut all, mut map) = (vec![], Self::default());
         for (cell, roads) in cells {
-            let first = map.roads.len() as RoadId;
-            map.roads.extend(roads);
-            map.cells.insert(cell, first..map.roads.len() as RoadId);
+            let first = all.len() as RoadId;
+            all.extend(roads);
+            map.cells.insert(cell, first..all.len() as RoadId);
+        }
+        map.count = all.len();
+        map.surveyed = all.iter().enumerate().filter_map(|(i, r)| Some((i as RoadId, survey(r)?))).collect();
+        let mut rest = all.into_iter();
+        while rest.len() > 0 {
+            map.blocks.push(OnceLock::from(rest.by_ref().take(BLOCK).collect::<Box<[Road]>>()));
         }
         map
+    }
+    pub fn len(&self) -> usize {
+        self.count
+    }
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
     }
     pub fn cells(&self) -> impl Iterator<Item = Cell> {
         self.cells.keys().copied()
     }
+    pub fn range(&self, cell: Cell) -> Range<RoadId> {
+        self.cells.get(&cell).cloned().unwrap_or(0..0)
+    }
 }
-/// The first half of `seoul-streets.bin`: rows by `"i,j"`.
-impl<'de> Deserialize<'de> for RoadMap {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct Cells;
-        impl<'de> Visitor<'de> for Cells {
-            type Value = RoadMap;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("road rows by cell")
-            }
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<RoadMap, A::Error> {
-                let mut out = RoadMap::default();
-                while let Some(key) = map.next_key::<std::borrow::Cow<str>>()? {
-                    let cell = key.split_once(',').and_then(|(i, j)| Some((i.parse().ok()?, j.parse().ok()?)));
-                    let cell = cell.ok_or_else(|| A::Error::custom(format!("cell {key}")))?;
-                    let first = out.roads.len() as RoadId;
-                    out.roads.append(&mut map.next_value()?);
-                    out.cells.insert(cell, first..out.roads.len() as RoadId);
-                }
-                Ok(out)
-            }
-        }
-        d.deserialize_map(Cells)
+impl std::ops::Index<RoadId> for RoadMap {
+    type Output = Road;
+    fn index(&self, id: RoadId) -> &Road {
+        let (block, n) = (id as usize / BLOCK, id as usize % BLOCK);
+        let unpack = || self.packed.as_ref().expect("a packed block").block(block);
+        &self.blocks[block].get_or_init(unpack)[n]
     }
 }
 /// The roads of one line: the shared map and the changes its bridges,
@@ -190,15 +148,17 @@ impl<'de> Deserialize<'de> for RoadMap {
 pub struct RoadNetwork {
     map: Arc<RoadMap>,
     added: Vec<Road>,
-    changed: HashMap<Cell, Vec<RoadId>>,
+    changed: KeyMap<Cell, Vec<RoadId>>,
     /// Local corrections of the survey, filled by `finish`.
     surveyed: HashMap<RoadId, RoadId>,
 }
 impl std::ops::Index<RoadId> for RoadNetwork {
     type Output = Road;
     fn index(&self, id: RoadId) -> &Road {
-        let n = self.map.roads.len();
-        self.map.roads.get(id as usize).unwrap_or_else(|| &self.added[id as usize - n])
+        match (id as usize).checked_sub(self.map.len()) {
+            Some(i) => &self.added[i],
+            None => &self.map[id],
+        }
     }
 }
 impl RoadNetwork {
@@ -207,7 +167,7 @@ impl RoadNetwork {
     }
     /// One more than the largest id.
     pub fn len(&self) -> usize {
-        self.map.roads.len() + self.added.len()
+        self.map.len() + self.added.len()
     }
     pub fn is_empty(&self) -> bool {
         self.len() == 0
@@ -215,7 +175,7 @@ impl RoadNetwork {
     /// The roads of a cell as the map has them, in its order.
     pub fn cell(&self, cell: Cell) -> impl ExactSizeIterator<Item = RoadId> + Clone + '_ {
         let changed = self.changed.get(&cell);
-        let range = if changed.is_some() { 0..0 } else { self.map.cells.get(&cell).cloned().unwrap_or(0..0) };
+        let range = if changed.is_some() { 0..0 } else { self.map.range(cell) };
         CellRoads { changed: changed.map_or(&[][..], Vec::as_slice).iter(), range }
     }
     /// The same with the corrections of the survey: what is drawn.
@@ -239,7 +199,7 @@ impl RoadNetwork {
     }
     /// A road made by `add`, not one of the shared map.
     pub fn added_mut(&mut self, id: RoadId) -> &mut Road {
-        &mut self.added[id as usize - self.map.roads.len()]
+        &mut self.added[id as usize - self.map.len()]
     }
     pub fn set_cell(&mut self, cell: Cell, roads: Vec<RoadId>) {
         self.changed.insert(cell, roads);
@@ -273,7 +233,9 @@ impl RoadNetwork {
     }
     /// Apply the survey. Call once, after the overlays.
     pub fn finish(mut self) -> Arc<Self> {
-        let fixes: Vec<_> = self.cells().flat_map(|c| self.cell(c)).filter_map(|id| survey(&self[id]).map(|road| (id, road))).collect();
+        let n = self.map.len();
+        let own = self.added.iter().enumerate().filter_map(|(i, r)| Some(((n + i) as RoadId, survey(r)?)));
+        let fixes: Vec<_> = self.map.surveyed.iter().cloned().chain(own).collect();
         for (id, road) in fixes {
             let fixed = self.add(road);
             self.surveyed.insert(id, fixed);
@@ -306,9 +268,94 @@ impl ExactSizeIterator for CellRoads<'_> {}
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use serde::de::{Deserialize, Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
     use crate::oracle::{check, Value};
     use crate::scene::road_junction::marking_range;
     use std::sync::LazyLock;
+
+    /// A row of 9 to 25 columns as roads.py writes it.
+    impl<'de> Deserialize<'de> for Road {
+        fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+            struct Row;
+            impl<'de> Visitor<'de> for Row {
+                type Value = Road;
+                fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                    f.write_str("a road row")
+                }
+                fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Road, A::Error> {
+                    let mut n = [0f64; 22];
+                    let mut columns = 0;
+                    while columns < n.len() {
+                        let Some(v) = seq.next_element()? else { break };
+                        n[columns] = v;
+                        columns += 1;
+                    }
+                    if columns < 9 {
+                        return Err(A::Error::invalid_length(columns, &self));
+                    }
+                    let name = |text: Option<&str>| text.filter(|t| !t.is_empty()).map(Arc::from);
+                    let (mut korean, mut english, mut divided) = (None, None, false);
+                    if columns == n.len() {
+                        korean = name(seq.next_element::<std::borrow::Cow<str>>()?.as_deref());
+                        english = name(seq.next_element::<std::borrow::Cow<str>>()?.as_deref());
+                        divided = seq.next_element::<f64>()?.is_some_and(|v| v != 0.);
+                        while seq.next_element::<IgnoredAny>()?.is_some() {}
+                    }
+                    Ok(Road {
+                        x: n[0],
+                        z: n[1],
+                        u: n[2],
+                        v: n[3],
+                        width: n[4],
+                        bridge: n[5] != 0.,
+                        forward: n[6],
+                        back: n[7],
+                        freeway: n[8] != 0.,
+                        salt: n[9],
+                        chain: n[10],
+                        crossing: n[11],
+                        begin: n[12],
+                        end: n[13],
+                        lift: [n[14], n[15]],
+                        start: n[16],
+                        stop: n[17],
+                        centre: n[18],
+                        speed: n[19],
+                        turns: n[20],
+                        bus_lane: n[21],
+                        name: korean,
+                        english,
+                        divided,
+                        chained: columns >= 12,
+                        kind: RoadKind::Mapped,
+                    })
+                }
+            }
+            d.deserialize_seq(Row)
+        }
+    }
+    /// The first half of `seoul-streets.bin`: rows by `"i,j"`.
+    impl<'de> Deserialize<'de> for RoadMap {
+        fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+            struct Cells;
+            impl<'de> Visitor<'de> for Cells {
+                type Value = Vec<(Cell, Vec<Road>)>;
+                fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                    f.write_str("road rows by cell")
+                }
+                fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                    let mut out = vec![];
+                    while let Some(key) = map.next_key::<std::borrow::Cow<str>>()? {
+                        let cell = key.split_once(',').and_then(|(i, j)| Some((i.parse().ok()?, j.parse().ok()?)));
+                        let cell = cell.ok_or_else(|| A::Error::custom(format!("cell {key}")))?;
+                        out.push((cell, map.next_value()?));
+                    }
+                    Ok(out)
+                }
+            }
+            d.deserialize_map(Cells).map(RoadMap::new)
+        }
+    }
 
     /// Decompressed file of public/data.
     pub fn data(name: &str) -> Vec<u8> {
@@ -318,10 +365,7 @@ pub(crate) mod tests {
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_end(&mut out).unwrap();
         out
     }
-    pub static MAP: LazyLock<Arc<RoadMap>> = LazyLock::new(|| {
-        let (roads, _): (RoadMap, IgnoredAny) = serde_json::from_slice(&data("seoul-streets.bin")).unwrap();
-        Arc::new(roads)
-    });
+    pub static MAP: LazyLock<Arc<RoadMap>> = LazyLock::new(|| Arc::new(RoadMap::open()));
     pub fn network() -> Arc<RoadNetwork> {
         RoadNetwork::new(MAP.clone()).finish()
     }

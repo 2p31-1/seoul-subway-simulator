@@ -931,8 +931,15 @@ impl Surface {
         if self.opaque && (x, y) == (0, 0) && (w, h) == (self.width, self.height) {
             return self.pixels.to_vec();
         }
-        let mut out = vec![0; w * h * 4];
         let (width, height) = (self.width as i32, self.height as i32);
+        if self.opaque && x >= 0 && y >= 0 && x + w as i32 <= width && y + h as i32 <= height {
+            let mut out = Vec::with_capacity(w * h * 4);
+            for row in self.pixels.chunks_exact(self.width * 4).skip(y as usize).take(h) {
+                out.extend_from_slice(&row[x as usize * 4..][..w * 4]);
+            }
+            return out;
+        }
+        let mut out = vec![0; w * h * 4];
         let (left, right) = (x.max(0), (x + w as i32).min(width));
         if left >= right {
             return out;
@@ -1061,7 +1068,6 @@ mod tests {
         }
     }
 
-
     #[test]
     fn thickened_text_is_the_same_wherever_it_stands() {
         use crate::font::{Spec, words};
@@ -1094,6 +1100,22 @@ mod tests {
             for x in 0..150 {
                 assert_eq!(alpha(&cut, x, y), alpha(&whole, x + 26, y));
             }
+        }
+    }
+
+    #[test]
+    fn a_part_is_read_as_it_is_in_the_whole() {
+        for mut s in [Surface::opaque(7, 5), Surface::new(7, 5)] {
+            let colours: Vec<u8> = (0..7 * 5).flat_map(|i| [i * 7, 200 - i, i, 255]).collect();
+            s.write(&colours, 0, 0, 7);
+            let whole = s.read(0, 0, 7, 5);
+            assert_eq!(whole, colours);
+            let part: Vec<u8> = (1..4).flat_map(|y| whole[(y * 7 + 2) * 4..][..4 * 4].to_vec()).collect();
+            assert_eq!(s.read(2, 1, 4, 3), part);
+            // Nothing lies beyond the edge.
+            let edge = s.read(5, 4, 3, 2);
+            assert_eq!(edge[..8], whole[(4 * 7 + 5) * 4..][..8]);
+            assert!(edge[8..].iter().all(|v| *v == 0));
         }
     }
 }

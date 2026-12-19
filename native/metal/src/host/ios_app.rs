@@ -15,8 +15,9 @@ use crate::{
     },
     ui::{
         access::{Element, Field},
-        event::Event,
+        event::{Comfort, Event},
         gesture::Phase,
+        touch::Haptic,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -115,6 +116,7 @@ struct Shared {
     rest: Condvar,
     public: Mutex<Public>,
     news: AtomicU32,
+    haptic: AtomicU32,
 }
 
 /// Later calls still work after a panic on the other side.
@@ -374,6 +376,14 @@ impl<'a> Player<'a> {
     fn take(&mut self, update: Update) {
         self.dirty |= update.interface.is_some() || update.scene.is_some();
         self.stage.apply(&update);
+        if let Some(haptic) = update.haptic {
+            let kind = match haptic {
+                Haptic::Step => 1,
+                Haptic::Neutral => 2,
+                Haptic::Emergency => 3,
+            };
+            self.shared.haptic.store(kind, Ordering::Release);
+        }
         if let Some(sound) = &mut self.sound {
             sound.play(&update.sounds, &update.tunes);
         }
@@ -632,6 +642,20 @@ pub unsafe extern "C" fn seoul_metal_app_describe(app: *const App, on: bool) {
 /// # Safety
 /// See above.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn seoul_metal_app_set_comfort(app: *const App, still: bool, steady: bool, contrast: bool) {
+    unsafe { with(app, (), |a| a.event(Event::Comfort(Comfort { still, steady, contrast }))) }
+}
+
+/// # Safety
+/// See above.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn seoul_metal_app_haptic(app: *const App) -> u32 {
+    unsafe { with(app, 0, |a| a.shared.haptic.swap(0, Ordering::Acquire)) }
+}
+
+/// # Safety
+/// See above.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn seoul_metal_app_news(app: *const App) -> u32 {
     unsafe { with(app, 0, |a| a.shared.news.swap(0, Ordering::Acquire)) }
 }
@@ -704,7 +728,9 @@ mod tests {
         fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
             let start = Instant::now();
             while !done(self) {
-                assert!(start.elapsed().as_secs() < 180, "{what}: {}", self.state());
+                // Unsigned test binaries run without the JIT. A trip then takes
+                // minutes to open on a busy machine.
+                assert!(start.elapsed().as_secs() < 900, "{what}: {}", self.state());
                 self.frame();
             }
         }
@@ -732,6 +758,16 @@ mod tests {
         phone.tap("직접 운전");
         phone.until("운행", |p| p.state()["screen"] == "trip" && p.state()["stage"] == "on");
         phone.until("레버", |p| p.find("메뉴").is_some());
+        unsafe { seoul_metal_app_set_comfort(phone.0, true, true, true) };
+        phone.tap("비상");
+        let drawn = |p: &Phone| p.json(seoul_metal_app_state_json)["frames"].as_u64().unwrap();
+        let from = drawn(&phone);
+        phone.until("열 장", |p| drawn(p) >= from + 10);
+        assert_eq!(unsafe { seoul_metal_app_haptic(phone.0) }, 0, "짧게 누르면 안내만 한다");
+        let at = phone.find("비상").unwrap();
+        phone.touch(0, at);
+        phone.until("비상제동의 진동", |p| unsafe { seoul_metal_app_haptic(p.0) } == 3);
+        phone.touch(2, at);
         // Leaving the app pauses the trip and stops the drawing.
         unsafe { seoul_metal_app_set_active(phone.0, false) };
         let frames = phone.json(seoul_metal_app_state_json)["frames"].clone();

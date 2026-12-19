@@ -213,6 +213,10 @@
  {"id":"city-river-yeouido","route":"K1","station":"용산","offset":1400,"view":"free","time":"12:59","world":[-3815,20,4040,-3846,8,4116],"fov":50,"tags":["city","world","day","river"],"note":"여의도 한강버스 선착장과 승선 중인 배"},
  {"id":"city-river-oksu","route":"K3","station":"옥수","view":"free","time":"17:55","world":[3611,18,3029,3533,8,3019],"fov":50,"tags":["city","world","river"],"note":"옥수 선착장, 승선교와 배"},
  {"id":"city-river-jamsil","route":"K2","station":"잠실나루","view":"free","time":"20:05","world":[9200,22,5010,9400,8,5190],"fov":50,"tags":["city","world","night","river"],"note":"잠실 항로 부표의 등불과 선착장 야간 조명"},
- {"id":"city-river-sailing","route":"K7","station":"자양","offset":600,"view":"free","time":"12:24","world":[6990,24,4285,7019,6,4225],"fov":50,"tags":["city","world","day","river"],"note":"운항 중인 배와 물거품"}
+ {"id":"city-river-sailing","route":"K7","station":"자양","offset":600,"view":"free","time":"12:24","world":[6990,24,4285,7019,6,4225],"fov":50,"tags":["city","world","day","river"],"note":"운항 중인 배와 물거품"},
+ {"id":"front-kc-baekbin","route":"Kc","station":"용산","offset":545,"view":"front","speed":40,"tags":["front","day","rail","urban"],"note":"백빈건널목 차단기와 초소"},
+ {"id":"front-kc-hangang-church","route":"Kc","station":"서빙고","offset":-720,"view":"front","tags":["front","day","rail","urban"],"note":"한강교회와 이촌 공사장, 방음벽 담쟁이"},
+ {"id":"front-ke-yeongjong","route":"Ke","station":"청라국제도시","offset":3700,"view":"front","speed":100,"tags":["front","day","bridge","rail"],"note":"영종대교 트러스 안"},
+ {"id":"front-ke-susaek","route":"Ke","station":"디지털미디어시티","offset":2800,"view":"front","speed":80,"tags":["front","day","bridge","rail"],"note":"수색 연결선 갱구와 고가"}
 ]
 }

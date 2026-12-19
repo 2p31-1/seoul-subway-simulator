@@ -39,12 +39,12 @@ fn vault(b: &Batch, st: &Platform, mid: f64, r: f64) {
     let z = st.d + half;
     let peak = if samdong { 8.08 } else { 9.38 };
     let base = if samdong { 4.83 } else { 5.58 };
-    let height = |x: f64| base + (peak - base) * (1. - js::pow((x / r), 2.));
+    let height = |x: f64| base + (peak - base) * (1. - js::pow(x / r, 2.));
     let n = 20.;
     for i in js::range(0., n) {
         let x = r * (2. * i / n - 1.);
         let q = x + r * 2. / n;
-        let sun = if samdong { (i == 9. || i == 10.) } else { (i - 9.5).abs() < 5. };
+        let sun = if samdong { i == 9. || i == 10. } else { (i - 9.5).abs() < 5. };
         let u = mid + x;
         let v = mid + q;
         let h = height(x);
@@ -537,7 +537,7 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
                 }
                 for s in [-1., 1.] {
                     let x = center + s * 1.67;
-                    let h = 7.94 - 3.25 * js::pow(((x - mid) / r), 2.);
+                    let h = 7.94 - 3.25 * js::pow((x - mid) / r, 2.);
                     b.box_(Mat::STEEL, d, x, (h + 5.07) / 2., 0.07, h - 5.07, 0.081, STEEL);
                 }
             }

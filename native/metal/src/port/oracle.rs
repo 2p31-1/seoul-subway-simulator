@@ -480,17 +480,28 @@ fn chrome_math() -> PathBuf {
 }
 /// Run a case file and give its cases as `{name: {input, output}}`.
 pub fn web(name: &str) -> Value {
+    run(name, false)
+}
+fn run(name: &str, canvases: bool) -> Value {
     let run = Command::new("node")
         .arg(root().join("scripts/port/oracle.mjs"))
         .arg(name)
         .env("PORT_MATH_WASM", chrome_math())
+        .env("PORT_CANVAS", if canvases { "1" } else { "" })
         .output()
         .expect("Node.js is required for comparisons");
     assert!(run.status.success(), "{name}: {}", String::from_utf8_lossy(&run.stderr));
     read(&mut run.stdout.as_slice())
 }
 /// Compare every case of a file with what `port` makes of its input.
+///
+/// With `PORT_CANVAS=1` the pictures drawn on the way are compared instead,
+/// call by call. Text is then measured as the recorder of the web does.
 pub fn check(name: &str, port: impl Fn(&str, &Value) -> Value) {
+    #[cfg(test)]
+    if std::env::var_os("PORT_CANVAS").is_some() {
+        return canvases(name, port);
+    }
     let cases = web(name);
     let mut failed = vec![];
     for (case, value) in cases.entries() {
@@ -502,6 +513,27 @@ pub fn check(name: &str, port: impl Fn(&str, &Value) -> Value) {
         }
     }
     assert!(failed.is_empty(), "{name}: {} of {} cases differ\n{}", failed.len(), cases.entries().len(), failed.join("\n"));
+}
+#[cfg(test)]
+fn canvases(name: &str, port: impl Fn(&str, &Value) -> Value) {
+    use seoul_canvas::trace;
+    let cases = run(name, true);
+    let ((), ours) = trace::collect(|| {
+        for (case, value) in cases.entries().iter().filter(|c| c.0 != "#canvases") {
+            port(case, &value["input"]);
+        }
+    });
+    let web = serde_json::from_str(cases["#canvases"].text()).unwrap();
+    let found = trace::pair(&web, ours);
+    let equal: usize = found.equal.values().sum();
+    println!("{name}: {equal} canvases equal, {} differ, {} only on the web", found.wrong.len(), found.missing.len());
+    for (place, n) in &found.equal {
+        println!("equal {n} {place}");
+    }
+    for picture in &found.missing {
+        println!("missing {name} {picture}");
+    }
+    assert!(found.wrong.is_empty(), "{name}: {} canvases differ\n{}", found.wrong.len(), found.wrong.join("\n"));
 }
 fn f(v: &Value) -> Option<f64> {
     v.some().map(Value::num)

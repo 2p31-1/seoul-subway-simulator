@@ -1,0 +1,18 @@
+[package]
+name = "seoul-ui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Instruments, menus and maps of the native application"
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+seoul-canvas = { path = "../../canvas" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+taffy = { version = "0.17", default-features = false, features = ["std", "flexbox", "grid", "block_layout", "content_size"] }
+
+[dev-dependencies]
+png = "0.18"

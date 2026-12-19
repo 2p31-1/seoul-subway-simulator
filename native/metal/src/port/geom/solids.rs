@@ -122,7 +122,7 @@ pub fn CylinderGeometry(args: &[f64]) -> Geometry {
         for x in 0..=nr {
             let u = x as f64 / rs;
             let theta = u * theta_length + theta_start;
-            let (s, c) = (js::sin(theta), js::cos(theta));
+            let (s, c) = js::sin_cos(theta);
             p.vertex(v3(radius * s, -v * height + half, radius * c));
             p.normal(*v3(s, slope, c).normalize());
             p.uvs.extend([u, 1. - v]);
@@ -153,7 +153,7 @@ pub fn CylinderGeometry(args: &[f64]) -> Geometry {
         for x in 0..=nr {
             let u = x as f64 / rs;
             let theta = u * theta_length + theta_start;
-            let (c, s) = (js::cos(theta), js::sin(theta));
+            let (s, c) = js::sin_cos(theta);
             p.vertices.extend([radius * s, half * sign, radius * c]);
             p.normals.extend([0., sign, 0.]);
             p.uvs.extend([(c * 0.5) + 0.5, (s * 0.5 * sign) + 0.5]);
@@ -332,7 +332,7 @@ pub fn LatheGeometry(points: &[Vector2], args: &[f64]) -> Geometry {
     let mut p = Parts::default();
     for i in 0..=segments as usize {
         let phi = phi_start + i as f64 * inverse * phi_length;
-        let (s, c) = (js::sin(phi), js::cos(phi));
+        let (s, c) = js::sin_cos(phi);
         for j in 0..=last {
             p.vertices.extend([points[j].x * s, points[j].y, points[j].x * c]);
             p.uvs.extend([i as f64 / segments, j as f64 / last as f64]);

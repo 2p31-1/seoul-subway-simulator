@@ -410,7 +410,7 @@ mod tests {
     use crate::lines::Network;
     use crate::material::Surfaces;
     use crate::oracle::{check, course, line, model, web};
-    use crate::scene::signs::signs;
+    use crate::scene::signs::{paint_shown, signs, Sheet};
     use std::sync::Arc;
 
     #[test]
@@ -433,7 +433,16 @@ mod tests {
             let v = input["at"].nums();
             let bench = |d, x, s| b.box_(Mat::STEEL, d, x, s, 1., 2., 3., WHITE);
             nine_station(&b, st, &aprons, &labels, v[0], v[1], v[2], v[3], v[4], v[5], &bench);
+            check_shown(&b, &sheets, &kit);
             model(&b.finish(), &kit)
         });
+    }
+    /// What `paint_shown` leaves out is on no surface, and `finish` finds the rest.
+    fn check_shown(b: &Batch, sheets: &[Sheet], named: &Surfaces) {
+        let kit = Surfaces::default();
+        paint_shown(&kit, sheets, &[b]);
+        let names: Vec<_> = sheets.iter().filter(|s| kit.has(s.key)).map(Sheet::name).collect();
+        assert!(!names.is_empty() && names.len() < sheets.len(), "{names:?}");
+        named.remove(&sheets.iter().filter(|s| !kit.has(s.key)).map(|s| s.key).collect::<Vec<_>>());
     }
 }

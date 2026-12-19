@@ -1,0 +1,124 @@
+//! Settings of the player, stored in the form of the web edition.
+use crate::act::Toggle;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Prefs {
+    pub muted: bool,
+    pub volume: f32,
+    /// auto, high or low
+    pub quality: String,
+    /// real, day, dusk or night
+    pub light: String,
+    pub assist: bool,
+    pub shake: bool,
+    /// "14:05", or empty for what `light` says.
+    pub time: String,
+    /// clear, cloudy, rain, snow or fog
+    pub weather: String,
+    pub terrain: bool,
+    pub roads: bool,
+    pub cars: bool,
+    pub passengers: bool,
+    pub fps: bool,
+    pub mouse_look: bool,
+    pub lefty: bool,
+}
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            muted: false,
+            volume: 0.74,
+            quality: "auto".into(),
+            light: "real".into(),
+            assist: false,
+            shake: true,
+            time: String::new(),
+            weather: "clear".into(),
+            terrain: true,
+            roads: true,
+            cars: true,
+            passengers: true,
+            fps: false,
+            mouse_look: false,
+            lefty: false,
+        }
+    }
+}
+pub const WEATHERS: [&str; 5] = ["clear", "cloudy", "rain", "snow", "fog"];
+/// Values and names of the choices.
+pub const LIGHTS: [(&str, &str); 5] =
+    [("real", "현재 시각 · 시간표"), ("day", "낮"), ("dusk", "해질녘"), ("night", "밤"), ("manual", "직접 지정")];
+pub const QUALITIES: [(&str, &str); 3] = [("auto", "자동"), ("high", "높음"), ("low", "낮음")];
+
+pub fn valid_time(s: &str) -> bool {
+    let b = s.as_bytes();
+    let digit = |i: usize| b[i].is_ascii_digit();
+    b.len() == 5 && b[2] == b':' && [0, 1, 3, 4].into_iter().all(digit) && &s[..2] < "24" && &s[3..] < "60"
+}
+impl Prefs {
+    /// Unknown values fall back to the defaults.
+    pub fn read(json: &str) -> Self {
+        let mut p: Self = serde_json::from_str(json).unwrap_or_default();
+        if !valid_time(&p.time) {
+            p.time.clear();
+        }
+        if !WEATHERS.contains(&&*p.weather) {
+            p.weather = "clear".into();
+        }
+        p
+    }
+    pub fn write(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+    /// The time which is chosen, unless the clock of the day counts.
+    pub fn fixed_time(&self) -> Option<&str> {
+        match &*self.light {
+            _ if !self.time.is_empty() => Some(&self.time),
+            "day" => Some("12:00"),
+            "dusk" => Some("18:00"),
+            "night" => Some("22:00"),
+            _ => None,
+        }
+    }
+    pub fn toggle(&mut self, t: Toggle) -> &mut bool {
+        match t {
+            Toggle::Terrain => &mut self.terrain,
+            Toggle::Roads => &mut self.roads,
+            Toggle::Cars => &mut self.cars,
+            Toggle::Passengers => &mut self.passengers,
+            Toggle::Fps => &mut self.fps,
+            Toggle::MouseLook => &mut self.mouse_look,
+            Toggle::Assist => &mut self.assist,
+            Toggle::Lefty => &mut self.lefty,
+        }
+    }
+    pub fn on(&self) -> Vec<Toggle> {
+        let all = [
+            (Toggle::Terrain, self.terrain),
+            (Toggle::Roads, self.roads),
+            (Toggle::Cars, self.cars),
+            (Toggle::Passengers, self.passengers),
+            (Toggle::Fps, self.fps),
+            (Toggle::MouseLook, self.mouse_look),
+            (Toggle::Assist, self.assist),
+            (Toggle::Lefty, self.lefty),
+        ];
+        all.into_iter().filter(|t| t.1).map(|t| t.0).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_the_web_format() {
+        let p = Prefs::read(r#"{"muted":true,"volume":0.5,"mouseLook":true,"time":"25:00","weather":"storm","light":"dusk","new":1}"#);
+        assert!(p.muted && p.mouse_look && p.terrain);
+        assert_eq!((p.volume, &*p.time, &*p.weather, p.fixed_time()), (0.5, "", "clear", Some("18:00")));
+        assert_eq!(Prefs::read(&p.write()), p);
+        assert!(valid_time("23:59") && !valid_time("24:00") && !valid_time("1:00") && !valid_time("12:60"));
+    }
+}

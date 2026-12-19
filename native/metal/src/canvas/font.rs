@@ -5,6 +5,7 @@ use std::{
     cell::RefCell,
     collections::HashMap,
     rc::Rc,
+    sync::Arc,
 };
 
 const INTER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/inter-latin.woff2"));
@@ -50,7 +51,7 @@ pub struct Font {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Spec {
-    pub families: Rc<[String]>,
+    pub families: Arc<[String]>,
     pub weight: u16,
     pub italic: bool,
     /// Sixty-fourths of a pixel.
@@ -58,7 +59,7 @@ pub struct Spec {
     pub tabular: bool,
 }
 impl Spec {
-    pub fn new(families: Rc<[String]>, weight: f32, italic: bool, size: f32, tabular: bool) -> Self {
+    pub fn new(families: Arc<[String]>, weight: f32, italic: bool, size: f32, tabular: bool) -> Self {
         Self {
             families,
             weight: weight.clamp(1., 1000.) as u16,
