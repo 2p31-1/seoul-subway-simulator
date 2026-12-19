@@ -47,9 +47,14 @@
 - 칸 `i`는 `i*60` m에서 시작한다. `stations`에는 만들기가 끝난 역만 있다.
 - `signal`은 신호등과 건널목이 읽는 운행 값이다. `last`와 `current`는 종착역과 현재 역의 번호다.
 - `trip`은 웹이 `departure()`에 넘긴 인자이고 노선이 바뀐 묶음과 전체 묶음에만 있다. `booking.run`은 그날 시각표 파일을 `readRuns`로 읽은 배열의 번호다. 노선과 선로 값 자체는 싣지 않는다. Rust가 같은 자료로 만든다.
-- `src/host/swap.rs`의 `Swap`이 이 목록에 맞춰 작업 스레드에서 `Model`을 만들고 `SceneSink::insert`와 `remove`를 부른다. 앞뒤로 두 칸씩 미리 만든다. 넣는 순서는 목록 순서와 같다(투명한 면의 정렬 동률을 정한다). 만들다 실패한 칸은 비워 두고 `errors`에 적는다.
+- `src/host/swap.rs`의 `Swap`이 이 목록에 맞춰 이식한 칸을 `SceneSink`에 넣고 뺀다. 노선은 `trip`의 인자로 `departure`를 불러 새로 만들고, 칸은 `scene/world/pieces.rs`의 `Pieces`가 작업 스레드에서 만든다. 신호등(`Lamps`)과 경원선 건널목(`CrossingMotion`)은 `signal`로 매 프레임 고친다.
+- 지금 Rust로 바꿀 수 있는 것은 `track`뿐이다. `stations`와 `train`은 웹 물체를 빼기만 하고 대신 그리는 것이 없다.
 
-만드는 함수는 밖에서 받으며, 아직 앱에 연결된 이식 모듈은 없다. 칸 안에서 매 프레임 바뀌는 것(신호등, 건널목)을 이식 코드로 움직이는 길도 아직 없다.
+```sh
+seoul-metal --headless --mute --scene 포즈.json --capture 화면.png --frames 240 --ported track
+```
+
+포즈 JSON은 `scripts/parity/poses.json`의 항목 하나이며 `date`를 적어야 실행마다 같은 시각이 된다. 기본 창에는 이 옵션이 없다.
 
 ## JIT
 

@@ -177,6 +177,14 @@ impl Renderer {
         self.prepare_frames();
     }
 
+    /// 웹 묶음의 역 반사(`probe`) 패스에서 뺄 모델을 정한다. 웹은 그동안 열차를 숨긴다.
+    /// `apply`가 패스를 새로 만들므로 그 뒤에 부른다.
+    pub fn hide_from_probes(&mut self, ids: &[ModelId]) {
+        for pass in self.passes.iter_mut().filter(|p| p.name == "probe") {
+            pass.hidden = ids.iter().map(|id| id.0).collect();
+        }
+    }
+
     pub fn clear_models(&mut self) {
         for id in self.native.models.keys().copied().collect::<Vec<_>>() {
             self.remove(ModelId(id));

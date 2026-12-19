@@ -39,7 +39,10 @@ const run=async p=>{
   city.distantCity.previous='';city.icons.dispose()
   await settle()
   // 웹의 이름 없는 재질. 이식 코드가 이름으로 재질을 찾는다.
-  city.icons.mesh.material.name='Seoul landmarks';city.distantCity.blocks.material.name='distant-seoul'
+  if(city.icons.mesh)city.icons.mesh.material.name='Seoul landmarks'
+  if(city.distantCity.blocks)city.distantCity.blocks.material.name='distant-seoul'
+  // 간판 그림은 칸마다 다르지만 가게는 이름이 같고 카페는 이름이 없다.
+  for(const [k,b] of city.built)b.group.traverse(o=>{if(['','Seoul shop signs'].includes(o.material?.name))o.material.name+=' '+k})
   const ids=o=>{const list=[];o?.traverse(m=>list.push(m.id));return list}
   const {x,z}=city.origin
   return {buffer:host.take(),errors:host.errors,port:JSON.stringify({line:c.line,dir:c.dir,track:{...c.track,service:undefined},
