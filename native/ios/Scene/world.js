@@ -4,6 +4,8 @@ import '../../metal/js/host/index.js'
 import {reveal} from './browser.js'
 import {afterFrame,busy,lost,post,ship} from './link.js'
 
+// 경계를 넘을 때 새로 만드는 것을 프레임마다 이만큼씩 나눠 만든다(ms).
+globalThis.host.pace.ms=4
 let current,at=''
 const drawn=()=>globalThis.host.packer?.passes.length
 export class RailWorld extends globalThis.host.RailWorld{

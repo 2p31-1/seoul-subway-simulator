@@ -495,6 +495,9 @@ pub fn replay(
     let mut stage = Stage::new(SurfaceSource::Offscreen, (width, height), setup.public.clone())?;
     let start_wall = setup.wall;
     let mut worker = Worker::spawn(setup, (width, height, scale));
+    // Spread over frames by the real clock, the scene would differ from run to
+    // run. `js host.pace.ms=4` in the script plays as the window does.
+    worker.script("host.pace.ms=0");
     let mut clock = 0.;
     let mut sound = record.map(|_| Sound::offline());
     let mut times = [Vec::new(), Vec::new(), Vec::new()];
