@@ -252,14 +252,25 @@ impl Shader {
     }
 }
 
-/// 정점 속성 하나의 배치: 성분 수, 간격, 인스턴스별 여부.
+/// 정점 속성 하나의 배치: 형식, 간격, 인스턴스별 여부.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Input {
-    pub components: u32,
+    /// 열 하나의 형식.
+    pub format: g::VertexFormat,
     pub stride: u32,
     pub offset: u32,
     pub instanced: bool,
     pub from: Feed,
+}
+
+/// 실수 성분 수에 맞는 정점 형식.
+pub const fn floats(components: u32) -> g::VertexFormat {
+    match components {
+        1 => g::VertexFormat::Float32,
+        2 => g::VertexFormat::Float32x2,
+        3 => g::VertexFormat::Float32x3,
+        _ => g::VertexFormat::Float32x4,
+    }
 }
 
 /// 속성을 읽을 버퍼.
@@ -504,18 +515,13 @@ impl Gpu {
         let mut attributes: Vec<(Input, Vec<g::VertexAttribute>)> = vec![];
         let places = places(&state.inputs);
         for ((a, input), place) in shader.program.attributes.iter().zip(&state.inputs).zip(places) {
-            let format = match input.components {
-                1 => g::VertexFormat::Float32,
-                2 => g::VertexFormat::Float32x2,
-                3 => g::VertexFormat::Float32x3,
-                _ => g::VertexFormat::Float32x4,
-            };
+            let format = input.format;
             if place == attributes.len() {
                 attributes.push((*input, vec![]));
             }
             attributes[place].1.extend((0..a.columns).map(|c| g::VertexAttribute {
                 format,
-                offset: (input.offset + c * input.components * 4) as u64,
+                offset: input.offset as u64 + c as u64 * format.size(),
                 shader_location: a.location + c,
             }));
         }
@@ -586,7 +592,7 @@ impl Gpu {
             .attributes
             .iter()
             .map(|a| Input {
-                components: if a.name == "uv" { 2 } else { 3 },
+                format: floats(if a.name == "uv" { 2 } else { 3 }),
                 stride: 20,
                 offset: if a.name == "uv" { 12 } else { 0 },
                 instanced: false,
@@ -664,7 +670,7 @@ mod tests {
     #[test]
     fn woven_attributes_share_one_buffer() {
         let input = |from| Input {
-            components: 3,
+            format: floats(3),
             stride: 32,
             offset: 0,
             instanced: false,

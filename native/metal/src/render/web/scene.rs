@@ -4,7 +4,7 @@ use super::{
     environment::{Filtered, Filters},
     film::{Film, HDR},
     glsl::Dimension,
-    gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, write},
+    gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
     material::{Material, Side},
     native::{NATIVE, Native},
     profile::{Profiler, Stamp},
@@ -26,6 +26,36 @@ use wgpu::{self as g, util::DeviceExt};
 /// 이식한 장면의 `Vertex`(44바이트)와 같다. 알파가 있는 정점색은 따로 둔다.
 const WOVEN: [(&str, usize, usize); 4] = [("position", 0, 3), ("normal", 3, 3), ("uv", 6, 2), ("color", 8, 3)];
 const WOVEN_STRIDE: usize = 11;
+
+/// 엮은 정점 버퍼의 배치.
+pub(super) struct Layout {
+    stride: u32,
+    /// 이름, 형식, 자리(바이트).
+    fields: &'static [(&'static str, g::VertexFormat, u32)],
+}
+
+pub(super) static COMMON: Layout = Layout {
+    stride: WOVEN_STRIDE as u32 * 4,
+    fields: &[
+        ("position", floats(3), 0),
+        ("normal", floats(3), 12),
+        ("uv", floats(2), 24),
+        ("color", floats(3), 32),
+    ],
+};
+
+/// 이식한 장면의 `CoachVertex`(40바이트).
+pub(super) static COACH: Layout = Layout {
+    stride: 40,
+    fields: &[
+        ("position", floats(3), 0),
+        ("uv", floats(2), 12),
+        ("normal", g::VertexFormat::Snorm16x4, 20),
+        ("color", g::VertexFormat::Unorm8x4, 28),
+        ("railFinishBytes", g::VertexFormat::Uint8x4, 32),
+        ("railSlide", g::VertexFormat::Snorm16x2, 36),
+    ],
+};
 
 /// 인스턴스 하나: 행렬의 열 넷에서 위 세 행, 그다음 선형 색. 이식한 장면의 `Instance`와 같다.
 pub(super) type Placed = [f32; 15];
@@ -49,6 +79,7 @@ pub(super) struct MorphTable {
 pub(super) struct Geometry {
     /// 정점별 속성을 한 버퍼에 엮는다. 그리기마다 버퍼를 한 번만 건다.
     pub woven: g::Buffer,
+    pub layout: &'static Layout,
     /// 버퍼 안에서 이 형상의 첫 정점. 이식한 모델은 여러 형상이 버퍼를 나눠 쓴다.
     pub base: u32,
     /// 원래 있던 속성의 이름과 성분 수.
@@ -166,6 +197,12 @@ struct Arena {
 
 impl Arena {
     const LIMIT: u64 = 32 << 20;
+    /// 0으로 채운 자리를 잡고 시작 위치를 준다.
+    fn reserve(&mut self, size: usize) -> (u32, &mut [u8]) {
+        let at = self.data.len();
+        self.data.resize((at + size).next_multiple_of(256), 0);
+        (at as u32, &mut self.data[at..at + size])
+    }
     fn push(&mut self, block: &[u8]) -> u32 {
         let at = self.data.len();
         self.data.extend_from_slice(block);
@@ -576,6 +613,7 @@ impl Renderer {
             .flatten();
         Ok(Geometry {
             woven: self.vertex_buffer(&woven),
+            layout: &COMMON,
             base: 0,
             attributes: record.attributes.iter().map(|(n, a)| (n.clone(), a.size as u32)).collect(),
             streams,
@@ -835,7 +873,7 @@ impl Renderer {
             self.probes.remove(i);
             self.environments.remove(i);
         });
-        r.material.iter().for_each(|i| self.drop_material(*i));
+        self.drop_materials(&r.material);
         self.forget_draws(&r.draw);
         // 남은 바인드 그룹이 없어진 자료를 붙들지 않게 한다.
         if !r.probe.is_empty() {
@@ -861,7 +899,7 @@ impl Renderer {
         let old = self.materials.insert(id, m);
         self.blocks.remove(&id);
         if old.is_some_and(|o| o.structure != self.materials[&id].structure) {
-            self.forget_material(id);
+            self.forget_materials(&[id]);
         }
     }
 
@@ -872,15 +910,23 @@ impl Renderer {
         }
     }
 
-    pub(super) fn drop_material(&mut self, id: u32) {
-        self.materials.remove(&id);
-        self.blocks.remove(&id);
-        self.forget_material(id);
+    pub(super) fn drop_materials(&mut self, ids: &[u32]) {
+        for id in ids {
+            self.materials.remove(id);
+        }
+        self.forget_materials(ids);
     }
 
-    fn forget_material(&mut self, id: u32) {
-        self.prepared.retain(|k, _| k.material != id);
-        self.binds.retain(|k, _| (k.1, k.2) != (1, id as u64));
+    fn forget_materials(&mut self, ids: &[u32]) {
+        if ids.is_empty() {
+            return;
+        }
+        for id in ids {
+            self.blocks.remove(id);
+        }
+        let gone: HashSet<u32> = ids.iter().copied().collect();
+        self.prepared.retain(|k, _| !gone.contains(&k.material));
+        self.binds.retain(|k, _| k.1 != 1 || !gone.contains(&(k.2 as u32)));
     }
 
     /// 이름이 같은 패스가 그리는 렌더 타깃.
@@ -1019,10 +1065,8 @@ impl Renderer {
             // 텍스처의 뷰, UV 채널, 변환 행렬이 재질에 묶여 있다.
             let stale: HashSet<u32> = stale.iter().map(|t| t.id).collect();
             let users = self.materials.iter().filter(|(_, m)| m.maps.values().chain(m.textures.values()).any(|t| stale.contains(t)));
-            for id in users.map(|(id, _)| *id).collect::<Vec<_>>() {
-                self.blocks.remove(&id);
-                self.forget_material(id);
-            }
+            let users: Vec<u32> = users.map(|(id, _)| *id).collect();
+            self.forget_materials(&users);
         }
         // 사진은 파일에서 다시 풀 수 있으므로 GPU에 올린 뒤 화소를 놓는다.
         // 명령만 온 캔버스가 있으면 나중에도 사진을 그릴 수 있어 그대로 둔다.
@@ -1180,6 +1224,7 @@ impl Renderer {
             alpha_test: masked,
             opaque: m.opaque,
             points_uv: d.kind == Kind::Points && has("uv") && m.maps.contains_key("map"),
+            coach: std::ptr::eq(geometry.layout, &COACH),
             size_attenuation: m.size_attenuation,
             depth_packing: shadow.then_some(3200),
             srgb_output: false,
@@ -1216,15 +1261,17 @@ impl Renderer {
             .iter()
             .map(|a| {
                 let points = d.kind == Kind::Points;
+                // 점 하나를 인스턴스마다 그릴 때는 모두 같은 정점을 읽는다.
+                let step = |stride: u32| if points && d.instances.is_some() { 0 } else { stride };
                 let plain = Input {
-                    components: 4,
+                    format: floats(4),
                     stride: 0,
                     offset: 0,
                     instanced: false,
                     from: Feed::Own,
                 };
                 let placed = Input {
-                    components: 3,
+                    format: floats(3),
                     stride: size_of::<Placed>() as u32,
                     instanced: true,
                     from: Feed::Instance,
@@ -1238,17 +1285,17 @@ impl Renderer {
                 }
                 if let Some(s) = instances.and_then(|i| i.streams.get(name)).or_else(|| geometry.streams.get(name)) {
                     return Input {
-                        components: s.components,
-                        stride: s.components * 4,
+                        format: floats(s.components),
+                        stride: if s.instanced { s.components * 4 } else { step(s.components * 4) },
                         instanced: s.instanced || points,
                         ..plain
                     };
                 }
-                let fixed = WOVEN.iter().find(|w| w.0 == name);
-                fixed.map_or(plain, |(_, at, size)| Input {
-                    components: *size as u32,
-                    stride: WOVEN_STRIDE as u32 * 4,
-                    offset: *at as u32 * 4,
+                let fixed = geometry.layout.fields.iter().find(|f| f.0 == name);
+                fixed.map_or(plain, |(_, format, at)| Input {
+                    format: *format,
+                    stride: step(geometry.layout.stride),
+                    offset: *at,
                     instanced: points,
                     from: Feed::Vertex,
                 })
@@ -1358,31 +1405,31 @@ impl Renderer {
         };
         let model = c.view * d.world;
         let morph = geometry.morph.as_ref();
-        let mut object = vec![0; shader.program.blocks[2].size as usize];
+        let (placed, object) = arena.reserve(shader.program.blocks[2].size as usize);
         for (kind, slot) in &shader.objects {
             match kind {
-                Object::Model => write(&mut object, slot, &d.world.to_cols_array()),
-                Object::ModelView => write(&mut object, slot, &model.to_cols_array()),
+                Object::Model => write(object, slot, &d.world.to_cols_array()),
+                Object::ModelView => write(object, slot, &model.to_cols_array()),
                 Object::Normal => {
                     let m = DMat3::from_mat4(model);
                     if m.determinant() != 0. {
-                        write(&mut object, slot, &m.inverse().transpose().to_cols_array());
+                        write(object, slot, &m.inverse().transpose().to_cols_array());
                     }
                 }
-                Object::Receive => write(&mut object, slot, &[d.receive as u8 as f64]),
-                Object::Influences => write(&mut object, slot, d.morph.as_deref().unwrap_or(&[])),
+                Object::Receive => write(object, slot, &[d.receive as u8 as f64]),
+                Object::Influences => write(object, slot, d.morph.as_deref().unwrap_or(&[])),
                 Object::BaseInfluence => {
                     let sum: f64 = d.morph.iter().flatten().sum();
                     let relative = morph.is_some_and(|m| m.relative);
-                    write(&mut object, slot, &[if relative { 1. } else { 1. - sum }]);
+                    write(object, slot, &[if relative { 1. } else { 1. - sum }]);
                 }
                 Object::MorphSize => {
                     let size = morph.map_or([1, 1], |m| m.size);
-                    write(&mut object, slot, &size.map(f64::from));
+                    write(object, slot, &size.map(f64::from));
                 }
             }
         }
-        let offsets = [frame, mine, arena.push(&object)];
+        let offsets = [frame, mine, placed];
         Some(Item {
             pipeline: ready.pipeline,
             shader: ready.shader,
@@ -1582,7 +1629,8 @@ impl Renderer {
             let first = instances.map_or(0, |i| i.first);
             let copies = first..first + item.copies;
             if program.points {
-                pass.draw(0..6, a + geometry.base..b + geometry.base);
+                let each = if item.instances.is_some() { copies } else { a + geometry.base..b + geometry.base };
+                pass.draw(0..6, each);
             } else if let Some((buffer, start, _)) = &geometry.index {
                 if index != Some(buffer) {
                     pass.set_index_buffer(buffer.slice(..), g::IndexFormat::Uint32);
@@ -1727,7 +1775,7 @@ impl Renderer {
             .attributes
             .iter()
             .map(|_| Input {
-                components: 3,
+                format: floats(3),
                 stride: 20,
                 offset: 0,
                 instanced: false,

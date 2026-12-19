@@ -11,6 +11,8 @@ mod profile;
 pub mod program;
 pub mod scene;
 pub mod scn;
+#[cfg(feature = "oracle")]
+mod swap;
 pub mod texture;
 
 use std::{path::Path, time::Instant};
@@ -42,6 +44,8 @@ pub fn command(args: &[String]) -> Option<Result<(), String>> {
             Some(folder) => targets(Path::new(folder), &args[2..]),
             None => Err("--scene-targets 폴더 file.scn...".into()),
         }),
+        #[cfg(feature = "oracle")]
+        Some("--scene-port") => Some(args.get(1).ok_or("--scene-port 경로".into()).and_then(|base| swap::compare(base))),
         _ => None,
     }
 }
@@ -181,15 +185,18 @@ fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, 
         println!("빠진 그리기 {count}: {reason}");
     }
     if let Some(path) = output {
-        let rgba = renderer.pixels();
-        let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let mut png = png::Encoder::new(std::io::BufWriter::new(file), size[0], size[1]);
-        png.set_color(png::ColorType::Rgba);
-        png.set_depth(png::BitDepth::Eight);
-        png.write_header()
-            .and_then(|mut w| w.write_image_data(&rgba))
-            .map_err(|e| e.to_string())?;
+        save(path, size, &renderer.pixels())?;
         println!("Saved {}", path.display());
     }
     Ok(())
+}
+
+fn save(path: &Path, size: [u32; 2], rgba: &[u8]) -> Result<(), String> {
+    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut png = png::Encoder::new(std::io::BufWriter::new(file), size[0], size[1]);
+    png.set_color(png::ColorType::Rgba);
+    png.set_depth(png::BitDepth::Eight);
+    png.write_header()
+        .and_then(|mut w| w.write_image_data(rgba))
+        .map_err(|e| e.to_string())
 }

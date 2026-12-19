@@ -6,7 +6,7 @@
 use super::{
     gpu::Map,
     material::{Material, program_key},
-    scene::{Geometry, Instances, Placed, Renderer, Stream, Texture},
+    scene::{COACH, COMMON, Geometry, Instances, Placed, Renderer, Stream, Texture},
     scn::{self, Kind},
     texture::{self, Look},
 };
@@ -14,7 +14,7 @@ use glam::{DMat4, DVec3};
 use seoul_port::{
     geom::{self, Extra, ExtraData, Matrix4, Sphere},
     material::{Change, Mat, Surfaces},
-    model::{CoachGeometry, Instance, Model, ModelId, Range, SceneSink, Shape, Topology},
+    model::{CoachGeometry, CoachVertex, Instance, Model, ModelId, Range, SceneSink, Shape, Topology},
     texture as port,
 };
 use std::{
@@ -27,7 +27,7 @@ use wgpu::{self as g, util::DeviceExt};
 /// 이식한 자료의 번호는 여기서 시작한다. 웹 물체의 번호는 이보다 훨씬 작다.
 pub const NATIVE: u32 = 1 << 31;
 
-const _: () = assert!(size_of::<Instance>() == size_of::<Placed>());
+const _: () = assert!(size_of::<Instance>() == size_of::<Placed>() && size_of::<CoachVertex>() == 40);
 
 struct Node {
     parent: Option<usize>,
@@ -142,27 +142,6 @@ fn floats(e: &Extra) -> Vec<f32> {
     }
 }
 
-/// 객차 정점을 공용 배치로 푼다.
-fn unpack(coach: &CoachGeometry) -> geom::Geometry {
-    let signed = |v: i16| (v as f32 / 32767.).max(-1.);
-    let vertices = coach.vertices.iter().map(|v| geom::Vertex {
-        position: v.position,
-        normal: std::array::from_fn(|k| signed(v.normal[k])),
-        uv: v.uv,
-        color: std::array::from_fn(|k| v.color[k] as f32 / 255.),
-    });
-    let finish = coach.vertices.iter().flat_map(|v| v.finish.map(f32::from)).collect();
-    let slide = coach.vertices.iter().flat_map(|v| v.slide.map(signed)).collect();
-    geom::Geometry {
-        vertices: vertices.collect(),
-        indices: coach.indices.clone(),
-        has: geom::Has { normal: true, uv: true, color: true },
-        extra: vec![Extra::f32("railFinish", 4, finish), Extra::f32("railSlide", 2, slide)],
-        sphere: Some(coach.sphere),
-        ..Default::default()
-    }
-}
-
 /// 공용 버퍼에서 형상 하나가 차지하는 자리.
 struct Slice<'a> {
     vertices: (&'a g::Buffer, u32),
@@ -229,6 +208,7 @@ impl Renderer {
         });
         Geometry {
             woven,
+            layout: &COMMON,
             base,
             attributes: own.chain(extra).collect(),
             streams: s.extra.iter().map(|e| self.stream(e, false)).collect(),
@@ -238,6 +218,24 @@ impl Renderer {
             instances: None,
             sphere: Some(ball(&s.sphere.unwrap_or_else(|| s.bounding_sphere()))),
             morph,
+        }
+    }
+
+    /// 객차는 양자화한 정점을 그대로 올린다.
+    fn coach(&self, s: &CoachGeometry) -> Geometry {
+        let names = [("position", 3), ("uv", 2), ("normal", 3), ("color", 3), ("railFinish", 4), ("railSlide", 2)];
+        Geometry {
+            woven: self.buffer(bytemuck::cast_slice(&s.vertices), g::BufferUsages::VERTEX),
+            layout: &COACH,
+            base: 0,
+            attributes: names.into_iter().map(|(n, c)| (n.into(), c)).collect(),
+            streams: HashMap::new(),
+            index: Some((self.buffer(bytemuck::cast_slice(&s.indices), g::BufferUsages::INDEX), 0, s.indices.len() as u32)),
+            vertices: s.vertices.len() as u32,
+            range: (0, None),
+            instances: None,
+            sphere: Some(ball(&s.sphere)),
+            morph: None,
         }
     }
 
@@ -412,7 +410,7 @@ impl Renderer {
 
     fn drop_surface(&mut self, key: (Mat, bool)) {
         if let Some(s) = self.native.materials.remove(&key) {
-            self.drop_material(s.id);
+            self.drop_materials(&[s.id]);
             s.textures.into_iter().for_each(|t| self.release_texture(t));
         }
     }
@@ -453,7 +451,8 @@ impl Renderer {
                     continue;
                 }
                 if let Some((r, shown)) = &mut p.range {
-                    let centre = node.world.transform_point3(DVec3::new(r.center.x, r.center.y, r.center.z));
+                    // 중심은 마디와 상관없이 월드 좌표다.
+                    let centre = DVec3::new(r.center.x, r.center.y, r.center.z);
                     let far = if *shown { r.far } else { r.far * (1. - r.hysteresis) };
                     *shown = (r.near..far).contains(&eye.distance(centre));
                     if !*shown {
@@ -470,9 +469,9 @@ impl Renderer {
     }
 }
 
-/// 공용 버퍼에 넣을 수 있는 형상. 모프와 따로 둔 속성은 정점 번호가 0부터여야 한다.
+/// 공용 버퍼에 넣을 수 있는 형상. 모프, 따로 둔 속성, 한 점은 정점 번호가 0부터여야 한다.
 fn poolable(s: &geom::Geometry) -> bool {
-    s.morphs.is_empty() && s.extra.is_empty()
+    s.morphs.is_empty() && s.extra.is_empty() && s.vertices.len() > 1
 }
 
 impl SceneSink for Renderer {
@@ -529,7 +528,7 @@ impl SceneSink for Renderer {
                     let place = pooled.get(&key).map(|(v, i)| Slice { vertices: (&vertices, *v), indices: (&indices, *i) });
                     let (made, pin): (_, Weak<dyn Any + Send + Sync>) = match &d.shape {
                         Shape::Standard(s) => (self.solid(s, place), Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>))),
-                        Shape::Coach(s) => (self.solid(&unpack(s), None), Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>))),
+                        Shape::Coach(s) => (self.coach(s), Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>))),
                     };
                     self.geometry.insert(id, made);
                     self.native.shapes.insert(key, Solid { id, users: 1, _pin: pin });
@@ -603,7 +602,8 @@ impl SceneSink for Renderer {
                 node: d.node,
                 visible: d.visible,
                 layers: d.layers,
-                range: d.range.map(|r| (r, true)),
+                // three.js의 LOD는 먼 쪽 단계가 보이는 상태로 시작한다.
+                range: d.range.map(|r| (r, false)),
                 shape: key,
                 material,
                 depth,
