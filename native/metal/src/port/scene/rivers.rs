@@ -8,7 +8,7 @@ use super::riverside::{HAN_LEVEL, SeoulWater, seoul_water, water_level};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js::{self, PI};
-use crate::material::{Mat, Material, Param, Program, Surfaces, mat};
+use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
 use crate::model::{Draw, Model};
 use std::sync::Arc;
 
@@ -25,6 +25,8 @@ pub fn water_material(kit: &Surfaces) {
     ];
     let program = Material::custom(Program("seoul-water"));
     kit.set("seoul-water", Material { fog: true, params, ..program });
+    // Not from `Surfaces.set` on the web: unseen from under the water.
+    kit.edit(WATER, false, |m| m.side = Side::Front);
 }
 
 /// The camera as far as the water needs it.

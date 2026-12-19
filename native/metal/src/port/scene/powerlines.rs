@@ -6,8 +6,7 @@ use crate::course::Course;
 use crate::js;
 use crate::geom::{CylinderGeometry, Geometry, Matrix4, Vector3, v3};
 use crate::material::{KeyMap, Mat, Surfaces};
-use crate::model::{Model, ModelId, SceneSink};
-use std::collections::{HashMap, HashSet};
+use crate::model::Model;
 use std::sync::{Arc, LazyLock};
 
 // See scripts/seoul/powerlines.py. Only type 0 poles are inferred from roads.
@@ -488,63 +487,10 @@ pub fn build(site: Site, nodes: &[Support], block: &Cell, high: bool) -> Model {
     model
 }
 
-/// Streams the poles and towers around the train into the scene.
-pub struct PowerLines {
-    data: Arc<Data>,
-    last: Option<(i64, bool)>,
-    tiles: HashMap<i64, ModelId>,
-}
-impl PowerLines {
-    pub fn new(data: Arc<Data>) -> Self {
-        Self { data, last: None, tiles: HashMap::new() }
-    }
-    pub fn update(&mut self, x: f64, z: f64, active: bool, site: Site, scene: &mut dyn SceneSink) {
-        let (u, v) = (js::floor(x / 250.), js::floor(z / 250.));
-        let token = (key(u, v), active);
-        if self.last == Some(token) {
-            return;
-        }
-        self.last = Some(token);
-        for &id in self.tiles.values() {
-            scene.set_node_visible(id, 0, active);
-        }
-        if !active {
-            return;
-        }
-        let mut keep = HashSet::new();
-        for (index, grid) in self.data.grids.iter().enumerate() {
-            let radius = if index == 1 { 6 } else { 1 };
-            for i in -radius..=radius {
-                for j in -radius..=radius {
-                    let k = key(u + i as f64, v + j as f64);
-                    let Some(tile) = grid.get(&k) else { continue };
-                    let id = k * 2 + index as i64;
-                    keep.insert(id);
-                    self.tiles.entry(id).or_insert_with(|| scene.insert(build(site, &self.data.nodes, tile, index == 1)));
-                }
-            }
-        }
-        self.tiles.retain(|id, model| {
-            let stays = keep.contains(id);
-            if !stays {
-                scene.remove(*model);
-            }
-            stays
-        });
-    }
-    pub fn dispose(&mut self, scene: &mut dyn SceneSink) {
-        for (_, model) in self.tiles.drain() {
-            scene.remove(model);
-        }
-        self.last = None;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::land::Surface;
     use super::*;
-    use crate::model::{Instance, Model};
     use crate::oracle::{Value, check, course, model};
 
     /// The slope of cases/scene/powerlines.mjs.
@@ -605,47 +551,21 @@ mod tests {
         });
     }
 
-    #[derive(Default)]
-    struct Shown(HashMap<u64, bool>, u64);
-    impl SceneSink for Shown {
-        fn insert(&mut self, _: Model) -> ModelId {
-            self.1 += 1;
-            self.0.insert(self.1, true);
-            ModelId(self.1)
-        }
-        fn remove(&mut self, id: ModelId) {
-            assert!(self.0.remove(&id.0).is_some());
-        }
-        fn set_node_visible(&mut self, id: ModelId, _: usize, visible: bool) {
-            self.0.insert(id.0, visible);
-        }
-        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {}
-        fn set_draw_visible(&mut self, _: ModelId, _: usize, _: bool) {}
-        fn write_instances(&mut self, _: ModelId, _: usize, _: usize, _: &[Instance]) {}
-        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
-        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
-        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
-    }
+    /// The poles and towers along a line, on its real ground.
     #[test]
-    fn tiles_follow_the_train() {
-        let kit = Surfaces::open();
-        let course = course(&crate::oracle::web("scene/powerlines")["street"]["input"]);
-        let clearance = Clearance::default();
-        let site = Site { course: &course, kit: &kit, land: &Slope, clearance: &clearance };
-        let (mut lines, mut scene) = (PowerLines::new(Arc::new(data())), Shown::default());
-        let p = course.frame(course.length / 2.);
-        lines.update(p.x, p.z, true, site, &mut scene);
-        let (first, made) = (scene.0.len(), scene.1);
-        assert!(first > 0);
-        // Nothing is rebuilt within the cell, hidden or shown again.
-        lines.update(p.x, p.z, true, site, &mut scene);
-        lines.update(p.x, p.z, false, site, &mut scene);
-        assert!(scene.0.values().all(|shown| !shown));
-        lines.update(p.x, p.z, true, site, &mut scene);
-        assert!(scene.0.values().all(|shown| *shown) && scene.1 == made);
-        lines.update(p.x + 250., p.z, true, site, &mut scene);
-        assert!(scene.1 > made && scene.0.len() == lines.tiles.len());
-        lines.dispose(&mut scene);
-        assert!(scene.0.is_empty());
+    fn lines_same_as_web() {
+        use super::super::seoul_land::{LandData, SeoulLand, tests::joined};
+        let (kit, data, files) = (Surfaces::open(), data(), LandData::load().unwrap());
+        check("scene/powerlines-line", |_, input| {
+            let course = joined(input);
+            let land = SeoulLand::new(&course, &files, &Arc::new(Clearance::new(&course)));
+            let site = Site { course: &course, kit: &kit, land: &*land, clearance: &land.envelope };
+            let tiles = |name: &str, high: bool| {
+                let grid = &data.grids[usize::from(high)];
+                let tile = |k: &f64| model(&build(site, &data.nodes, &grid[&(*k as i64)], high), &kit);
+                Value::List(input[name].nums().iter().map(tile).collect())
+            };
+            Value::object([("street", tiles("street", false)), ("towers", tiles("towers", true))])
+        });
     }
 }

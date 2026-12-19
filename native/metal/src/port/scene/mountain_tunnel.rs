@@ -1,12 +1,12 @@
 //! src/scene/mountain-tunnel.ts
-use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
+use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, coord, random};
 use super::seoul_facades::tree;
 use super::verge::verge_land;
-use crate::course::Course;
+use crate::course::{Course, Frame};
 use crate::material::Mat;
 use crate::js::{self, PI};
 use crate::lines::{mix, smoothstep};
-use crate::geom::{Vector2, v2};
+use crate::geom::{Vector2, Vector3, v2};
 use std::cell::Cell;
 
 /// KORAIL cab views xd6NO3G6Lh8 and y1SC3C0GhiI. These are scenery profiles
@@ -95,31 +95,45 @@ pub fn mountain_lining(b: &Batch, a: f64, z: f64, gap: &dyn Fn(f64) -> f64) {
     }
 }
 
+/// One distance along the track, with its frame worked out once for all the
+/// points across it.
+struct Row {
+    /// Metres into the bore.
+    t: f64,
+    frame: Frame,
+    side: f64,
+}
+impl Row {
+    fn place(&self, x: f64, y: f64) -> Vector3 {
+        coord(&self.frame, x * self.side, y)
+    }
+}
+
 pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     let c = &b.course;
-    // The batch keeps the frame of the last distance.
-    let place = |d: f64, x: f64, y: f64| b.coord(d, x, y);
     let into = if c.tunnel(d + 4.) { 1. } else { -1. };
+    let row = |s: f64| Row { t: (s - d) * into, frame: c.frame(s), side: c.layout_sign(s) };
     let rng = random(js::round(d * 8.));
     let mid = gap / 2.;
     // Single-track cut on the northern extension uses the circular bore.
     let radius = if single { 3.06 } else { EDGE + mid };
     let (cy, ry) = if single { (2.51, 3.06) } else { (SPRING, RISE) };
-    let pos = |i: i32, r: f64, t: f64| {
+    let pos = |row: &Row, i: i32, r: f64| {
         let theta = i as f64 * PI / JOINTS as f64;
-        place(d + into * t, mid - (radius + r) * js::cos(theta), cy + (ry + r) * js::sin(theta))
+        row.place(mid - (radius + r) * js::cos(theta), cy + (ry + r) * js::sin(theta))
     };
     // Flared concrete headwall and a rough, recessed earth face behind it.
+    let (front, back) = (row(d + into * 0.08), row(d + into * 0.66));
     for i in 0..JOINTS {
-        let stone = |r: f64, t: f64, width: f64, thickness: f64, color: u32| {
-            b.rod(Mat::CEMENT, pos(i, r, t), pos(i + 1, r, t), width, color, thickness);
+        let stone = |row: &Row, r: f64, width: f64, thickness: f64, color: u32| {
+            b.rod(Mat::CEMENT, pos(row, i, r), pos(row, i + 1, r), width, color, thickness);
         };
-        stone(0.28, 0.08, 0.35, 0.95, if i % 3 != 0 { 0xbab4a8 } else { 0xc2beb1 });
-        stone(0.55, 0.66, 0.44, 0.74, 0x948f80);
+        stone(&front, 0.28, 0.35, 0.95, if i % 3 != 0 { 0xbab4a8 } else { 0xc2beb1 });
+        stone(&back, 0.55, 0.44, 0.74, 0x948f80);
     }
     let land = &verge_land(c);
-    let ground = |at: f64, x: f64| {
-        let p = place(at, x, 0.);
+    let ground = |row: &Row, x: f64| {
+        let p = row.place(x, 0.);
         land.as_ref().and_then(|land| land.ground.as_ref()).map_or(-8., |ground| ground(p.x, p.z) - p.y)
     };
     let at = |t: f64| d + into * t;
@@ -140,7 +154,11 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     };
     let limit = js::min(240., other.map_or(240., |z| (z[0] - d).abs() / 2. + 2.));
     let mut end = js::min(24., limit);
-    while end < limit && [-rim, 0., rim].into_iter().any(|x| ground(at(end), mid + x) < cy + ry + 8.) {
+    let shallow = |end: f64| {
+        let row = row(at(end));
+        [-rim, 0., rim].into_iter().any(|x| ground(&row, mid + x) < cy + ry + 8.)
+    };
+    while end < limit && shallow(end) {
         end = js::min(limit, end + 6.);
     }
     let reach = js::min(end + 12., limit);
@@ -156,16 +174,17 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     for offset in shoulders {
         profile.push(P(mid + rim + offset, cy - offset * 0.48));
     }
-    let under_road = |s: f64, x: f64, width: f64| {
+    let under_road = |row: &Row, x: f64, width: f64| {
         let Some(land) = land else { return false };
-        let p = place(s, x, 0.);
+        let p = row.place(x, 0.);
         !(land.planting_clear)(p.x, p.z, width)
     };
-    let slope = |s: f64, x: f64, lip: f64| {
-        let t = (s - d) * into;
+    // `level` is the ground at the same point.
+    let slope = |row: &Row, x: f64, lip: f64, level: f64| {
+        let t = row.t;
         let q = x - mid;
         let side = q.abs() - rim;
-        let floor = ground(s, x) - 0.65;
+        let floor = level - 0.65;
         let width = 18. + 17. * smoothstep(1., 29., t) + 2. * js::sin(t * 0.18 + q * 0.12);
         let rock = js::sin(t * 0.28 + q * 0.47) * 0.36 + js::cos(q * 0.37 - t * 0.13) * 0.76;
         let crest = cy + ry + 1.7 + 6. * smoothstep(3., 48., t) + rock - 0.11 * q.abs();
@@ -175,7 +194,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         // the last metres across the skew road, avoiding sawtooth shoulders
         // where a longitudinal grid would otherwise meet the edge obliquely.
         if maseok && t > 12. {
-            let p = place(s, x, 0.);
+            let p = row.place(x, 0.);
             let lane = js::hypot(&[p.x - 31118.5, js::max_of([0., p.z + 10069., -10138. - p.z])]);
             if lane < 29. {
                 let bank = mix(floor, top, weight * smoothstep(7., 29., lane));
@@ -184,29 +203,29 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         }
         // Leave only the structural cover under a road over the bore
         // (Sinnae +900 to +1090 m). Keep the crest below its deck.
-        let cover = if t > 5. && side <= 8. && under_road(s, x, 17.) { 9. } else { f64::INFINITY };
+        let cover = if t > 5. && side <= 8. && under_road(row, x, 17.) { 9. } else { f64::INFINITY };
         if side <= 0.001 {
             return js::min(cover, top);
         }
-        if !js::truthy(weight) || side > 3. && under_road(s, x, 6.) {
+        if !js::truthy(weight) || side > 3. && under_road(row, x, 6.) {
             return floor;
         }
         // Feather the last row well before the edge of the carriageway.
-        let verge = if side > 6. && under_road(s, x, 13.) { 0.42 } else { 1. };
+        let verge = if side > 6. && under_road(row, x, 13.) { 0.42 } else { 1. };
         let blend = if reach < limit { 1. - smoothstep(end, reach, t) } else { 1. };
         mix(floor, js::min(cover, top), weight * verge * blend)
     };
     // Root shrubs at actual mesh vertices. A smooth equation sampled
     // between vertices can be several metres above a steep cut triangle.
-    let plant = |b: &Batch, s: f64, x: f64, h: f64| {
-        let (t, q) = ((s - d) * into, (x - mid).abs());
+    let plant = |row: &Row, x: f64, h: f64, level: f64| {
+        let (t, q) = (row.t, (x - mid).abs());
         if q < rim && rng.next() > 0.115 {
             return;
         }
-        if rng.next() > 0.66 || h < ground(s, x) + 0.55 {
+        if rng.next() > 0.66 || h < level + 0.55 {
             return;
         }
-        let p = place(s, x, h - 0.17);
+        let p = row.place(x, h - 0.17);
         let w = 3.8 + rng.next() * 3.5;
         // Allow for the sunk base and maximum width of the crossed cards.
         if q < rim + 0.66 * w && h < cy + ry + 1.9 {
@@ -219,8 +238,9 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         tree(b, p.x, p.y, p.z, height, &rng, w, true);
     };
     // Heights are found first, vertex by vertex, as planting draws random
-    // numbers in that order.
-    let surface = |b: &Batch, a: f64, z: f64, points: &[ProfilePoint], height: &dyn Fn(f64, f64, f64) -> f64, color: u32, step: f64| {
+    // numbers in that order. `height` takes the row, the index of the point
+    // and the ground there.
+    let surface = |a: f64, z: f64, points: &[ProfilePoint], height: &dyn Fn(&Row, usize, f64) -> f64, color: u32, step: f64| {
         let (lo, hi) = (js::min(at(a), at(z)), js::max(at(a), at(z)));
         if hi <= lo + 0.0001 {
             return;
@@ -228,11 +248,12 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let parts = ((hi - lo) / step).ceil();
         let mut heights = Vec::with_capacity((parts as usize + 1) * points.len());
         for i in 0..=parts as usize {
-            let s = lo + (hi - lo) * i as f64 / parts;
-            for &[x, h, _] in points {
-                let y = height(s, x, h);
+            let row = row(lo + (hi - lo) * i as f64 / parts);
+            for (j, &[x, ..]) in points.iter().enumerate() {
+                let level = ground(&row, x);
+                let y = height(&row, j, level);
                 if y > -0.5 || (x - mid).abs() > rim {
-                    plant(b, s, x, y);
+                    plant(&row, x, y, level);
                 }
                 heights.push(y);
             }
@@ -242,26 +263,32 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         let lum = |s: f64, x: f64, _: f64| 1. + 0.19 * js::cos(x * 0.63 + s * 0.42) + 0.14 * js::sin(s * 0.3 - x * 0.4);
         b.sweep_with(Mat::STONE, lo, hi, points, color, 4., step, Sweep { lum: Some(&lum), uv_origin: d, height: Some(&height), ..Default::default() });
     };
-    surface(b, 0.5, reach, &profile, &slope, 0x5e9073, 3.);
+    surface(0.5, reach, &profile, &|row, j, level| slope(row, profile[j][0], profile[j][1], level), 0x5e9073, 3.);
     // Sink the bridge seat into the ground without drawing a face across
     // the track opening. The front of each wing flares away from the rails.
-    let seat = |s: f64, x: f64, _: f64| mix(-0.55, js::min(-1., ground(at(0.5), x) - 1.5), smoothstep(-0.48, 0.5, (s - d) * into));
-    surface(b, -0.48, 0.5, &[P(mid - rim, 0.), P(mid, 0.), P(mid + rim, 0.)], &seat, 0x998877, 4.);
+    let mouth = row(at(0.5));
+    let across = [P(mid - rim, 0.), P(mid, 0.), P(mid + rim, 0.)];
+    let sunk = across.map(|[x, ..]| js::min(-1., ground(&mouth, x) - 1.5));
+    let seat = |row: &Row, j: usize, _: f64| mix(-0.55, sunk[j], smoothstep(-0.48, 0.5, row.t));
+    surface(-0.48, 0.5, &across, &seat, 0x998877, 4.);
+    let foot = row(d);
     for side in [-1., 1.] {
         let x = mid + side * (radius + 0.39);
         b.box_(Mat::CEMENT, d, x, cy / 2. - 0.32, 0.79, cy + 0.78, 1.2, 0x999587);
         let toe = P(mid + side * (rim - 0.19), -1.5);
         let n = shoulders.len() + 1;
         let wing = if side < 0. { [&profile[..n], &[toe]].concat() } else { [&[toe], &profile[profile.len() - n..]].concat() };
-        let flare = |s: f64, q: f64, h: f64| {
-            let f = ground(s, q) - 0.75;
-            if (q - mid).abs() < rim - 0.1 || (q - mid).abs() > rim + 3. && under_road(s, q, 6.) {
+        // The edge it joins at the mouth is the same for every row.
+        let joint: Vec<f64> = wing.iter().map(|&[q, h, _]| slope(&mouth, q, h, ground(&mouth, q))).collect();
+        let flare = |row: &Row, j: usize, level: f64| {
+            let (q, f) = (wing[j][0], level - 0.75);
+            if (q - mid).abs() < rim - 0.1 || (q - mid).abs() > rim + 3. && under_road(row, q, 6.) {
                 return f;
             }
-            mix(f, slope(at(0.5), q, h), smoothstep(-19., 0.5, (s - d) * into))
+            mix(f, joint[j], smoothstep(-19., 0.5, row.t))
         };
-        surface(b, -19., 0.5, &wing, &flare, 0x70886b, 2.8);
-        let base = js::min(-1., ground(d, x) - 1.2);
+        surface(-19., 0.5, &wing, &flare, 0x70886b, 2.8);
+        let base = js::min(-1., ground(&foot, x) - 1.2);
         b.box_(Mat::CEMENT, d, x, (base - 0.56) * 0.5, 0.87, -0.56 - base, 1.2, 0x88857e);
         for i in 0..5 {
             let color = if i % 2 != 0 { 0xedb638 } else { 0x333237 };
@@ -275,11 +302,13 @@ mod tests {
     use super::*;
     use crate::material::Surfaces;
     use crate::oracle::{Value, check, course, model};
+    use crate::scene::seoul_facades::load_seoul_trees;
     use crate::scene::verge::{VergeLand, set_verge_land};
 
     #[test]
     fn same_as_web() {
         let kit = Surfaces::open();
+        load_seoul_trees(&kit);
         check("scene/mountain-tunnel", |_, input| {
             let (bare, c) = (&course(input), &course(input));
             set_verge_land(c, VergeLand {

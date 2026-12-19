@@ -5,6 +5,7 @@ use std::{
     cell::RefCell,
     collections::HashMap,
     rc::Rc,
+    sync::Arc,
 };
 
 const INTER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/inter-latin.woff2"));
@@ -45,11 +46,13 @@ pub struct Font {
     pub descent: f32,
     pub gap: f32,
     em: std::cell::OnceCell<(f64, f64)>,
+    /// Thickened glyphs by their transform, with the place in a pixel.
+    pub(crate) bold: RefCell<HashMap<(Glyph, [u64; 6]), super::surface::Stamp>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Spec {
-    pub families: Rc<[String]>,
+    pub families: Arc<[String]>,
     pub weight: u16,
     pub italic: bool,
     /// Sixty-fourths of a pixel.
@@ -57,7 +60,7 @@ pub struct Spec {
     pub tabular: bool,
 }
 impl Spec {
-    pub fn new(families: Rc<[String]>, weight: f32, italic: bool, size: f32, tabular: bool) -> Self {
+    pub fn new(families: Arc<[String]>, weight: f32, italic: bool, size: f32, tabular: bool) -> Self {
         Self {
             families,
             weight: weight.clamp(1., 1000.) as u16,
@@ -315,6 +318,7 @@ impl Library {
             descent: descent.round() as f32,
             gap: gap as f32,
             em: Default::default(),
+            bold: RefCell::default(),
         });
         self.fonts
             .insert((id, spec.size, spec.tabular), font.clone());

@@ -51,7 +51,7 @@ use crate::seoul::seongsu::{ISLAND_PITCH, seongsu_cell, west, yard_cell};
 use crate::seoul::track_spacing::{shared_route, spacing};
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 // Course.tunnel samples every 2 m. At a mesh boundary the short tail of
 // an open span can round into the tunnel or vice versa. The track and its
@@ -1501,8 +1501,21 @@ pub struct TrackSection {
     pub model: Model,
     pub lamps: Option<Lamps>,
 }
-pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64) -> TrackSection {
-    let b = Batch::new(c, kit, "Track");
+#[derive(Default)]
+struct Streets(RwLock<Option<OnStreet>>);
+/// The roads on screen, which keep trees off them in the sections built from
+/// now on. Like `set_verge_land`, call it once the city is there. The check
+/// is asked from the threads that build sections.
+pub fn set_streets(c: &Course, streets: OnStreet) {
+    *c.memo.get(Streets::default).0.write().unwrap() = Some(streets);
+}
+pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> TrackSection {
+    track_beside(c, kit, a, z, c.memo.get(Streets::default).0.read().unwrap().clone())
+}
+/// `track_section` beside the roads that were on screen when it was asked for.
+pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64, streets: Option<OnStreet>) -> TrackSection {
+    let mut b = Batch::new(c, kit, "Track");
+    b.streets = streets;
     let mut lamps = None;
     // Like the web, keep only the lamps of the last span that has any.
     let mut span = |a: f64, z: f64| {
@@ -2173,4 +2186,117 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
         }
     }
     supports(a, z, |d, _| support(b, d, &[0., gap], -2.47, gap + 2.47));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::verge::{VergeLand, set_verge_land};
+    use super::*;
+    use crate::oracle::{self, Value, check, model};
+    use crate::seoul::seongsu::Roads;
+
+    /// The course of a case, with the roads it shares Seongsu with.
+    fn course(input: &Value) -> Arc<Course> {
+        let mut c = oracle::course(input);
+        if let [a, b, c2, d] = input["roads"].list() {
+            let roads = [a, b, c2, d].map(oracle::course);
+            let track = &mut Arc::get_mut(&mut c).unwrap().track;
+            Arc::make_mut(track).seongsu = Some(Roads::new(move || roads.clone()));
+        }
+        c
+    }
+
+    /// FNV-1a over 32-bit words, as in scripts/port/cases/scene/way.mjs.
+    fn print(words: impl ExactSizeIterator<Item = u32>) -> Value {
+        let n = words.len();
+        let hash = words.fold(0x811c9dc5_u32, |h, w| (h ^ w).wrapping_mul(0x01000193));
+        [n as f64, hash as f64].into()
+    }
+    fn seal(v: Value) -> Value {
+        match v {
+            Value::F32(v) => print(v.iter().map(|x| x.to_bits())),
+            Value::Int(v) => print(v.iter().map(|x| *x as u32)),
+            Value::List(v) => Value::List(v.into_iter().map(seal).collect()),
+            Value::Object(v) => Value::Object(v.into_iter().map(|(k, v)| (k, seal(v))).collect()),
+            v => v,
+        }
+    }
+
+    /// Run with `PORT_ALL=1` for every cell of the network.
+    #[test]
+    fn cells_equal_the_web() {
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", crate::material::Material::standard());
+        let whole = std::env::var("PORT_CELL").is_ok();
+        check("scene/way", |_, input| {
+            let c = course(input);
+            let mut probe: Vec<f64> = vec![];
+            let mut d = -100.;
+            while d < c.length + 100. {
+                probe.extend([gap_at(&c, d), siding_at(&c, d), outer_axis(&c, d, -1.), outer_axis(&c, d, 1.), is_tube(&c, d) as u8 as f64]);
+                d += c.length / 400.;
+            }
+            let build = |k: f64| {
+                let built = model(&track_section(&c, &kit, k * 60., (k + 1.) * 60.).model, &kit);
+                if whole { built } else { seal(built) }
+            };
+            let list = input["cells"].nums();
+            let mut cells: Vec<Value> = list.iter().map(|k| build(*k)).collect();
+            set_verge_land(
+                &c,
+                VergeLand {
+                    planting_clear: Box::new(|x, z, w| (x * 7.3 + z * 3.1).abs() % 5. > w * 0.5),
+                    ground: Some(Box::new(|x, z| 8. + 6. * js::sin(x * 0.01) * js::cos(z * 0.013))),
+                    rail_pier_clear: Some(Box::new(|x, z, _| ((x / 9.).floor().abs() + (z / 7.).floor().abs()) % 3. != 0.)),
+                },
+            );
+            cells.extend(list.iter().filter(|k| whole || **k % 2. == 0.).map(|k| build(*k)));
+            let b = Batch::new(&c, &kit, "");
+            gate_of_tunnel(&b, c.length / 2.);
+            Value::object([("probe", probe.into()), ("cells", cells.into()), ("gate", seal(model(&b.finish(), &kit)))])
+        });
+    }
+
+    /// Seconds this thread has run, without the time other programs took.
+    fn cpu_time() -> f64 {
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        const CLOCK_THREAD_CPUTIME_ID: u32 = 16;
+        unsafe { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) as f64 / 1e9 }
+    }
+    /// `cargo test -p seoul-port --release --lib -- --ignored --nocapture cost_of_a_cell`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_a_cell() {
+        let web = crate::oracle::web("scene/way");
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", crate::material::Material::standard());
+        let mut all = vec![];
+        for (case, value) in web.entries() {
+            let c = course(&value["input"]);
+            let cells = value["input"]["cells"].nums();
+            let build = |k: f64| track_section(&c, &kit, k * 60., (k + 1.) * 60.).model;
+            // The first round makes what is shared by the cells of a route.
+            cells.iter().for_each(|k| drop(build(*k)));
+            let mut times: Vec<(f64, f64)> = cells
+                .iter()
+                .map(|k| {
+                    let best = (0..3).map(|_| {
+                        let start = cpu_time();
+                        std::hint::black_box(build(*k));
+                        (cpu_time() - start) * 1000.
+                    });
+                    (best.fold(f64::INFINITY, f64::min), *k)
+                })
+                .collect();
+            times.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let (worst, at) = times[times.len() - 1];
+            println!("{case:8} median {:.2} ms, worst {worst:.2} ms at cell {at}", times[times.len() / 2].0);
+            all.extend(times.iter().map(|t| t.0));
+        }
+        all.sort_by(f64::total_cmp);
+        let n = all.len();
+        println!("{n} cells: median {:.2}, 95% {:.2}, worst {:.2} ms", all[n / 2], all[n * 95 / 100], all[n - 1]);
+    }
 }

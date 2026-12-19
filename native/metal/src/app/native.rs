@@ -1,0 +1,560 @@
+//! `--native`: the window of the game that runs without JavaScript, and
+//! its replay off screen.
+use super::screen::Screen;
+use crate::{
+    audio::Sound,
+    render::SurfaceSource,
+    sim::{
+        native::{Native, Request},
+        page::wall_clock,
+    },
+};
+use seoul_play::Session;
+use seoul_port::{
+    game::{Key, KeyPress},
+    session::Pick,
+    simulation::Mode,
+};
+use seoul_ui::{
+    desk::Window as Place,
+    edit,
+    interface::{Event, Phase},
+};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use winit::{
+    application::ApplicationHandler,
+    dpi::LogicalSize,
+    event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    keyboard::{KeyCode, ModifiersState, PhysicalKey},
+    window::{CursorIcon, Fullscreen, Window, WindowId},
+};
+
+/// `--native` opens the window. `--native --play file.txt` replays the file
+/// off screen instead, see [`replay`]. Further options: `--size WxH`,
+/// `--scale n`, `--mute`, `--prefs json` (for this run only), `--wall ms`
+/// (time of day), `--depart "K3 1 옥수 drive"` and, with a replay,
+/// `--sound file.wav` to keep what would be heard.
+pub fn command(args: &[String]) -> Option<Result<(), String>> {
+    (args.first()? == "--native").then(|| run(&args[1..]))
+}
+
+struct Setup {
+    public: PathBuf,
+    /// Where the settings are kept. None leaves the stored ones alone.
+    store: Option<PathBuf>,
+    settings: String,
+    size: (u32, u32),
+    scale: f32,
+    wall: f64,
+    depart: Option<String>,
+    silent: bool,
+}
+
+fn run(args: &[String]) -> Result<(), String> {
+    let data = crate::data_path("");
+    let public = data.ancestors().find(|d| d.join("materials").is_dir());
+    let mut setup = Setup {
+        public: public.ok_or("public/materials 폴더를 찾지 못했습니다.")?.into(),
+        store: super::trip::settings(),
+        settings: String::new(),
+        size: (1280, 720),
+        scale: 1.,
+        wall: wall_clock(),
+        depart: None,
+        silent: false,
+    };
+    let (mut play, mut record, mut given) = (None, None, None);
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        if arg == "--mute" {
+            setup.silent = true;
+            continue;
+        }
+        let value = rest.next().ok_or_else(|| format!("{arg} 값이 필요합니다."))?;
+        match arg.as_str() {
+            "--play" => play = Some(value),
+            "--sound" => record = Some(Path::new(value)),
+            "--prefs" => given = Some(value.clone()),
+            "--depart" => setup.depart = Some(value.clone()),
+            "--wall" => setup.wall = value.parse().map_err(|_| "--wall 밀리초")?,
+            "--scale" => setup.scale = value.parse().ok().filter(|v| (1. ..=3.).contains(v)).ok_or("--scale 1..3")?,
+            "--size" => {
+                let size = value.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+                let fits = |(w, h): &(u32, u32)| (64..=8192).contains(w) && (64..=8192).contains(h);
+                setup.size = size.filter(fits).ok_or("--size 1440x810")?;
+            }
+            _ => return Err(format!("--native와 함께 쓸 수 없는 옵션 {arg}")),
+        }
+    }
+    if given.is_some() || play.is_some() {
+        setup.store = None;
+    }
+    let stored = || std::fs::read_to_string(setup.store.as_ref()?).ok();
+    setup.settings = given.or_else(stored).unwrap_or_default();
+    match play {
+        Some(file) => {
+            let script = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+            replay(&setup, &script, record)
+        }
+        None if record.is_some() => Err("--sound는 --play와 함께 쓰세요.".into()),
+        None => window(setup),
+    }
+}
+
+/// `<route> <1|-1> <station> [drive|ride] [leading car]`
+fn pick(session: &Session, text: &str) -> Result<(Pick, Mode), String> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let [key, dir, station, rest @ ..] = &words[..] else {
+        return Err(format!("계통 방향 역 [drive|ride]: {text}"));
+    };
+    let line = session.network().iter().find(|l| l.code == *key).ok_or_else(|| format!("계통 없음: {key}"))?;
+    let index = line.stops.iter().position(|s| s.name == *station || s.code == *station);
+    let pick = Pick {
+        key: line.code.clone(),
+        index: index.ok_or_else(|| format!("역 없음: {station}"))?,
+        dir: if *dir == "-1" { -1. } else { 1. },
+        booking: None,
+        vehicle: rest.get(1).unwrap_or(&"312025").to_string(),
+    };
+    Ok((pick, if rest.first() == Some(&"ride") { Mode::Ride } else { Mode::Drive }))
+}
+fn place((width, height): (u32, u32), scale: f32) -> Place {
+    Place { width: width as f32, height: height as f32, scale }
+}
+
+// Replays.
+
+struct Replay<'a> {
+    game: Native,
+    screen: Screen,
+    setup: &'a Setup,
+    /// Seconds.
+    clock: f64,
+    /// Milliseconds of the trip and the recording of the scene, and until
+    /// the GPU was done.
+    times: [Vec<f64>; 2],
+}
+impl Replay<'_> {
+    fn step(&mut self) {
+        self.clock += 1. / 60.;
+        let start = Instant::now();
+        let drawn = self.game.drawn;
+        let patches = self.game.frame(self.clock * 1000., self.setup.wall + self.clock * 1000.);
+        let spent = start.elapsed().as_secs_f64() * 1e3;
+        for patch in &patches {
+            self.screen.apply(patch);
+        }
+        if self.game.drawn > drawn {
+            self.times[0].push(spent);
+            self.game.renderer().expect("it has drawn").wait();
+            let spent = start.elapsed().as_secs_f64() * 1e3;
+            self.times[1].push(spent);
+            if spent > 500. {
+                println!("느린 화면 {:.2}초 {spent:.0} ms", self.clock);
+            }
+        }
+        if let Some(sound) = &mut self.game.sound {
+            sound.advance(1. / 60.);
+        }
+        for request in self.game.requests() {
+            println!("{:.2}초 {request:?}", self.clock);
+        }
+    }
+    /// Until the scene is there. The clock of the trip stands still.
+    fn open(&mut self) -> Result<(), String> {
+        let start = Instant::now();
+        while self.game.opening() {
+            std::thread::sleep(Duration::from_millis(5));
+            self.step();
+        }
+        let [opened, built, drawn] = self.game.took.map(|t| t.as_secs_f64() * 1e3);
+        println!("장면 준비 {:.0} ms: 열기까지 {opened:.0}, 주변까지 {built:.0}, 첫 그림까지 {drawn:.0}", start.elapsed().as_secs_f64() * 1e3);
+        self.game.errors.pop().map_or(Ok(()), Err)
+    }
+    fn press(&mut self, code: &str, down: bool) -> Result<(), String> {
+        let key = Key::parse(code).ok_or_else(|| format!("키 없음: {code}"))?;
+        self.game.key(KeyPress { key, repeat: false, shift: false, command: false }, down);
+        Ok(())
+    }
+    fn click(&mut self, at: &str) -> Result<(), String> {
+        let at = at.split_once(' ').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
+        let (x, y) = at.ok_or("click x y")?;
+        for phase in [Phase::Move, Phase::Down, Phase::Up] {
+            self.game.event(Event::Point { phase, id: 1, x, y, touch: false });
+        }
+        Ok(())
+    }
+    /// What `print` and `expect` can ask for.
+    fn value(&self, name: &str) -> Result<String, String> {
+        let game = self.game.session.game().ok_or("운행이 없습니다.")?;
+        let s = &game.sim;
+        Ok(match name {
+            "stage" => format!("{:?}", game.stage),
+            "phase" => format!("{:?}", s.phase),
+            "mode" => format!("{:?}", s.mode),
+            "view" => self.game.world().map_or("None".into(), |w| format!("{:?}", w.view.mode)),
+            "station" => s.current_platform().stop.name.clone(),
+            "notch" => s.notch.to_string(),
+            "reverser" => (s.reverser as i32).to_string(),
+            "speed" => format!("{:.3}", s.velocity()),
+            "position" => format!("{:.3}", s.position),
+            "remaining" => format!("{:.3}", s.remaining()),
+            "distance" => format!("{:.3}", s.distance_travelled),
+            "buzzer" => format!("{:.3}", s.buzzer),
+            "doors" => format!("{:.3}", s.doors),
+            "elapsed" => format!("{:.3}", s.elapsed),
+            "rate" => game.rate.to_string(),
+            "stops" => s.results.len().to_string(),
+            _ => return Err(format!("알 수 없는 값: {name}")),
+        })
+    }
+    /// `<name> <=|<|>> <value>`
+    fn holds(&self, text: &str) -> Result<bool, String> {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let [name, sign, wanted] = words[..] else { return Err(format!("이름 = 값: {text}")) };
+        let found = self.value(name)?;
+        let order = match (found.parse::<f64>(), wanted.parse::<f64>()) {
+            (Ok(a), Ok(b)) => a.partial_cmp(&b),
+            _ => Some(found.as_str().cmp(wanted)),
+        };
+        Ok(match sign {
+            "=" => order.is_some_and(|o| o.is_eq()),
+            "<" => order.is_some_and(|o| o.is_lt()),
+            ">" => order.is_some_and(|o| o.is_gt()),
+            _ => return Err(format!("=, <, > 중 하나: {text}")),
+        })
+    }
+}
+
+/// Replay a script without a window. Each line is one of
+///   `depart <route> <1|-1> <station> [drive|ride] [car]`, and waits for the scene
+///   `open`             waits for the scene of a trip that was begun by a click
+///   `run <seconds>`    at 60 frames per second
+///   `key <code>`       press and release, `down <code>` / `up <code>`
+///   `click <x> <y>`    in points
+///   `until <name> = <value>`, also `<` and `>`, for up to ten minutes
+///   `expect <name> = <value>` fails the replay with the line
+///   `print <names>`    see `Replay::value`
+///   `shot <file.png>`, `memory <label>` of this process
+///   `mark`             leaves the frames so far out of the times at the end
+fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), String> {
+    let place = place(setup.size, setup.scale);
+    let size = [place.width, place.height].map(|v| (v * place.scale).round() as u32);
+    let screen = Screen::new(SurfaceSource::Offscreen, size.into())?;
+    let sound = record.map(|_| Sound::offline());
+    let game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
+    let mut r = Replay { game, screen, setup, clock: 0., times: Default::default() };
+    r.step();
+    let first = setup.depart.iter().map(|d| format!("depart {d}"));
+    for line in first.chain(script.lines().map(str::to_string)) {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
+        match word {
+            "depart" => {
+                let (pick, mode) = pick(&r.game.session, rest)?;
+                r.game.depart(pick, mode);
+                r.open()?;
+            }
+            "open" => r.open()?,
+            "run" => {
+                let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;
+                for _ in 0..(seconds * 60.).round().max(1.) as usize {
+                    r.step();
+                }
+            }
+            "key" => {
+                r.press(rest, true)?;
+                r.press(rest, false)?;
+                r.step();
+            }
+            "down" => r.press(rest, true)?,
+            "up" => r.press(rest, false)?,
+            "click" => {
+                r.click(rest)?;
+                r.step();
+            }
+            "until" => {
+                let mut left = 36000;
+                while !r.holds(rest)? {
+                    left -= 1;
+                    if left == 0 {
+                        return Err(format!("10분이 지나도 아님: {rest}"));
+                    }
+                    r.step();
+                }
+            }
+            "expect" => {
+                if !r.holds(rest)? {
+                    let name = rest.split(' ').next().unwrap_or("");
+                    return Err(format!("확인 실패: {rest} (지금 {})", r.value(name)?));
+                }
+            }
+            "print" => {
+                for name in rest.split_whitespace() {
+                    println!("{name} = {}", r.value(name)?);
+                }
+            }
+            "shot" => {
+                r.step();
+                r.screen.save(r.game.scene(), Path::new(rest))?;
+            }
+            "memory" => println!("메모리 {rest}: {:.0} MB", super::live::resident()),
+            "mark" => r.times.iter_mut().for_each(Vec::clear),
+            _ => return Err(format!("알 수 없는 명령: {line}")),
+        }
+    }
+    if let (Some(path), Some(sound)) = (record, &r.game.sound) {
+        std::fs::write(path, sound.wav()).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!("Saved {}", path.display());
+    }
+    for (name, times) in ["운행·장면·기록", "GPU 완료까지"].into_iter().zip(&mut r.times) {
+        super::live::report(name, times);
+    }
+    r.game.errors.pop().map_or(Ok(()), Err)
+}
+
+// The window.
+
+struct Live {
+    setup: Setup,
+    game: Option<Native>,
+    screen: Option<Screen>,
+    window: Option<Arc<Window>>,
+    start: Instant,
+    at: [f32; 2],
+    modifiers: ModifiersState,
+    /// The last click, for a second one.
+    clicked: Option<(Instant, [f32; 2])>,
+    pointing: bool,
+    typing: bool,
+    /// The input method holds an unfinished syllable and owns the keys.
+    composing: bool,
+    error: Option<String>,
+}
+
+fn window(setup: Setup) -> Result<(), String> {
+    let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
+    event_loop.set_control_flow(ControlFlow::Wait);
+    let mut live = Live {
+        setup,
+        game: None,
+        screen: None,
+        window: None,
+        start: Instant::now(),
+        at: [0.; 2],
+        modifiers: ModifiersState::default(),
+        clicked: None,
+        pointing: false,
+        typing: false,
+        composing: false,
+        error: None,
+    };
+    event_loop.run_app(&mut live).map_err(|e| e.to_string())?;
+    live.error.map_or(Ok(()), Err)
+}
+/// The window in points.
+fn bounds(window: &Window) -> Place {
+    let (size, scale) = (window.inner_size(), window.scale_factor() as f32);
+    Place { width: size.width as f32 / scale, height: size.height as f32 / scale, scale }
+}
+/// A key as fields and lists take it.
+fn editing(code: KeyCode) -> Option<edit::Key> {
+    Some(match code {
+        KeyCode::ArrowLeft => edit::Key::Left,
+        KeyCode::ArrowRight => edit::Key::Right,
+        KeyCode::ArrowUp => edit::Key::Up,
+        KeyCode::ArrowDown => edit::Key::Down,
+        KeyCode::Home => edit::Key::Home,
+        KeyCode::End => edit::Key::End,
+        KeyCode::Backspace => edit::Key::Back,
+        KeyCode::Delete => edit::Key::Delete,
+        KeyCode::Enter | KeyCode::NumpadEnter => edit::Key::Enter,
+        KeyCode::Space => edit::Key::Space,
+        KeyCode::Escape => edit::Key::Escape,
+        KeyCode::Tab => edit::Key::Tab,
+        _ => return None,
+    })
+}
+
+impl Live {
+    fn open(&mut self, el: &ActiveEventLoop) -> Result<(), String> {
+        let (width, height) = self.setup.size;
+        let size = el.primary_monitor().map_or(LogicalSize::new(f64::from(width), f64::from(height)), |m| {
+            super::initial_size(m.size().to_logical(m.scale_factor()))
+        });
+        let attributes = Window::default_attributes()
+            .with_title("서울 지하철 시뮬레이터")
+            .with_inner_size(size)
+            .with_min_inner_size(LogicalSize::new(640., 400.));
+        let window = Arc::new(el.create_window(attributes).map_err(|e| e.to_string())?);
+        let screen = Screen::new(SurfaceSource::Window(window.clone()), window.inner_size().into())?;
+        let sound = (!self.setup.silent).then(Sound::new);
+        let (device, queue) = (screen.device.clone(), screen.queue.clone());
+        let mut game = Native::new(&self.setup.public, &self.setup.settings, bounds(&window), device, queue, sound)?;
+        if let Some(text) = self.setup.depart.take() {
+            let (pick, mode) = pick(&game.session, &text)?;
+            game.depart(pick, mode);
+        }
+        window.request_redraw();
+        (self.game, self.screen, self.window) = (Some(game), Some(screen), Some(window));
+        Ok(())
+    }
+    fn step(&mut self) {
+        let (Some(game), Some(screen), Some(window)) = (&mut self.game, &mut self.screen, &self.window) else { return };
+        for patch in game.frame(self.start.elapsed().as_secs_f64() * 1e3, wall_clock()) {
+            screen.apply(&patch);
+        }
+        screen.present(game.scene());
+        for request in game.requests() {
+            match request {
+                Request::Save(settings) => {
+                    if let Some(path) = &self.setup.store {
+                        let folder = path.parent().map_or(Ok(()), std::fs::create_dir_all);
+                        if let Err(e) = folder.and_then(|()| std::fs::write(path, settings)) {
+                            eprintln!("설정 저장: {e}");
+                        }
+                    }
+                }
+                Request::Fullscreen => {
+                    let full = window.fullscreen().is_none();
+                    window.set_fullscreen(full.then_some(Fullscreen::Borderless(None)));
+                }
+                Request::Browse(url) => {
+                    let target = if url.contains("://") { url.into() } else { self.setup.public.join(url) };
+                    if let Err(e) = std::process::Command::new("open").arg(target).spawn() {
+                        eprintln!("{url}: {e}");
+                    }
+                }
+                Request::Haptic(_) => (),
+            }
+        }
+        let ui = &game.session.ui;
+        let (pointing, typing) = (ui.points(), ui.typing().is_some());
+        if pointing != self.pointing {
+            self.pointing = pointing;
+            window.set_cursor(if pointing { CursorIcon::Pointer } else { CursorIcon::Default });
+        }
+        if typing != self.typing {
+            self.typing = typing;
+            window.set_ime_allowed(typing);
+        }
+        window.request_redraw();
+    }
+    fn click(&mut self, down: bool) {
+        let Some(game) = &mut self.game else { return };
+        let [x, y] = self.at;
+        let phase = if down { Phase::Down } else { Phase::Up };
+        let used = game.event(Event::Point { phase, id: 1, x, y, touch: false });
+        if !down || used {
+            return;
+        }
+        let near = |p: [f32; 2]| (p[0] - x).hypot(p[1] - y) < 4.;
+        let again = self.clicked.take().filter(|(at, p)| at.elapsed().as_millis() < 500 && near(*p));
+        if again.is_some() {
+            game.reset_view();
+        } else {
+            self.clicked = Some((Instant::now(), self.at));
+        }
+    }
+    fn press(&mut self, code: KeyCode, down: bool, repeat: bool, text: Option<&str>) {
+        let Some(game) = &mut self.game else { return };
+        if down && self.composing {
+            return;
+        }
+        let m = self.modifiers;
+        let command = m.super_key() || m.control_key() || m.alt_key();
+        if down && game.session.ui.takes_keys() {
+            let edited = editing(code).is_some_and(|key| game.edit(key));
+            let typed = text.filter(|t| !edited && !m.super_key() && !m.control_key() && !t.chars().any(char::is_control));
+            if let Some(text) = typed {
+                game.event(Event::Text(text.into()));
+            }
+            return;
+        }
+        if let Some(key) = Key::parse(&format!("{code:?}")) {
+            game.key(KeyPress { key, repeat, shift: m.shift_key(), command }, down);
+        }
+    }
+}
+
+impl ApplicationHandler for Live {
+    fn resumed(&mut self, el: &ActiveEventLoop) {
+        if self.window.is_none()
+            && let Err(e) = self.open(el)
+        {
+            self.error = Some(e);
+            el.exit();
+        }
+    }
+    fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let Some(window) = self.window.clone() else { return };
+        let Some(game) = &mut self.game else { return };
+        let scale = window.scale_factor();
+        match event {
+            WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::RedrawRequested => self.step(),
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                let size = window.inner_size();
+                if size.width != 0 && size.height != 0 {
+                    game.resize(bounds(&window), false, [0.; 4]);
+                    if let Some(screen) = &mut self.screen {
+                        screen.resize(size.width, size.height);
+                    }
+                }
+            }
+            WindowEvent::Focused(false) => _ = game.event(Event::Blur),
+            WindowEvent::Occluded(hidden) => {
+                game.hide(hidden);
+                if !hidden {
+                    window.request_redraw();
+                }
+            }
+            WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
+            WindowEvent::CursorMoved { position, .. } => {
+                let at = position.to_logical::<f32>(scale);
+                self.at = [at.x, at.y];
+                game.event(Event::Point { phase: Phase::Move, id: 1, x: at.x, y: at.y, touch: false });
+            }
+            WindowEvent::CursorLeft { .. } => _ = game.event(Event::Leave),
+            WindowEvent::MouseInput { button: MouseButton::Left, state, .. } => {
+                self.click(state == ElementState::Pressed);
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let [dx, dy] = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => [x * 25., y * 25.],
+                    MouseScrollDelta::PixelDelta(p) => {
+                        let p = p.to_logical::<f32>(scale);
+                        [p.x, p.y]
+                    }
+                };
+                // Down is positive in the interface and negative here.
+                game.wheel(self.at, [-dx, -dy], self.modifiers.shift_key());
+            }
+            WindowEvent::KeyboardInput { event, is_synthetic, .. }
+                if !is_synthetic || event.state == ElementState::Released =>
+            {
+                if let PhysicalKey::Code(code) = event.physical_key {
+                    self.press(code, event.state == ElementState::Pressed, event.repeat, event.text.as_deref());
+                }
+            }
+            WindowEvent::Ime(Ime::Preedit(text, _)) => {
+                self.composing = !text.is_empty();
+                game.event(Event::Compose(text));
+            }
+            WindowEvent::Ime(Ime::Commit(text)) => {
+                self.composing = false;
+                game.event(Event::Compose(String::new()));
+                game.event(Event::Text(text));
+            }
+            _ => (),
+        }
+    }
+}

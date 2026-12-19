@@ -29,16 +29,19 @@ export function course(key,dir,type,pick=()=>true){
 }
 export const kit=new Surfaces()
 await kit.load(()=>{})
+// Rust의 KIT과 같이 처음부터 둔다. 있고 없음에 따라 나무와 차가 생긴다.
+for(const key of ['Seoul foliage','Seoul road vehicles'])kit.set(key,new MeshBasicMaterial())
 /** 한 묶음에 그린 뒤 그룹을 돌려준다. */
 export function drawn(c,draw){const b=new Batch(c,kit,'');draw(b);return b.finish().group}
 export const station=(c,code)=>c.stations.find(s=>s.stop.code===code)
-/** 안내 표지는 이름만 같은 재질로 대신한다. */
-const names=['name','opposite','pole','led','platform','exit','exterior','map','header','farHeader']
+/** 안내 표지는 이름만 같은 재질로 대신한다. Rust의 Signs::stand_in과 같은 목록이어야 한다. */
+const names=['name','opposite','exterior','liftName','warning','store','mall','towerAd','gangnamGuide','pole','farPole','platform','farPlatform',
+  'exit','farExit','waiting','daiso','office','yongsanTransfer','map','led','stop','indicator','car','operator','header','farHeader']
 const nine=['LocalName','ExpressName','FarLocalName','FarExpressName','LocalHeader','ExpressHeader','FarLocalHeader','FarExpressHeader',
   'LocalPlatform','ExpressPlatform','FarLocalPlatform','FarExpressPlatform','LocalBand','ExpressBand'].map(n=>'nine'+n)
-export const labels={ads:[0,1,2,3].map(i=>'sign-ad'+i)}
+export const labels={ads:[0,1,2,3].map(i=>'sign-ad'+i),wayfinding:[0,1,2,3].map(i=>'sign-wayfinding'+i)}
 for(const n of [...names,...nine])labels[n]='sign-'+n
-for(const key of [...labels.ads,...[...names,...nine].map(n=>labels[n])])kit.set(key,new MeshBasicMaterial())
+for(const key of [...labels.ads,...labels.wayfinding,...[...names,...nine].map(n=>labels[n])])kit.set(key,new MeshBasicMaterial())
 labels.nameFor=other=>other?labels.opposite:labels.name
 /** 긴 의자는 자리만 확인한다. */
 export const bench=b=>(d,x,s)=>b.box('base',d,x,s,1,2,3,0x123456)

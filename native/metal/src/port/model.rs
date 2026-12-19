@@ -1,6 +1,6 @@
 //! What the scene code hands to the renderer: flat lists of draws whose
 //! buffers can be copied to the GPU as they are.
-use crate::geom::{Extra, Geometry, Matrix4, Sphere, Vector3};
+use crate::geom::{Box3, Extra, Geometry, Matrix4, Sphere, Vector3, v3};
 use crate::material::Mat;
 use std::sync::Arc;
 
@@ -57,6 +57,17 @@ pub enum Shape {
     Standard(Arc<Geometry>),
     Coach(Arc<CoachGeometry>),
 }
+impl Shape {
+    pub fn bounding_box(&self) -> Box3 {
+        match self {
+            Self::Standard(g) => g.bounding_box(),
+            Self::Coach(g) => {
+                let points: Vec<Vector3> = g.vertices.iter().map(|v| v3(v.position[0] as f64, v.position[1] as f64, v.position[2] as f64)).collect();
+                *Box3::default().set_from_points(&points)
+            }
+        }
+    }
+}
 impl From<Arc<Geometry>> for Shape {
     fn from(g: Arc<Geometry>) -> Self {
         Self::Standard(g)
@@ -92,6 +103,8 @@ pub struct Draw {
     pub material: Mat,
     /// The copy of the material with vertex colours.
     pub vertex_colors: bool,
+    /// `customDepthMaterial`, for the shadow of a surface its shader moves.
+    pub depth: Option<Mat>,
     /// Empty for a single object placed by its node.
     pub instances: Vec<Instance>,
     /// Attributes per instance that only a special shader reads.
@@ -120,6 +133,7 @@ impl Draw {
             shape: shape.into(),
             material,
             vertex_colors: false,
+            depth: None,
             instances: vec![],
             instance_extra: vec![],
             morph_weights: vec![],
@@ -218,12 +232,20 @@ pub struct ModelId(pub u64);
 /// buffers, pipelines or draw lists: only `insert` and `remove` do that,
 /// and `Surfaces::changed` says which materials are new in structure.
 pub trait SceneSink {
+    /// A new scene with its table of materials, before any `insert`. What
+    /// is left of the last scene goes.
+    fn begin(&mut self, _kit: &std::sync::Arc<crate::material::Surfaces>) {}
     /// The model is moved in, so its buffers can go straight to the GPU.
     fn insert(&mut self, model: Model) -> ModelId;
     fn remove(&mut self, id: ModelId);
     fn set_transform(&mut self, id: ModelId, node: usize, local: &Matrix4);
     fn set_node_visible(&mut self, id: ModelId, node: usize, visible: bool);
     fn set_draw_visible(&mut self, id: ModelId, draw: usize, visible: bool);
+    /// `castShadow` and `receiveShadow` of a draw already shown. The default
+    /// body only serves the recorders in tests that never get the call.
+    fn set_draw_shadow(&mut self, _id: ModelId, _draw: usize, _cast: bool, _receive: bool) {
+        unimplemented!("set_draw_shadow")
+    }
     /// Overwrite instances from `first` on.
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]);
     /// Draw only the first `count` instances.

@@ -255,6 +255,10 @@ impl View {
             self.fov = clamp(self.fov + amount * 0.033, 25. - base, 112. - base);
         }
     }
+    /// Fix the angle of view, in degrees.
+    pub fn set_fov(&mut self, course: &Course, fov: f64) {
+        self.fov = fov - self.base_fov(course);
+    }
     pub fn look(&mut self, dx: f64, dy: f64) {
         if let Some(mode) = self.mode.flight() {
             return self.flight.look(mode, dx, dy);
@@ -266,6 +270,10 @@ impl View {
             Mode::Front => self.turn.x = clamp(self.turn.x, -1.46, 1.46),
             _ => {}
         }
+    }
+    /// Face an angle off the straight ahead, in radians, as a capture does.
+    pub fn aim(&mut self, turn: f64, tilt: f64) {
+        self.turn = Vector2::new(turn, tilt);
     }
     pub fn switch_to(&mut self, course: &Course, land: &impl Terrain, sim: &Motion, mode: Mode) {
         self.release_mouse();

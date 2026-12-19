@@ -15,7 +15,59 @@ path = "lib.rs"
 oracle = []
 
 [[example]]
+name = "bridge-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "cab-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "city-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "crowd-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "crowd-world"
+required-features = ["oracle"]
+
+[[example]]
+name = "play"
+required-features = ["oracle"]
+
+[[example]]
+name = "power-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "river-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "ruler"
+required-features = ["oracle"]
+
+[[example]]
 name = "scn-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "sign-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "station-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "train-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "world-scene"
 required-features = ["oracle"]
 
 [dependencies]
@@ -28,6 +80,10 @@ seoul-math = { path = "math" }
 serde = { version = "1", features = ["derive"] }
 # Without float_roundtrip the last bit of a parsed number can differ from JSON.parse.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+# build.rs packs the map files.
+[build-dependencies]
+flate2 = "1"
 
 [dev-dependencies]
 seoul-canvas = { path = "../canvas", features = ["trace"] }

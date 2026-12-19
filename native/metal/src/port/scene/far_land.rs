@@ -5,15 +5,15 @@ use super::riverside::SeoulWater;
 use crate::course::Course;
 use crate::geom::{Geometry, Has, Vertex};
 use crate::seoul::cover::Cover;
-use std::collections::HashMap;
+use crate::material::KeyMap;
 
 pub type Key = (i32, i32);
 /// Heights of the 4096 m tiles, 65 × 65 samples of 64 m.
-pub type Raster = HashMap<Key, Box<[f64]>>;
+pub type Raster = KeyMap<Key, Box<[i16]>>;
 /// 33 × 33 samples of 128 m, including the shared east and south edges.
 /// The upper three bits are the land cover. The apron contains only tiles
 /// that were absent from the detailed route grid.
-pub type Hills = HashMap<Key, Box<[u16]>>;
+pub type Hills = KeyMap<Key, Box<[u16]>>;
 const SIZE: f64 = 4096.;
 const RADIUS: f64 = 12400.;
 
@@ -135,7 +135,7 @@ struct Tile<'a, G: Surface + ?Sized> {
     data: &'a FarLand<'a, G>,
     key: Key,
     origin: (f64, f64),
-    detail: Option<&'a Box<[f64]>>,
+    detail: Option<&'a Box<[i16]>>,
     coarse: &'a [u16],
     /// Neighbours in the detailed grid: west, east, north and south.
     near: [bool; 4],
@@ -168,7 +168,7 @@ impl<G: Surface + ?Sized> Tile<'_, G> {
             data.ground.ground(x, z)
         } else {
             let h = match self.detail {
-                Some(detail) => detail[(v >> 1) * 65 + (u >> 1)],
+                Some(detail) => detail[(v >> 1) * 65 + (u >> 1)].into(),
                 None => {
                     let (col, row) = ((u >> 2).min(31), (v >> 2).min(31));
                     let at = |i: usize| (self.coarse[row * 33 + col + i] & 8191) as f64;
@@ -220,16 +220,14 @@ impl<G: Surface + ?Sized> Tile<'_, G> {
 mod tests {
     use super::*;
     use crate::oracle::{Value, check, course};
-    use crate::seoul::{city::unzip, cover::tile_key};
+    use crate::seoul::city::unzip;
 
     #[test]
     fn same_as_web() {
         let water = SeoulWater::load().unwrap();
-        let raster: HashMap<String, Box<[f64]>> =
-            serde_json::from_slice(&unzip("data/seoul-dem.bin").unwrap()).unwrap();
-        let raster = raster.into_iter().map(|(k, v)| (tile_key(&k).unwrap(), v)).collect();
+        let raster = crate::seoul::pack::raster();
         let hills = decode_hills(&unzip("data/seoul-hills.bin").unwrap()).unwrap();
-        let cover = water.river_cover(&Cover::decode(&unzip("data/seoul-cover.bin").unwrap()).unwrap()).cover;
+        let cover = water.river_cover(&Cover::open()).cover;
         // The case file has the same made-up ground.
         let ground = |x: f64, z: f64| x * 0.013 - z * 0.007 + ((x * 7. + z * 3.) % 97.) * 0.21;
         check("scene/far-land", |_, input| {

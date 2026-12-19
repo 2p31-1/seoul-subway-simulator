@@ -1,7 +1,7 @@
 //! src/scene/station.ts
 use super::board::{BoardInput, StationBoard};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
-use super::geometry::{random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE};
+use super::geometry::{OnStreet, random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE};
 use super::gimpo_transfer::gimpo_transfer;
 use super::guro_station::guro_aprons;
 use super::guro_yard::guro_station;
@@ -15,7 +15,7 @@ use super::nine_station::nine_station;
 use super::open_station::{below_concourse, noryangjin_aprons, open_station, station_doors, Apron};
 use super::platform_access::register_exits;
 use super::platform_screens::single_board;
-use super::signs::{signs, Signs};
+use super::signs::{paint_all, paint_shown, signs, Sheet, Signs};
 use super::sindorim::sindorim_aprons;
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
@@ -91,6 +91,8 @@ struct Core {
     steps: Batch,
     st: Platform,
     labels: Signs,
+    /// The pictures of `labels`, until they are painted.
+    sheets: Vec<Sheet>,
     c: Arc<Course>,
     side: f64,
     a: f64,
@@ -173,7 +175,12 @@ pub struct Moved {
 }
 impl Station {
     pub fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network) -> Self {
-        let core = Core::new(c, kit, st, net);
+        Self::beside(c, kit, st, net, None)
+    }
+    /// `streets`: the roads on screen when the station was asked for.
+    pub fn beside(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network, streets: Option<OnStreet>) -> Self {
+        let mut core = Core::new(c, kit, st, net);
+        core.batch.streets = streets;
         let code = &*c.line.code;
         let stop = &*st.stop.code;
         let bench = |d: f64, x: f64, s: f64| core.bench(d, x, s);
@@ -201,6 +208,10 @@ impl Station {
         }
         let boxes = core.batch.boxes.take().unwrap_or_default();
         register_exits(c, st, &boxes, core.gap, &core.aprons.borrow());
+        // `finish` looks the materials up. At Gayang some are in use already.
+        if !core.gayang {
+            paint_shown(kit, &core.sheets, &[&core.batch, &core.slide_a, &core.slide_b, &core.steps]);
+        }
         let station = st;
         let Core {
             batch,
@@ -228,6 +239,9 @@ impl Station {
     }
     /// Redraws the departure board when what it shows has changed.
     pub fn update_board(&mut self, sim: &BoardInput) -> bool {
+        if !self.kit.has(self.labels.led) {
+            return false;
+        }
         let Some(shown) = self.board.update(sim) else { return false };
         let map = canvas_map(1280., 360., |p, _, _| self.board.draw(p, &shown));
         self.kit.edit(self.labels.led, false, |m| m.map = Some(Arc::new(map)));
@@ -337,6 +351,11 @@ impl Core {
             far_wall = if st.side > 0. { edge } else { 2.48 };
         }
         let board = StationBoard::new(c, st, is_korail(&c.line, &st.stop.code, st.outside));
+        let mut sheets = vec![];
+        let labels = signs(kit, c, st, net, Box::new(move |p| board.paint(p)), Some(&mut sheets));
+        if gayang {
+            paint_all(kit, &sheets);
+        }
         let batch = Batch::new(c, kit, "Station");
         *batch.boxes.borrow_mut() = Some(vec![]);
         Self {
@@ -345,7 +364,8 @@ impl Core {
             slide_b: Batch::new(c, kit, "Screen doors B"),
             steps: Batch::new(c, kit, "Gap fillers"),
             st: st.clone(),
-            labels: signs(kit, c, st, net, Box::new(move |p| board.paint(p)), None),
+            labels,
+            sheets,
             c: c.clone(),
             side: st.side,
             a,
@@ -2052,6 +2072,7 @@ mod tests {
     fn same_as_web() {
         check("scene/station", |_, input| {
             let kit = Surfaces::open();
+            crate::scene::seoul_facades::load_seoul_trees(&kit);
             let c = course(input);
             let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
             let st = &c.stations[input["index"].num() as usize];
@@ -2083,5 +2104,80 @@ mod tests {
             }
             Value::object([("exits", Value::List(exits)), ("model", Value::List(draws))])
         });
+    }
+
+    /// Frame by frame, since the web adds each step to the same matrices.
+    #[test]
+    fn doors_move_as_in_the_web() {
+        check("scene/station-doors", |_, input| {
+            let kit = Surfaces::open();
+            crate::scene::seoul_facades::load_seoul_trees(&kit);
+            let c = course(input);
+            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
+            let mut station = Station::new(&c, &kit, &c.stations[input["index"].num() as usize], &net);
+            let frames = input["frames"].list();
+            let mut out = vec![];
+            for (i, f) in frames.iter().enumerate() {
+                station.update(f[0].num(), f[1].num());
+                if i % 13 == 7 || i == frames.len() - 1 {
+                    let leaves = station.passing.iter().flat_map(|p| &p.leaves).map(|l| &l.model);
+                    let models = leaves.chain([&station.model, &station.slide_a.model, &station.slide_b.model, &station.steps.model]);
+                    let draws = models.flat_map(|m| &m.draws).filter(|d| !d.instances.is_empty());
+                    out.push(Value::List(draws.map(|d| Value::F32(matrices(&d.instances))).collect()));
+                }
+            }
+            Value::List(out)
+        });
+    }
+    fn matrices(list: &[Instance]) -> Vec<f32> {
+        list.iter()
+            .take(400)
+            .flat_map(|i| {
+                let v: &[f32] = bytemuck::cast_slice(std::slice::from_ref(i));
+                (0..4).flat_map(|c| [v[c * 3], v[c * 3 + 1], v[c * 3 + 2], if c == 3 { 1. } else { 0. }]).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// Where the time of a station goes. The least of several runs, since
+    /// other work on the machine only ever adds to it.
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_a_station() {
+        // Processor time of this thread. Signs also paint on others.
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        const THREAD: u32 = 16;
+        let now = || unsafe { clock_gettime_nsec_np(THREAD) } as f64 / 1e6;
+        let cases = crate::oracle::web("scene/station");
+        for (case, v) in cases.entries() {
+            let input = &v["input"];
+            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
+            let least = |runs: usize, f: &dyn Fn() -> f64| (0..runs).map(|_| f()).fold(f64::INFINITY, f64::min);
+            let fresh = || {
+                let kit = Surfaces::open();
+                crate::scene::seoul_facades::load_seoul_trees(&kit);
+                (kit, course(input))
+            };
+            let timed = |f: &dyn Fn()| {
+                let start = now();
+                f();
+                now() - start
+            };
+            let at = input["index"].num() as usize;
+            let painted = least(4, &|| {
+                let (kit, c) = fresh();
+                timed(&|| drop(signs(&kit, &c, &c.stations[at], &net, Box::new(|_| ()), None)))
+            });
+            let whole = least(4, &|| {
+                let (kit, c) = fresh();
+                timed(&|| drop(Station::new(&c, &kit, &c.stations[at], &net)))
+            });
+            let (kit, c) = fresh();
+            drop(Station::new(&c, &kit, &c.stations[at], &net));
+            let again = least(8, &|| timed(&|| drop(Station::new(&c, &kit, &c.stations[at], &net))));
+            println!("{case}: {whole:.1} ms, signs {painted:.1} ms, again {again:.1} ms");
+        }
     }
 }
