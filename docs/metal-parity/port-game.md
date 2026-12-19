@@ -89,7 +89,7 @@ Chrome과 앱에 같은 입력을 넣고 다섯 시점의 70개 사례에서 회
 - 시각 입력란은 오전·오후, 시, 분을 차례로 지난다. 음량은 화살표로 1%, Page Up·Down으로 10%씩 바뀐다.
 
 ```sh
-node scripts/parity/keys.mjs <결과 폴더> [--steps 400] [--seed 1] [--size 1440x810] [--menu]
+node scripts/parity/keys.mjs <결과 폴더> [--steps 400] [--seed 1] [--size 1440x810] [--trip "K3 1 옥수"] [--menu]
 ```
 
 Chrome에서 무작위로 고른 키를 앱의 재생에도 똑같이 넣고, 단계마다 운행·시점·설정·시트·초점의 값을 비교한다. `run`이라고 적힌 단계에서만 운행 시간이 1초 흐른다. `--menu`는 시작 화면과 시트에서 돈다.

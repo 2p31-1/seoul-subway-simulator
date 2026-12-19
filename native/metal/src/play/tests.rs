@@ -484,3 +484,26 @@ fn the_keyboard_presses_buttons_in_a_trip() {
     press(&mut p, "Enter", once);
     assert_eq!(p.session.game().unwrap().stage, Stage::On);
 }
+
+/// The page has the choice of the branches behind all other instruments.
+#[test]
+fn the_tab_key_comes_to_the_branches_last() {
+    let mut p = Player::new(1440., 1300.);
+    let line = p.session.network().iter().find(|l| l.code == "K5").unwrap();
+    let index = line.stops.iter().position(|s| s.name == "강동").unwrap();
+    let pick = Pick { key: "K5".into(), index, dir: 1., booking: None, vehicle: "312025".into() };
+    p.session.set_out(pick, Mode::Drive);
+    p.frame();
+    p.frame();
+    let mut tab = |shift| {
+        p.session.press(p.scene.as_mut(), "Tab", true, Held { shift, ..Held::default() });
+        p.frame();
+        p.session.ui.ringed().unwrap().0
+    };
+    assert_eq!(tab(false), "정차역과 현재 위치");
+    assert!(tab(true).contains("분기"));
+    assert_eq!(tab(true), "제동 보조");
+    assert!(tab(false).contains("분기"));
+    assert_eq!(tab(false), "정차역과 현재 위치");
+    assert_eq!(tab(false), "시간 배속");
+}

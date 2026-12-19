@@ -1,7 +1,7 @@
 // Press the same keys in the web page in Chrome and in a replay of the native
 // game, and compare what they change: the trip, the camera, the sheets and
 // which control has the keyboard.
-//   node scripts/parity/keys.mjs <folder> [--steps 400] [--seed 1] [--size 1440x810] [--menu] [--web-only]
+//   node scripts/parity/keys.mjs <folder> [--steps 400] [--seed 1] [--size 1440x810] [--trip "K3 1 옥수"] [--menu] [--web-only]
 // With --menu they go to the start screen instead of a trip. The keys are chosen at random while the page runs, with more weight on
 // those which are in use. The clock of the trip stands still except for the
 // steps which begin with "run".
@@ -13,11 +13,12 @@ import {binary} from './metal.mjs'
 import {openBrowser} from './web.mjs'
 
 const {values:o,positionals:[folder]}=parseArgs({allowPositionals:true,options:{
-  steps:{type:'string',default:'400'},seed:{type:'string',default:'1'},size:{type:'string',default:'1440x810'},'web-only':{type:'boolean'},all:{type:'boolean'},menu:{type:'boolean'}}})
+  steps:{type:'string',default:'400'},seed:{type:'string',default:'1'},size:{type:'string',default:'1440x810'},'web-only':{type:'boolean'},all:{type:'boolean'},menu:{type:'boolean'},trip:{type:'string',default:'K3 1 옥수'}}})
 if(!folder){console.error('keys.mjs <결과 폴더> [--steps 400] [--seed 1] [--size 1440x810] [--web-only]');process.exit(2)}
 const out=resolve(folder),[width,height]=o.size.split('x').map(Number)
 const base=(process.env.PARITY_WEB||'http://127.0.0.1:5390').replace(/\/$/,'')
 const prefs={muted:true,quality:'low',light:'real',time:'12:00',weather:'clear',shake:false,assist:false,mouseLook:false,fps:false,volume:.75,terrain:true,roads:true,cars:true,passengers:true}
+const [route,dir,station]=o.trip.split(' ')
 const wall=Date.parse('2026-12-19T12:14:05+09:00')
 await mkdir(out,{recursive:true})
 
@@ -45,7 +46,7 @@ function next(at){
   // frame.
   if(r<.63&&!o.menu)return down?'blur':'run 1'
   if(r<.66)return 'blur'
-  if(at.riding&&r<.72)return (at.held.length||random()<.5?'up ':'down ')+pick(['KeyW','KeyA','KeyS','KeyD','KeyE','KeyQ','ShiftLeft','ArrowLeft','ArrowUp shift'])
+  if(at.riding&&r<.72)return (at.held.length||random()<.5?'up ':'down ')+pick(['KeyW','KeyA','KeyS','KeyD','KeyE','KeyQ','ShiftRight','ArrowLeft','ArrowUp shift'])
   let key=pick(random()<.5?letters:random()<.5?digits:others)
   // Space opens the list of a select, and the arrows as well.
   const how=random()
@@ -77,7 +78,7 @@ try{
     const set=window.setTimeout.bind(window)
     window.setTimeout=(f,ms,...a)=>ms===310||ms===135?0:set(f,ms,...a)
   },[prefs,wall])
-  await page.goto(base+'/?'+new URLSearchParams({route:'K3',station:'옥수',dir:'1'}))
+  await page.goto(base+'/?'+new URLSearchParams({route,station,dir}))
   await page.waitForSelector('#drive')
   if(!o.menu){
     await page.click('#drive')
@@ -146,7 +147,7 @@ await writeFile(join(out,'web.json'),JSON.stringify(steps.map((s,i)=>[s,web[i+1]
 console.log('웹',steps.length,'단계')
 if(o['web-only'])process.exit()
 
-const script=[(o.menu?'pick K3 1 옥수':'depart K3 1 옥수 drive'),'hold','state']
+const script=[(o.menu?'pick '+o.trip:`depart ${o.trip} drive`),'hold','state']
 for(const step of steps){
   const [word]=step.split(' ')
   if(word==='run')script.push('go','run 1','hold')
