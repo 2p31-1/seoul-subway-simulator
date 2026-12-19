@@ -347,9 +347,9 @@ pub fn run() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     if !headless
         && capture.is_none()
-        && let Some(start) = web_start(&web, route, index, &drive, startup)
+        && let Some(start) = game_start(&web, route, index, &drive, startup)
     {
-        return app::live::open(drive.muted, start);
+        return app::native::open(drive.muted, start);
     }
     if startup {
         println!("운행 선택 · 노선, 방향, 출발역을 선택하고 Enter로 운전을 시작하세요.");
@@ -386,18 +386,18 @@ pub fn run() -> Result<(), String> {
     app::launch(routes, key, index, drive, frames, sampled_traction, startup)
 }
 
-/// The web scene opens the window unless the options describe something only
-/// the native scenery can show: `--legacy`, counted replays, a start inside
+/// The game opens its window unless the options describe something only
+/// the earlier scenery can show: `--legacy`, counted replays, a start inside
 /// a run, or its own selector and map.
 #[cfg(target_os = "macos")]
-fn web_start(
+fn game_start(
     args: &[String],
     route: &Route,
     index: usize,
     drive: &Drive,
     startup: bool,
-) -> Option<Option<app::live::Start>> {
-    const NATIVE: [&str; 13] = [
+) -> Option<Option<app::native::Start>> {
+    const EARLIER: [&str; 13] = [
         "--legacy",
         "--frames",
         "--speed",
@@ -412,27 +412,25 @@ fn web_start(
         "--pitch",
         "--hide-hud",
     ];
-    if args.iter().any(|a| NATIVE.contains(&a.as_str())) {
+    if args.iter().any(|a| EARLIER.contains(&a.as_str())) {
         return None;
     }
-    if !app::live::available() {
-        eprintln!("웹 장면 자료가 없어 기존 화면으로 실행합니다.");
+    if !app::native::available() {
+        eprintln!("장면 자료가 없어 기존 화면으로 실행합니다.");
         return None;
     }
     if startup {
         return Some(None);
     }
-    // In the order of Drive::select_camera. The web has no platform view.
-    const KEYS: [&str; 8] = [
-        "Digit2", "Digit6", "Digit5", "Digit8", "Digit5", "Digit3", "Digit9", "Digit0",
-    ];
+    // In the order of Drive::select_camera. There is no platform view.
+    const KEYS: [u8; 8] = [2, 6, 5, 8, 5, 3, 9, 0];
     let timed = args.iter().any(|a| a == "--time" || a == "--night");
-    Some(Some(app::live::Start {
+    Some(Some(app::native::Start {
         route: route.code.clone(),
         direction: route.dir,
         station: route.stops[index].code.clone(),
         minutes: timed.then_some(drive.departure),
-        view: KEYS[drive.camera_index()],
+        view: seoul_port::game::Key::Digit(KEYS[drive.camera_index()]),
     }))
 }
 
@@ -440,10 +438,10 @@ fn web_start(
 mod window_tests {
     use super::*;
 
-    fn choose(args: &[&str]) -> Option<Option<app::live::Start>> {
+    fn choose(args: &[&str]) -> Option<Option<app::native::Start>> {
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         let launch = configure(args.iter().filter(|a| *a != "--legacy").cloned()).unwrap();
-        web_start(
+        game_start(
             &args,
             &launch.routes[launch.key],
             launch.index,
@@ -453,23 +451,23 @@ mod window_tests {
     }
 
     #[test]
-    fn the_web_game_opens_unless_native_options_are_given() {
+    fn the_game_opens_unless_options_of_the_earlier_scenery_are_given() {
         assert!(matches!(choose(&[]), Some(None)));
         let start = choose(&["--route", "K7", "--direction", "-1", "--view", "front"]);
         let start = start.flatten().unwrap();
         assert_eq!((start.route.as_str(), start.direction), ("K7", -1));
-        assert_eq!((start.view, start.minutes), ("Digit6", None));
+        assert_eq!((start.view, start.minutes), (seoul_port::game::Key::Digit(6), None));
         let timed = choose(&["--route", "K3", "--station", "옥수", "--time", "07:45"]);
         let timed = timed.flatten().unwrap();
         assert_eq!((timed.station.as_str(), timed.minutes), ("335", Some(465)));
-        for native in [
+        for earlier in [
             &["--legacy"][..],
             &["--legacy", "--route", "K3"],
             &["--speed", "60"],
             &["--frames", "2"],
             &["--map"],
         ] {
-            assert!(choose(native).is_none(), "{native:?}");
+            assert!(choose(earlier).is_none(), "{earlier:?}");
         }
     }
 }
