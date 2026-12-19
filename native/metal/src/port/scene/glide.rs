@@ -89,6 +89,13 @@ impl Glide {
         self.yaw -= dx * 0.005;
         self.pitch = clamp(self.pitch - dy * 0.004, -1.18, 0.86);
     }
+    /// Turn the craft itself, as a capture does.
+    pub(super) fn turn(&mut self, left: f64, up: f64) {
+        self.yaw += left;
+        self.heading = self.yaw;
+        self.pitch += up;
+        self.path = self.pitch;
+    }
     pub fn update(&mut self, land: &impl Terrain, p: &mut Vector3, track_y: f64) {
         self.fallback = js::max(0., track_y);
         let roof = land.roof(p.x, p.z);
