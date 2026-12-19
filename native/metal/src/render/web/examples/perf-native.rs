@@ -311,9 +311,10 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, pa
                     let before = |n: &String| names.iter().position(|m| m == n).map_or(0, |i| known[i]);
                     let cells: Vec<_> = p.times.iter().filter(|(n, v)| v.len() > before(n)).map(|(n, v)| format!(r#""{n}":{:.3}"#, v[v.len() - 1])).collect();
                     println!(
-                        r#"{{"frame":"{name}","k":{k},"d":{:.1},"cpu":{:.2},"draws":{},"triangles":{},"gpu":{{{}}}}}"#,
+                        r#"{{"frame":"{name}","k":{k},"d":{:.1},"cpu":{:.2},"wait":{:.2},"draws":{},"triangles":{},"gpu":{{{}}}}}"#,
                         t.game.sim.position,
                         a[0] + b[0],
+                        stats.as_ref().unwrap().awaited,
                         stats.as_ref().unwrap().draws,
                         stats.as_ref().unwrap().triangles,
                         cells.join(",")
