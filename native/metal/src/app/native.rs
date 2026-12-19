@@ -80,6 +80,8 @@ pub fn open(muted: bool, start: Option<Start>) -> Result<(), String> {
     window(setup)
 }
 
+use super::measure::Pace;
+
 struct Setup {
     public: PathBuf,
     /// Where the settings are kept. None leaves the stored ones alone.
@@ -95,8 +97,7 @@ struct Setup {
     silent: bool,
     /// Frames in a second of a replay, see `live::replay`.
     hz: f64,
-    hasty: bool,
-    collect: Option<PathBuf>,
+    pace: Pace,
 }
 
 impl Setup {
@@ -117,8 +118,7 @@ impl Setup {
             first: None,
             silent: false,
             hz: super::measure::replay_rate(),
-            hasty: false,
-            collect: None,
+            pace: Pace::default(),
         })
     }
     /// Read the stored settings.
@@ -137,13 +137,13 @@ fn run(args: &[String]) -> Result<(), String> {
             setup.silent = true;
             continue;
         }
-        if arg == "--hasty" {
-            setup.hasty = true;
+        if setup.pace.flag(arg) {
             continue;
         }
         let value = rest.next().ok_or_else(|| format!("{arg} 값이 필요합니다."))?;
         match arg.as_str() {
-            "--collect" => setup.collect = Some(value.into()),
+            "--collect" => setup.pace.collect = Some(value.into()),
+            "--trace" => setup.pace.trace = Some(value.into()),
             "--play" => play = Some(value),
             "--sound" => record = Some(Path::new(value)),
             "--prefs" => given = Some(value.clone()),
@@ -210,6 +210,8 @@ struct Replay<'a> {
     /// Milliseconds of the trip and the recording of the scene, and until
     /// the GPU was done.
     times: [Vec<f64>; 2],
+    /// Lines of `--trace`.
+    rows: Vec<String>,
 }
 impl Replay<'_> {
     fn step(&mut self) {
@@ -230,9 +232,11 @@ impl Replay<'_> {
             self.game.renderer().expect("it has drawn").wait();
             let spent = start.elapsed().as_secs_f64() * 1e3;
             self.times[1].push(spent);
+            let [scene, record] = self.game.spent.map(|t| t.as_secs_f64() * 1e3);
+            let renderer = self.game.renderer().expect("it has drawn");
+            let (new, waiting) = (renderer.gpu.pipelines().saturating_sub(known), usize::from(renderer.unfinished()));
+            self.rows.push(format!("{:.3}\t{scene:.2}\t0\t{record:.2}\t{spent:.2}\t{spent:.2}\t{new}\t{waiting}", self.clock));
             if spent > 250. {
-                let [scene, record] = self.game.spent.map(|t| t.as_secs_f64() * 1e3);
-                let new = self.game.renderer().map_or(0, |r| r.gpu.pipelines()) - known;
                 println!("느린 화면 {:.2}초 {spent:.0} ms: 운행·장면 {scene:.0}, 기록 {record:.0}, 새 파이프라인 {new}", self.clock);
             }
         }
@@ -241,6 +245,9 @@ impl Replay<'_> {
         }
         for request in self.game.requests() {
             println!("{:.2}초 {request:?}", self.clock);
+        }
+        if self.setup.pace.real {
+            super::measure::rest(start, self.setup.hz);
         }
     }
     /// Until the scene is there. The clock of the trip stands still.
@@ -329,9 +336,9 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
     let screen = Screen::new(SurfaceSource::Offscreen, size.into())?;
     let sound = record.map(|_| Sound::offline());
     let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
-    game.patient = !setup.hasty;
+    game.patient = !setup.pace.hasty;
     game.session.ui.patient(true);
-    let mut r = Replay { game, screen, setup, clock: 0., still: false, times: Default::default() };
+    let mut r = Replay { game, screen, setup, clock: 0., still: false, times: Default::default(), rows: vec![] };
     r.step();
     let first = setup.depart.iter().map(|d| format!("depart {d}"));
     for line in first.chain(script.lines().map(str::to_string)) {
@@ -410,9 +417,10 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
         sound.save(path)?;
         println!("Saved {}", path.display());
     }
-    if let (Some(path), Some(renderer)) = (&setup.collect, r.game.renderer()) {
-        let (shaders, pipelines) = seoul_render::warm::collect(renderer, path)?;
-        println!("미리 만들 목록: 셰이더 {shaders}, 파이프라인 {pipelines}");
+    setup.pace.keep(&r.rows)?;
+    if let (Some(path), Some(renderer)) = (&setup.pace.collect, r.game.renderer()) {
+        let (added, all) = seoul_render::warm::collect(renderer, path)?;
+        println!("셰이더 목록: 새로 {added}, 모두 {all}");
     }
     for (name, times) in ["운행·장면·기록", "GPU 완료까지"].into_iter().zip(&mut r.times) {
         super::measure::report(name, times);

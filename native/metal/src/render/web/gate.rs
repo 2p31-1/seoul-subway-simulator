@@ -19,7 +19,10 @@ impl Gate {
         self.opened.notify_all();
     }
     pub fn submit(&self, queue: &g::Queue, encoder: g::CommandEncoder) {
-        self.pass(|| _ = queue.submit([encoder.finish()]));
+        self.send(queue, [encoder.finish()]);
+    }
+    pub fn send(&self, queue: &g::Queue, work: impl IntoIterator<Item = g::CommandBuffer>) {
+        self.pass(|| _ = queue.submit(work));
     }
     fn pass<T>(&self, work: impl FnOnce() -> T) -> T {
         let closed = self.closed.lock().unwrap_or_else(PoisonError::into_inner);

@@ -2,6 +2,7 @@
 //!
 //! 매크로를 풀고 쓰지 않는 선언을 버린 뒤, 결합 샘플러와 낱개 유니폼을 블록으로
 //! 다시 묶어 naga의 GLSL 해석기에 넘긴다. 유니폼의 위치는 naga가 계산한 값을 쓴다.
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
@@ -662,7 +663,7 @@ fn specialise(list: Vec<Item>, samplers: &HashSet<String>) -> Result<Vec<Item>, 
 }
 
 /// 값이 바뀌는 주기에 따라 유니폼을 나눈 묶음. wgpu의 바인드 그룹 번호와 같다.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Group {
     /// 카메라, 조명, 안개, 환경맵, 그림자. 패스마다 한 번 쓴다.
     Frame = 0,
@@ -682,13 +683,13 @@ pub fn group(name: &str) -> Group {
         | "pointLights" | "hemisphereLights" | "directionalLightShadows" | "spotLightShadows"
         | "directionalShadowMatrix" | "spotLightMatrix" | "directionalShadowMap"
         | "spotShadowMap" | "directionalShadowMap_0" | "spotShadowMap_0" | "fogColor"
-        | "fogDensity" | "dfgLUT" | "envMap" | "envMapRotation" | "envMapIntensity" | "toneMappingExposure"
+        | "fogDensity" | "dfgLUT" | "envMap" | "envMapRotation" | "envMapIntensity" | "web_envMapMaxLod" | "toneMappingExposure"
         | "web_viewport" | "web_depth" => Group::Frame,
         _ => Group::Material,
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Dimension {
     D2,
     Array,
@@ -696,7 +697,7 @@ pub enum Dimension {
     Shadow,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Texture {
     pub name: String,
     pub group: Group,
@@ -705,14 +706,14 @@ pub struct Texture {
     pub dimension: Dimension,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub enum Scalar {
     Float,
     Int,
 }
 
 /// 유니폼 블록에서 값 하나가 놓이는 자리.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Slot {
     pub offset: u32,
     pub scalar: Scalar,
@@ -722,14 +723,14 @@ pub struct Slot {
     pub array: (u32, u32),
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
 pub struct Block {
     pub size: u32,
     /// `directionalLights[0].color`처럼 구조체는 펼친 이름을 쓴다.
     pub slots: BTreeMap<String, Slot>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Attribute {
     pub name: String,
     pub location: u32,
@@ -738,7 +739,7 @@ pub struct Attribute {
     pub integer: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Program {
     /// 점을 사각형으로 펼친다. 정점 여섯 개를 점 개수만큼 인스턴스로 그려야 한다.
     pub points: bool,

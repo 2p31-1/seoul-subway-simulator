@@ -30,7 +30,7 @@ pub fn open(source: SurfaceSource, options: Options) -> App {
     let silent = options.silent;
     let worker = Worker::spawn(setup, (size.0, size.1, options.scale));
     App::run(worker.orders(), move |shared| {
-        let stage = Stage::new(source, size, public)?;
+        let stage = Stage::new(source, size, public, true)?;
         let sound = (!silent).then(Sound::new);
         Ok(Box::new(Player::new(shared, stage, worker, sound)))
     })
