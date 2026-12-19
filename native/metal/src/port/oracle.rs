@@ -517,9 +517,16 @@ fn canvases(name: &str, port: impl Fn(&str, &Value) -> Value) {
         }
     });
     let web = serde_json::from_str(cases["#canvases"].text()).unwrap();
-    let (pairs, odd) = trace::pair(&web, ours);
-    println!("{name}: {pairs} canvases equal, {} differ", odd.len());
-    assert!(odd.is_empty(), "{name}: {} canvases differ\n{}", odd.len(), odd.join("\n"));
+    let found = trace::pair(&web, ours);
+    let equal: usize = found.equal.values().sum();
+    println!("{name}: {equal} canvases equal, {} differ, {} only on the web", found.wrong.len(), found.missing.len());
+    for (place, n) in &found.equal {
+        println!("equal {n} {place}");
+    }
+    for picture in &found.missing {
+        println!("missing {name} {picture}");
+    }
+    assert!(found.wrong.is_empty(), "{name}: {} canvases differ\n{}", found.wrong.len(), found.wrong.join("\n"));
 }
 fn f(v: &Value) -> Option<f64> {
     v.some().map(Value::num)
