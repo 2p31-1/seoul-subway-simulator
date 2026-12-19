@@ -100,7 +100,7 @@ key
 
 pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: [&Batch; 2], steps: &Batch) {
 let c = &b.course;
-let t = c.line.train;
+let t = &c.line.train;
 let layout = gimpo_layout(st, c.dir);
 let GimpoLayout { upper, nine, nine_track, airport_track, siding, .. } = layout;
 let x = |u: f64| layout.x(u);
@@ -204,13 +204,14 @@ let through = t.code == "KeX";
 let doors: &[f64] = if through { &[-7.08, -2.36, 2.36, 7.08] } else { &t.doors };
 for i in js::range(0., t.count) {
 let centre = st.d + c.half_train - t.length * (i + 0.5);
+let body = Some(c.coach(centre));
 for &dz in doors {
 let d = centre - dz;
 positions.push(d);
 if through {
 continue;
 }
-let sill = c.body_edge(centre, dz, st.side, self.coach(centre));
+let sill = c.body_edge(centre, dz, st.side, body);
 if e - sill > 0.112 {
 steps.box_r(Mat::STEEL, d, st.side * (sill + 0.745), f - 0.014, t.door_width + 0.14, 0.035, 0.46, 0xc6c9cb, st.side * HALF, 0., 0.);
 }
@@ -224,23 +225,23 @@ let s = if local == nine { st.side } else { -st.side };
 let key = direction_sign(b, upper, local);
 let line = if local { GOLD } else { BLUE };
 let pillar = level_sign(b, upper, local);
-let boards = Signs {
-korail: false,
-warning: None,
-far_header: key,
-header: key,
-operator: if local == nine { labels.operator } else { key },
-..labels.clone()
-};
+let mut boards = labels.clone();
+boards.korail = false;
+boards.warning = None;
+boards.far_header = key;
+boards.header = key;
+if local != nine {
+boards.operator = key;
+}
 // Eight-car gate banks, but only the six occupied cars open.
 let reserve = st.half >= 81. && t.count == 6.;
 let split = if reserve { 60. } else { st.half };
-station_doors(b, &boards, &positions, edge, s, f, width, line, st.d - split, st.d + split, (!through && local == nine).then_some(leaves));
+station_doors(b, &boards, &positions, edge, s, f, width, line as f64, st.d - split, st.d + split, (!through && local == nine).then_some(leaves));
 if reserve {
 for o in [-1., 1.] {
 let mut unused: Vec<f64> = doors.iter().map(|dz| st.d + o * 70. - dz).collect();
 unused.sort_by(f64::total_cmp);
-station_doors(b, &boards, &unused, edge, s, f, width, line, if o < 0. { a } else { st.d + 60. }, if o < 0. { st.d - 60. } else { z }, None);
+station_doors(b, &boards, &unused, edge, s, f, width, line as f64, if o < 0. { a } else { st.d + 60. }, if o < 0. { st.d - 60. } else { z }, None);
 }
 }
 let q = edge + s * 0.18;
@@ -339,3 +340,36 @@ b.box_(Mat::RUBBER, d, x(u), 2.3, e * 2., 5.45, 0.18, 0x0f1316);
 }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::oracle::model;
+    use crate::scene::guro_yard::fixture::{KIT, drawn, labels, station};
+    use crate::scene::gyeongwon_yard::fixture::{course, floor};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/gimpo-transfer", |_, input| {
+let c = course(input);
+let st = station(&c, if c.line.code == "Ke" { "A05" } else { "902" });
+let g = gimpo_layout(st, c.dir);
+let parts: [Batch; 3] = std::array::from_fn(|_| Batch::new(&c, &KIT, ""));
+let hall = drawn(&c, |b| gimpo_transfer(b, st, &labels(&b.kit, false), floor(&c), [&parts[0], &parts[1]], &parts[2]));
+let layout: Vec<Value> = vec![
+    f64::from(g.upper).into(),
+    f64::from(g.nine).into(),
+    g.nine_track.into(),
+    g.airport_track.into(),
+    g.siding.into(),
+    g.x(3.3).into(),
+];
+Value::object([
+    ("layout", layout.into()),
+    ("hall", hall),
+    ("parts", parts.into_iter().map(|b| model(&b.finish(), &KIT)).collect::<Vec<_>>().into()),
+])
+        });
+    }
+}

@@ -410,11 +410,11 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
 pub(crate) mod fixture {
     use crate::course::{Course, HanCrossing, Platform, Track, TrackStop};
     use crate::lines::{Line, Stop};
-    use crate::material::{Mat, Material, Surfaces, mat};
-    use crate::oracle::{Value, model};
+    use crate::material::{mat, Mat, Material, Surfaces};
+    use crate::oracle::{model, Value};
     use crate::scene::geometry::Batch;
     use crate::scene::open_station::Apron;
-    use crate::scene::signs::{IslandSigns, Signs};
+    use crate::scene::signs::Signs;
     use crate::seoul::service::Service;
     use crate::seoul::track_spacing::RunningSection;
     use crate::train::fleet::TrainSpec;
@@ -423,74 +423,12 @@ pub(crate) mod fixture {
 
     pub static KIT: LazyLock<Arc<Surfaces>> = LazyLock::new(|| {
         let kit = Surfaces::open();
-        for name in SIGNS {
-            kit.set(name, Material::basic());
-        }
+        labels(&kit, true);
         kit
     });
-    /// Stand-ins for the signs: only their names matter.
-    const SIGNS: [&str; 28] = [
-        "sign-name",
-        "sign-opposite",
-        "sign-pole",
-        "sign-led",
-        "sign-platform",
-        "sign-exit",
-        "sign-exterior",
-        "sign-map",
-        "sign-header",
-        "sign-farHeader",
-        "sign-ad0",
-        "sign-ad1",
-        "sign-ad2",
-        "sign-ad3",
-        "sign-nineLocalName",
-        "sign-nineExpressName",
-        "sign-nineFarLocalName",
-        "sign-nineFarExpressName",
-        "sign-nineLocalHeader",
-        "sign-nineExpressHeader",
-        "sign-nineFarLocalHeader",
-        "sign-nineFarExpressHeader",
-        "sign-nineLocalPlatform",
-        "sign-nineExpressPlatform",
-        "sign-nineFarLocalPlatform",
-        "sign-nineFarExpressPlatform",
-        "sign-nineLocalBand",
-        "sign-nineExpressBand",
-    ];
-    pub fn labels(nine: bool) -> Signs {
-        let k = SIGNS.map(mat);
-        let islands = nine.then(|| IslandSigns {
-            local_name: k[14],
-            express_name: k[15],
-            far_local_name: k[16],
-            far_express_name: k[17],
-            local_header: k[18],
-            express_header: k[19],
-            far_local_header: k[20],
-            far_express_header: k[21],
-            local_platform: k[22],
-            express_platform: k[23],
-            far_local_platform: k[24],
-            far_express_platform: k[25],
-            local_band: k[26],
-            express_band: k[27],
-        });
-        Signs {
-            name: k[0],
-            opposite: k[1],
-            pole: k[2],
-            led: k[3],
-            platform: k[4],
-            exit: k[5],
-            exterior: k[6],
-            map: k[7],
-            header: k[8],
-            far_header: k[9],
-            ads: [k[10], k[11], k[12], k[13]],
-            islands,
-        }
+    /// Signs whose pictures are left out: only their names matter here.
+    pub fn labels(kit: &Arc<Surfaces>, nine: bool) -> Signs {
+        Signs::stand_in(kit, nine)
     }
     /// Marks the place of a bench with a box.
     pub fn bench(b: &Batch) -> impl Fn(f64, f64, f64) {
@@ -595,10 +533,50 @@ pub(crate) mod fixture {
     pub fn station<'a>(c: &'a Course, code: &str) -> &'a Platform {
         c.stations.iter().find(|s| s.stop.code == code).unwrap()
     }
+    /// The chunks of a case, drawn one by one.
+    pub fn chunks(input: &Value, mut draw: impl FnMut(f64, f64) -> Value) -> Value {
+        Value::List(input["spans"].list().iter().map(|s| draw(s[0].num(), s[1].num())).collect())
+    }
+    pub fn points(input: &Value, test: impl Fn(f64, f64) -> bool) -> Value {
+        input["points"].list().iter().map(|p| test(p[0].num(), p[1].num())).collect::<Vec<_>>().into()
+    }
     /// The draws of one batch.
     pub fn drawn(c: &Arc<Course>, draw: impl FnOnce(&Batch)) -> Value {
         let b = Batch::new(c, &KIT, "");
         draw(&b);
         model(&b.finish(), &KIT)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fixture::{chunks, course, drawn, points};
+    use super::*;
+    use crate::oracle::Value;
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/guro-yard", |_, input| {
+            let c = course(input);
+            let layouts = input["ds"].nums().into_iter().map(|d| {
+                let l = guro_layout(&c, d)?;
+                let mut row = l.positions.to_vec();
+                row.extend([l.t, l.gap]);
+                Some(row)
+            });
+            vec![
+                guro_player(&c).into(),
+                guro_station(&c).into(),
+                guro_limits(&c).into(),
+                layouts.collect::<Vec<_>>().into(),
+                points(input, |x, z| guro_mapped_yard(&c, x, z)),
+                chunks(input, |a, z| {
+                    let mut on = false;
+                    let model = drawn(&c, |b| on = guro_yard(b, a, z, false));
+                    Value::List(vec![on.into(), model])
+                }),
+            ]
+            .into()
+        });
     }
 }

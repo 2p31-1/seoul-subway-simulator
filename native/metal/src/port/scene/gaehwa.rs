@@ -915,3 +915,20 @@ pub fn gaehwa(b: &Batch, st: &Platform, gap: f64, f: f64, labels: &Signs, bench:
     shelter(b, st, gap / 2., f, labels, bench);
     concourse(b, st, gap / 2., f, labels);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::guro_yard::fixture::{bench, course, drawn, labels, station, KIT};
+
+    #[test]
+    fn same_as_web() {
+        crate::oracle::check("scene/gaehwa", |_, input| {
+            let (c, f) = (course(input), input["f"].num());
+            let st = station(&c, "901");
+            let model = drawn(&c, |b| gaehwa(b, st, input["gap"].num(), f, &labels(&KIT, true), &bench(b)));
+            let materials = [DEPOT_GRASS, DEPOT_BALLAST].map(|k| crate::oracle::Value::from(&*KIT.material(k)));
+            vec![model, materials.into()].into()
+        });
+    }
+}

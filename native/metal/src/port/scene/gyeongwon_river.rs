@@ -112,6 +112,7 @@ pub struct CrossingMotion {
     lamps: usize,
     /// The booms as built, lying across the road.
     base: Vec<Instance>,
+    raised: Vec<Instance>,
     flash: Vec<Instance>,
     pose: Pose,
 }
@@ -149,6 +150,7 @@ impl CrossingMotion {
             booms,
             lamps,
             base: model.draws[booms].instances.clone(),
+            raised: model.draws[booms].instances.clone(),
             flash: model.draws[lamps].instances.clone(),
             pose: Pose { angle: f64::NAN, blink: f64::NAN },
         })
@@ -156,17 +158,16 @@ impl CrossingMotion {
     pub fn update(&mut self, position: f64, elapsed: f64, id: ModelId, sink: &mut dyn SceneSink) {
         let pose = crossing_pose(self.d - position, self.half_train, elapsed);
         if pose.angle != self.pose.angle {
-            let mut booms = self.base.clone();
             for Arm { root, axis, side, first, n } in self.arms {
                 let shift = *Matrix4::new().make_translation(-root.x, -root.y, -root.z);
                 let rot = *Matrix4::new().make_rotation_axis(axis, side * pose.angle);
                 let turn = *Matrix4::new().make_translation(root.x, root.y, root.z).multiply(rot).multiply(shift);
-                for boom in &mut booms[first..first + n] {
-                    let m = *Matrix4::new().multiply_matrices(turn, boom.matrix());
+                for (boom, base) in self.raised[first..first + n].iter_mut().zip(&self.base[first..]) {
+                    let m = *Matrix4::new().multiply_matrices(turn, base.matrix());
                     boom.columns = Instance::new(&m, [0.; 3]).columns;
                 }
             }
-            sink.write_instances(id, self.booms, 0, &booms);
+            sink.write_instances(id, self.booms, 0, &self.raised);
         }
         if pose.blink != self.pose.blink {
             let dark = DARK.to_array().map(|v| v as f32);
@@ -424,3 +425,88 @@ grade_crossing(b, p);
 }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::scene::guro_yard::fixture::{KIT, station};
+    use crate::scene::gyeongwon_yard::fixture::{chunks, course};
+
+    /// Keeps what the crossing writes into its model.
+    struct Writer<'a>(&'a mut Model);
+    impl SceneSink for Writer<'_> {
+        fn insert(&mut self, _: Model) -> ModelId {
+            unreachable!()
+        }
+        fn remove(&mut self, _: ModelId) {}
+        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {}
+        fn set_node_visible(&mut self, _: ModelId, _: usize, _: bool) {}
+        fn set_draw_visible(&mut self, _: ModelId, _: usize, _: bool) {}
+        fn write_instances(&mut self, _: ModelId, draw: usize, first: usize, instances: &[Instance]) {
+            self.0.draws[draw].instances[first..first + instances.len()].copy_from_slice(instances);
+        }
+        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
+        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
+        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
+    }
+    fn motion(c: &Arc<Course>, site: &Crossing) -> Value {
+        let b = Batch::new(c, &KIT, "");
+        gyeongwon_river(&b, site.d - 30., site.d + 30.);
+        let mut model = b.finish();
+        let mut moving = CrossingMotion::new(c, site.d - 30., site.d + 30., &mut model).unwrap();
+        let draws = [moving.booms, moving.lamps];
+        let steps = [-400., -250., -210., -190., 0., 140., 400.].into_iter().enumerate().map(|(i, t)| {
+            moving.update(site.d + t, i as f64 * 0.37, ModelId(0), &mut Writer(&mut model));
+            let mut draws = draws.to_vec();
+            draws.sort();
+            let part = |d: &usize| -> Value {
+                let list = &model.draws[*d].instances;
+                let matrix: Vec<f64> = list.iter().flat_map(|i| i.matrix().elements).collect();
+                let color: Vec<f64> = list.iter().flat_map(|i| i.color.map(f64::from)).collect();
+                vec![matrix, color].into()
+            };
+            Value::from(draws.iter().map(part).collect::<Vec<_>>())
+        });
+        steps.collect::<Vec<_>>().into()
+    }
+
+    #[test]
+    fn same_as_web() {
+        check("scene/gyeongwon-river", |case, input| {
+            let c = course(input);
+            match case {
+                "other" => return gyeongwon_cuts(&c).into(),
+                "bare" => {
+                    let d = station(&c, "K112").d;
+                    return chunks(&c, d - 640., d + 480., 160., gyeongwon_river);
+                }
+                _ => {}
+            }
+            let ends = [station(&c, "K110").d, station(&c, "K116").d];
+            let sites = gyeongwon_crossings(&c);
+            // The web file passes a-60 and z+60 whichever way the line runs.
+            let river = chunks(&c, ends[0] - 60., ends[1] + 60., 240., gyeongwon_river);
+            let shoulder = |p: &Crossing| {
+                let side = |s: f64| {
+                    chunks(&c, p.d - 30., p.d + 30., 60., |b, a, z| drop(gyeongwon_shoulder(b, a, z, s, &|d| s * 2. + d * 1e-5)))
+                };
+                Value::from(vec![side(-1.), side(1.)])
+            };
+            let mut pose: Vec<Value> = vec![];
+            for d in [-400., -120., -70., 0., 60., 150., 240., 300., 400.] {
+                for t in [0., 0.3, 1.1] {
+                    let p = crossing_pose(d, 100., t);
+                    pose.push(vec![p.angle, p.blink].into());
+                }
+            }
+            Value::object([
+                ("cuts", gyeongwon_cuts(&c).into()),
+                ("river", river),
+                ("shoulder", sites.0.iter().map(shoulder).collect::<Vec<_>>().into()),
+                ("pose", pose.into()),
+                ("motion", sites.0.iter().map(|p| motion(&c, p)).collect::<Vec<_>>().into()),
+            ])
+        });
+    }
+}

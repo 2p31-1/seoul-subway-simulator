@@ -1,15 +1,14 @@
 //! src/scene/storefronts.ts
-use crate::canvas::{self, Align, Baseline, Font, Pen, canvas_map, css};
+use crate::canvas::{canvas_map, css, Align, Baseline, Font, Ink, Pen};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Blending, Mat, Material, Surfaces, mat};
+use crate::material::{mat, Blending, Mat, Material, Surfaces};
 use crate::model::Draw;
-use crate::scene::geometry::{Batch, random};
+use crate::scene::geometry::{random, Batch};
 use crate::scene::land::Land;
 use crate::scene::materials::LightMode;
 use crate::scene::seoul_facades::SeoulBlock;
 use crate::scene::seoul_landmarks::pavement;
-use crate::scene::street_finish::on_street;
 use crate::texture::Texture;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -105,18 +104,18 @@ const ACCENTS: [u32; 4] = [0x38c6e3, 0xaadc23, 0xe8492d, 0xffaf16];
 struct Sheet(Arc<Texture>);
 fn graphics(c: &Pen) {
     let rand = random(18279.);
-    let rect = |x: f64, y: f64, w: f64, h: f64, col: canvas::Color| {
+    let rect = |x: f64, y: f64, w: f64, h: f64, col: Ink| {
         c.set_fill_style(col);
         c.fill_rect(x, y, w, h);
     };
-    let label = |x: f64, y: f64, size: f64, col: canvas::Color, text: &str, width: f64| {
+    let label = |x: f64, y: f64, size: f64, col: Ink, text: &str, width: f64| {
         c.set_font(Font::new(&["Arial", "Seoul", "sans-serif"], 900, size));
         c.set_fill_style(col);
         c.set_text_align(Align::Center);
         c.set_text_baseline(Baseline::Middle);
         c.fill_text(text, x, y, width);
     };
-    let pill = |x: f64, y: f64, w: f64, h: f64, color: canvas::Color| {
+    let pill = |x: f64, y: f64, w: f64, h: f64, color: Ink| {
         c.set_fill_style(color);
         c.begin_path();
         c.round_rect(x, y, w, h, h * 0.5);
@@ -293,7 +292,7 @@ impl Storefronts {
         let mut grades = vec![];
         for u in [-w * 0.5, 0., w * 0.5] {
             // The projecting sign reaches 1.855 m from the façade.
-            if on_street(&b.kit, ax(u, 1.86), az(u, 1.86), 0.12) {
+            if b.on_street(ax(u, 1.86), az(u, 1.86), 0.12) {
                 return false;
             }
             for v in [0., 1.86] {
@@ -477,30 +476,29 @@ pub(super) mod testing {
     use super::*;
     use crate::canvas::Pen;
     use crate::course::{Course, Track, TrackStop};
-    use crate::lines::Line;
-    use crate::memo::Memo;
+    use crate::lines::{Line, Stop};
     use crate::oracle::Value;
     use crate::scene::land::Surface;
 
     /// `land` of city-kit.mjs, or the even slope of the stalls.
     pub struct Ground {
         pub even: bool,
-        memo: Memo,
     }
     impl Ground {
         pub fn new(even: bool) -> Self {
-            Self { even, memo: Memo::default() }
+            Self { even }
         }
     }
     impl Surface for Ground {
         fn ground(&self, x: f64, z: f64) -> f64 {
-            if self.even { 20. + 0.0021 * x - 0.0013 * z } else { 20. + 0.02 * (x % 100.) + 0.015 * (z % 70.) }
+            if self.even {
+                20. + 0.0021 * x - 0.0013 * z
+            } else {
+                20. + 0.02 * (x % 100.) + 0.015 * (z % 70.)
+            }
         }
     }
     impl Land for Ground {
-        fn memo(&self) -> &Memo {
-            &self.memo
-        }
         fn water(&self, _: f64, _: f64) -> bool {
             false
         }
@@ -528,7 +526,7 @@ pub(super) mod testing {
             profile: vec![[0., 0., 0.], [1000., 0., 0.]],
             ..Track::default()
         });
-        let line = Arc::new(Line { code: "K2".into(), ..Line::default() });
+        let line = Arc::new(Line { code: "K2".into(), stops: vec![Stop::default()], ..Line::default() });
         let course = Course::new(&line, 1., &[("K2".to_string(), [track.clone(), track])].into());
         Batch::new(&Arc::new(course), &Surfaces::open(), "")
     }
@@ -547,8 +545,7 @@ pub(super) mod testing {
             outline: v["outline"].some().map(Value::nums),
         }
     }
-    /// The model of a batch beside `finished` of city-kit.mjs. Sheets of
-    /// their own carry the number of their texture at the end of the name.
+    /// The model of a batch beside `finished` of city-kit.mjs.
     pub fn finished(b: Batch) -> [(&'static str, Value); 2] {
         let kit = b.kit.clone();
         let model = b.finish();
@@ -558,17 +555,8 @@ pub(super) mod testing {
                 keys.push(d.material);
             }
         }
-        for k in &keys {
-            kit.edit(*k, false, |m| m.name = m.name.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end().into());
-        }
         let materials = keys.iter().map(|k| Value::from(&*kit.material(*k))).collect();
         [("draws", crate::oracle::model(&model, &kit)), ("materials", Value::List(materials))]
-    }
-    /// The drawings of the sheets in a model, in the order of its draws.
-    pub fn sheets(b: Batch) -> Vec<Arc<Texture>> {
-        let kit = b.kit.clone();
-        let of = |d: &Draw| kit.material(d.material).map.clone().filter(|_| d.instances.is_empty());
-        b.finish().draws.iter().filter_map(of).collect()
     }
     /// "same", or the first call that differs from the operations of the web.
     pub fn drawn(w: f64, h: f64, draw: impl FnOnce(&Pen), ops: &Value) -> Value {
@@ -586,31 +574,30 @@ pub(super) mod testing {
 mod tests {
     use super::testing::*;
     use super::*;
-    use crate::oracle::{Value, check};
+    use crate::oracle::{check, Value};
+    use crate::scene::land::Surface;
+    use crate::scene::shop_map::{load_shop_map, shops_at};
+    use crate::scene::shopfronts::{shop_layout, Shopfronts};
 
     fn stores(v: &Value) -> (Batch, Vec<Value>) {
         let (b, land, mut fronts, mut kept) = (batch(), Ground::new(false), Storefronts::default(), vec![]);
         for row in v["rows"].list() {
             if let Some(site) = storefront_site(&block(row), 9.) {
-                let ceiling =
-                    crate::scene::land::Surface::ground(&land, site.x, site.z) + 3.2 + kept.len() as f64 % 4. * 0.35;
+                let ceiling = land.ground(site.x, site.z) + 3.2 + kept.len() as f64 % 4. * 0.35;
                 kept.push(fronts.add(&b, &site, ceiling, &land, mode(&v["mode"])).into());
             }
         }
         fronts.finish(&b);
         (b, kept)
     }
-    fn tile(t: &Value) -> Batch {
-        let (b, land, mut shops) = (batch(), Ground::new(false), crate::scene::shopfronts::Shopfronts::default());
+    fn tile(t: &Value) -> (Batch, Shopfronts) {
+        let (b, land, mut shops) = (batch(), Ground::new(false), Shopfronts::default());
         for v in t["rows"].list() {
             let row = block(v);
-            let sites = crate::scene::shop_map::shops_at(row.x, row.z);
-            let layout = crate::scene::shopfronts::shop_layout(&row, sites, v["floors"].num());
-            let skirt = crate::scene::land::Surface::ground(&land, row.x, row.z) + 0.4;
-            shops.add(&b, &layout, skirt, 3.1, &land, mode(&t["mode"]));
+            let layout = shop_layout(&row, shops_at(row.x, row.z), v["floors"].num());
+            shops.add(&b, &layout, land.ground(row.x, row.z) + 0.4, 3.1, &land, mode(&t["mode"]));
         }
-        shops.finish(&b);
-        b
+        (b, shops)
     }
     fn each(v: &Value, f: impl Fn(&Value) -> Value) -> Value {
         Value::List(v.list().iter().map(f).collect())
@@ -619,7 +606,7 @@ mod tests {
     #[test]
     fn same_as_web() {
         let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-shops.bin");
-        crate::scene::shop_map::load_shop_map(&std::fs::read(file).unwrap()).unwrap();
+        load_shop_map(&std::fs::read(file).unwrap()).unwrap();
         check("scene/shops", |case, input| match case {
             "sites" => each(input, |v| {
                 let site = storefront_site(&block(v), v["h"].num());
@@ -627,8 +614,7 @@ mod tests {
             }),
             "layouts" => each(input, |v| {
                 let row = block(v);
-                let sites = crate::scene::shop_map::shops_at(row.x, row.z);
-                let layout = crate::scene::shopfronts::shop_layout(&row, sites, v["floors"].num());
+                let layout = shop_layout(&row, shops_at(row.x, row.z), v["floors"].num());
                 Value::List(layout.iter().map(|s| s.value()).collect())
             }),
             "stores" => each(input, |v| {
@@ -636,17 +622,13 @@ mod tests {
                 let [draws, materials] = finished(b);
                 Value::object([("kept", kept.into()), draws, materials])
             }),
-            "tiles" => each(input, |t| Value::object(finished(tile(t)))),
+            "tiles" => each(input, |t| {
+                let (b, mut shops) = tile(t);
+                shops.finish(&b);
+                Value::object(finished(b))
+            }),
             "drawings" => {
-                let same = |t: &Arc<Texture>, ops: &Value| {
-                    let crate::texture::Image::Canvas(c) = &t.image else { panic!("no canvas") };
-                    compare(&c.pen, ops)
-                };
-                let tiles = each(&input["tiles"], |t| {
-                    let sheets = sheets(tile(t));
-                    assert_eq!(sheets.len(), t["ops"].list().len());
-                    Value::List(sheets.iter().zip(t["ops"].list()).map(|(s, ops)| same(s, ops)).collect())
-                });
+                let tiles = each(&input["tiles"], |t| tile(t).1.compare(t["ops"].list()));
                 Value::object([("tiles", tiles), ("store", drawn(1024., 1024., graphics, &input["store"]))])
             }
             _ => panic!("{case}"),

@@ -9,7 +9,7 @@ use crate::scene::catenary::{support, supports};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Bench, station_doors};
 use crate::scene::signs::Signs;
-use crate::scene::turnout::junction;
+use crate::scene::turnout::{Axis, junction};
 use crate::scene::way::rails;
 use crate::seoul::track_spacing::spacing;
 use std::sync::Arc;
@@ -79,7 +79,12 @@ fn layout(c: &Course, st: &Platform, gap: f64) -> Layout {
     g
 }
 
+/// `way::rails`, or a stand-in in comparisons.
+type Rails<'a> = &'a dyn Fn(&Batch, f64, f64, bool, u8, Option<Axis>);
 pub fn incheon_track(b: &Batch, a: f64, z: f64) {
+    lay_track(b, a, z, &rails);
+}
+fn lay_track(b: &Batch, a: f64, z: f64, rails: Rails) {
 let c = &b.course;
 let dir = c.dir;
 let st = end_station(c);
@@ -305,7 +310,7 @@ b.pole(Mat::CEMENT, at(210.), q, 1.43, 0.51, 5.32, 0xbebfb9);
 
 pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64, leaves: [&Batch; 2], bench: Bench, steps: &Batch) {
 let c = &b.course;
-let t = c.line.train;
+let t = &c.line.train;
 let dir = c.dir;
 let e = st.edge;
 let g = layout(c, st, gap);
@@ -361,13 +366,14 @@ let mut positions: Vec<f64> = vec![];
 let active = st.platform.as_ref().is_some_and(|p| *p == (i + 1).to_string());
 for j in js::range(0., t.count) {
 let centre = road.centre + half - (j + 0.5) * t.length;
+let body = Some(c.coach(centre));
 for &dz in &t.doors {
 let d = centre - dz;
 positions.push(d);
 if !active {
 continue;
 }
-let sill = c.body_edge(centre, dz, 1., self.coach(centre));
+let sill = c.body_edge(centre, dz, 1., body);
 if e - sill > 0.112 {
 steps.box_r(Mat::STEEL, d, sill + 0.745, f - 0.014, t.door_width + 0.14, 0.035, 0.46, 0xb7b6af, HALF, 0., 0.);
 steps.box_r(Mat::PAINT, d, sill + 0.541, f + 0.007, t.door_width + 0.136, 0.012, 0.044, 0xf8bb43, HALF, 0., 0.);
@@ -377,7 +383,7 @@ steps.box_r(Mat::PAINT, d, sill + 0.541, f + 0.007, t.door_width + 0.136, 0.012,
 // Silver gates and blue trim, youtube.com/watch?v=204wq0NDGyU.
 // Track 3 is a stabling road. Its gates stay closed.
 positions.sort_by(f64::total_cmp);
-station_doors(b, labels, &positions, edge, s, f, js::max(1.96, t.door_width + 0.44), NAVY, a, z, active.then_some(leaves));
+station_doors(b, labels, &positions, edge, s, f, js::max(1.96, t.door_width + 0.44), NAVY as f64, a, z, active.then_some(leaves));
 let strip = edge + s * 0.73;
 b.sweep(Mat::BUMPS, a, z, &[P(strip - 0.147, f + 0.015), P(strip + 0.147, f + 0.015)], 0xffffff, 0.295, 3.2);
 b.sweep(Mat::PAINT, a, z, &[P(edge + s * 0.35 - 0.021, f + 0.009), P(edge + s * 0.35 + 0.021, f + 0.009)], 0xf4d97c, 1., 3.2);
@@ -402,8 +408,8 @@ b.pipe(Mat::STEEL, start, end, q, f + h, 0.03, METAL);
 }
 let d = road.face + dir * 2.57;
 if i != 1 {
-let centre = if i == 0. { x(-0.86) } else { x(gap + 2.16) };
-let span = if i == 0. { e + 2.78 } else { side - (gap - e) };
+let centre = if i == 0 { x(-0.86) } else { x(gap + 2.16) };
+let span = if i == 0 { e + 2.78 } else { side - (gap - e) };
 for k in js::range_to(-2., 2.) {
 b.pole(Mat::STEEL, d, centre + span * k / 4., f * 0.46, 0.05, f + 2.06, METAL);
 }
@@ -431,3 +437,43 @@ b.box_(Mat::LAMP, at(u), q - dir * 1.08, f + 4.61, 0.68, 0.12, 0.28, 0xffedcd);
 concourse(b, &g, f, labels);
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Model;
+    use crate::oracle::{Value, check, model};
+    use crate::scene::guro_yard::fixture::{KIT, bench, course, drawn, labels, station};
+    use crate::scene::gyeongwon_yard::fixture::{chunks, floor, sample};
+    use std::cell::RefCell;
+
+    #[test]
+    fn same_as_web() {
+        check("scene/incheon-terminal", |case, input| {
+            let c = course(input);
+            let start = incheon_start(&c);
+            if case == "other" {
+                return start.into();
+            }
+            let (st, at) = (station(&c, "161"), start.unwrap());
+            let gap = 2. * st.edge + st.width.unwrap();
+            let calls = RefCell::new(vec![]);
+            let rails: Rails = &|_, a, z, second, siding, axis| {
+                let x = axis.unwrap();
+                calls.borrow_mut().push(vec![a, z, f64::from(second), f64::from(siding), x(a), x((a + z) / 2.), x(z)]);
+            };
+            let track = chunks(&c, at - 60., at + c.dir * 420., 60., |b, a, z| lay_track(b, a, z, rails));
+            let parts: [Batch; 3] = std::array::from_fn(|_| Batch::new(&c, &KIT, ""));
+            let hall = drawn(&c, |b| incheon_terminal(b, st, &labels(&b.kit, false), floor(&c), gap, [&parts[0], &parts[1]], &bench(b), &parts[2]));
+            let part = |b: Batch| -> Value { let m: Model = b.finish(); model(&m, &KIT) };
+            Value::object([
+                ("start", at.into()),
+                ("gap", sample(st.d - 300., st.d + 300., 17., |d| incheon_gap(&c, st, d, 4.3).into())),
+                ("calls", calls.into_inner().into()),
+                ("track", track),
+                ("hall", hall),
+                ("parts", parts.into_iter().map(part).collect::<Vec<_>>().into()),
+            ])
+        });
+    }
+}

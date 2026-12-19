@@ -1,6 +1,6 @@
 //! Port of `src/scene/train-contact.ts`.
-use crate::js;
 use crate::geom::{Matrix3, Matrix4, Vector3, v3};
+use crate::js;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Contact {
@@ -72,9 +72,15 @@ impl Obb {
             }
         }
         // Adding +0 turns -0 into 0, as multiplying by the identity did.
-        let rotation = Matrix3 { elements: r.elements.map(|x| x + 0.) };
+        let rotation = Matrix3 {
+            elements: r.elements.map(|x| x + 0.),
+        };
         let half = v3(half.x * sx.abs(), half.y * sy, half.z * sz);
-        Self { center: *center.clone().apply_matrix4(m), half, rotation }
+        Self {
+            center: *center.clone().apply_matrix4(m),
+            half,
+            rotation,
+        }
     }
     fn basis(&self) -> [Vector3; 3] {
         [0, 3, 6].map(|i| *Vector3::default().from_array(&self.rotation.elements, i))
@@ -155,7 +161,9 @@ fn check(player: &Player, cars: &[Coach], lengths: Option<&[f64]>) -> Option<Con
                 ready = volume(other, length, if lengths.is_some() { None } else { Some(player) });
             }
             let Some(theirs) = &ready else { break };
-            let Some(ours) = volume(car, player.length, Some(player)) else { continue };
+            let Some(ours) = volume(car, player.length, Some(player)) else {
+                continue;
+            };
             // A chord across a tight bend can put the tip of a counter-service
             // coach inside the adjacent car's corner. Require the body centres
             // to share a lateral corridor as well as intersecting in 3D.
@@ -165,7 +173,10 @@ fn check(player: &Player, cars: &[Coach], lengths: Option<&[f64]>) -> Option<Con
             if x.abs() >= ours.half.x + theirs.half.x || !ours.intersects(theirs) {
                 continue;
             }
-            return Some(Contact { car: i, side: if x < -1e-6 { -1. } else { 1. } });
+            return Some(Contact {
+                car: i,
+                side: if x < -1e-6 { -1. } else { 1. },
+            });
         }
     }
     None
@@ -179,4 +190,54 @@ pub fn train_contact(player: &Player, traffic: &[&[Coach]], intercity: &[Formati
         .iter()
         .find_map(|cars| check(player, cars, None))
         .or_else(|| intercity.iter().find_map(|train| check(player, train.cars, Some(train.lengths))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::Value;
+
+    #[test]
+    fn the_same_coaches_touch_as_on_the_web() {
+        crate::oracle::check("scene/train_contact", |_, input| {
+            let touch = |row: &Value| {
+                let coach = |c: &Value| {
+                    let mut world = Matrix4::new();
+                    world.elements.copy_from_slice(&c["world"].nums());
+                    let shell = Some(Bounds {
+                        min: c["min"].vec3(),
+                        max: c["max"].vec3(),
+                    });
+                    Coach {
+                        visible: c["visible"].bool(),
+                        anchor: world,
+                        body: world,
+                        shell,
+                    }
+                };
+                let cars: Vec<Coach> = row["cars"].list().iter().map(coach).collect();
+                let player = Player {
+                    cars: &cars[..2],
+                    length: 20.,
+                    width: 3.1,
+                    height: 3.8,
+                };
+                let others = &cars[2..];
+                let contact = if row["far"].bool() {
+                    train_contact(
+                        &player,
+                        &[],
+                        &[Formation {
+                            cars: others,
+                            lengths: &[20., 24.5],
+                        }],
+                    )
+                } else {
+                    train_contact(&player, &[others], &[])
+                };
+                contact.map(|c| [c.car as f64, c.side]).into()
+            };
+            Value::List(input.list().iter().map(touch).collect())
+        });
+    }
 }

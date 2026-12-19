@@ -64,10 +64,11 @@ const swaps={
     ["Object.defineProperty( this, 'id', { value: _textureId ++ } );","$&trace.texture.set(this.id,traceOwner());"]
   ]
 }
-export async function bundleTrace(file=path.join(root,'.cache/coverage/host.js')){
+/** parts를 주면 선로 칸과 역만 따로 만드는 함수까지 묶는다. */
+export async function bundleTrace(file=path.join(root,'.cache/coverage/host.js'),{parts=false}={}){
   const done=new Set()
   const build=await rolldown({
-    input:root+'native/metal/js/host/entry.js',platform:'browser',logLevel:'warn',
+    input:parts?root+'scripts/port/coverage-entry.js':root+'native/metal/js/host/entry.js',platform:'browser',logLevel:'warn',
     onLog(level,log,next){if(log.code!=='EVAL')next(level,log)},
     plugins:[{
       name:'no-css',
@@ -107,7 +108,7 @@ export function regions(source){
   return names
 }
 // Node와 Chrome은 Math의 끝자리가 다르다. Rust 이식과 같은 구현(seoul-math)을 WebAssembly로 끼운다.
-const replaced=['sin','cos','tan','asin','acos','atan','exp','expm1','log','log1p','log2','log10','cbrt','asinh','sinh','atan2']
+const replaced=['sin','cos','tan','asin','acos','atan','exp','expm1','log','log1p','log2','log10','cbrt','asinh','sinh','tanh','atan2']
 // 여러 작업 폴더가 함께 쓰는 target에는 다른 소스로 만든 파일이 있을 수 있어 이 저장소의 target만 본다.
 export function mathFile(){
   return [process.env.PORT_MATH_WASM,root+'native/metal/target/wasm32-unknown-unknown/release/seoul_math.wasm'].find(f=>f&&fs.existsSync(f))
@@ -154,4 +155,11 @@ export async function scene(source,names,input,filename='coverage-host.js'){
   const r=await box.evaluate('('+settle+')(JSON.parse(input))')
   return {bytes:Buffer.from(r.buffer),tally:{...r.tally},errors:[...r.errors],
     trace:Object.fromEntries(Object.entries(r.trace).map(([k,v])=>[k,new Map(v)]))}
+}
+const lists=t=>Object.fromEntries(Object.entries({object:t.object,geometry:t.geometry,material:t.material,texture:t.texture,spans:t.spans,parts:t.parts}).map(([k,m])=>[k,new Map(m)]))
+/** 부품 하나의 장면. 문맥은 부르는 쪽이 여러 부품에 다시 쓴다. */
+export async function part(box,request){
+  box.input=JSON.stringify(request)
+  const bytes=Buffer.from(await box.evaluate('part(JSON.parse(input))'))
+  return {bytes,trace:lists(box.evaluate('trace'))}
 }

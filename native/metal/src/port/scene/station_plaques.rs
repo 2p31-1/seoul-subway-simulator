@@ -2,10 +2,10 @@
 //! (src/scene/station-plaques.ts).
 use super::korean_signs::{airport_mark, among, same, station_font};
 use super::sign_readings::{reading, readings};
+use crate::canvas::{css, hex, Align, Baseline, Font, Gradient, Ink, Join, Outline, Pen};
 use crate::course::Platform;
 use crate::js;
 use crate::lines::{Line, Stop};
-use crate::canvas::{Align, Baseline, Ink, Font, Gradient, Join, Outline, Pen, css, hex};
 
 pub type Paint = Box<dyn Fn(&Pen, f64, Option<&Stop>, Option<&Stop>) + Send + Sync>;
 pub struct Panel {
@@ -22,7 +22,13 @@ pub struct Panel {
     pub paint: Paint,
 }
 impl Panel {
-    fn new(width: f64, height: f64, px: f64, py: f64, paint: impl Fn(&Pen, f64, Option<&Stop>, Option<&Stop>) + Send + Sync + 'static) -> Self {
+    fn new(
+        width: f64,
+        height: f64,
+        px: f64,
+        py: f64,
+        paint: impl Fn(&Pen, f64, Option<&Stop>, Option<&Stop>) + Send + Sync + 'static,
+    ) -> Self {
         Self { width, height, px, py, edge: None, bands: Vec::new(), enamel: false, panels: None, paint: Box::new(paint) }
     }
 }
@@ -316,7 +322,7 @@ fn wing(stop: &Stop, (line, strip, cn): (u32, u32, Option<&'static str>)) -> Pan
     let swept = stop.code == "614";
     // Extend the enamel strip to the adjoining wall. The vertical centre
     // of the printed strip is 39 px above the plaque's mounting centre.
-        let mut bands = vec![(2.60, 0.338, line)];
+    let mut bands = vec![(2.60, 0.338, line)];
     if stop.code == "618" {
         bands.extend([(2.878, 0.102, 0x167fbc), (2.81, 0.033, 0x064dca)]);
     } else if strip != line {
@@ -770,7 +776,11 @@ fn airport_links(code: &str) -> Option<&'static [(&'static str, Ink)]> {
         "A03" => const { &[("2호선", hex(0x148850)), ("경의중앙선", hex(0x6cbba8))] },
         "A04" => const { &[("6호선", hex(0xb77233)), ("경의중앙선", hex(0x6cbba8))] },
         "A042" => const { &[("9호선", hex(0xb69c58))] },
-        "A05" => const { &[("5호선", hex(0x8260a4)), ("9호선", hex(0xb69c58)), ("김포골드라인", hex(0xaa921d)), ("서해선", hex(0x89af43))] },
+        "A05" => {
+            const {
+                &[("5호선", hex(0x8260a4)), ("9호선", hex(0xb69c58)), ("김포골드라인", hex(0xaa921d)), ("서해선", hex(0x89af43))]
+            }
+        }
         "A06" => const { &[("인천1호선", hex(0x73a8ca))] },
         "A07" => const { &[("인천2호선", hex(0xe18a21))] },
         _ => return None,

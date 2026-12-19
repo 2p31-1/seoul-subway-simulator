@@ -76,12 +76,29 @@ impl PowerAction {
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MarkerKind {
-    Grade { gradient: f64, length: f64 },
-    Curve { radius: f64, left: bool, cant: Option<f64>, exit: bool },
-    Metres { hundreds: f64 },
-    Speed { limit: f64 },
-    Power { action: PowerAction, to: Power },
-    Transition { to: Control },
+    Grade {
+        gradient: f64,
+        length: f64,
+    },
+    Curve {
+        radius: f64,
+        left: bool,
+        cant: Option<f64>,
+        exit: bool,
+    },
+    Metres {
+        hundreds: f64,
+    },
+    Speed {
+        limit: f64,
+    },
+    Power {
+        action: PowerAction,
+        to: Power,
+    },
+    Transition {
+        to: Control,
+    },
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Marker {
@@ -127,7 +144,11 @@ pub(super) fn number(text: &str) -> f64 {
     if text.is_empty() {
         return 0.;
     }
-    if text.bytes().all(|b| b.is_ascii_digit() || b"+-.eE".contains(&b)) { text.parse().unwrap_or(f64::NAN) } else { f64::NAN }
+    if text.bytes().all(|b| b.is_ascii_digit() || b"+-.eE".contains(&b)) {
+        text.parse().unwrap_or(f64::NAN)
+    } else {
+        f64::NAN
+    }
 }
 
 pub fn control_at(line: &str, previous: &str, next: &str) -> Control {
@@ -183,7 +204,13 @@ fn gradients(c: &Course, out: &mut Vec<WaysideSite>) {
         let start = a + r + ease / 2.;
         let gradient = js::round(c.grade(start + (run - ease) / 2.) * 10000.) / 10.;
         if gradient.abs() >= 0.5 {
-            out.push(board(start, MarkerKind::Grade { gradient, length: js::round(run - ease) }));
+            out.push(board(
+                start,
+                MarkerKind::Grade {
+                    gradient,
+                    length: js::round(run - ease),
+                },
+            ));
         }
     }
 }
@@ -210,9 +237,25 @@ impl Turn {
                 let steel = train.gauge > 0. && train.code != "Kj" && train.code != "Kn";
                 let cant = steel.then(|| js::round(2000. * rail_centre(train.gauge) * js::sin(c.frame((start + end) / 2.).roll).abs()));
                 let left = self.turn > 0.;
-                out.push(board(start, MarkerKind::Curve { radius, left, cant, exit: false }));
+                out.push(board(
+                    start,
+                    MarkerKind::Curve {
+                        radius,
+                        left,
+                        cant,
+                        exit: false,
+                    },
+                ));
                 if !c.stations.is_empty() {
-                    out.push(board(end, MarkerKind::Curve { radius, left, cant, exit: true }));
+                    out.push(board(
+                        end,
+                        MarkerKind::Curve {
+                            radius,
+                            left,
+                            cant,
+                            exit: true,
+                        },
+                    ));
                 }
             }
         }
@@ -221,7 +264,12 @@ impl Turn {
     }
 }
 fn curves(c: &Course, out: &mut Vec<WaysideSite>) {
-    let mut t = Turn { start: 0., end: 0., turn: 0., samples: vec![] };
+    let mut t = Turn {
+        start: 0.,
+        end: 0.,
+        turn: 0.,
+        samples: vec![],
+    };
     let mut d = 16.;
     while d < c.length - 16. {
         let k = (c.curvature(d - 12.) + 2. * c.curvature(d) + c.curvature(d + 12.)) / 4.;
@@ -281,9 +329,22 @@ fn signal_boundary(c: &Course, s: &Platform, side: f64) -> f64 {
     }
     platform_end(c, s, side)
 }
-fn station_pair(c: &Course, s: &Platform, t: &Platform, reverse: bool, control: Control, out: &mut Vec<WaysideSite>, heads: &mut Vec<Signal>) {
+fn station_pair(
+    c: &Course,
+    s: &Platform,
+    t: &Platform,
+    reverse: bool,
+    control: Control,
+    out: &mut Vec<WaysideSite>,
+    heads: &mut Vec<Signal>,
+) {
     let dir = if reverse { -1. } else { 1. };
-    let single = c.track.sections.as_ref().and_then(|all| all.get(s.index.min(t.index))).and_then(|r| r.single);
+    let single = c
+        .track
+        .sections
+        .as_ref()
+        .and_then(|all| all.get(s.index.min(t.index)))
+        .and_then(|r| r.single);
     let start = signal_boundary(c, s, dir) + dir * 26.;
     let end = signal_boundary(c, t, -dir) - dir * 58.;
     // Line 7's single road continues through Jangam to the buffer stop.
@@ -330,7 +391,17 @@ fn station_pair(c: &Course, s: &Platform, t: &Platform, reverse: bool, control: 
             count - i
         };
         let station = if i == count { t.index } else { s.index };
-        heads.push(Signal { d, role, control, reverse, id, station, single: if i == 0. { single } else { None }, end: d, following: d });
+        heads.push(Signal {
+            d,
+            role,
+            control,
+            reverse,
+            id,
+            station,
+            single: if i == 0. { single } else { None },
+            end: d,
+            following: d,
+        });
         let mut beacon = |kind, d| out.push(WaysideSite::Beacon(Beacon { d, kind, reverse }));
         match control {
             Control::Ats | Control::MetroAts | Control::Mixed => beacon(BeaconKind::Ats, d - dir * 20.),
@@ -348,7 +419,11 @@ fn station_pair(c: &Course, s: &Platform, t: &Platform, reverse: bool, control: 
     if matches!(control, Control::Ato | Control::Mixed | Control::Cbtc) {
         let front = t.d + dir * c.half_train;
         for delta in [112., 56., 22., 5.] {
-            out.push(WaysideSite::Beacon(Beacon { d: front - dir * delta, kind: BeaconKind::Stop, reverse }));
+            out.push(WaysideSite::Beacon(Beacon {
+                d: front - dir * delta,
+                kind: BeaconKind::Stop,
+                reverse,
+            }));
         }
     }
 }
@@ -382,12 +457,35 @@ fn build(c: &Course) -> Vec<WaysideSite> {
         let entry = section.start + c.half_train;
         let warning = entry - CHANGEOVER_WARNING;
         if let Some(signal) = section.signal {
-            out.push(board(warning, MarkerKind::Transition { to: if signal == SignalSystem::Ats { Control::Ats } else { Control::Atc } }));
+            out.push(board(
+                warning,
+                MarkerKind::Transition {
+                    to: if signal == SignalSystem::Ats { Control::Ats } else { Control::Atc },
+                },
+            ));
         }
         if let Some(to) = section.power {
-            out.push(board(warning, MarkerKind::Power { action: PowerAction::Warning, to }));
-            out.push(board(entry, MarkerKind::Power { action: PowerAction::Coast, to }));
-            out.push(board(section.end + c.half_train, MarkerKind::Power { action: PowerAction::Resume, to }));
+            out.push(board(
+                warning,
+                MarkerKind::Power {
+                    action: PowerAction::Warning,
+                    to,
+                },
+            ));
+            out.push(board(
+                entry,
+                MarkerKind::Power {
+                    action: PowerAction::Coast,
+                    to,
+                },
+            ));
+            out.push(board(
+                section.end + c.half_train,
+                MarkerKind::Power {
+                    action: PowerAction::Resume,
+                    to,
+                },
+            ));
         }
     }
     for pair in c.stations.windows(2) {
@@ -406,7 +504,17 @@ fn build(c: &Course) -> Vec<WaysideSite> {
         let side = if reverse { -1. } else { 1. };
         let d = clear_post(c, signal_boundary(c, terminal, side) + side * 24., None);
         if trackside(control) {
-            heads.push(Signal { d, role: SignalRole::Departure, control, reverse, id: 1., station: terminal.index, end: d, following: d, single: None });
+            heads.push(Signal {
+                d,
+                role: SignalRole::Departure,
+                control,
+                reverse,
+                id: 1.,
+                station: terminal.index,
+                end: d,
+                following: d,
+                single: None,
+            });
         }
         heads.sort_by(|a, b| if a.reverse { b.d.total_cmp(&a.d) } else { a.d.total_cmp(&b.d) });
         for i in 0..heads.len() {
@@ -451,4 +559,89 @@ fn build(c: &Course) -> Vec<WaysideSite> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course};
+
+    fn role(role: SignalRole) -> &'static str {
+        match role {
+            SignalRole::Departure => "departure",
+            SignalRole::Home => "home",
+            SignalRole::Block => "block",
+            SignalRole::Circuit => "circuit",
+            SignalRole::Route => "route",
+        }
+    }
+    fn site(site: &WaysideSite) -> Value {
+        match site {
+            WaysideSite::Signal(h) => Value::object([
+                ("kind", "signal".into()),
+                ("d", h.d.into()),
+                ("role", role(h.role).into()),
+                ("control", h.control.name().into()),
+                ("reverse", h.reverse.into()),
+                ("id", h.id.into()),
+                ("station", h.station.into()),
+                ("single", h.single.into()),
+                ("end", h.end.into()),
+                ("following", h.following.into()),
+            ]),
+            WaysideSite::Beacon(b) => {
+                let kind = match b.kind {
+                    BeaconKind::Ats => "ats",
+                    BeaconKind::Balise => "balise",
+                    BeaconKind::Stop => "stop",
+                    BeaconKind::Tag => "tag",
+                };
+                Value::object([("kind", kind.into()), ("d", b.d.into()), ("reverse", b.reverse.into())])
+            }
+            WaysideSite::Marker(m) => {
+                let (kind, mut rest): (&str, Vec<(&str, Value)>) = match m.kind {
+                    MarkerKind::Grade { gradient, length } => ("grade", vec![("gradient", gradient.into()), ("length", length.into())]),
+                    MarkerKind::Curve { radius, left, cant, exit } => {
+                        let exit = exit.then_some(true);
+                        (
+                            "curve",
+                            vec![
+                                ("radius", radius.into()),
+                                ("left", left.into()),
+                                ("cant", cant.into()),
+                                ("exit", exit.into()),
+                            ],
+                        )
+                    }
+                    MarkerKind::Metres { hundreds } => ("metres", vec![("hundreds", hundreds.into())]),
+                    MarkerKind::Speed { limit } => ("speed", vec![("limit", limit.into())]),
+                    MarkerKind::Power { action, to } => ("power", vec![("action", action.name().into()), ("to", to.name().into())]),
+                    MarkerKind::Transition { to } => ("transition", vec![("to", to.name().into())]),
+                };
+                rest.extend([("kind", kind.into()), ("d", m.d.into()), ("post", m.post.into())]);
+                Value::Object(rest.into_iter().map(|(k, v)| (k.into(), v)).collect())
+            }
+        }
+    }
+    #[test]
+    fn every_site_equals_the_web() {
+        check("scene/wayside_plan", |case, input| {
+            if case == "control" {
+                let of = |p: &Value| control_at(p[0].text(), p[1].text(), p[2].text()).name().into();
+                return Value::List(input.list().iter().map(of).collect());
+            }
+            let c = course(input);
+            let plan = WaysidePlan::new(&c);
+            // Consecutive chunks meet without a gap or an overlap.
+            let starts = (0..).map(|i| -200. + 60. * i as f64).take_while(|a| *a < c.length + 200.);
+            let parts: Vec<_> = starts.flat_map(|a| plan.sites_in(a, a + 60.)).collect();
+            assert!(
+                parts
+                    .iter()
+                    .copied()
+                    .eq(plan.sites.iter().filter(|s| s.d() >= -200. && s.d() < c.length + 200.))
+            );
+            Value::List(plan.sites.iter().map(site).collect())
+        });
+    }
 }

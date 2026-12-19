@@ -1,5 +1,5 @@
 //! src/scene/korean-stalls.ts
-use crate::canvas::{self, Align, Baseline, Font, Gradient, Pen, Stack, canvas_map, css, rgba};
+use crate::canvas::{Align, Baseline, Font, Gradient, Ink, Pen, Stack, canvas_map, css, rgba};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Blending, Mat, Material, mat};
@@ -81,6 +81,37 @@ fn menus(kind: Kind) -> [&'static str; 3] {
 }
 
 const LETTERS: Stack = &["Apple SD Gothic Neo", "Malgun Gothic", "sans-serif"];
+fn draw_valance(ctx: &Pen, w: f64, h: f64, kind: Kind, index: f64) {
+    let title = menus(kind)[(index % 3.) as usize];
+    if kind == Kind::Fruit {
+        ctx.set_fill_style(if index == 1. { css("#bd4220") } else { css("#ac1734") });
+        ctx.fill_rect(0., 0., w, h);
+        ctx.set_fill_style(css("#ffe9d5"));
+        ctx.set_font(Font::new(LETTERS, 700, 37.));
+        ctx.set_text_align(Align::Right);
+        ctx.fill_text(title, w - 22., 46., None);
+        return;
+    }
+    ctx.set_fill_style(if kind == Kind::Pocha {
+        css("#f3e8d8")
+    } else if kind == Kind::Cup {
+        css("#852920")
+    } else {
+        css("#f9edb9")
+    });
+    ctx.fill_rect(0., 0., w, h);
+    ctx.set_fill_style(if kind == Kind::Cup {
+        css("#fff8da")
+    } else if kind == Kind::Pocha {
+        css("#352728")
+    } else {
+        css("#8f2318")
+    });
+    ctx.set_text_align(Align::Center);
+    ctx.set_text_baseline(Baseline::Middle);
+    ctx.set_font(Font::new(LETTERS, 700, 44.));
+    ctx.fill_text(title, w / 2., 35., w - 20.);
+}
 // Reuse a small set of Korean valances across the row. Lettering describes
 // the merchandise; it does not assign a fictitious business to an address.
 fn valance(b: &Batch, kind: Kind, index: f64) -> Mat {
@@ -88,43 +119,68 @@ fn valance(b: &Batch, kind: Kind, index: f64) -> Mat {
     let name = format!("시장 {title}");
     let key = mat(&name);
     if !b.kit.has(key) {
-        b.kit.sign(
-            &name,
-            &Arc::new(canvas_map(512., 64., |ctx, w, h| {
-                if kind == Kind::Fruit {
-                    ctx.set_fill_style(if index == 1. { css("#bd4220") } else { css("#ac1734") });
-                    ctx.fill_rect(0., 0., w, h);
-                    ctx.set_fill_style(css("#ffe9d5"));
-                    ctx.set_font(Font::new(LETTERS, 700, 37.));
-                    ctx.set_text_align(Align::Right);
-                    ctx.fill_text(title, w - 22., 46., None);
-                    return;
-                }
-                ctx.set_fill_style(if kind == Kind::Pocha {
-                    css("#f3e8d8")
-                } else if kind == Kind::Cup {
-                    css("#852920")
-                } else {
-                    css("#f9edb9")
-                });
-                ctx.fill_rect(0., 0., w, h);
-                ctx.set_fill_style(if kind == Kind::Cup {
-                    css("#fff8da")
-                } else if kind == Kind::Pocha {
-                    css("#352728")
-                } else {
-                    css("#8f2318")
-                });
-                ctx.set_text_align(Align::Center);
-                ctx.set_text_baseline(Baseline::Middle);
-                ctx.set_font(Font::new(LETTERS, 700, 44.));
-                ctx.fill_text(title, w / 2., 35., w - 20.);
-            })),
-            0.72,
-        );
+        b.kit.sign(&name, &Arc::new(canvas_map(512., 64., |c, w, h| draw_valance(c, w, h, kind, index))), 0.72);
     }
     b.own_sign(key);
     key
+}
+fn draw_shelves(c: &Pen, kind: Kind) {
+    let fill = |x: f64, y: f64, w: f64, h: f64, color: Ink| {
+        c.set_fill_style(color);
+        c.fill_rect(x, y, w, h);
+    };
+    fill(0., 0., 512., 160., css("#342a25"));
+    let bar = kind == Kind::Pocha;
+    let cloth = kind == Kind::Cloth;
+    let goods = if cloth {
+        [css("#9d8f8a"), css("#9a6458"), css("#6b7f81"), css("#e1c997")]
+    } else if kind == Kind::Fruit {
+        [css("#697542"), css("#a55031"), css("#a38548"), css("#77533d")]
+    } else {
+        [css("#43725c"), css("#556042"), css("#9c7137"), css("#8c4e39")]
+    };
+    for i in (0..3).map(f64::from) {
+        let y = 41. + i * 49.;
+        fill(0., y, 512., 5., css("#898074"));
+        let width = if cloth {
+            49.
+        } else if bar {
+            13.
+        } else {
+            25.
+        };
+        for j in (0..js::ceil(512. / width) as i32).map(f64::from) {
+            let x = j * width + 1.;
+            let h = 13. + ((i + 3.) * 17. + j * 13.) % 10.;
+            let color = goods[((i + j * 3.) % 4.) as usize];
+            fill(x, y - h, width - 2., h, color);
+            if bar {
+                fill(x + 4., y - h - 9., 4., 10., color);
+            }
+            fill(x, y - h * 0.68, width - 2., if bar { 7. } else { 3. }, css("#c1b39d"));
+        }
+    }
+    for x in [0., 170., 340., 505.] {
+        fill(x, 0., 7., 160., css("#5e534c"));
+    }
+    if bar || kind == Kind::Cup {
+        for i in (0..4).map(f64::from) {
+            let x = 182. + 36. * i;
+            fill(x, 14., 31., 91., css("#e7d5a8"));
+            c.set_text_align(Align::Center);
+            c.set_font(Font::new(&["sans-serif"], 700, 19.));
+            c.set_fill_style(css("#722a1b"));
+            let words = if bar {
+                ["잔치국수", "닭발", "물회", "해물파전"]
+            } else {
+                ["컵밥", "제육", "라면", "김치"]
+            };
+            for (k, s) in words[i as usize].chars().enumerate() {
+                c.fill_text(&s.to_string(), x + 16., 35. + k as f64 * 20., None);
+            }
+        }
+        fill(0., 110., 512., 50., css("#6c6560"));
+    }
 }
 // The shaded recess has a warm strip over the preparation bench. Shelves
 // share one small map per merchandise type, including after a tile reload.
@@ -132,73 +188,74 @@ fn shelves(b: &Batch, kind: Kind) -> Mat {
     let name = format!("시장 진열대 {kind}");
     let key = mat(&name);
     if !b.kit.has(key) {
-        b.kit.sign(
-            &name,
-            &Arc::new(canvas_map(512., 160., |c, _, _| {
-                let fill = |x: f64, y: f64, w: f64, h: f64, color: canvas::Color| {
-                    c.set_fill_style(color);
-                    c.fill_rect(x, y, w, h);
-                };
-                fill(0., 0., 512., 160., css("#342a25"));
-                let bar = kind == Kind::Pocha;
-                let cloth = kind == Kind::Cloth;
-                let goods = if cloth {
-                    [css("#9d8f8a"), css("#9a6458"), css("#6b7f81"), css("#e1c997")]
-                } else if kind == Kind::Fruit {
-                    [css("#697542"), css("#a55031"), css("#a38548"), css("#77533d")]
-                } else {
-                    [css("#43725c"), css("#556042"), css("#9c7137"), css("#8c4e39")]
-                };
-                for i in (0..3).map(f64::from) {
-                    let y = 41. + i * 49.;
-                    fill(0., y, 512., 5., css("#898074"));
-                    let width = if cloth {
-                        49.
-                    } else if bar {
-                        13.
-                    } else {
-                        25.
-                    };
-                    for j in (0..js::ceil(512. / width) as i32).map(f64::from) {
-                        let x = j * width + 1.;
-                        let h = 13. + ((i + 3.) * 17. + j * 13.) % 10.;
-                        let color = goods[((i + j * 3.) % 4.) as usize];
-                        fill(x, y - h, width - 2., h, color);
-                        if bar {
-                            fill(x + 4., y - h - 9., 4., 10., color);
-                        }
-                        fill(x, y - h * 0.68, width - 2., if bar { 7. } else { 3. }, css("#c1b39d"));
-                    }
-                }
-                for x in [0., 170., 340., 505.] {
-                    fill(x, 0., 7., 160., css("#5e534c"));
-                }
-                if bar || kind == Kind::Cup {
-                    for i in (0..4).map(f64::from) {
-                        let x = 182. + 36. * i;
-                        fill(x, 14., 31., 91., css("#e7d5a8"));
-                        c.set_text_align(Align::Center);
-                        c.set_font(Font::new(&["sans-serif"], 700, 19.));
-                        c.set_fill_style(css("#722a1b"));
-                        let words = if bar {
-                            ["잔치국수", "닭발", "물회", "해물파전"]
-                        } else {
-                            ["컵밥", "제육", "라면", "김치"]
-                        };
-                        for (k, s) in words[i as usize].chars().enumerate() {
-                            c.fill_text(&s.to_string(), x + 16., 35. + k as f64 * 20., None);
-                        }
-                    }
-                    fill(0., 110., 512., 50., css("#6c6560"));
-                }
-            })),
-            0.53,
-        );
+        b.kit.sign(&name, &Arc::new(canvas_map(512., 160., |c, _, _| draw_shelves(c, kind))), 0.53);
     }
     b.own_sign(key);
     key
 }
 // type Ground=Pick<SeoulLand,'ground'|'plantingClear'>
+fn draw_paving(c: &Pen, w: f64, h: f64, kind: Kind) {
+    let (fruit, cloth) = (kind == Kind::Fruit, kind == Kind::Cloth);
+    let rng = random(7326.);
+    let red = kind == Kind::Pocha;
+    c.set_fill_style(css("#736d64"));
+    c.fill_rect(0., 0., w, h);
+    let tile = if red { 14. } else { 20. };
+    let step = if cloth { 9. } else { 16. };
+    for j in (0..js::ceil(h / step) as i32).map(f64::from) {
+        for k in (-1..js::ceil(w / tile) as i32).map(f64::from) {
+            let x = k * tile + (j % 2.) * tile * 0.5;
+            let y = j * step;
+            let level = js::round(
+                (if red {
+                    122.
+                } else if cloth {
+                    140.
+                } else {
+                    177.
+                }) + rng.next() * 32.,
+            );
+            let level = level as f32;
+            c.set_fill_style(if red { rgba(level, 93., 75., 1.) } else { rgba(level, level - 5., level - 13., 1.) });
+            c.fill_rect(x, y, tile - 1., step - 1.);
+            c.set_fill_style(css("#ffffff37"));
+            c.fill_rect(x, y, tile - 1., 1.);
+        }
+    }
+    if fruit {
+        let start = 119.;
+        c.set_fill_style(css("#6d6964"));
+        c.fill_rect(0., start, w, h - 2. * start);
+        for _ in 0..80000 {
+            c.set_fill_style(if rng.next() > 0.5 { css("#29272230") } else { css("#eeeae026") });
+            c.fill_rect(rng.next() * w, start + rng.next() * (h - 2. * start), 1.5, 1.5);
+        }
+        for y in [start, h - start - 12.] {
+            c.set_fill_style(css("#413e3990"));
+            c.fill_rect(0., y, w, 12.);
+            let mut x = 4.;
+            while x < w {
+                c.set_fill_style(css("#343637"));
+                c.fill_rect(x, y, 30., 12.);
+                c.set_fill_style(css("#888681"));
+                let mut i = 1.;
+                while i < 30. {
+                    c.fill_rect(x + i, y, 1., 12.);
+                    i += 3.;
+                }
+                x += 239.;
+            }
+        }
+    }
+    let mut shadow = Gradient::linear(0., 0., 0., h);
+    shadow.add_color_stop(0., css("#241e1ab5"));
+    shadow.add_color_stop(0.22, css("#27211a65"));
+    shadow.add_color_stop(0.36, css("#29241800"));
+    shadow.add_color_stop(0.83, css("#29241800"));
+    shadow.add_color_stop(1., css("#2e29226f"));
+    c.set_fill_style(&shadow);
+    c.fill_rect(0., 0., w, h);
+}
 // Fit walkways to the rendered terrain triangles. In Songhyeon the packed
 // street layer omits the narrow alley between the two shop fronts. Preserve
 // its clear centre strip, with a granite curb and drainage channel each side.
@@ -247,67 +304,7 @@ fn frontage(b: &Batch, land: &dyn Land, row: &Row) {
     let name = format!("Market paving {kind}");
     let key = mat(&name);
     if !b.kit.has(key) {
-        let map = Arc::new(canvas_map(1024., 512., |c, w, h| {
-            let rng = random(7326.);
-            let red = kind == Kind::Pocha;
-            c.set_fill_style(css("#736d64"));
-            c.fill_rect(0., 0., w, h);
-            let tile = if red { 14. } else { 20. };
-            let step = if cloth { 9. } else { 16. };
-            for j in (0..js::ceil(h / step) as i32).map(f64::from) {
-                for k in (-1..js::ceil(w / tile) as i32).map(f64::from) {
-                    let x = k * tile + (j % 2.) * tile * 0.5;
-                    let y = j * step;
-                    let level = js::round(
-                        (if red {
-                            122.
-                        } else if cloth {
-                            140.
-                        } else {
-                            177.
-                        }) + rng.next() * 32.,
-                    );
-                    let level = level as f32;
-                    c.set_fill_style(if red { rgba(level, 93., 75., 1.) } else { rgba(level, level - 5., level - 13., 1.) });
-                    c.fill_rect(x, y, tile - 1., step - 1.);
-                    c.set_fill_style(css("#ffffff37"));
-                    c.fill_rect(x, y, tile - 1., 1.);
-                }
-            }
-            if fruit {
-                let start = 119.;
-                c.set_fill_style(css("#6d6964"));
-                c.fill_rect(0., start, w, h - 2. * start);
-                for _ in 0..80000 {
-                    c.set_fill_style(if rng.next() > 0.5 { css("#29272230") } else { css("#eeeae026") });
-                    c.fill_rect(rng.next() * w, start + rng.next() * (h - 2. * start), 1.5, 1.5);
-                }
-                for y in [start, h - start - 12.] {
-                    c.set_fill_style(css("#413e3990"));
-                    c.fill_rect(0., y, w, 12.);
-                    let mut x = 4.;
-                    while x < w {
-                        c.set_fill_style(css("#343637"));
-                        c.fill_rect(x, y, 30., 12.);
-                        c.set_fill_style(css("#888681"));
-                        let mut i = 1.;
-                        while i < 30. {
-                            c.fill_rect(x + i, y, 1., 12.);
-                            i += 3.;
-                        }
-                        x += 239.;
-                    }
-                }
-            }
-            let mut shadow = Gradient::linear(0., 0., 0., h);
-            shadow.add_color_stop(0., css("#241e1ab5"));
-            shadow.add_color_stop(0.22, css("#27211a65"));
-            shadow.add_color_stop(0.36, css("#29241800"));
-            shadow.add_color_stop(0.83, css("#29241800"));
-            shadow.add_color_stop(1., css("#2e29226f"));
-            c.set_fill_style(&shadow);
-            c.fill_rect(0., 0., w, h);
-        }));
+        let map = Arc::new(canvas_map(1024., 512., |c, w, h| draw_paving(c, w, h, kind)));
         b.kit.set(&name, Material { map: Some(map), roughness: 0.92, ..Material::standard() });
     }
     strip(back + width / 2., width, 0.045, key, 0xffffff);
@@ -329,6 +326,14 @@ fn frontage(b: &Batch, land: &dyn Land, row: &Row) {
             }
         }
     }
+}
+fn draw_glow(c: &Pen) {
+    let mut g = Gradient::radial(64., 64., 0., 64., 64., 64.);
+    g.add_color_stop(0., css("#ffd79ea8"));
+    g.add_color_stop(0.47, css("#ffca8145"));
+    g.add_color_stop(1., css("#fca84400"));
+    c.set_fill_style(&g);
+    c.fill_rect(0., 0., 128., 128.);
 }
 pub fn korean_stalls(b: &Batch, land: &dyn Land, i: f64, j: f64) {
     for row in &ROWS {
@@ -468,14 +473,7 @@ pub fn korean_stalls(b: &Batch, land: &dyn Land, i: f64, j: f64) {
             // additive pass keeps the pavers visible without a light per stall.
             let glow = mat("Market counter glow");
             if !b.kit.has(glow) {
-                let map = Arc::new(canvas_map(128., 128., |c, _, _| {
-                    let mut g = Gradient::radial(64., 64., 0., 64., 64., 64.);
-                    g.add_color_stop(0., css("#ffd79ea8"));
-                    g.add_color_stop(0.47, css("#ffca8145"));
-                    g.add_color_stop(1., css("#fca84400"));
-                    c.set_fill_style(&g);
-                    c.fill_rect(0., 0., 128., 128.);
-                }));
+                let map = Arc::new(canvas_map(128., 128., |c, _, _| draw_glow(c)));
                 let pool = Material { map: Some(map), transparent: true, depth_write: false, ..Material::basic() };
                 b.kit.set("Market counter glow", Material { blending: Blending::Additive, ..pool });
             }
@@ -703,7 +701,7 @@ mod tests {
     use super::*;
     use crate::oracle::{Value, check, model};
     use crate::scene::park_bikes::bike_rack;
-    use crate::scene::storefronts::testing::{Ground, batch, compare, finished};
+    use crate::scene::storefronts::testing::{Ground, batch, drawn, finished};
 
     #[test]
     fn same_as_web() {
@@ -725,15 +723,26 @@ mod tests {
                 Value::List(input.list().iter().map(one).collect())
             }
             "drawings" => {
-                let kits: Vec<_> = input["places"].list().iter().map(|p| tile(p).kit).collect();
+                let kinds = [Kind::Cup, Kind::Pocha, Kind::Cloth, Kind::Fruit];
                 let one = |v: &Value| {
-                    let key = mat(v[0].text());
-                    let kit = kits.iter().find(|k| k.has(key)).unwrap();
-                    let map = kit.material(key).map.clone().unwrap();
-                    let crate::texture::Image::Canvas(c) = &map.image else { panic!("no canvas") };
-                    compare(&c.pen, &v[1])
+                    let (name, ops) = (v[0].text(), &v[1]);
+                    if name == "Market counter glow" {
+                        return drawn(128., 128., draw_glow, ops);
+                    }
+                    for kind in kinds {
+                        if name == format!("시장 진열대 {kind}") {
+                            return drawn(512., 160., |c| draw_shelves(c, kind), ops);
+                        }
+                        if name == format!("Market paving {kind}") {
+                            return drawn(1024., 512., |c| draw_paving(c, 1024., 512., kind), ops);
+                        }
+                        if let Some(i) = menus(kind).iter().position(|t| name.strip_prefix("시장 ") == Some(t)) {
+                            return drawn(512., 64., |c| draw_valance(c, 512., 64., kind, i as f64), ops);
+                        }
+                    }
+                    panic!("{name}")
                 };
-                Value::List(input["ops"].list().iter().map(one).collect())
+                Value::List(input.list().iter().map(one).collect())
             }
             _ => panic!("{case}"),
         });

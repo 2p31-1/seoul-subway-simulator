@@ -1,5 +1,5 @@
 //! Train dimensions, liveries and line names (src/seoul/stock.ts).
-use crate::canvas::{Ink, hex};
+use crate::canvas::{hex, Ink};
 use crate::identity::Label;
 
 /// One row of `stock`.

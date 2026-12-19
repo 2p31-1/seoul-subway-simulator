@@ -2,22 +2,21 @@
 //!
 //! Every line of the Seoul network has a code starting with `K`, so the
 //! drawings the web keeps for the Tokyo lines are not here.
-use super::board::StationBoard;
 use super::korean_signs::{
-    Agency, KoreanSigns, NAMWIRYE_READING, address, among, hue, is_korail, korean_signs, poster, same, sign_operator, station_font,
+    address, among, hue, is_korail, korean_signs, poster, same, sign_operator, station_font, Agency, KoreanSigns, NAMWIRYE_READING,
 };
-use super::nine_signs::{IslandSigns, NineSigns, nine_signs};
+use super::nine_signs::{nine_signs, IslandSigns, NineSigns};
 use super::sign_readings::{reading, readings};
-use super::station_plaques::{Panel, airport_diagram, column_plaque, spread, station_plaque};
-use super::stop_guide::{StopGuideState, stop_display, stop_guide_state, stop_plate};
+use super::station_plaques::{airport_diagram, column_plaque, spread, station_plaque, Panel};
+use super::stop_guide::{stop_display, stop_guide_state, stop_plate, StopGuideState};
 use crate::canvas::canvas_map;
+use crate::canvas::{css, hex, Align, Baseline, Font, Ink, Outline, Pen, Stack};
 use crate::course::{Course, Platform};
 use crate::identity::{display_line, draw_mark, draw_operator};
 use crate::js;
-use crate::lines::{Line, Network, Stop, main_code};
-use crate::material::{Side, Surfaces, mat};
+use crate::lines::{main_code, Line, Network, Stop};
+use crate::material::{mat, Side, Surfaces};
 use crate::seoul::ko::sign_text;
-use crate::canvas::{Align, Baseline, Ink, Font, Outline, Pen, Stack, css, hex};
 use std::sync::Arc;
 
 pub use super::nine_signs::{Painter, SignKey};
@@ -59,6 +58,8 @@ pub struct CityGlass {
     pub name: SignKey,
     pub gap: SignKey,
 }
+/// A copy with some keys replaced shares the sheets of the first.
+#[derive(Clone)]
 pub struct Signs {
     pub name: SignKey,
     opposite: SignKey,
@@ -93,14 +94,28 @@ pub struct Signs {
     pub far_header: SignKey,
     /// Four boards on the surface platforms of the Gyeonggang line.
     pub wayfinding: Option<[SignKey; 4]>,
-    pub islands: Option<IslandSigns>,
+    // Both islands of Line 9, where local and express trains stop apart.
+    pub nine_local_name: Option<SignKey>,
+    pub nine_express_name: Option<SignKey>,
+    pub nine_far_local_name: Option<SignKey>,
+    pub nine_far_express_name: Option<SignKey>,
+    pub nine_local_header: Option<SignKey>,
+    pub nine_express_header: Option<SignKey>,
+    pub nine_far_local_header: Option<SignKey>,
+    pub nine_far_express_header: Option<SignKey>,
+    pub nine_local_platform: Option<SignKey>,
+    pub nine_express_platform: Option<SignKey>,
+    pub nine_far_local_platform: Option<SignKey>,
+    pub nine_far_express_platform: Option<SignKey>,
+    pub nine_local_band: Option<SignKey>,
+    pub nine_express_band: Option<SignKey>,
     pub korail: bool,
-    pub board: StationBoard,
     guide: Guide,
     keys: Vec<SignKey>,
     kit: Arc<Surfaces>,
 }
 /// The stop position display and what it shows.
+#[derive(Clone)]
 struct Guide {
     at: f64,
     entrance: f64,
@@ -114,7 +129,11 @@ impl Signs {
     /// On the other track both the traveller and the board normal reverse.
     /// The stations stay in geographical order, with the arrow at the new head.
     pub fn name_for(&self, other: bool) -> SignKey {
-        if other { self.opposite } else { self.name }
+        if other {
+            self.opposite
+        } else {
+            self.name
+        }
     }
     /// Redraws the stop position display when its reading changes.
     pub fn update_guide(&mut self, position: f64, open: f64, elapsed: f64) -> bool {
@@ -362,9 +381,7 @@ impl Art {
         p.begin_path();
         p.arc(122., 98., 21., 0., js::PI * 2.);
         p.fill();
-        p.fill_path(&Outline::svg(
-            "M91 64L152 68L145 83H99Z M90 172V133L109 124H134L154 133V172H139V144H135V178H109V144H105V172Z",
-        ));
+        p.fill_path(&Outline::svg("M91 64L152 68L145 83H99Z M90 172V133L109 124H134L154 133V172H139V144H135V178H109V144H105V172Z"));
         self.text(p, "역무실", 398., 88., 83., navy, 278., BOLD);
         self.text(p, "Station Room", 418., 176., 47., navy, 311., MEDIUM);
         self.text(p, "车站服务中心  駅務室", 756., 179., 34., navy, 323., MEDIUM);
@@ -731,21 +748,31 @@ impl Maker<'_> {
         key
     }
     fn make(
-        &mut self, id: &'static str, (width, height): (usize, usize), brightness: f64, draw: impl Fn(&Art, &Pen) + Send + Sync + 'static,
+        &mut self,
+        id: &'static str,
+        (width, height): (usize, usize),
+        brightness: f64,
+        draw: impl Fn(&Art, &Pen) + Send + Sync + 'static,
     ) -> SignKey {
         let art = self.art.clone();
         self.boxed(id, width, height, brightness, Box::new(move |p| draw(&art, p)))
     }
     fn make_if(
-        &mut self, when: bool, id: &'static str, size: (usize, usize), brightness: f64,
+        &mut self,
+        when: bool,
+        id: &'static str,
+        size: (usize, usize),
+        brightness: f64,
         draw: impl Fn(&Art, &Pen) + Send + Sync + 'static,
     ) -> Option<SignKey> {
         when.then(|| self.make(id, size, brightness, draw))
     }
 }
 
-/// The drawings go to `queue`, or are painted at once without one.
-pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network, queue: Option<&mut Vec<Sheet>>) -> Signs {
+/// The drawings go to `queue`, or are painted at once without one. `led` is
+/// the first picture of the arrival board, `StationBoard::paint`: the
+/// station keeps the board, as it updates it.
+pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network, led: Painter, queue: Option<&mut Vec<Sheet>>) -> Signs {
     let line = &c.line;
     let code = &*st.stop.code;
     let korail = is_korail(line, code, st.outside);
@@ -863,12 +890,12 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let office = m.make_if(oksu_rail, "station-office", (960, 240), PLAIN, Art::office);
     let yongsan_transfer = m.make_if(oksu_rail, "transfer-notice", (480, 736), PLAIN, Art::yongsan_transfer);
     let map = m.make("map", (2048, 512), 0.79, Art::map);
-    let led = m.make("led", (1280, 360), 1.05, |a, p| StationBoard::new(&a.course, &a.st, a.korail).paint(p));
+    let led = m.boxed("led", 1280, 360, 1.05, led);
     let disc_plate = code == "P144-1";
     let stop_size = (256, if disc_plate { 256 } else { 320 });
     let stop = m.make("stop", stop_size, 0.74, move |a, p| {
         let (w, h) = (stop_size.0 as f64, stop_size.1 as f64);
-        stop_plate(p, w, h, &a.st.stop.name, a.line.train.count as f64, disc_plate, a.korail);
+        stop_plate(p, w, h, &a.st.stop.name, a.line.train.count, disc_plate, a.korail);
     });
     let has_guide = !disc_plate && st.siding.as_deref() != Some("bypass");
     let indicator = m.make_if(has_guide, "stop-guide", GUIDE_SIZE, 1.3, |_, p| {
@@ -892,8 +919,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
             .make_if(kh || directional, "farHeader", header_size, PLAIN, |a, p| a.header(p, a.next.as_ref(), a.prev.as_ref()))
             .unwrap_or(header),
     };
-    let gangnam_guide =
-        m.make_if(gangnam, "gangnamGuide", (1280, 256), PLAIN, |a, p| a.ko.gangnam_guide(p, a.course.dir, a.toward));
+    let gangnam_guide = m.make_if(gangnam, "gangnamGuide", (1280, 256), PLAIN, |a, p| a.ko.gangnam_guide(p, a.course.dir, a.toward));
     let wayfinding = (kh && st.outside).then(|| {
         let mut i = 0;
         ["direction0", "direction1", "direction2", "direction3"].map(|id| {
@@ -922,6 +948,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let mall = m.make_if(yongsan, "mall", (768, 320), PLAIN, Art::mall);
     let store = m.make_if(yongsan, "store", (512, 196), PLAIN, Art::store);
 
+    let islands = nine.and_then(|n| n.islands);
+    let island = |pick: fn(&IslandSigns) -> SignKey| islands.as_ref().map(pick);
     let keys = sheets.iter().map(|s| s.key).collect();
     match queue {
         Some(queue) => queue.append(&mut sheets),
@@ -962,9 +990,21 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         header,
         far_header,
         wayfinding,
-        islands: nine.and_then(|n| n.islands),
+        nine_local_name: island(|i| i.local_name),
+        nine_express_name: island(|i| i.express_name),
+        nine_far_local_name: island(|i| i.far_local_name),
+        nine_far_express_name: island(|i| i.far_express_name),
+        nine_local_header: island(|i| i.local_header),
+        nine_express_header: island(|i| i.express_header),
+        nine_far_local_header: island(|i| i.far_local_header),
+        nine_far_express_header: island(|i| i.far_express_header),
+        nine_local_platform: island(|i| i.local_platform),
+        nine_express_platform: island(|i| i.express_platform),
+        nine_far_local_platform: island(|i| i.far_local_platform),
+        nine_far_express_platform: island(|i| i.far_express_platform),
+        nine_local_band: island(|i| i.local_band),
+        nine_express_band: island(|i| i.express_band),
         korail,
-        board: StationBoard::new(c, st, korail),
         guide: Guide {
             at: st.d,
             entrance: st.half + c.half_train,
@@ -979,12 +1019,74 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
 }
 
 #[cfg(test)]
+impl Signs {
+    /// Plain materials under the names of the web fields, `sign-farHeader`,
+    /// for tests of the stations that hang the signs.
+    #[allow(dead_code)]
+    pub(crate) fn stand_in(kit: &Arc<Surfaces>, nine: bool) -> Self {
+        let key = |name: &str| kit.set(name, crate::material::Material::basic());
+        Self {
+            name: key("sign-name"),
+            opposite: key("sign-opposite"),
+            plaque: None,
+            column: None,
+            city_glass: None,
+            exterior: key("sign-exterior"),
+            lift_name: Some(key("sign-liftName")),
+            warning: Some(key("sign-warning")),
+            store: Some(key("sign-store")),
+            mall: Some(key("sign-mall")),
+            ads: [0, 1, 2, 3].map(|i| key(&format!("sign-ad{i}"))),
+            tower_ad: Some(key("sign-towerAd")),
+            gangnam_guide: Some(key("sign-gangnamGuide")),
+            pole: key("sign-pole"),
+            far_pole: key("sign-farPole"),
+            platform: key("sign-platform"),
+            far_platform: Some(key("sign-farPlatform")),
+            exit: key("sign-exit"),
+            far_exit: key("sign-farExit"),
+            waiting: Some(key("sign-waiting")),
+            daiso: Some(key("sign-daiso")),
+            office: Some(key("sign-office")),
+            yongsan_transfer: Some(key("sign-yongsanTransfer")),
+            map: key("sign-map"),
+            led: key("sign-led"),
+            stop: key("sign-stop"),
+            indicator: Some(key("sign-indicator")),
+            car: key("sign-car"),
+            operator: key("sign-operator"),
+            header: key("sign-header"),
+            far_header: key("sign-farHeader"),
+            wayfinding: Some([0, 1, 2, 3].map(|i| key(&format!("sign-wayfinding{i}")))),
+            nine_local_name: nine.then(|| key("sign-nineLocalName")),
+            nine_express_name: nine.then(|| key("sign-nineExpressName")),
+            nine_far_local_name: nine.then(|| key("sign-nineFarLocalName")),
+            nine_far_express_name: nine.then(|| key("sign-nineFarExpressName")),
+            nine_local_header: nine.then(|| key("sign-nineLocalHeader")),
+            nine_express_header: nine.then(|| key("sign-nineExpressHeader")),
+            nine_far_local_header: nine.then(|| key("sign-nineFarLocalHeader")),
+            nine_far_express_header: nine.then(|| key("sign-nineFarExpressHeader")),
+            nine_local_platform: nine.then(|| key("sign-nineLocalPlatform")),
+            nine_express_platform: nine.then(|| key("sign-nineExpressPlatform")),
+            nine_far_local_platform: nine.then(|| key("sign-nineFarLocalPlatform")),
+            nine_far_express_platform: nine.then(|| key("sign-nineFarExpressPlatform")),
+            nine_local_band: nine.then(|| key("sign-nineLocalBand")),
+            nine_express_band: nine.then(|| key("sign-nineExpressBand")),
+            korail: false,
+            guide: Guide { at: 0., entrance: 20., flash_error: false, bar: false, calls: false, shown: None },
+            keys: vec![],
+            kit: kit.clone(),
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::course::Track;
-    use crate::oracle::{Value, course, line, web};
+    use crate::oracle::{course, line, web, Value};
     use crate::seoul::service::Service;
-    use seoul_canvas::trace::{NoPictures, compare};
+    use seoul_canvas::trace::{compare, NoPictures};
 
     fn check_panel(web: &Value, panel: &Option<Arc<Panel>>) {
         let Some(p) = panel else { return assert_eq!(*web, Value::Null) };
@@ -996,7 +1098,6 @@ mod tests {
         assert_eq!(web["bands"].list().iter().map(Value::nums).collect::<Vec<_>>(), p.bands.iter().copied().map(row).collect::<Vec<_>>());
     }
     fn check_station(web: &Value, s: &Signs, sheets: &[Sheet], errors: &mut Vec<String>) -> usize {
-        let island = |pick: fn(&IslandSigns) -> SignKey| s.islands.as_ref().map(pick);
         let key = |name: &str| match name {
             "name" => Some(s.name),
             "opposite" => Some(s.opposite),
@@ -1025,20 +1126,20 @@ mod tests {
             "operator" => Some(s.operator),
             "header" => Some(s.header),
             "farHeader" => Some(s.far_header),
-            "nineLocalName" => island(|i| i.local_name),
-            "nineExpressName" => island(|i| i.express_name),
-            "nineFarLocalName" => island(|i| i.far_local_name),
-            "nineFarExpressName" => island(|i| i.far_express_name),
-            "nineLocalHeader" => island(|i| i.local_header),
-            "nineExpressHeader" => island(|i| i.express_header),
-            "nineFarLocalHeader" => island(|i| i.far_local_header),
-            "nineFarExpressHeader" => island(|i| i.far_express_header),
-            "nineLocalPlatform" => island(|i| i.local_platform),
-            "nineExpressPlatform" => island(|i| i.express_platform),
-            "nineFarLocalPlatform" => island(|i| i.far_local_platform),
-            "nineFarExpressPlatform" => island(|i| i.far_express_platform),
-            "nineLocalBand" => island(|i| i.local_band),
-            "nineExpressBand" => island(|i| i.express_band),
+            "nineLocalName" => s.nine_local_name,
+            "nineExpressName" => s.nine_express_name,
+            "nineFarLocalName" => s.nine_far_local_name,
+            "nineFarExpressName" => s.nine_far_express_name,
+            "nineLocalHeader" => s.nine_local_header,
+            "nineExpressHeader" => s.nine_express_header,
+            "nineFarLocalHeader" => s.nine_far_local_header,
+            "nineFarExpressHeader" => s.nine_far_express_header,
+            "nineLocalPlatform" => s.nine_local_platform,
+            "nineExpressPlatform" => s.nine_express_platform,
+            "nineFarLocalPlatform" => s.nine_far_local_platform,
+            "nineFarExpressPlatform" => s.nine_far_express_platform,
+            "nineLocalBand" => s.nine_local_band,
+            "nineExpressBand" => s.nine_express_band,
             _ => panic!("{name}"),
         };
         let names = web["names"].entries();
@@ -1047,7 +1148,9 @@ mod tests {
         }
         // Nothing the web leaves out.
         let has = |name: &str| names.iter().any(|e| e.0 == name);
-        for field in ["liftName", "warning", "store", "towerAd", "gangnamGuide", "farPlatform", "waiting", "office", "indicator", "nineLocalName"] {
+        for field in
+            ["liftName", "warning", "store", "towerAd", "gangnamGuide", "farPlatform", "waiting", "office", "indicator", "nineLocalName"]
+        {
             assert_eq!(key(field).is_some(), has(field), "{field}");
         }
         let keys = |v: &Value| v.list().iter().map(|n| mat(n.text())).collect::<Vec<_>>();
@@ -1066,6 +1169,7 @@ mod tests {
             assert_eq!((web["width"].num(), web["height"].num()), (sheet.width as f64, sheet.height as f64), "{name}");
             assert_eq!((web["brightness"].num(), web["alphaTest"].num()), (sheet.brightness, sheet.alpha_test), "{name}");
             assert_eq!(web["side"].num(), 0., "{name}");
+            // Compared with the arrival board.
             if name.ends_with("_led") {
                 continue;
             }
@@ -1096,7 +1200,7 @@ mod tests {
             for (i, web) in v["input"]["chosen"].nums().into_iter().zip(output) {
                 let st = &c.stations[i as usize];
                 let mut sheets = vec![];
-                let s = signs(&kit, &c, st, &net, Some(&mut sheets));
+                let s = signs(&kit, &c, st, &net, Box::new(|_| ()), Some(&mut sheets));
                 let before = errors.len();
                 count += check_station(web, &s, &sheets, &mut errors);
                 errors[before..].iter_mut().for_each(|e| *e = format!("{case} {e}"));

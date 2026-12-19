@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {createHash} from 'node:crypto'
 import {fork} from 'node:child_process'
-import {fileURLToPath} from 'node:url'
+import {fileURLToPath,pathToFileURL} from 'node:url'
 import {bundleTrace,regions,root,scene} from './coverage-trace.mjs'
 import {compare,digest,nativeDraws,packNative,passed,slice,webDraws} from './coverage-scene.mjs'
 import {loadInputs} from './coverage-inputs.mjs'
@@ -24,7 +24,8 @@ const command=rest.shift(),results=path.join(flags.out,'results.jsonl'),table=pa
 export const readResults=()=>fs.existsSync(results)?[...new Map(fs.readFileSync(results,'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l)).map(r=>[r.id,r])).values()]:[]
 const choose=terms=>{
   // 중간에 멈춰도 모든 계통이 고르게 들어가도록 계통마다 한 곳씩 돌아가며 실행한다.
-  const turn=['hall1','bridge-1','surface1','platform-1','tunnel1','start-1','portal1'],rank=p=>{const i=turn.indexOf(p.place+p.dir);return p.place?i<0?turn.length:i:-1}
+  // 손으로 더한 역은 지하역과 교량 다음에 넣는다.
+  const turn=['hall1','bridge-1','surface1','platform-1','tunnel1','start-1','portal1'],rank=p=>{const i=turn.indexOf(p.place+p.dir);return p.place?i<0?turn.length:i:1.5}
   const all=loadInputs().map(p=>[rank(p),p]).sort((a,b)=>a[0]-b[0]).map(v=>v[1])
   if(!terms.length)return all
   return all.filter(p=>terms.some(t=>t.startsWith('/')?new RegExp(t.slice(1,-1)).test(p.id):p.id===t))
@@ -60,10 +61,11 @@ async function worker(){
     try{
       const r=await scene(source,names,input,file),draws=webDraws(r.bytes,r.trace)
       const used=[]
-      for(const s of (await session.post('Profiler.takePreciseCoverage')).result)if(s.url===file)for(const f of s.functions){
+      for(const s of (await session.post('Profiler.takePreciseCoverage')).result)if(s.url===file||s.url===pathToFileURL(file).href)for(const f of s.functions){
         const at=f.ranges[0].startOffset,module=names[line(at)]?.replace(/^\+/,'')
         if(module?.startsWith('src/'))used.push([at,module,f.functionName,f.ranges[0].count])
       }
+      if(!used.length)throw Error('불린 함수 기록이 비어 있음')
       out={id:input.id,ms:Math.round(performance.now()-t),tally:r.tally,errors:r.errors,modules:digest(draws),native:check(draws,input.id),used}
     }catch(e){out={id:input.id,ms:Math.round(performance.now()-t),failed:String(e.stack??e)}}
     process.send(out)

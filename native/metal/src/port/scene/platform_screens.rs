@@ -6,7 +6,7 @@ use crate::js;
 use crate::lines::Stop;
 use crate::train::passenger_art::{campaign, rect};
 use crate::train::saloon_profile::saloon_profile;
-use crate::train::seated_load::{seat_density, seat_tier};
+use crate::train::seated_load::{seat_density, seat_tier, Stock};
 use std::sync::Arc;
 
 const WHITE: Ink = hex(0xf5f7ff);
@@ -163,10 +163,10 @@ fn text_in(p: &Pen, s: &str, x: f64, y: f64, size: f64, color: Ink, width: f64, 
 // onto one line in the train strip and the second-arrival column.
 fn label(p: &Pen, s: &str, x: f64, y: f64, size: f64, color: Ink, width: f64) {
     let letters: Vec<u16> = s.encode_utf16().collect();
-    let mid = js::length(s) / 2.;
+    let mid = js::length(s) as f64 / 2.;
     let mut split = 0.;
-    if js::length(s) * size > width * 2.5 {
-        for i in js::upto(1., js::length(s) - 1., 1.) {
+    if js::length(s) as f64 * size > width * 2.5 {
+        for i in js::upto(1., js::length(s) as f64 - 1., 1.) {
             if letters[i as usize] == 32 && js::abs(i - mid) < js::abs(split - mid) {
                 split = i;
             }
@@ -242,24 +242,25 @@ impl PlatformScreen {
     // denotes the platform where the display is mounted, including on a loop.
     fn location(&self, p: &Pen, d: &BoardDisplay) {
         let Self { st, stops, style, .. } = self;
+        let index = st.index as f64;
         let en = d.page % 2. == 1.;
         let count = if self.course.line.code == "K2" {
             js::min(4., stops.len() as f64 - 1.)
         } else {
-            js::min(4., st.index + 1.)
+            js::min(4., (st.index as f64) + 1.)
         };
         // Leave room for full-width labels at both ends and the centre bezel
         // on the left-hand side of the Incheon information screen.
         let step = if count == 1. { 0. } else { 484. / (count - 1.) };
-        let start = st.index - count + 1.;
-        let at = |i: f64| 562. - (st.index - i) * step;
+        let start = (st.index as f64) - count + 1.;
+        let at = |i: f64| 562. - ((st.index as f64) - i) * step;
         let rail = *style == "bokjeong";
         let bar = self.ink;
-        rect(p, 8., 291., 624., 14., bar);
-        for i in js::through(start, st.index, 1.) {
+        rect(p, 8., 291., 624., 14., bar, 0.);
+        for i in js::through(start, (st.index as f64), 1.) {
             let x = at(i);
             let s = self.station(i).unwrap();
-            let here = i == st.index;
+            let here = i == (st.index as f64);
             let color = if here { YELLOW } else { WHITE };
             if i > start {
                 text(p, "› › ›", x - step * 0.5, 297., 19., WHITE, 61.);
@@ -286,7 +287,7 @@ impl PlatformScreen {
         }
         let train = |marker: Option<f64>| {
             let Some(marker) = marker else { return };
-            if marker < start || marker > st.index {
+            if marker < start || marker > (st.index as f64) {
                 return;
             }
             let x = at(marker);
@@ -294,7 +295,7 @@ impl PlatformScreen {
             rect(p, x - 20., 255., 40., 17., hex(0x30435f), 4.);
             rect(p, x - 15., 276., 7., 5., hex(0xed402f), 2.);
             rect(p, x + 8., 276., 7., 5., hex(0xed402f), 2.);
-            rect(p, x - 22., 269., 44., 4., bar);
+            rect(p, x - 22., 269., 44., 4., bar, 0.);
         };
         train(d.following.as_ref().map(|f| f.marker));
         train(d.marker);
@@ -333,7 +334,7 @@ impl PlatformScreen {
         } else {
             String::new()
         };
-        rect(p, 0., 0., 1280., 360., hex(0x1d1b19));
+        rect(p, 0., 0., 1280., 360., hex(0x1d1b19), 0.);
         let y = if two { 97. } else { 67. };
         rail_text(p, tr("This train", "이번열차"), 271., y, if two { 98. } else { 91. }, LIME, 455.);
         rail_text(p, ":", 524., y, 94., LIME, 56.);
@@ -414,7 +415,7 @@ impl PlatformScreen {
         } else {
             String::new()
         };
-        rect(p, 0., 0., 1280., 360., hex(0x151510));
+        rect(p, 0., 0., 1280., 360., hex(0x151510), 0.);
         if let (Some(other), false, false) = (&d.other_train, d.arriving, d.here) {
             let type2 = if other.express {
                 tr("Express", "급행")
@@ -476,14 +477,14 @@ impl PlatformScreen {
             );
             text(p, &d.status, 640., 232., 75., ORANGE, 1150.);
         }
-        if let Some(marker) = d.marker.filter(|m| *m >= st.index - 2. && *m <= st.index) {
-            let x = 1090. + (marker - st.index) * 450.;
+        if let Some(marker) = d.marker.filter(|m| *m >= (st.index as f64) - 2. && *m <= (st.index as f64)) {
+            let x = 1090. + (marker - (st.index as f64)) * 450.;
             rect(p, x - 52., 276., 104., 19., if d.express { RED } else { LIME }, 8.);
         }
         matrix(p);
-        rect(p, 0., 300., 1280., 60., hex(0x191a1d));
+        rect(p, 0., 300., 1280., 60., hex(0x191a1d), 0.);
         for i in js::through(-2., 0., 1.) {
-            let stop = self.station(st.index + i);
+            let stop = self.station((st.index as f64) + i);
             if let Some(stop) = stop {
                 text(p, if en { &stop.en } else { &stop.name }, 1090. + i * 450., 333., 40., WHITE, 347.);
             }
@@ -494,8 +495,8 @@ impl PlatformScreen {
         let st = &self.st;
         let en = d.page % 2. == 1.;
         let tr = |english, ko| if en { english } else { ko };
-        let next = self.station(st.index + 1.);
-        rect(p, 0., 0., 640., 57., hex(0xf3f5fb));
+        let next = self.station((st.index as f64) + 1.);
+        rect(p, 0., 0., 640., 57., hex(0xf3f5fb), 0.);
         rect(p, 148., -24., 322., 81., self.ink, 40.);
         text(p, "서울교통공사", 76., 28., 19., hex(0x144785), 128.);
         text(p, &st.stop.name, 308., 18., 22., WHITE, 248.);
@@ -769,9 +770,9 @@ impl PlatformScreen {
         let out = self.course.dir == 1.;
         let row = &self.stops;
         let now = &d.now;
-        rect(p, 0., 0., 640., 360., hex(0x050607));
-        rect(p, 0., 0., 640., 68., hex(0xeafbff));
-        rect(p, 261., 0., 118., 222., hex(0x0055ab));
+        rect(p, 0., 0., 640., 360., hex(0x050607), 0.);
+        rect(p, 0., 0., 640., 68., hex(0xeafbff), 0.);
+        rect(p, 261., 0., 118., 222., hex(0x0055ab), 0.);
         text(p, "AREX", 320., 32., 28., WHITE, 102.);
         text(p, now, 320., 140., 35., WHITE, 106.);
         for side in [-1., 1.] {
@@ -816,11 +817,11 @@ impl PlatformScreen {
                 text(p, "—", x, 143., 36., hex(0xb6c2c7), 218.);
             }
         }
-        rect(p, 0., 222., 640., 138., WHITE);
-        rect(p, 0., 267., 640., 10., hex(0x009ad5));
+        rect(p, 0., 222., 640., 138., WHITE, 0.);
+        rect(p, 0., 267., 640., 10., hex(0x009ad5), 0.);
         for i in js::through(-2., 2., 1.) {
             let x = 320. + 122. * i;
-            let at = self.st.index + (if out { i } else { -i });
+            let at = (self.st.index as f64) + (if out { i } else { -i });
             let Some(s) = row.get(at as usize).filter(|_| at >= 0.) else {
                 continue;
             };
@@ -840,9 +841,9 @@ impl PlatformScreen {
     fn incheon(&self, p: &Pen, d: &BoardDisplay) {
         let en = d.page % 2. == 1.;
         let tr = |english, ko| if en { english } else { ko };
-        rect(p, 0., 0., 640., 360., hex(0x12141e));
-        rect(p, 149., 14., 2., 220., hex(0xa8b0bd));
-        rect(p, 154., 142., 469., 2., hex(0xa8b0bd));
+        rect(p, 0., 0., 640., 360., hex(0x12141e), 0.);
+        rect(p, 149., 14., 2., 220., hex(0xa8b0bd), 0.);
+        rect(p, 154., 142., 469., 2., hex(0xa8b0bd), 0.);
         text(p, "인천교통공사", 80., 46., 18., WHITE, 119.);
         if let Some(date) = d.date {
             text(
@@ -889,8 +890,7 @@ impl PlatformScreen {
     fn regional(&self, p: &Pen, d: &BoardDisplay) {
         let st = &self.st;
         let en = d.page % 2. == 1.;
-        let tr = |english, ko| if en { english } else { ko };
-        rect(p, 0., 0., 640., 62., self.ink);
+        rect(p, 0., 0., 640., 62., self.ink, 0.);
         text(p, &st.stop.code, 73., 35., 32., WHITE, 107.);
         text(p, if en { &st.stop.en } else { &st.stop.name }, 312., 34., 39., WHITE, 332.);
         text(p, &d.now, 546., 34., 32., WHITE, 130.);
@@ -909,7 +909,11 @@ impl PlatformScreen {
         if train.doors.is_empty() || d.now.is_empty() {
             return false;
         }
-        let plan = saloon_profile(train);
+        let Some(plan) = saloon_profile(train) else { return false };
+        let spec = Stock {
+            code: &train.code,
+            number: &train.number,
+        };
         let en = d.page % 2. == 1.;
         let tr = |english, ko| if en { english } else { ko };
         let step = 562. / train.count;
@@ -925,7 +929,7 @@ impl PlatformScreen {
         if !js::truthy(banks) {
             return false;
         }
-        rect(p, 0., 0., 640., 308., hex(0x06080d));
+        rect(p, 0., 0., 640., 308., hex(0x06080d), 0.);
         p.save();
         if self.st.stop.code == "126" {
             let mut glow = Gradient::linear(0., 0., 0., 308.);
@@ -957,7 +961,7 @@ impl PlatformScreen {
         text(p, tr("Occupancy", "혼잡도"), 511., 61., 33., WHITE, 184.);
         for k in js::upto(0., train.count, 1.) {
             let car = train.count - k - 1.;
-            let tier = seat_tier(car, density, plan.count, banks, train);
+            let tier = seat_tier(car, density, plan.count, banks, spec);
             let x = 39. + step * k;
             rect(
                 p,
@@ -1004,12 +1008,12 @@ impl PlatformScreen {
         let tr = |english, ko| if en { english } else { ko };
         let load = self.style == "cityHall" && self.load(p, d);
         if !load {
-            campaign(p, js::floor(d.page / 2.) + self.st.index, 640., 308.);
+            campaign(p, js::floor(d.page / 2.) + (self.st.index as f64), 640., 308.);
         }
-        rect(p, 0., 308., 640., 52., hex(0xad160e));
+        rect(p, 0., 308., 640., 52., hex(0xad160e), 0.);
         let loop_ = self.course.line.code == "K2" && !en && d.dest.ends_with(" 방면");
         let w = if loop_ { 153. } else { 94. };
-        rect(p, 0., 308., w, 52., hex(0xe8edf8));
+        rect(p, 0., 308., w, 52., hex(0xe8edf8), 0.);
         text(
             p,
             if loop_ { &d.dest } else { tr("Notice", "알림") },
@@ -1029,7 +1033,7 @@ impl PlatformScreen {
     pub fn draw(&self, p: &Pen, d: &BoardDisplay) {
         let kind = self.style;
         p.save();
-        rect(p, 0., 0., 1280., 360., DARK);
+        rect(p, 0., 0., 1280., 360., DARK, 0.);
         if kind == "rail" || kind == "gyeongui" {
             self.korail(p, d);
         } else if kind == "nine" {
@@ -1071,7 +1075,7 @@ impl PlatformScreen {
                 p.translate(640., 0.);
             }
             self.notice(p, d);
-            rect(p, if swapped { 631. } else { -9. }, 0., 18., 360., hex(0x14171b));
+            rect(p, if swapped { 631. } else { -9. }, 0., 18., 360., hex(0x14171b), 0.);
         }
         p.restore();
     }

@@ -23,18 +23,18 @@ const STEEL: u32 = 0x737d82;
 // OSM platform outlines 627904277/8, 627907299/300 and 628199134/7.
 // Actual section is asymmetric along its length. The high roof covers
 // the hall and the side canopies continue beyond it on the viaduct.
-fn vault_length(name: &str) -> _ {
+fn vault_length(name: &str) -> f64 {
 if name == "삼동" { 40. } else { if name == "경기광주" { 36. } else { 0. } }
 }
 
 pub fn hall_height(st: &Platform, d: f64) -> f64 {
-let half = vault_length(st.stop.name);
+let half = vault_length(&st.stop.name);
 if half != 0. && (d - st.d).abs() < half { if st.stop.name == "삼동" { 7.8 } else { 9.08 } } else { 0. }
 }
 
 fn vault(b: &Batch, st: &Platform, mid: f64, r: f64) {
 let samdong = st.stop.name == "삼동";
-let half = vault_length(st.stop.name);
+let half = vault_length(&st.stop.name);
 let a = st.d - half;
 let z = st.d + half;
 let peak = if samdong { 8.08 } else { 9.38 };
@@ -205,7 +205,7 @@ Arc::new(LatheGeometry(&outline.map(|[x, y]| v2(x, y)), &[48.]).bound())
 });
 
 fn forecourt(b: &Batch, st: &Platform, labels: &Signs) {
-let name = st.stop.name;
+let name = &*st.stop.name;
 let Some((t, q, l, w, height, wall, trim)) = frontage(name) else { return };
 let dir = b.course.dir;
 let access = platform_access(&b.course, st);
@@ -345,7 +345,8 @@ let mut d = access + k * pitch / 2.;
 while d > a + 1. && d < z - 1. {
 let w = width(d);
 b.box_(Mat::CEMENT, d, center(d), -1.61, 2. * w, 0.56, 1.24, 0x8c8d86);
-for off in if w > 5. { [-0.6, 0.6] } else { [0.] } {
+let offsets: &[f64] = if w > 5. { &[-0.6, 0.6] } else { &[0.] };
+for off in offsets {
 b.pole(Mat::CEMENT, d, center(d) + w * off, -4.43, 0.74, 6.32, 0xb4b7ae);
 }
 d += k * pitch;
@@ -357,7 +358,7 @@ d += k * pitch;
 // columns as the railway. The open area between is used for parking.
 fn undercroft(b: &Batch, st: &Platform, mid: f64, r: f64, a: f64, z: f64) {
 let elevated = st.stop.name == "삼동" || st.stop.name == "경기광주";
-let seed = random(st.i + 332.);
+let seed = random(st.i as f64 + 332.);
 let dir = b.course.dir;
 let wide = if st.stop.name == "삼동" { 13.4 } else { 17.2 };
 let ground = -6.31;
@@ -438,11 +439,11 @@ vehicle(d + k * 1.28, q(3.98), s * HALF, ground);
 
 pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f64, z: f64, f: f64) {
 forecourt(b, st, labels);
-if st.siding == "inner" || st.side > 0. {
+if st.siding.as_deref() == Some("inner") || st.side > 0. {
 station_deck(b, st);
 }
 let mid = gap_at(&b.course, st.d) / 2.;
-let name = st.stop.name;
+let name = &*st.stop.name;
 let r = js::max_of(aprons.iter().map(|p| p.right)) - mid + 0.28;
 let samdong = name == "삼동";
 let gwangju = name == "경기광주";
@@ -537,3 +538,30 @@ b.box_(Mat::STEEL, q, x + fence * 1.18, h, 0.084, 0.067, 5.08, METAL);
 }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::scene::guro_yard::fixture::{drawn, labels};
+    use crate::scene::gyeongwon_yard::fixture::{course, floor, sides};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/gyeonggang", |_, input| {
+let c = course(input);
+let hall = |st: &Platform| {
+    // Odd stations get one island between the tracks, without a fence.
+    let gap = gap_at(&c, st.d);
+    let island = [Apron { left: st.edge, right: gap - st.edge, fence: 0. }];
+    let sides = sides(&c, st);
+    let aprons = if st.index % 2 == 1 { &island[..] } else { &sides[..] };
+    drawn(&c, |b| gyeonggang_station(b, st, aprons, &labels(&b.kit, false), st.d - st.half, st.d + st.half, floor(&c)))
+};
+Value::object([
+    ("height", c.stations.iter().map(|s| [-41., -37., 0., 35.9, 36.].map(|t| hall_height(s, s.d + t))).collect::<Vec<_>>().into()),
+    ("halls", c.stations.iter().filter(|s| s.outside).map(hall).collect::<Vec<_>>().into()),
+])
+        });
+    }
+}

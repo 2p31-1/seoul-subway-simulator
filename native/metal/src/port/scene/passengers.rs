@@ -183,6 +183,13 @@ impl Passengers {
             m.force_single_pass = false;
         });
     }
+    /// Builds every model ahead of time, for a worker thread: about 30 ms.
+    pub fn prepare() {
+        for id in 0..OUTFITS {
+            commuter(id, true);
+            commuter(id, false);
+        }
+    }
     /// Hands the groups to the renderer. `car` is the one given to the last
     /// `update`.
     pub fn sync(&mut self, t: &Coaches, car: usize, sink: &mut dyn SceneSink) {

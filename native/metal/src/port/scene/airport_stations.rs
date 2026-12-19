@@ -230,3 +230,32 @@ b.box_(Mat::CEMENT, if s < 0. { a } else { z }, gap / 2., 6.53, gap + 5.3, 0.74,
 }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::scene::guro_yard::fixture::{KIT, bench, drawn, labels, station};
+    use crate::scene::way::gap_at;
+    use crate::scene::gyeongwon_yard::fixture::{course, floor, sides};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/airport-stations", |_, input| {
+let c = course(input);
+let hall = |code: &&str| {
+    let st = station(&c, code);
+    drawn(&c, |b| {
+        airport_station(b, st, &sides(&c, st), &labels(&b.kit, false), st.d - st.half, st.d + st.half, floor(&c), gap_at(&c, st.d), &bench(b))
+    })
+};
+let halls: Vec<_> = ["A10", "A11"].iter().map(hall).collect();
+let light = [LightMode::Day, LightMode::Dusk, LightMode::Night].map(|mode| {
+    airport_light(&KIT, mode);
+    KIT.material(DAYLIGHT).color.to_array()
+});
+airport_light(&KIT, LightMode::Day);
+Value::object([("halls", halls.into()), ("light", light.to_vec().into())])
+        });
+    }
+}

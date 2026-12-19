@@ -1,11 +1,11 @@
 //! Platform signs of the Seoul network (src/scene/koreanSigns.ts).
 use super::sign_readings::readings;
 use super::station_plaques::spread;
+use crate::canvas::{hex, Align, Baseline, Font, Gradient, Ink, Join, Outline, Pen, Stack};
 use crate::course::Platform;
 use crate::identity::display_line;
 use crate::js;
 use crate::lines::{Line, Stop};
-use crate::canvas::{Align, Baseline, Ink, Font, Gradient, Join, Outline, Pen, Stack, hex};
 use std::sync::Arc;
 
 const BLUE: Ink = hex(0x07559d);
@@ -43,7 +43,11 @@ pub(super) fn word(text: &str) -> &str {
 }
 /// `+code`: NaN when the station code has letters or a suffix.
 pub(super) fn address(code: &str) -> f64 {
-    if code.bytes().all(|c| c.is_ascii_digit()) { code.parse().unwrap_or(0.) } else { f64::NAN }
+    if code.bytes().all(|c| c.is_ascii_digit()) {
+        code.parse().unwrap_or(0.)
+    } else {
+        f64::NAN
+    }
 }
 fn station_reading(s: &Stop) -> &'static str {
     // Some AREX stops share the same characters across the two columns.
@@ -70,7 +74,11 @@ fn english(s: &Stop) -> &str {
     }
 }
 fn short_name(s: &Stop) -> String {
-    if js::length(&s.name) == 2 { spread(&s.name, "  ") } else { s.name.clone() }
+    if js::length(&s.name) == 2 {
+        spread(&s.name, "  ")
+    } else {
+        s.name.clone()
+    }
 }
 const CITY_HALL_201: &str = "市厅   シチョン";
 // "Korail" and "Seoul" are the local faces preloaded by World. Prefer
@@ -225,7 +233,8 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>]) -> Kor
     let seoul_metro = sign_operator(line, &s.code, st.outside).ko == "서울교통공사";
     let directional = seoul_metro || kwangwoon || suwon || hongik_rail || (rail && st.outside) || airport || hongik || (arex && st.outside);
     KoreanSigns {
-        line: line.clone(), color: hue(line),
+        line: line.clone(),
+        color: hue(line),
         s: s.clone(),
         siding: st.siding.clone(),
         outside: st.outside,
@@ -1025,7 +1034,15 @@ impl KoreanSigns {
             let at_left = self.jayang;
             let x = if at_left { 137. } else { 1143. };
             let center = if at_left { 757. } else { 523. };
-            self.badge(p, x, 128., 101., if self.jayang { "7" } else { "3" }, if self.jayang { hex(0x697623) } else { hex(0xe46719) }, WHITE);
+            self.badge(
+                p,
+                x,
+                128.,
+                101.,
+                if self.jayang { "7" } else { "3" },
+                if self.jayang { hex(0x697623) } else { hex(0xe46719) },
+                WHITE,
+            );
             // Fixed wayfinding lists interchange hubs rather than the selected
             // train's short-working destination. Reverse for the other platform.
             let (ko, en) = if self.jayang {

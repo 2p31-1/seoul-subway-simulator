@@ -1,6 +1,7 @@
 //! src/scene/namwirye.ts
 use crate::course::Platform;
 use crate::js;
+use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::open_station::{Apron, Bench};
@@ -130,7 +131,7 @@ let w = if screen { 2.16 } else { 2.56 };
 let h = if screen { 0.61 } else { 0.51 };
 for k in [-1., 1.] {
 b.box_(Mat::STEEL, m, q + k * 0.77, roof - 1.49, 0.043, 2.79, 0.043, SLATE);
-b.face(if screen { &labels.led } else { &labels.platform }, m + k * 0.085, q, f + 2.75, w, h, if k > 0. { PI } else { 0. }, 0xffffff, 0.);
+b.face(if screen { labels.led } else { labels.platform }, m + k * 0.085, q, f + 2.75, w, h, if k > 0. { PI } else { 0. }, 0xffffff, 0.);
 }
 b.box_(Mat::RUBBER, m, q, f + 2.75, w + 0.091, h + 0.073, 0.16, 0x1f2630);
 }
@@ -170,7 +171,7 @@ b.box_(Mat::PAINT, at(t), q, 9.22, 0.121, 4.65, 0.105, IVORY);
 b.box_(Mat::GLASS, at(-8.), stair, 9.22, 3.2, 4.65, 0.072, 0x86bac1);
 b.box_(Mat::STRIP, at(-3.5), stair, top - 0.24, 0.13, 0.077, 8.92, 0xf8f6e5);
 b.box_(Mat::PAINT, at(-8.), stair, f + 2.91, 2.34, 0.62, 0.16, SLATE);
-b.face(&labels.exit, at(-8.09), stair, f + 2.91, 2.25, 0.56, if dir > 0. { 0. } else { PI }, 0xffffff, 0.);
+b.face(labels.exit, at(-8.09), stair, f + 2.91, 2.25, 0.56, if dir > 0. { 0. } else { PI }, 0xffffff, 0.);
 // Jamsil-bound platform and ground-level hall on the north side.
 let hall = x(outer + 8.5);
 b.box_(Mat::CEMENT, st.d, hall, f - 2.34, 17., 4.68, 26., 0x9a9b96);
@@ -189,7 +190,7 @@ b.box_(Mat::STEEL, at(i * 1.1), x(outer + 1.5), f + 0.5, 1.7, 1., 0.28, ALUMINIU
 b.box_(Mat::LIGHT, at(i * 1.1), x(outer + 0.68), f + 0.9, 0.08, 0.056, 0.22, 0x4dfabb);
 }
 b.box_(Mat::BASE, st.d, x(outer + 0.1), f + 2.64, 0.17, 0.67, 2.61, SLATE);
-b.face(&labels.exit, st.d, x(outer), f + 2.64, 2.5, 0.63, -dir * HALF, 0xffffff, 0.);
+b.face(labels.exit, st.d, x(outer), f + 2.64, 2.5, 0.63, -dir * HALF, 0xffffff, 0.);
 // Glazed crossover and covered link towards Heolleung-ro.
 let passage = |from: f64, to: f64, t: f64, width: f64| {
 let u = x((from + to) / 2.);
@@ -320,3 +321,23 @@ b.sweep(Mat::STEEL, a, z, &[P(edge, h), P(edge, h + 0.042)], ALUMINIUM, 1., 3.2)
 supports(a, z, |d, _| support(b, d, &[0., gap], -2.72, gap + 2.72));
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::scene::guro_yard::fixture::{bench, drawn, labels, station};
+    use crate::scene::gyeongwon_yard::fixture::{chunks, course, floor, sides};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/namwirye", |_, input| {
+let c = course(input);
+let st = station(&c, "821");
+Value::object([
+    ("hall", drawn(&c, |b| namwirye_station(b, st, &sides(&c, st), &labels(&b.kit, false), floor(&c), gap_at(&c, st.d), &bench(b)))),
+    ("track", chunks(&c, st.d - 660., st.d + 660., 60., |b, a, z| namwirye_approach(b, a, z, st))),
+])
+        });
+    }
+}

@@ -30,6 +30,10 @@ pub(super) fn settings() -> Option<PathBuf> {
 impl Link {
     /// `muted` runs are silent and leave the saved settings alone.
     pub fn open(routes: &Arc<Vec<Route>>, muted: bool) -> Result<Self, String> {
+        // The earlier iOS screens keep their own driving model.
+        if cfg!(target_os = "ios") {
+            return Err("iOS의 이전 화면은 웹 운행 코드를 쓰지 않습니다.".into());
+        }
         let data = crate::data_path("");
         let public = data.parent().ok_or("자료 폴더를 찾지 못했습니다.")?;
         let setup = if muted {

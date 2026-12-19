@@ -16,6 +16,7 @@ pub mod environment;
 pub mod guro_profile;
 pub mod gyeongin_platforms;
 pub mod gyeongin_profile;
+pub mod intercity_schedule;
 pub mod ko;
 pub mod namtaeryeong_twist;
 pub mod network;
@@ -31,3 +32,5 @@ pub mod terminal;
 pub mod track_spacing;
 pub mod transfer_music;
 pub mod yongsan_profile;
+#[cfg(test)]
+pub(crate) mod tests;

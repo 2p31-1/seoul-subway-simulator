@@ -106,14 +106,14 @@ pub fn gayang_doors(
     let own = timed.map(|_| ["Gayang express A", "Gayang express B"].map(|name| Batch::new(&b.course, &b.kit, name)));
     let leaves = own.as_ref().map(|l| [&l[0], &l[1]]).or(leaves);
     let band = if fast { 0xbb1829 } else { 0x53687c };
-    let signs = labels.islands.as_ref();
-    let text = signs.map(|l| if fast { l.express_band } else { l.local_band });
-    let header = match signs {
-        Some(l) if remote => [l.far_local_header, l.far_express_header][usize::from(fast)],
-        Some(l) => [l.local_header, l.express_header][usize::from(fast)],
-        None if remote => labels.far_header,
-        None => labels.header,
+    let text = if fast { labels.nine_express_band } else { labels.nine_local_band };
+    let header = match (remote, fast) {
+        (false, false) => labels.nine_local_header,
+        (false, true) => labels.nine_express_header,
+        (true, false) => labels.nine_far_local_header,
+        (true, true) => labels.nine_far_express_header,
     };
+    let header = header.unwrap_or(if remote { labels.far_header } else { labels.header });
     let x = edge + s * 0.165;
     let top = f + 2.2;
     b.sweep(
@@ -308,11 +308,13 @@ fn lighting(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64, origin: f6
 fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool) {
     let dir = b.course.dir;
     let at = |d: f64| st.d + d * dir;
-    // Name and platform boards of the local and the express face.
-    let (local, express, boards) = match &labels.islands {
-        Some(l) if other => (l.far_local_name, l.far_express_name, [l.far_local_platform, l.far_express_platform]),
-        Some(l) => (l.local_name, l.express_name, [l.local_platform, l.express_platform]),
-        None => (labels.name_for(other), labels.name_for(other), [labels.platform; 2]),
+    let local = if other { labels.nine_far_local_name } else { labels.nine_local_name };
+    let local = local.unwrap_or_else(|| labels.name_for(other));
+    let express = if other { labels.nine_far_express_name } else { labels.nine_express_name }.unwrap_or(local);
+    let boards = if other {
+        [labels.nine_far_local_platform, labels.nine_far_express_platform]
+    } else {
+        [labels.nine_local_platform, labels.nine_express_platform]
     };
     for u in [-57., -3.] {
         let d = at(u);
@@ -366,7 +368,7 @@ fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool)
             b.box_(Mat::RUBBER, d, q, y, w + 0.082, h + 0.081, 0.129, COAL);
             for k in [-1., 1.] {
                 b.face(
-                    if led { labels.led } else { boards[usize::from(fast)] },
+                    if led { labels.led } else { boards[usize::from(fast)].unwrap_or(labels.platform) },
                     d + k * 0.069,
                     q,
                     y,
@@ -500,7 +502,7 @@ mod tests {
             if case.starts_with("안전문") {
                 let [edge, s, width, a, z] = ["edge", "s", "width", "a", "z"].map(|k| input[k].num());
                 let b = Batch::new(&c, &KIT, "");
-                let mut leaves = gayang_doors(&b, &labels(true), &input["positions"].nums(), edge, s, f, width, a, z, None);
+                let mut leaves = gayang_doors(&b, &labels(&KIT, true), &input["positions"].nums(), edge, s, f, width, a, z, None);
                 let Value::List(body) = model(&b.finish(), &KIT) else { unreachable!() };
                 let body = body.into_iter().map(|d| Value::List(vec![d])).collect();
                 let first = leaves.as_ref().map_or(Value::List(vec![]), matrices);
@@ -520,7 +522,7 @@ mod tests {
             let (gap, siding) = (input["gap"].num(), input["siding"].num());
             let aprons = gayang_aprons(st, gap, siding);
             let (a, z) = (st.d - st.half, st.d + st.half);
-            let signs = labels(input["fitted"].bool());
+            let signs = labels(&KIT, input["fitted"].bool());
             let hall = drawn(&c, |b| gayang_station(b, st, &aprons, &signs, a, z, f, 4.6, -5., gap + 5., &bench(b)));
             vec![Value::from(shape), platforms(&aprons), hall].into()
         });

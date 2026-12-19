@@ -112,6 +112,17 @@ check_sandbox() {
     (cd / && env -u SEOUL_DATA "$app/Contents/MacOS/seoul-metal" --mute --route K3 --station 옥수 --offset 417 \
         --capture "$container/Data/tmp/check.png")
     cp "$container/Data/tmp/check.png" "$out/sandbox.png"
+    # The web scene from the bundled files only: start screen, an elevated
+    # station (Line 3) and an underground one (Line 5), with frame times.
+    local route
+    for route in K3 K5; do
+        sed -e "s|@ROUTE@|$route|" -e "s|@SHOT@|$container/Data/tmp/$route|" \
+            release/scene-check.play > "$container/Data/tmp/$route.play"
+        (cd / && env -u SEOUL_DATA "$app/Contents/MacOS/seoul-metal" --live --mute --size 1440x810 \
+            --wall 1774008000000 --play "$container/Data/tmp/$route.play") 2>&1 | tee "$out/scene-$route.log"
+        grep -q "stage = .*on" "$out/scene-$route.log" || { echo "The $route scene did not start" >&2; exit 1; }
+        cp "$container/Data/tmp/$route"-{menu,drive}.png "$out/"
+    done
     # A path outside the container must be refused.
     if (cd / && env -u SEOUL_DATA "$app/Contents/MacOS/seoul-metal" --mute --capture "$out/escape.png") >/dev/null 2>&1 ||
         [[ -e "$out/escape.png" ]]; then

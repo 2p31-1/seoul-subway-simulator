@@ -5,7 +5,12 @@
 //! up for in the next step. Every update is a difference, so the window has
 //! to apply all of them, in order.
 use super::page::{Page, Setup, Status};
-use crate::ui::view::{self, Patch, View};
+use crate::ui::{
+    access,
+    event::Event,
+    gesture::Touches,
+    view::{self, Patch, View},
+};
 use serde_json::Value;
 use std::{
     sync::mpsc::{Receiver, Sender, channel},
@@ -15,6 +20,11 @@ use std::{
 pub enum Order {
     /// Input, as a JavaScript statement.
     Script(String),
+    Event(Event),
+    /// Safe area of a touch screen. The next size takes it up.
+    Insets([f32; 4]),
+    /// Whether updates list the elements of the page.
+    Describe(bool),
     Size {
         width: u32,
         height: u32,
@@ -43,6 +53,11 @@ pub struct Update {
     pub cursor: String,
     /// A text field has the focus.
     pub typing: bool,
+    /// The same, as the system keyboard needs it.
+    pub field: Option<access::Field>,
+    /// After `Order::Describe`, when something changed.
+    pub elements: Option<Vec<access::Element>>,
+    pub fullscreen: bool,
     pub answer: Option<String>,
     /// Milliseconds the step took on the worker.
     pub spent: f64,
@@ -59,22 +74,51 @@ pub struct Worker {
 struct Station {
     page: Page,
     ready: bool,
+    touch: Option<[f32; 4]>,
+    touches: Touches,
+    describe: bool,
 }
 
 impl Station {
     fn open(setup: Setup, (width, height, scale): (u32, u32, f64)) -> Result<Self, String> {
-        view::open(View::new(width, height, scale, false, setup.public.clone()));
+        let touch = setup.touch;
+        let mut first = View::new(width, height, scale, touch.is_some(), setup.public.clone());
+        // The page builds its start screen inside the safe area.
+        first.resize(width, height, scale, touch.is_some(), touch.unwrap_or_default());
+        view::open(first);
         let page = Page::with_scene(setup, crate::ui::script::install)?;
-        let mut station = Self { page, ready: false };
+        let mut station = Self {
+            page,
+            ready: false,
+            touch,
+            touches: Touches::default(),
+            describe: false,
+        };
         station.size(width, height, scale)?;
         Ok(station)
     }
 
     fn size(&mut self, width: u32, height: u32, scale: f64) -> Result<(), String> {
-        view::with(|v| v.resize(width, height, scale, false, [0.; 4]));
+        let (coarse, insets) = (self.touch.is_some(), self.touch.unwrap_or_default());
+        view::with(|v| v.resize(width, height, scale, coarse, insets));
         self.page
             .resize(f64::from(width) / scale, f64::from(height) / scale, scale);
         self.layout()
+    }
+
+    fn event(&mut self, event: Event) -> Result<(), String> {
+        match event {
+            Event::Touch { phase, id, x, y, seconds } => {
+                let events = view::with(|v| self.touches.touch(v, phase, id, [x, y], seconds));
+                events.iter().try_for_each(|e| self.page.run(&e.script()))
+            }
+            Event::Blur | Event::Visible(false) => {
+                let held = self.touches.cancel();
+                let all = held.iter().chain([&event]);
+                all.map(|e| self.page.run(&e.script())).fold(Ok(()), Result::and)
+            }
+            _ => self.page.run(&event.script()),
+        }
     }
 
     /// Tell the page about canvases whose boxes changed.
@@ -91,6 +135,7 @@ impl Station {
 
     fn tick(&mut self, dt: f64, wall: f64) -> Result<Update, String> {
         let start = std::time::Instant::now();
+        view::with(|v| self.touches.step(v, dt));
         self.page.tick(dt, wall)?;
         self.layout()?;
         // Nothing new is recorded while the trip is paused.
@@ -103,14 +148,19 @@ impl Station {
         };
         let (sounds, tunes) = self.page.sounds()?;
         self.ready = true;
+        let interface = view::patch();
+        let describe = self.describe && interface.is_some();
         Ok(Update {
             status: self.page.status.clone(),
             scene,
-            interface: view::patch(),
+            interface,
+            field: self.touch.and_then(|_| view::with(access::field)),
+            elements: describe.then(|| view::with(access::elements)),
             sounds,
             tunes,
             cursor: self.page.eval("game.cursor??'default'")?,
             typing: self.page.eval("ui.typing")? == "true",
+            fullscreen: self.page.eval("!!document.fullscreenElement")? == "true",
             answer: None,
             spent: start.elapsed().as_secs_f64() * 1e3,
         })
@@ -136,6 +186,23 @@ impl Worker {
                             // One failed event must not end the trip.
                             if let Err(e) = station.page.run(&source) {
                                 eprintln!("입력: {e}");
+                            }
+                            continue;
+                        }
+                        Order::Event(event) => {
+                            if let Err(e) = station.event(event) {
+                                eprintln!("입력: {e}");
+                            }
+                            continue;
+                        }
+                        Order::Insets(insets) => {
+                            station.touch = Some(insets);
+                            continue;
+                        }
+                        Order::Describe(on) => {
+                            if on != station.describe {
+                                station.describe = on;
+                                view::with(View::repaint);
                             }
                             continue;
                         }
@@ -180,6 +247,11 @@ impl Worker {
     }
     pub fn script(&self, source: impl Into<String>) {
         self.send(Order::Script(source.into()));
+    }
+
+    /// Another way in for input, usable from other threads.
+    pub fn orders(&self) -> Sender<Order> {
+        self.orders.clone().expect("the worker runs")
     }
 
     /// Ask for the next step. While one is running its time is added up.

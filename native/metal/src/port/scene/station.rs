@@ -1,4 +1,5 @@
 //! src/scene/station.ts
+use super::board::{BoardInput, StationBoard};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
 use super::geometry::{random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE};
 use super::gimpo_transfer::gimpo_transfer;
@@ -8,6 +9,8 @@ use super::gyeongin_station::{express_fence, gyeongin_aprons, gyeongin_bed};
 use super::han::yongsan_aprons;
 use super::incheon_terminal::incheon_terminal;
 use super::konkuk::{konkuk, konkuk_access};
+use super::korean_signs::is_korail;
+use super::materials::tile;
 use super::nine_station::nine_station;
 use super::open_station::{below_concourse, noryangjin_aprons, open_station, station_doors, Apron};
 use super::platform_access::register_exits;
@@ -17,6 +20,7 @@ use super::sindorim::sindorim_aprons;
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
+use crate::canvas::canvas_map;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{clamp, Network};
@@ -112,6 +116,8 @@ struct Core {
     nine: bool,
     metal: bool,
     seed: f64,
+    /// Seoul has fixed strips over the doors and wider column signs.
+    korea: bool,
     passing: RefCell<Option<Passing>>,
 }
 
@@ -152,6 +158,8 @@ pub struct Station {
     pub slide_b: Sliding,
     pub steps: Sliding,
     pub passing: Option<Passing>,
+    board: StationBoard,
+    kit: Arc<Surfaces>,
     door_width: f64,
     open: f64,
 }
@@ -193,6 +201,7 @@ impl Station {
         }
         let boxes = core.batch.boxes.take().unwrap_or_default();
         register_exits(c, st, &boxes, core.gap, &core.aprons.borrow());
+        let station = st;
         let Core {
             batch,
             slide_a,
@@ -204,16 +213,25 @@ impl Station {
             ..
         } = core;
         Self {
-            st,
+            st: station.clone(),
             labels,
             model: batch.finish(),
             slide_a: Sliding::new(slide_a),
             slide_b: Sliding::new(slide_b),
             steps: Sliding::new(steps),
             passing: passing.into_inner(),
+            board: StationBoard::new(c, station, is_korail(&c.line, &station.stop.code, station.outside)),
+            kit: kit.clone(),
             door_width: c.line.train.door_width,
             open: 0.,
         }
+    }
+    /// Redraws the departure board when what it shows has changed.
+    pub fn update_board(&mut self, sim: &BoardInput) -> bool {
+        let Some(shown) = self.board.update(sim) else { return false };
+        let map = canvas_map(1280., 360., |p, _, _| self.board.draw(p, &shown));
+        self.kit.edit(self.labels.led, false, |m| m.map = Some(Arc::new(map)));
+        true
     }
     /// Call `labels.update_guide` for the stopping guide.
     pub fn update(&mut self, open: f64, elapsed: f64) -> Moved {
@@ -270,14 +288,22 @@ impl Core {
             custom_aprons = Some(gayang_aprons(st, here, siding));
         }
         if gyeongin {
-            custom_aprons = Some(gyeongin_aprons(st, here, siding));
+            custom_aprons = Some(gyeongin_aprons(st, here, siding).to_vec());
         }
         if let Some(han) = &c.track.han {
             if name == "노량진" {
                 custom_aprons = Some(noryangjin_aprons(c, st));
             }
             if name == "용산" && han.road != "main" {
-                custom_aprons = Some(yongsan_aprons(c, st).to_vec());
+                custom_aprons = Some(
+                    yongsan_aprons(c, st)
+                        .map(|p| Apron {
+                            left: p.left,
+                            right: p.right,
+                            fence: p.fence,
+                        })
+                        .to_vec(),
+                );
             }
         }
         if stop == "140" && code.starts_with("K1") {
@@ -310,6 +336,7 @@ impl Core {
             wall = if st.side > 0. { -2.48 } else { -edge };
             far_wall = if st.side > 0. { edge } else { 2.48 };
         }
+        let board = StationBoard::new(c, st, is_korail(&c.line, &st.stop.code, st.outside));
         let batch = Batch::new(c, kit, "Station");
         *batch.boxes.borrow_mut() = Some(vec![]);
         Self {
@@ -318,7 +345,7 @@ impl Core {
             slide_b: Batch::new(c, kit, "Screen doors B"),
             steps: Batch::new(c, kit, "Gap fillers"),
             st: st.clone(),
-            labels: signs(kit, c, st, net),
+            labels: signs(kit, c, st, net, Box::new(move |p| board.paint(p)), None),
             c: c.clone(),
             side: st.side,
             a,
@@ -344,6 +371,7 @@ impl Core {
             nine: code.starts_with("K9") && !gayang && !stacked && !outdoor,
             metal: ["H", "M", "Z", "E", "N", "I"].contains(&code),
             seed: st.i as f64 * 23. + code.as_bytes()[0] as f64 * 31.,
+            korea: code.starts_with('K'),
             passing: RefCell::default(),
         }
     }
@@ -396,7 +424,7 @@ impl Core {
             return;
         }
         let [tiles, trim, dark, _] = self.palette;
-        let luminous = |d: f64| {
+        let luminous = |d: f64, _x: f64, _y: f64| {
             let pool = js::pow(js::cos((d - st.d) * js::PI / 5.8), 2.);
             let side_light = 0.35 + 0.5 * pool;
             (0.91 + side_light * 0.39)
@@ -695,7 +723,12 @@ impl Core {
                     }
                 }
             } else {
-                let tile_size = if plaque.is_some() { 2.4 } else { b.kit.tile(wall_mat) };
+                let tile_size = match wall_mat {
+                    _ if plaque.is_some() => 2.4,
+                    Mat::CEMENT => tile::CEMENT,
+                    Mat::PORCELAIN => tile::PORCELAIN,
+                    _ => tile::TILE,
+                };
                 b.sweep_with(
                     wall_mat,
                     a,
@@ -775,12 +808,7 @@ impl Core {
                 for dz in [-0.84, 0.84] {
                     b.box_(Mat::STEEL, d + dz, x + inset * sign, h, 0.105, 1.59, 1.59, 0x565d64);
                     b.face(
-                        &self
-                            .labels
-                            .ads
-                            .get(campaign.get() as usize)
-                            .cloned()
-                            .unwrap_or_else(|| format!("ad{}", js::string(campaign.get()))),
+                        self.labels.ads[campaign.get() as usize],
                         d + dz,
                         x + (inset + 0.062) * sign,
                         h,
@@ -842,7 +870,7 @@ impl Core {
                         );
                     } else if let (Some(plaque), true) = (plaque, is_label) {
                         let (width, height) = (plaque.width, plaque.height);
-                        if edge != null {
+                        if let Some(edge) = plaque.edge {
                             b.box_(Mat::STEEL, d, x + 0.037 * sign, h, 0.074, height + 0.054, width + 0.054, edge);
                         }
                         // Allow for the chord of the board against a curved wall.
@@ -923,7 +951,7 @@ impl Core {
         } = self;
         let t = &self.c.line.train;
         let korea = self.c.line.code.starts_with("K");
-        let full = korea || (self.c.line.code == "N" && st.i != 0.);
+        let full = korea || (self.c.line.code == "N" && st.i != 0);
         let width = js::max(1.96, t.door_width + 0.44);
         let top = f + (if full { 2.57 } else { 1.32 });
         let train_half = self.c.half_train;
@@ -966,7 +994,7 @@ impl Core {
             for &dz in &t.doors {
                 let d = centre - dz;
                 positions.push(d);
-                let sill = self.c.body_edge(centre, dz, side);
+                let sill = self.c.body_edge(centre, dz, side, None);
                 if edge - sill > 0.112 {
                     let pos = side * (sill + 0.745);
                     self.steps.box_r(
@@ -1003,7 +1031,9 @@ impl Core {
         let pattern = |edge_x: f64, s: f64, animated: bool| {
             let leaves = animated.then_some([&self.slide_a, &self.slide_b]);
             if self.gayang {
-                gayang_doors(b, &self.labels, &positions, edge_x, s, f, width, self.a, self.z, leaves);
+                if let Some(passing) = gayang_doors(b, &self.labels, &positions, edge_x, s, f, width, self.a, self.z, leaves) {
+                    self.passing.replace(Some(passing));
+                }
                 return;
             }
             let x = edge_x + s * 0.17;
@@ -1278,7 +1308,8 @@ impl Core {
                 }
                 continue;
             }
-            for &x in if self.stacked { &[column][..] } else { &[column, far] } {
+            let xs = if self.stacked { vec![column] } else { vec![column, far] };
+            for x in xs {
                 if s > 0. && js::abs(x - column) < 1. && x != column {
                     continue;
                 }
@@ -1409,11 +1440,11 @@ impl Core {
                 }
                 b.face(Mat::SHADOW, d, x, f + 0.026, 2., 1.7, 0., 0xffffff, -HALF);
                 let sign_x = x + delta * (radius + 0.025);
-                if self.labels.header.is_some() {
+                if self.korea {
                     let (width, height) = self.labels.column.as_ref().map_or((0.5, 0.667), |c| (c.width, c.height));
                     b.box_(Mat::STEEL, d, sign_x, f + 1.6, 0.042, height + 0.037, width + 0.036, 0x8d979b);
                     b.face(
-                        if x == column { &self.labels.pole } else { &self.labels.far_pole },
+                        if x == column { self.labels.pole } else { self.labels.far_pole },
                         d,
                         sign_x + delta * 0.024,
                         f + 1.6,
@@ -1811,11 +1842,12 @@ impl Core {
             }
         }
         if !ginza && !kyobashi {
-            for &x in if self.stacked {
-                &[-s * 1.2][..]
+            let xs = if self.stacked {
+                vec![-s * 1.2]
             } else {
-                &[-s * 1.2, gap + s * 1.2]
-            } {
+                vec![-s * 1.2, gap + s * 1.2]
+            };
+            for x in xs {
                 for i in js::upto(0., 4., 1.) {
                     let xx = x + i * 0.13;
                     b.sweep(
@@ -1853,11 +1885,11 @@ impl Core {
             } else {
                 None
             };
-            let d = if guide { st.d - 15.5 } else { bay };
+            let d = if guide.is_some() { st.d - 15.5 } else { bay };
             // Clear the 0.31 m deep screen-door heads, including the frame.
-            let x = s * (e + (if self.labels.header.is_some() { 1.67 } else { 1.49 }));
+            let x = s * (e + (if self.korea { 1.67 } else { 1.49 }));
             let h = js::min(3.96, self.floor + 2.57);
-            let korea = self.labels.header.is_some();
+            let korea = self.korea;
             if korea && d >= st.d - 11.8 && d < st.d + 1. {
                 continue;
             }
@@ -1865,7 +1897,7 @@ impl Core {
                 continue;
             }
             let exit = !korea && j % 3. == 2.;
-            let key = if exit { &*self.labels.exit } else { &*self.labels.platform };
+            let key = if exit { self.labels.exit } else { self.labels.platform };
             let width = if exit { 2.08 } else { 2.54 };
             b.box_(Mat::RUBBER, d, x, h, width, 0.578, 0.14, 0x343a3f);
             b.face(guide.unwrap_or(key), d - 0.074, x, h, width - 0.097, 0.494, 0., WHITE, 0.);
@@ -1873,7 +1905,7 @@ impl Core {
             for off in [-0.76, 0.76] {
                 b.box_(Mat::STEEL, d, x + off, (y + h) / 2., 0.035, y - h, 0.035, 0x7f888b);
             }
-            if !guide && j % 3. == 0. {
+            if guide.is_none() && j % 3. == 0. {
                 let single = single_board(&self.c.line.code, &st.stop.code);
                 let screen = if single { 1.19 } else { 2.38 };
                 let hanger = if single { 0.36 } else { 0.72 };
@@ -1987,7 +2019,8 @@ impl Core {
                 continue;
             }
             let marker = side * (edge + 0.36);
-            for &x in if self.stacked { &[marker][..] } else { &[marker, gap - marker] } {
+            let xs = if self.stacked { vec![marker] } else { vec![marker, gap - marker] };
+            for x in xs {
                 b.pole(Mat::BASE, d + dir * 0.5, x, floor + 1.32, 0.054, 2.62, 0x777875);
                 for j in js::upto(0., 5., 1.) {
                     b.pole(Mat::PAINT, d + dir * 0.5, x, floor + 0.5 + j * 0.34, 0.061, 0.16, 0xffb535);
@@ -2005,5 +2038,50 @@ impl Core {
             let d = at - 2.7 + o * 0.15;
             b.box_(Mat::LIGHT, d, 0., 0.01, 0.96, 0.008, 0.087, 0xffbd36);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course, line, model};
+    use crate::scene::platform_access::platform_exits;
+
+    /// Every draw of whole stations, with the doors partly open.
+    #[test]
+    fn same_as_web() {
+        check("scene/station", |_, input| {
+            let kit = Surfaces::open();
+            let c = course(input);
+            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
+            let st = &c.stations[input["index"].num() as usize];
+            let mut station = Station::new(&c, &kit, st, &net);
+            let exits = platform_exits(&c, st)
+                .iter()
+                .map(|e| {
+                    Value::object([
+                        ("d", e.d.into()),
+                        ("x", e.x.into()),
+                        ("y", e.y.into()),
+                        ("endD", e.end_d.into()),
+                        ("endX", e.end_x.into()),
+                        ("endY", e.end_y.into()),
+                        ("width", e.width.into()),
+                        ("steps", e.steps.into()),
+                    ])
+                })
+                .collect();
+            station.update(input["open"].num(), input["elapsed"].num());
+            let mut draws = vec![];
+            let mut put = |m: &Model| draws.extend(model(m, &kit).list().to_vec());
+            for leaf in station.passing.iter().flat_map(|p| &p.leaves) {
+                put(&leaf.model);
+            }
+            put(&station.model);
+            for s in [&station.slide_a, &station.slide_b, &station.steps] {
+                put(&s.model);
+            }
+            Value::object([("exits", Value::List(exits)), ("model", Value::List(draws))])
+        });
     }
 }

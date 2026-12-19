@@ -1,5 +1,5 @@
 //! src/scene/shopfronts.ts
-use crate::canvas::{self, Align, Baseline, Font, Pen, canvas_map, css, hex};
+use crate::canvas::{canvas_map, css, hex, Align, Baseline, Font, Ink, Pen};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material};
@@ -11,7 +11,6 @@ use crate::scene::materials::LightMode;
 use crate::scene::seoul_facades::SeoulBlock;
 use crate::scene::seoul_landmarks::pavement;
 use crate::scene::shop_map::{ShopKind, ShopSite};
-use crate::scene::street_finish::on_street;
 use std::sync::{Arc, LazyLock};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -191,11 +190,11 @@ fn lettering(c: &Pen, s: &Front) {
     let [base, fg, accent] = palette(s).map(hex);
     let Front { kind, name, seed, floor, .. } = *s;
     let dining = matches!(kind, ShopKind::Restaurant | ShopKind::Fastfood | ShopKind::Bar);
-    let rect = |x: f64, y: f64, w: f64, h: f64, color: canvas::Color| {
+    let rect = |x: f64, y: f64, w: f64, h: f64, color: Ink| {
         c.set_fill_style(color);
         c.fill_rect(x, y, w, h);
     };
-    let label = |x: f64, y: f64, size: f64, width: f64, color: canvas::Color, text: &str, serif: bool| {
+    let label = |x: f64, y: f64, size: f64, width: f64, color: Ink, text: &str, serif: bool| {
         c.set_font(if serif {
             Font::new(&["AppleMyungjo", "Batang", "serif"], 800, size)
         } else {
@@ -204,7 +203,7 @@ fn lettering(c: &Pen, s: &Front) {
         c.set_fill_style(color);
         c.fill_text(text, x, y, width);
     };
-    let circle = |x: f64, y: f64, r: f64, color: canvas::Color| {
+    let circle = |x: f64, y: f64, r: f64, color: Ink| {
         c.set_fill_style(color);
         c.begin_path();
         c.arc(x, y, r, 0., 2. * js::PI);
@@ -248,7 +247,7 @@ fn lettering(c: &Pen, s: &Front) {
     } else {
         120.
     };
-    let title_at = |y: f64, color: canvas::Color| {
+    let title_at = |y: f64, color: Ink| {
         label(
             center - (if right { 13. } else { 0. }),
             y,
@@ -415,7 +414,7 @@ fn apron(b: &Batch, s: &Front, land: &dyn Land, start: f64) {
     let ax = |u: f64, v: f64| x + c * u - d * v;
     let az = |u: f64, v: f64| z + d * u + c * v;
     let end = 1.96;
-    if [-width / 2., 0., width / 2.].into_iter().any(|u| on_street(&b.kit, ax(u, end), az(u, end), 0.04)) {
+    if [-width / 2., 0., width / 2.].into_iter().any(|u| b.on_street(ax(u, end), az(u, end), 0.04)) {
         return;
     }
     let y = |u: f64, v: f64| pavement(land, ax(u, v), az(u, v));
@@ -448,6 +447,12 @@ fn apron(b: &Batch, s: &Front, land: &dyn Land, start: f64) {
         b.add(&SHADE, Mat::BASE, &matrix, if i % 2. != 0. { 0xb7b4ae } else { 0xbcbab4 });
     }
 }
+/// The canvas of a tile and the cell of each tenant on it.
+struct Sheet {
+    width: f64,
+    height: f64,
+    origins: Vec<[f64; 2]>,
+}
 #[derive(Default)]
 pub struct Shopfronts {
     coffee: CafeFronts,
@@ -478,7 +483,7 @@ impl Shopfronts {
         let dz = js::sin(angle);
         let ax = |u: f64, v: f64| x + dx * u - dz * v;
         let az = |u: f64, v: f64| z + dz * u + dx * v;
-        let clear = |v: f64| [-w / 2., 0., w / 2.].into_iter().all(|u| !on_street(&b.kit, ax(u, v), az(u, v), 0.09));
+        let clear = |v: f64| [-w / 2., 0., w / 2.].into_iter().all(|u| !b.on_street(ax(u, v), az(u, v), 0.09));
         if !clear(0.48) {
             return;
         }
@@ -610,11 +615,7 @@ impl Shopfronts {
             Mat::LIGHT,
         );
     }
-    pub fn finish(&mut self, b: &Batch) {
-        self.coffee.finish(b);
-        if self.tenants.is_empty() {
-            return;
-        }
+    fn sheet(&self) -> Sheet {
         // Upper floors have no interior, so two sets of signs share one cell.
         // Keep the fascia at full resolution even on a dense commercial block.
         let ground = self.tenants.iter().filter(|t| t.0.floor == 1.).count() as f64;
@@ -636,6 +637,20 @@ impl Shopfronts {
                 [js::floor(cell % cols) * CELL_W, (js::floor(cell / cols) + cell % 1.) * CELL_H]
             })
             .collect();
+        Sheet { width, height, origins }
+    }
+    fn draw(&self, c: &Pen, origins: &[[f64; 2]]) {
+        for ((front, _), origin) in self.tenants.iter().zip(origins) {
+            c.set_transform(1., 0., 0., 1., origin[0], origin[1]);
+            lettering(c, front);
+        }
+    }
+    pub fn finish(&mut self, b: &Batch) {
+        self.coffee.finish(b);
+        if self.tenants.is_empty() {
+            return;
+        }
+        let Sheet { width, height, origins } = self.sheet();
         // Patches are local to each tenant until the tile's final size is known.
         let mut g = Geometry { vertices: std::mem::take(&mut self.vertices), ..Geometry::default() };
         g.has.uv = true;
@@ -648,12 +663,7 @@ impl Shopfronts {
         for k in (0..g.vertices.len() as u32).step_by(4) {
             g.indices.extend([k, k + 1, k + 2, k + 1, k + 3, k + 2]);
         }
-        let map = canvas_map(width, height, |c, _, _| {
-            for ((front, _), origin) in self.tenants.iter().zip(&origins) {
-                c.set_transform(1., 0., 0., 1., origin[0], origin[1]);
-                lettering(c, front);
-            }
-        });
+        let map = canvas_map(width, height, |c, _, _| self.draw(c, &origins));
         let map = Arc::new(map);
         let emissive_intensity = match self.mode {
             Some(LightMode::Night) => 1.19,
@@ -663,18 +673,23 @@ impl Shopfronts {
         // Each tile has its own sheet, released with the tile.
         let name = format!("Seoul shop signs {}", map.id);
         let lit = Material { map: Some(map.clone()), roughness: 0.56, emissive_map: Some(map), ..Material::standard() };
-        let key = own_material(b, &name, Material { emissive: color(0xffffff), emissive_intensity, ..lit });
+        let key = own_material(
+            b,
+            &name,
+            Material { name: "Seoul shop signs".into(), emissive: color(0xffffff), emissive_intensity, ..lit },
+        );
         b.push(Draw::new(g.compute_vertex_normals().bound(), key));
         self.tenants.clear();
         self.uv.clear();
     }
 }
-/// A material outside the shared table of the web: it keeps its front side
-/// and goes with the model that shows it.
+/// A material outside the shared table of the web: it keeps its own name and
+/// side, and goes with the model that shows it. `name` tells it from others.
 pub(super) fn own_material(b: &Batch, name: &str, material: Material) -> Mat {
-    let side = material.side;
+    let (side, title) = (material.side, material.name.clone());
     let key = b.kit.set(name, material);
     b.kit.edit(key, false, |m| {
+        m.name = title;
         m.side = side;
         m.force_single_pass = false;
     });
@@ -694,5 +709,22 @@ impl Front {
         let rest = [self.density, self.floor, self.floors].map(Value::from);
         let words = [self.name.into(), kind.into()];
         Value::List(numbers.into_iter().chain(words).chain(rest).chain([self.known.into(), self.seed.into()]).collect())
+    }
+}
+#[cfg(test)]
+impl Shopfronts {
+    /// Compares the sheets with those of the web, the one of the cafés first.
+    pub(super) fn compare(&self, ops: &[crate::oracle::Value]) -> crate::oracle::Value {
+        use crate::oracle::Value;
+        let mut pens = vec![];
+        pens.extend(self.coffee.traced());
+        if !self.tenants.is_empty() {
+            let Sheet { width, height, origins } = self.sheet();
+            let pen = Pen::new(width, height).traced();
+            self.draw(&pen, &origins);
+            pens.push(pen);
+        }
+        assert_eq!(pens.len(), ops.len());
+        Value::List(pens.iter().zip(ops).map(|(pen, ops)| super::storefronts::testing::compare(pen, ops)).collect())
     }
 }

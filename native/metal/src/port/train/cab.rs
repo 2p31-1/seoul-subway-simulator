@@ -165,7 +165,7 @@ fn twin_worktop(m: &CoachMesh, x: f64, b: f64, z: f64, korail: bool) {
             m.rod(RAIL, STAINLESS, [c, b + 0.726, h], [c, b + 0.734, h], 0.022, 14., 0.022, true);
             m.rod(
                 CONTROL,
-                vec![rgb(0x26906a), rgb(0x993038), rgb(0x404248), rgb(0xd2a13a)][((i + j) % 4.) as usize],
+                [rgb(0x26906a), rgb(0x993038), rgb(0x404248), rgb(0xd2a13a)][((i + j) % 4.) as usize],
                 [c, b + 0.734, h],
                 [c, b + 0.743, h],
                 0.016,
@@ -353,7 +353,7 @@ fn korail_controls(m: &CoachMesh, x: f64, b: f64, z: f64, modern: bool) {
             m.rod(RAIL, STAINLESS, stack(0.005)(0., v), stack(0.023)(0., v), 0.028, 18., 0.028, true);
             m.rod(
                 CONTROL,
-                vec![rgb(0x379774), rgb(0xbe3029), rgb(0xe9b636)][i as usize],
+                [rgb(0x379774), rgb(0xbe3029), rgb(0xe9b636)][i as usize],
                 stack(0.022)(0., v),
                 stack(0.034)(0., v),
                 0.021,
@@ -561,7 +561,7 @@ pub fn driver_cab(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, unoccupied: bool) 
                     );
                     m.rod(
                         if col == 0. || row == 2. { LIGHT } else { CONTROL },
-                        vec![rgb(0x26b186), rgb(0xc92325), rgb(0xf0c22d)][row as usize],
+                        [rgb(0x26b186), rgb(0xc92325), rgb(0xf0c22d)][row as usize],
                         [xx, y, z + 0.695],
                         [xx, y, z + 0.702],
                         if js::truthy(col) { 0.013 } else { 0.023 },
@@ -595,7 +595,7 @@ pub fn driver_cab(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, unoccupied: bool) 
                 m.box_(RAIL, STAINLESS, [cx, b + 0.76, z + 0.717], [0.041, 0.046, 0.012]);
                 m.box_(
                     if js::truthy(j % 3.) { CONTROL } else { LIGHT },
-                    vec![rgb(0xc08d19), rgb(0xdb3533), rgb(0x25864c), rgb(0xebb327)][(j % 4.) as usize],
+                    [rgb(0xc08d19), rgb(0xdb3533), rgb(0x25864c), rgb(0xebb327)][(j % 4.) as usize],
                     [cx, b + 0.764, z + 0.728],
                     [0.033, 0.031, 0.012],
                 );
@@ -611,7 +611,7 @@ pub fn driver_cab(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, unoccupied: bool) 
                     m.rod(CHROME, BOLT, [cx, b + 0.718, zz], [cx, b + 0.749, zz], 0.022, 16., 0.022, true);
                     m.rod(
                         CONTROL,
-                        vec![rgb(0x939397), rgb(0xdd2929), rgb(0x29965e), rgb(0xd2ac30), rgb(0x34926b)][j as usize],
+                        [rgb(0x939397), rgb(0xdd2929), rgb(0x29965e), rgb(0xd2ac30), rgb(0x34926b)][j as usize],
                         [cx, b + 0.748, zz],
                         [cx, b + 0.757, zz],
                         0.018,
@@ -685,7 +685,7 @@ pub fn driver_cab(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, unoccupied: bool) 
         let y = b + 0.927 - j * 0.024;
         m.box_(
             if j == 0. || j == 4. { LIGHT } else { CONTROL },
-            vec![rgb(0x72e8a3), rgb(0x382e21), rgb(0x544f3b), rgb(0x3c2826), rgb(0xe3a94c), rgb(0x131e27)][j as usize],
+            [rgb(0x72e8a3), rgb(0x382e21), rgb(0x544f3b), rgb(0x3c2826), rgb(0xe3a94c), rgb(0x131e27)][j as usize],
             [x - 0.013, y, z + 0.68],
             [0.032, 0.011, 0.007],
         );
@@ -718,7 +718,7 @@ pub fn driver_cab(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, unoccupied: bool) 
         m.rod(TRIM, rgb(0x202323), [p, base, z + 0.821], [p, base + 0.014, z + 0.821], 0.024, 10., 0.024, true);
         m.rod(
             CONTROL,
-            vec![rgb(0x379764), rgb(0x454947), rgb(0xaf3528)][j as usize],
+            [rgb(0x379764), rgb(0x454947), rgb(0xaf3528)][j as usize],
             [p, base + 0.012, z + 0.821],
             [p, base + 0.025, z + 0.821],
             0.017,
