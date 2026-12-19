@@ -76,6 +76,8 @@ pub struct Space {
     pub touch: bool,
     /// Parts which the case or the system covers: top, right, bottom, left.
     pub insets: [f32; 4],
+    /// Height of the system keyboard, which lies over the lower part.
+    pub keyboard: f32,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Plan {
@@ -120,6 +122,11 @@ impl Space {
             Plan::Beside => (0.53 * self.body()[0]).min(350.),
         }
     }
+}
+
+/// Around the screen while a keyboard would cover what is typed in.
+pub fn lifted(by: f32) -> Style {
+    Style { overflow: Overflow::Hidden, ..BLOCK.absolute_at([Px(-by), Px(0.), Px(by), Px(0.)]) }
 }
 
 /// Lengths of the panel.
