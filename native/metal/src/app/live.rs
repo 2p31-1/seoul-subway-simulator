@@ -4,17 +4,19 @@ use crate::{
     audio::Sound,
     render::{SurfaceSource, web::scene},
     sim::{
-        page::{Setup, wall_clock},
-        worker::{Order, Update, Worker},
+        page::Setup,
+        order::Order,
+        worker::{Update, Worker},
     },
     ui::event::Event,
+    wall_clock,
 };
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
     time::Instant,
 };
-use super::screen::Screen;
+use super::{measure::{Pace, footprint, replay_rate, report, rest}, screen::Screen};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -24,17 +26,12 @@ use winit::{
     window::{CursorIcon, Fullscreen, Window, WindowId},
 };
 
-/// The same game inside an iOS view, with this module's stage.
-#[cfg(any(target_os = "ios", test))]
-#[path = "../host/ios_app.rs"]
-mod ios_app;
-
 /// A screen with the renderer of the web scene.
-struct Stage {
+pub(crate) struct Stage {
     screen: Screen,
     scene: scene::Renderer,
     /// A scene packet has arrived and the trip is displayed.
-    shown: bool,
+    pub(crate) shown: bool,
     stale: bool,
     /// Packets which could not be applied.
     failures: usize,
@@ -51,7 +48,7 @@ impl std::ops::DerefMut for Stage {
     }
 }
 impl Stage {
-    fn new(source: SurfaceSource, size: (u32, u32), public: PathBuf, stream: bool) -> Result<Self, String> {
+    pub(crate) fn new(source: SurfaceSource, size: (u32, u32), public: PathBuf, stream: bool) -> Result<Self, String> {
         let screen = Screen::new(source, size)?;
         let mut scene = scene::Renderer::new(screen.device.clone(), screen.queue.clone(), public);
         if stream {
@@ -59,11 +56,11 @@ impl Stage {
         }
         Ok(Self { screen, scene, shown: false, stale: false, failures: 0 })
     }
-    fn resize(&mut self, width: u32, height: u32) {
+    pub(crate) fn resize(&mut self, width: u32, height: u32) {
         self.screen.resize(width, height);
         self.stale = true;
     }
-    fn apply(&mut self, update: &Update) {
+    pub(crate) fn apply(&mut self, update: &Update) {
         if let Some(packet) = &update.scene {
             match self.scene.apply(packet) {
                 Ok(()) => self.stale = true,
@@ -86,7 +83,7 @@ impl Stage {
             self.stale = self.scene.unfinished();
         }
     }
-    fn present(&mut self) {
+    pub(crate) fn present(&mut self) {
         self.refresh();
         let scene = self.scene.output().filter(|_| self.shown);
         self.screen.present(scene);
@@ -390,6 +387,7 @@ pub fn command(args: &[String]) -> Option<Result<(), String>> {
 }
 
 fn options(args: &[String]) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
     if !super::native::available() {
         return Err("웹 장면 자료가 빠져 있습니다(materials, art/seoul, data).".into());
     }
@@ -397,10 +395,10 @@ fn options(args: &[String]) -> Result<(), String> {
     let public = data
         .parent()
         .ok_or("자료 폴더를 찾지 못했습니다.")?;
-    let mut setup = Setup::new(public, super::trip::settings());
+    let mut setup = Setup::new(public, crate::settings());
     let mut size = (1280, 720);
     let mut scale = 1.;
-    let mut hz = replay_rate();
+    let mut hz = 60.;
     let mut play = None;
     let mut silent = false;
     let mut sound = None;
@@ -483,42 +481,6 @@ fn launch(setup: Setup, size: (u32, u32), silent: bool) -> Result<(), String> {
     live.error.map_or(Ok(()), Err)
 }
 
-/// How a replay goes on and what it keeps, for measurements.
-#[derive(Default)]
-pub(super) struct Pace {
-    /// `--hasty`: things wait for their shaders and not the picture, as in
-    /// the window.
-    pub hasty: bool,
-    /// `--pace`: no faster than the clock on the wall, so that what is made
-    /// in the background has the time it has in the window.
-    pub real: bool,
-    /// `--trace file.tsv`: a line for every frame.
-    pub trace: Option<PathBuf>,
-    /// `--collect warm.json`: add the shaders used to that list.
-    pub collect: Option<PathBuf>,
-}
-impl Pace {
-    pub(super) fn flag(&mut self, arg: &str) -> bool {
-        match arg {
-            "--hasty" => self.hasty = true,
-            "--pace" => self.real = true,
-            _ => return false,
-        }
-        true
-    }
-    pub(super) fn keep(&self, rows: &[String]) -> Result<(), String> {
-        let Some(path) = &self.trace else { return Ok(()) };
-        let head = "seconds\twork\tapply\trecord\tgpu\ttotal\tnew\twaiting";
-        std::fs::write(path, format!("{head}\n{}\n", rows.join("\n"))).map_err(|e| format!("{}: {e}", path.display()))
-    }
-}
-/// The rest of a frame which took less than its share.
-pub(super) fn rest(start: Instant, hz: f64) {
-    if let Some(left) = std::time::Duration::from_secs_f64(1. / hz).checked_sub(start.elapsed()) {
-        std::thread::sleep(left);
-    }
-}
-
 /// Replay a script without a window. Each line is one of
 ///   `run <seconds>`    at 60 frames per second
 ///   `key <code>`       press and release, `down <code>` / `up <code>`
@@ -546,6 +508,11 @@ pub fn replay(
     let mut rows: Vec<String> = vec![];
     let start_wall = setup.wall;
     let mut worker = Worker::spawn(setup, (width, height, scale));
+    // Spread over frames by the real clock, the scene would differ from run to
+    // run. `--hasty` plays as the window does.
+    if !pace.hasty {
+        worker.script("host.pace.ms=0");
+    }
     let mut clock = 0.;
     let mut sound = record.map(|_| Sound::offline());
     let mut times = [Vec::new(), Vec::new(), Vec::new()];
@@ -580,9 +547,11 @@ pub fn replay(
             times[2].push(spent);
             let new = stage.scene.gpu.pipelines() - known;
             rows.push(format!(
-                "{clock:.3}\t{:.2}\t{applied:.2}\t{recorded:.2}\t{spent:.2}\t{:.2}\t{new}\t{waiting}",
+                "{clock:.3}\t{:.2}\t{applied:.2}\t{recorded:.2}\t{spent:.2}\t{:.2}\t{new}\t{waiting}\t{:.1}\t{:.1}",
                 update.spent,
-                began.elapsed().as_secs_f64() * 1e3
+                began.elapsed().as_secs_f64() * 1e3,
+                update.work[0],
+                update.work[1]
             ));
             if spent > 50. {
                 println!("느린 화면 {clock:.2}초 {spent:.0} ms, 새 파이프라인 {new}");
@@ -682,44 +651,4 @@ pub fn replay(
     } else {
         Err(format!("페이지 오류\n{errors}"))
     }
-}
-
-/// Frames per second of a replay: 60, or REPLAY_RATE. With 64 the clocks of
-/// two applications add up to the same digits wherever they begin.
-pub(super) fn replay_rate() -> f64 {
-    let given = std::env::var("REPLAY_RATE").ok();
-    given.and_then(|v| v.parse().ok()).filter(|r| (10. ..=240.).contains(r)).unwrap_or(60.)
-}
-
-pub(super) fn report(name: &str, times: &mut [f64]) {
-    if times.is_empty() {
-        return;
-    }
-    let slow = times.iter().filter(|t| **t > 50.).count();
-    times.sort_by(f64::total_cmp);
-    let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
-    println!(
-        "{name} {}프레임 ms: 중앙 {:.2}  95% {:.2}  99% {:.2}  최대 {:.2}  50 ms 초과 {slow}",
-        times.len(),
-        at(0.5),
-        at(0.95),
-        at(0.99),
-        at(1.)
-    );
-}
-
-/// Memory of this process in MB, as the activity monitor counts it. The
-/// resident size would shrink whenever other programs need the room.
-pub(super) fn footprint() -> f64 {
-    let id = std::process::id().to_string();
-    let out = std::process::Command::new("/usr/bin/footprint").args(["-p", &id]).output();
-    let text = out.map_or(String::new(), |o| String::from_utf8_lossy(&o.stdout).into_owned());
-    let line = text.lines().find_map(|l| l.trim().strip_prefix("phys_footprint: "));
-    let Some((size, unit)) = line.and_then(|l| l.split_once(' ')) else { return f64::NAN };
-    let unit = match unit.trim() {
-        "KB" => 1. / 1024.,
-        "GB" => 1024.,
-        _ => 1.,
-    };
-    size.parse::<f64>().map_or(f64::NAN, |v| v * unit)
 }

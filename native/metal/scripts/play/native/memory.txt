@@ -1,0 +1,37 @@
+# 같은 두 노선을 오가며 메모리가 계속 느는지 본다.
+depart K3 1 옥수 ride
+run 4
+memory 3호선 1
+depart K7 1 자양 ride
+run 4
+memory 7호선 1
+depart K3 1 옥수 ride
+run 4
+memory 3호선 2
+depart K7 1 자양 ride
+run 4
+memory 7호선 2
+depart K3 1 옥수 ride
+run 4
+memory 3호선 3
+depart K7 1 자양 ride
+run 4
+memory 7호선 3
+depart K3 1 옥수 ride
+run 4
+memory 3호선 4
+depart K7 1 자양 ride
+run 4
+memory 7호선 4
+depart K3 1 옥수 ride
+run 4
+memory 3호선 5
+depart K7 1 자양 ride
+run 4
+memory 7호선 5
+depart K3 1 옥수 ride
+run 4
+memory 3호선 6
+depart K7 1 자양 ride
+run 4
+memory 7호선 6

@@ -98,6 +98,18 @@ test('시작 화면에서 출발해 묶음을 보내고 돌아온다',{timeout:3
   await page.locator('[data-sheet=menu]').tap()
   await page.locator('#sheet-menu [data-act=pause]').tap()
   await page.waitForTimeout(300)
+  // WebKit은 회전할 때 마지막 크기에서 resize를 보내지 않는다. 일시정지 중에도 새 그림이 나와야 한다.
+  const shape=()=>page.evaluate(()=>{
+    const {renderer,camera}=host.world,view=document.querySelector('#view')
+    return [renderer.size[0]/renderer.size[1],camera.aspect].every(v=>Math.abs(v*view.clientHeight/view.clientWidth-1)<.01)
+  })
+  assert.ok(await shape())
+  const turned=app.packets.length
+  await page.evaluate(()=>{document.querySelector('#view').style.height='300px'})
+  await until('바뀐 크기',async()=>await shape()&&app.packets.length>turned,10000)
+  await page.evaluate(()=>{document.querySelector('#view').style.height=''})
+  await until('돌아온 크기',shape,10000)
+  await page.waitForTimeout(300)
   const still=app.packets.length
   await page.waitForTimeout(500)
   assert.ok(app.packets.length-still<3)

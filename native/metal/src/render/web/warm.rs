@@ -170,7 +170,12 @@ impl Warmer {
                     now: k < first,
                 });
                 match task {
-                    Some(task) => board.0.lock().unwrap().queue.push_back(task),
+                    Some(task) => {
+                        let again = add(&mut board.0.lock().unwrap().queue, task);
+                        if again {
+                            left.fetch_sub(1, Ordering::Relaxed);
+                        }
+                    }
                     None if k < first => drop(left.fetch_sub(1, Ordering::Relaxed)),
                     None => {}
                 }
@@ -218,6 +223,19 @@ impl Warmer {
         };
         std::thread::Builder::new().name("shader list".into()).spawn(fill).expect("shader list");
     }
+}
+
+/// 급한 것은 급하지 않은 것 앞에 둔다. 주행 중에 화질을 바꾸면 뒤에서 기다리던 같은 셰이더를
+/// 앞으로 옮기는 셈이다. 이미 급한 것으로 줄에 있었으면 참이다.
+fn add(queue: &mut VecDeque<Task>, task: Task) -> bool {
+    if !task.now {
+        queue.push_back(task);
+        return false;
+    }
+    let old = queue.iter().position(|t| t.name == task.name).and_then(|k| queue.remove(k));
+    let end = queue.iter().position(|t| !t.now).unwrap_or(queue.len());
+    queue.insert(end, task);
+    old.is_some_and(|t| t.now)
 }
 
 /// 만들다 패닉해도 일꾼이 남아 로딩 화면이 끝나게 한다.
@@ -373,6 +391,22 @@ mod tests {
             assert!(list[..i].iter().all(|o| (&o.params, &o.key) != (&e.params, &e.key)));
         }
         }
+    }
+
+    #[test]
+    fn an_urgent_shader_overtakes_and_is_queued_once() {
+        let [high, low] = order(Origin::Native, false);
+        let task = |entry: &Entry, now| Task { name: (entry.params.clone(), 0), entry: entry.clone(), now };
+        let mut queue = VecDeque::new();
+        assert!(!add(&mut queue, task(&high[0], true)));
+        for e in &low[..3] {
+            assert!(!add(&mut queue, task(e, false)));
+        }
+        assert!(!add(&mut queue, task(&low[2], true)));
+        assert!(add(&mut queue, task(&high[0], true)));
+        let names: Vec<_> = queue.iter().map(|t| (t.name.0.clone(), t.now)).collect();
+        let want = [(&low[2], true), (&high[0], true), (&low[0], false), (&low[1], false)];
+        assert_eq!(names, want.map(|(e, now)| (e.params.clone(), now)));
     }
 
     #[test]

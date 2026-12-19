@@ -4,6 +4,7 @@
 //! ```sh
 //! cargo run --release -p seoul-port --features oracle --example play -- K3 옥수 1 60 [drive|ride]
 //! cargo run --release -p seoul-port --features oracle --example play -- all 20    # 모든 계통 양방향, 기다리지 않음
+//! cargo run --release -p seoul-port --features oracle --example play -- again 6   # 두 노선을 오가며 힙이 느는지
 //! ```
 use seoul_port::game::{Action, Effect, Game, Key, KeyPress, Stage as GameStage};
 use seoul_port::scene::world::RailWorld;
@@ -12,6 +13,7 @@ use seoul_port::scene::world::stage::{Calls, Stage};
 use seoul_port::session::{Pick, Railway};
 use seoul_port::seoul::environment::{Preferences, Quality};
 use seoul_port::simulation::{Mode, Phase};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const FRAME: f64 = 1000. / 60.;
@@ -40,7 +42,7 @@ struct Player {
 }
 impl Player {
     fn with<T>(&mut self, call: impl FnOnce(&mut Game, &mut Stagehand) -> T) -> T {
-        call(&mut self.game, &mut Stagehand { world: &mut self.world, sink: &mut self.stage })
+        call(&mut self.game, &mut Stagehand { world: &mut self.world, sink: &mut self.stage, complete: false })
     }
     fn press(&mut self, key: Key) {
         self.with(|game, scene| {
@@ -74,6 +76,25 @@ impl Player {
             self.with(|game, scene| game.set_handle(scene, notch));
         }
     }
+}
+/// Bytes of the heap in use, in MB. What was freed does not count, even if
+/// the system has not got it back, so a leak shows here.
+fn heap() -> f64 {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Statistics {
+        blocks: u32,
+        size: usize,
+        most: usize,
+        reserved: usize,
+    }
+    unsafe extern "C" {
+        fn malloc_zone_statistics(zone: *mut std::ffi::c_void, out: *mut Statistics);
+    }
+    let mut out = Statistics::default();
+    // SAFETY: the structure is malloc_statistics_t, and null means all zones.
+    unsafe { malloc_zone_statistics(std::ptr::null_mut(), &mut out) };
+    out.size as f64 / 1048576.
 }
 fn report(name: &str, times: &mut [f64]) {
     times.sort_by(f64::total_cmp);
@@ -114,6 +135,20 @@ fn main() {
         }
         println!("실패 {}: {}", failed.len(), failed.join(", "));
         std::process::exit(i32::from(!failed.is_empty()));
+    }
+    if let [again, times] = &args[..]
+        && again == "again"
+    {
+        // The heap has to stay the same once the files are read.
+        for k in 0..times.parse().unwrap() {
+            for (key, station) in [("K3", "옥수"), ("K7", "자양")] {
+                let line = railway.line(key).unwrap();
+                let index = line.stops.iter().position(|s| s.name == station).unwrap();
+                trip(&railway, &pick(key, index, 1.), Mode::Ride, 4., false);
+                println!("{k} {key} 뒤 힙에서 쓰는 중 {:.1} MB", heap());
+            }
+        }
+        return;
     }
     let [key, station, dir, seconds, rest @ ..] = &args[..] else { panic!("play <계통> <역> <1|-1> <초> [drive|ride]") };
     let mode = if rest.first().is_some_and(|m| m == "ride") { Mode::Ride } else { Mode::Drive };
@@ -190,6 +225,19 @@ fn trip(railway: &Railway, pick: &Pick, mode: Mode, seconds: f64, paced: bool) {
     println!("{:.0} m 주행, {}역 정차, 평균 {}점, 상태 {:?}, 단계 {:?}", s.distance_travelled, s.results.len(), s.score(), s.phase, p.game.stage);
     println!("사건: {}", events.join(", "));
     p.with(|game, scene| game.act(scene, Action::Pause));
+    let (kit, course) = (Arc::downgrade(&p.world.kit), Arc::downgrade(&p.world.course));
     p.world.dispose(&mut p.stage);
     assert!(p.stage.is_empty(), "남은 모델이 있습니다");
+    drop(p.game);
+    // Building threads may still finish what they were at.
+    for _ in 0..100 {
+        if kit.strong_count() + course.strong_count() == 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let left = [kit.strong_count(), course.strong_count()];
+    if left != [0, 0] {
+        println!("풀리지 않은 참조: 재질표 {}, 노선 {}", left[0], left[1]);
+    }
 }

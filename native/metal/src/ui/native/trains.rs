@@ -92,7 +92,7 @@ pub struct Trains {
     pub over: bool,
     /// Time of the left part of the diagram.
     anchor: f64,
-    chart: Option<(Diagram, u64, [f32; 2])>,
+    chart: Option<(Diagram, u64, [f32; 3])>,
     version: u64,
 }
 impl Trains {
@@ -188,14 +188,14 @@ impl Trains {
         Some(Booking { day: day.clone(), holiday: self.holiday, run, at })
     }
     /// The diagram in this size, with the version of its picture.
-    pub fn chart(&mut self, catalog: &Catalog, size: [f32; 2]) -> Option<(&Diagram, u64)> {
+    pub fn chart(&mut self, catalog: &Catalog, size: [f32; 2], grid: f32) -> Option<(&Diagram, u64)> {
         let day = self.day.as_ref()?;
-        if self.chart.as_ref().is_none_or(|c| c.2 != size) {
+        if self.chart.as_ref().is_none_or(|c| c.2 != [size[0], size[1], grid]) {
             let chosen = self.listed.get(self.active).map(|&i| day.departures[i].0);
             self.version += 1;
             let p = self.pick;
-            let d = draw(size.map(f64::from), &catalog.routes[p.route], p.stop, p.way, &day.runs, self.anchor, chosen);
-            self.chart = Some((d, self.version, size));
+            let d = draw(size.map(f64::from), &catalog.routes[p.route], p.stop, p.way, &day.runs, self.anchor, chosen, grid);
+            self.chart = Some((d, self.version, [size[0], size[1], grid]));
         }
         self.chart.as_ref().map(|c| (&c.0, c.1))
     }

@@ -196,6 +196,34 @@ impl Frame {
     pub fn at(&self, x: f32, y: f32) -> Option<&Spot> {
         self.spots.iter().rev().find(|s| s.area.contains(x, y))
     }
+    /// What is written outside of the buttons, a line at a time, for a
+    /// screen reader.
+    pub fn texts(&self) -> Vec<(String, Area)> {
+        let mut lines: Vec<(String, Area, f32)> = vec![];
+        for d in &self.draws {
+            let Draw::Text { label, x, y, .. } = d else { continue };
+            let area = Area { x: *x, y: y - label.ascent, w: label.width, h: label.height };
+            let (cx, cy) = (area.x + area.w / 2., area.y + area.h / 2.);
+            let written = !label.text.trim().is_empty();
+            if !written || self.spots.iter().any(|s| !s.name.is_empty() && s.area.contains(cx, cy)) {
+                continue;
+            }
+            match lines.last_mut() {
+                // Parts of one line, as "2.00" and "km".
+                Some((text, line, base)) if (*base - y).abs() < 4. && area.x >= line.x && area.x - line.x - line.w < 24. => {
+                    if !text.ends_with(' ') {
+                        text.push(' ');
+                    }
+                    text.push_str(&label.text);
+                    let (top, right) = (line.y.min(area.y), area.x + area.w);
+                    let bottom = (line.y + line.h).max(area.y + area.h);
+                    *line = Area { x: line.x, y: top, w: right - line.x, h: bottom - top };
+                }
+                _ => lines.push((label.text.clone(), area, *y)),
+            }
+        }
+        lines.into_iter().map(|(text, area, _)| (text.trim().to_string(), area)).collect()
+    }
 }
 
 const WHITE: Color = rgb(0xffffff);
@@ -596,7 +624,7 @@ impl Build<'_> {
         let tablet = s.tablet();
         let size = if tablet { 66. } else { 46. };
         let sign = if tablet { 40. } else { 29. };
-        let speed = Type { narrow: true, ..Type::new(size, 600.).line(size * 0.86).tabular() };
+        let speed = Type { narrow: true, ..Type::new(size, 600.).line(size * 0.86) };
         let speed = label(&r.speed, speed);
         let mut first = speed.width.max(up(size * 1.1));
         let mut second = sign;
@@ -1051,7 +1079,10 @@ impl Build<'_> {
                     });
                 }
             }
-            out.push(Key { buttons: list });
+            // The rule for the dial of a large window applies here as well: a
+            // grid of two columns, whether both buttons are shown or not.
+            let pair = matches!(cue, Cue::Changeover).then(|| self.tight());
+            out.push(Key { buttons: list, pair });
         }
         out
     }
@@ -1075,13 +1106,14 @@ impl Build<'_> {
     fn key(&mut self, key: &Key, x: f32, y: f32) -> f32 {
         let mut at = x;
         for b in &key.buttons {
-            let area = Area::new(at, y + b.margin, b.width(), b.tall);
+            let wide = if key.pair.is_some() { key.column() } else { b.width() };
+            let area = Area::new(at, y + b.margin, wide, b.tall);
             let pressed = self.begin(b.part, area);
             self.face(b, area, 18.);
             self.end(pressed);
             let spot = self.spot(b.part, area.grow(0., b.margin), b.enabled, &b.name);
             spot.on = b.on;
-            at += b.width() + 6.;
+            at += wide + key.pair.unwrap_or(6.);
         }
         key.width()
     }
@@ -1695,9 +1727,17 @@ impl Button {
 /// Buttons which belong together.
 struct Key {
     buttons: Vec<Button>,
+    /// Two columns of one width with this gap, taken also by one button.
+    pair: Option<f32>,
 }
 impl Key {
+    fn column(&self) -> f32 {
+        self.buttons.iter().map(Button::width).fold(0., f32::max)
+    }
     fn width(&self) -> f32 {
+        if let Some(gap) = self.pair {
+            return 2. * self.column() + gap;
+        }
         let n = self.buttons.len().saturating_sub(1) as f32;
         self.buttons.iter().map(Button::width).sum::<f32>() + 6. * n
     }

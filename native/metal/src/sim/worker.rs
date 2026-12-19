@@ -4,7 +4,7 @@
 //! keeps drawing the previous scene meanwhile and the elapsed time is made
 //! up for in the next step. Every update is a difference, so the window has
 //! to apply all of them, in order.
-use super::page::{Page, Setup, Status};
+use super::{order::Order, page::{Page, Setup, Status}};
 use crate::ui::{
     access,
     event::{Comfort, Event},
@@ -19,30 +19,8 @@ use std::{
     thread::JoinHandle,
 };
 
-pub enum Order {
-    /// Input, as a JavaScript statement.
-    Script(String),
-    Event(Event),
-    /// Safe area of a touch screen. The next size takes it up.
-    Insets([f32; 4]),
-    /// Whether updates list the elements of the page.
-    Describe(bool),
-    Size {
-        width: u32,
-        height: u32,
-        scale: f64,
-    },
-    /// Send the whole interface again.
-    Repaint,
-    /// Seconds of page time and the wall clock in milliseconds.
-    Tick {
-        dt: f64,
-        wall: f64,
-    },
-    /// Like Tick, and the value of an expression afterwards.
-    Ask(String),
-}
-
+// The iOS view reads all of it, the window only a part.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 #[derive(Default)]
 pub struct Update {
     pub status: Status,
@@ -66,6 +44,21 @@ pub struct Update {
     pub answer: Option<String>,
     /// Milliseconds the step took on the worker.
     pub spent: f64,
+    /// Millions of instructions and cycles of the worker in it. Other programs
+    /// which take the processor away do not add to these.
+    pub work: [f64; 2],
+}
+
+/// Instructions and cycles of this thread so far. For measurements only: the
+/// call is not a public one, and nothing of this file is in a release.
+fn counts() -> [u64; 2] {
+    unsafe extern "C" {
+        fn thread_selfcounts(kind: i32, out: *mut u64, size: usize) -> i32;
+    }
+    let mut out = [0; 2];
+    // SAFETY: kind 1 fills two u64.
+    unsafe { thread_selfcounts(1, out.as_mut_ptr(), size_of_val(&out)) };
+    out
 }
 
 pub struct Worker {
@@ -162,7 +155,7 @@ impl Station {
     }
 
     fn tick(&mut self, dt: f64, wall: f64) -> Result<Update, String> {
-        let start = std::time::Instant::now();
+        let (start, before) = (std::time::Instant::now(), counts());
         view::with(|v| self.touches.step(v, dt));
         self.page.tick(dt, wall)?;
         self.layout()?;
@@ -204,6 +197,7 @@ impl Station {
             fullscreen: self.page.eval("!!document.fullscreenElement")? == "true",
             answer: None,
             spent: start.elapsed().as_secs_f64() * 1e3,
+            work: std::array::from_fn(|i| (counts()[i] - before[i]) as f64 / 1e6),
         })
     }
 }
@@ -291,6 +285,7 @@ impl Worker {
     }
 
     /// Another way in for input, usable from other threads.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub fn orders(&self) -> Sender<Order> {
         self.orders.clone().expect("the worker runs")
     }

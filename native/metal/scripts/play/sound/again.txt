@@ -1,0 +1,11 @@
+# 달리던 운행을 버리고 다른 차종으로 다시 출발한다. 환승 음악과 방송이 끊기는 자리다.
+depart K3 1 잠원 ride
+run 78
+depart K1 1 종각 drive
+run 2
+key Space
+run 5
+down KeyW
+run 1
+up KeyW
+run 12

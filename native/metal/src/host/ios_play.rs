@@ -7,10 +7,10 @@ use crate::{
     render::SurfaceSource,
     sim::{
         native::{Native, Request},
-        page::wall_clock,
-        worker::Order,
+        order::Order,
     },
     ui::{access, event, gesture, touch},
+    wall_clock,
 };
 use seoul_port::game::{Key, KeyPress, Stage};
 use seoul_ui::{
@@ -26,11 +26,8 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         mpsc::Receiver,
     },
-    time::{Duration, Instant},
+    time::Instant,
 };
-
-/// Longer than this the app may not keep UIKit waiting.
-const PATIENCE: Duration = Duration::from_millis(2500);
 
 pub struct Play<'a> {
     shared: &'a Shared,
@@ -244,6 +241,10 @@ impl<'a> Play<'a> {
             keep(&mut public.gpu, ms);
         }
         public.frames += 1;
+        // Only a trip under way draws all the time.
+        let moving = self.game.session.game().is_some_and(|g| g.stage == Stage::On) && self.game.scene().is_some();
+        if moving { public.late.picture() } else { public.late.rest() }
+        public.open = self.game.took.map(|t| t.as_secs_f64() * 1e3);
         let at = self.started.elapsed().as_secs_f64();
         public.first[0].get_or_insert(at);
         if self.game.scene().is_some() {
@@ -258,6 +259,7 @@ impl Engine for Play<'_> {
             self.screen.resize(width, height);
             self.dirty = true;
         }
+        self.game.away(false);
         self.receive();
         let _ = self.screen.device.poll(wgpu::PollType::Poll);
         // A slow GPU would otherwise collect pictures and show every touch
@@ -284,18 +286,21 @@ impl Engine for Play<'_> {
             self.present();
         }
     }
-    /// The scene of a trip is made on the GPU too, so let it finish.
+    /// A scene that is being made goes on when the app is back.
     fn rest(&mut self) {
         self.receive();
-        let start = Instant::now();
-        while self.game.opening() && start.elapsed() < PATIENCE {
-            std::thread::sleep(Duration::from_millis(10));
-            self.game.frame(self.clock, wall_clock());
-        }
         self.requests();
+        self.game.away(true);
         self.previous = None;
         self.dirty = true;
         let _ = self.screen.device.poll(wgpu::PollType::wait_indefinitely());
+    }
+}
+
+impl Drop for Play<'_> {
+    /// A thread that waits with a scene could not end.
+    fn drop(&mut self) {
+        self.game.away(false);
     }
 }
 

@@ -190,9 +190,26 @@ impl Session {
         std::mem::take(&mut self.orders)
     }
 
+    /// Change the trip from outside, for a picture of a given moment.
+    pub fn set_up<S: Scene, T>(&mut self, scene: &mut S, change: impl FnOnce(&mut Game, &mut S) -> T) -> Option<T> {
+        let out = change(&mut self.ride.as_mut()?.game, scene);
+        self.effects(Some(scene));
+        let ride = self.ride.as_mut()?;
+        ride.trip = readings::trip(&ride.game.sim, ride.clock);
+        self.ui.toast("", 0.);
+        Some(out)
+    }
     /// Set out without the start screen.
     pub fn set_out(&mut self, pick: Pick, mode: Mode) {
+        self.select(&pick.key, pick.index, pick.dir);
         self.depart(pick, mode, None);
+    }
+    /// The start screen and the map during the trip show the same route.
+    fn select(&mut self, key: &str, stop: usize, dir: f64) {
+        if let Some(route) = self.ui.catalog().find(key) {
+            let pick = self.ui.catalog().choose(route, Some(stop), if dir > 0. { 1 } else { -1 });
+            self.ui.choose(pick, false);
+        }
     }
     pub fn network(&self) -> &Arc<Network> {
         &self.railway.network
@@ -277,6 +294,7 @@ impl Session {
             }
             return false;
         }
+        self.ui.key_used();
         if self.ui.takes_keys() || self.next.is_some() {
             return false;
         }
@@ -340,6 +358,11 @@ impl Session {
             }
         }
     }
+    /// Change the settings as the dialog does, also during a trip.
+    pub fn set<S: Scene>(&mut self, scene: Option<&mut S>, prefs: Prefs) {
+        self.ui.prefs = prefs;
+        self.request(scene, Request::Prefs);
+    }
     fn request<S: Scene>(&mut self, scene: Option<&mut S>, request: Request) {
         match request {
             Request::Depart { ride, pick, car, booking } => {
@@ -385,11 +408,7 @@ impl Session {
         if let Act::Branch(i) = act {
             if let Some(to) = ride.branches.get(usize::from(i)).cloned() {
                 let old = self.ride.take().unwrap();
-                // The start screen shows the same route afterwards.
-                if let Some(route) = self.ui.catalog().find(&to.key) {
-                    let pick = self.ui.catalog().choose(route, Some(to.index), if to.dir > 0. { 1 } else { -1 });
-                    self.ui.choose(pick, false);
-                }
+                self.select(&to.key, to.index, to.dir);
                 self.depart(old.pick.branch(&to), old.game.sim.mode, Some(&old.game.sim));
             }
             return;

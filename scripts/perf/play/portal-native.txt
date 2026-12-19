@@ -1,0 +1,18 @@
+# 1호선 갱구 네 방향. seoul-metal --native --mute --hasty --pace --trace 결과.tsv --play 이 파일
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K1 1 서울역 ride
+until phase = Driving
+until phase = Open
+run 1
+depart K1 -1 청량리 ride
+until phase = Driving
+until phase = Open
+run 1
+depart K1 -1 남영 ride
+until phase = Driving
+until phase = Open
+run 1
+depart K1 1 회기 ride
+until phase = Driving
+until phase = Open
+run 1

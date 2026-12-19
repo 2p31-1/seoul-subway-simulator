@@ -2,7 +2,9 @@
 import {tick,report,errors} from './dom.js'
 import * as T from 'three'
 import {tally,Packer} from './pack.js'
+import {building,forget,pace} from './pace.js'
 import {departure,seoulNetwork,boardable} from '../../../../src/seoul/network.ts'
+import {departures,readRuns} from '../../../../src/seoul/service.ts'
 import {environmentalStart} from '../../../../src/seoul/environment.ts'
 import {Course} from '../../../../src/course.ts'
 import {Simulation} from '../../../../src/simulation.ts'
@@ -10,7 +12,7 @@ import {RailWorld} from '../../../../src/scene/world.ts'
 import {prefs} from '../../../../src/ui.ts'
 
 let database,world,sim,net
-const host=globalThis.host={T,prefs,errors,tick,ready:false,busy:false,error:null,message:'',
+const host=globalThis.host={T,prefs,pace,errors,tick,ready:false,busy:false,error:null,message:'',
   get world(){return world},get sim(){return sim},get packer(){return world?.renderer.packer}}
 
 /** 부르는 쪽은 ready 또는 error를 확인한다. 반환하는 약속은 시험에서만 쓴다. */
@@ -24,9 +26,9 @@ host.open=async pose=>{
     if(p.now!==undefined)Date.now=()=>p.now
     Object.assign(prefs,{quality:'high',light:'real',time:p.time,weather:p.weather,shake:false,assist:false,
       terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false},p.prefs)
-    const {plan,tracks}=departure(database,p.route,p.from.index,p.dir,undefined,p.vehicle??'312025')
+    const {plan,tracks}=departure(database,p.route,p.from.index,p.dir,await booking(p),p.vehicle??'312025')
     sim=new Simulation(new Course(plan.line,plan.dir,tracks),plan,'drive')
-    sim.environmentStart=environmentalStart(prefs,0,Date.now())
+    sim.environmentStart=environmentalStart(prefs,0,Date.now(),plan.service?.start)
     sim.driverAssist=prefs.assist
     const [width,height]=p.size
     const canvas={clientWidth:width,clientHeight:height,style:{},addEventListener(){},setPointerCapture(){}}
@@ -44,12 +46,13 @@ host.open=async pose=>{
 /** 다른 쪽(js/game)이 만든 RailWorld를 묶는다. 이때 시간과 입력은 그쪽이 진행하고 take()만 부른다.
  * open()보다 먼저 불러야 첫 묶음이 전체 장면을 담는다. */
 host.adopt=(nextWorld,nextSim=nextWorld.sim)=>{
+  forget()
   world=nextWorld;sim=nextSim;attach(world);host.ready=true
   return world
 }
 /** 이 묶음의 RailWorld. 렌더러 대역이 이미 끼워져 있다. */
 host.RailWorld=RailWorld
-host.close=()=>{world?.dispose();world=undefined;sim=undefined;host.ready=false}
+host.close=()=>{forget();world?.dispose();world=undefined;sim=undefined;host.ready=false}
 
 /** 한 프레임을 갱신하고 묶음을 돌려준다. */
 host.frame=(dt=0,now=performance.now())=>{
@@ -88,7 +91,7 @@ host.snapshot=()=>{
   try{world.film.render(world.scene,world.camera);return host.take()}
   finally{old.imageSerial=fresh.imageSerial;renderer.packer=old;fresh.release()}
 }
-host.pending=()=>[...world.stations.values()].some(s=>s.pending)
+host.pending=()=>building()||[...world.stations.values()].some(s=>s.pending)
 host.tally=()=>({...tally(world.scene),...counts()})
 function counts(){
   let objects=0;world.scene.traverse(()=>objects++)
@@ -115,6 +118,14 @@ function attach(w){
 }
 
 // 비교 포즈의 출발역을 정한다(scripts/parity/poses.mjs와 같은 규칙).
+/** p.service(HH:MM)부터 출발역을 처음 떠나는 평일 시간표 열차. */
+async function booking(p){
+  if(!p.service)return
+  const [h,m]=p.service.split(':'),from=h*3600+m*60
+  const found=departures(await readRuns(p.route,0),p.route,p.from.index,p.dir,0).find(b=>b.run[4][b.at][2]>=from)
+  if(!found)throw Error('시간표에 없음 '+p.route+' '+p.service)
+  return found
+}
 function resolve(raw){
   const p={dir:1,offset:0,view:'cab',yaw:0,pitch:0,time:'12:00',weather:'clear',speed:0,notch:0,doors:false,
     headlight:true,foglight:false,size:[1440,810],elapsed:3,...raw}

@@ -11,6 +11,8 @@ use crate::simulation::{Cause, Simulation};
 pub struct Stagehand<'a> {
     pub world: &'a mut RailWorld,
     pub sink: &'a mut dyn SceneSink,
+    /// Wait for everything that comes into view.
+    pub complete: bool,
 }
 impl Scene for Stagehand<'_> {
     fn mode(&self) -> Mode {
@@ -59,7 +61,7 @@ impl Scene for Stagehand<'_> {
         self.world.walk(forward, across);
     }
     fn render(&mut self, sim: &Simulation, preferences: &Preferences, now: f64, unloading: f64) {
-        self.world.render(sim, preferences, now, unloading, false, self.sink);
+        self.world.render(sim, preferences, now, unloading, self.complete, self.sink);
     }
     fn check_contact(&mut self, sim: &mut Simulation) {
         if let Some(hit) = self.world.contact(sim) {

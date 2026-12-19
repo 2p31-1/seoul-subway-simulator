@@ -1,9 +1,9 @@
 // 객차 노선도. 모든 계통의 긴 띠와 작은 노선도.
-import {network} from '../fixture.mjs'
+import {transfers} from '../fixture.mjs'
 import {stripMap,systemMap} from '../../../src/train/carriage-map.ts'
 
 export default async({draw,give})=>{
-  const net=await network(),lines=[]
+  const net=await transfers(),lines=[]
   for(const [code,l] of Object.entries(net))lines.push({code,color:l.color,
     stops:l.stops.map(({name,en,code,d,x,y,transfers})=>({name,en,code,d,x,y,transfers}))})
   give('network',lines)

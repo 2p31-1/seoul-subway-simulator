@@ -1,18 +1,14 @@
 //! The web game (js/game) running in JavaScriptCore. Operation, input and
 //! cameras come from there. Rust supplies time, input events and files, and
 //! reads the state back after every tick.
-#[cfg(target_vendor = "apple")]
 use crate::host::jsc;
-#[cfg(not(target_vendor = "apple"))]
-#[path = "no_engine.rs"]
-mod jsc;
 use jsc::{Engine, Ref};
 use serde::Deserialize;
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
 };
+use crate::wall_clock;
 
 static BUNDLE: &str = include_str!(concat!(env!("OUT_DIR"), "/game.js"));
 
@@ -143,11 +139,6 @@ fn quoted(text: &str) -> String {
     serde_json::Value::from(text).to_string()
 }
 
-pub fn wall_clock() -> f64 {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    now.map_or(0., |t| t.as_secs_f64() * 1000.)
-}
-
 /// How a page starts.
 pub struct Setup {
     /// Directory with the public files of the web build.
@@ -172,7 +163,7 @@ impl Setup {
             settings,
             stored: None,
             wall: wall_clock(),
-            touch: None,
+                    touch: None,
         }
     }
     /// Preferences as JSON, replacing the saved ones for this run only.
@@ -192,7 +183,6 @@ impl Page {
 
     /// With the web scene and interface. `install` adds the functions of
     /// the native document before the page runs.
-    #[cfg(target_vendor = "apple")]
     pub fn with_scene(
         setup: Setup,
         install: impl FnOnce(&Engine) -> Result<(), String>,

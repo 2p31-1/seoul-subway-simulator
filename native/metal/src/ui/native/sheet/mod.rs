@@ -133,7 +133,7 @@ fn search(ui: &mut Ui<Act>, s: &Search, space: &Space) {
     // Only rows which can be seen. The others are empty space.
     let (names, notes) = if small { (Type::new(15., 400., WHITE), 15.) } else { (Type::new(14., 400., WHITE), 14.) };
     let notes = Type::new(notes / 1.2, 400., MUTED);
-    let tall = if small { (line_height(names) + 3. + line_height(notes)).max(30.) + 19. } else { 49. };
+    let tall = if small { (line_height(names, ui.tree.grid) + 3. + line_height(notes, ui.tree.grid)).max(30.) + 19. } else { 49. };
     let last = (s.found.len() as f32 * tall - visible).max(0.);
     let first = ((s.scroll.clamp(0., last) / tall) as usize).min(s.found.len());
     let end = (first + (visible / tall) as usize + 2).min(s.found.len());
@@ -168,9 +168,9 @@ fn search(ui: &mut Ui<Act>, s: &Search, space: &Space) {
     ui.tree.leave(list);
 }
 /// Height of a line with Korean and Latin letters.
-fn line_height(t: Type) -> f32 {
+fn line_height(t: Type, grid: f32) -> f32 {
     let shape = crate::canvas::font::shape(&t.spec(), "행 0");
-    let (a, d) = crate::core::inline::metrics(&t, Some((&shape, 0..3)));
+    let (a, d) = crate::core::inline::metrics(&t, Some((&shape, 0..3)), grid);
     a + d
 }
 /// Room of rows which are not shown.
@@ -249,7 +249,7 @@ impl Popup<'_> {
 pub fn tip(ui: &mut Ui<Act>, text: &str, x: f32, y: f32, window: (f32, f32)) {
     let t = Type { family: Family::System, ..Type::new(11., 400., css("#f5f7fa")) }.spacing(0.);
     let shape = crate::canvas::font::shape(&t.spec(), text);
-    let (wide, tall) = (shape.width() + 14., line_height(t) + 8.);
+    let (wide, tall) = (shape.width() + 14., line_height(t, ui.tree.grid) + 8.);
     let left = (x + 10.).min(window.0 - wide - 6.).max(6.);
     let top = if y + 22. + tall > window.1 - 6. { y - tall - 8. } else { y + 22. };
     let shadow = [Shadow::drop(2., 8., css("#0006")), Shadow::NONE];

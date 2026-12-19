@@ -1,6 +1,6 @@
 //! `src/scene/way.ts`.
 use super::arex_west::{arex_west, arex_west_cuts};
-use super::ballast::{ballast, line_one_sleeper, track_bed};
+use super::ballast::{TrackBeds, ballast, line_one_sleeper, track_bed};
 use super::bridges::{cheongdam_roof_end, covered_cheongdam, on_truss, spans};
 use super::buffer_stop::buffer_site;
 use super::buffer_stop_model::end_of_track;
@@ -15,7 +15,7 @@ use super::gwangmyeong::gwangmyeong_layout;
 use super::gyeongin_station::{gaebong_at, gaebong_junction, get_gaebong, gyeongin_bed, gyeongin_siding};
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
 use super::gyeongwon_yard::gyeongwon_extra;
-use super::han::{han_layout, han_siding, on_han};
+use super::han::{han_layout, on_han, sidings};
 use super::hanyang_yard::hanyang_side;
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
 use super::jungang::jungang_viaduct;
@@ -45,12 +45,11 @@ use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
 use crate::lines::{clamp, smoothstep};
-use crate::material::{Mat, Surfaces, mat};
+use crate::material::{KeyMap, Mat, Surfaces, mat};
 use crate::model::Model;
 use crate::seoul::seongsu::{ISLAND_PITCH, seongsu_cell, west, yard_cell};
 use crate::seoul::track_spacing::{shared_route, spacing};
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 // Course.tunnel samples every 2 m. At a mesh boundary the short tail of
@@ -1836,21 +1835,45 @@ pub fn gate_of_tunnel(b: &Batch, d: f64) {
 
 // All six Han River tracks use the same chainage, so decks, signals,
 // contact wires and the ballast transitions meet at both abutments.
+/// The running lines at a distance, then the sidings where there are any.
+#[derive(Clone, Copy)]
+struct Roads {
+    list: [f64; 16],
+    count: usize,
+}
+impl std::ops::Deref for Roads {
+    type Target = [f64];
+    fn deref(&self) -> &[f64] {
+        &self.list[..self.count]
+    }
+}
 fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
     let c = &*b.course;
     let mid = (a + z) / 2.;
     let Some(layout) = han_layout(c, mid) else { return };
     let han = c.track.han.as_ref().unwrap();
     let deck = on_han(c, mid);
-    let memo: RefCell<HashMap<u64, Arc<Vec<f64>>>> = RefCell::default();
-    let roads = |d: f64| -> Arc<Vec<f64>> {
-        if let Some(p) = memo.borrow().get(&d.to_bits()) {
-            return p.clone();
+    let memo: RefCell<KeyMap<u64, Roads>> = RefCell::default();
+    let section = |d: f64| {
+        let mut p = Roads { list: [0.; 16], count: 6 };
+        match han_layout(c, d) {
+            Some(section) => {
+                p.list[..6].copy_from_slice(&section.positions);
+                p.list[6..].copy_from_slice(&sidings(c, d, &section));
+                p.count = 16;
+            }
+            None => p.list[..6].copy_from_slice(&layout.positions),
         }
-        let mut p = han_layout(c, d).map_or_else(|| layout.positions.to_vec(), |section| section.positions.to_vec());
-        p.extend(han_siding(c, d));
-        let p = Arc::new(p);
-        memo.borrow_mut().insert(d.to_bits(), p.clone());
+        p
+    };
+    let roads = |d: f64| -> Roads {
+        // The last bits of most distances are zero, which the map needs.
+        let key = d.to_bits() ^ d.to_bits() >> 32;
+        if let Some(p) = memo.borrow().get(&key) {
+            return *p;
+        }
+        let p = section(d);
+        memo.borrow_mut().insert(key, p);
         p
     };
     let least = |d: f64| js::min_of(roads(d).iter().copied());
@@ -1939,6 +1962,7 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
         }
         true
     };
+    let beds = TrackBeds::new(b, a, z, 1., &section);
     for i in 0..roads(mid).len() {
         if active(i) || !lower(i) {
             continue;
@@ -1963,7 +1987,7 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
             continue;
         }
         if !deck {
-            track_bed(b, a, z, &axis, false, 1.);
+            beds.lay(&axis, |roads| roads.get(i).copied().unwrap_or(f64::NAN));
         }
         for s in [-1., 1.] {
             let q = s * 0.751;
@@ -2266,12 +2290,14 @@ mod tests {
         unsafe { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) as f64 / 1e9 }
     }
     /// `cargo test -p seoul-port --release --lib -- --ignored --nocapture cost_of_a_cell`
+    /// `PORT_ROUNDS` sets how often each cell is built; the best one counts.
     #[test]
     #[ignore = "a measurement, not a check"]
     fn cost_of_a_cell() {
         let web = crate::oracle::web("scene/way");
         let kit = Surfaces::open();
         kit.set("Seoul foliage", crate::material::Material::standard());
+        let rounds = std::env::var("PORT_ROUNDS").map_or(3, |v| v.parse().unwrap());
         let mut all = vec![];
         for (case, value) in web.entries() {
             let c = course(&value["input"]);
@@ -2282,7 +2308,7 @@ mod tests {
             let mut times: Vec<(f64, f64)> = cells
                 .iter()
                 .map(|k| {
-                    let best = (0..3).map(|_| {
+                    let best = (0..rounds).map(|_| {
                         let start = cpu_time();
                         std::hint::black_box(build(*k));
                         (cpu_time() - start) * 1000.
