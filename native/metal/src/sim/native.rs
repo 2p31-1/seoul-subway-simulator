@@ -97,6 +97,9 @@ pub struct Native {
     wall: f64,
     /// The camera moved while the trip stands still.
     moved: bool,
+    /// Draw complete pictures, however long a new shader takes. Otherwise
+    /// things appear once their shaders are ready.
+    pub patient: bool,
     /// How long the last scene took, see `Scenery`.
     pub took: [Duration; 3],
     /// How long the last frame took: the trip, its scene and the interface,
@@ -192,6 +195,7 @@ impl Native {
             now: 0.,
             wall: 0.,
             moved: false,
+            patient: false,
             took: [Duration::ZERO; 3],
             spent: [Duration::ZERO; 2],
             drawn: 0,
@@ -463,7 +467,8 @@ impl Native {
             return;
         }
         if let Some(job) = self.next.take() {
-            let renderer = self.renderer.take().expect("nothing else borrows it");
+            let mut renderer = self.renderer.take().expect("nothing else borrows it");
+            renderer.patient(true);
             let ticket = job.ticket;
             self.session.progress(ticket, "선로와 재질 불러오는 중");
             let thread = std::thread::Builder::new().name("scene".into());
@@ -473,11 +478,12 @@ impl Native {
     /// Take back the renderer and a finished scene.
     fn receive(&mut self) {
         let Some((ticket, thread)) = self.opening.take_if(|o| o.1.is_finished()) else { return };
-        let (renderer, world) = thread.join().unwrap_or_else(|_| {
+        let (mut renderer, world) = thread.join().unwrap_or_else(|_| {
             let new = renderer(&self.device, &self.queue, &self.public);
             self.gate = new.gate();
             (new, Err("장면을 만드는 중에 멈췄습니다.".into()))
         });
+        renderer.patient(self.patient);
         self.renderer = Some(renderer);
         match world {
             Ok((world, took)) => {

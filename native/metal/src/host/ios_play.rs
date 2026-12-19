@@ -8,7 +8,7 @@ use crate::{
     sim::{
         native::{Native, Request},
         page::wall_clock,
-        worker::Order,
+        order::Order,
     },
     ui::{access, event, gesture, touch},
 };

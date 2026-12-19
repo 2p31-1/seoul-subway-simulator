@@ -5,7 +5,8 @@ use crate::{
     render::{SurfaceSource, web::scene},
     sim::{
         page::{Setup, wall_clock},
-        worker::{Order, Update, Worker},
+        order::Order,
+        worker::{Update, Worker},
     },
     ui::event::Event,
 };
@@ -14,7 +15,7 @@ use std::{
     sync::Arc,
     time::Instant,
 };
-use super::screen::Screen;
+use super::{measure::{footprint, report}, screen::Screen};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -24,17 +25,12 @@ use winit::{
     window::{CursorIcon, Fullscreen, Window, WindowId},
 };
 
-/// The same game inside an iOS view, with this module's stage.
-#[cfg(any(target_os = "ios", test))]
-#[path = "../host/ios_app.rs"]
-mod ios_app;
-
 /// A screen with the renderer of the web scene.
-struct Stage {
+pub(crate) struct Stage {
     screen: Screen,
     scene: scene::Renderer,
     /// A scene packet has arrived and the trip is displayed.
-    shown: bool,
+    pub(crate) shown: bool,
     stale: bool,
     /// Packets which could not be applied.
     failures: usize,
@@ -51,16 +47,16 @@ impl std::ops::DerefMut for Stage {
     }
 }
 impl Stage {
-    fn new(source: SurfaceSource, size: (u32, u32), public: PathBuf) -> Result<Self, String> {
+    pub(crate) fn new(source: SurfaceSource, size: (u32, u32), public: PathBuf) -> Result<Self, String> {
         let screen = Screen::new(source, size)?;
         let scene = scene::Renderer::new(screen.device.clone(), screen.queue.clone(), public);
         Ok(Self { screen, scene, shown: false, stale: false, failures: 0 })
     }
-    fn resize(&mut self, width: u32, height: u32) {
+    pub(crate) fn resize(&mut self, width: u32, height: u32) {
         self.screen.resize(width, height);
         self.stale = true;
     }
-    fn apply(&mut self, update: &Update) {
+    pub(crate) fn apply(&mut self, update: &Update) {
         if let Some(packet) = &update.scene {
             match self.scene.apply(packet) {
                 Ok(()) => self.stale = true,
@@ -83,7 +79,7 @@ impl Stage {
             self.stale = false;
         }
     }
-    fn present(&mut self) {
+    pub(crate) fn present(&mut self) {
         self.refresh();
         let scene = self.scene.output().filter(|_| self.shown);
         self.screen.present(scene);
@@ -140,34 +136,7 @@ fn key_name(key: &Key) -> String {
     }
 }
 
-/// A trip which begins without the start screen.
-pub struct Start {
-    pub route: String,
-    pub direction: i32,
-    /// Station number.
-    pub station: String,
-    /// Departure in minutes of the day. None keeps the saved choice.
-    pub minutes: Option<u16>,
-    /// Key of the first view, such as Digit6.
-    pub view: &'static str,
-}
-impl Start {
-    fn script(&self) -> String {
-        let time = self.minutes.map_or(String::new(), |m| {
-            format!("game.set('#start-time','{:02}:{:02}');", m / 60, m % 60)
-        });
-        format!(
-            "{time}game.depart({},{},{},'drive');game.first={}",
-            quoted(&self.route),
-            self.direction,
-            quoted(&self.station),
-            quoted(self.view)
-        )
-    }
-}
-
 struct Live {
-    start: Option<Start>,
     fullscreen: bool,
     setup: Option<(Setup, (u32, u32))>,
     worker: Option<Worker>,
@@ -229,11 +198,6 @@ impl Live {
                             self.fullscreen.then_some(Fullscreen::Borderless(None)),
                         );
                     }
-                    // The first view waits until the trip has opened.
-                    if self.start.is_some() && update.status.stage.as_deref() == Some("on") {
-                        self.start = None;
-                        worker.script("game.key(game.first,true);game.key(game.first,false)");
-                    }
                     if self.typing != update.typing {
                         self.typing = update.typing;
                         window.set_ime_allowed(self.typing);
@@ -290,9 +254,6 @@ impl ApplicationHandler for Live {
             setup,
             (size.width, size.height, window.scale_factor()),
         ));
-        if let Some(start) = &self.start {
-            self.script(start.script());
-        }
         self.previous = Instant::now();
         window.request_redraw();
         self.window = Some(window);
@@ -420,33 +381,9 @@ pub fn command(args: &[String]) -> Option<Result<(), String>> {
     (args.first()? == "--live").then(|| options(&args[1..]))
 }
 
-/// Whether the files of the web scene are installed. Without them the
-/// window falls back to the native scenery.
-pub fn available() -> bool {
-    let data = crate::data_path("");
-    data.parent().is_some_and(|public| {
-        ["materials", "art/seoul", "data/service"]
-            .iter()
-            .all(|d| public.join(d).is_dir())
-            && public.join("data/seoul.json").is_file()
-    })
-}
-
-/// The ordinary window of the application.
-pub fn open(muted: bool, start: Option<Start>) -> Result<(), String> {
-    let data = crate::data_path("");
-    let public = data.parent().ok_or("자료 폴더를 찾지 못했습니다.")?;
-    let mut setup = Setup::new(public, super::trip::settings());
-    if muted {
-        setup = setup.prefer(r#"{"muted":true}"#);
-    }
-    launch(setup, (1280, 720), muted, start)
-}
-
 fn options(args: &[String]) -> Result<(), String> {
-    // The ordinary window would open the native scenery instead. A package
-    // check has to notice that its files are incomplete.
-    if !available() {
+    #[cfg(target_os = "macos")]
+    if !super::native::available() {
         return Err("웹 장면 자료가 빠져 있습니다(materials, art/seoul, data).".into());
     }
     let data = crate::data_path("");
@@ -456,6 +393,7 @@ fn options(args: &[String]) -> Result<(), String> {
     let mut setup = Setup::new(public, super::trip::settings());
     let mut size = (1280, 720);
     let mut scale = 1.;
+    let mut hz = 60.;
     let mut play = None;
     let mut silent = false;
     let mut sound = None;
@@ -477,6 +415,7 @@ fn options(args: &[String]) -> Result<(), String> {
                 let list: Vec<f32> = value.split(',').filter_map(|v| v.parse().ok()).collect();
                 setup.touch = Some(list.try_into().map_err(|_| "--insets 위,오른쪽,아래,왼쪽")?);
             }
+            "--hz" => hz = value.parse().map_err(|_| "--hz 프레임 수")?,
             "--size" => {
                 size = value
                     .split_once('x')
@@ -502,24 +441,18 @@ fn options(args: &[String]) -> Result<(), String> {
             if setup.stored.is_none() {
                 setup = setup.prefer("{}");
             }
-            replay(setup, size, scale, &script, sound.as_deref())
+            replay(setup, size, scale, hz, &script, sound.as_deref())
         }
         None if sound.is_some() => Err("--sound는 --play와 함께 쓰세요.".into()),
-        None => launch(setup, size, silent, None),
+        None => launch(setup, size, silent),
     }
 }
 
 /// Open the window. Returns when it is closed.
-pub fn launch(
-    setup: Setup,
-    size: (u32, u32),
-    silent: bool,
-    start: Option<Start>,
-) -> Result<(), String> {
+fn launch(setup: Setup, size: (u32, u32), silent: bool) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     event_loop.set_control_flow(ControlFlow::Wait);
     let mut live = Live {
-        start,
         fullscreen: false,
         setup: Some((setup, size)),
         worker: None,
@@ -547,11 +480,14 @@ pub fn launch(
 ///   `shot <file.png>`
 ///   `assert <expression>` fails the replay with the line
 ///   `mark`             leave the frames so far out of the times at the end
-/// `scale` is the number of pixels per point, 2 on a Retina display.
+/// `scale` is the number of pixels per point, 2 on a Retina display. `hz`
+/// frames make a second, and not only 60 for comparisons: the doors and the
+/// buzzer end on a frame of 60 exactly, so the last bit of a sum decides.
 pub fn replay(
     setup: Setup,
     (width, height): (u32, u32),
     scale: f64,
+    hz: f64,
     script: &str,
     record: Option<&Path>,
 ) -> Result<(), String> {
@@ -559,7 +495,6 @@ pub fn replay(
     let mut stage = Stage::new(SurfaceSource::Offscreen, (width, height), setup.public.clone())?;
     let start_wall = setup.wall;
     let mut worker = Worker::spawn(setup, (width, height, scale));
-    let rate = replay_rate();
     let mut clock = 0.;
     let mut sound = record.map(|_| Sound::offline());
     let mut times = [Vec::new(), Vec::new(), Vec::new()];
@@ -567,8 +502,8 @@ pub fn replay(
                     stage: &mut Stage,
                     times: &mut [Vec<f64>; 3]|
      -> Result<(), String> {
-        clock += 1. / rate;
-        worker.advance(1. / rate, start_wall + clock * 1000.);
+        clock += 1. / hz;
+        worker.advance(1. / hz, start_wall + clock * 1000.);
         let update = worker.wait()?;
         stage.apply(&update);
         if let Some(sound) = &mut sound {
@@ -576,7 +511,7 @@ pub fn replay(
             for call in sound.replies() {
                 worker.script(call);
             }
-            sound.advance(1. / rate);
+            sound.advance(1. / hz);
         }
         times[0].push(update.spent);
         // River reflections and cab monitors come in some packets only, and
@@ -605,7 +540,7 @@ pub fn replay(
         match word {
             "run" => {
                 let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;
-                for _ in 0..(seconds * rate).round().max(1.) as usize {
+                for _ in 0..(seconds * hz).round().max(1.) as usize {
                     step(&mut worker, &mut stage, &mut times)?;
                 }
             }
@@ -679,44 +614,4 @@ pub fn replay(
     } else {
         Err(format!("페이지 오류\n{errors}"))
     }
-}
-
-/// Frames per second of a replay: 60, or REPLAY_RATE. With 64 the clocks of
-/// two applications add up to the same digits wherever they begin.
-pub(super) fn replay_rate() -> f64 {
-    let given = std::env::var("REPLAY_RATE").ok();
-    given.and_then(|v| v.parse().ok()).filter(|r| (10. ..=240.).contains(r)).unwrap_or(60.)
-}
-
-pub(super) fn report(name: &str, times: &mut [f64]) {
-    if times.is_empty() {
-        return;
-    }
-    let slow = times.iter().filter(|t| **t > 50.).count();
-    times.sort_by(f64::total_cmp);
-    let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
-    println!(
-        "{name} {}프레임 ms: 중앙 {:.2}  95% {:.2}  99% {:.2}  최대 {:.2}  50 ms 초과 {slow}",
-        times.len(),
-        at(0.5),
-        at(0.95),
-        at(0.99),
-        at(1.)
-    );
-}
-
-/// Memory of this process in MB, as the activity monitor counts it. The
-/// resident size would shrink whenever other programs need the room.
-pub(super) fn footprint() -> f64 {
-    let id = std::process::id().to_string();
-    let out = std::process::Command::new("/usr/bin/footprint").args(["-p", &id]).output();
-    let text = out.map_or(String::new(), |o| String::from_utf8_lossy(&o.stdout).into_owned());
-    let line = text.lines().find_map(|l| l.trim().strip_prefix("phys_footprint: "));
-    let Some((size, unit)) = line.and_then(|l| l.split_once(' ')) else { return f64::NAN };
-    let unit = match unit.trim() {
-        "KB" => 1. / 1024.,
-        "GB" => 1024.,
-        _ => 1.,
-    };
-    size.parse::<f64>().map_or(f64::NAN, |v| v * unit)
 }

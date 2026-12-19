@@ -18,7 +18,7 @@
 ## JSON
 
 ```
-{version:1, full, seq, frame, state, native|null, chunks|null, library|null,
+{version:1, full, seq, frame, state, chunks|null, library|null,
  geometry[], instances[], image[], texture[], target[], probe[],
  program[], material[], light[], draw[], moves|null, pass[],
  removed:{geometry[], instances[], image[], texture[], target[], probe[], material[], light[], draw[]}}

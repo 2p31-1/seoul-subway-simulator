@@ -1,4 +1,6 @@
-# 운행·입력·시점
+# 운행·입력·시점 (웹 코드 경로)
+
+앱은 이제 [port-game.md](port-game.md)의 Rust 경로로 돈다. 아래는 비교용으로 남은 JavaScriptCore 경로의 기록이다.
 
 앱은 웹의 `src/seoul/main.ts`와 `src/game.ts`를 고치지 않고 JavaScriptCore에서 실행한다. 노치, 역전기, 문, 시각표, 분기, 시점, 설정의 규칙을 Rust로 다시 쓰지 않으므로 웹이 바뀌면 다시 묶기만 하면 된다.
 

@@ -5,7 +5,8 @@ mod mirror;
 #[cfg(target_vendor = "apple")]
 pub mod native;
 pub mod page;
-#[cfg(target_vendor = "apple")]
+pub mod order;
+#[cfg(feature = "web-oracle")]
 pub mod worker;
 use flight::Flight;
 
