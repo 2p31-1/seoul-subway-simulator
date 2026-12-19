@@ -25,7 +25,7 @@ const web=text=>text.replace(/^depart (\S+) (\S+) (\S+) ?(\S*).*$/gm,(_,key,dir,
   return `js game.depart('${key}',${dir},'${stop[0]}','${mode||'drive'}')\nuntil game.current?.stage==='on'`
 })
 function play(kind,script,file){
-  const run=spawnSync(app,[kind,'--play',script,'--sound',file,...common],{encoding:'utf8',timeout:1.8e6})
+  const run=spawnSync(app,[kind,'--play',script,'--sound',file,...common],{encoding:'utf8',timeout:1.8e6,env:{...process.env,REPLAY_RATE:64}})
   if(run.status!==0)throw Error(`${kind} ${basename(script)}: ${run.stderr||run.stdout||run.error}`)
   return frames(readFileSync(file,'utf8'))
 }
@@ -51,15 +51,16 @@ for(const file of files){
   const live=join(out,name+'-live.play'),own=join(out,name+'-native.play')
   writeFileSync(live,web(text))
   // The first frame of the trip does not count for `--native`, which goes on
-  // as soon as the scene is there.
-  writeFileSync(own,text.replace(/^depart .*$/gm,'$&\nrun 0.01'))
+  // as soon as the scene is there. Its `down` and `up` take no frame either.
+  writeFileSync(own,text.replace(/^(depart|down|up) .*$/gm,'$&\nrun 0.01'))
   const kept=join(out,name+'-web.txt')
   const a=existsSync(kept)?frames(readFileSync(kept,'utf8')):play('--live',live,kept),b=play('--native',own,join(out,name+'-native.txt'))
   // The replays take a frame more or less to notice that the scene is there.
-  // The clocks of both begin elsewhere, so the sums of their steps differ in
-  // the last digits.
+  // Both count in steps of 1/64 s. The clocks begin elsewhere, and with 1/60
+  // the sums would end a buzzer one step of the simulation earlier or later.
   const compare=shift=>{
-    const from=Math.max(0,-shift),to=Math.min(a.length,b.length-shift)-1
+    // The very first values come twice from the app, a frame early.
+    const from=Math.max(1,-shift),to=Math.min(a.length,b.length-shift)-1
     const off=Array.from({length:to-from},(_,i)=>apart(a[from+i],b[from+i+shift]))
     return {shift,from,wrong:off.flatMap((v,i)=>v>1e-6?[from+i]:[]),worst:off.filter(v=>v<=1e-6).reduce((m,v)=>Math.max(m,v),0)}
   }
@@ -67,7 +68,7 @@ for(const file of files){
   const count=a.flat().reduce((n,l)=>{const k=l.split(' ')[0];n[k]=(n[k]??0)+1;return n},{})
   console.log(`${name}: 웹 ${a.length}, 앱 ${b.length}프레임, 시작 차이 ${shift}, 다른 프레임 ${wrong.length}, 나머지의 최대 차이 ${worst.toExponential(1)}`,JSON.stringify(count))
   for(const i of wrong.slice(0,6)){
-    console.log(`  ${(i/60).toFixed(2)}초`)
+    console.log(`  ${(i/64).toFixed(2)}초`)
     a[i].forEach(l=>console.log('    웹',l));b[i+shift].forEach(l=>console.log('    앱',l))
   }
   if(wrong.length||Math.abs(a.length-b.length)>6)failed=true
