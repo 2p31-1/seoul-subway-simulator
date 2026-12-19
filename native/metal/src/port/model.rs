@@ -1,6 +1,6 @@
 //! What the scene code hands to the renderer: flat lists of draws whose
 //! buffers can be copied to the GPU as they are.
-use crate::geom::{Extra, Geometry, Matrix4, Sphere, Vector3};
+use crate::geom::{Box3, Extra, Geometry, Matrix4, Sphere, Vector3, v3};
 use crate::material::Mat;
 use std::sync::Arc;
 
@@ -56,6 +56,17 @@ pub struct CoachGeometry {
 pub enum Shape {
     Standard(Arc<Geometry>),
     Coach(Arc<CoachGeometry>),
+}
+impl Shape {
+    pub fn bounding_box(&self) -> Box3 {
+        match self {
+            Self::Standard(g) => g.bounding_box(),
+            Self::Coach(g) => {
+                let points: Vec<Vector3> = g.vertices.iter().map(|v| v3(v.position[0] as f64, v.position[1] as f64, v.position[2] as f64)).collect();
+                *Box3::default().set_from_points(&points)
+            }
+        }
+    }
 }
 impl From<Arc<Geometry>> for Shape {
     fn from(g: Arc<Geometry>) -> Self {
