@@ -559,6 +559,7 @@ pub fn replay(
     let mut stage = Stage::new(SurfaceSource::Offscreen, (width, height), setup.public.clone())?;
     let start_wall = setup.wall;
     let mut worker = Worker::spawn(setup, (width, height, scale));
+    let rate = replay_rate();
     let mut clock = 0.;
     let mut sound = record.map(|_| Sound::offline());
     let mut times = [Vec::new(), Vec::new(), Vec::new()];
@@ -566,8 +567,8 @@ pub fn replay(
                     stage: &mut Stage,
                     times: &mut [Vec<f64>; 3]|
      -> Result<(), String> {
-        clock += 1. / 60.;
-        worker.advance(1. / 60., start_wall + clock * 1000.);
+        clock += 1. / rate;
+        worker.advance(1. / rate, start_wall + clock * 1000.);
         let update = worker.wait()?;
         stage.apply(&update);
         if let Some(sound) = &mut sound {
@@ -575,7 +576,7 @@ pub fn replay(
             for call in sound.replies() {
                 worker.script(call);
             }
-            sound.advance(1. / 60.);
+            sound.advance(1. / rate);
         }
         times[0].push(update.spent);
         // River reflections and cab monitors come in some packets only, and
@@ -604,7 +605,7 @@ pub fn replay(
         match word {
             "run" => {
                 let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;
-                for _ in 0..(seconds * 60.).round().max(1.) as usize {
+                for _ in 0..(seconds * rate).round().max(1.) as usize {
                     step(&mut worker, &mut stage, &mut times)?;
                 }
             }
@@ -678,6 +679,13 @@ pub fn replay(
     } else {
         Err(format!("페이지 오류\n{errors}"))
     }
+}
+
+/// Frames per second of a replay: 60, or REPLAY_RATE. With 64 the clocks of
+/// two applications add up to the same digits wherever they begin.
+pub(super) fn replay_rate() -> f64 {
+    let given = std::env::var("REPLAY_RATE").ok();
+    given.and_then(|v| v.parse().ok()).filter(|r| (10. ..=240.).contains(r)).unwrap_or(60.)
 }
 
 pub(super) fn report(name: &str, times: &mut [f64]) {

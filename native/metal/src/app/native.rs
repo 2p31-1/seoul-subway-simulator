@@ -135,13 +135,15 @@ struct Replay<'a> {
     setup: &'a Setup,
     /// Seconds.
     clock: f64,
+    /// Frames per second.
+    rate: f64,
     /// Milliseconds of the trip and the recording of the scene, and until
     /// the GPU was done.
     times: [Vec<f64>; 2],
 }
 impl Replay<'_> {
     fn step(&mut self) {
-        self.clock += 1. / 60.;
+        self.clock += 1. / self.rate;
         let start = Instant::now();
         let drawn = self.game.drawn;
         let known = self.game.renderer().map_or(0, |r| r.gpu.pipelines());
@@ -162,7 +164,7 @@ impl Replay<'_> {
             }
         }
         if let Some(sound) = &mut self.game.sound {
-            sound.advance(1. / 60.);
+            sound.advance(1. / self.rate);
         }
         for request in self.game.requests() {
             println!("{:.2}초 {request:?}", self.clock);
@@ -252,7 +254,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
     let sound = record.map(|_| Sound::offline());
     let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
     game.session.ui.patient(true);
-    let mut r = Replay { game, screen, setup, clock: 0., times: Default::default() };
+    let mut r = Replay { game, screen, setup, clock: 0., rate: super::live::replay_rate(), times: Default::default() };
     r.step();
     let first = setup.depart.iter().map(|d| format!("depart {d}"));
     for line in first.chain(script.lines().map(str::to_string)) {
@@ -270,7 +272,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
             "open" => r.open()?,
             "run" => {
                 let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;
-                for _ in 0..(seconds * 60.).round().max(1.) as usize {
+                for _ in 0..(seconds * r.rate).round().max(1.) as usize {
                     r.step();
                 }
             }
