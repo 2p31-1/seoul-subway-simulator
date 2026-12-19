@@ -396,7 +396,7 @@ fn options(args: &[String]) -> Result<(), String> {
     let mut setup = Setup::new(public, super::trip::settings());
     let mut size = (1280, 720);
     let mut scale = 1.;
-    let mut hz = 60.;
+    let mut hz = replay_rate();
     let mut play = None;
     let mut silent = false;
     let mut sound = None;
@@ -498,7 +498,6 @@ pub fn replay(
     let mut stage = Stage::new(SurfaceSource::Offscreen, (width, height), setup.public.clone())?;
     let start_wall = setup.wall;
     let mut worker = Worker::spawn(setup, (width, height, scale));
-    let rate = replay_rate();
     let mut clock = 0.;
     let mut sound = record.map(|_| Sound::offline());
     let mut times = [Vec::new(), Vec::new(), Vec::new()];

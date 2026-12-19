@@ -9,11 +9,12 @@
 use crate::{scene::Renderer, tool::save};
 use seoul_port::{
     lines::Network,
-    material::{Material, Surfaces, mat},
+    material::{Surfaces, mat},
     model::SceneSink,
     oracle::{Value, course, line, read},
     scene::{
         board::{BoardInput, BoardPhase},
+        seoul_facades::load_seoul_trees,
         station::Station,
         verge::{VergeLand, set_verge_land},
         way::track_section,
@@ -33,7 +34,7 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
     let course = course(&input);
     let kit = Surfaces::open();
     // 도시가 심는 나무의 재질. 선로 칸의 나무도 같은 이름을 쓴다.
-    kit.set("Seoul foliage", Material::standard());
+    load_seoul_trees(&kit);
     if input["asked"]["ground"].some().is_some() {
         let ground = answers(&input["asked"]["ground"]);
         let [planting, piers] = ["plantingClear", "railPierClear"].map(|k| answers(&input["asked"][k]));
