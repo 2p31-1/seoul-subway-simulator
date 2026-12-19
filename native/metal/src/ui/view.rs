@@ -352,4 +352,5 @@ box-shadow:0 8px 28px #0009;backdrop-filter:blur(24px);color:#f5f7fa;font:400 13
 #native-menu div{height:24px;padding:0 12px 0 24px;border-radius:5px;display:flex;align-items:center;white-space:pre;position:relative}
 #native-menu div:hover{background:#2b6ff0;color:#fff}
 #native-menu div[aria-selected=true]::before{content:"✓";position:absolute;left:8px}
+@media(pointer:coarse){#native-menu{font-size:16px;border-radius:14px}#native-menu div{height:44px;padding:0 14px 0 30px;border-radius:9px}}
 "#;

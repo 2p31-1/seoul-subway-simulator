@@ -11,7 +11,7 @@ final class NativeGameTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
         // Silent in the simulator: AudioSession.silenced.
-        app.launchArguments = ["-NativeGame", "1", "-NativeElements", "1"]
+        app.launchArguments = ["-NativeGame", "1", "-NativeElements", "1", "-NativeGameSeconds", "5"]
     }
 
     override func tearDown() async throws { XCUIDevice.shared.orientation = .portrait }
@@ -85,14 +85,30 @@ final class NativeGameTests: XCTestCase {
         keep("back")
     }
 
+    /// A list has rows for fingers and changes the departure station.
+    func testChoosesFromAList() {
+        launch()
+        tap("출발역", wait: 90)
+        let row = button("압구정")
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertGreaterThanOrEqual(row.frame.height, 44)
+        sleep(1)
+        keep("list")
+        row.tap()
+        let chosen = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND value CONTAINS %@", "출발역", "압구정"))
+        XCTAssertTrue(chosen.firstMatch.waitForExistence(timeout: 10))
+    }
+
     /// The system keyboard fills in the page's search field.
     func testSearchesWithTheKeyboard() {
         launch("")
         XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
         tap("역번호 검색")
-        let field = app.searchFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        app.typeText("341")
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        // The rest of the page cannot be reached behind the dialog.
+        XCTAssertFalse(button("직접 운전").exists)
+        field.typeText("341")
         sleep(1)
         keep("search")
         XCTAssertEqual(field.value as? String, "341")
