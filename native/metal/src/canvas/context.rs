@@ -153,6 +153,10 @@ impl Context {
         }
     }
 
+    fn restart(&mut self, width: usize, height: usize, opaque: bool) {
+        *self = Self::on(if opaque { Surface::opaque(width, height) } else { Surface::new(width, height) });
+    }
+
     fn placed(&self, paint: &Paint, m: Matrix) -> Paint {
         match paint {
             Paint::Gradient(g) => Paint::Gradient(Arc::new(Gradient {
@@ -418,10 +422,15 @@ impl Context {
             }
             41 => {
                 let heavy = self.surface.heavy;
-                *self = Self::new(a[0] as usize, a[1] as usize);
+                self.restart(a[0] as usize, a[1] as usize, self.surface.opaque);
                 self.surface.smooth_text(heavy);
-                self.surface.as_canvas();
                 2
+            }
+            // A canvas outside of the page, whose text no style can thin.
+            42 => {
+                self.restart(self.surface.width, self.surface.height, a[0] != 0.);
+                self.surface.smooth_text(true);
+                1
             }
             _ => {
                 // Script and program disagree. Nothing after this is safe to
@@ -523,6 +532,26 @@ mod tests {
             assert!((shift(&spec, 1) - middle).abs() < 0.6, "{family} {}", shift(&spec, 1));
             assert!((shift(&spec, 2) - top).abs() < 0.6, "{family} {}", shift(&spec, 2));
         }
+    }
+
+    // js/canvas/context.js sends 41 and 42 for a canvas outside of the page.
+    #[test]
+    fn a_sheet_draws_like_a_replayed_canvas() {
+        let none = HashMap::new();
+        let r = Resources { strings: &["700 24px sans-serif", "옥수"], images: &|_| None, paths: &none };
+        let draw = |sheet: &[f64]| {
+            let mut c = Context::new(1, 1);
+            c.run(sheet, &r);
+            c.run(&[34., 0., 0., 21., 1., 2., 24., f64::INFINITY], &r);
+            c.read(0, 0, 60, 32)
+        };
+        let mut replay = Context::new(60, 32);
+        replay.surface.smooth_text(true);
+        replay.run(&[34., 0., 0., 21., 1., 2., 24., f64::INFINITY], &r);
+        let sheet = draw(&[41., 60., 32., 42., 0.]);
+        assert!(sheet == replay.read(0, 0, 60, 32));
+        assert!(sheet != draw(&[41., 60., 32.]));
+        assert_eq!(draw(&[41., 60., 32., 42., 1.])[..4], [0, 0, 0, 255]);
     }
 
     // A shop sign whose baseline lies on the edge between two pixels.

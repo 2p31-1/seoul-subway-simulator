@@ -127,7 +127,8 @@ fn start_cost() {
             println!("{name}, {run}: {:.1} ms", start.elapsed().as_secs_f64() * 1e3);
         }
     };
-    time("voices", &|| drop(speech::Speech::new()));
+    time("speech", &|| drop(speech::Speech::new()));
+    time("voices", &|| drop(speech::Speech::new().voices()));
     time("queue", &|| drop(device::Queue::offline()));
     let train = Train { code: "K3", number: "312025", length: 20. };
     time("mixer", &|| drop(Mixer::new(f64::from(RATE), &train)));

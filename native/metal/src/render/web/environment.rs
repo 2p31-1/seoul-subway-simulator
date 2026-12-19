@@ -104,12 +104,7 @@ impl Filters {
         extra: &[(&str, f64)],
         textures: &[(&str, &g::TextureView, &g::Sampler)],
     ) {
-        let params = Params {
-            kind: "ShaderMaterial".into(),
-            name: name.into(),
-            flip: true,
-            ..Default::default()
-        };
+        let params = Params::faces(name);
         let shader = gpu
             .shader(&params, "", 0, source)
             .unwrap_or_else(|e| panic!("{e}"));
@@ -219,12 +214,7 @@ impl Filters {
         ];
         for lod in 0..base.lods {
             let source = &LIBRARY.film["dissolve"];
-            let params = Params {
-                kind: "ShaderMaterial".into(),
-                name: "Station radiance".into(),
-                flip: true,
-                ..Default::default()
-            };
+            let params = Params::faces("Station radiance");
             let shader = gpu.shader(&params, "", 0, source).unwrap_or_else(|e| panic!("{e}"));
             for k in 0..6 {
                 let mut values = values(k);

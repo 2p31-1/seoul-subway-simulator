@@ -114,9 +114,10 @@ pub struct Native {
     pub errors: Vec<String>,
 }
 
-fn renderer(device: &g::Device, queue: &g::Queue, public: &Path) -> Box<Renderer> {
+/// `low` tells which shaders are needed first.
+fn renderer(device: &g::Device, queue: &g::Queue, public: &Path, low: bool) -> Box<Renderer> {
     let renderer = Renderer::new(device.clone(), queue.clone(), public.into());
-    renderer.warm();
+    renderer.warm_for(seoul_render::warm::Origin::Native, low);
     Box::new(renderer)
 }
 fn pixels(w: &Window) -> [u32; 2] {
@@ -179,7 +180,8 @@ impl Native {
     /// what was stored by [`Request::Save`].
     pub fn new(public: &Path, settings: &str, window: Window, device: g::Device, queue: g::Queue, sound: Option<Sound>) -> Result<Self, String> {
         let session = Session::new(public, settings, window)?;
-        let renderer = renderer(&device, &queue, public);
+        let low = session.preferences().quality == Quality::Low;
+        let renderer = renderer(&device, &queue, public, low);
         Ok(Self {
             session,
             gate: renderer.gate(),
@@ -512,7 +514,8 @@ impl Native {
     fn receive(&mut self) {
         let Some((ticket, thread)) = self.opening.take_if(|o| o.1.is_finished()) else { return };
         let (mut renderer, world) = thread.join().unwrap_or_else(|_| {
-            let new = renderer(&self.device, &self.queue, &self.public);
+            let low = self.session.preferences().quality == Quality::Low;
+            let new = renderer(&self.device, &self.queue, &self.public, low);
             self.gate = new.gate();
             (new, Err("장면을 만드는 중에 멈췄습니다.".into()))
         });

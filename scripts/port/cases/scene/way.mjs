@@ -9,6 +9,7 @@ import {railDecks} from '../../../../src/scene/rail-ground.ts'
 import {turnoutEnd,platformEnd} from '../../../../src/scene/turnout.ts'
 import {spans} from '../../../../src/scene/bridges.ts'
 import {routes} from '../../../../src/seoul/network.ts'
+import {Course} from '../../../../src/course.ts'
 import {courseInput,surfaces,trip} from '../../fixture.mjs'
 import {draws,geometry} from '../../encode.mjs'
 // 1호선처럼 긴 노선은 PORT_PART=1/4로 칸을 나눠야 Node의 기본 메모리에 들어간다.
@@ -42,8 +43,17 @@ function cells(c){
   for(const r of c.track.sections??[])r.single?.forEach(at)
   const han=c.track.han
   if(han)for(const d of [han.north,han.south,(han.north+han.south)/2,...[-600,-300,-200,0].map(v=>han.yongsan+c.dir*v),han.noryangjin-c.dir*130,han.noryangjin+c.dir*300])at(d)
-  for(let d=700,step=all?60:c.length/6;d<c.length;d+=step)at(d)
+  for(let d=all?-60:700,step=all?60:c.length/6;d<c.length;d+=step)at(d)
   return [...cut].sort((a,b)=>a-b).filter((_,i)=>Math.floor(i/2)%parts===nth-1)
+}
+// 역 사이 지하 칸 넷. 서울 계통이 아닌 터널에는 50 m마다 km 표지가 있다.
+const tunnels=c=>{
+  const list=[]
+  for(let k=10;list.length<4&&k*60<c.length-60;k+=7){
+    const d=k*60+30,s=c.nearest(d)
+    if(c.tunnel(d-60)&&c.tunnel(d)&&c.tunnel(d+60)&&Math.abs(d-s.d)>s.half+90)list.push(k)
+  }
+  return list
 }
 // 나무 재질은 도시를 불러올 때 생긴다. 여기서는 이름만 같은 재질을 둔다.
 let kit
@@ -51,10 +61,11 @@ const open=async()=>{
   const k=await surfaces()
   k.set('Seoul foliage',new T.MeshStandardMaterial());return k
 }
-const run=(route,dir,from)=>async()=>{
+const run=(route,dir,from,code)=>async()=>{
   kit??=await open()
-  const {course:c,input}=await trip(route,from,dir)
-  const probe=[],list=cells(c),output=[]
+  let {course:c,input}=await trip(route,from,dir)
+  if(code){c=new Course({...c.line,code},c.dir,{[code]:[c.track,c.track]});input=courseInput(c)}
+  const probe=[],list=code?tunnels(c):cells(c),output=[]
   for(let d=-100;d<c.length+100;d+=c.length/400)probe.push(gapAt(c,d),sidingAt(c,d),outerAxis(c,d,-1),outerAxis(c,d,1),+isTube(c,d))
   const build=k=>{
     // 인스턴스가 하나도 없는 메시는 이식 코드가 만들지 않는다.
@@ -72,4 +83,5 @@ const run=(route,dir,from)=>async()=>{
 }
 const picked=Object.keys(routes).filter(r=>!only||only===r)
 // 2호선은 기점에 따라 선형이 달라지므로 중간에서 떠나는 편도 본다.
-export default Object.fromEntries(picked.flatMap(r=>[1,-1].flatMap(d=>[[r+(d>0?'+':'-'),run(r,d,d>0?0:-1)],...r==='K2'?[['K2 중간'+(d>0?'+':'-'),run(r,d,14)]]:[]])))
+const signs=picked.includes('K5')?[['km 표지',run('K5',1,0,'G')]]:[]
+export default Object.fromEntries([...signs,...picked.flatMap(r=>[1,-1].flatMap(d=>[[r+(d>0?'+':'-'),run(r,d,d>0?0:-1)],...r==='K2'?[['K2 중간'+(d>0?'+':'-'),run(r,d,14)]]:[]]))])

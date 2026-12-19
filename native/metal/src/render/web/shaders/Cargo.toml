@@ -1,0 +1,16 @@
+[package]
+name = "seoul-shaders"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The GLSL of three.js and of the web scene, assembled and translated to WGSL"
+
+# Apart from the renderer, whose build script translates the usual variants
+# with it. The renderer itself translates only what that list lacks.
+[lib]
+path = "lib.rs"
+
+[dependencies]
+naga = { version = "30", features = ["glsl-in", "wgsl-in", "wgsl-out", "termcolor"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"

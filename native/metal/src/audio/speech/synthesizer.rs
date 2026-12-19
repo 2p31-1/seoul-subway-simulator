@@ -8,7 +8,7 @@ use std::{
     cell::RefCell,
     ffi::{c_int, c_ulong, c_void},
     mem::ManuallyDrop,
-    sync::Mutex,
+    sync::{LazyLock, Mutex},
 };
 
 fn narrators(language: Language) -> &'static [&'static str] {
@@ -100,22 +100,27 @@ thread_local! {
         const { RefCell::new(ManuallyDrop::new(Vec::new())) };
 }
 
-pub(super) struct Speaker {
-    voices: Vec<Voice>,
-}
+/// The voices of the system. To list them takes a tenth of a second, so a
+/// thread begins with the first speaker. Who needs them sooner waits.
+static VOICES: LazyLock<Vec<Voice>> = LazyLock::new(|| {
+    // SAFETY: class-method calls on AVFoundation classes, on any thread.
+    pool(|| unsafe { installed() })
+});
+
+pub(super) struct Speaker(());
 
 impl Speaker {
     pub(super) fn new() -> Option<Self> {
         if class("AVSpeechSynthesizer\0").is_null() {
             return None;
         }
-        // SAFETY: class-method calls on AVFoundation classes.
-        let voices = pool(|| unsafe { installed() });
-        Some(Self { voices })
+        // Without a thread the first use lists the voices.
+        let _ = std::thread::Builder::new().name("voices".into()).spawn(warm_up);
+        Some(Self(()))
     }
 
-    pub(super) fn voices(&self) -> &[Voice] {
-        &self.voices
+    pub(super) fn voices(&self) -> &'static [Voice] {
+        &VOICES
     }
 
     /// Write a line for a voice listed by `voices` to memory, giving up the
@@ -143,20 +148,23 @@ impl Speaker {
             lines.retain(|l| !l.complete);
             lines.iter_mut().for_each(Line::abandon);
         }
-        let known = self.voices.iter().any(|v| v.id == voice);
+        let known = VOICES.iter().any(|v| v.id == voice);
         if text.is_empty() || !known {
             return false;
         }
         write(text, voice, (speed, volume), serial, true);
         true
     }
+}
 
-    /// The first line of a process takes a second, as long as StationPA
-    /// waits for a voice. Load both voices before they are needed.
-    pub(super) fn warm_up(&self) {
-        let chosen = [Language::Korean, Language::English].map(|l| pick(&self.voices, l));
+/// The first line of a process takes a second, as long as StationPA waits
+/// for a voice. Load both voices once, before they are needed.
+fn warm_up() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let chosen = [Language::Korean, Language::English].map(|l| pick(&VOICES, l));
         for i in chosen.into_iter().flatten() {
-            let voice = &self.voices[i];
+            let voice = &VOICES[i];
             let text = if voice.language.starts_with("ko") {
                 "역"
             } else {
@@ -165,7 +173,7 @@ impl Speaker {
             let serial = u64::MAX - i as u64;
             write(text, &voice.id, (1., 0.), serial, false);
         }
-    }
+    });
 }
 
 /// Let the main thread write a line. One which fails ends up empty.
@@ -447,7 +455,7 @@ mod tests {
             assert!(!v.id.is_empty() && !v.name.is_empty() && v.language.len() >= 2);
         }
         for (language, tag) in [(Language::Korean, "ko"), (Language::English, "en")] {
-            assert!(pick(&speaker.voices, language).is_none_or(|i| speaker.voices[i].language.starts_with(tag)));
+            assert!(pick(&VOICES, language).is_none_or(|i| VOICES[i].language.starts_with(tag)));
         }
     }
 }

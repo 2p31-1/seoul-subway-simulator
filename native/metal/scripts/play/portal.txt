@@ -1,0 +1,15 @@
+# 1호선이 땅속에서 지상으로 나오는 두 구간. 멈추는 프레임이 없는지 --trace로 잰다.
+# seoul-metal --live --mute --hasty --pace --trace 결과.tsv --play scripts/play/portal.txt
+js globalThis.s=()=>game.current.sim
+js globalThis.go=(line,dir,code)=>{document.querySelector('#pause-layer [data-act=exit]')?.click();game.depart(line,dir,code,'ride')}
+js go('K1',1,'133')
+until game.current?.stage==='on'&&s().phase==='driving'
+mark
+until s().phase==='open'
+run 2
+key KeyP
+js go('K1',-1,'124')
+until game.current?.stage==='on'&&s().course.direction!==1&&s().phase==='driving'&&s().elapsed>0
+until s().phase==='open'
+run 2
+assert !game.errors.length

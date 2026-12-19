@@ -6,8 +6,7 @@
 |---|---|---|---|
 | 웹 페이지와 Metal | 기본 | WKWebView 안의 웹 코드 | Rust(Metal) · 웹 |
 | **네이티브** | `-NativeGame 1` | Rust | Rust(Metal) · Rust |
-| 네이티브 비교용 | `-NativeGame web` | 앱 안의 JavaScriptCore | Rust(Metal) · Rust |
-| 이전 네이티브 | `-SceneWeb 0` | 이전 Rust 장면과 Swift 조작판 | Rust |
+| 네이티브 비교용 | `-NativeGame web`, `SEOUL_RUST_FEATURES=web-oracle`로 빌드 | 앱 안의 JavaScriptCore | Rust(Metal) · Rust |
 
 ## 네이티브 화면
 
@@ -29,7 +28,8 @@ Swift는 레이어, 입력, 오디오 세션, 수명주기만 맡는다. 게임�
 | `native/metal/src/host/ios_play.rs` | UIKit의 입력을 `Native`에 넘기고 바뀐 상태를 알림 |
 | `native/metal/src/ui/event.rs` | 플랫폼과 무관한 입력 |
 
-- **배경**: 앱을 떠나면 운행을 일시정지하고, 만들던 장면과 GPU에 남은 일이 끝날 때까지 최대 3초 기다린다. 배경에서 GPU를 쓰면 시스템이 작업을 거부한다.
+- **배경**: 앱을 떠나면 운행을 일시정지하고 GPU에 남은 일이 끝날 때까지 기다린다. 배경에서 보낸 GPU 작업은 시스템이 거부한다. 장면을 만드는 중이면 장면 스레드가 GPU에 보내기 직전(`render/web/gate.rs`)에서 멈췄다가 앱이 돌아오면 이어서 만든다.
+- **회전**: 새 크기의 그림이 나올 때까지 앞 그림을 늘이지 않고 비율대로 잘라 보인다(`resizeAspectFill`).
 - **긴 걸음**: 1초 넘게 멈추면 그 시간은 운행 시간에 넣지 않는다.
 - **GPU 대기**: 끝나지 않은 화면이 둘이면 한 걸음 쉬고, 지난 시간은 다음 걸음에 더한다.
 - **글자 입력**: 포커스를 받은 입력란과 같은 내용의 `UITextField`를 두고 바뀐 전체 글자를 보낸다. 시각 입력란에는 시간 휠이 나온다. 조합, 자동 완성, 받아쓰기는 시스템 입력란과 같다.
@@ -46,7 +46,7 @@ Swift는 레이어, 입력, 오디오 세션, 수명주기만 맡는다. 게임�
 | 2. 장면 | 연결됨. 남은 차이는 [port-progress.md](port-progress.md) |
 | 3. 운행 | 연결됨([port-game.md](port-game.md)) |
 | 4. 화면 | 연결됨([native-ui.md](native-ui.md), [touch-ui.md](touch-ui.md)) |
-| 5. 네이티브 화면을 기본으로 바꾸고 WKWebView 화면, `Scene/`, JavaScriptCore 연결, 이전 네이티브 화면 삭제 | 하지 않음. 실기기에서 프레임·메모리·발열·소리를 확인하고 전체 화면 비교 지표가 웹 경로보다 떨어지지 않아야 한다 |
+| 5. 네이티브 화면을 기본으로 바꾸고 WKWebView 화면, `Scene/`, JavaScriptCore 연결 삭제 | 하지 않음(이전 네이티브 화면만 지움). 실기기에서 프레임·메모리·발열·소리를 확인하고 전체 화면 비교 지표가 웹 경로보다 떨어지지 않아야 한다 |
 
 ### 확인
 
@@ -55,7 +55,18 @@ cargo test --release --locked --target-dir target --lib -- ios_app     # C ABI�
 xcodebuild ... -only-testing:SeoulMetalUITests/NativeGameTests test     # 시뮬레이터에서 실제 터치
 ```
 
-앞의 시험은 같은 동작을 두 엔진에서 모두 확인한다. `-NativeGameSeconds 5`를 주면 첫 운행부터 5초마다 메모리(MB, 현재와 최대)와 프레임 시간을 앱의 `Documents/native.txt`에 적는다.
+앞의 시험은 `--features web-oracle`을 붙이면 같은 동작을 두 엔진에서 모두 확인한다. `RotationTests`는 시작 화면, 주행, 일시정지, 설정에서 기기를 양쪽으로 돌리고 그림의 가로세로비가 화면과 같은지 본다(`-PictureProbe 1`). `-NativeGameSeconds 5`를 주면 첫 운행부터 5초마다 메모리(MB, 현재와 최대)와 프레임 시간을 앱의 `Documents/native.txt`에 적는다.
+
+### 웹 화면과 비교
+
+`scripts/parity/phone.mjs`는 iPhone 17 Pro와 같은 크기와 안전 영역의 웹 화면을 찍고, `phone.py`는 이것을 `NativeGameTests`가 남긴 같은 이름의 그림과 견준다. 앱의 `Library/Application Support/settings.json`에는 `phone.mjs`의 `prefs`와 같은 설정을 넣는다.
+
+```sh
+node scripts/parity/phone.mjs <웹 폴더> http://127.0.0.1:5423     # npm run build 뒤 PORT=5423 npm start
+python3 scripts/parity/phone.py <웹 폴더> <앱 폴더> <결과 폴더>
+```
+
+3호선 옥수 운전실(정차), 2호선 강남 객실, 시작 화면을 비교했다. 채널별 차이의 최댓값으로 본 3D 장면의 차이는 지나가는 자동차와 걷는 승객의 위치, 화면 글자의 가장자리에 몰려 있다. 조작계가 겹치지 않는 옥수의 창밖 구역은 차이의 평균이 0.00(255단계)이다. 그때 보조 표시가 앱에만 없던 것은 휴대폰 조작계를 앱을 켤 때 한 번만 만들어 생긴 오류였고 고쳤다. 고친 뒤의 화소 비교는 아직 하지 않았다.
 
 ### 측정
 
@@ -72,10 +83,23 @@ iOS 27.0 시뮬레이터(iPhone 17 Pro)에서 3호선 옥수 터치 시험을 �
 
 **새로 설치한 앱은 훨씬 느리다.** Metal이 셰이더를 기기에서 처음 컴파일하기 때문이다. 부하가 약 500일 때 2호선 강남 객실을 여는 데 47초가 걸렸고 그중 42초가 첫 그림이었다. 두 번째 실행부터는 2.6~3.9초다. 그래픽을 `낮음`으로 처음 바꿀 때도 4.7초 멈춘다(캐시가 있으면 0.26초). 재려면 앱을 지우고 다시 설치한다.
 
+#### 1호선 갱구
+
+`PortalTests`는 새로 설치한 앱으로 서울역을 떠나 지하에서 지상으로 나온다. 앱은 33 ms 넘게 새 그림이 나오지 않은 때를 `late`에 [첫 그림부터 초, ms]로 적는다(`-SceneWebLog 5`는 `Documents/web.txt`, `-NativeGameSeconds 5`는 `native.txt`). 시뮬레이터에서 한 번씩 잰 값이며 부하 평균은 수정 전 138~291, 수정 뒤 130~145라 차이에 부하의 몫이 섞여 있다. 시험 도구가 화면 요소를 찾는 동안에도 앱이 잠깐 멈추므로 절대값은 기준으로 쓰지 않는다.
+
+| 항목 | 처음 보는 셰이더를 기다림 | 뒤에서 만듦 |
+|---|---|---|
+| 임시 화면: 기록(CPU) 최대 | 890 ms | 57 ms |
+| 임시 화면: 가장 긴 간격(첫 그림 제외) | 1,012 ms | 203 ms |
+| 임시 화면: 100 ms를 넘은 간격 | 46번 | 17번 |
+| 네이티브: 첫 장면까지 | 66.8초 | 29.9초 |
+| 네이티브: 가장 긴 간격 | 재지 못함 | 140 ms |
+
+뒤에서 만드는 렌더러는 이 문서를 쓸 때 합치는 중이었다. 60 Hz로 끊김 없이 달리는지는 바쁘지 않은 기계나 실기기에서 다시 재야 한다.
+
 ### 기본 화면으로 바꾼 뒤 지울 것
 
 - `native/ios/Scene/`, `SceneWebHost.swift`, `SceneWebViewController.swift`, `SceneMetalView.swift`, `scripts/copy-scene.sh`가 만드는 `scene*` 자료, `host/ios_view.rs`
-- `GameViewController.swift`와 이전 조작판·노선 선택·설정 화면(Swift), `src/ios.rs`의 이전 C ABI. `hid_key`는 남긴다
 - `ios_app.rs`의 `Player`와 `web` 인자. macOS의 `--live`가 없어지면 `host/jsc.rs`, `sim/page.rs`, `sim/worker.rs`, `js/`도 함께 지운다
 
 ### 확인하지 않은 것
@@ -83,7 +107,8 @@ iOS 27.0 시뮬레이터(iPhone 17 Pro)에서 3호선 옥수 터치 시험을 �
 - 실기기의 프레임, 발열, 메모리 한도, 소리, 안내 방송, 진동, 햇빛 아래 대비, 시스템 제스처와 레버의 간섭
 - VoiceOver를 켠 조작. 요소 목록과 이름은 시험이 쓰지만 낭독 순서는 듣지 않았다
 - iOS 17. 설치된 시뮬레이터가 iOS 27뿐이다
-- 장면을 여는 중에 앱을 떠나 2.5초 안에 끝나지 않는 경우
+- 장면을 여는 중에 실기기에서 앱을 떠나는 경우. 시뮬레이터는 배경의 GPU 작업을 막지 않는다
+- 기기를 돌리는 동안의 중간 프레임
 
 # 임시 배포 화면(WKWebView)
 
@@ -126,13 +151,14 @@ WKWebView(투명, 위)                                  앱
 - **프레임 조절**: 앱은 묶음을 반영한 뒤에 답한다. 답이 없는 묶음이 둘이면 페이지의 애니메이션 프레임도 쉰다. 웹의 `Game`은 지난 시간만큼 진행하므로 운행 속도는 그대로다. GPU에는 화면을 둘까지만 쌓는다. 제한이 없을 때는 바쁜 기계에서 7장 가까이 쌓여 약 190 ms 늦게 보였다.
 - **첫 장면**: 전체 묶음(약 70 MB)을 GPU가 다 그린 뒤에 웹의 불러오기 화면을 닫는다. 이렇게 하지 않으면 몇 초 동안 검은 화면 위에 HUD만 보였다.
 - **긴 끊김**: 묶음 때문에 1초 넘게 멈추면 그 시간을 페이지 시계에서 뺀다. 웹은 2초 넘게 끊기면 일시정지하므로, 느린 기기에서 출발하자마자 멈추는 것을 막는다.
+- **회전**: WebKit은 폭만 바뀌고 높이는 옛 값인 때에 `resize`를 한 번 보내고, 높이가 바뀐 뒤에는 보내지 않는다. 그대로 두면 장면이 정사각형으로 그려져 가로 화면에서 약 2.2배 늘어난다. `world.js`가 캔버스를 `ResizeObserver`로 지켜보다가 크기가 다르면 `resize`를 다시 보낸다.
 - **화면 크기**: 그림은 웹 캔버스의 화소 수로 그리고 시스템이 화면 크기로 늘린다. 그래픽 설정별 해상도와 자동 조절이 웹과 같다.
 - **흐림**: 일시정지와 불러오기 화면의 `backdrop-filter`는 아래의 Metal 레이어에도 적용된다.
 - **WebKit 종료**: 메모리 부족 등으로 페이지가 끝나면 마지막으로 선 역을 고른 시작 화면을 다시 연다. 운행 위치는 이어지지 않는다.
 - **무음**: 시뮬레이터에서는 `SEOUL_AUDIO=1`이 아니면, 실기기에서는 `SEOUL_MUTE=1`이면 오디오 문맥을 시작하지 않고 음성도 읽지 않는다.
 - **하늘 HDR**: 파일 경로로만 보낸다. 빌드 순서가 잘못되어 화소 배열(17 MB)로 보냈을 때 장면이 하얗게 나왔다. 화소 배열로 받은 HDR이 왜 그렇게 그려지는지는 확인하지 않았다.
 
-`-SceneWeb 0`으로 실행하면 이전의 네이티브 화면이 나온다. 개발용 실행 인자는 `SceneWebViewController.swift`에 있다.
+개발용 실행 인자는 `SceneWebViewController.swift`에 있다.
 
 ## 확인
 
@@ -199,4 +225,4 @@ macOS에서 `allow-jit` 권한 없이 서명한 실행 파일로 쟀다. 1/60초
 - 최소 지원 버전인 iOS 17과 iPad에서는 실행하지 않았다.
 - 차단 모드(Lockdown Mode)에서는 WebKit의 JIT도 꺼진다. 장면 준비와 갱신이 JavaScriptCore 표의 JIT 없는 값만큼 느려질 것으로 본다(확인하지 않음).
 - 인스턴스 배열은 쓰는 개수가 아니라 버퍼 전체를 보낸다. 옥수에서는 프레임 묶음 약 150 KB의 대부분이다.
-- 앱에는 이전 네이티브 화면의 코드와 자료도 남아 있다.
+- 앱에는 이전 네이티브 화면의 글꼴(Pretendard)이 남아 있다.

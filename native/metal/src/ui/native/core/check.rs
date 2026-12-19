@@ -14,7 +14,10 @@ pub struct Shown {
     pub texts: Vec<Text>,
     pub boxes: Value,
     pub surface: Surface,
-    /// More than one pixel per point.
+    /// Width in points.
+    pub width: f32,
+    /// More than one pixel per point, but rounded to whole points by the
+    /// browser, as on a phone.
     pub fine: bool,
     pub built: Duration,
     pub drawn: Duration,
@@ -63,9 +66,9 @@ pub fn texts<A>(tree: &Tree<A>) -> Vec<Text> {
         for line in &n.lines {
             for f in &line.fragments {
                 let item = &items[f.item];
-                let face = font::primary(&item.style.spec());
+                let [ascent, descent, _] = font::primary(&item.style.spec()).enlarged(tree.grid).map(|v| v / tree.grid);
                 let text: String = item.chars[f.range.clone()].iter().collect();
-                let [x, y, w, h] = hull(n.matrix, [cx + f.x, cy + line.baseline - face.ascent, f.width, face.ascent + face.descent]);
+                let [x, y, w, h] = hull(n.matrix, [cx + f.x, cy + line.baseline - ascent, f.width, ascent + descent]);
                 if lists.iter().all(|l| inside(&[x, y, w, h], l)) {
                     // The web reports places before they are rounded.
                     out.push((bare(&text), [x - moved[0], y - moved[1], w, h]));
@@ -114,7 +117,7 @@ fn wanted(v: &Value) -> Vec<Text> {
     }
     out
 }
-fn differences(web: &Value, own: &[Text]) -> Vec<String> {
+fn differences(web: &Value, own: &[Text], limit: f32) -> Vec<String> {
     let mut own = own.to_vec();
     own.retain(|o| !o.0.is_empty());
     let far = |a: &Area, b: &Area| (a[0] - b[0]).abs() + (a[1] - b[1]).abs();
@@ -126,7 +129,7 @@ fn differences(web: &Value, own: &[Text]) -> Vec<String> {
             Some(i) => {
                 let (name, o) = own.remove(i);
                 // Widths of cut texts differ: there the box is measured.
-                if (o[0] - b[0]).abs() > 0.06 || (o[1] - b[1]).abs() > 0.06 {
+                if (o[0] - b[0]).abs() > limit || (o[1] - b[1]).abs() > limit {
                     out.push(format!("{name}: 웹 {b:?} 앱 {o:?}"));
                 }
             }
@@ -196,8 +199,8 @@ pub fn run(root: &Path, name: &str, show: impl Fn(&Path) -> Shown + Sync) -> Rep
         assert_eq!(own.len(), web.len(), "{size} {state}");
         let pairs: Vec<_> = web.chunks_exact(4).zip(own.chunks_exact(4)).map(|(a, b)| (over(a, true), over(b, false))).collect();
         let gap = |p: &([f32; 3], [f32; 3])| (0..3).map(|i| (p.0[i] - p.1[i]).abs()).fold(0., f32::max);
-        // With two pixels per point the browser may round a line or a list to
-        // the other pixel. Such a place has its colour beside it.
+        // There the browser may round a line or a list to the other pixel.
+        // Such a place has its colour beside it.
         let reach = if shown.fine { 1i32 } else { 0 };
         let found = |i: usize| {
             let (x, y) = ((i % w) as i32, (i / w) as i32);
@@ -216,7 +219,10 @@ pub fn run(root: &Path, name: &str, show: impl Fn(&Path) -> Shown + Sync) -> Rep
             }
             save(&Path::new(out).join(size).join(format!("{state}.png")), w * 3, h, &rgb);
         }
-        let differences = differences(&shown.boxes, &shown.texts);
+        // With real device pixels an arrow of the Korean font is 0.07 pt wider
+        // in Chromium, and what is aligned to the right moves by that.
+        let limit = if shown.surface.width as f32 > shown.width * 1.5 && !shown.fine { 0.08 } else { 0.06 };
+        let differences = differences(&shown.boxes, &shown.texts, limit);
         Judged { name: format!("{size} {state}"), part, differences, spent: [shown.built, shown.drawn] }
     };
     let next = std::sync::atomic::AtomicUsize::new(0);

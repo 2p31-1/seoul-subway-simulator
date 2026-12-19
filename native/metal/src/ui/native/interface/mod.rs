@@ -169,6 +169,12 @@ pub struct Interface {
     focus: Option<Focus>,
     /// A control which was reached with the Tab key.
     ring: Option<Act>,
+    /// The ring came without a key, after a click: it works, unseen.
+    unseen: bool,
+    /// The last input came from the keyboard, or there was none.
+    keyed: bool,
+    /// The report of an accident is shown.
+    report: bool,
     /// What the pointer rests on, since when and where.
     rest: Option<(Act, f64, [f32; 2])>,
     toast: Option<(String, f64)>,
@@ -233,6 +239,9 @@ impl Interface {
             list: None,
             focus: None,
             ring: None,
+            unseen: false,
+            keyed: true,
+            report: false,
             rest: None,
             toast: None,
             scrolls: HashMap::new(),
@@ -272,6 +281,10 @@ impl Interface {
             trip: None,
             shown: false,
         });
+    }
+    /// A key went to the trip and not through `event`.
+    pub fn key_used(&mut self) {
+        self.keyed = true;
     }
     /// Colours change at once, for people who asked the system for that.
     pub fn still(&mut self, on: bool) {
@@ -425,6 +438,12 @@ impl Interface {
             self.map.settle();
         }
         self.layered = view.is_some_and(|v| v.layer.is_some());
+        let report = view.is_some_and(|v| v.layer == Some(Layer::Incident));
+        if std::mem::replace(&mut self.report, report) != report {
+            // The way on from an accident is ready for the return key.
+            self.ring = report.then_some(Act::Restart);
+            self.unseen = !self.keyed;
+        }
         self.build(clock, view);
         // The size of the map follows from the rest of the screen.
         if self.measure_map() {
@@ -501,13 +520,13 @@ impl Interface {
     fn measure_map(&mut self) -> bool {
         let Some((area, controls)) = start::map_place(&self.tree) else { return false };
         self.place = area;
-        self.map.resize(f64::from(area[2]), f64::from(area[3]), f64::from(self.window.scale), &controls)
+        self.map.resize(f64::from(area[2]), f64::from(area[3]), f64::from(self.window.scale), f64::from(self.tree.grid), &controls)
     }
     fn build(&mut self, clock: f64, view: Option<&View>) {
         let Window { width, height, scale } = self.window;
         let art = (self.screen == Screen::Start).then(|| self.picture()).flatten();
         let chart = match &mut self.open {
-            Some(Open::Trains(t)) => t.chart(&self.catalog, chart_size(&self.space)).map(|(d, v)| (d.image.clone(), v)),
+            Some(Open::Trains(t)) => t.chart(&self.catalog, chart_size(&self.space), if self.space.touch { 1. } else { scale }).map(|(d, v)| (d.image.clone(), v)),
             _ => None,
         };
         let map = (self.screen == Screen::Start).then(|| self.map.image(&self.catalog)).flatten();
@@ -519,7 +538,7 @@ impl Interface {
             Focus::Query => Act::Query,
             Focus::Clock(act, _) => act,
         });
-        self.hands.focus = field.or(self.ring);
+        self.hands.focus = field.or(self.ring.filter(|_| !self.unseen));
         let focus = self.focus;
         let part = |act: Act| match focus {
             Some(Focus::Clock(a, c)) if a == act => Some(c.part as usize),
@@ -528,6 +547,9 @@ impl Interface {
         let offset = |act: Act| self.scrolls.get(&act).copied().unwrap_or(0.);
 
         let mut ui = Ui::new(BLOCK.width(width).height(height), &mut self.hands, scale);
+        if self.space.touch {
+            ui.tree.grid = 1.;
+        }
         let mut center = None;
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
@@ -694,7 +716,10 @@ impl Interface {
                 false
             }
             Event::Wheel { x, y, dx, dy } => self.wheel(x, y, dx, dy),
-            Event::Key(key) => self.key(key),
+            Event::Key(key) => {
+                self.keyed = true;
+                self.key(key)
+            }
             Event::Text(text) => self.typed(|l| l.insert(&text), |c| c.insert(&text)),
             Event::Compose(text) => self.typed(|l| l.compose(&text), |_| ()),
             Event::Replace(text) => {
@@ -833,7 +858,7 @@ impl Interface {
         let act = under.filter(|u| u.1).map(|u| u.0);
         match phase {
             Phase::Down => {
-                (self.ring, self.rest) = (None, None);
+                (self.ring, self.rest, self.keyed) = (None, None, false);
                 self.hands.over = act;
                 self.held.retain(|f| f.id != id);
                 if self.focus.is_some() && !matches!(act, Some(Act::Query | Act::StartTime | Act::TrainTime | Act::SceneTime)) {
@@ -1095,7 +1120,7 @@ impl Interface {
         self.blur();
         let at = now.and_then(|n| list.iter().position(|a| *a == n));
         let next: Option<Act> = list.get(at.map_or(0, |i| (i + 1) % list.len().max(1))).copied();
-        self.ring = next;
+        (self.ring, self.unseen) = (next, false);
         if let Some(act) = next {
             self.reveal(act);
         }
@@ -1197,7 +1222,7 @@ impl Interface {
     /// Scroll the list of trains to a row.
     fn reveal_train(&mut self, row: usize, middle: bool) {
         let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Trains)) else { return };
-        let (seen, tall) = (n.size().1, sheet::train_row_height(self.space.small()));
+        let (seen, tall) = (n.size().1, sheet::train_row_height(self.space.small(), self.tree.grid));
         let above = match &self.open {
             Some(Open::Trains(t)) if t.over => 14. * 1.85 + 28.,
             _ => 0.,

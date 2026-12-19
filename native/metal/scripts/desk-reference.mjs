@@ -1,6 +1,7 @@
 // Chromium reference for the native desktop interface (src/ui/native):
 // boxes, transparent pictures and the trip behind each state.
 //   node scripts/desk-reference.mjs OUT [state...] [--size 1440x810,1440x900@2]
+//     [--behind FOLDER]  with FOLDER/<size>.png in place of the scene, opaque
 import {chromium} from 'playwright'
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {dirname,join,resolve} from 'node:path'
@@ -15,6 +16,7 @@ const sizes=(at<0?'1440x810,1440x900@2,1920x1080,1024x700,900x600@2':argv.splice
   const [size,scale='1']=name.split('@'),[width,height]=size.split('x').map(Number)
   return {name,width,height,scale:Number(scale)}
 })
+const from=argv.indexOf('--behind'),behind=from<0?null:argv.splice(from,2)[1]
 const {code}=await bundleUi()
 // The interface is bundled without sound, but the station PA writes on it.
 const voice=await rolldown({input:join(root,'src/seoul/announcement.ts'),cwd:root,logLevel:'silent'})
@@ -50,8 +52,11 @@ const variants={
   'hud-caption':captions('hud-doors'),'hud-caption-ride':captions('hud-ride'),
   pause:{'':''},stops:{'':''},finish:{'':''},incident:{'':''}
 }
-const browser=await chromium.launch({...(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'}),headless:true,
-  args:['--mute-audio','--force-color-profile=srgb','--hide-scrollbars','--disable-gpu']})
+// Scale 2 as on a real screen: Chromium then rounds lines and layers to device
+// pixels. With the scale of the developer tools it rounds to whole points.
+const browsers=new Map()
+const start=scale=>chromium.launch({...(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'}),headless:true,
+  args:['--mute-audio','--force-color-profile=srgb','--hide-scrollbars','--disable-gpu','--force-device-scale-factor='+scale]})
 
 /** The trip in the form of src/ui/touch/trip.rs. */
 function trip(){
@@ -100,10 +105,14 @@ function trip(){
 }
 try{
   const names=Object.keys(variants).filter(n=>!argv.length||argv.includes(n))
-  for(const name of names){
-    const context=await browser.newContext({viewport:{width:1440,height:810},locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block',reducedMotion:'reduce'})
+  // A page for each size: text in layers which were resized or rescaled
+  // stays up to a pixel away from its place.
+  for(const name of names)for(const {name:size,width,height,scale} of sizes){
+    if(!browsers.has(scale))browsers.set(scale,await start(scale))
+    const context=await browsers.get(scale).newContext({viewport:null,locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block',reducedMotion:'reduce'})
     const page=await context.newPage(),cdp=await context.newCDPSession(page)
     page.setDefaultTimeout(180000)
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:0,mobile:false})
     page.on('pageerror',e=>console.log('  page error',e.message))
     await page.route('**/*',route=>{
       const path=decodeURIComponent(new URL(route.request().url()).pathname)
@@ -140,20 +149,21 @@ try{
         }
         eval(step);document.querySelector('#toast').hidden=true
       },step)
-      for(const {name:size,width,height,scale} of sizes){
-        await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:scale,mobile:false})
-        await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
-        const dir=join(out,size),file=join(dir,name+(variant?'-'+variant:''))
-        mkdirSync(dir,{recursive:true})
-        const data=await page.evaluate(`({...(${trip})(),boxes:__measure()})`)
-        writeFileSync(file+'.json',JSON.stringify({size:[width,height,scale],...data}))
-        // Playwright's own screenshot would put its viewport back.
-        await cdp.send('Emulation.setDefaultBackgroundColorOverride',{color:{r:0,g:0,b:0,a:0}})
-        const {data:png}=await cdp.send('Page.captureScreenshot',{format:'png'})
-        writeFileSync(file+'.png',Buffer.from(png,'base64'))
-      }
-      console.log(name,variant)
+      if(behind)await page.evaluate(async url=>{
+        const image=new Image();image.src=url;await image.decode()
+        document.body.style.cssText=`background:url(${url}) 0 0/100% 100%!important`
+      },'data:image/png;base64,'+readFileSync(join(behind,size+'.png'),'base64'))
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+      const dir=join(out,size),file=join(dir,name+(variant?'-'+variant:''))
+      mkdirSync(dir,{recursive:true})
+      const data=await page.evaluate(`({...(${trip})(),boxes:__measure()})`)
+      writeFileSync(file+'.json',JSON.stringify({size:[width,height,scale],...data}))
+      // Playwright's own screenshot would put its viewport back.
+      await cdp.send('Emulation.setDefaultBackgroundColorOverride',{color:{r:0,g:0,b:0,a:0}})
+      const {data:png}=await cdp.send('Page.captureScreenshot',{format:'png'})
+      writeFileSync(file+'.png',Buffer.from(png,'base64'))
+      console.log(size,name,variant)
     }
     await context.close()
   }
-}finally{await browser.close()}
+}finally{for(const browser of browsers.values())await browser.close()}

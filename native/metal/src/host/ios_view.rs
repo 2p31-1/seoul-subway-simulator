@@ -2,7 +2,10 @@
 //! page (`native/ios/Scene`) runs the web game in WebKit, whose process has
 //! JIT; apps cannot enable it for their own JavaScriptCore. One thread owns
 //! the view and makes every call.
-use crate::render::{SurfaceSource, web::scene::Renderer};
+use crate::{
+    host::gaps::Gaps,
+    render::{SurfaceSource, web::scene::Renderer},
+};
 use std::ffi::{CStr, c_char, c_void};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -31,6 +34,7 @@ pub struct View {
     gpu: Arc<Mutex<Vec<f64>>>,
     /// Pictures the GPU has not finished.
     queued: Arc<AtomicUsize>,
+    late: Gaps,
 }
 
 fn keep(list: &mut Vec<f64>, start: Instant) {
@@ -65,8 +69,10 @@ impl View {
         config.format = g::TextureFormat::Bgra8Unorm;
         config.present_mode = g::PresentMode::Fifo;
         let pipeline = pipeline(&device, config.format);
+        let mut renderer = Renderer::new(device, queue, public);
+        renderer.live();
         Ok(Self {
-            renderer: Renderer::new(device, queue, public),
+            renderer,
             surface,
             config,
             pipeline,
@@ -78,6 +84,7 @@ impl View {
             times: Default::default(),
             gpu: Default::default(),
             queued: Default::default(),
+            late: Default::default(),
         })
     }
 
@@ -120,15 +127,19 @@ impl View {
         if !stats.skipped.is_empty() {
             self.skipped = stats.skipped;
         }
-        self.stale = !self.present();
+        let shown = self.present();
+        self.stale = !shown || self.renderer.unfinished();
         self.queued.fetch_add(1, Ordering::Relaxed);
         let (gpu, queued) = (self.gpu.clone(), self.queued.clone());
         self.renderer.gpu.queue.on_submitted_work_done(move || {
             queued.fetch_sub(1, Ordering::Relaxed);
             keep(&mut gpu.lock().unwrap_or_else(|e| e.into_inner()), start);
         });
-        self.frames += usize::from(!self.stale);
-        !self.stale
+        if shown {
+            self.frames += 1;
+            self.late.picture();
+        }
+        shown
     }
 
     fn present(&mut self) -> bool {
@@ -199,6 +210,7 @@ impl View {
             "apply_ms": spread(&self.times[0]),
             "render_ms": spread(&self.times[1]),
             "gpu_ms": spread(&gpu),
+            "late": self.late.list,
         })
         .to_string()
     }

@@ -205,6 +205,7 @@ unsafe extern "C" {
     pub fn CGContextSetTextMatrix(c: Ref, m: Matrix);
     pub fn CGContextSetTextDrawingMode(c: Ref, mode: i32);
     pub fn CGContextSetShouldSmoothFonts(c: Ref, v: bool);
+    pub fn CGContextGetCTM(c: Ref) -> Matrix;
     pub fn CGContextSetAllowsFontSmoothing(c: Ref, v: bool);
     pub fn CGContextSetShouldSubpixelPositionFonts(c: Ref, v: bool);
     pub fn CGContextSetAllowsFontSubpixelPositioning(c: Ref, v: bool);

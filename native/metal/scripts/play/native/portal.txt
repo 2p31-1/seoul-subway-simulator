@@ -1,0 +1,13 @@
+# 1호선이 땅속에서 지상으로 나오는 두 구간. 멈추는 프레임이 없는지 --trace로 잰다.
+# seoul-metal --native --mute --hasty --pace --trace 결과.tsv --play scripts/play/native/portal.txt
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K1 1 서울역 ride
+until phase = Driving
+mark
+until phase = Open
+run 2
+depart K1 -1 청량리 ride
+until phase = Driving
+until phase = Open
+run 2

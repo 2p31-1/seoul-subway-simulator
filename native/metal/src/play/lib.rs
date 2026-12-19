@@ -294,6 +294,7 @@ impl Session {
             }
             return false;
         }
+        self.ui.key_used();
         if self.ui.takes_keys() || self.next.is_some() {
             return false;
         }

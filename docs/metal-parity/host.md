@@ -22,11 +22,11 @@ codesign -f -s - --entitlements jit.entitlements target/release/seoul-metal
 | `js/host/renderer.js`, `hdr.js` | WebGL 렌더러, PMREM, HDR 로더 대역 |
 | `js/host/pack.js` | 변경 감지와 묶음 직렬화 |
 | `js/host/index.js` | 포즈 배치와 `host.open / frame / take / snapshot / adopt` |
-| `js/host/app.js` | 웹 시작 화면·운행(`js/game`)과 장면을 한 문맥으로 합친 진입점 |
+| `js/host/app.js` | 웹 시작 화면·운행(`js/game`)과 장면을 한 문맥으로 합친 진입점. 시험과 메모리 측정만 쓴다 |
 | `js/host/build.mjs` | rolldown으로 파일 하나로 묶음. `build.rs`가 실행 파일에 넣는다(축소 후 2.8 MB) |
 | `src/host/jsc.rs`, `canvas.rs` | 시스템 JavaScriptCore 연결. 파일 읽기는 `public/` 안으로 제한한다 |
 | `src/host/pose.rs` | 포즈 하나를 JavaScript 없이 이식한 장면으로 그림(`--native`) |
-| `src/host/web.rs` | `Scene`(한 스레드에서 직접 사용)과 `Host`(장면 스레드와 명령·이벤트 통로) |
+| `src/host/web.rs` | `Scene`: 포즈를 열고 프레임마다 묶음을 받음 |
 | `scripts/scene-dump.mjs` | 포즈를 `.scn` 파일로 저장 |
 | `examples/scene-host.rs` | 창 없이 앱 쪽 결과를 덤프와 비교 |
 
@@ -35,6 +35,17 @@ codesign -f -s - --entitlements jit.entitlements target/release/seoul-metal
 - `render()`(또는 `game.tick()`)마다 `host.take()`를 한 번 부른다. 강 반사와 CCTV는 시간과 거리로 갱신을 거르므로, 여러 프레임을 한 묶음으로 합치면 반사 카메라와 물체 행렬의 시점이 어긋난다.
 - 노선이나 포즈를 새로 열면 첫 묶음이 `full:true`다. 받는 쪽은 이전 레코드를 모두 버린다. 받는 쪽만 다시 시작할 때는 `host.resync()`를 부른다. 역 반사 프로브까지 다시 찍는다. `host.snapshot()`은 시험용이고 프로브 패스가 없다.
 - 묶음의 배열 포인터는 다음 JavaScriptCore 호출까지만 유효하다. `Engine::eval_bytes`는 복사해 돌려준다.
+
+## 장면을 나눠 만들기
+
+웹 장면 코드는 176 m·250 m·60 m 경계를 넘는 프레임에서 먼 건물 전체, 지형과 도로 칸, 선로 칸을 한꺼번에 만든다. 지하에서 지상으로 나가는 구간에서는 이 일들이 겹쳐 화면이 멈춘다. 묶을 때 `js/host/pace-build.mjs`가 그 함수들을 generator로 바꾸고 `js/host/pace.js`가 프레임마다 정해진 시간(`host.pace.ms`)만큼만 진행한다. 웹 소스는 고치지 않으며, 바꿀 자리를 소스에서 정확히 한 번 찾지 못하면 빌드가 실패한다.
+
+- 만드는 일은 앞서 선 것을 읽고(마당은 그때 있던 도로를 피한다), 자동차는 차로가 생긴 때부터 움직인다. 그래서 경계를 넘은 순간의 값으로 줄을 세워 그 순서대로 하나씩 끝내고, 차로 자료만은 그 프레임에 바로 넣는다.
+- 새것이 모두 설 때까지 앞의 것을 그대로 보이고, 한 프레임에 바꿔 끼운다. 처음 여는 장면, 순간 이동, 가까운 선로의 빈 칸은 기다리지 않고 바로 만든다.
+- 앱의 창과 iOS 페이지만 4 ms로 켠다. 덤프, 포즈 비교, `--live --play`는 0이며 웹과 같이 한 번에 만든다.
+- 경계구, 법선, 색 변환은 three.js와 같은 계산을 배열에 바로 하는 함수로 바꿨다.
+- `node --test js/host/pace.test.mjs`가 변환하지 않은 웹 장면과 비교한다. 0일 때는 보이는 모든 물체의 형상·배치·재질이 같다. 4일 때도 일이 끝나면 같다.
+- `node --experimental-ffi scripts/perf/portal.mjs`가 프레임마다 실행한 명령어 수를 센다. 다른 작업으로 바쁠 때도 시간보다 덜 흔들린다.
 
 ## 메모리
 
@@ -51,9 +62,10 @@ seoul-metal --headless --mute --scene 포즈.json --native --capture 이식.png 
 node scripts/parity/run.mjs --run 이름 --scene native cab-k3-oksu               # Chrome 화면과 비교
 ```
 
-포즈 JSON은 `scripts/parity/poses.json`의 항목 하나이며 `date`를 적어야 실행마다 같은 시각이 된다. 두 화면은 같은 렌더러를 쓰므로 차이는 모두 장면 코드의 것이다. `--frames N`을 주면 N-1번 1/60초씩 달린 뒤의 화면을 저장하고 걸린 시간을 적는다.
+포즈 JSON은 `scripts/parity/poses.json`의 항목 하나이며 `date`를 적어야 실행마다 같은 시각이 된다. 두 엔진은 포즈 표에 없는 필드 둘을 더 읽는다. `prefs`는 설정(`quality`: `high`·`low`, `terrain`, `roads`, `cars`, `passengers`)이고, `service`(`"08:10"`)는 그 시각부터 출발역을 처음 떠나는 평일 시간표 열차로 운행을 연다. 두 화면은 같은 렌더러를 쓰므로 차이는 모두 장면 코드의 것이다. `--frames N`을 주면 N-1번 1/60초씩 달린 뒤의 화면을 저장하고 걸린 시간을 적는다.
 
 - 웹은 출발역에서 한 번 그린 뒤 열차를 옮긴다. 자동차처럼 앞선 상태가 남는 것이 같아지려면 이식 쪽도 같은 순서로 불러야 한다.
+- 역 반사는 웹이 출발 직후의 운전실 화면에서 한 번 찍는다. 천장의 점광원이 카메라를 따라 놓이므로, 포즈의 자리로 옮긴 뒤에 찍으면 금속 면의 밝기가 달라진다. 그래서 `--native`도 열자마자 한 번 그린 뒤에 옮긴다.
 - 운전실 화면 네 칸은 한 프레임에 한 칸씩 그린다. 캡처는 네 번 그린 뒤에 저장한다.
 
 ## JIT
