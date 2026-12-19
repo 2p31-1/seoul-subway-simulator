@@ -168,7 +168,7 @@ fn matches_chromium() {
         let mut tree = ui.tree;
         tree.place(width, height);
         let ([_, _, w, h], controls) = map_place(&tree).unwrap();
-        let (w, h) = (f64::from(w), f64::from(h));
+        let (w, h) = (f64::from(w).round(), f64::from(h).round());
         map.resize(w, h, f64::from(scale), &controls);
         map.look([(w / 2. - case.map.x) / case.map.zoom, (h / 2. - case.map.y) / case.map.zoom], case.map.zoom);
         show.map = map.image(&catalog);
@@ -220,9 +220,8 @@ fn matches_chromium() {
         let built = start.elapsed();
         let mut surface = check::surface(width, height, scale);
         Painter::default().paint(&tree, f64::from(scale), &mut surface);
-        check::Shown { texts: check::texts(&tree), boxes: case.boxes, surface, built, drawn: start.elapsed() - built }
+        check::Shown { texts: check::texts(&tree), boxes: case.boxes, surface, fine: scale > 1., built, drawn: start.elapsed() - built }
     });
     assert_eq!(report.wrong, 0, "글자 위치가 다른 화면 {}개", report.wrong);
-    // Lists of the browser may lie half a pixel off at two pixels per point.
-    assert!(report.worst < 1., "크게 다른 화소 {}%", report.worst);
+    assert!(report.worst < 0.6, "크게 다른 화소 {}%", report.worst);
 }

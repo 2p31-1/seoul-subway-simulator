@@ -1594,6 +1594,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "seoul-play"
+version = "0.1.0"
+dependencies = [
+ "seoul-port",
+ "seoul-ui",
+ "serde_json",
+]
+
+[[package]]
 name = "seoul-port"
 version = "0.1.0"
 dependencies = [

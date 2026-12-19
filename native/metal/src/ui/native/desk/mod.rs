@@ -56,6 +56,8 @@ pub struct Show<'a> {
     pub journey: &'a Journey,
     pub trip: &'a Trip,
     pub scene: &'a Scene,
+    /// Without the instruments, which `touch` draws.
+    pub bare: bool,
     pub layer: Option<Layer>,
     /// Offset of the list of stops. None brings the current one to the middle.
     pub scroll: Option<f32>,
@@ -99,7 +101,7 @@ pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, 
     let (j, t, s) = (show.journey, show.trip, show.scene);
     let route = Color::parse(&j.line.color).unwrap_or(css("#ffa51f"));
     let mut desk = Desk { ui, w: window, j, t, s, route };
-    if t.fault.is_none() {
+    if t.fault.is_none() && !show.bare {
         if s.hidden { desk.shown_again() } else { desk.instruments() }
     }
     let list = show.layer.and_then(|l| desk.layer(l));

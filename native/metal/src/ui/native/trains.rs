@@ -15,7 +15,8 @@ use std::sync::Arc;
 /// Trains of a day on a route.
 #[derive(Clone, Debug, Default)]
 pub struct Day {
-    pub runs: Vec<Run>,
+    /// Shared by the stations of the route.
+    pub runs: Arc<Vec<Run>>,
     /// Those which stop at the chosen station, by departure: the run and the
     /// position of the station among its calls.
     pub departures: Vec<(usize, usize)>,

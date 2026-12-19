@@ -8,6 +8,7 @@ use crate::{
     canvas::surface::{Image, Surface},
     core::{
         Glass, Hands, Painter, Patch, Tree, Ui,
+        paint::behind,
         style::{BLOCK, Overflow},
     },
     desk::{self, Layer, Show, Window},
@@ -19,7 +20,10 @@ use crate::{
         catalog::{self, Catalog, LINE_ONE_CARS, Pick},
         map::Map,
     },
-    touch::trip::{Journey, Scene, Trip},
+    touch::{
+        self, TouchHud,
+        trip::{Journey, Scene, Trip},
+    },
     trains::{Booking, Day, Kind, Trains},
 };
 use std::{
@@ -65,6 +69,8 @@ pub enum Request {
     Press(Act),
     Tap(Act),
     Release(Act),
+    /// From the controls of small windows and touch screens.
+    Touch(touch::Command),
     /// Read a timetable and answer with `timetable`.
     Trains { pick: Pick, holiday: bool },
     /// The settings changed: save and apply them.
@@ -128,6 +134,16 @@ const DECAY: f32 = 0.998;
 /// Points per millisecond at which it stops.
 const REST: f32 = 0.02;
 
+/// The controls of small windows and touch screens, on a picture of their
+/// own below everything else.
+struct Small {
+    hud: TouchHud,
+    surface: Surface,
+    /// What the fingers act on.
+    trip: Option<Trip>,
+    shown: bool,
+}
+
 pub struct Interface {
     window: Window,
     space: Space,
@@ -156,10 +172,14 @@ pub struct Interface {
     art: HashMap<String, Option<Image>>,
     /// Folder of the pictures of the trains.
     pictures: PathBuf,
+    small: Option<Small>,
+    /// A menu lies over the instruments.
+    layered: bool,
+    /// The pointer is over a button of the small controls.
+    over_controls: bool,
     tree: Tree<Act>,
     painter: Painter,
     surface: Surface,
-    unsent: Vec<[i32; 4]>,
     sent: Vec<Glass>,
     /// Milliseconds of a clock which never runs back.
     now: f64,
@@ -208,10 +228,12 @@ impl Interface {
             thrown: None,
             art: HashMap::new(),
             pictures,
+            small: None,
+            layered: false,
+            over_controls: false,
             tree: Tree::new(BLOCK),
             painter: Painter::default(),
             surface: Surface::new(1, 1),
-            unsent: Vec::new(),
             sent: Vec::new(),
             now: 0.,
             blink: 0.,
@@ -223,15 +245,26 @@ impl Interface {
     /// `insets` are the parts which the case or the system covers: top,
     /// right, bottom and left.
     pub fn resize(&mut self, window: Window, touch: bool, insets: [f32; 4]) {
+        self.release();
         self.window = window;
         self.space = Space { width: window.width, height: window.height, touch, insets };
         let px = |v: f32| (v * window.scale).round().max(1.) as usize;
         self.surface = Surface::new(px(window.width), px(window.height));
         self.painter.reset();
+        let Window { width, height, scale } = window;
+        self.small = (touch || touch::Screen::small(width, height)).then(|| Small {
+            hud: TouchHud::new(touch::Screen::new(width, height, scale, insets), self.now),
+            surface: Surface::new(self.surface.width, self.surface.height),
+            trip: None,
+            shown: false,
+        });
     }
     /// Colours change at once, for people who asked the system for that.
     pub fn still(&mut self, on: bool) {
         self.hands.animate(!on);
+        if let Some(s) = &mut self.small {
+            s.hud.still = on;
+        }
     }
     pub fn catalog(&self) -> &Catalog {
         &self.catalog
@@ -291,6 +324,10 @@ impl Interface {
             self.let_go(f.act);
         }
         self.hands.held = None;
+        if let Some(s) = self.small.as_mut().filter(|s| s.trip.is_some()) {
+            s.hud.cancel();
+            self.requests.extend(std::mem::take(&mut s.hud.commands).into_iter().map(Request::Touch));
+        }
     }
     fn let_go(&mut self, act: Option<Act>) {
         if let Some(act) = act.filter(|_| self.screen == Screen::Trip && self.open.is_none()) {
@@ -315,7 +352,12 @@ impl Interface {
     }
     /// A hand shows that something can be pressed.
     pub fn points(&self) -> bool {
-        self.hands.over.is_some_and(|a| !matches!(a, Act::Plan | Act::Aside | Act::Shade | Act::Sheet | Act::Results | Act::Trains | Act::Stops))
+        self.over_controls || self.hands.over.is_some_and(|a| !matches!(a, Act::Plan | Act::Aside | Act::Shade | Act::Sheet | Act::Results | Act::Trains | Act::Stops))
+    }
+    /// The touch controls now in use, e.g. to keep their labels for a screen
+    /// reader.
+    pub fn small(&mut self) -> Option<&mut TouchHud> {
+        self.small.as_mut().map(|s| &mut s.hud)
     }
     pub fn tree(&self) -> &Tree<Act> {
         &self.tree
@@ -342,9 +384,9 @@ impl Interface {
     }
 
     /// Draw a frame. `now` in milliseconds of a clock which never runs back,
-    /// `clock` the time of day in seconds. Nothing is returned when the
-    /// picture stays the same.
-    pub fn frame(&mut self, now: f64, clock: f64, view: Option<&View>) -> Option<Patch> {
+    /// `clock` the time of day in seconds. Returns the parts of the picture
+    /// which changed.
+    pub fn frame(&mut self, now: f64, clock: f64, view: Option<&View>) -> Vec<Patch> {
         let dt = ((now - self.now) / 1000.).clamp(0., 0.1) as f32;
         self.now = now;
         self.hands.step(dt);
@@ -352,30 +394,62 @@ impl Interface {
         if self.toast.as_ref().is_some_and(|t| t.1 <= now) {
             self.toast = None;
         }
+        self.layered = view.is_some_and(|v| v.layer.is_some());
         self.build(clock, view);
         // The size of the map follows from the rest of the screen.
         if self.measure_map() {
             self.build(clock, view);
         }
-        let dirty = self.painter.paint(&self.tree, f64::from(self.window.scale), &mut self.surface);
-        self.unsent.extend(dirty);
-        // What lies under the pointer may have changed without a movement.
-        self.patch()
+        let mut dirty = self.painter.paint(&self.tree, f64::from(self.window.scale), &mut self.surface);
+        if let Some(small) = &mut self.small {
+            match view.filter(|v| self.screen == Screen::Trip && v.trip.fault.is_none()) {
+                Some(v) => {
+                    small.hud.update(v.journey, v.trip, v.scene, now);
+                    self.requests.extend(std::mem::take(&mut small.hud.commands).into_iter().map(Request::Touch));
+                    small.trip = Some(v.trip.clone());
+                    small.shown = true;
+                }
+                None => {
+                    if std::mem::take(&mut small.shown) {
+                        small.hud.blank();
+                    }
+                    small.trip = None;
+                }
+            }
+            dirty.extend(small.hud.paint(&mut small.surface));
+        }
+        self.patches(crate::core::paint::joined(dirty))
     }
-    fn patch(&mut self) -> Option<Patch> {
-        let rect = self.unsent.drain(..).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
-        if rect.is_none() && self.sent == self.painter.glass() {
+    fn patches(&mut self, parts: Vec<[i32; 4]>) -> Vec<Patch> {
+        let size = (self.surface.width as u32, self.surface.height as u32);
+        let glass = self.painter.glass().to_vec();
+        if parts.is_empty() && self.sent != glass {
+            self.sent.clone_from(&glass);
+            return vec![Patch { size, rect: [0; 4], pixels: Vec::new(), glass }];
+        }
+        self.sent.clone_from(&glass);
+        let row = self.surface.width * 4;
+        let cut = |rect: [i32; 4]| {
+            let (from, to) = (rect[0] as usize * 4, rect[2] as usize * 4);
+            let rows = rect[1] as usize..rect[3] as usize;
+            let mut pixels = Vec::with_capacity((to - from) * rows.len());
+            for y in rows {
+                pixels.extend_from_slice(&self.surface.pixels()[y * row + from..y * row + to]);
+            }
+            if let Some(small) = &self.small {
+                behind(&small.surface, rect, &mut pixels);
+            }
+            Patch { size, rect, pixels, glass: glass.clone() }
+        };
+        parts.into_iter().map(cut).collect()
+    }
+    /// The touch controls, while nothing lies over them.
+    fn controls(&mut self) -> Option<(&mut TouchHud, &Trip)> {
+        if self.screen != Screen::Trip || self.layered || self.open.is_some() || self.list.is_some() {
             return None;
         }
-        let rect = rect.unwrap_or_default();
-        let row = self.surface.width * 4;
-        let (from, to) = (rect[0] as usize * 4, rect[2] as usize * 4);
-        let mut pixels = Vec::with_capacity((to - from) * (rect[3] - rect[1]) as usize);
-        for y in rect[1] as usize..rect[3] as usize {
-            pixels.extend_from_slice(&self.surface.pixels()[y * row + from..y * row + to]);
-        }
-        self.sent = self.painter.glass().to_vec();
-        Some(Patch { size: (self.surface.width as u32, self.surface.height as u32), rect, pixels, glass: self.sent.clone() })
+        let s = self.small.as_mut()?;
+        Some((&mut s.hud, s.trip.as_ref()?))
     }
 
     /// Returns whether the map needs another picture.
@@ -402,7 +476,8 @@ impl Interface {
         let mut center = None;
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
-                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied() };
+                let bare = self.small.is_some();
+                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied() };
                 let (next, list) = desk::build(ui, self.window, &show);
                 (ui, center) = (next, list.filter(|_| show.scroll.is_none()));
             }
@@ -670,6 +745,24 @@ impl Interface {
     }
 
     fn point(&mut self, phase: Phase, id: u64, x: f32, y: f32, touch: bool) -> bool {
+        let now = self.now;
+        // A finger which went down on a menu stays there.
+        let held = self.held.iter().any(|f| f.id == id);
+        if let Some((hud, trip)) = self.controls().filter(|_| !held) {
+            let kind = match phase {
+                Phase::Down => touch::Kind::Down,
+                Phase::Move => touch::Kind::Move,
+                Phase::Up => touch::Kind::Up,
+                Phase::Cancel => touch::Kind::Cancel,
+            };
+            let used = hud.pointer(&touch::Pointer { kind, id, x, y, time: now }, trip);
+            let over = hud.at(x, y).is_some_and(|s| s.enabled && s.part != touch::Part::Panel);
+            let commands = std::mem::take(&mut hud.commands);
+            self.over_controls = over && !touch;
+            self.requests.extend(commands.into_iter().map(Request::Touch));
+            return used;
+        }
+        self.over_controls = false;
         let under = self.at(x, y);
         let act = under.filter(|u| u.1).map(|u| u.0);
         match phase {

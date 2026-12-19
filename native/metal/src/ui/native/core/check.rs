@@ -14,10 +14,11 @@ pub struct Shown {
     pub texts: Vec<Text>,
     pub boxes: Value,
     pub surface: Surface,
+    /// More than one pixel per point.
+    pub fine: bool,
     pub built: Duration,
     pub drawn: Duration,
 }
-#[derive(Default)]
 pub struct Report {
     pub wrong: usize,
     pub worst: f32,
@@ -154,60 +155,84 @@ fn save(path: &Path, w: usize, h: usize, rgb: &[u8]) {
     png.write_header().unwrap().write_image_data(rgb).unwrap();
 }
 
+/// One compared state.
+struct Judged {
+    name: String,
+    part: f32,
+    differences: Vec<String>,
+    spent: [Duration; 2],
+}
 /// Every state in folders named by window size. `name`_STATES narrows them,
 /// `name`_OUTPUT receives web, application and four times their difference.
-pub fn run(root: &Path, name: &str, show: impl Fn(&Path) -> Shown) -> Report {
+pub fn run(root: &Path, name: &str, show: impl Fn(&Path) -> Shown + Sync) -> Report {
     let only = std::env::var(format!("{name}_STATES")).unwrap_or_default();
     let only: Vec<&str> = only.split(',').filter(|s| !s.is_empty()).collect();
     let output = std::env::var_os(format!("{name}_OUTPUT"));
-    let mut folders: Vec<_> = std::fs::read_dir(root).unwrap().map(|f| f.unwrap().path()).filter(|p| p.is_dir()).collect();
-    folders.sort();
-    let mut report = Report::default();
-    let mut parts = Vec::new();
-    let mut spent = [Duration::ZERO; 2];
-    for folder in folders {
+    let mut files = Vec::new();
+    for folder in std::fs::read_dir(root).unwrap().map(|f| f.unwrap().path()).filter(|p| p.is_dir()) {
         let size = folder.file_name().unwrap().to_string_lossy().into_owned();
-        let mut files: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|f| f.unwrap().path()).collect();
-        files.retain(|f| f.extension().is_some_and(|e| e == "json"));
-        files.sort();
-        for file in files {
+        for file in std::fs::read_dir(&folder).unwrap().map(|f| f.unwrap().path()) {
             let state = file.file_stem().unwrap().to_string_lossy().into_owned();
-            if !only.is_empty() && !only.iter().any(|o| state == *o || size == *o || format!("{size}/{state}") == *o) {
-                continue;
+            let wanted = only.is_empty() || only.iter().any(|o| state == *o || size == *o || format!("{size}/{state}") == *o);
+            if wanted && file.extension().is_some_and(|e| e == "json") {
+                files.push((size.clone(), state, file));
             }
-            let shown = show(&file);
-            spent[0] += shown.built;
-            spent[1] += shown.drawn;
-            let (w, h, web) = picture(&file.with_extension("png"));
-            let own = shown.surface.pixels();
-            assert_eq!(own.len(), web.len(), "{size} {state}");
-            let pairs: Vec<_> = web.chunks_exact(4).zip(own.chunks_exact(4)).map(|(a, b)| (over(a, true), over(b, false))).collect();
-            let gap = |p: &([f32; 3], [f32; 3])| (0..3).map(|i| (p.0[i] - p.1[i]).abs()).fold(0., f32::max);
-            let part = pairs.iter().filter(|p| gap(p) > 48.).count() as f32 / pairs.len() as f32 * 100.;
-            if let Some(out) = &output {
-                let mut rgb = Vec::with_capacity(w * h * 9);
-                for row in pairs.chunks_exact(w) {
-                    rgb.extend(row.iter().flat_map(|p| p.0.map(|v| v as u8)));
-                    rgb.extend(row.iter().flat_map(|p| p.1.map(|v| v as u8)));
-                    rgb.extend(row.iter().flat_map(|p| [0, 1, 2].map(|i| ((p.0[i] - p.1[i]).abs() * 4.).min(255.) as u8)));
-                }
-                save(&Path::new(out).join(&size).join(format!("{state}.png")), w * 3, h, &rgb);
-            }
-            let list = differences(&shown.boxes, &shown.texts);
-            if !list.is_empty() {
-                report.wrong += 1;
-                println!("{size} {state}: 글자 차이 {}, 크게 다른 화소 {part:.3}%", list.len());
-                list.iter().take(8).for_each(|d| println!("    {d}"));
-            }
-            report.worst = report.worst.max(part);
-            parts.push((part, format!("{size} {state}")));
         }
     }
-    assert!(!parts.is_empty(), "비교한 화면이 없음");
-    parts.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let mean = |d: Duration| d.as_secs_f64() * 1000. / parts.len().max(1) as f64;
-    println!("{}개 화면, 글자 위치가 다른 화면 {}개", parts.len(), report.wrong);
-    println!("평균 배치 {:.2} ms, 처음 그리기 {:.2} ms", mean(spent[0]), mean(spent[1]));
-    parts.iter().take(12).for_each(|(p, n)| println!("  크게 다른 화소 {p:.3}% {n}"));
-    report
+    files.sort();
+    assert!(!files.is_empty(), "비교한 화면이 없음");
+    let judge = |(size, state, file): &(String, String, std::path::PathBuf)| {
+        let shown = show(file);
+        let (w, h, web) = picture(&file.with_extension("png"));
+        let own = shown.surface.pixels();
+        assert_eq!(own.len(), web.len(), "{size} {state}");
+        let pairs: Vec<_> = web.chunks_exact(4).zip(own.chunks_exact(4)).map(|(a, b)| (over(a, true), over(b, false))).collect();
+        let gap = |p: &([f32; 3], [f32; 3])| (0..3).map(|i| (p.0[i] - p.1[i]).abs()).fold(0., f32::max);
+        // With two pixels per point the browser may round a line or a list to
+        // the other pixel. Such a place has its colour beside it.
+        let reach = if shown.fine { 1i32 } else { 0 };
+        let found = |i: usize| {
+            let (x, y) = ((i % w) as i32, (i / w) as i32);
+            let near = (-reach..=reach).flat_map(|v| (-reach..=reach).map(move |u| (x + u, y + v)));
+            let inside = near.filter(|&(x, y)| x >= 0 && y >= 0 && x < w as i32 && y < h as i32);
+            inside.map(|(x, y)| y as usize * w + x as usize).any(|k| gap(&(pairs[i].0, pairs[k].1)) <= 48.)
+        };
+        let far = pairs.iter().enumerate().filter(|(i, p)| gap(p) > 48. && !found(*i)).count();
+        let part = far as f32 / pairs.len() as f32 * 100.;
+        if let Some(out) = &output {
+            let mut rgb = Vec::with_capacity(w * h * 9);
+            for row in pairs.chunks_exact(w) {
+                rgb.extend(row.iter().flat_map(|p| p.0.map(|v| v as u8)));
+                rgb.extend(row.iter().flat_map(|p| p.1.map(|v| v as u8)));
+                rgb.extend(row.iter().flat_map(|p| [0, 1, 2].map(|i| ((p.0[i] - p.1[i]).abs() * 4.).min(255.) as u8)));
+            }
+            save(&Path::new(out).join(size).join(format!("{state}.png")), w * 3, h, &rgb);
+        }
+        let differences = differences(&shown.boxes, &shown.texts);
+        Judged { name: format!("{size} {state}"), part, differences, spent: [shown.built, shown.drawn] }
+    };
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let work = || {
+        let mut out = Vec::new();
+        while let Some(file) = files.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+            out.push(judge(file));
+        }
+        out
+    };
+    let mut all: Vec<Judged> = std::thread::scope(|s| {
+        let threads: Vec<_> = (0..4).map(|_| s.spawn(work)).collect();
+        threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
+    });
+    all.sort_by(|a, b| a.name.cmp(&b.name));
+    for j in all.iter().filter(|j| !j.differences.is_empty()) {
+        println!("{}: 글자 차이 {}, 크게 다른 화소 {:.3}%", j.name, j.differences.len(), j.part);
+        j.differences.iter().take(8).for_each(|d| println!("    {d}"));
+    }
+    let wrong = all.iter().filter(|j| !j.differences.is_empty()).count();
+    let mean = |i: usize| all.iter().map(|j| j.spent[i].as_secs_f64()).sum::<f64>() * 1000. / all.len() as f64;
+    println!("{}개 화면, 글자 위치가 다른 화면 {wrong}개", all.len());
+    println!("평균 배치 {:.2} ms, 처음 그리기 {:.2} ms", mean(0), mean(1));
+    all.sort_by(|a, b| b.part.total_cmp(&a.part));
+    all.iter().take(12).for_each(|j| println!("  크게 다른 화소 {:.3}% {}", j.part, j.name));
+    Report { wrong, worst: all[0].part }
 }

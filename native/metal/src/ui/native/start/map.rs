@@ -82,6 +82,8 @@ impl Map {
     /// Returns whether anything is new.
     pub fn resize(&mut self, width: f64, height: f64, scale: f64, controls: &[Box4]) -> bool {
         let ratio = scale.min(2.);
+        // Whole points, like the size which a browser reports.
+        let (width, height) = (width.round(), height.round());
         let new = self.size != [width, height] || self.ratio != ratio || self.controls != controls;
         if new {
             self.size = [width, height];

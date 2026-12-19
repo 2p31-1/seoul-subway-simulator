@@ -165,6 +165,10 @@ impl<A> Tree<A> {
         self.open = self.push(style, Content::Boxes);
         self.open
     }
+    pub fn restyle(&mut self, index: usize, style: Style) {
+        let n = &mut self.nodes[index];
+        (n.taffy, n.style) = (convert(&style, &n.content), style);
+    }
     /// Add more to a box which was left.
     pub fn reopen(&mut self, index: usize) {
         self.open = index;

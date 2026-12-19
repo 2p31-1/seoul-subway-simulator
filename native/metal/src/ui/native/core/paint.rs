@@ -43,6 +43,28 @@ pub struct Patch {
     pub glass: Vec<Glass>,
 }
 
+/// Premultiplied pixels of a rectangle, with another picture of the same
+/// size behind them.
+pub fn behind(under: &Surface, rect: [i32; 4], pixels: &mut [u8]) {
+    let stride = under.width * 4;
+    let wide = (rect[2] - rect[0]) as usize * 4;
+    if wide == 0 {
+        return;
+    }
+    for (i, row) in pixels.chunks_exact_mut(wide).enumerate() {
+        let start = (rect[1] as usize + i) * stride + rect[0] as usize * 4;
+        for (p, q) in row.chunks_exact_mut(4).zip(under.pixels()[start..start + wide].chunks_exact(4)) {
+            if q[3] == 0 || p[3] == 255 {
+                continue;
+            }
+            let rest = 255 - u32::from(p[3]);
+            for (a, b) in p.iter_mut().zip(q) {
+                *a += ((u32::from(*b) * rest + 127) / 255) as u8;
+            }
+        }
+    }
+}
+
 impl Painter {
     /// The next picture is drawn completely.
     pub fn reset(&mut self) {
@@ -465,7 +487,7 @@ fn hull(a: [i32; 4], b: [i32; 4]) -> [i32; 4] {
     [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
 }
 /// Merge rectangles while that costs little more than drawing them apart.
-fn joined(mut list: Vec<[i32; 4]>) -> Vec<[i32; 4]> {
+pub(crate) fn joined(mut list: Vec<[i32; 4]>) -> Vec<[i32; 4]> {
     let area = |r: [i32; 4]| i64::from(r[2] - r[0]) * i64::from(r[3] - r[1]);
     let mut i = 0;
     while i < list.len() {

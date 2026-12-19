@@ -143,6 +143,20 @@ impl Interface {
             }
             out.push(Element { id: act.id(), kind, label, value, rect: n.area(), disabled: !n.enabled, on: n.on });
         }
+        if from == 0
+            && let Some(small) = self.small.as_ref().filter(|s| s.shown)
+        {
+            let spots = small.hud.spots().iter().filter(|s| !s.name.is_empty());
+            out.extend(spots.map(|s| Element {
+                id: s.number(),
+                kind: "button",
+                label: s.name.clone(),
+                value: String::new(),
+                rect: [s.area.x, s.area.y, s.area.w, s.area.h],
+                disabled: !s.enabled,
+                on: s.on == Some(true),
+            }));
+        }
         out
     }
     fn parents(&self, index: usize) -> impl Iterator<Item = usize> {
@@ -164,6 +178,15 @@ impl Interface {
     }
     /// Press a control by its number, as with a finger on its middle.
     pub fn activate(&mut self, id: u32) -> bool {
+        let now = self.now;
+        if let Some((hud, _)) = self.controls()
+            && let Some(part) = hud.spots().iter().find(|s| s.enabled && s.number() == id).map(|s| s.part)
+        {
+            hud.tap(part, now);
+            let commands = std::mem::take(&mut hud.commands);
+            self.requests.extend(commands.into_iter().map(super::Request::Touch));
+            return true;
+        }
         let found = self.tree.nodes.iter().rfind(|n| n.enabled && n.action.is_some_and(|a| !a.silent() && a.id() == id));
         let Some([x, y, w, h]) = found.map(Node::area) else { return false };
         let finger = u64::MAX;

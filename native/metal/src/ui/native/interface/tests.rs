@@ -157,7 +157,7 @@ fn a_train_is_booked() {
             calls: vec![call(0, 0., t), call(1, t + 100., t + 130.), call(2, t + 260., 0.)],
         }
     };
-    let day = Day { runs: (0..30).map(run).collect(), departures: (0..30).map(|i| (i, 1)).collect() };
+    let day = Day { runs: Arc::new((0..30).map(run).collect()), departures: (0..30).map(|i| (i, 1)).collect() };
     ui.timetable(pick, false, Some(Arc::new(day)));
     frame(&mut ui);
     click(&mut ui, Act::Choose(Choice::Kind));
@@ -217,8 +217,9 @@ fn the_map_moves_and_picks_stations() {
 fn only_changes_are_sent() {
     let mut ui = interface();
     frame(&mut ui);
-    assert!(ui.frame(100., 43200., None).is_none());
-    let patch = ui.frame(116., 43201., None).expect("the clock has changed");
+    assert!(ui.frame(100., 43200., None).is_empty());
+    let patches = ui.frame(116., 43201., None);
+    let [patch] = &patches[..] else { panic!("only the clock has changed") };
     let [l, t, r, b] = patch.rect;
     assert!((r - l) * (b - t) < 200 * 40, "{:?}", patch.rect);
     assert_eq!(patch.pixels.len(), ((r - l) * (b - t) * 4) as usize);

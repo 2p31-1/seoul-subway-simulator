@@ -24,6 +24,10 @@ impl Desk<'_, '_> {
         self.ui.tree.nodes[at].action = Some(Act::Shade);
         let width = (self.w.width - 32.).min(390.);
         let tall = if layer == Layer::Stops { (self.w.height * 0.72).min(720.) } else { self.w.height * 0.9 };
+        // Reports fit on a phone held sideways.
+        let flat = layer == Layer::Incident && self.w.height <= 440.;
+        let width = if flat { (self.w.width - 32.).min(430.) } else { width };
+        let tall = if flat { 0.96 * self.w.height } else { tall };
         let board = Style {
             max: [Auto, Px(if layer == Layer::Stops && self.w.height <= 620. { self.w.height * 0.96 } else { tall })],
             align: Align::Auto,
@@ -32,11 +36,12 @@ impl Desk<'_, '_> {
             background: css("#151c26f7"),
             ..GLASS.width(width).pad(all(if layer == Layer::Stops && self.w.height <= 620. { 14. } else { 22. }))
         };
+        let board = if flat { board.pad(sides(14., 18.)) } else { board };
         let inner = self.ui.tree.enter(board);
         let list = match layer {
             Layer::Stops => Some(self.stops()),
             Layer::Incident => {
-                self.incident();
+                self.incident(flat);
                 None
             }
             _ => {
@@ -63,7 +68,8 @@ impl Desk<'_, '_> {
         } else {
             style.line(1., css("#a5b8d038")).fill(css("#29313f").mix(css("#374457"), h))
         };
-        let letters = if self.w.height <= 662. { 13. } else { 14. };
+        let flat = self.t.fault.is_some() && self.w.height <= 440.;
+        let letters = if flat || self.w.height <= 662. && self.w.width >= 740. { 13. } else { 14. };
         let ink = css(if amber { "#17150d" } else { "#f6f8fc" });
         self.ui.control(act, true, style, |ui| {
             ui.icon(icon, size, ink);
@@ -128,7 +134,7 @@ impl Desk<'_, '_> {
         self.ui.tree.leave(tools);
     }
 
-    fn incident(&mut self) {
+    fn incident(&mut self, flat: bool) {
         let Some(fault) = self.t.fault else { return };
         let j = self.j;
         let red = css("#ffad95");
@@ -139,7 +145,7 @@ impl Desk<'_, '_> {
         // Stations which an express passes count as well.
         let next = j.stations.iter().position(|s| s.d >= fault.position).map_or(j.stations.len() - 1, |i| i.max(1));
         let place = format!("{} · {} → {}", j.line.name, j.stations[next - 1].name, j.stations[next].name);
-        let row = self.ui.tree.enter(ROW.gaps(8.).margin(13., 0., 0., 0.).fixed());
+        let row = self.ui.tree.enter(ROW.gaps(8.).margin(if flat { 8. } else { 13. }, 0., 0., 0.).fixed());
         self.badge(25., true);
         self.ui.text(Style { wrap: Wrap::WordsAnywhere, ..BLOCK.text(TEXT.line(1.5)) }, &place);
         self.ui.tree.leave(row);
@@ -149,7 +155,8 @@ impl Desk<'_, '_> {
             Cause::Collision => "열차 충돌",
         };
         let facts = [("사고 원인", cause.into()), ("사고 당시 속도", fixed(fault.speed, 1) + " km/h"), ("제한속도", format!("{} km/h", fault.limit))];
-        let table = Style { border: [1., 0., 1., 0.], border_color: STROKE, ..COLUMN.gaps(10.).pad(sides(15., 0.)).margin(16., 0., 0., 0.).fixed() };
+        let table = Style { border: [1., 0., 1., 0.], border_color: STROKE, ..COLUMN.fixed() };
+        let table = if flat { table.gaps(6.).pad(sides(10., 0.)).margin(9., 0., 0., 0.) } else { table.gaps(10.).pad(sides(15., 0.)).margin(16., 0., 0., 0.) };
         self.ui.add(table, |ui| {
             for (name, value) in &facts {
                 ui.add(Style { align: Align::Baseline, ..BLOCK.spread().gaps(8.) }, |ui| {
@@ -158,8 +165,17 @@ impl Desk<'_, '_> {
                 });
             }
         });
+        // Side by side where the height is scarce.
+        let actions = self.ui.tree.enter(Style { column: !flat, ..BLOCK.gaps(if flat { 8. } else { 0. }).fixed() });
         self.choice(Act::Restart, 10., icons::ROTATE_CCW, 17., "다시 시작");
         self.choice(Act::Exit, 10., icons::MAP_ICON, 17., "노선도로 돌아가기");
+        if flat {
+            for i in self.ui.tree.nodes[actions].children.clone() {
+                let style = self.ui.tree.nodes[i].style.flexible(1.).pad(sides(0., 5.));
+                self.ui.tree.restyle(i, style);
+            }
+        }
+        self.ui.tree.leave(actions);
     }
 
     fn stops(&mut self) -> (usize, usize) {
