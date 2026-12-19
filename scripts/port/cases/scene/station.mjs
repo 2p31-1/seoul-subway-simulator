@@ -21,8 +21,11 @@ const places=[
 const cases={}
 // STATION=K2:222,K3:335 은 고른 역만, STATION=all:K2 는 그 노선의 양방향 모든 역을 본다.
 const only=process.env.STATION
+const trips=new Map()
 const build=(route,from,dir,pick)=>async()=>{
-  const {course,input}=await trip(route,from,dir),kit=await surfaces(),scene=new T.Scene(),net=await network()
+  const key=[route,from,dir].join()
+  if(!trips.has(key))trips.set(key,await trip(route,from,dir))
+  const {course,input}=trips.get(key),kit=await surfaces(),scene=new T.Scene(),net=await network()
   await loadSeoulTrees(kit)
   const st=pick(course.stations)
   if(!st)throw Error('역 없음 '+route+': '+course.stations.map(s=>s.stop.code+s.stop.name).join(' '))
