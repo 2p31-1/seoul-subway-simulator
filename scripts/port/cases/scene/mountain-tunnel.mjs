@@ -1,3 +1,4 @@
+import * as T from 'three'
 import {Batch} from '../../../../src/scene/geometry.ts'
 import {mountainLining,mountainPortal,mountainSection} from '../../../../src/scene/mountain-tunnel.ts'
 import {loadSeoulTrees} from '../../../../src/scene/seoul-facades.ts'
@@ -7,6 +8,8 @@ import {trip,surfaces} from '../../fixture.mjs'
 const ground=(x,z)=>30+x*.0001+3*Math.sin(x*.031+z*.017)
 const plantingClear=(x,z,w)=>Math.sin(x*.05)*Math.cos(z*.07)*20+20>w
 const routes=[['K1',0,1,9],['Kc',0,1,5],['Kf',0,1,5],['Kf',-1,-1,7],['Kh',-1,-1,3],['K4',0,1,5]]
+// 나무 재질은 도시를 불러올 때 생긴다. 여기서는 이름만 같은 재질을 둔다.
+const open=async()=>{const kit=await surfaces();kit.set('Seoul foliage',new T.MeshStandardMaterial());return kit}
 export default Object.fromEntries(routes.map(([route,from,dir,step])=>[route+(dir>0?'+':'-'),async()=>{
   const {course:c,input}=await trip(route,from,dir),kit=await surfaces();await loadSeoulTrees(kit)
   const at=[],portals=[],sections=[],z=c.track.zones
