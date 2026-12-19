@@ -263,7 +263,7 @@ pub fn operator_svg(code: &str) -> String {
     let (color, paths) = symbol(code);
     let paths = paths.map(|path| format!(r#"<path d="{path}" fill="white"/>"#)).concat();
     format!(
-        r##"<svg class="operator-symbol" aria-hidden="true" width="18" height="18" viewBox="0 0 100 100"><rect x="2" y="2" width="96" height="96" rx="20" fill="#{color:06x}" stroke=css("#ffffff80") stroke-width="3"/>{paths}</svg>"##
+        r##"<svg class="operator-symbol" aria-hidden="true" width="18" height="18" viewBox="0 0 100 100"><rect x="2" y="2" width="96" height="96" rx="20" fill="#{color:06x}" stroke="#ffffff80" stroke-width="3"/>{paths}</svg>"##
     )
 }
 pub fn draw_operator(c: &Pen, code: &str, x: f64, y: f64, half_size: f64) {
@@ -286,4 +286,61 @@ pub fn draw_operator(c: &Pen, code: &str, x: f64, y: f64, half_size: f64) {
         c.fill_path(&Outline::svg(path));
     }
     c.restore();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{check, Value};
+    use crate::seoul::{ko, stock};
+    use seoul_canvas::trace::{compare, NoPictures};
+
+    fn fields(l: Label) -> Value {
+        Value::object([
+            ("name", l.name.into()),
+            ("en", l.en.into()),
+            ("operator", l.operator.into()),
+            ("operatorEn", l.operator_en.into()),
+            ("short", l.short.into()),
+        ])
+    }
+    /// The web operations when the native drawing equals them.
+    fn drawn(ops: &Value, draw: impl Fn(&Pen)) -> Value {
+        let pen = Pen::new(128., 128.).traced();
+        draw(&pen);
+        match compare(&pen, &serde_json::from_str(ops.text()).unwrap(), &NoPictures) {
+            Ok(()) => ops.clone(),
+            Err(e) => Value::Text(e),
+        }
+    }
+
+    #[test]
+    fn same_as_web() {
+        let web = crate::oracle::web("identity");
+        let each = |input: &Value, f: &dyn Fn(usize, &Value) -> Value| {
+            Value::List(input.list().iter().enumerate().map(|(i, v)| f(i, v)).collect())
+        };
+        check("identity", |case, input| {
+            let ops = &web[case]["output"];
+            match case {
+                "codes" => each(input, &|_, c| {
+                    let c = c.text();
+                    Value::List(vec![(&*display_code(c)).into(), fields(display_line(c)), (&*operator_svg(c)).into()])
+                }),
+                "labels" => each(input, &|_, c| {
+                    let s = stock::stock(c.text()).unwrap();
+                    let [r, g, b] = [0, 1, 2].map(|i| (s.color.0[i] * 255.).round() as u8);
+                    let mut row = vec![fields(stock::seoul_label(c.text())), s.series.into(), s.cars.into()];
+                    row.push((&*format!("#{r:02x}{g:02x}{b:02x}")).into());
+                    row.extend([s.body, s.band, s.accent, s.seats].map(Value::from));
+                    Value::List(row)
+                }),
+                "texts" => each(input, &|_, t| (&*display_text(t.text())).into()),
+                "korean" => each(input, &|_, p| (&*ko::korean(p[0].text(), p[1].text())).into()),
+                "signs" => each(input, &|_, t| (&*ko::sign_text(t.text())).into()),
+                "marks" => each(input, &|i, v| drawn(&ops[i], |p| draw_mark(p, v[0].text(), 60., 60.5, 33., hex(0xff9131), v[1].bool()))),
+                _ => each(input, &|i, c| drawn(&ops[i], |p| draw_operator(p, c.text(), 60., 60.5, 33.))),
+            }
+        });
+    }
 }
