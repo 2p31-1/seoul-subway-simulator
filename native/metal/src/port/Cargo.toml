@@ -27,6 +27,10 @@ name = "city-swap"
 required-features = ["oracle"]
 
 [[example]]
+name = "power-swap"
+required-features = ["oracle"]
+
+[[example]]
 name = "world-scene"
 required-features = ["oracle"]
 

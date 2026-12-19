@@ -9,7 +9,7 @@
 | `catenary::suspension`, `cheongdam_suspension` | 빔에 매다는 곡선당김 장치. 뒤의 것은 청담대교용 |
 | `catenary::overhead` | 한 지점의 전차선 좌우 치우침과 높이 |
 | `rigid_ocs::rigid_ocs`, `tunnel_ocs` | 강체 전차선과 터널 천장의 지지물 |
-| `powerlines::PowerLines` | 열차 둘레 250 m 칸의 전봇대와 송전탑. 칸을 넣고 빼는 일까지 맡는다 |
+| `powerlines::build` | 250 m 칸 하나의 전봇대나 송전탑과 전선. 칸을 넣고 빼는 일은 `world/ground.rs`가 맡는다 |
 | `clearance::Clearance` | 건물·도로 시설이 침범하면 안 되는 선로 둘레의 높이 |
 
 - `post.ts`의 `Film`과 `blendProbe`는 GPU 처리뿐이라 장면 크레이트로 옮기지 않았다. 렌더러의 `render/web/film.rs`와 `environment.rs`가 맡고, 셰이더는 빌드할 때 웹 원문에서 번역한다. `port/scene/post.rs`에는 이 위치만 적혀 있다.
@@ -27,7 +27,29 @@ cargo test -p seoul-port --release --locked --lib -- scene::catenary scene::rigi
 |---|---|
 | `scene/catenary` | 13개 노선의 18개 경우(그중 5개 노선은 양방향). 지지물 종류가 바뀌는 곳은 모두, 나머지는 솎아서 |
 | `scene/rigid-ocs` | 7개 노선 양방향. 터널은 약 1.8 km 간격, 개착 구간은 역 앞뒤 |
-| `scene/powerlines` | 전봇대 칸, 송전탑 칸, 4회선 대형 철탑 칸 |
+| `scene/powerlines` | 식으로 만든 비탈 위의 전봇대 칸, 송전탑 칸, 4회선 대형 철탑 칸 |
+| `scene/powerlines-line` | 12개 노선 13개 경우. 실제 지형(`SeoulLand`)과 건축 한계 위에서 노선 둘레의 전봇대 칸과 송전탑 칸을 40개씩 |
 | `scene/clearance` | 16개 경우에서 각 6,000곳 |
 
-전력선 시험의 지형은 식으로 만든 비탈이다. 실제 지형(`SeoulLand`)과 이어서 비교하지는 않았다.
+송전탑 전선의 지면 여유 4 m를 1 mm 바꾸면 `scene/powerlines-line`의 13개 경우 중 12개가 실패한다. 칸을 넣고 빼는 순서는 대조 시험이 없다.
+
+## 화면 비교
+
+웹 장면에서 전봇대와 송전탑만 이식 코드의 결과로 바꿔 그린다. 지형도 이식한 것을 쓴다.
+
+```sh
+node scripts/port/power-base.mjs front-portal-gapyeong <폴더>
+cd native/metal
+cargo run --release -p seoul-port --features oracle --example power-swap -- <폴더>/front-portal-gapyeong
+```
+
+`.native.scn`이 바꾼 장면, `.bare.scn`이 전력선을 뺀 장면이다. 1440×810에서 웹 원본과 다른 화소 수는 다음과 같다.
+
+| 포즈 | 바꾼 장면 | 전력선을 뺀 장면 |
+|---|---|---|
+| front-seongsu | 0 | 2,450 |
+| front-portal-gapyeong | 0 | 10,829 |
+| front-portal-namwirye | 0 | 8,608 |
+| ext-kc-gapyeong-side | 1 (값 1 차이, 원인은 찾지 않음) | 558 |
+
+2호선은 성수역 둘레의 네 선로가 건축 한계에 들어가야 한다. 이 선로를 빼고 만들면 성수 지선을 가로지르는 전선이 생긴다.
