@@ -43,9 +43,7 @@ fn main() {
     }
 }
 
-/// One 60 m chunk. `trackSection` of way.ts takes this place once ported.
-fn build(
-    _course: &std::sync::Arc<seoul_port::course::Course>, _kit: &std::sync::Arc<Surfaces>, _at: f64,
-) -> Option<Model> {
-    None
+/// One 60 m chunk of track.
+fn build(course: &std::sync::Arc<seoul_port::course::Course>, kit: &std::sync::Arc<Surfaces>, at: f64) -> Option<Model> {
+    Some(seoul_port::scene::way::track_section(course, kit, at, at + 60.).model)
 }

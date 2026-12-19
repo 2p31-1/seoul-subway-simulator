@@ -110,7 +110,9 @@ impl Packet {
                 if !placed {
                     placed = true;
                     for ((id, mask), range) in &fresh {
-                        let near = range.is_none_or(|r| (r.near..r.far).contains(&eye.distance_to(r.center)));
+                        // A still picture is the first look at each part, which
+                        // begins hidden.
+                        let near = range.is_none_or(|r| (r.near..r.far * (1. - r.hysteresis)).contains(&eye.distance_to(r.center)));
                         if mask & layers != 0 && near {
                             out.push(*id as u32);
                         }
