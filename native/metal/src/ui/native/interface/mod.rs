@@ -761,6 +761,9 @@ impl Interface {
         }
     }
     fn blur(&mut self) {
+        if let (Some(Focus::Query), Some(Open::Search { line, .. })) = (self.focus, &mut self.open) {
+            line.settle();
+        }
         self.focus = None;
     }
     fn set_time(&mut self, act: Act, time: String) {
@@ -781,6 +784,10 @@ impl Interface {
         let i = self.painter.hit(&self.tree, x, y)?;
         let n = &self.tree.nodes[i];
         n.action.map(|a| (a, n.enabled, i))
+    }
+    /// Whether the map of the start screen is under a point.
+    pub fn map_at(&self, x: f32, y: f32) -> bool {
+        self.at(x, y).is_some_and(|u| u.0 == Act::Plan)
     }
     /// The nearest list under a point which can move that way.
     fn scroller(&self, x: f32, y: f32, dy: f32) -> Option<Act> {
@@ -833,7 +840,7 @@ impl Interface {
         if let Some(list) = self.scroller(x, y, dy) {
             self.scroll(list, dy);
         }
-        // The wheel over the instruments belongs to the camera.
+        // The wheel over the instruments does nothing here.
         self.screen != Screen::Trip || self.open.is_some() || matches!(act, Act::Shade | Act::Stops | Act::CloseStops)
     }
 
@@ -849,7 +856,10 @@ impl Interface {
                 Phase::Cancel => touch::Kind::Cancel,
             };
             let used = hud.pointer(&touch::Pointer { kind, id, x, y, time: now }, trip);
-            let over = hud.at(x, y).is_some_and(|s| s.enabled && s.part != touch::Part::Panel);
+            let under = hud.at(x, y);
+            let over = under.is_some_and(|s| s.enabled && s.part != touch::Part::Panel);
+            // A mouse is above them without a button, too.
+            let used = used || !touch && phase == Phase::Move && under.is_some();
             let commands = std::mem::take(&mut hud.commands);
             self.over_controls = over && !touch;
             self.requests.extend(commands.into_iter().map(Request::Touch));
