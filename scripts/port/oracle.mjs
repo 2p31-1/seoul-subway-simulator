@@ -15,6 +15,9 @@ useChromeMath()
 registerHooks({resolve(id,context,next){
   return next(/^\.\.?\/(.*\/)?[^./]+$/.test(id)&&context.parentURL?.endsWith('.ts')?id+'.ts':id,context)
 },load(url,context,next){
+  // 형식 표시 없는 JSON은 Vite처럼 모듈로 준다.
+  if(url.endsWith('.json')&&!context.importAttributes?.type)
+    return {format:'module',source:'export default '+fs.readFileSync(new URL(url),'utf8'),shortCircuit:true}
   return url.endsWith('.css')?{format:'module',source:'',shortCircuit:true}:next(url,context)
 }})
 const copy=b=>b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)
