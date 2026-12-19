@@ -135,6 +135,22 @@ fn a_trip_without_the_start_screen_is_shown_on_the_map() {
 }
 
 #[test]
+fn the_map_names_the_train_of_a_trip_without_the_start_screen() {
+    use seoul_port::seoul::{city, service};
+    let mut p = Player::new(1440., 810.);
+    let index = p.session.network().iter().find(|l| l.code == "K9X").unwrap().home;
+    let file = city::read(&format!("data/{}", service::runs_file("K9X", 0.))).unwrap();
+    let runs = service::read_runs(&file, "K9X").unwrap();
+    let train = service::departures(&runs, "K9X", index, 1., 0.).swap_remove(1);
+    let number = train.run.number.clone();
+    let pick = Pick { key: "K9X".into(), index, dir: 1., booking: Some(train), vehicle: "312025".into() };
+    p.session.set_out(pick, Mode::Drive);
+    p.frame();
+    p.press("KeyG");
+    assert!(!p.session.riding() && p.says("운행 계속") && p.says(&number));
+}
+
+#[test]
 fn a_trip_from_the_start_screen_to_the_next_station() {
     let mut p = Player::new(1440., 1300.);
     p.click("3호선");

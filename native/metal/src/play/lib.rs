@@ -202,7 +202,19 @@ impl Session {
     /// Set out without the start screen.
     pub fn set_out(&mut self, pick: Pick, mode: Mode) {
         self.select(&pick.key, pick.index, pick.dir);
+        if let Some(train) = &pick.booking {
+            self.book(train);
+        }
         self.depart(pick, mode, None);
+    }
+    /// Show a train as the one that was chosen in the timetable.
+    fn book(&mut self, train: &service::Booking) {
+        let (pick, holiday) = (self.ui.pick(), train.day != 0.);
+        let Ok(day) = self.day(pick, holiday) else { return };
+        let key = (self.ui.catalog().routes[pick.route].code.clone(), holiday);
+        if let Some(run) = self.timetables[&key].runs.iter().position(|r| *r == train.run) {
+            self.ui.book(Booking { day, holiday, run, at: train.at });
+        }
     }
     /// The start screen and the map during the trip show the same route.
     fn select(&mut self, key: &str, stop: usize, dir: f64) {

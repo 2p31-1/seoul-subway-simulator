@@ -155,6 +155,9 @@ pub fn primary(spec: &Spec) -> Rc<Font> {
 }
 
 const NEO: &str = "Apple SD Gothic Neo";
+/// As a substitute Chrome takes its ExtraBold for 900 too, since macOS states
+/// the same weight for the Heavy. Only a list with its name gets the Heavy.
+const HEAVIEST: u16 = 800;
 
 impl Faces {
     fn add(&mut self, descriptor: Cf, covers: Option<fn(u32) -> bool>, embolden: bool) -> FaceId {
@@ -340,7 +343,7 @@ impl Faces {
         // Serif faces get AppleMyungjo.
         if matches!(c, '\u{ac00}'..='\u{d7a3}')
             && self.sans(base)
-            && let Some(&neo) = self.family(NEO, weight, false).first()
+            && let Some(&neo) = self.family(NEO, weight.min(HEAVIEST), false).first()
         {
             return Some(neo);
         }
@@ -357,7 +360,7 @@ impl Faces {
         let found = other.and_then(|f| {
             let family = text(Cf::own(unsafe { CTFontCopyFamilyName(f.0) })?.0);
             if family == NEO || family == ".Apple SD Gothic NeoI" {
-                return self.installed(NEO, weight, false);
+                return self.installed(NEO, weight.min(HEAVIEST), false);
             }
             if family == "LastResort" {
                 return None;
@@ -678,7 +681,7 @@ mod tests {
     #[test]
     fn hangul_falls_back_to_the_weight_chrome_takes() {
         // Compared with the pixels of Chrome 158.
-        for (weight, face) in [(620., "SemiBold"), (640., "SemiBold"), (650., "Bold"), (700., "Bold"), (720., "Bold"), (450., "Medium")] {
+        for (weight, face) in [(620., "SemiBold"), (640., "SemiBold"), (650., "Bold"), (700., "Bold"), (720., "Bold"), (450., "Medium"), (800., "ExtraBold"), (900., "ExtraBold")] {
             let shape = shape(&spec(&["Inter Variable", "sans-serif"], weight, 20.), "하");
             let name = text(Cf::own(unsafe { CTFontCopyPostScriptName(shape.runs[0].font.ct.0) }).unwrap().0);
             assert_eq!(name, format!("AppleSDGothicNeo-{face}"), "{weight}");

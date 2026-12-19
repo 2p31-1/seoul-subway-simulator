@@ -38,6 +38,7 @@ use winit::{
 /// off screen instead, see [`replay`]. Further options: `--size WxH`,
 /// `--scale n`, `--mute`, `--prefs json` (for this run only), `--wall ms`
 /// (time of day), `--depart "K3 1 옥수 drive"` and, with a replay,
+/// `--hide-hud` to leave the interface out of the pictures,
 /// `--sound file.wav` to keep what would be heard, `--hasty` to leave out
 /// what still waits for its shader, as the window does, and
 /// `--collect warm.json` to add the shaders used to that list.
@@ -198,6 +199,10 @@ fn run(args: &[String]) -> Result<(), String> {
     while let Some(arg) = rest.next() {
         if arg == "--mute" {
             setup.silent = true;
+            continue;
+        }
+        if arg == "--hide-hud" {
+            setup.bare = true;
             continue;
         }
         if setup.pace.flag(arg) {
@@ -407,11 +412,13 @@ impl<'a> Replay<'a> {
 ///   `depart <route> <1|-1> <station> [drive|ride] [car]`, and waits for the scene
 ///   `pick <route> <1|-1> <station>` on the start screen
 ///   `pose <file.json>` stands still at an entry of scripts/parity/poses.json
+///   `begin <file.json>` sets out on the trip of such an entry and stands there
 ///   `go`               drives on from there, every frame with all its pieces
 ///                      unless the replay is `--hasty`
 ///   `prefs <json>`     the settings of the trips from here on
 ///   `open`             waits for the scene of a trip that was begun by a click
-///   `set <settings>`   during a trip, as the dialog does
+///   `set <settings>`   during a trip, as the dialog does. At a pose, waits
+///                      for what they bring into view
 ///   `run <seconds>`    at 60 frames per second
 ///   `key <code>`       press and release, `down <code>` / `up <code>`
 ///   `click <x> <y>`    in points
@@ -441,12 +448,25 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.game.pose(&Pose::read(rest)?)?;
                 r.still = true;
             }
+            "begin" => {
+                let pose = Pose::read(rest)?;
+                let pick = pose.pick(r.game.session.network())?;
+                r.game.depart(pick, Mode::Drive);
+                r.open()?;
+                r.game.pose(&pose)?;
+                r.still = true;
+            }
             "go" => {
                 r.still = false;
                 r.game.complete = !setup.pace.hasty;
             }
             "prefs" => r.game.session.ui.prefs = Prefs::read(rest),
-            "set" => r.game.set(Prefs::read(rest)),
+            "set" => {
+                r.game.set(Prefs::read(rest));
+                if r.still {
+                    r.game.settle()?;
+                }
+            }
             "run" => {
                 let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;
                 for _ in 0..(seconds * setup.hz).round().max(1.) as usize {

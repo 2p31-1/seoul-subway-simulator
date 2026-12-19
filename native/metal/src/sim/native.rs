@@ -112,6 +112,9 @@ pub struct Native {
     pub spent: [Duration; 2],
     /// Frames drawn, for measurements.
     pub drawn: usize,
+    /// Milliseconds by which `settle` has put the clock of mirrors and
+    /// monitors ahead.
+    ahead: f64,
     /// What went wrong, for a replay to report.
     pub errors: Vec<String>,
 }
@@ -207,6 +210,7 @@ impl Native {
             spent: [Duration::ZERO; 2],
             drawn: 0,
             errors: vec![],
+            ahead: 0.,
         })
     }
     /// Since the last call.
@@ -256,12 +260,18 @@ impl Native {
             };
             session.set_up(scene.ok_or("장면이 없습니다.")?, set).ok_or("운행이 없습니다.")?
         })?;
+        self.settle()
+    }
+    /// Build and draw all that a trip standing still has in view.
+    pub fn settle(&mut self) -> Result<(), String> {
         let (Some(game), Some(world), Some(renderer)) = (self.session.game(), self.world.as_deref_mut(), self.renderer.as_deref_mut()) else {
             return Err("장면이 없습니다.".into());
         };
-        // Mirrors and monitors take turns, by a clock of their own.
-        for i in 1..=12 {
-            world.render(&game.sim, &game.preferences, self.now + f64::from(i) * 250., 0., true, renderer);
+        // Mirrors and monitors take turns, by a clock of their own. It goes
+        // on from the last time, else they would keep their old pictures.
+        for _ in 0..12 {
+            self.ahead += 250.;
+            world.render(&game.sim, &game.preferences, self.now + self.ahead, 0., true, renderer);
             renderer.settle();
             draw(renderer, world, &game.sim, game.preferences.quality, &self.window);
         }
