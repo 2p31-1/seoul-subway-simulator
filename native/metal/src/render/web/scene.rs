@@ -2421,14 +2421,15 @@ impl Renderer {
         }
         self.passes = passes;
         self.drawn = true;
-        // 다른 스레드가 이 프레임과 함께 그리는 그림은 기록을 마친 뒤에 받아야 기다림이 가장 짧다.
+        let uploads = self.uploads.flush(&self.gpu.device);
+        let commands = encoder.finish();
+        // 다른 스레드가 이 프레임과 함께 그리는 그림은 기록을 다 마친 뒤에 받아야 기다림이 가장 짧다.
         if let Some(late) = self.native.late.take() {
             let start = std::time::Instant::now();
             stats.behind = !late.finish(&mut |texture, rect, pixels| self.write_texture(texture, rect, pixels));
             stats.awaited = start.elapsed().as_secs_f64() * 1e3;
         }
-        let uploads = self.uploads.flush(&self.gpu.device);
-        self.gpu.gate.send(&self.gpu.queue, uploads.into_iter().chain([encoder.finish()]));
+        self.gpu.gate.send(&self.gpu.queue, uploads.into_iter().chain([commands]));
         stats.skipped = self.failures.clone();
         stats.waiting = std::mem::take(&mut self.waiting);
         self.late = stats.waiting > 0;

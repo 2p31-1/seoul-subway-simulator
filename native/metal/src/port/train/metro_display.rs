@@ -635,6 +635,10 @@ pub fn traffic_display(p: &Pen, code: &str, d: &CabDisplay) {
     traffic_strip(p, code, d);
 }
 
+/// The row of the timetable which is marked.
+pub fn card_row(d: &CabDisplay, next: &str) -> Option<usize> {
+    if d.calls.is_empty() { d.call_index.or_else(|| d.itinerary.iter().position(|name| name == next)) } else { selected_visit(d, next) }
+}
 pub fn run_card(p: &Pen, d: &CabDisplay, next: &str, code: &str) {
     let free = d.calls.is_empty();
     rect(p, 0., 0., 304., 594., css("#f4f1e6"), 0.);
@@ -648,7 +652,7 @@ pub fn run_card(p: &Pen, d: &CabDisplay, next: &str, code: &str) {
     } else {
         d.calls.iter().map(|c| (&*c.name, [c.arrival, c.departure])).collect()
     };
-    let selected = if free { d.call_index.or_else(|| rows.iter().position(|r| r.0 == next)) } else { selected_visit(d, next) };
+    let selected = card_row(d, next);
     let first = (selected.map_or(-1, |i| i as i64) - 3).min(rows.len() as i64 - 16).max(0) as usize;
     let lines = &rows[first..rows.len().min(first + 16)];
     let grid = css("#777c78");

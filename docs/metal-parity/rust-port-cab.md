@@ -67,7 +67,7 @@ seoul-metal --headless --mute --scene <폴더>/cab-k3-oksu.cab.scn --capture por
 
 ## 화면이 바뀌는 때
 
-계기와 안내 화면은 전용 스레드가 그린다. 프레임의 앞부분에서 그릴 상태를 넘기고(`PlayerTrain::update`), 렌더러가 명령을 모두 기록한 뒤 GPU에 보내기 직전에 결과를 받는다(`SceneSink::write_late`). 웹처럼 같은 프레임에 나타나면서, 그리는 시간은 장면 갱신과 기록에 겹친다. 그리기가 기록보다 늦게 끝난 프레임만 그 차이만큼 기다린다. 기다림은 최대 33 ms이며, 그보다 오래 걸린 그림은 다음 프레임에 나온다. 기다린 시간과 넘긴 여부는 `Stats::awaited`와 `Stats::behind`에 적히고, `perf-native frame`이 "화면 기다림"과 `late_screens`로 낸다.
+계기와 안내 화면은 전용 스레드가 그린다. 초마다 바뀌는 열차 위치 화면은 스레드를 따로 쓰고, 옆의 종이 시각표는 적힌 내용이 바뀔 때만 다시 그린다. 웹은 시각표도 초마다 그리지만 화소는 같다. 프레임의 앞부분에서 그릴 상태를 넘기고(`PlayerTrain::update`), 렌더러가 명령을 모두 기록한 뒤 GPU에 보내기 직전에 결과를 받는다(`SceneSink::write_late`). 웹처럼 같은 프레임에 나타나면서, 그리는 시간은 장면 갱신과 기록에 겹친다. 그리기가 기록보다 늦게 끝난 프레임만 그 차이만큼 기다린다. 기다림은 최대 33 ms이며, 그보다 오래 걸린 그림은 다음 프레임에 나온다. 기다린 시간과 넘긴 여부는 `Stats::awaited`와 `Stats::behind`에 적히고, `perf-native frame`이 "화면 기다림"과 `late_screens`로 낸다.
 
 ## 비용
 
