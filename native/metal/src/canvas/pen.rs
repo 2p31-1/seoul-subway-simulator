@@ -12,7 +12,7 @@ use super::{
     surface::{self, Ellipse, Image, Stroke, Surface},
     svg,
 };
-use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 pub use super::color::{css, hex, rgba};
 
@@ -31,7 +31,7 @@ impl Font {
         Self { stack, weight, size, italic: false }
     }
     fn spec(self) -> Spec {
-        thread_local!(static STACKS: RefCell<HashMap<(usize, usize), Rc<[String]>>> = RefCell::default());
+        thread_local!(static STACKS: RefCell<HashMap<(usize, usize), Arc<[String]>>> = RefCell::default());
         let families = STACKS.with_borrow_mut(|m| {
             m.entry((self.stack.as_ptr() as usize, self.stack.len())).or_insert_with(|| self.stack.iter().map(|s| s.to_string()).collect()).clone()
         });
