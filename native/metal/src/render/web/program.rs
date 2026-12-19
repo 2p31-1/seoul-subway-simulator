@@ -494,17 +494,10 @@ mod tests {
     }
 
     #[test]
-    fn patched_shaders_translate() {
-        for (kind, name) in [
-            ("MeshStandardMaterial", "seoul-ballast"),
-            ("MeshStandardMaterial", "rail-v3-body"),
-            ("MeshBasicMaterial", "river-skyline"),
-            ("ShaderMaterial", "seoul-water"),
-        ] {
-            let source = patched(kind, name).unwrap_or_else(|| panic!("{name}"));
-            let railway = name.starts_with("rail-v3");
-            build(&Params { kind: kind.into(), coach: railway, ..standard() }, &source);
-        }
+    fn patched_shaders_are_found_by_kind_and_name() {
+        let body = patched("MeshStandardMaterial", "river-skyline").unwrap();
+        assert_eq!(body.vertex, LIBRARY.library["MeshStandardMaterial"].vertex);
+        assert_ne!(body.fragment, patched("MeshBasicMaterial", "river-skyline").unwrap().fragment);
         assert!(patched("MeshBasicMaterial", "seoul-ballast").is_none());
     }
 

@@ -92,10 +92,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_listed_shader_has_its_source_and_is_listed_once() {
+    fn every_listed_shader_translates_and_is_listed_once() {
         let list = list();
+        assert!(list.len() > 90);
         for (i, e) in list.iter().enumerate() {
-            assert!(source(&e.params.kind, &e.key).is_some(), "{} {}", e.params.kind, e.key);
+            let (_, source) = source(&e.params.kind, &e.key).unwrap_or_else(|| panic!("{} {}", e.params.kind, e.key));
+            let program = translate(&e.params, &e.key, &source).unwrap();
+            for state in &e.states {
+                // 목록을 모은 뒤 셰이더의 입력이 바뀌면 어긋난다.
+                assert_eq!(state.inputs.len(), program.attributes.len(), "{} {}", e.params.kind, e.key);
+            }
             assert!(list[..i].iter().all(|o| (&o.params, &o.key) != (&e.params, &e.key)));
         }
     }
