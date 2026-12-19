@@ -51,7 +51,10 @@ const run=async p=>{
     host.close();await settle()
   }
   const w=host.world,c=w.course
-  const chunks=[...w.track].map(([i,b])=>{const ids=[];b.group.traverse(o=>ids.push(o.id));return {index:i,objects:ids}})
+  const chunks=[...w.track].map(([i,b])=>{const ids=[];b.group.traverse(o=>ids.push(o.id))
+    // 신호등은 운행 상태에 따라 색이 바뀐다.
+    const lens=b.group.children.find(m=>m.isInstancedMesh&&m.geometry.type==='CircleGeometry')
+    return {index:i,objects:ids,lamps:lens?[...lens.instanceColor.array]:[]}})
   // 타는 편성과 마주 오는 편성. 재질은 묶음의 물체 번호로 찾는다.
   const trains=[w.train,w.traffic?.other].filter(t=>t?.cars[0]?.visible).map(t=>{
     const objects=[],all=[]
