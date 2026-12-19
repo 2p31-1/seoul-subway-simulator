@@ -212,6 +212,11 @@ impl IntercityTraffic {
             poses: vec![],
         })
     }
+    /// The kinds of train that can turn up here.
+    pub fn kinds(&self) -> impl Iterator<Item = IntercityKind> {
+        let bridge = self.crossing.as_ref().map(|_| IntercityKind::Eum);
+        self.paths.iter().map(|p| p.kind).chain(bridge)
+    }
     pub fn trains(&self) -> &[Train] {
         &self.trains
     }
@@ -330,5 +335,74 @@ impl IntercityTraffic {
             return Some(TrainId::Flyover(index));
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::course::Track;
+    use crate::oracle::{Value, check, line, track};
+    use crate::seoul::intercity_schedule::tests::{kind_name, plan, state};
+    use crate::seoul::service::{Call as Timed, Service};
+    use std::cell::Cell;
+    use std::sync::Arc;
+
+    fn train(t: &Train) -> Value {
+        let (road, index) = match t.id {
+            TrainId::Road(i) => ("road", i),
+            TrainId::Flyover(i) => ("flyover", i),
+        };
+        let car = |p: &CarPose| {
+            let ([x, y, z], [a, b, c]) = (p.position, p.rotation);
+            Value::from([p.car as f64, x, y, z, a, b, c])
+        };
+        Value::List(vec![road.into(), index.into(), kind_name(t.kind).into(), Value::List(t.cars.iter().map(car).collect())])
+    }
+    #[test]
+    fn same_as_web() {
+        let (road, flyover) = (Cell::new(0), Cell::new(0));
+        check("scene/intercity", |_, input| {
+            let line = Arc::new(line(&input["line"]));
+            let run = |run: &Value| {
+                let s = &run["service"];
+                let row = |e: &Value| {
+                    let t = &e[1];
+                    let call = Timed {
+                        station: t[0].num(),
+                        arr: t[1].num(),
+                        dep: t[2].num(),
+                        pass_at: Some(t[3].num()),
+                        other: Some(t[4].text().into()),
+                        leave: Some(t[5].num()),
+                    };
+                    (e[0].text().parse().unwrap(), call)
+                };
+                let service = Arc::new(Service {
+                    start: s["start"].num(),
+                    day: Some(s["day"].num()),
+                    times: s["times"].list().iter().map(row).collect(),
+                    ..Service::default()
+                });
+                let track = Arc::new(Track { service: Some(service.clone()), ..track(&input["track"]) });
+                let c = Course::new(&line, input["dir"].num(), &[(line.code.clone(), [track.clone(), track])].into());
+                let plan = plan(&c, Some(service));
+                let mut traffic = IntercityTraffic::new(&c);
+                let tick = |t: &Value| {
+                    let Some(traffic) = &mut traffic else { return Value::List(vec![]) };
+                    let opposing: Vec<[f64; 2]> = t[2].list().iter().map(|p| [p[0].num(), p[1].num()]).collect();
+                    traffic.update(&state(&c, &plan, t[0].num(), t[1].num()), &opposing);
+                    for t in traffic.trains() {
+                        let seen = if matches!(t.id, TrainId::Road(_)) { &road } else { &flyover };
+                        seen.set(seen.get() + t.cars.len());
+                    }
+                    Value::List(traffic.trains().iter().map(train).collect())
+                };
+                Value::List(run["ticks"].list().iter().map(tick).collect())
+            };
+            Value::List(input["runs"].list().iter().map(run).collect())
+        });
+        println!("cars on the main roads {}, on the flyover {}", road.get(), flyover.get());
+        assert!(road.get() > 10000 && flyover.get() > 100);
     }
 }
