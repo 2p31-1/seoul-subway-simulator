@@ -4,6 +4,7 @@ mod review;
 use review::*;
 
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn course_frames() {
     compare("course", |c, web| {
         let mut out = vec![];

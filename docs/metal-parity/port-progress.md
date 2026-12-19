@@ -24,11 +24,18 @@ node scripts/port/coverage-inputs.mjs                             # 노선 자�
 
 ```sh
 node scripts/port/coverage-parts.mjs cases <폴더> '/K3a-bridge/'     # 노선과 칸
-(cd native/metal && PORT_PARTS=<폴더> PORT_DUMP=<폴더> cargo test -p seoul-port --release --features oracle --test coverage)   # 폴더는 절대 경로
+(cd native/metal && PORT_PARTS=<폴더> PORT_DUMP=<폴더> cargo test -p seoul-port --release --features oracle --test coverage -- --ignored)   # 폴더는 절대 경로
 node scripts/port/coverage-parts.mjs compare <폴더> '/K3a/' 4        # 모듈별 차이. 끝 숫자는 동시 실행 수
 ```
 
 거리에 따라 바뀌는 물체(자갈, 풀)는 모든 단계를 비교하고, 도시가 싣는 나무 재질은 양쪽에 똑같이 넣는다. 인덱스는 자료형(웹 u16, Rust u32)이 아니라 값을 비교한다. `-0`과 `0`은 같게 본다. Rust가 만들지 못한 입력도 실패로 친다.
+
+장면 전체는 `world-scene`이 만든다. `scene/world/`의 조립부는 단위 시험이 거의 지나지 않으므로 이 대조로 확인한다.
+
+```sh
+(cd native/metal && cargo run --release -p seoul-port --features oracle --example world-scene -- <폴더> K3a-bridge K9a-hall)
+node scripts/port/coverage.mjs run K3a-bridge K9a-hall --native <폴더> --fresh
+```
 
 장면 하나에 한가한 기계에서 CPU 시간 약 15초, 메모리 약 1 GB를 쓴다. `run`은 이미 끝난 입력을 건너뛰므로 중간에 멈춰도 이어서 돈다. 웹 코드나 `seoul-math`가 바뀌면 `--fresh`로 처음부터 돌린다.
 
@@ -53,8 +60,12 @@ node scripts/port/coverage-parts.mjs compare <폴더> '/K3a/' 4        # 모듈�
 - 배열은 `{at, bytes, type, size, count}`이고 뜻은 [scn-format.md](scn-format.md)와 같다. 속성의 이름, 성분 수, 형식은 웹의 것과 같아야 한다.
 - `instances`는 `model.rs`의 `Instance`를 그대로 적은 f32 15개(행렬 열마다 위의 3개, 선형 색)다.
 - `module`은 `src/scene/way.ts` 같은 웹 경로다. 이 모듈만 실행했다는 뜻이며 웹에서도 이 모듈의 몫만 떼어 비교한다. `null`이면 장면 전체로 보고 모든 모듈을 비교한다.
-- `material.name`은 웹 재질의 이름이다. 나머지 값은 적은 것만 비교한다.
-- `range`와 `instance_extra`, 모프 가중치는 아직 비교하지 않는다.
+- `material`의 이름과 값은 [scn-format.md](scn-format.md)의 재질과 같은 이름으로 적는다. 적힌 값은 모두 비교하고, 이름이 다르면 다른 것으로 센다. 웹에서 이름이 없는 재질은 값만 본다. 텍스처는 종류, 색공간, 비등방성만 본다. 그림은 `PORT_CANVAS=1` 대조가 본다.
+- `range`는 거리에 따라 보이는 물체(LOD)의 표시 거리다. 웹 묶음에는 이 값이 없어 값끼리 견주지 않고, 본 화면 카메라에서 거리를 재어 보이는지만 정한다.
+- 짝이 없는데 본 화면에도 나오지 않는 것(표시 거리 밖, 숨긴 물체)은 `unseen`으로 따로 세고 차이로 치지 않는다.
+- 웹 도형에 그리는 구간(`drawRange`)이 있으면 그 안의 인덱스만 비교한다.
+- 도로 표지(`Street signage`)의 인스턴스 색 가운데 시트의 자리를 나타내는 두 수는 비교하지 않는다. 같은 글자라도 받은 자리가 다를 수 있다.
+- `instance_extra`와 모프 가중치는 아직 비교하지 않는다.
 
 ## 표 읽는 법
 

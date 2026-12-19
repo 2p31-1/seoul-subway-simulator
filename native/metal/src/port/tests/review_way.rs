@@ -5,6 +5,7 @@ use review::*;
 use seoul_port::scene::{rail_ground, verge, way};
 
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn track_spacing() {
     compare("way", |c, web| {
         let mut out = vec![];
@@ -16,10 +17,12 @@ fn track_spacing() {
     });
 }
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn bridge_decks() {
     compare("decks", |c, _| rail_ground::rail_decks(c).iter().flat_map(|p| cells([p.a, p.z, p.span.unwrap_or(-1.)])).collect());
 }
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn noise_barriers() {
     compare("noise", |c, _| {
         let runs = verge::route_barriers(c);

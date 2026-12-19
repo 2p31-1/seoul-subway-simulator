@@ -176,11 +176,12 @@ mod tests {
     }
 
     /// `node scripts/port/math-truth.mjs <dir>` writes inputs and Chrome's
-    /// results; `PORT_MATH_TRUTH=<dir> cargo test -p seoul-math` checks them.
+    /// results; `PORT_MATH_TRUTH=<dir> cargo test -p seoul-math -- --ignored` checks them.
     #[test]
+    #[ignore = "needs PORT_MATH_TRUTH"]
     fn same_bits_as_chrome() {
-        let Some(dir) = std::env::var_os("PORT_MATH_TRUTH") else { return };
-        let mut failed = false;
+        let dir = std::env::var_os("PORT_MATH_TRUTH").expect("PORT_MATH_TRUTH=<dir of math-truth.mjs>");
+        let (mut failed, mut files) = (false, 0);
         for file in std::fs::read_dir(dir).unwrap() {
             let path = file.unwrap().path();
             if path.extension().is_none_or(|e| e != "bin") {
@@ -225,7 +226,8 @@ mod tests {
             }
             println!("{name:7} {total} samples, {bad} differ {}", first.map_or(String::new(), |f| format!("{f:?}")));
             failed |= bad > 0;
+            files += 1;
         }
-        assert!(!failed);
+        assert!(!failed && files > 0, "{files} functions compared");
     }
 }

@@ -2,7 +2,7 @@
 import {Batch} from '../../../../src/scene/geometry.ts'
 import {stopGuideState,indicatorDistance,stopGuidePosition,fitStopGuide,stopDisplay,stopPlate} from '../../../../src/scene/stop-guide.ts'
 import {trip,surfaces} from '../../fixture.mjs'
-const errors=[-25,-20.001,-20,-19.9995,-3.0005,-3,-.4005,-.4,-.0004,0,.0005,.4,.4005,.9995,1,1.0005,1.25,1.2501,NaN]
+const errors=[-25,-20.001,-20,-19.9995,-3.2,-3.0015,-3.0005,-3,-2.9,-.4005,-.4,-.0004,0,.0005,.4,.4005,.9995,1,1.0005,1.25,1.2501,NaN]
 const states=()=>{
   const input=[]
   for(const error of errors)for(const open of [0,.0001,.5])for(const elapsed of [3.2,3.5,8.75])for(const flash of [false,true])

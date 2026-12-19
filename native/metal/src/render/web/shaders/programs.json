@@ -55,6 +55,13 @@
  },
  {
   "name": "banghwa",
+  "kind": "MeshBasicMaterial",
+  "defines": {},
+  "vertex": null,
+  "fragment": "uniform vec3 diffuse;\nuniform float opacity;\n#ifndef FLAT_SHADED\n\tvarying vec3 vNormal;\n#endif\n#include <common>\n#include <dithering_pars_fragment>\n#include <color_pars_fragment>\n#include <uv_pars_fragment>\n#include <map_pars_fragment>\n#include <alphamap_pars_fragment>\n#include <alphatest_pars_fragment>\n#include <alphahash_pars_fragment>\n#include <aomap_pars_fragment>\n#include <lightmap_pars_fragment>\n#include <envmap_common_pars_fragment>\n#include <envmap_pars_fragment>\n#include <fog_pars_fragment>\n#include <specularmap_pars_fragment>\n#include <logdepthbuf_pars_fragment>\n#include <clipping_planes_pars_fragment>\nvoid main() {\n\tvec4 diffuseColor = vec4( diffuse, opacity );\n\t#include <clipping_planes_fragment>\n\t#include <logdepthbuf_fragment>\n\t#include <map_fragment>\n\t#include <color_fragment>\n\t#include <alphamap_fragment>\n\t#include <alphatest_fragment>\n\t#include <alphahash_fragment>\n\t#include <specularmap_fragment>\n\tReflectedLight reflectedLight = ReflectedLight( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ) );\n\t#ifdef USE_LIGHTMAP\n\t\tvec4 lightMapTexel = texture2D( lightMap, vLightMapUv );\n\t\treflectedLight.indirectDiffuse += lightMapTexel.rgb * lightMapIntensity * RECIPROCAL_PI;\n\t#else\n\t\treflectedLight.indirectDiffuse += vec3( 1.0 );\n\t#endif\n\t#include <aomap_fragment>\n\treflectedLight.indirectDiffuse *= diffuseColor.rgb;\n\tvec3 outgoingLight = reflectedLight.indirectDiffuse;\n\t#include <envmap_fragment>\n\t#include <opaque_fragment>\n\t#include <tonemapping_fragment>\n\t#include <colorspace_fragment>\n\t\n  #if defined(USE_FOG) && defined(FOG_EXP2)\n    float weatherHaze=smoothstep(.00105,.00165,fogDensity);\n    float distanceFade=smoothstep(9800.,11900.,vFogDepth);\n    float clear=(1.-max(weatherHaze,distanceFade))*smoothstep(130.,650.,vFogDepth);\n    // Optical depth increases more slowly above the local street haze.\n    // Preserve contrast at 3–8 km without changing rain or tunnel fog.\n    float skylineDistance=vFogDepth/2300.;\n    float attenuation=mix(.42,.335,smoothstep(1800.,4700.,vFogDepth));\n    float density=fogDensity*mix(1.,attenuation*inversesqrt(1.+skylineDistance*skylineDistance),clear);\n    float haze=1.-exp(-density*density*vFogDepth*vFogDepth);\n    vec3 cloud=mix(fogColor,vec3(dot(fogColor,vec3(.25,.5,.25))),.39*clear);\n    gl_FragColor.rgb=mix(gl_FragColor.rgb,cloud,haze);\n  #else\n    #include <fog_fragment>\n  #endif\n\n\t#include <premultiplied_alpha_fragment>\n\t#include <dithering_fragment>\n}"
+ },
+ {
+  "name": "banghwa",
   "kind": "MeshStandardMaterial",
   "defines": {
    "STANDARD": ""

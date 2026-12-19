@@ -6,7 +6,7 @@
 두 폴더에 같은 이름의 PNG가 있어야 한다. 웹 | 앱 | 차이(4배) 그림과 구역별 평균 차이를 남긴다.
 """
 import io, pathlib, sys
-from PIL import Image, ImageChops, ImageCms
+from PIL import Image, ImageChops, ImageCms, ImageOps
 
 web, app, out = map(pathlib.Path, sys.argv[1:])
 out.mkdir(parents=True, exist_ok=True)
@@ -14,6 +14,8 @@ out.mkdir(parents=True, exist_ok=True)
 def load(path):
     picture = Image.open(path)
     profile = picture.info.get("icc_profile")
+    # 옆으로 눕힌 기기의 그림은 세로로 저장되고 방향이 따로 적힌다.
+    picture = ImageOps.exif_transpose(picture)
     rgb = picture.convert("RGB")
     if profile:
         # 시뮬레이터의 화면은 Display P3일 수 있다.

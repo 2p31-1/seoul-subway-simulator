@@ -82,16 +82,23 @@ export async function captureWeb(browser,pose,file,base){
       await page.waitForFunction(()=>window.__parityReady||!document.querySelector('#toast')?.hidden)
       assert.ok(await page.evaluate(()=>window.__parityReady),'start failed '+errors.join(' / '))
       state=await page.evaluate(arrange,pose)
-      let settled=0,previous=''
-      const stop=Date.now()+90000
-      while(settled<3){
-        assert.ok(Date.now()<stop,'scene did not settle')
-        await quiet(250)
-        const now=await page.evaluate(draw)
-        settled=now.key===previous&&!now.pending?settled+1:0
-        previous=now.key
-        Object.assign(state,now.info)
-        await page.waitForTimeout(160)
+      const settle=async()=>{
+        let settled=0,previous=''
+        const stop=Date.now()+90000
+        while(settled<3){
+          assert.ok(Date.now()<stop,'scene did not settle')
+          await quiet(250)
+          const now=await page.evaluate(draw)
+          settled=now.key===previous&&!now.pending?settled+1:0
+          previous=now.key
+          Object.assign(state,now.info)
+          await page.waitForTimeout(160)
+        }
+      }
+      await settle()
+      if(pose.then){
+        await page.evaluate(change,pose.then)
+        await settle()
       }
       if(pose.screen)await page.evaluate(s=>{
         const g=window.__parity
@@ -167,6 +174,25 @@ function arrange(p){
   if(p.hud===g.hud.hidden)g.hud.toggle()
   g.hud.update(1)
   return {marker:marker.d,position:s.position,station:s.current.stop.name,next:s.target.stop.name,tunnel:c.tunnel(s.position)}
+}
+
+// Runs in the page. Work the settings dialog while the trip is under way.
+function change(to){
+  const g=window.__parity
+  // While paused every change would bring up the pause menu.
+  g.stage='on'
+  g.host.settings()
+  const sheet=document.querySelector('#sheet'),find=s=>sheet.querySelector(s)
+  for(const [key,value] of Object.entries(to)){
+    if(key==='weather')find(`[data-weather=${value}]`).click()
+    else{
+      const input=find(key==='time'?'#scene-time':'#'+key)
+      if(typeof value==='boolean')input.checked=value;else input.value=value
+      input.onchange()
+    }
+  }
+  find('#env-done').click()
+  g.stage='pause'
 }
 
 function draw(){
