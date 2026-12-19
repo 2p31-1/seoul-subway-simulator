@@ -816,6 +816,8 @@ impl Build<'_> {
         let room = room.min(all.max(0.));
         for b in keys.iter_mut().flat_map(|k| &mut k.buttons).filter(|b| b.part == Part::Ato) {
             b.least = b.least.max(room * 0.4);
+            // Before departure its text may use up the padding.
+            b.tight = b.on == Some(false);
         }
         let key_rows = self.rows(&keys, room);
         if !keys.is_empty() {
@@ -968,6 +970,7 @@ impl Build<'_> {
             gap: 5.,
             side: 14.,
             least: if tablet { 104. } else { 72. },
+            tight: false,
             tall,
             margin: 4.,
             back: AMBER,
@@ -1521,6 +1524,7 @@ impl Build<'_> {
             gap: 0.,
             side: 0.,
             least: 0.,
+            tight: false,
             tall: 44.,
             margin: 0.,
             back,
@@ -1668,6 +1672,8 @@ struct Button {
     gap: f32,
     side: f32,
     least: f32,
+    /// As wide as `least`, whatever the content needs.
+    tight: bool,
     tall: f32,
     margin: f32,
     back: Color,
@@ -1683,7 +1689,7 @@ impl Button {
             + self.gap * (n - 1) as f32
     }
     fn width(&self) -> f32 {
-        (self.content() + 2. * self.side).max(self.least)
+        if self.tight { self.least } else { (self.content() + 2. * self.side).max(self.least) }
     }
 }
 /// Buttons which belong together.
