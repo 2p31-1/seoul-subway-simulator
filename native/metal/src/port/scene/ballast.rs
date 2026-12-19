@@ -210,6 +210,10 @@ impl Layer {
         Self { center, far, model }
     }
     fn add(&mut self, shape: &Arc<Geometry>, instances: Vec<Instance>, vertex_colors: bool) {
+        // A draw without instances would show the part once, at full size.
+        if instances.is_empty() {
+            return;
+        }
         let range = Range { center: self.center, near: 0., far: self.far, hysteresis: 0.1 };
         let draw = Draw::instanced(shape, Mat::BASE, instances);
         self.model.push(Draw { node: 1, vertex_colors, receive_shadow: true, range: Some(range), ..draw });
