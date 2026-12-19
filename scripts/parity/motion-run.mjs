@@ -7,6 +7,8 @@
 // the native steps take as long as in the game instead of waiting for pieces.
 // Without a name all drives run, but those with the panels (app-) only with
 // --app. No drive begins while the file named by MOTION_HOLD exists.
+// The drives with fingers (phone-) run by name. They need a web build with
+// the phone controls at PARITY_WEB.
 import {spawn} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {existsSync} from 'node:fs'
@@ -30,10 +32,10 @@ const base=(process.env.PARITY_WEB||'http://127.0.0.1:5390').replace(/\/$/,'')
 await mkdir(out,{recursive:true})
 const all=loadDrives()
 for(const id of ids)if(!all.some(d=>d.id===id))throw Error('주행 없음 '+id)
-const chosen=all.filter(d=>ids.length?ids.includes(d.id):!!d.app===!!o.app)
+const chosen=all.filter(d=>ids.length?ids.includes(d.id):!!d.app===!!o.app&&!d.insets)
 // The pose list knows where the web trip has to begin.
 const plain=join(out,'.poses.'+process.pid+'.json')
-await writeFile(plain,JSON.stringify({defaults:{},poses:chosen.map(({fps,seconds,every,acts,steps,shake,hold,app,...p})=>p)}))
+await writeFile(plain,JSON.stringify({defaults:{},poses:chosen.map(({fps,seconds,every,acts,steps,shake,hold,app,insets,scale,...p})=>p)}))
 const poses=await loadPoses(plain).finally(()=>rm(plain))
 const list=chosen.map((d,i)=>({...d,...poses[i]}))
 const hold=async()=>{while(process.env.MOTION_HOLD&&existsSync(process.env.MOTION_HOLD))await new Promise(r=>setTimeout(r,5000))}
@@ -153,14 +155,54 @@ function clockwork(){
     }
   }
 }
+/** Fingers of a phone. Where an act names an element the page tells the
+ * place, and the application is touched at the same one. */
+async function hand(page,insets){
+  const cdp=await page.context().newCDPSession(page),list=[]
+  await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:Object.fromEntries(['top','right','bottom','left'].map((k,i)=>[k,insets[i]]))})
+  let from,at
+  const touch=async(step,kind)=>{
+    await cdp.send('Input.dispatchTouchEvent',{type:{down:'touchStart',move:'touchMove',up:'touchEnd'}[kind],touchPoints:kind==='up'?[]:[{x:at[0],y:at[1],id:1}]})
+    list.push({step,kind,x:at[0],y:at[1]})
+  }
+  return {list,async act(a){
+    const what=a.tap??a.grab
+    if(what){
+      const box=await page.locator(what).boundingBox()
+      if(!box)throw Error('누를 것이 보이지 않음 '+what)
+      from=at=[box.x+box.width/2,box.y+box.height*(a.part??.5)].map(v=>Math.round(v*10)/10)
+      await touch(a.step,'down')
+    }
+    if(a.pull){at=[from[0]+a.pull[0],from[1]+a.pull[1]];await touch(a.step,'move')}
+    if(a.tap||a.lift)await touch(a.step,'up')
+    // The click comes after the touch, from another process.
+    await page.waitForTimeout(80)
+  }}
+}
+/** Runs in the page with clockwork(). A finger that was quick in the time of
+ * the drive is quick for the page. The guide to the home screen stays away,
+ * which an app has not. */
+function quickly(){
+  localStorage.setItem('seoul:install-guide:v1','1')
+  Object.defineProperty(Event.prototype,'timeStamp',{get:()=>performance.now()})
+}
 /** The pictures of the whole page, with its panels. */
-async function film(page,shoot,drive,dir){
+async function film(page,shoot,drive,dir,fingers){
   const rows=[]
   // The application has then drawn as many monitor pictures (see play()).
   await page.evaluate(()=>window.__clockwork.begin(17))
   for(let i=0;i<drive.steps;i+=drive.every){
     const to=Math.min(drive.steps,i+drive.every)
-    rows.push(await page.evaluate(([from,to,fps,acts])=>window.__clockwork.run(from,to,fps,acts),[i+1,to,drive.fps,drive.acts]))
+    let from=i+1,row
+    const run=async to=>{
+      row=await page.evaluate(([from,to,fps,acts])=>window.__clockwork.run(from,to,fps,acts),[from,to,drive.fps,drive.acts]);from=to+1
+    }
+    for(const a of drive.acts.filter(a=>fingers&&a.step>i&&a.step<=to)){
+      if(a.step>from)await run(a.step-1)
+      await fingers.act(a)
+    }
+    await run(to)
+    rows.push(row)
     await shoot({path:join(dir,String(to).padStart(5,'0')+'.jpg'),type:'jpeg',quality:95,animations:'allow'})
   }
   return rows
@@ -173,7 +215,8 @@ async function play(drive,out){
   await writeFile(look,JSON.stringify({...drive,station:drive.code}))
   // While the game pauses its clock catches up with the one of the pose.
   // The web page was last touched by a click, which hides the ring of the focus.
-  const script=[['depart',drive.route,drive.dir,drive.from.name,'drive',drive.vehicle??''].join(' ').trim(),'pose '+look,'key KeyP','run 4','key KeyP','click 720 300','go']
+  const script=[['depart',drive.route,drive.dir,drive.from.name,'drive',drive.vehicle??''].join(' ').trim(),'pose '+look,'key KeyP','run 4','key KeyP',...(drive.insets?[]:['click 720 300']),'go']
+  const touches=drive.insets?JSON.parse(await readFile(join(out,'../web/touches.json'),'utf8')):[]
   let at=0
   const to=step=>{if(step>at)script.push('run '+((step-at)/drive.fps).toFixed(6));at=step}
   for(let i=0;i<drive.steps;i+=drive.every){
@@ -182,6 +225,7 @@ async function play(drive,out){
       to(a.step-1)
       if(a.press||a.down)script.push('down '+(a.press??a.down))
       if(a.press||a.up)script.push('up '+(a.press??a.up))
+      for(const t of touches.filter(t=>t.step===a.step))script.push(`point ${t.kind} ${t.x} ${t.y}`)
     }
     // shot makes a step by itself.
     to(end-1);at=end
@@ -190,7 +234,8 @@ async function play(drive,out){
   await writeFile(list,script.join('\n')+'\n')
   const prefs={muted:true,quality:'high',light:'real',time:drive.time,weather:drive.weather,shake:drive.shake,assist:false,
     terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false}
-  const said=await run(game,['--native','--mute','--hz',String(drive.fps),'--size',drive.size.join('x'),'--wall',String(Date.parse(drive.date+'T12:00:00+09:00')),
+  const said=await run(game,['--native','--mute','--hz',String(drive.fps),'--size',drive.size.join('x'),
+    ...(drive.insets?['--insets',drive.insets.join(','),'--scale',String(drive.scale)]:[]),'--wall',String(Date.parse(drive.date+'T12:00:00+09:00')),
     '--prefs',JSON.stringify(prefs),'--play',list])
   await writeFile(join(out,'play.log'),said)
   const rows=[]
@@ -209,18 +254,29 @@ async function web(browser,drive,dir){
     const parts=[];for await(const b of q)parts.push(b)
     await writeFile(join(dir,name),Buffer.concat(parts));r.writeHead(204,head).end()
   })
-  await new Promise((ok,no)=>server.once('error',no).listen(Number(o.port),'127.0.0.1',ok))
+  // Pictures of the whole page are taken from outside.
+  if(!drive.app)await new Promise((ok,no)=>server.once('error',no).listen(Number(o.port),'127.0.0.1',ok))
   let rows
   // captureWeb() arranges the pose and then takes a screenshot. Drive there.
   const stepping={newContext:async options=>{
     // The game has no reduced motion of its own to follow.
-    const context=await browser.newContext(drive.app?{...options,reducedMotion:'no-preference'}:options),open=context.newPage.bind(context)
+    const phone=drive.insets&&{deviceScaleFactor:drive.scale,isMobile:true,hasTouch:true}
+    const context=await browser.newContext(drive.app?{...options,...phone,reducedMotion:'no-preference'}:options),open=context.newPage.bind(context)
     context.newPage=async()=>{
       const page=await open(),shoot=page.screenshot.bind(page),init=page.addInitScript.bind(page)
       page.addInitScript=(f,arg)=>init(f,{...arg,prefs:{...arg.prefs,shake:drive.shake}})
       if(drive.app)await init(clockwork)
+      let fingers
+      if(drive.insets){
+        await init(quickly)
+        fingers=await hand(page,drive.insets)
+      }
       page.screenshot=async options=>{
-        if(drive.app){rows=await film(page,shoot,drive,dir);return shoot(options)}
+        if(drive.app){
+          rows=await film(page,shoot,drive,dir,fingers)
+          if(fingers)await writeFile(join(dir,'touches.json'),JSON.stringify(fingers.list))
+          return shoot(options)
+        }
         await page.evaluate(()=>{window.__name=f=>f})
         rows=await page.evaluate(steps,{drive,port:Number(o.port)})
         return shoot(options)
@@ -302,7 +358,7 @@ try{
     const dir=join(out,drive.id),pictures=join(dir,'web')
     try{
       const page=await fetch(base+'/').then(r=>r.text())
-      const key=createHash('sha256').update(JSON.stringify(drive)).update(page).update(drive.app?clockwork.toString()+film:steps.toString()).digest('hex')
+      const key=createHash('sha256').update(JSON.stringify(drive)).update(page).update(drive.app?clockwork.toString()+film+(drive.insets?hand.toString()+quickly:''):steps.toString()).digest('hex')
       const known=await readFile(join(dir,'web.key'),'utf8').catch(()=>'')
       await hold()
       let started=Date.now()

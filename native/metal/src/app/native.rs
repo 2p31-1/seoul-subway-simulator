@@ -98,6 +98,8 @@ struct Setup {
     pace: Pace,
     /// Leave the interface out of the pictures.
     bare: bool,
+    /// A phone with these parts covered: top, right, bottom and left.
+    insets: Option<[f32; 4]>,
 }
 
 impl Setup {
@@ -120,6 +122,7 @@ impl Setup {
             hz: super::measure::replay_rate(),
             pace: Pace::default(),
             bare: false,
+            insets: None,
         })
     }
     /// Read the stored settings.
@@ -214,6 +217,10 @@ fn run(args: &[String]) -> Result<(), String> {
             "--wall" => setup.wall = value.parse().map_err(|_| "--wall 밀리초")?,
             "--scale" => setup.scale = value.parse().ok().filter(|v| (1. ..=3.).contains(v)).ok_or("--scale 1..3")?,
             "--hz" => setup.hz = value.parse().ok().filter(|v| *v >= 1.).ok_or("--hz 프레임 수")?,
+            "--insets" => {
+                let sides: Option<Vec<f32>> = value.split(',').map(|v| v.parse().ok()).collect();
+                setup.insets = Some(sides.and_then(|v| v.try_into().ok()).ok_or("--insets 위,오른쪽,아래,왼쪽")?);
+            }
             "--size" => {
                 let size = value.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
                 let fits = |(w, h): &(u32, u32)| (64..=8192).contains(w) && (64..=8192).contains(h);
@@ -234,7 +241,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let script = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
             replay(&setup, &script, record)
         }
-        None if record.is_some() => Err("--sound는 --play와 함께 쓰세요.".into()),
+        None if record.is_some() || setup.insets.is_some() => Err("--sound와 --insets는 --play와 함께 쓰세요.".into()),
         None => window(setup),
     }
 }
@@ -284,6 +291,9 @@ impl<'a> Replay<'a> {
         let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
         game.patient = !setup.pace.hasty;
         game.session.ui.patient(true);
+        if let Some(insets) = setup.insets {
+            game.resize(place, true, insets);
+        }
         let mut r = Self { game, screen, setup, clock: 0., still: false, times: Default::default(), rows: vec![] };
         r.step();
         Ok(r)
@@ -361,6 +371,21 @@ impl<'a> Replay<'a> {
         }
         Ok(())
     }
+    /// The mouse, or a finger on a phone. The next frame shows what it did.
+    fn point(&mut self, what: &str) -> Result<(), String> {
+        let wrong = || format!("point down|move|up x y: {what}");
+        let words: Vec<&str> = what.split_whitespace().collect();
+        let [kind, x, y] = words[..] else { return Err(wrong()) };
+        let phase = match kind {
+            "down" => Phase::Down,
+            "move" => Phase::Move,
+            "up" => Phase::Up,
+            _ => return Err(wrong()),
+        };
+        let [x, y] = [x.parse().map_err(|_| wrong())?, y.parse().map_err(|_| wrong())?];
+        self.game.event(Event::Point { phase, id: 1, x, y, touch: self.setup.insets.is_some() });
+        Ok(())
+    }
     /// What `print` and `expect` can ask for.
     fn value(&self, name: &str) -> Result<String, String> {
         let game = self.game.session.game().ok_or("운행이 없습니다.")?;
@@ -415,6 +440,8 @@ impl<'a> Replay<'a> {
 ///   `run <seconds>`    at 60 frames per second
 ///   `key <code>`       press and release, `down <code>` / `up <code>`
 ///   `click <x> <y>`    in points
+///   `point <down|move|up> <x> <y>`  a finger with `--insets t,r,b,l`, which
+///                      makes the window a phone, and else the mouse
 ///   `until <name> = <value>`, also `<` and `>`, for up to ten minutes
 ///   `expect <name> = <value>` fails the replay with the line
 ///   `print <names>`    see `Replay::value`
@@ -464,6 +491,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.click(rest)?;
                 r.step();
             }
+            "point" => r.point(rest)?,
             "until" => {
                 let mut left = 36000;
                 while !r.holds(rest)? {
