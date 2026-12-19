@@ -402,4 +402,47 @@ mod tests {
             });
         }
     }
+
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_a_face() {
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        let cpu = || unsafe { clock_gettime_nsec_np(16) as f64 / 1e6 };
+        let faces = [
+            Board::Lens,
+            Board::Metres(57.),
+            Board::Metres(58.),
+            Board::Identifier(SignalRole::Circuit, 7.),
+            Board::Identifier(SignalRole::Home, 1.),
+            Board::Identifier(SignalRole::Route, 1.),
+            Board::Grade { gradient: -3.5, length: 210. },
+            Board::Curve(140.),
+            Board::Power(PowerAction::Coast, Power::Ac),
+        ];
+        for thread in 0..2 {
+            let run = || {
+                for round in 0..2 {
+                    for face in faces {
+                        let (w, h) = face.size();
+                        let start = cpu();
+                        let pen = Pen::new(w, h);
+                        let made = cpu();
+                        face.paint(&pen, w, h);
+                        let drawn = cpu();
+                        std::hint::black_box(pen.finish());
+                        let end = cpu();
+                        println!(
+                            "thread {thread} round {round} {face:?}: new {:.2} paint {:.2} finish {:.2} ms",
+                            made - start,
+                            drawn - made,
+                            end - drawn
+                        );
+                    }
+                }
+            };
+            std::thread::scope(|s| s.spawn(run).join().unwrap());
+        }
+    }
 }

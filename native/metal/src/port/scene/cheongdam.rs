@@ -210,7 +210,7 @@ fn gallery_entrance(b: &Batch) {
 // Seoul Metropolitan Government, J-Bug photographs 01, 03, 05 and 14.
 // The bends have portholes and staggered roof lights, while the river
 // side opens into a taller glazed terrace. Keep the cladding unlit.
-fn gallery_panels(ctx: &Pen, w: f64, h: f64, light: bool) {
+pub(super) fn gallery_panels(ctx: &Pen, w: f64, h: f64, light: bool) {
     ctx.set_fill_style(if light { css("#000") } else { css("#c4c5bf") });
     ctx.fill_rect(0., 0., w, h);
     if light {
@@ -344,16 +344,7 @@ fn floodlit(b: &Batch, leg: bool) -> Mat {
         return if leg { Mat::PAINT } else { Mat::BASE };
     }
     if !b.kit.has(key) {
-        const LEG: &[(f64, Ink)] = &[(0., css("#f6a34c")), (0.31, css("#fdb667")), (0.64, css("#fae7bc")), (1., css("#feffff"))];
-        const PIER: &[(f64, Ink)] = &[(0., css("#ffb052")), (0.39, css("#a66a31")), (1., css("#301e12"))];
-        let map = canvas_map(16., 96., |ctx, w, h| {
-            let mut g = Gradient::linear(0., 0., 0., h);
-            for &(at, color) in if leg { LEG } else { PIER } {
-                g.add_color_stop(at, color);
-            }
-            ctx.set_fill_style(&g);
-            ctx.fill_rect(0., 0., w, h);
-        });
+        let map = canvas_map(16., 96., |ctx, w, h| wash(ctx, w, h, leg));
         let name = if leg { "Cheongdam V lighting" } else { "Cheongdam pier lighting" };
         let emissive_intensity = flood(b.kit.material(LED).color, leg);
         let material = Material::standard();
@@ -363,6 +354,16 @@ fn floodlit(b: &Batch, leg: bool) -> Mat {
         );
     }
     key
+}
+pub(super) fn wash(ctx: &Pen, w: f64, h: f64, leg: bool) {
+    const LEG: &[(f64, Ink)] = &[(0., css("#f6a34c")), (0.31, css("#fdb667")), (0.64, css("#fae7bc")), (1., css("#feffff"))];
+    const PIER: &[(f64, Ink)] = &[(0., css("#ffb052")), (0.39, css("#a66a31")), (1., css("#301e12"))];
+    let mut g = Gradient::linear(0., 0., 0., h);
+    for &(at, color) in if leg { LEG } else { PIER } {
+        g.add_color_stop(at, color);
+    }
+    ctx.set_fill_style(&g);
+    ctx.fill_rect(0., 0., w, h);
 }
 fn flood(led: Color, leg: bool) -> f64 {
     js::max(0., led.r - 0.6) * (if leg { 0.42 } else { 0.27 })
