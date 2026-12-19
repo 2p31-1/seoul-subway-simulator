@@ -19,6 +19,8 @@ const line=(route,from=0,dir=1,extra=[])=>async()=>{
   const {course:c,input}=await trip(route,from,dir)
   kit??=await surfaces()
   if(!kit.has('Seoul foliage'))kit.set('Seoul foliage',new MeshStandardMaterial())
+  // 게임에서는 선로가 먼저라 Batch의 공용 물체가 이미 place의 회전 순서(YXZ)다. 0의 부호가 달라진다.
+  new Batch(c,kit).box('base',0,0,0,1,1,1)
   const land=new SeoulLand(new Scene(),c,kit,new Clearance(c))
   land.raster=await json('dem');land.yards=await json('yards');land.woodland=await json('woodland')
   land.cover=riverCover(c,decodeCover(await unzip('./data/seoul-cover.bin')))
