@@ -23,30 +23,60 @@
 cargo test -p seoul-port --release --lib -- scene::yongsan scene::guro scene::guil     # native/metal에서
 ```
 
-대조 사례가 지나지 않는 웹 코드는 조기 반환을 빼면 두 곳이다. 구로 삼각선 고가 아래의 매달린 지지대(guro-junction.ts)와, 9호선 표지가 없을 때 가양역 먼 쪽 문의 머리 표지(gayang.ts)다.
+대조 사례가 지나지 않는 웹 코드는 조기 반환을 빼면 두 곳이다. 지금 자료로는 게임에서도 지나지 않는다.
+
+- 구로 삼각선 고가 아래의 매달린 지지대(guro-junction.ts): 시각표로 만든 서로 다른 선형 22개를 모두 실행해 한 번도 지나지 않음을 셌다.
+- 9호선 표지가 없을 때 가양역 먼 쪽 문의 머리 표지(gayang.ts): 9호선 표지는 이 역에서 늘 만들어진다(코드로 확인).
+
+## 장면 전체 비교
+
+`world-scene`으로 만든 장면 전체를 웹 장면과 모듈별로 견준다. 담당 구간의 입력은 23개이며 `scripts/port/coverage-extra.json`에 오류동, 용산 북쪽, 구로 삼각선, 노량진 남쪽을 더했다. 23곳 모두에서 위 표의 모듈이 차이 0이었다.
+
+```sh
+cargo run --release -p seoul-port --features oracle --example world-scene -- <폴더> K1a-s144 K1a-s135-600     # native/metal에서
+node scripts/port/coverage.mjs run K1a-s144 K1a-s135-600 --native <폴더>
+```
+
+용산 구내의 자갈은 인스턴스 목록이 같고 놓인 자리만 다른 그리기가 여럿이다. 비교 도구가 짝을 지을 때 배치 행렬까지 본다.
 
 ## 화면 비교
 
-웹 장면 묶음에서 선로 칸만 이식한 코드의 출력으로 바꿔 같은 렌더러로 그린다(1440×810). 역과 주변은 웹의 것이다.
+웹 장면 묶음에서 선로 칸과 역을 빼고, 이식한 것을 렌더러에 바로 넣어 같은 조명과 카메라로 그린다(1440×810). 차량, 건물, 지형은 웹의 것이다.
 
 ```sh
-node scripts/port/scene-base.mjs front-guro <폴더>
-cargo run --release -p seoul-port --features oracle --example scn-swap -- <폴더>/front-guro
-seoul-metal --headless --mute --scene <폴더>/front-guro.native.scn --capture native.png
+PORT_MATH_WASM=<seoul_math.wasm> node scripts/port/scene-base.mjs free-sindorim-platform <폴더>
+cargo run --release -p seoul-render --features oracle -- --scene-port <폴더>/free-sindorim-platform     # native/metal에서
 ```
 
-| 포즈 | 값이 다른 화소 | 선로 칸을 뺐을 때 8단계 넘게 다른 화소 |
+| 포즈 | 값이 다른 화소 | 가장 큰 차이(0~255) |
 |---|---|---|
-| cab-k1-yongsan | 0 | 139,436 |
-| front-gaehwa | 0 | 267,139 |
-| front-oryu | 0 | 671,881 |
-| world-guil | 2 | 78,486 |
-| front-noryangjin | 3 | 603,937 |
-| front-guro | 5 | 600,950 |
+| free-yongsan ¹ | 3 | 3 |
+| drone-yongsan | 27 | 63 |
+| front-noryangjin | 11 | 28 |
+| front-yeongdeungpo | 1 | 1 |
+| free-sindorim-platform | 42 | 124 |
+| front-guro | 19 | 221 |
+| drone-guro | 16 | 15 |
+| world-guil | 44 | 130 |
+| front-oryu | 3 | 38 |
+| front-gaehwa | 74 | 22 |
+| drone-gaehwa | 116 | 21 |
+| front-k9-gayang | 2 | 81 |
+| free-k1g-gwangmyeong | 137,279 | 1 |
 
-남은 화소의 원인은 확인하지 않았다. 그리기 자료는 비트까지 같고 바꿔 끼운 그리기의 순서는 웹과 다르므로, 깊이가 같은 면의 순서 차이로 짐작한다.
+¹ 아래의 재질 순서를 맞추기 전의 도구로 잰 값이다.
 
-`Range::far`는 숨어 있던 부분에 대해 `hysteresis`만큼 줄어든다. 정지 화면은 모두 처음 보는 것이므로 줄어든 거리를 쓴다. 이것을 빼먹으면 먼 풀이 웹보다 많이 보인다.
+- 광명은 모두 1단계 차이다. 조립부가 프레임마다 고치는 지붕 유리색을 비교 도구가 고치지 않아서로 짐작한다.
+- 신도림, 구로, 구일의 가장 큰 차이는 초록 신호등이다. 비교 도구는 신호 상태를 넣지 않고, 장면 조립부는 넣는다.
+- 나머지는 레일, 승강장 모서리, 먼 구조물에 흩어진 화소다. 원인은 확인하지 않았다.
+
+### 겹친 면과 재질의 순서
+
+신도림 승강장 지붕 끝에서는 `base` 면과 `steel` 면이 한 평면에 정확히 겹친다. 깊이가 같으면 나중에 그린 쪽이 보이고, three.js는 불투명한 것을 재질 번호 순으로 그린다. 정점색 재질의 사본은 처음 쓰일 때 번호를 받으므로, **처음 쓰이는 순서가 화면을 바꾼다.**
+
+- 일부만 바꿔 넣는 비교 도구는 처음 쓰는 칸이 웹과 달라 지붕 끝 14,674화소가 달랐다. 웹이 만든 순서를 `.port`에 적고 그대로 먼저 만들게 했더니 42화소가 되었다.
+- 장면 전체를 조립할 때는 작업 스레드가 사본을 만드는 차례가 실행마다 다르다. 그래서 스레드를 띄운 뒤 생긴 재질은 렌더러에 처음 넣을 때 번호를 받는다(`Surfaces::order_by_draws`). 신도림, 용산, 개화, 가양, 광명, 영종대교 장면에서 순서가 웹과 같다. 자갈 조각(`track-ballast`)과 체결구(`base`) 한 쌍만 반대이며 두 면은 겹치지 않는다.
+- 모델을 렌더러에 넣는 순서를 바꾸면 이런 면의 위아래가 바뀔 수 있다. `world-scene`이 정점색 재질의 순서를 적는다.
 
 ## 생성 시간
 
