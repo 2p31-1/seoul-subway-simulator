@@ -132,7 +132,6 @@ fn main() {
     materials(Path::new(&env::var_os("OUT_DIR").unwrap()));
     for path in [
         "scripts/routes.mjs",
-        "scripts/announcement.mjs",
         "scripts/hanyang.mjs",
         "scripts/commuters.mjs",
         "scripts/seated.mjs",
@@ -173,7 +172,6 @@ fn main() {
     }
     for script in [
         "scripts/routes.mjs",
-        "scripts/announcement.mjs",
         "scripts/hanyang.mjs",
         "scripts/commuters.mjs",
         "scripts/seated.mjs",

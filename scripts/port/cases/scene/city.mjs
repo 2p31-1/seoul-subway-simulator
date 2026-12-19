@@ -46,7 +46,6 @@ const look=(route,mode,eyes,low=false)=>async()=>{
       const m=far.instanceMatrix.array.subarray(i*16,i*16+16),c=far.instanceColor.array.subarray(i*3,i*3+3)
       rows.push([m[0],m[1],m[2],m[4],m[5],m[6],m[8],m[9],m[10],m[12],m[13],m[14],...c])
     }
-    rows.sort((a,b)=>{for(let i=0;i<15;i++)if(a[i]!==b[i])return a[i]-b[i];return 0})
     output.push({
       tiles:Object.fromEntries([...city.built].filter(([,b])=>b.group.children.length).sort(([a],[b])=>a<b?-1:1).map(([k,b])=>[k,merged(b.group)])),
       horizon:merged(city.horizon.group),roads:merged(city.farRoads.group),parked:merged(city.parked.group),

@@ -17,8 +17,32 @@ impl<F: Fn(f64, f64) -> f64 + Send + Sync> Surface for F {
 pub type Cell = (i32, i32);
 /// Mapped side tracks as `[x, z, u, v]`, at most 18 m long.
 pub type Yards = HashMap<Cell, Box<[[f64; 4]]>>;
-/// Distant towers as `[x, z, w, l, yaw, h]`.
-pub type Towers = HashMap<Cell, Box<[[f64; 6]]>>;
+/// Distant towers as `[x, z, w, l, yaw, h]` by cell, in the order of the
+/// file. Far off, walls in one plane are won by the first one drawn, so the
+/// order shows on screen.
+#[derive(Default)]
+pub struct Towers {
+    rows: Vec<Box<[[f64; 6]]>>,
+    cells: HashMap<Cell, usize>,
+}
+impl Towers {
+    pub fn get(&self, cell: &Cell) -> Option<&[[f64; 6]]> {
+        self.cells.get(cell).map(|i| &*self.rows[*i])
+    }
+    pub fn values(&self) -> impl Iterator<Item = &[[f64; 6]]> {
+        self.rows.iter().map(|r| &**r)
+    }
+}
+impl FromIterator<(Cell, Box<[[f64; 6]]>)> for Towers {
+    fn from_iter<I: IntoIterator<Item = (Cell, Box<[[f64; 6]]>)>>(list: I) -> Self {
+        let mut out = Self::default();
+        for (cell, rows) in list {
+            out.cells.insert(cell, out.rows.len());
+            out.rows.push(rows);
+        }
+        out
+    }
+}
 
 /// A side track between its two rail levels `y` and `h`.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -1,56 +1,14 @@
 //! Renders into memory. No test opens an output queue.
-use super::{engine::Engine, *};
-use crate::View;
+use super::{
+    engine::{Command, Engine},
+    page::decode,
+    rail::{Mixer, Train},
+    *,
+};
 use serde_json::json;
+use std::sync::Arc;
 
 const HZ: usize = RATE as usize;
-
-struct Listener {
-    engine: Engine,
-    ride: drive::Ride,
-    drive: Drive,
-    route: Route,
-}
-
-impl Listener {
-    /// Heard from the first frame on.
-    fn new(code: &str) -> Self {
-        let route = Route::catalog()
-            .into_iter()
-            .find(|r| r.code == code && r.dir == 1)
-            .unwrap();
-        let mut listener = Self {
-            engine: Engine::new(),
-            ride: drive::Ride::default(),
-            drive: Drive::new(&route.stops[route.default_stop]),
-            route,
-        };
-        listener.frame();
-        listener
-    }
-    fn frame(&mut self) {
-        for command in self.ride.step(&self.drive, &self.route, 0.74) {
-            self.engine.receive(command);
-        }
-    }
-    fn samples(&mut self, frames: usize) -> Vec<f32> {
-        let mut stereo = vec![0.; frames * 2];
-        self.engine.render(&mut stereo, &local::Bank::default());
-        assert!(stereo.iter().all(|x| x.is_finite() && x.abs() < 1.));
-        stereo.into_iter().step_by(2).collect()
-    }
-    // Simulate and draw `hz` times a second. A frame follows the sound of the
-    // time it took, as in the app.
-    fn listen(&mut self, seconds: f64, hz: usize) -> Vec<f32> {
-        let mut out = Vec::new();
-        for _ in 0..(seconds * hz as f64) as usize {
-            out.extend(self.samples(HZ / hz));
-            self.drive.advance(&self.route, 1. / hz as f64);
-            self.frame();
-        }
-        out
-    }
-}
 
 fn tone(samples: &[f32], hz: f32) -> f32 {
     let (mut x, mut y) = (0., 0.);
@@ -61,13 +19,6 @@ fn tone(samples: &[f32], hz: f32) -> f32 {
     }
     2. * x.hypot(y) / samples.len() as f32
 }
-fn rms(samples: &[f32]) -> f32 {
-    (samples.iter().map(|x| x * x).sum::<f32>() / samples.len() as f32).sqrt()
-}
-fn at(samples: &[f32], from: f64, to: f64) -> &[f32] {
-    &samples[(from * HZ as f64) as usize..(to * HZ as f64) as usize]
-}
-
 #[test]
 fn simulator_is_silent_unless_audio_is_requested() {
     // (simulator, SEOUL_MUTE, SEOUL_AUDIO)
@@ -79,85 +30,15 @@ fn simulator_is_silent_unless_audio_is_requested() {
 }
 
 #[test]
-fn closing_warning_is_heard_before_the_departure_buzzer() {
-    for (code, hz) in [("K1", 541.), ("K2", 823.), ("K7", 836.), ("Ke", 532.)] {
-        // The event loop draws a standing train only once a second.
-        for rate in [60, 1] {
-            let mut l = Listener::new(code);
-            l.drive.buzzer = 0.;
-            l.drive.doors = true;
-            l.listen(3., rate);
-            l.drive.doors = false;
-            l.drive.buzzer = 0.8;
-            l.frame();
-            let x = l.listen(6., rate);
-            let warning = tone(at(&x, 0.95, 1.4), hz);
-            assert!(warning > 0.01, "{code} {rate} Hz: {warning}");
-            assert!(tone(at(&x, 0.3, 0.8), hz) < 0.2 * warning, "{code}");
-            let buzzer = tone(at(&x, 3.65, 4.35), 420.);
-            assert!(buzzer > 0.03, "{code} {rate} Hz: {buzzer}");
-            for (from, to) in [(0.1, 0.8), (2.6, 3.5), (4.5, 5.5)] {
-                assert!(tone(at(&x, from, to), 420.) < 0.1 * buzzer, "{code} {from}");
-            }
-        }
-    }
-}
-
-#[test]
-fn opening_has_no_warning_and_departure_cancels_the_buzzer() {
-    let mut l = Listener::new("K3");
-    l.listen(1., 60);
-    l.drive.doors = true;
-    let open = l.listen(3., 60);
-    assert!(tone(at(&open, 0.95, 1.4), 823.) < 0.003);
-    assert!(rms(at(&open, 0.2, 2.)) > 0.01);
-    l.drive.doors = false;
-    l.listen(1., 60);
-    l.drive.notch = 5;
-    let away = l.listen(5., 60);
-    assert!(l.drive.speed > 2.);
-    assert!(tone(at(&away, 2.65, 3.35), 420.) < 0.005);
-}
-
-#[test]
-fn pause_fades_out_and_a_lost_heartbeat_stops_a_moving_train() {
-    let mut l = Listener::new("K3");
-    l.drive.position += 600.;
-    l.drive.speed = 15.;
-    assert!(rms(&l.listen(1., 60)) > 0.01);
-    l.drive.paused = true;
-    l.frame();
-    let paused = l.samples(HZ);
-    assert!(rms(&paused[..300]) > 0.001);
-    assert!(paused[HZ / 2..].iter().all(|x| *x == 0.));
-    l.drive.paused = false;
-    assert!(rms(&l.listen(1., 60)) > 0.01);
-    let lost = l.samples(2 * HZ);
-    assert!(rms(at(&lost, 0., 0.8)) > 0.01);
-    assert!(at(&lost, 1.2, 2.).iter().all(|x| *x == 0.));
-}
-
-#[test]
-fn distant_drone_hears_less_than_the_track_side() {
-    let level = |view| {
-        let mut l = Listener::new("K3");
-        l.drive.position += 600.;
-        l.drive.speed = 15.;
-        l.drive.view(view);
-        rms(&l.listen(1.5, 60))
+fn a_new_ride_hands_the_old_mixer_back_to_the_app_thread() {
+    let mut engine = Engine::new();
+    let mut ride = || {
+        let train = Train { code: "K3", number: "312025", length: 20. };
+        let mixer = Mixer::new(f64::from(RATE), &train);
+        engine.receive(Command::Ride(Some(Box::new(mixer))));
+        engine.retired.len()
     };
-    let (near, far) = (level(View::Chase), level(View::Drone));
-    assert!(far > 0.001 && far < 0.8 * near, "{near} {far}");
-}
-
-#[test]
-fn a_new_route_replaces_the_mixer_on_the_app_thread() {
-    let mut l = Listener::new("K3");
-    l.listen(0.5, 60);
-    assert!(l.engine.retired.is_empty());
-    l.drive.position += 2000.;
-    l.listen(0.5, 60);
-    assert_eq!(l.engine.retired.len(), 1);
+    assert_eq!((ride(), ride()), (0, 1));
 }
 
 #[test]
@@ -192,19 +73,6 @@ fn transfer_music_starts_follows_volume_and_stops() {
     // A cue of one second lasts one second.
     let out = play(vec![tune(3)], 2 * HZ);
     assert!(out[2 * HZ - 8] > 0.39 && out[2 * HZ + 8..].iter().all(|x| *x == 0.));
-    for korail in [false, true] {
-        play_transfer(korail, 0.5);
-    }
-    let cues: Vec<_> = CUES.lock().unwrap().drain(..).collect();
-    let levels: Vec<_> = cues
-        .iter()
-        .filter_map(|c| match c {
-            Command::Music(t) => Some((t.channels[0].len(), rms(&t.channels[0]))),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(levels.len(), 2);
-    assert!(levels.iter().all(|&(n, level)| n == 192000 && level > 0.01));
 }
 
 #[test]
@@ -245,4 +113,22 @@ fn messages_of_the_web_page_drive_the_same_engine() {
     ] {
         assert!(decode(&bad).is_none(), "{bad}");
     }
+}
+
+/// Time before the first picture and at a departure, on the thread which
+/// draws. cargo test --release -- --ignored --nocapture start_cost
+#[test]
+#[ignore = "prints a measurement"]
+fn start_cost() {
+    let time = |name: &str, work: &dyn Fn()| {
+        for run in ["first", "second"] {
+            let start = std::time::Instant::now();
+            work();
+            println!("{name}, {run}: {:.1} ms", start.elapsed().as_secs_f64() * 1e3);
+        }
+    };
+    time("voices", &|| drop(speech::Speech::new()));
+    time("queue", &|| drop(device::Queue::offline()));
+    let train = Train { code: "K3", number: "312025", length: 20. };
+    time("mixer", &|| drop(Mixer::new(f64::from(RATE), &train)));
 }

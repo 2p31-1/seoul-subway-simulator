@@ -42,12 +42,12 @@ fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str) -> Result<
     let (plan, tracks) = departure(&db, key, at, dir, None, None);
     let course = Arc::new(Course::new(&plan.line, dir, &tracks));
     let mut sim = Simulation::new(course, Arc::new(plan), Mode::Ride).map_err(|e| e.to_string())?;
-    let mut sound = Sound::with(Audio::offline(), Speech::new(), Some((Vec::new(), 0.)));
+    let mut sound = Sound::recording(Speech::new());
     sound.depart(&sim.plan.line, 0.);
     let hearing = Hearing {
         listener: Listener::Passenger,
         paused: false,
-        volume: f64::from(crate::audio::VOLUME),
+        volume: 0.74,
         rate: 1.,
         car: 0,
         passing: f64::INFINITY,

@@ -15,7 +15,7 @@ use std::{
     sync::Arc,
     time::Instant,
 };
-use super::{measure::{footprint, report}, screen::Screen};
+use super::{measure::{footprint, replay_rate, report}, screen::Screen};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
