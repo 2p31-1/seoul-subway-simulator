@@ -23,10 +23,14 @@ mod host;
 #[cfg(any(target_os = "ios", test))]
 #[path = "host/ios_view.rs"]
 mod ios_view;
+mod pages;
 mod render;
 mod sim;
 #[allow(dead_code)]
 mod ui;
+
+#[global_allocator]
+static MEMORY: pages::Pages = pages::Pages;
 
 static RESOURCES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 

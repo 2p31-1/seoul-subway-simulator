@@ -35,7 +35,7 @@ impl Act {
     fn silent(self) -> bool {
         matches!(
             self,
-            Self::Plan | Self::Aside | Self::Shade | Self::Sheet | Self::Results | Self::Trains | Self::Stops | Self::Options | Self::Chart
+            Self::Plan | Self::Aside | Self::Shade | Self::Brakes | Self::Cars | Self::Sheet | Self::Results | Self::Trains | Self::Stops | Self::Options | Self::Chart
         )
     }
     /// Explained after a moment, with the key which does the same.
@@ -61,6 +61,7 @@ impl Act {
             Self::View(View::Free) => "자유 시점 (9)",
             Self::View(View::Glide) => "비행 모드 (0)",
             Self::Swap => "운전 전환 (C)",
+            Self::Brakes => "최대 상용제동 대비 제동량",
             Self::Regen => "회생제동 개방·복귀 (I)",
             Self::Reverser(1) => "전진 선택 [ · 정차 후 노치 N에서 전환",
             Self::Reverser(0) => "역전기 중립 선택 \\ · 정차 후 노치 N에서 전환",

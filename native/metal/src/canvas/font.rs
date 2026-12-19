@@ -73,6 +73,9 @@ pub struct Spec {
     /// Sixty-fourths of a pixel.
     size: u32,
     pub tabular: bool,
+    /// Letters are set apart. Browsers then leave out what joins or adapts
+    /// neighbours, such as the colon which Inter lifts between digits.
+    spaced: bool,
 }
 impl Spec {
     pub fn new(families: Arc<[String]>, weight: f32, italic: bool, size: f32, tabular: bool) -> Self {
@@ -82,7 +85,12 @@ impl Spec {
             italic,
             size: (size.max(0.) * 4096.).round() as u32,
             tabular,
+            spaced: false,
         }
+    }
+    /// With this space between letters, in any unit.
+    pub fn spaced(self, by: f64) -> Self {
+        Self { spaced: by != 0., ..self }
     }
     pub fn size(&self) -> f64 {
         f64::from(self.size) / 4096.
@@ -130,7 +138,7 @@ static FACES: LazyLock<Mutex<Faces>> = LazyLock::new(Mutex::default);
 /// The fonts and laid out texts of a thread.
 #[derive(Default)]
 struct Library {
-    fonts: HashMap<(FaceId, u32, bool), Rc<Font>>,
+    fonts: HashMap<(FaceId, u32, bool, bool), Rc<Font>>,
     shapes: HashMap<(Spec, String, bool), Rc<Shape>>,
 }
 thread_local! {
@@ -155,6 +163,9 @@ pub fn primary(spec: &Spec) -> Rc<Font> {
 }
 
 const NEO: &str = "Apple SD Gothic Neo";
+/// As a substitute Chrome takes its ExtraBold for 900 too, since macOS states
+/// the same weight for the Heavy. Only a list with its name gets the Heavy.
+const HEAVIEST: u16 = 800;
 
 impl Faces {
     fn add(&mut self, descriptor: Cf, covers: Option<fn(u32) -> bool>, embolden: bool) -> FaceId {
@@ -340,7 +351,7 @@ impl Faces {
         // Serif faces get AppleMyungjo.
         if matches!(c, '\u{ac00}'..='\u{d7a3}')
             && self.sans(base)
-            && let Some(&neo) = self.family(NEO, weight, false).first()
+            && let Some(&neo) = self.family(NEO, weight.min(HEAVIEST), false).first()
         {
             return Some(neo);
         }
@@ -357,7 +368,7 @@ impl Faces {
         let found = other.and_then(|f| {
             let family = text(Cf::own(unsafe { CTFontCopyFamilyName(f.0) })?.0);
             if family == NEO || family == ".Apple SD Gothic NeoI" {
-                return self.installed(NEO, weight, false);
+                return self.installed(NEO, weight.min(HEAVIEST), false);
             }
             if family == "LastResort" {
                 return None;
@@ -382,24 +393,29 @@ impl Faces {
 }
 impl Library {
     fn font(&mut self, all: &Faces, id: FaceId, spec: &Spec) -> Rc<Font> {
-        if let Some(font) = self.fonts.get(&(id, spec.size, spec.tabular)) {
+        if let Some(font) = self.fonts.get(&(id, spec.size, spec.tabular, spec.spaced)) {
             return font.clone();
         }
         let face = &all.faces[id.0];
         let mut descriptor = face.descriptor.clone();
-        if spec.tabular {
+        if spec.tabular || spec.spaced {
             let feature = |tag: &str, value| {
                 dictionary(&[
                     (unsafe { kCTFontOpenTypeFeatureTag }, &string(tag)),
                     (unsafe { kCTFontOpenTypeFeatureValue }, &int(value)),
                 ])
             };
-            // Inter lifts a colon between digits. In the browser digits of
-            // one width do not take part in that, with CoreText they do.
-            let features = [feature("tnum", 1), feature("calt", 0)];
+            let mut features = Vec::new();
+            if spec.tabular {
+                features.push(feature("tnum", 1));
+            }
+            if spec.spaced {
+                features.extend(["calt", "liga", "clig"].map(|tag| feature(tag, 0)));
+            }
+            let features: Vec<&Cf> = features.iter().collect();
             let attributes = dictionary(&[(
                 unsafe { kCTFontFeatureSettingsAttribute },
-                &array(&features.each_ref()),
+                &array(&features),
             )]);
             if let Some(d) = Cf::own(unsafe {
                 CTFontDescriptorCreateCopyWithAttributes(descriptor.0, attributes.0)
@@ -420,7 +436,7 @@ impl Library {
         [font.ascent, font.descent, font.gap] = font.enlarged(1.);
         let font = Rc::new(font);
         self.fonts
-            .insert((id, spec.size, spec.tabular), font.clone());
+            .insert((id, spec.size, spec.tabular, spec.spaced), font.clone());
         font
     }
 
@@ -632,13 +648,19 @@ mod tests {
     }
 
     #[test]
-    fn a_colon_stays_down_between_digits_of_one_width() {
-        let glyph = |text: &str, at: usize, tabular| {
-            let spec = Spec::new(vec!["Inter Variable".to_string()].into(), 620., false, 14., tabular);
-            shape(&spec, text).runs[0].glyphs[at]
-        };
-        assert_eq!(glyph("12:00", 2, true), glyph(":", 0, true));
-        assert_ne!(glyph("12:00", 2, false), glyph(":", 0, false));
+    fn spaced_letters_do_not_adapt_to_their_neighbours() {
+        // Compared with Chrome 158, also with digits of one width.
+        for tabular in [false, true] {
+            for (text, at) in [("12:00", 2), ("1×", 1), ("(A)", 0)] {
+                let glyph = |text: &str, at: usize, by| {
+                    let spec = Spec::new(vec!["Inter Variable".to_string()].into(), 620., false, 14., tabular).spaced(by);
+                    shape(&spec, text).runs[0].glyphs[at]
+                };
+                let alone = text.chars().nth(at).unwrap().to_string();
+                assert_eq!(glyph(text, at, -0.35), glyph(&alone, 0, -0.35), "{text}");
+                assert_ne!(glyph(text, at, 0.), glyph(&alone, 0, 0.), "{text}");
+            }
+        }
     }
 
     #[test]
@@ -678,7 +700,7 @@ mod tests {
     #[test]
     fn hangul_falls_back_to_the_weight_chrome_takes() {
         // Compared with the pixels of Chrome 158.
-        for (weight, face) in [(620., "SemiBold"), (640., "SemiBold"), (650., "Bold"), (700., "Bold"), (720., "Bold"), (450., "Medium")] {
+        for (weight, face) in [(620., "SemiBold"), (640., "SemiBold"), (650., "Bold"), (700., "Bold"), (720., "Bold"), (450., "Medium"), (800., "ExtraBold"), (900., "ExtraBold")] {
             let shape = shape(&spec(&["Inter Variable", "sans-serif"], weight, 20.), "하");
             let name = text(Cf::own(unsafe { CTFontCopyPostScriptName(shape.runs[0].font.ct.0) }).unwrap().0);
             assert_eq!(name, format!("AppleSDGothicNeo-{face}"), "{weight}");

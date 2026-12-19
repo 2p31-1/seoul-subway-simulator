@@ -12,7 +12,7 @@ use super::{
 use seoul_shaders::named;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, HashSet, VecDeque, hash_map::Entry as Slot},
     sync::{
         Arc, Condvar, Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -147,15 +147,11 @@ impl Warmer {
     pub fn fetch(&self, names: &HashSet<Name>) {
         let (board, changed) = &*self.board;
         let mut b = changed.wait_while(board.lock().unwrap(), |b| b.filling > 0).unwrap();
-        let (mut wanted, rest): (VecDeque<_>, VecDeque<_>) = b.queue.drain(..).partition(|t| names.contains(&t.name));
-        for t in &mut wanted {
-            if !std::mem::replace(&mut t.now, true) {
-                self.left.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-        wanted.extend(rest);
-        b.queue = wanted;
-        let waiting = |b: &mut Board| b.making.iter().chain(b.queue.iter().map(|t| &t.name)).any(|n| names.contains(n));
+        let ready = |name: &Name| self.store.lock().unwrap().contains_key(name);
+        let Board { queue, making, .. } = &mut *b;
+        let raised = raise(queue, names, |name| making.contains(name) || ready(name));
+        self.left.fetch_add(raised, Ordering::Relaxed);
+        let waiting = |b: &mut Board| b.making.iter().chain(b.queue.iter().filter(|t| t.now).map(|t| &t.name)).any(|n| names.contains(n));
         drop(changed.wait_while(b, waiting).unwrap());
     }
 
@@ -211,7 +207,7 @@ impl Warmer {
                             // 다른 화질의 것은 시스템의 캐시에만 남긴다.
                             Ok((name, made, program)) if task.now => {
                                 memo.lock().unwrap().insert(name.clone(), program);
-                                store.lock().unwrap().insert(name, made);
+                                keep(&mut store.lock().unwrap(), name, made);
                             }
                             Ok(_) => {}
                             Err(e) => eprintln!("미리 만들지 못한 셰이더: {e}"),
@@ -241,6 +237,34 @@ fn add(queue: &mut VecDeque<Task>, task: Task) -> bool {
     let end = queue.iter().position(|t| !t.now).unwrap_or(queue.len());
     queue.insert(end, task);
     old.is_some_and(|t| t.now)
+}
+
+/// 두 화질에 이름이 같은 셰이더가 있다. 아직 꺼내 가지 않은 것이 있으면 파이프라인만 더한다.
+fn keep(store: &mut HashMap<Name, (Shader, Vec<(State, g::RenderPipeline)>)>, name: Name, made: (Shader, Vec<(State, g::RenderPipeline)>)) {
+    match store.entry(name) {
+        Slot::Occupied(mut old) => {
+            let old = &mut old.get_mut().1;
+            for (state, pipeline) in made.1 {
+                if old.iter().all(|o| o.0 != state) {
+                    old.push((state, pipeline));
+                }
+            }
+        }
+        Slot::Vacant(place) => drop(place.insert(made)),
+    }
+}
+
+/// 이름이 `names`에 있는 것을 줄의 앞으로 옮긴다. 급해진 것의 수를 돌려준다. 그림자가 없는 재질은
+/// 두 화질의 이름이 같다. 지금 화질의 것이 줄에 있거나 만들어졌으면 다른 화질의 것은 그대로 둔다.
+/// 함께 옮기면 뒤에 끝난 것이 앞의 것을 덮어써, 지금 화질의 파이프라인을 다시 만들게 된다.
+fn raise(queue: &mut VecDeque<Task>, names: &HashSet<Name>, made: impl Fn(&Name) -> bool) -> usize {
+    let now: HashSet<Name> = queue.iter().filter(|t| t.now).map(|t| t.name.clone()).collect();
+    let first = |t: &Task| names.contains(&t.name) && (t.now || !now.contains(&t.name) && !made(&t.name));
+    let (mut wanted, rest): (VecDeque<_>, VecDeque<_>) = queue.drain(..).partition(first);
+    let raised = wanted.iter_mut().map(|t| std::mem::replace(&mut t.now, true)).filter(|now| !now).count();
+    wanted.extend(rest);
+    *queue = wanted;
+    raised
 }
 
 /// 만들다 패닉해도 일꾼이 남아 로딩 화면이 끝나게 한다.
@@ -434,6 +458,19 @@ mod tests {
         let names: Vec<_> = queue.iter().map(|t| (t.name.0.clone(), t.now)).collect();
         let want = [(&low[2], true), (&high[0], true), (&low[0], false), (&low[1], false)];
         assert_eq!(names, want.map(|(e, now)| (e.params.clone(), now)));
+    }
+
+    #[test]
+    fn the_other_quality_does_not_replace_what_the_first_picture_waits_for() {
+        let [high, _] = order(Origin::Native, false);
+        let task = |k: usize, now| Task { name: (high[k].params.clone(), 0), entry: high[k].clone(), now };
+        let names: HashSet<Name> = [task(0, true).name, task(1, true).name, task(2, true).name].into();
+        // 0은 두 화질이 모두 줄에 있고, 1은 이미 만들어졌고, 2는 다른 화질의 줄에만 있다.
+        let mut queue: VecDeque<Task> = [task(3, true), task(0, true), task(0, false), task(1, false), task(2, false)].into();
+        assert_eq!(raise(&mut queue, &names, |n| *n == task(1, true).name), 1);
+        let left: Vec<_> = queue.iter().map(|t| (t.name.clone(), t.now)).collect();
+        let want = [(0, true), (2, true), (3, true), (0, false), (1, false)];
+        assert_eq!(left, want.map(|(k, now)| (task(k, now).name, now)));
     }
 
     #[test]

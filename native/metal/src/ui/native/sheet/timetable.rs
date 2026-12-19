@@ -68,7 +68,7 @@ impl Table<'_> {
         ui.tree.leave(controls);
 
         let (above, below) = if small { (10., 3.) } else { (15., 4.) };
-        let place = BLOCK.full_width().height(chart_size(space)[1]).margin(above, 0., below, 0.).fixed();
+        let place = Style { unmoved: !space.touch, ..BLOCK.full_width().height(chart_size(space)[1]).margin(above, 0., below, 0.).fixed() };
         let chart = match &self.chart {
             Some((image, version)) => {
                 let picture = Picture::Image { image: image.clone(), version: *version, fit: Fit::Fill, brightness: 1., shadow: Shadow::NONE };
@@ -97,7 +97,7 @@ impl Table<'_> {
         let small = space.small();
         let share = if !small { 0.33 } else if space.width > space.height { 0.55 } else { 0.32 };
         let visible = share * space.height;
-        let list = Style { max: [Auto, Px(visible)], overflow: Overflow::Scroll, ..COLUMN.margin(12., 0., 0., 0.).fixed() };
+        let list = Style { max: [Auto, Px(visible)], overflow: Overflow::Scroll, unmoved: !space.touch, ..COLUMN.margin(12., 0., 0., 0.).fixed() };
         let list = ui.solid(Act::Trains, list, |_| ());
         ui.tree.nodes[list].scroll = self.scroll;
         ui.tree.reopen(list);

@@ -18,8 +18,9 @@ pub mod trip;
 
 use crate::{
     canvas::{color::Color, surface::Surface},
-    core::motion::{SECONDS, Tints, note},
+    core::motion::{SECONDS, Tints},
 };
+pub use draw::Area;
 pub use frame::{Cue, Fly, Part, Press, Screen, Sheet, Spot};
 use frame::{Frame, Pose};
 use reading::Reading;
@@ -462,6 +463,13 @@ impl TouchHud {
         self.pose.gripped = false;
         self.commands.push(Command::Release);
     }
+    /// Run what is due before the next update. Returns when the lever asked
+    /// for something.
+    pub fn elapse(&mut self, now: f64) -> Option<f64> {
+        let at = self.timer.map(|t| t.0).filter(|&at| at <= now);
+        self.run_timers(now);
+        at
+    }
     fn run_timers(&mut self, now: f64) {
         if let Some((at, due)) = self.timer
             && at <= now
@@ -571,20 +579,28 @@ impl TouchHud {
             if matches!(spot.part, Part::Panel | Part::Lever | Part::Handle(_)) {
                 continue;
             }
-            let mut wanted: [Vec<Color>; 3] = Default::default();
+            // Icons of the colour of the letters follow these, others change
+            // at once.
+            let mut wanted: [Option<Color>; 3] = [None; 3];
+            let mut letters = false;
             for &k in &owned {
+                let text = matches!(draws[k], draw::Draw::Text { .. });
                 if let Some((kind, _, c)) = ink(&mut draws[k]) {
-                    note(&mut wanted[kind], c);
+                    if kind == 2 && text && !letters {
+                        (letters, wanted[2]) = (true, Some(*c));
+                    }
+                    wanted[kind].get_or_insert(*c);
                 }
             }
             for (kind, wanted) in wanted.into_iter().enumerate() {
-                let Some(now) = self.tints.follow((spot.part, which, kind as u8), wanted.clone(), SECONDS) else { continue };
+                let Some(wanted) = wanted else { continue };
+                let Some(now) = self.tints.follow((spot.part, which, kind as u8), vec![wanted], SECONDS) else { continue };
                 for &k in &owned {
                     if let Some((of, _, c)) = ink(&mut draws[k])
                         && of == kind
-                        && let Some(n) = wanted.iter().position(|w| w == c)
+                        && *c == wanted
                     {
-                        *c = now[n];
+                        *c = now[0];
                     }
                 }
             }

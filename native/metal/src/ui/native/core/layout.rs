@@ -218,11 +218,12 @@ impl<A> Tree<A> {
     }
     /// Move the content of lists after their offsets have changed.
     pub fn settle(&mut self) {
-        self.locate(0, Matrix::ONE, None);
+        self.locate(0, Matrix::ONE, None, [0.; 2]);
     }
     /// `scroller`: visible height of the surrounding list without padding,
-    /// its distance from the padding edge and its offset.
-    fn locate(&mut self, index: usize, outer: Matrix, scroller: Option<[f32; 3]>) {
+    /// its distance from the padding edge and its offset. `moved` is how far
+    /// a box around has moved to whole pixels.
+    fn locate(&mut self, index: usize, outer: Matrix, scroller: Option<[f32; 3]>, moved: [f32; 2]) {
         let n = &mut self.nodes[index];
         let (w, h) = n.size();
         let (x, mut y) = (n.layout.location.x, n.layout.location.y);
@@ -244,6 +245,14 @@ impl<A> Tree<A> {
             n.nudge = [(at[0] - m.e) as f32, (at[1] - m.f) as f32];
             [m.e, m.f] = at;
         }
+        let mut moved = moved;
+        if n.style.whole {
+            moved = n.nudge;
+        } else if n.style.unmoved {
+            [m.e, m.f] = [m.e - f64::from(moved[0]), m.f - f64::from(moved[1])];
+            n.nudge = moved.map(|v| -v);
+            moved = [0.; 2];
+        }
         if n.style.scale != 1. {
             let (cx, cy, k) = (f64::from(w) / 2., f64::from(h) / 2., f64::from(n.style.scale));
             m = m.then(Matrix::translate(cx, cy)).then(Matrix::scale(k, k)).then(Matrix::translate(-cx, -cy));
@@ -259,12 +268,12 @@ impl<A> Tree<A> {
         }
         for k in 0..n.hoisted.len() {
             let c = self.nodes[index].hoisted[k];
-            self.locate(c.into(), inner, scroller);
+            self.locate(c.into(), inner, scroller, moved);
         }
         for k in 0..self.nodes[index].children.len() {
             let c = self.nodes[index].children[k];
             if !self.nodes[c].style.absolute() {
-                self.locate(c, inner, scroller);
+                self.locate(c, inner, scroller, moved);
             }
         }
     }
