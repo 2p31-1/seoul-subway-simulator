@@ -189,7 +189,8 @@ export function compare(web,native,{only,limit=1}={}){
   for(const d of native)d.key=d.key.replace(/^(Rolling stock) \w+ \//,'$1 /')
   // 내용까지 같은 것부터 짝짓는다. 칸마다 같은 도형을 같은 수만큼 두는 일이 많아 개수만으로는 다른 칸과 짝지어진다.
   // 남은 것은 조건을 줄여 짝짓는다. 첫 인스턴스의 위치가 같으면 같은 칸으로 본다.
-  const rows=new Map(),content=d=>{let h=rows.get(d);if(!h)rows.set(d,h=d.instances?sha(d.instances):'');return h}
+  // 용산 구내의 자갈처럼 인스턴스가 모두 같고 놓인 자리만 다른 것은 배치 행렬로 가린다.
+  const rows=new Map(),content=d=>{let h=rows.get(d);if(!h)rows.set(d,h=d.instances?sha(d.instances)+d.world.map(v=>(v+0).toFixed(6)).join():'-');return h}
   const first=d=>d.instances?[...d.instances.subarray(9,12)].join():d.world.slice(12,15).map(Math.fround).join()
   const keys=[d=>[d.key,d.shape.hash,content(d),first(d),d.cast,d.receive,d.layers],d=>[d.key,d.shape.hash,content(d)],
     d=>[d.key,!!d.instances,d.shape.hash,size(d),first(d)],d=>[d.key,!!d.instances,d.shape.hash,first(d)],
