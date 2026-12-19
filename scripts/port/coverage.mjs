@@ -41,7 +41,7 @@ function check(web,id){
     for(const [name,r] of Object.entries(compare(module?slice(web,module):web,draws))){
       const old=out[name]
       if(!old)out[name]=r
-      else{for(const k of ['exact','near','off','missing','extra','flags'])old[k]+=r[k];old.worst=Math.max(old.worst,r.worst);old.first??=r.first}
+      else{for(const k of ['exact','near','off','missing','extra','flags','unseen'])old[k]+=r[k];old.worst=Math.max(old.worst,r.worst);old.first??=r.first}
     }
   }
   return out

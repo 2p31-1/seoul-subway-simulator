@@ -214,9 +214,26 @@ impl From<&Shape> for Value {
 /// The draws of a model beside those of a web group. `name` gives the web
 /// name of each material.
 pub fn model(m: &Model, kit: &crate::material::Surfaces) -> Value {
-    Value::List(m.draws.iter().map(|d| draw(m, d, kit)).collect())
+    let mut looks = std::collections::HashMap::new();
+    let mut seen = |d: &Draw| {
+        let make = || {
+            let m = if d.vertex_colors { kit.vertex_material(d.material) } else { kit.material(d.material) };
+            look(&m)
+        };
+        looks.entry((d.material, d.vertex_colors)).or_insert_with(make).clone()
+    };
+    Value::List(m.draws.iter().map(|d| draw(m, d, kit, seen(d))).collect())
 }
-fn draw(m: &Model, d: &Draw, kit: &crate::material::Surfaces) -> Value {
+/// The values of a material, with a sum in place of the pixels.
+fn look(m: &Material) -> Value {
+    // By the id of the texture.
+    static SUMS: std::sync::Mutex<std::collections::BTreeMap<u64, u32>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+    material(m, |t| {
+        let sum = |data: &[u8]| data.iter().fold(0x811c9dc5u32, |a, b| (a ^ *b as u32).wrapping_mul(0x01000193));
+        texture(t, |data| (*SUMS.lock().unwrap().entry(t.id).or_insert_with(|| sum(data)) as f64).into())
+    })
+}
+fn draw(m: &Model, d: &Draw, kit: &crate::material::Surfaces, look: Value) -> Value {
     let shown = |mut node: usize| loop {
         if !m.nodes[node].visible {
             return false;
@@ -231,6 +248,7 @@ fn draw(m: &Model, d: &Draw, kit: &crate::material::Surfaces) -> Value {
         ("geometry", (&d.shape).into()),
         ("material", kit.material(d.material).name.as_str().into()),
         ("vertexColors", (d.vertex_colors || kit.material(d.material).vertex_colors).into()),
+        ("look", look),
         ("instances", if d.instances.is_empty() { Value::Null } else { Value::F32(instances.to_vec()) }),
         ("sphere", d.sphere.into()),
         ("group", d.group.into()),
@@ -245,105 +263,119 @@ fn draw(m: &Model, d: &Draw, kit: &crate::material::Surfaces) -> Value {
         ("range", d.range.map(|r| nums(&[r.center.x, r.center.y, r.center.z, r.near, r.far, r.hysteresis])).into()),
     ])
 }
+fn side(s: Side) -> Value {
+    match s {
+        Side::Front => "front",
+        Side::Back => "back",
+        Side::Double => "double",
+    }
+    .into()
+}
 impl From<&Material> for Value {
     fn from(m: &Material) -> Self {
-        let l = m.lighting;
-        let lit = matches!(l, Lighting::Standard | Lighting::Lambert);
-        let only = |has: bool, v: Value| if has { v } else { Value::Null };
-        let standard = l == Lighting::Standard;
-        let mut out = vec![];
-        let mut put = |k: &str, v: Value| out.push((k.to_string(), v));
-        put("name", m.name.as_str().into());
-        let kind = match l {
-            Lighting::Standard => "MeshStandardMaterial",
-            Lighting::Lambert => "MeshLambertMaterial",
-            Lighting::Basic => "MeshBasicMaterial",
-            Lighting::Points => "PointsMaterial",
-            Lighting::Sprite => "SpriteMaterial",
-            Lighting::Depth => "MeshDepthMaterial",
-            Lighting::Custom => "ShaderMaterial",
-        };
-        put("type", kind.into());
-        put("color", only(l != Lighting::Custom, m.color.into()));
-        put("emissive", only(lit, m.emissive.into()));
-        put("emissiveIntensity", only(lit, m.emissive_intensity.into()));
-        put("roughness", only(standard, m.roughness.into()));
-        put("metalness", only(standard, m.metalness.into()));
-        put("opacity", m.opacity.into());
-        put("transparent", m.transparent.into());
-        put("alphaTest", m.alpha_test.into());
-        put("side", ["front", "back", "double"][match m.side { Side::Front => 0, Side::Back => 1, Side::Double => 2 }].into());
-        put("forceSinglePass", m.force_single_pass.into());
-        let blending = match m.blending {
-            Blending::Off => 0.,
-            Blending::Normal => 1.,
-            Blending::Additive => 2.,
-            Blending::Multiply => 4.,
-            Blending::Custom => 5.,
-        };
-        put("blending", blending.into());
-        put("depthWrite", m.depth_write.into());
-        put("depthTest", m.depth_test.into());
-        put("colorWrite", m.color_write.into());
-        put("vertexColors", m.vertex_colors.into());
-        put("fog", m.fog.into());
-        put("toneMapped", m.tone_mapped.into());
-        put("polygonOffset", m.polygon_offset.into());
-        put("normalScale", only(lit, m.normal_scale.into()));
-        put("bumpScale", only(lit, m.bump_scale.into()));
-        put("aoMapIntensity", only(l != Lighting::Custom && l != Lighting::Points, m.ao_map_intensity.into()));
-        put("envMapIntensity", only(lit, m.env_map_intensity.into()));
-        put("program", m.program.map(|p| p.0).into());
-        for (k, t) in [
-            ("map", &m.map),
-            ("normalMap", &m.normal_map),
-            ("roughnessMap", &m.roughness_map),
-            ("metalnessMap", &m.metalness_map),
-            ("emissiveMap", &m.emissive_map),
-            ("alphaMap", &m.alpha_map),
-            ("aoMap", &m.ao_map),
-            ("bumpMap", &m.bump_map),
-        ] {
-            if let Some(t) = t {
-                put(k, (&**t).into());
-            }
-        }
-        Self::Object(out)
+        material(m, |t| t.into())
     }
+}
+fn material(m: &Material, texture: impl Fn(&Texture) -> Value) -> Value {
+    let l = m.lighting;
+    let lit = matches!(l, Lighting::Standard | Lighting::Lambert);
+    let only = |has: bool, v: Value| if has { v } else { Value::Null };
+    let standard = l == Lighting::Standard;
+    let mut out = vec![];
+    let mut put = |k: &str, v: Value| out.push((k.to_string(), v));
+    put("name", m.name.as_str().into());
+    let kind = match l {
+        Lighting::Standard => "MeshStandardMaterial",
+        Lighting::Lambert => "MeshLambertMaterial",
+        Lighting::Basic => "MeshBasicMaterial",
+        Lighting::Points => "PointsMaterial",
+        Lighting::Sprite => "SpriteMaterial",
+        Lighting::Depth => "MeshDepthMaterial",
+        Lighting::Custom => "ShaderMaterial",
+    };
+    put("type", kind.into());
+    put("color", only(l != Lighting::Custom, m.color.into()));
+    put("emissive", only(lit, m.emissive.into()));
+    put("emissiveIntensity", only(lit, m.emissive_intensity.into()));
+    put("roughness", only(standard, m.roughness.into()));
+    put("metalness", only(standard, m.metalness.into()));
+    put("opacity", m.opacity.into());
+    put("transparent", m.transparent.into());
+    put("alphaTest", m.alpha_test.into());
+    put("side", side(m.side));
+    put("forceSinglePass", m.force_single_pass.into());
+    let blending = match m.blending {
+        Blending::Off => 0.,
+        Blending::Normal => 1.,
+        Blending::Additive => 2.,
+        Blending::Multiply => 4.,
+        Blending::Custom => 5.,
+    };
+    put("blending", blending.into());
+    put("depthWrite", m.depth_write.into());
+    put("depthTest", m.depth_test.into());
+    put("colorWrite", m.color_write.into());
+    put("vertexColors", m.vertex_colors.into());
+    put("fog", m.fog.into());
+    put("toneMapped", m.tone_mapped.into());
+    put("polygonOffset", m.polygon_offset.into());
+    put("normalScale", only(lit, m.normal_scale.into()));
+    put("bumpScale", only(lit, m.bump_scale.into()));
+    put("aoMapIntensity", only(l != Lighting::Custom && l != Lighting::Points, m.ao_map_intensity.into()));
+    put("envMapIntensity", only(lit, m.env_map_intensity.into()));
+    put("program", m.program.map(|p| p.0).into());
+    for (k, t) in [
+        ("map", &m.map),
+        ("normalMap", &m.normal_map),
+        ("roughnessMap", &m.roughness_map),
+        ("metalnessMap", &m.metalness_map),
+        ("emissiveMap", &m.emissive_map),
+        ("alphaMap", &m.alpha_map),
+        ("aoMap", &m.ao_map),
+        ("bumpMap", &m.bump_map),
+    ] {
+        if let Some(t) = t {
+            put(k, texture(t));
+        }
+    }
+    Value::Object(out)
 }
 impl From<&Texture> for Value {
     fn from(t: &Texture) -> Self {
-        let wrap = |w| match w {
-            Wrap::Repeat => 1000.,
-            Wrap::Clamp => 1001.,
-            Wrap::Mirror => 1002.,
-        };
-        let filter = |f| match f {
-            Filter::Nearest => 1003.,
-            Filter::NearestMipNearest => 1004.,
-            Filter::NearestMipLinear => 1005.,
-            Filter::Linear => 1006.,
-            Filter::LinearMipNearest => 1007.,
-            Filter::LinearMipLinear => 1008.,
-        };
-        let image: Value = match &t.image {
-            Image::File(p) => format!("./{p}").into(),
-            Image::Canvas(_) => "canvas".into(),
-            Image::Pixels { data, .. } => Value::Int(data.iter().map(|b| *b as i64).collect()),
-            Image::Target(_) => Value::Null,
-        };
-        Self::object([
-            ("image", image),
-            ("srgb", t.srgb.into()),
-            ("wrap", t.wrap.map(wrap).into()),
-            ("mag", filter(t.mag).into()),
-            ("min", filter(t.min).into()),
-            ("anisotropy", t.anisotropy.into()),
-            ("flipY", t.flip_y.into()),
-            ("mipmaps", t.mipmaps.into()),
-            ("matrix", t.matrix().into()),
-        ])
+        texture(t, |data| Value::Int(data.iter().map(|b| *b as i64).collect()))
     }
+}
+fn texture(t: &Texture, pixels: impl Fn(&[u8]) -> Value) -> Value {
+    let wrap = |w| match w {
+        Wrap::Repeat => 1000.,
+        Wrap::Clamp => 1001.,
+        Wrap::Mirror => 1002.,
+    };
+    let filter = |f| match f {
+        Filter::Nearest => 1003.,
+        Filter::NearestMipNearest => 1004.,
+        Filter::NearestMipLinear => 1005.,
+        Filter::Linear => 1006.,
+        Filter::LinearMipNearest => 1007.,
+        Filter::LinearMipLinear => 1008.,
+    };
+    let image: Value = match &t.image {
+        Image::File(p) => format!("./{p}").into(),
+        Image::Canvas(_) => "canvas".into(),
+        Image::Pixels { data, .. } => pixels(data),
+        Image::Target(_) => Value::Null,
+    };
+    Value::object([
+        ("image", image),
+        ("srgb", t.srgb.into()),
+        ("wrap", t.wrap.map(wrap).into()),
+        ("mag", filter(t.mag).into()),
+        ("min", filter(t.min).into()),
+        ("anisotropy", t.anisotropy.into()),
+        ("flipY", t.flip_y.into()),
+        ("mipmaps", t.mipmaps.into()),
+        ("matrix", t.matrix().into()),
+    ])
 }
 
 /// Differences between two values, first those met first.
@@ -498,10 +530,30 @@ fn run(name: &str, canvases: bool) -> Value {
 /// With `PORT_CANVAS=1` the pictures drawn on the way are compared instead,
 /// call by call. Text is then measured as the recorder of the web does.
 pub fn check(name: &str, port: impl Fn(&str, &Value) -> Value) {
+    check_with(name, Pictures::Equal, port)
+}
+/// What `PORT_CANVAS=1` expects of the pictures of a case file.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Pictures {
+    /// Each one drawn here is on the web.
+    Equal,
+    /// This many are drawn on by the web where the port starts pictures of
+    /// their own, which another test compares. The rest are equal.
+    Continued(usize),
+    /// The two sides set out to draw different things. Only the values count.
+    Apart,
+}
+pub fn check_with(name: &str, pictures: Pictures, port: impl Fn(&str, &Value) -> Value) {
     #[cfg(test)]
     if std::env::var_os("PORT_CANVAS").is_some() {
-        return canvases(name, port);
+        match pictures {
+            Pictures::Apart => println!("{name}: skipped, its pictures are not those of the web"),
+            Pictures::Continued(n) => canvases(name, n, port),
+            Pictures::Equal => canvases(name, 0, port),
+        }
+        return;
     }
+    let _ = pictures;
     let cases = web(name);
     let mut failed = vec![];
     for (case, value) in cases.entries() {
@@ -515,7 +567,7 @@ pub fn check(name: &str, port: impl Fn(&str, &Value) -> Value) {
     assert!(failed.is_empty(), "{name}: {} of {} cases differ\n{}", failed.len(), cases.entries().len(), failed.join("\n"));
 }
 #[cfg(test)]
-fn canvases(name: &str, port: impl Fn(&str, &Value) -> Value) {
+fn canvases(name: &str, continued: usize, port: impl Fn(&str, &Value) -> Value) {
     use seoul_canvas::trace;
     let cases = run(name, true);
     let ((), ours) = trace::collect(|| {
@@ -533,6 +585,11 @@ fn canvases(name: &str, port: impl Fn(&str, &Value) -> Value) {
     for picture in &found.missing {
         println!("missing {name} {picture}");
     }
+    for place in &found.continued {
+        println!("continued on the web {place}");
+    }
+    let wrong: Vec<_> = if found.continued.len() == continued { vec![] } else { found.continued.clone() };
+    assert!(wrong.is_empty(), "{name}: {} canvases end before those of the web, not {continued}\n{}", wrong.len(), wrong.join("\n"));
     assert!(found.wrong.is_empty(), "{name}: {} canvases differ\n{}", found.wrong.len(), found.wrong.join("\n"));
 }
 fn f(v: &Value) -> Option<f64> {
@@ -657,6 +714,16 @@ pub fn course(input: &Value) -> Arc<Course> {
     let track = Arc::new(track(&input["track"]));
     let tracks = [(line.code.clone(), [track.clone(), track])].into();
     Arc::new(Course::new(&line, input["dir"].num(), &tracks))
+}
+
+/// The course of a case, with the tracks around Seongsu on Line 2.
+pub fn joined(input: &Value) -> Arc<Course> {
+    let mut c = Arc::into_inner(course(input)).unwrap();
+    if let [a, b, d, e] = input["roads"].some().map_or(&[][..], Value::list) {
+        let roads = [a, b, d, e].map(course);
+        Arc::make_mut(&mut c.track).seongsu = Some(crate::seoul::seongsu::Roads::new(move || roads.each_ref().map(Arc::clone)));
+    }
+    Arc::new(c)
 }
 
 /// The numbers of a seed as the case files draw them.

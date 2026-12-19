@@ -27,6 +27,9 @@ const trips={
   'stops half way':['Kn',0,1,{camera:'cab',voices:[[0,all]],speech:[[4,60,'error']],ticks:9000}],
   'pause and volume':['K6','약수',1,{camera:'cab',voices:[[0,all]],speech:well,ticks:9000,
     paused:[[330,420],[4000,4100]],volume:[[0,.74],[3000,.3],[3400,.5],[6000,0],[6200,1]]}],
+  // 환승 음악이 나오는 동안에도 음량이 바뀌고 꺼진다.
+  'volume in the music':['K3','잠원',1,{camera:'cab',voices:[[0,all]],speech:well,ticks:9000,volume:Array.from({length:450},(_,i)=>[i*20,i%2?.3:1.4])}],
+  'music cut off':['K3','잠원',1,{camera:'cab',voices:[[0,all]],speech:well,ticks:9000,volume:Array.from({length:60},(_,i)=>[[i*150,.6],[i*150+149,0]]).flat()}],
   ...Object.fromEntries(['overspeed','collision','buffer'].map((cause,i)=>['derailed '+cause,['K3','옥수',1,{camera:'cab',voices:[[0,all]],speech:well,
     ticks:3200,rate:i?1:2,derail:[2700-200*i,cause,2*i,i%2?-1:1]}]])),
 }
@@ -49,7 +52,8 @@ async function ride([route,station,dir,setup]){
     createBuffer:(_,length,sampleRate)=>{const data=[0,1].map(()=>new Float32Array(length));return {length,sampleRate,getChannelData:i=>data[i]}},
     createGain:()=>{
       const gain={level:1,get value(){return gain.level},set value(v){gain.level=v},cancelScheduledValues(){},setValueAtTime(){},
-        linearRampToValueAtTime(){},setTargetAtTime(v){gain.level=v;say('music-volume',v)}}
+        linearRampToValueAtTime(v,at){if(!v)music.fade=Math.round((at-now)*1e6)/1e6},
+        setTargetAtTime(v,_,seconds){gain.level=v;say('music-volume',v,seconds)}}
       music.gain=gain
       return {gain,connect(){},disconnect(){}}
     },
@@ -58,7 +62,7 @@ async function ride([route,station,dir,setup]){
       const source={connect(){},disconnect(){},start(){
         say('music',gain().level,source.buffer.length)
         source.timer=setTimeout(()=>source.onended(),source.buffer.length/source.buffer.sampleRate*1000)
-      },stop(){clearTimeout(source.timer);say('music-stop')}}
+      },stop(){clearTimeout(source.timer);say('music-stop',music.fade)}}
       return source
     }}
   try{

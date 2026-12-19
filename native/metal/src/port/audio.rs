@@ -265,8 +265,8 @@ mod tests {
     fn order(o: &Order) -> Vec<Value> {
         match o {
             Order::Music { cue, volume } => vec!["music".into(), (*volume).into(), cue[0].len().into()],
-            Order::MusicVolume { volume, .. } => vec!["music-volume".into(), (*volume).into()],
-            Order::MusicStop { .. } => vec!["music-stop".into()],
+            Order::MusicVolume { volume, seconds } => vec!["music-volume".into(), (*volume).into(), (*seconds).into()],
+            Order::MusicStop { seconds } => vec!["music-stop".into(), (*seconds).into()],
             Order::Speak(l) => vec!["speak".into(), (&l.text).into(), (&l.voice).into(), l.rate.into(), l.volume.into()],
             Order::Silence(_) => vec!["silence".into()],
             Order::Caption(parts) => {

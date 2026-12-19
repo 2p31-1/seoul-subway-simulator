@@ -201,13 +201,15 @@ mod tests {
     fn the_same_coaches_touch_as_on_the_web() {
         crate::oracle::check("scene/train_contact", |_, input| {
             let touch = |row: &Value| {
-                let coach = |c: &Value| {
+                let far = row["far"].bool();
+                let coach = |(i, c): (usize, &Value)| {
                     let mut world = Matrix4::new();
                     world.elements.copy_from_slice(&c["world"].nums());
                     let shell = Some(Bounds {
                         min: c["min"].vec3(),
                         max: c["max"].vec3(),
                     });
+                    let shell = shell.filter(|b| b.is_shell(if far && i == 3 { 24.5 } else { 20. }));
                     Coach {
                         visible: c["visible"].bool(),
                         anchor: world,
@@ -215,7 +217,7 @@ mod tests {
                         shell,
                     }
                 };
-                let cars: Vec<Coach> = row["cars"].list().iter().map(coach).collect();
+                let cars: Vec<Coach> = row["cars"].list().iter().enumerate().map(coach).collect();
                 let player = Player {
                     cars: &cars[..2],
                     length: 20.,
@@ -223,7 +225,7 @@ mod tests {
                     height: 3.8,
                 };
                 let others = &cars[2..];
-                let contact = if row["far"].bool() {
+                let contact = if far {
                     train_contact(
                         &player,
                         &[],

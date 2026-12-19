@@ -1,6 +1,6 @@
 // 선로 칸과 역을 38개 계통의 모든 기준 위치에서 웹과 Rust로 만들어 비교한다.
 //   1. node scripts/port/coverage-parts.mjs cases  <폴더> [/정규식/]   노선과 칸을 <폴더>/<이름>.case 로 쓴다
-//   2. PORT_PARTS=<폴더> PORT_DUMP=<폴더> cargo test --features oracle --test coverage    Rust가 <폴더>/<이름>/<부품>.pmd 를 쓴다
+//   2. PORT_PARTS=<폴더> PORT_DUMP=<폴더> cargo test --features oracle --test coverage -- --ignored    Rust가 <폴더>/<이름>/<부품>.pmd 를 쓴다
 //   3. node scripts/port/coverage-parts.mjs compare <폴더> [/정규식/] [동시 실행 수]  웹에서 같은 부품을 만들어 비교하고 parts.json을 쓴다
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,10 +22,11 @@ if(command==='cases'){
   useChromeMath()
   const {place,fetchFiles}=await import('./coverage-inputs.mjs'),{encode}=await import('./encode.mjs')
   fetchFiles()
+  const {junction}=await import('./cases/scene/seongsu-roads.mjs')
   for(const p of chosen){
     const {from,course,input,d}=await place(p.id),cell=Math.floor(d/60)
     const cells=[cell-1,cell,cell+1].map(i=>[i*60,(i+1)*60]),station=course.nearest(d).index
-    fs.writeFileSync(path.join(dir,p.id+'.case'),encode({id:p.id,route:p.route,from,dir:p.dir,cells,station,input}))
+    fs.writeFileSync(path.join(dir,p.id+'.case'),encode({id:p.id,route:p.route,from,dir:p.dir,cells,station,input:{...input,roads:await junction(p.route)}}))
     fs.writeFileSync(path.join(dir,p.id+'.json'),JSON.stringify({route:p.route,from,dir:p.dir,cells,station}))
   }
   console.log(`사례 ${chosen.length}개`)
@@ -63,9 +64,9 @@ if(command==='cases'){
   for(const id of made)for(const [key,r] of Object.entries(results).filter(([k])=>k.split(' ')[0]===id)){
     if(Object.values(r).some(v=>!passed(v)))bad++
     for(const [m,v] of Object.entries(r)){
-      const t=total[m]??={parts:0,ok:0,exact:0,near:0,off:0,missing:0,extra:0,flags:0,first:null}
+      const t=total[m]??={parts:0,ok:0,exact:0,near:0,off:0,missing:0,extra:0,flags:0,unseen:0,first:null}
       t.parts++;if(passed(v))t.ok++;else t.first??=key+': '+v.first
-      for(const k of ['exact','near','off','missing','extra','flags'])t[k]+=v[k]
+      for(const k of ['exact','near','off','missing','extra','flags','unseen'])t[k]+=v[k]
     }
   }
   const count=Object.keys(results).length,absent=chosen.filter(p=>fs.existsSync(path.join(dir,p.id+'.case'))&&!made.includes(p.id)).map(p=>p.id)

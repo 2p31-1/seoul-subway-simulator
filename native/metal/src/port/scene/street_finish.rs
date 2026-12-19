@@ -8,7 +8,7 @@ use crate::canvas::{canvas_map, css, Align, Font, Gradient, Pen, Stack};
 use crate::geom::*;
 use crate::js::{self, PI};
 use crate::material::{mat, Blending, Mat, Material, Program, Surfaces};
-use crate::model::SceneSink;
+use crate::model::{Model, SceneSink};
 use crate::scene::materials::LightMode;
 use crate::seoul::environment::Weather;
 use crate::texture::{Filter, Format, Texture};
@@ -127,29 +127,53 @@ pub fn draw_label(c: &Pen, key: &str) {
 }
 
 /// The labels one tile uses. They are released when it is dropped.
+///
+/// Tiles are built on worker threads in no fixed order. So a tile only notes
+/// its labels, and `claim` finds them a place on the sheet once the tile is
+/// handed over, which happens in the order of the web.
 pub struct StreetSigns {
     sheet: Arc<SignSheet>,
-    used: Mutex<HashSet<String>>,
+    /// In the order of first use.
+    used: Mutex<Vec<String>>,
+    claimed: bool,
 }
+/// Marks a sign without a place: green, with the number of its label in red.
+const UNPLACED: f64 = -1.;
 impl StreetSigns {
     pub fn new(kit: &Surfaces) -> Self {
-        Self { sheet: SignSheet::of(kit), used: Mutex::default() }
+        Self { sheet: SignSheet::of(kit), used: Mutex::default(), claimed: false }
     }
-    fn color(&self, key: &str) -> Option<Color> {
-        let n = self.sheet.acquire(key)?;
-        if !self.used.lock().unwrap().insert(key.into()) {
-            self.sheet.release(key);
+    fn color(&self, key: &str) -> Color {
+        let mut used = self.used.lock().unwrap();
+        let n = used.iter().position(|k| k == key).unwrap_or_else(|| {
+            used.push(key.into());
+            used.len() - 1
+        });
+        rgb(n as f64, UNPLACED, 1.)
+    }
+    /// Give the signs on these models their places. Once, before they are shown.
+    pub fn claim<'a>(&mut self, models: impl IntoIterator<Item = &'a mut Model>) {
+        assert!(!std::mem::replace(&mut self.claimed, true), "the signs have their places");
+        let place = |n: usize| {
+            let (column, row) = ((n % COLUMNS) as f64, (n / COLUMNS) as f64);
+            [column / COLUMNS as f64, 1. - (1. + row) / ROWS as f64, 1.].map(|v| v as f32)
+        };
+        let places: Vec<_> = self.used.get_mut().unwrap().iter().map(|k| self.sheet.acquire(k).map(place)).collect();
+        for d in models.into_iter().flat_map(|m| &mut m.draws).filter(|d| d.material == PANELS) {
+            for i in d.instances.iter_mut().filter(|i| i.color[1] == UNPLACED as f32) {
+                match places[i.color[0] as usize] {
+                    Some(color) => i.color = color,
+                    // The sheet is full.
+                    None => i.columns = [[0.; 3]; 4],
+                }
+            }
         }
-        let (column, row) = ((n % COLUMNS) as f64, (n / COLUMNS) as f64);
-        Some(rgb(column / COLUMNS as f64, 1. - (1. + row) / ROWS as f64, 1.))
     }
     pub fn surface(&self, b: &Batch, key: &str, mat: &Matrix4) {
-        if let Some(color) = self.color(key) {
-            b.add(&MARKING, PANELS, mat, color);
-        }
+        b.add(&MARKING, PANELS, mat, self.color(key));
     }
     pub fn post(&self, b: &Batch, key: &str, p: Vector3, yaw: f64, w: f64, h: f64) {
-        let Some(color) = self.color(key) else { return };
+        let color = self.color(key);
         let mut mat = *Matrix4::new().make_rotation_y(yaw);
         mat.scale(v3(w, h, 1.));
         if key.starts_with("speed|") {
@@ -164,8 +188,9 @@ impl StreetSigns {
 }
 impl Drop for StreetSigns {
     fn drop(&mut self) {
-        for key in self.used.get_mut().unwrap().iter() {
-            self.sheet.release(key);
+        // Nothing was taken for a tile that is dropped before it is shown.
+        if self.claimed {
+            self.used.get_mut().unwrap().iter().for_each(|key| self.sheet.release(key));
         }
     }
 }
@@ -542,8 +567,11 @@ mod tests {
                 Value::List(out)
             }
             "lamps" => {
+                // Nothing has lit this one yet.
+                let kit = Surfaces::open();
+                street_materials(&kit);
                 let b = Batch::new(&course(input), &kit, "");
-                let signs = StreetSigns::new(&kit);
+                let mut signs = StreetSigns::new(&kit);
                 for i in 0..24 {
                     let width = [7., 10., 14., 23.4][i % 4];
                     let (at, yaw, rot) = frame(i);
@@ -569,7 +597,9 @@ mod tests {
                     );
                     signs.surface(&b, if i % 2 == 1 { "bus" } else { "limit|60" }, Matrix4::new().make_rotation_y(i as f64));
                 }
-                model(&b.finish(), &kit)
+                let mut made = b.finish();
+                signs.claim([&mut made]);
+                model(&made, &kit)
             }
             "streets" => {
                 let tiles = (4..=8).flat_map(|i| (-4..=0).map(move |j| (i, j))).filter(|(i, j)| (i + j) % 3 != 0).collect();
