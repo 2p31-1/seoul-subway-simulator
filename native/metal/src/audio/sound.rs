@@ -37,6 +37,7 @@ pub(crate) struct Sound {
     news: Vec<(u64, Progress)>,
     /// Interleaved stereo of an offline trip, and the seconds it should last.
     record: Option<(Vec<f32>, f64)>,
+    held: bool,
     #[cfg(target_os = "ios")]
     checked: Option<std::time::Instant>,
 }
@@ -72,6 +73,7 @@ impl Sound {
             caption: Vec::new(),
             news: Vec::new(),
             record: None,
+            held: false,
             #[cfg(target_os = "ios")]
             checked: None,
         }
@@ -99,7 +101,8 @@ impl Sound {
     #[cfg(target_os = "ios")]
     pub(super) fn recover(&mut self) {
         use std::time::{Duration, Instant};
-        if self.checked.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+        // Not while a call has the device: every try would open another.
+        if self.held || self.checked.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
             return;
         }
         self.checked = Some(Instant::now());
@@ -250,8 +253,10 @@ impl Sound {
         }
     }
 
-    /// While no frames come, e.g. in a hidden window, the sound stands still.
-    pub fn hold(&self, held: bool) {
+    /// While no frames come, e.g. in a hidden window, or a call has the
+    /// device, the sound stands still.
+    pub fn hold(&mut self, held: bool) {
+        self.held = held;
         self.send(Command::Hold(held));
     }
 

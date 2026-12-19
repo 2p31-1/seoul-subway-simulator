@@ -12,12 +12,11 @@ use crate::geom::{Matrix4, clamp};
 use crate::js;
 use crate::lines::{Line, Network};
 use crate::material::{Mat, Material, Side, Surfaces};
-use crate::model::{Draw, Model, ModelId, SceneSink};
+use crate::model::{Draw, LateTextures, Model, ModelId, SceneSink};
 use crate::seoul::{brake_blend::BrakeBlend, changeover::ChangeoverState, dispatch::CabDisplay};
 use crate::texture::{Filter, Image, Texture};
-use std::sync::Arc;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 /// Name of the texture the saloon cameras draw into.
 pub const SALOON_FEED: &str = "saloon-monitor";
@@ -120,69 +119,111 @@ impl Screens {
         out
     }
 }
-/// How long the end of a frame waits for its screens. What takes longer, such
-/// as the first use of a typeface, turns up in a later frame.
+/// How long a frame waits for its screens once all the rest is ready. What
+/// takes longer, such as the first use of a typeface, turns up in a later one.
 const PATIENCE: Duration = Duration::from_millis(33);
+/// What the painter has to do and what it has done.
+#[derive(Default)]
+struct Desk {
+    job: Option<Job>,
+    busy: bool,
+    done: Vec<Write>,
+    /// The train is gone.
+    closed: bool,
+    /// The painter is gone, though the train is not.
+    broken: bool,
+}
+#[derive(Default)]
+struct Shared {
+    desk: Mutex<Desk>,
+    news: Condvar,
+}
+impl Shared {
+    fn desk(&self) -> MutexGuard<'_, Desk> {
+        self.desk.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    /// The painter's thread.
+    fn work(&self, mut screens: Screens) {
+        struct Leaving<'a>(&'a Shared);
+        impl Drop for Leaving<'_> {
+            fn drop(&mut self) {
+                self.0.desk().broken = std::thread::panicking();
+                self.0.news.notify_all();
+            }
+        }
+        let _leaving = Leaving(self);
+        loop {
+            let mut desk = self.news.wait_while(self.desk(), |d| d.job.is_none() && !d.closed).unwrap_or_else(PoisonError::into_inner);
+            let Some(job) = desk.job.take().filter(|_| !desk.closed) else {
+                return;
+            };
+            desk.busy = true;
+            drop(desk);
+            let list = screens.paint(&job);
+            let mut desk = self.desk();
+            desk.done.extend(list);
+            desk.busy = false;
+            self.news.notify_all();
+        }
+    }
+    /// Wait until all it has been told is drawn, or for `patience`. Also
+    /// whether that is all.
+    fn take(&self, patience: Option<Duration>) -> (Vec<Write>, bool) {
+        let under_way = |d: &mut Desk| (d.busy || d.job.is_some()) && !d.closed && !d.broken;
+        let mut desk = match patience {
+            None => self.news.wait_while(self.desk(), under_way).unwrap_or_else(PoisonError::into_inner),
+            Some(time) => self.news.wait_timeout_while(self.desk(), time, under_way).unwrap_or_else(PoisonError::into_inner).0,
+        };
+        assert!(!desk.broken, "the train screens are gone");
+        (std::mem::take(&mut desk.done), !under_way(&mut desk))
+    }
+}
+impl LateTextures for Shared {
+    fn finish(&self, write: &mut dyn FnMut(u64, [u32; 4], &[u8])) -> bool {
+        let (list, whole) = self.take(Some(PATIENCE));
+        list.iter().for_each(|w| write(w.texture, w.rect, &w.pixels));
+        whole
+    }
+}
 /// The screens on a thread of their own, which draws them while the rest of
 /// the frame is worked out. While it is busy only the latest state is kept.
-struct Painter {
-    jobs: Sender<Job>,
-    done: Receiver<Vec<Write>>,
-    busy: bool,
-    waiting: Job,
-}
+struct Painter(Arc<Shared>);
 impl Painter {
-    fn new(mut screens: Screens) -> Self {
-        let (jobs, work) = channel::<Job>();
-        let (send, done) = channel();
+    fn new(screens: Screens) -> Self {
+        let shared = Arc::new(Shared::default());
+        let own = shared.clone();
         let run = move || {
-            while let Ok(job) = work.recv() {
-                if send.send(screens.paint(&job)).is_err() {
-                    return;
-                }
-            }
+            hurry();
+            own.work(screens)
         };
         std::thread::Builder::new().name("train-screens".into()).spawn(run).expect("could not start a thread");
-        Self { jobs, done, busy: false, waiting: Job::default() }
+        Self(shared)
     }
-    fn send(&mut self) {
-        if !self.busy && (self.waiting.car.is_some() || self.waiting.frame.is_some()) {
-            self.busy = self.jobs.send(std::mem::take(&mut self.waiting)).is_ok();
-            assert!(self.busy, "the train screens are gone");
-        }
+    fn tell(&self, car: Option<f64>, frame: Option<Frame>) {
+        let mut desk = self.0.desk();
+        let job = desk.job.get_or_insert_default();
+        job.car = car.or(job.car);
+        job.frame = frame.or(job.frame.take());
+        self.0.news.notify_all();
     }
-    /// Hand over what is finished and start on what has come since.
-    fn poll(&mut self, sink: &mut dyn SceneSink) {
-        if self.busy {
-            match self.done.try_recv() {
-                Ok(list) => {
-                    self.busy = false;
-                    upload(list, sink)
-                }
-                Err(TryRecvError::Empty) => {}
-                Err(TryRecvError::Disconnected) => panic!("the train screens are gone"),
-            }
-        }
-        self.send();
+    fn settle(&self, sink: &mut dyn SceneSink, patience: Option<Duration>) {
+        upload(self.0.take(patience).0, sink)
     }
-    /// Wait until all it has been told is on the screens, or until `end`.
-    fn settle(&mut self, sink: &mut dyn SceneSink, end: Option<Instant>) {
-        self.send();
-        while self.busy {
-            let list = match end {
-                None => self.done.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                Some(end) => self.done.recv_timeout(end.saturating_duration_since(Instant::now())),
-            };
-            let list = match list {
-                Ok(list) => list,
-                Err(RecvTimeoutError::Timeout) => return,
-                Err(RecvTimeoutError::Disconnected) => panic!("the train screens are gone"),
-            };
-            self.busy = false;
-            upload(list, sink);
-            self.send();
-        }
+}
+impl Drop for Painter {
+    fn drop(&mut self) {
+        self.0.desk().closed = true;
+        self.0.news.notify_all();
     }
+}
+/// The thread of the window waits for this one, so it must not rank lower.
+fn hurry() {
+    unsafe extern "C" {
+        fn pthread_set_qos_class_self_np(class: u32, relative: i32) -> i32;
+    }
+    const USER_INTERACTIVE: u32 = 0x21;
+    // SAFETY: changes nothing but the priority of the calling thread.
+    unsafe { pthread_set_qos_class_self_np(USER_INTERACTIVE, 0) };
 }
 struct Feed {
     monitor: SaloonMonitor,
@@ -305,20 +346,19 @@ impl PlayerTrain {
             return;
         }
         self.train.choose_car(kit, sink, index);
-        self.painter.waiting.car = Some(index);
-        self.painter.poll(sink);
+        self.painter.tell(Some(index), None);
     }
     /// Once a frame, with the numbers of the simulation as they are.
     pub fn update(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, s: &PrintState) {
         let (left, right) = (clamp(s.left, 0., 1.), clamp(s.right, 0., 1.));
         self.train.update(kit, sink, s.speed, s.notch, left, right, s.time);
         let shown = PrintState { notch: js::round(s.notch), left, right, line_speed: js::round(s.line_speed), ..*s };
-        self.painter.waiting.frame = Some(Frame::new(&shown, self.train.selected == Some(0)));
-        self.painter.poll(sink);
+        self.painter.tell(None, Some(Frame::new(&shown, self.train.selected == Some(0))));
     }
-    /// At the end of the frame, so that its screens go with it as on the web.
+    /// The screens go with the frame of the last `update`, as on the web. The
+    /// renderer waits for them at its very end.
     pub fn finish(&mut self, sink: &mut dyn SceneSink) {
-        self.painter.settle(sink, Some(Instant::now() + PATIENCE))
+        sink.write_late(self.painter.0.clone())
     }
     /// Wait until every screen shows the last `update`, for the first
     /// picture and for captures.
@@ -359,6 +399,7 @@ mod tests {
         models: Vec<Model>,
         hidden: Vec<(usize, usize)>,
         written: HashMap<u64, usize>,
+        late: Option<Arc<dyn LateTextures>>,
     }
     impl SceneSink for Stage {
         fn insert(&mut self, model: Model) -> ModelId {
@@ -386,6 +427,9 @@ mod tests {
         fn write_texture(&mut self, id: u64, [_, _, w, h]: [u32; 4], pixels: &[u8]) {
             assert_eq!(pixels.len(), (w * h * 4) as usize);
             *self.written.entry(id).or_default() += 1;
+        }
+        fn write_late(&mut self, late: Arc<dyn LateTextures>) {
+            self.late = Some(late);
         }
     }
 
@@ -565,14 +609,20 @@ mod tests {
             frame(8., f64::from(notch), &|p, s| p.settle(s));
         }
         assert!(!frame(8., 4., &|p, s| p.settle(s)), "drawn without a change");
-        let patient = |p: &mut PlayerTrain, s: &mut Stage| p.painter.settle(s, Some(Instant::now() + Duration::from_secs(20)));
+        let patient = |p: &mut PlayerTrain, s: &mut Stage| p.painter.settle(s, Some(Duration::from_secs(20)));
         for speed in 10..20 {
             assert!(frame(f64::from(speed), 4., &patient), "{speed} km/h came later");
         }
         // With no time to wait nothing is lost. It comes with the next frame.
-        frame(30., 4., &|p, s| p.painter.settle(s, Some(Instant::now())));
+        frame(30., 4., &|p, s| p.painter.settle(s, Some(Duration::ZERO)));
         frame(30., 4., &patient);
         assert!(!frame(30., 4., &patient));
+        // The scene does not wait for them. The renderer does, at its end.
+        assert!(!frame(31., 4., &|p, s| p.finish(s)), "the scene has waited");
+        let (late, before) = (stage.late.take().unwrap(), stage.written(&kit, screen));
+        while !late.finish(&mut |id, rect, pixels| stage.write_texture(id, rect, pixels)) {}
+        assert!(stage.written(&kit, screen) > before);
+        assert!(late.finish(&mut |_, _, _| panic!("written twice")));
     }
 
     /// Milliseconds this thread has worked. Other programs do not count.
@@ -618,12 +668,12 @@ mod tests {
                 player.update(&kit, &mut stage, &state);
                 frames.push(worked() - at);
                 // At its longest: nothing else is done in the meantime.
-                let at = Instant::now();
-                player.finish(&mut stage);
+                let at = std::time::Instant::now();
+                player.painter.settle(&mut stage, None);
                 waits.push(at.elapsed().as_secs_f64() * 1000.);
                 player.update(&kit, &mut stage, &state);
-                let at = Instant::now();
-                player.finish(&mut stage);
+                let at = std::time::Instant::now();
+                player.painter.settle(&mut stage, None);
                 idle.push(at.elapsed().as_secs_f64() * 1000.);
                 let at = worked();
                 screens.paint(&Job { car: None, frame: Some(Frame::new(&state, true)) });
