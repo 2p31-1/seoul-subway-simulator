@@ -148,6 +148,19 @@ const sets={
       return [...list.map(a=>[a,60]),[-37.5,60],[c.length-31.25,60],[c.length/3+.125,17.5],[c.length*.61+.3,143.7]]
         .map(([a,l])=>[a,l,...digest(w.trackSection(c,kit,a,a+l).group)])
     }
+  },
+  // 지형을 아는 칸. 갱구의 비탈과 관목, 노반 옆 둑이 땅 높이를 따른다. 실제 지형 대신 같은 식을 양쪽에서 쓴다.
+  async land(){
+    const w=await import('../../../src/scene/way.ts'),{vergeLand}=await import('../../../src/scene/verge.ts')
+    const land={ground:(x,z)=>14+17*Math.sin(x*.004)*Math.cos(z*.0053),plantingClear:(x,z,w)=>Math.abs(x*.13+z*.31)%61>w*.5,
+      railPierClear:(x,z)=>(Math.abs(Math.floor(x/9))+Math.abs(Math.floor(z/7)))%3!==0}
+    return c=>{
+      const ends=c.track.zones.flatMap(([d],i)=>[d-1,d+1]),cells=grid(c,ends,6)
+      const step=Math.max(1,cells.length/36),list=[];for(let i=0;i<cells.length;i+=step)list.push(cells[Math.floor(i)])
+      vergeLand.set(c,land)
+      try{return list.map(a=>[a,...digest(w.trackSection(c,kit,a,a+60).group)])}
+      finally{vergeLand.delete(c)}
+    }
   }
 }
 for(const [name,load] of Object.entries(sets)){
