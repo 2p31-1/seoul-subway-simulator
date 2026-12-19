@@ -177,3 +177,47 @@ fn same_as_web() {
         }
     });
 }
+
+/// When the train passes the next station: across midnight, with times
+/// missing, and without a timetable.
+#[test]
+fn passes_equal_the_web() {
+    check("seoul/drive-guide", |_, input| {
+        let course = course(input);
+        let calls: Vec<usize> = (0..course.stations.len()).collect();
+        let read = |row: &Value| {
+            let n = |k: &str| row[k].num();
+            let plan = Journey {
+                service: row["service"].some().map(|s| Arc::new(service(s))),
+                line: course.line.clone(),
+                start: 0,
+                dir: 1.,
+                stop_indices: None,
+                train: None,
+            };
+            let state = DriveState {
+                course: &course,
+                plan: &plan,
+                calls: &calls,
+                last: calls.len() - 1,
+                environment_start: 0.,
+                position: n("position"),
+                speed: n("speed"),
+                elapsed: 0.,
+                current: n("current") as usize,
+                target: n("target") as usize,
+                stopped: false,
+                driving: true,
+                ato: false,
+                derail_risk: 0.,
+                terminal_signal: None,
+            };
+            let pass = DriveGuide::new(&state).read(&state, n("now")).pass;
+            pass.map_or(Value::Null, |p| {
+                let name = course.stations[p.station].stop.name.as_str();
+                Value::List(vec![name.into(), p.distance.into(), p.time.into(), (p.basis as u8 as f64).into()])
+            })
+        };
+        Value::List(input["rows"].list().iter().map(read).collect())
+    });
+}
