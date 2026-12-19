@@ -19,6 +19,7 @@ use seoul_ui::{
     desk::Window as Place,
     edit,
     interface::{Event, Phase},
+    prefs::Prefs,
 };
 use std::{
     path::{Path, PathBuf},
@@ -38,7 +39,9 @@ use winit::{
 /// off screen instead, see [`replay`]. Further options: `--size WxH`,
 /// `--scale n`, `--mute`, `--prefs json` (for this run only), `--wall ms`
 /// (time of day), `--depart "K3 1 옥수 drive"` and, with a replay,
-/// `--sound file.wav` to keep what would be heard.
+/// `--sound file.wav` to keep what would be heard, `--hasty` to leave out
+/// what still waits for its shader, as the window does, and
+/// `--collect warm.json` to add the shaders used to that list.
 pub fn command(args: &[String]) -> Option<Result<(), String>> {
     (args.first()? == "--native").then(|| run(&args[1..]))
 }
@@ -53,6 +56,8 @@ struct Setup {
     wall: f64,
     depart: Option<String>,
     silent: bool,
+    hasty: bool,
+    collect: Option<PathBuf>,
 }
 
 fn run(args: &[String]) -> Result<(), String> {
@@ -67,6 +72,8 @@ fn run(args: &[String]) -> Result<(), String> {
         wall: wall_clock(),
         depart: None,
         silent: false,
+        hasty: false,
+        collect: None,
     };
     let (mut play, mut record, mut given) = (None, None, None);
     let mut rest = args.iter();
@@ -75,8 +82,13 @@ fn run(args: &[String]) -> Result<(), String> {
             setup.silent = true;
             continue;
         }
+        if arg == "--hasty" {
+            setup.hasty = true;
+            continue;
+        }
         let value = rest.next().ok_or_else(|| format!("{arg} 값이 필요합니다."))?;
         match arg.as_str() {
+            "--collect" => setup.collect = Some(value.into()),
             "--play" => play = Some(value),
             "--sound" => record = Some(Path::new(value)),
             "--prefs" => given = Some(value.clone()),
@@ -236,6 +248,7 @@ impl Replay<'_> {
 
 /// Replay a script without a window. Each line is one of
 ///   `depart <route> <1|-1> <station> [drive|ride] [car]`, and waits for the scene
+///   `prefs <json>`     the settings of the trips from here on
 ///   `open`             waits for the scene of a trip that was begun by a click
 ///   `run <seconds>`    at 60 frames per second
 ///   `key <code>`       press and release, `down <code>` / `up <code>`
@@ -250,7 +263,8 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
     let size = [place.width, place.height].map(|v| (v * place.scale).round() as u32);
     let screen = Screen::new(SurfaceSource::Offscreen, size.into())?;
     let sound = record.map(|_| Sound::offline());
-    let game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
+    let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
+    game.patient = !setup.hasty;
     let mut r = Replay { game, screen, setup, clock: 0., times: Default::default() };
     r.step();
     let first = setup.depart.iter().map(|d| format!("depart {d}"));
@@ -267,6 +281,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.open()?;
             }
             "open" => r.open()?,
+            "prefs" => r.game.session.ui.prefs = Prefs::read(rest),
             "run" => {
                 let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;
                 for _ in 0..(seconds * 60.).round().max(1.) as usize {
@@ -317,6 +332,10 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
     if let (Some(path), Some(sound)) = (record, &r.game.sound) {
         sound.save(path)?;
         println!("Saved {}", path.display());
+    }
+    if let (Some(path), Some(renderer)) = (&setup.collect, r.game.renderer()) {
+        let (added, all) = seoul_render::warm::collect(renderer, path)?;
+        println!("셰이더 목록: 새로 {added}, 모두 {all}");
     }
     for (name, times) in ["운행·장면·기록", "GPU 완료까지"].into_iter().zip(&mut r.times) {
         super::live::report(name, times);
