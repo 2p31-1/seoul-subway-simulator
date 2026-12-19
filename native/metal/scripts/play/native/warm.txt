@@ -944,3 +944,40 @@ until phase = Driving
 run 25
 key Digit5
 run 0.2
+
+# 땅속과 지상을 오가는 구간
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K1 1 서울역 ride
+until phase = Driving
+until phase = Open
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K1 -1 청량리 ride
+until phase = Driving
+until phase = Open
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K2 1 왕십리 ride
+until phase = Driving
+until phase = Open
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K2 -1 신당 ride
+until phase = Driving
+until phase = Open
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K4 1 성신여대입구 ride
+until phase = Driving
+until phase = Open
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K7 1 건대입구 ride
+until phase = Driving
+until phase = Open
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K7 -1 청담 ride
+until phase = Driving
+until phase = Open

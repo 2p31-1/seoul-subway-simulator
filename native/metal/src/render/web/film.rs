@@ -182,12 +182,7 @@ impl Film {
                        textures: &[(&str, &g::TextureView, &g::Sampler)],
                        view: &g::TextureView,
                        format| {
-            let params = Params {
-                kind: "ShaderMaterial".into(),
-                name: name.into(),
-                srgb_output: name == "composite",
-                ..Default::default()
-            };
+            let params = Params::film(name);
             let shader = gpu
                 .shader(&params, "", 0, &LIBRARY.film[name])
                 .unwrap_or_else(|e| panic!("{e}"));

@@ -6,8 +6,8 @@ Metal판은 웹의 GLSL을 WGSL로 자동 번역해 쓴다. three.js의 기본 �
 
 1. 빌드 때 `native/metal/scripts/web-shaders.mjs`가 설치된 three.js와 `src/scene/post.ts`에서 GLSL 원문, `ShaderChunk`, DFG 표를 JSON으로 뽑는다.
 2. 고친 재질의 원문은 [장면 묶음](scn-format.md)의 `program` 레코드로 온다.
-3. `render/web/program.rs`가 `WebGLProgram`과 같은 규칙으로 `#define`, 조명 개수, `#include`, 반복문 펼치기를 적용한다.
-4. `render/web/glsl.rs`가 최종 GLSL을 옮긴다.
+3. `render/web/shaders/program.rs`가 `WebGLProgram`과 같은 규칙으로 `#define`, 조명 개수, `#include`, 반복문 펼치기를 적용한다.
+4. `render/web/shaders/glsl.rs`가 최종 GLSL을 옮긴다.
    - 매크로를 풀고 `main`에서 닿지 않는 선언을 버린다.
    - 결합 샘플러를 텍스처와 샘플러로 나눈다. 샘플러를 인자로 받는 함수는 샘플러마다 사본을 만든다.
    - 낱개 유니폼을 바뀌는 주기에 따라 세 묶음으로 모은다: 패스(0), 재질(1), 물체(2).

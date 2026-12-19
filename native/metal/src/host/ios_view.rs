@@ -65,8 +65,10 @@ impl View {
         config.format = g::TextureFormat::Bgra8Unorm;
         config.present_mode = g::PresentMode::Fifo;
         let pipeline = pipeline(&device, config.format);
+        let mut renderer = Renderer::new(device, queue, public);
+        renderer.live();
         Ok(Self {
-            renderer: Renderer::new(device, queue, public),
+            renderer,
             surface,
             config,
             pipeline,
@@ -120,15 +122,16 @@ impl View {
         if !stats.skipped.is_empty() {
             self.skipped = stats.skipped;
         }
-        self.stale = !self.present();
+        let shown = self.present();
+        self.stale = !shown || self.renderer.unfinished();
         self.queued.fetch_add(1, Ordering::Relaxed);
         let (gpu, queued) = (self.gpu.clone(), self.queued.clone());
         self.renderer.gpu.queue.on_submitted_work_done(move || {
             queued.fetch_sub(1, Ordering::Relaxed);
             keep(&mut gpu.lock().unwrap_or_else(|e| e.into_inner()), start);
         });
-        self.frames += usize::from(!self.stale);
-        !self.stale
+        self.frames += usize::from(shown);
+        shown
     }
 
     fn present(&mut self) -> bool {

@@ -127,14 +127,14 @@ pub struct Posed {
     pub prefs: Preferences,
     /// Milliseconds of the clock that paces mirrors and monitors.
     now: f64,
-    /// Number and name of the station of the pose.
-    station: [String; 2],
+    /// Code and name of the station of the pose.
+    stop: [String; 2],
 }
 
 impl Posed {
-    /// The trip in the cab at its first station. `arrange` then moves it, the
-    /// same steps as `open` and `arrange` of js/host/index.js. The web draws
-    /// in between, and takes the reflections of the station from there.
+    /// The trip as it opens, in the cab at the first platform. Draw it once
+    /// before `place`: the web takes the reflections of that station from
+    /// there, with the lamps that are lit around the cab.
     pub fn open(pose: &Pose, aspect: f64, sink: &mut dyn SceneSink) -> Result<Self, String> {
         let database = seoul_port::seoul::city::read("data/seoul.json")?;
         let database = Database::read(&database).map_err(|e| format!("seoul.json: {e}"))?;
@@ -180,7 +180,8 @@ impl Posed {
         // The web draws the first station before the train is moved. The
         // cars on its roads set out then.
         world.render(&sim, &prefs, 1e6, 0., true, sink);
-        Ok(Self { sim, world, prefs, now: 1e6, station: [stops[at].code.clone(), stops[at].name.clone()] })
+        let stop = [stops[at].code.clone(), stops[at].name.clone()];
+        Ok(Self { sim, world, prefs, now: 1e6, stop })
     }
 
     /// The first departure from `time` on.
@@ -191,6 +192,13 @@ impl Posed {
         let all = departures(&runs, &pose.route, from, pose.dir, 0.);
         let found = all.into_iter().find(|b| b.run.calls[b.at].dep >= h * 3600. + m * 60.);
         found.ok_or_else(|| format!("시간표에 없음 {} {time}", pose.route))
+    }
+
+    /// Move the train and the eye to the pose.
+    pub fn place(&mut self, pose: &Pose, sink: &mut dyn SceneSink) -> Result<(), String> {
+        self.arrange(pose, sink)?;
+        self.refresh(sink);
+        Ok(())
     }
 
     /// The trip begins at a platform, so a place before one needs an
@@ -214,8 +222,8 @@ impl Posed {
         }
     }
 
-    pub fn arrange(&mut self, p: &Pose, sink: &mut dyn SceneSink) -> Result<(), String> {
-        let [code, name] = &self.station;
+    fn arrange(&mut self, p: &Pose, sink: &mut dyn SceneSink) -> Result<(), String> {
+        let [code, name] = &self.stop;
         let mode = match p.view.as_str() {
             "cab" => Mode::Cab,
             "front" => Mode::Front,
@@ -261,7 +269,6 @@ impl Posed {
             _ => None,
         };
         self.world.stand(&self.sim, stand, p.yaw.to_radians(), p.pitch.to_radians(), p.fov);
-        self.refresh(sink);
         Ok(())
     }
 
@@ -325,7 +332,7 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
     let mut posed = Posed::open(&pose, size[0] as f64 / size[1] as f64, &mut renderer)?;
     renderer.settle();
     posed.draw(&mut renderer, size);
-    posed.arrange(&pose, &mut renderer)?;
+    posed.place(&pose, &mut renderer)?;
     println!("장면 만들기 {:.0} ms", ms(start));
     let start = Instant::now();
     renderer.settle();

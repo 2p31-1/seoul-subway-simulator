@@ -1,4 +1,4 @@
-// 이식한 재질이 이름으로 찾는 셰이더 원문의 표(src/render/web/programs.json)를 만들고 검사한다.
+// 이식한 재질이 이름으로 찾는 셰이더 원문의 표(src/render/web/shaders/programs.json)를 만들고 검사한다.
 //   node native/metal/scripts/shader-table.mjs [--check] <자료>...
 // 자료는 scene-programs.mjs가 만든 .json이나 웹 장면 묶음 .scn, 또는 그것이 든 폴더다.
 // 이미 표에 있는 것은 자료에 없어도 남긴다. --check는 쓰지 않고, 표의 원문이 자료와 다르면 실패한다.
@@ -13,7 +13,7 @@ import {SeoulLand} from '../../../src/scene/seoul-land.ts'
 import {skylineFog} from '../../../src/scene/seoul-landmarks.ts'
 import {makeIntercity} from '../../../src/train/intercity.ts'
 
-const here=path.dirname(fileURLToPath(import.meta.url)),table=path.join(here,'../src/render/web/programs.json')
+const here=path.dirname(fileURLToPath(import.meta.url)),table=path.join(here,'../src/render/web/shaders/programs.json')
 const args=process.argv.slice(2),check=args.includes('--check'),sources=args.filter(a=>a!=='--check')
 if(!sources.length&&check){console.error('--check에는 견줄 자료가 필요합니다.');process.exit(2)}
 

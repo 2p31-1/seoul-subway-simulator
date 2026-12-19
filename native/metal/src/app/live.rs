@@ -15,7 +15,7 @@ use std::{
     sync::Arc,
     time::Instant,
 };
-use super::{measure::{footprint, replay_rate, report}, screen::Screen};
+use super::{measure::{Pace, footprint, replay_rate, report, rest}, screen::Screen};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -47,9 +47,12 @@ impl std::ops::DerefMut for Stage {
     }
 }
 impl Stage {
-    pub(crate) fn new(source: SurfaceSource, size: (u32, u32), public: PathBuf) -> Result<Self, String> {
+    pub(crate) fn new(source: SurfaceSource, size: (u32, u32), public: PathBuf, stream: bool) -> Result<Self, String> {
         let screen = Screen::new(source, size)?;
-        let scene = scene::Renderer::new(screen.device.clone(), screen.queue.clone(), public);
+        let mut scene = scene::Renderer::new(screen.device.clone(), screen.queue.clone(), public);
+        if stream {
+            scene.live();
+        }
         Ok(Self { screen, scene, shown: false, stale: false, failures: 0 })
     }
     pub(crate) fn resize(&mut self, width: u32, height: u32) {
@@ -76,7 +79,7 @@ impl Stage {
     fn refresh(&mut self) {
         if self.shown && self.stale {
             self.scene.render([self.size.0, self.size.1]);
-            self.stale = false;
+            self.stale = self.scene.unfinished();
         }
     }
     pub(crate) fn present(&mut self) {
@@ -246,6 +249,7 @@ impl ApplicationHandler for Live {
             SurfaceSource::Window(window.clone()),
             (size.width, size.height),
             setup.public.clone(),
+            true,
         ) {
             Ok(stage) => self.stage = Some(stage),
             Err(e) => return self.fail(el, e),
@@ -397,8 +401,12 @@ fn options(args: &[String]) -> Result<(), String> {
     let mut play = None;
     let mut silent = false;
     let mut sound = None;
+    let mut pace = Pace::default();
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
+        if pace.flag(arg) {
+            continue;
+        }
         if arg == "--mute" {
             setup = setup.prefer(r#"{"muted":true}"#);
             silent = true;
@@ -406,6 +414,8 @@ fn options(args: &[String]) -> Result<(), String> {
         }
         let value = rest.next().ok_or_else(|| format!("{arg} 값이 필요합니다."))?;
         match arg.as_str() {
+            "--trace" => pace.trace = Some(PathBuf::from(value)),
+            "--collect" => pace.collect = Some(PathBuf::from(value)),
             "--play" => play = Some(PathBuf::from(value)),
             "--sound" => sound = Some(PathBuf::from(value)),
             "--query" => setup.query.clone_from(value),
@@ -441,7 +451,7 @@ fn options(args: &[String]) -> Result<(), String> {
             if setup.stored.is_none() {
                 setup = setup.prefer("{}");
             }
-            replay(setup, size, scale, hz, &script, sound.as_deref())
+            replay(setup, size, scale, hz, &script, sound.as_deref(), &pace)
         }
         None if sound.is_some() => Err("--sound는 --play와 함께 쓰세요.".into()),
         None => launch(setup, size, silent),
@@ -490,14 +500,18 @@ pub fn replay(
     hz: f64,
     script: &str,
     record: Option<&Path>,
+    pace: &Pace,
 ) -> Result<(), String> {
     let [width, height] = [width, height].map(|v| (f64::from(v) * scale).round() as u32);
-    let mut stage = Stage::new(SurfaceSource::Offscreen, (width, height), setup.public.clone())?;
+    let mut stage = Stage::new(SurfaceSource::Offscreen, (width, height), setup.public.clone(), pace.hasty)?;
+    let mut rows: Vec<String> = vec![];
     let start_wall = setup.wall;
     let mut worker = Worker::spawn(setup, (width, height, scale));
     // Spread over frames by the real clock, the scene would differ from run to
-    // run. `js host.pace.ms=4` in the script plays as the window does.
-    worker.script("host.pace.ms=0");
+    // run. `--hasty` plays as the window does.
+    if !pace.hasty {
+        worker.script("host.pace.ms=0");
+    }
     let mut clock = 0.;
     let mut sound = record.map(|_| Sound::offline());
     let mut times = [Vec::new(), Vec::new(), Vec::new()];
@@ -505,10 +519,13 @@ pub fn replay(
                     stage: &mut Stage,
                     times: &mut [Vec<f64>; 3]|
      -> Result<(), String> {
+        let began = Instant::now();
         clock += 1. / hz;
         worker.advance(1. / hz, start_wall + clock * 1000.);
         let update = worker.wait()?;
+        let applying = Instant::now();
         stage.apply(&update);
+        let applied = applying.elapsed().as_secs_f64() * 1e3;
         if let Some(sound) = &mut sound {
             sound.play(&update.sounds, &update.tunes);
             for call in sound.replies() {
@@ -521,16 +538,25 @@ pub fn replay(
         // a skipped one would stay stale. Draw each as the window does.
         if stage.shown && stage.stale {
             let (start, known) = (Instant::now(), stage.scene.gpu.pipelines());
-            stage.scene.render([stage.size.0, stage.size.1]);
-            times[1].push(start.elapsed().as_secs_f64() * 1000.);
+            let waiting = stage.scene.render([stage.size.0, stage.size.1]).waiting;
+            let recorded = start.elapsed().as_secs_f64() * 1000.;
+            times[1].push(recorded);
             stage.scene.wait();
             let spent = start.elapsed().as_secs_f64() * 1000.;
             times[2].push(spent);
+            let new = stage.scene.gpu.pipelines() - known;
+            rows.push(format!(
+                "{clock:.3}\t{:.2}\t{applied:.2}\t{recorded:.2}\t{spent:.2}\t{:.2}\t{new}\t{waiting}",
+                update.spent,
+                began.elapsed().as_secs_f64() * 1e3
+            ));
             if spent > 50. {
-                let new = stage.scene.gpu.pipelines() - known;
                 println!("느린 화면 {clock:.2}초 {spent:.0} ms, 새 파이프라인 {new}");
             }
-            stage.stale = false;
+            stage.stale = stage.scene.unfinished();
+        }
+        if pace.real {
+            self::rest(began, hz);
         }
         Ok(())
     };
@@ -604,6 +630,11 @@ pub fn replay(
     if let (Some(path), Some(sound)) = (record, &sound) {
         sound.save(path)?;
         println!("Saved {}", path.display());
+    }
+    pace.keep(&rows)?;
+    if let Some(path) = &pace.collect {
+        let (added, all) = seoul_render::warm::collect(&stage.scene, path)?;
+        println!("셰이더 목록: 새로 {added}, 모두 {all}");
     }
     for (name, times) in ["작업 스레드", "장면 CPU 기록", "장면 GPU 완료까지"].into_iter().zip(&mut times) {
         report(name, times);

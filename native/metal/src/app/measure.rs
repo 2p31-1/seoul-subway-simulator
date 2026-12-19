@@ -1,4 +1,41 @@
 //! Pace of the replays and the numbers they print.
+use std::{path::PathBuf, time::Instant};
+
+/// How a replay goes on and what it keeps, for measurements.
+#[derive(Default)]
+pub(super) struct Pace {
+    /// `--hasty`: things wait for their shaders and not the picture, as in
+    /// the window.
+    pub hasty: bool,
+    /// `--pace`: no faster than the clock on the wall, so that what is made
+    /// in the background has the time it has in the window.
+    pub real: bool,
+    /// `--trace file.tsv`: a line for every frame.
+    pub trace: Option<PathBuf>,
+    /// `--collect warm.json`: add the shaders used to that list.
+    pub collect: Option<PathBuf>,
+}
+impl Pace {
+    pub(super) fn flag(&mut self, arg: &str) -> bool {
+        match arg {
+            "--hasty" => self.hasty = true,
+            "--pace" => self.real = true,
+            _ => return false,
+        }
+        true
+    }
+    pub(super) fn keep(&self, rows: &[String]) -> Result<(), String> {
+        let Some(path) = &self.trace else { return Ok(()) };
+        let head = "seconds\twork\tapply\trecord\tgpu\ttotal\tnew\twaiting";
+        std::fs::write(path, format!("{head}\n{}\n", rows.join("\n"))).map_err(|e| format!("{}: {e}", path.display()))
+    }
+}
+/// The rest of a frame which took less than its share.
+pub(super) fn rest(start: Instant, hz: f64) {
+    if let Some(left) = std::time::Duration::from_secs_f64(1. / hz).checked_sub(start.elapsed()) {
+        std::thread::sleep(left);
+    }
+}
 
 /// Frames per second of a replay: 60, or REPLAY_RATE. With 64 the clocks of
 /// two applications add up to the same digits wherever they begin.
