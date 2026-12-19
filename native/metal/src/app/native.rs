@@ -322,7 +322,7 @@ impl<'a> Replay<'a> {
             let [scene, record] = self.game.spent.map(|t| t.as_secs_f64() * 1e3);
             let renderer = self.game.renderer().expect("it has drawn");
             let (new, waiting) = (renderer.gpu.pipelines().saturating_sub(known), usize::from(renderer.unfinished()));
-            self.rows.push(format!("{:.3}\t{scene:.2}\t0\t{record:.2}\t{spent:.2}\t{spent:.2}\t{new}\t{waiting}", self.clock));
+            self.rows.push(format!("{:.3}\t{scene:.2}\t0\t{record:.2}\t{spent:.2}\t{spent:.2}\t{new}\t{waiting}\t\t", self.clock));
             if spent > 250. {
                 println!("느린 화면 {:.2}초 {spent:.0} ms: 운행·장면 {scene:.0}, 기록 {record:.0}, 새 파이프라인 {new}", self.clock);
             }

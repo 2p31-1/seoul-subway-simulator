@@ -34,6 +34,9 @@ pub fn face(k: u32, near: f64, far: f64) -> (DMat4, DMat4) {
 }
 
 pub struct Filters {
+    /// 거르는 동안 명령을 나눠 제출한다([`Gpu::turn`]). 같은 명령 버퍼에 아직 유니폼을 올리지 않은
+    /// 다른 패스가 있으면 안 되므로 프레임을 시작할 때만 켠다.
+    pub apart: bool,
     mipper: Mipper,
     /// 큐브 사이를 잇는 선형 샘플러.
     pub smooth: g::Sampler,
@@ -60,6 +63,7 @@ impl Filters {
             ..Default::default()
         };
         Self {
+            apart: false,
             mipper: Mipper::new(device),
             smooth: device.create_sampler(&linear),
             panorama: device.create_sampler(&linear),
@@ -147,14 +151,14 @@ impl Filters {
     pub fn panorama(&mut self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, image: &g::TextureView, width: u32) -> Filtered {
         let panorama = self.panorama.clone();
         let textures = [("envMap", image, &panorama)];
-        self.filter(gpu, encoder, width / 4, "equirect", &[], &textures)
+        self.filter(gpu, encoder, width / 4, "equirect", &[], &textures, self.apart)
     }
 
     /// 렌더 타깃 큐브는 방향을 뒤집지 않는다.
     pub fn cubemap(&mut self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, image: &g::TextureView, size: u32) -> Filtered {
         let smooth = self.smooth.clone();
         let textures = [("envMap", image, &smooth)];
-        self.filter(gpu, encoder, size, "cubemap", &[("flipEnvMap", 1.)], &textures)
+        self.filter(gpu, encoder, size, "cubemap", &[("flipEnvMap", 1.)], &textures, false)
     }
 
     fn filter(
@@ -165,12 +169,16 @@ impl Filters {
         convert: &str,
         extra: &[(&str, f64)],
         textures: &[(&str, &g::TextureView, &g::Sampler)],
+        apart: bool,
     ) -> Filtered {
         const SAMPLES: f64 = 256.;
         const INTEGRATION_SIZE: f64 = 16.;
         let size = 1u32 << size.max(256).ilog2();
         let source = Self::cube(&gpu.device, size, size.ilog2() + 1);
         Self::faces(gpu, encoder, &source, 0, convert, &LIBRARY.pmrem[convert], extra, textures);
+        if apart {
+            gpu.turn(encoder);
+        }
         self.mipper.generate(&gpu.device, encoder, &source);
         let source = Self::view(&source);
         let max = size.ilog2() - 3;
@@ -195,6 +203,9 @@ impl Filters {
                 };
                 ("ggx", vec![("roughness", roughness), ("lodBias", bias)])
             };
+            if apart {
+                gpu.turn(encoder);
+            }
             Self::faces(gpu, encoder, &out, lod, name, &LIBRARY.pmrem[name], &extra, &textures);
         }
         Filtered {
