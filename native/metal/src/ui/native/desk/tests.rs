@@ -36,6 +36,13 @@ pub(super) fn load(file: &Path) -> Case {
     }
 }
 
+/// The report of an accident opens with the focus on its first button.
+pub(super) fn hands(case: &Case) -> Hands<Act> {
+    let mut hands = Hands::default();
+    hands.focus = (case.layer == Some(Layer::Incident)).then_some(Act::Restart);
+    hands
+}
+
 #[test]
 #[ignore = "Chromium 기준 폴더가 필요함"]
 fn matches_chromium() {
@@ -43,7 +50,7 @@ fn matches_chromium() {
     let report = check::run(&root, "DESK", |file| {
         let case = load(file);
         let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: case.layer, scroll: None };
-        let mut hands = Hands::default();
+        let mut hands = hands(&case);
         let start = std::time::Instant::now();
         let tree = frame(case.window, &show, &mut hands);
         let built = start.elapsed();
@@ -52,7 +59,7 @@ fn matches_chromium() {
         check::Shown { texts: check::texts(&tree), boxes: case.boxes, surface, width: case.window.width, fine: false, built, drawn: start.elapsed() - built }
     });
     assert_eq!(report.wrong, 0, "글자 위치가 다른 화면 {}개", report.wrong);
-    assert!(report.worst < 0.6, "크게 다른 화소 {}%", report.worst);
+    assert!(report.worst < 0.1, "크게 다른 화소 {}%", report.worst);
 }
 
 /// Time of a frame while the train runs: the digits, the dial and the

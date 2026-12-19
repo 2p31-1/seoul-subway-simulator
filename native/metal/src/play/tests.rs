@@ -251,6 +251,15 @@ fn an_accident_ends_the_trip_with_a_report() {
     assert!(p.says("탈선으로 운행 종료") && p.says("제한속도 초과"), "{:?}", p.sim().phase);
     p.click("다시 시작");
     assert!(p.sim().derailment.is_none() && p.session.riding());
+    // Again, and on with the return key.
+    let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
+    (sim.phase, sim.position, sim.speed) = (Phase::Driving, sim.position + 700., 26.);
+    sim.derail(Cause::Overspeed, 0, 1.);
+    p.run(6.);
+    assert!(p.says("탈선으로 운행 종료"));
+    assert!(p.session.edit(p.scene.as_mut(), seoul_ui::edit::Key::Enter));
+    p.run(0.1);
+    assert!(p.sim().derailment.is_none() && p.session.riding());
 }
 
 #[test]
