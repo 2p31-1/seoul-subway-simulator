@@ -69,6 +69,8 @@ pub struct Params {
     pub alpha_test: bool,
     pub opaque: bool,
     pub points_uv: bool,
+    /// 객차 정점의 `railFinish`를 바이트 그대로 읽는다.
+    pub coach: bool,
     pub size_attenuation: bool,
     pub depth_packing: Option<u32>,
     /// 화면에 바로 쓰는 패스만 sRGB로 내보낸다.
@@ -344,7 +346,16 @@ const vec3 weights = vec3( 0.2126, 0.7152, 0.0722 );
 return dot( weights, rgb );
 }
 ";
-    resolve(&source.vertex, &mut vertex)?;
+    if p.coach {
+        // WebGL은 정규화하지 않은 바이트를 실수로 바꿔 읽지만 Metal에는 그런 형식이 없다.
+        let body = source.vertex.replace(
+            "attribute vec4 railFinish;",
+            "attribute uvec4 railFinishBytes;\n#define railFinish vec4( railFinishBytes )\n",
+        );
+        resolve(&body, &mut vertex)?;
+    } else {
+        resolve(&source.vertex, &mut vertex)?;
+    }
     resolve(&source.fragment, &mut fragment)?;
     Ok((
         unroll(&counts(vertex, &p.lights))?,

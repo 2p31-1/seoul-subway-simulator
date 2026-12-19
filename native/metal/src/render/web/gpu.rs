@@ -4,9 +4,40 @@ use super::{
     profile::{Profiler, Stamp},
     program::{Params, Source, assemble},
 };
-use crate::render::skins;
+use crate::skins;
 use std::collections::HashMap;
 use wgpu::{self as g, util::DeviceExt};
+
+/// 번호를 열쇠로 쓰는 표의 해시. 그리기마다 여러 번 찾으므로 기본 해시보다 가벼워야 한다.
+#[derive(Default, Clone, Copy)]
+pub struct Quick(u64);
+
+impl std::hash::Hasher for Quick {
+    fn finish(&self) -> u64 {
+        self.0.rotate_left(26)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes.chunks(8) {
+            let mut word = [0; 8];
+            word[..b.len()].copy_from_slice(b);
+            self.write_u64(u64::from_le_bytes(word));
+        }
+    }
+    fn write_u8(&mut self, v: u8) {
+        self.write_u64(v as u64);
+    }
+    fn write_u32(&mut self, v: u32) {
+        self.write_u64(v as u64);
+    }
+    fn write_usize(&mut self, v: usize) {
+        self.write_u64(v as u64);
+    }
+    fn write_u64(&mut self, v: u64) {
+        self.0 = self.0.wrapping_add(v).wrapping_mul(0xf135_7aea_2e62_a9c5);
+    }
+}
+
+pub type Map<K, V> = HashMap<K, V, std::hash::BuildHasherDefault<Quick>>;
 
 /// 유니폼 이름과 값. 행렬은 열 우선이다.
 pub type Values = HashMap<String, Vec<f64>>;
@@ -43,6 +74,8 @@ pub enum Object {
 
 pub struct Shader {
     pub objects: Vec<(Object, Slot)>,
+    /// 패스 묶음의 자리. 이름은 [`Gpu::names`]의 번호다.
+    pub frame: Vec<(u32, Slot)>,
     pub program: glsl::Program,
     vertex: g::ShaderModule,
     fragment: g::ShaderModule,
@@ -145,6 +178,7 @@ impl Shader {
             .collect();
         Self {
             objects,
+            frame: vec![],
             program,
             vertex,
             fragment,
@@ -153,12 +187,27 @@ impl Shader {
         }
     }
 
-    pub fn block(&self, group: usize, values: &dyn Fn(&str) -> Option<Vec<f64>>) -> Vec<u8> {
+    /// 정점 버퍼 자리와 그 자리를 대표하는 속성 이름.
+    ///
+    /// 간격이 같고 정점별인 속성은 엮은 버퍼 하나를 함께 쓴다.
+    pub fn slots<'a>(&'a self, inputs: &'a [Input]) -> impl Iterator<Item = (usize, &'a str, Feed)> {
+        let names = self.program.attributes.iter().map(|a| a.name.as_str());
+        let owners = places(inputs);
+        let mut next = 0;
+        names.zip(owners).zip(inputs).filter_map(move |((name, place), input)| {
+            (place == next).then(|| {
+                next += 1;
+                (place, name, input.from)
+            })
+        })
+    }
+
+    pub fn block<V: AsRef<[f64]>>(&self, group: usize, values: &dyn Fn(&str) -> Option<V>) -> Vec<u8> {
         let block = &self.program.blocks[group];
         let mut out = vec![0; block.size as usize];
         for (name, slot) in &block.slots {
             if let Some(data) = values(name) {
-                write(&mut out, slot, &data);
+                write(&mut out, slot, data.as_ref());
             }
         }
         out
@@ -203,13 +252,54 @@ impl Shader {
     }
 }
 
-/// 정점 속성 하나의 배치: 성분 수, 간격, 인스턴스별 여부.
+/// 정점 속성 하나의 배치: 형식, 간격, 인스턴스별 여부.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Input {
-    pub components: u32,
+    /// 열 하나의 형식.
+    pub format: g::VertexFormat,
     pub stride: u32,
     pub offset: u32,
     pub instanced: bool,
+    pub from: Feed,
+}
+
+/// 실수 성분 수에 맞는 정점 형식.
+pub const fn floats(components: u32) -> g::VertexFormat {
+    match components {
+        1 => g::VertexFormat::Float32,
+        2 => g::VertexFormat::Float32x2,
+        3 => g::VertexFormat::Float32x3,
+        _ => g::VertexFormat::Float32x4,
+    }
+}
+
+/// 속성을 읽을 버퍼.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Feed {
+    /// 여러 속성을 엮은 정점 버퍼.
+    Vertex,
+    /// 행렬과 색을 엮은 인스턴스 버퍼.
+    Instance,
+    /// 속성 하나만 담은 버퍼.
+    Own,
+}
+
+/// 속성마다 읽을 버퍼의 자리. 엮은 속성은 첫 속성의 자리를 나눠 쓴다.
+fn places(inputs: &[Input]) -> Vec<usize> {
+    let mut woven = [None; 2];
+    let mut next = 0;
+    let mut fresh = || {
+        next += 1;
+        next - 1
+    };
+    inputs
+        .iter()
+        .map(|i| match i.from {
+            Feed::Vertex => *woven[0].get_or_insert_with(&mut fresh),
+            Feed::Instance => *woven[1].get_or_insert_with(&mut fresh),
+            Feed::Own => fresh(),
+        })
+        .collect()
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -237,8 +327,12 @@ pub struct Gpu {
     pub queue: g::Queue,
     pub shaders: Vec<Shader>,
     variants: HashMap<(Params, u64), usize>,
+    /// 패스 유니폼의 이름. 셰이더마다 같은 이름을 문자열로 다시 찾지 않게 번호를 준다.
+    pub names: Vec<String>,
     pipelines: Vec<Option<g::RenderPipeline>>,
     states: HashMap<State, usize>,
+    /// 파이프라인마다 정점 입력의 배치.
+    pub inputs: Vec<Vec<Input>>,
     /// 번호만 정해 두고 아직 만들지 않은 파이프라인.
     pending: Vec<(usize, State)>,
     /// 셰이더 번역과 파이프라인 생성에 쓴 시간. 첫 화면을 늦추는 원인을 잰다.
@@ -309,8 +403,10 @@ impl Gpu {
             queue,
             shaders: vec![],
             variants: HashMap::new(),
+            names: vec![],
             pipelines: vec![],
             states: HashMap::new(),
+            inputs: vec![],
             pending: vec![],
             translating: Default::default(),
             compiling: Default::default(),
@@ -344,7 +440,15 @@ impl Gpu {
         }
         let label = format!("{} {key} {}", params.kind, params.name);
         let program = glsl::translate(&vertex, &fragment).map_err(|e| format!("{label}: {e}"))?;
-        self.shaders.push(Shader::new(&self.device, &label, program));
+        let mut shader = Shader::new(&self.device, &label, program);
+        for (name, slot) in &shader.program.blocks[0].slots {
+            let at = self.names.iter().position(|n| n == name).unwrap_or_else(|| {
+                self.names.push(name.clone());
+                self.names.len() - 1
+            });
+            shader.frame.push((at as u32, slot.clone()));
+        }
+        self.shaders.push(shader);
         self.variants.insert((params.clone(), origin), self.shaders.len() - 1);
         self.translating += start.elapsed();
         Ok(self.shaders.len() - 1)
@@ -354,6 +458,7 @@ impl Gpu {
     pub fn pipeline(&mut self, state: State) -> usize {
         *self.states.entry(state).or_insert_with_key(|state| {
             self.pipelines.push(None);
+            self.inputs.push(state.inputs.clone());
             self.pending.push((self.pipelines.len() - 1, state.clone()));
             self.pipelines.len() - 1
         })
@@ -370,6 +475,19 @@ impl Gpu {
             return;
         }
         let start = std::time::Instant::now();
+        // 같은 셰이더를 쓰는 파이프라인을 동시에 만들면 Metal이 같은 소스를 여러 번
+        // 컴파일한다. 셰이더마다 하나를 먼저 만들면 나머지는 그 결과를 다시 쓴다.
+        let mut seen = std::collections::HashSet::new();
+        let (first, rest): (Vec<_>, Vec<_>) = pending.into_iter().partition(|(_, s)| seen.insert(s.shader));
+        self.spread(first);
+        self.spread(rest);
+        self.compiling += start.elapsed();
+    }
+
+    fn spread(&mut self, pending: Vec<(usize, State)>) {
+        if pending.is_empty() {
+            return;
+        }
         let next = std::sync::atomic::AtomicUsize::new(0);
         let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(pending.len());
         let (this, pending, next) = (&*self, &pending, &next);
@@ -390,33 +508,26 @@ impl Gpu {
         for (id, pipeline) in made {
             self.pipelines[id] = Some(pipeline);
         }
-        self.compiling += start.elapsed();
     }
 
     fn build(&self, state: &State) -> g::RenderPipeline {
         let shader = &self.shaders[state.shader];
-        let mut attributes: Vec<Vec<g::VertexAttribute>> = vec![];
-        for (a, input) in shader.program.attributes.iter().zip(&state.inputs) {
-            let format = match input.components {
-                1 => g::VertexFormat::Float32,
-                2 => g::VertexFormat::Float32x2,
-                3 => g::VertexFormat::Float32x3,
-                _ => g::VertexFormat::Float32x4,
-            };
-            attributes.push(
-                (0..a.columns)
-                    .map(|c| g::VertexAttribute {
-                        format,
-                        offset: (input.offset + c * 16) as u64,
-                        shader_location: a.location + c,
-                    })
-                    .collect(),
-            );
+        let mut attributes: Vec<(Input, Vec<g::VertexAttribute>)> = vec![];
+        let places = places(&state.inputs);
+        for ((a, input), place) in shader.program.attributes.iter().zip(&state.inputs).zip(places) {
+            let format = input.format;
+            if place == attributes.len() {
+                attributes.push((*input, vec![]));
+            }
+            attributes[place].1.extend((0..a.columns).map(|c| g::VertexAttribute {
+                format,
+                offset: input.offset as u64 + c as u64 * format.size(),
+                shader_location: a.location + c,
+            }));
         }
         let buffers: Vec<_> = attributes
             .iter()
-            .zip(&state.inputs)
-            .map(|(attributes, input)| {
+            .map(|(input, attributes)| {
                 Some(g::VertexBufferLayout {
                     array_stride: input.stride as u64,
                     step_mode: if input.instanced {
@@ -481,13 +592,13 @@ impl Gpu {
             .attributes
             .iter()
             .map(|a| Input {
-                components: if a.name == "uv" { 2 } else { 3 },
+                format: floats(if a.name == "uv" { 2 } else { 3 }),
                 stride: 20,
                 offset: if a.name == "uv" { 12 } else { 0 },
                 instanced: false,
+                from: Feed::Vertex,
             })
             .collect::<Vec<_>>();
-        let slots = inputs.len() as u32;
         let pipeline = self.pipeline(State {
             shader: fill.shader,
             inputs,
@@ -507,7 +618,7 @@ impl Gpu {
         let shader = &self.shaders[fill.shader];
         let groups: Vec<_> = (0..3)
             .map(|k| {
-                let mut data = shader.block(k, &|name| fill.values.get(name).cloned());
+                let mut data = shader.block(k, &|name| fill.values.get(name));
                 data.resize(data.len().max(16), 0);
                 let buffer = self.device.create_buffer_init(&g::util::BufferInitDescriptor {
                     label: Some("fill"),
@@ -547,9 +658,7 @@ impl Gpu {
             Shape::Quad => (&self.quad, 3),
             Shape::Cube => (&self.cube, 36),
         };
-        for slot in 0..slots {
-            pass.set_vertex_buffer(slot, buffer.slice(..));
-        }
+        pass.set_vertex_buffer(0, buffer.slice(..));
         pass.draw(0..count, 0..1);
     }
 }
@@ -557,6 +666,21 @@ impl Gpu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn woven_attributes_share_one_buffer() {
+        let input = |from| Input {
+            format: floats(3),
+            stride: 32,
+            offset: 0,
+            instanced: false,
+            from,
+        };
+        use Feed::{Instance as I, Own as O, Vertex as V};
+        let of = |list: &[Feed]| places(&list.iter().map(|f| input(*f)).collect::<Vec<_>>());
+        assert_eq!(of(&[V, O, V, O]), [0, 1, 0, 2]);
+        assert_eq!(of(&[I, V, V, I]), [0, 1, 1, 0]);
+    }
 
     #[test]
     fn matrices_and_arrays_use_their_strides() {

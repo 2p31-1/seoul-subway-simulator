@@ -1,0 +1,40 @@
+[package]
+name = "seoul-render"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The WebGL renderer of three.js on wgpu, for scene packets of the web and for ported models"
+build = "build.rs"
+
+# Apart from the app, so a change of a shader or a pass builds in a minute.
+[lib]
+path = "lib.rs"
+
+[[bin]]
+name = "seoul-render"
+path = "main.rs"
+
+[features]
+# Comparison of ported models with the web scene. Development only.
+oracle = ["seoul-port/oracle"]
+
+[[example]]
+name = "crowd"
+required-features = ["oracle"]
+
+[dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+glam = { version = "0.30", features = ["bytemuck", "serde"] }
+image = { version = "0.25", default-features = false, features = ["hdr", "jpeg", "png", "webp"] }
+naga = { version = "30", features = ["glsl-in", "wgsl-out", "termcolor"] }
+objc2-metal = { version = "0.3", default-features = false, features = ["MTLDevice"] }
+png = "0.18"
+pollster = "0.4"
+seoul-canvas = { path = "../../canvas" }
+seoul-port = { path = "../../port" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "metal", "wgsl"] }
+
+[dev-dependencies]
+log = "0.4"
