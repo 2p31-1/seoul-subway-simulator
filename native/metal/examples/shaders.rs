@@ -69,10 +69,18 @@ fn run() -> Result<(), String> {
         let scene = Scene::deserialize(&value).map_err(|e| e.to_string())?;
         let pose = Pose::deserialize(&value).map_err(|e| format!("{}: {e}", scene.id))?;
         let mut renderer = Renderer::headless(public.clone())?;
-        if let Err(e) = play(&scene, &pose, &mut renderer) {
-            println!("{}: 그리지 못함 {e}", scene.id);
-            failed += 1;
-            continue;
+        match play(&scene, &pose, &mut renderer) {
+            Ok(skipped) => {
+                for what in &skipped {
+                    println!("{}: {what}", scene.id);
+                }
+                failed += usize::from(!skipped.is_empty());
+            }
+            Err(e) => {
+                println!("{}: 그리지 못함 {e}", scene.id);
+                failed += 1;
+                continue;
+            }
         }
         let fresh = warm::missing(&renderer, list)?;
         for e in &fresh {
@@ -86,10 +94,11 @@ fn run() -> Result<(), String> {
         }
     }
     println!("빠진 셰이더 {missing}, 실패한 장면 {failed}");
-    if failed > 0 || check && missing > 0 { Err("목록이 모자랍니다.".into()) } else { Ok(()) }
+    if failed > 0 || check && missing > 0 { Err("목록이 모자라거나 그리지 못한 것이 있습니다.".into()) } else { Ok(()) }
 }
 
-fn play(scene: &Scene, pose: &Pose, renderer: &mut Renderer) -> Result<(), String> {
+/// What could not be drawn as it should.
+fn play(scene: &Scene, pose: &Pose, renderer: &mut Renderer) -> Result<Vec<String>, String> {
     let mut posed = Posed::open(pose, f64::from(SIZE[0]) / f64::from(SIZE[1]), renderer)?;
     renderer.settle();
     posed.draw(renderer, SIZE);
@@ -129,6 +138,7 @@ fn play(scene: &Scene, pose: &Pose, renderer: &mut Renderer) -> Result<(), Strin
         renderer.settle();
         posed.draw(renderer, SIZE);
     }
+    let stats = posed.draw(renderer, SIZE);
     renderer.wait();
-    Ok(())
+    Ok(stats.skipped.into_keys().collect())
 }
