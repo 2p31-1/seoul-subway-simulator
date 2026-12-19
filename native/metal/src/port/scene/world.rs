@@ -338,33 +338,12 @@ impl RailWorld {
                 self.drop_station(i, sink);
             }
             for i in change.add_sections {
-                self.work.request(Key::Section(i), Rank::Track as u8, Job::Plain);
+                self.work.request(Key::Section(i), Rank::Track as u8, Job::Beside(self.ground.streets_now()));
             }
             for i in change.add_stations {
-                self.work.request(Key::Station(i), Rank::Station as u8, Job::Plain);
+                self.work.request(Key::Station(i), Rank::Station as u8, Job::Beside(self.ground.streets_now()));
             }
         }
-        // `Rivers.update`
-        for (i, q) in spans(c).iter().enumerate() {
-            let shown = q.a < d + 2160. && q.b > d - 2160.;
-            if shown && !self.bridges.contains_key(&i) {
-                self.bridges.insert(i, None);
-                self.work.request(Key::Bridge(i), Rank::Terrain as u8, Job::Plain);
-            } else if !shown && let Some(old) = self.bridges.remove(&i) {
-                self.work.cancel(Key::Bridge(i));
-                if let Some(old) = old {
-                    old.remove(&self.kit, sink);
-                }
-            }
-        }
-        for (i, (old, now)) in self.planes.iter_mut().zip(self.rivers.visible(d)).enumerate() {
-            if *old != now {
-                *old = now;
-                sink.set_draw_visible(self.water, i, now);
-            }
-        }
-        self.rivers.light(&self.kit, sim.elapsed, self.day);
-
         let eye = self.view.flight.position;
         let above = flight.is_some() && self.view.flight.sky;
         let (x, z) = if above { (eye.x, eye.z) } else { (c.frame(d).x, c.frame(d).z) };
@@ -391,6 +370,27 @@ impl RailWorld {
             self.work.request(Key::Town(job), rank as u8, Job::Plain);
         }
         self.far_bridges.update(sink, x, z, self.day, active && prefs.roads, Some(d));
+
+        // `Rivers.update`, after the streets have moved on.
+        for (i, q) in spans(c).iter().enumerate() {
+            let shown = q.a < d + 2160. && q.b > d - 2160.;
+            if shown && !self.bridges.contains_key(&i) {
+                self.bridges.insert(i, None);
+                self.work.request(Key::Bridge(i), Rank::Terrain as u8, Job::Beside(self.ground.streets_now()));
+            } else if !shown && let Some(old) = self.bridges.remove(&i) {
+                self.work.cancel(Key::Bridge(i));
+                if let Some(old) = old {
+                    old.remove(&self.kit, sink);
+                }
+            }
+        }
+        for (i, (old, now)) in self.planes.iter_mut().zip(self.rivers.visible(d)).enumerate() {
+            if *old != now {
+                *old = now;
+                sink.set_draw_visible(self.water, i, now);
+            }
+        }
+        self.rivers.light(&self.kit, sim.elapsed, self.day);
 
         // A station must be there when the train is about to enter it.
         let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));
