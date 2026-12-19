@@ -22,7 +22,7 @@ function record(o,name,width){
     while(a.length<width)a.push(0)
     for(let i=0;i<width;i++)bits[i]=Number(a[i])+0
     const k=String.fromCharCode(...new Uint16Array(words.buffer,0,width*4))
-    if(!seen.has(k)){const v=real(...a);seen.set(k,v);for(let i=0;i<width;i++)rows.push(bits[i]);rows.push(Number(v))}
+    if(!seen.has(k)){const v=real(...a);seen.set(k,v);for(let i=0;i<width;i++)rows.push(Number(a[i]));rows.push(Number(v))}
     return seen.get(k)
   }
   return ()=>({width:width+1,values:Float64Array.from(rows)})
