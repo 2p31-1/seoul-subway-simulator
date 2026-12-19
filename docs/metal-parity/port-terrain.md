@@ -44,6 +44,20 @@ cargo test --release --lib -- scene::riverside scene::rivers scene::far_land sce
 
 측선 궤도, 원경 교량 상판의 형상은 웹과 같은 공용 모델이며 실측이 아니다.
 
+## 생성 시간
+
+`cargo test --release --lib -- --ignored --nocapture seoul_land::tests::timing`으로 잰 값이다. 다른 빌드가 많이 돌던 때(부하 평균 240~270)의 한 번 측정이라 크기를 가늠하는 데만 쓴다. 조용한 환경에서 다시 재야 한다.
+
+| 항목 | 1호선 | 2호선 | 3호선 |
+|---|---|---|---|
+| 노선 하나의 지형 준비(`SeoulLand::new`) | 895 ms | 688 ms | 648 ms |
+| 질감 지형 타일 하나(4096 m, 처음) | 48 ms | 32 ms | 5 ms |
+| 측선이 있는 250 m 칸의 측선 | 2.3 ms | 1.3 ms | 0.7 ms |
+| 원경 교량 상판 전체 | 0.4 ms | 1.3 ms | 0.4 ms |
+| 원경 도로 전체(조각 1,080개) | 84 ms | 5 ms | 197 ms |
+
+파일 읽기(`LandData::load`)는 노선과 무관하게 1.76 s였다. 대부분이 JSON이라 첫 화면 목표 3 s 안에서 줄일 여지가 가장 크다. 2호선의 가운데 지점은 원경 본선 조각이 비어 있어 본선 시간은 표에서 뺐다.
+
 ## 옮기지 않은 것
 
 - `riverside.ts`의 `Riverside`·`flyovers`·`riverData`와 `rivers.ts`의 트러스·제방 분기는 도쿄 노선용이라 제외했다.
@@ -51,5 +65,5 @@ cargo test --release --lib -- scene::riverside scene::rivers scene::far_land sce
 ## 남은 일
 
 1. 칸의 추가·제거, 스카이라인, 지형 재질, 교량 모델 연결은 월드 모듈(`scene/world`)에서 다룬다.
-2. 조용한 환경에서 생성 시간 측정(`seoul_land::tests::timing`).
+2. 조용한 환경에서 시간을 다시 재고, 지형 JSON을 빌드 때 이진 자료로 바꾼다.
 3. 앱 연결과 화면 비교. 이 모듈들로 그린 화면은 아직 없다.
