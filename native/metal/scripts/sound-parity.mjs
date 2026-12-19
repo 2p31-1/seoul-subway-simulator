@@ -66,6 +66,22 @@ function gap(x,y){
   return Math.max(...p.map((v,i)=>Math.abs(v-q[i])))
 }
 const apart=(x,y)=>Array.from({length:Math.max(x.length,y.length)},(_,i)=>gap(x[i],y[i])).reduce((m,v)=>Math.max(m,v),0)
+/** Take the lines for the voice out of the frames and count those which come a
+ * frame apart. The recorder renders whole blocks of 128 samples, and a frame
+ * of 1/64 s is not a whole number of them. When a line ends right at a frame
+ * depends on how long the recording ran before the trip, and with it when the
+ * next line begins. Infinite if they differ in anything else. */
+function voices(a,b,shift){
+  const take=(all,by)=>all.flatMap((lines,i)=>{
+    const said=lines.filter(l=>/^(speak|speech|silence)\b/.test(l))
+    if(said.length)all[i]=lines.filter(l=>!said.includes(l))
+    return said.map(l=>[i-by,l])
+  })
+  const [p,q]=[[...a],[...b]],[x,y]=[take(p,0),take(q,shift)]
+  if(x.length!==y.length||x.some(([i,l],n)=>l!==y[n][1]||Math.abs(i-y[n][0])>1))return Infinity
+  a.splice(0,a.length,...p);b.splice(0,b.length,...q)
+  return x.filter(([i],n)=>i!==y[n][0]).length
+}
 let failed=false
 for(const file of files){
   const name=basename(file,'.txt'),text=readFileSync(file,'utf8')
@@ -88,9 +104,11 @@ for(const file of files){
       const off=Array.from({length:to-from},(_,i)=>apart(a[from+i],b[from+i+shift]))
       return {shift,from,wrong:off.flatMap((v,i)=>v>1e-6?[from+i]:[]),worst:off.filter(v=>v<=1e-6).reduce((m,v)=>Math.max(m,v),0)}
     }
-    const {shift,wrong,worst}=[0,1,-1,2,-2,3,-3].map(compare).reduce((m,v)=>v.wrong.length<m.wrong.length?v:m)
     const count=a.flat().reduce((n,l)=>{const k=l.split(' ')[0];n[k]=(n[k]??0)+1;return n},{})
-    console.log(`${name}${there.length>1?` ${n+1}번째 운행`:''}: 웹 ${a.length}, 앱 ${b.length}프레임, 시작 차이 ${shift}, 다른 프레임 ${wrong.length}, 나머지의 최대 차이 ${worst.toExponential(1)}`,JSON.stringify(count))
+    const strict=[0,1,-1,2,-2,3,-3].map(compare).reduce((m,v)=>v.wrong.length<m.wrong.length?v:m)
+    const late=strict.wrong.length?voices(a,b,strict.shift):0
+    const {shift,wrong,worst}=late&&late<Infinity?compare(strict.shift):strict
+    console.log(`${name}${there.length>1?` ${n+1}번째 운행`:''}: 웹 ${a.length}, 앱 ${b.length}프레임, 시작 차이 ${shift}, 다른 프레임 ${wrong.length}, ${late&&late<Infinity?`한 프레임 어긋난 음성 명령 ${late}, `:''}나머지의 최대 차이 ${worst.toExponential(1)}`,JSON.stringify(count))
     for(const i of wrong.slice(0,6)){
       console.log(`  ${(i/64).toFixed(2)}초`)
       a[i].forEach(l=>console.log('    웹',l));b[i+shift].forEach(l=>console.log('    앱',l))

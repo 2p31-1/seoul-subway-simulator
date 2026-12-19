@@ -196,6 +196,34 @@ impl Frame {
     pub fn at(&self, x: f32, y: f32) -> Option<&Spot> {
         self.spots.iter().rev().find(|s| s.area.contains(x, y))
     }
+    /// What is written outside of the buttons, a line at a time, for a
+    /// screen reader.
+    pub fn texts(&self) -> Vec<(String, Area)> {
+        let mut lines: Vec<(String, Area, f32)> = vec![];
+        for d in &self.draws {
+            let Draw::Text { label, x, y, .. } = d else { continue };
+            let area = Area { x: *x, y: y - label.ascent, w: label.width, h: label.height };
+            let (cx, cy) = (area.x + area.w / 2., area.y + area.h / 2.);
+            let written = !label.text.trim().is_empty();
+            if !written || self.spots.iter().any(|s| !s.name.is_empty() && s.area.contains(cx, cy)) {
+                continue;
+            }
+            match lines.last_mut() {
+                // Parts of one line, as "2.00" and "km".
+                Some((text, line, base)) if (*base - y).abs() < 4. && area.x >= line.x && area.x - line.x - line.w < 24. => {
+                    if !text.ends_with(' ') {
+                        text.push(' ');
+                    }
+                    text.push_str(&label.text);
+                    let (top, right) = (line.y.min(area.y), area.x + area.w);
+                    let bottom = (line.y + line.h).max(area.y + area.h);
+                    *line = Area { x: line.x, y: top, w: right - line.x, h: bottom - top };
+                }
+                _ => lines.push((label.text.clone(), area, *y)),
+            }
+        }
+        lines.into_iter().map(|(text, area, _)| (text.trim().to_string(), area)).collect()
+    }
 }
 
 const WHITE: Color = rgb(0xffffff);

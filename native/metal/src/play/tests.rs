@@ -260,6 +260,9 @@ fn touch_controls_are_new_in_every_trip() {
     p.run(20.);
     p.click("직접 운전");
     p.run(1.);
+    for line in ["출입문을 닫아 주세요", "비공식 시뮬레이터", "제동 거리"] {
+        assert!(p.says(line), "{line}: {:#?}", p.session.ui.elements());
+    }
     let names = |p: &mut Player| p.session.ui.small().unwrap().awake();
     assert!(names(&mut p), "이름은 시작 화면에서 보낸 시간과 무관하게 처음에 보인다");
     p.run(9.);
@@ -286,6 +289,7 @@ fn a_small_window_has_the_lever() {
     p.click("문 닫기");
     p.run(8.);
     assert_eq!(p.sim().phase, Phase::Closed);
+    assert!(p.says("가속해 출발"));
     let hud = p.session.ui.small().expect("small controls");
     let lever = hud.spots().iter().find(|s| s.part == Part::Handle(touch::Press::Power)).unwrap().area;
     let (x, y) = (lever.x + lever.w / 2., lever.y + lever.h / 2.);
