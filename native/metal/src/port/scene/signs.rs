@@ -1183,6 +1183,21 @@ mod tests {
         list.len()
     }
 
+    /// The display is drawn again only when its reading changes.
+    fn check_guide(s: &mut Signs, sheets: &[Sheet], kit: &Surfaces, c: &Course, st: &Platform) {
+        let Some(sheet) = sheets.iter().find(|sheet| Some(sheet.key) == s.indicator) else { return };
+        assert!(!s.update_guide(st.d - 5., 0., 0.), "not painted yet");
+        sheet.paint(kit);
+        let picture = || kit.material(sheet.key).map.clone().unwrap().id;
+        let first = picture();
+        let calls = c.track.service.as_ref().is_none_or(|service| service.times.contains_key(&st.i));
+        assert_eq!(s.update_guide(st.d - 5., 0., 0.), calls);
+        assert_eq!(picture() != first, calls);
+        assert!(!s.update_guide(st.d - 5., 0., 0.1), "the same reading");
+        assert_eq!(s.update_guide(st.d, 0., 0.2), calls);
+        kit.remove(&[sheet.key]);
+    }
+
     #[test]
     fn same_as_web() {
         let web = web("scene/signs");
@@ -1200,7 +1215,8 @@ mod tests {
             for (i, web) in v["input"]["chosen"].nums().into_iter().zip(output) {
                 let st = &c.stations[i as usize];
                 let mut sheets = vec![];
-                let s = signs(&kit, &c, st, &net, Box::new(|_| ()), Some(&mut sheets));
+                let mut s = signs(&kit, &c, st, &net, Box::new(|_| ()), Some(&mut sheets));
+                check_guide(&mut s, &sheets, &kit, &c, st);
                 let before = errors.len();
                 count += check_station(web, &s, &sheets, &mut errors);
                 errors[before..].iter_mut().for_each(|e| *e = format!("{case} {e}"));

@@ -93,6 +93,9 @@ impl SceneSink for Screen {
     fn write_morph_weights(&mut self, id: ModelId, _: usize, weights: &[f32]) {
         self.draws[id.0 as usize].as_mut().unwrap().0.morph_weights[..weights.len()].copy_from_slice(weights);
     }
+    fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {
+        unreachable!("riders have no textures");
+    }
 }
 #[test]
 fn the_renderer_follows_the_crowd() {
@@ -110,6 +113,8 @@ fn the_renderer_follows_the_crowd() {
     people.sync(&t, 0, &mut screen);
     let shown: Vec<_> = screen.draws.iter().flatten().collect();
     assert_eq!(shown.len(), 2);
+    // The one on foot came first.
+    assert_eq!(people.aboard().collect::<Vec<_>>(), [ModelId(1)]);
     assert_eq!((shown[0].1, shown[0].0.instances.len()), (1, ROOM));
     assert_eq!(shown[0].0.instances[0].columns[3], [0., 1., 2.]);
     assert_eq!(shown[0].0.morph_weights[..4], [0.5, 0.25, 0., 0.]);

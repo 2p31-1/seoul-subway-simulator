@@ -53,6 +53,7 @@ pub struct Update {
     pub cursor: String,
     /// A text field has the focus.
     pub typing: bool,
+    pub fullscreen: bool,
     /// The same, as the system keyboard needs it.
     pub field: Option<access::Field>,
     /// After `Order::Describe`, when something changed.
@@ -159,6 +160,7 @@ impl Station {
             tunes,
             cursor: self.page.eval("game.cursor??'default'")?,
             typing: self.page.eval("ui.typing")? == "true",
+            fullscreen: self.page.eval("!!document.fullscreenElement")? == "true",
             answer: None,
             spent: start.elapsed().as_secs_f64() * 1e3,
         })

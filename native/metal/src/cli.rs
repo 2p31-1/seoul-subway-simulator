@@ -202,6 +202,7 @@ pub(crate) fn configure_with(
                 let text = format!(
                     "seoul-metal [--list] [--route K3] [--direction 1|-1] [--station 옥수] [--offset m] [--speed km/h] [--notch -9..5] [--seconds n] [--view cab|front|chase|drone|platform|saloon|free|flight] [--yaw deg] [--pitch deg] [--menu] [--paused] [--ato] [--time HH:MM] [--night] [--mute] [--hide-hud] [--headless] [--capture file.png [--eye X,Y,Z --look-at X,Y,Z] [--fov DEGREES]] [--frames n]\n\
                      --scene file.scn [--capture file.png] [--frames N] [--size WxH]: 웹 장면 묶음을 창 없이 그림\n\
+                     --legacy: 웹 장면 대신 기존 Rust 장면으로 창 열기. 상태를 지정하는 옵션(--speed, --ato 등)도 같은 화면을 사용\n\
                      --headless: 창·소리 없이 실행 (--capture file.png 또는 --frames N 필요)\n\
                      --capture file.png: 창 없이 1440×810 PNG 저장 (--headless 생략 가능)\n\
                      --frames N: 기본은 실제 창. --headless에서는 매 프레임 1/60초 진행하며 --capture 지정 시 마지막 프레임만 저장\n\
@@ -333,13 +334,20 @@ pub fn run() -> Result<(), String> {
         sampled_traction,
         touch: _,
         print,
-    } = configure(std::env::args().skip(1))?;
+    } = configure(web.iter().filter(|a| *a != "--legacy").cloned())?;
     if let Some(text) = print {
         print!("{}", text.trim_end_matches('\n'));
         println!();
         return Ok(());
     }
     let route = &routes[key];
+    #[cfg(target_os = "macos")]
+    if !headless
+        && capture.is_none()
+        && let Some(start) = web_start(&web, route, index, &drive, startup)
+    {
+        return app::live::open(drive.muted, start);
+    }
     if startup {
         println!("운행 선택 · 노선, 방향, 출발역을 선택하고 Enter로 운전을 시작하세요.");
     } else {
@@ -373,6 +381,94 @@ pub fn run() -> Result<(), String> {
         return Ok(());
     }
     app::launch(routes, key, index, drive, frames, sampled_traction, startup)
+}
+
+/// The web scene opens the window unless the options describe something only
+/// the native scenery can show: `--legacy`, counted replays, a start inside
+/// a run, or its own selector and map.
+#[cfg(target_os = "macos")]
+fn web_start(
+    args: &[String],
+    route: &Route,
+    index: usize,
+    drive: &Drive,
+    startup: bool,
+) -> Option<Option<app::live::Start>> {
+    const NATIVE: [&str; 13] = [
+        "--legacy",
+        "--frames",
+        "--speed",
+        "--notch",
+        "--ato",
+        "--offset",
+        "--seconds",
+        "--menu",
+        "--map",
+        "--paused",
+        "--yaw",
+        "--pitch",
+        "--hide-hud",
+    ];
+    if args.iter().any(|a| NATIVE.contains(&a.as_str())) {
+        return None;
+    }
+    if !app::live::available() {
+        eprintln!("웹 장면 자료가 없어 기존 화면으로 실행합니다.");
+        return None;
+    }
+    if startup {
+        return Some(None);
+    }
+    // In the order of Drive::select_camera. The web has no platform view.
+    const KEYS: [&str; 8] = [
+        "Digit2", "Digit6", "Digit5", "Digit8", "Digit5", "Digit3", "Digit9", "Digit0",
+    ];
+    let timed = args.iter().any(|a| a == "--time" || a == "--night");
+    Some(Some(app::live::Start {
+        route: route.code.clone(),
+        direction: route.dir,
+        station: route.stops[index].code.clone(),
+        minutes: timed.then_some(drive.departure),
+        view: KEYS[drive.camera_index()],
+    }))
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod window_tests {
+    use super::*;
+
+    fn choose(args: &[&str]) -> Option<Option<app::live::Start>> {
+        let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        let launch = configure(args.iter().filter(|a| *a != "--legacy").cloned()).unwrap();
+        web_start(
+            &args,
+            &launch.routes[launch.key],
+            launch.index,
+            &launch.drive,
+            launch.startup,
+        )
+    }
+
+    #[test]
+    fn the_web_game_opens_unless_native_options_are_given() {
+        assert!(matches!(choose(&[]), Some(None)));
+        let start = choose(&["--route", "K7", "--direction", "-1", "--view", "front"]);
+        let start = start.flatten().unwrap();
+        assert_eq!((start.route.as_str(), start.direction), ("K7", -1));
+        assert_eq!((start.view, start.minutes), ("Digit6", None));
+        let timed = choose(&["--route", "K3", "--station", "옥수", "--time", "07:45"]);
+        let timed = timed.flatten().unwrap();
+        assert_eq!((timed.station.as_str(), timed.minutes), ("335", Some(465)));
+        for native in [
+            &["--legacy"][..],
+            &["--legacy", "--route", "K3"],
+            &["--speed", "60"],
+            &["--frames", "2"],
+            &["--map"],
+        ] {
+            assert!(choose(native).is_none(), "{native:?}");
+        }
+    }
 }
 
 #[cfg(test)]

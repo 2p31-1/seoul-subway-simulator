@@ -1,9 +1,12 @@
 //! src/train/metro-desk.ts
 #![allow(non_snake_case)]
+use crate::canvas::Pen;
 use crate::js;
+use crate::seoul::dispatch::CabDisplay;
 use crate::geom::{Geometry, PlaneGeometry};
 use crate::train::geometry::*;
 use crate::train::line2_controls::metro_worktop;
+use crate::train::metro_display::{run_card, traffic_display};
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::util::*;
 
@@ -131,6 +134,34 @@ pub fn route_planes(x: f64, b: f64, z: f64, six: bool, two: bool) -> [Geometry; 
         }
         g
     })
+}
+
+/// Draws both, the location screen on the left and the timetable on the right.
+pub fn route_canvas(p: &Pen, code: &str, data: &CabDisplay, next: &str) {
+    p.save();
+    p.begin_path();
+    p.rect(0., 0., 896., 594.);
+    p.clip();
+    traffic_display(p, code, data);
+    p.restore();
+    p.save();
+    p.translate(896., 0.);
+    run_card(p, data, next, code);
+    p.restore();
+}
+/// Tells when the canvas has to be drawn again.
+#[derive(Debug, Default)]
+pub struct RouteMonitor(Option<(f64, usize, String, String)>);
+impl RouteMonitor {
+    pub fn due(&mut self, data: &CabDisplay, next: &str) -> bool {
+        if let Some((now, count, number, station)) = &self.0
+            && (*now, *count, &**number, &**station) == (data.now, data.others.len(), &*data.number, next)
+        {
+            return false;
+        }
+        self.0 = Some((data.now, data.others.len(), data.number.clone(), next.into()));
+        true
+    }
 }
 
 pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {

@@ -193,6 +193,9 @@ pub struct Material {
     pub bump_map: Map,
     pub program: Option<Program>,
     pub params: Vec<(&'static str, Param)>,
+    /// Weight of rain and snow on the surface, where weather.ts patches the
+    /// shader on top of `program`.
+    pub weather: Option<f64>,
 }
 impl Material {
     fn new(lighting: Lighting) -> Self {
@@ -238,6 +241,7 @@ impl Material {
             bump_map: None,
             program: None,
             params: vec![],
+            weather: None,
         }
     }
     /// `new T.MeshStandardMaterial()`
@@ -272,6 +276,7 @@ impl Material {
         if self.lighting != Lighting::Custom {
             out.program = None;
             out.params.clear();
+            out.weather = None;
         }
         out
     }
@@ -311,6 +316,7 @@ impl Material {
         state(self) == state(other)
             && self.blend == other.blend
             && self.polygon_offset == other.polygon_offset
+            && self.weather == other.weather
             && names(self) == names(other)
             && textures(self) == textures(other)
     }
@@ -326,6 +332,8 @@ struct Entry {
     /// Of the last change, and of the last that was more than values.
     revision: u64,
     structure: u64,
+    /// When the material and its copy were made.
+    made: [u64; 2],
 }
 /// `Surfaces` of materials.ts: the materials of one scene, shared by the
 /// threads that build chunks and the renderer.
@@ -353,6 +361,7 @@ impl Surfaces {
         entry.material = Some(Arc::new(material));
         entry.revision = self.next();
         entry.structure = entry.revision;
+        entry.made[0] = entry.revision;
         key
     }
     /// Call it only while holding `items` for writing. Otherwise `changed`
@@ -379,9 +388,22 @@ impl Surfaces {
         let plain = self.material(key).plain_copy();
         let mut items = self.items.write().unwrap();
         let entry = items.get_mut(&key).unwrap();
+        // Another thread may have made it in the meantime.
+        if let Some(m) = &entry.vertex {
+            return m.clone();
+        }
         entry.revision = self.next();
         entry.structure = entry.revision;
-        entry.vertex.get_or_insert_with(|| Arc::new(Material { vertex_colors: true, ..plain })).clone()
+        entry.made[1] = entry.revision;
+        let copy = Arc::new(Material { vertex_colors: true, ..plain });
+        entry.vertex = Some(copy.clone());
+        copy
+    }
+    /// Grows in the order materials are made, like the ids of three.js that
+    /// settle the order of opaque draws. Only materials made before the
+    /// worker threads start have the same order in every run.
+    pub fn made(&self, key: Mat, vertex: bool) -> u64 {
+        self.items.read().unwrap().get(&key).map_or(0, |e| e.made[vertex as usize])
     }
     /// Change a material in place, or its copy with vertex colours.
     pub fn edit(&self, key: Mat, vertex: bool, change: impl FnOnce(&mut Material)) {
@@ -445,4 +467,16 @@ fn the_renderer_hears_of_each_change_once() {
     kit.edit(key, false, |m| m.transparent = true);
     kit.edit(key, false, |m| m.opacity = 0.4);
     assert_eq!(kit.changed(seen).0, [(key, Change::Structure)]);
+}
+
+#[test]
+fn later_materials_come_later() {
+    let kit = Surfaces::default();
+    let (a, b) = (kit.set("a", Material::standard()), kit.set("b", Material::standard()));
+    kit.vertex_material(a);
+    let first = kit.made(a, true);
+    assert!(kit.made(a, false) < kit.made(b, false) && kit.made(b, false) < first);
+    kit.edit(a, true, |m| m.weather = Some(0.5));
+    kit.vertex_material(a);
+    assert_eq!(kit.made(a, true), first);
 }

@@ -3,10 +3,11 @@ use super::bus_shelter::draw_stop;
 use super::geometry::{random, Batch, OnStreet};
 use super::road_grade::{Cell, Road, RoadNetwork};
 use super::road_signs::{draw_road_sign, road_destination};
-use crate::canvas::{canvas_map, css, Align, Bitmap, Font, Gradient, Pen, Stack};
+use crate::canvas::{canvas_map, css, Align, Font, Gradient, Pen, Stack};
 use crate::geom::*;
 use crate::js::{self, PI};
 use crate::material::{mat, Blending, Mat, Material, Program, Surfaces};
+use crate::model::SceneSink;
 use crate::scene::materials::LightMode;
 use crate::seoul::environment::Weather;
 use crate::texture::{Filter, Format, Texture};
@@ -28,11 +29,14 @@ const ROWS: usize = 20;
 /// Pool labels across streamed tiles. Store the atlas origin in the
 /// instance colour instead of constructing a separate material, texture and
 /// draw per sign. One sheet belongs to a set of surfaces (`kit.memo`).
-pub struct SignSheet(Mutex<Slots>);
+pub struct SignSheet {
+    texture: u64,
+    slots: Mutex<Slots>,
+}
 struct Slots {
     used: HashMap<String, Slot>,
     free: Vec<usize>,
-    /// Labels written since the last `take_updates`.
+    /// Labels written since the last `upload`.
     fresh: Vec<(usize, String)>,
 }
 struct Slot {
@@ -43,6 +47,7 @@ impl SignSheet {
     pub fn of(kit: &Surfaces) -> Arc<Self> {
         kit.memo.get(|| {
             let sheet = Arc::new(canvas_map((COLUMNS * 256) as f64, (ROWS * 64) as f64, |_, _, _| {}));
+            let texture = sheet.id;
             let material = Material {
                 map: Some(sheet.clone()),
                 roughness: 0.52,
@@ -53,11 +58,12 @@ impl SignSheet {
                 ..Material::standard()
             };
             kit.set("Street signage", material.with_program(Program("Street signage"), vec![]));
-            Self(Mutex::new(Slots { used: HashMap::new(), free: (0..COLUMNS * ROWS).rev().collect(), fresh: vec![] }))
+            let slots = Slots { used: HashMap::new(), free: (0..COLUMNS * ROWS).rev().collect(), fresh: vec![] };
+            Self { texture, slots: Mutex::new(slots) }
         })
     }
     fn acquire(&self, key: &str) -> Option<usize> {
-        let mut slots = self.0.lock().unwrap();
+        let mut slots = self.slots.lock().unwrap();
         if let Some(old) = slots.used.get_mut(key) {
             old.refs += 1;
             return Some(old.n);
@@ -68,7 +74,7 @@ impl SignSheet {
         Some(n)
     }
     fn release(&self, key: &str) {
-        let mut slots = self.0.lock().unwrap();
+        let mut slots = self.slots.lock().unwrap();
         let Some(slot) = slots.used.get_mut(key) else { return };
         slot.refs -= 1;
         if slot.refs == 0 {
@@ -77,16 +83,16 @@ impl SignSheet {
             slots.free.push(n);
         }
     }
-    /// Labels to copy into the sheet: the left and top edge, and the
-    /// picture. Drawing waits until here, so building a tile never does it.
-    pub fn take_updates(&self) -> Vec<(usize, usize, Bitmap)> {
-        let fresh = std::mem::take(&mut self.0.lock().unwrap().fresh);
-        let draw = |(n, key): (usize, String)| {
+    /// Draw the labels added since the last call and copy them into the
+    /// sheet. Call once a frame, after the new tiles are handed over.
+    pub fn upload(&self, sink: &mut dyn SceneSink) {
+        let fresh = std::mem::take(&mut self.slots.lock().unwrap().fresh);
+        for (n, key) in fresh {
             let pen = Pen::new(256., 64.);
             draw_label(&pen, &key);
-            (n % COLUMNS * 256, n / COLUMNS * 64, pen.finish())
-        };
-        fresh.into_iter().map(draw).collect()
+            let place = [(n % COLUMNS * 256) as u32, (n / COLUMNS * 64) as u32, 256, 64];
+            sink.write_texture(self.texture, place, &pen.finish().pixels);
+        }
     }
 }
 const SEOUL: Stack = &["Seoul", "sans-serif"];
@@ -577,16 +583,7 @@ mod tests {
                 kit.set("Seoul foliage", Material { vertex_colors: true, ..Material::standard() });
                 let b = Batch::new(&course(input), &kit, "");
                 let seed = random(5.);
-                let clearance =
-                    crate::scene::clearance::Clearance::sampled(
-                        |x, _, _, _, _| {
-                            if (x / 60.).floor() % 9. == 0. {
-                                99.
-                            } else {
-                                f64::NEG_INFINITY
-                            }
-                        },
-                    );
+                let floor = |x: f64, _: f64, _: f64, _: f64, _: f64| if (x / 60.).floor() % 9. == 0. { 99. } else { f64::NEG_INFINITY };
                 for i in 0..90 {
                     let width = [10., 14., 23.4][i % 3];
                     let (at, yaw, _) = frame(i);
@@ -599,7 +596,7 @@ mod tests {
                     street_trees(
                         &b,
                         &Ground,
-                        &clearance,
+                        &floor,
                         &Verge {
                             at: &near,
                             edge: sign * width / 2.,
