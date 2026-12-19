@@ -7,6 +7,7 @@ use crate::identity::display_line;
 use crate::js;
 use crate::lines::{Dir, Line, Stop};
 use crate::material::Mat;
+use crate::seoul::network::boardable;
 use std::sync::Arc;
 
 /// The material of a sign.
@@ -156,27 +157,8 @@ fn reading(s: &Stop) -> &'static str {
         _ => readings(&s.name).unwrap_or_default(),
     }
 }
-// `express` of src/seoul/network.ts.
-const EXPRESS: [&str; 16] = [
-    "김포공항",
-    "마곡나루",
-    "가양",
-    "염창",
-    "당산",
-    "여의도",
-    "노량진",
-    "동작",
-    "고속터미널",
-    "신논현",
-    "선정릉",
-    "봉은사",
-    "종합운동장",
-    "석촌",
-    "올림픽공원",
-    "중앙보훈병원",
-];
 fn fast(s: &Stop) -> bool {
-    EXPRESS.contains(&&*s.name)
+    boardable("K9X", &s.name)
 }
 fn text(p: &Pen, t: &str, x: f64, y: f64, h: f64, w: f64, color: Ink, weight: u16, align: Align) {
     p.set_fill_style(color);

@@ -31,6 +31,10 @@ name = "crowd-swap"
 required-features = ["oracle"]
 
 [[example]]
+name = "world-scene"
+required-features = ["oracle"]
+
+[[example]]
 name = "play"
 required-features = ["oracle"]
 
@@ -47,7 +51,7 @@ name = "train-swap"
 required-features = ["oracle"]
 
 [[example]]
-name = "world-scene"
+name = "station-swap"
 required-features = ["oracle"]
 
 [dependencies]
