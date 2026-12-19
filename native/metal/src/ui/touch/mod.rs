@@ -16,7 +16,10 @@ pub(crate) mod reading;
 mod tests;
 pub mod trip;
 
-use crate::canvas::surface::Surface;
+use crate::{
+    canvas::{color::Color, surface::Surface},
+    core::motion::{SECONDS, Tints, note},
+};
 pub use frame::{Cue, Fly, Part, Press, Screen, Sheet, Spot};
 use frame::{Frame, Pose};
 use reading::Reading;
@@ -27,6 +30,8 @@ const TOP: i32 = 5;
 const BOTTOM: i32 = -8;
 pub const EMERGENCY: i32 = -9;
 const LONG_PRESS: f64 = 300.;
+/// Seconds for another colour of the knob.
+const KNOB_TINT: f32 = 0.12;
 const DETENT: f32 = 1.6;
 const DETENT_HOLD: f64 = 180.;
 const IDLE_AFTER: f64 = 4000.;
@@ -137,6 +142,9 @@ pub struct TouchHud {
     /// Keep the labels: a screen reader is running.
     pub steady: bool,
     pub commands: Vec<Command>,
+    /// Colours of the buttons on their way: backgrounds, borders and ink.
+    tints: Tints<(Part, u8)>,
+    last: f64,
 }
 
 impl TouchHud {
@@ -147,6 +155,8 @@ impl TouchHud {
             frame: Frame::default(),
             reading: None,
             painter: draw::Painter::default(),
+            tints: Tints::default(),
+            last: now,
             grip: None,
             touches: Vec::new(),
             timer: None,
@@ -522,8 +532,57 @@ impl TouchHud {
         }
         let reading = reading::read(j, t, scene);
         self.frame = frame::build(&self.screen, j, t, scene, &reading, &self.pose);
+        self.tint(now);
         self.pose.scroll = self.pose.scroll.min(self.frame.overflow);
         self.reading = Some(reading);
+    }
+    /// Buttons and the knob take the colours of a new state within a moment.
+    fn tint(&mut self, now: f64) {
+        let seconds = ((now - self.last) / 1000.).clamp(0., 0.1) as f32;
+        self.last = now;
+        if self.still {
+            return self.tints.clear();
+        }
+        self.tints.step(seconds);
+        self.tints.begin();
+        let Frame { draws, spots, knob, .. } = &mut self.frame;
+        if let Some((_, _, c)) = knob.and_then(|k| ink(&mut draws[k]))
+            && let Some(now) = self.tints.follow((Part::Lever, 0), vec![*c], KNOB_TINT)
+        {
+            *c = now[0];
+        }
+        // Whatever has its middle in a button belongs to it.
+        let mut owned: Vec<Vec<usize>> = vec![Vec::new(); spots.len()];
+        for (k, d) in draws.iter_mut().enumerate() {
+            if let Some((_, (x, y), _)) = ink(d)
+                && let Some(i) = spots.iter().rposition(|s| s.area.contains(x, y))
+            {
+                owned[i].push(k);
+            }
+        }
+        for (spot, owned) in spots.iter().zip(owned) {
+            if matches!(spot.part, Part::Panel | Part::Lever | Part::Handle(_)) {
+                continue;
+            }
+            let mut wanted: [Vec<Color>; 3] = Default::default();
+            for &k in &owned {
+                if let Some((kind, _, c)) = ink(&mut draws[k]) {
+                    note(&mut wanted[kind], c);
+                }
+            }
+            for (kind, wanted) in wanted.into_iter().enumerate() {
+                let Some(now) = self.tints.follow((spot.part, kind as u8), wanted.clone(), SECONDS) else { continue };
+                for &k in &owned {
+                    if let Some((of, _, c)) = ink(&mut draws[k])
+                        && of == kind
+                        && let Some(n) = wanted.iter().position(|w| w == c)
+                    {
+                        *c = now[n];
+                    }
+                }
+            }
+        }
+        self.tints.end();
     }
     /// Show nothing until the next update.
     pub fn blank(&mut self) {
@@ -534,6 +593,19 @@ impl TouchHud {
     pub fn paint(&mut self, surface: &mut Surface) -> Vec<[i32; 4]> {
         self.painter.paint(&self.frame.draws, (self.screen.scale, self.screen.grid()), surface)
     }
+}
+
+/// Colour of a background (0), a border (1), or a text or icon (2), with the
+/// middle of the drawing.
+fn ink(d: &mut draw::Draw) -> Option<(usize, (f32, f32), &mut Color)> {
+    let middle = |a: &draw::Area| (a.x + a.w / 2., a.y + a.h / 2.);
+    Some(match d {
+        draw::Draw::Fill(a, _, c) => (0, middle(a), c),
+        draw::Draw::Ring(a, _, _, c) => (1, middle(a), c),
+        draw::Draw::Icon { area, color, .. } => (2, middle(area), color),
+        draw::Draw::Text { label, x, y, color, .. } => (2, (*x + label.width / 2., *y - label.ascent + label.height / 2.), color),
+        _ => return None,
+    })
 }
 
 /// cubic-bezier(x1, y1, x2, y2) of CSS.

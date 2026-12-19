@@ -189,6 +189,8 @@ pub struct Pose {
 pub struct Frame {
     pub draws: Vec<Draw>,
     pub spots: Vec<Spot>,
+    /// Background of the knob of the lever, in `draws`.
+    pub knob: Option<usize>,
     /// How far the open sheet can scroll.
     pub overflow: f32,
 }
@@ -1218,6 +1220,7 @@ impl Build<'_> {
             Control::Brake => rgba(0xbd5a18e6),
             Control::Coast => rgba(0x33404fe0),
         };
+        self.out.knob = Some(self.out.draws.len());
         self.draw(Draw::Fill(knob, 9., back));
         let border = if self.pose.gripped { WHITE } else { rgba(0xffffffd0) };
         self.draw(Draw::Ring(knob, 9., s.border(1.5), border));
