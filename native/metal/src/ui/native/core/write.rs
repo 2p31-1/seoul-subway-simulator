@@ -41,6 +41,8 @@ pub(super) enum Draw {
 }
 pub(super) struct Op {
     pub key: u64,
+    /// What a backdrop blurs: the keys of all operations below it.
+    pub below: u64,
     /// Device pixels: left, top, right, bottom.
     pub bounds: [i32; 4],
     pub matrix: Matrix,
@@ -241,7 +243,7 @@ impl<A> Writer<'_, A> {
             _ if empty(bounds) => return,
             _ => (),
         }
-        self.ops.push(Op { key: key.0.finish(), bounds, matrix: m, draw });
+        self.ops.push(Op { key: key.0.finish(), below: 0, bounds, matrix: m, draw });
     }
 
     fn matrix(&self, index: usize) -> Matrix {
