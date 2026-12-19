@@ -53,6 +53,19 @@ pub struct Flight {
     pitch: f64,
     height: f64,
     radius: f64,
+    /// `stand` has put the eye where the land would not let it be.
+    fixed: bool,
+}
+
+/// Where a capture puts the eye. Angles are radians, to the right and up.
+#[derive(Clone, Copy, Debug)]
+pub enum Stand {
+    /// Around the train, with the usual radius and height where none is given.
+    Orbit { radius: Option<f64>, height: Option<f64> },
+    /// Looking from a point of the world at another.
+    World { eye: Vector3, target: Vector3 },
+    /// From the nose of the train: along the track, to the right and up.
+    Track { along: f64, right: f64, up: f64 },
 }
 
 impl Default for Flight {
@@ -67,6 +80,7 @@ impl Default for Flight {
             pitch: 0.,
             height: 54.,
             radius: NORMAL_RADIUS,
+            fixed: false,
         }
     }
 }
@@ -78,6 +92,7 @@ impl Flight {
     }
     /// `from` is the eye to continue from, as position and rotation.
     pub fn reset(&mut self, course: &Course, land: &impl Terrain, mode: FlightMode, d: f64, from: Option<(Vector3, Quaternion)>) {
+        self.fixed = false;
         self.distance = d;
         if mode == FlightMode::Glide {
             let p = course.frame(d);
@@ -134,6 +149,53 @@ impl Flight {
             self.pitch = clamp(self.pitch - dy * 0.004, -1.56, 1.56);
         }
     }
+    /// `arrange` of js/host/index.js, after `reset`. `d` is the position of
+    /// the train.
+    pub fn stand(&mut self, c: &Course, land: &impl Terrain, mode: FlightMode, d: f64, stand: Option<Stand>, turn: f64, tilt: f64) {
+        match stand {
+            Some(Stand::Orbit { radius, height }) if mode == FlightMode::Drone => {
+                self.radius = radius.unwrap_or(self.radius);
+                self.height = height.unwrap_or(self.height);
+            }
+            Some(Stand::World { eye, target }) if mode == FlightMode::Free => {
+                let flat = js::hypot(&[target.x - eye.x, target.z - eye.z]);
+                let mut best = f64::INFINITY;
+                let mut at = 0.;
+                while at <= c.length {
+                    let q = c.frame(at);
+                    let r = js::hypot(&[q.x - eye.x, q.z - eye.z]);
+                    if r < best {
+                        best = r;
+                        self.distance = at;
+                    }
+                    at += 8.;
+                }
+                self.position = eye;
+                self.yaw = js::atan2(eye.x - target.x, eye.z - target.z);
+                self.pitch = js::atan2(target.y - eye.y, flat);
+                // Sets `sky`. A fixed view may stand below ground.
+                self.update(c, land, mode, d);
+                self.position = eye;
+                self.fixed = true;
+            }
+            Some(Stand::Track { along, right, up }) if mode == FlightMode::Free => {
+                self.distance = d + along;
+                let at = c.place(self.distance, right, up);
+                self.position = v3(at.x, at.y, at.z);
+                self.yaw = c.frame(self.distance).yaw;
+                self.pitch = 0.;
+            }
+            _ => {}
+        }
+        match mode {
+            FlightMode::Drone => self.yaw -= turn,
+            FlightMode::Free => {
+                self.yaw -= turn;
+                self.pitch += tilt;
+            }
+            FlightMode::Glide => self.glide.turn(-turn, tilt),
+        }
+    }
     pub fn zoom(&mut self, delta: f64) {
         self.radius = clamp(self.radius * js::exp(delta * 0.0016), 5., 350.);
     }
@@ -156,6 +218,9 @@ impl Flight {
         }
     }
     pub fn update(&mut self, c: &Course, land: &impl Terrain, mode: FlightMode, d: f64) {
+        if self.fixed {
+            return;
+        }
         let mut v = self.position;
         if mode == FlightMode::Drone {
             let nose = d + c.half_train;

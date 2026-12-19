@@ -129,6 +129,8 @@ pub struct View<'a> {
     pub layer: Option<Layer>,
 }
 
+/// Milliseconds after which a control explains itself.
+const TIP_AFTER: f64 = 700.;
 /// How a thrown list slows down, per millisecond, as on the phone itself.
 const DECAY: f32 = 0.998;
 /// Points per millisecond at which it stops.
@@ -161,6 +163,10 @@ pub struct Interface {
     open: Option<Open>,
     list: Option<List>,
     focus: Option<Focus>,
+    /// A control which was reached with the Tab key.
+    ring: Option<Act>,
+    /// What the pointer rests on, since when and where.
+    rest: Option<(Act, f64, [f32; 2])>,
     toast: Option<(String, f64)>,
     /// Offsets of everything which scrolls.
     scrolls: HashMap<Act, f32>,
@@ -221,6 +227,8 @@ impl Interface {
             open: None,
             list: None,
             focus: None,
+            ring: None,
+            rest: None,
             toast: None,
             scrolls: HashMap::new(),
             hands,
@@ -316,7 +324,7 @@ impl Interface {
         self.scrolls.remove(&Act::Sheet);
     }
     fn shut(&mut self) {
-        (self.open, self.list, self.focus) = (None, None, None);
+        (self.open, self.list, self.focus, self.ring) = (None, None, None, None);
         self.release();
     }
     fn release(&mut self) {
@@ -470,6 +478,16 @@ impl Interface {
         let time = self.prefs.fixed_time().unwrap_or(&words[..5]).to_owned();
         let booked = self.booking.as_ref().map(|b| b.describe(&self.catalog, self.pick.route));
         let (query, light) = (self.query(), self.light());
+        let field = self.focus.map(|f| match f {
+            Focus::Query => Act::Query,
+            Focus::Clock(act, _) => act,
+        });
+        self.hands.focus = field.or(self.ring);
+        let focus = self.focus;
+        let part = |act: Act| match focus {
+            Some(Focus::Clock(a, c)) if a == act => Some(c.part as usize),
+            _ => None,
+        };
         let offset = |act: Act| self.scrolls.get(&act).copied().unwrap_or(0.);
 
         let mut ui = Ui::new(BLOCK.width(width).height(height), &mut self.hands, scale);
@@ -493,6 +511,7 @@ impl Interface {
                     car: self.car,
                     booked: booked.as_ref(),
                     time: &shown,
+                    typed: part(Act::StartTime),
                     fixed: self.prefs.fixed_time().is_some(),
                     clock: &words,
                     muted: self.prefs.muted,
@@ -532,6 +551,7 @@ impl Interface {
                     settings = Settings {
                         light: LIGHTS[light].1,
                         time: &scene_time,
+                        typed: part(Act::SceneTime),
                         weather: WEATHERS.iter().position(|w| *w == self.prefs.weather).unwrap_or(0),
                         on: &on,
                         quality: QUALITIES.iter().find(|q| q.0 == self.prefs.quality).map_or("", |q| q.1),
@@ -559,6 +579,7 @@ impl Interface {
                         holiday: t.holiday,
                         kind: t.kind.name(),
                         time: &train_time,
+                        typed: part(Act::TrainTime),
                         other: match &*route.code {
                             "K5" => Some("마천 지선"),
                             "K5M" => Some("하남 본선"),
@@ -587,6 +608,12 @@ impl Interface {
             // The field is where the last frame had it.
             let popup = Popup { field: l.choice, names: &l.names, closed: &l.closed, at: l.at, scroll: l.scroll, touch: self.space.touch };
             popup.show(&mut ui, &self.tree, (width, height));
+        }
+        if let Some((act, since, [x, y])) = self.rest.filter(|_| self.held.is_empty() && !self.space.touch)
+            && self.now - since >= TIP_AFTER
+            && let Some(text) = act.tip()
+        {
+            sheet::tip(&mut ui, text, x, y, (width, height));
         }
         let mut tree = ui.tree;
         tree.place(width, height);
@@ -625,7 +652,7 @@ impl Interface {
         match e {
             Event::Point { phase, id, x, y, touch } => self.point(phase, id, x, y, touch),
             Event::Leave => {
-                self.hands.over = None;
+                (self.hands.over, self.rest) = (None, None);
                 false
             }
             Event::Wheel { x, y, dx, dy } => self.wheel(x, y, dx, dy),
@@ -767,6 +794,7 @@ impl Interface {
         let act = under.filter(|u| u.1).map(|u| u.0);
         match phase {
             Phase::Down => {
+                (self.ring, self.rest) = (None, None);
                 self.hands.over = act;
                 self.held.retain(|f| f.id != id);
                 if self.focus.is_some() && !matches!(act, Some(Act::Query | Act::StartTime | Act::TrainTime | Act::SceneTime)) {
@@ -788,6 +816,8 @@ impl Interface {
                     if !touch {
                         self.hands.over = act;
                         self.hover(act);
+                        let same = self.rest.filter(|r| Some(r.0) == act);
+                        self.rest = act.map(|a| same.map_or((a, self.now, [x, y]), |r| (a, r.1, if self.now - r.1 < TIP_AFTER { [x, y] } else { r.2 })));
                     }
                     return under.is_some();
                 };
@@ -911,7 +941,7 @@ impl Interface {
     fn shown_time(&self, act: Act) -> String {
         let field = self.tree.nodes.iter().find(|n| n.action == Some(act)).map(|n| &n.content);
         match field {
-            Some(crate::core::layout::Content::Field(crate::core::Field::Time(t))) => t.clone(),
+            Some(crate::core::layout::Content::Field(crate::core::Field::Time(t, _))) => t.clone(),
             _ => "12:00".into(),
         }
     }
@@ -972,7 +1002,16 @@ impl Interface {
         }
         match (key, &mut self.open) {
             (Key::Escape, Some(_)) => self.shut(),
-            (Key::Enter | Key::Tab, _) if self.focus.is_some() => self.blur(),
+            (Key::Enter, _) if self.focus.is_some() => self.blur(),
+            (Key::Tab, _) => self.move_ring(),
+            (Key::Enter | Key::Space, _) if self.ring.is_some() => {
+                let act = self.ring.unwrap();
+                if self.screen == Screen::Trip && self.open.is_none() {
+                    self.requests.push(Request::Tap(act));
+                } else {
+                    self.tap(act, 0., 0.);
+                }
+            }
             (Key::Up | Key::Down, Some(Open::Trains(t))) if !t.rows.is_empty() => {
                 let last = t.rows.len() - 1;
                 let at = if key == Key::Down { (t.active + 1).min(last) } else { t.active.saturating_sub(1) };
@@ -988,6 +1027,22 @@ impl Interface {
         true
     }
 
+    /// On to the next control, in reading order, and round again.
+    fn move_ring(&mut self) {
+        let list = self.reachable();
+        let now = match self.focus {
+            Some(Focus::Query) => Some(Act::Query),
+            Some(Focus::Clock(act, _)) => Some(act),
+            None => self.ring,
+        };
+        self.blur();
+        let at = now.and_then(|n| list.iter().position(|a| *a == n));
+        self.ring = list.get(at.map_or(0, |i| (i + 1) % list.len().max(1))).copied();
+        if let Some(act @ (Act::Query | Act::StartTime | Act::SceneTime | Act::TrainTime)) = self.ring.take_if(|a| matches!(a, Act::Query | Act::StartTime | Act::SceneTime | Act::TrainTime)) {
+            let left = self.tree.nodes.iter().find(|n| n.action == Some(act)).map_or(0., |n| n.area()[0]);
+            self.focus_on(act, left);
+        }
+    }
     fn tap(&mut self, act: Act, x: f32, y: f32) {
         match act {
             Act::Group(i) => self.choose(self.catalog.choose(i.into(), None, 1), true),

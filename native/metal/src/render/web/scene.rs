@@ -9,7 +9,7 @@ use super::{
     material::{Material, Side},
     native::{NATIVE, Native},
     profile::{Profiler, Stamp},
-    program::{LIBRARY, Lights, Params, Source},
+    program::{LIBRARY, Lights, Params, Source, hash, origin},
     scn::{self, Background, Bundle, Frustum, Kind, Light, Pass},
     texture::{self, Look, Mipper},
 };
@@ -258,7 +258,7 @@ pub struct Renderer {
     /// 프로그램의 자리에 맞춰 쓴 재질 값.
     blocks: Map<u32, Vec<(usize, Vec<u8>)>>,
     pub(super) draws: Map<u32, Arc<scn::Draw>>,
-    passes: Vec<Pass>,
+    pub(super) passes: Vec<Pass>,
     /// 지금 패스 목록을 이미 그렸다. 렌더 타깃은 새 묶음이 올 때까지 다시 그리지 않는다.
     drawn: bool,
     lists: HashMap<(String, u32, Option<[u32; 4]>), Vec<u32>>,
@@ -395,12 +395,6 @@ fn light_values(lights: &[Light], view: &DMat4) -> (Values, Lights) {
     (out, n)
 }
 
-pub(super) fn hash(text: &[&str]) -> u64 {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut h = DefaultHasher::new();
-    text.hash(&mut h);
-    h.finish()
-}
 
 impl Renderer {
     /// 필요한 기능을 갖춘 기기를 새로 연다.
@@ -1276,8 +1270,8 @@ impl Renderer {
         *self.failures.entry(reason).or_default() += 1;
     }
 
-    /// 물체와 재질의 조합에 맞는 프로그램과 파이프라인.
-    fn prepare(&mut self, c: &Context, d: &scn::Draw, m: &Material, slot: Slot) -> Result<Prepared, String> {
+    /// 물체와 재질의 조합에 맞는 셰이더 변형과 그 원문.
+    fn variant<'a>(&self, c: &Context, d: &scn::Draw, m: &'a Material, slot: Slot) -> Result<(Params, &'a str, u64, Source), String> {
         let geometry = self.geometry.get(&d.geometry).ok_or("형상이 없습니다.")?;
         let instances = d.instances.map(|i| self.instances.get(&i).ok_or("인스턴스가 없습니다."));
         let instances = instances.transpose()?;
@@ -1322,8 +1316,8 @@ impl Renderer {
             srgb_output: false,
             lights: c.lights,
         };
-        let (origin, mut source) = match custom {
-            Some((origin, source)) => (*origin, source.clone()),
+        let (from, mut source) = match custom {
+            Some((from, source)) => (*from, source.clone()),
             None => (
                 0,
                 LIBRARY
@@ -1336,15 +1330,20 @@ impl Renderer {
         if own {
             source.defines.extend(m.defines.clone());
         }
+        Ok((params, if own { &m.key } else { "" }, origin(from, &source), source))
+    }
+
+    /// 물체와 재질의 조합에 맞는 프로그램과 파이프라인.
+    fn prepare(&mut self, c: &Context, d: &scn::Draw, m: &Material, slot: Slot) -> Result<Prepared, String> {
+        let (shadow, masked, side) = (c.output.color.is_none(), m.masked, slot.side);
         let topology = match d.kind {
             Kind::Mesh | Kind::Points => g::PrimitiveTopology::TriangleList,
             Kind::Segments => g::PrimitiveTopology::LineList,
             Kind::Line => g::PrimitiveTopology::LineStrip,
             Kind::Unknown => return Err("그리지 않는 종류".into()),
         };
-        let defines = serde_json::to_string(&source.defines).unwrap();
-        let origin = hash(&[&origin.to_string(), &defines]);
-        let shader = self.gpu.shader(&params, if own { &m.key } else { "" }, origin, &source)?;
+        let (params, key, origin, source) = self.variant(c, d, m, slot)?;
+        let shader = self.gpu.shader(&params, key, origin, &source)?;
         let geometry = &self.geometry[&d.geometry];
         let instances = d.instances.map(|i| &self.instances[&i]);
         let inputs = self.gpu.shaders[shader]
@@ -1428,6 +1427,31 @@ impl Renderer {
             fragment: !shadow || masked || custom_discards(&source, &m.kind),
         });
         Ok(Prepared { shader, pipeline })
+    }
+
+    /// 처음 나온 조합의 셰이더를 한꺼번에 번역한다. 하나씩 하면 새 장면의 첫 화면이 늦다.
+    fn translate_new(&mut self, c: &Context, class: u32, list: &[(Arc<scn::Draw>, u32, Side)]) {
+        let mut found = vec![];
+        for (d, material, side) in list {
+            let slot = Slot {
+                draw: d.id,
+                material: *material,
+                class,
+                side: *side,
+                mirrored: d.world.determinant() < 0.,
+            };
+            if self.prepared.contains_key(&slot) {
+                continue;
+            }
+            if let Some(m) = self.materials.get(material)
+                && let Ok((params, key, origin, source)) = self.variant(c, d, m, slot)
+            {
+                found.push((params, key.to_string(), origin, source));
+            }
+        }
+        if !found.is_empty() {
+            self.gpu.translate_all(found.iter().map(|(p, k, o, s)| (p.clone(), k.as_str(), *o, s.clone())).collect());
+        }
     }
 
     fn item(&mut self, c: &mut Context, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, class: u32, d: &scn::Draw, material: u32, side: Side) -> Option<Item> {
@@ -1779,7 +1803,7 @@ impl Renderer {
         let mut list = p.list.clone();
         self.add_native(&mut list, &p.hidden, p.camera.layers as u32, p.camera.world.w_axis.truncate());
         let [solid, clear] = self.visible(&list, &(p.camera.projection * p.camera.view));
-        let mut items = vec![];
+        let mut list = vec![];
         for id in solid.into_iter().chain(clear) {
             let d = self.draws[&id].clone();
             let m = &self.materials[&d.material];
@@ -1789,9 +1813,12 @@ impl Renderer {
                 Side::Back => &[Side::Back],
                 Side::Double => &[Side::Double],
             };
-            for side in sides {
-                items.extend(self.item(&mut c, arena, materials, class, &d, d.material, *side));
-            }
+            list.extend(sides.iter().map(|side| (d.clone(), d.material, *side)));
+        }
+        self.translate_new(&c, class, &list);
+        let mut items = vec![];
+        for (d, material, side) in &list {
+            items.extend(self.item(&mut c, arena, materials, class, d, *material, *side));
         }
         items
     }
@@ -1817,7 +1844,7 @@ impl Renderer {
         };
         let class = self.class(&c);
         let frustum = Frustum::new(v.projection * v.view);
-        let mut items = vec![];
+        let mut throwers = vec![];
         for id in list {
             let Some(d) = self.draws.get(id) else {
                 continue;
@@ -1835,7 +1862,12 @@ impl Renderer {
                 Side::Double => Side::Double,
             });
             let (d, material) = (d.clone(), d.depth.unwrap_or(d.material));
-            items.extend(self.item(&mut c, arena, materials, class, &d, material, side));
+            throwers.push((d, material, side));
+        }
+        self.translate_new(&c, class, &throwers);
+        let mut items = vec![];
+        for (d, material, side) in &throwers {
+            items.extend(self.item(&mut c, arena, materials, class, d, *material, *side));
         }
         items.sort_by_key(|i| (i.pipeline, i.keys[1]));
         items
@@ -2333,6 +2365,11 @@ impl Renderer {
             .filter(|t| t.format == HDR && !t.cube)
             .map(|t| self.read(&t.texture, 8))
             .collect()
+    }
+
+    /// 앱에 든 목록의 셰이더를 다른 스레드에서 미리 만든다. 앱을 열자마자 한 번 부른다.
+    pub fn warm(&self) {
+        self.gpu.warmer.start(&self.gpu.device, &self.gpu.memo, super::warm::list());
     }
 
     pub fn profile(&mut self, on: bool) {

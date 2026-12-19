@@ -133,6 +133,11 @@ void seoul_metal_app_end_editing(const SeoulMetalApp *app);
 
 /* Collect the elements of the page (VoiceOver, UI tests). */
 void seoul_metal_app_describe(const SeoulMetalApp *app, bool on);
+/* Reduce Motion, a running screen reader and Increase Contrast. */
+void seoul_metal_app_set_comfort(const SeoulMetalApp *app, bool still, bool steady, bool contrast);
+/* What a finger on the lever should feel, once: 0 nothing, 1 a step,
+ * 2 neutral, 3 emergency brake. */
+uint32_t seoul_metal_app_haptic(const SeoulMetalApp *app);
 /* What changed since the last call. */
 #define SEOUL_METAL_APP_STATE (1u << 0)
 #define SEOUL_METAL_APP_ELEMENTS (1u << 1)

@@ -7,6 +7,7 @@ pub struct Settings<'a> {
     pub light: &'a str,
     /// "12:00"
     pub time: &'a str,
+    pub typed: Option<usize>,
     /// 맑음, 흐림, 비, 눈, 안개
     pub weather: usize,
     /// Switches which are on.
@@ -37,7 +38,7 @@ impl Settings<'_> {
             });
             ui.add(COLUMN, |ui| {
                 ui.say(LABEL, "시각 설정");
-                ui.field(Act::SceneTime, field, Field::Time(self.time.to_owned()));
+                ui.field(Act::SceneTime, field, Field::Time(self.time.to_owned(), self.typed));
             });
         });
         let note = Type::new(12., 400., css("#96a8bd")).line(1.85);
