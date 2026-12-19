@@ -151,7 +151,9 @@ impl RailWorld {
         street_materials(&kit);
         water_material(&kit);
         let signs = SignSheet::of(&kit);
-        // None of these waits for another.
+        // None of these waits for another. The trains make materials in no
+        // fixed order there, so they get their places when they are shown.
+        kit.order_by_draws(true);
         let (own, other, dispatch, blocks, ground) = std::thread::scope(|s| {
             let own = s.spawn(|| Player::assemble(c, &kit, sim, net));
             let other = s.spawn(|| OtherTrains::assemble(c, &kit));
@@ -167,6 +169,7 @@ impl RailWorld {
             });
             (done(own), done(other), done(dispatch), done(blocks), ground)
         });
+        kit.order_by_draws(false);
         let ((land, data, hills, power), blocks) = (ground?, blocks?);
         land.attach_verges();
         let grounds = Grounds::new(&land, &kit, hills, power);
@@ -192,7 +195,7 @@ impl RailWorld {
         let mut player = Player::new(own, &kit, sink, dispatch);
         player.prepare();
         // The threads of the workshop make materials in any order.
-        kit.order_by_draws();
+        kit.order_by_draws(true);
         let workshop = Workshop { course: course.clone(), kit: kit.clone(), net: net.clone(), grounds: grounds.clone(), city: city.clone() };
         let mut out = Self {
             view: View::new(c, mode, aspect),
