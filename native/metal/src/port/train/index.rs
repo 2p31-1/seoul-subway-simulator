@@ -709,18 +709,42 @@ mod tests {
         });
     }
 
+    /// Milliseconds this thread has worked. Other programs do not count.
+    fn worked() -> f64 {
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        // CLOCK_THREAD_CPUTIME_ID
+        (unsafe { clock_gettime_nsec_np(16) }) as f64 / 1e6
+    }
     /// `cargo test --release -p seoul-port train_build_time -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn train_build_time() {
-        for code in ["K2", "K3", "K5", "K9", "Kb", "Ko", "T"] {
-            let kit = Surfaces::default();
-            let start = std::time::Instant::now();
-            let train = make_train(&kit, "time", code, get_train_spec(code, None), &blank(), false);
-            let whole = start.elapsed();
-            let start = std::time::Instant::now();
-            let model = saloon(&train.spec, Role::Coach, &train.coatings);
-            println!("{code}: set {whole:?}, one more interior {:?} ({} draws)", start.elapsed(), model.draws.len());
+        let best = |work: &dyn Fn()| {
+            let run = || {
+                let start = worked();
+                work();
+                worked() - start
+            };
+            (0..5).map(|_| run()).fold(f64::INFINITY, f64::min)
+        };
+        for code in ["K1", "K2", "K3", "K5", "K9", "Kb", "Ke", "Ko", "T"] {
+            let (kit, spec) = (Surfaces::default(), get_train_spec(code, None));
+            let train = make_train(&kit, "time", code, spec.clone(), &blank(), false);
+            let body = |role, distant| best(&|| drop(parts(build_coach(&spec, role, false, distant))));
+            let inside = |role| best(&|| drop(saloon(&spec, role, &train.coatings)));
+            println!(
+                "{code}: body {:.1} {:.1} {:.1}, far body {:.1} {:.1} {:.1}, interior {:.1} {:.1} ms",
+                body(Role::Lead, false),
+                body(Role::Coach, false),
+                body(Role::Rear, false),
+                body(Role::Lead, true),
+                body(Role::Coach, true),
+                body(Role::Rear, true),
+                inside(Role::Lead),
+                inside(Role::Coach)
+            );
         }
     }
 }
