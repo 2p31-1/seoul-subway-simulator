@@ -1,9 +1,560 @@
-//! src/scene/world.ts, in three parts: where the train and the eye are,
-//! how the scene is lit, and which stretches of track and stations exist.
+//! src/scene/world.ts. `RailWorld` puts the parts of the scene together
+//! and runs one frame; what it shows goes to a `SceneSink`, and what the
+//! renderer needs besides is in its public fields.
 pub mod build;
+pub mod controls;
+pub mod ground;
 pub mod lighting;
 pub mod pieces;
+pub mod player;
+#[cfg(any(test, feature = "oracle"))]
+pub mod stage;
+pub mod state;
 pub mod stream;
 #[cfg(test)]
 mod tests;
+pub mod trains;
 pub mod view;
+pub mod work;
+
+use self::ground::{GroundStream, GroundView, Grounds};
+use self::lighting::{Lamps as Switches, Lighting, Portal, lights, portals};
+use self::pieces::Shown;
+use self::player::Player;
+use self::stream::{Stream, urgent};
+use self::trains::OtherTrains;
+use self::view::{Mode, View};
+use self::work::{Job, Key, Piece, Queue, Rank, Section, Workshop};
+use super::adaptive::ResolutionPolicy;
+use super::airport_stations::airport_light;
+use super::bridges::spans;
+use super::cityscape::{self, Blocks, City, Skyline, near_daylight};
+use super::clearance::Clearance;
+use super::far_bridges::FarBridges;
+use super::glide::{Controls, Terrain};
+use super::gyeongwon_river::CrossingMotion;
+use super::land::{Land, Surface};
+use super::materials::{LightMode, lighting_mode};
+use super::riverbus::RiverBus;
+use super::rivers::{self, Reflection, Rivers, WATER, water_material};
+use super::road_traffic::park;
+use super::seoul_land::SeoulLand;
+use super::signal_traffic::Estimates;
+use super::station::Station;
+use super::street_finish::{SignSheet, street_lighting, street_materials};
+use super::street_walkers::Parade;
+use super::train_contact::Contact;
+use super::wayside::Lamps;
+use super::weather::{GroundCover, WeatherEffects, WeatherFrame};
+use crate::course::Course;
+use crate::lines::Network;
+use crate::material::{Mat, Surfaces, mat};
+use crate::model::{ModelId, SceneSink};
+use crate::seoul::city::read;
+use crate::seoul::dispatch::Dispatch;
+use crate::seoul::environment::{Preferences, Quality, Weather};
+use crate::seoul::service::{read_runs, runs_file};
+use crate::simulation::{self, Phase, Simulation};
+use crate::train::player::FeedShots;
+use crate::train::saloon_profile::passenger_seat;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+const GLAZING: Mat = mat("gwangmyeong-glazing");
+
+struct Track {
+    shown: Shown,
+    lamps: Option<Lamps>,
+    crossing: Option<CrossingMotion>,
+}
+struct Stop {
+    station: Box<Station>,
+    /// Drawn in this order: the leaves of the passing track, the body, then
+    /// the three sets of sliding parts.
+    leaves: Option<[ModelId; 2]>,
+    body: Shown,
+    slides: [ModelId; 3],
+}
+/// The land and the roofs as a flight sees them.
+struct Air(Arc<City>, Arc<SeoulLand>);
+impl Terrain for Air {
+    fn ground(&self, x: f64, z: f64) -> f64 {
+        self.bed(x, z).max(self.1.data.water.river_surface(x, z))
+    }
+    fn bed(&self, x: f64, z: f64) -> f64 {
+        self.1.ground(x, z)
+    }
+    fn roof(&self, x: f64, z: f64) -> f64 {
+        self.0.roof(x, z)
+    }
+}
+
+/// The scene of one trip on a line of Seoul.
+pub struct RailWorld {
+    pub course: Arc<Course>,
+    pub kit: Arc<Surfaces>,
+    pub view: View,
+    pub player: Player,
+    pub others: OtherTrains,
+    /// For the renderer, after `render`.
+    pub lighting: Lighting,
+    pub weather: WeatherEffects,
+    pub reflection: Reflection,
+    /// The saloon cameras to draw before the scene.
+    pub feed: Option<FeedShots>,
+    pub resolution: ResolutionPolicy,
+    pub day: LightMode,
+    net: Arc<Network>,
+    air: Air,
+    stream: Stream,
+    work: Queue,
+    track: HashMap<i64, Track>,
+    stations: HashMap<usize, Stop>,
+    bridges: HashMap<usize, Option<Shown>>,
+    ground: GroundStream,
+    skyline: Skyline,
+    far_bridges: FarBridges,
+    rivers: Rivers,
+    water: ModelId,
+    planes: Vec<bool>,
+    river_bus: RiverBus,
+    parade: Parade,
+    portals: Vec<Portal>,
+    estimates: Estimates,
+    signs: Arc<SignSheet>,
+    minute: Option<f64>,
+    street_light: Option<(LightMode, Weather)>,
+    cover: Option<GroundCover>,
+    loaded: bool,
+}
+
+/// Threads that build. The rest of the machine draws and plays.
+fn threads() -> usize {
+    std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 6))
+}
+
+impl RailWorld {
+    /// Everything of the line that takes reading files or long sums. It may
+    /// run on any thread, before the first `render`.
+    pub fn open(sim: &Simulation, net: &Arc<Network>, mode: Mode, aspect: f64, sink: &mut dyn SceneSink) -> Result<Self, String> {
+        let course = sim.course.clone();
+        let c = &*course;
+        assert!(c.line.code.starts_with('K'), "only the lines of Seoul are ported");
+        let kit = Surfaces::open();
+        sink.begin(&kit);
+        street_materials(&kit);
+        water_material(&kit);
+        let signs = SignSheet::of(&kit);
+        let (files, blocks) = std::thread::scope(|s| {
+            let blocks = s.spawn(Blocks::load);
+            (Grounds::load_files(), blocks.join().unwrap())
+        });
+        let ((data, hills, power), blocks) = (files?, blocks?);
+        let land = SeoulLand::new(&course, &data, &Arc::new(Clearance::new(c)));
+        land.attach_verges();
+        let grounds = Grounds::new(&land, &kit, hills, power);
+        let (floor, sky) = (grounds.clearance(), grounds.clone());
+        let mut city = City::new(
+            course.clone(),
+            kit.clone(),
+            land.clone(),
+            Box::new(move |x, z, w, l, yaw| floor(x, z, w, l, yaw)),
+            land.roads.clone(),
+            blocks,
+            Box::new(move |b, x, z, tower| sky.skyline(b, x, z, tower)),
+            park,
+        );
+        city.streets = Some(grounds.on_street());
+        let city = Arc::new(city);
+        let roofs = Arc::downgrade(&city);
+        land.set_roofs(move |x, z| roofs.upgrade().map_or(f64::NEG_INFINITY, |city| city.roof(x, z)));
+        let (rivers, model) = Rivers::new(c, &data.water);
+        let planes = model.draws.iter().take(model.draws.len() - 2).map(|d| d.visible).collect();
+        let water = sink.insert(model);
+
+        let dispatch = matches!(c.line.code.as_bytes(), [b'K', b'2'..=b'8', ..]).then(|| dispatch(sim, net));
+        let mut player = Player::new(&course, &kit, sink, sim, net, dispatch);
+        player.prepare();
+        let workshop = Workshop { course: course.clone(), kit: kit.clone(), net: net.clone(), grounds: grounds.clone(), city: city.clone() };
+        let mut out = Self {
+            view: View::new(c, mode, aspect),
+            others: OtherTrains::new(&course, &kit, sink, sim.position),
+            player,
+            lighting: Lighting::default(),
+            weather: WeatherEffects::default(),
+            reflection: Reflection::default(),
+            feed: None,
+            resolution: ResolutionPolicy::new(),
+            day: LightMode::Day,
+            net: net.clone(),
+            air: Air(city.clone(), land.clone()),
+            stream: Stream::default(),
+            work: workshop.open(threads()),
+            track: HashMap::new(),
+            stations: HashMap::new(),
+            bridges: HashMap::new(),
+            ground: GroundStream::new(&grounds),
+            skyline: Skyline::new(city, &data.towers),
+            far_bridges: FarBridges::new(&kit, c),
+            rivers,
+            water,
+            planes,
+            river_bus: RiverBus::default(),
+            parade: Parade::default(),
+            portals: portals(c),
+            estimates: Estimates::default(),
+            signs,
+            minute: None,
+            street_light: None,
+            cover: None,
+            loaded: false,
+            course,
+            kit,
+        };
+        out.switch_to(sim, mode, sink);
+        Ok(out)
+    }
+    pub fn switch_to(&mut self, sim: &Simulation, mode: Mode, sink: &mut dyn SceneSink) {
+        if mode.flight().is_some() || self.view.flying() {
+            self.stream.refresh();
+        }
+        self.view.switch_to(&self.course, &self.air, &state::motion(sim), mode);
+        self.player.set_car(&self.kit, sink, self.view.listener_car());
+    }
+    pub fn passenger_choice(&mut self, sim: &Simulation, index: usize, sitting: bool, sink: &mut dyn SceneSink) {
+        self.view.passenger_choice(&self.course, &self.air, &state::motion(sim), &self.player.body, index, sitting);
+        self.player.set_car(&self.kit, sink, self.view.car);
+    }
+    pub fn reset(&mut self, sim: &Simulation) {
+        self.view.reset(&self.course, &self.air, &state::motion(sim));
+    }
+    pub fn move_flight(&mut self, dt: f64, held: Controls) {
+        self.view.move_flight(&self.air, dt, held);
+    }
+    pub fn move_cab(&mut self, metres: f64) {
+        self.view.move_cab(&self.player.body, metres);
+    }
+    pub fn zoom(&mut self, amount: f64) {
+        self.view.zoom(&self.course, amount);
+    }
+    /// Lines 2 to 8 have a dispatch screen on the desk.
+    pub fn focus_dispatch(&mut self) {
+        if self.player.has_dispatch() {
+            self.view.focus_dispatch(&self.course);
+        }
+    }
+    pub fn walk(&mut self, forward: f64, across: f64) {
+        self.view.walk(&self.player.body, forward, across);
+    }
+    /// `updateSettings`, after a change of the preferences.
+    pub fn update_settings(&mut self) {
+        self.minute = None;
+        self.resolution.reset();
+    }
+    /// `audioMode`
+    pub fn audio_mode(&self) -> Mode {
+        if self.view.flying() { Mode::Exterior } else { self.view.mode }
+    }
+    /// New names on the signs: the stations are built again.
+    pub fn refresh_signs(&mut self, sink: &mut dyn SceneSink) {
+        for i in self.stream.rebuild_stations() {
+            self.drop_station(i, sink);
+        }
+    }
+
+    fn update_day(&mut self, sim: &Simulation, prefs: &Preferences) {
+        let clock = sim.environment_start + sim.elapsed * 1000.;
+        let minute = (clock / 60000.).floor();
+        if self.minute == Some(minute) {
+            return;
+        }
+        self.minute = Some(minute);
+        self.day = lighting_mode(prefs.light.filter(|_| prefs.time.is_empty()), clock);
+        if self.course.line.code == "Ke" {
+            airport_light(&self.kit, self.day);
+        }
+    }
+    fn drop_station(&mut self, i: usize, sink: &mut dyn SceneSink) {
+        if self.work.cancel(Key::Station(i)) {
+            return;
+        }
+        if let Some(stop) = self.stations.remove(&i) {
+            stop.body.remove(&self.kit, sink);
+            stop.slides.into_iter().chain(stop.leaves.into_iter().flatten()).for_each(|id| sink.remove(id));
+            stop.station.labels.dispose();
+        }
+    }
+    fn accept(&mut self, key: Key, piece: Piece, sink: &mut dyn SceneSink) {
+        match (key, piece) {
+            (Key::Section(i), Piece::Section(Section { model, lamps, crossing })) => {
+                self.track.insert(i, Track { shown: Shown::new(model, sink), lamps, crossing });
+            }
+            (Key::Station(i), Piece::Station(mut station)) => {
+                let leaves = station.passing.as_ref().map(|p| p.leaves.each_ref().map(|l| sink.insert(l.model.clone())));
+                let body = Shown::new(std::mem::take(&mut station.model), sink);
+                let slides = [&station.slide_a, &station.slide_b, &station.steps].map(|s| sink.insert(s.model.clone()));
+                self.stations.insert(i, Stop { station, leaves, body, slides });
+            }
+            (Key::Bridge(i), Piece::Bridge(model)) => {
+                self.bridges.insert(i, Some(Shown::new(model, sink)));
+            }
+            (Key::Plot(plot), Piece::Plot(built)) => self.ground.accept(plot, built, sink),
+            (Key::Town(job), Piece::Town(piece)) => self.skyline.accept(sink, job, piece),
+            _ => unreachable!("a piece of another kind"),
+        }
+    }
+    /// Put what has been built on screen. `until` waits for all pieces up to
+    /// that rank.
+    fn collect(&mut self, until: Option<Rank>, sink: &mut dyn SceneSink) {
+        loop {
+            let wait = until.is_some_and(|rank| self.work.owes(rank as u8));
+            let Some((key, piece)) = (if wait { self.work.wait() } else { self.work.poll() }) else { break };
+            self.accept(key, piece, sink);
+        }
+        for piece in self.work.take_discarded() {
+            piece.discard(&self.kit);
+        }
+    }
+
+    /// `advance`: what stands around the viewer.
+    fn advance(&mut self, sim: &Simulation, prefs: &Preferences, until: Option<Rank>, sink: &mut dyn SceneSink) {
+        self.update_day(sim, prefs);
+        let course = self.course.clone();
+        let c = &*course;
+        let flight = self.view.mode.flight();
+        if let Some(mode) = flight {
+            self.view.flight.update(c, &self.air, mode, sim.position);
+        }
+        let d = if flight.is_some() { self.view.flight.distance } else { sim.position };
+        if let Some(change) = self.stream.update(c, d, flight.is_some()) {
+            for i in change.drop_sections {
+                if !self.work.cancel(Key::Section(i))
+                    && let Some(track) = self.track.remove(&i)
+                {
+                    track.shown.remove(&self.kit, sink);
+                }
+            }
+            for i in change.drop_stations {
+                self.drop_station(i, sink);
+            }
+            for i in change.add_sections {
+                self.work.request(Key::Section(i), Rank::Track as u8, Job::Plain);
+            }
+            for i in change.add_stations {
+                self.work.request(Key::Station(i), Rank::Station as u8, Job::Plain);
+            }
+        }
+        // `Rivers.update`
+        for (i, q) in spans(c).iter().enumerate() {
+            let shown = q.a < d + 2160. && q.b > d - 2160.;
+            if shown && !self.bridges.contains_key(&i) {
+                self.bridges.insert(i, None);
+                self.work.request(Key::Bridge(i), Rank::Terrain as u8, Job::Plain);
+            } else if !shown && let Some(old) = self.bridges.remove(&i) {
+                self.work.cancel(Key::Bridge(i));
+                if let Some(old) = old {
+                    old.remove(&self.kit, sink);
+                }
+            }
+        }
+        for (i, (old, now)) in self.planes.iter_mut().zip(self.rivers.visible(d)).enumerate() {
+            if *old != now {
+                *old = now;
+                sink.set_draw_visible(self.water, i, now);
+            }
+        }
+        self.rivers.light(&self.kit, sim.elapsed, self.day);
+
+        let eye = self.view.flight.position;
+        let above = flight.is_some() && self.view.flight.sky;
+        let (x, z) = if above { (eye.x, eye.z) } else { (c.frame(d).x, c.frame(d).z) };
+        let active = above || near_daylight(c, d);
+        let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent: self.stream.extent(), distance: d };
+        self.ground.update(ground, prefs, &mut self.work, sink);
+        if self.street_light != Some((self.day, prefs.weather)) {
+            self.street_light = Some((self.day, prefs.weather));
+            street_lighting(&self.kit, self.day, prefs.weather);
+        }
+        let view = cityscape::View {
+            x,
+            z,
+            active,
+            mode: self.day,
+            clear: prefs.weather == Weather::Clear,
+            low: prefs.quality == Quality::Low,
+            terrain: prefs.terrain,
+            roads: prefs.roads,
+            cars: prefs.cars,
+        };
+        for job in self.skyline.update(sink, view) {
+            let rank = if matches!(job, cityscape::Job::Tile(..)) { Rank::Town } else { Rank::Distant };
+            self.work.request(Key::Town(job), rank as u8, Job::Plain);
+        }
+        self.far_bridges.update(sink, x, z, self.day, active && prefs.roads, Some(d));
+
+        // A station must be there when the train is about to enter it.
+        let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));
+        self.collect(until.or(late.then_some(Rank::Station)), sink);
+        self.signs.upload(sink);
+
+        let active = if sim.stopped() { sim.current } else { sim.target };
+        let board = state::board(sim);
+        for (&i, stop) in &mut self.stations {
+            let s = &mut stop.station;
+            let open = if i == sim.current { sim.doors } else { 0. };
+            let moved = s.update(open, sim.elapsed);
+            if moved.passing
+                && let (Some(passing), Some(ids)) = (&s.passing, stop.leaves)
+            {
+                for (leaf, id) in passing.leaves.iter().zip(ids) {
+                    leaf.model.draws.iter().enumerate().for_each(|(n, d)| sink.write_instances(id, n, 0, &d.instances));
+                }
+            }
+            s.labels.update_guide(if i == active { sim.position } else { f64::INFINITY }, open, sim.elapsed);
+            if moved.doors {
+                for (slide, id) in [&s.slide_a, &s.slide_b, &s.steps].into_iter().zip(stop.slides) {
+                    slide.instances().for_each(|(n, list)| sink.write_instances(id, n, 0, list));
+                }
+            }
+            s.update_board(&board);
+        }
+        let signals = state::signals(sim, &self.estimates);
+        for track in self.track.values_mut() {
+            if let Some(lamps) = &mut track.lamps
+                && let Some(range) = lamps.update(&signals)
+            {
+                sink.write_instances(track.shown.id, lamps.draw, range.start, &lamps.instances[range.clone()]);
+            }
+            if let Some(crossing) = &mut track.crossing {
+                crossing.update(sim.position, sim.elapsed, track.shown.id, sink);
+            }
+        }
+    }
+
+    /// One frame. `now` is in milliseconds, `unloading` the seconds since
+    /// the trip has ended. The first one waits for the surroundings, and
+    /// with `whole` every one leaves nothing for later, as for a capture.
+    pub fn render(&mut self, sim: &Simulation, prefs: &Preferences, now: f64, unloading: f64, whole: bool, sink: &mut dyn SceneSink) {
+        let course = self.course.clone();
+        let (c, low) = (&*course, prefs.quality == Quality::Low);
+        let until = if whole { Some(Rank::Distant) } else { (!self.loaded).then_some(Rank::Street) };
+        self.advance(sim, prefs, until, sink);
+        let settle = whole || !self.loaded;
+        self.loaded = true;
+
+        let motion = state::motion(sim);
+        let seat = |car: usize, side: f64| {
+            let seat = passenger_seat(&c.line.train, car as f64, side);
+            (seat.side, seat.z)
+        };
+        self.view.locate(c, &self.air, &self.player.body, &motion, prefs.shake, seat);
+        self.player.place(&self.kit, sink, sim, &self.view, settle);
+        self.player.board(sink, sim, &self.view, prefs.passengers, unloading);
+
+        let lamps = Switches { headlight: sim.headlight, foglight: sim.foglight };
+        self.lighting = lights(c, &self.portals, &self.view, &motion, lamps, self.player.body.floor, self.day);
+        if let Some(color) = self.lighting.glazing
+            && self.kit.has(GLAZING)
+        {
+            for copy in [false, true] {
+                self.kit.edit(GLAZING, copy, |m| m.color = color);
+            }
+        }
+        let frame = WeatherFrame {
+            course: c,
+            view: &self.view,
+            body: &self.player.body,
+            speed: sim.speed,
+            doors: sim.doors,
+            weather: prefs.weather,
+            day: self.day,
+        };
+        self.weather.update(&frame, &mut self.lighting);
+        self.cover = self.weather.cover_ground(&self.kit, self.ground.skins(), self.cover);
+        if !low {
+            self.lighting.reflect_station(c, &self.view);
+        }
+
+        // After a collision the other trains stand still.
+        if sim.derailment.is_none_or(|d| d.cause != super::derailment::Cause::Collision) {
+            self.others.update(&self.kit, sink, &sim.state());
+        }
+        self.lighting.oncoming(self.others.traffic.light);
+        let (eye, clock) = (self.view.eye.position, state::clock(sim));
+        self.parade.update(self.ground.walkers(), eye, sim.elapsed, clock, prefs.passengers, low, sink);
+        self.river_bus.update(sink, &self.kit, [eye.x, eye.y, eye.z], clock, self.day, low);
+
+        self.reflection = Reflection::default();
+        if !low {
+            let e = &self.view.eye;
+            let camera = rivers::Eye { position: e.position, quaternion: e.rotation, fov: e.fov, aspect: e.aspect, far: e.far };
+            let d = if self.view.flying() { self.view.eye_distance } else { sim.position };
+            self.reflection = self.rivers.reflect(&camera, d, self.day, self.lighting.fog.density, now);
+        }
+        let Reflection { strength, level, mirror } = self.reflection;
+        self.kit.edit(WATER, false, |m| {
+            m.set_param("reflection", strength);
+            m.set_param("mirrorLevel", level);
+            if let Some(mirror) = mirror {
+                m.set_param("mirrorVP", mirror.combined.elements.to_vec());
+            }
+        });
+        self.feed = if self.view.mode == Mode::Cab { self.player.feed(now, low) } else { None };
+    }
+    /// `checkContact`: what the player's train has run into. The caller
+    /// passes it on to `Simulation::derail`.
+    pub fn contact(&self, sim: &Simulation) -> Option<Contact> {
+        let driven = sim.brakes.is_some() && sim.mode == simulation::Mode::Drive && sim.phase == Phase::Driving && !sim.ato;
+        driven.then(|| self.others.contact(&self.player.moving())).flatten()
+    }
+    /// Left out while the reflections of a station are taken: the trains,
+    /// the shadows beneath the player's, and those aboard. `bounce`, `fill`
+    /// and `lamp` of the lighting and the beam of the other train are then
+    /// at zero power.
+    pub fn hidden_from_probe(&self) -> Vec<ModelId> {
+        let mut out = self.player.models();
+        out.extend(self.others.opposing());
+        out
+    }
+    /// How much there is still to build.
+    pub fn pending(&self) -> usize {
+        self.work.pending()
+    }
+    /// The people on the sidewalks, tile by tile.
+    #[cfg(any(test, feature = "oracle"))]
+    pub fn walkers(&self) -> impl Iterator<Item = &[super::street_walkers::Walker]> {
+        self.ground.walkers()
+    }
+    pub fn network(&self) -> &Arc<Network> {
+        &self.net
+    }
+    /// Take the whole scene out of the renderer.
+    pub fn dispose(mut self, sink: &mut dyn SceneSink) {
+        let stations: Vec<usize> = self.stations.keys().copied().collect();
+        stations.into_iter().for_each(|i| self.drop_station(i, sink));
+        let kit = &self.kit;
+        self.track.drain().for_each(|(_, t)| t.shown.remove(kit, sink));
+        self.bridges.drain().filter_map(|b| b.1).for_each(|b| b.remove(kit, sink));
+        self.player.dispose(kit, sink);
+        self.others.dispose(kit, sink);
+        self.parade.dispose(sink);
+        self.river_bus.dispose(sink, kit);
+        self.ground.dispose(sink);
+        self.skyline.dispose(sink);
+        self.far_bridges.dispose(sink);
+        sink.remove(self.water);
+    }
+}
+fn dispatch(sim: &Simulation, net: &Network) -> Dispatch {
+    let state = sim.state();
+    let line = &sim.course.line;
+    let own = net.iter().find(|l| l.code == line.code).unwrap_or(line);
+    let mut out = Dispatch::new(&state, own);
+    let booked = sim.plan.service.as_ref().and_then(|s| s.runs.clone());
+    out.load(match booked {
+        Some(runs) => [Some(runs), None],
+        // A missing timetable leaves the display without other trains.
+        None => [0., 1.].map(|day| read_runs(&read(&format!("data/{}", runs_file(&line.code, day))).ok()?, &line.code).ok()),
+    });
+    out
+}

@@ -99,6 +99,9 @@ pub struct Element {
 /// An owned CoreFoundation object.
 #[derive(Debug)]
 pub struct Cf(pub Ref);
+// SAFETY: CoreFoundation counts references atomically, and an object which
+// may change, such as a bitmap, is reached through its one owner only.
+unsafe impl Send for Cf {}
 impl Cf {
     /// Take ownership of a +1 reference.
     pub fn own(r: Ref) -> Option<Self> {

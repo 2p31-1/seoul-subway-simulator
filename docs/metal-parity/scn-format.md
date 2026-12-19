@@ -18,7 +18,7 @@
 ## JSON
 
 ```
-{version:1, full, seq, frame, state, chunks|null, library|null,
+{version:1, full, seq, frame, state, native|null, chunks|null, library|null,
  geometry[], instances[], image[], texture[], target[], probe[],
  program[], material[], light[], draw[], moves|null, pass[],
  removed:{geometry[], instances[], image[], texture[], target[], probe[], material[], light[], draw[]}}
@@ -36,10 +36,10 @@
 - **texture** `{id, version, image, name, colorSpace:'srgb'|'linear', wrap:[s,t], mag, min, anisotropy, flipY, mipmaps, premultiply, channel, matrix[9]}`. wrap은 `repeat clamp mirror`, 필터는 `nearest linear nearest-mip-nearest linear-mip-nearest nearest-mip-linear linear-mip-linear`. matrix는 three.js `uvTransform`(열 우선).
 - **target** `{id, kind:'2d'|'cube', width, height, type, samples, colorSpace}`
 - **probe** 환경맵. `{id, kind:'equirect', image}`, `{id, kind:'cube', target}`, `{id, kind:'blend', base, station, weight, yaw}`. 사전 필터링은 렌더러가 한다.
-- **program** `{id, vertex, fragment}`. `ShaderLib` 원문에 `onBeforeCompile`을 적용한 GLSL이나 `ShaderMaterial`의 원문이다. `#include`는 풀지 않는다. 문자열이 같으면 같은 id를 쓴다. 렌더러가 이 원문을 번역해 실행하므로 바이트가 그대로여야 한다. 첫 묶음의 최상위 `library:{재질 종류 또는 background·backgroundCube·cube·equirect: {vertex, fragment}}`에는 고치지 않은 재질의 원문이, `chunks:{이름:문자열}`에 three.js `ShaderChunk` 전체가 들어 있다(이후 묶음에서는 `null`).
-- **material** `{id, version, type, name, key, color[3], emissive[3], emissiveIntensity, roughness, metalness, opacity, transparent, alphaTest, side:'front'|'back'|'double', shadowSide|null, forceSinglePass, blending:'none'|'normal'|'additive'|..., blend|null, depthWrite, depthTest, depthFunc, colorWrite, vertexColors, fog, toneMapped, polygonOffset:[factor,units]|null, normalScale[2], bumpScale, aoMapIntensity, envMapIntensity, flatShading, size, sizeAttenuation, program:id|null, maps:{이름:텍스처 id}, uniforms:{이름:값}, defines}`
+- **program** `{id, hash, vertex, fragment}`. `hash`는 `vertex + \0 + fragment`의 64비트 식별값(16진 16자리)이고 장면과 실행 순서에 상관없이 같다. `id`는 묶음 안에서만 뜻이 있다. `ShaderLib` 원문에 `onBeforeCompile`을 적용한 GLSL이나 `ShaderMaterial`의 원문이다. `#include`는 풀지 않는다. 문자열이 같으면 같은 id를 쓴다. 렌더러가 이 원문을 번역해 실행하므로 바이트가 그대로여야 한다. 첫 묶음의 최상위 `library:{재질 종류 또는 background·backgroundCube·cube·equirect: {vertex, fragment}}`에는 고치지 않은 재질의 원문이, `chunks:{이름:문자열}`에 three.js `ShaderChunk` 전체가 들어 있다(이후 묶음에서는 `null`).
+- **material** `{id, version, type, name, key, color[3], emissive[3], emissiveIntensity, roughness, metalness, opacity, transparent, alphaTest, side:'front'|'back'|'double', shadowSide|null, forceSinglePass, blending:'none'|'normal'|'additive'|..., blend|null, depthWrite, depthTest, depthFunc, colorWrite, vertexColors, fog, toneMapped, polygonOffset:[factor,units]|null, normalScale[2], bumpScale, aoMapIntensity, envMapIntensity, flatShading, size, sizeAttenuation, program:id|null, hash|null, maps:{이름:텍스처 id}, uniforms:{이름:값}, defines}`
   - 색은 선형이다. 없는 속성은 빠진다.
-  - `key`는 `onBeforeCompile`이 있으면 `customProgramCacheKey()`, `ShaderMaterial`이면 `shader:이름`, 그 밖에는 빈 문자열이다. 이름 없는 함수 본문이 키인 경우에는 고친 GLSL 원문의 해시로 `src:해시`를 만들어 쓴다. 키가 같은데 원문이 다르면 뒤에 `#해시`가 붙는다.
+  - `key`는 `onBeforeCompile`이 있으면 `customProgramCacheKey()`, `ShaderMaterial`이면 `shader:이름`, 그 밖에는 빈 문자열이다. 이름 없는 함수 본문이 키인 경우에는 고친 GLSL 원문의 해시로 `src:해시`를 만들어 쓴다. 키가 같아도 원문은 다를 수 있으므로 프로그램은 `hash`로 구분한다.
   - `uniforms`에는 `onBeforeCompile`이 넣은 값과 `ShaderMaterial`의 값이 모두 들어 있다(차량 외판의 `railSize`, `railDoors`, `railMotion`, 자갈·침목의 `patina` 등). 여러 재질이 함께 쓰는 값도 매 묶음마다 비교해, 바뀌면 그 재질 레코드를 다시 보낸다.
   - 코드로 만든 텍스처(`makeGrain`의 `railNoise` 같은 `DataTexture`, `CanvasTexture`)도 `uniforms`와 `maps`에서 id로 참조하고 화소는 `image`에 담는다.
   - uniforms 값은 수, 참거짓, 수의 배열, `{texture:id}`, 또는 이들의 배열(`vec4[]` 등)이다.

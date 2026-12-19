@@ -91,3 +91,37 @@ pub fn yongsan_cars(rail: &TrainPath, path: &YongsanPassage, at: f64, lengths: &
             .collect(),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::Value;
+    use crate::scene::guro_yard::fixture::course;
+    use crate::scene::intercity::ROWS;
+
+    #[test]
+    fn same_as_web() {
+        let point = |p: &YongsanPoint| Value::from([p.s, p.x, p.y, p.z, p.dx, p.dz, p.yaw, p.pitch]);
+        crate::oracle::check("scene/yongsan-traffic", |_, input| {
+            let c = course(input);
+            let Some(traffic) = yongsan_traffic(&c, &ROWS) else { return Value::Null };
+            let (rail, lengths) = (&traffic.rail, input["lengths"].nums());
+            let path = |p: &YongsanPassage| {
+                let calls = p.calls.map(|q| [q.at, q.time]);
+                Value::List(vec![p.number.into(), (p.days.0 as u32).into(), p.forward.into(), calls.into()])
+            };
+            let cars = |forward: f64| {
+                let path = traffic.paths.iter().find(|p| p.forward == forward).unwrap();
+                let places = input["places"].nums().into_iter();
+                let pivots = |pair: [YongsanPoint; 2]| Value::from(pair.map(|p| point(&p)));
+                let row = |at| yongsan_cars(rail, path, at, &lengths).map(|row| row.into_iter().map(pivots).collect::<Vec<_>>());
+                places.map(row).collect::<Vec<_>>()
+            };
+            Value::object([
+                ("rail", [rail.track.start, rail.track.end, rail.yongsan, rail.from, rail.to].into()),
+                ("paths", Value::List(traffic.paths.iter().map(path).collect())),
+                ("cars", [cars(1.), cars(-1.)].into()),
+            ])
+        });
+    }
+}

@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 mod canvas;
 pub mod jsc;
+pub mod swap;
 
 use jsc::Engine;
 use std::path::{Path, PathBuf};
@@ -267,6 +268,26 @@ mod tests {
             assert_eq!(engine.eval_text(&source).unwrap(), "true", "{name}");
         }
         assert_eq!(engine.eval_text("native.read('robots.txt').byteLength>0").unwrap(), "true");
+    }
+
+    #[test]
+    fn a_released_scene_is_collected_on_a_worker_thread() {
+        // The engine puts off collecting a small heap whatever it is asked,
+        // so this has to be some twenty megabytes.
+        let left = |ask: &'static str| {
+            let work = move || {
+                let engine = Engine::new(&public());
+                let make = "globalThis.seen=[];(()=>{for(let i=0;i<20000;i++)\
+                            seen.push(new WeakRef({data:new Array(100).fill(i)}))})()";
+                engine.run(make, "make").unwrap();
+                engine.run(ask, "ask").unwrap();
+                engine.eval_number("seen.filter(r=>r.deref()).length").unwrap()
+            };
+            std::thread::spawn(work).join().unwrap()
+        };
+        assert!(left("0") > 10000.);
+        // The stack is scanned conservatively, so a few may stay.
+        assert!(left("native.garbage()") < 200.);
     }
 
     #[test]

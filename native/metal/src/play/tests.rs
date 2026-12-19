@@ -1,0 +1,272 @@
+use super::*;
+use seoul_port::{
+    scene::{glide::Controls, derailment::Cause},
+    seoul::environment::Preferences,
+    simulation::Phase,
+};
+use seoul_ui::{
+    interface::Phase as Finger,
+    touch::{Part, trip::View as Seen},
+};
+
+/// A scene without any picture.
+struct Still {
+    mode: Camera,
+    car: usize,
+    sitting: bool,
+    frames: usize,
+}
+impl Still {
+    fn new(mode: Camera) -> Self {
+        Self { mode, car: 0, sitting: false, frames: 0 }
+    }
+}
+impl Scene for Still {
+    fn mode(&self) -> Camera {
+        self.mode
+    }
+    fn car(&self) -> usize {
+        self.car
+    }
+    fn sitting(&self) -> bool {
+        self.sitting
+    }
+    fn switch_to(&mut self, _: &Simulation, mode: Camera) {
+        (self.mode, self.sitting) = (mode, false);
+    }
+    fn reset(&mut self, _: &Simulation) {}
+    fn passenger_choice(&mut self, _: &Simulation, car: usize, sitting: bool) {
+        (self.car, self.sitting) = (car, sitting);
+    }
+    fn focus_dispatch(&mut self, _: &Simulation) {}
+    fn follow_mouse(&mut self, _: f64, _: f64) {}
+    fn release_mouse(&mut self) {}
+    fn track_mouse(&mut self, _: f64, _: bool) {}
+    fn move_flight(&mut self, _: f64, _: Controls) {}
+    fn move_cab(&mut self, _: f64) {}
+    fn turn_head(&mut self, _: f64, _: f64) {}
+    fn zoom(&mut self, _: f64) {}
+    fn walk(&mut self, _: f64, _: f64) {}
+    fn render(&mut self, _: &Simulation, _: &Preferences, _: f64, _: f64) {
+        self.frames += 1;
+    }
+    fn check_contact(&mut self, _: &mut Simulation) {}
+    fn update_settings(&mut self) {}
+}
+
+/// 2026-03-20 12:00 in Seoul
+const NOON: f64 = 1_773_975_600_000.;
+struct Player {
+    session: Session,
+    scene: Option<Still>,
+    now: f64,
+}
+impl Player {
+    fn new(width: f32, height: f32) -> Self {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../public");
+        let mut session = Session::new(&data, "{}", Window { width, height, scale: 1. }).unwrap();
+        session.ui.still(true);
+        let mut p = Self { session, scene: None, now: 0. };
+        p.frame();
+        p
+    }
+    /// A sixtieth of a second, with what the owner does.
+    fn frame(&mut self) {
+        self.now += 1000. / 60.;
+        self.session.frame(self.scene.as_mut(), self.now, NOON + self.now, None);
+        for order in self.session.orders() {
+            match order {
+                Order::Open { ticket, view, .. } => {
+                    let mut scene = Still::new(view);
+                    assert!(self.session.opened(ticket, &mut scene, self.now));
+                    self.scene = Some(scene);
+                }
+                Order::Close => self.scene = None,
+                _ => (),
+            }
+        }
+    }
+    fn run(&mut self, seconds: f64) {
+        for _ in 0..(seconds * 60.) as usize {
+            self.frame();
+        }
+    }
+    fn point(&mut self, phase: Finger, x: f32, y: f32, touch: bool) {
+        self.session.event(self.scene.as_mut(), Event::Point { phase, id: 1, x, y, touch });
+    }
+    fn at(&self, label: &str) -> (f32, f32) {
+        let all = self.session.ui.elements();
+        let e = all.iter().find(|e| e.label.contains(label) && e.kind != "text");
+        let [x, y, w, h] = e.unwrap_or_else(|| panic!("{label}: {all:#?}")).rect;
+        (x + w / 2., y + h / 2.)
+    }
+    fn click(&mut self, label: &str) {
+        let (x, y) = self.at(label);
+        self.point(Finger::Down, x, y, false);
+        self.point(Finger::Up, x, y, false);
+        // The first may only open the scene.
+        self.frame();
+        self.frame();
+    }
+    fn press(&mut self, code: &str) {
+        let key = Key::parse(code).unwrap();
+        self.session.key(self.scene.as_mut(), KeyPress { key, repeat: false, shift: false, command: false }, true);
+        self.session.key(self.scene.as_mut(), KeyPress { key, repeat: false, shift: false, command: false }, false);
+        self.frame();
+    }
+    fn sim(&self) -> &Simulation {
+        &self.session.game().expect("a trip").sim
+    }
+    fn says(&self, text: &str) -> bool {
+        self.session.ui.elements().iter().any(|e| e.label.contains(text))
+    }
+}
+
+#[test]
+fn a_trip_from_the_start_screen_to_the_next_station() {
+    let mut p = Player::new(1440., 1300.);
+    p.click("3호선");
+    p.click("직접 운전");
+    assert!(p.session.riding() && p.says("출입문을 닫아 주세요"));
+    assert_eq!(p.sim().course.line.code, "K3");
+    p.run(12.);
+    p.click("문 닫기");
+    p.run(8.);
+    assert_eq!(p.sim().phase, Phase::Closed);
+    // The button repeats while it is held.
+    let (x, y) = p.at("가속");
+    p.point(Finger::Down, x, y, false);
+    p.run(1.);
+    p.point(Finger::Up, x, y, false);
+    let notch = p.sim().notch;
+    assert_eq!(notch, 5);
+    p.run(10.);
+    assert!(p.sim().speed > 5. && p.says("타행"));
+    assert!(p.scene.as_ref().unwrap().frames > 1000);
+    p.press("KeyN");
+    assert_eq!(p.sim().notch, 0);
+    p.click("외부");
+    assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Exterior);
+
+    // Pause, look at the map, come back and leave.
+    p.press("Escape");
+    let at = p.sim().position;
+    p.run(1.);
+    assert!(p.says("계속 운행") && p.sim().position == at);
+    p.click("계속 운행");
+    p.click("노선도에서 위치 보기");
+    assert!(!p.session.riding() && p.says("운행 계속"));
+    p.press("KeyG");
+    assert!(p.session.riding());
+    p.run(0.5);
+    assert!(p.sim().position > at);
+    p.press("KeyL");
+    assert!(p.says("구간 고도"));
+    p.press("Escape");
+    p.press("Escape");
+    p.click("노선도로 돌아가기");
+    assert!(p.session.game().is_none() && p.scene.is_none() && p.says("직접 운전"));
+}
+
+#[test]
+fn settings_reach_the_trip_and_are_stored() {
+    let mut p = Player::new(1440., 1300.);
+    p.click("직접 운전");
+    p.press("Escape");
+    p.click("설정");
+    p.click("눈");
+    p.click("제동 보조");
+    let game = p.session.game().unwrap();
+    assert_eq!(game.preferences.weather.key(), "snow");
+    assert!(game.sim.driver_assist);
+    // Keys belong to the sheet.
+    assert!(!p.session.key(p.scene.as_mut(), KeyPress { key: Key::Escape, repeat: false, shift: false, command: false }, true));
+    p.session.edit(p.scene.as_mut(), edit::Key::Escape);
+    p.frame();
+    p.click("계속 운행");
+    p.press("KeyY");
+    assert!(p.session.ui.prefs.mouse_look && Prefs::read(&p.session.ui.prefs.write()).mouse_look);
+}
+
+#[test]
+fn a_booked_train_runs_by_its_timetable() {
+    let mut p = Player::new(1440., 1300.);
+    p.click("3호선");
+    p.click("시간표");
+    let row = p.session.ui.elements().into_iter().find(|e| e.label.starts_with("07:")).expect("trains after seven");
+    p.session.activate(p.scene.as_mut(), row.id);
+    p.frame();
+    assert!(p.says("도착 예정"));
+    p.click("탑승하기");
+    let service = p.sim().plan.service.as_ref().expect("a timetable");
+    assert!(service.start > 25000. && service.start < 28800.);
+    assert_eq!(p.sim().mode, Mode::Ride);
+    assert!(p.says("대피") || p.says("출발 07:"));
+    p.run(1.);
+    p.click("일시 정지");
+    p.click("다시 시작");
+    assert!(p.sim().plan.service.is_some());
+}
+
+#[test]
+fn branches_go_on_with_the_same_trip() {
+    let mut p = Player::new(1440., 1300.);
+    p.click("역 이름");
+    for c in ["ㄱ", "구", "굴"] {
+        p.session.event(p.scene.as_mut(), Event::Compose(c.into()));
+    }
+    p.session.event(p.scene.as_mut(), Event::Text("구로".into()));
+    p.frame();
+    p.click("구로 141");
+    p.click("직접 운전");
+    p.run(2.);
+    let elapsed = p.sim().elapsed;
+    p.click("분기 · 신창");
+    assert_eq!(p.sim().course.line.code, "K1S");
+    assert!(p.sim().elapsed >= elapsed);
+    assert_eq!(p.sim().current_platform().stop.name, "구로");
+}
+
+#[test]
+fn an_accident_ends_the_trip_with_a_report() {
+    let mut p = Player::new(1440., 1300.);
+    p.click("직접 운전");
+    let ride = p.session.ride.as_mut().unwrap();
+    let sim = &mut ride.game.sim;
+    (sim.phase, sim.position, sim.speed) = (Phase::Driving, sim.position + 700., 26.);
+    sim.derail(Cause::Overspeed, 0, 1.);
+    p.run(6.);
+    assert!(p.says("탈선으로 운행 종료") && p.says("제한속도 초과"), "{:?}", p.sim().phase);
+    p.click("다시 시작");
+    assert!(p.sim().derailment.is_none() && p.session.riding());
+}
+
+#[test]
+fn a_small_window_has_the_lever() {
+    let mut p = Player::new(852., 393.);
+    p.session.ui.resize(Window { width: 852., height: 393., scale: 1. }, true, [0., 59., 21., 59.]);
+    p.frame();
+    p.click("직접 운전");
+    p.run(12.);
+    p.click("문 닫기");
+    p.run(8.);
+    assert_eq!(p.sim().phase, Phase::Closed);
+    let hud = p.session.ui.small().expect("small controls");
+    let lever = hud.spots().iter().find(|s| s.part == Part::Handle(touch::Press::Power)).unwrap().area;
+    let (x, y) = (lever.x + lever.w / 2., lever.y + lever.h / 2.);
+    p.point(Finger::Down, x, y, true);
+    p.frame();
+    for i in 1..=10 {
+        p.point(Finger::Move, x, y - 8. * i as f32, true);
+        p.frame();
+    }
+    p.point(Finger::Up, x, y - 80., true);
+    assert!(p.sim().notch >= 3, "{}", p.sim().notch);
+    p.run(3.);
+    assert!(p.sim().speed > 0.5);
+    p.click("메뉴");
+    p.click("일시 정지");
+    assert!(p.says("계속 운행"));
+    let show = &p.session.ride.as_ref().unwrap().show;
+    assert_eq!(show.view, Seen::Cab);
+}

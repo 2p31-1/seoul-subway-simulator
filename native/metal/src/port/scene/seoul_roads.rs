@@ -1,1 +1,858 @@
-//! src/scene/seoul-roads.ts (not ported yet)
+//! `src/scene/seoul-roads.ts`.
+use super::bus_routes::{nearby_bus_stops, BusStop};
+use super::bus_shelter::{bus_berth, shelter, Berth};
+use super::campus::{campus_surface, campus_verge};
+use super::geometry::{random, Batch};
+use super::han_crossings::{dongho_pier, far_bridge_deck};
+use super::oksu_park::{oksu_pier, oksu_ramps};
+use super::road_features::{road_features, Control};
+pub use super::road_grade::han_overpass;
+use super::road_grade::{Clear, Grade, RoadGrade};
+use super::road_junction::{marking_range, Range};
+use super::road_network::{Cell, Road, RoadId, RoadNetwork};
+use super::road_traffic::{lanes, RoadSpan, TrafficLane};
+use super::seoul_land::Land;
+use super::street_finish::{street_lamp, street_materials, LampSite, StreetSigns, Streets, ASPHALT, MARKING, PAINTED, SIDEWALK};
+use super::street_signals::{fixtures, SignalSite};
+pub use super::street_trees::street_tree_base;
+use super::street_trees::{street_trees, Floor, Verge};
+use super::street_walkers::{street_walkers, Side, Walker};
+use super::ttukseom::{ttukseom_barrier, ttukseom_ramp_pier};
+use crate::course::Course;
+use crate::geom::*;
+use crate::js::{self, PI};
+use crate::material::{Mat, Surfaces};
+use crate::model::Model;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, LazyLock};
+
+/// Kept apart from the box of `Batch`, so draws fall into the same groups as
+/// on the web.
+static UNIT: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
+/// A box whose foot spreads, for the edge of a village road.
+static VERGE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
+    let spread = BoxGeometry(&[]).map(|p| {
+        if p.y < 0. {
+            p.x *= 1.65;
+        }
+    });
+    Arc::new(spread.compute_vertex_normals().bound())
+});
+fn outline(points: &[[f64; 2]], s: f64) -> Vec<Vector2> {
+    points.iter().map(|[x, y]| v2(x * s, y * s)).collect()
+}
+fn arrow(points: &[[f64; 2]]) -> Arc<Geometry> {
+    let shape = Shape::from_points(&outline(points, 1.));
+    Arc::new(ShapeGeometry(&shape, 12).rotate_x(-PI / 2.).rotate_y(PI).bound())
+}
+static STRAIGHT: LazyLock<Arc<Geometry>> =
+    LazyLock::new(|| arrow(&[[-0.102, -1.75], [0.102, -1.75], [0.102, 0.34], [0.53, 0.09], [0., 1.75], [-0.53, 0.09], [-0.102, 0.34]]));
+static TURN: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
+    arrow(&[
+        [-0.101, -0.9],
+        [0.101, -0.9],
+        [0.101, -0.48],
+        [0.72, 0.19],
+        [0.72, -0.19],
+        [1.19, 0.87],
+        [0.21, 0.61],
+        [0.49, 0.38],
+        [-0.101, -0.38],
+    ])
+});
+static DIAMOND: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
+    let path = [[0., -1.97], [-0.72, 0.], [0., 1.97], [0.72, 0.]];
+    let mut shape = Shape::from_points(&outline(&path, 1.));
+    shape.holes.push(Shape::from_points(&outline(&path, 0.78)));
+    Arc::new(ShapeGeometry(&shape, 12).rotate_x(-PI / 2.).bound())
+});
+
+/// The bus stops of the roads of one cell. A stop can sit on the other side
+/// of a 250 m cell boundary from the road midpoint, so every neighbouring
+/// segment is compared before a stop chooses its road.
+pub fn road_stops(roads: &RoadNetwork, cell: Cell) -> HashMap<RoadId, Vec<Berth>> {
+    let mut found: HashMap<RoadId, Vec<Berth>> = HashMap::new();
+    let mut matches: HashMap<*const BusStop, Option<Berth>> = HashMap::new();
+    for id in roads.corrected(cell) {
+        let &Road { x, z, u, v, width, bridge, freeway, .. } = &roads[id];
+        if width < 6. || bridge || freeway {
+            continue;
+        }
+        let radius = js::hypot(&[(u - x) * 0.5, (v - z) * 0.5, width * 0.5 + 7.]);
+        for stop in nearby_bus_stops((x + u) * 0.5, (z + v) * 0.5, radius) {
+            let berth = matches.entry(stop).or_insert_with(|| {
+                let tiles = |v: f64| ((v - 50.) / 250.).floor() as i32..=((v + 50.) / 250.).floor() as i32;
+                let near: Vec<RoadId> =
+                    tiles(stop.x).flat_map(|i| tiles(stop.z).map(move |j| (i, j))).flat_map(|c| roads.corrected(c)).collect();
+                bus_berth(stop, near.iter().map(|id| (*id, &roads[*id])))
+            });
+            let Some(berth) = berth.as_ref().filter(|b| b.road == id) else { continue };
+            let list = found.entry(id).or_default();
+            let taken = |r: &Berth| r.sign == berth.sign && js::abs(r.t - berth.t) < (r.span + berth.span) * 0.5 + 2.;
+            if !list.iter().any(taken) {
+                list.push(berth.clone());
+            }
+        }
+    }
+    found.retain(|_, list| !list.is_empty());
+    found
+}
+
+/// What building a street tile reads. Tiles can be built side by side.
+#[derive(Clone)]
+pub struct StreetSource {
+    pub course: Arc<Course>,
+    pub kit: Arc<Surfaces>,
+    pub land: Arc<dyn Land>,
+    pub clearance: Arc<Clear>,
+    pub grade: Arc<RoadGrade>,
+}
+/// The streets of one 250 m cell.
+pub struct RoadTile {
+    pub pavement: Model,
+    pub street: Model,
+    pub traffic: Vec<Arc<TrafficLane>>,
+    pub walkers: Vec<Walker>,
+    /// Keeps the labels of this tile on the shared sheet.
+    pub signs: StreetSigns,
+}
+impl RoadTile {
+    /// `grove` is the batch of the cell that takes trees and verges.
+    /// `streets` names the tiles already present, this one included.
+    pub fn new(source: &StreetSource, grove: &Batch, cell: Cell, streets: &Streets) -> Self {
+        let StreetSource { course, kit, land, clearance, grade } = source;
+        street_materials(kit);
+        let roads = &*grade.roads;
+        let stops = road_stops(roads, cell);
+        let mut tile = Builder {
+            land: &**land,
+            floor: &**clearance,
+            grade,
+            streets,
+            grove,
+            pavement: Batch::new(course, kit, "Asphalt"),
+            street: Batch::new(course, kit, "Street fixtures"),
+            signs: StreetSigns::new(kit),
+            traffic: vec![],
+            walkers: vec![],
+            placed: HashSet::new(),
+        };
+        for id in roads.corrected(cell) {
+            tile.segment(id, stops.get(&id).map_or(&[], Vec::as_slice));
+        }
+        oksu_ramps(&tile.pavement, &**land, cell.0, cell.1);
+        let flat = |batch: Batch| {
+            let mut model = batch.finish();
+            model.draws.iter_mut().for_each(|d| d.cast_shadow = false);
+            model
+        };
+        Self {
+            pavement: flat(tile.pavement),
+            street: flat(tile.street),
+            traffic: tile.traffic.into_iter().map(Arc::new).collect(),
+            walkers: tile.walkers,
+            signs: tile.signs,
+        }
+    }
+}
+struct Builder<'a> {
+    land: &'a dyn Land,
+    floor: &'a Floor<'a>,
+    grade: &'a RoadGrade,
+    streets: &'a Streets,
+    grove: &'a Batch,
+    pavement: Batch,
+    street: Batch,
+    signs: StreetSigns,
+    traffic: Vec<TrafficLane>,
+    walkers: Vec<Walker>,
+    /// Sites of the signals built so far.
+    placed: HashSet<[i64; 5]>,
+}
+impl Builder<'_> {
+    fn segment(&mut self, id: RoadId, stops: &[Berth]) {
+        let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed } = self;
+        let (land, floor, grade, grove) = (*land, *floor, *grade, *grove);
+        let course = &*grade.course;
+        let row = &grade.roads[id];
+        // See scripts/seoul/roads.py. `lift` holds optional approach/deck
+        // lifts in decimetres. Turns are signed centiradians.
+        let &Road { x, z, u, v, width, bridge, forward, back, freeway, salt, chain, crossing, begin, end, divided, .. } = row;
+        let length = row.length();
+        if length < 1. {
+            return;
+        }
+        let (dx, dz, cx, cz) = ((u - x) / length, (v - z) / length, (x + u) * 0.5, (z + v) * 0.5);
+        if row.is_campus() {
+            campus_surface(pavement, row, land, floor);
+            campus_verge(grove, street, walkers, row, land, floor);
+            return;
+        }
+        let profile = grade.profile(id);
+        let Grade { a, b, upper, overpass, roof } = profile;
+        let (h, yaw) = ((a + b) * 0.5, js::atan2(dx, dz));
+        if !bridge && !freeway && h < 6.3 && land.water(cx, cz) {
+            return;
+        }
+        // Check both ends. A steep span can cross the train clearance even
+        // when its midpoint is above the portal or under the viaduct.
+        if profile.blocked() {
+            return;
+        }
+        let open = roof == f64::NEG_INFINITY;
+        let (entry, exit) = (begin * 0.01, end * 0.01);
+        let left = v3(dz, 0., -dx);
+        let dir = *v3(u - x, b - a, v - z).normalize();
+        let vertical = *Vector3::default().cross_vectors(dir, left);
+        let rot = *Quaternion::default().set_from_rotation_matrix(*Matrix4::new().make_basis(left, vertical, dir));
+        let at = |t: f64, q: f64, y: f64| v3(x + dx * t - dz * q, a + t / length * (b - a) + y, z + dz * t + dx * q);
+        let stretch = js::hypot(&[1., (b - a) / length]);
+        let strip_in = |batch: &Batch, material: Mat, q: f64, y: f64, w: f64, d: f64, col: u32, lo: f64, hi: f64| {
+            if hi - lo < 0.03 {
+                return;
+            }
+            let p = *at((lo + hi) * 0.5, q, 0.).add_scaled_vector(vertical, y);
+            let m = *Matrix4::new().compose(p, rot, v3(w, d, (hi - lo) * stretch));
+            batch.add(&UNIT, material, &m, col);
+        };
+        let strip = |q: f64, y: f64, w: f64, d: f64, col: u32, lo: f64, hi: f64| strip_in(street, Mat::BASE, q, y, w, d, col, lo, hi);
+        // Small access roads do not carry turn angles. Extend their asphalt
+        // across the outside of a bend and sink both ends into the hillside.
+        let narrow = width < 6. && !bridge;
+        let overlap = if narrow {
+            js::min(0.9, length * 0.35)
+        } else {
+            let turn = js::max(js::abs(js::tan(entry / 2.)), js::abs(js::tan(exit / 2.)));
+            0.21 + js::min(width * if overpass { 0.4 } else { 0.22 }, width * 0.5 * turn)
+        };
+        let ground = land.ground(cx, cz);
+        // High approaches need a slab and supports. Continuing a solid
+        // embankment through the rail cut would block the space below.
+        let raised = bridge || h - ground > if narrow { 6. } else { 3.25 } || !open && h > roof;
+        let shoulder = narrow && !raised && open;
+        let base = if raised {
+            0.7
+        } else if shoulder {
+            0.21
+        } else {
+            js::max(0.7, h - ground + 0.9)
+        };
+        if shoulder {
+            // Give the blacktop a thin edge over sloped earth where coarse
+            // elevation cells leave daylight underneath a village road.
+            let depth = [h - ground + 0.9, a - land.ground(x, z) + 0.4, b - land.ground(u, v) + 0.4].into_iter().fold(0.7, js::max);
+            let p = *at(length / 2., 0., 0.).add_scaled_vector(vertical, -depth * 0.5 - 0.17);
+            let size = v3(width + 0.34, depth, js::hypot(&[length, b - a]) + overlap * 2.);
+            pavement.add(&VERGE, Mat::BASE, Matrix4::new().compose(p, rot, size), 0x59634e);
+        }
+        let deck = if bridge { 0xe2e6e8 } else { 0xe6e6e5 };
+        strip_in(pavement, ASPHALT, 0., -base * 0.5, width, base, deck, -overlap, length + overlap);
+        let control = road_features(street, row, a, b);
+        if raised
+            && !ttukseom_ramp_pier(pavement, row, land, Some(h))
+            && !overpass
+            && length > 12.
+            && (!upper || !(3900. ..=4780.).contains(&cz))
+            && !far_bridge_deck(row, course)
+            && !oksu_pier(pavement, row, a, b, land)
+        {
+            let foot = js::min(js::min(a, b), ground);
+            if h > foot + 0.79
+                && open
+                && let Some(d) = dongho_pier(row, length)
+            {
+                let pier = at(d, 0., 0.);
+                let (y, tall) = ((pier.y + foot - 1.) * 0.5, pier.y - foot + 0.4);
+                pavement.block(Mat::CEMENT, pier.x, y, pier.z, width * 0.58, tall, 1.85, 0xa29e95, yaw);
+            }
+        }
+        if overpass {
+            for q in [-width * 0.35, 0., width * 0.35] {
+                strip(q, -1.11, 0.47, 0.91, 0x4f615b, -overlap, length + overlap);
+                strip(q, -1.57, 0.77, 0.12, 0x627770, -overlap, length + overlap);
+            }
+            // Place the cap on the nearest free part of this span. A long
+            // diagonal span can cross several of the six running lines.
+            for t in [0.5, 0.18, 0.82] {
+                let p = at(t * length, 0., 0.);
+                // At Eungbong the centre of this span sits over the river cycleway.
+                if salt == 4642. && x > 5109. && x < 5110. && z > 1741. && z < 1742. && t == 0.5 {
+                    continue;
+                }
+                // Leave the rail fan clear, including the conventional lines
+                // beyond the player's own clearance envelope.
+                if p.x > -6460. && p.x < -6225. && p.z > 5640. && p.z < 5690. && course.line.code.starts_with("K1") {
+                    continue;
+                }
+                if floor(p.x, p.z, width, 5., -yaw) != f64::NEG_INFINITY {
+                    continue;
+                }
+                let foot = js::min(p.y - 3., land.ground(p.x, p.z) - 1.);
+                pavement.block(Mat::CEMENT, p.x, p.y - 1.95, p.z, width - 0.46, 0.74, 3.4, 0x898880, yaw);
+                let tall = p.y - 2.22 - foot;
+                pavement.block(Mat::CEMENT, p.x, (p.y - 2.22 + foot) / 2., p.z, width * 0.58, tall, 1.99, 0x999994, yaw);
+                break;
+            }
+        }
+        // Narrow Seobinggo ramps also need girders and supports.
+        if width < 6. {
+            return;
+        }
+        let first_lane = traffic.len();
+        if row.chained && js::abs(a - b) < length * 0.19 && ground < h + 0.12 {
+            traffic.extend(lanes(&RoadSpan {
+                x,
+                z,
+                dx,
+                dz,
+                length,
+                a,
+                b,
+                width,
+                forward,
+                back,
+                freeway,
+                salt,
+                offset: chain * 0.1,
+                entry,
+                exit,
+            }));
+        }
+        if upper {
+            // Half of the 27 m box-girder deck. Both carriageways are one-way.
+            // Tie the two soffits across the gap left by the lane-only map.
+            strip(-1.3, -0.84, 13.5, 0.58, 0x7e8783, -overlap, length + overlap);
+            for q in [-5.5, -1.3, 3.4] {
+                strip(q, -1.36, 1.55, 0.8, 0x50615d, -overlap, length + overlap);
+                strip(q, -1.8, 1.8, 0.1, 0x667774, -overlap, length + overlap);
+            }
+        }
+        let n = forward + back;
+        let pitch = (width - 0.62) / n;
+        // Roads.py retains the measured OSM crossing nodes and turn lane tags.
+        // Clip curbs at intersecting roads instead of blocking the side street.
+        let &Road { start, stop, centre, speed, turns, bus_lane, .. } = row;
+        let Range { from, to } = marking_range(&grade.roads, row);
+        let junction = control == Some(Control::Junction) && to - from >= 5.2;
+        let crossing_at = if junction { to - 2.5 } else { js::min(centre * 0.1, to - 2.05) };
+        let pedestrian = crossing > 0. && crossing_at >= from + 2.5;
+        let limit = if pedestrian || junction { js::min(to, crossing_at - 2.37) } else { to };
+        for lane in &mut traffic[first_lane..] {
+            if bus_lane == 2. {
+                lane.bus = lane.lane == forward - 1.;
+            }
+            if speed != 0. {
+                lane.speed = js::min(lane.speed, speed / 3.6);
+            }
+            if !freeway && !bridge && !pedestrian && width >= 7. {
+                if lane.sign > 0. && stop >= 38. {
+                    lane.stop = Some(lane.offset + to - 1.12);
+                }
+                if lane.sign < 0. && start >= 38. {
+                    lane.stop = Some(lane.offset + from + 1.12);
+                }
+            }
+        }
+        const WHITE: u32 = 0xeae9df;
+        const YELLOW: u32 = 0xe6ac27;
+        let mark = |shape: &Arc<Geometry>, p: Vector3, turn: Quaternion, size: Vector3, color: u32| {
+            street.add(shape, PAINTED, Matrix4::new().compose(p, turn, size), color);
+        };
+        let paint_in = |q: f64, y: f64, w: f64, color: u32, lo: f64, hi: f64| {
+            let (lo, hi) = (js::max(from, lo), js::min(to, hi));
+            if hi - lo < 0.115 {
+                return;
+            }
+            mark(&MARKING, at((lo + hi) * 0.5, q, y), rot, v3(w, 1., (hi - lo) * stretch), color);
+        };
+        let paint = |q: f64, y: f64, w: f64, color: u32| paint_in(q, y, w, color, from, limit);
+        for i in 1..n as usize {
+            let i = i as f64;
+            let q = (width - 0.62) * 0.5 - i * pitch;
+            if i == forward {
+                if width >= 10. {
+                    let hatched = pedestrian && width >= 14. && limit - from > 13.;
+                    let gap = if hatched { 0.283 } else { 0.113 };
+                    for s in [-1., 1.] {
+                        paint(q + s * gap, 0.029, 0.132, YELLOW);
+                    }
+                    if hatched {
+                        let turn = *Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), 0.68);
+                        let skew = *rot.clone().multiply(turn);
+                        let mut d = limit - 2.;
+                        while d > from + 0.57 {
+                            mark(&MARKING, at(d, q, 0.031), skew, v3(0.124, 1., 0.87), YELLOW);
+                            d -= 1.24;
+                        }
+                    }
+                } else {
+                    paint(q, 0.029, 0.146, YELLOW);
+                }
+            } else if bus_lane != 0. && i == if bus_lane == 2. { n - 1. } else { 1. } {
+                for s in [-1., 1.] {
+                    paint(q + s * 0.128, 0.03, 0.138, 0x288ada);
+                }
+            } else if row.chained {
+                let period = if freeway { 12. } else { 8. };
+                let solid = if pedestrian && i < forward { js::max(from, limit - 10.8) } else { limit };
+                for t in js::upto(-((chain * 0.1) % period), solid, period) {
+                    paint_in(q, 0.028, 0.134, WHITE, js::max(from, t), js::min(solid, t + period * 0.45));
+                }
+                if solid < limit {
+                    paint_in(q, 0.028, 0.136, WHITE, solid, limit - 1.4);
+                }
+            } else if pedestrian && i < forward {
+                let solid = js::max(from, limit - 10.8);
+                if solid < limit {
+                    paint_in(q, 0.028, 0.136, WHITE, solid, limit - 1.4);
+                }
+            }
+        }
+        let seed = random(x * 15471. + z * 671.);
+        let clear = |p: Vector3, gap: f64| !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, gap * 2. + 1., gap * 2. + 1., 0.);
+        let road_name = row.name.as_deref().unwrap_or("");
+        // Several OSM ways have the Korean name duplicated in name:en.
+        let english = row.english.as_deref().filter(|e| *e != road_name).unwrap_or("");
+        let at_crossing = pedestrian || stop > 27.;
+        let block = |p: Vector3, w: f64, h: f64, d: f64, color: u32| street.block(Mat::BASE, p.x, p.y, p.z, w, h, d, color, yaw);
+        for sign in [1., -1.] {
+            let edge = sign * width * 0.5;
+            let side = if width >= 10. { 2.56 } else { 1.64 };
+            paint(edge - sign * 0.32, 0.027, 0.133, if bridge || freeway { WHITE } else { YELLOW });
+            if divided && sign < 0. && !bridge && !freeway {
+                strip(edge, 0.136, 0.365, 0.34, 0x98988e, from, to);
+                if width >= 11. {
+                    strip(edge, 0.51, 0.125, 0.24, 0x656e72, from, to);
+                }
+                continue;
+            }
+            if bridge || freeway {
+                let joint = |angle: f64| 0.02 + js::min(1.5, js::max(0., sign * js::tan(angle / 2.) * width * 0.5));
+                let barrier = |lo: f64, hi: f64| {
+                    strip(edge - sign * 0.12, 0.38, 0.28, 0.86, 0x93948f, lo, hi);
+                    strip(edge - sign * 0.12, 0.87, 0.13, 0.14, 0xb8bcb8, lo, hi);
+                };
+                let (lo, hi) = (-joint(entry), length + joint(exit));
+                if course.line.code == "K7" {
+                    ttukseom_barrier(row, sign, lo, hi, &barrier);
+                } else {
+                    barrier(lo, hi);
+                }
+            } else {
+                strip_in(street, SIDEWALK, edge + sign * (side * 0.5 + 0.1), -0.19, side, 0.65, 0xffffff, from, to);
+                strip(edge + sign * 0.075, 0.07, 0.198, 0.236, 0xc6c4bd, from, to);
+                if raised {
+                    let rail = edge + sign * side;
+                    strip(rail, 0.29, 0.21, 0.38, 0xa4a7a5, from, to);
+                    for y in [0.71, 1.06] {
+                        strip(rail, y, 0.085, 0.073, 0x797f80, from, to);
+                    }
+                    for t in js::upto(from + 0.25, to, 2.4) {
+                        block(at(t, rail, 0.72), 0.096, 0.79, 0.1, 0x747c81);
+                    }
+                }
+                if side > 2. && to - from > 3. {
+                    strip(edge + sign * 1.61, 0.14, 0.27, 0.016, 0xd4a545, from, to);
+                    for d in js::upto(from + 3.75, to - 1.25, 9.1) {
+                        // Cast-iron storm grates lie at the gutter, outside the edge stripe.
+                        paint_in(edge - sign * 0.168, 0.031, 0.205, 0x303034, d - 0.336, d + 0.336);
+                        for dt in [-0.24, -0.079, 0.079, 0.24] {
+                            paint_in(edge - sign * 0.166, 0.034, 0.213, 0x626368, d + dt - 0.028, d + dt + 0.028);
+                        }
+                    }
+                }
+                if pedestrian {
+                    let p = at(crossing_at, edge + sign * 0.78, 0.11);
+                    if clear(p, 0.35) {
+                        strip(edge + 0.76 * sign, -0.18, 1.59, 0.44, 0xbcbcb3, crossing_at - 2.09, crossing_at + 2.09);
+                        strip(edge + 0.66 * sign, 0.154, 0.56, 0.031, 0xecbb32, crossing_at - 1.78, crossing_at + 1.78);
+                        if side > 2. {
+                            strip(edge + 1.24 * sign, 0.155, 0.68, 0.024, 0xd5a536, crossing_at - 0.14, crossing_at + 0.14);
+                        }
+                        for s in [-1., 1.] {
+                            let mut q = *p.clone().add_scaled_vector(dir, 1.63 * s);
+                            q.y += 0.33;
+                            block(q, 0.147, 0.91, 0.147, 0x393c3d);
+                            q.y += 0.231;
+                            block(q, 0.16, 0.092, 0.16, 0xeeb839);
+                        }
+                    }
+                }
+            }
+            if !open {
+                continue;
+            }
+            // Keep both the curb and rear shelter posts clear of adjacent roads.
+            let mut here: Vec<&Berth> = vec![];
+            for stop in stops {
+                if stop.sign != sign || js::abs(a - b) > length * 0.065 {
+                    continue;
+                }
+                let half = js::max(0.77, stop.span * 0.5);
+                let offsets: &[f64] = if stop.span != 0. { &[0.78, 2.28] } else { &[0.77] };
+                let free = |d: f64, offset: f64| {
+                    let p = at(d, edge + sign * offset, 0.135);
+                    clear(p, 0.5) && !land.water(p.x, p.z) && land.ground(p.x, p.z) <= p.y + 0.13
+                };
+                if ![stop.t - half, stop.t, stop.t + half].iter().all(|d| offsets.iter().all(|o| free(*d, *o))) {
+                    continue;
+                }
+                if stop.span != 0. {
+                    // Widen the paving behind the posts, leaving the tactile line clear.
+                    let (lo, hi) = (stop.t - half - 0.67, stop.t + half + 0.67);
+                    strip_in(street, SIDEWALK, edge + sign * 2.79, -0.19, 0.3, 0.65, 0xffffff, lo, hi);
+                }
+                let post = |key: &str, p: Vector3, yaw: f64, w: f64, h: f64| signs.post(street, key, p, yaw, w, h);
+                shelter(street, &post, stop, &at, yaw);
+                here.push(stop);
+            }
+            let occupied = |d: f64, r: f64| here.iter().any(|stop| js::abs(d - stop.t) < js::max(0.77, stop.span * 0.5) + r);
+            if to - from < 9. {
+                continue;
+            }
+            let blocked = |d: f64| occupied(d, 1.2) || pedestrian && js::abs(d - crossing_at) < 2.65;
+            let mut t = from + (to - from) * if at_crossing { 0.72 } else { 0.52 };
+            if blocked(t) {
+                t = if blocked(from + 2.4) { to - 2.4 } else { from + 2.4 };
+            }
+            let outside = edge + sign * if bridge || freeway { -0.12 } else { 0.87 };
+            let p = at(t, outside, 0.065);
+            let lamp = (to - from > 18. || !road_name.is_empty()) && sign > 0.;
+            if lamp && !blocked(t) && (bridge || freeway || clear(p, 0.33)) {
+                street_lamp(
+                    street,
+                    signs,
+                    &LampSite {
+                        at: &at,
+                        rot,
+                        t,
+                        edge,
+                        outside,
+                        width,
+                        yaw,
+                        road_name,
+                        english,
+                        at_crossing,
+                        speed: if speed != 0. && speed <= 90. && chain < 100. { speed } else { 0. },
+                        express: bridge || freeway,
+                    },
+                );
+            }
+            if !bridge && !freeway && to - from > 10. {
+                let lamp_at = if lamp { t } else { f64::INFINITY };
+                let crossing_at = if pedestrian || junction { crossing_at } else { f64::INFINITY };
+                if !raised {
+                    street_trees(
+                        grove,
+                        land,
+                        floor,
+                        &Verge { at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &occupied, seed: &seed },
+                    );
+                }
+                let walk = Side {
+                    footpath: false,
+                    at: &at,
+                    edge,
+                    sign,
+                    side,
+                    from,
+                    to,
+                    width,
+                    yaw,
+                    lamp_at,
+                    crossing_at,
+                    blocked: &occupied,
+                    clear: &clear,
+                };
+                if course.line.code.starts_with('K') {
+                    street_walkers(walkers, land, [x, z, u], row.name.is_some(), &walk);
+                }
+            }
+        }
+        // Guro Health Center crossing: white diamonds, arrows, conspicuous
+        // transverse stop lines, and yellow tactile paving behind the kerb.
+        // https://go.seoul.co.kr/news/newsView.php?id=20251128500175
+        let (ahead, oncoming) = ((width - 0.62) * 0.5 - forward * pitch * 0.5, -(width - 0.62) * 0.5 + back * pitch * 0.5);
+        if pedestrian || junction {
+            if first_lane < traffic.len() && open && control != Some(Control::Uncontrolled) {
+                let point = at(crossing_at, 0., 0.);
+                let signal = Arc::new(SignalSite {
+                    x: point.x,
+                    y: point.y,
+                    z: point.z,
+                    dx,
+                    dz,
+                    width,
+                    second_axis: AtomicBool::new(js::abs(dx) < js::abs(dz)),
+                    forward,
+                    back,
+                    divided,
+                    grade: (b - a) / length,
+                    control,
+                    turns,
+                });
+                fixtures(street, placed, &signal);
+                for lane in &mut traffic[first_lane..] {
+                    lane.stop = Some(lane.offset + if lane.sign > 0. { limit - 1.96 } else { crossing_at + 4.02 });
+                    lane.crossing = Some(signal.clone());
+                }
+                if back != 0. {
+                    paint_in(oncoming, 0.061, back * pitch, WHITE, crossing_at + 3.38, crossing_at + 3.81);
+                }
+            }
+            if pedestrian {
+                for q in js::upto(-width * 0.5 + 0.67, width * 0.5 - 0.4, 0.9) {
+                    paint_in(q, 0.063, 0.478, WHITE, crossing_at - 1.99, crossing_at + 1.99);
+                }
+            }
+            paint_in(ahead, 0.06, forward * pitch, WHITE, limit - 1.64, limit - 1.22);
+        } else if stop >= 38. && forward != 0. && to - from > 2. && !freeway && !bridge {
+            paint_in(ahead, 0.06, forward * pitch, WHITE, to - 0.94, to - 0.55);
+        }
+        if to - from >= 1.1 && (start == 27. || start >= 38.) && back != 0. {
+            paint_in(oncoming, 0.059, back * pitch, WHITE, from + 0.66, from + 1.06);
+        }
+        if bridge || freeway || !(at_crossing || turns != 0. || limit - from > 29. && chain % 1211. < 290.) {
+            return;
+        }
+        for i in 0..forward as u32 {
+            let q = (width - 0.62) * 0.5 - (i as f64 + 0.5) * pitch;
+            let symbol = |shape: &Arc<Geometry>, t: f64, side: f64| mark(shape, at(t, q, 0.052), rot, v3(side, 1., 1.), WHITE);
+            let routes = js::to_uint32(turns).wrapping_shr(i * 3) & 7;
+            if limit - from > 9. {
+                if routes == 0 || routes & 2 != 0 {
+                    symbol(&STRAIGHT, limit - 5.2, 1.);
+                }
+                if routes & 1 != 0 {
+                    symbol(&TURN, limit - 5.45, -1.);
+                }
+                if routes & 4 != 0 {
+                    symbol(&TURN, limit - 5.45, 1.);
+                }
+            }
+            if pedestrian && limit - from > 18. {
+                symbol(&DIAMOND, limit - 14., 1.);
+            }
+            let bus_only = bus_lane != 0. && i as f64 == if bus_lane == 2. { forward - 1. } else { 0. };
+            let limited = speed != 0. && speed <= 80. && chain % 1633. < 625.;
+            if limit - from > if pedestrian { 25. } else { 17. } && (bus_only || limited) {
+                let t = limit - if pedestrian { 21. } else { 12. };
+                let size = if bus_only { v3(-2.52, 1., -1.34) } else { v3(-1.78, 1., -3.21) };
+                let mat = *Matrix4::new().compose(at(t, q, 0.051), rot, size);
+                let key = if bus_only { "bus".into() } else { format!("limit|{}", js::string(speed)) };
+                signs.surface(street, &key, &mat);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{check, course, model, Value};
+    use crate::scene::land::Surface;
+    use crate::scene::road_features::load_road_features;
+    use crate::scene::road_network::tests::{data, network};
+    use crate::scene::seoul_facades::load_seoul_trees;
+    use crate::scene::seoul_land::{line_roads, LandData};
+
+    /// The same as in scripts/port/cases/scene/roads.mjs.
+    struct Ground;
+    impl Surface for Ground {
+        fn ground(&self, x: f64, z: f64) -> f64 {
+            14. + (x / 64.).floor() % 7. * 0.83 + (z / 96.).floor() % 5. * 1.17 + 0.001 * (x % 64.)
+        }
+    }
+    impl Land for Ground {
+        fn water(&self, x: f64, z: f64) -> bool {
+            (x / 32.).floor() % 11. == 0. && (z / 32.).floor() % 7. == 0.
+        }
+        fn on_track(&self, x: f64, _: f64, w: f64, _: f64, _: f64) -> bool {
+            ((x + w) / 90.).floor() % 13. == 3.
+        }
+    }
+    fn floor(x: f64, z: f64) -> f64 {
+        if (x / 170.).floor() % 5. == 1. {
+            16. + (z / 210.).floor() % 4. * 3.1
+        } else {
+            f64::NEG_INFINITY
+        }
+    }
+
+    fn tiles(source: &StreetSource, roads: &Arc<RoadNetwork>, u: i32, v: i32) -> Value {
+        let StreetSource { course, kit, .. } = source;
+        let mut present = HashSet::new();
+        let mut tiles = vec![];
+        let mut kept = vec![];
+        for cell in (u - 2..=u + 2).flat_map(|i| (v - 2..=v + 2).map(move |j| (i, j))) {
+            present.insert(cell);
+            let streets = Streets { roads: roads.clone(), tiles: Arc::new(present.clone()) };
+            let mut grove = Batch::new(course, kit, "");
+            grove.streets = Some(streets.check());
+            let tile = RoadTile::new(source, &grove, cell, &streets);
+            let flag = |v: bool| v as u32 as f64;
+            let lane = |l: &Arc<TrafficLane>| {
+                let c = l.crossing.as_ref();
+                [
+                    l.x,
+                    l.z,
+                    l.a,
+                    l.b,
+                    l.length,
+                    l.dx,
+                    l.dz,
+                    l.q,
+                    l.sign,
+                    l.speed,
+                    l.spacing,
+                    l.phase,
+                    flag(l.bus),
+                    l.lane,
+                    l.offset,
+                    l.stop.unwrap_or(f64::NAN),
+                    c.map_or(f64::NAN, |c| c.x),
+                    c.map_or(f64::NAN, |c| c.axis()),
+                    l.entry,
+                    l.exit,
+                ]
+            };
+            tiles.push(Value::object([
+                ("pavement", model(&tile.pavement, kit)),
+                ("street", model(&tile.street, kit)),
+                ("grove", model(&grove.finish(), kit)),
+                ("traffic", Value::F64(tile.traffic.iter().flat_map(lane).collect())),
+            ]));
+            kept.push(tile);
+        }
+        Value::List(tiles)
+    }
+
+    #[test]
+    fn same_as_web() {
+        load_road_features(&data("seoul-road-features.bin")).unwrap();
+        let roads = network();
+        check("scene/seoul-roads", |case, input| {
+            if case == "stops" {
+                let cell = |c: &Value| {
+                    let cell = (c[0].num() as i32, c[1].num() as i32);
+                    let found = road_stops(&roads, cell);
+                    let list = roads.corrected(cell).filter_map(|id| Some((id, found.get(&id)?))).flat_map(|(id, list)| {
+                        let r = &roads[id];
+                        list.iter().map(move |b| {
+                            Value::List(vec![r.x.into(), r.z.into(), (&b.stop.id).into(), b.sign.into(), b.t.into(), b.span.into()])
+                        })
+                    });
+                    Value::List(list.collect())
+                };
+                return Value::List(input.list().iter().map(cell).collect());
+            }
+            let course = course(input);
+            let kit = Surfaces::open();
+            let clearance = Arc::new(|x: f64, z: f64, _: f64, _: f64, _: f64| floor(x, z)) as Arc<Clear>;
+            let land: Arc<dyn Land> = Arc::new(Ground);
+            let ground = Arc::new(|x, z| Ground.ground(x, z));
+            let grade = Arc::new(RoadGrade::new(course.clone(), ground, clearance.clone(), roads.clone()));
+            let source = StreetSource { course: course.clone(), kit: kit.clone(), land, clearance, grade };
+            tiles(&source, &roads, input["u"].num() as i32, input["v"].num() as i32)
+        });
+    }
+
+    /// Time to solve the levels of a line and to build its tiles.
+    #[test]
+    #[ignore = "measures time"]
+    fn speed() {
+        use std::time::Instant;
+        load_road_features(&data("seoul-road-features.bin")).unwrap();
+        let roads = network();
+        let web = crate::oracle::web("scene/seoul-roads");
+        for name in ["busy", "center"] {
+            let input = &web[name]["input"];
+            let (course, kit) = (course(input), Surfaces::open());
+            let clearance: Arc<Clear> = Arc::new(|x: f64, z: f64, _: f64, _: f64, _: f64| floor(x, z));
+            let ground = Arc::new(|x, z| Ground.ground(x, z));
+            let start = Instant::now();
+            let grade = Arc::new(RoadGrade::new(course.clone(), ground, clearance.clone(), roads.clone()));
+            let solved = start.elapsed();
+            let source = StreetSource { course: course.clone(), kit: kit.clone(), land: Arc::new(Ground), clearance, grade };
+            let (u, v) = (input["u"].num() as i32, input["v"].num() as i32);
+            let present: HashSet<Cell> = (u - 2..=u + 2).flat_map(|i| (v - 2..=v + 2).map(move |j| (i, j))).collect();
+            let streets = Streets { roads: roads.clone(), tiles: Arc::new(present.clone()) };
+            let mut times = vec![];
+            for round in 0..4 {
+                for cell in &present {
+                    let start = Instant::now();
+                    let mut grove = Batch::new(&course, &kit, "");
+                    grove.streets = Some(streets.check());
+                    let tile = RoadTile::new(&source, &grove, *cell, &streets);
+                    std::hint::black_box((&tile.street, grove.finish()));
+                    if round > 0 {
+                        times.push(start.elapsed().as_secs_f64() * 1e3);
+                    }
+                }
+            }
+            times.sort_by(f64::total_cmp);
+            println!("{name}: levels {solved:.1?}, tile median {:.2} ms, worst {:.2} ms", times[times.len() / 2], times[times.len() - 1]);
+        }
+    }
+    /// Answers of the web's terrain, by the bits of the arguments.
+    struct Asked(&'static str, HashMap<Vec<u64>, f64>);
+    impl Asked {
+        fn new(input: &Value, name: &'static str) -> Self {
+            let (width, rows) = (input[name]["width"].num() as usize, input[name]["values"].nums());
+            let bits = |n: &f64| (n + 0.).to_bits();
+            Self(name, rows.chunks_exact(width).map(|r| (r[..width - 1].iter().map(bits).collect(), r[width - 1])).collect())
+        }
+        fn get(&self, args: &[f64]) -> f64 {
+            let key: Vec<u64> = args.iter().map(|n| (n + 0.).to_bits()).collect();
+            self.1.get(&key).copied().unwrap_or_else(|| {
+                // The comparison goes on, to show where the two part.
+                println!("the web never asked {}{args:?}", self.0);
+                0.
+            })
+        }
+    }
+    struct Recorded([Asked; 6]);
+    impl Surface for Recorded {
+        fn ground(&self, x: f64, z: f64) -> f64 {
+            self.0[0].get(&[x, z])
+        }
+    }
+    impl Land for Recorded {
+        fn road_base(&self, x: f64, z: f64) -> f64 {
+            self.0[1].get(&[x, z])
+        }
+        fn water(&self, x: f64, z: f64) -> bool {
+            self.0[2].get(&[x, z]) != 0.
+        }
+        fn on_track(&self, x: f64, z: f64, w: f64, l: f64, angle: f64) -> bool {
+            self.0[3].get(&[x, z, w, l, angle]) != 0.
+        }
+        fn planting_clear(&self, x: f64, z: f64, width: f64) -> bool {
+            self.0[4].get(&[x, z, width]) != 0.
+        }
+        fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
+            self.0[5].get(&[x, z, radius, ignore_paths as u32 as f64]) != 0.
+        }
+    }
+    /// The roads as each line draws them, on its real terrain.
+    #[test]
+    fn real_ground_same_as_web() {
+        load_road_features(&data("seoul-road-features.bin")).unwrap();
+        let maps = LandData::load().unwrap();
+        check("scene/seoul-roads-real", |_, input| {
+            let (course, kit) = (course(input), Surfaces::open());
+            load_seoul_trees(&kit);
+            let roads = line_roads(&course, &maps);
+            let names = ["ground", "roadBase", "water", "onTrack", "plantingClear", "railPierClear"];
+            let land = Arc::new(Recorded(names.map(|n| Asked::new(input, n))));
+            let floor = Asked::new(input, "floor");
+            let clearance: Arc<Clear> = Arc::new(move |x, z, w, l, r| floor.get(&[x, z, w, l, r]));
+            let base = land.clone();
+            let ground = Arc::new(move |x, z| base.road_base(x, z));
+            let grade = Arc::new(RoadGrade::new(course.clone(), ground, clearance.clone(), roads.clone()));
+            let source = StreetSource { course, kit, land, clearance, grade };
+            tiles(&source, &roads, input["u"].num() as i32, input["v"].num() as i32)
+        });
+    }
+}

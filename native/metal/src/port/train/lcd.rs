@@ -27,7 +27,7 @@ fn code_or<'a>(stop: Option<&'a StopLabel>, other: &'a str) -> &'a str {
 // adjacent rectangles in the passenger texture. The shell and printer must
 // agree about this split, including the opposite cab of set 245.
 pub fn gangway_led(code: &str, number: &str) -> bool {
-    matches!(code.get(..2), Some("K3" | "K4" | "K5")) || code.starts_with("K2") && matches!(number, "2045" | "2545")
+    matches!(line_of(code), "K3" | "K4" | "K5") || code.starts_with("K2") && matches!(number, "2045" | "2545")
 }
 
 // Woojin set 519 at Gunja (7Xuj0rd0uHI) and set 510 on the way to
@@ -75,7 +75,7 @@ const LINE_FIVE_APPROACH: [f64; 7] = [0., 1., 2., 4., 0., 2., 7.];
 const LINE_NINE_CYCLE: [f64; 9] = [0., 1., 2., 3., 8., 4., 5., 6., 7.];
 pub fn passenger_page(code: &str, elapsed: f64, arriving: bool) -> f64 {
     let t = js::max(0., elapsed);
-    let line = &code[..2];
+    let line = line_of(code);
     let turn = |t: f64, seconds: f64, pages: &[f64]| pages[((t / seconds).floor() % pages.len() as f64) as usize];
     match line {
         // Approximate dwell intervals from the Yongsan, Gangnam and Noryangjin
@@ -1289,7 +1289,7 @@ pub fn passenger(p: &Pen, view: &View) {
         airport_panel(p, stops, i, next, destination, side, near || stopped, page, car, opened);
         return;
     }
-    let line = &code[..2];
+    let line = line_of(code);
     let color = route_ink(network, code).or(line_ink(line)).unwrap_or(css("#1356a7"));
     // Keep branch displays local. Do not advertise Jamsil access on the
     // Seongsu shuttle or Incheon on a train for Sinchang.

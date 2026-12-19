@@ -363,7 +363,7 @@ pub type Variables = Rc<HashMap<Rc<str>, Rc<str>>>;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Text {
     pub color: Color,
-    pub families: Rc<[String]>,
+    pub families: std::sync::Arc<[String]>,
     pub size: f32,
     pub weight: f32,
     pub italic: bool,
@@ -499,7 +499,7 @@ impl Text {
     fn initial() -> Self {
         Self {
             color: Color::parse("#fff").unwrap(),
-            families: Rc::from(["Times".to_owned()]),
+            families: ["Times".to_owned()].into(),
             size: 16.,
             weight: 400.,
             italic: false,

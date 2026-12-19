@@ -12,7 +12,7 @@ use super::{
     surface::{self, Ellipse, Image, Stroke, Surface},
     svg,
 };
-use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 pub use super::color::{css, hex, rgba};
 
@@ -31,7 +31,7 @@ impl Font {
         Self { stack, weight, size, italic: false }
     }
     fn spec(self) -> Spec {
-        thread_local!(static STACKS: RefCell<HashMap<(usize, usize), Rc<[String]>>> = RefCell::default());
+        thread_local!(static STACKS: RefCell<HashMap<(usize, usize), Arc<[String]>>> = RefCell::default());
         let families = STACKS.with_borrow_mut(|m| {
             m.entry((self.stack.as_ptr() as usize, self.stack.len())).or_insert_with(|| self.stack.iter().map(|s| s.to_string()).collect()).clone()
         });
@@ -298,10 +298,22 @@ pub struct Pen(RefCell<Inner>);
 unsafe impl Send for Pen {}
 impl Pen {
     /// A clear canvas.
+    #[cfg_attr(feature = "trace", track_caller)]
     pub fn new(width: f64, height: f64) -> Self {
         Self(RefCell::new(Inner::on(Surface::new(width as usize, height as usize))))
     }
+    /// Shown as it is, not as a texture: the letters look like those of the
+    /// interface around the picture, with its letter spacing.
+    pub fn screen(width: f64, height: f64, spacing: f64) -> Self {
+        let pen = Self::new(width, height);
+        let mut p = pen.0.borrow_mut();
+        p.surface.smooth_text(false);
+        p.spacing = spacing;
+        drop(p);
+        pen
+    }
     /// A black canvas without alpha.
+    #[cfg_attr(feature = "trace", track_caller)]
     pub fn opaque(width: f64, height: f64) -> Self {
         Self(RefCell::new(Inner::on(Surface::opaque(width as usize, height as usize))))
     }
@@ -522,9 +534,19 @@ impl Pen {
     }
 }
 
+#[cfg(feature = "trace")]
+impl Drop for Inner {
+    fn drop(&mut self) {
+        let (w, h) = (self.width(), self.height());
+        trace::dropped(w, h, &mut self.trace);
+    }
+}
+
 /// The state behind a pen.
 struct Inner {
     surface: Surface,
+    /// Added after every letter.
+    spacing: f64,
     state: State,
     stack: Vec<State>,
     /// Device coordinates: points keep the transform of their own time.
@@ -535,10 +557,12 @@ struct Inner {
 const SANS: Stack = &["sans-serif"];
 
 impl Inner {
+    #[cfg_attr(feature = "trace", track_caller)]
     fn on(mut surface: Surface) -> Self {
         surface.smooth_text(true);
         Self {
             surface,
+            spacing: 0.,
             state: State {
                 fill: Color::BLACK.into(),
                 line: Color::BLACK.into(),
@@ -555,7 +579,7 @@ impl Inner {
             stack: Vec::new(),
             path: surface::Path::default(),
             #[cfg(feature = "trace")]
-            trace: Trace::default(),
+            trace: Trace::begin(),
         }
     }
     fn width(&self) -> f64 {
@@ -785,7 +809,8 @@ impl Inner {
         }
         let spec = self.state.font.spec();
         let shape = font::words(&spec, &clean(text));
-        let width = f64::from(shape.width());
+        let gap = self.spacing;
+        let width = f64::from(shape.width()) + gap * (shape.pen.len() - 1) as f64;
         let k = if width > limit { limit / width } else { 1. };
         let x = x - width * k * self.state.align.share();
         let y = y + shift(&spec, self.state.baseline);
@@ -796,10 +821,10 @@ impl Inner {
             (tx, ty) = (0., 0.);
         }
         if outlined {
-            let path = surface::outline(&shape, tx, ty, 0.);
+            let path = surface::outline(&shape, tx, ty, gap);
             self.surface.stroke(&path, &self.state.line.0, &self.state.stroke);
         } else {
-            self.surface.text(&shape, tx, ty, 0., &self.state.fill.0);
+            self.surface.text(&shape, tx, ty, gap, &self.state.fill.0);
         }
         self.surface.set_matrix(m);
     }
@@ -810,7 +835,8 @@ impl Inner {
         }
         let spec = self.state.font.spec();
         let shape = font::words(&spec, &clean(text));
-        let width = f64::from(shape.width());
+        let gaps = self.spacing * (shape.pen.len() - 1) as f64;
+        let width = f64::from(shape.width()) + gaps;
         let dx = width * self.state.align.share();
         let dy = shift(&spec, self.state.baseline);
         let ink = shape
@@ -822,7 +848,7 @@ impl Inner {
         TextMetrics {
             width,
             actual_bounding_box_left: dx - ink[0],
-            actual_bounding_box_right: ink[2] - dx,
+            actual_bounding_box_right: ink[2] - dx + (gaps - self.spacing).min(gaps.max(0.)),
             actual_bounding_box_ascent: -ink[1] - dy,
             actual_bounding_box_descent: ink[3] + dy,
         }

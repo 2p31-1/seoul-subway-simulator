@@ -1,6 +1,6 @@
 # Metal판 음향
 
-Metal판은 웹판의 `public/audio/rail.js`(`RailMixer`)를 Rust로 옮긴 믹서를 쓴다. 음색과 측정 근거는 [수도권 전철 구동음](../seoul-audio.md)과 [편성별 구동음](../traction.md)에 있고, 이 문서는 네이티브 쪽 구조와 검증 방법만 다룬다.
+Metal판은 웹판의 `public/audio/rail.js`(`RailMixer`), `src/audio.ts`(`RailAudio`), `src/seoul/announcement*.ts`(방송), `src/seoul/transfer-music.ts`(환승곡)를 Rust로 옮겨 쓴다. 음색과 측정 근거는 [수도권 전철 구동음](../seoul-audio.md)과 [편성별 구동음](../traction.md)에 있고, 이 문서는 네이티브 쪽 구조와 검증 방법만 다룬다.
 
 ## 구조
 
@@ -8,7 +8,11 @@ Metal판은 웹판의 `public/audio/rail.js`(`RailMixer`)를 Rust로 옮긴 믹�
 |---|---|
 | `audio/rail.rs`, `audio/rail/` | `RailMixer` 이식. 현장음 23구간, 문 경고음, 구동음, 이음매, 잔향, 교행, 탈선음 |
 | `audio/engine.rs` | 믹서, 환승곡, 방송 음성, 사용자가 지정한 모터 샘플을 섞는 출력 단계 |
-| `audio/web.rs` | `Sound`. 웹 운행 코드가 보낸 소리·방송 메시지 전체를 재생하거나 파일용 표본으로 만든다 |
+| `audio/web.rs` | `Sound`. 이식한 운행을 따라가며(`depart`, `event`, `mix`) 소리와 방송 전체를 재생하거나 파일용 표본으로 만든다. 웹 운행 코드가 보낸 메시지도 받는다(`play`, `replies`) |
+| `port/audio.rs` | `acoustic_frame`과 `RailAudio`. 운행 상태에서 믹서와 방송에 보낼 명령을 만든다 |
+| `port/seoul/announcement_scripts.rs` | 노선·역·종별·배속별 방송 문안 |
+| `port/seoul/announcement.rs` | `StationPa`. 환승곡, 한국어, 영어, 자막의 순서와 음성 실패 처리 |
+| `port/seoul/transfer_music.rs` | 환승곡 두 편의 합성 |
 | `audio/device.rs` | AudioToolbox 큐. 음향 스레드는 잠금을 기다리지 않고, 다 쓴 믹서는 앱 스레드가 해제한다 |
 | `audio/drive.rs` | (웹 운행 코드가 없을 때) 네이티브 운행 상태를 웹의 `acousticFrame`과 사건으로 바꾼다 |
 | `announcement.rs`, `announcement/speech.rs` | 방송 음성 합성. 문안 선택은 웹 운행 코드가 없을 때만 쓴다 |
@@ -16,6 +20,20 @@ Metal판은 웹판의 `public/audio/rail.js`(`RailMixer`)를 Rust로 옮긴 믹�
 `field.wav`와 `regions.json`은 실행 파일에 넣는다. 원본 녹음은 모두 CC0이다([출처](../../public/licenses/audio.md)). 방송 문안, 차량 번호, 환승곡 두 편은 `scripts/announcement.mjs`가 빌드 때 웹 모듈을 실행해 만든다.
 
 믹서는 웹과 같은 배정밀도와 계산 순서를 지킨다. 한 줄을 고치면 웹과 파형이 달라지므로 음색은 `rail.js`에서 먼저 고치고 같은 식을 옮긴다. 도쿄 편성은 옮기지 않았다.
+
+## 이식한 운행과 연결
+
+`port/simulation.rs`의 운행은 JavaScript 없이 소리를 낸다. 창은 프레임마다 다음을 부른다.
+
+1. `Sound::depart(&line, now)`: 출발할 때 한 번. 편성에 맞는 믹서를 만든다
+2. `Sound::event(event, &sim, now)`: `Simulation::events`에서 꺼낸 사건을 순서대로 넘긴다
+3. `Sound::mix(&sim, &hearing, now)`: 프레임마다, 그리고 일시정지·음량·시점이 바뀔 때. 듣는 위치, 배속, 음량을 넘긴다
+4. `Sound::caption()`: 음성이 없을 때 화면 위쪽에 보일 글. 언어마다 한 단락
+5. `Sound::leave()`: 운행이 끝날 때
+
+`now`는 화면 시계(초)다. 방송의 기다림과 사이 간격은 웹의 타이머 대신 이 시각으로 계산하므로 창이 멈추면 함께 멈춘다. 탈선처럼 운행 계산 밖에서 일어난 사건은 다음 계산 전에 넘겨야 웹과 같은 프레임에 들린다. 환승곡은 배속이 바뀔 때 다른 스레드에서 미리 합성한다.
+
+기본 창은 아직 이 경로를 쓰지 않는다. 운행·입력 이식이 창에 연결되면 바꾼다.
 
 ## 웹 운행 코드와 연결
 
@@ -39,9 +57,25 @@ cd native/metal
 cargo test --release --locked --target-dir target audio -- --nocapture
 ```
 
+이식한 모듈은 [Rust 이식](rust-port.md)의 대조 시험을 쓴다. 허용오차 없이 모든 값과 글자가 같아야 한다.
+
+| 사례 파일(`scripts/port/cases/`) | 비교하는 것 |
+|---|---|
+| `seoul/announcement_scripts.mjs` | 38개 계통 양방향의 모든 역. 종별, 열차 번호, 건너뛰는 정차역, 도중 종착, 1·2·4배속 |
+| `seoul/transfer_music.mjs` | 두 편의 좌우 표본 전체, 배속 4가지 |
+| `audio.mjs` | 운행 14개에서 믹서로 가는 프레임과 사건, 환승곡, 발화, 자막의 순서와 시각. 음성 없음·늦은 음성·실패한 음성·일시정지·음량·탈선 3가지 포함 |
+
+`audio::web::ride_tests`는 이식한 운행, 음향 입력, 믹서를 모두 이은 출력을 웹의 운행과 믹서가 낸 파형과 비교한다.
+
 `scripts/audio-parity.mjs`가 웹의 `Simulation`과 `RailMixer`를 실행해 명령과 출력 표본을 저장하고, 시험이 같은 명령을 Rust 믹서에 넣어 표본과 대역별 크기를 비교한다. 장치는 열지 않는다. `AUDIO_WAV_DIR=폴더`를 주면 양쪽 결과를 WAV로 남긴다.
 
 `audio::web` 시험은 앱의 운행 코드로 옥수에서 문 닫힘, 출발, 시점 전환, 2배속, 일시정지, 제동을 진행하고, 그때 나온 메시지를 웹 믹서에도 넣어 비교한다(`audio-parity.mjs --replay`).
+
+`--ride-sound`는 이식한 운행만으로 자동 운전하며 실제 음성까지 든 WAV를 만든다. 장치도 JavaScript도 쓰지 않는다.
+
+```sh
+target/release/seoul-metal --ride-sound K3 1 잠원 150 소리.wav   # 노선 방향 역 초 파일
+```
 
 창 없는 재생에 `--sound`를 주면 들리는 소리 전체를 WAV로 저장한다. 장치는 열지 않는다.
 

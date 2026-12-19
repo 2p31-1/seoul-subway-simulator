@@ -25,6 +25,11 @@ pub fn english<'a>(stop: Option<&'a Stop>, other: &'a str) -> &'a str {
 pub fn number(text: &str) -> f64 {
     if text.is_empty() { 0. } else { text.parse().unwrap_or(f64::NAN) }
 }
+/// The line of a service: `code.slice(0, 2)`. Trains outside of Seoul have
+/// codes of one letter.
+pub fn line_of(code: &str) -> &str {
+    code.get(..2).unwrap_or(code)
+}
 pub fn line_ink(id: &str) -> Option<Ink> {
     stock(id).map(|s| s.color)
 }

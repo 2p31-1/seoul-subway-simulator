@@ -26,7 +26,7 @@ pub struct Side<'a> {
 }
 /// Someone going back and forth on one stretch of sidewalk. A street tile
 /// owns the list of its walkers.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Walker {
     a: Vector3,
     b: Vector3,
@@ -42,6 +42,29 @@ pub struct Walker {
     skin: [f32; 3],
     bag: [f32; 3],
     style: u32,
+}
+#[cfg(any(test, feature = "oracle"))]
+impl Walker {
+    /// One of the web, with its colours as hexadecimal numbers.
+    pub fn read(v: &crate::oracle::Value) -> Self {
+        let (at, paint) = (|name: &str| v[name].num(), |name: &str| linear(v[name].num() as u32));
+        Self {
+            a: v["a"].vec3(),
+            b: v["b"].vec3(),
+            yaw: at("yaw"),
+            length: at("length"),
+            phase: at("phase"),
+            speed: at("speed"),
+            rank: at("rank"),
+            height: at("height"),
+            coat: paint("coat"),
+            pants: paint("pants"),
+            hair: paint("hair"),
+            skin: paint("skin"),
+            bag: paint("bag"),
+            style: at("style") as u32,
+        }
+    }
 }
 /// Everyone drawn at the moment. Each body part is an instance of one ball.
 #[derive(Default)]

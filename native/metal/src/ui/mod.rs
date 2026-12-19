@@ -16,5 +16,7 @@ mod reference;
 pub mod script;
 pub mod style;
 pub mod svg;
-pub mod touch;
+pub use seoul_ui::touch;
+#[cfg(target_vendor = "apple")]
+pub mod touch_link;
 pub mod view;

@@ -71,6 +71,8 @@ fn finish(kit: &Surfaces, lit: bool) -> Mat {
 }
 
 static PAD: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(CylinderGeometry(&[1., 1., 1., 24.]).bound()));
+/// Apart from the unit box of `Batch`, so the roofs keep a draw of their own.
+static SLAB: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 static GABLE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     let shape = Shape::from_points(&[v2(-0.5, 0.), v2(0.5, 0.), v2(0., 1.)]);
     Arc::new(ShapeGeometry(&shape, 12).bound())
@@ -216,7 +218,7 @@ pub fn noryangjin_market(b: &Batch, ground: f64, mode: LightMode) {
         let q = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, js::atan2(top - y, end - a), Order::YXZ));
         let size = v3(js::hypot(&[end - a, top - y]) + 0.6, 1.28, depth);
         let m = *Matrix4::new().compose(at((a + end) / 2., v, (y + top) / 2.), q, size);
-        b.add(&UNITS.unit_box, Mat::BASE, &m, white);
+        b.add(&SLAB, Mat::BASE, &m, white);
     };
     for [a, end, front, back] in [[0., 99.7, 0., -51.9], [99.7, 109., 0., -42.7], [109., 281.1, 16.2, -42.7]] {
         let (u, v, w, d) = ((a + end) / 2., (front + back) / 2., end - a, front - back);
@@ -402,7 +404,7 @@ pub fn ridge_roof(b: &Batch, row: &SeoulBlock, top: f64, color: u32, rise: f64) 
             q,
             v3(w + 0.74, 0.41, js::hypot(&[l * 0.5, rise]) + 0.47),
         );
-        b.add(&UNITS.unit_box, Mat::BASE, &m, color);
+        b.add(&SLAB, Mat::BASE, &m, color);
         let g = sign * w * 0.5;
         let m = *Matrix4::new()
             .make_rotation_y(sign * PI / 2. - az)
