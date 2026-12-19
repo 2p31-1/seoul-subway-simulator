@@ -28,6 +28,7 @@ required-features = ["oracle"]
 
 [[example]]
 name = "crowd-swap"
+name = "power-swap"
 required-features = ["oracle"]
 
 [[example]]
