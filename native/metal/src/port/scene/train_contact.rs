@@ -240,4 +240,111 @@ mod tests {
             Value::List(input.list().iter().map(touch).collect())
         });
     }
+
+    /// Two real trains, moved apart until they no longer touch. The distances
+    /// show which part of a coach was taken for its shell, and its size.
+    #[test]
+    fn real_trains_touch_where_they_do_on_the_web() {
+        use crate::geom::{Euler, Order, Quaternion};
+        use crate::material::Surfaces;
+        use crate::scene::world::trains::shells;
+        use crate::texture::{Format, Texture};
+        use crate::train::coatings::Canvases;
+        use crate::train::index::{make_train, train_spec};
+        use crate::train::intercity::{IntercityKind::*, make_intercity};
+        use crate::train::printing::{RunLabels, StopLabel};
+        use std::sync::Arc;
+
+        let blank = || Arc::new(Texture::pixels(vec![0; 4], 1, 1, Format::Rgba8));
+        let canvases = Canvases { atlas: blank(), display: blank(), route: Some(blank()) };
+        let place = |p: Vector3, r: [f64; 3]| {
+            let turn = *Quaternion::default().set_from_euler(Euler::ordered(r[0], r[1], r[2], Order::YXZ));
+            *Matrix4::new().compose(p, turn, v3(1., 1., 1.))
+        };
+        let set = |car: &mut Coach, turn: &Matrix4, world: Matrix4| {
+            car.anchor = world;
+            car.body = *Matrix4::new().multiply_matrices(world, *turn);
+        };
+        let coach = |shell| Coach { visible: true, anchor: Matrix4::new(), body: Matrix4::new(), shell };
+        crate::oracle::check("scene/contact_trains", |_, input| {
+            let kit = Surfaces::default();
+            let stops: Vec<StopLabel> = [("가", "10"), ("나", "11"), ("다", "12")]
+                .map(|(name, code)| StopLabel { name: name.into(), code: code.into(), ..StopLabel::default() })
+                .into();
+            let (code, destination) = (input["code"].text(), input["destination"].text());
+            let mut calls = stops.clone();
+            if destination == "가" {
+                calls.reverse();
+            }
+            let vehicle = input["vehicle"].some().map(|v| v.text().to_string());
+            let run = RunLabels { vehicle, calls: Some(calls.into()), ..RunLabels::default() };
+            let spec = train_spec(code, destination, &stops, &run);
+            let (length, width, height) = (spec.length, spec.width, spec.height);
+            let metro = |distant| -> (Vec<Coach>, Vec<Matrix4>) {
+                let train = make_train(&kit, "x", code, spec.clone(), &canvases, distant);
+                let part = |(turn, size): (Matrix4, crate::geom::Box3)| {
+                    let size = Bounds { min: size.min, max: size.max };
+                    (coach(Some(size).filter(|b| b.is_shell(length))), turn)
+                };
+                train.bodies().into_iter().map(part).unzip()
+            };
+            let (mut cars, turns) = metro(false);
+            let (mut others, their_turns, lengths) = match input["kind"].some() {
+                None => {
+                    let (cars, turns) = metro(true);
+                    (cars, turns, None)
+                }
+                Some(kind) => {
+                    let kind = [Ktx, Sancheon, Eum, Cheongryong, Mugunghwa, Itx]
+                        .into_iter()
+                        .find(|k| format!("{k:?}").to_lowercase() == kind.text());
+                    let (model, lengths) = make_intercity(&kit, kind.unwrap());
+                    let shells = shells(&model, &lengths);
+                    let (cars, turns) = shells.iter().map(|s| (coach(s.bounds), s.turn)).unzip();
+                    (cars, turns, Some(lengths))
+                }
+            };
+            let at = |i: usize| v3(i as f64 * 1000., 1., 0.);
+            for (i, car) in cars.iter_mut().enumerate() {
+                set(car, &turns[i], place(at(i), [0.01, 0.02, 0.03]));
+            }
+            let away = |j: usize| place(v3(j as f64 * 1000., 5000., 0.), [-0.01, 0.05, 0.]);
+            for (j, car) in others.iter_mut().enumerate() {
+                set(car, &their_turns[j], away(j));
+            }
+            let player = Player { cars: &cars, length, width, height };
+            let mut out = vec![];
+            let ends = |n: usize| (0..n).filter(move |i| *i < 2 || *i == n - 1);
+            for i in ends(cars.len()) {
+                for j in ends(others.len()) {
+                    for (x, y, z) in [(1., 0., 0.), (-1., 0., 0.), (0., 1., 0.), (0., -1., 0.), (0., 0., 1.), (0., 0., -1.)] {
+                        let mut touch = |m: f64| {
+                            let p = at(i);
+                            let world = place(v3(p.x + x * m, p.y + y * m, z * m), [-0.01, 0.05, 0.]);
+                            set(&mut others[j], &their_turns[j], world);
+                            match &lengths {
+                                None => train_contact(&player, &[&others], &[]),
+                                Some(lengths) => train_contact(&player, &[], &[Formation { cars: &others, lengths }]),
+                            }
+                        };
+                        let (mut near, mut far) = (0., 40.);
+                        for _ in 0..30 {
+                            let m = (near + far) / 2.;
+                            *(if touch(m).is_some() { &mut near } else { &mut far }) = m;
+                        }
+                        let hit = touch(near);
+                        out.push(Value::List(vec![
+                            near.into(),
+                            hit.map_or(-1., |h| h.car as f64).into(),
+                            hit.map_or(0., |h| h.side).into(),
+                        ]));
+                        set(&mut others[j], &their_turns[j], away(j));
+                    }
+                }
+            }
+            // On the web the car that shows its interior has another mesh.
+            let rounds = if lengths.is_some() { 1 } else { 2 };
+            Value::List(vec![Value::List(out); rounds])
+        });
+    }
 }

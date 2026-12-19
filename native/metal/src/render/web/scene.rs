@@ -269,6 +269,8 @@ pub struct Stats {
     pub draws: usize,
     pub triangles: u64,
     pub skipped: BTreeMap<String, usize>,
+    /// 셰이더가 아직 준비되지 않아 이번에 미룬 그리기. [`Renderer::patient`]를 끌 때만 생긴다.
+    pub waiting: usize,
 }
 
 pub struct Renderer {
@@ -307,6 +309,9 @@ pub struct Renderer {
     film: Option<Film>,
     samples: u32,
     drawing: [u32; 2],
+    /// 처음 보는 셰이더를 기다렸다가 그린다.
+    patient: bool,
+    waiting: usize,
     failures: BTreeMap<String, usize>,
     removed: scn::Removed,
     canvases: Canvases,
@@ -582,6 +587,8 @@ impl Renderer {
             film: None,
             samples: 4,
             drawing: [0; 2],
+            patient: true,
+            waiting: 0,
             failures: BTreeMap::new(),
             removed: Default::default(),
             canvases: Canvases::default(),
@@ -1370,7 +1377,8 @@ impl Renderer {
     }
 
     /// 물체와 재질의 조합에 맞는 프로그램과 파이프라인.
-    fn prepare(&mut self, c: &Context, d: &scn::Draw, m: &Material, slot: Slot) -> Result<Prepared, String> {
+    /// 셰이더가 뒤에서 만들어지는 중이면 `None`이다.
+    fn prepare(&mut self, c: &Context, d: &scn::Draw, m: &Material, slot: Slot) -> Result<Option<Prepared>, String> {
         let (shadow, masked, side) = (c.output.color.is_none(), m.masked, slot.side);
         let topology = match d.kind {
             Kind::Mesh | Kind::Points => g::PrimitiveTopology::TriangleList,
@@ -1379,6 +1387,10 @@ impl Renderer {
             Kind::Unknown => return Err("그리지 않는 종류".into()),
         };
         let (params, key, origin, source) = self.variant(c, d, m, slot)?;
+        if !self.patient && !self.gpu.has(&params, origin) && !self.gpu.is_broken(&params, origin) {
+            self.gpu.request(params, key, origin, source);
+            return Ok(None);
+        }
         let shader = self.gpu.shader(&params, key, origin, &source)?;
         let geometry = &self.geometry[&d.geometry];
         let instances = d.instances.map(|i| &self.instances[&i]);
@@ -1462,7 +1474,7 @@ impl Renderer {
             samples: c.output.samples,
             fragment: !shadow || masked || custom_discards(&source, &m.kind),
         });
-        Ok(Prepared { shader, pipeline })
+        Ok(Some(Prepared { shader, pipeline }))
     }
 
     /// 처음 나온 조합의 셰이더를 한꺼번에 번역한다. 하나씩 하면 새 장면의 첫 화면이 늦다.
@@ -1485,7 +1497,7 @@ impl Renderer {
                 found.push((params, key.to_string(), origin, source));
             }
         }
-        if !found.is_empty() {
+        if !found.is_empty() && self.patient {
             self.gpu.translate_all(found.iter().map(|(p, k, o, s)| (p.clone(), k.as_str(), *o, s.clone())).collect());
         }
     }
@@ -1508,7 +1520,18 @@ impl Renderer {
                         self.prepare(c, d, &m, slot)
                             .map_err(|e| format!("{} {}: {}", m.kind, m.key, e.lines().take(3).collect::<Vec<_>>().join(" ")))
                     });
-                let made = made.map_err(|e| self.fail(e)).ok();
+                let made = match made {
+                    Ok(Some(p)) => Some(p),
+                    Ok(None) => {
+                        // 다음 프레임에 다시 본다.
+                        self.waiting += 1;
+                        return None;
+                    }
+                    Err(e) => {
+                        self.fail(e);
+                        None
+                    }
+                };
                 self.prepared.insert(slot, made.clone());
                 made
             }
@@ -1842,8 +1865,10 @@ impl Renderer {
     fn scene_items(&mut self, encoder: &mut g::CommandEncoder, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, p: &Pass, output: Output) -> Vec<Item> {
         let (values, lights) = Self::pass_values(p);
         let mut values = values;
-        let size = match p.target.as_ref().and_then(|t| t.viewport) {
-            Some([.., w, h]) => [w as f64, h as f64],
+        // 점의 크기는 그리는 곳의 화소로 센다. 작은 타깃에서는 그만큼 크게 보인다.
+        let size = match &p.target {
+            Some(scn::PassTarget { viewport: Some([.., w, h]), .. }) => [*w as f64, *h as f64],
+            Some(t) => self.target_size(t.id).unwrap_or(self.drawing).map(f64::from),
             None => self.drawing.map(f64::from),
         };
         values.insert("web_viewport".into(), size.to_vec());
@@ -2092,7 +2117,9 @@ impl Renderer {
                 shadow_jobs.push((l.id, items));
             }
         }
-        self.gpu.compile();
+        for (_, items) in &mut shadow_jobs {
+            self.make_ready(items);
+        }
         for (id, items) in &shadow_jobs {
             for item in items {
                 self.bind(item, &maps);
@@ -2118,6 +2145,7 @@ impl Renderer {
             draws: 0,
             triangles: 0,
             skipped: BTreeMap::new(),
+            waiting: 0,
         };
         for p in passes.iter().filter(|p| !self.drawn || p.target.is_none()).collect::<Vec<_>>() {
             self.run(&mut encoder, &mut arena, &mut materials, p, &maps, &mut stats);
@@ -2137,7 +2165,29 @@ impl Renderer {
         self.drawn = true;
         self.gpu.queue.submit([encoder.finish()]);
         stats.skipped = self.failures.clone();
+        stats.waiting = std::mem::take(&mut self.waiting);
         stats
+    }
+
+    /// 파이프라인을 만든다. 기다리지 않을 때는 아직 없는 것을 이번 프레임에서 뺀다.
+    fn make_ready(&mut self, items: &mut Vec<Item>) {
+        if self.patient {
+            self.gpu.compile();
+            return;
+        }
+        self.gpu.advance();
+        let all = items.len();
+        items.retain(|i| self.gpu.is_ready(i.pipeline));
+        self.waiting += all - items.len();
+    }
+
+    /// 거짓이면 처음 보는 셰이더를 다른 스레드에서 만들고, 준비될 때까지 그 물체만 건너뛴다.
+    /// 주행 중에 화면이 멈추지 않게 한다. 캡처와 첫 화면은 기본값인 참으로 그린다.
+    pub fn patient(&mut self, on: bool) {
+        if on {
+            self.gpu.receive(true);
+        }
+        self.patient = on;
     }
 
     fn run(&mut self, encoder: &mut g::CommandEncoder, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, p: &Pass, maps: &[(String, u32)], stats: &mut Stats) {
@@ -2156,8 +2206,8 @@ impl Renderer {
             let whole = v == [0, 0, info.size[0], info.size[1]];
             (v, whole, info.texture.clone(), t.face, info.cube, t.id)
         });
-        let items = self.scene_items(encoder, arena, materials, p, output);
-        self.gpu.compile();
+        let mut items = self.scene_items(encoder, arena, materials, p, output);
+        self.make_ready(&mut items);
         for item in &items {
             self.bind(item, maps);
         }
@@ -2377,7 +2427,7 @@ impl Renderer {
         pass.draw(0..3, 0..1);
     }
 
-    fn read(&self, texture: &g::Texture, texel: u32) -> Vec<u8> {
+    pub(crate) fn read(&self, texture: &g::Texture, texel: u32) -> Vec<u8> {
         let (w, h) = (texture.width(), texture.height());
         let stride = (w * texel).next_multiple_of(g::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buffer = self.gpu.device.create_buffer(&g::BufferDescriptor {

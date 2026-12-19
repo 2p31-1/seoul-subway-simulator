@@ -6,8 +6,6 @@ use std::{path::Path, time::Instant};
 pub struct Live {
     pub first: Vec<u8>,
     pub next: Box<dyn FnMut(&mut Renderer) -> Result<Vec<u8>, String>>,
-    /// 묶음을 올린 직후에 부른다. 이식한 모델을 묶음에 맞춘다.
-    pub after: Box<dyn FnMut(&mut Renderer, &[u8]) -> Result<(), String>>,
 }
 
 /// 파일 대신 프로그램이 만드는 장면이면 연다.
@@ -91,9 +89,6 @@ fn capture(renderer: &mut Renderer, scene: &Path, output: Option<&Path>, size: [
     };
     let start = Instant::now();
     renderer.apply(&data)?;
-    if let Some(live) = &mut live {
-        (live.after)(renderer, &data)?;
-    }
     println!("장면 올리기 {:.0} ms", start.elapsed().as_secs_f64() * 1000.);
     let start = Instant::now();
     let stats = renderer.render(size);
@@ -123,7 +118,6 @@ fn capture(renderer: &mut Renderer, scene: &Path, output: Option<&Path>, size: [
                 built.push(start.elapsed().as_secs_f64() * 1000.);
                 let start = Instant::now();
                 renderer.apply(&change)?;
-                (live.after)(renderer, &change)?;
                 applied.push(start.elapsed().as_secs_f64() * 1000.);
             }
             let start = Instant::now();

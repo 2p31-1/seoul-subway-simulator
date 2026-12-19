@@ -50,6 +50,16 @@ fn tiles(lines: &[Vec<[f64; 2]>]) -> Vec<Tile> {
     all.into_iter().map(|t| t.1).collect()
 }
 
+/// Roads, rivers and lines of a larger area than the window shows. Dragging
+/// only moves it, because drawing it takes a while.
+struct Base {
+    image: Image,
+    center: [f64; 2],
+    zoom: f64,
+    size: [f64; 2],
+    route: usize,
+}
+
 pub struct Map {
     center: [f64; 2],
     zoom: f64,
@@ -64,6 +74,11 @@ pub struct Map {
     /// Roads by width, then small and large rivers.
     ground: Vec<Vec<Tile>>,
     lines: Vec<Outline>,
+    base: Option<Base>,
+    /// A drag or the wheel goes on: an older base will do for the moment.
+    moving: bool,
+    /// The picture came from a base which does not fit exactly.
+    coarse: bool,
     image: Option<(Image, u64)>,
     version: u64,
 }
@@ -88,6 +103,9 @@ impl Map {
             hits: Vec::new(),
             ground: ground.iter().map(|layer| tiles(layer)).collect(),
             lines: catalog.routes.iter().map(|r| outline(&r.path)).collect(),
+            base: None,
+            moving: false,
+            coarse: false,
             image: None,
             version: 0,
         }
@@ -112,12 +130,14 @@ impl Map {
             self.size = [width, height];
             self.ratio = ratio;
             self.controls = controls.to_vec();
-            self.image = None;
+            (self.image, self.base) = (None, None);
         }
         new
     }
-    /// Keep the point under the pointer where it is.
+    /// Keep the point under the pointer where it is. Call `settle` when the
+    /// gesture is over.
     pub fn scale_at(&mut self, factor: f64, x: f64, y: f64) {
+        self.moving = true;
         let next = (self.zoom * factor).clamp(0.002, 0.38);
         let shift = 1. / self.zoom - 1. / next;
         self.center[0] += (x - self.size[0] / 2.) * shift;
@@ -127,8 +147,17 @@ impl Map {
     }
     pub fn scale(&mut self, factor: f64) {
         self.scale_at(factor, self.size[0] / 2., self.size[1] / 2.);
+        self.settle();
+    }
+    /// Nothing moves any more: the next picture is exact.
+    pub fn settle(&mut self) {
+        self.moving = false;
+        if std::mem::take(&mut self.coarse) {
+            self.image = None;
+        }
     }
     pub fn pan(&mut self, dx: f64, dy: f64) {
+        self.moving = true;
         self.center[0] -= dx / self.zoom;
         self.center[1] -= dy / self.zoom;
         self.image = None;
@@ -181,15 +210,25 @@ impl Map {
         }
         self.image.clone()
     }
-    fn draw(&mut self, catalog: &Catalog) -> Image {
-        let ([w, h], z, ratio) = (self.size, self.zoom, self.ratio);
-        let p = Pen::screen((w * ratio).round(), (h * ratio).round(), -0.35);
-        p.set_transform(ratio, 0., 0., ratio, 0., 0.);
+    /// Routes from the lowest to the topmost: the chosen one last, its line
+    /// before it.
+    fn order(&self, catalog: &Catalog) -> Vec<usize> {
+        let chosen = self.pick.route;
+        let group = catalog.routes[chosen].group();
+        let mut order: Vec<usize> = (0..catalog.routes.len()).filter(|&i| i != chosen && catalog.routes[i].code != "K9X").collect();
+        order.sort_by_key(|&i| catalog.routes[i].group() == group);
+        order.push(chosen);
+        order
+    }
+    /// Whole points around the window, so that nothing moves between pixels.
+    fn new_base(&self, catalog: &Catalog) -> Base {
+        let z = self.zoom;
+        let [w, h] = self.size.map(|v| v + 2. * (v / 4.).round());
+        let p = Pen::screen((w * self.ratio).round(), (h * self.ratio).round(), 0.);
+        p.set_transform(self.ratio, 0., 0., self.ratio, 0., 0.);
         p.set_fill_style(css("#101b28"));
         p.fill_rect(0., 0., w, h);
-        let (tx, ty) = (w / 2. - self.center[0] * z, h / 2. - self.center[1] * z);
-        p.save();
-        p.translate(tx, ty);
+        p.translate(w / 2. - self.center[0] * z, h / 2. - self.center[1] * z);
         p.scale(z, z);
         p.set_line_join(Join::Round);
         p.set_line_cap(Cap::Round);
@@ -198,7 +237,7 @@ impl Map {
             p.set_line_width(width / z);
             p.set_stroke_style(css(ink));
             // What can be seen, with half of the width of a line around.
-            let (u, v) = (w / 2. / z + width / z, h / 2. / z + width / z);
+            let (u, v) = ((w / 2. + width) / z, (h / 2. + width) / z);
             let [x, y] = self.center;
             for t in layer {
                 let b = t.bounds;
@@ -207,16 +246,11 @@ impl Map {
                 }
             }
         }
-        // The chosen route last, its line before it.
         let chosen = self.pick.route;
         let group = catalog.routes[chosen].group();
-        let related = |i: usize| catalog.routes[i].group() == group;
-        let mut order: Vec<usize> = (0..catalog.routes.len()).filter(|&i| i != chosen && catalog.routes[i].code != "K9X").collect();
-        order.sort_by_key(|&i| related(i));
-        order.push(chosen);
-        for &i in &order {
+        for i in self.order(catalog) {
             let active = i == chosen;
-            let near = related(i);
+            let near = catalog.routes[i].group() == group;
             p.set_stroke_style(css("#0b1623"));
             p.set_line_width(if active { 9. } else { 5. } / z);
             p.stroke_path(&self.lines[i]);
@@ -225,7 +259,43 @@ impl Map {
             p.set_line_width(if active { 5.4 } else if near { 3.5 } else { 2.65 } / z);
             p.stroke_path(&self.lines[i]);
         }
-        p.restore();
+        Base { image: p.image(), center: self.center, zoom: z, size: [w, h], route: chosen }
+    }
+    /// Where the base lies in the window: left, top, width and height.
+    fn placed(&self, b: &Base) -> [f64; 4] {
+        let k = self.zoom / b.zoom;
+        let at = |i: usize| (b.center[i] - self.center[i]) * self.zoom + (self.size[i] - b.size[i] * k) / 2.;
+        [at(0), at(1), b.size[0] * k, b.size[1] * k]
+    }
+    /// The base fits to the pixel and covers the window.
+    fn exact(&self, b: &Base) -> bool {
+        let [x, y, w, h] = self.placed(b);
+        let whole = |v: f64| ((v * self.ratio).round() - v * self.ratio).abs() < 0.02;
+        b.zoom == self.zoom && whole(x) && whole(y) && x <= 0. && y <= 0. && x + w >= self.size[0] && y + h >= self.size[1]
+    }
+    fn draw(&mut self, catalog: &Catalog) -> Image {
+        let ([w, h], z, ratio) = (self.size, self.zoom, self.ratio);
+        let chosen = self.pick.route;
+        let old = self.base.take().filter(|b| b.route == chosen);
+        let base = match old {
+            Some(b) if self.exact(&b) => b,
+            Some(b) if self.moving && (0.4..2.5).contains(&(z / b.zoom)) => {
+                self.coarse = true;
+                b
+            }
+            _ => self.new_base(catalog),
+        };
+        let p = Pen::screen((w * ratio).round(), (h * ratio).round(), -0.35);
+        p.set_transform(ratio, 0., 0., ratio, 0., 0.);
+        p.set_fill_style(css("#101b28"));
+        p.fill_rect(0., 0., w, h);
+        let [x, y, u, v] = self.placed(&base);
+        p.draw_image_sized(&base.image, x, y, u, v);
+        self.base = Some(base);
+        let (tx, ty) = (w / 2. - self.center[0] * z, h / 2. - self.center[1] * z);
+        let group = catalog.routes[chosen].group();
+        let related = |i: usize| catalog.routes[i].group() == group;
+        let order = self.order(catalog);
 
         self.hits.clear();
         let mut occupied = self.controls.clone();

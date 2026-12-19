@@ -27,12 +27,14 @@ function drive(sim,st){
     at(mix(early.d,before.d,.4),early.index,Math.min(early.index+1,n),'driving')
     at(before.d,before.index,n,'closed')
     for(const t of [.07,.31,.52])at(mix(before.d,st.d,t),before.index,n,'driving')
-    at(st.d-90,before.index,n,'driving');at(st.d-90,before.index,n,'driving')
+    // 접근 안내가 켜지는 거리의 양쪽. 이 역에 서지 않는 열차도 넣는다.
+    for(const m of [230.1,229.9])for(const to of [n,Math.min(n+1,S.length-1)])at(st.d-c.halfTrain-m,before.index,to,'driving')
+    at(st.d-90,before.index,n,'driving');at(st.d-.1,before.index,Math.min(n+1,S.length-1),'driving')
     at(st.d+3,before.index,n,'missed')
   }
   for(const p of phases)at(st.d+.2,n,Math.min(n+1,S.length-1),p)
   if(n<S.length-1){
-    at(st.d+60,n,n+1,'driving');at(st.d+c.halfTrain+40,n,n+1,'driving')
+    at(st.d+60,n,n+1,'driving');at(st.d+c.halfTrain-.1,n-1>=0?n-1:n,n+1,'driving');at(st.d+c.halfTrain+.1,n-1>=0?n-1:n,n+1,'driving')
     at(S[n+1].d,n+1,Math.min(n+2,S.length-1),'open')
   }
   return out
