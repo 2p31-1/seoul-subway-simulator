@@ -49,5 +49,9 @@ serde = { version = "1", features = ["derive"] }
 # Without float_roundtrip the last bit of a parsed number can differ from JSON.parse.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
+# build.rs packs the map files.
+[build-dependencies]
+flate2 = "1"
+
 [dev-dependencies]
 seoul-canvas = { path = "../canvas", features = ["trace"] }
