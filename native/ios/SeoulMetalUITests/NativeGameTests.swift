@@ -299,7 +299,7 @@ final class NativeGameTests: XCTestCase {
                 XCTAssertLessThanOrEqual(field.frame.maxY, wheel.frame.minY, "\(name) \(way)")
             }
         }
-        app.searchFields["출발 시각"].tap()
+        app.searchFields["자유 운행 출발 시각"].tap()
         check("start")
         // One tap closes the wheel and presses the button.
         tap("설정")
