@@ -217,6 +217,24 @@
  {"id":"front-kc-baekbin","route":"Kc","station":"용산","offset":545,"view":"front","speed":40,"tags":["front","day","rail","urban"],"note":"백빈건널목 차단기와 초소"},
  {"id":"front-kc-hangang-church","route":"Kc","station":"서빙고","offset":-720,"view":"front","tags":["front","day","rail","urban"],"note":"한강교회와 이촌 공사장, 방음벽 담쟁이"},
  {"id":"front-ke-yeongjong","route":"Ke","station":"청라국제도시","offset":3700,"view":"front","speed":100,"tags":["front","day","bridge","rail"],"note":"영종대교 트러스 안"},
- {"id":"front-ke-susaek","route":"Ke","station":"디지털미디어시티","offset":2800,"view":"front","speed":80,"tags":["front","day","bridge","rail"],"note":"수색 연결선 갱구와 고가"}
+ {"id":"front-ke-susaek","route":"Ke","station":"디지털미디어시티","offset":2800,"view":"front","speed":80,"tags":["front","day","bridge","rail"],"note":"수색 연결선 갱구와 고가"},
+{"id":"east-jayang-front","route":"K7","station":"자양","view":"front","tags":["day","station"],"note":"자양역 승강장 진입"},
+{"id":"east-jayang-back-night","route":"K7","station":"자양","view":"front","dir":-1,"time":"22:00","tags":["night","station"]},
+{"id":"east-handaeap-front","route":"K4","station":"한대앞","view":"front","tags":["day","station"],"note":"한대앞역과 유치선"},
+{"id":"east-handaeap-drone","route":"K4","station":"한대앞","view":"drone","tags":["day","station"]},
+{"id":"east-handaeap-suin","route":"Kd","station":"한대앞","view":"front","tags":["day","station"]},
+{"id":"east-dobongsan-front","route":"K7","station":"도봉산","view":"front","dir":-1,"tags":["day","station"]},
+{"id":"east-jangam-drone","route":"K7","station":"장암","view":"drone","tags":["day","station"]},
+{"id":"east-oksu-gyeongui","route":"Kc","station":"옥수","view":"front","tags":["day","station"],"note":"경의중앙선 옥수역"},
+{"id":"east-oksu-gyeongui-drone","route":"Kc","station":"옥수","view":"drone","tags":["day","station"]},
+{"id":"east-seongsu-front","route":"K2","station":"성수","view":"front","tags":["day","station"]},
+{"id":"east-ttukseom-pool","route":"K7","station":"자양","view":"free","world":[7796,16,4022,7822,11,3999],"fov":55,"tags":["day","park"],"note":"뚝섬 수영장 입구"},
+{"id":"east-ttukseom-pools","route":"K7","station":"자양","view":"free","world":[7905,46,4085,7905,9,3995],"fov":60,"tags":["day","park"]},
+{"id":"east-ttukseom-fountain","route":"K7","station":"자양","view":"free","world":[8050,38,4120,8109,10,4033],"fov":55,"time":"21:00","tags":["night","park"]},
+{"id":"east-jabeolle-lane","route":"K7","station":"자양","view":"free","world":[7694,12,4031,7742,9,4049],"fov":60,"tags":["day","park"],"note":"자벌레 앞 자전거길"},
+{"id":"east-jabeolle","route":"K7","station":"자양","view":"free","world":[7720,34,4090,7800,14,3960],"fov":60,"tags":["day","park"]},
+{"id":"east-ttukseom-ramps","route":"K7","station":"자양","view":"free","world":[7640,110,4060,7770,30,3930],"fov":60,"tags":["day","bridge"]},
+{"id":"east-oksu-paving","route":"K3","station":"옥수","view":"free","world":[3462,11,2981,3481,8,2995],"fov":55,"tags":["day","park"],"note":"선착장 앞 포장"},
+{"id":"east-oksu-park-night","route":"K3","station":"옥수","view":"free","world":[3440,40,2960,3560,8,2880],"fov":60,"time":"21:00","tags":["night","park"]}
 ]
 }
