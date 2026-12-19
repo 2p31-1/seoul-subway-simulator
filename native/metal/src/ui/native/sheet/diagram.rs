@@ -80,7 +80,8 @@ impl Diagram {
 
 /// `time` in seconds near the left edge, `chosen` an index of `runs`.
 pub fn draw(size: [f64; 2], route: &Route, index: usize, way: i8, runs: &[Run], time: f64, chosen: Option<usize>, grid: f32) -> Diagram {
-    let [w, h] = size;
+    // The browser reports whole points.
+    let [w, h] = size.map(f64::round);
     let p = Pen::screen(w * 2., h * 2., 0.08 * f64::from(grid));
     p.scale(2., 2.);
     let shift = shift(route);

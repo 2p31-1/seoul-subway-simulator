@@ -30,6 +30,11 @@ impl Line {
     pub fn compose(&mut self, text: &str) {
         self.composing = text.into();
     }
+    /// Keep the unfinished syllable as it is, e.g. when the field is left.
+    pub fn settle(&mut self) {
+        let text = std::mem::take(&mut self.composing);
+        self.insert(&text);
+    }
     /// The whole text, as the keyboard of a phone reports it.
     pub fn replace(&mut self, text: &str) {
         *self = Self { text: text.into(), caret: text.chars().count(), composing: String::new() };
@@ -177,6 +182,10 @@ mod tests {
         l.key(Key::Delete);
         assert_eq!(l.shown(), "강");
         assert!(!l.key(Key::Enter));
+        l.compose("변");
+        l.settle();
+        l.insert("역");
+        assert_eq!(l.shown(), "강변역");
     }
 
     #[test]

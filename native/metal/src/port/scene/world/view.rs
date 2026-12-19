@@ -199,6 +199,12 @@ impl View {
         let curve = |v: f64| js::sign(v) * js::pow(clamp((v.abs() - 0.055) / 0.945, 0., 1.), 1.35);
         self.gaze_target.set(curve(x), curve(y));
     }
+    /// What the pointer has changed, as JSON, for comparisons.
+    pub fn sight(&self) -> String {
+        let (turn, gaze, flight) = (self.turn, self.gaze_target, self.flight.aim());
+        let (fov, offset) = (self.fov, self.offset);
+        format!(r#"{{"turn":{:?},"fov":{fov:?},"offset":{offset:?},"gaze":{:?},"flight":{flight:?}}}"#, [turn.x, turn.y], [gaze.x, gaze.y])
+    }
     pub fn release_mouse(&mut self) {
         self.gaze = Vector2::default();
         self.gaze_target = Vector2::default();

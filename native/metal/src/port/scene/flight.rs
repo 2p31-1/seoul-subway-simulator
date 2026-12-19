@@ -86,6 +86,10 @@ impl Default for Flight {
 }
 
 impl Flight {
+    /// Yaw, pitch, radius and height, for comparisons.
+    pub(crate) fn aim(&self) -> [f64; 4] {
+        [self.yaw, self.pitch, self.radius, self.height]
+    }
     fn mall(course: &Course, d: f64) -> bool {
         let st = course.nearest(d);
         st.stop.name == "용산" && (st.d - d).abs() < 215.
