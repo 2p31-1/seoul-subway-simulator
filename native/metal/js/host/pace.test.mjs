@@ -21,8 +21,8 @@ const parts=`(()=>{
     let n=g.index?.count??0
     if(g.drawRange.count!==Infinity)list.length=1
     if(o.isInstancedMesh)list.push(o.instanceMatrix.array.subarray(0,o.count*16),o.instanceColor?.array.subarray(0,o.count*3))
-    // 먼 도로와 신호등은 처음 컬링할 때의 경계구를 계속 쓴다. 그 순간이 다르면 값도 다르다.
-    const s=/^(Distant |Road signals)/.test(o.name)?null:o.boundingSphere??g.boundingSphere
+    // 컬링하지 않는 물체의 경계구는 처음 잰 값이 남을 뿐 그림에 쓰이지 않는다.
+    const s=!o.frustumCulled?null:o.boundingSphere??g.boundingSphere
     out.push([o.parent?.name,o.name,o.material.name||o.material.type,o.count,n,g.drawRange.count,s?[...s.center.toArray(),s.radius]:'',list.map(a=>a?hash(a):'')].join())
   })
   return out.sort().join('\\n')
@@ -55,16 +55,7 @@ for(const [name,trip] of Object.entries(trips))test(name,async()=>{
   const want=await drive(web,0,trip)
   for(const ms of [0,4]){
     const got=await drive(paced,ms,trip)
-    // 나눠 만들면 시작한 자리가 몇 m 뒤라, 카메라 자리로 고르는 2 km 밖 건물과 차량만 조금 다르다.
-    const near=l=>!ms||!/Seoul distant buildings|Seoul road traffic/.test(l)
-    const missing=want.filter(l=>near(l)&&!got.includes(l)),extra=got.filter(l=>near(l)&&!want.includes(l))
-    // 건물 칸의 상점과 마당은 만드는 순간 들어와 있던 도로를 따른다. 웹에서도 순서에 따라 달라지므로 몇 칸은 다를 수 있다.
-    const tile=l=>/^Seoul -?\d+,-?\d+,/.test(l)&&l.split(',').slice(0,2).join()
-    if(ms){
-      const tiles=new Set([...missing,...extra].map(tile).filter(Boolean))
-      assert(tiles.size<=3,'다른 건물 칸 '+[...tiles].join(' '))
-      for(const list of [missing,extra])list.splice(0,Infinity,...list.filter(l=>!tile(l)))
-    }
+    const missing=want.filter(l=>!got.includes(l)),extra=got.filter(l=>!want.includes(l))
     assert.deepEqual({missing:missing.slice(0,8),extra:extra.slice(0,8)},{missing:[],extra:[]},`pace ${ms}: ${missing.length}개 없음, ${extra.length}개 남음 / ${want.length}`)
   }
 })

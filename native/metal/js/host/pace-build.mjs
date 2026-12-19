@@ -59,6 +59,10 @@ const edits={
     ['    const start=split[j],end=split[j+1],mid=(start+end)/2\n','    yield\n    const start=split[j],end=split[j+1],mid=(start+end)/2\n']
   ],
   'seoul-roads.ts':[
+    [`import * as T from 'three'
+`,`import * as T from 'three'
+import {prefs} from '../ui.ts'
+`],
     [`    if(!roads)for(const row of rows)grade.original(row)
     for(const row of rows)this.segment(b,row,land,clearance,grade,stops?.get(row))
 `,`    if(!roads)for(const row of rows)grade.original(row)
@@ -66,8 +70,39 @@ const edits={
     if(!cell)drain(this.steps)
   }
   steps:Generator
+  dry=false
+  /** 차로와 신호만 먼저 만든다. 차는 차로가 생긴 때부터 움직이므로 웹과 같은 프레임에 있어야 한다. */
+  static lay(course,kit,rows,land,clearance,roads){
+    const tile=Object.create(RoadTile.prototype),nothing={course,kit,add(){},block(){},group:{get visible(){return prefs.roads}}}
+    rows=corrected(rows)
+    Object.assign(tile,{rows,traffic:[],dry:true,pavement:nothing,street:nothing})
+    const grade=roadGrade(course,land,clearance,roads)
+    for(const row of rows)tile.segment(nothing,row,land,clearance,grade)
+    return tile.traffic
+  }
   private *building(b,rows,land,clearance,scene,grade,stops,cell){
     for(const row of rows){this.segment(b,row,land,clearance,grade,stops?.get(row));yield}
+`],
+    ['    if(campusLinks.has(row)){\n','    if(campusLinks.has(row)){\n      if(this.dry)return\n'],
+    ['      if(hi-lo<.03)return\n','      if(this.dry||hi-lo<.03)return\n'],
+    ['    if(shoulder){\n','    if(shoulder&&!this.dry){\n'],
+    ['    if(raised&&!ttukseomRampPier(','    if(!this.dry&&raised&&!ttukseomRampPier('],
+    ['    if(overpass){\n','    if(overpass&&!this.dry){\n'],
+    [`    const white=0xeae9df,yellow=0xe6ac27
+`,`    if(this.dry){
+      if((pedestrian||junction)&&firstLane<this.traffic.length&&roof===-Infinity&&control!=='uncontrolled'){
+        const point=at(crossingAt,0,0)
+        const signal={x:point.x,y:point.y,z:point.z,dx,dz,width,forward,back,divided,control,turns,grade:(b-a)/length,
+          axis:Number(Math.abs(dx)<Math.abs(dz)),visible:this.street.group}
+        for(let k=firstLane;k<this.traffic.length;k++){
+          const lane=this.traffic[k]
+          lane.crossing=signal
+          lane.stop=lane.offset+(lane.sign>0?limit-1.96:crossingAt+4.02)
+        }
+      }
+      return
+    }
+    const white=0xeae9df,yellow=0xe6ac27
 `],
     ['    scene.add(this.pavement.finish().group,this.street.finish().group)\n',`    yield* this.pavement.finishing();yield* this.street.finishing()
     scene.add(this.pavement.group,this.street.group)
@@ -91,14 +126,29 @@ const edits={
       this.stream(x,z,active,u,v)
       this.last=token
     }
-`,`    const changed=paced(this,token,x,z,520,()=>this.stream(x,z,active,u,v))
+`,`    const laid=token!==this.last
+    if(laid){this.last=token;this.lay(active,u,v)}
+    const changed=paced(this,token,x,z,520,()=>this.stream(x,z,active,u,v))
 `],
+    ['    this.traffic?.update(x,z,time,active&&cars,this.lanes.values(),changed)\n  }\n',`    this.traffic?.update(x,z,time,active&&cars,this.lanes.values(),laid)
+  }
+  private lay(active:boolean,u:number,v:number){
+    const keep=new Set<string>()
+    if(active)for(let i=u-2;i<=u+2;i++)for(let j=v-2;j<=v+2;j++){
+      const k=key(i,j)
+      keep.add(k)
+      if(!this.lanes.has(k))this.lanes.set(k,RoadTile.lay(this.c,this.kit,this.roads[k]??[],this,this.envelope,this.roads))
+    }
+    for(const k of this.lanes.keys())if(!keep.has(k))this.lanes.delete(k)
+  }
+`],
+    ['this.decks.delete(k);this.lanes.delete(k)\n','this.decks.delete(k)\n'],
     ['  private stream(x:number','  private *stream(x:number'],
     [`    this.spans?.dispose();this.spans=undefined
     if(active){
       this.bridgeSpans(u,v)
-`,`    // 다리 상판과 차로는 새 칸이 모두 선 뒤에 한꺼번에 바꾼다.
-    const spans=this.spans,fresh=[];let next
+`,`    // 다리 상판은 새 칸이 모두 선 뒤에 한꺼번에 바꾼다.
+    const spans=this.spans;let next
     if(active){
       this.bridgeSpans(u,v)
       next=this.spans;this.spans=spans;next.group.removeFromParent()
@@ -109,14 +159,12 @@ const edits={
     ['        oksuPark(banks,this,i,j)\n','        oksuPark(banks,this,i,j)\n        yield\n'],
     ['        this.bunds.set(k,banks.finish());this.scene.add(banks.group)\n','        yield* banks.finishing();yield* b.finishing()\n        this.bunds.set(k,banks);this.scene.add(banks.group)\n'],
     ['        this.lanes.set(k,deck.traffic)\n        this.streets.set(k,b.finish());this.scene.add(b.group)\n',
-      `        fresh.push([k,deck.traffic])
-        this.streets.set(k,b);this.scene.add(b.group)
+      `        this.streets.set(k,b);this.scene.add(b.group)
         const {terrain,roads,cars}=prefs
         banks.group.visible=terrain;deck.street.group.visible=roads;deck.pavement.group.visible=roads||cars
         yield
 `],
-    ['    for(const [k,m] of this.skin)if(!keep.has(k)){',`    for(const [k,lanes] of fresh)this.lanes.set(k,lanes)
-    spans?.dispose();this.spans=next
+    ['    for(const [k,m] of this.skin)if(!keep.has(k)){',`    spans?.dispose();this.spans=next
     if(next)this.scene.add(next.group)
     for(const [k,m] of this.skin)if(!keep.has(k)){`]
   ],
@@ -214,7 +262,7 @@ const edits={
       this.scene.add(...extra.map(v=>v.group),b.group)
     }
 `],
-    ['    if(active)this.distanceBlocks(p.x,p.z,mode)\n','    // 건물의 마당은 먼저 선 도로 칸을 피해 놓인다.\n    if(!busy(this.land))paced(this,key(i,j)+mode+active,p.x,p.z,460,()=>this.move(p.x,p.z,i,j,mode,active))\n'],
+    ['    if(active)this.distanceBlocks(p.x,p.z,mode)\n','    paced(this,key(i,j)+mode+active,p.x,p.z,460,()=>this.move(p.x,p.z,i,j,mode,active))\n'],
     [`prefs.quality==='low',(u,v,h,bg)=>{
       if(bg)return Math.max(Math.abs(Math.floor(u/250)-Math.floor(x/250)),Math.abs(Math.floor(v/250)-Math.floor(z/250)))<=9
       const dx=Math.floor(u/tile)-i,dz=Math.floor(v/tile)-j
@@ -282,5 +330,5 @@ export function paceSource(id,code){
     if(code.split(from).length!==2)throw Error(name+'에서 바꿀 자리를 한 번 찾지 못함: '+from.split('\n').find(l=>l.trim()))
     code=code.replace(from,()=>to)
   }
-  return `import {beginFrame,busy,drain,later,normals,paced,rest,track} from ${JSON.stringify(new URL('pace.js',import.meta.url).pathname)}\n`+code
+  return `import {beginFrame,drain,later,normals,paced,rest,track} from ${JSON.stringify(new URL('pace.js',import.meta.url).pathname)}\n`+code
 }
