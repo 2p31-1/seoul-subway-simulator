@@ -173,7 +173,7 @@ impl Type {
         }
         let families = FAMILIES.with(|f| f[self.family as usize].clone());
         // Chromium cuts font sizes to hundredths: 11.667 becomes 11.66.
-        Spec::new(families, self.weight, false, (self.size * 100. + 0.01).floor() / 100., self.tabular)
+        Spec::new(families, self.weight, false, (self.size * 100. + 0.01).floor() / 100., self.tabular).spaced(f64::from(self.spacing))
     }
 }
 
