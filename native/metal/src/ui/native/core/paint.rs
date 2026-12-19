@@ -13,7 +13,6 @@ use crate::canvas::{
 use std::{
     collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
-    rc::Rc,
 };
 
 #[derive(Default)]
@@ -22,6 +21,7 @@ pub struct Painter {
     /// Blurred rounded rectangles by position below the pixel, size, radius
     /// and blur.
     masks: Masks,
+    prints: Prints,
     tiles: Tiles,
     glass: Vec<Glass>,
     /// Controls from back to front with the visible device area.
@@ -33,6 +33,8 @@ struct Mask {
     width: usize,
     height: usize,
     pad: i32,
+    /// With the last colour, and whether the mask was inverted.
+    tinted: Option<(Color, bool, Image)>,
 }
 
 /// Changed pixels of the interface, for the renderer.
@@ -131,6 +133,7 @@ impl Painter {
         }
         let used: HashSet<(u64, u64)> = next.iter().filter(|op| op.below != 0).map(|op| (op.key, op.below)).collect();
         self.tiles.retain(|k, _| used.contains(k));
+        self.prints.retain(|k, _| next.iter().any(|op| op.key == *k));
         let mut dirty = if self.ops.is_empty() { vec![full] } else { difference(&self.ops, &next) };
         self.ops = next;
         dirty.iter_mut().for_each(|d| *d = overlap(*d, full));
@@ -158,12 +161,18 @@ impl Painter {
                 hidden = i32::from(nests);
                 continue;
             }
-            draw(&mut self.masks, &mut self.tiles, op, surface);
+            draw(&mut self.masks, &mut self.tiles, &mut self.prints, op, surface);
         }
         surface.restore();
     }
 }
-type Masks = HashMap<[i32; 6], Rc<Mask>>;
+type Masks = HashMap<[i32; 6], Mask>;
+/// Pictures by the operation which draws them.
+type Prints = HashMap<u64, Print>;
+struct Print {
+    image: Image,
+    shade: Option<(Image, i32, i32)>,
+}
 /// Blurred backdrops by the operation and what lies below it. None where
 /// that has a single colour.
 type Tiles = HashMap<(u64, u64), Option<Tile>>;
@@ -173,7 +182,7 @@ struct Tile {
     smooth: bool,
 }
 
-fn draw(masks: &mut Masks, tiles: &mut Tiles, op: &Op, s: &mut Surface) {
+fn draw(masks: &mut Masks, tiles: &mut Tiles, prints: &mut Prints, op: &Op, s: &mut Surface) {
     let m = op.matrix;
     let outline = |r: &Rect, q: &Radii| {
         let mut p = Path::default();
@@ -286,23 +295,17 @@ fn draw(masks: &mut Masks, tiles: &mut Tiles, op: &Op, s: &mut Surface) {
                 }
             }
         }
-        Draw::Image { image, to, brightness, shadow, .. } => {
+        Draw::Image { image, to, brightness, shadow, rough, .. } => {
             s.save();
             s.set_matrix(m);
-            if shadow.color.visible() {
-                // The length is a standard deviation here.
-                s.shadow(f64::from(shadow.x), f64::from(shadow.y), f64::from(shadow.blur) * 2., shadow.color);
-            }
-            if *brightness != 1. {
-                let (w, h) = (to.w.round().max(1.) as usize, to.h.round().max(1.) as usize);
-                let mut t = Surface::new(w, h);
-                t.image_in(image, Rect { x: 0., y: 0., w: w as f64, h: h as f64 }, 3);
-                for p in t.pixels_mut().chunks_exact_mut(4) {
-                    for i in 0..3 {
-                        p[i] = (f32::from(p[i]) * brightness).round().min(f32::from(p[3])) as u8;
-                    }
+            if *brightness != 1. || shadow.color.visible() {
+                let p = prints.entry(op.key).or_insert_with(|| print(image, *to, *brightness, shadow));
+                if let Some((shade, x, y)) = &p.shade {
+                    s.stamp(shade, *x, *y);
                 }
-                s.image_in(&t.image(), *to, 3);
+                s.image_in(&p.image, *to, 3);
+            } else if *rough {
+                unscaled(image, *to, s);
             } else {
                 s.image_in(image, *to, 3);
             }
@@ -320,6 +323,50 @@ fn draw(masks: &mut Masks, tiles: &mut Tiles, op: &Op, s: &mut Surface) {
             s.restore();
         }
     }
+}
+
+/// A brighter picture with its shadow, which follows the opaque parts.
+/// CoreGraphics also draws such shadows, but once in many thousand pictures
+/// on several threads one had the colour of something else.
+fn print(image: &Image, to: Rect, brightness: f32, shadow: &super::style::Shadow) -> Print {
+    let (w, h) = (to.w.round().max(1.) as usize, to.h.round().max(1.) as usize);
+    let mut t = Surface::new(w, h);
+    t.image_in(image, Rect { x: 0., y: 0., w: w as f64, h: h as f64 }, 3);
+    for p in t.pixels_mut().chunks_exact_mut(4) {
+        for i in 0..3 {
+            p[i] = (f32::from(p[i]) * brightness).round().min(f32::from(p[3])) as u8;
+        }
+    }
+    let shade = shadow.color.visible().then(|| {
+        let pad = (shadow.blur * 3.).ceil() + 1.;
+        let at = [to.x + f64::from(shadow.x - pad), to.y + f64::from(shadow.y - pad)];
+        let (x, y) = (at[0].floor(), at[1].floor());
+        let place = Rect { x: at[0] - x + f64::from(pad), y: at[1] - y + f64::from(pad), ..to };
+        let side = |v: f64| (v + 2. * f64::from(pad)).ceil() as usize + 1;
+        let mut u = Surface::new(side(to.w), side(to.h));
+        u.image_in(image, place, 3);
+        let alpha: Vec<f32> = u.pixels().chunks_exact(4).map(|p| f32::from(p[3])).collect();
+        let soft = gaussian(&alpha, u.width, u.height, shadow.blur);
+        (Surface::tinted(u.width, u.height, &soft, shadow.color), x as i32, y as i32)
+    });
+    Print { image: t.image(), shade }
+}
+
+/// A picture whose size may miss its place by a pixel, as that of a canvas
+/// does. Repeat the last pixels then, because stretching takes far longer.
+fn unscaled(image: &Image, to: Rect, s: &mut Surface) {
+    let (w, h) = (image.width() as f64, image.height() as f64);
+    let (right, below) = (to.w - w, to.h - h);
+    if !(0. ..=2.).contains(&right) || !(0. ..=2.).contains(&below) {
+        return s.image_in(image, to, 0);
+    }
+    if right > 0. {
+        s.image_part(image, Rect { x: w - 1., y: 0., w: 1., h }, Rect { x: to.x + w, y: to.y, w: right, h }, 0);
+    }
+    if below > 0. {
+        s.image_part(image, Rect { x: 0., y: h - 1., w, h: 1. }, Rect { x: to.x, y: to.y + h, w, h: below }, 0);
+    }
+    s.image_in(image, Rect { w, h, ..to }, 0);
 }
 
 /// The picture below a backdrop, blurred. None for a single colour.
@@ -375,7 +422,7 @@ fn soft(masks: &mut Masks, s: &mut Surface, r: Rect, q: Radii, sigma: f64, c: Co
     let pad = (sigma * 3.).ceil() as i32 + 1;
     let (x, y) = (r.x.floor(), r.y.floor());
     let key = [r.x - x, r.y - y, r.w, r.h, q[0][0], sigma].map(|v| (v * 64.).round() as i32);
-    if masks.len() > 256 {
+    if masks.len() > 96 {
         masks.clear();
     }
     let mask = masks.entry(key).or_insert_with(|| {
@@ -387,15 +434,21 @@ fn soft(masks: &mut Masks, s: &mut Surface, r: Rect, q: Radii, sigma: f64, c: Co
         p.round_rect(Matrix::ONE, at, q);
         t.fill(&p, &Paint::Solid(Color::BLACK), false);
         let alpha: Vec<f32> = t.pixels().chunks_exact(4).map(|p| f32::from(p[3])).collect();
-        Rc::new(Mask { coverage: gaussian(&alpha, width, height, sigma as f32), width, height, pad })
+        Mask { coverage: gaussian(&alpha, width, height, sigma as f32), width, height, pad, tinted: None }
     });
-    let at = [x as i32 - mask.pad, y as i32 - mask.pad];
-    if inverse {
-        let flipped: Vec<u8> = mask.coverage.iter().map(|v| 255 - v).collect();
-        s.mask(at[0], at[1], mask.width, mask.height, &flipped, c);
-    } else {
-        s.mask(at[0], at[1], mask.width, mask.height, &mask.coverage, c);
+    let (px, py) = (x as i32 - mask.pad, y as i32 - mask.pad);
+    let (w, h) = (mask.width, mask.height);
+    if let Some((_, _, image)) = mask.tinted.as_ref().filter(|t| t.0 == c && t.1 == inverse) {
+        return s.stamp(image, px, py);
     }
+    let image = if inverse {
+        let flipped: Vec<u8> = mask.coverage.iter().map(|v| 255 - v).collect();
+        Surface::tinted(w, h, &flipped, c)
+    } else {
+        Surface::tinted(w, h, &mask.coverage, c)
+    };
+    s.stamp(&image, px, py);
+    mask.tinted = Some((c, inverse, image));
 }
 
 /// Wide kernels are three running averages, whose cost does not depend on

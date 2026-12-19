@@ -554,10 +554,13 @@ impl Renderer {
             usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let (mut mipper, filters) = (Mipper::new(&device), Filters::new(&device));
+        let gpu = Gpu::new(device, queue);
+        mipper.gate = gpu.gate.clone();
         Self {
-            mipper: Mipper::new(&device),
-            filters: Filters::new(&device),
-            gpu: Gpu::new(device, queue),
+            mipper,
+            filters,
+            gpu,
             public,
             geometry: Map::default(),
             instances: Map::default(),
@@ -2163,7 +2166,7 @@ impl Renderer {
         }
         self.passes = passes;
         self.drawn = true;
-        self.gpu.queue.submit([encoder.finish()]);
+        self.gpu.gate.submit(&self.gpu.queue, encoder);
         stats.skipped = self.failures.clone();
         stats.waiting = std::mem::take(&mut self.waiting);
         stats
@@ -2449,7 +2452,7 @@ impl Renderer {
             },
             texture.size(),
         );
-        self.gpu.queue.submit([encoder.finish()]);
+        self.gpu.gate.submit(&self.gpu.queue, encoder);
         buffer.map_async(g::MapMode::Read, .., |r| r.expect("image readback"));
         self.wait();
         let data = buffer.slice(..).get_mapped_range().unwrap();
@@ -2493,6 +2496,11 @@ impl Renderer {
 
     pub fn profile(&mut self, on: bool) {
         self.gpu.profiler = on.then(|| Profiler::new(&self.gpu.device, &self.gpu.queue)).flatten();
+    }
+
+    /// 앱이 화면을 떠날 때 닫고 돌아오면 여는 문. 다른 스레드가 장면을 만드는 동안에도 쓴다.
+    pub fn gate(&self) -> std::sync::Arc<super::gate::Gate> {
+        self.gpu.gate.clone()
     }
 
     pub fn wait(&self) {

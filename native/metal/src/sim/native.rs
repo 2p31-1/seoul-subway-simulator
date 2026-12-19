@@ -23,7 +23,7 @@ use seoul_port::{
     session::Pick,
     simulation::{Mode, Simulation},
 };
-use seoul_render::{frame::Frame, scene::Renderer};
+use seoul_render::{frame::Frame, gate::Gate, scene::Renderer};
 use seoul_ui::{
     core,
     desk::Window,
@@ -78,6 +78,8 @@ pub struct Native {
     device: g::Device,
     queue: g::Queue,
     public: PathBuf,
+    /// Closed while the app is away, see [`Native::away`].
+    gate: Arc<Gate>,
     /// Absent while a scene is opened on another thread.
     renderer: Option<Box<Renderer>>,
     world: Option<Box<RailWorld>>,
@@ -174,9 +176,11 @@ impl Native {
     /// what was stored by [`Request::Save`].
     pub fn new(public: &Path, settings: &str, window: Window, device: g::Device, queue: g::Queue, sound: Option<Sound>) -> Result<Self, String> {
         let session = Session::new(public, settings, window)?;
+        let renderer = renderer(&device, &queue, public);
         Ok(Self {
             session,
-            renderer: Some(renderer(&device, &queue, public)),
+            gate: renderer.gate(),
+            renderer: Some(renderer),
             device,
             queue,
             public: public.into(),
@@ -240,6 +244,12 @@ impl Native {
         let out = call(&mut self.session, scene.as_mut());
         self.orders();
         out
+    }
+    /// While the app is away the system throws out work for the GPU. A scene
+    /// that is being opened then waits with it until the app is back; the
+    /// caller's thread must not ask for frames meanwhile.
+    pub fn away(&self, away: bool) {
+        if away { self.gate.close() } else { self.gate.open() }
     }
     /// Change the camera by hand. A trip that stands still is drawn again.
     fn look(&mut self, change: impl FnOnce(&mut Stagehand)) {
@@ -470,6 +480,7 @@ impl Native {
         let Some((ticket, thread)) = self.opening.take_if(|o| o.1.is_finished()) else { return };
         let (mut renderer, world) = thread.join().unwrap_or_else(|_| {
             let new = renderer(&self.device, &self.queue, &self.public);
+            self.gate = new.gate();
             (new, Err("장면을 만드는 중에 멈췄습니다.".into()))
         });
         renderer.patient(self.patient);

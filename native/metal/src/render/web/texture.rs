@@ -1,5 +1,5 @@
 //! 이미지 디코드, 텍스처 업로드, 밉맵, 샘플러. WebGL과 같은 형식과 순서를 따른다.
-use super::scn;
+use super::{gate::Gate, scn};
 use std::path::Path;
 use wgpu::{self as g, util::DeviceExt};
 
@@ -199,6 +199,7 @@ impl From<&seoul_port::texture::Texture> for Look {
 }
 
 pub struct Mipper {
+    pub gate: std::sync::Arc<Gate>,
     module: g::ShaderModule,
     sampler: g::Sampler,
     pipelines: std::collections::HashMap<g::TextureFormat, g::RenderPipeline>,
@@ -207,6 +208,7 @@ pub struct Mipper {
 impl Mipper {
     pub fn new(device: &g::Device) -> Self {
         Self {
+            gate: Default::default(),
             module: device.create_shader_module(g::ShaderModuleDescriptor {
                 label: Some("mip"),
                 source: g::ShaderSource::Wgsl(
@@ -373,7 +375,7 @@ pub fn upload(
     if mips {
         let mut encoder = device.create_command_encoder(&Default::default());
         mipper.generate(device, &mut encoder, &out);
-        queue.submit([encoder.finish()]);
+        mipper.gate.submit(queue, encoder);
     }
     out
 }
@@ -409,7 +411,7 @@ pub fn replace(
     if texture.mip_level_count() > 1 {
         let mut encoder = device.create_command_encoder(&Default::default());
         mipper.generate(device, &mut encoder, texture);
-        queue.submit([encoder.finish()]);
+        mipper.gate.submit(queue, encoder);
     }
 }
 

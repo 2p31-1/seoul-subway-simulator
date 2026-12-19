@@ -324,6 +324,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
     let sound = record.map(|_| Sound::offline());
     let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
     game.patient = !setup.hasty;
+    game.session.ui.patient(true);
     let mut r = Replay { game, screen, setup, clock: 0., times: Default::default() };
     r.step();
     let first = setup.depart.iter().map(|d| format!("depart {d}"));
