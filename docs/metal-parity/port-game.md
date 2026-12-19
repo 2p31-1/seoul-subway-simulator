@@ -37,7 +37,7 @@ cd native/metal && cargo test -p seoul-port --lib -- simulation:: game:: session
 
 ## 앱
 
-옵션 없이 열면 JavaScript 없이 도는 창이 뜬다. `--route`, `--station`, `--direction`, `--time`, `--view`, `--mute`는 시작 조건이고, 개발용 옵션은 `--native` 뒤에 쓴다. 웹 코드를 실행하는 창은 비교용으로 `--live`에 남아 있다.
+옵션 없이 열면 JavaScript 없이 도는 창이 뜬다. `--route`, `--station`, `--direction`, `--time`, `--view`, `--mute`는 시작 조건이고, 개발용 옵션은 `--native` 뒤에 쓴다. 웹 코드를 실행하는 창(`--live`)은 비교용이며 `web-oracle` 기능을 켠 빌드에만 있다.
 
 | 파일 | 내용 |
 |---|---|
@@ -56,6 +56,7 @@ seoul-metal --native --mute --play scripts/play/native/driving.txt [--size 1440x
 ### 웹 코드와 화면 비교
 
 ```sh
+cargo build --release --features web-oracle --target-dir target   # --live는 이 기능을 켠 빌드에만 있다
 python3 scripts/play/compare.py <결과 폴더> [oksu jayang yongsan gangnam]
 ```
 
