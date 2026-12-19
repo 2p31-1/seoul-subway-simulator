@@ -80,6 +80,12 @@ impl Packet {
         self.list("geometry").push(record);
         id
     }
+    /// Give a canvas new pixels: straight RGBA, the first row on top.
+    pub fn paint(&mut self, image: u64, pixels: &[u8]) {
+        let pixels = self.array(pixels, "u8", 4, 1);
+        let record = self.list("image").iter_mut().find(|i| i["id"] == image).expect("no such image");
+        (record["pixels"], record["ops"]) = (pixels, json!([]));
+    }
     fn ids(&self, array: &J) -> Vec<u32> {
         let at = array["at"].as_u64().unwrap() as usize;
         let n = array["bytes"].as_u64().unwrap() as usize;

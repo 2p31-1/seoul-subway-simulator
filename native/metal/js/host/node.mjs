@@ -24,11 +24,11 @@ export function imageSize(b){
   throw Error('그림 크기를 알 수 없음')
 }
 
-/** 새 문맥에 묶음을 실행한다. 장면마다 새로 만들면 앞 장면의 캐시가 섞이지 않는다. */
-export function load(source,filename='scene-host.js'){
+/** 새 문맥에 묶음을 실행한다. 장면마다 새로 만들면 앞 장면의 캐시가 섞이지 않는다. native로 앱의 다른 함수도 대신할 수 있다. */
+export function load(source,filename='scene-host.js',native={}){
   const box={
     native:{size:f=>imageSize(fs.readFileSync(shared+f)),text:b=>Buffer.from(b).toString('utf8'),
-      now:()=>performance.now(),log:(level,text)=>level!=='log'&&console.error(level,text)},
+      now:()=>performance.now(),log:(level,text)=>level!=='log'&&console.error(level,text),...native},
     performance,setTimeout,clearTimeout,setInterval,clearInterval,queueMicrotask
   }
   const context=vm.createContext(box)

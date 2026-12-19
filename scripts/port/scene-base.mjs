@@ -8,6 +8,7 @@ import {loadPoses,selectPoses} from '../parity/poses.mjs'
 import {bundle} from '../../native/metal/js/host/build.mjs'
 import {load} from '../../native/metal/js/host/node.mjs'
 import {encode} from './encode.mjs'
+import {measure} from './ruler.mjs'
 const [term,out]=process.argv.slice(2)
 if(!out){console.error('scene-base.mjs <포즈> <폴더>');process.exit(2)}
 const root=fileURLToPath(new URL('../../',import.meta.url)),code=path.join(root,'.cache','scene-host.js')
@@ -27,11 +28,18 @@ const run=async p=>{
     return {code:t===w.train?(c.line.train.code==='KeX'?'KeX':c.line.code):c.line.code,vehicle:t===w.train?c.line.train.number:null,
       own:t===w.train,car:w.listenerCar,objects,cars:t.cars.map(car=>[...car.matrixWorld.elements])}
   })
+  // 인쇄물과 운전실 화면이 읽는 운행 상태. world.ts의 buildTrain과 locate가 넘기는 값이다.
+  const s=w.sim,at=s.stopped?s.current:s.target
+  const ride={destination:s.destination,number:s.plan.train?.number??null,type:s.plan.train?.type??null,calls:s.calls.map(c=>c.stop.name),
+    clock:s.plan.service?s.serviceTime:s.environmentStart/1000+9*3600+s.elapsed,car:w.listenerCar,position:s.position,ride:s.mode==='ride',
+    state:{speed:s.velocity,notch:s.notch,left:s.left,right:s.right,time:s.elapsed,next:at.stop.name,atStation:s.stopped,limit:s.lineSpeed,
+      side:c.doorSide(at),remaining:s.stopped?0:s.target.d-s.position},display:w.dispatch?.update(s)??null,brakes:s.brakes??null,changeover:s.changeover??null}
+  const net=Object.values(w.net).map(l=>({...l,path:[]}))
   const frame=host.take()
-  return {buffer:frame,port:JSON.stringify({trains,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks}),errors:host.errors}
+  return {buffer:frame,port:JSON.stringify({trains,ride,net,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks}),errors:host.errors}
 }
 for(const p of selectPoses(await loadPoses(),[term])){
-  const context=load(fs.readFileSync(code,'utf8'),code)
+  const context=load(fs.readFileSync(code,'utf8'),code,measure&&{measure})
   context.input=JSON.stringify(p)
   const {buffer,port,errors}=await context.evaluate('('+run+')(JSON.parse(input))')
   if(errors.length)console.error(errors.join('\n'))
