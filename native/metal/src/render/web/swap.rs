@@ -2,11 +2,11 @@
 //!
 //! ```sh
 //! node scripts/port/scene-base.mjs cab-k3-oksu <폴더>
-//! seoul-metal --headless --mute --scene-port <폴더>/cab-k3-oksu   # --features oracle로 빌드
+//! cargo run --release -p seoul-render --features oracle -- --scene-port <폴더>/cab-k3-oksu
 //! ```
 //!
 //! `<포즈>.png`는 웹 묶음 그대로, `.bare.png`는 선로를 뺀 것, `.port.png`는 이식한 선로를 넣은 것이다.
-use super::{open, save};
+use crate::{scene::Renderer, tool::save};
 use seoul_port::{
     material::Surfaces,
     model::SceneSink,
@@ -16,7 +16,7 @@ use seoul_port::{
 };
 use std::{collections::HashSet, time::Instant};
 
-pub fn compare(base: &str) -> Result<(), String> {
+pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
     let file = |end: &str| std::fs::read(format!("{base}{end}")).map_err(|e| format!("{base}{end}: {e}"));
     let packet = file(".scn")?;
     let input = read(&mut file(".port")?.as_slice());
@@ -24,9 +24,9 @@ pub fn compare(base: &str) -> Result<(), String> {
     let kit = Surfaces::open();
     let chunks = input["chunks"].list();
     let objects: HashSet<u64> = chunks.iter().flat_map(|c| c["objects"].nums()).map(|v| v as u64).collect();
-    let mut renderer = open()?;
+    let mut renderer = Renderer::headless(public.to_path_buf())?;
     let size = [1440, 810];
-    let mut shoot = |renderer: &mut super::scene::Renderer, name: &str| {
+    let shoot = |renderer: &mut Renderer, name: &str| {
         let stats = renderer.render(size);
         renderer.wait();
         let pixels = renderer.pixels();
@@ -55,6 +55,9 @@ pub fn compare(base: &str) -> Result<(), String> {
             start.elapsed().as_secs_f64() * 1000.
         );
     }
+    let start = Instant::now();
+    renderer.settle();
+    println!("사진 기다리기 {:.0} ms", start.elapsed().as_secs_f64() * 1000.);
     // CCTV와 강 반사는 묶음이 올 때만 다시 그린다.
     renderer.apply(&bare)?;
     let ported = shoot(&mut renderer, ".port")?;

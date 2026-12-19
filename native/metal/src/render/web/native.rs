@@ -6,6 +6,7 @@
 use super::{
     gpu::Map,
     material::{Material, program_key},
+    photos::Photos,
     scene::{COACH, COMMON, Geometry, Instances, Placed, Renderer, Stream, Texture},
     scn::{self, Kind},
     texture::{self, Look},
@@ -83,7 +84,9 @@ enum Source {
 }
 
 struct Picture {
-    texture: g::Texture,
+    /// 사진을 아직 푸는 중이면 비어 있다.
+    texture: Option<g::Texture>,
+    look: Look,
     users: usize,
     /// 원본의 주소를 열쇠로 쓰는 동안 그 주소가 다시 쓰이지 않게 붙든다. 화소는 붙들지 않는다.
     _pin: Option<Weak<dyn Any + Send + Sync>>,
@@ -120,6 +123,7 @@ pub struct Native {
     shapes: HashMap<usize, Solid>,
     materials: Map<(Mat, bool), Surface>,
     textures: Map<u64, Loaded>,
+    photos: Option<Photos>,
     pictures: HashMap<(Source, [bool; 4]), Picture>,
     /// 셰이더 이름마다 가져온 원문의 번호와 정의.
     programs: HashMap<String, (u32, BTreeMap<String, serde_json::Value>)>,
@@ -272,20 +276,22 @@ impl Renderer {
         };
         let key = source.map(|s| (s, look.storage()));
         let view = match (&key, &t.image) {
-            (Some(key), _) => {
+            (Some(key), image) => {
                 if !self.native.pictures.contains_key(key) {
-                    match self.upload_native(&t.image, &look) {
-                        Ok(texture) => {
-                            let made = Picture { texture, users: 0, _pin: pin };
-                            self.native.pictures.insert(key.clone(), made);
+                    let texture = match image {
+                        port::Image::File(path) => {
+                            let public = &self.public;
+                            self.native.photos.get_or_insert_with(|| Photos::new(public.clone())).request(path);
+                            None
                         }
-                        Err(e) => self.fail(format!("텍스처: {e}")),
-                    }
+                        _ => Some(self.upload_native(image, &look)),
+                    };
+                    let made = Picture { texture, look, users: 0, _pin: pin };
+                    self.native.pictures.insert(key.clone(), made);
                 }
-                self.native.pictures.get_mut(key).map(|p| {
-                    p.users += 1;
-                    p.texture.create_view(&Default::default())
-                })
+                let picture = self.native.pictures.get_mut(key).unwrap();
+                picture.users += 1;
+                picture.texture.as_ref().map(|t| t.create_view(&Default::default()))
             }
             (None, port::Image::Target(name)) => {
                 let view = self.target_named(name);
@@ -310,13 +316,9 @@ impl Renderer {
         id
     }
 
-    fn upload_native(&mut self, image: &port::Image, look: &Look) -> Result<g::Texture, String> {
-        let decoded;
+    fn upload_native(&mut self, image: &port::Image, look: &Look) -> g::Texture {
+        let wide;
         let (size, data): (_, &[u8]) = match image {
-            port::Image::File(path) => {
-                decoded = texture::open(&self.public, path)?;
-                ((decoded.width, decoded.height, decoded.half), &decoded.data)
-            }
             port::Image::Canvas(c) => ((c.width as u32, c.height as u32, false), &c.pixels),
             port::Image::Pixels { format, width, height, data } => {
                 let (channels, scalar) = match format {
@@ -327,12 +329,56 @@ impl Renderer {
                     port::Format::Rgba32Float => (4, "f32"),
                     port::Format::R32Float => (1, "f32"),
                 };
-                decoded = texture::widen(*width, *height, channels, scalar, data);
-                ((*width, *height, decoded.half), &decoded.data)
+                wide = texture::widen(*width, *height, channels, scalar, data);
+                ((*width, *height, wide.half), &wide.data)
             }
-            port::Image::Target(_) => return Err("화소가 없습니다.".into()),
+            port::Image::File(_) | port::Image::Target(_) => unreachable!("화소가 없는 이미지"),
         };
-        Ok(texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, data, look))
+        texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, data, look)
+    }
+
+    /// 아직 풀고 있는 사진의 수. 장면을 처음 열 때는 0이 될 때까지 화면을 내지 않는다.
+    pub fn loading(&self) -> usize {
+        self.native.photos.as_ref().map_or(0, Photos::pending)
+    }
+
+    /// 풀고 있는 사진을 모두 기다린다.
+    pub fn settle(&mut self) {
+        self.receive_photos(true);
+    }
+
+    /// 다 푼 사진을 올리고 그 사진을 쓰는 재질을 다시 묶는다.
+    pub(super) fn receive_photos(&mut self, wait: bool) {
+        let Some(photos) = &mut self.native.photos else {
+            return;
+        };
+        let mut users = vec![];
+        for (path, pixels) in photos.collect(wait) {
+            let pixels = match pixels {
+                Ok(p) => p,
+                Err(e) => {
+                    self.fail(format!("텍스처: {e}"));
+                    continue;
+                }
+            };
+            for (key, p) in &mut self.native.pictures {
+                if p.texture.is_some() || key.0 != Source::File(path.clone()) {
+                    continue;
+                }
+                let size = (pixels.width, pixels.height, pixels.half);
+                let made = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &p.look);
+                for t in self.native.textures.values().filter(|t| t.picture.as_ref() == Some(key)) {
+                    if let Some(shown) = self.textures.get_mut(&t.id) {
+                        shown.view = made.create_view(&Default::default());
+                    }
+                    users.push(t.id);
+                }
+                p.texture = Some(made);
+            }
+        }
+        if !users.is_empty() {
+            self.rebind(&users);
+        }
     }
 
     fn release_texture(&mut self, key: u64) {
@@ -673,6 +719,15 @@ impl SceneSink for Renderer {
         }
     }
 
+    fn set_draw_shadow(&mut self, id: ModelId, draw: usize, cast: bool, receive: bool) {
+        if let Some(d) = self.part(id, draw).and_then(|id| self.draws.get_mut(&id))
+            && (d.cast, d.receive) != (cast, receive)
+        {
+            let d = Arc::make_mut(d);
+            (d.cast, d.receive) = (cast, receive);
+        }
+    }
+
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
         let Some(i) = self.part(id, draw).and_then(|id| self.instances.get(&id)) else {
             return;
@@ -726,6 +781,8 @@ impl SceneSink for Renderer {
         let Some(p) = t.picture.as_ref().and_then(|key| self.native.pictures.get(key)) else {
             return;
         };
-        texture::replace(&self.gpu.device, &self.gpu.queue, &mut self.mipper, &p.texture, &t.look, rect, pixels);
+        if let Some(made) = &p.texture {
+            texture::replace(&self.gpu.device, &self.gpu.queue, &mut self.mipper, made, &t.look, rect, pixels);
+        }
     }
 }

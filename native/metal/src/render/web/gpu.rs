@@ -4,7 +4,7 @@ use super::{
     profile::{Profiler, Stamp},
     program::{Params, Source, assemble},
 };
-use crate::render::skins;
+use crate::skins;
 use std::collections::HashMap;
 use wgpu::{self as g, util::DeviceExt};
 
