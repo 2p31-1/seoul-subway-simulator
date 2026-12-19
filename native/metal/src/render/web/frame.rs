@@ -78,6 +78,8 @@ pub struct Memory {
     station: Option<(usize, u32)>,
     /// 마지막으로 섞은 비율과 방향.
     mixed: Option<(f64, f64)>,
+    /// 나눠 거르는 중인 역 환경맵과 그 원본 타깃.
+    pub(super) waiting: Option<(u32, u32)>,
     weather: Option<ModelId>,
 }
 
@@ -231,38 +233,49 @@ impl Renderer {
                 color: rgb(l.backdrop_color).to_array(),
             },
         };
+        self.memory.waiting = None;
+        let mut turn = l.reflection_yaw;
         let environment = match l.reflection {
             Reflection::Day => DAY,
             Reflection::Hall => HALL,
             Reflection::Probe { index, weight, yaw } => {
                 let taken = self.memory.station == Some((index, f.settings));
-                if !taken || self.memory.mixed != Some((weight, yaw)) {
-                    // 큐브가 그대로면 걸러 둔 역 환경맵도 그대로다. 섞는 비율만 바뀔 때 버리지 않는다.
-                    if !taken {
-                        self.set_probe(scn::Probe {
-                            id: STATION,
-                            kind: "cube".into(),
-                            target: Some(CUBE),
-                            image: None,
-                            base: None,
-                            station: None,
-                            weight: 0.,
-                            yaw: 0.,
-                        });
-                    }
+                // 큐브가 그대로면 걸러 둔 역 환경맵도 그대로다. 섞는 비율만 바뀔 때 버리지 않는다.
+                if !taken {
                     self.set_probe(scn::Probe {
-                        id: BLEND,
-                        kind: "blend".into(),
-                        base: Some(HALL),
-                        station: Some(STATION),
+                        id: STATION,
+                        kind: "cube".into(),
+                        target: Some(CUBE),
                         image: None,
-                        target: None,
-                        weight,
-                        yaw,
+                        base: None,
+                        station: None,
+                        weight: 0.,
+                        yaw: 0.,
                     });
-                    self.memory.mixed = Some((weight, yaw));
+                    self.memory.mixed = None;
                 }
-                BLEND
+                // 주행 중에는 찍기와 거르기를 몇 프레임에 나눈다. 그동안은 비율이 3%가 안 되는 역을
+                // 빼고 바탕만 비춘다. 섞을 때와 달리 바탕을 돌리는 일은 장면이 맡는다.
+                if !f.low && !self.is_patient() && weight < 0.03 && !(taken && self.filtered(STATION)) {
+                    self.memory.waiting = Some((STATION, CUBE));
+                    turn = yaw;
+                    HALL
+                } else {
+                    if self.memory.mixed != Some((weight, yaw)) {
+                        self.set_probe(scn::Probe {
+                            id: BLEND,
+                            kind: "blend".into(),
+                            base: Some(HALL),
+                            station: Some(STATION),
+                            image: None,
+                            target: None,
+                            weight,
+                            yaw,
+                        });
+                        self.memory.mixed = Some((weight, yaw));
+                    }
+                    BLEND
+                }
             }
         };
         let shadows = !f.low;
@@ -276,7 +289,7 @@ impl Renderer {
             background_rotation: [0.; 3],
             environment: Some(environment),
             environment_intensity: l.reflection_intensity,
-            environment_rotation: [0., l.reflection_yaw, 0.],
+            environment_rotation: [0., turn, 0.],
             fog: Some(scn::Fog {
                 color: rgb(l.fog.color).to_array(),
                 density: l.fog.density,
