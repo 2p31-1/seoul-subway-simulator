@@ -44,6 +44,21 @@ pub struct Update {
     pub answer: Option<String>,
     /// Milliseconds the step took on the worker.
     pub spent: f64,
+    /// Millions of instructions and cycles of the worker in it. Other programs
+    /// which take the processor away do not add to these.
+    pub work: [f64; 2],
+}
+
+/// Instructions and cycles of this thread so far. For measurements only: the
+/// call is not a public one, and nothing of this file is in a release.
+fn counts() -> [u64; 2] {
+    unsafe extern "C" {
+        fn thread_selfcounts(kind: i32, out: *mut u64, size: usize) -> i32;
+    }
+    let mut out = [0; 2];
+    // SAFETY: kind 1 fills two u64.
+    unsafe { thread_selfcounts(1, out.as_mut_ptr(), size_of_val(&out)) };
+    out
 }
 
 pub struct Worker {
@@ -140,7 +155,7 @@ impl Station {
     }
 
     fn tick(&mut self, dt: f64, wall: f64) -> Result<Update, String> {
-        let start = std::time::Instant::now();
+        let (start, before) = (std::time::Instant::now(), counts());
         view::with(|v| self.touches.step(v, dt));
         self.page.tick(dt, wall)?;
         self.layout()?;
@@ -182,6 +197,7 @@ impl Station {
             fullscreen: self.page.eval("!!document.fullscreenElement")? == "true",
             answer: None,
             spent: start.elapsed().as_secs_f64() * 1e3,
+            work: std::array::from_fn(|i| (counts()[i] - before[i]) as f64 / 1e6),
         })
     }
 }

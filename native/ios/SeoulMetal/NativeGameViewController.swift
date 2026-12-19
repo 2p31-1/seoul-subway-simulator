@@ -1,9 +1,10 @@
 import UIKit
 
-/// The game without a web view. Not the default yet: see
-/// docs/metal-parity/ios-scene.md. Launch arguments:
-///   -NativeGame 1                       this screen instead of the web page
-///   -NativeGame web                     the same with the web code in
+/// The game, without a web view and without JavaScript. Launch arguments for
+/// development:
+///   -SceneWeb 1                         the earlier screen, a web page over
+///                                       Metal (SceneWebViewController)
+///   -NativeGame web                     this screen with the web code in
 ///                                       JavaScriptCore, to compare with.
 ///                                       Build with SEOUL_RUST_FEATURES=web-oracle
 ///   -NativeGameQuery 'route=K3&dir=1'   part of the web address after "?"
@@ -12,11 +13,6 @@ import UIKit
 ///                                       and timings to Documents/native.txt
 ///                                       that often
 final class NativeGameViewController: UIViewController {
-    static var requested: Bool {
-        let value = UserDefaults.standard.string(forKey: "NativeGame")
-        return value == "web" || UserDefaults.standard.bool(forKey: "NativeGame")
-    }
-
     private var game: NativeGameView!
     private var foreground = true
     private var audible = true

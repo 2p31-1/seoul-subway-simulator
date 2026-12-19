@@ -358,6 +358,11 @@ impl Session {
             }
         }
     }
+    /// Change the settings as the dialog does, also during a trip.
+    pub fn set<S: Scene>(&mut self, scene: Option<&mut S>, prefs: Prefs) {
+        self.ui.prefs = prefs;
+        self.request(scene, Request::Prefs);
+    }
     fn request<S: Scene>(&mut self, scene: Option<&mut S>, request: Request) {
         match request {
             Request::Depart { ride, pick, car, booking } => {

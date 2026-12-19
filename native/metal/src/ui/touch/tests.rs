@@ -40,10 +40,17 @@ fn load(file: &Path) -> Case {
         Some("menu") => Some(Sheet::Menu),
         _ => None,
     };
+    // The web adds them as they come up.
+    let mut cues: Vec<Cue> = Cue::ALL.into_iter().filter(|c| sheet != Some(Sheet::Cab) && c.due(&trip)).collect();
+    let place = |c: &Cue| {
+        let id = ["#reverser", "#changeover", "#door", "#ato"][Cue::ALL.iter().position(|a| a == c).unwrap()];
+        v["boxes"].as_array().unwrap().iter().position(|e| e["n"].as_str().unwrap().contains(id))
+    };
+    cues.sort_by_key(place);
     let pose = Pose {
         awake: show["awake"] == true,
         sheet,
-        cues: Cue::ALL.into_iter().filter(|c| sheet != Some(Sheet::Cab) && c.due(&trip)).collect(),
+        cues,
         gripped: show["gripped"] == true,
         knob: if trip.notch == -9 { -10. } else { trip.notch as f32 },
         ..Pose::default()

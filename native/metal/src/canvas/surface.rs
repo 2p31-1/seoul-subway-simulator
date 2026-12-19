@@ -391,6 +391,22 @@ fn level(c: Color) -> usize {
     (((0.2126 * r + 0.7152 * g + 0.0722 * b) * 255.) as usize / 64).min(3)
 }
 
+/// CoreGraphics of macOS 27.0 mixes up the colours of translucent drawings
+/// which run at the same time, also in different contexts: eight threads
+/// filling half transparent shapes got 230 of 32000 in part wrong. Opaque ones
+/// are safe, and so is one translucent drawing at a time.
+static TRANSLUCENT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// What a drawing is blended with, kept by `save`.
+#[derive(Clone, Copy, Default)]
+struct Mix {
+    shadow: bool,
+    /// All colours are translucent.
+    dim: bool,
+    /// Another mode than painting over.
+    blend: bool,
+}
+
 pub struct Surface {
     ctx: Cf,
     pixels: Box<[u8]>,
@@ -401,8 +417,8 @@ pub struct Surface {
     saved: Vec<Matrix>,
     layers: Vec<usize>,
     space: Cf,
-    shadowed: Vec<bool>,
-    shadow: bool,
+    mixes: Vec<Mix>,
+    mix: Mix,
     pub heavy: bool,
     /// Shows a canvas. Its letters match those of the browser without the
     /// small step away from the edge of a pixel, see `origin`.
@@ -449,8 +465,8 @@ impl Surface {
             saved: Vec::new(),
             layers: Vec::new(),
             space,
-            shadowed: Vec::new(),
-            shadow: false,
+            mixes: Vec::new(),
+            mix: Mix::default(),
             heavy: false,
             canvas: false,
             opaque: false,
@@ -487,13 +503,13 @@ impl Surface {
 
     pub fn save(&mut self) {
         self.saved.push(self.matrix);
-        self.shadowed.push(self.shadow);
+        self.mixes.push(self.mix);
         unsafe { CGContextSaveGState(self.ctx.0) }
     }
     pub fn restore(&mut self) {
         if let Some(m) = self.saved.pop() {
             self.matrix = m;
-            self.shadow = self.shadowed.pop().unwrap();
+            self.mix = self.mixes.pop().unwrap();
             unsafe { CGContextRestoreGState(self.ctx.0) }
         }
     }
@@ -509,6 +525,7 @@ impl Surface {
     pub fn restore_layer(&mut self) {
         if self.layers.last() == Some(&self.saved.len()) {
             self.layers.pop();
+            let _turn = self.turn(0.);
             unsafe { CGContextEndTransparencyLayer(self.ctx.0) }
         }
         self.restore();
@@ -539,10 +556,17 @@ impl Surface {
             }
         }
     }
+    /// Hold this while drawing with a colour of this opacity.
+    fn turn(&self, alpha: f32) -> Option<std::sync::MutexGuard<'static, ()>> {
+        let m = self.mix;
+        (alpha < 1. || m.shadow || m.dim || m.blend).then(|| TRANSLUCENT.lock().unwrap_or_else(|e| e.into_inner()))
+    }
     pub fn alpha(&mut self, a: f64) {
+        self.mix.dim = a < 1.;
         unsafe { CGContextSetAlpha(self.ctx.0, a) }
     }
     pub fn blend(&mut self, name: &str) {
+        self.mix.blend = name != "source-over";
         let mode = match name {
             "multiply" => 1,
             "screen" => 2,
@@ -565,9 +589,9 @@ impl Surface {
     }
     /// Offsets and blur are in device pixels, as canvas defines them.
     pub fn shadow(&mut self, x: f64, y: f64, blur: f64, color: Color) {
-        self.shadow = color.visible() && (x != 0. || y != 0. || blur != 0.);
+        self.mix.shadow = color.visible() && (x != 0. || y != 0. || blur != 0.);
         unsafe {
-            if self.shadow {
+            if self.mix.shadow {
                 let parts = color.0.map(f64::from);
                 let color = Cf::own(CGColorCreate(self.space.0, parts.as_ptr())).unwrap();
                 CGContextSetShadowWithColor(self.ctx.0, x, -y, blur, color.0);
@@ -629,15 +653,16 @@ impl Surface {
         }
     }
     fn clipped(&mut self, paint: &Paint, clip: impl FnOnce(Ref)) {
+        let _turn = self.turn(0.);
         unsafe {
             CGContextSaveGState(self.ctx.0);
-            if self.shadow {
+            if self.mix.shadow {
                 CGContextBeginTransparencyLayer(self.ctx.0, std::ptr::null());
             }
             CGContextBeginPath(self.ctx.0);
             clip(self.ctx.0);
             self.flood(paint);
-            if self.shadow {
+            if self.mix.shadow {
                 CGContextEndTransparencyLayer(self.ctx.0);
             }
             CGContextRestoreGState(self.ctx.0);
@@ -655,6 +680,7 @@ impl Surface {
                     return;
                 }
                 self.fill_color(*c);
+                let _turn = self.turn(c.0[3]);
                 unsafe {
                     CGContextBeginPath(self.ctx.0);
                     CGContextAddPath(self.ctx.0, path.0.0);
@@ -680,6 +706,7 @@ impl Surface {
             Paint::Solid(c) => {
                 if c.visible() {
                     self.fill_color(*c);
+                    let _turn = self.turn(c.0[3]);
                     unsafe { CGContextFillRect(self.ctx.0, r) }
                 }
             }
@@ -709,6 +736,7 @@ impl Surface {
             Paint::Solid(c) => {
                 if c.visible() {
                     self.stroke_color(*c);
+                    let _turn = self.turn(c.0[3]);
                     unsafe {
                         CGContextBeginPath(self.ctx.0);
                         CGContextAddPath(self.ctx.0, path.0.0);
@@ -850,6 +878,7 @@ impl Surface {
     pub fn image_in(&mut self, image: &Image, r: Rect, quality: i32) {
         // It costs several times as much, even where it changes nothing.
         let quality = if self.plain(image, r) { 0 } else { quality };
+        let _turn = self.turn(1.);
         unsafe {
             CGContextSaveGState(self.ctx.0);
             CGContextSetInterpolationQuality(self.ctx.0, if quality == 0 { 1 } else { quality });
@@ -1010,6 +1039,7 @@ impl Surface {
     }
     fn plain_glyphs(&mut self, run: &Run, part: std::ops::Range<usize>, at: &[Point], c: Color) {
         self.fill_color(c);
+        let _turn = self.turn(c.0[3]);
         unsafe {
             CGContextSetTextMatrix(self.ctx.0, Matrix::new(1., 0., 0., -1., 0., 0.));
             if run.font.embolden {
@@ -1233,6 +1263,49 @@ mod tests {
                 let wanted = 0.5625 * near(i, j) + 0.1875 * (near(u, j) + near(i, v)) + 0.0625 * near(u, v);
                 assert!((f64::from(of(&to, x, y)[k]) - wanted).abs() <= 1.5, "{x} {y} {k}");
             }
+        }
+    }
+    /// Eight threads with a surface each, against what one alone draws.
+    #[test]
+    fn threads_keep_their_colours() {
+        let draw = |n: usize| -> u64 {
+            use std::hash::{DefaultHasher, Hash, Hasher};
+            let mut h = DefaultHasher::new();
+            for turn in 0..250 {
+                let mut s = Surface::new(220, 150);
+                let part = |k: usize| ((n * 61 + turn * 37 + k * 91) % 256) as f32 / 255.;
+                let c = |k: usize, a: f32| Paint::Solid(Color([part(k), part(k + 1), part(k + 2), a]));
+                let mut ring = Path::default();
+                ring.round_rect(Matrix::ONE, Rect { x: 8., y: 8., w: 190., h: 120. }, [[15.; 2]; 4]);
+                ring.round_rect(Matrix::ONE, Rect { x: 10., y: 10., w: 186., h: 116. }, [[13.; 2]; 4]);
+                s.fill(&ring, &c(0, 1.), false);
+                s.fill(&ring, &c(3, 0.5), true);
+                s.fill_rect(Rect { x: 20.5, y: 20., w: 60., h: 50. }, &c(6, 0.3));
+                s.stroke(&ring, &c(9, 0.7), &Stroke { width: 3., cap: 1, join: 1, miter: 4., dash: Vec::new(), phase: 0. });
+                s.save();
+                s.alpha(0.4);
+                s.fill_rect(Rect { x: 90., y: 30., w: 70.5, h: 40. }, &c(12, 1.));
+                s.image_in(&s.image(), Rect { x: 40.5, y: 70., w: 90., h: 50. }, 3);
+                s.restore();
+                s.save();
+                s.shadow(3., 5., 8., Color([part(5), part(6), part(7), 0.5]));
+                s.fill(&ring, &c(15, 1.), true);
+                s.restore();
+                s.save();
+                s.begin_layer(0.6);
+                s.fill_rect(Rect { x: 100., y: 80., w: 60., h: 40. }, &c(18, 0.8));
+                s.restore_layer();
+                s.pixels().hash(&mut h);
+            }
+            h.finish()
+        };
+        let alone: Vec<u64> = (0..8).map(draw).collect();
+        for _ in 0..4 {
+            let together: Vec<u64> = std::thread::scope(|s| {
+                let all: Vec<_> = (0..8).map(|n| s.spawn(move || draw(n))).collect();
+                all.into_iter().map(|t| t.join().unwrap()).collect()
+            });
+            assert_eq!(together, alone);
         }
     }
     /// Icons and other scaled drawings leave the transform as it was.

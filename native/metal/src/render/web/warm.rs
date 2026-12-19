@@ -3,6 +3,7 @@
 //!
 //! 무엇을 만들지는 `warm.json`에 있다. `examples/world.rs --warm`이 대표 장면들에서 모은다.
 use super::{
+    film::HDR,
     glsl,
     gpu::{Shader, State, build},
     program::{Params, Source},
@@ -11,9 +12,9 @@ use super::{
 use seoul_shaders::named;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicUsize, Ordering},
         mpsc,
     },
@@ -35,9 +36,28 @@ pub type Memo = Arc<Mutex<HashMap<(Params, u64), glsl::Program>>>;
 /// 미리 만들어 둔 셰이더와 파이프라인. 처음 쓰는 프레임이 꺼내 간다.
 pub type Store = Arc<Mutex<HashMap<(Params, u64), (Shader, Vec<(State, g::RenderPipeline)>)>>>;
 
+type Name = (Params, u64);
+
+struct Task {
+    name: Name,
+    entry: Entry,
+    /// 지금 화질의 것. [`Warmer::left`]가 세고, 만든 것을 남겨 둔다.
+    now: bool,
+}
+
+/// 만들 것의 줄.
+#[derive(Default)]
+struct Board {
+    /// 줄을 채우는 중이다.
+    filling: usize,
+    queue: VecDeque<Task>,
+    making: HashSet<Name>,
+}
+
 #[derive(Default)]
 pub struct Warmer {
     left: Arc<AtomicUsize>,
+    board: Arc<(Mutex<Board>, Condvar)>,
     pub store: Store,
 }
 
@@ -91,9 +111,22 @@ fn low(list: &[Entry]) -> Vec<Entry> {
     out
 }
 
+/// 본 화면의 재질은 역 반사를 찍는 여섯 면에도 나온다. 그 면은 다중 표본을 쓰지 않아 파이프라인이
+/// 따로 필요한데, 목록을 모을 때 모든 재질이 역에서 보이지는 않으므로 여기서 채운다.
+fn probed(e: &mut Entry) {
+    let main = |s: &&State| s.color == Some(HDR) && s.samples > 1;
+    let made: Vec<State> = e.states.iter().filter(main).map(|s| State { samples: 1, ..s.clone() }).collect();
+    for state in made {
+        if !e.states.contains(&state) {
+            e.states.push(state);
+        }
+    }
+}
+
 /// 먼저 만들 것과 나중에 만들 것. 지금 화질을 앞에 두고 다른 화질은 뒤에서 이어 만든다.
 pub fn order(from: Origin, low_quality: bool) -> [Vec<Entry>; 2] {
-    let high = list(from);
+    let mut high = list(from);
+    high.iter_mut().for_each(probed);
     let low = low(&high);
     if low_quality { [low, high] } else { [high, low] }
 }
@@ -104,45 +137,105 @@ impl Warmer {
         self.left.load(Ordering::Relaxed)
     }
 
+    /// 줄에 있거나 만드는 중인 것을 먼저 만들어 달라고 하고 다 될 때까지 기다린다. 첫 화면은
+    /// 목록 전체가 아니라 이것만 기다린다. 줄에 없는 것은 부르는 쪽이 만든다.
+    pub fn fetch(&self, names: &HashSet<Name>) {
+        let (board, changed) = &*self.board;
+        let mut b = changed.wait_while(board.lock().unwrap(), |b| b.filling > 0).unwrap();
+        let (mut wanted, rest): (VecDeque<_>, VecDeque<_>) = b.queue.drain(..).partition(|t| names.contains(&t.name));
+        for t in &mut wanted {
+            if !std::mem::replace(&mut t.now, true) {
+                self.left.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        wanted.extend(rest);
+        b.queue = wanted;
+        let waiting = |b: &mut Board| b.making.iter().chain(b.queue.iter().map(|t| &t.name)).any(|n| names.contains(n));
+        drop(changed.wait_while(b, waiting).unwrap());
+    }
+
     /// `later`는 세지 않으므로 로딩 화면이 기다리지 않는다.
     pub fn start(&self, device: &g::Device, memo: &Memo, [entries, later]: [Vec<Entry>; 2]) {
         let first = entries.len();
         self.left.fetch_add(first, Ordering::Relaxed);
-        // 화면과 장면을 만드는 스레드에 자리를 남긴다.
-        let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).saturating_sub(2).max(2);
-        let queue = Arc::new(Mutex::new(entries.into_iter().chain(later).enumerate()));
-        for k in 0..workers {
-            let (queue, device, memo, left) = (queue.clone(), device.clone(), memo.clone(), self.left.clone());
-            let store = self.store.clone();
-            let work = move || {
-                let mut back = false;
-                loop {
-                    let next = queue.lock().unwrap().next();
-                    let Some((k, entry)) = next else {
-                        return;
-                    };
-                    // 앞의 것은 로딩 화면이 기다리므로 물리지 않는다.
-                    if k >= first && !back {
-                        behind();
-                        back = true;
-                    }
-                    match survive(|| compile(&device, &entry)) {
-                        // 다른 화질의 것은 시스템의 캐시에만 남긴다.
-                        Ok((name, made, program)) if k < first => {
-                            memo.lock().unwrap().insert(name.clone(), program);
-                            store.lock().unwrap().insert(name, made);
+        self.board.0.lock().unwrap().filling += 1;
+        let (board, left) = (self.board.clone(), self.left.clone());
+        let (store, device, memo) = (self.store.clone(), device.clone(), memo.clone());
+        // 이름을 매기려면 원문을 모두 읽어야 해서 이것도 부르는 스레드 밖에서 한다.
+        let fill = move || {
+            for (k, entry) in entries.into_iter().chain(later).enumerate() {
+                let task = named(&entry.params, &entry.key).map(|(origin, _)| Task {
+                    name: (entry.params.clone(), origin),
+                    entry,
+                    now: k < first,
+                });
+                match task {
+                    Some(task) => {
+                        let again = add(&mut board.0.lock().unwrap().queue, task);
+                        if again {
+                            left.fetch_sub(1, Ordering::Relaxed);
                         }
-                        Ok(_) => {}
-                        Err(e) => eprintln!("미리 만들지 못한 셰이더: {e}"),
                     }
-                    if k < first {
-                        left.fetch_sub(1, Ordering::Relaxed);
-                    }
+                    None if k < first => drop(left.fetch_sub(1, Ordering::Relaxed)),
+                    None => {}
                 }
-            };
-            std::thread::Builder::new().name(format!("shader {k}")).spawn(work).expect("shader compiler");
-        }
+            }
+            board.0.lock().unwrap().filling -= 1;
+            board.1.notify_all();
+            // 화면과 장면을 만드는 스레드에 자리를 남긴다.
+            let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).saturating_sub(2).max(2);
+            for k in 0..workers {
+                let (board, left, store, device, memo) = (board.clone(), left.clone(), store.clone(), device.clone(), memo.clone());
+                let work = move || {
+                    let mut back = false;
+                    loop {
+                        let task = {
+                            let mut b = board.0.lock().unwrap();
+                            let Some(task) = b.queue.pop_front() else {
+                                return;
+                            };
+                            b.making.insert(task.name.clone());
+                            task
+                        };
+                        // 앞의 것은 로딩 화면이 기다리므로 물리지 않는다.
+                        if !task.now && !back {
+                            behind();
+                            back = true;
+                        }
+                        match survive(|| compile(&device, &task.entry)) {
+                            // 다른 화질의 것은 시스템의 캐시에만 남긴다.
+                            Ok((name, made, program)) if task.now => {
+                                memo.lock().unwrap().insert(name.clone(), program);
+                                store.lock().unwrap().insert(name, made);
+                            }
+                            Ok(_) => {}
+                            Err(e) => eprintln!("미리 만들지 못한 셰이더: {e}"),
+                        }
+                        board.0.lock().unwrap().making.remove(&task.name);
+                        board.1.notify_all();
+                        if task.now {
+                            left.fetch_sub(1, Ordering::Relaxed);
+                        }
+                    }
+                };
+                std::thread::Builder::new().name(format!("shader {k}")).spawn(work).expect("shader compiler");
+            }
+        };
+        std::thread::Builder::new().name("shader list".into()).spawn(fill).expect("shader list");
     }
+}
+
+/// 급한 것은 급하지 않은 것 앞에 둔다. 주행 중에 화질을 바꾸면 뒤에서 기다리던 같은 셰이더를
+/// 앞으로 옮기는 셈이다. 이미 급한 것으로 줄에 있었으면 참이다.
+fn add(queue: &mut VecDeque<Task>, task: Task) -> bool {
+    if !task.now {
+        queue.push_back(task);
+        return false;
+    }
+    let old = queue.iter().position(|t| t.name == task.name).and_then(|k| queue.remove(k));
+    let end = queue.iter().position(|t| !t.now).unwrap_or(queue.len());
+    queue.insert(end, task);
+    old.is_some_and(|t| t.now)
 }
 
 /// 만들다 패닉해도 일꾼이 남아 로딩 화면이 끝나게 한다.
@@ -301,15 +394,43 @@ mod tests {
     }
 
     #[test]
+    fn an_urgent_shader_overtakes_and_is_queued_once() {
+        let [high, low] = order(Origin::Native, false);
+        let task = |entry: &Entry, now| Task { name: (entry.params.clone(), 0), entry: entry.clone(), now };
+        let mut queue = VecDeque::new();
+        assert!(!add(&mut queue, task(&high[0], true)));
+        for e in &low[..3] {
+            assert!(!add(&mut queue, task(e, false)));
+        }
+        assert!(!add(&mut queue, task(&low[2], true)));
+        assert!(add(&mut queue, task(&high[0], true)));
+        let names: Vec<_> = queue.iter().map(|t| (t.name.0.clone(), t.now)).collect();
+        let want = [(&low[2], true), (&high[0], true), (&low[0], false), (&low[1], false)];
+        assert_eq!(names, want.map(|(e, now)| (e.params.clone(), now)));
+    }
+
+    #[test]
     fn a_panic_while_compiling_is_an_error() {
         assert!(survive(|| -> Result<(), String> { panic!("일부러 낸 패닉") }).is_err());
         assert_eq!(survive(|| Ok(1)), Ok(1));
     }
 
     #[test]
+    fn every_material_is_ready_for_the_station_probe() {
+        for from in [Origin::Native, Origin::Packets] {
+            let [high, _] = order(from, false);
+            let states = || high.iter().flat_map(|e| e.states.iter().map(move |s| (e, s)));
+            assert!(states().any(|(_, s)| s.samples == 4));
+            for (e, s) in states().filter(|(_, s)| s.samples == 4 && s.color == Some(HDR)) {
+                assert!(e.states.contains(&State { samples: 1, ..s.clone() }));
+            }
+        }
+    }
+
+    #[test]
     fn low_quality_has_its_own_shaders_without_shadows() {
         let [first, later] = order(Origin::Native, true);
-        assert_eq!(later, list(Origin::Native));
+        assert_eq!(later, order(Origin::Native, false)[0]);
         assert!(!first.is_empty() && first.len() < later.len());
         for e in &first {
             assert!(!e.params.shadows && e.params.lights.spot_shadows == 0);

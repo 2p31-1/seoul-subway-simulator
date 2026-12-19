@@ -110,7 +110,9 @@ try{
     await page.goto('http://ui.test/')
     await page.waitForSelector('#drive')
     await page.evaluate(()=>document.fonts.ready)
-    await page.addStyleTag({content:`*,:before,:after{transition:none!important;animation:none!important}#toast{visibility:hidden!important}#install-help{display:none!important}`})
+    // The web build puts font-variant-numeric before the font of these rules,
+    // which resets it.
+    await page.addStyleTag({content:`.dial strong,#kst,.touch-cab #kmh{font-variant-numeric:normal!important}*,:before,:after{transition:none!important;animation:none!important}#toast{visibility:hidden!important}#install-help{display:none!important}`})
     await page.evaluate(n=>__states[n](),name)
     for(const [variant,step] of Object.entries(variants[name])){
       if(step)await page.evaluate(step=>{const $=s=>document.querySelector(s);eval(step);if(!step.endsWith('.focus()'))document.activeElement?.blur?.()},step)
@@ -119,8 +121,12 @@ try{
       mkdirSync(dir,{recursive:true})
       const data=await page.evaluate(`({...(${state})(),map:window.__map,art:document.querySelector('#s-vehicle img').getAttribute('src').split('/').at(-1),boxes:__measure()})`)
       writeFileSync(file+'.json',JSON.stringify({size:[width,height,scale],insets,touch,...data}))
-      const {data:png}=await cdp.send('Page.captureScreenshot',{format:'png'})
-      writeFileSync(file+'.png',Buffer.from(png,'base64'))
+      if(touch)await page.screenshot({path:file+'.png'})
+      else{
+        // Playwright's own screenshot would put its viewport back.
+        const {data:png}=await cdp.send('Page.captureScreenshot',{format:'png'})
+        writeFileSync(file+'.png',Buffer.from(png,'base64'))
+      }
     }
     console.log(size,name)
     await context.close()
