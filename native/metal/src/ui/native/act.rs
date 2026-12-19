@@ -47,6 +47,10 @@ pub enum Act {
     Stops,
     /// Background of a menu.
     Shade,
+    /// Shares of the brakes and the choice of the car: panels which keep the
+    /// pointer from the scene, also between their buttons.
+    Brakes,
+    Cars,
 
     // The start screen.
     /// Back to the trip which waits.

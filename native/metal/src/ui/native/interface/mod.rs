@@ -276,7 +276,9 @@ impl Interface {
         let Window { width, height, scale } = window;
         // A phone which is turned keeps its open sheet and shows no names anew.
         let (screen, now, known) = (touch::Screen::new(width, height, scale, insets), self.now, self.small.take());
-        self.small = (touch || touch::Screen::small(width, height)).then(|| {
+        // With a mouse small windows have the instruments of large ones, in
+        // a compact form.
+        self.small = touch.then(|| {
             let mut hud = known.map_or_else(|| TouchHud::new(screen, now), |s| s.hud);
             hud.resize(screen);
             let surface = Surface::new(self.surface.width, self.surface.height);
@@ -389,7 +391,7 @@ impl Interface {
     }
     /// A hand shows that something can be pressed.
     pub fn points(&self) -> bool {
-        self.over_controls || self.hands.over.is_some_and(|a| !matches!(a, Act::Plan | Act::Aside | Act::Shade | Act::Sheet | Act::Results | Act::Trains | Act::Stops))
+        self.over_controls || self.hands.over.is_some_and(|a| !matches!(a, Act::Plan | Act::Aside | Act::Shade | Act::Sheet | Act::Results | Act::Trains | Act::Stops | Act::Brakes | Act::Cars))
     }
     /// The touch controls now in use, e.g. to keep their labels for a screen
     /// reader.
@@ -843,8 +845,8 @@ impl Interface {
         if let Some(list) = self.scroller(x, y, dy) {
             self.scroll(list, dy);
         }
-        // The wheel over the instruments belongs to the camera.
-        self.screen != Screen::Trip || self.open.is_some() || matches!(act, Act::Shade | Act::Stops | Act::CloseStops)
+        // The camera has the wheel only where the scene itself is.
+        true
     }
 
     fn point(&mut self, phase: Phase, id: u64, x: f32, y: f32, touch: bool) -> bool {

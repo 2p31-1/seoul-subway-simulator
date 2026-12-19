@@ -669,6 +669,7 @@ impl Text {
             (self.size * 100. + 0.01).floor() / 100.,
             self.tabular,
         )
+        .spaced(f64::from(self.spacing))
     }
 }
 

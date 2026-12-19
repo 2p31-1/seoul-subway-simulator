@@ -1,6 +1,6 @@
 # 터치 조작계의 네이티브 구현
 
-휴대폰·태블릿과 macOS의 작은 창에서 쓰는 주행 조작계다. 설계와 치수의 근거는 [mobile-immersive-ui.md](../mobile-immersive-ui.md)에 있고 이 문서는 Rust 구현과 검증 방법을 다룬다. DOM이나 CSS를 해석하지 않는다. 웹의 `src/touch-hud.css`와 `src/hud.css`에서 이 화면에 적용되는 값을 상수로 옮겼다.
+휴대폰과 태블릿에서 쓰는 주행 조작계다. 설계와 치수의 근거는 [mobile-immersive-ui.md](../mobile-immersive-ui.md)에 있고 이 문서는 Rust 구현과 검증 방법을 다룬다. DOM이나 CSS를 해석하지 않는다. 웹의 `src/touch-hud.css`와 `src/hud.css`에서 이 화면에 적용되는 값을 상수로 옮겼다.
 
 ## 구조
 
@@ -17,7 +17,7 @@
 
 앱은 포인터를 `TouchHud::pointer`에 먼저 준다. `false`를 돌려주면 카메라의 몫이다. 운행을 한 걸음 진행한 뒤 `update`를 부르고 `commands`를 순서대로 처리한다. `due`는 입력이 없어도 화면이 바뀌는 다음 시각이다. `spots`는 누를 수 있는 영역과 이름의 목록으로 손쉬운 사용에도 쓴다. `haptic`은 노치에 맞는 진동 종류를 고른다.
 
-적용 조건은 `Screen::small`(폭 900 미만 또는 높이 570 이하)이고 iOS는 항상 적용한다.
+손가락을 쓰는 화면에만 적용한다. 마우스를 쓰는 macOS의 작은 창은 큰 창의 조작판을 좁은 배치로 보여 준다([native-ui.md](native-ui.md)).
 
 ## 웹 운행 코드와의 임시 연결
 

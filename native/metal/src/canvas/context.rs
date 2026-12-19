@@ -75,7 +75,7 @@ fn clean(text: &str) -> String {
 
 /// width, actual left, right, ascent, descent, font ascent, descent
 pub fn measure(font: &str, text: &str, align: u8, baseline: u8, spacing: f64) -> Option<[f64; 7]> {
-    let spec = parse_font(font)?;
+    let spec = parse_font(font)?.spaced(spacing);
     let shape = font::words(&spec, &clean(text));
     let gaps = (shape.pen.len() - 1) as f64 * spacing;
     let width = f64::from(shape.width()) + gaps;
@@ -193,7 +193,7 @@ impl Context {
         if !(x.is_finite() && y.is_finite()) || limit <= 0. {
             return;
         }
-        let shape = font::words(&self.state.font, &clean(text));
+        let shape = font::words(&self.state.font.clone().spaced(self.state.spacing), &clean(text));
         let spacing = self.state.spacing;
         let width = f64::from(shape.width()) + spacing * (shape.pen.len() - 1) as f64;
         let k = if limit.is_finite() && width > limit {
