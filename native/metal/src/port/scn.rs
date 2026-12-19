@@ -1,12 +1,34 @@
 //! For development: put ported models into a scene packet of the web, so
 //! the packet renderer draws both and the pictures can be compared. The
 //! format is in docs/metal-parity/scn-format.md. The app does not use this.
-use crate::geom::ExtraData;
+use crate::geom::{ExtraData, Geometry, Vertex, v3};
 use crate::material::Surfaces;
 use crate::model::{CoachGeometry, CoachVertex, Draw, Model, Shape, Topology};
 use serde_json::{Value as J, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+
+/// Points placed as instances, as the one cloud of vertices the web has. The
+/// packet renderer reads a vertex per point and leaves instances out.
+fn cloud(d: &Draw) -> Option<Draw> {
+    let Shape::Standard(g) = &d.shape else { return None };
+    if d.topology != Topology::Points || d.instances.is_empty() {
+        return None;
+    }
+    let mut out = Geometry::default();
+    out.has.color = true;
+    for i in &d.instances {
+        for v in &g.vertices {
+            let [x, y, z] = v.position.map(f64::from);
+            let at = *v3(x, y, z).apply_matrix4(i.matrix());
+            let position = [at.x, at.y, at.z].map(|c| c as f32);
+            let color = std::array::from_fn(|k| v.color[k] * i.color[k]);
+            out.vertices.push(Vertex { position, color, ..*v });
+        }
+    }
+    let shape = Shape::Standard(Arc::new(out.bound()));
+    Some(Draw { shape, instances: vec![], ..d.clone() })
+}
 
 pub struct Packet {
     json: J,
@@ -158,6 +180,8 @@ impl Packet {
     }
 
     fn draw(&mut self, model: &Model, d: &Draw, material: u64, shapes: &mut HashMap<usize, u64>) -> (u64, u32) {
+        let cloud = cloud(d);
+        let d = cloud.as_ref().unwrap_or(d);
         let key = match &d.shape {
             Shape::Standard(g) => Arc::as_ptr(g) as usize,
             Shape::Coach(g) => Arc::as_ptr(g) as usize,
