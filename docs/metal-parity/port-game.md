@@ -37,7 +37,7 @@ cd native/metal && cargo test -p seoul-port --lib -- simulation:: game:: session
 
 ## 앱
 
-옵션 없이 열면 JavaScript 없이 도는 창이 뜬다. `--route`, `--station`, `--direction`, `--time`, `--view`, `--mute`는 시작 조건이고, 개발용 옵션은 `--native` 뒤에 쓴다. 웹 코드를 실행하는 창은 비교용으로 `--live`에 남아 있다.
+옵션 없이 열면 JavaScript 없이 도는 창이 뜬다. `--route`, `--station`, `--direction`, `--time`, `--view`, `--mute`는 시작 조건이고, 개발용 옵션은 `--native` 뒤에 쓴다. 웹 코드를 실행하는 창(`--live`)은 비교용이며 `web-oracle` 기능을 켠 빌드에만 있다.
 
 | 파일 | 내용 |
 |---|---|
@@ -56,10 +56,11 @@ seoul-metal --native --mute --play scripts/play/native/driving.txt [--size 1440x
 ### 웹 코드와 화면 비교
 
 ```sh
+cargo build --release --features web-oracle --target-dir target   # --live는 이 기능을 켠 빌드에만 있다
 python3 scripts/play/compare.py <결과 폴더> [oksu jayang yongsan gangnam]
 ```
 
-`--live`(웹 코드)와 `--native`에 같은 조작을 넣고 같은 순간의 화면을 비교한다. 단계마다 위치·경과 시간·속도·노치도 견준다. 프레임 간격은 60.5 Hz다. 60 Hz에서는 문 3.6초와 부저 0.8초의 끝이 프레임과 정확히 겹쳐, 부동소수 합의 끝자리에 따라 한 프레임 갈린다.
+`--live`(웹 코드)와 `--native`에 같은 조작을 넣고 같은 순간의 화면을 비교한다. 단계마다 위치·경과 시간·속도·노치도 견준다. 60 Hz에서는 문 3.6초와 부저 0.8초의 끝이 프레임과 정확히 겹쳐, 부동소수 합의 끝자리에 따라 한 프레임 갈린다. 그래서 간격이 이진수로 정확한 64 Hz(`--hz 64`)로 돌린다.
 
 ### 미리 만드는 셰이더
 

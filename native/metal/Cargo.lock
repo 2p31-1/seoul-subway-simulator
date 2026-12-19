@@ -1592,6 +1592,7 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 name = "seoul-canvas"
 version = "0.1.0"
 dependencies = [
+ "image",
  "serde_json",
 ]
 
@@ -1684,11 +1685,14 @@ dependencies = [
 name = "seoul-ui"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "png",
+ "pollster",
  "seoul-canvas",
  "serde",
  "serde_json",
  "taffy",
+ "wgpu",
 ]
 
 [[package]]

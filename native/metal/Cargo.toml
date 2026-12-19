@@ -21,6 +21,13 @@ path = "src/main.rs"
 [features]
 # 이식한 장면을 웹 장면과 견주는 개발 명령(--scene-port).
 oracle = ["seoul-render/oracle"]
+# 비교 기준인 웹 코드를 JavaScriptCore로 실행하는 개발용 경로(--live, 포즈 JSON의
+# --scene, --legacy의 웹 운행). 배포본에는 넣지 않는다.
+web-oracle = []
+
+[[example]]
+name = "scene-host"
+required-features = ["web-oracle"]
 
 [dependencies]
 ab_glyph = "0.2"

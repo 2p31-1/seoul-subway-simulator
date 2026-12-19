@@ -334,6 +334,8 @@ pub const DEPTH: g::TextureFormat = g::TextureFormat::Depth32Float;
 pub struct Gpu {
     pub device: g::Device,
     pub queue: g::Queue,
+    /// 앱이 화면에 없는 동안 닫힌다.
+    pub gate: Arc<super::gate::Gate>,
     pub shaders: Vec<Arc<Shader>>,
     variants: HashMap<(Params, u64), usize>,
     /// 미리 번역한 셰이더. 쓰면 뺀다.
@@ -417,6 +419,7 @@ impl Gpu {
         Self {
             device,
             queue,
+            gate: Default::default(),
             shaders: vec![],
             variants: HashMap::new(),
             memo: Default::default(),

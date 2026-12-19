@@ -4,6 +4,7 @@ mod canvas;
 mod environment;
 mod film;
 pub mod frame;
+pub mod gate;
 pub mod gpu;
 mod material;
 mod native;

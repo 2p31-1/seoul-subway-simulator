@@ -848,7 +848,7 @@ impl SceneSink for Renderer {
         self.uploads.push(&i.buffer, at as u64, bytemuck::cast_slice(instances));
         if self.uploads.is_heavy() {
             let part = self.uploads.flush(&self.gpu.device);
-            self.gpu.queue.submit(part);
+            self.gpu.gate.send(&self.gpu.queue, part);
         }
     }
 

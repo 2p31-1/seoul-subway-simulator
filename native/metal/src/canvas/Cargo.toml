@@ -15,3 +15,6 @@ trace = []
 
 [dependencies]
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }

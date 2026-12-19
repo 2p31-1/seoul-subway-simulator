@@ -2,6 +2,7 @@
 # Xcode "Build Rust engine" phase: cargo-builds libseoul_metal.a for the
 # active SDK. Works standalone too:
 #   PLATFORM_NAME=iphonesimulator CONFIGURATION=Debug native/ios/scripts/build-rust.sh
+# SEOUL_RUST_FEATURES=web-oracle adds the web code to compare with (development).
 set -euo pipefail
 ios="$(cd "$(dirname "$0")/.." && pwd -P)"
 crate="$(cd "$ios/../metal" && pwd -P)"
@@ -50,7 +51,7 @@ if [[ $profile == release ]]; then
 fi
 
 cd "$crate"
-cargo build --lib --locked $profile_flag --target "$triple" --target-dir "$target_dir" \
+cargo build --lib --locked $profile_flag ${SEOUL_RUST_FEATURES:+--features "$SEOUL_RUST_FEATURES"} --target "$triple" --target-dir "$target_dir" \
     --jobs "${CARGO_BUILD_JOBS:-3}"
 lib="$target_dir/$triple/$profile/libseoul_metal.a"
 test -s "$lib" || { echo "error: cargo did not produce $lib" >&2; exit 1; }

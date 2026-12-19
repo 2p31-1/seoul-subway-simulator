@@ -3,7 +3,7 @@ use super::catalog::{Catalog, Pick, Route};
 use crate::canvas::{
     color::{Color, css},
     pen::{Cap, Font, Join, Outline, Pen, Stack},
-    surface::Image,
+    surface::{Image, Surface},
 };
 use std::{collections::HashMap, sync::mpsc, thread};
 
@@ -53,7 +53,7 @@ fn tiles(lines: &[Vec<[f64; 2]>]) -> Vec<Tile> {
 /// Roads, rivers and lines of a larger area than the window shows. Dragging
 /// only moves it, because drawing it takes a while.
 struct Base {
-    image: Image,
+    pixels: Surface,
     job: Job,
 }
 /// What a base shows.
@@ -106,7 +106,7 @@ impl Ground {
             p.set_line_width(if active { 5.4 } else if near { 3.5 } else { 2.65 } / z);
             p.stroke_path(&self.lines[i]);
         }
-        Base { image: p.image(), job }
+        Base { pixels: p.into_surface(), job }
     }
 }
 /// Draws bases on a thread of its own, one after the other.
@@ -158,6 +158,7 @@ pub struct Map {
     zoom: f64,
     size: [f64; 2],
     ratio: f64,
+    grid: f64,
     pick: Pick,
     /// The train, while a trip waits.
     player: Option<[f64; 2]>,
@@ -185,8 +186,8 @@ const TAG: f64 = 6.;
 fn tag_font(rank: u8) -> Font {
     Font::new(SANS, if rank > 0 { 700 } else { 400 }, if rank == 2 { 13. } else { 12. })
 }
-fn tag(name: &str, rank: u8, width: f64, rest: [f64; 2], ratio: f64) -> Image {
-    let p = Pen::screen((width * ratio).ceil() + 2. * TAG + 2., (19. * ratio).ceil() + 2. * TAG + 2., SPACING);
+fn tag(name: &str, rank: u8, width: f64, rest: [f64; 2], ratio: f64, spacing: f64) -> Image {
+    let p = Pen::screen((width * ratio).ceil() + 2. * TAG + 2., (19. * ratio).ceil() + 2. * TAG + 2., spacing);
     p.set_transform(ratio, 0., 0., ratio, TAG + rest[0], TAG + rest[1]);
     p.set_font(tag_font(rank));
     p.set_line_width(3.);
@@ -200,7 +201,8 @@ fn tag(name: &str, rank: u8, width: f64, rest: [f64; 2], ratio: f64) -> Image {
 fn margin(side: f64) -> f64 {
     (side / 4.).round()
 }
-/// Between letters, like the text around the map.
+/// Between letters, like the text around the map. Chromium hands it to the
+/// canvas in pixels of the screen.
 const SPACING: f64 = -0.35;
 impl Map {
     /// `ground` is data/seoul-map.json.
@@ -217,6 +219,7 @@ impl Map {
             zoom: 0.049,
             size: [0.; 2],
             ratio: 1.,
+            grid: 1.,
             pick,
             player: None,
             controls: Vec::new(),
@@ -240,23 +243,29 @@ impl Map {
     pub fn zoom(&self) -> f64 {
         self.zoom
     }
+    /// A gesture goes on. Its pictures may be a little rough.
+    pub fn moving(&self) -> bool {
+        self.moving
+    }
     pub fn hits(&self) -> &[Hit] {
         &self.hits
     }
     /// Size in points. Pictures have at most two pixels per point.
     /// Returns whether anything is new.
-    pub fn resize(&mut self, width: f64, height: f64, scale: f64, controls: &[Box4]) -> bool {
+    /// `grid` is that of the layout tree.
+    pub fn resize(&mut self, width: f64, height: f64, scale: f64, grid: f64, controls: &[Box4]) -> bool {
         let ratio = scale.min(2.);
         // Whole points, like the size which a browser reports.
         let (width, height) = (width.round(), height.round());
-        let new = self.size != [width, height] || self.ratio != ratio || self.controls != controls;
+        let new = self.size != [width, height] || self.ratio != ratio || self.grid != grid || self.controls != controls;
         if new {
-            if self.ratio != ratio {
+            if self.ratio != ratio || self.grid != grid {
                 self.base = None;
                 self.tags.clear();
             }
             self.size = [width, height];
             self.ratio = ratio;
+            self.grid = grid;
             self.controls = controls.to_vec();
             self.image = None;
         }
@@ -416,12 +425,17 @@ impl Map {
         let ([w, h], z, ratio) = (self.size, self.zoom, self.ratio);
         let chosen = self.pick.route;
         let base = self.ground(catalog);
-        let p = Pen::screen((w * ratio).round(), (h * ratio).round(), SPACING);
+        let p = Pen::screen((w * ratio).round(), (h * ratio).round(), SPACING * self.grid);
         p.set_transform(ratio, 0., 0., ratio, 0., 0.);
-        p.set_fill_style(css("#101b28"));
-        p.fill_rect(0., 0., w, h);
+        if self.reach(&base) < 0. {
+            p.set_fill_style(css("#101b28"));
+            p.fill_rect(0., 0., w, h);
+        }
         let [x, y, u, v] = self.placed(&base);
-        p.draw_image_sized(&base.image, x, y, u, v);
+        // Another zoom than the one of the ground: the names need not stand
+        // between pixels either, so that they can be used again.
+        let rough = self.moving && base.job.zoom != z;
+        p.lay(&base.pixels, [x, y, u, v].map(|v| v * ratio));
         self.base = Some(base);
         let (tx, ty) = (w / 2. - self.center[0] * z, h / 2. - self.center[1] * z);
         let group = catalog.routes[chosen].group();
@@ -510,11 +524,12 @@ impl Map {
                 }
                 occupied.push([left, top, left + width, top + 19.]);
                 // Whole pixels, and what is left of the place between them.
-                let (dx, dy) = ((left * ratio).floor(), (top * ratio).floor());
-                let rest = [left * ratio - dx, top * ratio - dy];
+                let (left, top) = if rough { ((left * ratio).round() / ratio, (top * ratio).round() / ratio) } else { (left, top) };
+                let (dx, dy) = ((left * ratio + 1e-6).floor(), (top * ratio + 1e-6).floor());
+                let rest = [left * ratio - dx, top * ratio - dy].map(|v| v.max(0.));
                 let rank = if active { 2 } else { u8::from(branch) };
                 let key = (route, i, rank, rest.map(|v| (v * 64.).round() as u8));
-                let tag = old.remove(&key).or_else(|| tags.remove(&key)).unwrap_or_else(|| tag(name, rank, width, rest, ratio));
+                let tag = old.remove(&key).or_else(|| tags.remove(&key)).unwrap_or_else(|| tag(name, rank, width, rest, ratio, SPACING * self.grid));
                 let [w, h] = [tag.width() as f64, tag.height() as f64];
                 p.draw_image_sized(&tag, (dx - TAG) / ratio, (dy - TAG) / ratio, w / ratio, h / ratio);
                 tags.insert(key, tag);

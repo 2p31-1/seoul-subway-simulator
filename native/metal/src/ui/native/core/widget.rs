@@ -47,7 +47,9 @@ pub struct Ui<'a, A> {
 }
 impl<'a, A: Copy + Eq + Hash> Ui<'a, A> {
     pub fn new(root: Style, hands: &'a mut Hands<A>, scale: f32) -> Self {
-        Self { tree: Tree::new(root), hands, scale, on: false }
+        let mut tree = Tree::new(root);
+        tree.grid = scale;
+        Self { tree, hands, scale, on: false }
     }
     pub fn add(&mut self, style: Style, fill: impl FnOnce(&mut Self)) -> usize {
         let index = self.tree.enter(style);
