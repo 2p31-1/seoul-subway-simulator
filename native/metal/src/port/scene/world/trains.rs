@@ -88,11 +88,11 @@ struct Guest {
     id: ModelId,
     cars: Vec<Coach>,
 }
-struct Shell {
-    turn: Matrix4,
-    bounds: Option<Bounds>,
+pub(in crate::scene) struct Shell {
+    pub turn: Matrix4,
+    pub bounds: Option<Bounds>,
 }
-fn shells(model: &Model, lengths: &[f64]) -> Arc<[Shell]> {
+pub(in crate::scene) fn shells(model: &Model, lengths: &[f64]) -> Arc<[Shell]> {
     let car = |(i, length): (usize, &f64)| {
         let draw = &model.draws[i];
         let size = draw.shape.bounding_box();
