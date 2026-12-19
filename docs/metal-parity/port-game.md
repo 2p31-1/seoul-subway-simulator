@@ -34,3 +34,21 @@
 ```sh
 cd native/metal && cargo test -p seoul-port --lib -- simulation:: game:: session::
 ```
+
+## 앱
+
+`seoul-metal --native`가 JavaScript 없이 도는 창이다. 기본 창은 아직 JavaScriptCore 경로(`--live`)다.
+
+| 파일 | 내용 |
+|---|---|
+| `src/sim/native.rs` | 창과 무관한 부분. 화면과 운행(`seoul-play`), 장면(`RailWorld`), 렌더러, 소리를 묶고 카메라 조작을 처리한다. iOS도 이것을 쓴다 |
+| `src/app/native.rs` | macOS 창과 화면 밖 재생 |
+| `src/app/screen.rs` | 장면 위에 화면 UI를 합성하고 파일로 저장. `--live`와 함께 쓴다 |
+
+장면은 별도 스레드에서 연다. 그동안 렌더러를 그 스레드에 빌려 주므로 창은 로딩 화면만 그린다. 첫 프레임까지 그려 셰이더와 사진을 준비한 뒤 운행을 시작한다. 여는 중에 취소하거나 다른 운행을 고르면 끝난 장면을 버리고 마지막에 고른 것을 연다.
+
+```sh
+seoul-metal --native --mute --play scripts/play/native/driving.txt [--size 1440x810] [--depart "K3 1 옥수 drive"]
+```
+
+재생은 60분의 1초씩 진행하며 명령은 `src/app/native.rs`의 `replay`에 적혀 있다. `expect`가 틀리거나 장면을 열지 못하면 실패로 끝난다.

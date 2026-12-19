@@ -464,7 +464,7 @@ mod tests {
             number: word("number"),
             type_: word("type"),
             calls: input["calls"].list().iter().map(call).collect(),
-            network: None,
+            network: Some(Arc::new(input["net"].list().iter().map(|l| Arc::new(crate::oracle::line(l))).collect())),
             clock: None,
         }
     }

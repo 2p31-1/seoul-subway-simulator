@@ -430,7 +430,15 @@ impl RoadTraffic {
         lamps_on: bool,
         fixtures: bool,
     ) {
-        let [body, signals] = *self.ids.get_or_insert_with(|| [sink.insert(Self::model(kit)), sink.insert(RoadCrossings::model(kit))]);
+        let [body, signals] = *self.ids.get_or_insert_with(|| {
+            [Self::model(kit), RoadCrossings::model(kit)].map(|model| {
+                let pools = model.draws.len();
+                let id = sink.insert(model);
+                // The room for instances is there but nothing is drawn yet.
+                (0..pools).for_each(|i| sink.set_instance_count(id, i, 0));
+                id
+            })
+        });
         let changed = self.visible != visible;
         let moved = self.arrange(x, z, time, visible, lanes, force, lamps_on);
         if self.crossings.update(x, z, time, fixtures) {

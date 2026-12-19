@@ -9,7 +9,7 @@ import {railDecks} from '../../../../src/scene/rail-ground.ts'
 import {turnoutEnd,platformEnd} from '../../../../src/scene/turnout.ts'
 import {spans} from '../../../../src/scene/bridges.ts'
 import {routes} from '../../../../src/seoul/network.ts'
-import {surfaces,trip} from '../../fixture.mjs'
+import {courseInput,surfaces,trip} from '../../fixture.mjs'
 import {draws,geometry} from '../../encode.mjs'
 const {PORT_ALL:all,PORT_ROUTE:only,PORT_CELL:single}=process.env
 // FNV-1a. 32비트씩 먹인다. Rust 쪽은 way.rs의 시험에 있다.
@@ -64,7 +64,10 @@ const run=(route,dir,from)=>async()=>{
   vergeLand.set(c,land)
   for(const k of list)if(single||k%2===0)output.push(build(k))
   const gate=new Batch(c,kit);gateOfTunnel(gate,c.length/2)
-  return {input:{...input,cells:list},output:{probe,cells:output,gate:draws(gate.finish().group).map(seal)}}
+  // 성수 서쪽과 동쪽에서는 본선과 지선의 네 선로를 함께 그린다.
+  const roads=[]
+  if(route==='K2'||route==='K2S')for(const key of ['K2','K2S'])for(const d of [1,-1])roads.push(courseInput((await trip(key,0,d)).course))
+  return {input:{...input,cells:list,roads},output:{probe,cells:output,gate:draws(gate.finish().group).map(seal)}}
 }
 const picked=Object.keys(routes).filter(r=>!only||only===r)
 // 2호선은 기점에 따라 선형이 달라지므로 중간에서 떠나는 편도 본다.

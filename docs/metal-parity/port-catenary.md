@@ -1,0 +1,55 @@
+# 전차선·전력선 이식
+
+`catenary.ts`, `catenary-types.ts`, `rigid-ocs.ts`, `powerlines.ts`, `clearance.ts`를 `native/metal/src/port/scene/`의 같은 이름 파일로 옮겼다. 공통 규칙은 [rust-port.md](rust-port.md)에 있다.
+
+| 함수 | 만드는 것 |
+|---|---|
+| `catenary::support`, `han_support` | 30 m 간격의 전주·빔·완철·애자. 뒤의 것은 한강 교량용 |
+| `catenary::aerial` | 전차선, 조가선, 드로퍼, 급전선, 귀선 |
+| `catenary::suspension`, `cheongdam_suspension` | 빔에 매다는 곡선당김 장치. 뒤의 것은 청담대교용 |
+| `catenary::overhead` | 한 지점의 전차선 좌우 치우침과 높이 |
+| `rigid_ocs::rigid_ocs`, `tunnel_ocs` | 강체 전차선과 터널 천장의 지지물 |
+| `powerlines::build` | 250 m 칸 하나의 전봇대나 송전탑과 전선. 칸을 넣고 빼는 일은 `world/ground.rs`가 맡는다 |
+| `clearance::Clearance` | 건물·도로 시설이 침범하면 안 되는 선로 둘레의 높이 |
+
+- `post.ts`의 `Film`과 `blendProbe`는 GPU 처리뿐이라 장면 크레이트로 옮기지 않았다. 렌더러의 `render/web/film.rs`와 `environment.rs`가 맡고, 셰이더는 빌드할 때 웹 원문에서 번역한다. `port/scene/post.rs`에는 이 위치만 적혀 있다.
+- `seoul-power.bin`은 `build.rs`가 이진 자료(3.0 MB)로 묶어 실행 파일에 넣고 `seoul/pack.rs`의 `Power`가 읽는다. 시작할 때는 칸 목록만 만들고 지지물은 쓸 때 푼다. 좌표는 0.1 m 단위 정수이며 x가 -0인 전봇대 하나도 그대로 보존한다. `power_pack_equals_the_file` 시험이 원본 JSON의 모든 값, 칸, 순서와 비교한다.
+- 전차선의 치수, 전봇대의 장비 구성, 종류 0인 전봇대의 위치는 웹과 같이 사진과 도로를 참고한 추정이며 실측이 아니다.
+
+## 대조 시험
+
+```sh
+cd native/metal
+cargo test -p seoul-port --release --locked --lib -- scene::catenary scene::rigid_ocs scene::powerlines scene::clearance seoul::pack
+```
+
+| 시험 | 입력 |
+|---|---|
+| `scene/catenary` | 13개 노선의 18개 경우(그중 5개 노선은 양방향). 지지물 종류가 바뀌는 곳은 모두, 나머지는 솎아서 |
+| `scene/rigid-ocs` | 7개 노선 양방향. 터널은 약 1.8 km 간격, 개착 구간은 역 앞뒤 |
+| `scene/powerlines` | 식으로 만든 비탈 위의 전봇대 칸, 송전탑 칸, 4회선 대형 철탑 칸 |
+| `scene/powerlines-line` | 12개 노선 13개 경우. 실제 지형(`SeoulLand`)과 건축 한계 위에서 노선 둘레의 전봇대 칸과 송전탑 칸을 40개씩 |
+| `scene/clearance` | 16개 경우에서 각 6,000곳 |
+
+송전탑 전선의 지면 여유 4 m를 1 mm 바꾸면 `scene/powerlines-line`의 13개 경우 중 12개가 실패한다. 칸을 넣고 빼는 순서는 대조 시험이 없다.
+
+## 화면 비교
+
+웹 장면에서 전봇대와 송전탑만 이식 코드의 결과로 바꿔 그린다. 지형도 이식한 것을 쓴다.
+
+```sh
+node scripts/port/power-base.mjs front-portal-gapyeong <폴더>
+cd native/metal
+cargo run --release -p seoul-port --features oracle --example power-swap -- <폴더>/front-portal-gapyeong
+```
+
+`.native.scn`이 바꾼 장면, `.bare.scn`이 전력선을 뺀 장면이다. 1440×810에서 웹 원본과 다른 화소 수는 다음과 같다.
+
+| 포즈 | 바꾼 장면 | 전력선을 뺀 장면 |
+|---|---|---|
+| front-seongsu | 0 | 2,450 |
+| front-portal-gapyeong | 0 | 10,829 |
+| front-portal-namwirye | 0 | 8,608 |
+| ext-kc-gapyeong-side | 1 (값 1 차이, 원인은 찾지 않음) | 558 |
+
+2호선은 성수역 둘레의 네 선로가 건축 한계에 들어가야 한다. 이 선로를 빼고 만들면 성수 지선을 가로지르는 전선이 생긴다.

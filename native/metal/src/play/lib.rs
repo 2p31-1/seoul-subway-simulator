@@ -13,11 +13,12 @@ mod tests;
 use seoul_port::{
     course::Course,
     game::{Effect, Game, Key, KeyPress, Scene, Stage},
-    lines::{Journey, point_at},
+    lines::{Journey, Network, point_at},
     scene::world::view::Mode as Camera,
     seoul::{
         branches::Branch,
         driving_keys::NotchAction,
+        environment::Preferences,
         service::{self, Runs},
     },
     session::{Pick, Railway},
@@ -188,6 +189,18 @@ impl Session {
         std::mem::take(&mut self.orders)
     }
 
+    /// Set out without the start screen.
+    pub fn set_out(&mut self, pick: Pick, mode: Mode) {
+        self.depart(pick, mode, None);
+    }
+    pub fn network(&self) -> &Arc<Network> {
+        &self.railway.network
+    }
+    /// The settings as the trip and the scene read them.
+    pub fn preferences(&self) -> Preferences {
+        convert::preferences(&self.ui.prefs)
+    }
+
     // The scene.
 
     /// What the loading screen says about the scene in the making.
@@ -288,7 +301,9 @@ impl Session {
     }
     /// A key for fields and lists, such as an arrow or the return key.
     pub fn edit<S: Scene>(&mut self, scene: Option<&mut S>, key: edit::Key) -> bool {
-        self.ui.takes_keys() && self.event(scene, Event::Key(key))
+        // While the train runs the keys are its controls.
+        let menu = self.ride.as_ref().is_none_or(|r| r.game.stage != Stage::On);
+        (self.ui.takes_keys() || menu) && self.event(scene, Event::Key(key))
     }
     /// The window is hidden.
     pub fn hide<S: Scene>(&mut self, mut scene: Option<&mut S>) {

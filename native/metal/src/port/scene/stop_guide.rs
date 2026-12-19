@@ -241,6 +241,7 @@ mod tests {
     use super::*;
     use crate::material::Surfaces;
     use crate::oracle::{Value, check, course, model};
+    use seoul_canvas::trace::{NoPictures, compare};
 
     #[test]
     fn same_as_web() {
@@ -264,6 +265,26 @@ mod tests {
                         })
                         .collect(),
                 );
+            }
+            if case == "drawings" {
+                let same = |v: &&Value| {
+                    let (w, h) = (v["w"].num(), v["h"].num());
+                    let pen = Pen::new(w, h).traced();
+                    if v["display"].some().is_some() {
+                        let state = v["state"].some().map(|s| StopGuideState {
+                            word: ["진입", "미달", "초과", "양호"].into_iter().find(|w| *w == s["word"].text()).unwrap(),
+                            distance: s["distance"].text().into(),
+                            red: s["red"].bool(),
+                            dim: s["dim"].bool(),
+                        });
+                        stop_display(&pen, w, h, state.as_ref(), v["bar"].bool());
+                    } else {
+                        stop_plate(&pen, w, h, v["station"].text(), v["count"].num(), v["disc"].bool(), v["rail"].bool());
+                    }
+                    let ops = serde_json::from_str(v["ops"].text()).unwrap();
+                    compare(&pen, &ops, &NoPictures).inspect_err(|e| println!("{e}")).is_ok()
+                };
+                return input.list().iter().filter(same).count().into();
             }
             let c = course(input);
             let b = Batch::new(&c, &kit, "");

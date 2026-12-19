@@ -2,7 +2,7 @@
 fn main() {
     let root = "../../../../..";
     let script = format!("{root}/native/metal/scripts/web-shaders.mjs");
-    for path in [&*script, &format!("{root}/src/scene/post.ts"), &format!("{root}/package-lock.json")] {
+    for path in [&*script, &format!("{root}/src/scene/post.ts"), &format!("{root}/src/scene/weather.ts"), &format!("{root}/package-lock.json")] {
         println!("cargo:rerun-if-changed={path}");
     }
     let status = std::process::Command::new("node")

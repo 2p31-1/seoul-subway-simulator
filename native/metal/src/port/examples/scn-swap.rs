@@ -8,29 +8,55 @@
 //! ```
 //!
 //! `.bare.scn` has the track taken out, to show what the swap covers.
-use seoul_port::material::Surfaces;
+use seoul_port::material::{Material, Surfaces};
 use seoul_port::model::Model;
-use seoul_port::oracle::{course, read};
+use seoul_port::oracle::{Value, course, read};
+use seoul_port::scene::verge::{VergeLand, set_verge_land};
+use seoul_port::scene::way::track_section;
 use seoul_port::scn::Packet;
-use std::collections::HashSet;
+use seoul_port::seoul::network::{Database, departure};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::Instant;
 
 fn main() {
     let base = std::env::args().nth(1).expect("path of the pose without its extension");
     let packet = std::fs::read(format!("{base}.scn")).unwrap();
     let input = read(&mut std::fs::read(format!("{base}.port")).unwrap().as_slice());
-    let course = course(&input);
+    let mut course = course(&input);
+    if course.line.code.starts_with("K2") {
+        // The other roads at Seongsu, which the comparison files leave out.
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul.json");
+        let network = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let roads = departure(&network, &course.line.code, 0, 1., None, None).1[&course.line.code][0].seongsu.clone();
+        Arc::make_mut(&mut Arc::get_mut(&mut course).unwrap().track).seongsu = roads;
+        // The roads look the network up when a cell first needs them.
+        std::mem::forget(network);
+    }
     let kit = Surfaces::open();
+    if input["asked"]["ground"].some().is_some() {
+        let ground = answers(&input["asked"]["ground"]);
+        let [planting, piers] = ["plantingClear", "railPierClear"].map(|k| answers(&input["asked"][k]));
+        set_verge_land(
+            &course,
+            VergeLand {
+                ground: Some(Box::new(move |x, z| ground(x, z, 0.))),
+                planting_clear: Box::new(move |x, z, w| planting(x, z, w) != 0.),
+                rail_pier_clear: Some(Box::new(move |x, z, r| piers(x, z, r) != 0.)),
+            },
+        );
+    }
+    // Planted by the city, which the packet keeps.
+    kit.set("Seoul foliage", Material::standard());
     let mut objects = HashSet::new();
     let mut models: Vec<Model> = vec![];
     for chunk in input["chunks"].list() {
         objects.extend(chunk["objects"].nums().into_iter().map(|v| v as u64));
         let at = chunk["index"].num() * 60.;
         let start = Instant::now();
-        if let Some(model) = build(&course, &kit, at) {
-            println!("chunk {at}: {} draws in {:.2} ms", model.draws.len(), start.elapsed().as_secs_f64() * 1000.);
-            models.push(model);
-        }
+        let model = track_section(&course, &kit, at, at + 60.).model;
+        println!("chunk {at}: {} draws in {:.2} ms", model.draws.len(), start.elapsed().as_secs_f64() * 1000.);
+        models.push(model);
     }
     for (name, models) in [("bare", &[][..]), ("native", &models[..])] {
         let mut p = Packet::read(&packet);
@@ -43,9 +69,13 @@ fn main() {
     }
 }
 
-/// One 60 m chunk. `trackSection` of way.ts takes this place once ported.
-fn build(
-    _course: &std::sync::Arc<seoul_port::course::Course>, _kit: &std::sync::Arc<Surfaces>, _at: f64,
-) -> Option<Model> {
-    None
+/// What the web terrain answered, for the same questions. Another question
+/// means that the port went a different way.
+fn answers(list: &Value) -> impl Fn(f64, f64, f64) -> f64 + Send + Sync + use<> {
+    let known: HashMap<[u64; 3], f64> =
+        list.nums().chunks(4).map(|q| ([q[0], q[1], q[2]].map(|v| (v + 0.).to_bits()), q[3])).collect();
+    move |x, z, w| {
+        let key = [x, z, w].map(|v| (v + 0.).to_bits());
+        *known.get(&key).unwrap_or_else(|| panic!("the web never asked the terrain for {x}, {z}, {w}"))
+    }
 }

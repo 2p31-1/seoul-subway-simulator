@@ -54,3 +54,37 @@ fn matches_chromium() {
     assert_eq!(report.wrong, 0, "글자 위치가 다른 화면 {}개", report.wrong);
     assert!(report.worst < 0.6, "크게 다른 화소 {}%", report.worst);
 }
+
+/// Time of a frame while the train runs: the digits, the dial and the
+/// distances change.
+#[test]
+#[ignore = "시간 측정"]
+fn frame_cost() {
+    let root = PathBuf::from(std::env::var_os("DESK_REFERENCE").expect("DESK_REFERENCE 기준 폴더"));
+    for file in ["1440x810/hud-run.json", "1440x900@2/hud-run.json"] {
+        let mut case = load(&root.join(file));
+        let w = case.window;
+        let (mut hands, mut painter) = (Hands::default(), Painter::default());
+        let mut surface = check::surface(w.width, w.height, w.scale);
+        let mut times = [Vec::new(), Vec::new()];
+        for i in 0..240 {
+            case.trip.position += 0.3;
+            case.trip.speed += 0.004;
+            case.trip.elapsed += 1. / 60.;
+            let start = std::time::Instant::now();
+            let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: None, scroll: None };
+            let tree = frame(w, &show, &mut hands);
+            let built = start.elapsed();
+            painter.paint(&tree, f64::from(w.scale), &mut surface);
+            if i > 0 {
+                times[0].push(built.as_secs_f64() * 1e3);
+                times[1].push((start.elapsed() - built).as_secs_f64() * 1e3);
+            }
+        }
+        let middle = times.map(|mut t| {
+            t.sort_by(f64::total_cmp);
+            (t[t.len() / 2], t[t.len() * 95 / 100])
+        });
+        println!("{file}: 배치 중앙 {:.2} ms, 95% {:.2} ms · 그리기 중앙 {:.2} ms, 95% {:.2} ms", middle[0].0, middle[0].1, middle[1].0, middle[1].1);
+    }
+}
