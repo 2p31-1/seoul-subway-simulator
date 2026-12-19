@@ -981,3 +981,65 @@ prefs {"quality":"high","time":"12:00","weather":"clear"}
 depart K7 -1 청담 ride
 until phase = Driving
 until phase = Open
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K1 -1 남영 ride
+until phase = Driving
+until phase = Open
+run 1
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K1 1 회기 ride
+until phase = Driving
+until phase = Open
+run 1
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K3 -1 옥수 ride
+until phase = Driving
+until phase = Open
+run 1
+
+prefs {"quality":"high","time":"12:00","weather":"clear"}
+depart K4 1 남태령 ride
+until phase = Driving
+until phase = Open
+run 1
+
+# 밤에 시점을 바꾼다
+
+prefs {"quality":"high","time":"22:00","weather":"clear"}
+depart K1 1 용산 ride
+run 1
+key Digit9
+run 0.5
+key Digit2
+run 0.5
+key Digit3
+run 0.5
+key Digit5
+run 0.5
+key Digit6
+run 0.5
+key Digit8
+run 0.5
+key Digit0
+run 0.5
+
+prefs {"quality":"high","time":"22:00","weather":"clear"}
+depart K2 1 성수 ride
+run 1
+key Digit9
+run 0.5
+key Digit2
+run 0.5
+key Digit3
+run 0.5
+key Digit5
+run 0.5
+key Digit6
+run 0.5
+key Digit8
+run 0.5
+key Digit0
+run 0.5
