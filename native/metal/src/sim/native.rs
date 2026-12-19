@@ -103,6 +103,8 @@ pub struct Native {
     pub patient: bool,
     /// What the trip is drawn with, behind the settings for a moment.
     quality: Quality,
+    /// Also wait for every piece of the scene, for comparisons.
+    pub complete: bool,
     /// How long the last scene took, see `Scenery`.
     pub took: [Duration; 3],
     /// How long the last frame took: the trip, its scene and the interface,
@@ -199,6 +201,7 @@ impl Native {
             moved: false,
             patient: false,
             quality: Quality::Auto,
+            complete: false,
             took: [Duration::ZERO; 3],
             spent: [Duration::ZERO; 2],
             drawn: 0,
@@ -268,7 +271,8 @@ impl Native {
     /// Call the session with the scene, if there is one.
     fn with<T>(&mut self, call: impl FnOnce(&mut Session, Option<&mut Stagehand>) -> T) -> T {
         let (world, renderer) = (self.world.as_deref_mut(), self.renderer.as_deref_mut());
-        let mut scene = world.zip(renderer).map(|(world, sink)| Stagehand { world, sink });
+        let complete = self.complete;
+        let mut scene = world.zip(renderer).map(|(world, sink)| Stagehand { world, sink, complete });
         let out = call(&mut self.session, scene.as_mut());
         self.orders();
         out
@@ -276,6 +280,7 @@ impl Native {
     /// While the app is away the system throws out work for the GPU. A scene
     /// that is being opened then waits with it until the app is back; the
     /// caller's thread must not ask for frames meanwhile.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub fn away(&self, away: bool) {
         if away { self.gate.close() } else { self.gate.open() }
     }
@@ -421,6 +426,9 @@ impl Native {
                 return;
             }
             world.render(&game.sim, &game.preferences, self.now, 0., false, renderer);
+        }
+        if self.complete {
+            renderer.settle();
         }
         let quality = self.quality;
         if quality == Quality::Auto {

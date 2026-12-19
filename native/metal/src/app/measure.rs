@@ -26,7 +26,7 @@ impl Pace {
     }
     pub(super) fn keep(&self, rows: &[String]) -> Result<(), String> {
         let Some(path) = &self.trace else { return Ok(()) };
-        let head = "seconds\twork\tapply\trecord\tgpu\ttotal\tnew\twaiting";
+        let head = "seconds\twork\tapply\trecord\tgpu\ttotal\tnew\twaiting\tminstructions\tmcycles";
         std::fs::write(path, format!("{head}\n{}\n", rows.join("\n"))).map_err(|e| format!("{}: {e}", path.display()))
     }
 }
