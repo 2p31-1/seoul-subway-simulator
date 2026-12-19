@@ -741,10 +741,10 @@ pub fn replay(
     let mut worker = Worker::spawn(setup, (width, height, scale));
     let mut clock = 0.;
     let mut sound = record.map(|_| Sound::offline());
-    let mut times = [Vec::new(), Vec::new()];
+    let mut times = [Vec::new(), Vec::new(), Vec::new()];
     let mut step = |worker: &mut Worker,
                     stage: &mut Stage,
-                    times: &mut [Vec<f64>; 2]|
+                    times: &mut [Vec<f64>; 3]|
      -> Result<(), String> {
         clock += 1. / 60.;
         worker.advance(1. / 60., start_wall + clock * 1000.);
