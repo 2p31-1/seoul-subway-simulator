@@ -235,16 +235,19 @@ impl Renderer {
             Reflection::Probe { index, weight, yaw } => {
                 let taken = self.memory.station == Some(index);
                 if !taken || self.memory.mixed != Some((weight, yaw)) {
-                    self.set_probe(scn::Probe {
-                        id: STATION,
-                        kind: "cube".into(),
-                        target: Some(CUBE),
-                        image: None,
-                        base: None,
-                        station: None,
-                        weight: 0.,
-                        yaw: 0.,
-                    });
+                    // 큐브가 그대로면 걸러 둔 역 환경맵도 그대로다. 섞는 비율만 바뀔 때 버리지 않는다.
+                    if !taken {
+                        self.set_probe(scn::Probe {
+                            id: STATION,
+                            kind: "cube".into(),
+                            target: Some(CUBE),
+                            image: None,
+                            base: None,
+                            station: None,
+                            weight: 0.,
+                            yaw: 0.,
+                        });
+                    }
                     self.set_probe(scn::Probe {
                         id: BLEND,
                         kind: "blend".into(),
