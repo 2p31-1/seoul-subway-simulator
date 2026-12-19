@@ -20,9 +20,11 @@ use crate::{
     canvas::{color::Color, surface::Surface},
     core::motion::{SECONDS, Tints, note},
 };
+pub use draw::Area;
 pub use frame::{Cue, Fly, Part, Press, Screen, Sheet, Spot};
 use frame::{Frame, Pose};
 use reading::Reading;
+use std::collections::HashMap;
 use trip::{Journey, Mode, Phase, Scene, Trip};
 
 /// Service range on the lever. Emergency is past a detent, not the next step.
@@ -143,7 +145,9 @@ pub struct TouchHud {
     pub steady: bool,
     pub commands: Vec<Command>,
     /// Colours of the buttons on their way: backgrounds, borders and ink.
-    tints: Tints<(Part, u8)>,
+    /// A part may be there twice, as the stops above and in the menu: the
+    /// number tells which one it is.
+    tints: Tints<(Part, usize, u8)>,
     last: f64,
 }
 
@@ -459,6 +463,13 @@ impl TouchHud {
         self.pose.gripped = false;
         self.commands.push(Command::Release);
     }
+    /// Run what is due before the next update. Returns when the lever asked
+    /// for something.
+    pub fn elapse(&mut self, now: f64) -> Option<f64> {
+        let at = self.timer.map(|t| t.0).filter(|&at| at <= now);
+        self.run_timers(now);
+        at
+    }
     fn run_timers(&mut self, now: f64) {
         if let Some((at, due)) = self.timer
             && at <= now
@@ -547,7 +558,7 @@ impl TouchHud {
         self.tints.begin();
         let Frame { draws, spots, knob, .. } = &mut self.frame;
         if let Some((_, _, c)) = knob.and_then(|k| ink(&mut draws[k]))
-            && let Some(now) = self.tints.follow((Part::Lever, 0), vec![*c], KNOB_TINT)
+            && let Some(now) = self.tints.follow((Part::Lever, 0, 0), vec![*c], KNOB_TINT)
         {
             *c = now[0];
         }
@@ -560,7 +571,11 @@ impl TouchHud {
                 owned[i].push(k);
             }
         }
+        let mut count: HashMap<Part, usize> = HashMap::new();
         for (spot, owned) in spots.iter().zip(owned) {
+            let nth = count.entry(spot.part).or_default();
+            let which = *nth;
+            *nth += 1;
             if matches!(spot.part, Part::Panel | Part::Lever | Part::Handle(_)) {
                 continue;
             }
@@ -571,7 +586,7 @@ impl TouchHud {
                 }
             }
             for (kind, wanted) in wanted.into_iter().enumerate() {
-                let Some(now) = self.tints.follow((spot.part, kind as u8), wanted.clone(), SECONDS) else { continue };
+                let Some(now) = self.tints.follow((spot.part, which, kind as u8), wanted.clone(), SECONDS) else { continue };
                 for &k in &owned {
                     if let Some((of, _, c)) = ink(&mut draws[k])
                         && of == kind

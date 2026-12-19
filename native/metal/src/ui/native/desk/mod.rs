@@ -48,8 +48,37 @@ impl Window {
     fn narrow(&self) -> bool {
         self.width <= 1080.
     }
+    /// Panels which take these rules from medium windows also in low ones.
+    fn medium(&self) -> bool {
+        self.narrow() || self.height <= 570.
+    }
+    /// Small windows: the cameras have no names, letters are smaller.
+    fn compact(&self) -> bool {
+        self.width <= 820. || self.height <= 570.
+    }
+    /// Higher than wide, and small.
+    fn upright(&self) -> bool {
+        self.width <= 665. && self.height >= self.width
+    }
+    /// Wider than high, and low.
+    fn flat(&self) -> bool {
+        self.height <= 480. && self.width > self.height
+    }
+    fn flattest(&self) -> bool {
+        self.flat() && self.height <= 410.
+    }
+    /// The value for wide, medium, compact, upright and flat windows.
+    fn pick<T: Copy>(&self, [wide, medium, compact, upright, flat]: [T; 5]) -> T {
+        match () {
+            () if self.flat() => flat,
+            () if self.upright() => upright,
+            () if self.compact() => compact,
+            () if self.narrow() => medium,
+            () => wide,
+        }
+    }
     fn pad(&self) -> f32 {
-        (0.0165 * self.width).clamp(16., 31.)
+        if self.compact() { 10. } else { (0.0165 * self.width).clamp(16., 31.) }
     }
 }
 
@@ -154,10 +183,20 @@ impl Desk<'_, '_> {
         self.trip_card(&read);
         self.tools(&read);
         self.ui.tree.leave(top);
-        let bottom = self.ui.tree.enter(Style { align: Align::End, ..bar.absolute_at([Auto, Px(pad), Px(pad), Px(pad)]) });
+        // In upright windows the cameras have a row of their own below.
+        let upright = self.w.upright();
+        let column = Style { align: if upright { Align::Auto } else { Align::End }, column: upright, ..bar.absolute_at([Auto, Px(pad), Px(pad), Px(pad)]) };
+        let bottom = self.ui.tree.enter(column);
+        let row = upright.then(|| self.ui.tree.enter(Style { align: Align::End, ..BLOCK.spread() }));
         self.speedometer(&read);
-        self.views();
+        if !upright {
+            self.views();
+        }
         self.console(&read);
+        if let Some(row) = row {
+            self.ui.tree.leave(row);
+            self.views();
+        }
         self.ui.tree.leave(bottom);
         if self.s.score && !self.beside_card() {
             let at = [Px(pad), Auto, Auto, Part(0.5)];
@@ -185,19 +224,33 @@ impl Desk<'_, '_> {
         self.t.mode == Mode::Drive
     }
     fn beside_card(&self) -> bool {
-        self.w.narrow()
+        self.w.medium()
     }
 
     fn tools(&mut self, read: &reading::Reading) {
         let narrow = self.w.narrow();
-        let column = Style { align: Align::End, ..COLUMN.gaps(10.).fixed() };
+        let w = self.w;
+        let (flat, spare) = (w.flat(), w.flat() || w.upright());
+        // A few windows have the state beside the buttons, not below them.
+        let beside = w.flattest();
+        let column = Style { align: Align::End, column: !beside, ..COLUMN.gaps(if flat { 6. } else { 10. }).fixed() };
         let at = self.ui.tree.enter(column);
+        if beside {
+            self.state(read);
+        }
         let ink = css("#e0e7ef");
-        let ib = MIDDLE.square(36.);
-        let row = PANEL.pad([5., 6., 5., 14.]).gaps(if narrow { 0. } else { 3. });
+        let flying = self.s.view.flying();
+        let ib = match () {
+            () if beside || spare && flying => MIDDLE.width(25.).height(30.),
+            () if w.compact() => MIDDLE.width(31.).height(30.),
+            () => MIDDLE.square(36.),
+        };
+        let row = PANEL.pad(if spare { all(3.) } else { [5., 6., 5., 14.] }).gaps(if narrow { 0. } else { 3. });
         let buttons = self.ui.tree.enter(row);
         let watch = Style { border: [0., 1., 0., 0.], border_color: css("#ffffff21"), padding: [0., 12., 0., 0.], ..BLOCK.margin(0., 2., 0., 0.) };
-        self.ui.text(watch.nowrap().text(Type::new(14., 620., PAPER).tabular()), &read.watch);
+        if !spare {
+            self.ui.text(watch.nowrap().text(Type::new(if w.compact() { 12. } else { 14. }, 620., PAPER).tabular()), &read.watch);
+        }
         let h = self.ui.over(Act::Rate);
         let label = Type::new(13., 700., ink.mix(WHITE, h));
         self.ui.control(Act::Rate, true, ib.round(9.).fill(Color::CLEAR.mix(css("#ffffff11"), h)), |ui| {
@@ -205,12 +258,20 @@ impl Desk<'_, '_> {
         });
         let sound = if self.s.muted { icons::VOLUME_OFF } else { icons::VOLUME_2 };
         self.button(Act::Pause, ib, icons::PAUSE, 19., true, ink);
-        self.button(Act::Sound, ib, sound, 19., true, ink);
-        self.button(Act::Hide, ib, icons::EYE_OFF, 19., true, ink);
-        self.button(Act::Menu, ib, icons::SETTINGS, 19., true, ink);
+        if !w.upright() {
+            self.button(Act::Sound, ib, sound, 19., true, ink);
+        }
+        if !spare || flying {
+            self.button(Act::Hide, ib, icons::EYE_OFF, 19., true, ink);
+        }
+        if !w.upright() {
+            self.button(Act::Menu, ib, icons::SETTINGS, 19., true, ink);
+        }
         self.button(Act::Map, ib, icons::MAP_ICON, 19., true, ink);
         self.ui.tree.leave(buttons);
-        self.state(read);
+        if !beside {
+            self.state(read);
+        }
         if matches!(self.s.view, View::Passenger | View::Window) {
             self.seats();
         }
@@ -229,6 +290,16 @@ impl Desk<'_, '_> {
             pill = pill.pad([7., 7., 7., 7.]).gaps(4.);
             dot = (css("#ffbc44"), Shadow::drop(0., 8., css("#ffbc44")));
         }
+        if self.w.upright() {
+            t.size = 10.;
+            if !read.buzzing {
+                pill = pill.pad([6., 9., 6., 9.]);
+            }
+        }
+        if self.w.flattest() {
+            t.size = 11.;
+            (pill.padding[1], pill.padding[3]) = (6., 6.);
+        }
         if read.risk > 0. {
             pill = Style { radius: 10., background: css("#51181af5"), border_color: css("#ff967e"), position: Position::Relative, ..pill };
             pill.padding[2] = 11.;
@@ -246,16 +317,20 @@ impl Desk<'_, '_> {
         });
     }
     fn seats(&mut self) {
-        let panel = PANEL.pad([4., 6., 4., 6.]).gaps(3.).round(12.);
-        let at = self.ui.tree.enter(Style { min: [Auto, Px(39.)], ..panel });
-        let t = Type::new(12., 580., PAPER);
-        let ib = MIDDLE.square(26.);
-        self.button(Act::PreviousCar, ib, icons::CHEVRON_LEFT, 19., self.s.car > 0, css("#c2cbd7"));
-        let car = Style { min: [Px(40.), Auto], text_align: Align::Center, ..BLOCK };
+        let small = self.w.width <= 665.;
+        let panel = if small { PANEL.pad(sides(3., 5.)) } else { PANEL.pad([4., 6., 4., 6.]).gaps(3.) }.round(12.);
+        let panel = Style { min: [Auto, Px(if small { 32. } else { 39. })], ..panel };
+        let at = self.ui.tree.enter(if self.w.flattest() { panel.absolute_at([Px(40.), Px(161.), Auto, Auto]) } else { panel });
+        self.ui.tree.nodes[at].action = Some(Act::Cars);
+        let t = Type::new(if small { 10. } else { 12. }, 580., PAPER);
+        let ib = MIDDLE.square(if small { 20. } else { 26. });
+        let size = if small { 14. } else { 19. };
+        self.button(Act::PreviousCar, ib, icons::CHEVRON_LEFT, size, self.s.car > 0, css("#c2cbd7"));
+        let car = Style { min: [Px(if small { 33. } else { 40. }), Auto], text_align: Align::Center, ..BLOCK };
         self.ui.text(car.text(t.tabular()).nowrap(), &format!("{}호차", self.s.car + 1));
-        self.button(Act::NextCar, ib, icons::CHEVRON_RIGHT, 19., self.s.car + 1 < self.j.line.cars, css("#c2cbd7"));
+        self.button(Act::NextCar, ib, icons::CHEVRON_RIGHT, size, self.s.car + 1 < self.j.line.cars, css("#c2cbd7"));
         let ink = self.ui.fade(Act::Seat, css("#ffbe57"), WHITE);
-        let sit = Style { border: [0., 0., 0., 1.], border_color: css("#ffffff2b"), ..MIDDLE.pad([0., 8., 0., 11.]) };
+        let sit = Style { border: [0., 0., 0., 1.], border_color: css("#ffffff2b"), ..MIDDLE.pad(if small { [0., 3., 0., 6.] } else { [0., 8., 0., 11.] }) };
         self.ui.control(Act::Seat, true, sit, |ui| {
             ui.text(BLOCK.text(t.color(ink)).nowrap(), if self.s.seated { "일어서기" } else { "앉기" });
         });
@@ -264,15 +339,22 @@ impl Desk<'_, '_> {
 
     fn score(&mut self, style: Style, small: bool) {
         let Some(r) = self.t.results.last() else { return };
-        let t = Type::new(if small { 11. } else { 13. }, 400., PAPER);
+        let mut t = Type::new(if small { 11. } else { 13. }, 400., PAPER);
+        let low = self.w.height <= 690. && self.w.height >= self.w.width;
+        if low {
+            t = t.line(1.1);
+        }
         let mut style = style.gaps(if small { 8. } else { 16. });
-        style.padding = if small { sides(5., 9.) } else { sides(12., 17.) };
+        style.padding = if small { sides(if low { 1. } else { 5. }, 9.) } else { sides(12., 17.) };
         if !small {
             style.shift = [-0.5, 0.];
         }
+        let named = self.w.width > 670.;
         let error = format!("{}{} m", if r.error >= 0. { "+" } else { "" }, reading::fixed(r.error, 2));
         self.ui.add(style, |ui| {
-            ui.text(BLOCK.text(t.weight(700.)).nowrap(), &format!("{}　정차", r.name));
+            if named {
+                ui.text(BLOCK.text(t.weight(700.)).nowrap(), &format!("{}　정차", r.name));
+            }
             ui.text(BLOCK.text(t).nowrap(), &error);
             ui.text(BLOCK.text(t.weight(700.).color(css("#ffae2d"))).nowrap(), &format!("{} 점", r.score));
         });
