@@ -1,7 +1,7 @@
 //! three.js `WebGLProgram`과 같은 순서로 셰이더 소스를 조립한다.
 //!
 //! 원문은 빌드 때 `scripts/web-shaders.mjs`가 설치된 three.js와 웹 소스에서 뽑는다.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::LazyLock};
 
 #[derive(Deserialize, Clone, Debug)]
@@ -79,8 +79,35 @@ pub fn patched(kind: &str, name: &str) -> Option<Source> {
     })
 }
 
+/// 글자열 목록의 해시. 실행할 때마다 같다.
+pub fn hash(text: &[&str]) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    text.hash(&mut h);
+    h.finish()
+}
+
+/// 원문을 구별하는 값. `from`은 고친 원문의 해시이고 three.js 그대로면 0이다.
+pub fn origin(from: u64, source: &Source) -> u64 {
+    hash(&[&from.to_string(), &serde_json::to_string(&source.defines).unwrap()])
+}
+
+/// 이름으로 원문을 찾는다. 이름은 이식한 재질의 `program_key`다.
+pub fn source(kind: &str, key: &str) -> Option<(u64, Source)> {
+    if key.is_empty() {
+        return Some((0, LIBRARY.library.get(kind)?.clone()));
+    }
+    let made = if let Some((base, weight)) = key.rsplit_once("-weather-") {
+        LIBRARY.cover.patch(&source(kind, base)?.1, weight.parse().ok()?)
+    } else {
+        let name = key.strip_prefix("shader:").unwrap_or(key);
+        LIBRARY.weather.get(name).cloned().or_else(|| patched(kind, name))?
+    };
+    Some((hash(&[&made.vertex, &made.fragment]), made))
+}
+
 /// 조명 개수. 셰이더의 배열 길이가 된다.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub struct Lights {
     pub directional: u8,
     pub spot: u8,
@@ -91,7 +118,7 @@ pub struct Lights {
 }
 
 /// 프로그램 변형을 정하는 값. three.js의 `getParameters`에 해당한다.
-#[derive(Clone, Default, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Default, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub struct Params {
     pub kind: String,
     pub name: String,
