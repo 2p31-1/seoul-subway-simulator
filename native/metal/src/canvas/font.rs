@@ -33,6 +33,8 @@ struct Face {
     covers: Option<fn(u32) -> bool>,
     /// Draw a second, offset copy: the requested weight is missing.
     embolden: bool,
+    /// Grow the strokes by this share of the size, see `missing_weight`.
+    boost: f64,
 }
 
 /// A face at one size.
@@ -41,6 +43,8 @@ pub struct Font {
     pub ct: Cf,
     pub size: f64,
     pub embolden: bool,
+    /// Pixels by which the strokes of a lighter face are widened.
+    pub boost: f64,
     classic: bool,
     /// Rounded like the line metrics of Chromium.
     pub ascent: f32,
@@ -169,12 +173,37 @@ const NEO: &str = "Apple SD Gothic Neo";
 /// the same weight for the Heavy. Only a list with its name gets the Heavy.
 const HEAVIEST: u16 = 800;
 
+/// iOS has the Korean system font up to Bold. Widening its strokes by this
+/// share of the size gives Korean letters the ink of the ExtraBold and Heavy
+/// of macOS. The advances of all three are the same.
+fn missing_weight(wanted: u16, face: u16) -> f64 {
+    match wanted {
+        _ if face != 700 => 0.,
+        ..750 => 0.,
+        750..850 => 0.010,
+        850.. => 0.028,
+    }
+}
+
+/// What macOS draws as plain signs, although the system offers a coloured
+/// picture: Emoji_Presentation of Unicode is "no".
+fn plain_sign(c: char) -> bool {
+    !matches!(c as u32, 0x231a..=0x231b | 0x23e9..=0x23ec | 0x23f0 | 0x23f3 | 0x25fd..=0x25fe | 0x2614..=0x2615
+        | 0x2648..=0x2653 | 0x267f | 0x2693 | 0x26a1 | 0x26aa..=0x26ab | 0x26bd..=0x26be | 0x26c4..=0x26c5
+        | 0x26ce | 0x26d4 | 0x26ea | 0x26f2..=0x26f3 | 0x26f5 | 0x26fa | 0x26fd | 0x2705 | 0x270a..=0x270b
+        | 0x2728 | 0x274c | 0x274e | 0x2753..=0x2755 | 0x2757 | 0x2795..=0x2797 | 0x27b0 | 0x27bf
+        | 0x2b1b..=0x2b1c | 0x2b50 | 0x2b55 | 0x1f000..)
+}
+/// Where the signs are looked for, in the order of macOS.
+const SIGNS: [&str; 5] = [NEO, "Hiragino Sans", "Menlo", "Zapf Dingbats", "Apple Symbols"];
+
 impl Faces {
     fn add(&mut self, descriptor: Cf, covers: Option<fn(u32) -> bool>, embolden: bool) -> FaceId {
         self.faces.push(Face {
             descriptor,
             covers,
             embolden,
+            boost: 0.,
         });
         FaceId(self.faces.len() - 1)
     }
@@ -299,7 +328,11 @@ impl Faces {
         }
         let (_, face, d) = best?;
         let d = Cf::keep(d)?;
-        Some(self.add(d, None, weight >= 600 && face < 600))
+        let id = self.add(d, None, weight >= 600 && face < 600);
+        if name.eq_ignore_ascii_case(NEO) {
+            self.faces[id.0].boost = missing_weight(weight, face);
+        }
+        Some(id)
     }
 
     fn faces(&mut self, spec: &Spec) -> Vec<FaceId> {
@@ -387,6 +420,16 @@ impl Faces {
             if family == "LastResort" {
                 return None;
             }
+            // iOS prefers the coloured pictures: ↔ between two bus stops.
+            if cfg!(target_os = "ios") && family == "Apple Color Emoji" && plain_sign(c) {
+                for name in SIGNS {
+                    if let Some(&id) = self.family(name, weight.min(HEAVIEST), false).first()
+                        && self.has(id, c)
+                    {
+                        return Some(id);
+                    }
+                }
+            }
             // The Hiragino faces do not follow the scale of CSS. Chrome has the
             // one which goes with the Korean system font of the weight.
             let f = if family.starts_with("Hiragino Sans") {
@@ -396,7 +439,11 @@ impl Faces {
             } else {
                 f
             };
-            let name = text(Cf::own(unsafe { CTFontCopyPostScriptName(f.0) })?.0);
+            let mut name = text(Cf::own(unsafe { CTFontCopyPostScriptName(f.0) })?.0);
+            // iOS is asked with the Bold, but has this face of macOS.
+            if cfg!(target_os = "ios") && weight >= 800 && name == "HiraginoSans-W6" {
+                name = "HiraginoSans-W7".to_string();
+            }
             if let Some(&id) = self.named.get(&(name.clone(), weight)) {
                 return Some(id);
             }
@@ -457,7 +504,7 @@ impl Library {
         // of their counterparts on other systems.
         let family = Cf::own(unsafe { CTFontCopyFamilyName(ct.0) }).map(|f| text(f.0));
         let classic = matches!(family.as_deref(), Some("Helvetica" | "Times" | "Courier"));
-        let mut font = Font { ct, size, embolden: face.embolden, classic, ascent: 0., descent: 0., gap: 0., em: Default::default(), stamps: RefCell::default() };
+        let mut font = Font { ct, size, embolden: face.embolden, boost: face.boost * size, classic, ascent: 0., descent: 0., gap: 0., em: Default::default(), stamps: RefCell::default() };
         [font.ascent, font.descent, font.gap] = font.enlarged(1.);
         let font = Rc::new(font);
         self.fonts

@@ -41,6 +41,8 @@ type Name = (Params, u64);
 struct Task {
     name: Name,
     entry: Entry,
+    /// 역 반사의 것. 첫 화면은 기다리지 않는다.
+    probe: bool,
     /// 지금 화질의 것. [`Warmer::left`]가 세고, 만든 것을 남겨 둔다.
     now: bool,
 }
@@ -51,6 +53,7 @@ struct Board {
     /// 줄을 채우는 중이다.
     filling: usize,
     queue: VecDeque<Task>,
+    /// 역 반사의 것은 넣지 않는다.
     making: HashSet<Name>,
 }
 
@@ -143,7 +146,9 @@ impl Warmer {
     }
 
     /// 줄에 있거나 만드는 중인 것을 먼저 만들어 달라고 하고 다 될 때까지 기다린다. 첫 화면은
-    /// 목록 전체가 아니라 이것만 기다린다. 줄에 없는 것은 부르는 쪽이 만든다.
+    /// 목록 전체가 아니라 이것만 기다린다. 줄에 없는 것은 부르는 쪽이 만든다. 역 반사의 파이프라인도
+    /// 기다리지 않는다. 지하역에서 시작하면 그리는 쪽이 만들며, 그때는 같은 셰이더의 소스가 이미
+    /// 컴파일되어 있어 짧다.
     pub fn fetch(&self, names: &HashSet<Name>) {
         let (board, changed) = &*self.board;
         let mut b = changed.wait_while(board.lock().unwrap(), |b| b.filling > 0).unwrap();
@@ -151,24 +156,28 @@ impl Warmer {
         let Board { queue, making, .. } = &mut *b;
         let raised = raise(queue, names, |name| making.contains(name) || ready(name));
         self.left.fetch_add(raised, Ordering::Relaxed);
-        let waiting = |b: &mut Board| b.making.iter().chain(b.queue.iter().filter(|t| t.now).map(|t| &t.name)).any(|n| names.contains(n));
+        let waiting = |b: &mut Board| b.making.iter().chain(b.queue.iter().filter(|t| t.now && !t.probe).map(|t| &t.name)).any(|n| names.contains(n));
         drop(changed.wait_while(b, waiting).unwrap());
     }
 
     /// `later`는 세지 않으므로 로딩 화면이 기다리지 않는다.
     pub fn start(&self, device: &g::Device, memo: &Memo, [entries, later]: [Vec<Entry>; 2]) {
-        let first = entries.len();
-        self.left.fetch_add(first, Ordering::Relaxed);
+        let (entries, probes): (Vec<_>, Vec<_>) = entries.into_iter().map(apart).unzip();
+        let probes: Vec<_> = probes.into_iter().flatten().collect();
+        self.left.fetch_add(entries.len() + probes.len(), Ordering::Relaxed);
+        let of = |list: Vec<Entry>, now, probe| list.into_iter().map(move |entry| (entry, now, probe));
+        let all = of(entries, true, false).chain(of(probes, true, true)).chain(of(later, false, false));
         self.board.0.lock().unwrap().filling += 1;
         let (board, left) = (self.board.clone(), self.left.clone());
         let (store, device, memo) = (self.store.clone(), device.clone(), memo.clone());
         // 이름을 매기려면 원문을 모두 읽어야 해서 이것도 부르는 스레드 밖에서 한다.
         let fill = move || {
-            for (k, entry) in entries.into_iter().chain(later).enumerate() {
+            for (entry, now, probe) in all {
                 let task = named(&entry.params, &entry.key).map(|(origin, _)| Task {
                     name: (entry.params.clone(), origin),
                     entry,
-                    now: k < first,
+                    now,
+                    probe,
                 });
                 match task {
                     Some(task) => {
@@ -177,7 +186,7 @@ impl Warmer {
                             left.fetch_sub(1, Ordering::Relaxed);
                         }
                     }
-                    None if k < first => drop(left.fetch_sub(1, Ordering::Relaxed)),
+                    None if now => drop(left.fetch_sub(1, Ordering::Relaxed)),
                     None => {}
                 }
             }
@@ -195,7 +204,9 @@ impl Warmer {
                             let Some(task) = b.queue.pop_front() else {
                                 return;
                             };
-                            b.making.insert(task.name.clone());
+                            if !task.probe {
+                                b.making.insert(task.name.clone());
+                            }
                             task
                         };
                         // 앞의 것은 로딩 화면이 기다리므로 물리지 않는다.
@@ -212,7 +223,9 @@ impl Warmer {
                             Ok(_) => {}
                             Err(e) => eprintln!("미리 만들지 못한 셰이더: {e}"),
                         }
-                        board.0.lock().unwrap().making.remove(&task.name);
+                        if !task.probe {
+                            board.0.lock().unwrap().making.remove(&task.name);
+                        }
                         board.1.notify_all();
                         if task.now {
                             left.fetch_sub(1, Ordering::Relaxed);
@@ -226,6 +239,16 @@ impl Warmer {
     }
 }
 
+/// 본 화면에 쓰는 것과 역 반사에만 쓰는 것을 나눈다.
+fn apart(mut e: Entry) -> (Entry, Option<Entry>) {
+    let all = std::mem::take(&mut e.states);
+    let main = |s: &State| State { samples: 4, ..s.clone() };
+    let (probe, states) = all.iter().cloned().partition(|s| s.samples == 1 && s.color == Some(HDR) && all.contains(&main(s)));
+    e.states = states;
+    let probe = Entry { states: probe, ..e.clone() };
+    (e, (!probe.states.is_empty()).then_some(probe))
+}
+
 /// 급한 것은 급하지 않은 것 앞에 둔다. 주행 중에 화질을 바꾸면 뒤에서 기다리던 같은 셰이더를
 /// 앞으로 옮기는 셈이다. 이미 급한 것으로 줄에 있었으면 참이다.
 fn add(queue: &mut VecDeque<Task>, task: Task) -> bool {
@@ -233,8 +256,8 @@ fn add(queue: &mut VecDeque<Task>, task: Task) -> bool {
         queue.push_back(task);
         return false;
     }
-    let old = queue.iter().position(|t| t.name == task.name).and_then(|k| queue.remove(k));
-    let end = queue.iter().position(|t| !t.now).unwrap_or(queue.len());
+    let old = queue.iter().position(|t| (&t.name, t.probe) == (&task.name, task.probe)).and_then(|k| queue.remove(k));
+    let end = queue.iter().position(|t| !t.now || t.probe && !task.probe).unwrap_or(queue.len());
     queue.insert(end, task);
     old.is_some_and(|t| t.now)
 }
@@ -258,8 +281,8 @@ fn keep(store: &mut HashMap<Name, (Shader, Vec<(State, g::RenderPipeline)>)>, na
 /// 두 화질의 이름이 같다. 지금 화질의 것이 줄에 있거나 만들어졌으면 다른 화질의 것은 그대로 둔다.
 /// 함께 옮기면 뒤에 끝난 것이 앞의 것을 덮어써, 지금 화질의 파이프라인을 다시 만들게 된다.
 fn raise(queue: &mut VecDeque<Task>, names: &HashSet<Name>, made: impl Fn(&Name) -> bool) -> usize {
-    let now: HashSet<Name> = queue.iter().filter(|t| t.now).map(|t| t.name.clone()).collect();
-    let first = |t: &Task| names.contains(&t.name) && (t.now || !now.contains(&t.name) && !made(&t.name));
+    let now: HashSet<Name> = queue.iter().filter(|t| t.now && !t.probe).map(|t| t.name.clone()).collect();
+    let first = |t: &Task| !t.probe && names.contains(&t.name) && (t.now || !now.contains(&t.name) && !made(&t.name));
     let (mut wanted, rest): (VecDeque<_>, VecDeque<_>) = queue.drain(..).partition(first);
     let raised = wanted.iter_mut().map(|t| std::mem::replace(&mut t.now, true)).filter(|now| !now).count();
     wanted.extend(rest);
@@ -274,10 +297,19 @@ fn survive<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
 
 type Compiled = ((Params, u64), (Shader, Vec<(State, g::RenderPipeline)>), glsl::Program);
 
+/// 목록의 셰이더를 WGSL로. 시간을 재는 도구가 부른다.
+pub fn program(entry: &Entry) -> Result<glsl::Program, String> {
+    find(entry).map(|f| f.1)
+}
+
+fn find(Entry { params, key, .. }: &Entry) -> Result<(u64, glsl::Program), String> {
+    let (origin, source) = named(params, key).ok_or_else(|| format!("{} {key}의 원문이 없습니다.", params.kind))?;
+    Ok((origin, translate(params, key, origin, &source)?))
+}
+
 fn compile(device: &g::Device, entry: &Entry) -> Result<Compiled, String> {
     let Entry { params, key, states } = entry;
-    let (origin, source) = named(params, key).ok_or_else(|| format!("{} {key}의 원문이 없습니다.", params.kind))?;
-    let program = translate(params, key, origin, &source)?;
+    let (origin, program) = find(entry)?;
     let shader = Shader::new(device, key, program.clone());
     let made = states.iter().map(|s| (s.clone(), build(device, &shader, s))).collect();
     Ok(((params.clone(), origin), (shader, made), program))
@@ -447,7 +479,7 @@ mod tests {
     #[test]
     fn an_urgent_shader_overtakes_and_is_queued_once() {
         let [high, low] = order(Origin::Native, false);
-        let task = |entry: &Entry, now| Task { name: (entry.params.clone(), 0), entry: entry.clone(), now };
+        let task = |entry: &Entry, now| Task { name: (entry.params.clone(), 0), entry: entry.clone(), now, probe: false };
         let mut queue = VecDeque::new();
         assert!(!add(&mut queue, task(&high[0], true)));
         for e in &low[..3] {
@@ -463,7 +495,7 @@ mod tests {
     #[test]
     fn the_other_quality_does_not_replace_what_the_first_picture_waits_for() {
         let [high, _] = order(Origin::Native, false);
-        let task = |k: usize, now| Task { name: (high[k].params.clone(), 0), entry: high[k].clone(), now };
+        let task = |k: usize, now| Task { name: (high[k].params.clone(), 0), entry: high[k].clone(), now, probe: false };
         let names: HashSet<Name> = [task(0, true).name, task(1, true).name, task(2, true).name].into();
         // 0은 두 화질이 모두 줄에 있고, 1은 이미 만들어졌고, 2는 다른 화질의 줄에만 있다.
         let mut queue: VecDeque<Task> = [task(3, true), task(0, true), task(0, false), task(1, false), task(2, false)].into();
@@ -499,6 +531,30 @@ mod tests {
                 assert!(e.states.contains(&State { samples: 1, ..s.clone() }));
             }
         }
+    }
+
+    #[test]
+    fn the_first_picture_does_not_wait_for_the_probe() {
+        let [high, low] = order(Origin::Native, false);
+        let count = |list: &[Entry]| list.iter().map(|e| e.states.len()).sum::<usize>();
+        let (main, probes): (Vec<_>, Vec<_>) = high.iter().cloned().map(apart).unzip();
+        let probes: Vec<Entry> = probes.into_iter().flatten().collect();
+        assert_eq!(count(&main) + count(&probes), count(&high));
+        assert!(main.iter().all(|e| !e.states.is_empty()));
+        assert!(probes.len() > 60 && probes.iter().flat_map(|e| &e.states).all(|s| s.samples == 1 && s.color == Some(HDR)));
+        // 낮은 화질은 본 화면도 표본이 하나라 나눌 것이 없다.
+        assert!(low.into_iter().all(|e| apart(e).1.is_none()));
+
+        let task = |e: &Entry, probe| Task { name: (e.params.clone(), 0), entry: e.clone(), now: true, probe };
+        let mut queue = VecDeque::new();
+        add(&mut queue, task(&probes[0], true));
+        // 본 화면의 것이 앞지르고, 이름이 같아도 서로 바꿔치지 않는다.
+        let same = main.iter().find(|e| e.params == probes[0].params).unwrap();
+        assert!(!add(&mut queue, task(same, false)));
+        assert_eq!(queue.iter().map(|t| t.probe).collect::<Vec<_>>(), [false, true]);
+        let names = [task(same, false).name].into();
+        raise(&mut queue, &names, |_| false);
+        assert_eq!(queue.iter().map(|t| t.probe).collect::<Vec<_>>(), [false, true]);
     }
 
     #[test]

@@ -144,6 +144,7 @@ macOS 27.0.1의 CoreGraphics는 여러 스레드가 반투명한 색을 동시�
 문서에 붙지 않은 캔버스는 `-webkit-font-smoothing`의 영향을 받지 않아, UI와 다른 규칙으로 글자를 그린다. 이식 코드의 `Pen`, 장면 묶음의 `Replay`, 앱 안에서 웹 장면을 실행할 때 문서 밖에 만든 캔버스(`js/ui/dom.js`의 `Sheet`, 명령 42)가 이 규칙을 쓴다(`Surface::smooth_text`).
 
 - CoreGraphics의 글자 굵힘을 켜고 검정으로 커버리지를 얻은 뒤, 글자색 휘도(`0.2126R+0.7152G+0.0722B`, 감마 없음)를 64로 나눈 네 단계의 곡선을 적용한다. 곡선은 같은 글자를 Chrome과 CoreGraphics에서 그려 얻은 대응표다. 248개 값에서 모순이 없었다.
+- iOS의 CoreGraphics는 글자를 굵히지 않으므로 앱이 외곽선을 넓혀 채운다([iPhone과 iPad의 글자](#iphone과-ipad의-글자)).
 - 굵은 면이 없는 글꼴은 외곽선을 넓혀 채운다. 폭은 크기의 1/24(9px 이하)에서 1/32(36px 이상) 사이를 보간한다. 이때는 글자 굵힘을 끄므로 곡선도 그만큼 되돌린 것을 쓴다.
 - 테두리 글자(`strokeText`)도 글자마다 마스크를 만들어 같은 자리에 놓는다. 외곽선을 그대로 긋지 않는다.
 - 글자 원점은 진행 방향으로 1/4화소, 수직 방향으로 1화소에 맞춘다. 90도 세운 글자는 축을 바꾸고, 그 밖의 회전은 두 방향 모두 1/4화소다. 256px보다 큰 글자는 맞추지 않고 외곽선으로 채운다.
@@ -215,6 +216,35 @@ M2 Pro, 다른 작업의 새 시작을 막고 쟀다(1분 부하는 110에서 �
 | 인쇄물 한 벌, 글꼴을 아는 스레드(5회 중 최소) | 19~23 ms |
 
 글꼴 저장소는 스레드마다 따로다. 그래서 스레드에서 처음 만드는 인쇄물은 더 걸린다(`first_print_time`). 부하가 큰 상태의 CPU 시간으로 첫 벌 261~496 ms, 둘째 벌 57~128 ms였다. 늘어난 시간의 대부분은 한글이 없는 글꼴마다 CoreText에 대체 글꼴을 묻는 첫 질문이었다(한 번에 15~30 ms 이상, 편성마다 6~7번). Barlow, Inter, Helvetica, Arial의 한글 음절은 언제나 Apple SD Gothic Neo이므로 묻지 않게 했고, 첫 벌은 123~332 ms로 줄었다. 이 전제는 시험 `korean_syllables_are_drawn_with_gothic_neo`가 지킨다. 명조 바탕은 AppleMyungjo가 나오므로 전처럼 묻는다.
+
+### iPhone과 iPad의 글자
+
+기준은 컴퓨터의 Chrome이다. iOS에서는 CoreGraphics와 글꼴이 macOS와 달라 같은 코드로도 글자가 다르게 나왔다. 2026년 12월 20일 iOS 27.0 시뮬레이터에서 처음 대조해 다음을 맞췄다.
+
+- **굵힘**: `CGContextSetShouldSmoothFonts`가 iOS에서는 아무 일도 하지 않아 장면의 모든 글자가 가늘었다(24px 글자의 잉크가 약 11% 적음). macOS가 넓히는 폭을 네모 글자로 재었더니 크기 36가지, 가로세로가 다른 확대, 90도 회전에서 모두 `min(0.6, 0.0116 × 크기 × √|행렬식|)` 화소였고, 글자는 그 절반만큼 위로 올라가 아래 변이 제자리에 남았다. iOS에서는 외곽선을 화소 기준으로 이만큼 넓혀 채운다(`surface.rs`의 `Look::Smooth`). macOS에서 같은 방법으로 그려 CoreGraphics와 비교하면 24px부터 잉크가 1.5%, 위치까지 본 차이가 3% 안에서 같다(`strokes_are_widened_like_those_of_macos`).
+- **기호**: iOS는 `↔ ♥ ✈ ◀ ▶`에 컬러 그림을 먼저 권한다. 유니코드가 글자로 정한 기호는 애플 고딕, 히라기노, Menlo, Zapf Dingbats, Apple Symbols 순서로 찾는다. `♿`처럼 macOS에서도 컬러인 것은 그대로다.
+- **굵은 한글**: iOS의 애플 고딕은 Bold까지만 있다. 800과 900은 Bold의 획을 크기의 1.0%, 2.8% 넓혀 macOS의 ExtraBold, Heavy와 잉크 양을 맞췄다. 글자 폭은 세 굵기가 같다. 모양까지 같지는 않다.
+
+같은 글을 두 기계에서 비교한다. 시뮬레이터는 Mac의 파일을 그대로 읽는다.
+
+```sh
+node scripts/port/canvas-pixels.mjs /tmp/px fallback --plain-fonts
+cd native/metal
+cargo build --release --locked --target aarch64-apple-ios-sim --target-dir target -p seoul-canvas --example canvas-replay
+xcrun simctl spawn <기기> "$PWD/target/aarch64-apple-ios-sim/release/examples/canvas-replay" /tmp/px/fallback-*.scn --out /tmp/px/ios --all
+```
+
+64단계 넘게 다른 화소의 평균(%)은 다음과 같다. 글꼴은 양쪽 모두 따로 설치한 것이 없는 조건이고, 사례는 모듈마다 일부만 뽑았다.
+
+| 사례 | 장수 | 고치기 전 iOS | 고친 iOS | macOS |
+|---|---|---|---|---|
+| 차량 인쇄물 | 6 | 1.04 | 0.49 | 0.04 |
+| 객실 LCD | 114 | 1.32 | 0.49 | 0.005 |
+| 선로변 표지 | 35 | 1.11 | 0.09 | 0.10 |
+| 1호선·김포·공항철도 등의 역 표지 | 30 | 1.89 | 0.46 | 0.002 |
+| 노선도 | 13 | 0.37 | 0.17 | 0.00 |
+
+남은 차이는 글꼴에서 온다. 약 20px보다 작은 글자는 macOS만 화소 줄에 맞춰 다듬고, 800과 900의 한글은 획의 모양이 조금 다르다. `sans-serif`의 `→`는 macOS의 Lucida Grande가 iOS에 없어 애플 고딕의 가는 화살표다(수인분당선 환승 통로 표지 두 장). 간체 한자는 히라기노 산스 GB 대신 PingFang SC로, 명조 간판의 한글은 iOS에 명조가 없어 고딕으로 나온다.
 
 ## 글꼴
 
