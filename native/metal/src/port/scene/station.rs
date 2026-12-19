@@ -15,7 +15,7 @@ use super::nine_station::nine_station;
 use super::open_station::{below_concourse, noryangjin_aprons, open_station, station_doors, Apron};
 use super::platform_access::register_exits;
 use super::platform_screens::single_board;
-use super::signs::{signs, Signs};
+use super::signs::{paint_all, paint_shown, signs, Sheet, Signs};
 use super::sindorim::sindorim_aprons;
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
@@ -91,6 +91,8 @@ struct Core {
     steps: Batch,
     st: Platform,
     labels: Signs,
+    /// The pictures of `labels`, until they are painted.
+    sheets: Vec<Sheet>,
     c: Arc<Course>,
     side: f64,
     a: f64,
@@ -201,6 +203,10 @@ impl Station {
         }
         let boxes = core.batch.boxes.take().unwrap_or_default();
         register_exits(c, st, &boxes, core.gap, &core.aprons.borrow());
+        // `finish` looks the materials up. At Gayang some are in use already.
+        if !core.gayang {
+            paint_shown(kit, &core.sheets, &[&core.batch, &core.slide_a, &core.slide_b, &core.steps]);
+        }
         let station = st;
         let Core {
             batch,
@@ -228,6 +234,9 @@ impl Station {
     }
     /// Redraws the departure board when what it shows has changed.
     pub fn update_board(&mut self, sim: &BoardInput) -> bool {
+        if !self.kit.has(self.labels.led) {
+            return false;
+        }
         let Some(shown) = self.board.update(sim) else { return false };
         let map = canvas_map(1280., 360., |p, _, _| self.board.draw(p, &shown));
         self.kit.edit(self.labels.led, false, |m| m.map = Some(Arc::new(map)));
@@ -337,6 +346,11 @@ impl Core {
             far_wall = if st.side > 0. { edge } else { 2.48 };
         }
         let board = StationBoard::new(c, st, is_korail(&c.line, &st.stop.code, st.outside));
+        let mut sheets = vec![];
+        let labels = signs(kit, c, st, net, Box::new(move |p| board.paint(p)), Some(&mut sheets));
+        if gayang {
+            paint_all(kit, &sheets);
+        }
         let batch = Batch::new(c, kit, "Station");
         *batch.boxes.borrow_mut() = Some(vec![]);
         Self {
@@ -345,7 +359,8 @@ impl Core {
             slide_b: Batch::new(c, kit, "Screen doors B"),
             steps: Batch::new(c, kit, "Gap fillers"),
             st: st.clone(),
-            labels: signs(kit, c, st, net, Box::new(move |p| board.paint(p)), None),
+            labels,
+            sheets,
             c: c.clone(),
             side: st.side,
             a,

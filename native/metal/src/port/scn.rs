@@ -2,14 +2,9 @@
 //! the packet renderer draws both and the pictures can be compared. The
 //! format is in docs/metal-parity/scn-format.md. The app does not use this.
 use crate::geom::ExtraData;
-<<<<<<< HEAD
-use crate::material::Surfaces;
-use crate::model::{CoachGeometry, CoachVertex, Draw, Model, Shape, Topology};
-=======
 use crate::material::{Blending, Material, Side, Surfaces};
-use crate::model::{Draw, Model, Shape, Topology};
+use crate::model::{CoachGeometry, CoachVertex, Draw, Model, Shape, Topology};
 use crate::texture::{Filter, Image, Wrap};
->>>>>>> metal/p-st-signs
 use serde_json::{Value as J, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
