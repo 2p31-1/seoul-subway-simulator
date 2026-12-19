@@ -72,7 +72,10 @@ impl Ride {
         self.tick += 1;
         let events = std::mem::take(&mut self.sim.events);
         self.events.extend(events.iter().map(|e| (t, e.0)));
-        self.sound.follow(&self.sim, &events, hearing, t);
+        for event in events {
+            self.sound.event(event, &self.sim, t);
+        }
+        self.sound.mix(&self.sim, hearing, t);
         let caption: Vec<_> = self.sound.caption().iter().map(|c| c.1.as_str()).collect();
         let caption = caption.join("\n");
         if self.captions.last().map_or("", |c| c.1.as_str()) != caption {
@@ -262,10 +265,7 @@ fn a_ride_without_voices_shows_captions() {
         ride.step(&h);
     }
     let shown: Vec<_> = ride.captions.iter().map(|c| c.1.as_str()).collect();
-    assert_eq!(
-        shown,
-        ["출입문 닫습니다.\nDoors closing.", ""]
-    );
+    assert_eq!(shown, ["출입문 닫습니다.\nDoors closing.", ""]);
     // The wait for a voice, as in a browser without any.
     assert!(
         (ride.captions[0].0 - 1.9).abs() < 0.05,

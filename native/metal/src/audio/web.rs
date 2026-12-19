@@ -1,5 +1,5 @@
 //! Everything a ride sounds like: the train, the transfer music and the PA.
-//! It follows the ported simulation (`depart`, `follow`), or the messages of
+//! It follows the ported simulation (`depart`, `event`, `mix`), or the messages of
 //! the web game where that still runs (`play`, `replies`). Spoken lines are
 //! synthesised to memory and mixed like the transfer music, so a trip sounds
 //! the same into a device and into a file.
@@ -33,6 +33,8 @@ pub(crate) struct Sound {
     /// Game speed for which the transfer music is ready.
     prepared: f64,
     caption: Vec<(Language, String)>,
+    /// How the lines went during the last `mix`.
+    news: Vec<(u64, Progress)>,
     /// Interleaved stereo of an offline trip, and the seconds it should last.
     record: Option<(Vec<f32>, f64)>,
 }
@@ -56,6 +58,7 @@ impl Sound {
             ride: None,
             prepared: 0.,
             caption: Vec::new(),
+            news: Vec::new(),
             record,
         }
     }
@@ -91,32 +94,32 @@ impl Sound {
         }
     }
 
-    /// Once for every display frame, after stepping the simulation. `events`
-    /// are what it took from `Simulation::events`.
-    pub fn follow(
-        &mut self,
-        sim: &Simulation,
-        events: &[(Event, f64)],
-        hearing: &Hearing,
-        now: f64,
-    ) {
+    /// An entry of `Simulation::events`, in their order.
+    pub fn event(&mut self, event: (Event, f64), sim: &Simulation, now: f64) {
+        if let Some(ride) = &mut self.ride {
+            ride.event(event, sim, now);
+            self.obey();
+        }
+    }
+
+    /// Once for every display frame, after the events, and whenever the
+    /// pause, the volume or the view has changed.
+    pub fn mix(&mut self, sim: &Simulation, hearing: &Hearing, now: f64) {
         #[cfg(target_os = "ios")]
         self.mixer.recover();
         if hearing.rate != self.prepared {
-            // 20 ms or so, too long for the moment of the announcement.
+            // Up to 0.1 s, too long for the moment of the announcement.
             self.prepared = hearing.rate;
             let rate = hearing.rate;
             std::thread::spawn(move || [false, true].map(|korail| transfer_music(korail, rate)));
         }
         let Some(ride) = &mut self.ride else { return };
-        for event in events {
-            ride.event(*event, sim, now);
-        }
         ride.update(sim, hearing, now);
         self.obey();
-        for (id, progress) in self.progress() {
+        self.news = self.progress();
+        for (id, progress) in &self.news {
             if let Some(ride) = &mut self.ride {
-                ride.spoken(id, progress, now);
+                ride.spoken(*id, *progress, now);
             }
         }
         self.obey();
@@ -293,6 +296,7 @@ pub(super) fn wav(stereo: &[f32]) -> Vec<u8> {
     out
 }
 
+pub(crate) mod record;
 #[cfg(test)]
 mod ride_tests;
 #[cfg(all(test, target_os = "macos"))]
