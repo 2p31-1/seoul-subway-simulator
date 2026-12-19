@@ -37,24 +37,30 @@ fn street_cell(x: f64, z: f64) -> Cell {
 /// Every mapped building by tile. The same for all lines.
 pub struct Blocks {
     tiles: HashMap<Key, Vec<SeoulBlock>>,
+    /// The keys of `tiles` as they first appear in the records.
+    order: Vec<Key>,
     /// Places in `tiles` of those seen from beyond 12 tiles.
     skyline: HashMap<Key, Vec<u32>>,
 }
 impl Blocks {
     pub fn new(rows: Vec<SeoulBlock>) -> Self {
         let (mut tiles, mut skyline) = (HashMap::<Key, Vec<SeoulBlock>>::new(), HashMap::<Key, Vec<u32>>::new());
+        let mut order = vec![];
         for b in rows {
             if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) {
                 continue;
             }
             let k = key(b.x, b.z);
             let tile = tiles.entry(k).or_default();
+            if tile.is_empty() {
+                order.push(k);
+            }
             if on_horizon(b.x, b.z, b.h) || seoul_icon(b.x, b.z, true) {
                 skyline.entry(k).or_default().push(tile.len() as u32);
             }
             tile.push(b);
         }
-        Self { tiles, skyline }
+        Self { tiles, order, skyline }
     }
     /// Read once and kept while any line uses them.
     pub fn load() -> Result<Arc<Self>, String> {
@@ -302,7 +308,8 @@ pub struct Skyline {
 impl Skyline {
     pub fn new(city: Arc<City>, towers: &Towers) -> Self {
         let mut distant = DistantCity::default();
-        for row in city.blocks.tiles.values().flatten() {
+        // In the order of the files, which decides between walls in one plane.
+        for row in city.blocks.order.iter().flat_map(|k| city.blocks.tile(*k)) {
             if row.h >= 22. && !seoul_icon(row.x, row.z, true) {
                 distant.add(row, false);
             }
@@ -507,13 +514,7 @@ mod tests {
         fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
     }
     fn towers() -> Towers {
-        let (_, towers): (serde::de::IgnoredAny, HashMap<String, Vec<[f64; 6]>>) =
-            serde_json::from_slice(&data("seoul-streets.bin")).unwrap();
-        let cell = |k: &str| {
-            let (i, j) = k.split_once(',').unwrap();
-            (i.parse().unwrap(), j.parse().unwrap())
-        };
-        towers.into_iter().map(|(k, v)| (cell(&k), v.into())).collect()
+        crate::seoul::pack::towers()
     }
     fn packed(name: &str) -> Vec<u8> {
         std::fs::read(format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
@@ -570,8 +571,7 @@ mod tests {
                     let key = crate::material::mat(name);
                     stage.models.values().find(|m| m.draws.first().is_some_and(|d| d.material == key))
                 };
-                let mut rows = find("distant-seoul").unwrap().draws[0].instances.clone();
-                rows.sort_by(|a, b| bytemuck::cast_ref::<_, [f32; 15]>(a).partial_cmp(bytemuck::cast_ref(b)).unwrap());
+                let rows = &find("distant-seoul").unwrap().draws[0].instances;
                 let icons = find("seoul-icons").map_or(0, |m| {
                     m.draws.iter().filter(|d| d.visible).map(|d| if let Shape::Standard(g) = &d.shape { g.indices.len() } else { 0 }).sum()
                 });
@@ -581,7 +581,7 @@ mod tests {
                     ("horizon", horizon),
                     ("roads", roads),
                     ("parked", parked),
-                    ("distant", Value::F32(bytemuck::cast_slice(&rows).to_vec())),
+                    ("distant", Value::F32(bytemuck::cast_slice(rows).to_vec())),
                     ("icons", icons.into()),
                     ("roofs", (0..400).map(roof).collect::<Vec<f64>>().into()),
                 ])
