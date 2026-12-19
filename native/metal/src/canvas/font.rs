@@ -388,13 +388,18 @@ impl Library {
         let face = &all.faces[id.0];
         let mut descriptor = face.descriptor.clone();
         if spec.tabular {
-            let feature = dictionary(&[
-                (unsafe { kCTFontOpenTypeFeatureTag }, &string("tnum")),
-                (unsafe { kCTFontOpenTypeFeatureValue }, &int(1)),
-            ]);
+            let feature = |tag: &str, value| {
+                dictionary(&[
+                    (unsafe { kCTFontOpenTypeFeatureTag }, &string(tag)),
+                    (unsafe { kCTFontOpenTypeFeatureValue }, &int(value)),
+                ])
+            };
+            // Inter lifts a colon between digits. In the browser digits of
+            // one width do not take part in that, with CoreText they do.
+            let features = [feature("tnum", 1), feature("calt", 0)];
             let attributes = dictionary(&[(
                 unsafe { kCTFontFeatureSettingsAttribute },
-                &array(&[&feature]),
+                &array(&features.each_ref()),
             )]);
             if let Some(d) = Cf::own(unsafe {
                 CTFontDescriptorCreateCopyWithAttributes(descriptor.0, attributes.0)
@@ -624,6 +629,16 @@ mod tests {
     fn spec(families: &[&str], weight: f32, size: f32) -> Spec {
         let list: Vec<String> = families.iter().map(|s| s.to_string()).collect();
         Spec::new(list.into(), weight, false, size, false)
+    }
+
+    #[test]
+    fn a_colon_stays_down_between_digits_of_one_width() {
+        let glyph = |text: &str, at: usize, tabular| {
+            let spec = Spec::new(vec!["Inter Variable".to_string()].into(), 620., false, 14., tabular);
+            shape(&spec, text).runs[0].glyphs[at]
+        };
+        assert_eq!(glyph("12:00", 2, true), glyph(":", 0, true));
+        assert_ne!(glyph("12:00", 2, false), glyph(":", 0, false));
     }
 
     #[test]
