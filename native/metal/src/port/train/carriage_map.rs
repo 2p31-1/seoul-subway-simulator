@@ -1,6 +1,6 @@
 //! src/train/carriage-map.ts: the printed line maps of the cars.
 use super::carriage_diagram::{interchange, strip_positions};
-use super::passenger_art::{index_of, line_ink, route};
+use super::passenger_art::{index_of, line_ink, line_of, route};
 use super::printing::StopLabel;
 use crate::canvas::*;
 use crate::js;
@@ -20,10 +20,10 @@ const PAPER: Ink = css("#fafaf8");
 const METRO: Stack = &["서울알림체", "Seoul Alrim", "Seoul", "Apple SD Gothic Neo", "Noto Sans KR", "sans-serif"];
 const RAIL: Stack = &["Korail", "Apple SD Gothic Neo", "Noto Sans KR", "sans-serif"];
 fn colour(key: &str) -> Ink {
-    line_ink(&key[..2]).unwrap_or(css("#253944"))
+    line_ink(line_of(key)).unwrap_or(css("#253944"))
 }
 fn is_korail(key: &str) -> bool {
-    matches!(&key[..2], "K1" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki")
+    matches!(line_of(key), "K1" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki")
 }
 
 /// A station as a map prints it.
@@ -41,7 +41,7 @@ struct Printed<'a> {
 // The printed map survives reversals, skips and short workings. Never draw
 // through a branch by concatenating the booked train's calling points.
 fn printed_routes<'a>(code: &'a str, stops: &'a [StopLabel], network: Option<&'a Network>) -> Printed<'a> {
-    let line = &code[..2];
+    let line = line_of(code);
     let row = |key: &str| match route(network, key) {
         Some(l) => &l.stops[..],
         None if key == code => stops,
@@ -94,7 +94,7 @@ fn printed_routes<'a>(code: &'a str, stops: &'a [StopLabel], network: Option<&'a
 
     let mut stations: HashMap<Cow<str>, Vec<&str>> = HashMap::new();
     for other in network.into_iter().flatten() {
-        let variant = &other.code[..2];
+        let variant = line_of(&other.code);
         if variant == line || variant == "Kp" || other.code == "K9X" {
             continue;
         }
@@ -109,7 +109,7 @@ fn printed_routes<'a>(code: &'a str, stops: &'a [StopLabel], network: Option<&'a
         let mark = |s: &'a StopLabel| {
             let mut links = stations.get(&interchange(line, &s.name)).cloned().unwrap_or_default();
             for c in s.transfers.iter().flatten() {
-                let group = &c[..2];
+                let group = line_of(c);
                 if group != line && group != "Kp" && stock(group).is_some() && !links.contains(&group) {
                     links.push(group);
                 }
@@ -520,7 +520,7 @@ fn river_legs(line: &str) -> &'static [[&'static str; 2]] {
 // numbers and stacked transfer discs. The older 7119 print folds back at
 // the right edge to avoid reducing the lettering on a 53-station route.
 pub fn strip_map(p: &Pen, code: &str, stops: &[StopLabel], network: Option<&Network>) {
-    let key = &code[..2];
+    let key = line_of(code);
     let tint = colour(key);
     let ko = is_korail(key);
     let Printed { main, branches } = &printed_routes(code, stops, network);
@@ -871,7 +871,7 @@ pub fn system_map(p: &Pen, code: &str, stops: &[StopLabel], network: Option<&Net
     let mut groups: Vec<&str> = Vec::new();
     let mut drawn: HashMap<(usize, usize), Vec<&str>> = HashMap::new();
     for route in &metro {
-        let k = &route.code[..2];
+        let k = line_of(&route.code);
         let last = route.stops.len() - 1;
         let mut ids = Vec::with_capacity(route.stops.len());
         for (i, s) in route.stops.iter().enumerate() {
@@ -907,7 +907,7 @@ pub fn system_map(p: &Pen, code: &str, stops: &[StopLabel], network: Option<&Net
             line(
                 p,
                 colour(k),
-                if k == &code[..2] {
+                if k == line_of(code) {
                     2.4
                 } else if wide {
                     1.8
