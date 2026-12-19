@@ -1,0 +1,43 @@
+# 운전실·객실 이식
+
+`src/train/`의 운전실, 객실, 차내 화면과 `src/scene/world.ts`의 플레이어 열차 조립을 `native/metal/src/port/train/`으로 옮긴 기록이다. 공통 원칙은 [rust-port.md](rust-port.md), 차체와 편성은 [rust-port-train.md](rust-port-train.md)에 있다.
+
+## 구조
+
+| 웹 | Rust | 내용 |
+|---|---|---|
+| `world.ts`의 `buildTrain`, `passengerChoice` | `player.rs` | `PlayerTrain`: 편성, 인쇄물, 노선 화면, 객실 감시 화면 |
+| `cab.ts`, `metro-desk.ts`, `airport-desk.ts`, `line2-controls.ts` | 같은 이름(밑줄) | 운전대와 제어기, 계기판 |
+| `interior.ts`, `seoul-saloon.ts`, `saloon-*.ts`, 차종별 `*-interior.ts` | 같은 이름 | 객실 |
+| `metro-display.ts`, `airport-display.ts` | 같은 이름 | 운전실 화면 |
+| `lcd.ts`와 차종별 `*-lcd.ts`, `carriage-*.ts`, `passenger-*.ts`, `printing.ts` | 같은 이름 | 안내 화면, 노선도, 인쇄물 |
+| `cctv.ts` | `cctv.rs` | 감시 카메라의 자리와 찍을 차례 |
+
+## 플레이어 열차를 쓰는 차례
+
+1. `PlayerTrain::new(kit, id, &line, &Run)`을 작업 스레드에서 부른다. `Run`에는 행선, 열차번호, 종별, 정차역을 넣는다.
+2. `show(sink)`가 모델을 넘기고 선두 칸의 객실을 연다.
+3. 프레임마다 칸의 자리를 `place`로, 운행 값을 `update`로 준다. 값은 시뮬레이션의 것을 그대로 넣는다. 반올림은 안에서 한다.
+4. 승객이 칸을 옮기면 `open_car`를 부른다. `needs_saloon`이 종류를 알려 주면 그 객실을 작업 스레드에서 먼저 만들 수 있다.
+5. 운전실 시점이면 `feed(밀리초, 낮은 화질인지)`를 부르고, 돌려받은 카메라로 `SALOON_FEED` 텍스처에 그린다.
+
+## 렌더러가 지킬 것
+
+- `write_texture`는 텍스처를 쓰는 모델을 `insert`한 뒤에만 부른다. 아직 GPU에 없는 텍스처라면 재질에 든 처음 그림을 먼저 올리고 그 위에 쓴다. 재질의 그림은 갱신되지 않으므로 나중에 다시 올리면 안 된다.
+- 노선 화면과 `atlas`에는 밉맵이 있다. 일부를 고친 뒤 밉맵을 다시 만든다. `display`에는 없다.
+- 감시 화면은 `FeedShots::hidden`을 빼고, 그림자 지도는 그대로 두고, `viewport` 안만 지우고 그린다. `viewport`는 왼쪽 아래 기준이다.
+- 플레이어 열차는 투명하지 않은 모든 면이 그림자를 드리운다. 선두 칸의 겉 차체만 본체 재질로 제한된다. 웹에서 그림자를 정하는 순간에 그 차체가 장면에 없기 때문이다.
+
+## 대조
+
+| 사례 | 범위 |
+|---|---|
+| `tests/coach.rs` | 46개 편성의 운전실·객실, 상세·보통·원거리, 좌석과 승객 자리 499개 |
+| `canvas/lcd.mjs`, `cab.mjs`, `printing.mjs` | 차내 화면과 인쇄물의 그리기 명령 |
+| `cases/train/cctv.mjs` | 감시 카메라의 자리와 차례 |
+| `cases/train/player.mjs` | 16개 편성의 `buildTrain`. 칸마다 보이는 물체의 자리, 정점 수, 그림자, 재질 종류와 노선 화면을 다시 그린 횟수 |
+
+```sh
+cargo test --release -p seoul-port train::player
+cargo test --release -p seoul-port player_costs -- --ignored --nocapture   # 만드는 시간과 프레임당 시간
+```

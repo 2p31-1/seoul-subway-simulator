@@ -22,7 +22,7 @@ fn cars(code: &str) -> f64 {
     match code {
         "K2S" => 4.,
         "K2D" => 6.,
-        _ => stock(&code[..2]).map_or(0., |s| s.cars as f64),
+        _ => stock(line_of(code)).map_or(0., |s| s.cars as f64),
     }
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -34,7 +34,7 @@ pub struct Connection {
     pub door: f64,
 }
 pub fn transfer_doors(code: &str, stops: &[StopLabel], i: f64, service: &str) -> Vec<Connection> {
-    let (stop, towards, line) = (at(stops, i), at(stops, i + 1.), &code[..2]);
+    let (stop, towards, line) = (at(stops, i), at(stops, i + 1.), line_of(code));
     // Express trains can serve a different platform or run non-stop past
     // the adjacent station used for the data's direction key.
     let fast = code == "K9X" || ["급행", "특급", "직통"].iter().any(|w| service.contains(w));
@@ -52,7 +52,7 @@ pub fn transfer_doors(code: &str, stops: &[StopLabel], i: f64, service: &str) ->
 // the selected service and known alighting doors. Car numbers always rise
 // left to right. This is not a projection of the station floor plan.
 pub fn transfer_platform(p: &Pen, code: &str, stop: &StopLabel, links: &[Connection], car: &str, now: Option<f64>) {
-    let line = &code[..2];
+    let line = line_of(code);
     let count = cars(code);
     let color = line_ink(line).unwrap();
     // Suseo (7HVuXm5Bjfs), Dongjak (JFPudC1PYYY) and Dongdaemun

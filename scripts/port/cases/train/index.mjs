@@ -18,7 +18,7 @@ function look(train){
       if(!o.isMesh)return
       const a=o.geometry.attributes,m=o.material
       if(!a.railFinish){
-        views.push({at:matrix(o.matrixWorld),position:a.position.array,normal:a.normal.array,uv:a.uv.array,color:m.color.toArray(),
+        views.push({at:matrix(o.matrixWorld),shadow:[o.castShadow,o.receiveShadow],position:a.position.array,normal:a.normal.array,uv:a.uv.array,color:m.color.toArray(),
           emissive:m.emissive?.toArray()??[0,0,0],toneMapped:m.toneMapped,front:m.side===FrontSide})
         return
       }
@@ -48,7 +48,18 @@ for(const [code,vehicle] of sets)cases[code+(vehicle??'')]=()=>{
   for(const [speed,notch,left,right,time] of steps)train.update(speed,notch,left,right,time,'나')
   const moved=look(train)
   train.setInteriorCar(last);train.setInteriorCar(1.7)
-  return {input:{code,vehicle:vehicle??null,destination,steps},output:{length:train.length,doors:train.doors,
+  return {input:{code,vehicle:vehicle??null,destination,steps,ride:null},output:{length:train.length,doors:train.doors,
     eyes:[train.cab.toArray(),train.passenger.toArray()],start,moved,switched:look(train)}}
+}
+// 세계는 승객이 탄 편성의 부품마다 그림자를 켠다(world.ts의 buildTrain, passengerChoice).
+const light=car=>car.traverse(o=>{if(o.isMesh){o.castShadow=!o.material.transparent;o.receiveShadow=true}})
+for(const [code,first,next] of [['K2',0,3],['K3',0,9],['K3',4,0],['K7',2,7],['Kl',0,1],['Kb',0,2]])cases[`${code} ride ${first} ${next}`]=()=>{
+  const train=makeTrain(code,'다','1234',[stop('가','10'),stop('다','12')],{})
+  train.setInteriorCar(first)
+  train.cars.forEach(light)
+  const start=look(train).cars
+  train.setInteriorCar(next)
+  light(train.cars[next])
+  return {input:{code,vehicle:null,ride:[first,next]},output:{start,next:look(train).cars}}
 }
 export default cases
