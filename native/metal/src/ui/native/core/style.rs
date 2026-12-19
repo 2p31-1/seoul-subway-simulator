@@ -218,6 +218,8 @@ pub struct Style {
     pub scale: f32,
     /// Starts on a whole point, like dialogs of the browser.
     pub whole: bool,
+    /// Stays where it would be if a box around were not `whole`.
+    pub unmoved: bool,
     /// Frosted glass over the scene and everything drawn before.
     pub blur: f32,
     pub column: bool,
@@ -269,6 +271,7 @@ pub const BLOCK: Style = Style {
     shift: [0.; 2],
     scale: 1.,
     whole: false,
+    unmoved: false,
     blur: 0.,
     column: false,
     flex_wrap: false,
