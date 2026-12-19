@@ -22,6 +22,11 @@ oracle = ["seoul-port/oracle"]
 name = "crowd"
 required-features = ["oracle"]
 
+# 성능 측정. scripts/perf/native.mjs가 부른다.
+[[example]]
+name = "perf-native"
+required-features = ["oracle"]
+
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 glam = { version = "0.30", features = ["bytemuck", "serde"] }
