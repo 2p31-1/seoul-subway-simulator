@@ -5,7 +5,7 @@ use std::{
     cell::RefCell,
     collections::HashMap,
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, LazyLock, Mutex},
 };
 
 const INTER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/inter-latin.woff2"));
@@ -113,17 +113,25 @@ impl Shape {
 }
 
 type FaceKey = (String, u16, bool);
+/// Which faces there are and what they cover. One for all threads: CoreText
+/// keeps about 270 KB for every font it has looked up substitutes for, even
+/// when that font is gone, and scenes are made by ever new threads.
 #[derive(Default)]
-struct Library {
+struct Faces {
     faces: Vec<Face>,
     family: HashMap<FaceKey, Vec<FaceId>>,
-    fonts: HashMap<(FaceId, u32, bool), Rc<Font>>,
     glyph: HashMap<(FaceId, char), bool>,
     fallback: HashMap<(FaceId, char, u16), Option<FaceId>>,
     /// Of one family Chrome takes the face nearest to the weight it wants.
     named: HashMap<(String, u16), FaceId>,
-    shapes: HashMap<(Spec, String, bool), Rc<Shape>>,
     web: Option<[Cf; 3]>,
+}
+static FACES: LazyLock<Mutex<Faces>> = LazyLock::new(Mutex::default);
+/// The fonts and laid out texts of a thread.
+#[derive(Default)]
+struct Library {
+    fonts: HashMap<(FaceId, u32, bool), Rc<Font>>,
+    shapes: HashMap<(Spec, String, bool), Rc<Shape>>,
 }
 thread_local! {
     static LIBRARY: RefCell<Library> = RefCell::default();
@@ -140,14 +148,15 @@ pub fn words(spec: &Spec, text: &str) -> Rc<Shape> {
 /// The first available face, whose metrics set the line box.
 pub fn primary(spec: &Spec) -> Rc<Font> {
     LIBRARY.with_borrow_mut(|l| {
-        let faces = l.faces(spec);
-        l.font(faces[0], spec)
+        let mut all = FACES.lock().unwrap();
+        let faces = all.faces(spec);
+        l.font(&all, faces[0], spec)
     })
 }
 
 const NEO: &str = "Apple SD Gothic Neo";
 
-impl Library {
+impl Faces {
     fn add(&mut self, descriptor: Cf, covers: Option<fn(u32) -> bool>, embolden: bool) -> FaceId {
         self.faces.push(Face {
             descriptor,
@@ -291,44 +300,6 @@ impl Library {
         list
     }
 
-    fn font(&mut self, id: FaceId, spec: &Spec) -> Rc<Font> {
-        if let Some(font) = self.fonts.get(&(id, spec.size, spec.tabular)) {
-            return font.clone();
-        }
-        let face = &self.faces[id.0];
-        let mut descriptor = face.descriptor.clone();
-        if spec.tabular {
-            let feature = dictionary(&[
-                (unsafe { kCTFontOpenTypeFeatureTag }, &string("tnum")),
-                (unsafe { kCTFontOpenTypeFeatureValue }, &int(1)),
-            ]);
-            let attributes = dictionary(&[(
-                unsafe { kCTFontFeatureSettingsAttribute },
-                &array(&[&feature]),
-            )]);
-            if let Some(d) = Cf::own(unsafe {
-                CTFontDescriptorCreateCopyWithAttributes(descriptor.0, attributes.0)
-            }) {
-                descriptor = d;
-            }
-        }
-        let size = spec.size();
-        let ct = Cf::own(unsafe {
-            CTFontCreateWithFontDescriptor(descriptor.0, size.max(1e-3), std::ptr::null())
-        })
-        .unwrap();
-        // Blink enlarges the three classic Mac families to the line height
-        // of their counterparts on other systems.
-        let family = Cf::own(unsafe { CTFontCopyFamilyName(ct.0) }).map(|f| text(f.0));
-        let classic = matches!(family.as_deref(), Some("Helvetica" | "Times" | "Courier"));
-        let mut font = Font { ct, size, embolden: face.embolden, classic, ascent: 0., descent: 0., gap: 0., em: Default::default(), stamps: RefCell::default() };
-        [font.ascent, font.descent, font.gap] = font.enlarged(1.);
-        let font = Rc::new(font);
-        self.fonts
-            .insert((id, spec.size, spec.tabular), font.clone());
-        font
-    }
-
     fn has(&mut self, id: FaceId, c: char) -> bool {
         if self.faces[id.0].covers.is_some_and(|f| !f(c as u32)) {
             return false;
@@ -350,12 +321,28 @@ impl Library {
         found
     }
 
+    /// Inter and Barlow, which come with the application, and two of macOS.
+    fn sans(&self, id: FaceId) -> bool {
+        let face = &self.faces[id.0];
+        face.covers.is_some()
+            || Cf::own(unsafe { CTFontDescriptorCopyAttribute(face.descriptor.0, kCTFontFamilyNameAttribute) })
+                .is_some_and(|f| matches!(text(f.0).as_str(), "Helvetica" | "Arial"))
+    }
     /// System substitute for a character missing from the whole list. Chrome
     /// asks for it in steps of a hundred: 640 gets the semibold, not the bold.
     fn substitute(&mut self, base: FaceId, c: char, weight: u16) -> Option<FaceId> {
         let weight = (weight + 50) / 100 * 100;
         if let Some(&v) = self.fallback.get(&(base, c, weight)) {
             return v;
+        }
+        // Known without asking for the faces most signs use. The first question
+        // to each face costs CoreText 15 to 30 ms, and a train has seven.
+        // Serif faces get AppleMyungjo.
+        if matches!(c, '\u{ac00}'..='\u{d7a3}')
+            && self.sans(base)
+            && let Some(&neo) = self.family(NEO, weight, false).first()
+        {
+            return Some(neo);
         }
         let font = Cf::own(unsafe {
             CTFontCreateWithFontDescriptor(self.faces[base.0].descriptor.0, 16., std::ptr::null())
@@ -392,20 +379,60 @@ impl Library {
         self.fallback.insert((base, c, weight), found);
         found
     }
+}
+impl Library {
+    fn font(&mut self, all: &Faces, id: FaceId, spec: &Spec) -> Rc<Font> {
+        if let Some(font) = self.fonts.get(&(id, spec.size, spec.tabular)) {
+            return font.clone();
+        }
+        let face = &all.faces[id.0];
+        let mut descriptor = face.descriptor.clone();
+        if spec.tabular {
+            let feature = dictionary(&[
+                (unsafe { kCTFontOpenTypeFeatureTag }, &string("tnum")),
+                (unsafe { kCTFontOpenTypeFeatureValue }, &int(1)),
+            ]);
+            let attributes = dictionary(&[(
+                unsafe { kCTFontFeatureSettingsAttribute },
+                &array(&[&feature]),
+            )]);
+            if let Some(d) = Cf::own(unsafe {
+                CTFontDescriptorCreateCopyWithAttributes(descriptor.0, attributes.0)
+            }) {
+                descriptor = d;
+            }
+        }
+        let size = spec.size();
+        let ct = Cf::own(unsafe {
+            CTFontCreateWithFontDescriptor(descriptor.0, size.max(1e-3), std::ptr::null())
+        })
+        .unwrap();
+        // Blink enlarges the three classic Mac families to the line height
+        // of their counterparts on other systems.
+        let family = Cf::own(unsafe { CTFontCopyFamilyName(ct.0) }).map(|f| text(f.0));
+        let classic = matches!(family.as_deref(), Some("Helvetica" | "Times" | "Courier"));
+        let mut font = Font { ct, size, embolden: face.embolden, classic, ascent: 0., descent: 0., gap: 0., em: Default::default(), stamps: RefCell::default() };
+        [font.ascent, font.descent, font.gap] = font.enlarged(1.);
+        let font = Rc::new(font);
+        self.fonts
+            .insert((id, spec.size, spec.tabular), font.clone());
+        font
+    }
 
     fn shape(&mut self, spec: &Spec, source: &str, words: bool) -> Rc<Shape> {
         let key = (spec.clone(), source.to_owned(), words);
         if let Some(s) = self.shapes.get(&key) {
             return s.clone();
         }
-        let faces = self.faces(spec);
+        let mut all = FACES.lock().unwrap();
+        let faces = all.faces(spec);
         let chars: Vec<char> = source.chars().collect();
         let mut owner = Vec::with_capacity(chars.len());
         for &c in &chars {
-            let found = faces.iter().copied().find(|&f| self.has(f, c));
+            let found = faces.iter().copied().find(|&f| all.has(f, c));
             owner.push(
                 found
-                    .or_else(|| self.substitute(faces[0], c, spec.weight))
+                    .or_else(|| all.substitute(faces[0], c, spec.weight))
                     .unwrap_or(faces[0]),
             );
         }
@@ -421,7 +448,7 @@ impl Library {
             while end < chars.len() && owner[end] == owner[start] && !split(end) {
                 end += 1;
             }
-            let font = self.font(owner[start], spec);
+            let font = self.font(&all, owner[start], spec);
             pen = line(&font, &chars[start..end], start, pen, &mut shape);
             start = end;
         }
@@ -608,6 +635,27 @@ mod tests {
         let faces = [(400., "Regular"), (500., "Medium"), (590., "SemiBold"), (700., "Bold"), (800., "ExtraBold"), (900., "Heavy")];
         for (weight, face) in faces {
             assert_eq!(name(weight), format!("AppleSDGothicNeo-{face}"));
+        }
+    }
+
+    // `substitute` relies on this.
+    #[test]
+    fn korean_syllables_are_drawn_with_gothic_neo() {
+        {
+            let mut l = FACES.lock().unwrap();
+            for (name, weight) in [("Barlow Condensed", 600), ("Barlow Condensed", 800), ("Inter Variable", 400), ("Inter Variable", 800),
+                ("Helvetica", 400), ("Helvetica", 700), ("Arial", 400), ("Arial", 900)]
+            {
+                let base = l.family(name, weight, false)[0];
+                assert!(l.sans(base), "{name}");
+                let font = Cf::own(unsafe { CTFontCreateWithFontDescriptor(l.faces[base.0].descriptor.0, 16., std::ptr::null()) }).unwrap();
+                for c in ('\u{ac00}'..='\u{d7a3}').step_by(11) {
+                    let other = Cf::own(unsafe { CTFontCreateForString(font.0, string(&c.to_string()).0, Range { start: 0, len: 1 }) }).unwrap();
+                    assert_eq!(text(Cf::own(unsafe { CTFontCopyFamilyName(other.0) }).unwrap().0), NEO, "{name} {c}");
+                }
+            }
+            let serif = l.family("Times", 700, false)[0];
+            assert!(!l.sans(serif));
         }
     }
 

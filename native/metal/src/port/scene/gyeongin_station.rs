@@ -132,7 +132,7 @@ pub fn get_gaebong(c: &Course) -> Option<Gaebong> {
     if c.line.code != "K1" {
         return None;
     }
-    c.memo.get(|| Junction(plan(c))).0
+    c.memo.peek(|| Junction(plan(c))).0
 }
 fn plan(c: &Course) -> Option<Gaebong> {
     let st = c.stations.iter().find(|p| p.stop.code == "143")?;

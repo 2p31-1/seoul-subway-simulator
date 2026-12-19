@@ -1,17 +1,10 @@
-//! Runs the web scene code (src/scene, src/train) in JavaScriptCore on its
-//! own thread and hands scene packets to the renderer. The byte layout is
-//! described in docs/metal-parity/scn-format.md.
+//! Runs the web scene code (src/scene, src/train) in JavaScriptCore and hands
+//! scene packets to the renderer. The byte layout is described in docs/metal-parity/scn-format.md.
 use super::jsc::Engine;
-use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
-use std::thread::JoinHandle;
+use std::path::Path;
 use std::time::Duration;
 
 static BUNDLE: &str = include_str!(concat!(env!("OUT_DIR"), "/scene-host.js"));
-
-/// The web start page, the game and the scene in one script. Drive it with
-/// `game.tick(now, wall)` and collect changes with `host.take()`.
-pub static APP: &str = include_str!(concat!(env!("OUT_DIR"), "/scene-app.js"));
 
 /// Loaded scene, still bound to the thread it was created on.
 pub struct Scene {
@@ -96,96 +89,9 @@ impl Scene {
         self.engine.eval_bytes("host.take()")
     }
 
-    /// Full packet for a receiver which starts over. Later packets build on it.
-    pub fn resync(&self) -> Result<Vec<u8>, String> {
-        self.engine.eval_bytes("host.resync()")
-    }
-
     /// Mesh count, instance count and checksum as JSON.
     pub fn tally(&self) -> Result<String, String> {
         self.engine.eval_text("JSON.stringify(host.tally())")
-    }
-}
-
-pub enum Command {
-    Open(String),
-    /// Seconds to advance, followed by one packet.
-    Frame(f64),
-    /// Evaluate input handling in the scene context.
-    Script(String),
-}
-
-pub enum Event {
-    Progress(String),
-    Ready,
-    Packet(Vec<u8>),
-    Error(String),
-}
-
-/// Scene thread. The main thread keeps drawing the previous packet while
-/// the next one is being built.
-pub struct Host {
-    commands: Option<Sender<Command>>,
-    events: Receiver<Event>,
-    thread: Option<JoinHandle<()>>,
-}
-
-impl Host {
-    pub fn spawn(public: PathBuf) -> Self {
-        let (commands, inbox) = channel::<Command>();
-        let (outbox, events) = channel();
-        let thread = std::thread::Builder::new()
-            .name("scene".into())
-            .stack_size(16 << 20)
-            .spawn(move || {
-                let fail = |e| drop(outbox.send(Event::Error(e)));
-                let scene = match Scene::load(&public) {
-                    Ok(scene) => scene,
-                    Err(e) => return fail(e),
-                };
-                while let Ok(command) = inbox.recv() {
-                    let result = match command {
-                        Command::Open(pose) => scene
-                            .open(&pose, |m| drop(outbox.send(Event::Progress(m.into()))))
-                            .map(|()| Event::Ready),
-                        Command::Frame(dt) => scene.frame(dt).map(Event::Packet),
-                        Command::Script(source) => match scene.engine.run(&source, "input") {
-                            Ok(()) => continue,
-                            Err(e) => Err(e),
-                        },
-                    };
-                    if outbox.send(result.unwrap_or_else(Event::Error)).is_err() {
-                        return;
-                    }
-                }
-            })
-            .expect("장면 스레드");
-        Self { commands: Some(commands), events, thread: Some(thread) }
-    }
-
-    pub fn send(&self, command: Command) -> bool {
-        self.commands.as_ref().is_some_and(|c| c.send(command).is_ok())
-    }
-
-    /// Next finished event, without waiting. None also when the thread ended.
-    pub fn poll(&self) -> Option<Event> {
-        match self.events.try_recv() {
-            Ok(event) => Some(event),
-            Err(TryRecvError::Empty | TryRecvError::Disconnected) => None,
-        }
-    }
-
-    pub fn wait(&self) -> Option<Event> {
-        self.events.recv().ok()
-    }
-}
-
-impl Drop for Host {
-    fn drop(&mut self) {
-        self.commands = None;
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
     }
 }
 
@@ -226,6 +132,7 @@ pub fn image_size(b: &[u8]) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     fn public() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public")

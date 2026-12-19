@@ -1,0 +1,673 @@
+//! JavaScript 없는 경로의 성능을 화면 밖에서 잰다. 창과 소리를 쓰지 않는다.
+//!
+//! ```sh
+//! cargo run --release -p seoul-render --features oracle --example perf-native -- frame K3 옥수 1 600     # 옥수에서 출발해 600프레임
+//! cargo run --release -p seoul-render --features oracle --example perf-native -- pieces K3 옥수 1 3000  # 앞 3 km의 조각마다 만드는 시간
+//! cargo run --release -p seoul-render --features oracle --example perf-native -- open K3 옥수 1          # 첫 화면까지
+//! cargo run --release -p seoul-render --features oracle --example perf-native -- ride K1 서울역 1 500    # 갱구 앞뒤의 프레임 시계열
+//! ```
+//! 결과는 한 줄에 하나씩 JSON으로 표준 출력에 낸다. `scripts/perf/native.mjs`가 표로 모은다.
+//!
+//! 다른 일로 바쁜 기계에서도 견줄 수 있게 벽시계와 함께 이 스레드가 쓴 CPU 시간, 명령어, 사이클을
+//! 적는다. 명령어 수는 부하에 거의 흔들리지 않는다.
+use seoul_port::{
+    game::{Game, Key, KeyPress},
+    geom::Matrix4,
+    material::Surfaces,
+    model::{Instance, Model, ModelId, SceneSink, Shape},
+    scene::{
+        bridges::spans,
+        cityscape::{self, Blocks, City},
+        clearance::Clearance,
+        materials::LightMode,
+        road_traffic::park,
+        seoul_land::SeoulLand,
+        street_finish::street_materials,
+        world::{
+            RailWorld,
+            controls::Stagehand,
+            ground::{Grounds, Order, Plot},
+            lighting::probe_position,
+            stream::SECTION,
+            view::Mode as View,
+            work::{Job, Key as Part, Workshop},
+        },
+    },
+    seoul::environment::{Preferences, Quality, Weather},
+    session::{Pick, Railway},
+    simulation::{Mode, Phase},
+};
+use seoul_render::{
+    frame::Frame,
+    scene::{Renderer, Stats},
+    tool::save,
+};
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    collections::HashSet,
+    path::Path,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+/// 할당 횟수를 스레드마다 센다.
+struct Counting;
+thread_local!(static ALLOCATIONS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) });
+// SAFETY: 모든 일을 System에 그대로 넘긴다.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        let _ = ALLOCATIONS.try_with(|n| n.set(n.get() + 1));
+        unsafe { System.alloc(l) }
+    }
+    unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
+        let _ = ALLOCATIONS.try_with(|n| n.set(n.get() + 1));
+        unsafe { System.alloc_zeroed(l) }
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
+        let _ = ALLOCATIONS.try_with(|n| n.set(n.get() + 1));
+        unsafe { System.realloc(p, l, n) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        unsafe { System.dealloc(p, l) }
+    }
+}
+#[global_allocator]
+static HEAP: Counting = Counting;
+
+#[repr(C)]
+#[derive(Default)]
+struct Time {
+    seconds: i64,
+    nanos: i64,
+}
+unsafe extern "C" {
+    fn clock_gettime(clock: u32, out: *mut Time) -> i32;
+    fn thread_selfcounts(kind: i32, out: *mut u64, size: usize) -> i32;
+    fn getloadavg(out: *mut f64, n: i32) -> i32;
+}
+const PROCESS: u32 = 12;
+const THREAD: u32 = 16;
+fn clock(kind: u32) -> f64 {
+    let mut now = Time::default();
+    // SAFETY: 64비트 macOS에서 `Time`은 `timespec`이다.
+    assert_eq!(unsafe { clock_gettime(kind, &mut now) }, 0);
+    now.seconds as f64 * 1e3 + now.nanos as f64 * 1e-6
+}
+/// 이 스레드가 지금까지 쓴 명령어와 사이클.
+fn counts() -> [u64; 2] {
+    let mut out = [0; 2];
+    // SAFETY: 종류 1(THSC_CPI)은 u64 두 개를 쓴다.
+    unsafe { thread_selfcounts(1, out.as_mut_ptr(), size_of_val(&out)) };
+    out
+}
+fn load() -> f64 {
+    let mut out = [0.; 1];
+    // SAFETY: 값 하나를 쓸 자리를 준다.
+    unsafe { getloadavg(out.as_mut_ptr(), 1) };
+    out[0]
+}
+
+/// 한 구간의 비용: 벽시계 ms, CPU ms, 백만 명령어, 백만 사이클, 할당 횟수.
+type Cost = [f64; 5];
+struct Meter(Instant, f64, [u64; 2], u64);
+impl Meter {
+    fn start() -> Self {
+        Self(Instant::now(), clock(THREAD), counts(), ALLOCATIONS.get())
+    }
+    fn stop(&self) -> Cost {
+        let (n, c) = (ALLOCATIONS.get(), counts());
+        let cpu = clock(THREAD) - self.1;
+        let million = |k: usize| (c[k] - self.2[k]) as f64 * 1e-6;
+        [self.0.elapsed().as_secs_f64() * 1e3, cpu, million(0), million(1), (n - self.3) as f64]
+    }
+}
+const COLUMNS: [&str; 5] = ["wall", "cpu", "minstr", "mcycles", "allocs"];
+
+fn quantiles(list: &mut [f64]) -> String {
+    list.sort_by(f64::total_cmp);
+    let at = |q: f64| list.get(((list.len() as f64 - 1.) * q).round() as usize).copied().unwrap_or(0.);
+    format!(r#"{{"p10":{:.3},"p50":{:.3},"p95":{:.3},"p99":{:.3},"max":{:.3}}}"#, at(0.1), at(0.5), at(0.95), at(0.99), at(1.))
+}
+fn series(name: &str, costs: &[Cost]) {
+    let cells: Vec<String> = COLUMNS
+        .iter()
+        .enumerate()
+        .map(|(k, c)| format!(r#""{c}":{}"#, quantiles(&mut costs.iter().map(|v| v[k]).collect::<Vec<_>>())))
+        .collect();
+    println!(r#"{{"series":"{name}","n":{},{}}}"#, costs.len(), cells.join(","));
+}
+fn single(name: &str, wall: f64, cpu: f64) {
+    println!(r#"{{"step":"{name}","wall":{wall:.1},"cpu":{cpu:.1}}}"#);
+}
+/// 단계 하나. CPU는 모든 스레드의 합이다.
+fn step<T>(name: &str, f: impl FnOnce() -> T) -> T {
+    let (start, cpu) = (Instant::now(), clock(PROCESS));
+    let out = f();
+    single(name, start.elapsed().as_secs_f64() * 1e3, clock(PROCESS) - cpu);
+    out
+}
+
+struct Setup {
+    railway: Railway,
+    pick: Pick,
+    prefs: Preferences,
+}
+impl Setup {
+    fn depart(&self, mode: Mode) -> Game {
+        // 2026-03-20 12:00 KST. 비교 포즈와 같은 날이다.
+        self.railway.depart(&self.pick, mode, self.prefs.clone(), 1_773_975_600_000., None).ok().expect("종점")
+    }
+}
+
+struct Trip {
+    game: Game,
+    world: RailWorld,
+    renderer: Renderer,
+    size: [u32; 2],
+    /// 운행의 시계(ms). 되돌아가지 않는다.
+    now: f64,
+}
+impl Trip {
+    fn press(&mut self, key: Key) {
+        let mut scene = Stagehand { world: &mut self.world, sink: &mut self.renderer };
+        self.game.key(&mut scene, KeyPress { key, repeat: false, shift: false, command: false });
+        self.game.key_up(key);
+    }
+    /// 조심스러운 기관사가 1초에 두 번쯤 하는 일.
+    fn drive(&mut self) {
+        let sim = &self.game.sim;
+        let gap = sim.reference() - sim.velocity();
+        let notch = match sim.phase {
+            Phase::Stopped => return self.press(Key::Space),
+            Phase::Open if sim.stage > 12. => return self.press(Key::Space),
+            Phase::Closed if sim.buzzer == 0. => 4,
+            Phase::Driving if sim.remaining() < 1.2 => -5,
+            Phase::Driving if gap > 6. => 4,
+            Phase::Driving if gap > 2. => 1,
+            Phase::Driving if gap < -3. => -6,
+            Phase::Driving if gap < 0. => -3,
+            _ => 0,
+        };
+        if notch != sim.notch {
+            let mut scene = Stagehand { world: &mut self.world, sink: &mut self.renderer };
+            self.game.set_handle(&mut scene, notch);
+        }
+    }
+    /// 문을 닫고 떠나 40 km/h가 될 때까지 그리지 않고 달린다.
+    fn leave(&mut self) -> Result<(), String> {
+        // 2초 넘게 비면 게임이 스스로 멈추므로 여기서 시작한다.
+        let mut hand = Stagehand { world: &mut self.world, sink: &mut self.renderer };
+        self.game.begin(&mut hand, self.now);
+        for k in 0..180 * 60 {
+            if self.game.sim.speed > 40. / 3.6 {
+                return Ok(());
+            }
+            self.advance(k);
+            // 고쳐 쓴 버퍼가 쌓이지 않게 가끔 그린다.
+            if k % 60 == 0 {
+                self.draw();
+            }
+        }
+        Err(format!("3분 안에 떠나지 못했습니다: {:?}", self.game.sim.phase))
+    }
+    fn advance(&mut self, k: usize) {
+        if k % 30 == 1 {
+            self.drive();
+        }
+        self.now += 1e3 / 60.;
+        let mut hand = Stagehand { world: &mut self.world, sink: &mut self.renderer };
+        self.game.tick(&mut hand, self.now);
+        self.game.frame(&mut hand, self.now);
+    }
+    fn draw(&mut self) -> Stats {
+        let (world, course) = (&self.world, &self.world.course);
+        let hidden = world.hidden_from_probe();
+        let frame = Frame {
+            eye: &world.view.eye,
+            lighting: &world.lighting,
+            weather: &world.weather,
+            seconds: self.game.sim.elapsed,
+            mirror: world.reflection.mirror.as_ref(),
+            feed: world.feed.as_ref(),
+            probe: probe_position(course, course.nearest(world.view.eye_distance).index),
+            hidden_from_probe: &hidden,
+            size: self.size,
+            low: self.game.preferences.quality == Quality::Low,
+        };
+        self.renderer.frame(&frame, self.size)
+    }
+}
+
+/// 앱이 노선을 고른 뒤 첫 그림까지 하는 일을 같은 순서로 한다.
+fn open(s: &Setup, public: &Path, view: View, size: [u32; 2], cold: bool) -> Result<Trip, String> {
+    let mut renderer = step("렌더러", || Renderer::headless(public.to_path_buf()))?;
+    if !cold {
+        renderer.warm();
+    }
+    let game = step("운행", || s.depart(Mode::Drive));
+    let aspect = size[0] as f64 / size[1] as f64;
+    let (start, cpu) = (Instant::now(), clock(PROCESS));
+    let mut world = step("장면 열기", || RailWorld::open(&game.sim, &s.railway.network, view, aspect, &mut renderer))?;
+    step("둘레 만들기", || world.render(&game.sim, &s.prefs, 0., 0., false, &mut renderer));
+    step("사진", || renderer.settle());
+    step("셰이더 기다리기", || {
+        while renderer.loading() > 0 {
+            std::thread::sleep(Duration::from_millis(2));
+            renderer.settle();
+        }
+    });
+    let mut trip = Trip { game, world, renderer, size, now: 0. };
+    let stats = step("첫 기록", || trip.draw());
+    step("첫 GPU", || trip.renderer.wait());
+    single("첫 화면까지", start.elapsed().as_secs_f64() * 1e3, clock(PROCESS) - cpu);
+    println!(r#"{{"first":{{"draws":{},"triangles":{},"pipelines":{}}}}}"#, stats.draws, stats.triangles, trip.renderer.gpu.pipelines());
+    Ok(trip)
+}
+
+fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, out: Option<&str>) -> Result<(), String> {
+    let mut t = open(s, public, view, size, false)?;
+    // 멈춘 화면과 달리는 화면을 따로 잰다. 멈춘 동안 남은 칸과 늦은 셰이더가 마저 들어온다.
+    for (name, count, moving) in [("준비", 240, false), ("정지", count / 2, false), ("주행", count, true)] {
+        if moving {
+            t.leave()?;
+        }
+        t.renderer.profile(name != "준비");
+        let (mut scene, mut record, mut total) = (vec![], vec![], vec![]);
+        let before = load();
+        let known = t.renderer.gpu.pipelines();
+        let mut stats = None;
+        for k in 1..=count {
+            let pace = Instant::now();
+            let m = Meter::start();
+            if moving {
+                t.advance(k);
+            } else {
+                t.now += 1e3 / 60.;
+                t.world.render(&t.game.sim, &s.prefs, t.now, 0., false, &mut t.renderer);
+            }
+            let a = m.stop();
+            let m = Meter::start();
+            stats = Some(t.draw());
+            let b = m.stop();
+            t.renderer.wait();
+            let wall = pace.elapsed().as_secs_f64() * 1e3;
+            total.push([wall, a[1] + b[1], a[2] + b[2], a[3] + b[3], a[4] + b[4]]);
+            if name != "준비" && a[2] + b[2] > 45. {
+                println!(r#"{{"spike":"{name}","frame":{k},"scene":{a:.2?},"record":{b:.2?}}}"#);
+            }
+            scene.push(a);
+            record.push(b);
+            let gpu = &mut t.renderer.gpu;
+            if let Some(p) = &mut gpu.profiler {
+                p.collect(&gpu.device, &gpu.queue);
+            }
+            // 창과 같은 속도로 달려 작업 스레드가 같은 시간을 얻게 한다.
+            if moving && std::env::var_os("PERF_FAST").is_none() {
+                std::thread::sleep(Duration::from_secs_f64(1. / 60.).saturating_sub(pace.elapsed()));
+            }
+        }
+        if name == "준비" {
+            continue;
+        }
+        series(&format!("{name} 장면"), &scene);
+        series(&format!("{name} 기록"), &record);
+        series(&format!("{name} 합"), &total);
+        if let Some(p) = &mut t.renderer.gpu.profiler {
+            for (pass, list) in &mut p.times {
+                println!(r#"{{"gpu":"{name} {pass}","n":{},"ms":{}}}"#, list.len(), quantiles(list));
+            }
+        }
+        t.renderer.profile(false);
+        let stats = stats.unwrap();
+        println!(
+            r#"{{"state":"{name}","load":[{before:.0},{:.0}],"draws":{},"triangles":{},"position":{:.1},"speed":{:.1},"new_pipelines":{},"pending":{}}}"#,
+            load(),
+            stats.draws,
+            stats.triangles,
+            t.game.sim.position,
+            t.game.sim.speed * 3.6,
+            t.renderer.gpu.pipelines() - known,
+            t.world.pending(),
+        );
+    }
+    for (name, v) in std::env::vars().filter(|v| v.0 == "PERF_HOLD") {
+        // 표본 추출기를 붙일 시간을 준다.
+        let until = Instant::now() + Duration::from_secs_f64(v.parse().map_err(|_| name)?);
+        for k in 1.. {
+            if Instant::now() > until {
+                break;
+            }
+            t.advance(k);
+            t.draw();
+            t.renderer.wait();
+        }
+    }
+    if let Some(out) = out {
+        save(Path::new(out), size, &t.renderer.pixels())?;
+    }
+    Ok(())
+}
+
+/// 렌더러로 가는 호출을 종류마다 세고 잰다.
+#[derive(Clone, Copy, Default)]
+struct Calls {
+    /// 넣기, 빼기, 텍스처, 인스턴스의 ms.
+    spent: [f64; 4],
+    count: [u32; 4],
+    /// 넣은 정점·인스턴스와 텍스처의 바이트.
+    bytes: [usize; 2],
+}
+struct Tally<'a>(&'a mut Renderer, &'a mut Calls);
+impl Tally<'_> {
+    fn time<T>(&mut self, k: usize, f: impl FnOnce(&mut Renderer) -> T) -> T {
+        let start = Instant::now();
+        let out = f(self.0);
+        self.1.spent[k] += start.elapsed().as_secs_f64() * 1e3;
+        self.1.count[k] += 1;
+        out
+    }
+}
+impl SceneSink for Tally<'_> {
+    fn begin(&mut self, kit: &Arc<Surfaces>) {
+        self.0.begin(kit);
+    }
+    fn insert(&mut self, model: Model) -> ModelId {
+        self.1.bytes[0] += model.draws.iter().map(|d| d.instances.len() * 60 + if let Shape::Standard(s) = &d.shape { s.vertices.len() * 44 } else { 0 }).sum::<usize>();
+        self.time(0, |r| r.insert(model))
+    }
+    fn remove(&mut self, id: ModelId) {
+        self.time(1, |r| r.remove(id));
+    }
+    fn set_transform(&mut self, id: ModelId, node: usize, local: &Matrix4) {
+        self.0.set_transform(id, node, local);
+    }
+    fn set_node_visible(&mut self, id: ModelId, node: usize, visible: bool) {
+        self.0.set_node_visible(id, node, visible);
+    }
+    fn set_draw_visible(&mut self, id: ModelId, draw: usize, visible: bool) {
+        self.0.set_draw_visible(id, draw, visible);
+    }
+    fn set_draw_shadow(&mut self, id: ModelId, draw: usize, cast: bool, receive: bool) {
+        self.0.set_draw_shadow(id, draw, cast, receive);
+    }
+    fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
+        self.time(3, |r| r.write_instances(id, draw, first, instances));
+    }
+    fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize) {
+        self.0.set_instance_count(id, draw, count);
+    }
+    fn write_morph_weights(&mut self, id: ModelId, draw: usize, weights: &[f32]) {
+        self.0.write_morph_weights(id, draw, weights);
+    }
+    fn write_texture(&mut self, texture: u64, rect: [u32; 4], pixels: &[u8]) {
+        self.1.bytes[1] += pixels.len();
+        self.time(2, |r| r.write_texture(texture, rect, pixels));
+    }
+}
+
+/// 지하와 지상이 바뀌는 첫 갱구의 앞뒤를 창과 같은 속도로 지나며 프레임마다 잰다. 셰이더는 창처럼
+/// 기다리지 않는다. 갱구 400 m 앞까지는 드문드문 그리며 빨리 간다.
+fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, out: Option<&str>) -> Result<(), String> {
+    let mut t = open(s, public, view, size, false)?;
+    let course = t.world.course.clone();
+    let from = t.game.sim.position;
+    let under = course.tunnel(from);
+    let gate = (1..).map(|k| from + k as f64 * 5.).take_while(|d| *d < course.length).find(|d| course.tunnel(*d) != under);
+    let gate = gate.ok_or("갱구가 없습니다.")?;
+    println!(r#"{{"gate":{gate:.0},"from":{from:.0},"underground":{under}}}"#);
+    t.renderer.patient(false);
+    t.leave()?;
+    let mut k = 0;
+    while t.game.sim.position < gate - 400. {
+        k += 1;
+        t.advance(k);
+        if k % 20 == 0 {
+            t.draw();
+            t.renderer.wait();
+        }
+        if k > 60 * 900 {
+            return Err(format!("갱구에 닿지 못했습니다: {:?} {:.0} m", t.game.sim.phase, t.game.sim.position));
+        }
+    }
+    // 빨리 온 동안 밀린 칸을 마저 받는다.
+    for _ in 0..240 {
+        k += 1;
+        t.advance(k);
+        t.draw();
+        t.renderer.wait();
+        std::thread::sleep(Duration::from_millis(8));
+    }
+    println!(r#"{{"columns":["d","km/h","wall","scene","scene_cpu","insert","remove","texture","instances","record","record_cpu","wait","new_pipelines","waiting","pending","inserts","model_kb","texture_kb","texture_writes"]}}"#);
+    let begin = load();
+    let mut shot = false;
+    while t.game.sim.position < gate + after && k < 60 * 1800 {
+        k += 1;
+        let known = t.renderer.gpu.pipelines();
+        let pace = Instant::now();
+        let mut calls = Calls::default();
+        if k % 30 == 1 {
+            t.drive();
+        }
+        t.now += 1e3 / 60.;
+        let m = Meter::start();
+        let mut sink = Tally(&mut t.renderer, &mut calls);
+        let mut hand = Stagehand { world: &mut t.world, sink: &mut sink };
+        t.game.tick(&mut hand, t.now);
+        t.game.frame(&mut hand, t.now);
+        let a = m.stop();
+        let m = Meter::start();
+        let stats = t.draw();
+        let b = m.stop();
+        let w = Instant::now();
+        t.renderer.wait();
+        let waited = w.elapsed().as_secs_f64() * 1e3;
+        let wall = pace.elapsed().as_secs_f64() * 1e3;
+        let [insert, remove, texture, instances] = calls.spent;
+        println!(
+            r#"{{"f":[{:.1},{:.0},{wall:.2},{:.2},{:.2},{insert:.2},{remove:.2},{texture:.2},{instances:.2},{:.2},{:.2},{waited:.2},{},{},{},{},{},{},{}]}}"#,
+            t.game.sim.position - gate,
+            t.game.sim.speed * 3.6,
+            a[0],
+            a[1],
+            b[0],
+            b[1],
+            t.renderer.gpu.pipelines() - known,
+            stats.waiting,
+            t.world.pending(),
+            calls.count[0],
+            calls.bytes[0] >> 10,
+            calls.bytes[1] >> 10,
+            calls.count[2],
+        );
+        if let Some(out) = out
+            && !shot
+            && t.game.sim.position > gate + after / 2.
+        {
+            shot = true;
+            save(Path::new(out), size, &t.renderer.pixels())?;
+        }
+        std::thread::sleep(Duration::from_secs_f64(1. / 60.).saturating_sub(pace.elapsed()));
+    }
+    println!(r#"{{"ride":"끝","load":[{begin:.0},{:.0}],"pipelines":{}}}"#, load(), t.renderer.gpu.pipelines());
+    Ok(())
+}
+
+/// 작업 스레드가 만드는 조각을 하나씩 다시 만들며 잰다. 조각마다 처음 값과 되풀이한 최솟값을 낸다.
+fn pieces(s: &Setup, length: f64) -> Result<(), String> {
+    let game = s.depart(Mode::Drive);
+    let sim = &game.sim;
+    let course = sim.course.clone();
+    let mut quiet = seoul_port::scene::world::stage::Stage::default();
+    // 재질과 역 자료가 모두 있도록 장면을 한 번 연다.
+    let world = RailWorld::open(sim, &s.railway.network, View::Cab, 16. / 9., &mut quiet)?;
+    let kit = world.kit.clone();
+    quiet.begin(&kit);
+    street_materials(&kit);
+    let (data, hills, power) = Grounds::load_files()?;
+    let land = SeoulLand::new(&course, &data, &Arc::new(Clearance::new(&course)));
+    land.attach_verges();
+    let grounds = Grounds::new(&land, &kit, hills, power);
+    let (floor, sky) = (grounds.clearance(), grounds.clone());
+    let clear = Box::new(move |x, z, w, l, yaw| floor(x, z, w, l, yaw));
+    let background: cityscape::Background = Box::new(move |b, x, z, tower| sky.skyline(b, x, z, tower));
+    let blocks = Blocks::load()?;
+    let city = City::new(course.clone(), kit.clone(), land.clone(), clear, land.roads.clone(), blocks, background, park);
+    let shop = Workshop { course: course.clone(), kit, net: s.railway.network.clone(), grounds, city: Arc::new(city) };
+
+    let (from, to) = (sim.position, (sim.position + length).min(course.length));
+    let mut jobs: Vec<(&str, String, Box<dyn Fn() -> (Part, Job)>)> = vec![];
+    for i in (from / SECTION).floor() as i64..=(to / SECTION).floor() as i64 {
+        let streets = shop.grounds.streets_now();
+        jobs.push(("선로 칸", i.to_string(), Box::new(move || (Part::Section(i), Job::Beside(streets.clone())))));
+    }
+    for (i, st) in course.stations.iter().enumerate().filter(|(_, st)| (from - 50. ..=to).contains(&st.d)) {
+        let streets = shop.grounds.streets_now();
+        jobs.push(("역", st.stop.name.clone(), Box::new(move || (Part::Station(i), Job::Beside(streets.clone())))));
+    }
+    for (i, _) in spans(&course).iter().enumerate().filter(|(_, q)| q.a < to && q.b > from) {
+        let streets = shop.grounds.streets_now();
+        jobs.push(("교량", i.to_string(), Box::new(move || (Part::Bridge(i), Job::Beside(streets.clone())))));
+    }
+    let (mut streets, mut terrain, mut towns) = (vec![], vec![], vec![]);
+    let mut horizons: Vec<((i32, i32), f64, f64)> = vec![];
+    let mut d = from;
+    while d <= to {
+        let f = course.frame(d);
+        let near = |size: f64| ((f.x / size).floor() as i32, (f.z / size).floor() as i32);
+        let (u, v) = near(250.);
+        let cells: Vec<_> = (-2..=2).flat_map(|i| (-2..=2).map(move |j| (u + i, v + j))).collect();
+        let around: Arc<HashSet<_>> = Arc::new(cells.iter().copied().collect());
+        for cell in cells {
+            if !streets.iter().any(|(c, _)| *c == cell) {
+                streets.push((cell, around.clone()));
+            }
+        }
+        if !terrain.contains(&near(4096.)) {
+            terrain.push(near(4096.));
+        }
+        if horizons.last().is_none_or(|(c, ..)| *c != (u, v)) {
+            horizons.push(((u, v), f.x, f.z));
+        }
+        towns.push((f.x, f.z));
+        d += 50.;
+    }
+    for (cell, around) in streets {
+        jobs.push(("도로 칸", format!("{cell:?}"), Box::new(move || (Part::Plot(Plot::Street(cell)), Job::Plot(Order::Street(around.clone()))))));
+    }
+    for cell in terrain {
+        jobs.push(("지형", format!("{cell:?}"), Box::new(move || (Part::Plot(Plot::Terrain(cell)), Job::Plot(Order::Plain)))));
+    }
+    let mut tiles: Vec<(i32, i32)> = vec![];
+    for (x, z) in &towns {
+        let (u, v) = ((x / 176.).floor() as i32, (z / 176.).floor() as i32);
+        let around = (-4..=4).flat_map(|i| (-4..=4).map(move |j| (u + i, v + j)));
+        for k in around {
+            if !tiles.contains(&k) {
+                tiles.push(k);
+            }
+        }
+    }
+    for k in tiles {
+        let close = |(x, z): &(f64, f64)| {
+            let [a, b] = [k.0, k.1].map(|v| (v as f64 + 0.5) * 176.);
+            (a - x).hypot(b - z) < 700.
+        };
+        if let Some((x, z)) = towns.iter().find(|p| close(p)) {
+            let near = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+            jobs.push(("건물 칸", format!("{k:?}"), Box::new(move || (Part::Town(cityscape::Job::Tile(k, LightMode::Day, near)), Job::Plain))));
+        }
+    }
+    for (cell, x, z) in horizons {
+        let at = [x.to_bits(), z.to_bits()];
+        jobs.push(("원경", format!("{cell:?}"), Box::new(move || (Part::Town(cityscape::Job::Horizon(at, LightMode::Day)), Job::Plain))));
+    }
+
+    // 앱처럼 처음 한 번씩 만든 뒤, 같은 것을 되풀이해 계산만의 시간을 얻는다.
+    let mut table: Vec<(&str, String, Cost, Cost)> = vec![];
+    // PERF_ONLY="선로 칸"이면 그 종류만, PERF_REPEAT=n이면 n번씩. 표본 추출기를 붙일 때 쓴다.
+    let only = std::env::var("PERF_ONLY").unwrap_or_default();
+    let repeat = std::env::var("PERF_REPEAT").ok().and_then(|n| n.parse().ok()).unwrap_or(4).max(2);
+    for (kind, name, job) in jobs.iter().filter(|j| j.0.contains(&only)) {
+        let mut costs = vec![];
+        for _ in 0..repeat {
+            let (key, job) = job();
+            let m = Meter::start();
+            let made = shop.make(key, job);
+            costs.push(m.stop());
+            made.discard(&shop.kit);
+        }
+        let best = costs[1..].iter().copied().min_by(|a, b| a[3].total_cmp(&b[3])).unwrap();
+        table.push((kind, name.clone(), costs[0], best));
+    }
+    let mut kinds: Vec<&str> = vec![];
+    for (kind, ..) in &table {
+        if !kinds.contains(kind) {
+            kinds.push(kind);
+        }
+    }
+    for kind in kinds {
+        let mut mine: Vec<_> = table.iter().filter(|t| t.0 == kind).collect();
+        series(&format!("{kind} 처음"), &mine.iter().map(|t| t.2).collect::<Vec<_>>());
+        series(&format!("{kind} 다시"), &mine.iter().map(|t| t.3).collect::<Vec<_>>());
+        mine.sort_by(|a, b| b.3[3].total_cmp(&a.3[3]));
+        for (_, name, first, best) in mine.iter().take(5) {
+            println!(r#"{{"slow":"{kind} {name}","first":{first:.3?},"best":{best:.3?}}}"#);
+        }
+    }
+    drop(world);
+    Ok(())
+}
+
+fn main() -> Result<(), String> {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let mut option = |name: &str| {
+        let at = args.iter().position(|a| a == name)?;
+        args.remove(at);
+        (at < args.len()).then(|| args.remove(at))
+    };
+    let size = option("--size").unwrap_or("1440x810".into());
+    let size = size.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?])).ok_or("--size WxH")?;
+    let out = option("--out");
+    let view = match option("--view").as_deref() {
+        None | Some("cab") => View::Cab,
+        Some("front") => View::Front,
+        Some("exterior") => View::Exterior,
+        Some("drone") => View::Drone,
+        Some("passenger") => View::Passenger,
+        Some(v) => return Err(format!("시점 {v}")),
+    };
+    let weather = option("--weather").unwrap_or("clear".into());
+    let time = option("--time").unwrap_or("12:00".into());
+    let [what, key, station, dir, rest @ ..] = &args[..] else {
+        return Err("perf-native <frame|pieces|open|ride> <계통> <역> <1|-1> [수]".into());
+    };
+    let number: f64 = rest.first().map_or(Ok(600.), |n| n.parse()).map_err(|_| "수")?;
+    let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public"));
+    seoul_port::seoul::city::set_source_dir(public);
+    let railway = step("노선 자료", Railway::open)?;
+    let line = railway.line(key).ok_or("계통 없음")?;
+    let index = line.stops.iter().position(|s| s.name == *station).ok_or("역 없음")?;
+    let pick = Pick {
+        key: key.clone(),
+        index,
+        dir: dir.parse().map_err(|_| "방향")?,
+        booking: None,
+        vehicle: line.train.number.clone(),
+    };
+    let prefs = Preferences {
+        quality: Quality::High,
+        time,
+        weather: Weather::parse(&weather).ok_or("날씨")?,
+        shake: false,
+        ..Preferences::default()
+    };
+    let setup = Setup { railway, pick, prefs };
+    println!(r#"{{"run":"{what} {key} {station} {dir}","load":{:.0},"size":{size:?}}}"#, load());
+    match what.as_str() {
+        "frame" => frames(&setup, public, view, size, number as usize, out.as_deref()),
+        "pieces" => pieces(&setup, number),
+        "ride" => ride(&setup, public, view, size, number, out.as_deref()),
+        "open" => open(&setup, public, view, size, rest.first().is_some_and(|r| r == "cold")).map(|_| ()),
+        _ => Err(format!("할 일 {what}")),
+    }
+}

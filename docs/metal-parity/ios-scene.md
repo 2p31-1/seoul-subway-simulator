@@ -7,7 +7,6 @@
 | 웹 페이지와 Metal | 기본 | WKWebView 안의 웹 코드 | Rust(Metal) · 웹 |
 | **네이티브** | `-NativeGame 1` | Rust | Rust(Metal) · Rust |
 | 네이티브 비교용 | `-NativeGame web`, `SEOUL_RUST_FEATURES=web-oracle`로 빌드 | 앱 안의 JavaScriptCore | Rust(Metal) · Rust |
-| 이전 네이티브 | `-SceneWeb 0` | 이전 Rust 장면과 Swift 조작판 | Rust |
 
 ## 네이티브 화면
 
@@ -47,7 +46,7 @@ Swift는 레이어, 입력, 오디오 세션, 수명주기만 맡는다. 게임�
 | 2. 장면 | 연결됨. 남은 차이는 [port-progress.md](port-progress.md) |
 | 3. 운행 | 연결됨([port-game.md](port-game.md)) |
 | 4. 화면 | 연결됨([native-ui.md](native-ui.md), [touch-ui.md](touch-ui.md)) |
-| 5. 네이티브 화면을 기본으로 바꾸고 WKWebView 화면, `Scene/`, JavaScriptCore 연결, 이전 네이티브 화면 삭제 | 하지 않음. 실기기에서 프레임·메모리·발열·소리를 확인하고 전체 화면 비교 지표가 웹 경로보다 떨어지지 않아야 한다 |
+| 5. 네이티브 화면을 기본으로 바꾸고 WKWebView 화면, `Scene/`, JavaScriptCore 연결 삭제 | 하지 않음(이전 네이티브 화면만 지움). 실기기에서 프레임·메모리·발열·소리를 확인하고 전체 화면 비교 지표가 웹 경로보다 떨어지지 않아야 한다 |
 
 ### 확인
 
@@ -84,10 +83,23 @@ iOS 27.0 시뮬레이터(iPhone 17 Pro)에서 3호선 옥수 터치 시험을 �
 
 **새로 설치한 앱은 훨씬 느리다.** Metal이 셰이더를 기기에서 처음 컴파일하기 때문이다. 부하가 약 500일 때 2호선 강남 객실을 여는 데 47초가 걸렸고 그중 42초가 첫 그림이었다. 두 번째 실행부터는 2.6~3.9초다. 그래픽을 `낮음`으로 처음 바꿀 때도 4.7초 멈춘다(캐시가 있으면 0.26초). 재려면 앱을 지우고 다시 설치한다.
 
+#### 1호선 갱구
+
+`PortalTests`는 새로 설치한 앱으로 서울역을 떠나 지하에서 지상으로 나온다. 앱은 33 ms 넘게 새 그림이 나오지 않은 때를 `late`에 [첫 그림부터 초, ms]로 적는다(`-SceneWebLog 5`는 `Documents/web.txt`, `-NativeGameSeconds 5`는 `native.txt`). 시뮬레이터에서 한 번씩 잰 값이며 부하 평균은 수정 전 138~291, 수정 뒤 130~145라 차이에 부하의 몫이 섞여 있다. 시험 도구가 화면 요소를 찾는 동안에도 앱이 잠깐 멈추므로 절대값은 기준으로 쓰지 않는다.
+
+| 항목 | 처음 보는 셰이더를 기다림 | 뒤에서 만듦 |
+|---|---|---|
+| 임시 화면: 기록(CPU) 최대 | 890 ms | 57 ms |
+| 임시 화면: 가장 긴 간격(첫 그림 제외) | 1,012 ms | 203 ms |
+| 임시 화면: 100 ms를 넘은 간격 | 46번 | 16번 |
+| 네이티브: 첫 장면까지 | 66.8초 | 29.9초 |
+| 네이티브: 가장 긴 간격 | 재지 못함 | 140 ms |
+
+뒤에서 만드는 렌더러는 이 문서를 쓸 때 합치는 중이었다. 60 Hz로 끊김 없이 달리는지는 바쁘지 않은 기계나 실기기에서 다시 재야 한다.
+
 ### 기본 화면으로 바꾼 뒤 지울 것
 
 - `native/ios/Scene/`, `SceneWebHost.swift`, `SceneWebViewController.swift`, `SceneMetalView.swift`, `scripts/copy-scene.sh`가 만드는 `scene*` 자료, `host/ios_view.rs`
-- `GameViewController.swift`와 이전 조작판·노선 선택·설정 화면(Swift), `src/ios.rs`의 이전 C ABI. `hid_key`는 남긴다
 - `ios_app.rs`의 `Player`와 `web` 인자. macOS의 `--live`가 없어지면 `host/jsc.rs`, `sim/page.rs`, `sim/worker.rs`, `js/`도 함께 지운다
 
 ### 확인하지 않은 것
@@ -146,7 +158,7 @@ WKWebView(투명, 위)                                  앱
 - **무음**: 시뮬레이터에서는 `SEOUL_AUDIO=1`이 아니면, 실기기에서는 `SEOUL_MUTE=1`이면 오디오 문맥을 시작하지 않고 음성도 읽지 않는다.
 - **하늘 HDR**: 파일 경로로만 보낸다. 빌드 순서가 잘못되어 화소 배열(17 MB)로 보냈을 때 장면이 하얗게 나왔다. 화소 배열로 받은 HDR이 왜 그렇게 그려지는지는 확인하지 않았다.
 
-`-SceneWeb 0`으로 실행하면 이전의 네이티브 화면이 나온다. 개발용 실행 인자는 `SceneWebViewController.swift`에 있다.
+개발용 실행 인자는 `SceneWebViewController.swift`에 있다.
 
 ## 확인
 
@@ -213,4 +225,4 @@ macOS에서 `allow-jit` 권한 없이 서명한 실행 파일로 쟀다. 1/60초
 - 최소 지원 버전인 iOS 17과 iPad에서는 실행하지 않았다.
 - 차단 모드(Lockdown Mode)에서는 WebKit의 JIT도 꺼진다. 장면 준비와 갱신이 JavaScriptCore 표의 JIT 없는 값만큼 느려질 것으로 본다(확인하지 않음).
 - 인스턴스 배열은 쓰는 개수가 아니라 버퍼 전체를 보낸다. 옥수에서는 프레임 묶음 약 150 KB의 대부분이다.
-- 앱에는 이전 네이티브 화면의 코드와 자료도 남아 있다.
+- 앱에는 이전 네이티브 화면의 글꼴(Pretendard)이 남아 있다.

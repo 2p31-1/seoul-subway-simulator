@@ -1,0 +1,64 @@
+// Drives to compare step by step. Each is a pose of poses.json with, besides,
+// fps (steps per second), seconds, every (steps between two pictures), acts
+// before a step at a time in seconds, flight keys to hold, and shake. 'ride' hands the train to
+// the automatic driver, which both editions compute alike.
+const ride=[{at:0,do:'ride'}]
+export const drives=[
+  {id:'oksu-cab',note:'옥수 운전실에서 문 닫힘, 출발, 동호대교, 압구정 정차와 문 열림',
+    route:'K3',station:'옥수',doors:true,acts:ride,seconds:165,every:6},
+  {id:'geumho-tunnel',note:'옥수에서 금호 쪽 터널 진입, 운전실',
+    route:'K3',dir:-1,station:'옥수',offset:40,speed:30,acts:ride,seconds:45,every:3},
+  {id:'oksu-portal',note:'금호 쪽 터널에서 옥수로 진출, 운전실',
+    route:'K3',station:'옥수',offset:-560,speed:55,acts:ride,seconds:45,every:3},
+  {id:'seoul-portal',note:'1호선 서울역에서 남영 쪽 갱구로 진출, 운전실',
+    route:'K1',station:'서울역',offset:60,speed:40,acts:ride,seconds:45,every:1},
+  {id:'cheongnyangni-portal',note:'1호선 청량리에서 회기 쪽 갱구로 진출, 운전실',
+    route:'K1',dir:-1,station:'청량리',offset:20,speed:40,acts:ride,seconds:45,every:3},
+  {id:'namyeong-tunnel',note:'1호선 남영에서 서울역 쪽 갱구로 진입, 앞 시점',
+    route:'K1',dir:-1,station:'남영',offset:1050,speed:55,view:'front',acts:ride,seconds:35,every:3},
+  {id:'hoegi-tunnel',note:'1호선 회기에서 청량리 쪽 갱구로 진입, 앞 시점',
+    route:'K1',station:'회기',offset:650,speed:55,view:'front',acts:ride,seconds:35,every:3},
+  {id:'hangang-exterior',note:'한강철교를 건너는 열차, 외부 시점',
+    route:'K1',station:'용산',offset:700,speed:60,view:'exterior',acts:ride,seconds:60,every:3},
+  {id:'hangang-drone',note:'한강철교를 건너는 열차, 드론 시점',
+    route:'K1',station:'용산',offset:900,speed:65,view:'drone',acts:ride,seconds:40,every:3},
+  {id:'platform-arrival',note:'지하 승강장에서 본 진입, 정차, 승강장 문과 승객',
+    route:'K2',station:'강남',offset:-260,speed:50,view:'free',spot:[240,-4.2,2.6],yaw:150,acts:ride,seconds:60,every:3},
+  {id:'saloon-doors',note:'객실에서 본 정차와 문 동작',
+    route:'K3',station:'압구정',offset:-160,speed:40,view:'passenger',acts:ride,seconds:50,every:3},
+  {id:'cheongdam-rain-night',note:'비 오는 밤 청담대교에서 청담 쪽 터널 진입, 앞 시점',
+    route:'K7',station:'자양',offset:420,speed:60,view:'front',time:'22:00',weather:'rain',acts:ride,seconds:60,every:3},
+  {id:'front-shake',note:'흔들림을 켠 지상 주행, 앞 시점',shake:true,
+    route:'K3',station:'옥수',offset:300,speed:75,view:'front',acts:ride,seconds:15,every:3},
+  {id:'changeover',note:'남태령 교직·교류 전환 구간, 운전실',
+    route:'K4',station:'남태령',offset:200,speed:50,acts:ride,seconds:50,every:6},
+  {id:'dusk-falls',note:'낮에서 해 질 녘으로 바뀌는 순간, 뚝섬 고가 앞 시점',
+    route:'K2',station:'뚝섬',offset:100,speed:40,view:'front',time:'16:20',acts:ride,seconds:65,every:6},
+  {id:'night-falls',note:'해 질 녘에서 밤으로 바뀌는 순간, 성수 드론 시점',
+    route:'K2',station:'성수',offset:-300,speed:40,view:'drone',time:'17:33',acts:ride,seconds:65,every:6},
+  {id:'snow-fields',note:'눈 오는 연천 들판, 앞 시점',
+    route:'K1',station:'연천',offset:2000,speed:90,view:'front',weather:'snow',acts:ride,seconds:40,every:6},
+  {id:'crossing',note:'백빈 건널목 차단기와 길, 앞 시점',
+    route:'Kc',station:'용산',offset:150,speed:45,view:'front',acts:ride,seconds:50,every:6},
+  {id:'gaehwa-depot',note:'개화 출발과 차량기지, 앞 시점',
+    route:'K9',station:'개화',doors:true,view:'front',acts:ride,seconds:70,every:6},
+  {id:'terminus',note:'인천 종착, 승강장에서 본 정차와 전원 하차',
+    route:'K1',station:'인천',offset:-120,speed:30,view:'free',spot:[100,4.4,2.75],yaw:180,time:'08:00',acts:ride,seconds:80,every:6},
+  {id:'buffer-crash',note:'완충기 충돌, 외부 시점',
+    route:'K1',station:'인천',offset:-60,speed:60,notch:5,view:'exterior',seconds:10,every:1},
+  {id:'overspeed',note:'곡선 과속 탈선, 외부 시점',
+    route:'K4',dir:-1,station:'산본',offset:1205,speed:90,notch:5,view:'exterior',seconds:10,every:1},
+  {id:'glide-yeouido',note:'여의도 상공 활공',
+    route:'K1',station:'용산',offset:1400,speed:60,view:'glide',hold:['right'],acts:ride,seconds:40,every:3},
+  {id:'free-flight',note:'성수 거리 위를 앞으로 나는 자유 시점',
+    route:'K2',station:'성수',offset:-250,speed:40,view:'free',spot:[0,30,22],hold:['forward','fast'],acts:ride,seconds:30,every:3},
+  {id:'window-river',note:'창가 자리에서 본 한강철교',
+    route:'K1',station:'용산',offset:1000,speed:70,view:'window',acts:ride,seconds:40,every:6}
+]
+const base={dir:1,offset:0,view:'cab',yaw:0,pitch:0,time:'12:00',date:'2026-03-20',weather:'clear',speed:0,notch:0,
+  doors:false,hud:false,headlight:true,foglight:false,size:[1440,810],elapsed:3,tags:[],shake:false,hold:[],fps:30}
+/** Complete drives in the form of selectPoses(), with acts by step. */
+export const loadDrives=()=>drives.map(d=>{
+  const o={...base,...d}
+  return {...o,steps:Math.round(o.seconds*o.fps),acts:(o.acts??[]).map(({at,...a})=>({...a,step:Math.round(at*o.fps)+1}))}
+})

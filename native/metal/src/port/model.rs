@@ -1,6 +1,7 @@
 //! What the scene code hands to the renderer: flat lists of draws whose
 //! buffers can be copied to the GPU as they are.
 use crate::geom::{Box3, Extra, Geometry, Matrix4, Sphere, Vector3, v3};
+use crate::js;
 use crate::material::Mat;
 use std::sync::Arc;
 
@@ -29,6 +30,11 @@ impl Instance {
         }
         m
     }
+}
+
+#[inline(always)]
+fn wide(v: &[f32; 3]) -> Vector3 {
+    v3(v[0] as f64, v[1] as f64, v[2] as f64)
 }
 
 /// Vertices of a coach, packed by train/geometry.rs.
@@ -165,7 +171,25 @@ impl Draw {
         };
         let mut sphere = Sphere::default();
         for i in &self.instances {
-            sphere.union(*base.clone().apply_matrix4(i.matrix()));
+            let [x, y, z, t] = &i.columns;
+            let (x, y, z, t) = (wide(x), wide(y), wide(z), wide(t));
+            let (u, v, w) = (base.center.x, base.center.y, base.center.z);
+            // `Sphere::apply_matrix4` for a matrix without perspective.
+            let part = Sphere::new(
+                v3(
+                    x.x * u + y.x * v + z.x * w + t.x,
+                    x.y * u + y.y * v + z.y * w + t.y,
+                    x.z * u + y.z * v + z.z * w + t.z,
+                ),
+                base.radius * js::max(js::max(x.length_sq(), y.length_sq()), z.length_sq()).sqrt(),
+            );
+            // Parts well inside the sphere of those before them leave it as
+            // it is. The micrometre covers the rounding of `union`.
+            let room = sphere.radius - part.radius - 1e-6;
+            if part.radius >= 0. && room > 0. && part.center.distance_to_squared(sphere.center) < room * room {
+                continue;
+            }
+            sphere.union(part);
         }
         self.sphere = Some(sphere);
     }
@@ -254,4 +278,29 @@ pub trait SceneSink {
     /// Replace part of a canvas texture: x, y, width and height from the
     /// top left, and tightly packed RGBA8 rows.
     fn write_texture(&mut self, texture: u64, rect: [u32; 4], pixels: &[u8]);
+}
+
+/// Skipping the parts inside the sphere must not change a bit of it.
+#[test]
+fn bound_is_the_union_of_every_part() {
+    use crate::geom::{Color, Euler, IcosahedronGeometry, Quaternion};
+    use crate::scene::geometry::random;
+    let shape = Arc::new(IcosahedronGeometry(1., 0).translate(0.3, -0.2, 0.1).bound());
+    for round in 0..400 {
+        let r = random(round as f64 * 77.);
+        // From a cluster to a chunk far from the origin.
+        let (far, spread) = ([0., 1e3, 2e5][round % 3], [0.01, 1., 60.][round / 3 % 3]);
+        let mut place = || far + (r.next() - 0.5) * spread;
+        let parts: Vec<_> = (0..300)
+            .map(|_| {
+                let at = v3(place(), place() * 0.1, place());
+                let turn = *Quaternion::default().set_from_euler(Euler::new(r.next() * 6., r.next() * 6., r.next()));
+                let size = v3(r.next() * 0.1, r.next() * spread * 0.02, r.next());
+                Instance::new(Matrix4::new().compose(at, turn, size), Color::default().to_array())
+            })
+            .collect();
+        let mut plain = Sphere::default();
+        parts.iter().for_each(|i| drop(plain.union(*shape.sphere.unwrap().apply_matrix4(i.matrix()))));
+        assert_eq!(Draw::instanced(&shape, Mat::BASE, parts).sphere, Some(plain), "round {round}");
+    }
 }

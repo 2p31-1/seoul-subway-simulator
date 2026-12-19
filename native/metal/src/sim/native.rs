@@ -115,7 +115,7 @@ pub struct Native {
 /// `low` tells which shaders are needed first.
 fn renderer(device: &g::Device, queue: &g::Queue, public: &Path, low: bool) -> Box<Renderer> {
     let renderer = Renderer::new(device.clone(), queue.clone(), public.into());
-    renderer.warm_for(low);
+    renderer.warm_for(seoul_render::warm::Origin::Native, low);
     Box::new(renderer)
 }
 fn pixels(w: &Window) -> [u32; 2] {

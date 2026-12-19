@@ -4,6 +4,7 @@
 //! ```sh
 //! cargo run --release -p seoul-port --features oracle --example play -- K3 옥수 1 60 [drive|ride]
 //! cargo run --release -p seoul-port --features oracle --example play -- all 20    # 모든 계통 양방향, 기다리지 않음
+//! cargo run --release -p seoul-port --features oracle --example play -- again 6   # 두 노선을 오가며 힙이 느는지
 //! ```
 use seoul_port::game::{Action, Effect, Game, Key, KeyPress, Stage as GameStage};
 use seoul_port::scene::world::RailWorld;
@@ -76,6 +77,25 @@ impl Player {
         }
     }
 }
+/// Bytes of the heap in use, in MB. What was freed does not count, even if
+/// the system has not got it back, so a leak shows here.
+fn heap() -> f64 {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Statistics {
+        blocks: u32,
+        size: usize,
+        most: usize,
+        reserved: usize,
+    }
+    unsafe extern "C" {
+        fn malloc_zone_statistics(zone: *mut std::ffi::c_void, out: *mut Statistics);
+    }
+    let mut out = Statistics::default();
+    // SAFETY: the structure is malloc_statistics_t, and null means all zones.
+    unsafe { malloc_zone_statistics(std::ptr::null_mut(), &mut out) };
+    out.size as f64 / 1048576.
+}
 fn report(name: &str, times: &mut [f64]) {
     times.sort_by(f64::total_cmp);
     let at = |q: f64| times.get(((times.len() as f64 - 1.) * q) as usize).copied().unwrap_or(0.);
@@ -115,6 +135,20 @@ fn main() {
         }
         println!("실패 {}: {}", failed.len(), failed.join(", "));
         std::process::exit(i32::from(!failed.is_empty()));
+    }
+    if let [again, times] = &args[..]
+        && again == "again"
+    {
+        // The heap has to stay the same once the files are read.
+        for k in 0..times.parse().unwrap() {
+            for (key, station) in [("K3", "옥수"), ("K7", "자양")] {
+                let line = railway.line(key).unwrap();
+                let index = line.stops.iter().position(|s| s.name == station).unwrap();
+                trip(&railway, &pick(key, index, 1.), Mode::Ride, 4., false);
+                println!("{k} {key} 뒤 힙에서 쓰는 중 {:.1} MB", heap());
+            }
+        }
+        return;
     }
     let [key, station, dir, seconds, rest @ ..] = &args[..] else { panic!("play <계통> <역> <1|-1> <초> [drive|ride]") };
     let mode = if rest.first().is_some_and(|m| m == "ride") { Mode::Ride } else { Mode::Drive };

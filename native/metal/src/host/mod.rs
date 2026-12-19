@@ -2,6 +2,7 @@
 //! `web-oracle` the web code itself runs in JavaScriptCore, as the reference
 //! for comparisons. Nothing of it is built otherwise.
 pub mod gaps;
+pub mod hid;
 pub mod pose;
 
 #[cfg(feature = "web-oracle")]

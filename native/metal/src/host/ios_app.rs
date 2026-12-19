@@ -481,7 +481,7 @@ pub unsafe extern "C" fn seoul_metal_app_key(
     pressed: bool,
     modifiers: u32,
 ) -> bool {
-    let Some(key) = crate::ios::hid_key(hid_usage) else {
+    let Some(key) = crate::host::hid::hid_key(hid_usage) else {
         return false;
     };
     // winit's names are those of KeyboardEvent.code.

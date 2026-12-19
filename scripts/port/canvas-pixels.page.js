@@ -24,7 +24,7 @@ Recorder.prototype.measureText=function(text){
 }
 
 export function start(cases){
-  window.pixels=async({name,every,only,...rest})=>{
+  window.pixels=async({name,every,from,only,...rest})=>{
     cpu=rest.cpu
     // 게임은 글꼴을 다 읽은 뒤에 장면을 만든다. 이 기계에 없는 글꼴은 게임에서도 빠진다.
     await Promise.all([...document.fonts].map(f=>f.load().catch(()=>{})))
@@ -73,19 +73,19 @@ export function start(cases){
     const pending=[]
     const keep=(label,c)=>{
       if(only&&!label.includes(only))return
-      if(seen++%every)return
+      if(seen++%every!==from)return
       const id=pack(c,new Map());out.texture.push({image:id,name:label});count++
       if(size>1e8)pending.push(flush())
     }
     await cases({
       draw(label,width,height,paint){
         if(only&&!label.includes(only))return
-        if(seen%every){seen++;return}
+        if(seen%every!==from){seen++;return}
         const c=canvas();made.pop();c.width=width;c.height=height;paint(c.getContext('2d'),width,height);keep(label,c)
       },
       capture(label,run){
-        const from=made.length,value=run()
-        made.slice(from).forEach((c,i)=>keep(label+'.'+i,c))
+        const first=made.length,value=run()
+        made.slice(first).forEach((c,i)=>keep(label+'.'+i,c))
         return value
       },
       give(){}
