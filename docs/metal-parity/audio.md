@@ -46,7 +46,7 @@ iOS는 통화나 알람 때 큐를 멈추고, 시스템의 음향 서비스가 �
 2. `Sound::play()`: 믹서, 환승곡, 음성에 전달
 3. `Sound::replies()`: 페이지에 돌려줄 호출. 음성 목록(`game.setVoices`)과 발화 진행(`game.spoken`)
 
-iOS 앱의 기본 화면은 WKWebView에서 웹 페이지를 실행하므로 소리와 방송도 웹 코드가 직접 낸다. 앱 전용 주소(`seoul://`)에서 AudioWorklet, `field.wav`, 음성 목록을 쓸 수 있는 것을 macOS의 WebKit으로 확인했다.
+iOS 앱의 이전 화면(`-SceneWeb 1`)은 WKWebView에서 웹 페이지를 실행하므로 소리와 방송도 웹 코드가 직접 낸다. 기본 화면은 위의 Rust 경로를 쓴다. 앱 전용 주소(`seoul://`)에서 AudioWorklet, `field.wav`, 음성 목록을 쓸 수 있는 것을 macOS의 WebKit으로 확인했다.
 
 이전에 따로 만든 Metal 장면과 그 소리 추정 코드는 지웠다.
 
