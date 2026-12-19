@@ -28,6 +28,7 @@ required-features = ["oracle"]
 
 [[example]]
 name = "world-scene"
+required-features = ["oracle"]
 
 [[example]]
 name = "train-swap"

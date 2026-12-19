@@ -14,7 +14,7 @@ import {cover,points,roads} from './flora.mjs'
 await loadHanWater()
 const kit=await surfaces()
 kit.set('Seoul foliage',new MeshStandardMaterial())
-const cells=(route,list,whole=true)=>async()=>{
+const made=async route=>{
   const {course,input}=await trip(route),envelope=new Clearance(course)
   const land=new SeoulLand(new Scene(),course,kit,envelope)
   Object.assign(land,{cover:riverCover(course,cover),woodland:points,hamlet:jeongokLots(cover,roads),
@@ -22,6 +22,17 @@ const cells=(route,list,whole=true)=>async()=>{
     plantingClear:(x,z,w)=>(Math.floor(x/37)+Math.floor(z/53))%4!==0||w<2.5,
     onTrack:(x,z,w)=>(Math.floor((x+w)/61)+Math.floor(z/47))%5===0,
     roofAt:(x,z)=>Math.floor(x/29+z/31)%6===0?40:-Infinity})
+  return {course,input,land}
+}
+/** 먼 숲과 전곡 마을의 마당. 지도 건물은 건물 시험이 다루므로 뺀다. */
+const skyline=(route,x,z)=>async()=>{
+  const {course,input,land}=await made(route),b=new Batch(course,kit,'Skyline'),towers=[]
+  land.towers={}
+  land.skyline(b,x,z,row=>towers.push(row.slice(0,7)))
+  return {input:{...input,skyline:[x,z]},output:{towers:Float64Array.from(towers.flat()),draws:b.finish().group}}
+}
+const cells=(route,list,whole=true)=>async()=>{
+  const {course,input,land}=await made(route)
   const output=[],streets=[]
   for(const [i,j] of list){
     const rows=roads[i+','+j]??[]
@@ -47,6 +58,8 @@ const cells=(route,list,whole=true)=>async()=>{
 }
 // 전곡의 주택 터·농지·숲, 영종도 물가의 숲, 한양대 언덕, 뚝섬과 옥수의 산책로.
 export default {
+  village:skyline('K1',7900,-51800),
+  hills:skyline('Kc',34000,-7400),
   jeongok:cells('K1',[[29,-210],[30,-209],[31,-209],[31,-208],[32,-208],[31,-222],[33,-232]]),
   yeongjong:cells('Ke',[[-142,7],[-141,8],[-139,8],[-142,11],[-170,28]]),
   campus:cells('K2',[[23,3],[23,4],[24,4]]),
