@@ -614,7 +614,8 @@ impl GroundStream {
             BuiltPlot::Model(model) => model,
             BuiltPlot::Street(piece) => {
                 let Plot::Street(cell) = plot else { unreachable!("a street for another plot") };
-                let StreetPiece { street, fields, pavement, fixtures, lanes, walkers, signs } = *piece;
+                let StreetPiece { mut street, mut fields, mut pavement, mut fixtures, lanes, walkers, mut signs } = *piece;
+                signs.claim([&mut pavement, &mut fixtures, &mut fields, &mut street]);
                 let [pavement, fixtures, fields, street] = [pavement, fixtures, fields, street].map(|m| Shown::new(m, sink));
                 let street = Street { street, fields, pavement, fixtures, lanes, walkers, _signs: signs, serial: self.serials };
                 self.serials += 1;
