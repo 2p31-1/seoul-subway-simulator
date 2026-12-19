@@ -650,6 +650,6 @@ impl Native {
 }
 
 fn patch(p: core::Patch) -> Patch {
-    let glass = p.glass.iter().map(|g| Glass { rect: g.rect, radius: g.radius, sigma: g.sigma, opacity: g.opacity });
+    let glass = p.glass.iter().map(|g| Glass { rect: g.rect, radius: g.radius, sigma: g.sigma, opacity: g.opacity, shade: g.shade.clone() });
     Patch { size: p.size, rect: p.rect, glass: glass.collect(), pixels: p.pixels }
 }

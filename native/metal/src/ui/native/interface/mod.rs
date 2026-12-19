@@ -7,7 +7,7 @@ use crate::{
     act::{Act, Choice},
     canvas::surface::{Image, Surface},
     core::{
-        Glass, Hands, Painter, Patch, Tree, Ui,
+        Glass, Hands, Painter, Patch, Shade, Tree, Ui,
         paint::{behind, bounds, veiled},
         style::{BLOCK, Overflow},
     },
@@ -144,7 +144,7 @@ struct Small {
     hud: TouchHud,
     surface: Surface,
     /// The same behind the frosted panels of a menu.
-    veiled: Option<Surface>,
+    veiled: Option<(Surface, Vec<Option<Arc<Shade>>>)>,
     /// What the fingers act on.
     trip: Option<Trip>,
     shown: bool,
@@ -415,7 +415,7 @@ impl Interface {
     }
     /// The picture of the small controls as it lies below the rest.
     pub fn controls_picture(&self) -> Option<&Surface> {
-        self.small.as_ref().map(|s| s.veiled.as_ref().unwrap_or(&s.surface))
+        self.small.as_ref().map(|s| s.veiled.as_ref().map_or(&s.surface, |v| &v.0))
     }
     pub fn surface(&self) -> &Surface {
         &self.surface
@@ -510,12 +510,20 @@ impl Interface {
     }
     fn patches(&mut self, parts: Vec<[i32; 4]>) -> Vec<Patch> {
         let size = (self.surface.width as u32, self.surface.height as u32);
-        let glass = self.painter.glass().to_vec();
-        if parts.is_empty() && self.sent != glass {
-            self.sent.clone_from(&glass);
+        let mut glass = self.painter.glass().to_vec();
+        let same = self.sent == glass;
+        self.sent.clone_from(&glass);
+        // On small screens the controls on their own picture hide the scene.
+        if let Some((_, shades)) = self.small.as_ref().and_then(|s| s.veiled.as_ref()) {
+            for (g, shade) in glass.iter_mut().zip(shades) {
+                if shade.is_some() {
+                    g.shade.clone_from(shade);
+                }
+            }
+        }
+        if parts.is_empty() && !same {
             return vec![Patch { size, rect: [0; 4], pixels: Vec::new(), glass }];
         }
-        self.sent.clone_from(&glass);
         let row = self.surface.width * 4;
         let cut = |rect: [i32; 4]| {
             let (from, to) = (rect[0] as usize * 4, rect[2] as usize * 4);
@@ -525,7 +533,7 @@ impl Interface {
                 pixels.extend_from_slice(&self.surface.pixels()[y * row + from..y * row + to]);
             }
             if let Some(small) = &self.small {
-                behind(small.veiled.as_ref().unwrap_or(&small.surface), rect, &mut pixels);
+                behind(small.veiled.as_ref().map_or(&small.surface, |v| &v.0), rect, &mut pixels);
             }
             Patch { size, rect, pixels, glass: glass.clone() }
         };

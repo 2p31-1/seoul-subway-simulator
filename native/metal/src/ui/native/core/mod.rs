@@ -9,5 +9,5 @@ pub mod style;
 pub mod widget;
 mod write;
 pub use layout::{Field, Fit, Node, Picture, Shape, Span, Stroke, Tree};
-pub use paint::{Glass, Painter, Patch};
+pub use paint::{Glass, Painter, Patch, Shade};
 pub use widget::{Hands, Ui};
