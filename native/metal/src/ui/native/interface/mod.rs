@@ -551,6 +551,7 @@ impl Interface {
                     muted: self.prefs.muted,
                     waiting: self.waiting,
                     map,
+                    moving: self.map.moving(),
                     art,
                     scroll: offset(Act::Aside),
                 };

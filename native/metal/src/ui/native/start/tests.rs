@@ -241,6 +241,7 @@ fn matches_chromium() {
             muted: true,
             waiting: false,
             map: None,
+            moving: false,
             art: image,
             scroll: case.aside,
         };
