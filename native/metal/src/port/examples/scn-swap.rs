@@ -8,12 +8,13 @@
 //! ```
 //!
 //! `.bare.scn` has the track taken out, to show what the swap covers.
-use seoul_port::material::Surfaces;
+use seoul_port::material::{Material, Surfaces};
 use seoul_port::model::Model;
-use seoul_port::oracle::{course, read};
+use seoul_port::oracle::{Value, course, read};
+use seoul_port::scene::verge::{VergeLand, set_verge_land};
 use seoul_port::scene::way::track_section;
 use seoul_port::scn::Packet;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 fn main() {
@@ -22,6 +23,20 @@ fn main() {
     let input = read(&mut std::fs::read(format!("{base}.port")).unwrap().as_slice());
     let course = course(&input);
     let kit = Surfaces::open();
+    if input["asked"]["ground"].some().is_some() {
+        let ground = answers(&input["asked"]["ground"]);
+        let [planting, piers] = ["plantingClear", "railPierClear"].map(|k| answers(&input["asked"][k]));
+        set_verge_land(
+            &course,
+            VergeLand {
+                ground: Some(Box::new(move |x, z| ground(x, z, 0.))),
+                planting_clear: Box::new(move |x, z, w| planting(x, z, w) != 0.),
+                rail_pier_clear: Some(Box::new(move |x, z, r| piers(x, z, r) != 0.)),
+            },
+        );
+    }
+    // Planted by the city, which the packet keeps.
+    kit.set("Seoul foliage", Material::standard());
     let mut objects = HashSet::new();
     let mut models: Vec<Model> = vec![];
     for chunk in input["chunks"].list() {
@@ -40,5 +55,16 @@ fn main() {
         if !missing.is_empty() {
             println!("  materials not in the packet: {}", missing.join(", "));
         }
+    }
+}
+
+/// What the web terrain answered, for the same questions. Another question
+/// means that the port went a different way.
+fn answers(list: &Value) -> impl Fn(f64, f64, f64) -> f64 + Send + Sync + use<> {
+    let known: HashMap<[u64; 3], f64> =
+        list.nums().chunks(4).map(|q| ([q[0], q[1], q[2]].map(|v| (v + 0.).to_bits()), q[3])).collect();
+    move |x, z, w| {
+        let key = [x, z, w].map(|v| (v + 0.).to_bits());
+        *known.get(&key).unwrap_or_else(|| panic!("the web never asked the terrain for {x}, {z}, {w}"))
     }
 }

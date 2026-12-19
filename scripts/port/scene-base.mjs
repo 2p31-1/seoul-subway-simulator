@@ -19,6 +19,18 @@ const run=async p=>{
   let quiet=0,now=performance.now()
   for(let i=0;i<400&&quiet<5;i++){await new Promise(r=>setTimeout(r,30));host.render(now+=250);quiet=host.pending()?0:quiet+1}
   const w=host.world,c=w.course
+  // 선로 칸은 지형에 높이와 빈자리를 묻는다. 칸을 다시 만들며 답을 적어 두면 이식 코드가 같은 답을 쓴다.
+  const land=w.city?.land??Object.values(w).map(v=>v?.land).find(v=>v?.plantingClear),asked={}
+  if(land){
+    for(const name of ['ground','plantingClear','railPierClear']){
+      const list=asked[name]=[],own=land[name].bind(land)
+      land[name]=(...q)=>{const v=own(...q);list.push(q[0],q[1],name==='ground'?0:q[2],+v);return v}
+    }
+    for(const b of w.track.values())b.dispose()
+    w.track.clear();w.core=NaN
+    for(let i=0;i<3;i++)host.render(now+=16)
+    for(const name in asked)delete land[name]
+  }
   const chunks=[...w.track].map(([i,b])=>{const ids=[];b.group.traverse(o=>ids.push(o.id));return {index:i,objects:ids}})
   // 타는 편성과 마주 오는 편성. 재질은 묶음의 물체 번호로 찾는다.
   const trains=[w.train,w.traffic?.other].filter(t=>t?.cars[0]?.visible).map(t=>{
@@ -28,7 +40,7 @@ const run=async p=>{
       own:t===w.train,car:w.listenerCar,objects,cars:t.cars.map(car=>[...car.matrixWorld.elements])}
   })
   const frame=host.take()
-  return {buffer:frame,port:JSON.stringify({trains,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks}),errors:host.errors}
+  return {buffer:frame,port:JSON.stringify({trains,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks,asked}),errors:host.errors}
 }
 for(const p of selectPoses(await loadPoses(),[term])){
   const context=load(fs.readFileSync(code,'utf8'),code)
