@@ -19,6 +19,7 @@ use crate::scene::oksu_park::oksu_park;
 use crate::scene::powerlines::{self, Data as Power};
 use crate::scene::road_features::load_road_features;
 use crate::scene::road_grade::Clear;
+use crate::scene::road_models::fleet_material;
 use crate::scene::road_traffic::{RoadTraffic, TrafficLane};
 use crate::scene::seoul_facades::{FOLIAGE, SeoulBlock, load_seoul_trees};
 use crate::scene::seoul_land::{LandData, SeoulLand};
@@ -113,6 +114,9 @@ impl Grounds {
     }
     pub fn new(land: &Arc<SeoulLand>, kit: &Arc<Surfaces>, hills: Arc<Hills>, power: Arc<Power>) -> Arc<Self> {
         load_seoul_trees(kit);
+        // Stations and estates park cars only when the material is there, and
+        // they are built on other threads before the first car drives.
+        fleet_material(kit);
         corridor_material(kit);
         // `excludeTunnel`: the hill stays whole, only what reaches into the
         // tunnel is cut away.
