@@ -571,6 +571,58 @@ mod tests {
 
     /// Milliseconds this thread has run, which other work on the machine
     /// disturbs less than the clock on the wall.
+    /// A booked train runs, and every lamp of the line changes when and as it
+    /// does on the web. Only the instances `update` names are written.
+    #[test]
+    fn lamps_follow_a_run() {
+        use crate::scene::world::state::signals;
+        use crate::seoul::service::{Call, SignalTrain};
+        use crate::simulation::{Mode, Phase, Simulation, tests::journey};
+        let kit = Surfaces::open();
+        check("scene/signal_run", |_, input| {
+            let calls = |v: &Value| -> Vec<Call> {
+                v.list().iter().map(Value::nums).map(|c| Call::new(c[0], c[1], c[2])).collect()
+            };
+            let (c, plan) = journey(input);
+            let mut plan = (*plan).clone();
+            let mut service = (**plan.service.as_ref().unwrap()).clone();
+            service.opposing = input["opposing"].list().iter().map(calls).collect();
+            service.signal_trains = input["signal"].some().map(|l| {
+                let train = |t: &Value| SignalTrain {
+                    calls: calls(&t["calls"]),
+                    reverse: t["reverse"].bool(),
+                    express: t["express"].bool(),
+                };
+                l.list().iter().map(train).collect()
+            });
+            plan.service = Some(service.into());
+            let mut sim = Simulation::new(c.clone(), plan.into(), Mode::Ride).unwrap();
+            let b = Batch::new(&c, &kit, "");
+            let mut lamps = wayside(&b, -180., c.length + 180.).unwrap();
+            lamps.attach(&b.finish());
+            let mut written = lamps.instances.clone();
+            let mut shown = vec![[-1f32; 3]; written.len()];
+            let (estimates, mut changes) = (Estimates::default(), vec![]);
+            for tick in 0..4800 {
+                if sim.phase == Phase::End {
+                    break;
+                }
+                if let Some(range) = lamps.update(&signals(&sim, &estimates)) {
+                    written[range.clone()].copy_from_slice(&lamps.instances[range]);
+                }
+                for (i, lens) in written.iter().enumerate() {
+                    if shown[i] != lens.color {
+                        shown[i] = lens.color;
+                        changes.extend([tick as f32, i as f32]);
+                        changes.extend(lens.color);
+                    }
+                }
+                sim.step(0.25);
+            }
+            Value::object([("changes", Value::F32(changes)), ("position", sim.position.into())])
+        });
+    }
+
     fn cpu() -> f64 {
         unsafe extern "C" {
             fn clock_gettime_nsec_np(clock: u32) -> u64;
