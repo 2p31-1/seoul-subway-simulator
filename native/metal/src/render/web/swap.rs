@@ -40,6 +40,7 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
     let bare = bare.write();
     renderer.apply(&bare)?;
     renderer.surfaces(kit.clone());
+    renderer.settle();
     let without = shoot(&mut renderer, ".bare")?;
     let mut ids = vec![];
     for chunk in chunks {

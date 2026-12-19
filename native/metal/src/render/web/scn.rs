@@ -396,6 +396,9 @@ pub struct Pass {
     /// `draws`를 푼 목록. 생략된 목록은 직전 것으로 채운다.
     #[serde(skip)]
     pub list: Vec<u32>,
+    /// 이 패스에서만 숨길 이식한 모델의 번호.
+    #[serde(skip)]
+    pub hidden: Vec<u64>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
