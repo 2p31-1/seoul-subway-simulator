@@ -1,6 +1,7 @@
 // 후처리(src/scene/post.ts의 Film)만 Chrome에서 실행한다. 만든 색·깊이 그림을 넣고 나온 화면을 파일로 남긴다.
 //   node scripts/parity/film.mjs <폴더>
 //   FILM_CASES=<폴더> cargo test --release -p seoul-render --lib -- --ignored --nocapture film   # native/metal에서
+// 환경맵을 거칠기마다 거른 것과 역 경계에서 섞은 것(blendProbe)은 radiance.*에 남긴다.
 // 폴더에 사례마다 <이름>.json(설정), .half(RGBA16F), .depth(f32), .rgba(Chrome의 결과)가 생긴다. 줄은 아래에서 위로 놓인다.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -78,7 +79,58 @@ try{
     fs.writeFileSync(file+'.rgba',Buffer.from(out.rgba,'base64'))
     console.log(name,set.size.join('x'),out.gpu)
   }
+  // 환경맵. 하늘과 역사처럼 밝기가 크게 다른 파노라마 둘을 거르고 섞는다.
+  const set={size:[1024,512],weight:.37,yaw:.8},[w,h]=set.size
+  const panoramas=[0,1].map(hall=>{
+    const half=new Uint16Array(w*h*4)
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const u=x/w,v=y/h,strip=hall&&v>.72&&(u*8%1)<.3,sun=!hall&&Math.hypot(u-.3,(v-.8)/2)<.012
+      const c=hall?strip?[9,9.5,10]:[.2+.1*Math.sin(u*25),.17+v*.1,.12]:sun?[60,55,42]:v<.5?[.14,.16+.05*Math.cos(u*19),.08]:[.3+v*.3,.5+v*.3,1.1]
+      for(let i=0;i<3;i++)half[(y*w+x)*4+i]=toHalf(c[i])
+      half[(y*w+x)*4+3]=0x3c00
+    }
+    return Buffer.from(half.buffer)
+  })
+  const cubes=await page.evaluate(radiance,{...set,panoramas:panoramas.map(b=>b.toString('base64'))})
+  fs.writeFileSync(path.join(folder,'radiance.set'),JSON.stringify({...set,cubes:cubes.map(c=>[c.name,c.size,c.lods])}))
+  fs.writeFileSync(path.join(folder,'radiance.half'),Buffer.concat(panoramas))
+  fs.writeFileSync(path.join(folder,'radiance.f32'),Buffer.concat(cubes.map(c=>Buffer.from(c.data,'base64'))))
+  console.log('radiance',cubes.map(c=>[c.name,c.size,c.lods].join(' ')).join(', '))
 }finally{await browser.close()}
+
+// 페이지 안에서 실행한다. 큐브마다 거칠기 단계, 면 순서로 f32 RGBA를 돌려준다.
+function radiance({size:[w,h],weight,yaw,panoramas}){
+  const {T,Film}=window.Page??Page
+  const renderer=new T.WebGLRenderer({canvas:document.createElement('canvas'),antialias:false,alpha:false,stencil:false})
+  renderer.toneMapping=T.NoToneMapping;renderer.outputColorSpace=T.SRGBColorSpace
+  const film=new Film(renderer),pmrem=new T.PMREMGenerator(renderer),gl=renderer.getContext()
+  const [base,station]=panoramas.map(s=>{
+    const t=new T.DataTexture(new Uint16Array(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer),w,h,T.RGBAFormat,T.HalfFloatType)
+    t.mapping=T.EquirectangularReflectionMapping;t.minFilter=t.magFilter=T.LinearFilter;t.colorSpace=T.LinearSRGBColorSpace;t.needsUpdate=true
+    return pmrem.fromEquirectangular(t)
+  })
+  const mixed=film.blendProbe(base,station,weight,yaw)
+  const read=(name,texture,size,lods)=>{
+    const id=renderer.properties.get(texture).__webglTexture,parts=[],buffer=gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)
+    for(let lod=0;lod<lods;lod++)for(let f=0;f<6;f++){
+      const side=size>>lod,out=new Float32Array(side*side*4)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_CUBE_MAP_POSITIVE_X+f,id,lod)
+      gl.readPixels(0,0,side,side,gl.RGBA,gl.FLOAT,out)
+      parts.push(new Uint8Array(out.buffer))
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+    const error=gl.getError()
+    if(error)throw Error('WebGL '+error)
+    const all=new Uint8Array(parts.reduce((n,p)=>n+p.length,0))
+    let at=0,text=''
+    for(const p of parts){all.set(p,at);at+=p.length}
+    for(let i=0;i<all.length;i+=32766)text+=btoa(String.fromCharCode(...all.subarray(i,i+32766)))
+    return {name,size,lods,data:text}
+  }
+  const lods=base.texture.mipmaps.length
+  return [read('base',base.texture,base.width,lods),read('station',station.texture,station.width,lods),read('mixed',mixed,base.width,lods)]
+}
 
 // 페이지 안에서 실행한다. 그림을 화소 그대로 쓰는 판 하나가 장면이다.
 function develop(set){

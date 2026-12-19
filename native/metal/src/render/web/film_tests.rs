@@ -1,7 +1,7 @@
 //! 같은 색·깊이 그림을 넣었을 때 Chrome의 후처리와 같은 화소가 나오는지 본다.
 //! 자료는 `node scripts/parity/film.mjs <폴더>`가 만든다.
 use super::{Film, Frame, HDR};
-use crate::{gpu::DEPTH, scene::Renderer};
+use crate::{environment::{Filtered, Filters}, gpu::DEPTH, scene::Renderer, texture::from_half};
 use serde::Deserialize;
 use std::{fs, path::Path};
 use wgpu as g;
@@ -133,4 +133,105 @@ fn film_same_as_chrome() {
         }
     }
     assert!(wrong.is_empty(), "Chrome과 다름: {wrong:?}");
+}
+
+#[derive(Deserialize)]
+struct Radiance {
+    size: [u32; 2],
+    weight: f64,
+    yaw: f64,
+    cubes: Vec<(String, u32, u32)>,
+}
+
+/// 거칠기 단계, 면 순서로 모든 화소를 읽는다.
+fn cube(device: &g::Device, queue: &g::Queue, cube: &Filtered) -> Vec<f32> {
+    let mut out = vec![];
+    for lod in 0..cube.lods {
+        let side = cube.size >> lod;
+        let stride = (side * 8).next_multiple_of(g::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let buffer = device.create_buffer(&g::BufferDescriptor {
+            label: None,
+            size: u64::from(stride * side * 6),
+            usage: g::BufferUsages::COPY_DST | g::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            g::TexelCopyTextureInfo { mip_level: lod, ..cube.texture.as_image_copy() },
+            g::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: g::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: Some(side) },
+            },
+            g::Extent3d { width: side, height: side, depth_or_array_layers: 6 },
+        );
+        queue.submit([encoder.finish()]);
+        buffer.map_async(g::MapMode::Read, .., |r| r.unwrap());
+        device.poll(g::PollType::wait_indefinitely()).unwrap();
+        let data = buffer.slice(..).get_mapped_range().unwrap();
+        for row in data.chunks_exact(stride as usize) {
+            out.extend(row[..side as usize * 8].as_chunks().0.iter().map(|b| from_half(u16::from_le_bytes(*b))));
+        }
+    }
+    out
+}
+
+/// `PMREMGenerator`로 거른 환경맵과 `Film.blendProbe`로 섞은 것.
+#[test]
+#[ignore = "FILM_CASES 폴더와 GPU가 필요하다"]
+fn film_radiance_same_as_chrome() {
+    let folder = std::env::var("FILM_CASES").expect("FILM_CASES=<scripts/parity/film.mjs가 만든 폴더>");
+    let read = |kind: &str| fs::read(Path::new(&folder).join("radiance").with_extension(kind)).unwrap();
+    let set: Radiance = serde_json::from_slice(&read("set")).unwrap();
+    let mut renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public").into()).unwrap();
+    let gpu = &mut renderer.gpu;
+    let mut filters = Filters::new(&gpu.device);
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    let [width, height] = set.size;
+    let images = read("half");
+    let [base, station] = [0, 1].map(|k| {
+        let desc = g::TextureDescriptor {
+            label: None,
+            size: g::Extent3d { width, height, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: g::TextureDimension::D2,
+            format: HDR,
+            usage: g::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        };
+        let data = images.chunks_exact(images.len() / 2).nth(k).unwrap();
+        let image = gpu.device.create_texture_with_data(&gpu.queue, &desc, Default::default(), data);
+        filters.panorama(gpu, &mut encoder, &image.create_view(&Default::default()), width)
+    });
+    let mixed = filters.blend(gpu, &mut encoder, &base, &station, set.weight, set.yaw);
+    gpu.queue.submit([encoder.finish()]);
+    let web = read("f32");
+    let mut web = web.as_chunks().0.iter().map(|b| f32::from_le_bytes(*b));
+    let mut worst = 0f32;
+    for ((name, size, lods), ours) in set.cubes.iter().zip([&base, &station, &mixed]) {
+        assert_eq!((ours.size, ours.lods), (*size, *lods), "{name}");
+        let ours = cube(&gpu.device, &gpu.queue, ours);
+        let mut at = 0;
+        for lod in 0..*lods {
+            let n = ((size >> lod) * (size >> lod) * 4) as usize;
+            for face in 0..6 {
+                // 절댓값이 작은 화소는 0.01을 기준으로 잰다.
+                let (mut off, mut most) = (0, 0f32);
+                for a in &ours[at..at + n] {
+                    let b = web.next().unwrap();
+                    let d = (a - b).abs() / b.abs().max(0.01);
+                    off += usize::from(d > 0.002);
+                    most = most.max(d);
+                }
+                at += n;
+                worst = worst.max(most);
+                if off > 0 {
+                    println!("{name} 단계 {lod} 면 {face}: 0.2% 넘게 다른 값 {off}/{n}, 최대 {:.3}%", most * 100.);
+                }
+            }
+        }
+        println!("{name}: 여기까지 최대 차이 {:.4}%", worst * 100.);
+    }
+    assert!(web.next().is_none());
+    assert!(worst < 0.01, "Chrome과 {:.2}% 다름", worst * 100.);
 }
