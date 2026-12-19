@@ -379,6 +379,8 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         fill,
         dots,
         bounce,
+        // Set by `oncoming` once the other trains have moved.
+        beam: Spot::default(),
         fog: Fog { color: *palette.dark.clone().lerp(palette.inside, station * 0.65).lerp(air, outside), density },
         backdrop,
         backdrop_color: palette.dark,
