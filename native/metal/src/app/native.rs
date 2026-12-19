@@ -144,6 +144,7 @@ impl Replay<'_> {
         self.clock += 1. / 60.;
         let start = Instant::now();
         let drawn = self.game.drawn;
+        let known = self.game.renderer().map_or(0, |r| r.gpu.pipelines());
         let patches = self.game.frame(self.clock * 1000., self.setup.wall + self.clock * 1000.);
         let spent = start.elapsed().as_secs_f64() * 1e3;
         for patch in &patches {
@@ -154,8 +155,10 @@ impl Replay<'_> {
             self.game.renderer().expect("it has drawn").wait();
             let spent = start.elapsed().as_secs_f64() * 1e3;
             self.times[1].push(spent);
-            if spent > 500. {
-                println!("느린 화면 {:.2}초 {spent:.0} ms", self.clock);
+            if spent > 250. {
+                let [scene, record] = self.game.spent.map(|t| t.as_secs_f64() * 1e3);
+                let new = self.game.renderer().map_or(0, |r| r.gpu.pipelines()) - known;
+                println!("느린 화면 {:.2}초 {spent:.0} ms: 운행·장면 {scene:.0}, 기록 {record:.0}, 새 파이프라인 {new}", self.clock);
             }
         }
         if let Some(sound) = &mut self.game.sound {
@@ -307,13 +310,13 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.step();
                 r.screen.save(r.game.scene(), Path::new(rest))?;
             }
-            "memory" => println!("메모리 {rest}: {:.0} MB", super::live::resident()),
+            "memory" => println!("메모리 {rest}: {:.0} MB", super::live::footprint()),
             "mark" => r.times.iter_mut().for_each(Vec::clear),
             _ => return Err(format!("알 수 없는 명령: {line}")),
         }
     }
     if let (Some(path), Some(sound)) = (record, &r.game.sound) {
-        std::fs::write(path, sound.wav()).map_err(|e| format!("{}: {e}", path.display()))?;
+        sound.save(path)?;
         println!("Saved {}", path.display());
     }
     for (name, times) in ["운행·장면·기록", "GPU 완료까지"].into_iter().zip(&mut r.times) {

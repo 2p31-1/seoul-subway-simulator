@@ -2,8 +2,8 @@
 //! 웹과의 비교는 scripts/port/coverage-parts.mjs가 한다. 부르는 순서도 거기에 있다.
 //! PORT_PARTS가 없으면 건너뛴다.
 #![cfg(feature = "oracle")]
+use seoul_port::material::Surfaces;
 use seoul_port::model::Model;
-use seoul_port::scene::materials::*;
 use seoul_port::{oracle, pmd, scene};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -21,10 +21,12 @@ fn parts_at_every_input() {
         let made = catch_unwind(AssertUnwindSafe(|| {
             let course = oracle::course(&case["input"]);
             let kit = Surfaces::open();
+            // 도시가 싣는 나무 재질. 갱구와 선로변이 이것이 있는지에 따라 나무를 심는다.
+            scene::seoul_facades::load_seoul_trees(&kit);
             let start = std::time::Instant::now();
             let mut track = Model::default();
             for cell in case["cells"].list() {
-                track.append(0, scene::way::track_section(&course, &kit, cell[0].num(), cell[1].num()));
+                track.append(0, scene::way::track_section(&course, &kit, cell[0].num(), cell[1].num()).model);
             }
             seconds += start.elapsed().as_secs_f64();
             pmd::dump(id, "track", None, &track, &kit);

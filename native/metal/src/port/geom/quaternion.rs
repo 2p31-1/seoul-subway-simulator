@@ -136,8 +136,7 @@ impl Quaternion {
         self.set(0., 0., 0., 1.)
     }
     pub fn set_from_euler(&mut self, e: Euler) -> &mut Self {
-        let (c1, c2, c3) = (js::cos(e.x / 2.), js::cos(e.y / 2.), js::cos(e.z / 2.));
-        let (s1, s2, s3) = (js::sin(e.x / 2.), js::sin(e.y / 2.), js::sin(e.z / 2.));
+        let [(s1, c1), (s2, c2), (s3, c3)] = [e.x, e.y, e.z].map(|v| js::sin_cos(v / 2.));
         // Products are grouped left to right, so the two terms can be named.
         let (xa, xb) = (s1 * c2 * c3, c1 * s2 * s3);
         let (ya, yb) = (c1 * s2 * c3, s1 * c2 * s3);
@@ -155,8 +154,8 @@ impl Quaternion {
     }
     pub fn set_from_axis_angle(&mut self, axis: Vector3, angle: f64) -> &mut Self {
         let half = angle / 2.;
-        let s = js::sin(half);
-        self.set(axis.x * s, axis.y * s, axis.z * s, js::cos(half))
+        let (s, c) = js::sin_cos(half);
+        self.set(axis.x * s, axis.y * s, axis.z * s, c)
     }
     pub fn set_from_rotation_matrix(&mut self, m: Matrix4) -> &mut Self {
         let e = m.elements;

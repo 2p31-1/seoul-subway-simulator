@@ -37,6 +37,10 @@ final class WebSceneTests: XCTestCase {
         target.tap()
     }
 
+    private func text(_ part: String) -> XCUIElement {
+        app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
+    }
+
     private func wake() {
         app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
     }
@@ -56,12 +60,13 @@ final class WebSceneTests: XCTestCase {
         wake()
         tap("문 닫기")
         XCTAssertTrue(button("문 닫기").waitForNonExistence(timeout: 20))
-        sleep(7)
+        // The trip runs slower than the clock on a busy machine, and power is
+        // refused until the doors are locked.
+        XCTAssertTrue(text("가속해 출발").waitForExistence(timeout: 60), "doors not closed")
         for _ in 0..<5 { button("역행 쪽으로 한 단계").tap() }
-        sleep(6)
-        keep("run")
         // The lever is hidden from accessibility; the distance shows that it moved.
-        XCTAssertFalse(app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '2.00 km'")).firstMatch.exists, "still at the stop")
+        XCTAssertTrue(text("2.00 km").waitForNonExistence(timeout: 60), "still at the stop")
+        keep("run")
         wake()
         tap("시점")
         tap("외부")

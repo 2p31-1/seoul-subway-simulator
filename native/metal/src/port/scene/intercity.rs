@@ -212,6 +212,11 @@ impl IntercityTraffic {
             poses: vec![],
         })
     }
+    /// The kinds of train that can turn up here.
+    pub fn kinds(&self) -> impl Iterator<Item = IntercityKind> {
+        let bridge = self.crossing.as_ref().map(|_| IntercityKind::Eum);
+        self.paths.iter().map(|p| p.kind).chain(bridge)
+    }
     pub fn trains(&self) -> &[Train] {
         &self.trains
     }

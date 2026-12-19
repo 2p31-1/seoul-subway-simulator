@@ -51,7 +51,7 @@ use crate::seoul::seongsu::{ISLAND_PITCH, seongsu_cell, west, yard_cell};
 use crate::seoul::track_spacing::{shared_route, spacing};
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 // Course.tunnel samples every 2 m. At a mesh boundary the short tail of
 // an open span can round into the tunnel or vice versa. The track and its
@@ -1501,8 +1501,21 @@ pub struct TrackSection {
     pub model: Model,
     pub lamps: Option<Lamps>,
 }
-pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64) -> TrackSection {
-    let b = Batch::new(c, kit, "Track");
+#[derive(Default)]
+struct Streets(RwLock<Option<OnStreet>>);
+/// The roads on screen, which keep trees off them in the sections built from
+/// now on. Like `set_verge_land`, call it once the city is there. The check
+/// is asked from the threads that build sections.
+pub fn set_streets(c: &Course, streets: OnStreet) {
+    *c.memo.get(Streets::default).0.write().unwrap() = Some(streets);
+}
+pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> TrackSection {
+    track_beside(c, kit, a, z, c.memo.get(Streets::default).0.read().unwrap().clone())
+}
+/// `track_section` beside the roads that were on screen when it was asked for.
+pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64, streets: Option<OnStreet>) -> TrackSection {
+    let mut b = Batch::new(c, kit, "Track");
+    b.streets = streets;
     let mut lamps = None;
     // Like the web, keep only the lamps of the last span that has any.
     let mut span = |a: f64, z: f64| {
@@ -2179,7 +2192,19 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
 mod tests {
     use super::super::verge::{VergeLand, set_verge_land};
     use super::*;
-    use crate::oracle::{Value, check, course, model};
+    use crate::oracle::{self, Value, check, model};
+    use crate::seoul::seongsu::Roads;
+
+    /// The course of a case, with the roads it shares Seongsu with.
+    fn course(input: &Value) -> Arc<Course> {
+        let mut c = oracle::course(input);
+        if let [a, b, c2, d] = input["roads"].list() {
+            let roads = [a, b, c2, d].map(oracle::course);
+            let track = &mut Arc::get_mut(&mut c).unwrap().track;
+            Arc::make_mut(track).seongsu = Some(Roads::new(move || roads.clone()));
+        }
+        c
+    }
 
     /// FNV-1a over 32-bit words, as in scripts/port/cases/scene/way.mjs.
     fn print(words: impl ExactSizeIterator<Item = u32>) -> Value {
@@ -2232,6 +2257,14 @@ mod tests {
         });
     }
 
+    /// Seconds this thread has run, without the time other programs took.
+    fn cpu_time() -> f64 {
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        const CLOCK_THREAD_CPUTIME_ID: u32 = 16;
+        unsafe { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) as f64 / 1e9 }
+    }
     /// `cargo test -p seoul-port --release --lib -- --ignored --nocapture cost_of_a_cell`
     #[test]
     #[ignore = "a measurement, not a check"]
@@ -2250,9 +2283,9 @@ mod tests {
                 .iter()
                 .map(|k| {
                     let best = (0..3).map(|_| {
-                        let start = std::time::Instant::now();
+                        let start = cpu_time();
                         std::hint::black_box(build(*k));
-                        start.elapsed().as_secs_f64() * 1000.
+                        (cpu_time() - start) * 1000.
                     });
                     (best.fold(f64::INFINITY, f64::min), *k)
                 })

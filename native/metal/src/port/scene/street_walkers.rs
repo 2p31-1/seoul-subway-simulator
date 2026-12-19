@@ -26,7 +26,7 @@ pub struct Side<'a> {
 }
 /// Someone going back and forth on one stretch of sidewalk. A street tile
 /// owns the list of its walkers.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Walker {
     a: Vector3,
     b: Vector3,

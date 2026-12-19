@@ -50,6 +50,9 @@ function show(g){
     lefty:false,fullscreen:!!document.fullscreenEnabled
   }
 }
+// The web game pulses exactly when a finger moves the controller.
+let felt=null
+if(globalThis.navigator)navigator.vibrate=()=>{felt=globalThis.game?.current?.sim?.notch??null;return true}
 const read=g=>({version:version(g),journey:journey(g),trip:trip(g),show:show(g)})
 /** Every frame. The page keeps its own controls, unseen. */
 function frame(known){
@@ -60,9 +63,11 @@ function frame(known){
     if(e&&e.style.visibility!==want)e.style.visibility=want
   }
   if(!on||g.stage!=='on'||g.sim.derailment)return ''
+  const step=felt
+  felt=null
   const v=version(g),prefs=globalThis.game.prefs??{}
   return JSON.stringify({version:v,journey:v===known?null:journey(g),trip:trip(g),
-    show:{...show(g),muted:!!prefs.muted,lefty:!!prefs.lefty},dialog:!!document.querySelector('dialog[open]')})
+    show:{...show(g),muted:!!prefs.muted,lefty:!!prefs.lefty},dialog:!!document.querySelector('dialog[open]'),felt:step})
 }
 /** Requests of the controls, by the names of the web game. */
 const run={

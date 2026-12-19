@@ -12,6 +12,8 @@ export function unpack(bytes){
   const view=r=>r&&new arrays[r.type](blob,r.at,r.bytes/arrays[r.type].BYTES_PER_ELEMENT)
   return {magic,json,view}
 }
+// 웹은 작은 도형의 인덱스를 u16으로, Rust는 늘 u32로 적는다. 자료형이 아니라 값을 비교한다.
+const wide=index=>index&&Uint32Array.from(index)
 const identity=JSON.stringify([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1])
 
 /** 웹 장면 묶음(.scn) → 그리기 목록. trace가 있으면 정점과 인스턴스 구간의 출처를 붙인다. */
@@ -24,8 +26,11 @@ export function webDraws(bytes,trace){
   const image=id=>{
     const i=images.get(id);if(!i)return null
     const {id:_,version,pixels,ops,reset,...rest}=i
-    const deep=v=>Array.isArray(v)?v.map(deep):v&&typeof v==='object'?v.type&&v.at!==undefined?sha(view(v)):
-      v.canvas?{canvas:image(v.canvas)}:v.image?{image:image(v.image)}:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,deep(x)])):v
+    // 경로와 그라디언트의 번호는 장면 전체에서 매긴 것이라, 이 그림에 나온 순서로 다시 매긴다.
+    const serials=new Map(),serial=(kind,n)=>{const k=kind+n;if(!serials.has(k))serials.set(k,serials.size);return serials.get(k)}
+    const deep=v=>Array.isArray(v)?typeof v[0]==='string'&&v[0][0]==='#'?[v[0],serial({'#stop':'gradient','#matrix':'pattern'}[v[0]]??v[0].slice(1),v[1]),...v.slice(2).map(deep)]:v.map(deep):v&&typeof v==='object'?v.type&&v.at!==undefined?sha(view(v)):
+      v.canvas?{canvas:image(v.canvas)}:v.image?{image:image(v.image)}:
+      Number.isInteger(v.path)?{path:serial('path',v.path)}:Number.isInteger(v.gradient)?{gradient:serial('gradient',v.gradient)}:Number.isInteger(v.pattern)?{pattern:serial('pattern',v.pattern)}:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,deep(x)])):v
     return {...rest,...ops&&{ops:sha(JSON.stringify(deep(ops)))},...pixels&&{pixels:sha(view(pixels))}}
   }
   const texture=id=>{
@@ -47,11 +52,13 @@ export function webDraws(bytes,trace){
   const shape=id=>{
     const key='g'+id;if(cache.has(key))return cache.get(key)
     const g=geometry.get(id),attributes=Object.fromEntries(Object.entries(g.attributes).filter(([,r])=>!r.instanced).map(([k,r])=>[k,{size:r.size,data:view(r)}]))
-    const index=view(g.index),out={attributes,index,hash:sha(...Object.entries(attributes).sort().flatMap(([k,a])=>[k,a.data]),index??'')}
+    const index=wide(view(g.index)),out={attributes,index,hash:sha(...Object.entries(attributes).sort().flatMap(([k,a])=>[k,a.data]),index??'')}
     cache.set(key,out);return out
   }
   // 준비용으로 잠깐 만들었다 지운 물체는 목록에 남아 있어도 화면에 나오지 않는다.
   const gone=new Set(json.removed.draw)
+  // 본 화면의 목록에 있는 것만 보인다. 거리에 따라 바뀌는 물체는 Rust가 모두 적으므로 여기서도 남긴다.
+  const main=json.pass?.findLast(p=>p.name==='main'&&p.draws),seen=main&&new Set(view(main.draws))
   return json.draw.filter(d=>!gone.has(d.id)).map(d=>{
     const i=d.instances&&instances.get(d.instances),n=i?.count??0
     const matrix=i&&view(i.matrix),color=i?.color&&view(i.color),rows=i&&new Float32Array(n*15)
@@ -63,7 +70,7 @@ export function webDraws(bytes,trace){
     return {shape:shape(d.geometry),instances:rows,material:m,key:m.name||m.key||m.type,world:d.world,order:d.order,layers:d.layers,
       cast:d.cast,receive:d.receive,culled:d.culled,kind:d.kind,range:d.range,
       owner:from('object',d.object),geometryOwner:from('geometry',d.geometry),materialOwner:from('material',d.material),
-      visible:materials.has(d.material),spans:trace?.spans.get(d.geometry),parts:trace?.parts.get(d.object)}
+      visible:materials.has(d.material),shown:!seen||seen.has(d.id)||!!d.range,spans:trace?.spans.get(d.geometry),parts:trace?.parts.get(d.object)}
   })
 }
 /** Rust 시험이 Model::draws를 적은 파일 → 같은 그리기 목록. 형식은 docs/metal-parity/port-progress.md. */
@@ -71,7 +78,7 @@ export function nativeDraws(bytes){
   const {magic,json,view}=unpack(bytes)
   if(magic!=='PMD1')throw Error('PMD1 형식이 아님: '+magic)
   return {input:json.input,module:json.module,draws:json.draws.map(d=>{
-    const attributes=Object.fromEntries(Object.entries(d.shape.attributes).map(([k,r])=>[k,{size:r.size,data:view(r)}])),index=view(d.shape.index)
+    const attributes=Object.fromEntries(Object.entries(d.shape.attributes).map(([k,r])=>[k,{size:r.size,data:view(r)}])),index=wide(view(d.shape.index))
     return {...d,shape:{attributes,index,hash:sha(...Object.entries(attributes).sort().flatMap(([k,a])=>[k,a.data]),index??'')},
       instances:view(d.instances),key:d.material?.name||d.material?.key||'',world:d.world??JSON.parse(identity),owner:json.module}
   })}
@@ -176,11 +183,28 @@ export function digest(draws){
  * exact는 비트 동일, near는 f32 끝자리 limit개 이내, off는 그보다 큰 차이, missing은 짝이 없음. */
 export function compare(web,native,{only,limit=1}={}){
   const result={},at=o=>result[o]??={exact:0,near:0,off:0,missing:0,extra:0,flags:0,worst:0,first:null}
-  const wanted=web.filter(d=>!only||shares(d).some(s=>only.has(s.owner))),free=new Set(native)
+  const wanted=web.filter(d=>d.shown!==false&&(!only||shares(d).some(s=>only.has(s.owner)))),free=new Set(native)
   const size=d=>d.instances?d.instances.length/15:d.shape.attributes.position?.data.length/3||0
-  // 재질 이름, 도형, 크기가 모두 같은 것부터 짝짓고 남은 것은 조건을 줄여 짝짓는다.
-  const keys=[d=>[d.key,!!d.instances,d.shape.hash,size(d)],d=>[d.key,!!d.instances,d.instances?d.shape.hash:'',size(d)],
-    d=>[d.key,!!d.instances,d.instances?d.shape.hash:''],d=>[!!d.instances,d.shape.hash,size(d)],d=>[d.key,!!d.instances,size(d)],d=>[d.key,!!d.instances]]
+  // 열차마다 붙는 재질 이름의 구분은 웹에 없다.
+  for(const d of native)d.key=d.key.replace(/^(Rolling stock) \w+ \//,'$1 /')
+  // 내용까지 같은 것부터 짝짓는다. 칸마다 같은 도형을 같은 수만큼 두는 일이 많아 개수만으로는 다른 칸과 짝지어진다.
+  // 남은 것은 조건을 줄여 짝짓는다. 첫 인스턴스의 위치가 같으면 같은 칸으로 본다.
+  const rows=new Map(),content=d=>{let h=rows.get(d);if(!h)rows.set(d,h=d.instances?sha(d.instances):'');return h}
+  const first=d=>d.instances?[...d.instances.subarray(9,12)].join():d.world.slice(12,15).map(Math.fround).join()
+  const keys=[d=>[d.key,d.shape.hash,content(d),first(d),d.cast,d.receive,d.layers],d=>[d.key,d.shape.hash,content(d)],
+    d=>[d.key,!!d.instances,d.shape.hash,size(d),first(d)],d=>[d.key,!!d.instances,d.shape.hash,first(d)],
+    d=>[d.key,!!d.instances,d.shape.hash,size(d)],d=>[d.key,!!d.instances,d.instances?d.shape.hash:'',size(d)],
+    d=>[d.key,!!d.instances,d.instances?d.shape.hash:''],d=>[!!d.instances,d.shape.hash,size(d)],
+    // 이름 없는 셰이더는 웹이 쓰지 않는 속성을 빼기도 하므로 위치만 본다.
+    d=>[!!d.instances,sha(d.shape.attributes.position?.data??''),size(d)],d=>[d.key,!!d.instances,size(d)],d=>[d.key,!!d.instances]]
+  const settle=(d,n)=>{
+    const at=new Map(),list=n.instances.slice(),used=new Set(),row=(a,i)=>a.subarray(i*15,i*15+15),name=r=>[...r].map(v=>v+0).join()
+    for(let i=0;i<size(n);i++){const k=name(row(n.instances,i));at.has(k)?at.get(k).push(i):at.set(k,[i])}
+    const left=[]
+    for(let i=0;i<size(d);i++){const j=at.get(name(row(d.instances,i)))?.shift();if(j===undefined)left.push(i);else{used.add(j);list.set(row(n.instances,j),i*15)}}
+    let j=0;for(const i of left){while(used.has(j))j++;used.add(j);list.set(row(n.instances,j),i*15)}
+    n.instances=list
+  }
   const pair=new Map()
   for(const key of keys){
     const index=new Map()
@@ -196,6 +220,8 @@ export function compare(web,native,{only,limit=1}={}){
   }
   for(const d of wanted){
     const n=pair.get(d)
+    // 인스턴스의 순서만 다르면 그림은 같다. 불투명한 것은 순서를 맞춰 놓고 비교한다.
+    if(n&&d.instances&&n.instances&&!d.material.transparent&&size(d)===size(n)&&content(d)!==content(n))settle(d,n)
     for(const s of shares(d)){
       if(only&&!only.has(s.owner))continue
       const o=at(s.owner)
@@ -223,7 +249,7 @@ export function compare(web,native,{only,limit=1}={}){
       if(n.material)for(const [k,v] of Object.entries(n.material))if(k!=='key'&&k!=='name'&&k in d.material&&!isDeepStrictEqual(v,d.material[k])){o.flags++;o.first??=`${d.key} 재질 ${k}: 웹 ${JSON.stringify(d.material[k])} Rust ${JSON.stringify(v)}`}
     }
   }
-  for(const n of free)at(n.owner??'?').extra+=size(n)
+  for(const n of free){const o=at(n.owner??'?');o.extra+=size(n);o.first??=`웹에 없는 그리기: ${n.key} ${size(n)}개`}
   return result
 }
 export const passed=r=>!r.off&&!r.missing&&!r.extra&&!r.flags

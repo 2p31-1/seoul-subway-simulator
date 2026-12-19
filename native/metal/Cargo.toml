@@ -35,8 +35,8 @@ pollster = "0.4"
 rail-core = { path = "../core" }
 seoul-canvas = { path = "src/canvas" }
 seoul-port = { path = "src/port" }
-seoul-ui = { path = "src/ui/native" }
 seoul-render = { path = "src/render/web" }
+seoul-ui = { path = "src/ui/native" }
 seoul-play = { path = "src/play" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
