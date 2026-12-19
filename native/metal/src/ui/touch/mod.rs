@@ -576,7 +576,9 @@ impl TouchHud {
             let nth = count.entry(spot.part).or_default();
             let which = *nth;
             *nth += 1;
-            if matches!(spot.part, Part::Panel | Part::Lever | Part::Handle(_)) {
+            // The next stop never changes the colours of its button. What it
+            // shows does, and has no transition.
+            if matches!(spot.part, Part::Panel | Part::Lever | Part::Handle(_) | Part::Stops) {
                 continue;
             }
             // Icons of the colour of the letters follow these, others change
@@ -585,6 +587,15 @@ impl TouchHud {
             let mut letters = false;
             for &k in &owned {
                 let text = matches!(draws[k], draw::Draw::Text { .. });
+                // Small boxes are signs and bars in the button, not its own
+                // background.
+                let small = match &draws[k] {
+                    draw::Draw::Fill(a, ..) | draw::Draw::Ring(a, ..) => a.w < spot.area.w / 2. || a.h < spot.area.h / 2.,
+                    _ => false,
+                };
+                if small {
+                    continue;
+                }
                 if let Some((kind, _, c)) = ink(&mut draws[k]) {
                     if kind == 2 && text && !letters {
                         (letters, wanted[2]) = (true, Some(*c));
