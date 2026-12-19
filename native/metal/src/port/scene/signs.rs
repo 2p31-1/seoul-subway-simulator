@@ -2,6 +2,7 @@
 //!
 //! Every line of the Seoul network has a code starting with `K`, so the
 //! drawings the web keeps for the Tokyo lines are not here.
+use super::geometry::Batch;
 use super::korean_signs::{
     address, among, hue, is_korail, korean_signs, poster, same, sign_operator, station_font, Agency, KoreanSigns, NAMWIRYE_READING,
 };
@@ -69,6 +70,16 @@ impl Sheet {
 /// Paints the sheets on a few threads at once. The materials are still made in
 /// the order of the list, which settles the order of their draws.
 pub fn paint_all(kit: &Surfaces, sheets: &[Sheet]) {
+    paint(kit, &sheets.iter().collect::<Vec<_>>());
+}
+/// Paints only the sheets that hang somewhere in these batches. The web paints
+/// every sheet of a station, also the route map (the dearest) where no wall
+/// carries one. Call it before `Batch::finish`, which looks the
+/// materials up.
+pub fn paint_shown(kit: &Surfaces, sheets: &[Sheet], batches: &[&Batch]) {
+    paint(kit, &sheets.iter().filter(|s| batches.iter().any(|b| b.uses(s.key))).collect::<Vec<_>>());
+}
+fn paint(kit: &Surfaces, sheets: &[&Sheet]) {
     let next = AtomicUsize::new(0);
     let pictures: Vec<OnceLock<Texture>> = sheets.iter().map(|_| OnceLock::new()).collect();
     let work = || {

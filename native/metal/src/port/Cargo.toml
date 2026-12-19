@@ -37,6 +37,10 @@ name = "world-scene"
 name = "train-swap"
 required-features = ["oracle"]
 
+[[example]]
+name = "sign-swap"
+required-features = ["oracle"]
+
 [dependencies]
 rail-core = { path = "../../../core" }
 bytemuck = { version = "1", features = ["derive"] }
