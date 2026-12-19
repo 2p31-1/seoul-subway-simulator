@@ -30,7 +30,7 @@ cargo test -p seoul-port --release --lib -- scene::yongsan scene::guro scene::gu
 
 ## 장면 전체 비교
 
-`world-scene`으로 만든 장면 전체를 웹 장면과 모듈별로 견준다. 담당 구간의 입력은 23개이며 `scripts/port/coverage-extra.json`에 오류동, 용산 북쪽, 구로 삼각선, 노량진 남쪽을 더했다. 23곳 모두에서 위 표의 모듈이 차이 0이었다.
+`world-scene`으로 만든 장면 전체를 웹 장면과 모듈별로 견준다. 담당 구간의 입력은 25개이며 `scripts/port/coverage-extra.json`에 오류동, 용산 북쪽, 구로 삼각선, 노량진 남쪽, 마곡대교를 더했다. 위 표의 모듈은 나온 곳마다(1~6곳) 차이 0이었다. yongsan-traffic은 직접 그리는 것이 없어 이 비교에 나오지 않으며 모듈 시험으로만 본다.
 
 ```sh
 cargo run --release -p seoul-port --features oracle --example world-scene -- <폴더> K1a-s144 K1a-s135-600     # native/metal에서
