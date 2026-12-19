@@ -8,6 +8,7 @@ import {trackSection} from '../../src/scene/way.ts'
 import {Station} from '../../src/scene/station.ts'
 import {departure,seoulNetwork} from '../../src/seoul/network.ts'
 import {loadHanWater} from '../../src/scene/riverside.ts'
+import {loadSeoulTrees} from '../../src/scene/seoul-facades.ts'
 let database,net
 /** part는 track(60 m 칸들) 또는 station(역 하나). 돌려주는 것은 .scn 바이트다. */
 globalThis.part=async({route,from,dir,cells,station,part})=>{
@@ -19,8 +20,12 @@ globalThis.part=async({route,from,dir,cells,station,part})=>{
   const {plan,tracks}=departure(database,route,from,dir,undefined,'312025')
   const course=new Course(plan.line,plan.dir,tracks),kit=new Surfaces(),scene=new T.Scene(),renderer=new HostRenderer()
   await kit.load(()=>{})
+  // 도시가 싣는 나무 재질. 갱구와 선로변이 이것이 있는지에 따라 나무를 심는다.
+  await loadSeoulTrees(kit)
   if(part==='track')for(const [a,z] of cells)scene.add(trackSection(course,kit,a,z).group)
   else new Station(course,kit,course.stations[station],net,scene)
+  // 거리에 따라 하나만 보이는 물체는 Rust처럼 모든 단계를 적는다.
+  scene.traverse(o=>{if(o.isLOD){o.autoUpdate=false;for(const level of o.levels)level.object.visible=true}})
   const camera=new T.PerspectiveCamera()
   renderer.render(scene,camera)
   return renderer.packer.take()

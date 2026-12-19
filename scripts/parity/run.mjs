@@ -28,7 +28,7 @@ const {values:o,positionals}=parseArgs({allowPositionals:true,options:{run:{type
   before:{type:'string'},scene:{type:'string'},live:{type:'boolean'},fresh:{type:'boolean'},'web-only':{type:'boolean'},list:{type:'boolean'},help:{type:'boolean',short:'h'}}})
 if(o.help){console.log(help);process.exit()}
 if(!['lens','web','native'].includes(o.camera))throw Error('--camera lens|web|native')
-if(o.scene&&!['chrome','node','app'].includes(o.scene))throw Error('--scene chrome|node|app')
+if(o.scene&&!['chrome','node','app','native'].includes(o.scene))throw Error('--scene chrome|node|app|native')
 // The scene dump reads the same list in its own process.
 if(o.poses)process.env.PARITY_POSES=resolve(o.poses)
 const poses=selectPoses(await loadPoses(o.poses&&resolve(o.poses)),positionals)

@@ -1,12 +1,35 @@
 //! For development: put ported models into a scene packet of the web, so
 //! the packet renderer draws both and the pictures can be compared. The
 //! format is in docs/metal-parity/scn-format.md. The app does not use this.
-use crate::geom::ExtraData;
-use crate::material::Surfaces;
+use crate::geom::{ExtraData, Geometry, Vertex, v3};
+use crate::material::{Blending, Material, Side, Surfaces};
 use crate::model::{CoachGeometry, CoachVertex, Draw, Model, Shape, Topology};
+use crate::texture::{Filter, Image, Wrap};
 use serde_json::{Value as J, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+
+/// Points placed as instances, as the one cloud of vertices the web has. The
+/// packet renderer reads a vertex per point and leaves instances out.
+fn cloud(d: &Draw) -> Option<Draw> {
+    let Shape::Standard(g) = &d.shape else { return None };
+    if d.topology != Topology::Points || d.instances.is_empty() {
+        return None;
+    }
+    let mut out = Geometry::default();
+    out.has.color = true;
+    for i in &d.instances {
+        for v in &g.vertices {
+            let [x, y, z] = v.position.map(f64::from);
+            let at = *v3(x, y, z).apply_matrix4(i.matrix());
+            let position = [at.x, at.y, at.z].map(|c| c as f32);
+            let color = std::array::from_fn(|k| v.color[k] * i.color[k]);
+            out.vertices.push(Vertex { position, color, ..*v });
+        }
+    }
+    let shape = Shape::Standard(Arc::new(out.bound()));
+    Some(Draw { shape, instances: vec![], ..d.clone() })
+}
 
 pub struct Packet {
     json: J,
@@ -80,6 +103,12 @@ impl Packet {
         self.list("geometry").push(record);
         id
     }
+    /// Give a canvas new pixels: straight RGBA, the first row on top.
+    pub fn paint(&mut self, image: u64, pixels: &[u8]) {
+        let pixels = self.array(pixels, "u8", 4, 1);
+        let record = self.list("image").iter_mut().find(|i| i["id"] == image).expect("no such image");
+        (record["pixels"], record["ops"]) = (pixels, json!([]));
+    }
     fn ids(&self, array: &J) -> Vec<u32> {
         let at = array["at"].as_u64().unwrap() as usize;
         let n = array["bytes"].as_u64().unwrap() as usize;
@@ -90,15 +119,14 @@ impl Packet {
     /// place. Returns how many draws went and came, and the names of
     /// materials the packet does not have.
     pub fn swap(&mut self, objects: &HashSet<u64>, models: &[Model], kit: &Surfaces) -> (usize, usize, Vec<String>) {
-        let gone: HashSet<u64> = self
+        let gone: HashMap<u64, u64> = self
             .list("draw")
             .iter()
             .filter(|d| objects.contains(&d["object"].as_u64().unwrap()))
-            .map(|d| d["id"].as_u64().unwrap())
+            .map(|d| (d["id"].as_u64().unwrap(), d["material"].as_u64().unwrap()))
             .collect();
         // Materials the removed draws used come before others of one name.
-        let used: HashSet<u64> =
-            self.list("draw").iter().filter(|d| gone.contains(&d["id"].as_u64().unwrap())).map(|d| d["material"].as_u64().unwrap()).collect();
+        let used: HashSet<u64> = gone.values().copied().collect();
         let mut materials: HashMap<(String, bool), u64> = HashMap::new();
         for m in self.list("material").clone() {
             let key = (m["name"].as_str().unwrap_or("").to_string(), m["vertexColors"].as_bool().unwrap_or(false));
@@ -107,7 +135,7 @@ impl Packet {
                 materials.insert(key, id);
             }
         }
-        self.list("draw").retain(|d| !gone.contains(&d["id"].as_u64().unwrap()));
+        self.list("draw").retain(|d| !gone.contains_key(&d["id"].as_u64().unwrap()));
         let mut missing = vec![];
         let mut shapes: HashMap<usize, u64> = HashMap::new();
         let mut fresh = vec![];
@@ -134,30 +162,129 @@ impl Packet {
             let world = |i: usize| pass["camera"]["world"][i].as_f64().unwrap();
             let eye = crate::geom::v3(world(12), world(13), world(14));
             let layers = pass["camera"]["layers"].as_u64().unwrap() as u32;
+            // three.js sorts opaque draws by material, then in the order they
+            // were made. Where surfaces touch, that order decides the pixel,
+            // so each draw goes where the first of its material was.
+            // Parts that are not on screen yet appear a little later than at
+            // their full distance, as with `LOD`.
+            let mut left: Vec<(u32, u64)> = fresh
+                .iter()
+                .filter(|((_, mask, _), range)| {
+                    mask & layers != 0 && range.is_none_or(|r| (r.near..r.far * (1. - r.hysteresis)).contains(&eye.distance_to(r.center)))
+                })
+                .map(|((id, _, material), _)| (*id as u32, *material))
+                .collect();
             let mut out = vec![];
-            let mut placed = false;
             for id in self.ids(&pass["draws"]) {
-                if !gone.contains(&(id as u64)) {
+                let Some(material) = gone.get(&(id as u64)) else {
                     out.push(id);
                     continue;
-                }
-                if !placed {
-                    placed = true;
-                    for ((id, mask), range) in &fresh {
-                        let near = range.is_none_or(|r| (r.near..r.far).contains(&eye.distance_to(r.center)));
-                        if mask & layers != 0 && near {
-                            out.push(*id as u32);
-                        }
+                };
+                left.retain(|(new, m)| {
+                    if m == material {
+                        out.push(*new);
                     }
-                }
+                    m != material
+                });
             }
+            out.extend(left.iter().map(|d| d.0));
             let bytes: Vec<u8> = out.iter().flat_map(|i| i.to_le_bytes()).collect();
             self.json["pass"][p]["draws"] = self.array(&bytes, "u32", 1, 4);
         }
         (gone.len(), count, missing)
     }
 
-    fn draw(&mut self, model: &Model, d: &Draw, material: u64, shapes: &mut HashMap<usize, u64>) -> (u64, u32) {
+    /// Names of the plain materials in the packet.
+    pub fn materials(&self) -> Vec<String> {
+        let list = self.json["material"].as_array().unwrap();
+        list.iter().filter_map(|m| m["name"].as_str()).filter(|n| !n.is_empty()).map(String::from).collect()
+    }
+    /// Put the canvas of a ported sign in place of the picture of the web
+    /// material with its name. Returns what else differs: the settings of
+    /// the material and of its texture. `None` without such a material.
+    pub fn repaint(&mut self, ours: &Material) -> Option<Vec<String>> {
+        let web = self.list("material").iter().find(|m| m["name"] == *ours.name)?.clone();
+        let mut out = vec![];
+        let mut same = |name: &str, web: &J, ours: J| {
+            let equal = match (web.as_f64(), ours.as_f64()) {
+                (Some(a), Some(b)) => a == b,
+                _ => *web == ours,
+            };
+            if !equal {
+                out.push(format!("{name}: {web} / {ours}"));
+            }
+        };
+        let side = match ours.side {
+            Side::Front => "front",
+            Side::Back => "back",
+            Side::Double => "double",
+        };
+        same("type", &web["type"], if ours.lighting == crate::material::Lighting::Basic { "MeshBasicMaterial" } else { "other" }.into());
+        for (i, c) in [ours.color.r, ours.color.g, ours.color.b].into_iter().enumerate() {
+            same("color", &web["color"][i], c.into());
+        }
+        same("side", &web["side"], side.into());
+        same("blending", &web["blending"], if ours.blending == Blending::Normal { "normal" } else { "other" }.into());
+        for (name, v) in [("opacity", ours.opacity), ("alphaTest", ours.alpha_test)] {
+            same(name, &web[name], v.into());
+        }
+        let flags = [
+            ("transparent", ours.transparent),
+            ("forceSinglePass", ours.force_single_pass),
+            ("depthWrite", ours.depth_write),
+            ("depthTest", ours.depth_test),
+            ("colorWrite", ours.color_write),
+            ("vertexColors", ours.vertex_colors),
+            ("fog", ours.fog),
+            ("toneMapped", ours.tone_mapped),
+        ];
+        for (name, v) in flags {
+            same(name, &web[name], v.into());
+        }
+        same("maps", &web["maps"].as_object().map_or(0, |m| m.len()).into(), 1.into());
+        let map = ours.map.as_ref().unwrap();
+        let Image::Canvas(canvas) = &map.image else { panic!("{} is not a canvas", ours.name) };
+        let texture = self.list("texture").iter().find(|t| t["id"] == web["maps"]["map"]).unwrap().clone();
+        let wrap = |w| match w {
+            Wrap::Clamp => "clamp",
+            Wrap::Repeat => "repeat",
+            Wrap::Mirror => "mirror",
+        };
+        let filter = |f| match f {
+            Filter::Nearest => "nearest",
+            Filter::Linear => "linear",
+            Filter::NearestMipNearest => "nearest-mip-nearest",
+            Filter::LinearMipNearest => "linear-mip-nearest",
+            Filter::NearestMipLinear => "nearest-mip-linear",
+            Filter::LinearMipLinear => "linear-mip-linear",
+        };
+        same("colorSpace", &texture["colorSpace"], if map.srgb { "srgb" } else { "linear" }.into());
+        for i in 0..2 {
+            same("wrap", &texture["wrap"][i], wrap(map.wrap[i]).into());
+        }
+        same("mag", &texture["mag"], filter(map.mag).into());
+        same("min", &texture["min"], filter(map.min).into());
+        same("anisotropy", &texture["anisotropy"], map.anisotropy.into());
+        for (name, v) in [("flipY", map.flip_y), ("mipmaps", map.mipmaps), ("premultiply", map.premultiply)] {
+            same(name, &texture[name], v.into());
+        }
+        same("channel", &texture["channel"], map.channel.into());
+        for (i, v) in map.matrix().elements.into_iter().enumerate() {
+            same("matrix", &texture["matrix"][i], v.into());
+        }
+        let at = self.list("image").iter().position(|i| i["id"] == texture["image"]).unwrap();
+        same("width", &self.json["image"][at]["width"], canvas.width.into());
+        same("height", &self.json["image"][at]["height"], canvas.height.into());
+        let pixels = self.array(&canvas.pixels, "u8", 4, 1);
+        let image = &mut self.json["image"][at];
+        image["ops"] = json!([]);
+        image["pixels"] = pixels;
+        Some(out)
+    }
+
+    fn draw(&mut self, model: &Model, d: &Draw, material: u64, shapes: &mut HashMap<usize, u64>) -> (u64, u32, u64) {
+        let cloud = cloud(d);
+        let d = cloud.as_ref().unwrap_or(d);
         let key = match &d.shape {
             Shape::Standard(g) => Arc::as_ptr(g) as usize,
             Shape::Coach(g) => Arc::as_ptr(g) as usize,
@@ -213,7 +340,7 @@ impl Packet {
             "instances": instances, "range": range, "world": world, "group": 0, "order": d.order, "layers": d.layers,
             "cast": d.cast_shadow, "receive": d.receive_shadow, "culled": d.culled, "morph": null, "depth": null});
         self.list("draw").push(record);
-        (id, if d.visible { d.layers } else { 0 })
+        (id, if d.visible { d.layers } else { 0 }, material)
     }
     fn geometry(&mut self, d: &Draw) -> u64 {
         let id = self.id();

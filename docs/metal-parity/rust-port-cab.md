@@ -43,6 +43,21 @@ cargo test --release -p seoul-port train::player
 cargo test --release -p seoul-port player_costs -- --ignored --nocapture   # 만드는 시간과 프레임당 시간
 ```
 
+### 실제 장면에서
+
+`cab-swap` 예제는 웹 장면 묶음에서 플레이어 열차의 인쇄물, 계기·안내 화면, 노선 화면을 이식 코드가 그린 화소로 바꾼다. `train-swap`을 먼저 돌리면 차체·운전실·객실의 정점도 이식한 것이 된다. 두 묶음을 같은 렌더러로 그려 비교하므로 남는 차이는 이식의 차이다. 조명, 셰이더, 재질 값, 나머지 장면은 웹 묶음의 것이다.
+
+```sh
+cargo build --release -p seoul-port --features oracle --example ruler --example train-swap --example cab-swap
+PORT_RULER=<ruler 실행 파일> node scripts/port/scene-base.mjs cab-k3-oksu <폴더>
+train-swap <폴더>/cab-k3-oksu && cab-swap <폴더>/cab-k3-oksu      # 텍스처마다 다른 화소 수를 적는다
+seoul-metal --headless --mute --scene <폴더>/cab-k3-oksu.cab.scn --capture port.png
+```
+
+`PORT_RULER`를 주지 않으면 Node가 글자 폭을 추정식으로 재서 일부 글자의 크기가 실제 앱과 달라진다. 폭으로 글자 크기를 고르는 운행표에서 780~3,538화소가 달랐고, 실제 폭을 쓰자 0이 됐다.
+
+2026년 12월 19일, 1440×810에서 옥수(3호선), 강남(2호선), 영종대교(공항철도), 용산(1호선), 개화(9호선) 운전실과 3·9호선 객실을 비교했다. 텍스처와 완성된 화면 모두 다른 화소가 0이다.
+
 ## 비용
 
 2026년 12월 19일, M2 Pro, 다른 작업이 함께 도는 상태에서 잰 스레드 CPU 시간이다. 16개 편성, 속도가 프레임마다 바뀌는 60프레임의 중앙값이다.

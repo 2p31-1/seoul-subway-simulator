@@ -31,6 +31,7 @@ use super::bridges::spans;
 use super::cityscape::{self, Blocks, City, Skyline, near_daylight};
 use super::clearance::Clearance;
 use super::far_bridges::FarBridges;
+use super::flight::Stand;
 use super::glide::{Controls, Terrain};
 use super::gyeongwon_river::CrossingMotion;
 use super::land::{Land, Surface};
@@ -45,7 +46,7 @@ use super::street_finish::{SignSheet, street_lighting, street_materials};
 use super::street_walkers::Parade;
 use super::train_contact::Contact;
 use super::wayside::Lamps;
-use super::weather::{WeatherEffects, WeatherFrame};
+use super::weather::{GroundCover, WeatherEffects, WeatherFrame};
 use crate::course::Course;
 use crate::lines::Network;
 use crate::material::{Mat, Surfaces, mat};
@@ -124,6 +125,7 @@ pub struct RailWorld {
     signs: Arc<SignSheet>,
     minute: Option<f64>,
     street_light: Option<(LightMode, Weather)>,
+    cover: Option<GroundCover>,
     loaded: bool,
 }
 
@@ -205,6 +207,7 @@ impl RailWorld {
             signs,
             minute: None,
             street_light: None,
+            cover: None,
             loaded: false,
             course,
             kit,
@@ -218,6 +221,18 @@ impl RailWorld {
         }
         self.view.switch_to(&self.course, &self.air, &state::motion(sim), mode);
         self.player.set_car(&self.kit, sink, self.view.listener_car());
+    }
+    /// Put the eye in place for a capture, after `switch_to`. Angles are
+    /// radians to the right and up, `fov` in degrees.
+    pub fn stand(&mut self, sim: &Simulation, stand: Option<Stand>, turn: f64, tilt: f64, fov: Option<f64>) {
+        match self.view.mode.flight() {
+            Some(mode) => self.view.flight.stand(&self.course, &self.air, mode, sim.position, stand, turn, tilt),
+            None => self.view.aim(-turn, tilt),
+        }
+        if let Some(fov) = fov {
+            self.view.set_fov(&self.course, fov);
+        }
+        self.stream.refresh();
     }
     pub fn passenger_choice(&mut self, sim: &Simulation, index: usize, sitting: bool, sink: &mut dyn SceneSink) {
         self.view.passenger_choice(&self.course, &self.air, &state::motion(sim), &self.player.body, index, sitting);
@@ -336,39 +351,18 @@ impl RailWorld {
                 self.drop_station(i, sink);
             }
             for i in change.add_sections {
-                self.work.request(Key::Section(i), Rank::Track as u8, Job::Plain);
+                self.work.request(Key::Section(i), Rank::Track as u8, Job::Beside(self.ground.streets_now()));
             }
             for i in change.add_stations {
-                self.work.request(Key::Station(i), Rank::Station as u8, Job::Plain);
+                self.work.request(Key::Station(i), Rank::Station as u8, Job::Beside(self.ground.streets_now()));
             }
         }
-        // `Rivers.update`
-        for (i, q) in spans(c).iter().enumerate() {
-            let shown = q.a < d + 2160. && q.b > d - 2160.;
-            if shown && !self.bridges.contains_key(&i) {
-                self.bridges.insert(i, None);
-                self.work.request(Key::Bridge(i), Rank::Terrain as u8, Job::Plain);
-            } else if !shown && let Some(old) = self.bridges.remove(&i) {
-                self.work.cancel(Key::Bridge(i));
-                if let Some(old) = old {
-                    old.remove(&self.kit, sink);
-                }
-            }
-        }
-        for (i, (old, now)) in self.planes.iter_mut().zip(self.rivers.visible(d)).enumerate() {
-            if *old != now {
-                *old = now;
-                sink.set_draw_visible(self.water, i, now);
-            }
-        }
-        self.rivers.light(&self.kit, sim.elapsed, self.day);
-
         let eye = self.view.flight.position;
         let above = flight.is_some() && self.view.flight.sky;
         let (x, z) = if above { (eye.x, eye.z) } else { (c.frame(d).x, c.frame(d).z) };
         let active = above || near_daylight(c, d);
         let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent: self.stream.extent(), distance: d };
-        self.ground.update(ground, prefs, &mut self.work, sink);
+        self.ground.update(&ground, prefs, &mut self.work, sink);
         if self.street_light != Some((self.day, prefs.weather)) {
             self.street_light = Some((self.day, prefs.weather));
             street_lighting(&self.kit, self.day, prefs.weather);
@@ -390,9 +384,31 @@ impl RailWorld {
         }
         self.far_bridges.update(sink, x, z, self.day, active && prefs.roads, Some(d));
 
+        // `Rivers.update`, after the streets have moved on.
+        for (i, q) in spans(c).iter().enumerate() {
+            let shown = q.a < d + 2160. && q.b > d - 2160.;
+            if shown && !self.bridges.contains_key(&i) {
+                self.bridges.insert(i, None);
+                self.work.request(Key::Bridge(i), Rank::Terrain as u8, Job::Beside(self.ground.streets_now()));
+            } else if !shown && let Some(old) = self.bridges.remove(&i) {
+                self.work.cancel(Key::Bridge(i));
+                if let Some(old) = old {
+                    old.remove(&self.kit, sink);
+                }
+            }
+        }
+        for (i, (old, now)) in self.planes.iter_mut().zip(self.rivers.visible(d)).enumerate() {
+            if *old != now {
+                *old = now;
+                sink.set_draw_visible(self.water, i, now);
+            }
+        }
+        self.rivers.light(&self.kit, sim.elapsed, self.day);
+
         // A station must be there when the train is about to enter it.
         let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));
         self.collect(until.or(late.then_some(Rank::Station)), sink);
+        self.ground.drive(&ground, prefs, sink);
         self.signs.upload(sink);
 
         let active = if sim.stopped() { sim.current } else { sim.target };
@@ -468,6 +484,7 @@ impl RailWorld {
             day: self.day,
         };
         self.weather.update(&frame, &mut self.lighting);
+        self.cover = self.weather.cover_ground(&self.kit, self.ground.skins(), self.cover);
         if !low {
             self.lighting.reflect_station(c, &self.view);
         }
@@ -476,6 +493,7 @@ impl RailWorld {
         if sim.derailment.is_none_or(|d| d.cause != super::derailment::Cause::Collision) {
             self.others.update(&self.kit, sink, &sim.state());
         }
+        self.lighting.oncoming(self.others.traffic.light);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));
         self.parade.update(self.ground.walkers(), eye, sim.elapsed, clock, prefs.passengers, low, sink);
         self.river_bus.update(sink, &self.kit, [eye.x, eye.y, eye.z], clock, self.day, low);
@@ -515,6 +533,11 @@ impl RailWorld {
     /// How much there is still to build.
     pub fn pending(&self) -> usize {
         self.work.pending()
+    }
+    /// The people on the sidewalks, tile by tile.
+    #[cfg(any(test, feature = "oracle"))]
+    pub fn walkers(&self) -> impl Iterator<Item = &[super::street_walkers::Walker]> {
+        self.ground.walkers()
     }
     pub fn network(&self) -> &Arc<Network> {
         &self.net

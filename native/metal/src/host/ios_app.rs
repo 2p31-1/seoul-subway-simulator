@@ -780,7 +780,9 @@ mod tests {
         fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
             let start = Instant::now();
             while !done(self) {
-                assert!(start.elapsed().as_secs() < 180, "{what}: {}", self.state());
+                // Unsigned test binaries run without the JIT. A trip then takes
+                // minutes to open on a busy machine.
+                assert!(start.elapsed().as_secs() < 900, "{what}: {}", self.state());
                 self.frame();
             }
         }

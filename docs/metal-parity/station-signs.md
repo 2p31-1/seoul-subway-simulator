@@ -16,10 +16,12 @@
 ## 구조
 
 - `signs()`는 그림을 바로 그리지 않고 `Sheet` 목록으로 돌려줄 수 있다. 키(`Mat`)는 처음부터 유효하고, `sheet.paint(&kit)`를 부를 때 그림과 재질이 생긴다. `Sheet`는 `Send + Sync`라 다른 스레드에서 그릴 수 있다.
+- 목록을 넘기지 않으면 `paint_all`이 최대 네 스레드로 나눠 그린다. 재질은 목록 순서대로 등록하므로 불투명 물체의 그리기 순서는 스레드 수와 관계없이 같다.
+- 웹은 역의 표지를 모두 그리지만 노선도나 광고가 걸리지 않는 역도 있다. `Sheet` 목록을 받아 두었다가 `Batch::finish` 전에 `paint_shown(kit, sheets, batches)`를 부르면 형상에 쓰인 표지만 그린다.
+- 광고 네 장은 모든 역에서 같으므로 화소를 한 번만 만들어 공유하고, 텍스처 설정만 역마다 따로 둔다.
 - LED 전광판의 첫 그림은 `led` 인자로 받는다. 전광판은 운행 중에 계속 바뀌므로 역(`station.rs`)이 갖고 갱신한다.
 - 정차 위치 표시기는 `Signs::update_guide`가 표시 내용이 바뀔 때만 다시 그린다. 서지 않는 역과 아직 그려지지 않은 표시기는 건너뛴다.
 - 노선 코드는 모두 `K`로 시작한다. 웹 코드에 남아 있는 도쿄 노선용 그림은 서울 화면에서 쓰이지 않아 옮기지 않았다. `i18n.rs`도 한국어 화면만 다룬다.
-- `nine_signs.rs`의 급행 정차역 목록은 `src/seoul/network.ts`의 사본이다. `seoul/network.rs`가 이식되면 `boardable`로 바꾼다.
 
 표지의 글자와 배치는 웹과 같다. 근거가 되는 사진과 추정 범위는 각 함수의 주석에 웹 원문 그대로 남겼다. 9호선 역의 치수는 승강장 사진에서 추정한 값이며 실측이 아니다.
 
@@ -40,6 +42,22 @@ cargo test --release --locked -p seoul-port identity
 - `identity`: 노선 이름표, 번호 원, 문구 변환.
 
 화소는 글자 윤곽을 그리는 방식 때문에 완전히 같지 않다. 10개 역의 표지 183장을 Chrome과 비교했을 때 채널당 평균 차이는 255단계 중 0.11, 가장 큰 그림(정차 위치 표지)이 0.80이고 차이는 윤곽 한 화소에 모여 있다.
+
+## 화면 비교
+
+역 조립부가 앱에 연결되기 전에도 표지만 바꿔 볼 수 있다. 웹 장면 묶음에서 표지 재질의 그림을 이식 코드의 화소로 바꾸고, 같은 렌더러로 전후를 그린다.
+
+```sh
+node scripts/port/sign-base.mjs free-gangnam-platform <폴더>
+cd native/metal
+cargo run --release --locked -p seoul-port --features oracle --example sign-swap -- <폴더>/free-gangnam-platform
+seoul-metal --headless --mute --scene <폴더>/free-gangnam-platform.native.scn --capture native.png
+```
+
+- `sign-swap`은 재질과 텍스처의 설정(색, 면, 투명 기준, 필터, 이방성 등)도 웹과 비교하고, 다르거나 한쪽에만 있는 표지가 있으면 실패한다.
+- `.marked.scn`은 같은 표지를 마젠타로 칠한 묶음이다. 교체가 화면의 어디에 닿는지 보여 준다.
+- 바탕 묶음의 캔버스도 같은 Rust 캔버스가 그리므로, 이 비교는 표지의 내용과 연결을 확인한다. 글자 윤곽이 Chrome과 다른 정도는 위의 화소 비교가 맡는다.
+- 같은 묶음을 두 번 그려도 몇 화소가 255단계 중 1만큼 달라질 수 있다. 렌더러의 실행별 차이다.
 
 ## 남은 일
 

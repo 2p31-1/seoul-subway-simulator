@@ -43,7 +43,7 @@ const shell=readFileSync(join(root,'index.html'),'utf8')
 // Start states of js/ui/states.js and what is done on top. Sheets are closed
 // and opened again at every size.
 const variants={
-  select:{'':'',fixed:`$('#start-live').click()`},
+  select:{'':'',fixed:`$('#start-live').click()`,typing:`$('#start-time').focus()`},
   'select-k1':{'':''},'select-k9x':{'':''},'select-ke':{'':''},
   'select-k2':{'':'',back:`$('#direction [data-dir="-1"]').click()`,fit:`$('#fit').click()`,far:`$('#zoom-out').click();$('#zoom-out').click();$('#zoom-out').click()`},
   search:{'':'',text:`const i=$('#sheet input');i.value='가';i.oninput()`,none:`const i=$('#sheet input');i.value='없는 역';i.oninput()`},
@@ -59,7 +59,7 @@ function state(){
   const list=dialog.open&&$('.s-results')
   return {
     route:$('#route').value,stop:Number($('#station').value),way:Number($('#direction [aria-pressed=true]').dataset.dir),
-    car:$('#car-choice').selectedIndex,time:$('#start-time').value,fixed:$('#start-live').getAttribute('aria-pressed')==='true',clock:text('#kst').slice(0,8),
+    car:$('#car-choice').selectedIndex,time:$('#start-time').value,aside:$('.s-layout aside').scrollTop,typing:document.activeElement?.id==='start-time',fixed:$('#start-live').getAttribute('aria-pressed')==='true',clock:text('#kst').slice(0,8),
     booked:$('.s-departure').hidden?{label:text('#schedule'),summary:text('#s-summary'),kind:text('#schedule').split(' ')[3]??''}:null,
     sheet:!dialog.open?null:$('#environment')?'settings':$('#diagram')?'timetable':$('.s-results')?'search':'help',
     query:$('#sheet input[placeholder]')?.value??'',
@@ -105,7 +105,7 @@ try{
     await page.addStyleTag({content:`*,:before,:after{transition:none!important;animation:none!important}#toast{visibility:hidden!important}#install-help{display:none!important}`})
     await page.evaluate(n=>__states[n](),name)
     for(const [variant,step] of Object.entries(variants[name])){
-      if(step)await page.evaluate(step=>{const $=s=>document.querySelector(s);eval(step);document.activeElement?.blur?.()},step)
+      if(step)await page.evaluate(step=>{const $=s=>document.querySelector(s);eval(step);if(!step.endsWith('.focus()'))document.activeElement?.blur?.()},step)
       await page.waitForTimeout(400)
       const dir=join(out,size),file=join(dir,name+(variant?'-'+variant:''))
       mkdirSync(dir,{recursive:true})

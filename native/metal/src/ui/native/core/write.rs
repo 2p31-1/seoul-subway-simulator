@@ -41,6 +41,8 @@ pub(super) enum Draw {
 }
 pub(super) struct Op {
     pub key: u64,
+    /// What a backdrop blurs: the keys of all operations below it.
+    pub below: u64,
     /// Device pixels: left, top, right, bottom.
     pub bounds: [i32; 4],
     pub matrix: Matrix,
@@ -241,7 +243,7 @@ impl<A> Writer<'_, A> {
             _ if empty(bounds) => return,
             _ => (),
         }
-        self.ops.push(Op { key: key.0.finish(), bounds, matrix: m, draw });
+        self.ops.push(Op { key: key.0.finish(), below: 0, bounds, matrix: m, draw });
     }
 
     fn matrix(&self, index: usize) -> Matrix {
@@ -426,15 +428,23 @@ impl<A> Writer<'_, A> {
                 }
                 self.push(m, Draw::Pop);
             }
-            Field::Time(value) => {
+            Field::Time(value, typed) => {
                 self.push(m, Draw::Clip(rect(x, y, w, h), SQUARE));
                 let mut at = x;
                 // Every part which can be edited has a padding of one point.
-                for (part, pad) in clock(value) {
+                for (i, (part, pad)) in clock(value).into_iter().enumerate() {
                     let shape = font::shape(&spec, &part);
                     let count = shape.pen.len() - 1;
-                    self.text(m, &shape, 0..count, at + pad, middle(&shape).0, t);
-                    at += shape.width() + t.spacing * count as f32 + 2. * pad;
+                    let wide = shape.width() + t.spacing * count as f32 + 2. * pad;
+                    let (base, a, d) = middle(&shape);
+                    // Noon, space, hour, colon and minute.
+                    let chosen = pad > 0. && *typed == Some(i / 2);
+                    if chosen {
+                        self.push(m, Draw::Fill(rect(at, base - a, wide, a + d), SQUARE, css("#99c8ff")));
+                    }
+                    let ink = if chosen { t.color(Color::BLACK) } else { *t };
+                    self.text(m, &shape, 0..count, at + pad, base, &ink);
+                    at += wide;
                 }
                 self.push(m, Draw::Pop);
                 // The picker button: a 24 unit clock at 1 em.
