@@ -66,7 +66,7 @@ const run=async p=>{
   }
   // 인쇄물과 운전실 화면이 읽는 운행 상태. world.ts의 buildTrain과 locate가 넘기는 값이다.
   const s=w.sim,at=s.stopped?s.current:s.target
-  const ride={destination:s.destination,number:s.plan.train?.number??null,type:s.plan.train?.type??null,calls:s.calls.map(c=>c.stop.name),
+  const ride={destination:s.destination,number:s.plan.train?.number??null,type:s.plan.train?.type??null,calls:s.calls.map(c=>({name:c.stop.name,d:c.stop.d})),
     clock:s.plan.service?s.serviceTime:s.environmentStart/1000+9*3600+s.elapsed,car:w.listenerCar,position:s.position,ride:s.mode==='ride',
     state:{speed:s.velocity,notch:s.notch,left:s.left,right:s.right,time:s.elapsed,next:at.stop.name,atStation:s.stopped,limit:s.lineSpeed,
       side:c.doorSide(at),remaining:s.stopped?0:s.target.d-s.position},display:w.dispatch?.update(s)??null,brakes:s.brakes??null,changeover:s.changeover??null}
