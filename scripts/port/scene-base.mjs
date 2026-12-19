@@ -16,19 +16,30 @@ await bundle(code)
 const run=async p=>{
   await host.open(p)
   if(host.error)throw Error(host.error)
+  // 타는 편성이 마지막으로 받은 값. 화면을 같은 때에 멈춰 세운다.
+  let told=null
+  {const t=host.world.train,update=t.update
+    t.update=function(...a){told=a;return update.apply(this,a)}}
   let quiet=0,now=performance.now()
   for(let i=0;i<400&&quiet<5;i++){await new Promise(r=>setTimeout(r,30));host.render(now+=250);quiet=host.pending()?0:quiet+1}
   const w=host.world,c=w.course
   const chunks=[...w.track].map(([i,b])=>{const ids=[];b.group.traverse(o=>ids.push(o.id));return {index:i,objects:ids}})
   // 타는 편성과 마주 오는 편성. 재질은 묶음의 물체 번호로 찾는다.
   const trains=[w.train,w.traffic?.other].filter(t=>t?.cars[0]?.visible).map(t=>{
-    const objects=[]
-    for(const car of t.cars)car.traverse(o=>{if(o.isMesh&&o.geometry.attributes.railFinish)objects.push(o.id)})
+    const objects=[],all=[]
+    for(const car of t.cars)car.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh){all.push(o.id);if(o.geometry.attributes.railFinish)objects.push(o.id)}})
     return {code:t===w.train?(c.line.train.code==='KeX'?'KeX':c.line.code):c.line.code,vehicle:t===w.train?c.line.train.number:null,
-      own:t===w.train,car:w.listenerCar,objects,cars:t.cars.map(car=>[...car.matrixWorld.elements])}
+      own:t===w.train,car:w.listenerCar,objects,all,visible:t.cars.map(car=>car.visible),cars:t.cars.map(car=>[...car.matrixWorld.elements])}
   })
+  const sim=w.sim,booked=sim.plan.train
+  const run={destination:sim.destination,number:booked?.number??null,type:booked?.type??null,calls:sim.calls.map(c=>c.stop.name),
+    clock:sim.plan.service?sim.serviceTime:sim.environmentStart/1000+9*3600+sim.elapsed}
+  if(told){
+    const [speed,notch,left,right,time,next,atStation=false,limit=0,side=0,remaining]=told
+    run.told={speed,notch,left,right,time,next,atStation,limit,side,remaining:Number.isFinite(remaining)?remaining:null,display:!!told[10]}
+  }
   const frame=host.take()
-  return {buffer:frame,port:JSON.stringify({trains,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks}),errors:host.errors}
+  return {buffer:frame,port:JSON.stringify({trains,run,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks}),errors:host.errors}
 }
 for(const p of selectPoses(await loadPoses(),[term])){
   const context=load(fs.readFileSync(code,'utf8'),code)
