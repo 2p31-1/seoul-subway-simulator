@@ -4,7 +4,8 @@ import UIKit
 /// docs/metal-parity/ios-scene.md. Launch arguments:
 ///   -NativeGame 1                       this screen instead of the web page
 ///   -NativeGame web                     the same with the web code in
-///                                       JavaScriptCore, to compare with
+///                                       JavaScriptCore, to compare with.
+///                                       Build with SEOUL_RUST_FEATURES=web-oracle
 ///   -NativeGameQuery 'route=K3&dir=1'   part of the web address after "?"
 ///   -NativeElements 1                   page elements for interface tests
 ///   -NativeGameSeconds 10               from the first trip on, add memory
