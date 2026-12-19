@@ -33,6 +33,8 @@ fn open() -> Result<scene::Renderer, String> {
 /// `--scene a.scn [--capture a.png] [--scene b.scn --capture b.png ...] [--frames N] [--size WxH]`
 /// `--scene-targets 폴더 a.scn ...`
 ///
+/// `--ported track`: 포즈 JSON의 선로 칸을 이식한 코드로 그린다(docs/metal-parity/host.md).
+///
 /// `.scn` 대신 포즈 JSON을 주면 앱 안의 JavaScriptCore가 만든 장면을 그린다.
 pub fn command(args: &[String]) -> Option<Result<(), String>> {
     // 비교 도구는 다른 캡처와 같이 --headless --mute를 앞에 붙인다. 여기서는 늘 그렇다.
@@ -52,7 +54,7 @@ pub fn command(args: &[String]) -> Option<Result<(), String>> {
 
 fn scenes(args: &[String]) -> Result<(), String> {
     let mut jobs: Vec<(&str, Option<&str>)> = vec![];
-    let (mut frames, mut size) = (1, [1440, 810]);
+    let (mut frames, mut size, mut ported) = (1, [1440, 810], None);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         if matches!(arg.as_str(), "--mute" | "--headless") {
@@ -63,6 +65,7 @@ fn scenes(args: &[String]) -> Result<(), String> {
             "--scene" => jobs.push((value, None)),
             "--capture" => jobs.last_mut().unwrap().1 = Some(value),
             "--frames" => frames = value.parse().map_err(|_| "--frames 정수")?,
+            "--ported" => ported = Some(value.as_str()),
             "--size" => {
                 let pair = value.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]));
                 size = pair.filter(|s| s.iter().all(|v| (1..=8192).contains(v))).ok_or("--size WxH")?;
@@ -73,7 +76,7 @@ fn scenes(args: &[String]) -> Result<(), String> {
     let mut renderer = open()?;
     for (scene, output) in jobs {
         println!("{scene}");
-        capture(&mut renderer, Path::new(scene), output.map(Path::new), size, frames)?;
+        capture(&mut renderer, Path::new(scene), output.map(Path::new), size, frames, ported)?;
     }
     Ok(())
 }
@@ -98,7 +101,7 @@ fn targets(folder: &Path, files: &[String]) -> Result<(), String> {
 }
 
 /// `.scn` 파일 하나를 화면 밖에서 그려 PNG로 저장한다.
-fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, size: [u32; 2], frames: u64) -> Result<(), String> {
+fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, size: [u32; 2], frames: u64, ported: Option<&str>) -> Result<(), String> {
     let mut data = std::fs::read(scene).map_err(|e| format!("{}: {e}", scene.display()))?;
     #[cfg(target_os = "macos")]
     let mut host = None;
@@ -108,6 +111,9 @@ fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, 
         let pose = String::from_utf8(data).map_err(|e| e.to_string())?;
         let world = crate::host::Scene::load(&public()?)?;
         world.open(&pose, |_| ())?;
+        if let Some(parts) = ported {
+            world.replace(parts)?;
+        }
         world.settle()?;
         data = world.take()?;
         println!("장면 만들기 {:.0} ms", start.elapsed().as_secs_f64() * 1000.);
@@ -115,6 +121,10 @@ fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, 
     }
     let start = Instant::now();
     renderer.apply(&data)?;
+    #[cfg(target_os = "macos")]
+    let mut swap = crate::host::swap::Swap::new(&public()?);
+    #[cfg(target_os = "macos")]
+    swap.follow(&data, renderer, scene::Renderer::surfaces, true)?;
     println!("장면 올리기 {:.0} ms", start.elapsed().as_secs_f64() * 1000.);
     let start = Instant::now();
     let stats = renderer.render(size);
@@ -145,6 +155,7 @@ fn capture(renderer: &mut scene::Renderer, scene: &Path, output: Option<&Path>, 
                 built.push(start.elapsed().as_secs_f64() * 1000.);
                 let start = Instant::now();
                 renderer.apply(&change)?;
+                swap.follow(&change, renderer, scene::Renderer::surfaces, true)?;
                 applied.push(start.elapsed().as_secs_f64() * 1000.);
             }
             let start = Instant::now();

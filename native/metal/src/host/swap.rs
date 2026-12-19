@@ -1,36 +1,58 @@
 //! Ported scene code in place of web modules. While the web scene still
-//! supplies the rest, every packet says which 60 m chunks and stations must
-//! be present (`native`, see docs/metal-parity/host.md). This keeps the
-//! models in the renderer in step with that list and builds them on
-//! worker threads, a little ahead of the train.
-use seoul_port::model::{Model, ModelId, SceneSink};
+//! supplies the rest, every packet says which 60 m chunks must be present
+//! (`native`, see docs/metal-parity/host.md). This keeps the models in the
+//! renderer in step with that list. It goes away with the web scene, when
+//! `seoul_port::scene::world` decides by itself.
+use seoul_port::course::Course;
+use seoul_port::material::Surfaces;
+use seoul_port::model::SceneSink;
+use seoul_port::scene::gyeongwon_river::CrossingMotion;
+use seoul_port::scene::signal_traffic::{Estimates, SignalState};
+use seoul_port::scene::way::track_section;
+use seoul_port::scene::wayside::Lamps;
+use seoul_port::scene::world::pieces::Pieces;
+use seoul_port::scene::world::stream::SECTION;
+use seoul_port::seoul::network::{Database, departure};
+use seoul_port::seoul::service::{Booking, Service, read_runs, runs_file};
 use serde::Deserialize;
-use std::collections::{HashMap, HashSet};
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// The field `native` of a packet.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct Wanted {
     pub modules: Vec<String>,
-    /// Chunk numbers in the order the web added them; chunk `i` starts at
-    /// `i * 60` metres.
+    /// Chunk numbers in the order the web added them.
     #[serde(default)]
     pub track: Vec<i64>,
     /// Indices of the stations that are complete.
     #[serde(default)]
     pub stations: Vec<i64>,
+    pub signal: Signal,
     /// Present when the trip is new.
     #[serde(default)]
     pub trip: Option<Trip>,
+}
+/// What signals and crossings read of the simulation.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Signal {
+    pub position: f64,
+    pub elapsed: f64,
+    pub service_time: f64,
+    pub last: usize,
+    pub current: usize,
+    pub stopped: bool,
+    pub closed: bool,
+    pub departure_time: Option<f64>,
 }
 /// What the web passed to `departure` of network.ts.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct Trip {
     pub key: String,
     pub index: usize,
-    pub dir: i32,
+    pub dir: f64,
     #[serde(default)]
     pub vehicle: Option<String>,
     #[serde(default)]
@@ -39,306 +61,188 @@ pub struct Trip {
 /// A train of the timetable: `runs[run]` of the file for that day.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 pub struct Booked {
-    pub day: u32,
+    pub day: f64,
     pub run: usize,
     /// Which call of the run the trip starts from.
     pub at: usize,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Piece {
-    Track(i64),
-    Station(i64),
+/// The parts of a chunk that move.
+#[derive(Default)]
+struct Moving {
+    lamps: Option<Lamps>,
+    crossing: Option<CrossingMotion>,
 }
-
-/// Makes the models of one trip. Called from several threads at once.
-/// None when the port has nothing for a piece.
-pub type Build = Arc<dyn Fn(Piece) -> Option<Model> + Send + Sync>;
-/// Prepares a trip. Called on a worker thread.
-pub type Open = Arc<dyn Fn(&Trip) -> Result<Build, String> + Send + Sync>;
-
-enum State {
-    Asked,
-    Ready(Option<Model>),
-    Shown(Option<ModelId>),
+struct Ported {
+    course: Arc<Course>,
+    service: Option<Arc<Service>>,
+    kit: Arc<Surfaces>,
+    sections: Pieces<i64>,
+    /// Filled by the worker threads before the model comes out.
+    moving: Arc<Mutex<HashMap<i64, Moving>>>,
+    asked: Vec<i64>,
+    estimates: Estimates,
 }
-struct Done {
-    trip: u64,
-    piece: Piece,
-    result: Result<Option<Model>, String>,
-}
-/// Chunks built beyond the last one on either side.
-const AHEAD: i64 = 2;
 
 pub struct Swap {
-    open: Open,
-    trip: u64,
-    queue: Option<Sender<Piece>>,
-    done: (Sender<Done>, Receiver<Done>),
-    pieces: HashMap<Piece, State>,
-    threads: usize,
-    /// Failures since the last look. A failed piece stays empty.
-    pub errors: Vec<String>,
+    data: PathBuf,
+    database: Option<Arc<Database>>,
+    trip: Option<Ported>,
 }
 
 impl Swap {
-    pub fn new(open: Open) -> Self {
-        let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
-        let threads = (cores / 2).clamp(1, 4);
-        Self { open, trip: 0, queue: None, done: channel(), pieces: HashMap::new(), threads, errors: vec![] }
+    /// `public` is the folder the web scene reads its files from.
+    pub fn new(public: &Path) -> Self {
+        Self { data: public.join("data"), database: None, trip: None }
     }
 
-    /// Follow the list of a packet. `wait` blocks until everything in it is
-    /// built, for the first frame of a trip and for captures. Returns
-    /// whether the sink now holds everything wanted.
-    pub fn apply(&mut self, wanted: Option<&Wanted>, sink: &mut dyn SceneSink, wait: bool) -> bool {
-        let Some(wanted) = wanted else {
-            self.clear(sink);
-            return true;
+    /// Bring the renderer in step with a packet it has just taken in.
+    /// `surfaces` hands it the materials of a new trip. `wait` blocks until
+    /// every chunk is there, for the first frame and for captures.
+    /// Returns how many chunks are still being built.
+    pub fn follow<S: SceneSink>(
+        &mut self,
+        packet: &[u8],
+        sink: &mut S,
+        surfaces: impl FnOnce(&mut S, Arc<Surfaces>),
+        wait: bool,
+    ) -> Result<usize, String> {
+        let wanted = wanted(packet)?;
+        if self.open(wanted.as_ref(), sink)? {
+            surfaces(sink, self.trip.as_ref().unwrap().kit.clone());
+        }
+        Ok(self.apply(wanted.as_ref(), sink, wait))
+    }
+
+    /// Prepare a new trip if the packet brings one, and drop the last one.
+    fn open(&mut self, wanted: Option<&Wanted>, sink: &mut dyn SceneSink) -> Result<bool, String> {
+        let new = wanted.map(|w| w.trip.as_ref());
+        if let Some(None) = new {
+            return Ok(false);
+        }
+        if let Some(mut old) = self.trip.take() {
+            old.sections.dispose(sink);
+        }
+        let Some(Some(trip)) = new else { return Ok(false) };
+        self.trip = Some(self.start(trip)?);
+        Ok(true)
+    }
+
+    fn file(&self, name: &str) -> Result<Vec<u8>, String> {
+        let path = self.data.join(name);
+        std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    fn start(&mut self, trip: &Trip) -> Result<Ported, String> {
+        if self.database.is_none() {
+            let file = self.file("seoul.json")?;
+            self.database = Some(Database::read(&file).map_err(|e| format!("seoul.json: {e}"))?);
+        }
+        let database = self.database.as_ref().unwrap();
+        let booking = trip.booking.map(|b| -> Result<Booking, String> {
+            let name = runs_file(&trip.key, b.day);
+            let runs = read_runs(&self.file(&name)?, &trip.key).map_err(|e| format!("{name}: {e}"))?;
+            let run = runs.get(b.run).ok_or("시각표에 없는 열차")?.clone();
+            Ok(Booking { run, day: b.day, at: b.at, runs })
+        });
+        let booking = booking.transpose()?;
+        let (plan, tracks) =
+            departure(database, &trip.key, trip.index, trip.dir, booking.as_ref(), trip.vehicle.as_deref());
+        let course = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+        let kit = Surfaces::open();
+        let moving = Arc::<Mutex<HashMap<i64, Moving>>>::default();
+        let make = {
+            let (course, kit, moving) = (course.clone(), kit.clone(), moving.clone());
+            move |i: i64| {
+                let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
+                let mut made = track_section(&course, &kit, a, z);
+                // The lamps and barriers find their draws in the finished model.
+                let crossing = (course.line.code == "Kc")
+                    .then(|| CrossingMotion::new(&course, a, z, &mut made.model))
+                    .flatten();
+                moving.lock().unwrap().insert(i, Moving { lamps: made.lamps, crossing });
+                made.model
+            }
         };
-        if let Some(trip) = &wanted.trip {
-            self.clear(sink);
-            self.start(trip.clone());
-        }
-        let has = |name: &str| wanted.modules.iter().any(|m| m == name);
-        let mut now = vec![];
-        let mut near = vec![];
-        if has("track") {
-            now.extend(wanted.track.iter().copied().map(Piece::Track));
-            if let (Some(first), Some(last)) = (wanted.track.iter().min(), wanted.track.iter().max()) {
-                near.extend((1..=AHEAD).flat_map(|i| [last + i, first - i]).map(Piece::Track));
-            }
-        }
-        if has("stations") {
-            now.extend(wanted.stations.iter().copied().map(Piece::Station));
-        }
-        let keep: HashSet<Piece> = now.iter().chain(&near).copied().collect();
-        let shown: HashSet<Piece> = now.iter().copied().collect();
-        self.pieces.retain(|piece, state| {
-            if let State::Shown(id) = state
-                && !shown.contains(piece)
-            {
-                if let Some(id) = id {
-                    sink.remove(*id);
-                }
-                return false;
-            }
-            keep.contains(piece)
-        });
-        for piece in now.iter().chain(&near) {
-            if !self.pieces.contains_key(piece)
-                && self.queue.as_ref().is_some_and(|q| q.send(*piece).is_ok())
-            {
-                self.pieces.insert(*piece, State::Asked);
-            }
-        }
-        while let Ok(done) = self.done.1.try_recv() {
-            self.receive(done);
-        }
-        // In the order of the list: it settles ties between transparent
-        // surfaces, as the order of adding does on the web.
-        for piece in now {
-            while wait && matches!(self.pieces.get(&piece), Some(State::Asked)) {
-                match self.done.1.recv() {
-                    Ok(done) => self.receive(done),
-                    Err(_) => return false,
-                }
-            }
-            match self.pieces.get_mut(&piece) {
-                Some(state @ State::Ready(_)) => {
-                    let State::Ready(model) = std::mem::replace(state, State::Shown(None)) else { unreachable!() };
-                    *state = State::Shown(model.map(|m| sink.insert(m)));
-                }
-                Some(State::Shown(_)) => {}
-                Some(State::Asked) | None => return false,
-            }
-        }
-        true
+        let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let sections = Pieces::new(&kit, (cores / 2).clamp(1, 4), make);
+        Ok(Ported { course, service: plan.service, kit, sections, moving, asked: vec![], estimates: Estimates::default() })
     }
 
-    fn receive(&mut self, done: Done) {
-        if done.trip != self.trip {
-            return;
+    fn apply(&mut self, wanted: Option<&Wanted>, sink: &mut dyn SceneSink, wait: bool) -> usize {
+        let (Some(wanted), Some(trip)) = (wanted, &mut self.trip) else { return 0 };
+        let track: &[i64] = if wanted.modules.iter().any(|m| m == "track") { &wanted.track } else { &[] };
+        let gone: Vec<i64> = trip.asked.iter().copied().filter(|i| !track.contains(i)).collect();
+        let new: Vec<i64> = track.iter().copied().filter(|i| !trip.asked.contains(i)).collect();
+        trip.sections.change(gone.iter().copied(), [], sink);
+        {
+            let mut moving = trip.moving.lock().unwrap();
+            gone.iter().for_each(|i| drop(moving.remove(i)));
         }
-        let model = done.result.unwrap_or_else(|e| {
-            self.errors.push(format!("{:?}: {e}", done.piece));
-            None
-        });
-        // A piece no longer asked for has left the table.
-        if let Some(state @ State::Asked) = self.pieces.get_mut(&done.piece) {
-            *state = State::Ready(model);
-        }
-    }
-
-    fn clear(&mut self, sink: &mut dyn SceneSink) {
-        for (_, state) in self.pieces.drain() {
-            if let State::Shown(Some(id)) = state {
-                sink.remove(id);
-            }
-        }
-        self.queue = None;
-        self.trip += 1;
-    }
-
-    fn start(&mut self, trip: Trip) {
-        let (queue, inbox) = channel::<Piece>();
-        self.queue = Some(queue);
-        let inbox = Arc::new(Mutex::new(inbox));
-        // Whichever thread comes first prepares the trip, the others wait.
-        let build = Arc::new(std::sync::OnceLock::<Result<Build, String>>::new());
-        let trip = Arc::new(trip);
-        for i in 0..self.threads {
-            let (inbox, build, trip) = (inbox.clone(), build.clone(), trip.clone());
-            let (open, done, number) = (self.open.clone(), self.done.0.clone(), self.trip);
-            let work = move || {
-                loop {
-                    // The lock is released before the work starts.
-                    let next = inbox.lock().unwrap().recv();
-                    let Ok(piece) = next else { return };
-                    let build = build.get_or_init(|| guard(|| open(&trip)).and_then(|r| r));
-                    let result = match build {
-                        Ok(build) => guard(|| build(piece)),
-                        Err(e) => Err(e.clone()),
-                    };
-                    if done.send(Done { trip: number, piece, result }).is_err() {
-                        return;
-                    }
-                }
-            };
-            std::thread::Builder::new()
-                .name(format!("scene-{i}"))
-                .stack_size(8 << 20)
-                .spawn(work)
-                .expect("장면 작업 스레드");
-        }
+        trip.sections.change([], new, sink);
+        trip.sections.collect(wait, sink);
+        trip.asked = track.to_vec();
+        trip.animate(&wanted.signal, sink);
+        trip.sections.pending()
     }
 }
 
-/// Unported functions are `todo!()`; they must not take the app down.
-fn guard<T>(call: impl FnOnce() -> T) -> Result<T, String> {
-    catch_unwind(AssertUnwindSafe(call)).map_err(|e| {
-        let text = e.downcast_ref::<String>().map(String::as_str);
-        text.or(e.downcast_ref::<&str>().copied()).unwrap_or("panic").to_owned()
-    })
+/// Only `native` is read; the renderer has its own parser for the rest.
+fn wanted(packet: &[u8]) -> Result<Option<Wanted>, String> {
+    #[derive(Deserialize)]
+    struct Head {
+        native: Option<Wanted>,
+    }
+    let size = packet.get(4..8).map_or(0, |n| u32::from_le_bytes(n.try_into().unwrap()) as usize);
+    let text = packet.get(16..16 + size).ok_or("짧은 묶음")?;
+    let head: Head = serde_json::from_slice(text).map_err(|e| format!("묶음의 native: {e}"))?;
+    Ok(head.native)
+}
+
+impl Ported {
+    /// `updateWayside` and `updateGyeongwonCrossings`.
+    fn animate(&mut self, s: &Signal, sink: &mut dyn SceneSink) {
+        let state = SignalState {
+            course: &self.course,
+            service: self.service.as_deref(),
+            service_time: s.service_time,
+            position: s.position,
+            last: s.last,
+            current: s.current,
+            stopped: s.stopped,
+            closed: s.closed,
+            departure_time: s.departure_time,
+            estimates: &self.estimates,
+        };
+        let mut moving = self.moving.lock().unwrap();
+        for i in &self.asked {
+            let (Some(id), Some(m)) = (self.sections.id(*i), moving.get_mut(i)) else { continue };
+            if let Some(lamps) = &mut m.lamps
+                && let Some(range) = lamps.update(&state)
+            {
+                sink.write_instances(id, lamps.draw, range.start, &lamps.instances[range]);
+            }
+            if let Some(crossing) = &mut m.crossing {
+                crossing.update(s.position, s.elapsed, id, sink);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use seoul_port::geom::Matrix4;
-    use seoul_port::model::{Instance, Node};
-
-    /// Remembers the chunk number stored in the place of a second node.
-    #[derive(Default)]
-    struct Shelf {
-        next: u64,
-        models: Vec<(u64, i64)>,
-    }
-    impl Shelf {
-        fn numbers(&self) -> Vec<i64> {
-            self.models.iter().map(|m| m.1).collect()
-        }
-    }
-    impl SceneSink for Shelf {
-        fn insert(&mut self, model: Model) -> ModelId {
-            self.next += 1;
-            self.models.push((self.next, model.nodes[1].local.elements[12] as i64));
-            ModelId(self.next)
-        }
-        fn remove(&mut self, id: ModelId) {
-            let at = self.models.iter().position(|m| m.0 == id.0).expect("없는 모델 삭제");
-            self.models.remove(at);
-        }
-        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {}
-        fn set_node_visible(&mut self, _: ModelId, _: usize, _: bool) {}
-        fn set_draw_visible(&mut self, _: ModelId, _: usize, _: bool) {}
-        fn write_instances(&mut self, _: ModelId, _: usize, _: usize, _: &[Instance]) {}
-        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
-        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
-        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
-    }
-    fn model(number: i64) -> Model {
-        let mut m = Model::default();
-        let mut local = Matrix4::new();
-        local.elements[12] = number as f64;
-        m.nodes.push(Node { parent: Some(0), local, visible: true });
-        m
-    }
-    fn swap() -> Swap {
-        Swap::new(Arc::new(|trip| {
-            let base = trip.index as i64;
-            if trip.key != "K3" {
-                return Err("노선 없음".into());
-            }
-            Ok(Arc::new(move |piece| match piece {
-                // Later chunks finish first.
-                Piece::Track(i) => {
-                    std::thread::sleep(std::time::Duration::from_millis((10 - i).clamp(0, 10) as u64));
-                    assert!(i != 13, "나쁜 칸");
-                    (i != 4).then(|| model(base + i))
-                }
-                Piece::Station(i) => Some(model(base + 1000 + i)),
-            }))
-        }))
-    }
-    fn wanted(track: &[i64], base: Option<i64>) -> Wanted {
-        Wanted {
-            modules: vec!["track".into()],
-            track: track.into(),
-            stations: vec![7],
-            trip: base.map(|base| Trip { key: "K3".into(), index: base as usize, dir: 1, ..Trip::default() }),
-        }
-    }
-
-    #[test]
-    fn models_follow_the_list_in_its_order() {
-        let (mut swap, mut shelf) = (swap(), Shelf::default());
-        assert!(swap.apply(Some(&wanted(&[1, 2, 3, 4, 5], Some(100))), &mut shelf, true));
-        // Chunk 4 is empty; stations are not replaced.
-        assert_eq!(shelf.numbers(), [101, 102, 103, 105]);
-        assert!(swap.apply(Some(&wanted(&[3, 4, 5, 6], None)), &mut shelf, true));
-        assert_eq!(shelf.numbers(), [103, 105, 106]);
-        // Going back builds a chunk again.
-        assert!(swap.apply(Some(&wanted(&[3, 4, 5, 1], None)), &mut shelf, true));
-        assert_eq!(shelf.numbers(), [103, 105, 101]);
-        let mut both = wanted(&[3], Some(200));
-        both.modules.push("stations".into());
-        assert!(swap.apply(Some(&both), &mut shelf, true));
-        assert_eq!(shelf.numbers(), [203, 1207]);
-        assert!(swap.errors.is_empty());
-        assert!(swap.apply(None, &mut shelf, false));
-        assert!(shelf.numbers().is_empty());
-    }
 
     #[test]
     fn reads_the_field_of_a_packet() {
-        let text = r#"{"modules":["track"],"track":[-1,0],"stations":[3],
-            "trip":{"key":"K1","index":4,"dir":-1,"vehicle":null,"booking":{"day":0,"run":12,"at":2}}}"#;
-        let w: Wanted = serde_json::from_str(text).unwrap();
-        assert_eq!(w.track, [-1, 0]);
-        assert_eq!(w.trip.unwrap().booking, Some(Booked { day: 0, run: 12, at: 2 }));
-    }
-
-    #[test]
-    fn frames_do_not_wait() {
-        let (mut swap, mut shelf) = (swap(), Shelf::default());
-        assert!(!swap.apply(Some(&wanted(&[1, 2], Some(0))), &mut shelf, false));
-        let start = std::time::Instant::now();
-        while !swap.apply(Some(&wanted(&[1, 2], None)), &mut shelf, false) {
-            assert!(start.elapsed().as_secs() < 20);
-            std::thread::yield_now();
-        }
-        assert_eq!(shelf.numbers(), [1, 2]);
-    }
-
-    #[test]
-    fn a_failed_piece_is_reported_and_the_rest_goes_on() {
-        let (mut swap, mut shelf) = (swap(), Shelf::default());
-        assert!(swap.apply(Some(&wanted(&[12, 13, 14], Some(0))), &mut shelf, true));
-        assert_eq!(shelf.numbers(), [12, 14]);
-        assert!(swap.errors.len() == 1 && swap.errors[0].contains("나쁜 칸"), "{:?}", swap.errors);
-        let bad = Wanted { trip: Some(Trip::default()), ..wanted(&[1], None) };
-        assert!(swap.apply(Some(&bad), &mut shelf, true));
-        assert!(shelf.numbers().is_empty() && swap.errors.iter().any(|e| e.contains("노선 없음")));
+        let json = r#"{"version":1,"draw":[{"id":1}],"native":{"modules":["track"],"track":[-1,0],"stations":[3],
+            "signal":{"position":1.5,"elapsed":3,"serviceTime":3,"last":20,"current":4,"stopped":true,"closed":true,"departureTime":null},
+            "trip":{"key":"K1","index":4,"dir":-1,"vehicle":null,"booking":{"day":0,"run":12,"at":2}}}}"#;
+        let packet = |json: &str| [b"SCN1", &(json.len() as u32).to_le_bytes()[..], &[0; 8], json.as_bytes()].concat();
+        let w = wanted(&packet(json)).unwrap().unwrap();
+        assert_eq!((w.track, w.signal.last), (vec![-1, 0], 20));
+        assert_eq!(w.trip.unwrap().booking, Some(Booked { day: 0., run: 12, at: 2 }));
+        assert_eq!(wanted(&packet(r#"{"native":null}"#)).unwrap(), None);
+        assert!(wanted(&packet("{}")[..10]).is_err());
     }
 }
