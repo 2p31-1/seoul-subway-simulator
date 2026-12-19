@@ -7,6 +7,7 @@ use seoul_port::course::Course;
 use seoul_port::material::Surfaces;
 use seoul_port::model::SceneSink;
 use seoul_port::scene::gyeongwon_river::CrossingMotion;
+use seoul_port::scene::street_finish::street_materials;
 use seoul_port::scene::signal_traffic::{Estimates, SignalState};
 use seoul_port::scene::way::track_section;
 use seoul_port::scene::wayside::Lamps;
@@ -150,6 +151,8 @@ impl Swap {
             departure(database, &trip.key, trip.index, trip.dir, booking.as_ref(), trip.vehicle.as_deref());
         let course = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
         let kit = Surfaces::open();
+        // The city of the web scene makes these first; the verge asks for them.
+        street_materials(&kit);
         let moving = Arc::<Mutex<HashMap<i64, Moving>>>::default();
         let make = {
             let (course, kit, moving) = (course.clone(), kit.clone(), moving.clone());

@@ -1,0 +1,36 @@
+# 운전과 조작의 이식
+
+웹의 `src/simulation.ts`, `src/game.ts`, `src/seoul/main.ts`의 출발 부분을 화면 요소 없이 옮긴 것이다. 파일은 `native/metal/src/port/`(크레이트 `seoul-port`)에 있다.
+
+| Rust | 웹 | 내용 |
+|---|---|---|
+| `simulation.rs` | `simulation.ts` | 주행, 문, 노치, 역전기, ATO, 정차 판정, 탈선 |
+| `seoul/driving_keys.rs` | `seoul/driving-keys.ts` | 한 손잡이·두 손잡이의 노치 이동, 누르고 있을 때의 반복 |
+| `game.rs` | `game.ts` | 키·단추·포인터, 일시정지와 결과 화면, 시점 전환, 설정 반영 |
+| `scene/world/controls.rs` | | `Game`이 부르는 장면을 `RailWorld`에 연결 |
+| `session.rs` | `seoul/main.ts`의 `play` | 노선 선택에서 운행 만들기, 분기, 재시작, 회차 |
+
+## 한 프레임
+
+1. 창이 시각을 `Game::tick(scene, now)`으로 알리고 입력 함수(`key`, `act`, `press_notch`, `set_handle` 등)를 부른다.
+2. `Game::frame(scene, now)`이 시점을 움직이고, 밀린 시간을 모두 적분하고, 장면을 그리게 한다.
+3. `Game::effects()`에서 계기 갱신, 알림, 소리, 메뉴 요청을 순서대로 꺼내 처리한다.
+
+`now`는 뒤로 가지 않는 ms 시계다. 한 프레임이 2초를 넘으면 일시정지한다. 웹의 타이머와 같이 누른 노치는 310 ms 뒤부터 135 ms마다 반복하며, 멈춘 동안 밀린 반복은 한 번만 실행한다.
+
+사건(`EventName`)은 콜백 대신 `Simulation::events`에 발생 시각과 함께 쌓인다. `Game`이 이를 읽어 노치 반복을 끊고 탈선 시점으로 바꾼 뒤 `Effect::Event`로 내보낸다. 역은 `Course::stations`의 위치로 가리키며, 계기와 주변 열차는 `Simulation::state()`를 읽는다.
+
+도쿄판의 실시간 열차 추적 단추와 정차 위치 복귀는 `Game`에서 뺐다. 서울판에서는 나타나지 않는다. `Simulation`에는 두 규칙이 모두 있다.
+
+## 대조
+
+| 사례 파일 | 방법 |
+|---|---|
+| `scripts/port/cases/simulation.mjs` | 43개 운행. 사람처럼 모는 조작, 무작위 조작, 과속, 완충기, 절연구간 정지와 구원, 후진, 절연구간을 넘긴 뒤의 전환. 틱마다 값 64개와 사건, 정차 기록을 비교 |
+| `scripts/port/cases/game.mjs` | 웹의 `Game`을 기록만 하는 장면·계기판·소리 위에서 움직인다. 18개 운행의 키·단추·포인터·설정 변경·긴 멈춤에 대해 장면 호출과 요청의 순서와 값을 비교. 노치 이동은 모든 조합 |
+
+모두 비트까지 같다. `session.rs`는 이미 대조한 함수들의 연결이어서 분기, 2호선 순환, 시간표 열차의 재시작만 따로 시험한다.
+
+```sh
+cd native/metal && cargo test -p seoul-port --lib -- simulation:: game:: session::
+```

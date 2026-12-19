@@ -1,5 +1,5 @@
 //! src/scene/yeongdeungpo.ts
-use crate::canvas::{canvas_map, css, Align, Font, Stack};
+use crate::canvas::{canvas_map, css, Align, Font, Pen, Stack};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::smoothstep;
@@ -219,52 +219,50 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
 
 // The intercity islands do not carry the Line 1 station number or
 // directions to Singil and Sindorim. The shuttle also has its own board.
-fn nameboard(b: &Batch, number: f64) -> Mat {
-    let name = format!("yeongdeungpo-name-{}", js::string(number));
+const NAMEBOARD: &str = "yeongdeungpo-name-";
+fn nameboard(b: &Batch, number: usize) -> Mat {
+    let name = format!("{NAMEBOARD}{number}");
     let key = mat(&name);
     if !b.kit.has(key) {
-        let destination = [
-            "",
-            "서울역 · 연천",
-            "인천 · 신창",
-            "용산 급행",
-            "동인천 급행",
-            "광명 셔틀 · 서울역",
-            "용산 · 서울",
-            "용산 · 서울",
-            "부산 · 목포",
-            "부산 · 목포",
-        ];
-        b.kit.sign(
-            &name,
-            &Arc::new(canvas_map(672., 144., |g, w, h| {
-                g.set_fill_style(css("#164376"));
-                g.fill_rect(0., 0., w, h);
-                g.set_fill_style(css("#fff"));
-                g.set_text_align(Align::Center);
-                if number == 0. {
-                    g.set_font(Font::new(SANS, 700, 89.));
-                    g.fill_text("영등포역", 173., 103., None);
-                    g.set_font(Font::new(SANS, 400, 45.));
-                    g.fill_text("Yeongdeungpo", 499., 90., 304.);
-                    return;
-                }
-                g.set_font(Font::new(SANS, 700, 84.));
-                g.fill_text("영등포", 180., 83., None);
-                g.set_font(Font::new(SANS, 400, 38.));
-                g.fill_text("Yeongdeungpo", 180., 127., None);
-                g.set_fill_style(css("#ffdb52"));
-                g.set_font(Font::new(SANS, 700, 72.));
-                g.fill_text(&js::string(number), 490., 73., None);
-                g.set_fill_style(css("#fff"));
-                g.set_font(Font::new(SANS, 700, 38.));
-                g.fill_text(destination[number as usize], 490., 122., 305.);
-            })),
-            0.92,
-        );
+        b.kit.sign(&name, &Arc::new(canvas_map(672., 144., |g, w, h| paint_nameboard(g, w, h, number))), 0.92);
     }
     b.own_sign(key);
     key
+}
+fn paint_nameboard(g: &Pen, w: f64, h: f64, number: usize) {
+    let destination = [
+        "",
+        "서울역 · 연천",
+        "인천 · 신창",
+        "용산 급행",
+        "동인천 급행",
+        "광명 셔틀 · 서울역",
+        "용산 · 서울",
+        "용산 · 서울",
+        "부산 · 목포",
+        "부산 · 목포",
+    ];
+    g.set_fill_style(css("#164376"));
+    g.fill_rect(0., 0., w, h);
+    g.set_fill_style(css("#fff"));
+    g.set_text_align(Align::Center);
+    if number == 0 {
+        g.set_font(Font::new(SANS, 700, 89.));
+        g.fill_text("영등포역", 173., 103., None);
+        g.set_font(Font::new(SANS, 400, 45.));
+        g.fill_text("Yeongdeungpo", 499., 90., 304.);
+        return;
+    }
+    g.set_font(Font::new(SANS, 700, 84.));
+    g.fill_text("영등포", 180., 83., None);
+    g.set_font(Font::new(SANS, 400, 38.));
+    g.fill_text("Yeongdeungpo", 180., 127., None);
+    g.set_fill_style(css("#ffdb52"));
+    g.set_font(Font::new(SANS, 700, 72.));
+    g.fill_text(&number.to_string(), 490., 73., None);
+    g.set_fill_style(css("#fff"));
+    g.set_font(Font::new(SANS, 700, 38.));
+    g.fill_text(destination[number], 490., 122., 305.);
 }
 
 // 1 is a side platform. 2/3 and 4/5 are shared high islands, 6/7 and 8/9
@@ -388,7 +386,7 @@ pub fn yeongdeungpo_station(
             for t in js::through(-104., 104., 2.) {
                 b.box_(Mat::STEEL, at(t), glass, h + 1.12, 0.1, 2.24, 0.079, 0x8a8b8a);
                 if t % 20. == 0. {
-                    b.face(nameboard(b, i + 1.), at(t), glass + side * 0.127, h + 2.64, 3.12, 0.57, side * HALF, WHITE, 0.);
+                    b.face(nameboard(b, i as usize + 1), at(t), glass + side * 0.127, h + 2.64, 3.12, 0.57, side * HALF, WHITE, 0.);
                 }
             }
         }
@@ -455,7 +453,7 @@ pub fn yeongdeungpo_station(
                 for s in [-1., 1.] {
                     b.box_(Mat::BASE, d, q + s * 0.42, h + 2.07, 0.1, 0.78, 3.44, 0x172733);
                     b.face(
-                        nameboard(b, 1. + (if s == dir { first } else { last })),
+                        nameboard(b, 1 + (if s == dir { first } else { last }) as usize),
                         d,
                         q + s * 0.478,
                         h + 2.07,
@@ -581,7 +579,7 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64]) {
     }
     box_(Mat::PAINT, -17., 54.3, 6.42, 6., 0.44, 84., 0xe0dfd6);
     box_(Mat::BASE, -17., 52.43, 8.21, 0.36, 2.35, 20., 0x21446a);
-    b.face(nameboard(b, 0.), at(-17.), x(52.63), 8.21, 13.7, 2.16, dir * HALF, WHITE, 0.);
+    b.face(nameboard(b, 0), at(-17.), x(52.63), 8.21, 13.7, 2.16, dir * HALF, WHITE, 0.);
     box_(Mat::CEMENT, -17., 60., -0.64, 16., 0.19, 132., 0xb5afa7);
     for [t, end] in [[-140., -1.], [70., 1.]] {
         // Glazed bays behind the station sign, framed by the existing piers.
@@ -604,7 +602,7 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64]) {
         box_(Mat::PAINT, t + end * 0.62, -16., 18.96, 68., 0.58, 1.32, 0xe1ded4);
         box_(Mat::PAINT, t + end * 0.72, -5., 14.71, 18., 0.19, 1.52, 0xd7d6ca);
         box_(Mat::BASE, t + end * 0.85, -5., 13.32, 17., 2.32, 0.44, 0x244565);
-        b.face(nameboard(b, 0.), at(t + end * 1.1), x(-5.), 13.32, 13.7, 2.15, if end * dir > 0. { PI } else { 0. }, WHITE, 0.);
+        b.face(nameboard(b, 0), at(t + end * 1.1), x(-5.), 13.32, 13.7, 2.15, if end * dir > 0. { PI } else { 0. }, WHITE, 0.);
     }
     for [t, q, w, l] in [[-95., -13., 49., 62.], [-11., -12., 56., 82.], [-40., -73., 43., 94.]] {
         box_(Mat::BASE, t, q, 19.22, w, 0.31, l, 0x879182);
@@ -638,7 +636,7 @@ mod tests {
                 row.extend([true, false].map(|down| yeongdeungpo_axis(&c, st, d, down)));
                 Value::from(row)
             });
-            let model = drawn(&c, |b| yeongdeungpo_station(b, st, &[], &labels(&KIT, true), f, 0., &bench(b)));
+            let model = drawn(&c, |b| yeongdeungpo_station(b, st, &[], &labels(&KIT), f, 0., &bench(b)));
             vec![Value::List(rows.collect()), model].into()
         });
     }
@@ -650,5 +648,14 @@ mod tests {
             let st = station(&c, "139");
             chunks(input, |a, z| drawn(&c, |b| yeongdeungpo_yard(b, st, a, z)))
         });
+    }
+
+    #[test]
+    fn boards_equal_the_web() {
+        let web = seoul_canvas::trace::Web::run("west");
+        for key in web.names().into_iter().filter(|key| key.starts_with(NAMEBOARD)) {
+            let number = key[NAMEBOARD.len()..].strip_suffix(".0").unwrap().parse().unwrap();
+            web.check(key, |p, w, h| paint_nameboard(p, w, h, number));
+        }
     }
 }

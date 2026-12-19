@@ -1,9 +1,9 @@
 // campus.ts: 지도에 빠진 구내 도로 잇기와 길 표면.
 import fs from 'node:fs'
-import {campusLinks,campusNetwork,campusSteps,campusSurface} from '../../../../src/scene/campus.ts'
+import {campusLinks,campusNetwork,campusSteps,campusSurface,campusVerge} from '../../../../src/scene/campus.ts'
 import {Batch} from '../../../../src/scene/geometry.ts'
 import {trip,surfaces} from '../../fixture.mjs'
-import {clearance,ground,streets} from './roads.mjs'
+import {clearance,ground,land,streets} from './roads.mjs'
 
 const ways=JSON.parse(fs.readFileSync(new URL('../../../../public/data/seoul-campus.json',import.meta.url)))
 const source=await streets(),network=campusNetwork(source,ways)
@@ -18,7 +18,17 @@ const surface=(route,step)=>async()=>{
   for(const r of roads)campusSurface(b,r,{ground},clearance)
   return {input:{...input,step},output:{count:roads.length,draws:b.finish().group}}
 }
+/** 길가의 나무와 보행등. 보행자는 street_walkers의 시험이 다룬다. */
+const verge=async()=>{
+  const {course,input}=await trip('K2'),kit=await surfaces()
+  for(const key of ['Seoul foliage','Street LEDs','Street lighting'])kit.set(key,kit.material('base').clone())
+  const grove=new Batch(course,kit),street=new Batch(course,kit),roads=changed.flatMap(links).filter((r,i)=>i%5===0)
+  const place={...land,plantingClear:(x,z,w)=>Math.floor((x-w)/45)%4!==1,railPierClear:(x,z,r,paths)=>Math.floor((x+(paths?9:0))/60)%6!==2}
+  for(const r of roads)campusVerge(grove,street,r,place,clearance)
+  return {input,output:{grove:grove.finish().group,street:street.finish().group}}
+}
 export default {
+  verge,
   network:()=>({input:null,output:changed.map(c=>[c,network[c.join(',')].map(r=>[...r.slice(0,8).map(Number),campusLinks.has(r),campusSteps(r)])])}),
   circle:surface('K2',3),
   line:surface('K1',11)

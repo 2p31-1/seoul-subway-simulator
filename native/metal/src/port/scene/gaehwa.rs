@@ -45,7 +45,7 @@ fn yard_materials(b: &Batch) {
     if b.kit.has(DEPOT_BALLAST) {
         return;
     }
-    let map = Texture { anisotropy: 8., ..Texture::file("./materials/sparse_grass_diff_1k.jpg").repeating() };
+    let map = Texture { anisotropy: 8., ..Texture::file("materials/sparse_grass_diff_1k.jpg").repeating() };
     let turf = Material { roughness: 1., map: Some(Arc::new(map)), ..Material::standard() };
     let crushed = b.kit.material(ballast(&b.kit)).plain_copy();
     // The shaders hold the metres per repeat: 0.16 and 0.58.
@@ -919,15 +919,27 @@ pub fn gaehwa(b: &Batch, st: &Platform, gap: f64, f: f64, labels: &Signs, bench:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::guro_yard::fixture::{bench, course, drawn, labels, station, KIT};
+    use crate::material::Surfaces;
+    use crate::oracle::{check, model, Value};
+    use crate::scene::guro_yard::fixture::{bench, course, labels, station};
 
     #[test]
     fn same_as_web() {
-        crate::oracle::check("scene/gaehwa", |_, input| {
+        let [plain, wooded] = [false, true].map(|trees| {
+            let kit = Surfaces::open();
+            if trees {
+                kit.set("Seoul foliage", Material::standard());
+            }
+            let signs = labels(&kit);
+            (kit, signs)
+        });
+        check("scene/gaehwa", |_, input| {
             let (c, f) = (course(input), input["f"].num());
-            let st = station(&c, "901");
-            let model = drawn(&c, |b| gaehwa(b, st, input["gap"].num(), f, &labels(&KIT, true), &bench(b)));
-            let materials = [DEPOT_GRASS, DEPOT_BALLAST].map(|k| crate::oracle::Value::from(&*KIT.material(k)));
+            let (kit, signs) = if input["trees"].bool() { &wooded } else { &plain };
+            let b = Batch::new(&c, kit, "");
+            gaehwa(&b, station(&c, "901"), input["gap"].num(), f, signs, &bench(&b));
+            let model = model(&b.finish(), kit);
+            let materials = [DEPOT_GRASS, DEPOT_BALLAST].map(|k| Value::from(&*kit.material(k)));
             vec![model, materials.into()].into()
         });
     }

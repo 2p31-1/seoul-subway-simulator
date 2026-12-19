@@ -4,6 +4,7 @@ import {hanSpans} from '../../../../src/scene/han-crossings.ts'
 import {trip} from '../../fixture.mjs'
 const modes=['day','dusk','night']
 export default {
+  material:async()=>{const {course,input}=await trip('K9',0,1),f=new FarBridges(new T.Scene(),course);f.material.name='far-han-bridges';return {input,output:f.material}},
   // 교량마다 가까운 모델과 먼 모델을 세 조명으로 본다.
   models:async()=>{
     const {course}=await trip('K9',0,1),f=new FarBridges(new T.Scene(),course),input=[],output=[]
