@@ -1,5 +1,6 @@
 use super::*;
 use crate::{
+    edit::{Go, Reach},
     sheet::diagram::{Call, Run},
     start::catalog::{Route, Stop},
 };
@@ -112,6 +113,49 @@ fn stations_are_found_while_a_syllable_is_composed() {
     click(&mut ui, Act::Result(0));
     assert_eq!(ui.pick, Pick { route: 3, stop: 1, way: 1 });
     assert!(ui.open.is_none() && !ui.event(Event::Text("a".into())));
+}
+
+#[test]
+fn text_is_marked_with_the_pointer_and_the_keyboard() {
+    let mut ui = interface();
+    click(&mut ui, Act::Find);
+    ui.event(Event::Text("서울역 133".into()));
+    frame(&mut ui);
+    let [left, top, _, h] = ui.typing().unwrap().rect;
+    let point = |ui: &mut Interface, phase, x| {
+        ui.event(Event::Point { phase, id: 1, x: left + x, y: top + h / 2., touch: false });
+    };
+    // A drag from before the first letter over all of them.
+    point(&mut ui, Phase::Down, 1.);
+    point(&mut ui, Phase::Move, 300.);
+    point(&mut ui, Phase::Up, 300.);
+    assert_eq!(ui.marked().as_deref(), Some("서울역 133"));
+    frame(&mut ui);
+    // Two quick clicks at the right edge of a letter choose its word.
+    let end = (0..200).find(|&x| {
+        ui.now += 1000.;
+        for phase in [Phase::Down, Phase::Up] {
+            point(&mut ui, phase, x as f32);
+        }
+        ui.event(Event::Edit(Edit::Go(true, Reach::End, Go::Extend)));
+        ui.marked().as_deref() == Some("서울역")
+    });
+    let end = end.unwrap() as f32;
+    ui.now += 1000.;
+    for _ in 0..2 {
+        ui.now += 100.;
+        for phase in [Phase::Down, Phase::Up] {
+            point(&mut ui, phase, end);
+        }
+    }
+    assert_eq!(ui.marked().as_deref(), Some("서울역"));
+    ui.event(Event::Edit(Edit::Cut));
+    assert_eq!((ui.query().as_str(), ui.marked()), (" 133", None));
+    ui.event(Event::Edit(Edit::All));
+    ui.event(Event::Text("강남".into()));
+    assert_eq!(ui.query(), "강남");
+    ui.event(Event::Key(Key::Escape));
+    assert_eq!(ui.marked(), None);
 }
 
 #[test]

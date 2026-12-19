@@ -80,6 +80,9 @@ export const drives=[
     route:'K1',station:'인천',offset:-120,speed:30,time:'08:00',acts:[{at:30,press:'Space'}],seconds:60,every:8},
   {id:'app-crash',app:true,note:'조작판 포함, 완충기 충돌과 뒤의 화면',
     route:'K1',station:'인천',offset:-60,speed:60,notch:5,seconds:12,every:4},
+  {id:'app-small',app:true,note:'조작판 포함, 마우스를 쓰는 작은 창의 좁은 조작판, 손 운전과 시점, 일시정지',
+    route:'K3',station:'옥수',doors:true,size:[820,500],acts:[{at:1,press:'Space'},{at:8,down:'KeyW'},{at:10,up:'KeyW'},{at:14,press:'Digit4'},{at:17,press:'Digit1'},
+      {at:20,press:'KeyP'},{at:21,press:'KeyP'},{at:22,press:'KeyF'},{at:26,press:'KeyC'}],seconds:30,every:8},
   // Fingers on a phone: tap strikes an element, grab, pull (from where it was
   // grabbed) and lift hold it. part is the place within it, 0 at the top.
   {id:'phone-ato',app:true,...upright,note:'휴대폰 세로, 성수에서 문 닫기와 ATO 출발부터 다음 역의 문 열림까지',

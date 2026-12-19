@@ -12,7 +12,7 @@ use crate::{
         style::{BLOCK, Overflow, Position},
     },
     desk::{self, Layer, Show, Window},
-    edit::{Clock, Key, Line, Part},
+    edit::{Clock, Edit, Key, Line, Part},
     prefs::{LIGHTS, Prefs, QUALITIES, WEATHERS, valid_time},
     sheet::{self, Popup, Search, Settings, Sheet, Table, chart_size},
     start::{
@@ -49,6 +49,8 @@ pub enum Event {
     Wheel { x: f32, y: f32, dx: f32, dy: f32 },
     Key(Key),
     Text(String),
+    /// Marked text, or a key together with shift, option or command.
+    Edit(Edit),
     /// A syllable which is still being composed.
     Compose(String),
     /// What the keyboard of a phone made of the whole field.
@@ -186,6 +188,8 @@ pub struct Interface {
     /// What the pointer rests on, since when and where.
     rest: Option<(Act, f64, [f32; 2])>,
     toast: Option<(String, f64)>,
+    /// The last click into the field: when, which one in a row, and where.
+    clicks: (f64, u32, f32),
     /// Offsets of everything which scrolls.
     scrolls: HashMap<Act, f32>,
     hands: Hands<Act>,
@@ -256,6 +260,7 @@ impl Interface {
             report: false,
             rest: None,
             toast: None,
+            clicks: (f64::NEG_INFINITY, 0, 0.),
             scrolls: HashMap::new(),
             hands,
             held: Vec::new(),
@@ -639,7 +644,8 @@ impl Interface {
             sheet::loading(&mut ui, title, note, if turn > 1. { 2. - turn } else { turn });
         }
         if let Some(open) = &self.open {
-            let caret = (self.focus == Some(Focus::Query) && (self.now - self.blink) % 1000. < 500.).then_some(());
+            let lit = (self.now - self.blink) % 1000. < 500.;
+            let focus = self.focus == Some(Focus::Query);
             let (on, route);
             let (settings, table);
             let typed = |act: Act, else_is: &str| match self.focus {
@@ -651,8 +657,9 @@ impl Interface {
                 Open::Search { line, found } => Sheet::Search(Search {
                     catalog: &self.catalog,
                     text: &query,
-                    caret: caret.map(|()| line.caret()),
-                    focus: self.focus == Some(Focus::Query),
+                    caret: focus.then(|| (line.caret(), lit)),
+                    marked: line.marked().filter(|_| focus),
+                    focus,
                     found,
                     scroll: offset(Act::Results),
                 }),
@@ -774,6 +781,11 @@ impl Interface {
                 self.key(key)
             }
             Event::Text(text) => self.typed(|l| l.insert(&text), |c| c.insert(&text)),
+            Event::Edit(edit) => self.typed(|l| match edit {
+                Edit::All => l.mark_all(),
+                Edit::Cut => _ = l.erase(),
+                Edit::Go(back, reach, act) => l.go(back, reach, act),
+            }, |_| ()),
             Event::Compose(text) => self.typed(|l| l.compose(&text), |_| ()),
             Event::Replace(text) => {
                 let value = text.clone();
@@ -796,9 +808,12 @@ impl Interface {
         match &mut self.focus {
             Some(Focus::Query) => {
                 if let Some(Open::Search { line: l, found }) = &mut self.open {
+                    let before = l.shown();
                     line(l);
-                    *found = self.catalog.search(&l.shown());
-                    self.scrolls.remove(&Act::Results);
+                    if l.shown() != before {
+                        *found = self.catalog.search(&l.shown());
+                        self.scrolls.remove(&Act::Results);
+                    }
                 }
                 true
             }
@@ -809,6 +824,26 @@ impl Interface {
                 true
             }
             None => false,
+        }
+    }
+    /// The second click marks a word, the third one everything.
+    fn clicked(&mut self, x: f32, word: usize) {
+        let (then, n, at) = self.clicks;
+        let n = if self.now - then < 500. && (x - at).abs() < 4. { n + 1 } else { 1 };
+        self.clicks = (self.now, n, x);
+        if let Some(Open::Search { line, .. }) = &mut self.open {
+            match n {
+                2 => line.mark_word(word),
+                3 => line.mark_all(),
+                _ => (),
+            }
+        }
+    }
+    /// The marked text of the field, for the clipboard.
+    pub fn marked(&self) -> Option<String> {
+        match (&self.focus, &self.open) {
+            (Some(Focus::Query), Some(Open::Search { line, .. })) => line.marked_text(),
+            _ => None,
         }
     }
     fn blur(&mut self) {
@@ -932,7 +967,7 @@ impl Interface {
                 self.hands.held = act;
                 match act {
                     Some(Act::Volume) => self.volume(x),
-                    Some(Act::Query | Act::StartTime | Act::TrainTime | Act::SceneTime) => self.focus_on(any, x),
+                    Some(Act::Query | Act::StartTime | Act::TrainTime | Act::SceneTime) => self.focus_on(any, x, false),
                     Some(a) if self.screen == Screen::Trip && self.open.is_none() => self.requests.push(Request::Press(a)),
                     _ => (),
                 }
@@ -957,6 +992,7 @@ impl Interface {
                 f.trace.retain(|t| self.now - t.0 <= 100.);
                 match f.act {
                     Some(Act::Volume) => self.volume(x),
+                    Some(Act::Query) if !f.touch && self.clicks.1 < 2 => self.focus_on(Act::Query, x, true),
                     Some(Act::Plan) => self.drag_map(i, dx, dy),
                     _ if f.touch => {
                         if f.scrolls.is_none() && f.way > 10. {
@@ -1037,10 +1073,11 @@ impl Interface {
             self.choose(self.catalog.jump(self.pick, hit.route, hit.stop), true);
         }
     }
-    fn focus_on(&mut self, act: Act, x: f32) {
+    /// `drag`: the pointer went there with its button down.
+    fn focus_on(&mut self, act: Act, x: f32, drag: bool) {
         self.blink = self.now;
         let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(act)) else { return };
-        let [left, ..] = n.content_area();
+        let [left, _, wide_field, _] = n.content_area();
         let (x, spec, gap) = (x - n.area()[0] - left, n.style.text.spec(), n.style.text.spacing);
         if act == Act::Query {
             self.focus = Some(Focus::Query);
@@ -1048,7 +1085,13 @@ impl Interface {
                 let shape = crate::canvas::font::shape(&spec, &line.shown());
                 let at = |k: usize| shape.pen[k] + gap * k as f32;
                 let n = shape.pen.len() - 1;
-                line.place((0..n).find(|&k| x < (at(k) + at(k + 1)) / 2.).unwrap_or(n));
+                // A long text is moved so that its caret is in sight.
+                let x = x + (at(line.caret()) + 1. - wide_field).max(0.);
+                let word = (0..n).find(|&k| x < at(k + 1)).unwrap_or(n);
+                line.place((0..n).find(|&k| x < (at(k) + at(k + 1)) / 2.).unwrap_or(n), drag);
+                if !drag {
+                    self.clicked(x, word);
+                }
             }
             return;
         }
@@ -1207,7 +1250,7 @@ impl Interface {
         }
         if let Some(act @ (Act::Query | Act::StartTime | Act::SceneTime | Act::TrainTime)) = self.ring.take_if(|a| matches!(a, Act::Query | Act::StartTime | Act::SceneTime | Act::TrainTime)) {
             let left = self.tree.nodes.iter().find(|n| n.action == Some(act)).map_or(0., |n| n.area()[0]);
-            self.focus_on(act, left);
+            self.focus_on(act, left, false);
         }
     }
     fn tap(&mut self, act: Act, x: f32, y: f32) {

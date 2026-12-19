@@ -1,4 +1,5 @@
 //! Typing into fields.
+use std::ops::Range;
 
 /// One line of text with a caret, and the syllable being composed.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -6,6 +7,8 @@ pub struct Line {
     text: String,
     /// In characters.
     caret: usize,
+    /// Where the marked text ends on the side without the caret.
+    anchor: Option<usize>,
     composing: String,
 }
 impl Line {
@@ -21,49 +24,151 @@ impl Line {
     fn byte(&self, at: usize) -> usize {
         self.text.char_indices().nth(at).map_or(self.text.len(), |c| c.0)
     }
+    /// The marked characters, if there are any.
+    pub fn marked(&self) -> Option<Range<usize>> {
+        let anchor = self.anchor.filter(|&a| a != self.caret && self.composing.is_empty())?;
+        Some(anchor.min(self.caret)..anchor.max(self.caret))
+    }
+    pub fn marked_text(&self) -> Option<String> {
+        self.marked().map(|r| self.text[self.byte(r.start)..self.byte(r.end)].to_owned())
+    }
+    fn mark(&mut self, r: Range<usize>) {
+        (self.anchor, self.caret) = (Some(r.start), r.end);
+    }
+    pub fn mark_all(&mut self) {
+        self.settle();
+        self.mark(0..self.text.chars().count());
+    }
+    /// Mark the word at a character, or the space between two.
+    pub fn mark_word(&mut self, at: usize) {
+        let all: Vec<char> = self.text.chars().collect();
+        let Some(&c) = all.get(at.min(all.len().saturating_sub(1))) else { return };
+        let at = at.min(all.len() - 1);
+        let other = |d: &char| d.is_whitespace() != c.is_whitespace();
+        let start = all[..at].iter().rposition(other).map_or(0, |i| i + 1);
+        let end = all[at..].iter().position(other).map_or(all.len(), |i| at + i);
+        self.mark(start..end);
+    }
+    /// Remove the marked text. Returns whether there was any.
+    pub fn erase(&mut self) -> bool {
+        let Some(r) = self.marked() else {
+            self.anchor = None;
+            return false;
+        };
+        self.text.replace_range(self.byte(r.start)..self.byte(r.end), "");
+        (self.caret, self.anchor) = (r.start, None);
+        true
+    }
+    /// Where an arrow leads from the caret.
+    fn beyond(&self, back: bool, reach: Reach) -> usize {
+        let n = self.text.chars().count();
+        match reach {
+            Reach::Letter if back => self.caret.saturating_sub(1),
+            Reach::Letter => (self.caret + 1).min(n),
+            Reach::End if back => 0,
+            Reach::End => n,
+            Reach::Word => {
+                let all: Vec<char> = self.text.chars().collect();
+                let step = |at: usize| if back { at.checked_sub(1) } else { (at < n).then_some(at) };
+                let mut at = self.caret;
+                // Over the space, then over the word.
+                for space in [true, false] {
+                    while let Some(i) = step(at).filter(|&i| all[i].is_whitespace() == space) {
+                        at = if back { i } else { i + 1 };
+                    }
+                }
+                at
+            }
+        }
+    }
+    /// An arrow, or with `erase` the key which removes what it would pass.
+    /// `extend` keeps what is marked and goes on with it.
+    pub fn go(&mut self, back: bool, reach: Reach, act: Go) {
+        self.settle();
+        let to = self.beyond(back, reach);
+        match act {
+            Go::Move => match self.marked() {
+                Some(r) if reach == Reach::Letter => (self.caret, self.anchor) = (if back { r.start } else { r.end }, None),
+                _ => (self.caret, self.anchor) = (to, None),
+            },
+            Go::Extend => {
+                self.anchor = self.anchor.or(Some(self.caret));
+                self.caret = to;
+            }
+            Go::Erase => {
+                if self.marked().is_none() {
+                    self.anchor = Some(to);
+                }
+                self.erase();
+            }
+        }
+    }
     pub fn insert(&mut self, text: &str) {
         self.composing.clear();
+        self.erase();
         let text: String = text.chars().filter(|c| !c.is_control()).collect();
         self.text.insert_str(self.byte(self.caret), &text);
         self.caret += text.chars().count();
     }
     pub fn compose(&mut self, text: &str) {
+        if !text.is_empty() {
+            self.erase();
+        }
         self.composing = text.into();
     }
     /// Keep the unfinished syllable as it is, e.g. when the field is left.
     pub fn settle(&mut self) {
-        let text = std::mem::take(&mut self.composing);
-        self.insert(&text);
+        if !self.composing.is_empty() {
+            let text = std::mem::take(&mut self.composing);
+            self.insert(&text);
+        }
     }
     /// The whole text, as the keyboard of a phone reports it.
     pub fn replace(&mut self, text: &str) {
-        *self = Self { text: text.into(), caret: text.chars().count(), composing: String::new() };
+        *self = Self { text: text.into(), caret: text.chars().count(), ..Self::default() };
     }
-    pub fn place(&mut self, caret: usize) {
+    /// Put the caret somewhere. A drag marks what lies between.
+    pub fn place(&mut self, caret: usize, drag: bool) {
+        self.anchor = if drag { self.anchor.or(Some(self.caret)) } else { None };
         self.caret = caret.min(self.text.chars().count());
     }
     /// Returns whether the key means something in a field.
     pub fn key(&mut self, key: Key) -> bool {
-        let n = self.text.chars().count();
-        match key {
-            Key::Back if self.caret > 0 => {
-                self.caret -= 1;
-                let at = self.byte(self.caret);
-                self.text.remove(at);
-            }
-            Key::Delete if self.caret < n => {
-                let at = self.byte(self.caret);
-                self.text.remove(at);
-            }
-            Key::Left => self.caret = self.caret.saturating_sub(1),
-            Key::Right => self.caret = (self.caret + 1).min(n),
-            Key::Home => self.caret = 0,
-            Key::End => self.caret = n,
-            Key::Back | Key::Delete => (),
+        let (back, reach, act) = match key {
+            Key::Back => (true, Reach::Letter, Go::Erase),
+            Key::Delete => (false, Reach::Letter, Go::Erase),
+            Key::Left => (true, Reach::Letter, Go::Move),
+            Key::Right => (false, Reach::Letter, Go::Move),
+            Key::Home => (true, Reach::End, Go::Move),
+            Key::End => (false, Reach::End, Go::Move),
             _ => return false,
-        }
+        };
+        self.go(back, reach, act);
         true
     }
+}
+
+/// How far an arrow goes: a letter, with the option key a word, with the
+/// command key to the end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    Letter,
+    Word,
+    End,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Go {
+    Move,
+    Extend,
+    Erase,
+}
+/// What the keyboard does with marked text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edit {
+    All,
+    Cut,
+    /// Backwards or not, how far, and what for.
+    Go(bool, Reach, Go),
 }
 
 /// Keys which fields and lists understand.
@@ -186,6 +291,38 @@ mod tests {
         l.settle();
         l.insert("역");
         assert_eq!(l.shown(), "강변역");
+    }
+
+    #[test]
+    fn marked_text_is_replaced() {
+        let mut l = Line::default();
+        l.insert("서울역 133 앞");
+        let marked = |l: &Line| l.marked_text().unwrap_or_default();
+        l.go(true, Reach::Word, Go::Extend);
+        assert_eq!(marked(&l), "앞");
+        l.go(true, Reach::Word, Go::Extend);
+        assert_eq!((marked(&l).as_str(), l.caret()), ("133 앞", 4));
+        // An arrow leaves the marked text at its end on that side.
+        l.key(Key::Right);
+        assert_eq!((l.marked(), l.caret()), (None, 9));
+        l.mark_word(5);
+        assert_eq!(marked(&l), "133");
+        l.compose("ㄱ");
+        l.compose("강");
+        l.insert("강");
+        assert_eq!((l.shown().as_str(), l.caret()), ("서울역 강 앞", 5));
+        l.place(1, false);
+        l.place(3, true);
+        l.place(4, true);
+        assert_eq!(marked(&l), "울역 ");
+        l.key(Key::Back);
+        assert_eq!((l.shown().as_str(), l.caret()), ("서강 앞", 1));
+        l.go(false, Reach::End, Go::Erase);
+        assert_eq!(l.shown(), "서");
+        l.mark_all();
+        assert!(l.erase() && l.shown().is_empty() && !l.erase());
+        l.mark_word(0);
+        assert_eq!(l.marked(), None);
     }
 
     #[test]

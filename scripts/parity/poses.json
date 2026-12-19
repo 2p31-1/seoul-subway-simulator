@@ -293,6 +293,7 @@
 {"id":"hud-run-k9x-chart","route":"K9X","station":"여의도","service":"08:00","hud":true,"screen":"chart","tags":["options","menu","service"],"note":"시간표 열차의 주행 중 지도"},
 {"id":"hud-then-night-oksu","route":"K3","station":"옥수","then":{"time":"21:00","weather":"rain"},"hud":true,"tags":["options","hud","then"],"note":"맑은 낮에서 비 오는 밤으로, 조작판"},
 {"id":"hud-then-low-gangnam","route":"K2","station":"강남","then":{"quality":"low"},"hud":true,"tags":["options","hud","then"],"note":"화질을 낮춤, 조작판"},
-{"id":"world-banghwa-night","route":"Ke","station":"마곡나루","offset":1500,"view":"free","world":[-14046.0,60,-3069.7,-13417,40,-2426],"fov":22,"time":"22:00","tags":["world","night","bridge"],"note":"방화대교 아치와 조명 띠"}
+{"id":"world-banghwa-night","route":"Ke","station":"마곡나루","offset":1500,"view":"free","world":[-14046.0,60,-3069.7,-13417,40,-2426],"fov":22,"time":"22:00","tags":["world","night","bridge"],"note":"방화대교 아치와 조명 띠"},
+{"id":"city-sign-pool","route":"K7","station":"자양","view":"free","world":[7806.5,12.4,3995.6,7814.9,12.7,3998.8],"fov":50,"tags":["city","world","sign"],"note":"뚝섬 수영장 간판"}
 ]
 }

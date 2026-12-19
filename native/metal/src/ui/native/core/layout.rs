@@ -64,7 +64,7 @@ pub enum Field {
     Time(String, Option<usize>),
     /// A slider from 0 to 1.
     Range { value: f32, accent: Color },
-    Text { value: String, placeholder: &'static str, caret: Option<usize> },
+    Text { value: String, placeholder: &'static str, caret: Option<(usize, bool)>, marked: Option<std::ops::Range<usize>> },
 }
 
 pub enum Content {
