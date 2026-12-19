@@ -1,10 +1,8 @@
 // 광역·공항 역 사례가 함께 쓰는 재질, 지형, 구간 나누기.
-import {MeshBasicMaterial} from 'three'
 import {gapAt} from '../../../../src/scene/way.ts'
 import {vergeLand} from '../../../../src/scene/verge.ts'
 import {bench,course as base,drawn,kit,labels,station} from './west.mjs'
 export {bench,drawn,kit,labels,station}
-for(const key of ['Seoul foliage','Seoul road vehicles'])kit.set(key,new MeshBasicMaterial())
 // 높이와 식재 한계를 식으로 둔다. Rust의 gyeongwon_yard 시험 틀에 같은 식이 있다.
 export const ground=(x,z)=>14+Math.floor(x/64)%7*.83+Math.floor(z/96)%5*1.17+.001*(x%64)
 export const plantingClear=(x,z,w)=>Math.floor((x+w)/37)%5!==0
