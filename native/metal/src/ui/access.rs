@@ -40,6 +40,7 @@ fn kind(view: &View, id: Id) -> Option<&'static str> {
             "range" => "range",
             _ => "field",
         },
+        _ if dom.parent(id).is_some_and(|p| dom.attr(p, "id") == Some("native-menu")) => "button",
         _ => return None,
     })
 }
@@ -104,8 +105,11 @@ fn read(view: &View, id: Id, out: &mut String) {
 pub fn elements(view: &mut View) -> Vec<Element> {
     view.paint();
     let mut out = Vec::new();
-    let body = view.page.dom.body;
-    walk(view, body, &mut out);
+    let dom = &view.page.dom;
+    // The last thing opened is the only one in reach: a dialog or a list.
+    let open = view.page.query(dom.body, "[open]", false);
+    let modal = open.into_iter().rfind(|&d| dom.as_element(d).is_some_and(|e| e.modal));
+    walk(view, modal.unwrap_or(dom.body), &mut out);
     out
 }
 
@@ -214,5 +218,16 @@ mod tests {
             ]
         );
         assert!(list[0].on && list[1].disabled && !list[1].on);
+
+        // Nothing beside a modal dialog can be reached.
+        v.page.dom.parse_into(body, None, "<button style='top:250px'>뒤</button><dialog open style='position:fixed;left:0;top:0;width:200px;height:60px'><button style='top:0'>닫기</button></dialog>");
+        let dialog = v.page.query(body, "dialog", false)[0];
+        v.page.update();
+        assert!(elements(&mut v).len() > 1);
+        v.page.dom.element_mut(dialog).unwrap().modal = true;
+        v.page.dom.touch(crate::ui::dom::Change::Style);
+        v.page.update();
+        let seen: Vec<_> = elements(&mut v).into_iter().map(|e| e.label).collect();
+        assert_eq!(seen, ["닫기"]);
     }
 }

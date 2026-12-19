@@ -315,7 +315,20 @@ final class NativeGameView: UIView {
         }
     }
     override var isAccessibilityElement: Bool { get { false } set {} }
-    override var accessibilityElements: [Any]? { get { elements } set {} }
+    /// The text field being edited stands in for its picture, so that
+    /// assistive technology finds the keyboard's focus.
+    override var accessibilityElements: [Any]? {
+        get {
+            guard keyboard.isFirstResponder else { return elements }
+            let at = keyboard.frame
+            let under = elements.first {
+                $0.accessibilityTraits.contains(.searchField) && $0.accessibilityFrameInContainerSpace.intersects(at)
+            }
+            keyboard.accessibilityLabel = under?.accessibilityLabel
+            return elements.map { $0 === under ? keyboard : $0 }
+        }
+        set {}
+    }
 
     /// A tap in the middle, as a finger would do it.
     fileprivate func activate(_ rect: CGRect) {
@@ -354,9 +367,10 @@ private final class FieldProxy: UITextField, UITextFieldDelegate {
     init() {
         super.init(frame: .zero)
         // Hidden views cannot become first responder.
-        alpha = 0.01
+        alpha = 0.02
         isUserInteractionEnabled = false
-        isAccessibilityElement = false
+        textColor = .clear
+        tintColor = .clear
         autocorrectionType = .no
         autocapitalizationType = .none
         spellCheckingType = .no

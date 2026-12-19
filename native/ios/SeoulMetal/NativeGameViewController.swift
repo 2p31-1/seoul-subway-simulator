@@ -5,8 +5,9 @@ import UIKit
 ///   -NativeGame 1                       this screen instead of the web page
 ///   -NativeGameQuery 'route=K3&dir=1'   part of the web address after "?"
 ///   -NativeElements 1                   page elements for interface tests
-///   -NativeGameSeconds 20               print timings that long after the
-///                                       first trip began, then exit
+///   -NativeGameSeconds 10               from the first trip on, add memory
+///                                       and timings to Documents/native.txt
+///                                       that often
 final class NativeGameViewController: UIViewController {
     static var requested: Bool { UserDefaults.standard.bool(forKey: "NativeGame") }
 
@@ -57,13 +58,28 @@ final class NativeGameViewController: UIViewController {
             present(alert, animated: true)
         }
         let seconds = UserDefaults.standard.double(forKey: "NativeGameSeconds")
-        if seconds > 0, !measured, state.stage == "on" {
+        if seconds > 0, !measured, driving {
             measured = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [game] in
-                print("NATIVE \(seconds) s", game?.report() ?? "")
-                fflush(stdout)
-                exit(0)
+            Timer.scheduledTimer(withTimeInterval: seconds, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.measure() }
             }
         }
+    }
+
+    /// One line per call in Documents/native.txt: megabytes, then timings.
+    private func measure() {
+        guard let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let file = folder.appendingPathComponent("native.txt")
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let size = Int(count)
+        _ = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: size) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        let old = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        let line = "\(info.phys_footprint >> 20) \(info.ledger_phys_footprint_peak >> 20) \(game.report())\n"
+        try? (old + line).write(to: file, atomically: true, encoding: .utf8)
     }
 }
