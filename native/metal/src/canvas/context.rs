@@ -133,7 +133,8 @@ impl Context {
     pub fn new(width: usize, height: usize) -> Self {
         Self::on(Surface::new(width, height))
     }
-    pub fn on(surface: Surface) -> Self {
+    pub fn on(mut surface: Surface) -> Self {
+        surface.as_canvas();
         Self {
             surface,
             state: State {
@@ -422,6 +423,7 @@ impl Context {
                 let heavy = self.surface.heavy;
                 *self = Self::new(a[0] as usize, a[1] as usize);
                 self.surface.smooth_text(heavy);
+                self.surface.as_canvas();
                 2
             }
             _ => {

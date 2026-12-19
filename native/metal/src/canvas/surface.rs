@@ -397,6 +397,9 @@ pub struct Surface {
     shadowed: Vec<bool>,
     shadow: bool,
     pub heavy: bool,
+    /// Shows a canvas. Its letters match those of the browser without the
+    /// small step away from the edge of a pixel, see `origin`.
+    canvas: bool,
     /// No alpha channel: clearing paints black.
     opaque: bool,
 }
@@ -442,8 +445,13 @@ impl Surface {
             shadowed: Vec::new(),
             shadow: false,
             heavy: false,
+            canvas: false,
             opaque: false,
         }
+    }
+    /// The picture of a canvas, which is always drawn as a whole.
+    pub fn as_canvas(&mut self) {
+        self.canvas = true;
     }
     /// The heavier glyphs macOS draws by default. A page can turn them off
     /// with `-webkit-font-smoothing`, a canvas outside the page cannot.
@@ -771,8 +779,12 @@ impl Surface {
         let m = self.matrix;
         if m.b == 0. && m.c == 0. && m.a != 0. && m.d != 0. {
             let (dx, dy) = m.apply(x, y);
-            let dx = (dx * 4. + 0.5).floor() / 4.;
-            let dy = (dy + 0.5).floor();
+            // CoreGraphics looks up the quarter below. Stay clear of its edge,
+            // where the rounding of earlier transforms would decide.
+            let clear = if self.heavy || self.canvas { 0. } else { 1. / 64. };
+            let dx = (dx * 4. + 0.5).floor() / 4. + clear;
+            // Its axis points up.
+            let dy = (dy + 0.5).floor() - clear;
             return Point {
                 x: (dx - m.e) / m.a,
                 y: (dy - m.f) / m.d,
@@ -865,6 +877,11 @@ impl Surface {
             if run.font.embolden {
                 self.stroke_color(c);
                 CGContextSetLineWidth(self.ctx.0, extra(run.font.size));
+                // Not the caps, joins and dashes of the last drawing.
+                CGContextSetLineCap(self.ctx.0, 0);
+                CGContextSetLineJoin(self.ctx.0, 0);
+                CGContextSetMiterLimit(self.ctx.0, 4.);
+                CGContextSetLineDash(self.ctx.0, 0., std::ptr::null(), 0);
                 CGContextSetTextDrawingMode(self.ctx.0, 2);
             }
             // CTFontDrawGlyphs takes positions in text space.

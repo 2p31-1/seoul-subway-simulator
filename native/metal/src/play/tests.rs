@@ -264,8 +264,16 @@ fn a_small_window_has_the_lever() {
     assert!(p.sim().notch >= 3, "{}", p.sim().notch);
     p.run(3.);
     assert!(p.sim().speed > 0.5);
+    // Menus blur the controls below them.
+    let sharp = |p: &Player| {
+        let s = p.session.ui.controls_picture().unwrap();
+        let rows = s.pixels().chunks_exact(s.width * 4);
+        rows.map(|r| r.chunks_exact(4).zip(r[4..].chunks_exact(4)).map(|(a, b)| u64::from(a[3].abs_diff(b[3]))).sum::<u64>()).sum::<u64>()
+    };
+    let before = sharp(&p);
     p.click("메뉴");
     p.click("일시 정지");
+    assert!(sharp(&p) * 3 < before, "{} {before}", sharp(&p));
     assert!(p.says("계속 운행"));
     let show = &p.session.ride.as_ref().unwrap().show;
     assert_eq!(show.view, Seen::Cab);
