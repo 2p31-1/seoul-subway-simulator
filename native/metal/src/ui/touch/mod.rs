@@ -187,6 +187,10 @@ impl TouchHud {
     pub fn spots(&self) -> &[Spot] {
         &self.frame.spots
     }
+    /// The lines outside of the buttons.
+    pub fn texts(&self) -> Vec<(String, draw::Area)> {
+        self.frame.texts()
+    }
     /// The topmost of them at a point.
     pub fn at(&self, x: f32, y: f32) -> Option<&Spot> {
         self.frame.at(x, y)
