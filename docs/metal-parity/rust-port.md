@@ -19,7 +19,7 @@ Node 26은 V8 14.6의 fdlibm을, Chrome 158은 V8 15.8의 LLVM libc를 쓴다. �
 
 ```sh
 node scripts/port/math-truth.mjs /tmp/truth          # Chrome의 값을 기록
-PORT_MATH_TRUTH=/tmp/truth cargo test -p seoul-math --release -- --nocapture
+PORT_MATH_TRUTH=/tmp/truth cargo test -p seoul-math --release -- --ignored --nocapture
 ```
 
 ## 구조
@@ -53,7 +53,7 @@ const MOSAIC: Mat = mat("oksu-mosaic");   // 이름의 해시. 컴파일할 때 
 ```
 
 - **재질 키.** `materials.ts`의 재질은 `Mat::STEEL`처럼 상수가 있다. 모듈에만 쓰는 재질은 자기 파일에 `mat("웹 이름")` 상수를 둔다. 표지는 만들 때 `kit.sign(이름, &texture, 0.92)`이 돌려주는 `Mat`을 들고 다닌다. 조회는 `finish()`에서 묶음마다 한 번뿐이다.
-- **재질 값.** `kit.set("oksu-web", Material { roughness: 0.6, ..Material::standard() })`. 고칠 때는 `kit.edit(key, 정점색 사본인가, |m| m.opacity = 0.5)`. 렌더러는 바뀐 키만 다시 읽는다.
+- **재질 값.** `kit.set("oksu-web", Material { roughness: 0.6, ..Material::standard() })`. 웹이 재질표에 넣지 않고 바로 쓰는 재질은 `kit.set_apart`로 만든다. `set`은 웹의 `Surfaces.set`처럼 모든 재질을 양면으로 바꾼다. 고칠 때는 `kit.edit(key, 정점색 사본인가, |m| m.opacity = 0.5)`. 렌더러는 바뀐 키만 다시 읽는다.
 - **셰이더.** `onBeforeCompile`의 GLSL은 옮기지 않는다. 앱을 빌드할 때 웹 원문을 번역해 넣는다. 이식 코드는 이름과 값만 준다. `material.with_program(Program("seoul-ballast"), vec![("patina", (&texture).into())])`. 이름은 웹의 `customProgramCacheKey` 값이거나 `ShaderMaterial`의 이름이다.
 - **재질 순서.** 불투명한 물체는 그리기 순서가 같으면 재질이 만들어진 순서로 그린다. 깊이가 같은 면에서는 이 순서가 화면에 드러난다. `Surfaces::made`가 그 번호다. 작업 스레드에서 처음 만드는 재질은 실행마다 번호가 달라질 수 있으며, 아직 해결하지 않았다.
 - **그림자용 재질과 날씨.** `customDepthMaterial`은 `Draw::depth`, 젖음과 눈의 정도는 `Material::weather`에 둔다. 셰이더 이름은 렌더러가 둘을 합쳐 정한다.
@@ -112,7 +112,10 @@ mod tests {
 
 - `trip(계통, 출발역 이름이나 번호, 방향)`이 노선을, `surfaces()`가 `load`까지 마친 재질표를 준다. Rust에서는 `oracle::course(input)`과 `Surfaces::open()`이다. 시각표(`track.service`)는 아직 옮기지 않는다.
 - `Batch.finish().group`처럼 three.js 물체를 돌려주면 그리기 목록으로 바뀐다. Rust에서는 `model(&b.finish(), &kit)`이다.
+- 그리기마다 재질의 이름을, 재질이 처음 나오는 그리기에서는 색, 거칠기, 면 방향, 텍스처 설정 같은 값 전체를 비교한다.
 - 실패하면 처음 다른 값과 다른 개수를 보여 준다. 0과 -0도 다른 값으로 본다.
+- 미리 만든 자료가 있어야 하는 시험은 `#[ignore]`로 두어 통과 수에 들어가지 않게 한다. `tests/review_*.rs`(`PORT_REVIEW_DIR`), `tests/coverage.rs`(`PORT_PARTS`), `seoul-math`의 Chrome 비교(`PORT_MATH_TRUTH`)가 그렇다. `-- --ignored`로 실행하며, 자료가 없으면 실패한다.
+- 문턱값의 양쪽이나 극단 입력은 `cases/review/edges.mjs`에 모은다.
 
 ### 화면으로 확인하기
 
@@ -184,7 +187,10 @@ PORT_CANVAS=1 cargo test -p seoul-port --lib -- --nocapture
 - `missing` 웹에만 있는 그림. 시험이 대역을 쓰거나 재질표를 비워 두어 그리지 않은 것이며 실패가 아니다
 - Rust에만 있거나 명령이 다른 그림은 시험의 실패다
 
-9호선의 차체 인쇄물 한 장은 다르다고 나온다. 칸을 옮길 때 문 옆 표기 8장을 웹은 큰 그림에 이어 그리고 Rust는 작은 그림으로 따로 올리기 때문이며, 그 8장은 `train::printing`의 시험이 비교한다.
+두 사례는 그림을 그리는 범위가 처음부터 달라 `check_with`로 따로 정한다.
+
+- `train/player`: 칸을 옮길 때 9호선의 문 옆 표기 8장을 웹은 큰 인쇄물에 이어 그리고 Rust는 작은 그림으로 따로 올린다. 큰 인쇄물이 웹 그림의 앞부분과 같은지 보고(`continued`), 그런 그림이 정확히 한 장이어야 통과한다. 8장의 내용은 `train::printing`의 시험이 비교한다.
+- `scene/powerlines-stream`: Rust 시험은 지형 스트림 전체를 쓰므로 거리의 그림도 그리지만 웹 사례는 전력선만 만든다. 그림은 비교하지 않고 건너뛰었다고 출력한다.
 
 같은 스레드에서 그린 것만 모은다. 자리 목록에 없는 `canvas_map`이나 `Pen::new`는 대조된 적이 없는 그림이다. 글자 폭은 양쪽 모두 같은 추정식으로 재므로, 실제 글꼴로 그린 화소가 같은지는 이 시험으로 알 수 없다.
 

@@ -94,5 +94,5 @@ pub(super) fn heap() -> f64 {
     let mut out = Statistics::default();
     // SAFETY: the structure is malloc_statistics_t, and null means all zones.
     unsafe { malloc_zone_statistics(std::ptr::null_mut(), &mut out) };
-    out.size as f64 / 1048576.
+    (out.size + crate::pages::used()) as f64 / 1048576.
 }

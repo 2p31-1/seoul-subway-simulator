@@ -3,6 +3,7 @@
 //!
 //! 무엇을 만들지는 `warm.json`에 있다. `examples/world.rs --warm`이 대표 장면들에서 모은다.
 use super::{
+    film::HDR,
     glsl,
     gpu::{Shader, State, build},
     program::{Params, Source},
@@ -110,11 +111,29 @@ fn low(list: &[Entry]) -> Vec<Entry> {
     out
 }
 
+/// 본 화면의 재질은 역 반사를 찍는 여섯 면에도 나온다. 그 면은 다중 표본을 쓰지 않아 파이프라인이
+/// 따로 필요한데, 목록을 모을 때 모든 재질이 역에서 보이지는 않으므로 여기서 채운다.
+fn probed(e: &mut Entry) {
+    let main = |s: &&State| s.color == Some(HDR) && s.samples > 1;
+    let made: Vec<State> = e.states.iter().filter(main).map(|s| State { samples: 1, ..s.clone() }).collect();
+    for state in made {
+        if !e.states.contains(&state) {
+            e.states.push(state);
+        }
+    }
+}
+
 /// 먼저 만들 것과 나중에 만들 것. 지금 화질을 앞에 두고 다른 화질은 뒤에서 이어 만든다.
 pub fn order(from: Origin, low_quality: bool) -> [Vec<Entry>; 2] {
-    let high = list(from);
-    let low = low(&high);
+    let [high, low] = expand(list(from));
     if low_quality { [low, high] } else { [high, low] }
+}
+
+/// 목록에서 높은 화질과 낮은 화질에 만들 것을 이끌어 낸다.
+fn expand(mut high: Vec<Entry>) -> [Vec<Entry>; 2] {
+    high.iter_mut().for_each(probed);
+    let low = low(&high);
+    [high, low]
 }
 
 impl Warmer {
@@ -255,8 +274,30 @@ fn behind() {
 
 /// 이 렌더러가 지금까지 쓴 변형을 목록 파일에 더한다. 목록을 모으는 도구가 부른다.
 pub fn collect(renderer: &super::scene::Renderer, path: &std::path::Path) -> Result<(usize, usize), String> {
+    add_to(path, renderer.gpu.manifest())
+}
+
+/// 이 렌더러가 썼지만 목록 파일로는 미리 만들어지지 않는 것. 앱이 목록에서 이끌어 내는 낮은 화질과
+/// 역 반사의 것은 있는 것으로 친다.
+pub fn missing(renderer: &super::scene::Renderer, path: &std::path::Path) -> Result<Vec<Entry>, String> {
+    let made = expand(list_at(path)?);
+    Ok(absent(renderer.gpu.manifest(), &made.concat()))
+}
+
+fn absent(used: Vec<Entry>, made: &[Entry]) -> Vec<Entry> {
+    let left = used.into_iter().filter_map(|mut e| {
+        let same = |o: &&Entry| (&o.params, &o.key) == (&e.params, &e.key);
+        let have: Vec<&State> = made.iter().filter(same).flat_map(|o| &o.states).collect();
+        e.states.retain(|s| !have.contains(&s));
+        (!e.states.is_empty()).then_some(e)
+    });
+    left.collect()
+}
+
+/// 목록 파일에 더하고 셰이더와 파이프라인의 수를 돌려준다.
+pub fn add_to(path: &std::path::Path, more: Vec<Entry>) -> Result<(usize, usize), String> {
     let mut list = list_at(path)?;
-    for e in renderer.gpu.manifest() {
+    for e in more {
         match list.iter_mut().find(|o| (&o.params, &o.key) == (&e.params, &e.key)) {
             Some(old) => {
                 let fresh: Vec<_> = e.states.into_iter().filter(|s| !old.states.contains(s)).collect();
@@ -396,15 +437,37 @@ mod tests {
     }
 
     #[test]
+    fn only_what_is_not_made_ahead_is_missing() {
+        let all = list(Origin::Native);
+        let made = expand(all.clone()).concat();
+        assert!(absent(made.clone(), &made).is_empty());
+        let without = expand(all[1..].to_vec()).concat();
+        let gone = absent(vec![all[0].clone(), all[1].clone()], &without);
+        assert_eq!(gone, [all[0].clone()]);
+    }
+
+    #[test]
     fn a_panic_while_compiling_is_an_error() {
         assert!(survive(|| -> Result<(), String> { panic!("일부러 낸 패닉") }).is_err());
         assert_eq!(survive(|| Ok(1)), Ok(1));
     }
 
     #[test]
+    fn every_material_is_ready_for_the_station_probe() {
+        for from in [Origin::Native, Origin::Packets] {
+            let [high, _] = order(from, false);
+            let states = || high.iter().flat_map(|e| e.states.iter().map(move |s| (e, s)));
+            assert!(states().any(|(_, s)| s.samples == 4));
+            for (e, s) in states().filter(|(_, s)| s.samples == 4 && s.color == Some(HDR)) {
+                assert!(e.states.contains(&State { samples: 1, ..s.clone() }));
+            }
+        }
+    }
+
+    #[test]
     fn low_quality_has_its_own_shaders_without_shadows() {
         let [first, later] = order(Origin::Native, true);
-        assert_eq!(later, list(Origin::Native));
+        assert_eq!(later, order(Origin::Native, false)[0]);
         assert!(!first.is_empty() && first.len() < later.len());
         for e in &first {
             assert!(!e.params.shadows && e.params.lights.spot_shadows == 0);

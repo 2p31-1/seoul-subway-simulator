@@ -5,8 +5,11 @@
 // The folder keeps the web pictures of a drive for the next run, and of the
 // native ones those in the report unless --keep is given. --paced lets
 // the native steps take as long as in the game instead of waiting for pieces.
+// Without a name all drives run, but those with the panels (app-) only with
+// --app. No drive begins while the file named by MOTION_HOLD exists.
 import {spawn} from 'node:child_process'
 import {createHash} from 'node:crypto'
+import {existsSync} from 'node:fs'
 import {createServer} from 'node:http'
 import {mkdir,readFile,readdir,rename,rm,writeFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
@@ -17,7 +20,7 @@ import {binary as game} from './metal.mjs'
 import {loadPoses} from './poses.mjs'
 import {captureWeb,openBrowser} from './web.mjs'
 
-const {values:o,positionals:[folder,...ids]}=parseArgs({allowPositionals:true,options:{fresh:{type:'boolean'},paced:{type:'boolean'},
+const {values:o,positionals:[folder,...ids]}=parseArgs({allowPositionals:true,options:{fresh:{type:'boolean'},app:{type:'boolean'},paced:{type:'boolean'},
   'web-only':{type:'boolean'},video:{type:'boolean'},keep:{type:'boolean'},list:{type:'boolean'},drives:{type:'string'},port:{type:'string',default:'5501'}}})
 if(o.list){for(const d of drives)console.log(d.id.padEnd(24),d.note);process.exit()}
 if(!folder){console.error('motion-run.mjs <결과 폴더> [주행 ...] [--fresh] [--paced] [--web-only] [--video] [--keep] [--list]');process.exit(2)}
@@ -27,12 +30,13 @@ const base=(process.env.PARITY_WEB||'http://127.0.0.1:5390').replace(/\/$/,'')
 await mkdir(out,{recursive:true})
 const all=loadDrives()
 for(const id of ids)if(!all.some(d=>d.id===id))throw Error('주행 없음 '+id)
-const chosen=all.filter(d=>!ids.length||ids.includes(d.id))
+const chosen=all.filter(d=>ids.length?ids.includes(d.id):!!d.app===!!o.app)
 // The pose list knows where the web trip has to begin.
 const plain=join(out,'.poses.'+process.pid+'.json')
 await writeFile(plain,JSON.stringify({defaults:{},poses:chosen.map(({fps,seconds,every,acts,steps,shake,hold,app,...p})=>p)}))
 const poses=await loadPoses(plain).finally(()=>rm(plain))
 const list=chosen.map((d,i)=>({...d,...poses[i]}))
+const hold=async()=>{while(process.env.MOTION_HOLD&&existsSync(process.env.MOTION_HOLD))await new Promise(r=>setTimeout(r,5000))}
 const run=(command,args)=>new Promise((ok,no)=>{
   const child=spawn(command,args,{stdio:['ignore','pipe','pipe']});let text='',said=''
   child.stderr.on('data',b=>text=(text+b).slice(-4000))
@@ -300,6 +304,7 @@ try{
       const page=await fetch(base+'/').then(r=>r.text())
       const key=createHash('sha256').update(JSON.stringify(drive)).update(page).update(drive.app?clockwork.toString()+film:steps.toString()).digest('hex')
       const known=await readFile(join(dir,'web.key'),'utf8').catch(()=>'')
+      await hold()
       let started=Date.now()
       if(o.fresh||known!==key){
         await rm(dir,{recursive:true,force:true})
@@ -308,6 +313,7 @@ try{
         console.error(drive.id,'웹',((Date.now()-started)/1000).toFixed(0)+'초')
       }
       if(o['web-only']||o.paced&&drive.app)continue
+      await hold()
       started=Date.now()
       const input=join(dir,'drive.json'),native=join(dir,o.paced?'paced':'native')
       await rm(native,{recursive:true,force:true})

@@ -3,9 +3,12 @@ import fs from 'node:fs'
 import zlib from 'node:zlib'
 import {fileURLToPath} from 'node:url'
 import * as T from 'three'
-import {trip} from '../../fixture.mjs'
+import {surfaces,trip} from '../../fixture.mjs'
 import {random} from '../../../../src/scene/geometry.ts'
 import {Flight} from '../../../../src/scene/flight.ts'
+import {bufferStop,bufferSite} from '../../../../src/scene/buffer-stop.ts'
+import {endOfTrack} from '../../../../src/scene/buffer-stop-model.ts'
+import {Batch} from '../../../../src/scene/geometry.ts'
 import {ResolutionPolicy} from '../../../../src/scene/adaptive.ts'
 import * as river from '../../../../src/scene/riverside.ts'
 import {riverSailings} from '../../../../src/scene/riverbus-route.ts'
@@ -24,7 +27,8 @@ export const hash=bytes=>{let a=0x811c9dc5;for(const b of bytes)a=Math.imul(a^b,
 const ground=(x,z)=>(Math.floor(x/97)+Math.floor(z/83))%7===0?NaN:40*Math.sin(x*.01)+30*Math.cos(z*.013)
 const roof=(x,z)=>Math.floor(x/60)%3===0?62+9*Math.sin(z*.05):Math.floor(x/60)%3===1?NaN:-Infinity
 const keys=['forward','back','left','right','up','down','fast']
-const fly=(route,from,dir,at,modes)=>async()=>{
+// hold를 주면 난수 대신 한 조작을 이어 가 속도와 높이의 끝까지 간다.
+const fly=(route,from,dir,at,modes,hold)=>async()=>{
   const {course,input}=await trip(route,from,dir),r=random(at),f=new Flight(course,ground,roof),camera=new T.PerspectiveCamera()
   const steps=[],out=[]
   let d=at
@@ -32,7 +36,7 @@ const fly=(route,from,dir,at,modes)=>async()=>{
     const follow=k>0&&k%2===1
     f.reset(mode,d,follow?camera:undefined)
     for(let i=0;i<90;i++){
-      const held=keys.map(()=>r()<.4),dt=[1/60,.031,.19,.4,0][i%5],look=[(r()-.5)*90,(r()-.5)*60],zoom=i%9===0?(r()-.5)*900:0
+      const held=keys.map(key=>hold?hold.keys.includes(key):r()<.4),dt=hold?.25:[1/60,.031,.19,.4,0][i%5],look=hold?[0,hold.tilt*(k%2?-1:1)]:[(r()-.5)*90,(r()-.5)*60],zoom=!hold&&i%9===0?(r()-.5)*900:0
       d+=(r()-.3)*8
       steps.push([dt,d,look[0],look[1],zoom,...held.map(Number)])
       f.look(mode,look[0],look[1]);if(zoom)f.zoom(zoom)
@@ -123,6 +127,40 @@ function policy(){
   }
   return {input:{times:f64(times)},output:f64(out)}
 }
-const modes=['glide','free','drone','glide','free','glide']
+/** 화질을 바꾸는 기준의 양쪽. 느린 프레임의 비율, 평균 시간, 되돌리기까지 이어지는 창의 수. */
+function steady(){
+  const p=new ResolutionPolicy(),times=[],resets=[],out=[]
+  let now=0
+  const run=(n,frame)=>{for(let i=0;i<n;i++){now+=frame(i);times.push(now);out.push(+p.sample(now),p.scale)}}
+  const reset=()=>{p.reset();resets.push(times.length);now+=5}
+  const good=()=>run(130,()=>12),slow=()=>run(60,()=>40)
+  for(let share=34;share<=46;share++){reset();for(const ms of [52,70])run(200,i=>(i*share)%100<share?ms:22)}
+  for(const ms of [30.9,30.99,31.01,31.1]){reset();run(90,()=>ms)}
+  // 한 번 낮춘 뒤 좋은 창이 이어지거나 끊긴다.
+  for(const pattern of ['ggg','ggsggg','ggmggg','ggjggg','gggggggggg']){
+    reset();slow();slow();slow()
+    for(const step of pattern)({g:good,s:slow,m:()=>run(64,()=>24),j:()=>{now+=300;run(1,()=>1)}})[step]()
+  }
+  for(const ms of [21.49,21.499,21.502,21.52]){reset();slow();slow();run(400,()=>ms)}
+  for(let share=5;share<=11;share++){reset();slow();slow();run(500,i=>(i*share)%100<share?29:18)}
+  // 창의 가운데에서 되돌린다.
+  for(const cut of [3,20,40]){reset();slow();run(cut,()=>40);reset();run(70,()=>31.2)}
+  return {input:{times:f64(times),resets},output:f64(out)}
+}
+/** 선로 끝의 차막이. 편성 길이를 바꿔 문턱값의 양쪽을 본다. */
+const ends=(route,dir)=>async()=>{
+  const {course:c,input}=await trip(route,dir===1?0:-1,dir),halves=[c.halfTrain,0,.5]
+  for(let h=3;h<150;h+=3.7)halves.push(h)
+  for(const reach of [118.2,103.1,121.1,13.2,22.3])for(const h of [reach,(reach-20)/2])halves.push(h-.004,h+.004)
+  const at=halves.map(h=>{c.halfTrain=h;const s=bufferSite(c);return [bufferStop(c)??null,s?.face??null,s?.dir??null]})
+  c.halfTrain=halves[0]
+  const b=new Batch(c,await surfaces()),site=bufferSite(c)
+  if(site)endOfTrack(b,site,4.2)
+  return {input:{...input,halves:f64(halves)},output:{at,model:b.finish().group}}
+}
+const modes=['glide','free','drone','glide','free','glide'],long=['glide','glide','glide','glide'],free=['free','free','free']
 export default {flyK3:fly('K3',0,1,9000,modes),flyK1back:fly('K1','용산',-1,4000,modes),flyK9end:fly('K9',0,1,20,['free','drone','glide']),
-  waterKe:water('Ke',1),waterK7back:water('K7',-1),cover,survey,junctions,boats,buses,clocks,trains,policy}
+  flyDive:fly('K3',0,1,9000,long,{keys:['forward','fast'],tilt:40}),flyStall:fly('K3',0,1,9000,long,{keys:['back','up'],tilt:-40}),
+  flyUp:fly('K3',0,1,9000,free,{keys:['up','fast'],tilt:12}),flyDown:fly('K3',0,1,9000,free,{keys:['down','fast'],tilt:12}),
+  waterKe:water('Ke',1),waterK7back:water('K7',-1),cover,survey,junctions,boats,buses,clocks,trains,policy,steady,
+  ...Object.fromEntries([['K1',1],['K1',-1],['K9',-1],['K9',1],['Kd',1],['Kk',-1],['KjD',1],['K3',1]].map(([k,d])=>[`end ${k} ${d}`,ends(k,d)]))}

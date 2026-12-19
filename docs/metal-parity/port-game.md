@@ -72,3 +72,23 @@ python3 scripts/play/compare.py <결과 폴더> [oksu jayang yongsan gangnam]
 ```sh
 seoul-metal --native --mute --size 640x360 --collect src/render/web/warm.json --play scripts/play/native/warm.txt
 ```
+
+### 메모리
+
+역 표지와 인쇄물은 캔버스로 그린 뒤 GPU에 올린다. 올린 화소는 다시 읽을 일이 없으므로 렌더러가 놓게 한다(`Drawing::uploaded`). 광고와 신호기 렌즈처럼 여러 텍스처가 나눠 쓰는 그림(`Texture::copy`)만 남긴다. 화소를 놓은 그림은 다시 올릴 수 없어, 쓰는 곳이 잠시 없어도 원본이 사라질 때까지 GPU 텍스처를 지우지 않는다.
+
+같은 노선을 여섯 번 오가며 잰 앱의 힙(`scripts/play/native/memory.txt`, 1280x720, 쓰는 중인 양):
+
+| | 3호선 옥수 | 7호선 자양 |
+|---|---|---|
+| 화소를 쥐고 있을 때 | 456~468 MB | 477~489 MB |
+| 놓은 뒤 | 328~353 MB | 323~345 MB |
+
+macOS 27의 malloc은 놓은 큰 블록을 500 MB 넘게 쥐고 있으며 `malloc_zone_pressure_relief`로도 돌려주지 않는다. 시스템은 이것도 앱의 메모리로 센다. 그래서 512 KB 이상의 블록은 `src/pages.rs`가 시스템에서 바로 받고 바로 돌려준다. 시스템이 세는 전체 점유:
+
+| | 첫 번째 | 여섯 번째 |
+|---|---|---|
+| malloc만 쓸 때 | 1.6~1.8 GB | 1.7~2.1 GB |
+| 큰 블록을 직접 받을 때 | 1.2~1.4 GB | 1.4 GB |
+
+옥수에서 44초를 달리는 동안의 실행 명령어는 1.7% 늘었다(99.1 → 100.8 G, 각 3회 평균). 프레임 시간의 차이는 다른 작업의 부하에 묻혀 판정하지 못했다. 남은 점유의 대부분은 그래픽 자원이다.

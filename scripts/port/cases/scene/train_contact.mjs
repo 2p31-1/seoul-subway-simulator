@@ -29,4 +29,22 @@ const run=()=>{
   }
   return {input,output}
 }
-export default {pairs:run}
+// 차체로 보는 크기의 문턱과, 차체보다 넓거나 높은 부품.
+const shells=()=>{
+  const input=[],output=[],lengths=[20,24.5]
+  const sizes=[.62,.648,.652,.7,1].flatMap(part=>[[3,3.9],[1.49,3.9],[1.51,3.9],[3,1.49],[3,1.51],[3.9,4.4]].map(([w,h])=>[part,w,h]))
+  for(const far of [false,true])for(const [part,width,height] of sizes)for(let x=.4;x<3.6;x+=.077)for(const y of [0,3.6]){
+    const scene=new Scene(),cars=[coach(20,3.1,3.8),coach(20,3.1,3.8)],others=lengths.map(l=>coach((far?l:20)*part,width,height))
+    cars.concat(others).forEach((car,i)=>{car.position.set(i>1?x*(i%2?1:-1):0,i>1?y:0,i%2*20.4);scene.add(car)})
+    scene.updateMatrixWorld()
+    const player={cars,length:20,width:3.1,height:3.8}
+    const hit=far?trainContact(player,undefined,{activeTrains:[{cars:others,lengths}]}):trainContact(player,{cars:others})
+    const box=c=>{const g=c.children[0].geometry;if(!g.boundingBox)g.computeBoundingBox();return g.boundingBox}
+    input.push({far,cars:cars.concat(others).map(c=>({visible:true,world:c.matrixWorld,min:box(c).min,max:box(c).max}))})
+    output.push(hit?[hit.car,hit.side]:null)
+  }
+  const hits=output.filter(Boolean).length
+  if(hits<500||hits>output.length-500)throw Error('한쪽으로 치우친 사례 '+hits+'/'+output.length)
+  return {input,output}
+}
+export default {pairs:run,shells}

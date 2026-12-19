@@ -6,6 +6,7 @@ use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::yongsan_flyover::yongsan_flyover;
 
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn yongsan_flyovers() {
     compare_shapes("flyover", |c, kit, a| {
         let b = Batch::new(c, kit, "");

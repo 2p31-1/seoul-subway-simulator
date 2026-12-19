@@ -5,6 +5,7 @@ use review::*;
 use seoul_port::scene::{catenary, catenary_types, rigid_ocs};
 
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn overhead_wires() {
     compare("catenary", |c, web| {
         let mut out: Vec<Cell> = vec![];

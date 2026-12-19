@@ -6,6 +6,7 @@ import {streetLighting} from '../../../../src/scene/street-finish.ts'
 import {walkerLocation,walking,secondsLeft,crossingPairs} from '../../../../src/scene/road-crossing.ts'
 import {draws} from '../../encode.mjs'
 import {surfaces} from '../../fixture.mjs'
+import {countdown} from '../../../../src/scene/street-signals.ts'
 import {streets,ground} from './roads.mjs'
 /** RoadTile이 차로를 만드는 식에서 형상과 무관한 부분만 남긴 것. */
 export function tile(roads,i,j,visible){
@@ -48,6 +49,10 @@ export default {
     add(1500,-400,[30,30.1,31.7,45,52.4,70,78]);add(1760,-430,[78.1,84,92],'night');add(1760,-430,[130,131],'dusk')
     add(1990,-520,[131.4]);add(1990,-520,[90,90.5]);add(1990,-520,[91],'night',{visible:false});add(1990,-520,[93],'night',{shown:false});add(1990,-520,[94.2],'night')
     add(-3000,5800,[200,201.3,212,214,228.6,240.25,250],'night');add(6500,2300,[251,252,263,274],'dusk');add(3600,-6200,[300.5,311])
+    // 잔여 시간 표시가 보이는 거리에서 한 주기를 지켜본다.
+    const sites=Object.keys(roads).flatMap(k=>tile(roads,...k.split(',').map(Number),visible).map(l=>l.crossing)).filter(c=>c&&countdown(c))
+    if(!sites.length)throw Error('잔여 시간 표시가 있는 횡단보도가 없음')
+    for(const c of [sites[0],sites.at(-1)])add(c.x+4,c.z-7,Array.from({length:36},(_,i)=>400+i*3.7),'night')
     let last=''
     for(const s of steps){
       const u=Math.floor(s.x/250),v=Math.floor(s.z/250),key=u+','+v,force=key!==last
@@ -62,6 +67,8 @@ export default {
   model:async()=>{const scene=new T.Scene();new RoadTraffic(scene,await surfaces())
     // 빈 인스턴스 그리기는 목록에서 빠지므로 하나씩 있는 것으로 한다.
     scene.traverse(o=>{if(o.isInstancedMesh)o.count=1})
+    // 웹은 물체에만 이름을 붙인다. Rust는 그 이름을 재질에 쓴다.
+    scene.traverse(o=>{if(o.isMesh&&!o.material.name)o.material.name=o.name})
     return {input:null,output:draws(scene).map(d=>({...d,instances:null,sphere:null,visible:true,material:undefined}))}},
   vehicles:async()=>{
     const roads=await streets(),lane=tile(roads,12,-2,{visible:true})[3],out=[]

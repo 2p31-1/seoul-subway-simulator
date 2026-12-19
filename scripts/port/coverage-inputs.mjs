@@ -23,11 +23,13 @@ export async function place(id){
   if(!p)throw Error('없는 입력 '+id)
   const {trip,network}=await import('./fixture.mjs'),{boardable}=await import('../../src/seoul/network.ts')
   const stops=(await network())[p.route].stops,last=p.route==='K2'?stops.length-1:stops.length,wrap=i=>p.route==='K2'?(i+last)%last:i
-  const at=stops.findIndex(s=>s.code===p.station)
+  // 손으로 더한 입력은 역 이름을 쓰기도 한다. 고르는 규칙은 js/host/index.js의 resolve와 같다.
+  const at=stops.findIndex(s=>(s.name===p.station||s.code===p.station)&&boardable(p.route,s.name))
+  if(at<0)throw Error(`${id}: 역 없음 ${p.route} ${p.station}`)
   let from=at
   if(p.offset<-1.25||p.route==='K2'||at===(p.dir===1?stops.length-1:0))do from=wrap(from-p.dir);while(!boardable(p.route,stops[from].name))
   const {plan,course,input}=await trip(p.route,from,p.dir)
-  const start=course.stations.find(s=>s.stop.code===stops[from].code).d,marker=course.stations.find(s=>s.stop.code===p.station&&s.d>=start-.1)
+  const start=course.stations.find(s=>s.stop.code===stops[from].code).d,marker=course.stations.find(s=>s.stop.code===stops[at].code&&s.d>=start-.1)??course.stations.find(s=>s.stop.name===stops[at].name)
   return {...p,from,plan,course,input,d:Math.min(course.length,Math.max(0,marker.d+p.offset))}
 }
 async function generate(){

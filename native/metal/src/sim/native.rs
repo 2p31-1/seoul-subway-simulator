@@ -140,6 +140,7 @@ fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, qualit
         mirror: world.reflection.mirror.as_ref(),
         feed: world.feed.as_ref(),
         probe,
+        settings: world.settings,
         hidden_from_probe: &world.hidden_from_probe(),
         size: [width.max(1), height.max(1)],
         low: quality == Quality::Low,

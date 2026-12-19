@@ -1,0 +1,26 @@
+# 밤에 시점을 차례로 바꾼다. 처음 보는 셰이더로 멈추지 않는지 --trace로 잰다.
+# seoul-metal --native --mute --hasty --pace --trace 결과.tsv --play scripts/play/native/views.txt
+
+prefs {"quality":"high","time":"22:00","weather":"clear"}
+depart K1 1 용산 ride
+run 1
+key Digit9
+run 1
+key Digit2
+run 1
+key Digit3
+run 1
+key Digit5
+run 1
+key Digit6
+run 1
+key Digit8
+run 1
+depart K2 1 성수 ride
+run 1
+key Digit9
+run 1
+key Digit2
+run 1
+key Digit0
+run 1
