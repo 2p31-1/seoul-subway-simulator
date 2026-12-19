@@ -1,12 +1,13 @@
 //! `src/scene/ballast.ts`.
 use super::geometry::{Batch, P3, PI, ProfilePoint, Sweep, WHITE, random, tint};
 use super::turnout::{Axis, rail_centre};
-use crate::course::Course;
+use crate::course::{Course, Frame};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, Program, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, Range};
 use crate::texture::{Filter, Format, Texture};
+use std::cell::OnceCell;
 use std::sync::{Arc, LazyLock};
 
 // A common PC sleeper and spring clip, based on the Korea National Railway
@@ -156,46 +157,114 @@ pub fn line_one_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64) {
     }
 }
 
-// The thin loops disappear into the cast shoulders at a distance. Keep
-// them in the same near-field LOD as the loose stones, out of shadow maps.
-fn spring_clips(b: &Batch, a: f64, z: f64, axis: Axis, layer: &mut Layer, player: bool) {
-    let start = (a / TIE_PITCH).ceil() as i64;
-    let end = ((z - 1e-5) / TIE_PITCH).ceil() as i64;
-    if end <= start {
-        return;
+/// A place along the line from which the parts beside each road are measured.
+/// Worked out once for all the roads of a fan.
+#[derive(Clone, Copy)]
+struct Spot {
+    d: f64,
+    at: [f64; 3],
+    /// `Frame::dx` and `dz`.
+    along: [f64; 2],
+    sign: f64,
+    sin: f64,
+    cos: f64,
+}
+impl Spot {
+    fn new(b: &Batch, d: f64, p: &Frame, roll: f64) -> Self {
+        let (sin, cos) = if roll == 0. { (roll, 1.) } else { js::sin_cos(roll) };
+        Self { d, at: [p.x, p.y, p.z], along: [p.dx, p.dz], sign: b.course.layout_sign(d), sin, cos }
     }
-    let g = rail_centre(b.course.line.train.gauge);
-    let room = (end - start) as usize * 4;
-    let (mut clips, mut seats) = (Vec::with_capacity(room), Vec::with_capacity(room));
-    for i in start..end {
+    /// `Batch::coord` seen from `center`.
+    fn seen(&self, center: Vector3, x: f64, y: f64) -> [f32; 3] {
+        let x = x * self.sign;
+        let [px, py, pz] = self.at;
+        let [dx, dz] = self.along;
+        [(px - dz * x - center.x) as f32, (py + y - center.y) as f32, (pz + dx * x - center.z) as f32]
+    }
+}
+/// The clips and cast shoulders of one sleeper, all but their places.
+#[derive(Clone, Copy)]
+struct Fastening {
+    spot: Spot,
+    /// Seat and clip, for each side of the left and then the right rail.
+    parts: [[Instance; 2]; 4],
+}
+/// The wear follows from the number of the sleeper, so parallel roads share it.
+fn fastenings(b: &Batch, a: f64, z: f64, mut each: impl FnMut(&Fastening)) {
+    for i in sleepers(a, z) {
         let d = i as f64 * TIE_PITCH;
         let p = b.frame(d);
-        let sign = b.course.layout_sign(d);
         let seed = random(js::imul(i as i32, 73191) as f64);
-        let position = axis(d);
-        if !player && position.abs() < 2.47 {
-            continue;
-        }
         let green_share = 0.15 + 0.49 * pale_stone(&b.course, d);
         // A half turn about the banked normal mirrors the opposite clip.
         let turns = [-1., 1.].map(|clip| {
             let yaw = p.yaw + if clip > 0. { 0. } else { PI };
-            *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, clip * p.roll, Order::YXZ))
+            let turn = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, clip * p.roll, Order::YXZ));
+            *Matrix4::new().compose(v3(0., 0., 0.), turn, v3(1., 1., 1.))
         });
-        let (sin, cos) = (js::sin(p.roll), js::cos(p.roll));
-        for centre in [-g, g] {
-            let at = *b.coord(d, position + centre * cos, centre * sign * sin).sub(layer.center);
-            for turn in turns {
-                let m = *Matrix4::new().compose(at, turn, v3(1., 1., 1.));
-                let green = seed.next() < green_share;
-                seats.push(Instance::new(&m, tint(WHITE, 0.44 + seed.next() * 0.38).to_array()));
-                let iron = tint(if green { SHAPES.painted } else { SHAPES.iron }, 0.61 + seed.next() * 0.51);
-                clips.push(Instance::new(&m, iron.to_array()));
+        let parts = std::array::from_fn(|k| {
+            let green = seed.next() < green_share;
+            let seat = Instance::new(&turns[k % 2], tint(WHITE, 0.44 + seed.next() * 0.38).to_array());
+            let iron = tint(if green { SHAPES.painted } else { SHAPES.iron }, 0.61 + seed.next() * 0.51);
+            [seat, Instance::new(&turns[k % 2], iron.to_array())]
+        });
+        each(&Fastening { spot: Spot::new(b, d, &p, p.roll), parts });
+    }
+}
+fn sleepers(a: f64, z: f64) -> std::ops::Range<i64> {
+    (a / TIE_PITCH).ceil() as i64..((z - 1e-5) / TIE_PITCH).ceil() as i64
+}
+/// A loose fragment, all but its place.
+#[derive(Clone, Copy)]
+struct Stone {
+    spot: Spot,
+    /// Offset from the axis, and the part of it the cant takes back.
+    x: f64,
+    lean: f64,
+    y: f64,
+    part: Instance,
+}
+fn stones(b: &Batch, a: f64, z: f64, dense: bool, pale: f64, dim: f64, mut each: impl FnMut(&Stone)) {
+    let [count, in_crib, between_rails] = if dense { DENSE } else { SPARSE };
+    for i in (a / TIE_PITCH).floor() as i64..(z / TIE_PITCH).ceil() as i64 {
+        let seed = random(js::imul(i as i32, 3176891) as f64);
+        let centre = i as f64 * TIE_PITCH;
+        for j in 0..count {
+            let side = if seed.next() < 0.5 { -1. } else { 1. };
+            let crib = j < in_crib;
+            let x = side
+                * if j < between_rails {
+                    seed.next() * 0.57
+                } else if crib {
+                    0.91 + seed.next() * 0.31
+                } else {
+                    1.27 + seed.next() * 0.36
+                };
+            let d = centre + if crib { 0.163 + seed.next() * 0.299 } else { seed.next() * TIE_PITCH };
+            // Approximate the 22.4–63 mm grading in KRCS A015 07. Bias the
+            // visible layer towards mid-sized chips, with part of each buried.
+            let radius = 0.0112 + 0.0101 * (seed.next() + seed.next());
+            let color = if seed.next() < 0.16 {
+                SHAPES.stones[0]
+            } else if seed.next() < 0.43 {
+                SHAPES.stones[1]
+            } else {
+                SHAPES.stones[2]
+            };
+            let light = dim * (0.77 + seed.next() * 0.57) * (1. + pale * 0.48);
+            let turn = Euler::new(seed.next() * 0.7, seed.next() * PI, seed.next() * 0.8);
+            if d < a || d >= z {
+                continue;
             }
+            let p = b.frame(d);
+            let spot = Spot::new(b, d, &p, p.roll * b.course.layout_sign(d));
+            let y = surface_height(x.abs()) - radius * 0.23;
+            let q = *Quaternion::default().set_from_euler(turn);
+            let m = *Matrix4::new().compose(v3(0., 0., 0.), q, v3(radius, radius * 0.72, radius * 0.86));
+            let part = Instance::new(&m, tint(color, light).to_array());
+            each(&Stone { spot, x: x * spot.cos, lean: y * spot.sin, y: y * spot.cos + x * spot.sin, part });
         }
     }
-    layer.add(if player { &SHAPES.spring } else { &SHAPES.distant_spring }, clips, false);
-    layer.add(&SHAPES.seat, seats, true);
 }
 /// Small parts placed relative to a centre and drawn only near it.
 struct Layer {
@@ -359,12 +428,125 @@ fn surface_height(x: f64) -> f64 {
     BED_PROFILE[BED_PROFILE.len() - 1][1]
 }
 
+/// Fragments of one sleeper interval: all, between the sleepers, and of
+/// those between the rails.
+const DENSE: [usize; 3] = [24, 14, 8];
+const SPARSE: [usize; 3] = [9, 5, 3];
+
 // A sparse layer of angular fragments breaks the straight edge of the
 // textured shoulder. All fragments in a streamed batch share one mesh.
 pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) {
-    let c = &*b.course;
+    let pale = bed_surface(b, a, z, axis, dim);
+    let detail = b.course.line.train.gauge > 0.;
+    if !player && !detail || a == z {
+        return;
+    }
+    // Nearby parallel roads retain the same stone palette and rail hardware.
+    // Only the number of loose fragments and viewing distance change.
+    let dense = player && detail;
+    let mut road = Road::new(b, a, z, axis, player);
+    road.chips.reserve_exact((((z - a) / TIE_PITCH) as usize + 2) * if dense { DENSE } else { SPARSE }[0]);
+    stones(b, a, z, dense, pale, dim, |s| road.stone(s, axis(s.spot.d)));
+    if detail {
+        road.clips.reserve_exact(sleepers(a, z).count() * 4);
+        road.seats.reserve_exact(sleepers(a, z).count() * 4);
+        fastenings(b, a, z, |f| road.fasten(f, axis(f.spot.d)));
+    }
+    b.append(road.finish(dense));
+}
+/// Several roads over the same stretch. Their loose parts differ only in
+/// where they lie, so they are drawn by lot once. `R` is the position of
+/// every road at one distance.
+pub struct TrackBeds<'a, R> {
+    batch: &'a Batch,
+    a: f64,
+    z: f64,
+    dim: f64,
+    roads: &'a dyn Fn(f64) -> R,
+    parts: OnceCell<(Vec<(Stone, R)>, Vec<(Fastening, R)>)>,
+}
+impl<'a, R> TrackBeds<'a, R> {
+    pub fn new(batch: &'a Batch, a: f64, z: f64, dim: f64, roads: &'a dyn Fn(f64) -> R) -> Self {
+        Self { batch, a, z, dim, roads, parts: OnceCell::new() }
+    }
+    /// `track_bed(b, a, z, axis, false, dim)`, where `one` picks the axis
+    /// out of all the roads.
+    pub fn lay(&self, axis: Axis, one: impl Fn(&R) -> f64) {
+        let Self { batch: b, a, z, dim, roads, .. } = *self;
+        let pale = bed_surface(b, a, z, axis, dim);
+        if b.course.line.train.gauge <= 0. || a == z {
+            return;
+        }
+        let (loose, fixed) = self.parts.get_or_init(|| {
+            let (mut loose, mut fixed) = (vec![], vec![]);
+            stones(b, a, z, false, pale, dim, |s| loose.push((*s, roads(s.spot.d))));
+            fastenings(b, a, z, |f| fixed.push((*f, roads(f.spot.d))));
+            (loose, fixed)
+        });
+        let mut road = Road::new(b, a, z, axis, false);
+        road.chips.reserve_exact(loose.len());
+        road.clips.reserve_exact(fixed.len() * 4);
+        road.seats.reserve_exact(fixed.len() * 4);
+        loose.iter().for_each(|(s, at)| road.stone(s, one(at)));
+        fixed.iter().for_each(|(f, at)| road.fasten(f, one(at)));
+        b.append(road.finish(false));
+    }
+}
+/// The loose parts beside one road.
+struct Road {
+    player: bool,
+    rail: f64,
+    layer: Layer,
+    chips: Vec<Instance>,
+    clips: Vec<Instance>,
+    seats: Vec<Instance>,
+}
+impl Road {
+    fn new(b: &Batch, a: f64, z: f64, axis: Axis, player: bool) -> Self {
+        let center = b.coord((a + z) / 2., axis((a + z) / 2.), 0.);
+        let layer = Layer::new(center, if player { 82. } else { 54. });
+        let rail = rail_centre(b.course.line.train.gauge);
+        Self { player, rail, layer, chips: vec![], clips: vec![], seats: vec![] }
+    }
+    /// The player's own road already has the parts there.
+    fn taken(&self, position: f64) -> bool {
+        !self.player && position.abs() < 2.47
+    }
+    fn stone(&mut self, s: &Stone, position: f64) {
+        if self.taken(position) {
+            return;
+        }
+        let mut part = s.part;
+        part.columns[3] = s.spot.seen(self.layer.center, position + s.x - s.lean, s.y);
+        self.chips.push(part);
+    }
+    fn fasten(&mut self, f: &Fastening, position: f64) {
+        if self.taken(position) {
+            return;
+        }
+        for (k, [mut seat, mut clip]) in f.parts.into_iter().enumerate() {
+            let centre = if k < 2 { -self.rail } else { self.rail };
+            let Spot { sign, sin, cos, .. } = f.spot;
+            let at = f.spot.seen(self.layer.center, position + centre * cos, centre * sign * sin);
+            (seat.columns[3], clip.columns[3]) = (at, at);
+            self.seats.push(seat);
+            self.clips.push(clip);
+        }
+    }
+    fn finish(self, dense: bool) -> Model {
+        let Self { mut layer, player, chips, clips, seats, .. } = self;
+        layer.add(if dense { &SHAPES.crushed } else { &SHAPES.stone }, chips, false);
+        // The thin loops disappear into the cast shoulders at a distance. Keep
+        // them in the same near-field LOD as the loose stones, out of shadow maps.
+        layer.add(if player { &SHAPES.spring } else { &SHAPES.distant_spring }, clips, false);
+        layer.add(&SHAPES.seat, seats, true);
+        layer.model
+    }
+}
+/// The swept bed under one road. Returns how pale its stone is.
+fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64) -> f64 {
     let origin = (a / WEATHER_PERIOD).floor() * WEATHER_PERIOD;
-    let pale = pale_stone(c, (a + z) / 2.);
+    let pale = pale_stone(&b.course, (a + z) / 2.);
     // The Gyeongin four-track section (vVKWyFbRGKY, 2155–2405 s) has a
     // common dusty grey-brown fill. Reserve lighter stone for the north.
     let tone = *Color::of(0xa99f92).lerp(Color::of(0xc3bfb8), pale);
@@ -383,70 +565,7 @@ pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) 
         1.65,
         Sweep { shift: Some(axis), lum: Some(&|_, _, _| dim), banked: true, uv_origin: origin, ..Sweep::default() },
     );
-    let detail = c.line.train.gauge > 0.;
-    if !player && !detail {
-        return;
-    }
-    let start = (a / TIE_PITCH).floor() as i64;
-    let end = (z / TIE_PITCH).ceil() as i64;
-    if start == end {
-        return;
-    }
-    // Nearby parallel roads retain the same stone palette and rail hardware.
-    // Only the number of loose fragments and viewing distance change.
-    let dense = player && detail;
-    let [count, in_crib, between_rails] = if dense { [24, 14, 8] } else { [9, 5, 3] };
-    let center = b.coord((a + z) / 2., axis((a + z) / 2.), 0.);
-    let mut layer = Layer::new(center, if player { 82. } else { 54. });
-    let mut chips = Vec::with_capacity((end - start) as usize * count);
-    for i in start..end {
-        let seed = random(js::imul(i as i32, 3176891) as f64);
-        let centre = i as f64 * TIE_PITCH;
-        for j in 0..count {
-            let side = if seed.next() < 0.5 { -1. } else { 1. };
-            let crib = j < in_crib;
-            let x = side
-                * if j < between_rails {
-                    seed.next() * 0.57
-                } else if crib {
-                    0.91 + seed.next() * 0.31
-                } else {
-                    1.27 + seed.next() * 0.36
-                };
-            let d = centre + if crib { 0.163 + seed.next() * 0.299 } else { seed.next() * TIE_PITCH };
-            // Approximate the 22.4–63 mm grading in KRCS A015 07. Bias the
-            // visible layer towards mid-sized chips, with part of each buried.
-            let radius = 0.0112 + 0.0101 * (seed.next() + seed.next());
-            let color = if seed.next() < 0.16 {
-                SHAPES.stones[0]
-            } else if seed.next() < 0.43 {
-                SHAPES.stones[1]
-            } else {
-                SHAPES.stones[2]
-            };
-            let light = dim * (0.77 + seed.next() * 0.57) * (1. + pale * 0.48);
-            let turn = Euler::new(seed.next() * 0.7, seed.next() * PI, seed.next() * 0.8);
-            if d < a || d >= z {
-                continue;
-            }
-            let position = axis(d);
-            if !player && position.abs() < 2.47 {
-                continue;
-            }
-            let roll = b.frame(d).roll * c.layout_sign(d);
-            let (sin, cos) = (js::sin(roll), js::cos(roll));
-            let y = surface_height(x.abs()) - radius * 0.23;
-            let at = *b.coord(d, position + x * cos - y * sin, y * cos + x * sin).sub(center);
-            let q = *Quaternion::default().set_from_euler(turn);
-            let m = *Matrix4::new().compose(at, q, v3(radius, radius * 0.72, radius * 0.86));
-            chips.push(Instance::new(&m, tint(color, light).to_array()));
-        }
-    }
-    layer.add(if dense { &SHAPES.crushed } else { &SHAPES.stone }, chips, false);
-    if detail {
-        spring_clips(b, a, z, axis, &mut layer, player);
-    }
-    b.append(layer.model);
+    pale
 }
 
 #[cfg(test)]
