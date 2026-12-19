@@ -53,6 +53,7 @@ use crate::lines::Network;
 use crate::material::{Mat, Surfaces, mat};
 use crate::model::{ModelId, SceneSink};
 use crate::seoul::city::read;
+use crate::seoul::pack::tower_cells;
 use crate::seoul::dispatch::Dispatch;
 use crate::seoul::environment::{Preferences, Quality, Weather};
 use crate::seoul::service::{read_runs, runs_file};
@@ -215,7 +216,7 @@ impl RailWorld {
             stations: HashMap::new(),
             bridges: HashMap::new(),
             ground: GroundStream::new(&grounds),
-            skyline: Skyline::new(city, &data.towers),
+            skyline: Skyline::new(city, tower_cells().iter().flat_map(|k| data.towers[k].iter().copied())),
             far_bridges: FarBridges::new(&kit, c),
             rivers,
             water,
