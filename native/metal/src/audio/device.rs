@@ -87,18 +87,26 @@ struct State {
     bank: local::Bank,
     mailbox: Mutex<Mailbox>,
     engine: Mutex<Engine>,
+    #[cfg(test)]
+    probe: tests::Probe,
 }
 
-/// What the callback of one queue may touch.
+/// What the callback of one queue may touch. Disposing of a queue does not
+/// wait for a callback which is running, so a late one must still find this:
+/// it is never freed. `Device::drop` takes the state out once no callback uses
+/// it, which leaves a few bytes for every queue ever opened.
 struct Link {
-    state: Arc<State>,
-    closed: AtomicBool,
+    state: Mutex<Option<Arc<State>>>,
+    /// A buffer could not be enqueued again.
+    failed: AtomicBool,
 }
 
 impl State {
     /// Obey the app's commands and render. Never waits for the app.
     fn fill(&self, samples: &mut [f32]) {
         if let Ok(mut engine) = self.engine.try_lock() {
+            #[cfg(test)]
+            self.probe.delay();
             if let Ok(mut mail) = self.mailbox.try_lock() {
                 for command in mail.commands.drain(..) {
                     engine.receive(command);
@@ -108,6 +116,8 @@ impl State {
             }
             engine.render(samples, &self.bank);
         } else {
+            #[cfg(test)]
+            self.probe.blocked.fetch_add(1, Ordering::SeqCst);
             samples.fill(0.);
         }
     }
@@ -116,7 +126,7 @@ impl State {
 /// A running AudioQueue.
 struct Device {
     raw: Handle,
-    link: Arc<Link>,
+    link: &'static Link,
 }
 
 /// The engine and the device it plays on. A device may fail, or come late.
@@ -138,6 +148,8 @@ impl Queue {
                 spoken: Vec::with_capacity(16),
             }),
             engine: Mutex::new(Engine::new()),
+            #[cfg(test)]
+            probe: tests::Probe::default(),
         });
         Self {
             device: None,
@@ -229,28 +241,29 @@ impl Device {
 
     /// A queue with its buffers, not started: no hardware is in use yet.
     fn prime(state: &Arc<State>) -> Option<Self> {
-        let link = Arc::new(Link {
-            state: state.clone(),
-            closed: AtomicBool::new(false),
-        });
+        let link = Box::into_raw(Box::new(Link {
+            state: Mutex::new(Some(state.clone())),
+            failed: AtomicBool::new(false),
+        }));
         let mut raw = ptr::null_mut();
-        // SAFETY: context has a stable address through synchronous disposal.
+        // SAFETY: the context is freed only if there is no queue to use it.
         // A null run loop gives AudioToolbox its own playback thread.
         unsafe {
             let status = AudioQueueNewOutput(
                 &FORMAT,
                 refill,
-                Arc::as_ptr(&link).cast_mut().cast(),
+                link.cast(),
                 ptr::null_mut(),
                 ptr::null_mut(),
                 0,
                 &mut raw,
             );
             if status != 0 || raw.is_null() {
+                drop(Box::from_raw(link));
                 return None;
             }
             // Disposes of the queue on every early return.
-            let device = Self { raw, link };
+            let device = Self { raw, link: &*link };
             for _ in 0..3 {
                 let mut buffer = ptr::null_mut();
                 if AudioQueueAllocateBuffer(raw, BYTES, &mut buffer) != 0 || buffer.is_null() {
@@ -276,7 +289,7 @@ impl Device {
     #[cfg(target_os = "ios")]
     fn running(&self) -> bool {
         const IS_RUNNING: u32 = u32::from_be_bytes(*b"aqrn");
-        if self.link.closed.load(Ordering::Acquire) {
+        if self.link.failed.load(Ordering::Acquire) {
             return false;
         }
         let mut value = 0u32;
@@ -293,45 +306,41 @@ impl Device {
     #[cfg(target_os = "ios")]
     fn restart(&self) -> bool {
         // SAFETY: the queue is alive and owned by self.
-        !self.link.closed.load(Ordering::Acquire)
+        !self.link.failed.load(Ordering::Acquire)
             && unsafe { AudioQueueStart(self.raw, ptr::null()) } == 0
     }
 }
 
 unsafe extern "C" fn refill(ctx: Handle, queue: Handle, buffer: *mut Buffer) {
-    // SAFETY: Only our primed buffers can be returned here. AudioToolbox
-    // hands the client exclusive access until the buffer is re-enqueued.
-    // Device::drop synchronously drains callbacks before releasing the Link.
+    // SAFETY: a Link outlives every callback.
     let link = unsafe { &*ctx.cast::<Link>() };
-    if link.closed.load(Ordering::Acquire) {
-        return;
-    }
-    let samples = unsafe { std::slice::from_raw_parts_mut((*buffer).data, FRAMES * 2) };
-    link.state.fill(samples);
-    if !link.closed.load(Ordering::Acquire) {
-        // SAFETY: exclusive ownership ends at the enqueue call.
-        unsafe {
-            (*buffer).size = BYTES;
-            if AudioQueueEnqueueBuffer(queue, buffer, 0, ptr::null()) != 0 {
-                link.closed.store(true, Ordering::Release);
-            }
+    // Held until the buffer is back. Only `Device::drop` competes for it.
+    let Ok(state) = link.state.try_lock() else { return };
+    let Some(state) = &*state else { return };
+    // SAFETY: the queue is alive, as `Device::drop` waits for the lock before
+    // disposing of it. Only our primed buffers can be returned here, and they
+    // are ours until enqueued.
+    unsafe {
+        state.fill(std::slice::from_raw_parts_mut((*buffer).data, FRAMES * 2));
+        (*buffer).size = BYTES;
+        if AudioQueueEnqueueBuffer(queue, buffer, 0, ptr::null()) != 0 {
+            link.failed.store(true, Ordering::Release);
         }
     }
+    #[cfg(test)]
+    state.probe.end();
 }
 
 impl Drop for Device {
     fn drop(&mut self) {
-        self.link.closed.store(true, Ordering::Release);
-        // SAFETY: The queue is uniquely owned here. Synchronous stop
-        // can call refill; closed prevents re-enqueuing during shutdown.
+        // Waits for a callback which is rendering. Later ones do nothing.
+        let state = self.link.state.lock().unwrap_or_else(|e| e.into_inner()).take();
+        // SAFETY: the queue is uniquely owned here and no callback uses it.
         unsafe {
             AudioQueueStop(self.raw, 1);
-            if AudioQueueDispose(self.raw, 1) != 0 {
-                // A device failure must never make a late callback use a
-                // dangling context if teardown could not be confirmed.
-                std::mem::forget(self.link.clone());
-            }
+            AudioQueueDispose(self.raw, 1);
         }
+        drop(state);
     }
 }
 
@@ -342,6 +351,30 @@ mod tests {
         music::Tune,
         rail::{Mixer, Train},
     };
+    use std::{
+        sync::atomic::{AtomicU64, AtomicUsize},
+        time::{Duration, Instant},
+    };
+
+    /// Watches and slows the callbacks.
+    #[derive(Default)]
+    pub struct Probe {
+        delay: AtomicU64,
+        begun: AtomicUsize,
+        ended: AtomicUsize,
+        /// Callbacks which found the engine in use and gave silence.
+        pub blocked: AtomicUsize,
+    }
+    impl Probe {
+        /// Runs in the callback while it holds the engine.
+        pub fn delay(&self) {
+            self.begun.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(self.delay.load(Ordering::SeqCst)));
+        }
+        pub fn end(&self) {
+            self.ended.fetch_add(1, Ordering::SeqCst);
+        }
+    }
 
     /// On iOS the first queue may fail while the session is being activated,
     /// and the system may tear one down in a ride.
@@ -415,7 +448,7 @@ mod tests {
                 export
             }
 
-            fn render(&mut self, frames: u32) -> Vec<f32> {
+            pub fn render(&mut self, frames: u32) -> Vec<f32> {
                 let time = Time {
                     sample: self.at,
                     host: 0,
@@ -435,18 +468,19 @@ mod tests {
                 samples.to_vec()
             }
 
-            /// The next samples. The queue's thread may need a moment.
-            pub fn take(&mut self, samples: usize) -> Vec<f32> {
-                let start = std::time::Instant::now();
+            /// The next `frames` which are not silent. Like a device, this
+            /// mode plays silence where the queue's thread is late, which
+            /// depends on how busy the machine is.
+            pub fn take(&mut self, frames: usize) -> Vec<f32> {
+                let start = Instant::now();
                 let mut out = Vec::new();
-                while out.len() < samples {
-                    let left = (samples - out.len()) / 2;
-                    let more = self.render(left.min(FRAMES) as u32);
+                while out.len() < 2 * frames {
+                    let more = self.render((frames - out.len() / 2).min(FRAMES) as u32);
                     if more.is_empty() {
-                        assert!(start.elapsed().as_secs() < 120, "{} of {samples}", out.len());
                         std::thread::yield_now();
                     }
-                    out.extend(more);
+                    out.extend(more.chunks(2).filter(|x| **x != [0., 0.]).flatten());
+                    assert!(start.elapsed().as_secs() < 120, "{} of {frames}", out.len() / 2);
                 }
                 out
             }
@@ -454,18 +488,11 @@ mod tests {
     }
 
     /// A tune of 10 s tells by its samples whether any is lost or repeated.
+    /// None of them is zero.
     fn tune() -> (Command, Vec<f32>) {
         let wave: Vec<f32> = (1..=480_000u32).map(|i| i.wrapping_mul(2_654_435_761) as f32 / u32::MAX as f32 * 0.4).collect();
         let channels = Arc::new([wave.clone(), wave.iter().map(|x| -x).collect()]);
         (Command::Speech(Tune { id: 7, volume: 1., hz: RATE, channels }), wave)
-    }
-
-    /// Without the silence the queue was primed with.
-    fn sounding(out: &[f32]) -> &[f32] {
-        let silence = out.iter().take_while(|x| **x == 0.).count();
-        println!("{} frames of silence", silence / 2);
-        assert!(silence <= 3 * 2 * FRAMES);
-        &out[silence..]
     }
 
     #[test]
@@ -474,30 +501,66 @@ mod tests {
         let (line, wave) = tune();
         queue.state.engine.lock().unwrap().receive(line);
         let mut export = export::Export::open(&queue.state);
-        let out = export.take(2 * 490_000);
-        let rest = sounding(&out);
-        for (i, pair) in rest.chunks(2).enumerate() {
-            let x = wave.get(i).copied().unwrap_or(0.);
+        let out = export.take(wave.len());
+        for (i, (pair, x)) in out.chunks(2).zip(&wave).enumerate() {
             assert!((pair[0] - x).abs() < 1e-6 && (pair[1] + x).abs() < 1e-6, "{i}: {pair:?} {x}");
         }
-        assert_eq!(queue.spoken(), [(7, true), (7, false)]);
+        assert_eq!(queue.state.probe.blocked.load(Ordering::SeqCst), 0);
+        // The callback after the last sample tells the end.
+        let (start, mut told) = (Instant::now(), queue.spoken());
+        while told.len() < 2 && start.elapsed().as_secs() < 120 {
+            export.render(FRAMES as u32);
+            told.extend(queue.spoken());
+        }
+        assert_eq!(told, [(7, true), (7, false)]);
     }
 
     /// The system tears a queue down in a ride. The next goes on.
     #[test]
     fn another_queue_goes_on_where_the_last_one_ended() {
         let queue = Queue::idle(false);
+        // The first queue is still rendering when it is torn down.
+        queue.state.probe.delay.store(2, Ordering::SeqCst);
         let (line, wave) = tune();
         queue.state.engine.lock().unwrap().receive(line);
         let mut first = export::Export::open(&queue.state);
-        first.take(2 * 48_000);
+        let head = first.take(48_000);
         drop(first);
-        let out = export::Export::open(&queue.state).take(2 * 48_000);
-        let rest = sounding(&out);
-        // At most the buffers which the first had filled in advance are lost.
-        let found = (48_000 - 3 * FRAMES..=48_000 + 3 * FRAMES)
-            .find(|&at| (0..40_000).all(|i| (rest[2 * i] - wave[at + i]).abs() < 1e-6));
-        println!("goes on at {found:?}");
-        assert!(found.is_some());
+        let tail = export::Export::open(&queue.state).take(48_000);
+        assert_eq!(queue.state.probe.blocked.load(Ordering::SeqCst), 0);
+        // Where in the tune an output begins. Nothing may be missing in it.
+        let begin = |out: &[f32]| {
+            let same = |at: usize| out.chunks(2).zip(&wave[at..]).all(|(pair, x)| (pair[0] - x).abs() < 1e-6);
+            (0..=wave.len() - out.len() / 2).find(|&at| same(at)).expect("a gap")
+        };
+        // A queue which starves from the start may leave out its first buffer.
+        let (from, on) = (begin(&head), begin(&tail));
+        println!("from {from}, goes on at {on}");
+        assert!(from <= FRAMES);
+        // Lost is what the first queue held: the rest of a buffer and three more.
+        let end = from + head.len() / 2;
+        assert!((end..=end.next_multiple_of(FRAMES) + 4 * FRAMES).contains(&on));
+    }
+
+    /// AudioToolbox disposes of a queue while its callback still runs. That
+    /// one must be over before the queue, its buffers and the engine are used
+    /// by anyone else.
+    #[test]
+    fn a_queue_ends_after_its_last_callback() {
+        let queue = Queue::idle(false);
+        let probe = &queue.state.probe;
+        probe.delay.store(30, Ordering::SeqCst);
+        for _ in 0..5 {
+            let begun = probe.begun.load(Ordering::SeqCst);
+            let export = export::Export::open(&queue.state);
+            let start = Instant::now();
+            while probe.begun.load(Ordering::SeqCst) == begun {
+                assert!(start.elapsed().as_secs() < 120);
+                std::thread::yield_now();
+            }
+            drop(export);
+            assert_eq!(probe.begun.load(Ordering::SeqCst), probe.ended.load(Ordering::SeqCst));
+            assert!(queue.state.engine.try_lock().is_ok());
+        }
     }
 }
