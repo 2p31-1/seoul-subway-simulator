@@ -280,6 +280,12 @@ impl Interface {
             s.hud.still = on;
         }
     }
+    /// Wait for the ground of the map instead of showing an older one until
+    /// the new one is drawn. For tests and replays, whose pictures must not
+    /// depend on the speed of the computer.
+    pub fn patient(&mut self, on: bool) {
+        self.map.patient = on;
+    }
     pub fn catalog(&self) -> &Catalog {
         &self.catalog
     }
