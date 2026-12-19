@@ -45,7 +45,7 @@ pub fn guro_station(c: &Course) -> Option<f64> {
     if !matches!(&*c.line.code, "K1" | "K1S" | "K1D" | "K1G") {
         return None;
     }
-    let origin = c.memo.get(|| {
+    let origin = c.memo.peek(|| {
         let st = c.stations.iter().find(|s| &*s.stop.code == "141");
         Origin(st.map(|st| st.d - if &*c.line.code == "K1G" { 63. * c.dir } else { 0. }))
     });
