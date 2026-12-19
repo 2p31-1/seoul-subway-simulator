@@ -17,7 +17,7 @@
 | gayang | `scene/gayang.rs` | 역, 안전문, 대피 열차에 맞춰 움직이는 문짝 |
 | gwangmyeong | `scene/gwangmyeong.rs` | 역사 전체, 유리 재질, 안내판의 캔버스 명령 |
 
-모두 웹과 비트까지 같다. 셰이더는 이름만 비교한다. yongsan-tracks는 선로 레인이 옮겼다.
+모두 웹과 비트까지 같다. 셰이더는 이름만 비교한다. 실제 표지를 단 역 전체는 `scene::station` 시험이 따로 본다(용산, 노량진, 영등포, 신도림, 구로, 구일, 오류동, 광명, 개화, 가양). yongsan-tracks는 선로 레인이 옮겼다.
 
 ```sh
 cargo test -p seoul-port --release --lib -- scene::yongsan scene::guro scene::guil     # native/metal에서
