@@ -51,7 +51,7 @@ for request in ui.requests.drain(..) { /* 출발, 조작, 설정 저장, 시간�
 2. 매 프레임 `frame(scene, now, wall, glide)`을 부르고 돌려받은 `Patch`를 올린다.
 3. `orders()`를 순서대로 처리한다. `Open`은 장면을 만들라는 뜻이며 다른 스레드에서 해도 된다. 끝나면 `opened(ticket, scene, now)`나 `failed(ticket)`를 부른다. `Sound`는 소리 쪽으로 그대로 넘긴다.
 
-검색 칸의 글자는 끌기, 두 번 누르기(낱말), 세 번 누르기(전체), Shift·Option·Command와 방향키, Command-A로 고르고 Command-C·X·V로 복사·잘라내기·붙여넣기한다. 고른 자리의 색과 크기는 Chromium 화면과 대조한다. Shift를 누른 채 누르는 선택은 없다.
+검색 칸의 글자는 끌기, 두 번 누르기(낱말), 세 번 누르기(전체), Shift를 누른 채 누르기, Shift·Option·Command와 방향키, Command-A로 고르고 Command-C·X·V로 복사·잘라내기·붙여넣기한다. 고른 자리의 색과 크기는 Chromium 화면과 대조한다.
 
 취소한 뒤 늦게 완성된 장면은 `ticket`이 맞지 않아 `opened`가 `false`를 돌려주므로 버리면 된다.
 

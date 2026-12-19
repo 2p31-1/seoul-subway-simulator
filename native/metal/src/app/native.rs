@@ -895,7 +895,10 @@ impl ApplicationHandler for Live {
                     window.request_redraw();
                 }
             }
-            WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
+            WindowEvent::ModifiersChanged(m) => {
+                self.modifiers = m.state();
+                game.session.ui.shift(self.modifiers.shift_key());
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 let at = position.to_logical::<f32>(scale);
                 self.mouse.moved(game, [at.x, at.y]);

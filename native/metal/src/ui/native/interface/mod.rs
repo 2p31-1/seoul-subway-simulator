@@ -182,6 +182,8 @@ pub struct Interface {
     toast: Option<(String, f64)>,
     /// The last click into the field: when, which one in a row, and where.
     clicks: (f64, u32, f32),
+    /// The shift key is held.
+    shift: bool,
     /// Offsets of everything which scrolls.
     scrolls: HashMap<Act, f32>,
     hands: Hands<Act>,
@@ -249,6 +251,7 @@ impl Interface {
             rest: None,
             toast: None,
             clicks: (f64::NEG_INFINITY, 0, 0.),
+            shift: false,
             scrolls: HashMap::new(),
             hands,
             held: Vec::new(),
@@ -804,6 +807,10 @@ impl Interface {
             }
         }
     }
+    /// With the shift key a click marks the text up to it.
+    pub fn shift(&mut self, held: bool) {
+        self.shift = held;
+    }
     /// The marked text of the field, for the clipboard.
     pub fn marked(&self) -> Option<String> {
         match (&self.focus, &self.open) {
@@ -1045,6 +1052,7 @@ impl Interface {
         let [left, _, wide_field, _] = n.content_area();
         let (x, spec, gap) = (x - n.area()[0] - left, n.style.text.spec(), n.style.text.spacing);
         if act == Act::Query {
+            let drag = drag || self.shift && self.focus == Some(Focus::Query);
             self.focus = Some(Focus::Query);
             if let Some(Open::Search { line, .. }) = &mut self.open {
                 let shape = crate::canvas::font::shape(&spec, &line.shown());

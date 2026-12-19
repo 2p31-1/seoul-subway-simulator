@@ -130,6 +130,16 @@ fn text_is_marked_with_the_pointer_and_the_keyboard() {
     point(&mut ui, Phase::Move, 300.);
     point(&mut ui, Phase::Up, 300.);
     assert_eq!(ui.marked().as_deref(), Some("서울역 133"));
+    // With the shift key a click moves the end of what is marked.
+    for (shift, x) in [(false, 300.), (true, 1.)] {
+        ui.now += 1000.;
+        ui.shift(shift);
+        point(&mut ui, Phase::Down, x);
+        point(&mut ui, Phase::Up, x);
+        assert_eq!(ui.marked().is_some(), shift);
+    }
+    assert_eq!(ui.marked().as_deref(), Some("서울역 133"));
+    ui.shift(false);
     frame(&mut ui);
     // Two quick clicks at the right edge of a letter choose its word.
     let end = (0..200).find(|&x| {
