@@ -643,10 +643,10 @@ fn pieces(s: &Setup, length: f64) -> Result<(), String> {
 
     // 앱처럼 처음 한 번씩 만든 뒤, 같은 것을 되풀이해 계산만의 시간을 얻는다.
     let mut table: Vec<(&str, String, Cost, Cost)> = vec![];
-    // PERF_ONLY="선로 칸"이면 그 종류만, PERF_REPEAT=n이면 n번씩. 표본 추출기를 붙일 때 쓴다.
+    // PERF_ONLY="선로 칸"이면 그 종류만, "선로 칸 1198"이면 그 칸만, PERF_REPEAT=n이면 n번씩. 표본 추출기를 붙일 때 쓴다.
     let only = std::env::var("PERF_ONLY").unwrap_or_default();
     let repeat = std::env::var("PERF_REPEAT").ok().and_then(|n| n.parse().ok()).unwrap_or(4).max(2);
-    for (kind, name, job) in jobs.iter().filter(|j| j.0.contains(&only)) {
+    for (kind, name, job) in jobs.iter().filter(|j| format!("{} {}", j.0, j.1).contains(&only)) {
         let mut costs = vec![];
         for _ in 0..repeat {
             let (key, job) = job();
@@ -668,6 +668,11 @@ fn pieces(s: &Setup, length: f64) -> Result<(), String> {
         let mut mine: Vec<_> = table.iter().filter(|t| t.0 == kind).collect();
         series(&format!("{kind} 처음"), &mine.iter().map(|t| t.2).collect::<Vec<_>>());
         series(&format!("{kind} 다시"), &mine.iter().map(|t| t.3).collect::<Vec<_>>());
+        // 처음 값에는 한 번만 드는 일이 섞인다. 어느 조각이 치렀는지 보인다.
+        mine.sort_by(|a, b| b.2[0].total_cmp(&a.2[0]));
+        for (_, name, first, best) in mine.iter().take(3) {
+            println!(r#"{{"once":"{kind} {name}","first":{first:.3?},"best":{best:.3?}}}"#);
+        }
         mine.sort_by(|a, b| b.3[3].total_cmp(&a.3[3]));
         for (_, name, first, best) in mine.iter().take(5) {
             println!(r#"{{"slow":"{kind} {name}","first":{first:.3?},"best":{best:.3?}}}"#);
