@@ -46,29 +46,67 @@ pub fn list_at(path: &std::path::Path) -> Result<Vec<Entry>, String> {
     serde_json::from_str(&text).map_err(|e| e.to_string())
 }
 
+/// 낮은 화질의 변형. 그림자가 없고 표본이 하나라 셰이더부터 다르다.
+fn low(list: &[Entry]) -> Vec<Entry> {
+    let mut out: Vec<Entry> = vec![];
+    for e in list.iter().filter(|e| e.states.iter().any(|s| s.color.is_some())) {
+        let mut e = e.clone();
+        e.params.shadows = false;
+        (e.params.lights.directional_shadows, e.params.lights.spot_shadows) = (0, 0);
+        e.states.retain(|s| s.color.is_some());
+        e.states.iter_mut().for_each(|s| s.samples = 1);
+        let old = out.iter_mut().find(|o| (&o.params, &o.key) == (&e.params, &e.key));
+        let states = std::mem::take(&mut e.states);
+        let entry = match old {
+            Some(old) => old,
+            None => {
+                out.push(e);
+                out.last_mut().unwrap()
+            }
+        };
+        for state in states {
+            if !entry.states.contains(&state) {
+                entry.states.push(state);
+            }
+        }
+    }
+    out
+}
+
+/// 먼저 만들 것과 나중에 만들 것. 지금 화질을 앞에 두고 다른 화질은 뒤에서 이어 만든다.
+pub fn order(low_quality: bool) -> [Vec<Entry>; 2] {
+    let high = list();
+    let low = low(&high);
+    if low_quality { [low, high] } else { [high, low] }
+}
+
 impl Warmer {
     /// 아직 남은 셰이더의 수.
     pub fn left(&self) -> usize {
         self.left.load(Ordering::Relaxed)
     }
 
-    pub fn start(&self, device: &g::Device, memo: &Memo, entries: Vec<Entry>) {
-        self.left.fetch_add(entries.len(), Ordering::Relaxed);
+    /// `later`는 세지 않으므로 로딩 화면이 기다리지 않는다.
+    pub fn start(&self, device: &g::Device, memo: &Memo, [entries, later]: [Vec<Entry>; 2]) {
+        let first = entries.len();
+        self.left.fetch_add(first, Ordering::Relaxed);
         // 장면을 만드는 스레드에 자리를 남긴다.
         let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).div_ceil(2);
-        let queue = Arc::new(Mutex::new(entries.into_iter()));
+        let queue = Arc::new(Mutex::new(entries.into_iter().chain(later).enumerate()));
         for k in 0..workers {
             let (queue, device, memo, left) = (queue.clone(), device.clone(), memo.clone(), self.left.clone());
             let work = move || {
                 loop {
                     let next = queue.lock().unwrap().next();
-                    let Some(entry) = next else {
+                    let Some((k, entry)) = next else {
                         return;
                     };
                     if let Err(e) = compile(&device, &memo, &entry) {
                         eprintln!("미리 만들지 못한 셰이더: {e}");
                     }
-                    left.fetch_sub(1, Ordering::Relaxed);
+                    if k < first {
+                        left.fetch_sub(1, Ordering::Relaxed);
+                    }
                 }
             };
             std::thread::Builder::new().name(format!("shader {k}")).spawn(work).expect("shader compiler");
@@ -204,6 +242,19 @@ mod tests {
                 assert_eq!(state.inputs.len(), program.attributes.len(), "{} {}", e.params.kind, e.key);
             }
             assert!(list[..i].iter().all(|o| (&o.params, &o.key) != (&e.params, &e.key)));
+        }
+    }
+
+    #[test]
+    fn low_quality_has_its_own_shaders_without_shadows() {
+        let [first, later] = order(true);
+        assert_eq!(later, list());
+        assert!(!first.is_empty() && first.len() < later.len());
+        for e in &first {
+            assert!(!e.params.shadows && e.params.lights.spot_shadows == 0);
+            assert!(e.states.iter().all(|s| s.samples == 1 && s.color.is_some()));
+            let (_, source) = source(&e.params.kind, &e.key).unwrap();
+            assert_eq!(translate(&e.params, &e.key, &source).unwrap().attributes.len(), e.states[0].inputs.len());
         }
     }
 }

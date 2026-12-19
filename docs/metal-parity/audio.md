@@ -72,7 +72,7 @@ cargo test --release --locked --target-dir target audio -- --nocapture
 
 `audio::web` 시험은 앱의 운행 코드로 옥수에서 문 닫힘, 출발, 시점 전환, 2배속, 일시정지, 제동을 진행하고, 그때 나온 메시지를 웹 믹서에도 넣어 비교한다(`audio-parity.mjs --replay`).
 
-`scripts/sound-parity.mjs`는 같은 조작 파일(`scripts/play/sound/`)을 웹 게임(`--live`)과 이식한 앱(`--native`)에서 재생하고, 믹서와 음성에 보낸 명령을 프레임마다 비교한다. 게임의 입력 처리부터 방송 문장, 환승곡 표본, 합성된 음성 표본까지 포함한다. `--sound 파일.txt`가 그 명령을 글로 남긴다. 1/60초로 재생하면 시계의 절댓값에 따라 반올림이 달라 부저가 한 단계 먼저 끝나기도 하므로, 이진수로 정확한 1/64초(`REPLAY_RATE=64`)를 쓴다.
+`scripts/sound-parity.mjs`는 같은 조작 파일(`scripts/play/sound/`)을 웹 게임(`--live`)과 이식한 앱(`--native`)에서 재생하고, 믹서와 음성에 보낸 명령을 프레임마다 비교한다. 게임의 입력 처리부터 방송 문장, 환승곡 표본, 합성된 음성 표본까지 포함한다. `--sound 파일.txt`가 그 명령을 글로 남긴다. 1/60초로 재생하면 시계의 절댓값에 따라 반올림이 달라 부저가 한 단계 먼저 끝나기도 하므로, 이진수로 정확한 1/64초(`--hz 64`)를 쓴다.
 
 ```sh
 codesign -f -s - --entitlements jit.entitlements target/release/seoul-metal   # 웹 쪽이 빨라짐

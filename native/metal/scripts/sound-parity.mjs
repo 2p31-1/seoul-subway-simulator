@@ -14,7 +14,7 @@ const at=argv.indexOf('--app'),app=resolve(at<0?join(here,'../target/release/seo
 const out=resolve(argv.shift()),folder=join(here,'play/sound')
 const files=argv.length?argv:readdirSync(folder).sort().map(f=>join(folder,f))
 const db=JSON.parse(readFileSync(join(here,'../../../public/data/seoul.json')))
-const common=['--mute','--size','640x400','--wall',String(Date.parse('2026-03-20T12:00:00+09:00')),'--prefs',
+const common=['--mute','--hz','64','--size','640x400','--wall',String(Date.parse('2026-03-20T12:00:00+09:00')),'--prefs',
   JSON.stringify({muted:false,volume:.74,quality:'low',light:'real',time:'12:00',weather:'clear'})]
 mkdirSync(out,{recursive:true})
 
@@ -25,7 +25,7 @@ const web=text=>text.replace(/^depart (\S+) (\S+) (\S+) ?(\S*).*$/gm,(_,key,dir,
   return `js game.depart('${key}',${dir},'${stop[0]}','${mode||'drive'}')\nuntil game.current?.stage==='on'`
 })
 function play(kind,script,file){
-  const run=spawnSync(app,[kind,'--play',script,'--sound',file,...common],{encoding:'utf8',timeout:1.8e6,env:{...process.env,REPLAY_RATE:64}})
+  const run=spawnSync(app,[kind,'--play',script,'--sound',file,...common],{encoding:'utf8',timeout:1.8e6})
   if(run.status!==0)throw Error(`${kind} ${basename(script)}: ${run.stderr||run.stdout||run.error}`)
   return frames(readFileSync(file,'utf8'))
 }
