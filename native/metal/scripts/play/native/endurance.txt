@@ -1,0 +1,16 @@
+# 60초 주행과 노선 교체 세 번. 메모리와 프레임 시간을 기록한다.
+depart K3 1 옥수 ride
+mark
+run 60
+expect distance > 400
+memory 3호선 60초
+depart K7 1 자양 ride
+run 20
+memory 7호선
+depart K1 1 용산 ride
+run 20
+memory 1호선
+depart K3 1 옥수 ride
+run 60
+expect distance > 400
+memory 3호선으로 돌아온 뒤 60초

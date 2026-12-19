@@ -46,10 +46,10 @@ fn replay(run: &Value, frames: usize) -> Vec<f32> {
         while let Some(c) = commands.next_if(|c| c[0].as_u64() == Some(block as u64)) {
             let msg = &c[1];
             if msg["type"] == "event" {
-                let name = Event::decode(msg["name"].as_str().unwrap()).unwrap();
+                let name = message::event(msg["name"].as_str().unwrap()).unwrap();
                 mixer.event(name, number(&msg["at"]), number(&msg["side"]));
             } else {
-                mixer.frame(Frame::decode(msg).unwrap());
+                mixer.frame(message::frame(msg).unwrap());
             }
         }
         mixer.render(&mut left, &mut right);
@@ -104,7 +104,7 @@ pub(in crate::audio) fn web_replay(commands: &[Value], frames: usize) -> Vec<f32
     out
 }
 
-fn floats(bytes: &[u8]) -> Vec<f32> {
+pub(in crate::audio) fn floats(bytes: &[u8]) -> Vec<f32> {
     let words = bytes.as_chunks::<4>().0.iter();
     words.map(|b| f32::from_le_bytes(*b)).collect()
 }

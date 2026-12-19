@@ -4,6 +4,7 @@
 // 글자 폭은 canvas.js의 추정식, 화소 읽기는 0이다. Rust의 seoul-canvas `trace`가 같은 규칙을 쓴다.
 import fs from 'node:fs'
 import {makeCanvas,pathClass} from '../../native/metal/js/host/canvas.js'
+import {record} from './canvas-record.mjs'
 
 const made=[]
 const create=()=>{const c=makeCanvas();made.push(c);return c}
@@ -20,36 +21,19 @@ globalThis.fetch=async url=>{
 }
 
 const drawings=[],values={}
-function record(name,canvas,input){
-  const canvases=[],ids=new Map()
-  const encode=v=>{
-    if(v===null||typeof v!=='object')return Object.is(v,undefined)?null:v
-    if(Array.isArray(v))return v.map(encode)
-    if(v.pixels)return {pixels:{width:v.pixels.width,height:v.pixels.height,data:Array.from(v.pixels.data)}}
-    if(v.getContext){
-      if(!ids.has(v)){
-        const entry={};ids.set(v,canvases.push(entry)-1);Object.assign(entry,body(v))
-      }
-      return {canvas:ids.get(v)}
-    }
-    if(ArrayBuffer.isView(v))return [...v]
-    return v
-  }
-  const body=c=>({width:c.width,height:c.height,opaque:c.recorder?.options?.alpha===false,ops:(c.recorder?.log??[]).map(encode)})
-  drawings.push({name,input,...body(canvas),canvases})
-}
+const keep=(name,canvas,input)=>drawings.push({name,input,...record(canvas)})
 /** 한 장을 그린다. paint(ctx,w,h). input은 Rust에서 같은 그림을 그릴 때 읽는 값이다. */
 export function draw(name,width,height,paint,input){
   const c=create();c.width=width;c.height=height
   paint(c.getContext('2d'),width,height)
-  record(name,c,input)
+  keep(name,c,input)
 }
 /** 여러 그림이 함께 쓰는 값. */
 export const give=(name,value)=>{values[name]=value}
 /** 실행하는 동안 만들어진 캔버스를 순서대로 기록한다. 이름은 name.0, name.1, … */
 export function capture(name,run){
   const from=made.length,value=run()
-  made.slice(from).forEach((c,i)=>record(name+'.'+i,c))
+  made.slice(from).forEach((c,i)=>keep(name+'.'+i,c))
   return value
 }
 if(process.argv[1]===new URL(import.meta.url).pathname){
