@@ -135,11 +135,12 @@ impl Posed {
         };
         sim.environment_start = environmental_start(&prefs, 0., wall, None);
         let mut world = RailWorld::open(&sim, &network, Mode::Cab, aspect, sink)?;
-        // The web draws the first station before the train is moved.
-        let mut out = {
-            world.render(&sim, &prefs, 1e6, 0., true, sink);
-            Self { sim, world, prefs, now: 1e6 }
-        };
+        // The web draws the first station before the train is moved. What
+        // the threads have built counts from the second frame on: the cars
+        // on the roads start out now, not when the train has been moved.
+        world.render(&sim, &prefs, 1e6, 0., true, sink);
+        world.render(&sim, &prefs, 1e6, 0., true, sink);
+        let mut out = Self { sim, world, prefs, now: 1e6 };
         out.arrange(pose, &stops[at].code, &stops[at].name, sink)?;
         out.now += 250.;
         out.world.render(&out.sim, &out.prefs, out.now, 0., true, sink);
