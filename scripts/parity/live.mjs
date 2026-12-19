@@ -73,7 +73,7 @@ export async function captureNative(pose,file){
 }
 
 async function play(engine,pose,file,script){
-  if(pose.service)throw Error('시간표 열차는 --scene native로 비교합니다')
+  if(pose.service||pose.then)throw Error('service와 then은 이식한 장면(--scene native)으로 비교합니다')
   const list=file+'.play'
   await writeFile(list,[...script,'shot '+file].join('\n')+'\n')
   const prefs={muted:true,quality:'high',light:'real',time:pose.time,weather:pose.weather,shake:false,assist:false,

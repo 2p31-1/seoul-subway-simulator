@@ -45,6 +45,7 @@ node scripts/parity/run.mjs --list
 | `vehicle` | 1호선 편성: 312025(기본), 311047, 5111, 312014 |
 | `prefs` | 환경 설정. `quality` `high`·`low`, `terrain` `roads` `cars` `passengers` `true`·`false`. 쓰지 않은 값은 기본(높음, 모두 켬) |
 | `service` | `HH:MM`부터 출발역을 처음 떠나는 평일 시간표 열차. 웹에서는 시간표 창에서 고른다. `--scene native`·`app`만 지원 |
+| `then` | 장면이 다 그려진 뒤에 바꿀 설정. `prefs`의 값과 `time`, `weather`. 웹에서는 환경 설정 창을 조작한다. `--scene native`만 지원 |
 | `hud`, `screen` | 운전 안내 표시, `select` `help` `settings` `pause` `stops` `schedule` `search` `chart` |
 | `size`, `elapsed` | 화면 크기, 주행 시작 후 흐른 시간(초) |
 
