@@ -18,11 +18,12 @@
 
 ### 기본 화면: 웹판과 같은 장면
 
-옵션 없이 실행하면 열리는 화면입니다. 웹판의 운행·장면·화면 코드를 앱 안의 JavaScriptCore에서 실행하고 Metal로 그립니다. 차종별 운전대와 CCTV, 좌석과 입석 승객, 반대편 열차, 날씨, 시작 화면과 조작판이 웹판과 같습니다. 이 코드를 Rust로 옮기는 작업이 진행 중이며, 옮긴 코드는 아직 화면에 쓰이지 않습니다. 기존 Rust 장면은 `--legacy`로 엽니다.
+옵션 없이 실행하면 열리는 화면입니다. 웹판의 운행·장면·화면 코드를 앱 안의 JavaScriptCore에서 실행하고 Metal로 그립니다. 차종별 운전대와 CCTV, 좌석과 입석 승객, 반대편 열차, 날씨, 시작 화면과 조작판이 웹판과 같습니다. 이 코드를 모두 Rust로 옮긴 화면은 `--native`로 열며, [아래](#javascript-없는-화면)에서 설명합니다. 기존 Rust 장면은 `--legacy`로 엽니다.
 
 ```sh
 ./native/metal/scripts/run.sh
 ./native/metal/scripts/run.sh --live --query '?route=K7&station=자양'
+./native/metal/scripts/run.sh --native
 ./native/metal/scripts/run.sh --legacy
 ```
 
@@ -39,6 +40,16 @@
 같은 위치와 카메라에서 왼쪽은 웹판(WebGL), 오른쪽은 Metal 앱입니다. 위에서부터 1호선 한강철교, 7호선 외부 시점과 조작판, 시작 화면입니다. 비교 방법과 남은 차이는 [일치 작업 현황](docs/metal-parity/status.md)에 있습니다.
 
 ![한강철교, 외부 시점의 조작판, 시작 화면을 웹판과 Metal판으로 나란히 비교한 화면](docs/images/seoul/metal/web-compare.jpg)
+
+### JavaScript 없는 화면
+
+`--native`는 웹판의 장면, 운행, 소리, 화면을 Rust로 옮긴 코드만으로 실행합니다. 시작 화면에서 노선을 골라 운전하고 시점을 바꾸는 데까지 동작합니다. 비교용 3D 화면 195개 가운데 대부분이 웹판과 같고, 강에 비친 부표 불빛처럼 [아직 다른 곳](docs/metal-parity/status.md#javascript-없는-경로에-남은-차이)이 몇 군데 있습니다. 실제 창에서의 긴 주행과 소리는 확인하지 않아 기본 화면으로 쓰지 않습니다.
+
+![Rust로 옮긴 코드만으로 청담대교를 달리는 7호선 운전실과 조작판](docs/images/seoul/metal/native-cab.jpg)
+
+아래에서 왼쪽은 웹판, 오른쪽은 `--native` 장면입니다. 위에서부터 3호선 옥수역 운전실, 옥수역 드론 시점, 7호선 청담대교의 밤입니다.
+
+![옥수역 운전실과 드론 시점, 청담대교 야간 화면을 웹판과 Rust 이식판으로 나란히 비교한 화면](docs/images/seoul/metal/native-compare.jpg)
 
 ## 시작하기
 
