@@ -834,8 +834,7 @@ impl Inner {
             (tx, ty) = (0., 0.);
         }
         if outlined {
-            let path = surface::outline(&shape, tx, ty, gap);
-            self.surface.stroke(&path, &self.state.line.0, &self.state.stroke);
+            self.surface.stroke_text(&shape, tx, ty, gap, &self.state.line.0, &self.state.stroke);
         } else {
             self.surface.text(&shape, tx, ty, gap, &self.state.fill.0);
         }
