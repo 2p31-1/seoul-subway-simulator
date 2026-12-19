@@ -152,6 +152,18 @@ pub fn towers() -> Towers {
         [x.into(), z.into(), w.into(), l.into(), s.i16().into(), s.byte().into()]
     })
 }
+/// The cells of `towers` in the order of the file.
+pub fn tower_cells() -> Vec<Cell> {
+    let mut s = Bytes(TOWERS);
+    let tiles = s.count();
+    let cell = |_| {
+        let (cell, count) = (s.cell(), s.count());
+        // As `towers` reads a row.
+        s.skip(count * (4 + 4 + 2 + 2 + 1));
+        cell
+    };
+    (0..tiles).map(cell).collect()
+}
 pub fn raster() -> Raster {
     let tile = |tile: &'static [u8]| {
         let (key, samples) = tile.split_at(4);

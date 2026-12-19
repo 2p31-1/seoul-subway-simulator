@@ -12,7 +12,7 @@ const HALF: g::TextureFormat = g::TextureFormat::Rgba16Float;
 /// 미리 거칠기별로 걸러 둔 큐브맵.
 pub struct Filtered {
     pub view: g::TextureView,
-    texture: g::Texture,
+    pub(super) texture: g::Texture,
     pub size: u32,
     pub lods: u32,
 }
@@ -78,7 +78,10 @@ impl Filters {
             sample_count: 1,
             dimension: g::TextureDimension::D2,
             format: HALF,
-            usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::RENDER_ATTACHMENT,
+            usage: g::TextureUsages::TEXTURE_BINDING
+                | g::TextureUsages::RENDER_ATTACHMENT
+                // 시험에서 화소를 읽는다.
+                | if cfg!(test) { g::TextureUsages::COPY_SRC } else { g::TextureUsages::empty() },
             view_formats: &[],
         })
     }
