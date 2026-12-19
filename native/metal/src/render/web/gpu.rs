@@ -351,6 +351,7 @@ pub struct Gpu {
     pub inputs: Vec<Vec<Input>>,
     /// 번호만 정해 두고 아직 만들지 않은 파이프라인.
     pending: Vec<(usize, State)>,
+    late: usize,
     /// 셰이더 번역과 파이프라인 생성에 쓴 시간. 첫 화면을 늦추는 원인을 잰다.
     pub translating: std::time::Duration,
     pub compiling: std::time::Duration,
@@ -431,6 +432,7 @@ impl Gpu {
             states: HashMap::new(),
             inputs: vec![],
             pending: vec![],
+            late: 0,
             translating: Default::default(),
             compiling: Default::default(),
             profiler: None,
@@ -446,6 +448,11 @@ impl Gpu {
 
     pub fn pipelines(&self) -> usize {
         self.pipelines.len()
+    }
+
+    /// 미리 만들어 두지 않아 그리다가 만든 파이프라인의 수. 주행 중에는 늘지 않아야 한다.
+    pub fn late(&self) -> usize {
+        self.late
     }
 
     pub fn cube(&self) -> &g::Buffer {
@@ -488,19 +495,24 @@ impl Gpu {
         self.shaders.len() - 1
     }
 
-    /// 이미 있거나 미리 만들어 둔 셰이더인지. 만들어 둔 것은 파이프라인까지 가져온다.
+    /// 이미 있거나 미리 만들어 둔 셰이더인지. 만들어 둔 것은 파이프라인까지 가져온다. 화질을 바꾸면
+    /// 이미 쓰는 셰이더에도 새로 만들어 둔 파이프라인이 있을 수 있다.
     pub fn has(&mut self, params: &Params, origin: u64) -> bool {
         let name = (params.clone(), origin);
-        if self.variants.contains_key(&name) {
-            return true;
-        }
-        let Some((shader, pipelines)) = self.warmer.store.lock().unwrap().remove(&name) else {
-            return false;
+        let made = self.warmer.store.lock().unwrap().remove(&name);
+        let known = self.variants.get(&name).copied();
+        let Some((shader, pipelines)) = made else {
+            return known.is_some();
         };
-        let key = shader.label.clone();
-        let shader = self.adopt(shader, params, &key, origin);
+        let shader = known.unwrap_or_else(|| {
+            let key = shader.label.clone();
+            self.adopt(shader, params, &key, origin)
+        });
         for (state, pipeline) in pipelines {
             let state = State { shader, ..state };
+            if self.states.contains_key(&state) {
+                continue;
+            }
             self.inputs.push(state.inputs.clone());
             self.pipelines.push(Some(pipeline));
             self.states.insert(state, self.pipelines.len() - 1);
@@ -620,6 +632,7 @@ impl Gpu {
             self.pipelines.push(None);
             self.inputs.push(state.inputs.clone());
             self.pending.push((self.pipelines.len() - 1, state.clone()));
+            self.late += 1;
             self.pipelines.len() - 1
         })
     }
@@ -706,7 +719,10 @@ impl Gpu {
             samples: 1,
             fragment: true,
         });
-        self.compile();
+        // 밀린 다른 것까지 여기서 만들면 주행 중에 화면이 멈춘다.
+        let (own, others) = std::mem::take(&mut self.pending).into_iter().partition(|p| p.0 == pipeline);
+        self.pending = others;
+        self.spread(own);
         let stamp = self.stamp(fill.label);
         if self.blocks.len() > 256 {
             self.blocks.clear();
