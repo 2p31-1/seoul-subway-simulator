@@ -684,3 +684,86 @@ pub fn discard_plot(kit: &Surfaces, built: &BuiltPlot) {
         BuiltPlot::Street(s) => [&s.street, &s.fields, &s.pavement, &s.fixtures].into_iter().for_each(|m| discard(kit, m)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geom::Matrix4;
+    use crate::model::{Instance, ModelId};
+    use crate::oracle::{Value, check};
+    use crate::scene::clearance::Clearance;
+    use crate::scene::seoul_land::tests::joined;
+    use std::collections::BTreeMap;
+
+    /// Which models are there, and whether they show.
+    #[derive(Default)]
+    struct Screen {
+        next: u64,
+        shown: BTreeMap<u64, bool>,
+    }
+    impl SceneSink for Screen {
+        fn insert(&mut self, _: Model) -> ModelId {
+            self.next += 1;
+            self.shown.insert(self.next, true);
+            ModelId(self.next)
+        }
+        fn remove(&mut self, id: ModelId) {
+            self.shown.remove(&id.0).expect("removed twice");
+        }
+        fn set_node_visible(&mut self, id: ModelId, _: usize, visible: bool) {
+            *self.shown.get_mut(&id.0).expect("a model that is gone") = visible;
+        }
+        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {}
+        fn set_draw_visible(&mut self, _: ModelId, _: usize, _: bool) {}
+        fn write_instances(&mut self, _: ModelId, _: usize, _: usize, _: &[Instance]) {}
+        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
+        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
+        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
+    }
+
+    /// `PowerLines.update`: the poles and towers that come and go with the
+    /// viewer, in the order of the web, however late each one arrives.
+    #[test]
+    fn power_lines_come_and_go_as_on_the_web() {
+        let kit = Arc::new(Surfaces::open());
+        let (files, hills, power) = Grounds::load_files().unwrap();
+        check("scene/powerlines-stream", |_, input| {
+            let course = joined(input);
+            let land = SeoulLand::new(&course, &files, &Arc::new(Clearance::new(&course)));
+            let grounds = Grounds::new(&land, &kit, hills.clone(), power.clone());
+            let mut stream = GroundStream::new(&grounds);
+            let mut sink = Screen::default();
+            let mut work: Builder<Key, Job, Piece> = Builder::new(2, |_, _| Piece::Plot(BuiltPlot::Model(Model::default())));
+            let mut out = vec![];
+            for row in input["steps"].nums().chunks_exact(5) {
+                let &[x, z, active, terrain, settled] = row else { unreachable!() };
+                let view = GroundView { x, z, active: active != 0., time: 0., mode: LightMode::Day, extent: [0.; 2], distance: 0. };
+                let prefs = Preferences { terrain: terrain != 0., ..Preferences::default() };
+                stream.update(&view, &prefs, &mut work, &mut sink);
+                // While on the move only a few pieces arrive in time.
+                let mut arrivals = if settled != 0. { usize::MAX } else { 2 };
+                while arrivals > 0
+                    && let Some((key, piece)) = work.wait()
+                {
+                    // The empty model stands in for the poles only.
+                    if let (Key::Plot(plot @ Plot::Power(..)), Piece::Plot(built)) = (key, piece) {
+                        stream.accept(plot, built, &mut sink);
+                        arrivals -= 1;
+                    }
+                }
+                if settled != 0. {
+                    let mut tiles: Vec<_> = stream.power.iter().map(|((k, high), m)| (m.id.0, k * 2 + i64::from(*high))).collect();
+                    tiles.sort();
+                    assert_eq!(tiles.len(), sink.shown.len(), "a model without its tile");
+                    out.push(Value::object([
+                        ("cells", Value::F64(tiles.iter().map(|t| t.1 as f64).collect())),
+                        ("shown", tiles.iter().map(|t| sink.shown[&t.0]).collect::<Vec<_>>().into()),
+                    ]));
+                }
+            }
+            stream.dispose(&mut sink);
+            assert!(sink.shown.is_empty());
+            out.into()
+        });
+    }
+}
