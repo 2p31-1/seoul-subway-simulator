@@ -7,6 +7,7 @@
 //! cargo run --release -p seoul-render --features oracle --example perf-native -- ride K1 서울역 1 500    # 갱구 앞뒤의 프레임 시계열
 //! cargo run --release -p seoul-render --features oracle --example perf-native -- ride K1 남영 -1 1500 --passes  # 패스별 GPU도
 //! cargo run --release -p seoul-render --features oracle --example perf-native -- overlap K3 옥수 1 600   # 두 프레임을 겹쳐 돌린 간격
+//! cargo run --release -p seoul-render --features oracle --example perf-native -- pace K1 서울역 1 5000     # 60 Hz로 보내고 완료 간격
 //! ```
 //! 결과는 한 줄에 하나씩 JSON으로 표준 출력에 낸다. `scripts/perf/native.mjs`가 표로 모은다.
 //!
@@ -262,7 +263,7 @@ fn open(s: &Setup, public: &Path, view: View, size: [u32; 2], cold: bool) -> Res
     Ok(trip)
 }
 
-fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, out: Option<&str>) -> Result<(), String> {
+fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, passes: bool, out: Option<&str>) -> Result<(), String> {
     let mut t = open(s, public, view, size, false)?;
     // 멈춘 화면과 달리는 화면을 따로 잰다. 멈춘 동안 남은 칸과 늦은 셰이더가 마저 들어온다.
     for (name, count, moving) in [("준비", 240, false), ("정지", count / 2, false), ("주행", count, true)] {
@@ -297,7 +298,22 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, ou
             record.push(b);
             let gpu = &mut t.renderer.gpu;
             if let Some(p) = &mut gpu.profiler {
+                let known: Vec<usize> = p.times.values().map(Vec::len).collect();
+                let names: Vec<String> = p.times.keys().cloned().collect();
                 p.collect(&gpu.device, &gpu.queue);
+                if passes && name != "준비" {
+                    // 이번 프레임에 늘어난 값만 적는다.
+                    let before = |n: &String| names.iter().position(|m| m == n).map_or(0, |i| known[i]);
+                    let cells: Vec<_> = p.times.iter().filter(|(n, v)| v.len() > before(n)).map(|(n, v)| format!(r#""{n}":{:.3}"#, v[v.len() - 1])).collect();
+                    println!(
+                        r#"{{"frame":"{name}","k":{k},"d":{:.1},"cpu":{:.2},"draws":{},"triangles":{},"gpu":{{{}}}}}"#,
+                        t.game.sim.position,
+                        a[0] + b[0],
+                        stats.as_ref().unwrap().draws,
+                        stats.as_ref().unwrap().triangles,
+                        cells.join(",")
+                    );
+                }
             }
             // 창과 같은 속도로 달려 작업 스레드가 같은 시간을 얻게 한다.
             if moving && std::env::var_os("PERF_FAST").is_none() {
@@ -391,6 +407,68 @@ fn overlap(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize) -
         series(&format!("겹침 {name} 간격"), &gaps);
         println!(r#"{{"overlap":"{name}","load":[{begin:.0},{:.0}],"pending":{}}}"#, load(), t.world.pending());
     }
+    Ok(())
+}
+
+/// 창처럼 60 Hz로 보내고 GPU를 기다리지 않는다. 다른 스레드가 프레임마다 GPU가 끝난 시각을 적는다.
+/// GPU의 클럭이 쉬는 동안 내려가도 화면을 놓치는지를 본다.
+fn pace(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize) -> Result<(), String> {
+    const TICK: f64 = 1e3 / 60.;
+    let mut t = open(s, public, view, size, false)?;
+    for _ in 0..240 {
+        t.now += TICK;
+        t.world.render(&t.game.sim, &s.prefs, t.now, 0., false, &mut t.renderer);
+        t.draw();
+        t.renderer.wait();
+    }
+    t.renderer.patient(false);
+    t.leave()?;
+    let begin = load();
+    let device = t.renderer.gpu.device.clone();
+    let (send, sent) = std::sync::mpsc::channel::<(f64, wgpu::SubmissionIndex)>();
+    let start = Instant::now();
+    let clock = move || start.elapsed().as_secs_f64() * 1e3;
+    let done = std::thread::spawn(move || {
+        let wait = |(at, index)| {
+            let poll = wgpu::PollType::Wait { submission_index: Some(index), timeout: None };
+            device.poll(poll).expect("poll");
+            (at, clock())
+        };
+        sent.into_iter().map(wait).collect::<Vec<(f64, f64)>>()
+    });
+    let (mut work, mut late) = (vec![], 0);
+    for k in 1..=count {
+        let due = k as f64 * TICK;
+        let now = clock();
+        if now > due + TICK {
+            late += 1;
+        }
+        std::thread::sleep(Duration::from_secs_f64((due - now).max(0.) * 1e-3));
+        let m = Meter::start();
+        t.advance(k);
+        t.draw();
+        work.push(m.stop());
+        send.send((clock(), t.renderer.gpu.queue.submit([]))).map_err(|e| e.to_string())?;
+        if t.game.sim.speed == 0. {
+            break;
+        }
+    }
+    drop(send);
+    let done = done.join().map_err(|_| "완료를 적는 스레드")?;
+    let cost = |v: f64| [v, 0., 0., 0., 0.];
+    let gaps: Vec<Cost> = done.windows(2).map(|w| cost(w[1].1 - w[0].1)).collect();
+    series("60 Hz CPU", &work);
+    series("60 Hz 보내고 끝날 때까지", &done.iter().map(|d| cost(d.1 - d.0)).collect::<Vec<_>>());
+    series("60 Hz 완료 간격", &gaps);
+    let over = |v: f64| gaps.iter().filter(|g| g[0] > v).count();
+    println!(
+        r#"{{"pace":{},"load":[{begin:.0},{:.0}],"late_starts":{late},"gaps_over_25ms":{},"gaps_over_33ms":{},"position":{:.0}}}"#,
+        work.len(),
+        load(),
+        over(25.),
+        over(33.4),
+        t.game.sim.position
+    );
     Ok(())
 }
 
@@ -644,10 +722,10 @@ fn pieces(s: &Setup, length: f64) -> Result<(), String> {
 
     // 앱처럼 처음 한 번씩 만든 뒤, 같은 것을 되풀이해 계산만의 시간을 얻는다.
     let mut table: Vec<(&str, String, Cost, Cost)> = vec![];
-    // PERF_ONLY="선로 칸"이면 그 종류만, PERF_REPEAT=n이면 n번씩. 표본 추출기를 붙일 때 쓴다.
+    // PERF_ONLY="선로 칸"이면 그 종류만, "선로 칸 1198"이면 그 칸만, PERF_REPEAT=n이면 n번씩. 표본 추출기를 붙일 때 쓴다.
     let only = std::env::var("PERF_ONLY").unwrap_or_default();
     let repeat = std::env::var("PERF_REPEAT").ok().and_then(|n| n.parse().ok()).unwrap_or(4).max(2);
-    for (kind, name, job) in jobs.iter().filter(|j| j.0.contains(&only)) {
+    for (kind, name, job) in jobs.iter().filter(|j| format!("{} {}", j.0, j.1).contains(&only)) {
         let mut costs = vec![];
         for _ in 0..repeat {
             let (key, job) = job();
@@ -669,6 +747,11 @@ fn pieces(s: &Setup, length: f64) -> Result<(), String> {
         let mut mine: Vec<_> = table.iter().filter(|t| t.0 == kind).collect();
         series(&format!("{kind} 처음"), &mine.iter().map(|t| t.2).collect::<Vec<_>>());
         series(&format!("{kind} 다시"), &mine.iter().map(|t| t.3).collect::<Vec<_>>());
+        // 처음 값에는 한 번만 드는 일이 섞인다. 어느 조각이 치렀는지 보인다.
+        mine.sort_by(|a, b| b.2[0].total_cmp(&a.2[0]));
+        for (_, name, first, best) in mine.iter().take(3) {
+            println!(r#"{{"once":"{kind} {name}","first":{first:.3?},"best":{best:.3?}}}"#);
+        }
         mine.sort_by(|a, b| b.3[3].total_cmp(&a.3[3]));
         for (_, name, first, best) in mine.iter().take(5) {
             println!(r#"{{"slow":"{kind} {name}","first":{first:.3?},"best":{best:.3?}}}"#);
@@ -700,7 +783,7 @@ fn main() -> Result<(), String> {
     let weather = option("--weather").unwrap_or("clear".into());
     let time = option("--time").unwrap_or("12:00".into());
     let [what, key, station, dir, rest @ ..] = &args[..] else {
-        return Err("perf-native <frame|pieces|open|ride|overlap> <계통> <역> <1|-1> [수]".into());
+        return Err("perf-native <frame|pieces|open|ride|overlap|pace> <계통> <역> <1|-1> [수]".into());
     };
     let number: f64 = rest.first().map_or(Ok(600.), |n| n.parse()).map_err(|_| "수")?;
     let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public"));
@@ -725,9 +808,10 @@ fn main() -> Result<(), String> {
     let setup = Setup { railway, pick, prefs };
     println!(r#"{{"run":"{what} {key} {station} {dir}","load":{:.0},"size":{size:?}}}"#, load());
     match what.as_str() {
-        "frame" => frames(&setup, public, view, size, number as usize, out.as_deref()),
+        "frame" => frames(&setup, public, view, size, number as usize, passes, out.as_deref()),
         "pieces" => pieces(&setup, number),
         "ride" => ride(&setup, public, view, size, number, passes, out.as_deref()),
+        "pace" => pace(&setup, public, view, size, number as usize),
         "overlap" => overlap(&setup, public, view, size, number as usize),
         "open" => open(&setup, public, view, size, rest.first().is_some_and(|r| r == "cold")).map(|_| ()),
         _ => Err(format!("할 일 {what}")),
