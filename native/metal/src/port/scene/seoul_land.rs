@@ -807,7 +807,7 @@ impl Land for SeoulLand {
         rows.filter_map(|row| self.side_track(*row)).collect()
     }
     fn background_towers(&self, cell: Cell) -> &[[f64; 6]] {
-        self.data.towers.get(&cell).map_or(&[], |rows| rows)
+        self.data.towers.get(&cell).unwrap_or(&[])
     }
 }
 
