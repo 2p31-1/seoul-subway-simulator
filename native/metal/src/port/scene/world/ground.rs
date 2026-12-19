@@ -394,6 +394,10 @@ impl GroundStream {
             changed: true,
         }
     }
+    /// The materials of the textured terrain on screen.
+    pub fn skins(&self) -> impl Iterator<Item = Mat> {
+        self.terrain.values().flat_map(|t| t.signs())
+    }
     /// The people on the sidewalks, tile by tile.
     pub fn walkers(&self) -> impl Iterator<Item = &[Walker]> {
         in_order(&self.streets).map(|t| &t.walkers[..]).filter(|w| !w.is_empty())

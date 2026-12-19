@@ -1,6 +1,6 @@
 //! 화소 없이 온 캔버스 레코드를 앱의 2D 캔버스로 그린다.
 use super::{scn, texture::Pixels};
-use crate::canvas::{
+use seoul_canvas::{
     context::Context,
     replay::{Pictures, Replay},
     surface::Image,

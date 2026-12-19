@@ -45,7 +45,7 @@ use super::street_finish::{SignSheet, street_lighting, street_materials};
 use super::street_walkers::Parade;
 use super::train_contact::Contact;
 use super::wayside::Lamps;
-use super::weather::{WeatherEffects, WeatherFrame};
+use super::weather::{GroundCover, WeatherEffects, WeatherFrame};
 use crate::course::Course;
 use crate::lines::Network;
 use crate::material::{Mat, Surfaces, mat};
@@ -124,6 +124,7 @@ pub struct RailWorld {
     signs: Arc<SignSheet>,
     minute: Option<f64>,
     street_light: Option<(LightMode, Weather)>,
+    cover: Option<GroundCover>,
     loaded: bool,
 }
 
@@ -140,6 +141,7 @@ impl RailWorld {
         let c = &*course;
         assert!(c.line.code.starts_with('K'), "only the lines of Seoul are ported");
         let kit = Surfaces::open();
+        sink.begin(&kit);
         street_materials(&kit);
         water_material(&kit);
         let signs = SignSheet::of(&kit);
@@ -204,6 +206,7 @@ impl RailWorld {
             signs,
             minute: None,
             street_light: None,
+            cover: None,
             loaded: false,
             course,
             kit,
@@ -467,6 +470,7 @@ impl RailWorld {
             day: self.day,
         };
         self.weather.update(&frame, &mut self.lighting);
+        self.cover = self.weather.cover_ground(&self.kit, self.ground.skins(), self.cover);
         if !low {
             self.lighting.reflect_station(c, &self.view);
         }
