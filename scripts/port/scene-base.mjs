@@ -24,13 +24,21 @@ for(const n of ${JSON.stringify(names)}){const f=e['js_'+n];Math[n]=n==='atan2'?
 const run=async p=>{
   // 타는 편성이 마지막으로 받은 값. 화면을 같은 때에 멈춰 세운다.
   let told=null,now=performance.now()
+  // 역의 문과 정차 표시기가 마지막으로 받은 값
+  const states=new Map(),watch=()=>{
+    for(const [i,s] of host.world.stations)if(!states.has(i)){
+      const update=s.update.bind(s);states.set(i,[0,0,null])
+      s.update=(doors,elapsed,at)=>{states.set(i,[doors,elapsed,Number.isFinite(at)?at:null]);return update(doors,elapsed,at)}
+    }
+  }
   const settle=async()=>{
     await host.open(p)
     if(host.error)throw Error(host.error)
     {const t=host.world.train,update=t.update
       t.update=function(...a){told=a;return update.apply(this,a)}}
+    states.clear()
     let quiet=0
-    for(let i=0;i<400&&quiet<5;i++){await new Promise(r=>setTimeout(r,30));host.render(now+=250);quiet=host.pending()?0:quiet+1}
+    for(let i=0;i<400&&quiet<5;i++){await new Promise(r=>setTimeout(r,30));watch();host.render(now+=250);quiet=host.pending()?0:quiet+1}
   }
   await settle()
   // 선로 칸은 지형에 높이와 빈자리를 묻는다. 답을 적어 두면 이식 코드가 같은 답을 쓴다.
@@ -76,9 +84,12 @@ const run=async p=>{
   const v=ride.state,tell=next=>w.train.update(v.speed,v.notch,v.left,v.right,v.time,next,v.atStation,v.limit,v.side,v.remaining,
     w.dispatch?.update(s),s.changeover,s.brakes)
   tell('');tell(v.next);host.render(now+=250)
+  const stations=[...w.stations].map(([index,s])=>{const objects=[];s.group.traverse(o=>objects.push(o.id));return {index,objects,state:states.get(index)}})
+  const board={elapsed:s.elapsed,position:s.position,stopped:s.stopped,phase:s.phase,current:s.current.index,target:s.target.index,
+    last:s.final.index,calls:s.calls.map(c=>c.index),serviceTime:s.serviceTime,environmentStart:s.environmentStart}
   const net=Object.values(w.net).map(l=>({...l,path:[]}))
   const frame=host.take()
-  return {buffer:frame,port:JSON.stringify({trains,run,ride,net,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks,asked}),errors:host.errors}
+  return {buffer:frame,port:JSON.stringify({trains,run,ride,net,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks,stations,board,copies:[...w.kit.copies.keys()],asked}),errors:host.errors}
 }
 for(const p of selectPoses(await loadPoses(),[term])){
   const context=load(math()+fs.readFileSync(code,'utf8'),code,measure&&{measure})
