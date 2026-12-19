@@ -108,9 +108,10 @@ fn run() -> Result<(), String> {
         lift: key("up") - key("down"),
         fast: key("fast") > 0.,
     };
-    // Milliseconds of every step, pieces still missing and new pipelines.
+    // Milliseconds of every step, pieces still missing, new pipelines, the wait
+    // for the screens of the cab and whether some of them missed the frame.
     let mut times = std::fs::File::create(out.join("steps.tsv")).map(std::io::BufWriter::new).map_err(|e| e.to_string())?;
-    writeln!(times, "step\tscene\trecord\tgpu\tpending\tpipelines\tposition").map_err(|e| e.to_string())?;
+    writeln!(times, "step\tscene\trecord\tgpu\tpending\tpipelines\tposition\tawaited\tbehind").map_err(|e| e.to_string())?;
     let mut known = renderer.gpu.late();
     let mut ended = 0.;
     let dt = 1. / drive.fps;
@@ -144,7 +145,7 @@ fn run() -> Result<(), String> {
         renderer.wait();
         let spent = start.elapsed().as_secs_f64() * 1e3;
         let pipelines = renderer.gpu.late();
-        writeln!(times, "{i}\t{built:.2}\t{:.2}\t{:.2}\t{pending}\t{}\t{:.1}", recorded - built, spent - recorded, pipelines - known, posed.sim.position)
+        writeln!(times, "{i}\t{built:.2}\t{:.2}\t{:.2}\t{pending}\t{}\t{:.1}\t{:.2}\t{}", recorded - built, spent - recorded, pipelines - known, posed.sim.position, stats.awaited, u8::from(stats.behind))
             .map_err(|e| e.to_string())?;
         known = pipelines;
         if i % drive.every == 0 {
