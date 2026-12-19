@@ -12,10 +12,11 @@ use seoul_port::material::Surfaces;
 use seoul_port::model::Model;
 use seoul_port::oracle::{course, read};
 use seoul_port::scene::clearance::Clearance;
-use seoul_port::scene::powerlines::{Data, Site, build};
+use seoul_port::scene::powerlines::{Site, build};
 use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scn::Packet;
-use seoul_port::seoul::city::{set_source_dir, unzip};
+use seoul_port::seoul::city::set_source_dir;
+use seoul_port::seoul::pack::Power;
 use seoul_port::seoul::network::{Database, departure};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -37,7 +38,7 @@ fn main() {
         Arc::make_mut(&mut own.track).seongsu = tracks[&code][0].seongsu.clone();
     }
     let start = Instant::now();
-    let data = Data::read(&String::from_utf8(unzip("data/seoul-power.bin").unwrap()).unwrap()).unwrap();
+    let data = Power::open();
     println!("power lines read in {:.1} ms", start.elapsed().as_secs_f64() * 1e3);
     let start = Instant::now();
     let files = LandData::load().unwrap();
@@ -49,7 +50,7 @@ fn main() {
     let tile = |id: &f64| {
         let t = Instant::now();
         let (k, high) = ((*id as i64).div_euclid(2), id.rem_euclid(2.) == 1.);
-        let model = build(site, &data.nodes, &data.grids[usize::from(high)][&k], high);
+        let model = build(site, &data, &data.grids[usize::from(high)][&k], high);
         slowest = slowest.max(t.elapsed().as_secs_f64() * 1e3);
         model
     };

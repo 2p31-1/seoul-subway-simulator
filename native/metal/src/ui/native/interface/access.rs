@@ -153,13 +153,17 @@ impl Interface {
     /// Controls and texts which can be seen, in reading order. What lies
     /// under a sheet, a list or a menu is left out.
     pub fn elements(&self) -> Vec<Element> {
+        self.collect(false)
+    }
+    /// `hidden`: with those which are scrolled out of their list.
+    fn collect(&self, hidden: bool) -> Vec<Element> {
         let nodes = &self.tree.nodes;
         // The topmost cover, whose content comes after it.
         let covers = |n: &Node<Act>| matches!(n.action, Some(Act::CloseSheet | Act::Shade | Act::Options)) && !n.children.is_empty() && n.style.positioned();
         let from = nodes.iter().rposition(|n| covers(n) && n.style.z > 0).unwrap_or(0);
         let mut out = Vec::new();
         for (i, n) in nodes.iter().enumerate().skip(from + 1) {
-            if from > 0 && !self.within(i, from) || !self.visible(i) {
+            if from > 0 && !self.within(i, from) || !hidden && !self.visible(i) {
                 continue;
             }
             let act = n.action.filter(|a| !a.silent());
@@ -207,9 +211,9 @@ impl Interface {
         }
         out
     }
-    /// Controls for the keyboard, where `elements` finds them.
+    /// Controls for the keyboard, in the order of `elements`.
     pub(super) fn reachable(&self) -> Vec<Act> {
-        let ids: Vec<u32> = self.elements().iter().filter(|e| e.kind != "text" && !e.disabled).map(|e| e.id).collect();
+        let ids: Vec<u32> = self.collect(true).iter().filter(|e| e.kind != "text" && !e.disabled).map(|e| e.id).collect();
         let acts: Vec<Act> = self.tree.nodes.iter().filter_map(|n| n.action).collect();
         ids.iter().filter_map(|id| acts.iter().find(|a| a.id() == *id).copied()).collect()
     }
