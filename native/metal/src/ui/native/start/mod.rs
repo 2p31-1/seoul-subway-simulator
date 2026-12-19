@@ -49,6 +49,8 @@ pub struct Start<'a> {
     /// A trip waits for the player.
     pub waiting: bool,
     pub map: Option<(Image, u64)>,
+    /// The map follows a finger or the wheel.
+    pub moving: bool,
     /// Picture of the train.
     pub art: Option<(Image, u64)>,
     /// Offset of the panel.
@@ -495,7 +497,7 @@ fn map(ui: &mut Ui<Act>, s: &Start, space: &Space) {
     let at = ui.solid(Act::Plan, side, |_| ());
     ui.tree.reopen(at);
     if let Some((image, version)) = &s.map {
-        let picture = Picture::Image { image: image.clone(), version: *version, fit: Fit::Fill, brightness: 1., shadow: Shadow::NONE };
+        let picture = Picture::Image { image: image.clone(), version: *version, fit: if s.moving { Fit::Rough } else { Fit::Fill }, brightness: 1., shadow: Shadow::NONE };
         ui.picture(BLOCK.absolute_at([Px(0.); 4]), picture);
     }
     let shadow = [Shadow::drop(4., 18., css("#0005")), Shadow::NONE];
