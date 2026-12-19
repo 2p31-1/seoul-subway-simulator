@@ -243,6 +243,8 @@ impl Worker {
                             }
                             continue;
                         }
+                        // The page stays as it is below the keyboard.
+                        Order::Keyboard(_) => continue,
                         Order::Describe(on) => {
                             if on != station.describe {
                                 station.describe = on;
