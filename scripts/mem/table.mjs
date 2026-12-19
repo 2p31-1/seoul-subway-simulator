@@ -29,6 +29,7 @@ for(const r of rows)if(r.extra?.alive){
 const at=process.argv.indexOf('--metal')
 if(at>0){
   const r=rows.findLast(r=>r.label===process.argv[at+1])
+  if(!r)throw Error('없는 구간: '+process.argv[at+1])
   console.log('\nMetal '+r.label)
   for(const [k,[n,b]] of Object.entries(r.metal.live).sort((a,b)=>b[1][1]-a[1][1]).slice(0,25))console.log(`  ${mb(b)} MB  ${n}개  ${k}`)
 }
