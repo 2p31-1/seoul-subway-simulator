@@ -15,5 +15,7 @@ pub mod scn;
 pub mod skins;
 #[cfg(feature = "oracle")]
 pub mod swap;
+#[cfg(feature = "oracle")]
+pub mod swap_train;
 pub mod texture;
 pub mod tool;

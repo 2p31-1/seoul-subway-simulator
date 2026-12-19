@@ -61,11 +61,6 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
     // CCTV와 강 반사는 묶음이 올 때만 다시 그린다.
     renderer.apply(&bare)?;
     let ported = shoot(&mut renderer, ".port")?;
-    let differ = |a: &[u8], b: &[u8]| {
-        let pairs = a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0);
-        let gaps: Vec<u8> = pairs.map(|(a, b)| (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap()).collect();
-        (gaps.iter().filter(|g| **g > 0).count(), gaps.iter().max().copied().unwrap_or(0))
-    };
     let (n, most) = differ(&web, &without);
     println!("선로가 차지하는 화소 {n}, 가장 큰 차이 {most}");
     let (n, most) = differ(&web, &ported);
@@ -75,4 +70,10 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
     let (n, _) = differ(&without, &shoot(&mut renderer, ".bare")?);
     println!("지운 뒤 남은 흔적 {n}화소");
     Ok(())
+}
+/// 다른 화소의 수와 가장 큰 차이.
+pub(crate) fn differ(a: &[u8], b: &[u8]) -> (usize, u8) {
+    let pairs = a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0);
+    let gaps: Vec<u8> = pairs.map(|(a, b)| (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap()).collect();
+    (gaps.iter().filter(|g| **g > 0).count(), gaps.iter().max().copied().unwrap_or(0))
 }
