@@ -135,11 +135,12 @@ impl Posed {
         };
         sim.environment_start = environmental_start(&prefs, 0., wall, None);
         let mut world = RailWorld::open(&sim, &network, Mode::Cab, aspect, sink)?;
-        // The web draws the first station before the train is moved.
-        let mut out = {
-            world.render(&sim, &prefs, 1e6, 0., true, sink);
-            Self { sim, world, prefs, now: 1e6 }
-        };
+        // The web draws the first station before the train is moved. What
+        // the threads have built counts from the second frame on: the cars
+        // on the roads start out now, not when the train has been moved.
+        world.render(&sim, &prefs, 1e6, 0., true, sink);
+        world.render(&sim, &prefs, 1e6, 0., true, sink);
+        let mut out = Self { sim, world, prefs, now: 1e6 };
         out.arrange(pose, &stops[at].code, &stops[at].name, sink)?;
         out.now += 250.;
         out.world.render(&out.sim, &out.prefs, out.now, 0., true, sink);
@@ -223,6 +224,12 @@ impl Posed {
         self.world.render(&self.sim, &self.prefs, self.now, 0., true, sink);
     }
 
+    /// Let the clock of mirrors and monitors run on while the trip stands still.
+    pub fn refresh(&mut self, sink: &mut dyn SceneSink) {
+        self.now += 250.;
+        self.world.render(&self.sim, &self.prefs, self.now, 0., true, sink);
+    }
+
     pub fn draw(&self, renderer: &mut Renderer, size: [u32; 2]) -> Stats {
         let (world, course) = (&self.world, &self.world.course);
         let hidden = world.hidden_from_probe();
@@ -271,6 +278,11 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
     println!("장면 만들기 {:.0} ms", ms(start));
     let start = Instant::now();
     renderer.settle();
+    // The monitors in the cab take turns, one picture a frame.
+    for _ in 0..4 {
+        posed.draw(&mut renderer, size);
+        posed.refresh(&mut renderer);
+    }
     let mut stats = posed.draw(&mut renderer, size);
     renderer.wait();
     println!("첫 화면 {:.0} ms  그리기 {}  삼각형 {}", ms(start), stats.draws, stats.triangles);
