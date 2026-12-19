@@ -366,9 +366,9 @@ private final class FieldProxy: UITextField, UITextFieldDelegate {
 
     init() {
         super.init(frame: .zero)
-        // Hidden views cannot become first responder.
+        // Hidden views and those without interaction cannot become first
+        // responder. Touches go to the game, see point(inside:).
         alpha = 0.02
-        isUserInteractionEnabled = false
         textColor = .clear
         tintColor = .clear
         autocorrectionType = .no
@@ -383,6 +383,8 @@ private final class FieldProxy: UITextField, UITextFieldDelegate {
         clock.addTarget(self, action: #selector(turned), for: .valueChanged)
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func point(inside _: CGPoint, with _: UIEvent?) -> Bool { false }
 
     func show(_ field: NativeGameView.Field?) {
         guard let field else {

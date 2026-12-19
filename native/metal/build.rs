@@ -98,7 +98,7 @@ fn materials(out: &Path) {
 /// The web scene code as one script for JavaScriptCore.
 fn scene_host(out: &Path) {
     // Directories are watched recursively.
-    for path in ["js/host", "../../src"] {
+    for path in ["js", "../../src"] {
         println!("cargo:rerun-if-changed={path}");
     }
     // The scene alone for comparisons, and together with the web game.
