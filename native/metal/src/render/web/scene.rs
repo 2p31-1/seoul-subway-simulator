@@ -1,7 +1,7 @@
 //! 장면 패스. 정렬, 제외, 그림자, 유니폼 값을 three.js r187의 `WebGLRenderer`에 맞춘다.
 use super::{
     canvas::Canvases,
-    environment::{Filtered, Filters},
+    environment::{Filtered, Filters, Sifting},
     film::{Film, HDR},
     frame::Memory,
     glsl::Dimension,
@@ -375,6 +375,8 @@ pub struct Renderer {
     blit: Option<(g::TextureFormat, g::RenderPipeline)>,
     pub(super) native: Native,
     pub(super) memory: Memory,
+    /// 거르는 중인 역 환경맵.
+    sifting: Option<Sifting>,
 }
 
 /// three.js `Vector3.transformDirection`.
@@ -663,6 +665,7 @@ impl Renderer {
             blit: None,
             native: Native::default(),
             memory: Memory::default(),
+            sifting: None,
         }
     }
 
@@ -1876,6 +1879,41 @@ impl Renderer {
         self.filters.apart = false;
     }
 
+    /// 주행 중에 찍은 역을 여러 프레임에 나눠 거른다. 다 거를 때까지 [`Self::frame`]이 역을 섞지 않는다.
+    fn sift(&mut self, encoder: &mut g::CommandEncoder) {
+        let Some((id, target)) = self.memory.waiting else {
+            self.sifting = None;
+            return;
+        };
+        // 찍는 프레임과 다시 찍을 것이 남은 동안은 기다린다.
+        if !self.retry.is_empty() || self.passes.iter().any(|p| p.name == "probe") {
+            self.sifting = None;
+            return;
+        }
+        let Some(t) = self.targets.get(&target) else {
+            return;
+        };
+        let mut work = match self.sifting.take() {
+            Some(work) => work,
+            None => {
+                let (view, size) = (Filters::view(&t.texture), t.size[0]);
+                self.filters.sifting(&mut self.gpu, encoder, &view, size)
+            }
+        };
+        if self.filters.sift(&mut self.gpu, encoder, &mut work) {
+            self.environments.insert(id, work.done());
+        } else {
+            self.sifting = Some(work);
+        }
+    }
+
+    pub(super) fn filtered(&self, id: u32) -> bool {
+        self.environments.contains_key(&id)
+    }
+    pub(super) fn is_patient(&self) -> bool {
+        self.patient
+    }
+
     fn environment(&mut self, encoder: &mut g::CommandEncoder, id: u32) -> Option<(u32, u32)> {
         if !self.environments.contains_key(&id) {
             let probe = self.probes.get(&id)?.clone();
@@ -2265,6 +2303,7 @@ impl Renderer {
         if self.patient {
             self.prepare_skies(&mut encoder);
         }
+        self.sift(&mut encoder);
         let mut arena = Arena::default();
         let mut materials = Map::default();
         let passes = std::mem::take(&mut self.passes);
@@ -2732,7 +2771,7 @@ impl Renderer {
 
     /// 아직 건너뛰는 것이 있어, 장면이 그대로여도 다시 그려야 한다.
     pub fn unfinished(&self) -> bool {
-        self.late || !self.retry.is_empty() || !self.wanted.is_empty()
+        self.late || !self.retry.is_empty() || !self.wanted.is_empty() || self.memory.waiting.is_some()
     }
 
     pub fn profile(&mut self, on: bool) {

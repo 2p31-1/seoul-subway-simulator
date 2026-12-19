@@ -260,10 +260,10 @@
 {"id":"car-5111","route":"K1","station":"용산","view":"cab","vehicle":"5111","tags":["options","vehicle"],"note":"1호선 다른 편성"},
 {"id":"empty-gangnam-platform","route":"K2","station":"강남","view":"free","spot":[10,6,2.4],"yaw":-20,"prefs":{"passengers":false},"tags":["options","settings"],"note":"승객 끔"},
 {"id":"low-gapyeong-snow","size":[1280,720],"route":"Kf","station":"가평","view":"front","weather":"snow","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
-{"id":"low-dongho-drone","size":[1280,720],"route":"K3","station":"옥수","offset":417,"view":"drone","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
+{"id":"low-dongho-drone","route":"K3","station":"옥수","offset":417,"view":"drone","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
 {"id":"low-gangnam-ext","size":[1280,720],"route":"K2","station":"강남","view":"exterior","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
 {"id":"low-hanyang-rain","size":[1280,720],"route":"K2","station":"한양대","view":"front","offset":-120,"weather":"rain","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
-{"id":"low-jayang-night","size":[1280,720],"route":"K7","station":"자양","offset":360,"view":"front","time":"21:00","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
+{"id":"low-jayang-night","route":"K7","station":"자양","offset":360,"view":"front","time":"21:00","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
 {"id":"low-oksu-cab","size":[1280,720],"route":"K3","station":"옥수","view":"cab","prefs":{"quality":"low"},"tags":["options","low"],"note":"낮은 화질"},
 {"id":"nocars-yongsan","route":"K1","station":"용산","view":"drone","prefs":{"cars":false},"tags":["options","settings"],"note":"도로 차량 끔"},
 {"id":"noroads-hanyang","route":"K2","station":"한양대","view":"drone","prefs":{"roads":false},"tags":["options","settings"],"note":"도로 끔"},
@@ -274,6 +274,19 @@
 {"id":"run-k5-gangdong","route":"K5","station":"천호","view":"front","service":"07:30","tags":["options","service"],"note":"시간표 열차"},
 {"id":"run-k9-dongjak","route":"K9","station":"동작","view":"cab","service":"08:00","tags":["options","service"],"note":"시간표 열차"},
 {"id":"run-k9x-yeouido","route":"K9X","station":"여의도","view":"front","service":"08:00","tags":["options","service"],"note":"시간표 열차"},
-{"id":"run-kc-deokso","route":"Kc","station":"덕소","view":"front","service":"12:00","tags":["options","service"],"note":"시간표 열차"}
+{"id":"run-kc-deokso","route":"Kc","station":"덕소","view":"front","service":"12:00","tags":["options","service"],"note":"시간표 열차"},
+{"id":"then-empty-gangnam","route":"K2","station":"강남","view":"free","spot":[10,6,2.4],"yaw":-20,"then":{"passengers":false},"tags":["options","then"],"note":"승객을 끔"},
+{"id":"then-crowd-gangnam","route":"K2","station":"강남","view":"free","spot":[10,6,2.4],"yaw":-20,"prefs":{"passengers":false},"then":{"passengers":true},"tags":["options","then"],"note":"승객을 켬"},
+{"id":"then-night-rain-oksu","route":"K3","station":"옥수","then":{"time":"21:00","weather":"rain"},"tags":["options","then"],"note":"맑은 낮에서 비 오는 밤으로"},
+{"id":"then-noon-gapyeong","route":"Kf","station":"가평","view":"front","time":"21:00","weather":"snow","then":{"time":"12:00","weather":"clear"},"tags":["options","then"],"note":"눈 오는 밤에서 맑은 낮으로"},
+{"id":"then-dusk-yongsan","route":"K1","station":"용산","view":"drone","weather":"fog","then":{"time":"18:20","weather":"cloudy"},"tags":["options","then"],"note":"안개에서 흐린 저녁으로"},
+{"id":"then-low-dongho","route":"K3","station":"옥수","offset":417,"view":"drone","then":{"quality":"low"},"tags":["options","then"],"note":"화질을 낮춤"},
+{"id":"then-high-gangnam","route":"K2","station":"강남","view":"exterior","prefs":{"quality":"low"},"then":{"quality":"high"},"tags":["options","then"],"note":"화질을 높임"},
+{"id":"then-high-hanyang","route":"K2","station":"한양대","view":"drone","prefs":{"quality":"low"},"then":{"quality":"high"},"tags":["options","then"],"note":"화질을 높임, 지상"},
+{"id":"then-terrain-hanyang","route":"K2","station":"한양대","view":"drone","prefs":{"terrain":false},"then":{"terrain":true},"tags":["options","then"],"note":"지형을 켬"},
+{"id":"then-bare-hanyang","route":"K2","station":"한양대","view":"drone","then":{"terrain":false},"tags":["options","then"],"note":"지형을 끔"},
+{"id":"then-roads-oksu","route":"K3","station":"옥수","view":"drone","prefs":{"roads":false,"cars":false},"then":{"roads":true,"cars":true},"tags":["options","then"],"note":"도로와 차를 켬"},
+{"id":"then-noroads-oksu","route":"K3","station":"옥수","view":"drone","then":{"roads":false,"cars":false},"tags":["options","then"],"note":"도로와 차를 끔"},
+{"id":"world-banghwa-night","route":"Ke","station":"마곡나루","offset":1500,"view":"free","world":[-14046.0,60,-3069.7,-13417,40,-2426],"fov":22,"time":"22:00","tags":["world","night","bridge"],"note":"방화대교 아치와 조명 띠"}
 ]
 }
