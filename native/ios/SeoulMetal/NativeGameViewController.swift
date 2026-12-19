@@ -3,7 +3,8 @@ import UIKit
 /// The game, without a web view and without JavaScript. Launch arguments for
 /// development:
 ///   -SceneWeb 1                         the earlier screen, a web page over
-///                                       Metal (SceneWebViewController)
+///                                       Metal (SceneWebViewController).
+///                                       Debug builds only, like the next
 ///   -NativeGame web                     this screen with the web code in
 ///                                       JavaScriptCore, to compare with.
 ///                                       Build with SEOUL_RUST_FEATURES=web-oracle

@@ -20,7 +20,6 @@
 		AD7F31FB152C177F4B42B484 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9E16FAA4D5635C30FEE65FC7 /* PrivacyInfo.xcprivacy */; };
 		E126AEE3D313EAF810CEC7FE /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C796832099098033D7E6077E /* Foundation.framework */; };
 		E21104526909EF3586F339C0 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B97E5AFB765B07FA196A2227 /* AVFoundation.framework */; };
-		E5F9E57215F18117971D310E /* JavaScriptCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 70D7E61A88D4A43748C4EA6E /* JavaScriptCore.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -47,7 +46,6 @@
 		558B3BADD2D84F5C4006BB4C /* CoreText.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreText.framework; path = System/Library/Frameworks/CoreText.framework; sourceTree = SDKROOT; };
 		5D5822D5A27FFE578018493E /* CoreFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreFoundation.framework; path = System/Library/Frameworks/CoreFoundation.framework; sourceTree = SDKROOT; };
 		60CA79A1D095B0B94E6AC924 /* make-app-icon.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "make-app-icon.sh"; sourceTree = "<group>"; };
-		70D7E61A88D4A43748C4EA6E /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		75F7FE04539B9FE564624C83 /* copy-scene.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "copy-scene.sh"; sourceTree = "<group>"; };
 		8722A15B947D038D777521AD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		947A47D3F432110941BB8A0A /* Signing.local.xcconfig.example */ = {isa = PBXFileReference; path = Signing.local.xcconfig.example; sourceTree = "<group>"; };
@@ -96,7 +94,6 @@
 				2CF38F4D78AFCCF82E67CD44 /* CoreGraphics.framework in Frameworks */,
 				1560E2AA32327E0686E5C6E7 /* CoreText.framework in Frameworks */,
 				563F0DFB94499FDD22FBBC78 /* ImageIO.framework in Frameworks */,
-				E5F9E57215F18117971D310E /* JavaScriptCore.framework in Frameworks */,
 				E126AEE3D313EAF810CEC7FE /* Foundation.framework in Frameworks */,
 				30AC7C860CDB231AE3836F80 /* AudioToolbox.framework in Frameworks */,
 				E21104526909EF3586F339C0 /* AVFoundation.framework in Frameworks */,
@@ -127,7 +124,6 @@
 				C796832099098033D7E6077E /* Foundation.framework */,
 				F8E8B3635C72A7E776A5D75A /* GameController.framework */,
 				DA1C0DD030B4C1C07C3B505B /* ImageIO.framework */,
-				70D7E61A88D4A43748C4EA6E /* JavaScriptCore.framework */,
 				EFD9614E5B2FAF3170456D9A /* Metal.framework */,
 				26F353C5BA2676AC00E146EC /* QuartzCore.framework */,
 				A16B688AFB56C66B49A3F382 /* UIKit.framework */,
@@ -375,7 +371,7 @@
 					"@executable_path/Frameworks",
 				);
 				LIBRARY_SEARCH_PATHS = "$(inherited) $(RUST_TARGET_DIR)/$(RUST_TRIPLE)/$(RUST_PROFILE)";
-				OTHER_LDFLAGS = "$(inherited) -lseoul_metal -lc++ -lresolv -lobjc -liconv";
+				OTHER_LDFLAGS = "$(inherited) -lseoul_metal -lc++ -lresolv -lobjc -liconv $(SEOUL_WEB_LDFLAGS)";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SEOUL_BUNDLE_ID)";
 				PRODUCT_NAME = SeoulMetal;
 				RUST_TARGET_DIR = "$(SRCROOT)/../metal/target";
@@ -458,7 +454,7 @@
 					"@executable_path/Frameworks",
 				);
 				LIBRARY_SEARCH_PATHS = "$(inherited) $(RUST_TARGET_DIR)/$(RUST_TRIPLE)/$(RUST_PROFILE)";
-				OTHER_LDFLAGS = "$(inherited) -lseoul_metal -lc++ -lresolv -lobjc -liconv";
+				OTHER_LDFLAGS = "$(inherited) -lseoul_metal -lc++ -lresolv -lobjc -liconv $(SEOUL_WEB_LDFLAGS)";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SEOUL_BUNDLE_ID)";
 				PRODUCT_NAME = SeoulMetal;
 				RUST_TARGET_DIR = "$(SRCROOT)/../metal/target";
@@ -525,6 +521,7 @@
 				RUST_PROFILE = debug;
 				RUST_TRIPLE = "aarch64-apple-ios";
 				"RUST_TRIPLE[sdk=iphonesimulator*]" = "aarch64-apple-ios-sim";
+				SEOUL_WEB_LDFLAGS = "-framework JavaScriptCore";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
