@@ -27,6 +27,8 @@ const devices=[
 ].filter(d=>!wanted||wanted.includes(d[0]))
 
 const {code}=await bundleUi()
+// The trip in the form of src/ui/touch/trip.rs.
+const reading=readFileSync(join(here,'../src/ui/touch_link.js'),'utf8')
 const types={js:'text/javascript',css:'text/css',html:'text/html',json:'application/json',svg:'image/svg+xml',webp:'image/webp',png:'image/png',woff2:'font/woff2',wasm:'application/wasm'}
 const shell=readFileSync(join(root,'index.html'),'utf8')
   .replace('</head>','<link rel="stylesheet" href="/fonts/@fontsource-variable/inter/index.css"><link rel="stylesheet" href="/fonts/@fontsource/barlow-condensed/600.css"></head>')
@@ -34,7 +36,7 @@ const shell=readFileSync(join(root,'index.html'),'utf8')
 
 // Base states of js/ui/states.js, or more of the same, with what is done on
 // top of each. Variants run in order on one page.
-const open=name=>`document.querySelector('[data-sheet=${name}]').click()`
+const open=name=>`document.querySelector('[data-sheet=${name}]').click();clearTimeout(g.hud.touch.closing)`
 const close=`g.hud.touch.open();g.hud.touch.settle()`
 const awake=`g.hud.touch.wake(1e6)`
 const variants={
@@ -76,49 +78,13 @@ const variants={
     cut:`s.brakes.cutOut=true;s.brakes.regen=0;s.autoDoors=s.foglight=true;s.driverAssist=true;g.hud.update(1)`
   }
 }
-const bases={'hud-more':'hud-doors','hud-alert':'hud-changeover','hud-regen':'hud-brake'}
+// Dark plates for people who asked the system for more contrast.
+variants['hud-contrast']={'':'',awake,lefty:close+`;game.classList.add('lefty')`}
+variants['hud-contrast-ride']={'':''}
+const bases={'hud-contrast':'hud-run','hud-contrast-ride':'hud-ride','hud-more':'hud-doors','hud-alert':'hud-changeover','hud-regen':'hud-brake'}
 const browser=await chromium.launch({...(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'}),headless:true,
   args:['--mute-audio','--force-color-profile=srgb','--hide-scrollbars','--disable-gpu']})
 
-/** The trip in the form of src/ui/touch/trip.rs. */
-function trip(){
-  const g=__metalGame,s=g.sim,c=s.course,line=c.line,hud=g.hud
-  const service=s.plan.service,by=(o,f)=>Object.fromEntries(Object.entries(o??{}).filter(([,v])=>v!=null).map(([k,v])=>[k,f(v)]))
-  hud.guide??=undefined
-  const b=s.brakes,ch=s.changeover
-  const text=q=>document.querySelector(q)?.textContent??''
-  return {
-    journey:{
-      line:{code:line.code,name:text('.trip-name'),short:text('.trip-title .badge'),color:line.color,cars:line.train.count,
-        twin:text('#handle-layout')==='투핸들'},
-      stations:c.stations.map(p=>({index:p.index,i:p.i,name:p.stop.name,d:p.d,doorSide:c.doorSide(p)})),
-      calls:s.calls.map(p=>p.index),
-      service:service?{times:by(service.times,v=>({arrive:v[1]??0,depart:v[2]??0,other:v[4]??null})),passes:by(service.passTimes,v=>v)}:null,
-      changeover:!!ch,changes:hud.guide?.profile??[]
-    },
-    trip:{
-      mode:s.mode,phase:s.phase,position:s.position,speed:s.speed,notch:s.notch,reverser:s.reverser,autoDoors:s.autoDoors,buzzer:s.buzzer,
-      dwell:s.dwell,headlight:s.headlight,foglight:s.foglight,ato:s.ato,atoAvailable:s.atoAvailable,canDispatch:s.canDispatch,
-      tractionReady:s.tractionReady,autoBraking:s.autoBraking,driverAssist:s.driverAssist,overLimit:s.overLimit,atReverseBoundary:s.atReverseBoundary,
-      lineSpeed:s.lineSpeed,reference:s.reference,suggested:c.suggested(s.position),derailLimit:s.derailLimit,derailRisk:s.derailRisk,
-      brakingDistance:s.brakingDistance,terminal:s.terminalSignal??null,current:s.current.index,target:s.target.index,elapsed:s.elapsed,
-      environmentStart:s.environmentStart,clock:hud.clock,serviceTime:s.serviceTime,
-      changeover:ch?{power:ch.power,signal:ch.signal,neutral:ch.neutral,tractionBlocked:ch.tractionBlocked,distance:Number.isFinite(ch.distance)?ch.distance:null,
-        notice:ch.notice,location:ch.location,canSwitchPower:ch.canSwitchPower,canSwitchSignal:ch.canSwitchSignal}:null,
-      brakes:{regen:b.regen,air:b.air,cutOut:b.cutOut},results:s.results.map(r=>({name:r.name,error:r.error,score:r.score}))
-    },
-    show:{
-      view:hud.shown[0],dispatch:document.querySelector('#desk-view')?.getAttribute('aria-pressed')==='true',car:hud.shown[1],seated:hud.shown[2],hidden:hud.hidden,rate:1,muted:true,
-      fps:document.querySelector('#fps').hidden?null:text('#fps'),
-      score:!document.querySelector('#leg-score').hidden,
-      branches:[...document.querySelectorAll('#branch-choice button')].map(b=>b.textContent),
-      glide:{speed:g.world.glide.speed,height:g.world.glide.height,boost:g.world.glide.boost,boosting:g.world.glide.boosting},
-      sheet:[...document.querySelectorAll('.sheet')].find(e=>!e.hidden)?.id.slice(6)??null,
-      awake:game.classList.contains('awake'),lefty:game.classList.contains('lefty'),
-      gripped:driver.classList.contains('gripped'),fullscreen:!!document.fullscreenEnabled
-    }
-  }
-}
 function styles(){
   const keep=['display','fontSize','fontWeight','lineHeight','letterSpacing','color','backgroundColor','backgroundImage','borderRadius','padding','margin','borderTop','boxShadow','textShadow','filter','opacity','gap','columnGap','rowGap','alignItems','justifyContent','width','height','visibility']
   return [...document.querySelectorAll('#heads-up *')].filter(e=>e.getClientRects().length).map(e=>{
@@ -216,7 +182,7 @@ try{
   const names=gestures?['hud-stop']:Object.keys(variants).filter(n=>!argv.length||argv.includes(n))
   for(const name of names){
     const context=await browser.newContext({viewport:{width:393,height:852},deviceScaleFactor:2,locale:'ko-KR',timezoneId:'Asia/Seoul',
-      serviceWorkers:'block',reducedMotion:'reduce',hasTouch:true,isMobile:true})
+      serviceWorkers:'block',reducedMotion:'reduce',contrast:name.startsWith('hud-contrast')?'more':'no-preference',hasTouch:true,isMobile:true})
     const page=await context.newPage(),cdp=await context.newCDPSession(page)
     page.setDefaultTimeout(180000)
     page.on('pageerror',e=>console.log('  page error',e.message))
@@ -240,11 +206,12 @@ try{
     await page.goto('http://ui.test/')
     await page.waitForSelector('#drive')
     await page.evaluate(()=>document.fonts.ready)
+    await page.evaluate(reading)
     await page.evaluate(n=>__states[n](),bases[name]??name)
     await page.addStyleTag({content:`*,:before,:after{transition:none!important;animation:none!important}
       html,body,#app,#game{background:none!important}#view,#toast{visibility:hidden!important}`})
     if(gestures){
-      const state=await page.evaluate(`(${trip})()`)
+      const state=await page.evaluate(()=>touchLink.read(__metalGame))
       // The gestures use nothing of the route but its existence.
       const {stations}=state.journey,here=state.trip.current
       state.journey.stations=stations.slice(here,here+2);state.journey.calls=[0,1];state.journey.service=null
@@ -265,9 +232,15 @@ try{
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
         const dir=join(out,device),file=join(dir,name.slice(4)+(variant?'-'+variant:''))
         mkdirSync(dir,{recursive:true})
-        const data=await page.evaluate(`(()=>{const game=document.querySelector('#game'),driver=document.querySelector('#driver');return {
-          ...(${trip})(),boxes:__measure()}})()`)
-        writeFileSync(file+'.json',JSON.stringify({size:[width,height],insets:[top,right,bottom,left],...data}))
+        const data=await page.evaluate(()=>{
+          const game=document.querySelector('#game')
+          const {journey,trip,show}=touchLink.read(__metalGame)
+          return {journey,trip,boxes:__measure(),show:{...show,
+            sheet:[...document.querySelectorAll('.sheet')].find(e=>!e.hidden)?.id.slice(6)??null,
+            awake:game.classList.contains('awake'),lefty:game.classList.contains('lefty'),
+            gripped:document.querySelector('#driver').classList.contains('gripped')}}
+        })
+        writeFileSync(file+'.json',JSON.stringify({size:[width,height],contrast:name.startsWith('hud-contrast'),insets:[top,right,bottom,left],...data}))
         if(process.env.STYLES)writeFileSync(file+'.styles.json',JSON.stringify(await page.evaluate(styles),null,0))
         await page.screenshot({path:file+'.png',omitBackground:true})
       }

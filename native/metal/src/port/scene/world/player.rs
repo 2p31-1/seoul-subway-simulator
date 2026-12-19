@@ -102,7 +102,11 @@ impl Player {
             turns,
             carriages: vec![],
             contacts: sink.insert(ground),
-            saloons: Builder::new(1, |role, Interior { spec, coatings }| saloon(&spec, ROLES[role as usize], &coatings)),
+            saloons: Builder::new(1, |role, Interior { spec, coatings }| {
+                // The first riders turn up soon as well.
+                Passengers::prepare();
+                saloon(&spec, ROLES[role as usize], &coatings)
+            }),
         }
     }
     fn ask(&mut self, car: usize) -> bool {
@@ -116,6 +120,8 @@ impl Player {
         for car in [1, self.body.cars - 1] {
             self.ask(car);
         }
+        // The figures are kept for good, so a second trip finds them made.
+        std::thread::spawn(Passengers::prepare);
     }
     /// `setInteriorCar`
     pub fn set_car(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, car: usize) {

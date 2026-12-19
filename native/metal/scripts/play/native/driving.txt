@@ -1,0 +1,100 @@
+# JavaScript 없이 도는 앱의 운전 규칙과 시점 키.
+# seoul-metal --native --mute --play scripts/play/native/driving.txt
+depart K7 1 자양 drive
+expect phase = Open
+expect reverser = 1
+expect notch = 0
+
+# 문: 3.6초 뒤 잠기고 부저 0.8초가 끝나야 역행한다. 미리 누른 키는 예약되지 않는다.
+key Space
+run 3.5
+expect phase = Closing
+run 0.15
+expect phase = Closed
+expect buzzer > 0.6
+down KeyW
+run 0.2
+expect notch = 0
+run 1
+expect notch = 0
+expect buzzer = 0
+expect speed = 0
+up KeyW
+
+# 역전기: 정차와 노치 N에서만, 한 단계씩 또는 직접.
+key KeyS
+key ArrowDown
+expect notch = -1
+expect reverser = 1
+key KeyN
+key ArrowDown
+expect reverser = 0
+key KeyW
+expect notch = 0
+key ArrowDown
+expect reverser = -1
+key BracketLeft
+expect reverser = 1
+key Backslash
+expect reverser = 0
+key BracketRight
+expect reverser = -1
+key BracketLeft
+
+# 노치: 한 단, 길게 누르기 310 ms 뒤 135 ms 간격, B8에서 멈춤.
+down KeyS
+run 0.28
+expect notch = -1
+run 0.06
+expect notch = -2
+run 2
+expect notch = -8
+up KeyS
+key Digit1
+expect notch = -9
+key KeyN
+
+# ATO가 다음 역 정차점에 세우고, 손으로 문을 연다.
+key KeyF
+until phase = Driving
+run 10
+expect speed > 20
+key Space
+expect doors = 0
+key ArrowDown
+expect reverser = 1
+until phase = Stopped
+expect stops = 1
+expect remaining > 100
+key Space
+run 3
+expect phase = Open
+
+# 시점 키는 웹과 같다.
+key Digit3
+expect view = Passenger
+key Digit4
+expect view = Window
+key Digit5
+expect view = Exterior
+key Digit6
+expect view = Front
+key Digit7
+expect view = Cab
+key Digit8
+expect view = Drone
+key Digit9
+expect view = Free
+key Digit0
+expect view = Glide
+key Digit2
+expect view = Cab
+
+# 배속과 일시 정지.
+key KeyT
+expect rate = 2
+key KeyP
+expect stage = Pause
+run 1
+key Escape
+expect stage = On

@@ -1,13 +1,14 @@
 //! src/scene/oryu-yard.ts
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{KeyMap, Mat};
 use crate::scene::ballast::ballast;
 use crate::scene::catenary::{support, supports};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
 use crate::scene::gyeongin_station::gaebong_at;
 use crate::scene::turnout::{junction, rail_centre};
 use crate::scene::way::{gap_at, siding_at};
+use std::cell::RefCell;
 
 fn oryu(c: &Course) -> Option<&Platform> {
     c.stations.iter().find(|s| &*s.stop.code == "144" && &*s.stop.name == "오류동")
@@ -74,17 +75,39 @@ struct Plan {
     fan: Axis,
     equipment: Axis,
 }
+/// The running roads at one distance.
+#[derive(Clone, Copy)]
+struct Section {
+    live: [f64; 4],
+    centre: f64,
+}
+/// Every road of the yard asks for the same few distances of a chunk, and
+/// the running roads take long to find. Keeps each section found.
+struct Sections<'a> {
+    course: &'a Course,
+    found: RefCell<KeyMap<u64, Section>>,
+}
+impl<'a> Sections<'a> {
+    fn new(course: &'a Course) -> Self {
+        Self { course, found: RefCell::default() }
+    }
+    fn at(&self, d: f64) -> Section {
+        *self.found.borrow_mut().entry(d.to_bits()).or_insert_with(|| section(self.course, d))
+    }
+}
 impl Plan {
-    fn axis(&self, c: &Course, axis: Axis, q: f64) -> f64 {
+    fn axis(&self, sections: &Sections, axis: Axis, q: f64) -> f64 {
+        let c = sections.course;
+        let Section { live, centre } = sections.at(q);
         match axis {
             North => {
                 if c.dir > 0. {
-                    js::max_of(through(c, q))
+                    js::max_of(live)
                 } else {
-                    js::min_of(through(c, q))
+                    js::min_of(live)
                 }
             }
-            South => 2. * centre(c, q) - self.axis(c, North, q),
+            South => 2. * centre - self.axis(sections, North, q),
             Yard(i) => {
                 let v = (q - self.origin) * c.dir;
                 let nodes = &self.roads[i].nodes;
@@ -94,18 +117,18 @@ impl Plan {
                 }
                 let ([a, x], [z, y]) = (nodes[k - 1], nodes[k]);
                 let t = js::min(1., js::max(0., (v - a) / (z - a)));
-                centre(c, q) + c.dir * (x + (y - x) * t)
+                centre + c.dir * (x + (y - x) * t)
             }
         }
     }
-    fn add(&mut self, c: &Course, path: &[(f64, Place)], stop: bool, ties: bool) -> Axis {
-        let origin = self.origin;
+    fn add(&mut self, sections: &Sections, path: &[(f64, Place)], stop: bool, ties: bool) -> Axis {
+        let (c, origin) = (sections.course, self.origin);
         let d = |u: f64| origin + u * c.dir;
         let nodes = path
             .iter()
             .map(|(v, x)| match x {
                 At(x) => [*v, *x],
-                On(x) => [*v, c.dir * (self.axis(c, *x, d(*v)) - centre(c, d(*v)))],
+                On(x) => [*v, c.dir * (self.axis(sections, *x, d(*v)) - sections.at(d(*v)).centre)],
             })
             .collect();
         let axis = Yard(self.roads.len());
@@ -118,7 +141,7 @@ impl Plan {
             let mut r = 5.;
             while r <= 56. && r <= js::abs(end - start) {
                 let heel = d(v + sign * r);
-                if js::abs(self.axis(c, axis, heel) - self.axis(c, parent, heel)) >= 1.8 {
+                if js::abs(self.axis(sections, axis, heel) - self.axis(sections, parent, heel)) >= 1.8 {
                     self.points.push(Switch { toe: d(*v), heel, main: parent, branch: axis });
                     break;
                 }
@@ -128,24 +151,20 @@ impl Plan {
         axis
     }
     /// Staging strip in the wide gap before the north ladder forks.
-    fn staging(&self, c: &Course, q: f64) -> f64 {
-        (self.axis(c, self.fan, q) + self.axis(c, self.equipment, q)) * 0.5
+    fn staging(&self, sections: &Sections, q: f64) -> f64 {
+        (self.axis(sections, self.fan, q) + self.axis(sections, self.equipment, q)) * 0.5
     }
 }
 
-fn through(c: &Course, d: f64) -> [f64; 4] {
+fn section(c: &Course, d: f64) -> Section {
     // The Guro local changes roads on the Gaebong crossover. Keep the
     // yard tied to the outer pair while the player's frame moves across it.
     if let Some(plan) = gaebong_at(c, d) {
-        return std::array::from_fn(|i| plan.road(c, i, d));
+        return Section { live: std::array::from_fn(|i| plan.road(c, i, d)), centre: plan.gap(c, d) * 0.5 };
     }
     let gap = gap_at(c, d);
     let sid = siding_at(c, d);
-    [0., gap, sid, gap - sid]
-}
-
-fn centre(c: &Course, d: f64) -> f64 {
-    (if let Some(plan) = gaebong_at(c, d) { plan.gap(c, d) } else { gap_at(c, d) }) * 0.5
+    Section { live: [0., gap, sid, gap - sid], centre: gap * 0.5 }
 }
 
 // OSM metre sections about (-11792,7951), positive towards Onsu and
@@ -157,7 +176,8 @@ fn centre(c: &Course, d: f64) -> f64 {
 // Short curves and spacings are adjusted for the simulated island widths.
 fn layout(c: &Course, st: &Platform) -> Plan {
     let mut plan = Plan { origin: st.d, roads: vec![], points: vec![], fan: North, equipment: North };
-    let mut add = |path: &[(f64, Place)], stop: bool, ties: bool| plan.add(c, path, stop, ties);
+    let sections = Sections::new(c);
+    let mut add = |path: &[(f64, Place)], stop: bool, ties: bool| plan.add(&sections, path, stop, ties);
     // North arrival roads. Ways 311725634/704/682, 311725638, 311725635
     // and 311725684 share a ladder at the Gaebong end.
     let lead = add(
@@ -275,11 +295,12 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
     }
     let plan = c.memo.get(|| layout(c, st));
     let Plan { roads, points, .. } = &*plan;
-    let staging = |d: f64| plan.staging(c, d);
+    let sections = &Sections::new(c);
+    let staging = |d: f64| plan.staging(sections, d);
     let stone = ballast(&b.kit);
     let g = rail_centre(c.line.train.gauge);
     let shoulder = |d: f64, sign: f64| {
-        let live = through(c, d);
+        let live = sections.at(d).live;
         let mut outer = js::max_of(live.map(|x| x * sign));
         // Leave a short apron behind the buffer stop, then taper the bank
         // back to its neighbour instead of dropping its full width in one step.
@@ -287,7 +308,7 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
             let q = js::max(r.start, js::min(r.end, d));
             let past = (d - q) * c.dir;
             if q == d || r.stop && past > 0. && past < 35. {
-                outer = js::max(outer, plan.axis(c, Yard(i), q) * sign - js::max(0., past - 2.) * 0.8);
+                outer = js::max(outer, plan.axis(sections, Yard(i), q) * sign - js::max(0., past - 2.) * 0.8);
             }
         }
         outer + 3.2
@@ -323,7 +344,7 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
         }
     }
     for (index, &Road { start, end, stop, ties, .. }) in roads.iter().enumerate() {
-        let axis = |d: f64| plan.axis(c, Yard(index), d);
+        let axis = |d: f64| plan.axis(sections, Yard(index), d);
         let lo = js::max(a, start);
         let hi = js::min(z, end);
         if lo >= hi {
@@ -378,7 +399,7 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
             // At a turnout the parent track already has a tie. Extend its
             // exposed end under the diverging rail until two full ties fit.
             let mut delta = f64::INFINITY;
-            for p in through(c, d) {
+            for p in sections.at(d).live {
                 if js::abs(x - p) < js::abs(delta) {
                     delta = x - p;
                 }
@@ -387,7 +408,7 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
                 if r.start > d || r.end < d {
                     continue;
                 }
-                let diff = x - plan.axis(c, Yard(k), d);
+                let diff = x - plan.axis(sections, Yard(k), d);
                 if js::abs(diff) < js::abs(delta) {
                     delta = diff;
                 }
@@ -425,15 +446,15 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
     }
     for p in points {
         if p.toe >= a && p.toe < z {
-            junction(b, p.toe, p.heel, &|d| plan.axis(c, p.main, d), &|d| plan.axis(c, p.branch, d));
+            junction(b, p.toe, p.heel, &|d| plan.axis(sections, p.main, d), &|d| plan.axis(sections, p.branch, d));
         }
     }
     supports(a, z, |d, _| {
         if js::abs(d - st.d) <= st.half {
             return;
         }
-        let live = through(c, d);
-        let tracks = roads.iter().enumerate().filter(|(_, r)| r.start <= d && d < r.end).map(|(k, _)| plan.axis(c, Yard(k), d));
+        let live = sections.at(d).live;
+        let tracks = roads.iter().enumerate().filter(|(_, r)| r.start <= d && d < r.end).map(|(k, _)| plan.axis(sections, Yard(k), d));
         let all: Vec<f64> = live.into_iter().chain(tracks).collect();
         support(b, d, &live, js::min_of(all.iter().copied()) - 2.56, js::max_of(all) + 2.56);
     });

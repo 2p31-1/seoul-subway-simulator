@@ -37,11 +37,12 @@ pub trait Scene {
     fn turn_head(&mut self, left: f64, up: f64);
     fn zoom(&mut self, amount: f64);
     fn walk(&mut self, forward: f64, across: f64);
-    /// `unloading` is the time on the platform after the end of the trip.
-    fn render(&mut self, sim: &Simulation, now: f64, unloading: f64);
+    /// `now` is in ms, `unloading` the seconds since the end of the trip.
+    fn render(&mut self, sim: &Simulation, preferences: &Preferences, now: f64, unloading: f64);
     /// Derail the train if it touches another.
     fn check_contact(&mut self, sim: &mut Simulation);
-    fn update_settings(&mut self, sim: &Simulation, preferences: &Preferences);
+    /// The preferences that change the surroundings are others now.
+    fn update_settings(&mut self);
 }
 
 /// A key by its place on a US keyboard.
@@ -391,7 +392,7 @@ impl Game {
         {
             self.unloading += js::min(0.2, dt);
             if now - self.last_ui >= 50. {
-                scene.render(&self.sim, now, self.unloading);
+                scene.render(&self.sim, &self.preferences, now, self.unloading);
                 self.last_ui = now;
             }
         }
@@ -421,7 +422,7 @@ impl Game {
         if self.sim.phase != phase {
             self.effects.push(Effect::Branch);
         }
-        scene.render(&self.sim, now, 0.);
+        scene.render(&self.sim, &self.preferences, now, 0.);
         if dt > 0. {
             scene.check_contact(&mut self.sim);
             self.notify(scene);
@@ -902,9 +903,9 @@ impl Game {
                 let booked = self.sim.plan.service.as_ref().map(|s| s.start);
                 self.sim.environment_start = environmental_start(&self.preferences, self.sim.elapsed, wall, booked);
             }
-            scene.update_settings(&self.sim, &self.preferences);
+            scene.update_settings();
             if self.stage != Stage::Loading {
-                scene.render(&self.sim, self.now, 0.);
+                scene.render(&self.sim, &self.preferences, self.now, 0.);
             }
         }
         self.effects.push(Effect::ResetFps);
@@ -1047,7 +1048,7 @@ mod tests {
         fn walk(&mut self, forward: f64, across: f64) {
             self.call("walk", [forward.into(), across.into()]);
         }
-        fn render(&mut self, _: &Simulation, now: f64, unloading: f64) {
+        fn render(&mut self, _: &Simulation, _: &Preferences, now: f64, unloading: f64) {
             self.call("render", [now.into(), unloading.into()]);
         }
         fn check_contact(&mut self, sim: &mut Simulation) {
@@ -1056,7 +1057,7 @@ mod tests {
                 sim.derail(Cause::Collision, 1, -1.);
             }
         }
-        fn update_settings(&mut self, _: &Simulation, _: &Preferences) {
+        fn update_settings(&mut self) {
             self.call("updateSettings", []);
         }
     }

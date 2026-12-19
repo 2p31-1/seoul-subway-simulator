@@ -7,7 +7,7 @@ use super::rail_ground::bank_surface;
 use super::road_network::Road;
 use super::seoul_facades::tree;
 use super::street_finish::{LED, MARKING};
-use crate::canvas::{Align, Font, Ink, canvas_map, css};
+use crate::canvas::{Align, Font, Ink, Pen, canvas_map, css};
 use crate::geom::*;
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -396,35 +396,36 @@ fn plaza(t: f64) -> f64 {
 fn sidewalk(t: f64) -> f64 {
     1.99 + 2.87 * smoothstep(170., 300., t)
 }
+fn setts(c: &Pen, _: f64, _: f64) {
+    const SETTS: [Ink; 5] = [css("#74787f"), css("#d5d1c8"), css("#aeafaf"), css("#b2a899"), css("#bbbbb9")];
+    let rng = random(1419166.);
+    c.set_fill_style(css("#78776e"));
+    c.fill_rect(0., 0., 512., 512.);
+    for i in 0..16 {
+        for j in 0..16 {
+            let light = rng.next();
+            let kind = [0.09, 0.22, 0.53, 0.7].iter().position(|limit| light < *limit).unwrap_or(4);
+            c.set_fill_style(SETTS[kind]);
+            c.fill_rect((i * 32 + 1) as f64, (j * 32 + 1) as f64, 31., 31.);
+        }
+    }
+    let mut data = c.read(0, 0, 512, 512);
+    for pixel in data.chunks_exact_mut(4) {
+        let grain = (rng.next() + rng.next() - 1.) * 31.;
+        for v in &mut pixel[..3] {
+            // Stored as a Uint8ClampedArray does.
+            *v = (*v as f64 + grain).clamp(0., 255.).round_ties_even() as u8;
+        }
+    }
+    c.write_pixels(&data, 0, 0, 512);
+}
 // Speckled warm and cool setts seen by the landing. Sample in projected
 // metres to keep the joints aligned across the curved path and tile seams.
 fn pavers(b: &Batch) -> Mat {
     if b.kit.has(PAVING) {
         return PAVING;
     }
-    let map = canvas_map(512., 512., |c, _, _| {
-        const SETTS: [Ink; 5] = [css("#74787f"), css("#d5d1c8"), css("#aeafaf"), css("#b2a899"), css("#bbbbb9")];
-        let rng = random(1419166.);
-        c.set_fill_style(css("#78776e"));
-        c.fill_rect(0., 0., 512., 512.);
-        for i in 0..16 {
-            for j in 0..16 {
-                let light = rng.next();
-                let kind = [0.09, 0.22, 0.53, 0.7].iter().position(|limit| light < *limit).unwrap_or(4);
-                c.set_fill_style(SETTS[kind]);
-                c.fill_rect((i * 32 + 1) as f64, (j * 32 + 1) as f64, 31., 31.);
-            }
-        }
-        let mut data = c.read(0, 0, 512, 512);
-        for pixel in data.chunks_exact_mut(4) {
-            let grain = (rng.next() + rng.next() - 1.) * 31.;
-            for v in &mut pixel[..3] {
-                // Stored as a Uint8ClampedArray does.
-                *v = (*v as f64 + grain).clamp(0., 255.).round_ties_even() as u8;
-            }
-        }
-        c.write_pixels(&data, 0, 0, 512);
-    });
+    let map = canvas_map(512., 512., setts);
     b.kit.set("Oksu paving", Material { map: Some(Arc::new(map.repeating())), roughness: 0.81, ..Material::standard() });
     b.kit.edit(PAVING, true, |m| m.program = Some(Program("Oksu paving")));
     PAVING
@@ -1072,6 +1073,58 @@ fn walkways(b: &Batch, i: i32, j: i32) {
     path(&spans, 5.3, 0xa89f8f, 8.05, true, Mat::BED);
     path(&[[4738., 2371.], [4757., 2394.], [4784., 2436.]], 4.8, 0x96836a, 8.04, false, Mat::BED);
 }
+fn to_the_pier(ctx: &Pen, w: f64, h: f64) {
+    ctx.set_fill_style(css("#0c385c"));
+    ctx.fill_rect(0., 0., w, h);
+    ctx.set_fill_style(css("#52d0cf"));
+    ctx.fill_rect(0., 0., w, 15.);
+    ctx.set_fill_style(css("#fff"));
+    ctx.set_text_align(Align::Center);
+    ctx.set_font(Font::new(&["sans-serif"], 700, 41.));
+    ctx.fill_text("한강버스", w / 2., 77., None);
+    ctx.set_font(Font::new(&["sans-serif"], 700, 37.));
+    ctx.fill_text("옥수선착장", w / 2., 136., None);
+    ctx.set_font(Font::new(&["sans-serif"], 400, 24.));
+    ctx.fill_text("Oksu Pier", w / 2., 177., None);
+    ctx.fill_rect(93., 242., 70., 30.);
+    ctx.fill_rect(111., 231., 34., 11.);
+    ctx.begin_path();
+    ctx.move_to(61., 278.);
+    ctx.line_to(194., 278.);
+    ctx.line_to(163., 318.);
+    ctx.line_to(92., 318.);
+    ctx.fill();
+    ctx.fill_rect(55., 327., 146., 5.);
+    ctx.set_font(Font::new(&["sans-serif"], 700, 98.));
+    ctx.fill_text("↑", w / 2., 459., None);
+}
+fn to_the_station(ctx: &Pen, w: f64, h: f64) {
+    ctx.set_fill_style(css("#0c385c"));
+    ctx.fill_rect(0., 0., w, h);
+    ctx.set_fill_style(css("#52d0cf"));
+    ctx.fill_rect(0., 0., w, 15.);
+    ctx.set_fill_style(css("#fff"));
+    ctx.set_text_align(Align::Center);
+    ctx.set_font(Font::new(&["sans-serif"], 700, 51.));
+    ctx.fill_text("옥수역", w / 2., 106., None);
+    ctx.set_font(Font::new(&["sans-serif"], 400, 26.));
+    ctx.fill_text("Oksu Station", w / 2., 152., None);
+    ctx.set_fill_style(css("#ec6d1f"));
+    ctx.begin_path();
+    ctx.arc(60., 245., 37., 0., PI * 2.);
+    ctx.fill();
+    ctx.set_fill_style(css("#70c2a9"));
+    ctx.fill_rect(107., 209., 128., 72.);
+    ctx.set_fill_style(css("#fff"));
+    ctx.set_font(Font::new(&["sans-serif"], 700, 44.));
+    ctx.fill_text("3", 60., 261., None);
+    ctx.set_fill_style(css("#132e3b"));
+    ctx.set_font(Font::new(&["sans-serif"], 700, 23.));
+    ctx.fill_text("경의중앙", 171., 254., None);
+    ctx.set_fill_style(css("#fff"));
+    ctx.set_font(Font::new(&["sans-serif"], 700, 122.));
+    ctx.fill_text("→", w / 2., 446., None);
+}
 fn pier_guide(b: &Batch) {
     // Small sign on the dry side of the floating bridge.
     let x = 3479.;
@@ -1080,35 +1133,7 @@ fn pier_guide(b: &Batch) {
     let yaw = js::atan2(-52., -34.);
     b.block(Mat::BASE, x, 9.37, z, 0.98, 2.79, 0.18, 0x164267, yaw);
     if !b.kit.has(KEY) {
-        b.kit.sign(
-            "Oksu pier guide",
-            &Arc::new(canvas_map(256., 512., |ctx, w, h| {
-                ctx.set_fill_style(css("#0c385c"));
-                ctx.fill_rect(0., 0., w, h);
-                ctx.set_fill_style(css("#52d0cf"));
-                ctx.fill_rect(0., 0., w, 15.);
-                ctx.set_fill_style(css("#fff"));
-                ctx.set_text_align(Align::Center);
-                ctx.set_font(Font::new(&["sans-serif"], 700, 41.));
-                ctx.fill_text("한강버스", w / 2., 77., None);
-                ctx.set_font(Font::new(&["sans-serif"], 700, 37.));
-                ctx.fill_text("옥수선착장", w / 2., 136., None);
-                ctx.set_font(Font::new(&["sans-serif"], 400, 24.));
-                ctx.fill_text("Oksu Pier", w / 2., 177., None);
-                ctx.fill_rect(93., 242., 70., 30.);
-                ctx.fill_rect(111., 231., 34., 11.);
-                ctx.begin_path();
-                ctx.move_to(61., 278.);
-                ctx.line_to(194., 278.);
-                ctx.line_to(163., 318.);
-                ctx.line_to(92., 318.);
-                ctx.fill();
-                ctx.fill_rect(55., 327., 146., 5.);
-                ctx.set_font(Font::new(&["sans-serif"], 700, 98.));
-                ctx.fill_text("↑", w / 2., 459., None);
-            })),
-            0.92,
-        );
+        b.kit.sign("Oksu pier guide", &Arc::new(canvas_map(256., 512., to_the_pier)), 0.92);
     }
     b.own_sign(KEY);
     let mut m = *Matrix4::new().make_rotation_y(yaw).scale(v3(0.94, 1.88, 1.));
@@ -1116,41 +1141,42 @@ fn pier_guide(b: &Batch) {
     // Approximate wayfinding face for passengers leaving the ferry.
     const BACK: Mat = mat("Oksu station transfer");
     if !b.kit.has(BACK) {
-        b.kit.sign(
-            "Oksu station transfer",
-            &Arc::new(canvas_map(256., 512., |ctx, w, h| {
-                ctx.set_fill_style(css("#0c385c"));
-                ctx.fill_rect(0., 0., w, h);
-                ctx.set_fill_style(css("#52d0cf"));
-                ctx.fill_rect(0., 0., w, 15.);
-                ctx.set_fill_style(css("#fff"));
-                ctx.set_text_align(Align::Center);
-                ctx.set_font(Font::new(&["sans-serif"], 700, 51.));
-                ctx.fill_text("옥수역", w / 2., 106., None);
-                ctx.set_font(Font::new(&["sans-serif"], 400, 26.));
-                ctx.fill_text("Oksu Station", w / 2., 152., None);
-                ctx.set_fill_style(css("#ec6d1f"));
-                ctx.begin_path();
-                ctx.arc(60., 245., 37., 0., PI * 2.);
-                ctx.fill();
-                ctx.set_fill_style(css("#70c2a9"));
-                ctx.fill_rect(107., 209., 128., 72.);
-                ctx.set_fill_style(css("#fff"));
-                ctx.set_font(Font::new(&["sans-serif"], 700, 44.));
-                ctx.fill_text("3", 60., 261., None);
-                ctx.set_fill_style(css("#132e3b"));
-                ctx.set_font(Font::new(&["sans-serif"], 700, 23.));
-                ctx.fill_text("경의중앙", 171., 254., None);
-                ctx.set_fill_style(css("#fff"));
-                ctx.set_font(Font::new(&["sans-serif"], 700, 122.));
-                ctx.fill_text("→", w / 2., 446., None);
-            })),
-            0.92,
-        );
+        b.kit.sign("Oksu station transfer", &Arc::new(canvas_map(256., 512., to_the_station)), 0.92);
     }
     b.own_sign(BACK);
     let mut face = *Matrix4::new().make_rotation_y(yaw + PI).scale(v3(0.94, 1.88, 1.));
     b.add(&WASH, BACK, face.set_position(x - 0.098 * js::sin(yaw), 9.78, z - 0.098 * js::cos(yaw)), 0xffffff);
+}
+fn waypost(c: &Pen, s: f64) {
+    let rows = ["군자교 6.5㎞", "보광지하보도 3.3㎞", "살곶이체육공원 3.6㎞", "한남대교 1.3㎞", "서울숲 2.3㎞"];
+
+    c.set_fill_style(css("#edeae2"));
+    for [x, r] in [[284., 24.], [319., 38.], [354., 24.]] {
+        c.begin_path();
+        c.arc(x, 42., r, PI, 2. * PI);
+        c.fill();
+    }
+    c.fill_rect(260., 42., 118., 9.);
+    for (i, label) in rows.into_iter().enumerate() {
+        let y = 69. + 81. * i as f64;
+        let d = if i % 2 == 0 { s } else { -s };
+        c.set_fill_style(css("#145c98"));
+        c.set_stroke_style(css("#273a4a"));
+        c.set_line_width(4.);
+        c.begin_path();
+        c.move_to(320., y);
+        c.line_to(320. + 264. * d, y);
+        c.line_to(320. + 295. * d, y + 31.);
+        c.line_to(320. + 264. * d, y + 62.);
+        c.line_to(320., y + 62.);
+        c.close_path();
+        c.fill();
+        c.stroke();
+        c.set_fill_style(css("#f8faf8"));
+        c.set_font(Font::new(&["Seoul", "sans-serif"], 500, 34.));
+        c.set_text_align(Align::Center);
+        c.fill_text(label, 320. + 143. * d, y + 44., 233.);
+    }
 }
 // Distances on the Oksu riverside waypost in the June 2026 cycling
 // photos (ipbg1.tistory.com/6882402). Face each arrow along the route.
@@ -1159,44 +1185,11 @@ fn trail_guide(b: &Batch) {
     let yaw = 0.56;
     b.rod(Mat::BASE, p, *p.clone().add(v3(0., 3.39, 0.)), 0.075, 0x30363d, 0.);
     b.rod(Mat::BASE, *p.clone().add(v3(0., 0.55, 0.)), *p.clone().add(v3(0., 0.63, 0.)), 0.082, 0xd6b55d, 0.);
-    let rows = ["군자교 6.5㎞", "보광지하보도 3.3㎞", "살곶이체육공원 3.6㎞", "한남대교 1.3㎞", "서울숲 2.3㎞"];
     for s in [-1., 1.] {
         let name = if s < 0. { "Oksu trails -1" } else { "Oksu trails 1" };
         let key = mat(name);
         if !b.kit.has(key) {
-            b.kit.sign(
-                name,
-                &Arc::new(canvas_map(640., 480., |c, _, _| {
-                    c.set_fill_style(css("#edeae2"));
-                    for [x, r] in [[284., 24.], [319., 38.], [354., 24.]] {
-                        c.begin_path();
-                        c.arc(x, 42., r, PI, 2. * PI);
-                        c.fill();
-                    }
-                    c.fill_rect(260., 42., 118., 9.);
-                    for (i, label) in rows.into_iter().enumerate() {
-                        let y = 69. + 81. * i as f64;
-                        let d = if i % 2 == 0 { s } else { -s };
-                        c.set_fill_style(css("#145c98"));
-                        c.set_stroke_style(css("#273a4a"));
-                        c.set_line_width(4.);
-                        c.begin_path();
-                        c.move_to(320., y);
-                        c.line_to(320. + 264. * d, y);
-                        c.line_to(320. + 295. * d, y + 31.);
-                        c.line_to(320. + 264. * d, y + 62.);
-                        c.line_to(320., y + 62.);
-                        c.close_path();
-                        c.fill();
-                        c.stroke();
-                        c.set_fill_style(css("#f8faf8"));
-                        c.set_font(Font::new(&["Seoul", "sans-serif"], 500, 34.));
-                        c.set_text_align(Align::Center);
-                        c.fill_text(label, 320. + 143. * d, y + 44., 233.);
-                    }
-                })),
-                0.72,
-            );
+            b.kit.sign(name, &Arc::new(canvas_map(640., 480., |c, _, _| waypost(c, s))), 0.72);
             b.kit.edit(key, false, |m| m.alpha_test = 0.48);
         }
         b.own_sign(key);
@@ -1380,17 +1373,18 @@ mod tests {
     use crate::scene::cheongdam::*;
     use crate::scene::hanyang_seoul::hanyang_roads;
     use crate::scene::land::{Cell, Surface};
+    use crate::scene::oksu_station::tests::cost;
     use crate::scene::road_network::RoadNetwork;
     use crate::scene::road_network::tests::{MAP, columns};
     use crate::scene::ttukseom::*;
+    use crate::scene::verge::{VergeLand, set_verge_land};
 
     /// The same as in scripts/port/cases/scene/east-park.mjs.
     struct Ground(Vec<(Cell, Vec<[f64; 6]>)>);
     impl Ground {
         fn new() -> Self {
-            let tower = |i: i32, j: i32, k: i32| {
-                [i * 250 + k * 71 % 250, j * 250 + k * 113 % 250, 9 + k, 7 + k % 5, k * 211, 12].map(f64::from)
-            };
+            let tower =
+                |i: i32, j: i32, k: i32| [i * 250 + k * 71 % 250, j * 250 + k * 113 % 250, 9 + k, 7 + k % 5, k * 211, 12].map(f64::from);
             let cell = |i, j| ((i, j), (0..14).map(|k| tower(i, j, k)).collect());
             Self((8..15).flat_map(|i| (10..19).map(move |j| cell(i, j))).collect())
         }
@@ -1429,6 +1423,9 @@ mod tests {
             "Cheongdam V lighting",
             "Cheongdam pier lighting",
             "Ttukseom pools",
+            "Ttukseom paths",
+            "Ttukseom pool entry",
+            "Jabeolle cycleway",
             "Oksu paving",
             "Oksu pier guide",
             "Oksu station transfer",
@@ -1441,6 +1438,28 @@ mod tests {
             Value::List(vec![(&*kit.material(key)).into(), vertex.into()])
         };
         Value::List(own.into_iter().filter(|n| kit.has(mat(n))).map(one).collect())
+    }
+
+    #[test]
+    fn pictures_are_the_same_as_the_web() {
+        use crate::scene::{cheongdam, jayang, ttukseom};
+        let web = seoul_canvas::trace::Web::run("east");
+        web.check("park 14.0", setts);
+        web.check("park 14.1", |p, _, _| waypost(p, -1.));
+        web.check("park 14.2", |p, _, _| waypost(p, 1.));
+        web.check("park 13.0", to_the_pier);
+        web.check("park 13.1", to_the_station);
+        web.check("bridge.0", |p, w, h| cheongdam::gallery_panels(p, w, h, false));
+        web.check("bridge.1", |p, w, h| cheongdam::gallery_panels(p, w, h, true));
+        web.check("bridge.2", ttukseom::park_map);
+        web.check("bridge.4", ttukseom::entry_banner);
+        web.check("bridge.5", ttukseom::lane_marks);
+        web.check("bridge.6", |p, w, h| cheongdam::wash(p, w, h, true));
+        web.check("bridge.7", |p, w, h| cheongdam::wash(p, w, h, false));
+        for n in 1..=4 {
+            web.check(&format!("jayang.{}", n - 1), |p, w, h| jayang::totem(p, n, w, h));
+        }
+        assert_eq!(web.drawings.len(), 17);
     }
 
     #[test]
@@ -1458,17 +1477,26 @@ mod tests {
             let kit = kit_with(input["lamps"].some().is_none_or(|v| v.bool()));
             if case.starts_with("park") {
                 let tile = |(i, j)| {
-                    let mut b = Batch::new(&c, &kit, "");
-                    b.streets = Some(Arc::new(|x, z, gap| js::floor((x + z + gap) / 37.) % 9. == 4.));
+                    let b = Batch::new(&c, &kit, "");
                     oksu_park(&b, &land, i, j);
                     oksu_ramps(&b, &land, i, j);
-                    model(&b.finish(), &kit)
+                    b.finish()
                 };
-                let draws = Value::List(cells().map(tile).collect());
+                cost(&format!("{case}, densest tile"), || tile((14, 11)));
+                let draws = Value::List(cells().map(|cell| model(&tile(cell), &kit)).collect());
                 return Value::object([("draws", draws), ("made", made(&kit))]);
             }
             if case.starts_with("bridge") {
-                let bridge = |s: &Value| model(&cheongdam_bridge(Batch::new(&c, &kit, ""), s[0].num(), s[1].num()), &kit);
+                let land = VergeLand {
+                    planting_clear: Box::new(|_, _, _| true),
+                    ground: Some(Box::new(|x, z| Ground(vec![]).ground(x, z))),
+                    rail_pier_clear: None,
+                };
+                set_verge_land(&c, land);
+                let bridge = |s: &Value| {
+                    let build = || cheongdam_bridge(Batch::new(&c, &kit, ""), s[0].num(), s[1].num());
+                    model(&cost(case, build), &kit)
+                };
                 let draws = Value::List(input["spans"].list().iter().map(bridge).collect());
                 return Value::object([("draws", draws), ("made", made(&kit))]);
             }

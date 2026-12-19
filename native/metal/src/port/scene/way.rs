@@ -2179,7 +2179,19 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
 mod tests {
     use super::super::verge::{VergeLand, set_verge_land};
     use super::*;
-    use crate::oracle::{Value, check, course, model};
+    use crate::oracle::{self, Value, check, model};
+    use crate::seoul::seongsu::Roads;
+
+    /// The course of a case, with the roads it shares Seongsu with.
+    fn course(input: &Value) -> Arc<Course> {
+        let mut c = oracle::course(input);
+        if let [a, b, c2, d] = input["roads"].list() {
+            let roads = [a, b, c2, d].map(oracle::course);
+            let track = &mut Arc::get_mut(&mut c).unwrap().track;
+            Arc::make_mut(track).seongsu = Some(Roads::new(move || roads.clone()));
+        }
+        c
+    }
 
     /// FNV-1a over 32-bit words, as in scripts/port/cases/scene/way.mjs.
     fn print(words: impl ExactSizeIterator<Item = u32>) -> Value {
