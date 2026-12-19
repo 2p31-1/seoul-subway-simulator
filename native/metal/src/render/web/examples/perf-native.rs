@@ -302,7 +302,7 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, ou
                 p.collect(&gpu.device, &gpu.queue);
             }
             // 창과 같은 속도로 달려 작업 스레드가 같은 시간을 얻게 한다.
-            if moving {
+            if moving && std::env::var_os("PERF_FAST").is_none() {
                 std::thread::sleep(Duration::from_secs_f64(1. / 60.).saturating_sub(pace.elapsed()));
             }
         }
