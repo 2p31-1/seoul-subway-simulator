@@ -45,6 +45,8 @@ pub struct Font {
     pub ascent: f32,
     pub descent: f32,
     pub gap: f32,
+    /// Thickened glyphs by their transform, with the place in a pixel.
+    pub(crate) bold: RefCell<HashMap<(Glyph, [u64; 6]), super::surface::Stamp>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -314,6 +316,7 @@ impl Library {
             ascent: ascent as f32,
             descent: descent.round() as f32,
             gap: gap as f32,
+            bold: RefCell::default(),
         });
         self.fonts
             .insert((id, spec.size, spec.tabular), font.clone());
