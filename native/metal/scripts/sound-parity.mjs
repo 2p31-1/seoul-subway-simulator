@@ -25,7 +25,7 @@ const web=text=>text.replace(/^depart (\S+) (\S+) (\S+) ?(\S*).*$/gm,(_,key,dir,
   return `js game.depart('${key}',${dir},'${stop[0]}','${mode||'drive'}')\nuntil game.current?.stage==='on'`
 })
 function play(kind,script,file){
-  const run=spawnSync(app,[kind,'--play',script,'--sound',file,...common],{encoding:'utf8',timeout:1.8e6})
+  const run=spawnSync(app,[kind,'--hz','64','--play',script,'--sound',file,...common],{encoding:'utf8',timeout:1.8e6})
   if(run.status!==0)throw Error(`${kind} ${basename(script)}: ${run.stderr||run.stdout||run.error}`)
   return trips(readFileSync(file,'utf8'))
 }

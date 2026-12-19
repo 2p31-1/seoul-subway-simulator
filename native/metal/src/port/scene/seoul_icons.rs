@@ -498,7 +498,7 @@ impl Cluster {
     }
 }
 
-const ICONS: Mat = mat("Seoul landmarks");
+const ICONS: Mat = mat("seoul-icons");
 /// One draw for each tower. The web puts them into one mesh and rewrites
 /// its index buffer; here the far versions are switched by visibility.
 pub struct SeoulIcons {
@@ -515,7 +515,7 @@ impl SeoulIcons {
     /// The towers on the sampled ground, all hidden.
     pub fn model(kit: &Surfaces, ground: &dyn Fn(f64, f64) -> f64) -> Model {
         let material = Material { vertex_colors: true, ..Material::basic() };
-        kit.set("Seoul landmarks", material.with_program(Program("seoul-icons"), vec![("iconNight", 0f64.into())]));
+        kit.set("seoul-icons", material.with_program(Program("seoul-icons"), vec![("iconNight", 0f64.into())]));
         let mut out = Model::default();
         for site in &SITES {
             let (_, x, z, _, base, _) = *site;
