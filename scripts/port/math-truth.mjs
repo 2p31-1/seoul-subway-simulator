@@ -1,5 +1,5 @@
 // Chrome의 Math.* 결과를 기록한다. node scripts/port/math-truth.mjs <출력 폴더> [함수마다 표본 수]
-// 결과는 PORT_MATH_TRUTH=<폴더> cargo test -p seoul-math 로 Rust 구현과 비교한다.
+// 결과는 PORT_MATH_TRUTH=<폴더> cargo test -p seoul-math -- --ignored 로 Rust 구현과 비교한다.
 import fs from 'node:fs'
 import {chromium} from 'playwright'
 const [dir,count='1000000']=process.argv.slice(2)

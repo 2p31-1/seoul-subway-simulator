@@ -83,3 +83,27 @@ pub fn boarding(sim: &Simulation) -> boarding::Motion<'_> {
         clock: clock(sim),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::course::Course;
+    use crate::seoul::network::{Database, departure};
+    use crate::simulation::Mode;
+    use std::sync::Arc;
+
+    /// The clocks in the train without a timetable: seconds of the day in
+    /// Seoul, nine hours ahead of the surroundings.
+    #[test]
+    fn the_clock_runs_in_seoul_without_a_timetable() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K3", 0, 1., None, None);
+        let course = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+        let mut sim = Simulation::new(course, Arc::new(plan), Mode::Ride).unwrap_or_else(|_| panic!("terminal"));
+        // 2026-03-20 07:45 in Seoul.
+        sim.environment_start = 1773960300000.;
+        sim.elapsed = 90.5;
+        assert_eq!(clock(&sim) % 86400., (7. * 60. + 45.) * 60. + 90.5);
+    }
+}

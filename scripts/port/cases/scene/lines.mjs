@@ -7,8 +7,8 @@ export {bench,drawn,kit,labels,station}
 export const ground=(x,z)=>14+Math.floor(x/64)%7*.83+Math.floor(z/96)%5*1.17+.001*(x%64)
 export const plantingClear=(x,z,w)=>Math.floor((x+w)/37)%5!==0
 /** 지형까지 붙인 노선. bare이면 지형 없이 둔다. */
-export function course(key,dir,bare=false){
-  const out=base(key,dir)
+export function course(key,dir,bare=false,type){
+  const out=base(key,dir,type)
   if(!bare)vergeLand.set(out.c,{ground,plantingClear})
   out.input.bare=bare
   return out
