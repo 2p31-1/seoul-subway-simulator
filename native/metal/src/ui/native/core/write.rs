@@ -49,14 +49,26 @@ pub(super) struct Op {
     pub draw: Draw,
 }
 
+/// How much the interface below a veil hides of the scene. Where it covers
+/// the scene, nothing of the scene may spread into the surroundings.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Shade {
+    pub size: (u32, u32),
+    /// Device pixels which a value covers in each direction.
+    pub step: u32,
+    pub alpha: Vec<u8>,
+}
+
 /// Part of the scene behind the page which shows through blurred.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Glass {
     /// Device pixels: x, y, width, height.
     pub rect: [f32; 4],
     pub radius: f32,
     pub sigma: f32,
     pub opacity: f32,
+    /// For a panel over the whole page with something below it.
+    pub shade: Option<Arc<Shade>>,
 }
 
 pub(super) struct Writer<'a, A> {
@@ -415,20 +427,27 @@ impl<A> Writer<'_, A> {
                 bar(x + 0.5, at - x, 7., *accent);
                 bar(at - 7.75, 15.5, 15.5, *accent);
             }
-            Field::Text { value, placeholder, caret } => {
+            Field::Text { value, placeholder, caret, marked } => {
                 let tint = if value.is_empty() { t.color(css("#757575")) } else { *t };
                 let shape = font::shape(&spec, if value.is_empty() { placeholder } else { value });
                 let (base, a, d) = middle(&shape);
-                let caret = caret.map(|at| {
+                let place = |at: usize| {
                     let before: String = value.chars().take(at).collect();
                     let s = font::shape(&spec, &before);
                     s.width() + t.spacing * (s.pen.len() - 1) as f32
-                });
-                // Keep the caret in sight.
-                let shift = caret.map_or(0., |c| (c + 1. - w).max(0.));
+                };
+                // Keep the caret in sight, also while it is dark.
+                let caret = caret.map(|(at, lit)| (place(at), lit));
+                let shift = caret.map_or(0., |(c, _)| (c + 1. - w).max(0.));
                 self.push(m, Draw::Clip(rect(x, y, w, h), SQUARE));
+                if let Some(r) = marked {
+                    // Chromium's colour over that of the field, on whole pixels.
+                    let (from, to) = (place(r.start), place(r.end));
+                    let area = self.snap(index, [x + from - shift, base - a, to - from, a + d]);
+                    self.push(Matrix::ONE, Draw::Fill(area, SQUARE, css("#375679")));
+                }
                 self.text(m, &shape, 0..shape.pen.len() - 1, x - shift, base, &tint);
-                if let Some(c) = caret {
+                if let Some((c, true)) = caret {
                     self.push(m, Draw::Fill(rect(x + c - shift, base - a, 1., a + d), SQUARE, t.color));
                 }
                 self.push(m, Draw::Pop);
@@ -512,7 +531,7 @@ impl<A> Writer<'_, A> {
             let sigma = style.blur * k as f32;
             self.push(one, Draw::Backdrop(outer, radii, sigma));
             let rect = [outer.x, outer.y, outer.w, outer.h].map(|v| v as f32);
-            self.glass.push(Glass { rect, radius: radii[0][0] as f32, sigma, opacity: self.fade });
+            self.glass.push(Glass { rect, radius: radii[0][0] as f32, sigma, opacity: self.fade, shade: None });
         }
         self.decorations(index);
         if style.overflow != Overflow::Visible {

@@ -452,6 +452,20 @@ pub unsafe extern "C" fn seoul_metal_app_set_active(app: *const App, active: boo
 /// # Safety
 /// See above.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn seoul_metal_app_set_audible(app: *const App, audible: bool) {
+    unsafe { with(app, (), |a| a.send(Order::Audible(audible))) }
+}
+
+/// # Safety
+/// See above.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn seoul_metal_app_set_keyboard(app: *const App, height_pt: f32) {
+    unsafe { with(app, (), |a| a.send(Order::Keyboard(height_pt.max(0.)))) }
+}
+
+/// # Safety
+/// See above.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn seoul_metal_app_touch(app: *const App, phase: u32, id: u32, x_pt: f32, y_pt: f32, seconds: f64) {
     let phase = match phase {
         0 => Phase::Down,
@@ -683,6 +697,24 @@ mod tests {
         phone.tap("계속 운행");
         phone.until("재개", |p| p.state()["stage"] == "on");
         println!("{}", phone.json(seoul_metal_app_state_json));
+    }
+
+    #[test]
+    fn a_call_takes_the_sound_and_not_the_screen() {
+        let mut phone = Phone::new(false);
+        phone.until("선택 화면", |p| p.state()["screen"] == "select");
+        phone.tap("직접 운전");
+        phone.until("운행", |p| p.state()["stage"] == "on");
+        unsafe { seoul_metal_app_set_audible(phone.0, false) };
+        phone.until("일시정지", |p| p.state()["stage"] == "pause");
+        phone.tap("계속 운행");
+        phone.until("통화 중 재개", |p| p.state()["stage"] == "on");
+        // The end of the call changes nothing on the screen.
+        unsafe { seoul_metal_app_set_audible(phone.0, true) };
+        for _ in 0..30 {
+            phone.frame();
+        }
+        assert_eq!(phone.state()["stage"], "on");
     }
 
     #[test]

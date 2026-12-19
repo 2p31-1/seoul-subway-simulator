@@ -83,6 +83,9 @@ struct Case {
     booked: Option<Chosen>,
     sheet: Option<String>,
     query: String,
+    /// First and last marked character, when the field has the focus.
+    #[serde(default)]
+    marked: Option<[usize; 2]>,
     table: Option<Trains>,
     settings: Option<Scenery>,
     map: Place,
@@ -222,7 +225,7 @@ fn matches_chromium() {
         let pick = Pick { route, stop: case.stop, way: case.way };
         assert_eq!(catalog.choose(route, Some(case.stop), case.way), pick);
         let mut map = Map::new(&catalog, &ground, pick);
-        let space = Space { width, height, touch: case.touch, insets: case.insets };
+        let space = Space { width, height, touch: case.touch, insets: case.insets, keyboard: 0. };
         let image = std::fs::read(public().join("art/seoul").join(&case.art)).unwrap();
         let booked = case.booked.as_ref().map(|b| Booked { label: b.label.clone(), summary: b.summary.clone(), kind: b.kind.clone() });
         assert_eq!(catalog::art(&catalog.routes[route], LINE_ONE_CARS[case.car], booked.as_ref().map(|b| &*b.kind)) + ".webp", case.art);
@@ -295,7 +298,7 @@ fn matches_chromium() {
         });
         let caret = None;
         let open = match case.sheet.as_deref() {
-            Some("search") => Some(Sheet::Search(Search { catalog: &catalog, text: &case.query, caret, focus: false, found: &found, scroll: 0. })),
+            Some("search") => Some(Sheet::Search(Search { catalog: &catalog, text: &case.query, caret, marked: case.marked.map(|[a, b]| a..b), focus: case.marked.is_some(), found: &found, scroll: 0. })),
             Some("settings") => settings.as_ref().map(Sheet::Settings),
             Some("timetable") => table.map(|t| Sheet::Timetable(Box::leak(Box::new(t)))),
             Some(_) => Some(Sheet::Help { touch: case.touch }),

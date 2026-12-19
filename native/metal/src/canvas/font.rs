@@ -33,6 +33,8 @@ struct Face {
     covers: Option<fn(u32) -> bool>,
     /// Draw a second, offset copy: the requested weight is missing.
     embolden: bool,
+    /// Grow the strokes by this share of the size, see `missing_weight`.
+    boost: f64,
 }
 
 /// A face at one size.
@@ -41,6 +43,8 @@ pub struct Font {
     pub ct: Cf,
     pub size: f64,
     pub embolden: bool,
+    /// Pixels by which the strokes of a lighter face are widened.
+    pub boost: f64,
     classic: bool,
     /// Rounded like the line metrics of Chromium.
     pub ascent: f32,
@@ -133,6 +137,8 @@ struct Faces {
     /// Of one family Chrome takes the face nearest to the weight it wants.
     named: HashMap<(String, u16), FaceId>,
     web: Option<[Cf; 3]>,
+    /// What CoreText is asked with for a substitute, one per face.
+    asked: HashMap<FaceId, Cf>,
 }
 static FACES: LazyLock<Mutex<Faces>> = LazyLock::new(Mutex::default);
 /// The fonts and laid out texts of a thread.
@@ -167,12 +173,37 @@ const NEO: &str = "Apple SD Gothic Neo";
 /// the same weight for the Heavy. Only a list with its name gets the Heavy.
 const HEAVIEST: u16 = 800;
 
+/// iOS has the Korean system font up to Bold. Widening its strokes by this
+/// share of the size gives Korean letters the ink of the ExtraBold and Heavy
+/// of macOS. The advances of all three are the same.
+fn missing_weight(wanted: u16, face: u16) -> f64 {
+    match wanted {
+        _ if face != 700 => 0.,
+        ..750 => 0.,
+        750..850 => 0.010,
+        850.. => 0.028,
+    }
+}
+
+/// What macOS draws as plain signs, although the system offers a coloured
+/// picture: Emoji_Presentation of Unicode is "no".
+fn plain_sign(c: char) -> bool {
+    !matches!(c as u32, 0x231a..=0x231b | 0x23e9..=0x23ec | 0x23f0 | 0x23f3 | 0x25fd..=0x25fe | 0x2614..=0x2615
+        | 0x2648..=0x2653 | 0x267f | 0x2693 | 0x26a1 | 0x26aa..=0x26ab | 0x26bd..=0x26be | 0x26c4..=0x26c5
+        | 0x26ce | 0x26d4 | 0x26ea | 0x26f2..=0x26f3 | 0x26f5 | 0x26fa | 0x26fd | 0x2705 | 0x270a..=0x270b
+        | 0x2728 | 0x274c | 0x274e | 0x2753..=0x2755 | 0x2757 | 0x2795..=0x2797 | 0x27b0 | 0x27bf
+        | 0x2b1b..=0x2b1c | 0x2b50 | 0x2b55 | 0x1f000..)
+}
+/// Where the signs are looked for, in the order of macOS.
+const SIGNS: [&str; 5] = [NEO, "Hiragino Sans", "Menlo", "Zapf Dingbats", "Apple Symbols"];
+
 impl Faces {
     fn add(&mut self, descriptor: Cf, covers: Option<fn(u32) -> bool>, embolden: bool) -> FaceId {
         self.faces.push(Face {
             descriptor,
             covers,
             embolden,
+            boost: 0.,
         });
         FaceId(self.faces.len() - 1)
     }
@@ -297,7 +328,11 @@ impl Faces {
         }
         let (_, face, d) = best?;
         let d = Cf::keep(d)?;
-        Some(self.add(d, None, weight >= 600 && face < 600))
+        let id = self.add(d, None, weight >= 600 && face < 600);
+        if name.eq_ignore_ascii_case(NEO) {
+            self.faces[id.0].boost = missing_weight(weight, face);
+        }
+        Some(id)
     }
 
     fn faces(&mut self, spec: &Spec) -> Vec<FaceId> {
@@ -332,6 +367,14 @@ impl Faces {
         found
     }
 
+    fn asked(&mut self, id: FaceId) -> Cf {
+        let face = &self.faces[id.0];
+        self.asked
+            .entry(id)
+            .or_insert_with(|| Cf::own(unsafe { CTFontCreateWithFontDescriptor(face.descriptor.0, 16., std::ptr::null()) }).unwrap())
+            .clone()
+    }
+
     /// Inter and Barlow, which come with the application, and two of macOS.
     fn sans(&self, id: FaceId) -> bool {
         let face = &self.faces[id.0];
@@ -355,10 +398,14 @@ impl Faces {
         {
             return Some(neo);
         }
-        let font = Cf::own(unsafe {
-            CTFontCreateWithFontDescriptor(self.faces[base.0].descriptor.0, 16., std::ptr::null())
-        })
-        .unwrap();
+        // All of them get the answer of the Korean system font, so ask once.
+        if matches!(c, '\u{3400}'..='\u{9fff}' | '\u{f900}'..='\u{faff}')
+            && self.sans(base)
+            && let Some(&neo) = self.family(NEO, weight.min(HEAVIEST), false).first()
+        {
+            return self.substitute(neo, c, weight);
+        }
+        let font = self.asked(base);
         let s = string(&c.to_string());
         let range = Range {
             start: 0,
@@ -368,16 +415,41 @@ impl Faces {
         let found = other.and_then(|f| {
             let family = text(Cf::own(unsafe { CTFontCopyFamilyName(f.0) })?.0);
             if family == NEO || family == ".Apple SD Gothic NeoI" {
-                return self.installed(NEO, weight.min(HEAVIEST), false);
+                return self.family(NEO, weight.min(HEAVIEST), false).first().copied();
             }
             if family == "LastResort" {
                 return None;
             }
-            let name = text(Cf::own(unsafe { CTFontCopyPostScriptName(f.0) })?.0);
+            // iOS prefers the coloured pictures: ↔ between two bus stops.
+            if cfg!(target_os = "ios") && family == "Apple Color Emoji" && plain_sign(c) {
+                for name in SIGNS {
+                    if let Some(&id) = self.family(name, weight.min(HEAVIEST), false).first()
+                        && self.has(id, c)
+                    {
+                        return Some(id);
+                    }
+                }
+            }
+            // The Hiragino faces do not follow the scale of CSS. Chrome has the
+            // one which goes with the Korean system font of the weight.
+            let f = if family.starts_with("Hiragino Sans") {
+                let neo = *self.family(NEO, weight.min(HEAVIEST), false).first()?;
+                let font = self.asked(neo);
+                Cf::own(unsafe { CTFontCreateForString(font.0, s.0, range) })?
+            } else {
+                f
+            };
+            let mut name = text(Cf::own(unsafe { CTFontCopyPostScriptName(f.0) })?.0);
+            // iOS is asked with the Bold, but has this face of macOS.
+            if cfg!(target_os = "ios") && weight >= 800 && name == "HiraginoSans-W6" {
+                name = "HiraginoSans-W7".to_string();
+            }
             if let Some(&id) = self.named.get(&(name.clone(), weight)) {
                 return Some(id);
             }
-            if let Some(id) = self.installed(&family, weight, false) {
+            if !family.starts_with("Hiragino Sans")
+                && let Some(id) = self.installed(&family, weight, false)
+            {
                 self.named.insert((name, weight), id);
                 return Some(id);
             }
@@ -432,7 +504,7 @@ impl Library {
         // of their counterparts on other systems.
         let family = Cf::own(unsafe { CTFontCopyFamilyName(ct.0) }).map(|f| text(f.0));
         let classic = matches!(family.as_deref(), Some("Helvetica" | "Times" | "Courier"));
-        let mut font = Font { ct, size, embolden: face.embolden, classic, ascent: 0., descent: 0., gap: 0., em: Default::default(), stamps: RefCell::default() };
+        let mut font = Font { ct, size, embolden: face.embolden, boost: face.boost * size, classic, ascent: 0., descent: 0., gap: 0., em: Default::default(), stamps: RefCell::default() };
         [font.ascent, font.descent, font.gap] = font.enlarged(1.);
         let font = Rc::new(font);
         self.fonts
@@ -449,13 +521,21 @@ impl Library {
         let faces = all.faces(spec);
         let chars: Vec<char> = source.chars().collect();
         let mut owner = Vec::with_capacity(chars.len());
-        for &c in &chars {
-            let found = faces.iter().copied().find(|&f| all.has(f, c));
-            owner.push(
-                found
-                    .or_else(|| all.substitute(faces[0], c, spec.weight))
-                    .unwrap_or(faces[0]),
-            );
+        // Chrome keeps the substitutes it took for a script, and looks there
+        // before it asks the system again: the Chinese face of a first letter
+        // also draws the next one, which alone would have been Korean.
+        let mut used: [Vec<FaceId>; 5] = Default::default();
+        for (&c, script) in chars.iter().zip(scripts(&chars, words)) {
+            if words && c == ' ' {
+                used[Script::Signs as usize].clear();
+            }
+            let used = &mut used[script as usize];
+            let found = faces.iter().chain(used.iter()).copied().find(|&f| all.has(f, c));
+            owner.push(found.unwrap_or_else(|| {
+                let other = all.substitute(faces[0], c, spec.weight);
+                used.extend(other);
+                other.unwrap_or(faces[0])
+            }));
         }
         let mut shape = Shape {
             runs: Vec::new(),
@@ -481,6 +561,37 @@ impl Library {
         self.shapes.insert(key, shape.clone());
         shape
     }
+}
+
+/// What substitutes are kept apart for.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Script {
+    /// A word without letters. Nothing is kept for the next one.
+    Signs,
+    Other,
+    Hangul,
+    Kana,
+    Han,
+}
+/// Signs, digits and spaces belong to the letters before them, or at the start
+/// to those which follow. With `words` only within one word.
+fn scripts(chars: &[char], words: bool) -> Vec<Script> {
+    let of = |c: char| match c {
+        '\u{1100}'..='\u{11ff}' | '\u{3131}'..='\u{318e}' | '\u{ac00}'..='\u{d7a3}' => Some(Script::Hangul),
+        '\u{3041}'..='\u{3096}' | '\u{30a1}'..='\u{30fa}' => Some(Script::Kana),
+        '\u{3400}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' => Some(Script::Han),
+        c if c.is_alphabetic() => Some(Script::Other),
+        _ => None,
+    };
+    let mut out = Vec::with_capacity(chars.len());
+    for word in chars.split_inclusive(|&c| words && c == ' ') {
+        let mut now = word.iter().find_map(|&c| of(c)).unwrap_or(Script::Signs);
+        out.extend(word.iter().map(|&c| {
+            now = of(c).unwrap_or(now);
+            now
+        }));
+    }
+    out
 }
 
 fn string_ref(r: Ref) -> Cf {
@@ -704,6 +815,33 @@ mod tests {
             let shape = shape(&spec(&["Inter Variable", "sans-serif"], weight, 20.), "하");
             let name = text(Cf::own(unsafe { CTFontCopyPostScriptName(shape.runs[0].font.ct.0) }).unwrap().0);
             assert_eq!(name, format!("AppleSDGothicNeo-{face}"), "{weight}");
+        }
+    }
+    // Faces found by comparing the pixels of Chrome 158, one browser per text.
+    #[test]
+    fn a_substitute_also_draws_the_letters_after_it() {
+        let names = |family: &str, weight, words: &str| {
+            let shape = super::words(&spec(&[family, "sans-serif"], weight, 20.), words);
+            let mut out = vec![String::new(); words.chars().count()];
+            for run in &shape.runs {
+                let name = text(Cf::own(unsafe { CTFontCopyPostScriptName(run.font.ct.0) }).unwrap().0);
+                let name = name.replace("AppleSDGothicNeo-", "").replace("HiraginoSans", "");
+                run.source.iter().for_each(|&i| out[i] = name.clone());
+            }
+            out.join(" ")
+        };
+        for (family, weight, words, expected) in [
+            ("sans-serif", 500., "换站", "GB-W6 GB-W6"),
+            ("sans-serif", 500., "站换", "Medium GB-W6"),
+            ("sans-serif", 400., "乗站", "-W3 -W3"),
+            ("sans-serif", 800., "乗换", "-W7 GB-W6"),
+            ("sans-serif", 700., "ナ换站", "Bold GB-W6 GB-W6"),
+            ("sans-serif", 700., "가 ③ →", "Bold Helvetica-Bold Bold Helvetica-Bold LucidaGrande-Bold"),
+            (NEO, 500., "换站", "GB-W6 Medium"),
+            (NEO, 500., "乗换", "-W4 GB-W6"),
+            (NEO, 700., "一换站", "Bold GB-W6 Bold"),
+        ] {
+            assert_eq!(names(family, weight, words), expected, "{family} {weight} {words}");
         }
     }
     #[test]

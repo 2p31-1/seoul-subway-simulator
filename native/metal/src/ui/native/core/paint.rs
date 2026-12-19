@@ -4,7 +4,7 @@ use super::{
     layout::Tree,
     write::{Draw, Op, Radii, Writer, empty, inside, overlap, shrunk},
 };
-pub use super::write::Glass;
+pub use super::write::{Glass, Shade};
 use crate::canvas::{
     color::Color,
     ffi::{Matrix, Rect},
@@ -13,6 +13,7 @@ use crate::canvas::{
 use std::{
     collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
+    sync::Arc,
 };
 
 #[derive(Default)]
@@ -80,12 +81,16 @@ pub fn behind(under: &Surface, rect: [i32; 4], pixels: &mut [u8]) {
     }
 }
 
-/// A copy of a picture as it looks through frosted panels.
-pub fn veiled(under: &Surface, glass: &[Glass]) -> Surface {
+/// A copy of a picture as it looks through frosted panels, with what it
+/// hides of the scene below each of them.
+pub fn veiled(under: &Surface, glass: &[Glass]) -> (Surface, Vec<Option<Arc<Shade>>>) {
+    let mut shades = vec![None; glass.len()];
+    let full = [0, 0, under.width as i32, under.height as i32];
     let mut s = Surface::new(under.width, under.height);
     s.pixels_mut().copy_from_slice(under.pixels());
-    for g in glass {
+    for (g, shade) in glass.iter().zip(&mut shades) {
         let Some(tile) = blurred(bounds(g), g.sigma, &s) else { continue };
+        *shade = (overlap(bounds(g), full) == full).then(|| tile.shade.clone());
         let [x, y, w, h] = g.rect.map(f64::from);
         let mut outline = Path::default();
         outline.round_rect(Matrix::ONE, Rect { x, y, w, h }, [[f64::from(g.radius); 2]; 4]);
@@ -95,7 +100,7 @@ pub fn veiled(under: &Surface, glass: &[Glass]) -> Surface {
         s.image_in(&tile.image, tile.area, if tile.smooth { 2 } else { 0 });
         s.restore();
     }
-    s
+    (s, shades)
 }
 /// Device pixels of a panel: left, top, right, bottom.
 pub fn bounds(g: &Glass) -> [i32; 4] {
@@ -150,6 +155,13 @@ impl Painter {
         for d in &dirty {
             self.redraw(*d, surface);
         }
+        // The writer lists a panel with each backdrop.
+        let veils = self.ops.iter().filter(|op| matches!(op.draw, Draw::Backdrop(..)));
+        for (g, op) in self.glass.iter_mut().zip(veils) {
+            if overlap(op.bounds, full) == full && let Some(Some(t)) = self.tiles.get(&(op.key, op.below)) {
+                g.shade = Some(t.shade.clone());
+            }
+        }
         dirty
     }
     fn redraw(&mut self, dirty: [i32; 4], surface: &mut Surface) {
@@ -188,6 +200,7 @@ struct Tile {
     image: Image,
     area: Rect,
     smooth: bool,
+    shade: Arc<Shade>,
 }
 
 fn draw(masks: &mut Masks, tiles: &mut Tiles, prints: &mut Prints, op: &Op, s: &mut Surface) {
@@ -418,11 +431,13 @@ fn blurred(bounds: [i32; 4], sigma: f32, s: &Surface) -> Option<Tile> {
             }
         }
     }
+    let alpha = tile.chunks_exact(4).map(|p| p[3]).collect();
+    let shade = Arc::new(Shade { size: (sw as u32, sh as u32), step: f as u32, alpha });
     blur(&mut tile, sw, sh, sigma / f as f32);
     let mut t = Surface::new(sw, sh);
     t.pixels_mut().copy_from_slice(&tile);
     let area = Rect { x: f64::from(b[0]), y: f64::from(b[1]), w: (sw * f) as f64, h: (sh * f) as f64 };
-    Some(Tile { image: t.image(), area, smooth: f > 1 })
+    Some(Tile { image: t.image(), area, smooth: f > 1, shade })
 }
 
 /// A rounded rectangle blurred by a Gaussian.

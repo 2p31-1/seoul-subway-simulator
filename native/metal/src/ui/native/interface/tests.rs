@@ -1,5 +1,6 @@
 use super::*;
 use crate::{
+    edit::{Go, Reach},
     sheet::diagram::{Call, Run},
     start::catalog::{Route, Stop},
 };
@@ -112,6 +113,59 @@ fn stations_are_found_while_a_syllable_is_composed() {
     click(&mut ui, Act::Result(0));
     assert_eq!(ui.pick, Pick { route: 3, stop: 1, way: 1 });
     assert!(ui.open.is_none() && !ui.event(Event::Text("a".into())));
+}
+
+#[test]
+fn text_is_marked_with_the_pointer_and_the_keyboard() {
+    let mut ui = interface();
+    click(&mut ui, Act::Find);
+    ui.event(Event::Text("서울역 133".into()));
+    frame(&mut ui);
+    let [left, top, _, h] = ui.typing().unwrap().rect;
+    let point = |ui: &mut Interface, phase, x| {
+        ui.event(Event::Point { phase, id: 1, x: left + x, y: top + h / 2., touch: false });
+    };
+    // A drag from before the first letter over all of them.
+    point(&mut ui, Phase::Down, 1.);
+    point(&mut ui, Phase::Move, 300.);
+    point(&mut ui, Phase::Up, 300.);
+    assert_eq!(ui.marked().as_deref(), Some("서울역 133"));
+    // With the shift key a click moves the end of what is marked.
+    for (shift, x) in [(false, 300.), (true, 1.)] {
+        ui.now += 1000.;
+        ui.shift(shift);
+        point(&mut ui, Phase::Down, x);
+        point(&mut ui, Phase::Up, x);
+        assert_eq!(ui.marked().is_some(), shift);
+    }
+    assert_eq!(ui.marked().as_deref(), Some("서울역 133"));
+    ui.shift(false);
+    frame(&mut ui);
+    // Two quick clicks at the right edge of a letter choose its word.
+    let end = (0..200).find(|&x| {
+        ui.now += 1000.;
+        for phase in [Phase::Down, Phase::Up] {
+            point(&mut ui, phase, x as f32);
+        }
+        ui.event(Event::Edit(Edit::Go(true, Reach::End, Go::Extend)));
+        ui.marked().as_deref() == Some("서울역")
+    });
+    let end = end.unwrap() as f32;
+    ui.now += 1000.;
+    for _ in 0..2 {
+        ui.now += 100.;
+        for phase in [Phase::Down, Phase::Up] {
+            point(&mut ui, phase, end);
+        }
+    }
+    assert_eq!(ui.marked().as_deref(), Some("서울역"));
+    ui.event(Event::Edit(Edit::Cut));
+    assert_eq!((ui.query().as_str(), ui.marked()), (" 133", None));
+    ui.event(Event::Edit(Edit::All));
+    ui.event(Event::Text("강남".into()));
+    assert_eq!(ui.query(), "강남");
+    ui.event(Event::Key(Key::Escape));
+    assert_eq!(ui.marked(), None);
 }
 
 #[test]
@@ -521,4 +575,52 @@ fn every_kind_of_control_has_its_keys() {
     }
     let [n, h, m] = [Part::Noon, Part::Hour, Part::Minute].map(Some);
     assert_eq!(seen, [n, h, m, None, m, h, n, None]);
+}
+
+/// The system keyboard of a phone lies over the lower part of the window.
+#[test]
+fn what_is_typed_in_stays_above_the_keyboard() {
+    for (width, height, keyboard, insets) in [(402., 874., 336., [62., 0., 34., 0.]), (874., 402., 209., [0., 62., 20., 62.])] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 3. }, true, insets);
+        frame(&mut ui);
+        let area = |ui: &Interface, act| ui.tree.nodes.iter().find(|n| n.action == Some(act)).unwrap().area();
+        let edge = height - keyboard;
+
+        click(&mut ui, Act::Find);
+        let before = area(&ui, Act::Sheet);
+        ui.cover(keyboard);
+        frame(&mut ui);
+        for act in [Act::Query, Act::Sheet, Act::Result(0)] {
+            let [_, y, _, h] = area(&ui, act);
+            assert!(y >= insets[0] && y + h <= edge, "{width}: {act:?} {y} {h}");
+        }
+        ui.cover(0.);
+        frame(&mut ui);
+        assert_eq!(area(&ui, Act::Sheet), before);
+        click(&mut ui, Act::CloseSheet);
+
+        // On its side the panel has to be scrolled first.
+        ui.reveal(Act::StartTime);
+        frame(&mut ui);
+        click(&mut ui, Act::StartTime);
+        ui.cover(keyboard);
+        frame(&mut ui);
+        let [_, y, _, h] = area(&ui, Act::StartTime);
+        assert!(y >= 0. && y + h <= edge, "{width}: {y} {h}");
+        // Nor does the button which stays at the lower end hide it.
+        let bar = |ui: &Interface| ui.tree.nodes.iter().find(|n| n.style.position == Position::Sticky).map_or(edge, |n| n.area()[1]);
+        assert!(y + h <= bar(&ui), "{width}: {y} {h}");
+        ui.cover(0.);
+        frame(&mut ui);
+        // The page is back. The panel stays where it was scrolled to.
+        assert_eq!(ui.lift, 0.);
+
+        click(&mut ui, Act::Settings);
+        click(&mut ui, Act::SceneTime);
+        ui.cover(keyboard);
+        frame(&mut ui);
+        let [_, y, _, h] = area(&ui, Act::SceneTime);
+        assert!(y >= area(&ui, Act::Sheet)[1] && y + h <= bar(&ui), "{width}: {y} {h}");
+    }
 }

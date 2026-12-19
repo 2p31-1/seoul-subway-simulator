@@ -36,33 +36,38 @@ fn decode(c:vec3f)->vec3f {
     return vec4f(encode(textureLoad(source,vec2i(v.position.xy),0).rgb),1.);
 }
 // A quarter of the size: the average of sixteen texels in four samples.
+// What the interface hides below a veil has no share in the blur: the last
+// value is the part which is visible, and the colour is multiplied by it.
 @fragment fn reduce(v:At)->@location(0) vec4f {
     let t=1./vec2f(textureDimensions(source));
-    var c=vec3f(0.);
+    var c=vec4f(0.);
     for(var i=0;i<4;i++){
-        c+=textureSampleLevel(source,bilinear,v.uv+t*(vec2f(f32(i&1),f32(i>>1))*2.-1.),0.).rgb;
+        let uv=v.uv+t*(vec2f(f32(i&1),f32(i>>1))*2.-1.);
+        let seen=1.-textureSampleLevel(page,bilinear,uv*panel.rect.xy,0.).r;
+        c+=vec4f(textureSampleLevel(source,bilinear,uv,0.).rgb,1.)*seen;
     }
-    return vec4f(c*.25,1.);
+    return c*.25;
 }
 @fragment fn smear(v:At)->@location(0) vec4f {
     let t=panel.blur.xy/vec2f(textureDimensions(source));
     let sigma=panel.blur.z;
     let reach=i32(ceil(sigma*3.));
-    var c=textureSampleLevel(source,bilinear,v.uv,0.).rgb;
+    var c=textureSampleLevel(source,bilinear,v.uv,0.);
     var total=1.;
     for(var i=1;i<=reach;i++){
         let w=exp(-.5*f32(i*i)/(sigma*sigma));
-        c+=w*(textureSampleLevel(source,bilinear,v.uv+t*f32(i),0.).rgb+textureSampleLevel(source,bilinear,v.uv-t*f32(i),0.).rgb);
+        c+=w*(textureSampleLevel(source,bilinear,v.uv+t*f32(i),0.)+textureSampleLevel(source,bilinear,v.uv-t*f32(i),0.));
         total+=2.*w;
     }
-    return vec4f(c/total,1.);
+    return c/total;
 }
 @fragment fn frost(v:At)->@location(0) vec4f {
     let half=panel.rect.zw*.5;
     let q=abs(v.position.xy-panel.rect.xy-half)-half+panel.shape.x;
     let d=length(max(q,vec2f(0.)))+min(max(q.x,q.y),0.)-panel.shape.x;
     let cover=clamp(.5-d,0.,1.)*panel.shape.y;
-    return vec4f(textureSampleLevel(source,bilinear,v.uv,0.).rgb,cover);
+    let c=textureSampleLevel(source,bilinear,v.uv,0.);
+    return vec4f(min(c.rgb/max(c.a,1./255.),vec3f(1.)),cover);
 }
 @fragment fn compose(v:At)->@location(0) vec4f {
     let p=vec2i(v.position.xy);
