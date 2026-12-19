@@ -72,3 +72,16 @@ python3 scripts/play/compare.py <결과 폴더> [oksu jayang yongsan gangnam]
 ```sh
 seoul-metal --native --mute --size 640x360 --collect src/render/web/warm.json --play scripts/play/native/warm.txt
 ```
+
+### 메모리
+
+역 표지와 인쇄물은 캔버스로 그린 뒤 GPU에 올린다. 올린 화소는 다시 읽을 일이 없으므로 렌더러가 놓게 한다(`Drawing::uploaded`). 광고와 신호기 렌즈처럼 여러 텍스처가 나눠 쓰는 그림(`Texture::copy`)만 남긴다. 화소를 놓은 그림은 다시 올릴 수 없어, 쓰는 곳이 잠시 없어도 원본이 사라질 때까지 GPU 텍스처를 지우지 않는다.
+
+같은 노선을 여섯 번 오가며 잰 앱의 힙(`scripts/play/native/memory.txt`, 1280x720, 쓰는 중인 양):
+
+| | 3호선 옥수 | 7호선 자양 |
+|---|---|---|
+| 화소를 쥐고 있을 때 | 456~468 MB | 477~489 MB |
+| 놓은 뒤 | 328~353 MB | 323~345 MB |
+
+시스템이 세는 전체 점유는 여섯 번째에 약 2.2 GB로 줄지 않았다. `footprint`로 나누면 그래픽 자원이 약 960 MB, malloc이 잡은 영역이 약 960 MB다. malloc 쪽은 쓰는 중인 양보다 훨씬 크다. 장면을 연 뒤 빈 힙을 시스템에 돌려주게(`malloc_zone_pressure_relief`) 해도 달라지지 않아 넣지 않았다.

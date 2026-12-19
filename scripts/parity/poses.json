@@ -286,6 +286,7 @@
 {"id":"then-terrain-hanyang","route":"K2","station":"한양대","view":"drone","prefs":{"terrain":false},"then":{"terrain":true},"tags":["options","then"],"note":"지형을 켬"},
 {"id":"then-bare-hanyang","route":"K2","station":"한양대","view":"drone","then":{"terrain":false},"tags":["options","then"],"note":"지형을 끔"},
 {"id":"then-roads-oksu","route":"K3","station":"옥수","view":"drone","prefs":{"roads":false,"cars":false},"then":{"roads":true,"cars":true},"tags":["options","then"],"note":"도로와 차를 켬"},
-{"id":"then-noroads-oksu","route":"K3","station":"옥수","view":"drone","then":{"roads":false,"cars":false},"tags":["options","then"],"note":"도로와 차를 끔"}
+{"id":"then-noroads-oksu","route":"K3","station":"옥수","view":"drone","then":{"roads":false,"cars":false},"tags":["options","then"],"note":"도로와 차를 끔"},
+{"id":"world-banghwa-night","route":"Ke","station":"마곡나루","offset":1500,"view":"free","world":[-14046.0,60,-3069.7,-13417,40,-2426],"fov":22,"time":"22:00","tags":["world","night","bridge"],"note":"방화대교 아치와 조명 띠"}
 ]
 }
