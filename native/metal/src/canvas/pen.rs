@@ -475,7 +475,8 @@ impl Pen {
     }
     /// The pixels, when nothing is drawn any more.
     pub fn into_surface(self) -> Surface {
-        self.0.into_inner().surface
+        // A traced pen tells the recorder when it goes, so it stays whole.
+        std::mem::replace(&mut self.0.borrow_mut().surface, Surface::new(1, 1))
     }
     /// The part `from` of an image into the rectangle `to`.
     pub fn draw_image_part(&self, image: &Image, from: [f64; 4], to: [f64; 4]) {
