@@ -129,17 +129,20 @@ pub fn hull(m: Matrix, [x, y, w, h]: Area) -> Area {
 pub struct Tree<A> {
     pub nodes: Vec<Node<A>>,
     open: usize,
+    /// Lines and layers start on parts of a point of this number. Chromium
+    /// takes the pixels of the screen, phones whole points.
+    pub grid: f32,
 }
 impl<A> Tree<A> {
     pub fn new(root: Style) -> Self {
-        let mut tree = Self { nodes: Vec::with_capacity(256), open: 0 };
+        let mut tree = Self { nodes: Vec::with_capacity(256), open: 0, grid: 1. };
         tree.push(root, Content::Boxes);
         tree
     }
     fn push(&mut self, style: Style, content: Content) -> usize {
         let index = self.nodes.len();
         self.nodes.push(Node {
-            taffy: convert(&style, &content),
+            taffy: convert(&quantized(&style, self.grid), &content),
             style,
             action: None,
             enabled: true,
@@ -169,7 +172,7 @@ impl<A> Tree<A> {
     }
     pub fn restyle(&mut self, index: usize, style: Style) {
         let n = &mut self.nodes[index];
-        (n.taffy, n.style) = (convert(&style, &n.content), style);
+        (n.taffy, n.style) = (convert(&quantized(&style, self.grid), &n.content), style);
     }
     /// Add more to a box which was left.
     pub fn reopen(&mut self, index: usize) {
@@ -231,7 +234,8 @@ impl<A> Tree<A> {
         let [sx, sy] = n.style.shift;
         let mut m = outer.then(Matrix::translate(f64::from(x + sx * w), f64::from(y + sy * h)));
         if n.style.whole {
-            let at = [(m.e + 0.5).floor(), (m.f + 0.5).floor()];
+            let k = f64::from(self.grid);
+            let at = [m.e, m.f].map(|v| (v * k + 0.5).floor() / k);
             n.nudge = [(at[0] - m.e) as f32, (at[1] - m.f) as f32];
             [m.e, m.f] = at;
         }
@@ -261,6 +265,28 @@ impl<A> Tree<A> {
     }
 }
 
+/// Browsers keep places and sizes in sixty-fourths of a pixel and cut the
+/// rest. That little decides to which pixel an edge goes.
+fn sixty_fourths(v: f32, grid: f32) -> f32 {
+    let k = grid * 64.;
+    // Not what a chain of sums falls short of.
+    (v * k + 0.02 * v.signum()).trunc() / k
+}
+fn quantized(s: &Style, grid: f32) -> Style {
+    let cut = |l: Length| if let Length::Px(v) = l { Length::Px(sixty_fourths(v, grid)) } else { l };
+    let number = |v: f32| sixty_fourths(v, grid);
+    Style {
+        size: s.size.map(cut),
+        min: s.min.map(cut),
+        max: s.max.map(cut),
+        inset: s.inset.map(cut),
+        basis: cut(s.basis),
+        margin: s.margin.map(cut),
+        padding: s.padding.map(number),
+        gap: s.gap.map(number),
+        ..s.clone()
+    }
+}
 fn part(l: Length) -> LengthPercentage {
     match l {
         Length::Px(v) => LengthPercentage::length(v),
@@ -398,7 +424,11 @@ impl<A> LayoutPartialTree for Tree<A> {
         &self.nodes[usize::from(id)].taffy
     }
     fn set_unrounded_layout(&mut self, id: NodeId, layout: &Layout) {
-        self.nodes[usize::from(id)].layout = *layout;
+        let mut l = *layout;
+        let down = |v: f32| sixty_fourths(v, self.grid);
+        (l.location.x, l.location.y) = (down(l.location.x), down(l.location.y));
+        (l.size.width, l.size.height) = (down(l.size.width), down(l.size.height));
+        self.nodes[usize::from(id)].layout = l;
     }
     fn compute_child_layout(&mut self, id: NodeId, inputs: LayoutInput) -> LayoutOutput {
         if inputs.run_mode == RunMode::PerformHiddenLayout {
@@ -412,7 +442,7 @@ impl<A> LayoutPartialTree for Tree<A> {
                 Content::Text(_) => tree.lines(usize::from(id), inputs),
                 Content::Picture(_) => tree.leaf(usize::from(id), inputs, |_, _| Size::ZERO),
                 Content::Field(f) => {
-                    let (a, d) = inline::metrics(&n.style.text, None);
+                    let (a, d) = inline::metrics(&n.style.text, None, tree.grid);
                     // The label inside a list has a padding of one point.
                     let tall = a + d + if matches!(f, Field::Select(_)) { 2. } else { 0. };
                     let mut out = tree.leaf(usize::from(id), inputs, |_, _| Size { width: 0., height: tall });
@@ -424,6 +454,8 @@ impl<A> LayoutPartialTree for Tree<A> {
             if inputs.run_mode == RunMode::PerformLayout {
                 taffy::compute_oof_layout(tree, id, &mut output);
             }
+            let k = tree.grid;
+            output.size = output.size.map(|v| sixty_fourths(v, k));
             output
         })
     }
@@ -502,10 +534,10 @@ impl<A> Tree<A> {
                 AvailableSpace::MinContent => 0.,
                 AvailableSpace::MaxContent => f32::INFINITY,
             });
-            lines = inline::lines(items, &s.text, s.wrap, limit);
+            lines = inline::lines(items, &s.text, s.wrap, limit, self.grid);
             // Widths round up to the 1/64 px grid of the browser's layout.
             let width = lines.iter().map(|l| l.width).fold(0., f32::max);
-            Size { width: (width * 64.).ceil() / 64., height: lines.iter().map(|l| l.height).sum() }
+            Size { width: (width * self.grid * 64.).ceil() / 64. / self.grid, height: lines.iter().map(|l| l.height).sum() }
         });
         let top = s.padding[0] + s.border[0];
         output.baselines = taffy::Baselines { first: lines.first().map(|l| top + l.baseline), last: lines.last().map(|l| top + l.baseline) };

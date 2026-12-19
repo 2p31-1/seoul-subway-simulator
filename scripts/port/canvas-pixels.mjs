@@ -1,6 +1,7 @@
 // 웹의 캔버스 그리기 함수를 Chrome에서 실제 글꼴로 실행하고 명령, 화소, 글자 폭을 남긴다.
-//   node scripts/port/canvas-pixels.mjs <폴더> <모듈> [--every n] [--only 글자] [--cpu] [--port 5469]
+//   node scripts/port/canvas-pixels.mjs <폴더> <모듈> [--every n [--from k]] [--only 글자] [--cpu] [--port 5469]
 // 게임처럼 GPU 캔버스에 그린다. --cpu는 장면 묶음을 기록할 때와 같은 CPU 캔버스다.
+// --every n은 n장마다 한 장, --from k는 그 가운데 k번째(0부터)다. 큰 모듈은 k를 바꿔 나누어 본다.
 // 모듈은 scripts/port/canvas/<모듈>.mjs. 결과 <모듈>-<n>.scn은 예제 canvas-replay가 읽는다.
 import {createServer} from 'node:http'
 import {createReadStream,createWriteStream,existsSync,statSync} from 'node:fs'
@@ -13,7 +14,7 @@ import {rolldown} from 'rolldown'
 import {openBrowser} from '../parity/web.mjs'
 
 const {values:opt,positionals:[out,name]}=parseArgs({allowPositionals:true,options:{port:{type:'string',default:'5469'},
-  every:{type:'string',default:'1'},only:{type:'string',default:''},cpu:{type:'boolean',default:false}}})
+  every:{type:'string',default:'1'},from:{type:'string',default:'0'},only:{type:'string',default:''},cpu:{type:'boolean',default:false}}})
 if(!out||!name||!/^[\w-]+$/.test(name)){console.error('canvas-pixels.mjs <폴더> <모듈> [--every n] [--only 글자]');process.exit(2)}
 const folder=resolve(out),root=fileURLToPath(new URL('../../',import.meta.url))
 await mkdir(folder,{recursive:true})
@@ -55,6 +56,6 @@ try{
   page.on('pageerror',e=>console.error('page:',e.stack))
   page.on('console',m=>{if(m.type()==='error')console.error('page:',m.text().slice(0,1500))})
   await page.goto('http://127.0.0.1:'+server.address().port+'/')
-  const result=await page.evaluate(v=>window.pixels(v),{name,every:+opt.every,only:opt.only,cpu:opt.cpu})
+  const result=await page.evaluate(v=>window.pixels(v),{name,every:+opt.every,from:+opt.from,only:opt.only,cpu:opt.cpu})
   console.log(JSON.stringify(result))
 }finally{await browser.close();server.close()}

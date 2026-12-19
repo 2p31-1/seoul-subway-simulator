@@ -30,6 +30,18 @@ struct Format {
     reserved: u32,
 }
 
+const FORMAT: Format = Format {
+    rate: RATE as f64,
+    id: u32::from_be_bytes(*b"lpcm"),
+    flags: 1 | 8, // kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked
+    packet_bytes: 8,
+    packet_frames: 1,
+    frame_bytes: 8,
+    channels: 2,
+    bits: 32,
+    reserved: 0,
+};
+
 // AudioQueueBuffer prefix. The packet-description fields are not
 // used by constant-width LPCM. The queue allocates and frees buffers.
 #[repr(C)]
@@ -210,17 +222,13 @@ impl Queue {
 
 impl Device {
     fn open(state: &Arc<State>) -> Option<Self> {
-        let format = Format {
-            rate: RATE as f64,
-            id: u32::from_be_bytes(*b"lpcm"),
-            flags: 1 | 8, // kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked
-            packet_bytes: 8,
-            packet_frames: 1,
-            frame_bytes: 8,
-            channels: 2,
-            bits: 32,
-            reserved: 0,
-        };
+        let device = Self::prime(state)?;
+        // SAFETY: a live queue with its buffers enqueued.
+        (unsafe { AudioQueueStart(device.raw, ptr::null()) } == 0).then_some(device)
+    }
+
+    /// A queue with its buffers, not started: no hardware is in use yet.
+    fn prime(state: &Arc<State>) -> Option<Self> {
         let link = Arc::new(Link {
             state: state.clone(),
             closed: AtomicBool::new(false),
@@ -230,7 +238,7 @@ impl Device {
         // A null run loop gives AudioToolbox its own playback thread.
         unsafe {
             let status = AudioQueueNewOutput(
-                &format,
+                &FORMAT,
                 refill,
                 Arc::as_ptr(&link).cast_mut().cast(),
                 ptr::null_mut(),
@@ -260,7 +268,7 @@ impl Device {
                     return None;
                 }
             }
-            (AudioQueueStart(raw, ptr::null()) == 0).then_some(device)
+            Some(device)
         }
     }
 
@@ -330,7 +338,10 @@ impl Drop for Device {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::rail::{Mixer, Train};
+    use crate::audio::{
+        music::Tune,
+        rail::{Mixer, Train},
+    };
 
     /// On iOS the first queue may fail while the session is being activated,
     /// and the system may tear one down in a ride.
@@ -348,5 +359,145 @@ mod tests {
         assert!(!queue.state.engine.lock().unwrap().riding());
         queue.offline = true;
         assert!(queue.audible());
+    }
+
+    /// AudioToolbox's mode for exports: the queue and its callback work as
+    /// for a device, but the samples end up in memory and no hardware runs.
+    mod export {
+        use super::*;
+
+        #[repr(C)]
+        struct Layout {
+            tag: u32,
+            bitmap: u32,
+            descriptions: u32,
+        }
+        #[repr(C)]
+        struct Time {
+            sample: f64,
+            host: u64,
+            scalar: f64,
+            word: u64,
+            smpte: [u32; 6],
+            flags: u32,
+            reserved: u32,
+        }
+        #[link(name = "AudioToolbox", kind = "framework")]
+        unsafe extern "C" {
+            fn AudioQueueSetOfflineRenderFormat(queue: Handle, format: *const Format, layout: *const Layout) -> i32;
+            fn AudioQueueOfflineRender(queue: Handle, time: *const Time, buffer: *mut Buffer, frames: u32) -> i32;
+        }
+
+        pub struct Export {
+            _device: Device,
+            raw: Handle,
+            buffer: *mut Buffer,
+            at: f64,
+        }
+
+        impl Export {
+            /// What `Device::open` does, with the output turned to memory
+            /// before the start.
+            pub fn open(state: &Arc<State>) -> Self {
+                let device = Device::prime(state).unwrap();
+                let raw = device.raw;
+                let layout = Layout { tag: 101 << 16 | 2, bitmap: 0, descriptions: 0 };
+                let mut buffer = ptr::null_mut();
+                // SAFETY: a live queue. It starts only once it is certain
+                // that nothing can be heard.
+                unsafe {
+                    assert_eq!(AudioQueueSetOfflineRenderFormat(raw, &FORMAT, &layout), 0);
+                    assert_eq!(AudioQueueAllocateBuffer(raw, BYTES, &mut buffer), 0);
+                    assert_eq!(AudioQueueStart(raw, ptr::null()), 0);
+                }
+                let mut export = Self { _device: device, raw, buffer, at: 0. };
+                export.render(0);
+                export
+            }
+
+            fn render(&mut self, frames: u32) -> Vec<f32> {
+                let time = Time {
+                    sample: self.at,
+                    host: 0,
+                    scalar: 0.,
+                    word: 0,
+                    smpte: [0; 6],
+                    flags: 1,
+                    reserved: 0,
+                };
+                // SAFETY: the buffer belongs to this queue, holds FRAMES
+                // and is never enqueued.
+                let samples = unsafe {
+                    assert_eq!(AudioQueueOfflineRender(self.raw, &time, self.buffer, frames), 0);
+                    std::slice::from_raw_parts((*self.buffer).data, (*self.buffer).size as usize / 4)
+                };
+                self.at += (samples.len() / 2) as f64;
+                samples.to_vec()
+            }
+
+            /// The next samples. The queue's thread may need a moment.
+            pub fn take(&mut self, samples: usize) -> Vec<f32> {
+                let start = std::time::Instant::now();
+                let mut out = Vec::new();
+                while out.len() < samples {
+                    let left = (samples - out.len()) / 2;
+                    let more = self.render(left.min(FRAMES) as u32);
+                    if more.is_empty() {
+                        assert!(start.elapsed().as_secs() < 120, "{} of {samples}", out.len());
+                        std::thread::yield_now();
+                    }
+                    out.extend(more);
+                }
+                out
+            }
+        }
+    }
+
+    /// A tune of 10 s tells by its samples whether any is lost or repeated.
+    fn tune() -> (Command, Vec<f32>) {
+        let wave: Vec<f32> = (1..=480_000u32).map(|i| i.wrapping_mul(2_654_435_761) as f32 / u32::MAX as f32 * 0.4).collect();
+        let channels = Arc::new([wave.clone(), wave.iter().map(|x| -x).collect()]);
+        (Command::Speech(Tune { id: 7, volume: 1., hz: RATE, channels }), wave)
+    }
+
+    /// Without the silence the queue was primed with.
+    fn sounding(out: &[f32]) -> &[f32] {
+        let silence = out.iter().take_while(|x| **x == 0.).count();
+        println!("{} frames of silence", silence / 2);
+        assert!(silence <= 3 * 2 * FRAMES);
+        &out[silence..]
+    }
+
+    #[test]
+    fn the_queue_plays_what_the_engine_renders() {
+        let queue = Queue::idle(false);
+        let (line, wave) = tune();
+        queue.state.engine.lock().unwrap().receive(line);
+        let mut export = export::Export::open(&queue.state);
+        let out = export.take(2 * 490_000);
+        let rest = sounding(&out);
+        for (i, pair) in rest.chunks(2).enumerate() {
+            let x = wave.get(i).copied().unwrap_or(0.);
+            assert!((pair[0] - x).abs() < 1e-6 && (pair[1] + x).abs() < 1e-6, "{i}: {pair:?} {x}");
+        }
+        assert_eq!(queue.spoken(), [(7, true), (7, false)]);
+    }
+
+    /// The system tears a queue down in a ride. The next goes on.
+    #[test]
+    fn another_queue_goes_on_where_the_last_one_ended() {
+        let queue = Queue::idle(false);
+        let (line, wave) = tune();
+        queue.state.engine.lock().unwrap().receive(line);
+        let mut first = export::Export::open(&queue.state);
+        first.take(2 * 48_000);
+        drop(first);
+        let out = export::Export::open(&queue.state).take(2 * 48_000);
+        let rest = sounding(&out);
+        // At most the buffers which the first had filled in advance are lost.
+        let found = (48_000 - 3 * FRAMES..=48_000 + 3 * FRAMES)
+            .find(|&at| (0..40_000).all(|i| (rest[2 * i] - wave[at + i]).abs() < 1e-6));
+        println!("goes on at {found:?}");
+        assert!(found.is_some());
     }
 }

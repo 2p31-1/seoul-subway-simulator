@@ -51,8 +51,12 @@ const variants={
   help:{'':''},
   schedule:{'':'',third:`$('.d-list button:nth-child(3)').dispatchEvent(new MouseEvent('mouseenter'))`,booked:`$('.d-list button').click()`}
 }
-const browser=await chromium.launch({...(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'}),headless:true,
-  args:['--mute-audio','--force-color-profile=srgb','--hide-scrollbars','--disable-gpu']})
+// Scale 2 as on a real screen: Chromium then rounds lines and layers to device
+// pixels. With the scale of the developer tools it rounds to whole points, as
+// WebKit does on a phone.
+const browsers=new Map()
+const launch=scale=>chromium.launch({...(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'}),headless:true,
+  args:['--mute-audio','--force-color-profile=srgb','--hide-scrollbars','--disable-gpu','--force-device-scale-factor='+scale]})
 function state(){
   const $=s=>document.querySelector(s),text=s=>$(s)?.textContent??'',dialog=$('#sheet')
   const of=id=>{const e=$(id);return e?.selectedOptions[0]?.textContent??''}
@@ -74,8 +78,12 @@ function state(){
 try{
   for(const name of Object.keys(variants).filter(n=>!argv.length||argv.includes(n)))for(const {name:size,width,height,scale,insets,touch} of sizes){
     // The map keeps its place only as long as the window keeps its size.
-    const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:scale,locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block',reducedMotion:'reduce',hasTouch:touch,isMobile:touch})
+    const real=touch?1:scale
+    if(!browsers.has(real))browsers.set(real,await launch(real))
+    const context=await browsers.get(real).newContext({...(touch?{viewport:{width,height},deviceScaleFactor:scale,hasTouch:true,isMobile:true}:{viewport:null}),
+      locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block',reducedMotion:'reduce'})
     const page=await context.newPage(),cdp=await context.newCDPSession(page),[top,right,bottom,left]=insets
+    if(!touch)await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:0,mobile:false})
     if(touch)await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{top,right,bottom,left,topMax:top,rightMax:right,bottomMax:bottom,leftMax:left}})
     page.setDefaultTimeout(180000)
     page.on('pageerror',e=>console.log('  page error',e.message))
@@ -111,9 +119,10 @@ try{
       mkdirSync(dir,{recursive:true})
       const data=await page.evaluate(`({...(${state})(),map:window.__map,art:document.querySelector('#s-vehicle img').getAttribute('src').split('/').at(-1),boxes:__measure()})`)
       writeFileSync(file+'.json',JSON.stringify({size:[width,height,scale],insets,touch,...data}))
-      await page.screenshot({path:file+'.png'})
+      const {data:png}=await cdp.send('Page.captureScreenshot',{format:'png'})
+      writeFileSync(file+'.png',Buffer.from(png,'base64'))
     }
     console.log(size,name)
     await context.close()
   }
-}finally{await browser.close()}
+}finally{for(const browser of browsers.values())await browser.close()}

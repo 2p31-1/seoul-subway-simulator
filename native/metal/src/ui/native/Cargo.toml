@@ -15,4 +15,7 @@ serde_json = "1"
 taffy = { version = "0.17", default-features = false, features = ["std", "flexbox", "grid", "block_layout", "content_size"] }
 
 [dev-dependencies]
+bytemuck = "1"
 png = "0.18"
+pollster = "0.4"
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "metal", "wgsl"] }

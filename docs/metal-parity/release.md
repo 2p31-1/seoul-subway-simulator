@@ -46,7 +46,7 @@ TEAM_ID=<팀 ID> ARCHIVE=native/metal/target/testflight/<빌드 번호>/SeoulMet
     native/metal/scripts/testflight.sh upload
 ```
 
-결과는 `native/metal/target/testflight/<빌드 번호>/`에 남습니다. 창은 열지 않습니다. 샌드박스 검사 화면은 같은 폴더의 `sandbox.png`입니다.
+결과는 `native/metal/target/testflight/<빌드 번호>/`에 남습니다. 창은 열지 않습니다. 샌드박스 검사 화면은 같은 폴더의 `K3-*.png`, `K5-*.png`입니다.
 
 - **버전**: `native/metal/Cargo.toml`의 `version`이 `CFBundleShortVersionString`이 됩니다.
 - **빌드 번호**: 기본값은 UTC 기준 `yymmddHHMM`입니다. `BUILD_NUMBER`로 바꿀 수 있으나 같은 버전의 이전 업로드보다 커야 합니다.
@@ -85,7 +85,7 @@ xcrun altool --build-status --delivery-id <업로드 ID> --api-key <키 ID> --ap
 - AudioQueue 출력과 `/usr/bin/say`의 음성 목록·합성은 같은 엔타이틀먼트를 붙인 별도 시험 프로그램에서 확인했습니다. 무음 버퍼와 파일 출력으로 검사했으며, 배포된 앱에서 실제로 들리는지는 TestFlight 설치 후 확인해야 합니다.
 - 사용자가 지정한 `--capture` 경로는 앱 컨테이너 밖이면 거부됩니다.
 
-`testflight.sh archive`는 앱 사본에 `.check`를 붙인 번들 ID와 임시 서명을 적용해 이 환경에서 한 장면을 렌더합니다. 이어 컨테이너 밖에 쓰기가 실패하는지 검사합니다. 별도 ID를 쓰는 것은 설치된 TestFlight 앱의 컨테이너와 섞이지 않게 하기 위해서입니다. 배포용으로 서명된 앱은 TestFlight나 App Store를 거쳐 설치해야 하므로 로컬에서 직접 실행하지 않고 서명만 검증합니다.
+`testflight.sh archive`는 앱 사본에 `.check`를 붙인 번들 ID와 임시 서명을 적용해 이 환경에서 컨테이너 밖에 쓰기가 실패하는지 검사하고, 이어 시작 화면과 두 역의 장면을 그립니다. 만들어 둔 아카이브는 `ARCHIVE=<경로> testflight.sh check`로 다시 검사합니다. 별도 ID를 쓰는 것은 설치된 TestFlight 앱의 컨테이너와 섞이지 않게 하기 위해서입니다. 배포용으로 서명된 앱은 TestFlight나 App Store를 거쳐 설치해야 하므로 로컬에서 직접 실행하지 않고 서명만 검증합니다.
 
 ## 문제 해결
 

@@ -6,10 +6,10 @@
 //! `cargo run --release --example draw_replay -- <폴더> [이름에 든 글자]`
 //! 결과는 같은 폴더의 `<이름>.png`(웹 | Metal | 차이 8배)와 표준 출력이다.
 #[allow(dead_code)]
-#[path = "../src/render/web/glsl.rs"]
+#[path = "../src/render/web/shaders/glsl.rs"]
 mod glsl;
 #[allow(dead_code)]
-#[path = "../src/render/web/skins.rs"]
+#[path = "../src/render/web/shaders/skins.rs"]
 mod skins;
 
 use serde::Deserialize;

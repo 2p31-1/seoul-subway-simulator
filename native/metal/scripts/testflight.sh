@@ -1,6 +1,7 @@
 #!/bin/bash
 # Build, sign and upload the Metal app to App Store Connect.
 #   testflight.sh archive   build the app, test it in the sandbox, make an archive
+#   testflight.sh check     test an existing ARCHIVE in the sandbox again
 #   testflight.sh export    archive, then write a signed installer package
 #   testflight.sh upload    archive, export, then send the build to TestFlight
 #
@@ -13,8 +14,8 @@
 #                 optional API key; otherwise the account in Xcode is used
 set -euo pipefail
 action="${1:-archive}"
-case "$action" in archive | export | upload) ;; *)
-    sed -n '2,15s/^# \{0,1\}//p' "$0"
+case "$action" in archive | check | export | upload) ;; *)
+    sed -n '2,16s/^# \{0,1\}//p' "$0"
     exit 2
     ;;
 esac
@@ -24,7 +25,7 @@ if [[ -n "${ARCHIVE:-}" ]]; then
 fi
 cd "$(dirname "$0")/.."
 here="$PWD"
-if [[ "$action" != archive ]]; then : "${TEAM_ID:?Set TEAM_ID to the Apple Developer team}"; fi
+if [[ "$action" == export || "$action" == upload ]]; then : "${TEAM_ID:?Set TEAM_ID to the Apple Developer team}"; fi
 build="${BUILD_NUMBER:-$(date -u +%y%m%d%H%M)}"
 out="$here/target/testflight/$build"
 archive="${ARCHIVE:-$out/SeoulMetal.xcarchive}"
@@ -109,6 +110,13 @@ check_sandbox() {
     container="$HOME/Library/Containers/$id"
     plutil -replace CFBundleIdentifier -string "$id" "$app/Contents/Info.plist"
     codesign --force --sign - --timestamp=none --options runtime --entitlements "$entitlements" "$app"
+    # A path outside the container must be refused. This first run also
+    # makes the container.
+    if (cd / && env -u SEOUL_DATA "$app/Contents/MacOS/seoul-metal" --mute --capture "$out/escape.png") >/dev/null 2>&1 ||
+        [[ -e "$out/escape.png" ]]; then
+        echo "The app is not sandboxed" >&2
+        exit 1
+    fi
     # The window's own code from the bundled files only: start screen, an elevated
     # station (Line 3) and an underground one (Line 5), with frame times.
     local route
@@ -120,12 +128,6 @@ check_sandbox() {
         grep -q "^stage = On" "$out/scene-$route.log" || { echo "The $route scene did not start" >&2; exit 1; }
         cp "$container/Data/tmp/$route"-{menu,drive}.png "$out/"
     done
-    # A path outside the container must be refused.
-    if (cd / && env -u SEOUL_DATA "$app/Contents/MacOS/seoul-metal" --mute --capture "$out/escape.png") >/dev/null 2>&1 ||
-        [[ -e "$out/escape.png" ]]; then
-        echo "The app is not sandboxed" >&2
-        exit 1
-    fi
     rm -rf "$check" "$container"
     echo "Sandbox renders: $out/{K3,K5}-{menu,drive}.png"
 }
@@ -161,9 +163,11 @@ check_package() {
 if [[ -z "${ARCHIVE:-}" ]]; then
     make_archive
     check_sandbox
+elif [[ "$action" == check ]]; then
+    check_sandbox
 fi
 echo "Archive: $archive"
-if [[ "$action" != archive ]]; then
+if [[ "$action" == export || "$action" == upload ]]; then
     export_archive export
     check_package
 fi

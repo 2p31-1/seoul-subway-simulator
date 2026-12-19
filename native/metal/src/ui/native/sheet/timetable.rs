@@ -41,8 +41,8 @@ pub fn chart_size(s: &Space) -> [f32; 2] {
     let wide = (0.94 * s.width).min(690.).min(s.width - 34.);
     if s.small() { [wide - 26., (0.25 * s.height).clamp(150., 225.)] } else { [wide - 48., (0.27 * s.height).clamp(140., 245.)] }
 }
-pub fn train_row_height(small: bool) -> f32 {
-    let tall = line_height(Type::new(13., 400., WHITE)) + 25.;
+pub fn train_row_height(small: bool, grid: f32) -> f32 {
+    let tall = line_height(Type::new(13., 400., WHITE), grid) + 25.;
     if small { tall.max(48.) } else { tall }
 }
 
@@ -111,7 +111,7 @@ impl Table<'_> {
             above = 14. * 1.85 + 28.;
         }
         // Only rows which can be seen.
-        let tall = train_row_height(small);
+        let tall = train_row_height(small, ui.tree.grid);
         let last = (above + self.rows.len() as f32 * tall - visible).max(0.);
         let first = (((self.scroll.clamp(0., last) - above).max(0.) / tall) as usize).min(self.rows.len());
         let end = (first + (visible / tall) as usize + 2).min(self.rows.len());

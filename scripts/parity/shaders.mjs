@@ -1,6 +1,6 @@
 // Record every GLSL program the web build links while drawing the poses.
 // node scripts/parity/shaders.mjs <결과 폴더> [포즈 id | 접두사* | @태그 ...]
-// The pairs are the test data for native/metal/src/render/web/glsl.rs.
+// The pairs are the test data for native/metal/src/render/web/shaders/glsl.rs.
 import {createHash} from 'node:crypto'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'

@@ -120,8 +120,9 @@ fn clusters(items: &[Item], wrap: Wrap) -> Vec<Cluster> {
 }
 
 /// Break into lines. `limit` is zero for the narrowest, infinite for the
-/// widest arrangement. `strut` is the type of an empty line.
-pub fn lines(items: &[Item], strut: &Type, wrap: Wrap, limit: f32) -> Vec<Line> {
+/// widest arrangement. `strut` is the type of an empty line, `grid` as in
+/// `metrics`.
+pub fn lines(items: &[Item], strut: &Type, wrap: Wrap, limit: f32, grid: f32) -> Vec<Line> {
     let mut rows: Vec<Vec<Cluster>> = vec![Vec::new()];
     let mut x = 0.;
     // Tolerate rounding between measuring and placing the same text.
@@ -162,13 +163,13 @@ pub fn lines(items: &[Item], strut: &Type, wrap: Wrap, limit: f32) -> Vec<Line> 
     let mut top = 0.;
     rows.into_iter()
         .map(|row| {
-            let (mut ascent, mut descent) = metrics(strut, None);
+            let (mut ascent, mut descent) = metrics(strut, None, grid);
             let mut line = Line { top, ..Line::default() };
             let mut x = 0.;
             let space = row.last().map_or(0., |c| c.space);
             for c in row {
                 let item = &items[c.item];
-                let (a, d) = metrics(&item.style, Some((&item.shape, c.range.clone())));
+                let (a, d) = metrics(&item.style, Some((&item.shape, c.range.clone())), grid);
                 (ascent, descent) = (ascent.max(a), descent.max(d));
                 match line.fragments.last_mut() {
                     Some(f) if f.item == c.item && f.range.end == c.range.start => {
@@ -204,15 +205,17 @@ pub fn aligned(lines: &mut [Line], align: Align, width: f32) {
     }
 }
 
-/// Space a type claims above and below the baseline.
-pub fn metrics(t: &Type, text: Option<(&Shape, Range<usize>)>) -> (f32, f32) {
+/// Space a type claims above and below the baseline. Browsers round it to
+/// pixels of the screen, of which `grid` make a point.
+pub fn metrics(t: &Type, text: Option<(&Shape, Range<usize>)>, grid: f32) -> (f32, f32) {
     let f = font::primary(&t.spec());
     let height = match t.line {
         LineHeight::Normal => {
             let spaced = |f: &font::Font| {
-                let gap = f.gap.round();
+                let [ascent, descent, gap] = f.enlarged(grid);
+                let gap = gap.round();
                 let half = (gap / 2.).floor();
-                (f.ascent + half, f.descent + gap - half)
+                ((ascent + half) / grid, (descent + gap - half) / grid)
             };
             let first = spaced(&f);
             let Some((shape, range)) = text else { return first };
@@ -226,8 +229,9 @@ pub fn metrics(t: &Type, text: Option<(&Shape, Range<usize>)>) -> (f32, f32) {
         LineHeight::Number(n) => n * t.size,
         LineHeight::Px(v) => v,
     };
+    let [ascent, descent, _] = f.enlarged(grid);
     // Layout positions are multiples of 1/64 px.
-    let height = (height * 64. + 0.01).floor() / 64.;
-    let ascent = f.ascent + ((height - f.ascent - f.descent) / 2.).floor();
-    (ascent, height - ascent)
+    let height = (height * grid * 64. + 0.01).floor() / 64.;
+    let ascent = ascent + ((height - ascent - descent) / 2.).floor();
+    (ascent / grid, (height - ascent) / grid)
 }

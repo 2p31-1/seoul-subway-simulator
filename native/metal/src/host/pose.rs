@@ -21,6 +21,7 @@ use seoul_port::scene::world::{RailWorld, lighting::probe_position, view::Mode};
 use seoul_port::seoul::city::set_source_dir;
 use seoul_port::seoul::environment::{Preferences, Quality, Weather, environmental_start};
 use seoul_port::seoul::network::{Database, boardable, departure, seoul_network};
+use seoul_port::seoul::service::{Booking, departures, read_runs, runs_file};
 use seoul_port::simulation::{self, Phase, Reverser, Simulation};
 use serde::Deserialize;
 use std::path::Path;
@@ -55,6 +56,24 @@ pub struct Pose {
     foglight: bool,
     elapsed: f64,
     vehicle: String,
+    /// The first train of the weekday timetable from `HH:MM`.
+    service: Option<String>,
+    prefs: Choices,
+}
+/// Settings other than those of the game, under their names there.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default)]
+struct Choices {
+    quality: String,
+    terrain: bool,
+    roads: bool,
+    cars: bool,
+    passengers: bool,
+}
+impl Default for Choices {
+    fn default() -> Self {
+        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true }
+    }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default)]
@@ -86,6 +105,8 @@ impl Default for Pose {
             foglight: false,
             elapsed: 3.,
             vehicle: "312025".into(),
+            service: None,
+            prefs: Choices::default(),
         }
     }
 }
@@ -149,12 +170,25 @@ impl Posed {
         let at = at.ok_or_else(|| format!("역 없음 {} {}", pose.route, pose.station))?;
         let from = Self::origin(pose, stops.len(), at, |i| boardable(&pose.route, &stops[i].name));
         let from = from.ok_or("출발역 없음")?;
-        let (plan, tracks) = departure(&database, &pose.route, from, pose.dir, None, Some(&pose.vehicle));
+        let booking = match &pose.service {
+            Some(time) => Some(Self::booking(pose, time, from)?),
+            None => None,
+        };
+        let (plan, tracks) = departure(&database, &pose.route, from, pose.dir, booking.as_ref(), Some(&pose.vehicle));
+        let start = plan.service.as_ref().map(|s| s.start);
         let course = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
         let made = Simulation::new(course.clone(), Arc::new(plan), simulation::Mode::Drive);
         let mut sim = made.map_err(|_| "종점에서 출발할 수 없음")?;
         let prefs = Preferences {
-            quality: Quality::High,
+            quality: match pose.prefs.quality.as_str() {
+                "high" => Quality::High,
+                "low" => Quality::Low,
+                other => return Err(format!("화질 {other}")),
+            },
+            terrain: pose.prefs.terrain,
+            roads: pose.prefs.roads,
+            cars: pose.prefs.cars,
+            passengers: pose.prefs.passengers,
             time: pose.time.clone(),
             weather: Weather::parse(&pose.weather).ok_or_else(|| format!("날씨 {}", pose.weather))?,
             shake: false,
@@ -165,12 +199,22 @@ impl Posed {
             Some(date) => noon(date).ok_or_else(|| format!("날짜 {date}"))?,
             None => today(),
         };
-        sim.environment_start = environmental_start(&prefs, 0., wall, None);
+        sim.environment_start = environmental_start(&prefs, 0., wall, start);
         let mut world = RailWorld::open(&sim, &network, Mode::Cab, aspect, sink)?;
         // The web draws the first station before the train is moved. The
         // cars on its roads set out then.
         world.render(&sim, &prefs, 1e6, 0., true, sink);
         Ok(Self { sim, world, prefs, now: 1e6, station: [stops[at].code.clone(), stops[at].name.clone()] })
+    }
+
+    /// The first departure from `time` on.
+    fn booking(pose: &Pose, time: &str, from: usize) -> Result<Booking, String> {
+        let (h, m) = time.split_once(':').and_then(|(h, m)| Some((h.parse::<f64>().ok()?, m.parse::<f64>().ok()?))).ok_or("service HH:MM")?;
+        let file = seoul_port::seoul::city::read(&format!("data/{}", runs_file(&pose.route, 0.)))?;
+        let runs = read_runs(&file, &pose.route).map_err(|e| format!("시간표: {e}"))?;
+        let all = departures(&runs, &pose.route, from, pose.dir, 0.);
+        let found = all.into_iter().find(|b| b.run.calls[b.at].dep >= h * 3600. + m * 60.);
+        found.ok_or_else(|| format!("시간표에 없음 {} {time}", pose.route))
     }
 
     /// The trip begins at a platform, so a place before one needs an
@@ -226,7 +270,7 @@ impl Posed {
             probe: probe_position(course, course.nearest(world.view.eye_distance).index),
             hidden_from_probe: &hidden,
             size,
-            low: false,
+            low: self.prefs.quality == Quality::Low,
         };
         renderer.frame(&frame, size)
     }

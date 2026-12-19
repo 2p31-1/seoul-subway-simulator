@@ -150,10 +150,12 @@ impl Pass {
         if self.sized.as_ref().is_none_or(|s| s.size != size) {
             let drawn = g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::RENDER_ATTACHMENT;
             let view = |label, size| texture(device, label, size, PLAIN, drawn).create_view(&Default::default());
-            let page = texture(device, "Interface", size, PLAIN, g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST);
+            let written = g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST;
+            let page = texture(device, "Interface", size, PLAIN, written);
             self.sized = Some(Sized {
                 size,
-                scene: texture(device, "Scene", size, self.format, drawn),
+                // Tests put a picture there.
+                scene: texture(device, "Scene", size, self.format, if cfg!(test) { drawn | written } else { drawn }),
                 mix: view("Scene and panels", size),
                 page_view: page.create_view(&Default::default()),
                 page,

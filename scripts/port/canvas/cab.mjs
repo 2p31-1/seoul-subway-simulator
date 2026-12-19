@@ -1,5 +1,5 @@
 // 운전실 화면. 계통마다 운행·제동·문 상태를 섞어 고른다.
-import {network,trip,courseInput} from '../fixture.mjs'
+import {transfers,trip,courseInput} from '../fixture.mjs'
 import {getTrainSpec} from '../../../src/train/fleet.ts'
 import {airportDisplay} from '../../../src/train/airport-display.ts'
 import {RouteMonitor} from '../../../src/train/metro-desk.ts'
@@ -10,7 +10,7 @@ import {ChangeoverState} from '../../../src/seoul/changeover.ts'
 import {random} from '../../../src/scene/geometry.ts'
 
 export default async({draw,give})=>{
-  const net=await network(),rng=random(20261219),pick=n=>Math.floor(rng()*n),one=list=>list[pick(list.length)]
+  const net=await transfers(),rng=random(20261219),pick=n=>Math.floor(rng()*n),one=list=>list[pick(list.length)]
   const notches=[-9,-8,-3,-1,0,0,1,5],doors=[0,0,.004,.35,1]
   const speed=()=>rng()<.2?0:pick(1100)/10,limit=()=>one([0,25,45,60,80,110])
   function brakes(){
