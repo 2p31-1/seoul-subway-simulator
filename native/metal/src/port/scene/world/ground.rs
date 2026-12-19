@@ -634,10 +634,15 @@ impl GroundStream {
             Plot::Terrain(cell) => {
                 sink.set_draw_visible(id, usize::from(terrain), false);
                 self.far_last = None;
+                // The hill in its place would cover the track for a frame.
+                if let Some(hill) = self.far.remove(&cell) {
+                    self.wanted.remove(&Plot::Far(cell));
+                    hill.remove(&kit, sink);
+                }
                 self.terrain.insert(cell, shown)
             }
             Plot::Far(cell) => {
-                sink.set_node_visible(id, 0, self.far_shown);
+                sink.set_node_visible(id, 0, self.far_shown && !self.terrain.contains_key(&cell));
                 self.far.insert(cell, shown)
             }
             Plot::Power(k, high) => {
