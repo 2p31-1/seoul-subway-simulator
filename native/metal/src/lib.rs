@@ -7,16 +7,30 @@ mod audio;
 pub(crate) use seoul_canvas as canvas;
 #[cfg(target_os = "macos")]
 pub mod cli;
+/// Only `--ride-sound`, to check the voices and the mixer of iOS without its
+/// app: `xcrun simctl spawn <device> seoul-metal --ride-sound ...`.
+#[cfg(all(target_os = "ios", target_abi = "sim"))]
+pub mod cli {
+    pub fn run() -> Result<(), String> {
+        let args: Vec<_> = std::env::args().skip(1).collect();
+        let usage = || Err("--ride-sound 노선 방향(1|-1) 역 초 파일.wav".into());
+        crate::audio::record::command(&args).unwrap_or_else(usage)
+    }
+}
 #[cfg(target_vendor = "apple")]
 mod host;
 // There the web page runs in a WKWebView and sends the same scene packets.
 #[cfg(any(target_os = "ios", test))]
 #[path = "host/ios_view.rs"]
 mod ios_view;
+mod pages;
 mod render;
 mod sim;
 #[allow(dead_code)]
 mod ui;
+
+#[global_allocator]
+static MEMORY: pages::Pages = pages::Pages;
 
 static RESOURCES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 

@@ -92,6 +92,9 @@ pub struct Native {
     requests: Vec<Request>,
     window: Window,
     fingers: Vec<Finger>,
+    /// The mouse is over the interface, and one of its buttons is down.
+    over: bool,
+    pub pressed: bool,
     /// Distance of two fingers.
     spread: f64,
     now: f64,
@@ -199,6 +202,8 @@ impl Native {
             requests: vec![],
             window,
             fingers: vec![],
+            over: false,
+            pressed: false,
             spread: 0.,
             now: 0.,
             wall: 0.,
@@ -313,23 +318,49 @@ impl Native {
         let used = self.with(|session, scene| session.event(scene, event.clone()));
         match event {
             Event::Point { phase, id, x, y, touch } => self.point(phase, id, [x, y], touch, used),
-            Event::Leave => self.look(|scene| scene.follow_mouse(0., 0.)),
+            Event::Leave => {
+                self.over = false;
+                self.look_ahead();
+            }
             Event::Blur => self.fingers.clear(),
             _ => (),
         }
         used
     }
+    /// Whether the mouse was last seen over the interface.
+    pub fn over(&self) -> bool {
+        self.over
+    }
+    /// Another button than the left one goes down. It turns the view and
+    /// moves the map of the start screen, but presses nothing.
+    pub fn grasp(&mut self, id: u64, at: [f32; 2]) {
+        let [x, y] = at;
+        if self.session.ui.map_at(x, y) {
+            self.event(Event::Point { phase: Phase::Down, id, x, y, touch: false });
+        } else if !self.over {
+            self.hold(id, at);
+        }
+    }
+    fn hold(&mut self, id: u64, at: [f32; 2]) {
+        self.look(|scene| scene.follow_mouse(0., 0.));
+        self.fingers.retain(|f| f.id != id);
+        self.fingers.push(Finger { id, at });
+        self.spread = 0.;
+    }
     fn point(&mut self, phase: Phase, id: u64, at: [f32; 2], touch: bool, used: bool) {
         match phase {
-            Phase::Down if !used => {
-                self.look(|scene| scene.follow_mouse(0., 0.));
-                self.fingers.push(Finger { id, at });
-                self.spread = 0.;
-            }
+            Phase::Down if !used => self.hold(id, at),
             Phase::Move => {
                 let Some(finger) = self.fingers.iter_mut().find(|f| f.id == id) else {
                     if !touch {
-                        self.hover(at);
+                        self.over = used;
+                        // The instruments lie above the scene: there the
+                        // pointer has left it.
+                        if used {
+                            self.look_ahead();
+                        } else if !self.pressed {
+                            self.hover(at);
+                        }
                     }
                     return;
                 };
@@ -349,17 +380,21 @@ impl Native {
             Phase::Down => (),
         }
     }
+    /// The free mouse no longer turns the head.
+    fn look_ahead(&mut self) {
+        self.with(|_, scene| scene.map(|scene| scene.follow_mouse(0., 0.)));
+    }
     /// The free mouse turns the head, if that is wanted.
     fn hover(&mut self, at: [f32; 2]) {
         let game = self.session.game().filter(|g| g.stage == Stage::On);
         if game.is_some_and(|g| g.preferences.mouse_look) {
-            let [x, y] = [at[0] / self.window.width, at[1] / self.window.height].map(|v| f64::from(v) * 2. - 1.);
+            let [x, y] = [(at[0], self.window.width), (at[1], self.window.height)].map(|(v, all)| f64::from(v) * 2. / f64::from(all) - 1.);
             self.with(|_, scene| scene.map(|scene| scene.follow_mouse(x, y)));
         }
     }
     /// Scrolled by points, positive to the right and down.
     pub fn wheel(&mut self, [x, y]: [f32; 2], [dx, dy]: [f32; 2], shift: bool) {
-        if self.event(Event::Wheel { x, y, dx, dy }) {
+        if self.event(Event::Wheel { x, y, dx, dy }) || self.over {
             return;
         }
         let amount = f64::from(if dy != 0. { dy } else { dx });
@@ -370,6 +405,20 @@ impl Native {
                 scene.zoom(amount);
             }
         });
+    }
+    /// Two fingers on a trackpad, as the wheel they would be in a browser.
+    /// They scale what is seen but scroll no list.
+    pub fn pinch(&mut self, [x, y]: [f32; 2], dy: f32) {
+        if self.session.ui.map_at(x, y) {
+            self.event(Event::Wheel { x, y, dx: 0., dy });
+        } else if !self.over {
+            self.look(|scene| scene.zoom(f64::from(dy)));
+        }
+    }
+    /// Choose a view as its button does.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn show(&mut self, mode: Camera) {
+        self.with(|session, scene| scene.map(|scene| session.set_up(scene, |game, scene| game.choose_view(scene, mode))));
     }
     /// Clicked twice on the scene.
     pub fn reset_view(&mut self) {

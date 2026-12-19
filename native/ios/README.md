@@ -8,7 +8,7 @@
 - rustup의 `stable` 도구 모음과 `aarch64-apple-ios`, `aarch64-apple-ios-sim` 타깃. 빌드 단계는 타깃을 설치하지 않으며, 빠져 있으면 설치 명령을 안내하고 중단합니다. 저장소 기본 도구 모음이 오래된 버전이어도 `RUSTUP_TOOLCHAIN=stable`로 빌드합니다.
 - 엔진 `build.rs`가 쓰는 Node.js와 저장소 npm 의존성(`npm ci`)
 
-앱은 macOS의 기본 창과 같은 Rust 엔진으로 운행·장면·화면·소리를 만들고 Metal로 그립니다. 웹 코드를 실행하지 않으며, Swift는 창·입력·오디오 세션·수명주기만 맡습니다. 구조와 측정은 [docs/metal-parity/ios-scene.md](../../docs/metal-parity/ios-scene.md)에 있습니다. 실기기에서 확인할 때까지 이전 화면(WKWebView의 웹 페이지와 Metal)을 실행 인자 `-SceneWeb 1`로 남겨 둡니다.
+앱은 macOS의 기본 창과 같은 Rust 엔진으로 운행·장면·화면·소리를 만들고 Metal로 그립니다. 웹 코드를 실행하지 않으며, Swift는 창·입력·오디오 세션·수명주기만 맡습니다. 구조와 측정은 [docs/metal-parity/ios-scene.md](../../docs/metal-parity/ios-scene.md)에 있습니다. 웹과 비교할 이전 화면(WKWebView의 웹 페이지와 Metal)은 Debug 빌드에만 있고 실행 인자 `-SceneWeb 1`로 엽니다. Release에는 웹 페이지도 JavaScript 엔진도 들어가지 않습니다.
 
 ## 구성
 
@@ -17,11 +17,11 @@
 | `project.yml` | XcodeGen 원본. 수정한 뒤 `xcodegen generate`로 `SeoulMetal.xcodeproj`를 다시 만듭니다. |
 | `SeoulMetal/` | 앱 Swift 소스. 동기화 폴더라서 새 `.swift` 파일이 자동으로 포함됩니다. |
 | `SeoulMetalUITests/` | XCUITest 번들(`SeoulMetalUITests`). 이 폴더도 자동으로 포함됩니다. 확인하는 범위와 실행 방법은 [TESTING.md](TESTING.md)에 있습니다. |
-| `Scene/` | 이전 화면(`-SceneWeb 1`)에 쓰는 웹 페이지의 시작점과 빌드. `scripts/copy-scene.sh`가 자료와 함께 앱에 넣습니다. |
+| `Scene/` | 이전 화면(`-SceneWeb 1`)에 쓰는 웹 페이지의 시작점과 빌드. Debug 빌드에서만 `scripts/copy-scene.sh`가 앱에 넣습니다. |
 | `Resources/` | `Info.plist`, 앱 아이콘 자산, `PrivacyInfo.xcprivacy` |
 | `Config/` | 공통 xcconfig와 서명 설정 |
 | `scripts/build-rust.sh` | 빌드 단계 ① `cargo build --lib`로 SDK에 맞는 `libseoul_metal.a`를 만들고 Mach-O 플랫폼을 검사합니다. |
-| `scripts/copy-assets.sh` | 빌드 단계 ② 풍경 자료 10개와 시작 화면 지도 `seoul-map.json`을 `<App>.app/data/`에, 시작 화면 열차 그림(`public/art/seoul/*.webp` 전부)를 `<App>.app/art/seoul/`에, 라이선스를 `<App>.app/licenses/`에 복사하고 대조합니다. 서울남산체·코레일체 파일이 들어가면 실패합니다. |
+| `scripts/copy-assets.sh` | 빌드 단계 ② 엔진이 읽는 `public/`의 자료(지형·도로·시각표·지도, 사진 재질, 열차 그림)를 같은 경로로, 라이선스를 `<App>.app/licenses/`로 복사하고 원본과 대조합니다. 목록은 macOS 묶음(`native/metal/scripts/bundle.sh`)과 같습니다. 서울남산체·코레일체 파일이 들어가면 실패합니다. |
 | `scripts/make-app-icon.sh` | `public/icons/seoul.svg`에서 1024px 불투명 앱 아이콘을 다시 만듭니다. |
 
 화면과 장면의 글자는 웹판과 같은 Inter와 Barlow Condensed(실행 파일에 포함)를 쓰고, 한글은 시스템의 Apple SD Gothic Neo로 그립니다. 서울남산체·코레일체 원본 파일은 배포하지 않으며 앱에 들어가면 빌드가 실패합니다.
@@ -30,14 +30,14 @@
 
 시작 화면은 웹(`src/seoul/main.ts`)과 같은 지도와 열차 그림을 보여 줍니다.
 
-지도는 웹과 같은 `public/data/seoul-map.json`을 `<App>.app/data/seoul-map.json`으로 복사합니다. `scripts/seoul/map.py`가 OpenStreetMap 도로·하천을 단순화해 만든 파일입니다. 풍경 자료와 달리 gzip이 아닌 일반 JSON이므로 `gzip -t` 대신 원본과 대조한 뒤 `plutil`로 JSON 구문을 확인합니다. 출처와 ODbL 1.0 조건은 [public/licenses/seoul.md](../../public/licenses/seoul.md)에 있으며 이 문서도 `<App>.app/licenses/`에 들어갑니다.
+지도는 웹과 같은 `public/data/seoul-map.json`을 `<App>.app/data/seoul-map.json`으로 복사합니다. `scripts/seoul/map.py`가 OpenStreetMap 도로·하천을 단순화해 만든 파일입니다. 출처와 ODbL 1.0 조건은 [public/licenses/seoul.md](../../public/licenses/seoul.md)에 있으며 이 문서도 `<App>.app/licenses/`에 들어갑니다.
 
 열차 미리보기는 새로 만들지 않습니다. 웹이 쓰는 `public/art/seoul/*.webp`를 모두 순회해 같은 이름으로 `<App>.app/art/seoul/`에 복사합니다. 현재 36장이며 이름은 웹과 같은 규칙으로 정합니다.
 
 - 노선 기호 `1`~`9`, 광역 `a`~`p`, 2호선 지선 `2S`·`2D`, 9호선 급행 `9X`, 직통 `eX`
 - 1호선 차량 `311047`·`5111`·`312014`(기본 `312025`는 `1`), 광명 셔틀(`K1G`) `1G-<차량>`
 
-미리보기는 `scripts/seoul/previews.mjs`가 게임의 3D 차량을 직접 렌더링한 자작 이미지입니다. 실차 사진은 들어 있지 않으며, 코드의 MIT 라이선스가 아닌 [public/licenses/art.md](../../public/licenses/art.md)의 조건을 따릅니다. 이 문서는 `<App>.app/licenses/`에 함께 들어갑니다. `copy-assets.sh`에는 파일 목록이 따로 없습니다. 복사한 파일은 원본과 대조합니다. 이어서 `dd`로 0바이트의 `RIFF`와 8바이트의 `WEBP` 머리글을 읽어 확인하며, 파이프를 쓰지 않으므로 `pipefail`에 걸리지 않습니다. 원본 폴더가 비었거나, 빈 파일 또는 WebP가 아닌 파일이 있으면 빌드가 실패합니다. 차량을 추가할 때는 `previews.mjs`의 `choices`에 넣고 렌더링하세요. 다른 그림을 추측해 대신 넣지 마세요.
+미리보기는 `scripts/seoul/previews.mjs`가 게임의 3D 차량을 직접 렌더링한 자작 이미지입니다. 실차 사진은 들어 있지 않으며, 코드의 MIT 라이선스가 아닌 [public/licenses/art.md](../../public/licenses/art.md)의 조건을 따릅니다. 이 문서는 `<App>.app/licenses/`에 함께 들어갑니다. `copy-assets.sh`에는 파일 목록이 따로 없습니다. 차량을 추가할 때는 `previews.mjs`의 `choices`에 넣고 렌더링하세요. 다른 그림을 추측해 대신 넣지 마세요.
 
 엔진 C 헤더와 모듈 맵은 `native/metal/include/`(`seoul_metal.h`, 모듈 `SeoulMetalCore`)에 둡니다. `SWIFT_INCLUDE_PATHS`와 `HEADER_SEARCH_PATHS`가 이 폴더를 가리키므로 Swift에서는 `import SeoulMetalCore`로 사용합니다. Rust 산출물은 `native/metal/target/<triple>/<debug|release>/`에 생기며 Debug 구성은 `debug`, Release 구성은 `release` 프로필을 사용합니다. `RUST_PROFILE=release`처럼 지정해 바꿀 수 있습니다.
 
@@ -86,7 +86,7 @@ xcodebuild ... SEOUL_DEVELOPMENT_TEAM=<팀 ID> SEOUL_BUNDLE_ID=<등록한 번들
 
 `Config/TestFlightInternal.plist`는 본인 테스트용 내보내기 설정입니다. App Store Connect에 업로드하되 `testFlightInternalTestingOnly`가 켜져 있어 외부 TestFlight와 App Store에는 배포할 수 없습니다. 서명은 자동 서명이며, Xcode가 빌드 번호를 바꾸지 않습니다(`manageAppVersionAndBuildNumber = false`). 팀 ID는 파일에 넣지 않고 아카이브에 사용한 팀을 그대로 씁니다. 개인 ID나 API 키도 저장하지 않습니다.
 
-`scripts/testflight.sh`가 아카이브, 서명, 업로드, 테스트 그룹 배정을 차례로 처리합니다. 빌드 번호는 App Store Connect에 이미 올라간 iOS 빌드보다 커야 합니다. 산출물은 git에서 제외된 `native/ios/build/testflight/<빌드 번호>/`에 둡니다.
+`scripts/testflight.sh`가 아카이브, 서명, 업로드, 테스트 그룹 배정을 차례로 처리합니다. 빌드 번호는 App Store Connect에 이미 올라간 iOS 빌드보다 커야 합니다. 아카이브에 웹 코드(JS, HTML, WASM)가 있거나 실행 파일이 WebKit·JavaScriptCore에 연결되어 있으면 올리지 않고 멈춥니다. 산출물은 git에서 제외된 `native/ios/build/testflight/<빌드 번호>/`에 둡니다.
 
 ```sh
 TEAM_ID=<팀 ID> BUILD_NUMBER=<번호> \

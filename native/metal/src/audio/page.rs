@@ -89,12 +89,15 @@ impl Sound {
         }
     }
 
-    /// Calls which the page needs: its voices once, then the progress of
-    /// spoken lines.
+    /// Calls which the page needs: its voices once they are known, and the
+    /// progress of spoken lines.
     pub fn replies(&mut self) -> Vec<String> {
         let mut calls = Vec::new();
-        if !std::mem::replace(&mut self.introduced, true) {
-            let voices = self.speech.voices().into_iter().map(|v| {
+        if !self.introduced
+            && let Some(voices) = self.voices()
+        {
+            self.introduced = true;
+            let voices = voices.into_iter().map(|v| {
                 json!({
                     "voiceURI": v.id, "name": v.name, "lang": v.lang,
                     "localService": v.local, "default": v.default,

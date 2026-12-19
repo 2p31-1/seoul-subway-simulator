@@ -367,3 +367,72 @@ fn a_small_window_has_the_lever() {
     let show = &p.session.ride.as_ref().unwrap().show;
     assert_eq!(show.view, Seen::Cab);
 }
+
+/// The first step of a held lever comes 300 ms after the finger, before the
+/// trip moves on in that frame, and the next ones count from there. Messages
+/// keep clear of the lever.
+#[test]
+fn a_held_lever_steps_by_its_own_clock() {
+    let mut p = Player::new(852., 393.);
+    p.session.ui.resize(Window { width: 852., height: 393., scale: 1. }, true, [0., 59., 21., 59.]);
+    p.frame();
+    p.click("직접 운전");
+    p.run(12.);
+    p.click("문 닫기");
+    p.run(8.);
+    let spot = |p: &mut Player, press| p.session.ui.small().unwrap().spots().iter().find(|s| s.part == Part::Handle(press)).unwrap().area;
+    let middle = |a: touch::Area| (a.x + a.w / 2., a.y + a.h / 2.);
+    let (x, y) = middle(spot(&mut p, touch::Press::Power));
+    let down = p.now;
+    let frame = |p: &mut Player, after: f64| {
+        p.now = down + after - 1000. / 60.;
+        p.frame();
+        p.sim().notch
+    };
+    p.point(Finger::Down, x, y, true);
+    assert_eq!(frame(&mut p, 290.), 0);
+    assert_eq!(p.sim().speed, 0.);
+    assert_eq!(frame(&mut p, 330.), 1);
+    let moved = p.sim().accel;
+    assert!(moved != 0. || p.sim().speed > 0., "the trip moved on without the lever");
+    assert_eq!(frame(&mut p, 605.), 1);
+    assert_eq!(frame(&mut p, 615.), 2);
+    p.point(Finger::Up, x, y, true);
+
+    let (x, y) = middle(spot(&mut p, touch::Press::Emergency));
+    p.point(Finger::Down, x, y, true);
+    p.point(Finger::Up, x, y, true);
+    p.frame();
+    p.frame();
+    let all = p.session.ui.elements();
+    let hint = all.iter().find(|e| e.label.contains("비상제동은 길게")).expect("a hint");
+    // 54 below the safe area, which is at least 6.
+    assert_eq!(hint.rect[1], 60.);
+}
+
+/// A small window has the instruments of a large one as long as the pointer
+/// is a mouse. Over them the wheel and a drag do not reach the camera.
+#[test]
+fn a_small_window_with_a_mouse_keeps_the_instruments() {
+    let mut p = Player::new(640., 400.);
+    p.click("직접 운전");
+    p.run(1.);
+    assert!(p.session.ui.small().is_none());
+    assert!(p.says("공기 제동") && p.says("문 닫기"), "{:?}", p.session.ui.elements());
+    let shares = p.session.ui.elements().iter().find(|e| e.label.contains("공기 제동")).unwrap().rect;
+    let (x, y) = (shares[0] + 4., shares[1] + shares[3] / 2.);
+    let wheel = |p: &mut Player, x, y| p.session.event(p.scene.as_mut(), Event::Wheel { x, y, dx: 0., dy: 30. });
+    let drag = |p: &mut Player, x, y| {
+        let at = |phase| Event::Point { phase, id: 1, x, y, touch: false };
+        let used = p.session.event(p.scene.as_mut(), at(Finger::Down));
+        p.session.event(p.scene.as_mut(), at(Finger::Up));
+        used
+    };
+    let (w, h) = p.at("일시 정지");
+    assert!(wheel(&mut p, x, y) && drag(&mut p, x, y) && wheel(&mut p, w, h));
+    assert!(!wheel(&mut p, 320., 200.) && !drag(&mut p, 320., 200.));
+    // Explained like by the web.
+    p.session.event(p.scene.as_mut(), Event::Point { phase: Finger::Move, id: 1, x, y, touch: false });
+    p.run(2.);
+    assert!(p.says("최대 상용제동 대비 제동량"));
+}

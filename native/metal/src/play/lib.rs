@@ -508,6 +508,12 @@ impl Session {
     pub fn frame<S: Scene>(&mut self, scene: Option<&mut S>, now: f64, wall: f64, glide: Option<Glide>) -> Vec<Patch> {
         (self.now, self.wall) = (now, wall);
         let mut scene = scene;
+        if let Some(at) = self.ui.held(now) {
+            if let (Some(ride), Some(scene)) = (&mut self.ride, scene.as_deref_mut()) {
+                ride.game.tick(scene, at);
+            }
+            self.carry_out(scene.as_deref_mut());
+        }
         if let (Some(ride), Some(scene)) = (&mut self.ride, scene.as_deref_mut()) {
             ride.game.frame(scene, now);
         }

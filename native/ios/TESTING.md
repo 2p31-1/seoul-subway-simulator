@@ -1,12 +1,13 @@
 # iOS·iPadOS 앱 시험
 
-시험은 실제 앱을 시뮬레이터에서 손가락으로 조작하는 XCUITest다. 화면의 단추와 글자는 화면 낭독기 요소로 찾는다. 기본 화면의 요소는 엔진이, 이전 화면(`-SceneWeb 1`, 웹 페이지와 Metal)의 요소는 WebKit이 만든다. 화면의 구조는 [docs/metal-parity/ios-scene.md](../../docs/metal-parity/ios-scene.md)에 있다.
+시험은 실제 앱을 시뮬레이터에서 손가락으로 조작하는 XCUITest다. 화면의 단추와 글자는 화면 낭독기 요소로 찾는다. 기본 화면의 요소는 엔진이, 이전 화면(Debug 빌드의 `-SceneWeb 1`, 웹 페이지와 Metal)의 요소는 WebKit이 만든다. 화면의 구조는 [docs/metal-parity/ios-scene.md](../../docs/metal-parity/ios-scene.md)에 있다.
 
 | 파일 | 확인하는 것 |
 |---|---|
 | `WebSceneTests` | 이전 화면: 출발, 문 닫기, 가속, 시점, 일시정지, 회전, 앱 전환 |
-| `NativeGameTests` | 기본 화면: 같은 조작과 레버 끌기, 탑승, 설정, 목록, 역 검색, 장면을 여는 중의 앱 전환 |
+| `NativeGameTests` | 기본 화면: 같은 조작과 레버 끌기, 탑승, 설정, 목록, 역 검색, 장면을 여는 중의 앱 전환, 노선 여덟 번 바꾸기(메모리는 기록만 하고 합격 기준은 없음) |
 | `RotationTests` | 두 화면을 시작·주행·일시정지·설정에서 양쪽으로 돌리고 그림의 가로세로비를 검사 |
+| `PictureTests` | 웹 화면과 비교할 그림([방법](../../docs/metal-parity/ios-scene.md#웹-화면과-비교)). 조작이 되는지만 검사 |
 | `PortalTests` | 1호선 서울역에서 남영까지 달리며 늦게 나온 그림을 파일에 기록(합격 기준은 없음) |
 
 ```sh
@@ -16,6 +17,8 @@ xcodebuild test -project SeoulMetal.xcodeproj -scheme SeoulMetal -destination 'p
   -only-testing:SeoulMetalUITests/RotationTests
 xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/pictures   # 단계마다 남긴 그림
 ```
+
+이전 화면을 여는 시험은 `WebSceneTests` 전부와 `RotationTests`·`PortalTests`의 일부이며 Debug에서만 된다. 나머지는 `-configuration Release`로 배포본과 같은 앱을 시험할 수 있다.
 
 `RUST_PROFILE=release`를 주지 않으면 엔진이 매우 느려 시험이 시간을 넘긴다. 실행 인자는 `SceneWebViewController.swift`와 `NativeGameViewController.swift`의 첫머리에 있다.
 
