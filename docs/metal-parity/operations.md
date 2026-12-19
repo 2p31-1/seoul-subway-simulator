@@ -18,7 +18,7 @@
 
 차량 모델은 장면 쪽이 갖는다. 운행 모듈은 보이는 차량의 순서, 자리, 회전만 적는다. 회전은 x, y, z축의 라디안이고 YXZ 순서로 적용한다.
 
-- `Traffic::update(course, d, elapsed)` 뒤에 `other`, `passing`, `light`, `distance`를 읽는다. `cars`가 비어 있으면 편성을 숨긴다.
+- `Traffic::update(course, d, elapsed)` 뒤에 `other`, `passing`, `light`, `distance`를 읽는다. `cars`가 비어 있으면 편성을 숨긴다. `updated`가 참인 틱에는 칸이 없어도 `motion`을 모델에 넘긴다. 추월 편성은 보이지 않는 동안에도 이동 거리가 쌓인다.
 - `IntercityTraffic::update(state, opposing)`의 `opposing`은 `Traffic::other`에서 보이는 차량의 x, z다. `trains()`의 `id`가 사라지면 모델을 버린다.
 
 ## 대조 시험

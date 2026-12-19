@@ -38,7 +38,9 @@ pub struct Motion {
 pub struct Shown {
     /// The visible cars only.
     pub cars: Vec<CarPose>,
-    /// Current while there are visible cars.
+    /// Whether the train moved on in this step, when `motion` is new. An
+    /// overtaking train does so even while all of its cars are out of range.
+    pub updated: bool,
     pub motion: Motion,
 }
 /// The headlight of the opposing train.
@@ -133,6 +135,7 @@ impl Traffic {
     /// An express passing the player's train at a station, on the siding road.
     fn overtake(&mut self, c: &Course, guil: Option<&Guil>, service: &Service, d: f64, elapsed: f64) {
         self.passing.cars.clear();
+        self.passing.updated = false;
         let station = c.nearest(d);
         let time = |t: Option<f64>| t.filter(|t| *t != 0.);
         let call = service.times.get(&station.i);
@@ -171,6 +174,7 @@ impl Traffic {
         }
         let door = if station.side > 0. { clamp((t - arrival).min(departure - t) / 2., 0., 1.) } else { 0. };
         let side = c.door_side(station);
+        self.passing.updated = true;
         self.passing.motion = Motion {
             speed: speed * 3.6,
             left: if side > 0. { door } else { 0. },
@@ -217,6 +221,7 @@ impl Traffic {
         self.light = None;
         self.distance = f64::INFINITY;
         self.other.cars.clear();
+        self.other.updated = false;
         // The same single-track block cannot contain the player and a phantom
         // opposing train. Only show a crossing on separated station roads.
         let Some((at, v, dwell)) = run.filter(|r| (r.0 - d).abs() <= 480. && !shared_route(c, r.0, c.half_train + 96.)) else {
@@ -244,6 +249,7 @@ impl Traffic {
         let nearest = c.nearest(at);
         let side = c.door_side(nearest);
         let door = clamp((dwell - 1.).min(21. - dwell) / 1.9, 0., 1.);
+        self.other.updated = true;
         self.other.motion = Motion {
             speed: v * 3.6,
             left: if side < 0. { door } else { 0. },
@@ -316,7 +322,8 @@ mod tests {
     use std::cell::Cell;
 
     fn shown(c: &Course, s: &Shown) -> Value {
-        if s.cars.is_empty() {
+        if !s.updated {
+            assert!(s.cars.is_empty());
             return Value::Null;
         }
         let car = |p: &CarPose| {
@@ -335,7 +342,7 @@ mod tests {
         let file = |name: &str| std::fs::read(format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
         let db = Database::read(&file("seoul.json")).unwrap();
         // The comparison means nothing unless trains do meet and overtake.
-        let (met, overtaken) = (Cell::new(0), Cell::new(0));
+        let (met, overtaken, unseen) = (Cell::new(0), Cell::new(0), Cell::new(0));
         check("scene/traffic", |_, input| {
             let mut timetable = None;
             let ride = |q: &Value| {
@@ -353,6 +360,7 @@ mod tests {
                     traffic.update(&c, t[0], t[1]);
                     met.set(met.get() + traffic.other.cars.len());
                     overtaken.set(overtaken.get() + traffic.passing.cars.len());
+                    unseen.set(unseen.get() + (traffic.passing.updated && traffic.passing.cars.is_empty()) as usize);
                     let light = traffic.light.map(|b| {
                         let ([x, y, z], [u, v, w]) = (b.position, b.target);
                         [x, y, z, u, v, w, b.intensity]
@@ -368,7 +376,7 @@ mod tests {
             };
             Value::List(input.list().iter().map(ride).collect())
         });
-        println!("opposing cars {}, overtaking cars {}", met.get(), overtaken.get());
+        println!("opposing cars {}, overtaking cars {}, steps out of range {}", met.get(), overtaken.get(), unseen.get());
         assert!(met.get() > 10000 && overtaken.get() > 500);
     }
 }
