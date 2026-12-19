@@ -18,6 +18,10 @@ path = "main.rs"
 # Comparison of ported models with the web scene. Development only.
 oracle = ["seoul-port/oracle"]
 
+[[example]]
+name = "crowd"
+required-features = ["oracle"]
+
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 glam = { version = "0.30", features = ["bytemuck", "serde"] }

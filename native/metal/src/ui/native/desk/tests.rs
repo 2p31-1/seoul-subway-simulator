@@ -71,20 +71,20 @@ fn frame_cost() {
             case.trip.position += 0.3;
             case.trip.speed += 0.004;
             case.trip.elapsed += 1. / 60.;
-            let start = std::time::Instant::now();
+            let start = check::spent();
             let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: None, scroll: None };
             let tree = frame(w, &show, &mut hands);
-            let built = start.elapsed();
+            let built = check::spent() - start;
             painter.paint(&tree, f64::from(w.scale), &mut surface);
             if i > 0 {
-                times[0].push(built.as_secs_f64() * 1e3);
-                times[1].push((start.elapsed() - built).as_secs_f64() * 1e3);
+                times[0].push(built);
+                times[1].push(check::spent() - start - built);
             }
         }
         let middle = times.map(|mut t| {
             t.sort_by(f64::total_cmp);
             (t[t.len() / 2], t[t.len() * 95 / 100])
         });
-        println!("{file}: 배치 중앙 {:.2} ms, 95% {:.2} ms · 그리기 중앙 {:.2} ms, 95% {:.2} ms", middle[0].0, middle[0].1, middle[1].0, middle[1].1);
+        println!("{file}: 배치 중앙 {:.2} ms, 95% {:.2} ms · 그리기 중앙 {:.2} ms, 95% {:.2} ms (CPU)", middle[0].0, middle[0].1, middle[1].0, middle[1].1);
     }
 }

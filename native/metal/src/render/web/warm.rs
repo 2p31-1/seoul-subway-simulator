@@ -5,14 +5,15 @@
 use super::{
     glsl,
     gpu::{Shader, State, build, translate},
-    program::{Params, origin, source},
+    program::{Params, Source, origin, source},
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
+        mpsc,
     },
 };
 use wgpu as g;
@@ -85,6 +86,106 @@ fn compile(device: &g::Device, memo: &Memo, entry: &Entry) -> Result<(), String>
         build(device, &shader, state);
     }
     Ok(())
+}
+
+/// 이 렌더러가 지금까지 쓴 변형을 목록 파일에 더한다. 목록을 모으는 도구가 부른다.
+pub fn collect(renderer: &super::scene::Renderer, path: &std::path::Path) -> Result<(usize, usize), String> {
+    let mut list = list_at(path)?;
+    for e in renderer.gpu.manifest() {
+        match list.iter_mut().find(|o| (&o.params, &o.key) == (&e.params, &e.key)) {
+            Some(old) => {
+                let fresh: Vec<_> = e.states.into_iter().filter(|s| !old.states.contains(s)).collect();
+                old.states.extend(fresh);
+            }
+            None => list.push(e),
+        }
+    }
+    // 한 줄에 하나씩 적어 무엇이 늘었는지 보이게 한다.
+    let lines: Vec<String> = list.iter().map(|e| serde_json::to_string(e).unwrap()).collect();
+    std::fs::write(path, format!("[\n{}\n]\n", lines.join(",\n"))).map_err(|e| e.to_string())?;
+    Ok((list.len(), list.iter().map(|e| e.states.len()).sum()))
+}
+
+enum Job {
+    Shader(Params, String, u64, Source),
+    Pipeline(usize, Arc<Shader>, State),
+}
+
+pub enum Made {
+    Shader(Params, String, u64, Result<Box<Shader>, String>),
+    Pipeline(usize, g::RenderPipeline),
+}
+
+/// 주행 중에 처음 나온 셰이더와 파이프라인을 그리는 스레드 밖에서 만든다.
+pub struct Builder {
+    ask: mpsc::Sender<Job>,
+    got: mpsc::Receiver<Made>,
+    asked: HashSet<(Params, u64)>,
+    left: usize,
+}
+
+impl Builder {
+    pub fn new(device: g::Device, memo: Memo) -> Self {
+        let (ask, jobs) = mpsc::channel::<Job>();
+        let (give, got) = mpsc::channel();
+        let jobs = Arc::new(Mutex::new(jobs));
+        for k in 0..4 {
+            let (jobs, give, device, memo) = (jobs.clone(), give.clone(), device.clone(), memo.clone());
+            let work = move || {
+                loop {
+                    let next = jobs.lock().unwrap().recv();
+                    let made = match next {
+                        Ok(Job::Shader(params, key, origin, source)) => {
+                            let ready = memo.lock().unwrap().remove(&(params.clone(), origin));
+                            let program = ready.map_or_else(|| translate(&params, &key, &source), Ok);
+                            let shader = program.map(|p| Box::new(Shader::new(&device, &key, p)));
+                            Made::Shader(params, key, origin, shader)
+                        }
+                        Ok(Job::Pipeline(id, shader, state)) => Made::Pipeline(id, build(&device, &shader, &state)),
+                        Err(_) => return,
+                    };
+                    if give.send(made).is_err() {
+                        return;
+                    }
+                }
+            };
+            std::thread::Builder::new().name(format!("pipeline {k}")).spawn(work).expect("shader compiler");
+        }
+        Self {
+            ask,
+            got,
+            asked: HashSet::new(),
+            left: 0,
+        }
+    }
+
+    pub fn shader(&mut self, params: Params, key: &str, origin: u64, source: Source) {
+        if self.asked.insert((params.clone(), origin)) {
+            self.send(Job::Shader(params, key.into(), origin, source));
+        }
+    }
+
+    pub fn pipeline(&mut self, id: usize, shader: Arc<Shader>, state: State) {
+        self.send(Job::Pipeline(id, shader, state));
+    }
+
+    fn send(&mut self, job: Job) {
+        self.left += 1;
+        self.ask.send(job).expect("shader compiler");
+    }
+
+    pub fn collect(&mut self, wait: bool) -> Vec<Made> {
+        let mut out = vec![];
+        while self.left > 0 {
+            let next = if wait { self.got.recv().ok() } else { self.got.try_recv().ok() };
+            let Some(made) = next else {
+                break;
+            };
+            self.left -= 1;
+            out.push(made);
+        }
+        out
+    }
 }
 
 #[cfg(test)]

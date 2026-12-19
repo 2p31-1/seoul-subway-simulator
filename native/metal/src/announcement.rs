@@ -6,7 +6,13 @@ use crate::{
     audio::{self, Event, Journey},
 };
 use seoul_port::seoul::announcement::{Language, Line, Progress, Voice};
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::HashMap,
+    sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 mod speech;
 use speech::Speaker;
@@ -228,19 +234,36 @@ enum Stage {
 #[derive(Default)]
 pub struct Speech {
     speaker: Option<Speaker>,
-    line: Option<(u64, Stage)>,
+    line: Option<Spoken>,
     failed: Vec<u64>,
     /// Tests run off the main thread: a tone of so many seconds per line.
     #[cfg(test)]
     canned: Option<f64>,
 }
 
+struct Spoken {
+    /// What the PA calls it. Every ride begins to count anew.
+    id: u64,
+    /// What the synthesizer and the mixer call it.
+    serial: u64,
+    stage: Stage,
+}
+
 #[allow(dead_code)]
 impl Speech {
-    /// The synthesizer hands over samples on the main run loop only. Any
-    /// other thread gets a service without voices.
+    /// The synthesizer needs the run loop of the main thread. Any thread may
+    /// own the service.
     pub fn new() -> Self {
-        let speaker = audio::apple::main_thread().then(Speaker::new).flatten();
+        Self::with(Speaker::new())
+    }
+
+    /// For rides without a window, which wait for every line. On any other
+    /// than the main thread there are no voices: nobody may serve its loop.
+    pub fn offline() -> Self {
+        Self::with(audio::apple::main_thread().then(Speaker::new).flatten())
+    }
+
+    fn with(speaker: Option<Speaker>) -> Self {
         if let Some(speaker) = &speaker {
             speaker.warm_up();
         }
@@ -275,8 +298,8 @@ impl Speech {
             .collect()
     }
 
-    /// Obey a speak or silence message. Returns the line which has to stop
-    /// sounding.
+    /// Obey a speak or silence message. Returns the serial of the line which
+    /// has to stop sounding.
     pub fn message(&mut self, m: &serde_json::Value) -> Option<u64> {
         let id = m["id"].as_u64()?;
         let text = |key: &str| m[key].as_str().unwrap_or_default().to_owned();
@@ -297,20 +320,25 @@ impl Speech {
 
     /// The line to silence, if this one is in progress.
     pub fn give_up(&mut self, id: u64) -> Option<u64> {
-        self.line.take_if(|(line, _)| *line == id).map(|_| id)
+        self.line.take_if(|line| line.id == id).map(|line| line.serial)
     }
 
     /// Begin a line. Returns the one it replaces.
     pub fn speak(&mut self, line: &Line) -> Option<u64> {
-        let id = line.id;
-        let previous = self.line.take().map(|(line, _)| line);
+        static SERIAL: AtomicU64 = AtomicU64::new(1);
+        let (id, serial) = (line.id, SERIAL.fetch_add(1, Ordering::Relaxed));
+        let previous = self.line.take().map(|line| line.serial);
         let accepted = self.speaker.as_ref().is_some_and(|speaker| {
-            speaker.render(id, &line.text, &line.voice, line.rate, line.volume as f32)
+            speaker.render(serial, &line.text, &line.voice, line.rate, line.volume as f32)
         });
         #[cfg(test)]
-        let accepted = accepted || self.canned.is_some_and(|s| speech::can(id, s));
+        let accepted = accepted || self.canned.is_some_and(|s| speech::can(serial, s));
         if accepted {
-            self.line = Some((id, Stage::Rendering));
+            self.line = Some(Spoken {
+                id,
+                serial,
+                stage: Stage::Rendering,
+            });
         } else {
             self.failed.push(id);
         }
@@ -325,40 +353,49 @@ impl Speech {
     /// Wait for the current line.
     pub fn finish(&self) {
         let start = std::time::Instant::now();
-        while let Some((id, Stage::Rendering)) = self.line
-            && !speech::ready(id)
+        while let Some(Spoken {
+            serial,
+            stage: Stage::Rendering,
+            ..
+        }) = self.line
+            && !speech::ready(serial)
             && start.elapsed().as_secs() < 20
         {
-            audio::apple::run_loop(0.02);
+            if audio::apple::main_thread() {
+                audio::apple::run_loop(0.02);
+            } else {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
         }
     }
 
-    /// The current line once it is complete: id, sample rate and samples.
+    /// The current line once it is complete: serial, sample rate and samples.
     pub fn rendered(&mut self) -> Option<(u64, f64, Vec<f32>)> {
-        let (id, stage) = self.line.as_mut()?;
-        if *stage != Stage::Rendering {
+        let line = self.line.as_mut()?;
+        if line.stage != Stage::Rendering {
             return None;
         }
-        let (id, (hz, samples)) = (*id, speech::take(*id)?);
+        let (hz, samples) = speech::take(line.serial)?;
         if samples.is_empty() {
+            self.failed.push(line.id);
             self.line = None;
-            self.failed.push(id);
             return None;
         }
-        *stage = Stage::Queued;
-        Some((id, hz, samples))
+        line.stage = Stage::Queued;
+        Some((line.serial, hz, samples))
     }
 
-    /// The mixer began or ended a line. The event for the page, unless the
-    /// page has given up the line.
-    pub fn progress(&mut self, id: u64, began: bool) -> Option<Progress> {
-        let (_, stage) = self.line.as_mut().filter(|(line, _)| *line == id)?;
+    /// The mixer began or ended a line. The event for the PA with its number
+    /// of the line, unless it has given up the line.
+    pub fn progress(&mut self, serial: u64, began: bool) -> Option<(u64, Progress)> {
+        let line = self.line.as_mut().filter(|line| line.serial == serial)?;
+        let id = line.id;
         if began {
-            *stage = Stage::Playing;
-            return Some(Progress::Start);
+            line.stage = Stage::Playing;
+            return Some((id, Progress::Start));
         }
         self.line = None;
-        Some(Progress::End)
+        Some((id, Progress::End))
     }
 
     #[cfg(test)]

@@ -23,17 +23,18 @@ Metal판은 웹판의 `public/audio/rail.js`(`RailMixer`), `src/audio.ts`(`RailA
 
 ## 이식한 운행과 연결
 
-`port/simulation.rs`의 운행은 JavaScript 없이 소리를 낸다. 창은 프레임마다 다음을 부른다.
+`port/game.rs`의 운행은 JavaScript 없이 소리를 낸다. `--native` 창과 재생이 이 경로를 쓴다(`sim/native.rs`).
 
 1. `Sound::depart(&line, now)`: 출발할 때 한 번. 편성에 맞는 믹서를 만든다
-2. `Sound::event(event, &sim, now)`: `Simulation::events`에서 꺼낸 사건을 순서대로 넘긴다
-3. `Sound::mix(&sim, &hearing, now)`: 프레임마다, 그리고 일시정지·음량·시점이 바뀔 때. 듣는 위치, 배속, 음량을 넘긴다
-4. `Sound::caption()`: 음성이 없을 때 화면 위쪽에 보일 글. 언어마다 한 단락
-5. `Sound::leave()`: 운행이 끝날 때
+2. `Sound::event(event, &sim, now)`: `Effect::Event`마다, 나온 순서대로
+3. `Sound::mix(&sim, &hearing, now)`: `Effect::Mix`마다. 듣는 위치, 배속, 음량을 넘긴다. 게임은 웹처럼 1초에 20번, 그리고 일시정지·음량·시점이 바뀔 때 이것을 낸다. 믹서가 받은 값 사이를 이어 가므로 더 자주 부르면 웹과 소리가 달라진다
+4. `Sound::wait(now)`: 프레임마다, 서 있을 때도. 방송의 기다림과 음성의 진행을 처리한다
+5. `Sound::caption_text()`: 음성이 없을 때 화면 위쪽에 보일 글. 언어마다 한 줄. 운행 화면의 `Scene::caption`으로 보낸다
+6. `Sound::leave()`: 운행이 끝날 때
 
 `now`는 화면 시계(초)다. 방송의 기다림과 사이 간격은 웹의 타이머 대신 이 시각으로 계산하므로 창이 멈추면 함께 멈춘다. 탈선처럼 운행 계산 밖에서 일어난 사건은 다음 계산 전에 넘겨야 웹과 같은 프레임에 들린다. 환승곡은 배속이 바뀔 때 다른 스레드에서 미리 합성한다.
 
-기본 창은 아직 이 경로를 쓰지 않는다. 운행·입력 이식이 창에 연결되면 바꾼다.
+옵션 없이 여는 창은 아직 이 경로를 쓰지 않는다.
 
 ## 웹 운행 코드와 연결
 
@@ -44,7 +45,7 @@ macOS 창은 웹의 `RailAudio`와 `StationPA`를 앱 안에서 그대로 실행
 3. `Sound::replies()`: 페이지에 돌려줄 호출. 음성 목록(`game.setVoices`)과 발화 진행(`game.spoken`)
 4. `Sound::hold()`: 페이지가 멈춘 동안(기존 메뉴 화면, 가려진 창) 소리도 제자리에 멈춤
 
-방송은 `writeUtterance:toBufferCallback:`으로 메모리에 합성해 믹서가 재생한다. 시작과 끝은 실제로 재생한 표본을 기준으로 알린다. 합성 결과는 주 스레드의 실행 루프로만 오므로 `Sound`는 주 스레드에서 만든다. 프로세스의 첫 합성은 1초쯤 걸려(측정값) 시작할 때 한국어·영어 음성을 미리 불러 둔다. 이후에는 문장마다 0.05~0.3초다.
+방송은 `writeUtterance:toBufferCallback:`으로 메모리에 합성해 믹서가 재생한다. 시작과 끝은 실제로 재생한 표본을 기준으로 알린다. 합성 결과는 주 스레드의 실행 루프로만 오므로 요청을 주 스레드로 넘겨 실행한다. `Sound`는 어느 스레드에서 만들어도 된다(iOS는 그리기 스레드에서 만든다). 프로세스의 첫 합성은 1초쯤 걸려(측정값) 시작할 때 한국어·영어 음성을 미리 불러 둔다. 이후에는 문장마다 0.05~0.3초다.
 
 iOS 앱의 기본 화면은 WKWebView에서 웹 페이지를 실행하므로 소리와 방송도 웹 코드가 직접 낸다. 앱 전용 주소(`seoul://`)에서 AudioWorklet, `field.wav`, 음성 목록을 쓸 수 있는 것을 macOS의 WebKit으로 확인했다.
 
@@ -71,6 +72,13 @@ cargo test --release --locked --target-dir target audio -- --nocapture
 
 `audio::web` 시험은 앱의 운행 코드로 옥수에서 문 닫힘, 출발, 시점 전환, 2배속, 일시정지, 제동을 진행하고, 그때 나온 메시지를 웹 믹서에도 넣어 비교한다(`audio-parity.mjs --replay`).
 
+`scripts/sound-parity.mjs`는 같은 조작 파일(`scripts/play/sound/`)을 웹 게임(`--live`)과 이식한 앱(`--native`)에서 재생하고, 믹서와 음성에 보낸 명령을 프레임마다 비교한다. 게임의 입력 처리부터 방송 문장, 환승곡 표본, 합성된 음성 표본까지 포함한다. `--sound 파일.txt`가 그 명령을 글로 남긴다. 1/60초로 재생하면 시계의 절댓값에 따라 반올림이 달라 부저가 한 단계 먼저 끝나기도 하므로, 이진수로 정확한 1/64초(`REPLAY_RATE=64`)를 쓴다.
+
+```sh
+codesign -f -s - --entitlements jit.entitlements target/release/seoul-metal   # 웹 쪽이 빨라짐
+node scripts/sound-parity.mjs <결과 폴더>
+```
+
 `--ride-sound`는 이식한 운행만으로 자동 운전하며 실제 음성까지 든 WAV를 만든다. 장치도 JavaScript도 쓰지 않는다.
 
 ```sh
@@ -90,7 +98,7 @@ node scripts/check-announcement.mjs 소리.wav   # 실제 음성의 순서, 간�
 |---|---|---|---|---|---|---|
 | 측정한 속도 배율 | 1 | 1.04 | 1.08 | 1.23 | 1.59 | 2.49 |
 
-음성이 없거나 합성이 실패하면 웹과 같은 자막을 앱 화면 위쪽에 보여 준다.
+음성이 없거나 합성이 실패하면 웹과 같은 자막을 앱 화면 위쪽에 보여 준다. `desk-reference.mjs`의 `hud-caption`, `hud-caption-ride`가 Chromium에서 같은 글을 띄운 화면을 만들고, `desk::tests`가 글자 위치를 비교한다.
 
 믹서가 쓰는 시간은 3호선 주행 60초에서 한 코어의 0.49%였다(Apple Silicon, `mixer_cost` 시험). 1/60초 분량을 만드는 데 가장 오래 걸린 경우가 0.83 ms다.
 

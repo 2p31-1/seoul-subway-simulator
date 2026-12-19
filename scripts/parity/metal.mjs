@@ -44,13 +44,14 @@ export async function captureMetal(pose,file,mode,camera){
 
 /** Run the web scene code, pack its scene and let the Metal build draw that.
  * The camera, the models and the canvases all come from the web. With 'app'
- * the executable runs the scene code and draws the canvases itself. */
+ * the executable runs the scene code and draws the canvases itself. With
+ * 'native' no web code runs at all: the ported scene is drawn. */
 export async function captureScene(pose,file,engine){
-  if(engine==='app'){
+  if(engine==='app'||engine==='native'){
     const input=file+'.json'
     try{
       await writeFile(input,JSON.stringify(pose))
-      const {stdout,stderr}=await run(binary,['--scene',input,'--capture',file,'--size',pose.size.join('x'),'--headless','--mute'],{timeout:300000,maxBuffer:1e7})
+      const {stdout,stderr}=await run(binary,['--scene',input,...(engine==='native'?['--native']:[]),'--capture',file,'--size',pose.size.join('x'),'--headless','--mute'],{timeout:300000,maxBuffer:1e7})
       return {unsupported:[...stdout.split('\n').filter(l=>l.startsWith('빠진 그리기')),...stderr.split('\n').filter(l=>l.startsWith('장면 ')),...(pose.hud||pose.screen?['hud']:[])]}
     }finally{await rm(input,{force:true})}
   }

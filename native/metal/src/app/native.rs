@@ -135,15 +135,18 @@ struct Replay<'a> {
     setup: &'a Setup,
     /// Seconds.
     clock: f64,
+    /// Frames per second.
+    rate: f64,
     /// Milliseconds of the trip and the recording of the scene, and until
     /// the GPU was done.
     times: [Vec<f64>; 2],
 }
 impl Replay<'_> {
     fn step(&mut self) {
-        self.clock += 1. / 60.;
+        self.clock += 1. / self.rate;
         let start = Instant::now();
         let drawn = self.game.drawn;
+        let known = self.game.renderer().map_or(0, |r| r.gpu.pipelines());
         let patches = self.game.frame(self.clock * 1000., self.setup.wall + self.clock * 1000.);
         let spent = start.elapsed().as_secs_f64() * 1e3;
         for patch in &patches {
@@ -152,10 +155,16 @@ impl Replay<'_> {
         if self.game.drawn > drawn {
             self.times[0].push(spent);
             self.game.renderer().expect("it has drawn").wait();
-            self.times[1].push(start.elapsed().as_secs_f64() * 1e3);
+            let spent = start.elapsed().as_secs_f64() * 1e3;
+            self.times[1].push(spent);
+            if spent > 250. {
+                let [scene, record] = self.game.spent.map(|t| t.as_secs_f64() * 1e3);
+                let new = self.game.renderer().map_or(0, |r| r.gpu.pipelines()) - known;
+                println!("느린 화면 {:.2}초 {spent:.0} ms: 운행·장면 {scene:.0}, 기록 {record:.0}, 새 파이프라인 {new}", self.clock);
+            }
         }
         if let Some(sound) = &mut self.game.sound {
-            sound.advance(1. / 60.);
+            sound.advance(1. / self.rate);
         }
         for request in self.game.requests() {
             println!("{:.2}초 {request:?}", self.clock);
@@ -244,7 +253,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
     let screen = Screen::new(SurfaceSource::Offscreen, size.into())?;
     let sound = record.map(|_| Sound::offline());
     let game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
-    let mut r = Replay { game, screen, setup, clock: 0., times: Default::default() };
+    let mut r = Replay { game, screen, setup, clock: 0., rate: super::live::replay_rate(), times: Default::default() };
     r.step();
     let first = setup.depart.iter().map(|d| format!("depart {d}"));
     for line in first.chain(script.lines().map(str::to_string)) {
@@ -262,7 +271,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
             "open" => r.open()?,
             "run" => {
                 let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;
-                for _ in 0..(seconds * 60.).round().max(1.) as usize {
+                for _ in 0..(seconds * r.rate).round().max(1.) as usize {
                     r.step();
                 }
             }
@@ -302,13 +311,13 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.step();
                 r.screen.save(r.game.scene(), Path::new(rest))?;
             }
-            "memory" => println!("메모리 {rest}: {:.0} MB", super::live::resident()),
+            "memory" => println!("메모리 {rest}: {:.0} MB", super::live::footprint()),
             "mark" => r.times.iter_mut().for_each(Vec::clear),
             _ => return Err(format!("알 수 없는 명령: {line}")),
         }
     }
     if let (Some(path), Some(sound)) = (record, &r.game.sound) {
-        std::fs::write(path, sound.wav()).map_err(|e| format!("{}: {e}", path.display()))?;
+        sound.save(path)?;
         println!("Saved {}", path.display());
     }
     for (name, times) in ["운행·장면·기록", "GPU 완료까지"].into_iter().zip(&mut r.times) {

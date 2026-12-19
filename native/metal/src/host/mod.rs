@@ -5,7 +5,6 @@
 mod canvas;
 pub mod jsc;
 pub mod pose;
-pub mod swap;
 
 use jsc::Engine;
 use std::path::{Path, PathBuf};
@@ -70,13 +69,6 @@ impl Scene {
             }
             std::thread::sleep(Duration::from_millis(1));
         }
-    }
-
-    /// Leave parts of the scene, such as `track`, to ported code (`swap`).
-    /// Call before the first packet.
-    pub fn replace(&self, parts: &str) -> Result<(), String> {
-        let names: Vec<&str> = parts.split(',').collect();
-        self.engine.run(&format!("host.replace({})", serde_json::json!(names)), "host")
     }
 
     /// Render until every queued station part and image has arrived.

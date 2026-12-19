@@ -24,7 +24,7 @@ const run=async p=>{
   }
   await settle()
   const w=host.world,city=w.city,land=city.land,c=w.course
-  if(!land)throw Error('도시가 없는 포즈')
+  if(!land||!city.horizon)throw Error('도시가 없는 포즈(서울 밖이거나 깊은 지하)')
   // 지형이 지평선에 더하는 선로와 교량은 도시의 몫이 아니므로 웹 물체로 남긴다.
   const rows=[],skyline=land.skyline.bind(land)
   land.skyline=(b,x,z,tower)=>{
@@ -39,7 +39,7 @@ const run=async p=>{
   city.distantCity.previous='';city.icons.dispose()
   await settle()
   // 웹의 이름 없는 재질. 이식 코드가 이름으로 재질을 찾는다.
-  if(city.icons.mesh)city.icons.mesh.material.name='Seoul landmarks'
+  if(city.icons.mesh)city.icons.mesh.material.name='seoul-icons'
   if(city.distantCity.blocks)city.distantCity.blocks.material.name='distant-seoul'
   // 간판 그림은 칸마다 다르지만 가게는 이름이 같고 카페는 이름이 없다.
   for(const [k,b] of city.built)b.group.traverse(o=>{if(['','Seoul shop signs'].includes(o.material?.name))o.material.name+=' '+k})
@@ -47,7 +47,7 @@ const run=async p=>{
   const {x,z}=city.origin
   return {buffer:host.take(),errors:host.errors,port:JSON.stringify({line:c.line,dir:c.dir,track:{...c.track,service:undefined},
     mode:w.light??w.lightMode??w.mode??null,tiles:[...city.built.keys()].map(k=>k.split(',').map(Number)),last:city.last,origin:[x,z],rows,
-    streets:[...land.streets.keys()].map(k=>k.split(',').map(Number)),eye:city.seen??null,
+   
     objects:[...[...city.built.values()].flatMap(b=>ids(b.group)),...ids(city.horizon.group),...ids(city.farRoads.group),
       ...ids(city.icons.mesh),...ids(city.distantCity.blocks)],
     clear:!!city.distantCity.blocks?.visible})}

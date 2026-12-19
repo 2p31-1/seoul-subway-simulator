@@ -3,13 +3,18 @@ import UIKit
 /// The game without a web view. Not the default yet: see
 /// docs/metal-parity/ios-scene.md. Launch arguments:
 ///   -NativeGame 1                       this screen instead of the web page
+///   -NativeGame web                     the same with the web code in
+///                                       JavaScriptCore, to compare with
 ///   -NativeGameQuery 'route=K3&dir=1'   part of the web address after "?"
 ///   -NativeElements 1                   page elements for interface tests
 ///   -NativeGameSeconds 10               from the first trip on, add memory
 ///                                       and timings to Documents/native.txt
 ///                                       that often
 final class NativeGameViewController: UIViewController {
-    static var requested: Bool { UserDefaults.standard.bool(forKey: "NativeGame") }
+    static var requested: Bool {
+        let value = UserDefaults.standard.string(forKey: "NativeGame")
+        return value == "web" || UserDefaults.standard.bool(forKey: "NativeGame")
+    }
 
     private var game: NativeGameView!
     private var foreground = true
@@ -22,6 +27,7 @@ final class NativeGameViewController: UIViewController {
         let at = arguments.firstIndex(of: "-NativeGameQuery").map { $0 + 1 }
         game = NativeGameView(query: at.flatMap { arguments.indices.contains($0) ? arguments[$0] : nil } ?? "")
         game.onState = { [weak self] in self?.changed($0) }
+        game.onLink = { [weak self] in self?.show($0) }
         view = game
     }
 
@@ -42,6 +48,26 @@ final class NativeGameViewController: UIViewController {
     /// No call or alarm has taken the sound away.
     func setAudible(_ on: Bool) { audible = on; apply() }
     private func apply() { game.setActive(foreground && audible) }
+
+    private func show(_ link: String) {
+        if let url = URL(string: link), url.scheme == "https" {
+            UIApplication.shared.open(url)
+            return
+        }
+        guard let folder = Bundle.main.resourceURL,
+              let content = try? String(contentsOf: folder.appendingPathComponent(link), encoding: .utf8) else { return }
+        let page = UIViewController(), text = UITextView()
+        text.text = content
+        text.isEditable = false
+        text.font = .preferredFont(forTextStyle: .footnote)
+        text.adjustsFontForContentSizeCategory = true
+        text.textContainerInset = UIEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
+        page.view = text
+        page.title = "출처와 라이선스"
+        page.navigationItem.rightBarButtonItem = UIBarButtonItem(
+            systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+        present(UINavigationController(rootViewController: page), animated: true)
+    }
 
     private func changed(_ state: NativeGameView.State) {
         // Nobody touches the screen on a long run.

@@ -14,7 +14,14 @@ pub(crate) fn command(args: &[String]) -> Option<Result<(), String>> {
         [key, dir, station, seconds, file] => {
             let dir = if dir == "-1" { -1. } else { 1. };
             let seconds = seconds.parse().map_err(|_| "초 형식 오류")?;
-            ride(key, dir, station, seconds, file)
+            // As in the iOS app, where the main thread only serves its loop.
+            std::thread::scope(|s| {
+                let ride = s.spawn(|| ride(key, dir, station, seconds, file));
+                while !ride.is_finished() {
+                    crate::audio::apple::run_loop(0.02);
+                }
+                ride.join().unwrap_or_else(|_| Err("중단됨".into()))
+            })
         }
         _ => Err("--ride-sound 노선 방향(1|-1) 역 초 파일.wav".into()),
     })
@@ -35,7 +42,7 @@ fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str) -> Result<
     let (plan, tracks) = departure(&db, key, at, dir, None, None);
     let course = Arc::new(Course::new(&plan.line, dir, &tracks));
     let mut sim = Simulation::new(course, Arc::new(plan), Mode::Ride).map_err(|e| e.to_string())?;
-    let mut sound = Sound::offline();
+    let mut sound = Sound::with(Audio::offline(), Speech::new(), Some((Vec::new(), 0.)));
     sound.depart(&sim.plan.line, 0.);
     let hearing = Hearing {
         listener: Listener::Passenger,
@@ -64,7 +71,7 @@ fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str) -> Result<
         }
         sound.advance(1. / 60.);
     }
-    std::fs::write(file, sound.wav()).map_err(|e| format!("{file}: {e}"))?;
+    sound.save(file.as_ref())?;
     println!("Saved {file}");
     Ok(())
 }

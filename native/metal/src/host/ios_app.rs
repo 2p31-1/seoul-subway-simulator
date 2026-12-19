@@ -1,10 +1,15 @@
 //! The complete game in a `CAMetalLayer`: scene, interface, operation and
-//! sound, as in the macOS window (`app/live.rs`, whose stage this shares).
-//! UIKit only passes on the layer, touches, keys and its life cycle.
+//! sound, as in the macOS window. UIKit only passes on the layer, touches,
+//! keys and its life cycle.
 //!
-//! Three threads: the page thread builds the scene and the interface, the
-//! thread here draws and plays, and UIKit's main thread never waits for
-//! either, except to let the GPU finish when the app leaves the screen.
+//! One of two engines runs on the thread made here: the game without
+//! JavaScript (`ios_play.rs`), or the web code in JavaScriptCore to compare
+//! it with ([`Player`], which has a further thread for the page). UIKit's
+//! main thread never waits for them, except to let the GPU finish when the
+//! app leaves the screen.
+#[path = "ios_play.rs"]
+mod ios_play;
+
 use super::Stage;
 use crate::{
     audio::{Sound, apple},
@@ -27,7 +32,7 @@ use std::{
     sync::{
         Arc, Condvar, Mutex, MutexGuard,
         atomic::{AtomicU32, AtomicUsize, Ordering},
-        mpsc::Sender,
+        mpsc::{Sender, channel},
     },
     thread::JoinHandle,
     time::{Duration, Instant},
@@ -56,6 +61,8 @@ struct Options {
     insets: [f32; 4],
     /// Play nothing, for tests.
     silent: bool,
+    /// Run the web code instead of the native game, to compare them.
+    web: bool,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -68,6 +75,7 @@ impl Default for Options {
             scale: 1.,
             insets: [0.; 4],
             silent: false,
+            web: false,
         }
     }
 }
@@ -84,6 +92,10 @@ struct State {
     field: Option<Field>,
     #[serde(skip_serializing_if = "String::is_empty")]
     error: String,
+    /// A page or a file of the bundle to show whenever `links` goes up.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    link: String,
+    links: u32,
 }
 #[derive(Default)]
 struct Public {
@@ -152,6 +164,12 @@ pub struct App {
 
 impl App {
     fn open(source: SurfaceSource, options: Options) -> Self {
+        if !options.web {
+            let (orders, inbox) = channel();
+            return Self::run(orders, move |shared| {
+                ios_play::Play::new(shared, source, options, inbox).map(|p| Box::new(p) as Box<dyn Engine + '_>)
+            });
+        }
         let size = (options.width.max(1), options.height.max(1));
         let settings = (!options.settings.as_os_str().is_empty()).then_some(options.settings);
         let mut setup = Setup::new(&options.resources, settings);
@@ -160,7 +178,17 @@ impl App {
         let public = setup.public.clone();
         let silent = options.silent;
         let worker = Worker::spawn(setup, (size.0, size.1, options.scale));
-        let orders = worker.orders();
+        Self::run(worker.orders(), move |shared| {
+            let stage = Stage::new(source, size, public)?;
+            let sound = (!silent).then(Sound::new);
+            Ok(Box::new(Player::new(shared, stage, worker, sound)))
+        })
+    }
+    /// `make` builds the engine on its own thread, which then runs it.
+    fn run(
+        orders: Sender<Order>,
+        make: impl for<'a> FnOnce(&'a Shared) -> Result<Box<dyn Engine + 'a>, String> + Send + 'static,
+    ) -> Self {
         let shared = Arc::new(Shared::default());
         lock(&shared.mail).active = true;
         let thread = std::thread::Builder::new()
@@ -169,9 +197,7 @@ impl App {
                 let shared = shared.clone();
                 move || {
                     let play = || {
-                        let stage = Stage::new(source, size, public)?;
-                        let sound = (!silent).then(Sound::new);
-                        Player::new(&shared, stage, worker, sound).run();
+                        run(&shared, &mut *make(&shared)?);
                         Ok(())
                     };
                     let play = std::panic::AssertUnwindSafe(|| apple::pool(play));
@@ -220,6 +246,11 @@ impl App {
 
     /// Off screen nothing may reach the GPU, so wait for what is under way.
     fn set_active(&self, active: bool) {
+        // Before the last step, so that it can pause the trip.
+        if !active {
+            self.event(Event::Blur);
+            self.event(Event::Visible(false));
+        }
         {
             let mut mail = lock(&self.shared.mail);
             if mail.active == active {
@@ -237,8 +268,6 @@ impl App {
             self.event(Event::Visible(true));
             return;
         }
-        self.event(Event::Blur);
-        self.event(Event::Visible(false));
         let mail = lock(&self.shared.mail);
         let wait = self.shared.rest.wait_timeout_while(mail, Duration::from_secs(3), |m| !m.idle && !m.active);
         if wait.is_ok_and(|(_, late)| late.timed_out()) {
@@ -259,7 +288,43 @@ impl Drop for App {
     }
 }
 
-/// The drawing thread.
+/// What the drawing thread runs.
+trait Engine {
+    /// Once per display frame, with its time in seconds.
+    fn step(&mut self, time: f64, size: Option<(u32, u32)>);
+    /// The app leaves the screen. Afterwards the GPU has nothing to do.
+    fn rest(&mut self);
+}
+fn run(shared: &Shared, engine: &mut dyn Engine) {
+    loop {
+        let (time, size) = {
+            let mut mail = lock(&shared.mail);
+            loop {
+                if mail.quit {
+                    return;
+                }
+                if !mail.active && !mail.idle {
+                    drop(mail);
+                    apple::pool(|| engine.rest());
+                    mail = lock(&shared.mail);
+                    // The app may have returned meanwhile.
+                    if !mail.active {
+                        mail.idle = true;
+                        shared.rest.notify_all();
+                    }
+                    continue;
+                }
+                if mail.active && let Some(time) = mail.tick.take() {
+                    break (time, mail.size.take());
+                }
+                mail = shared.bell.wait(mail).unwrap_or_else(|e| e.into_inner());
+            }
+        };
+        apple::pool(|| engine.step(time, size));
+    }
+}
+
+/// The web code in JavaScriptCore.
 struct Player<'a> {
     shared: &'a Shared,
     stage: Stage,
@@ -295,82 +360,10 @@ impl<'a> Player<'a> {
         }
     }
 
-    fn run(mut self) {
-        loop {
-            let (time, size) = {
-                let mut mail = lock(&self.shared.mail);
-                loop {
-                    if mail.quit {
-                        return;
-                    }
-                    if !mail.active && !mail.idle {
-                        drop(mail);
-                        self.rest();
-                        mail = lock(&self.shared.mail);
-                        // The app may have returned meanwhile.
-                        if !mail.active {
-                            mail.idle = true;
-                            self.shared.rest.notify_all();
-                        }
-                        continue;
-                    }
-                    if mail.active && let Some(time) = mail.tick.take() {
-                        break (time, mail.size.take());
-                    }
-                    mail = self.shared.bell.wait(mail).unwrap_or_else(|e| e.into_inner());
-                }
-            };
-            apple::pool(|| self.step(time, size));
-        }
-    }
-
     fn hold(&self, held: bool) {
         if let Some(sound) = &self.sound {
             sound.hold(held);
         }
-    }
-
-    fn rest(&mut self) {
-        self.hold(true);
-        self.previous = None;
-        let _ = self.stage.device.poll(wgpu::PollType::wait_indefinitely());
-    }
-
-    fn step(&mut self, time: f64, size: Option<(u32, u32)>) {
-        if let Some((width, height)) = size {
-            self.stage.resize(width, height);
-            self.dirty = true;
-        }
-        match self.previous.replace(time) {
-            Some(before) => self.owed += (time - before).max(0.),
-            None => {
-                self.owed = 1. / 60.;
-                self.hold(false);
-            }
-        }
-        while let Some(update) = self.worker.poll() {
-            self.waiting = false;
-            match update {
-                Ok(update) => self.take(update),
-                Err(e) => {
-                    log(&e);
-                    self.failed = true;
-                    self.shared.state(|s| s.error = e);
-                }
-            }
-        }
-        for call in self.sound.as_mut().map(Sound::replies).unwrap_or_default() {
-            self.worker.script(call);
-        }
-        if self.stage.interface.needs_full() {
-            self.worker.send(Order::Repaint);
-        }
-        if !self.waiting && !self.failed {
-            let dt = std::mem::take(&mut self.owed);
-            self.worker.advance(if dt > GAP { 1. / 60. } else { dt }, wall_clock());
-            self.waiting = true;
-        }
-        self.draw();
     }
 
     fn take(&mut self, update: Update) {
@@ -430,6 +423,51 @@ impl<'a> Player<'a> {
             let at = self.started.elapsed().as_secs_f64();
             public.first[1].get_or_insert(at);
         }
+    }
+}
+
+impl Engine for Player<'_> {
+    fn rest(&mut self) {
+        self.hold(true);
+        self.previous = None;
+        let _ = self.stage.device.poll(wgpu::PollType::wait_indefinitely());
+    }
+
+    fn step(&mut self, time: f64, size: Option<(u32, u32)>) {
+        if let Some((width, height)) = size {
+            self.stage.resize(width, height);
+            self.dirty = true;
+        }
+        match self.previous.replace(time) {
+            Some(before) => self.owed += (time - before).max(0.),
+            None => {
+                self.owed = 1. / 60.;
+                self.hold(false);
+            }
+        }
+        while let Some(update) = self.worker.poll() {
+            self.waiting = false;
+            match update {
+                Ok(update) => self.take(update),
+                Err(e) => {
+                    log(&e);
+                    self.failed = true;
+                    self.shared.state(|s| s.error = e);
+                }
+            }
+        }
+        for call in self.sound.as_mut().map(Sound::replies).unwrap_or_default() {
+            self.worker.script(call);
+        }
+        if self.stage.interface.needs_full() {
+            self.worker.send(Order::Repaint);
+        }
+        if !self.waiting && !self.failed {
+            let dt = std::mem::take(&mut self.owed);
+            self.worker.advance(if dt > GAP { 1. / 60. } else { dt }, wall_clock());
+            self.waiting = true;
+        }
+        self.draw();
     }
 }
 
@@ -688,12 +726,12 @@ mod tests {
 
     struct Phone(*mut App, f64);
     impl Phone {
-        fn new() -> Self {
+        fn new(web: bool) -> Self {
             let options = serde_json::json!({
                 "resources": crate::sim::page::tests::public(),
                 "query": "route=K3&station=옥수&dir=1",
                 "width": 603, "height": 1311, "scale": 1.5,
-                "insets": [59., 0., 34., 0.], "silent": true,
+                "insets": [59., 0., 34., 0.], "silent": true, "web": web,
             });
             let options = CString::new(options.to_string()).unwrap();
             let app = unsafe { seoul_metal_app_create(std::ptr::null_mut(), options.as_ptr()) };
@@ -753,7 +791,13 @@ mod tests {
 
     #[test]
     fn a_finger_starts_and_pauses_a_trip() {
-        let mut phone = Phone::new();
+        drive(Phone::new(false));
+    }
+    #[test]
+    fn the_web_code_behaves_the_same() {
+        drive(Phone::new(true));
+    }
+    fn drive(mut phone: Phone) {
         phone.until("선택 화면", |p| p.state()["screen"] == "select");
         phone.tap("직접 운전");
         phone.until("운행", |p| p.state()["screen"] == "trip" && p.state()["stage"] == "on");
