@@ -9,6 +9,8 @@ pub mod ffi;
 pub mod font;
 pub mod pen;
 pub mod replay;
+#[cfg(any(test, target_os = "ios"))]
+mod signs;
 pub mod surface;
 pub mod svg;
 #[cfg(feature = "trace")]
