@@ -8,7 +8,7 @@ use std::{
     cell::RefCell,
     ffi::{c_int, c_ulong, c_void},
     mem::ManuallyDrop,
-    sync::{LazyLock, Mutex},
+    sync::{Mutex, OnceLock},
 };
 
 fn narrators(language: Language) -> &'static [&'static str] {
@@ -100,12 +100,16 @@ thread_local! {
         const { RefCell::new(ManuallyDrop::new(Vec::new())) };
 }
 
-/// The voices of the system. To list them takes a tenth of a second, so a
-/// thread begins with the first speaker. Who needs them sooner waits.
-static VOICES: LazyLock<Vec<Voice>> = LazyLock::new(|| {
+/// The voices of the system. To list them takes a tenth of a second on a Mac.
+/// The iOS Simulator took minutes to answer for the first time after it had
+/// booted. So a thread begins with the first speaker, and nobody who draws
+/// may wait for it.
+static VOICES: OnceLock<Vec<Voice>> = OnceLock::new();
+
+fn voices() -> &'static [Voice] {
     // SAFETY: class-method calls on AVFoundation classes, on any thread.
-    pool(|| unsafe { installed() })
-});
+    VOICES.get_or_init(|| pool(|| unsafe { installed() }))
+}
 
 pub(super) struct Speaker(());
 
@@ -114,13 +118,15 @@ impl Speaker {
         if class("AVSpeechSynthesizer\0").is_null() {
             return None;
         }
-        // Without a thread the first use lists the voices.
+        // Without a thread there are captions instead of voices.
         let _ = std::thread::Builder::new().name("voices".into()).spawn(warm_up);
         Some(Self(()))
     }
 
-    pub(super) fn voices(&self) -> &'static [Voice] {
-        &VOICES
+    /// The voices, or none as long as the system has not listed them.
+    /// With `wait` this takes as long as the system does.
+    pub(super) fn voices(&self, wait: bool) -> Option<&'static [Voice]> {
+        if wait { Some(voices()) } else { VOICES.get().map(Vec::as_slice) }
     }
 
     /// Write a line for a voice listed by `voices` to memory, giving up the
@@ -148,7 +154,7 @@ impl Speaker {
             lines.retain(|l| !l.complete);
             lines.iter_mut().for_each(Line::abandon);
         }
-        let known = VOICES.iter().any(|v| v.id == voice);
+        let known = VOICES.get().is_some_and(|all| all.iter().any(|v| v.id == voice));
         if text.is_empty() || !known {
             return false;
         }
@@ -162,9 +168,10 @@ impl Speaker {
 fn warm_up() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let chosen = [Language::Korean, Language::English].map(|l| pick(&VOICES, l));
+        let voices = voices();
+        let chosen = [Language::Korean, Language::English].map(|l| pick(voices, l));
         for i in chosen.into_iter().flatten() {
-            let voice = &VOICES[i];
+            let voice = &voices[i];
             let text = if voice.language.starts_with("ko") {
                 "역"
             } else {
@@ -451,11 +458,13 @@ mod tests {
     #[test]
     fn system_voices_are_listed_without_speaking() {
         let speaker = Speaker::new().unwrap();
-        for v in speaker.voices() {
+        let voices = speaker.voices(true).unwrap();
+        assert_eq!(speaker.voices(false).map(<[_]>::len), Some(voices.len()));
+        for v in voices {
             assert!(!v.id.is_empty() && !v.name.is_empty() && v.language.len() >= 2);
         }
         for (language, tag) in [(Language::Korean, "ko"), (Language::English, "en")] {
-            assert!(pick(&VOICES, language).is_none_or(|i| VOICES[i].language.starts_with(tag)));
+            assert!(pick(voices, language).is_none_or(|i| voices[i].language.starts_with(tag)));
         }
     }
 }

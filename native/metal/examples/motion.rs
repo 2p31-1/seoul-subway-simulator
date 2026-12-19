@@ -191,7 +191,8 @@ fn judge(pictures: std::sync::mpsc::Receiver<(usize, Value, Vec<u8>)>, web: &Pat
     let mut before = None::<Vec<f32>>;
     for (i, mut row, rgba) in pictures {
         let name = format!("{i:05}.jpg");
-        let picture = image::open(web.join(&name)).map_err(|e| format!("{name}: {e}"))?.to_rgb8();
+        let exact = web.join(format!("{i:05}.png"));
+        let picture = image::open(if exact.exists() { exact } else { web.join(&name) }).map_err(|e| format!("{name}: {e}"))?.to_rgb8();
         if picture.dimensions() != (size[0], size[1]) {
             return Err(format!("{name}: 크기가 {:?}", picture.dimensions()));
         }

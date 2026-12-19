@@ -645,3 +645,31 @@ fn colours_settle_with_every_sheet() {
         }
     }
 }
+
+/// The readings fold up and come back at once, in their own colours.
+#[test]
+fn the_next_stop_folds_without_changing_colours() {
+    let (journey, trip, scene) = example();
+    for (wide, high, insets) in [(402., 874., [62., 0., 34., 0.]), (874., 402., [0., 62., 21., 62.])] {
+        let screen = Screen::new(wide, high, 3., insets);
+        let (mut moving, mut still) = (TouchHud::new(screen, 0.), TouchHud::new(screen, 0.));
+        still.still = true;
+        let mut sizes = std::collections::HashSet::new();
+        for step in 0..90 {
+            let now = f64::from(step) * 16.;
+            for hud in [&mut moving, &mut still] {
+                // By hand, for a timer does it after some seconds.
+                hud.pose.awake = !(20..50).contains(&step);
+                hud.update(&journey, &trip, &scene, now);
+            }
+            let top = |hud: &TouchHud| -> Vec<String> {
+                let all = hud.spots().iter().find(|s| s.part == Part::Stops).unwrap().area;
+                let inside = |d: &&Draw| matches!(d, Draw::Fill(a, ..) if all.contains(a.x + a.w / 2., a.y + a.h / 2.)) || matches!(d, Draw::Text { x, y, .. } if all.contains(*x + 1., *y - 2.));
+                hud.frame.draws.iter().filter(inside).map(|d| format!("{d:?}")).collect()
+            };
+            sizes.insert(top(&still).len());
+            assert!(top(&moving) == top(&still), "{wide} {step}");
+        }
+        assert!(sizes.len() > 1, "nothing was folded");
+    }
+}
