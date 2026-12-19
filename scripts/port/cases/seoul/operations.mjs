@@ -48,7 +48,7 @@ async function trip([key,dir,at,when,way]){
   return {key,dir,index,day:when<2?when:null,way,plan,sim}
 }
 // 사람이 하는 조작을 흉내 낸다. 결과를 [이름, 인자]로 돌려주어 Simulation의 대조에도 쓸 수 있게 한다.
-function control(sim,way,k){
+export function control(sim,way,k){
   if(way==='ride')return
   if(sim.phase==='stopped'||sim.phase==='open'&&sim.stage>=Math.min(sim.dwell,20))return ['useDoor']
   if(sim.phase==='opening'||sim.phase==='closing')return
