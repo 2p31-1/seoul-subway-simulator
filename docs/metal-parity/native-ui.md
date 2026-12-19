@@ -67,9 +67,36 @@ DESK_REFERENCE=<주행 폴더> DESK_OUTPUT=<그림 폴더> cargo test --release 
 START_REFERENCE=<시작 폴더> START_OUTPUT=<그림 폴더> cargo test --release -p seoul-ui -- --ignored --nocapture start::tests
 ```
 
-글자 조각마다 위치가 0.06pt 안에서 같아야 하고, 48단계 넘게 다른 화소는 화면의 0.6%를 넘지 않아야 한다. 2배율에서는 브라우저가 글줄을 이웃 화소로 반올림하는 일이 있어, 1화소 안에 같은 색이 있으면 같은 것으로 센다. 비교한 화면이 하나도 없으면 시험은 실패한다. `DESK_STATES=pause,1024x700`처럼 상태나 크기로 좁힌다.
+글자 조각마다 위치가 0.06pt(2배율 데스크톱은 0.08pt) 안에서 같아야 하고, 48단계 넘게 다른 화소는 화면의 0.6%를 넘지 않아야 한다. 비교한 화면이 하나도 없으면 시험은 실패한다. `DESK_STATES=pause,1024x700`처럼 상태나 크기로 좁힌다.
+
+휴대폰 크기에서만, 1화소 안에 같은 색이 있으면 같은 것으로 센다. 개발자 도구의 배율로 그린 기준이라 글줄이 이웃 화소로 반올림되는 일이 있다.
+
+#### 기준을 만들 때 주의할 것
+
+- 2배율 기준은 Chrome을 `--force-device-scale-factor=2`로 띄워 만든다. 개발자 도구의 배율은 글줄 높이와 층의 위치를 pt 단위로 반올림해, 실제 레티나 화면과 최대 1pt 다르다.
+- 창 크기마다 새 페이지를 연다. 연 채로 크기나 배율을 바꾸면 `backdrop-filter`가 있는 층의 내용이 1화소까지 밀린 채 남는다.
+
+#### 장면 위에서 대조하기
+
+주행 화면은 장면 대신 같은 그림을 깔고, 앱이 실제로 쓰는 합성 단계(`pass.rs`)까지 거친 결과를 비교할 수 있다. 흐린 유리도 여기서 확인한다.
+
+```sh
+node native/metal/scripts/desk-reference.mjs <합성 폴더> hud-run pause --size 1440x810 --behind <그림 폴더>   # <그림 폴더>/1440x810.png
+OVER_REFERENCE=<합성 폴더> OVER_BEHIND=<그림 폴더> cargo test --release -p seoul-ui -- --ignored --nocapture desk::over
+```
 
 웹의 투명한 배경에서는 흐린 패널 아래에 흐려지기 전 그림이 남아 앱보다 조금 어둡다. 장면이 있는 실제 화면에서는 생기지 않는 차이다.
+
+### 글자와 배치의 규칙
+
+- 글줄의 높이와 시트의 위치는 화면 화소에 맞춘다(`Tree::grid`). 터치 화면에서는 pt에 맞춘다.
+- 글자는 가로로 1/4화소, 세로로 1화소에 맞춘다. CoreGraphics는 세로 위치가 1/256화소 안에서 정수이고 변환의 배율이 정확할 때만 힌팅하므로, `Surface::set_matrix`는 배율의 반올림 오차를 바로잡는다. 이 조건에서 한글과 라틴 글자의 화소가 Chromium과 같다.
+- 지도와 운행 다이아의 글자 간격은 화면 배율만큼 커진다. Chromium이 물려받은 간격을 화면 화소 단위로 캔버스에 넘기기 때문이다.
+- 흐린 패널 안의 흐린 패널은 장면을 흐리지 않는다. 절연구간 조작판이 그렇다.
+
+### 지도
+
+도로와 노선은 창보다 사방으로 1/4씩 넓게 그려 두고 끌 때는 옮기기만 한다. 다시 그리는 일은 전용 스레드가 하며, 그동안은 먼저 그린 것을 옮기거나 늘려 보여 준다. 시험과 재생은 `Interface::patient(true)`로 새 그림을 기다리게 해 결과가 컴퓨터 속도에 좌우되지 않게 한다.
 
 ### 웹과 일부러 다르게 한 것
 
@@ -156,7 +183,7 @@ cargo run --release --locked -p seoul-canvas --example canvas-replay -- /tmp/px/
 
 - `Inter Variable`과 `Barlow Condensed`는 웹과 같은 woff2 파일을 실행 파일에 넣고 CoreText로 읽는다. `unicode-range` 밖의 글자는 다음 글꼴로 넘긴다.
 - `Korail`과 `Seoul`은 웹의 `@font-face`처럼 설치된 글꼴만 찾는다. 없으면 목록의 다음 글꼴로 그린다.
-- `Apple SD Gothic Neo`의 굵기는 Chromium과 같은 순서로 고른다. 400~500은 500까지 올림, 500 초과는 다음으로 굵은 면이다.
+- `Apple SD Gothic Neo`의 굵기는 Chromium과 같은 순서로 고른다. 400~500은 500까지 올림, 500 초과는 다음으로 굵은 면이다. ExtraBold와 Heavy는 시스템이 같은 굵기로 알려 주어 이름으로 구별한다.
 - `sans-serif`는 Helvetica이고 한글은 시스템 대체 글꼴이다. Helvetica·Times·Courier의 줄 높이는 Blink처럼 15% 늘린다.
 - 글자 폭은 Chromium의 `measureText()`와 0.05 px 안에서 같다(`canvas::font::tests`).
 

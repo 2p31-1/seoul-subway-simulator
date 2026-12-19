@@ -6,6 +6,8 @@ mod hint;
 mod menu;
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
+#[cfg(test)]
+mod over;
 
 use crate::{
     act::Act,

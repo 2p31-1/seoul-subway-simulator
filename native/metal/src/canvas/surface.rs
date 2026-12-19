@@ -518,9 +518,25 @@ impl Surface {
         unsafe { CGContextConcatCTM(self.ctx.0, m) }
     }
     pub fn set_matrix(&mut self, m: Matrix) {
-        if let Some(back) = self.matrix.inverse() {
-            unsafe { CGContextConcatCTM(self.ctx.0, back.then(m)) };
-            self.matrix = m;
+        let Some(back) = self.matrix.inverse() else { return };
+        let mut step = back.then(m);
+        let turned = |m: Matrix| [m.a, m.b, m.c, m.d];
+        if turned(m) == turned(self.matrix) {
+            [step.a, step.b, step.c, step.d] = [1., 0., 0., 1.];
+        }
+        unsafe { CGContextConcatCTM(self.ctx.0, step) };
+        self.matrix = m;
+        // The way back from another scale ends a little beside 1. Glyphs are
+        // only hinted, as in the browser, when the scale is exact.
+        if m.b == 0. && m.c == 0. {
+            for _ in 0..3 {
+                let now = unsafe { CGContextGetCTM(self.ctx.0) };
+                let (x, y) = (m.a * self.base.a, m.d * self.base.d);
+                if now.a == x && now.d == y || now.a == 0. || now.d == 0. {
+                    break;
+                }
+                unsafe { CGContextConcatCTM(self.ctx.0, Matrix::new(x / now.a, 0., 0., y / now.d, 0., 0.)) };
+            }
         }
     }
     pub fn alpha(&mut self, a: f64) {
@@ -858,8 +874,9 @@ impl Surface {
         if m.b == 0. && m.c == 0. && m.a != 0. && m.d != 0. {
             let (dx, dy) = m.apply(x, y);
             // CoreGraphics looks up the quarter below. Stay clear of its edge,
-            // where the rounding of earlier transforms would decide.
-            let clear = if self.heavy || self.canvas { 0. } else { 1. / 64. };
+            // where the rounding of earlier transforms would decide. By more
+            // than 1/256 px the glyphs would lose their hinting.
+            let clear = if self.heavy || self.canvas { 0. } else { CLEAR };
             let dx = (dx * 4. + 0.5).floor() / 4. + clear;
             // Its axis points up.
             let dy = (dy + 0.5).floor() - clear;
@@ -1115,6 +1132,9 @@ impl Surface {
     }
 }
 
+/// Pixels, see `Surface::origin`.
+const CLEAR: f64 = 1e-6;
+
 /// A glyph and its stroked edge as one shape.
 fn thicker(font: Ref, glyph: Glyph, width: f64) -> Option<Path> {
     let thin = Cf::own(unsafe { CTFontCreatePathForGlyph(font, glyph, std::ptr::null()) })?;
@@ -1212,6 +1232,20 @@ mod tests {
                 let (u, v) = (side(x, i), side(y, j));
                 let wanted = 0.5625 * near(i, j) + 0.1875 * (near(u, j) + near(i, v)) + 0.0625 * near(u, v);
                 assert!((f64::from(of(&to, x, y)[k]) - wanted).abs() <= 1.5, "{x} {y} {k}");
+            }
+        }
+    }
+    /// Icons and other scaled drawings leave the transform as it was.
+    #[test]
+    fn scales_return_exactly() {
+        let mut s = Surface::new(300, 200);
+        for k in [1., 2., 3.] {
+            for (i, zoom) in [25. / 24., 17. / 24., 0.97, 1.3, 11.5 / 24.].into_iter().cycle().take(400).enumerate() {
+                let place = Matrix::new(k, 0., 0., k, i as f64 * 0.37, 41.834 + i as f64 * 0.11);
+                s.set_matrix(place);
+                let now = unsafe { CGContextGetCTM(s.ctx.0) };
+                assert_eq!((now.a, now.b, now.c, now.d), (k, 0., 0., -k), "{i}");
+                s.set_matrix(place.then(Matrix::new(zoom, 0., 0., zoom, 7.3, 9.1)));
             }
         }
     }
