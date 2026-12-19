@@ -15,8 +15,6 @@ import UIKit
 ///                                       that often
 final class NativeGameViewController: UIViewController {
     private var game: NativeGameView!
-    private var foreground = true
-    private var audible = true
     private var measured = false
     private var driving = false
 
@@ -42,10 +40,9 @@ final class NativeGameViewController: UIViewController {
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .all }
 
     /// The app is on screen.
-    func setForeground(_ on: Bool) { foreground = on; apply() }
+    func setForeground(_ on: Bool) { game.setActive(on) }
     /// No call or alarm has taken the sound away.
-    func setAudible(_ on: Bool) { audible = on; apply() }
-    private func apply() { game.setActive(foreground && audible) }
+    func setAudible(_ on: Bool) { game.setAudible(on) }
 
     private func show(_ link: String) {
         if let url = URL(string: link), url.scheme == "https" {

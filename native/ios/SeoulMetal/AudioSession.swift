@@ -4,9 +4,9 @@ import AVFoundation
 /// - `.ambient`: obeys the Ring/Silent switch and the lock screen, and mixes
 ///   with the user's music instead of stopping it — a driving sim is not a
 ///   media player, and silent mode must mean silent.
-/// - Interruptions (calls, Siri, alarms) put the engine in its inactive state
-///   (audio dropped, clock frozen, held keys released); it resumes only when
-///   the interruption ends and the scene is still active.
+/// - Interruptions (calls, Siri, alarms) pause the trip and hold the sound.
+///   The screen stays alive, so that the player can go on in silence. The
+///   sound returns when the interruption ends.
 /// - Activation and deactivation never block the main thread (they can take
 ///   a noticeable time and the system warns about calling them there): they
 ///   run in request order off the main thread, and only the latest request
@@ -112,6 +112,17 @@ final class AudioSession {
             let options = (n.userInfo?[AVAudioSessionInterruptionOptionKey] as? NSNumber)?.uintValue ?? 0
             MainActor.assumeIsolated { self?.interruption(raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)), options: options) }
         })
+        #if DEBUG
+        // The simulator has no calls: interface tests announce one.
+        for name in ["began", "ended"] {
+            let center = CFNotificationCenterGetDarwinNotifyCenter()
+            CFNotificationCenterAddObserver(center, nil, { _, _, name, _, _ in
+                let type: AVAudioSession.InterruptionType = (name?.rawValue as String?)?.hasSuffix("began") == true ? .began : .ended
+                NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance(),
+                                                userInfo: [AVAudioSessionInterruptionTypeKey: NSNumber(value: type.rawValue)])
+            }, "org.seoulsubwaysimulator.call.\(name)" as CFString, nil, .deliverImmediately)
+        }
+        #endif
         observers.append(nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
