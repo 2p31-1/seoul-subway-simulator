@@ -18,7 +18,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 static DECAL: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(PlaneGeometry(&[1., 1.]).bound()));
 pub static MARKING: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(PlaneGeometry(&[1., 1.]).rotate_x(-PI / 2.).bound()));
 const POOLS: Mat = mat("Street lighting");
-const PANELS: Mat = mat("Street signage");
+pub const PANELS: Mat = mat("Street signage");
 pub const LED: Mat = mat("Street LEDs");
 pub const ASPHALT: Mat = mat("Street paving");
 pub const SIDEWALK: Mat = mat("Sidewalk pavers");
@@ -83,6 +83,13 @@ impl SignSheet {
             slots.used.remove(key);
             slots.free.push(n);
         }
+    }
+    /// What is written in the place an instance colour points to.
+    #[cfg(test)]
+    pub fn label(&self, [u, v, _]: [f32; 3]) -> String {
+        let n = (u * COLUMNS as f32).round() as usize + ((1. - v) * ROWS as f32 - 1.).round() as usize * COLUMNS;
+        let slots = self.slots.lock().unwrap();
+        slots.used.iter().find(|s| s.1.n == n).expect("a sign without its label").0.clone()
     }
     /// Draw the labels added since the last call and copy them into the
     /// sheet. Call once a frame, after the new tiles are handed over.

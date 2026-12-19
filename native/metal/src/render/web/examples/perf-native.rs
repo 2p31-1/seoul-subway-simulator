@@ -171,7 +171,7 @@ struct Trip {
 }
 impl Trip {
     fn press(&mut self, key: Key) {
-        let mut scene = Stagehand { world: &mut self.world, sink: &mut self.renderer };
+        let mut scene = Stagehand { world: &mut self.world, sink: &mut self.renderer, complete: false };
         self.game.key(&mut scene, KeyPress { key, repeat: false, shift: false, command: false });
         self.game.key_up(key);
     }
@@ -191,14 +191,14 @@ impl Trip {
             _ => 0,
         };
         if notch != sim.notch {
-            let mut scene = Stagehand { world: &mut self.world, sink: &mut self.renderer };
+            let mut scene = Stagehand { world: &mut self.world, sink: &mut self.renderer, complete: false };
             self.game.set_handle(&mut scene, notch);
         }
     }
     /// 문을 닫고 떠나 40 km/h가 될 때까지 그리지 않고 달린다.
     fn leave(&mut self) -> Result<(), String> {
         // 2초 넘게 비면 게임이 스스로 멈추므로 여기서 시작한다.
-        let mut hand = Stagehand { world: &mut self.world, sink: &mut self.renderer };
+        let mut hand = Stagehand { world: &mut self.world, sink: &mut self.renderer, complete: false };
         self.game.begin(&mut hand, self.now);
         for k in 0..180 * 60 {
             if self.game.sim.speed > 40. / 3.6 {
@@ -217,7 +217,7 @@ impl Trip {
             self.drive();
         }
         self.now += 1e3 / 60.;
-        let mut hand = Stagehand { world: &mut self.world, sink: &mut self.renderer };
+        let mut hand = Stagehand { world: &mut self.world, sink: &mut self.renderer, complete: false };
         self.game.tick(&mut hand, self.now);
         self.game.frame(&mut hand, self.now);
     }
@@ -232,6 +232,7 @@ impl Trip {
             mirror: world.reflection.mirror.as_ref(),
             feed: world.feed.as_ref(),
             probe: probe_position(course, course.nearest(world.view.eye_distance).index),
+            settings: world.settings,
             hidden_from_probe: &hidden,
             size: self.size,
             low: self.game.preferences.quality == Quality::Low,
@@ -498,7 +499,7 @@ fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, passes
         t.now += 1e3 / 60.;
         let m = Meter::start();
         let mut sink = Tally(&mut t.renderer, &mut calls);
-        let mut hand = Stagehand { world: &mut t.world, sink: &mut sink };
+        let mut hand = Stagehand { world: &mut t.world, sink: &mut sink, complete: false };
         t.game.tick(&mut hand, t.now);
         t.game.frame(&mut hand, t.now);
         let a = m.stop();
@@ -542,6 +543,10 @@ fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, passes
             save(Path::new(out), size, &t.renderer.pixels())?;
         }
         std::thread::sleep(Duration::from_secs_f64(1. / 60.).saturating_sub(pace.elapsed()));
+    }
+    // PERF_WARM=파일이면 이 구간에서 쓴 셰이더를 미리 만들 목록에 더한다.
+    if let Some(list) = std::env::var_os("PERF_WARM") {
+        println!(r#"{{"warm":{:?}}}"#, seoul_render::warm::collect(&t.renderer, Path::new(&list))?);
     }
     println!(r#"{{"ride":"끝","load":[{begin:.0},{:.0}],"pipelines":{}}}"#, load(), t.renderer.gpu.pipelines());
     Ok(())
