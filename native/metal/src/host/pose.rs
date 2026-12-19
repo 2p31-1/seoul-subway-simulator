@@ -13,7 +13,11 @@ use seoul_port::course::Course;
 use seoul_port::geom::v3;
 use seoul_port::model::SceneSink;
 use seoul_port::scene::flight::Stand;
-use seoul_port::scene::world::{RailWorld, lighting::probe_position, view::Mode};
+use seoul_port::scene::world::{
+    RailWorld,
+    lighting::{Reflection, probe_position},
+    view::Mode,
+};
 use seoul_port::seoul::city::set_source_dir;
 use seoul_port::seoul::environment::{Preferences, Quality, Weather, environmental_start};
 use seoul_port::seoul::network::{Database, boardable, departure, seoul_network};
@@ -106,7 +110,8 @@ pub struct Posed {
 
 impl Posed {
     /// The same steps as `open` and `arrange` of js/host/index.js.
-    pub fn open(pose: &Pose, aspect: f64, sink: &mut dyn SceneSink) -> Result<Self, String> {
+    pub fn open(pose: &Pose, size: [u32; 2], sink: &mut Renderer) -> Result<Self, String> {
+        let aspect = size[0] as f64 / size[1] as f64;
         let database = seoul_port::seoul::city::read("data/seoul.json")?;
         let database = Database::read(&database).map_err(|e| format!("seoul.json: {e}"))?;
         let network = Arc::new(seoul_network(&database));
@@ -139,6 +144,12 @@ impl Posed {
         // cars on its roads set out then.
         world.render(&sim, &prefs, 1e6, 0., true, sink);
         let mut out = Self { sim, world, prefs, now: 1e6 };
+        // It also takes the reflections of an underground station then, with
+        // the lamps around the cab, and keeps them when the view changes.
+        if matches!(out.world.lighting.reflection, Reflection::Probe { .. }) {
+            sink.settle();
+            out.draw(sink, size);
+        }
         out.arrange(pose, &stops[at].code, &stops[at].name, sink)?;
         out.now += 250.;
         out.world.render(&out.sim, &out.prefs, out.now, 0., true, sink);
@@ -272,7 +283,7 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
     let mut renderer = Renderer::headless(public.to_path_buf())?;
     println!("렌더러 {:.0} ms", ms(start));
     let start = Instant::now();
-    let mut posed = Posed::open(&pose, size[0] as f64 / size[1] as f64, &mut renderer)?;
+    let mut posed = Posed::open(&pose, size, &mut renderer)?;
     println!("장면 만들기 {:.0} ms", ms(start));
     let start = Instant::now();
     renderer.settle();
