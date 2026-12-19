@@ -917,6 +917,14 @@ impl Renderer {
         self.forget_materials(ids);
     }
 
+    /// 바뀐 텍스처를 쓰는 재질의 준비 결과를 버린다.
+    pub(super) fn rebind(&mut self, textures: &[u32]) {
+        let stale: HashSet<u32> = textures.iter().copied().collect();
+        let users = self.materials.iter().filter(|(_, m)| m.maps.values().chain(m.textures.values()).any(|t| stale.contains(t)));
+        let users: Vec<u32> = users.map(|(id, _)| *id).collect();
+        self.forget_materials(&users);
+    }
+
     fn forget_materials(&mut self, ids: &[u32]) {
         if ids.is_empty() {
             return;
@@ -1063,10 +1071,7 @@ impl Renderer {
         }
         if !stale.is_empty() {
             // 텍스처의 뷰, UV 채널, 변환 행렬이 재질에 묶여 있다.
-            let stale: HashSet<u32> = stale.iter().map(|t| t.id).collect();
-            let users = self.materials.iter().filter(|(_, m)| m.maps.values().chain(m.textures.values()).any(|t| stale.contains(t)));
-            let users: Vec<u32> = users.map(|(id, _)| *id).collect();
-            self.forget_materials(&users);
+            self.rebind(&stale.iter().map(|t| t.id).collect::<Vec<_>>());
         }
         // 사진은 파일에서 다시 풀 수 있으므로 GPU에 올린 뒤 화소를 놓는다.
         // 명령만 온 캔버스가 있으면 나중에도 사진을 그릴 수 있어 그대로 둔다.
@@ -1855,6 +1860,7 @@ impl Renderer {
             self.blocks.clear();
         }
         self.sync_surfaces();
+        self.receive_photos(false);
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         let mut arena = Arena::default();
         let mut materials = Map::default();

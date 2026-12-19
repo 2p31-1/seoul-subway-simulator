@@ -55,6 +55,9 @@ pub fn compare(base: &str) -> Result<(), String> {
             start.elapsed().as_secs_f64() * 1000.
         );
     }
+    let start = Instant::now();
+    renderer.settle();
+    println!("사진 기다리기 {:.0} ms", start.elapsed().as_secs_f64() * 1000.);
     // CCTV와 강 반사는 묶음이 올 때만 다시 그린다.
     renderer.apply(&bare)?;
     let ported = shoot(&mut renderer, ".port")?;

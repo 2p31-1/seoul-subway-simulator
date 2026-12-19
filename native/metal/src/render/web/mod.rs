@@ -7,6 +7,7 @@ pub mod glsl;
 mod gpu;
 mod material;
 mod native;
+mod photos;
 mod profile;
 pub mod program;
 pub mod scene;

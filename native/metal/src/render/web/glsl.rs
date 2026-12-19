@@ -893,8 +893,7 @@ fn emit(
             };
             if a.columns > 1 {
                 // 행렬 속성은 열마다 자리 하나를 쓴다. 인스턴스 행렬의 마지막 행은 늘
-                // (0, 0, 0, 1)이라 버퍼에 두지 않는다.
-                let n = n.min(3);
+                // (0, 0, 0, 1)이라 버퍼에 두지 않는다. 그러면 w는 1로 읽힌다.
                 for c in 0..a.columns {
                     out += &format!("layout(location={}) in vec{n} {}_c{c};\n", a.location + c, a.name);
                 }
@@ -1038,7 +1037,8 @@ fn emit(
         for a in attributes.iter().filter(|a| a.columns > 1) {
             let columns: Vec<String> = (0..a.columns)
                 .map(|c| match a.columns {
-                    4 => format!("vec4({}_c{c}, {})", a.name, if c == 3 { "1.0" } else { "0.0" }),
+                    // 0을 상수로 쓰면 Metal이 곱셈을 다시 묶어 정점 자리가 웹과 미세하게 달라진다.
+                    4 if c < 3 => format!("vec4({0}_c{c}.xyz, {0}_c{c}.w - 1.0)", a.name),
                     _ => format!("{}_c{c}", a.name),
                 })
                 .collect();
