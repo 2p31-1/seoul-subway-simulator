@@ -234,6 +234,15 @@ impl Worker {
                             station.touch = Some(insets);
                             continue;
                         }
+                        // A call pauses the trip, as leaving the page does. The
+                        // screen goes on.
+                        Order::Audible(on) => {
+                            let pause = "game.visibility(false);game.visibility(true)";
+                            if !on && let Err(e) = station.page.run(pause) {
+                                eprintln!("입력: {e}");
+                            }
+                            continue;
+                        }
                         Order::Describe(on) => {
                             if on != station.describe {
                                 station.describe = on;
