@@ -35,7 +35,7 @@ pub(super) enum Draw {
     Inset(Rect, Radii, Shadow),
     Text { shape: Rc<Glyphs>, range: Range<usize>, x: f64, y: f64, spacing: f64, color: Color, shadow: Shadow },
     Vector(Matrix, Rc<[Shape]>),
-    Image { image: Image, version: u64, to: Rect, brightness: f32, shadow: Shadow },
+    Image { image: Image, version: u64, to: Rect, brightness: f32, shadow: Shadow, rough: bool },
     /// Blur everything below, in pixels of standard deviation.
     Backdrop(Rect, Radii, f32),
 }
@@ -220,8 +220,8 @@ impl<A> Writer<'_, A> {
                 }
                 all.unwrap_or_default()
             }
-            Draw::Image { to, brightness, version, shadow, .. } => {
-                version.hash(&mut key.0);
+            Draw::Image { to, brightness, version, shadow, rough, .. } => {
+                (version, rough).hash(&mut key.0);
                 key.num(&[to.x, to.y, to.w, to.h, f64::from(*brightness)]);
                 key.shadow(shadow);
                 union(area(to), spread(&Shadow { blur: shadow.blur * 2., ..*shadow }, to))
@@ -323,10 +323,11 @@ impl<A> Writer<'_, A> {
                 let (w, h) = (image.width() as f64, image.height() as f64);
                 let k = (r.w / w).min(r.h / h);
                 let to = match fit {
-                    Fit::Fill => r,
+                    Fit::Fill | Fit::Rough => r,
                     Fit::Contain => Rect { x: r.x + (r.w - w * k) / 2., y: r.y + (r.h - h * k) / 2., w: w * k, h: h * k },
                 };
-                self.push(Matrix::ONE, Draw::Image { image: image.clone(), version: *version, to, brightness: *brightness, shadow: scaled(shadow, self.matrix(index).a.abs()) });
+                let shadow = scaled(shadow, self.matrix(index).a.abs());
+                self.push(Matrix::ONE, Draw::Image { image: image.clone(), version: *version, to, brightness: *brightness, shadow, rough: *fit == Fit::Rough });
             }
         }
     }

@@ -58,7 +58,9 @@ const line=(route,from=0,dir=1,extra=[])=>async()=>{
   })
   return {input:{...input,roads:await junction(route),cells:Float64Array.from(cells.flat()),streets,spots:Float64Array.from(spots.flat())},output:{near,far}}
 }
-export default {
+// PORT_LINES=K5,K6,... 는 평소의 여덟 계통 대신 적은 계통을 양 끝에서 대조한다.
+const named=process.env.PORT_LINES?.split(',').flatMap(route=>[[route,line(route)],[route+' back',line(route,-1,-1)]])
+export default named?Object.fromEntries(named):{
   K1:line('K1',0,1,[[30,-209],[31,-209],[31,-222]]),K2:line('K2',0,1,[[23,3],[23,4]]),K3:line('K3',0,1,[[9,17],[12,12]]),K4:line('K4'),
   K7:line('K7',0,1,[[30,15],[31,16]]),K9:line('K9'),Kc:line('Kc',0,1,[[10,16]]),Ke:line('Ke',0,1,[[-142,7],[-170,28]])
 }

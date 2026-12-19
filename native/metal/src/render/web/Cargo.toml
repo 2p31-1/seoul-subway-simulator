@@ -22,6 +22,10 @@ oracle = ["seoul-port/oracle"]
 name = "crowd"
 required-features = ["oracle"]
 
+[[example]]
+name = "land-swap"
+required-features = ["oracle"]
+
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 glam = { version = "0.30", features = ["bytemuck", "serde"] }

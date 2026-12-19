@@ -118,29 +118,3 @@ for(const [name,s] of Object.entries(scenarios)){
   list.push(name)
 }
 writeFileSync(join(out,'index.json'),JSON.stringify(list))
-// Where the web places the listener, for the adapter of the native
-// simulation (src/audio/drive.rs).
-const places=[]
-for(const key of ['K1','K2','K3','K5','K9X','Kc','Kf','Kj','Kk','Kp'])for(const dir of [1,-1]){
-  const base=db[key==='K9X'?'K9':key]
-  const {plan,tracks}=departure(db,key,dir>0?0:base.stops.length-1,dir)
-  const sim=new Simulation(new Course(plan.line,dir,tracks),plan,'drive')
-  for(let d=150;d<sim.course.length-150;d+=733){
-    sim.position=d
-    for(const camera of ['cab','passenger']){
-      const f=acousticFrame(sim,camera,false,1,1)
-      places.push([key,dir,d,camera,f.position,f.earOffset,f.half,f.station,f.clearance,f.tunnel,f.curve,f.side])
-    }
-  }
-}
-writeFileSync(join(out,'places.json'),JSON.stringify(places))
-// The same for BrakeBlend: cars, service brake notch, km/h, then the result.
-const blends=[]
-for(const key of ['K1','K4','K5','K8','Kh','Kb'])for(const notch of [0,-2,-5,-8,-9])for(const kmh of [0,5,9,30]){
-  const sim=trip(key,db[key].stops[0][1],1)
-  cruise(sim,kmh,notch,300)
-  sim.updateBrakes(.1)
-  const {regen,air,cars}=sim.brakes
-  blends.push([sim.course.line.train.code,cars.length,notch,kmh,regen,air,cars.map(c=>+c.motor),cars.map(c=>c.bc)])
-}
-writeFileSync(join(out,'blends.json'),JSON.stringify(blends))

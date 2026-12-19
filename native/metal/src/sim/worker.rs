@@ -4,7 +4,7 @@
 //! keeps drawing the previous scene meanwhile and the elapsed time is made
 //! up for in the next step. Every update is a difference, so the window has
 //! to apply all of them, in order.
-use super::page::{Page, Setup, Status};
+use super::{order::Order, page::{Page, Setup, Status}};
 use crate::ui::{
     access,
     event::{Comfort, Event},
@@ -19,30 +19,8 @@ use std::{
     thread::JoinHandle,
 };
 
-pub enum Order {
-    /// Input, as a JavaScript statement.
-    Script(String),
-    Event(Event),
-    /// Safe area of a touch screen. The next size takes it up.
-    Insets([f32; 4]),
-    /// Whether updates list the elements of the page.
-    Describe(bool),
-    Size {
-        width: u32,
-        height: u32,
-        scale: f64,
-    },
-    /// Send the whole interface again.
-    Repaint,
-    /// Seconds of page time and the wall clock in milliseconds.
-    Tick {
-        dt: f64,
-        wall: f64,
-    },
-    /// Like Tick, and the value of an expression afterwards.
-    Ask(String),
-}
-
+// The iOS view reads all of it, the window only a part.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 #[derive(Default)]
 pub struct Update {
     pub status: Status,
@@ -291,6 +269,7 @@ impl Worker {
     }
 
     /// Another way in for input, usable from other threads.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub fn orders(&self) -> Sender<Order> {
         self.orders.clone().expect("the worker runs")
     }

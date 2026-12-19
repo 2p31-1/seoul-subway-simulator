@@ -74,7 +74,6 @@ pub(crate) struct Launch {
     /// Pixel size of a still.
     pub size: (u32, u32),
     pub frames: Option<u64>,
-    pub sampled_traction: bool,
     /// Compact HUD key hints for touch hosts.
     pub touch: bool,
     /// `--list` / `--help`: print this and exit without a session.
@@ -108,7 +107,6 @@ pub(crate) fn configure_with(
     let mut hidden = false;
     let mut departure = 720;
     let mut mute = false;
-    let mut sampled_traction = true;
     let mut ato = false;
     let mut view = 0;
     let mut shot = still::Options::default();
@@ -176,13 +174,6 @@ pub(crate) fn configure_with(
             }
             "--ato" => ato = true,
             "--mute" => mute = true,
-            "--sampled-traction" => {
-                sampled_traction = match value()?.as_str() {
-                    "on" => true,
-                    "off" => false,
-                    _ => return Err("--sampled-traction on 또는 off".into()),
-                }
-            }
             "--hide-hud" => hidden = true,
             "--list" => {
                 let mut text = String::new();
@@ -207,7 +198,6 @@ pub(crate) fn configure_with(
                      --capture file.png: 창 없이 1440×810 PNG 저장 (--headless 생략 가능)\n\
                      --frames N: 기본은 실제 창. --headless에서는 매 프레임 1/60초 진행하며 --capture 지정 시 마지막 프레임만 저장\n\
                      --map: 열차 위치 지도 (--menu와 함께 사용하면 노선 전체 표시)\n\
-                     --sampled-traction on|off: 구동음 샘플 사용(기본 on, 운전 중 T로 전환). 미지원 계통은 합성음만 사용\n\
                      --eye / --look-at: 월드 좌표(m, +Y 위쪽), --view / --yaw / --pitch 대신 사용\n\
                      --fov: 수직 시야각(기본 64도, 승강장 49도, 0도 초과 180도 미만)\n\
                      --touch: 터치 호스트용 짧은 HUD 안내\n{}",
@@ -285,7 +275,6 @@ pub(crate) fn configure_with(
         capture,
         size: shot.size,
         frames,
-        sampled_traction,
         touch,
         print: None,
     })
@@ -304,7 +293,6 @@ impl Launch {
             capture: None,
             size: (1440, 810),
             frames: None,
-            sampled_traction: true,
             touch: false,
             print: Some(text),
         }
@@ -321,7 +309,11 @@ pub fn run() -> Result<(), String> {
         return result;
     }
     #[cfg(target_os = "macos")]
-    if let Some(result) = app::live::command(&web).or_else(|| app::native::command(&web)) {
+    if let Some(result) = app::native::command(&web) {
+        return result;
+    }
+    #[cfg(feature = "web-oracle")]
+    if let Some(result) = app::live::command(&web) {
         return result;
     }
     let Launch {
@@ -334,7 +326,6 @@ pub fn run() -> Result<(), String> {
         capture,
         size: (width, height),
         frames,
-        sampled_traction,
         touch: _,
         print,
     } = configure(web.iter().filter(|a| *a != "--legacy").cloned())?;
@@ -347,9 +338,9 @@ pub fn run() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     if !headless
         && capture.is_none()
-        && let Some(start) = web_start(&web, route, index, &drive, startup)
+        && let Some(start) = game_start(&web, route, index, &drive, startup)
     {
-        return app::live::open(drive.muted, start);
+        return app::native::open(drive.muted, start);
     }
     if startup {
         println!("운행 선택 · 노선, 방향, 출발역을 선택하고 Enter로 운전을 시작하세요.");
@@ -383,21 +374,21 @@ pub fn run() -> Result<(), String> {
         }
         return Ok(());
     }
-    app::launch(routes, key, index, drive, frames, sampled_traction, startup)
+    app::launch(routes, key, index, drive, frames, startup)
 }
 
-/// The web scene opens the window unless the options describe something only
-/// the native scenery can show: `--legacy`, counted replays, a start inside
+/// The game opens its window unless the options describe something only
+/// the earlier scenery can show: `--legacy`, counted replays, a start inside
 /// a run, or its own selector and map.
 #[cfg(target_os = "macos")]
-fn web_start(
+fn game_start(
     args: &[String],
     route: &Route,
     index: usize,
     drive: &Drive,
     startup: bool,
-) -> Option<Option<app::live::Start>> {
-    const NATIVE: [&str; 13] = [
+) -> Option<Option<app::native::Start>> {
+    const EARLIER: [&str; 13] = [
         "--legacy",
         "--frames",
         "--speed",
@@ -412,27 +403,25 @@ fn web_start(
         "--pitch",
         "--hide-hud",
     ];
-    if args.iter().any(|a| NATIVE.contains(&a.as_str())) {
+    if args.iter().any(|a| EARLIER.contains(&a.as_str())) {
         return None;
     }
-    if !app::live::available() {
-        eprintln!("웹 장면 자료가 없어 기존 화면으로 실행합니다.");
+    if !app::native::available() {
+        eprintln!("장면 자료가 없어 기존 화면으로 실행합니다.");
         return None;
     }
     if startup {
         return Some(None);
     }
-    // In the order of Drive::select_camera. The web has no platform view.
-    const KEYS: [&str; 8] = [
-        "Digit2", "Digit6", "Digit5", "Digit8", "Digit5", "Digit3", "Digit9", "Digit0",
-    ];
+    // In the order of Drive::select_camera. There is no platform view.
+    const KEYS: [u8; 8] = [2, 6, 5, 8, 5, 3, 9, 0];
     let timed = args.iter().any(|a| a == "--time" || a == "--night");
-    Some(Some(app::live::Start {
+    Some(Some(app::native::Start {
         route: route.code.clone(),
         direction: route.dir,
         station: route.stops[index].code.clone(),
         minutes: timed.then_some(drive.departure),
-        view: KEYS[drive.camera_index()],
+        view: seoul_port::game::Key::Digit(KEYS[drive.camera_index()]),
     }))
 }
 
@@ -440,10 +429,10 @@ fn web_start(
 mod window_tests {
     use super::*;
 
-    fn choose(args: &[&str]) -> Option<Option<app::live::Start>> {
+    fn choose(args: &[&str]) -> Option<Option<app::native::Start>> {
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         let launch = configure(args.iter().filter(|a| *a != "--legacy").cloned()).unwrap();
-        web_start(
+        game_start(
             &args,
             &launch.routes[launch.key],
             launch.index,
@@ -453,23 +442,23 @@ mod window_tests {
     }
 
     #[test]
-    fn the_web_game_opens_unless_native_options_are_given() {
+    fn the_game_opens_unless_options_of_the_earlier_scenery_are_given() {
         assert!(matches!(choose(&[]), Some(None)));
         let start = choose(&["--route", "K7", "--direction", "-1", "--view", "front"]);
         let start = start.flatten().unwrap();
         assert_eq!((start.route.as_str(), start.direction), ("K7", -1));
-        assert_eq!((start.view, start.minutes), ("Digit6", None));
+        assert_eq!((start.view, start.minutes), (seoul_port::game::Key::Digit(6), None));
         let timed = choose(&["--route", "K3", "--station", "옥수", "--time", "07:45"]);
         let timed = timed.flatten().unwrap();
         assert_eq!((timed.station.as_str(), timed.minutes), ("335", Some(465)));
-        for native in [
+        for earlier in [
             &["--legacy"][..],
             &["--legacy", "--route", "K3"],
             &["--speed", "60"],
             &["--frames", "2"],
             &["--map"],
         ] {
-            assert!(choose(native).is_none(), "{native:?}");
+            assert!(choose(earlier).is_none(), "{earlier:?}");
         }
     }
 }

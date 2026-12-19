@@ -66,6 +66,7 @@ impl Player {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../public");
         let mut session = Session::new(&data, "{}", Window { width, height, scale: 1. }).unwrap();
         session.ui.still(true);
+        session.ui.patient(true);
         let mut p = Self { session, scene: None, now: 0. };
         p.frame();
         p

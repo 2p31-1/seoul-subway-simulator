@@ -381,7 +381,14 @@ fn weight(level: usize) -> [u8; 256] {
 /// Text above 192 leaves such coverage alone, which gives the inverse.
 fn bare_weight(level: usize) -> [u8; 256] {
     let (table, light) = (weight(level), weight(3));
-    std::array::from_fn(|v| table[light.iter().position(|&w| usize::from(w) >= v).unwrap_or(255)])
+    // Several inputs reach 255. A full pixel stays full.
+    std::array::from_fn(|v| if v == 255 { 255 } else { table[light.iter().position(|&w| usize::from(w) >= v).unwrap_or(255)] })
+}
+
+/// Which of the four luminance ranges a text colour is in.
+fn level(c: Color) -> usize {
+    let [r, g, b, _] = c.0;
+    (((0.2126 * r + 0.7152 * g + 0.0722 * b) * 255.) as usize / 64).min(3)
 }
 
 pub struct Surface {
@@ -733,29 +740,100 @@ impl Surface {
     }
     /// Coverage in 0..=255 per device pixel, multiplied by one colour.
     pub fn mask(&mut self, x: i32, y: i32, w: usize, h: usize, coverage: &[u8], c: Color) {
+        self.stamp(&Self::tinted(w, h, coverage, c), x, y);
+    }
+    /// One colour with a coverage for each pixel.
+    pub fn tinted(w: usize, h: usize, coverage: &[u8], c: Color) -> Image {
         let mut tile = Surface::new(w, h);
         let [r, g, b, a] = c.0;
         for (p, &v) in tile.pixels.chunks_exact_mut(4).zip(coverage) {
             let k = a * f32::from(v);
             p.copy_from_slice(&[r * k, g * k, b * k, k].map(|v| v.round() as u8));
         }
-        let image = tile.image();
+        tile.image()
+    }
+    /// Put all of an opaque surface into a rectangle of pixels, regardless of
+    /// transform and clip. Takes a fraction of the time of `image_in` when
+    /// the size changes, and interpolates between neighbours only.
+    pub fn lay(&mut self, from: &Surface, to: Rect) {
+        let span = |at: f64, side: f64, limit: usize| {
+            let end = |v: f64| (v - 0.5).ceil().clamp(0., limit as f64) as usize;
+            end(at)..end(at + side)
+        };
+        let (across, down) = (span(to.x, to.w, self.width), span(to.y, to.h, self.height));
+        if across.is_empty() || down.is_empty() {
+            return;
+        }
+        // The pixels before and after each place, and 1/256 of the way between.
+        let steps = |range: std::ops::Range<usize>, at: f64, side: f64, n: usize| -> Vec<(usize, usize, u32)> {
+            let k = n as f64 / side;
+            let place = |i: usize| {
+                let v = ((i as f64 + 0.5 - at) * k - 0.5).clamp(0., (n - 1) as f64);
+                let i = (v * 256. + 0.5) as usize;
+                (i / 256, (i / 256 + 1).min(n - 1), (i % 256) as u32)
+            };
+            range.map(place).collect()
+        };
+        let columns = steps(across.clone(), to.x, to.w, from.width);
+        let rows = steps(down.clone(), to.y, to.h, from.height);
+        let plain = columns.iter().all(|c| c.2 == 0) && columns.last().unwrap().0 - columns[0].0 == columns.len() - 1;
+        let long = columns.len() * 4;
+        let stretched = |y: usize, out: &mut [u8]| {
+            let row = &from.pixels[y * from.width * 4..][..from.width * 4];
+            if plain {
+                return out.copy_from_slice(&row[columns[0].0 * 4..][..long]);
+            }
+            let at = |i: usize| u32::from_le_bytes([row[i * 4], row[i * 4 + 1], row[i * 4 + 2], row[i * 4 + 3]]);
+            for (o, &(a, b, f)) in out.chunks_exact_mut(4).zip(&columns) {
+                // Two channels at once, with room for a product between them.
+                let (a, b) = (at(a), at(b));
+                let mix = |a: u32, b: u32| (((a & 0xff00ff) * (256 - f) + (b & 0xff00ff) * f + 0x800080) >> 8) & 0xff00ff;
+                o.copy_from_slice(&(mix(a, b) | mix(a >> 8, b >> 8) << 8).to_le_bytes());
+            }
+        };
+        // The last two rows, which the next one mostly needs again.
+        let mut kept = [(usize::MAX, vec![0u8; long]), (usize::MAX, vec![0u8; long])];
+        for (y, (a, b, f)) in down.zip(rows) {
+            let out = &mut self.pixels[(y * self.width + across.start) * 4..][..long];
+            if f == 0 && plain {
+                stretched(a, out);
+                continue;
+            }
+            if kept[0].0 != a {
+                kept.swap(0, 1);
+            }
+            for (slot, want) in kept.iter_mut().zip([a, b]) {
+                if slot.0 != want {
+                    stretched(want, &mut slot.1);
+                    slot.0 = want;
+                }
+            }
+            for ((o, &p), &q) in out.iter_mut().zip(&kept[0].1).zip(&kept[1].1) {
+                *o = ((u32::from(p) * (256 - f) + u32::from(q) * f + 128) >> 8) as u8;
+            }
+        }
+    }
+    /// Draw a picture pixel by pixel, whatever the transform is.
+    pub fn stamp(&mut self, image: &Image, x: i32, y: i32) {
         let m = self.matrix;
         self.set_matrix(Matrix::ONE);
-        self.image_in(
-            &image,
-            Rect {
-                x: f64::from(x),
-                y: f64::from(y),
-                w: w as f64,
-                h: h as f64,
-            },
-            0,
-        );
+        let at = Rect { x: f64::from(x), y: f64::from(y), w: image.width() as f64, h: image.height() as f64 };
+        self.image_in(image, at, 0);
         self.set_matrix(m);
+    }
+    /// The picture covers as many pixels as it has, without turning. Between
+    /// these nothing can be interpolated.
+    fn plain(&self, image: &Image, r: Rect) -> bool {
+        let m = self.matrix;
+        let whole = |v: f64| (v - v.round()).abs() < 1e-6;
+        let (x, y) = m.apply(r.x, r.y);
+        let same = |side: f64, pixels: usize| (side - pixels as f64).abs() < 1e-6;
+        m.b == 0. && m.c == 0. && whole(x) && whole(y) && same(r.w * m.a, image.width()) && same(r.h * m.d, image.height())
     }
     /// Draw a whole image. Quality 0 is nearest neighbour, 3 the default.
     pub fn image_in(&mut self, image: &Image, r: Rect, quality: i32) {
+        // It costs several times as much, even where it changes nothing.
+        let quality = if self.plain(image, r) { 0 } else { quality };
         unsafe {
             CGContextSaveGState(self.ctx.0);
             CGContextSetInterpolationQuality(self.ctx.0, if quality == 0 { 1 } else { quality });
@@ -831,6 +909,9 @@ impl Surface {
     /// Smoothed text as Chromium draws it: a black mask, whose coverage then
     /// depends on the luminance of the colour.
     fn heavy_glyphs(&mut self, run: &Run, part: std::ops::Range<usize>, at: &[Point], c: Color) {
+        if run.font.embolden {
+            return self.stamps(run, part, at, None, c);
+        }
         let glyphs = &run.glyphs[part.clone()];
         let mut ink = vec![Rect::default(); glyphs.len()];
         unsafe { CTFontGetBoundingRectsForGlyphs(run.font.ct.0, 0, glyphs.as_ptr(), ink.as_mut_ptr(), glyphs.len() as isize) };
@@ -852,48 +933,63 @@ impl Surface {
         let mut tile = Surface::new(w, h);
         let m = self.matrix;
         tile.set_matrix(Matrix::new(m.a, m.b, m.c, m.d, m.e - low[0], m.f - low[1]));
-        if run.font.embolden {
-            for (&glyph, p) in glyphs.iter().zip(at) {
-                tile.bold_glyph(&run.font, glyph, *p);
-            }
-        } else {
-            tile.smooth_text(true);
-            tile.plain_glyphs(run, part, at, Color::BLACK);
-        }
-        let [r, g, b, _] = c.0;
-        let level = ((0.2126 * r + 0.7152 * g + 0.0722 * b) * 255.) as usize / 64;
-        let table = if run.font.embolden { bare_weight(level.min(3)) } else { weight(level.min(3)) };
+        tile.smooth_text(true);
+        tile.plain_glyphs(run, part, at, Color::BLACK);
+        let table = weight(level(c));
         let coverage: Vec<u8> = tile.pixels.chunks_exact(4).map(|p| table[usize::from(p[3])]).collect();
         self.mask(low[0] as i32, low[1] as i32, w, h, &coverage, c);
     }
-    /// Add the coverage of one thickened glyph to the alpha. Like Skia this
-    /// rasterises each glyph by itself and keeps the result: CoreGraphics
-    /// takes long over such outlines, and is coarser when a text is one path.
-    fn bold_glyph(&mut self, font: &Font, glyph: Glyph, at: Point) {
+    /// Glyphs filled as outlines: thickened ones, or with `edge` only their
+    /// stroke. Like Skia this rasterises each glyph by itself and keeps the
+    /// result: CoreGraphics takes long over such outlines, and is coarser
+    /// when a text is one path.
+    fn stamps(&mut self, run: &Run, part: std::ops::Range<usize>, at: &[Point], edge: Option<&Stroke>, c: Color) {
         let m = self.matrix;
-        let (x, y) = m.apply(at.x, at.y);
+        let style = edge.map_or([0; 3], |s| [s.width.to_bits(), s.miter.to_bits(), (s.cap * 4 + s.join) as u64]);
         // Origins are snapped to quarters, but for rounding errors.
         let whole = |v: f64| (v + 1. / 1024.).floor();
-        let part = |v: f64| ((v - whole(v)) * 256.).round() / 256.;
-        let turn = Matrix { e: part(x), f: part(y), ..m };
-        let key = (glyph, [turn.a, turn.b, turn.c, turn.d, turn.e, turn.f].map(f64::to_bits));
-        let mut made = font.bold.borrow_mut();
-        let stamp = made.entry(key).or_insert_with(|| Stamp::new(font, glyph, turn));
-        let (left, top) = (whole(x) as i32 + stamp.left, whole(y) as i32 + stamp.top);
-        for (j, row) in stamp.coverage.chunks_exact(stamp.width.max(1)).enumerate() {
-            let v = top + j as i32;
-            if !(0..self.height as i32).contains(&v) {
+        let rest = |v: f64| ((v - whole(v)) * 256.).round() / 256.;
+        let mut made = run.font.stamps.borrow_mut();
+        let mut place = Vec::with_capacity(at.len());
+        let (mut low, mut high) = ([i32::MAX; 2], [i32::MIN; 2]);
+        for (&glyph, p) in run.glyphs[part].iter().zip(at) {
+            let (x, y) = m.apply(p.x, p.y);
+            let turn = Matrix { e: rest(x), f: rest(y), ..m };
+            let key = (glyph, [turn.a, turn.b, turn.c, turn.d, turn.e, turn.f].map(f64::to_bits), style);
+            let stamp = made.entry(key).or_insert_with(|| Stamp::new(&run.font, glyph, edge, turn));
+            if stamp.width == 0 {
                 continue;
             }
-            for (i, &c) in row.iter().enumerate() {
-                let u = left + i as i32;
-                if c > 0 && (0..self.width as i32).contains(&u) {
-                    let p = &mut self.pixels[(v as usize * self.width + u as usize) * 4 + 3];
-                    let rest = (255 - u32::from(*p)) * (255 - u32::from(c));
-                    *p = (255 - (rest + 127) / 255) as u8;
+            let (left, top) = (whole(x) as i32 + stamp.left, whole(y) as i32 + stamp.top);
+            low = [low[0].min(left), low[1].min(top)];
+            high = [high[0].max(left + stamp.width as i32), high[1].max(top + (stamp.coverage.len() / stamp.width) as i32)];
+            place.push((left, top, key));
+        }
+        let low = low.map(|v| v.max(0));
+        let high = [high[0].min(self.width as i32), high[1].min(self.height as i32)];
+        if !(low[0] < high[0] && low[1] < high[1]) {
+            return;
+        }
+        let (w, h) = ((high[0] - low[0]) as usize, (high[1] - low[1]) as usize);
+        let mut coverage = vec![0u8; w * h];
+        for (left, top, key) in place {
+            let stamp = &made[&key];
+            for (v, row) in (top - low[1]..).zip(stamp.coverage.chunks_exact(stamp.width)) {
+                if !(0..h as i32).contains(&v) {
+                    continue;
+                }
+                for (u, &c) in (left - low[0]..).zip(row) {
+                    if c > 0 && (0..w as i32).contains(&u) {
+                        let p = &mut coverage[v as usize * w + u as usize];
+                        let rest = (255 - u32::from(*p)) * (255 - u32::from(c));
+                        *p = (255 - (rest + 127) / 255) as u8;
+                    }
                 }
             }
         }
+        let table = bare_weight(level(c));
+        coverage.iter_mut().for_each(|v| *v = table[usize::from(*v)]);
+        self.mask(low[0], low[1], w, h, &coverage, c);
     }
     fn plain_glyphs(&mut self, run: &Run, part: std::ops::Range<usize>, at: &[Point], c: Color) {
         self.fill_color(c);
@@ -938,6 +1034,25 @@ impl Surface {
                 let path = outline(shape, x, y, spacing);
                 self.fill(&path, paint, false);
             }
+        }
+    }
+    /// The edge of a text. Skia makes masks of these like of filled glyphs,
+    /// so that they stand on the same parts of a pixel.
+    pub fn stroke_text(&mut self, shape: &Shape, x: f64, y: f64, spacing: f64, paint: &Paint, stroke: &Stroke) {
+        let zoom = self.matrix.det().abs().sqrt();
+        match paint {
+            Paint::Solid(c) if self.heavy && stroke.width > 0. && stroke.dash.is_empty() && shape.runs.iter().all(|r| r.font.size * zoom <= 256.) => {
+                if !c.visible() {
+                    return;
+                }
+                for run in &shape.runs {
+                    let at: Vec<Point> = (run.x.iter().zip(&run.y).zip(&run.source))
+                        .map(|((&gx, &gy), &i)| self.origin(x + f64::from(gx) + spacing * i as f64, y - f64::from(gy)))
+                        .collect();
+                    self.stamps(run, 0..run.glyphs.len(), &at, Some(stroke), *c);
+                }
+            }
+            _ => self.stroke(&outline(shape, x, y, spacing), paint, stroke),
         }
     }
     pub fn base(&self) -> Matrix {
@@ -1010,7 +1125,15 @@ fn thicker(font: Ref, glyph: Glyph, width: f64) -> Option<Path> {
     out.add(&Path(edge), m);
     Some(out)
 }
-/// Coverage of a thickened glyph around its origin.
+/// Only the edge of a glyph.
+fn edged(font: Ref, glyph: Glyph, s: &Stroke) -> Option<Path> {
+    let thin = Cf::own(unsafe { CTFontCreatePathForGlyph(font, glyph, std::ptr::null()) })?;
+    let edge = Cf::own(unsafe { CGPathCreateCopyByStrokingPath(thin.0, std::ptr::null(), s.width, s.cap, s.join, s.miter) })?;
+    let mut out = Path::default();
+    out.add(&Path(edge), Matrix::new(1., 0., 0., -1., 0., 0.));
+    Some(out)
+}
+/// Coverage of a glyph filled as an outline, around its origin.
 #[derive(Debug)]
 pub struct Stamp {
     left: i32,
@@ -1019,9 +1142,13 @@ pub struct Stamp {
     coverage: Vec<u8>,
 }
 impl Stamp {
-    fn new(font: &Font, glyph: Glyph, m: Matrix) -> Self {
+    fn new(font: &Font, glyph: Glyph, edge: Option<&Stroke>, m: Matrix) -> Self {
         let blank = Self { left: 0, top: 0, width: 0, coverage: vec![] };
-        let Some(path) = thicker(font.ct.0, glyph, extra(font.size)).filter(|p| !p.empty()) else { return blank };
+        let path = match edge {
+            Some(s) => edged(font.ct.0, glyph, s),
+            None => thicker(font.ct.0, glyph, extra(font.size)),
+        };
+        let Some(path) = path.filter(|p| !p.empty()) else { return blank };
         let r = path.bounds();
         let corners = [(r.x, r.y), (r.x + r.w, r.y), (r.x, r.y + r.h), (r.x + r.w, r.y + r.h)].map(|(x, y)| m.apply(x, y));
         let span = |pick: fn(&(f64, f64)) -> f64| {
@@ -1058,11 +1185,60 @@ mod tests {
     use super::*;
 
     #[test]
+    fn surfaces_are_laid_into_each_other() {
+        let mut from = Surface::new(40, 30);
+        let noise = |i: usize| (i * 7919 % 251) as u8;
+        for (i, p) in from.pixels.chunks_exact_mut(4).enumerate() {
+            p.copy_from_slice(&[noise(i), noise(i + 9), noise(i * 3), 255]);
+        }
+        let of = |s: &Surface, x: usize, y: usize| <[u8; 4]>::try_from(&s.pixels[(y * s.width + x) * 4..][..4]).unwrap();
+        // In its own size, also where it reaches over the edge.
+        let mut to = Surface::new(50, 20);
+        to.lay(&from, Rect { x: 12., y: -6., w: 40., h: 30. });
+        for y in 0..20 {
+            for x in 0..50 {
+                let wanted = if x < 12 { [0; 4] } else { of(&from, x - 12, y + 6) };
+                assert_eq!(of(&to, x, y), wanted, "{x} {y}");
+            }
+        }
+        // Twice as large: three quarters of the near pixel and one of the next.
+        let mut to = Surface::new(80, 60);
+        to.lay(&from, Rect { x: 0., y: 0., w: 80., h: 60. });
+        for (x, y) in [(5, 8), (30, 41), (77, 50)] {
+            for k in 0..4 {
+                let near = |x: usize, y: usize| f64::from(of(&from, x, y)[k]);
+                let (i, j) = (x / 2, y / 2);
+                let side = |v: usize, i: usize| if v % 2 == 0 { i - 1 } else { i + 1 };
+                let (u, v) = (side(x, i), side(y, j));
+                let wanted = 0.5625 * near(i, j) + 0.1875 * (near(u, j) + near(i, v)) + 0.0625 * near(u, v);
+                assert!((f64::from(of(&to, x, y)[k]) - wanted).abs() <= 1.5, "{x} {y} {k}");
+            }
+        }
+    }
+    /// What `image_in` relies on when it saves the interpolation.
+    #[test]
+    fn whole_pixels_need_no_interpolation() {
+        let mut from = Surface::new(64, 48);
+        for (i, p) in from.pixels.chunks_exact_mut(4).enumerate() {
+            let a = (i * 31 % 256) as u8;
+            p.copy_from_slice(&[a / 2, a / 3, a, a]);
+        }
+        let image = from.image();
+        let mut to = Surface::new(80, 70);
+        to.set_matrix(Matrix::new(2., 0., 0., 2., 4., 6.));
+        to.image_in(&image, Rect { x: 1.5, y: 2., w: 32., h: 24. }, 3);
+        for y in 0..48 {
+            let row = |s: &Surface, x: usize, y: usize| s.pixels[(y * s.width + x) * 4..][..64 * 4].to_vec();
+            assert_eq!(row(&to, 7, y + 10), row(&from, 0, y), "{y}");
+        }
+    }
+    #[test]
     fn light_text_is_heavier_than_dark_text() {
         let dark = weight(0);
         let light = weight(3);
         assert!((0..4).all(|k| weight(k)[0] == 0 && weight(k)[255] == 255 && weight(k).is_sorted()));
         assert_eq!((dark[104], light[104]), (96, 155));
+        assert!((0..4).all(|k| bare_weight(k)[0] == 0 && bare_weight(k)[255] == 255 && bare_weight(k).is_sorted()));
         // Outlines keep the light curve out: white text has plain coverage.
         assert!(bare_weight(3).iter().enumerate().all(|(v, &w)| usize::from(w).abs_diff(v) < 13));
     }
@@ -1083,6 +1259,25 @@ mod tests {
                 assert_eq!(*q, [straight(p[0]), straight(p[1]), straight(p[2]), p[3]], "{u} {v}");
             }
         }
+    }
+
+    #[test]
+    fn the_edge_of_a_text_stands_on_whole_rows() {
+        use crate::font::{Spec, words};
+        let shape = words(&Spec::new(["Helvetica".to_string()].into(), 400., false, 40., false), "HT");
+        let draw = |x: f64, y: f64| {
+            let mut s = Surface::new(120, 80);
+            s.smooth_text(true);
+            let stroke = Stroke { width: 3., ..Stroke::default() };
+            s.stroke_text(&shape, x, y, 0., &Paint::Solid(Color::BLACK), &stroke);
+            s.read(0, 0, 120, 80)
+        };
+        let whole = draw(10., 50.);
+        assert!(whole.iter().any(|v| *v == 255));
+        // Like the filled text over it: quarters along a line, whole rows across.
+        assert_eq!(whole, draw(10.1, 50.4));
+        assert_ne!(whole, draw(10.25, 50.));
+        assert_ne!(whole, draw(10., 50.6));
     }
 
     #[test]

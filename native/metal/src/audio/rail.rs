@@ -11,6 +11,7 @@ use std::{f64::consts::PI, sync::OnceLock};
 
 mod bands;
 mod bank;
+#[cfg(any(test, feature = "web-oracle"))]
 pub(super) mod message;
 #[cfg(test)]
 pub(super) mod parity;
@@ -96,9 +97,6 @@ pub(super) struct Mixer {
     space: Space,
     derailment: Option<DerailmentSound>,
     goal: Option<Frame>,
-    /// Silence a standing train after this many seconds without a frame.
-    /// A moving one always stops after the web mixer's 0.85 s.
-    pub patience: f64,
     started: bool,
     seed: i32,
     regen: f64,
@@ -195,7 +193,6 @@ impl Mixer {
             space: Space::new(rate),
             derailment: None,
             goal: None,
-            patience: 0.85,
             started: false,
             seed,
             regen: 0.,
@@ -260,11 +257,6 @@ impl Mixer {
         random(&mut self.seed)
     }
 
-    /// Simulation time reached by the samples rendered so far.
-    pub(super) fn time(&self) -> f64 {
-        self.time
-    }
-
     /// Smoothed speed, power and regeneration of the last block.
     pub(super) fn load(&self) -> [f64; 3] {
         [self.speed, self.power, self.regen]
@@ -273,13 +265,6 @@ impl Mixer {
     /// Master level of the last block, after pause and volume fades.
     pub(super) fn level(&self) -> f64 {
         self.level
-    }
-
-    /// Door position between frames, when the host draws less often.
-    pub(super) fn set_doors(&mut self, doors: f64) {
-        if let Some(goal) = &mut self.goal {
-            goal.doors = doors;
-        }
     }
 
     fn play(&mut self, key: &str, level: f64, pitch: f64, pan: f64) {
@@ -802,8 +787,7 @@ impl Mixer {
             return;
         };
         let dt = left.len() as f64 / self.rate;
-        let paused =
-            g.paused || self.since_frame > if g.speed == 0. { self.patience } else { 0.85 };
+        let paused = g.paused || self.since_frame > 0.85;
         self.since_frame += dt;
         if let Some(sound) = &mut self.derailment {
             sound.stopped |= paused;

@@ -12,7 +12,7 @@ use seoul_port::material::{Material, Surfaces};
 use seoul_port::model::Model;
 use seoul_port::oracle::{Value, course, read};
 use seoul_port::scene::verge::{VergeLand, set_verge_land};
-use seoul_port::scene::way::track_section;
+use seoul_port::scene::way::{TrackSection, track_section};
 use seoul_port::scn::Packet;
 use seoul_port::seoul::network::{Database, departure};
 use std::collections::{HashMap, HashSet};
@@ -54,8 +54,15 @@ fn main() {
         objects.extend(chunk["objects"].nums().into_iter().map(|v| v as u64));
         let at = chunk["index"].num() * 60.;
         let start = Instant::now();
-        let model = track_section(&course, &kit, at, at + 60.).model;
+        let TrackSection { mut model, lamps } = track_section(&course, &kit, at, at + 60.);
         println!("chunk {at}: {} draws in {:.2} ms", model.draws.len(), start.elapsed().as_secs_f64() * 1000.);
+        // The lamps as the web shows them in this moment of the run.
+        if let Some(lamps) = lamps.filter(|_| chunk["lamps"].some().is_some()) {
+            let colors = chunk["lamps"].nums();
+            for (i, c) in model.draws[lamps.draw].instances.iter_mut().zip(colors.chunks(3)) {
+                i.color = [c[0] as f32, c[1] as f32, c[2] as f32];
+            }
+        }
         models.push(model);
     }
     for (name, models) in [("bare", &[][..]), ("native", &models[..])] {

@@ -6,7 +6,9 @@
 // is compared instead, at every mark and for any view.
 // With --canvas app the accumulated packets carry no canvas pixels. The app then
 // draws every canvas from its commands, as it does while running.
-//   node scripts/parity/motion.mjs <folder> <pose id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15] [--canvas chrome|app] [--web]
+// With --native the ported scene of the application makes the steps by itself,
+// without JavaScript, and is compared with the shipped WebGL build.
+//   node scripts/parity/motion.mjs <folder> <pose id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15] [--canvas chrome|app] [--web|--native]
 import {createReadStream,existsSync,readdirSync,readFileSync,statSync} from 'node:fs'
 import {mkdir,open,readFile,rename,rm,writeFile} from 'node:fs/promises'
 import {createServer} from 'node:http'
@@ -20,8 +22,8 @@ import {loadPoses,selectPoses} from './poses.mjs'
 import {captureWeb,openBrowser} from './web.mjs'
 
 const {values:o,positionals:[out,...ids]}=parseArgs({allowPositionals:true,options:{act:{type:'string',default:'door'},
-  seconds:{type:'string',default:'6'},marks:{type:'string',default:'4'},fps:{type:'string',default:'15'},port:{type:'string',default:'0'},canvas:{type:'string',default:'chrome'},web:{type:'boolean'}}})
-if(!out||!ids.length||!['door','run'].includes(o.act)||!['chrome','app'].includes(o.canvas)){console.error('motion.mjs <결과 폴더> <포즈 id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15] [--canvas chrome|app] [--web]');process.exit(2)}
+  seconds:{type:'string',default:'6'},marks:{type:'string',default:'4'},fps:{type:'string',default:'15'},port:{type:'string',default:'0'},canvas:{type:'string',default:'chrome'},web:{type:'boolean'},native:{type:'boolean'}}})
+if(!out||!ids.length||!['door','run'].includes(o.act)||!['chrome','app'].includes(o.canvas)){console.error('motion.mjs <결과 폴더> <포즈 id ...> [--act door|run] [--seconds 6] [--marks 4] [--fps 15] [--canvas chrome|app] [--web|--native]');process.exit(2)}
 const root=fileURLToPath(new URL('../../',import.meta.url)),folder=resolve(out),run=promisify(execFile)
 await mkdir(folder,{recursive:true})
 const code=join(folder,'host.js')
@@ -151,6 +153,27 @@ async function webFrames(browser,pose,folder,{act,seconds,marks,fps}){
   return files
 }
 
+/** The same steps in the application without JavaScript, next to the web pictures. */
+async function native(page,pose){
+  const base=join(folder,pose.id+'.png'),input=join(folder,pose.id+'.json')
+  await writeFile(input,JSON.stringify(pose))
+  const {stdout}=await run(binary,['--headless','--mute','--scene',input,'--native','--size',pose.size.join('x'),'--capture',base,
+    '--act',o.act,'--seconds',o.seconds,'--marks',o.marks,'--fps',o.fps],{maxBuffer:1e8,timeout:1200000})
+  for(const l of new Set(stdout.split('\n').filter(l=>l.startsWith('빠진 그리기'))))console.error(pose.id,l)
+  const marks=stdout.split('\n').filter(l=>l.startsWith('mark ')).map(l=>l.split(' ').slice(1))
+  const frames=await webFrames(browser,pose,folder,{act:o.act,seconds:+o.seconds,marks:+o.marks,fps:+o.fps})
+  for(const [n,[phase,doors,speed,position]] of marks.entries()){
+    const read=async f=>(await readFile(f)).toString('base64'),mine=`${base}.${n+1}.png`
+    const d=await page.evaluate(difference,{a:await read(frames[n].path),b:await read(mine)})
+    await writeFile(join(folder,`${pose.id}-native-${n+1}.jpg`),Buffer.from(d.image,'base64'))
+    if(d.over>3)failed++
+    const apart=Math.abs(+position-frames[n].position)
+    if(apart>1e-6)console.error(pose.id,'열차 위치 차이',apart)
+    console.log(`${pose.id.padEnd(26)} ${phase.padEnd(8)} 문 ${(+doors).toFixed(2)} ${(speed*3.6).toFixed(1)} km/h  최대 ${d.worst}  >8 ${d.over.toFixed(3)}%`)
+  }
+  for(const f of [base,input])await rm(f)
+}
+
 /** Remove the canvas pixels from a packet. Spaces keep the offsets valid. */
 async function strip(file){
   const b=await readFile(file),n=b.readUInt32LE(4),j=JSON.parse(b.toString('utf8',16,16+n))
@@ -186,6 +209,7 @@ try{
     await page.evaluate(()=>document.fonts.ready)
     await page.evaluate(sizes=>{globalThis.native={size:f=>sizes[f]}},sizes)
     await page.addScriptTag({url:'/host.js'})
+    if(o.native){await native(page,pose);await page.close();continue}
     const {packets,shots,errors}=await page.evaluate(record,{pose,act:o.act,seconds:+o.seconds,marks:+o.marks,fps:+o.fps,web:!!o.web})
     const frames=o.web?await webFrames(browser,pose,folder,{act:o.act,seconds:+o.seconds,marks:+o.marks,fps:+o.fps}):[]
     if(errors.length)console.error(pose.id,'장면 오류',errors.join(' / ').slice(0,300))

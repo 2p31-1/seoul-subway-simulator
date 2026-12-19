@@ -89,7 +89,7 @@ impl Drive {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "web-oracle"))]
 mod tests {
     use super::*;
     use crate::sim::page::{

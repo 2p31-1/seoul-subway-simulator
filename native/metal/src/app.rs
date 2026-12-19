@@ -16,9 +16,15 @@ use winit::{
 
 include!(concat!(env!("OUT_DIR"), "/controller.rs"));
 mod host;
-#[cfg(target_vendor = "apple")]
+#[cfg(feature = "web-oracle")]
 pub(crate) mod live;
+/// The game inside an iOS view.
+#[cfg(any(target_os = "ios", test))]
+#[path = "host/ios_app.rs"]
+mod ios_app;
 mod map;
+#[cfg(any(target_os = "macos", feature = "web-oracle"))]
+mod measure;
 #[cfg(target_os = "macos")]
 pub(crate) mod native;
 mod navigation;
@@ -33,7 +39,6 @@ struct Game {
     selection: (usize, usize),
     startup: bool,
     drive: Drive,
-    sampled_traction: bool,
     left: bool,
     right: bool,
     up: bool,
@@ -52,8 +57,7 @@ impl Game {
         key: usize,
         index: usize,
         drive: Drive,
-        sampled_traction: bool,
-        startup: bool,
+            startup: bool,
     ) -> Self {
         Self {
             routes,
@@ -61,7 +65,6 @@ impl Game {
             selection: (key, index),
             startup,
             drive,
-            sampled_traction,
             left: false,
             right: false,
             up: false,
@@ -316,7 +319,6 @@ impl Game {
                 d.cursor_target = None;
             }
             KeyM => d.muted = !d.muted,
-            KeyT => self.sampled_traction = !self.sampled_traction,
             KeyU => d.lights = !d.lights,
             KeyO => d.fog_lights = !d.fog_lights,
             KeyX => d.toggle_door_mode(&self.routes[self.key]),
@@ -516,9 +518,6 @@ fn initial_size(screen: LogicalSize<f64>) -> LogicalSize<f64> {
 
 struct App {
     game: Game,
-    audio: Option<crate::audio::Audio>,
-    last_traction: Option<(usize, bool, bool)>,
-    pa: Option<crate::announcement::Announcement>,
     renderer: Option<Renderer>,
     window: Option<Arc<Window>>,
     previous: Instant,
@@ -714,42 +713,6 @@ impl ApplicationHandler for App {
                     g.drive.clock_step(elapsed - dt);
                 }
                 g.tick(dt);
-                // With a page, trip.rs plays what the web game sends.
-                if self.frame_run.is_none() && !g.startup && g.link.is_none() {
-                    let traction = (g.key, g.sampled_traction, g.drive.muted);
-                    if self.last_traction != Some(traction) {
-                        self.last_traction = Some(traction);
-                        let status = if g.drive.muted {
-                            if g.sampled_traction {
-                                "ON 설정 · 음소거"
-                            } else {
-                                "OFF · 음소거"
-                            }
-                        } else {
-                            let audio = self.audio.get_or_insert_with(crate::audio::Audio::new);
-                            let enabled = audio.set_sampled(g.sampled_traction);
-                            if !g.sampled_traction {
-                                "OFF · 합성음"
-                            } else if enabled && audio.supports_samples(&g.routes[g.key].code) {
-                                "ON"
-                            } else {
-                                "ON 설정 · 샘플 없음 · 합성음"
-                            }
-                        };
-                        window.set_title(&format!("{TITLE}  ·  [T] 구동음 샘플 {status}"));
-                    }
-                    if g.drive.muted {
-                        self.audio = None;
-                        self.pa = None;
-                    } else {
-                        self.pa
-                            .get_or_insert_with(crate::announcement::Announcement::new)
-                            .update(&g.drive, &g.routes[g.key]);
-                        if let Some(audio) = &mut self.audio {
-                            audio.update(&g.drive, &g.routes[g.key]);
-                        }
-                    }
-                }
                 self.fps_count += 1;
                 let span = now.duration_since(self.fps_start).as_secs_f32();
                 if span >= 0.5 {
@@ -934,7 +897,6 @@ pub fn launch(
     index: usize,
     drive: Drive,
     frames: Option<u64>,
-    sampled_traction: bool,
     startup: bool,
 ) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
@@ -946,7 +908,7 @@ pub fn launch(
         || drive.ato.is_some()
         || drive.nearby(&routes[key]).is_none();
     let opening = drive.camera_index();
-    let mut game = Game::new(routes, key, index, drive, sampled_traction, startup);
+    let mut game = Game::new(routes, key, index, drive, startup);
     if !fixed {
         game.connect();
         if !startup {
@@ -956,9 +918,6 @@ pub fn launch(
     }
     let now = Instant::now();
     let mut app = App {
-        audio: None,
-        last_traction: None,
-        pa: None,
         game,
         renderer: None,
         window: None,
@@ -1023,7 +982,6 @@ mod tests {
             selection: (key, index),
             startup: false,
             drive,
-            sampled_traction: true,
             left: false,
             right: false,
             up: false,
@@ -1150,18 +1108,6 @@ mod tests {
         assert_ne!(before.0, g.selection.0);
         g.map_pointer(&button(ElementState::Pressed), size, mouse(50., 687.));
         assert!(!g.drive.menu);
-    }
-
-    #[test]
-    fn sampled_traction_toggles_once_without_muting_other_sounds() {
-        let mut g = session("K3");
-        g.keyboard(KeyT, true, false);
-        g.keyboard(KeyT, true, true);
-        assert!(!g.sampled_traction && !g.drive.muted);
-        g.keyboard(KeyT, false, false);
-        tap(&mut g, KeyM);
-        tap(&mut g, KeyT);
-        assert!(g.sampled_traction && g.drive.muted);
     }
 
     #[test]
