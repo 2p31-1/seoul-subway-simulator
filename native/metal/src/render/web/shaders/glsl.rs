@@ -1187,9 +1187,32 @@ fn compile(source: &str, stage: naga::ShaderStage) -> Result<(naga::Module, Stri
     Ok((module, format!("diagnostic(off, derivative_uniformity);\n{text}")))
 }
 
+/// 그림자 좌표의 행렬 곱을 성분마다의 합으로 풀어 적는다.
+///
+/// 원점에서 수십 km 떨어진 곳에서는 이 곱의 반올림이 그림자 편향보다 커서, 더하는 순서가 다르면
+/// 자기 그림자가 웹과 다른 자리에 생긴다. 행렬과 벡터의 곱으로 두면 Metal이 Chrome과 다른 순서로
+/// 묶는다. 정점 자리(`gl_Position`)는 지금의 곱이 Chrome과 같으므로 풀지 않는다. 풀면 달라진다.
+fn shadow_sums(vertex: &str) -> Result<String, String> {
+    let mut out = vertex.to_string();
+    for matrix in ["spotLightMatrix", "directionalShadowMatrix"] {
+        for k in 0..4 {
+            let m = format!("{matrix}[ {k} ]");
+            let sum = format!(
+                "( ( {m}[ 0 ] * shadowWorldPosition.x + {m}[ 1 ] * shadowWorldPosition.y ) \
+                 + {m}[ 2 ] * shadowWorldPosition.z ) + {m}[ 3 ] * shadowWorldPosition.w"
+            );
+            out = out.replace(&format!("{m} * shadowWorldPosition"), &sum);
+        }
+        if out.contains(&format!("{matrix}[ i ] * shadowWorldPosition")) {
+            return Err(format!("{matrix}: 풀리지 않은 반복문"));
+        }
+    }
+    Ok(out)
+}
+
 /// WebGLProgram이 컴파일하는 최종 GLSL 한 쌍을 옮긴다.
 pub fn translate(vertex: &str, fragment: &str) -> Result<Program, String> {
-    let (mut v, f) = (load(vertex)?, load(fragment)?);
+    let (mut v, f) = (load(&shadow_sums(vertex)?)?, load(fragment)?);
     let points = v.iter().any(|i| matches!(i, Item::Function { body, .. } if body.iter().any(|t| t == "gl_PointSize")));
     if points {
         v.push(Item::Uniform(Variable {
@@ -1373,6 +1396,25 @@ mod tests {
         #elif 2 * 3 == 6
         void main(){ gl_FragColor = twice( map, at[ 0 ] ) + twice( many[ 1 ], at[ 1 ] ) * shadows[ 1 ].bias; }
         #endif";
+
+    #[test]
+    fn shadow_coordinates_are_sums_and_positions_are_products() {
+        let params = crate::program::Params {
+            kind: "MeshStandardMaterial".into(),
+            shadows: true,
+            lights: crate::program::Lights { spot: 1, spot_shadows: 1, directional: 1, directional_shadows: 1, ..Default::default() },
+            ..Default::default()
+        };
+        let source = &crate::program::LIBRARY.library["MeshStandardMaterial"];
+        let (vertex, _) = crate::program::assemble(&params, source).unwrap();
+        for matrix in ["spotLightMatrix", "directionalShadowMatrix"] {
+            assert!(vertex.contains(&format!("{matrix}[ 0 ] * shadowWorldPosition")), "three.js has changed: {matrix}");
+        }
+        let after = shadow_sums(&vertex).unwrap();
+        assert!(!after.contains("] * shadowWorldPosition;"));
+        assert_eq!(after.matches("[ 3 ] * shadowWorldPosition.w").count(), 2);
+        assert!(after.contains("gl_Position = projectionMatrix * mvPosition;"));
+    }
 
     #[test]
     fn sources_become_bindable_wgsl() {
